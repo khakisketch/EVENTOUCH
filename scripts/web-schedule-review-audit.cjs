@@ -56,8 +56,9 @@ const { launchBrowser } = require('./audit-browser.cjs');
     await openSettingsBasics(page);
     await page.getByRole('button', { name: '기본 정보 저장', exact: true }).click();
     await review.waitFor();
-    await review.getByText(/기존에 게시한 프로그램 일정과 공지·장소 안내는 그대로/).waitFor();
-    await review.getByText(/여러 날짜에 진행하는 일정일 수/).waitFor();
+    // 2026-12-16: 서버가 프로그램을 새 날짜로 옮기므로 안내문도 「프로그램 일정은 새 날짜로 옮겨졌지만, 이미 게시한 공지·장소 안내 글은 그대로」로 바뀌었다(옛 문구는 옮겨지지 않았을 때만 나온다).
+    await review.getByText(/이미 게시한 공지·장소 안내 글은 그대로/).waitFor();
+    await review.getByText(/날짜가 적힌 글이 있으면 확인하고 필요한 경우에만 수정·게시하세요/).waitFor(); // 옛 문구 「여러 날짜에 진행하는 일정일 수 있으니…」는 프로그램이 옮겨지지 않았을 때만 나온다
     // The old section anchors now pick the matching content tab.
     const targets = [['프로그램 일정 확인', 'content-program', 'program'], ['공지 확인', 'content-notices', 'notice'], ['장소 안내 확인', 'content-venue', 'venue']];
     for (const [label, anchor, tabId] of targets) {
@@ -65,9 +66,10 @@ const { launchBrowser } = require('./audit-browser.cjs');
       assert.equal(await link.getAttribute('href'), `/console/events/${fixture.eventId}/content#${anchor}`);
       const destination = await context.newPage();
       await destination.goto(new URL(await link.getAttribute('href'), fixture.baseUrl).href, { waitUntil: 'networkidle' });
-      await destination.locator(`#content-tab-${tabId}[aria-selected="true"]`).waitFor({ state: 'visible' });
+      await destination.locator(`#content-tab-${tabId}[aria-current="page"]`).waitFor({ state: 'visible' });
       await destination.close();
     }
+    assert.equal(await review.getByText('프로그램 일정은 새 날짜로 옮겨졌지만', { exact: false }).count(), 1, 'the review panel says the programs moved with the event date (2026-12-16: 서버가 프로그램을 따라 옮긴다)');
     await review.scrollIntoViewIfNeeded();
     await page.screenshot({ path: path.join(out, 'saved-1280.png'), fullPage: true });
     await page.setViewportSize({ width: 320, height: 900 });
@@ -80,14 +82,19 @@ const { launchBrowser } = require('./audit-browser.cjs');
     await programLink.focus();
     assert.equal(await programLink.evaluate(el => document.activeElement === el), true);
     await page.keyboard.press('Enter');
-    await page.locator('#content-tab-program[aria-selected="true"]').waitFor({ state: 'visible' });
+    await page.locator('#content-tab-program[aria-current="page"]').waitFor({ state: 'visible' });
     const guest = await browser.newPage();
     await guest.goto(`${fixture.baseUrl}/event/${fixture.slug}`, { waitUntil: 'networkidle' });
     const publicText = await guest.locator('body').innerText();
     // The guide writes dates in Korean; the machine-readable day is the <time datetime>.
     const publicDays = await guest.locator('time[datetime]').evaluateAll(nodes => nodes.map(node => node.getAttribute('datetime')));
-    assert.ok(publicDays.includes('2027-02-16') && publicDays.includes('2027-01-16') && publicText.includes('합성 개회식'), `public days: ${JSON.stringify(publicDays)}`);
-    assert.ok(publicText.includes('합성 일정 안내'), 'saving the event does not publish or edit the old notice');
+    // 2026-12-16: 안내 화면의 프로그램은 날짜 선택 단추로 하루씩 보여 선택한 하루만 <time datetime>에 있다. 예전에 게시한 1월 16일은 선택 단추나 본문 글에 남아 있어야 한다.
+    const pickerDays = await guest.getByRole('group', { name: '프로그램 날짜 선택' }).getByRole('button').allTextContents().catch(() => []);
+    // 2026-12-16: 행사 날짜를 바꾸면 서버가 게시된 프로그램도 같은 날수만큼 옮긴다(followProgramDates). 옛 단언(1월 16일 프로그램이 그대로 남음)을 바꿔, 프로그램은 새 날짜 2월 16일로 따라가고 1월 16일은 더 이상 프로그램 날짜가 아님을 단언한다. 공지 글은 옮겨지지 않고 그대로 남는다(아래 단언).
+    assert.ok(publicDays.includes('2027-02-16') && !publicDays.includes('2027-01-16') && publicText.includes('합성 개회식'), `public days: ${JSON.stringify(publicDays)} picker: ${JSON.stringify(pickerDays)}`);
+    // 공지는 안내 화면이 아니라 참가자 홈의 공지사항 화면(?view=notice)에 있다.
+    await guest.goto(`${fixture.baseUrl}/event/${fixture.slug}/home?view=notice`, { waitUntil: 'networkidle' });
+    assert.ok((await guest.locator('body').innerText()).includes('합성 일정 안내'), 'saving the event does not publish or edit the old notice');
     await guest.screenshot({ path: path.join(out, 'public-unchanged.png'), fullPage: true });
     const timeOnly = await context.newPage();
     await timeOnly.goto(`${fixture.baseUrl}/console/events/${fixture.eventId}/settings`, { waitUntil: 'networkidle' });

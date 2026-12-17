@@ -50,7 +50,7 @@ async function main() {
     const loaded = async (url = base) => {
       await page.goto(url, { waitUntil: 'networkidle' });
       const handoff = new URL(url).searchParams.has('to');
-      await page.locator(before || handoff ? '#campaign-step-heading' : '#history-heading').waitFor();
+      await page.locator(before || handoff ? '#campaign-recipients-title' : '#history-heading').waitFor();
     };
     const shot = async (name, width, anchor = null) => {
       await page.evaluate(() => document.fonts.ready); await page.evaluate(() => scrollTo(0, 0));
@@ -212,7 +212,7 @@ async function main() {
       }
       if (!before) {
         // Reopened 2026-12-02 (V3.3): the step heading is the always-visible head of the composer.
-        await page.locator('#message-compose-open').click(); await page.locator('#campaign-step-heading').waitFor();
+        await page.locator('#message-compose-open').click(); await page.locator('#campaign-recipients-title').waitFor();
         check(`compose@${width}: history yields to the active workspace`,
           !await page.locator('#history-heading').isVisible() && await page.locator('#message-compose-close').isVisible());
         await shot('compose', width, '#campaign-heading');
@@ -224,7 +224,7 @@ async function main() {
     if (before) { completed = true; return; }
     // Behavioral scenarios follow the same persisted workspace, not API stubs.
     await page.setViewportSize({ width: 1280, height: 900 }); await loaded(`${base}?to=${ids.join(',')}`);
-    await page.locator('#campaign-step-heading').waitFor();
+    await page.locator('#campaign-recipients-title').waitFor();
     check('exact-ID handoff reveals composer', (await page.locator('#recipient-summary').innerText()).includes('선택 2명'));
     check('handoff is consumed without send', !new URL(page.url()).searchParams.has('to') && f.gateway.commands.length === 0);
     await openMessageMore(page); await page.locator('#campaign-title').fill('보존할 안내'); await page.locator('#campaign-body').fill('입력과 선택을 보존합니다.');
@@ -251,7 +251,7 @@ async function main() {
     await messageStep(page, 2);
     check('failed reload reveals exact saved content without sending', await page.locator('#campaign-body').inputValue() === failed.body && await page.locator('#campaign-scheduled').count() === 0 && await page.locator('#campaign-schedule-choice input[value="NOW"]').isChecked() && f.gateway.commands.length === 0);
     await messageStep(page, 3);
-    await page.getByLabel('모의 발송으로 기록', { exact: false }).check();
+    await page.getByLabel('실제 전송 없이 모의 기록', { exact: false }).check();
     const countBefore = (await workspace()).messages.length;
     let lostId = null; const attempts = [];
     await page.route('**/api/events/*/commands', async route => {
@@ -264,7 +264,7 @@ async function main() {
     });
     await page.locator('#campaign-submit').click();
     check('review does not send', (await workspace()).messages.length === countBefore);
-    await confirmMessageSend(page, '모의 발송 기록');
+    await confirmMessageSend(page, '모의 기록 남기기');
     const recovery = page.getByRole('region', { name: '발송 요청 확인 필요', exact: true });
     await recovery.waitFor();
     check('lost response freezes the original draft and send request',
@@ -316,7 +316,7 @@ async function main() {
     await template.getByRole('button', { name: '사용', exact: true }).first().click();
     const applyTemplate = page.getByRole('button', { name: '템플릿 적용', exact: true });
     if (await applyTemplate.isVisible()) await applyTemplate.click();
-    await page.locator('#campaign-step-heading').waitFor();
+    await page.locator('#campaign-recipients-title').waitFor();
     await openRecipientList(page);
     check('a completed draft does not leave a stale selected-only filter', !await page.locator('#recipient-selected-only').isChecked());
     await page.locator('ul[aria-label="참가자 선택"] input[type="checkbox"]').first().check();

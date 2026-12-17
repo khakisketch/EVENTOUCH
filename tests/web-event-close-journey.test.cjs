@@ -108,7 +108,7 @@ test('linear measured phases use direct next controls: intake on 참가 접수, 
   assert.doesNotMatch(phases, /backToHub\(|page\.goto\(/, 'no mandatory hub return or hidden measured navigation');
   assert.match(source, /data-close-linear-next/);
   assert.match(source, /data-close-report-next/);
-  assert.match(source, /the stage step is on 행사 설정 \(step 3 was on 참가 접수\)/);
+  assert.match(source, /the stage step is on the overview \(step 3 was on 참가 접수\)/);
   assert.match(source, /step 3 lands on the intake screen/);
   assert.match(source, /linear-completed-messages/);
   assert.match(source, /totals\.pathChanges <= 9/, 'the budget is the original six plus the one intake screen V3.3 added and the two compose hops W14 added; no further');

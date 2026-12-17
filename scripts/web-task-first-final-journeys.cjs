@@ -31,7 +31,7 @@ const { openCreateSettings, selectSavedReport, settleConsoleLanding } = require(
 //   4. report-archive-bridge create a frozen report while intake is open
 //                           and one program is OPEN: the detail shows the
 //                           exact live remainders beside the next action and
-//                           links to settings#settings-stage without firing
+//                           links to the overview #event-stage card without firing
 //                           any transition command.
 //   5. team-staff-assignment owner picks the accepted STAFF member on the
 //                           team screen, chooses the task-1 event, follows
@@ -415,9 +415,9 @@ async function main() {
       const settingsHref = await page.getByRole('link', { name: '진행 단계에서 확인·전환', exact: true }).getAttribute('href');
       // The link carries a closeReturn query so settings can offer the way back to the close map.
       const settingsUrl = settingsHref ? new URL(settingsHref, baseUrl) : null;
-      // The link still carries the retired settings address; settings forwards it to the overview's 진행 단계 card (#event-stage).
-      assert.ok(settingsUrl && settingsUrl.pathname === `/console/events/${createdEventId}/settings` && settingsUrl.hash === '#settings-stage',
-        `archive link must keep the settings stage anchor that forwards to the stage card, got ${settingsHref}`);
+      // 링크는 개요의 「진행 단계」 카드(#event-stage)를 바로 가리킨다. 옛 settings#settings-stage 주소를 거치지 않는다.
+      assert.ok(settingsUrl && settingsUrl.pathname === `/console/events/${createdEventId}` && settingsUrl.hash === '#event-stage',
+        `archive link must point at the overview stage card, got ${settingsHref}`);
       let commandFired = false;
       const watch = (request) => {
         if (request.method() === 'POST' && request.url().includes('/commands')) commandFired = true;

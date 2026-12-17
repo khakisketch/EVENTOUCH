@@ -284,7 +284,7 @@ async function runAccountRecoveryAudit() {
     await loginLink.click();
     const loginPage = await popupPromise;
     await loginPage.getByLabel('이메일').fill('ar-loss@example.test');
-    await loginPage.getByLabel('비밀번호').fill('audit-loss-password-1');
+    await loginPage.getByLabel('비밀번호', { exact: true }).fill('audit-loss-password-1');
     await loginPage.getByRole('button', { name: '로그인', exact: true }).click();
     await loginPage.waitForURL(/\/console/, { timeout: 15000 });
     check('new password logs in after the lost response', true);
@@ -365,7 +365,7 @@ async function runAccountRecoveryAudit() {
     page.off('dialog', acceptResetLeave);
     check('leaving the unconfirmed reset warns before discarding the password', resetLeaveWarning);
     await page.getByLabel('이메일').fill('ar-member@example.test');
-    await page.getByLabel('비밀번호').fill('not-a-real-test-password');
+    await page.getByLabel('비밀번호', { exact: true }).fill('not-a-real-test-password');
     await page.getByRole('button', { name: '로그인', exact: true }).click();
     await page.waitForURL(/\/console/, { timeout: 15000 });
     check('member login reaches console', true);
@@ -414,7 +414,7 @@ async function runAccountRecoveryAudit() {
     verifyLoss.on('pageerror', (error) => errors.push(String((error && error.message) || error)));
     await verifyLoss.goto(`${base}/login`, { waitUntil: 'load' });
     await verifyLoss.getByLabel('이메일').fill('ar-verify-loss@example.test');
-    await verifyLoss.getByLabel('비밀번호').fill('not-a-real-test-password');
+    await verifyLoss.getByLabel('비밀번호', { exact: true }).fill('not-a-real-test-password');
     await verifyLoss.getByRole('button', { name: '로그인', exact: true }).click();
     await verifyLoss.waitForURL(/\/console/, { timeout: 15000 });
     await verifyLoss.goto(`${base}/account/email`, { waitUntil: 'load' });
@@ -525,7 +525,7 @@ async function runAccountRecoveryAudit() {
     staffPage.on('pageerror', (error) => errors.push(String((error && error.message) || error)));
     await staffPage.goto(`${base}/login`, { waitUntil: 'load' });
     await staffPage.getByLabel('이메일').fill(fixture.staff.email);
-    await staffPage.getByLabel('비밀번호').fill(fixture.staff.password);
+    await staffPage.getByLabel('비밀번호', { exact: true }).fill(fixture.staff.password);
     await staffPage.getByRole('button', { name: '로그인', exact: true }).click();
     await staffPage.waitForURL(/\/staff\/events\//, { timeout: 15000 });
     check('staff login reaches assigned event work', true);
@@ -611,7 +611,7 @@ async function runAccountRecoveryAudit() {
     faultPage.on('pageerror', (error) => errors.push(String((error && error.message) || error)));
     await faultPage.goto(`${faulted.baseUrl}/login`, { waitUntil: 'load' });
     await faultPage.getByLabel('이메일').fill(faulted.staff.email);
-    await faultPage.getByLabel('비밀번호').fill(faulted.staff.password);
+    await faultPage.getByLabel('비밀번호', { exact: true }).fill(faulted.staff.password);
     await faultPage.getByRole('button', { name: '로그인', exact: true }).click();
     await faultPage.waitForURL(/\/staff\/events\//, { timeout: 15000 });
     await faultPage.locator('#staff-desk').waitFor({ timeout: 15000 });
@@ -641,7 +641,7 @@ async function runAccountRecoveryAudit() {
     failPage.on('pageerror', (error) => errors.push(String((error && error.message) || error)));
     await failPage.goto(`${base}/login`, { waitUntil: 'load' });
     await failPage.getByLabel('이메일').fill('ar-member@example.test');
-    await failPage.getByLabel('비밀번호').fill('not-a-real-test-password');
+    await failPage.getByLabel('비밀번호', { exact: true }).fill('not-a-real-test-password');
     await failPage.getByRole('button', { name: '로그인', exact: true }).click();
     await failPage.waitForURL(/\/console/, { timeout: 15000 });
     await failPage.route('**/api/auth/me', (route) => route.fulfill({
@@ -739,7 +739,7 @@ async function runAccountRecoveryAudit() {
       offPage.on('pageerror', (error) => errors.push(String((error && error.message) || error)));
       await offPage.goto(`${offFixture.baseUrl}/login`, { waitUntil: 'load' });
       await offPage.getByLabel('이메일').fill(offFixture.manager.email);
-      await offPage.getByLabel('비밀번호').fill(offFixture.manager.password);
+      await offPage.getByLabel('비밀번호', { exact: true }).fill(offFixture.manager.password);
       await offPage.getByRole('button', { name: '로그인', exact: true }).click();
       await offPage.waitForURL(/\/console/, { timeout: 15000 });
       await offPage.goto(`${offFixture.baseUrl}/account/email`, { waitUntil: 'load' });

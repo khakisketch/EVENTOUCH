@@ -23,12 +23,14 @@ export type StageEntry = { id: string; label: string; items: StageItem[] };
 const MARK = { done: "✓", warn: "!", block: "✗", info: "i" } as const;
 const MARK_LABEL = { done: "했음", warn: "빠짐", block: "막힘", info: "참고" } as const;
 
-export default function StageProgress({ stages, currentId, nextBlocked, eventId, onStageChanged }: {
+export default function StageProgress({ stages, currentId, nextBlocked, eventId, canChangeStage, onStageChanged }: {
   stages: StageEntry[];
   currentId: string;
   /** Why the move to the next stage cannot happen yet (a server rule), or null. */
   nextBlocked: { text: string; action: string; href: string } | null;
   eventId: string;
+  /** 이 계정이 단계를 바꿀 수 있는가(event.stage 쓰기 권한). 아직 모르면 null — 버튼을 눌러 볼 수 없게 둔다. */
+  canChangeStage: boolean | null;
   /** The stage changed: the overview reloads. */
   onStageChanged: (message: string) => void;
 }) {
@@ -91,10 +93,12 @@ export default function StageProgress({ stages, currentId, nextBlocked, eventId,
                   <p role="note"><strong>아직 못 바꿔요.</strong> {nextBlocked.text}</p>
                   <Link className={styles.action} variant="secondary" href={nextBlocked.href}>{nextBlocked.action}</Link>
                 </>
+              ) : canChangeStage === false ? (
+                <p role="note"><strong>단계를 바꿀 권한이 없어요.</strong> 행사 설정 권한이 있는 운영자에게 요청하세요.</p>
               ) : (
                 <>
                   <p>{next.id === "ENDED" || next.id === "ARCHIVED" ? "되돌릴 수 없어요. 바꾸기 전에 한 번 더 확인해요." : "바꾸기 전에 한 번 더 확인해요."}</p>
-                  <StageTransition eventId={eventId} nextStage={next.id} disabled={false} onDone={onStageChanged} />
+                  <StageTransition eventId={eventId} nextStage={next.id} disabled={canChangeStage !== true} onDone={onStageChanged} />
                 </>
               )}
             </div>

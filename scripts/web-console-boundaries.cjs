@@ -512,12 +512,14 @@ async function programsPhase({ fixture, ownerCookie, baseUrl, eventId, ownerSess
     await keyboardExpand(page, more.first());
     await waitForCount(page, headingSelector, 24);
     headings = await page.evaluate((selector) => [...document.querySelectorAll(selector)].map((node) => node.id), headingSelector);
-    await confirmFocus(page, headings[12], 'programs/first-expansion');
+    // 새로 펼친 카드의 제목은 선택 전에는 hidden 항목 안이라 포커스가 닿지 않는다: 같은 프로그램의 보이는 목록 행이 포커스를 받는다.
+    await confirmFocus(page, headings[12].replace(/^module-title-/, 'program-choice-'), 'programs/first-expansion');
 
     await keyboardExpand(page, more.first());
     await waitForCount(page, headingSelector, 25);
     headings = await page.evaluate((selector) => [...document.querySelectorAll(selector)].map((node) => node.id), headingSelector);
-    await confirmFocus(page, headings[24], 'programs/final-expansion');
+    // 새로 펼친 카드의 제목은 선택 전에는 hidden 항목 안이라 포커스가 닿지 않는다: 같은 프로그램의 보이는 목록 행이 포커스를 받는다.
+    await confirmFocus(page, headings[24].replace(/^module-title-/, 'program-choice-'), 'programs/final-expansion');
     if ((await more.count()) !== 0) {
       throw new Error('programs: more button still present after the final reveal');
     }

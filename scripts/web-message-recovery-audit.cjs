@@ -83,11 +83,11 @@ async function main() {
       await page.locator('#campaign-body').fill('외부로 나가지 않는 합성 본문');
       // Reopened 2026-11-23: the review zone is always on screen; no step button to press.
       await messageStep(page, 3);
-      const mock = page.getByLabel(/모의 발송으로 기록/);
+      const mock = page.getByLabel(/실제 전송 없이 모의 기록/);
       if (!(await mock.isChecked())) await mock.check();
       await page.locator('#campaign-submit').click();
       // V3.3: the review is step 3; its confirm checkbox and final button live in the group 「실행 확인」.
-      await confirmMessageSend(page, '모의 발송 기록');
+      await confirmMessageSend(page, '모의 기록 남기기');
     }
     const recovery = page.getByRole('region', { name: '발송 요청 확인 필요' });
     const first = '합성 발송 복구 원래 요청';

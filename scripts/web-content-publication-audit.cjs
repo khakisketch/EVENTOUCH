@@ -6,7 +6,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { startStalledResponseProxy } = require('./stalled-response-fixture.cjs');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
-const { openStudioPanel } = require('./ui-journey-helpers.cjs');
+const { openStudioPanel, contentTab, settlePublished } = require('./ui-journey-helpers.cjs');
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
 const axeSource = require('axe-core').source;
@@ -107,7 +107,7 @@ async function checkDisplayRecovery(page, baseUrl, slug, body, out, check) {
     };
     phase = 'content list';
     await page.goto(`${f.baseUrl}/console/events/${f.eventId}/content`, { waitUntil: 'networkidle' });
-    await page.getByRole('tab', { name: /^공지/ }).waitFor();
+    await contentTab(page, '공지').waitFor();
     await capture('01-list-1280');
     // Rows open the editor in place (no per-row buttons); the editor holds 게시 검토 and 게시 내리기.
     await page.locator('#content-panel li').filter({ hasText: notice.title }).last().getByRole('button').first().click();
@@ -156,7 +156,7 @@ async function checkDisplayRecovery(page, baseUrl, slug, body, out, check) {
       await openReview('입장 장소 변경 안내');
       check('review compares live and draft content together', await dialog.locator('dd').filter({ hasText: notice.body }).isVisible() && await dialog.locator('dd').filter({ hasText: '서문 데스크에서 QR 티켓을 보여 주세요.' }).isVisible());
       check('review names actual participant and screen destinations', await dialog.getByText('행사 안내 · 공지', { exact: true }).isVisible() && await dialog.getByText('참가자 홈 · 공지', { exact: true }).isVisible() && await dialog.getByText('대형 화면 · 고정', { exact: true }).isVisible());
-      check('review warns about an already selected public screen', await dialog.getByText(/대형 화면 내용도 즉시 바뀝니다/).isVisible());
+      check('review warns about an already selected public screen', await dialog.getByText(/이 공지가 대형 화면에 고정되어 있어 게시본도 함께 변경됩니다/).isVisible());
       check('destination links lead to existing routes without bearer data', (await dialog.getByRole('link').evaluateAll(links => links.map(a => a.getAttribute('href')))).every(url => /^\/(event|screen)\//.test(url) && !/ticket|token|session/.test(url)));
       await capture('03-review-1280'); await audit('notice review 1280');
       for (const width of [390, 320]) { await page.setViewportSize({ width, height: 844 }); await capture(`03-review-${width}`); await audit('notice review ' + width); }
@@ -164,32 +164,32 @@ async function checkDisplayRecovery(page, baseUrl, slug, body, out, check) {
       const countBeforeCancel = writes.length;
       await dialog.getByRole('button', { name: '돌아가기', exact: true }).click();
       check('cancel review performs no write and restores focus', writes.length === countBeforeCancel && await page.getByRole('button', { name: '게시 검토', exact: true }).evaluate(el => el === document.activeElement));
-      await openReview('입장 장소 변경 안내'); await dialog.getByRole('button', { name: '게시하기', exact: true }).click(); await dialog.waitFor({ state: 'hidden' });
+      await openReview('입장 장소 변경 안내'); await dialog.getByRole('button', { name: '게시하기', exact: true }).click(); await settlePublished(page);
       check('publishing changes the actual public projection', (await publicRead()).notices.find(n => n.id === notice.id).title === '입장 장소 변경 안내');
-      const publicPage = await publicContext.newPage(); await publicPage.goto(`${f.baseUrl}/event/${f.slug}`, { waitUntil: 'networkidle' });
+      const publicPage = await publicContext.newPage(); await publicPage.goto(`${f.baseUrl}/event/${f.slug}/home?view=notice`, { waitUntil: 'networkidle' }); // 2026-12-16: 공지는 안내 쪽이 아니라 홈의 「공지사항」 화면에 있다
       await publicPage.getByRole('heading', { name: '입장 장소 변경 안내', exact: true }).waitFor();
       check('the real participant page renders published content', await publicPage.getByText('서문 데스크에서 QR 티켓을 보여 주세요.', { exact: true }).isVisible());
       await publicPage.close();
       await screenPage.reload({ waitUntil: 'networkidle' });
       check('publishing updates the notice on the actual selected screen', await screenPage.getByText('서문 데스크에서 QR 티켓을 보여 주세요.', { exact: true }).isVisible());
       phase = 'program schedule and venue drafts';
-      await page.getByRole('tab', { name: /^일정/ }).click();
+      await contentTab(page, '일정').click();
       await openItem('파트너 세션', 'program');
       await page.locator('#content-program-title').fill('파트너 협업 세션');
       await page.getByRole('button', { name: '초안 저장', exact: true }).click(); await savedDraft('program');
       check('schedule draft leaves live program unchanged', (await publicRead()).program.some(p => p.title === '파트너 세션'));
       await page.getByRole('button', { name: '게시 검토', exact: true }).click();
       await dialog.getByText('행사 안내 · 프로그램', { exact: true }).waitFor(); await capture('04-program-review-1280');
-      await dialog.getByRole('button', { name: '게시하기', exact: true }).click(); await dialog.waitFor({ state: 'hidden' });
+      await dialog.getByRole('button', { name: '게시하기', exact: true }).click(); await settlePublished(page);
       check('schedule review publishes only the saved revision', (await publicRead()).program.some(p => p.title === '파트너 협업 세션'));
-      await page.getByRole('tab', { name: /^장소 안내/ }).click();
+      await contentTab(page, '장소 안내').click();
       await page.locator('#content-venue-name').fill('서울 파트너 컨벤션홀');
       check('unsaved venue cannot be published', await page.getByRole('button', { name: '게시 검토', exact: true }).isDisabled());
       await page.getByRole('button', { name: '초안 저장', exact: true }).click();
       await page.getByText('장소 안내 초안을 저장했습니다. 게시 검토 후 참가자 화면에 반영할 수 있습니다.', { exact: true }).waitFor();
       check('venue draft leaves the public venue unchanged', (await publicRead()).venue.name === '서울 컨벤션홀');
       await page.getByRole('button', { name: '게시 검토', exact: true }).click(); await capture('05-venue-review-1280');
-      await dialog.getByRole('button', { name: '게시하기', exact: true }).click(); await dialog.waitFor({ state: 'hidden' });
+      await dialog.getByRole('button', { name: '게시하기', exact: true }).click(); await settlePublished(page);
       check('venue review publishes saved text', (await publicRead()).venue.name === '서울 파트너 컨벤션홀');
       phase = 'venue save response loss';
       let loseVenueSave = true;
@@ -207,11 +207,11 @@ async function checkDisplayRecovery(page, baseUrl, slug, body, out, check) {
       await venueRecovery.getByRole('button', { name: '서버 처리 확인', exact: true }).click(); await venueRecovery.waitFor({ state: 'hidden' });
       check('status-only venue recovery adopts the canonical draft revision', writes.filter(w => w.command === 'venue.save').length === venueWritesBefore + 1 && await page.getByRole('button', { name: '게시 검토', exact: true }).isEnabled());
       await page.getByRole('button', { name: '게시 검토', exact: true }).click();
-      await dialog.getByRole('button', { name: '게시하기', exact: true }).click(); await dialog.waitFor({ state: 'hidden' });
+      await dialog.getByRole('button', { name: '게시하기', exact: true }).click(); await settlePublished(page);
       check('a recovered venue draft can be reviewed and published without a stale revision', (await publicRead()).venue.name === '서울 파트너 컨벤션홀 · 서문');
       await page.unroute('**/api/events/*/commands', lostVenueSave);
       phase = 'publish receipt recovery';
-      await page.getByRole('tab', { name: /^공지/ }).click();
+      await contentTab(page, '공지').click();
       let faultId = '', faultMode = '', faultCount = 0, holdRefresh = false;
       await page.route('**/api/events/*/bootstrap', async route => {
         if (!holdRefresh) return route.continue();
@@ -258,7 +258,7 @@ async function checkDisplayRecovery(page, baseUrl, slug, body, out, check) {
           holdRefresh = false;
           await recovery.getByRole('button', { name: '서버 처리 확인', exact: true }).click();
         }
-        await dialog.waitFor({ state: 'hidden' });
+        await settlePublished(page, { optional: true });
         const attempts = writes.filter(write => write.command === 'notice.publish-reviewed' && write.payload.id === draft.id);
         check(mode + ' never creates a second publication command', new Set(attempts.map(write => write.commandId)).size === 1 && attempts.length === (mode === 'lost' ? 3 : 1));
         check(mode + ' refreshes the actual published state', (await publicRead()).notices.some(n => n.id === draft.id));
@@ -285,13 +285,13 @@ async function checkDisplayRecovery(page, baseUrl, slug, body, out, check) {
       check('stale review cannot publish a concurrent draft', !(await publicRead()).notices.some(n => n.id === concurrent.id) && await dialog.getByRole('button', { name: '게시하기', exact: true }).isDisabled());
       await dialog.getByRole('button', { name: '돌아가기', exact: true }).click(); await openReview('버전 충돌 공지');
       check('returning to review presents the refreshed draft', await dialog.locator('dd').filter({ hasText: '다른 운영자가 저장한 새 내용' }).isVisible());
-      await dialog.getByRole('button', { name: '게시하기', exact: true }).click(); await dialog.waitFor({ state: 'hidden' });
+      await dialog.getByRole('button', { name: '게시하기', exact: true }).click(); await settlePublished(page);
       check('a newly reviewed revision can be explicitly published', (await publicRead()).notices.find(n => n.id === concurrent.id).body === '다른 운영자가 저장한 새 내용');
       phase = 'unpublish review';
       await openItem('입장 장소 변경 안내');
       await page.getByRole('button', { name: '게시 내리기', exact: true }).click();
       await dialog.getByRole('heading', { name: '공지 게시 내리기', exact: true }).waitFor(); await capture('06-unpublish-review-1280');
-      await dialog.getByRole('button', { name: '게시 내리기', exact: true }).click(); await dialog.waitFor({ state: 'hidden' });
+      await dialog.getByRole('button', { name: '게시 내리기', exact: true }).click(); await settlePublished(page);
       check('unpublish removes public content and keeps the editable draft', !(await publicRead()).notices.some(n => n.id === notice.id) && (await read()).notices.find(n => n.id === notice.id).draft.title === '입장 장소 변경 안내');
       await screenPage.reload({ waitUntil: 'networkidle' });
       check('unpublishing removes the notice from the selected screen', await screenPage.getByText('서문 데스크에서 QR 티켓을 보여 주세요.', { exact: true }).count() === 0);

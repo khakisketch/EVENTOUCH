@@ -1,4 +1,5 @@
 'use strict';
+const { contentTab, settlePublished } = require('./ui-journey-helpers.cjs');
 // Two-operator publication races against the real API and synthetic data.
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
@@ -75,7 +76,7 @@ async function main() {
     await dialog.getByRole('button', { name: '돌아가기', exact: true }).click();
     await openReview('합성 공지');
     await dialog.getByText(/공지 표시가 꺼져 있어 현재 보이지 않습니다/).waitFor();
-    assert.equal((await submit('notice')).status(), 200); await dialog.waitFor({ state: 'hidden' });
+    assert.equal((await submit('notice')).status(), 200); await settlePublished(page);
     const attendee = await publicCtx.newPage(); await attendee.goto(`${f.baseUrl}/event/${f.slug}`, { waitUntil: 'networkidle' });
     assert.equal(await attendee.getByRole('heading', { name: '합성 공지', exact: true }).count(), 0);
     await attendee.close();
@@ -92,8 +93,8 @@ async function main() {
     assert.equal((await read()).notices.find(item => item.id === current.id).title, '합성 공지');
     await dialog.getByRole('button', { name: '돌아가기', exact: true }).click();
     await openReview('무대 입장 공지');
-    await dialog.getByText(/대형 화면 내용도 즉시 바뀝니다/).waitFor();
-    assert.equal((await submit('notice')).status(), 200); await dialog.waitFor({ state: 'hidden' });
+    await dialog.getByText(/이 공지가 대형 화면에 고정되어 있어 게시본도 함께 변경됩니다/).waitFor();
+    assert.equal((await submit('notice')).status(), 200); await settlePublished(page);
     const screen = await publicCtx.newPage(); await screen.goto(`${f.baseUrl}/screen/${f.slug}`, { waitUntil: 'networkidle' });
     await screen.getByText('변경된 합성 안내', { exact: true }).waitFor(); await screen.close();
 
@@ -115,7 +116,7 @@ async function main() {
     await recovery.waitFor();
     await publishPage({ showAnnouncements: false });
     await recovery.getByRole('button', { name: '같은 요청 다시 시도', exact: true }).click();
-    await dialog.waitFor({ state: 'hidden' });
+    await settlePublished(page, { optional: true });
     const attempts = writes.filter(item => item.command === 'notice.publish-reviewed' && item.payload.id === next.id);
     assert.equal(attempts.length, 2);
     assert.equal(attempts[0].commandId, attempts[1].commandId);
@@ -126,19 +127,19 @@ async function main() {
     await publishPage({});
     const program = (await command('program.save', { title: '합성 일정', date: '2027-01-16', start: '10:00', end: '11:00', mode: 'draft' })).program;
     await page.reload({ waitUntil: 'networkidle' });
-    await page.getByRole('tab', { name: /^일정/ }).click();
+    await contentTab(page, '일정').click();
     await openReview('합성 일정'); await publishPage({ showPrograms: false });
     assert.equal((await submit('program')).status(), 409); await blocked();
     assert.equal((await read()).program.find(item => item.id === program.id).published, false);
     await dialog.getByRole('button', { name: '돌아가기', exact: true }).click();
     await openReview('합성 일정'); await dialog.getByText(/프로그램 표시가 꺼져/).waitFor();
-    assert.equal((await submit('program')).status(), 200); await dialog.waitFor({ state: 'hidden' });
+    assert.equal((await submit('program')).status(), 200); await settlePublished(page);
 
     await publishPage({});
     const venue = (await read()).venue;
     await command('venue.save', { name: '합성 장소', address: '합성로 1', mode: 'draft', expectedVersion: venue.version || 0 });
     await page.reload({ waitUntil: 'networkidle' });
-    await page.getByRole('tab', { name: /^장소 안내/ }).click();
+    await contentTab(page, '장소 안내').click();
     await page.getByRole('button', { name: '게시 검토', exact: true }).click();
     await dialog.getByRole('heading', { name: '장소 안내 게시 검토' }).waitFor();
     await publishPage({ showVenue: false });
@@ -147,14 +148,14 @@ async function main() {
     await dialog.getByRole('button', { name: '돌아가기', exact: true }).click();
     await page.getByRole('button', { name: '게시 검토', exact: true }).click();
     await dialog.getByText(/장소 안내 표시가 꺼져/).waitFor();
-    assert.equal((await submit('venue')).status(), 200); await dialog.waitFor({ state: 'hidden' });
+    assert.equal((await submit('venue')).status(), 200); await settlePublished(page);
     assert.equal((await read()).venue.name, '합성 장소');
 
     await publishPage({});
     const venueBeforeFeatureChange = (await read()).venue;
     await command('venue.save', { name: '합성 장소 변경', address: '합성로 2', mode: 'draft', expectedVersion: venueBeforeFeatureChange.version });
     await page.reload({ waitUntil: 'networkidle' });
-    await page.getByRole('tab', { name: /^장소 안내/ }).click();
+    await contentTab(page, '장소 안내').click();
     await page.getByRole('button', { name: '게시 검토', exact: true }).click();
     await dialog.getByRole('heading', { name: '장소 안내 게시 검토' }).waitFor();
     const event = (await f.harness.database.query('SELECT payload FROM events WHERE id=$1', [f.eventId])).rows[0].payload;
@@ -171,7 +172,7 @@ async function main() {
     await publishPage({});
     const refreshDraft = (await command('notice.save', { title: '조회 실패 공지', body: '합성 내용', mode: 'draft' })).notice;
     await page.reload({ waitUntil: 'networkidle' });
-    await page.getByRole('tab', { name: /^공지/ }).click();
+    await contentTab(page, '공지').click();
     await openReview('조회 실패 공지');
     await publishPage({ showAnnouncements: false });
     let failRefresh = true;
@@ -201,8 +202,8 @@ async function main() {
     await dialog.getByRole('button', { name: '돌아가기', exact: true }).click();
     await openReview('주소 변경 공지');
     assert.ok((await dialog.getByRole('link').first().getAttribute('href')).includes(`/event/${newSlug}`));
-    assert.equal((await submit('notice')).status(), 200); await dialog.waitFor({ state: 'hidden' });
-    const movedPage = await publicCtx.newPage(); await movedPage.goto(`${f.baseUrl}/event/${newSlug}`, { waitUntil: 'networkidle' });
+    assert.equal((await submit('notice')).status(), 200); await settlePublished(page);
+    const movedPage = await publicCtx.newPage(); await movedPage.goto(`${f.baseUrl}/event/${newSlug}/home?view=notice`, { waitUntil: 'networkidle' }); // 2026-12-16: 공지는 홈의 「공지사항」 화면에 있다
     await movedPage.getByRole('heading', { name: '주소 변경 공지', exact: true }).waitFor();
     await movedPage.close();
 

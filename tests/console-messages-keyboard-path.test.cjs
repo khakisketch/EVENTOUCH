@@ -21,11 +21,18 @@ const CSS = fs.readFileSync(
 // Keyboard path from recipients to the review button on the compose screen.
 // W20: all three sections render together in DOM order (recipients, content,
 // delivery); the review button 「발송 검토」 ends the one screen in its bottom
-// bar. Source-only assertions; rendering and browser exercise belong to main.
+// bar. 2026-12-17: the usability audit's 40-Tab budget could not reach that
+// button on the single screen, so exactly one focus-only bypass
+// (campaign-submit-bypass, WCAG 2.4.1) leads the screen; the step-era jump
+// names stay banned. Source-only assertions; rendering and browser exercise
+// belong to main.
 
 test('compose orders the fields so the submit is reachable in one pass', () => {
   assert.doesNotMatch(SOURCE, /campaign-send-skip|jumpToCampaignSubmit|jumpToCampaignTitle|발송 검토로 이동/u, 'the old step-era jump buttons are gone');
-  assert.doesNotMatch(SOURCE, /data-skip-to|skip-link/u, 'no orphaned step-era skip links remain');
+  assert.equal((SOURCE.match(/data-skip-to/gu) ?? []).length, 1, 'exactly one data-skip-to: the review bypass');
+  assert.equal((SOURCE.match(/skip-link/gu) ?? []).length, 1, 'exactly one skip-link: the review bypass');
+  assert.match(SOURCE, /<a id="campaign-submit-bypass" className="skip-link" href="#campaign-submit" data-skip-to="campaign-submit"/u, 'the bypass targets the review button');
+  assert.match(SOURCE, /document\.getElementById\("campaign-submit-warning"\)\)\?\.focus\(\)/u, 'a disabled review button falls back to the summary that states why');
   assert.doesNotMatch(SOURCE, /composeStep|goComposeStep|revealComposer/u, 'no inert step state remains');
   // The one screen renders recipients, content, delivery in order; the submit
   // ends it in the sticky bottom bar.

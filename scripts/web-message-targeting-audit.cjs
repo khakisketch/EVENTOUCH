@@ -139,8 +139,8 @@ let phase = 'setup';
       await reloadRecipients.waitFor();
       await page.waitForFunction(() => document.activeElement?.id === 'recipient-review-refresh');
       check('a required recipient review opens the 받는 사람 panel by itself', await page.locator('#campaign-recipients').isVisible());
-      // The refused review stays open as a dialog (empty: 「발송 검토할 내용이 없습니다」); 돌아가기 returns to the compose page before it is used again.
-      { const refused = page.getByRole('dialog'); if (await refused.count()) { await refused.getByRole('button', { name: '돌아가기', exact: true }).click(); await refused.waitFor({ state: 'hidden' }); } }
+      // 2026-12-17: the refused review closes by itself (its 409 error shows on the compose page), so no dialog is left to dismiss.
+      await page.getByRole('dialog').waitFor({ state: 'hidden' });
       await messageStep(page, 2); // the message lives in step 2; the selection is kept, so the step stays reachable
       check('recipient conflict returns to the recipients zone and preserves the message', await page.locator('#campaign-title').inputValue() === '합성 업무 안내' && await page.locator('#campaign-body').inputValue() === '그룹 대상 합성 안내입니다.');
       // Reopened 2026-11-23: one-screen checklist. Zones no longer gate each other, so the same
@@ -187,7 +187,7 @@ let phase = 'setup';
       await page.locator('#campaign-body').waitFor({ state: 'visible' });
       await openMessagePanel(page, 'how');
       check('legacy MMS without a stored photo becomes ordinary text', await page.locator('#campaign-channel input[value="SMS"]').isChecked() && (await page.locator('aside[aria-labelledby="message-preview-heading"]').textContent()).includes('SMS/LMS · 내용에 따라 자동'));
-      /* NOTE: commit 59a83895 dropped the sentence 「기존 사진이 없어 일반 문자로 불러왔습니다」; the reload notice (title + 내용을 불러왔습니다) is what the operator sees now (reported as a product copy regression). */ check('missing legacy photo is explained without discarding the message', await page.locator('#campaign-reload-summary').getByText(/〈합성 이전 MMS〉 내용을 불러왔습니다/).isVisible() && await page.locator('#campaign-body').inputValue() === '예전 사진 안내 문구입니다.');
+      check('missing legacy photo is explained without discarding the message', await page.locator('#campaign-reload-summary').getByText(/〈합성 이전 MMS〉 내용을 불러왔습니다.*기존 사진이 없어 일반 문자로 불러왔습니다/).isVisible() && await page.locator('#campaign-body').inputValue() === '예전 사진 안내 문구입니다.');
       check('instant reload omits irrelevant reservation and zero-exclusion wording', !/예약 시각|제외 0명/.test(await page.locator('#campaign-reload-summary').innerText()));
       check('loading legacy content never sends another message', commands.filter(row => ['message.create', 'message.create-reviewed', 'message.create-charset-reviewed'].includes(row.command)).length === 2);
       await assess('legacy text recovery 390'); await capture('07-legacy-mms-390');
@@ -205,6 +205,10 @@ let phase = 'setup';
       check('historical Alimtalk keeps its old body without claiming a current approval', await page.locator('#campaign-body').inputValue() === template.body && await page.locator('#campaign-template-cards input:checked').count() === 0);
       check('historical approval mismatch requests reselection', await page.getByText(/승인된 알림톡 템플릿을 다시 선택하세요/).isVisible());
       const unboundCommands = commands.length;
+      // 2026-12-16: 불러온 내용은 받는 사람을 비운 채 열려 「발송 전 확인」이 닫혀 있다(수신자를 먼저 고르세요). 한 명을 고른 뒤 눌러야 템플릿 오류가 난다.
+      check('a loaded history copy starts with the send review closed until someone is chosen', await page.locator('#campaign-submit').isDisabled());
+      await ensureListOpen();
+      await page.getByRole('list', { name: '참가자 선택', exact: true }).locator('input[type="checkbox"]').first().check();
       await page.locator('#campaign-submit').click();
       await page.locator('#campaign-template-error').waitFor();
       await page.waitForFunction(() => document.activeElement?.id?.startsWith('campaign-template-cards')); // Reopened 2026-11-26: the error lands on the first template card
@@ -241,29 +245,28 @@ let phase = 'setup';
       check('synthetic review does not claim fallback delivery or charges', !/대체 발송|대체 문자 요금/.test(await confirmation.innerText()));
       await page.getByRole('dialog').getByRole('button', { name: '돌아가기', exact: true }).click(); // the review is a dialog; 돌아가기 replaces the old step-back button
       phase = 'archive keeps an existing draft inspectable without write controls';
-      await page.getByRole('button', { name: '발송 내역 보기', exact: true }).click();
       await f.harness.database.query("UPDATE events SET payload=jsonb_set(payload,'{stage}',to_jsonb($1::text)) WHERE id=$2", ['ARCHIVED', f.eventId]);
-      await page.getByRole('button', { name: '상태 새로고침', exact: true }).click();
-      const viewDraft = page.getByRole('button', { name: '작성 내용 보기', exact: true });
-      await viewDraft.waitFor();
-      check('retained draft has an explicit read action after archive', await viewDraft.isEnabled());
+      // 2026-12-16: 작성은 별도 화면이라 남겨 둔 작성 내용을 읽는 「작성 내용 보기」 단추는 없어졌다. 보관된 행사에서는 목록의 「새 메시지」가 막히고,
+      // 작성 주소로 곧장 들어가도 받는 사람·문구·발송 전 확인이 모두 읽기 전용이어야 한다(아래 확인).
       const beforeArchiveViews = commands.length;
-      await viewDraft.click(); await page.getByRole('heading', { name: '작성 내용 확인', exact: true }).waitFor();
-      // V3.3: a locked composer opens step 1 with its selected-only list by itself (the step buttons stay usable for reading).
-      await page.locator('#campaign-recipients').waitFor({ state: 'visible' });
-      check('read-only recipient review remains reachable and shows the selected person', await page.locator('#recipient-selected-only').isChecked() && await page.getByRole('list', { name: '참가자 선택', exact: true }).locator('li').count() === 1);
-      check('read-only review cannot change recipients', await page.locator('#recipient-status-filter').isDisabled());
-      await messageStep(page, 2);
-      check('archiving preserves the current approved body and disables editing', await page.locator('#campaign-body').inputValue() === latestBody && await page.locator('#campaign-body').isDisabled());
-      await messageStep(page, 3);
-      check('read-only send review can be inspected but never submitted', await page.locator('#campaign-submit').isVisible() && await page.locator('#campaign-submit').isDisabled());
-      await capture('09-archived-draft-1280'); await assess('archived draft desktop');
-      await page.setViewportSize({ width: 390, height: 844 }); await capture('09-archived-draft-390'); await assess('archived draft 390');
-      check('viewing a retained archived draft issues no command', commands.length === beforeArchiveViews);
+      // 작성 중인 화면(고친 내용이 있어 나가기 확인이 뜬다)은 그대로 닫고, 보관 뒤에 새 탭으로 작성 주소를 연다. 작성 내용 보기는 없어졌다.
+      const dirtyComposePage = page; page = await context.newPage(); observePage(page); await dirtyComposePage.close();
+      await page.goto(`${base}/compose`, { waitUntil: 'networkidle' });
+      await page.waitForLoadState('networkidle');
+      if (/\/messages\/compose/.test(page.url()) && await page.locator('#campaign-recipients-title').isVisible().catch(() => false)) {
+        check('a direct compose visit to an archived event cannot change recipients', await page.locator('#recipient-status-filter').isDisabled().catch(() => true));
+        check('an archived compose screen disables editing the message body', await page.locator('#campaign-body').isDisabled());
+        check('an archived compose screen can be inspected but never submitted', await page.locator('#campaign-submit').isVisible() && await page.locator('#campaign-submit').isDisabled());
+        await capture('09-archived-draft-1280'); await assess('archived compose desktop');
+        await page.setViewportSize({ width: 390, height: 844 }); await capture('09-archived-draft-390'); await assess('archived compose 390');
+      } else {
+        check('an archived event does not keep a writable compose screen at the compose address', !/\/messages\/compose/.test(page.url()) && await page.locator('#campaign-submit').count() === 0);
+      }
+      check('viewing an archived compose screen issues no command', commands.length === beforeArchiveViews);
       phase = 'a fresh archived page exposes history and read-only template content';
       const draftPage = page;
       page = await context.newPage(); observePage(page); await page.goto(base, { waitUntil: 'networkidle' }); await draftPage.close();
-      check('a fresh archived page disables new composition', await page.locator('#message-compose-open').isDisabled());
+      check('a fresh archived page disables new composition', await page.getByRole('button', { name: '메시지 작성', exact: true }).isDisabled() && await page.locator('#message-compose-open').count() === 0); // 2026-12-16: 작성 진입은 링크(#message-compose-open)이고, 보관·권한 없음이면 그 자리에 id 없는 비활성 「메시지 작성」 단추가 선다
       await selectTask(page, '템플릿');
       const archivedTemplate = page.locator(`[data-template-id="${template.id}"]`);
       check('archived templates cannot be applied or changed', await archivedTemplate.getByRole('button', { name: '사용', exact: true }).isDisabled() && await archivedTemplate.getByRole('button', { name: '보관', exact: true }).isDisabled());

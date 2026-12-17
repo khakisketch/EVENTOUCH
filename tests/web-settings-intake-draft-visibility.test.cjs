@@ -26,7 +26,9 @@ test('intake draft gate: closed DRAFT names publish plus stage', () => {
   assert.match(text, /ready\.stage === "DRAFT" && !ready\.registrationOpen/);
   assert.match(text, /공개 접수: 닫힘/);
   assert.match(text, /접수를 열려면 양식을 게시하고,/);
-  assert.match(text, /\/settings#settings-stage/);
+  // 2026-12-17: 행사 설정의 「진행 단계」 구역이 없어져 단계 전환은 개요의 「진행 단계」 카드(#event-stage)에서 한다.
+  assert.match(text, /#event-stage/);
+  assert.doesNotMatch(text, /\/settings#settings-stage/);
 });
 
 test('intake draft gate: open DRAFT names the stage step only', () => {

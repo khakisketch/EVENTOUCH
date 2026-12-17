@@ -181,6 +181,9 @@ function MessageWorkbench({ history, templates, autoNotify }: { history: ReactNo
 
 export type MessagingWorkspaceMode = "list" | "compose";
 
+// 작성 화면을 닫고 목록으로 돌아온 행사 id. 목록이 한 번 읽고 지운다(포커스를 「메시지 작성」 링크로 돌려주기 위함).
+let composeClosedEventId: string | null = null;
+
 export default function MessagingWorkspace({ eventId, mode = "list" }: { eventId: string; mode?: MessagingWorkspaceMode }) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -888,6 +891,31 @@ export default function MessagingWorkspace({ eventId, mode = "list" }: { eventId
       });
     }, 0);
   }, [mode, state, eventId]);
+
+  // 작성 화면이 열리면 첫 단계(수신자 선택)의 제목으로 포커스를 옮기고(V3.3), 취소·뒤로가기로 목록이
+  // 다시 그려지면 「메시지 작성」 진입 링크로 돌려준다. 작성 화면은 별도 경로라 두 화면은 서로 다른
+  // 마운트다 — 닫힌 행사는 모듈 변수에 남겨 목록이 한 번만 읽는다. 발송 성공(?created=)은 목록이
+  // 새 기록 행으로 포커스를 보내므로 여기서 가로채지 않는다. 항목을 불러오는 진입(?copy/?edit/?template)은
+  // 이 효과 뒤에 본문으로 포커스를 옮긴다.
+  const composeFocusedRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (mode !== "compose" || state.kind !== "ready" || composeFocusedRef.current === eventId) return;
+    const title = document.getElementById("campaign-recipients-title");
+    if (!title) return;
+    composeFocusedRef.current = eventId;
+    title.focus({ preventScroll: true });
+  }, [mode, state.kind, eventId]);
+  useEffect(() => {
+    if (mode !== "compose") return;
+    return () => { composeClosedEventId = eventId; };
+  }, [mode, eventId]);
+  useEffect(() => {
+    if (mode !== "list" || state.kind !== "ready" || composeClosedEventId !== eventId) return;
+    composeClosedEventId = null;
+    try { if (new URLSearchParams(window.location.search).get("created")) return; } catch { return; }
+    const frame = window.requestAnimationFrame(() => document.getElementById("message-compose-open")?.focus({ preventScroll: true }));
+    return () => window.cancelAnimationFrame(frame);
+  }, [mode, state.kind, eventId]);
 
   // Keyboard reveal: move focus to the first newly revealed campaign row
   // after 이전 발송 더 보기, including the final reveal where the button
@@ -1770,6 +1798,8 @@ export default function MessagingWorkspace({ eventId, mode = "list" }: { eventId
   function requireRecipientReview(message = "검토 후 수신자 정보가 바뀌었습니다. 최신 목록을 불러와 대상을 다시 확인하세요.") {
     setSendPending(null);
     setAckedPending(null);
+    // 발송 전 확인 창이 열려 있으면 닫는다: 남기면 「발송 검토할 내용이 없습니다」만 보이고 이유는 창 뒤 화면에 있다.
+    setComposeDialogOpen(false);
     setRecipientReviewRequired(true);
     setCampaignFieldError({ field: "ids", message });
   }
@@ -1919,6 +1949,8 @@ export default function MessagingWorkspace({ eventId, mode = "list" }: { eventId
         setCampaignError(null);
         forgetOperatorReceipt(pending.id);
         requireRecipientReview();
+        // 창이 닫힌 뒤 목록 다시 불러오기 버튼으로 포커스를 옮긴다(닫힘이 포커스를 되돌린 뒤에 실행).
+        window.setTimeout(() => document.getElementById("recipient-review-refresh")?.focus(), 0);
       } else if (!wasUnconfirmed && isOrganizationContextBlock(error)) {
         campaignCreateRef.current = null;
         setCampaignError("현재 조직을 확인한 뒤 다시 시도하세요.");
@@ -2303,6 +2335,10 @@ export default function MessagingWorkspace({ eventId, mode = "list" }: { eventId
       setCampaignError("발송 기록이 바뀌었습니다. 상태를 새로고침한 뒤 다시 시도하세요.");
       return;
     }
+    // 사진 문자였는데 보관된 사진이 없으면 일반 문자로 불러온다. 조용히 바꾸지 않고 알린다(59a83895에서 빠졌던 문장).
+    const legacyPhotoLine = campaign.channel === "MMS" && !campaign.imageFileId ? " 기존 사진이 없어 일반 문자로 불러왔습니다. 사진 문자가 필요하면 사진을 다시 첨부하세요." : "";
+    // 알림톡은 지금 승인 상태와 맞는 템플릿이 아니면 템플릿을 비운 채 불러오므로, 다시 고르라고 알린다(역시 59a83895에서 빠졌던 문장).
+    const reselectLine = (channel: string, templateUsable: boolean) => (channel === "ALIMTALK" && !templateUsable ? " 승인된 알림톡 템플릿을 다시 선택하세요." : "");
     if (entry.kind === "copy") {
       // Q5 ordinary copy: content only, recipients cleared, schedule cleared.
       const allowedChannels = ["SMS", "LMS", "MMS", "ALIMTALK"];
@@ -2338,7 +2374,7 @@ export default function MessagingWorkspace({ eventId, mode = "list" }: { eventId
       setAckedPending(null);
       setCampaignFieldError(null);
       setCampaignError(null);
-      setReloadSummary(`〈${campaign.title}〉 내용을 불러왔습니다 · 받는 사람은 비워 두었습니다. 새로 고르세요. 바로 발송되지 않습니다.`);
+      setReloadSummary(`〈${campaign.title}〉 내용을 불러왔습니다 · 받는 사람은 비워 두었습니다. 새로 고르세요. 바로 발송되지 않습니다.${legacyPhotoLine}${reselectLine(channel, templateUsable)}`);
       return;
     }
     // ?edit (Q1): the caller cancelled first and reopened with the fresh
@@ -2375,7 +2411,7 @@ export default function MessagingWorkspace({ eventId, mode = "list" }: { eventId
       setSendPending(null);
       setAckedPending(null);
       setCampaignFieldError(null);
-      setReloadSummary(`〈${campaign.title}〉 내용을 불러왔습니다 · 받는 사람은 비워 두었습니다. 새로 고르세요. 예약 시각은 다시 지정하세요.`);
+      setReloadSummary(`〈${campaign.title}〉 내용을 불러왔습니다 · 받는 사람은 비워 두었습니다. 새로 고르세요. 예약 시각은 다시 지정하세요.${legacyPhotoLine}${reselectLine(channel, false)}`);
       return;
     }
     if (state.kind !== "ready") return;
@@ -2413,8 +2449,8 @@ export default function MessagingWorkspace({ eventId, mode = "list" }: { eventId
     setCampaignError(null);
     setReloadSummary(
       eligible.length === 0
-        ? `〈${campaign.title}〉 예약을 불러왔습니다 · 선택 가능한 대상이 없습니다 · 제외 ${excluded}명(취소·삭제). 수신자를 새로 선택하세요. 예약 시각은 다시 지정하세요.`
-        : `〈${campaign.title}〉 예약을 불러왔습니다 · 선택 ${eligible.length}명${excluded ? ` · 제외 ${excluded}명(취소·삭제)` : ""}. 새 발송 전 내용·대상을 확인하세요. 예약 시각은 다시 지정하세요.`
+        ? `〈${campaign.title}〉 예약을 불러왔습니다 · 선택 가능한 대상이 없습니다 · 제외 ${excluded}명(취소·삭제). 수신자를 새로 선택하세요. 예약 시각은 다시 지정하세요.${legacyPhotoLine}${reselectLine(channel, false)}`
+        : `〈${campaign.title}〉 예약을 불러왔습니다 · 선택 ${eligible.length}명${excluded ? ` · 제외 ${excluded}명(취소·삭제)` : ""}. 새 발송 전 내용·대상을 확인하세요. 예약 시각은 다시 지정하세요.${legacyPhotoLine}${reselectLine(channel, false)}`
     );
   }
 
@@ -2764,10 +2800,19 @@ export default function MessagingWorkspace({ eventId, mode = "list" }: { eventId
     </div>
   );
 
+  // One focus-only bypass (WCAG 2.4.1) at the front of the single compose screen: it lands on the review button, or on the
+  // review summary that explains why the button is disabled (checked at click time; a disabled button cannot take focus).
+  function bypassToCampaignSubmit(event: React.MouseEvent<HTMLAnchorElement>) {
+    event.preventDefault();
+    const submit = document.getElementById("campaign-submit") as HTMLButtonElement | null;
+    (submit && !submit.disabled ? submit : document.getElementById("campaign-submit-warning"))?.focus();
+  }
+
   function renderComposeSections() {
     if (state.kind !== "ready") return null;
     return (
     <div className={styles.composePage} data-mode="compose">
+      <a id="campaign-submit-bypass" className="skip-link" href="#campaign-submit" data-skip-to="campaign-submit" onClick={bypassToCampaignSubmit}>발송 전 확인 버튼으로 건너뛰기</a>
       {uncertainMmsUpload ? <section className={styles.sendRecovery} aria-labelledby="campaign-compose-mms-heading">
         <h2 id="campaign-compose-mms-heading" tabIndex={-1}>MMS 사진 확인 필요</h2>
         <p>사진이 이미 올라갔을 수 있습니다. 같은 사진 요청을 다시 시도해 확인하세요. 이 동작은 메시지를 발송하지 않습니다. 선택한 사진은 이 화면에만 유지됩니다.</p>
@@ -2942,7 +2987,6 @@ export default function MessagingWorkspace({ eventId, mode = "list" }: { eventId
             </div>
           )}
         >
-          {campaignError && !uncertainCreate ? <p className={styles.fieldError} id="campaign-request-error" role="alert">{campaignError}</p> : null}
           {reviewView ? (
             <section className={styles.reviewPanel} aria-label="발송 요약">
               <p className={styles.reviewLines} id="campaign-review-lines">{confirmLines(reviewView.summary)}</p>

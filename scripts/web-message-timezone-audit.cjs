@@ -70,7 +70,7 @@ async function main() {
       await page.locator('#campaign-body').fill('실제로 전달하지 않는 합성 안내입니다.');
       await messageStep(page, 3);
       // Reopened 2026-11-24 (owner decision 11): 미연동 기본값은 모의 발송, 이 감사는 실제 요청 경로를 본다.
-      await page.getByRole('checkbox', { name: /^모의 발송으로 기록/ }).uncheck();
+      await page.getByRole('checkbox', { name: /^실제 전송 없이 모의 기록/ }).uncheck();
       // Reopened 2026-11-24 (시안 A): the 시점 pill opens a panel with the 지금/행사 기준/날짜·시각 지정 radio
       // group; the datetime field exists only after 날짜·시각 지정 is chosen, here by keyboard.
       await openMessagePanel(page, 'when');
@@ -86,7 +86,7 @@ async function main() {
       assert.equal(await input.evaluate(node => node.validity.badInput), true, 'incomplete or invalid native date is not treated as immediate');
       await page.locator('#campaign-submit-warning').filter({ hasText: '예약 날짜·시간 확인 필요' }).waitFor(); // V3.3: the step 2 footer summary names the problem
       assert.match(await page.locator('#campaign-submit-warning').innerText(), /예약 날짜·시간 확인 필요/);
-      await page.getByRole('checkbox', { name: /^모의 발송으로 기록/ }).focus();
+      await page.getByRole('checkbox', { name: /^실제 전송 없이 모의 기록/ }).focus();
       await page.locator('#campaign-scheduled-error').waitFor();
       assert.match(await page.locator('#campaign-scheduled-error').innerText(), /날짜와 시간을 모두 입력하거나 지워/);
       await page.locator('#campaign-submit').click();
@@ -100,7 +100,7 @@ async function main() {
       assert.equal(requests.length, 0, 'past schedule is rejected before review');
       assert.equal(await input.inputValue(), '2020-01-01T09:00');
       await input.fill('2030-11-12T09:00');
-      const mock = page.getByRole('checkbox', { name: /^모의 발송으로 기록/ });
+      const mock = page.getByRole('checkbox', { name: /^실제 전송 없이 모의 기록/ });
       if (!await mock.isChecked()) await mock.check();
       // V3.3: the reservation is read back the way a person says it (Korea time, year shown because 2030 is not this year) in the review step below.
       assert.match(await page.locator('#campaign-submit-warning').innerText(), /모의 예약/);
@@ -114,7 +114,7 @@ async function main() {
       assert.match(await confirmation.innerText(), /예약 시각: 2030년 11월 12일 \(화\) 오전 9:00/);
       assert.match(await confirmation.innerText(), /전달되지 않습니다/);
       await page.screenshot({ path: path.join(out, `review-${width}.png`), fullPage: true });
-      await confirmMessageSend(page, '예약 등록');
+      await confirmMessageSend(page, '모의 예약 확정');
       if (timezoneId === 'UTC') {
         phase = 'lost response and permission denial';
         const recovery = page.getByRole('region', { name: '발송 요청 확인 필요' });

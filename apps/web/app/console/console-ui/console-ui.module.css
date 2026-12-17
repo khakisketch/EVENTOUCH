@@ -1319,6 +1319,10 @@
 }
 @media (max-width: 768px) {
   :global([data-console-page="reports"]) .pageHeader[data-actions="below"] { grid-template-areas: "back" "meta" "title" "desc" "switch" "actions" "badges"; grid-template-rows: none; }
+  /* The row template of a title chip + tabs header (above) is written for the order actions-then-tabs: its fifth row is 56px.
+     Here the tabs come fifth, and a 60px tab strip (16px margin + 44px) centred in a 56px row sat 2px higher than on the 사진 and
+     기간 분석 screens of the same bundle. The title row keeps one control height; the rest sizes to its content. */
+  :global([data-console-page="reports"]) .pageHeader[data-actions="below"]:has(.pageTitleGroup):has(.pageSwitch:not(:empty)) { grid-template-rows: auto auto var(--control-min-size) auto auto auto auto; }
   :global([data-console-page="reports"]) .pageHeader[data-actions="below"] .pageActions.pageActions { height: auto; margin: 0; gap: var(--s2); }
   :global([data-console-page="reports"]) .pageActions > * { flex: 1; }
   :global([data-console-page="reports"]) .pageTitleGroup { justify-content: space-between; }

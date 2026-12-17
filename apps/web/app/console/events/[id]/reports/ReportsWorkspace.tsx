@@ -1285,14 +1285,14 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
 
   if (state.kind === "loading") {
     return (
-      <ConsolePage pageId="reports" titleSwitch={<ReportViewSwitch eventId={eventId} current="reports" />} eventId={eventId}>
+      <ConsolePage pageId="reports" titleSwitch={<ReportViewSwitch eventId={eventId} current="reports" />} titleAddon={<span aria-hidden="true" />} eventId={eventId}>
         <ConsoleStatePanel kind="loading" shape="overview" message="결과 데이터를 불러오고 있습니다." />
       </ConsolePage>
     );
   }
   if (state.kind === "failed") {
     return (
-      <ConsolePage pageId="reports" titleSwitch={<ReportViewSwitch eventId={eventId} current="reports" />} eventId={eventId}>
+      <ConsolePage pageId="reports" titleSwitch={<ReportViewSwitch eventId={eventId} current="reports" />} titleAddon={<span aria-hidden="true" />} eventId={eventId}>
         {/* Shared panel dispatches eventouch:shell-reload before calling this page's retry. */}
         <ConsoleStatePanel kind="failed" message={state.message} reason={state.reason} onRetry={() => setReloadTick((tick) => tick + 1)} />
       </ConsolePage>
@@ -1444,7 +1444,7 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
       }
       eventId={eventId}
       eventName={state.eventName}
-      titleAddon={activeSection === "reports-list" && !state.archived && !draftDirty && !busy ? <ProductLink variant="ghost" href={eventCloseHref(eventId, closeReportId)} onNavigate={() => requestConsoleTask("event-close", true)}>행사 {state.stage === "ENDED" ? "보관 확인" : "마감 확인"}</ProductLink> : null}
+      titleAddon={activeSection === "reports-list" && !state.archived && !draftDirty && !busy ? <ProductLink variant="ghost" href={eventCloseHref(eventId, closeReportId)} onNavigate={() => requestConsoleTask("event-close", true)}>행사 {state.stage === "ENDED" ? "보관 확인" : "마감 확인"}</ProductLink> : <span aria-hidden="true" />}
       headerActions={activeSection === "reports-list" ? <>
         {detail && !draftDirty && !publishIntent && !successorId ? <>
           <ProductButton type="button" variant="primary" icon={<PrinterIcon />} disabled={busy || refreshing || printStatus === "preparing"} onClick={() => void printReport(detail)}>PDF 출력</ProductButton>

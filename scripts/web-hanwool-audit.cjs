@@ -445,13 +445,18 @@ async function main() {
     phase = 'UI stage modules and individual draw';
     async function createModule(title) {
       await operator.goto(`${gateway.baseUrl}/console/events/${eventId}/programs`, { waitUntil: 'networkidle' });
-      await operator.getByRole('button', { name: '프로그램 만들기', exact: true }).click();
+      await operator.getByRole('button', { name: '프로그램 추가', exact: true }).click();
       await operator.getByRole('button', { name: /^간단 추첨/ }).click();
       const dialog = operator.getByRole('dialog');
-      await dialog.locator('#program-title').fill(title); await dialog.locator('#program-type').selectOption('draw');
+      await dialog.locator('#program-title').fill(title);
+      // 2026-12-16: 유형은 위에서 「간단 추첨」 카드로 이미 골랐다. 새 프로그램 창에는 유형 선택 칸이 없고(수정할 때만 있다), 고른 유형이 그대로 저장된다.
+      assert.equal(await dialog.locator('#program-type').count(), 0, 'a new program takes its type from the chosen card');
       await clickCommand(operator, dialog.getByRole('button', { name: /저장|만들기/, exact: false }).last(), 'module.save');
       const module = (await read()).modules.find((item) => item.title === title);
-      const card = operator.locator('li').filter({ has: operator.getByText(title, { exact: true }) }).first();
+      // 목록의 선택 칸(li)에도 같은 이름이 있어 제목(h3)을 가진 프로그램 칸으로 좁힌다.
+      const card = operator.locator('li').filter({ has: operator.getByRole('heading', { name: title, exact: true }) }).first();
+      // 2026-12-16: 프로그램 화면은 고른 한 칸만 펼쳐 보인다. 목록의 선택 단추로 고른 뒤 그 칸의 「시작」을 누른다.
+      if (!await card.isVisible()) await operator.locator('button[id^="program-choice-"]').filter({ hasText: title }).first().click();
       await clickCommandConfirm(operator, card.getByRole('button', { name: '시작', exact: true }), '시작하기', 'module.status');
       return module;
     }

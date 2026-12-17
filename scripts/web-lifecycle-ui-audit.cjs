@@ -252,8 +252,8 @@ async function main() {
       const href = await login.evaluate(
         () => ((document.activeElement instanceof HTMLAnchorElement) ? document.activeElement.getAttribute('href') : null),
       );
-      // The registration notes still link the old settings address; it forwards to the overview's 진행 단계 card (#event-stage).
-      if (href && href.endsWith('#settings-stage')) { linkReached = true; break; }
+      // 접수 안내의 진행 단계 링크는 개요의 「진행 단계」 카드(#event-stage)를 바로 가리킨다(옛 settings 주소 경유 없음).
+      if (href && href.endsWith('#event-stage')) { linkReached = true; break; }
     }
     check('stage link is reachable by keyboard (Shift+Tab)', linkReached);
     await login.keyboard.press('Enter');
@@ -334,7 +334,7 @@ async function main() {
     await login390.locator('section#event-stage').waitFor({ state: 'visible', timeout: 15000 });
     check('remaining-step link opens the stage card', await login390.locator('section#event-stage').isVisible());
     // The in-note stage link itself (mouse path) lands on the overview's stage card.
-    await login.locator(BAND + ' a[href$="#settings-stage"]').first().click();
+    await login.locator(BAND + ' a[href$="#event-stage"]').first().click();
     await login.locator('section#event-stage').waitFor({ state: 'visible', timeout: 15000 });
     check('stage link lands on the stage tab via mouse click', true);
     await op390.close();

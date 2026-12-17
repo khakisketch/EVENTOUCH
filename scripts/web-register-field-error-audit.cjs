@@ -140,7 +140,7 @@ async function main() {
       });
       await page.getByRole('button', { name: '신청하기', exact: true }).click();
       await intercepted;
-      const other = page.getByRole('link', { name: '← 행사 안내로' });
+      const other = page.getByRole('link', { name: '← 행사 안내', exact: true });
       await other.focus(); release();
       await page.locator('#field-phone-error').waitFor();
       await page.locator('#field-phone:enabled').waitFor();

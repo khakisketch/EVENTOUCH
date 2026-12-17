@@ -12,6 +12,7 @@
 // and EVENTOUCH_CAPTURE_ROOT for the screenshots.
 
 const assert = require('node:assert/strict');
+const { settlePublished } = require('./ui-journey-helpers.cjs');
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
@@ -173,7 +174,8 @@ async function makeImage(page, { width, height, type, label, hue, noise }) {
     await dialog.getByRole('heading', { name: '공지 게시 검토', exact: true }).waitFor();
     await capture('03-review-1440', page, false);
     await dialog.getByRole('button', { name: '게시하기', exact: true }).click();
-    await dialog.waitFor({ state: 'hidden' });
+    // 2026-12-16: 게시가 끝나면 검토 창이 닫히고 「게시 완료」 알림창이 뜬다. 확인으로 닫으면 창이 없다.
+    await settlePublished(page);
     const afterJpeg = await anonymous(ids[0]); const afterPng = await anonymous(ids[1]);
     check('after publishing the same files are served to attendees', afterJpeg.status === 200 && afterPng.status === 200);
 
@@ -185,7 +187,7 @@ async function makeImage(page, { width, height, type, label, hue, noise }) {
     const phone = await mobile.newPage();
     phone.setDefaultTimeout(15000);
     phone.on('pageerror', error => errors.push(error.message));
-    await phone.goto(`${f.baseUrl}/event/${f.slug}`, { waitUntil: 'networkidle' });
+    await phone.goto(`${f.baseUrl}/event/${f.slug}/home?view=notice`, { waitUntil: "networkidle" }); // 2026-12-16: 공지는 홈의 「공지사항」 화면에 있다
     const item = phone.locator('li').filter({ has: phone.getByRole('heading', { name: '입장 안내와 현장 사진', exact: true }) });
     await item.waitFor();
     await item.scrollIntoViewIfNeeded();
@@ -210,7 +212,7 @@ async function makeImage(page, { width, height, type, label, hue, noise }) {
     check('a text-only notice still renders without any picture', await plainItem.getByText('주차는 지하 2층을 이용해 주세요.').isVisible() && await plainItem.locator('img').count() === 0);
     await capture('05-attendee-full-390', phone, true);
     const desktopPhone = await context.newPage();
-    await desktopPhone.goto(`${f.baseUrl}/event/${f.slug}`, { waitUntil: 'networkidle' });
+    await desktopPhone.goto(`${f.baseUrl}/event/${f.slug}/home?view=notice`, { waitUntil: "networkidle" });
     await desktopPhone.getByRole('heading', { name: '입장 안내와 현장 사진', exact: true }).waitFor();
     await capture('05-attendee-guide-1440', desktopPhone, true);
     await desktopPhone.close();

@@ -197,6 +197,12 @@ const MESSAGE_PANEL = {
 async function closeRecipientList() {}
 // Shows one step (idempotent): clicks its step tab (enabled once the earlier step is filled) and waits for the step's own heading.
 async function messageGoStep(page, step) {
+  // 발송 전 확인은 작성 화면 위의 창이다. 열려 있으면 뒤 화면을 못 누르므로 「돌아가기」로 닫고(확인 표시는 버려진다) 단계로 간다.
+  const reviewDialog = page.getByRole('dialog', { name: /^(발송|예약) 전 확인$/ });
+  if (await reviewDialog.isVisible().catch(() => false)) {
+    await reviewDialog.getByRole('button', { name: '돌아가기', exact: true }).click();
+    await reviewDialog.waitFor({ state: 'hidden' });
+  }
   const tab = page.locator(`#campaign-step-${step}`);
   const composer = page.locator('[data-mode="compose"]');
   const section = page.locator(step === 1 ? '#campaign-recipients' : step === 2 ? '#campaign-how-panel' : '#campaign-submit');
@@ -235,7 +241,7 @@ async function openMessagePanel(page, which) {
 async function closeMessagePanel(page, which) {
   await page.locator(MESSAGE_PANEL[which].panel).waitFor({ state: 'visible' });
 }
-// The final confirm of step 3: tick 「… 확인했습니다」, then press the final button (named by its confirmLabel: 발송 요청 / 예약 등록 / 모의 발송 기록).
+// The final confirm of step 3: tick 「… 확인했습니다」, then press the final button (named by its confirmLabel: 발송 요청 / 예약 확정·모의 예약 확정 / 모의 발송 기록).
 async function confirmMessageSend(page, name) {
   const group = page.getByRole('group', { name: '실행 확인', exact: true });
   await group.waitFor();
@@ -389,4 +395,19 @@ async function openLocationEditor(page, kind, hasText) {
   await page.getByRole('button', { name: `${kind} 편집`, exact: true }).click();
 }
 
-module.exports = { settleConsoleLanding, selectSavedReport, startStageTransition, finishStageTransition, openReportAnalysis, reportEditor, openGuideIntro, startReportCreate, campaignDrawer, closeCampaignDetail, openCampaignDetail, openEventClose, openSettingsFeatures, messageGoStep, confirmMessageSend, openStageFold, openSheetManage, openSheetMoreMenu, closeRecipientList, closeSettingsBasics, openLocationEditor, openSetupFold, settleLayout, openStudioPanel, selectDrawStage, openProgram, programSection, selectTask, openCreateSettings, openSettingsBasics, chooseRadio, messageStep, openMessagePanel, closeMessagePanel, openMessageMore, openMessagePreview, closeMessagePreview, openTemplatePicker, chooseScheduleDate, openRecipientList, waitForDialogExitFocus };
+// 행사 페이지 편집 화면의 공지·일정·장소는 왼쪽 「편집할 페이지」 목록의 버튼이다(탭이 아님; 예전 「장소 안내」 탭은 「장소」).
+// 고른 항목은 aria-selected가 아니라 aria-current="page"다.
+function contentTab(page, word) {
+  const name = word === '장소 안내' ? '장소' : word;
+  return page.getByRole('navigation', { name: '편집할 페이지' }).getByRole('button', { name: new RegExp(`^${name}`) });
+}
+// 2026-12-16: 게시·게시 내리기가 성공하면 검토 창이 닫히고 「게시 완료」 알림창이 뜬다. 이전 감사의 「창이 사라짐」은
+// 이제 「완료 알림이 뜨고 확인으로 닫히면 창이 하나도 없음」이다. optional은 응답 유실 복구처럼 같은 영수증을 되받는 길용이다.
+async function settlePublished(page, { optional = false } = {}) {
+  const popup = page.getByRole('dialog', { name: '게시 완료' });
+  if (optional) await popup.waitFor({ timeout: 15000 }).catch(() => {});
+  else await popup.waitFor();
+  if (await popup.count()) await popup.getByRole('button', { name: '확인', exact: true }).click();
+  await page.getByRole('dialog').waitFor({ state: 'hidden' });
+}
+module.exports = { settlePublished, contentTab, settleConsoleLanding, selectSavedReport, startStageTransition, finishStageTransition, openReportAnalysis, reportEditor, openGuideIntro, startReportCreate, campaignDrawer, closeCampaignDetail, openCampaignDetail, openEventClose, openSettingsFeatures, messageGoStep, confirmMessageSend, openStageFold, openSheetManage, openSheetMoreMenu, closeRecipientList, closeSettingsBasics, openLocationEditor, openSetupFold, settleLayout, openStudioPanel, selectDrawStage, openProgram, programSection, selectTask, openCreateSettings, openSettingsBasics, chooseRadio, messageStep, openMessagePanel, closeMessagePanel, openMessageMore, openMessagePreview, closeMessagePreview, openTemplatePicker, chooseScheduleDate, openRecipientList, waitForDialogExitFocus };
