@@ -10,7 +10,7 @@
 //     status:   'ok' | 'standby'
 //     standby?: 'not-ready' | 'feature-off' | 'desk-missing'      // status가 standby일 때만, 그때는 장면 조각이 없다
 //     screen:   { name, kind }                                    // kind = content.kind
-//     nextEdgeAt: number | null                                   // 시각만으로 장면이 바뀌는 가장 가까운 순간(ms)
+//     nextEdgeAt: number | null                                   // 시각만으로 장면이 바뀌는 가장 가까운 순간(ms): 당첨자 신원 공개, 체크인 표시 만료, 추첨 회전 만료
 //     board?:      { event, workspace }                           // follow·rotation·program
 //     checkins?:   { desk:{name, action}, items:[{key, action, at, expiresAt, reentry?, name?, company?}] }  // 최대 3, 최신순
 //     attendance?: { inside, cumulative, exited, total, updatedAt }
@@ -47,15 +47,19 @@
 //   담는다. 그래서 가려낸 workspace로도 대형 화면과 같은 장면이 그려진다.
 //   program 종류 중 추첨 준비(ready) 화면은 투영 시점에 따라간다: 내용을 정한 뒤 그 프로그램의 공개된 결과가 생기면
 //   가장 새 결과(drawId)로 바꿔 보낸다. 저장된 내용·workspace.display는 바꾸지 않는다.
+//   board.workspace.drawSpin({ programId, startedAt } | null, 추첨 기능이 켜진 행사만)은 그 스크린이 실제로 그리는 장면 기준이다:
+//   같은 추첨 장면을 가리지 않고 보이는 스크린만 회전을 받고(follow는 대형 화면과 같다), 회전이 끝나는 순간은 nextEdgeAt이다.
+//   회전은 당첨을 정하지 않는다(server/draw-spin.js). 회전이 시작·취소되거나 결과로 바뀌면 h가 바뀌어 곧바로 밀려 나간다.
 
 const crypto = require('node:crypto');
 const { publicEvent, publicWorkspace, publicDisplay } = require('./public-events');
+const { exposedDrawSpin } = require('./draw-spin');
 const { checkinStats } = require('../apps/web/lib/checkin-stats.cjs');
 
 const TOKEN_SHAPE = /^[A-Za-z0-9_-]{43}$/;
 const BOARD_KEYS = Object.freeze([
   'notices', 'program', 'modules', 'questions', 'photos', 'display', 'quizLive', 'quizConfig', 'branding',
-  'drawPrograms', 'drawStyle', 'luckyDigits', 'venue',
+  'drawPrograms', 'drawStyle', 'luckyDigits', 'venue', 'drawSpin',
 ]);
 const BOARD_KINDS = new Set(['follow', 'rotation', 'program']);
 const CHECKIN_MAX_ITEMS = 3;
@@ -220,7 +224,18 @@ function createEventView(row, now) {
     if (content.kind === 'program') display = publicDisplay(object(content.display), projection.modules);
     const workspace = {};
     for (const key of BOARD_KEYS) if (Object.hasOwn(projection, key)) workspace[key] = projection[key];
-    return { parts: { board: { event: eventRow(), workspace: { ...workspace, display } } }, nextEdgeAt: revealEdge() };
+    let nextEdgeAt = revealEdge();
+    // 회전은 이 스크린이 그리는 장면 기준으로 다시 정한다(program·rotation은 대형 화면과 장면이 다르다).
+    if (Object.hasOwn(projection, 'drawSpin')) {
+      // A program screen pinned to one result never spins: its result stays that old winner, so a spin there would
+      // land back on it. Follow screens, ready screens and "latest result" screens move with the new result.
+      const stored = object(content.display);
+      const pinned = content.kind === 'program' && content.readyFollow !== true && typeof stored.drawId === 'string' && stored.drawId !== '';
+      const spin = pinned ? null : exposedDrawSpin(raw, display, now, features);
+      workspace.drawSpin = spin ? { programId: spin.programId, startedAt: spin.startedAt } : null;
+      if (spin && (nextEdgeAt === null || spin.expiresMs < nextEdgeAt)) nextEdgeAt = spin.expiresMs;
+    }
+    return { parts: { board: { event: eventRow(), workspace: { ...workspace, display } } }, nextEdgeAt };
   }
 
   function checkinsScene(content) {
@@ -310,7 +325,8 @@ function createEventView(row, now) {
       if (at > newestAt) { newest = item; newestAt = at; }
     }
     if (!newest) return content;
-    return { ...content, display: { type: 'draw', moduleId: display.moduleId, noticeId: null, drawId: String(newest.id) } };
+    // readyFollow: still the ready scene that follows its program's newest result (a spin may turn on it).
+    return { ...content, readyFollow: true, display: { type: 'draw', moduleId: display.moduleId, noticeId: null, drawId: String(newest.id) } };
   }
 
   function sceneFor(content) {

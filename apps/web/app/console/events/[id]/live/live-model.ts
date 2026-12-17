@@ -4,7 +4,7 @@
 
 import { PARTICIPATION_TYPES, participationSnapshot, type ParticipationSnapshot } from "../../../../../lib/participation-work";
 import { rewardBucket, rewardParticipantIssue } from "../../../../../lib/reward-status";
-import type { LiveDisplay, LiveDisplayOptions, LiveProgram } from "./live-schedule";
+import { readStageDraw, type LiveDisplay, type LiveDisplayOptions, type LiveProgram, type StageDraw } from "./live-schedule";
 
 export type LiveModule = {
   id: string;
@@ -21,6 +21,8 @@ export type LiveModule = {
 
 export type LiveDrawProgram = {
   id: string;
+  /** The stage draw module the program runs on (its board scene). */
+  moduleId: string;
   name: string;
   quota: number;
   revision: number;
@@ -57,6 +59,10 @@ export type LiveModel = {
   /** Poll tallies in option order. */
   tallies: Record<string, number[]>;
   display: LiveDisplay;
+  /** The venue output is masked (가리기): nothing on it can start a stage spin. */
+  screenHidden: boolean;
+  /** Which program the board's draw scene shows, and the server's stage spin (draw.spin.start). */
+  stageDraw: StageDraw;
   displayOptions: LiveDisplayOptions;
   drawPrograms: LiveDrawProgram[];
   participation: ParticipationSnapshot;
@@ -167,7 +173,7 @@ export function parseLiveModel(
   const drawPrograms: LiveDrawProgram[] = enabled.has("draw") ? records(workspace.drawPrograms).flatMap((program) => {
     if (typeof program.id !== "string") return [];
     return [{
-      id: program.id, name: text(program.name, "이름 없는 추첨"),
+      id: program.id, moduleId: text(program.moduleId), name: text(program.name, "이름 없는 추첨"),
       quota: typeof program.quota === "number" ? program.quota : 0,
       revision: typeof program.revision === "number" && Number.isSafeInteger(program.revision) && program.revision >= 0 ? program.revision : 0,
       status: text(program.status, "DRAFT"),
@@ -239,6 +245,8 @@ export function parseLiveModel(
       noticeId: text(display?.noticeId),
       drawId: display?.type === "draw" ? text(display.drawId) : "",
     },
+    screenHidden: display?.hidden === true,
+    stageDraw: readStageDraw(workspace),
     displayOptions,
     drawPrograms,
     participation: participationSnapshot(workspace, features),

@@ -65,7 +65,7 @@ const KNOWN_COMMANDS = [
   "lucky.assign", "lucky.config.save", "lucky.preassign",
   "roulette.spin", "roulette.config.save",
   "vote.ranked", "vote.config.save", "vote.tally",
-  "team.save", "draw.program.save", "draw.program.run",
+  "team.save", "draw.program.save", "draw.program.run", "draw.spin.start", "draw.spin.cancel",
   "desk.save", "desk.set-open",
   "staff.assign", "staff.unassign",
   "check.scan", "check.correct",

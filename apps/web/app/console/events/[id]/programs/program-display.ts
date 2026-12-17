@@ -4,7 +4,7 @@
 // currentDisplayLabel), so a row sends the same display.set body the picker does.
 // It adds no command and no data shape.
 
-import { currentDisplayLabel, displayChoices, displayKey, displayPayload, quizRotates, type LiveDisplay, type LiveDisplayOptions } from "../live/live-schedule";
+import { currentDisplayLabel, displayChoices, displayKey, displayPayload, quizRotates, readStageDraw, type LiveDisplay, type LiveDisplayOptions, type StageDraw } from "../live/live-schedule";
 
 export type ProgramScreen = {
   slug: string;
@@ -16,6 +16,8 @@ export type ProgramScreen = {
   options: LiveDisplayOptions;
   /** A stage draw's own newest published result, by draw program id. */
   stageResults: Record<string, { moduleId: string; drawId: string }>;
+  /** Which program the board's draw scene shows, and the server's stage spin (draw.spin.start). */
+  stageDraw: StageDraw;
 };
 
 export type ScreenTarget = {
@@ -85,6 +87,7 @@ export function parseProgramScreen(event: Record<string, unknown>, workspace: Re
     },
     options,
     stageResults,
+    stageDraw: readStageDraw(workspace),
   };
 }
 

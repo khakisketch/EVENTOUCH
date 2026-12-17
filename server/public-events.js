@@ -5,6 +5,7 @@ const { cookieToken } = require('./attendees');
 const { normalizeHomeStyle } = require('./attendee-home-style');
 const { normalizeHomeMenus } = require('./attendee-home-menus');
 const { luckyDigits } = require('./lucky-numbers');
+const { publicDrawSpin } = require('./draw-spin');
 const { rouletteSchedule } = require('./roulette-schedule');
 const { quizAnswers, manualOrAuto } = require('./quiz-answer');
 const { ownQuizScore } = require('./quiz-score');
@@ -274,6 +275,10 @@ function publicModule(module, responses, attendeeId = null, nowMs = Date.now()) 
       at: text(result.at, 64),
       published: true,
       ...(result.programName ? { programName: text(result.programName, 80) } : {}),
+      // Which draw program the result belongs to (its id is already public in drawPrograms), and whether it ended a
+      // stage spin: every screen lands a spun result at the same server moment (server/draw-spin.js).
+      ...(typeof result.programId === 'string' && result.programId ? { programId: text(result.programId, 120) } : {}),
+      ...(result.spun === true ? { spun: true } : {}),
       // Stage reference keeps name/company for compatibility plus the safe
       // display metadata (kind/tier/drawn lucky number). Internal winner
       // links, tickets, and contact details never project. Cancelled winners
@@ -585,6 +590,7 @@ function publicWorkspace(value, event, participant = null) {
     const fileId = text(object(object(booth).stampImage).fileId, 160);
     return allowedFeatures.has('stamp') && /^[A-Za-z0-9_-]{1,160}$/.test(fileId) ? { ...projected, stampImage: { fileId } } : projected;
   });
+  const venueDisplay = publicDisplay(allowedFeatures.has('screen') ? source.display : null, modules);
   const workspace = {
     participants: projectedParticipant ? [projectedParticipant] : [],
     fields: [],
@@ -656,7 +662,10 @@ function publicWorkspace(value, event, participant = null) {
     drawPrograms,
     audit: [],
     ...(allowedFeatures.has('quiz') ? publicQuizLive(source) : {}),
-    display: publicDisplay(allowedFeatures.has('screen') ? source.display : null, modules),
+    display: venueDisplay,
+    // The stage spin of the draw the board shows (RT-06): { programId, startedAt } on the server clock,
+    // only while that draw scene is on air and not masked; null otherwise. Rules: server/draw-spin.js.
+    ...(allowedFeatures.has('draw') ? { drawSpin: publicDrawSpin(source, venueDisplay, nowMs, allowedFeatures) } : {}),
     branding: publicPage(source, new Set(modules.map(module => module.id))).branding,
     pageExperience: publicPage(source, new Set(modules.map(module => module.id))).pageExperience,
     stampMode: source.stampMode === 'SELF' ? 'SELF' : 'STAFF',

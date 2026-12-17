@@ -143,6 +143,9 @@ const COMMAND_WRITE_SCOPE = {
   'draw.program.run': 'programs',
   'draw.program.cancel-winner': 'programs',
   'draw.style.save': 'programs',
+  // 무대 회전(연출): 당첨을 정하지 않지만 행사 대형 화면에 나가므로 draw.program.run과 같은 열쇠.
+  'draw.spin.start': 'programs',
+  'draw.spin.cancel': 'programs',
   // onsite: desk work
   'desk.save': 'onsite',
   'desk.set-open': 'onsite',
