@@ -66,6 +66,14 @@ export function readRosterAddForm(workspace: Record<string, unknown>): RosterAdd
   return { kind: "ready", version, company, email, fields };
 }
 
+// The saved form is newer than the published one the dialog asks. Read only when both versions are real numbers in the same
+// bootstrap; anything else says nothing rather than guess.
+export function rosterAddFormAhead(workspace: Record<string, unknown>): boolean {
+  const saved = workspace.formVersion;
+  const published = workspace.publishedVersion;
+  return typeof saved === "number" && Number.isSafeInteger(saved) && typeof published === "number" && Number.isSafeInteger(published) && published > 0 && saved > published;
+}
+
 export function rosterAddHasAnswers(answers: RosterAddAnswers): boolean {
   return Object.values(answers).some((value) => value === true || (typeof value === "string" && value.trim() !== ""));
 }

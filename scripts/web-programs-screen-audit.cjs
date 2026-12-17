@@ -108,12 +108,10 @@ async function main() {
       await toTop(page);
       const y = async (locator) => (await locator.boundingBox()).y;
       const status = board(page).locator('#program-screen-status');
-      const preview = board(page).locator('iframe[title="대형 화면 미리보기"]');
+      // 선택한 퀴즈가 아닌 투표가 나가는 중이라 큰 미리보기 대신 안내 문장이 그 자리에 선다.
+      const preview = board(page).locator('[data-screen-other]');
       const [statusY, previewY, replaceY, controlsY] = [await y(status), await y(preview), await y(replace), await y(board(page).getByRole('group', { name: '대형 화면 조작', exact: true }))];
       assert.ok(statusY < previewY && previewY < replaceY && replaceY < controlsY, `배치 순서 ${[statusY, previewY, replaceY, controlsY]}`);
-      const frame = await preview.boundingBox();
-      const stageBox = await status.locator('xpath=../..').boundingBox();
-      assert.ok(Math.abs((frame.x + frame.width / 2) - (stageBox.x + stageBox.width / 2)) <= 2, '미리보기는 작업판 가운데에 있다');
       // 1440x900: the primary and the end button are on the first screen; touch targets are 44px.
       for (const button of [replace, quiz.getByRole('button', { name: '프로그램 종료', exact: true }), controls.getByRole('button', { name: '화면 가리기', exact: true })]) {
         const box = await button.boundingBox();
@@ -121,7 +119,7 @@ async function main() {
       }
       const replaceBox = await replace.boundingBox();
       assert.ok(replaceBox.y >= 0 && replaceBox.y + replaceBox.height <= 900, `1440x900 첫 화면 안에 주 버튼이 있다 (${replaceBox.y + replaceBox.height})`);
-      await preview.contentFrame().locator('.display-poll').waitFor();
+      assert.match(await preview.innerText(), /다른 프로그램\(.*투표.*\)/);
       await page.screenshot({ path: path.join(out, 'programs-replace-1440.png') });
       // 열려 있지 않은 Q&A(승인된 질문 없음)와 결과 없는 추첨에는 올리기 버튼이 없다.
       assert.equal(await (await pick(page, '세션 1 · Q&A')).getByRole('button', { name: PUT_UP }).count(), 0);
@@ -305,13 +303,13 @@ async function main() {
         const small = await page.getByRole('button', { name, exact: true }).boundingBox();
         assert.ok(small.height >= 43.5, `390px ${name} 높이 ${small.height}`);
       }
-      await page.frameLocator('iframe[title="대형 화면 미리보기"]').locator('.display-board').waitFor();
+      await page.locator('[data-screen-other]').waitFor(); // 다른 프로그램이 나가는 중이면 그 미리보기는 그리지 않고 말로 알린다
       await page.screenshot({ path: path.join(out, 'programs-390.png') });
       await page.setViewportSize({ width: 1024, height: 800 });
       await page.goto(`${base}/programs`);
       await (await pick(page, QUIZ)).getByRole('button', { name: putUp(QUIZ, false), exact: true }).waitFor();
       assert.ok((await overflow(page)) <= 1, `1024px 가로 넘침 ${await overflow(page)}`);
-      await page.frameLocator('iframe[title="대형 화면 미리보기"]').locator('.display-board').waitFor();
+      await page.locator('[data-screen-other]').waitFor(); // 다른 프로그램이 나가는 중이면 그 미리보기는 그리지 않고 말로 알린다
       await page.screenshot({ path: path.join(out, 'programs-1024.png') });
     });
 
@@ -326,7 +324,8 @@ async function main() {
       const replace = page.getByRole('button', { name: putUp(POLL, true), exact: true });
       await replace.waitFor();
       await notice(page, `‘${QUIZ}’을(를) 대형 화면에 띄웠습니다.`);
-      await page.frameLocator('iframe[title="대형 화면 미리보기"]').getByRole('heading', { name: QUIZ, exact: true }).waitFor();
+      assert.match(await page.locator('[data-screen-other]').innerText(), /지금 대형 화면에는 다른 프로그램\(.*\)이 나가고 있습니다/);
+      assert.equal(await page.locator('iframe[title="대형 화면 미리보기"]').count(), 0, '다른 프로그램의 큰 미리보기는 그리지 않는다');
       await toTop(page);
       const box = await replace.boundingBox();
       assert.ok(box.y >= 0 && box.y + box.height <= 844, `배너 포함 390×844 교체 버튼 아래 ${box.y + box.height}`);
