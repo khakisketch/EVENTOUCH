@@ -136,9 +136,8 @@ test('mobile-workspaces: analysis card keeps refresh in its header and the basis
   assert.match(reportList, /disabled=\{writeLocked \|\| !reportSourcesAvailable \|\| draftDirty \|\| busy\}/u, 'create respects permission, archive lock, and source availability');
   assert.match(reportList, /onClick=\{openReportCreate\}/u, 'create opens the existing protected form');
   assert.match(reportList, />\s*보고서 만들기\s*</u, 'create action stays obvious');
-  // Print/snapshot output is untouched: no DOM-cloning changes.
-  assert.match(reports, /cloneNode\(true\)/u, 'print still clones the rendered article');
-  assert.match(reports, /EVENTOUCH · 결과 보고서/u, 'print eyebrow stays');
+  // Reopened 2026-12-18: output is the slide deck (PDF via its own tab), not a cloned article.
+  assert.doesNotMatch(reports, /cloneNode\(true\)/u, 'the document-print clone is gone');
   assert.match(reports, /headingId="reports-list"/u, 'frozen list section stays');
   const css = read(REPORTS_CSS);
   assert.match(css, /\.metricGrid\s*\{[^}]*repeat\(auto-fit, minmax\(140px, 1fr\)\)/su, 'KPI grid keeps its tracks');

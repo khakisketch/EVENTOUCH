@@ -11,6 +11,8 @@ const { ticketReviewState } = require('../ticket-lifetime');
 const { reportSourceAvailability } = require('../report-source-availability');
 const { isQuizResponseCorrect } = require('../quiz-score');
 const { normalizeScheduleAnchor, anchorInstant } = require('../message-schedule-anchor');
+const slideCatalogue = require('../../apps/web/lib/report-slides.cjs');
+const { requireOperatorFile } = require('./event-evidence');
 
 const COMMANDS = new Set([
   'autoNotify.save',
@@ -957,6 +959,26 @@ function programOutcome(module, responses) {
   return {};
 }
 
+// 만족도 분포. Survey ratings are 1-5 per question. Each respondent (a response
+// to a survey module that has at least one rating) is classified by the mean of
+// their ratings, rounded to the nearest step: 5 매우 만족, 4 다소 만족, 3 보통,
+// 2 다소 불만족, 1 매우 불만족. null when the event has no survey module.
+function satisfactionDistribution(modules, responses) {
+  const surveyIds = new Set(modules.filter((module) => module.type === 'survey').map((module) => module.id));
+  if (!surveyIds.size) return null;
+  const result = { veryGood: 0, good: 0, neutral: 0, bad: 0, veryBad: 0, respondents: 0 };
+  const keys = [null, 'veryBad', 'bad', 'neutral', 'good', 'veryGood'];
+  for (const response of responses) {
+    if (!response || !surveyIds.has(response.moduleId)) continue;
+    const values = Object.values(response.ratings || {}).map(Number).filter((value) => Number.isFinite(value) && value >= 1 && value <= 5);
+    if (!values.length) continue;
+    const step = Math.min(5, Math.max(1, Math.round(values.reduce((sum, value) => sum + value, 0) / values.length)));
+    result[keys[step]] += 1;
+    result.respondents += 1;
+  }
+  return result;
+}
+
 async function reportSnapshot(ctx) {
   guardReportSources(ctx);
   const participants = list(ctx.workspace.participants).filter((person) => String(person.status || '').toUpperCase() !== 'CANCELLED');
@@ -989,6 +1011,17 @@ async function reportSnapshot(ctx) {
     });
     return { name: String(module.title || ''), count: moduleResponses.length, average, questions };
   });
+  // Aggregates for the slide deck. Counts only: no participant names, phones or ids.
+  const checkedOut = new Set(list(ctx.workspace.checks)
+    .filter((check) => check && check.corrected !== true && check.action === 'OUT')
+    .map((check) => String(check.participantId)));
+  const evidence = Object.fromEntries(slideCatalogue.EVIDENCE_KEYS.map((section) => [section,
+    list(ctx.workspace.evidencePhotos)
+      .filter((photo) => photo && photo.section === section)
+      .map((photo) => slideCatalogue.imageRef(photo))
+      .filter(Boolean)
+      .slice(0, 100),
+  ]));
   return {
     event: {
       id: event.id,
@@ -999,6 +1032,16 @@ async function reportSnapshot(ctx) {
       venue: String(ctx.workspace.venue.name || ''),
       client: clientName,
     },
+    // 사전/현장 등록: participant.registrationType is 'PRE' (roster import, public
+    // sign-up, agency list) or 'ONSITE' (walk-in created at the door).
+    registration: {
+      preRegistered: participants.filter((person) => String(person.registrationType || '').toUpperCase() === 'PRE').length,
+      onsite: participants.filter((person) => String(person.registrationType || '').toUpperCase() === 'ONSITE').length,
+    },
+    checkouts: participants.filter((person) => checkedOut.has(String(person.id))).length,
+    satisfaction: satisfactionDistribution(modules, responses),
+    programList: list(ctx.workspace.program).map((item) => String(item && item.title || '')).filter(Boolean).slice(0, 30),
+    evidence,
     metrics: {
       total: participants.length,
       pending: participants.filter((person) => person.status === 'PENDING').length,
@@ -1082,6 +1125,101 @@ function guardReportAttendance(ctx, input, snapshot) {
   }
 }
 
+// Slide deck validation. Strict on purpose: unknown kinds/keys, oversize text,
+// extra images and foreign files are rejected, never trimmed or dropped.
+function slideText(ctx, value, max, field, label) {
+  if (typeof value !== 'string') throw ctx.fail(400, `${label} 내용을 확인하세요`, field);
+  if (value.length > max) throw ctx.fail(400, `${label}은(는) ${max}자 이하로 입력하세요`, field);
+  return value.replace(/\r\n?/g, '\n');
+}
+
+async function slideImage(ctx, ref, frozen, resolved, field) {
+  if (ref === null || ref === undefined) return null;
+  if (typeof ref !== 'object' || Array.isArray(ref) || typeof ref.fileId !== 'string' || !ref.fileId || ref.fileId.length > 160) {
+    throw ctx.fail(400, '슬라이드 이미지를 확인하세요', field);
+  }
+  if (frozen.has(ref.fileId)) return { ...frozen.get(ref.fileId) };
+  if (!resolved.has(ref.fileId)) {
+    try {
+      resolved.set(ref.fileId, slideCatalogue.imageRef(await requireOperatorFile(ctx, { fileId: ref.fileId })));
+    } catch (error) {
+      if (error && error.status) throw ctx.fail(400, '이 행사에 올린 운영자 이미지만 슬라이드에 넣을 수 있습니다', field);
+      throw error;
+    }
+  }
+  return { ...resolved.get(ref.fileId) };
+}
+
+async function normalizeSlides(ctx, value, snapshot) {
+  const { KINDS, MAX_SLIDES, ID_MAX, CELL_MAX, CAPTION_MAX } = slideCatalogue;
+  if (!Array.isArray(value) || !value.length || value.length > MAX_SLIDES) {
+    throw ctx.fail(400, `슬라이드는 1장 이상 ${MAX_SLIDES}장 이하로 구성하세요`, 'slides');
+  }
+  const frozen = slideCatalogue.snapshotEvidenceRefs(snapshot);
+  const resolved = new Map();
+  const ids = new Set();
+  const out = [];
+  const allowedKeys = new Set(['id', 'kind', 'texts', 'images', 'captions', 'rows', 'reviewRows']);
+  for (const [index, raw] of value.entries()) {
+    const at = `slides[${index}]`;
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw ctx.fail(400, '슬라이드 구성을 확인하세요', at);
+    if (Object.keys(raw).some((key) => !allowedKeys.has(key))) throw ctx.fail(400, '슬라이드에 알 수 없는 항목이 있습니다', at);
+    if (typeof raw.id !== 'string' || !/^[A-Za-z0-9_-]{1,40}$/.test(raw.id) || raw.id.length > ID_MAX || ids.has(raw.id)) {
+      throw ctx.fail(400, '슬라이드 번호표를 확인하세요', `${at}.id`);
+    }
+    ids.add(raw.id);
+    if (typeof raw.kind !== 'string' || !Object.hasOwn(KINDS, raw.kind)) throw ctx.fail(400, '슬라이드 종류를 확인하세요', `${at}.kind`);
+    const def = KINDS[raw.kind];
+    const slide = slideCatalogue.blankSlide(raw.kind, raw.id);
+    const texts = raw.texts === undefined ? {} : raw.texts;
+    if (!texts || typeof texts !== 'object' || Array.isArray(texts)) throw ctx.fail(400, '슬라이드 글을 확인하세요', `${at}.texts`);
+    const fieldKeys = new Set(def.fields.map((item) => item.key));
+    if (Object.keys(texts).some((key) => !fieldKeys.has(key))) throw ctx.fail(400, '슬라이드에 알 수 없는 글 칸이 있습니다', `${at}.texts`);
+    for (const item of def.fields) {
+      if (Object.hasOwn(texts, item.key)) slide.texts[item.key] = slideText(ctx, texts[item.key], item.max, `${at}.texts.${item.key}`, item.label);
+    }
+    const images = raw.images === undefined ? [] : raw.images;
+    if (!Array.isArray(images) || images.length > def.images.max) throw ctx.fail(400, `이 슬라이드에는 이미지를 ${def.images.max}장까지 넣을 수 있습니다`, `${at}.images`);
+    for (let slot = 0; slot < images.length; slot += 1) {
+      slide.images[slot] = await slideImage(ctx, images[slot], frozen, resolved, `${at}.images[${slot}]`);
+    }
+    if (raw.captions !== undefined) {
+      if (!def.images.captions || !Array.isArray(raw.captions) || raw.captions.length > def.images.max) throw ctx.fail(400, '이미지 이름을 확인하세요', `${at}.captions`);
+      raw.captions.forEach((caption, slot) => { slide.captions[slot] = slideText(ctx, caption, CAPTION_MAX, `${at}.captions[${slot}]`, '이미지 이름'); });
+    }
+    if (raw.rows !== undefined) {
+      if (!def.table || !Array.isArray(raw.rows) || raw.rows.length !== def.table.rows) throw ctx.fail(400, '표 구성을 확인하세요', `${at}.rows`);
+      slide.rows = raw.rows.map((row, r) => {
+        if (!Array.isArray(row) || row.length !== 2) throw ctx.fail(400, '표 구성을 확인하세요', `${at}.rows[${r}]`);
+        return row.map((cell, c) => slideText(ctx, cell, CELL_MAX, `${at}.rows[${r}][${c}]`, '표 내용'));
+      });
+    }
+    if (raw.reviewRows !== undefined) {
+      if (!def.review || !raw.reviewRows || typeof raw.reviewRows !== 'object' || Array.isArray(raw.reviewRows)) throw ctx.fail(400, '부분별 평가를 확인하세요', `${at}.reviewRows`);
+      const rows = {};
+      for (const [key, row] of Object.entries(raw.reviewRows)) {
+        if (!/^[A-Za-z0-9_-]{1,40}$/.test(key) || !Array.isArray(row) || row.length !== 2) throw ctx.fail(400, '부분별 평가를 확인하세요', `${at}.reviewRows`);
+        rows[key] = row.map((cell, c) => slideText(ctx, cell, CELL_MAX, `${at}.reviewRows.${key}[${c}]`, '평가 내용'));
+      }
+      slide.reviewRows = rows;
+    }
+    out.push(slide);
+  }
+  // A 총평 row belongs to a slide that is still in the deck; stale rows are dropped.
+  const targets = new Set(slideCatalogue.reviewTargets(out).map((target) => target.id));
+  for (const slide of out) {
+    if (!slide.reviewRows) continue;
+    slide.reviewRows = Object.fromEntries(Object.entries(slide.reviewRows).filter(([key]) => targets.has(key)));
+  }
+  return out;
+}
+
+function reportRatio(ctx, value, fallback) {
+  if (value === undefined) return fallback;
+  if (typeof value !== 'string' || !slideCatalogue.RATIOS.includes(value)) throw ctx.fail(400, '문서 비율을 확인하세요', 'ratio');
+  return value;
+}
+
 async function createReport(ctx, input) {
   const report = {
     id: ctx.commandId,
@@ -1091,13 +1229,18 @@ async function createReport(ctx, input) {
     summary: ctx.clean(input.summary, 2000),
     sections: reportSections(ctx, input.sections),
     snapshot: await reportSnapshot(ctx),
-    color: /^#[0-9a-f]{6}$/i.test(String(input.color || '')) ? String(input.color).toUpperCase() : '#E76D26',
+    color: /^#[0-9a-f]{6}$/i.test(String(input.color || '')) ? String(input.color).toUpperCase() : slideCatalogue.REPORT_BRAND_COLOR,
+    ratio: reportRatio(ctx, input.ratio, slideCatalogue.DEFAULT_RATIO),
+    slides: [],
     status: 'DRAFT',
     version: 1,
     createdAt: ctx.now,
     publishedAt: null,
   };
   guardReportAttendance(ctx, input, report.snapshot);
+  // The default deck is built only from the frozen snapshot: auto text and
+  // the first evidence photos of each kind's section.
+  report.slides = slideCatalogue.buildDefaultSlides(report.snapshot, { createdAt: ctx.now, eventName: String(ctx.event.name || '') });
   ctx.workspace.reports.unshift(report);
   return { status: 201, body: { report: { ...report } } };
 }
@@ -1118,14 +1261,21 @@ function guardReportVersion(ctx, input, report) {
   }
 }
 
-function updateReport(ctx, input) {
+async function updateReport(ctx, input) {
   const report = findReport(ctx, input.id);
   guardReportVersion(ctx, input, report);
   if (report.status === 'PUBLISHED') throw ctx.fail(409, '공유한 버전은 수정할 수 없습니다. 새 보고서 버전을 만드세요');
-  report.title = requireText(ctx, input.title, '제목', 100, 'title');
+  const title = requireText(ctx, input.title, '제목', 100, 'title');
+  // Validate everything before touching the stored report, so a rejected
+  // request leaves it unchanged.
+  const ratio = reportRatio(ctx, input.ratio, report.ratio || slideCatalogue.DEFAULT_RATIO);
+  const slides = input.slides === undefined ? undefined : await normalizeSlides(ctx, input.slides, report.snapshot);
+  report.title = title;
   if (input.subtitle !== undefined) report.subtitle = ctx.clean(input.subtitle, 100);
   if (input.coverNote !== undefined) report.coverNote = ctx.clean(input.coverNote, 500);
-  report.summary = ctx.clean(input.summary, 2000);
+  if (input.summary !== undefined) report.summary = ctx.clean(input.summary, 2000);
+  report.ratio = ratio;
+  if (slides) report.slides = slides;
   report.sections = reportSections(ctx, input.sections === undefined ? report.sections : input.sections);
   if (input.color !== undefined) {
     if (!/^#[0-9a-f]{6}$/i.test(String(input.color))) throw ctx.fail(400, '보고서 색상을 확인하세요', 'color');
@@ -1168,7 +1318,12 @@ async function createSuccessor(ctx, input) {
     summary: String(source.summary || ''),
     sections: structuredClone(list(source.sections)),
     snapshot,
-    color: String(source.color || '#E76D26'),
+    color: String(source.color || slideCatalogue.REPORT_BRAND_COLOR),
+    ratio: slideCatalogue.RATIOS.includes(source.ratio) ? source.ratio : slideCatalogue.DEFAULT_RATIO,
+    // Operator text and image choices survive, also with source: 'current'.
+    slides: Array.isArray(source.slides) && source.slides.length
+      ? structuredClone(source.slides)
+      : slideCatalogue.buildDefaultSlides(snapshot, { createdAt: ctx.now, eventName: String(ctx.event.name || '') }),
     status: 'DRAFT',
     createdAt: ctx.now,
     publishedAt: null,
@@ -1199,7 +1354,7 @@ async function apply(ctx) {
     case 'reward.cancel': return cancelReward(ctx, ctx.input);
     case 'reward.unreceive': return unreceiveReward(ctx, ctx.input);
     case 'report.create': return createReport(ctx, ctx.input);
-    case 'report.update': return updateReport(ctx, ctx.input);
+    case 'report.update': return await updateReport(ctx, ctx.input);
     case 'report.publish': return publishReport(ctx, ctx.input);
     case 'report.successor': return createSuccessor(ctx, ctx.input);
     default: throw ctx.fail(400, '지원하지 않는 결과 작업입니다', 'command');

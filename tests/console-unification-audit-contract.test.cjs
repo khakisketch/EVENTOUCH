@@ -124,7 +124,7 @@ test('console-audit-asserts-the-shared-frame-not-just-headings', () => {
   assert.match(web('app/console/ConsoleHome.tsx'), /console-event-directory/);
   assert.match(web('app/console/events/[id]/settings/SettingsWorkspace.tsx'), /id="set-name"/);
   assert.match(web('app/console/events/[id]/page/ThemeWorkspace.tsx'), /id="home-intro"/);
-  assert.match(web('app/console/events/[id]/reports/ReportsWorkspace.tsx'), /clone\.id = "eventouch-report-print"/);
+  assert.match(web('app/console/events/[id]/reports/ReportsWorkspace.tsx'), /openSlides\(detail, true\)/);
 });
 
 test('console-audit-keeps-every-representative-interaction', () => {

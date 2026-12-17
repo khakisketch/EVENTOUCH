@@ -171,7 +171,17 @@ function menuLinkHref(target: EventTarget | null): string | null {
   return anchor ? anchor.getAttribute("href") : null;
 }
 
+// The slide deck of a report opens in its own tab, full screen and printable:
+// no rail, header or notices around it.
+const REPORT_SLIDES_PATH = /^\/console\/events\/[^/]+\/reports\/[^/]+\/slides\/?$/;
+
 export default function ConsoleShell({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname() ?? "";
+  if (REPORT_SLIDES_PATH.test(pathname)) return <>{children}</>;
+  return <ConsoleShellFrame>{children}</ConsoleShellFrame>;
+}
+
+function ConsoleShellFrame({ children }: { children: React.ReactNode }) {
   const organization = useOperatorContextSnapshot();
   const pathname = usePathname() ?? "/console";
   const router = useRouter();

@@ -177,13 +177,12 @@ test("frozen detail links to the existing settings stage anchor with exact remai
   assert.match(workspace, /eventCloseHref\(eventId, detail\.id\)/, 'detail returns to the single checklist with the chosen report');
 });
 
-test("archive checklist stays outside the frozen print article", () => {
+test("archive checklist stays outside the slide desk", () => {
   const workspace = read("console/events/[id]/reports/ReportsWorkspace.tsx");
-  const articleClose = workspace.indexOf("</article>");
-  const checklist = workspace.indexOf("archiveCheck");
-  assert.ok(articleClose >= 0 && checklist > articleClose, "checklist must follow the frozen article");
-  assert.match(workspace, /cloneNode\(true\)/);
-  assert.match(workspace, /articleRef\.current/);
+  const desk = workspace.indexOf("<ReportSlideEditor");
+  const checklist = workspace.indexOf("styles.archiveCheck");
+  assert.ok(desk >= 0 && checklist > desk, "checklist must follow the slide desk");
+  assert.doesNotMatch(workspace, /cloneNode\(true\)|articleRef/, "the document-print clone is gone: the PDF is the slide view");
 });
 
 // --- 4. Team accepted STAFF -> event assignment connection ----------------

@@ -1121,21 +1121,16 @@ test('web-reports-combine-live-analysis-with-snapshot-reports', () => {
   assert.match(reports, /누적 입장/);
   assert.match(reports, /누적 입장률/);
   assert.match(reports, /재입장을 중복 집계하지 않습니다/);
-  for (const label of ['운영 요약', '참가·입장', '프로그램·부스', '만족도', '승인 사진']) {
-    assert.match(reports, new RegExp(label));
-  }
+  // Reopened 2026-12-18: the report body is a slide deck (see ReportSlide.tsx); the old section labels are gone.
+  assert.match(reports, /ReportSlideEditor/);
   // Published versions lock; the next version branches explicitly.
   assert.match(reports, /완료로 표시하면 이 버전은 편집할 수 없습니다/);
   assert.match(reports, /고객사에 자동 전송되지는 않습니다/);
   assert.match(reports, /현재 집계를 새로 반영/);
   assert.match(reports, /이 보고서의 집계 유지/);
   assert.match(reports, /원본 데이터 파일 저장/);
-  // Cover: subtitle and note survive create/edit/versioning.
-  assert.match(reports, /subtitle/);
-  assert.match(reports, /coverNote/);
-  assert.match(reports, /표지 부제목/);
-  assert.match(reports, /표지 문구/);
-  assert.match(reports, /reportCover/);
+  // The cover is slide 1 of the deck; the legacy subtitle/coverNote fields are no longer edited.
+  assert.doesNotMatch(reports, /표지 부제목|표지 문구|reportCover/);
   // No customer portal: publish records shared state, never a share link.
   assert.doesNotMatch(reports, /shareToken/);
   assert.doesNotMatch(reports, /공유 링크/);
@@ -1147,7 +1142,6 @@ test('web-reports-combine-live-analysis-with-snapshot-reports', () => {
   const shellDialog = read('app/console/console-ui/ConsoleDialog.tsx');
   assert.match(shellDialog, /event\.key === "Escape"/);
   assert.match(shellDialog, /previouslyFocused/);
-  assert.match(reports, /보고서 항목을 하나 이상 선택하세요/);
   assert.doesNotMatch(reports, /localStorage/);
   assert.doesNotMatch(reports, /sessionStorage/);
   const page = read('app/console/events/[id]/reports/page.tsx');
