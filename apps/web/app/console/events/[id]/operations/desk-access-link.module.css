@@ -8,7 +8,7 @@
 
 .banner { display: block; margin: 0 0 var(--s3); padding: var(--s2) var(--s3); border: 1px dashed var(--ink); border-radius: var(--radius-small); background: var(--paper); color: var(--ink); font-size: var(--text-md); font-weight: var(--fw-heavy); text-align: center; word-break: keep-all; }
 .frame { display: grid; justify-items: center; gap: var(--s3); padding: var(--s4); border: 2px dashed var(--line-strong); border-radius: var(--radius-medium); background: var(--surface-muted); text-align: center; }
-.qr { width: min(100%, 240px); padding: var(--s3); background: #ffffff; }
+.qr { width: min(100%, 240px); padding: var(--s3); background: var(--paper); }
 .qr svg { display: block; width: 100%; height: auto; }
 .frameName { margin: 0; color: var(--ink); font-size: var(--text-md); font-weight: var(--fw-strong); overflow-wrap: anywhere; word-break: keep-all; }
 .frameNote { margin: 0; color: var(--muted); font-size: var(--text-sm); word-break: keep-all; }
