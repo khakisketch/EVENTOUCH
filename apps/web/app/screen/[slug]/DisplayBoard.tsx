@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import drawStyles from "./draw-stage.module.css";
+import { liveStyleCss, liveStyleIsEmpty, parseLiveStyle, resolveLiveStyle, type LiveStyleFields, type LiveStyleView, type SceneKind } from "../../../lib/live-style";
 import stageStyles from "./board-stage.module.css";
 import { richPlainText } from "../../../lib/rich-text";
 import { publicEventDate } from "../../../lib/public-event-date";
@@ -155,6 +156,8 @@ type BoardData = {
   eventId: string;
   luckyDigits: number;
   drawLook: DrawLook | null;
+  /** 화면 꾸미기(행사 기본 + 프로그램별), null이면 꾸미지 않은 원래 화면. */
+  liveStyle: LiveStyleView | null;
   drawPrograms: DrawKeyProgram[];
   drawSpin: DrawSpin | null;
   name: string;
@@ -205,11 +208,13 @@ function prefersReducedMotion(): boolean {
 
 function toBoard(
   slug: string,
+  fileBase: string | undefined,
   data: {
     event?: { id?: unknown; name?: unknown; date?: unknown; features?: unknown } | null;
     workspace?: {
       luckyDigits?: unknown;
       drawStyle?: unknown;
+      liveStyle?: unknown;
       drawPrograms?: unknown;
       drawSpin?: unknown;
       venue?: { name?: unknown } | null;
@@ -381,6 +386,7 @@ function toBoard(
   return {
     luckyDigits: Number.isInteger(workspace.luckyDigits) && Number(workspace.luckyDigits) >= 1 && Number(workspace.luckyDigits) <= 9 ? Number(workspace.luckyDigits) : 2,
     drawLook: drawLook && (drawLook.textColor || drawLook.bgColor || drawLook.bgImage) ? drawLook : null,
+    liveStyle: parseLiveStyle(slug, workspace.liveStyle, fileBase),
     drawPrograms,
     drawSpin,
     enabled: Array.isArray(data.event.features) && data.event.features.includes("screen"),
@@ -737,6 +743,12 @@ function DrawReveal({
   );
 }
 
+// 꾸미기 로고: 왼쪽 위. 그림이 안 열려도 화면은 그대로다(빈 칸).
+function LiveLogo({ src }: { src: string }) {
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img className={stageStyles.liveLogo} src={src} alt="" decoding="async" data-live-logo="true" onError={(event) => { event.currentTarget.style.display = "none"; }} />;
+}
+
 function NeutralRouletteWheel({ className, spinning = false }: { className?: string; spinning?: boolean }) {
   return (
     <div className={`${drawStyles.rouletteWheel} ${spinning ? drawStyles.rouletteWheelSpinning : ""} ${className ?? ""}`} aria-hidden="true">
@@ -763,11 +775,14 @@ export default function DisplayBoard({
   publicBase = null,
   external,
   readOnly = false,
+  previewFileBase,
 }: {
   slug: string;
   publicBase?: string | null;
   external?: ExternalBoardFeed;
   readOnly?: boolean;
+  /** Console preview only: read the look's pictures from this base (the operator route) instead of the public files. */
+  previewFileBase?: string;
 }) {
   const [state, setState] = useState<BoardState>({ kind: "loading" });
   const externalRef = useRef(external);
@@ -862,7 +877,7 @@ export default function DisplayBoard({
   const applyPayloadRef = useRef<(payload: object) => boolean>(() => false);
   applyPayloadRef.current = (payload: object) => {
     lastGoodRef.current = Date.now() + serverOffsetRef.current;
-    const board = toBoard(slug, payload);
+    const board = toBoard(slug, previewFileBase, payload);
     if (!board) {
       setState({ kind: "missing" });
       return false;
@@ -1230,20 +1245,15 @@ export default function DisplayBoard({
 
   if (selected) {
     const drawSelected = data.display.type === "draw";
-    const look = drawSelected ? data.drawLook : null;
-    const lookStyle = look ? ({
-      ...(look.textColor ? { "--stage-ink": look.textColor, "--stage-gold-bright": look.textColor, "--stage-muted": look.textColor } : {}),
-      ...(look.bgColor ? { "--draw-bg-edge": look.bgColor, "--draw-bg-mid": look.bgColor, "--draw-bg-far": look.bgColor } : {}),
-      ...(look.bgImage ? {
-        backgroundImage: `linear-gradient(rgb(0 0 0 / 38%), rgb(0 0 0 / 38%)), url("${look.bgImage}")`,
-        backgroundSize: "cover",
-        backgroundPosition: "center",
-      } : {}),
-    } as React.CSSProperties) : undefined;
+    const kind: SceneKind = drawSelected ? "draw" : data.display.type === "quiz" ? "quiz" : "other";
+    const look = resolveLiveStyle(data.liveStyle, { kind, moduleId: data.display.moduleId }, { draw: data.drawLook, quiz: data.quizConfig });
+    const lookStyle = liveStyleIsEmpty(look) ? undefined : (liveStyleCss(look, kind) as React.CSSProperties);
+    // 제목은 비우면 장면의 기본 제목이다(퀴즈 시작 화면은 퀴즈 메뉴 이름).
+    if (look.title) selected = { ...selected, title: look.title };
     return (
-      <section className={`display-board ${drawSelected ? drawStyles.cinematicBoard : stageStyles.dark}`} style={lookStyle} aria-live="off" data-surface={readOnly ? "display" : undefined}>
+      <section className={`display-board ${drawSelected ? drawStyles.cinematicBoard : stageStyles.dark}`} style={lookStyle} data-cell-shape={look.cellShape || undefined} aria-live="off" data-surface={readOnly ? "display" : undefined}>
         <header className="display-header">
-          {!drawSelected ? <span className="display-brand">EVENTOUCH</span> : null}
+          {look.logo ? <LiveLogo src={look.logo} /> : !drawSelected ? <span className="display-brand">EVENTOUCH</span> : null}
           {stale ? <StaleNotice since={staleLine}>연결 확인 중 · 마지막 화면입니다</StaleNotice> : null}
           <p className="display-date">{dateLabel}</p>
         </header>
@@ -1264,6 +1274,7 @@ export default function DisplayBoard({
           >
             {selected.lead}
             <h2 className={drawSelected ? drawStyles.cinematicHeading : undefined}>{selected.title}</h2>
+            {look.guide ? <p className={stageStyles.liveGuide} data-live-guide="true">{look.guide}</p> : null}
             {selected.body}
           </article>
           {selected.join && !drawSelected ? <JoinCard slug={slug} publicBase={publicBase} purpose={selected.joinPurpose} /> : null}
@@ -1338,10 +1349,11 @@ export default function DisplayBoard({
     );
   }
   const current = frames[frame % frames.length];
+  const rotationLook = resolveLiveStyle(data.liveStyle, { kind: "other", moduleId: null });
   return (
-    <section className={`display-board ${stageStyles.dark}`} aria-live="off" data-surface={readOnly ? "display" : undefined}>
+    <section className={`display-board ${stageStyles.dark}`} style={liveStyleIsEmpty(rotationLook) ? undefined : (liveStyleCss(rotationLook, "other") as React.CSSProperties)} data-cell-shape={rotationLook.cellShape || undefined} aria-live="off" data-surface={readOnly ? "display" : undefined}>
       <header className="display-header">
-        <span className="display-brand">EVENTOUCH</span>
+        {rotationLook.logo ? <LiveLogo src={rotationLook.logo} /> : <span className="display-brand">EVENTOUCH</span>}
         {stale ? <StaleNotice since={staleLine}>연결 확인 중 · 마지막 화면입니다</StaleNotice> : null}
         <p className="display-date">{dateLabel}</p>
       </header>
@@ -1349,6 +1361,7 @@ export default function DisplayBoard({
         <h1>{data.name}</h1>
         <article className="display-frame" key={current.key}>
           <h2>{current.title}</h2>
+          {rotationLook.guide ? <p className={stageStyles.liveGuide} data-live-guide="true">{rotationLook.guide}</p> : null}
           {current.body}
         </article>
       </div>

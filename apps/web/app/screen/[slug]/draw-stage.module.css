@@ -742,3 +742,10 @@
 @media (max-width: 560px) {
   .identityPending { font-size: clamp(26px, 7vw, 38px); }
 }
+
+/* 화면 꾸미기: 칸 모양(각지게/둥글게). 기본(값 없음)은 위의 원래 모양이다. */
+.cinematicBoard[data-cell-shape="square"] .slotWindow,
+.cinematicBoard[data-cell-shape="square"] .winnerCard { border-radius: 0; }
+
+.cinematicBoard[data-cell-shape="round"] .slotWindow { border-radius: clamp(20px, 2.4vw, 44px); }
+.cinematicBoard[data-cell-shape="round"] .winnerCard { border-radius: clamp(20px, 2vw, 36px); }

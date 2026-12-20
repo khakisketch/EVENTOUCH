@@ -271,6 +271,7 @@ function uncertainCommandLabel(command: string | null, path: string): string {
     case "draw.spin.cancel": return "추첨 회전 취소";
     case "draw.reveal.next": return "다음 칸 공개";
     case "draw.reveal.all": return "모두 공개";
+    case "live.style.save": return "화면 꾸미기 저장";
     default: break;
   }
   if (path.indexOf("/invitations") >= 0) return "초대 관련 요청";

@@ -620,6 +620,26 @@
   color: inherit;
 }
 
+/* 화면 꾸미기(live.style.save): 로고, 안내 문구, 칸 모양. 값이 없으면 아무 규칙도 적용되지 않는다. */
+.liveLogo { display: block; max-width: 28vw; height: clamp(32px, 4vw, 76px); object-fit: contain; object-position: left center; }
+
+.liveGuide {
+  max-width: none;
+  margin: 0 0 0.6em;
+  color: var(--board-body, currentColor);
+  font-size: clamp(18px, 2.2vw, 44px);
+  line-height: 1.4;
+  word-break: keep-all;
+}
+
+.dark[data-cell-shape="square"] :global(.display-question),
+.dark[data-cell-shape="square"] :global(.poll-bar),
+.dark[data-cell-shape="square"] :global(.poll-bar) span,
+.dark[data-cell-shape="square"] .quizScene { border-radius: 0; }
+
+.dark[data-cell-shape="round"] :global(.display-question) { border-radius: clamp(24px, 2.4vw, 48px); }
+.dark[data-cell-shape="round"] .quizScene { border-radius: clamp(24px, 2.4vw, 48px); }
+
 /* 세로 화면(2026-12-17, 독립 스크린 /display): 폭이 짧은 변이라 vw 기준 글자가 위쪽 1/4에 몰리고 QR 카드가 오른쪽 가운데에 떠 있었다.
    세로에서만, 그리고 독립 스크린(data-surface="display")에서만(가로 전광판과 /screen 보드, 760px 이하 휴대폰은 그대로): 참여형 장면은 한 열로 쌓고 QR 카드를 질문 아래 가운데에 크게 두며,
    퀴즈·공지 글자는 폭에 맞춰 키운다. 줄 수 제한과 말줄임은 그대로라 넘치지 않는다. */

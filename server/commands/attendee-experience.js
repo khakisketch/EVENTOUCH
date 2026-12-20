@@ -16,6 +16,7 @@
 //   draw.spin.cancel  stop that spin without a result
 //   draw.reveal.next  reveal the next cell of a drawn name/number (first, last, then the middle; server/lucky-reveal.js)
 //   draw.reveal.all   reveal every remaining cell at once
+//   live.style.save   look of the live screens: one event default + optional per-program override (server/live-style.js)
 //
 // State lives in the event workspace JSONB (luckyNumbers, rouletteResults,
 // teams, votes, voteConfig, rouletteConfig, luckyConfig, drawPrograms) so no
@@ -33,6 +34,8 @@ const { scheduleInstant, rouletteSchedule } = require('../roulette-schedule');
 const { drawUniqueNumbers } = require('../lucky-number-draw');
 const { getLuckyNumbers, luckyRange, luckyDigits } = require('../lucky-numbers');
 const reveal = require('../lucky-reveal');
+const liveStyle = require('../live-style');
+const { contrastRatio } = require('../quiz-answer');
 const { drawPool: sharedDrawPool } = require('../draw-eligibility');
 const { DRAW_SPIN_MAX_MS, storedDrawSpin, activeDrawSpin, displayShowsProgramDraw } = require('../draw-spin');
 
@@ -58,6 +61,7 @@ const COMMANDS = new Set([
   'draw.spin.cancel',
   'draw.reveal.next',
   'draw.reveal.all',
+  'live.style.save',
 ]);
 
 const GUEST_COMMANDS = new Set(['lucky.assign', 'roulette.spin', 'vote.ranked']);
@@ -1406,6 +1410,66 @@ async function saveDrawStyle(ctx, input) {
   return { body: { drawStyle: { ...ctx.workspace.drawStyle } } };
 }
 
+// 이벤트 라이브 화면 꾸미기. scope default = 행사 기본, scope program = 그 프로그램(moduleId)만 다르게.
+// style의 빈 값(null/'')은 그 칸을 원래대로 되돌리고, reset: true는 그 범위를 통째로 되돌린다.
+// 파일은 이 행사의 PNG/JPG 500KB 미만만 받고 서버가 다시 확인한다. expectedRevision이 다르면 거절한다.
+async function saveLiveStyle(ctx, input) {
+  requireFeature(ctx, 'screen');
+  const scope = input.scope === 'program' ? 'program' : input.scope === 'default' ? 'default' : null;
+  if (!scope) throw ctx.fail(400, '꾸밀 범위를 선택하세요', 'scope');
+  const current = liveStyle.storedLiveStyle(ctx.workspace.liveStyle);
+  if (input.expectedRevision !== undefined) {
+    if (!Number.isSafeInteger(input.expectedRevision) || input.expectedRevision < 0) throw ctx.fail(400, '화면 꾸미기 상태를 확인하세요', 'expectedRevision');
+    if (input.expectedRevision !== current.revision) throw ctx.fail(409, '화면 꾸미기가 다른 곳에서 바뀌었습니다. 최신 내용을 확인하세요', 'expectedRevision', 'LIVE_STYLE_CHANGED');
+  }
+  let moduleId = '';
+  if (scope === 'program') {
+    moduleId = clean(input.moduleId, 120);
+    if (!moduleId || !list(ctx.workspace.modules).some((item) => item && item.id === moduleId)) throw ctx.fail(404, '꾸밀 프로그램을 찾을 수 없습니다', 'moduleId');
+  }
+  const before = scope === 'default' ? current.default : liveStyle.storedStyle(current.programs[moduleId]);
+  let next = liveStyle.emptyStyle();
+  if (input.reset !== true) {
+    next = { ...before };
+    const patch = object(input.style);
+    for (const [key, max] of Object.entries(liveStyle.TEXT_FIELDS)) {
+      if (!Object.hasOwn(patch, key)) continue;
+      if (patch[key] !== null && typeof patch[key] !== 'string') throw ctx.fail(400, '글자를 확인하세요', key);
+      const text = patch[key] === null ? '' : patch[key].trim();
+      if (Array.from(text).length > max) throw ctx.fail(400, `${key === 'title' ? '제목' : '안내 문구'}은 ${max}자까지 쓸 수 있습니다`, key);
+      next[key] = text;
+    }
+    for (const key of liveStyle.COLOR_FIELDS) {
+      if (!Object.hasOwn(patch, key)) continue;
+      const value = patch[key] === null ? '' : patch[key];
+      if (typeof value !== 'string' || (value !== '' && !liveStyle.COLOR.test(value))) throw ctx.fail(400, '색은 #RRGGBB 형식으로 입력하세요', key);
+      next[key] = value.toLowerCase();
+    }
+    if (Object.hasOwn(patch, 'cellShape')) {
+      const value = patch.cellShape === null ? '' : patch.cellShape;
+      if (value !== '' && !liveStyle.SHAPES.includes(value)) throw ctx.fail(400, '칸 모양을 선택하세요', 'cellShape');
+      next.cellShape = value;
+    }
+    for (const key of liveStyle.IMAGE_FIELDS) {
+      if (!Object.hasOwn(patch, key)) continue;
+      next[key] = patch[key] === null ? null : await ctx.resolveFile(patch[key], {
+        eventId: ctx.event.id,
+        contentTypes: ['image/png', 'image/jpeg'],
+        maxBytes: 499999,
+      });
+    }
+  }
+  const stored = { revision: current.revision + 1, default: current.default, programs: { ...current.programs } };
+  if (scope === 'default') stored.default = next;
+  else if (liveStyle.styleIsEmpty(next)) delete stored.programs[moduleId];
+  else if (!stored.programs[moduleId] && Object.keys(stored.programs).length >= liveStyle.PROGRAMS_MAX) throw ctx.fail(400, '프로그램별 꾸미기는 100개까지 둘 수 있습니다', 'moduleId');
+  else stored.programs[moduleId] = next;
+  ctx.workspace.liveStyle = stored;
+  // 낮은 대비는 허용하되 알려서 콘솔이 경고하게 한다(퀴즈 색과 같은 기준).
+  const lowContrast = Boolean(next.textColor && next.bgColor && contrastRatio(next.textColor, next.bgColor) < 4.5);
+  return { body: { liveStyle: stored, scope, ...(scope === 'program' ? { moduleId } : {}), lowContrast } };
+}
+
 async function apply(ctx) {
   switch (ctx.command) {
     case 'lucky.assign': return assignLuckyNumber(ctx);
@@ -1429,6 +1493,7 @@ async function apply(ctx) {
     case 'draw.spin.cancel': return cancelDrawSpin(ctx, ctx.input);
     case 'draw.reveal.next': return revealDrawCells(ctx, ctx.input, false);
     case 'draw.reveal.all': return revealDrawCells(ctx, ctx.input, true);
+    case 'live.style.save': return saveLiveStyle(ctx, ctx.input);
     default: throw ctx.fail(400, '지원하지 않는 참가자 경험 작업입니다', 'command');
   }
 }

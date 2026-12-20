@@ -6,6 +6,7 @@ const { normalizeHomeStyle } = require('./attendee-home-style');
 const { normalizeHomeMenus } = require('./attendee-home-menus');
 const { luckyDigits } = require('./lucky-numbers');
 const luckyReveal = require('./lucky-reveal');
+const liveStyleRules = require('./live-style');
 const { publicDrawSpin } = require('./draw-spin');
 const { rouletteSchedule } = require('./roulette-schedule');
 const { quizAnswers, manualOrAuto } = require('./quiz-answer');
@@ -193,6 +194,29 @@ function pendingRevealOutcomes(workspace) {
     }
   }
   return ids;
+}
+
+// 라이브 화면 꾸미기의 공개 모양: 허용한 값과 공개 파일만. 빈 칸은 빼고, 아무것도 없으면 null.
+function publicLiveStyle(value, moduleIds) {
+  const stored = liveStyleRules.storedLiveStyle(value);
+  const pick = (style) => {
+    const out = {};
+    for (const key of ['title', 'guide', 'textColor', 'bgColor', 'accentColor', 'cellShape']) if (style[key]) out[key] = style[key];
+    for (const key of ['logo', 'bgImage']) {
+      const image = style[key] && publicImage(style[key]);
+      if (image && image.fileId) out[key] = image;
+    }
+    return out;
+  };
+  const base = pick(stored.default);
+  const programs = {};
+  for (const [id, style] of Object.entries(stored.programs)) {
+    if (!moduleIds.has(id)) continue;
+    const kept = pick(style);
+    if (Object.keys(kept).length) programs[id] = kept;
+  }
+  if (!Object.keys(base).length && !Object.keys(programs).length) return null;
+  return { default: base, programs };
 }
 
 function publicWinner(winner, nowMs = Date.now(), withheld = false) {
@@ -691,6 +715,7 @@ function publicWorkspace(value, event, participant = null) {
     voteSubmitted: Boolean(ownVote),
     ownVote: ownVote ? pick(ownVote, ['id', 'picks', 'at']) : null,
     ...(allowedFeatures.has('draw') ? { luckyDigits: luckyDigits(source) } : {}),
+    liveStyle: allowedFeatures.has('screen') ? publicLiveStyle(source.liveStyle, new Set(modules.map((module) => module.id))) : null,
     drawStyle: allowedFeatures.has('draw') ? publicDrawStyle(source.drawStyle) : null,
     lucky: ownLucky ? pick(ownLucky, ['number', 'at']) : null,
     roulette: ownRoulette ? pick(ownRoulette, ['tier', 'label', 'at', 'rewardId', 'noReward']) : null,

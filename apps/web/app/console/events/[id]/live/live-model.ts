@@ -74,6 +74,10 @@ export type LiveModel = {
   rewardsWaiting: LiveReward[];
   rewardsAttention: number;
   refreshVersion: string;
+  /** The stored 화면 꾸미기 (event default + per program), as the server holds it; the editor parses it. */
+  liveStyleRaw: unknown;
+  /** Older looks that still apply where the new one is empty. */
+  legacyLook: { draw: boolean; quiz: boolean };
 };
 
 function text(value: unknown, fallback = ""): string {
@@ -272,5 +276,10 @@ export function parseLiveModel(
     rewardsWaiting,
     rewardsAttention,
     refreshVersion: text(bootstrap.refreshVersion),
+    liveStyleRaw: workspace.liveStyle ?? null,
+    legacyLook: {
+      draw: Boolean(record(workspace.drawStyle) && (text(record(workspace.drawStyle)?.textColor) || text(record(workspace.drawStyle)?.bgColor) || record(workspace.drawStyle)?.bgImage)),
+      quiz: Boolean(record(workspace.quizConfig) && (text(record(workspace.quizConfig)?.textColor) || text(record(workspace.quizConfig)?.bgColor))),
+    },
   };
 }

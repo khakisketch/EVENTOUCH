@@ -20,6 +20,8 @@ import { useConsoleDraftGuard } from "../../../console-draft-guard";
 import ConsolePage from "../../../console-ui/ConsolePage";
 import ConsoleStatePanel, { type ConsoleStateReason } from "../../../console-ui/ConsoleStatePanel";
 import { RefreshIcon } from "../../../console-ui/ConsoleIcons";
+import ConsoleDialog from "../../../console-ui/ConsoleDialog";
+import LiveStyleEditor, { parseStoredLiveStyle } from "./LiveStyleEditor";
 import { displayChoices, displayKey, displayPayload, liveCues, currentDisplayLabel, quizPin, quizPinsMatch, quizRotates, QUIZ_STALE_MS, type QuizReread } from "./live-schedule";
 import { parseLiveModel, type LiveModel, type LiveModule } from "./live-model";
 import { useLiveCommand } from "./useLiveCommand";
@@ -54,6 +56,12 @@ export default function LiveWorkspace({ eventId }: { eventId: string }) {
   const [displayChoice, setDisplayChoice] = useState("");
   const [confirm, setConfirm] = useState<LiveConfirm | null>(null);
   const [counts, setCounts] = useState<Record<string, string>>({});
+  // 화면 꾸미기 서랍: null이면 닫힘, "default" 또는 프로그램 id. 프로그램 상세의 「화면 꾸미기」 링크는 #style=<id>로 들어온다.
+  const [styleScope, setStyleScope] = useState<string | null>(null);
+  useEffect(() => {
+    const match = /^#style(?:=(.+))?$/u.exec(window.location.hash);
+    if (match) setStyleScope(match[1] ? decodeURIComponent(match[1]) : "default");
+  }, []);
   // A quiz confirmation that met old data asks for one fresh read: `seq` is the read count then.
   const [readDone, setReadDone] = useState(0);
   const [recheck, setRecheck] = useState<{ seq: number } | null>(null);
@@ -230,6 +238,7 @@ export default function LiveWorkspace({ eventId }: { eventId: string }) {
     draws: live && canWriteEvent(capabilities, "draw.program.run"),
     spin: live && screenOn && canWriteEvent(capabilities, "draw.spin.start"),
     rewards: live && model.rewardsOn && canWriteEvent(capabilities, "reward.fulfill"),
+    style: screenOn && canWriteEvent(capabilities, "live.style.save"),
   };
   const anyControl = can.display || can.programs || can.draws || can.rewards;
   const cues = liveCues(model.programs, model.eventDate, now);
@@ -402,6 +411,7 @@ export default function LiveWorkspace({ eventId }: { eventId: string }) {
               <i aria-hidden="true" />
               {!screenOn ? "행사장 화면 꺼짐" : sceneState === "idle" ? "행사장 화면 대기 중" : "행사장 화면 송출 중"}
             </span>
+            {can.style ? <ProductButton type="button" variant="ghost" className={styles.backLink} onClick={() => setStyleScope("default")}>화면 꾸미기</ProductButton> : null}
             <ProductLink variant="ghost" className={styles.backLink} href={base}>관리 화면으로</ProductLink>
           </div>
         </header>
@@ -495,6 +505,17 @@ export default function LiveWorkspace({ eventId }: { eventId: string }) {
           />
         </div>
       </div>
+      {styleScope !== null && can.style ? (
+        <ConsoleDialog title="화면 꾸미기" presentation="drawer" onClose={() => setStyleScope(null)} description="행사장 대형 화면과 독립 스크린의 모든 라이브 장면에 적용됩니다. 비워 두면 원래 화면입니다.">
+          <LiveStyleEditor
+            eventId={eventId} eventName={model.eventName} eventSlug={model.eventSlug}
+            modules={model.modules.map((module) => ({ id: module.id, title: module.title, type: module.type }))}
+            stored={parseStoredLiveStyle(model.liveStyleRaw)} initialScope={styleScope} disabled={cmd.locked}
+            legacyNote={model.legacyLook.draw || model.legacyLook.quiz ? "예전 럭키드로우 스타일과 퀴즈 색은 여기서 비워 둔 칸에 그대로 쓰입니다." : null}
+            onSaved={() => { forceFullRef.current = true; setReloadTick((tick) => tick + 1); }} onClose={() => setStyleScope(null)}
+          />
+        </ConsoleDialog>
+      ) : null}
     </ConsolePage>
   );
 }
