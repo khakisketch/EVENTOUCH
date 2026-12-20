@@ -626,6 +626,14 @@ export function confirmsDrawOperation(command: string, payload: unknown, value: 
       typeof spin.moduleId === "string" && spin.moduleId && typeof spin.startedAt === "string" &&
       typeof spin.expiresAt === "string" && Date.parse(spin.expiresAt) > Date.parse(spin.startedAt));
   }
+  if (command === "draw.reveal.next" || command === "draw.reveal.all") {
+    // The echo names the reviewed outcome and moves the revealed count: one step for 다음 칸, to the end for 모두 공개.
+    const state = asRecord(result.reveal);
+    if (!state || typeof input.outcomeId !== "string" || state.outcomeId !== input.outcomeId ||
+        !Number.isSafeInteger(state.revealed) || !Number.isSafeInteger(state.count)) return false;
+    if (command === "draw.reveal.all") return state.revealed === state.count && state.complete === true;
+    return Number.isSafeInteger(input.expectedRevealed) && state.revealed === Number(input.expectedRevealed) + 1;
+  }
   if (command === "draw.spin.cancel") {
     const cancelled = asRecord(result.cancelled);
     return result.spin === null && typeof input.programId === "string" && cancelled?.programId === input.programId;
@@ -1474,7 +1482,7 @@ function confirmsReceiptBody(pointer: OperatorReceiptPointer, body: BodyInit | n
         (typeof input.participantId !== "string" || participant.id === input.participantId);
     } catch { return false; }
   }
-  if (["team.save", "draw.program.save", "draw.program.cancel-winner", "vote.config.save", "vote.tally", "lucky.config.save", "lucky.config.save-reviewed", "lucky.preassign", "lucky.preassign-reviewed", "lucky.preassign-range-reviewed", "roulette.config.save", "roulette.config.save-reviewed", "reward.assign", "draw.spin.start", "draw.spin.cancel"].includes(pointer.command)) {
+  if (["team.save", "draw.program.save", "draw.program.cancel-winner", "vote.config.save", "vote.tally", "lucky.config.save", "lucky.config.save-reviewed", "lucky.preassign", "lucky.preassign-reviewed", "lucky.preassign-range-reviewed", "roulette.config.save", "roulette.config.save-reviewed", "reward.assign", "draw.spin.start", "draw.spin.cancel", "draw.reveal.next", "draw.reveal.all"].includes(pointer.command)) {
     if (typeof body !== "string") return false;
     try { return confirmsDrawOperation(pointer.command, asRecord(JSON.parse(body))?.payload, result); } catch { return false; }
   }

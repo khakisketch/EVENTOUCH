@@ -334,6 +334,11 @@
   text-shadow: 0 4px 18px rgb(232 189 97 / 14%);
 }
 
+.slotWindowName .slotDigit,
+.slotWindowName .slotBlank { font-size: clamp(64px, min(24vh, 12vw), 260px); line-height: 1; }
+
+.slotWindowName .slotDigit[data-wide="true"] { font-size: clamp(44px, min(16vh, 8vw), 180px); }
+
 .slotSweep {
   display: none;
   position: absolute;

@@ -165,6 +165,8 @@ const COMMAND_WRITE_SCOPE: Record<string, string> = {
   "draw.style.save": "programs",
   "draw.spin.start": "programs",
   "draw.spin.cancel": "programs",
+  "draw.reveal.next": "programs",
+  "draw.reveal.all": "programs",
   "desk.save": "onsite",
   "desk.set-open": "onsite",
   "desk.delete": "onsite",

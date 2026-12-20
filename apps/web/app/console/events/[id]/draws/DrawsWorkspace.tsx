@@ -22,6 +22,7 @@ import { Switch } from "@astryxdesign/core/Switch";
 import ProgramTypeIcon from "../programs/ProgramIcons";
 import { FollowScreenNote, followScreenSuffix, useFollowScreenCount } from "../programs/follow-screens";
 import { boardShowsProgram, programSpinning, spinTarget } from "../live/live-schedule";
+import RevealSettings, { EMPTY_REVEAL, revealDraftOf, revealPayload, type RevealDraft } from "./RevealSettings";
 import DrawStyleSettings, { type DrawStyleValue } from "./DrawStyleSettings";
 import DeviceFrame from "../../../console-ui/DeviceFrame";
 import StagePreview, { type StageScene } from "./StagePreview";
@@ -63,6 +64,9 @@ type DrawProgram = {
   overlap: "EVENT" | "PROGRAM" | "NONE";
   /** Only people holding a lucky number are drawn. Locked after the first win. */
   requireLuckyNumber: boolean;
+  /** One cell per press: reveal the winner by name or by number (absent = the whole result at once). */
+  revealBy?: "name" | "number";
+  revealCells?: 3 | 4;
   prizeTiers: Array<{ name: string; count: number }>;
   winners: Array<{ id?: string; name: string; company: string; kind?: "PERSON" | "COMPANY"; tier?: string; luckyNumber?: number | null; cancelled?: { at: string } }>;
   drawnAt: string;
@@ -347,6 +351,7 @@ export default function DrawsWorkspace({ eventId, focus = "draw" }: { eventId: s
   const [programCompanies, setProgramCompanies] = useState<string[]>([]);
   const [programOverlap, setProgramOverlap] = useState<"EVENT" | "PROGRAM" | "NONE">("EVENT");
   const [programRequireLucky, setProgramRequireLucky] = useState(false);
+  const [programReveal, setProgramReveal] = useState<RevealDraft>(EMPTY_REVEAL);
   const [programTiers, setProgramTiers] = useState<ProgramTierDraft[]>([]);
   const [groupDraft, setGroupDraft] = useState("");
   const [companyDraft, setCompanyDraft] = useState("");
@@ -603,6 +608,8 @@ export default function DrawsWorkspace({ eventId, focus = "draw" }: { eventId: s
               eligibleCompanies: Array.isArray(program.eligibleCompanies) ? program.eligibleCompanies.filter((item): item is string => typeof item === "string") : [],
               overlap: program.overlap === "PROGRAM" || program.overlap === "NONE" ? program.overlap : "EVENT",
               requireLuckyNumber: program.requireLuckyNumber === true,
+              ...(program.revealBy === "name" || program.revealBy === "number" ? { revealBy: program.revealBy } : {}),
+              ...(program.revealCells === 3 || program.revealCells === 4 ? { revealCells: program.revealCells } : {}),
               prizeTiers: Array.isArray(program.prizeTiers)
                 ? program.prizeTiers.flatMap((item) => {
                     const tier = asRecord(item);
@@ -808,7 +815,7 @@ export default function DrawsWorkspace({ eventId, focus = "draw" }: { eventId: s
     rouletteConflictRead.current = null; setRouletteConflict(null);
     setTeamName(""); setProgramName(""); setProgramQuota(""); setProgramModuleId("");
     setEditingProgramId(null); setProgramEligibility("PERSON"); setProgramGroups([]); setProgramCompanies([]);
-    setProgramOverlap("EVENT"); setProgramRequireLucky(false); setProgramTiers([]); setGroupDraft(""); setCompanyDraft("");
+    setProgramOverlap("EVENT"); setProgramRequireLucky(false); setProgramReveal(EMPTY_REVEAL); setProgramTiers([]); setGroupDraft(""); setCompanyDraft("");
     setRunCounts({}); setRewardRecipient({}); setNotice(null); setFailure(null); setPendingConfirm(null);
     void load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -980,6 +987,7 @@ export default function DrawsWorkspace({ eventId, focus = "draw" }: { eventId: s
         eligibleCompanies: programCompanies,
         overlap: programOverlap,
         requireLuckyNumber: programRequireLucky,
+        ...revealPayload(programEligibility === "COMPANY" ? EMPTY_REVEAL : programReveal),
         prizeTiers: tiers.length ? tiers : null,
       };
       if (editingProgramId) {
@@ -996,7 +1004,7 @@ export default function DrawsWorkspace({ eventId, focus = "draw" }: { eventId: s
       setProgramTiers([]);
       setGroupDraft("");
       setCompanyDraft("");
-      setProgramOverlap("EVENT"); setProgramRequireLucky(false);
+      setProgramOverlap("EVENT"); setProgramRequireLucky(false); setProgramReveal(EMPTY_REVEAL);
       setEditingProgramId(null);
       setProgramFormOpen(false);
       setNotice(editingProgramId ? "럭키드로우 프로그램을 저장했습니다." : "럭키드로우 프로그램을 만들었습니다.");
@@ -1333,7 +1341,7 @@ export default function DrawsWorkspace({ eventId, focus = "draw" }: { eventId: s
         JSON.stringify(programTiers.length ? programTiers.map((tier) => ({ name: tier.name.trim(), count: Number(tier.count) })) : null) === JSON.stringify(attempt.payload.prizeTiers)) {
       setProgramName(""); setProgramQuota(""); setProgramModuleId(""); setProgramEligibility("PERSON");
       setProgramGroups([]); setProgramCompanies([]); setProgramTiers([]); setGroupDraft("");
-      setCompanyDraft(""); setProgramOverlap("EVENT"); setProgramRequireLucky(false); setEditingProgramId(null);
+      setCompanyDraft(""); setProgramOverlap("EVENT"); setProgramRequireLucky(false); setProgramReveal(EMPTY_REVEAL); setEditingProgramId(null);
     }
     if (attempt.command === "lucky.preassign" || attempt.command === "lucky.preassign-reviewed" || attempt.command === "lucky.preassign-range-reviewed") setPreassignAllApproved(false);
     if (attempt.command === "lucky.config.save-reviewed" && typeof attempt.payload.min === "number" && typeof attempt.payload.max === "number") {
@@ -1786,7 +1794,7 @@ export default function DrawsWorkspace({ eventId, focus = "draw" }: { eventId: s
 
   function resetProgramForm() {
     setEditingProgramId(null); setProgramName(""); setProgramQuota(""); setProgramModuleId("");
-    setProgramEligibility("PERSON"); setProgramGroups([]); setProgramCompanies([]); setProgramOverlap("EVENT"); setProgramRequireLucky(false); setProgramTiers([]);
+    setProgramEligibility("PERSON"); setProgramGroups([]); setProgramCompanies([]); setProgramOverlap("EVENT"); setProgramRequireLucky(false); setProgramReveal(EMPTY_REVEAL); setProgramTiers([]);
     setGroupDraft(""); setCompanyDraft("");
   }
   function openCreateProgram() {
@@ -1802,7 +1810,7 @@ export default function DrawsWorkspace({ eventId, focus = "draw" }: { eventId: s
   function openEditProgram(program: DrawProgram) {
     setProgramFormOpen(true);
     setEditingProgramId(program.id); setProgramName(program.name); setProgramQuota(String(program.quota)); setProgramModuleId(program.moduleId);
-    setProgramEligibility(program.eligibility); setProgramGroups(program.eligibleGroups); setProgramCompanies(program.eligibleCompanies); setProgramOverlap(program.overlap); setProgramRequireLucky(program.requireLuckyNumber);
+    setProgramEligibility(program.eligibility); setProgramGroups(program.eligibleGroups); setProgramCompanies(program.eligibleCompanies); setProgramOverlap(program.overlap); setProgramRequireLucky(program.requireLuckyNumber); setProgramReveal(revealDraftOf(program));
     setProgramTiers(program.prizeTiers.map((tier) => ({ key: randomId("tier"), name: tier.name, count: String(tier.count) })));
   }
 
@@ -2717,6 +2725,9 @@ export default function DrawsWorkspace({ eventId, focus = "draw" }: { eventId: s
                   </label>
                   <p className={styles.hint}>지금 입장 중이면서 럭키번호를 받은 참가자만 뽑습니다. 첫 당첨 이후에는 바꿀 수 없습니다.</p>
                 </div>
+                <RevealSettings draft={programReveal} onChange={setProgramReveal} person={programEligibility === "PERSON"}
+                  disabled={Boolean(editingProgramId && state.drawPrograms.find((item) => item.id === editingProgramId)?.winners.length)}
+                  luckyConfigured={state.luckyConfigured} luckyMax={state.luckyMax} requireLucky={programRequireLucky} luckyDigits={state.luckyDigits} />
                 <p className={styles.hint}>
                   {programOverlap === "EVENT" ? "행사 전체에서 이미 당첨된 개인·업체를 제외합니다." : programOverlap === "PROGRAM" ? "이 프로그램의 이전 당첨만 제외합니다." : "다른 실행·프로그램의 당첨자도 다시 뽑힐 수 있습니다. 경품도 당첨 건마다 별도로 생성됩니다."}
                 </p>

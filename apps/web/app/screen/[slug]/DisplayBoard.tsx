@@ -104,9 +104,13 @@ type DrawWinner = {
   tier?: string;
   /** The server withholds the name until its clock passes identityRevealAt. */
   identityHidden?: boolean;
+  /** Cell-by-cell reveal in progress: the server sends no name, company or number until every cell is open. */
+  revealPending?: boolean;
 };
+/** A drawn name or number shown one cell per operator press: only the opened cells carry text, the rest are null. */
+type DrawCells = { by: "name" | "number"; count: number; revealed: number; cells: Array<string | null> };
 /** programId: the draw program of the result; spun: it ended a server spin (every screen lands it at at + DRAW_LAND_MS). */
-type DrawOutcome = { id: string; at: string; programName: string; programId: string; spun: boolean; winners: DrawWinner[] };
+type DrawOutcome = { id: string; at: string; programName: string; programId: string; spun: boolean; winners: DrawWinner[]; reveal?: DrawCells };
 type BoardModule = {
   id: string;
   type: string;
@@ -274,9 +278,11 @@ function toBoard(
                   ...(luckyNumber !== undefined ? { luckyNumber } : {}),
                   ...(typeof person.tier === "string" && person.tier ? { tier: person.tier } : {}),
                   ...(person.identityHidden === true ? { identityHidden: true } : {}),
+                  ...(person.revealPending === true ? { revealPending: true } : {}),
                 }];
               });
-              return [{ id: record.id, at: text(record.at), programName: text(record.programName), programId: text(record.programId), spun: record.spun === true, winners }];
+              const cells = parseDrawCells(record.reveal);
+              return [{ id: record.id, at: text(record.at), programName: text(record.programName), programId: text(record.programId), spun: record.spun === true, winners, ...(cells ? { reveal: cells } : {}) }];
             })
           : [];
         return [{
@@ -413,6 +419,64 @@ function displayedDraw(board: BoardData): DrawOutcome | null {
 
 const IDENTITY_PENDING = "이름 공개 준비 중";
 
+function parseDrawCells(value: unknown): DrawCells | null {
+  if (typeof value !== "object" || value === null) return null;
+  const record = value as Record<string, unknown>;
+  if (!Array.isArray(record.cells) || record.cells.length < 1 || record.cells.length > 8) return null;
+  const cells = record.cells.map((cell) => (typeof cell === "string" ? cell : null));
+  const revealed = cells.filter((cell) => cell !== null).length;
+  return { by: record.by === "name" ? "name" : "number", count: cells.length, revealed, cells };
+}
+
+// One cell per operator press, opened first, last, then the middle (the server decides; this only draws what it sent).
+// Unopened cells stay covered. A cell that opens flips in (digit-land); reduced motion simply swaps it.
+function CellReveal({ outcome, reveal, winner, title }: { outcome: DrawOutcome; reveal: DrawCells; winner: DrawWinner | null; title: string }) {
+  const complete = reveal.revealed >= reveal.count;
+  const [reduceMotion] = useState(prefersReducedMotion);
+  const [confetti, setConfetti] = useState(false);
+  const previous = useRef(reveal.revealed);
+  useEffect(() => {
+    const before = previous.current;
+    previous.current = reveal.revealed;
+    if (reduceMotion || before >= reveal.count || reveal.revealed < reveal.count) return;
+    setConfetti(true);
+    const timer = window.setTimeout(() => setConfetti(false), 5200);
+    return () => window.clearTimeout(timer);
+  }, [reveal.revealed, reveal.count, reduceMotion]);
+  const wide = reveal.cells.some((cell) => cell !== null && Array.from(cell).length > 1);
+  const label = reveal.by === "name" ? "당첨자" : "럭키번호";
+  const spoken = reveal.cells.map((cell) => cell ?? "").join("");
+  return (
+    <div className={drawStyles.resultStage} key={outcome.id}>
+      <section className={drawStyles.personNumberOutcome} aria-label="당첨 참가자">
+        <p className={drawStyles.numberLabel}>{label}</p>
+        <div
+          className={`${drawStyles.slotWindow} ${reveal.by === "name" ? drawStyles.slotWindowName : ""}`}
+          style={{ maxWidth: `${reveal.count * (reveal.by === "name" ? 330 : 390)}px`, gridTemplateColumns: `repeat(${reveal.count}, minmax(0, 1fr))` }}
+          role="img"
+          aria-label={complete ? `${label} ${spoken}` : `${label} ${reveal.revealed}/${reveal.count}칸 공개`}
+          data-cells-open={reveal.revealed}
+        >
+          {reveal.cells.map((cell, index) => cell === null
+            ? <span className={drawStyles.slotBlank} key={`${outcome.id}-${index}-covered`} aria-hidden="true">?</span>
+            : <span className={drawStyles.slotDigit} data-wide={wide && Array.from(cell).length > 1 ? "true" : undefined} key={`${outcome.id}-${index}-open`}>{cell}</span>)}
+          <span className={drawStyles.slotSweep} aria-hidden="true" />
+        </div>
+        <span className={drawStyles.visuallyHidden} role="status" aria-live="polite">{title} {reveal.revealed}/{reveal.count}칸 공개</span>
+        {complete && winner ? (
+          <div className={drawStyles.personIdentity}>
+            <span className={drawStyles.winnerKind}>당첨 참가자</span>
+            {reveal.by === "number" ? <strong className={drawStyles.personName}>{winner.name || "이름 정보 없음"}</strong> : null}
+            <span className={drawStyles.winnerCompany} aria-hidden={winner.company ? undefined : true}>{winner.company || "\u00a0"}</span>
+            {winner.tier ? <span className={drawStyles.winnerTier}>{winner.tier}</span> : null}
+          </div>
+        ) : null}
+      </section>
+      {confetti ? <Confetti /> : null}
+    </div>
+  );
+}
+
 function padLucky(value: number, digits: number): string {
   return String(value).padStart(Math.max(1, digits), "0");
 }
@@ -539,6 +603,10 @@ function DrawReveal({
         <strong>추첨 결과를 기다리고 있습니다</strong>
       </div>
     );
+  }
+
+  if (outcome.reveal) {
+    return <CellReveal outcome={outcome} reveal={outcome.reveal} winner={singleWinner} title={title} />;
   }
 
   if (revealing) {

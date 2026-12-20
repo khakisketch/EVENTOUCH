@@ -17,8 +17,9 @@ import {
   currentDisplayLabel, drawCountIssue, quizGuard, quizPin, quizRevealShow, quizRotates, quizScene, quizScreenMode, titlesMatch,
   type LiveCue, type QuizPin, type QuizReread,
 } from "./live-schedule";
-import type { LiveDrawProgram, LiveModel, LiveModule, LiveReward } from "./live-model";
+import type { LiveDrawProgram, LiveModel, LiveModule, LiveReveal, LiveReward } from "./live-model";
 import { FollowScreenNote } from "../programs/follow-screens";
+import { useAdvanceKeys } from "../programs/use-advance-keys";
 import styles from "./live.module.css";
 
 // `pin` is what a quiz confirmation was opened against (see quizPin in live-schedule.ts).
@@ -167,6 +168,37 @@ function quizActionValid(next: LiveConfirm, module: LiveModule | undefined): boo
   return true;
 }
 
+// 공개 순서: 첫 칸, 마지막 칸, 가운데 왼쪽부터(서버 규칙과 같다). 운영자는 모든 칸을 미리 본다.
+function revealOrder(count: number): number[] {
+  return count <= 1 ? Array.from({ length: count }, (_, index) => index) : [0, count - 1, ...Array.from({ length: count - 2 }, (_, index) => index + 1)];
+}
+
+function RevealBlock({ program, reveal, locked, onReveal }: { program: LiveDrawProgram; reveal: LiveReveal; locked: boolean; onReveal: (programId: string, all: boolean) => void }) {
+  const total = reveal.values.length;
+  const open = new Set(revealOrder(total).slice(0, reveal.revealed));
+  const last = reveal.revealed >= total - 1;
+  return (
+    <div className={styles.revealBlock} data-live-reveal={program.id} role="group" aria-label={`${program.name} 칸 공개`}>
+      <p className={styles.revealHint}>{reveal.by === "name" ? "이름" : "번호"}을 한 칸씩 공개합니다. 아래는 운영자에게만 보입니다.</p>
+      <ol className={styles.revealCells}>
+        {reveal.values.map((value, index) => (
+          <li key={index} className={styles.revealCell} data-open={open.has(index) ? "true" : undefined}>
+            <span className={styles.revealCellValue}>{value || "빈 칸"}</span>
+            <span className={styles.revealCellState}>{open.has(index) ? "공개됨" : "대기"}</span>
+          </li>
+        ))}
+      </ol>
+      <div className={styles.revealActions}>
+        <ProductButton type="button" variant="primary" size="lg" disabled={locked} data-reveal="next" onClick={() => onReveal(program.id, false)}>
+          {last ? "마지막 칸 공개" : "다음 칸 공개"} ({Math.min(reveal.revealed + 1, total)}/{total})
+        </ProductButton>
+        {!last ? <ProductButton type="button" variant="secondary" size="lg" disabled={locked} data-reveal="all" onClick={() => onReveal(program.id, true)}>모두 공개</ProductButton> : null}
+      </div>
+      <p className={styles.revealHint}>키보드 오른쪽 화살표·스페이스·Page Down·Enter, 발표용 리모컨으로도 넘길 수 있습니다.</p>
+    </div>
+  );
+}
+
 export function LiveStagePane(props: {
   model: LiveModel; eventId: string; selected: LiveModule | null; onSelect: (id: string) => void;
   screenOn: boolean;
@@ -179,6 +211,8 @@ export function LiveStagePane(props: {
   /** Stage spin (draw.spin.start/cancel): allowed, the clock it ends on, and the two sends. */
   canSpin: boolean; nowMs: number;
   onSpin: (programId: string) => void; onCancelSpin: (programId: string) => void;
+  /** Cell-by-cell reveal of a drawn name or number (draw.reveal.next / draw.reveal.all). */
+  onReveal: (programId: string, all: boolean) => void;
 }) {
   const { model, eventId, selected, screenOn, locked, confirm } = props;
   const [error, setError] = useState<{ key: string; message: string } | null>(null);
@@ -187,6 +221,9 @@ export function LiveStagePane(props: {
   const selectedPicked = model.display.moduleId === selected?.id && model.display.type !== "idle";
   const selectedApprovedQuestions = model.displayOptions.modules.find((module) => module.id === selected?.id)?.approvedQuestions ?? model.displayOptions.approvedQuestions;
   const programConfirm = confirm?.kind === "program-run";
+  // The result being revealed (one at a time): the keyboard and a clicker press 「다음 칸 공개」.
+  const revealing = props.canDraws ? model.drawPrograms.find((item) => item.reveal !== null) ?? null : null;
+  useAdvanceKeys(Boolean(revealing) && !locked && !confirm, () => { if (revealing) props.onReveal(revealing.id, false); });
 
   function askCount(key: string, max: number, make: (count: number) => LiveConfirm) {
     const count = Number(props.counts[key] ?? "1");
@@ -325,6 +362,8 @@ export function LiveStagePane(props: {
   return (
     <section className={`${styles.pane} ${styles.paneStage}`} aria-labelledby="live-stage-heading" data-live-pane="stage">
       <h2 id="live-stage-heading" className={styles.paneTitle}>지금 진행</h2>
+
+      {revealing && revealing.reveal ? <RevealBlock program={revealing} reveal={revealing.reveal} locked={locked} onReveal={props.onReveal} /> : null}
 
       {selected ? (
         <div className={styles.eventPanel} data-live-event={selected.id} data-status={selected.status}>

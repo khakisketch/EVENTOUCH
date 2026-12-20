@@ -5,6 +5,7 @@ const { cookieToken } = require('./attendees');
 const { normalizeHomeStyle } = require('./attendee-home-style');
 const { normalizeHomeMenus } = require('./attendee-home-menus');
 const { luckyDigits } = require('./lucky-numbers');
+const luckyReveal = require('./lucky-reveal');
 const { publicDrawSpin } = require('./draw-spin');
 const { rouletteSchedule } = require('./roulette-schedule');
 const { quizAnswers, manualOrAuto } = require('./quiz-answer');
@@ -182,8 +183,27 @@ function publicDrawStyle(value) {
   return textColor || bgColor || bgImage ? { textColor, bgColor, bgImage } : null;
 }
 
-function publicWinner(winner, nowMs = Date.now()) {
+// 칸으로 공개하는 중인 결과의 id 집합. 이 결과의 이름·번호·"당첨"은 모두 끝까지 공개되기 전에는 나가지 않는다.
+function pendingRevealOutcomes(workspace) {
+  const ids = new Set();
+  for (const module of array(workspace.modules)) {
+    for (const entry of array(object(module).drawHistory)) {
+      const row = object(entry);
+      if (row.reveal && !luckyReveal.revealComplete(row.reveal) && typeof row.id === 'string') ids.add(row.id);
+    }
+  }
+  return ids;
+}
+
+function publicWinner(winner, nowMs = Date.now(), withheld = false) {
   const source = object(winner);
+  if (withheld) {
+    // 공개 전: 종류와 등급만. 이름·소속·번호는 나가지 않고, 칸은 결과(reveal)로만 공개된다.
+    const pending = { name: '', company: '', revealPending: true };
+    if (source.kind === 'PERSON' || source.kind === 'COMPANY') pending.kind = source.kind;
+    if (typeof source.tier === 'string' && source.tier) pending.tier = source.tier.slice(0, 80);
+    return pending;
+  }
   // The number is called first; the identity follows once the server clock
   // passes identityRevealAt, so a poll can never show the name early.
   const revealAt = Date.parse(source.identityRevealAt);
@@ -203,11 +223,12 @@ function publicWinner(winner, nowMs = Date.now()) {
   return projected;
 }
 
-function drawRewardHidden(workspace, reward, nowMs) {
+function drawRewardHidden(workspace, reward, nowMs, pending = pendingRevealOutcomes(workspace)) {
   const origin = object(reward && reward.source);
   if (origin.kind !== 'draw') return false;
   const program = array(workspace.drawPrograms).find((item) => item && item.id === origin.programId);
   const winner = program && array(program.winners)[origin.winnerIndex];
+  if (winner && typeof winner.outcomeId === 'string' && pending.has(winner.outcomeId)) return true;
   const revealAt = winner ? Date.parse(winner.identityRevealAt) : NaN;
   return Number.isFinite(revealAt) && nowMs < revealAt;
 }
@@ -289,6 +310,8 @@ function publicModule(module, responses, attendeeId = null, nowMs = Date.now()) 
       // stage spin: every screen lands a spun result at the same server moment (server/draw-spin.js).
       ...(typeof result.programId === 'string' && result.programId ? { programId: text(result.programId, 120) } : {}),
       ...(result.spun === true ? { spun: true } : {}),
+      // 칸으로 공개하는 결과: 공개한 칸만(나머지 null)과 칸 수. 칸 값 전체는 나가지 않는다.
+      ...(luckyReveal.publicReveal(result.reveal) ? { reveal: luckyReveal.publicReveal(result.reveal) } : {}),
       // Stage reference keeps name/company for compatibility plus the safe
       // display metadata (kind/tier/drawn lucky number). Internal winner
       // links, tickets, and contact details never project. Cancelled winners
@@ -300,8 +323,8 @@ function publicModule(module, responses, attendeeId = null, nowMs = Date.now()) 
       winners: array(result.winners)
         .filter((winner) => winner && !winner.cancelled && (typeof winner.name === 'string' || typeof winner.company === 'string'))
         .map((winner) => {
-          const projected = publicWinner(winner, nowMs);
-          if (attendeeId && winner && typeof winner.id === 'string' && winner.id && winner.id === attendeeId && projected.identityHidden !== true) {
+          const projected = publicWinner(winner, nowMs, !luckyReveal.revealComplete(result.reveal));
+          if (attendeeId && winner && typeof winner.id === 'string' && winner.id && winner.id === attendeeId && projected.identityHidden !== true && projected.revealPending !== true) {
             // Before the identity is revealed the phone does not greet the winner either.
             projected.mine = true;
           }
@@ -544,6 +567,7 @@ function publicWorkspace(value, event, participant = null) {
       prizes,
     };
   })();
+  const pendingReveals = pendingRevealOutcomes(source);
   const drawPrograms = array(source.drawPrograms)
     .filter((item) => allowedFeatures.has('draw') && item && typeof item.id === 'string' && item.published === true)
     .map((item) => ({
@@ -551,7 +575,7 @@ function publicWorkspace(value, event, participant = null) {
       winnerCount: array(item.winners).filter((winner) => winner && !winner.cancelled).length,
       winners: array(item.winners)
         .filter((winner) => winner && !winner.cancelled && (typeof winner.name === 'string' || typeof winner.company === 'string'))
-        .map((winner) => publicWinner(winner, nowMs)),
+        .map((winner) => publicWinner(winner, nowMs, typeof winner.outcomeId === 'string' && pendingReveals.has(winner.outcomeId))),
     }));
   const photos = array(source.photos).filter((item) => item && (
     item.status === 'APPROVED' || (attendeeId && item.participantId === attendeeId)
@@ -660,7 +684,7 @@ function publicWorkspace(value, event, participant = null) {
     reports: [],
     payments: own(source.payments).map((item) => pick(item, ['id', 'participantId', 'amount', 'status', 'at'])),
     // A draw reward stays unseen until its winner's identity is revealed.
-    rewards: own(source.rewards).filter((item) => !drawRewardHidden(source, item, nowMs)).map((item) => pick(item, ['id', 'participantId', 'name', 'status', 'at'])),
+    rewards: own(source.rewards).filter((item) => !drawRewardHidden(source, item, nowMs, pendingReveals)).map((item) => pick(item, ['id', 'participantId', 'name', 'status', 'at'])),
     teams,
     voteCounts,
     voteConfig,

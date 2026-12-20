@@ -80,9 +80,10 @@ test("every write is an existing command with its existing confirmation and reco
   const workspace = read("LiveWorkspace.tsx");
   const panes = read("LivePanes.tsx");
 
+  // 2026-12-21: 칸 공개(draw.reveal.next/all)가 같은 확인 경로(confirmsDrawOperation)로 더해졌다.
   // 2026-12-17 (RT-06): the stage spin of the draws screen (draw.spin.start/cancel) is the only addition, with its draws-screen confirmation.
-  assert.match(hook, /LIVE_COMMANDS = \["display\.set", "module\.status", "module\.reveal", "draw\.run", "draw\.publish", "draw\.program\.run", "draw\.spin\.start", "draw\.spin\.cancel", "reward\.fulfill"\]/u, "no new command names");
-  assert.match(hook, /case "draw\.spin\.cancel": return confirmsDrawOperation\(attempt\.command, attempt\.payload, data\)/u);
+  assert.match(hook, /LIVE_COMMANDS = \["display\.set", "module\.status", "module\.reveal", "draw\.run", "draw\.publish", "draw\.program\.run", "draw\.spin\.start", "draw\.spin\.cancel", "draw\.reveal\.next", "draw\.reveal\.all", "reward\.fulfill"\]/u, "no new command names");
+  assert.match(hook, /case "draw\.reveal\.all": return confirmsDrawOperation\(attempt\.command, attempt\.payload, data\)/u);
   assert.match(hook, /`\/api\/events\/\$\{encodeURIComponent\(attempt\.eventId\)\}\/commands`/u);
   assert.match(hook, /command-receipts\//u, "server check without resending");
   for (const confirm of ["confirmsOperationsCommand", "confirmsProgramOperation", "confirmsDrawRun"]) assert.match(hook, new RegExp(confirm, "u"));

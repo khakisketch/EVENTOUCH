@@ -29,7 +29,11 @@ export type LiveDrawProgram = {
   status: string;
   winners: number;
   overlap: "EVENT" | "PROGRAM" | "NONE";
+  /** The newest result of this program that is still being revealed cell by cell (operator-only: holds every cell). */
+  reveal: LiveReveal | null;
 };
+
+export type LiveReveal = { outcomeId: string; by: "name" | "number"; revealed: number; values: string[] };
 
 export type LiveReward = { id: string; name: string; who: string; method: string };
 
@@ -170,6 +174,19 @@ export function parseLiveModel(
     approvedQuestions: enabled.has("qa") ? questions.filter((question) => question.approved === true).length : 0,
   };
 
+  const pendingReveals = new Map<string, LiveReveal>();
+  if (enabled.has("draw")) {
+    for (const module of records(workspace.modules)) {
+      if (module.type !== "draw") continue;
+      for (const entry of records(module.drawHistory)) {
+        const state = record(entry.reveal);
+        const values = state ? strings(state.values) : [];
+        const revealed = state && typeof state.revealed === "number" && Number.isSafeInteger(state.revealed) ? state.revealed : 0;
+        if (!state || typeof entry.id !== "string" || typeof entry.programId !== "string" || !values.length || revealed >= values.length) continue;
+        if (!pendingReveals.has(entry.programId)) pendingReveals.set(entry.programId, { outcomeId: entry.id, by: state.by === "name" ? "name" : "number", revealed, values });
+      }
+    }
+  }
   const drawPrograms: LiveDrawProgram[] = enabled.has("draw") ? records(workspace.drawPrograms).flatMap((program) => {
     if (typeof program.id !== "string") return [];
     return [{
@@ -181,6 +198,7 @@ export function parseLiveModel(
       // the room counts who can still collect.
       winners: records(program.winners).filter((winner) => winner.cancelled !== true).length,
       overlap: program.overlap === "PROGRAM" || program.overlap === "NONE" ? program.overlap : "EVENT",
+      reveal: pendingReveals.get(program.id) ?? null,
     }];
   }) : [];
 

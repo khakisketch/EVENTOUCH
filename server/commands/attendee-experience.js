@@ -14,6 +14,8 @@
 //   draw.program.run  run a configured draw program slot (batched, 20 per run)
 //   draw.spin.start   stage spin of a draw program shown on the venue board (no result; server/draw-spin.js)
 //   draw.spin.cancel  stop that spin without a result
+//   draw.reveal.next  reveal the next cell of a drawn name/number (first, last, then the middle; server/lucky-reveal.js)
+//   draw.reveal.all   reveal every remaining cell at once
 //
 // State lives in the event workspace JSONB (luckyNumbers, rouletteResults,
 // teams, votes, voteConfig, rouletteConfig, luckyConfig, drawPrograms) so no
@@ -29,7 +31,8 @@ const engagement = require('./engagement');
 const { guardExpectedDisplay, rejectForgedDisplayCombo } = engagement;
 const { scheduleInstant, rouletteSchedule } = require('../roulette-schedule');
 const { drawUniqueNumbers } = require('../lucky-number-draw');
-const { getLuckyNumbers, luckyRange } = require('../lucky-numbers');
+const { getLuckyNumbers, luckyRange, luckyDigits } = require('../lucky-numbers');
+const reveal = require('../lucky-reveal');
 const { drawPool: sharedDrawPool } = require('../draw-eligibility');
 const { DRAW_SPIN_MAX_MS, storedDrawSpin, activeDrawSpin, displayShowsProgramDraw } = require('../draw-spin');
 
@@ -53,6 +56,8 @@ const COMMANDS = new Set([
   'draw.style.save',
   'draw.spin.start',
   'draw.spin.cancel',
+  'draw.reveal.next',
+  'draw.reveal.all',
 ]);
 
 const GUEST_COMMANDS = new Set(['lucky.assign', 'roulette.spin', 'vote.ranked']);
@@ -837,6 +842,36 @@ function saveDrawProgram(ctx, input) {
   if (started && requireLuckyNumber !== Boolean(old && old.requireLuckyNumber === true)) {
     throw ctx.fail(409, '추첨이 시작되어 설정을 변경할 수 없습니다');
   }
+  // 한 칸씩 공개(이름/번호 + 3/4칸). revealBy가 없으면 예전처럼 결과가 한 번에 보인다.
+  // 시작한 뒤에는 칸 설정도 잠긴다.
+  let revealBy = old && reveal.REVEAL_BY.includes(old.revealBy) ? old.revealBy : null;
+  let revealCells = old && reveal.REVEAL_CELL_CHOICES.includes(old.revealCells) ? old.revealCells : null;
+  if (input.revealBy !== undefined) {
+    if (input.revealBy !== null && !reveal.REVEAL_BY.includes(input.revealBy)) throw ctx.fail(400, '이름으로 공개할지 번호로 공개할지 선택하세요', 'revealBy');
+    revealBy = input.revealBy;
+  }
+  if (input.revealCells !== undefined) {
+    if (input.revealCells !== null && !reveal.REVEAL_CELL_CHOICES.includes(input.revealCells)) throw ctx.fail(400, '칸 수는 3칸 또는 4칸으로 선택하세요', 'revealCells');
+    revealCells = input.revealCells;
+  }
+  if (!revealBy) revealCells = null;
+  if (revealBy) {
+    if (eligibility !== 'PERSON') throw ctx.fail(400, '칸으로 공개하는 방식은 참가자 추첨에서만 쓸 수 있습니다', 'revealBy');
+    if (revealBy === 'number') {
+      if (!requireLuckyNumber) throw ctx.fail(400, '번호로 공개하려면 럭키번호 보유자만 추첨하도록 설정하세요', 'revealBy');
+      if (revealCells !== null) {
+        const range = luckyRange(ctx.workspace);
+        if (!range.configured || !reveal.numberFitsCells(range.max, revealCells)) {
+          throw ctx.fail(400, range.configured
+            ? `럭키번호가 ${range.max}번까지 있어 ${revealCells}칸에 담을 수 없습니다. 칸 수를 늘리거나 번호 범위를 줄이세요`
+            : '번호 범위를 먼저 정해야 칸 수를 고를 수 있습니다', 'revealCells');
+        }
+      }
+    }
+  }
+  if (started && (revealBy !== (old.revealBy || null) || revealCells !== (old.revealCells || null))) {
+    throw ctx.fail(409, '추첨이 시작되어 설정을 변경할 수 없습니다');
+  }
   const next = {
     id,
     name,
@@ -853,13 +888,18 @@ function saveDrawProgram(ctx, input) {
     eligibleGroups,
     eligibleCompanies,
     ...(requireLuckyNumber ? { requireLuckyNumber: true } : {}),
+    ...(revealBy ? { revealBy } : {}),
+    ...(revealBy && revealCells ? { revealCells } : {}),
     overlap,
     prizeTiers,
     winners: old && Array.isArray(old.winners) ? old.winners : [],
     drawnAt: old ? old.drawnAt || null : null,
   };
-  if (old) Object.assign(old, next);
-  else programs.push(next);
+  if (old) {
+    Object.assign(old, next);
+    if (!revealBy) delete old.revealBy;
+    if (!revealBy || !revealCells) delete old.revealCells;
+  } else programs.push(next);
   ctx.workspace.drawPrograms = programs;
   if (old) {
     // Publication is a property of the program slot, but the linked module's
@@ -990,6 +1030,9 @@ async function runDrawProgram(ctx, input) {
   if (input.showOnScreen === true) guardExpectedDisplay(ctx, input);
   const { programs, program, module, revision, remaining } = runnableDrawProgram(ctx, input.id, input.expectedRevision);
   const winners = Array.isArray(program.winners) ? program.winners : [];
+  // 앞 결과를 칸으로 공개하는 중이면 그 공개를 마친 뒤에 다음 추첨을 한다(공개 전 결과가 새 결과에 덮이지 않게).
+  const pendingReveal = list(module.drawHistory).find((row) => row && row.programId === program.id && !reveal.revealComplete(row.reveal));
+  if (pendingReveal) throw ctx.fail(409, '앞 추첨 결과를 끝까지 공개한 뒤에 다음 추첨을 하세요', 'id', 'DRAW_REVEAL_PENDING');
   // Sequential stage touches pass count 1; omitting count keeps the legacy
   // batched behavior (up to 20). An explicit count is validated 1..20 and
   // capped at the remaining quota so a run can never overdraw.
@@ -1079,6 +1122,19 @@ async function runDrawProgram(ctx, input) {
       });
     }
   }
+  // 한 명을 뽑았고 공개할 이름·번호가 있으면 칸 공개 상태를 둔다. 값은 서버만 알고 한 칸씩만 공개 화면에 나간다.
+  let revealState = null;
+  if (program.revealBy && drawn.length === 1 && drawn[0].kind === 'PERSON') {
+    if (program.revealBy === 'name') {
+      const values = reveal.splitNameCells(drawn[0].name, program.revealCells || reveal.DEFAULT_NAME_CELLS);
+      if (values.some((value) => value)) revealState = { by: 'name', values, revealed: 0 };
+    } else if (Number.isInteger(drawn[0].luckyNumber)) {
+      const values = reveal.splitNumberCells(drawn[0].luckyNumber, program.revealCells || luckyDigits(ctx.workspace));
+      revealState = { by: 'number', values, revealed: 0 };
+    }
+    // 칸 공개는 운영자가 속도를 정하므로 3초 뒤 이름 공개 규칙은 쓰지 않는다. 모두 공개되는 순간이 곧 공개다.
+    if (revealState) { drawn[0].outcomeId = ctx.commandId; delete drawn[0].identityRevealAt; }
+  }
   winners.push(...drawn);
   program.winners = winners;
   program.revision = revision + 1;
@@ -1107,6 +1163,7 @@ async function runDrawProgram(ctx, input) {
     at: ctx.now,
     poolCount: poolSize,
     published: true,
+    ...(revealState ? { reveal: revealState } : {}),
     ...(spun ? { spun: true } : {}),
   });
   // The result replaces the stage spin: a spin of this program, or of another
@@ -1205,6 +1262,42 @@ function cancelDrawSpin(ctx, input) {
   delete ctx.workspace.drawSpin;
   const program = getDrawPrograms(ctx.workspace).find((item) => item && item.id === programId);
   return { body: { spin: null, cancelled: { programId } }, auditDetail: String((program && program.name) || '') };
+}
+
+// 한 칸(또는 남은 칸 전부) 공개. 서버가 순서를 정하고, 화면이 본 공개 칸 수(expectedRevealed)가 어긋나면 거절한다.
+// 두 사람이 동시에 눌러도 칸이 두 번 넘어가지 않는다. 결과는 바뀌지 않고 공개 범위만 넓어진다.
+function revealDrawCells(ctx, input, all) {
+  requireFeature(ctx, 'draw');
+  const id = clean(input.id, 120);
+  if (!id) throw ctx.fail(400, '럭키드로우 프로그램을 선택하세요', 'id');
+  const program = getDrawPrograms(ctx.workspace).find((item) => item && item.id === id);
+  if (!program) throw ctx.fail(404, '럭키드로우 프로그램을 찾을 수 없습니다');
+  if (input.expectedRevision !== undefined) {
+    if (!Number.isSafeInteger(input.expectedRevision) || input.expectedRevision < 0) throw ctx.fail(400, '추첨 상태를 확인하세요', 'expectedRevision');
+    if (input.expectedRevision !== drawProgramRevision(program)) {
+      throw ctx.fail(409, '추첨 내용이 다른 곳에서 바뀌었습니다', 'expectedRevision', 'DRAW_PROGRAM_CHANGED');
+    }
+  }
+  const outcomeId = clean(input.outcomeId, 120);
+  if (!outcomeId) throw ctx.fail(400, '공개할 추첨 결과를 선택하세요', 'outcomeId');
+  const module = list(ctx.workspace.modules).find((item) => item && item.id === program.moduleId && item.type === 'draw');
+  const entry = module && list(module.drawHistory).find((row) => row && row.id === outcomeId && row.programId === program.id);
+  if (!entry || !entry.reveal || !Array.isArray(entry.reveal.values)) throw ctx.fail(404, '칸으로 공개할 추첨 결과를 찾을 수 없습니다', 'outcomeId');
+  const total = entry.reveal.values.length;
+  const seen = Number.isInteger(entry.reveal.revealed) ? entry.reveal.revealed : 0;
+  if (input.expectedRevealed === undefined || input.expectedRevealed === null) {
+    if (!all) throw ctx.fail(400, '지금 공개된 칸 수를 확인하세요', 'expectedRevealed');
+  } else if (!Number.isSafeInteger(input.expectedRevealed) || input.expectedRevealed < 0 || input.expectedRevealed > total) {
+    throw ctx.fail(400, '지금 공개된 칸 수를 확인하세요', 'expectedRevealed');
+  } else if (input.expectedRevealed !== seen) {
+    throw ctx.fail(409, '다른 곳에서 먼저 공개했습니다. 화면을 새로 확인하세요', 'expectedRevealed', 'DRAW_REVEAL_CHANGED');
+  }
+  if (seen >= total) throw ctx.fail(409, '이미 모든 칸을 공개했습니다', 'outcomeId', 'DRAW_REVEAL_DONE');
+  entry.reveal.revealed = all ? total : seen + 1;
+  return {
+    body: { reveal: { outcomeId, by: entry.reveal.by, count: total, revealed: entry.reveal.revealed, complete: entry.reveal.revealed >= total } },
+    auditDetail: `${String(program.name || '')} ${entry.reveal.revealed}/${total}`,
+  };
 }
 
 function cancelDrawWinner(ctx, input) {
@@ -1334,6 +1427,8 @@ async function apply(ctx) {
     case 'draw.style.save': return saveDrawStyle(ctx, ctx.input);
     case 'draw.spin.start': return startDrawSpin(ctx, ctx.input);
     case 'draw.spin.cancel': return cancelDrawSpin(ctx, ctx.input);
+    case 'draw.reveal.next': return revealDrawCells(ctx, ctx.input, false);
+    case 'draw.reveal.all': return revealDrawCells(ctx, ctx.input, true);
     default: throw ctx.fail(400, '지원하지 않는 참가자 경험 작업입니다', 'command');
   }
 }

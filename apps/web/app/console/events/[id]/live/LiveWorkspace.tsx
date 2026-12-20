@@ -330,6 +330,19 @@ export default function LiveWorkspace({ eventId }: { eventId: string }) {
           successMessage: "행사장 화면의 회전을 멈췄습니다. 추첨은 하지 않았습니다." });
   }
 
+  // 칸 공개: 화면이 본 공개 칸 수를 함께 보내, 리모컨을 두 번 눌러도 칸이 두 번 넘어가지 않는다.
+  async function reveal(programId: string, all: boolean) {
+    const program = model?.drawPrograms.find((item) => item.id === programId);
+    if (!program || !program.reveal) return;
+    const { outcomeId, revealed, values } = program.reveal;
+    await cmd.send({
+      command: all ? "draw.reveal.all" : "draw.reveal.next",
+      payload: { id: program.id, outcomeId, expectedRevealed: revealed },
+      label: `“${program.name}” ${all ? "남은 칸 모두 공개" : "다음 칸 공개"}`,
+      successMessage: all ? "남은 칸을 모두 공개했습니다." : revealed + 1 >= values.length ? "마지막 칸을 공개했습니다. 결과가 모두 보입니다." : `${revealed + 1}번째 칸을 공개했습니다.`,
+    });
+  }
+
   async function showResults(module: LiveModule) {
     const quiz = module.type === "quiz";
     const follow = await followScreens.refresh();
@@ -450,6 +463,7 @@ export default function LiveWorkspace({ eventId }: { eventId: string }) {
             nowMs={now.getTime()}
             onSpin={(programId) => void spin(programId, true)}
             onCancelSpin={(programId) => void spin(programId, false)}
+            onReveal={(programId, all) => void reveal(programId, all)}
           />
           <LiveSidePane
             model={model}

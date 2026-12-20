@@ -148,6 +148,9 @@ const COMMAND_WRITE_SCOPE = {
   // 무대 회전(연출): 당첨을 정하지 않지만 행사 대형 화면에 나가므로 draw.program.run과 같은 열쇠.
   'draw.spin.start': 'programs',
   'draw.spin.cancel': 'programs',
+  // 한 칸씩 공개: 결과를 바꾸지 않지만 대형 화면에 나가므로 draw.program.run과 같은 열쇠.
+  'draw.reveal.next': 'programs',
+  'draw.reveal.all': 'programs',
   // onsite: desk work
   'desk.save': 'onsite',
   'desk.set-open': 'onsite',
