@@ -170,7 +170,8 @@
 
 /* Idle */
 .dark:global(.display-idle) { justify-content: center; }
-.dark:global(.display-idle) > p:first-child { color: var(--side-muted); font-family: inherit; font-size: clamp(16px, 1.6vw, 32px); letter-spacing: 0.08em; }
+.dark:global(.display-idle) > p:first-child { color: var(--side-muted); font-family: inherit; font-size: clamp(16px, 1.6vw, 32px); letter-spacing: 0.08em; margin-inline: auto; }
+.dark:global(.display-idle) > .liveLogo { margin: 0 auto clamp(12px, 1.6vw, 32px); object-position: center; }
 .dark:global(.display-idle) > h1 { max-width: 20ch; color: var(--board-ink); font-size: clamp(40px, 6vw, 116px); }
 .dark:global(.display-idle) > p { color: var(--side-muted); font-size: clamp(22px, 2.4vw, 48px); }
 .dark:global(.display-idle) :global(.display-footer) { position: absolute; inset-inline: clamp(28px, 4.2vw, 84px); bottom: clamp(14px, 1.8vw, 34px); }
