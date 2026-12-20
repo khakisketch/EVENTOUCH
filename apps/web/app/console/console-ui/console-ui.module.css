@@ -134,6 +134,9 @@
   min-width: 0;
 }
 .pageActions > * { flex: 0 1 auto; max-width: 100%; }
+/* 「참가자 화면 보기」·「대형 화면 보기」: 놓인 줄의 버튼과 같은 줄에 선다. 휴대폰에서는 메뉴(☰) 맨 아래 두 줄이 같은 일을 한다. */
+.viewLinks { display: contents; }
+@media (max-width: 768px) { .viewLinks { display: none; } }
 
 .pageFlow {
   display: grid;

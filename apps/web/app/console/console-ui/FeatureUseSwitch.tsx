@@ -41,7 +41,12 @@ export async function readLoaded(eventId: string): Promise<Loaded | null> {
     consoleFetch("/api/auth/me", { cache: "no-store" }),
     consoleFetch(`/api/events/${encodeURIComponent(eventId)}/bootstrap`, { cache: "no-store" }),
   ]);
-  if (!meRes.ok || !bootRes.ok) return null;
+  if (!meRes.ok || !bootRes.ok) {
+    // 쓰지 않는 응답도 본문을 닫는다. 읽지 않은 본문은 연결을 열어 둔 채 남는다.
+    void meRes.body?.cancel().catch(() => undefined);
+    void bootRes.body?.cancel().catch(() => undefined);
+    return null;
+  }
   const user = record(record(await meRes.json().catch(() => null))?.user);
   const state = record(record(await bootRes.json().catch(() => null))?.state);
   const event = Array.isArray(state?.events) ? state.events.map(record).find((item) => item?.id === eventId) : null;
