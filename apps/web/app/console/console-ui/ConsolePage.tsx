@@ -76,6 +76,9 @@ export const ACTIONS_BELOW_PAGE_IDS: readonly ConsolePageId[] = [
  *
  * Hook-free: title and href resolution are pure registry lookups.
  */
+// console-ui.module.css W49: 이 화면들의 머리 행동은 화면 아래에 붙는 막대다.
+const DOCKED_ACTION_PAGE_IDS: ConsolePageId[] = ["content", "attendeePage", "form"];
+
 export default function ConsolePage({
   pageId,
   title,
@@ -109,6 +112,7 @@ export default function ConsolePage({
   const trimmedName = page.scope === "event" && eventId?.trim() ? eventName?.trim() || undefined : undefined;
 
   const classNames = [styles.page, className].filter(Boolean).join(" ");
+  const viewLinks = page.scope === "event" && eventId?.trim() ? <EventViewLinks eventId={eventId} /> : null;
 
   return (
     <VStack gap={5} className={classNames} data-console-page={pageId}>
@@ -121,8 +125,9 @@ export default function ConsolePage({
         eventLine={eventLine}
         back={back}
         badges={badges}
-        actions={page.scope === "event" && eventId?.trim() ? <>{headerActions}<EventViewLinks eventId={eventId} /></> : headerActions}
-        titleAddon={titleAddon}
+        actions={viewLinks && !DOCKED_ACTION_PAGE_IDS.includes(pageId) ? <>{headerActions}{viewLinks}</> : headerActions}
+        // 저장·게시 버튼이 화면 아래에 붙는 화면은 보기 링크를 그 막대가 아니라 제목 옆에 둔다(막대가 두 줄로 커져 본문을 가리지 않게).
+        titleAddon={viewLinks && DOCKED_ACTION_PAGE_IDS.includes(pageId) ? <>{titleAddon}{viewLinks}</> : titleAddon}
         titleSwitch={titleSwitch}
         entered={entered}
         actionsBelow={ACTIONS_BELOW_PAGE_IDS.includes(pageId)}
