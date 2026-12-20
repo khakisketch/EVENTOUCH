@@ -192,7 +192,7 @@ function RevealBlock({ program, reveal, locked, onReveal }: { program: LiveDrawP
         <ProductButton type="button" variant="primary" size="lg" disabled={locked} data-reveal="next" onClick={() => onReveal(program.id, false)}>
           {last ? "마지막 칸 공개" : "다음 칸 공개"} ({Math.min(reveal.revealed + 1, total)}/{total})
         </ProductButton>
-        {!last ? <ProductButton type="button" variant="secondary" size="lg" disabled={locked} data-reveal="all" onClick={() => onReveal(program.id, true)}>모두 공개</ProductButton> : null}
+        {!last ? <ProductButton type="button" variant="ghost" size="lg" disabled={locked} data-reveal="all" onClick={() => onReveal(program.id, true)}>모두 공개</ProductButton> : null}
       </div>
       <p className={styles.revealHint}>키보드 오른쪽 화살표·스페이스·Page Down·Enter, 발표용 리모컨으로도 넘길 수 있습니다.</p>
     </div>
