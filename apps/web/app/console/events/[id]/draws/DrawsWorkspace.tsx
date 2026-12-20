@@ -2704,7 +2704,7 @@ export default function DrawsWorkspace({ eventId, focus = "draw" }: { eventId: s
                     <label htmlFor="draws-program-module">연결된 무대 럭키드로우</label>
                     <select id="draws-program-module" value={programModuleId} onChange={(event) => setProgramModuleId(event.target.value)}>
                       <option value="">선택하세요</option>
-                      {state.drawModules.map((module) => <option key={module.id} value={module.id}>{module.title} · {module.status}</option>)}
+                      {state.drawModules.map((module) => <option key={module.id} value={module.id}>{module.title} · {({ DRAFT: "준비 중", OPEN: "진행 중", CLOSED: "종료" } as Record<string, string>)[module.status] ?? "상태 확인 필요"}</option>)}
                     </select>
                   </div>
                   <div className={styles.programField}>

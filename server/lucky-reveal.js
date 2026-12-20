@@ -65,9 +65,15 @@ function revealComplete(reveal) {
   return !(Number.isInteger(reveal.revealed) && reveal.revealed < reveal.values.length);
 }
 
+// 취소·삭제된 당첨자의 칸 공개는 값을 비우고 끝낸 것으로 둔다(값이 어디에도 남지 않고, 공개 대기도 풀린다).
+function withdrawReveal(reveal) {
+  if (!reveal || typeof reveal !== 'object') return reveal;
+  return { by: reveal.by === 'name' ? 'name' : 'number', values: [], revealed: 0, withdrawn: true };
+}
+
 // 공개 화면용: 공개한 칸만 글자를 담고 나머지는 null. 값 배열 자체는 내보내지 않는다.
 function publicReveal(reveal) {
-  if (!reveal || typeof reveal !== 'object' || !Array.isArray(reveal.values)) return null;
+  if (!reveal || typeof reveal !== 'object' || reveal.withdrawn === true || !Array.isArray(reveal.values) || !reveal.values.length) return null;
   const total = reveal.values.length;
   const revealed = Math.max(0, Math.min(Number.isInteger(reveal.revealed) ? reveal.revealed : 0, total));
   const open = revealedIndexes(total, revealed);
@@ -81,5 +87,5 @@ function publicReveal(reveal) {
 
 module.exports = {
   REVEAL_BY, REVEAL_CELL_CHOICES, DEFAULT_NAME_CELLS,
-  revealOrder, splitNameCells, splitNumberCells, numberFitsCells, revealedIndexes, revealComplete, publicReveal,
+  revealOrder, splitNameCells, splitNumberCells, numberFitsCells, revealedIndexes, revealComplete, publicReveal, withdrawReveal,
 };

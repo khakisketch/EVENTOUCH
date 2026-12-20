@@ -243,3 +243,64 @@ test('draw.reveal.all reveals the rest at once and a program without reveal sett
   assert.equal(row.reveal, undefined);
   assert.equal(row.winners[0].luckyNumber, 437);
 });
+
+// ── 리뷰 수정 회귀 ──
+
+nodeTest('withdrawn reveal: no cells, no pending, nothing public', () => {
+  const { withdrawReveal } = require('../server/lucky-reveal');
+  const gone = withdrawReveal({ by: 'name', values: ['남', '궁민', '수'], revealed: 1 });
+  assert.equal(revealComplete(gone), true);
+  assert.equal(publicReveal(gone), null);
+  assert.equal(JSON.stringify(gone).includes('궁민'), false);
+});
+
+test('a winner cancelled mid-reveal leaks nothing and unblocks the next draw; spin start is blocked while a reveal is pending', async () => {
+  const ctx = await stage({ names: ['남궁민수'] });
+  const programId = (await saveProgram(ctx, { revealBy: 'name', revealCells: 3, quota: 2 })).json.program.id;
+  assert.equal((await world.run('manager', ctx.event, 'draw.program.run', { id: programId, count: 1 })).status, 200);
+  const outcomeId = (await world.workspace(ctx.event)).modules[0].drawHistory[0].id;
+  assert.equal((await world.run('manager', ctx.event, 'draw.reveal.next', { id: programId, outcomeId, expectedRevealed: 0 })).status, 200);
+  // 공개 중에는 회전도 막힌다(전광판에 띄우지 않았어도 이 검사가 먼저다).
+  const spin = await world.run('manager', ctx.event, 'draw.spin.start', { programId });
+  assert.equal(spin.status, 409);
+  assert.equal(spin.json.code, 'DRAW_REVEAL_PENDING');
+  assert.match(spin.json.error, /현장 모드/);
+  const cancelled = await world.run('manager', ctx.event, 'draw.program.cancel-winner', { id: programId, winnerIndex: 0 });
+  assert.equal(cancelled.status, 200, JSON.stringify(cancelled.json));
+  const text = JSON.stringify(await publicBoard(ctx.event));
+  for (const secret of ['남궁민수', '궁민']) assert.equal(text.includes(secret), false, `${secret} leaked after the cancel`);
+  const draw = (await publicBoard(ctx.event)).modules.find((module) => module.type === 'draw').drawHistory[0];
+  assert.equal(draw.reveal, undefined);
+  assert.equal(draw.winners.length, 0);
+  // 다음 추첨이 더는 공개 대기에 막히지 않는다(남은 사람이 없어 후보 부족으로 거절되는 것은 별개).
+  const next = await world.run('manager', ctx.event, 'draw.program.run', { id: programId, count: 1 });
+  assert.notEqual(next.json.code, 'DRAW_REVEAL_PENDING');
+  assert.equal((await world.workspace(ctx.event)).modules[0].drawHistory.find((row) => row.id === outcomeId).reveal.values.length, 0, 'the stored cells are gone too');
+});
+
+nodeTest('participant erasure drops the reveal cells that hold the name', () => {
+  const { eraseWorkspaceCopies } = require('../server/participant-erasure');
+  const workspace = {
+    drawPrograms: [], audit: [],
+    modules: [{ id: 'm', type: 'draw', drawHistory: [
+      { id: 'r1', winners: [{ id: 'p1', name: '남궁민수', company: 'x', kind: 'PERSON' }], reveal: { by: 'name', values: ['남', '궁민', '수'], revealed: 1 } },
+      { id: 'r2', winners: [{ id: 'p2', name: '이산', company: 'y', kind: 'PERSON' }], reveal: { by: 'name', values: ['이', '', '산'], revealed: 3 } },
+    ] }],
+  };
+  eraseWorkspaceCopies(workspace, 'p1', '남궁민수');
+  const rows = workspace.modules[0].drawHistory;
+  assert.equal(JSON.stringify(rows[0]).includes('궁민'), false);
+  assert.equal(JSON.stringify(rows[0]).includes('남궁민수'), false);
+  assert.deepEqual(rows[1].reveal.values, ['이', '', '산'], "another person's cells stay");
+});
+
+test('a started program can still be closed after the number range widens past its cells', async () => {
+  const ctx = await stage({ names: ['홍길동'] });
+  const programId = (await saveProgram(ctx, { revealBy: 'number', revealCells: 3, quota: 2 })).json.program.id;
+  assert.equal((await world.run('manager', ctx.event, 'draw.program.run', { id: programId, count: 1 })).status, 200);
+  await harness.database.query("UPDATE event_workspaces SET payload = jsonb_set(payload, '{luckyConfig}', '{\"min\":1,\"max\":5000}'::jsonb) WHERE event_id = $1", [ctx.event.id]); // fixture: range widened later
+  const closed = await world.run('manager', ctx.event, 'draw.program.save', { id: programId, status: 'CLOSED' });
+  assert.equal(closed.status, 200, JSON.stringify(closed.json));
+  const changed = await saveProgram(ctx, { id: programId, revealBy: 'number', revealCells: 3 });
+  assert.equal(changed.status, 409, 'the cells themselves stay frozen after the first draw');
+});

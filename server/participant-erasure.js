@@ -136,7 +136,13 @@ function eraseWorkspaceCopies(workspace, participantId, formerName) {
   };
   for (const program of list(workspace.drawPrograms)) list(program && program.winners).forEach(eraseWinner);
   for (const module of list(workspace.modules)) {
-    for (const entry of list(module && module.drawHistory)) list(entry && entry.winners).forEach(eraseWinner);
+    for (const entry of list(module && module.drawHistory)) {
+      list(entry && entry.winners).forEach(eraseWinner);
+      // 칸 공개 값은 이름을 나눈 것이라 이 참가자의 결과에서는 비운다.
+      if (entry && entry.reveal && list(entry.winners).some((winner) => winner && (String(winner.id) === pid || String(winner.recipientId) === pid))) {
+        entry.reveal = { by: entry.reveal.by === 'name' ? 'name' : 'number', values: [], revealed: 0, withdrawn: true };
+      }
+    }
   }
   for (const entry of list(workspace.audit)) {
     if (!entry || typeof entry !== 'object') continue;

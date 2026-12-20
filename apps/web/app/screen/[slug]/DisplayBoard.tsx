@@ -428,7 +428,7 @@ const IDENTITY_PENDING = "이름 공개 준비 중";
 function parseDrawCells(value: unknown): DrawCells | null {
   if (typeof value !== "object" || value === null) return null;
   const record = value as Record<string, unknown>;
-  if (!Array.isArray(record.cells) || record.cells.length < 1 || record.cells.length > 8) return null;
+  if (!Array.isArray(record.cells) || record.cells.length < 1 || record.cells.length > 12) return null;
   const cells = record.cells.map((cell) => (typeof cell === "string" ? cell : null));
   const revealed = cells.filter((cell) => cell !== null).length;
   return { by: record.by === "name" ? "name" : "number", count: cells.length, revealed, cells };
@@ -1249,7 +1249,11 @@ export default function DisplayBoard({
     const look = resolveLiveStyle(data.liveStyle, { kind, moduleId: data.display.moduleId }, { draw: data.drawLook, quiz: data.quizConfig });
     const lookStyle = liveStyleIsEmpty(look) ? undefined : (liveStyleCss(look, kind) as React.CSSProperties);
     // 제목은 비우면 장면의 기본 제목이다(퀴즈 시작 화면은 퀴즈 메뉴 이름).
-    if (look.title) selected = { ...selected, title: look.title };
+    // 꾸미기 제목은 이름표 같은 장면(럭키드로우, 퀴즈 시작)의 제목만 바꾼다. 질문·투표·공지처럼 제목이 곧 내용인 장면은
+    // 그 글을 그대로 두고, 꾸미기 제목은 그 위에 따로 한 줄로 보인다.
+    const retitle = Boolean(look.title) && (drawSelected || selected.key === "quiz-intro");
+    if (retitle) selected = { ...selected, title: look.title };
+    const kicker = look.title && !retitle ? look.title : "";
     return (
       <section className={`display-board ${drawSelected ? drawStyles.cinematicBoard : stageStyles.dark}`} style={lookStyle} data-cell-shape={look.cellShape || undefined} aria-live="off" data-surface={readOnly ? "display" : undefined}>
         <header className="display-header">
@@ -1272,6 +1276,7 @@ export default function DisplayBoard({
             key={selected.key}
             data-quiz-state={selected.quiz?.state}
           >
+            {kicker ? <p className={stageStyles.liveKicker} data-live-title="true">{kicker}</p> : null}
             {selected.lead}
             <h2 className={drawSelected ? drawStyles.cinematicHeading : undefined}>{selected.title}</h2>
             {look.guide ? <p className={stageStyles.liveGuide} data-live-guide="true">{look.guide}</p> : null}
@@ -1360,6 +1365,7 @@ export default function DisplayBoard({
       <div className="display-content" data-notice={current.notice ? "true" : undefined}>
         <h1>{data.name}</h1>
         <article className="display-frame" key={current.key}>
+          {rotationLook.title ? <p className={stageStyles.liveKicker} data-live-title="true">{rotationLook.title}</p> : null}
           <h2>{current.title}</h2>
           {rotationLook.guide ? <p className={stageStyles.liveGuide} data-live-guide="true">{rotationLook.guide}</p> : null}
           {current.body}

@@ -12,6 +12,13 @@ function typingTarget(target: EventTarget | null, key: string): boolean {
   return (key === "Enter" || key === " ") && ["BUTTON", "A", "SUMMARY"].includes(element.tagName);
 }
 
+// The console shell always holds a hidden role=dialog (the operator menu): only a dialog that is really shown blocks the keys.
+function openDialog(): boolean {
+  return Array.from(document.querySelectorAll<HTMLElement>("dialog[open], [role=dialog]:not([hidden])")).some(
+    (element) => element.getAttribute("aria-hidden") !== "true" && !element.closest("[hidden], [inert]") && element.getClientRects().length > 0
+  );
+}
+
 /**
  * Keyboard / presenter-clicker advance (Right arrow, Space, Page Down, Enter) shared by the quiz run and the
  * lucky-number reveal. Ignores key auto-repeat, modified keys, text fields and open dialogs; the caller
@@ -25,7 +32,7 @@ export function useAdvanceKeys(active: boolean, advance: () => void) {
     const onKey = (event: KeyboardEvent) => {
       if (event.repeat || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
       if (!ADVANCE_KEYS.includes(event.key)) return;
-      if (typingTarget(event.target, event.key) || document.querySelector("dialog[open], [role=dialog]")) return;
+      if (typingTarget(event.target, event.key) || openDialog()) return;
       event.preventDefault();
       advanceRef.current();
     };

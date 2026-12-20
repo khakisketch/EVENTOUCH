@@ -2585,7 +2585,7 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
               <QuizLivePanel
                 eventId={eventId}
                 key={`${eventId}:${state.quizConfig.menuTitle}:${state.quizConfig.textColor}:${state.quizConfig.bgColor}`}
-                quizzes={state.modules.filter((module) => module.type === "quiz").map((module) => ({ id: module.id, title: module.title, order: module.order }))}
+                quizzes={state.modules.filter((module) => module.type === "quiz").map((module) => ({ id: module.id, title: module.title, order: module.order, revealed: module.revealed, answers: module.answers }))}
                 sets={state.quizSets}
                 live={state.quizLive}
                 config={state.quizConfig}
