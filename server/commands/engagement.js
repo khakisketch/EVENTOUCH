@@ -961,6 +961,24 @@ function startQuizLive(ctx, input) {
   return { body: liveBody(live) };
 }
 
+// 진행이 끝나면 이 진행이 차지한 화면을 돌려준다: 대형 화면(quiz 표시)은 idle로(가림은 유지),
+// 진행이 퀴즈로 바꿔 둔 독립 스크린은 바꾸기 전 내용으로(screen.content.set처럼 revision을 올린다).
+// 진행 전부터 퀴즈였던 스크린은 contentBeforeQuiz가 없어 그대로 둔다.
+function releaseQuizScreens(ctx, live) {
+  const shown = ctx.workspace.display;
+  if (live.showOnMain !== false && shown && shown.type === 'quiz') ctx.workspace.display = idleDisplay(shown);
+  for (const screen of list(ctx.workspace.screens)) {
+    if (!screen || typeof screen !== 'object' || !screen.contentBeforeQuiz) continue;
+    if (screen.content && screen.content.kind === 'quiz' && !screen.deletedAt && !screen.revokedAt) {
+      screen.content = screen.contentBeforeQuiz.kind === 'quiz' ? { kind: 'welcome' } : screen.contentBeforeQuiz;
+      screen.contentAt = ctx.now;
+      screen.revision = (Number.isSafeInteger(screen.revision) ? screen.revision : 0) + 1;
+      screen.updatedAt = ctx.now;
+    }
+    delete screen.contentBeforeQuiz;
+  }
+}
+
 function nextQuizLive(ctx, input) {
   featureEnabled(ctx, 'quiz');
   const live = quizLive(ctx);
@@ -994,8 +1012,7 @@ function nextQuizLive(ctx, input) {
       live.phase = 'END';
       live.active = false;
       // 대형 화면을 이 진행이 차지했다면 끝나면서 돌려준다(다음 진행이 이전 문항을 잡지 않게).
-      const shown = ctx.workspace.display;
-      if (live.showOnMain !== false && shown && shown.type === 'quiz') ctx.workspace.display = idleDisplay(shown);
+      releaseQuizScreens(ctx, live);
     }
   } else throw ctx.fail(409, '진행 중인 퀴즈가 없습니다', undefined, 'QUIZ_LIVE_INACTIVE');
   live.updatedAt = ctx.now;
@@ -1013,7 +1030,8 @@ function endQuizLive(ctx, input) {
     if (module && module.status === 'OPEN') module.status = 'CLOSED';
   }
   const display = ctx.workspace.display;
-  if (live.showOnMain !== false && display && display.type === 'quiz' && !display.moduleId) ctx.workspace.display = idleDisplay(display);
+  void display;
+  releaseQuizScreens(ctx, live);
   live.active = false;
   live.phase = 'END';
   live.updatedAt = ctx.now;

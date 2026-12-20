@@ -217,7 +217,7 @@ test('start with screens: main false leaves the main board alone; chosen screens
   assert.equal(JSON.stringify(w.workspace.display), before, 'main board untouched through start and next steps');
   await w.run('quiz.live.end', { expectedRevision: w.rev() });
   assert.equal(JSON.stringify(w.workspace.display), before);
-  assert.deepEqual(w.workspace.screens[0].content, { kind: 'quiz' }, 'screens stay as they are after the run');
+  assert.deepEqual(w.workspace.screens[0].content, { kind: 'welcome' }, 'the screen the run switched goes back after the run');
 });
 
 test('start without screens keeps today: the main board shows the quiz and no screen is touched', async () => {
@@ -274,4 +274,28 @@ test('리뷰 수정: 진행 패널에 정답·공개 여부를 넘기고 꾸미�
   const board = read('apps/web/app/screen/[slug]/DisplayBoard.tsx');
   assert.doesNotMatch(board, /if \(look\.title\) selected = \{ \.\.\.selected, title: look\.title \}/);
   assert.match(board, /data-live-title="true"/);
+});
+
+test('실제 점검: quiz.live.end도 대형 화면을 비우고 진행이 바꾼 스크린만 이전 내용으로 돌린다', async () => {
+  const w = world();
+  await w.quiz('1');
+  w.workspace.screens = [
+    { id: 's1', name: '로비', content: { kind: 'program' }, revision: 3, revokedAt: null },
+    { id: 's2', name: '이미 퀴즈', content: { kind: 'quiz' }, revision: 7, revokedAt: null },
+  ];
+  await w.run('quiz.live.start', { expectedRevision: 0, screens: { main: true, screenIds: ['s1', 's2'] } });
+  await w.next(); await w.next();
+  assert.equal(w.workspace.display.type, 'quiz');
+  await w.run('quiz.live.end', { expectedRevision: w.rev() });
+  assert.equal(w.workspace.display.type, 'idle', 'end clears the answer scene on the main board');
+  assert.deepEqual(w.workspace.screens[0].content, { kind: 'program' });
+  assert.equal(w.workspace.screens[0].revision, 5);
+  assert.deepEqual(w.workspace.screens[1].content, { kind: 'quiz' }, 'a screen that was already quiz stays');
+});
+
+test('실제 점검: 숨은 role=dialog는 키 진행을 막지 않는다(구조)', () => {
+  const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'apps/web/app/console/events/[id]/programs/use-advance-keys.ts'), 'utf8');
+  assert.match(src, /\[role=dialog\]:not\(\[hidden\]\)/);
+  assert.doesNotMatch(src, /querySelector\("dialog\[open\], \[role=dialog\]"\)/);
+  assert.match(src, /getClientRects\(\)\.length > 0/);
 });

@@ -111,7 +111,7 @@ test('a draw winner gets their own card from the server mine flag', () => {
   assert.match(client, /className=\{styles\.winCard\} role="status"/u);
   assert.match(client, /축하합니다, \{props\.participantName\}님/u);
   assert.match(client, /경품 지급 데스크에서 이 화면을 보여 주세요\./u);
-  assert.match(client, /당첨자: \{result\.winners\.map\(\(winner\) => winner\.name \|\| "이름 미등록"\)\.join\(", "\)/u, 'the plain line stays below');
+  assert.match(client, /당첨자: \{result\.winners\.map\(\(winner\) => winner\.pending \? "공개 대기 중" : winner\.name \|\| "이름 미등록"\)\.join\(", "\)/u, 'the plain line stays below');
   assert.match(css, /\.winCard\s*\{[^}]*var\(--warning-soft\)/su);
   assert.match(css, /\.winChip\s*\{[^}]*var\(--warning\)/su);
   assert.match(client, /participantName=\{state\.participantName\}/u);
