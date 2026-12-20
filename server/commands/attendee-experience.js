@@ -859,7 +859,9 @@ function saveDrawProgram(ctx, input) {
     revealCells = input.revealCells;
   }
   if (!revealBy) revealCells = null;
-  if (revealBy) {
+  // 시작한 프로그램은 칸 설정이 그대로면 다시 검증하지 않는다(번호 범위가 나중에 넓어져도 닫기·공개 저장이 막히지 않게).
+  const revealChanged = revealBy !== (old && old.revealBy || null) || revealCells !== (old && old.revealCells || null);
+  if (revealBy && (!started || revealChanged)) {
     if (eligibility !== 'PERSON') throw ctx.fail(400, '칸으로 공개하는 방식은 참가자 추첨에서만 쓸 수 있습니다', 'revealBy');
     if (revealBy === 'number') {
       if (!requireLuckyNumber) throw ctx.fail(400, '번호로 공개하려면 럭키번호 보유자만 추첨하도록 설정하세요', 'revealBy');
@@ -1025,6 +1027,12 @@ function guardExpectedSpin(ctx, input) {
   }
 }
 
+// 칸을 공개하던 결과가 있으면 새 추첨·회전을 막는다. 끝내는 곳은 현장 모드의 「다음 칸 공개」(또는 「모두 공개」).
+function rejectPendingReveal(ctx, program, module, field) {
+  const pending = list(module.drawHistory).find((row) => row && row.programId === program.id && !reveal.revealComplete(row.reveal));
+  if (pending) throw ctx.fail(409, '앞 추첨 결과를 아직 다 공개하지 않았습니다. 현장 모드에서 「다음 칸 공개」 또는 「모두 공개」로 끝낸 뒤 다시 하세요', field, 'DRAW_REVEAL_PENDING');
+}
+
 async function runDrawProgram(ctx, input) {
   requireFeature(ctx, 'draw');
   // The output guard only rides with an explicit stage draw; without the
@@ -1035,8 +1043,7 @@ async function runDrawProgram(ctx, input) {
   const { programs, program, module, revision, remaining } = runnableDrawProgram(ctx, input.id, input.expectedRevision);
   const winners = Array.isArray(program.winners) ? program.winners : [];
   // 앞 결과를 칸으로 공개하는 중이면 그 공개를 마친 뒤에 다음 추첨을 한다(공개 전 결과가 새 결과에 덮이지 않게).
-  const pendingReveal = list(module.drawHistory).find((row) => row && row.programId === program.id && !reveal.revealComplete(row.reveal));
-  if (pendingReveal) throw ctx.fail(409, '앞 추첨 결과를 끝까지 공개한 뒤에 다음 추첨을 하세요', 'id', 'DRAW_REVEAL_PENDING');
+  rejectPendingReveal(ctx, program, module, 'id');
   // Sequential stage touches pass count 1; omitting count keeps the legacy
   // batched behavior (up to 20). An explicit count is validated 1..20 and
   // capped at the remaining quota so a run can never overdraw.
@@ -1210,6 +1217,7 @@ async function runDrawProgram(ctx, input) {
 function startDrawSpin(ctx, input) {
   requireFeature(ctx, 'draw');
   const { programs, program, module } = runnableDrawProgram(ctx, input.programId, input.expectedRevision, 'programId');
+  rejectPendingReveal(ctx, program, module, 'programId');
   // The board's start says how many winners it saw. A start that reaches the
   // server after a result landed (a slow request, aborted only on the client)
   // must not set the stage spinning again over that result.
@@ -1361,6 +1369,8 @@ function cancelDrawWinner(ctx, input) {
         if (candidate && (String(candidate.id || '') === String(winner.id || '') ||
             (candidate.name === winner.name && candidate.company === winner.company))) {
           candidate.cancelled = { at: ctx.now, reason: 'ABSENT' };
+          // 칸을 공개하던 중이면 그 사람의 이름 칸은 버린다(공개 대기도 풀려 다음 추첨이 막히지 않는다).
+          if (entry.reveal) entry.reveal = reveal.withdrawReveal(entry.reveal);
         }
       }
       tail = start;

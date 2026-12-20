@@ -623,7 +623,19 @@
 /* 화면 꾸미기(live.style.save): 로고, 안내 문구, 칸 모양. 값이 없으면 아무 규칙도 적용되지 않는다. */
 .liveLogo { display: block; max-width: 28vw; height: clamp(32px, 4vw, 76px); object-fit: contain; object-position: left center; }
 
-.liveGuide {
+.liveKicker,
+.dark :global(.display-frame) > .liveKicker {
+  max-width: none;
+  margin: 0 0 0.3em;
+  color: var(--board-body, currentColor);
+  font-size: clamp(20px, 2.6vw, 52px);
+  font-weight: var(--fw-heavy);
+  line-height: 1.3;
+  word-break: keep-all;
+}
+
+.liveGuide,
+.dark :global(.display-frame) > .liveGuide {
   max-width: none;
   margin: 0 0 0.6em;
   color: var(--board-body, currentColor);
