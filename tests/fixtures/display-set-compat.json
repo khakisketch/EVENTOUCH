@@ -168,7 +168,7 @@
  "0024 none|screen,notice,poll,quiz,qa,draw,photo|{\"type\":\"draw\",\"moduleId\":\"draw1\",\"drawId\":\"h2\"}": {
   "error": [
    409,
-   "선택한 추첨 결과가 바뀌었습니다. 최신 출력 목록을 확인하세요",
+   "선택한 럭키드로우 결과가 바뀌었습니다. 최신 출력 목록을 확인하세요",
    "drawId",
    null
   ],
@@ -177,7 +177,7 @@
  "0025 none|screen,notice,poll,quiz,qa,draw,photo|{\"type\":\"draw\",\"moduleId\":\"draw1\",\"drawId\":\" h1\"}": {
   "error": [
    400,
-   "출력할 추첨 결과를 확인하세요",
+   "출력할 럭키드로우 결과를 확인하세요",
    "drawId",
    null
   ],
@@ -186,7 +186,7 @@
  "0026 none|screen,notice,poll,quiz,qa,draw,photo|{\"type\":\"draw\",\"moduleId\":\"draw1\",\"drawId\":5}": {
   "error": [
    400,
-   "출력할 추첨 결과를 확인하세요",
+   "출력할 럭키드로우 결과를 확인하세요",
    "drawId",
    null
   ],
@@ -195,7 +195,7 @@
  "0027 none|screen,notice,poll,quiz,qa,draw,photo|{\"type\":\"draw\",\"moduleId\":\"drawDraft\",\"drawId\":\"h3\"}": {
   "error": [
    409,
-   "선택한 추첨 결과가 바뀌었습니다. 최신 출력 목록을 확인하세요",
+   "선택한 럭키드로우 결과가 바뀌었습니다. 최신 출력 목록을 확인하세요",
    "drawId",
    null
   ],
@@ -226,7 +226,7 @@
  "0031 none|screen,notice,poll,quiz,qa,draw,photo|{\"type\":\"draw\",\"moduleId\":\"draw1\",\"ready\":true,\"programId\":\"dp4\"}": {
   "error": [
    404,
-   "추첨 프로그램을 찾을 수 없습니다",
+   "럭키드로우 프로그램을 찾을 수 없습니다",
    "programId",
    null
   ],
@@ -235,7 +235,7 @@
  "0032 none|screen,notice,poll,quiz,qa,draw,photo|{\"type\":\"draw\",\"moduleId\":\"draw1\",\"ready\":true}": {
   "error": [
    404,
-   "추첨 프로그램을 찾을 수 없습니다",
+   "럭키드로우 프로그램을 찾을 수 없습니다",
    "programId",
    null
   ],
@@ -262,7 +262,7 @@
  "0035 none|screen,notice,poll,quiz,qa,draw,photo|{\"type\":\"poll\",\"moduleId\":\"poll1\",\"ready\":true}": {
   "error": [
    400,
-   "준비 화면은 추첨 프로그램에만 쓸 수 있습니다",
+   "준비 화면은 럭키드로우 프로그램에만 쓸 수 있습니다",
    "ready",
    null
   ],
@@ -271,7 +271,7 @@
  "0036 none|screen,notice,poll,quiz,qa,draw,photo|{\"type\":\"poll\",\"moduleId\":\"poll1\",\"programId\":\"dp1\"}": {
   "error": [
    400,
-   "준비 화면은 추첨 프로그램에만 쓸 수 있습니다",
+   "준비 화면은 럭키드로우 프로그램에만 쓸 수 있습니다",
    "ready",
    null
   ],
@@ -656,7 +656,7 @@
  "0081 none|screen|{\"type\":\"poll\",\"moduleId\":\"poll1\",\"ready\":true}": {
   "error": [
    400,
-   "준비 화면은 추첨 프로그램에만 쓸 수 있습니다",
+   "준비 화면은 럭키드로우 프로그램에만 쓸 수 있습니다",
    "ready",
    null
   ],
@@ -665,7 +665,7 @@
  "0082 none|screen|{\"type\":\"poll\",\"moduleId\":\"poll1\",\"programId\":\"dp1\"}": {
   "error": [
    400,
-   "준비 화면은 추첨 프로그램에만 쓸 수 있습니다",
+   "준비 화면은 럭키드로우 프로그램에만 쓸 수 있습니다",
    "ready",
    null
   ],
@@ -1045,7 +1045,7 @@
  "0127 none|screen,poll,qa|{\"type\":\"poll\",\"moduleId\":\"poll1\",\"ready\":true}": {
   "error": [
    400,
-   "준비 화면은 추첨 프로그램에만 쓸 수 있습니다",
+   "준비 화면은 럭키드로우 프로그램에만 쓸 수 있습니다",
    "ready",
    null
   ],
@@ -1054,7 +1054,7 @@
  "0128 none|screen,poll,qa|{\"type\":\"poll\",\"moduleId\":\"poll1\",\"programId\":\"dp1\"}": {
   "error": [
    400,
-   "준비 화면은 추첨 프로그램에만 쓸 수 있습니다",
+   "준비 화면은 럭키드로우 프로그램에만 쓸 수 있습니다",
    "ready",
    null
   ],
@@ -1724,7 +1724,7 @@
  "0208 idle|screen,notice,poll,quiz,qa,draw,photo|{\"type\":\"draw\",\"moduleId\":\"draw1\",\"drawId\":\"h2\"}": {
   "error": [
    409,
-   "선택한 추첨 결과가 바뀌었습니다. 최신 출력 목록을 확인하세요",
+   "선택한 럭키드로우 결과가 바뀌었습니다. 최신 출력 목록을 확인하세요",
    "drawId",
    null
   ],
@@ -1733,7 +1733,7 @@
  "0209 idle|screen,notice,poll,quiz,qa,draw,photo|{\"type\":\"draw\",\"moduleId\":\"draw1\",\"drawId\":\" h1\"}": {
   "error": [
    400,
-   "출력할 추첨 결과를 확인하세요",
+   "출력할 럭키드로우 결과를 확인하세요",
    "drawId",
    null
   ],
@@ -1742,7 +1742,7 @@
  "0210 idle|screen,notice,poll,quiz,qa,draw,photo|{\"type\":\"draw\",\"moduleId\":\"draw1\",\"drawId\":5}": {
   "error": [
    400,
-   "출력할 추첨 결과를 확인하세요",
+   "출력할 럭키드로우 결과를 확인하세요",
    "drawId",
    null
   ],
@@ -1751,7 +1751,7 @@
  "0211 idle|screen,notice,poll,quiz,qa,draw,photo|{\"type\":\"draw\",\"moduleId\":\"drawDraft\",\"drawId\":\"h3\"}": {
   "error": [
    409,
-   "선택한 추첨 결과가 바뀌었습니다. 최신 출력 목록을 확인하세요",
+   "선택한 럭키드로우 결과가 바뀌었습니다. 최신 출력 목록을 확인하세요",
    "drawId",
    null
   ],
@@ -1782,7 +1782,7 @@
  "0215 idle|screen,notice,poll,quiz,qa,draw,photo|{\"type\":\"draw\",\"moduleId\":\"draw1\",\"ready\":true,\"programId\":\"dp4\"}": {
   "error": [
    404,
-   "추첨 프로그램을 찾을 수 없습니다",
+   "럭키드로우 프로그램을 찾을 수 없습니다",
    "programId",
    null
   ],
@@ -1791,7 +1791,7 @@
  "0216 idle|screen,notice,poll,quiz,qa,draw,photo|{\"type\":\"draw\",\"moduleId\":\"draw1\",\"ready\":true}": {
   "error": [
    404,
-   "추첨 프로그램을 찾을 수 없습니다",
+   "럭키드로우 프로그램을 찾을 수 없습니다",
    "programId",
    null
   ],
@@ -1818,7 +1818,7 @@
  "0219 idle|screen,notice,poll,quiz,qa,draw,photo|{\"type\":\"poll\",\"moduleId\":\"poll1\",\"ready\":true}": {
   "error": [
    400,
-   "준비 화면은 추첨 프로그램에만 쓸 수 있습니다",
+   "준비 화면은 럭키드로우 프로그램에만 쓸 수 있습니다",
    "ready",
    null
   ],
@@ -1827,7 +1827,7 @@
  "0220 idle|screen,notice,poll,quiz,qa,draw,photo|{\"type\":\"poll\",\"moduleId\":\"poll1\",\"programId\":\"dp1\"}": {
   "error": [
    400,
-   "준비 화면은 추첨 프로그램에만 쓸 수 있습니다",
+   "준비 화면은 럭키드로우 프로그램에만 쓸 수 있습니다",
    "ready",
    null
   ],
@@ -2207,7 +2207,7 @@
  "0265 idle|screen|{\"type\":\"poll\",\"moduleId\":\"poll1\",\"ready\":true}": {
   "error": [
    400,
-   "준비 화면은 추첨 프로그램에만 쓸 수 있습니다",
+   "준비 화면은 럭키드로우 프로그램에만 쓸 수 있습니다",
    "ready",
    null
   ],
@@ -2216,7 +2216,7 @@
  "0266 idle|screen|{\"type\":\"poll\",\"moduleId\":\"poll1\",\"programId\":\"dp1\"}": {
   "error": [
    400,
-   "준비 화면은 추첨 프로그램에만 쓸 수 있습니다",
+   "준비 화면은 럭키드로우 프로그램에만 쓸 수 있습니다",
    "ready",
    null
   ],
@@ -2596,7 +2596,7 @@
  "0311 idle|screen,poll,qa|{\"type\":\"poll\",\"moduleId\":\"poll1\",\"ready\":true}": {
   "error": [
    400,
-   "준비 화면은 추첨 프로그램에만 쓸 수 있습니다",
+   "준비 화면은 럭키드로우 프로그램에만 쓸 수 있습니다",
    "ready",
    null
   ],
@@ -2605,7 +2605,7 @@
  "0312 idle|screen,poll,qa|{\"type\":\"poll\",\"moduleId\":\"poll1\",\"programId\":\"dp1\"}": {
   "error": [
    400,
-   "준비 화면은 추첨 프로그램에만 쓸 수 있습니다",
+   "준비 화면은 럭키드로우 프로그램에만 쓸 수 있습니다",
    "ready",
    null
   ],
@@ -3270,7 +3270,7 @@
  "0392 hidden|screen,notice,poll,quiz,qa,draw,photo|{\"type\":\"draw\",\"moduleId\":\"draw1\",\"drawId\":\"h2\"}": {
   "error": [
    409,
-   "선택한 추첨 결과가 바뀌었습니다. 최신 출력 목록을 확인하세요",
+   "선택한 럭키드로우 결과가 바뀌었습니다. 최신 출력 목록을 확인하세요",
    "drawId",
    null
   ],
@@ -3279,7 +3279,7 @@
  "0393 hidden|screen,notice,poll,quiz,qa,draw,photo|{\"type\":\"draw\",\"moduleId\":\"draw1\",\"drawId\":\" h1\"}": {
   "error": [
    400,
-   "출력할 추첨 결과를 확인하세요",
+   "출력할 럭키드로우 결과를 확인하세요",
    "drawId",
    null
   ],
@@ -3288,7 +3288,7 @@
  "0394 hidden|screen,notice,poll,quiz,qa,draw,photo|{\"type\":\"draw\",\"moduleId\":\"draw1\",\"drawId\":5}": {
   "error": [
    400,
-   "출력할 추첨 결과를 확인하세요",
+   "출력할 럭키드로우 결과를 확인하세요",
    "drawId",
    null
   ],
@@ -3297,7 +3297,7 @@
  "0395 hidden|screen,notice,poll,quiz,qa,draw,photo|{\"type\":\"draw\",\"moduleId\":\"drawDraft\",\"drawId\":\"h3\"}": {
   "error": [
    409,
-   "선택한 추첨 결과가 바뀌었습니다. 최신 출력 목록을 확인하세요",
+   "선택한 럭키드로우 결과가 바뀌었습니다. 최신 출력 목록을 확인하세요",
    "drawId",
    null
   ],
@@ -3328,7 +3328,7 @@
  "0399 hidden|screen,notice,poll,quiz,qa,draw,photo|{\"type\":\"draw\",\"moduleId\":\"draw1\",\"ready\":true,\"programId\":\"dp4\"}": {
   "error": [
    404,
-   "추첨 프로그램을 찾을 수 없습니다",
+   "럭키드로우 프로그램을 찾을 수 없습니다",
    "programId",
    null
   ],
@@ -3337,7 +3337,7 @@
  "0400 hidden|screen,notice,poll,quiz,qa,draw,photo|{\"type\":\"draw\",\"moduleId\":\"draw1\",\"ready\":true}": {
   "error": [
    404,
-   "추첨 프로그램을 찾을 수 없습니다",
+   "럭키드로우 프로그램을 찾을 수 없습니다",
    "programId",
    null
   ],
@@ -3364,7 +3364,7 @@
  "0403 hidden|screen,notice,poll,quiz,qa,draw,photo|{\"type\":\"poll\",\"moduleId\":\"poll1\",\"ready\":true}": {
   "error": [
    400,
-   "준비 화면은 추첨 프로그램에만 쓸 수 있습니다",
+   "준비 화면은 럭키드로우 프로그램에만 쓸 수 있습니다",
    "ready",
    null
   ],
@@ -3373,7 +3373,7 @@
  "0404 hidden|screen,notice,poll,quiz,qa,draw,photo|{\"type\":\"poll\",\"moduleId\":\"poll1\",\"programId\":\"dp1\"}": {
   "error": [
    400,
-   "준비 화면은 추첨 프로그램에만 쓸 수 있습니다",
+   "준비 화면은 럭키드로우 프로그램에만 쓸 수 있습니다",
    "ready",
    null
   ],
@@ -3743,7 +3743,7 @@
  "0449 hidden|screen|{\"type\":\"poll\",\"moduleId\":\"poll1\",\"ready\":true}": {
   "error": [
    400,
-   "준비 화면은 추첨 프로그램에만 쓸 수 있습니다",
+   "준비 화면은 럭키드로우 프로그램에만 쓸 수 있습니다",
    "ready",
    null
   ],
@@ -3752,7 +3752,7 @@
  "0450 hidden|screen|{\"type\":\"poll\",\"moduleId\":\"poll1\",\"programId\":\"dp1\"}": {
   "error": [
    400,
-   "준비 화면은 추첨 프로그램에만 쓸 수 있습니다",
+   "준비 화면은 럭키드로우 프로그램에만 쓸 수 있습니다",
    "ready",
    null
   ],
@@ -4122,7 +4122,7 @@
  "0495 hidden|screen,poll,qa|{\"type\":\"poll\",\"moduleId\":\"poll1\",\"ready\":true}": {
   "error": [
    400,
-   "준비 화면은 추첨 프로그램에만 쓸 수 있습니다",
+   "준비 화면은 럭키드로우 프로그램에만 쓸 수 있습니다",
    "ready",
    null
   ],
@@ -4131,7 +4131,7 @@
  "0496 hidden|screen,poll,qa|{\"type\":\"poll\",\"moduleId\":\"poll1\",\"programId\":\"dp1\"}": {
   "error": [
    400,
-   "준비 화면은 추첨 프로그램에만 쓸 수 있습니다",
+   "준비 화면은 럭키드로우 프로그램에만 쓸 수 있습니다",
    "ready",
    null
   ],
@@ -4786,7 +4786,7 @@
  "0576 notice|screen,notice,poll,quiz,qa,draw,photo|{\"type\":\"draw\",\"moduleId\":\"draw1\",\"drawId\":\"h2\"}": {
   "error": [
    409,
-   "선택한 추첨 결과가 바뀌었습니다. 최신 출력 목록을 확인하세요",
+   "선택한 럭키드로우 결과가 바뀌었습니다. 최신 출력 목록을 확인하세요",
    "drawId",
    null
   ],
@@ -4795,7 +4795,7 @@
  "0577 notice|screen,notice,poll,quiz,qa,draw,photo|{\"type\":\"draw\",\"moduleId\":\"draw1\",\"drawId\":\" h1\"}": {
   "error": [
    400,
-   "출력할 추첨 결과를 확인하세요",
+   "출력할 럭키드로우 결과를 확인하세요",
    "drawId",
    null
   ],
@@ -4804,7 +4804,7 @@
  "0578 notice|screen,notice,poll,quiz,qa,draw,photo|{\"type\":\"draw\",\"moduleId\":\"draw1\",\"drawId\":5}": {
   "error": [
    400,
-   "출력할 추첨 결과를 확인하세요",
+   "출력할 럭키드로우 결과를 확인하세요",
    "drawId",
    null
   ],
@@ -4813,7 +4813,7 @@
  "0579 notice|screen,notice,poll,quiz,qa,draw,photo|{\"type\":\"draw\",\"moduleId\":\"drawDraft\",\"drawId\":\"h3\"}": {
   "error": [
    409,
-   "선택한 추첨 결과가 바뀌었습니다. 최신 출력 목록을 확인하세요",
+   "선택한 럭키드로우 결과가 바뀌었습니다. 최신 출력 목록을 확인하세요",
    "drawId",
    null
   ],
@@ -4844,7 +4844,7 @@
  "0583 notice|screen,notice,poll,quiz,qa,draw,photo|{\"type\":\"draw\",\"moduleId\":\"draw1\",\"ready\":true,\"programId\":\"dp4\"}": {
   "error": [
    404,
-   "추첨 프로그램을 찾을 수 없습니다",
+   "럭키드로우 프로그램을 찾을 수 없습니다",
    "programId",
    null
   ],
@@ -4853,7 +4853,7 @@
  "0584 notice|screen,notice,poll,quiz,qa,draw,photo|{\"type\":\"draw\",\"moduleId\":\"draw1\",\"ready\":true}": {
   "error": [
    404,
-   "추첨 프로그램을 찾을 수 없습니다",
+   "럭키드로우 프로그램을 찾을 수 없습니다",
    "programId",
    null
   ],
@@ -4880,7 +4880,7 @@
  "0587 notice|screen,notice,poll,quiz,qa,draw,photo|{\"type\":\"poll\",\"moduleId\":\"poll1\",\"ready\":true}": {
   "error": [
    400,
-   "준비 화면은 추첨 프로그램에만 쓸 수 있습니다",
+   "준비 화면은 럭키드로우 프로그램에만 쓸 수 있습니다",
    "ready",
    null
   ],
@@ -4889,7 +4889,7 @@
  "0588 notice|screen,notice,poll,quiz,qa,draw,photo|{\"type\":\"poll\",\"moduleId\":\"poll1\",\"programId\":\"dp1\"}": {
   "error": [
    400,
-   "준비 화면은 추첨 프로그램에만 쓸 수 있습니다",
+   "준비 화면은 럭키드로우 프로그램에만 쓸 수 있습니다",
    "ready",
    null
   ],
@@ -5274,7 +5274,7 @@
  "0633 notice|screen|{\"type\":\"poll\",\"moduleId\":\"poll1\",\"ready\":true}": {
   "error": [
    400,
-   "준비 화면은 추첨 프로그램에만 쓸 수 있습니다",
+   "준비 화면은 럭키드로우 프로그램에만 쓸 수 있습니다",
    "ready",
    null
   ],
@@ -5283,7 +5283,7 @@
  "0634 notice|screen|{\"type\":\"poll\",\"moduleId\":\"poll1\",\"programId\":\"dp1\"}": {
   "error": [
    400,
-   "준비 화면은 추첨 프로그램에만 쓸 수 있습니다",
+   "준비 화면은 럭키드로우 프로그램에만 쓸 수 있습니다",
    "ready",
    null
   ],
@@ -5663,7 +5663,7 @@
  "0679 notice|screen,poll,qa|{\"type\":\"poll\",\"moduleId\":\"poll1\",\"ready\":true}": {
   "error": [
    400,
-   "준비 화면은 추첨 프로그램에만 쓸 수 있습니다",
+   "준비 화면은 럭키드로우 프로그램에만 쓸 수 있습니다",
    "ready",
    null
   ],
@@ -5672,7 +5672,7 @@
  "0680 notice|screen,poll,qa|{\"type\":\"poll\",\"moduleId\":\"poll1\",\"programId\":\"dp1\"}": {
   "error": [
    400,
-   "준비 화면은 추첨 프로그램에만 쓸 수 있습니다",
+   "준비 화면은 럭키드로우 프로그램에만 쓸 수 있습니다",
    "ready",
    null
   ],
@@ -6342,7 +6342,7 @@
  "0760 drawReady|screen,notice,poll,quiz,qa,draw,photo|{\"type\":\"draw\",\"moduleId\":\"draw1\",\"drawId\":\"h2\"}": {
   "error": [
    409,
-   "선택한 추첨 결과가 바뀌었습니다. 최신 출력 목록을 확인하세요",
+   "선택한 럭키드로우 결과가 바뀌었습니다. 최신 출력 목록을 확인하세요",
    "drawId",
    null
   ],
@@ -6351,7 +6351,7 @@
  "0761 drawReady|screen,notice,poll,quiz,qa,draw,photo|{\"type\":\"draw\",\"moduleId\":\"draw1\",\"drawId\":\" h1\"}": {
   "error": [
    400,
-   "출력할 추첨 결과를 확인하세요",
+   "출력할 럭키드로우 결과를 확인하세요",
    "drawId",
    null
   ],
@@ -6360,7 +6360,7 @@
  "0762 drawReady|screen,notice,poll,quiz,qa,draw,photo|{\"type\":\"draw\",\"moduleId\":\"draw1\",\"drawId\":5}": {
   "error": [
    400,
-   "출력할 추첨 결과를 확인하세요",
+   "출력할 럭키드로우 결과를 확인하세요",
    "drawId",
    null
   ],
@@ -6369,7 +6369,7 @@
  "0763 drawReady|screen,notice,poll,quiz,qa,draw,photo|{\"type\":\"draw\",\"moduleId\":\"drawDraft\",\"drawId\":\"h3\"}": {
   "error": [
    409,
-   "선택한 추첨 결과가 바뀌었습니다. 최신 출력 목록을 확인하세요",
+   "선택한 럭키드로우 결과가 바뀌었습니다. 최신 출력 목록을 확인하세요",
    "drawId",
    null
   ],
@@ -6400,7 +6400,7 @@
  "0767 drawReady|screen,notice,poll,quiz,qa,draw,photo|{\"type\":\"draw\",\"moduleId\":\"draw1\",\"ready\":true,\"programId\":\"dp4\"}": {
   "error": [
    404,
-   "추첨 프로그램을 찾을 수 없습니다",
+   "럭키드로우 프로그램을 찾을 수 없습니다",
    "programId",
    null
   ],
@@ -6409,7 +6409,7 @@
  "0768 drawReady|screen,notice,poll,quiz,qa,draw,photo|{\"type\":\"draw\",\"moduleId\":\"draw1\",\"ready\":true}": {
   "error": [
    404,
-   "추첨 프로그램을 찾을 수 없습니다",
+   "럭키드로우 프로그램을 찾을 수 없습니다",
    "programId",
    null
   ],
@@ -6436,7 +6436,7 @@
  "0771 drawReady|screen,notice,poll,quiz,qa,draw,photo|{\"type\":\"poll\",\"moduleId\":\"poll1\",\"ready\":true}": {
   "error": [
    400,
-   "준비 화면은 추첨 프로그램에만 쓸 수 있습니다",
+   "준비 화면은 럭키드로우 프로그램에만 쓸 수 있습니다",
    "ready",
    null
   ],
@@ -6445,7 +6445,7 @@
  "0772 drawReady|screen,notice,poll,quiz,qa,draw,photo|{\"type\":\"poll\",\"moduleId\":\"poll1\",\"programId\":\"dp1\"}": {
   "error": [
    400,
-   "준비 화면은 추첨 프로그램에만 쓸 수 있습니다",
+   "준비 화면은 럭키드로우 프로그램에만 쓸 수 있습니다",
    "ready",
    null
   ],
@@ -6830,7 +6830,7 @@
  "0817 drawReady|screen|{\"type\":\"poll\",\"moduleId\":\"poll1\",\"ready\":true}": {
   "error": [
    400,
-   "준비 화면은 추첨 프로그램에만 쓸 수 있습니다",
+   "준비 화면은 럭키드로우 프로그램에만 쓸 수 있습니다",
    "ready",
    null
   ],
@@ -6839,7 +6839,7 @@
  "0818 drawReady|screen|{\"type\":\"poll\",\"moduleId\":\"poll1\",\"programId\":\"dp1\"}": {
   "error": [
    400,
-   "준비 화면은 추첨 프로그램에만 쓸 수 있습니다",
+   "준비 화면은 럭키드로우 프로그램에만 쓸 수 있습니다",
    "ready",
    null
   ],
@@ -7219,7 +7219,7 @@
  "0863 drawReady|screen,poll,qa|{\"type\":\"poll\",\"moduleId\":\"poll1\",\"ready\":true}": {
   "error": [
    400,
-   "준비 화면은 추첨 프로그램에만 쓸 수 있습니다",
+   "준비 화면은 럭키드로우 프로그램에만 쓸 수 있습니다",
    "ready",
    null
   ],
@@ -7228,7 +7228,7 @@
  "0864 drawReady|screen,poll,qa|{\"type\":\"poll\",\"moduleId\":\"poll1\",\"programId\":\"dp1\"}": {
   "error": [
    400,
-   "준비 화면은 추첨 프로그램에만 쓸 수 있습니다",
+   "준비 화면은 럭키드로우 프로그램에만 쓸 수 있습니다",
    "ready",
    null
   ],
@@ -7898,7 +7898,7 @@
  "0944 drawResult|screen,notice,poll,quiz,qa,draw,photo|{\"type\":\"draw\",\"moduleId\":\"draw1\",\"drawId\":\"h2\"}": {
   "error": [
    409,
-   "선택한 추첨 결과가 바뀌었습니다. 최신 출력 목록을 확인하세요",
+   "선택한 럭키드로우 결과가 바뀌었습니다. 최신 출력 목록을 확인하세요",
    "drawId",
    null
   ],
@@ -7907,7 +7907,7 @@
  "0945 drawResult|screen,notice,poll,quiz,qa,draw,photo|{\"type\":\"draw\",\"moduleId\":\"draw1\",\"drawId\":\" h1\"}": {
   "error": [
    400,
-   "출력할 추첨 결과를 확인하세요",
+   "출력할 럭키드로우 결과를 확인하세요",
    "drawId",
    null
   ],
@@ -7916,7 +7916,7 @@
  "0946 drawResult|screen,notice,poll,quiz,qa,draw,photo|{\"type\":\"draw\",\"moduleId\":\"draw1\",\"drawId\":5}": {
   "error": [
    400,
-   "출력할 추첨 결과를 확인하세요",
+   "출력할 럭키드로우 결과를 확인하세요",
    "drawId",
    null
   ],
@@ -7925,7 +7925,7 @@
  "0947 drawResult|screen,notice,poll,quiz,qa,draw,photo|{\"type\":\"draw\",\"moduleId\":\"drawDraft\",\"drawId\":\"h3\"}": {
   "error": [
    409,
-   "선택한 추첨 결과가 바뀌었습니다. 최신 출력 목록을 확인하세요",
+   "선택한 럭키드로우 결과가 바뀌었습니다. 최신 출력 목록을 확인하세요",
    "drawId",
    null
   ],
@@ -7956,7 +7956,7 @@
  "0951 drawResult|screen,notice,poll,quiz,qa,draw,photo|{\"type\":\"draw\",\"moduleId\":\"draw1\",\"ready\":true,\"programId\":\"dp4\"}": {
   "error": [
    404,
-   "추첨 프로그램을 찾을 수 없습니다",
+   "럭키드로우 프로그램을 찾을 수 없습니다",
    "programId",
    null
   ],
@@ -7965,7 +7965,7 @@
  "0952 drawResult|screen,notice,poll,quiz,qa,draw,photo|{\"type\":\"draw\",\"moduleId\":\"draw1\",\"ready\":true}": {
   "error": [
    404,
-   "추첨 프로그램을 찾을 수 없습니다",
+   "럭키드로우 프로그램을 찾을 수 없습니다",
    "programId",
    null
   ],
@@ -7992,7 +7992,7 @@
  "0955 drawResult|screen,notice,poll,quiz,qa,draw,photo|{\"type\":\"poll\",\"moduleId\":\"poll1\",\"ready\":true}": {
   "error": [
    400,
-   "준비 화면은 추첨 프로그램에만 쓸 수 있습니다",
+   "준비 화면은 럭키드로우 프로그램에만 쓸 수 있습니다",
    "ready",
    null
   ],
@@ -8001,7 +8001,7 @@
  "0956 drawResult|screen,notice,poll,quiz,qa,draw,photo|{\"type\":\"poll\",\"moduleId\":\"poll1\",\"programId\":\"dp1\"}": {
   "error": [
    400,
-   "준비 화면은 추첨 프로그램에만 쓸 수 있습니다",
+   "준비 화면은 럭키드로우 프로그램에만 쓸 수 있습니다",
    "ready",
    null
   ],
@@ -8386,7 +8386,7 @@
  "1001 drawResult|screen|{\"type\":\"poll\",\"moduleId\":\"poll1\",\"ready\":true}": {
   "error": [
    400,
-   "준비 화면은 추첨 프로그램에만 쓸 수 있습니다",
+   "준비 화면은 럭키드로우 프로그램에만 쓸 수 있습니다",
    "ready",
    null
   ],
@@ -8395,7 +8395,7 @@
  "1002 drawResult|screen|{\"type\":\"poll\",\"moduleId\":\"poll1\",\"programId\":\"dp1\"}": {
   "error": [
    400,
-   "준비 화면은 추첨 프로그램에만 쓸 수 있습니다",
+   "준비 화면은 럭키드로우 프로그램에만 쓸 수 있습니다",
    "ready",
    null
   ],
@@ -8775,7 +8775,7 @@
  "1047 drawResult|screen,poll,qa|{\"type\":\"poll\",\"moduleId\":\"poll1\",\"ready\":true}": {
   "error": [
    400,
-   "준비 화면은 추첨 프로그램에만 쓸 수 있습니다",
+   "준비 화면은 럭키드로우 프로그램에만 쓸 수 있습니다",
    "ready",
    null
   ],
@@ -8784,7 +8784,7 @@
  "1048 drawResult|screen,poll,qa|{\"type\":\"poll\",\"moduleId\":\"poll1\",\"programId\":\"dp1\"}": {
   "error": [
    400,
-   "준비 화면은 추첨 프로그램에만 쓸 수 있습니다",
+   "준비 화면은 럭키드로우 프로그램에만 쓸 수 있습니다",
    "ready",
    null
   ],

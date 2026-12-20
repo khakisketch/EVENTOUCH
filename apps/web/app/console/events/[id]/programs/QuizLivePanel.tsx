@@ -250,7 +250,7 @@ export default function QuizLivePanel({ eventId, quizzes, sets, live, config, re
           <label htmlFor="quiz-set-name">체크한 문항을 묶음으로 저장 · 묶음 이름</label>
           <input id="quiz-set-name" maxLength={40} value={setName} placeholder="예: 입장 퀴즈" disabled={disabled || active}
             onChange={(event) => setSetName(event.target.value)} />
-          <ProductButton type="button" variant="secondary" disabled={disabled || active || !selected.length || !setName.trim()}
+          <ProductButton type="button" variant="primary" disabled={disabled || active || !selected.length || !setName.trim()}
             onClick={() => void run("quiz.set.save", { title: setName.trim(), moduleIds: ordered.map((quiz) => quiz.id).filter((id) => selected.includes(id)) }, "묶음으로 저장했습니다.").then(() => { setSetName(""); setSelected([]); })}>묶음으로 저장</ProductButton>
         </div>
         <ProductButton type="button" variant="ghost" disabled={disabled || active || !selected.length}
@@ -338,7 +338,7 @@ function QuizSetRow({ set, quizzes, running, disabled, run }: {
           <label htmlFor={`quiz-set-title-${set.id}`}>묶음 이름</label>
           <input id={`quiz-set-title-${set.id}`} maxLength={40} value={title} onChange={(event) => setTitle(event.target.value)} />
           <div className={styles.quizActions}>
-            <ProductButton type="button" variant="secondary" disabled={locked || !title.trim() || !ids.length}
+            <ProductButton type="button" variant="primary" disabled={locked || !title.trim() || !ids.length}
               onClick={() => void run("quiz.set.save", { id: set.id, title: title.trim(), moduleIds: ids }, "묶음 이름을 바꿨습니다.").then(() => setEditing(false))}>이름 저장</ProductButton>
             <ProductButton type="button" variant="ghost" onClick={() => { setEditing(false); setTitle(set.title); }}>취소</ProductButton>
           </div>
