@@ -1300,6 +1300,8 @@
 /* W57: a reason for a button takes its own line on the docked bar, above the buttons. */
 :global([data-console-page="attendeePage"]) .pageHeader .pageActions.pageActions:has(> [data-bar-help]) { flex-wrap: wrap; height: auto; }
 :global([data-console-page="attendeePage"]) .pageActions > [data-bar-help] { flex: 1 0 100%; max-inline-size: none; margin: 0; text-align: end; }
+/* 아래에 붙은 막대 뒤로 초점·스크롤 대상이 숨지 않게 한다(WCAG 2.4.11). */
+:global(:root:has(:is([data-console-page="content"], [data-console-page="attendeePage"], [data-console-page="form"]))) { scroll-padding-block-end: calc(var(--control-min-size) + var(--s3) * 2 + var(--s4)); }
 /* The taller bar must not cover the end of the page. */
 :global([data-console-page="attendeePage"]):has([data-bar-help]) { padding-block-end: calc(var(--s6) * 2); }
 /* W53: on the phone the header no longer reserves a row for the buttons that moved to the bottom bar. */

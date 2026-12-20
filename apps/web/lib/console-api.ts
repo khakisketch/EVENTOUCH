@@ -62,6 +62,7 @@ function orgKeyOf(snapshot: {
 // and every invalidation below (a write, a freshness signal, an org change)
 // drops it, exactly like an in-flight read.
 const WARM_WINDOW_MS = 5000;
+const NULL_BODY_STATUSES = new Set([101, 103, 204, 205, 304]);
 const warmReads = new Map<string, { request: Promise<Response>; epoch: number; at: number }>();
 
 export function invalidateConsoleReads(): void {
@@ -241,9 +242,20 @@ async function consoleFetchResponse(input: string, init?: RequestInit): Promise<
         // An older read cannot repopulate a screen after a committed write
         // or an org switch (the adapter rejects post-drift reads, so the
         // retry below surfaces the drift error instead of stale data).
-        if (version !== epoch) return consoleFetch(input, init);
-        if (input === "/api/auth/me") return checkSharedMeAuthority(response);
-        return response;
+        if (version !== epoch) {
+          // 버리는 응답은 본문을 닫는다. 읽지 않은 본문은 연결을 열어 둔 채 남는다.
+          void response.body?.cancel().catch(() => undefined);
+          return consoleFetch(input, init);
+        }
+        // 함께 읽는 응답은 본문을 한 번 다 받아 두고 복사본만 나눠 준다. 어느 화면이 복사본을 읽지 않거나 버려도
+        // 네트워크 연결이 열린 채 남지 않는다.
+        const buffered = new Response(NULL_BODY_STATUSES.has(response.status) ? null : await response.arrayBuffer(), {
+          status: response.status,
+          statusText: response.statusText,
+          headers: response.headers,
+        });
+        if (input === "/api/auth/me") return checkSharedMeAuthority(buffered);
+        return buffered;
       })
       .finally(() => {
         window.clearTimeout(timeout);
