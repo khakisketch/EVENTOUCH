@@ -208,7 +208,7 @@
  "0029 none|screen,notice,poll,quiz,qa,draw,photo|{\"type\":\"draw\",\"moduleId\":\"draw1\",\"ready\":true,\"programId\":\"dp2\"}": {
   "error": [
    409,
-   "진행 중인 추첨 프로그램을 선택하세요",
+   "진행 중인 럭키드로우 프로그램을 선택하세요",
    "programId",
    null
   ],
@@ -217,7 +217,7 @@
  "0030 none|screen,notice,poll,quiz,qa,draw,photo|{\"type\":\"draw\",\"moduleId\":\"draw1\",\"ready\":true,\"programId\":\"dp3\"}": {
   "error": [
    409,
-   "진행 중인 추첨 프로그램을 선택하세요",
+   "진행 중인 럭키드로우 프로그램을 선택하세요",
    "programId",
    null
   ],
@@ -1764,7 +1764,7 @@
  "0213 idle|screen,notice,poll,quiz,qa,draw,photo|{\"type\":\"draw\",\"moduleId\":\"draw1\",\"ready\":true,\"programId\":\"dp2\"}": {
   "error": [
    409,
-   "진행 중인 추첨 프로그램을 선택하세요",
+   "진행 중인 럭키드로우 프로그램을 선택하세요",
    "programId",
    null
   ],
@@ -1773,7 +1773,7 @@
  "0214 idle|screen,notice,poll,quiz,qa,draw,photo|{\"type\":\"draw\",\"moduleId\":\"draw1\",\"ready\":true,\"programId\":\"dp3\"}": {
   "error": [
    409,
-   "진행 중인 추첨 프로그램을 선택하세요",
+   "진행 중인 럭키드로우 프로그램을 선택하세요",
    "programId",
    null
   ],
@@ -3310,7 +3310,7 @@
  "0397 hidden|screen,notice,poll,quiz,qa,draw,photo|{\"type\":\"draw\",\"moduleId\":\"draw1\",\"ready\":true,\"programId\":\"dp2\"}": {
   "error": [
    409,
-   "진행 중인 추첨 프로그램을 선택하세요",
+   "진행 중인 럭키드로우 프로그램을 선택하세요",
    "programId",
    null
   ],
@@ -3319,7 +3319,7 @@
  "0398 hidden|screen,notice,poll,quiz,qa,draw,photo|{\"type\":\"draw\",\"moduleId\":\"draw1\",\"ready\":true,\"programId\":\"dp3\"}": {
   "error": [
    409,
-   "진행 중인 추첨 프로그램을 선택하세요",
+   "진행 중인 럭키드로우 프로그램을 선택하세요",
    "programId",
    null
   ],
@@ -4826,7 +4826,7 @@
  "0581 notice|screen,notice,poll,quiz,qa,draw,photo|{\"type\":\"draw\",\"moduleId\":\"draw1\",\"ready\":true,\"programId\":\"dp2\"}": {
   "error": [
    409,
-   "진행 중인 추첨 프로그램을 선택하세요",
+   "진행 중인 럭키드로우 프로그램을 선택하세요",
    "programId",
    null
   ],
@@ -4835,7 +4835,7 @@
  "0582 notice|screen,notice,poll,quiz,qa,draw,photo|{\"type\":\"draw\",\"moduleId\":\"draw1\",\"ready\":true,\"programId\":\"dp3\"}": {
   "error": [
    409,
-   "진행 중인 추첨 프로그램을 선택하세요",
+   "진행 중인 럭키드로우 프로그램을 선택하세요",
    "programId",
    null
   ],
@@ -6382,7 +6382,7 @@
  "0765 drawReady|screen,notice,poll,quiz,qa,draw,photo|{\"type\":\"draw\",\"moduleId\":\"draw1\",\"ready\":true,\"programId\":\"dp2\"}": {
   "error": [
    409,
-   "진행 중인 추첨 프로그램을 선택하세요",
+   "진행 중인 럭키드로우 프로그램을 선택하세요",
    "programId",
    null
   ],
@@ -6391,7 +6391,7 @@
  "0766 drawReady|screen,notice,poll,quiz,qa,draw,photo|{\"type\":\"draw\",\"moduleId\":\"draw1\",\"ready\":true,\"programId\":\"dp3\"}": {
   "error": [
    409,
-   "진행 중인 추첨 프로그램을 선택하세요",
+   "진행 중인 럭키드로우 프로그램을 선택하세요",
    "programId",
    null
   ],
@@ -7938,7 +7938,7 @@
  "0949 drawResult|screen,notice,poll,quiz,qa,draw,photo|{\"type\":\"draw\",\"moduleId\":\"draw1\",\"ready\":true,\"programId\":\"dp2\"}": {
   "error": [
    409,
-   "진행 중인 추첨 프로그램을 선택하세요",
+   "진행 중인 럭키드로우 프로그램을 선택하세요",
    "programId",
    null
   ],
@@ -7947,7 +7947,7 @@
  "0950 drawResult|screen,notice,poll,quiz,qa,draw,photo|{\"type\":\"draw\",\"moduleId\":\"draw1\",\"ready\":true,\"programId\":\"dp3\"}": {
   "error": [
    409,
-   "진행 중인 추첨 프로그램을 선택하세요",
+   "진행 중인 럭키드로우 프로그램을 선택하세요",
    "programId",
    null
   ],

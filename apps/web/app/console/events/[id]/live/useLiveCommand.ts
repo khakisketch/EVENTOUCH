@@ -3,7 +3,7 @@
 // The one command writer for 현장 모드. It sends the same commands, with the
 // same payloads, ids and confirmations, as the operations, programs, draws and
 // rewards screens (display.set, module.status, module.reveal, draw.run,
-// draw.publish, draw.program.run, draw.spin.start, draw.spin.cancel,
+// draw.publish, draw.program.run, draw.spin.start, draw.spin.cancel, draw.reveal.next, draw.reveal.all,
 // reward.fulfill), and keeps their recovery
 // grammar: a response that cannot be confirmed freezes the exact request and id,
 // blocks new writes, and offers 서버 처리 확인 / 같은 요청 다시 시도 / 확인 전
@@ -23,7 +23,7 @@ import {
 import { forgetOperatorReceipt, manageOperatorReceipt, waitForOperatorReceiptIdle } from "../../../../../lib/operator-receipts";
 import { useEventReceipts } from "../../../../../lib/use-event-receipts";
 
-export const LIVE_COMMANDS = ["display.set", "module.status", "module.reveal", "draw.run", "draw.publish", "draw.program.run", "draw.spin.start", "draw.spin.cancel", "reward.fulfill"] as const;
+export const LIVE_COMMANDS = ["display.set", "module.status", "module.reveal", "draw.run", "draw.publish", "draw.program.run", "draw.spin.start", "draw.spin.cancel", "draw.reveal.next", "draw.reveal.all", "reward.fulfill"] as const;
 type LiveCommandName = (typeof LIVE_COMMANDS)[number];
 
 export type LiveAttempt = {
@@ -49,7 +49,9 @@ function confirms(attempt: LiveAttempt, data: unknown): boolean {
     case "display.set": return confirmsOperationsCommand(attempt.command, attempt.payload, data);
     case "draw.program.run": return confirmsDrawRun(attempt.payload, data, attempt.commandId);
     case "draw.spin.start":
-    case "draw.spin.cancel": return confirmsDrawOperation(attempt.command, attempt.payload, data);
+    case "draw.spin.cancel":
+    case "draw.reveal.next":
+    case "draw.reveal.all": return confirmsDrawOperation(attempt.command, attempt.payload, data);
     case "reward.fulfill": {
       const reward = typeof data === "object" && data !== null ? (data as Record<string, unknown>).reward : null;
       const row = typeof reward === "object" && reward !== null ? reward as Record<string, unknown> : null;
@@ -138,7 +140,7 @@ export function useLiveCommand(eventId: string, onApplied: () => void, onStale: 
       if (activeEvent.current !== attempt.eventId) return false;
       if (!response.ok) {
         // A guard that runs after the locked receipt lookup proves nothing was committed.
-        const changed = response.status === 409 && (data?.code === "DRAW_PROGRAM_CHANGED" || data?.code === "REWARD_PARTICIPANT_CHANGED");
+        const changed = response.status === 409 && (data?.code === "DRAW_PROGRAM_CHANGED" || data?.code === "DRAW_REVEAL_CHANGED" || data?.code === "REWARD_PARTICIPANT_CHANGED");
         const uncertain = !changed && (Boolean(retry) || response.status >= 500 || [408, 425, 429].includes(response.status));
         if (uncertain) { hold(attempt); return false; }
         issued.current.delete(fingerprint);

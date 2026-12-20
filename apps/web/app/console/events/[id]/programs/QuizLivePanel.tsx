@@ -7,6 +7,7 @@ import ConsoleConfirm from "../../../console-ui/ConsoleConfirm";
 import ConsoleFeedback from "../../../console-ui/ConsoleFeedback";
 import { lowQuizContrast } from "../../../../../lib/quiz-answer";
 import { useScreensView } from "./use-screens";
+import { useAdvanceKeys } from "./use-advance-keys";
 import styles from "./programs.module.css";
 
 export type QuizLiveState = {
@@ -72,14 +73,6 @@ function nextLabel(live: QuizLiveState, more: number): string {
   if (live.phase === "INTRO") return "첫 문제 보이기";
   if (live.phase === "QUESTION" || live.phase === "CLOSED") return "정답 보이기";
   return isLastQuestion(live, more) ? "마지막 — 퀴즈 끝내기" : "다음 문제";
-}
-
-function typingTarget(target: EventTarget | null, key: string): boolean {
-  const element = target instanceof HTMLElement ? target : null;
-  if (!element) return false;
-  if (element.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(element.tagName)) return true;
-  // A focused button/link already activates itself with Enter or Space: pressing it here would fire twice.
-  return (key === "Enter" || key === " ") && ["BUTTON", "A", "SUMMARY"].includes(element.tagName);
 }
 
 export default function QuizLivePanel({ eventId, quizzes, sets, live, config, responseCounts, locked, screenHref, send, reload }: {
@@ -166,20 +159,7 @@ export default function QuizLivePanel({ eventId, quizzes, sets, live, config, re
     if (live.phase === "REVEAL" && isLastQuestion(live, more)) { setConfirming("end"); return; }
     void run("quiz.live.next", { expectedRevision: revision }, `${nextLabel(live, more)} 단계로 넘겼습니다.`);
   }
-  const advanceRef = useRef(advance);
-  advanceRef.current = advance;
-  useEffect(() => {
-    if (!active) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.repeat || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
-      if (!["ArrowRight", " ", "Spacebar", "PageDown", "Enter"].includes(event.key)) return;
-      if (typingTarget(event.target, event.key) || document.querySelector("dialog[open], [role=dialog]")) return;
-      event.preventDefault();
-      advanceRef.current();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [active]);
+  useAdvanceKeys(active, advance);
 
   const dirtyConfig = draft.menuTitle !== config.menuTitle || draft.textColor !== config.textColor || draft.bgColor !== config.bgColor;
   const lowContrast = lowQuizContrast(draft.textColor, draft.bgColor);

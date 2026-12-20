@@ -80,6 +80,7 @@ export default function DrawEventRow({ event, eventId, featureOn, canRun, screen
           {screenButton && !button.primary ? screenButton : null}
           <ProductLink variant={button.primary ? "primary" : "secondary"} href={stageHref} aria-describedby={id}>{button.label}</ProductLink>
           {screenButton && button.primary ? screenButton : null}
+          {event.key.startsWith("stage:") ? <ProductLink variant="ghost" href={`${base}/live#style=${encodeURIComponent(event.key.slice(6))}`}>화면 꾸미기</ProductLink> : null}
         </div>
         {screenControls}
         <div className={styles.moduleBody}>

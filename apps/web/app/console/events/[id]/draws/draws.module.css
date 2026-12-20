@@ -509,3 +509,12 @@
 .spinHint { margin: 0; color: var(--ink); font-weight: var(--fw-strong); word-break: keep-all; }
 /* 이 추첨이 대형 화면에 떠 있을 때 실제 대형 화면을 그대로 보이는 미리보기. */
 .liveBoard { display: block; width: 1280px; height: 720px; border: 0; background: var(--stage); pointer-events: none; }
+
+/* 한 칸씩 공개 설정: 칸 미리보기 */
+.revealPreview { display: grid; gap: var(--s2); padding: var(--s3); border: 1px solid var(--line); border-radius: var(--r-ctl); }
+.revealPreviewRow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); }
+.revealPreviewName { min-width: 64px; font-size: var(--text-sm); color: var(--muted); word-break: keep-all; }
+.revealPreviewCells { display: inline-flex; gap: var(--s1); }
+.revealPreviewCell { display: grid; min-width: 44px; justify-items: center; padding: var(--s1) var(--s2); border: 1px solid var(--line); border-radius: var(--r-ctl); }
+.revealPreviewCell b { font-size: 1.125rem; font-weight: 800; word-break: keep-all; }
+.revealPreviewCell i { font-size: 0.75rem; font-style: normal; color: var(--muted); }

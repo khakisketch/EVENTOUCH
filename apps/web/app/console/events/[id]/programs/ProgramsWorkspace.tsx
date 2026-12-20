@@ -3060,6 +3060,7 @@ function ModuleCard(props: {
             >
               편집
             </ProductButton>
+            {props.featureOn ? <ProductLink variant="ghost" href={`/console/events/${encodeURIComponent(props.eventId)}/live#style=${encodeURIComponent(module.id)}`}>화면 꾸미기</ProductLink> : null}
             {lockReason ? <span className={styles.lockHint} id={`module-lock-${module.id}`}>{lockReason}</span> : null}
           </div>
         </div>

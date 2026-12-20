@@ -232,6 +232,8 @@ function createFileService(database, { storageDir, fileStorage, env = process.en
       ...(ws.venue && ws.venue.map ? [ws.venue.map.image] : []),
       ...(ws.boothMap && ws.boothMap.published ? [ws.boothMap.published.image] : []),
       ...(ws.drawStyle && ws.drawStyle.bgImage ? [ws.drawStyle.bgImage] : []),
+      // 라이브 화면 꾸미기의 로고·배경 그림(행사 기본과 프로그램별).
+      ...(ws.liveStyle ? [ws.liveStyle.default, ...Object.values(ws.liveStyle.programs || {})].flatMap(style => style ? [style.logo, style.bgImage] : []) : []),
       // Booth stamp images (the projection only carries them while stamps are on).
       ...ws.booths.map(b => b && b.stampImage),
       ...(ws.timetable ? [ws.timetable.image] : [])];
