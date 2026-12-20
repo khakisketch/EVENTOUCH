@@ -151,7 +151,7 @@
  "0021 none|screen,notice,poll,quiz,qa,draw,photo|{\"type\":\"draw\",\"moduleId\":\"draw2\"}": {
   "error": [
    409,
-   "추첨 결과를 먼저 공개하세요",
+   "럭키드로우 결과를 먼저 공개하세요",
    null,
    null
   ],
@@ -1707,7 +1707,7 @@
  "0205 idle|screen,notice,poll,quiz,qa,draw,photo|{\"type\":\"draw\",\"moduleId\":\"draw2\"}": {
   "error": [
    409,
-   "추첨 결과를 먼저 공개하세요",
+   "럭키드로우 결과를 먼저 공개하세요",
    null,
    null
   ],
@@ -3253,7 +3253,7 @@
  "0389 hidden|screen,notice,poll,quiz,qa,draw,photo|{\"type\":\"draw\",\"moduleId\":\"draw2\"}": {
   "error": [
    409,
-   "추첨 결과를 먼저 공개하세요",
+   "럭키드로우 결과를 먼저 공개하세요",
    null,
    null
   ],
@@ -4769,7 +4769,7 @@
  "0573 notice|screen,notice,poll,quiz,qa,draw,photo|{\"type\":\"draw\",\"moduleId\":\"draw2\"}": {
   "error": [
    409,
-   "추첨 결과를 먼저 공개하세요",
+   "럭키드로우 결과를 먼저 공개하세요",
    null,
    null
   ],
@@ -6325,7 +6325,7 @@
  "0757 drawReady|screen,notice,poll,quiz,qa,draw,photo|{\"type\":\"draw\",\"moduleId\":\"draw2\"}": {
   "error": [
    409,
-   "추첨 결과를 먼저 공개하세요",
+   "럭키드로우 결과를 먼저 공개하세요",
    null,
    null
   ],
@@ -7881,7 +7881,7 @@
  "0941 drawResult|screen,notice,poll,quiz,qa,draw,photo|{\"type\":\"draw\",\"moduleId\":\"draw2\"}": {
   "error": [
    409,
-   "추첨 결과를 먼저 공개하세요",
+   "럭키드로우 결과를 먼저 공개하세요",
    null,
    null
   ],

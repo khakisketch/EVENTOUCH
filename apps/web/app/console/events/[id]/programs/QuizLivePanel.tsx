@@ -354,6 +354,7 @@ function QuizSetRow({ set, quizzes, running, disabled, run }: {
         summary={`‘${set.title || "이름 없는 묶음"}’ 묶음을 삭제할까요? 문항은 그대로 남습니다.`}
         confirmLabel="묶음 삭제"
         tone="danger"
+        presentation="dialog"
         busy={disabled}
         onConfirm={() => { setRemoving(false); void run("quiz.set.delete", { id: set.id }, "묶음을 삭제했습니다."); }}
         onCancel={() => setRemoving(false)}
