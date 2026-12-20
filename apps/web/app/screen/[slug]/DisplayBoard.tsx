@@ -1342,9 +1342,11 @@ export default function DisplayBoard({
     // Idle keeps the same footer as a selected board: the venue stays
     // visible while waiting, and the idle→selected switch adds content
     // without shifting the frame.
+    // 대기 화면도 행사 전체 꾸미기(로고·색)를 따른다.
+    const idleLook = resolveLiveStyle(data.liveStyle, { kind: "other", moduleId: null });
     return (
-      <section className={`display-board display-idle ${stageStyles.dark}`}>
-        <p>EVENTOUCH</p>
+      <section className={`display-board display-idle ${stageStyles.dark}`} style={liveStyleIsEmpty(idleLook) ? undefined : (liveStyleCss(idleLook, "other") as React.CSSProperties)} data-cell-shape={idleLook.cellShape || undefined}>
+        {idleLook.logo ? <LiveLogo src={idleLook.logo} /> : <p>EVENTOUCH</p>}
         <h1>{data.name}</h1>
         <p>{dateLabel}</p>
         {stale ? <StaleNotice since={staleLine}>연결 확인 중 · 마지막 화면입니다</StaleNotice> : null}
