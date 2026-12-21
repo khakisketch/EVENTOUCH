@@ -217,6 +217,7 @@ const COMMAND_WRITE_SCOPE = {
   'evidence.photo.add': 'results',
   'evidence.photo.move': 'results',
   'evidence.photo.remove': 'results',
+  'evidence.photo.import': 'results',
   // Compatibility alias: the command dispatcher historically authorized the
   // whole participant executor as 'participants.write'. Callers that still
   // pass the alias get the participants scope; the executors always

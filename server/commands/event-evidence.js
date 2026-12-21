@@ -17,7 +17,9 @@ const COMMANDS = new Set([
   'evidence.photo.add',
   'evidence.photo.move',
   'evidence.photo.remove',
+  'evidence.photo.import',
 ]);
+const IMPORT_MAX = 50;
 
 const EVIDENCE_SECTIONS = Object.freeze({
   SPACE: '공간구성',
@@ -94,6 +96,48 @@ async function addPhoto(ctx, input) {
   return { status: 201, body: { photo: { ...photo }, sectionLabel: EVIDENCE_SECTIONS[section] } };
 }
 
+// 참가자 사진을 사진 보고서로 가져오기. Only APPROVED photos of this event's own wall can be filed; the operator
+// must confirm the report-use permission and the attendee's consent (`consentConfirmed: true`). The record keeps no
+// participant identity (see the header), only which wall photo it came from so a second import is a no-op.
+function importPhotos(ctx, input) {
+  if (input.consentConfirmed !== true) {
+    throw ctx.fail(400, '보고서에 사용할 권한과 참가자의 동의를 확인하세요', 'consentConfirmed');
+  }
+  const section = Object.hasOwn(input, 'section') ? requireSection(ctx, input.section) : 'PARTICIPANT_BOOTH';
+  const ids = [...new Set(list(input.photoIds).map((id) => ctx.clean(id, 120)).filter(Boolean))];
+  if (!ids.length || ids.length > IMPORT_MAX) {
+    throw ctx.fail(400, `가져올 사진을 1~${IMPORT_MAX}장 선택하세요`, 'photoIds');
+  }
+  const wall = list(ctx.workspace.photos);
+  const picked = ids.map((id) => {
+    const photo = wall.find((item) => item && item.id === id);
+    if (!photo) throw ctx.fail(404, '참가자 사진을 찾을 수 없습니다', 'photoIds');
+    if (photo.status !== 'APPROVED') throw ctx.fail(409, '승인한 사진만 보고서로 가져올 수 있습니다', 'photoIds');
+    if (!photo.image || typeof photo.image.fileId !== 'string' || !photo.image.fileId) {
+      throw ctx.fail(409, '이미지가 없는 사진은 가져올 수 없습니다', 'photoIds');
+    }
+    return photo;
+  });
+  const records = evidencePhotos(ctx.workspace);
+  const created = [];
+  const already = [];
+  picked.forEach((photo, index) => {
+    if (records.some((record) => record && record.sourcePhotoId === photo.id)) { already.push(photo.id); return; }
+    const record = {
+      id: `${ctx.commandId}-${index}`,
+      section,
+      image: { ...photo.image },
+      uploadedAt: ctx.now,
+      uploadedBy: String(ctx.actor && ctx.actor.id || ''),
+      source: 'ATTENDEE_PHOTO',
+      sourcePhotoId: photo.id,
+    };
+    created.push(record);
+  });
+  for (const record of created.reverse()) records.unshift(record);
+  return { status: 201, body: { imported: created.length, alreadyImported: already, section, sectionLabel: EVIDENCE_SECTIONS[section], photos: created.map((record) => ({ ...record })) } };
+}
+
 function movePhoto(ctx, input) {
   const section = requireSection(ctx, input.section);
   const record = findRecord(ctx, input.id);
@@ -117,6 +161,7 @@ async function apply(ctx) {
     case 'evidence.photo.add': return addPhoto(ctx, ctx.input);
     case 'evidence.photo.move': return movePhoto(ctx, ctx.input);
     case 'evidence.photo.remove': return removePhoto(ctx, ctx.input);
+    case 'evidence.photo.import': return importPhotos(ctx, ctx.input);
     default: throw ctx.fail(400, '지원하지 않는 증빙 사진 작업입니다', 'command');
   }
 }
