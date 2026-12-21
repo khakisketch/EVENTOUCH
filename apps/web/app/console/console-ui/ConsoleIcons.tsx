@@ -319,3 +319,64 @@ export function SlidersIcon({ className }: IconProps) {
     </svg>
   );
 }
+
+/** The collapse control of the top bar: a window with its side panel (codex mockup 2026-12-21). */
+export function SidePanelIcon({ className }: IconProps) {
+  return (
+    <svg className={baseClass(className)} aria-hidden="true" focusable="false" viewBox="0 0 24 24">
+      <rect x="3.500" y="4.500" width="17" height="15" rx="2.500" />
+      <path d="M9.500 4.500v15" />
+    </svg>
+  );
+}
+
+/** A dot with two arcs each side: the "진행 중" (on air) chip. */
+export function BroadcastIcon({ className }: IconProps) {
+  return (
+    <svg className={baseClass(className)} aria-hidden="true" focusable="false" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="1.800" />
+      <path d="M8.600 8.600a4.800 4.800 0 0 0 0 6.800M15.400 8.600a4.800 4.800 0 0 1 0 6.800M5.800 5.800a8.800 8.800 0 0 0 0 12.400M18.200 5.800a8.800 8.800 0 0 1 0 12.400" />
+    </svg>
+  );
+}
+
+/** A circle holding a question mark: 도움말. */
+export function HelpCircleIcon({ className }: IconProps) {
+  return (
+    <svg className={baseClass(className)} aria-hidden="true" focusable="false" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="8.500" />
+      <path d="M9.800 9.600a2.300 2.300 0 1 1 3.400 2c-.8.500-1.200 1-1.200 1.800M12 16.600v.1" />
+    </svg>
+  );
+}
+
+/** A phone: the participant page. */
+export function PhoneIcon({ className }: IconProps) {
+  return (
+    <svg className={baseClass(className)} aria-hidden="true" focusable="false" viewBox="0 0 24 24">
+      <rect x="7" y="3" width="10" height="18" rx="2.200" />
+      <path d="M11 18h2" />
+    </svg>
+  );
+}
+
+/** The EVENTOUCH mark: three slanted bars, the rail logo (codex mockup). */
+export function BrandMarkIcon({ className }: IconProps) {
+  return (
+    <svg className={baseClass(className)} aria-hidden="true" focusable="false" viewBox="0 0 32 24">
+      <path d="M9 1h22l-3.400 6H5.600z" fill="currentColor" stroke="none" />
+      <path d="M4 9h22l-3.400 6H.6z" fill="currentColor" stroke="none" opacity=".85" />
+      <path d="M0 17h18l-3.400 6H-3.400z" fill="currentColor" stroke="none" opacity=".7" transform="translate(4 0)" />
+    </svg>
+  );
+}
+
+/** A counter-clockwise arrow around a clock hand: 발송 내역 / 전체 기록. */
+export function HistoryIcon({ className }: IconProps) {
+  return (
+    <svg className={baseClass(className)} aria-hidden="true" focusable="false" viewBox="0 0 24 24">
+      <path d="M4 12a8 8 0 1 0 2.600-5.900M4 4.500V9h4.500" />
+      <path d="M12 8v4.200l2.800 1.800" />
+    </svg>
+  );
+}

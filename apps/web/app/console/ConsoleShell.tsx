@@ -12,9 +12,9 @@ import { usePathname, useRouter } from "next/navigation";
 import { loginHrefForLocation } from "../auth-redirect";
 import { CONSOLE_PAGES, EVENT_MENU_GROUPS, consolePageHref, eventMenuShortcuts, isMenuPageVisible, matchesEventMenu, railLabel, railPageFor, resolveConsolePage, sectionOf, visibleSectionPages, type ConsolePageId, type EventMenuGroup } from "./console-navigation";
 import { MENU_ICONS, SECTION_ICONS } from "./menu-icons";
-import SectionTabs from "./console-ui/SectionTabs";
+import SectionTabs, { SectionTabsContext } from "./console-ui/SectionTabs";
 import barStyles from "./console-ui/console-eventbar.module.css";
-import { BackIcon, BarsIcon, ExternalLinkIcon, SearchIcon } from "./console-ui/ConsoleIcons";
+import { BackIcon, BarsIcon, BrandMarkIcon, BroadcastIcon, ExternalLinkIcon, HelpCircleIcon, MonitorIcon, PhoneIcon, SearchIcon, SidePanelIcon } from "./console-ui/ConsoleIcons";
 import { ConsoleViewContext } from "./console-ui/ConsoleViewSwitch";
 import EventMenuSearch from "./console-ui/EventMenuSearch";
 import EventSwitcher from "./console-ui/EventSwitcher";
@@ -37,6 +37,8 @@ type ShellData = {
   userName: string;
   role: string;
   roleLabel: string;
+  /** The viewer's role in the current event (the rail's user block names it, as the mockup does): 행사 관리자 / 행사 담당자 / 현장 스태프. */
+  eventRoleLabel: string;
   canSeeEvents: boolean;
   canSeeClients: boolean;
   canManageTeam: boolean;
@@ -360,12 +362,21 @@ function ConsoleShellFrame({ children }: { children: React.ReactNode }) {
               ? "조직 소유자"
               : "운영자";
 
+        const currentMembership = memberships.find((item) => item.accountId === userId && item.eventId === eventId);
+        const membershipWrite = Array.isArray(currentMembership?.write) ? currentMembership.write : null;
+        const eventRoleLabel = role === "STAFF"
+          ? "현장 스태프"
+          : role === "MANAGER" && membershipWrite && !membershipWrite.includes("all")
+            ? "행사 담당자"
+            : "행사 관리자";
+
         if (!cancelled) {
           setShellError(false);
           setShellData({
             userName: workingContext.userName.trim() || "운영자",
             role,
             roleLabel,
+            eventRoleLabel,
             canSeeEvents:
               isOrganizationOwner || role === "MANAGER" ||
               orgPermissions.includes("events.view") || orgPermissions.includes("events.all"),
@@ -1319,24 +1330,41 @@ function ConsoleShellFrame({ children }: { children: React.ReactNode }) {
     const stage = barStage(eventMeta?.stage ?? "");
     const slug = eventMeta?.slug;
     const isPublic = ["READY", "LIVE", "ENDED"].includes(eventMeta?.stage ?? "");
+    const screenOn = eventFeatures.includes("screen");
+    const screenOff = Boolean(shellData) && !screenOn;
     const reason = eventMeta?.stage === "ARCHIVED" ? "보관된 행사의 참가자 페이지는 열 수 없습니다." : "행사 준비를 마친 뒤 열 수 있습니다.";
     return (
       <header className={barStyles.bar} aria-label="행사 정보" data-event-bar="">
         <ProductButton type="button" variant="ghost" className={barStyles.toggle} aria-label={railCollapsed ? "사이드 메뉴 펼치기" : "사이드 메뉴 접기"}
-          aria-expanded={!railCollapsed} aria-controls="console-rail-nav" icon={<BarsIcon />} onClick={() => toggleRail()} />
+          aria-expanded={!railCollapsed} aria-controls="console-rail-nav" icon={<SidePanelIcon />} onClick={() => toggleRail()} />
         <EventSwitcher eventId={eventId} pageId={currentPageId ?? "overview"} variant="bar" pending={switcherPending} resetKey={pathname}>
           <span className={barStyles.name} title={shellData?.currentEventName ?? undefined}>{shellData?.currentEventName}</span>
         </EventSwitcher>
-        <span className={barStyles.chip} data-tone={stage.tone}><span className={barStyles.dot} aria-hidden="true" />{stage.label}</span>
+        <span className={barStyles.chip} data-tone={stage.tone}>
+          {stage.tone === "live" ? <BroadcastIcon className={barStyles.chipIcon} /> : <span className={barStyles.dot} aria-hidden="true" />}{stage.label}
+        </span>
         <span className={barStyles.spacer} />
         <div className={barStyles.tools}>
-          <Link className={barStyles.tool} href="/help" target="_blank" rel="noopener noreferrer">도움말<span className="sr-only"> (새 탭)</span></Link>
+          <Link className={barStyles.tool} href="/help" target="_blank" rel="noopener noreferrer"><HelpCircleIcon />도움말<span className="sr-only"> (새 탭)</span></Link>
+          <span className={barStyles.divider} aria-hidden="true" />
+          {/* 2026-12-21 (A): 「참가자 화면 보기」「대형 화면 보기」 moved here from every page header; the page header keeps only its own action. */}
+          {screenOn ? (
+            <button type="button" className={barStyles.tool} aria-haspopup="dialog" data-event-screen-open=""
+              onClick={() => window.dispatchEvent(new CustomEvent("eventouch:open-screen-control", { detail: { eventId } }))}>
+              <MonitorIcon />대형 화면 보기
+            </button>
+          ) : screenOff ? (
+            <Link className={barStyles.tool} href={`/console/events/${encodeURIComponent(eventId)}/settings#settings-features`}
+              title="행사 설정 › 운영 기능에서 「행사장 출력」을 켜면 대형 화면을 쓸 수 있습니다.">
+              <MonitorIcon />대형 화면 켜기
+            </Link>
+          ) : null}
           {slug && isPublic ? (
             <Link className={barStyles.tool} href={`/event/${encodeURIComponent(slug)}`} target="_blank" rel="noopener noreferrer">
-              참가자 페이지 열기<ExternalLinkIcon /><span className="sr-only"> (새 탭)</span>
+              <PhoneIcon />참가자 페이지 열기<ExternalLinkIcon /><span className="sr-only"> (새 탭)</span>
             </Link>
           ) : slug ? (
-            <button type="button" className={`${barStyles.tool}`} aria-disabled="true" title={reason}>참가자 페이지 열기<span className="sr-only">. {reason}</span></button>
+            <button type="button" className={`${barStyles.tool}`} aria-disabled="true" title={reason}><PhoneIcon />참가자 페이지 열기<span className="sr-only">. {reason}</span></button>
           ) : null}
         </div>
       </header>
@@ -1552,7 +1580,7 @@ function ConsoleShellFrame({ children }: { children: React.ReactNode }) {
         ) : null}
         <div className="console-brand-row">
           <Link className="console-brand" href="/console">
-            <span className="console-wordmark">EVENTOUCH</span>
+            <span className="console-wordmark"><BrandMarkIcon className="console-brand-mark" />EVENTOUCH</span>
             <NavLinkPending edge />
           </Link>
           {showCurrentEvent && !railCollapsed ? (
@@ -1574,7 +1602,7 @@ function ConsoleShellFrame({ children }: { children: React.ReactNode }) {
           ref={mobileOperatorTriggerRef}
           type="button"
           className="operator-block operator-menu-trigger operator-mobile-trigger"
-          aria-label={`계정 메뉴, ${userName}, ${shellData?.roleLabel ?? "역할 확인 중"}`}
+          aria-label={`계정 메뉴, ${userName}, ${isEventPath ? shellData?.eventRoleLabel : shellData?.roleLabel ?? "역할 확인 중"}`}
           aria-haspopup="dialog"
           aria-expanded={operatorMenuOpen}
           aria-controls="operator-menu"
@@ -1606,7 +1634,7 @@ function ConsoleShellFrame({ children }: { children: React.ReactNode }) {
           >
             <span className="operator-identity">
               <strong>{userName}</strong>{" "}
-              <small>{shellData?.roleLabel ?? "역할 확인 중"} · {organization.context?.organizationName ?? "조직"}</small>
+              <small>{isEventPath ? shellData?.eventRoleLabel ?? "역할 확인 중" : `${shellData?.roleLabel ?? "역할 확인 중"} · ${organization.context?.organizationName ?? "조직"}`}</small>
             </span>
           </ProductButton>
         </div>
@@ -1652,11 +1680,10 @@ function ConsoleShellFrame({ children }: { children: React.ReactNode }) {
           ) : null}
           <fieldset disabled={organization.changed} className={freshnessStyles.contextLock}>
             <legend className="sr-only">{organization.context.organizationName} 작업 화면{organization.changed ? " · 작업 중인 조직이 바뀌어 잠김" : ""}</legend>
-            <ConsoleViewContext.Provider value={viewContext}>
+            <ConsoleViewContext.Provider value={viewContext}><SectionTabsContext.Provider value={renderSectionTabs()}>
               {showCurrentEvent && eventId && eventFeatures.includes("screen") && !organization.changed ? <EventScreenControl key={`${organization.context.organizationId}:${eventId}`} eventId={eventId} canDisplay={Boolean(shellData?.canDisplay && eventMeta?.stage !== "ARCHIVED")} canScreenPolicy={Boolean(shellData?.canScreenPolicy && eventMeta?.stage !== "ARCHIVED")} broadcastBar={currentSection?.id === "live"} eventEnded={eventMeta?.stage === "ENDED"} /> : null}
-              {renderSectionTabs()}
               <div key={`${eventId ?? "organization"}:${pageRevision}`} className="console-route-content" inert={leaving} aria-busy={leaving || undefined}>{children}</div>
-            </ConsoleViewContext.Provider>
+            </SectionTabsContext.Provider></ConsoleViewContext.Provider>
           </fieldset>
           </>}
         </main>

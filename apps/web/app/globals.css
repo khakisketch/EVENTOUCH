@@ -1244,12 +1244,21 @@ a.pill:hover {
 }
 
 .console-wordmark {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
   color: var(--nav-text);
   font-family: var(--display-font);
   font-size: 20px;
   font-weight: 800;
   letter-spacing: -0.035em;
   line-height: 1.15;
+}
+
+svg.console-brand-mark {
+  width: 32px;
+  height: 24px;
+  color: var(--brand);
 }
 
 .console-tagline {

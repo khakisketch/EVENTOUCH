@@ -6,6 +6,7 @@
  * of plain links (the console draft guard still asks before an unsaved screen is left); the current tab is `aria-current="page"`.
  * On a phone the row scrolls sideways inside itself (never the page) and every tab is at least 44px tall.
  */
+import { createContext, useContext, type ReactNode } from "react";
 import Link from "../../ui/ProductLink";
 import NavLinkPending from "../NavLinkPending";
 import styles from "./section-tabs.module.css";
@@ -30,4 +31,14 @@ export default function SectionTabs({ label, tabs, currentPageId }: { label: str
       </ul>
     </nav>
   );
+}
+
+/**
+ * The shell owns the tab row's data, the page header owns its place (2026-12-21 A, codex mockup: the row sits UNDER the title and
+ * its one description line, not above them). The shell puts the finished row in this context; ConsolePage draws it right below the header.
+ */
+export const SectionTabsContext = createContext<ReactNode>(null);
+
+export function SectionTabsSlot() {
+  return <>{useContext(SectionTabsContext)}</>;
 }
