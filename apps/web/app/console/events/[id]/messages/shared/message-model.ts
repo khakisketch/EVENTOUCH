@@ -118,6 +118,8 @@ type CampaignDraft = {
   smsFallback: boolean;
   imageFileId: string;
   imageName: string;
+  /** 캠페인 변수 칸(프로그램 이름·시간·장소): 문구가 쓰는 칸만 서버로 보낸다. */
+  variables?: Record<string, string>;
 };
 type CommandResult = Record<string, unknown>;
 type ServerError = { message: string; field: string | null; index?: number };

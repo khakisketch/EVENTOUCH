@@ -1517,3 +1517,34 @@ button.quietAction:disabled { color: var(--muted); }
 .templateList { border: 1px solid var(--line); border-radius: var(--r-card); overflow: hidden; }
 .templateList .templateRow { padding-inline: var(--s4); min-height: 56px; }
 .templateList .templateRow:last-child { border-bottom: 0; }
+
+/* 2026-12-21 (A, codex 03): 작성 화면은 한 단계씩, 수신 화면 미리보기는 회색 판 안의 휴대폰, 알림톡은 노란 머리 + 흰 말풍선. */
+.composeSectionBlock[hidden] { display: none; }
+.orderList li { gap: var(--s2); }
+.orderStep { display: inline-flex; align-items: center; gap: var(--s2); min-height: 44px; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; font-weight: var(--fw-strong); cursor: pointer; }
+.orderStep:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.orderArrow { margin-left: var(--s3); color: var(--muted); font-weight: 400; }
+.previewPane { padding: var(--s4); border-radius: var(--r-card); background: var(--surface-muted); }
+.previewHead { justify-content: center; }
+.previewHead h3 { font-size: var(--text-md); }
+.phone { border-color: var(--ink); background: var(--surface-sunken); }
+.phone[data-channel="ALIMTALK"] { background: #b9cde3; }
+.phone[data-channel="ALIMTALK"] .thread { padding-top: var(--s2); }
+.phone[data-channel="ALIMTALK"] .kakaoBubble { background: var(--paper); border: 0; }
+.previewNote { margin: 0; color: var(--muted); font-size: var(--text-sm); text-align: center; word-break: keep-all; }
+.approvedBody { display: grid; gap: var(--s2); }
+.approvedHead { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); }
+.approvedTitle { margin: 0; font-size: var(--text-md); font-weight: var(--fw-strong); }
+.approvedChip { display: inline-flex; align-items: center; gap: var(--s1); padding: 4px var(--s3); border-radius: var(--r-pill); background: var(--success-soft); color: var(--success); font-size: var(--small); font-weight: var(--fw-strong); white-space: nowrap; }
+.approvedChip svg { width: 16px; height: 16px; }
+.approvedText { margin: 0; padding: var(--s4); border-radius: var(--r-card); background: var(--surface-muted); color: var(--ink); line-height: var(--lh-body); white-space: pre-wrap; overflow-wrap: anywhere; word-break: keep-all; }
+.approvedVar { padding: 0 2px; background: transparent; color: var(--brand-text); font-weight: var(--fw-strong); }
+.variableFields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s3) var(--s4); margin-top: var(--s4); }
+.variableField { display: grid; gap: var(--s1); min-width: 0; font-weight: var(--fw-strong); }
+.variableField:first-child { grid-column: 1 / -1; }
+.variableField input { min-height: 48px; padding: 0 var(--s3); border: 1px solid var(--line-strong); border-radius: var(--r-ctl); background: var(--paper); color: var(--ink); font: inherit; font-weight: 400; }
+.variableField input:focus-visible { outline: 3px solid var(--focus); outline-offset: 1px; }
+.variableFields > p { grid-column: 1 / -1; margin: 0; }
+@media (max-width: 768px) {
+  .variableFields { grid-template-columns: minmax(0, 1fr); }
+}
