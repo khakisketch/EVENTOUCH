@@ -33,6 +33,8 @@ export type ReportSlideProps = {
   failedImages?: Record<string, true>;
   /** Edit mode only: selection, drag and keyboard handlers of the editor. */
   interaction?: ElementInteraction;
+  /** Template previews: show empty photo frames as placeholders (never in print). */
+  showEmptyFrames?: boolean;
 };
 
 /** Scales the fixed logical canvas to the width of its container (print overrides --s in CSS). */
@@ -98,9 +100,9 @@ function useOverflow(active: boolean, deps: unknown[]) {
   return { outer, inner, over };
 }
 
-function ElementView({ element, pageNumber, mode, imageUrls, failedImages, interaction }: {
+function ElementView({ element, pageNumber, mode, imageUrls, failedImages, interaction, showEmptyFrames }: {
   element: ReportElement; pageNumber: number; mode: SlideMode; imageUrls: SlideImageUrls;
-  failedImages?: Record<string, true>; interaction?: ElementInteraction;
+  failedImages?: Record<string, true>; interaction?: ElementInteraction; showEmptyFrames?: boolean;
 }) {
   const edit = mode === "edit" && Boolean(interaction);
   const selected = edit && interaction?.selectedId === element.id;
@@ -113,7 +115,7 @@ function ElementView({ element, pageNumber, mode, imageUrls, failedImages, inter
   // Print and preview skip what has nothing to show: an empty text, a photo frame without a photo.
   if (!edit) {
     if (element.kind === "text" && !text && !element.style?.fill && !element.style?.line) return null;
-    if (element.kind === "image" && !url && !ref) return null;
+    if (element.kind === "image" && !url && !ref && !showEmptyFrames) return null;
   }
 
   let body: ReactNode = null;
@@ -122,7 +124,7 @@ function ElementView({ element, pageNumber, mode, imageUrls, failedImages, inter
   } else if (element.kind === "image") {
     body = url
       // eslint-disable-next-line @next/next/no-img-element
-      ? <img src={url} alt={element.label || ref?.name || (element.asset ? "MAI Partners" : "슬라이드 이미지")} data-fit={element.fit ?? "cover"} data-asset={element.asset ? 1 : undefined} draggable={false} />
+      ? <img src={url} alt={element.alt || element.label || ref?.name || (element.asset ? "MAI Partners" : "슬라이드 이미지")} data-fit={element.fit ?? "cover"} data-asset={element.asset ? 1 : undefined} draggable={false} />
       : <div className={styles.placeholder}>{ref ? (failed ? "이미지를 불러오지 못했습니다" : "이미지를 불러오는 중") : (element.label ?? "사진 넣기")}</div>;
   }
 
@@ -161,13 +163,13 @@ function ElementView({ element, pageNumber, mode, imageUrls, failedImages, inter
   );
 }
 
-export default function ReportSlide({ slide, pageNumber, mode, imageUrls, failedImages, interaction }: ReportSlideProps) {
+export default function ReportSlide({ slide, pageNumber, mode, imageUrls, failedImages, interaction, showEmptyFrames }: ReportSlideProps) {
   const elements = ordered(slide);
   return (
     <div className={styles.slide} data-mode={mode} data-kind={slide.kind} style={{ background: slide.background ?? "#FFFFFF" }}>
       {elements.map((element) => (
         <ElementView key={element.id} element={element} pageNumber={pageNumber} mode={mode} imageUrls={imageUrls}
-          failedImages={failedImages} interaction={interaction} />
+          failedImages={failedImages} interaction={interaction} showEmptyFrames={showEmptyFrames} />
       ))}
     </div>
   );

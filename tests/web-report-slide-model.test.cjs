@@ -247,3 +247,28 @@ test('element labels name the kind and the start of the text', () => {
   assert.equal(model.elementLabel({ kind: 'image', asset: 'mai-orange' }), '사진: MAI 로고');
   assert.equal(model.elementLabel({ kind: 'shape', shape: 'ellipse' }), '도형: 원');
 });
+
+// 2026-12-21 owner: 시안 08 슬라이드 추가 틀 6종 — 사진과 글·사진 한 장·사진 두 장·마무리 (+ 빈 슬라이드·표지).
+test('the add-slide dialog offers six templates and the four photo/closing ones lay out inside the slide', () => {
+  assert.deepEqual([...catalogue.ADD_KINDS], ['blank', 'photoText', 'photoOne', 'photoTwo', 'cover', 'closing']);
+  for (const kind of catalogue.ADD_KINDS) assert.ok(catalogue.KINDS[kind], kind);
+  const frames = { photoText: 1, photoOne: 1, photoTwo: 2, closing: 0 };
+  for (const ratio of ['16:9', '4:3']) {
+    for (const [kind, photos] of Object.entries(frames)) {
+      const slide = layout.buildDefaultSlide(kind, SNAPSHOT, { id: `n-${kind}`, ratio });
+      assert.equal(slide.kind, kind);
+      assert.equal(slide.elements.filter((element) => element.kind === 'image').length, photos, `${kind} ${ratio}`);
+      assert.ok(slide.elements.every((element) => element.x >= 0 && element.y >= 0 && element.x + element.w <= 100.01 && element.y + element.h <= 100.01), `${kind} ${ratio} stays inside`);
+      assert.ok(slide.elements.length <= catalogue.MAX_ELEMENTS);
+    }
+  }
+  assert.equal(layout.buildDefaultSlide('closing', SNAPSHOT, { id: 'c', ratio: '16:9' }).background, '#E76D26');
+});
+
+test('adding a template slide inserts it after the current one and ids stay unique', () => {
+  const start = deck();
+  const result = model.addTemplateSlide(start, 2, 'photoTwo', SNAPSHOT, { ratio: '16:9' });
+  assert.equal(result.index, 3);
+  assert.equal(result.slides[3].kind, 'photoTwo');
+  assert.equal(new Set(result.slides.map((slide) => slide.id)).size, result.slides.length);
+});

@@ -134,10 +134,10 @@ test('the rail holds 결과 분석 (always live) above 실행 (actions for the o
   assert.match(css, /^\.actionBox \{/mu);
 });
 
-test('실행 offers 미리보기 and PDF 다운로드, keeps the data file and the close handoff, and has no A4/16:9 view toggle', () => {
+test('실행 offers 미리보기 and PDF 저장, keeps the data file and the close handoff, and has no A4/16:9 view toggle', () => {
   assert.doesNotMatch(workspace, /printLayout|aria-pressed=\{printLayout/u);
   assert.match(workspace, /className=\{styles\.exportGroup\}/u);
-  assert.match(workspace, /openSlides\(detail, true\)\}>PDF 다운로드/u);
+  assert.match(workspace, /openSlides\(detail, true\)\}>PDF 저장/u);
   assert.match(workspace, /openSlides\(detail, false, true\)\}>화면으로 열기/u); // 2026-12-21 owner: 사진 보고서를 codex 시안대로
   assert.match(workspace, /원본 데이터 파일 저장/u, 'the data-file export keeps a plain-language label (no JSON jargon)');
   assert.match(workspace, /className=\{styles\.closeBack\}/u);
@@ -182,7 +182,7 @@ test('PDF output is the full-screen slide view of one report: @page by ratio, on
 
 
 test('empty photo frames are left out of the output; every element can be dragged, resized, added and deleted (2026-12-21 owner: 보고서 전체 자유 편집)', () => {
-  assert.match(slideComponent, /element\.kind === "image" && !url && !ref\) return null;/u, 'preview and PDF skip a photo frame without a photo');
+  assert.match(slideComponent, /element\.kind === "image" && !url && !ref && !showEmptyFrames\) return null;/u, 'preview and PDF skip a photo frame without a photo');
   assert.match(slideLayout, /function gridFor\(count\)/u, 'the default arrangement keeps the planning-PDF grid rules');
   assert.match(slideCss, /1px solid var\(--gray\)/u, 'images carry the 1px gray outline');
   assert.match(editor, /onPointerDown/u, 'elements are dragged and resized');
@@ -242,3 +242,14 @@ test('the 총평 table mirrors the 행사 프로그램 및 진행 slides and the
   assert.match(slideLayout, /reviewTargets\(slides\)/u);
 });
 
+
+// 2026-12-21 owner: 사진 보고서 시안 09 — 전체 화면 편집, 예시 복원(확인 필수), 저장됨 칩, 보기 화면 넘김 줄, 4:3 선택.
+test('the slide editor has full-screen editing, a confirmed deck restore, a saved chip and the view-mode pager', () => {
+  assert.match(workspace, /data-focus=\{focusEdit && inlineEdit \? "true" : undefined\}/u, 'full-screen edit reuses the inline editor and its guards');
+  assert.match(workspace, /draftDirty \? "저장 전" : "✓ 저장됨"/u);
+  assert.match(workspace, /disabled=\{draftDirty \|\| busy\}[\s\S]*?>닫기<\/ProductButton>/u, 'leaving full screen is blocked while unsaved');
+  assert.match(editor, /function restoreDeck\(\)/u);
+  assert.match(editor, /<ConsoleConfirm tone="danger" summary="슬라이드 전체를 처음 16장으로/u, 'restore asks first and is undoable');
+  assert.match(editor, /aria-label="슬라이드 넘기기"/u);
+  assert.match(editor, /가로형 16:9[\s\S]*표준형 4:3/u);
+});

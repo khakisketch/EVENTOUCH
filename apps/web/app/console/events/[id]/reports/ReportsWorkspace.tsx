@@ -16,7 +16,7 @@ import ConsoleFormActions from "../../../console-ui/ConsoleFormActions";
 import ConsoleConfirm from "../../../console-ui/ConsoleConfirm";
 import ConsoleSectionNav, { requestConsoleTask } from "../../../console-ui/ConsoleSectionNav";
 import { nextCountTabKey } from "../../../console-ui/CountTabs";
-import { ArrowRightIcon, BackIcon, DocumentIcon, PencilIcon, PlusIcon, PrinterIcon } from "../../../console-ui/ConsoleIcons";
+import { ArrowRightIcon, BackIcon, DocumentIcon, DownloadIcon, PencilIcon, PlusIcon, PrinterIcon, XIcon } from "../../../console-ui/ConsoleIcons";
 import { formatConsoleEventMeta } from "../../../console-ui/ConsolePageHeader";
 import ConsoleSection from "../../../console-ui/ConsoleSection";
 import ConsoleRefreshButton from "../../../console-ui/ConsoleRefreshButton";
@@ -291,6 +291,10 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
   const [mobileReportView, setMobileReportView] = useState<"preview" | "settings">("preview");
   const inlineEdit = createOpen && editReport !== null;
   const [saveSlot, setSaveSlot] = useState<HTMLElement | null>(null);
+  // 2026-12-21 owner: 시안 09 — 콘솔 메뉴 없이 슬라이드만 보이는 전체 화면 편집. 같은 편집·저장·이동 가드 흐름을 그대로 쓴다.
+  const [focusEdit, setFocusEdit] = useState(false);
+  const [restoreSlotEl, setRestoreSlotEl] = useState<HTMLElement | null>(null);
+  const [activeSlide, setActiveSlide] = useState(0);
   const creatingReport = createOpen && editReport === null;
   const draftDirty = Boolean(createOpen && draftPreview?.id === (creatingReport ? null : detailId) && draftPreview.dirty);
   const inlineSelectionRef = useRef({ id: detailId, locked: false });
@@ -647,6 +651,10 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
     document.getElementById(`report-tab-${next}`)?.focus();
   }
 
+  useEffect(() => {
+    if (focusEdit && !inlineEdit) setFocusEdit(false);
+  }, [focusEdit, inlineEdit]);
+
   function openReportEdit(report: Report) {
     if (createOpen || writeLocked) return;
     setDraftPreview(null);
@@ -952,8 +960,8 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
   }
 
   // 2026-12-21 owner: 사진 보고서를 codex 시안대로 — 「화면으로 열기」는 새 탭에서 한 장씩 넘기는 발표 모드(?present=1).
-  function openSlides(report: Report, print: boolean, present = false) {
-    const url = `/console/events/${encodeURIComponent(eventId)}/reports/${encodeURIComponent(report.id)}/slides${print ? "?print=1" : present ? "?present=1" : ""}`;
+  function openSlides(report: Report, print: boolean, present = false, file = false) {
+    const url = `/console/events/${encodeURIComponent(eventId)}/reports/${encodeURIComponent(report.id)}/slides${print ? "?print=1" : present ? "?present=1" : file ? "?file=1" : ""}${present && activeSlide > 0 ? `&slide=${activeSlide + 1}` : ""}`;
     window.open(url, "_blank", "noopener");
   }
 
@@ -1100,9 +1108,10 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
       titleAddon={activeSection === "reports-list" && !state.archived && !draftDirty && !busy ? <ProductLink variant="ghost" href={eventCloseHref(eventId, closeReportId)} onNavigate={() => requestConsoleTask("event-close", true)}>행사 {state.stage === "ENDED" ? "보관 확인" : "마감 확인"}</ProductLink> : <span aria-hidden="true" />}
       headerActions={activeSection === "reports-list" ? <>
         {detail && !draftDirty && !publishIntent && !successorId ? <>
-          <ProductButton type="button" variant="ghost" icon={<PrinterIcon />} disabled={busy || refreshing} onClick={() => openSlides(detail, true)}>PDF 다운로드</ProductButton>
+          <ProductButton type="button" variant="ghost" icon={<PrinterIcon />} disabled={busy || refreshing} onClick={() => openSlides(detail, true)}>PDF 저장</ProductButton>
+          <ProductButton type="button" variant="ghost" icon={<DownloadIcon />} disabled={busy || refreshing} onClick={() => openSlides(detail, false, false, true)}>파일로 저장</ProductButton>
           <ProductButton type="button" variant="ghost" icon={<DocumentIcon />} disabled={busy || refreshing} onClick={() => openSlides(detail, false, true)}>화면으로 열기</ProductButton>
-          {detail.status === "DRAFT" && !inlineEdit ? <ProductButton type="button" variant="primary" icon={<PencilIcon />} disabled={writeLocked} onClick={() => openReportEdit(detail)}>내용 편집</ProductButton> : null}
+          {detail.status === "DRAFT" && !inlineEdit ? <ProductButton type="button" variant="primary" icon={<PencilIcon />} disabled={writeLocked} onClick={() => { openReportEdit(detail); setFocusEdit(true); }}>슬라이드 편집</ProductButton> : null}
         </> : null}
       </> : null}
       feedback={
@@ -1195,17 +1204,26 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
           <div className={styles.deskColumn}>
             {detail ? (
               <>
-                <div className={styles.slideDesk} id="report-detail">
+                <div className={styles.slideDesk} id="report-detail" data-focus={focusEdit && inlineEdit ? "true" : undefined}
+                  role={focusEdit && inlineEdit ? "region" : undefined} aria-label={focusEdit && inlineEdit ? "슬라이드 편집 화면" : undefined}>
                   {/* 2026-12-21 owner: 사진 보고서를 codex 시안대로 — 편집기 위 한 줄: 제목 · 버전/상태 칩 · 저장(편집 중)·설정. */}
                   <div className={styles.reportBar} data-report-bar>
+                    {focusEdit && inlineEdit ? <span ref={setRestoreSlotEl} className={styles.restoreSlot} data-restore-slot /> : null}
                     <h3 className={styles.reportBarTitle}>{detail.title}</h3>
+                    {inlineEdit && editReport?.id === detail.id ? (
+                      <p className={`${styles.help} ${styles.coverStatus}`} data-status={draftDirty ? "draft" : "published"} role="status">{draftDirty ? "저장 전" : "✓ 저장됨"}</p>
+                    ) : null}
                     <p className={`${styles.help} ${styles.coverStatus}`} data-status={detail.status === "PUBLISHED" ? "published" : "draft"}>버전 {detail.version} · {detail.status === "PUBLISHED" ? `공유 완료 기록 · 편집 잠김${detail.publishedAt ? ` · ${capturedLabel(detail.publishedAt)}` : ""}` : "초안"}</p>
                     {capturedLabel(detail.snapshot?.capturedAt) ? (
                       <p className={`${styles.help} ${styles.coverStamp}`}>집계 기준 {capturedLabel(detail.snapshot?.capturedAt)}</p>
                     ) : null}
                     <span className={styles.reportBarEnd}>
-                      <ProductButton type="button" variant="ghost" onClick={() => document.getElementById("report-settings")?.scrollIntoView({ behavior: "smooth", block: "start" })}>보고서 설정</ProductButton>
+                      {focusEdit && inlineEdit ? <>
+                        <ProductButton type="button" variant="ghost" icon={<DownloadIcon />} disabled={busy || draftDirty} title={draftDirty ? "저장한 뒤에 파일로 저장할 수 있습니다" : undefined} onClick={() => openSlides(detail, false, false, true)}>파일로 저장</ProductButton>
+                        <ProductButton type="button" variant="ghost" icon={<DocumentIcon />} disabled={busy || draftDirty} title={draftDirty ? "저장한 뒤에 화면으로 열 수 있습니다" : undefined} onClick={() => openSlides(detail, false, true)}>화면으로 열기</ProductButton>
+                      </> : <ProductButton type="button" variant="ghost" onClick={() => document.getElementById("report-settings")?.scrollIntoView({ behavior: "smooth", block: "start" })}>보고서 설정</ProductButton>}
                       {inlineEdit && editReport?.id === detail.id ? <span ref={setSaveSlot} className={styles.saveSlot} data-report-save-slot /> : null}
+                      {focusEdit && inlineEdit ? <ProductButton type="button" variant="ghost" icon={<XIcon />} disabled={draftDirty || busy} title={draftDirty ? "저장하거나 취소한 뒤에 닫을 수 있습니다" : undefined} onClick={() => setFocusEdit(false)}>닫기</ProductButton> : null}
                     </span>
                   </div>
                   <ReportSlideEditor
@@ -1219,6 +1237,9 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
                     disabled={busy || writeLocked}
                     createdAt={detail.createdAt}
                     eventName={state.eventName}
+                    restoreSlot={focusEdit && inlineEdit ? restoreSlotEl : undefined}
+                    onActive={setActiveSlide}
+                    onAddRequest={detail.status === "DRAFT" && !writeLocked && !inlineEdit ? () => { openReportEdit(detail); setFocusEdit(true); } : undefined}
                     onSlides={(slides) => setSlideDraft({ id: detail.id, slides, ratio: slideDraft?.id === detail.id ? slideDraft.ratio : detail.ratio })}
                     onRatio={(ratio) => setSlideDraft({ id: detail.id, ratio, slides: slideDraft?.id === detail.id ? slideDraft.slides : reportDeck(detail, state.eventName) })}
                   />
@@ -1408,7 +1429,7 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
                 </div>
                 <div className={styles.exportGroup}>
                   <p className={styles.toolbarLabel}>내보내기</p>
-                  <p className={styles.help}>PDF 다운로드는 새 탭에서 슬라이드를 열고 브라우저 인쇄의 ‘PDF로 저장’을 사용합니다. 비율({detail.ratio})에 맞춰 한 쪽에 슬라이드 한 장씩 나옵니다.</p>
+                  <p className={styles.help}>PDF 저장는 새 탭에서 슬라이드를 열고 브라우저 인쇄의 ‘PDF로 저장’을 사용합니다. 비율({detail.ratio})에 맞춰 한 쪽에 슬라이드 한 장씩 나옵니다.</p>
                   <ConsoleFormActions>
                     <ProductButton type="button" variant="ghost" icon={<DocumentIcon />} disabled={Boolean(draftDirty)} onClick={() => exportJson(detail)}>원본 데이터 파일 저장</ProductButton>
                   </ConsoleFormActions>
