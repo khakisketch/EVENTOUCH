@@ -121,6 +121,7 @@ type Ready = {
   photoCaptions: string[];
   evidence: EvidenceByKind;
   evidenceSources: Record<string, "UPLOAD" | "ATTENDEE_PHOTO">;
+  attendeePhotos: Array<{ id: string; fileId: string; caption: string; imported: boolean }>;
   reports: Report[];
   role: string;
   userId: string;
@@ -553,6 +554,11 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
               const ref = imageRef(photo);
               return ref ? [[ref.fileId, photo.source === "ATTENDEE_PHOTO" ? "ATTENDEE_PHOTO" : "UPLOAD"]] : [];
             })),
+            attendeePhotos: photos.flatMap((photo) => {
+              const ref = imageRef(photo);
+              if (typeof photo.id !== "string" || !ref) return [];
+              return [{ id: photo.id, fileId: ref.fileId, caption: text(photo.caption), imported: asList(workspace.evidencePhotos).some((record) => record.sourcePhotoId === photo.id) }];
+            }),
             reports: asList(workspace.reports).flatMap((item) =>
               typeof item.id === "string" && item.id
                 ? [{
@@ -779,6 +785,29 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
         ...current,
         evidence: { ...current.evidence, SPACE: [ref, ...(current.evidence.SPACE ?? []).filter((item) => item.fileId !== ref.fileId)] },
         evidenceSources: { ...current.evidenceSources, [ref.fileId]: "UPLOAD" },
+      });
+      return null;
+    } catch {
+      return "연결하지 못했습니다. 다시 시도하세요.";
+    }
+  }
+
+  // 「참가자 사진 가져오기」: 승인한 참가자 사진을 사진 보고서 보관함(참가자부스)으로 복사한다. 서버가 승인·동의·중복을 다시 확인한다.
+  async function importAttendeePhotos(photoIds: string[]): Promise<string | null> {
+    try {
+      const response = await consoleFetch(`/api/events/${encodeURIComponent(eventId)}/commands`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ commandId: randomCommandId(), command: "evidence.photo.import", payload: { photoIds, consentConfirmed: true, section: "PARTICIPANT_BOOTH" } }),
+      });
+      const data = await response.json().catch(() => null) as { error?: unknown; photos?: Array<Record<string, unknown>> } | null;
+      if (!response.ok) return typeof data?.error === "string" ? data.error : "사진을 가져오지 못했습니다. 권한이나 행사 상태를 확인하세요.";
+      const created = (Array.isArray(data?.photos) ? data.photos : []).flatMap((record) => { const ref = imageRef(record); return ref ? [ref] : []; });
+      setState((current) => current.kind !== "ready" ? current : {
+        ...current,
+        evidence: { ...current.evidence, PARTICIPANT_BOOTH: [...created, ...(current.evidence.PARTICIPANT_BOOTH ?? [])] },
+        evidenceSources: { ...current.evidenceSources, ...Object.fromEntries(created.map((ref) => [ref.fileId, "ATTENDEE_PHOTO" as const])) },
+        attendeePhotos: current.attendeePhotos.map((photo) => photoIds.includes(photo.id) ? { ...photo, imported: true } : photo),
       });
       return null;
     } catch {
@@ -1264,6 +1293,8 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
                     evidence={state.evidence}
                     evidenceSources={state.evidenceSources}
                     onRegisterPhoto={writeLocked ? undefined : registerEvidencePhoto}
+                    attendeePhotos={state.attendeePhotos}
+                    onImportAttendee={writeLocked ? undefined : importAttendeePhotos}
                     readOnly={detail.status === "PUBLISHED" || !inlineEdit || editReport?.id !== detail.id}
                     disabled={busy || writeLocked}
                     createdAt={detail.createdAt}

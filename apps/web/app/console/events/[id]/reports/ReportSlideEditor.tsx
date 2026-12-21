@@ -5,7 +5,7 @@ import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type P
 import ProductButton from "../../../../ui/ProductButton";
 import ConsoleConfirm from "../../../console-ui/ConsoleConfirm";
 import ConsoleDialog from "../../../console-ui/ConsoleDialog";
-import SitePhotoPanel, { type PhotoSource } from "./SitePhotoPanel";
+import SitePhotoPanel, { type AttendeePhoto, type PhotoSource } from "./SitePhotoPanel";
 import { PlusIcon } from "../../../console-ui/ConsoleIcons";
 import { consoleFetch } from "../../../../../lib/console-api";
 import {
@@ -46,6 +46,9 @@ type Props = {
   evidenceSources?: Record<string, PhotoSource>;
   /** 올린 사진을 현장 사진으로 등록한다(없으면 슬라이드에만 넣는다). 실패하면 문장을 돌려준다. */
   onRegisterPhoto?: (ref: SlideImageRef) => Promise<string | null>;
+  /** 승인한 참가자 사진과 그 가져오기(「참가자 사진 가져오기」). */
+  attendeePhotos?: AttendeePhoto[];
+  onImportAttendee?: (photoIds: string[]) => Promise<string | null>;
   readOnly: boolean;
   disabled?: boolean;
   /** Report creation time and event name: the cover text of a reset slide. */
@@ -117,7 +120,7 @@ function Swatches({ label, value, allowNone, onPick }: { label: string; value: s
 }
 
 export default function ReportSlideEditor({
-  eventId, slides, ratio, snapshot, evidence, evidenceSources = {}, onRegisterPhoto, readOnly, disabled = false, createdAt = "", eventName = "", onSlides, onRatio, onAddRequest, onActive, restoreSlot,
+  eventId, slides, ratio, snapshot, evidence, evidenceSources = {}, onRegisterPhoto, attendeePhotos, onImportAttendee, readOnly, disabled = false, createdAt = "", eventName = "", onSlides, onRatio, onAddRequest, onActive, restoreSlot,
 }: Props) {
   const narrow = useNarrow();
   const [active, setActive] = useState(0);
@@ -611,6 +614,7 @@ export default function ReportSlideEditor({
         {editing ? (
           <aside className={styles.panel} aria-label={selected ? `${elementLabel(selected)} 속성` : "슬라이드 속성"}>
             <SitePhotoPanel photos={trayPhotos} sources={evidenceSources} urls={urls} failed={failed} usedIds={usedIds}
+              attendeePhotos={attendeePhotos} onImportAttendee={onImportAttendee} eventId={eventId}
               onInsert={pickPhoto} insertLabel={selected?.kind === "image" ? "이 칸에 넣기" : "슬라이드에 넣기"}
               onUpload={() => { setUploadError(null); fileInput.current?.click(); }} uploading={uploading} uploadError={uploadError}
               importHref={`/console/events/${encodeURIComponent(eventId)}/programs/photo`} />

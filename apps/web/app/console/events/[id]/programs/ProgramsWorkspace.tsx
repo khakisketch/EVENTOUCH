@@ -619,6 +619,8 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
   const [revealPendingId, setRevealPendingId] = useState<string | null>(null);
   const [drawPending, setDrawPending] = useState<{ id: string; count: number } | null>(null);
   const [publishPending, setPublishPending] = useState<{ moduleId: string; draw: DrawResult } | null>(null);
+  // codex 05: 「포토 참여」 첫 화면은 사진 격자이고, 기존 설정(프로그램 목록·응답·검토·이벤트 만들기)은 「참여 설정」 안에 모두 있다.
+  const [photoSettingsOpen, setPhotoSettingsOpen] = useState(false);
   const [photoPending, setPhotoPending] = useState<{ id: string; status: "APPROVED" | "HIDDEN" } | null>(null);
   const [postPending, setPostPending] = useState<{ id: string; status: "APPROVED" | "HIDDEN" } | null>(null);
   const [moduleLimit, setModuleLimit] = useState(MODULE_PAGE_SIZE);
@@ -636,7 +638,7 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
   const [handoffNotice, setHandoffNotice] = useState<string | null>(null);
   const [handoffReturn, setHandoffReturn] = useState<{ moduleId: string | null; label: string; href: string } | null>(null);
   const [qaFilter, setQaFilter] = useState<"all" | "unanswered" | "pending" | "approved" | "edits">("all");
-  const [photoFilter, setPhotoFilter] = useState<"all" | "PENDING" | "APPROVED" | "HIDDEN">("PENDING");
+  const [photoFilter, setPhotoFilter] = useState<"all" | "PENDING" | "APPROVED" | "HIDDEN">("all");
   const [postFilter, setPostFilter] = useState<"all" | "PENDING" | "APPROVED" | "HIDDEN">("PENDING");
   // Create lands appended at the end of the server list, so a 13th+ module
   // would hide behind 더 보기. A successful create reveals the full list and
@@ -2213,6 +2215,8 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
     };
   };
   const photoModule = state.modules.find((module) => module.type === "photo");
+  // 사진 프로그램이 아직 없으면 격자가 비어 있으니 만들기 화면(설정)을 바로 보인다.
+  const photoFirst = kind === "photo" && state.kind === "ready" && state.canManage && Boolean(photoModule);
   const photoScreenAction = photoModule ? screenActionFor(moduleScreenTarget(state.screen, photoModule)) : null;
   // Every photo program shares one "photo" output, so only the first photo row carries the button.
   const moduleScreenAction = (module: Module) => module.type === "photo" && module.id !== photoModule?.id ? null : screenActionFor(moduleScreenTarget(state.screen, module));
@@ -2360,6 +2364,9 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
       headerActions={
         <div className={`${styles.headerActions} console-header-group`}>
           {state.canManage ? <ConsoleRefreshButton label="새로고침" disabled={busy !== null} onRefresh={() => load(true)} /> : null}
+          {kind === "photo" && state.canManage && photoModule ? (
+            <ProductButton type="button" variant="secondary" aria-expanded={photoSettingsOpen} aria-controls="photo-settings" onClick={() => setPhotoSettingsOpen((open) => !open)}>참여 설정</ProductButton>
+          ) : null}
           {/* Phones: the header's buttons are one line (V3.3), so the optional way back moves into the one 더 보기 menu. */}
           {handoffReturn && !phone ? <ProductLink variant="ghost" href={handoffReturn.href}>{handoffReturn.label}</ProductLink> : null}
           {handoffReturn && phone ? <AttendeeScreenMenu label="더 보기" items={[{ key: "return", label: handoffReturn.label, onSelect: () => router.push(handoffReturn.href) }]} /> : null}
@@ -2478,6 +2485,13 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
           void load(true).finally(() => { if (activeProgramEventRef.current === attempt.eventId) setRefreshingOperation(false); });
         }} onCancel={() => setAbandonOperation(false)} /> : null}
       </section> : null}
+      {photoFirst ? (
+        <section className={styles.listSection} aria-label="참가자 사진" data-photo-first="">
+          <PhotoList photos={state.photos} busy={busy} locked={writeLocked || questionEditRetry !== null || questionRejectRetry !== null || questionManageRetry !== null || otherQuestionReceipt || otherEditReceipt || moduleSaveRetry !== null} featureOn={state.features.includes("photo")} eventId={eventId} pending={photoPending} filter={photoFilter} onFilterChange={setPhotoFilter}
+            onRequestModerate={(photo, status) => requestPhotoModeration(photo, status)} onConfirmModerate={(photo, status) => void moderatePhoto(photo, status)} onCancelModerate={() => setPhotoPending(null)} onImport={importPhotosToReport} />
+        </section>
+      ) : null}
+      <div id="photo-settings" hidden={photoFirst && !photoSettingsOpen}>
       {kind && state.canManage ? <ProgramKindGuide kind={kind} /> : null}
       {workTabs}
       <div className={styles.tabPanel} data-programs-panel="all" data-workspace-section={ALL_TAB_ID}>
@@ -2755,6 +2769,7 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
         />
         </div>
       ) : null}
+      </div>
 
       {screenPending ? <ConsoleDialog title="대형 화면 확인" onClose={() => setScreenPending(null)}><ConsoleConfirm summary={screenConfirmSummary} confirmLabel="확인" busy={busy !== null} onCancel={() => setScreenPending(null)} onConfirm={() => { const pending = screenPending; setScreenPending(null); if (sameScreenOutput(pending.seen, state.screen)) void changeScreen(pending.target, { seen: pending.seen, hidden: pending.hidden, focusStatus: true }); else setFailure("대형 화면이 그사이 바뀌었습니다. 확인한 뒤 다시 선택하세요."); }} /></ConsoleDialog> : null}
 
