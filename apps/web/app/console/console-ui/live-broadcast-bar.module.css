@@ -1,0 +1,61 @@
+/* 「현재 송출」 bar (2026-12-21 owner: 라이브 이벤트 화면을 codex 시안대로): one strip on top of every 라이브 이벤트 page.
+   Tokens only; the board name wraps instead of overflowing; actions are ghost (the page's one orange action is elsewhere);
+   phones stack the name above the two links, every target >= 44px. */
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2) var(--s4);
+  margin: 0 0 var(--s4);
+  padding: var(--s2) var(--s3) var(--s2) var(--s4);
+  border-radius: var(--r-card);
+  background: var(--surface-muted);
+  border: 1px solid var(--line);
+  min-width: 0;
+}
+
+.now {
+  display: flex;
+  align-items: center;
+  flex: 1 1 260px;
+  gap: var(--s3);
+  min-width: 0;
+  margin: 0;
+  color: var(--ink);
+  word-break: keep-all;
+}
+
+.icon {
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+
+.divider {
+  align-self: stretch;
+  width: 1px;
+  min-height: 20px;
+  background: var(--line);
+}
+
+.name {
+  min-width: 0;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+}
+
+.actions > * {
+  min-height: 44px;
+}
+
+.actions svg {
+  margin-inline: var(--s1);
+}
