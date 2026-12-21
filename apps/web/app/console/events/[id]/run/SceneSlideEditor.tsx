@@ -4,7 +4,7 @@
 // 장면 하나는 16:9 슬라이드 한 장이다. 글상자·사진·도형과 자동으로 채워지는 요소(QR·현재 시간·장소 이름·로고)를
 // 끌어 놓고 크기를 바꾸고, 겹침 순서·배경·되돌리기를 보고서 편집기와 같은 부품으로 다룬다.
 // 요소 모델·조작(report-slide-model.cjs), 그리는 곳(ReportSlide), 속성 칸(SlideElementFields), 끌기(slide-interaction)는 보고서와 공용이다.
-// 저장·화면에 띄우기는 부모(SceneStudio)가 scene.save · display.set 으로 보낸다.
+// 저장·화면에 띄우기·순서는 위 바와 왼쪽 목록을 가진 SceneDeck 이 보낸다.
 
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import ProductButton from "../../../../ui/ProductButton";
@@ -23,7 +23,7 @@ import { ImageToolIcon, PaletteToolIcon, RedoToolIcon, ShapeToolIcon, TextToolIc
 import { arrowDelta, beginElementDrag, useNarrow } from "../reports/slide-interaction";
 import editorStyles from "../reports/report-slide-editor.module.css";
 import SceneStage, { sceneRenderLive, sceneImageUrls, type SceneLiveContext } from "../../../../screen/[slug]/scene-stage";
-import styles from "./scene-studio.module.css";
+import styles from "./scene-editor.module.css";
 
 export type SceneDraft = {
   id: string | null;
@@ -50,7 +50,7 @@ const LIVE_INIT: Record<LiveKind, Partial<ReportElement>> = {
   logo: { x: 5, y: 4, w: 20, h: 10, live: "logo" },
 };
 
-export default function SceneSlideEditor({ eventId, draft, onDraft, context, usedPhotos, dirty, busy, canShow, saveHint, error, onSave, onShow, onClose, onNotice }: {
+export default function SceneSlideEditor({ eventId, draft, onDraft, context, usedPhotos, onClose }: {
   eventId: string;
   draft: SceneDraft;
   onDraft: (draft: SceneDraft) => void;
@@ -58,15 +58,8 @@ export default function SceneSlideEditor({ eventId, draft, onDraft, context, use
   context: Omit<SceneLiveContext, "editing" | "clockText">;
   /** 다른 장면에서 이미 쓴 사진: 다시 올리지 않고 넣을 수 있다. */
   usedPhotos: SlideImageRef[];
-  dirty: boolean;
-  busy: boolean;
-  canShow: boolean;
-  saveHint: string | null;
-  error: string | null;
-  onSave: () => void;
-  onShow: () => void;
+  /** 좁은 화면(미리보기만)에서 보이는 닫기. */
   onClose: () => void;
-  onNotice: (text: string) => void;
 }) {
   const narrow = useNarrow();
   const editing = !narrow;
@@ -253,7 +246,7 @@ export default function SceneSlideEditor({ eventId, draft, onDraft, context, use
     return (
       <div className={editorStyles.editor} data-scene-editor data-narrow="true">
         <p className={editorStyles.note} role="note">장면 편집은 넓은 화면(태블릿·PC)에서 할 수 있습니다. 여기서는 미리보기만 보입니다.</p>
-        <SceneStage elements={slide.elements ?? []} background={slide.background ?? "#1b2a4a"} imageUrls={imageUrls} context={{ ...context, clockText: "14:30" }} />
+        <SceneStage elements={slide.elements ?? []} background={slide.background ?? "#1b2a4a"} imageUrls={imageUrls} context={context} />
         <ProductButton type="button" variant="ghost" onClick={onClose}>닫기</ProductButton>
       </div>
     );
@@ -336,13 +329,6 @@ export default function SceneSlideEditor({ eventId, draft, onDraft, context, use
         </aside>
       </div>
 
-      {saveHint ? <p className={editorStyles.help} role="status">{saveHint}</p> : null}
-      {error ? <p className={editorStyles.error} role="alert">{error}</p> : null}
-      <div className={styles.editorActions}>
-        <ProductButton type="button" variant="ghost" disabled={busy} onClick={onClose}>{dirty ? "저장하지 않고 닫기" : "닫기"}</ProductButton>
-        {canShow ? <ProductButton type="button" variant="ghost" disabled={busy || dirty || draft.id === null} onClick={onShow} title={dirty || draft.id === null ? "저장한 뒤에 띄울 수 있습니다" : undefined}>대형 화면에 띄우기</ProductButton> : null}
-        <ProductButton type="button" variant="primary" busy={busy} disabled={busy || Boolean(saveHint) || !dirty} onClick={onSave}>저장</ProductButton>
-      </div>
     </div>
   );
 }

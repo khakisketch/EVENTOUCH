@@ -59,8 +59,7 @@ export function SceneLiveBody({ element, context }: { element: SceneElement; con
     );
   }
   if (element.live === "clock") {
-    const shown = context.clockText || (context.editing ? "14:30" : undefined);
-    return <div className={styles.liveText} style={body}><LiveClock fixed={shown} /></div>;
+    return <div className={styles.liveText} style={body}><LiveClock fixed={context.clockText} /></div>;
   }
   if (element.live === "venue") {
     if (!context.venueName) return <Empty element={element} editing={context.editing} />;
