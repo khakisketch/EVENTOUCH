@@ -391,3 +391,6 @@ button.tile :global(svg) { flex: none; width: 44px; height: 44px; color: var(--e
 .guideText { flex: 1; min-width: 0; overflow: hidden; font-size: var(--text-sm); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .guideLead { margin-right: var(--s2); color: var(--ev-accent-ink, var(--ink)); font-weight: 800; }
 .guideText[data-tone="done"] .guideLead { color: var(--muted); }
+
+/* 홈 블록 묶음(시안 06): the wrappers add no box of their own. */
+.blockBanner, .blockInfo { display: contents; }

@@ -4,7 +4,6 @@ const crypto = require('node:crypto');
 const { cookieToken } = require('./attendees');
 const { normalizeHomeStyle } = require('./attendee-home-style');
 const { normalizeHomeMenus } = require('./attendee-home-menus');
-const { normalizeHomeBlocks } = require('./attendee-home-blocks');
 const { luckyDigits } = require('./lucky-numbers');
 const luckyReveal = require('./lucky-reveal');
 const liveStyleRules = require('./live-style');
@@ -170,7 +169,6 @@ function publicPage(source, publicModuleIds = new Set()) {
     // default safe allowlist instead of failing the read.
     homeStyle: normalizeHomeStyle(page.homeStyle),
     homeMenus: { ...menus, programs: menus.programs.filter(id => publicModuleIds.has(id)) },
-    homeBlocks: normalizeHomeBlocks(page.homeBlocks),
   };
   return {
     pageExperience: { published },
