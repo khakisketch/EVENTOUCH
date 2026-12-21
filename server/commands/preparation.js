@@ -13,6 +13,7 @@ const {
   assertPublishableHomeStyle,
 } = require('../attendee-home-style');
 const { normalizeHomeMenus, validateHomeMenus } = require('../attendee-home-menus');
+const { normalizeHomeBlocks, validateHomeBlocks } = require('../attendee-home-blocks');
 const { parseEventFormatInput } = require('../state');
 const { contentDraft, saveContent, publishContent, publishReviewedContent } = require('../content-publication');
 const { ensureConsentNotice } = require('../consent-notices');
@@ -764,6 +765,8 @@ function pageState(workspace) {
   published.homeStyle = normalizeHomeStyle(publishedSource.homeStyle);
   draft.homeMenus = normalizeHomeMenus(draftSource.homeMenus);
   published.homeMenus = normalizeHomeMenus(publishedSource.homeMenus);
+  draft.homeBlocks = normalizeHomeBlocks(draftSource.homeBlocks);
+  published.homeBlocks = normalizeHomeBlocks(publishedSource.homeBlocks);
   const draftVersion = Number.isSafeInteger(source.draftVersion) && source.draftVersion >= 0
     ? source.draftVersion
     : 0;
@@ -819,6 +822,10 @@ async function saveAttendeePage(ctx, input) {
   draft.homeMenus = Object.hasOwn(input, 'homeMenus')
     ? validateHomeMenus(input.homeMenus, ctx.fail)
     : current.draft.homeMenus;
+  // 홈에 표시할 내용(블록 순서·표시·추가 항목): omitted keeps the stored value, null resets to the plan's default.
+  draft.homeBlocks = Object.hasOwn(input, 'homeBlocks')
+    ? validateHomeBlocks(input.homeBlocks, ctx.fail)
+    : current.draft.homeBlocks;
   const draftVersion = current.draftVersion + 1;
   ctx.workspace.pageExperience = { ...current, draft, draftVersion };
   return { body: { draft, draftVersion } };
@@ -837,6 +844,7 @@ function publishAttendeePage(ctx, input = {}) {
     ctx.fail
   );
   draft.homeMenus = normalizeHomeMenus(draft.homeMenus);
+  draft.homeBlocks = normalizeHomeBlocks(draft.homeBlocks);
   ctx.workspace.pageExperience = {
     ...state,
     draft,
