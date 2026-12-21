@@ -14,11 +14,14 @@ function revealOrder(cells) {
   return [0, count - 1, ...Array.from({ length: count - 2 }, (_, index) => index + 1)];
 }
 
-// 이름을 정해진 칸 수에 나눠 담는다. 첫 칸=성, 마지막 칸=마지막 글자, 가운데 글자는 가운데 칸에 순서대로.
-// 글자가 가운데 칸보다 많으면 앞 칸부터 더 많이 묶고(남궁민수 3칸 -> 남|궁민|수), 모자라면 뒤쪽 가운데 칸을 비운다.
+// 이름을 칸에 나눠 담는다. 첫 칸=성, 마지막 칸=마지막 글자, 가운데 글자는 가운데 칸에 순서대로.
+// 이름이 설정 칸보다 길면 칸을 늘려 모든 글자가 한 칸씩 나온다(2026-12-21 owner: 남궁민수 3칸 -> 남|궁|민|수).
+// 칸은 MAX_NAME_CELLS까지만 늘리고, 그보다 긴 이름만 가운데 글자를 묶는다. 짧으면 뒤쪽 가운데 칸을 비운다.
+const MAX_NAME_CELLS = 12;
 function splitNameCells(name, cells) {
-  const count = Number.isInteger(cells) && cells >= 2 ? cells : DEFAULT_NAME_CELLS;
   const chars = Array.from(String(name === undefined || name === null ? '' : name).trim());
+  const setting = Number.isInteger(cells) && cells >= 2 ? cells : DEFAULT_NAME_CELLS;
+  const count = Math.max(setting, Math.min(chars.length, MAX_NAME_CELLS));
   const out = Array.from({ length: count }, () => '');
   if (!chars.length) return out;
   out[0] = chars[0];
@@ -86,6 +89,6 @@ function publicReveal(reveal) {
 }
 
 module.exports = {
-  REVEAL_BY, REVEAL_CELL_CHOICES, DEFAULT_NAME_CELLS,
+  REVEAL_BY, REVEAL_CELL_CHOICES, DEFAULT_NAME_CELLS, MAX_NAME_CELLS,
   revealOrder, splitNameCells, splitNumberCells, numberFitsCells, revealedIndexes, revealComplete, publicReveal, withdrawReveal,
 };

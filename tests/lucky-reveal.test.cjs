@@ -18,15 +18,18 @@ const test = databaseUrl ? nodeTest : (name, fn) => nodeTest(name, { skip: 'set 
 
 nodeTest('name split: 성, 마지막 글자, 가운데 글자 순서로 정해진 칸 수에 담는다', () => {
   assert.deepEqual(splitNameCells('홍길동', 3), ['홍', '길', '동']);
-  assert.deepEqual(splitNameCells('남궁민수', 3), ['남', '궁민', '수'], '넘치는 가운데 글자는 가운데 칸에 묶는다');
+  assert.deepEqual(splitNameCells('남궁민수', 3), ['남', '궁', '민', '수'], '이름이 칸보다 길면 칸을 늘려 모든 글자를 한 칸씩');
   assert.deepEqual(splitNameCells('남궁민수', 4), ['남', '궁', '민', '수']);
   assert.deepEqual(splitNameCells('이산', 3), ['이', '', '산'], '모자라면 가운데를 비운다');
   assert.deepEqual(splitNameCells('김민수', 4), ['김', '민', '', '수']);
   assert.deepEqual(splitNameCells('이', 3), ['이', '', ''], '한 글자는 첫 칸');
   assert.deepEqual(splitNameCells('', 3), ['', '', '']);
   assert.deepEqual(splitNameCells('  김철수  ', 3), ['김', '철', '수'], '앞뒤 공백은 버린다');
-  assert.equal(splitNameCells('독고탁수아름', 4).length, 4);
-  assert.equal(splitNameCells('독고탁수아름', 4).join(''), '독고탁수아름', '어떤 글자도 잃지 않는다');
+  assert.deepEqual(splitNameCells('독고탁수아름', 4), ['독', '고', '탁', '수', '아', '름']);
+  const long = 'ABCDEFGHIJKLMNOPQRST';
+  assert.equal(splitNameCells(long, 3).length, 12, '칸은 12칸까지만 늘린다');
+  assert.equal(splitNameCells(long, 3).join(''), long, '그보다 긴 이름은 가운데를 묶어 어떤 글자도 잃지 않는다');
+  assert.deepEqual(revealOrder(splitNameCells('남궁민수', 3).length), [0, 3, 1, 2], '남 -> 수 -> 궁 -> 민');
   assert.deepEqual(splitNameCells('😀김수', 3), ['😀', '김', '수'], '한 글자 단위는 코드 포인트');
 });
 
@@ -173,7 +176,7 @@ test('draw.reveal.next walks first -> last -> middle, guards the revealed count,
   // 다음 추첨은 공개를 마친 뒤에
   let board0 = await publicBoard(ctx.event);
   let entry = board0.modules.find((module) => module.type === 'draw').drawHistory[0];
-  assert.deepEqual(entry.reveal.cells, [null, null, null]);
+  assert.deepEqual(entry.reveal.cells, [null, null, null, null]);
   const allText = JSON.stringify(board0);
   for (const secret of ['남궁민수', '궁민']) assert.equal(allText.includes(secret), false, `${secret} leaked before reveal`);
 
@@ -182,7 +185,7 @@ test('draw.reveal.next walks first -> last -> middle, guards the revealed count,
   const follow = await world.screen(ctx.event, '대형 미러', { kind: 'follow' });
   const screenText = async () => JSON.stringify((await getScreen(harness, follow.token)).json);
   assert.equal((await screenText()).includes('남궁민수'), false, 'independent screen leaks nothing before the reveal');
-  assert.equal((await screenText()).includes('"cells":[null,null,null]'), true);
+  assert.equal((await screenText()).includes('"cells":[null,null,null,null]'), true);
 
   const base = { id: programId, outcomeId };
   assert.equal((await world.run('staff', ctx.event, 'draw.reveal.next', { ...base, expectedRevealed: 0 })).status, 403);
@@ -200,7 +203,7 @@ test('draw.reveal.next walks first -> last -> middle, guards the revealed count,
   assert.equal(doublePress.status, 409, 'a second press that saw the old count is refused');
 
   entry = (await publicBoard(ctx.event)).modules.find((module) => module.type === 'draw').drawHistory[0];
-  assert.deepEqual(entry.reveal.cells, ['남', null, null]);
+  assert.deepEqual(entry.reveal.cells, ['남', null, null, null], '3칸 설정이어도 4글자 이름은 4칸');
   assert.equal(JSON.stringify(await publicBoard(ctx.event)).includes('남궁민수'), false);
   // 다음 추첨은 공개 중에는 막힌다
   const blocked = await world.run('manager', ctx.event, 'draw.program.run', { id: programId, count: 1 });
@@ -208,16 +211,19 @@ test('draw.reveal.next walks first -> last -> middle, guards the revealed count,
 
   assert.equal((await world.run('manager', ctx.event, 'draw.reveal.next', { ...base, expectedRevealed: 1 })).status, 200);
   entry = (await publicBoard(ctx.event)).modules.find((module) => module.type === 'draw').drawHistory[0];
-  assert.deepEqual(entry.reveal.cells, ['남', null, '수'], 'second press reveals the last cell');
-  assert.equal(JSON.stringify(await publicBoard(ctx.event)).includes('궁민'), false);
-  const done = await world.run('manager', ctx.event, 'draw.reveal.next', { ...base, expectedRevealed: 2 });
+  assert.deepEqual(entry.reveal.cells, ['남', null, null, '수'], 'second press reveals the last cell');
+  assert.equal((await world.run('manager', ctx.event, 'draw.reveal.next', { ...base, expectedRevealed: 2 })).status, 200);
+  entry = (await publicBoard(ctx.event)).modules.find((module) => module.type === 'draw').drawHistory[0];
+  assert.deepEqual(entry.reveal.cells, ['남', '궁', null, '수'], 'then the middle letters, left first');
+  assert.equal(JSON.stringify(await publicBoard(ctx.event)).includes('남궁민수'), false);
+  const done = await world.run('manager', ctx.event, 'draw.reveal.next', { ...base, expectedRevealed: 3 });
   assert.equal(done.status, 200);
   assert.equal(done.json.reveal.complete, true);
   entry = (await publicBoard(ctx.event)).modules.find((module) => module.type === 'draw').drawHistory[0];
-  assert.deepEqual(entry.reveal.cells, ['남', '궁민', '수']);
+  assert.deepEqual(entry.reveal.cells, ['남', '궁', '민', '수']);
   assert.equal(entry.winners[0].name, '남궁민수');
   assert.equal((await screenText()).includes('남궁민수'), true, 'the screen shows the name once every cell is open');
-  assert.equal((await world.run('manager', ctx.event, 'draw.reveal.next', { ...base, expectedRevealed: 3 })).status, 409, 'nothing left to reveal');
+  assert.equal((await world.run('manager', ctx.event, 'draw.reveal.next', { ...base, expectedRevealed: 4 })).status, 409, 'nothing left to reveal');
 });
 
 test('draw.reveal.all reveals the rest at once and a program without reveal settings stays whole (legacy)', async () => {

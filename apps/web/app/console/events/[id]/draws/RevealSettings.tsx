@@ -35,7 +35,6 @@ export default function RevealSettings({ draft, onChange, disabled, luckyConfigu
 }) {
   const fits = (cells: number) => luckyConfigured && String(luckyMax).length <= cells;
   const count = draft.cells === "auto" ? (draft.by === "name" ? 3 : Math.max(1, luckyDigits)) : Number(draft.cells);
-  const order = revealOrder(count);
   const samples = draft.by === "name"
     ? NAME_SAMPLES.map((name) => ({ label: name, cells: splitNameCells(name, count) }))
     : [{ label: "437번", cells: splitNumberCells(437, count) }, { label: "7번", cells: splitNumberCells(7, count) }];
@@ -59,7 +58,7 @@ export default function RevealSettings({ draft, onChange, disabled, luckyConfigu
               { value: "3", label: "3칸", disabled: draft.by === "number" && !fits(3) },
               { value: "4", label: "4칸", disabled: draft.by === "number" && !fits(4) },
             ]}
-            hint={draft.by === "number" && luckyConfigured && !fits(3) ? `럭키번호가 ${luckyMax}번까지 있어 3칸에는 담기지 않습니다.` : draft.by === "name" ? "이름이 칸보다 길면 가운데 글자를 묶고, 짧으면 가운데 칸을 비웁니다." : undefined} />
+            hint={draft.by === "number" && luckyConfigured && !fits(3) ? `럭키번호가 ${luckyMax}번까지 있어 3칸에는 담기지 않습니다.` : draft.by === "name" ? "이름이 칸보다 길면 칸이 늘어 모든 글자가 한 칸씩 나오고, 짧으면 가운데 칸을 비웁니다." : undefined} />
           {numberBlocked ? <p className={styles.hint} role="alert">번호로 공개하려면 위의 「럭키번호가 있는 참가자만 추첨」을 켜세요.</p> : null}
           <div className={styles.revealPreview} aria-label="칸 미리보기">
             {samples.map((sample) => (
@@ -69,7 +68,7 @@ export default function RevealSettings({ draft, onChange, disabled, luckyConfigu
                   {sample.cells.map((cell, index) => (
                     <span key={index} className={styles.revealPreviewCell}>
                       <b>{cell || "\u00a0"}</b>
-                      <i>{order.indexOf(index) + 1}</i>
+                      <i>{revealOrder(sample.cells.length).indexOf(index) + 1}</i>
                     </span>
                   ))}
                 </span>
