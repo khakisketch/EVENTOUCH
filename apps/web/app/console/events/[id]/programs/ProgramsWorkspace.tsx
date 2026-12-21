@@ -2310,8 +2310,8 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
           {handoffReturn && !phone ? <ProductLink variant="ghost" href={handoffReturn.href}>{handoffReturn.label}</ProductLink> : null}
           {handoffReturn && phone ? <AttendeeScreenMenu label="더 보기" items={[{ key: "return", label: handoffReturn.label, onSelect: () => router.push(handoffReturn.href) }]} /> : null}
           {state.canManage ? (
-            <ProductButton type="button" variant="primary" aria-haspopup="dialog" onClick={() => setTemplateOpen(true)} disabled={writeLocked || Boolean(moduleSaveRetry) || otherModuleReceipt}>
-              <PlusIcon /> 이벤트 만들기
+            <ProductButton type="button" variant="primary" aria-haspopup="dialog" icon={<PlusIcon />} onClick={() => setTemplateOpen(true)} disabled={writeLocked || Boolean(moduleSaveRetry) || otherModuleReceipt}>
+              이벤트 만들기
             </ProductButton>
           ) : null}
         </div>

@@ -108,7 +108,7 @@ export default function EventScreenControl({eventId, canDisplay, canScreenPolicy
         <span className={barStyles.name} data-broadcast-now={line?.kind ?? "loading"}>{nowText}</span>
       </p>
       <div className={barStyles.actions}>
-        <ProductButton type="button" variant="ghost" onClick={() => setOpen(true)}><SlidersIcon className={barStyles.icon} />송출 설정</ProductButton>
+        <ProductButton type="button" variant="ghost" icon={<SlidersIcon className={barStyles.icon} />} onClick={() => setOpen(true)}>송출 설정</ProductButton>
         {boardHref ? <ProductLink variant="ghost" href={boardHref} target={`eventouch-screen-${encodeURIComponent(screen?.slug ?? "")}`}>화면으로 열기<ExternalLinkIcon className={barStyles.icon} /></ProductLink> : null}
       </div>
     </section> : null}

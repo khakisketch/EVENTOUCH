@@ -61,8 +61,9 @@ test('unified-frame: primary actions live in toolbars or editing areas, feedback
   assert.match(programs, /headerActions=\{/, 'programs create/refresh ride the page header actions');
   // Reopened 2026-11-20: the create action opens the template chooser; the type tile then opens the existing create dialog.
   // Reopened 2026-12-02 (V3.3 V36): the header's one primary action is named 프로그램 만들기.
-  assert.match(programs, /variant="secondary" aria-haspopup="dialog" onClick=\{\(\) => setTemplateOpen\(true\)\}/, "programs create does not compete with the current execution action");
-  assert.match(programs, />\s*프로그램 추가\s*</, "programs keeps the standard create action");
+  // 2026-12-21 owner: 라이브 이벤트 화면을 codex 시안대로 - 「+ 이벤트 만들기」 is the list page's one orange primary at the page header (the opened program has its own).
+  assert.match(programs, /variant="primary" aria-haspopup="dialog" icon=\{<PlusIcon \/>\} onClick=\{\(\) => setTemplateOpen\(true\)\}/, "programs create is the list header's one primary");
+  assert.match(programs, />\s*이벤트 만들기\s*</, "programs keeps the standard create action");
   const reports = read(REPORTS);
   // The task-first redesign puts create alongside its report list instead of
   // in a separate toolbar, while retaining its real permission gate.
