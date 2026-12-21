@@ -153,6 +153,8 @@ const COMMAND_WRITE_SCOPE = {
   'draw.reveal.all': 'programs',
   // 라이브 화면 꾸미기: 행사장 화면에 나가므로 프로그램 열쇠.
   'live.style.save': 'programs',
+  // 라이브 진행(순서·진행 위치 저장): 행사장 화면 진행을 따라가는 값이라 프로그램 열쇠.
+  'live.run.save': 'programs',
   // onsite: desk work
   'desk.save': 'onsite',
   'desk.set-open': 'onsite',

@@ -127,6 +127,7 @@ export const ACTIVITY_LABELS: Record<string, string> = {
   "draw.reveal.next": "다음 칸 공개",
   "draw.reveal.all": "모두 공개",
   "live.style.save": "화면 꾸미기 저장",
+  "live.run.save": "라이브 진행 저장",
   // Operations (desks, booths, checks, staff).
   "desk.save": "데스크 저장",
   "desk.set-open": "데스크 가동 변경",

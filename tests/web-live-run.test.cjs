@@ -1,0 +1,120 @@
+'use strict';
+
+// 라이브 진행 화면: 메뉴 맨 위 줄, 화면 한 개의 주 버튼, 리모컨 키, 연결 방법별 구성, 「다음」이 부르는 기존 명령,
+// 그리고 순서·「다음」 계획의 순수 모델.
+
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const root = path.join(__dirname, '..');
+const dir = path.join(root, 'apps/web/app/console/events/[id]/run');
+const read = (file) => fs.readFileSync(path.join(dir, file), 'utf8');
+const nav = require('../apps/web/app/console/console-navigation.ts');
+const model = require('../apps/web/app/console/events/[id]/run/live-run-model.ts');
+
+test('the menu row sits at the top of 라이브 이벤트 and routes to /run; every older row stays', () => {
+  const group = nav.EVENT_MENU_GROUPS.find((item) => item.id === 'live');
+  assert.equal(group.items[0], 'liveRun');
+  assert.equal(nav.railLabel('liveRun'), '라이브 진행');
+  assert.deepEqual(group.items.slice(1), ['programsDraw', 'programsPoll', 'programsQuiz', 'programsQa', 'programsSurvey', 'screensStatus']);
+  assert.equal(nav.consolePageHref('liveRun', 'e1'), '/console/events/e1/run');
+  assert.deepEqual(nav.resolveConsolePage('/console/events/e1/run'), { pageId: 'liveRun', eventId: 'e1' });
+  assert.equal(nav.isMenuPageVisible('liveRun', { features: [], canManageEvidencePhotos: false }), true, 'stays in the menu while the screen feature is off: the page explains it');
+  assert.ok(fs.existsSync(path.join(dir, 'page.tsx')));
+});
+
+test('the page has exactly one primary button, reads the clicker keys and sends only existing commands', () => {
+  const page = read('LiveRunWorkspace.tsx');
+  const all = ['LiveRunWorkspace.tsx', 'LiveRunConnection.tsx'].map(read).join('\n');
+  assert.equal((all.match(/variant="primary"/g) ?? []).length, 1);
+  assert.equal((all.match(/variant="secondary"/g) ?? []).length, 0);
+  assert.match(page, /useAdvanceKeys\(/);
+  assert.match(page, /from "\.\.\/programs\/use-advance-keys"/);
+  const sent = new Set([...page.matchAll(/send\("([a-z.]+)"/g)].map((match) => match[1]));
+  assert.deepEqual([...sent].sort(), ['display.set', 'draw.program.run', 'draw.reveal.next', 'live.run.save', 'module.status', 'quiz.live.next', 'quiz.live.start']); // 2026-12-21 owner: 닫힌 무대·투표는 「다음」이 module.status로 먼저 연다
+  assert.match(page, /showOnScreen: true/);
+  assert.match(page, /다른 곳에서 바뀌어 최신 상태로 다시 불러왔습니다/);
+});
+
+test('HDMI-only shows no URL list and URL-only shows no window controls', () => {
+  const page = read('LiveRunWorkspace.tsx');
+  assert.match(page, /showHdmi \? <HdmiPanel/);
+  assert.match(page, /showUrl \? <UrlPanel/);
+  assert.match(page, /const showHdmi = mode === "hdmi" \|\| mode === "both"/);
+  assert.match(page, /const showUrl = mode === "url" \|\| mode === "both"/);
+  const connection = read('LiveRunConnection.tsx');
+  assert.match(connection, /eventouch:liveRun:connection:\$\{eventId\}/);
+  assert.match(connection, /행사장 화면을 어떻게 연결하셨나요\?/);
+  assert.match(connection, /getScreenDetails/);
+  assert.match(connection, /브라우저가 새 창을 막았습니다/);
+  assert.match(connection, /새 창을 HDMI 화면으로 옮기고 「전체화면」을 누르세요/);
+});
+
+const source = (extra = {}) => ({
+  features: ['screen', 'quiz', 'draw', 'poll'],
+  quizSets: [], quizzes: [{ id: 'q1', revealed: false }, { id: 'q2', revealed: false }],
+  drawPrograms: [{ id: 'p1', name: '경품', quota: 2, winners: 0, status: 'OPEN', revision: 3, reveal: null }],
+  polls: [{ id: 'm1', title: '투표' }],
+  notices: [{ id: 'n1', title: '공지', published: true }, { id: 'n2', title: '비공개', published: false }],
+  display: { type: 'idle', moduleId: '', noticeId: '' },
+  displaySnapshot: { type: 'idle', moduleId: '', noticeId: '', drawId: '', at: '', hidden: false },
+  quizLive: null,
+  liveRun: { revision: 0, order: [], current: null, done: [] },
+  ...extra,
+});
+
+test('items: all quizzes become one item without sets; stored order first, new items appended; unpublished notices are left out', () => {
+  assert.deepEqual(model.orderedItems(source()).map((item) => item.key), ['quizAll', 'draw:p1', 'poll:m1', 'notice:n1']);
+  const withSets = source({ quizSets: [{ id: 's1', title: '1부', moduleIds: ['q1'] }] });
+  assert.deepEqual(model.orderedItems(withSets).map((item) => item.key), ['quizSet:s1', 'draw:p1', 'poll:m1', 'notice:n1']);
+  const ordered = source({ liveRun: { revision: 1, order: ['notice:n1', 'gone:x', 'poll:m1'], current: null, done: [] } });
+  assert.deepEqual(model.orderedItems(ordered).map((item) => item.key), ['notice:n1', 'poll:m1', 'quizAll', 'draw:p1']);
+  assert.deepEqual(model.orderedItems(source({ features: ['screen'] })).map((item) => item.key), ['notice:n1']);
+});
+
+test('quiz: start, then one press per step, last press ends and finishes; a run started elsewhere is adopted', () => {
+  const live = (phase, index, more = {}) => ({ active: true, moduleIds: ['q1', 'q2'], index, phase, revision: 4, ...more });
+  assert.deepEqual(model.planNext(source()), { label: '퀴즈 시작', act: { t: 'quizStart', setId: null }, itemKey: 'quizAll' });
+  assert.equal(model.planNext(source({ quizLive: live('INTRO', 0) })).label, '첫 문제 보이기');
+  assert.equal(model.planNext(source({ quizLive: live('QUESTION', 0) })).label, '정답 공개');
+  assert.equal(model.planNext(source({ quizLive: live('REVEAL', 0) })).label, '다음 문제');
+  assert.equal(model.planNext(source({ quizLive: live('REVEAL', 1) })).label, '퀴즈 마치기');
+  const adopted = source({ quizLive: live('QUESTION', 0), liveRun: { revision: 2, order: [], current: 'poll:m1', done: [] } });
+  assert.equal(model.currentKey(adopted, model.orderedItems(adopted)), 'quizAll', 'the running quiz wins over the stored current');
+  const sets = source({ quizSets: [{ id: 's1', title: '1부', moduleIds: ['q1'] }] });
+  assert.deepEqual(model.planNext(sets).act, { t: 'quizStart', setId: 's1' });
+  assert.deepEqual(model.finishPatch(source(), 'quizAll'), { done: ['quizAll'], current: 'draw:p1' });
+});
+
+test('draw: run, reveal cells in the server order, one more while quota remains, then next', () => {
+  const at = (keyDone, program) => source({ liveRun: { revision: 1, order: ['draw:p1'], current: 'draw:p1', done: keyDone }, drawPrograms: [{ id: 'p1', name: '경품', quota: 2, winners: 0, status: 'OPEN', revision: 3, reveal: null, ...program }] });
+  assert.equal(model.planNext(at([], {})).label, '추첨하기');
+  assert.deepEqual(model.planNext(at([], {})).act, { t: 'drawRun', programId: 'p1', revision: 3 });
+  const reveal = (revealed) => ({ winners: 1, reveal: { outcomeId: 'o1', by: 'name', revealed, values: ['김', '철', '수'] } });
+  assert.equal(model.planNext(at([], reveal(0))).label, '성 공개');
+  assert.equal(model.planNext(at([], reveal(1))).label, '마지막 글자 공개');
+  assert.equal(model.planNext(at([], reveal(2))).label, '다음 칸 공개');
+  assert.deepEqual(model.planNext(at([], reveal(1))).act, { t: 'drawReveal', programId: 'p1', outcomeId: 'o1', expectedRevealed: 1 });
+  assert.equal(model.planNext(at([], { winners: 1 })).label, '한 명 더 추첨');
+  assert.deepEqual(model.planNext(at([], { winners: 2, status: 'CLOSED' })), { label: '다음 순서로', act: { t: 'finish' }, itemKey: 'draw:p1' });
+});
+
+test('poll and notice: show once, then move on; nothing left says so', () => {
+  const only = (key, display) => source({ liveRun: { revision: 1, order: [key], current: key, done: ['quizAll', 'draw:p1', ...(key === 'notice:n1' ? ['poll:m1'] : [])] }, display });
+  assert.deepEqual(model.planNext(only('poll:m1', { type: 'idle', moduleId: '', noticeId: '' })).act, { t: 'show', display: { type: 'poll', moduleId: 'm1' } });
+  assert.equal(model.planNext(only('poll:m1', { type: 'poll', moduleId: 'm1', noticeId: '' })).label, '다음 순서로');
+  assert.deepEqual(model.planNext(only('notice:n1', { type: 'idle', moduleId: '', noticeId: '' })).act, { t: 'show', display: { type: 'notice', noticeId: 'n1' } });
+  const none = source({ liveRun: { revision: 2, order: [], current: null, done: ['quizAll', 'draw:p1', 'poll:m1', 'notice:n1'] } });
+  assert.equal(model.planNext(none).act, null);
+  assert.equal(model.planNext(source({ features: ['screen'], notices: [] })).label, '진행할 항목이 없습니다');
+});
+
+test('reorder and friendly errors', () => {
+  const items = model.orderedItems(source());
+  assert.deepEqual(model.movedOrder(items, 'draw:p1', -1), ['draw:p1', 'quizAll', 'poll:m1', 'notice:n1']);
+  assert.equal(model.movedOrder(items, 'quizAll', -1), null);
+  assert.match(model.friendlyRunError(409, 'DRAW_REVEAL_PENDING', 'x'), /칸 공개/);
+  assert.match(model.friendlyRunError(409, '', '미당첨 입장 참가자가 부족합니다'), /추첨할 수 있는 참가자/);
+});
