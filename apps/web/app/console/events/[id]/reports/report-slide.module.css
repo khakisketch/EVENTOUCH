@@ -85,6 +85,7 @@
 .el img[data-fit="cover"] { object-fit: cover; }
 .el img[data-fit="contain"] { object-fit: contain; }
 .el img[data-asset="1"] { outline: 0; }
+.slide[data-plain="1"] .el img { outline: 0; }
 
 .hint { display: block; color: #A6A6A6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 

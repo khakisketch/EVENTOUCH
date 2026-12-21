@@ -35,6 +35,12 @@ export type ReportSlideProps = {
   interaction?: ElementInteraction;
   /** Template previews: show empty photo frames as placeholders (never in print). */
   showEmptyFrames?: boolean;
+  /** 전광판 장면: 자동으로 채우는 요소(QR·시간·장소·로고)를 그린다. 없으면 그 요소는 그리지 않는다. */
+  renderLive?: (element: ReportElement) => ReactNode;
+  /** 사진 테두리를 그리지 않는다(전광판 장면은 인쇄물이 아니다). */
+  plain?: boolean;
+  /** 장면의 바탕색 기본값(보고서는 흰색). */
+  fallbackBackground?: string;
 };
 
 /** Scales the fixed logical canvas to the width of its container (print overrides --s in CSS). */
@@ -66,7 +72,7 @@ function boxStyle(element: ReportElement): CSSProperties {
   const out: CSSProperties = {
     left: `${element.x}%`, top: `${element.y}%`, width: `${element.w}%`, height: `${element.h}%`, zIndex: element.z + 1,
   };
-  if (element.kind === "text") {
+  if (element.kind === "text" || element.kind === "live") {
     out.fontSize = style.size ?? FONT_SIZE.default;
     out.fontWeight = style.weight ?? 400;
     out.color = style.color ?? "#262626";
@@ -77,6 +83,7 @@ function boxStyle(element: ReportElement): CSSProperties {
   if (style.fill && style.fill !== "none") out.background = style.fill;
   if (style.line && style.line !== "none" && (style.lineWidth ?? 1) > 0) out.border = `${style.lineWidth ?? 1}px solid ${style.line}`;
   if (element.kind === "shape" && element.shape === "ellipse") out.borderRadius = "50%";
+  if (typeof style.opacity === "number") out.opacity = style.opacity;
   return out;
 }
 
@@ -100,9 +107,10 @@ function useOverflow(active: boolean, deps: unknown[]) {
   return { outer, inner, over };
 }
 
-function ElementView({ element, pageNumber, mode, imageUrls, failedImages, interaction, showEmptyFrames }: {
+function ElementView({ element, pageNumber, mode, imageUrls, failedImages, interaction, showEmptyFrames, renderLive }: {
   element: ReportElement; pageNumber: number; mode: SlideMode; imageUrls: SlideImageUrls;
   failedImages?: Record<string, true>; interaction?: ElementInteraction; showEmptyFrames?: boolean;
+  renderLive?: (element: ReportElement) => ReactNode;
 }) {
   const edit = mode === "edit" && Boolean(interaction);
   const selected = edit && interaction?.selectedId === element.id;
@@ -119,7 +127,9 @@ function ElementView({ element, pageNumber, mode, imageUrls, failedImages, inter
   }
 
   let body: ReactNode = null;
-  if (element.kind === "text") {
+  if (element.kind === "live") {
+    body = renderLive ? renderLive(element) : null;
+  } else if (element.kind === "text") {
     body = <div ref={inner} className={styles.elText}>{text || (edit ? <span className={styles.hint}>글을 입력하세요</span> : null)}</div>;
   } else if (element.kind === "image") {
     body = url
@@ -163,13 +173,13 @@ function ElementView({ element, pageNumber, mode, imageUrls, failedImages, inter
   );
 }
 
-export default function ReportSlide({ slide, pageNumber, mode, imageUrls, failedImages, interaction, showEmptyFrames }: ReportSlideProps) {
+export default function ReportSlide({ slide, pageNumber, mode, imageUrls, failedImages, interaction, showEmptyFrames, renderLive, plain, fallbackBackground = "#FFFFFF" }: ReportSlideProps) {
   const elements = ordered(slide);
   return (
-    <div className={styles.slide} data-mode={mode} data-kind={slide.kind} style={{ background: slide.background ?? "#FFFFFF" }}>
+    <div className={styles.slide} data-mode={mode} data-kind={slide.kind} data-plain={plain ? "1" : undefined} style={{ background: slide.background ?? fallbackBackground }}>
       {elements.map((element) => (
         <ElementView key={element.id} element={element} pageNumber={pageNumber} mode={mode} imageUrls={imageUrls}
-          failedImages={failedImages} interaction={interaction} showEmptyFrames={showEmptyFrames} />
+          failedImages={failedImages} interaction={interaction} showEmptyFrames={showEmptyFrames} renderLive={renderLive} />
       ))}
     </div>
   );
