@@ -1,14 +1,9 @@
-// Mirrors server/attendee-home-blocks.js. 참가자 홈에 표시할 내용(시안 06): block order, hidden blocks and the operator's own text items.
-export const HOME_BLOCK_FIXED = ["banner", "info", "program", "venue", "notice"] as const;
-export type FixedHomeBlock = typeof HOME_BLOCK_FIXED[number];
-export type HomeBlockKey = FixedHomeBlock | `custom:${string}`;
-export type HomeCustomBlock = { id: string; title: string; body: string };
-export type HomeBlocks = { order: HomeBlockKey[]; hidden: HomeBlockKey[]; custom: HomeCustomBlock[] };
+import type { FixedHomeBlock, HomeBlockKey, HomeCustomBlock } from "./attendee-home-menus";
 
-export const HOME_BLOCK_MAX_CUSTOM = 5;
-export const HOME_BLOCK_TITLE_MAX = 40;
-export const HOME_BLOCK_BODY_MAX = 300;
-const ID = /^[A-Za-z0-9_-]{1,40}$/;
+// 참가자 홈에 표시할 내용(시안 06): the types, limits and normalizer live in attendee-home-menus.ts (blocks travel inside
+// homeMenus.blocks, and that module is loaded alone by the receipt checks); this file adds the console's labels and helpers.
+export { HOME_BLOCK_FIXED, HOME_BLOCK_MAX_CUSTOM, HOME_BLOCK_TITLE_MAX, HOME_BLOCK_BODY_MAX, normalizeHomeBlocks } from "./attendee-home-menus";
+export type { FixedHomeBlock, HomeBlockKey, HomeBlocks, HomeCustomBlock } from "./attendee-home-menus";
 
 export const HOME_BLOCK_LABELS: Record<FixedHomeBlock, { title: string; sub: string }> = {
   banner: { title: "대표 배너", sub: "행사 이미지와 이름" },
@@ -21,27 +16,6 @@ export const HOME_BLOCK_LABELS: Record<FixedHomeBlock, { title: string; sub: str
 export function customBlockKey(id: string): HomeBlockKey { return `custom:${id}`; }
 export function isCustomKey(key: string): key is `custom:${string}` { return key.startsWith("custom:"); }
 
-export function normalizeHomeBlocks(value: unknown): HomeBlocks {
-  const source = value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
-  const seen = new Set<string>();
-  const custom: HomeCustomBlock[] = [];
-  for (const item of Array.isArray(source.custom) ? source.custom : []) {
-    const entry = item && typeof item === "object" && !Array.isArray(item) ? item as Record<string, unknown> : {};
-    const id = typeof entry.id === "string" && ID.test(entry.id) ? entry.id : "";
-    const title = typeof entry.title === "string" ? entry.title.replace(/\s+/g, " ").trim().slice(0, HOME_BLOCK_TITLE_MAX) : "";
-    if (!id || seen.has(id) || !title) continue;
-    seen.add(id);
-    custom.push({ id, title, body: typeof entry.body === "string" ? entry.body.replace(/\r\n?/g, "\n").trim().slice(0, HOME_BLOCK_BODY_MAX) : "" });
-    if (custom.length >= HOME_BLOCK_MAX_CUSTOM) break;
-  }
-  const keys: HomeBlockKey[] = [...HOME_BLOCK_FIXED, ...custom.map((item) => customBlockKey(item.id))];
-  const known = new Set<string>(keys);
-  const pick = (candidate: unknown) => [...new Set((Array.isArray(candidate) ? candidate : []).filter((key): key is HomeBlockKey => typeof key === "string" && known.has(key)))];
-  const order = pick(source.order);
-  for (const key of keys) if (!order.includes(key)) order.push(key);
-  return { order, hidden: pick(source.hidden), custom };
-}
-
 export function newCustomId(existing: HomeCustomBlock[]): string {
   for (let n = existing.length + 1; n < 100; n += 1) {
     const id = `item${n}`;
@@ -49,3 +23,4 @@ export function newCustomId(existing: HomeCustomBlock[]): string {
   }
   return `item${Date.now().toString(36)}`;
 }
+
