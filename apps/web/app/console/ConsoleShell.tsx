@@ -224,6 +224,9 @@ function ConsoleShellFrame({ children }: { children: React.ReactNode }) {
   const [eventMenuQuery, setEventMenuQuery] = useState("");
   // Desktop rail only: the menu search opens from the magnifier on the logo row.
   const [railSearchOpen, setRailSearchOpen] = useState(false);
+  // Section open/closed choices (2026-12-21 owner: 메뉴를 여닫기로): per browser; a section not chosen yet is open only while it holds the current page.
+  const [sectionChoice, setSectionChoice] = useState<Record<string, boolean>>({});
+  const sectionChoiceLoaded = useRef(false);
   const railSearchTriggerRef = useRef<HTMLButtonElement>(null);
   const [portalReady, setPortalReady] = useState(false);
   const [logoutPending, setLogoutPending] = useState(false);
@@ -544,6 +547,26 @@ function ConsoleShellFrame({ children }: { children: React.ReactNode }) {
   const railPageId = currentPageId ? railPageFor(currentPageId, menuContext) : undefined;
   // 2026-12-21 (owner): the rail lists 8 sections; the page lights the section that holds it, and its pages are the tab row.
   const currentSection = currentPageId ? sectionOf(currentPageId, menuContext) : undefined;
+  const currentSectionId = currentSection?.id;
+  const sectionOpen = (id: string) => sectionChoice[id] ?? id === currentSectionId;
+  const toggleSection = (id: string) => setSectionChoice((prev) => ({ ...prev, [id]: !(prev[id] ?? id === currentSectionId) }));
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(window.localStorage.getItem("eventouch:rail:open") ?? "{}") as Record<string, unknown>;
+      const next: Record<string, boolean> = {};
+      for (const [key, value] of Object.entries(saved)) if (typeof value === "boolean") next[key] = value;
+      setSectionChoice((prev) => ({ ...next, ...prev }));
+    } catch { /* unreadable storage: the defaults stay */ }
+    sectionChoiceLoaded.current = true;
+  }, []);
+  // Going into a section always opens it.
+  useEffect(() => {
+    if (currentSectionId) setSectionChoice((prev) => (prev[currentSectionId] ? prev : { ...prev, [currentSectionId]: true }));
+  }, [currentSectionId]);
+  useEffect(() => {
+    if (!sectionChoiceLoaded.current) return;
+    try { window.localStorage.setItem("eventouch:rail:open", JSON.stringify(sectionChoice)); } catch { /* private mode: not saved */ }
+  }, [sectionChoice]);
   const staffViewer = shellData ? shellData.role === "STAFF" : null;
   const shellEventName = showCurrentEvent ? shellData?.currentEventName ?? null : null;
   const viewContext = useMemo(
@@ -1109,24 +1132,55 @@ function ConsoleShellFrame({ children }: { children: React.ReactNode }) {
     return first ? pageHref(first) : undefined;
   }
 
-  /** The 8 flat rail items (no group headings); 행사 설정 stands after one divider. `variant` picks the rail or the phone menu classes. */
+  /**
+   * The 8 sections as a tree (2026-12-21 owner: 메뉴에 모든 기능을 여닫기로). A section with 2+ visible pages is a disclosure: its header only
+   * opens/closes (a closed list is `hidden`, so it adds no tab stops) and the list holds every visible page. A section with one page
+   * (행사 홈) is a plain link. The collapsed rail (icons only) keeps one link per section to its first page. `variant` picks rail or phone menu classes.
+   */
   function renderSections(groups: readonly EventMenuGroup[], variant: "rail" | "menu") {
+    const rail = variant === "rail";
     return groups.map((group) => {
       const href = sectionHref(group);
       if (!href) return null;
       const SectionIcon = SECTION_ICONS[group.id];
       const active = currentSection?.id === group.id;
-      const divider = group.id === "settings" ? <div className={variant === "rail" ? "console-nav-divider" : "console-menu-divider"} role="separator" /> : null;
-      const link = variant === "rail" ? (
-        <Link className={`console-nav-item console-workspace-link${active ? " active" : ""}`} href={href} aria-current={active ? "page" : undefined} data-rail-tip={group.label} data-menu-section={group.id}>
-          {SectionIcon ? <SectionIcon /> : null}<span className="console-nav-label">{group.label}</span>{renderSectionBadges(group)}<NavLinkPending />
-        </Link>
-      ) : (
-        <Link className="console-menu-subitem" href={href} aria-current={active ? "page" : undefined} data-menu-section={group.id}>
-          {SectionIcon ? <SectionIcon /> : null}<span>{group.label}</span>{renderSectionBadges(group)}<NavLinkPending />
-        </Link>
+      const divider = group.id === "settings" ? <div className={rail ? "console-nav-divider" : "console-menu-divider"} role="separator" /> : null;
+      const itemClass = rail ? `console-nav-item console-workspace-link${active ? " active" : ""}` : "console-menu-subitem";
+      const pages = group.items.filter((id) => isPageVisible(id) && pageHref(id));
+      const expandable = pages.length >= 2 && !(rail && railCollapsed);
+      if (!expandable) {
+        const link = (
+          <Link className={itemClass} href={href} aria-current={active ? "page" : undefined} data-rail-tip={rail ? group.label : undefined} data-menu-section={group.id}>
+            {SectionIcon ? <SectionIcon /> : null}{rail ? <span className="console-nav-label">{group.label}</span> : <span>{group.label}</span>}{renderSectionBadges(group)}<NavLinkPending />
+          </Link>
+        );
+        return <Fragment key={group.id}>{divider}{link}</Fragment>;
+      }
+      const open = sectionOpen(group.id);
+      const listId = `${variant}-section-${group.id}`;
+      return (
+        <Fragment key={group.id}>
+          {divider}
+          <div className="console-section" data-menu-section={group.id} data-section-open={open ? "true" : "false"} data-section-current={active ? "true" : undefined}>
+            <button type="button" className={`${itemClass} console-section-toggle`} aria-expanded={open} aria-controls={listId} data-rail-tip={rail ? group.label : undefined}
+              data-section-toggle={group.id} onClick={() => toggleSection(group.id)}>
+              {SectionIcon ? <SectionIcon /> : null}{rail ? <span className="console-nav-label">{group.label}</span> : <span>{group.label}</span>}{renderSectionBadges(group)}
+              <svg className="console-section-chevron" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M6 8l4 4 4-4" /></svg>
+            </button>
+            <div id={listId} className="console-section-pages" role="group" aria-label={`${group.label} 화면`} hidden={!open}>
+              {pages.map((pageId) => {
+                const current = railPageId === pageId;
+                return (
+                  <Link key={pageId} className={`${rail ? "console-nav-item console-workspace-link" : "console-menu-subitem"} console-section-page${current ? " active" : ""}`}
+                    href={pageHref(pageId) as string} aria-current={current ? "page" : undefined} data-section-page={pageId}>
+                    <span>{railLabel(pageId)}</span>{renderPageBadges(pageId)}<NavLinkPending />
+                  </Link>
+                );
+              })}
+            </div>
+          </div>
+        </Fragment>
       );
-      return <Fragment key={group.id}>{divider}{link}</Fragment>;
     });
   }
 

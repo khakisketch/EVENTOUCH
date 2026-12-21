@@ -3581,3 +3581,24 @@ textarea[data-resize-none] { resize: none; min-height: 96px; max-width: 100%; }
     display: none;
   }
 }
+
+/* 2026-12-21 owner: 메뉴에 모든 기능을 여닫기로. Sections with 2+ pages are disclosures (rail and phone menu); a closed list is [hidden]. */
+.console-section { display: grid; min-width: 0; }
+.console-section-pages[hidden] { display: none; }
+.console-section-pages { display: grid; min-width: 0; }
+.console-section-toggle { width: 100%; border: 0; background: transparent; font-family: inherit; text-align: left; cursor: pointer; }
+.console-section-toggle > .console-nav-label, .console-section-toggle > span { flex: 1 1 auto; min-width: 0; }
+.console-section-chevron { width: 16px; height: 16px; flex: none; margin-left: auto; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.8; transition: transform 0.15s ease; }
+.console-section-toggle[aria-expanded="true"] .console-section-chevron { transform: rotate(180deg); }
+.console-section[data-section-current="true"] > .console-section-toggle { font-weight: 650; }
+.console-section[data-section-current="true"] > .console-section-toggle svg:first-child { color: var(--brand); }
+.console-section-toggle .nav-badge { margin-left: auto; }
+.console-section-toggle .nav-badge + .console-section-chevron { margin-left: var(--s1); }
+.console-section-toggle:focus-visible, .console-section-page:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
+.console-section-page { min-height: 44px; word-break: keep-all; overflow-wrap: anywhere; line-height: 1.35; }
+.console-sidebar .side-nav .console-nav-item.console-section-page,
+.console-nav-item.console-section-page { padding-left: calc(var(--s3) + 22px + var(--s3)); font-size: var(--text-sm); }
+.console-global-menu .console-menu-subitem.console-section-page { padding-left: calc(var(--s3) + 20px + var(--s3)); font-size: var(--text-sm); min-height: 44px; }
+.console-section-page .nav-badge { margin-left: auto; }
+.console-section-page[aria-current="page"] { font-weight: 650; }
+@media (prefers-reduced-motion: reduce) { .console-section-chevron { transition: none; } }
