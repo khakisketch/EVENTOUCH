@@ -137,7 +137,9 @@ type QuestionConflict = { id: string; baseline: QuestionBaseline; mine: string; 
 function questionBaseline(question: Question): QuestionBaseline {
   return { text: question.text, answer: question.answer, approved: question.approved };
 }
-type ModuleSaveAttempt = { eventId: string; payload: Record<string, unknown>; commandId: string; wasCreate: boolean };
+type ModuleSaveAttempt = { eventId: string; payload: Record<string, unknown>; commandId: string; wasCreate: boolean; after?: CreateFollowUp };
+/** 만들기 창의 주 버튼이 저장 뒤에 이어서 하는 일: 라이브 진행 화면으로(투표·퀴즈) 또는 바로 시작(그 밖의 종류). */
+type CreateFollowUp = "live" | "start";
 type ProgramOperationAttempt = { eventId: string; command: string; payload: Record<string, unknown>; commandId: string };
 // A direct quiz/poll start puts the program on the venue screen in the same
 // module.status command: no checkbox, no separate send, no second command.
@@ -222,6 +224,17 @@ const EMPTY_DRAFT: ModuleDraft = {
 };
 
 const MODULE_TYPES = PARTICIPATION_TYPES;
+
+// 종류를 고르면 기본값이 채워진 채로 만들기 창이 열린다(2026-12-22 라이브 이벤트 쉽게): 이름·내용만 고치면 된다.
+// 퀴즈는 문제와 정답이 곧 내용이라 비워 둔다.
+function createDraft(type: string): ModuleDraft {
+  const base = { ...EMPTY_DRAFT, type };
+  if (type === "poll") return { ...base, title: "현장 투표", optionsText: "선택지 1\n선택지 2" };
+  if (type === "qa") return { ...base, title: "연사에게 질문하기" };
+  if (type === "survey") return { ...base, title: "행사 만족도 조사", questionsText: "전반적인 만족도\n콘텐츠 구성\n현장 운영\n행사장 편의성\n재참석 의향" };
+  if (type === "draw") return { ...base, title: "경품 추첨" };
+  return base;
+}
 
 // Long-list paging: reveal the first page only, then grow incrementally.
 // Plain slicing only; creation/edit/status affordances stay above the
@@ -457,7 +470,16 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
   const reviewable = !kind || REVIEWABLE_KINDS.includes(kind);
   const kindName = kind ? CONSOLE_PAGES[listPageId].label : "참여 프로그램";
   const closeHref = useEventCloseHandoff(eventId);
+  // 라이브 이벤트 종류 화면의 머리 주 버튼: 그 종류를 바로 만든다(럭키드로우는 무대 럭키드로우 만들기 창으로).
+  const quickCreate: { label: string; type: string; href?: string } | null = kind === "draw"
+    ? { label: "럭키드로우 만들기", type: "draw", href: closeHref(`/console/events/${encodeURIComponent(eventId)}/draws?new=program`) }
+    : kind === "poll" ? { label: "투표 만들기", type: "poll" }
+    : kind === "quiz" ? { label: "퀴즈 만들기", type: "quiz" }
+    : kind === "qa" ? { label: "Q&A 만들기", type: "qa" }
+    : kind === "survey" ? { label: "만족도 평가 만들기", type: "survey" }
+    : null;
   const router = useRouter();
+  const createFollowUpRef = useRef<CreateFollowUp | null>(null);
   const pendingCommandsRef = useRef(new Map<string, string>());
   const sendingRef = useRef(false);
   // The screen read of the newest load, so a click can compare it with what the operator saw.
@@ -893,7 +915,7 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
   const dialogBaseline = state.kind === "ready" && dialogOpen
     ? (() => {
         const editing = draft.id ? state.modules.find((module) => module.id === draft.id) ?? null : null;
-        return editing ? moduleInitialDraft(editing) : EMPTY_DRAFT;
+        return editing ? moduleInitialDraft(editing) : createDraft(draft.type);
       })()
     : null;
   const dialogDirty = dialogBaseline !== null && JSON.stringify(draft) !== JSON.stringify(dialogBaseline);
@@ -1427,7 +1449,7 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
     if (writeLocked || moduleSaveRetryRef.current || otherModuleReceipt) return;
     dialogUnresolvedRef.current = false;
     setTemplateOpen(false);
-    setDraft({ ...EMPTY_DRAFT, type });
+    setDraft(createDraft(type));
     setDialogFailure(null);
     setDialogFieldError(null);
     setDialogOpen(true);
@@ -1445,6 +1467,12 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
     window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
     if (MODULE_TYPES.some((type) => type.id === wanted)) openCreateOfType(wanted);
   });
+
+  // 만들기 창의 주 버튼: 대형 화면을 쓸 수 있으면 투표·퀴즈(묶음 없을 때)는 라이브 진행으로, 그 밖은 만들고 바로 시작.
+  function createFollowUpFor(type: string): CreateFollowUp {
+    if (state.kind === "ready" && state.canDisplay && state.screen.screenOn && (type === "poll" || (type === "quiz" && !state.quizSets.length))) return "live";
+    return "start";
+  }
 
   function openEdit(module: Module) {
     if (writeLocked || moduleSaveRetryRef.current || otherModuleReceipt) return;
@@ -1501,7 +1529,9 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
       payload.answers = draft.answers.map((answer) => answer.trim()).filter(Boolean);
     }
     if (draft.type === "survey") payload.questions = draft.questionsText.split(/\r?\n/);
-    await submitModuleSave({ eventId, payload, commandId: "", wasCreate });
+    const after = wasCreate ? createFollowUpRef.current : null;
+    createFollowUpRef.current = null;
+    await submitModuleSave({ eventId, payload, commandId: "", wasCreate, ...(after ? { after } : {}) });
   }
 
   async function submitModuleSave(request: ModuleSaveAttempt) {
@@ -1521,6 +1551,23 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
       setDialogOpen(false);
       setNotice(`‘${String(payload.title ?? "")}’ 프로그램을 ${wasCreate ? "만들었습니다" : "저장했습니다"}.`);
       setFailure(null);
+      const created = asRecord(receipt.module);
+      const createdId = created && typeof created.id === "string" ? created.id : "";
+      if (wasCreate && request.after === "live" && createdId && state.kind === "ready") {
+        // 라이브 진행 화면이 이 항목을 「다음」 차례로 잡는다(닫혀 있으면 「다음」이 먼저 연다).
+        const item = payload.type === "quiz" ? "quizAll" : `poll:${createdId}`;
+        router.push(closeHref(`/console/events/${encodeURIComponent(eventId)}/run?item=${encodeURIComponent(item)}`));
+        return;
+      }
+      if (wasCreate && request.after === "start" && createdId) {
+        // 「만들고 바로 시작」: 목록의 「시작」과 같은 module.status 명령. 시작하면 참가자 화면에 공개된다(버튼 이름이 그 확인이다).
+        try {
+          await postCommand("module.status", { id: createdId, status: "OPEN" });
+          setNotice(`‘${String(payload.title ?? "")}’ 프로그램을 만들고 시작했습니다. 참가자 화면에 공개되었습니다.`);
+        } catch (error) {
+          setFailure(`만들었지만 시작하지 못했습니다. ${error instanceof Error ? error.message : ""} 「시작」을 다시 눌러 주세요.`.trim());
+        }
+      }
       await load(true);
       if (wasCreate) {
         // The server appends new modules at the end, which would hide a 13th+
@@ -2370,7 +2417,17 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
           {/* Phones: the header's buttons are one line (V3.3), so the optional way back moves into the one 더 보기 menu. */}
           {handoffReturn && !phone ? <ProductLink variant="ghost" href={handoffReturn.href}>{handoffReturn.label}</ProductLink> : null}
           {handoffReturn && phone ? <AttendeeScreenMenu label="더 보기" items={[{ key: "return", label: handoffReturn.label, onSelect: () => router.push(handoffReturn.href) }]} /> : null}
-          {state.canManage ? (
+          {state.canManage && quickCreate ? (
+            <>
+              {/* 종류 화면: 종류 고르기를 건너뛰고 기본값이 채워진 만들기 창을 바로 연다. 다른 방식은 종류 고르기 화면(이 종류만)으로. */}
+              {!phone && (kind === "draw" || kind === "poll") ? <ProductLink variant="ghost" href={closeHref(`/console/events/${encodeURIComponent(eventId)}/programs?new=1&kind=${encodeURIComponent(kind)}`)} data-create-other="">{kind === "draw" ? "다른 추첨 방식" : "다른 투표 방식"}</ProductLink> : null}
+              {writeLocked || Boolean(moduleSaveRetry) || otherModuleReceipt
+                ? <ProductButton type="button" variant="primary" icon={<PlusIcon />} disabled>{quickCreate.label}</ProductButton>
+                : quickCreate.href
+                  ? <ProductLink variant="primary" href={quickCreate.href} data-create-quick=""><PlusIcon />{quickCreate.label}</ProductLink>
+                  : <ProductButton type="button" variant="primary" icon={<PlusIcon />} data-create-quick="" disabled={!isTypeEnabled(quickCreate.type)} onClick={() => openCreateOfType(quickCreate.type)}>{quickCreate.label}</ProductButton>}
+            </>
+          ) : state.canManage ? (
             writeLocked || Boolean(moduleSaveRetry) || otherModuleReceipt
               ? <ProductButton type="button" variant="primary" icon={<PlusIcon />} disabled>이벤트 만들기</ProductButton>
               : <ProductLink variant="primary" href={closeHref(`/console/events/${encodeURIComponent(eventId)}/programs?new=1`)} data-create-event=""><PlusIcon />이벤트 만들기</ProductLink>
@@ -2805,6 +2862,8 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
             if (!dialogBusy) setDialogOpen(false);
           }}
           onSubmit={saveModule}
+          followUp={draft.id ? null : createFollowUpFor(draft.type)}
+          onFollowUp={(next) => { createFollowUpRef.current = next; }}
         />
       ) : null}
     </ConsolePage>
@@ -3729,8 +3788,11 @@ function ModuleDialog(props: {
   onChange: (draft: ModuleDraft) => void;
   onClose: () => void;
   onSubmit: (event: React.FormEvent<HTMLFormElement>) => void;
+  /** 새로 만들 때 주 버튼이 이어서 하는 일. 편집이면 null. */
+  followUp: CreateFollowUp | null;
+  onFollowUp: (next: CreateFollowUp | null) => void;
 }) {
-  const { draft, busy, locked, frozen, recovery, typeEnabled, isTypeEnabled, settingsHref, failure, fieldError, canClose, onChange, onClose, onSubmit } = props;
+  const { draft, busy, locked, frozen, recovery, typeEnabled, isTypeEnabled, settingsHref, failure, fieldError, canClose, onChange, onClose, onSubmit, followUp, onFollowUp } = props;
   const titleInputRef = useRef<HTMLInputElement>(null);
   function fieldMessage(field: string): string | null {
     return fieldError?.field === field ? fieldError.message : null;
@@ -3748,12 +3810,13 @@ function ModuleDialog(props: {
         <fieldset className={styles.draftFields} disabled={frozen || busy}>
         <legend className="sr-only">콘텐츠 내용</legend>
         <div>
-          <label htmlFor="program-title">제목</label>
+          <label htmlFor="program-title">{draft.type === "quiz" ? "문제" : "제목"}</label>
           <input
             id="program-title"
             ref={titleInputRef}
             maxLength={100}
             required
+            placeholder={draft.type === "quiz" ? "예) 대한민국의 수도는?" : undefined}
             value={draft.title}
             aria-invalid={fieldError?.field === "title"}
             aria-describedby={fieldMessage("title") ? "program-title-error" : undefined}
@@ -3865,17 +3928,21 @@ function ModuleDialog(props: {
         </fieldset>
         {failure ? <p className={styles.fieldError} role="alert">{failure.message}</p> : null}
         {recovery}
+        {followUp === "start" ? <p className={styles.detail}>「만들고 바로 시작」을 누르면 참가자 화면에 바로 공개됩니다.</p> : null}
         <ConsoleFormActions>
           <ProductButton
             type="button"
-            variant="secondary"
+            variant="ghost"
             disabled={busy}
             onClick={() => { if (!busy && canClose()) onClose(); }}
           >
             취소
           </ProductButton>
-          <ProductButton type="submit" variant="primary" disabled={busy || locked || !typeEnabled}>
-            {busy ? "저장 중…" : draft.id ? "저장" : "만들기"}
+          {followUp ? (
+            <ProductButton type="submit" variant="secondary" disabled={busy || locked || !typeEnabled} onClick={() => onFollowUp(null)}>만들기만</ProductButton>
+          ) : null}
+          <ProductButton type="submit" variant="primary" data-create-follow-up={followUp ?? undefined} disabled={busy || locked || !typeEnabled} onClick={() => onFollowUp(followUp)}>
+            {busy ? "저장 중…" : draft.id ? "저장" : followUp === "live" ? "만들고 지금 진행" : followUp === "start" ? "만들고 바로 시작" : "만들기"}
           </ProductButton>
         </ConsoleFormActions>
       </ValidatedForm>

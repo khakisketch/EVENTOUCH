@@ -12,7 +12,8 @@ import ProductLink from "../../../../../ui/ProductLink";
 import { consoleFetch } from "../../../../../../lib/console-api";
 import { canWriteEvent } from "../../../../../../lib/event-capabilities";
 import { loginHrefForLocation } from "../../../../../auth-redirect";
-import { EVENT_TEMPLATES, TEMPLATE_GROUPS, type EventTemplate } from "../../../../../../lib/participation-events";
+import { EVENT_TEMPLATES, TEMPLATE_GROUPS, templateProgramKind, type EventTemplate } from "../../../../../../lib/participation-events";
+import { CONSOLE_PAGES, programKindPage, type ProgramKind } from "../../../../console-navigation";
 import { useEventCloseHandoff } from "../../../../use-event-close-handoff";
 import ProgramTypeIcon from "../ProgramIcons";
 import { templateDrawPath, templateFeatureKey } from "../TemplateChooser";
@@ -24,12 +25,14 @@ function rec(value: unknown): Record<string, unknown> | null {
   return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
 }
 
-export default function NewEventWorkspace({ eventId }: { eventId: string }) {
+export default function NewEventWorkspace({ eventId, kind }: { eventId: string; kind?: ProgramKind }) {
   const router = useRouter();
   const closeHref = useEventCloseHandoff(eventId);
   const [access, setAccess] = useState<Access>({ kind: "loading" });
   const [picked, setPicked] = useState<string | null>(null);
-  const listHref = closeHref(`/console/events/${encodeURIComponent(eventId)}/programs`);
+  const listHref = closeHref(`/console/events/${encodeURIComponent(eventId)}/programs${kind ? `/${encodeURIComponent(kind)}` : ""}`);
+  const templates = EVENT_TEMPLATES.filter((template) => !kind || templateProgramKind(template) === kind);
+  const backLabel = kind ? CONSOLE_PAGES[programKindPage(kind)].label : "라이브 이벤트";
   const settingsHref = closeHref(`/console/events/${encodeURIComponent(eventId)}/settings#settings-features`);
 
   useEffect(() => {
@@ -85,18 +88,18 @@ export default function NewEventWorkspace({ eventId }: { eventId: string }) {
   return (
     <ConsolePage pageId="programs" title="이벤트 만들기" eventId={eventId} eventName={ready?.eventName}
       description="어떻게 참여할지 선택하세요. 다음 단계에서 제목과 내용을 정합니다."
-      back={{ href: listHref, label: "라이브 이벤트" }}
+      back={{ href: listHref, label: backLabel }}
       titleAddon={<span className={styles.step} data-new-event-step="">1 / 2 단계</span>}>
       {access.kind === "failed" ? <ConsoleFeedback kind="error">이벤트 종류를 불러오지 못했습니다. 새로고침한 뒤 다시 시도하세요.</ConsoleFeedback> : null}
       {ready && !ready.canManage ? <ConsoleFeedback kind="error">참여 프로그램을 관리할 운영 권한이 없습니다.</ConsoleFeedback> : null}
       {ready && ready.canManage && ready.archived ? <ConsoleFeedback kind="warning">보관된 행사는 읽기 전용입니다. 이벤트를 만들 수 없습니다.</ConsoleFeedback> : null}
       {ready && ready.canManage && !ready.archived && !ready.canWrite ? <ConsoleFeedback kind="warning">이 행사에 대한 콘텐츠 쓰기 권한이 없습니다. 이벤트를 만들 수 없습니다.</ConsoleFeedback> : null}
       <div className={styles.groups} data-new-event="">
-        {TEMPLATE_GROUPS.map((group) => (
+        {TEMPLATE_GROUPS.filter((group) => templates.some((template) => template.group === group.key)).map((group) => (
           <section key={group.key} className={styles.group} aria-labelledby={`new-group-${group.key}`}>
             <h2 id={`new-group-${group.key}`} className={styles.groupTitle}>{group.label}</h2>
             <ul>
-              {EVENT_TEMPLATES.filter((template) => template.group === group.key).map((template) => {
+              {templates.filter((template) => template.group === group.key).map((template) => {
                 const off = access.kind === "ready" && isOff(template);
                 const selected = picked === template.id;
                 return (
