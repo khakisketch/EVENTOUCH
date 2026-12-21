@@ -36,7 +36,7 @@ import { PROGRAMS_TABS, PROGRAMS_WORK_TABS } from "../../../console-ui/console-w
 import usePhoneViewport from "../../../console-ui/use-phone-viewport";
 import ProgramTypeIcon from "./ProgramIcons";
 import ProgramKindGuide from "./ProgramKindGuide";
-import { PollStyleField, QuizChoiceFields, QuizKindField, type PollStyle, type QuizKind } from "./ChoiceFields";
+import { DrawEntryField, PollStyleField, QuizChoiceFields, QuizKindField, type PollStyle, type QuizKind } from "./ChoiceFields";
 import { CHOICE_MIN, choiceIssue } from "../../../../../lib/quiz-choice";
 import ReviewDrawer, { questionNeedsReview, quizUngradedCount, REVIEW_TAB_ID, type ReviewTab } from "./ReviewDrawer";
 import CountTabs from "../../../console-ui/CountTabs";
@@ -45,7 +45,10 @@ import DeviceFrame from "../../../console-ui/DeviceFrame";
 import StatusPill from "../../../console-ui/StatusPill";
 import TemplateChooser, { TemplateGroups } from "./TemplateChooser";
 import DrawEventRow from "./DrawEventRow";
-import { InfoIcon, PlusIcon } from "../../../console-ui/ConsoleIcons";
+import { GiftIcon, InfoIcon, PlusIcon } from "../../../console-ui/ConsoleIcons";
+import { DownloadResponsesButton, ProgramDetailHead, StageBlock, StagePreview, downloadTextFile, responsesCsv, responsesFilename } from "./ProgramDetailParts";
+import detailStyles from "./program-detail.module.css";
+import { parseDrawEntries, type DrawEntry } from "./draw-entries";
 import ProgramListRow, { type ProgramRowItem } from "./ProgramListRow";
 import { ScreenAction, type ScreenActionProps } from "./ScreenControls";
 import { followScreenSuffix, useFollowScreenCount, type FollowScreens } from "./follow-screens";
@@ -111,6 +114,8 @@ export type Module = {
   order: number;
   questions: string[];
   drawHistory: DrawResult[];
+  /** 간단 추첨 only: "ENTRY" = 응모한 참가자 중에서 뽑는다(없으면 지금 입장 중인 참가자). */
+  entryMode: "ENTRY" | null;
 };
 
 export type Response = { id: string; moduleId: string; answer: string; ratings: Record<string, unknown>; manualGrade?: "CORRECT" | "INCORRECT" | null; autoGrade?: boolean | null; gradeVersion?: number };
@@ -180,6 +185,7 @@ type WorkspaceState =
       quizLive: QuizLiveState | null;
       quizConfig: QuizConfig;
       quizSets: QuizSet[];
+      drawEntries: DrawEntry[];
     };
 
 type Failure = { message: string; field: string | null };
@@ -196,6 +202,8 @@ type ModuleDraft = {
   correctIndex: number;
   answers: string[];
   questionsText: string;
+  /** 간단 추첨: true = 응모한 참가자 중에서 뽑는다. */
+  entryMode: boolean;
 };
 
 const EMPTY_DRAFT: ModuleDraft = {
@@ -210,6 +218,7 @@ const EMPTY_DRAFT: ModuleDraft = {
   correctIndex: 0,
   answers: [""],
   questionsText: "",
+  entryMode: true,
 };
 
 const MODULE_TYPES = PARTICIPATION_TYPES;
@@ -339,6 +348,20 @@ function statusLabel(module: Module): string {
   }
 }
 
+// 참가자 이름은 운영 화면에서도 가려서 보인다(시안 19): 김민원 → 김*원, 이준 → 이*.
+function maskParticipantName(name: string): string {
+  const chars = [...name.trim()];
+  if (chars.length === 0) return "이름 미등록";
+  if (chars.length === 1) return chars[0];
+  if (chars.length === 2) return `${chars[0]}*`;
+  return `${chars[0]}${"*".repeat(Math.min(2, chars.length - 2))}${chars[chars.length - 1]}`;
+}
+
+function entryTime(value: string): string {
+  const at = Date.parse(value);
+  return Number.isFinite(at) ? new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" }).format(at) : "—";
+}
+
 function randomCommandId(): string {
   if (typeof crypto.randomUUID === "function") return crypto.randomUUID();
   return `web-${Date.now()}-${Math.floor(Math.random() * 1e9)}`;
@@ -397,6 +420,7 @@ function parseModule(value: unknown): Module | null {
     answers: stringList(item.answers),
     order: Number.isSafeInteger(item.order) ? Number(item.order) : 0,
     questions: stringList(item.questions),
+    entryMode: item.entryMode === "ENTRY" ? "ENTRY" : null,
     drawHistory: Array.isArray(item.drawHistory)
       ? item.drawHistory.flatMap((row) => {
           const parsed = parseDrawResult(row);
@@ -611,7 +635,7 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
   const [reviewFocusRequest, setReviewFocusRequest] = useState<{ kind: "question" | "photo" | "post"; moduleId: string | null } | null>(null);
   const [handoffNotice, setHandoffNotice] = useState<string | null>(null);
   const [handoffReturn, setHandoffReturn] = useState<{ moduleId: string | null; label: string; href: string } | null>(null);
-  const [qaFilter, setQaFilter] = useState<"all" | "unanswered" | "pending" | "edits">("all");
+  const [qaFilter, setQaFilter] = useState<"all" | "unanswered" | "pending" | "approved" | "edits">("all");
   const [photoFilter, setPhotoFilter] = useState<"all" | "PENDING" | "APPROVED" | "HIDDEN">("PENDING");
   const [postFilter, setPostFilter] = useState<"all" | "PENDING" | "APPROVED" | "HIDDEN">("PENDING");
   // Create lands appended at the end of the server list, so a 13th+ module
@@ -856,6 +880,7 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
       correctIndex: module.quizKind === "choice" ? Math.max(0, module.options.indexOf(module.answer)) : 0,
       answers: quizAnswerList(module).length ? quizAnswerList(module) : [""],
       questionsText: module.questions.join("\n"),
+      entryMode: module.entryMode === "ENTRY",
     };
   }
 
@@ -1076,6 +1101,7 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
         quizLive: parseQuizLive(workspace.quizLive),
         quizConfig: parseQuizConfig(workspace.quizConfig),
         quizSets: parseQuizSets(workspace.quizSets),
+        drawEntries: parseDrawEntries(workspace),
       };
       // New 질문·사진·글 arrive at the top of their lists: showing them unasked would slide another
       // row under a one-press 승인. They are only counted until the operator rereads.
@@ -1405,6 +1431,19 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
     setDialogOpen(true);
   }
 
+  // 이벤트 만들기 화면(programs?new=1)이 고른 종류를 `?create=`로 넘긴다: 기존 만들기 대화상자를 그 종류로 열고 주소에서 지운다.
+  const createHandoffRef = useRef(false);
+  useEffect(() => {
+    if (createHandoffRef.current || state.kind !== "ready" || !state.canManage) return;
+    const wanted = new URLSearchParams(window.location.search).get("create");
+    if (!wanted) return;
+    createHandoffRef.current = true;
+    const url = new URL(window.location.href);
+    url.searchParams.delete("create");
+    window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+    if (MODULE_TYPES.some((type) => type.id === wanted)) openCreateOfType(wanted);
+  });
+
   function openEdit(module: Module) {
     if (writeLocked || moduleSaveRetryRef.current || otherModuleReceipt) return;
     dialogUnresolvedRef.current = false;
@@ -1447,6 +1486,7 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
       payload.resultsAfterClose = draft.resultsAfterClose;
       payload.pollStyle = draft.pollStyle;
     }
+    if (draft.type === "draw") payload.entryMode = draft.entryMode ? "ENTRY" : "PRESENT";
     if (draft.type === "quiz" && draft.quizKind === "choice") {
       // 객관식: 보기와 정답 보기. 서버가 보기 2~6개와 정답이 그 안에 있는지 다시 확인한다.
       const issue = choiceIssue(draft.choiceOptions, draft.correctIndex);
@@ -1653,15 +1693,15 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
     setRevealPendingId(module.id);
   }
 
-  async function revealQuiz(module: Module) {
+  async function revealQuiz(module: Module, showOnScreen = false) {
     if (writeLocked || !isTypeEnabled("quiz")) return;
     setBusy(`reveal:${module.id}`);
     setNotice(null);
     setFailure(null);
     try {
-      await postCommand("module.reveal", { id: module.id });
+      await postCommand("module.reveal", { id: module.id, ...(showOnScreen ? { showOnScreen: true } : {}) });
       if (activeProgramEventRef.current !== eventId) return;
-      setNotice("퀴즈 정답을 공개했습니다.");
+      setNotice(showOnScreen ? "퀴즈 정답을 공개하고 행사장 화면에 표시했습니다." : "퀴즈 정답을 공개했습니다.");
       await load(true);
     } catch (error) {
       if (activeProgramEventRef.current !== eventId) return;
@@ -2324,9 +2364,9 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
           {handoffReturn && !phone ? <ProductLink variant="ghost" href={handoffReturn.href}>{handoffReturn.label}</ProductLink> : null}
           {handoffReturn && phone ? <AttendeeScreenMenu label="더 보기" items={[{ key: "return", label: handoffReturn.label, onSelect: () => router.push(handoffReturn.href) }]} /> : null}
           {state.canManage ? (
-            <ProductButton type="button" variant="primary" aria-haspopup="dialog" icon={<PlusIcon />} onClick={() => setTemplateOpen(true)} disabled={writeLocked || Boolean(moduleSaveRetry) || otherModuleReceipt}>
-              이벤트 만들기
-            </ProductButton>
+            writeLocked || Boolean(moduleSaveRetry) || otherModuleReceipt
+              ? <ProductButton type="button" variant="primary" icon={<PlusIcon />} disabled>이벤트 만들기</ProductButton>
+              : <ProductLink variant="primary" href={closeHref(`/console/events/${encodeURIComponent(eventId)}/programs?new=1`)} data-create-event=""><PlusIcon />이벤트 만들기</ProductLink>
           ) : null}
         </div>
       }
@@ -2442,16 +2482,6 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
       {workTabs}
       <div className={styles.tabPanel} data-programs-panel="all" data-workspace-section={ALL_TAB_ID}>
       <h2 id={ALL_TAB_ID} className="sr-only">전체 프로그램</h2>
-      {state.canManage ? (
-        <div className={reviewTotal || ungradedQuiz ? styles.reviewLine : styles.reviewLineQuiet} id="moderation-status" tabIndex={-1} role="status" hidden={detailOpen}>
-          {reviewTotal || ungradedQuiz ? (
-            <button type="button" className={styles.reviewToggle} onClick={() => { setDrawerTab("all"); showReviewTab(true, true); }}>
-              <span>검토할 것 {reviewTotal + ungradedQuiz}<small>{[reviewQuestions ? `질문 ${reviewQuestions}` : "", reviewPhotos ? `사진 ${reviewPhotos}` : "", reviewPosts ? `글 ${reviewPosts}` : "", ungradedQuiz ? `퀴즈 채점 ${ungradedQuiz}` : ""].filter(Boolean).join(" · ")}</small></span>
-              <span aria-hidden="true">응답·검토 ›</span>
-            </button>
-          ) : <span>참가자가 올린 질문·사진·글 중 검토할 항목이 없습니다.</span>}
-        </div>
-      ) : null}
       {state.canManage && inKind("quiz") && state.features.includes("quiz") ? <QuizRanking ranking={state.quizRanking} /> : null}
       {state.canManage ? (
         totalEvents ? (
@@ -2476,7 +2506,17 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
                   { key: "CLOSED", label: "마감", count: statusCount("CLOSED") },
                 ]}
                 dots={{ OPEN: "live" }}
-                aside={state.responses.length ? <span className={styles.responseCount}>받은 응답 <b>{state.responses.length}</b>건</span> : undefined}
+                aside={<>
+                  {state.responses.length ? <span className={styles.responseCount}>받은 응답 <b>{state.responses.length}</b>건</span> : null}
+                  {/* 시안 12: 검토할 것은 필터 줄 오른쪽의 한 알약이다. 누르면 「응답·검토」 탭으로 간다. */}
+                  {reviewTotal || ungradedQuiz ? (
+                    <button type="button" className={styles.reviewChip} id="moderation-status" role="status" data-review-chip="" onClick={() => { setDrawerTab("all"); showReviewTab(true, true); }}>
+                      <span aria-hidden="true">💬</span>
+                      {reviewTotal && !reviewPhotos && !reviewPosts && !ungradedQuiz ? `질문 ${reviewQuestions}개 검토` : `검토할 것 ${reviewTotal + ungradedQuiz}`}
+                      <small className="sr-only">{[reviewQuestions ? `질문 ${reviewQuestions}` : "", reviewPhotos ? `사진 ${reviewPhotos}` : "", reviewPosts ? `글 ${reviewPosts}` : "", ungradedQuiz ? `퀴즈 채점 ${ungradedQuiz}` : ""].filter(Boolean).join(" · ")} · 응답·검토로 이동</small>
+                    </button>
+                  ) : <span id="moderation-status" className={styles.reviewLineQuiet} role="status" tabIndex={-1}>참가자가 올린 질문·사진·글 중 검토할 항목이 없습니다.</span>}
+                </>}
               />
               {(totalEvents > 0 || hasProgramFilter) ? (
                 <label>
@@ -2511,7 +2551,6 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
             {visibleModules.length > moduleLimit ? <ProductButton type="button" variant="ghost" onClick={revealMoreModules}>더 보기 ({visibleModules.length - moduleLimit})</ProductButton> : null}
             </section>
             <section className={styles.studioSelected} ref={selectedSectionRef} aria-label="선택한 프로그램">
-            {detailOpen ? <ProductButton type="button" variant="ghost" className={styles.backToList} disabled={busy !== null} onClick={backToProgramList}>← 라이브 이벤트 목록</ProductButton> : null}
             <h2 tabIndex={-1}>선택한 프로그램</h2>
             {stageNote ? <p className={styles.help} role="note">{stageNote}</p> : null}
             {hasProgramFilter ? (
@@ -2536,9 +2575,15 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
                           featureOn={state.features.includes(module.type)}
                           screenAction={module.type === "quiz" ? null : moduleScreenAction(module)}
                           followScreens={followScreens}
-                          previewSlot={selectedId === module.id && module.type !== "quiz" ? screenPreviewSlot : null}
+                          previewSlot={selectedId === module.id && module.type !== "quiz" && selectedAirKind === "this" ? screenPreviewSlot : null}
                           screenControls={selectedId === module.id && module.type !== "quiz" ? screenExtraControls : null}
                           screen={state.screen}
+                          eventName={state.eventName}
+                          onBack={backToProgramList}
+                          screenMode={!state.screen.screenOn ? "off" : selectedId === module.id && line.kind === "on" ? (selectedAirKind === "this" ? "this" : selectedAirKind === "other" ? "other" : "idle") : "idle"}
+                          otherName={line.name}
+                          canShowOnScreen={state.screen.screenOn && state.canDisplay}
+                          entries={state.drawEntries.filter((entry) => entry.moduleId === module.id)}
                           eventId={eventId}
                           busy={busy}
                           locked={writeLocked || questionEditRetry !== null || questionRejectRetry !== null || questionManageRetry !== null || otherQuestionReceipt || otherEditReceipt || moduleSaveRetry !== null || otherModuleReceipt}
@@ -2577,7 +2622,7 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
                           onCancelStatus={() => setStatusPending(null)}
                           revealPending={revealPendingId === module.id}
                           onRequestReveal={() => requestQuizReveal(module)}
-                          onConfirmReveal={() => void revealQuiz(module)}
+                          onConfirmReveal={(showOnScreen) => void revealQuiz(module, showOnScreen)}
                           onCancelReveal={() => setRevealPendingId(null)}
                           drawPending={drawPending?.id === module.id ? drawPending : null}
                           onRequestDraw={() => requestDraw(module)}
@@ -2647,7 +2692,7 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
             )}
             </section>
             </div>
-            {inKind("quiz") && state.features.includes("quiz") && state.modules.some((module) => module.type === "quiz") ? (
+            {inKind("quiz") && state.features.includes("quiz") && state.modules.some((module) => module.type === "quiz") && (kind === "quiz" || (detailOpen && selectedModule?.type === "quiz")) ? (
               <QuizLivePanel
                 eventId={eventId}
                 key={`${eventId}:${state.quizConfig.menuTitle}:${state.quizConfig.textColor}:${state.quizConfig.bgColor}`}
@@ -2865,8 +2910,8 @@ function ModuleCard(props: {
   rejectDrafts: Record<string, string>;
   setRejectDrafts: (updater: (current: Record<string, string>) => Record<string, string>) => void;
   rejectFailure: { id: string; editId: string; message: string; field: string | null } | null;
-  qaFilter: "all" | "unanswered" | "pending" | "edits";
-  onQaFilter: (filter: "all" | "unanswered" | "pending" | "edits") => void;
+  qaFilter: "all" | "unanswered" | "pending" | "approved" | "edits";
+  onQaFilter: (filter: "all" | "unanswered" | "pending" | "approved" | "edits") => void;
   photoFilter: "all" | "PENDING" | "APPROVED" | "HIDDEN";
   onPhotoFilter: (filter: "all" | "PENDING" | "APPROVED" | "HIDDEN") => void;
   postFilter: "all" | "PENDING" | "APPROVED" | "HIDDEN";
@@ -2878,7 +2923,7 @@ function ModuleCard(props: {
   onCancelStatus: () => void;
   revealPending: boolean;
   onRequestReveal: () => void;
-  onConfirmReveal: () => void;
+  onConfirmReveal: (showOnScreen: boolean) => void;
   onCancelReveal: () => void;
   drawPending: { id: string; count: number } | null;
   onRequestDraw: () => void;
@@ -2900,8 +2945,19 @@ function ModuleCard(props: {
   onManageQuestion: (question: Question, approved: boolean) => void;
   onApproveQuestionEdit: (question: Question) => void;
   onRejectQuestionEdit: (question: Question, reason: string) => void;
+  /** 시안 14·17·18·19 상세 머리·미리보기·추첨 대상. */
+  eventName: string;
+  onBack: () => void;
+  /** 대형 화면 상태: 이 프로그램이 나가는 중(this) · 다른 프로그램이 나가는 중(other) · 기본 안내(idle) · 꺼짐(off). */
+  screenMode: "this" | "other" | "idle" | "off";
+  otherName: string;
+  canShowOnScreen: boolean;
+  entries: DrawEntry[];
 }) {
   const { module } = props;
+  const entryDraw = module.type === "draw" && module.entryMode === "ENTRY";
+  const [showAllEntries, setShowAllEntries] = useState(false);
+  const [revealOnScreen, setRevealOnScreen] = useState(true);
   const lockReason = editLockReason(module, props.responses, props.questions);
   const latestDraw = module.drawHistory[0] ?? null;
   const reviewedDraw = props.publishPending;
@@ -2934,7 +2990,11 @@ function ModuleCard(props: {
   const state = module.status === "OPEN" ? "live" : module.status === "CLOSED" ? "done" : "prep";
   // A revealed quiz stays closed: its answer is public, so the server refuses to reopen it.
   const revealedQuiz = module.type === "quiz" && module.revealed;
-  const rowAction = module.status === "DRAFT" ? { label: "시작", to: "OPEN" as const } : module.status === "CLOSED" && !revealedQuiz ? { label: "다시 열기", to: "OPEN" as const } : module.status === "OPEN" ? { label: "프로그램 종료", to: "CLOSED" as const } : null;
+  // 추첨한 응모는 다시 열 수 없다(서버 규칙 DRAW_ENTRY_CLOSED): 버튼을 아예 두지 않는다.
+  const entryDrawn = entryDraw && module.drawHistory.length > 0;
+  const rowAction = module.status === "DRAFT" ? { label: "시작", to: "OPEN" as const } : module.status === "CLOSED" && !revealedQuiz && !entryDrawn ? { label: "다시 열기", to: "OPEN" as const } : module.status === "OPEN" ? { label: "프로그램 종료", to: "CLOSED" as const } : null;
+  const closeLabel = module.type === "poll" ? "투표 마감" : module.type === "qa" ? "질문 접수 마감" : module.type === "draw" ? (entryDraw ? "응모 마감" : "추첨 종료") : module.type === "survey" ? "설문 마감" : module.type === "quiz" ? "응답만 마감" : "접수 마감";
+  const headLabel = rowAction ? (rowAction.to === "CLOSED" ? closeLabel : rowAction.label) : null;
   // 종료 cuts attendee participation and is hard to undo, so it is the destructive role (U1) and its
   // confirmation starts on the safe choice; 시작 / 다시 열기 keep primary / ghost.
   const actionsDisabled = props.busy !== null || props.locked || !props.featureOn;
@@ -2945,13 +3005,167 @@ function ModuleCard(props: {
     rewardCount: props.rewardCount,
   };
   const pill = eventPill(facts, props.reviewCount);
+  // ---- 시안 14·17·18·19: 상세 화면의 칸들 ----
+  const total = props.moduleResponses.length;
+  const stageNote = props.screenMode === "off" ? "대형 화면이 꺼져 있습니다. 행사 설정에서 켜면 띄울 수 있습니다."
+    : props.screenMode === "other" ? `지금 대형 화면에는 다른 프로그램(${props.otherName})이 나가고 있습니다. 띄우면 그 화면이 이 화면으로 바뀝니다.`
+    : props.screenMode === "idle" ? (module.type === "poll" ? "투표 결과를 띄우면 행사 기본 안내가 이 화면으로 바뀝니다." : module.type === "quiz" ? "문제를 띄우면 행사 기본 안내가 이 화면으로 바뀝니다." : "승인한 질문을 띄우면 행사 기본 안내가 이 화면으로 바뀝니다.")
+    : null;
+  const stageInMain = module.type === "poll" || module.type === "quiz";
+  const stageBlock = module.type === "poll" || module.type === "quiz" || module.type === "qa" ? (
+    <StageBlock onAir={props.screenMode === "this"} hasStage note={stageNote}>
+      {props.screenMode === "this" && props.previewSlot ? props.previewSlot : (
+        <StagePreview module={module} eventName={props.eventName} responses={props.moduleResponses} questions={props.questions} />
+      )}
+    </StageBlock>
+  ) : null;
+  const pollRanked = module.type === "poll"
+    ? rankRows(module.options, module.options.map((option) => props.moduleResponses.filter((response) => response.answer === option).length))
+    : [];
+  const pollCard = module.type === "poll" ? (
+    <section className={detailStyles.statusCard} aria-label="응답 현황">
+      <h4 className={detailStyles.statusTitle}>응답 현황</h4>
+      <p className={detailStyles.bigCount}><strong>{total}<small>표</small></strong><span>1인 1표</span></p>
+      {pollRanked.length ? (
+        <ol className={detailStyles.rankList}>
+          {pollRanked.map((row) => <li key={row.name}><b>{row.rank}</b><span>{row.name}</span><span>{row.count}표</span></li>)}
+        </ol>
+      ) : <p className={styles.help}>선택지가 없습니다.</p>}
+    </section>
+  ) : null;
+  const choiceLetter = module.quizKind === "choice" ? "ABCDEF"[Math.max(0, module.options.indexOf(module.answer))] ?? "" : "";
+  const quizAnswerText = module.quizKind === "choice" && choiceLetter ? `${choiceLetter}. ${module.answer}` : quizAnswerList(module).join(" · ");
+  const canReveal = module.type === "quiz" && module.status !== "DRAFT" && !module.revealed;
+  const quizCard = module.type === "quiz" ? (
+    <section className={detailStyles.statusCard} aria-label="퀴즈 진행">
+      <h4 className={detailStyles.statusTitle}>지금까지 받은 답</h4>
+      <p className={detailStyles.bigCount}><strong>{total}<small>개</small></strong></p>
+      <p className={detailStyles.secret}><span aria-hidden="true">🙈</span><span><b>진행자만 볼 수 있어요</b> · 정답 {quizAnswerText || "확인 필요"}</span></p>
+      {module.revealed ? <p className={detailStyles.statusNote}>정답을 공개했습니다. 정답을 공개한 퀴즈는 다시 열 수 없습니다.</p> : null}
+      {canReveal ? (
+        <div className={detailStyles.primaryRow}>
+          <label className={detailStyles.check}>
+            <input type="checkbox" checked={revealOnScreen && props.canShowOnScreen} disabled={!props.canShowOnScreen || props.busy !== null} onChange={(event) => setRevealOnScreen(event.target.checked)} />
+            <span>공개할 때 행사장 화면에도 표시</span>
+          </label>
+          <ProductButton type="button" variant="primary" disabled={actionsDisabled || props.revealPending} onClick={props.onRequestReveal}>{module.status === "OPEN" ? "마감하고 정답 공개" : "정답 공개"}</ProductButton>
+          {module.status === "OPEN" ? <ProductButton type="button" variant="secondary" disabled={actionsDisabled || !!props.statusPending} onClick={() => props.onRequestStatus("CLOSED")}>응답만 마감</ProductButton> : null}
+        </div>
+      ) : null}
+      {props.revealPending ? (
+        <ConsoleConfirm
+          summary={`‘${module.title}’ 정답을 공개할까요? ${module.status === "OPEN" ? "응답 받기를 마감하고, " : ""}정답을 공개한 뒤에는 응답을 다시 받을 수 없습니다.${revealOnScreen && props.canShowOnScreen ? " 행사장 화면에도 정답이 나갑니다." : ""}`}
+          confirmLabel="정답 공개"
+          busy={props.busy !== null}
+          onConfirm={() => props.onConfirmReveal(revealOnScreen && props.canShowOnScreen)}
+          onCancel={props.onCancelReveal}
+        />
+      ) : null}
+      <ResultSummary module={module} moduleResponses={props.moduleResponses} locked={props.locked || props.busy !== null || !props.featureOn} questions={props.questions} photos={props.photos} posts={props.posts} />
+    </section>
+  ) : null;
+  // 간단 추첨: 응모 방식은 응모한 참가자(마감 후 추첨), 기존 방식은 지금 입장 중인 참가자(진행 중 추첨).
+  const drawRunnable = entryDraw ? module.status === "CLOSED" : module.status === "OPEN";
+  const drawCount = Math.min(20, Math.max(1, Math.trunc(Number(props.drawCounts[module.id] ?? "1")) || 1));
+  const setDrawCount = (next: number) => props.setDrawCounts((current) => ({ ...current, [module.id]: String(Math.min(20, Math.max(1, next))) }));
+  const sortedEntries = [...props.entries].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+  const shownEntries = showAllEntries ? sortedEntries : sortedEntries.slice(0, 5);
+  const drawTarget = module.type === "draw" ? (
+    <section className={detailStyles.drawTarget} aria-label="추첨 대상">
+      <h4 className={detailStyles.drawTargetTitle}>추첨 대상</h4>
+      {entryDraw ? (
+        <>
+          <p className={detailStyles.bigNumber}><strong>{sortedEntries.length}</strong><span>명 · 이 이벤트에 응모한 참가자</span></p>
+          {sortedEntries.length ? (
+            <>
+              <table className={detailStyles.entryTable}>
+                <thead><tr><th scope="col">참가자</th><th scope="col">응모 시각</th><th scope="col">대상 여부</th></tr></thead>
+                <tbody>
+                  {shownEntries.map((entry) => (
+                    <tr key={entry.id}><td>{maskParticipantName(entry.name)}</td><td>{entryTime(entry.at)}</td><td><span className={detailStyles.okChip}>✓ 추첨 대상</span></td></tr>
+                  ))}
+                </tbody>
+              </table>
+              <div className={detailStyles.tableFoot}>
+                <span>{showAllEntries ? `전체 응모 ${sortedEntries.length}명` : `최근 응모 ${shownEntries.length}명`}</span>
+                {sortedEntries.length > 5 ? <ProductButton type="button" variant="ghost" aria-expanded={showAllEntries} onClick={() => setShowAllEntries((open) => !open)}>{showAllEntries ? "접기" : "전체 명단 ›"}</ProductButton> : null}
+              </div>
+            </>
+          ) : <p className={styles.help}>{module.status === "DRAFT" ? "시작하면 참가자 화면에 「응모하기」가 나옵니다." : "아직 응모한 참가자가 없습니다."}</p>}
+        </>
+      ) : (
+        <p className={detailStyles.bigNumber}><span>추첨하는 순간 행사장 안에 있는 참가자 전원이 대상입니다.{latestDraw ? ` 마지막 추첨의 대상은 ${latestDraw.poolCount}명이었습니다.` : ""}</span></p>
+      )}
+      {latestDraw ? (
+        <p className={styles.detail}>
+          최신 결과: {latestDraw.winners.map((winner) => winner.name || "이름 미등록").join(", ") || "당첨자 없음"}
+          {latestDraw.published ? " · 공개됨" : " · 미공개"}
+        </p>
+      ) : <p className={styles.help}>아직 추첨 기록이 없습니다.</p>}
+      <EventStepper steps={lifecycleSteps(facts)} rewardsHref={props.rewardsHref} rewardCount={props.rewardCount} />
+    </section>
+  ) : null;
+  const drawCard = module.type === "draw" ? (
+    <section className={detailStyles.statusCard} aria-label="당첨자 추첨">
+      <h4 className={detailStyles.statusTitle}><GiftIcon className={detailStyles.crumbIcon} /> 당첨자 추첨</h4>
+      <div role="group" aria-labelledby={`draw-count-label-${module.id}`} className={detailStyles.drawStepGroup}>
+        <span id={`draw-count-label-${module.id}`} className={detailStyles.fieldLabel}>당첨 인원</span>
+        <div className={detailStyles.stepper}>
+          <button type="button" aria-label="당첨 인원 줄이기" disabled={props.busy !== null || drawCount <= 1} onClick={() => setDrawCount(drawCount - 1)}>−</button>
+          <output id={`draw-count-${module.id}`} aria-live="polite" aria-invalid={props.drawFailure?.field === "count"}>{drawCount}명</output>
+          <button type="button" aria-label="당첨 인원 늘리기" disabled={props.busy !== null || drawCount >= 20} onClick={() => setDrawCount(drawCount + 1)}>+</button>
+        </div>
+        <p className={detailStyles.hint}>한 번에 최대 20명까지 뽑을 수 있습니다.</p>
+      </div>
+      <p className={detailStyles.secret}><span aria-hidden="true">🙈</span><span><b>추첨 결과는 먼저 운영자에게 보입니다.</b> 결과 확인 후 공개 여부를 정하세요. 행사장 화면은 현재 안내를 유지합니다.</span></p>
+      <div className={detailStyles.primaryRow}>
+        <ProductButton type="button" variant="primary" disabled={props.busy !== null || props.locked || !props.featureOn || !drawRunnable || !!props.drawPending} onClick={props.onRequestDraw}>
+          {props.busy === `draw:${module.id}` ? "실행 중…" : `${drawCount}명 추첨하기`}
+        </ProductButton>
+        {latestDraw && !latestDraw.published ? (
+          <ProductButton type="button" variant="secondary" disabled={props.busy !== null || props.locked || !props.featureOn} onClick={props.onRequestPublishDraw}>
+            {props.busy === `publish:${module.id}` ? "공개 중…" : "최신 결과 공개"}
+          </ProductButton>
+        ) : null}
+      </div>
+      <p className={detailStyles.statusNote}>대상과 인원을 한 번 더 확인한 뒤 실행합니다.</p>
+      {props.drawPending ? (
+        <ConsoleConfirm
+          summary={`“${module.title}” 추첨을 ${props.drawPending.count}명으로 실행할까요? 이미 당첨된 참가자는 제외됩니다.`}
+          confirmLabel="실행한다"
+          busy={props.busy !== null}
+          onConfirm={props.onConfirmDraw}
+          onCancel={props.onCancelDraw}
+        />
+      ) : null}
+      {reviewedDraw && reviewedDraw.id === latestDraw?.id && !latestDraw.published ? (
+        <ConsoleConfirm
+          summary={`당첨자 ${reviewedNames || "없음"}${reviewedOthers ? ` 외 ${reviewedOthers}명` : ""}의 결과를 참가자에게 공개할까요?`}
+          confirmLabel="공개한다"
+          busy={props.busy !== null}
+          onConfirm={props.onConfirmPublishDraw}
+          onCancel={props.onCancelPublishDraw}
+        />
+      ) : reviewedDraw && reviewedDraw.id !== latestDraw?.id ? (
+        <p className={styles.fieldError} role="status">럭키드로우 결과가 바뀌었습니다. 최신 결과를 검토한 뒤 공개하세요.</p>
+      ) : null}
+      {!drawRunnable ? (
+        <p className={styles.help}>{entryDraw ? (module.status === "DRAFT" ? "먼저 시작해 응모를 받으세요." : "응모를 마감한 뒤 추첨할 수 있습니다.") : "진행 중인 추첨만 실행할 수 있습니다. 먼저 시작하세요."}</p>
+      ) : null}
+      {props.drawFailure ? <p className={styles.fieldError} id={`draw-count-${module.id}-error`} role="alert">{props.drawFailure.message}</p> : null}
+      <p className={styles.help}>
+        간단 추첨은 응답자 중에서 바로 뽑습니다. 쿼터·등급·업체 대상 무대 럭키드로우와 경품 연동은{" "}
+        <ProductLink href={props.closeHref(`/console/events/${encodeURIComponent(props.eventId)}/draws`)}>무대 진행</ProductLink>(럭키드로우)과 순위 투표 화면에서 관리합니다.
+      </p>
+    </section>
+  ) : null;
   return (
     <li hidden={!props.selected} className={styles.moduleCard} data-status={module.status} data-feature-off={props.featureOn ? undefined : "true"} data-screen-action={props.screenAction ? "true" : undefined}>
       <details ref={detailsRef} open={props.selected} className={styles.moduleDetails}>
         <summary className={styles.moduleSummary} data-has-action={rowAction ? "true" : undefined}>
           <ProgramTypeIcon type={module.type} state={state} />
           <span className={styles.moduleName}>
-            <h3 className={styles.moduleTitle} id={`module-title-${module.id}`} tabIndex={-1}>{module.title}</h3>
+            <span className={styles.moduleTitle}>{module.title}</span>
             <span className={styles.moduleLine}>
               <span>{summary.line}</span>
               {props.rewardCount !== null && props.rewardCount > 0 ? <span>경품 {props.rewardCount}</span> : null}
@@ -2964,11 +3178,39 @@ function ModuleCard(props: {
           <span className={styles.moduleCount}>{summary.count !== null && module.status !== "DRAFT" ? <><b>{summary.count}</b>{summary.unit}</> : null}</span>
           <StatusPill tone={eventPillTone(pill.tone)} dot={pill.tone === "live"} align="end">{pill.label}</StatusPill>
         </summary>
-      <div className={styles.opLayout} data-op-layout="">
+      <ProgramDetailHead
+        module={module}
+        titleId={`module-title-${module.id}`}
+        onBack={props.onBack}
+        backDisabled={props.busy !== null}
+        actions={<>
+          {module.type === "poll" || module.type === "quiz" || module.type === "survey" ? (
+            <DownloadResponsesButton disabled={props.moduleResponses.length === 0}
+              onDownload={() => downloadTextFile(responsesCsv(module, props.moduleResponses), responsesFilename(props.eventName, module.title))} />
+          ) : null}
+          {rowAction && headLabel && !(module.type === "quiz" && module.status === "OPEN") ? (
+            <ProductButton type="button" variant={rowAction.to === "OPEN" && module.status === "DRAFT" ? "primary" : "secondary"} data-detail-status={rowAction.to}
+              disabled={actionsDisabled || !!props.statusPending} onClick={() => props.onRequestStatus(rowAction.to)}>{headLabel}</ProductButton>
+          ) : null}
+        </>}
+      />
+      {props.statusPending && statusConfirm ? (
+        <ConsoleConfirm
+          summary={props.followScreens ? `${statusConfirm.summary}${props.statusPending.screen ? followScreenSuffix(props.followScreens, "대형 화면에 띄우면 ") : props.statusPending.status === "CLOSED" && props.statusPending.onAir ? followScreenSuffix(props.followScreens, "화면을 내리면 ") : ""}` : statusConfirm.summary}
+          confirmLabel={statusConfirm.label}
+          tone={props.statusPending.status === "CLOSED" ? "danger" : "default"}
+          busy={props.busy !== null}
+          secondary={props.statusPending.screen ? <ProductButton type="button" variant="ghost" disabled={actionsDisabled} onClick={() => props.onConfirmStatus(false)}>대형 화면 없이 시작</ProductButton>
+            : props.statusPending.onAir ? <ProductButton type="button" variant="ghost" disabled={actionsDisabled} onClick={() => props.onConfirmStatus(false, true)}>종료하고 화면 내리기</ProductButton> : undefined}
+          onConfirm={() => props.onConfirmStatus(props.statusPending?.screen === true)}
+          onCancel={props.onCancelStatus}
+        />
+      ) : null}
+      <div className={styles.opLayout} data-op-layout="" data-detail-type={module.type}>
       <div className={styles.opMain}>
-      {props.previewSlot}
+      {stageInMain ? stageBlock : null}
         <div className={styles.moduleBody}>
-          {module.type === "draw" ? <EventStepper steps={lifecycleSteps(facts)} rewardsHref={props.rewardsHref} rewardCount={props.rewardCount} /> : null}
+          {module.type === "draw" ? drawTarget : null}
           {!props.featureOn ? (
             <p className={styles.featureOff} role="note">
               이 유형이 꺼져 있습니다.{" "}
@@ -2976,9 +3218,8 @@ function ModuleCard(props: {
               기능을 먼저 켜세요.
             </p>
           ) : null}
-          {module.type === "quiz" && module.revealed ? (
-            <p className={styles.detail}>공개된 정답: {quizAnswerList(module).join(" · ") || "정답 확인 필요"}</p>
-          ) : null}
+
+
           {module.type === "quiz" ? (
             <p className={styles.detail}>
               퀴즈는 아래 「퀴즈 진행」에서 고른 화면에 한 문제씩 보입니다{" "}
@@ -2988,82 +3229,7 @@ function ModuleCard(props: {
               }}>퀴즈 진행으로 이동</ProductButton>
             </p>
           ) : null}
-      {module.type === "draw" ? (
-        <div className={styles.drawBox}>
-          <div className={styles.drawControls}>
-            <label htmlFor={`draw-count-${module.id}`}>당첨 인원(1~20명)</label>
-            <input
-              id={`draw-count-${module.id}`}
-              type="number"
-              min={1}
-              max={20}
-              inputMode="numeric"
-              value={props.drawCounts[module.id] ?? "1"}
-              aria-invalid={props.drawFailure?.field === "count"}
-              aria-describedby={props.drawFailure ? `draw-count-${module.id}-error` : undefined}
-              onChange={(event) =>
-                props.setDrawCounts((current) => ({ ...current, [module.id]: event.target.value }))
-              }
-            />
-            <ProductButton
-              type="button"
-              variant="secondary"
-              disabled={props.busy !== null || props.locked || !props.featureOn || module.status !== "OPEN"}
-              onClick={props.onRequestDraw}
-            >
-              {props.busy === `draw:${module.id}` ? "실행 중…" : "추첨 실행"}
-            </ProductButton>
-            {latestDraw && !latestDraw.published ? (
-              <ProductButton
-                type="button"
-                variant="secondary"
-                disabled={props.busy !== null || props.locked || !props.featureOn}
-                onClick={props.onRequestPublishDraw}
-              >
-                {props.busy === `publish:${module.id}` ? "공개 중…" : "최신 결과 공개"}
-              </ProductButton>
-            ) : null}
-          </div>
-          {props.drawPending ? (
-            <ConsoleConfirm
-              summary={`“${module.title}” 추첨을 ${props.drawPending.count}명으로 실행할까요? 이미 당첨된 참가자는 제외됩니다.`}
-              confirmLabel="실행한다"
-              busy={props.busy !== null}
-              onConfirm={props.onConfirmDraw}
-              onCancel={props.onCancelDraw}
-            />
-          ) : null}
-          {reviewedDraw && reviewedDraw.id === latestDraw?.id && !latestDraw.published ? (
-            <ConsoleConfirm
-              summary={`당첨자 ${reviewedNames || "없음"}${reviewedOthers ? ` 외 ${reviewedOthers}명` : ""}의 결과를 참가자에게 공개할까요?`}
-              confirmLabel="공개한다"
-              busy={props.busy !== null}
-              onConfirm={props.onConfirmPublishDraw}
-              onCancel={props.onCancelPublishDraw}
-            />
-          ) : reviewedDraw && reviewedDraw.id !== latestDraw?.id ? (
-            <p className={styles.fieldError} role="status">럭키드로우 결과가 바뀌었습니다. 최신 결과를 검토한 뒤 공개하세요.</p>
-          ) : null}
-          {module.status !== "OPEN" ? (
-            <p className={styles.help}>진행 중인 추첨만 실행할 수 있습니다. 먼저 시작하세요.</p>
-          ) : null}
-          {props.drawFailure ? (
-            <p className={styles.fieldError} id={`draw-count-${module.id}-error`} role="alert">{props.drawFailure.message}</p>
-          ) : null}
-          {latestDraw ? (
-            <p className={styles.detail}>
-              최신 결과: {latestDraw.winners.map((winner) => winner.name || "이름 미등록").join(", ") || "당첨자 없음"}
-              {latestDraw.published ? " · 공개됨" : " · 미공개"}
-            </p>
-          ) : (
-            <p className={styles.help}>아직 럭키드로우 기록이 없습니다.</p>
-          )}
-          <p className={styles.help}>
-            간단 추첨은 응답자 중에서 바로 뽑습니다. 쿼터·등급·업체 대상 무대 럭키드로우와 경품 연동은{" "}
-            <ProductLink href={props.closeHref(`/console/events/${encodeURIComponent(props.eventId)}/draws`)}>무대 진행</ProductLink>(럭키드로우)과 순위 투표 화면에서 관리합니다.
-          </p>
-        </div>
-      ) : null}
+
       {module.type === "qa" ? (
         <QuestionList
           questions={props.questions}
@@ -3092,44 +3258,35 @@ function ModuleCard(props: {
       {module.type === "board" ? (
         <PostList posts={props.posts} busy={props.busy} locked={props.locked} featureOn={props.featureOn} pending={props.postPending} filter={props.postFilter} onFilterChange={props.onPostFilter} onRequestModerate={props.onRequestModeratePost} onConfirmModerate={props.onConfirmModeratePost} onCancelModerate={props.onCancelModeratePost} />
       ) : null}
+
         </div>
       </div>
       <aside className={styles.opSide} aria-label="진행">
+      {module.type === "qa" ? stageBlock : null}
+      {module.type === "poll" ? pollCard : module.type === "quiz" ? quizCard : module.type === "draw" ? drawCard : (
         <section className={styles.opStatus} aria-label="응답 현황">
           <h4 className={styles.opStatusTitle}>응답 현황</h4>
-      <ResultSummary
-        module={module}
-        moduleResponses={props.moduleResponses}
-        locked={props.locked || props.busy !== null || !props.featureOn}
-        questions={props.questions}
-        photos={props.photos}
-        posts={props.posts}
-      />
+          <ResultSummary
+            module={module}
+            moduleResponses={props.moduleResponses}
+            locked={props.locked || props.busy !== null || !props.featureOn}
+            questions={props.questions}
+            photos={props.photos}
+            posts={props.posts}
+          />
         </section>
-      {rowAction || props.screenAction ? (
+      )}
+      {props.screenAction && module.type !== "quiz" ? (
         <div className={styles.rowActions}>
-          {props.screenAction && !props.screenAction.onAir ? <ScreenAction action={props.screenAction} primary /> : null}
-          {rowAction ? (
-            <ProductButton type="button" variant={rowAction.to === "CLOSED" ? "destructive" : props.screenAction && !props.screenAction.onAir ? "ghost" : "primary"} disabled={actionsDisabled || !!props.statusPending} onClick={() => props.onRequestStatus(rowAction.to)}>{rowAction.label}</ProductButton>
-          ) : null}
+          <ScreenAction action={props.screenAction} primary={!props.screenAction.onAir} label={module.type === "poll" ? "투표 결과 화면에 띄우기" : module.type === "qa" ? "승인한 질문 화면에 띄우기" : undefined} />
         </div>
       ) : null}
-      {props.statusPending && statusConfirm ? (
-        <ConsoleConfirm
-          summary={props.followScreens ? `${statusConfirm.summary}${props.statusPending.screen ? followScreenSuffix(props.followScreens, "대형 화면에 띄우면 ") : props.statusPending.status === "CLOSED" && props.statusPending.onAir ? followScreenSuffix(props.followScreens, "화면을 내리면 ") : ""}` : statusConfirm.summary}
-          confirmLabel={statusConfirm.label}
-          tone={props.statusPending.status === "CLOSED" ? "danger" : "default"}
-          busy={props.busy !== null}
-          secondary={props.statusPending.screen ? <ProductButton type="button" variant="ghost" disabled={actionsDisabled} onClick={() => props.onConfirmStatus(false)}>대형 화면 없이 시작</ProductButton>
-            : props.statusPending.onAir ? <ProductButton type="button" variant="ghost" disabled={actionsDisabled} onClick={() => props.onConfirmStatus(false, true)}>종료하고 화면 내리기</ProductButton> : undefined}
-          onConfirm={() => props.onConfirmStatus(props.statusPending?.screen === true)}
-          onCancel={props.onCancelStatus}
-        />
-      ) : null}
+      {module.type === "poll" || module.type === "qa" ? <p className={detailStyles.statusNote}>{module.type === "qa" ? "승인만 하면 현재 송출은 유지됩니다." : "확인 후 행사장 화면에 표시합니다."}</p> : null}
         {props.screenControls ? <details className={styles.moreMenu}>
           <summary>더 보기</summary>
           {props.screenControls}
         </details> : null}
+
           <div className={styles.moduleFoot}>
             <ProductButton
               type="button"
@@ -3143,6 +3300,7 @@ function ModuleCard(props: {
             {props.featureOn ? <ProductLink variant="ghost" href={`/console/events/${encodeURIComponent(props.eventId)}/live#style=${encodeURIComponent(module.id)}`}>화면 꾸미기</ProductLink> : null}
             {lockReason ? <span className={styles.lockHint} id={`module-lock-${module.id}`}>{lockReason}</span> : null}
           </div>
+
       </aside>
       </div>
       </details>
@@ -3265,8 +3423,8 @@ function QuestionList(props: {
   rejectDrafts: Record<string, string>;
   setRejectDrafts: (updater: (current: Record<string, string>) => Record<string, string>) => void;
   rejectFailure: { id: string; editId: string; message: string; field: string | null } | null;
-  filter: "all" | "unanswered" | "pending" | "edits";
-  onFilterChange: (filter: "all" | "unanswered" | "pending" | "edits") => void;
+  filter: "all" | "unanswered" | "pending" | "approved" | "edits";
+  onFilterChange: (filter: "all" | "unanswered" | "pending" | "approved" | "edits") => void;
   onManage: (question: Question, approved: boolean) => void;
   onApproveEdit: (question: Question) => void;
   onRejectEdit: (question: Question, reason: string) => void;
@@ -3276,10 +3434,13 @@ function QuestionList(props: {
   if (!props.questions.length) return <p className={styles.help}>등록된 질문이 없습니다.</p>;
   const unanswered = props.questions.filter((question) => !question.answer.trim()).length;
   const pending = props.questions.filter((question) => !question.approved).length;
+  const approvedCount = props.questions.length - pending;
+  const editCount = props.questions.filter((question) => question.pendingEdit).length;
   const filtered = props.questions.filter((question) => {
     if (props.questionConflict?.id === question.id) return true;
     if (filter === "unanswered") return !question.answer.trim();
     if (filter === "pending") return !question.approved;
+    if (filter === "approved") return question.approved;
     if (filter === "edits") return Boolean(question.pendingEdit);
     return true;
   });
@@ -3292,22 +3453,19 @@ function QuestionList(props: {
       <p className={styles.itemMeta} role="status">
         미답변 {unanswered}건 · 승인 대기 {pending}건 · 전체 조건 {filtered.length}건 중 {shown.length}건 표시
       </p>
-      <p className={styles.itemMeta}>
-        <label htmlFor={`qa-filter-${props.questions[0]?.moduleId ?? "all"}`}>질문 상태별 보기</label>{" "}
-        <select
-          id={`qa-filter-${props.questions[0]?.moduleId ?? "all"}`}
-          value={filter}
-          onChange={(event) => {
-            onFilterChange(event.target.value as "all" | "unanswered" | "pending" | "edits");
-            setLimit(MODERATION_PAGE_SIZE);
-          }}
-        >
-          <option value="all">전체 질문</option>
-          <option value="unanswered">미답변만</option>
-          <option value="pending">승인 대기만</option>
-          <option value="edits">수정안 대기만</option>
-        </select>
-      </p>
+      <CountTabs
+        ariaLabel="질문 상태별 보기"
+        fit="wrap"
+        value={filter}
+        onChange={(key) => { onFilterChange(key as typeof filter); setLimit(MODERATION_PAGE_SIZE); }}
+        items={[
+          { key: "pending", label: "승인 대기", count: pending, tone: pending ? "wait" : "default" },
+          { key: "approved", label: "승인", count: approvedCount },
+          ...(editCount ? [{ key: "edits", label: "수정안 대기", count: editCount, tone: "wait" as const }] : []),
+          { key: "unanswered", label: "미답변", count: unanswered },
+          { key: "all", label: "전체", count: props.questions.length },
+        ]}
+      />
       <ul className={styles.itemList}>
         {shown.map((question) => {
           const failure = props.answerFailure?.id === question.id ? props.answerFailure : null;
@@ -3399,16 +3557,16 @@ function QuestionList(props: {
                     disabled={props.busy !== null || props.locked || !props.featureOn || Boolean(props.questionConflict)}
                     onClick={() => props.onManage(question, false)}
                   >
-                    공개 취소
+                    🙈 숨기기<span className="sr-only"> (공개 취소)</span>
                   </ProductButton>
                 ) : (
                   <ProductButton
                     type="button"
-                    variant="secondary"
+                    variant="primary"
                     disabled={props.busy !== null || props.locked || !props.featureOn || Boolean(props.questionConflict)}
                     onClick={() => props.onManage(question, true)}
                   >
-                    승인·공개
+                    ✓ 질문 승인
                   </ProductButton>
                 )}
               </div>
@@ -3639,6 +3797,7 @@ function ModuleDialog(props: {
             </div>
           </div>
         ) : null}
+        {draft.type === "draw" ? <DrawEntryField entry={draft.entryMode} onChange={(entryMode) => onChange({ ...draft, entryMode })} /> : null}
         {draft.type === "quiz" ? <QuizKindField value={draft.quizKind} onChange={(quizKind) => onChange({ ...draft, quizKind })} /> : null}
         {draft.type === "quiz" && draft.quizKind === "choice" ? (
           <QuizChoiceFields options={draft.choiceOptions} correctIndex={draft.correctIndex} error={fieldMessage("options")}

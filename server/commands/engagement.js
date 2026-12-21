@@ -30,6 +30,7 @@ const COMMANDS = new Set([
   'photo.moderate',
   'post.submit',
   'post.moderate',
+  'draw.enter',
   'draw.run',
   'draw.publish',
   'display.set',
@@ -183,6 +184,15 @@ function saveModule(ctx, input) {
   if (type === 'poll' && input.pollStyle !== undefined && !['bar', 'ranking'].includes(input.pollStyle)) {
     throw ctx.fail(400, '투표 방식을 선택하세요', 'pollStyle');
   }
+  if (input.entryMode !== undefined && input.entryMode !== null && !['ENTRY', 'PRESENT'].includes(input.entryMode)) {
+    throw ctx.fail(400, '추첨 방식을 선택하세요', 'entryMode');
+  }
+  const entryMode = type === 'draw' && input.entryMode === 'ENTRY' ? 'ENTRY' : null;
+  if (type !== 'draw' && input.entryMode === 'ENTRY') throw ctx.fail(400, '응모 방식은 추첨에서만 쓸 수 있습니다', 'entryMode');
+  if (old && old.type === 'draw' && (old.entryMode === 'ENTRY') !== (entryMode === 'ENTRY') &&
+      list(ctx.workspace.drawEntries).some((entry) => entry && entry.moduleId === id)) {
+    throw ctx.fail(409, '접수된 응모가 있어 추첨 방식을 바꿀 수 없습니다. 다른 방식이 필요하면 새 추첨을 만드세요');
+  }
   if (type === 'quiz' && quizKind === 'choice') {
     // 객관식: 보기 2~6개, 정답은 보기 중 하나. 정답 글자가 곧 채점 기준이라 기존 채점·공개가 그대로 동작한다.
     if (options.length < 2 || options.length > 6) throw ctx.fail(400, '보기는 2개 이상 6개 이하로 입력하세요', 'options');
@@ -220,6 +230,8 @@ function saveModule(ctx, input) {
     ...(type === 'poll' && input.resultsAfterClose === true ? { resultsAfterClose: true } : {}),
     // 순위 투표: 한 사람 한 표 그대로, 대형 화면이 득표순 순위로 보여 준다. 없으면 일반 투표.
     ...(type === 'poll' && input.pollStyle === 'ranking' ? { pollStyle: 'ranking' } : {}),
+    // 간단 추첨: 응모 방식은 참가자가 응모한 사람 중에서 뽑는다. 없으면 지금 입장 중인 참가자 중에서 뽑는 기존 방식.
+    ...(entryMode ? { entryMode } : {}),
   };
   const previousVersion = contentVersion(old);
   const changed = !old || !sameDefinition(old, module);
@@ -231,6 +243,7 @@ function saveModule(ctx, input) {
     if (!answers) delete old.answers;
     if (module.quizKind !== 'choice') delete old.quizKind;
     if (module.pollStyle !== 'ranking') delete old.pollStyle;
+    if (module.entryMode !== 'ENTRY') delete old.entryMode;
   } else {
     ctx.workspace.modules.push(module);
     // A quiz added during a live run is never auto-opened; it joins the end of the queue so total/index show it now.
@@ -260,6 +273,10 @@ function updateModuleStatus(ctx, input) {
   // the answer is showing, so the only way forward is a new quiz.
   if (module.type === 'quiz' && module.revealed === true && status !== 'CLOSED') {
     throw ctx.fail(409, '정답을 공개한 퀴즈는 다시 열 수 없습니다. 이어서 진행하려면 새 퀴즈를 만드세요', undefined, 'QUIZ_REVEALED');
+  }
+  // 응모를 마감하고 추첨을 한 뒤에 다시 응모를 받으면 이미 뽑은 결과가 공정하지 않게 된다.
+  if (module.type === 'draw' && module.entryMode === 'ENTRY' && status !== 'CLOSED' && list(module.drawHistory).length) {
+    throw ctx.fail(409, '추첨한 뒤에는 응모를 다시 받을 수 없습니다. 새 추첨을 만드세요', undefined, 'DRAW_ENTRY_CLOSED');
   }
   module.status = status;
   module.published = status !== 'DRAFT';
@@ -574,19 +591,43 @@ function moderatePost(ctx, input) {
   return { body: { post: { ...post } } };
 }
 
+function enterDraw(ctx, input) {
+  ensureAttendeeCanSubmit(ctx);
+  const module = findModule(ctx, input.moduleId);
+  if (module.type !== 'draw' || module.entryMode !== 'ENTRY') throw ctx.fail(400, '응모할 수 있는 추첨이 아닙니다');
+  featureEnabled(ctx, 'draw');
+  if (module.published !== true || module.status !== 'OPEN') throw ctx.fail(409, '지금은 응모를 받지 않습니다', undefined, 'DRAW_ENTRY_CLOSED');
+  if (!Array.isArray(ctx.workspace.drawEntries)) ctx.workspace.drawEntries = [];
+  if (ctx.workspace.drawEntries.some((entry) => entry && entry.moduleId === module.id && entry.participantId === ctx.participant.id)) {
+    throw ctx.fail(409, '이미 응모했습니다');
+  }
+  const entry = { id: ctx.commandId, moduleId: module.id, participantId: ctx.participant.id, at: ctx.now };
+  ctx.workspace.drawEntries.push(entry);
+  return { status: 201, body: { entry: { ...entry } } };
+}
+
+// 응모 추첨의 후보: 이 추첨에 응모했고 지금도 유효한(확정·삭제/취소 아님) 참가자. 입장 여부는 보지 않는다.
+function entryCandidates(ctx, module) {
+  const ids = new Set(list(ctx.workspace.drawEntries).filter((entry) => entry && entry.moduleId === module.id).map((entry) => entry.participantId));
+  return list(ctx.workspace.participants).filter((person) => person && ids.has(person.id) &&
+    String(person.status || '').toUpperCase() === 'APPROVED' && person.erased !== true &&
+    !(person.revoked != null && person.revoked !== false) && !(person.cancelled != null && person.cancelled !== false));
+}
+
 function draw(ctx, input) {
   featureEnabled(ctx, 'draw');
   const module = findModule(ctx, input.id);
-  if (module.type !== 'draw' || module.status !== 'OPEN' || module.published !== true) {
-    throw ctx.fail(409, '진행 중인 추첨을 선택하세요');
+  const entryDraw = module.type === 'draw' && module.entryMode === 'ENTRY';
+  if (module.type !== 'draw' || module.published !== true || module.status !== (entryDraw ? 'CLOSED' : 'OPEN')) {
+    throw ctx.fail(409, entryDraw ? '응모를 마감한 뒤 추첨하세요' : '진행 중인 추첨을 선택하세요');
   }
   const count = Number(input.count);
   if (!Number.isInteger(count) || count < 1 || count > 20) throw ctx.fail(400, '당첨 인원은 1~20명으로 입력하세요', 'count');
   if (!Array.isArray(module.drawHistory)) module.drawHistory = [];
   const previous = legacyWinnerIds(module);
-  const pool = presentDrawCandidates(ctx.workspace).filter((person) => !previous.has(person.id));
+  const pool = (entryDraw ? entryCandidates(ctx, module) : presentDrawCandidates(ctx.workspace)).filter((person) => !previous.has(person.id));
   const poolCount = pool.length;
-  if (poolCount < count) throw ctx.fail(409, '미당첨 입장 참가자가 부족합니다');
+  if (poolCount < count) throw ctx.fail(409, entryDraw ? '미당첨 응모 참가자가 부족합니다' : '미당첨 입장 참가자가 부족합니다');
   const winners = [];
   while (winners.length < count) {
     const index = crypto.randomInt(pool.length);
@@ -1181,6 +1222,7 @@ async function apply(ctx) {
     case 'photo.moderate': return moderatePhoto(ctx, ctx.input);
     case 'post.submit': return submitPost(ctx, ctx.input);
     case 'post.moderate': return moderatePost(ctx, ctx.input);
+    case 'draw.enter': return enterDraw(ctx, ctx.input);
     case 'draw.run': return draw(ctx, ctx.input);
     case 'draw.publish': return publishDraw(ctx, ctx.input);
     case 'display.set': return setDisplay(ctx, ctx.input);

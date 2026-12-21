@@ -34,6 +34,10 @@ export function confirmsGuestCommand(command: string, value: Record<string, unkn
       }
       return typeof payload.answer === "string" || Boolean(expectedRatings);
     }
+    case "draw.enter": {
+      const entry = record(value.entry);
+      return hasStrings(entry, "id", "moduleId") && entry?.id === commandId && entry.moduleId === payload.moduleId;
+    }
     case "question.submit": {
       const question = record(value.question);
       return hasStrings(question, "id", "moduleId", "text") && question?.id === commandId &&

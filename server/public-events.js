@@ -333,6 +333,8 @@ function publicModule(module, responses, attendeeId = null, nowMs = Date.now()) 
     projected.count = array(responses).filter((response) => response && response.moduleId === source.id).length;
   }
   if (source.type === 'draw') {
+    // 응모 방식 여부만 공개한다. 누가 응모했는지는 본인 것만 workspace.enteredModuleIds로 나간다.
+    if (source.entryMode === 'ENTRY') projected.entryMode = 'ENTRY';
     projected.drawHistory = array(source.drawHistory).filter((result) => result && result.published === true).map((result) => ({
       id: text(result.id, 120),
       at: text(result.at, 64),
@@ -739,6 +741,8 @@ function publicWorkspace(value, event, participant = null) {
       })(),
       ...(item.ratings && typeof item.ratings === 'object' ? { ratings: publicValue(item.ratings) } : {}),
     })),
+    // 응모한 추첨 id: 본인 응모만. 다른 참가자의 응모는 어디에도 싣지 않는다.
+    enteredModuleIds: own(source.drawEntries).map((item) => text(item.moduleId, 120)),
     questions,
     photos,
     posts,

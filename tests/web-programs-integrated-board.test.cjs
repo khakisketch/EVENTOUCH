@@ -166,7 +166,7 @@ test("AA9: the board keeps the preview under a status line with 대형 화면 �
   assert.match(workspace, /if \(place >= moduleLimit\) setModuleLimit\(Number\.MAX_SAFE_INTEGER\);/u, "the list opens up only for a program beyond the first page");
   assert.match(workspace, /<DeviceFrame variant="screen" fixed maxDisplayWidth=\{960\}/u);
   assert.doesNotMatch(workspace, /선택한 것과 송출 중인 것은 다릅니다|띄우지 않습니다/u, "no explanatory sentences about selected vs on air");
-  assert.match(workspace, /previewSlot=\{selectedId === module\.id && module\.type !== "quiz" \? screenPreviewSlot : null\}/u);
+  assert.match(workspace, /previewSlot=\{selectedId === module\.id && module\.type !== "quiz" && selectedAirKind === "this" \? screenPreviewSlot : null\}/u);
   assert.match(workspace, /screenControls=\{selectedId === module\.id && module\.type !== "quiz" \? screenExtraControls : null\}/u);
   assert.match(workspace, /previewSlot=\{selectedId === event\.key \? screenPreviewSlot : null\}/u);
   assert.match(workspace, /screenControls=\{selectedId === event\.key \? screenExtraControls : null\}/u);
@@ -181,10 +181,10 @@ test("AA9: the utility group keeps its commands, appears only for an account tha
   assert.match(workspace, /\{!screenIdle \? <ProductButton[\s\S]{0,160}askScreen\(\{ target: null, seen: state\.screen \}\)\}>기본 안내로 전환/u);
   assert.doesNotMatch(workspace.slice(workspace.indexOf("const screenExtraControls"), workspace.indexOf("return (\n    <ConsolePage")), /variant="(primary|secondary|destructive)"/u, "utilities are ghost");
   // 2026-12-21 owner: 라이브 이벤트 화면을 codex 시안대로 - the preview heads the left column, the action line heads the right column (aside) of the opened program.
-  assert.match(workspace, /<div className=\{styles\.opMain\}>\s*\{props\.previewSlot\}[\s\S]{0,40000}<aside className=\{styles\.opSide\}[\s\S]{0,1500}\{rowAction \|\| props\.screenAction \? \(\s*<div className=\{styles\.rowActions\}>/u, "the preview sits in the main column, the action line in the side column");
-  assert.match(workspace, /<ScreenAction action=\{props\.screenAction\} primary \/>[\s\S]{0,700}<\/div>\s*\) : null\}\s*\{props\.statusPending && statusConfirm \? \([\s\S]{0,1600}\) : null\}\s*\{props\.screenControls \? <details className=\{styles\.moreMenu\}>\s*<summary>더 보기<\/summary>\s*\{props\.screenControls\}/u, "primary, then the program's own start/end, then its confirmation, then the screen utilities");
+  assert.match(workspace, /<div className=\{styles\.opMain\}>\s*\{stageInMain \? stageBlock : null\}[\s\S]{0,40000}<aside className=\{styles\.opSide\}[\s\S]{0,6000}\{props\.screenAction && module\.type !== "quiz" \? \(\s*<div className=\{styles\.rowActions\}>/u, "the preview sits in the main column, the action line in the side column");
+  assert.match(workspace, /<ScreenAction action=\{props\.screenAction\} primary=\{!props\.screenAction\.onAir\}[\s\S]{0,700}<\/div>\s*\) : null\}[\s\S]{0,900}\{props\.screenControls \? <details className=\{styles\.moreMenu\}>\s*<summary>더 보기<\/summary>\s*\{props\.screenControls\}/u, "the named screen button, then the screen utilities; the program's own start/end and its confirmation moved up under the detail head");
   assert.match(workspace, /\{ label: "프로그램 종료", to: "CLOSED" as const \}/u);
-  assert.match(workspace, /variant=\{rowAction\.to === "CLOSED" \? "destructive"/u, "ending stays the destructive role");
+  assert.match(workspace, /data-detail-status=\{rowAction\.to\}/u, "ending is the head's bordered action (시안 14: 투표 마감)");
   assert.match(row, /\{screenButton && !button\.primary \? screenButton : null\}\s*<ProductLink variant=\{button\.primary \? "primary" : "secondary"\}[^>]*>\{button\.label\}<\/ProductLink>\s*\{screenButton && button\.primary \? screenButton : null\}\s*(?:\{event\.key\.startsWith\("stage:"\) \? <ProductLink variant="ghost"[^>]*>화면 꾸미기<\/ProductLink> : null\}\s*)?<\/div>\s*\{screenControls\}/u, "draw rows use the same order, and only one orange per row (화면 꾸미기 stays ghost)");
   assert.match(row, /<ScreenAction action=\{screenAction\} primary=\{!button\.primary\} \/>/u);
 });
@@ -219,7 +219,7 @@ test("AA8: a phone opens one program on its own view; confirmations, filters and
   assert.match(workspace, /const detailOpen = listDetail && programParam !== null && selectedId === programParam;/u);
   assert.match(workspace, /const pinnedId = listDetail && programParam !== null \? programParam : null;[\s\S]{0,200}if \(module\.id === pinnedId\) return true;/u, "a filter never throws the open program back to the list");
   assert.match(workspace, /if \(event\.key === pinnedId\) return true;/u);
-  assert.match(workspace, /id="moderation-status" tabIndex=\{-1\} role="status" hidden=\{detailOpen\}/u);
+  assert.match(workspace, /id="moderation-status" role="status" data-review-chip/u);
   // Back drops unsent confirmations and waits for a running write.
   assert.match(workspace, /function backToProgramList\(\) \{\s*if \(busy !== null\) return;\s*cancelUnconfirmedChoices\(\);/u);
   assert.match(workspace, /function cancelUnconfirmedChoices\(\) \{\s*setStatusPending\(null\); setScreenPending\(null\); setRevealPendingId\(null\); setDrawPending\(null\); setPublishPending\(null\);\s*setPhotoPending\(null\); setPostPending\(null\);/u);

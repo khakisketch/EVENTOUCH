@@ -1186,11 +1186,12 @@ export default function DisplayBoard({
                   <div className="poll-row" key={option} data-leader={count > 0 && count === Math.max(...module.counts.slice(0, shownOptions.length)) ? "true" : undefined}>
                     <span className="poll-name">{option}</span>
                     <div className="poll-bar"><span style={{ width: `${ratio}%` }} /></div>
-                    <strong>{count}표</strong>
+                    <strong><span className="poll-votes">{count}표</span> <b className="poll-pct">{ratio}%</b></strong>
                   </div>
                 );
               })}
           </div>
+          {module.resultsHidden ? null : <p className="poll-total" data-poll-total="">총 {total}표 · 1인 1표</p>}
         </div>
       ),
     };
@@ -1320,7 +1321,7 @@ export default function DisplayBoard({
           data-notice={selected.notice ? "true" : undefined}
           style={selected.poll ? ({ "--poll-rows": selected.poll.rows } as React.CSSProperties) : undefined}
         >
-          <h1>{data.name}</h1>
+          <h1>{data.name}{selected.poll ? <span data-board-kind="true"> / 실시간 투표</span> : null}</h1>
           <article
             className={`display-frame ${drawSelected ? drawStyles.cinematicFrame : ""}`}
             key={selected.key}

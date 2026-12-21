@@ -122,7 +122,7 @@ test('review line opens the 응답·검토 tab and the shortcut drives one backl
   assert.match(shortcut, /setQaFilter\("edits"\)/, 'edit shortcut must set the nested Q&A filter');
   assert.match(shortcut, /setPhotoFilter\("PENDING"\)/, 'photo shortcut must set the nested photo filter');
   assert.match(shortcut, /setPostFilter\("PENDING"\)/, 'post shortcut must set the nested post filter');
-  assert.match(SOURCE, /filter: "all" \| "unanswered" \| "pending" \| "edits";\s*\n\s*onFilterChange/, 'nested Q&A filter must be lifted, not list-local');
+  assert.match(SOURCE, /filter: "all" \| "unanswered" \| "pending" \| "approved" \| "edits";\s*\n\s*onFilterChange/, 'nested Q&A filter must be lifted, not list-local');
   const drawer = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'apps/web/app/console/events/[id]/programs/ReviewDrawer.tsx'), 'utf8');
   assert.match(drawer, /questionNeedsReview/, 'a question needing both an answer and an approval counts once');
   assert.ok(!/합계|총 \d+건/.test(drawer), 'the drawer shows no summed total across overlapping classes');

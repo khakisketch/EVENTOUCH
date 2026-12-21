@@ -91,6 +91,8 @@ function eraseWorkspaceCopies(workspace, participantId, formerName) {
     if (had) row.comment = '';
     if (blankIdentity(row) || had) counts.responses += 1;
   }
+  // 응모 기록: 누가 응모했는지는 지우고 추첨 후보에서도 빠진다(응모 수 통계는 남지 않는다).
+  if (Array.isArray(workspace.drawEntries)) workspace.drawEntries = workspace.drawEntries.filter((row) => !mine(row));
   for (const row of list(workspace.questions)) {
     if (!mine(row)) continue;
     blankIdentity(row);

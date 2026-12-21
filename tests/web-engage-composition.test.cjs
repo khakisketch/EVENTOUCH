@@ -30,8 +30,8 @@ test('kinds are tabs, shown only for kinds the event has and only with more than
   assert.match(client, /aria-pressed=\{type === currentType\}/u);
   assert.match(client, /requestedType \?\? \(state\.quizLive && typeOrder\.includes\("quiz"\) \? "quiz" : typeOrder\[0\]\)/u, 'a ?program= link opens its own kind');
   // Reopened 2026-11-20: programs to do lead; finished ones (a submitted poll, quiz or survey, or a closed program) fold into one list.
-  assert.match(client, /activeModules\.map\(\(module, index\) => renderModule\(module, index, false\)\)/u);
-  assert.match(client, /doneModules\.map\(\(module, index\) => renderModule\(module, index, true\)\)/u);
+  assert.match(client, /activeModules\.map\(\(module, index\) => liveCurrent\(module\) \? renderModule\(module, index, false\) : renderRow\(module\)\)/u);
+  assert.match(client, /doneModules\.map\(\(module, index\) => liveCurrent\(module\) \? renderModule\(module, index, true\) : renderRow\(module\)\)/u);
   assert.match(client, /완료한 참여 \{doneModules\.length\}개/u);
   assert.match(client, /open=\{!folded && index === 0\}/u, 'the list opens its first card; a ?program= link shows that program alone (focused), never folded');
 });
@@ -81,7 +81,7 @@ test('the hub opens with the compact heading and the attendee\'s own progress', 
   // Reopened 2026-12-08 (Y7): the shared quiet detail header; the picked program names the screen, the plain list is "참여하기".
   assert.match(client, /<header className=\{styles\.detailHeader\}>/u);
   assert.match(client, /<h1 id="engage-screen-title" tabIndex=\{-1\} className=\{styles\.detailTitle\}>\{title\}<\/h1>/u);
-  assert.match(client, /\{detailHeader\(focused \? focused\.title : "참여하기", state\.eventName, backHref,/u);
+  assert.match(client, /\{detailHeader\(focused \? focused\.title : "라이브 이벤트", state\.eventName, focused \? listHref : backHref,/u, '2026-12-21 시안 16: the list is 라이브 이벤트; one event opens on its own screen and goes back to the list');
   assert.match(client, /const focused = requestedProgram \? state\.modules\.find\(\(module\) => module\.id === requestedProgram\) \?\? null : null;/u);
   assert.match(client, /\{focused \? \(\s*<>\s*<ul className=\{`\$\{styles\.moduleList\} \$\{styles\.focusedList\}`\}>\{renderModule\(focused, 0, false\)\}<\/ul>/u, 'the picked program is rendered once, alone');
   assert.match(client, /\{!focused && progressTotal > 0 && !liveQuiz \?/u);

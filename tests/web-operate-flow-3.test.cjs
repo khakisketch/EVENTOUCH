@@ -19,7 +19,7 @@ const operations = read('apps/web/app/console/events/[id]/operations/OperationsW
 test('a revealed quiz offers no reopen in live mode or the programs list', () => {
   assert.match(live, /type === "quiz" && selected\.revealed \? \([\s\S]{0,200}정답을 공개한 퀴즈입니다\. 이어서 진행하려면 새 퀴즈를 만드세요\./u);
   assert.match(programs, /const revealedQuiz = module\.type === "quiz" && module\.revealed;/u);
-  assert.match(programs, /module\.status === "CLOSED" && !revealedQuiz \? \{ label: "다시 열기"/u);
+  assert.match(programs, /module\.status === "CLOSED" && !revealedQuiz && !entryDrawn \? \{ label: "다시 열기"/u);
 });
 
 test('the attendee sees their prizes on the roulette and stamp tabs with a concrete pickup step', () => {
