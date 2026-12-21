@@ -65,13 +65,15 @@
 /* Internal scroll container: a cropped next row at the bottom edge is the
    expected overflow affordance (header stays sticky, pagination stays
    below outside the scroll region), not an overlay. */
+/* 2026-12-21 owner: 참가자·출입 화면을 codex 시안대로 — 명단은 테두리 있는 카드 안의 표로 보인다. */
+.tableScroll { border: 1px solid var(--line); border-radius: var(--r-card); }
 .tableScroll { max-height: min(65svh, 720px); overflow: auto; scrollbar-width: thin; scrollbar-color: var(--line-strong) var(--paper); background: transparent; }
 .rosterTable { width: 100%; border-collapse: separate; border-spacing: 0; font-size: var(--small); font-variant-numeric: tabular-nums; }
 .rosterTable th, .rosterTable td { padding: var(--s3) var(--s2); text-align: left; vertical-align: middle; border-bottom: 1px solid var(--line); padding-block: var(--s1); }
-.rosterHead th { position: sticky; top: 0; z-index: 1; height: 44px; background: var(--paper); color: var(--muted); font-weight: var(--fw-strong); font-size: var(--label); letter-spacing: .06em; white-space: nowrap; }
+.rosterHead th { position: sticky; top: 0; z-index: 1; height: 44px; background: var(--paper); color: var(--muted); font-weight: var(--fw-strong); font-size: var(--label); letter-spacing: 0; white-space: nowrap; }
 .rosterTable tbody tr:last-child td { border-bottom: 0; }
 /* 한 줄 48px: 44px 작업 버튼과 2px 여백이 행 높이를 정한다. 높이는 하한이라 줄바꿈된 셀은 늘어나되 구분선에 붙지 않는다. */
-.rosterTable tbody td { height: 48px; padding-block: 2px; }
+.rosterTable tbody td { height: 56px; padding-block: 2px; }
 .rosterTable tbody tr:hover { background: var(--surface-muted); }
 .rosterRow { cursor: pointer; }
 .rosterTable tbody tr[data-selected="true"] { background: var(--soft); }
