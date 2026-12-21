@@ -2845,14 +2845,14 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
         <ConsoleNotice tone="info" role="status" id="campaign-reload-summary">{reloadSummary}</ConsoleNotice>
       ) : null}
       {/* 2026-12-21 owner: 문자·알림톡 화면을 codex 시안대로 — 작성 순서 표시(보기만 하는 표시, 단계 전환 없음). */}
-      <ol className={styles.composeSteps} data-compose-steps aria-label="작성 순서">
+      <ol className={styles.orderList} data-order-list aria-label="작성 순서">
         {([
           ["받는 사람", selectedIds.length > 0],
           ["내용 작성", campaignDraft.body.trim().length > 0],
           ["확인 · 보내기", false],
         ] as const).map(([label, done], index, all) => {
           const current = !done && all.slice(0, index).every(([, before]) => before);
-          return <li key={label} data-step-state={done ? "done" : current ? "current" : "todo"} aria-current={current ? "step" : undefined}><span className={styles.composeStepNo} aria-hidden="true">{done ? "\u2713" : index + 1}</span>{label}{done && index === 0 ? ` ${selectedIds.length}명` : ""}</li>;
+          return <li key={label} data-step-state={done ? "done" : current ? "current" : "todo"} aria-current={current ? "step" : undefined}><span className={styles.orderNo} aria-hidden="true">{done ? "\u2713" : index + 1}</span>{label}{done && index === 0 ? ` ${selectedIds.length}명` : ""}</li>;
         })}
       </ol>
       <ValidatedForm className={uiStyles.formStack} onSubmit={composeRequestReview}>

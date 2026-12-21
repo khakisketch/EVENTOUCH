@@ -1507,12 +1507,12 @@ button.quietAction:disabled { color: var(--muted); }
 .templateBodyPreview { display: -webkit-box; margin: 0; overflow: hidden; color: var(--muted); font-size: var(--small); line-height: 1.5; white-space: pre-line; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .templateNew { display: flex; justify-content: flex-end; padding-bottom: var(--s2); }
 /* 2026-12-21 owner: 문자·알림톡 화면을 codex 시안대로 — 작성 순서 표시. */
-.composeSteps { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s5); margin: 0; padding: 0 0 var(--s3); list-style: none; border-bottom: 1px solid var(--line); word-break: keep-all; }
-.composeSteps li { display: inline-flex; align-items: center; gap: var(--s2); min-height: 44px; color: var(--muted); font-weight: var(--fw-strong); }
-.composeSteps li[data-step-state="current"] { color: var(--ink); }
-.composeStepNo { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: var(--r-pill); background: var(--surface-muted); color: var(--ink); font-size: var(--small); font-variant-numeric: tabular-nums; }
-.composeSteps li[data-step-state="current"] .composeStepNo { background: var(--ink); color: var(--paper); }
-.composeSteps li[data-step-state="done"] .composeStepNo { background: var(--success-soft); color: var(--success); }
+.orderList { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s5); margin: 0; padding: 0 0 var(--s3); list-style: none; border-bottom: 1px solid var(--line); word-break: keep-all; }
+.orderList li { display: inline-flex; align-items: center; gap: var(--s2); min-height: 44px; color: var(--muted); font-weight: var(--fw-strong); }
+.orderList li[data-step-state="current"] { color: var(--ink); }
+.orderNo { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: var(--r-pill); background: var(--surface-muted); color: var(--ink); font-size: var(--small); font-variant-numeric: tabular-nums; }
+.orderList li[data-step-state="current"] .orderNo { background: var(--ink); color: var(--paper); }
+.orderList li[data-step-state="done"] .orderNo { background: var(--success-soft); color: var(--success); }
 /* 2026-12-21 owner: 문자·알림톡 목록은 참가자 명단 표와 같은 테두리 카드·행 간격으로 보인다. */
 .templateList { border: 1px solid var(--line); border-radius: var(--r-card); overflow: hidden; }
 .templateList .templateRow { padding-inline: var(--s4); min-height: 56px; }
