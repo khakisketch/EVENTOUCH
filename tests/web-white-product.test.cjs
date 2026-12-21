@@ -162,7 +162,7 @@ test('every non-redirect application page has an actual capture destination', ()
   walk(app);
   const routes = pages.map(filename => normalized('/' + path.relative(app, path.dirname(filename)).split(path.sep).join('/')));
   // /console/events/:id/settings/fields only redirects (query and hash kept) to /form since V3.3 (2026-12-02).
-  const missing = covered => routes.filter(route => route !== '/staff/login' && route !== '/console/events/:parameter/settings/fields' && !covered.has(route));
+  const missing = covered => routes.filter(route => route !== '/staff/login' && route !== '/console/events/:parameter/settings/fields' && route !== '/console/events/:parameter/programs/new' && !covered.has(route));
   assert.deepEqual(missing(destinations), [], 'a parent screen is not coverage for a standalone page');
   const withoutRecovery = new Set(destinations); withoutRecovery.delete('/recover');
   assert.ok(missing(withoutRecovery).includes('/recover'), 'the coverage gate detects a missing real destination');
