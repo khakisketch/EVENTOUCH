@@ -10,6 +10,13 @@
    shared --text-* steps stop at 34px, so they have no token equivalent. Only
    the dark-surface tints that no token names are collected below. */
 .dark {
+  /* 시안 15: 기본 바탕은 코발트(흰 글자 대비 약 9:1). 「라이브 화면 꾸미기」의 배경·글자·강조색은 인라인으로 이 기본값을 덮는다. */
+  --stage: var(--cobalt);
+  --stage-2: color-mix(in srgb, var(--paper) 24%, transparent);
+  --stage-line: color-mix(in srgb, var(--paper) 40%, transparent);
+  --side-muted: color-mix(in srgb, var(--paper) 90%, transparent);
+  /* 코발트 위에서 주황이 3:1 이상이 되도록 흰색을 섞은 강조색. */
+  --brand: var(--brand-on-cobalt);
   --board-ink: var(--paper);
   /* Body text on the stage: just under pure white, easier on a bright projector. */
   --board-body: color-mix(in srgb, var(--paper) 91%, transparent);

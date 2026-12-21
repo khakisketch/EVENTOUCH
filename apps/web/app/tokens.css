@@ -74,6 +74,7 @@
   /* 송출 카드·행사장 투표 시안의 코발트: 흰 글자와 대비 약 9:1(AA·AAA). */
   --cobalt: #1538BC;
   --cobalt-soft: rgba(255, 255, 255, 0.28);
+  --brand-on-cobalt: color-mix(in srgb, var(--brand) 55%, var(--paper));
   --info-soft: #EAF0F7;
   --info-line: #BDCEDF;
   /* Channel identity inside the illustrative Alimtalk message only. */
