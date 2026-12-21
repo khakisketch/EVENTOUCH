@@ -131,7 +131,7 @@ test('the event switcher stays open until the address changes, and hands focus b
   const source = read('console/console-ui/EventSwitcher.tsx');
   assert.match(source, /onClick=\{current \? close : undefined\}/u, 'only the current event (no move) closes by itself');
   assert.match(source, /useEffect\(\(\) => \{\s*if \(panelRef\.current\?\.contains\(document\.activeElement\)\) trigger\.current\?\.focus\(\);\s*setOpen\(false\);\s*\}, \[resetKey\]\);/u);
-  assert.match(read('console/ConsoleShell.tsx'), /variant="rail" pending=\{switcherPending\} resetKey=\{pathname\}>/u, 'the rail list closes with the address like the drawer');
+  assert.match(read('console/ConsoleShell.tsx'), /variant="bar" pending=\{switcherPending\} resetKey=\{pathname\}>/u, 'the top bar list closes with the address like the drawer');
 });
 
 test('creating an event says it is opening while its screen is on the way', () => {
@@ -155,7 +155,7 @@ test('a pressed console link shows a small, quiet, accessible pending cue', () =
   const shell = read('console/ConsoleShell.tsx');
   assert.match(shell, /<div id=\{NAV_STATUS_ID\} className="sr-only" role="status" \/>/u, 'one live region, always rendered');
   // Menu links (행사/전체 행사, 고객사, 팀·권한, shortcuts, rail pages, phone menu pages), the brand link and the account menu's three links.
-  assert.equal((shell.match(/<NavLinkPending\b/gu) ?? []).length, 10);
+  assert.equal((shell.match(/<NavLinkPending\b/gu) ?? []).length, 12); // 2026-12-21 owner: 메뉴를 codex 시안 8개로 (section links in the rail and the phone menu)
   // The links that are not menu rows carry it too: tab segments, event switcher items, task rows.
   // v1.2 (2026-12-17): the event-page index (EventPageSwitch) is gone with the old menu, so the tab segments are the one switch link.
   const view = read('console/console-ui/ConsoleViewSwitch.tsx');

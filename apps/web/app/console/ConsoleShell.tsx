@@ -1212,6 +1212,34 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
     );
   }
 
+  function renderEventBranch(eventsLinkId: string) {
+    return showCurrentEvent && eventId ? (
+      <div
+        className="nav-event-branch"
+        role="group"
+        aria-labelledby={eventsLinkId}
+      >
+        {/* 2026-12-21 (codex mockup): the event name and its switch moved to the top bar (renderEventBar); the rail is only the 8 sections. */}
+        {railSearchOpen && !railCollapsed ? (
+          <div id="rail-event-menu-search">
+            <EventMenuSearch query={eventMenuQuery} onChange={setEventMenuQuery} resultCount={menuResultCount} resultsId="rail-event-menu-results" onDismiss={() => closeRailSearch(true)} />
+          </div>
+        ) : null}
+        <div id="rail-event-menu-results" className="console-hub-list">{renderEventHubs()}</div>
+      </div>
+    ) : isEventPath && !shellData && !shellError ? (
+      // First paint of an event page: the shell data (event name, stage, menu
+      // badges) is still in flight. Hold the card and a few menu rows so the
+      // rail does not pop in and push everything down (2026-11-23).
+      <div className="nav-event-skeleton" aria-hidden="true">
+        <span className="nav-skeleton-block nav-skeleton-card" />
+        {[0, 1, 2, 3].map((key) => (
+          <span key={key} className="nav-skeleton-block nav-skeleton-row" />
+        ))}
+      </div>
+    ) : null;
+  }
+
   /** The human stage word of the top bar chip: 준비 중 / 진행 중 / 종료 (never the raw code). */
   function barStage(stage: string): { label: string; tone: string } {
     if (stage === "LIVE") return { label: "진행 중", tone: "live" };
@@ -1231,7 +1259,7 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
     return (
       <header className={barStyles.bar} aria-label="행사 정보" data-event-bar="">
         <ProductButton type="button" variant="ghost" className={barStyles.toggle} aria-label={railCollapsed ? "사이드 메뉴 펼치기" : "사이드 메뉴 접기"}
-          aria-expanded={!railCollapsed} aria-controls="console-rail-nav" icon={<BarsIcon />} onClick={toggleRail} />
+          aria-expanded={!railCollapsed} aria-controls="console-rail-nav" icon={<BarsIcon />} onClick={() => toggleRail()} />
         <EventSwitcher eventId={eventId} pageId={currentPageId ?? "overview"} variant="bar" pending={switcherPending} resetKey={pathname}>
           <span className={barStyles.name} title={shellData?.currentEventName ?? undefined}>{shellData?.currentEventName}</span>
         </EventSwitcher>
@@ -1259,34 +1287,6 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
       return href ? [{ pageId, label: railLabel(pageId), href, badge: renderPageBadges(pageId) }] : [];
     });
     return <SectionTabs label={`${currentSection.label} 화면`} tabs={tabs} currentPageId={railPageId} />;
-  }
-
-  function renderEventBranch(eventsLinkId: string) {
-    return showCurrentEvent && eventId ? (
-      <div
-        className="nav-event-branch"
-        role="group"
-        aria-labelledby={eventsLinkId}
-      >
-        {/* 2026-12-21 (codex mockup): the event name and its switch moved to the top bar (renderEventBar); the rail is only the 8 sections. */}
-        {railSearchOpen && !railCollapsed ? (
-          <div id="rail-event-menu-search">
-            <EventMenuSearch query={eventMenuQuery} onChange={setEventMenuQuery} resultCount={menuResultCount} resultsId="rail-event-menu-results" onDismiss={() => closeRailSearch(true)} />
-          </div>
-        ) : null}
-        <div id="rail-event-menu-results" className="console-hub-list">{renderEventHubs()}</div>
-      </div>
-    ) : isEventPath && !shellData && !shellError ? (
-      // First paint of an event page: the shell data (event name, stage, menu
-      // badges) is still in flight. Hold the card and a few menu rows so the
-      // rail does not pop in and push everything down (2026-11-23).
-      <div className="nav-event-skeleton" aria-hidden="true">
-        <span className="nav-skeleton-block nav-skeleton-card" />
-        {[0, 1, 2, 3].map((key) => (
-          <span key={key} className="nav-skeleton-block nav-skeleton-row" />
-        ))}
-      </div>
-    ) : null;
   }
 
   const organizationPermissionSummary = shellData
@@ -1590,7 +1590,8 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
             <legend className="sr-only">{organization.context.organizationName} 작업 화면{organization.changed ? " · 작업 중인 조직이 바뀌어 잠김" : ""}</legend>
             <ConsoleViewContext.Provider value={viewContext}>
               {showCurrentEvent && eventId && eventFeatures.includes("screen") && !organization.changed ? <EventScreenControl key={`${organization.context.organizationId}:${eventId}`} eventId={eventId} canDisplay={Boolean(shellData?.canDisplay && eventMeta?.stage !== "ARCHIVED")} canScreenPolicy={Boolean(shellData?.canScreenPolicy && eventMeta?.stage !== "ARCHIVED")} eventEnded={eventMeta?.stage === "ENDED"} /> : null}
-              <div key={`${eventId ?? "organization"}:${pageRevision}`} className="console-route-content" inert={leaving} aria-busy={leaving || undefined}>{renderSectionTabs()}{children}</div>
+              {renderSectionTabs()}
+              <div key={`${eventId ?? "organization"}:${pageRevision}`} className="console-route-content" inert={leaving} aria-busy={leaving || undefined}>{children}</div>
             </ConsoleViewContext.Provider>
           </fieldset>
           </>}

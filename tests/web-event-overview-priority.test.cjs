@@ -12,11 +12,12 @@ const css = fs.readFileSync(path.join(root, 'event-overview.module.css'), 'utf8'
 test('operator reading order puts the stage board first, then work beside the schedule', () => {
   const render = source.slice(source.indexOf('<div className={overview.canManageEvent ?'));
   // V3.3 V17 (2026-12-02): on the board stages 지금 할 일 and the schedule are the two columns of one grid under the stage board.
-  const board = render.indexOf('{prepHero}');
+  // 2026-12-21 owner: 행사 홈을 codex 시안대로 — the home board (입장 카드 + 4칸) leads on every stage; the stage card and readiness sit below the work grid.
+  const board = render.indexOf('{homeBoard}');
   const grid = render.indexOf('<div className={board.workGrid}>');
   const queue = render.indexOf('{nowSection}', grid);
   const schedule = render.indexOf('<OverviewSchedule', grid);
-  assert.ok(board >= 0 && board < render.indexOf('{liveBoard}') && render.indexOf('{liveBoard}') < grid, 'the stage board leads');
+  assert.ok(board >= 0 && board < grid, 'the stage board leads');
   assert.ok(queue > grid && queue < schedule, '지금 할 일 is the first column, the schedule the second');
   assert.doesNotMatch(source, /preparing && nowItems\.length \? nowSection : null/u, 'no orange exception strip above the prep board (the overview keeps zero primary actions and no top task card)');
   // Ended stage: the queue still precedes the summary and the schedule.
@@ -62,10 +63,10 @@ test('approved overview design stays locked', () => {
   const boardCss = fs.readFileSync(path.join(root, 'event-overview-board.module.css'), 'utf8');
   // Reopened 2026-11-27 (owner: 화살표가 너무 많고 아래 영역이 쓸모없다): the readiness card holds the stage
   // steps, ring, go-live action and checklist; the count card holds counts, capacity bar and 14-day trend.
-  assert.match(source, /\{prepHero\}\s*\{liveBoard\}/u);
+  assert.match(source, /\{homeBoard\}/u);
   assert.doesNotMatch(source, /prepCards/u, 'no separate readiness section under the board');
   // 2026-12-14 (owner): the steps moved out of the readiness card into the 「진행 단계」 card (StageProgress), shown in every stage.
-  assert.match(source, /\{stageCard\}\s*\{prepHero\}\s*\{liveBoard\}/u, 'stage reads as steps, not an arrow sentence');
+  assert.match(source, /\{stageCard\}\s*\{prepHero\}/u, 'stage reads as steps, not an arrow sentence');
   assert.match(fs.readFileSync(path.join(root, 'StageProgress.tsx'), 'utf8'), /<ol className=\{styles\.steps\}>/u);
   assert.doesNotMatch(source, /<span aria-hidden="true"> → <\/span>/u);
   assert.match(source, /<Link className=\{board\.footAction\} variant="secondary" href=\{`\$\{base\}#event-stage`\}>\{goLiveReady \? "진행 중으로 전환"/u, 'one go-live action in the board');
@@ -218,7 +219,7 @@ test('live "지금 할 일" counts 경품 지급 대기 with the same definition
   assert.match(source, /action=\{!boardStage \? \(/u, 'the board stages show no total count or header action');
   assert.match(source, /"reward-waiting": \(\) => "수령 대기"/u);
   assert.match(source, /approval: \(\) => "확정 전 신청"/u);
-  assert.match(source, /empty=\{boardStage \? \(live \? "지금 확인할 항목 없음" : "지금 확인할 운영 항목이 없습니다\."\)/u, 'live empty is one short line');
+  assert.match(source, /empty=\{boardStage \? "지금 처리할 일이 없습니다\."/u, 'empty is one short line (2026-12-21 시안 words)');
   assert.match(source, /"지금 확인할 운영 항목이 없습니다\."/u, 'other stages keep their all-clear line');
   const queue = fs.readFileSync(path.join(__dirname, '..', 'apps/web/app/console/console-ui/ConsoleTaskQueue.tsx'), 'utf8');
   const queueCss = fs.readFileSync(path.join(__dirname, '..', 'apps/web/app/console/console-ui/console-task-queue.module.css'), 'utf8');
@@ -315,7 +316,7 @@ test('일정: date chips + a short list; 시간표 opens the bars for every day;
   assert.match(schedule, /aria-pressed=\{timetable\} aria-controls=\{bodyId\}/u);
   assert.match(schedule, /`\$\{rows\.length\}개 일정 모두 보기`/u);
   assert.match(schedule, /aria-expanded=\{showAll\}/u);
-  assert.match(schedule, /등록된 프로그램이 없습니다\. <Link href=\{contentHref\}>일정 추가<\/Link>/u, 'the empty hint and link stay');
+  assert.match(schedule, /등록된 일정이 없습니다\. <Link href=\{contentHref\}>타임테이블에서 일정 추가<\/Link>/u, 'the empty hint and link stay');
   assert.match(schedule, /minutes\(program\.start\) !== null/u);
   assert.match(source, /title=\{runbookIsToday \? "오늘의 일정" : "행사 일정"\} contentHref=\{`\$\{base\}\/content\/program`\}/u);
   assert.match(scheduleCss, /\.chip \{[^}]*min-height: var\(--control-min-size\)/su, 'chips keep the 44px target');

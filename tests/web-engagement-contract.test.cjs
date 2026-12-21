@@ -129,7 +129,7 @@ test('web-console-shell-links-programs-between-operations-and-settings', () => {
   // Menu order is the proposal's: 대시보드, 참가자 관리, 라이브 이벤트 (the program rows), 알림 메시지, 모바일 인터렉션, 행사 설정, 리포트; the oracle test pins every row.
   assert.doesNotMatch(navigation, /EVENT_PINNED_PAGE_IDS/);
   const nav = require('../apps/web/app/console/console-navigation.ts');
-  assert.deepEqual(nav.EVENT_MENU_GROUPS.map((group) => group.id), ['dashboard', 'participants', 'live', 'messages', 'interaction', 'settings', 'report']);
+  assert.deepEqual(nav.EVENT_MENU_GROUPS.map((group) => group.id), ['home', 'participants', 'messages', 'live', 'booths', 'guide', 'report', 'settings'] // 2026-12-21 owner: 메뉴를 codex 시안 8개로);
   // The all-kinds programs screen keeps its own route but sits on no row.
   assert.equal(nav.EVENT_RAIL_PAGE_IDS.includes('programs'), false);
   assert.equal(nav.consolePageHref('programs', 'e1'), '/console/events/e1/programs');

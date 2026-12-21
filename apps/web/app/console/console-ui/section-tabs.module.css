@@ -58,6 +58,6 @@
   bottom: -1px;
   left: var(--s3);
   height: 3px;
-  border-radius: 3px 3px 0 0;
+  border-radius: var(--r-pill) var(--r-pill) 0 0;
   background: var(--brand);
 }

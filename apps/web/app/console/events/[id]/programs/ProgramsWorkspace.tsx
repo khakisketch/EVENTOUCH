@@ -794,7 +794,7 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
     if (!handoff) return;
     handoffAppliedRef.current = eventId;
     // 현장 모드 is parked (2026-12-01): every handoff returns to the event overview, named like its menu item.
-    const returnTo = { label: "참가자 현황으로", href: `/console/events/${encodeURIComponent(eventId)}` };
+    const returnTo = { label: "행사 홈으로", href: `/console/events/${encodeURIComponent(eventId)}` };
     ["review", "module", "status", "from"].forEach(key => url.searchParams.delete(key));
     window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
     if (handoff.kind === "invalid") {

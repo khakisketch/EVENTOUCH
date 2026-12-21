@@ -1690,7 +1690,7 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
           className={styles.footerBack}
           href={`/console/events/${encodeURIComponent(eventId)}`}
         >
-          참가자 현황으로 돌아가기
+          행사 홈으로 돌아가기
         </ProductLink>
         {lastResult ? (
           <p

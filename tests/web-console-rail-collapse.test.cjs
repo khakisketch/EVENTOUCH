@@ -55,7 +55,8 @@ test('every visible rail page has an icon and the collapsed rail renders the sam
   // in menu-icons.tsx, and the collapsed rail shows the same links, icon alone.
   const menu = require('../apps/web/app/console/console-navigation.ts');
   const icons = fs.readFileSync(path.join(root, 'console', 'menu-icons.tsx'), 'utf8');
-  assert.equal(menu.EVENT_RAIL_PAGE_IDS[menu.EVENT_RAIL_PAGE_IDS.length - 3], 'attendeePage', '행사 페이지 closes 행사 설정, ahead of the 리포트 rows');
+  // 2026-12-21 owner: 메뉴를 codex 시안 8개로 — 행사 페이지 now opens the 행사 안내 페이지 section.
+  assert.equal(menu.EVENT_MENU_GROUPS.find((group) => group.id === 'guide').items[0], 'attendeePage');
   assert.doesNotMatch(nav, /EVENT_PINNED_PAGE_IDS/u, 'no pinned row any more');
   assert.equal(menu.EVENT_RAIL_PAGE_IDS.length, 26); // 2026-12-21 owner: 라이브 진행 화면 추가 (25 → 26 rows)
   for (const id of menu.EVENT_RAIL_PAGE_IDS) assert.match(icons, new RegExp(`\\b${id}:`, 'u'), `rail page ${id} needs an icon`);
@@ -95,9 +96,12 @@ test('the reduced label shows beside the icon on hover and focus without becomin
 
 test('the collapsed rail ignores a stale menu search, drops its tip on scroll and resets the open switcher', () => {
   assert.match(shell, /const railItems = !railCollapsed && railSearchOpen \? matchingItems : itemsForQuery\(""\)/u);
-  assert.match(shell, /\{railItems\.groups\.map\(\(group\) => \([\s\S]*?\{renderRailPages\(group\.items\)\}/u, 'only the rail lists from railItems; the phone menu keeps its search');
+  // 2026-12-21 owner: the rail lists the 8 sections (or, while searching, the matching pages) from railItems; the phone menu keeps its search.
+  assert.match(shell, /renderSections\(railItems\.groups, "rail"\)/u);
   assert.match(shell, /aside\.addEventListener\("scroll", hide, true\)/u);
-  assert.match(shell, /<div key=\{railCollapsed \? "collapsed" : "expanded"\} className="nav-event-card"/u, 'a width change remounts the card, closing its switcher panel');
+  // 2026-12-21 owner: the event card left the rail for the top bar (variant "bar"), so a width change has no card to remount.
+  assert.doesNotMatch(shell, /className="nav-event-card"/u);
+  assert.match(shell, /variant="bar"/u);
   assert.match(shell, /<\/div>\s*\{\/\*[^\n]*\*\/\}\s*\{railCollapsed && railTip \? \(\s*<span className="console-rail-tip"/u, 'the tip lives in the existing <body> portal, outside the sticky rail');
   assert.equal(shell.match(/createPortal\(/gu).length, 1);
 });

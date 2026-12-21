@@ -91,7 +91,8 @@ test('C-03/E-12/E-23: the help page names the real menu and its footer links rea
   assert.doesNotMatch(help, /현장 관리|안내 내용|화면 디자인/u);
   // v1.2 (2026-12-17): the help page names the proposal's groups and rows.
   assert.match(help, /<strong>라이브 이벤트\.<\/strong>/u);
-  assert.match(help, /&ldquo;참가자 관리&rdquo;에서 &ldquo;입장·퇴장 현황&rdquo;를 씁니다/u);
+  // 2026-12-21 owner: 메뉴를 codex 시안 8개로 — the help page names the rail item 참가자·출입.
+  assert.match(help, /&ldquo;참가자·출입&rdquo;에서 &ldquo;입장·퇴장 현황&rdquo;를 씁니다/u);
   assert.match(help, /&ldquo;럭키드로우&rdquo; 위쪽의 &ldquo;경품 지급&rdquo;/u);
   const css = app('ui/document-page.module.css');
   assert.match(css, /\.foot a \{\s*display: inline-flex;\s*min-height: var\(--control-min-size\);\s*align-items: center;/u);
