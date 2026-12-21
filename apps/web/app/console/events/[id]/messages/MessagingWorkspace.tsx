@@ -97,6 +97,7 @@ import {
   koreaToday,
   maskPhone,
   messageStatusLabel,
+  campaignStatusView,
   parseRecipientChanges,
   parseTemplate,
   participantStatusLabel,
@@ -2144,8 +2145,8 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
           : resultMatchUnconfirmed
             ? "일부 수신자의 결과를 구분하지 못했습니다. 발송 상세에서 확인하세요."
             : awaitingDelivery
-              ? "아직 전달 결과가 확정되지 않은 수신자가 있습니다. 잠시 후 다시 확인하세요."
-              : `발송 결과를 확인했습니다. ${messageStatusLabel(text(message.status))} 상태입니다.`,
+              ? "발송은 완료됐고 통신사 도착 확인이 남았습니다. 잠시 후 결과 새로고침으로 다시 확인하세요."
+              : `결과를 새로고침했습니다. 현재 상태: ${messageStatusLabel(text(message.status))}.`,
         submissionUnconfirmed || resultMatchUnconfirmed || awaitingDelivery ? "warning" : "success"
       );
       await refresh(true);
@@ -3715,6 +3716,7 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
                             <StatusPill tone={resultMatchUnconfirmed || needsCheck ? "wait" : statusTone(campaign.status)}>
                               {campaign.submissionUnconfirmed ? "공급사 접수 미확인" : resultMatchUnconfirmed ? "수신자 결과 확인 필요" : campaign.status === "SENT" && campaign.providerKind !== "solapi" ? "발송 기록 · 전달 근거 미확인" : messageStatusLabel(campaign.status)}
                             </StatusPill>
+                            {!campaign.submissionUnconfirmed && !resultMatchUnconfirmed && campaignStatusView(campaign.status).sub ? <span className={styles.campaignHint}>{campaignStatusView(campaign.status).sub}</span> : null}
                             {needsCheck && !["FAILED", "PARTIAL", "NEEDS_CONNECTION"].includes(campaign.status) && !resultMatchUnconfirmed && !campaign.submissionUnconfirmed ? <StatusPill tone="wait">확인 필요</StatusPill> : null}
                             {retryAmbiguous || syncAmbiguous || cancelAmbiguous ? <StatusPill tone="wait">이전 작업 처리 확인 필요</StatusPill> : null}
                           </td>
