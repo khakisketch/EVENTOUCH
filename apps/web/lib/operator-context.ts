@@ -966,7 +966,7 @@ export function confirmsAttendeePageCommand(command: string, payload: unknown, v
     if (!supplied || !saved || !["order", "hidden", "programs"].every((key) =>
       Array.isArray(supplied[key]) && Array.isArray(saved[key])) ||
       JSON.stringify(normalizeHomeMenus(supplied).order) !== JSON.stringify(normalizeHomeMenus(saved).order) ||
-      !["hidden", "programs"].every((key) => JSON.stringify(supplied[key]) === JSON.stringify(saved[key]))) return false;
+      !["hidden", "programs"].every((key) => JSON.stringify(supplied[key]) === JSON.stringify(saved[key]))) return false;
     // 홈에 표시할 내용: the server stores the normalized blocks (trimmed text, stable order), so both sides are compared normalized.
     if (Object.hasOwn(supplied, "blocks") && JSON.stringify(normalizeHomeMenus(supplied).blocks) !== JSON.stringify(normalizeHomeMenus(saved).blocks)) return false;
   }
