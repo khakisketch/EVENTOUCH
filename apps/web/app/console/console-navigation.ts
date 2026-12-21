@@ -383,7 +383,7 @@ export function consolePageDescription(pageId: ConsolePageId): string | undefine
  */
 const EVENT_MENU_TERMS: Partial<Record<ConsolePageId, string>> = {
   live: "당일 진행 무대 전광판 행사장 화면 컨트롤 룸 큐시트",
-  liveBoard: "라이브 이벤트 현황 라이브 진행 실행 바로 실행 지금 화면 발표 화면 HDMI 대형 화면 띄우기 내리기 퀴즈 추첨 투표 Q&A 만족도 장면 순위",
+  liveBoard: "라이브 이벤트 현황 라이브 진행 실행 바로 실행 지금 화면 발표 화면 HDMI 대형 화면 띄우기 내리기 퀴즈 추첨 투표 Q&A 만족도 장면 순위 럭키드로우 경품 룰렛 럭키번호 설문 전광판 장면 질문 만들기 설정 참여 프로그램",
   programsScene: "전광판 장면 장면 만들기 환영 화면 안내 화면 쉬는 시간 슬라이드 대형 화면",
   // 진행 단계는 2026-12-14부터 개요의 「진행 단계」 카드에서 바꾼다(owner): 단계 낱말은 행사 설정이 아니라 개요로 찾는다.
   overview: "개요 대시보드 운영 현황 오늘 할 일 입장률 진행 단계 행사 단계 단계 전환 기간 분석 통계 기간별 일별",
