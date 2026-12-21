@@ -4,6 +4,7 @@ const crypto = require('node:crypto');
 const { presentDrawCandidates, legacyWinnerIds } = require('../draw-eligibility');
 const { parseQuizAnswers, gradeQuizAnswer, quizAnswers, manualOrAuto, contrastRatio, normalizeQuizAnswer } = require('../quiz-answer');
 const sceneRules = require('../screen-scenes');
+const sceneElementRules = require('../../apps/web/lib/scene-elements.cjs');
 const liveRun = require('../live-run');
 const { quizRanking } = require('../quiz-score');
 
@@ -38,6 +39,7 @@ const COMMANDS = new Set([
   'display.set',
   'scene.save',
   'scene.delete',
+  'scene.reorder',
 ]);
 
 const MODULE_TYPES = new Set(['poll', 'quiz', 'qa', 'draw', 'survey', 'photo', 'board']);
@@ -817,8 +819,11 @@ async function saveScene(ctx, input) {
   } else if (all.length >= sceneRules.SCENES_MAX) {
     throw ctx.fail(400, `장면은 ${sceneRules.SCENES_MAX}개까지 만들 수 있습니다`, 'id');
   }
-  const template = ctx.clean(input.template, 20);
+  const template = ctx.clean(input.template, 20) || (Object.hasOwn(input, 'elements') ? 'blank' : '');
   if (!sceneRules.TEMPLATES.includes(template)) throw ctx.fail(400, '장면 모양을 선택하세요', 'template');
+  // 2026-12-22 owner: 요소로 만든 장면. 이름은 비어 있어도 되고(첫 글에서 따온다), 배경색만 같은 규칙이다.
+  if (Object.hasOwn(input, 'elements')) return saveFreeScene(ctx, input, all, old, template);
+  if (template === 'blank') throw ctx.fail(400, '장면 모양을 선택하세요', 'template');
   const title = sceneText(ctx, input.title, sceneRules.TITLE_MAX, '큰 제목', 'title', template !== 'image');
   const body = sceneText(ctx, input.body, sceneRules.BODY_MAX, '설명 문구', 'body', false);
   const background = input.background === undefined || input.background === null || input.background === ''
@@ -846,6 +851,46 @@ async function saveScene(ctx, input) {
   };
   ctx.workspace.screenScenes = old ? all.map((item) => (item.id === scene.id ? scene : item)) : [...all, scene];
   return { status: old ? 200 : 201, body: { scene } };
+}
+
+async function saveFreeScene(ctx, input, all, old, template) {
+  const elements = await sceneRules.normalizeSceneElements(ctx, input.elements);
+  const background = input.background === undefined || input.background === null || input.background === ''
+    ? sceneRules.DEFAULT_BACKGROUND : input.background;
+  if (typeof background !== 'string' || !sceneRules.COLOR.test(background)) throw ctx.fail(400, '배경색은 #RRGGBB 형식으로 입력하세요', 'background');
+  const given = input.title === undefined || input.title === null ? '' : sceneText(ctx, input.title, sceneRules.TITLE_MAX, '장면 이름', 'title', false);
+  const scene = {
+    id: old ? old.id : ctx.makeId('scene'),
+    template,
+    title: sceneElementRules.sceneName(given, elements),
+    body: '',
+    background: background.toLowerCase(),
+    image: null,
+    show: Object.fromEntries(sceneRules.TOGGLES.map((key) => [key, false])),
+    elements,
+    revision: old ? old.revision + 1 : 1,
+    updatedAt: ctx.now,
+  };
+  ctx.workspace.screenScenes = old ? all.map((item) => (item.id === scene.id ? scene : item)) : [...all, scene];
+  return { status: old ? 200 : 201, body: { scene: sceneRules.storedScene(scene) } };
+}
+
+// 장면 목록의 순서를 바꾼다. order 는 지금 저장된 장면 id 전부를 한 번씩 담아야 한다(그 사이에 만들거나 지운 장면이 있으면 409).
+function reorderScenes(ctx, input) {
+  featureEnabled(ctx, 'screen');
+  const all = sceneList(ctx);
+  const order = Array.isArray(input.order) ? input.order.map((id) => (typeof id === 'string' ? id : '')) : null;
+  if (!order || order.some((id) => !id) || new Set(order).size !== order.length) throw ctx.fail(400, '장면 순서를 확인하세요', 'order');
+  const known = new Set(all.map((item) => item.id));
+  if (order.length !== all.length || order.some((id) => !known.has(id))) {
+    throw ctx.fail(409, '장면 목록이 다른 곳에서 바뀌었습니다. 최신 목록을 확인한 뒤 다시 옮기세요', 'order', 'SCENE_CHANGED');
+  }
+  const byId = new Map(all.map((item) => [item.id, item]));
+  // 저장된 원본을 그대로 옮긴다(revision 은 장면 내용의 것이라 그대로).
+  const raw = Array.isArray(ctx.workspace.screenScenes) ? ctx.workspace.screenScenes : [];
+  const rawById = new Map(raw.map((item) => [item && item.id, item]));
+  ctx.workspace.screenScenes = order.map((id) => rawById.get(id) || byId.get(id));
+  return { body: { order } };
 }
 
 function deleteScene(ctx, input) {
@@ -1260,6 +1305,7 @@ async function apply(ctx) {
     case 'module.reorder': return reorderModules(ctx, ctx.input);
     case 'scene.save': return saveScene(ctx, ctx.input);
     case 'scene.delete': return deleteScene(ctx, ctx.input);
+    case 'scene.reorder': return reorderScenes(ctx, ctx.input);
     case 'quiz.config.save': return saveQuizConfig(ctx, ctx.input);
     case 'quiz.set.save': return saveQuizSet(ctx, ctx.input);
     case 'quiz.set.delete': return deleteQuizSet(ctx, ctx.input);

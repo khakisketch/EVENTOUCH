@@ -173,6 +173,7 @@ const COMMAND_WRITE_SCOPE: Record<string, string> = {
   "live.run.save": "programs",
   "scene.save": "programs",
   "scene.delete": "programs",
+  "scene.reorder": "programs",
   "desk.save": "onsite",
   "desk.set-open": "onsite",
   "desk.delete": "onsite",

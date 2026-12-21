@@ -457,6 +457,12 @@ function publicScene(scene) {
     background: source.background,
     ...(image && image.fileId ? { image } : {}),
     show: source.show,
+    // 요소로 그리는 장면: 사진 요소는 공개해도 되는 이미지 정보만 싣는다(없거나 맞지 않으면 빈 사진 칸).
+    elements: source.elements.map((element) => {
+      if (element.kind !== 'image') return element;
+      const photo = publicImage(element.imageRef);
+      return { ...element, imageRef: photo && photo.fileId ? photo : null };
+    }),
   };
 }
 

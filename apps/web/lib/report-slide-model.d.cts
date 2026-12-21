@@ -16,7 +16,7 @@ export function updateElement(slide: ReportSlide, id: string, patch: Partial<Rep
 export function moveElement(slide: ReportSlide, id: string, dx: number, dy: number): ReportSlide;
 export function resizeElement(slide: ReportSlide, id: string, handle: Handle, dx: number, dy: number): ReportSlide;
 export function nextElementId(slide: ReportSlide): string;
-export function addElement(slide: ReportSlide, kind: "text" | "image" | "shape", init?: Partial<ReportElement>): { slide: ReportSlide; id: string };
+export function addElement(slide: ReportSlide, kind: "text" | "image" | "shape" | "live", init?: Partial<ReportElement>, limit?: number): { slide: ReportSlide; id: string };
 export function removeElement(slide: ReportSlide, id: string): ReportSlide;
 export function duplicateElement(slide: ReportSlide, id: string): { slide: ReportSlide; id: string };
 export function reorderElement(slide: ReportSlide, id: string, where: "front" | "back" | "forward" | "backward"): ReportSlide;

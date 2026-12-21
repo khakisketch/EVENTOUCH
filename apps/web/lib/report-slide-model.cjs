@@ -104,12 +104,14 @@ const NEW_ELEMENT = {
   text: { x: 10, y: 40, w: 40, h: 14, text: '글을 입력하세요', style: { size: 24 } },
   image: { x: 25, y: 20, w: 50, h: 60, imageRef: null, fit: 'cover' },
   shape: { x: 40, y: 40, w: 20, h: 20, shape: 'rect', style: { fill: catalogue.REPORT_BRAND_COLOR } },
+  live: { x: 40, y: 40, w: 20, h: 12, live: 'clock' },
 };
 
 // Adds on top of the others; returns { slide, id } (id is '' when the slide is full).
-function addElement(slide, kind, init = {}) {
-  if (!catalogue.ELEMENT_KINDS.includes(kind)) return { slide, id: '' };
-  if ((slide.elements || []).length >= catalogue.MAX_ELEMENTS) return { slide, id: '' };
+function addElement(slide, kind, init = {}, limit = catalogue.MAX_ELEMENTS) {
+  // The scene editor also adds `live` elements; the report editor only ever asks for the first three.
+  if (!NEW_ELEMENT[kind]) return { slide, id: '' };
+  if ((slide.elements || []).length >= limit) return { slide, id: '' };
   const base = NEW_ELEMENT[kind];
   const id = nextElementId(slide);
   const top = Math.max(-1, ...(slide.elements || []).map((element) => element.z));
@@ -228,6 +230,7 @@ function elementLabel(element, max = 20) {
     return `글상자: ${text ? (text.length > max ? `${text.slice(0, max)}…` : text) : '비어 있음'}`;
   }
   if (element.kind === 'image') return `사진: ${element.label || (element.asset ? 'MAI 로고' : element.imageRef && element.imageRef.name) || '비어 있음'}`;
+  if (element.kind === 'live') return `자동 요소: ${{ qr: '참가자 QR', clock: '현재 시간', venue: '장소 이름', logo: '행사 로고' }[element.live] || '알 수 없음'}`;
   return `도형: ${element.shape === 'ellipse' ? '원' : '사각형'}`;
 }
 

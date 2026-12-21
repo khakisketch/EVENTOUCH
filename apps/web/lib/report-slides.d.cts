@@ -10,10 +10,13 @@ export type SlideKindDef = {
 export type ElementStyle = {
   size?: number; weight?: number; align?: "left" | "center" | "right"; valign?: "top" | "middle" | "bottom";
   color?: string; fill?: string; line?: string; lineWidth?: number; pad?: number; italic?: boolean;
+  /** 장면(scene) 요소만: 0.05~1. */
+  opacity?: number;
 };
 export type ReportElement = {
   id: string;
-  kind: "text" | "image" | "shape";
+  /** `live` 는 전광판 장면만: 화면이 스스로 채우는 요소(참가자 QR·현재 시간·장소 이름·행사 로고). */
+  kind: "text" | "image" | "shape" | "live";
   x: number; y: number; w: number; h: number; z: number;
   text?: string;
   style?: ElementStyle;
@@ -23,6 +26,7 @@ export type ReportElement = {
   label?: string;
   alt?: string;
   shape?: "rect" | "ellipse";
+  live?: "qr" | "clock" | "venue" | "logo";
 };
 // Stored slide (2026-12-21 owner: 보고서 전체 자유 편집). Fixed-slot fields only
 // exist on reports saved before that decision and are converted on read.

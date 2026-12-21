@@ -233,7 +233,7 @@ function createFileService(database, { storageDir, fileStorage, env = process.en
       ...(ws.boothMap && ws.boothMap.published ? [ws.boothMap.published.image] : []),
       ...(ws.drawStyle && ws.drawStyle.bgImage ? [ws.drawStyle.bgImage] : []),
       // 대형 화면에 올린 장면의 그림(올리지 않은 장면은 투영에 없다).
-      ...(Array.isArray(ws.scenes) ? ws.scenes.map(scene => scene && scene.image) : []),
+      ...(Array.isArray(ws.scenes) ? ws.scenes.flatMap(scene => scene ? [scene.image, ...(Array.isArray(scene.elements) ? scene.elements.map(element => element && element.imageRef) : [])] : []) : []),
       // 라이브 화면 꾸미기의 로고·배경 그림(행사 기본과 프로그램별).
       ...(ws.liveStyle ? [ws.liveStyle.default, ...Object.values(ws.liveStyle.programs || {})].flatMap(style => style ? [style.logo, style.bgImage] : []) : []),
       // Booth stamp images (the projection only carries them while stamps are on).
