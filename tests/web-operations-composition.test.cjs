@@ -81,7 +81,8 @@ test("approved operations design stays locked", () => {
 
   // Row actions are not a wall of buttons: nothing secondary lives in a row.
   const rows = [...ops.matchAll(/<ul className=\{styles\.locations\}>[\s\S]*?<\/ul>/gu)].map((match) => match[0]).join("\n");
-  assert.equal([...ops.matchAll(/<ul className=\{styles\.locations\}>/gu)].length, 2, "desks and booths are the two location lists");
+  assert.equal([...ops.matchAll(/<ul className=\{styles\.locations\}>/gu)].length, 1, "desks keep the location list; booths are the 시안 04 table");
+  assert.match(ops, /<BoothTable\b/u, "booths are listed by the BoothTable");
   assert.doesNotMatch(rows, /button-secondary|variant="secondary"/u, "desk and booth rows carry no secondary buttons");
 
   // Stopping a desk is confirmed; starting is not.
