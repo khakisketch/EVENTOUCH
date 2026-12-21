@@ -119,7 +119,9 @@ test('menu closes on arrival, never on click, so a guard cancel keeps state', ()
   const clientsRenderer = source.slice(
     source.indexOf('function renderClientsLink'),
     source.indexOf('function renderEventBranch')
-  ).replace(source.slice(source.indexOf('function renderRailOpenLinks'), source.indexOf('function pageHref')), '');
+  ).replace(source.slice(source.indexOf('function renderRailOpenLinks'), source.indexOf('function pageHref')), '')
+    // 2026-12-21 owner: 메뉴에 모든 기능을 여닫기로 — the section header is a button whose onClick only toggles open/closed (no navigation); the links stay plain.
+    .replace(source.slice(source.indexOf('function renderSections'), source.indexOf('const searchingMenu')), '');
   assert.doesNotMatch(eventsRenderer, /onClick/u);
   assert.doesNotMatch(clientsRenderer, /onClick/u);
 });
