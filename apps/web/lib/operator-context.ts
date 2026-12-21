@@ -583,9 +583,12 @@ export function confirmsDrawOperation(command: string, payload: unknown, value: 
   if (command === "roulette.config.save" || command === "roulette.config.save-reviewed") {
     const config = asRecord(result.rouletteConfig);
     if (command === "roulette.config.save-reviewed" && (!Number.isSafeInteger(input.expectedVersion) || result.rouletteConfigVersion !== Number(input.expectedVersion) + 1)) return false;
-    if (!config || !Array.isArray(input.prizes) || !Array.isArray(config.prizes) ||
-        config.status !== input.status || config.startsAt !== (input.startsAt || null) ||
-        config.endsAt !== (input.endsAt || null) || config.prizes.length !== input.prizes.length) return false;
+    // 상태만 바꾸는 저장(라이브 이벤트 현황의 룰렛 열기·마감)은 서버가 상품·기간을 그대로 둔다: 보낸 칸만 맞춰 본다.
+    if (!config || !Array.isArray(config.prizes) || ("status" in input && config.status !== input.status) ||
+        ("startsAt" in input && config.startsAt !== (input.startsAt || null)) ||
+        ("endsAt" in input && config.endsAt !== (input.endsAt || null))) return false;
+    if (!("prizes" in input)) return true;
+    if (!Array.isArray(input.prizes) || config.prizes.length !== input.prizes.length) return false;
     return input.prizes.every((raw, index) => {
       const expected = asRecord(raw);
       const actual = asRecord((config.prizes as unknown[])[index]);
