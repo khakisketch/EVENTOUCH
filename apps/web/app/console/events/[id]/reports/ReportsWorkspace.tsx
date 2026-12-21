@@ -4,6 +4,7 @@ import ProductButton from "../../../../ui/ProductButton";
 import ValidatedForm from "../../../../ui/ValidatedForm";
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import ProductLink from "../../../../ui/ProductLink";
 import { loginHrefForLocation } from "../../../../auth-redirect";
@@ -289,6 +290,7 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
   const [activeSection, setActiveSection] = useState("reports-list");
   const [mobileReportView, setMobileReportView] = useState<"preview" | "settings">("preview");
   const inlineEdit = createOpen && editReport !== null;
+  const [saveSlot, setSaveSlot] = useState<HTMLElement | null>(null);
   const creatingReport = createOpen && editReport === null;
   const draftDirty = Boolean(createOpen && draftPreview?.id === (creatingReport ? null : detailId) && draftPreview.dirty);
   const inlineSelectionRef = useRef({ id: detailId, locked: false });
@@ -949,8 +951,9 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
     </section>;
   }
 
-  function openSlides(report: Report, print: boolean) {
-    const url = `/console/events/${encodeURIComponent(eventId)}/reports/${encodeURIComponent(report.id)}/slides${print ? "?print=1" : ""}`;
+  // 2026-12-21 owner: 사진 보고서를 codex 시안대로 — 「화면으로 열기」는 새 탭에서 한 장씩 넘기는 발표 모드(?present=1).
+  function openSlides(report: Report, print: boolean, present = false) {
+    const url = `/console/events/${encodeURIComponent(eventId)}/reports/${encodeURIComponent(report.id)}/slides${print ? "?print=1" : present ? "?present=1" : ""}`;
     window.open(url, "_blank", "noopener");
   }
 
@@ -1050,6 +1053,7 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
           participantChangesLocked={["ENDED", "ARCHIVED"].includes(state.stage)}
           eventId={eventId}
           eventName={state.eventName}
+          actionSlot={saveSlot}
           submitGateRef={sendingRef}
           unresolvedRef={dialogUnresolvedRef}
           locked={writeLocked || Boolean(publishIntent)}
@@ -1096,8 +1100,9 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
       titleAddon={activeSection === "reports-list" && !state.archived && !draftDirty && !busy ? <ProductLink variant="ghost" href={eventCloseHref(eventId, closeReportId)} onNavigate={() => requestConsoleTask("event-close", true)}>행사 {state.stage === "ENDED" ? "보관 확인" : "마감 확인"}</ProductLink> : <span aria-hidden="true" />}
       headerActions={activeSection === "reports-list" ? <>
         {detail && !draftDirty && !publishIntent && !successorId ? <>
-          <ProductButton type="button" variant="primary" icon={<PrinterIcon />} disabled={busy || refreshing} onClick={() => openSlides(detail, true)}>PDF 다운로드</ProductButton>
-          <ProductButton type="button" variant="secondary" icon={<DocumentIcon />} disabled={busy || refreshing} onClick={() => openSlides(detail, false)}>미리보기</ProductButton>
+          <ProductButton type="button" variant="ghost" icon={<PrinterIcon />} disabled={busy || refreshing} onClick={() => openSlides(detail, true)}>PDF 다운로드</ProductButton>
+          <ProductButton type="button" variant="ghost" icon={<DocumentIcon />} disabled={busy || refreshing} onClick={() => openSlides(detail, false, true)}>화면으로 열기</ProductButton>
+          {detail.status === "DRAFT" && !inlineEdit ? <ProductButton type="button" variant="primary" icon={<PencilIcon />} disabled={writeLocked} onClick={() => openReportEdit(detail)}>내용 편집</ProductButton> : null}
         </> : null}
       </> : null}
       feedback={
@@ -1186,16 +1191,22 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
           <ProductButton type="button" variant="ghost" aria-pressed={mobileReportView === "preview"} onClick={() => setMobileReportView("preview")}>슬라이드</ProductButton>
           <ProductButton type="button" variant="ghost" aria-pressed={mobileReportView === "settings"} onClick={() => setMobileReportView("settings")}>보고서 설정</ProductButton>
         </div> : null}
-        <div className={styles.content} data-mobile-view={detail || creatingReport ? mobileReportView : undefined} id="report-panel" role={detail && state.reports.length > 0 ? "tabpanel" : undefined} aria-labelledby={detail && state.reports.length > 0 ? `report-tab-${detail.id}` : undefined}>
+        <div className={`${styles.content} ${detail && !creatingReport ? styles.contentWide : ""}`} data-mobile-view={detail || creatingReport ? mobileReportView : undefined} id="report-panel" role={detail && state.reports.length > 0 ? "tabpanel" : undefined} aria-labelledby={detail && state.reports.length > 0 ? `report-tab-${detail.id}` : undefined}>
           <div className={styles.deskColumn}>
             {detail ? (
               <>
                 <div className={styles.slideDesk} id="report-detail">
-                  <div className={styles.coverMeta}>
+                  {/* 2026-12-21 owner: 사진 보고서를 codex 시안대로 — 편집기 위 한 줄: 제목 · 버전/상태 칩 · 저장(편집 중)·설정. */}
+                  <div className={styles.reportBar} data-report-bar>
+                    <h3 className={styles.reportBarTitle}>{detail.title}</h3>
                     <p className={`${styles.help} ${styles.coverStatus}`} data-status={detail.status === "PUBLISHED" ? "published" : "draft"}>버전 {detail.version} · {detail.status === "PUBLISHED" ? `공유 완료 기록 · 편집 잠김${detail.publishedAt ? ` · ${capturedLabel(detail.publishedAt)}` : ""}` : "초안"}</p>
                     {capturedLabel(detail.snapshot?.capturedAt) ? (
                       <p className={`${styles.help} ${styles.coverStamp}`}>집계 기준 {capturedLabel(detail.snapshot?.capturedAt)}</p>
                     ) : null}
+                    <span className={styles.reportBarEnd}>
+                      <ProductButton type="button" variant="ghost" onClick={() => document.getElementById("report-settings")?.scrollIntoView({ behavior: "smooth", block: "start" })}>보고서 설정</ProductButton>
+                      {inlineEdit && editReport?.id === detail.id ? <span ref={setSaveSlot} className={styles.saveSlot} data-report-save-slot /> : null}
+                    </span>
                   </div>
                   <ReportSlideEditor
                     key={detail.id}
@@ -1271,7 +1282,7 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
               />
             )}
           </div>
-          <aside className={styles.railSide}>
+          <aside className={styles.railSide} id="report-settings">
             {creatingReport || (inlineEdit && editReport?.id === detail?.id) ? editor : null}
             {detail ? (
               <div className={styles.actionBox}>
@@ -1319,7 +1330,6 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
                           </ProductButton>
                         </>
                       )}
-                      {!inlineEdit ? <ProductButton type="button" variant="secondary" icon={<PencilIcon />} disabled={writeLocked} onClick={() => openReportEdit(detail)}>내용 편집</ProductButton> : null}
                     </>
                   ) : (
                     <>
@@ -1583,6 +1593,7 @@ function ReportEditor({
   participantChangesLocked,
   eventId,
   eventName,
+  actionSlot,
   submitGateRef,
   unresolvedRef,
   locked,
@@ -1611,6 +1622,8 @@ function ReportEditor({
   participantChangesLocked: boolean;
   eventId: string;
   eventName: string;
+  /** Top-bar slot (editing an existing report): the save/cancel buttons render there, tied to this form by id. */
+  actionSlot?: HTMLElement | null;
   submitGateRef: { current: boolean };
   unresolvedRef: { current: boolean };
   locked: boolean;
@@ -1688,7 +1701,7 @@ function ReportEditor({
             >
               취소
             </ProductButton>
-            <ProductButton type="submit" ref={saveRef} variant="primary" disabled={busy || locked || needsReview || attendanceNeedsReview || (Boolean(initial) && pristine) || (!initial && !sourcesAvailable)}>
+            <ProductButton type="submit" ref={saveRef} form={initial && actionSlot ? "report-edit-form" : undefined} variant="primary" disabled={busy || locked || needsReview || attendanceNeedsReview || (Boolean(initial) && pristine) || (!initial && !sourcesAvailable)}>
               {busy ? "저장 중입니다" : initial ? "수정 저장" : "보고서 만들기"}
             </ProductButton>
           </ConsoleFormActions>
@@ -1696,6 +1709,7 @@ function ReportEditor({
   const form = (
       <ValidatedForm
         className={styles.form}
+        id={initial ? "report-edit-form" : undefined}
         onSubmit={(event) => {
           event.preventDefault();
           if (busy || locked || needsReview || attendanceNeedsReview || (!initial && !sourcesAvailable)) return;
@@ -1707,7 +1721,7 @@ function ReportEditor({
           });
         }}
       >
-          {!initial || !pristine ? formActions : null}
+          {initial && actionSlot ? null : !initial || !pristine ? formActions : null}
           {!initial && !sourcesAvailable ? <div>
             <ConsoleFeedback kind="warning">{missingSourceText} 자료를 확인할 수 없어 현재 집계로 보고서를 만들 수 없습니다. 다시 확인해도 계속되면 조직 관리자에게 문의하세요.</ConsoleFeedback>
             <ProductButton type="button" variant="secondary" disabled={refreshing || busy} onClick={onRefresh}>{refreshing ? "자료 확인 중" : "자료 다시 확인"}</ProductButton>
@@ -1788,6 +1802,7 @@ function ReportEditor({
         </ValidatedForm>
   );
   return <section className={styles.inlineEditor} aria-label="보고서 설정">
+    {initial && actionSlot ? createPortal(formActions, actionSlot) : null}
     <header><h2>보고서 설정</h2><StatusPill tone="wait" dot>{!initial || !pristine ? "저장 전" : "작성 중"}</StatusPill></header>
     <p className={styles.help}>{initial ? "슬라이드의 글과 사진은 왼쪽 슬라이드에서 고치고 저장합니다. 저장해도 집계는 바뀌지 않습니다." : "저장할 때 집계가 확정됩니다."}</p>
     {form}

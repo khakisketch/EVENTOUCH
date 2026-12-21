@@ -36,6 +36,16 @@
 
 .sheet { width: min(100%, 1280px); box-shadow: 0 4px 24px rgba(0, 0, 0, 0.35); background: #fff; }
 
+.counter { margin: 0; font-size: var(--text-sm); font-weight: var(--fw-strong); color: var(--ink); }
+.keyHint { margin: 0; padding: 8px 16px 0; text-align: center; font-size: var(--text-xs); opacity: 0.85; }
+
+/* 화면으로 열기(?present=1): one slide at a time, as large as the window allows. */
+@media screen {
+  .page[data-present="true"] .deck { flex: 1; justify-content: center; padding: 16px; }
+  .page[data-present="true"] .sheet:not([data-current="true"]) { display: none; }
+  .page[data-present="true"] .sheet { width: min(100%, calc((100dvh - 120px) * var(--aspect, 1.7778))); }
+}
+
 @media print {
   .page { background: #fff; display: block; min-height: 0; }
   .bar, .status { display: none !important; }

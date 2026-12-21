@@ -138,7 +138,7 @@ test('실행 offers 미리보기 and PDF 다운로드, keeps the data file and t
   assert.doesNotMatch(workspace, /printLayout|aria-pressed=\{printLayout/u);
   assert.match(workspace, /className=\{styles\.exportGroup\}/u);
   assert.match(workspace, /openSlides\(detail, true\)\}>PDF 다운로드/u);
-  assert.match(workspace, /openSlides\(detail, false\)\}>미리보기/u);
+  assert.match(workspace, /openSlides\(detail, false, true\)\}>화면으로 열기/u); // 2026-12-21 owner: 사진 보고서를 codex 시안대로
   assert.match(workspace, /원본 데이터 파일 저장/u, 'the data-file export keeps a plain-language label (no JSON jargon)');
   assert.match(workspace, /className=\{styles\.closeBack\}/u);
   assert.match(workspace, /data-close-report-next/u);

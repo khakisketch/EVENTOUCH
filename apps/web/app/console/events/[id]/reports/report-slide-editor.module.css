@@ -16,14 +16,20 @@
 
 .workbench { display: grid; gap: var(--s3); grid-template-columns: minmax(0, 1fr); align-items: start; }
 .rail { display: grid; gap: var(--s2); min-width: 0; }
-.railActions { display: flex; flex-wrap: wrap; gap: var(--s1); }
+.railHead { margin: 0; font-size: var(--text-sm); font-weight: var(--fw-strong); }
+/* 2026-12-21 owner: 사진 보고서를 codex 시안대로 — 「+ 슬라이드 추가」는 썸네일 목록 맨 아래. */
+.railActions { display: grid; gap: var(--s2); }
+.addSlide { width: 100%; }
+.railTools { display: flex; flex-wrap: wrap; gap: var(--s1); }
 .thumbs { list-style: none; margin: 0; padding: 0 2px var(--s1); display: flex; gap: var(--s2); overflow-x: auto; min-width: 0; }
-.thumbs > li { flex: none; width: 148px; }
+.thumbs > li { flex: none; width: 176px; }
 .thumb {
   width: 100%;
   min-height: 44px;
   display: grid;
-  gap: var(--s1);
+  grid-template-columns: 24px minmax(0, 1fr);
+  column-gap: var(--s1);
+  row-gap: var(--s1);
   padding: 4px;
   border: 2px solid var(--line);
   border-radius: var(--radius-small);
@@ -33,8 +39,10 @@
 }
 .thumb[data-active="true"] { border-color: var(--ink); }
 .thumb:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
-.thumbFrame { display: block; pointer-events: none; border: 1px solid var(--line); }
-.thumbLabel { font-size: var(--text-xs); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.thumbNo { grid-row: 1 / span 2; align-self: center; text-align: center; font-size: var(--text-sm); font-weight: var(--fw-strong); color: var(--muted); }
+.thumb[data-active="true"] .thumbNo { color: var(--ink); }
+.thumbFrame { display: block; grid-column: 2; pointer-events: none; border: 1px solid var(--line); }
+.thumbLabel { grid-column: 2; font-size: var(--text-xs); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .stage { display: grid; gap: var(--s2); min-width: 0; }
 .canvasWrap { border: 1px solid var(--line); background: var(--surface-muted); border-radius: var(--radius-small); overflow: hidden; min-width: 0; user-select: none; }
@@ -71,6 +79,12 @@
 .trayPhoto { width: 100%; aspect-ratio: 4 / 3; padding: 0; border: 1px solid var(--line); border-radius: var(--radius-small); background: var(--surface-muted); overflow: hidden; cursor: pointer; display: grid; place-items: center; font-size: var(--text-xs); color: var(--muted); }
 .trayPhoto:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 .trayPhoto img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+.kindGrid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--s2); word-break: keep-all; }
+.kindCard { width: 100%; min-height: 72px; display: grid; gap: var(--s1); align-content: start; text-align: left; padding: var(--s3); border: 1px solid var(--line); border-radius: var(--radius-small); background: var(--paper); cursor: pointer; }
+.kindCard:hover { border-color: var(--ink); }
+.kindCard:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.kindName { font-weight: var(--fw-strong); }
 
 .previewList { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s4); }
 .previewItem { display: grid; gap: var(--s1); min-width: 0; }
