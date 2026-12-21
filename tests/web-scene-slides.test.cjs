@@ -57,7 +57,7 @@ test('the element operations are shared with the report editor; scenes add live 
 });
 
 test('scene editor: labelled tools, keyboard moves 1% and Shift 10%, history, alt text and tokens only', () => {
-  const editor = read('app/console/events/[id]/run/SceneSlideEditor.tsx');
+  const editor = read('app/console/events/[id]/scenes/SceneSlideEditor.tsx');
   for (const label of ['글상자 넣기', '사진 넣기', '도형 넣기', '참가자 QR 넣기', '현재 시간 넣기', '장소 이름 넣기', '행사 로고 넣기', '배경색 고르기', '되돌리기', '다시 실행']) {
     assert.ok(editor.includes(`aria-label="${label}"`) || editor.includes(label), `${label} is a labelled tool`);
   }
@@ -68,7 +68,7 @@ test('scene editor: labelled tools, keyboard moves 1% and Shift 10%, history, al
   assert.doesNotMatch(editor, /dangerouslySetInnerHTML/);
   const fields = read('app/console/events/[id]/reports/SlideElementFields.tsx');
   assert.match(fields, /사진 설명/, 'a photo has a description for people who cannot see it');
-  const css = read('app/screen/[slug]/scene-stage.module.css') + read('app/console/events/[id]/run/scene-studio.module.css');
+  const css = read('app/screen/[slug]/scene-stage.module.css') + read('app/console/events/[id]/scenes/scene-studio.module.css');
   assert.doesNotMatch(css, /#[0-9a-fA-F]{3,8}\b/, 'colours come from tokens');
   assert.match(css, /word-break: keep-all/);
   const editorCss = read('app/console/events/[id]/reports/report-slide-editor.module.css');

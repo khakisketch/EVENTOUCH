@@ -26,7 +26,8 @@ export type ConsolePageId =
   | "messageCompose"
   | "operations"
   | "live"
-  | "liveRun"
+  | "liveBoard"
+  | "programsScene"
   | "programs"
   | "programsDraw"
   | "programsPoll"
@@ -89,7 +90,8 @@ export const CONSOLE_PAGES: Record<ConsolePageId, ConsolePageMeta> = {
   messageCompose: { label: "작성", title: "문자·알림톡", description: "받는 사람과 내용을 검토한 뒤 발송합니다.", scope: "event", layout: "workspace" },
   operations: { label: "입장·퇴장", title: "참가자 입장·퇴장", description: "처리할 동작을 먼저 고르고, 참가자의 티켓 QR을 스캔하세요.", scope: "event", layout: "workspace" },
   live: { label: "현장 모드", title: "현장 모드", scope: "event", layout: "workspace" },
-  liveRun: { label: "라이브 진행", title: "라이브 진행", description: "행사장 화면 연결을 한 번 고르고, 「다음」 버튼 하나로 추첨·투표·퀴즈·Q&A·만족도·장면를 순서대로 진행합니다.", scope: "event", layout: "workspace" },
+  liveBoard: { label: "라이브 이벤트 현황", title: "라이브 이벤트 현황", description: "준비된 이벤트를 누르고 띄울 화면을 고르면 바로 실행됩니다. 만들기와 설정은 옆 탭에서 합니다.", scope: "event", layout: "workspace" },
+  programsScene: { label: "전광판 장면", title: "전광판 장면", description: "환영 인사·안내·쉬는 시간처럼 대형 화면에 띄울 장면을 만듭니다. 띄우기는 라이브 이벤트 현황에서 합니다.", scope: "event", layout: "workspace" },
   programs: { label: "라이브 이벤트", title: "라이브 이벤트", description: "투표·퀴즈·추첨 같은 이벤트를 만들고 행사장 화면에 띄웁니다.", scope: "event", layout: "workspace" },
   programsDraw: { label: "럭키드로우", title: "럭키드로우", description: "럭키드로우·룰렛·럭키번호를 만들고 무대에서 추첨합니다.", scope: "event", layout: "workspace" },
   programsPoll: { label: "투표/설문", title: "투표/설문", description: "투표와 설문을 만들고 결과를 확인합니다.", scope: "event", layout: "workspace" },
@@ -133,7 +135,7 @@ export const EVENT_MENU_GROUPS: readonly EventMenuGroup[] = [
   { id: "home", label: "행사 홈", items: ["overview"] },
   { id: "participants", label: "참가자·출입", items: ["operations", "participants", "participantOnsite"] },
   { id: "messages", label: "문자·알림톡", items: ["messageCompose", "messages", "messageTemplates", "messageScheduled"] },
-  { id: "live", label: "라이브 이벤트", items: ["programs", "liveRun", "programsDraw", "programsPoll", "programsQuiz", "programsQa", "programsSurvey", "screensStatus"] },
+  { id: "live", label: "라이브 이벤트", items: ["liveBoard", "programs", "programsDraw", "programsPoll", "programsQuiz", "programsQa", "programsSurvey", "programsScene", "screensStatus"] },
   { id: "booths", label: "부스·포토", items: ["booths", "boothsStaff", "programsPhoto"] },
   { id: "guide", label: "행사 안내 페이지", items: ["attendeePage", "content", "contentProgram", "contentVenue", "programsBoard"] },
   { id: "report", label: "사진 보고서", items: ["reports", "photos"] },
@@ -239,6 +241,7 @@ const PAGE_FEATURE_ANY: Partial<Record<ConsolePageId, readonly string[]>> = {
   drawsVote: ["poll"],
   programs: PROGRAM_TAB_FEATURES,
   screensStatus: ["screen"],
+  programsScene: ["screen"],
 };
 /**
  * v1.2 step 5 (owner): the feature rows (럭키드로우 … 스탭 인증형) are always in the menu; their screen carries the 사용함/사용안함 switch.
@@ -342,7 +345,8 @@ export function consolePageDescription(pageId: ConsolePageId): string | undefine
  */
 const EVENT_MENU_TERMS: Partial<Record<ConsolePageId, string>> = {
   live: "당일 진행 무대 전광판 행사장 화면 컨트롤 룸 큐시트",
-  liveRun: "라이브 진행 라이브 이벤트 순서 오늘 순서 다음 버튼 발표 화면 HDMI 클리커 리모컨 연결 방법 퀴즈 추첨 투표 공지 한 번에",
+  liveBoard: "라이브 이벤트 현황 라이브 진행 실행 바로 실행 지금 화면 발표 화면 HDMI 대형 화면 띄우기 내리기 퀴즈 추첨 투표 Q&A 만족도 장면 순위",
+  programsScene: "전광판 장면 장면 만들기 환영 화면 안내 화면 쉬는 시간 슬라이드 대형 화면",
   // 진행 단계는 2026-12-14부터 개요의 「진행 단계」 카드에서 바꾼다(owner): 단계 낱말은 행사 설정이 아니라 개요로 찾는다.
   overview: "개요 대시보드 운영 현황 오늘 할 일 입장률 진행 단계 행사 단계 단계 전환 기간 분석 통계 기간별 일별",
   participants: "참가자 명단 명단 승인 대기 참석자 검색 명찰 네임택 티켓 등록자 엑셀 CSV 명단 가져오기 업로드",
@@ -450,7 +454,8 @@ export const EVENT_PAGE_PATHS: Record<Exclude<ConsolePageId, "events" | "clients
   messageCompose: "messages/compose",
   operations: "operations",
   live: "live",
-  liveRun: "run",
+  liveBoard: "live-board",
+  programsScene: "scenes",
   programs: "programs",
   programsDraw: "programs/draw",
   programsPoll: "programs/poll",

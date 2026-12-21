@@ -90,8 +90,9 @@ test('the first-paint skeleton body is the shape each screen draws for itself, b
     reports: ['console/events/[id]/reports/ReportsWorkspace.tsx', 'overview'],
     analysis: ['console/events/[id]/analysis/PeriodAnalysisWorkspace.tsx', 'overview'],
     screensStatus: ['console/events/[id]/screens-status/ScreensStatusWorkspace.tsx', 'cards'],
-    // 2026-12-21 owner: 라이브 진행 화면 추가
-    liveRun: ['console/events/[id]/run/LiveRunWorkspace.tsx', 'split'],
+    // 2026-12-22 owner: 라이브 진행 → 라이브 이벤트 현황, 전광판 장면 탭
+    liveBoard: ['console/events/[id]/live-board/LiveBoardWorkspace.tsx', 'cards'],
+    programsScene: ['console/events/[id]/scenes/ScenesWorkspace.tsx', 'cards'],
   };
   const navigation = read('console/console-navigation.ts');
   const union = navigation.slice(navigation.indexOf('export type ConsolePageId'), navigation.indexOf('export type ConsolePageScope'));

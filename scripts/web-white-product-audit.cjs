@@ -44,7 +44,7 @@ const CONSOLE = [
   ['compose', '/console/events/:id/messages/compose', '#campaign-recipients-title'],
   ['operations', '/console/events/:id/operations?setup=1', '#ops-board, #ops-desks'],
   ['booths', '/console/events/:id/booths', '#ops-booths'],
-  ['live-run', '/console/events/:id/run', '[data-console-page="liveRun"]'],
+  ['live-board', '/console/events/:id/live-board', '[data-console-page="liveBoard"]'],
   ['live', '/console/events/:id/live', '[data-console-page="live"]'],
   ['programs', '/console/events/:id/programs', 'button:has-text("프로그램 추가")'],
   ['draws', '/console/events/:id/draws', 'section[aria-label="무대"]'],

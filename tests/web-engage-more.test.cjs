@@ -10,7 +10,7 @@ const path = require('node:path');
 const root = path.join(__dirname, '..');
 const web = path.join(root, 'apps/web');
 const read = (...parts) => fs.readFileSync(path.join(web, ...parts), 'utf8');
-const runModel = require('../apps/web/app/console/events/[id]/run/live-run-model.ts');
+const boardModel = require('../apps/web/app/console/events/[id]/live-board/live-board-model.ts');
 const scenes = require('../apps/web/lib/screen-scenes.ts');
 const ranking = require('../apps/web/lib/poll-ranking.ts');
 const schedule = require('../apps/web/app/console/events/[id]/live/live-schedule.ts');
@@ -36,33 +36,25 @@ test('scene parsing keeps only known templates, colors and toggles; ink follows 
   assert.equal(scenes.SCENES_MAX, 30);
 });
 
+const poll = (id, title, ranking) => ({ id, type: 'poll', title, status: 'CLOSED', published: true, entry: false, entries: 0, lastDraw: null, approved: 0, ranking });
 const source = (extra = {}) => ({
-  features: ['screen', 'poll'], quizSets: [], quizzes: [], drawPrograms: [],
-  polls: [{ id: 'm1', title: '최고의 팀', ranking: true }, { id: 'm2', title: '일반 투표' }],
-  scenes: [{ id: 's1', title: '환영합니다' }],
-  notices: [],
-  display: { type: 'idle', moduleId: '', noticeId: '' },
-  displaySnapshot: { type: 'idle', moduleId: '', noticeId: '', drawId: '', at: '', hidden: false },
-  quizLive: null, liveRun: { revision: 0, order: [], current: null, done: [] },
+  features: ['screen', 'poll'], quizSets: [], quizzes: [], drawPrograms: [], quizRankCount: 0,
+  modules: [poll('m1', '최고의 팀', true), poll('m2', '일반 투표', false)],
+  scenes: [{ id: 's1', title: '환영합니다' }], sceneRaw: [], logoFileId: '', venueName: '', drawModuleOf: {}, closedModules: [], stageItems: [],
+  display: { type: 'idle', moduleId: '', noticeId: '', drawId: '', programId: '', sceneId: '', at: '', hidden: false },
+  quizLive: null,
   ...extra,
 });
 
-test('live run: a ranking poll says 득표순 결과 보이기, a scene shows then moves on, scenes join 오늘 순서', () => {
-  const keys = runModel.orderedItems(source()).map((item) => item.key);
-  assert.deepEqual(keys, ['poll:m1', 'poll:m2', 'scene:s1']);
-  assert.equal(runModel.planNext(source()).label, '득표순 결과 보이기');
-  const plain = runModel.planNext(source({ liveRun: { revision: 1, order: [], current: 'poll:m2', done: ['poll:m1'] } }));
-  assert.equal(plain.label, '투표 결과 보이기');
-  const afterRanking = runModel.planNext(source({ display: { type: 'poll', moduleId: 'm1', noticeId: '' } }));
-  assert.equal(afterRanking.label, '다음 순서로');
-  const done = { liveRun: { revision: 2, order: [], current: 'scene:s1', done: ['poll:m1', 'poll:m2'] } };
-  const show = runModel.planNext(source(done));
-  assert.equal(show.label, '장면 보이기');
-  assert.deepEqual(show.act, { t: 'show', display: { type: 'scene', sceneId: 's1' } });
-  assert.equal(show.itemKey, 'scene:s1');
-  const shown = runModel.planNext(source({ ...done, display: { type: 'scene', moduleId: '', noticeId: '' }, displaySnapshot: { type: 'scene', moduleId: '', noticeId: '', drawId: '', sceneId: 's1', at: '', hidden: false } }));
-  assert.equal(shown.label, '다음 순서로');
-  assert.deepEqual(shown.act, { t: 'finish' });
+// 2026-12-22 owner: 라이브 진행 → 라이브 이벤트 현황. 득표순 투표와 장면은 현황의 카드로 실행한다.
+test('live board: a ranking poll card says 득표순 보기, a scene card shows on the big screen and turns 화면에 띄움', () => {
+  const cards = boardModel.boardCards(source());
+  assert.deepEqual(cards.map((item) => item.key), ['poll:m1', 'poll:m2', 'scene:s1']);
+  assert.equal(cards[0].detail, '득표순 보기');
+  assert.deepEqual(boardModel.controls(cards[0], source(), { kind: 'main' })[0].steps, [{ show: { type: 'poll', moduleId: 'm1' } }], '결과 보이기 shows the ranking board');
+  assert.deepEqual(boardModel.launchSteps(cards[2], source(), { kind: 'hdmi' }), [{ show: { type: 'scene', sceneId: 's1' } }]);
+  const shown = source({ display: { type: 'scene', moduleId: '', noticeId: '', drawId: '', programId: '', sceneId: 's1', at: '', hidden: false } });
+  assert.equal(boardModel.boardCards(shown)[2].state, 'onAir');
 });
 
 test('display model: a scene is a screen choice, its payload and on-air label', () => {
@@ -73,17 +65,19 @@ test('display model: a scene is a screen choice, its payload and on-air label', 
   assert.equal(schedule.currentDisplayLabel(display, options), '장면 · 환영합니다');
 });
 
-test('the menu is unchanged: scenes live inside the 라이브 진행 page, no new rail row', () => {
+test('scenes are made in their own 전광판 장면 tab of 라이브 이벤트 and shown from 현황', () => {
   const group = nav.EVENT_MENU_GROUPS.find((item) => item.id === 'live');
-  assert.deepEqual(group.items, ['programs', 'liveRun', 'programsDraw', 'programsPoll', 'programsQuiz', 'programsQa', 'programsSurvey', 'screensStatus']);
-  assert.match(read('app/console/events/[id]/run/LiveRunWorkspace.tsx'), /<SceneStudio/);
+  assert.deepEqual(group.items, ['liveBoard', 'programs', 'programsDraw', 'programsPoll', 'programsQuiz', 'programsQa', 'programsSurvey', 'programsScene', 'screensStatus']);
+  const tab = read('app/console/events/[id]/scenes/ScenesWorkspace.tsx');
+  assert.match(tab, /<SceneStudio/);
+  assert.match(tab, /canShow=\{false\}/, 'the making side only sets up; 띄우기 is on 현황');
 });
 
 test('scene studio: a thumbnail strip and 「장면 편집」; the full-window deck holds one primary 저장, a delete dialog, order and present', () => {
-  const studio = read('app/console/events/[id]/run/SceneStudio.tsx');
-  const deck = read('app/console/events/[id]/run/SceneDeck.tsx');
-  const editor = read('app/console/events/[id]/run/SceneSlideEditor.tsx');
-  // 2026-12-22 owner: 장면은 PPT처럼 — 라이브 진행에는 썸네일 줄과 「장면 편집」만, 편집은 창 전체 화면(SceneDeck).
+  const studio = read('app/console/events/[id]/scenes/SceneStudio.tsx');
+  const deck = read('app/console/events/[id]/scenes/SceneDeck.tsx');
+  const editor = read('app/console/events/[id]/scenes/SceneSlideEditor.tsx');
+  // 2026-12-22 owner: 장면은 PPT처럼 — 전광판 장면 탭에는 썸네일 줄과 「장면 편집」만, 편집은 창 전체 화면(SceneDeck).
   assert.equal((deck.match(/variant="primary"/g) ?? []).length, 1);
   assert.equal((studio.match(/variant="primary"/g) ?? []).length + (editor.match(/variant="primary"/g) ?? []).length, 0);
   assert.equal([studio, deck, editor].map((text) => (text.match(/variant="secondary"/g) ?? []).length).reduce((a, b) => a + b, 0), 0);
@@ -103,7 +97,7 @@ test('scene studio: a thumbnail strip and 「장면 편집」; the full-window d
   const sent = new Set([...[studio, deck].flatMap((text) => [...text.matchAll(/send\("([a-z.]+)"/g)].map((match) => match[1]))]);
   assert.deepEqual([...sent].sort(), ['display.set', 'scene.delete', 'scene.reorder', 'scene.save']);
   for (const file of ['scene-studio', 'scene-deck', 'scene-editor']) {
-    const css = read(`app/console/events/[id]/run/${file}.module.css`);
+    const css = read(`app/console/events/[id]/scenes/${file}.module.css`);
     assert.doesNotMatch(css, /#[0-9a-fA-F]{3,8}\b/);
     assert.doesNotMatch(css, /font-size:\s*\d+px/);
   }

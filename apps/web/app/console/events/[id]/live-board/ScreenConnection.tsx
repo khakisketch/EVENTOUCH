@@ -1,63 +1,18 @@
 "use client";
 
-// 라이브 진행의 「행사장 화면 연결」: 처음 한 번 연결 방법(HDMI·주소·둘 다)을 고르고, 고른 방법에 필요한 것만 보인다.
-// HDMI는 발표 화면 창을 이 노트북의 다른 모니터로 열고, 주소(URL)는 다른 기기가 여는 주소와 연결 상태를 보인다.
-// 고른 방법은 이 브라우저에만 기억한다(localStorage). 서버 값이 아니다.
+// 라이브 이벤트 현황의 「화면 연결」 접힌 상자(owner 2026-12-22: 첫 방문 연결 방법 팝업은 없앴다).
+// HDMI는 발표 화면 창을 이 노트북의 다른 모니터로 열고(실행 팝업의 「발표 화면」도 같은 창을 연다),
+// 주소(URL)는 다른 기기가 여는 행사 대형 화면 주소와 연결한 독립 스크린의 상태를 보인다.
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import ProductButton from "../../../../ui/ProductButton";
 import ProductLink from "../../../../ui/ProductLink";
-import ConsoleDialog from "../../../console-ui/ConsoleDialog";
 import ConsoleNotice from "../../../console-ui/ConsoleNotice";
 import StatusPill from "../../../console-ui/StatusPill";
 import { connectionLabel } from "../screens-status/ScreensStatusWorkspace";
 import { contentLabel, type ConsoleScreen } from "../programs/screens-model";
 import type { LiveDisplayOptions } from "../live/live-schedule";
-import styles from "./live-run.module.css";
-
-export type ConnectionMode = "hdmi" | "url" | "both";
-
-export const CONNECTION_LABEL: Record<ConnectionMode, string> = { hdmi: "HDMI 선으로 연결", url: "주소(URL)로 연결", both: "HDMI와 주소 둘 다" };
-
-function storageKey(eventId: string): string { return `eventouch:liveRun:connection:${eventId}`; }
-
-/** undefined = 아직 읽는 중, null = 고른 적 없음. */
-export function useConnectionMode(eventId: string) {
-  const [mode, setMode] = useState<ConnectionMode | null | undefined>(undefined);
-  useEffect(() => {
-    let stored: string | null = null;
-    try { stored = window.localStorage.getItem(storageKey(eventId)); } catch { stored = null; }
-    setMode(stored === "hdmi" || stored === "url" || stored === "both" ? stored : null);
-  }, [eventId]);
-  const choose = useCallback((next: ConnectionMode) => {
-    try { window.localStorage.setItem(storageKey(eventId), next); } catch { /* 저장이 막혀도 이번 화면에서는 쓴다 */ }
-    setMode(next);
-  }, [eventId]);
-  return { mode, choose };
-}
-
-const OPTIONS: Array<{ mode: ConnectionMode; title: string; hint: string }> = [
-  { mode: "hdmi", title: "HDMI 선으로 연결", hint: "이 노트북에 프로젝터·TV를 꽂았습니다" },
-  { mode: "url", title: "주소(URL)로 연결", hint: "다른 PC·스마트TV·태블릿에서 주소를 엽니다" },
-  { mode: "both", title: "둘 다", hint: "HDMI 화면도 쓰고, 주소로 여는 화면도 있습니다" },
-];
-
-export function ConnectionDialog({ current, onChoose, onClose }: { current: ConnectionMode | null; onChoose: (mode: ConnectionMode) => void; onClose: () => void }) {
-  return (
-    <ConsoleDialog title="행사장 화면을 어떻게 연결하셨나요?" onClose={onClose} description="한 번만 고르면 됩니다. 나중에 「바꾸기」로 다시 고를 수 있습니다.">
-      <ul className={styles.options}>
-        {OPTIONS.map((option) => (
-          <li key={option.mode}>
-            <ProductButton type="button" variant="ghost" className={styles.option} aria-pressed={current === option.mode} onClick={() => onChoose(option.mode)}>
-              <span className={styles.optionTitle}>{option.title}</span>
-              <span className={styles.optionHint}>{option.hint}</span>
-            </ProductButton>
-          </li>
-        ))}
-      </ul>
-    </ConsoleDialog>
-  );
-}
+import styles from "./live-board.module.css";
 
 type WindowSlot = { left: number; top: number; width: number; height: number };
 
@@ -74,25 +29,35 @@ async function secondaryScreenSlot(): Promise<WindowSlot | null> {
   } catch { return null; }
 }
 
+// 이 탭이 연 발표 화면 창 하나. 현황 페이지와 실행 팝업이 같은 창을 쓴다(두 번 열지 않는다).
+let presentation: Window | null = null;
+
+export function presentationOpen(): boolean { return Boolean(presentation && !presentation.closed); }
+
+/** 발표 화면(/screen/<주소>)을 새 창으로 연다. 이미 열려 있으면 그대로 둔다. 막히면 blocked. */
+export async function openPresentation(slug: string, focus = false): Promise<{ blocked: boolean; placed: boolean; already: boolean }> {
+  if (presentation && !presentation.closed) { if (focus) presentation.focus(); return { blocked: false, placed: false, already: true }; }
+  const slot = await secondaryScreenSlot();
+  const features = slot ? `popup=yes,left=${slot.left},top=${slot.top},width=${slot.width},height=${slot.height}` : "popup=yes,width=1280,height=720";
+  presentation = window.open(`/screen/${encodeURIComponent(slug)}`, "eventouch-run-screen", features);
+  return { blocked: !presentation, placed: Boolean(presentation && slot), already: false };
+}
+
 /** HDMI 연결: 발표 화면(/screen/<주소>)을 새 창으로 연다. */
 export function HdmiPanel({ slug }: { slug: string }) {
-  const handle = useRef<Window | null>(null);
   const [isOpen, setIsOpen] = useState(false);
   const [blocked, setBlocked] = useState(false);
   const [placed, setPlaced] = useState(false);
   useEffect(() => {
-    const timer = window.setInterval(() => setIsOpen(Boolean(handle.current && !handle.current.closed)), 1500);
+    const timer = window.setInterval(() => setIsOpen(presentationOpen()), 1500);
     return () => window.clearInterval(timer);
   }, []);
   async function open() {
-    if (handle.current && !handle.current.closed) { handle.current.focus(); return; }
-    const slot = await secondaryScreenSlot();
-    const features = slot ? `popup=yes,left=${slot.left},top=${slot.top},width=${slot.width},height=${slot.height}` : "popup=yes,width=1280,height=720";
-    const opened = window.open(`/screen/${encodeURIComponent(slug)}`, "eventouch-run-screen", features);
-    handle.current = opened;
-    setBlocked(!opened);
-    setPlaced(Boolean(opened && slot));
-    setIsOpen(Boolean(opened));
+    const result = await openPresentation(slug, true);
+    if (result.already) return;
+    setBlocked(result.blocked);
+    setPlaced(result.placed);
+    setIsOpen(!result.blocked);
   }
   return (
     <section className={styles.panel} aria-labelledby="run-hdmi-heading" data-run-panel="hdmi">

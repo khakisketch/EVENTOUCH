@@ -442,7 +442,7 @@ export default function DrawsWorkspace({ eventId, focus = "draw" }: { eventId: s
   }, [eventId]);
   useEffect(() => { if (drawReceipt) setRememberedDrawReceipt(drawReceipt); }, [drawReceipt]);
   const programFormRef = useRef<HTMLFormElement>(null);
-  // 「만들고 지금 진행」으로 제출했는지(아니면 「만들기만」). 만든 뒤 라이브 진행 화면으로 이어 간다.
+  // 「만들고 지금 진행」으로 제출했는지(아니면 「만들기만」). 만든 뒤 라이브 이벤트 현황의 실행 팝업으로 이어 간다.
   const programGoLiveRef = useRef(false);
 
   // 보관된 행사는 서버가 모든 쓰기를 거부하므로(409) 쓰기 affordance를
@@ -1011,9 +1011,9 @@ export default function DrawsWorkspace({ eventId, focus = "draw" }: { eventId: s
       const saved = await postCommand("draw.program.save", payload);
       const savedProgram = saved.program && typeof saved.program === "object" ? saved.program as Record<string, unknown> : null;
       if (goLive && savedProgram && typeof savedProgram.id === "string") {
-        // 라이브 진행 화면이 이 추첨을 「다음」 차례로 잡는다(준비 중이면 「다음」이 먼저 연다).
+        // 라이브 이벤트 현황이 이 추첨의 실행 팝업을 바로 연다(준비 중이면 「실행」이 먼저 연다).
         setProgramFormOpen(false);
-        router.push(closeHref(`/console/events/${encodeURIComponent(eventId)}/run?item=${encodeURIComponent(`draw:${savedProgram.id}`)}`));
+        router.push(closeHref(`/console/events/${encodeURIComponent(eventId)}/live-board?item=${encodeURIComponent(`draw:${savedProgram.id}`)}`));
         return;
       }
       setProgramName("");
@@ -2704,7 +2704,7 @@ export default function DrawsWorkspace({ eventId, focus = "draw" }: { eventId: s
               <div className={styles.noStages}>
                 <div>
                   <b>무대에서 뽑을 럭키드로우가 아직 없어요</b>
-                  <p>이름과 당첨 인원만 정하면 바로 만들어지고, 라이브 진행 화면에서 「다음」으로 추첨합니다.</p>
+                  <p>이름과 당첨 인원만 정하면 바로 만들어지고, 라이브 이벤트 현황에서 실행합니다.</p>
                 </div>
                 <ProductButton type="button" variant={heroPrimary ? "secondary" : "primary"} disabled={writeLocked || busy !== null} onClick={openCreateProgram}>럭키드로우 만들기</ProductButton>
               </div>
