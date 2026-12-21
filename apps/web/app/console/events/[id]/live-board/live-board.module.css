@@ -4,7 +4,7 @@
 .fail { margin: 0; color: var(--danger); font-size: var(--text-sm); }
 
 /* 지금 대형 화면 한 줄 */
-.now { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); min-width: 0; min-height: 56px; padding: var(--s3) var(--s4); border-radius: var(--radius); background: var(--stage); color: var(--paper); }
+.now { max-width: none; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); min-width: 0; min-height: 56px; padding: var(--s3) var(--s4); border-radius: var(--radius); background: var(--stage); color: var(--paper); }
 .nowLabel { color: var(--paper); opacity: 0.8; font-size: var(--text-sm); }
 .nowWhat { flex: 1 1 16ch; min-width: 0; font-size: var(--text-md); font-weight: var(--fw-strong); }
 .nowDot { inline-size: 10px; block-size: 10px; border-radius: 50%; background: var(--action-primary-on-dark); flex: none; }
@@ -31,9 +31,10 @@
 }
 .cardDetail { grid-column: 1 / -1; min-width: 0; color: var(--muted); font-size: var(--text-sm); }
 .cardFoot { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2); margin-top: var(--s2); }
-.cardRun { display: inline-flex; align-items: center; min-height: 44px; padding: 0 var(--s4); border-radius: var(--radius); background: var(--action-primary); color: var(--action-primary-ink); font-size: var(--text-sm); font-weight: var(--fw-strong); white-space: nowrap; }
-.card[data-state="onAir"] .cardRun, .card[data-state="live"] .cardRun { background: var(--ink); color: var(--paper); }
-.card[data-reach="stage"] .cardRun { background: transparent; color: var(--ink); box-shadow: inset 0 0 0 1px var(--line); }
+/* 카드 전체가 버튼이라 「실행」은 버튼 모양이 아닌 글자 표시다(카드마다 주황 버튼을 늘어놓지 않는다: Action role rules — 주 동작은 화면당 하나). */
+.cardRun { display: inline-flex; align-items: center; gap: var(--s1); min-height: 44px; color: var(--ink); font-size: var(--text-sm); font-weight: var(--fw-strong); white-space: nowrap; }
+.cardRun::after { content: "›"; font-size: var(--text-lg); line-height: 1; }
+.card:hover:not(:disabled) .cardRun { text-decoration: underline; text-underline-offset: 3px; }
 .chip { display: inline-flex; align-items: center; gap: var(--s1); min-height: 28px; padding: 0 var(--s3); border-radius: var(--r-pill); background: var(--surface-muted); color: var(--ink); font-size: var(--text-sm); font-weight: var(--fw-strong); white-space: nowrap; }
 .chip::before { content: ""; inline-size: 8px; block-size: 8px; border-radius: 50%; background: currentColor; }
 .chip[data-state="ready"] { background: var(--info-soft); color: var(--info); }

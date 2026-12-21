@@ -33,6 +33,9 @@ export default function LiveBoardWorkspace({ eventId, drawRunSlot }: { eventId: 
   const screensRead = useScreensView(eventId, true, true);
   const send = useRunCommand(eventId);
   const [openKey, setOpenKey] = useState<string | null>(null);
+  // 팝업을 새로 열 때마다 바뀌는 번호: 장면 ←/→로 조작 패널이 다른 카드로 옮겨 가도 팝업은 다시 그려지지 않는다(조작 패널 유지).
+  const [openSeq, setOpenSeq] = useState(0);
+  const openCard = useCallback((key: string) => { setOpenSeq((value) => value + 1); setOpenKey(key); }, []);
   const [nowMs, setNowMs] = useState(() => Date.now());
   useEffect(() => {
     const timer = window.setInterval(() => setNowMs(Date.now()), 15000);
@@ -43,10 +46,10 @@ export default function LiveBoardWorkspace({ eventId, drawRunSlot }: { eventId: 
     const url = new URL(window.location.href);
     const item = url.searchParams.get("item");
     if (!item) return;
-    setOpenKey(item);
+    openCard(item);
     url.searchParams.delete("item");
     window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
-  }, []);
+  }, [openCard]);
 
   const refresh = useCallback(() => { reload(); void screensRead.reload(); }, [reload, screensRead]);
 
@@ -98,7 +101,7 @@ export default function LiveBoardWorkspace({ eventId, drawRunSlot }: { eventId: 
             <span className={styles.nowLabel}>지금 대형 화면</span>
             <strong className={styles.nowWhat}>{nowText}</strong>
             {model.screenHidden ? <StatusPill tone="on-dark-wait" size="sm">가려 둠</StatusPill> : null}
-            {airCard ? <ProductButton type="button" variant="ghost" className={styles.nowAction} aria-haspopup="dialog" onClick={() => setOpenKey(airCard.key)}>조작하기</ProductButton> : null}
+            {airCard ? <ProductButton type="button" variant="ghost" className={styles.nowAction} aria-haspopup="dialog" onClick={() => openCard(airCard.key)}>조작하기</ProductButton> : null}
           </p>
         ) : <ConsoleNotice tone="info" role="status">대형 화면 기능이 꺼져 있어 참가자 휴대폰에서만 진행합니다. 대형 화면을 쓰려면 기본 설정에서 켜세요.</ConsoleNotice>}
         {!canRun ? <ConsoleNotice tone="info" role="status">이 계정에는 진행 권한이 없어 조회만 할 수 있습니다. 필요하면 담당 행사 운영자에게 요청하세요.</ConsoleNotice> : null}
@@ -109,7 +112,7 @@ export default function LiveBoardWorkspace({ eventId, drawRunSlot }: { eventId: 
             action={<ProductLink variant="primary" href={`${base}/programs`}>라이브 이벤트에서 만들기</ProductLink>} />
         ) : (
           <ul className={styles.grid} aria-label="준비된 이벤트">
-            {cards.map((card) => <BoardCardButton key={card.key} card={card} onOpen={() => setOpenKey(card.key)} />)}
+            {cards.map((card) => <BoardCardButton key={card.key} card={card} onOpen={() => openCard(card.key)} />)}
           </ul>
         )}
 
@@ -124,7 +127,7 @@ export default function LiveBoardWorkspace({ eventId, drawRunSlot }: { eventId: 
         ) : null}
       </div>
       {open ? (
-        <LaunchDialog key={open.key} eventId={eventId} eventSlug={model.eventSlug} card={open} source={source} screens={screens} screenOn={screenOn} canRun={canRun}
+        <LaunchDialog key={openSeq} eventId={eventId} eventSlug={model.eventSlug} card={open} source={source} screens={screens} screenOn={screenOn} canRun={canRun}
           send={send} onChanged={refresh} onFollow={setOpenKey} onClose={() => setOpenKey(null)} drawRunSlot={drawRunSlot} />
       ) : null}
     </ConsolePage>
