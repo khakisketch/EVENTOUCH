@@ -1345,7 +1345,7 @@ button.drawerItemMain { cursor: pointer; min-height: 44px; align-content: center
   font-weight: var(--fw-strong);
   cursor: pointer;
 }
-.photoFilterChip[aria-pressed="true"] { border-color: var(--ink); background: var(--ink); color: var(--surface); }
+.photoFilterChip[aria-pressed="true"] { border-color: var(--ink); background: var(--ink); color: var(--paper); }
 .photoGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); gap: var(--s4); margin: 0; padding: 0; list-style: none; }
 .photoCard { display: grid; align-content: start; gap: var(--s2); min-width: 0; }
 .photoCardImage { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: var(--r-ctl); background: var(--surface-muted); }
