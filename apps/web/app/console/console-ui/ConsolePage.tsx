@@ -1,6 +1,6 @@
 import { VStack } from "@astryxdesign/core/VStack";
 import { Suspense, type ReactNode } from "react";
-import { CONSOLE_PAGES, MENU_USE_FEATURE, consolePageDescription, railPageFor, type ConsolePageId } from "../console-navigation";
+import { CONSOLE_PAGES, LIVE_BOARD_SETTING_PAGE_IDS, MENU_USE_FEATURE, consolePageDescription, consolePageHref, railPageFor, type ConsolePageId } from "../console-navigation";
 import ConsolePageHeader, { type ConsolePageBack } from "./ConsolePageHeader";
 import styles from "./console-ui.module.css";
 import EventCloseReturn from "./EventCloseReturn";
@@ -85,7 +85,7 @@ export default function ConsolePage({
   eventLine,
   eventId,
   eventName,
-  back,
+  back: backProp,
   badges,
   headerActions,
   titleAddon,
@@ -102,6 +102,9 @@ export default function ConsolePage({
   closeArchiveOpen,
 }: ConsolePageProps) {
   const page = CONSOLE_PAGES[pageId];
+  // 라이브 이벤트 현황의 설정 화면(2026-12-22)은 현황에서 들어오는 화면이다: 위에 「라이브 이벤트 현황」 돌아가기.
+  const boardHref = !backProp && LIVE_BOARD_SETTING_PAGE_IDS.includes(pageId) ? consolePageHref("liveBoard", eventId) : undefined;
+  const back = boardHref ? { href: boardHref, label: CONSOLE_PAGES.liveBoard.label } : backProp;
   const entered = ENTERED_PAGE_IDS.includes(pageId) || Boolean(back);
   // A bundle shows one title on every screen of it: the name of the menu row that holds the screen (경품 → 행사 운영,
   // 현장 사진·기간 분석 → 결과 보고서). Entered screens name themselves.
