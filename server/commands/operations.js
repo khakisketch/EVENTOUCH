@@ -19,6 +19,7 @@ const {
   resolveStoredFile,
 } = require('./shared.ts');
 const checkinImport = require('./checkin-import');
+const { boothAuthMode, parseAuthModeInput, ownMode } = require('../booth-modes');
 const {
   arrivalPersonByTicket, arrivalReview, claimPrint, closeArrivals, deskArrivalView, openArrivalFor, recordArrival,
   reportPrint, requireEntryDesk, requireOpenArrival,
@@ -1141,6 +1142,16 @@ function updateBooth(workspace, event, input, stampImage) {
       activeVisits(workspace).some((visit) => String(visit.boothId) === String(old.id))) {
     throw failure(409, '인증 기록이 있는 부스는 이용권 유형과 수량을 바꿀 수 없습니다.', 'ticketKind', 'BOOTH_TICKET_LOCKED');
   }
+  // Per-booth 인증 방식: absent keeps the stored value, '' clears the override (follow the event default).
+  let authMode = ownMode(old);
+  if (Object.hasOwn(input, 'authMode')) {
+    const parsed = parseAuthModeInput(input.authMode);
+    if (parsed === null) throw failure(400, '부스 인증 방식을 선택하세요.', 'authMode');
+    authMode = parsed;
+  }
+  if (old && authMode !== ownMode(old) && activeVisits(workspace).some((visit) => String(visit.boothId) === String(old.id))) {
+    throw failure(409, '인증 기록이 있는 부스는 인증 방식을 바꿀 수 없습니다.', 'authMode', 'BOOTH_VISITS_EXIST');
+  }
   const used = Math.max(0, Number(old && old.used) || 0);
   if (capacity > 0 && capacity < used) throw failure(409, '이미 사용한 수량보다 적게 설정할 수 없습니다.');
   const booth = old || { id: nextId('booth') };
@@ -1157,6 +1168,8 @@ function updateBooth(workspace, event, input, stampImage) {
     ...(old && !Object.hasOwn(old, 'ticketKind') && ticketKind === 'NONE' && !Object.hasOwn(input, 'ticketKind')
       ? {} : { ticketKind, ticketQty }),
   });
+  if (authMode) booth.authMode = authMode;
+  else delete booth.authMode;
   if (stampImage === null) delete booth.stampImage;
   else if (stampImage) booth.stampImage = stampImage;
   if (!old) workspace.booths.push(booth);
@@ -1279,17 +1292,19 @@ function visitBooth(workspace, event, actor, input, assignment, now, commandId, 
   }
   let boothId;
   if (guestTicketToken) {
-    if (workspace.stampMode !== 'SELF') throw failure(409, '스태프가 티켓을 확인하는 방식입니다. 본인의 티켓을 제시하세요.', undefined, 'BOOTH_MODE_CHANGED');
     const prefix = `ET:BOOTH:${event.id}:`;
     const code = clean(input.code, 512);
     if (!code.startsWith(prefix)) throw failure(400, '이 행사의 부스 QR이 아닙니다.');
     boothId = code.slice(prefix.length);
   } else {
-    if (workspace.stampMode !== 'STAFF') throw failure(409, '참가자가 부스 QR을 스캔하는 방식입니다.', undefined, 'BOOTH_MODE_CHANGED');
     boothId = clean(input.boothId || input.targetId, 120);
   }
   const booth = list(workspace.booths).find((item) => item && String(item.id) === boothId);
   if (!booth) throw failure(404, '부스를 찾을 수 없습니다.', undefined, 'BOOTH_UNAVAILABLE');
+  // The booth's own 인증 방식 wins over the event default (booth.authMode), checked once the booth is known.
+  const modeOfBooth = boothAuthMode(workspace, booth);
+  if (guestTicketToken && modeOfBooth !== 'SELF') throw failure(409, '스태프가 티켓을 확인하는 방식입니다. 본인의 티켓을 제시하세요.', undefined, 'BOOTH_MODE_CHANGED');
+  if (!guestTicketToken && modeOfBooth !== 'STAFF') throw failure(409, '참가자가 부스 QR을 스캔하는 방식입니다.', undefined, 'BOOTH_MODE_CHANGED');
   if (assignment && (assignment.type !== 'BOOTH' || assignment.targetId !== boothId)) {
     throw failure(403, '배정된 부스만 처리할 수 있습니다.');
   }
@@ -1350,7 +1365,7 @@ function visitBooth(workspace, event, actor, input, assignment, now, commandId, 
     name: String(person.name || ''),
     actor: String(actor.id),
     at: now,
-    mode: workspace.stampMode,
+    mode: modeOfBooth,
     ...ticketFields,
   };
   workspace.visits.unshift(row);
@@ -2040,4 +2055,4 @@ async function appendSelfExit(client, workspace, event, { person, desk, id, now 
   await projectCheckinRecord(client, event.id, scanned.row);
 }
 
-module.exports = { createOperationsCommands, COMMANDS, appendSelfExit };
+module.exports = { createOperationsCommands, COMMANDS, appendSelfExit, boothHooksForTest: { updateBooth, visitBooth } };
