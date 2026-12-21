@@ -136,8 +136,8 @@ async function main() {
     assert.equal((await workspace()).teams.filter((entry) => entry.name === reloaded).length, 1);
 
     phase = 'lucky batch lost response and status-only lookup';
-    // v1.2: the lucky numbers belong to 무대 진행 (/draws); the vote stage was on /draws/vote.
-    await page.goto(`${fixture.baseUrl}/console/events/${fixture.eventId}/draws`, { waitUntil: 'networkidle' });
+    // 2026-12-22: the lucky numbers have their own screen (/draws/lucky); the vote stage is on /draws/vote.
+    await page.goto(`${fixture.baseUrl}/console/events/${fixture.eventId}/draws/lucky`, { waitUntil: 'networkidle' });
     await page.getByRole('button', { name: /^럭키번호 사전 배정/ }).waitFor();
     await page.getByRole('button', { name: /^럭키번호 사전 배정/ }).click();
     await page.waitForFunction(() => { const box = document.querySelector('#lucky-preassign-all'); return box && !box.disabled; }, null, { timeout: 15000 });
