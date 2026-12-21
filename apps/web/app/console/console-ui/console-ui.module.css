@@ -1351,3 +1351,13 @@
 
 /* 텍스트가 붙은 새로고침(01 행사 홈 머리): 아이콘 + 「11:42 기준 새로고침」, 44px 이상. */
 .refreshText { display: inline-flex; align-items: center; gap: var(--s2); min-height: 44px; padding: 0 var(--s3); color: var(--ink); font-weight: var(--fw-strong); white-space: nowrap; word-break: keep-all; }
+
+/* 페이지 꾸미기(시안 06): 넓은 화면에서는 동작 줄이 아래 막대가 아니라 제목 줄 오른쪽에 선다. 휴대폰(768px 이하)만 아래 막대를 유지한다. */
+@media (min-width: 769px) {
+  :global([data-console-page="attendeePage"]) .pageActions {
+    position: static; z-index: auto; left: auto; right: auto; bottom: auto;
+    padding: 0; border-top: 0; background: transparent; justify-content: flex-end;
+  }
+  :global([data-console-page="attendeePage"]) .pageHeader:has(.pageActions) { grid-template-rows: auto auto minmax(var(--control-min-size), auto) auto auto auto; row-gap: var(--s1); }
+  :global([data-console-page="attendeePage"]):has([data-bar-help]) { padding-block-end: 0; }
+}

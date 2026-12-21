@@ -3225,6 +3225,8 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
   function renderComposeContentFields() {
     return (
       <>
+        {/* 저장한 템플릿은 2단계 맨 위에 둔다: 문자·사진 문자는 여기서 고르면 내용이 채워진다(알림톡은 아래 승인 템플릿 카드). */}
+        {campaignDraft.channel !== "ALIMTALK" ? <div className={styles.savedTemplates} id="campaign-saved-templates">{templatePickerNode}</div> : null}
         <fieldset id="campaign-how-panel" className={styles.stepSection} disabled={messagesLocked || compositionPending}>
           <legend className={styles.sectionTitle}>발송 방법</legend>
           <OptionCards
@@ -3344,7 +3346,6 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
                 </button>)}
                 <button type="button" className={styles.purposeChip} disabled={messagesLocked} onClick={() => campaignBodyRef.current?.focus()}><strong>직접 쓰기</strong></button>
               </div>
-              {campaignDraft.channel !== "ALIMTALK" ? templatePickerNode : null}
             </div>
           ) : null}
         </div>

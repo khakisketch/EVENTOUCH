@@ -1805,32 +1805,39 @@ export default function ThemeWorkspace({ eventId, publicBase = null }: { eventId
             </>
           ) : (
             <section className={studio.sub} aria-labelledby="theme-panel-title">
-              <button type="button" className={studio.crumb} onClick={() => setPanel(null)}>
-                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"><path d="M14.5 6.5 9 12l5.5 5.5" /></svg>
-                설정
-              </button>
+              {panel === "blocks" ? null : (
+                <button type="button" className={studio.crumb} onClick={() => setPanel(view === "compose" ? "blocks" : null)}>
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"><path d="M14.5 6.5 9 12l5.5 5.5" /></svg>
+                  {view === "compose" ? "페이지 구성" : "설정"}
+                </button>
+              )}
               <h2 id="theme-panel-title" tabIndex={-1} className={studio.subTitle}>{panel === "blocks" ? "홈에 표시할 내용" : panel === "banner" ? "배너" : panel === "text" ? "제목과 문구" : panel === "menus" ? "홈 메뉴" : "소개와 공개 범위"}</h2>
               {panel === "blocks" ? (
                 <fieldset className={studio.bare} disabled={editsLocked}>
                   <legend className="sr-only">홈에 표시할 내용</legend>
                   <p className={styles.help}>참가자 홈에 보일 내용과 순서를 정합니다. 네 칸(모바일 티켓·신청 정보·공지사항·프로그램)은 ‘행사 정보’ 아래에 그대로 있습니다. 검토 후 게시하면 참가자에게 보입니다.</p>
-                  <ol className={styles.menuRows} data-home-blocks="">
+                  <ol className={styles.blockRows} data-home-blocks="">
                     {blocks.order.map((key, index) => {
                       const custom = isCustomKey(key) ? blocks.custom.find((item) => `custom:${item.id}` === key) : undefined;
                       const shown = !blocks.hidden.includes(key);
                       const editPanel = key === "banner" ? "banner" : key === "info" ? "exposure" : null;
-                      return <li key={key} className={styles.menuRow} data-home-block-row={key}>
-                        <label className={styles.check}>
+                      return <li key={key} className={styles.blockRow} data-home-block-row={key}>
+                        <label className={`${styles.check} ${styles.blockMain}`}>
                           <input type="checkbox" checked={shown} onChange={(event) => {
                             const checked = event.target.checked;
                             changeBlocks((current) => ({ ...current, hidden: checked ? current.hidden.filter((item) => item !== key) : [...current.hidden, key] }));
                           }} />
-                          <span>{blockTitle(key)}<span className={styles.menuNote}>{blockSub(key)}{!shown ? " · 숨김" : ""}</span></span>
+                          <span className={styles.blockText}>
+                            <strong className={styles.blockName}>{blockTitle(key)}</strong>
+                            <span className={styles.blockSub}>{blockSub(key)}{!shown ? " · 숨김" : ""}</span>
+                          </span>
                         </label>
-                        <span className={styles.menuMove}>
-                          {editPanel ? <ProductButton type="button" variant="ghost" aria-label={`${blockTitle(key)} 편집`} onClick={() => { setPanel(editPanel); requestAnimationFrame(() => document.getElementById("theme-panel-title")?.focus()); }}>편집</ProductButton> : null}
+                        <span className={styles.blockTools}>
                           <ProductButton type="button" variant="ghost" aria-label={`${blockTitle(key)} 위로 이동`} disabled={index === 0} onClick={() => moveHomeBlock(key, -1)}>↑</ProductButton>
                           <ProductButton type="button" variant="ghost" aria-label={`${blockTitle(key)} 아래로 이동`} disabled={index === blocks.order.length - 1} onClick={() => moveHomeBlock(key, 1)}>↓</ProductButton>
+                          <span className={styles.blockEdit}>
+                            {editPanel ? <ProductButton type="button" variant="ghost" aria-label={`${blockTitle(key)} 편집`} onClick={() => { setPanel(editPanel); requestAnimationFrame(() => document.getElementById("theme-panel-title")?.focus()); }}>편집</ProductButton> : null}
+                          </span>
                         </span>
                         {custom ? (
                           <div className={styles.field}>

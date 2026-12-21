@@ -1548,3 +1548,5 @@ button.quietAction:disabled { color: var(--muted); }
 @media (max-width: 768px) {
   .variableFields { grid-template-columns: minmax(0, 1fr); }
 }
+.savedTemplates { padding: var(--s3) var(--s4); border: 1px solid var(--line); border-radius: var(--r-card); background: var(--surface-muted); }
+.savedTemplates .templatePicker { margin-top: 0; }
