@@ -370,14 +370,14 @@ export default function CameraScan({ onDetected, onClose, focusOrigin, onUseManu
             {starting ? (startupSlow ? `카메라 시작이 늦어지고 있습니다. 브라우저 권한 요청을 확인하거나 ${manualHint}` : "카메라를 준비하고 있습니다. 권한 요청이 보이면 허용해 주세요.") : suspended ? "처리 중입니다" : "QR을 사각형 안에 맞춰 주세요"}
           </p>
         )}
-        {problem ? null : <div className={fieldStyles.tools}>
+        <div className={fieldStyles.tools}>
           {torchSupported ? (
             <button type="button" className={fieldStyles.tool} aria-pressed={torchOn} aria-label="손전등" onClick={() => void toggleTorch()}>
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 3L5 13h6l-1 8 8-10h-6z" /></svg>
             </button>
           ) : null}
           {tools}
-        </div>}
+        </div>
       </section>
     );
   }

@@ -12,8 +12,6 @@ import ProductLink from "../../../../ui/ProductLink";
 import { useConsoleLeaveConfirmation } from "../../../console-draft-guard";
 import ConsoleConfirm from "../../../console-ui/ConsoleConfirm";
 import ConsolePageHeader from "../../../console-ui/ConsolePageHeader";
-import { SectionTabsSlot } from "../../../console-ui/SectionTabs";
-import CheckinDownloadButton from "./CheckinDownloadButton";
 import { CONSOLE_PAGES } from "../../../console-navigation";
 import { canWriteEvent } from "../../../../../lib/event-capabilities";
 import styles from "./entry-home.module.css";
@@ -285,18 +283,10 @@ export default function EntryHome({ eventId, publicBase = null }: { eventId: str
   // The header of the 입장·퇴장 현황 row (v1.2): visible title, no description, no tab row (the other 현장 screens are menu rows of their own,
   // so a staff account never sees a tab that leads past its desk, HD5); one h1.
   const head = (
-    <>
     <div className={styles.head} data-entry-head="">
-      <ConsolePageHeader title={CONSOLE_PAGES.operations.title} description={CONSOLE_PAGES.operations.description} eventName={snapshot?.name || undefined} reserveEventLine
-        // codex 02: 머리 오른쪽은 「기록 내려받기」「참가자 명단」. 접수 설정은 더 보기·준비 화면에 있고, 현장 등록은 그대로 둔다.
-        actions={snapshot ? <>
-          <CheckinDownloadButton eventId={eventId} eventName={snapshot.name} />
-          {snapshot.canRegister && snapshot.stage === "LIVE" ? <ProductLink variant="ghost" href={`${base}/participants?onsite=1`}>현장 등록</ProductLink> : null}
-          <ProductLink variant="secondary" href={`${base}/participants`}>참가자 명단</ProductLink>
-        </> : undefined} />
+      <ConsolePageHeader title={CONSOLE_PAGES.operations.title} eventName={snapshot?.name || undefined} reserveEventLine
+        actions={snapshot ? <>{snapshot.canPrepare ? <ProductLink variant="ghost" href={setupHref}>접수 설정</ProductLink> : null}{snapshot.canRegister && snapshot.stage === "LIVE" ? <ProductLink variant="secondary" href={`${base}/participants?onsite=1`}>현장 등록</ProductLink> : null}</> : undefined} />
     </div>
-    <SectionTabsSlot />
-    </>
   );
   if (setup === null) return <>{head}<p className={styles.loading} role="status">입장·퇴장 현황를 불러오고 있습니다.</p></>;
   if (setup) {

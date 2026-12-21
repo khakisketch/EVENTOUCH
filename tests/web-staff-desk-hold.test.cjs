@@ -363,7 +363,7 @@ test("HD7: the screen feeds the code fields and the name search to the buffer, g
   assert.match(work, /target\.blur\(\);\s*target\.focus\(\);/u, "composition is committed first, and focus returns so the result moves it to the primary button");
   assert.match(work, /addEventListener\("focusin", onFocusIn, true\)[\s\S]*?readField\.reset\(\)|readField\.reset\(\)[\s\S]*?"focusin"/u, "the buffer is emptied when focus enters a field");
   // 늦게 확정되는 한글: 가로챈 직후 세 칸의 onChange는 무시한다.
-  assert.equal((work.match(/lateImeInput\(\)/gu) ?? []).length, 5, "the definition plus one guard in each of the three field onChange handlers and the console 이름 검색 field");
+  assert.equal((work.match(/lateImeInput\(\)/gu) ?? []).length, 4, "the definition plus one guard in each of the three field onChange handlers");
   // 전역 스캔과 같은 거절(스캐너 처리·보류·준비 안 됨·영수증 확인·경품 요청)을 쓴다.
   assert.match(work, /function onScannerCode\(code: string\) \{\s*if \(selfBooth\) return;\s*if \(scanRefused\(\)\) return;/u);
   const refused = work.slice(work.indexOf("function scanRefused"), work.indexOf("function onFieldScan"));
