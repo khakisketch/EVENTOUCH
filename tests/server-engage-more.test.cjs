@@ -342,3 +342,32 @@ test('전광판 장면 요소: 저장 검증, 하위 호환, 다른 행사 이�
   assert.equal(upgraded.json.scene.revision, 4);
   assert.equal((await world.workspace(old)).screenScenes[0].elements[0].text, '새 글');
 });
+
+test('전광판 장면 순서: 한 번씩 담은 목록만, 권한·기능·바뀐 목록 거부, 내용·revision은 그대로', async () => {
+  const event = await world.event({ features: ['screen'] });
+  const noScreen = await world.event({ features: ['quiz'] });
+  const ids = [];
+  for (const title of ['첫째', '둘째', '셋째']) {
+    const saved = await world.run('manager', event, 'scene.save', { template: 'blank', title, elements: [el(`t-${ids.length}`, { text: title })] });
+    assert.equal(saved.status, 201, JSON.stringify(saved.json));
+    ids.push(saved.json.scene.id);
+  }
+  const reorder = (order, who = 'manager', target = event, id) => world.run(who, target, 'scene.reorder', { order }, id ? { id } : undefined);
+  assert.equal((await reorder([ids[2], ids[0], ids[1]], 'staff')).status, 403);
+  assert.equal((await reorder([ids[2], ids[0], ids[1]], 'settings')).status, 403, 'needs the programs key');
+  assert.equal((await reorder([ids[2], ids[0], ids[1]], 'manager', noScreen)).status, 409, 'screen feature off');
+  assert.equal((await reorder('x')).status, 400);
+  assert.equal((await reorder([ids[0], ids[0], ids[1]])).status, 400, 'duplicates');
+  assert.equal((await reorder([ids[0], ids[1]])).status, 409, 'a scene is missing');
+  assert.equal((await reorder([ids[0], ids[1], ids[2], 'extra'])).status, 409, 'an unknown scene');
+  assert.equal((await reorder([ids[0], ids[1], 'ghost'])).status, 409, 'a ghost instead of a scene');
+  const before = (await world.workspace(event)).screenScenes;
+  assert.deepEqual(before.map((item) => item.id), ids, 'refusals change nothing');
+  const moved = await reorder([ids[2], ids[0], ids[1]], 'manager', event, 'reorder-1');
+  assert.equal(moved.status, 200, JSON.stringify(moved.json));
+  const after = (await world.workspace(event)).screenScenes;
+  assert.deepEqual(after.map((item) => item.id), [ids[2], ids[0], ids[1]]);
+  assert.deepEqual(after.map((item) => item.revision), [1, 1, 1], 'content and revision are untouched');
+  assert.equal((await reorder([ids[2], ids[0], ids[1]], 'manager', event, 'reorder-1')).status, 200, 'replay');
+  assert.deepEqual((await world.workspace(event)).screenScenes.map((item) => item.id), [ids[2], ids[0], ids[1]]);
+});

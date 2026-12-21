@@ -37,6 +37,7 @@ const COMMANDS = new Set([
   'display.set',
   'scene.save',
   'scene.delete',
+  'scene.reorder',
 ]);
 
 const MODULE_TYPES = new Set(['poll', 'quiz', 'qa', 'draw', 'survey', 'photo', 'board']);
@@ -868,6 +869,24 @@ async function saveFreeScene(ctx, input, all, old, template) {
   return { status: old ? 200 : 201, body: { scene: sceneRules.storedScene(scene) } };
 }
 
+// 장면 목록의 순서를 바꾼다. order 는 지금 저장된 장면 id 전부를 한 번씩 담아야 한다(그 사이에 만들거나 지운 장면이 있으면 409).
+function reorderScenes(ctx, input) {
+  featureEnabled(ctx, 'screen');
+  const all = sceneList(ctx);
+  const order = Array.isArray(input.order) ? input.order.map((id) => (typeof id === 'string' ? id : '')) : null;
+  if (!order || order.some((id) => !id) || new Set(order).size !== order.length) throw ctx.fail(400, '장면 순서를 확인하세요', 'order');
+  const known = new Set(all.map((item) => item.id));
+  if (order.length !== all.length || order.some((id) => !known.has(id))) {
+    throw ctx.fail(409, '장면 목록이 다른 곳에서 바뀌었습니다. 최신 목록을 확인한 뒤 다시 옮기세요', 'order', 'SCENE_CHANGED');
+  }
+  const byId = new Map(all.map((item) => [item.id, item]));
+  // 저장된 원본을 그대로 옮긴다(revision 은 장면 내용의 것이라 그대로).
+  const raw = Array.isArray(ctx.workspace.screenScenes) ? ctx.workspace.screenScenes : [];
+  const rawById = new Map(raw.map((item) => [item && item.id, item]));
+  ctx.workspace.screenScenes = order.map((id) => rawById.get(id) || byId.get(id));
+  return { body: { order } };
+}
+
 function deleteScene(ctx, input) {
   featureEnabled(ctx, 'screen');
   const all = sceneList(ctx);
@@ -1230,6 +1249,7 @@ async function apply(ctx) {
     case 'module.reorder': return reorderModules(ctx, ctx.input);
     case 'scene.save': return saveScene(ctx, ctx.input);
     case 'scene.delete': return deleteScene(ctx, ctx.input);
+    case 'scene.reorder': return reorderScenes(ctx, ctx.input);
     case 'quiz.config.save': return saveQuizConfig(ctx, ctx.input);
     case 'quiz.set.save': return saveQuizSet(ctx, ctx.input);
     case 'quiz.set.delete': return deleteQuizSet(ctx, ctx.input);
