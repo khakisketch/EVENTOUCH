@@ -1348,3 +1348,6 @@
 @media (min-width: 1200px) {
   :global([data-console-page="attendeePage"]) .pageActions { left: calc(var(--rail-width, 0px) + 158px + var(--s5)); right: 352px; }
 }
+
+/* 텍스트가 붙은 새로고침(01 행사 홈 머리): 아이콘 + 「11:42 기준 새로고침」, 44px 이상. */
+.refreshText { display: inline-flex; align-items: center; gap: var(--s2); min-height: 44px; padding: 0 var(--s3); color: var(--ink); font-weight: var(--fw-strong); white-space: nowrap; word-break: keep-all; }

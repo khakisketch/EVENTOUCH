@@ -112,7 +112,7 @@ export default function OverviewSchedule({ programs, eventDate, eventStart, even
               <ClockIcon />시간표
             </button>
           ) : null}
-          <Link className={styles.manage} href={contentHref}>일정 관리<span aria-hidden="true">›</span></Link>
+          <Link className={styles.manage} href={contentHref}>안내 페이지<span aria-hidden="true">›</span></Link>
         </div>
       )}
     >
