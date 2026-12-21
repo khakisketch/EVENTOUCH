@@ -33,7 +33,7 @@ test("each screen that sends display.set reads the count and re-reads when a con
   const programs = read("programs/ProgramsWorkspace.tsx");
   assert.equal((programs.match(/useFollowScreenCount\(eventId\)/gu) ?? []).length, 1, "one read per workspace, not per row");
   assert.match(programs, /const askScreen = \(pending: [^)]*\) => \{ void followScreens\.refresh\(\); setScreenPending\(pending\); \};/u);
-  assert.equal((programs.match(/askScreen\(\{/gu) ?? []).length, 3, "every way to open the screen confirm goes through askScreen");
+  assert.equal((programs.match(/askScreen\(\{/gu) ?? []).length, 4, "every way to open the screen confirm goes through askScreen (2026-12-22: 퀴즈 순위 띄우기)");
   assert.equal((programs.match(/setScreenPending\(\{/gu) ?? []).length, 0);
   assert.match(programs, /\$\{followScreenSuffix\(followScreens\)\}`;/u, "the screen confirm carries it in its sentence");
   assert.doesNotMatch(programs, /<ConsoleConfirm summary=\{screenConfirmSummary\} detail=/u, "the line lives in the summary, which the confirm announces");
