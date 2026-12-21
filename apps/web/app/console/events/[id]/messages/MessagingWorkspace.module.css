@@ -1528,7 +1528,7 @@ button.quietAction:disabled { color: var(--muted); }
 .previewHead { justify-content: center; }
 .previewHead h3 { font-size: var(--text-md); }
 .phone { border-color: var(--ink); background: var(--surface-sunken); }
-.phone[data-channel="ALIMTALK"] { background: #b9cde3; }
+.phone[data-channel="ALIMTALK"] { background: var(--message-kakao-phone); }
 .phone[data-channel="ALIMTALK"] .thread { padding-top: var(--s2); }
 .phone[data-channel="ALIMTALK"] .kakaoBubble { background: var(--paper); border: 0; }
 .previewNote { margin: 0; color: var(--muted); font-size: var(--text-sm); text-align: center; word-break: keep-all; }

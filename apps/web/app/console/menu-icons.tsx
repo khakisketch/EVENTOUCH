@@ -24,6 +24,8 @@ export const MENU_ICONS: Partial<Record<ConsolePageId, MenuIcon>> = {
   programsQa: icon(<path d="M4.5 5.5h15v10.5H12l-4.5 3.500V16h-3zM10 9.500a2 2 0 1 1 3 1.700c-.6.4-1 .7-1 1.3" />),
   programsSurvey: icon(<><circle cx="12" cy="12" r="8.25" /><path d="M8.5 14c.9 1.3 2.1 2 3.5 2s2.6-.7 3.5-2M9 9.800h.01M15 9.800h.01" /></>),
   messageTemplates: icon(<path d="M6.5 3.750h8l3.5 3.500v13h-11.500zM14.5 3.750v3.500H18M9 12h6M9 15.500h6" />),
+  messageCompose: icon(<path d="M4.500 19.500l1-4L16 5a2.100 2.100 0 0 1 3 3L8.500 18.500zM14 7l3 3" />),
+  programs: icon(<path d="M9 6.500h11M9 12h11M9 17.500h11M4 6.500h.01M4 12h.01M4 17.500h.01" />),
   messages: icon(<path d="M4 6.500h16v11H4zM4.5 7.5 12 13l7.5-5.5" />),
   liveRun: icon(<><rect x="3.500" y="4.500" width="17" height="11" rx="1.500" /><path d="M10 7.500v5l4.500-2.500zM8 19.500h8M12 15.500v4" /></>),
   screensStatus: icon(<><rect x="3.500" y="4.500" width="17" height="11" rx="1.500" /><path d="M8 19.500h8M12 15.500v4M7.500 10h2l1.500-2.500 2 5 1.500-2.500h2" /></>),

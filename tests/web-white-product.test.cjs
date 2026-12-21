@@ -37,8 +37,8 @@ test('message preview is escaped and clearly identifies synthetic substitutions'
   assert.match(preview, /aria-labelledby="message-preview-heading"/u);
   assert.match(preview, /id="message-preview-heading"/u);
   assert.match(preview, /id="message-draft-preview"/u);
-  assert.match(preview, /previewMessageParts\(draft\.body, state\.eventName, state\.eventDate, person\?\.name\)/u);
-  assert.match(preview, /티켓 링크·번호는 자리 표시입니다/u);
+  assert.match(preview, /previewMessageParts\(draft\.body, state\.eventName, state\.eventDate, person\?\.name, draft\.variables\)/u);
+  assert.match(preview, /티켓 링크·번호는 자리 표시이고/u);
   assert.doesNotMatch(preview, /아직 저장·발송하지 않았습니다/u, 'a committed response may be lost; the preview cannot assert non-delivery');
   assert.doesNotMatch(preview, /dangerouslySetInnerHTML|replaceAll|ticket\}|ticket\.|fetch\(|postCommand|executeCampaignCreate/u);
   // Substituted values are visibly marked and the helper builds React nodes only.

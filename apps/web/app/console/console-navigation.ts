@@ -335,7 +335,7 @@ const EVENT_MENU_TERMS: Partial<Record<ConsolePageId, string>> = {
   messageTemplates: "메시지 템플릿 문구 안내 문자 자동 안내 자동 발송 알림 문구",
   messageScheduled: "메시지 발송 예정 예약 발송 대기 예약 목록",
   screensStatus: "대형 화면 현황 독립 모니터 별도 모니터 전광판 행사장 화면 실시간 지금 보여 주는 화면 연결 상태 미리보기",
-  operations: "행사 운영 접수·입장 접수 입장 출입 관리 체크인 체크아웃 입장 퇴장 데스크 현장 운영 펄스 QR 스캔",
+  operations: "행사 운영 운영 현황 입장·퇴장 현황 접수·입장 접수 입장 출입 관리 체크인 체크아웃 입장 퇴장 데스크 현장 운영 펄스 QR 스캔",
   draws: "추첨 투표 당첨 룰렛 럭키번호 무대 순위 무대 진행 럭키드로우·투표",
   drawsVote: "순위 투표 투표 순위 무대 투표",
   programs: "행사 운영 프로그램 참여 프로그램 참여 이벤트 이벤트 전체 프로그램 전광판 대형 화면 행사장 화면 송출 띄우기 응답 검토",

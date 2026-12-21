@@ -21,22 +21,23 @@ const shell = read('ConsoleShell.tsx');
 // the tab row. This reverses the 2026-12-17 "proposal p21, 7 groups" rule; the page labels below are the tab words (퀴즈, 입장·퇴장 현황, 현장 등록 …).
 const PROPOSAL = [
   ['행사 홈', ['행사 홈']],
-  ['참가자·출입', ['참가자 리스트', '현장 등록', '입장·퇴장 현황']],
-  ['문자·알림톡', ['문자(알림톡) 발송', '안내 문자 관리', '문자 발송 대기 목록']],
-  ['라이브 이벤트', ['라이브 진행', '럭키드로우', '투표/설문', '퀴즈', 'Q&A', '만족도 평가', '대형 화면 현황']],
+  // 2026-12-21 (A): each section opens on the mockup's first screen: 입장·퇴장, 작성, 라이브 이벤트(전체 목록), 보고서.
+  ['참가자·출입', ['입장·퇴장', '참가자 리스트', '현장 등록']],
+  ['문자·알림톡', ['작성', '발송 내역', '안내 문자 관리', '문자 발송 대기 목록']],
+  ['라이브 이벤트', ['라이브 이벤트', '라이브 진행', '럭키드로우', '투표/설문', '퀴즈', 'Q&A', '만족도 평가', '대형 화면 현황']],
   ['부스·포토', ['부스 이용 인증형', '스탭 인증형', '포토 이벤트']],
   // 2026-12-21 owner: 부스·포토/행사 안내 페이지를 codex 시안대로 — 탭 「행사 페이지」를 「페이지 꾸미기」로 부른다.
   ['행사 안내 페이지', ['페이지 꾸미기', '공지사항', '타임테이블', '행사장 정보', '행사 게시판']],
-  ['사진 보고서', ['현장 사진 관리', '결과 보고서']],
+  ['사진 보고서', ['보고서', '현장 사진 관리']],
   ['행사 설정', ['기본 설정', '참가자 양식 설정']],
 ];
 const ROUTES = {
-  '행사 홈': '', '참가자 리스트': '/participants', '현장 등록': '/participants/register', '입장·퇴장 현황': '/operations',
+  '행사 홈': '', '참가자 리스트': '/participants', '현장 등록': '/participants/register', '입장·퇴장': '/operations', '라이브 이벤트': '/programs', '작성': '/messages/compose', '발송 내역': '/messages',
   '라이브 진행': '/run', '럭키드로우': '/programs/draw', '투표/설문': '/programs/poll', '퀴즈': '/programs/quiz', 'Q&A': '/programs/qa', '만족도 평가': '/programs/survey',
-  '안내 문자 관리': '/messages/templates', '문자(알림톡) 발송': '/messages', '문자 발송 대기 목록': '/messages/scheduled',
+  '안내 문자 관리': '/messages/templates', '문자 발송 대기 목록': '/messages/scheduled',
   '부스 이용 인증형': '/booths', '스탭 인증형': '/booths/staff', '포토 이벤트': '/programs/photo',
   '기본 설정': '/settings', '참가자 양식 설정': '/form', '공지사항': '/content', '타임테이블': '/content/program', '행사장 정보': '/content/venue', '행사 게시판': '/programs/board', '페이지 꾸미기': '/page',
-  '현장 사진 관리': '/photos', '결과 보고서': '/reports', '대형 화면 현황': '/screens-status',
+  '현장 사진 관리': '/photos', '보고서': '/reports', '대형 화면 현황': '/screens-status',
 };
 const base = '/console/events/e1';
 const ALL_FEATURES = ['poll', 'quiz', 'qa', 'draw', 'survey', 'stamp', 'photo', 'board', 'venue', 'screen', 'reward'];
@@ -44,13 +45,14 @@ const ALL_FEATURES = ['poll', 'quiz', 'qa', 'draw', 'survey', 'stamp', 'photo', 
 test('the event menu is the proposal\'s seven groups and rows, names verbatim, in the proposal\'s order', () => {
   assert.deepEqual(nav.EVENT_MENU_GROUPS.map((group) => [group.label, group.items.map(nav.railLabel)]), PROPOSAL);
   assert.equal(nav.EVENT_MENU_GROUPS.length, 8);
-  // 2026-12-21 owner: 라이브 진행 화면 추가 (25 → 26 rows).
-  assert.equal(nav.EVENT_RAIL_PAGE_IDS.length, 26);
-  assert.equal(new Set(nav.EVENT_RAIL_PAGE_IDS).size, 26, 'no row twice');
+  // 2026-12-21 owner: 라이브 진행 화면 추가 (25 → 26 rows); (A) 라이브 이벤트 전체 목록과 문자 작성도 탭으로 (→ 28).
+  assert.equal(nav.EVENT_RAIL_PAGE_IDS.length, 28);
+  assert.equal(new Set(nav.EVENT_RAIL_PAGE_IDS).size, 28, 'no row twice');
   assert.deepEqual([...nav.EVENT_RAIL_PAGE_IDS], nav.EVENT_MENU_GROUPS.flatMap((group) => group.items));
   assert.equal('EVENT_PINNED_PAGE_IDS' in nav, false, 'no pinned row any more');
   for (const pageId of nav.EVENT_RAIL_PAGE_IDS) {
-    assert.equal(nav.CONSOLE_PAGES[pageId].title, nav.railLabel(pageId), `${pageId} title is its row name`);
+    // A tab keeps its title as its label, except the first screens that the mockup titles differently (입장·퇴장 → 참가자 입장·퇴장, 작성 → 문자·알림톡, 보고서 → 사진 보고서).
+    if (!['operations', 'messageCompose', 'reports'].includes(pageId)) assert.equal(nav.CONSOLE_PAGES[pageId].title, nav.railLabel(pageId), `${pageId} title is its row name`);
     assert.ok(nav.menuGroupOf(pageId), `${pageId} sits in a group`);
   }
 });
@@ -95,18 +97,19 @@ test('the desk access address keeps its shape: /operations with ?desk= and ?as='
 
 test('the pages under a row light that row; a page with no row lights none', () => {
   const expected = {
-    participantRegistration: 'form', participantImport: 'participants', messageCompose: 'messages', draws: 'programsDraw', rewards: 'programsDraw',
+    participantRegistration: 'form', participantImport: 'participants', draws: 'programsDraw', rewards: 'programsDraw',
     drawsVote: 'programsPoll', analysis: 'overview',
   };
   for (const [page, parent] of Object.entries(expected)) assert.equal(nav.railPageFor(page), parent, `${page} lights ${parent}`);
   for (const pageId of nav.EVENT_RAIL_PAGE_IDS) assert.equal(nav.railPageFor(pageId), pageId, `${pageId} lights itself`);
-  for (const page of ['programs', 'live']) assert.equal(nav.EVENT_RAIL_PAGE_IDS.includes(nav.railPageFor(page)), false, `${page} lights no row`);
+  // 2026-12-21 (A): 라이브 이벤트 전체 목록 (/programs) and 작성 (/messages/compose) are tabs now; only 현장 모드 lights none.
+  for (const page of ['live']) assert.equal(nav.EVENT_RAIL_PAGE_IDS.includes(nav.railPageFor(page)), false, `${page} lights no row`);
   for (const page of nav.RAIL_HIDDEN_PAGE_IDS) assert.equal(nav.EVENT_RAIL_PAGE_IDS.includes(page), false, `${page} is not a row`);
 });
 
 test('every row has a description line except the dashboard and the desk; hidden pages share their row\'s', () => {
   for (const pageId of nav.EVENT_RAIL_PAGE_IDS) {
-    if (pageId === 'overview' || pageId === 'operations') assert.equal(nav.consolePageDescription(pageId), undefined, `${pageId} draws none`);
+    if (pageId === 'overview') assert.equal(nav.consolePageDescription(pageId), undefined, `${pageId} draws none`);
     else assert.ok(nav.consolePageDescription(pageId), `${pageId} has a description`);
   }
   for (const page of ['analysis', 'participantImport', 'live']) assert.equal(nav.consolePageDescription(page), undefined, `${page} draws none`);
@@ -125,7 +128,7 @@ test('현장 모드 is on no menu and in no search result, but its route and cod
 test('the old names still find the new rows, and hidden screens stay searchable from the row that holds them', () => {
   const rows = (query) => nav.EVENT_RAIL_PAGE_IDS.filter((id) => nav.matchesEventMenu(id, query)).map(nav.railLabel);
   const expected = [
-    ['개요', '행사 홈'], ['접수·입장', '입장·퇴장 현황'], ['럭키드로우', '럭키드로우'], ['경품', '럭키드로우'], ['투표', '투표/설문'],
+    ['개요', '행사 홈'], ['접수·입장', '입장·퇴장'], ['럭키드로우', '럭키드로우'], ['경품', '럭키드로우'], ['투표', '투표/설문'],
     ['퀴즈', '퀴즈'], ['설문', '만족도 평가'], ['사진', '포토 이벤트'], ['게시판', '행사 게시판'], ['템플릿', '안내 문자 관리'],
     ['자동 안내', '안내 문자 관리'], ['신청 양식', '참가자 양식 설정'], ['일정', '타임테이블'], ['장소', '행사장 정보'], ['공지', '공지사항'],
     ['스탬프', '부스 이용 인증형'], ['스탬프', '스탭 인증형'], ['행사 페이지', '페이지 꾸미기'],
@@ -144,8 +147,8 @@ test('the old names still find the new rows, and hidden screens stay searchable 
 
 test('visibility: the feature rows are always in the menu (owner, v1.2 step 5); a permission the account lacks and the screens under a row still follow their rule', () => {
   const labels = (context) => nav.visibleMenuGroups(context).flatMap((group) => group.items.map(nav.railLabel));
-  assert.equal(labels({ features: ALL_FEATURES, canManageEvidencePhotos: true }).length, 26); // 2026-12-21 owner: 라이브 진행 화면 추가
-  assert.equal(labels({ features: [], canManageEvidencePhotos: true }).length, 25, 'with every feature off all rows but 대형 화면 현황 are still there (라이브 진행 stays: it explains the screen feature itself)');
+  assert.equal(labels({ features: ALL_FEATURES, canManageEvidencePhotos: true }).length, 28); // 2026-12-21 owner: 라이브 진행 화면 추가, (A) 라이브 이벤트 전체 목록·문자 작성
+  assert.equal(labels({ features: [], canManageEvidencePhotos: true }).length, 26, 'with every feature off all rows but 대형 화면 현황 and 라이브 이벤트 전체 목록 are still there (라이브 진행 stays: it explains the screen feature itself)');
   assert.ok(labels({ features: ['screen'], canManageEvidencePhotos: true }).includes('대형 화면 현황'), '대형 화면 현황 is shown while the screen feature is on');
   assert.equal(labels({ features: [], canManageEvidencePhotos: true }).includes('대형 화면 현황'), false, '... and hidden while it is off');
   for (const name of ['럭키드로우', '투표/설문', '퀴즈', 'Q&A', '만족도 평가', '포토 이벤트', '행사 게시판', '부스 이용 인증형', '스탭 인증형', '행사장 정보']) {

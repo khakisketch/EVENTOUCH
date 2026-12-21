@@ -123,15 +123,15 @@ test('web-console-shell-links-programs-between-operations-and-settings', () => {
   assert.match(shell, /pageHref\(pageId\)/);
   assert.match(shell, /nav-badge/);
   const navigation = read('app/console/console-navigation.ts');
-  assert.match(navigation, /programs: \{ label: "참여 프로그램"/);
+  assert.match(navigation, /programs: \{ label: "라이브 이벤트"/); // 2026-12-21 (A): the all-programs list is the first tab of 라이브 이벤트
   assert.match(navigation, /programs: "programs",/);
   assert.match(navigation, /rewards: \["reward"\]/, "the 경품 지급 screen follows the 경품 feature");
   // Menu order is the proposal's: 대시보드, 참가자 관리, 라이브 이벤트 (the program rows), 알림 메시지, 모바일 인터렉션, 행사 설정, 리포트; the oracle test pins every row.
   assert.doesNotMatch(navigation, /EVENT_PINNED_PAGE_IDS/);
   const nav = require('../apps/web/app/console/console-navigation.ts');
   assert.deepEqual(nav.EVENT_MENU_GROUPS.map((group) => group.id), ['home', 'participants', 'messages', 'live', 'booths', 'guide', 'report', 'settings']); // 2026-12-21 owner: 메뉴를 codex 시안 8개로;
-  // The all-kinds programs screen keeps its own route but sits on no row.
-  assert.equal(nav.EVENT_RAIL_PAGE_IDS.includes('programs'), false);
+  // The all-kinds programs screen keeps its route and is the first tab of 라이브 이벤트 (2026-12-21, A).
+  assert.equal(nav.EVENT_RAIL_PAGE_IDS.includes('programs'), true);
   assert.equal(nav.consolePageHref('programs', 'e1'), '/console/events/e1/programs');
 });
 

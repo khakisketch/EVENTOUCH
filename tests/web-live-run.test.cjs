@@ -16,9 +16,10 @@ const model = require('../apps/web/app/console/events/[id]/run/live-run-model.ts
 
 test('the menu row sits at the top of 라이브 이벤트 and routes to /run; every older row stays', () => {
   const group = nav.EVENT_MENU_GROUPS.find((item) => item.id === 'live');
-  assert.equal(group.items[0], 'liveRun');
+  assert.equal(group.items[0], 'programs'); // 2026-12-21 (A): the section opens on the full list
+  assert.equal(group.items[1], 'liveRun');
   assert.equal(nav.railLabel('liveRun'), '라이브 진행');
-  assert.deepEqual(group.items.slice(1), ['programsDraw', 'programsPoll', 'programsQuiz', 'programsQa', 'programsSurvey', 'screensStatus']);
+  assert.deepEqual(group.items.slice(2), ['programsDraw', 'programsPoll', 'programsQuiz', 'programsQa', 'programsSurvey', 'screensStatus']);
   assert.equal(nav.consolePageHref('liveRun', 'e1'), '/console/events/e1/run');
   assert.deepEqual(nav.resolveConsolePage('/console/events/e1/run'), { pageId: 'liveRun', eventId: 'e1' });
   assert.equal(nav.isMenuPageVisible('liveRun', { features: [], canManageEvidencePhotos: false }), true, 'stays in the menu while the screen feature is off: the page explains it');

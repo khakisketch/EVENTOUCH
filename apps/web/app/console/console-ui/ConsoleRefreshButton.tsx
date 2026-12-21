@@ -43,9 +43,10 @@ export default function ConsoleRefreshButton({
         busy={refreshing}
         aria-disabled={refreshing || undefined}
         disabled={disabled}
+        icon={<RefreshIcon />}
         onClick={() => void activate()}
       >
-        <RefreshIcon />{text ? <span>{text}</span> : null}
+        {text ? <span>{text}</span> : null}
       </ProductButton>
       <span className="sr-only" role="status">{refreshing ? "새로고침 중" : ""}</span>
     </>

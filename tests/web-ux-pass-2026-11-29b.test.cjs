@@ -25,7 +25,7 @@ test("7호: the purpose chips and the body belong to the content section of the 
   assert.match(top, /PURPOSE_TEMPLATES\.map/u, "the chips moved with the heading");
   assert.match(top, /<strong>직접 쓰기<\/strong>/u, "a way to skip the templates and write");
   assert.match(top, /id="campaign-template-cards"/u, "알림톡 templates are chosen in the same zone");
-  for (const title of ["누구에게 보낼까요?", "어떤 내용을 보낼까요?", "무엇을 보낼까요", "보내는 방법", "발송 시점"]) {
+  for (const title of ["누구에게 보낼까요?", "내용을 작성하세요", "무엇을 보낼까요", "보내는 방법", "발송 시점"]) {
     assert.ok(source.includes(title), `${title} names its section`);
   }
   // What a chip fills is unchanged: only an empty audience and an empty time, the text only after the confirm.

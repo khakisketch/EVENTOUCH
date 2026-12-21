@@ -75,7 +75,7 @@ test('display model: a scene is a screen choice, its payload and on-air label', 
 
 test('the menu is unchanged: scenes live inside the 라이브 진행 page, no new rail row', () => {
   const group = nav.EVENT_MENU_GROUPS.find((item) => item.id === 'live');
-  assert.deepEqual(group.items, ['liveRun', 'programsDraw', 'programsPoll', 'programsQuiz', 'programsQa', 'programsSurvey', 'screensStatus']);
+  assert.deepEqual(group.items, ['programs', 'liveRun', 'programsDraw', 'programsPoll', 'programsQuiz', 'programsQa', 'programsSurvey', 'screensStatus']);
   assert.match(read('app/console/events/[id]/run/LiveRunWorkspace.tsx'), /<SceneStudio/);
 });
 

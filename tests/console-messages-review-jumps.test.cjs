@@ -30,9 +30,9 @@ test('review navigation shows the relevant input panel when prerequisites are mi
   assert.match(fn, /field: campaignDraft\.channel === "ALIMTALK" \? "templateId" : "body"/u);
   assert.match(fn, /messageContentIssue\(campaignDraft, boundTemplate\)/u);
   assert.doesNotMatch(fn, /postCommand|executeCampaignCreate|requestSubmit|\.submit\(/u);
-  // A field error only flags the pending focus; the compose screen already
-  // shows every section, so no panel or step needs switching.
-  assert.doesNotMatch(SOURCE, /setOpenPanel|setComposeStep|goComposeStep/u);
+  // A field error flags the pending focus and (2026-12-21, one step at a time) shows the step that holds the field first.
+  assert.doesNotMatch(SOURCE, /setOpenPanel/u);
+  assert.match(SOURCE, /setComposeStep\(COMPOSE_FIELD_STEP\[campaignFieldError\.field\] \?\? 2\)/u, 'the error shows the step of its field');
   assert.match(SOURCE, /campaignFieldError\.field === "title"\) setTitleOpen\(true\)/u);
   assert.match(SOURCE, /errorFocusPendingRef\.current = true/u, 'focus moves after the error renders');
   assert.match(SOURCE, /document\.getElementById\(ids\[campaignFieldError\.field\]/u);
@@ -69,7 +69,7 @@ test('the 이름 확인 link reaches the picker, never sends', () => {
   assert.match(fnWindow, /getElementById\("recipient-status-filter"\)/u, 'landing returns to the picker');
   assert.match(fnWindow, /\.focus\(/u, 'the jump moves focus');
   assert.doesNotMatch(fnWindow, /postCommand|executeCampaignCreate|requestSubmit|\.submit\(|message\.create/u, 'the return never sends');
-  assert.doesNotMatch(SOURCE, /goComposeStep|revealComposer/u, 'no step-era navigation remains');
+  assert.doesNotMatch(SOURCE, /revealComposer/u, 'no step-era reveal helper remains');
 });
 
 test('new jump controls keep native semantics and the 44px floor', () => {
@@ -86,7 +86,8 @@ test('the inline recipient list changes the selection only through its own contr
   assert.doesNotMatch(SOURCE, /title="직접 고르기"/u, 'no picker dialog remains');
   assert.match(SOURCE, /if \(event\.key === "Enter"\) event\.preventDefault\(\)/u, 'Enter in the search never submits the send review');
   assert.match(SOURCE, /onChange=\{\(\) => toggleRecipient\(person\.id\)\}/u);
-  assert.doesNotMatch(SOURCE, /goComposeStep/u, 'no step-era navigation alters recipients');
+  // 2026-12-21: the steps only show or hide sections; they never change the selection.
+  assert.doesNotMatch(SOURCE.slice(SOURCE.indexOf('function goComposeStep'), SOURCE.indexOf('function composeCancelReview')), /setSelectedIds|toggleRecipient/u, 'step navigation alters no recipients');
 });
 
 test('a staged message cannot be confirmed after its recipients or draft change', () => {

@@ -1607,8 +1607,8 @@
 .stripText strong { font-size: var(--h1); font-weight: var(--fw-heavy); font-variant-numeric: tabular-nums; line-height: 1.1; }
 .stripText em { margin-left: 2px; color: var(--muted); font-size: var(--text-sm); font-style: normal; font-weight: var(--fw-strong); }
 .consoleDesk .consoleCount { display: none; }
-.consoleDesk .fieldStage { border: 0; background: #252b36; color: #fff; }
-.consoleDesk .idleText, .consoleDesk .modeHint, .consoleDesk .modeTitle { color: #fff; }
+.consoleDesk .fieldStage { border: 0; background: var(--stage-2); color: var(--paper); }
+.consoleDesk .idleText, .consoleDesk .modeHint, .consoleDesk .modeTitle { color: var(--paper); }
 .consoleFind { display: grid; gap: var(--s2); min-width: 0; }
 .consoleFindHead { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); }
 .consoleFindHead h2 { margin: 0; font-size: var(--text-md); font-weight: var(--fw-heavy); }

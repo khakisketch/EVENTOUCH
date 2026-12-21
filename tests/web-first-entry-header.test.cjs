@@ -24,10 +24,10 @@ test('the shell skeleton is the route skeleton, built from the real page header'
   assert.match(skeleton, /^"use client";/u, 'it uses the event-close hook, so it is a client component');
   // The overview and the entered screens draw what their own loading state draws.
   assert.match(skeleton, /eventLine=\{pageId === "overview" \? false : undefined\}/u);
-  assert.match(skeleton, /description=\{pageId === "overview" \? "\\u00a0" : pageId === "messageCompose" \? "발송 대상과 내용을 확인한 후 메시지를 보냅니다\." : undefined\}/u);
+  assert.match(skeleton, /description=\{pageId === "overview" \? "\\u00a0" : undefined\}/u);
   // v1.2 (2026-12-17): 무대 진행 is a tab of 럭키드로우 (and 순위 투표 of 투표/설문), no longer an entered screen, so only
   // participantImport and messageCompose keep a back link to their parents.
-  assert.match(skeleton, /ENTERED_PARENT[^=]*= \{[^}]*participantImport: "participants"[^}]*messageCompose: "messages"[^}]*\}/u, 'participantImport and messageCompose keep their parents');
+  assert.match(skeleton, /ENTERED_PARENT[^=]*= \{[^}]*participantImport: "participants"[^}]*\}/u, 'participantImport keeps its parent (2026-12-21: 작성 is a tab of 문자·알림톡, no back link)');
   assert.doesNotMatch(skeleton, /ENTERED_PARENT[^=]*= \{[^}]*draws:/u, 'the stage screens are tabs now, not entered screens');
   // The back link is drawn in place but inert.
   assert.match(skeleton, /label: CONSOLE_PAGES\[parent\]\.label, inert: true/u);

@@ -2,7 +2,7 @@
 
 import ProductButton from "../../../ui/ProductButton";
 
-import { useContext, useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { useRouter } from "next/navigation";
 import Link from "../../../ui/ProductLink";
 import { loginHrefForLocation } from "../../../auth-redirect";
@@ -15,7 +15,6 @@ import ConsoleRefreshButton from "../../console-ui/ConsoleRefreshButton";
 import ConsoleTaskQueue, { type ConsoleTask } from "../../console-ui/ConsoleTaskQueue";
 import { participationSnapshot, type ParticipationSnapshot } from "../../../../lib/participation-work";
 import ConsoleStatePanel, { type ConsoleStateReason } from "../../console-ui/ConsoleStatePanel";
-import { ConsoleViewContext } from "../../console-ui/ConsoleViewSwitch";
 import ConsoleAvatar from "../../console-ui/ConsoleAvatar";
 import ConsoleEmptyState from "../../console-ui/ConsoleEmptyState";
 import ListRow from "../../console-ui/ListRow";
@@ -375,7 +374,6 @@ function RecentRefreshButton({ onClick, busy }: { onClick: () => void; busy: boo
 export default function EventOverview({ eventId }: { eventId: string }) {
   const router = useRouter();
   // The shell's name for this very event (null until it has read it): the loading header already carries the final title.
-  const { eventName: shellEventName } = useContext(ConsoleViewContext);
   const [state, setState] = useState<OverviewState>({ kind: "loading" });
   const [reloadRequest, setReloadRequest] = useState({ sequence: 0, automatic: false });
   const lastFullRead = useRef<{ eventId: string; version: string | null; at: number } | null>(null);
@@ -985,7 +983,7 @@ export default function EventOverview({ eventId }: { eventId: string }) {
   }
 
   const fieldOperationsLink = (
-    <Link variant={live ? "primary" : "ghost"} href={`${base}/operations`}>입장·퇴장 현황 열기</Link>
+    <Link variant={live ? "primary" : "ghost"} href={`${base}/operations`}>입장·퇴장 열기</Link>
   );
 
   // 준비·진행 중 개요의 「지금 할 일」(V3.3 V17): 한 줄에 업무명, 판단 한 줄, 건수, 이동. 조건·순서·목적지는 위 목록 그대로다.

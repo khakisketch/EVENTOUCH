@@ -75,6 +75,7 @@
   --info-line: #BDCEDF;
   /* Channel identity inside the illustrative Alimtalk message only. */
   --message-kakao-header: #FEE500;
+  --message-kakao-phone: #B9CDE3;
 
   --focus: #2453A6;
   --report-color: var(--brand);

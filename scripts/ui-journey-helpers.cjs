@@ -439,8 +439,8 @@ async function settlePublished(page, { optional = false } = {}) {
 // v1.2 menu: audits read row names, groups and routes from the menu module (the proposal's p21 sidebar) instead of spelling them.
 // tests/web-console-menu-proposal.test.cjs is the one place that spells the proposal's words.
 const consoleNav = require('../apps/web/app/console/console-navigation.ts');
-/** The menu row name of a page id (it is also that screen's h1): menuTitle('operations'). A tab page shows its row's name. */
-function menuTitle(pageId) { return consoleNav.railLabel(consoleNav.railPageFor(pageId)); }
+/** The h1 of a page id (a tab page shows its row's title; since 2026-12-21 a tab label may differ from the title: 입장·퇴장 / 참가자 입장·퇴장). */
+function menuTitle(pageId) { return consoleNav.CONSOLE_PAGES[consoleNav.railPageFor(pageId)].title; }
 /** The title a page id carries on its own (a tab keeps its tab name): pageTitle('analysis') === '기간 분석'. */
 function pageTitle(pageId) { return consoleNav.CONSOLE_PAGES[pageId].title; }
 /** The seven menu groups as [{ id, label, items: [{ pageId, label }] }]. */

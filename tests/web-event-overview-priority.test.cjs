@@ -87,7 +87,9 @@ test('approved overview design stays locked', () => {
   // header carries no stage chip, intake pill or D-day pill (the intake state is the 참가 접수 check, the D-day sits in the schedule's day heads).
   assert.doesNotMatch(css, /\.dDay\b/u, 'the countdown pill is gone');
   assert.doesNotMatch(source, /IntakeStatusPill|badges=\{|dDayLabel|stageBadges/u, 'no pill in the overview header');
-  assert.match(source, /title=\{overview\.name \|\| "이름 없는 행사"\} description=\{eventMeta\} eventLine=\{false\}/u, 'the h1 is the event name and the description is its date/time/place line');
+  // 2026-12-21 (A, codex 01): the h1 is the page's own title 「행사 홈」 (the shell's top bar names the event); the description line is still its date/time/place.
+  assert.match(source, /description=\{eventMeta\} eventLine=\{false\}/u, 'the description is the date/time/place line');
+  assert.doesNotMatch(source, /title=\{overview\.name/u, 'the h1 is no longer the event name');
   assert.match(source, /<CalendarIcon \/>\{eventDayLine\}/u, 'the date line carries the prototype calendar mark');
   assert.match(source, /<MapPinIcon \/>\{overview\.venue\}/u, 'the place carries the prototype pin mark');
   assert.match(source, /`일정 \$\{rangeDay\(firstDay\)\}–\$\{rangeDay\(lastDay\)\}`/u, 'published schedule on other days is told as a range after the saved date');
@@ -102,7 +104,7 @@ test('approved overview design stays locked', () => {
   // Exactly one primary on live: the hero owns it, so the queue never adds another.
   // Reopened 2026-11-20: while live, the one orange action opens 현장 모드; before that it opens 출입 관리.
   // Reopened 2026-12-01 (MVP 운영 단순화): the overview no longer links to 현장 모드; the one field link is 접수·입장, now 입장·퇴장 현황 (L3a: was 현장 관리).
-  assert.match(source, /<Link variant=\{live \? "primary" : "ghost"\} href=\{`\$\{base\}\/operations`\}>입장·퇴장 현황 열기<\/Link>/u); // v1.2 (2026-12-17): the menu row is 입장·퇴장 현황
+  assert.match(source, /<Link variant=\{live \? "primary" : "ghost"\} href=\{`\$\{base\}\/operations`\}>입장·퇴장 열기<\/Link>/u); // v1.2 (2026-12-17): the menu row is 입장·퇴장 현황
   assert.doesNotMatch(source, /\/live`|현장 모드 열기/u, 'the overview has no link to 현장 모드');
   assert.match(queue, /variant=\{index === 0 \? "primary" : "ghost"\}/u);
   // V3.3 V22 (2026-12-02): each readiness cell is one link (the whole cell) with a status icon, the name and its status text.
@@ -173,7 +175,7 @@ test('compact work rows and mobile page action retain readable names and control
   assert.doesNotMatch(source, /참가자 페이지 열기|참가자 페이지 링크 복사|copyParticipantLink|participantPageHref|linkCopied|ExternalLinkIcon|pageLink/u);
   // 2026-12-14: 「새 공지 올리기」 is a bar above the 진행 단계 card, not a header button; the header keeps the check time.
   assert.match(source, /const headerActions = overview\.canManageEvent \? \(\s*<>\s*<span className=\{`\$\{styles\.overviewUpdated\} console-header-updated`\}>/u, '확인 시각 묶음은 관리 권한이 있을 때만 머리에 둔다');
-  assert.match(source, /<ConsoleRefreshButton label="새로고침" hint=\{`\$\{updatedLabel\} \$\{updatedTime\}`\}/u, 'the check time is the refresh button tooltip, so phones can draw the icon alone');
+  assert.match(source, /<ConsoleRefreshButton label="새로고침" text=\{`\$\{updatedTime\} 기준 새로고침`\} hint=\{`\$\{updatedLabel\} \$\{updatedTime\}`\}/u, '2026-12-21: the check time reads on the one refresh button (and stays its tooltip)');
   assert.doesNotMatch(source, /console-header-group/u);
   assert.match(source, /href=\{eventCloseHref\(eventId\)\}/);
   assert.match(queueCss, /\.queue > li \{ display: grid; grid-template-columns: minmax\(0, 1fr\) auto;/);
@@ -216,7 +218,7 @@ test('live "지금 할 일" counts 경품 지급 대기 with the same definition
   // V3.3 V17 (2026-12-02): 지금 할 일 on the board stages is a titled column of icon rows; each row is one full-row link that tells its count once.
   assert.doesNotMatch(source, /nowWarnLine/u, 'the lone amber line is gone: 경품 지급 대기 is a normal row');
   assert.match(source, /title="지금 할 일"/u, 'the heading never carries a count');
-  assert.match(source, /action=\{!boardStage \? \(/u, 'the board stages show no total count or header action');
+  assert.match(source, /action=\{boardStage \? \(nowItems\.length \? <span className=\{styles\.queueCount\}>\{nowItems\.length\}건<\/span> : undefined\) : \(/u, '2026-12-21 (codex 01): the board stages show the count as 「N건」 only');
   assert.match(source, /"reward-waiting": \(\) => "수령 대기"/u);
   assert.match(source, /approval: \(\) => "확정 전 신청"/u);
   assert.match(source, /empty=\{boardStage \? "지금 처리할 일이 없습니다\."/u, 'empty is one short line (2026-12-21 시안 words)');

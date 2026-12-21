@@ -123,7 +123,7 @@ test('the preview stays beside the writing, steps through the recipients and nev
   assert.match(preview, /id="message-preview-next"[^>]*aria-label="다음 수신자"/u, 'one recipient forward');
   assert.match(preview, /\{at \+ 1\}\/\{people\.length\}/u, 'the position reads i/N');
   // Only values already on screen are substituted: the recipient's name. The ticket link and number stay placeholders.
-  assert.match(preview, /previewMessageParts\(draft\.body, state\.eventName, state\.eventDate, person\?\.name\)/u);
+  assert.match(preview, /previewMessageParts\(draft\.body, state\.eventName, state\.eventDate, person\?\.name, draft\.variables\)/u);
   assert.match(SOURCE, /티켓링크: "\[개별 티켓 링크\]"/u);
   assert.match(SOURCE, /type Participant = \{[^}]*\};/u);
   assert.doesNotMatch(SOURCE.match(/type Participant = \{[^}]*\};/u)[0], /token|bearer|ticketUrl|ticketLink/iu, 'the recipient record never carries a ticket token, so none can reach the DOM');

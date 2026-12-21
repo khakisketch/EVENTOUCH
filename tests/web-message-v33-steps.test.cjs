@@ -151,7 +151,7 @@ test('compose shows every section together: reads work while writes are locked',
   // A success clears the draft and the confirm slot for the next compose.
   assert.match(SOURCE, /setCampaignDraft\(EMPTY_CAMPAIGN\)/u);
   assert.match(SOURCE, /setAckedPending\(null\)/u);
-  assert.doesNotMatch(SOURCE, /composeStep|goComposeStep|revealComposer/u, 'no inert step state remains');
+  assert.match(SOURCE, /composeStep/u, 'since 2026-12-21 (codex 03) the compose page shows one step at a time: 받는 사람, 내용 작성, 검토 및 발송');
 });
 
 test('the per-recipient preview substitutes only what is on screen and never carries a ticket token', () => {
@@ -170,7 +170,7 @@ test('the per-recipient preview substitutes only what is on screen and never car
   assert.doesNotMatch(participantType, /token|bearer|ticketUrl|ticketLink|url/iu);
   const parser = SOURCE.slice(SOURCE.indexOf('function parseParticipant('), SOURCE.indexOf('function parseDelivery('));
   assert.doesNotMatch(parser, /token|bearer/iu, 'the parser never reads a ticket token');
-  assert.match(SOURCE, /function previewMessageParts\(body: string, eventName: string, eventDate: string, personName = "홍길동"\)/u);
+  assert.match(SOURCE, /function previewMessageParts\(body: string, eventName: string, eventDate: string, personName = "홍길동", extra: Record<string, string> = \{\}\)/u);
   assert.match(SOURCE, /티켓링크: "\[개별 티켓 링크\]"/u);
 });
 
