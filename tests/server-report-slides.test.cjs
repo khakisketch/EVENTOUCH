@@ -1,8 +1,9 @@
 'use strict';
 
 // 결과 보고서 slide deck: default deck at creation (frozen snapshot only),
-// strict slide validation on update, successor copy, and the privacy of the
-// frozen aggregates. Evidence photos enter through the real evidence.photo.add
+// strict element validation on update, successor copy, and the privacy of the
+// frozen aggregates. 2026-12-21 owner: 보고서 전체 자유 편집 — slides are free element
+// lists now; the fixed-slot shape is only the lazy-migration input. Evidence photos enter through the real evidence.photo.add
 // command; uploaded files are operator rows in stored_files.
 
 const { test: nodeTest, before, after } = require('node:test');
@@ -117,7 +118,11 @@ async function createReport(title = '슬라이드 보고서') {
   return created.json.report;
 }
 
-test('creating a report builds the default 16-slide deck from the frozen snapshot', async () => {
+const textOf = (slide) => slide.elements.filter((element) => element.kind === 'text').map((element) => element.text);
+const imagesOf = (slide) => slide.elements.filter((element) => element.kind === 'image' && element.imageRef).map((element) => element.imageRef);
+const byKindOf = (report) => Object.fromEntries(report.slides.map((slide) => [slide.kind, slide]));
+
+test('creating a report builds the default 16-slide deck as free elements from the frozen snapshot', async () => {
   const spaceIds = await addEvidence('SPACE', 5);
   const stageIds = await addEvidence('STAGE', 1);
   const report = await createReport();
@@ -126,28 +131,36 @@ test('creating a report builds the default 16-slide deck from the frozen snapsho
   assert.equal(report.color, '#E76D26');
   assert.deepEqual(report.slides.map((slide) => slide.kind), [...slides.DEFAULT_ORDER]);
   assert.equal(report.slides.length, 16);
-  const byKind = Object.fromEntries(report.slides.map((slide) => [slide.kind, slide]));
-  // Auto images: first N evidence photos of the mapped section, capped by the slot count.
-  const spaceFiles = byKind.space.images.filter(Boolean).map((image) => image.fileId);
+  // 2026-12-21 owner: 보고서 전체 자유 편집 — every slide is a list of elements, no fixed slots.
+  for (const slide of report.slides) {
+    assert.ok(Array.isArray(slide.elements) && slide.elements.length > 0, `${slide.kind} has elements`);
+    assert.equal(slide.texts, undefined);
+    assert.equal(slide.images, undefined);
+    assert.ok(slide.elements.length <= slides.MAX_ELEMENTS);
+  }
+  const byKind = byKindOf(report);
+  // Auto images: first N evidence photos of the mapped section, capped by the old slot count.
+  const spaceFiles = imagesOf(byKind.space).map((image) => image.fileId);
   assert.equal(spaceFiles.length, 3);
   assert.deepEqual(spaceFiles, report.snapshot.evidence.SPACE.slice(0, 3).map((ref) => ref.fileId));
   assert.ok(spaceFiles.every((id) => spaceIds.includes(id)));
   assert.equal(report.snapshot.evidence.SPACE.length, 5, 'every photo is frozen as a ref');
-  assert.equal(byKind.stage.images.filter(Boolean).length, 1);
-  assert.equal(byKind.stage.images[0].fileId, stageIds[0]);
-  assert.equal(byKind.stage.images.length, 4);
-  assert.equal(byKind.booth.images.filter(Boolean).length, 0);
-  assert.equal(byKind.stage.texts.ops, '[무대]\n- \n\n[음향 / 특효]\n- ');
-  assert.equal(byKind.booth.texts.ops, '[부스]\n- \n\n[제작물]\n- ');
-  assert.equal(byKind.prepSetup.rows.length, 7);
+  assert.deepEqual(imagesOf(byKind.stage).map((image) => image.fileId), [stageIds[0]]);
+  assert.equal(imagesOf(byKind.booth).length, 0);
+  assert.ok(textOf(byKind.stage).includes('[무대]\n- \n\n[음향 / 특효]\n- '));
+  assert.ok(textOf(byKind.booth).includes('[부스]\n- \n\n[제작물]\n- '));
   // Auto text.
-  assert.equal(byKind.cover.texts.title, '슬라이드 검증 행사');
-  assert.match(byKind.cover.texts.date, /^\d{4}\.\d{2}\.\d{2}$/);
-  assert.equal(byKind.overview.texts.infoDate, '2026년 12월 18일(금)');
-  assert.equal(byKind.overview.texts.infoTime, '10:00~17:30');
-  assert.equal(byKind.overview.texts.infoVenue, '코엑스 그랜드볼룸');
-  assert.equal(byKind.overview.texts.infoParticipant, '3명');
-  assert.equal(byKind.overview.texts.infoProgram, '개회식\n기조연설');
+  assert.ok(textOf(byKind.cover).includes('슬라이드 검증 행사'));
+  assert.ok(textOf(byKind.cover).some((text) => /^\d{4}\.\d{2}\.\d{2}$/.test(text)));
+  assert.ok(textOf(byKind.overview).includes('2026년 12월 18일(금)'));
+  assert.ok(textOf(byKind.overview).includes('10:00~17:30'));
+  assert.ok(textOf(byKind.overview).includes('코엑스 그랜드볼룸'));
+  assert.ok(textOf(byKind.overview).includes('3명'));
+  assert.ok(textOf(byKind.overview).includes('개회식\n기조연설'));
+  // Brand defaults stay: orange cover, MAI logo asset, closing line.
+  assert.equal(byKind.cover.background, '#E76D26');
+  assert.ok(byKind.cover.elements.some((element) => element.asset === 'mai-white'));
+  assert.ok(textOf(byKind.back).includes('Thanks for Leading'));
   assert.equal(new Set(report.slides.map((slide) => slide.id)).size, 16);
 });
 
@@ -166,6 +179,10 @@ test('the snapshot freezes registration, check-out and satisfaction aggregates o
     assert.ok(!text.includes(secret), `snapshot must not carry ${secret}`);
   }
   assert.ok(!('participants' in snapshot));
+  const deck = JSON.stringify(report.slides);
+  for (const secret of ['김비밀', '이은밀', '박기밀', '01011112222', 'secret1@example.test', '비밀회사']) {
+    assert.ok(!deck.includes(secret), `the deck must not carry ${secret}`);
+  }
 });
 
 test('a report with no survey module records no satisfaction instead of inventing one', async () => {
@@ -182,23 +199,30 @@ test('a report with no survey module records no satisfaction instead of inventin
   assert.equal(created.json.report.snapshot.satisfaction, null);
 });
 
-test('update stores valid slides and ratio; leaving them out changes nothing', async () => {
+test('update stores edited elements (move, resize, text, photo, new shape) and ratio; leaving slides out changes nothing', async () => {
   const report = await createReport('수정 보고서');
   const own = await addFile(EVENT, { name: 'upload.png' });
   const next = structuredClone(report.slides);
   const stage = next.find((slide) => slide.kind === 'stage');
-  stage.texts.ops = '[무대]\n- 메인 무대 설치';
-  stage.images[1] = { fileId: own, name: 'ignored-client-name.png' };
-  next.find((slide) => slide.kind === 'arrival').captions[0] = '등록 데스크';
+  const ops = stage.elements.find((element) => element.kind === 'text' && element.text.startsWith('[무대]'));
+  ops.text = '[무대]\n- 메인 무대 설치';
+  ops.x = 10; ops.y = 20.5; ops.w = 60; ops.h = 25; ops.style = { ...ops.style, size: 18, weight: 700, align: 'center', color: '#E76D26' };
+  stage.elements.push({ id: 'photo-own', kind: 'image', x: 5, y: 60, w: 30, h: 30, z: stage.elements.length, imageRef: { fileId: own, name: 'ignored-client-name.png' }, fit: 'contain' });
+  stage.elements.push({ id: 'badge', kind: 'shape', shape: 'ellipse', x: 80, y: 5, w: 10, h: 10, z: stage.elements.length + 1, style: { fill: '#1F5FA8', line: 'none' } });
+  stage.background = '#F5F5F5';
   const updated = await send('report.update', { id: report.id, title: '수정 보고서', slides: next, ratio: '4:3', expectedVersion: 1 });
   assert.equal(updated.status, 200, JSON.stringify(updated.json));
   assert.equal(updated.json.report.version, 2);
   assert.equal(updated.json.report.ratio, '4:3');
   const saved = updated.json.report.slides.find((slide) => slide.kind === 'stage');
-  assert.equal(saved.texts.ops, '[무대]\n- 메인 무대 설치');
-  assert.equal(saved.images[1].fileId, own);
-  assert.equal(saved.images[1].name, 'upload.png', 'the stored file record is authoritative, not the client name');
-  assert.equal(updated.json.report.slides.find((slide) => slide.kind === 'arrival').captions[0], '등록 데스크');
+  assert.equal(saved.background, '#F5F5F5');
+  const savedOps = saved.elements.find((element) => element.text === '[무대]\n- 메인 무대 설치');
+  assert.deepEqual([savedOps.x, savedOps.y, savedOps.w, savedOps.h], [10, 20.5, 60, 25]);
+  assert.deepEqual(savedOps.style.align, 'center');
+  const photo = saved.elements.find((element) => element.id === 'photo-own');
+  assert.equal(photo.imageRef.fileId, own);
+  assert.equal(photo.imageRef.name, 'upload.png', 'the stored file record is authoritative, not the client name');
+  assert.equal(saved.elements.find((element) => element.id === 'badge').shape, 'ellipse');
 
   const titleOnly = await send('report.update', { id: report.id, title: '새 제목', expectedVersion: 2 });
   assert.equal(titleOnly.status, 200, JSON.stringify(titleOnly.json));
@@ -207,7 +231,18 @@ test('update stores valid slides and ratio; leaving them out changes nothing', a
   assert.deepEqual(titleOnly.json.report.slides, updated.json.report.slides);
 });
 
-test('invalid slides are rejected with the field and leave the stored report untouched', async () => {
+test('a blank slide, an element-less slide and a deleted element are valid edits', async () => {
+  const report = await createReport('빈 슬라이드 보고서');
+  const next = structuredClone(report.slides);
+  next.splice(1, 0, { id: 'blank-1', kind: 'blank', background: '#FFFFFF', elements: [] });
+  next[3].elements = next[3].elements.slice(1);
+  const updated = await send('report.update', { id: report.id, title: '빈 슬라이드 보고서', slides: next, expectedVersion: 1 });
+  assert.equal(updated.status, 200, JSON.stringify(updated.json));
+  assert.equal(updated.json.report.slides.length, 17);
+  assert.deepEqual(updated.json.report.slides[1], { id: 'blank-1', kind: 'blank', background: '#FFFFFF', elements: [] });
+});
+
+test('invalid elements are rejected with the field and leave the stored report untouched', async () => {
   const report = await createReport('거부 보고서');
   const other = await addFile(OTHER_EVENT);
   const guest = await addFile(EVENT, { createdBy: null, name: 'guest.png' });
@@ -219,23 +254,42 @@ test('invalid slides are rejected with the field and leave the stored report unt
     assert.equal(rejected.status, 400, `${expectField}: ${JSON.stringify(rejected.json)}`);
     assert.ok(String(rejected.json.field || '').startsWith(expectField), `field ${rejected.json.field} should start with ${expectField}`);
   };
+  const text = (next, at = 4) => next[at].elements.findIndex((element) => element.kind === 'text');
+  const photo = (next, at = 4) => {
+    next[at].elements.push({ id: 'p-new', kind: 'image', x: 1, y: 1, w: 10, h: 10, z: 99, imageRef: null, fit: 'cover' });
+    return next[at].elements.length - 1;
+  };
   await attempt((next) => { next[2].kind = 'freeform'; }, 'slides[2].kind');
-  await attempt((next) => { next[0].texts.title = 'x'.repeat(201); }, 'slides[0].texts.title');
-  await attempt((next) => { next[4].texts.notes = 'y'.repeat(2001); }, 'slides[4].texts.notes');
-  await attempt((next) => { next[0].texts.surprise = 'x'; }, 'slides[0].texts');
-  await attempt((next) => { next[3].images = [null, null, null, null]; }, 'slides[3].images');
-  await attempt((next) => { next[4].images = Array.from({ length: 5 }, () => null); }, 'slides[4].images');
-  await attempt((next) => { next[4].images[0] = { fileId: other }; }, 'slides[4].images[0]');
-  await attempt((next) => { next[4].images[0] = { fileId: 'no-such-file' }; }, 'slides[4].images[0]');
-  await attempt((next) => { next[4].images[0] = { fileId: guest }; }, 'slides[4].images[0]');
-  await attempt((next) => { next[4].images[0] = { data: 'data:image/png;base64,AAAA' }; }, 'slides[4].images[0]');
+  await attempt((next) => { next[0].elements = Array.from({ length: slides.MAX_ELEMENTS + 1 }, (_, i) => ({ id: `e${i}`, kind: 'shape', x: 0, y: 0, w: 1, h: 1, z: i })); }, 'slides[0].elements');
+  await attempt((next) => { next[4].elements[text(next)].text = 'y'.repeat(2001); }, 'slides[4].elements[');
+  await attempt((next) => { next[4].elements[text(next)].x = -1; }, 'slides[4].elements[');
+  await attempt((next) => { next[4].elements[text(next)].w = 100.5; }, 'slides[4].elements[');
+  await attempt((next) => { const e = next[4].elements[text(next)]; e.x = 60; e.w = 50; }, 'slides[4].elements[');
+  await attempt((next) => { next[4].elements[text(next)].h = 0; }, 'slides[4].elements[');
+  await attempt((next) => { next[4].elements[text(next)].y = Number.NaN; }, 'slides[4].elements[');
+  await attempt((next) => { next[4].elements[text(next)].w = '10'; }, 'slides[4].elements[');
+  await attempt((next) => { next[4].elements[text(next)].z = 1.5; }, 'slides[4].elements[');
+  await attempt((next) => { next[4].elements[text(next)].style = { size: 5 }; }, 'slides[4].elements[');
+  await attempt((next) => { next[4].elements[text(next)].style = { size: 201 }; }, 'slides[4].elements[');
+  await attempt((next) => { next[4].elements[text(next)].style = { color: 'red' }; }, 'slides[4].elements[');
+  await attempt((next) => { next[4].elements[text(next)].style = { fill: 'url(javascript:1)' }; }, 'slides[4].elements[');
+  await attempt((next) => { next[4].elements[text(next)].style = { weight: 600 }; }, 'slides[4].elements[');
+  await attempt((next) => { next[4].elements[text(next)].style = { fontFamily: 'x' }; }, 'slides[4].elements[');
+  await attempt((next) => { next[4].elements[text(next)].onclick = 'x'; }, 'slides[4].elements[');
+  await attempt((next) => { next[4].elements[text(next)].kind = 'video'; }, 'slides[4].elements[');
+  await attempt((next) => { next[4].elements[1].id = next[4].elements[0].id; }, 'slides[4].elements[1].id');
+  await attempt((next) => { next[4].background = 'white'; }, 'slides[4].background');
+  await attempt((next) => { next[4].texts = { ops: 'mixed' }; }, 'slides[4]');
+  await attempt((next) => { const i = photo(next); next[4].elements[i].imageRef = { fileId: other }; }, 'slides[4].elements[');
+  await attempt((next) => { const i = photo(next); next[4].elements[i].imageRef = { fileId: 'no-such-file' }; }, 'slides[4].elements[');
+  await attempt((next) => { const i = photo(next); next[4].elements[i].imageRef = { fileId: guest }; }, 'slides[4].elements[');
+  await attempt((next) => { const i = photo(next); next[4].elements[i].imageRef = { data: 'data:image/png;base64,AAAA' }; }, 'slides[4].elements[');
+  await attempt((next) => { const i = photo(next); next[4].elements[i].asset = 'evil'; }, 'slides[4].elements[');
+  await attempt((next) => { const i = photo(next); next[4].elements[i].fit = 'stretch'; }, 'slides[4].elements[');
   await attempt((next) => { next[1].id = next[0].id; }, 'slides[1].id');
   await attempt((next) => { next[1].id = 'z'.repeat(41); }, 'slides[1].id');
-  await attempt((next) => { next[8].rows.pop(); }, 'slides[8].rows');
-  await attempt((next) => { next[8].rows[0][0] = 'c'.repeat(301); }, 'slides[8].rows[0][0]');
-  await attempt((next) => { next[4].captions = ['a']; }, 'slides[4].captions');
   await attempt((next) => {}, 'ratio', '5:4');
-  const tooMany = await send('report.update', { id: report.id, title: '거부 보고서', slides: Array.from({ length: 61 }, (_, i) => ({ ...slides.blankSlide('timetable'), id: `s${i}` })) });
+  const tooMany = await send('report.update', { id: report.id, title: '거부 보고서', slides: Array.from({ length: 61 }, (_, i) => ({ id: `s${i}`, kind: 'blank', elements: [] })) });
   assert.equal(tooMany.status, 400);
   assert.equal(tooMany.json.field, 'slides');
   const empty = await send('report.update', { id: report.id, title: '거부 보고서', slides: [] });
@@ -245,10 +299,36 @@ test('invalid slides are rejected with the field and leave the stored report unt
   assert.deepEqual(stored.slides, report.slides);
 });
 
+test('the revision guard answers 409, and a replayed command returns the same receipt without a second write', async () => {
+  const report = await createReport('버전 보고서');
+  const next = structuredClone(report.slides);
+  next[0].elements[1].text = '첫 저장';
+  const id = `slides-${crypto.randomUUID()}`;
+  const first = await send('report.update', { id: report.id, title: '버전 보고서', slides: next, expectedVersion: 1 }, id);
+  assert.equal(first.status, 200, JSON.stringify(first.json));
+  assert.equal(first.json.report.version, 2);
+
+  const replay = await send('report.update', { id: report.id, title: '버전 보고서', slides: next, expectedVersion: 1 }, id);
+  assert.equal(replay.status, 200, JSON.stringify(replay.json));
+  assert.equal(replay.json.report.version, 2, 'the same command id is a replay, not a second edit');
+  assert.equal((await workspace()).reports.find((item) => item.id === report.id).version, 2);
+
+  const stale = await send('report.update', { id: report.id, title: '버전 보고서', slides: next, expectedVersion: 1 });
+  assert.equal(stale.status, 409, JSON.stringify(stale.json));
+  assert.equal(stale.json.field, 'expectedVersion');
+  assert.equal((await workspace()).reports.find((item) => item.id === report.id).version, 2);
+
+  // The command receipt is the audit record: one row for the replayed id, none for the stale 409.
+  const receipts = await harness.database.query('SELECT command_id, actor_id FROM command_receipts WHERE command_id = $1', [id]);
+  assert.equal(receipts.rows.length, 1);
+  assert.equal(receipts.rows[0].actor_id, 'slides-agency');
+});
+
 test('a published report cannot be updated, but a successor copies its slides', async () => {
   const report = await createReport('공유 보고서');
   const edited = structuredClone(report.slides);
-  edited.find((slide) => slide.kind === 'review').texts.summary = '운영진의 총평';
+  const review = edited.find((slide) => slide.kind === 'review');
+  review.elements.find((element) => element.kind === 'text' && element.h > 20).text = '운영진의 총평';
   const saved = await send('report.update', { id: report.id, title: '공유 보고서', slides: edited, ratio: '4:3', expectedVersion: 1 });
   assert.equal(saved.status, 200, JSON.stringify(saved.json));
   assert.equal((await send('report.publish', { id: report.id })).status, 200);
@@ -263,7 +343,7 @@ test('a published report cannot be updated, but a successor copies its slides', 
 
   const current = await send('report.successor', { id: report.id, source: 'current', expectedAttendance: EXPECTED });
   assert.equal(current.status, 201, JSON.stringify(current.json));
-  assert.equal(current.json.report.slides.find((slide) => slide.kind === 'review').texts.summary, '운영진의 총평', 'operator text survives a current-aggregate successor');
+  assert.ok(textOf(current.json.report.slides.find((slide) => slide.kind === 'review')).includes('운영진의 총평'), 'operator text survives a current-aggregate successor');
   assert.equal(current.json.report.ratio, '4:3');
 });
 
@@ -282,6 +362,36 @@ test('a report saved before slides existed still updates and gets a default deck
   const successor = await send('report.successor', { id: report.id, source: 'snapshot' });
   assert.equal(successor.status, 201, JSON.stringify(successor.json));
   assert.equal(successor.json.report.slides.length, 16);
+  assert.ok(successor.json.report.slides.every((slide) => Array.isArray(slide.elements)));
+});
+
+test('lazy migration: a deck saved with fixed slots becomes the same elements the template builds', async () => {
+  const report = await createReport('옛 슬롯 보고서');
+  // The fixed-slot deck exactly as it was stored before 2026-12-21.
+  const legacy = slides.buildTemplateSlides(report.snapshot, { createdAt: report.createdAt, eventName: '슬라이드 검증 행사' });
+  assert.ok(legacy.every((slide) => slide.texts && Array.isArray(slide.images)));
+  const stored = await workspace();
+  stored.reports.find((item) => item.id === report.id).slides = legacy;
+  await setWorkspace(stored);
+
+  // Client side: reading converts without touching the stored report.
+  const layout = require('../apps/web/lib/report-slide-layout.cjs');
+  const migrated = layout.ensureElements(legacy, report.snapshot, { ratio: '16:9' });
+  assert.deepEqual(migrated.map(({ id, kind, background, elements }) => ({ id, kind, background, elements })),
+    report.slides.map(({ id, kind, background, elements }) => ({ id, kind, background, elements })),
+    'the converted deck equals the default deck of a new report');
+
+  // Server side: the first save of the legacy shape stores elements.
+  const edited = structuredClone(legacy);
+  edited.find((slide) => slide.kind === 'stage').texts.ops = '[무대]\n- 옛 슬롯에서 고침';
+  const updated = await send('report.update', { id: report.id, title: '옛 슬롯 보고서', slides: edited, expectedVersion: 1 });
+  assert.equal(updated.status, 200, JSON.stringify(updated.json));
+  assert.ok(updated.json.report.slides.every((slide) => Array.isArray(slide.elements) && slide.texts === undefined));
+  const stage = updated.json.report.slides.find((slide) => slide.kind === 'stage');
+  assert.ok(textOf(stage).includes('[무대]\n- 옛 슬롯에서 고침'));
+  // Everything else is the template's arrangement.
+  const rest = (list) => list.filter((slide) => slide.kind !== 'stage').map((slide) => slide.elements);
+  assert.deepEqual(rest(updated.json.report.slides), rest(report.slides));
 });
 
 test('a slide image may be one of the report frozen evidence refs', async () => {
@@ -289,8 +399,8 @@ test('a slide image may be one of the report frozen evidence refs', async () => 
   const report = await createReport('증빙 슬라이드');
   const next = structuredClone(report.slides);
   const awards = next.find((slide) => slide.kind === 'awards');
-  awards.images[0] = { fileId };
+  awards.elements.push({ id: 'ev-1', kind: 'image', x: 5, y: 50, w: 20, h: 30, z: awards.elements.length, imageRef: { fileId }, fit: 'cover' });
   const updated = await send('report.update', { id: report.id, title: '증빙 슬라이드', slides: next });
   assert.equal(updated.status, 200, JSON.stringify(updated.json));
-  assert.equal(updated.json.report.slides.find((slide) => slide.kind === 'awards').images[0].fileId, fileId);
+  assert.equal(updated.json.report.slides.find((slide) => slide.kind === 'awards').elements.find((element) => element.id === 'ev-1').imageRef.fileId, fileId);
 });

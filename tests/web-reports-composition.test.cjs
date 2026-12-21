@@ -30,6 +30,8 @@ const closeFlow = read('EventCloseFlow.tsx');
 const slideView = fs.readFileSync(path.join(DIR, '[reportId]/slides/SlidesView.tsx'), 'utf8');
 const slideViewCss = fs.readFileSync(path.join(DIR, '[reportId]/slides/slides-view.module.css'), 'utf8');
 const slideComponent = read('ReportSlide.tsx');
+// 2026-12-21 owner: 보고서 전체 자유 편집 — the default arrangement (brand marks, data figures, 총평 table) is generated as elements.
+const slideLayout = fs.readFileSync(path.join(ROOT, 'apps/web/lib/report-slide-layout.cjs'), 'utf8');
 const slideCss = read('report-slide.module.css');
 const editor = read('ReportSlideEditor.tsx');
 const css = read('reports.module.css');
@@ -67,10 +69,15 @@ test('the desk holds the slide editor for the selected report; a locked or publi
 
 test('slides are fixed MAI Partners branding: one orange, bundled logos, a fixed footer, no per-report theme color', () => {
   assert.match(slideCss, /--orange: #E76D26;/u);
-  assert.match(slideComponent, /\/report\/mai-logo-white\.png/u);
-  assert.match(slideComponent, /\/report\/mai-logo-orange\.png/u);
-  assert.match(slideComponent, /ⓒ 2026 Mai Partners\. All rights Reserved\./u);
-  assert.match(slideComponent, /<b>Thanks<\/b> for <b>Leading<\/b>/u);
+  // 2026-12-21 owner: 보고서 전체 자유 편집 — the brand marks are default elements the operator may move or delete.
+  const catalogue = require(path.join(ROOT, 'apps/web/lib/report-slides.cjs'));
+  assert.equal(catalogue.ASSET_URLS['mai-white'], '/report/mai-logo-white.png');
+  assert.equal(catalogue.ASSET_URLS['mai-orange'], '/report/mai-logo-orange.png');
+  assert.match(slideLayout, /asset: 'mai-orange'/u);
+  assert.match(slideLayout, /asset: 'mai-white'/u);
+  assert.match(slideLayout, /ⓒ 2026 Mai Partners\. All rights Reserved\./u);
+  assert.match(slideLayout, /'Thanks for Leading'/u);
+  assert.match(slideComponent, /ASSET_URLS\[element\.asset\]/u, 'the renderer resolves the bundled logos by name');
   assert.doesNotMatch(workspace, /type="color"|테마 색|report-color/u);
   assert.doesNotMatch(editor, /type="color"|테마 색/u);
   assert.ok(fs.existsSync(path.join(ROOT, 'apps/web/public/report/mai-logo-white.png')));
@@ -98,11 +105,11 @@ test('report-vs-current attendance renders as a dumbbell, with the exact numbers
 });
 
 test('the 참가자 데이터 slide draws only frozen snapshot numbers and shows "-" for what was never recorded', () => {
-  assert.match(slideComponent, /dataSlideFigures\(snapshot\)/u);
-  assert.match(slideComponent, /value === null \? "-"/u, 'a missing figure is a dash, never an invented zero');
-  assert.match(slideComponent, /부스\(프로그램\) 별 이용현황/u);
-  assert.match(slideComponent, /행사 만족도 평가/u);
-  assert.match(slideComponent, /참가자 통계/u);
+  assert.match(slideLayout, /dataSlideFigures\(snapshot\)/u);
+  assert.match(slideLayout, /value === null \? '-'/u, 'a missing figure is a dash, never an invented zero');
+  assert.match(slideLayout, /부스\(프로그램\) 별 이용현황/u);
+  assert.match(slideLayout, /행사 만족도 평가/u);
+  assert.match(slideLayout, /참가자 통계/u);
   const catalogue = require(path.join(ROOT, 'apps/web/lib/report-slides.cjs'));
   const none = catalogue.dataSlideFigures({});
   assert.ok(none.stats.every((stat) => stat.value === null), 'an old snapshot without the new aggregates has no figures');
@@ -174,12 +181,15 @@ test('PDF output is the full-screen slide view of one report: @page by ratio, on
 });
 
 
-test('empty image slots are left out of the output and the rest re-flow; slots are fixed, never dragged', () => {
-  assert.match(slideComponent, /return edit \? all : all\.filter\(\(item\) => item\.ref\);/u);
-  assert.match(slideComponent, /function gridFor\(count: number\)/u);
+test('empty photo frames are left out of the output; every element can be dragged, resized, added and deleted (2026-12-21 owner: 보고서 전체 자유 편집)', () => {
+  assert.match(slideComponent, /element\.kind === "image" && !url && !ref\) return null;/u, 'preview and PDF skip a photo frame without a photo');
+  assert.match(slideLayout, /function gridFor\(count\)/u, 'the default arrangement keeps the planning-PDF grid rules');
   assert.match(slideCss, /1px solid var\(--gray\)/u, 'images carry the 1px gray outline');
-  assert.doesNotMatch(slideComponent + editor, /draggable|onDrag|onPointerDown|resize:/u, 'fixed-slot editing: no drag-move or resize');
-  for (const label of ['페이지 추가', '위로', '아래로', '삭제', '사진 올리기', '현장 사진에서 고르기', '빼기']) {
+  assert.match(editor, /onPointerDown/u, 'elements are dragged and resized');
+  assert.match(editor, /Delete/u);
+  assert.match(editor, /createHistory/u, 'undo and redo');
+  assert.doesNotMatch(slideComponent + editor, /dangerouslySetInnerHTML/u);
+  for (const label of ['슬라이드 추가', '복제', '위로', '아래로', '삭제', '글상자', '사진', '도형', '배경', '사진 올리기', '현장 사진에서 고르기', '기본 배치로 되돌리기', '되돌리기', '다시 실행']) {
     assert.ok(editor.includes(label), `${label} is a slide editor action`);
   }
 });
@@ -227,8 +237,8 @@ test('the 총평 table mirrors the 행사 프로그램 및 진행 slides and the
   const catalogue = require(path.join(ROOT, 'apps/web/lib/report-slides.cjs'));
   assert.deepEqual([...catalogue.DEFAULT_ORDER], ['cover', 'overview', 'keyVisual', 'space', 'stage', 'booth', 'direction', 'prep', 'prepSetup',
     'timetable', 'arrival', 'program', 'awards', 'data', 'review', 'back']);
-  const deck = catalogue.buildDefaultSlides({});
+  const deck = catalogue.buildTemplateSlides({});
   assert.deepEqual(catalogue.reviewTargets(deck).map((row) => row.label), ['행사 준비', '행사 준비', '타임테이블', '행사장 도착 및 등록', '프로그램', '시상식']);
-  assert.match(slideComponent, /reviewTargets\(slides\)/u);
+  assert.match(slideLayout, /reviewTargets\(slides\)/u);
 });
 

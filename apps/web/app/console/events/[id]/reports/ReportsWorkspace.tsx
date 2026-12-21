@@ -36,7 +36,8 @@ import { cancellationNeedsReview } from "../../../../../lib/cancellation-state.c
 import { abandonOperatorAttempt, acknowledgeOperatorReceipt, confirmsReportCommand, isOrganizationContextBlock } from "../../../../../lib/operator-context";
 import { forgetOperatorReceipt, manageOperatorReceipt } from "../../../../../lib/operator-receipts";
 import { useEventReceipts } from "../../../../../lib/use-event-receipts";
-import { DEFAULT_ORDER, DEFAULT_RATIO, EVIDENCE_KEYS, RATIOS, REPORT_BRAND_COLOR, buildDefaultSlides, imageRef, type ReportSlide as SlideData } from "../../../../../lib/report-slides.cjs";
+import { DEFAULT_ORDER, DEFAULT_RATIO, EVIDENCE_KEYS, RATIOS, REPORT_BRAND_COLOR, imageRef, type ReportSlide as SlideData } from "../../../../../lib/report-slides.cjs";
+import { buildDefaultSlides, ensureElements } from "../../../../../lib/report-slide-layout.cjs";
 
 type ReportSnapshot = {
   event?: { name?: unknown; date?: unknown; start?: unknown; end?: unknown; venue?: unknown; client?: unknown };
@@ -74,8 +75,13 @@ type Report = {
 };
 
 // The deck a report shows: stored slides, else the default deck from its frozen snapshot.
+// 2026-12-21 owner: 보고서 전체 자유 편집 — slides saved with fixed slots get their elements
+// here (lazy migration); the first edit saves them.
 function reportDeck(report: Report, eventName: string): SlideData[] {
-  return report.slides?.length ? report.slides : buildDefaultSlides(report.snapshot, { createdAt: report.createdAt, eventName });
+  const ratio = RATIOS.includes(report.ratio) ? report.ratio : DEFAULT_RATIO;
+  return report.slides?.length
+    ? ensureElements(report.slides, report.snapshot, { ratio })
+    : buildDefaultSlides(report.snapshot, { createdAt: report.createdAt, eventName, ratio });
 }
 
 const REPORT_SOURCE_LABELS = {
@@ -1200,6 +1206,8 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
                     evidence={state.evidence}
                     readOnly={detail.status === "PUBLISHED" || !inlineEdit || editReport?.id !== detail.id}
                     disabled={busy || writeLocked}
+                    createdAt={detail.createdAt}
+                    eventName={state.eventName}
                     onSlides={(slides) => setSlideDraft({ id: detail.id, slides, ratio: slideDraft?.id === detail.id ? slideDraft.ratio : detail.ratio })}
                     onRatio={(ratio) => setSlideDraft({ id: detail.id, ratio, slides: slideDraft?.id === detail.id ? slideDraft.slides : reportDeck(detail, state.eventName) })}
                   />
@@ -1627,7 +1635,8 @@ function ReportEditor({
   const versionChanged = Boolean(initial && latest && (latest.version !== initial.version || latest.status !== initial.status));
   const needsReview = Boolean(initial && (!latest || versionChanged || failure?.field === "expectedVersion"));
   const attendanceNeedsReview = !initial && needsAttendanceReview(reviewedAttendance, attendance, failure);
-  const latestDeck = latest ? (latest.slides?.length ? latest.slides : baseDeck) : null;
+  // A newer save by someone else may still hold fixed slots: compare it as elements, like baseDeck.
+  const latestDeck = latest ? (latest.slides?.length ? ensureElements(latest.slides, latest.snapshot, { ratio: RATIOS.includes(latest.ratio) ? latest.ratio : DEFAULT_RATIO }) : baseDeck) : null;
   const changedFields = initial && latest && versionChanged ? [
     { label: "보고서 제목", base: initial.title, server: latest.title, mine: title, useServer: () => setTitle(latest.title) },
     {

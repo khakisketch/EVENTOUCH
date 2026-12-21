@@ -318,7 +318,8 @@ test('unified-frame: frozen reports render their own snapshot, never live data',
   assert.match(reports, /capturedLabel/, 'snapshot stamps render compactly');
   assert.match(reports, /집계 기준/, 'captured time reads as the basis, apart from share stamps');
   assert.match(reports, /reportDeck\(/, 'the deck is built from the frozen report snapshot');
-  const slideView = read('app/console/events/[id]/reports/ReportSlide.tsx');
+  // 2026-12-21 owner: 보고서 전체 자유 편집 — the figures are written into default elements by the layout module.
+  const slideView = fs.readFileSync(path.join(__dirname, '../apps/web/lib/report-slide-layout.cjs'), 'utf8');
   assert.match(slideView, /dataSlideFigures\(snapshot\)/, 'frozen counts come from the saved snapshot; a missing value reads "-", never an invented zero');
   assert.match(read('app/console/events/[id]/reports/use-slide-images.ts'), /\/files\/\$\{encodeURIComponent\(/, 'frozen photos reuse the existing file route');
   assert.match(reports, /조회 기준 시각/, 'live analysis stamps its own basis');
