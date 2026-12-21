@@ -1755,8 +1755,8 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
             )}
             {stampMode !== "SELF" && booths.length ? (
               <p className={styles.hint}>
-                스태프 확인 방식입니다. 운영자는 체크In/Out 펄스 화면에서 참가자 티켓을 확인해 부스 인증을 처리합니다.
-                <ProductLink variant="ghost" href={`/console/events/${encodeURIComponent(eventId)}/operations`}>체크In/Out 펄스에서 처리</ProductLink>
+                스태프 확인 방식입니다. 운영자는 입장·퇴장 현황 화면에서 참가자 티켓을 확인해 부스 인증을 처리합니다.
+                <ProductLink variant="ghost" href={`/console/events/${encodeURIComponent(eventId)}/operations`}>입장·퇴장 현황에서 처리</ProductLink>
               </p>
             ) : null}
           </ConsoleSection>

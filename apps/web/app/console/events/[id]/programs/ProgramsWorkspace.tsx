@@ -416,7 +416,7 @@ class CommandFailure extends Error {
   }
 }
 
-// v1.2 (owner, 2026-12-17): the participation programs are the proposal's menu rows 럭키드로우 · 투표/설문 · 퀴즈(주관식) · Q&A · 만족도 평가 ·
+// v1.2 (owner, 2026-12-17): the participation programs are the proposal's menu rows 럭키드로우 · 투표/설문 · 퀴즈 · Q&A · 만족도 평가 ·
 // 포토 이벤트 · 행사 게시판, each at `/programs/{kind}`. They are this one work screen filtered to a kind (list, review, template chooser
 // and empty state), with the same commands and receipts. Without a kind (`/programs`) it is the list of every kind, kept for the links
 // that name a program or a review (알림·개요).
@@ -794,7 +794,7 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
     if (!handoff) return;
     handoffAppliedRef.current = eventId;
     // 현장 모드 is parked (2026-12-01): every handoff returns to the event overview, named like its menu item.
-    const returnTo = { label: "참가자 현황으로", href: `/console/events/${encodeURIComponent(eventId)}` };
+    const returnTo = { label: "행사 홈으로", href: `/console/events/${encodeURIComponent(eventId)}` };
     ["review", "module", "status", "from"].forEach(key => url.searchParams.delete(key));
     window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
     if (handoff.kind === "invalid") {

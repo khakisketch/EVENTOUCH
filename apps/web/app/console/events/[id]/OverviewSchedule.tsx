@@ -118,7 +118,7 @@ export default function OverviewSchedule({ programs, eventDate, eventStart, even
     >
       <div id={bodyId} className={styles.body} ref={rootRef}>
         {!days.length ? (
-          <p className={styles.empty}>등록된 프로그램이 없습니다. <Link href={contentHref}>일정 추가</Link></p>
+          <p className={styles.empty}>등록된 일정이 없습니다. <Link href={contentHref}>타임테이블에서 일정 추가</Link></p>
         ) : timetable ? (
           <OverviewTimeline programs={programs} eventDate={eventDate} eventStart={eventStart} eventEnd={eventEnd} now={now} bars />
         ) : (
@@ -155,7 +155,8 @@ export default function OverviewSchedule({ programs, eventDate, eventStart, even
                       <strong>{program.title}</strong>
                       {[program.place, left].filter(Boolean).length ? <small>{[program.place, left].filter(Boolean).join(" · ")}</small> : null}
                     </span>
-                    {status === "current" ? <span className={styles.state}>진행 중</span> : program === next ? <span className={styles.state} data-quiet="">다음</span> : null}
+                    {/* 2026-12-21 (codex 시안): every row says where it stands in plain words: 완료 · 진행 중 · 예정 (다음 일정은 「다음」). */}
+                    {status === "current" ? <span className={styles.state}>진행 중</span> : status === "done" ? <span className={styles.state} data-quiet="">완료</span> : program === next ? <span className={styles.state} data-quiet="">다음</span> : <span className={styles.state} data-quiet="">예정</span>}
                   </li>
                 );
               })}

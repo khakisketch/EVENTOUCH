@@ -1,7 +1,7 @@
 'use strict';
 
 // L3a (2026-12-08, 콘솔 용어·설정 정합): the console names screens by the menu names it really has
-// (v1.2, 2026-12-17: the names are now the proposal's menu rows, read from the menu module: 체크In/Out 펄스, 라이브 이벤트 rows, 부스 이용 인증형, 참가자 현황), 네임택 is 명찰, and the 행사 설정 gaps (B6, C-19, C-11) hold.
+// (v1.2, 2026-12-17: the names are now the proposal's menu rows, read from the menu module: 입장·퇴장 현황, 라이브 이벤트 rows, 부스 이용 인증형, 참가자 현황), 네임택 is 명찰, and the 행사 설정 gaps (B6, C-19, C-11) hold.
 // Addresses, commands and permissions are untouched; this only fixes wording and the two small states.
 
 const { test } = require('node:test');
@@ -14,7 +14,7 @@ const app = (rel) => fs.readFileSync(path.join(root, 'apps/web/app', rel), 'utf8
 const nav = require('../apps/web/app/console/console-navigation.ts');
 const EVENT = 'console/events/[id]/';
 
-test('B1: 현장 관리 is gone from the console screens it named; 체크In/Out 펄스 and the menu rows replace it', () => {
+test('B1: 현장 관리 is gone from the console screens it named; 입장·퇴장 현황 and the menu rows replace it', () => {
   for (const file of [
     EVENT + 'EventOverview.tsx', EVENT + 'settings/SettingsWorkspace.tsx', EVENT + 'participants/ParticipantList.tsx',
     EVENT + 'participants/OnsiteEntry.tsx', EVENT + 'operations/EntryHome.tsx', EVENT + 'operations/OperationsWorkspace.tsx', 'console/team/TeamWorkspace.tsx',
@@ -22,9 +22,9 @@ test('B1: 현장 관리 is gone from the console screens it named; 체크In/Out 
     const source = app(file).split('\n').filter((line) => !/^\s*(\/\/|\*|\/\*)/u.test(line)).join('\n');
     assert.doesNotMatch(source, /현장 관리/u, `${file} no longer shows 현장 관리`);
   }
-  // v1.2 (2026-12-17): 접수·입장 is the menu row 체크In/Out 펄스; 행사 운영 › 부스 is 모바일 인터렉션 › 부스 이용 인증형 · 스탭 인증형.
+  // v1.2 (2026-12-17): 접수·입장 is the menu row 입장·퇴장 현황; 행사 운영 › 부스 is 모바일 인터렉션 › 부스 이용 인증형 · 스탭 인증형.
   const desk = nav.railLabel('operations');
-  assert.equal(desk, '체크In/Out 펄스');
+  assert.equal(desk, '입장·퇴장 현황');
   assert.match(app(EVENT + 'EventOverview.tsx'), new RegExp(`>${desk} 열기</Link>`, 'u'));
   assert.match(app(EVENT + 'settings/SettingsWorkspace.tsx'), new RegExp(`부스 인증은 모바일 인터렉션의 ${nav.railLabel('booths')}·${nav.railLabel('boothsStaff')}에서 설정해요`, 'u'));
   assert.match(app('console/team/TeamWorkspace.tsx'), new RegExp(`행사별 ${desk} 설정에서 지정합니다`, 'u'));
@@ -91,7 +91,8 @@ test('C-03/E-12/E-23: the help page names the real menu and its footer links rea
   assert.doesNotMatch(help, /현장 관리|안내 내용|화면 디자인/u);
   // v1.2 (2026-12-17): the help page names the proposal's groups and rows.
   assert.match(help, /<strong>라이브 이벤트\.<\/strong>/u);
-  assert.match(help, /&ldquo;참가자 관리&rdquo;에서 &ldquo;체크In\/Out 펄스&rdquo;를 씁니다/u);
+  // 2026-12-21 owner: 메뉴를 codex 시안 8개로 — the help page names the rail item 참가자·출입.
+  assert.match(help, /&ldquo;참가자·출입&rdquo;에서 &ldquo;입장·퇴장 현황&rdquo;를 씁니다/u);
   assert.match(help, /&ldquo;럭키드로우&rdquo; 위쪽의 &ldquo;경품 지급&rdquo;/u);
   const css = app('ui/document-page.module.css');
   assert.match(css, /\.foot a \{\s*display: inline-flex;\s*min-height: var\(--control-min-size\);\s*align-items: center;/u);

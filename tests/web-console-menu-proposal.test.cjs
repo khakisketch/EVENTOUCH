@@ -17,19 +17,21 @@ const read = (rel) => fs.readFileSync(path.join(consoleDir, rel), 'utf8');
 const nav = require('../apps/web/app/console/console-navigation.ts');
 const shell = read('ConsoleShell.tsx');
 
+// 2026-12-21 owner: 메뉴를 codex 시안 8개로 — the rail is 8 flat sections in the mockup's order (행사 홈 … 사진 보고서, then 행사 설정); their pages are
+// the tab row. This reverses the 2026-12-17 "proposal p21, 7 groups" rule; the page labels below are the tab words (퀴즈, 입장·퇴장 현황, 현장 등록 …).
 const PROPOSAL = [
-  ['대시보드', ['참가자 현황']],
-  ['참가자 관리', ['참가자 리스트', '참가자 등록(현장 등록)', '체크In/Out 펄스']],
-  // 2026-12-21 owner: 라이브 진행 화면 추가 — 「라이브 이벤트」 맨 위 줄.
-  ['라이브 이벤트', ['라이브 진행', '럭키드로우', '투표/설문', '퀴즈(주관식)', 'Q&A', '만족도 평가', '대형 화면 현황']],
-  ['알림 메시지', ['안내 문자 관리', '문자(알림톡) 발송', '문자 발송 대기 목록']],
-  ['모바일 인터렉션', ['부스 이용 인증형', '스탭 인증형', '포토 이벤트']],
-  ['행사 설정', ['기본 설정', '참가자 양식 설정', '공지사항', '타임테이블', '행사장 정보', '행사 게시판', '행사 페이지']],
-  ['리포트', ['현장 사진 관리', '결과 보고서']],
+  ['행사 홈', ['행사 홈']],
+  ['참가자·출입', ['참가자 리스트', '현장 등록', '입장·퇴장 현황']],
+  ['문자·알림톡', ['문자(알림톡) 발송', '안내 문자 관리', '문자 발송 대기 목록']],
+  ['라이브 이벤트', ['라이브 진행', '럭키드로우', '투표/설문', '퀴즈', 'Q&A', '만족도 평가', '대형 화면 현황']],
+  ['부스·포토', ['부스 이용 인증형', '스탭 인증형', '포토 이벤트']],
+  ['행사 안내 페이지', ['행사 페이지', '공지사항', '타임테이블', '행사장 정보', '행사 게시판']],
+  ['사진 보고서', ['현장 사진 관리', '결과 보고서']],
+  ['행사 설정', ['기본 설정', '참가자 양식 설정']],
 ];
 const ROUTES = {
-  '참가자 현황': '', '참가자 리스트': '/participants', '참가자 등록(현장 등록)': '/participants/register', '체크In/Out 펄스': '/operations',
-  '라이브 진행': '/run', '럭키드로우': '/programs/draw', '투표/설문': '/programs/poll', '퀴즈(주관식)': '/programs/quiz', 'Q&A': '/programs/qa', '만족도 평가': '/programs/survey',
+  '행사 홈': '', '참가자 리스트': '/participants', '현장 등록': '/participants/register', '입장·퇴장 현황': '/operations',
+  '라이브 진행': '/run', '럭키드로우': '/programs/draw', '투표/설문': '/programs/poll', '퀴즈': '/programs/quiz', 'Q&A': '/programs/qa', '만족도 평가': '/programs/survey',
   '안내 문자 관리': '/messages/templates', '문자(알림톡) 발송': '/messages', '문자 발송 대기 목록': '/messages/scheduled',
   '부스 이용 인증형': '/booths', '스탭 인증형': '/booths/staff', '포토 이벤트': '/programs/photo',
   '기본 설정': '/settings', '참가자 양식 설정': '/form', '공지사항': '/content', '타임테이블': '/content/program', '행사장 정보': '/content/venue', '행사 게시판': '/programs/board', '행사 페이지': '/page',
@@ -40,7 +42,7 @@ const ALL_FEATURES = ['poll', 'quiz', 'qa', 'draw', 'survey', 'stamp', 'photo', 
 
 test('the event menu is the proposal\'s seven groups and rows, names verbatim, in the proposal\'s order', () => {
   assert.deepEqual(nav.EVENT_MENU_GROUPS.map((group) => [group.label, group.items.map(nav.railLabel)]), PROPOSAL);
-  assert.equal(nav.EVENT_MENU_GROUPS.length, 7);
+  assert.equal(nav.EVENT_MENU_GROUPS.length, 8);
   // 2026-12-21 owner: 라이브 진행 화면 추가 (25 → 26 rows).
   assert.equal(nav.EVENT_RAIL_PAGE_IDS.length, 26);
   assert.equal(new Set(nav.EVENT_RAIL_PAGE_IDS).size, 26, 'no row twice');
@@ -122,8 +124,8 @@ test('현장 모드 is on no menu and in no search result, but its route and cod
 test('the old names still find the new rows, and hidden screens stay searchable from the row that holds them', () => {
   const rows = (query) => nav.EVENT_RAIL_PAGE_IDS.filter((id) => nav.matchesEventMenu(id, query)).map(nav.railLabel);
   const expected = [
-    ['개요', '참가자 현황'], ['접수·입장', '체크In/Out 펄스'], ['럭키드로우', '럭키드로우'], ['경품', '럭키드로우'], ['투표', '투표/설문'],
-    ['퀴즈', '퀴즈(주관식)'], ['설문', '만족도 평가'], ['사진', '포토 이벤트'], ['게시판', '행사 게시판'], ['템플릿', '안내 문자 관리'],
+    ['개요', '행사 홈'], ['접수·입장', '입장·퇴장 현황'], ['럭키드로우', '럭키드로우'], ['경품', '럭키드로우'], ['투표', '투표/설문'],
+    ['퀴즈', '퀴즈'], ['설문', '만족도 평가'], ['사진', '포토 이벤트'], ['게시판', '행사 게시판'], ['템플릿', '안내 문자 관리'],
     ['자동 안내', '안내 문자 관리'], ['신청 양식', '참가자 양식 설정'], ['일정', '타임테이블'], ['장소', '행사장 정보'], ['공지', '공지사항'],
     ['스탬프', '부스 이용 인증형'], ['스탬프', '스탭 인증형'], ['행사 페이지', '행사 페이지'],
   ];
@@ -145,7 +147,7 @@ test('visibility: the feature rows are always in the menu (owner, v1.2 step 5); 
   assert.equal(labels({ features: [], canManageEvidencePhotos: true }).length, 25, 'with every feature off all rows but 대형 화면 현황 are still there (라이브 진행 stays: it explains the screen feature itself)');
   assert.ok(labels({ features: ['screen'], canManageEvidencePhotos: true }).includes('대형 화면 현황'), '대형 화면 현황 is shown while the screen feature is on');
   assert.equal(labels({ features: [], canManageEvidencePhotos: true }).includes('대형 화면 현황'), false, '... and hidden while it is off');
-  for (const name of ['럭키드로우', '투표/설문', '퀴즈(주관식)', 'Q&A', '만족도 평가', '포토 이벤트', '행사 게시판', '부스 이용 인증형', '스탭 인증형', '행사장 정보']) {
+  for (const name of ['럭키드로우', '투표/설문', '퀴즈', 'Q&A', '만족도 평가', '포토 이벤트', '행사 게시판', '부스 이용 인증형', '스탭 인증형', '행사장 정보']) {
     assert.ok(labels({ features: [], canManageEvidencePhotos: true }).includes(name), `${name} stays in the menu while its feature is off`);
   }
   assert.equal(nav.isMenuPageVisible('rewards', { features: ['draw'], canManageEvidencePhotos: true }), false);
@@ -203,9 +205,16 @@ test('old addresses that picked a tab by #hash move to the new address', () => {
 
 test('the sidebar and the phone menu draw the groups of the menu module with one icon set', () => {
   assert.match(shell, /EVENT_MENU_GROUPS/u);
-  assert.match(shell, /data-menu-group/u);
-  assert.match(shell, /nav-section-label/u);
+  // 2026-12-21 owner: 메뉴를 codex 시안 8개로 — the rail draws 8 flat sections (no group headings), each opens its first visible page;
+  // the pages of the section are the tab row (SectionTabs) at the top of every page of it.
+  assert.match(shell, /data-menu-section/u);
+  assert.doesNotMatch(shell, /nav-section-label/u, 'no group headings on the rail');
+  assert.match(shell, /SECTION_ICONS/u);
+  assert.match(shell, /<SectionTabs /u);
   assert.match(shell, /console-menu-hub-group/u);
+  const sections = nav.EVENT_MENU_GROUPS.map((group) => group.label);
+  assert.deepEqual(sections, ['행사 홈', '참가자·출입', '문자·알림톡', '라이브 이벤트', '부스·포토', '행사 안내 페이지', '사진 보고서', '행사 설정']);
+  for (const group of nav.EVENT_MENU_GROUPS) assert.match(read('menu-icons.tsx'), new RegExp(`\\b${group.id}: icon\\(`, 'u'), `${group.id} section has an icon`);
   assert.doesNotMatch(shell, /RAIL_ICONS/u);
   const icons = read('menu-icons.tsx');
   for (const pageId of nav.EVENT_RAIL_PAGE_IDS) assert.match(icons, new RegExp(`\\b${pageId}\\b`, 'u'), `${pageId} has an icon`);

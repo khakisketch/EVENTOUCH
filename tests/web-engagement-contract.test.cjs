@@ -117,7 +117,7 @@ test('web-console-shell-links-programs-between-operations-and-settings', () => {
   // The rail renders the menu groups with registry labels and hrefs, not
   // literal duplicate routes; badges and feature gates stay in the shell.
   // v1.2 (2026-12-17): the rail lists the proposal's seven groups (EVENT_MENU_GROUPS). 참여 프로그램 is no row: each program kind is its own
-  // row (럭키드로우, 투표/설문, 퀴즈(주관식), Q&A, 만족도 평가, 포토 이벤트, 행사 게시판) with a thin `/programs/{kind}` route, and 참여 프로그램 전체 keeps `/programs`.
+  // row (럭키드로우, 투표/설문, 퀴즈, Q&A, 만족도 평가, 포토 이벤트, 행사 게시판) with a thin `/programs/{kind}` route, and 참여 프로그램 전체 keeps `/programs`.
   assert.match(shell, /EVENT_MENU_GROUPS\.flatMap\(\(group\) => group\.items\)\.filter\(\(id\) => isPageVisible\(id\)/);
   assert.match(shell, /railLabel\(pageId\)/);
   assert.match(shell, /pageHref\(pageId\)/);
@@ -129,7 +129,7 @@ test('web-console-shell-links-programs-between-operations-and-settings', () => {
   // Menu order is the proposal's: 대시보드, 참가자 관리, 라이브 이벤트 (the program rows), 알림 메시지, 모바일 인터렉션, 행사 설정, 리포트; the oracle test pins every row.
   assert.doesNotMatch(navigation, /EVENT_PINNED_PAGE_IDS/);
   const nav = require('../apps/web/app/console/console-navigation.ts');
-  assert.deepEqual(nav.EVENT_MENU_GROUPS.map((group) => group.id), ['dashboard', 'participants', 'live', 'messages', 'interaction', 'settings', 'report']);
+  assert.deepEqual(nav.EVENT_MENU_GROUPS.map((group) => group.id), ['home', 'participants', 'messages', 'live', 'booths', 'guide', 'report', 'settings']); // 2026-12-21 owner: 메뉴를 codex 시안 8개로;
   // The all-kinds programs screen keeps its own route but sits on no row.
   assert.equal(nav.EVENT_RAIL_PAGE_IDS.includes('programs'), false);
   assert.equal(nav.consolePageHref('programs', 'e1'), '/console/events/e1/programs');

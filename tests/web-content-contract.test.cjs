@@ -150,6 +150,7 @@ test('web-console-shell-groups-content-before-field-programs-and-settings', () =
   assert.match(navigation, /content: "content",/);
   assert.match(navigation, /contentProgram: "content\/program",/);
   assert.match(navigation, /contentVenue: "content\/venue",/);
-  // Menu order: 행사 설정 (기본 설정, 참가자 양식 설정, then the content rows) sits before 리포트 (the oracle test pins the full order).
-  assert.match(navigation, /items: \["settings", "form", "content", "contentProgram", "contentVenue", "programsBoard", "attendeePage"\]/);
+  // 2026-12-21 owner: 메뉴를 codex 시안 8개로 — the content rows are the tabs of 행사 안내 페이지; 행사 설정 keeps 기본 설정 and 참가자 양식 설정 (the oracle test pins the full order).
+  assert.match(navigation, /items: \["attendeePage", "content", "contentProgram", "contentVenue", "programsBoard"\]/);
+  assert.match(navigation, /items: \["settings", "form"\]/);
 });

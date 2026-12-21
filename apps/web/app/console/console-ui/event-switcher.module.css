@@ -356,3 +356,29 @@
     flex: none;
   }
 }
+
+/* "bar" (2026-12-21, codex mockup): the event name in the console top bar. A light, borderless control that opens the same list under it. */
+.root[data-variant="bar"] {
+  display: inline-block;
+  max-width: 100%;
+}
+
+.root[data-variant="bar"] .trigger {
+  width: auto;
+  max-width: 100%;
+  min-height: 44px;
+  padding: 0 var(--s2) 0 var(--s3);
+  border-radius: var(--r-ctl);
+  font-weight: var(--fw-strong);
+}
+
+.root[data-variant="bar"] .trigger:hover {
+  background: var(--nav-hover);
+}
+
+.root[data-variant="bar"] .chevron {
+  width: 9px;
+  height: 9px;
+  margin-right: var(--s1);
+  border-width: 0 2.5px 2.5px 0;
+}

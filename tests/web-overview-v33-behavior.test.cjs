@@ -162,7 +162,7 @@ test('schedule: at most four date chips and a note with a link for the other day
 
 test('schedule: with no programs the empty hint and the add link stay, and there is no 시간표 button', () => {
   const html = renderSchedule([], at('2026-12-02', '09:00'), '2026-12-02');
-  assert.match(html, /등록된 프로그램이 없습니다\. <a [^>]*href="\/console\/events\/e1\/content"[^>]*>일정 추가<\/a>/);
+  assert.match(html, /등록된 일정이 없습니다\. <a [^>]*href="\/console\/events\/e1\/content"[^>]*>타임테이블에서 일정 추가<\/a>/);
   assert.doesNotMatch(html, /tableButton|class="chip"/);
 });
 

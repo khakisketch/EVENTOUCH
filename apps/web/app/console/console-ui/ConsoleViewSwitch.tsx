@@ -105,7 +105,7 @@ export function FormViewSwitch({ eventId, current, inert }: { eventId: string; c
 /** 참가자 현황 (v1.2): 현황 | 기간 분석. 기간 분석 has no row in the proposal's sidebar, so it is the dashboard's second tab. */
 export function OverviewViewSwitch({ eventId, current, inert }: { eventId: string; current: "overview" | "analysis"; inert?: boolean }) {
   return (
-    <ConsoleViewSwitch eventId={eventId} current={current} ariaLabel="참가자 현황 화면" inert={inert} hideOnPhone={current === "overview"}
+    <ConsoleViewSwitch eventId={eventId} current={current} ariaLabel="행사 홈 화면" inert={inert} hideOnPhone={current === "overview"}
       items={[{ pageId: "overview", label: "현황" }, { pageId: "analysis", label: "기간 분석" }]} />
   );
 }

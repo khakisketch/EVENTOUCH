@@ -90,7 +90,7 @@ test('navigation exposes rail order, root ids and existing routes', () => {
   assert.match(nav, /export const EVENT_PAGE_IDS: readonly ConsolePageId\[\] = EVENT_RAIL_PAGE_IDS;/u, 'the rail list owns the order');
   assert.match(nav, /export const EVENT_RAIL_PAGE_IDS: readonly ConsolePageId\[\] = EVENT_MENU_GROUPS\.flatMap\(\(group\) => group\.items\);/u, 'the rows are the groups flattened');
   assert.doesNotMatch(nav, /EVENT_PINNED_PAGE_IDS/u, 'no pinned page any more');
-  assert.equal(menu.EVENT_MENU_GROUPS.length, 7);
+  assert.equal(menu.EVENT_MENU_GROUPS.length, 8); // 2026-12-21 owner: 메뉴를 codex 시안 8개로
   assert.equal(menu.EVENT_RAIL_PAGE_IDS.length, 26); // 2026-12-21 owner: 라이브 진행 화면 추가
   assert.doesNotMatch(nav, /EVENT_HUBS|ConsoleHub|consoleHubForPage/u, 'the old hub groups are gone');
   // Pages that exist and resolve but have no menu row of their own: each lives under a row (railPageFor) or under none.

@@ -149,7 +149,7 @@ export default function ScreensStatusWorkspace({ eventId }: { eventId: string })
     return (
       <ConsolePage pageId="screensStatus" eventId={eventId}>
         <ConsoleStatePanel kind="failed" reason="forbidden" message="대형 화면 현황은 조직 소유자 또는 이 행사의 운영 멤버만 볼 수 있습니다."
-          actions={<ProductLink variant="secondary" href={`/console/events/${encodeURIComponent(eventId)}`}>참가자 현황으로</ProductLink>} />
+          actions={<ProductLink variant="secondary" href={`/console/events/${encodeURIComponent(eventId)}`}>행사 홈으로</ProductLink>} />
       </ConsolePage>
     );
   }

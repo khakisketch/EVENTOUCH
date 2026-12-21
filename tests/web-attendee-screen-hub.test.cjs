@@ -117,8 +117,9 @@ test('the attendee screens are menu rows of their own; 참여 프로그램 전�
   for (const pageId of ['content', 'contentProgram', 'contentVenue', 'attendeePage']) assert.ok(rows.includes(pageId), `${pageId} is a menu row`);
   assert.equal(rows.includes('programs'), false, 'the all-programs screen is not a menu row');
   assert.ok(nav.RAIL_HIDDEN_PAGE_IDS.includes('programs') && !nav.RAIL_HIDDEN_PAGE_IDS.includes('attendeePage'));
-  assert.equal(nav.menuGroupOf('attendeePage').id, 'settings');
-  assert.equal(nav.menuGroupOf('attendeePage').items.at(-1), 'attendeePage', '행사 페이지 is the last row of 행사 설정');
+  assert.equal(nav.menuGroupOf('attendeePage').id, 'guide'); // 2026-12-21 owner: 메뉴를 codex 시안 8개로 — 행사 페이지 opens 행사 안내 페이지;
+  // 2026-12-21 owner: 메뉴를 codex 시안 8개로 — 행사 페이지 opens the 행사 안내 페이지 section; 행사 게시판 closes it.
+  assert.equal(nav.menuGroupOf('attendeePage').items[0], 'attendeePage', '행사 페이지 is the first tab of 행사 안내 페이지');
   assert.equal(nav.EVENT_PINNED_PAGE_IDS, undefined, 'no pinned row any more (V3.3 V13)');
   // Rows light themselves; screens without a row light none (programs) or their parent (analysis).
   for (const pageId of ['content', 'contentProgram', 'contentVenue', 'attendeePage', 'settings', 'programs']) assert.equal(nav.railPageFor(pageId), pageId);

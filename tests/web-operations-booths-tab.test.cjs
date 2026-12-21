@@ -81,8 +81,8 @@ test('the 부스 routes render the one operations workspace in its booth view, w
   }
   // The pending-operation panel is drawn above both views, so a recovery is reachable wherever the operator is.
   assert.match(ops, /\{pendingOperation && !\(\(deskOpen && pendingOperation\.command === "desk\.save"\)[\s\S]*?\? operationRecovery\(\) : null\}/u);
-  // The staff-mode path stays: STAFF booths are worked on the reception screen (체크In/Out 펄스); the view says so and links to it.
-  assert.match(ops, /stampMode !== "SELF" && booths\.length \? \([\s\S]*?\/operations`\}>체크In\/Out 펄스에서 처리/u);
+  // The staff-mode path stays: STAFF booths are worked on the reception screen (입장·퇴장 현황); the view says so and links to it.
+  assert.match(ops, /stampMode !== "SELF" && booths\.length \? \([\s\S]*?\/operations`\}>입장·퇴장 현황에서 처리/u);
   const entry = read('events/[id]/operations/EntryHome.tsx');
   assert.match(entry, /const boothWork = snapshot\.staffBooths && snapshot\.canBooth;/u, 'H8: the reception screen still works a STAFF booth');
 });

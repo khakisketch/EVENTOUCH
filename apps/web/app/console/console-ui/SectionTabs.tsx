@@ -1,0 +1,33 @@
+"use client";
+
+/*
+ * SectionTabs (2026-12-21, owner: 메뉴를 codex 시안 8개로): the tab row at the top of every page of a rail section. The rail has 8
+ * items; the pages of an item are these tabs, so every page stays within two clicks (rail item, then tab). The row is a `nav`
+ * of plain links (the console draft guard still asks before an unsaved screen is left); the current tab is `aria-current="page"`.
+ * On a phone the row scrolls sideways inside itself (never the page) and every tab is at least 44px tall.
+ */
+import Link from "../../ui/ProductLink";
+import NavLinkPending from "../NavLinkPending";
+import styles from "./section-tabs.module.css";
+
+export type SectionTab = { pageId: string; label: string; href: string; badge?: React.ReactNode };
+
+export default function SectionTabs({ label, tabs, currentPageId }: { label: string; tabs: readonly SectionTab[]; currentPageId: string | undefined }) {
+  if (tabs.length < 2) return null;
+  return (
+    <nav className={styles.nav} aria-label={label} data-section-tabs="">
+      <ul className={styles.track}>
+        {tabs.map((tab) => {
+          const current = tab.pageId === currentPageId;
+          return (
+            <li key={tab.pageId}>
+              <Link href={tab.href} className={styles.tab} aria-current={current ? "page" : undefined} data-selected={current ? "true" : undefined}>
+                <span>{tab.label}</span>{tab.badge}<NavLinkPending />
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </nav>
+  );
+}

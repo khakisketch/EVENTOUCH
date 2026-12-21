@@ -2987,7 +2987,7 @@ export default function ParticipantList({ eventId, register = false }: { eventId
                   <section className={styles.sheetSection} aria-labelledby={`sheet-onsite-${selectedPerson.id}`}>
                     <div className={styles.sheetSectionHead}>
                       <h3 id={`sheet-onsite-${selectedPerson.id}`}>현장 기록</h3>
-                      <ProductLink variant="ghost" className={styles.sheetLink} href={closeHref(`/console/events/${encodeURIComponent(eventId)}/operations`)}>체크In/Out 펄스<ChevronRightIcon /></ProductLink>
+                      <ProductLink variant="ghost" className={styles.sheetLink} href={closeHref(`/console/events/${encodeURIComponent(eventId)}/operations`)}>입장·퇴장 현황<ChevronRightIcon /></ProductLink>
                     </div>
                     <p className={styles.sheetPresence}>{presenceSentence(selectedPerson)}</p>
                     {selectedPerson.status === "APPROVED" && (canMutateStatus || (canEditParticipant && !participantsLocked)) ? (

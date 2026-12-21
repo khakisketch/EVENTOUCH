@@ -26,8 +26,9 @@ test('top to bottom: logo row, 행사, the scrolling card and menu, the two new-
   ].map((part) => aside.indexOf(part, part === 'className="console-brand-row"' || part === 'className="console-rail-search"' ? 0 : aside.indexOf('id="console-rail-nav"')));
   assert.ok(order.every((at, index) => at > (index ? order[index - 1] : -1)), `order ${order}`);
   const branch = shell.slice(shell.indexOf('function renderEventBranch'), shell.indexOf('const organizationPermissionSummary'));
-  const parts = ['className="nav-event-card"', '<EventMenuSearch', 'id="rail-event-menu-results"'].map((part) => branch.indexOf(part));
-  assert.ok(parts.every((at, index) => at > (index ? parts[index - 1] : -1)), 'card, opened search, then the work groups');
+  // 2026-12-21 owner: no event card in the rail (it is the top bar's event name now): the opened search, then the 8 sections.
+  const parts = ['<EventMenuSearch', 'id="rail-event-menu-results"'].map((part) => branch.indexOf(part));
+  assert.ok(parts.every((at, index) => at > (index ? parts[index - 1] : -1)), 'opened search, then the sections');
 });
 
 test('the menu search opens from a magnifier on event screens only and Escape closes it back to the button', () => {

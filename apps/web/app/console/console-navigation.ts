@@ -2,8 +2,8 @@
  * Console page registry: metadata ONLY.
  *
  * This module maps every console menu destination to its route and holds the one
- * definition of the event menu (EVENT_MENU_GROUPS, v1.2: the proposal's p21 sidebar,
- * 7 groups and 24 rows). It is not a permission authority: the rail, the server reads
+ * definition of the event menu (EVENT_MENU_GROUPS, v1.3: the codex mockup's 8 sections, 2026-12-21;
+  each section shows its pages as a tab row). It is not a permission authority: the rail, the server reads
  * and the command authorization stay authoritative. The rail, the phone menu, the
  * view switches, the unit tests and the browser audits all read their names, order and
  * routes from here, so no one of them spells a menu label.
@@ -78,22 +78,22 @@ export const CONSOLE_PAGES: Record<ConsolePageId, ConsolePageMeta> = {
   events: { label: "행사", title: "행사", description: "관리 중인 행사를 확인하고 운영합니다.", scope: "organization", layout: "directory" },
   clients: { label: "고객사", title: "고객사", description: "행사를 의뢰한 고객사 정보를 관리합니다.", scope: "organization", layout: "workspace" },
   team: { label: "팀·권한", title: "팀·권한", description: "팀원과 행사별 운영 권한을 관리합니다.", scope: "organization", layout: "workspace" },
-  overview: { label: "참가자 현황", title: "참가자 현황", scope: "event", layout: "workspace" },
+  overview: { label: "행사 홈", title: "행사 홈", scope: "event", layout: "workspace" },
   participants: { label: "참가자 리스트", title: "참가자 리스트", description: "참가자를 확인하고 정보를 수정할 수 있습니다.", scope: "event", layout: "workspace" },
-  participantOnsite: { label: "참가자 등록(현장 등록)", title: "참가자 등록(현장 등록)", description: "현장에 온 참가자를 바로 등록합니다.", scope: "event", layout: "workspace" },
+  participantOnsite: { label: "현장 등록", title: "현장 등록", description: "현장에 온 참가자를 바로 등록합니다.", scope: "event", layout: "workspace" },
   participantRegistration: { label: "참가 접수", title: "참가 접수", scope: "event", layout: "workspace" },
   participantImport: { label: "명단 가져오기", title: "명단 가져오기", scope: "event", layout: "workspace" },
   messages: { label: "문자(알림톡) 발송", title: "문자(알림톡) 발송", description: "문자·알림톡을 작성하고 발송 및 예약 내역을 확인합니다.", scope: "event", layout: "workspace" },
   messageTemplates: { label: "안내 문자 관리", title: "안내 문자 관리", description: "참가자에게 보내는 안내 문구와 자동 안내를 관리합니다.", scope: "event", layout: "workspace" },
   messageScheduled: { label: "문자 발송 대기 목록", title: "문자 발송 대기 목록", description: "예약되어 발송을 기다리는 문자를 확인합니다.", scope: "event", layout: "workspace" },
   messageCompose: { label: "문자(알림톡) 발송", title: "메시지 작성", scope: "event", layout: "workspace" },
-  operations: { label: "체크In/Out 펄스", title: "체크In/Out 펄스", scope: "event", layout: "workspace" },
+  operations: { label: "입장·퇴장 현황", title: "입장·퇴장 현황", scope: "event", layout: "workspace" },
   live: { label: "현장 모드", title: "현장 모드", scope: "event", layout: "workspace" },
   liveRun: { label: "라이브 진행", title: "라이브 진행", description: "행사장 화면 연결을 한 번 고르고, 「다음」 버튼 하나로 퀴즈·추첨·투표·공지를 순서대로 진행합니다.", scope: "event", layout: "workspace" },
   programs: { label: "참여 프로그램", title: "참여 프로그램", description: "투표, 퀴즈, 추첨 등 참여 프로그램을 한 곳에서 보고 운영합니다.", scope: "event", layout: "workspace" },
   programsDraw: { label: "럭키드로우", title: "럭키드로우", description: "럭키드로우·룰렛·럭키번호를 만들고 무대에서 추첨합니다.", scope: "event", layout: "workspace" },
   programsPoll: { label: "투표/설문", title: "투표/설문", description: "투표와 설문을 만들고 결과를 확인합니다.", scope: "event", layout: "workspace" },
-  programsQuiz: { label: "퀴즈(주관식)", title: "퀴즈(주관식)", description: "퀴즈를 만들고 채점해 순위를 확인합니다.", scope: "event", layout: "workspace" },
+  programsQuiz: { label: "퀴즈", title: "퀴즈", description: "퀴즈를 만들고 채점해 순위를 확인합니다.", scope: "event", layout: "workspace" },
   programsQa: { label: "Q&A", title: "Q&A", description: "참가자 질문을 받아 승인하고 답변합니다.", scope: "event", layout: "workspace" },
   programsSurvey: { label: "만족도 평가", title: "만족도 평가", description: "만족도 설문을 만들고 응답을 확인합니다.", scope: "event", layout: "workspace" },
   programsPhoto: { label: "포토 이벤트", title: "포토 이벤트", description: "참가자가 올린 사진을 받아 승인합니다.", scope: "event", layout: "workspace" },
@@ -117,26 +117,27 @@ export const CONSOLE_PAGES: Record<ConsolePageId, ConsolePageMeta> = {
 
 export type EventMenuGroup = {
   id: string;
-  /** The group name, as the proposal's sidebar spells it (p21). */
+  /** The section name, as the codex mockup spells it (2026-12-21). */
   label: string;
   items: readonly ConsolePageId[];
 };
 
 /**
- * The event menu, v1.2 (owner, 2026-12-17): the proposal's p21 sidebar, 7 groups and its 23 rows, in its order and
- * with its words, plus one row at the end of 행사 설정 for the attendee home design (「행사 페이지」, `/page`).
- * The groups only hold names; a row is a console page (CONSOLE_PAGES) whose label is the row's name. This is
- * the one definition: the sidebar, the phone menu, the view switches, the tests and the audits read it, so nothing
- * else spells a menu label. A row lights for its own page and for the pages that live under it (railPageFor).
+ * The event menu, v1.3 (owner 2026-12-21: 메뉴를 codex 시안 8개로): 8 flat rail items in the mockup's order (행사 홈 · 참가자·출입 ·
+ * 문자·알림톡 · 라이브 이벤트 · 부스·포토 · 행사 안내 페이지 · 사진 보고서, then 행사 설정), no group headings. This reverses the
+ * 2026-12-17 "proposal p21, 7 groups" rule. Each item is a SECTION: its pages (`items`) show as a tab row at the top of every page
+ * of the section, and the rail item opens the section's first visible page. A page is the tab label; no route was removed or renamed.
+ * This is the one definition: the rail, the phone menu, the tab row, the tests and the audits read it, so nothing else spells a label.
  */
 export const EVENT_MENU_GROUPS: readonly EventMenuGroup[] = [
-  { id: "dashboard", label: "대시보드", items: ["overview"] },
-  { id: "participants", label: "참가자 관리", items: ["participants", "participantOnsite", "operations"] },
+  { id: "home", label: "행사 홈", items: ["overview"] },
+  { id: "participants", label: "참가자·출입", items: ["participants", "participantOnsite", "operations"] },
+  { id: "messages", label: "문자·알림톡", items: ["messages", "messageTemplates", "messageScheduled"] },
   { id: "live", label: "라이브 이벤트", items: ["liveRun", "programsDraw", "programsPoll", "programsQuiz", "programsQa", "programsSurvey", "screensStatus"] },
-  { id: "messages", label: "알림 메시지", items: ["messageTemplates", "messages", "messageScheduled"] },
-  { id: "interaction", label: "모바일 인터렉션", items: ["booths", "boothsStaff", "programsPhoto"] },
-  { id: "settings", label: "행사 설정", items: ["settings", "form", "content", "contentProgram", "contentVenue", "programsBoard", "attendeePage"] },
-  { id: "report", label: "리포트", items: ["photos", "reports"] },
+  { id: "booths", label: "부스·포토", items: ["booths", "boothsStaff", "programsPhoto"] },
+  { id: "guide", label: "행사 안내 페이지", items: ["attendeePage", "content", "contentProgram", "contentVenue", "programsBoard"] },
+  { id: "report", label: "사진 보고서", items: ["photos", "reports"] },
+  { id: "settings", label: "행사 설정", items: ["settings", "form"] },
 ];
 
 /** Every menu row in menu order, without its group. */
@@ -145,6 +146,16 @@ export const EVENT_RAIL_PAGE_IDS: readonly ConsolePageId[] = EVENT_MENU_GROUPS.f
 /** The group a menu row sits in. */
 export function menuGroupOf(pageId: ConsolePageId): EventMenuGroup | undefined {
   return EVENT_MENU_GROUPS.find((group) => group.items.includes(pageId));
+}
+
+/** The section a page belongs to, also for a page that only lives under a tab (경품 지급 → 라이브 이벤트): the tab that holds it decides. */
+export function sectionOf(pageId: ConsolePageId, context?: MenuVisibilityContext): EventMenuGroup | undefined {
+  return menuGroupOf(railPageFor(pageId, context));
+}
+
+/** The tabs of a section that are drawn: the pages whose permission and feature allow them. */
+export function visibleSectionPages(group: EventMenuGroup, context: MenuVisibilityContext): ConsolePageId[] {
+  return group.items.filter((pageId) => isMenuPageVisible(pageId, context));
 }
 
 /**
@@ -232,7 +243,7 @@ export function isMenuPageVisible(pageId: ConsolePageId, context: MenuVisibility
   return needed ? needed.some((feature) => context.features.includes(feature)) : true;
 }
 
-/** A group is drawn only while at least one of its rows is. */
+/** A section is drawn only while at least one of its tabs is. */
 export function visibleMenuGroups(context: MenuVisibilityContext): EventMenuGroup[] {
   return EVENT_MENU_GROUPS
     .map((group) => ({ ...group, items: group.items.filter((pageId) => isMenuPageVisible(pageId, context)) }))
@@ -257,7 +268,7 @@ export function railLabel(pageId: ConsolePageId): string {
 /**
  * A page whose row can be hidden by a feature that is off picks the first visible row of its list instead of its fixed parent:
  * 경품 지급 also serves stamp-goal and exit-scan rewards (server/operations.js), so with 추첨 off and 경품 on it hangs under the
- * booth rows (or, with 스탬프 off too, under 체크In/Out 펄스); 무대 진행 and 경품 지급 under 투표/설문 when only 투표 is on.
+ * booth rows (or, with 스탬프 off too, under 입장·퇴장 현황); 무대 진행 and 경품 지급 under 투표/설문 when only 투표 is on.
  */
 const PARENT_CANDIDATES: Partial<Record<ConsolePageId, readonly ConsolePageId[]>> = {
   rewards: ["programsDraw", "booths", "boothsStaff", "operations"],
@@ -295,7 +306,7 @@ export function eventSwitchPageFor(pageId: ConsolePageId): ConsolePageId {
 export const EVENT_PAGE_IDS: readonly ConsolePageId[] = EVENT_RAIL_PAGE_IDS;
 
 /**
- * Screens that draw no description line: the dashboard (its header reads the event instead), the 체크In/Out 펄스 desk
+ * Screens that draw no description line: the dashboard (its header reads the event instead), the 입장·퇴장 현황 desk
  * header, the "entered" screens (a back link and a title) and the parked 현장 모드.
  */
 // 참여 프로그램 전체(/programs) has no row of its own any more, so it keeps the compact first screen it had as a child of 행사 운영.
