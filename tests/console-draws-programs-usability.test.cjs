@@ -124,6 +124,7 @@ test("draw surface stays stable and programs add response grading and question-e
     "question.edit.approve",
     "question.edit.reject",
     "question.manage",
+    "quiz.bulk.save", // 2026-12-22: 퀴즈 여러 문제 한 번에 만들기
     "response.grade",
   ]);
   // Risky/side-effectful behavior reads exactly as before.
