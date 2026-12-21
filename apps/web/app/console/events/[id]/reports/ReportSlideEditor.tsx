@@ -3,14 +3,15 @@
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import ProductButton from "../../../../ui/ProductButton";
 import ConsoleConfirm from "../../../console-ui/ConsoleConfirm";
-import { UploadIcon } from "../../../console-ui/ConsoleIcons";
+import ConsoleDialog from "../../../console-ui/ConsoleDialog";
+import { PlusIcon, UploadIcon } from "../../../console-ui/ConsoleIcons";
 import { consoleFetch } from "../../../../../lib/console-api";
 import {
-  EVIDENCE_KEYS, FONT_SIZE, KINDS, MAX_ELEMENTS, MAX_SLIDES, PALETTE, RATIOS, snapshotEvidence,
+  EVIDENCE_KEYS, FONT_SIZE, KIND_IDS, KINDS, MAX_ELEMENTS, MAX_SLIDES, PALETTE, RATIOS, snapshotEvidence,
   type ElementStyle, type ReportElement, type ReportSlide as SlideData, type SlideImageRef,
 } from "../../../../../lib/report-slides.cjs";
 import {
-  addBlankSlide, addElement, clamp, commit, createHistory, duplicateElement, duplicateSlide, elementLabel, moveElement, moveSlide,
+  addBlankSlide, addElement, addTemplateSlide, clamp, commit, createHistory, duplicateElement, duplicateSlide, elementLabel, moveElement, moveSlide,
   redo, removeElement, removeSlide, reorderElement, resetSlideLayout, resizeElement, resizeRect, moveRect, setBackground, undo, updateElement,
   type Handle, type History,
 } from "../../../../../lib/report-slide-model.cjs";
@@ -108,6 +109,7 @@ export default function ReportSlideEditor({
   const [picker, setPicker] = useState<Picker>(null);
   const [deleting, setDeleting] = useState(false);
   const [resetting, setResetting] = useState(false);
+  const [adding, setAdding] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
@@ -199,6 +201,17 @@ export default function ReportSlideEditor({
     apply(result.slides);
     selectSlide(result.index);
     setNotice(`${result.index + 1}쪽에 빈 슬라이드를 추가했습니다.`);
+  }
+
+  // 2026-12-21 owner: 사진 보고서를 codex 시안대로 — 「+ 슬라이드 추가」는 빈 슬라이드와 틀 종류를 고르는 창을 연다.
+  function addTemplate(kind: string) {
+    setAdding(false);
+    if (kind === "blank") { addSlide(); return; }
+    const result = addTemplateSlide(slides, index, kind, snapshot, { ratio, createdAt, eventName });
+    if (result.index < 0) return;
+    apply(result.slides);
+    selectSlide(result.index);
+    setNotice(`${result.index + 1}쪽에 ${KINDS[kind]?.label ?? "슬라이드"} 슬라이드를 추가했습니다.`);
   }
 
   function copySlide() {
@@ -436,6 +449,7 @@ export default function ReportSlideEditor({
   const style: ElementStyle = selected?.style ?? {};
 
   return (
+    <>
     <div className={styles.editor} onKeyDown={onEditorKeyDown}>
       <div className={styles.toolbar} role="toolbar" aria-label="슬라이드 도구">
         <div className={styles.toolField}>
@@ -469,31 +483,35 @@ export default function ReportSlideEditor({
 
       <div className={styles.workbench}>
         <nav className={styles.rail} aria-label="슬라이드 목록">
-          {!readOnly ? (
-            <div className={styles.railActions} role="group" aria-label="슬라이드 관리">
-              <ProductButton type="button" variant="ghost" disabled={locked || slides.length >= MAX_SLIDES} onClick={addSlide}>슬라이드 추가</ProductButton>
-              <ProductButton type="button" variant="ghost" disabled={locked || slides.length >= MAX_SLIDES} onClick={copySlide}>복제</ProductButton>
-              <ProductButton type="button" variant="ghost" disabled={locked || index === 0} onClick={() => shiftSlide(-1)}>위로</ProductButton>
-              <ProductButton type="button" variant="ghost" disabled={locked || index === slides.length - 1} onClick={() => shiftSlide(1)}>아래로</ProductButton>
-              <ProductButton type="button" variant="destructive" disabled={locked || slides.length <= 1} onClick={() => setDeleting(true)}>삭제</ProductButton>
-            </div>
-          ) : null}
+          <p className={styles.railHead}>슬라이드 {slides.length}</p>
           <ol className={styles.thumbs}>
             {slides.map((item, i) => (
               <li key={item.id}>
                 <button type="button" className={styles.thumb} data-active={i === index ? "true" : undefined}
                   aria-label={`${i + 1}쪽(${KINDS[item.kind]?.label ?? "슬라이드"}) 보기`} aria-current={i === index ? "true" : undefined}
                   onClick={() => selectSlide(i)}>
+                  <span className={styles.thumbNo} aria-hidden="true">{i + 1}</span>
                   <span className={styles.thumbFrame} aria-hidden="true">
                     <SlideFrame ratio={ratio}>
                       <ReportSlide slide={item} pageNumber={i + 1} mode="view" imageUrls={urls} failedImages={failed} />
                     </SlideFrame>
                   </span>
-                  <span className={styles.thumbLabel}>{i + 1}. {KINDS[item.kind]?.label ?? "슬라이드"}</span>
+                  <span className={styles.thumbLabel}>{KINDS[item.kind]?.label ?? "슬라이드"}</span>
                 </button>
               </li>
             ))}
           </ol>
+          {!readOnly ? (
+            <div className={styles.railActions} role="group" aria-label="슬라이드 관리">
+              <ProductButton type="button" variant="ghost" icon={<PlusIcon />} className={styles.addSlide} disabled={locked || slides.length >= MAX_SLIDES} onClick={() => setAdding(true)}>슬라이드 추가</ProductButton>
+              <div className={styles.railTools}>
+                <ProductButton type="button" variant="ghost" disabled={locked || slides.length >= MAX_SLIDES} onClick={copySlide}>복제</ProductButton>
+                <ProductButton type="button" variant="ghost" disabled={locked || index === 0} onClick={() => shiftSlide(-1)}>위로</ProductButton>
+                <ProductButton type="button" variant="ghost" disabled={locked || index === slides.length - 1} onClick={() => shiftSlide(1)}>아래로</ProductButton>
+                <ProductButton type="button" variant="destructive" disabled={locked || slides.length <= 1} onClick={() => setDeleting(true)}>삭제</ProductButton>
+              </div>
+            </div>
+          ) : null}
         </nav>
 
         <section className={styles.stage} aria-label={`${index + 1}쪽 ${kindLabel}`}>
@@ -652,5 +670,23 @@ export default function ReportSlideEditor({
         ) : null}
       </div>
     </div>
+      {/* Outside the editor box: its container query would otherwise become the dialog's containing block. */}
+      {adding ? (
+        <ConsoleDialog title="슬라이드 추가" titleId="report-add-slide-title" presentation="modal" wide onClose={() => setAdding(false)}
+          description="빈 슬라이드나 틀을 고르면 지금 쪽 다음에 들어갑니다. 넣은 뒤 글과 사진을 고칩니다.">
+          <ul className={styles.kindGrid} aria-label="슬라이드 종류">
+            <li><button type="button" className={styles.kindCard} data-kind="blank" onClick={() => addTemplate("blank")}>
+              <span className={styles.kindName}>빈 슬라이드</span><span className={styles.help}>아무것도 없는 흰 쪽</span>
+            </button></li>
+            {KIND_IDS.map((kind) => (
+              <li key={kind}><button type="button" className={styles.kindCard} data-kind={kind} onClick={() => addTemplate(kind)}>
+                <span className={styles.kindName}>{KINDS[kind]?.label ?? kind}</span>
+                <span className={styles.help}>{KINDS[kind]?.section || "기본 틀"}</span>
+              </button></li>
+            ))}
+          </ul>
+        </ConsoleDialog>
+      ) : null}
+    </>
   );
 }

@@ -22,6 +22,7 @@ export function duplicateElement(slide: ReportSlide, id: string): { slide: Repor
 export function reorderElement(slide: ReportSlide, id: string, where: "front" | "back" | "forward" | "backward"): ReportSlide;
 export function setBackground(slide: ReportSlide, color: string): ReportSlide;
 export function addBlankSlide(slides: ReportSlide[], index: number): { slides: ReportSlide[]; index: number };
+export function addTemplateSlide(slides: ReportSlide[], index: number, kind: string, snapshot: unknown, options?: { ratio?: string; createdAt?: string; eventName?: string }): { slides: ReportSlide[]; index: number };
 export function duplicateSlide(slides: ReportSlide[], index: number): { slides: ReportSlide[]; index: number };
 export function moveSlide(slides: ReportSlide[], index: number, delta: number): { slides: ReportSlide[]; index: number };
 export function removeSlide(slides: ReportSlide[], index: number): { slides: ReportSlide[]; index: number };

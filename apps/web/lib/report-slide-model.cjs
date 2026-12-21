@@ -156,6 +156,14 @@ function addBlankSlide(slides, index) {
   return { slides: [...slides.slice(0, at), fresh, ...slides.slice(at)], index: at };
 }
 
+// 2026-12-21 owner: 슬라이드 추가 — a new slide of a template kind, arranged as the default deck would.
+function addTemplateSlide(slides, index, kind, snapshot, { ratio, createdAt = '', eventName = '' } = {}) {
+  if (slides.length >= catalogue.MAX_SLIDES) return { slides, index: -1 };
+  const at = clamp(index + 1, 0, slides.length);
+  const fresh = layout.buildDefaultSlide(kind, snapshot, { id: catalogue.newSlideId(), ratio, createdAt, eventName, slides });
+  return { slides: [...slides.slice(0, at), fresh, ...slides.slice(at)], index: at };
+}
+
 function duplicateSlide(slides, index) {
   const source = slides[index];
   if (!source || slides.length >= catalogue.MAX_SLIDES) return { slides, index: -1 };
@@ -227,6 +235,6 @@ module.exports = {
   MIN_SIZE, HANDLES, HISTORY_LIMIT,
   clamp, clampRect, moveRect, resizeRect, ordered, normalizeZ, updateElement, moveElement, resizeElement,
   nextElementId, addElement, removeElement, duplicateElement, reorderElement, setBackground,
-  addBlankSlide, duplicateSlide, moveSlide, removeSlide, resetSlideLayout,
+  addBlankSlide, addTemplateSlide, duplicateSlide, moveSlide, removeSlide, resetSlideLayout,
   createHistory, commit, undo, redo, elementLabel,
 };

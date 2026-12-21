@@ -28,10 +28,16 @@ export default function SlidesView({ eventId, reportId }: { eventId: string; rep
   const router = useRouter();
   const [state, setState] = useState<State>({ kind: "loading" });
   const [wantsPrint, setWantsPrint] = useState(false);
+  // 2026-12-21 owner: 사진 보고서를 codex 시안대로 — 「화면으로 열기」는 ?present=1로 한 장씩 전체 화면으로 넘겨 본다.
+  const [present, setPresent] = useState(false);
+  const [current, setCurrent] = useState(0);
+  const deckRef = useRef<HTMLElement>(null);
   const printed = useRef(false);
 
   useEffect(() => {
-    setWantsPrint(new URLSearchParams(window.location.search).get("print") === "1");
+    const query = new URLSearchParams(window.location.search);
+    setWantsPrint(query.get("print") === "1");
+    setPresent(query.get("present") === "1");
     let cancelled = false;
     (async () => {
       try {
@@ -82,17 +88,54 @@ export default function SlidesView({ eventId, reportId }: { eventId: string; rep
     return () => window.clearTimeout(timer);
   }, [wantsPrint, state, settled]);
 
+  const total = slides.length;
+
+  function leave() {
+    window.close();
+    window.setTimeout(() => router.push(`/console/events/${encodeURIComponent(eventId)}/reports`), 150);
+  }
+
+  // ←/→ (Space, PageUp/PageDown, Home/End) move between slides; Esc closes; F toggles full screen.
+  useEffect(() => {
+    if (state.kind !== "ready" || total === 0) return;
+    const go = (next: number) => {
+      const target = Math.max(0, Math.min(total - 1, next));
+      setCurrent(target);
+      if (!present) deckRef.current?.children[target]?.scrollIntoView({ behavior: "smooth", block: "center" });
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      const target = event.target as HTMLElement | null;
+      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT")) return;
+      if (event.key === "ArrowRight" || event.key === "PageDown" || (event.key === " " && present)) { event.preventDefault(); go(current + 1); }
+      else if (event.key === "ArrowLeft" || event.key === "PageUp") { event.preventDefault(); go(current - 1); }
+      else if (event.key === "Home") { event.preventDefault(); go(0); }
+      else if (event.key === "End") { event.preventDefault(); go(total - 1); }
+      else if (event.key === "Escape" && present) { event.preventDefault(); if (document.fullscreenElement) void document.exitFullscreen(); else leave(); }
+      else if ((event.key === "f" || event.key === "F") && present) {
+        event.preventDefault();
+        if (document.fullscreenElement) void document.exitFullscreen(); else void document.documentElement.requestFullscreen?.().catch(() => undefined);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state.kind, total, current, present]);
+
   const ratio = state.kind === "ready" ? state.report.ratio : DEFAULT_RATIO;
   const print = PRINT_SCALE[ratio] ?? PRINT_SCALE[DEFAULT_RATIO];
 
   return (
-    <div className={styles.page} style={{ "--print-w": print.w, "--print-h": print.h, "--print-s": print.s } as CSSProperties}>
+    <div className={styles.page} data-present={present ? "true" : undefined} style={{ "--print-w": print.w, "--print-h": print.h, "--print-s": print.s, "--aspect": ratio === "4:3" ? 4 / 3 : 16 / 9 } as CSSProperties}>
       <style>{`@page { size: ${PAGE_SIZE[ratio]}; margin: 0; } @media print { html, body { margin: 0 !important; background: #fff !important; } }`}</style>
       <div className={styles.bar}>
         <p className={styles.barTitle}>{state.kind === "ready" ? state.report.title : "결과 보고서"}</p>
         <div className={styles.barActions}>
-          <ProductButton type="button" variant="primary" disabled={state.kind !== "ready" || !settled} onClick={() => window.print()}>PDF로 저장</ProductButton>
-          <ProductButton type="button" variant="ghost" onClick={() => { window.close(); window.setTimeout(() => router.push(`/console/events/${encodeURIComponent(eventId)}/reports`), 150); }}>닫기</ProductButton>
+          {present && total > 0 ? <p className={styles.counter} aria-live="polite">{current + 1} / {total}장</p> : null}
+          {present ? <ProductButton type="button" variant="ghost" disabled={current === 0} onClick={() => setCurrent((value) => Math.max(0, value - 1))}>이전</ProductButton> : null}
+          {present ? <ProductButton type="button" variant="ghost" disabled={current >= total - 1} onClick={() => setCurrent((value) => Math.min(total - 1, value + 1))}>다음</ProductButton> : null}
+          <ProductButton type="button" variant={present ? "ghost" : "primary"} disabled={state.kind !== "ready" || !settled} onClick={() => window.print()}>PDF로 저장</ProductButton>
+          <ProductButton type="button" variant="ghost" onClick={leave}>닫기</ProductButton>
         </div>
       </div>
       {state.kind === "loading" ? <p className={styles.status} role="status">보고서를 불러오고 있습니다.</p> : null}
@@ -100,9 +143,10 @@ export default function SlidesView({ eventId, reportId }: { eventId: string; rep
       {state.kind === "ready" ? (
         <>
           {!settled ? <p className={styles.status} role="status">이미지를 불러오고 있습니다.</p> : null}
-          <main className={styles.deck} aria-label="슬라이드">
+          {present ? <p className={styles.keyHint}>← → 키로 넘기고, F로 전체 화면, Esc로 닫습니다.</p> : null}
+          <main className={styles.deck} aria-label="슬라이드" ref={deckRef}>
             {state.report.slides.map((slide, index) => (
-              <div key={slide.id} className={styles.sheet} data-slide={slide.kind}>
+              <div key={slide.id} className={styles.sheet} data-slide={slide.kind} data-current={index === current ? "true" : undefined}>
                 <SlideFrame ratio={state.report.ratio}>
                   <ReportSlide slide={slide} mode="view" pageNumber={index + 1} imageUrls={urls} failedImages={failed} />
                 </SlideFrame>
