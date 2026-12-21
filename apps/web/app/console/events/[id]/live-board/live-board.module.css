@@ -55,7 +55,7 @@
 
 /* ＋ 만들기: 종류 목록 */
 .createList { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); gap: var(--s2); margin: 0; padding: 0; list-style: none; }
-.createItem { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--s3); min-height: 64px; padding: var(--s2) var(--s3); border: 1px solid var(--line); border-radius: var(--radius); color: var(--ink); text-decoration: none; }
+.createItem { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; word-break: keep-all; overflow-wrap: break-word; gap: var(--s3); min-height: 64px; padding: var(--s2) var(--s3); border: 1px solid var(--line); border-radius: var(--radius); color: var(--ink); text-decoration: none; }
 .createItem:hover { border-color: var(--ink); }
 .createItem:focus-visible { outline: 3px solid var(--focus, var(--ink)); outline-offset: 2px; }
 
