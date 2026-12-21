@@ -16,11 +16,11 @@ const publishedPage = { pageExperience: { publishedAt: '2026-11-20T00:00:00Z', d
 
 test('design status follows the screen: never published, differs from published, published', () => {
   const never = attendeeScreenStatuses({}, { pageExperience: { publishedAt: null, draftVersion: 1 } });
-  assert.deepEqual([never[0].label, never[0].tone, never[0].pending], ['화면 디자인 · 게시 전 초안', 'wait', 1]);
+  assert.deepEqual([never[0].label, never[0].tone, never[0].pending], ['페이지 꾸미기 · 게시 전 초안', 'wait', 1]);
   const differs = attendeeScreenStatuses({}, { pageExperience: { publishedAt: 'x', draftVersion: 4, publishedVersion: 3 } });
-  assert.equal(differs[0].label, '화면 디자인 · 게시본과 다름');
+  assert.equal(differs[0].label, '페이지 꾸미기 · 게시본과 다름');
   const same = attendeeScreenStatuses({}, publishedPage);
-  assert.deepEqual([same[0].label, same[0].tone, same[0].pending], ['화면 디자인 · 게시됨', 'ok', 0]);
+  assert.deepEqual([same[0].label, same[0].tone, same[0].pending], ['페이지 꾸미기 · 게시됨', 'ok', 0]);
 });
 
 // Reopened 2026-11-24 (H1): a notice that was never published is saved work (임시 저장), and one
@@ -101,7 +101,7 @@ test('the three screens are plain rail pages that share one provider; the tab ro
   assert.match(hub, /import Link from "next\/link"/);
   // The popover names the screens as the rail does and links to each one's own route.
   // Reopened 2026-12-01 (메뉴 8개): the popover uses the switch's names (화면 디자인 / 안내 내용) and the menu's 참여 프로그램.
-  assert.match(hub, /\{ tab: "design", label: "화면 디자인", pageId: "attendeePage" \}/);
+  assert.match(hub, /\{ tab: "design", label: "페이지 꾸미기", pageId: "attendeePage" \}/);
   assert.match(hub, /\{ tab: "content", label: "안내 내용", pageId: "content" \}/);
   assert.match(hub, /\{ tab: "programs", label: "참여 프로그램", pageId: "programs" \}/);
   // v1.2: the 안내 내용 review link opens the menu row (공지사항 · 타임테이블 · 행사장 정보) that holds the waiting item.

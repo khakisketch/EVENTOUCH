@@ -25,7 +25,8 @@ const PROPOSAL = [
   ['문자·알림톡', ['문자(알림톡) 발송', '안내 문자 관리', '문자 발송 대기 목록']],
   ['라이브 이벤트', ['라이브 진행', '럭키드로우', '투표/설문', '퀴즈', 'Q&A', '만족도 평가', '대형 화면 현황']],
   ['부스·포토', ['부스 이용 인증형', '스탭 인증형', '포토 이벤트']],
-  ['행사 안내 페이지', ['행사 페이지', '공지사항', '타임테이블', '행사장 정보', '행사 게시판']],
+  // 2026-12-21 owner: 부스·포토/행사 안내 페이지를 codex 시안대로 — 탭 「행사 페이지」를 「페이지 꾸미기」로 부른다.
+  ['행사 안내 페이지', ['페이지 꾸미기', '공지사항', '타임테이블', '행사장 정보', '행사 게시판']],
   ['사진 보고서', ['현장 사진 관리', '결과 보고서']],
   ['행사 설정', ['기본 설정', '참가자 양식 설정']],
 ];
@@ -34,7 +35,7 @@ const ROUTES = {
   '라이브 진행': '/run', '럭키드로우': '/programs/draw', '투표/설문': '/programs/poll', '퀴즈': '/programs/quiz', 'Q&A': '/programs/qa', '만족도 평가': '/programs/survey',
   '안내 문자 관리': '/messages/templates', '문자(알림톡) 발송': '/messages', '문자 발송 대기 목록': '/messages/scheduled',
   '부스 이용 인증형': '/booths', '스탭 인증형': '/booths/staff', '포토 이벤트': '/programs/photo',
-  '기본 설정': '/settings', '참가자 양식 설정': '/form', '공지사항': '/content', '타임테이블': '/content/program', '행사장 정보': '/content/venue', '행사 게시판': '/programs/board', '행사 페이지': '/page',
+  '기본 설정': '/settings', '참가자 양식 설정': '/form', '공지사항': '/content', '타임테이블': '/content/program', '행사장 정보': '/content/venue', '행사 게시판': '/programs/board', '페이지 꾸미기': '/page',
   '현장 사진 관리': '/photos', '결과 보고서': '/reports', '대형 화면 현황': '/screens-status',
 };
 const base = '/console/events/e1';
@@ -127,7 +128,7 @@ test('the old names still find the new rows, and hidden screens stay searchable 
     ['개요', '행사 홈'], ['접수·입장', '입장·퇴장 현황'], ['럭키드로우', '럭키드로우'], ['경품', '럭키드로우'], ['투표', '투표/설문'],
     ['퀴즈', '퀴즈'], ['설문', '만족도 평가'], ['사진', '포토 이벤트'], ['게시판', '행사 게시판'], ['템플릿', '안내 문자 관리'],
     ['자동 안내', '안내 문자 관리'], ['신청 양식', '참가자 양식 설정'], ['일정', '타임테이블'], ['장소', '행사장 정보'], ['공지', '공지사항'],
-    ['스탬프', '부스 이용 인증형'], ['스탬프', '스탭 인증형'], ['행사 페이지', '행사 페이지'],
+    ['스탬프', '부스 이용 인증형'], ['스탬프', '스탭 인증형'], ['행사 페이지', '페이지 꾸미기'],
   ];
   for (const [query, label] of expected) assert.ok(rows(query).includes(label), `"${query}" finds ${label}`);
   const lead = (parent, query) => nav.eventMenuShortcuts(parent, 'demo event', query).map(({ label, href, pageId }) => [label, href, pageId]);
