@@ -1,8 +1,21 @@
 // 라이브 진행의 순수 모델: 오늘 순서(항목)와 「다음」 한 번이 하는 일. 서버·화면을 부르지 않는다.
-// 항목 키는 server/live-run.js와 같다: quizSet:<id> · quizAll · draw:<id> · poll:<id> · notice:<id> · scene:<id>.
+// 항목 키는 server/live-run.js와 같다: quizSet:<id> · quizAll · draw:<id> · poll:<id> · notice:<id> · scene:<id>
+// · pick:<간단 추첨 id> · qa:<id> · survey:<id>.
 // 「다음」은 기존 명령(quiz.live.*, draw.program.run, draw.reveal.next, display.set)만 부르고, 이 파일은 무엇을 부를지 고른다.
 
-export type RunKind = "quiz" | "draw" | "poll" | "notice" | "scene";
+export type RunKind = "quiz" | "draw" | "poll" | "notice" | "scene" | "pick" | "qa" | "survey";
+/** 간단 추첨(응모형·입장자)·Q&A·만족도: 「다음」이 기존 module.status · draw.run · draw.publish · display.set으로 한 단계씩 진행한다. */
+export type RunModule = {
+  id: string; type: "draw" | "qa" | "survey"; title: string; status: string; published: boolean;
+  /** 간단 추첨: 응모형이면 true. */
+  entry: boolean;
+  /** 간단 추첨: 응모 수. */
+  entries: number;
+  /** 간단 추첨: 가장 최근 결과. */
+  lastDraw: { id: string; published: boolean } | null;
+  /** Q&A: 공개 승인한 질문 수. */
+  approved: number;
+};
 export type RunItem = { key: string; kind: RunKind; title: string; detail: string };
 export type RunState = "done" | "current" | "ready";
 
@@ -35,6 +48,8 @@ export type RunSource = {
   displaySnapshot: { type: string; moduleId: string; noticeId: string; drawId: string; sceneId?: string; at: string; hidden: boolean };
   quizLive: QuizLive | null;
   liveRun: StoredRun;
+  /** 간단 추첨(무대 럭키드로우에 연결된 것은 빼고)·Q&A·만족도. */
+  modules?: RunModule[];
   /** 방금 만든 항목(`/run?item=`): 끝나지 않았고 다른 진행이 걸려 있지 않으면 「다음」이 이 항목부터 한다. 저장하지 않는다. */
   focus?: string | null;
 };
@@ -93,6 +108,12 @@ export function candidateItems(source: RunSource): RunItem[] {
     }
   }
   if (on.has("poll")) for (const poll of source.polls) items.push({ key: `poll:${poll.id}`, kind: "poll", title: poll.title || "이름 없는 투표", detail: poll.ranking ? "순위 결과 보이기" : "투표 결과 보이기" });
+  for (const module of source.modules ?? []) {
+    if (!on.has(module.type)) continue;
+    if (module.type === "draw") items.push({ key: `pick:${module.id}`, kind: "pick", title: module.title || "이름 없는 추첨", detail: module.entry ? `응모 추첨 · 응모 ${module.entries}명` : "입장자 추첨" });
+    else if (module.type === "qa") items.push({ key: `qa:${module.id}`, kind: "qa", title: module.title || "이름 없는 Q&A", detail: `Q&A · 승인한 질문 ${module.approved}개` });
+    else items.push({ key: `survey:${module.id}`, kind: "survey", title: module.title || "이름 없는 만족도", detail: "만족도 · 참가자 폰에서 응답" });
+  }
   for (const notice of source.notices) if (notice.published) items.push({ key: `notice:${notice.id}`, kind: "notice", title: notice.title || "제목 없는 공지", detail: "공지 보이기" });
   for (const scene of source.scenes ?? []) items.push({ key: `scene:${scene.id}`, kind: "scene", title: scene.title || "제목 없는 장면", detail: "전광판 장면 보이기" });
   return items;
@@ -139,6 +160,9 @@ export type RunAct =
   | { t: "drawRun"; programId: string; revision: number; openModuleId?: string; /** 준비 중인 럭키드로우: 먼저 진행 중으로 연다. */ openProgram?: boolean }
   | { t: "drawReveal"; programId: string; outcomeId: string; expectedRevealed: number }
   | { t: "show"; display: Record<string, unknown>; openModuleId?: string }
+  | { t: "status"; moduleId: string; status: "OPEN" | "CLOSED" }
+  | { t: "pickRun"; moduleId: string }
+  | { t: "pickPublish"; moduleId: string; drawId: string }
   | { t: "finish" };
 
 export type RunPlan = {
@@ -178,6 +202,7 @@ export function planNext(source: RunSource): RunPlan {
     if (program.winners >= program.quota) return { label: "다음 순서로", act: { t: "finish" }, itemKey: key };
     return { label: program.winners === 0 ? "추첨하기" : "한 명 더 추첨", act: { t: "drawRun", programId: program.id, revision: program.revision, ...closedOpen(source, source.drawModuleOf?.[program.id]), ...(program.status === "DRAFT" ? { openProgram: true } : {}) }, itemKey: key, ...(hint ? { hint } : {}) };
   }
+  if (item.kind === "pick" || item.kind === "qa" || item.kind === "survey") return modulePlan(source, item.key);
   if (item.kind === "poll") {
     const id = key.slice("poll:".length);
     const shown = source.display.type === "poll" && source.display.moduleId === id;
@@ -194,6 +219,38 @@ export function planNext(source: RunSource): RunPlan {
   const shown = source.display.type === "notice" && source.display.noticeId === id;
   return shown ? { label: "다음 순서로", act: { t: "finish" }, itemKey: key }
     : { label: "공지 보이기", act: { t: "show", display: { type: "notice", noticeId: id } }, itemKey: key };
+}
+
+function modulePlan(source: RunSource, key: string): RunPlan {
+  const id = key.slice(key.indexOf(":") + 1);
+  const module = (source.modules ?? []).find((entry) => entry.id === id);
+  const finish: RunPlan = { label: "다음 순서로", act: { t: "finish" }, itemKey: key };
+  if (!module) return finish;
+  const open = (label: string): RunPlan => ({ label, act: { t: "status", moduleId: id, status: "OPEN" }, itemKey: key });
+  if (module.type === "draw") {
+    const last = module.lastDraw;
+    const shown = Boolean(last) && source.display.type === "draw" && source.display.moduleId === id && source.displaySnapshot.drawId === last?.id;
+    if (last && last.published) return shown ? finish : { label: "결과 화면에 띄우기", act: { t: "pickPublish", moduleId: id, drawId: last.id }, itemKey: key };
+    if (last) return { label: "결과 공개", act: { t: "pickPublish", moduleId: id, drawId: last.id }, itemKey: key };
+    if (module.entry) {
+      if (module.status === "DRAFT" || !module.published) return open("응모 받기 시작");
+      if (module.status === "OPEN") return { label: `응모 마감 (${module.entries}명)`, act: { t: "status", moduleId: id, status: "CLOSED" }, itemKey: key, ...(module.entries === 0 ? { hint: "아직 응모한 참가자가 없습니다. 참가자 폰의 「응모하기」로 받습니다." } : {}) };
+      return { label: "추첨하기", act: { t: "pickRun", moduleId: id }, itemKey: key };
+    }
+    if (module.status !== "OPEN" || !module.published) return module.status === "CLOSED" ? finish : open("추첨 열기");
+    return { label: "추첨하기", act: { t: "pickRun", moduleId: id }, itemKey: key };
+  }
+  if (module.type === "qa") {
+    if (module.status === "DRAFT" || !module.published) return open("질문 받기 시작");
+    const shown = source.display.type === "qa" && source.display.moduleId === id;
+    if (shown) return finish;
+    if (module.approved > 0) return { label: "승인한 질문 띄우기", act: { t: "show", display: { type: "qa", moduleId: id } }, itemKey: key };
+    return { ...finish, hint: "질문 받는 중입니다. Q&A 화면에서 질문을 승인하면 「다음」이 승인한 질문을 띄웁니다." };
+  }
+  // 만족도는 대형 화면 출력 종류가 아니라 참가자 폰에 띄운다. 결과는 만족도 평가 화면·결과 보고서에 모인다.
+  if (module.status === "DRAFT" || !module.published) return open("참가자 폰에 만족도 띄우기");
+  if (module.status === "OPEN") return { label: "응답 마감", act: { t: "status", moduleId: id, status: "CLOSED" }, itemKey: key, hint: "참가자 폰에서 응답을 받는 중입니다. 마감하면 결과가 만족도 평가 화면에 모입니다." };
+  return { ...finish, hint: "응답을 마감했습니다. 결과는 만족도 평가 화면과 결과 보고서에서 봅니다." };
 }
 
 // 무대 이벤트를 따로 열지 않아도 되게, 닫힌 모듈이면 「다음」이 먼저 연다 (owner 2026-12-21: 준비 단계 줄이기).
@@ -243,6 +300,25 @@ export function friendlyRunError(status: number, code: string, message: string):
   return message || "처리하지 못했습니다.";
 }
 
+function runModules(workspace: Record<string, unknown>, modules: Array<Record<string, unknown>>): RunModule[] {
+  // 무대 럭키드로우에 연결된 간단 추첨은 그 무대 항목(draw:)이 진행하므로 따로 올리지 않는다.
+  const linked = new Set((Array.isArray(workspace.drawPrograms) ? workspace.drawPrograms : []).flatMap((entry) => { const item = record(entry); return item && text(item.moduleId) ? [text(item.moduleId)] : []; }));
+  const entries = (Array.isArray(workspace.drawEntries) ? workspace.drawEntries : []).flatMap((entry) => { const item = record(entry); return item ? [text(item.moduleId)] : []; });
+  const questions = (Array.isArray(workspace.questions) ? workspace.questions : []).flatMap((entry) => { const item = record(entry); return item && item.approved === true ? [text(item.moduleId)] : []; });
+  return modules.flatMap((item): RunModule[] => {
+    const id = text(item.id);
+    const type = item.type;
+    if (!id || (type !== "draw" && type !== "qa" && type !== "survey") || (type === "draw" && linked.has(id))) return [];
+    const history = Array.isArray(item.drawHistory) ? item.drawHistory.map(record).filter((row): row is Record<string, unknown> => row !== null) : [];
+    const last = history[0] && text(history[0].id) ? { id: text(history[0].id), published: history[0].published === true } : null;
+    return [{
+      id, type, title: text(item.title), status: text(item.status) || "DRAFT", published: item.published === true,
+      entry: item.entryMode === "ENTRY", entries: entries.filter((moduleId) => moduleId === id).length, lastDraw: last,
+      approved: questions.filter((moduleId) => moduleId === id).length,
+    }];
+  });
+}
+
 export function parseRunSource(bootstrap: Record<string, unknown>, eventId: string, parsed: {
   features: string[];
   drawPrograms: Array<{ id: string; name: string; quota: number; winners: number; status: string; revision: number; reveal: { outcomeId: string; by: "name" | "number"; revealed: number; values: string[] } | null }>;
@@ -265,6 +341,7 @@ export function parseRunSource(bootstrap: Record<string, unknown>, eventId: stri
       const item = record(entry);
       return item && text(item.id) ? [{ id: text(item.id), title: text(item.title) }] : [];
     }),
+    modules: runModules(workspace, modules),
     closedModules: modules.filter((item) => (item.type === "draw" || item.type === "poll") && text(item.id) && (item.published !== true || item.status === "DRAFT")).map((item) => text(item.id)),
     drawModuleOf: Object.fromEntries((Array.isArray(workspace.drawPrograms) ? workspace.drawPrograms : []).flatMap((entry) => {
       const item = record(entry);

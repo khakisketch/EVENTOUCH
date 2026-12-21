@@ -1493,6 +1493,9 @@ function liveRunKeyExists(ctx, key) {
   if (kind === 'quizSet') return list(ctx.workspace.quizSets).some((item) => item && item.id === id);
   if (kind === 'draw') return list(ctx.workspace.drawPrograms).some((item) => item && item.id === id);
   if (kind === 'poll') return list(ctx.workspace.modules).some((item) => item && item.id === id && item.type === 'poll');
+  // 간단 추첨(pick)·Q&A·만족도: 같은 종류의 프로그램이 있어야 한다.
+  const moduleType = { pick: 'draw', qa: 'qa', survey: 'survey' }[kind];
+  if (moduleType) return list(ctx.workspace.modules).some((item) => item && item.id === id && item.type === moduleType);
   if (kind === 'notice') return list(ctx.workspace.notices).some((item) => item && item.id === id);
   if (kind === 'scene') return list(ctx.workspace.screenScenes).some((item) => item && item.id === id);
   return false;

@@ -185,6 +185,16 @@ export default function LiveRunWorkspace({ eventId }: { eventId: string }) {
         outcome = await send("draw.reveal.next", { id: act.programId, outcomeId: act.outcomeId, expectedRevealed: act.expectedRevealed });
       } else if (act.t === "show") {
         outcome = await send("display.set", act.display);
+      } else if (act.t === "status") {
+        // 간단 추첨 응모 받기·마감, Q&A 질문 받기, 만족도 받기·마감: 목록의 「시작」·「응모 마감」과 같은 명령.
+        outcome = await send("module.status", { id: act.moduleId, status: act.status });
+      } else if (act.t === "pickRun") {
+        outcome = await send("draw.run", { id: act.moduleId, count: 1 });
+      } else if (act.t === "pickPublish") {
+        // 결과는 운영자가 「결과 공개」를 누를 때 공개하고 같은 결과를 대형 화면에 올린다(상세 화면의 공개·띄우기와 같은 두 명령).
+        const published = await send("draw.publish", { id: act.moduleId, expectedDrawId: act.drawId });
+        if (!published.ok) { fail(published); return; }
+        outcome = await send("display.set", { type: "draw", moduleId: act.moduleId, drawId: act.drawId });
       }
       if (outcome && !outcome.ok) { fail(outcome); return; }
       if (step.itemKey) {

@@ -1468,9 +1468,9 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
     if (MODULE_TYPES.some((type) => type.id === wanted)) openCreateOfType(wanted);
   });
 
-  // 만들기 창의 주 버튼: 대형 화면을 쓸 수 있으면 투표·퀴즈(묶음 없을 때)는 라이브 진행으로, 그 밖은 만들고 바로 시작.
+  // 만들기 창의 주 버튼: 대형 화면을 쓸 수 있으면 투표·퀴즈(묶음 없을 때)·간단 추첨·Q&A·만족도는 라이브 진행으로, 그 밖(사진·게시판)은 만들고 바로 시작.
   function createFollowUpFor(type: string): CreateFollowUp {
-    if (state.kind === "ready" && state.canDisplay && state.screen.screenOn && (type === "poll" || (type === "quiz" && !state.quizSets.length))) return "live";
+    if (state.kind === "ready" && state.canDisplay && state.screen.screenOn && (type === "poll" || type === "draw" || type === "qa" || type === "survey" || (type === "quiz" && !state.quizSets.length))) return "live";
     return "start";
   }
 
@@ -1555,7 +1555,7 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
       const createdId = created && typeof created.id === "string" ? created.id : "";
       if (wasCreate && request.after === "live" && createdId && state.kind === "ready") {
         // 라이브 진행 화면이 이 항목을 「다음」 차례로 잡는다(닫혀 있으면 「다음」이 먼저 연다).
-        const item = payload.type === "quiz" ? "quizAll" : `poll:${createdId}`;
+        const item = payload.type === "quiz" ? "quizAll" : payload.type === "draw" ? `pick:${createdId}` : payload.type === "poll" ? `poll:${createdId}` : `${String(payload.type)}:${createdId}`;
         router.push(closeHref(`/console/events/${encodeURIComponent(eventId)}/run?item=${encodeURIComponent(item)}`));
         return;
       }

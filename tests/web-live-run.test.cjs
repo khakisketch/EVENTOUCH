@@ -34,7 +34,7 @@ test('the page has exactly one primary button, reads the clicker keys and sends 
   assert.match(page, /useAdvanceKeys\(/);
   assert.match(page, /from "\.\.\/programs\/use-advance-keys"/);
   const sent = new Set([...page.matchAll(/send\("([a-z.]+)"/g)].map((match) => match[1]));
-  assert.deepEqual([...sent].sort(), ['display.set', 'draw.program.run', 'draw.program.save', 'draw.reveal.next', 'live.run.save', 'module.status', 'quiz.live.next', 'quiz.live.start']); // 2026-12-21 owner: 닫힌 무대·투표는 「다음」이 module.status로 먼저 연다; 2026-12-22: 준비 중 럭키드로우는 draw.program.save(OPEN)로 먼저 연다
+  assert.deepEqual([...sent].sort(), ['display.set', 'draw.program.run', 'draw.program.save', 'draw.publish', 'draw.reveal.next', 'draw.run', 'live.run.save', 'module.status', 'quiz.live.next', 'quiz.live.start']); // 2026-12-21 owner: 닫힌 무대·투표는 「다음」이 module.status로 먼저 연다; 2026-12-22: 준비 중 럭키드로우는 draw.program.save(OPEN)로 먼저 연다
   assert.match(page, /showOnScreen: true/);
   assert.match(page, /다른 곳에서 바뀌어 최신 상태로 다시 불러왔습니다/);
 });
@@ -142,4 +142,39 @@ test('focus picks the just-made item, but never over a running quiz, a pending r
 test('a poll that is not open yet says 투표 띄우기; an open one shows its results', () => {
   assert.equal(model.planNext(source({ focus: 'poll:m1', closedModules: ['m1'] })).label, '투표 띄우기');
   assert.equal(model.planNext(source({ focus: 'poll:m1' })).label, '투표 결과 보이기');
+});
+
+// 2026-12-22: 응모형 추첨(응모 받기 → 마감 → 추첨 → 공개), Q&A(질문 받기 → 승인한 질문 띄우기), 만족도(받기 → 마감)도 「다음」 하나로.
+const mod = (extra) => ({ id: 'm9', type: 'draw', title: '응모', status: 'DRAFT', published: false, entry: true, entries: 0, lastDraw: null, approved: 0, ...extra });
+const only = (module, display = { type: 'idle', moduleId: '', noticeId: '' }, drawId = '') => source({
+  features: ['screen', 'draw', 'qa', 'survey'], quizzes: [], drawPrograms: [], polls: [], notices: [], modules: [module], display,
+  displaySnapshot: { type: display.type, moduleId: display.moduleId, noticeId: '', drawId, at: '', hidden: false },
+});
+test('an entry draw walks open → close → draw → publish on screen, then finishes', () => {
+  assert.deepEqual(model.orderedItems(only(mod())).map((item) => item.key), ['pick:m9']);
+  assert.deepEqual(model.planNext(only(mod())).act, { t: 'status', moduleId: 'm9', status: 'OPEN' });
+  const open = model.planNext(only(mod({ status: 'OPEN', published: true, entries: 3 })));
+  assert.equal(open.label, '응모 마감 (3명)');
+  assert.deepEqual(open.act, { t: 'status', moduleId: 'm9', status: 'CLOSED' });
+  assert.deepEqual(model.planNext(only(mod({ status: 'CLOSED', published: true, entries: 3 }))).act, { t: 'pickRun', moduleId: 'm9' });
+  const drawn = mod({ status: 'CLOSED', published: true, entries: 3, lastDraw: { id: 'd1', published: false } });
+  assert.deepEqual(model.planNext(only(drawn)), { label: '결과 공개', act: { t: 'pickPublish', moduleId: 'm9', drawId: 'd1' }, itemKey: 'pick:m9' });
+  const shown = mod({ status: 'CLOSED', published: true, lastDraw: { id: 'd1', published: true } });
+  assert.equal(model.planNext(only(shown, { type: 'draw', moduleId: 'm9', noticeId: '' }, 'd1')).act.t, 'finish');
+});
+test('a switched-off kind is left out of the order', () => {
+  assert.deepEqual(model.orderedItems({ ...only(mod()), features: ['screen'] }).map((item) => item.key), []);
+});
+test('Q&A opens, shows only with an approved question, and never blocks the order; a survey opens and closes', () => {
+  const qa = (extra, display) => only(mod({ type: 'qa', entry: false, ...extra }), display);
+  assert.equal(model.planNext(qa({})).label, '질문 받기 시작');
+  const waiting = model.planNext(qa({ status: 'OPEN', published: true }));
+  assert.equal(waiting.act.t, 'finish');
+  assert.match(waiting.hint, /승인/);
+  assert.deepEqual(model.planNext(qa({ status: 'OPEN', published: true, approved: 2 })).act, { t: 'show', display: { type: 'qa', moduleId: 'm9' } });
+  assert.equal(model.planNext(qa({ status: 'OPEN', published: true, approved: 2 }, { type: 'qa', moduleId: 'm9', noticeId: '' })).act.t, 'finish');
+  const survey = (extra) => only(mod({ type: 'survey', entry: false, ...extra }));
+  assert.equal(model.planNext(survey({})).label, '참가자 폰에 만족도 띄우기');
+  assert.deepEqual(model.planNext(survey({ status: 'OPEN', published: true })).act, { t: 'status', moduleId: 'm9', status: 'CLOSED' });
+  assert.equal(model.planNext(survey({ status: 'CLOSED', published: true })).act.t, 'finish');
 });
