@@ -1495,7 +1495,6 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
       await load(true);
       setModuleLimit(Number.MAX_SAFE_INTEGER);
       setProgramQuery(""); setProgramStatusFilter("");
-      createdFocusRef.current = "__latest__";
       return { ok: true };
     } catch (error) {
       if (pendingOperationRef.current?.command === "quiz.bulk.save") { setQuizBulkOpen(false); return { ok: true }; }
