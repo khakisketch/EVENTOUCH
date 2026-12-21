@@ -11,7 +11,7 @@ import { BangIcon, InfoIcon } from "../../console/console-ui/ConsoleIcons";
 import JoinCard from "./JoinCard";
 import { useDrawBoardKeys, type DrawKeyProgram } from "./draw-board-keys";
 import { quizBoardFields, quizLiveSelected } from "./quiz-board-scene";
-import { QuizOptionGrid, RankingBoard } from "./board-engage";
+import { QuizOptionGrid, QuizRankBoard, RankingBoard, parseQuizRank, type QuizRankView } from "./board-engage";
 import { SceneBoard } from "./scene-stage";
 import { parseScenes, type SceneRecord } from "../../../lib/screen-scenes";
 import { useQuizBoardKeys, type QuizLiveView } from "./quiz-board-keys";
@@ -184,6 +184,8 @@ type BoardData = {
   logo: string;
   quizLive: QuizLiveView | null;
   quizConfig: { menuTitle: string; textColor: string; bgColor: string };
+  /** 퀴즈 순위 공개 장면: 띄웠을 때만 서버가 상위 10명을 보낸다(server/public-events.js publicQuizRank). */
+  quizRank: QuizRankView | null;
 };
 
 type BoardState =
@@ -239,6 +241,7 @@ function toBoard(
       quizLive?: unknown;
       quizConfig?: unknown;
       branding?: unknown;
+      quizRank?: unknown;
     } | null;
   }
 ): BoardData | null {
@@ -403,7 +406,9 @@ function toBoard(
   const spinStartedMs = spinSource ? Date.parse(text(spinSource.startedAt)) : Number.NaN;
   const drawSpin: DrawSpin | null = spinSource && text(spinSource.programId) && Number.isFinite(spinStartedMs)
     ? { programId: text(spinSource.programId), startedAt: text(spinSource.startedAt), startedMs: spinStartedMs } : null;
+  const quizRank = parseQuizRank(workspace.quizRank);
   return {
+    quizRank,
     luckyDigits: Number.isInteger(workspace.luckyDigits) && Number(workspace.luckyDigits) >= 1 && Number(workspace.luckyDigits) <= 9 ? Number(workspace.luckyDigits) : 2,
     drawLook: drawLook && (drawLook.textColor || drawLook.bgColor || drawLook.bgImage) ? drawLook : null,
     liveStyle: parseLiveStyle(slug, workspace.liveStyle, fileBase),
@@ -1153,9 +1158,9 @@ export default function DisplayBoard({
         key: `poll-${module.id}`,
         title: module.title,
         join: !pollClosed,
-        lead: <span className="display-live">{pollClosed ? "최종 순위" : "투표 진행 중"}</span>,
+        lead: <span className="display-live">{pollClosed ? "최종 득표순" : "투표 진행 중"}</span>,
         body: module.resultsHidden
-          ? <p className="display-count">{module.responseCount}명 참여 · 순위는 마감 후 공개합니다</p>
+          ? <p className="display-count">{module.responseCount}명 참여 · 득표순은 마감 후 공개합니다</p>
           : <RankingBoard options={module.options} counts={module.counts} closed={pollClosed} />,
       };
     } else selected = {
@@ -1262,6 +1267,13 @@ export default function DisplayBoard({
           ))}
         </div>
       ),
+    };
+  } else if (data.display.type === "quizrank" && data.quizRank && data.quizRank.rows.length) {
+    selected = {
+      key: "quizrank",
+      title: "퀴즈 순위",
+      lead: <span className="display-live">정답 수 순위</span>,
+      body: <QuizRankBoard rank={data.quizRank} />,
     };
   } else if (data.display.type === "photo" && data.photos.length) {
     selected = {

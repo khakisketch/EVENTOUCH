@@ -11,7 +11,7 @@ const { publicDrawSpin } = require('./draw-spin');
 const { rouletteSchedule } = require('./roulette-schedule');
 const { quizAnswers, manualOrAuto } = require('./quiz-answer');
 const sceneRules = require('./screen-scenes');
-const { ownQuizScore } = require('./quiz-score');
+const { ownQuizScore, quizRanking } = require('./quiz-score');
 
 const PUBLIC_STAGES = new Set(['READY', 'LIVE', 'ENDED']);
 const TICKET_TOKEN = /^(?:[A-Za-z0-9_-]{32,128}|ET:[A-Za-z0-9_-]{1,80}:T-[A-Za-z0-9_-]{32,128})$/;
@@ -471,11 +471,12 @@ function publicDisplay(value, modules, scenes = []) {
   // The venue screen is public by nature, so the operator's selection is
   // public too — but only the selection. Internal fields never cross over.
   const source = object(value);
-  const type = ['notice', 'poll', 'draw', 'quiz', 'qa', 'photo', 'scene'].includes(source.type)
+  const type = ['notice', 'poll', 'draw', 'quiz', 'qa', 'photo', 'scene', 'quizrank'].includes(source.type)
     ? source.type
     : 'idle';
   const mask = source.hidden === true ? { hidden: true } : {};
   if (type === 'idle') return { type: 'idle', moduleId: null, ...mask };
+  if (type === 'quizrank') return { type, moduleId: null, noticeId: null, ...mask };
   if (type === 'scene') {
     const sceneId = text(source.sceneId, 120);
     return scenes.some((scene) => scene.id === sceneId) ? { type, moduleId: null, noticeId: null, sceneId, ...mask } : { type: 'idle', moduleId: null, ...mask };
@@ -496,6 +497,23 @@ function publicDisplay(value, modules, scenes = []) {
     ...(drawId ? { drawId } : {}),
     // The board renders the mask; the mask carries no private fields.
     ...mask,
+  };
+}
+
+// 퀴즈 순위 장면(대형 화면 「퀴즈 순위 공개」): 서버의 하나뿐인 순위 규칙(server/quiz-score.js) 그대로 상위 10명.
+// 이름·소속은 럭키드로우 당첨자 공개와 같은 규칙(운영자가 띄운 뒤에만, 저장된 이름·소속 그대로, 지운·취소 참가자 제외)이고,
+// 순위·정답 수 밖의 것(참가자 id·응답 시각·연락처)은 싣지 않는다. 화면에 띄웠고 가리지 않았을 때만 만든다.
+const QUIZ_RANK_SHOWN = 10;
+function publicQuizRank(source, display) {
+  if (object(display).type !== 'quizrank' || object(display).hidden === true) return null;
+  const ranking = quizRanking(object(source));
+  const people = new Map(array(object(source).participants).filter((person) => person && typeof person === 'object').map((person) => [String(person.id), person]));
+  return {
+    quizCount: ranking.quizCount,
+    rows: ranking.rows.slice(0, QUIZ_RANK_SHOWN).map((row) => {
+      const company = text(object(people.get(String(row.participantId))).company, 160);
+      return { rank: row.rank, name: text(row.name, 120), ...(company ? { company } : {}), score: row.score };
+    }),
   };
 }
 
@@ -767,6 +785,7 @@ function publicWorkspace(value, event, participant = null) {
     ...(allowedFeatures.has('quiz') ? publicQuizLive(source) : {}),
     display: venueDisplay,
     scenes: venueScenes,
+    ...(allowedFeatures.has('quiz') && venueDisplay.type === 'quizrank' ? { quizRank: publicQuizRank(source, venueDisplay) } : {}),
     // The stage spin of the draw the board shows (RT-06): { programId, startedAt } on the server clock,
     // only while that draw scene is on air and not masked; null otherwise. Rules: server/draw-spin.js.
     ...(allowedFeatures.has('draw') ? { drawSpin: publicDrawSpin(source, venueDisplay, nowMs, allowedFeatures) } : {}),
@@ -924,4 +943,4 @@ function createPublicEvents(database) {
   return { loadPublicEvent, loadTicket, loadParticipantTicket, loadSessionTicket };
 }
 
-module.exports = { createPublicEvents, publicEvent, publicWorkspace, publicDisplay, validParticipant };
+module.exports = { createPublicEvents, publicEvent, publicWorkspace, publicDisplay, publicQuizRank, validParticipant };

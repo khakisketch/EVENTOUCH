@@ -5,6 +5,7 @@ const { presentDrawCandidates, legacyWinnerIds } = require('../draw-eligibility'
 const { parseQuizAnswers, gradeQuizAnswer, quizAnswers, manualOrAuto, contrastRatio, normalizeQuizAnswer } = require('../quiz-answer');
 const sceneRules = require('../screen-scenes');
 const liveRun = require('../live-run');
+const { quizRanking } = require('../quiz-score');
 
 const COMMANDS = new Set([
   'module.save',
@@ -659,7 +660,7 @@ function publishDraw(ctx, input) {
 
 function displayTypeOf(ctx, input) {
   const type = ctx.clean(input.type, 20).toLowerCase();
-  if (!['idle', 'notice', 'poll', 'draw', 'quiz', 'qa', 'photo', 'scene'].includes(type)) {
+  if (!['idle', 'notice', 'poll', 'draw', 'quiz', 'qa', 'photo', 'scene', 'quizrank'].includes(type)) {
     throw ctx.fail(400, '출력 종류를 선택하세요', 'type');
   }
   // `ready` only describes a draw program's pre-result scene.
@@ -727,6 +728,10 @@ function resolveDisplayTarget(ctx, input) {
       throw ctx.fail(409, '공개 승인된 질문이 없습니다');
     }
     target.moduleId = module.id;
+  } else if (type === 'quizrank') {
+    // 퀴즈 순위 공개: 서버 순위 규칙(server/quiz-score.js)으로 한 명이라도 줄 세워질 때만 띄운다.
+    featureEnabled(ctx, 'quiz');
+    if (!quizRanking(ctx.workspace).rows.length) throw ctx.fail(409, '아직 퀴즈 순위가 없습니다. 정답이 있는 퀴즈에 응답이 모이면 띄울 수 있습니다', undefined, 'QUIZ_RANK_EMPTY');
   } else if (type === 'photo') {
     featureEnabled(ctx, 'photo');
     if (!list(ctx.workspace.photos).some((photo) => photo.status === 'APPROVED')) {

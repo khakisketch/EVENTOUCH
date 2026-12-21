@@ -21,7 +21,8 @@ nodeTest('stored live run is normalized: broken JSON degrades to an empty run, b
   assert.equal(isLiveRunKey('quizSet: x'), false);
   assert.equal(isLiveRunKey('unknown:1'), false);
   // 2026-12-22: 간단 추첨·Q&A·만족도도 순서에 오른다. 같은 꼴(공백 없음, 120자 이하)만 받는다.
-  for (const key of ['pick:module-1', 'qa:module-2', 'survey:module-3']) assert.equal(isLiveRunKey(key), true, key);
+  for (const key of ['pick:module-1', 'qa:module-2', 'survey:module-3', 'quizRank']) assert.equal(isLiveRunKey(key), true, key);
+  assert.equal(isLiveRunKey('quizRank:x'), false);
   for (const key of ['pick:', 'qa: x', 'survey:' + 'x'.repeat(121), 'picks:1', 'qaa:1']) assert.equal(isLiveRunKey(key), false, key);
 });
 

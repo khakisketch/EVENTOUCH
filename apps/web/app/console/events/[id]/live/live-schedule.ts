@@ -104,7 +104,7 @@ export function displayPayload(choice: string): Record<string, unknown> | null {
   const payload: Record<string, unknown> = { type };
   if (type === "notice") payload.noticeId = target;
   else if (type === "scene") payload.sceneId = target;
-  else if (type !== "idle" && type !== "photo") payload.moduleId = target;
+  else if (type !== "idle" && type !== "photo" && type !== "quizrank") payload.moduleId = target;
   if (type === "draw") payload.drawId = drawId;
   return payload;
 }
@@ -156,6 +156,8 @@ export function displayChoices(options: LiveDisplayOptions): Array<{ value: stri
 /** What the venue screen shows now, in words. */
 export function currentDisplayLabel(display: LiveDisplay, options: LiveDisplayOptions): string {
   if (display.type === "idle") return "유휴 화면";
+  // 퀴즈 순위 공개: 프로그램 하나가 아니라 행사 전체 퀴즈의 정답 수 순위다.
+  if (display.type === "quizrank") return "퀴즈 순위";
   // A quiz already on air keeps its public response count after closing.
   const quiz = display.type === "quiz" ? options.modules.find((module) => module.id === display.moduleId && module.type === "quiz") : undefined;
   if (quiz?.published && quiz.enabled !== false && !quiz.revealed && quiz.status === "CLOSED") return `퀴즈 · ${quiz.title} · 응답 마감`;

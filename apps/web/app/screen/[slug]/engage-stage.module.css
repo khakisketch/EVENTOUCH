@@ -69,6 +69,8 @@
 .rankName { font-size: clamp(20px, min(2.6vw, 4.6vh), 54px); font-weight: var(--fw-heavy); line-height: 1.2; }
 .step[data-rank="1"] .rankName { font-size: clamp(24px, min(3.2vw, 5.6vh), 66px); }
 .rankVotes { font-size: clamp(18px, 2vw, 40px); font-variant-numeric: tabular-nums; }
+/* 퀴즈 순위: 이름 옆 소속(럭키드로우 당첨자처럼 있을 때만). */
+.rankCompany { font-size: 0.6em; font-weight: var(--fw-strong); color: var(--side-muted); word-break: keep-all; }
 .restList { display: grid; gap: clamp(4px, 0.6vw, 12px); margin: 0; padding: 0; list-style: none; }
 .restRow {
   display: grid;

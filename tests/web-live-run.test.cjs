@@ -67,11 +67,11 @@ const source = (extra = {}) => ({
 });
 
 test('items: all quizzes become one item without sets; stored order first, new items appended; unpublished notices are left out', () => {
-  assert.deepEqual(model.orderedItems(source()).map((item) => item.key), ['quizAll', 'draw:p1', 'poll:m1', 'notice:n1']);
+  assert.deepEqual(model.orderedItems(source()).map((item) => item.key), ['quizAll', 'draw:p1', 'poll:m1', 'notice:n1', 'quizRank']);
   const withSets = source({ quizSets: [{ id: 's1', title: '1부', moduleIds: ['q1'] }] });
-  assert.deepEqual(model.orderedItems(withSets).map((item) => item.key), ['quizSet:s1', 'draw:p1', 'poll:m1', 'notice:n1']);
+  assert.deepEqual(model.orderedItems(withSets).map((item) => item.key), ['quizSet:s1', 'draw:p1', 'poll:m1', 'notice:n1', 'quizRank']);
   const ordered = source({ liveRun: { revision: 1, order: ['notice:n1', 'gone:x', 'poll:m1'], current: null, done: [] } });
-  assert.deepEqual(model.orderedItems(ordered).map((item) => item.key), ['notice:n1', 'poll:m1', 'quizAll', 'draw:p1']);
+  assert.deepEqual(model.orderedItems(ordered).map((item) => item.key), ['notice:n1', 'poll:m1', 'quizAll', 'draw:p1', 'quizRank']);
   assert.deepEqual(model.orderedItems(source({ features: ['screen'] })).map((item) => item.key), ['notice:n1']);
 });
 
@@ -107,14 +107,14 @@ test('poll and notice: show once, then move on; nothing left says so', () => {
   assert.deepEqual(model.planNext(only('poll:m1', { type: 'idle', moduleId: '', noticeId: '' })).act, { t: 'show', display: { type: 'poll', moduleId: 'm1' } });
   assert.equal(model.planNext(only('poll:m1', { type: 'poll', moduleId: 'm1', noticeId: '' })).label, '다음 순서로');
   assert.deepEqual(model.planNext(only('notice:n1', { type: 'idle', moduleId: '', noticeId: '' })).act, { t: 'show', display: { type: 'notice', noticeId: 'n1' } });
-  const none = source({ liveRun: { revision: 2, order: [], current: null, done: ['quizAll', 'draw:p1', 'poll:m1', 'notice:n1'] } });
+  const none = source({ liveRun: { revision: 2, order: [], current: null, done: ['quizAll', 'draw:p1', 'poll:m1', 'notice:n1', 'quizRank'] } });
   assert.equal(model.planNext(none).act, null);
   assert.equal(model.planNext(source({ features: ['screen'], notices: [] })).label, '진행할 항목이 없습니다');
 });
 
 test('reorder and friendly errors', () => {
   const items = model.orderedItems(source());
-  assert.deepEqual(model.movedOrder(items, 'draw:p1', -1), ['draw:p1', 'quizAll', 'poll:m1', 'notice:n1']);
+  assert.deepEqual(model.movedOrder(items, 'draw:p1', -1), ['draw:p1', 'quizAll', 'poll:m1', 'notice:n1', 'quizRank']);
   assert.equal(model.movedOrder(items, 'quizAll', -1), null);
   assert.match(model.friendlyRunError(409, 'DRAW_REVEAL_PENDING', 'x'), /칸 공개/);
   assert.match(model.friendlyRunError(409, '', '미당첨 입장 참가자가 부족합니다'), /추첨할 수 있는 참가자/);
@@ -177,4 +177,23 @@ test('Q&A opens, shows only with an approved question, and never blocks the orde
   assert.equal(model.planNext(survey({})).label, '참가자 폰에 만족도 띄우기');
   assert.deepEqual(model.planNext(survey({ status: 'OPEN', published: true })).act, { t: 'status', moduleId: 'm9', status: 'CLOSED' });
   assert.equal(model.planNext(survey({ status: 'CLOSED', published: true })).act.t, 'finish');
+});
+
+// 2026-12-22 owner: 순위는 퀴즈를 많이 맞힌 사람이 1순위 — 퀴즈가 있으면 오늘 순서 맨 끝에 「퀴즈 순위 공개」.
+test('a quiz brings 퀴즈 순위 공개 to the end of the order; Next shows it, then moves on', () => {
+  const run = (extra = {}) => source({
+    features: ['screen', 'quiz', 'poll'], quizSets: [], quizzes: [{ id: 'q1', revealed: true }], drawPrograms: [], notices: [],
+    polls: [{ id: 'p1', title: '투표' }], quizRankCount: 3,
+    liveRun: { revision: 1, order: [], current: 'quizRank', done: ['quizAll', 'poll:p1'] }, ...extra,
+  });
+  assert.deepEqual(model.orderedItems(run()).map((item) => item.key), ['quizAll', 'poll:p1', 'quizRank']);
+  const stored = run({ liveRun: { revision: 1, order: ['quizAll'], current: 'quizRank', done: ['quizAll', 'poll:p1'] } });
+  assert.equal(model.orderedItems(stored).at(-1).key, 'quizRank', 'stays last when other new items join');
+  assert.deepEqual(model.planNext(run()), { label: '퀴즈 순위 띄우기', act: { t: 'show', display: { type: 'quizrank' } }, itemKey: 'quizRank' });
+  const onAir = run({ display: { type: 'quizrank', moduleId: '', noticeId: '' } });
+  assert.equal(model.planNext(onAir).act.t, 'finish');
+  const none = model.planNext(run({ quizRankCount: 0 }));
+  assert.equal(none.act.t, 'finish');
+  assert.match(none.hint, /아직 퀴즈 순위가 없습니다/);
+  assert.deepEqual(model.orderedItems(run({ quizzes: [] })).map((item) => item.key).includes('quizRank'), false, 'no quiz, no rank step');
 });

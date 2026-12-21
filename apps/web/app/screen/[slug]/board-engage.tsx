@@ -48,7 +48,7 @@ export function RankingBoard({ options, counts, closed }: { options: readonly st
   const rest = rows.slice(3, 9);
   return (
     <div className={styles.ranking} data-closed={closed ? "true" : undefined}>
-      <ol className={styles.podium} aria-label="순위 상위 3팀">
+      <ol className={styles.podium} aria-label="득표 상위 3팀">
         {PODIUM_ORDER.flatMap((place) => {
           const row = top[place];
           return row ? [(
@@ -61,7 +61,7 @@ export function RankingBoard({ options, counts, closed }: { options: readonly st
         })}
       </ol>
       {rest.length ? (
-        <ol className={styles.restList} start={4} aria-label="그 밖의 순위">
+        <ol className={styles.restList} start={4} aria-label="그 밖의 득표순">
           {rest.map((row) => (
             <li key={row.index} className={styles.restRow}>
               <span className={styles.restRank}>{row.rank}위</span>
@@ -72,6 +72,56 @@ export function RankingBoard({ options, counts, closed }: { options: readonly st
         </ol>
       ) : null}
       {rows.length > top.length + rest.length ? <p className={styles.rankMore}>외 {rows.length - top.length - rest.length}개</p> : null}
+    </div>
+  );
+}
+
+// 퀴즈 순위 공개: 정답 수가 많은 순(서버 규칙 server/quiz-score.js, 같은 순위는 공동). 서버가 띄웠을 때만 상위 10명을 보낸다.
+// 이름·소속은 럭키드로우 당첨자 공개와 같이 서버가 보낸 그대로 보인다.
+export type QuizRankRowView = { rank: number; name: string; company: string; score: number };
+export type QuizRankView = { quizCount: number; rows: QuizRankRowView[] };
+
+export function parseQuizRank(value: unknown): QuizRankView | null {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
+  const source = value as Record<string, unknown>;
+  const rows = Array.isArray(source.rows) ? source.rows.flatMap((item): QuizRankRowView[] => {
+    if (typeof item !== "object" || item === null) return [];
+    const row = item as Record<string, unknown>;
+    if (!Number.isSafeInteger(row.rank) || !Number.isSafeInteger(row.score)) return [];
+    return [{ rank: Number(row.rank), name: typeof row.name === "string" ? row.name : "", company: typeof row.company === "string" ? row.company : "", score: Number(row.score) }];
+  }).slice(0, 10) : [];
+  return { quizCount: Number.isSafeInteger(source.quizCount) ? Number(source.quizCount) : 0, rows };
+}
+
+export function QuizRankBoard({ rank }: { rank: QuizRankView }): React.ReactElement {
+  const top = rank.rows.slice(0, 3);
+  const rest = rank.rows.slice(3, 10);
+  const score = (row: QuizRankRowView) => rank.quizCount ? `정답 ${row.score}/${rank.quizCount}` : `정답 ${row.score}`;
+  return (
+    <div className={styles.ranking} data-closed="true" data-quiz-rank="">
+      <ol className={styles.podium} aria-label="퀴즈 순위 상위 3명">
+        {PODIUM_ORDER.flatMap((place) => {
+          const row = top[place];
+          return row ? [(
+            <li key={`${place}-${row.rank}`} className={styles.step} data-rank={Math.min(row.rank, 3)} data-place={place + 1}>
+              <span className={styles.rankNo}>{row.rank}위</span>
+              <span className={styles.rankName}>{row.name || "이름 미등록"}{row.company ? <small className={styles.rankCompany}> {row.company}</small> : null}</span>
+              <strong className={styles.rankVotes}>{score(row)}</strong>
+            </li>
+          )] : [];
+        })}
+      </ol>
+      {rest.length ? (
+        <ol className={styles.restList} start={4} aria-label="퀴즈 순위 4~10위">
+          {rest.map((row, index) => (
+            <li key={`${index}-${row.rank}`} className={styles.restRow}>
+              <span className={styles.restRank}>{row.rank}위</span>
+              <span className={styles.restName}>{row.name || "이름 미등록"}{row.company ? <small className={styles.rankCompany}> {row.company}</small> : null}</span>
+              <strong>{score(row)}</strong>
+            </li>
+          ))}
+        </ol>
+      ) : null}
     </div>
   );
 }

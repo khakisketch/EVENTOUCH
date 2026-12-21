@@ -2553,7 +2553,13 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
       {workTabs}
       <div className={styles.tabPanel} data-programs-panel="all" data-workspace-section={ALL_TAB_ID}>
       <h2 id={ALL_TAB_ID} className="sr-only">전체 프로그램</h2>
-      {state.canManage && inKind("quiz") && state.features.includes("quiz") ? <QuizRanking ranking={state.quizRanking} /> : null}
+      {state.canManage && inKind("quiz") && state.features.includes("quiz") ? <QuizRanking ranking={state.quizRanking}
+        {...(state.canDisplay && state.screen.screenOn ? {
+          onAir: state.screen.display.type === "quizrank" && !state.screen.hidden,
+          showDisabled: writeLocked || busy !== null || screenPending !== null,
+          // 같은 대형 화면 확인 창·명령(display.set)으로 띄운다. 순위는 서버가 띄우는 순간의 규칙대로 계산한다.
+          onShow: () => askScreen({ target: { key: "quizrank|", payload: { type: "quizrank" }, title: "퀴즈 순위" }, seen: state.screen }),
+        } : {})} /> : null}
       {state.canManage ? (
         totalEvents ? (
           <section className={styles.listSection} aria-label="참여 프로그램 목록">
@@ -2606,7 +2612,7 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
             <ul className={styles.studioChoices}>
               {moduleGroups.flatMap(group => [
                 ...group.modules.map((module): ProgramRowItem => ({
-                  key: module.id, title: module.title, icon: module.type, typeLabel: module.type === "poll" && (module as { pollStyle?: string }).pollStyle === "ranking" ? "순위 투표" : typeLabel(module.type), status: module.status, kind: module.type,
+                  key: module.id, title: module.title, icon: module.type, typeLabel: module.type === "poll" && (module as { pollStyle?: string }).pollStyle === "ranking" ? "득표순 보기" : typeLabel(module.type), status: module.status, kind: module.type,
                   count: module.type === "qa" ? state.questions.filter(question => question.moduleId === module.id).length : state.responses.filter(response => response.moduleId === module.id).length,
                   unit: module.type === "qa" ? "개 질문" : module.type === "poll" ? "표" : "건",
                   onAir: screenAirKind(state.screen, { kind: "module", id: module.id, type: module.type, firstPhotoId: photoModule?.id ?? null }) === "this" && line.kind === "on",
@@ -3229,7 +3235,7 @@ function ModuleCard(props: {
       {props.drawFailure ? <p className={styles.fieldError} id={`draw-count-${module.id}-error`} role="alert">{props.drawFailure.message}</p> : null}
       <p className={styles.help}>
         간단 추첨은 응답자 중에서 바로 뽑습니다. 쿼터·등급·업체 대상 무대 럭키드로우와 경품 연동은{" "}
-        <ProductLink href={props.closeHref(`/console/events/${encodeURIComponent(props.eventId)}/draws`)}>무대 진행</ProductLink>(럭키드로우)과 순위 투표 화면에서 관리합니다.
+        <ProductLink href={props.closeHref(`/console/events/${encodeURIComponent(props.eventId)}/draws`)}>무대 진행</ProductLink>(럭키드로우)과 팀 투표 화면에서 관리합니다.
       </p>
     </section>
   ) : null;
