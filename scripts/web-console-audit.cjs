@@ -1,4 +1,5 @@
 'use strict';
+const { openPlayHub } = require('./attendee-play-hub.cjs');
 const { menuTitle, pageTitle, chooseRadio, openSettingsBasics, openStudioPanel, openReportAnalysis, selectSavedReport, startReportCreate, startStageTransition } = require('./ui-journey-helpers.cjs');
 
 // Permanent real-browser outcome audit for the console unification: every
@@ -2305,7 +2306,7 @@ async function main() {
         );
         if (!person || !person.ticket) throw new Error('no checked-in participant with a ticket for stamping');
         await page.goto(`${baseUrl}/event/${encodeURIComponent(fixture.slug)}/home?ticket=${encodeURIComponent(person.ticket)}`, { waitUntil: 'networkidle', timeout: 30000 });
-        await page.getByRole('button', { name: /^참여 프로그램 모두 보기/ }).first().click(); // 2026-12-01: 부스 인증은 홈의 참여하기 허브 안에 있다
+        await openPlayHub(page); // 2026-12-01: 부스 인증은 홈의 참여하기 허브 안에 있다
         await page.getByRole('button', { name: /^스탬프 투어/ }).first().click();
         await page.getByRole('button', { name: '부스 QR 스캔하기', exact: true }).click();
         await page.getByText(/인증을 기록했습니다/).first().waitFor({ timeout: 30000 });
@@ -2343,7 +2344,7 @@ async function main() {
         const ticketHome = `${baseUrl}/event/${encodeURIComponent(fixture.slug)}/home?ticket=${encodeURIComponent(person.ticket)}`;
         const openStamp = async () => {
           await page.goto(ticketHome, { waitUntil: 'networkidle', timeout: 30000 });
-          await page.getByRole('button', { name: /^참여 프로그램 모두 보기/ }).first().click(); // 2026-12-01: 부스 인증은 홈의 참여하기 허브 안에 있다
+          await openPlayHub(page); // 2026-12-01: 부스 인증은 홈의 참여하기 허브 안에 있다
         await page.getByRole('button', { name: /^스탬프 투어/ }).first().click();
         };
         const field = page.getByLabel('부스 코드', { exact: true });
@@ -2403,7 +2404,7 @@ async function main() {
       try {
         await page.goto(`${baseUrl}/event/${encodeURIComponent(fixture.slug)}/home`, { waitUntil: 'networkidle', timeout: 30000 });
         // 2026-12-01: 티켓이 없으면 허브의 부스 인증 행은 닫혀 있고(비활성), 안내는 허브 머리에서 말한다.
-        await page.getByRole('button', { name: /^참여 프로그램 모두 보기/ }).first().click();
+        await openPlayHub(page);
         await page.getByText('참여하려면 티켓을 확인해 주세요.').first().waitFor({ timeout: 10000 });
         const boothRow = page.getByRole('button', { name: /^스탬프 투어/ }).first();
         if (!await boothRow.isDisabled()) throw new Error('booth row is pressable without a ticket');

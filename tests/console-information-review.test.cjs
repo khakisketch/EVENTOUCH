@@ -59,7 +59,7 @@ test("attendee home keeps six Korean task labels without exposing category keys"
   for (const label of ["모바일 티켓", "신청 정보", "공지사항", "프로그램"]) assert.ok(tiles.includes(`label="${label}"`), label);
   // The extra menus under the tiles carry the plan's own names (기획안 p107).
   const extras = read("../lib/attendee-home-extras.ts");
-  for (const label of ["럭키드로우", "투표/설문", "주관식 퀴즈", "Q&A", "만족도 평가", "스탬프 투어", "포토 이벤트", "행사장 정보", "행사 게시판"]) assert.ok(extras.includes(`: "${label}",`), label);
+  for (const label of ["럭키드로우", "투표/설문", "퀴즈(주관식)", "Q&A", "만족도 평가", "스탬프 투어", "포토 이벤트", "행사장 정보", "행사 게시판"]) assert.ok(extras.includes(`: "${label}",`), label);
 });
 
 test("operations names booth load, unpublished map drafts, and can edit a desk", () => {
