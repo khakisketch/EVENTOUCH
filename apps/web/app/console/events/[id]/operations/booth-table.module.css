@@ -2,7 +2,7 @@
 .table { display: grid; min-width: 0; border-top: 1px solid var(--line); }
 .head, .row {
   display: grid;
-  grid-template-columns: minmax(0, 2.2fr) minmax(0, 1.2fr) minmax(0, 1.4fr) minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 2.2fr) minmax(0, 1.2fr) minmax(0, 1.4fr) minmax(0, 1fr) 11rem;
   align-items: center;
   gap: var(--s4);
   padding: var(--s3) var(--s2);
