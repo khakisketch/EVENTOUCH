@@ -10,7 +10,6 @@ import ProductLink from "../../../../ui/ProductLink";
 import { parseProgramScreen, reviewedDisplaySnapshot, screenNowLabel, type ProgramScreen } from "../programs/program-display";
 import { useRouter } from "next/navigation";
 import { loginHrefForLocation } from "../../../../auth-redirect";
-import { LuckyDrawViewSwitch, PollViewSwitch } from "../../../console-ui/ConsoleViewSwitch";
 import ConsolePage from "../../../console-ui/ConsolePage";
 import ConsoleFeedback from "../../../console-ui/ConsoleFeedback";
 import ConsoleFormActions from "../../../console-ui/ConsoleFormActions";
@@ -20,7 +19,6 @@ import { formatConsoleEventMeta } from "../../../console-ui/ConsolePageHeader";
 import { MinusIcon, PlusIcon } from "../../../console-ui/ConsoleIcons";
 import { Switch } from "@astryxdesign/core/Switch";
 import ProgramTypeIcon from "../programs/ProgramIcons";
-import { FollowScreenNote, followScreenSuffix, useFollowScreenCount } from "../programs/follow-screens";
 import { boardShowsProgram, programSpinning } from "../live/live-schedule";
 import RevealSettings, { EMPTY_REVEAL, revealDraftOf, revealPayload, type RevealDraft } from "./RevealSettings";
 import DrawStyleSettings, { type DrawStyleValue } from "./DrawStyleSettings";
@@ -256,7 +254,8 @@ const FOCUS_PATH: Record<DrawsFocus, string> = { draw: "draws", roulette: "draws
 
 export default function DrawsWorkspace({ eventId, focus = "draw" }: { eventId: string; focus?: DrawsFocus }) {
   const stagePageId = FOCUS_PAGE[focus];
-  const stageSwitch = focus === "vote" ? <PollViewSwitch eventId={eventId} current="drawsVote" /> : <LuckyDrawViewSwitch eventId={eventId} current={stagePageId as "draws" | "drawsRoulette" | "drawsLucky"} />;
+  // 2026-12-22 owner: 화면 사이를 오가는 막대(럭키드로우 목록|경품 추첨|모바일 룰렛|럭키 번호|경품 지급)는 없다. 들어오고 나가는 길은 라이브 이벤트 현황이다.
+  const stageSwitch = undefined;
   const closeHref = useEventCloseHandoff(eventId);
   const router = useRouter();
   const [state, setState] = useState<WorkspaceState>({ kind: "loading" });
@@ -293,7 +292,6 @@ export default function DrawsWorkspace({ eventId, focus = "draw" }: { eventId: s
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   // 대형 화면을 따라가는 독립 스크린 수: 추첨 준비 화면 띄우기 곁에 알리고, 띄우기 직전에 한 번 다시 읽는다.
-  const followScreens = useFollowScreenCount(eventId);
   // 무대 회전(draw.spin.start)은 서버 시각으로 끝난다: 끝나는 순간 카드가 「추첨 시작」으로 돌아오도록 그때 한 번 다시 그린다.
   // 끝은 이 기기 시계로 잰다(읽은 순간 + 서버가 잰 남은 시간, live-schedule.ts readStageDraw).
   const spinEndsMs = state.kind === "ready" ? state.screen.stageDraw.spin?.localEndsMs ?? 0 : 0;
@@ -1069,33 +1067,6 @@ export default function DrawsWorkspace({ eventId, focus = "draw" }: { eventId: s
       await load(true);
     } catch (error) {
       setFailure(error instanceof Error ? error.message : "상태를 바꾸지 못했습니다.");
-    } finally {
-      setBusy(null);
-    }
-  }
-
-  function readyOnBoard(program: DrawProgram): boolean {
-    const display = state.kind === "ready" ? state.screen.display : null;
-    return display !== null && display.type === "draw" && display.moduleId === program.moduleId && !display.drawId;
-  }
-
-  // The READY scene: the board waits on this program before any result exists.
-  // Same display.set + reviewed-output guard as the other 띄우기 controls.
-  async function putReadyOnBoard(program: DrawProgram) {
-    if (writeLocked || state.kind !== "ready") return;
-    setBusy(`ready:${program.id}`);
-    setNotice(null);
-    setFailure(null);
-    try {
-      const follow = await followScreens.refresh();
-      await postCommand("display.set", {
-        type: "draw", moduleId: program.moduleId, ready: true, programId: program.id,
-        expectedDisplay: reviewedDisplaySnapshot(state.screen),
-      });
-      setNotice(`전광판에 럭키드로우 준비 화면을 띄웠습니다.${followScreenSuffix(follow)} ${canWriteEvent({ role: state.role, userId: state.userId, memberships: state.memberships, eventId }, "draw.spin.start") ? "「추첨 시작」으로 번호를 돌리거나 전광판에서 스페이스바를 눌러 추첨하세요." : "전광판에서 스페이스바를 눌러 추첨하세요."}`);
-      await load(true);
-    } catch (error) {
-      setFailure(error instanceof Error ? error.message : "전광판에 띄우지 못했습니다.");
     } finally {
       setBusy(null);
     }
@@ -2166,19 +2137,15 @@ export default function DrawsWorkspace({ eventId, focus = "draw" }: { eventId: s
                             <ProductButton type="button" variant="ghost" aria-label="실행 인원 늘리기" icon={<PlusIcon />} disabled={writeLocked || runCount >= countLimit} onClick={() => countStep(1)} />
                           </div>
                           <ProductButton type="button" variant="secondary" aria-describedby={runBlockers.length ? runBlockerId : undefined} disabled={!canRun || busy !== null || writeLocked || spinning} onClick={() => runProgram(program)}>{busy === `run:${program.id}` ? "추첨 중입니다" : `화면 없이 ${runCount}명 바로 뽑기`}</ProductButton>
-                          <ProductButton type="button" variant="secondary" aria-describedby={[...stagePrerequisites, runBlockers.length ? runBlockerId : null, stageOnlyBlockers.length ? stageBlockerId : null].filter(Boolean).join(" ") || undefined} disabled={!canRun || !screenEnabled || moduleNeedsPublishing || busy !== null || writeLocked || spinning} onClick={() => runProgram(program, true)}>{busy === `stage:${program.id}` ? "무대 결과 준비 중" : `${runCount}명 뽑아 대형 화면에 바로 띄우기`}</ProductButton>
                         </div>
                       </details>
                     ) : null}
                     <div className={styles.actFoot}>
-                      {program.status === "OPEN" && remaining > 0 && canWriteDraws && canWriteEvent(capabilities, "display.set") ? (
-                        <ProductButton type="button" variant="ghost" className={styles.stageButton} data-draw-ready-board disabled={!screenEnabled || moduleNeedsPublishing || busy !== null || writeLocked || readyOnBoard(program)} onClick={() => void putReadyOnBoard(program)}>{busy === `ready:${program.id}` ? "전광판에 띄우는 중" : readyOnBoard(program) ? "전광판에 띄워짐" : "전광판에 띄우기"}</ProductButton>
-                      ) : null}
+                      {/* 2026-12-22 owner: 「전광판에 띄우기」「대형 화면에 바로 띄우기」는 없다. 화면 고르기는 라이브 이벤트 현황의 실행 팝업 하나다. */}
                       {showPublish ? (
                         <Switch label={!program.winners.length ? "결과 공개 허용" : "참가자에게 결과 공개"} value={program.published} isDisabled={busy !== null || writeLocked} onChange={() => togglePublish()} />
                       ) : null}
                     </div>
-                    {program.status === "OPEN" && remaining > 0 && canWriteDraws && canWriteEvent(capabilities, "display.set") ? <FollowScreenNote follow={followScreens} /> : null}
                     <div className={styles.actFoot}>
                       {!program.winners.length ? <ProductButton type="button" variant="ghost" disabled={busy !== null || writeLocked} onClick={() => openEditProgram(program)}>설정 수정</ProductButton> : null}
                       {program.status === "DRAFT" || program.status === "CLOSED" && remaining > 0 ? <ProductButton type="button" variant="ghost" disabled={busy !== null || writeLocked || !program.published && program.winners.length > 0} onClick={() => requestProgramStatus(program, "OPEN")}>{program.status === "DRAFT" ? "운영 시작" : "다시 열기"}</ProductButton> : null}
