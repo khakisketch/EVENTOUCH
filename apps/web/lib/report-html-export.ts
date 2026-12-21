@@ -82,8 +82,7 @@ addEventListener('keydown',function(e){if(e.key==='ArrowRight'||e.key==='PageDow
 </body></html>`;
 }
 
-export async function blobUrlToDataUrl(url: string): Promise<string> {
-  const blob = await (await fetch(url)).blob();
+export async function blobToDataUrl(blob: Blob): Promise<string> {
   return await new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result));

@@ -10,7 +10,7 @@ import { buildDefaultSlides, ensureElements } from "../../../../../../../lib/rep
 import ReportSlide, { SlideFrame } from "../../ReportSlide";
 import { slideFileIds, useSlideImages } from "../../use-slide-images";
 import { ASSET_URLS } from "../../../../../../../lib/report-slides.cjs";
-import { blobUrlToDataUrl, buildReportHtml } from "../../../../../../../lib/report-html-export";
+import { blobToDataUrl, buildReportHtml } from "../../../../../../../lib/report-html-export";
 import styles from "./slides-view.module.css";
 
 type LoadedReport = { title: string; ratio: string; slides: SlideData[]; snapshot: unknown };
@@ -106,10 +106,15 @@ export default function SlidesView({ eventId, reportId }: { eventId: string; rep
     setSaveError("");
     try {
       const images: Record<string, string> = {};
-      for (const [fileId, url] of Object.entries(urls)) images[fileId] = await blobUrlToDataUrl(url);
+      // blob: 주소는 화면 보안 규칙상 다시 읽을 수 없어 같은 경로에서 사진을 다시 받아 담는다.
+      for (const fileId of Object.keys(urls)) {
+        const response = await consoleFetch(`/api/events/${encodeURIComponent(eventId)}/files/${encodeURIComponent(fileId)}`, { cache: "no-store" });
+        if (!response.ok) throw new Error("file");
+        images[fileId] = await blobToDataUrl(await response.blob());
+      }
       const assets = new Set<string>();
       for (const slide of state.report.slides) for (const element of slide.elements ?? []) if (element.asset && element.asset in ASSET_URLS) assets.add(element.asset);
-      for (const asset of assets) images[`asset:${asset}`] = await blobUrlToDataUrl(ASSET_URLS[asset]);
+      for (const asset of assets) images[`asset:${asset}`] = await blobToDataUrl(await (await fetch(ASSET_URLS[asset])).blob());
       const html = buildReportHtml({ title: state.report.title, ratio: state.report.ratio, slides: state.report.slides, images });
       const href = URL.createObjectURL(new Blob([html], { type: "text/html;charset=utf-8" }));
       const anchor = document.createElement("a");

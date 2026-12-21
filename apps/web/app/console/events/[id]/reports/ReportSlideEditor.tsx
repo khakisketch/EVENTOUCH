@@ -507,7 +507,7 @@ export default function ReportSlideEditor({
                   <span className={styles.thumbNo} aria-hidden="true">{i + 1}</span>
                   <span className={styles.thumbFrame} aria-hidden="true">
                     <SlideFrame ratio={ratio}>
-                      <ReportSlide slide={item} pageNumber={i + 1} mode="view" imageUrls={urls} failedImages={failed} />
+                      <ReportSlide slide={item} pageNumber={i + 1} mode="view" imageUrls={urls} failedImages={failed} showEmptyFrames={!locked} />
                     </SlideFrame>
                   </span>
                   <span className={styles.thumbLabel}>{KINDS[item.kind]?.label ?? "슬라이드"}</span>
@@ -637,8 +637,8 @@ export default function ReportSlideEditor({
                       <span className={styles.fieldLabel}>사진 설명</span>
                       <textarea value={selected.alt ?? ""} maxLength={ALT_MAX} rows={2} aria-describedby={`${ratioId}-alt-help`}
                         onChange={(event) => patchSelected({ alt: event.target.value }, `alt-${selected.id}`)} />
-                      <span className={styles.help} id={`${ratioId}-alt-help`}>사진을 볼 수 없는 분께 읽어 주는 글입니다. 어떤 장면인지 짧게 적으세요.</span>
                     </label>
+                    <p className={styles.help} id={`${ratioId}-alt-help`}>사진을 볼 수 없는 분께 읽어 주는 글입니다. 어떤 장면인지 짧게 적으세요.</p>
                     {selected.imageRef ? <ProductButton type="button" variant="ghost" onClick={() => patchSelected({ imageRef: null })}>사진 빼기</ProductButton> : null}
                   </>
                 ) : null}
