@@ -34,7 +34,7 @@ test('the page has exactly one primary button, reads the clicker keys and sends 
   assert.match(page, /useAdvanceKeys\(/);
   assert.match(page, /from "\.\.\/programs\/use-advance-keys"/);
   const sent = new Set([...page.matchAll(/send\("([a-z.]+)"/g)].map((match) => match[1]));
-  assert.deepEqual([...sent].sort(), ['display.set', 'draw.program.run', 'draw.reveal.next', 'live.run.save', 'module.status', 'quiz.live.next', 'quiz.live.start']); // 2026-12-21 owner: 닫힌 무대·투표는 「다음」이 module.status로 먼저 연다
+  assert.deepEqual([...sent].sort(), ['display.set', 'draw.program.run', 'draw.program.save', 'draw.reveal.next', 'live.run.save', 'module.status', 'quiz.live.next', 'quiz.live.start']); // 2026-12-21 owner: 닫힌 무대·투표는 「다음」이 module.status로 먼저 연다; 2026-12-22: 준비 중 럭키드로우는 draw.program.save(OPEN)로 먼저 연다
   assert.match(page, /showOnScreen: true/);
   assert.match(page, /다른 곳에서 바뀌어 최신 상태로 다시 불러왔습니다/);
 });
@@ -118,4 +118,28 @@ test('reorder and friendly errors', () => {
   assert.equal(model.movedOrder(items, 'quizAll', -1), null);
   assert.match(model.friendlyRunError(409, 'DRAW_REVEAL_PENDING', 'x'), /칸 공개/);
   assert.match(model.friendlyRunError(409, '', '미당첨 입장 참가자가 부족합니다'), /추첨할 수 있는 참가자/);
+});
+
+// 2026-12-22 (라이브 이벤트 쉽게): 만들고 지금 진행 → 라이브 진행. 준비 중 럭키드로우도 순서에 오르고 「다음」이 먼저 연다;
+// 방금 만든 항목(focus)은 다른 진행이 걸려 있지 않을 때만 「다음」 차례가 된다.
+test('a draft draw is in the order and the press opens it first; a closed one is not reopened silently', () => {
+  const draft = source({ drawPrograms: [{ id: 'p1', name: '경품', quota: 1, winners: 0, status: 'DRAFT', revision: 0, reveal: null }], quizzes: [], polls: [], notices: [] });
+  assert.deepEqual(model.orderedItems(draft).map((item) => item.key), ['draw:p1']);
+  assert.deepEqual(model.planNext(draft).act, { t: 'drawRun', programId: 'p1', revision: 0, openProgram: true });
+  const closed = source({ drawPrograms: [{ id: 'p1', name: '경품', quota: 2, winners: 1, status: 'CLOSED', revision: 2, reveal: null }], quizzes: [], polls: [], notices: [] });
+  assert.equal(model.planNext(closed).act.openProgram, undefined);
+  assert.match(model.planNext(closed).hint, /종료되어 있습니다/);
+});
+test('focus picks the just-made item, but never over a running quiz, a pending reveal or a finished item', () => {
+  assert.equal(model.planNext(source({ focus: 'poll:m1' })).itemKey, 'poll:m1');
+  assert.equal(model.planNext(source({ focus: 'poll:gone' })).itemKey, 'quizAll', 'an unknown key is ignored');
+  assert.equal(model.planNext(source({ focus: 'poll:m1', liveRun: { revision: 1, order: [], current: null, done: ['poll:m1'] } })).itemKey, 'quizAll');
+  const running = source({ focus: 'poll:m1', quizLive: { active: true, moduleIds: ['q1', 'q2'], index: 0, phase: 'QUESTION', revision: 1 } });
+  assert.equal(model.planNext(running).itemKey, 'quizAll');
+  const revealing = source({ focus: 'poll:m1', drawPrograms: [{ id: 'p1', name: '경품', quota: 2, winners: 1, status: 'OPEN', revision: 3, reveal: { outcomeId: 'o1', by: 'name', revealed: 0, values: ['김', '철', '수'] } }], liveRun: { revision: 1, order: [], current: 'draw:p1', done: [] } });
+  assert.equal(model.planNext(revealing).itemKey, 'draw:p1');
+});
+test('a poll that is not open yet says 투표 띄우기; an open one shows its results', () => {
+  assert.equal(model.planNext(source({ focus: 'poll:m1', closedModules: ['m1'] })).label, '투표 띄우기');
+  assert.equal(model.planNext(source({ focus: 'poll:m1' })).label, '투표 결과 보이기');
 });

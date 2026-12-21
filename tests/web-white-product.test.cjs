@@ -186,7 +186,7 @@ test('draws and rewards markers wait on the actual named regions', () => {
   assert.doesNotMatch(audit, /#draws-programs|#rewards-list/);
   assert.ok(audit.includes("getByRole('heading', { name: '무대 선택', exact: true })"));
   assert.ok(audit.includes("picker.getByRole('button', { pressed: true })"));
-  assert.match(audit, /프로그램에서 만들기/u);
+  assert.match(audit, /무대에서 뽑을 럭키드로우가 아직 없어요/u); // 2026-12-22: the note's button opens the create dialog in place
 });
 
 test('white product readiness follows loaded content, design, settings and reports rather than closed editors', () => {
