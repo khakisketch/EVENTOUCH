@@ -28,6 +28,8 @@ export type LiveDrawProgram = {
   revision: number;
   status: string;
   winners: number;
+  /** 등급표 한 줄 요약(「1등 노트북 1명 · 2등 상품권 3명」). 등급이 없으면 빈 문자열. */
+  tierLine: string;
   overlap: "EVENT" | "PROGRAM" | "NONE";
   /** The newest result of this program that is still being revealed cell by cell (operator-only: holds every cell). */
   reveal: LiveReveal | null;
@@ -202,6 +204,7 @@ export function parseLiveModel(
       // Cancelled winners (현장에 없음) stay in the rows but leave the quota:
       // the room counts who can still collect.
       winners: records(program.winners).filter((winner) => winner.cancelled !== true).length,
+      tierLine: records(program.prizeTiers).flatMap((tier) => typeof tier.name === "string" && typeof tier.count === "number" ? [`${tier.name}${typeof tier.prize === "string" && tier.prize ? ` ${tier.prize}` : ""} ${tier.count}명`] : []).join(" · "),
       overlap: program.overlap === "PROGRAM" || program.overlap === "NONE" ? program.overlap : "EVENT",
       reveal: pendingReveals.get(program.id) ?? null,
     }];

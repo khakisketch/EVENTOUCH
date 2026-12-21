@@ -16,3 +16,4 @@
   .root[data-spinning="true"] .spinning { animation: drawRunPulse 1.2s ease-in-out infinite; }
 }
 @keyframes drawRunPulse { 50% { opacity: 0.6; } }
+.tiers { margin: 0; font-size: var(--text-sm); font-weight: var(--fw-strong); color: var(--ink); line-height: var(--lh-body); overflow-wrap: anywhere; }

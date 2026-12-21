@@ -467,13 +467,13 @@ async function main() {
     async function createProgram(name, module, eligibility, quota, tier) {
       // Programs are created in a dialog that 참여 이벤트 opens through /draws?new=program (there is no 무대 추첨 tab or header button).
       await operator.goto(`${gateway.baseUrl}/console/events/${eventId}/draws?new=program`, { waitUntil: 'networkidle' });
-      await operator.locator('#draws-program-name').fill(name); await operator.locator('#draws-program-quota').fill(String(quota));
+      await operator.locator('#draws-program-name').fill(name);
       // 2026-12-22: 대상·중복·등급은 「고급 설정」 아래 접혀 있다.
       await operator.locator('[data-draw-advanced] > summary').click();
       await operator.locator('#draws-program-module').selectOption(module.id); await chooseRadio(operator, 'draws-program-eligibility', eligibility);
       await chooseRadio(operator, 'draws-program-overlap', 'PROGRAM');
-      await operator.getByRole('button', { name: '등급 추가', exact: true }).click();
-      await operator.getByLabel('등급 1 이름', { exact: true }).fill(tier); await operator.getByLabel('당첨 인원', { exact: true }).fill(String(quota));
+      // 2026-12-22: 등급표(기본 1~3등 빈 줄)가 고급 설정 밖에 있다. 1등 줄에 상품 이름·인원을 쓰면 총 인원은 그 합계다.
+      await operator.getByLabel('1등 상품 이름', { exact: true }).fill(tier); await operator.getByLabel('1등 인원', { exact: true }).fill(String(quota));
       await clickCommand(operator, operator.getByRole('button', { name: '만들기만', exact: true }), 'draw.program.save');
       const program = (await read()).drawPrograms.find((item) => item.name === name);
       // The program's detail card shows once its row in the stage list ("무대 선택") is selected.
