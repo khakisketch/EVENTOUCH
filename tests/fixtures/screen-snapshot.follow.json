@@ -53,6 +53,7 @@
         }
       ],
       "questions": [],
+      "scenes": [],
       "venue": {
         "address": "string",
         "contact": "string",

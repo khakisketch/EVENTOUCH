@@ -7,14 +7,16 @@ import styles from "./engage-stage.module.css";
 
 const LETTERS = ["A", "B", "C", "D", "E", "F"];
 
-export function QuizOptionGrid({ options, answers, counts, total }: {
+export function QuizOptionGrid({ options, reveal, answers: given, counts, total }: {
   options: readonly string[];
-  /** 정답을 공개했을 때만 값이 있다. */
-  answers: readonly string[] | null;
+  /** 정답을 공개했을 때만 값이 있다(공개한 문항 자체를 넘기면 정답 목록을 여기서 읽는다). */
+  reveal?: { answer: string; answers: readonly string[] } | null;
+  answers?: readonly string[] | null;
   counts?: readonly number[];
   total?: number;
 }) {
   const shown = options.slice(0, 6);
+  const answers = given ?? (reveal ? (reveal.answers.length ? reveal.answers : [reveal.answer]) : null);
   const revealed = answers !== null;
   const sum = total ?? (counts ? counts.reduce((a, b) => a + b, 0) : 0);
   return (

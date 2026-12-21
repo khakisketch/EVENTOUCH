@@ -153,7 +153,7 @@ export default function SceneStudio({ eventId, eventSlug, scenes, onAirId, logoF
       setDeleting(null);
       if (!outcome.ok) { failure(outcome); return; }
       if (draft.id === scene.id) open(blank());
-      onNotice("장면을 지웠습니다.");
+      onNotice("장면을 삭제했습니다.");
       onChanged();
     } finally { pressing.current = false; setBusy(false); }
   }
@@ -199,7 +199,7 @@ export default function SceneStudio({ eventId, eventSlug, scenes, onAirId, logoF
               ))}
             </fieldset>
             {missing ? <p className={styles.hint}>{missing}</p> : null}
-            {full ? <p className={styles.hint} role="status">장면은 {SCENES_MAX}개까지 만들 수 있습니다. 쓰지 않는 장면을 지워 주세요.</p> : null}
+            {full ? <p className={styles.hint} role="status">장면은 {SCENES_MAX}개까지 만들 수 있습니다. 쓰지 않는 장면을 삭제해 주세요.</p> : null}
             {error ? <p className={styles.error} role="alert">{error}</p> : null}
             <ConsoleFormActions>
               {editing ? <ProductButton type="button" variant="ghost" disabled={busy} onClick={() => open(blank())}>새 장면으로</ProductButton> : null}
@@ -232,7 +232,7 @@ export default function SceneStudio({ eventId, eventSlug, scenes, onAirId, logoF
                   {air ? <StatusPill tone="ok" size="sm">지금 화면</StatusPill> : null}
                   {canShow ? <ProductButton type="button" variant="ghost" aria-label={`${name} 화면에 띄우기`} disabled={busy || air} onClick={() => void show(scene)}>화면에 띄우기</ProductButton> : null}
                   {canEdit ? <ProductButton type="button" variant="ghost" aria-label={`${name} 고치기`} disabled={busy} onClick={() => open(draftOf(scene))}>고치기</ProductButton> : null}
-                  {canEdit ? <ProductButton type="button" variant="ghost" aria-label={`${name} 지우기`} disabled={busy} onClick={() => setDeleting(scene)}>지우기</ProductButton> : null}
+                  {canEdit ? <ProductButton type="button" variant="ghost" aria-label={`${name} 삭제`} disabled={busy} onClick={() => setDeleting(scene)}>삭제</ProductButton> : null}
                 </span>
               </li>
             );
@@ -240,8 +240,8 @@ export default function SceneStudio({ eventId, eventSlug, scenes, onAirId, logoF
         </ul>
       )}
       {deleting ? (
-        <ConsoleConfirm summary={`‘${deleting.title || SCENE_TEMPLATE_LABEL[deleting.template]}’ 장면을 지울까요? 대형 화면에 나가고 있으면 기본 안내로 돌아가고, 오늘 순서에서도 빠집니다.`}
-          confirmLabel="지우기" tone="danger" presentation="dialog" dialogTitle="장면 지우기" busy={busy}
+        <ConsoleConfirm summary={`‘${deleting.title || SCENE_TEMPLATE_LABEL[deleting.template]}’ 장면을 삭제할까요? 대형 화면에 나가고 있으면 기본 안내로 돌아가고, 오늘 순서에서도 빠집니다.`}
+          confirmLabel="삭제" tone="danger" presentation="dialog" dialogTitle="장면 삭제" busy={busy}
           onConfirm={() => void remove(deleting)} onCancel={() => setDeleting(null)} />
       ) : null}
     </section>

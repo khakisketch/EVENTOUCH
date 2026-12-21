@@ -1214,7 +1214,7 @@ export default function DisplayBoard({
       body: module.quizKind === "choice" ? (
         <div className={stageStyles.quizSlot}>
           <p className={stageStyles.quizSlotLabel} data-quiz-slot="label">{revealed ? "정답 공개" : `${module.responseCount}명 응답`}</p>
-          <QuizOptionGrid options={module.options} answers={revealed ? (module.answers.length ? module.answers : [module.answer]) : null} counts={revealed ? module.counts : undefined} />
+          <QuizOptionGrid options={module.options} reveal={revealed ? module : null} counts={revealed ? module.counts : undefined} />
         </div>
       ) : (
         <div className={stageStyles.quizSlot}>
