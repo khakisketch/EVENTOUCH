@@ -44,6 +44,7 @@ export const ACTIVITY_LABELS: Record<string, string> = {
   "attendee.page.publish-reviewed": "참가자 페이지 게시",
   // Engagement (programs, Q&A, photo wall, board, draws, display).
   "module.save": "참여 프로그램 저장",
+  "quiz.bulk.save": "퀴즈 여러 문제 만들기",
   "module.status": "참여 프로그램 상태 변경",
   "module.reveal": "참여 프로그램 공개 변경",
   "module.delete": "퀴즈 문항 삭제",
