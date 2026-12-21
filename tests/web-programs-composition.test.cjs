@@ -68,7 +68,7 @@ test('reopened 2026-11-20: count tabs replace the status cards, the review queue
   assert.match(workspace, /styles\.studioChoices/u);
   assert.match(css, /\.reviewLine\s*\{[^}]*min-height:\s*48px/su, 'the review doorway is a slim row, not a card');
   assert.match(css, /\.reviewLine\s*\{[^}]*background:\s*var\(--warning-soft\)/su);
-  assert.match(workspace, /검토할 것 \{reviewTotal \+ ungradedQuiz\}/u);
+  assert.match(workspace, /검토할 것 \$\{reviewTotal \+ ungradedQuiz\}/u);
 });
 
 test('reopened 2026-11-20: one list for modules and draw events, each row a life cycle and a status pill', () => {
