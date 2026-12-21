@@ -140,6 +140,25 @@ export const EVENT_MENU_GROUPS: readonly EventMenuGroup[] = [
   { id: "settings", label: "행사 설정", items: ["settings", "form"] },
 ];
 
+/**
+ * The tab names of a section as the codex mockup spells them (2026-12-21): 부스·포토 → 「부스 운영 / 포토 참여」,
+ * 행사 안내 페이지 → 「페이지 구성 / 화면 디자인 / 공지 관리」. A tab opens its first page; the other pages of the tab stay one click away
+ * (the chips under the tab row, and the rail's page list), so no page was removed. `view` marks two tabs that share one page (페이지 구성 and
+ * 화면 디자인 are the two halves of 페이지 꾸미기, told apart by `?view=`). The pages keep their own names (부스 이용 인증형 · 스탭 인증형 · 포토 이벤트 …).
+ */
+export type SectionTabGroup = { id: string; label: string; pages: readonly ConsolePageId[]; view?: "compose" | "design" };
+export const SECTION_TAB_GROUPS: Readonly<Record<string, readonly SectionTabGroup[]>> = {
+  booths: [
+    { id: "booth", label: "부스 운영", pages: ["booths", "boothsStaff"] },
+    { id: "photo", label: "포토 참여", pages: ["programsPhoto"] },
+  ],
+  guide: [
+    { id: "compose", label: "페이지 구성", pages: ["attendeePage"], view: "compose" },
+    { id: "design", label: "화면 디자인", pages: ["attendeePage"], view: "design" },
+    { id: "notice", label: "공지 관리", pages: ["content", "contentProgram", "contentVenue", "programsBoard"] },
+  ],
+};
+
 /** Every menu row in menu order, without its group. */
 export const EVENT_RAIL_PAGE_IDS: readonly ConsolePageId[] = EVENT_MENU_GROUPS.flatMap((group) => group.items);
 

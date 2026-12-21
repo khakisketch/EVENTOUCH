@@ -8,9 +8,9 @@ import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import Link from "../ui/ProductLink";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { loginHrefForLocation } from "../auth-redirect";
-import { CONSOLE_PAGES, EVENT_MENU_GROUPS, consolePageHref, eventMenuShortcuts, isMenuPageVisible, matchesEventMenu, railLabel, railPageFor, resolveConsolePage, sectionOf, visibleSectionPages, type ConsolePageId, type EventMenuGroup } from "./console-navigation";
+import { CONSOLE_PAGES, EVENT_MENU_GROUPS, SECTION_TAB_GROUPS, consolePageHref, eventMenuShortcuts, isMenuPageVisible, matchesEventMenu, railLabel, railPageFor, resolveConsolePage, sectionOf, visibleSectionPages, type ConsolePageId, type EventMenuGroup } from "./console-navigation";
 import { MENU_ICONS, SECTION_ICONS } from "./menu-icons";
 import SectionTabs, { SectionTabsContext } from "./console-ui/SectionTabs";
 import barStyles from "./console-ui/console-eventbar.module.css";
@@ -189,6 +189,7 @@ function ConsoleShellFrame({ children }: { children: React.ReactNode }) {
   const organization = useOperatorContextSnapshot();
   const pathname = usePathname() ?? "/console";
   const router = useRouter();
+  const searchParams = useSearchParams();
   const confirmLeave = useConsoleLeaveConfirmation();
   const leaving = useConsoleLeaving();
   const currentPage = resolveConsolePage(pathname);
@@ -1374,9 +1375,23 @@ function ConsoleShellFrame({ children }: { children: React.ReactNode }) {
   /** The tab row of the section the page belongs to: its visible pages, in menu order (2026-12-21). */
   function renderSectionTabs() {
     if (!showCurrentEvent || !eventId || !currentSection) return null;
-    const tabs = visibleSectionPages(currentSection, menuContext).flatMap((pageId) => {
+    const pages = visibleSectionPages(currentSection, menuContext).flatMap((pageId) => {
       const href = pageHref(pageId);
       return href ? [{ pageId, label: railLabel(pageId), href, badge: renderPageBadges(pageId) }] : [];
+    });
+    const groups = SECTION_TAB_GROUPS[currentSection.id];
+    if (!groups) return <SectionTabs label={`${currentSection.label} 화면`} tabs={pages} currentPageId={railPageId} />;
+    // 시안의 탭 이름: 탭 하나가 화면 여러 개를 품을 수 있다(탭 아래 칩으로 전환). 보이는 화면이 없는 탭은 그리지 않는다.
+    const view = searchParams?.get("view") === "design" ? "design" : "compose";
+    const tabs = groups.flatMap((group) => {
+      const held = pages.filter((page) => group.pages.includes(page.pageId as ConsolePageId));
+      if (!held.length) return [];
+      const href = group.view ? `${held[0].href}${held[0].href.includes("?") ? "&" : "?"}view=${group.view}` : held[0].href;
+      return [{
+        pageId: held[0].pageId, label: group.label, href, pages: held,
+        current: held.some((page) => page.pageId === railPageId) && (!group.view || group.view === view),
+        badge: held.map((page) => page.badge).find(Boolean),
+      }];
     });
     return <SectionTabs label={`${currentSection.label} 화면`} tabs={tabs} currentPageId={railPageId} />;
   }

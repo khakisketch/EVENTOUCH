@@ -44,7 +44,7 @@ async function main() {
       const crumb = page.locator('#content-panel').getByRole('button', { name: /^(공지|일정) 목록으로$/ });
       if (await crumb.count()) await crumb.first().click();
       await page.locator('#content-panel li').filter({ hasText: title }).last().getByRole('button').first().click();
-      await page.getByRole('button', { name: '게시 검토', exact: true }).click();
+      await page.getByRole('button', { name: '변경 사항 검토', exact: true }).click();
       await dialog.getByRole('heading', { name: /게시 검토/ }).waitFor();
     }
     async function submit(kind) {
@@ -140,13 +140,13 @@ async function main() {
     await command('venue.save', { name: '합성 장소', address: '합성로 1', mode: 'draft', expectedVersion: venue.version || 0 });
     await page.reload({ waitUntil: 'networkidle' });
     await contentTab(page, '장소 안내').click();
-    await page.getByRole('button', { name: '게시 검토', exact: true }).click();
+    await page.getByRole('button', { name: '변경 사항 검토', exact: true }).click();
     await dialog.getByRole('heading', { name: '장소 안내 게시 검토' }).waitFor();
     await publishPage({ showVenue: false });
     assert.equal((await submit('venue')).status(), 409); await blocked();
     assert.notEqual((await read()).venue.name, '합성 장소');
     await dialog.getByRole('button', { name: '돌아가기', exact: true }).click();
-    await page.getByRole('button', { name: '게시 검토', exact: true }).click();
+    await page.getByRole('button', { name: '변경 사항 검토', exact: true }).click();
     await dialog.getByText(/장소 안내 표시가 꺼져/).waitFor();
     assert.equal((await submit('venue')).status(), 200); await settlePublished(page);
     assert.equal((await read()).venue.name, '합성 장소');
@@ -156,7 +156,7 @@ async function main() {
     await command('venue.save', { name: '합성 장소 변경', address: '합성로 2', mode: 'draft', expectedVersion: venueBeforeFeatureChange.version });
     await page.reload({ waitUntil: 'networkidle' });
     await contentTab(page, '장소 안내').click();
-    await page.getByRole('button', { name: '게시 검토', exact: true }).click();
+    await page.getByRole('button', { name: '변경 사항 검토', exact: true }).click();
     await dialog.getByRole('heading', { name: '장소 안내 게시 검토' }).waitFor();
     const event = (await f.harness.database.query('SELECT payload FROM events WHERE id=$1', [f.eventId])).rows[0].payload;
     await command('event.features', { features: event.features.filter(feature => feature !== 'venue'), expectedFeatures: event.features });

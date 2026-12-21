@@ -96,7 +96,7 @@ async function main() {
       await page.getByText('초안을 저장했습니다. 참가자 화면에는 게시 전까지 적용되지 않습니다.', { exact: true }).waitFor();
     };
     const review = async () => {
-      await page.getByRole('button', { name: '게시 검토', exact: true }).click();
+      await page.getByRole('button', { name: '변경 사항 검토', exact: true }).click();
       const dialog = page.getByRole('dialog', { name: '참가자 페이지 게시 검토', exact: true });
       await dialog.waitFor();
       return dialog;

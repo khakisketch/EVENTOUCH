@@ -1870,7 +1870,7 @@ async function main() {
         await page.unroute('**/api/events/*/commands');
         await page.getByRole('button', { name: '초안 저장', exact: true }).click();
         await page.getByText('초안을 저장했습니다.', { exact: false }).first().waitFor({ timeout: 15000 });
-        await page.getByRole('button', { name: '게시 검토', exact: true }).click();
+        await page.getByRole('button', { name: '변경 사항 검토', exact: true }).click();
         await page.getByRole('button', { name: '게시하기', exact: true }).click();
         await page.getByText('게시했습니다.', { exact: false }).first().waitFor({ timeout: 15000 });
         const published = await readBootstrap(helpers, baseUrl, extended.ownerCookie);

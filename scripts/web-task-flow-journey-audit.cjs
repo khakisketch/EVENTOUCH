@@ -335,7 +335,7 @@ async function main() {
       await act(() => page.getByRole('button', { name: '초안 저장', exact: true }).click());
       await page.getByText(NOTICE_TITLE).first().waitFor({ timeout: 15000 });
       // The editor stays open on the saved notice, so its 게시 검토 is the one to press.
-      await act(() => page.getByRole('button', { name: '게시 검토', exact: true }).click());
+      await act(() => page.getByRole('button', { name: '변경 사항 검토', exact: true }).click());
       await act(() => page.getByRole('dialog', { name: '공지 게시 검토', exact: true }).getByRole('button', { name: '게시하기', exact: true }).click());
       await settlePublished(page); // 2026-12-16: the review closes into a 「게시 완료」 notice; the confirm is not counted as a task step.
       const state = await readBootstrap(helpers, harness.baseUrl, ownerCookie);

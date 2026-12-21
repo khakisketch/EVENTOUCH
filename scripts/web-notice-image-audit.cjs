@@ -169,7 +169,7 @@ async function makeImage(page, { width, height, type, label, hue, noise }) {
     note(`pre-publish public file status ${beforeJpeg.status}/${beforePng.status}`);
 
     phase = 'publish';
-    await page.getByRole('button', { name: '게시 검토', exact: true }).click();
+    await page.getByRole('button', { name: '변경 사항 검토', exact: true }).click();
     const dialog = page.getByRole('dialog');
     await dialog.getByRole('heading', { name: '공지 게시 검토', exact: true }).waitFor();
     await capture('03-review-1440', page, false);

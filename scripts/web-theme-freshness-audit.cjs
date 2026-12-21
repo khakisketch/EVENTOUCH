@@ -62,7 +62,7 @@ async function scenario(kind, out, choice = 'latest') {
     const intro = page.locator('#home-intro');
     const save = page.getByRole('button', { name: '초안 저장', exact: true });
     const publish = async () => {
-      await page.getByRole('button', { name: '게시 검토', exact: true }).click();
+      await page.getByRole('button', { name: '변경 사항 검토', exact: true }).click();
       await page.getByRole('dialog', { name: '참가자 페이지 게시 검토' }).getByRole('button', { name: '게시하기', exact: true }).click();
     };
     await intro.fill('합성 첫 번째 안내');

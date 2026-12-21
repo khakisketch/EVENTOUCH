@@ -88,7 +88,7 @@ async function main() {
           const editor = page.locator('#content-panel form').filter({ hasText: '공지 내용' });
           await editor.waitFor();
           const remove = editor.getByRole('button', { name: '삭제', exact: true });
-          const review = editor.getByRole('button', { name: '게시 검토', exact: true });
+          const review = editor.getByRole('button', { name: '변경 사항 검토', exact: true });
           assert.notEqual(await remove.evaluate(el => getComputedStyle(el).color), await review.evaluate(el => getComputedStyle(el).color));
           await remove.focus();
           await page.keyboard.press('Enter');

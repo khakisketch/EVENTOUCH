@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { CSSProperties, ChangeEvent, ReactNode } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { loginHrefForLocation } from "../../../../auth-redirect";
 import { eventStageLabel } from "../../../../event-stage";
 import {
@@ -43,7 +43,7 @@ import { formatConsoleEventMeta } from "../../../console-ui/ConsolePageHeader";
 import ConsoleStatePanel, { type ConsoleStateReason } from "../../../console-ui/ConsoleStatePanel";
 import { useConsoleDraftGuard } from "../../../console-draft-guard";
 import styles from "./page.module.css";
-import { AttendeeScreenMenu, AttendeeScreenReview, AttendeeScreenStatus, HUB_REVIEW_EVENT, type HubReviewDetail } from "../AttendeeScreenHub";
+import { AttendeeScreenMenu, AttendeeScreenReview, AttendeeScreenStatus, GuideShareActions, HUB_REVIEW_EVENT, type HubReviewDetail } from "../AttendeeScreenHub";
 import { consoleFetch } from "../../../../../lib/console-api";
 import { bannerAppearance } from "../../../../../lib/banner-appearance";
 import { fitImage } from "../../../../../lib/image-fit";
@@ -456,7 +456,18 @@ export default function ThemeWorkspace({ eventId, publicBase = null }: { eventId
   const [state, setState] = useState<EditorState>({ kind: "loading" });
   // Which sub-panel replaces the settings list (null = the list), and the
   // full-view phone on narrow screens.
-  const [panel, setPanel] = useState<null | "blocks" | "banner" | "text" | "menus" | "exposure">(null);
+  // 시안 06의 두 탭: 「페이지 구성」(?view=compose, 홈에 표시할 내용)과 「화면 디자인」(?view=design, 레이아웃·배경·배너·제목). 주소가 탭을 정한다.
+  const themeRouter = useRouter();
+  const themeSearch = useSearchParams();
+  const view = themeSearch?.get("view") === "design" ? "design" : "compose";
+  const [panel, setPanel] = useState<null | "blocks" | "banner" | "text" | "menus" | "exposure">(view === "design" ? null : "blocks");
+  useEffect(() => {
+    setPanel((current) => view === "design" ? (current === "blocks" ? null : current) : (current ?? "blocks"));
+  }, [view]);
+  useEffect(() => {
+    const want = panel === null ? "design" : panel === "blocks" ? "compose" : view;
+    if (want !== view) themeRouter.replace(`?view=${want}`, { scroll: false });
+  }, [panel, view, themeRouter]);
   const [stageOpen, setStageOpen] = useState(false);
   const [reloadTick, setReloadTick] = useState(0);
   const [upload, setUpload] = useState<UploadIntent | null>(null);
@@ -1579,6 +1590,7 @@ export default function ThemeWorkspace({ eventId, publicBase = null }: { eventId
           <>
             {/* W57: the reason sits with the buttons it explains, on the docked bar. */}
             {publishNeeds ? <p id={publishNeeds.id} className={styles.help} data-bar-help>{publishNeeds.text}</p> : null}
+            <GuideShareActions slug={state.slug} publicBase={publicBase} available={publicAvailable} />
             {saveButton}
             <AttendeeScreenMenu label="더 보기" items={[...(publicAvailable ? [{ key: "qr", label: "행사 안내 QR", onSelect: () => setQrOpen(true) }] : []), ...revertItems]} />
             {review}

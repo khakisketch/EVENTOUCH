@@ -11,15 +11,20 @@ import Link from "../../ui/ProductLink";
 import NavLinkPending from "../NavLinkPending";
 import styles from "./section-tabs.module.css";
 
-export type SectionTab = { pageId: string; label: string; href: string; badge?: React.ReactNode };
+export type SectionTabPage = { pageId: string; label: string; href: string; badge?: React.ReactNode };
+/** `pages` > 1: the tab holds several screens; the chips under the row switch between them. `current`: the tab shown as selected. */
+export type SectionTab = { pageId: string; label: string; href: string; badge?: React.ReactNode; current?: boolean; pages?: readonly SectionTabPage[]; currentPageId?: string };
 
 export default function SectionTabs({ label, tabs, currentPageId }: { label: string; tabs: readonly SectionTab[]; currentPageId: string | undefined }) {
   if (tabs.length < 2) return null;
+  const openTab = tabs.find((tab) => tab.current ?? tab.pageId === currentPageId);
+  const chips = openTab?.pages && openTab.pages.length > 1 ? openTab.pages : null;
   return (
+    <>
     <nav className={styles.nav} aria-label={label} data-section-tabs="">
       <ul className={styles.track}>
         {tabs.map((tab) => {
-          const current = tab.pageId === currentPageId;
+          const current = tab === openTab;
           return (
             <li key={tab.pageId}>
               <Link href={tab.href} className={styles.tab} aria-current={current ? "page" : undefined} data-selected={current ? "true" : undefined}>
@@ -30,6 +35,16 @@ export default function SectionTabs({ label, tabs, currentPageId }: { label: str
         })}
       </ul>
     </nav>
+    {chips ? (
+      <ul className={styles.pages} aria-label={`${openTab?.label} 화면`} data-section-pages="">
+        {chips.map((page) => (
+          <li key={page.pageId}>
+            <Link href={page.href} className={styles.pageChip} aria-current={page.pageId === currentPageId ? "page" : undefined}>{page.label}{page.badge}</Link>
+          </li>
+        ))}
+      </ul>
+    ) : null}
+    </>
   );
 }
 

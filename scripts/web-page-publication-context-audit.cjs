@@ -48,7 +48,7 @@ async function main() {
       await page.getByText('초안을 저장했습니다. 참가자 화면에는 게시 전까지 적용되지 않습니다.', { exact: true }).waitFor();
     };
     const review = async () => {
-      await page.getByRole('button', { name: '게시 검토', exact: true }).click();
+      await page.getByRole('button', { name: '변경 사항 검토', exact: true }).click();
       const dialog = page.getByRole('dialog', { name: '참가자 페이지 게시 검토', exact: true });
       await dialog.waitFor(); return dialog;
     };
@@ -193,7 +193,7 @@ async function main() {
     await page.goto(`${f.baseUrl}/console/events/${partialId}/page`, { waitUntil: 'networkidle' });
     await openStudioPanel(page, 'exposure');
     await page.locator('#home-intro').fill('합성 보존할 입력');
-    assert.equal(await page.getByRole('button', { name: '게시 검토', exact: true }).isDisabled(), true);
+    assert.equal(await page.getByRole('button', { name: '변경 사항 검토', exact: true }).isDisabled(), true);
     await page.getByText(/행사 공개 상태나 주소를 확인하지 못했습니다/).waitFor();
     corruptStage = false;
     await page.getByRole('button', { name: '최신 상태 확인', exact: true }).click();
