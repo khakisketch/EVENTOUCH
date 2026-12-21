@@ -8,8 +8,10 @@ const read = (...parts) => fs.readFileSync(path.join(__dirname, '..', 'apps', 'w
 const programs = ['console', 'events', '[id]', 'programs'];
 
 test('이벤트 만들기는 전용 페이지이고 카드는 선택만 한다', () => {
-  const page = read(...programs, 'new', 'page.tsx');
+  const page = read(...programs, 'page.tsx');
   assert.match(page, /NewEventWorkspace/u);
+  assert.match(page, /query\.new !== undefined/u);
+  assert.match(read(...programs, 'new', 'page.tsx'), /programs\?new=1/u, 'the old address redirects to the list address');
   const view = read(...programs, 'new', 'NewEventWorkspace.tsx');
   assert.match(view, /1 \/ 2 단계/u);
   assert.match(view, /aria-pressed=\{selected\}/u);
