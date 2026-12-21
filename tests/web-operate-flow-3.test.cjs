@@ -64,7 +64,7 @@ test('a booth row warns before its stock runs out', () => {
   assert.match(boothStockWarning(100, 91), /수량 9개 남음/u);
   assert.match(boothStockWarning(100, 100), /수량 소진/u);
   assert.match(boothStockWarning(5, 4), /수량 1개 남음/u, 'a small booth still warns at its last one');
-  assert.match(operations, /boothScheduleNeedsReview\(booth\.startsAt, booth\.endsAt\) \? "운영 시간 확인 필요[^"]*" : boothStockWarning\(booth\.capacity, booth\.used\)/u);
+  assert.match(operations, /needsReview \? "운영 시간 확인 필요[^"]*" : boothStockWarning\(booth\.capacity, booth\.used\)/u);
 });
 
 test('the close flow warns about open draw rounds and unfinished prize handoffs without blocking', () => {

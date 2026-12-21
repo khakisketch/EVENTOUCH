@@ -90,7 +90,9 @@ test('bounded moderation counts read honestly', () => {
     !/\{filtered\.length\}건 표시/.test(SOURCE),
     'must not claim the filtered total as the shown count while only the first page renders'
   );
-  const honest = SOURCE.match(/전체 조건 \{filtered\.length\}건 중 \{shown\.length\}건 표시/g) ?? [];
+  // The photo list moved to PhotoGrid.tsx (시안 05); it keeps the same total-vs-shown line.
+  const photoGrid = fs.readFileSync(path.join(ROOT, 'apps/web/app/console/events/[id]/programs/PhotoGrid.tsx'), 'utf8');
+  const honest = `${SOURCE}\n${photoGrid}`.match(/전체 조건 \{filtered\.length\}건 중 \{shown\.length\}건 표시/g) ?? [];
   assert.equal(honest.length, 3, 'Q&A, photo, and post lists must each show total-vs-shown counts');
 });
 

@@ -33,7 +33,7 @@ test('settings are a short list whose rows open sub-panels in place, never a lon
   const panelAt = theme.indexOf('<div className={studio.panel} id="theme-edit" tabIndex={-1}>');
   assert.ok(panelAt >= 0, 'the edit region keeps its anchor');
   assert.doesNotMatch(theme, /ConsoleSectionNav|data-skip-to="theme-save-draft"|jumpToSaveActions|IntersectionObserver/u, 'no jump nav or skip link');
-  assert.match(theme, /const \[panel, setPanel\] = useState<null \| "banner" \| "text" \| "menus" \| "exposure">\(null\)/u);
+  assert.match(theme, /const \[panel, setPanel\] = useState<null \| "blocks" \| "banner" \| "text" \| "menus" \| "exposure">\(null\)/u);
   for (const row of ['"banner", "배너"', '"text", "제목과 문구"', '"menus", "홈 메뉴"', '"exposure", "소개와 공개 범위"']) {
     assert.ok(theme.includes(`studioRow(${row}`), `${row} is a settings row`);
   }
