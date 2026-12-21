@@ -1513,3 +1513,7 @@ button.quietAction:disabled { color: var(--muted); }
 .composeStepNo { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: var(--r-pill); background: var(--surface-muted); color: var(--ink); font-size: var(--small); font-variant-numeric: tabular-nums; }
 .composeSteps li[data-step-state="current"] .composeStepNo { background: var(--ink); color: var(--paper); }
 .composeSteps li[data-step-state="done"] .composeStepNo { background: var(--success-soft); color: var(--success); }
+/* 2026-12-21 owner: 문자·알림톡 목록은 참가자 명단 표와 같은 테두리 카드·행 간격으로 보인다. */
+.templateList { border: 1px solid var(--line); border-radius: var(--r-card); overflow: hidden; }
+.templateList .templateRow { padding-inline: var(--s4); min-height: 56px; }
+.templateList .templateRow:last-child { border-bottom: 0; }
