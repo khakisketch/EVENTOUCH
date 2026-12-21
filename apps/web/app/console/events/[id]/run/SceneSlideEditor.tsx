@@ -251,7 +251,7 @@ export default function SceneSlideEditor({ eventId, draft, onDraft, context, use
 
   if (narrow) {
     return (
-      <div className={editorStyles.editor}>
+      <div className={editorStyles.editor} data-scene-editor data-narrow="true">
         <p className={editorStyles.note} role="note">장면 편집은 넓은 화면(태블릿·PC)에서 할 수 있습니다. 여기서는 미리보기만 보입니다.</p>
         <SceneStage elements={slide.elements ?? []} background={slide.background ?? "#1b2a4a"} imageUrls={imageUrls} context={{ ...context, clockText: "14:30" }} />
         <ProductButton type="button" variant="ghost" onClick={onClose}>닫기</ProductButton>
