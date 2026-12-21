@@ -484,8 +484,26 @@ async function probeKeyboard(page, task, locator, label) {
     if (!found || !found.usable) return null;
     try {
       await resetFocus(page);
-      const toHook = await sweepFor(KEYBOARD_CAP, 'usHook');
-      if (toHook === null) return null;
+      const viaTop = await sweepFor(KEYBOARD_CAP, 'usHook');
+      // 2026-12-21: 레일 메뉴가 한 줄 늘어도(라이브 진행) 실제 키보드 사용자는 「본문으로 건너뛰기」 → 본문 안 이동 수단으로 간다.
+      // 검증된 스킵 링크가 있으면 그 경로(Tab 1 + 본문 안 Tab)도 실제로 눌러 재고, 더 짧은 쪽을 쓴다(스킵 경로 집계와 같은 셈법).
+      let viaSkip = null;
+      if (task.skipLink === 'present') {
+        await resetFocus(page);
+        await page.keyboard.press('Tab');
+        if ((await activeInfo(page)).isSkip) {
+          await page.keyboard.press('Enter');
+          await page.waitForTimeout(300);
+          if ((await focusedMainId(page)) === 'main-content') {
+            const inMain = await sweepFor(KEYBOARD_CAP, 'usHook');
+            if (inMain !== null) viaSkip = 1 + inMain;
+          }
+        }
+      }
+      if (viaTop === null && viaSkip === null) return null;
+      const useSkip = viaSkip !== null && (viaTop === null || viaSkip < viaTop);
+      if (!useSkip) { await resetFocus(page); await sweepFor(KEYBOARD_CAP, 'usHook'); }
+      const toHook = useSkip ? viaSkip : viaTop;
       await page.keyboard.press('Enter');
       await page.waitForTimeout(300);
       const landed = await page.evaluate((id) => {
