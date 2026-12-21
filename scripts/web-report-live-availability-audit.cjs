@@ -106,9 +106,9 @@ async function main() {
     assert.deepEqual(copy.snapshot, created.json.report.snapshot, 'the existing frozen report remains reusable');
     await selectSavedReport(page, /합성 공유 보고서.*초안/);
     // An empty operations summary names the same button after what is missing.
-    // The empty-summary prompt now sits in the report page itself (left column), the 내용 편집 button in the right column.
+    // The empty-summary prompt now sits in the report page itself (left column), the 슬라이드 편집 button in the right column.
     // A draft may already be open in the inline editor; otherwise its button is enabled one of the two.
-    if (!await page.locator('#report-subtitle').isVisible()) await page.locator('button:not([disabled])').filter({ hasText: /^(내용 편집|운영 요약 작성)$/ }).first().click();
+    if (!await page.locator('#report-subtitle').isVisible()) await page.locator('button:not([disabled])').filter({ hasText: /^(슬라이드 편집|운영 요약 작성)$/ }).first().click();
     await page.locator('#report-subtitle').fill('합성 변경');
     await reportEditor(page).getByRole('button', { name: '수정 저장', exact: true }).click();
     await reportEditor(page).waitFor({ state: 'hidden' });

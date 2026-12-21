@@ -16,7 +16,7 @@ import ConsoleFormActions from "../../../console-ui/ConsoleFormActions";
 import ConsoleConfirm from "../../../console-ui/ConsoleConfirm";
 import ConsoleSectionNav, { requestConsoleTask } from "../../../console-ui/ConsoleSectionNav";
 import { nextCountTabKey } from "../../../console-ui/CountTabs";
-import { ArrowRightIcon, BackIcon, DocumentIcon, PencilIcon, PlusIcon, PrinterIcon } from "../../../console-ui/ConsoleIcons";
+import { ArrowRightIcon, BackIcon, DocumentIcon, DownloadIcon, PencilIcon, PlusIcon, PrinterIcon } from "../../../console-ui/ConsoleIcons";
 import { formatConsoleEventMeta } from "../../../console-ui/ConsolePageHeader";
 import ConsoleSection from "../../../console-ui/ConsoleSection";
 import ConsoleRefreshButton from "../../../console-ui/ConsoleRefreshButton";
@@ -952,8 +952,8 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
   }
 
   // 2026-12-21 owner: 사진 보고서를 codex 시안대로 — 「화면으로 열기」는 새 탭에서 한 장씩 넘기는 발표 모드(?present=1).
-  function openSlides(report: Report, print: boolean, present = false) {
-    const url = `/console/events/${encodeURIComponent(eventId)}/reports/${encodeURIComponent(report.id)}/slides${print ? "?print=1" : present ? "?present=1" : ""}`;
+  function openSlides(report: Report, print: boolean, present = false, file = false) {
+    const url = `/console/events/${encodeURIComponent(eventId)}/reports/${encodeURIComponent(report.id)}/slides${print ? "?print=1" : present ? "?present=1" : file ? "?file=1" : ""}`;
     window.open(url, "_blank", "noopener");
   }
 
@@ -1100,9 +1100,10 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
       titleAddon={activeSection === "reports-list" && !state.archived && !draftDirty && !busy ? <ProductLink variant="ghost" href={eventCloseHref(eventId, closeReportId)} onNavigate={() => requestConsoleTask("event-close", true)}>행사 {state.stage === "ENDED" ? "보관 확인" : "마감 확인"}</ProductLink> : <span aria-hidden="true" />}
       headerActions={activeSection === "reports-list" ? <>
         {detail && !draftDirty && !publishIntent && !successorId ? <>
-          <ProductButton type="button" variant="ghost" icon={<PrinterIcon />} disabled={busy || refreshing} onClick={() => openSlides(detail, true)}>PDF 다운로드</ProductButton>
+          <ProductButton type="button" variant="ghost" icon={<PrinterIcon />} disabled={busy || refreshing} onClick={() => openSlides(detail, true)}>PDF 저장</ProductButton>
+          <ProductButton type="button" variant="ghost" icon={<DownloadIcon />} disabled={busy || refreshing} onClick={() => openSlides(detail, false, false, true)}>파일로 저장</ProductButton>
           <ProductButton type="button" variant="ghost" icon={<DocumentIcon />} disabled={busy || refreshing} onClick={() => openSlides(detail, false, true)}>화면으로 열기</ProductButton>
-          {detail.status === "DRAFT" && !inlineEdit ? <ProductButton type="button" variant="primary" icon={<PencilIcon />} disabled={writeLocked} onClick={() => openReportEdit(detail)}>내용 편집</ProductButton> : null}
+          {detail.status === "DRAFT" && !inlineEdit ? <ProductButton type="button" variant="primary" icon={<PencilIcon />} disabled={writeLocked} onClick={() => openReportEdit(detail)}>슬라이드 편집</ProductButton> : null}
         </> : null}
       </> : null}
       feedback={
@@ -1408,7 +1409,7 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
                 </div>
                 <div className={styles.exportGroup}>
                   <p className={styles.toolbarLabel}>내보내기</p>
-                  <p className={styles.help}>PDF 다운로드는 새 탭에서 슬라이드를 열고 브라우저 인쇄의 ‘PDF로 저장’을 사용합니다. 비율({detail.ratio})에 맞춰 한 쪽에 슬라이드 한 장씩 나옵니다.</p>
+                  <p className={styles.help}>PDF 저장는 새 탭에서 슬라이드를 열고 브라우저 인쇄의 ‘PDF로 저장’을 사용합니다. 비율({detail.ratio})에 맞춰 한 쪽에 슬라이드 한 장씩 나옵니다.</p>
                   <ConsoleFormActions>
                     <ProductButton type="button" variant="ghost" icon={<DocumentIcon />} disabled={Boolean(draftDirty)} onClick={() => exportJson(detail)}>원본 데이터 파일 저장</ProductButton>
                   </ConsoleFormActions>

@@ -80,11 +80,23 @@
 .trayPhoto:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 .trayPhoto img { width: 100%; height: 100%; object-fit: cover; display: block; }
 
-.kindGrid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--s2); word-break: keep-all; }
-.kindCard { width: 100%; min-height: 72px; display: grid; gap: var(--s1); align-content: start; text-align: left; padding: var(--s3); border: 1px solid var(--line); border-radius: var(--radius-small); background: var(--paper); cursor: pointer; }
+.kindGrid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: var(--s3); word-break: keep-all; }
+.kindCard { position: relative; width: 100%; min-height: 44px; box-sizing: border-box; display: grid; gap: var(--s1); align-content: start; text-align: left; padding: var(--s2); border: 1px solid var(--line); border-radius: var(--radius-small); background: var(--paper); cursor: pointer; }
 .kindCard:hover { border-color: var(--ink); }
-.kindCard:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.kindCard[data-checked="true"] { border-color: var(--ink); box-shadow: 0 0 0 2px var(--ink); }
+.kindCard:has(.kindRadio:focus-visible) { outline: 3px solid var(--focus); outline-offset: 2px; }
+.kindRadio { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
+.kindThumb { display: block; border: 1px solid var(--line); background: #fff; pointer-events: none; overflow: hidden; }
 .kindName { font-weight: var(--fw-strong); }
+.kindChosen { color: var(--ink); }
+.addTop { display: flex; justify-content: flex-end; margin-block-end: var(--s3); }
+.ratioSwitch { display: inline-flex; border: 1px solid var(--line); border-radius: var(--radius-small); overflow: hidden; }
+.ratioOption { position: relative; display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; padding-inline: var(--s3); cursor: pointer; font-weight: var(--fw-strong); }
+.ratioOption input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
+.ratioOption[data-checked="true"] { background: var(--ink); color: var(--paper); }
+.ratioOption:has(input:focus-visible) { outline: 3px solid var(--focus); outline-offset: -3px; }
+.addWhere { margin: var(--s3) 0 0; font-size: var(--text-sm); }
+.addActions { display: flex; justify-content: flex-end; gap: var(--s2); margin-block-start: var(--s3); flex-wrap: wrap; }
 
 .previewList { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s4); }
 .previewItem { display: grid; gap: var(--s1); min-width: 0; }
@@ -95,6 +107,12 @@
   .workbench { grid-template-columns: 168px minmax(0, 1fr) 280px; }
   .thumbs { flex-direction: column; overflow-x: visible; overflow-y: auto; max-height: 70vh; }
   .thumbs > li { width: auto; }
+  /* 시안 07: 보기 화면은 큰 슬라이드 아래에 가로 필름 띠. */
+  .workbench[data-readonly="true"] { grid-template-columns: minmax(0, 1fr); }
+  .workbench[data-readonly="true"] .stage { order: 1; }
+  .workbench[data-readonly="true"] .rail { order: 2; }
+  .workbench[data-readonly="true"] .thumbs { flex-direction: row; overflow-x: auto; overflow-y: visible; max-height: none; }
+  .workbench[data-readonly="true"] .thumbs > li { width: 176px; }
 }
 
 @media (max-width: 720px) {

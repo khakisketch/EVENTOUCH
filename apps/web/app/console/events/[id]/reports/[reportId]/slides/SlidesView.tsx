@@ -9,6 +9,8 @@ import { DEFAULT_RATIO, PAGE_SIZE, RATIOS, type ReportSlide as SlideData } from 
 import { buildDefaultSlides, ensureElements } from "../../../../../../../lib/report-slide-layout.cjs";
 import ReportSlide, { SlideFrame } from "../../ReportSlide";
 import { slideFileIds, useSlideImages } from "../../use-slide-images";
+import { ASSET_URLS } from "../../../../../../../lib/report-slides.cjs";
+import { blobUrlToDataUrl, buildReportHtml } from "../../../../../../../lib/report-html-export";
 import styles from "./slides-view.module.css";
 
 type LoadedReport = { title: string; ratio: string; slides: SlideData[]; snapshot: unknown };
@@ -31,6 +33,10 @@ export default function SlidesView({ eventId, reportId }: { eventId: string; rep
   // 2026-12-21 owner: 사진 보고서를 codex 시안대로 — 「화면으로 열기」는 ?present=1로 한 장씩 전체 화면으로 넘겨 본다.
   const [present, setPresent] = useState(false);
   const [current, setCurrent] = useState(0);
+  const [wantsFile, setWantsFile] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState("");
+  const saved = useRef(false);
   const deckRef = useRef<HTMLElement>(null);
   const printed = useRef(false);
 
@@ -38,6 +44,9 @@ export default function SlidesView({ eventId, reportId }: { eventId: string; rep
     const query = new URLSearchParams(window.location.search);
     setWantsPrint(query.get("print") === "1");
     setPresent(query.get("present") === "1");
+    setWantsFile(query.get("file") === "1");
+    const start = Number(query.get("slide"));
+    if (Number.isInteger(start) && start > 0) setCurrent(start - 1);
     let cancelled = false;
     (async () => {
       try {
@@ -90,6 +99,40 @@ export default function SlidesView({ eventId, reportId }: { eventId: string; rep
 
   const total = slides.length;
 
+  // 「파일로 저장」: 사진까지 담은 HTML 한 파일을 내려받는다.
+  async function saveFile() {
+    if (state.kind !== "ready" || saving) return;
+    setSaving(true);
+    setSaveError("");
+    try {
+      const images: Record<string, string> = {};
+      for (const [fileId, url] of Object.entries(urls)) images[fileId] = await blobUrlToDataUrl(url);
+      const assets = new Set<string>();
+      for (const slide of state.report.slides) for (const element of slide.elements ?? []) if (element.asset && element.asset in ASSET_URLS) assets.add(element.asset);
+      for (const asset of assets) images[`asset:${asset}`] = await blobUrlToDataUrl(ASSET_URLS[asset]);
+      const html = buildReportHtml({ title: state.report.title, ratio: state.report.ratio, slides: state.report.slides, images });
+      const href = URL.createObjectURL(new Blob([html], { type: "text/html;charset=utf-8" }));
+      const anchor = document.createElement("a");
+      anchor.href = href;
+      anchor.download = `${state.report.title.replace(/[\\/:*?"<>|]+/g, " ").trim() || "결과 보고서"}.html`;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      window.setTimeout(() => URL.revokeObjectURL(href), 1000);
+    } catch {
+      setSaveError("파일로 저장하지 못했습니다. 다시 시도하세요.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  useEffect(() => {
+    if (!wantsFile || state.kind !== "ready" || !settled || saved.current) return;
+    saved.current = true;
+    void saveFile();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wantsFile, state.kind, settled]);
+
   function leave() {
     window.close();
     window.setTimeout(() => router.push(`/console/events/${encodeURIComponent(eventId)}/reports`), 150);
@@ -135,18 +178,25 @@ export default function SlidesView({ eventId, reportId }: { eventId: string; rep
           {present ? <ProductButton type="button" variant="ghost" disabled={current === 0} onClick={() => setCurrent((value) => Math.max(0, value - 1))}>이전</ProductButton> : null}
           {present ? <ProductButton type="button" variant="ghost" disabled={current >= total - 1} onClick={() => setCurrent((value) => Math.min(total - 1, value + 1))}>다음</ProductButton> : null}
           <ProductButton type="button" variant={present ? "ghost" : "primary"} disabled={state.kind !== "ready" || !settled} onClick={() => window.print()}>PDF로 저장</ProductButton>
+          <ProductButton type="button" variant="ghost" busy={saving} disabled={state.kind !== "ready" || !settled || saving} onClick={() => void saveFile()}>파일로 저장</ProductButton>
           <ProductButton type="button" variant="ghost" onClick={leave}>닫기</ProductButton>
         </div>
       </div>
       {state.kind === "loading" ? <p className={styles.status} role="status">보고서를 불러오고 있습니다.</p> : null}
       {state.kind === "failed" ? <p className={styles.status} role="alert">{state.message}</p> : null}
+      {saveError ? <p className={styles.status} role="alert">{saveError}</p> : null}
       {state.kind === "ready" ? (
         <>
           {!settled ? <p className={styles.status} role="status">이미지를 불러오고 있습니다.</p> : null}
-          {present ? <p className={styles.keyHint}>← → 키로 넘기고, F로 전체 화면, Esc로 닫습니다.</p> : null}
+          {present ? <p className={styles.keyHint}>← → 키나 화면의 왼쪽·오른쪽을 눌러 넘기고, F로 전체 화면, Esc로 닫습니다.</p> : null}
           <main className={styles.deck} aria-label="슬라이드" ref={deckRef}>
             {state.report.slides.map((slide, index) => (
-              <div key={slide.id} className={styles.sheet} data-slide={slide.kind} data-current={index === current ? "true" : undefined}>
+              <div key={slide.id} className={styles.sheet} data-slide={slide.kind} data-current={index === current ? "true" : undefined}
+                onClick={present ? (event) => {
+                  // 시안 10: 화면의 왼쪽 절반을 누르면 이전, 오른쪽 절반을 누르면 다음 장.
+                  const box = event.currentTarget.getBoundingClientRect();
+                  setCurrent((value) => Math.max(0, Math.min(total - 1, value + (event.clientX < box.left + box.width / 2 ? -1 : 1))));
+                } : undefined}>
                 <SlideFrame ratio={state.report.ratio}>
                   <ReportSlide slide={slide} mode="view" pageNumber={index + 1} imageUrls={urls} failedImages={failed} />
                 </SlideFrame>

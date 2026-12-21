@@ -134,10 +134,10 @@ test('the rail holds 결과 분석 (always live) above 실행 (actions for the o
   assert.match(css, /^\.actionBox \{/mu);
 });
 
-test('실행 offers 미리보기 and PDF 다운로드, keeps the data file and the close handoff, and has no A4/16:9 view toggle', () => {
+test('실행 offers 미리보기 and PDF 저장, keeps the data file and the close handoff, and has no A4/16:9 view toggle', () => {
   assert.doesNotMatch(workspace, /printLayout|aria-pressed=\{printLayout/u);
   assert.match(workspace, /className=\{styles\.exportGroup\}/u);
-  assert.match(workspace, /openSlides\(detail, true\)\}>PDF 다운로드/u);
+  assert.match(workspace, /openSlides\(detail, true\)\}>PDF 저장/u);
   assert.match(workspace, /openSlides\(detail, false, true\)\}>화면으로 열기/u); // 2026-12-21 owner: 사진 보고서를 codex 시안대로
   assert.match(workspace, /원본 데이터 파일 저장/u, 'the data-file export keeps a plain-language label (no JSON jargon)');
   assert.match(workspace, /className=\{styles\.closeBack\}/u);
@@ -182,7 +182,7 @@ test('PDF output is the full-screen slide view of one report: @page by ratio, on
 
 
 test('empty photo frames are left out of the output; every element can be dragged, resized, added and deleted (2026-12-21 owner: 보고서 전체 자유 편집)', () => {
-  assert.match(slideComponent, /element\.kind === "image" && !url && !ref\) return null;/u, 'preview and PDF skip a photo frame without a photo');
+  assert.match(slideComponent, /element\.kind === "image" && !url && !ref && !showEmptyFrames\) return null;/u, 'preview and PDF skip a photo frame without a photo');
   assert.match(slideLayout, /function gridFor\(count\)/u, 'the default arrangement keeps the planning-PDF grid rules');
   assert.match(slideCss, /1px solid var\(--gray\)/u, 'images carry the 1px gray outline');
   assert.match(editor, /onPointerDown/u, 'elements are dragged and resized');
