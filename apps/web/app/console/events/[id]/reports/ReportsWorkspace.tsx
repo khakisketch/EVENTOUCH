@@ -30,6 +30,7 @@ import styles from "./reports.module.css";
 import EventCloseFlow from "./EventCloseFlow";
 import { RateRing } from "./ReportVisuals";
 import ReportSlideEditor, { type EvidenceByKind } from "./ReportSlideEditor";
+import type { SlideImageRef } from "../../../../../lib/report-slides.cjs";
 import { consoleFetch } from "../../../../../lib/console-api";
 import { canWriteEvent } from "../../../../../lib/event-capabilities";
 import { attendanceNeedsReview } from "../../../../../lib/attendance-state.cjs";
@@ -119,6 +120,7 @@ type Ready = {
   photoCount: number;
   photoCaptions: string[];
   evidence: EvidenceByKind;
+  evidenceSources: Record<string, "UPLOAD" | "ATTENDEE_PHOTO">;
   reports: Report[];
   role: string;
   userId: string;
@@ -547,6 +549,10 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
             evidence: Object.fromEntries(EVIDENCE_KEYS.map((section) => [section,
               asList(workspace.evidencePhotos).filter((photo) => photo.section === section)
                 .map((photo) => imageRef(photo)).filter((ref): ref is NonNullable<typeof ref> => ref !== null)])),
+            evidenceSources: Object.fromEntries(asList(workspace.evidencePhotos).flatMap((photo) => {
+              const ref = imageRef(photo);
+              return ref ? [[ref.fileId, photo.source === "ATTENDEE_PHOTO" ? "ATTENDEE_PHOTO" : "UPLOAD"]] : [];
+            })),
             reports: asList(workspace.reports).flatMap((item) =>
               typeof item.id === "string" && item.id
                 ? [{
@@ -756,6 +762,29 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
       // The address bar stays as-is; the open report still renders.
     }
   }, [detailId]);
+
+  // 「현장 사진」 판의 올리기: 올린 파일을 현장 사진(공간구성)으로 등록해 다음에도 목록에 남게 한다.
+  async function registerEvidencePhoto(ref: SlideImageRef): Promise<string | null> {
+    try {
+      const response = await consoleFetch(`/api/events/${encodeURIComponent(eventId)}/commands`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ commandId: randomCommandId(), command: "evidence.photo.add", payload: { section: "SPACE", image: ref } }),
+      });
+      if (!response.ok) {
+        const data = await response.json().catch(() => null) as { error?: unknown } | null;
+        return typeof data?.error === "string" ? data.error : "사진을 현장 사진으로 등록하지 못했습니다. 권한이나 행사 상태를 확인하세요.";
+      }
+      setState((current) => current.kind !== "ready" ? current : {
+        ...current,
+        evidence: { ...current.evidence, SPACE: [ref, ...(current.evidence.SPACE ?? []).filter((item) => item.fileId !== ref.fileId)] },
+        evidenceSources: { ...current.evidenceSources, [ref.fileId]: "UPLOAD" },
+      });
+      return null;
+    } catch {
+      return "연결하지 못했습니다. 다시 시도하세요.";
+    }
+  }
 
   async function runCommand(
     command: string,
@@ -1233,6 +1262,8 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
                     ratio={slideDraft?.id === detail.id && inlineEdit ? slideDraft.ratio : detail.ratio}
                     snapshot={detail.snapshot}
                     evidence={state.evidence}
+                    evidenceSources={state.evidenceSources}
+                    onRegisterPhoto={writeLocked ? undefined : registerEvidencePhoto}
                     readOnly={detail.status === "PUBLISHED" || !inlineEdit || editReport?.id !== detail.id}
                     disabled={busy || writeLocked}
                     createdAt={detail.createdAt}
