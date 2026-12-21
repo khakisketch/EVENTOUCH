@@ -60,7 +60,7 @@ test('every visible rail page has an icon and the collapsed rail renders the sam
   // 2026-12-21 owner: 메뉴를 codex 시안 8개로 — 행사 페이지 now opens the 행사 안내 페이지 section.
   assert.equal(menu.EVENT_MENU_GROUPS.find((group) => group.id === 'guide').items[0], 'attendeePage');
   assert.doesNotMatch(nav, /EVENT_PINNED_PAGE_IDS/u, 'no pinned row any more');
-  assert.equal(menu.EVENT_RAIL_PAGE_IDS.length, 29); // 2026-12-21 owner: (A) 문자 작성·라이브 이벤트 전체 목록도 탭 (→ 28); 2026-12-22 라이브 진행 → 라이브 이벤트 현황, 전광판 장면 탭 (→ 29)
+  assert.equal(menu.EVENT_RAIL_PAGE_IDS.length, 21); // 2026-12-22 owner (2차): 라이브 이벤트는 현황 한 화면 — 목록·종류별 화면은 현황 카드의 「설정」으로 여는 줄 없는 설정 화면 (→ 21)
   for (const id of menu.EVENT_RAIL_PAGE_IDS) assert.match(icons, new RegExp(`\\b${id}:`, 'u'), `rail page ${id} needs an icon`);
   assert.match(shell, /\{RailIcon \? <RailIcon \/> : null\}<span className="console-nav-label">\{railLabel\(pageId\)\}<\/span>\{renderPageBadges\(pageId\)\}/u, 'icon, name and badge live in the one existing link');
   assert.equal((shell.match(/desktop-side-nav/gu) ?? []).length, 1, 'no second desktop link set for the collapsed rail');

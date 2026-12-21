@@ -42,7 +42,9 @@ test('the tab row of a loading address is inert and cannot be pressed before the
   const sw = read('console-ui/ConsoleViewSwitch.tsx');
   assert.match(sw, /inert=\{inert\} aria-hidden=\{inert \? "true" : undefined\}/u, 'bundle switches take the inert flag');
   // v1.2 (2026-12-17): the switches are the ones the menu rows need (one row, more than one screen); pageViewSwitch hands each its inert flag.
-  for (const name of ['LuckyDrawViewSwitch', 'PollViewSwitch', 'FormViewSwitch', 'OverviewViewSwitch', 'ReportViewSwitch']) {
+  // 2026-12-22 owner (2차): 라이브 이벤트 설정 화면의 막대(LuckyDrawViewSwitch·PollViewSwitch)는 없다.
+  assert.doesNotMatch(sw, /LuckyDrawViewSwitch|PollViewSwitch/u);
+  for (const name of ['FormViewSwitch', 'OverviewViewSwitch', 'ReportViewSwitch']) {
     assert.match(sw, new RegExp(`<${name} eventId=\\{eventId\\} current=\\{pageId\\} inert=\\{inert\\} />`, 'u'), `${name} is drawn inert for its address`);
   }
   assert.match(sw, /const bundle = pageViewSwitch\(pageId, eventId, true\);/u, 'the skeleton asks for every switch inert');

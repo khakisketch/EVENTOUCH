@@ -28,7 +28,7 @@ test('라이브 이벤트 is one screen (현황); its setting pages have no row 
   const shortcuts = nav.eventMenuShortcuts('liveBoard', 'e1', '룰렛', { features: ['draw'], canManageEvidencePhotos: false });
   assert.ok(shortcuts.some((item) => item.pageId === 'drawsRoulette'), 'menu search still finds a setting page under the 현황 row');
   const page = fs.readFileSync(path.join(root, 'apps/web/app/console/console-ui/ConsolePage.tsx'), 'utf8');
-  assert.match(page, /LIVE_BOARD_SETTING_PAGE_IDS\.includes\(pageId\) \? consolePageHref\("liveBoard", eventId\)/, 'a setting page links back to 현황');
+  assert.match(page, /LIVE_BOARD_SETTING_PAGE_IDS\.includes\(pageId\) && eventId \? `\/console\/events\/\$\{encodeURIComponent\(eventId\)\}\/live-board`/, 'a setting page links back to 현황');
   assert.equal(nav.railLabel('liveBoard'), '라이브 이벤트 현황');
   assert.equal(nav.railLabel('programsScene'), '전광판 장면');
   assert.equal(nav.consolePageHref('liveBoard', 'e1'), '/console/events/e1/live-board');

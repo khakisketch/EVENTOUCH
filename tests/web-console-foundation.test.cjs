@@ -68,8 +68,10 @@ test('navigation registry covers every menu page as metadata only', () => {
   // title and the links use one name per row. Pages that are not rows keep their own plain names, spelled here.
   const labels = {
     events: '행사', clients: '고객사', team: '팀·권한',
+    // 2026-12-22 owner (2차): 라이브 이벤트의 하위 화면은 줄이 없는 설정 화면이다(이름은 그대로).
+    programsScene: '전광판 장면', programsDraw: '럭키드로우', programsPoll: '투표/설문', programsQuiz: '퀴즈', programsQa: 'Q&A', programsSurvey: '만족도 평가', screensStatus: '대형 화면 현황',
     participantRegistration: '참가 접수', participantImport: '명단 가져오기', messageCompose: '문자(알림톡) 발송',
-    live: '현장 모드', programs: '참여 프로그램', draws: '경품 추첨', drawsRoulette: '모바일 룰렛', drawsLucky: '럭키 번호', drawsVote: '팀 투표', rewards: '경품 지급', analysis: '기간 분석',
+    live: '현장 모드', programs: '라이브 이벤트', draws: '경품 추첨', drawsRoulette: '모바일 룰렛', drawsLucky: '럭키 번호', drawsVote: '팀 투표', rewards: '경품 지급', analysis: '기간 분석',
   };
   for (const pageId of menu.EVENT_RAIL_PAGE_IDS) labels[pageId] = menu.railLabel(pageId);
   for (const [id, label] of Object.entries(labels)) {
@@ -91,12 +93,14 @@ test('navigation exposes rail order, root ids and existing routes', () => {
   assert.match(nav, /export const EVENT_RAIL_PAGE_IDS: readonly ConsolePageId\[\] = EVENT_MENU_GROUPS\.flatMap\(\(group\) => group\.items\);/u, 'the rows are the groups flattened');
   assert.doesNotMatch(nav, /EVENT_PINNED_PAGE_IDS/u, 'no pinned page any more');
   assert.equal(menu.EVENT_MENU_GROUPS.length, 8); // 2026-12-21 owner: 메뉴를 codex 시안 8개로
-  assert.equal(menu.EVENT_RAIL_PAGE_IDS.length, 29); // 2026-12-21 owner: (A) 문자 작성·라이브 이벤트 전체 목록도 탭; 2026-12-22 라이브 진행 → 라이브 이벤트 현황, 전광판 장면 탭
+  assert.equal(menu.EVENT_RAIL_PAGE_IDS.length, 21); // 2026-12-22 owner (2차): 라이브 이벤트는 현황 한 줄, 하위 화면은 현황 카드의 「설정」
   assert.doesNotMatch(nav, /EVENT_HUBS|ConsoleHub|consoleHubForPage/u, 'the old hub groups are gone');
   // Pages that exist and resolve but have no menu row of their own: each lives under a row (railPageFor) or under none.
   assert.deepEqual(
     quotedList(nav.match(/RAIL_HIDDEN_PAGE_IDS: readonly ConsolePageId\[\] = \[([\s\S]*?)\];/u)[1]).sort(),
-    ['analysis', 'drawsVote', 'drawsRoulette', 'drawsLucky', 'draws', 'live', 'participantImport', 'participantRegistration', 'rewards'].sort(),
+    // 2026-12-22 owner (2차): 라이브 이벤트의 설정 화면(목록·종류별·장면·대형 화면 현황)도 줄이 없다.
+    ['analysis', 'drawsVote', 'drawsRoulette', 'drawsLucky', 'draws', 'live', 'participantImport', 'participantRegistration', 'rewards',
+      'programs', 'programsDraw', 'programsPoll', 'programsQuiz', 'programsQa', 'programsSurvey', 'programsScene', 'screensStatus'].sort(),
   );
 
   const mainIds = nav.match(/export const MAIN_PAGE_IDS: readonly ConsolePageId\[\] = \[([\s\S]*?)\];/u);

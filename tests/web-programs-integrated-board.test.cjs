@@ -151,9 +151,10 @@ test("AA9: the board keeps the preview under a status line with 대형 화면 �
   const workspace = read("ProgramsWorkspace.tsx");
   assert.match(workspace, /const selectedShownOnScreen = selectedModule \? \["poll", "quiz", "qa", "draw", "photo"\]\.includes\(selectedModule\.type\) : selectedDraw !== null;/u,
     "survey and board never get a preview; every draw-type row does");
-  assert.match(workspace, /<p id="program-screen-status" role="status" tabIndex=\{-1\} className=\{styles\.screenLabel\} data-screen-line=\{line\.kind\}>\s*<span className=\{styles\.screenTag\} data-tone=\{line\.kind === "on" && !otherOnAir \? "live" : "quiet"\}>\{otherOnAir \? "다른 화면 송출 중" : line\.tag\}<\/span>\s*<span aria-hidden="true">·<\/span>\s*<strong>\{line\.name\}<\/strong>\s*<\/p>\s*\{screenHref \? <ProductLink variant="ghost" href=\{screenHref\}[^>]*>대형 화면 열기<\/ProductLink> : null\}/u,
+  assert.match(workspace, /<p id="program-screen-status" role="status" tabIndex=\{-1\} className=\{styles\.screenLabel\} data-screen-line=\{line\.kind\}>\s*<span className=\{styles\.screenTag\} data-tone=\{line\.kind === "on" && !otherOnAir \? "live" : "quiet"\}>\{otherOnAir \? "다른 화면 송출 중" : line\.tag\}<\/span>\s*<span aria-hidden="true">·<\/span>\s*<strong>\{line\.name\}<\/strong>\s*<\/p>\s*<\/div>/u,
     "the status element the screen commands focus is the label line; the open link sits at its end, once");
-  assert.equal((workspace.match(/대형 화면 열기<\/ProductLink>/gu) || []).length, 1, "one open link, not one per control group");
+  // 2026-12-22 owner (2차): 「대형 화면 열기」 is gone — 라이브 이벤트 현황's 「화면 연결」 box opens the screen.
+  assert.equal((workspace.match(/대형 화면 열기<\/ProductLink>/gu) || []).length, 0, "no open link on the setting page");
   assert.doesNotMatch(workspace, /지금 화면 ·|"이 프로그램" : airKind/u, "no second chip beside the line");
   // 2026-12-18 (owner: 퀴즈 화면에 추첨 룰렛이 보인다): a different program on air is named and its big preview is not drawn.
   assert.match(workspace, /const otherOnAir = line\.kind === "on" && selectedAirKind === "other";/u);

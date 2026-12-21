@@ -51,8 +51,8 @@ test('live board: a ranking poll card says 득표순 보기, a scene card shows 
   const cards = boardModel.boardCards(source());
   assert.deepEqual(cards.map((item) => item.key), ['poll:m1', 'poll:m2', 'scene:s1']);
   assert.equal(cards[0].detail, '득표순 보기');
-  assert.deepEqual(boardModel.controls(cards[0], source(), { kind: 'main' })[0].steps, [{ show: { type: 'poll', moduleId: 'm1' } }], '결과 보이기 shows the ranking board');
-  assert.deepEqual(boardModel.launchSteps(cards[2], source(), { kind: 'hdmi' }), [{ show: { type: 'scene', sceneId: 's1' } }]);
+  assert.deepEqual(boardModel.controls(cards[0], source(), [{ kind: 'main' }])[0].steps, [{ show: { type: 'poll', moduleId: 'm1' } }], '결과 보이기 shows the ranking board');
+  assert.deepEqual(boardModel.launchSteps(cards[2], source(), [{ kind: 'hdmi' }]), [{ show: { type: 'scene', sceneId: 's1' } }]);
   const shown = source({ display: { type: 'scene', moduleId: '', noticeId: '', drawId: '', programId: '', sceneId: 's1', at: '', hidden: false } });
   assert.equal(boardModel.boardCards(shown)[2].state, 'onAir');
 });
@@ -65,9 +65,11 @@ test('display model: a scene is a screen choice, its payload and on-air label', 
   assert.equal(schedule.currentDisplayLabel(display, options), '장면 · 환영합니다');
 });
 
-test('scenes are made in their own 전광판 장면 tab of 라이브 이벤트 and shown from 현황', () => {
+test('scenes are made on their 전광판 장면 setting page of 라이브 이벤트 and shown from 현황', () => {
+  // 2026-12-22 owner (2차): 라이브 이벤트는 현황 한 화면 — 전광판 장면은 현황의 「설정」·「＋ 만들기」로 여는 설정 화면이다.
   const group = nav.EVENT_MENU_GROUPS.find((item) => item.id === 'live');
-  assert.deepEqual(group.items, ['liveBoard', 'programs', 'programsDraw', 'programsPoll', 'programsQuiz', 'programsQa', 'programsSurvey', 'programsScene', 'screensStatus']);
+  assert.deepEqual(group.items, ['liveBoard']);
+  assert.ok(nav.LIVE_BOARD_SETTING_PAGE_IDS.includes('programsScene'));
   const tab = read('app/console/events/[id]/scenes/ScenesWorkspace.tsx');
   assert.match(tab, /<SceneStudio/);
   assert.match(tab, /canShow=\{false\}/, 'the making side only sets up; 띄우기 is on 현황');

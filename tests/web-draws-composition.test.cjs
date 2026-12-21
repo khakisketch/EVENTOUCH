@@ -26,8 +26,10 @@ test('approved draws design stays locked: preview-first stage card over a flat p
   for (const key of ['"vote"', '"roulette"', '"lucky"']) assert.ok(workspace.includes(`key: ${key}`), `${key} is a picker row`);
   assert.match(workspace, /aria-pressed=\{activeKey === row\.key\}/u, 'the picker is a pressed-state group of buttons');
   assert.ok((workspace.slice(0, workspace.indexOf('function NameFilter')).match(/variant="primary"/gu) || []).length >= 1);
-  // 2026-12-22: the run action is DrawRunControls — one big 돌리기, then one big 멈추기 (the older ways are folded).
-  assert.match(workspace, /<DrawRunControls eventId=\{eventId\} programId=\{program\.id\}/u, 'the single big run button pair');
+  // 2026-12-22: the run action is DrawRunControls — one big 돌리기, then one big 멈추기 — and (owner 2차) it lives only in the
+  // 라이브 이벤트 현황 launch popup; this setting page links there with the card key.
+  assert.doesNotMatch(workspace, /<DrawRunControls /u);
+  assert.match(workspace, /live-board\?item=\$\{encodeURIComponent\(`draw:\$\{program\.id\}`\)\}/u, 'the run lives in 현황');
   assert.match(read('DrawRunControls.tsx'), /data-draw-start=""[\s\S]*data-draw-stop=""|data-draw-stop=""[\s\S]*data-draw-start=""/u);
 });
 
@@ -100,7 +102,9 @@ test('Reopened 2026-11-20: the stage links back to 참여 프로그램 and opens
   assert.doesNotMatch(workspace, /back=\{\{/u, 'no back link above the title');
   // 2026-12-22: one screen per feature (경품 추첨 · 모바일 룰렛 · 럭키 번호 · 팀 투표), each with its own page id and tab.
   assert.match(workspace, /const stagePageId = FOCUS_PAGE\[focus\];/u);
-  assert.match(workspace, /const stageSwitch = focus === "vote" \? <PollViewSwitch eventId=\{eventId\} current="drawsVote" \/> : <LuckyDrawViewSwitch eventId=\{eventId\} current=\{stagePageId as "draws" \| "drawsRoulette" \| "drawsLucky"\} \/>;/u, 'the stage names its row\'s tabs');
+  // 2026-12-22 owner (2차): 라이브 이벤트 설정 화면에는 탭 막대가 없다 — ConsolePage가 「‹ 라이브 이벤트 현황」을 단다.
+  assert.match(workspace, /const stageSwitch = undefined;/u, 'no tab row on a 현황 setting page');
+  assert.doesNotMatch(workspace, /LuckyDrawViewSwitch|PollViewSwitch/u);
   assert.match(workspace, /pageId=\{stagePageId\}\s+titleSwitch=\{stageSwitch\}/u);
   assert.doesNotMatch(workspace, /참여 프로그램 관리 →/u, 'no header-right back button');
   assert.match(workspace, /"draws"/u, 'the page keeps its id for audits');

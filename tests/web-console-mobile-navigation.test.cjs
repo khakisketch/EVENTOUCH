@@ -139,8 +139,8 @@ test('event menu searches operator terms inside the existing visible page list',
   // 2026-12-21 owner: 메뉴를 codex 시안 8개로 — 입장·퇴장 현황 also answers to 운영 현황 (its words 행사 운영 + 현황).
   assert.deepEqual(matches('운영 현황'), ['overview', 'operations']);
   assert.deepEqual(matches('출입 관리'), ['operations']);
-  // 참여 프로그램 is no row any more: its word finds the seven program-kind rows.
-  assert.deepEqual(matches('참여 프로그램'), ['programs', 'programsDraw', 'programsPoll', 'programsQuiz', 'programsQa', 'programsSurvey', 'programsPhoto', 'programsBoard']);
+  // 참여 프로그램 is no row any more: its word finds 라이브 이벤트 현황 (2026-12-22 owner 2차: one screen) and the photo/board rows.
+  assert.deepEqual(matches('참여 프로그램'), ['liveBoard', 'programsPhoto', 'programsBoard']);
   assert.deepEqual(matches('없는 메뉴 예시'), []);
   assert.match(shell(), /isPageVisible\(id\) && matchesEventMenu\(id, query\)/u);
 });

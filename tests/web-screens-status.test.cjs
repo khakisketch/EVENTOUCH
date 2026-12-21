@@ -11,9 +11,10 @@ const root = path.join(__dirname, '..', 'apps', 'web', 'app');
 const read = (...parts) => fs.readFileSync(path.join(root, ...parts), 'utf8');
 const nav = require('../apps/web/app/console/console-navigation.ts');
 
-test('the row is the last row of 라이브 이벤트, gated by the screen feature, at /screens-status', () => {
-  const group = nav.EVENT_MENU_GROUPS.find((item) => item.id === 'live');
-  assert.equal(group.items[group.items.length - 1], 'screensStatus');
+test('the page is a 현황 setting page of 라이브 이벤트, gated by the screen feature, at /screens-status', () => {
+  // 2026-12-22 owner (2차): 라이브 이벤트는 현황 한 줄 — 대형 화면 현황은 현황 아래 링크로 여는 설정 화면이다.
+  assert.ok(nav.LIVE_BOARD_SETTING_PAGE_IDS.includes('screensStatus'));
+  assert.equal(nav.railPageFor('screensStatus'), 'liveBoard');
   assert.equal(nav.railLabel('screensStatus'), '대형 화면 현황');
   assert.equal(nav.consolePageHref('screensStatus', 'e1'), '/console/events/e1/screens-status');
   assert.deepEqual(nav.resolveConsolePage('/console/events/e1/screens-status'), { pageId: 'screensStatus', eventId: 'e1' });
