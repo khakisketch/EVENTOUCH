@@ -2650,7 +2650,9 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
           </section>
         ) : (
           <section className={styles.emptyChooser} aria-label="프로그램 만들기">
-            <h2 className={styles.emptyChooserTitle}>{kind ? `아직 ${kindName}이(가) 없습니다. 첫 항목을 만들어 보세요` : "첫 프로그램을 만들어 보세요"}</h2>
+            <h2 className={styles.emptyChooserTitle}>{kind === "photo" && state.photos.length
+              ? `참가자가 올린 사진 ${state.photos.length}장이 있습니다. 「응답·검토」에서 승인하세요`
+              : kind ? `아직 만든 ${kindName}${hasFinalConsonant(kindName) ? "이" : "가"} 없습니다. 첫 항목을 만들어 보세요` : "첫 프로그램을 만들어 보세요"}</h2>
             <p>종류를 고르면 해당 설정이 열립니다.</p>
             <TemplateGroups kind={kind} eventId={eventId} closeHref={closeHref} settingsHref={settingsHref} isTypeEnabled={isTypeEnabled} isDrawEnabled={(key) => state.features.includes(key)}
               disabled={writeLocked || Boolean(moduleSaveRetry) || otherModuleReceipt} onPickModule={openCreateOfType} />
@@ -3432,6 +3434,12 @@ function photoStatusLabel(status: string): string {
     default:
       return "상태 확인 필요";
   }
+}
+
+/** 이/가 pick: a Hangul word ending in a batchim takes 이. */
+function hasFinalConsonant(word: string): boolean {
+  const code = word.trim().charCodeAt(word.trim().length - 1) - 0xac00;
+  return code >= 0 && code <= 11171 && code % 28 !== 0;
 }
 
 function PhotoList(props: {
