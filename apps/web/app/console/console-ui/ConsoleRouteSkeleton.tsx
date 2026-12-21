@@ -58,6 +58,8 @@ export const ROUTE_SKELETON_SHAPES: Record<ConsolePageId, ConsoleSkeletonShape> 
   boothsStaff: "list",
   draws: "list",
   drawsVote: "list",
+  drawsRoulette: "list",
+  drawsLucky: "list",
   photos: "cards",
   content: "split",
   contentProgram: "split",

@@ -39,6 +39,8 @@ export type ConsolePageId =
   | "boothsStaff"
   | "draws"
   | "drawsVote"
+  | "drawsRoulette"
+  | "drawsLucky"
   | "photos"
   | "content"
   | "contentProgram"
@@ -100,7 +102,9 @@ export const CONSOLE_PAGES: Record<ConsolePageId, ConsolePageMeta> = {
   programsBoard: { label: "행사 게시판", title: "행사 게시판", description: "참가자 게시글을 받아 공개할 글을 고릅니다.", scope: "event", layout: "workspace" },
   booths: { label: "부스 이용 인증형", title: "부스 이용 인증형", description: "부스 이용을 인증하면 스탬프를 받는 방식으로 운영합니다.", scope: "event", layout: "workspace" },
   boothsStaff: { label: "스탭 인증형", title: "스탭 인증형", description: "스탭이 확인해 주면 스탬프를 받는 방식으로 운영합니다.", scope: "event", layout: "workspace" },
-  draws: { label: "무대 진행", title: "무대 진행", scope: "event", layout: "workspace" },
+  draws: { label: "경품 추첨", title: "경품 추첨", scope: "event", layout: "workspace" },
+  drawsRoulette: { label: "모바일 룰렛", title: "모바일 룰렛", scope: "event", layout: "workspace" },
+  drawsLucky: { label: "럭키 번호", title: "럭키 번호", scope: "event", layout: "workspace" },
   drawsVote: { label: "팀 투표", title: "팀 투표", scope: "event", layout: "workspace" },
   photos: { label: "현장 사진 관리", title: "현장 사진 관리", description: "행사 현장 사진을 모아 보관하고 결과 보고서에 쓸 사진을 고릅니다.", scope: "event", layout: "workspace" },
   content: { label: "공지사항", title: "공지사항", description: "행사 참가자에게 전달하는 공지를 작성하고 관리합니다.", scope: "event", layout: "workspace" },
@@ -182,7 +186,7 @@ export function visibleSectionPages(group: EventMenuGroup, context: MenuVisibili
  * 참여 프로그램 전체 and 현장 모드, under none. Deep links, titles and the lit row keep working.
  */
 export const RAIL_HIDDEN_PAGE_IDS: readonly ConsolePageId[] = [
-  "participantRegistration", "participantImport", "draws", "drawsVote", "rewards", "analysis", "live",
+  "participantRegistration", "participantImport", "draws", "drawsVote", "drawsRoulette", "drawsLucky", "rewards", "analysis", "live",
 ];
 
 /**
@@ -237,6 +241,8 @@ const PAGE_FEATURE_ANY: Partial<Record<ConsolePageId, readonly string[]>> = {
   rewards: ["reward"],
   draws: ["draw", "poll"],
   drawsVote: ["poll"],
+  drawsRoulette: ["draw"],
+  drawsLucky: ["draw"],
   programs: PROGRAM_TAB_FEATURES,
   screensStatus: ["screen"],
 };
@@ -275,6 +281,8 @@ const RAIL_PARENT: Partial<Record<ConsolePageId, ConsolePageId>> = {
   draws: "programsDraw",
   rewards: "programsDraw",
   drawsVote: "programsPoll",
+  drawsRoulette: "programsDraw",
+  drawsLucky: "programsDraw",
   analysis: "overview",
 };
 
@@ -355,7 +363,9 @@ const EVENT_MENU_TERMS: Partial<Record<ConsolePageId, string>> = {
   messageScheduled: "메시지 발송 예정 예약 발송 대기 예약 목록",
   screensStatus: "대형 화면 현황 독립 모니터 별도 모니터 전광판 행사장 화면 실시간 지금 보여 주는 화면 연결 상태 미리보기",
   operations: "행사 운영 운영 현황 입장·퇴장 현황 접수·입장 접수 입장 출입 관리 체크인 체크아웃 입장 퇴장 데스크 현장 운영 펄스 QR 스캔",
-  draws: "추첨 투표 당첨 룰렛 럭키번호 무대 순위 무대 진행 럭키드로우·투표",
+  draws: "경품 추첨 럭키드로우 당첨 돌리기 멈추기 무대 추첨 응모 추첨 무대 진행",
+  drawsRoulette: "모바일 룰렛 룰렛 경품 확률 참가자 폰 돌리기",
+  drawsLucky: "럭키 번호 럭키번호 번호 발급 공개 사전 배정",
   drawsVote: "팀 투표 순위 투표 득표 무대 투표",
   programs: "행사 운영 프로그램 참여 프로그램 참여 이벤트 이벤트 전체 프로그램 전광판 대형 화면 행사장 화면 송출 띄우기 응답 검토",
   programsDraw: "행사 운영 프로그램 참여 프로그램 추첨 당첨 룰렛 럭키번호 경품 지급 경품 무대 진행 럭키드로우·투표 이벤트",
@@ -403,6 +413,8 @@ const MENU_SUBPAGE_SHORTCUTS: ReadonlyArray<{ parent: ConsolePageId; pageId: Con
   { parent: "participants", pageId: "participantImport" },
   { parent: "form", pageId: "participantRegistration" },
   { parent: "programsDraw", pageId: "draws" },
+  { parent: "programsDraw", pageId: "drawsRoulette" },
+  { parent: "programsDraw", pageId: "drawsLucky" },
   { parent: "programsDraw", pageId: "rewards" },
   { parent: "programsPoll", pageId: "drawsVote" },
 ];
@@ -463,6 +475,8 @@ export const EVENT_PAGE_PATHS: Record<Exclude<ConsolePageId, "events" | "clients
   boothsStaff: "booths/staff",
   draws: "draws",
   drawsVote: "draws/vote",
+  drawsRoulette: "draws/roulette",
+  drawsLucky: "draws/lucky",
   photos: "photos",
   content: "content",
   contentProgram: "content/program",
@@ -513,7 +527,7 @@ const PAGE_BY_EVENT_PATH: ReadonlyMap<string, ConsolePageId> = new Map(
  * ignored. Only exact known routes classify: unknown descendants resolve to
  * `null` so arbitrary subpaths never masquerade as menu pages. The known
  * children are the entries of EVENT_PAGE_PATHS (`participants/import|registration|register`,
- * `messages/compose|templates|scheduled`, `programs/{kind}`, `booths/staff`, `draws/vote`, `content/program|venue`) and the
+ * `messages/compose|templates|scheduled`, `programs/{kind}`, `booths/staff`, `draws/vote|roulette|lucky`, `content/program|venue`) and the
  * old `settings/fields` address. Only the event id segment is decoded, inside a guard; undecodable segments resolve to `null`.
  *
  * No parent is returned: callers needing rail state derive the active
