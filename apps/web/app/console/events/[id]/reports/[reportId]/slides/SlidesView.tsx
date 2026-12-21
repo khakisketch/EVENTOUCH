@@ -5,7 +5,8 @@ import { useRouter } from "next/navigation";
 import ProductButton from "../../../../../../ui/ProductButton";
 import { loginHrefForLocation } from "../../../../../../auth-redirect";
 import { consoleFetch } from "../../../../../../../lib/console-api";
-import { DEFAULT_RATIO, PAGE_SIZE, RATIOS, buildDefaultSlides, type ReportSlide as SlideData } from "../../../../../../../lib/report-slides.cjs";
+import { DEFAULT_RATIO, PAGE_SIZE, RATIOS, type ReportSlide as SlideData } from "../../../../../../../lib/report-slides.cjs";
+import { buildDefaultSlides, ensureElements } from "../../../../../../../lib/report-slide-layout.cjs";
 import ReportSlide, { SlideFrame } from "../../ReportSlide";
 import { slideFileIds, useSlideImages } from "../../use-slide-images";
 import styles from "./slides-view.module.css";
@@ -48,12 +49,14 @@ export default function SlidesView({ eventId, reportId }: { eventId: string; rep
           return;
         }
         const ratio = typeof report.ratio === "string" && RATIOS.includes(report.ratio) ? report.ratio : DEFAULT_RATIO;
-        // A report saved before slides existed shows the default deck built from its frozen snapshot.
+        // A report saved before slides existed shows the default deck built from its frozen snapshot;
+        // one saved with fixed slots (before 2026-12-21) is converted to elements on read.
         const slides = Array.isArray(report.slides) && report.slides.length
-          ? (report.slides as SlideData[])
+          ? ensureElements(report.slides, report.snapshot, { ratio })
           : buildDefaultSlides(report.snapshot, {
             createdAt: typeof report.createdAt === "string" ? report.createdAt : "",
             eventName: isRecord(event) && typeof event.name === "string" ? event.name : "",
+            ratio,
           });
         setState({ kind: "ready", report: { title: typeof report.title === "string" ? report.title : "결과 보고서", ratio, slides, snapshot: report.snapshot ?? null } });
       } catch {
@@ -101,8 +104,7 @@ export default function SlidesView({ eventId, reportId }: { eventId: string; rep
             {state.report.slides.map((slide, index) => (
               <div key={slide.id} className={styles.sheet} data-slide={slide.kind}>
                 <SlideFrame ratio={state.report.ratio}>
-                  <ReportSlide slide={slide} slides={state.report.slides} ratio={state.report.ratio} mode="view" pageNumber={index + 1}
-                    snapshot={state.report.snapshot} imageUrls={urls} failedImages={failed} />
+                  <ReportSlide slide={slide} mode="view" pageNumber={index + 1} imageUrls={urls} failedImages={failed} />
                 </SlideFrame>
               </div>
             ))}

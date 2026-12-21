@@ -11,6 +11,7 @@ const { ticketReviewState } = require('../ticket-lifetime');
 const { reportSourceAvailability } = require('../report-source-availability');
 const { normalizeScheduleAnchor, anchorInstant } = require('../message-schedule-anchor');
 const slideCatalogue = require('../../apps/web/lib/report-slides.cjs');
+const slideLayout = require('../../apps/web/lib/report-slide-layout.cjs');
 const { requireOperatorFile } = require('./event-evidence');
 
 const COMMANDS = new Set([
@@ -1151,7 +1152,116 @@ async function slideImage(ctx, ref, frozen, resolved, field) {
   return { ...resolved.get(ref.fileId) };
 }
 
-async function normalizeSlides(ctx, value, snapshot) {
+const HEX_COLOR = /^#[0-9A-Fa-f]{6}$/;
+const ELEMENT_KEYS = new Set(['id', 'kind', 'x', 'y', 'w', 'h', 'z', 'text', 'style', 'imageRef', 'asset', 'fit', 'label', 'shape']);
+const STYLE_KEYS = new Set(['size', 'weight', 'align', 'valign', 'color', 'fill', 'line', 'lineWidth', 'pad', 'italic']);
+const GEOMETRY_TOLERANCE = 0.011;
+
+function elementNumber(ctx, value, low, high, field, label) {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < low || value > high) {
+    throw ctx.fail(400, `${label}을(를) ${low}~${high} 범위로 입력하세요`, field);
+  }
+  return Math.round(value * 100) / 100;
+}
+
+function elementColor(ctx, value, field, { none = false } = {}) {
+  if (none && value === 'none') return 'none';
+  if (typeof value !== 'string' || !HEX_COLOR.test(value)) throw ctx.fail(400, '색은 #RRGGBB 형식으로 입력하세요', field);
+  return value.toUpperCase();
+}
+
+function elementStyle(ctx, value, at) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw ctx.fail(400, '글꼴 설정을 확인하세요', at);
+  if (Object.keys(value).some((key) => !STYLE_KEYS.has(key))) throw ctx.fail(400, '글꼴 설정에 알 수 없는 항목이 있습니다', at);
+  const { FONT_SIZE, WEIGHTS, ALIGNS, VALIGNS } = slideCatalogue;
+  const out = {};
+  if (value.size !== undefined) {
+    if (!Number.isInteger(value.size) || value.size < FONT_SIZE.min || value.size > FONT_SIZE.max) {
+      throw ctx.fail(400, `글자 크기는 ${FONT_SIZE.min}~${FONT_SIZE.max} 사이 정수로 입력하세요`, `${at}.size`);
+    }
+    out.size = value.size;
+  }
+  if (value.weight !== undefined) {
+    if (!WEIGHTS.includes(value.weight)) throw ctx.fail(400, '글자 굵기를 확인하세요', `${at}.weight`);
+    out.weight = value.weight;
+  }
+  if (value.align !== undefined) {
+    if (!ALIGNS.includes(value.align)) throw ctx.fail(400, '가로 정렬을 확인하세요', `${at}.align`);
+    out.align = value.align;
+  }
+  if (value.valign !== undefined) {
+    if (!VALIGNS.includes(value.valign)) throw ctx.fail(400, '세로 정렬을 확인하세요', `${at}.valign`);
+    out.valign = value.valign;
+  }
+  if (value.color !== undefined) out.color = elementColor(ctx, value.color, `${at}.color`);
+  if (value.fill !== undefined) out.fill = elementColor(ctx, value.fill, `${at}.fill`, { none: true });
+  if (value.line !== undefined) out.line = elementColor(ctx, value.line, `${at}.line`, { none: true });
+  if (value.lineWidth !== undefined) out.lineWidth = elementNumber(ctx, value.lineWidth, 0, 12, `${at}.lineWidth`, '테두리 두께');
+  if (value.pad !== undefined) out.pad = elementNumber(ctx, value.pad, 0, 80, `${at}.pad`, '안쪽 여백');
+  if (value.italic !== undefined) {
+    if (typeof value.italic !== 'boolean') throw ctx.fail(400, '기울임 설정을 확인하세요', `${at}.italic`);
+    out.italic = value.italic;
+  }
+  return out;
+}
+
+async function normalizeElements(ctx, value, frozen, resolved, at) {
+  const { MAX_ELEMENTS, ELEMENT_KINDS, ELEMENT_TEXT_MAX, SHAPES, FITS, ASSET_URLS, MIN_BOX_PCT, ID_MAX } = slideCatalogue;
+  if (!Array.isArray(value) || value.length > MAX_ELEMENTS) {
+    throw ctx.fail(400, `한 슬라이드에는 요소를 ${MAX_ELEMENTS}개까지 넣을 수 있습니다`, at);
+  }
+  const ids = new Set();
+  const out = [];
+  for (const [index, raw] of value.entries()) {
+    const where = `${at}[${index}]`;
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw ctx.fail(400, '슬라이드 요소를 확인하세요', where);
+    if (Object.keys(raw).some((key) => !ELEMENT_KEYS.has(key))) throw ctx.fail(400, '슬라이드 요소에 알 수 없는 항목이 있습니다', where);
+    if (typeof raw.id !== 'string' || !/^[A-Za-z0-9_-]{1,40}$/.test(raw.id) || raw.id.length > ID_MAX || ids.has(raw.id)) {
+      throw ctx.fail(400, '요소 번호표를 확인하세요', `${where}.id`);
+    }
+    ids.add(raw.id);
+    if (typeof raw.kind !== 'string' || !ELEMENT_KINDS.includes(raw.kind)) throw ctx.fail(400, '요소 종류를 확인하세요', `${where}.kind`);
+    const element = { id: raw.id, kind: raw.kind };
+    element.x = elementNumber(ctx, raw.x, 0, 100, `${where}.x`, '가로 위치');
+    element.y = elementNumber(ctx, raw.y, 0, 100, `${where}.y`, '세로 위치');
+    element.w = elementNumber(ctx, raw.w, MIN_BOX_PCT, 100, `${where}.w`, '너비');
+    element.h = elementNumber(ctx, raw.h, MIN_BOX_PCT, 100, `${where}.h`, '높이');
+    if (element.x + element.w > 100 + GEOMETRY_TOLERANCE || element.y + element.h > 100 + GEOMETRY_TOLERANCE) {
+      throw ctx.fail(400, '요소가 슬라이드 밖으로 나갑니다', where);
+    }
+    if (!Number.isInteger(raw.z) || raw.z < 0 || raw.z > 9999) throw ctx.fail(400, '요소 순서를 확인하세요', `${where}.z`);
+    element.z = raw.z;
+    if (raw.style !== undefined) element.style = elementStyle(ctx, raw.style, `${where}.style`);
+    if (raw.kind === 'text') {
+      if (raw.imageRef !== undefined || raw.asset !== undefined || raw.fit !== undefined || raw.shape !== undefined) throw ctx.fail(400, '글상자에는 사진 항목을 넣을 수 없습니다', where);
+      element.text = slideText(ctx, raw.text === undefined ? '' : raw.text, ELEMENT_TEXT_MAX, `${where}.text`, '글상자 내용');
+    } else if (raw.kind === 'image') {
+      if (raw.text !== undefined || raw.shape !== undefined) throw ctx.fail(400, '사진에는 글 항목을 넣을 수 없습니다', where);
+      if (raw.fit !== undefined && !FITS.includes(raw.fit)) throw ctx.fail(400, '사진 맞춤을 확인하세요', `${where}.fit`);
+      element.fit = raw.fit === undefined ? 'cover' : raw.fit;
+      if (raw.label !== undefined) element.label = slideText(ctx, raw.label, 60, `${where}.label`, '사진 이름');
+      if (raw.asset !== undefined) {
+        if (typeof raw.asset !== 'string' || !Object.hasOwn(ASSET_URLS, raw.asset) || (raw.imageRef !== undefined && raw.imageRef !== null)) {
+          throw ctx.fail(400, '기본 이미지를 확인하세요', `${where}.asset`);
+        }
+        element.asset = raw.asset;
+      } else {
+        element.imageRef = await slideImage(ctx, raw.imageRef, frozen, resolved, `${where}.imageRef`);
+      }
+    } else {
+      if (raw.text !== undefined || raw.imageRef !== undefined || raw.asset !== undefined || raw.fit !== undefined) throw ctx.fail(400, '도형에는 글이나 사진을 넣을 수 없습니다', where);
+      if (raw.shape !== undefined && !SHAPES.includes(raw.shape)) throw ctx.fail(400, '도형 모양을 확인하세요', `${where}.shape`);
+      element.shape = raw.shape === undefined ? 'rect' : raw.shape;
+    }
+    out.push(element);
+  }
+  return out;
+}
+
+// 2026-12-21 owner: 보고서 전체 자유 편집. A stored slide is { id, kind, background, elements }.
+// A slide that still has the fixed slots (saved before this decision) is
+// validated as before and then converted to elements from its template.
+async function normalizeSlides(ctx, value, snapshot, ratio) {
   const { KINDS, MAX_SLIDES, ID_MAX, CELL_MAX, CAPTION_MAX } = slideCatalogue;
   if (!Array.isArray(value) || !value.length || value.length > MAX_SLIDES) {
     throw ctx.fail(400, `슬라이드는 1장 이상 ${MAX_SLIDES}장 이하로 구성하세요`, 'slides');
@@ -1160,7 +1270,8 @@ async function normalizeSlides(ctx, value, snapshot) {
   const resolved = new Map();
   const ids = new Set();
   const out = [];
-  const allowedKeys = new Set(['id', 'kind', 'texts', 'images', 'captions', 'rows', 'reviewRows']);
+  const legacyKeys = ['texts', 'images', 'captions', 'rows', 'reviewRows'];
+  const allowedKeys = new Set(['id', 'kind', 'background', 'elements', ...legacyKeys]);
   for (const [index, raw] of value.entries()) {
     const at = `slides[${index}]`;
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw ctx.fail(400, '슬라이드 구성을 확인하세요', at);
@@ -1170,6 +1281,15 @@ async function normalizeSlides(ctx, value, snapshot) {
     }
     ids.add(raw.id);
     if (typeof raw.kind !== 'string' || !Object.hasOwn(KINDS, raw.kind)) throw ctx.fail(400, '슬라이드 종류를 확인하세요', `${at}.kind`);
+    if (raw.elements !== undefined) {
+      if (legacyKeys.some((key) => raw[key] !== undefined)) throw ctx.fail(400, '슬라이드에 고정 칸과 요소를 함께 담을 수 없습니다', at);
+      const slide = { id: raw.id, kind: raw.kind, background: '#FFFFFF' };
+      if (raw.background !== undefined) slide.background = elementColor(ctx, raw.background, `${at}.background`);
+      slide.elements = await normalizeElements(ctx, raw.elements, frozen, resolved, `${at}.elements`);
+      out.push(slide);
+      continue;
+    }
+    if (raw.background !== undefined) throw ctx.fail(400, '슬라이드 요소를 확인하세요', `${at}.elements`);
     const def = KINDS[raw.kind];
     const slide = slideCatalogue.blankSlide(raw.kind, raw.id);
     const texts = raw.texts === undefined ? {} : raw.texts;
@@ -1212,7 +1332,11 @@ async function normalizeSlides(ctx, value, snapshot) {
     if (!slide.reviewRows) continue;
     slide.reviewRows = Object.fromEntries(Object.entries(slide.reviewRows).filter(([key]) => targets.has(key)));
   }
-  return out;
+  const converted = slideLayout.ensureElements(out, snapshot, { ratio });
+  if (converted.reduce((sum, slide) => sum + slide.elements.length, 0) > slideCatalogue.MAX_DECK_ELEMENTS) {
+    throw ctx.fail(400, `보고서 전체 요소는 ${slideCatalogue.MAX_DECK_ELEMENTS}개까지 넣을 수 있습니다`, 'slides');
+  }
+  return converted;
 }
 
 function reportRatio(ctx, value, fallback) {
@@ -1241,7 +1365,7 @@ async function createReport(ctx, input) {
   guardReportAttendance(ctx, input, report.snapshot);
   // The default deck is built only from the frozen snapshot: auto text and
   // the first evidence photos of each kind's section.
-  report.slides = slideCatalogue.buildDefaultSlides(report.snapshot, { createdAt: ctx.now, eventName: String(ctx.event.name || '') });
+  report.slides = slideLayout.buildDefaultSlides(report.snapshot, { createdAt: ctx.now, eventName: String(ctx.event.name || ''), ratio: report.ratio });
   ctx.workspace.reports.unshift(report);
   return { status: 201, body: { report: { ...report } } };
 }
@@ -1270,7 +1394,7 @@ async function updateReport(ctx, input) {
   // Validate everything before touching the stored report, so a rejected
   // request leaves it unchanged.
   const ratio = reportRatio(ctx, input.ratio, report.ratio || slideCatalogue.DEFAULT_RATIO);
-  const slides = input.slides === undefined ? undefined : await normalizeSlides(ctx, input.slides, report.snapshot);
+  const slides = input.slides === undefined ? undefined : await normalizeSlides(ctx, input.slides, report.snapshot, ratio);
   report.title = title;
   if (input.subtitle !== undefined) report.subtitle = ctx.clean(input.subtitle, 100);
   if (input.coverNote !== undefined) report.coverNote = ctx.clean(input.coverNote, 500);
@@ -1324,7 +1448,7 @@ async function createSuccessor(ctx, input) {
     // Operator text and image choices survive, also with source: 'current'.
     slides: Array.isArray(source.slides) && source.slides.length
       ? structuredClone(source.slides)
-      : slideCatalogue.buildDefaultSlides(snapshot, { createdAt: ctx.now, eventName: String(ctx.event.name || '') }),
+      : slideLayout.buildDefaultSlides(snapshot, { createdAt: ctx.now, eventName: String(ctx.event.name || ''), ratio: slideCatalogue.RATIOS.includes(source.ratio) ? source.ratio : slideCatalogue.DEFAULT_RATIO }),
     status: 'DRAFT',
     createdAt: ctx.now,
     publishedAt: null,

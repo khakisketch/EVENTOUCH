@@ -8,7 +8,9 @@ export type SlideImageUrls = Record<string, string>;
 
 export function slideFileIds(slides: ReportSlide[]): string[] {
   const ids = new Set<string>();
-  for (const slide of slides) for (const image of slide.images) if (image?.fileId) ids.add(image.fileId);
+  for (const slide of slides) {
+    for (const element of slide.elements ?? []) if (element.kind === "image" && element.imageRef?.fileId) ids.add(element.imageRef.fileId);
+  }
   return [...ids];
 }
 

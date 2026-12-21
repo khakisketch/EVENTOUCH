@@ -4,11 +4,17 @@
 // server command (validation + default deck) and the web (editor, viewer,
 // print), so kinds, slot counts, field keys and default text exist once.
 //
-// A slide is plain JSON:
+// 2026-12-21 owner: 보고서 전체 자유 편집. A stored slide is now
+//   { id, kind, background?, elements: Element[] }
+// Element = { id, kind: 'text'|'image'|'shape', x, y, w, h (percent of the slide),
+//   z, text?, style?, imageRef?|asset?, fit?, label?, shape? } (report-slide-layout.cjs
+// builds them from the templates below; the server validates them).
+// The fixed-slot shape below (texts / images / captions / rows / reviewRows)
+// is the TEMPLATE a deck starts from and what reports saved before this
+// decision still hold; they are converted to elements on read.
 //   { id, kind, texts: { [fieldKey]: string }, images: (ImageRef|null)[],
 //     captions?: string[], rows?: string[][], reviewRows?: { [slideId]: [string, string] } }
-// ImageRef = { fileId, name, width?, height? }. Layouts are fixed per kind;
-// operators only fill these slots.
+// ImageRef = { fileId, name, width?, height? }.
 
 const REPORT_BRAND_COLOR = '#E76D26';
 const RATIOS = Object.freeze(['16:9', '4:3']);
@@ -19,6 +25,22 @@ const BOX_MAX = 2000;
 const CELL_MAX = 300;
 const CAPTION_MAX = 60;
 const ID_MAX = 40;
+
+// Free-editing element bounds (shared by the editor and the server).
+const MAX_ELEMENTS = 80;
+// Whole deck: keeps one save well under the 1 MB command body.
+const MAX_DECK_ELEMENTS = 1000;
+const ELEMENT_TEXT_MAX = 2000;
+const ELEMENT_KINDS = Object.freeze(['text', 'image', 'shape']);
+const SHAPES = Object.freeze(['rect', 'ellipse']);
+const FITS = Object.freeze(['cover', 'contain']);
+const ALIGNS = Object.freeze(['left', 'center', 'right']);
+const VALIGNS = Object.freeze(['top', 'middle', 'bottom']);
+const WEIGHTS = Object.freeze([400, 700, 800]);
+const FONT_SIZE = Object.freeze({ min: 6, max: 200, default: 15 });
+const MIN_BOX_PCT = 0.2;
+const ASSET_URLS = Object.freeze({ 'mai-orange': '/report/mai-logo-orange.png', 'mai-white': '/report/mai-logo-white.png' });
+const PALETTE = Object.freeze(['#262626', '#7F7F7F', '#404040', '#BFBFBF', '#F5F5F5', '#FFFFFF', '#E76D26', '#1F5FA8']);
 
 // Logical canvas the slides are drawn on (CSS scales it to the container).
 const CANVAS = Object.freeze({ '16:9': { width: 1280, height: 720 }, '4:3': { width: 1280, height: 960 } });
@@ -107,6 +129,10 @@ const KINDS = Object.freeze({
   },
   back: {
     label: '뒤표지', section: '', subtitle: '', description: '', fields: [], images: { max: 0 },
+  },
+  // 2026-12-21 owner: 보고서 전체 자유 편집 — a slide the operator adds from nothing.
+  blank: {
+    label: '빈 슬라이드', section: '', subtitle: '', description: '', fields: [], images: { max: 0 },
   },
 });
 
@@ -222,9 +248,9 @@ function wholeCount(value) {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : null;
 }
 
-// Default deck: text auto-filled from the frozen snapshot, images from the
+// Template deck (the old fixed-slot shape): text auto-filled from the frozen snapshot, images from the
 // frozen evidence refs of each kind's section (first N, capped by the slot count).
-function buildDefaultSlides(snapshot, { createdAt = '', eventName = '' } = {}) {
+function buildTemplateSlides(snapshot, { createdAt = '', eventName = '' } = {}) {
   const event = snapshot && isRecord(snapshot.event) ? snapshot.event : {};
   const metrics = snapshot && isRecord(snapshot.metrics) ? snapshot.metrics : {};
   const total = wholeCount(metrics.total);
@@ -287,8 +313,9 @@ function dataSlideFigures(snapshot) {
 }
 
 module.exports = {
+  MAX_ELEMENTS, MAX_DECK_ELEMENTS, ELEMENT_TEXT_MAX, ELEMENT_KINDS, SHAPES, FITS, ALIGNS, VALIGNS, WEIGHTS, FONT_SIZE, MIN_BOX_PCT, ASSET_URLS, PALETTE,
   REPORT_BRAND_COLOR, RATIOS, DEFAULT_RATIO, MAX_SLIDES, SHORT_MAX, BOX_MAX, CELL_MAX, CAPTION_MAX, ID_MAX,
   CANVAS, PAGE_SIZE, PROGRAM_GROUP, KINDS, KIND_IDS, DEFAULT_ORDER, EVIDENCE_KEYS, SATISFACTION_LEVELS, BACK_COPY,
   newSlideId, imageCount, isProgramGroup, blankSlide, imageRef, formatKoreanDate, formatDotDate,
-  snapshotEvidence, snapshotEvidenceRefs, buildDefaultSlides, reviewTargets, dataSlideFigures,
+  snapshotEvidence, snapshotEvidenceRefs, buildTemplateSlides, reviewTargets, dataSlideFigures,
 };
