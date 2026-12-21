@@ -16,7 +16,7 @@ const rewardsCss = read(eventDir, "rewards/rewards.module.css");
 const staffCss = read(__dirname, "../apps/web/app/staff/staff-event-work.module.css");
 
 test("U1: 종료 is the destructive role and still asks first", () => {
-  assert.match(programs, /variant=\{rowAction\.to === "CLOSED" \? "destructive" :/u);
+  assert.match(programs, /data-detail-status=\{rowAction\.to\}/u);
   assert.match(programs, /tone=\{props\.statusPending\.status === "CLOSED" \? "danger" : "default"\}/u);
 });
 

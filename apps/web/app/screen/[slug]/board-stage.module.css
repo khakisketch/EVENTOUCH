@@ -652,6 +652,13 @@
 
 .dark[data-cell-shape="round"] :global(.display-question) { border-radius: clamp(24px, 2.4vw, 48px); }
 .dark[data-cell-shape="round"] .quizScene { border-radius: clamp(24px, 2.4vw, 48px); }
+/* 투표 막대 줄: 표 수 옆 굵은 %, 아래 총 표 수·1인 1표 (시안 15). */
+.dark :global(.poll-row) strong { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: baseline; gap: 0 0.5em; }
+.dark :global(.poll-votes) { font-size: 0.62em; font-weight: var(--fw-strong); opacity: 0.9; }
+.dark :global(.poll-pct) { font-size: 1.05em; font-weight: var(--fw-heavy); }
+.dark :global(.poll-total) { margin: 0; font-size: clamp(16px, 1.6vw, 32px); font-weight: var(--fw-strong); color: var(--side-muted); word-break: keep-all; }
+.joinCard small.joinHint { color: var(--ink); font-size: clamp(11px, 1.05vw, 22px); }
+
 
 /* 세로 화면(2026-12-17, 독립 스크린 /display): 폭이 짧은 변이라 vw 기준 글자가 위쪽 1/4에 몰리고 QR 카드가 오른쪽 가운데에 떠 있었다.
    세로에서만, 그리고 독립 스크린(data-surface="display")에서만(가로 전광판과 /screen 보드, 760px 이하 휴대폰은 그대로): 참여형 장면은 한 열로 쌓고 QR 카드를 질문 아래 가운데에 크게 두며,
@@ -684,9 +691,3 @@
   .dark[data-surface="display"] :global(.display-frame) .noticeBody p { font-size: min(clamp(26px, 5.4vw, 92px), 5vh, calc(100cqh / (var(--notice-lines, 6) * 1.6))); }
 }
 
-/* 투표 막대 줄: 표 수 옆 굵은 %, 아래 총 표 수·1인 1표 (시안 15). */
-.dark :global(.poll-row) strong { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: baseline; gap: 0 0.5em; }
-.dark :global(.poll-votes) { font-size: 0.62em; font-weight: var(--fw-strong); opacity: 0.9; }
-.dark :global(.poll-pct) { font-size: 1.05em; font-weight: var(--fw-heavy); }
-.dark :global(.poll-total) { margin: 0; font-size: clamp(16px, 1.6vw, 32px); font-weight: var(--fw-strong); color: var(--side-muted); word-break: keep-all; }
-.joinCard small.joinHint { color: var(--ink); font-size: clamp(11px, 1.05vw, 22px); }

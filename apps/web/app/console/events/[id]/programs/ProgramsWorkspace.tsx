@@ -2501,7 +2501,7 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
                       {reviewTotal && !reviewPhotos && !reviewPosts && !ungradedQuiz ? `질문 ${reviewQuestions}개 검토` : `검토할 것 ${reviewTotal + ungradedQuiz}`}
                       <small className="sr-only">{[reviewQuestions ? `질문 ${reviewQuestions}` : "", reviewPhotos ? `사진 ${reviewPhotos}` : "", reviewPosts ? `글 ${reviewPosts}` : "", ungradedQuiz ? `퀴즈 채점 ${ungradedQuiz}` : ""].filter(Boolean).join(" · ")} · 응답·검토로 이동</small>
                     </button>
-                  ) : <span id="moderation-status" className="sr-only" role="status" tabIndex={-1}>참가자가 올린 질문·사진·글 중 검토할 항목이 없습니다.</span>}
+                  ) : <span id="moderation-status" className={styles.reviewLineQuiet} role="status" tabIndex={-1}>참가자가 올린 질문·사진·글 중 검토할 항목이 없습니다.</span>}
                 </>}
               />
               {(totalEvents > 0 || hasProgramFilter) ? (
@@ -3138,7 +3138,7 @@ function ModuleCard(props: {
       ) : null}
       {props.drawFailure ? <p className={styles.fieldError} id={`draw-count-${module.id}-error`} role="alert">{props.drawFailure.message}</p> : null}
       <p className={styles.help}>
-        쿼터·등급·업체 대상 무대 럭키드로우와 경품 연동은{" "}
+        간단 추첨은 응답자 중에서 바로 뽑습니다. 쿼터·등급·업체 대상 무대 럭키드로우와 경품 연동은{" "}
         <ProductLink href={props.closeHref(`/console/events/${encodeURIComponent(props.eventId)}/draws`)}>무대 진행</ProductLink>(럭키드로우)과 순위 투표 화면에서 관리합니다.
       </p>
     </section>
@@ -3541,7 +3541,7 @@ function QuestionList(props: {
                     disabled={props.busy !== null || props.locked || !props.featureOn || Boolean(props.questionConflict)}
                     onClick={() => props.onManage(question, false)}
                   >
-                    🙈 숨기기
+                    🙈 숨기기<span className="sr-only"> (공개 취소)</span>
                   </ProductButton>
                 ) : (
                   <ProductButton
