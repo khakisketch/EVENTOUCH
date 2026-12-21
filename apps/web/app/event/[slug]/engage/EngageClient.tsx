@@ -4,6 +4,7 @@ import ValidatedForm from "../../../ui/ValidatedForm";
 
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useSearchParams } from "next/navigation";
 import ProductLink from "../../../ui/ProductLink";
 import ProductButton from "../../../ui/ProductButton";
 import { fetchWithDeadline, withRequestDeadline } from "../../../../lib/request-deadline";
@@ -307,6 +308,8 @@ export default function EngageClient({ slug }: { slug: string }) {
   const recoveryBlocked = isRecoveryBlocked(useVerificationMode());
   const organizerContact = usePublicOrganizerContact(slug, recoveryBlocked);
 
+  // 목록의 이벤트 줄은 같은 화면 안의 이동이라 마운트가 다시 일어나지 않는다: 주소의 ?program= 이 바뀔 때마다 다시 읽는다.
+  const searchKey = useSearchParams()?.toString() ?? "";
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const value = params.get("program") ?? "";
@@ -315,7 +318,7 @@ export default function EngageClient({ slug }: { slug: string }) {
     // 홈의 추가 메뉴(2026-12-16)가 종류별 섹션으로 바로 들어온다: ?type=quiz 는 퀴즈 탭을 먼저 연다. 그 종류가 없으면 첫 탭이다.
     const type = params.get("type") ?? "";
     if (["poll", "quiz", "survey", "qa", "photo", "board"].includes(type)) setActiveType(type);
-  }, [slug]);
+  }, [slug, searchKey]);
 
   // Whether the picked program is among the published ones right now. It is read again with every refresh: a program
   // that is unpublished while the screen is open is said so (below) instead of the page silently showing the whole list,

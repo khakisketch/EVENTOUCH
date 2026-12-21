@@ -1321,7 +1321,7 @@ export default function DisplayBoard({
           data-notice={selected.notice ? "true" : undefined}
           style={selected.poll ? ({ "--poll-rows": selected.poll.rows } as React.CSSProperties) : undefined}
         >
-          <h1>{data.name}</h1>
+          <h1>{data.name}{selected.poll ? <span data-board-kind="true"> / 실시간 투표</span> : null}</h1>
           <article
             className={`display-frame ${drawSelected ? drawStyles.cinematicFrame : ""}`}
             key={selected.key}
