@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import { HOME_FEED_LIMIT, normalizeHomeStyle, readableInk, type HomePhoto, type HomeStyle } from "../../../../lib/attendee-home";
 import { normalizeHomeMenus, type ConfigurableHomeMenu, type HomeMenus, type HomeProgram } from "../../../../lib/attendee-home-menus";
@@ -217,19 +217,19 @@ export default function AttendeeHomeLanding({
         switch (key) {
           case "banner":
             return (
-              <div key={key} className={L.blockBanner}>
+              <Fragment key={key}>
                 {hero}
                 {/* The 지금 line (D-day, the running session, 행사 종료); 행사 안내 itself is a tile since 2026-12-11. */}
                 <p className={L.guideLine} data-home-guide="">
                   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7v5l3 2" /><circle cx="12" cy="12" r="8.5" /></svg>
                   <span className={L.guideText} data-tone={guide.tone}>{guide.lead ? <b className={L.guideLead}>{guide.lead}</b> : null}{guide.text}</span>
                 </p>
-              </div>
+              </Fragment>
             );
           case "info":
             // 행사 정보 card and the four tiles travel together; hiding the card never removes the tiles.
             return (
-              <div key={key} className={L.blockInfo}>
+              <Fragment key={key}>
                 {!blocks.hidden.includes("info") ? (
                   <HomeInfoBlock eventName={eventName} event={event} venue={venue} hasTicket={hasTicket} canApply={canApply} live={Boolean(onOpen) && !preview}
                     onTicket={onOpen && !preview ? () => onOpen(hasTicket ? "qr" : "application") : undefined} />
@@ -251,7 +251,7 @@ export default function AttendeeHomeLanding({
                   buttonRef={menuButtonRef}
                 />
                 {feed}
-              </div>
+              </Fragment>
             );
           case "program":
             return <HomeTodayProgram key={key} sessions={sessions} clock={clock} event={event} preview={preview}
