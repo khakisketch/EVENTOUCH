@@ -646,6 +646,25 @@ test('person-draw-honors-groups-tiers-and-program-overlap-with-single-rewards', 
   });
   assert.equal(tierMismatch.status, 400);
 
+  // 등급표: 「1등 | 상품 이름 | 인원」. 상품 이름은 선택이며, 잘못된 줄은 저장되지 않는다.
+  for (const [label, tiers] of [
+    ['빈 등급 이름', [{ name: '  ', prize: '노트북', count: 3 }]],
+    ['음수 인원', [{ name: '1등', prize: '노트북', count: -1 }, { name: '2등', count: 4 }]],
+    ['0명', [{ name: '1등', count: 0 }, { name: '2등', count: 3 }]],
+    ['인원 상한 초과', [{ name: '1등', count: 10001 }]],
+    ['소수 인원', [{ name: '1등', count: 1.5 }, { name: '2등', count: 1.5 }]],
+    ['21개 등급', Array.from({ length: 21 }, (_, i) => ({ name: `${i + 1}등`, count: 1 }))],
+  ]) {
+    const bad = await operator(event, 'draw.program.save', { id: `bad-tier-${suffix}`, name: label, quota: 3, moduleId: module.id, prizeTiers: tiers });
+    assert.equal(bad.status, 400, `${label}: ${JSON.stringify(bad.json)}`);
+  }
+  const prized = await operator(event, 'draw.program.save', {
+    id: `prized-${suffix}`, name: '상품 이름 추첨', quota: 4, moduleId: module.id, status: 'OPEN',
+    prizeTiers: [{ name: '1등', prize: '노트북', count: 1 }, { name: '2등', prize: '상품권', count: 3 }],
+  });
+  assert.equal(prized.status, 200, JSON.stringify(prized.json));
+  assert.deepEqual(prized.json.program.prizeTiers, [{ name: '1등', prize: '노트북', count: 1 }, { name: '2등', prize: '상품권', count: 3 }]);
+
   const runId = commandId();
   const run = await operator(event, 'draw.program.run', { id: saved.json.program.id }, { id: runId });
   assert.equal(run.status, 200, JSON.stringify(run.json));
@@ -653,6 +672,12 @@ test('person-draw-honors-groups-tiers-and-program-overlap-with-single-rewards', 
   assert.ok(run.json.winners.every((w) => ['W1', 'W2', 'W3'].includes(w.name)));
   assert.ok(run.json.winners.some((w) => w.tier === '1등'));
   assert.equal(run.json.winners.filter((w) => w.tier === '2등').length, 2);
+
+  // 상품 이름이 있는 등급은 당첨 공개·경품 이름에 「1등 노트북」으로 나간다(남은 한 명 W4가 1등).
+  const prizedRun = await operator(event, 'draw.program.run', { id: prized.json.program.id });
+  assert.equal(prizedRun.status, 200, JSON.stringify(prizedRun.json));
+  assert.equal(prizedRun.json.winners.length, 1);
+  assert.equal(prizedRun.json.winners[0].tier, '1등 노트북');
 
   // One fulfillable reward per individual winner, none duplicated on replay.
   const stored = await readWorkspace(event.id);
