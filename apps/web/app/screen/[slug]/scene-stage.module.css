@@ -22,13 +22,13 @@
 .clock { font-size: 3.4cqw; font-weight: var(--fw-heavy); letter-spacing: 0.04em; font-variant-numeric: tabular-nums; }
 .main { display: grid; align-content: center; gap: 2cqw; min-height: 0; }
 .main[data-scene-full="true"] { align-content: end; }
-.title { margin: 0; font-weight: var(--fw-heavy); line-height: 1.15; letter-spacing: -0.02em; }
+.title { margin: 0; color: inherit; font-weight: var(--fw-heavy); line-height: 1.15; letter-spacing: -0.02em; }
 .main[data-scene-size="xl"] .title { font-size: 9cqw; }
 .main[data-scene-size="l"] .title { font-size: 7cqw; }
 .main[data-scene-size="m"] .title { font-size: 5.4cqw; }
 .main[data-scene-size="s"] .title { font-size: 4.2cqw; }
 .main[data-scene-full="true"] .title { font-size: 4.6cqw; }
-.body { margin: 0; max-width: 70cqw; font-size: 3.2cqw; line-height: 1.5; white-space: pre-line; }
+.body { margin: 0; color: inherit; max-width: 70cqw; font-size: 3.2cqw; line-height: 1.5; white-space: pre-line; }
 .body[data-scene-body-size="s"] { font-size: 2.4cqw; }
 .bottom { display: flex; align-items: end; justify-content: space-between; gap: 3cqw; min-height: 2cqw; }
 .venue { font-size: 2.6cqw; font-weight: var(--fw-strong); }
