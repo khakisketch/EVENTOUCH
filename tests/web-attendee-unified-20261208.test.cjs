@@ -177,7 +177,7 @@ test('Y7 engage: a picked program is its own work screen, rendered once, never f
   assert.match(engage, /다른 참여 보기/u);
   // The submit, receipt, pending-recovery and leave-guard code is the same code: the screen only chooses what to show.
   for (const kept of ['{receiptRecovery}{pendingRecovery}', 'useUnsavedNavigationGuard', 'useGuestReceipts']) assert.ok(engage.includes(kept), kept);
-  assert.match(engage, /const detailHeader = \(title: string, eventName: string, backHref: string, backLabel: string\) => \(/u);
+  assert.match(engage, /const detailHeader = \(title: string, eventName: string, backHref: string, backLabel: string, backText\?: string\) => \(/u);
   assert.equal((engage.match(/\{detailHeader\(/g) ?? []).length, 3, 'the list, the picked program, the missing-ticket and failed screens share one header');
   assert.doesNotMatch(engage, /styles\.pageHeader|styles\.wordmark|styles\.compactHeading|styles\.returnLink/u);
   assert.doesNotMatch(engageCss, /\.pageHeader|\.wordmark|\.compactHeading|\.returnLink/u, 'no dead header rules left behind');

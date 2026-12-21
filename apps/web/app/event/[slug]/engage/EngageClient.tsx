@@ -62,6 +62,8 @@ type PublicModule = {
   quizKind: "choice" | "text";
   /** 순위 투표: 마음에 드는 팀 하나를 고르고, 결과는 득표 순위로. */
   pollStyle: "ranking" | "bar";
+  /** 간단 추첨 응모 방식: 참가자가 응모하고, 마감 뒤 운영자가 응모자 중에서 뽑는다. */
+  entry: boolean;
   voteCount: number;
   drawHistory: Array<{ id: string; at: string; winners: Array<{ name: string; company: string; mine?: boolean; pending?: boolean }> }>;
 };
@@ -223,6 +225,7 @@ function parseModule(value: unknown, responses: Array<{ moduleId: string }>): Pu
     resultsHidden: item.resultsHidden === true,
     quizKind: item.quizKind === "choice" ? "choice" : "text",
     pollStyle: item.pollStyle === "ranking" ? "ranking" : "bar",
+    entry: item.type === "draw" && item.entryMode === "ENTRY",
     voteCount: typeof item.count === "number" ? item.count : 0,
     drawHistory,
   };
@@ -567,7 +570,9 @@ export default function EngageClient({ slug }: { slug: string }) {
               return item && typeof item.moduleId === "string" ? [{ moduleId: item.moduleId }] : [];
             })
           : [];
-        const submittedModuleIds = [...new Set(ownResponses.map((response) => response.moduleId))];
+        // 응모한 추첨도 "제출 완료"와 같은 자리(참가자 본인의 것만 서버가 내려 준다)로 센다.
+        const enteredModuleIds = Array.isArray(workspace.enteredModuleIds) ? workspace.enteredModuleIds.filter((id): id is string => typeof id === "string") : [];
+        const submittedModuleIds = [...new Set([...ownResponses.map((response) => response.moduleId), ...enteredModuleIds])];
         const modules: PublicModule[] = Array.isArray(workspace.modules)
           ? workspace.modules.flatMap((value) => {
               const parsed = parseModule(value, ownResponses);
@@ -1205,10 +1210,13 @@ export default function EngageClient({ slug }: { slug: string }) {
   const backHref = fromPlay ? hubHref : `/event/${encodeURIComponent(slug)}/home`;
   const backLabel = fromPlay ? "참여하기로 돌아가기" : "참가자 홈으로 돌아가기";
   // The quiet header every attendee detail screen shares: back arrow, the screen's one h1, the event name.
-  const detailHeader = (title: string, eventName: string, backHref: string, backLabel: string) => (
+  // 한 이벤트를 연 화면의 「‹ 라이브 이벤트」는 목록으로, 목록의 뒤로 가기는 홈·참여하기로 간다.
+  const listHref = `/event/${encodeURIComponent(slug)}/engage${fromPlay ? "?from=play" : ""}`;
+  const detailHeader = (title: string, eventName: string, backHref: string, backLabel: string, backText?: string) => (
     <header className={styles.detailHeader}>
       <ProductLink variant="ghost" className={styles.backArrow} href={backHref} aria-label={backLabel}>
         <svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none"><path d="M19 12H5m7 7-7-7 7-7" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></svg>
+        {backText ? <span className={styles.backText}>{backText}</span> : null}
       </ProductLink>
       <h1 id="engage-screen-title" tabIndex={-1} className={styles.detailTitle}>{title}</h1>
       {eventName ? <span className={styles.detailEventName}>{eventName}</span> : null}
@@ -1308,7 +1316,7 @@ export default function EngageClient({ slug }: { slug: string }) {
   const renderModule = (module: PublicModule, index: number, folded: boolean) => {
     // Published but not open yet (neither OPEN nor ended): say so instead of inviting to take part.
     const waiting = module.status !== "OPEN" && module.status !== "CLOSED";
-    const stateChip = <span data-state={hasPending(`${state.eventId}:${module.id}`) ? "check" : state.submittedModuleIds.includes(module.id) ? "done" : module.status === "CLOSED" || waiting ? "end" : "todo"}>{typeLabel(module.type)} · {hasPending(`${state.eventId}:${module.id}`) ? "제출 확인 필요" : state.submittedModuleIds.includes(module.id) ? "제출 완료" : module.status === "CLOSED" ? "종료" : waiting ? "준비 중" : "참여하기"}</span>;
+    const stateChip = <span data-state={hasPending(`${state.eventId}:${module.id}`) ? "check" : state.submittedModuleIds.includes(module.id) ? "done" : module.status === "CLOSED" || waiting ? "end" : "todo"}>{moduleTypeLabel(module)} · {hasPending(`${state.eventId}:${module.id}`) ? "제출 확인 필요" : state.submittedModuleIds.includes(module.id) ? (module.entry ? "응모 완료" : "제출 완료") : module.status === "CLOSED" ? (module.entry ? "응모 마감" : "종료") : waiting ? "준비 중" : module.entry ? "응모하기" : "참여하기"}</span>;
     const content = (() => {
           const formKey = `${state.eventId}:${module.id}`;
           const responseType = ["poll", "quiz", "survey"].includes(module.type);
@@ -1434,6 +1442,7 @@ export default function EngageClient({ slug }: { slug: string }) {
             <>
               {/* The header already names this program: its card carries only the state line, nothing folds. */}
               <p className={styles.focusedState}>{stateChip}</p>
+              {focused.type === "poll" && !state.submittedModuleIds.includes(focused.id) && focused.status === "OPEN" ? <p className={styles.focusedHint}>한 가지를 선택하세요.</p> : null}
               {waiting ? <p className={styles.help}>아직 시작 전입니다. 운영자가 열면 이 화면에서 참여할 수 있어요.</p> : null}
               {content}
             </>
@@ -1447,9 +1456,25 @@ export default function EngageClient({ slug }: { slug: string }) {
       </li>
     );
   };
+  // 목록의 한 줄 = 이벤트 하나. 누르면 그 이벤트만 한 화면으로 열린다(?program=).
+  const renderRow = (module: PublicModule) => {
+    const waiting = module.status !== "OPEN" && module.status !== "CLOSED";
+    const mine = state.submittedModuleIds.includes(module.id);
+    const status = hasPending(`${state.eventId}:${module.id}`) ? "제출 확인 필요" : mine ? (module.entry ? "응모 완료" : "제출 완료") : module.status === "CLOSED" ? (module.entry ? "응모 마감" : "종료") : waiting ? "준비 중" : module.type === "poll" ? "투표 진행 중" : module.entry ? "응모 중" : "진행 중";
+    const href = `/event/${encodeURIComponent(slug)}/engage?program=${encodeURIComponent(module.id)}${fromPlay ? "&from=play" : ""}`;
+    return (
+      <li key={module.id} className={styles.eventRow}>
+        <ProductLink variant="ghost" href={href} className={styles.eventRowLink} data-engage-row={module.id}>
+          <span className={styles.kindIcon} aria-hidden="true"><AttendeeIcon name={typeIcon(module.type)} size={22} /></span>
+          <span className={styles.eventRowText}><b>{module.title}</b><small>{moduleTypeLabel(module)}</small></span>
+          <span className={styles.eventRowState} data-state={mine ? "done" : module.status === "CLOSED" || waiting ? "end" : "todo"}>{status}</span>
+        </ProductLink>
+      </li>
+    );
+  };
   return surface(
     <>
-      {detailHeader(focused ? focused.title : "참여하기", state.eventName, backHref, backLabel)}
+      {detailHeader(focused ? focused.title : "라이브 이벤트", state.eventName, focused ? listHref : backHref, focused ? "라이브 이벤트 목록으로 돌아가기" : backLabel, focused ? "라이브 이벤트" : undefined)}
       {receiptRecovery}{pendingRecovery}
 
       {notice ? <AttendeeStateMessage kind="info" icon="check" title={notice} /> : null}
@@ -1508,7 +1533,7 @@ export default function EngageClient({ slug }: { slug: string }) {
         </>
       ) : state.modules.length ? (
         <ul className={styles.moduleList}>
-          {activeModules.map((module, index) => renderModule(module, index, false))}
+          {activeModules.map((module, index) => liveCurrent(module) ? renderModule(module, index, false) : renderRow(module))}
           {doneModules.length ? (
             <li className={styles.doneGroup}>
               {/* Finished programs fold away so the ones to do stay on top. With nothing left to do the list opens
@@ -1516,7 +1541,7 @@ export default function EngageClient({ slug }: { slug: string }) {
               <details open={activeModules.length === 0 || doneModules.some((module) => module.id === requestedProgram) || undefined}>
                 <summary data-disclosure-indicator="">완료한 참여 {doneModules.length}개</summary>
                 <ul className={styles.moduleList}>
-                  {doneModules.map((module, index) => renderModule(module, index, true))}
+                  {doneModules.map((module, index) => liveCurrent(module) ? renderModule(module, index, true) : renderRow(module))}
                 </ul>
               </details>
             </li>
@@ -1619,6 +1644,10 @@ function TypeTabs({ children }: { children: ReactNode }) {
       </nav>
     </div>
   );
+}
+
+function moduleTypeLabel(module: PublicModule): string {
+  return module.type === "draw" && module.entry ? "간단 추첨" : typeLabel(module.type);
 }
 
 function typeLabel(type: string): string {
@@ -1796,7 +1825,7 @@ function ModuleSection(props: {
             }}
           >
             <fieldset className={styles.fieldset} disabled={!props.canSubmit || busy || props.hasPending}>
-              <legend>{module.pollStyle === "ranking" ? "마음에 드는 팀을 하나 골라 주세요" : "투표 항목 선택"}</legend>
+              <legend>{module.pollStyle === "ranking" ? "마음에 드는 팀을 하나 골라 주세요" : "한 가지를 선택하세요."}</legend>
               {module.options.map((option, index) => (
                 <label key={`${option}-${index}`} className={styles.choiceRow}>
                   <input
@@ -1814,8 +1843,9 @@ function ModuleSection(props: {
             {props.pollChoice && !module.options.includes(props.pollChoice) ? <p className={styles.help} role="status">이전에 고른 ‘{props.pollChoice}’ 선택지가 없습니다. 최신 선택지에서 다시 골라 주세요.</p> : null}
             {props.generalMessage ? <AttendeeFieldError>{props.generalMessage}</AttendeeFieldError> : null}
             <ProductButton type="submit" className="button button-primary" disabled={!props.pollChoice || !module.options.includes(props.pollChoice) || !props.canSubmit || busy || props.hasPending}>
-              {props.submitting === props.formKey ? "제출 중…" : "투표하기"}
+              {props.submitting === props.formKey ? "제출 중…" : "투표 제출"}
             </ProductButton>
+            <p className={styles.submitHint}>제출 전에 선택한 항목을 확인하세요.</p>
           </ValidatedForm>
         )
       ) : null}
@@ -2136,6 +2166,27 @@ function ModuleSection(props: {
         </>
       ) : null}
 
+      {module.type === "draw" && module.entry && !module.drawHistory.length ? (
+        props.submitted ? (
+          <p className={styles.submitted} role="status">응모를 마쳤습니다. 마감 뒤 운영자가 응모한 분 중에서 당첨자를 뽑습니다.</p>
+        ) : module.status === "OPEN" ? (
+          <ValidatedForm
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (!props.canInteractWithQuestions || busy || props.hasPending) return;
+              props.onSubmit("draw.enter", { moduleId: module.id }, "응모했습니다.");
+            }}
+          >
+            <p className={styles.help}>응모한 참가자 중에서 당첨자를 뽑습니다. 응모는 한 번만 할 수 있습니다.</p>
+            {props.generalMessage ? <AttendeeFieldError>{props.generalMessage}</AttendeeFieldError> : null}
+            <ProductButton type="submit" className="button button-primary" disabled={!props.canInteractWithQuestions || busy || props.hasPending}>
+              {props.submitting === props.formKey ? "응모 중…" : "응모하기"}
+            </ProductButton>
+          </ValidatedForm>
+        ) : module.status === "CLOSED" ? (
+          <p className={styles.help} role="status">응모가 마감되었습니다. 당첨 결과가 공개되면 여기에 표시됩니다.</p>
+        ) : null
+      ) : null}
       {module.type === "draw" ? (
         module.drawHistory.length ? (
           <>
@@ -2155,12 +2206,12 @@ function ModuleSection(props: {
               ))}
             </ul>
           </>
-        ) : (
+        ) : module.entry ? null : (
           <p className={styles.help}>아직 공개된 럭키드로우 결과가 없습니다.</p>
         )
       ) : null}
 
-      {!props.approved && ["poll", "quiz", "survey", "qa", "photo", "board"].includes(module.type) ? (
+      {!props.approved && (["poll", "quiz", "survey", "qa", "photo", "board"].includes(module.type) || (module.type === "draw" && module.entry)) ? (
         <p className={styles.help}>참가 확정 후 제출할 수 있습니다.</p>
       ) : null}
       {props.approved && !props.submitted && ["poll", "quiz", "survey"].includes(module.type) && module.status !== "OPEN" ? (
