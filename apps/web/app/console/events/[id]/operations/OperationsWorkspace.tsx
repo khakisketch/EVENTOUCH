@@ -24,6 +24,7 @@ import { formatConsoleEventMeta } from "../../../console-ui/ConsolePageHeader";
 import ConsoleEmptyState from "../../../console-ui/ConsoleEmptyState";
 import ConsoleSection from "../../../console-ui/ConsoleSection";
 import StatusPill from "../../../console-ui/StatusPill";
+import StatCard, { StatRow } from "../../../console-ui/StatCard";
 import DeviceFrame from "../../../console-ui/DeviceFrame";
 import ConsoleStatePanel, { type ConsoleStateReason } from "../../../console-ui/ConsoleStatePanel";
 import uiStyles from "../../../console-ui/console-ui.module.css";
@@ -1709,7 +1710,7 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
             action={(
               <ProductButton
                 type="button"
-                variant="ghost"
+                variant="primary"
                 disabled={busy || boothBlocked}
                 title={boothBlocked ? boothNoWriteReason : undefined}
                 onClick={() => { setEditingBooth(null); setBoothOpen(true); setFailure(null); }}
@@ -1718,6 +1719,13 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
               </ProductButton>
             )}
           >
+            {booths.length ? (
+              <StatRow columns={3} ariaLabel="부스 현황" className={styles.boothStats}>
+                <StatCard label="운영 중" value={boothOpenCount} unit="곳" detail={`전체 ${booths.length}곳`} tone={boothOpenCount ? "ok" : "default"} />
+                <StatCard label="누적 인증" value={booths.reduce((sum, booth) => sum + booth.used, 0)} unit="회" />
+                <StatCard label="인증 방식" value={stampMode === "SELF" ? "셀프 스캔" : stampMode === "STAFF" ? "스탭 확인" : "확인 필요"} />
+              </StatRow>
+            ) : null}
             {booths.length ? (
               <ul className={styles.locations}>
                 {booths.map((booth) => {
@@ -1751,8 +1759,11 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
                 })}
               </ul>
             ) : (
-              <ConsoleEmptyState title="등록된 부스가 없습니다" />
+              <ConsoleEmptyState title="등록된 부스가 없습니다" description={boothBlocked ? undefined : "「부스 추가」로 첫 부스를 만들면 참가자가 스탬프를 받을 수 있습니다."} />
             )}
+            <p className={styles.hint} data-booth-photo-link="true">
+              참가자가 올린 사진은 <ProductLink variant="ghost" href={consolePageHref("programsPhoto", eventId) ?? ""}>포토 이벤트</ProductLink>에서 확인합니다.
+            </p>
             {stampMode !== "SELF" && booths.length ? (
               <p className={styles.hint}>
                 스태프 확인 방식입니다. 운영자는 입장·퇴장 현황 화면에서 참가자 티켓을 확인해 부스 인증을 처리합니다.
