@@ -23,7 +23,6 @@ import { boardShowsProgram, programSpinning } from "../live/live-schedule";
 import RevealSettings, { EMPTY_REVEAL, revealDraftOf, revealPayload, type RevealDraft } from "./RevealSettings";
 import DrawStyleSettings, { type DrawStyleValue } from "./DrawStyleSettings";
 import DeviceFrame from "../../../console-ui/DeviceFrame";
-import DrawRunControls from "./DrawRunControls";
 import StagePreview, { type StageScene } from "./StagePreview";
 import ConsoleStatePanel, { type ConsoleStateReason } from "../../../console-ui/ConsoleStatePanel";
 import ConsoleEmptyState from "../../../console-ui/ConsoleEmptyState";
@@ -1072,7 +1071,7 @@ export default function DrawsWorkspace({ eventId, focus = "draw" }: { eventId: s
     }
   }
 
-  // 무대 회전(돌리기·멈추기)은 DrawRunControls가 보낸다(같은 draw.spin.start / draw.program.run 영수증 경로).
+  // 무대 회전(돌리기·멈추기)은 라이브 이벤트 현황의 실행 팝업(DrawRunControls)이 보낸다.
 
   async function setProgramPublished(program: DrawProgram, published: boolean) {
     if (writeLocked) return;
@@ -2124,7 +2123,8 @@ export default function DrawsWorkspace({ eventId, focus = "draw" }: { eventId: s
                 {canWriteDraws ? (
                   <div className={styles.stageAct}>
                     {program.status === "OPEN" && remaining > 0 ? (
-                      <DrawRunControls eventId={eventId} programId={program.id} onDone={() => void load(true)} />
+                      // 2026-12-22 owner (2차): 무대에서 돌리기·멈추기는 라이브 이벤트 현황의 실행 팝업 하나로 한다.
+                      <ProductLink variant="primary" href={`/console/events/${encodeURIComponent(eventId)}/live-board?item=${encodeURIComponent(`draw:${program.id}`)}`} data-draw-run-on-board="">라이브 이벤트 현황에서 실행</ProductLink>
                     ) : null}
                     {program.status === "OPEN" && remaining > 0 ? (
                       <details className={styles.otherWays} data-draw-other-ways="">
