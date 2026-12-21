@@ -142,6 +142,11 @@ export default function LiveRunWorkspace({ eventId }: { eventId: string }) {
       const act = step.act;
       let finished = act.t === "finish";
       let outcome: RunOutcome | null = null;
+      // 닫힌 럭키드로우 무대·투표는 먼저 연다: 운영자가 무대 이벤트를 따로 열 필요가 없다.
+      if ((act.t === "drawRun" || act.t === "show") && act.openModuleId) {
+        const opened = await send("module.status", { id: act.openModuleId, status: "OPEN" });
+        if (!opened.ok) { fail(opened); return; }
+      }
       if (act.t === "quizStart") {
         outcome = await send("quiz.live.start", { expectedRevision: base.quizLive?.revision ?? 0, ...(act.setId ? { setId: act.setId } : {}), screens: { main: true, screenIds: [] } });
         // 모든 문항이 이미 끝난 묶음이면 이 순서는 지나간 것으로 본다.
@@ -225,7 +230,9 @@ export default function LiveRunWorkspace({ eventId }: { eventId: string }) {
     showHdmi ? "HDMI 화면에 나갑니다" : null,
     showUrl ? (following > 0 ? `연결한 화면 ${following}대에 함께 바뀝니다` : "주소로 연 대형 화면에 나갑니다") : null,
   ].filter((line): line is string => line !== null);
-  const nowLabel = currentDisplayLabel(model.display, model.displayOptions);
+  // 퀴즈 시작 안내 장면과 대기 화면은 운영자 말로 부른다(「출력 확인 필요」·「유휴 화면」 대신).
+  const rawNow = currentDisplayLabel(model.display, model.displayOptions);
+  const nowLabel = source.quizLive?.active && source.quizLive.phase === "INTRO" ? "퀴즈 시작 안내" : rawNow === "유휴 화면" ? "대기 화면" : rawNow;
   const idle = model.display.type === "idle";
   const allDone = items.length > 0 && !plan?.act;
 
