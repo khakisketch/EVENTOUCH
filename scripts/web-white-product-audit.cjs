@@ -58,6 +58,8 @@ const CONSOLE = [
   ['programs-quiz', '/console/events/:id/programs/:kind', '[data-console-page="programsQuiz"]'],
   ['booths-staff', '/console/events/:id/booths/staff', '[data-console-page="boothsStaff"]'],
   ['draws-vote', '/console/events/:id/draws/vote', '[data-console-page="drawsVote"]'],
+  ['draws-roulette', '/console/events/:id/draws/roulette', '[data-console-page="drawsRoulette"]'],
+  ['draws-lucky', '/console/events/:id/draws/lucky', '[data-console-page="drawsLucky"]'],
   ['content-program', '/console/events/:id/content/program', '[data-console-page="contentProgram"]'],
   ['content-venue', '/console/events/:id/content/venue', '[data-console-page="contentVenue"]'],
   ['rewards', '/console/events/:id/rewards', { role: 'link', name: '참가자 명단' }],
@@ -256,8 +258,8 @@ async function main() {
           if (role === 'owner' && name !== 'account-email' && name !== 'account-password') {
             if (name === 'draws') {
               // 무대 ID는 선택 종류마다 달라지므로 이름 있는 영역과 별도 선택기를 확인한다.
-              const picker = page.getByRole('heading', { name: '무대 선택', exact: true }).locator('xpath=following-sibling::ul[1]');
-              await picker.getByRole('button', { pressed: true }).waitFor({ state: 'visible' });
+              await page.locator('section[aria-label="무대"]').waitFor({ state: 'visible' });
+              await page.getByRole('button', { pressed: true }).first().waitFor({ state: 'visible' });
               const prerequisite = page.getByRole('button', { name: '럭키드로우 만들기', exact: true });
               // 2026-12-22: the note's 「럭키드로우 만들기」 opens the create dialog in place (it no longer links to the program list).
               if (await page.getByText('무대에서 뽑을 럭키드로우가 아직 없어요', { exact: true }).count()) {

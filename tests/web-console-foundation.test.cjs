@@ -69,7 +69,7 @@ test('navigation registry covers every menu page as metadata only', () => {
   const labels = {
     events: '행사', clients: '고객사', team: '팀·권한',
     participantRegistration: '참가 접수', participantImport: '명단 가져오기', messageCompose: '문자(알림톡) 발송',
-    live: '현장 모드', programs: '참여 프로그램', draws: '무대 진행', drawsVote: '팀 투표', rewards: '경품 지급', analysis: '기간 분석',
+    live: '현장 모드', programs: '참여 프로그램', draws: '경품 추첨', drawsRoulette: '모바일 룰렛', drawsLucky: '럭키 번호', drawsVote: '팀 투표', rewards: '경품 지급', analysis: '기간 분석',
   };
   for (const pageId of menu.EVENT_RAIL_PAGE_IDS) labels[pageId] = menu.railLabel(pageId);
   for (const [id, label] of Object.entries(labels)) {
@@ -96,7 +96,7 @@ test('navigation exposes rail order, root ids and existing routes', () => {
   // Pages that exist and resolve but have no menu row of their own: each lives under a row (railPageFor) or under none.
   assert.deepEqual(
     quotedList(nav.match(/RAIL_HIDDEN_PAGE_IDS: readonly ConsolePageId\[\] = \[([\s\S]*?)\];/u)[1]).sort(),
-    ['analysis', 'drawsVote', 'draws', 'live', 'participantImport', 'participantRegistration', 'rewards'].sort(),
+    ['analysis', 'drawsVote', 'drawsRoulette', 'drawsLucky', 'draws', 'live', 'participantImport', 'participantRegistration', 'rewards'].sort(),
   );
 
   const mainIds = nav.match(/export const MAIN_PAGE_IDS: readonly ConsolePageId\[\] = \[([\s\S]*?)\];/u);

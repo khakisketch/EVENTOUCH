@@ -79,6 +79,8 @@ test('the first-paint skeleton body is the shape each screen draws for itself, b
     boothsStaff: ['console/events/[id]/operations/OperationsWorkspace.tsx', 'list'],
     draws: ['console/events/[id]/draws/DrawsWorkspace.tsx', 'list'],
     drawsVote: ['console/events/[id]/draws/DrawsWorkspace.tsx', 'list'],
+    drawsRoulette: ['console/events/[id]/draws/DrawsWorkspace.tsx', 'list'],
+    drawsLucky: ['console/events/[id]/draws/DrawsWorkspace.tsx', 'list'],
     photos: ['console/events/[id]/photos/EvidencePhotosWorkspace.tsx', 'cards'],
     content: ['console/events/[id]/content/ContentWorkspace.tsx', 'split'],
     contentProgram: ['console/events/[id]/content/ContentWorkspace.tsx', 'split'],

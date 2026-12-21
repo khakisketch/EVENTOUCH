@@ -185,8 +185,9 @@ test('draws and rewards markers wait on the actual named regions', () => {
   assert.ok(audit.includes(`['draws', '/console/events/:id/draws', 'section[aria-label="무대"]']`), 'stage ids are dynamic per kind');
   assert.ok(audit.includes(`['rewards', '/console/events/:id/rewards', { role: 'link', name: '참가자 명단' }]`), 'empty rewards have no list region, so wait for the loaded page action');
   assert.doesNotMatch(audit, /#draws-programs|#rewards-list/);
-  assert.ok(audit.includes("getByRole('heading', { name: '무대 선택', exact: true })"));
-  assert.ok(audit.includes("picker.getByRole('button', { pressed: true })"));
+  // 2026-12-22: a screen with one stage item has no picker heading, so the audit waits on the stage card and the pressed item.
+  assert.ok(audit.includes("page.locator('section[aria-label=\"무대\"]').waitFor({ state: 'visible' })"));
+  assert.ok(audit.includes("page.getByRole('button', { pressed: true }).first().waitFor({ state: 'visible' })"));
   assert.match(audit, /무대에서 뽑을 럭키드로우가 아직 없어요/u); // 2026-12-22: the note's button opens the create dialog in place
 });
 

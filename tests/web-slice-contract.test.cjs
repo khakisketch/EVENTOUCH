@@ -270,7 +270,7 @@ test('web-attendee-home-command-contracts', () => {
   assert.match(shellNav, /consolePageHref\(pageId, eventId/);
   const navigation = read('app/console/console-navigation.ts');
   // v1.2 (2026-12-17): the draws screen is the 무대 진행 tab of 럭키드로우; the route table (EVENT_PAGE_PATHS) is the one place of the addresses.
-  assert.match(navigation, /draws: \{ label: "무대 진행"/);
+  assert.match(navigation, /draws: \{ label: "경품 추첨"/);
   assert.match(navigation, /^  draws: "draws",$/m);
   assert.match(navigation, /return rest \? `\$\{base\}\/\$\{rest\}` : base;/);
   const staff = readSurfaceModules('app/staff');

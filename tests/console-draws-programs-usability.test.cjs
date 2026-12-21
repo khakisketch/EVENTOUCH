@@ -41,7 +41,7 @@ test("draw run buttons keep the premise line next to the buttons with a next act
   assert.match(draws, /stageOnlyBlockers\.length \? stageBlockerId : null/u);
   assert.match(draws, /무대 터치 실행 전제: \{stageOnlyBlockers/u);
   // Still actually disabled until every premise holds.
-  assert.match(draws, /disabled=\{!canRun \|\| busy !== null \|\| writeLocked\}/u);
+  assert.match(draws, /disabled=\{!canRun \|\| busy !== null \|\| writeLocked( \|\| spinning)?\}/u);
 });
 
 test("disabled run buttons stay readable while clearly disabled, tokens only", () => {
@@ -100,8 +100,6 @@ test("draw surface stays stable and programs add response grading and question-e
     "draw.program.cancel-winner",
     "draw.program.run",
     "draw.program.save",
-    "draw.spin.cancel",
-    "draw.spin.start",
     "lucky.config.save-reviewed",
     "lucky.preassign-range-reviewed",
     "module.save", // 2026-12-22: 럭키드로우 만들기가 연결 추첨이 없으면 같은 이름으로 먼저 만든다
@@ -111,6 +109,9 @@ test("draw surface stays stable and programs add response grading and question-e
     "vote.config.save",
     "vote.tally",
   ]);
+  // 2026-12-22: 돌리기·멈추기 buttons (DrawRunControls) send the stage spin and the stop through the one live command writer.
+  const runControls = read("console/events/[id]/draws/DrawRunControls.tsx");
+  assert.deepEqual([...new Set([...runControls.matchAll(/command: "([^"]+)"/gu)].map((match) => match[1]))].sort(), ["display.set", "draw.program.run", "draw.spin.cancel", "draw.spin.start"]);
   assert.deepEqual(commandsOf(programs), [
     "display.set",
     "draw.publish",

@@ -26,7 +26,7 @@ export function closeHandoffHref(target: string, eventId: string, reportId?: str
   const url = new URL(target, "https://eventouch.invalid");
   // The v1.2 menu rows are thin addresses of the same screens, so a close handoff may land on them too.
   const allowed = [
-    "settings", "participants", "participants/registration", "participants/register", "programs", "draws", "draws/vote", "messages", "messages/compose", "messages/templates", "messages/scheduled", "reports",
+    "settings", "participants", "participants/registration", "participants/register", "programs", "draws", "draws/vote", "draws/roulette", "draws/lucky", "messages", "messages/compose", "messages/templates", "messages/scheduled", "reports",
     ...["draw", "poll", "quiz", "qa", "survey", "photo", "board"].map((kind) => `programs/${kind}`),
   ];
   if (url.origin !== "https://eventouch.invalid" || url.pathname !== base && !allowed.some((page) => url.pathname === `${base}/${page}`)) throw new Error("Invalid event-close destination");
