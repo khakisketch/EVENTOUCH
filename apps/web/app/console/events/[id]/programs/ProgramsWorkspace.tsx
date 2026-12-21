@@ -47,6 +47,7 @@ import DrawEventRow from "./DrawEventRow";
 import { GiftIcon, InfoIcon, PlusIcon } from "../../../console-ui/ConsoleIcons";
 import { DownloadResponsesButton, ProgramDetailHead, StageBlock, StagePreview, downloadTextFile, responsesCsv, responsesFilename } from "./ProgramDetailParts";
 import detailStyles from "./program-detail.module.css";
+import { parseDrawEntries, type DrawEntry } from "./draw-entries";
 import ProgramListRow, { type ProgramRowItem } from "./ProgramListRow";
 import { ScreenAction, type ScreenActionProps } from "./ScreenControls";
 import { followScreenSuffix, useFollowScreenCount, type FollowScreens } from "./follow-screens";
@@ -115,8 +116,6 @@ export type Module = {
   /** 간단 추첨 only: "ENTRY" = 응모한 참가자 중에서 뽑는다(없으면 지금 입장 중인 참가자). */
   entryMode: "ENTRY" | null;
 };
-/** 응모 방식 간단 추첨의 응모 한 건(운영자 읽기). 이름은 참가자 명단에서 찾고, 화면에는 가려서 보인다. */
-export type DrawEntry = { id: string; moduleId: string; participantId: string; name: string; at: string };
 
 export type Response = { id: string; moduleId: string; answer: string; ratings: Record<string, unknown>; manualGrade?: "CORRECT" | "INCORRECT" | null; autoGrade?: boolean | null; gradeVersion?: number };
 export type Question = {
@@ -1101,18 +1100,7 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
         quizLive: parseQuizLive(workspace.quizLive),
         quizConfig: parseQuizConfig(workspace.quizConfig),
         quizSets: parseQuizSets(workspace.quizSets),
-        drawEntries: (() => {
-          const names = new Map<string, string>();
-          if (Array.isArray(workspace.participants)) for (const value of workspace.participants) {
-            const person = asRecord(value);
-            if (person && typeof person.id === "string") names.set(person.id, text(person.name));
-          }
-          return Array.isArray(workspace.drawEntries) ? workspace.drawEntries.flatMap((value): DrawEntry[] => {
-            const item = asRecord(value);
-            if (!item || typeof item.id !== "string" || typeof item.moduleId !== "string" || typeof item.participantId !== "string") return [];
-            return [{ id: item.id, moduleId: item.moduleId, participantId: item.participantId, name: names.get(item.participantId) ?? "", at: text(item.at) }];
-          }) : [];
-        })(),
+        drawEntries: parseDrawEntries(workspace),
       };
       // New 질문·사진·글 arrive at the top of their lists: showing them unasked would slide another
       // row under a one-press 승인. They are only counted until the operator rereads.

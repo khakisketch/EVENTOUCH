@@ -152,8 +152,8 @@ test("rows carry a quiet 띄우기 / 내리기, the head line names what is on a
   // Ghost, never another white bordered button and never a second orange: 프로그램 만들기 stays the one primary.
   assert.match(controls, /variant=\{primary \? "primary" : "ghost"\}[\s\S]{0,200}rowActionQuiet/u);
   assert.doesNotMatch(controls, /variant="(primary|secondary)"/u);
-  assert.match(controls, /action\.onAir \? "화면에서 내리기" : screenActionLabel\(action\.title, action\.replacing === true\)/u, "the visible label names the program it puts up");
-  assert.match(controls, /aria-label=\{action\.busy \? `처리 중: \$\{label\}` : undefined\}/u, "the visible name is the accessible name; only the working state is spoken differently");
+  assert.match(controls, /action\.onAir \? "화면에서 내리기" : namedLabel \?\? screenActionLabel\(action\.title, action\.replacing === true\)/u, "the visible label names the program it puts up");
+  assert.match(controls, /aria-label=\{action\.busy \? `처리 중: \$\{label\}` : namedLabel && !action\.onAir \? `\$\{action\.title\}: \$\{label\}` : undefined\}/u, "the visible name is the accessible name; only the working state is spoken differently");
   assert.match(workspace, /screenAction=\{module\.type === "quiz" \? null : moduleScreenAction\(module\)\}/u);
   assert.match(workspace, /event\.kind === "stage" \? screenActionFor\(stageScreenTarget\(/u, "only stage draws have a result to put on the screen");
   assert.match(row, /const screenButton = screenAction && !screenAction\.onAir \? <ScreenAction action=\{screenAction\} primary=\{!button\.primary\} \/> : null;/u, "on air the row offers 기본 안내로 전환 instead of a second way to take it off");

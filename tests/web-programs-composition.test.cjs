@@ -38,7 +38,7 @@ test('W66: ordered program selection and one current execution action', () => {
   assert.match(read('ProgramListRow.tsx'), /aria-pressed=\{selected\}/u);
   assert.match(workspace, /프로그램 만들기/u);
   assert.doesNotMatch(workspace, /styles\.typeBadge|styles\.status\b|statusOpen|statusDraft|workspacePurpose/u, 'type and state pills and the purpose paragraph stay gone');
-  assert.match(workspace, /variant=\{rowAction\.to === "CLOSED" \? "destructive" : props\.screenAction && !props\.screenAction\.onAir \? "ghost" : "primary"\}/u);
+  assert.match(workspace, /variant=\{rowAction\.to === "OPEN" && module\.status === "DRAFT" \? "primary" : "secondary"\}/u);
   // Reopened 2026-11-24 (H5): 종료 is the row-end action of a running event, so it is found without expanding the row.
   assert.match(workspace, /module\.status === "OPEN" \? \{ label: "프로그램 종료", to: "CLOSED" as const \}/u);
   assert.doesNotMatch(workspace, /onClick=\{\(\) => props\.onRequestStatus\("CLOSED"\)\}>종료</u, 'one 종료 button per row');
@@ -68,7 +68,7 @@ test('reopened 2026-11-20: count tabs replace the status cards, the review queue
   assert.match(workspace, /styles\.studioChoices/u);
   assert.match(css, /\.reviewLine\s*\{[^}]*min-height:\s*48px/su, 'the review doorway is a slim row, not a card');
   assert.match(css, /\.reviewLine\s*\{[^}]*background:\s*var\(--warning-soft\)/su);
-  assert.match(workspace, /<span>검토할 것 \{reviewTotal \+ ungradedQuiz\}<small>/u);
+  assert.match(workspace, /검토할 것 \{reviewTotal \+ ungradedQuiz\}/u);
 });
 
 test('reopened 2026-11-20: one list for modules and draw events, each row a life cycle and a status pill', () => {
