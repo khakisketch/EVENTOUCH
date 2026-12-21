@@ -34,6 +34,7 @@ const slideComponent = read('ReportSlide.tsx');
 const slideLayout = fs.readFileSync(path.join(ROOT, 'apps/web/lib/report-slide-layout.cjs'), 'utf8');
 const slideCss = read('report-slide.module.css');
 const editor = read('ReportSlideEditor.tsx');
+const sitePhotoPanel = read('SitePhotoPanel.tsx');
 const css = read('reports.module.css');
 const tokens = fs.readFileSync(path.join(ROOT, 'apps/web/app/tokens.css'), 'utf8');
 
@@ -189,8 +190,8 @@ test('empty photo frames are left out of the output; every element can be dragge
   assert.match(editor, /Delete/u);
   assert.match(editor, /createHistory/u, 'undo and redo');
   assert.doesNotMatch(slideComponent + editor, /dangerouslySetInnerHTML/u);
-  for (const label of ['슬라이드 추가', '복제', '위로', '아래로', '삭제', '글상자', '사진', '도형', '배경', '사진 올리기', '현장 사진에서 고르기', '기본 배치로 되돌리기', '되돌리기', '다시 실행']) {
-    assert.ok(editor.includes(label), `${label} is a slide editor action`);
+  for (const label of ['슬라이드 추가', '복제', '위로', '아래로', '삭제', '글상자', '사진', '도형', '배경', '올리기', '현장 사진', '전체', '선택한 사진', '직접 올림', '참가자 사진 가져옴', '기본 배치로 되돌리기', '되돌리기', '다시 실행']) {
+    assert.ok((editor + sitePhotoPanel).includes(label), `${label} is a slide editor action`);
   }
 });
 

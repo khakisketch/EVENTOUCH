@@ -37,7 +37,7 @@ test('V2-3: the report names the denominator of its entry rate', () => {
 test('V2-4: the header review names the screen it opens, and the phone preview says where to publish', () => {
   const hub = read('events', '[id]', 'AttendeeScreenHub.tsx');
   const preview = read('events', '[id]', 'content', 'ContentPhonePreview.tsx');
-  assert.match(hub, /게시 검토<span className=\{styles\.reviewTarget\} aria-hidden="true"> · \{target\?\.label\}<\/span>/u);
+  assert.match(hub, /변경 사항 검토<span className=\{styles\.reviewTarget\} aria-hidden="true"> · \{target\?\.label\}<\/span>/u);
   assert.match(preview, /항목을 열어 「게시 검토」로 게시하면 참가자에게 보입니다\./u);
 });
 

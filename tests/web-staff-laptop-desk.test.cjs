@@ -102,7 +102,7 @@ test("the desk screen: scanner without focus, result held on wide screens, auto 
   assert.match(work, /const deskHold = deskHoldActive\(\{/u);
   assert.match(work, /const holdForNextScan = wide && !cameraMounted && !embedded;/u);
   assert.match(work, /const laptop = wide && finePointer;/u);
-  assert.match(work, /const cameraOffered = !laptop && !selfBooth && !noCamera;/u);
+  assert.match(work, /const cameraOffered = \(!laptop \|\| Boolean\(embedded\)\) && !selfBooth && !noCamera;/u);
   assert.match(work, /\{autoMs && !holdForNextScan && !printPending \? <AutoAdvance/u);
   assert.match(work, /setPrintJob\(autoPrintRef\.current && isDesk && !recordStatus && scanAction === "IN" && participantId && !okResult\.reentry &&/u, "only a fresh entry prints by itself: a re-entry (server-reported) never auto-prints, even when this tab did not print it");
   assert.match(work, /autoPrintRef\.current = autoPrint && wide;/u);
