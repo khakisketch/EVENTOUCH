@@ -353,7 +353,7 @@ function maskParticipantName(name: string): string {
   if (chars.length === 0) return "이름 미등록";
   if (chars.length === 1) return chars[0];
   if (chars.length === 2) return `${chars[0]}*`;
-  return `${chars[0]}${"*".repeat(chars.length - 2)}${chars[chars.length - 1]}`;
+  return `${chars[0]}${"*".repeat(Math.min(2, chars.length - 2))}${chars[chars.length - 1]}`;
 }
 
 function entryTime(value: string): string {
@@ -1430,7 +1430,7 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
     setDialogOpen(true);
   }
 
-  // 이벤트 만들기 페이지(programs/new)가 고른 종류를 `?create=`로 넘긴다: 기존 만들기 대화상자를 그 종류로 열고 주소에서 지운다.
+  // 이벤트 만들기 화면(programs?new=1)이 고른 종류를 `?create=`로 넘긴다: 기존 만들기 대화상자를 그 종류로 열고 주소에서 지운다.
   const createHandoffRef = useRef(false);
   useEffect(() => {
     if (createHandoffRef.current || state.kind !== "ready" || !state.canManage) return;
@@ -2352,7 +2352,7 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
           {state.canManage ? (
             writeLocked || Boolean(moduleSaveRetry) || otherModuleReceipt
               ? <ProductButton type="button" variant="primary" icon={<PlusIcon />} disabled>이벤트 만들기</ProductButton>
-              : <ProductLink variant="primary" href={closeHref(`/console/events/${encodeURIComponent(eventId)}/programs/new`)} data-create-event=""><PlusIcon />이벤트 만들기</ProductLink>
+              : <ProductLink variant="primary" href={closeHref(`/console/events/${encodeURIComponent(eventId)}/programs?new=1`)} data-create-event=""><PlusIcon />이벤트 만들기</ProductLink>
           ) : null}
         </div>
       }
@@ -2677,7 +2677,7 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
             )}
             </section>
             </div>
-            {inKind("quiz") && state.features.includes("quiz") && state.modules.some((module) => module.type === "quiz") ? (
+            {inKind("quiz") && state.features.includes("quiz") && state.modules.some((module) => module.type === "quiz") && (kind === "quiz" || (detailOpen && selectedModule?.type === "quiz")) ? (
               <QuizLivePanel
                 eventId={eventId}
                 key={`${eventId}:${state.quizConfig.menuTitle}:${state.quizConfig.textColor}:${state.quizConfig.bgColor}`}

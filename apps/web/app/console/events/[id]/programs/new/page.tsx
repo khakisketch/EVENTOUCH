@@ -1,14 +1,7 @@
-import { AttendeeScreenProvider } from "../../AttendeeScreenHub";
-import NewEventWorkspace from "./NewEventWorkspace";
+import { redirect } from "next/navigation";
 
-// 이벤트 만들기 (시안 13): 전용 페이지. 종류를 고르면 선택만 되고, 아래 고정 바의 「내용 작성」이 다음 단계로 이어 준다.
-export default async function ConsoleNewEventPage({ params }: { params: Promise<{ id: string }> }) {
+// 이벤트 만들기 (시안 13)는 `/programs?new=1`에 산다: 이 옛 주소는 거기로 보낸다(콘솔 메뉴가 알아보는 주소에서 열리게).
+export default async function ConsoleNewEventRedirect({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  return (
-    <section className="console-page programs-page">
-      <AttendeeScreenProvider eventId={id} active="programs">
-        <NewEventWorkspace eventId={id} />
-      </AttendeeScreenProvider>
-    </section>
-  );
+  redirect(`/console/events/${encodeURIComponent(id)}/programs?new=1`);
 }

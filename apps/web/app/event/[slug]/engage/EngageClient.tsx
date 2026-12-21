@@ -1442,7 +1442,6 @@ export default function EngageClient({ slug }: { slug: string }) {
             <>
               {/* The header already names this program: its card carries only the state line, nothing folds. */}
               <p className={styles.focusedState}>{stateChip}</p>
-              {focused.type === "poll" && !state.submittedModuleIds.includes(focused.id) && focused.status === "OPEN" ? <p className={styles.focusedHint}>한 가지를 선택하세요.</p> : null}
               {waiting ? <p className={styles.help}>아직 시작 전입니다. 운영자가 열면 이 화면에서 참여할 수 있어요.</p> : null}
               {content}
             </>
