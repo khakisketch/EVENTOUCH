@@ -111,9 +111,10 @@
   .thumbs { flex-direction: column; overflow-x: visible; overflow-y: auto; max-height: 70vh; }
   .thumbs > li { width: auto; }
   /* 시안 07: 보기 화면은 큰 슬라이드 아래에 가로 필름 띠. */
-  .workbench[data-readonly="true"] { grid-template-columns: minmax(0, 1fr); }
-  .workbench[data-readonly="true"] .stage { order: 1; }
-  .workbench[data-readonly="true"] .rail { order: 2; }
+  .workbench[data-readonly="true"] { grid-template-columns: minmax(0, 1fr) 300px; }
+  .workbench[data-readonly="true"] .stage { grid-column: 1; grid-row: 1; }
+  .workbench[data-readonly="true"] .rail { grid-column: 1; grid-row: 2; }
+  .workbench[data-readonly="true"] > aside { grid-column: 2; grid-row: 1 / span 2; padding: 0; border: 0; background: none; }
   .workbench[data-readonly="true"] .thumbs { flex-direction: row; overflow-x: auto; overflow-y: visible; max-height: none; }
   .workbench[data-readonly="true"] .thumbs > li { width: 176px; }
 }
