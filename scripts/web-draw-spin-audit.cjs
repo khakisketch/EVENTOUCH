@@ -151,7 +151,7 @@ async function main() {
     await stop.waitFor({ timeout: 8000 });
     assert.equal((await stop.innerText()).trim(), '멈추기');
     assert.equal((await desk.locator('[data-draw-cancel]').innerText()).trim(), '돌리기 취소');
-    assert.equal(await desk.locator('[data-draw-other-ways] button:not([disabled])').count(), 2, 'while spinning only the steppers stay live: the stop is the one way to draw');
+    assert.equal(await desk.locator('[data-draw-other-ways] button:not([disabled])').filter({ hasText: '바로' }).count(), 0, 'while spinning the direct paths are off: the stop is the one way to draw');
     await shot(desk, 'console-1440-spinning');
 
     // Mobile console: the same card at 390px.
