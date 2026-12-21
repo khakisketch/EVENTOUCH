@@ -37,6 +37,7 @@ const COMMANDS = new Set([
 
 const GUEST_COMMANDS = new Set([
   'response.submit',
+  'draw.enter',
   'question.submit',
   'question.edit',
   'question.like',
