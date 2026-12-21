@@ -520,10 +520,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
   const [serverClock, setServerClock] = useState<ServerClock | null>(null);
   const boothClock = useBoothScheduleClock(scope?.booths, task === "booth", serverClock);
   const [ticket, setTicket] = useState("");
-  // codex 02 (2026-12-21): 콘솔의 입장·퇴장 화면은 열면 카메라가 바로 켜져 있다(끄면 그대로 꺼짐). 현장 휴대폰 화면은 그대로 눌러서 켠다.
-  const [cameraOpen, setCameraOpen] = useState(Boolean(embedded));
-  // 「카메라 전환」: 앞/뒤 카메라. 노트북은 카메라가 하나라 어느 쪽이든 그 카메라로 열린다.
-  const [cameraFacing, setCameraFacing] = useState<"environment" | "user">("environment");
+  const [cameraOpen, setCameraOpen] = useState(false);
   const cameraButtonRef = useRef<HTMLButtonElement | null>(null);
   const [kiosk, setKiosk] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
@@ -2139,7 +2136,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
 
   const walkIn = result.kind === "ok" && result.action === "IN" && !result.correctionChanged && !historicalScan;
   const selfBooth = activeTask === "booth" && boothMode === "SELF";
-  const cameraMounted = !selfBooth && cameraOpen && ready && !orgChanged && !scanUnknown && (!laptop || Boolean(embedded));
+  const cameraMounted = !selfBooth && cameraOpen && ready && !orgChanged && !scanUnknown && !laptop;
   // H03 (docs/design-decisions.md HD1): 노트북·콘솔 데스크 모드는 성공 결과가 「다음 참가자」 전까지 남는다. 휴대폰 카메라 띠·키오스크·태블릿은 지금 그대로.
   const deskHold = deskHoldActive({
     deskMode, kiosk, activeTask, cameraMounted, resultKind: result.kind,
@@ -2175,7 +2172,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
       : "idle";
   if (resultSeqRef.current.last !== result) resultSeqRef.current = { last: result, seq: resultSeqRef.current.seq + 1 };
   const resultSeq = resultSeqRef.current.seq;
-  const cameraOffered = (!laptop || Boolean(embedded)) && !selfBooth && !noCamera;
+  const cameraOffered = !laptop && !selfBooth && !noCamera;
   const printCurrent = printJob && printJob.result === result ? printJob : null;
   const printPending = printCurrent?.status === "pending";
   // H03: 명찰을 이미 다룬 결과인가 = 자동 출력이 인쇄 창으로 보냈거나, 이 탭이 이미 뽑았거나, 직원이 인쇄 창을 연 적이 있다.
@@ -3088,12 +3085,12 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
         {cameraMounted ? (
           <CameraScan
             variant="field"
-            facing={deskMode === "tablet" && activeTask === "desk" ? "user" : cameraFacing}
+            facing={deskMode === "tablet" && activeTask === "desk" ? "user" : "environment"}
             guide={deskMode === "tablet" && activeTask === "desk"}
             focusOrigin={cameraButtonRef.current}
             suspended={scanSuspended}
             busy={submitting}
-            manualHint={activeTask === "desk" ? (embedded ? "아래 「이름 또는 휴대폰 번호 검색」으로 참가자를 찾아 직접 처리하세요." : "참가자 명단에서 확인하거나 현장 책임자에게 도움을 요청하세요.") : "티켓 코드가 없다면 현장 책임자에게 도움을 요청하세요."}
+            manualHint={activeTask === "desk" ? "참가자 명단에서 확인하거나 현장 책임자에게 도움을 요청하세요." : "티켓 코드가 없다면 현장 책임자에게 도움을 요청하세요."}
             onUseManual={activeTask === "desk" ? () => chooseEntryMode("roster") : undefined}
             onDetected={(code) => {
               if (scanBusyRef.current || submitting || writeLocked) return;
@@ -3101,17 +3098,11 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
               submitTicket(code);
             }}
             onClose={() => setCameraOpen(false)}
-            tools={<>
-              {embedded ? (
-                <button type="button" className={cameraStyles.tool} aria-label={cameraFacing === "user" ? "카메라 전환 (지금 앞 카메라)" : "카메라 전환 (지금 뒤 카메라)"}
-                  onClick={() => setCameraFacing((current) => current === "user" ? "environment" : "user")}>
-                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l1.5-2h7L17 8h3v11H4z" /><path d="M9.5 13a2.5 2.5 0 014.2-1.8M14.5 14a2.5 2.5 0 01-4.2 1.8" /></svg>
-                </button>
-              ) : null}
+            tools={
               <button type="button" className={cameraStyles.tool} aria-pressed={soundOn} aria-label={soundOn ? "소리·진동 끄기" : "소리·진동 켜기"} onClick={() => setSoundOn((on) => !on)}>
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 10v4h3l4 3V7l-4 3z" />{soundOn ? <path d="M16 9a4 4 0 010 6M18.5 6.5a8 8 0 010 11" /> : <path d="M16 9l5 6M21 9l-5 6" />}</svg>
               </button>
-            </>}
+            }
           />
         ) : !selfBooth && (embedded || laptop) && activeTask === "desk" ? (
           <div className={prizeStyles.modeIdle}>
@@ -3456,12 +3447,6 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
             {cameraOffered && !cameraMounted ? (
               <ProductButton type="button" variant="ghost" icon={<CameraIcon />} disabled={!ready || writeLocked || submitting || deskHold} aria-describedby="staff-scan-hint"
                 onClick={() => { primeScanFeedback(); setResult({ kind: "idle" }); setCameraOpen(true); }}>카메라 켜기</ProductButton>
-            ) : null}
-            {cameraOffered && cameraMounted ? (
-              <>
-                <ProductButton type="button" variant="ghost" icon={<CameraIcon />} disabled={submitting} onClick={() => setCameraFacing((current) => current === "user" ? "environment" : "user")}>카메라 전환</ProductButton>
-                <ProductButton type="button" variant="ghost" disabled={submitting || scanControlsLocked} onClick={() => setCameraOpen(false)}>카메라 끄기</ProductButton>
-              </>
             ) : null}
           </div>
           <label className={prizeStyles.consoleSearch}>
