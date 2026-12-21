@@ -17,6 +17,7 @@
 //   draw.reveal.next  reveal the next cell of a drawn name/number (first, last, then the middle; server/lucky-reveal.js)
 //   draw.reveal.all   reveal every remaining cell at once
 //   live.style.save   look of the live screens: one event default + optional per-program override (server/live-style.js)
+//   live.run.save     the 라이브 진행 screen's order, current item and done items (console-only; server/live-run.js)
 //
 // State lives in the event workspace JSONB (luckyNumbers, rouletteResults,
 // teams, votes, voteConfig, rouletteConfig, luckyConfig, drawPrograms) so no
@@ -35,6 +36,7 @@ const { drawUniqueNumbers } = require('../lucky-number-draw');
 const { getLuckyNumbers, luckyRange, luckyDigits } = require('../lucky-numbers');
 const reveal = require('../lucky-reveal');
 const liveStyle = require('../live-style');
+const liveRun = require('../live-run');
 const { contrastRatio } = require('../quiz-answer');
 const { drawPool: sharedDrawPool } = require('../draw-eligibility');
 const { DRAW_SPIN_MAX_MS, storedDrawSpin, activeDrawSpin, displayShowsProgramDraw } = require('../draw-spin');
@@ -62,6 +64,7 @@ const COMMANDS = new Set([
   'draw.reveal.next',
   'draw.reveal.all',
   'live.style.save',
+  'live.run.save',
 ]);
 
 const GUEST_COMMANDS = new Set(['lucky.assign', 'roulette.spin', 'vote.ranked']);
@@ -1480,6 +1483,44 @@ async function saveLiveStyle(ctx, input) {
   return { body: { liveStyle: stored, scope, ...(scope === 'program' ? { moduleId } : {}), lowContrast } };
 }
 
+// 라이브 진행: 순서·지금 항목·끝난 항목만 저장한다. 실제 진행(퀴즈·추첨·화면)은 기존 명령이 맡는다.
+// 보낸 칸(order/current/done)만 바꾸고, 키는 이 행사에 있는 항목만 받는다. expectedRevision이 다르면 거절한다.
+function liveRunKeyExists(ctx, key) {
+  if (key === 'quizAll') return list(ctx.workspace.modules).some((item) => item && item.type === 'quiz');
+  const at = key.indexOf(':');
+  const kind = key.slice(0, at);
+  const id = key.slice(at + 1);
+  if (kind === 'quizSet') return list(ctx.workspace.quizSets).some((item) => item && item.id === id);
+  if (kind === 'draw') return list(ctx.workspace.drawPrograms).some((item) => item && item.id === id);
+  if (kind === 'poll') return list(ctx.workspace.modules).some((item) => item && item.id === id && item.type === 'poll');
+  if (kind === 'notice') return list(ctx.workspace.notices).some((item) => item && item.id === id);
+  return false;
+}
+
+function saveLiveRun(ctx, input) {
+  const current = liveRun.storedLiveRun(ctx.workspace.liveRun);
+  if (!Number.isSafeInteger(input.expectedRevision) || input.expectedRevision < 0) throw ctx.fail(400, '라이브 진행 상태를 확인하세요', 'expectedRevision');
+  if (input.expectedRevision !== current.revision) throw ctx.fail(409, '라이브 진행이 다른 곳에서 바뀌었습니다. 최신 내용을 확인하세요', 'expectedRevision', 'LIVE_RUN_CHANGED');
+  const checkKeys = (value, field) => {
+    if (!Array.isArray(value) || value.length > liveRun.ORDER_MAX) throw ctx.fail(400, '순서 목록을 확인하세요', field);
+    if (new Set(value).size !== value.length) throw ctx.fail(400, '같은 항목을 두 번 넣을 수 없습니다', field);
+    for (const key of value) {
+      if (!liveRun.isLiveRunKey(key)) throw ctx.fail(400, '순서 항목을 확인하세요', field);
+      if (!liveRunKeyExists(ctx, key)) throw ctx.fail(404, '순서에 넣을 항목을 찾을 수 없습니다', field);
+    }
+    return value;
+  };
+  const next = { revision: current.revision + 1, order: current.order, current: current.current, done: current.done };
+  if (input.order !== undefined) next.order = checkKeys(input.order, 'order');
+  if (input.done !== undefined) next.done = checkKeys(input.done, 'done');
+  if (input.current !== undefined) {
+    if (input.current === null) next.current = null;
+    else next.current = checkKeys([input.current], 'current')[0];
+  }
+  ctx.workspace.liveRun = next;
+  return { body: { liveRun: next } };
+}
+
 async function apply(ctx) {
   switch (ctx.command) {
     case 'lucky.assign': return assignLuckyNumber(ctx);
@@ -1504,6 +1545,7 @@ async function apply(ctx) {
     case 'draw.reveal.next': return revealDrawCells(ctx, ctx.input, false);
     case 'draw.reveal.all': return revealDrawCells(ctx, ctx.input, true);
     case 'live.style.save': return saveLiveStyle(ctx, ctx.input);
+    case 'live.run.save': return saveLiveRun(ctx, ctx.input);
     default: throw ctx.fail(400, '지원하지 않는 참가자 경험 작업입니다', 'command');
   }
 }
