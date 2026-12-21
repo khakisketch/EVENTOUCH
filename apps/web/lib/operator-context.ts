@@ -685,6 +685,23 @@ export function confirmsDrawOperation(command: string, payload: unknown, value: 
 export function confirmsProgramOperation(command: string, commandId: string, payload: unknown, value: unknown, expectedDrawId?: string): boolean {
   const input = asRecord(payload);
   const result = asRecord(value);
+  // 퀴즈 여러 문제 한 번에 만들기: 보낸 문제 수·제목 순서 그대로 만들어졌고, 묶음 이름을 보냈으면 그 순서의 묶음이 하나 생겼다.
+  if (command === "quiz.bulk.save") {
+    const sent = Array.isArray(input?.questions) ? input.questions as unknown[] : null;
+    const made = Array.isArray(result?.modules) ? result.modules as unknown[] : null;
+    if (!sent?.length || !made || made.length !== sent.length) return false;
+    const ids: string[] = [];
+    for (let at = 0; at < made.length; at += 1) {
+      const module = asRecord(made[at]);
+      const question = asRecord(sent[at]);
+      if (!module || !question || module.type !== "quiz" || typeof module.id !== "string" || !module.id ||
+          typeof question.title !== "string" || module.title !== question.title.trim()) return false;
+      ids.push(module.id);
+    }
+    if (typeof input?.setTitle !== "string" || !input.setTitle.trim()) return !result?.quizSet;
+    const set = asRecord(result?.quizSet);
+    return Boolean(set && set.title === input.setTitle.trim() && Array.isArray(set.moduleIds) && JSON.stringify(set.moduleIds) === JSON.stringify(ids));
+  }
   if (!input || !result || typeof input.id !== "string" || !input.id) return false;
   if (command === "module.status") {
     const module = asRecord(result.module);
@@ -1501,7 +1518,7 @@ function confirmsReceiptBody(pointer: OperatorReceiptPointer, body: BodyInit | n
     if (typeof body !== "string") return false;
     try { return confirmsDrawOperation(pointer.command, asRecord(JSON.parse(body))?.payload, result); } catch { return false; }
   }
-  if (["module.status", "module.reveal", "draw.run", "draw.publish", "photo.moderate", "post.moderate"].includes(pointer.command)) {
+  if (["module.status", "module.reveal", "quiz.bulk.save", "draw.run", "draw.publish", "photo.moderate", "post.moderate"].includes(pointer.command)) {
     if (typeof body !== "string") return false;
     try { return confirmsProgramOperation(pointer.command, pointer.commandId, asRecord(JSON.parse(body))?.payload, result); } catch { return false; }
   }

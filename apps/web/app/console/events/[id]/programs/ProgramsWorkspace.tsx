@@ -58,6 +58,7 @@ import QuizLivePanel, { parseQuizConfig, parseQuizLive, parseQuizSets, type Quiz
 import { gradeQuizAnswer, quizAnswerList } from "../../../../../lib/quiz-answer";
 import { type GradePayload, type GradeResult } from "./QuizGrading";
 import { rankRows } from "../../../../../lib/poll-ranking";
+import QuizBulkDialog, { type QuizBulkPayload, type QuizBulkResult } from "./QuizBulkDialog";
 import QuizRanking, { parseQuizRanking, type QuizRankingData } from "./QuizRanking";
 import { useEventCloseHandoff } from "../../../use-event-close-handoff";
 import { readCloseSnapshot, type CloseSnapshot } from "../../../console-event-close";
@@ -158,7 +159,7 @@ type DirectStartPending = { id: string; status: "DRAFT" | "OPEN" | "CLOSED" } & 
   | { screen: true; previousLabel: string; expectedDisplay: ReturnType<typeof reviewedDisplaySnapshot> }
 );
 const PROGRAM_OPERATION_LABELS: Record<string, string> = {
-  "module.status": "콘텐츠 상태 변경", "module.reveal": "퀴즈 정답 공개", "draw.run": "간단 추첨",
+  "quiz.bulk.save": "퀴즈 여러 문제 만들기", "module.status": "콘텐츠 상태 변경", "module.reveal": "퀴즈 정답 공개", "draw.run": "간단 추첨",
   "draw.publish": "럭키드로우 결과 공개", "photo.moderate": "참여 사진 검토", "post.moderate": "게시글 검토",
   "display.set": "대형 화면 출력 변경",
 };
@@ -509,6 +510,7 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
   const [busy, setBusy] = useState<string | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [templateOpen, setTemplateOpen] = useState(false);
+  const [quizBulkOpen, setQuizBulkOpen] = useState(false);
   const [draft, setDraft] = useState<ModuleDraft>(EMPTY_DRAFT);
   const [dialogFailure, setDialogFailure] = useState<Failure | null>(null);
   const [dialogBusy, setDialogBusy] = useState(false);
@@ -1215,7 +1217,7 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
   }, [eventId, dialogDirty, answerDirty, pendingRetry, busy]);
 
   // Rows must not move under an open question, a draft or an unfinished write.
-  liveHoldRef.current = busy !== null || dialogOpen || templateOpen || statusPending !== null || revealPendingId !== null
+  liveHoldRef.current = busy !== null || dialogOpen || quizBulkOpen || templateOpen || statusPending !== null || revealPendingId !== null
     || screenPending !== null || drawPending !== null || publishPending !== null || photoPending !== null || postPending !== null
     || dialogDirty || answerDirty || rejectDirty || pendingRetry || questionConflict !== null
     || pendingOperation !== null || otherOperationReceipt || refreshingOperation;
@@ -1458,6 +1460,8 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
     if (writeLocked || moduleSaveRetryRef.current || otherModuleReceipt) return;
     dialogUnresolvedRef.current = false;
     setTemplateOpen(false);
+    // 퀴즈는 문제를 한 번에 여러 개 만드는 큰 창으로 연다. 고치기는 아래 한 문제 창 그대로.
+    if (type === "quiz") { setQuizBulkOpen(true); return; }
     setDraft(createDraft(type));
     setDialogFailure(null);
     setDialogFieldError(null);
@@ -1481,6 +1485,28 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
   function createFollowUpFor(type: string): CreateFollowUp {
     if (state.kind === "ready" && state.canDisplay && state.screen.screenOn && (type === "poll" || type === "draw" || type === "qa" || type === "survey" || (type === "quiz" && !state.quizSets.length))) return "live";
     return "start";
+  }
+
+  // 퀴즈 여러 문제 한 번에 만들기: 명령 하나(quiz.bulk.save)가 전부 만들거나 하나도 만들지 않는다. 결과를 모르면 창을 닫고 「콘텐츠 처리 확인」에서 같은 요청을 확인한다.
+  async function saveQuizBulk(payload: QuizBulkPayload): Promise<QuizBulkResult> {
+    if (writeLocked || sendingRef.current) return { ok: false, message: "이전 작업을 마친 뒤 다시 시도하세요.", field: null };
+    try {
+      const receipt = await postCommand("quiz.bulk.save", payload as unknown as Record<string, unknown>);
+      const made = Array.isArray(receipt.modules) ? receipt.modules.length : payload.questions.length;
+      const set = asRecord(receipt.quizSet);
+      setQuizBulkOpen(false);
+      setFailure(null);
+      setNotice(set && typeof set.title === "string"
+        ? `퀴즈 ${made}문제를 만들고 ‘${set.title}’ 묶음으로 묶었습니다. 라이브 이벤트에서 이 순서로 진행합니다.`
+        : `퀴즈 ${made}문제를 만들었습니다. 목록 맨 아래에서 확인하세요.`);
+      await load(true);
+      setModuleLimit(Number.MAX_SAFE_INTEGER);
+      setProgramQuery(""); setProgramStatusFilter("");
+      return { ok: true };
+    } catch (error) {
+      if (pendingOperationRef.current?.command === "quiz.bulk.save") { setQuizBulkOpen(false); return { ok: true }; }
+      return { ok: false, message: error instanceof Error ? error.message : "저장하지 못했습니다.", field: error instanceof CommandFailure ? error.field : null };
+    }
   }
 
   function openEdit(module: Module) {
@@ -2910,6 +2936,15 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
           disabled={writeLocked || Boolean(moduleSaveRetry) || otherModuleReceipt}
           onPickModule={openCreateOfType}
           onClose={() => setTemplateOpen(false)}
+        />
+      ) : null}
+
+      {quizBulkOpen && state.kind === "ready" ? (
+        <QuizBulkDialog
+          locked={writeLocked || Boolean(moduleSaveRetry) || otherModuleReceipt}
+          setsFull={state.quizSets.length >= 20}
+          onSubmit={saveQuizBulk}
+          onClose={() => setQuizBulkOpen(false)}
         />
       ) : null}
 

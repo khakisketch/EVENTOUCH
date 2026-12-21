@@ -104,6 +104,7 @@ const COMMAND_WRITE_SCOPE = {
   'program.delete': 'programs',
   'timetable.save': 'programs',
   'module.save': 'programs',
+  'quiz.bulk.save': 'programs',
   'module.status': 'programs',
   'module.reveal': 'programs',
   'module.delete': 'programs',

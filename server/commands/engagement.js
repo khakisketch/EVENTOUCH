@@ -10,6 +10,7 @@ const { quizRanking } = require('../quiz-score');
 
 const COMMANDS = new Set([
   'module.save',
+  'quiz.bulk.save',
   'module.status',
   'module.reveal',
   'module.delete',
@@ -255,6 +256,43 @@ function saveModule(ctx, input) {
     if (live && live.active === true && !live.setId) refreshQuizQueue(ctx, live);
   }
   return { status: old ? 200 : 201, body: { module } };
+}
+
+// 퀴즈 여러 문제를 한 번에 만든다(owner 2026-12-22): 문제마다 module.save 규칙을 그대로 쓰고, 하나라도 막히면 아무것도 만들지 않는다.
+// 요청 전체가 한 영수증·한 감사 줄·한 트랜잭션이다. 이름이 있으면 만든 순서대로 퀴즈 묶음 하나로 묶는다.
+const QUIZ_BULK_MAX = 30;
+
+function saveQuizBulk(ctx, input) {
+  featureEnabled(ctx, 'quiz');
+  const rows = Array.isArray(input.questions) ? input.questions : [];
+  if (!rows.length) throw ctx.fail(400, '만들 문제를 1개 이상 넣어 주세요', 'questions');
+  if (rows.length > QUIZ_BULK_MAX) throw ctx.fail(400, `한 번에 ${QUIZ_BULK_MAX}문제까지 만들 수 있습니다`, 'questions');
+  const wantsSet = input.setTitle !== undefined && input.setTitle !== null && String(input.setTitle).trim() !== '';
+  const modules = list(ctx.workspace.modules);
+  const beforeModules = modules.length;
+  const beforeSets = ctx.workspace.quizSets;
+  const created = [];
+  try {
+    rows.forEach((row, index) => {
+      if (!row || typeof row !== 'object' || Array.isArray(row)) throw ctx.fail(400, '문제 내용을 확인하세요', `questions.${index}`);
+      const { id: ignored, type: ignoredType, ...fields } = row;
+      try {
+        created.push(saveModule(ctx, { ...fields, type: 'quiz' }).body.module);
+      } catch (error) {
+        if (error && error.status) {
+          error.message = `${index + 1}번 문제: ${error.message}`;
+          error.field = error.field ? `questions.${index}.${error.field}` : `questions.${index}`;
+        }
+        throw error;
+      }
+    });
+    const quizSet = wantsSet ? saveQuizSet(ctx, { title: input.setTitle, moduleIds: created.map((item) => item.id) }).body.quizSet : null;
+    return { status: 201, body: { modules: created, ...(quizSet ? { quizSet } : {}) } };
+  } catch (error) {
+    ctx.workspace.modules.length = beforeModules;
+    ctx.workspace.quizSets = beforeSets;
+    throw error;
+  }
 }
 
 function updateModuleStatus(ctx, input) {
@@ -1326,6 +1364,7 @@ function endQuizLive(ctx, input) {
 async function apply(ctx) {
   switch (ctx.command) {
     case 'module.save': return saveModule(ctx, ctx.input);
+    case 'quiz.bulk.save': return saveQuizBulk(ctx, ctx.input);
     case 'module.status': return updateModuleStatus(ctx, ctx.input);
     case 'module.reveal': return revealQuiz(ctx, ctx.input);
     case 'module.delete': return deleteModules(ctx, ctx.input);
