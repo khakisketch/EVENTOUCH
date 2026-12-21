@@ -17,6 +17,10 @@ export type RunSource = {
   quizzes: Array<{ id: string; revealed: boolean }>;
   drawPrograms: Array<{ id: string; name: string; quota: number; winners: number; status: string; revision: number; reveal: { outcomeId: string; by: "name" | "number"; revealed: number; values: string[] } | null }>;
   polls: Array<{ id: string; title: string }>;
+  /** 아직 열지 않은(참가자에게 공개 전) 럭키드로우 무대·투표 모듈. 「다음」이 먼저 연다. */
+  closedModules?: string[];
+  /** 럭키드로우 프로그램 → 무대 모듈. */
+  drawModuleOf?: Record<string, string>;
   notices: Array<{ id: string; title: string; published: boolean }>;
   display: { type: string; moduleId: string; noticeId: string };
   /** 화면 가리기·다시 보이기가 보내는 「확인한 대형 화면」 모습(서버 normalizeDisplaySnapshot과 같은 칸). */
@@ -118,9 +122,9 @@ export function itemState(source: RunSource, items: RunItem[], key: string): Run
 export type RunAct =
   | { t: "quizStart"; setId: string | null }
   | { t: "quizNext" }
-  | { t: "drawRun"; programId: string; revision: number }
+  | { t: "drawRun"; programId: string; revision: number; openModuleId?: string }
   | { t: "drawReveal"; programId: string; outcomeId: string; expectedRevealed: number }
-  | { t: "show"; display: Record<string, unknown> }
+  | { t: "show"; display: Record<string, unknown>; openModuleId?: string }
   | { t: "finish" };
 
 export type RunPlan = {
@@ -158,18 +162,23 @@ export function planNext(source: RunSource): RunPlan {
     }
     const hint = program.status !== "OPEN" && program.winners < program.quota ? "이 럭키드로우는 아직 진행 중으로 열려 있지 않습니다. 럭키드로우에서 먼저 열어 주세요." : undefined;
     if (program.winners >= program.quota) return { label: "다음 순서로", act: { t: "finish" }, itemKey: key };
-    return { label: program.winners === 0 ? "추첨하기" : "한 명 더 추첨", act: { t: "drawRun", programId: program.id, revision: program.revision }, itemKey: key, ...(hint ? { hint } : {}) };
+    return { label: program.winners === 0 ? "추첨하기" : "한 명 더 추첨", act: { t: "drawRun", programId: program.id, revision: program.revision, ...closedOpen(source, source.drawModuleOf?.[program.id]) }, itemKey: key, ...(hint ? { hint } : {}) };
   }
   if (item.kind === "poll") {
     const id = key.slice("poll:".length);
     const shown = source.display.type === "poll" && source.display.moduleId === id;
     return shown ? { label: "다음 순서로", act: { t: "finish" }, itemKey: key }
-      : { label: "투표 결과 보이기", act: { t: "show", display: { type: "poll", moduleId: id } }, itemKey: key };
+      : { label: "투표 결과 보이기", act: { t: "show", display: { type: "poll", moduleId: id }, ...closedOpen(source, id) }, itemKey: key };
   }
   const id = key.slice("notice:".length);
   const shown = source.display.type === "notice" && source.display.noticeId === id;
   return shown ? { label: "다음 순서로", act: { t: "finish" }, itemKey: key }
     : { label: "공지 보이기", act: { t: "show", display: { type: "notice", noticeId: id } }, itemKey: key };
+}
+
+// 무대 이벤트를 따로 열지 않아도 되게, 닫힌 모듈이면 「다음」이 먼저 연다 (owner 2026-12-21: 준비 단계 줄이기).
+function closedOpen(source: RunSource, moduleId: string | undefined): { openModuleId?: string } {
+  return moduleId && (source.closedModules ?? []).includes(moduleId) ? { openModuleId: moduleId } : {};
 }
 
 function quizPlan(source: RunSource, item: RunItem | null): RunPlan {
@@ -229,6 +238,11 @@ export function parseRunSource(bootstrap: Record<string, unknown>, eventId: stri
     quizzes: modules.filter((item) => item.type === "quiz" && text(item.id)).map((item) => ({ id: text(item.id), revealed: item.revealed === true })),
     drawPrograms: parsed.drawPrograms,
     polls: modules.filter((item) => item.type === "poll" && text(item.id)).map((item) => ({ id: text(item.id), title: text(item.title) })),
+    closedModules: modules.filter((item) => (item.type === "draw" || item.type === "poll") && text(item.id) && (item.published !== true || item.status === "DRAFT")).map((item) => text(item.id)),
+    drawModuleOf: Object.fromEntries((Array.isArray(workspace.drawPrograms) ? workspace.drawPrograms : []).flatMap((entry) => {
+      const item = record(entry);
+      return item && text(item.id) && text(item.moduleId) ? [[text(item.id), text(item.moduleId)]] : [];
+    })),
     notices: (Array.isArray(workspace.notices) ? workspace.notices : []).flatMap((entry) => {
       const item = record(entry);
       return item && text(item.id) ? [{ id: text(item.id), title: text(item.title), published: item.published === true }] : [];
