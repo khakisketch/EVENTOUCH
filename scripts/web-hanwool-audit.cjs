@@ -237,7 +237,7 @@ async function main() {
 
     phase = 'UI teams, exact ballot and lucky preassignment';
     await operator.goto(`${gateway.baseUrl}/console/events/${eventId}/draws`, { waitUntil: 'networkidle' });
-    await selectDrawStage(operator, '순위 투표');
+    await selectDrawStage(operator, '팀 투표');
     // Setup sections render collapsed; expand them so the existing setup
     // controls stay drivable without changing what the audit asserts.
     await operator.evaluate(() => { document.querySelectorAll('details:not([open])').forEach((el) => { el.open = true; }); });
@@ -246,7 +246,7 @@ async function main() {
       await clickCommand(operator, operator.getByRole('button', { name: '팀 등록', exact: true }), 'team.save');
     }
     await operator.locator('#vote-pick-count').fill('5');
-    await selectDrawStage(operator, '순위 투표');
+    await selectDrawStage(operator, '팀 투표');
     await operator.locator('#vote-status').selectOption('CLOSED');
     await clickCommand(operator, operator.getByRole('button', { name: '투표 설정 저장', exact: true }), 'vote.config.save');
     await selectDrawStage(operator, '럭키번호');
@@ -317,7 +317,7 @@ async function main() {
     };
     await openPlayGame('투표/설문');
     await operator.goto(`${gateway.baseUrl}/console/events/${eventId}/draws`, { waitUntil: 'networkidle' });
-    await selectDrawStage(operator, '순위 투표');
+    await selectDrawStage(operator, '팀 투표');
     await operator.evaluate(() => { document.querySelectorAll('details:not([open])').forEach((el) => { el.open = true; }); });
     await operator.locator('#vote-status').selectOption('OPEN');
     await clickCommand(operator, operator.getByRole('button', { name: '투표 설정 저장', exact: true }), 'vote.config.save');
@@ -336,7 +336,7 @@ async function main() {
     const teams = [...workspace.teams].sort((a, b) => a.order - b.order);
     const additional = [[1, 2, 3, 6, 7], [1, 2, 3, 8, 9], [1, 2, 4, 10, 11], [1, 3, 12, 13, 14], [1, 2, 5, 15, 16]];
     for (let index = 0; index < additional.length; index += 1) await command('vote.ranked', { picks: additional[index].map((number) => ({ teamId: teams[number - 1].id })) }, { cookie: null, bearer: people[index + 1].ticket });
-    await selectDrawStage(operator, '순위 투표');
+    await selectDrawStage(operator, '팀 투표');
     await operator.locator('#vote-status').selectOption('CLOSED');
     await operator.getByRole('checkbox', { name: '참가자에게 집계 결과 공개', exact: true }).check();
     await clickCommand(operator, operator.getByRole('button', { name: '투표 설정 저장', exact: true }), 'vote.config.save');

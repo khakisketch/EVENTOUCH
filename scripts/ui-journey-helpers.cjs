@@ -363,18 +363,18 @@ async function openStudioPanel(page, key) {
   await page.locator('#theme-panel-title', { hasText: title }).waitFor();
 }
 
-// Draws is master-detail: the stage list ("무대 선택") rows replaced the old 순위 투표 / 럭키번호 /
+// Draws is master-detail: the stage list ("무대 선택") rows replaced the old 팀 투표 / 럭키번호 /
 // 모바일 룰렛 tabs. Pressing a row selects it; its detail card holds the same settings.
-const DRAW_STAGE_ROW = { '순위 투표': /^순위 투표/, '럭키번호': /^럭키번호 사전 배정/, '모바일 룰렛': /^모바일 룰렛/ };
+const DRAW_STAGE_ROW = { '팀 투표': /^팀 투표/, '럭키번호': /^럭키번호 사전 배정/, '모바일 룰렛': /^모바일 룰렛/ };
 async function selectDrawStage(page, name) {
   // v1.2: the ranked vote has its own page (/draws/vote) under 투표/설문; the other stages stay on /draws.
-  if (name === '순위 투표' && !/\/draws\/vote(?:[?#]|$)/.test(page.url())) {
+  if (name === '팀 투표' && !/\/draws\/vote(?:[?#]|$)/.test(page.url())) {
     await page.goto(page.url().replace(/\/draws(?:\/[^?#]*)?(?=[?#]|$)/, '/draws/vote'), { waitUntil: 'networkidle' });
     const voteRow = page.getByRole('button', { name: DRAW_STAGE_ROW[name] });
     if (await voteRow.count()) { await voteRow.first().click(); await page.waitForFunction((el) => el.getAttribute('aria-pressed') === 'true', await voteRow.first().elementHandle()); }
     return;
   }
-  if (name !== '순위 투표' && /\/draws\/vote(?:[?#]|$)/.test(page.url())) await page.goto(page.url().replace('/draws/vote', '/draws'), { waitUntil: 'networkidle' });
+  if (name !== '팀 투표' && /\/draws\/vote(?:[?#]|$)/.test(page.url())) await page.goto(page.url().replace('/draws/vote', '/draws'), { waitUntil: 'networkidle' });
   const row = page.getByRole('button', { name: DRAW_STAGE_ROW[name] });
   await row.click();
   await page.waitForFunction((el) => el.getAttribute('aria-pressed') === 'true', await row.elementHandle());

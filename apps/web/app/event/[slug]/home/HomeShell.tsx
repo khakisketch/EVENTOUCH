@@ -255,7 +255,7 @@ const OTHER_TICKET_RESULT = "앞서 열었던 티켓으로 보낸 내용은 확�
 function guestCommandName(command: string): string {
   if (command === "lucky.assign") return "럭키번호 발급";
   if (command === "roulette.spin") return "룰렛 추첨";
-  if (command === "vote.ranked") return "순위 투표";
+  if (command === "vote.ranked") return "팀 투표";
   if (command === "booth.visit") return "부스 인증";
   return "참가 활동";
 }

@@ -76,10 +76,10 @@ test('draw events list only what is configured and link rewards by source', () =
 
 test('template chooser offers only types that exist today, in three groups', () => {
   // 2026-12-21 owner: 라이브 이벤트 화면을 codex 시안대로 - the picker's three columns are 참여형 · 추첨·순위 · 사진·게시판.
-  assert.deepEqual(TEMPLATE_GROUPS.map((group) => group.label), ['참여형', '추첨·순위', '사진·게시판']);
+  assert.deepEqual(TEMPLATE_GROUPS.map((group) => group.label), ['참여형', '추첨·팀 투표', '사진·게시판']);
   const labels = (group) => EVENT_TEMPLATES.filter((template) => template.group === group).map((template) => template.label);
   assert.deepEqual(labels('participate'), ['투표', '퀴즈', 'Q&A', '설문']);
-  assert.deepEqual(labels('draw'), ['룰렛', '럭키번호', '간단 추첨', '무대 럭키드로우', '순위 투표']);
+  assert.deepEqual(labels('draw'), ['룰렛', '럭키번호', '간단 추첨', '무대 럭키드로우', '팀 투표']);
   assert.deepEqual(labels('mission'), ['참여 사진', '참여 게시판']);
   for (const template of EVENT_TEMPLATES) assert.ok(template.description.endsWith('.'), `${template.label} has a one-line description`);
   assert.doesNotMatch(JSON.stringify(EVENT_TEMPLATES), /스탬프|빙고/u, 'unbuilt game types get no tile');

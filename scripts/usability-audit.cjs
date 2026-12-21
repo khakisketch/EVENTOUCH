@@ -1119,7 +1119,7 @@ async function main() {
 
     // ---- Task 9: submit a rank vote (attendee) ----
     {
-      const task = createTask('vote', '순위 투표 제출', 'attendee', ATTENDEE_STEP_CAP);
+      const task = createTask('vote', '팀 투표 제출', 'attendee', ATTENDEE_STEP_CAP);
       const started = Date.now();
       const { context, page } = await newAttendeePage();
       attachErrorListeners(page, task, baseUrl);
@@ -1470,9 +1470,9 @@ async function main() {
       const { context, page } = await newOperatorPage();
       attachErrorListeners(page, task, baseUrl);
       try {
-        // v1.2: 순위 투표 is the second tab of the 투표/설문 row (/draws/vote); open it from the 투표/설문 screen's switch.
+        // v1.2: 팀 투표 is the second tab of the 투표/설문 row (/draws/vote); open it from the 투표/설문 screen's switch.
         await page.goto(`${baseUrl}/console/events/${encodeURIComponent(eventId)}/draws/vote`, { waitUntil: 'networkidle', timeout: 30000 });
-        const voteStage = page.getByRole('button', { name: /^순위 투표/ }).first();
+        const voteStage = page.getByRole('button', { name: /^팀 투표/ }).first();
         if (await voteStage.count() && await voteStage.getAttribute('aria-pressed') === 'false') await act(task, () => voteStage.click());
         const voteSetup = page.locator('summary').filter({ hasText: /^투표 설정/ }).first();
         if (!await voteSetup.evaluate((el) => el.parentElement.open)) await act(task, () => voteSetup.click());

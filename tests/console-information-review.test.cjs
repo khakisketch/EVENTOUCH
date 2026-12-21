@@ -136,10 +136,10 @@ test("participant home offers self-service booth stamping in the ticket tab", ()
   assert.match(staff, /참가자 홈 &gt; 부스 인증에서 카메라로 바로 인증하도록 안내/u);
 });
 
-test("the rank vote is named 순위 투표, apart from the poll module", () => {
+test("the stage team vote is named 팀 투표, apart from the poll module (2026-12-22: 순위는 퀴즈 순위만)", () => {
   const draws = read("console/events/[id]/draws/DrawsWorkspace.tsx");
-  assert.match(draws, /key: "vote", type: "vote"[^}]*name: "순위 투표"/u);
-  assert.match(draws, /<h2 className=\{styles\.stageTitle\}>순위 투표<\/h2>/u);
+  assert.match(draws, /key: "vote", type: "vote"[^}]*name: "팀 투표"/u);
+  assert.match(draws, /<h2 className=\{styles\.stageTitle\}>팀 투표<\/h2>/u);
   assert.match(draws, /unit: "표"/u);
   assert.doesNotMatch(draws, /모바일 투표/u);
 });

@@ -33,7 +33,7 @@ export type DetailQuestion = { text: string; name: string; approved: boolean; an
 /** 시안의 종류 이름: 투표 · 퀴즈 · Q&A · 설문 · 간단 추첨 … */
 export function detailKindLabel(module: Pick<DetailModule, "type" | "pollStyle">): string {
   switch (module.type) {
-    case "poll": return module.pollStyle === "ranking" ? "순위 투표" : "투표";
+    case "poll": return module.pollStyle === "ranking" ? "득표순 보기" : "투표";
     case "quiz": return "퀴즈";
     case "qa": return "Q&A";
     case "survey": return "설문";
@@ -173,7 +173,7 @@ export function StagePreview(props: {
     const top = Math.max(0, ...rows.map((row) => row.count));
     return (
       <div className={styles.stage} data-stage="poll">
-        <p className={styles.stageKicker}>{props.eventName} <span aria-hidden="true">/</span> {module.pollStyle === "ranking" ? "순위 투표" : "실시간 투표"}</p>
+        <p className={styles.stageKicker}>{props.eventName} <span aria-hidden="true">/</span> {module.pollStyle === "ranking" ? "득표순 보기" : "실시간 투표"}</p>
         <p className={styles.stageQuestion}>{module.title}</p>
         <ul className={styles.stageBars}>
           {rows.map((row) => {

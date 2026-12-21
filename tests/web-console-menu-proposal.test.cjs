@@ -141,7 +141,7 @@ test('the old names still find the new rows, and hidden screens stay searchable 
   assert.deepEqual(lead('form', '참가 접수'), [['참가 접수', `${b}/participants/registration`, 'participantRegistration']]);
   assert.deepEqual(lead('programsDraw', '경품 지급'), [['경품 지급', `${b}/rewards`, 'rewards']]);
   assert.deepEqual(lead('programsDraw', '무대 진행'), [['무대 진행', `${b}/draws`, 'draws']]);
-  assert.deepEqual(lead('programsPoll', '순위 투표'), [['순위 투표', `${b}/draws/vote`, 'drawsVote']]);
+  assert.deepEqual(lead('programsPoll', '팀 투표'), [['팀 투표', `${b}/draws/vote`, 'drawsVote']]);
   assert.deepEqual(lead('overview', ''), []);
 });
 
@@ -228,7 +228,7 @@ test('switches exist only where a row holds more than one screen, and they are p
   const sw = read('console-ui/ConsoleViewSwitch.tsx');
   assert.match(sw, /aria-current=\{selected \? "page" : undefined\}/u);
   assert.doesNotMatch(sw, /OnsiteViewSwitch|EventPageSwitch|ParticipantsViewSwitch/u, 'the old multi-row bundles are gone');
-  for (const label of ['현황', '기간 분석', '럭키드로우 목록', '무대 진행', '경품 지급', '투표 목록', '순위 투표', '신청 양식', '참가 접수']) assert.match(sw, new RegExp(`label: "${label}"`, 'u'));
+  for (const label of ['현황', '기간 분석', '럭키드로우 목록', '무대 진행', '경품 지급', '투표 목록', '팀 투표', '신청 양식', '참가 접수']) assert.match(sw, new RegExp(`label: "${label}"`, 'u'));
 });
 
 test('a screen names itself by its row: the h1 is the menu row; draws and vote are tabs, not entered screens', () => {

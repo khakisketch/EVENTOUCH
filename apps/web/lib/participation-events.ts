@@ -196,13 +196,13 @@ export function drawEventsSnapshot(workspace: Record<string, unknown>): DrawEven
       key: "vote",
       kind: "vote",
       icon: "vote",
-      title: "순위 투표",
-      typeLabel: "순위 투표",
+      title: "팀 투표",
+      typeLabel: "팀 투표",
       status,
       configured: teams.length > 0,
       hasResult: published || (status === "CLOSED" && votes > 0),
       rewardCount: null,
-      line: `순위 투표 · 팀 ${teams.length}${pick ? ` · 1인 ${pick}표` : ""}`,
+      line: `팀 투표 · 팀 ${teams.length}${pick ? ` · 1인 ${pick}표` : ""}`,
       schedule: null,
       count: votes,
       unit: "표",
@@ -281,7 +281,7 @@ export type EventTemplate =
 export const TEMPLATE_GROUPS: Array<{ key: TemplateGroupKey; label: string; hint: string }> = [
   // 2026-12-21 owner: 라이브 이벤트 화면을 codex 시안대로 - the three columns of the 「이벤트 만들기」 picker are 참여형 · 추첨·순위 · 사진·게시판 (mockup 13), no hint lines.
   { key: "participate", label: "참여형", hint: "" },
-  { key: "draw", label: "추첨·순위", hint: "" },
+  { key: "draw", label: "추첨·팀 투표", hint: "" },
   { key: "mission", label: "사진·게시판", hint: "" },
 ];
 
@@ -294,7 +294,7 @@ export const EVENT_TEMPLATES: EventTemplate[] = [
   { id: "lucky", group: "draw", label: "럭키번호", icon: "lucky", description: "참가자에게 번호를 배정하고 무대에서 뽑습니다.", action: "draws", hash: "#draws-lucky" },
   { id: "draw", group: "draw", label: "간단 추첨", icon: "draw", description: "참가자가 폰으로 응모하거나, 지금 입장한 사람 중에서 바로 뽑습니다.", action: "module", moduleType: "draw" },
   { id: "stage", group: "draw", label: "무대 럭키드로우", icon: "draw", description: "입장한 참가자 중에서 무대 화면으로 뽑습니다. 이름과 인원만 정하면 됩니다.", action: "draws", hash: "", query: "new=program" },
-  { id: "vote", group: "draw", label: "순위 투표", icon: "vote", description: "팀·작품에 투표받아 순위를 정합니다.", action: "draws", hash: "#draws-vote" },
+  { id: "vote", group: "draw", label: "팀 투표", icon: "vote", description: "팀·작품에 투표받아 득표가 많은 순으로 보여 줍니다.", action: "draws", hash: "#draws-vote" },
   { id: "photo", group: "mission", label: "참여 사진", icon: "photo", description: "참가자가 올린 사진을 승인하고 피드로 보여 줍니다.", action: "module", moduleType: "photo" },
   { id: "board", group: "mission", label: "참여 게시판", icon: "board", description: "응원·후기 글을 받고 공개할 글을 고릅니다.", action: "module", moduleType: "board" },
 ];

@@ -53,9 +53,9 @@ async function main() {
       return route.continue();
     });
     const workspace = async () => (await fixture.harness.database.query('SELECT payload FROM event_workspaces WHERE event_id=$1', [fixture.eventId])).rows[0].payload;
-    // v1.2: 순위 투표 is the second tab of 투표/설문 (/draws/vote), not a stage button of 무대 진행.
+    // v1.2: 팀 투표 is the second tab of 투표/설문 (/draws/vote), not a stage button of 무대 진행.
     await page.goto(`${fixture.baseUrl}/console/events/${fixture.eventId}/draws/vote`, { waitUntil: 'networkidle' });
-    const voteStage = page.getByRole('button', { name: /^순위 투표/ }).first();
+    const voteStage = page.getByRole('button', { name: /^팀 투표/ }).first();
     if (await voteStage.count() && await voteStage.getAttribute('aria-pressed') === 'false') await voteStage.click();
     await page.locator('summary').filter({ hasText: /^투표 설정/ }).click();
     await page.locator('summary').filter({ hasText: /^투표 팀 등록/ }).click();
@@ -116,7 +116,7 @@ async function main() {
     assert.ok(storage.includes('team.save') && !storage.includes(reloaded));
     const reloadWrites = requests.get(reloaded).length;
     await page.reload({ waitUntil: 'networkidle' });
-    await page.getByRole('button', { name: /^순위 투표/ }).click();
+    await page.getByRole('button', { name: /^팀 투표/ }).click();
     await page.locator('summary').filter({ hasText: /^투표 설정/ }).click();
     await page.locator('summary').filter({ hasText: /^투표 팀 등록/ }).click();
     const shared = page.getByRole('region', { name: '처리 결과 확인' });
