@@ -23,6 +23,17 @@ export function PollStyleField({ value, onChange }: { value: PollStyle; onChange
   );
 }
 
+/** 간단 추첨: 응모한 참가자 중에서 뽑을지(시안), 지금 입장 중인 참가자 중에서 뽑을지(기존). */
+export function DrawEntryField({ entry, onChange, disabled }: { entry: boolean; onChange: (entry: boolean) => void; disabled?: boolean }) {
+  return (
+    <ConsoleChoiceGroup id="program-draw-entry" label="누구 중에서 뽑나요?" value={entry ? "entry" : "present"} disabled={disabled} onChange={(next) => onChange(next === "entry")}
+      options={[
+        { value: "entry", label: "응모한 참가자", description: "참가자가 「응모하기」를 누르면 접수합니다. 응모를 마감한 뒤 응모자 중에서 뽑습니다." },
+        { value: "present", label: "지금 입장 중인 참가자", description: "응모 없이, 추첨하는 순간 행사장 안에 있는 참가자 전원이 대상입니다." },
+      ]} />
+  );
+}
+
 export function QuizKindField({ value, onChange }: { value: QuizKind; onChange: (value: QuizKind) => void }) {
   return (
     <ConsoleChoiceGroup id="program-quiz-kind" label="퀴즈 방식" value={value} onChange={(next) => onChange(next as QuizKind)}

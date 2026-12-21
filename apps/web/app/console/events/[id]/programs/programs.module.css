@@ -1354,3 +1354,12 @@ button.drawerItemMain { cursor: pointer; min-height: 44px; align-content: center
 .photoCardActions { display: flex; flex-wrap: wrap; gap: var(--s2); }
 .photoCardActions > * { flex: 1 1 96px; min-height: 44px; }
 .photoCard > :where([role="group"], div):not(.photoCardActions) { grid-column: 1 / -1; }
+
+/* 시안 14·17·18·19: 선택한 프로그램 상세는 자기 머리를 갖는다. 접는 줄(요약)은 보이지 않고 아래 칸이 항상 열려 있다. */
+.studioSelected .moduleCard .moduleDetails > summary.moduleSummary { display: none; }
+.studioSelected .moduleCard { gap: var(--s4); }
+.studioSelected { border: 0; padding: 0; }
+.opSide:has(> [aria-label="응답 현황"], > [aria-label="퀴즈 진행"], > [aria-label="당첨자 추첨"]) { box-shadow: none; }
+
+.reviewChip { display: inline-flex; align-items: center; gap: var(--s2); min-height: 44px; padding: 0 var(--s4); border: 1px solid var(--line-strong); border-radius: var(--r-pill); background: var(--paper); color: var(--ink); font: inherit; font-size: var(--text-sm); font-weight: var(--fw-strong); cursor: pointer; white-space: nowrap; }
+.reviewChip:hover { background: var(--surface-muted); }

@@ -109,7 +109,7 @@ export default function EventScreenControl({eventId, canDisplay, canScreenPolicy
       </p>
       <div className={barStyles.actions}>
         <ProductButton type="button" variant="ghost" icon={<SlidersIcon className={barStyles.icon} />} onClick={() => setOpen(true)}>송출 설정</ProductButton>
-        {boardHref ? <ProductLink variant="ghost" href={boardHref} target={`eventouch-screen-${encodeURIComponent(screen?.slug ?? "")}`}>화면으로 열기<ExternalLinkIcon className={barStyles.icon} /></ProductLink> : null}
+        {boardHref ? <ProductLink variant="secondary" href={boardHref} target={`eventouch-screen-${encodeURIComponent(screen?.slug ?? "")}`}>화면으로 열기<ExternalLinkIcon className={barStyles.icon} /></ProductLink> : null}
       </div>
     </section> : null}
     {/* W38: the page says something only while the audience screen is masked; the entry itself is in the left menu. */}
