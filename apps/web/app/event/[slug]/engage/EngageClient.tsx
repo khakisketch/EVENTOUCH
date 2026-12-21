@@ -58,7 +58,7 @@ type PublicModule = {
   /** Poll set to reveal after close: no tally yet, only how many voted. */
   resultsHidden: boolean;
   voteCount: number;
-  drawHistory: Array<{ id: string; at: string; winners: Array<{ name: string; company: string; mine?: boolean }> }>;
+  drawHistory: Array<{ id: string; at: string; winners: Array<{ name: string; company: string; mine?: boolean; pending?: boolean }> }>;
 };
 
 type PublicQuestion = {
@@ -106,6 +106,8 @@ type EngageState =
       hasTicket: boolean;
       approved: boolean;
       modules: PublicModule[];
+      /** A draw is running (open program) or a cell reveal is pending: phones read at the quick rate. */
+      drawLive: boolean;
       questions: PublicQuestion[];
       photos: PublicPhoto[];
       posts: PublicPost[];
@@ -193,7 +195,7 @@ function parseModule(value: unknown, responses: Array<{ moduleId: string }>): Pu
               // mine comes from the server's attendee-scoped projection (the
               // stored winner id matched this tab's ticket). Names alone
               // never identify anyone, so a namesake sees no card.
-              return [{ name: text(entry.name), company: text(entry.company), ...(entry.mine === true ? { mine: true as const } : {}) }];
+              return [{ name: text(entry.name), company: text(entry.company), ...(entry.mine === true ? { mine: true as const } : {}), ...(entry.revealPending === true ? { pending: true as const } : {}) }];
             })
           : [];
         return [{ id: result.id, at: text(result.at), winners }];
@@ -632,6 +634,8 @@ export default function EngageClient({ slug }: { slug: string }) {
             hasTicket: true,
             approved: text(participant.status) === "APPROVED",
             modules,
+            drawLive: (Array.isArray(workspace.drawPrograms) ? workspace.drawPrograms : []).some((value) => asRecord(value)?.status === "OPEN") ||
+              modules.some((module) => module.drawHistory.some((result) => result.winners.some((winner) => winner.pending))),
             questions,
             photos,
             posts,
@@ -678,6 +682,7 @@ export default function EngageClient({ slug }: { slug: string }) {
   // content conflict to resolve (the same condition as the leave warning).
   const readyKind = state.kind === "ready";
   const liveQuizOn = state.kind === "ready" && state.quizLive !== null;
+  const drawLiveOn = state.kind === "ready" && state.drawLive;
   useEffect(() => {
     if (!readyKind) return;
     const refresh = () => {
@@ -687,13 +692,13 @@ export default function EngageClient({ slug }: { slug: string }) {
       silentReloadRef.current = true;
       setReloadTick((tick) => tick + 1);
     };
-    const timer = window.setInterval(refresh, liveQuizOn ? ENGAGE_LIVE_QUIZ_INTERVAL_MS : ENGAGE_REFRESH_INTERVAL_MS);
+    const timer = window.setInterval(refresh, liveQuizOn || drawLiveOn ? ENGAGE_LIVE_QUIZ_INTERVAL_MS : ENGAGE_REFRESH_INTERVAL_MS);
     document.addEventListener("visibilitychange", refresh);
     return () => {
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", refresh);
     };
-  }, [readyKind, liveQuizOn]);
+  }, [readyKind, liveQuizOn, drawLiveOn]);
 
   async function postGuestCommand(
     eventId: string,
@@ -2120,7 +2125,7 @@ function ModuleSection(props: {
             <ul className={styles.entryList}>
               {module.drawHistory.map((result) => (
                 <li key={result.id}>
-                  <p>당첨자: {result.winners.map((winner) => winner.name || "이름 미등록").join(", ") || "당첨자 없음"}</p>
+                  <p>당첨자: {result.winners.map((winner) => winner.pending ? "공개 대기 중" : winner.name || "이름 미등록").join(", ") || "당첨자 없음"}</p>
                 </li>
               ))}
             </ul>

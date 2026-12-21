@@ -77,7 +77,8 @@ test("every screen that changes something irreversible uses the shared confirmat
     ["console/events/[id]/rewards/RewardsWorkspace.tsx", /잘못 처리했다면 상세에서 사유를 적고 수령을 취소할 수 있습니다/u],
     ["console/events/[id]/participants/ParticipantList.tsx", /취소하면 발급된 티켓은 무효화/u],
     ["console/events/[id]/draws/DrawsWorkspace.tsx", /추첨하고 전광판에 표시/u],
-    ["console/events/[id]/programs/ProgramsWorkspace.tsx", /퀴즈 정답을 공개할까요/u],
+    // 2026-12-20: 퀴즈는 버튼 한 번에 한 단계(질문→정답→다음)로 넘어가고, 되돌릴 수 없는 진행 끝내기만 확인한다.
+    ["console/events/[id]/programs/QuizLivePanel.tsx", /퀴즈 진행을 끝낼까요/u],
     ["console/events/[id]/content/ContentWorkspace.tsx", /공지를 삭제할까요/u],
     ["console/events/[id]/operations/OperationsWorkspace.tsx", /인증 방식을/u],
     ["console/events/[id]/photos/EvidencePhotosWorkspace.tsx", /보관함 분류를/u],

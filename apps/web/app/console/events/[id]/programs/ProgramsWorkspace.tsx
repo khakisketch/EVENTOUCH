@@ -2585,7 +2585,7 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
               <QuizLivePanel
                 eventId={eventId}
                 key={`${eventId}:${state.quizConfig.menuTitle}:${state.quizConfig.textColor}:${state.quizConfig.bgColor}`}
-                quizzes={state.modules.filter((module) => module.type === "quiz").map((module) => ({ id: module.id, title: module.title, order: module.order }))}
+                quizzes={state.modules.filter((module) => module.type === "quiz").map((module) => ({ id: module.id, title: module.title, order: module.order, revealed: module.revealed, answers: module.answers }))}
                 sets={state.quizSets}
                 live={state.quizLive}
                 config={state.quizConfig}
@@ -3060,6 +3060,7 @@ function ModuleCard(props: {
             >
               편집
             </ProductButton>
+            {props.featureOn ? <ProductLink variant="ghost" href={`/console/events/${encodeURIComponent(props.eventId)}/live#style=${encodeURIComponent(module.id)}`}>화면 꾸미기</ProductLink> : null}
             {lockReason ? <span className={styles.lockHint} id={`module-lock-${module.id}`}>{lockReason}</span> : null}
           </div>
         </div>

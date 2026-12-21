@@ -437,7 +437,12 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
           consoleFetch("/api/auth/me", { cache: "no-store" }),
           consoleFetch(`/api/events/${encodeURIComponent(eventId)}/bootstrap`, { cache: "no-store" }),
         ]);
-        if (cancelled) return;
+        if (cancelled) {
+          // 다시 읽기로 버린 응답도 본문을 닫는다. 읽지 않은 본문은 연결을 열어 둔 채 남는다.
+          void meRes.body?.cancel().catch(() => undefined);
+          void bootRes.body?.cancel().catch(() => undefined);
+          return;
+        }
         if (meRes.status === 401 || bootRes.status === 401) {
           router.push(
             loginHrefForLocation(window.location.pathname, window.location.search)

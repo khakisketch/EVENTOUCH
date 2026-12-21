@@ -931,7 +931,27 @@ function startQuizLive(ctx, input) {
     ...(set ? { setId: set.id, setTitle: set.title } : {}),
     ...(target ? { showOnMain: target.main } : {}) };
   ctx.workspace.quizLive = live;
+  // 보여 줄 화면을 고른 시작이면, 고르지 않은 퀴즈 진행 스크린은 퀴즈 전의 내용(모르면 환영 화면)으로 돌려놓는다.
+  // 그대로 두면 이번 진행과 상관없이 퀴즈 장면을 계속 보이기 때문이다.
+  if (target) {
+    const chosen = new Set(target.screens.map((item) => item.id));
+    for (const screen of list(ctx.workspace.screens)) {
+      if (!screen || typeof screen !== 'object' || screen.deletedAt || screen.revokedAt || chosen.has(screen.id)) continue;
+      if (!screen.content || screen.content.kind !== 'quiz') continue;
+      const before = screen.contentBeforeQuiz && typeof screen.contentBeforeQuiz === 'object' && screen.contentBeforeQuiz.kind !== 'quiz'
+        ? screen.contentBeforeQuiz : { kind: 'welcome' };
+      screen.content = before;
+      delete screen.contentBeforeQuiz;
+      screen.contentAt = ctx.now;
+      screen.revision = (Number.isSafeInteger(screen.revision) ? screen.revision : 0) + 1;
+      screen.updatedAt = ctx.now;
+    }
+    // 대형 화면을 퀴즈에서 뺀 진행은 지난 퀴즈 출력이 남아 있으면 비운다(진행 중 퀴즈를 자동으로 고르기 때문).
+    const shown = ctx.workspace.display;
+    if (target.main === false && shown && shown.type === 'quiz') ctx.workspace.display = idleDisplay(shown);
+  }
   for (const screen of target ? target.screens : []) {
+    if (screen.content && screen.content.kind !== 'quiz') screen.contentBeforeQuiz = screen.content;
     screen.content = { kind: 'quiz' };
     screen.contentAt = ctx.now;
     screen.revision = (Number.isSafeInteger(screen.revision) ? screen.revision : 0) + 1;
@@ -939,6 +959,24 @@ function startQuizLive(ctx, input) {
   }
   showQuizOnScreen(ctx, null);
   return { body: liveBody(live) };
+}
+
+// 진행이 끝나면 이 진행이 차지한 화면을 돌려준다: 대형 화면(quiz 표시)은 idle로(가림은 유지),
+// 진행이 퀴즈로 바꿔 둔 독립 스크린은 바꾸기 전 내용으로(screen.content.set처럼 revision을 올린다).
+// 진행 전부터 퀴즈였던 스크린은 contentBeforeQuiz가 없어 그대로 둔다.
+function releaseQuizScreens(ctx, live) {
+  const shown = ctx.workspace.display;
+  if (live.showOnMain !== false && shown && shown.type === 'quiz') ctx.workspace.display = idleDisplay(shown);
+  for (const screen of list(ctx.workspace.screens)) {
+    if (!screen || typeof screen !== 'object' || !screen.contentBeforeQuiz) continue;
+    if (screen.content && screen.content.kind === 'quiz' && !screen.deletedAt && !screen.revokedAt) {
+      screen.content = screen.contentBeforeQuiz.kind === 'quiz' ? { kind: 'welcome' } : screen.contentBeforeQuiz;
+      screen.contentAt = ctx.now;
+      screen.revision = (Number.isSafeInteger(screen.revision) ? screen.revision : 0) + 1;
+      screen.updatedAt = ctx.now;
+    }
+    delete screen.contentBeforeQuiz;
+  }
 }
 
 function nextQuizLive(ctx, input) {
@@ -970,7 +1008,12 @@ function nextQuizLive(ctx, input) {
   } else if (live.phase === 'REVEAL') {
     refreshQuizQueue(ctx, live);
     if (live.index + 1 < live.moduleIds.length) open(live.index + 1);
-    else { live.phase = 'END'; live.active = false; }
+    else {
+      live.phase = 'END';
+      live.active = false;
+      // 대형 화면을 이 진행이 차지했다면 끝나면서 돌려준다(다음 진행이 이전 문항을 잡지 않게).
+      releaseQuizScreens(ctx, live);
+    }
   } else throw ctx.fail(409, '진행 중인 퀴즈가 없습니다', undefined, 'QUIZ_LIVE_INACTIVE');
   live.updatedAt = ctx.now;
   live.revision += 1;
@@ -987,7 +1030,8 @@ function endQuizLive(ctx, input) {
     if (module && module.status === 'OPEN') module.status = 'CLOSED';
   }
   const display = ctx.workspace.display;
-  if (live.showOnMain !== false && display && display.type === 'quiz' && !display.moduleId) ctx.workspace.display = idleDisplay(display);
+  void display;
+  releaseQuizScreens(ctx, live);
   live.active = false;
   live.phase = 'END';
   live.updatedAt = ctx.now;

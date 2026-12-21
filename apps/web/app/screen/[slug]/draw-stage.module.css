@@ -93,6 +93,19 @@
   border-color: var(--stage-gold-line);
 }
 
+.cinematicBoard [data-live-logo] {
+  flex: none;
+  height: clamp(28px, 3.6vh, 44px);
+  max-width: 24vw;
+  margin-right: auto;
+}
+
+.cinematicBoard [data-live-guide],
+.cinematicBoard [data-live-title] {
+  align-self: center;
+  text-align: center;
+}
+
 .cinematicBoard :global(.display-date) {
   margin: 0;
   color: var(--stage-muted);
@@ -333,6 +346,11 @@
   color: rgb(255 232 164 / 43%);
   text-shadow: 0 4px 18px rgb(232 189 97 / 14%);
 }
+
+.slotWindowName .slotDigit,
+.slotWindowName .slotBlank { font-size: clamp(64px, min(24vh, 12vw), 260px); line-height: 1; }
+
+.slotWindowName .slotDigit[data-wide="true"] { font-size: clamp(44px, min(16vh, 8vw), 180px); }
 
 .slotSweep {
   display: none;
@@ -737,3 +755,10 @@
 @media (max-width: 560px) {
   .identityPending { font-size: clamp(26px, 7vw, 38px); }
 }
+
+/* 화면 꾸미기: 칸 모양(각지게/둥글게). 기본(값 없음)은 위의 원래 모양이다. */
+.cinematicBoard[data-cell-shape="square"] .slotWindow,
+.cinematicBoard[data-cell-shape="square"] .winnerCard { border-radius: 0; }
+
+.cinematicBoard[data-cell-shape="round"] .slotWindow { border-radius: clamp(20px, 2.4vw, 44px); }
+.cinematicBoard[data-cell-shape="round"] .winnerCard { border-radius: clamp(20px, 2vw, 36px); }

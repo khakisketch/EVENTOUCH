@@ -183,7 +183,7 @@ test("AA9: the utility group keeps its commands, appears only for an account tha
   assert.match(workspace, /<ScreenAction action=\{props\.screenAction\} primary \/>[\s\S]{0,700}<\/div>\s*\) : null\}\s*\{props\.statusPending && statusConfirm \? \([\s\S]{0,1600}\) : null\}\s*\{props\.screenControls\}/u, "primary, then the program's own start/end, then its confirmation, then the screen utilities");
   assert.match(workspace, /\{ label: "프로그램 종료", to: "CLOSED" as const \}/u);
   assert.match(workspace, /variant=\{rowAction\.to === "CLOSED" \? "destructive"/u, "ending stays the destructive role");
-  assert.match(row, /\{screenButton && !button\.primary \? screenButton : null\}\s*<ProductLink variant=\{button\.primary \? "primary" : "secondary"\}[^>]*>\{button\.label\}<\/ProductLink>\s*\{screenButton && button\.primary \? screenButton : null\}\s*<\/div>\s*\{screenControls\}/u, "draw rows use the same order, and only one orange per row");
+  assert.match(row, /\{screenButton && !button\.primary \? screenButton : null\}\s*<ProductLink variant=\{button\.primary \? "primary" : "secondary"\}[^>]*>\{button\.label\}<\/ProductLink>\s*\{screenButton && button\.primary \? screenButton : null\}\s*(?:\{event\.key\.startsWith\("stage:"\) \? <ProductLink variant="ghost"[^>]*>화면 꾸미기<\/ProductLink> : null\}\s*)?<\/div>\s*\{screenControls\}/u, "draw rows use the same order, and only one orange per row (화면 꾸미기 stays ghost)");
   assert.match(row, /<ScreenAction action=\{screenAction\} primary=\{!button\.primary\} \/>/u);
 });
 

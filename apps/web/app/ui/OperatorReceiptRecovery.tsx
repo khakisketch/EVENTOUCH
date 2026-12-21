@@ -69,7 +69,7 @@ function label(command: string): string {
     "report.create": "보고서 만들기", "report.update": "보고서 수정", "report.publish": "보고서 공유 기록", "report.successor": "보고서 새 버전",
     "evidence.photo.add": "현장 사진 등록", "evidence.photo.move": "현장 사진 이동", "evidence.photo.remove": "현장 사진 제외",
     "draw.program.run": "추첨 실행", "draw.program.save": "럭키드로우 저장", "team.save": "투표 팀 저장",
-    "draw.spin.start": "추첨 회전 시작", "draw.spin.cancel": "추첨 회전 취소",
+    "draw.spin.start": "추첨 회전 시작", "draw.spin.cancel": "추첨 회전 취소", "draw.reveal.next": "다음 칸 공개", "draw.reveal.all": "모두 공개", "live.style.save": "화면 꾸미기 저장",
     "vote.config.save": "투표 설정 저장", "vote.tally": "투표 집계", "lucky.config.save": "럭키번호 설정 저장", "lucky.config.save-reviewed": "럭키번호 설정 저장",
     "lucky.preassign": "럭키번호 배정", "lucky.preassign-reviewed": "럭키번호 배정", "lucky.preassign-range-reviewed": "럭키번호 배정", "roulette.config.save": "룰렛 설정 저장", "roulette.config.save-reviewed": "룰렛 설정 저장", "reward.assign": "경품 수령자 지정",
     "attendee.page.save": "참가자 페이지 저장", "attendee.page.publish": "참가자 페이지 게시", "attendee.page.publish-reviewed": "참가자 페이지 게시",

@@ -132,7 +132,7 @@ test('draw.spin.start preconditions: on-board draw scene, not masked, running pr
   const { event, moduleId, programId, otherProgramId } = await stageEvent();
   const missing = await world.run('manager', event, 'draw.spin.start', {});
   assert.equal(missing.status, 400);
-  assert.equal(missing.json.error, '추첨 프로그램을 선택하세요');
+  assert.equal(missing.json.error, '럭키드로우 프로그램을 선택하세요');
   assert.equal((await world.run('manager', event, 'draw.spin.start', { programId: 'nope' })).status, 404);
   // Not on the board yet.
   const offBoard = await world.run('manager', event, 'draw.spin.start', { programId });
@@ -164,7 +164,7 @@ test('draw.spin.start preconditions: on-board draw scene, not masked, running pr
   assert.ok(closed.status >= 200 && closed.status < 300, JSON.stringify(closed.json));
   const refused = await world.run('manager', closedEvent.event, 'draw.spin.start', { programId: closedEvent.programId });
   assert.equal(refused.status, 409);
-  assert.equal(refused.json.error, '진행 중인 추첨 프로그램을 선택하세요');
+  assert.equal(refused.json.error, '진행 중인 럭키드로우 프로그램을 선택하세요');
   // Nobody inside: the stage never spins for a draw that cannot stop.
   const empty = await stageEvent({ enter: false });
   assert.equal((await ready(world, empty.event, empty.moduleId, empty.programId)).status, 200);
