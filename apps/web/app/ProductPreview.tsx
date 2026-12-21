@@ -30,7 +30,7 @@ const SHORTCUTS: ReadonlyArray<{ label: string; icon: LandingIconName; needsTick
   { label: "공지사항", icon: "notice" },
   { label: "럭키드로우 번호", icon: "gift", needsTicket: true },
   { label: "룰렛 이벤트", icon: "spark", needsTicket: true },
-  { label: "순위 투표", icon: "vote", needsTicket: true },
+  { label: "팀 투표", icon: "vote", needsTicket: true },
 ];
 
 const STAFF_TOOLS: ReadonlyArray<{ label: string; icon: LandingIconName }> = [

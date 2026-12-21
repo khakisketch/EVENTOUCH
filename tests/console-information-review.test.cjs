@@ -44,7 +44,7 @@ test("reward list keeps connection-only gifts in 확인 필요 with their own pi
 
 test("program draw box points at the quota draw screen and quiz grading names its rule", () => {
   const programs = read("console/events/[id]/programs/ProgramsWorkspace.tsx");
-  assert.match(programs, /쿼터·등급·업체 대상 무대 럭키드로우와 경품 연동은\{" "\}\s*<(?:Link|ProductLink) href=\{props\.closeHref\(`\/console\/events\/\$\{encodeURIComponent\(props\.eventId\)\}\/draws`\)\}>무대 진행<\/(?:Link|ProductLink)>\(럭키드로우\)과 순위 투표 화면에서 관리합니다/u); // Reopened 2026-11-26: the link uses the menu name 럭키드로우·투표.
+  assert.match(programs, /쿼터·등급·업체 대상 무대 럭키드로우와 경품 연동은\{" "\}\s*<(?:Link|ProductLink) href=\{props\.closeHref\(`\/console\/events\/\$\{encodeURIComponent\(props\.eventId\)\}\/draws`\)\}>무대 진행<\/(?:Link|ProductLink)>\(럭키드로우\)과 팀 투표 화면에서 관리합니다/u); // 2026-12-22: 팀 투표. Reopened 2026-11-26: the link uses the menu name 럭키드로우·투표.
   assert.match(programs, /자동 비교는 띄어쓰기와 대소문자, 전각·반각 차이를 무시한 일치 기준입니다/u);
 });
 
@@ -136,10 +136,10 @@ test("participant home offers self-service booth stamping in the ticket tab", ()
   assert.match(staff, /참가자 홈 &gt; 부스 인증에서 카메라로 바로 인증하도록 안내/u);
 });
 
-test("the rank vote is named 순위 투표, apart from the poll module", () => {
+test("the stage team vote is named 팀 투표, apart from the poll module (2026-12-22: 순위는 퀴즈 순위만)", () => {
   const draws = read("console/events/[id]/draws/DrawsWorkspace.tsx");
-  assert.match(draws, /key: "vote", type: "vote"[^}]*name: "순위 투표"/u);
-  assert.match(draws, /<h2 className=\{styles\.stageTitle\}>순위 투표<\/h2>/u);
+  assert.match(draws, /key: "vote", type: "vote"[^}]*name: "팀 투표"/u);
+  assert.match(draws, /<h2 className=\{styles\.stageTitle\}>팀 투표<\/h2>/u);
   assert.match(draws, /unit: "표"/u);
   assert.doesNotMatch(draws, /모바일 투표/u);
 });

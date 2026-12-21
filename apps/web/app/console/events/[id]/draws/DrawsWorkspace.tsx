@@ -2074,7 +2074,7 @@ export default function DrawsWorkspace({ eventId, focus = "draw" }: { eventId: s
               pill: step.pill, next: step.next, empty: false,
             };
           }),
-          { key: "vote", type: "vote", dot: state.voteConfig.status === "OPEN" ? "live" : "done", name: "순위 투표", line: `팀 ${state.teams.length} · 참가자당 ${state.voteConfig.pickCount}명 선택`, count: state.voteTotal, unit: "표", meter: null, pill: votePill, next: voteNext, empty: state.pollEnabled && state.teams.length === 0 },
+          { key: "vote", type: "vote", dot: state.voteConfig.status === "OPEN" ? "live" : "done", name: "팀 투표", line: `팀 ${state.teams.length} · 참가자당 ${state.voteConfig.pickCount}명 선택`, count: state.voteTotal, unit: "표", meter: null, pill: votePill, next: voteNext, empty: state.pollEnabled && state.teams.length === 0 },
           { key: "roulette", type: "roulette", dot: state.rouletteConfig.status === "OPEN" ? "live" : state.rouletteConfig.status === "DRAFT" ? "prep" : "done", name: "모바일 룰렛", line: `경품 ${savedPrizeCount}종 · ${state.rouletteConfig.status === "OPEN" ? "공개 중" : state.rouletteConfig.status === "DRAFT" ? "비공개" : "마감"}`, count: state.rouletteSpun, unit: "회 참여", meter: null, pill: roulettePill, next: rouletteNext, empty: state.drawEnabled && savedPrizeCount === 0 },
           { key: "lucky", type: "lucky", dot: selectedLucky.eligible.length > 0 && missingLuckyCount === 0 ? "done" : "prep", name: "럭키번호", line: `사전 배정 · 승인 참가자 ${selectedLucky.eligible.length}명 · 번호 ${state.luckyIssued}명`, count: state.luckyIssued, unit: "명", meter: selectedLucky.eligible.length ? Math.round((state.luckyIssued / selectedLucky.eligible.length) * 100) : 0, pill: luckyPill, next: luckyNext, empty: state.drawEnabled && state.luckyIssued === 0 },
         ];
@@ -2111,7 +2111,7 @@ export default function DrawsWorkspace({ eventId, focus = "draw" }: { eventId: s
           sceneLabel = `전광판 미리보기: ${program.name}${last ? ` · 최근 당첨 ${last.name}` : " · 아직 결과 없음"}`;
         } else if (kind === "vote") {
           scene = { kind: "vote", teams: state.teams.map((team) => team.name), pickCount: state.voteConfig.pickCount };
-          sceneLabel = "참가자 폰 미리보기: 순위 투표";
+          sceneLabel = "참가자 폰 미리보기: 팀 투표";
         } else if (kind === "roulette") {
           scene = { kind: "roulette", prizes: prizeRows.map(({ prize, left }) => ({ label: `${prize.label || "경품"}${prize.noReward ? " · 지급 없음" : ""}`, left: left === null ? "무제한" : `${left} 남음` })) };
           sceneLabel = "참가자 폰 미리보기: 모바일 룰렛";
@@ -2309,7 +2309,7 @@ export default function DrawsWorkspace({ eventId, focus = "draw" }: { eventId: s
               <div className={styles.stageInfo}>
                 <div className={styles.stageMain}>
                   <StatusPill tone={state.voteConfig.status === "OPEN" ? "live" : votePill.tone} dot className={styles.stageStatus}>{state.voteConfig.status === "OPEN" ? "투표 받는 중" : votePill.label}</StatusPill>
-                  <h2 className={styles.stageTitle}>순위 투표</h2>
+                  <h2 className={styles.stageTitle}>팀 투표</h2>
                   <p className={styles.stageMeta}>팀 {state.teams.length} · 참가자당 {state.voteConfig.pickCount}명 선택 · 참가자 결과 {state.voteConfig.resultsPublished ? "공개" : "비공개"}</p>
                   <div className={styles.stageBig}><b>{state.voteTotal}</b><span>표 접수</span></div>
                 </div>

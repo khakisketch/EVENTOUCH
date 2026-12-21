@@ -117,7 +117,7 @@ export const ACTIVITY_LABELS: Record<string, string> = {
   "roulette.spin": "룰렛 돌리기",
   "roulette.config.save": "룰렛 설정 저장",
   "roulette.config.save-reviewed": "룰렛 설정 저장",
-  "vote.ranked": "순위 투표 참여",
+  "vote.ranked": "팀 투표 참여",
   "vote.config.save": "투표 설정 저장",
   "vote.tally": "투표 집계 확인",
   "team.save": "투표 팀 저장",

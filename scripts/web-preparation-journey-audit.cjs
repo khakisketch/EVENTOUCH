@@ -162,7 +162,7 @@ async function main() {
           && await menu.getByRole('button').count() === 3
           && await publicPage.getByRole('button', { name: /^모바일 티켓/ }).isVisible()
           && await menu.getByRole('button', { name: /^공지사항/ }).isVisible());
-        for (const label of ['럭키드로우 번호', '룰렛 이벤트', '순위 투표', '부스 인증']) {
+        for (const label of ['럭키드로우 번호', '룰렛 이벤트', '팀 투표', '부스 인증']) {
           check(`${width} anonymous default home hides disabled ${label}`,
             await menu.getByRole('button', { name: label, exact: true }).count() === 0);
         }

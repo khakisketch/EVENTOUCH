@@ -145,7 +145,7 @@ test('attendee menu names include the visible ticket prerequisite', () => {
   const program = document.querySelector('nav[aria-label="참가 메뉴"] a[data-home-tile="program"]');
   assert.equal(program.getAttribute('href'), '/event/demo/program?from=home', 'the 프로그램 tile opens the timetable and the program list');
   assert.ok(program.textContent.startsWith('프로그램'), 'and is named the way the tile reads');
-  assert.ok(!labels.some(label => /럭키드로우|룰렛|순위 투표|부스 인증/.test(label)), 'no per-game tile on the home');
+  assert.ok(!labels.some(label => /럭키드로우|룰렛|팀 투표|순위 투표|부스 인증/.test(label)), 'no per-game tile on the home');
   const rows = [...document.querySelectorAll('nav[aria-label="추가 메뉴"] button, nav[aria-label="추가 메뉴"] a')].map(row => row.textContent.replace(/\s+/g, ' ').trim());
   assert.ok(rows.some(row => /^퀴즈\(주관식\).*티켓 필요/.test(row)), 'a ticket-only extra menu names the prerequisite itself');
   assert.ok(!rows.some(row => row.startsWith('참여 프로그램 모두 보기')), 'no hub row under the tiles');

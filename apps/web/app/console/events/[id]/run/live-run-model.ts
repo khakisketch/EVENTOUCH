@@ -1,9 +1,11 @@
 // 라이브 진행의 순수 모델: 오늘 순서(항목)와 「다음」 한 번이 하는 일. 서버·화면을 부르지 않는다.
 // 항목 키는 server/live-run.js와 같다: quizSet:<id> · quizAll · draw:<id> · poll:<id> · notice:<id> · scene:<id>
-// · pick:<간단 추첨 id> · qa:<id> · survey:<id>.
+// · pick:<간단 추첨 id> · qa:<id> · survey:<id> · quizRank(퀴즈 순위 공개, 퀴즈가 있으면 순서 맨 끝).
 // 「다음」은 기존 명령(quiz.live.*, draw.program.run, draw.reveal.next, display.set)만 부르고, 이 파일은 무엇을 부를지 고른다.
 
-export type RunKind = "quiz" | "draw" | "poll" | "notice" | "scene" | "pick" | "qa" | "survey";
+export type RunKind = "quiz" | "draw" | "poll" | "notice" | "scene" | "pick" | "qa" | "survey" | "rank";
+/** 퀴즈 순위 공개 항목 키(행사 전체 퀴즈의 정답 수 순위 하나). */
+export const QUIZ_RANK_KEY = "quizRank";
 /** 간단 추첨(응모형·입장자)·Q&A·만족도: 「다음」이 기존 module.status · draw.run · draw.publish · display.set으로 한 단계씩 진행한다. */
 export type RunModule = {
   id: string; type: "draw" | "qa" | "survey"; title: string; status: string; published: boolean;
@@ -29,7 +31,9 @@ export type RunSource = {
   /** 퀴즈 문항(revealed = 정답을 이미 공개). */
   quizzes: Array<{ id: string; revealed: boolean }>;
   drawPrograms: Array<{ id: string; name: string; quota: number; winners: number; status: string; revision: number; reveal: { outcomeId: string; by: "name" | "number"; revealed: number; values: string[] } | null }>;
-  polls: Array<{ id: string; title: string; /** 순위 투표: 「다음」이 순위 결과를 보여 준다. */ ranking?: boolean }>;
+  polls: Array<{ id: string; title: string; /** 득표순 보기 투표: 「다음」이 득표순 결과를 보여 준다. */ ranking?: boolean }>;
+  /** 서버 퀴즈 순위(server/quiz-score.js)에 줄 선 사람 수. 0이면 아직 띄울 순위가 없다. */
+  quizRankCount?: number;
   /** 행사 로고 파일 id(장면 미리보기용). 없으면 빈 문자열. */
   logoFileId?: string;
   /** 행사장 이름(장면 미리보기용). */
@@ -107,7 +111,7 @@ export function candidateItems(source: RunSource): RunItem[] {
       items.push({ key: `draw:${program.id}`, kind: "draw", title: program.name, detail: `럭키드로우 ${program.winners}/${program.quota}명` });
     }
   }
-  if (on.has("poll")) for (const poll of source.polls) items.push({ key: `poll:${poll.id}`, kind: "poll", title: poll.title || "이름 없는 투표", detail: poll.ranking ? "순위 결과 보이기" : "투표 결과 보이기" });
+  if (on.has("poll")) for (const poll of source.polls) items.push({ key: `poll:${poll.id}`, kind: "poll", title: poll.title || "이름 없는 투표", detail: poll.ranking ? "득표순 결과 보이기" : "투표 결과 보이기" });
   for (const module of source.modules ?? []) {
     if (!on.has(module.type)) continue;
     if (module.type === "draw") items.push({ key: `pick:${module.id}`, kind: "pick", title: module.title || "이름 없는 추첨", detail: module.entry ? `응모 추첨 · 응모 ${module.entries}명` : "입장자 추첨" });
@@ -116,6 +120,11 @@ export function candidateItems(source: RunSource): RunItem[] {
   }
   for (const notice of source.notices) if (notice.published) items.push({ key: `notice:${notice.id}`, kind: "notice", title: notice.title || "제목 없는 공지", detail: "공지 보이기" });
   for (const scene of source.scenes ?? []) items.push({ key: `scene:${scene.id}`, kind: "scene", title: scene.title || "제목 없는 장면", detail: "전광판 장면 보이기" });
+  // 퀴즈가 있으면 마지막에 퀴즈 순위 공개(owner 2026-12-22: 퀴즈를 많이 맞힌 사람이 1순위).
+  if (on.has("quiz") && source.quizzes.length) {
+    const count = source.quizRankCount ?? 0;
+    items.push({ key: QUIZ_RANK_KEY, kind: "rank", title: "퀴즈 순위 공개", detail: count ? `정답 수 순위 · ${count}명` : "정답 수 순위 · 아직 응답 없음" });
+  }
   return items;
 }
 
@@ -125,7 +134,9 @@ export function orderedItems(source: RunSource): RunItem[] {
   const byKey = new Map(all.map((item) => [item.key, item]));
   const first = source.liveRun.order.flatMap((key) => (byKey.has(key) ? [byKey.get(key)!] : []));
   const seen = new Set(first.map((item) => item.key));
-  return [...first, ...all.filter((item) => !seen.has(item.key))];
+  const added = all.filter((item) => !seen.has(item.key));
+  // 운영자가 옮기지 않은 퀴즈 순위 공개는 새 항목이 생겨도 맨 끝에 둔다.
+  return [...first, ...added.filter((item) => item.kind !== "rank"), ...added.filter((item) => item.kind === "rank")];
 }
 
 /** 진행 중인 퀴즈가 어느 항목인지(다른 곳에서 시작했어도 같은 항목이면 이어받는다). */
@@ -203,11 +214,17 @@ export function planNext(source: RunSource): RunPlan {
     return { label: program.winners === 0 ? "추첨하기" : "한 명 더 추첨", act: { t: "drawRun", programId: program.id, revision: program.revision, ...closedOpen(source, source.drawModuleOf?.[program.id]), ...(program.status === "DRAFT" ? { openProgram: true } : {}) }, itemKey: key, ...(hint ? { hint } : {}) };
   }
   if (item.kind === "pick" || item.kind === "qa" || item.kind === "survey") return modulePlan(source, item.key);
+  if (item.kind === "rank") {
+    const shown = source.display.type === "quizrank" && !source.displaySnapshot.hidden;
+    if (shown) return { label: "다음 순서로", act: { t: "finish" }, itemKey: key };
+    if (!(source.quizRankCount ?? 0)) return { label: "다음 순서로", act: { t: "finish" }, itemKey: key, hint: "아직 퀴즈 순위가 없습니다. 정답이 있는 퀴즈에 응답이 모이면 띄울 수 있습니다." };
+    return { label: "퀴즈 순위 띄우기", act: { t: "show", display: { type: "quizrank" } }, itemKey: key };
+  }
   if (item.kind === "poll") {
     const id = key.slice("poll:".length);
     const shown = source.display.type === "poll" && source.display.moduleId === id;
     return shown ? { label: "다음 순서로", act: { t: "finish" }, itemKey: key }
-      : { label: source.polls.find((poll) => poll.id === id)?.ranking ? "순위 결과 보이기" : (source.closedModules ?? []).includes(id) ? "투표 띄우기" : "투표 결과 보이기", act: { t: "show", display: { type: "poll", moduleId: id }, ...closedOpen(source, id) }, itemKey: key };
+      : { label: source.polls.find((poll) => poll.id === id)?.ranking ? "득표순 결과 보이기" : (source.closedModules ?? []).includes(id) ? "투표 띄우기" : "투표 결과 보이기", act: { t: "show", display: { type: "poll", moduleId: id }, ...closedOpen(source, id) }, itemKey: key };
   }
   if (item.kind === "scene") {
     const id = key.slice("scene:".length);
@@ -332,6 +349,7 @@ export function parseRunSource(bootstrap: Record<string, unknown>, eventId: stri
     features: parsed.features,
     quizSets: parseQuizSets(workspace.quizSets),
     quizzes: modules.filter((item) => item.type === "quiz" && text(item.id)).map((item) => ({ id: text(item.id), revealed: item.revealed === true })),
+    quizRankCount: Array.isArray(record(workspace.quizRanking)?.rows) ? (record(workspace.quizRanking)?.rows as unknown[]).length : 0,
     drawPrograms: parsed.drawPrograms,
     polls: modules.filter((item) => item.type === "poll" && text(item.id)).map((item) => ({ id: text(item.id), title: text(item.title), ranking: item.pollStyle === "ranking" })),
     sceneRaw: workspace.screenScenes,

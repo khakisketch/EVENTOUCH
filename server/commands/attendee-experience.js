@@ -1486,7 +1486,7 @@ async function saveLiveStyle(ctx, input) {
 // 라이브 진행: 순서·지금 항목·끝난 항목만 저장한다. 실제 진행(퀴즈·추첨·화면)은 기존 명령이 맡는다.
 // 보낸 칸(order/current/done)만 바꾸고, 키는 이 행사에 있는 항목만 받는다. expectedRevision이 다르면 거절한다.
 function liveRunKeyExists(ctx, key) {
-  if (key === 'quizAll') return list(ctx.workspace.modules).some((item) => item && item.type === 'quiz');
+  if (key === 'quizAll' || key === 'quizRank') return list(ctx.workspace.modules).some((item) => item && item.type === 'quiz');
   const at = key.indexOf(':');
   const kind = key.slice(0, at);
   const id = key.slice(at + 1);

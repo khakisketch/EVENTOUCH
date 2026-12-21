@@ -47,10 +47,10 @@ const source = (extra = {}) => ({
   ...extra,
 });
 
-test('live run: a ranking poll says 순위 결과 보이기, a scene shows then moves on, scenes join 오늘 순서', () => {
+test('live run: a ranking poll says 득표순 결과 보이기, a scene shows then moves on, scenes join 오늘 순서', () => {
   const keys = runModel.orderedItems(source()).map((item) => item.key);
   assert.deepEqual(keys, ['poll:m1', 'poll:m2', 'scene:s1']);
-  assert.equal(runModel.planNext(source()).label, '순위 결과 보이기');
+  assert.equal(runModel.planNext(source()).label, '득표순 결과 보이기');
   const plain = runModel.planNext(source({ liveRun: { revision: 1, order: [], current: 'poll:m2', done: ['poll:m1'] } }));
   assert.equal(plain.label, '투표 결과 보이기');
   const afterRanking = runModel.planNext(source({ display: { type: 'poll', moduleId: 'm1', noticeId: '' } }));

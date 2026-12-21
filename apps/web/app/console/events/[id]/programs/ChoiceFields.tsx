@@ -18,7 +18,7 @@ export function PollStyleField({ value, onChange }: { value: PollStyle; onChange
     <ConsoleChoiceGroup id="program-poll-style" label="투표 방식" value={value} onChange={(next) => onChange(next as PollStyle)}
       options={[
         { value: "bar", label: "일반 투표", description: "항목마다 득표 수를 막대로 보여 줍니다." },
-        { value: "ranking", label: "순위 투표", description: "마음에 드는 팀 하나를 고르게 하고, 득표 순으로 1~3위 시상대와 순위표로 보여 줍니다." },
+        { value: "ranking", label: "득표순 보기", description: "마음에 드는 팀 하나를 고르게 하고, 득표가 많은 순으로 시상대와 목록에 보여 줍니다." },
       ]} />
   );
 }

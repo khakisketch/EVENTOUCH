@@ -86,7 +86,7 @@ test('old #hash moves keep the query string, before any fragment of the target',
 test('the close flow can close both the stage and the rank vote, under the new menu names', () => {
   const flow = read('events/[id]/reports/EventCloseFlow.tsx');
   assert.match(flow, /\/draws`\)\}>무대 진행에서 닫기</u);
-  assert.match(flow, /\/draws\/vote`\)\}>순위 투표에서 닫기</u);
+  assert.match(flow, /\/draws\/vote`\)\}>팀 투표에서 닫기</u);
   assert.doesNotMatch(flow, /럭키드로우·투표에서 닫기/u);
 });
 

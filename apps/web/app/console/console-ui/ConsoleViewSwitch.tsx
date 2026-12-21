@@ -142,7 +142,7 @@ export function LuckyDrawViewSwitch({ eventId, current, inert }: { eventId: stri
 export function PollViewSwitch({ eventId, current, inert }: { eventId: string; current: "programsPoll" | "drawsVote"; inert?: boolean }) {
   return (
     <ConsoleViewSwitch eventId={eventId} current={current} ariaLabel="투표/설문 화면" inert={inert}
-      items={[{ pageId: "programsPoll", label: "투표 목록" }, { pageId: "drawsVote", label: "순위 투표" }]} />
+      items={[{ pageId: "programsPoll", label: "투표 목록" }, { pageId: "drawsVote", label: "팀 투표" }]} />
   );
 }
 
