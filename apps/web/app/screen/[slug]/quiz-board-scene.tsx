@@ -1,11 +1,16 @@
 import type React from "react";
 import stageStyles from "./board-stage.module.css";
 import type { QuizLiveView, QuizPhase } from "./quiz-board-keys";
+import { QuizOptionGrid } from "./board-engage";
 
 // Live quiz scenes for the venue board. Everything here reads the public
 // projection only: a question never carries its answer before REVEAL.
 
-type QuizModuleView = { id: string; type: string; title: string; answer: string; answers: string[]; revealed: boolean; responseCount: number };
+type QuizModuleView = {
+  id: string; type: string; title: string; answer: string; answers: string[]; revealed: boolean; responseCount: number;
+  /** 객관식이면 "choice": 보기는 options, 정답 공개 뒤에만 보기별 응답 수(counts). */
+  quizKind?: string; options?: string[]; counts?: number[];
+};
 type QuizSceneData = {
   modules: QuizModuleView[];
   logo: string;
@@ -101,9 +106,13 @@ export function quizLiveSelected(
     body: (
       <div className={`${stageStyles.quizSlot} ${stageStyles.quizScene}`} style={style} data-quiz-scene={revealed ? "reveal" : closed ? "closed" : "question"}>
         <p className={stageStyles.quizSlotLabel} data-quiz-slot="label">{revealed ? "정답" : `${module.responseCount}명 응답`}</p>
-        <p className={stageStyles.quizSlotValue} data-quiz-slot="value" data-answer={revealed && answers.join(" · ").length > 48 ? "l" : "s"}>
-          {revealed ? answers.join(" · ") : closed ? "정답 공개 전입니다" : "휴대폰으로 답변하세요"}
-        </p>
+        {module.quizKind === "choice" ? (
+          <QuizOptionGrid options={module.options ?? []} answers={revealed ? answers : null} counts={revealed ? module.counts : undefined} />
+        ) : (
+          <p className={stageStyles.quizSlotValue} data-quiz-slot="value" data-answer={revealed && answers.join(" · ").length > 48 ? "l" : "s"}>
+            {revealed ? answers.join(" · ") : closed ? "정답 공개 전입니다" : "휴대폰으로 답변하세요"}
+          </p>
+        )}
         {note}
       </div>
     ),

@@ -33,7 +33,7 @@ test('the page has exactly one primary button, reads the clicker keys and sends 
   assert.match(page, /useAdvanceKeys\(/);
   assert.match(page, /from "\.\.\/programs\/use-advance-keys"/);
   const sent = new Set([...page.matchAll(/send\("([a-z.]+)"/g)].map((match) => match[1]));
-  assert.deepEqual([...sent].sort(), ['display.set', 'draw.program.run', 'draw.reveal.next', 'live.run.save', 'quiz.live.next', 'quiz.live.start']);
+  assert.deepEqual([...sent].sort(), ['display.set', 'draw.program.run', 'draw.reveal.next', 'live.run.save', 'module.status', 'quiz.live.next', 'quiz.live.start']); // 2026-12-21 owner: 닫힌 무대·투표는 「다음」이 module.status로 먼저 연다
   assert.match(page, /showOnScreen: true/);
   assert.match(page, /다른 곳에서 바뀌어 최신 상태로 다시 불러왔습니다/);
 });

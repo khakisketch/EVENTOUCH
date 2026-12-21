@@ -35,6 +35,8 @@ import { PROGRAMS_TABS, PROGRAMS_WORK_TABS } from "../../../console-ui/console-w
 import usePhoneViewport from "../../../console-ui/use-phone-viewport";
 import ProgramTypeIcon from "./ProgramIcons";
 import ProgramKindGuide from "./ProgramKindGuide";
+import { PollStyleField, QuizChoiceFields, QuizKindField, type PollStyle, type QuizKind } from "./ChoiceFields";
+import { CHOICE_MIN, choiceIssue } from "../../../../../lib/quiz-choice";
 import ReviewDrawer, { questionNeedsReview, quizUngradedCount, REVIEW_TAB_ID, type ReviewTab } from "./ReviewDrawer";
 import CountTabs from "../../../console-ui/CountTabs";
 import ConsoleEmptyState from "../../../console-ui/ConsoleEmptyState";
@@ -49,6 +51,7 @@ import { EventStepper, LifecycleMeter, eventPillTone } from "./EventLifecycle";
 import QuizLivePanel, { parseQuizConfig, parseQuizLive, parseQuizSets, type QuizConfig, type QuizLiveState, type QuizSet } from "./QuizLivePanel";
 import { gradeQuizAnswer, quizAnswerList } from "../../../../../lib/quiz-answer";
 import { type GradePayload, type GradeResult } from "./QuizGrading";
+import { rankRows } from "../../../../../lib/poll-ranking";
 import QuizRanking, { parseQuizRanking, type QuizRankingData } from "./QuizRanking";
 import { useEventCloseHandoff } from "../../../use-event-close-handoff";
 import { readCloseSnapshot, type CloseSnapshot } from "../../../console-event-close";
@@ -95,6 +98,10 @@ export type Module = {
   options: string[];
   /** Poll only: tally stays hidden from phones and the board until close. */
   resultsAfterClose: boolean;
+  /** Poll only: "ranking" shows the vote as a podium of 1st to 3rd. */
+  pollStyle: PollStyle;
+  /** Quiz only: "choice" = 객관식 (options are the choices, answer is one of them). */
+  quizKind: QuizKind;
   answer: string;
   /** Quiz only: every accepted answer (the server keeps `answer` as the first one). */
   answers: string[];
@@ -180,6 +187,10 @@ type ModuleDraft = {
   title: string;
   optionsText: string;
   resultsAfterClose: boolean;
+  pollStyle: PollStyle;
+  quizKind: QuizKind;
+  choiceOptions: string[];
+  correctIndex: number;
   answers: string[];
   questionsText: string;
 };
@@ -190,6 +201,10 @@ const EMPTY_DRAFT: ModuleDraft = {
   title: "",
   optionsText: "",
   resultsAfterClose: false,
+  pollStyle: "bar",
+  quizKind: "text",
+  choiceOptions: ["", ""],
+  correctIndex: 0,
   answers: [""],
   questionsText: "",
 };
@@ -373,6 +388,8 @@ function parseModule(value: unknown): Module | null {
     revealed: item.revealed === true,
     options: stringList(item.options),
     resultsAfterClose: item.resultsAfterClose === true,
+    pollStyle: item.pollStyle === "ranking" ? "ranking" : "bar",
+    quizKind: item.quizKind === "choice" ? "choice" : "text",
     answer: text(item.answer),
     answers: stringList(item.answers),
     order: Number.isSafeInteger(item.order) ? Number(item.order) : 0,
@@ -827,6 +844,10 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
       title: module.title === "제목 없는 프로그램" ? "" : module.title,
       optionsText: module.options.join("\n"),
       resultsAfterClose: module.resultsAfterClose,
+      pollStyle: module.pollStyle,
+      quizKind: module.quizKind,
+      choiceOptions: module.quizKind === "choice" && module.options.length >= CHOICE_MIN ? module.options : ["", ""],
+      correctIndex: module.quizKind === "choice" ? Math.max(0, module.options.indexOf(module.answer)) : 0,
       answers: quizAnswerList(module).length ? quizAnswerList(module) : [""],
       questionsText: module.questions.join("\n"),
     };
@@ -1418,8 +1439,19 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
     if (draft.type === "poll") {
       payload.options = draft.optionsText.split(/\r?\n/);
       payload.resultsAfterClose = draft.resultsAfterClose;
+      payload.pollStyle = draft.pollStyle;
     }
-    if (draft.type === "quiz") payload.answers = draft.answers.map((answer) => answer.trim()).filter(Boolean);
+    if (draft.type === "quiz" && draft.quizKind === "choice") {
+      // 객관식: 보기와 정답 보기. 서버가 보기 2~6개와 정답이 그 안에 있는지 다시 확인한다.
+      const issue = choiceIssue(draft.choiceOptions, draft.correctIndex);
+      if (issue) { setDialogFieldError({ field: "options", message: issue }); return; }
+      payload.quizKind = "choice";
+      payload.options = draft.choiceOptions.map((option) => option.trim()).filter(Boolean);
+      payload.answer = draft.choiceOptions[draft.correctIndex].trim();
+    } else if (draft.type === "quiz") {
+      payload.quizKind = "text";
+      payload.answers = draft.answers.map((answer) => answer.trim()).filter(Boolean);
+    }
     if (draft.type === "survey") payload.questions = draft.questionsText.split(/\r?\n/);
     await submitModuleSave({ eventId, payload, commandId: "", wasCreate });
   }
@@ -3095,11 +3127,15 @@ function ResultSummary(props: {
       {module.type === "poll" ? (
         <ul className={styles.resultBars}>
           {module.options.length ? (
-            module.options.map((option) => {
+            (module.pollStyle === "ranking"
+              ? rankRows(module.options, module.options.map((option) => props.moduleResponses.filter((response) => response.answer === option).length))
+                .map((row) => ({ option: row.name, label: `${row.rank}위 ${row.name}` }))
+              : module.options.map((option) => ({ option, label: option }))
+            ).map(({ option, label }) => {
               const count = props.moduleResponses.filter((response) => response.answer === option).length;
               return (
                 <li key={option}>
-                  <span>{option}</span>
+                  <span>{label}</span>
                   <span className={styles.resultBar} aria-hidden="true"><i style={{ width: `${total ? Math.round((count / total) * 100) : 0}%` }} /></span>
                   <span>{count}건</span>
                 </li>
@@ -3670,7 +3706,8 @@ function ModuleDialog(props: {
         </div>
         {draft.type === "poll" ? (
           <div>
-            <label htmlFor="program-options">투표 선택지 · 한 줄에 하나씩, 두 개 이상</label>
+            <PollStyleField value={draft.pollStyle} onChange={(pollStyle) => onChange({ ...draft, pollStyle })} />
+            <label htmlFor="program-options">{draft.pollStyle === "ranking" ? "팀·작품 이름 · 한 줄에 하나씩, 두 개 이상" : "투표 선택지 · 한 줄에 하나씩, 두 개 이상"}</label>
             <textarea data-resize-none="true"
               id="program-options"
               rows={4}
@@ -3690,7 +3727,12 @@ function ModuleDialog(props: {
             </div>
           </div>
         ) : null}
-        {draft.type === "quiz" ? (
+        {draft.type === "quiz" ? <QuizKindField value={draft.quizKind} onChange={(quizKind) => onChange({ ...draft, quizKind })} /> : null}
+        {draft.type === "quiz" && draft.quizKind === "choice" ? (
+          <QuizChoiceFields options={draft.choiceOptions} correctIndex={draft.correctIndex} error={fieldMessage("options")}
+            onChange={(next) => onChange({ ...draft, choiceOptions: next.options, correctIndex: next.correctIndex })} />
+        ) : null}
+        {draft.type === "quiz" && draft.quizKind === "text" ? (
           <div>
             <label htmlFor="program-answer-0">허용 정답 · 여러 개를 등록할 수 있습니다</label>
             {draft.answers.map((answer, index) => (

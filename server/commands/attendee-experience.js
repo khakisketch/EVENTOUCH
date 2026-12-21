@@ -1494,6 +1494,7 @@ function liveRunKeyExists(ctx, key) {
   if (kind === 'draw') return list(ctx.workspace.drawPrograms).some((item) => item && item.id === id);
   if (kind === 'poll') return list(ctx.workspace.modules).some((item) => item && item.id === id && item.type === 'poll');
   if (kind === 'notice') return list(ctx.workspace.notices).some((item) => item && item.id === id);
+  if (kind === 'scene') return list(ctx.workspace.screenScenes).some((item) => item && item.id === id);
   return false;
 }
 

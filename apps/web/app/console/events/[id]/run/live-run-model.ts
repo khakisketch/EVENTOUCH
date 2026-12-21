@@ -1,8 +1,8 @@
 // 라이브 진행의 순수 모델: 오늘 순서(항목)와 「다음」 한 번이 하는 일. 서버·화면을 부르지 않는다.
-// 항목 키는 server/live-run.js와 같다: quizSet:<id> · quizAll · draw:<id> · poll:<id> · notice:<id>.
+// 항목 키는 server/live-run.js와 같다: quizSet:<id> · quizAll · draw:<id> · poll:<id> · notice:<id> · scene:<id>.
 // 「다음」은 기존 명령(quiz.live.*, draw.program.run, draw.reveal.next, display.set)만 부르고, 이 파일은 무엇을 부를지 고른다.
 
-export type RunKind = "quiz" | "draw" | "poll" | "notice";
+export type RunKind = "quiz" | "draw" | "poll" | "notice" | "scene";
 export type RunItem = { key: string; kind: RunKind; title: string; detail: string };
 export type RunState = "done" | "current" | "ready";
 
@@ -16,7 +16,15 @@ export type RunSource = {
   /** 퀴즈 문항(revealed = 정답을 이미 공개). */
   quizzes: Array<{ id: string; revealed: boolean }>;
   drawPrograms: Array<{ id: string; name: string; quota: number; winners: number; status: string; revision: number; reveal: { outcomeId: string; by: "name" | "number"; revealed: number; values: string[] } | null }>;
-  polls: Array<{ id: string; title: string }>;
+  polls: Array<{ id: string; title: string; /** 순위 투표: 「다음」이 순위 결과를 보여 준다. */ ranking?: boolean }>;
+  /** 행사 로고 파일 id(장면 미리보기용). 없으면 빈 문자열. */
+  logoFileId?: string;
+  /** 행사장 이름(장면 미리보기용). */
+  venueName?: string;
+  /** 콘솔에서 만든 전광판 장면. */
+  scenes?: Array<{ id: string; title: string }>;
+  /** 장면 만들기 화면이 쓰는 전체 값. */
+  sceneRaw?: unknown;
   /** 아직 열지 않은(참가자에게 공개 전) 럭키드로우 무대·투표 모듈. 「다음」이 먼저 연다. */
   closedModules?: string[];
   /** 럭키드로우 프로그램 → 무대 모듈. */
@@ -24,7 +32,7 @@ export type RunSource = {
   notices: Array<{ id: string; title: string; published: boolean }>;
   display: { type: string; moduleId: string; noticeId: string };
   /** 화면 가리기·다시 보이기가 보내는 「확인한 대형 화면」 모습(서버 normalizeDisplaySnapshot과 같은 칸). */
-  displaySnapshot: { type: string; moduleId: string; noticeId: string; drawId: string; at: string; hidden: boolean };
+  displaySnapshot: { type: string; moduleId: string; noticeId: string; drawId: string; sceneId?: string; at: string; hidden: boolean };
   quizLive: QuizLive | null;
   liveRun: StoredRun;
 };
@@ -82,8 +90,9 @@ export function candidateItems(source: RunSource): RunItem[] {
       items.push({ key: `draw:${program.id}`, kind: "draw", title: program.name, detail: `럭키드로우 ${program.winners}/${program.quota}명` });
     }
   }
-  if (on.has("poll")) for (const poll of source.polls) items.push({ key: `poll:${poll.id}`, kind: "poll", title: poll.title || "이름 없는 투표", detail: "투표 결과 보이기" });
+  if (on.has("poll")) for (const poll of source.polls) items.push({ key: `poll:${poll.id}`, kind: "poll", title: poll.title || "이름 없는 투표", detail: poll.ranking ? "순위 결과 보이기" : "투표 결과 보이기" });
   for (const notice of source.notices) if (notice.published) items.push({ key: `notice:${notice.id}`, kind: "notice", title: notice.title || "제목 없는 공지", detail: "공지 보이기" });
+  for (const scene of source.scenes ?? []) items.push({ key: `scene:${scene.id}`, kind: "scene", title: scene.title || "제목 없는 장면", detail: "전광판 장면 보이기" });
   return items;
 }
 
@@ -168,7 +177,13 @@ export function planNext(source: RunSource): RunPlan {
     const id = key.slice("poll:".length);
     const shown = source.display.type === "poll" && source.display.moduleId === id;
     return shown ? { label: "다음 순서로", act: { t: "finish" }, itemKey: key }
-      : { label: "투표 결과 보이기", act: { t: "show", display: { type: "poll", moduleId: id }, ...closedOpen(source, id) }, itemKey: key };
+      : { label: source.polls.find((poll) => poll.id === id)?.ranking ? "순위 결과 보이기" : "투표 결과 보이기", act: { t: "show", display: { type: "poll", moduleId: id }, ...closedOpen(source, id) }, itemKey: key };
+  }
+  if (item.kind === "scene") {
+    const id = key.slice("scene:".length);
+    const shown = source.display.type === "scene" && source.displaySnapshot.sceneId === id;
+    return shown ? { label: "다음 순서로", act: { t: "finish" }, itemKey: key }
+      : { label: "장면 보이기", act: { t: "show", display: { type: "scene", sceneId: id } }, itemKey: key };
   }
   const id = key.slice("notice:".length);
   const shown = source.display.type === "notice" && source.display.noticeId === id;
@@ -237,7 +252,14 @@ export function parseRunSource(bootstrap: Record<string, unknown>, eventId: stri
     quizSets: parseQuizSets(workspace.quizSets),
     quizzes: modules.filter((item) => item.type === "quiz" && text(item.id)).map((item) => ({ id: text(item.id), revealed: item.revealed === true })),
     drawPrograms: parsed.drawPrograms,
-    polls: modules.filter((item) => item.type === "poll" && text(item.id)).map((item) => ({ id: text(item.id), title: text(item.title) })),
+    polls: modules.filter((item) => item.type === "poll" && text(item.id)).map((item) => ({ id: text(item.id), title: text(item.title), ranking: item.pollStyle === "ranking" })),
+    sceneRaw: workspace.screenScenes,
+    logoFileId: text(record(record(workspace.branding)?.logo)?.fileId),
+    venueName: text(record(workspace.venue)?.name),
+    scenes: (Array.isArray(workspace.screenScenes) ? workspace.screenScenes : []).flatMap((entry) => {
+      const item = record(entry);
+      return item && text(item.id) ? [{ id: text(item.id), title: text(item.title) }] : [];
+    }),
     closedModules: modules.filter((item) => (item.type === "draw" || item.type === "poll") && text(item.id) && (item.published !== true || item.status === "DRAFT")).map((item) => text(item.id)),
     drawModuleOf: Object.fromEntries((Array.isArray(workspace.drawPrograms) ? workspace.drawPrograms : []).flatMap((entry) => {
       const item = record(entry);
@@ -248,7 +270,7 @@ export function parseRunSource(bootstrap: Record<string, unknown>, eventId: stri
       return item && text(item.id) ? [{ id: text(item.id), title: text(item.title), published: item.published === true }] : [];
     }),
     display: parsed.display,
-    displaySnapshot: { type: text(display?.type), moduleId: text(display?.moduleId), noticeId: text(display?.noticeId), drawId: text(display?.drawId), at: text(display?.at), hidden: display?.hidden === true },
+    displaySnapshot: { type: text(display?.type), moduleId: text(display?.moduleId), noticeId: text(display?.noticeId), drawId: text(display?.drawId), ...(display?.type === "scene" ? { sceneId: text(display.sceneId) } : {}), at: text(display?.at), hidden: display?.hidden === true },
     quizLive: parseQuizLive(workspace.quizLive),
     liveRun: parseStoredRun(workspace.liveRun),
   };

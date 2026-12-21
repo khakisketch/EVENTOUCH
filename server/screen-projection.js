@@ -59,7 +59,7 @@ const { checkinStats } = require('../apps/web/lib/checkin-stats.cjs');
 const TOKEN_SHAPE = /^[A-Za-z0-9_-]{43}$/;
 const BOARD_KEYS = Object.freeze([
   'notices', 'program', 'modules', 'questions', 'photos', 'display', 'quizLive', 'quizConfig', 'branding',
-  'drawPrograms', 'drawStyle', 'liveStyle', 'luckyDigits', 'venue', 'drawSpin',
+  'drawPrograms', 'drawStyle', 'liveStyle', 'luckyDigits', 'venue', 'drawSpin', 'scenes',
 ]);
 const BOARD_KINDS = new Set(['follow', 'rotation', 'program']);
 // 퀴즈 진행 스크린: 진행 중이면 대형 화면과 같은 퀴즈 장면(board), 아니면 대기 문구(quizWait).

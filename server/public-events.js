@@ -10,6 +10,7 @@ const liveStyleRules = require('./live-style');
 const { publicDrawSpin } = require('./draw-spin');
 const { rouletteSchedule } = require('./roulette-schedule');
 const { quizAnswers, manualOrAuto } = require('./quiz-answer');
+const sceneRules = require('./screen-scenes');
 const { ownQuizScore } = require('./quiz-score');
 
 const PUBLIC_STAGES = new Set(['READY', 'LIVE', 'ENDED']);
@@ -299,6 +300,7 @@ function publicModule(module, responses, attendeeId = null, nowMs = Date.now()) 
   if (Array.isArray(source.options)) projected.options = source.options.filter((option) => typeof option === 'string').map((option) => option.slice(0, 200));
   if (Array.isArray(source.questions)) projected.questions = source.questions.filter((question) => typeof question === 'string').map((question) => question.slice(0, 300));
   if (source.type === 'poll') {
+    if (source.pollStyle === 'ranking') projected.pollStyle = 'ranking';
     // Aggregate only: the poll board needs counts, never who voted. Responses
     // themselves stay out of the public projection.
     const answers = array(responses).filter((response) => response && response.moduleId === source.id);
@@ -315,9 +317,15 @@ function publicModule(module, responses, attendeeId = null, nowMs = Date.now()) 
   }
   if (source.type === 'quiz') {
     projected.revealed = source.revealed === true;
+    // 객관식: 보기(options)는 처음부터 공개이고, 정답은 아래처럼 공개한 뒤에만 싣는다. 보기별 응답 수도 공개한 뒤에만.
+    if (source.quizKind === 'choice') projected.quizKind = 'choice';
     if (projected.revealed) {
       projected.answer = text(source.answer, 1000);
       projected.answers = quizAnswers(source).map((item) => text(item, 200));
+      if (source.quizKind === 'choice') {
+        const given = array(responses).filter((response) => response && response.moduleId === source.id);
+        projected.counts = array(projected.options).map((option) => given.filter((response) => response.answer === option).length);
+      }
     }
     // Aggregate only, like the poll board: the venue screen's problem scene
     // shows how many responses arrived, never who. The answer stays private
@@ -434,15 +442,42 @@ function publicPost(post, own = false) {
   };
 }
 
-function publicDisplay(value, modules) {
+// 대형 화면에 올린 장면 한 개의 공개 모양. 올리지 않은 장면은 어디에도 싣지 않는다.
+function publicScene(scene) {
+  const source = sceneRules.storedScene(scene);
+  if (!source) return null;
+  const image = publicImage(source.image);
+  return {
+    id: source.id,
+    template: source.template,
+    title: source.title,
+    body: source.body,
+    background: source.background,
+    ...(image && image.fileId ? { image } : {}),
+    show: source.show,
+  };
+}
+
+function shownScenes(source, display) {
+  const shown = object(display);
+  if (shown.type !== 'scene' || typeof shown.sceneId !== 'string') return [];
+  const found = array(source.screenScenes).map((item) => publicScene(item)).find((item) => item && item.id === shown.sceneId);
+  return found ? [found] : [];
+}
+
+function publicDisplay(value, modules, scenes = []) {
   // The venue screen is public by nature, so the operator's selection is
   // public too — but only the selection. Internal fields never cross over.
   const source = object(value);
-  const type = ['notice', 'poll', 'draw', 'quiz', 'qa', 'photo'].includes(source.type)
+  const type = ['notice', 'poll', 'draw', 'quiz', 'qa', 'photo', 'scene'].includes(source.type)
     ? source.type
     : 'idle';
   const mask = source.hidden === true ? { hidden: true } : {};
   if (type === 'idle') return { type: 'idle', moduleId: null, ...mask };
+  if (type === 'scene') {
+    const sceneId = text(source.sceneId, 120);
+    return scenes.some((scene) => scene.id === sceneId) ? { type, moduleId: null, noticeId: null, sceneId, ...mask } : { type: 'idle', moduleId: null, ...mask };
+  }
   const moduleId = typeof source.moduleId === 'string' ? source.moduleId.slice(0, 120) : null;
   const drawId = type === 'draw' ? text(source.drawId, 120) : '';
   if (type === 'draw' && !drawId && source.ready === true && modules.some((module) => module.id === moduleId && module.type === 'draw')) {
@@ -650,7 +685,8 @@ function publicWorkspace(value, event, participant = null) {
     const fileId = text(object(object(booth).stampImage).fileId, 160);
     return allowedFeatures.has('stamp') && /^[A-Za-z0-9_-]{1,160}$/.test(fileId) ? { ...projected, stampImage: { fileId } } : projected;
   });
-  const venueDisplay = publicDisplay(allowedFeatures.has('screen') ? source.display : null, modules);
+  const venueScenes = allowedFeatures.has('screen') ? shownScenes(source, source.display) : [];
+  const venueDisplay = publicDisplay(allowedFeatures.has('screen') ? source.display : null, modules, venueScenes);
   const workspace = {
     participants: projectedParticipant ? [projectedParticipant] : [],
     fields: [],
@@ -724,6 +760,7 @@ function publicWorkspace(value, event, participant = null) {
     audit: [],
     ...(allowedFeatures.has('quiz') ? publicQuizLive(source) : {}),
     display: venueDisplay,
+    scenes: venueScenes,
     // The stage spin of the draw the board shows (RT-06): { programId, startedAt } on the server clock,
     // only while that draw scene is on air and not masked; null otherwise. Rules: server/draw-spin.js.
     ...(allowedFeatures.has('draw') ? { drawSpin: publicDrawSpin(source, venueDisplay, nowMs, allowedFeatures) } : {}),
