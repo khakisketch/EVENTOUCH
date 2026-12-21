@@ -3575,3 +3575,30 @@ textarea[data-resize-none] { resize: none; min-height: 96px; max-width: 100%; }
 @media (hover: hover) and (pointer: fine) {
   .desktop-side-nav .console-nav-item { min-height: 40px; padding-block: var(--s1); }
 }
+
+/* 2026-12-21 (owner: 메뉴를 codex 시안 8개로): the rail is 8 flat sections, 행사 설정 after one divider; the event name, 도움말 and
+   참가자 페이지 열기 live in the event top bar, so the rail drops its own copy of 참가자 페이지 열기 on wide screens, and the
+   top bar's collapse button replaces the edge handle. */
+.console-nav-divider {
+  margin: var(--s3) var(--s2);
+  border-top: 1px solid var(--side-line);
+}
+
+.console-menu-divider {
+  margin: var(--s2) 0;
+  border-top: 1px solid var(--line);
+}
+
+@media (min-width: 769px) {
+  .console-shell[data-eventbar="true"] .console-rail-toggle {
+    display: none;
+  }
+
+  .console-shell[data-eventbar="true"] .desktop-side-nav .console-rail-foot > .console-rail-open:first-child {
+    display: none;
+  }
+
+  .console-shell[data-eventbar="true"] .desktop-side-nav .console-rail-foot:not(:has(> .console-rail-open:nth-child(2))) {
+    display: none;
+  }
+}

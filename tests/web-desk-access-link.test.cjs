@@ -95,7 +95,7 @@ test("DESK-03: a STAFF viewer runs the embedded desk only for desks assigned to 
   assert.match(work, /if \(!desk \|\| switching \|\| writeLocked \|\| !operatorViewer\) return;/u);
   assert.match(work, /!operatorViewer \? \(\s*\/\/[^\n]*\n\s*<span \/>\s*\) : \(/u, "one direction line only: the staff hint sentence");
   // v1.2 (2026-12-17): the 현장 관리 tab row (OnsiteViewSwitch and its placeholder, HD5) is gone: the other 현장 screens are menu rows of their own, so the
-  // 체크In/Out 펄스 header draws no tab row for any role and a staff account never sees a tab that leads past its desk.
+  // 입장·퇴장 현황 header draws no tab row for any role and a staff account never sees a tab that leads past its desk.
   assert.doesNotMatch(entry, /OnsiteViewSwitch|titleSwitch=/u, "the desk header has no tab row");
   assert.doesNotMatch(read("apps/web/app/console/console-ui/ConsoleViewSwitch.tsx"), /OnsiteViewSwitch/u);
   assert.match(read("apps/web/app/console/ConsoleShell.tsx"), /const staffViewer = shellData \? shellData\.role === "STAFF" : null;/u);

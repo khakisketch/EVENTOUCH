@@ -980,7 +980,7 @@ export default function EventOverview({ eventId }: { eventId: string }) {
   }
 
   const fieldOperationsLink = (
-    <Link variant={live ? "primary" : "ghost"} href={`${base}/operations`}>체크In/Out 펄스 열기</Link>
+    <Link variant={live ? "primary" : "ghost"} href={`${base}/operations`}>입장·퇴장 현황 열기</Link>
   );
 
   // 준비·진행 중 개요의 「지금 할 일」(V3.3 V17): 한 줄에 업무명, 판단 한 줄, 건수, 이동. 조건·순서·목적지는 위 목록 그대로다.
@@ -1011,7 +1011,7 @@ export default function EventOverview({ eventId }: { eventId: string }) {
         </div>
       ) : undefined}>
       <ConsoleTaskQueue items={queueItems} label="지금 할 일"
-        empty={boardStage ? (live ? "지금 확인할 항목 없음" : "지금 확인할 운영 항목이 없습니다.") : queuePartial ? queuePartialText : "지금 확인할 운영 항목이 없습니다."}
+        empty={boardStage ? "지금 처리할 일이 없습니다." : queuePartial ? queuePartialText : "지금 확인할 운영 항목이 없습니다."}
         variant={boardStage ? "rows" : undefined} notice={boardStage && queuePartial ? queuePartialText : undefined} />
     </ConsoleSection>
   );
@@ -1034,7 +1034,7 @@ export default function EventOverview({ eventId }: { eventId: string }) {
       label: "현장 준비",
       state: !liveBlocked ? "done" : currentStage === "READY" ? "todo" : "optional",
       text: liveBlocked ? "가동 중인 입장 데스크가 없습니다" : `입장 데스크 ${overview.openEntryDeskCount}개 가동`,
-      action: "체크In/Out 펄스 확인",
+      action: "입장·퇴장 현황 확인",
       href: `${base}/operations`,
     },
     {
@@ -1288,6 +1288,75 @@ export default function EventOverview({ eventId }: { eventId: string }) {
     </section>
   ) : null;
 
+  // ---- 행사 홈 (2026-12-21, owner: codex 시안): 누적 입장 큰 카드 + 신청·참가 확정·승인 대기·미입장 4칸, 위에 단계 표시. 모든 단계에서 같다. ----
+  const homeStep = currentStage === "DRAFT" ? 1 : currentStage === "READY" ? 2 : currentStage === "LIVE" ? 3 : finished ? 4 : 0;
+  const homeSteps = ["기획", "준비", "진행", "종료"];
+  const homeStepper = homeStep ? (
+    <ol className={board.homeSteps} aria-label="행사 진행 단계">
+      {homeSteps.map((label, index) => (
+        <li key={label} data-state={index + 1 < homeStep ? "done" : index + 1 === homeStep ? "now" : "next"} aria-current={index + 1 === homeStep ? "step" : undefined}>
+          <span className={board.homeStepNo} aria-hidden="true">{index + 1}</span>{label}
+        </li>
+      ))}
+    </ol>
+  ) : null;
+  const homeAvailable = overview.participantsAvailable && overview.checksAvailable;
+  const homeStat = (label: string, value: number, href: string, attention = false) => (
+    <Link className={board.homeStat} href={href} data-attention={attention ? "true" : undefined}>
+      <span className={board.homeStatLabel}>{label}</span>
+      <strong>{overview.participantsAvailable ? value : "—"}<small>{overview.participantsAvailable ? "명" : ""}</small></strong>
+      {overview.participantsAvailable ? null : <span className="sr-only">확인 불가</span>}
+    </Link>
+  );
+  const homeBoard = (
+    <section className={board.home} aria-labelledby="event-metrics-heading">
+      <h2 id="event-metrics-heading" className="sr-only">입장 현황과 참가자 집계</h2>
+      {homeStepper}
+      <div className={board.homeGrid}>
+        <div className={board.homeEntry}>
+          <p className={board.liveLabel}>누적 입장</p>
+          {homeAvailable ? (
+            <>
+              <p className={board.liveCount}>
+                <strong>{overview.everInApproved}<span>명</span></strong>
+                <span className={board.homeRate}>입장률 {liveEntryRate}%</span>
+              </p>
+              <div className={board.homeTrack} role="progressbar"
+                aria-label={`입장 진행 ${overview.everInApproved}/${overview.approved}명, 참가 확정 대비 ${liveEntryRate}%`}
+                aria-valuemin={0} aria-valuemax={100} aria-valuenow={liveEntryProgress}>
+                <span style={{ width: `${liveEntryProgress}%` }} />
+              </div>
+              <div className={board.homeEntryFoot}>
+                <p className={board.liveLabel}>{overview.approved ? `참가 확정 ${overview.approved}명 중 ${overview.everInApproved}명 입장` : "아직 참가 확정된 참가자가 없습니다."}</p>
+                <Link className={board.homeOpen} href={`${base}/operations`}>입장·퇴장 열기<span aria-hidden="true"> →</span></Link>
+              </div>
+            </>
+          ) : (
+            <>
+              <p className={board.liveCount}><strong className={board.liveUnknown}>확인 불가</strong></p>
+              <div className={board.homeEntryFoot}>
+                <p className={board.liveLabel}>집계를 표시할 수 없습니다. 새로고침해도 계속되면 조직 관리자에게 문의하세요.</p>
+                <Link className={board.homeOpen} href={`${base}/operations`}>입장·퇴장 열기<span aria-hidden="true"> →</span></Link>
+              </div>
+            </>
+          )}
+        </div>
+        <div className={board.homeStats}>
+          {homeStat("신청", overview.registered, `${base}/participants`)}
+          {homeStat("참가 확정", overview.approved, approvedRosterHref)}
+          {homeStat("승인 대기", overview.pendingApproval, `${base}/participants?status=PENDING`, overview.pendingApproval > 0)}
+          {homeStat("미입장", overview.confirmedNotEntered, notEnteredRosterHref)}
+        </div>
+      </div>
+      {homeAvailable && overview.attendanceReview > 0 ? (
+        <p className={`${styles.metricConfig} ${board.liveNote}`}>
+          일부 출입 기록이 명확하지 않아 입장 수와 입장률이 실제와 다를 수 있습니다.
+          {" "}<Link href={`${base}/participants?attendance=REVIEW`}>출입 기록 확인 필요 {overview.attendanceReview}명</Link>
+        </p>
+      ) : null}
+    </section>
+  );
+
   // 기록이 0건이면 최근 출입은 얇은 한 줄이다(준비 단계 운영자는 줄 자체가 없다). 확인 불가는 빈 상태가 아니다.
   const recentThin = overview.checksAvailable && overview.recent.length === 0;
 
@@ -1308,9 +1377,7 @@ export default function EventOverview({ eventId }: { eventId: string }) {
               <span>새 공지 올리기</span>
             </Link>
           ) : null}
-          {stageCard}
-          {prepHero}
-          {liveBoard}
+          {homeBoard}
           {finished ? (
             <ConsoleSection headingId="event-close-status-heading" title={currentStage === "ARCHIVED" ? "보관된 행사 마감 확인" : "행사 마감"} description="자동으로 단계를 바꾸지 않습니다." className={styles.regionStatus}>
               <div className={styles.closeStatus}>
@@ -1460,6 +1527,9 @@ export default function EventOverview({ eventId }: { eventId: string }) {
           </aside>
           ) : null}
           </> : null}
+          {/* 단계 카드와 준비 현황은 시안의 첫 화면 아래로 내려 갔다(2026-12-21): 단계 전환·준비 점검은 그대로 여기서 한다. */}
+          {stageCard}
+          {prepHero}
       </>
       ) : (
         <p className={styles.restrictedNote}>행사 지표는 행사 운영자에게 표시됩니다.</p>

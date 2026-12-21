@@ -117,7 +117,7 @@ test('web-console-shell-links-programs-between-operations-and-settings', () => {
   // The rail renders the menu groups with registry labels and hrefs, not
   // literal duplicate routes; badges and feature gates stay in the shell.
   // v1.2 (2026-12-17): the rail lists the proposal's seven groups (EVENT_MENU_GROUPS). 참여 프로그램 is no row: each program kind is its own
-  // row (럭키드로우, 투표/설문, 퀴즈(주관식), Q&A, 만족도 평가, 포토 이벤트, 행사 게시판) with a thin `/programs/{kind}` route, and 참여 프로그램 전체 keeps `/programs`.
+  // row (럭키드로우, 투표/설문, 퀴즈, Q&A, 만족도 평가, 포토 이벤트, 행사 게시판) with a thin `/programs/{kind}` route, and 참여 프로그램 전체 keeps `/programs`.
   assert.match(shell, /EVENT_MENU_GROUPS\.flatMap\(\(group\) => group\.items\)\.filter\(\(id\) => isPageVisible\(id\)/);
   assert.match(shell, /railLabel\(pageId\)/);
   assert.match(shell, /pageHref\(pageId\)/);

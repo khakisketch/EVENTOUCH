@@ -276,7 +276,7 @@ export default function LiveRunWorkspace({ eventId }: { eventId: string }) {
             action={(
               <span className={styles.subActions}>
                 <ProductLink variant="ghost" href={`${base}/programs/draw`}>럭키드로우</ProductLink>
-                <ProductLink variant="ghost" href={`${base}/programs/quiz`}>퀴즈(주관식)</ProductLink>
+                <ProductLink variant="ghost" href={`${base}/programs/quiz`}>퀴즈</ProductLink>
                 <ProductLink variant="ghost" href={`${base}/programs/poll`}>투표/설문</ProductLink>
               </span>
             )} />

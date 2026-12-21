@@ -19,17 +19,17 @@ const shell = read('ConsoleShell.tsx');
 
 const PROPOSAL = [
   ['대시보드', ['참가자 현황']],
-  ['참가자 관리', ['참가자 리스트', '참가자 등록(현장 등록)', '체크In/Out 펄스']],
+  ['참가자 관리', ['참가자 리스트', '참가자 등록(현장 등록)', '입장·퇴장 현황']],
   // 2026-12-21 owner: 라이브 진행 화면 추가 — 「라이브 이벤트」 맨 위 줄.
-  ['라이브 이벤트', ['라이브 진행', '럭키드로우', '투표/설문', '퀴즈(주관식)', 'Q&A', '만족도 평가', '대형 화면 현황']],
+  ['라이브 이벤트', ['라이브 진행', '럭키드로우', '투표/설문', '퀴즈', 'Q&A', '만족도 평가', '대형 화면 현황']],
   ['알림 메시지', ['안내 문자 관리', '문자(알림톡) 발송', '문자 발송 대기 목록']],
   ['모바일 인터렉션', ['부스 이용 인증형', '스탭 인증형', '포토 이벤트']],
   ['행사 설정', ['기본 설정', '참가자 양식 설정', '공지사항', '타임테이블', '행사장 정보', '행사 게시판', '행사 페이지']],
   ['리포트', ['현장 사진 관리', '결과 보고서']],
 ];
 const ROUTES = {
-  '참가자 현황': '', '참가자 리스트': '/participants', '참가자 등록(현장 등록)': '/participants/register', '체크In/Out 펄스': '/operations',
-  '라이브 진행': '/run', '럭키드로우': '/programs/draw', '투표/설문': '/programs/poll', '퀴즈(주관식)': '/programs/quiz', 'Q&A': '/programs/qa', '만족도 평가': '/programs/survey',
+  '참가자 현황': '', '참가자 리스트': '/participants', '참가자 등록(현장 등록)': '/participants/register', '입장·퇴장 현황': '/operations',
+  '라이브 진행': '/run', '럭키드로우': '/programs/draw', '투표/설문': '/programs/poll', '퀴즈': '/programs/quiz', 'Q&A': '/programs/qa', '만족도 평가': '/programs/survey',
   '안내 문자 관리': '/messages/templates', '문자(알림톡) 발송': '/messages', '문자 발송 대기 목록': '/messages/scheduled',
   '부스 이용 인증형': '/booths', '스탭 인증형': '/booths/staff', '포토 이벤트': '/programs/photo',
   '기본 설정': '/settings', '참가자 양식 설정': '/form', '공지사항': '/content', '타임테이블': '/content/program', '행사장 정보': '/content/venue', '행사 게시판': '/programs/board', '행사 페이지': '/page',
@@ -122,8 +122,8 @@ test('현장 모드 is on no menu and in no search result, but its route and cod
 test('the old names still find the new rows, and hidden screens stay searchable from the row that holds them', () => {
   const rows = (query) => nav.EVENT_RAIL_PAGE_IDS.filter((id) => nav.matchesEventMenu(id, query)).map(nav.railLabel);
   const expected = [
-    ['개요', '참가자 현황'], ['접수·입장', '체크In/Out 펄스'], ['럭키드로우', '럭키드로우'], ['경품', '럭키드로우'], ['투표', '투표/설문'],
-    ['퀴즈', '퀴즈(주관식)'], ['설문', '만족도 평가'], ['사진', '포토 이벤트'], ['게시판', '행사 게시판'], ['템플릿', '안내 문자 관리'],
+    ['개요', '참가자 현황'], ['접수·입장', '입장·퇴장 현황'], ['럭키드로우', '럭키드로우'], ['경품', '럭키드로우'], ['투표', '투표/설문'],
+    ['퀴즈', '퀴즈'], ['설문', '만족도 평가'], ['사진', '포토 이벤트'], ['게시판', '행사 게시판'], ['템플릿', '안내 문자 관리'],
     ['자동 안내', '안내 문자 관리'], ['신청 양식', '참가자 양식 설정'], ['일정', '타임테이블'], ['장소', '행사장 정보'], ['공지', '공지사항'],
     ['스탬프', '부스 이용 인증형'], ['스탬프', '스탭 인증형'], ['행사 페이지', '행사 페이지'],
   ];
@@ -145,7 +145,7 @@ test('visibility: the feature rows are always in the menu (owner, v1.2 step 5); 
   assert.equal(labels({ features: [], canManageEvidencePhotos: true }).length, 25, 'with every feature off all rows but 대형 화면 현황 are still there (라이브 진행 stays: it explains the screen feature itself)');
   assert.ok(labels({ features: ['screen'], canManageEvidencePhotos: true }).includes('대형 화면 현황'), '대형 화면 현황 is shown while the screen feature is on');
   assert.equal(labels({ features: [], canManageEvidencePhotos: true }).includes('대형 화면 현황'), false, '... and hidden while it is off');
-  for (const name of ['럭키드로우', '투표/설문', '퀴즈(주관식)', 'Q&A', '만족도 평가', '포토 이벤트', '행사 게시판', '부스 이용 인증형', '스탭 인증형', '행사장 정보']) {
+  for (const name of ['럭키드로우', '투표/설문', '퀴즈', 'Q&A', '만족도 평가', '포토 이벤트', '행사 게시판', '부스 이용 인증형', '스탭 인증형', '행사장 정보']) {
     assert.ok(labels({ features: [], canManageEvidencePhotos: true }).includes(name), `${name} stays in the menu while its feature is off`);
   }
   assert.equal(nav.isMenuPageVisible('rewards', { features: ['draw'], canManageEvidencePhotos: true }), false);

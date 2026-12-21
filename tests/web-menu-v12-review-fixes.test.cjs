@@ -42,7 +42,7 @@ test('경품 지급 stays reachable and lit when 추첨 is off: it hangs under a
   assert.equal(nav.railPageFor('rewards', ctx(['draw', 'reward'])), 'programsDraw');
   // 추첨 off, 스탬프 + 경품 on: under the booth rows (stamp-goal rewards).
   assert.equal(nav.railPageFor('rewards', ctx(['stamp', 'reward'])), 'booths');
-  // 추첨 and 스탬프 off, 경품 on (exit-scan rewards): under 체크In/Out 펄스.
+  // 추첨 and 스탬프 off, 경품 on (exit-scan rewards): under 입장·퇴장 현황.
   assert.equal(nav.railPageFor('rewards', ctx(['reward'])), 'operations');
   // Without a context the fixed parent stays.
   assert.equal(nav.railPageFor('rewards'), 'programsDraw');

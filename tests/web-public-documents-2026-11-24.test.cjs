@@ -180,7 +180,7 @@ test('help covers the four stages and the four questions an operator asks first'
   assert.equal((pages.help.match(/<details/g) ?? []).length, 5, 'questions open in place, no script');
   // Menu names the screens really have.
   // v1.2 (2026-12-17): the help names the proposal menu (group and row names); 행사 운영·접수·입장·개요 are gone as menu names.
-  for (const label of ['행사 설정', '참가자 관리', '명단 가져오기', '체크In/Out 펄스', '참가자 현황', '행사 페이지', '라이브 이벤트', '알림 메시지', '프로그램', '결과 보고서', '경품 지급', '현장 사진', '명단에서 찾기', '티켓 재발급']) assert.match(body, new RegExp(label));
+  for (const label of ['행사 설정', '참가자 관리', '명단 가져오기', '입장·퇴장 현황', '참가자 현황', '행사 페이지', '라이브 이벤트', '알림 메시지', '프로그램', '결과 보고서', '경품 지급', '현장 사진', '명단에서 찾기', '티켓 재발급']) assert.match(body, new RegExp(label));
   // L3a (C-03/E-12): the page promises that screen names equal the real menu names, so the retired menu names are gone.
   for (const retired of ['현장 관리', '안내 내용', '화면 디자인']) assert.doesNotMatch(body, new RegExp(retired), `help no longer names the retired ${retired}`);
 });

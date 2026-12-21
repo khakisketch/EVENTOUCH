@@ -20,7 +20,7 @@ const SECTIONS: readonly DocumentSection[] = [
         <ol>
           <li><strong>행사 만들기.</strong> 행사 목록에서 새 행사를 만듭니다. 이름과 날짜를 정하면 시작할 수 있습니다.</li>
           <li><strong>행사 설정 &rsaquo; 행사 페이지.</strong> 참가자가 보는 홈의 모양(배경, 배너, 홈 메뉴)을 꾸미고 게시합니다. &ldquo;공지사항&rdquo;, &ldquo;타임테이블&rdquo;, &ldquo;행사장 정보&rdquo;에서 참가자에게 알릴 내용을 씁니다.</li>
-          <li><strong>라이브 이벤트.</strong> &ldquo;럭키드로우&rdquo;, &ldquo;투표/설문&rdquo;, &ldquo;퀴즈(주관식)&rdquo;, &ldquo;Q&amp;A&rdquo;, &ldquo;만족도 평가&rdquo; 같은 참가자 참여 프로그램을 만들고 행사장 화면에 띄웁니다. 부스 방문 스탬프를 쓰는 행사는 &ldquo;모바일 인터렉션&rdquo;의 &ldquo;부스 이용 인증형&rdquo; 또는 &ldquo;스탭 인증형&rdquo;에서 부스를 준비합니다.</li>
+          <li><strong>라이브 이벤트.</strong> &ldquo;럭키드로우&rdquo;, &ldquo;투표/설문&rdquo;, &ldquo;퀴즈&rdquo;, &ldquo;Q&amp;A&rdquo;, &ldquo;만족도 평가&rdquo; 같은 참가자 참여 프로그램을 만들고 행사장 화면에 띄웁니다. 부스 방문 스탬프를 쓰는 행사는 &ldquo;모바일 인터렉션&rdquo;의 &ldquo;부스 이용 인증형&rdquo; 또는 &ldquo;스탭 인증형&rdquo;에서 부스를 준비합니다.</li>
           <li><strong>행사 설정 &rsaquo; 참가자 양식 설정 &rsaquo; 참가 접수.</strong> 접수를 열고 닫고, 자동 확정과 운영자 승인 중 확정 방식, 정원, 재입장을 정합니다. 참가자가 티켓을 잃었을 때 연락할 곳도 여기서 적어 둡니다.</li>
           <li><strong>행사 설정 &rsaquo; 참가자 양식 설정.</strong> 신청서에 받을 항목과 정보 수집 동의 안내를 정하고, 양식을 게시합니다.</li>
           <li><strong>행사 설정 &rsaquo; 기본 설정.</strong> 행사 기본 정보와 사용 기능을 정합니다. 진행 단계는 &ldquo;참가자 현황&rdquo;에서 바꿉니다.</li>
@@ -35,7 +35,7 @@ const SECTIONS: readonly DocumentSection[] = [
     title: "당일 입장",
     body: (
       <>
-        <p>당일에는 왼쪽 메뉴의 &ldquo;참가자 관리&rdquo;에서 &ldquo;체크In/Out 펄스&rdquo;를 씁니다. 누르면 바로 접수 화면이고, 위쪽에서 입장과 퇴장을 바꿉니다. 입장 상황은 &ldquo;참가자 현황&rdquo;에서 봅니다.</p>
+        <p>당일에는 왼쪽 메뉴의 &ldquo;참가자 관리&rdquo;에서 &ldquo;입장·퇴장 현황&rdquo;를 씁니다. 누르면 바로 접수 화면이고, 위쪽에서 입장과 퇴장을 바꿉니다. 입장 상황은 &ldquo;참가자 현황&rdquo;에서 봅니다.</p>
         <ul>
           <li>참가자는 안내판 QR로 접수하거나 티켓 QR을 보여 줍니다. 노트북에서는 연결한 USB 스캐너로, 휴대폰에서는 카메라로 찍습니다. 연속으로 처리할 수 있고, 결과가 화면에 바로 표시됩니다.</li>
           <li>스캔이 안 되면 &ldquo;코드 입력&rdquo;으로 티켓 코드를 입력하거나 &ldquo;명단에서 찾기&rdquo;로 이름을 검색해 처리합니다.</li>

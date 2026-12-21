@@ -416,7 +416,7 @@ class CommandFailure extends Error {
   }
 }
 
-// v1.2 (owner, 2026-12-17): the participation programs are the proposal's menu rows 럭키드로우 · 투표/설문 · 퀴즈(주관식) · Q&A · 만족도 평가 ·
+// v1.2 (owner, 2026-12-17): the participation programs are the proposal's menu rows 럭키드로우 · 투표/설문 · 퀴즈 · Q&A · 만족도 평가 ·
 // 포토 이벤트 · 행사 게시판, each at `/programs/{kind}`. They are this one work screen filtered to a kind (list, review, template chooser
 // and empty state), with the same commands and receipts. Without a kind (`/programs`) it is the list of every kind, kept for the links
 // that name a program or a review (알림·개요).

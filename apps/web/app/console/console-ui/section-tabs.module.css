@@ -1,0 +1,63 @@
+/* SectionTabs: the underline tab row of a rail section (2026-12-21). Tokens only; 44px targets; Korean words never split. */
+.nav {
+  margin: 0 0 var(--s4);
+  border-bottom: 1px solid var(--line);
+  min-width: 0;
+}
+
+.track {
+  display: flex;
+  gap: var(--s1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+
+.track::-webkit-scrollbar {
+  display: none;
+}
+
+.track > li {
+  flex: none;
+}
+
+.tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  min-height: 44px;
+  padding: 0 var(--s3);
+  color: var(--muted);
+  font-weight: var(--fw-strong);
+  white-space: nowrap;
+  word-break: keep-all;
+  text-decoration: none;
+}
+
+.tab:hover {
+  color: var(--ink);
+}
+
+.tab:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: -3px;
+}
+
+.tab[data-selected="true"] {
+  color: var(--ink);
+}
+
+.tab[data-selected="true"]::after {
+  content: "";
+  position: absolute;
+  right: var(--s3);
+  bottom: -1px;
+  left: var(--s3);
+  height: 3px;
+  border-radius: 3px 3px 0 0;
+  background: var(--brand);
+}
