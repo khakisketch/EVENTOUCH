@@ -206,7 +206,7 @@ test('unified-frame: archived events lock writes while reads and exports stay av
   assert.match(theme, /archived: text\(event\.stage\)\.toUpperCase\(\) === "ARCHIVED"/, 'theme derives the lock from the server stage');
   assert.match(theme, /보관된 행사는 읽기 전용입니다/, 'theme explains the lock inline');
   // Reads and exports keep working: downloads, JSON snapshots, print, views.
-  assert.match(read(PROGRAMS), /attendee-photos\.zip/, 'program photo export stays available');
+  assert.match(read(PROGRAMS) + read('app/console/events/[id]/programs/PhotoGrid.tsx'), /attendee-photos\.zip/, 'program photo export stays available');
   assert.match(read(PHOTOS), /evidence-photos\.zip/, 'evidence archive export stays available');
   assert.match(read(PHOTOS), /원본 다운로드/, 'original downloads stay available');
   assert.match(read(REPORTS), /exportJson\(detail\)/, 'report JSON export stays available');

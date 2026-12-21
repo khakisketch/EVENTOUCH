@@ -681,6 +681,8 @@ function publicWorkspace(value, event, participant = null) {
     const projected = pick(booth, [
       'id', 'name', 'zone', 'status', 'capacity', 'limit', 'used', 'startsAt', 'endsAt', 'ticketKind', 'ticketQty',
     ]);
+    const own = String(object(booth).authMode || '').toUpperCase();
+    if (own === 'SELF' || own === 'STAFF') projected.authMode = own;
     // Only the file id of a booth's stamp image is public, and only while stamps are on.
     const fileId = text(object(object(booth).stampImage).fileId, 160);
     return allowedFeatures.has('stamp') && /^[A-Za-z0-9_-]{1,160}$/.test(fileId) ? { ...projected, stampImage: { fileId } } : projected;

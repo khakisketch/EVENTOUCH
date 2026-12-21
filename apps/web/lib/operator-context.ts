@@ -967,6 +967,8 @@ export function confirmsAttendeePageCommand(command: string, payload: unknown, v
       Array.isArray(supplied[key]) && Array.isArray(saved[key])) ||
       JSON.stringify(normalizeHomeMenus(supplied).order) !== JSON.stringify(normalizeHomeMenus(saved).order) ||
       !["hidden", "programs"].every((key) => JSON.stringify(supplied[key]) === JSON.stringify(saved[key]))) return false;
+    // 홈에 표시할 내용: the server stores the normalized blocks (trimmed text, stable order), so both sides are compared normalized.
+    if (Object.hasOwn(supplied, "blocks") && JSON.stringify(normalizeHomeMenus(supplied).blocks) !== JSON.stringify(normalizeHomeMenus(saved).blocks)) return false;
   }
   for (const [key, clear] of [["keyvisual", "clearKeyvisual"], ["logo", "clearLogo"]]) {
     if (input[clear] === true && draft[key] !== null) return false;
@@ -1253,6 +1255,11 @@ export function confirmsEvidenceCommand(command: string, commandId: string, payl
   const result = asRecord(value);
   if (!input || !result) return false;
   if (command === "evidence.photo.remove") return result.ok === true && result.id === input.id;
+  if (command === "evidence.photo.import") {
+    // The receipt is confirmed once the server says how many it filed and which were already there.
+    return typeof result.imported === "number" && Array.isArray(result.alreadyImported) && Array.isArray(input.photoIds) &&
+      result.imported + result.alreadyImported.length === new Set(input.photoIds as unknown[]).size;
+  }
   const photo = asRecord(result.photo);
   if (!photo || typeof photo.id !== "string" || photo.section !== input.section) return false;
   if (command === "evidence.photo.move") return photo.id === input.id;
@@ -1323,7 +1330,7 @@ function confirmsReceiptBody(pointer: OperatorReceiptPointer, body: BodyInit | n
     if (typeof body !== "string") return false;
     try { return confirmsModuleSave(asRecord(JSON.parse(body))?.payload, result); } catch { return false; }
   }
-  if (["evidence.photo.add", "evidence.photo.move", "evidence.photo.remove"].includes(pointer.command)) {
+  if (["evidence.photo.add", "evidence.photo.move", "evidence.photo.remove", "evidence.photo.import"].includes(pointer.command)) {
     if (typeof body !== "string") return false;
     try { return confirmsEvidenceCommand(pointer.command, pointer.commandId, asRecord(JSON.parse(body))?.payload, result); } catch { return false; }
   }

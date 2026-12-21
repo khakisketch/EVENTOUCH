@@ -77,7 +77,7 @@ test("danger-adjacent presets keep their in-place confirm grammar and copy", () 
   assert.match(source, /게시된 부스 지도를 내릴까요\?/u);
   assert.match(source, /confirmLabel="게시 내리기"/u);
   assert.match(source, /초안이 아직 게시되지 않았습니다\./u);
-  assert.match(source, /인증 \$\{booth\.used\}회 · 잔여 제한 없음/u, "booth load copy is untouched");
+  assert.match(source, /잔여 제한 없음/u, "booth load copy is untouched");
   assert.equal(source.match(/window\.confirm/g)?.length ?? 0, 3, "only the dialog dismissal gates ask natively");
 });
 

@@ -114,6 +114,7 @@ test("draw surface stays stable and programs add response grading and question-e
     "display.set",
     "draw.publish",
     "draw.run",
+    "evidence.photo.import",
     "module.reveal",
     "module.save",
     "module.status",

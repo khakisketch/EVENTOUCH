@@ -502,3 +502,22 @@ test('public projection and public files never expose evidence', async () => {
   const wall = await fetch(`${harness.baseUrl}/api/public/events/evidence-a/files/${wallFile.fileId}`);
   assert.equal(wall.status, 200);
 });
+
+test('photo import and booth settings refuse another event manager and unassigned staff', async () => {
+  await writeWorkspace('evidence-manager', {
+    photos: [{ id: 'ph-1', status: 'APPROVED', image: await addStoredFile('evidence-manager') }],
+  });
+  for (const [actor, want] of [['outsider', 403], ['staff', 403], [null, 401]]) {
+    const imported = await evidenceCommand('evidence-manager', 'evidence.photo.import', {
+      section: 'PARTICIPANT_BOOTH', photoIds: ['ph-1'], consentConfirmed: true,
+    }, { actor });
+    assert.equal(imported.status, want, `import as ${actor}`);
+    const booth = await evidenceCommand('evidence-manager', 'booth.save', {
+      name: '권한 없는 부스', authMode: 'SELF',
+    }, { actor });
+    assert.equal(booth.status, want, `booth.save as ${actor}`);
+  }
+  const after = await readWorkspace('evidence-manager');
+  assert.equal((after.evidencePhotos || []).length, 0);
+  assert.equal((after.booths || []).length, 0);
+});

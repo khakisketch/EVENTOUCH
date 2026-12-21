@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import { HOME_FEED_LIMIT, normalizeHomeStyle, readableInk, type HomePhoto, type HomeStyle } from "../../../../lib/attendee-home";
 import { normalizeHomeMenus, type ConfigurableHomeMenu, type HomeMenus, type HomeProgram } from "../../../../lib/attendee-home-menus";
@@ -13,6 +13,8 @@ import { eventPhase, homeGuideLine, type HomeEventTime, type HomeSession } from 
 import type { HomePlayCircle, HomeStory } from "./HomeStories";
 import HomeExtraMenus from "./HomeExtraMenus";
 import HomeTiles, { type HomeEntryState } from "./HomeTiles";
+import { HomeBottomTabs, HomeCustomBlock, HomeInfoBlock, HomeNoticeBlock, HomeTodayProgram, HomeVenueBlock } from "./HomeBlocks";
+import { isCustomKey } from "../../../../lib/attendee-home-blocks";
 import L from "./home-layouts.module.css";
 
 export type HomeMenuKey = "qr" | "application" | "notice" | "play" | "lucky" | "roulette" | "vote" | "stamp";
@@ -156,6 +158,9 @@ export default function AttendeeHomeLanding({
   const homeStyle = normalizeHomeStyle(homeStyleInput);
   const layout = homeStyle.layout === "instagram" && !photos.length && !preview ? "tile" : homeStyle.layout;
   const drawn = homeEntries(homeMenus, unavailable, programs, hasPrograms, venueInfo, rankedVote);
+  // 홈에 표시할 내용(시안 06): the blocks in the operator's order; a hidden one is skipped (the info block keeps the four tiles).
+  const blocks = normalizeHomeMenus(homeMenus).blocks;
+  const order = blocks.order.filter((key) => key === "info" || !blocks.hidden.includes(key));
   const feedPhotos = photos.slice(0, HOME_FEED_LIMIT);
   const rootStyle = { "--lay-ink": readableInk(homeStyle.backgroundColor) } as CSSProperties;
   // a1 (white ground, the event color as the accent) unless the agency picked a ground color.
@@ -208,29 +213,60 @@ export default function AttendeeHomeLanding({
 
   return (
     <AttendeeSurface color={look.color} mode={look.mode} ground={look.ground} className={`${L.root} ${L[layout]}`} style={rootStyle} data-layout={layout}>
-      {hero}
-      {/* The 지금 line (D-day, the running session, 행사 종료); 행사 안내 itself is a tile since 2026-12-11. */}
-      <p className={L.guideLine} data-home-guide="">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7v5l3 2" /><circle cx="12" cy="12" r="8.5" /></svg>
-        <span className={L.guideText} data-tone={guide.tone}>{guide.lead ? <b className={L.guideLead}>{guide.lead}</b> : null}{guide.text}</span>
-      </p>
-      <HomeTiles
-        slug={slug ?? ""}
-        eventName={eventName}
-        avatar={keyvisual}
-        stories={drawn.notice ? stories : []}
-        entry={entry}
-        application={application}
-        hasTicket={hasTicket}
-        canApply={canApply}
-        recoveryBlocked={recoveryBlocked}
-        programsOpen={programsOpen}
-        hasTimetable={hasTimetable}
-        preview={preview}
-        onOpen={onOpen}
-        buttonRef={menuButtonRef}
-      />
-      {feed}
+      {order.map((key) => {
+        switch (key) {
+          case "banner":
+            return (
+              <Fragment key={key}>
+                {hero}
+                {/* The 지금 line (D-day, the running session, 행사 종료); 행사 안내 itself is a tile since 2026-12-11. */}
+                <p className={L.guideLine} data-home-guide="">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7v5l3 2" /><circle cx="12" cy="12" r="8.5" /></svg>
+                  <span className={L.guideText} data-tone={guide.tone}>{guide.lead ? <b className={L.guideLead}>{guide.lead}</b> : null}{guide.text}</span>
+                </p>
+              </Fragment>
+            );
+          case "info":
+            // 행사 정보 card and the four tiles travel together; hiding the card never removes the tiles.
+            return (
+              <Fragment key={key}>
+                {!blocks.hidden.includes("info") ? (
+                  <HomeInfoBlock eventName={eventName} event={event} venue={venue} hasTicket={hasTicket} canApply={canApply} live={Boolean(onOpen) && !preview}
+                    onTicket={onOpen && !preview ? () => onOpen(hasTicket ? "qr" : "application") : undefined} />
+                ) : null}
+                <HomeTiles
+                  slug={slug ?? ""}
+                  eventName={eventName}
+                  avatar={keyvisual}
+                  stories={drawn.notice ? stories : []}
+                  entry={entry}
+                  application={application}
+                  hasTicket={hasTicket}
+                  canApply={canApply}
+                  recoveryBlocked={recoveryBlocked}
+                  programsOpen={programsOpen}
+                  hasTimetable={hasTimetable}
+                  preview={preview}
+                  onOpen={onOpen}
+                  buttonRef={menuButtonRef}
+                />
+                {feed}
+              </Fragment>
+            );
+          case "program":
+            return <HomeTodayProgram key={key} sessions={sessions} clock={clock} event={event} preview={preview}
+              href={!preview && slug && programsOpen ? `/event/${encodeURIComponent(slug)}/program?from=home` : undefined} />;
+          case "venue":
+            return <HomeVenueBlock key={key} venue={venue} preview={preview}
+              href={!preview && slug && venueInfo ? `/event/${encodeURIComponent(slug)}${guideQuery ?? ""}#public-venue` : undefined} />;
+          case "notice":
+            return drawn.notice || preview ? <HomeNoticeBlock key={key} notices={notices} preview={preview} live={Boolean(onOpen) && !preview} onOpen={onOpen ? () => onOpen("notice") : undefined} /> : null;
+          default: {
+            const item = isCustomKey(key) ? blocks.custom.find((entry) => `custom:${entry.id}` === key) : undefined;
+            return item ? <HomeCustomBlock key={key} title={item.title} body={item.body} /> : null;
+          }
+        }
+      })}
       {/* 추가 메뉴 (2026-12-16, 기획안 p107): what the operator switched on, each opening its existing screen. The photo
           feed of the photo-first layout stays right under the tiles, as before; the menus follow it. */}
       <HomeExtraMenus
@@ -264,6 +300,8 @@ export default function AttendeeHomeLanding({
           <small aria-hidden="true">All-In-One Event Console</small>
         </p>
       </footer>
+      {/* The real attendee pages get their tabs from the event layout; only the console preview draws them here. */}
+      {slug && preview ? <HomeBottomTabs slug={slug} guideQuery={guideQuery} live={Boolean(onOpen) && !preview} onTicket={onOpen && !preview ? () => onOpen("qr") : undefined} /> : null}
     </AttendeeSurface>
   );
 }

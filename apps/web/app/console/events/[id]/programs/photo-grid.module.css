@@ -1,0 +1,21 @@
+/* 참가자 사진 격자 (시안 05): 도구줄, 선택 체크, 선택 바. Tokens only; Korean text keeps words together. */
+.toolbar { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--s3); }
+.sort select { min-height: 44px; padding: 0 var(--s3); border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--surface-work); color: var(--ink); font: inherit; }
+.card { position: relative; }
+.card[data-selected] .frame { outline: 3px solid var(--info); outline-offset: 2px; border-radius: var(--r-ctl); }
+.frame { position: relative; }
+.check { position: absolute; top: var(--s2); left: var(--s2); display: inline-grid; place-items: center; width: 44px; height: 44px; cursor: pointer; }
+.check input { width: 28px; height: 28px; margin: 0; accent-color: var(--info); cursor: pointer; }
+.meta { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s2); }
+.zoom { display: inline-grid; place-items: center; flex: none; width: 44px; height: 44px; border: 0; border-radius: var(--r-ctl); background: none; color: var(--muted); cursor: pointer; }
+.zoom:hover { background: var(--surface-sunken); color: var(--ink); }
+.zoomImage { display: block; max-width: 100%; max-height: 70vh; margin: 0 auto; object-fit: contain; }
+.selectBar { position: sticky; bottom: var(--s3); z-index: 1; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s3); margin-top: var(--s4); padding: var(--s3) var(--s4); border-radius: var(--r-card); background: var(--surface-sunken); word-break: keep-all; }
+.selectBar p { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); margin: 0; }
+.selectBar[data-active] { box-shadow: 0 0 0 1px var(--line-strong); }
+.note { display: flex; align-items: flex-start; gap: var(--s2); margin: var(--s3) 0 0; color: var(--muted); font-size: var(--text-sm); word-break: keep-all; }
+.note svg { flex: none; margin-top: 2px; }
+.imported { margin: var(--s3) 0; color: var(--success); font-weight: var(--fw-strong); }
+.consent { display: flex; align-items: center; gap: var(--s3); min-height: 44px; font-weight: var(--fw-strong); word-break: keep-all; }
+.consent input { width: 24px; height: 24px; accent-color: var(--info); }
+.error { color: var(--danger); }

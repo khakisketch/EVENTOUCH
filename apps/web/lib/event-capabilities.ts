@@ -226,6 +226,7 @@ const COMMAND_WRITE_SCOPE: Record<string, string> = {
   "evidence.photo.add": "results",
   "evidence.photo.move": "results",
   "evidence.photo.remove": "results",
+  "evidence.photo.import": "results",
   "participants.write": "participants",
 };
 

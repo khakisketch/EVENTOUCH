@@ -1453,6 +1453,8 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
   const selectedBooth = activeTask === "booth"
     ? activeScope.booths.find((booth) => booth.id === boothId) ?? null
     : null;
+  // The selected booth's own 인증 방식 wins over the event's.
+  const boothMode = selectedBooth?.authMode === "SELF" || selectedBooth?.authMode === "STAFF" ? selectedBooth.authMode : activeScope.stampMode;
   const isExitDesk = activeTask === "desk" && selectedDesk?.action === "OUT";
   const deskClosed = activeTask === "desk" && selectedDesk?.open === false;
   const deskRefreshRequired = activeTask === "desk" && (Boolean(rewardDeskError) || result.kind === "failed" && (result.deskRefreshRequired || result.sourceRefreshRequired));
@@ -1465,7 +1467,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
   // stays in local state while the scanner and its fallback are out of view.
   const boothAvailable = activeScope.stampAvailable && !boothStatusStale && !loadError;
   const scanInputHasWork = activeTask === "desk" ||
-    (activeScope.stampMode !== "SELF" && boothAvailable && !boothLimitReached && (!boothStatus || boothCanAttempt(boothStatus) || Boolean(ticket.trim())));
+    (boothMode !== "SELF" && boothAvailable && !boothLimitReached && (!boothStatus || boothCanAttempt(boothStatus) || Boolean(ticket.trim())));
   const taskChecks = activeTask === "desk" ? activeScope.checks.filter((check) => check.action !== "STAMP") : [];
   const deskSourcesAvailable = activeScope.participantsAvailable && activeScope.checksAvailable;
   const boothVisits = activeTask === "booth"
@@ -2133,7 +2135,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
   }
 
   const walkIn = result.kind === "ok" && result.action === "IN" && !result.correctionChanged && !historicalScan;
-  const selfBooth = activeTask === "booth" && activeScope.stampMode === "SELF";
+  const selfBooth = activeTask === "booth" && boothMode === "SELF";
   const cameraMounted = !selfBooth && cameraOpen && ready && !orgChanged && !scanUnknown && !laptop;
   // H03 (docs/design-decisions.md HD1): 노트북·콘솔 데스크 모드는 성공 결과가 「다음 참가자」 전까지 남는다. 휴대폰 카메라 띠·키오스크·태블릿은 지금 그대로.
   const deskHold = deskHoldActive({
@@ -3036,13 +3038,13 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
       <div className={prizeStyles.fieldStage} data-tone={stageTone}>
         {selfBooth && activeScope.stampAvailable ? (
           <div className={prizeStyles.selfStage}>
-      {activeTask === "booth" && activeScope.stampAvailable && activeScope.stampMode === "SELF" && (!selectedBooth || ready) ? (
+      {activeTask === "booth" && activeScope.stampAvailable && boothMode === "SELF" && (!selectedBooth || ready) ? (
         <StaffNote tone="info" role="status">
           참가자가 직접 인증하는 방식입니다. QR을 보여주고 참가자 홈 &gt; 부스 인증에서 카메라로 바로 인증하도록 안내하세요.
           이 화면에서 티켓을 대신 처리하지 않습니다.
         </StaffNote>
       ) : null}
-      {activeTask === "booth" && activeScope.stampMode === "SELF" && ready && !writeLocked ? (
+      {activeTask === "booth" && boothMode === "SELF" && ready && !writeLocked ? (
         <div className="staff-booth-code">
           <p>이 QR을 참가자에게 보여주세요. 참가자는 참가자 홈 &gt; 부스 인증에서 카메라로 찍어 바로 인증하고, 카메라를 쓸 수 없으면 아래 코드를 직접 입력합니다.</p>
           <p className={prizeStyles.boothQrCaption}>{selectedBooth?.name ?? "부스"} 인증 QR</p>

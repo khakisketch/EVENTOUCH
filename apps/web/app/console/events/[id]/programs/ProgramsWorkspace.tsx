@@ -27,6 +27,7 @@ import { forgetOperatorReceipt, manageOperatorReceipt } from "../../../../../lib
 import { useEventReceipts } from "../../../../../lib/use-event-receipts";
 import { useOperatorContextSnapshot } from "../../../../../lib/use-operator-context";
 import styles from "./programs.module.css";
+import PhotoList from "./PhotoGrid";
 import { AttendeeScreenMenu, AttendeeScreenStatus } from "../AttendeeScreenHub";
 import ConsoleSectionNav, { requestConsoleTask } from "../../../console-ui/ConsoleSectionNav";
 import { ConsoleWorkTabs, LuckyDrawViewSwitch, PollViewSwitch } from "../../../console-ui/ConsoleViewSwitch";
@@ -2078,6 +2079,19 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
     }
   }
 
+  // 참가자 사진 → 사진 보고서 보관함. The server needs the consent flag and only files approved photos of this event.
+  async function importPhotosToReport(photoIds: string[]): Promise<string | null> {
+    if (writeLocked) return "지금은 사진을 가져올 수 없습니다. 권한이나 행사 상태를 확인하세요.";
+    try {
+      await postCommand("evidence.photo.import", { photoIds, consentConfirmed: true, section: "PARTICIPANT_BOOTH" });
+      if (activeProgramEventRef.current !== eventId) return null;
+      setNotice(`사진 ${photoIds.length}장을 사진 보고서로 가져왔습니다.`);
+      return null;
+    } catch (error) {
+      return error instanceof Error ? error.message : "사진을 가져오지 못했습니다.";
+    }
+  }
+
   function requestPostModeration(post: Post, status: "APPROVED" | "HIDDEN") {
     if (writeLocked || !isTypeEnabled("board") || busy !== null) return;
     setPostPending({ id: post.id, status });
@@ -2582,6 +2596,7 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
                           onRequestModeratePhoto={(photo, status) => requestPhotoModeration(photo, status)}
                           onConfirmModeratePhoto={(photo, status) => void moderatePhoto(photo, status)}
                           onCancelModeratePhoto={() => setPhotoPending(null)}
+                          onImportPhotos={importPhotosToReport}
                           postPending={postPending}
                           onRequestModeratePost={(post, status) => requestPostModeration(post, status)}
                           onConfirmModeratePost={(post, status) => void moderatePost(post, status)}
@@ -2877,6 +2892,7 @@ function ModuleCard(props: {
   onRequestModeratePhoto: (photo: Photo, status: "APPROVED" | "HIDDEN") => void;
   onConfirmModeratePhoto: (photo: Photo, status: "APPROVED" | "HIDDEN") => void;
   onCancelModeratePhoto: () => void;
+  onImportPhotos?: (photoIds: string[]) => Promise<string | null>;
   postPending: { id: string; status: "APPROVED" | "HIDDEN" } | null;
   onRequestModeratePost: (post: Post, status: "APPROVED" | "HIDDEN") => void;
   onConfirmModeratePost: (post: Post, status: "APPROVED" | "HIDDEN") => void;
@@ -3071,7 +3087,7 @@ function ModuleCard(props: {
         />
       ) : null}
       {module.type === "photo" ? (
-        <PhotoList photos={props.photos} busy={props.busy} locked={props.locked} featureOn={props.featureOn} eventId={props.eventId} pending={props.photoPending} filter={props.photoFilter} onFilterChange={props.onPhotoFilter} onRequestModerate={props.onRequestModeratePhoto} onConfirmModerate={props.onConfirmModeratePhoto} onCancelModerate={props.onCancelModeratePhoto} />
+        <PhotoList photos={props.photos} busy={props.busy} locked={props.locked} featureOn={props.featureOn} eventId={props.eventId} pending={props.photoPending} filter={props.photoFilter} onFilterChange={props.onPhotoFilter} onRequestModerate={props.onRequestModeratePhoto} onConfirmModerate={props.onConfirmModeratePhoto} onCancelModerate={props.onCancelModeratePhoto} onImport={props.onImportPhotos} />
       ) : null}
       {module.type === "board" ? (
         <PostList posts={props.posts} busy={props.busy} locked={props.locked} featureOn={props.featureOn} pending={props.postPending} filter={props.postFilter} onFilterChange={props.onPostFilter} onRequestModerate={props.onRequestModeratePost} onConfirmModerate={props.onConfirmModeratePost} onCancelModerate={props.onCancelModeratePost} />
@@ -3423,154 +3439,10 @@ function QuestionList(props: {
   );
 }
 
-function photoStatusLabel(status: string): string {
-  switch (status) {
-    case "APPROVED":
-      return "승인됨";
-    case "HIDDEN":
-      return "숨김";
-    case "PENDING":
-      return "대기 중";
-    default:
-      return "상태 확인 필요";
-  }
-}
-
 /** 이/가 pick: a Hangul word ending in a batchim takes 이. */
 function hasFinalConsonant(word: string): boolean {
   const code = word.trim().charCodeAt(word.trim().length - 1) - 0xac00;
   return code >= 0 && code <= 11171 && code % 28 !== 0;
-}
-
-function PhotoList(props: {
-  photos: Photo[];
-  busy: string | null;
-  locked: boolean;
-  featureOn: boolean;
-  eventId: string;
-  pending: { id: string; status: "APPROVED" | "HIDDEN" } | null;
-  filter: "all" | "PENDING" | "APPROVED" | "HIDDEN";
-  onFilterChange: (filter: "all" | "PENDING" | "APPROVED" | "HIDDEN") => void;
-  onRequestModerate: (photo: Photo, status: "APPROVED" | "HIDDEN") => void;
-  onConfirmModerate: (photo: Photo, status: "APPROVED" | "HIDDEN") => void;
-  onCancelModerate: () => void;
-}) {
-  const { filter, onFilterChange } = props;
-  const [limit, setLimit] = useState(MODERATION_PAGE_SIZE);
-  const approvedPhotos = props.photos.filter((photo) => photo.status === "APPROVED" && photo.fileId);
-  if (!props.photos.length) return <p className={styles.help} data-photo-empty="true">아직 참가자가 올린 사진이 없습니다. 사진이 올라오면 여기서 승인하거나 숨길 수 있습니다.</p>;
-  const pendingCount = props.photos.filter((photo) => photo.status === "PENDING").length;
-  const filtered = props.photos.filter((photo) => (filter === "all" ? true : photo.status === filter));
-  const shown = filtered.slice(0, limit);
-  const remaining = filtered.length - shown.length;
-  return (
-    <>
-      <div className={styles.photoArchiveTools}>
-        <p className={styles.help}>승인된 참가자 사진만 ZIP에 담습니다. 검토 대기·반려 사진은 제외되며, 1,000장·512MB를 넘으면 개별 원본을 저장하세요.</p>
-        {approvedPhotos.length ? (
-          <a
-            className="product-action product-link" data-action-variant="secondary" data-native-control="download"
-            href={`/api/events/${encodeURIComponent(props.eventId)}/attendee-photos.zip`}
-          >
-            승인 사진 ZIP 다운로드 ({approvedPhotos.length}장)
-          </a>
-        ) : (
-          <span className={styles.itemMeta}>다운로드할 승인 사진이 없습니다.</span>
-        )}
-      </div>
-      <p className={styles.srOnlyStatus} role="status">대기 {pendingCount}건 · 전체 조건 {filtered.length}건 중 {shown.length}건 표시</p>
-      <div className={styles.photoFilterChips} role="group" aria-label="사진 상태별 보기" data-photo-filter="chips">
-        {([
-          { value: "PENDING", label: "대기", count: pendingCount },
-          { value: "APPROVED", label: "승인", count: props.photos.filter((photo) => photo.status === "APPROVED").length },
-          { value: "HIDDEN", label: "숨김", count: props.photos.filter((photo) => photo.status === "HIDDEN").length },
-          { value: "all", label: "전체", count: props.photos.length },
-        ] as const).map((chip) => (
-          <button
-            key={chip.value}
-            type="button"
-            className={styles.photoFilterChip}
-            aria-pressed={filter === chip.value}
-            onClick={() => { onFilterChange(chip.value); setLimit(MODERATION_PAGE_SIZE); }}
-          >
-            {chip.label} {chip.count}
-          </button>
-        ))}
-      </div>
-      <ul className={styles.photoGrid} data-photo-grid="true">
-        {shown.map((photo) => (
-          <li key={photo.id} id={`moderation-photo-${photo.id}`} tabIndex={-1} className={styles.photoCard} data-photo-status={photo.status}>
-            {photo.fileId ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={`/api/events/${encodeURIComponent(props.eventId)}/files/${encodeURIComponent(photo.fileId)}`}
-                alt={photo.caption || "참가자가 공유한 사진"}
-                className={styles.photoCardImage}
-                loading="lazy"
-                decoding="async"
-              />
-            ) : <span className={styles.photoCardImage} aria-hidden="true" />}
-            <p className={styles.photoCardText}><strong>{photo.caption || "설명 없음"}</strong><span>{photo.name} · {photoStatusLabel(photo.status)}</span></p>
-            <div className={styles.photoCardActions}>
-              <ProductButton
-                type="button"
-                variant={photo.status === "PENDING" ? "primary" : "secondary"}
-                disabled={props.busy !== null || props.locked || !props.featureOn || photo.status === "APPROVED"}
-                onClick={() => props.onRequestModerate(photo, "APPROVED")}
-              >
-                승인
-              </ProductButton>
-              <ProductButton
-                type="button"
-                variant="secondary"
-                disabled={props.busy !== null || props.locked || !props.featureOn || photo.status === "HIDDEN"}
-                onClick={() => props.onRequestModerate(photo, "HIDDEN")}
-              >
-                숨기기
-              </ProductButton>
-              {photo.status === "APPROVED" && photo.fileId ? (
-                <a
-                  className="product-action product-link" data-action-variant="ghost" data-native-control="download"
-                  href={`/api/events/${encodeURIComponent(props.eventId)}/files/${encodeURIComponent(photo.fileId)}`}
-                  download={photo.fileName || "photo"}
-                >
-                  원본 저장
-                </a>
-              ) : null}
-            </div>
-            {props.pending?.id === photo.id ? (
-              <ConsoleConfirm
-                summary={`이 사진을 ${props.pending.status === "APPROVED" ? "승인할" : "숨길"}까요?`}
-                confirmLabel={`${props.pending.status === "APPROVED" ? "승인한" : "숨긴"}다`}
-                busy={props.busy !== null}
-                onConfirm={() => props.onConfirmModerate(photo, props.pending?.status ?? "APPROVED")}
-                onCancel={props.onCancelModerate}
-              />
-            ) : null}
-          </li>
-        ))}
-      </ul>
-      {filtered.length === 0 ? <p className={styles.help}>조건에 맞는 사진이 없습니다.</p> : null}
-      {remaining > 0 ? (
-        <p className={styles.moreRow}>
-          <ProductButton
-            type="button"
-            variant="secondary"
-            onClick={() => {
-              const nextIndex = limit;
-              setLimit((current) => current + MODERATION_PAGE_SIZE);
-              const next = filtered[nextIndex];
-              window.setTimeout(() => {
-                if (next) document.getElementById(`moderation-photo-${next.id}`)?.focus({ preventScroll: false });
-              }, 0);
-            }}
-          >
-            더 보기 ({remaining})
-          </ProductButton>
-        </p>
-      ) : null}
-    </>
-  );
 }
 
 function PostList(props: {

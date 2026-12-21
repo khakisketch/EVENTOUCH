@@ -77,7 +77,8 @@ test('draws-drops-foreign-module-copies-programs-drops-dead-selector', () => {
   const programsView = read('apps/web/app/console/events/[id]/programs/ProgramsWorkspace.tsx');
   assert.doesNotMatch(programsView, /styles\.moduleTop/u, 'the programs ledger row replaced moduleTop');
   assert.match(programsView, /styles\.moduleSummary/u, 'ProgramsWorkspace renders the ledger summary row');
-  assert.match(programsView, /styles\.photoArchiveTools/u, 'ProgramsWorkspace still renders photoArchiveTools');
+  // The photo list (and its archive tools) moved to PhotoGrid.tsx with the 시안 05 grid.
+  assert.match(read('apps/web/app/console/events/[id]/programs/PhotoGrid.tsx'), /styles\.photoArchiveTools/u, 'the photo grid still renders photoArchiveTools');
   const programs = read('apps/web/app/console/events/[id]/programs/programs.module.css');
   assert.doesNotMatch(programs, /\.actions\s+\.button/u, 'programs .actions selector stays removed');
   // Reopened 2026-11-20 (shared gaps): the per-screen `:global(.product-action) { min-height: 44px }` repeats were no-ops (the shared

@@ -5,6 +5,7 @@
 // 2026-12-16 (기획안 p107): the extra menus under the four tiles share this one list. lucky, vote and stamp, and the
 // new 퀴즈·Q&A·만족도 평가·포토 이벤트·행사장 정보·행사 게시판, are each shown or hidden here. A stored five-key order keeps
 // its sequence and each new key joins at its canonical place beside its neighbours (normalizeHomeMenus), so nothing already saved changes meaning.
+const { normalizeHomeBlocks, validateHomeBlocks } = require('./attendee-home-blocks');
 const ORDER = ['notice', 'lucky', 'roulette', 'vote', 'quiz', 'qa', 'survey', 'stamp', 'photo', 'venue', 'board'];
 const KEYS = new Set(ORDER);
 const ID = /^[A-Za-z0-9_-]{1,120}$/;
@@ -24,7 +25,8 @@ function normalizeHomeMenus(value) {
   });
   const hidden = [...new Set((Array.isArray(source.hidden) ? source.hidden : []).filter(item => KEYS.has(item)))];
   const programs = [...new Set((Array.isArray(source.programs) ? source.programs : []).filter(item => typeof item === 'string' && ID.test(item)))].slice(0, MAX_PROGRAMS);
-  return { order, hidden, programs };
+  // 홈에 표시할 내용(시안 06): block order, hidden blocks and the operator's text items travel with the menus.
+  return { order, hidden, programs, blocks: normalizeHomeBlocks(source.blocks) };
 }
 function validateHomeMenus(value, fail) {
   if (value === null) return normalizeHomeMenus(null);
@@ -36,6 +38,7 @@ function validateHomeMenus(value, fail) {
   if (value.order.length > ORDER.length || value.hidden.length > ORDER.length || value.programs.length > MAX_PROGRAMS ||
       value.order.some(item => !KEYS.has(item)) || value.hidden.some(item => !KEYS.has(item)) ||
       value.programs.some(item => typeof item !== 'string' || !ID.test(item))) throw fail(400, '홈 메뉴 구성을 확인하세요', 'homeMenus');
-  return normalizeHomeMenus(value);
+  const blocks = Object.hasOwn(value, 'blocks') ? validateHomeBlocks(value.blocks, fail) : undefined;
+  return normalizeHomeMenus({ ...value, ...(blocks ? { blocks } : {}) });
 }
 module.exports = { HOME_MENU_ORDER: ORDER, normalizeHomeMenus, validateHomeMenus };

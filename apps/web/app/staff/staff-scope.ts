@@ -11,6 +11,8 @@ export type StaffDesk = { id: string; name: string; action: string; open?: boole
 export type StaffBooth = {
   id: string; name: string; zone: string; status: string;
   startsAt?: string | null; endsAt?: string | null; capacity?: number; used?: number;
+  /** The booth's own 인증 방식; absent follows the event's stampMode. */
+  authMode?: string;
 };
 export type StaffCheckRow = {
   id: string;
