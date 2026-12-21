@@ -54,6 +54,18 @@ export default function LiveRunWorkspace({ eventId }: { eventId: string }) {
   const [nowMs, setNowMs] = useState(() => Date.now());
   const pressing = useRef(false);
   const sourceRef = useRef<RunSource | null>(null);
+  // 만들기 화면의 「만들고 지금 진행」이 `?item=<항목 키>`로 넘긴 항목: 「다음」이 그 항목부터 한다(저장은 「다음」을 누를 때).
+  const [focus, setFocus] = useState<string | null>(null);
+  const focusRef = useRef<string | null>(null);
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    const item = url.searchParams.get("item");
+    if (!item) return;
+    focusRef.current = item;
+    setFocus(item);
+    url.searchParams.delete("item");
+    window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+  }, []);
   const send = useRunCommand(eventId);
   const { mode, choose } = useConnectionMode(eventId);
   const screens = useScreensView(eventId, true, true);
@@ -115,8 +127,9 @@ export default function LiveRunWorkspace({ eventId }: { eventId: string }) {
   const screenOn = Boolean(model?.features.includes("screen"));
   const canAct = Boolean(model && screenOn && canWriteEvent({ role: model.role, userId: model.userId, memberships: model.memberships, eventId }, "live.run.save")
     && canWriteEvent({ role: model.role, userId: model.userId, memberships: model.memberships, eventId }, "display.set"));
-  const items = useMemo(() => (source ? orderedItems(source) : []), [source]);
-  const plan = useMemo(() => (source ? planNext(source) : null), [source]);
+  const runSource = useMemo(() => (source ? { ...source, focus } : null), [source, focus]);
+  const items = useMemo(() => (runSource ? orderedItems(runSource) : []), [runSource]);
+  const plan = useMemo(() => (runSource ? planNext(runSource) : null), [runSource]);
 
   function fail(outcome: Extract<RunOutcome, { ok: false }>) {
     if (outcome.status === 409 && /CHANGED$/.test(outcome.code)) setFailure(CONFLICT);
@@ -134,8 +147,9 @@ export default function LiveRunWorkspace({ eventId }: { eventId: string }) {
 
   // 「다음」 한 번: 지금 항목에서 할 일 하나를 기존 명령으로 보내고, 항목이 끝나면 진행 위치를 저장한다.
   const press = useCallback(async () => {
-    const base = sourceRef.current;
-    if (!base || !canAct || pressing.current) return;
+    const stored = sourceRef.current;
+    if (!stored || !canAct || pressing.current) return;
+    const base = { ...stored, focus: focusRef.current };
     const step = planNext(base);
     if (!step.act) return;
     pressing.current = true;
@@ -149,6 +163,14 @@ export default function LiveRunWorkspace({ eventId }: { eventId: string }) {
         const opened = await send("module.status", { id: act.openModuleId, status: "OPEN" });
         if (!opened.ok) { fail(opened); return; }
       }
+      // 준비 중인 럭키드로우는 진행 중으로 연다(럭키드로우 화면의 「운영 시작」과 같은 명령). 연 뒤의 개정 번호로 추첨한다.
+      let drawRevision = act.t === "drawRun" ? act.revision : 0;
+      if (act.t === "drawRun" && act.openProgram) {
+        const opened = await send("draw.program.save", { id: act.programId, status: "OPEN", published: true });
+        if (!opened.ok) { fail(opened); return; }
+        const program = typeof opened.data.program === "object" && opened.data.program !== null ? opened.data.program as Record<string, unknown> : null;
+        if (program && typeof program.revision === "number") drawRevision = program.revision;
+      }
       if (act.t === "quizStart") {
         outcome = await send("quiz.live.start", { expectedRevision: base.quizLive?.revision ?? 0, ...(act.setId ? { setId: act.setId } : {}), screens: { main: true, screenIds: [] } });
         // 모든 문항이 이미 끝난 묶음이면 이 순서는 지나간 것으로 본다.
@@ -158,7 +180,7 @@ export default function LiveRunWorkspace({ eventId }: { eventId: string }) {
         const live = outcome.ok && typeof outcome.data.quizLive === "object" && outcome.data.quizLive !== null ? outcome.data.quizLive as Record<string, unknown> : null;
         if (live && live.active === false) finished = true;
       } else if (act.t === "drawRun") {
-        outcome = await send("draw.program.run", { id: act.programId, count: 1, expectedRevision: act.revision, showOnScreen: true });
+        outcome = await send("draw.program.run", { id: act.programId, count: 1, expectedRevision: drawRevision, showOnScreen: true });
       } else if (act.t === "drawReveal") {
         outcome = await send("draw.reveal.next", { id: act.programId, outcomeId: act.outcomeId, expectedRevealed: act.expectedRevealed });
       } else if (act.t === "show") {
@@ -169,6 +191,8 @@ export default function LiveRunWorkspace({ eventId }: { eventId: string }) {
         if (finished) await saveRun(finishPatch(base, step.itemKey));
         else if (base.liveRun.current !== step.itemKey) await saveRun({ current: step.itemKey });
       }
+      // 넘겨받은 항목은 이제 저장된 진행 위치가 이어받는다.
+      if (focusRef.current) { focusRef.current = null; setFocus(null); }
       reload();
     } finally { pressing.current = false; setBusy(false); }
   }, [canAct, send, reload]);
@@ -272,12 +296,13 @@ export default function LiveRunWorkspace({ eventId }: { eventId: string }) {
         {!canAct ? <ConsoleNotice tone="info" role="status">이 계정에는 진행 권한이 없어 조회만 할 수 있습니다. 필요하면 담당 행사 운영자에게 요청하세요.</ConsoleNotice> : null}
 
         {items.length === 0 ? (
-          <ConsoleEmptyState kind="empty" title="아직 진행할 라이브 항목이 없습니다" description="럭키드로우·퀴즈·투표를 먼저 만들면 여기에 오늘 순서로 나타납니다."
+          <ConsoleEmptyState kind="empty" title="아직 진행할 라이브 항목이 없습니다" description="하나 만들면 여기 오늘 순서에 올라오고, 「다음」 버튼으로 바로 진행합니다."
             action={(
               <span className={styles.subActions}>
-                <ProductLink variant="ghost" href={`${base}/programs/draw`}>럭키드로우</ProductLink>
-                <ProductLink variant="ghost" href={`${base}/programs/quiz`}>퀴즈</ProductLink>
-                <ProductLink variant="ghost" href={`${base}/programs/poll`}>투표/설문</ProductLink>
+                {/* 빈 화면에서 바로 만들기: 기본값이 채워진 만들기 창이 열린다. */}
+                <ProductLink variant="ghost" href={`${base}/draws?new=program`}>럭키드로우 만들기</ProductLink>
+                <ProductLink variant="ghost" href={`${base}/programs/quiz?create=quiz`}>퀴즈 만들기</ProductLink>
+                <ProductLink variant="ghost" href={`${base}/programs/poll?create=poll`}>투표 만들기</ProductLink>
               </span>
             )} />
         ) : null}
@@ -320,7 +345,7 @@ export default function LiveRunWorkspace({ eventId }: { eventId: string }) {
               <h2 id="run-order-heading" className={styles.sectionTitle}>오늘 순서</h2>
               <ol className={styles.orderList}>
                 {items.map((item, index) => {
-                  const itemStateNow = itemState(source, items, item.key);
+                  const itemStateNow = itemState(runSource ?? source, items, item.key);
                   return (
                     <li key={item.key} className={styles.orderRow} data-state={itemStateNow} data-run-item={item.key} aria-current={itemStateNow === "current" ? "step" : undefined}>
                       <span className={styles.orderNo}>{index + 1}</span>
