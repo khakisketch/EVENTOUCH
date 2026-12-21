@@ -47,6 +47,8 @@ export const ACTIVITY_LABELS: Record<string, string> = {
   "module.status": "참여 프로그램 상태 변경",
   "module.reveal": "참여 프로그램 공개 변경",
   "module.delete": "퀴즈 문항 삭제",
+  "module.remove": "라이브 이벤트 삭제",
+  "draw.program.delete": "럭키드로우 삭제",
   "module.reorder": "퀴즈 문항 순서 변경",
   "quiz.config.save": "퀴즈 화면 설정 저장",
   "quiz.set.save": "퀴즈 묶음 저장",

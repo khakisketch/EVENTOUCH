@@ -625,6 +625,8 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
   // Module scope (not inside the component): ModuleCard reads the same shape
   // through its props, and the dashboard-style shadowing rules would hide it.
   const [selectedProgram, setSelectedProgram] = useState<string | null>(null);
+  // 라이브 이벤트 삭제(owner 2026-12-22): 콘솔 전체 삭제 확인 팝업(2026-12-17 결정)으로 묻는다.
+  const [removePending, setRemovePending] = useState<{ command: "module.remove" | "draw.program.delete"; id: string; key: string; title: string; summary: string } | null>(null);
   const selectedSectionRef = useRef<HTMLElement>(null);
   const [programParam, setProgramParam] = useState<string | null>(null);
   const listScrollRef = useRef(0);
@@ -1796,6 +1798,59 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
     }
   }
 
+  // 라이브 이벤트 삭제: 지금 대형 화면에 띄운 것과 진행 중인 것은 지우지 않는다(서버도 같은 규칙으로 거절한다).
+  // 먼저 화면에서 내리고 마감하라고 말하고, 지울 수 있으면 잃는 것을 사람 말로 적은 확인 팝업을 연다.
+  function askRemove(key: string) {
+    if (state.kind !== "ready" || busy !== null || writeLocked) return;
+    setNotice(null); setFailure(null);
+    const module = state.modules.find((item) => item.id === key);
+    if (module) {
+      const name = typeLabel(module.type);
+      const shown = state.screen.display.type !== "idle" && state.screen.display.moduleId === module.id;
+      if (shown) { setFailure(`‘${module.title}’은(는) 지금 대형 화면에 띄워져 있습니다. 먼저 화면에서 내린 뒤 삭제하세요.`); return; }
+      if (module.status === "OPEN") { setFailure(`‘${module.title}’은(는) 진행 중입니다. 먼저 마감한 뒤 삭제하세요.`); return; }
+      if (module.type === "draw" && state.drawEvents.events.some((event) => event.kind === "stage" && event.moduleId === module.id)) {
+        setFailure(`‘${module.title}’은(는) 무대 럭키드로우에 연결된 추첨입니다. 그 럭키드로우를 삭제하세요.`); return;
+      }
+      const responses = state.responses.filter((response) => response.moduleId === module.id).length;
+      const questions = state.questions.filter((question) => question.moduleId === module.id).length;
+      const entries = state.drawEntries.filter((entry) => entry.moduleId === module.id).length;
+      const draws = Array.isArray((module as { drawHistory?: unknown[] }).drawHistory) ? ((module as { drawHistory?: unknown[] }).drawHistory ?? []).length : 0;
+      const losses = [responses ? `응답 ${responses}개` : "", questions ? `질문 ${questions}개` : "", entries ? `응모 ${entries}명` : "", draws ? `추첨 기록 ${draws}건` : ""].filter(Boolean);
+      setRemovePending({ command: "module.remove", id: module.id, key, title: module.title, summary: `${name} ‘${module.title}’을(를) 삭제합니다. ${losses.length ? `${losses.join("·")}도 함께 지워집니다. ` : ""}라이브 진행 순서에서도 빠지고, 지운 뒤에는 되돌릴 수 없습니다.` });
+      return;
+    }
+    const event = state.drawEvents.events.find((item) => item.key === key && item.kind === "stage");
+    if (!event) return;
+    const programId = key.replace(/^stage:/u, "");
+    if (screenAirKind(state.screen, { kind: "stage", programId }) === "this") { setFailure(`‘${event.title}’은(는) 지금 대형 화면에 띄워져 있습니다. 먼저 화면에서 내린 뒤 삭제하세요.`); return; }
+    if (event.status === "OPEN") { setFailure(`‘${event.title}’은(는) 진행 중입니다. 럭키드로우 화면에서 운영을 종료한 뒤 삭제하세요.`); return; }
+    const rewards = event.rewardCount ?? 0;
+    setRemovePending({ command: "draw.program.delete", id: programId, key, title: event.title, summary: `럭키드로우 ‘${event.title}’을(를) 삭제합니다. ${event.count ? `당첨 기록 ${event.count}건도 함께 지워집니다. ` : ""}${rewards ? `이미 만든 경품 지급 ${rewards}건은 경품 지급 화면에 남습니다. ` : ""}라이브 진행 순서에서도 빠지고, 지운 뒤에는 되돌릴 수 없습니다.` });
+  }
+
+  async function confirmRemove() {
+    const pending = removePending;
+    if (!pending || busy !== null) return;
+    setBusy(`remove:${pending.key}`);
+    setNotice(null); setFailure(null);
+    try {
+      await postCommand(pending.command, { id: pending.id });
+      if (activeProgramEventRef.current !== eventId) return;
+      setRemovePending(null);
+      if (selectedProgram === pending.key) { writeProgramParam(null, "replace"); setProgramParam(null); setSelectedProgram(null); }
+      setNotice(`‘${pending.title}’을(를) 삭제했습니다.`);
+      await load(true);
+    } catch (error) {
+      if (activeProgramEventRef.current !== eventId) return;
+      setRemovePending(null);
+      setFailure(error instanceof Error ? error.message : "삭제하지 못했습니다. 다시 시도하세요.");
+      if (!pendingOperationRef.current) void load(true);
+    } finally {
+      if (activeProgramEventRef.current === eventId) setBusy(null);
+    }
+  }
+
   // The button that started a screen change can disappear with its result; keep focus on the status line.
   useEffect(() => {
     if (busy !== null || !screenFocusRef.current) return;
@@ -2622,7 +2677,8 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
                   count: event.count, unit: event.unit,
                   onAir: screenAirKind(state.screen, event.kind === "stage" ? { kind: "stage", programId: event.key.replace(/^stage:/u, "") } : { kind: "none" }) === "this" && line.kind === "on",
                 })),
-              ]).map(item => <ProgramListRow key={item.key} item={item} selected={selectedId === item.key} disabled={selectingLocked} onChoose={() => chooseProgram(item.key, true)} />)}
+              ]).map(item => <ProgramListRow key={item.key} item={item} selected={selectedId === item.key} disabled={selectingLocked || writeLocked} onChoose={() => chooseProgram(item.key, true)}
+                {...(state.canManage && (!item.key.startsWith("stage:") ? state.modules.some((module) => module.id === item.key) : item.kind === "stage") ? { onRemove: () => askRemove(item.key) } : {})} />)}
             </ul>
             {state.screen.screenOn ? <p className={styles.listNote}><InfoIcon /> 이벤트를 선택하거나 관객 화면을 새 창으로 열어도 현재 송출은 유지됩니다.</p> : null}
             {visibleModules.length > moduleLimit ? <ProductButton type="button" variant="ghost" onClick={revealMoreModules}>더 보기 ({visibleModules.length - moduleLimit})</ProductButton> : null}
@@ -2657,6 +2713,7 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
                           screen={state.screen}
                           eventName={state.eventName}
                           onBack={backToProgramList}
+                          {...(state.canManage ? { onRemove: () => askRemove(module.id) } : {})}
                           screenMode={!state.screen.screenOn ? "off" : selectedId === module.id && line.kind === "on" ? (selectedAirKind === "this" ? "this" : selectedAirKind === "other" ? "other" : "idle") : "idle"}
                           otherName={line.name}
                           canShowOnScreen={state.screen.screenOn && state.canDisplay}
@@ -2753,6 +2810,7 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
                           closeHref={closeHref}
                           previewSlot={selectedId === event.key ? screenPreviewSlot : null}
                           screenControls={selectedId === event.key ? screenExtraControls : null}
+                          {...(state.canManage && event.kind === "stage" ? { onRemove: () => askRemove(event.key), removeDisabled: busy !== null || writeLocked } : {})}
                         />
                       ))}
                     </ul>
@@ -2834,6 +2892,7 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
       ) : null}
       </div>
 
+      {removePending ? <ConsoleConfirm presentation="dialog" tone="danger" dialogTitle="삭제 확인" summary={removePending.summary} confirmLabel="삭제" busy={busy !== null} onConfirm={() => void confirmRemove()} onCancel={() => setRemovePending(null)} /> : null}
       {screenPending ? <ConsoleDialog title="대형 화면 확인" onClose={() => setScreenPending(null)}><ConsoleConfirm summary={screenConfirmSummary} confirmLabel="확인" busy={busy !== null} onCancel={() => setScreenPending(null)} onConfirm={() => { const pending = screenPending; setScreenPending(null); if (sameScreenOutput(pending.seen, state.screen)) void changeScreen(pending.target, { seen: pending.seen, hidden: pending.hidden, focusStatus: true }); else setFailure("대형 화면이 그사이 바뀌었습니다. 확인한 뒤 다시 선택하세요."); }} /></ConsoleDialog> : null}
 
       {templateOpen && state.kind === "ready" && state.canManage ? (
@@ -3028,6 +3087,8 @@ function ModuleCard(props: {
   /** 시안 14·17·18·19 상세 머리·미리보기·추첨 대상. */
   eventName: string;
   onBack: () => void;
+  /** 상세 머리의 삭제(owner 2026-12-22). 권한이 없으면 없다. */
+  onRemove?: () => void;
   /** 대형 화면 상태: 이 프로그램이 나가는 중(this) · 다른 프로그램이 나가는 중(other) · 기본 안내(idle) · 꺼짐(off). */
   screenMode: "this" | "other" | "idle" | "off";
   otherName: string;
@@ -3272,6 +3333,7 @@ function ModuleCard(props: {
             <ProductButton type="button" variant={rowAction.to === "OPEN" && module.status === "DRAFT" ? "primary" : "secondary"} data-detail-status={rowAction.to}
               disabled={actionsDisabled || !!props.statusPending} onClick={() => props.onRequestStatus(rowAction.to)}>{headLabel}</ProductButton>
           ) : null}
+          {props.onRemove ? <ProductButton type="button" variant="ghost" data-program-remove="" disabled={props.busy !== null || props.locked} onClick={props.onRemove}>삭제</ProductButton> : null}
         </>}
       />
       {props.statusPending && statusConfirm ? (

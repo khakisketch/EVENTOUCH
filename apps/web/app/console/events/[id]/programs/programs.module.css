@@ -1277,6 +1277,12 @@ button.drawerItemMain { cursor: pointer; min-height: 44px; align-content: center
 .studioChoices .programRow > .programRowType,
 .studioChoices .programRow .programRowCount { color: var(--ink); font-size: var(--text-md); word-break: keep-all; }
 .programRowCount b { font-weight: var(--fw-strong); white-space: nowrap; }
+/* 행 끝 「⋯」 메뉴(삭제, 2026-12-22): 행 버튼 옆 44px 칸. 머리 줄도 같은 폭만큼 비운다. */
+.studioChoices > .programRowItem { display: flex; align-items: center; }
+.studioChoices > .programRowItem > .programRow { flex: 1 1 auto; min-width: 0; }
+.programRowMenu { flex: 0 0 auto; padding-right: var(--s2); }
+.studioChoices .programRowMenu > div > button { display: inline-flex; width: auto; min-width: 44px; min-height: 44px; padding: 0 var(--s2); justify-content: center; }
+.studioList .programHead { padding-right: calc(var(--s3) + 52px); }
 .programRowState { display: flex; flex-wrap: wrap; gap: var(--s1); }
 .studioChoices .programChip { display: inline-flex; align-items: center; min-height: 28px; padding: 0 var(--s3); border-radius: var(--r-pill); background: var(--surface-muted); color: var(--muted); font-size: var(--text-sm); font-weight: var(--fw-strong); white-space: nowrap; }
 .studioChoices .programChip[data-tone="live"] { background: var(--success-soft); color: var(--success); }

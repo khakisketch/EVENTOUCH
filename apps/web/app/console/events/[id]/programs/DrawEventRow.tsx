@@ -6,6 +6,7 @@
 // (the display.set 현장 모드 sends), decided by the parent.
 
 import type { ReactNode } from "react";
+import ProductButton from "../../../../ui/ProductButton";
 import ProductLink from "../../../../ui/ProductLink";
 import { eventPill, lifecycleSegments, lifecycleSteps, type DrawEvent, type EventFacts } from "../../../../../lib/participation-events";
 import ProgramTypeIcon from "./ProgramIcons";
@@ -29,7 +30,10 @@ function stageButton(event: DrawEvent, runnable: boolean): { label: string; prim
   return { label: `무대에서 ${RUN_LABEL[event.kind]}`, primary: true };
 }
 
-export default function DrawEventRow({ event, eventId, featureOn, canRun, screenAction, closeHref, selected = true, previewSlot = null, screenControls = null }: {
+export default function DrawEventRow({ event, eventId, featureOn, canRun, screenAction, closeHref, selected = true, previewSlot = null, screenControls = null, onRemove, removeDisabled = false }: {
+  /** 무대 럭키드로우 삭제(owner 2026-12-22). */
+  onRemove?: () => void;
+  removeDisabled?: boolean;
   selected?: boolean;
   /** 통합 작업판: the selected row's large-screen preview (under the name line) and the screen utility group (under the action line). */
   previewSlot?: ReactNode;
@@ -81,6 +85,7 @@ export default function DrawEventRow({ event, eventId, featureOn, canRun, screen
           <ProductLink variant={button.primary ? "primary" : "secondary"} href={stageHref} aria-describedby={id}>{button.label}</ProductLink>
           {screenButton && button.primary ? screenButton : null}
           {event.key.startsWith("stage:") ? <ProductLink variant="ghost" href={`${base}/live#style=${encodeURIComponent(event.key.slice(6))}`}>화면 꾸미기</ProductLink> : null}
+          {onRemove ? <ProductButton type="button" variant="ghost" data-program-remove="" disabled={removeDisabled} onClick={onRemove}>삭제</ProductButton> : null}
         </div>
         {screenControls}
         <div className={styles.moduleBody}>
