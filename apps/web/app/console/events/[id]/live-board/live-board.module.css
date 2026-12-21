@@ -1,4 +1,4 @@
-/* 라이브 이벤트 현황: 맨 위 지금 화면 한 줄, 준비된 이벤트 카드 격자, 접힌 「화면 연결」. 390px에서는 카드 한 열. */
+/* 라이브 이벤트 현황: 맨 위 지금 화면 한 줄(+ 참가자 휴대폰 한 줄), 준비된 이벤트 카드 격자(실행·설정·삭제), 관리 링크, 접힌 「화면 연결」. 390px에서는 카드 한 열. */
 .board { display: grid; gap: var(--s4); min-width: 0; word-break: keep-all; overflow-wrap: anywhere; }
 .muted { margin: 0; color: var(--muted); font-size: var(--text-sm); }
 .fail { margin: 0; color: var(--danger); font-size: var(--text-sm); }
@@ -10,19 +10,26 @@
 .nowDot { inline-size: 10px; block-size: 10px; border-radius: 50%; background: var(--action-primary-on-dark); flex: none; }
 .nowDot[data-idle="true"] { background: transparent; box-shadow: inset 0 0 0 2px var(--paper); opacity: 0.7; }
 .nowAction { color: var(--paper); }
+.phonesNow { max-width: none; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); min-width: 0; min-height: 48px; margin: 0; padding: var(--s2) var(--s4); border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface-muted); color: var(--ink); }
+.phonesNow .nowLabel { color: var(--muted); opacity: 1; }
 
 /* 카드 격자 */
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 248px), 1fr)); gap: var(--s3); margin: 0; padding: 0; list-style: none; }
 .card {
-  display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto auto 1fr auto; align-items: start; column-gap: var(--s3); row-gap: var(--s1);
-  inline-size: 100%; min-height: 156px; padding: var(--s4); border: 1px solid var(--line); border-radius: var(--radius); background: var(--paper);
-  color: var(--ink); font: inherit; text-align: left; cursor: pointer;
+  display: grid; grid-template-rows: 1fr auto; min-width: 0; border: 1px solid var(--line); border-radius: var(--radius); background: var(--paper);
 }
-.card:hover:not(:disabled) { border-color: var(--ink); }
-.card:focus-visible { outline: 3px solid var(--focus, var(--ink)); outline-offset: 2px; }
-.card:disabled { cursor: default; opacity: 0.6; }
+.card:hover { border-color: var(--ink); }
 .card[data-state="onAir"] { border-color: var(--action-primary); box-shadow: inset 0 0 0 1px var(--action-primary); }
 .card[data-state="done"] { background: var(--surface-muted); }
+.cardMain {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto auto 1fr auto; align-items: start; column-gap: var(--s3); row-gap: var(--s1);
+  inline-size: 100%; min-height: 148px; padding: var(--s4) var(--s4) var(--s2); border: 0; border-radius: var(--radius) var(--radius) 0 0; background: transparent;
+  color: var(--ink); font: inherit; text-align: left; cursor: pointer;
+}
+.cardMain:focus-visible { outline: 3px solid var(--focus, var(--ink)); outline-offset: 2px; }
+/* 카드 아래 「설정」「삭제」: 글자 행동(ghost, 44px). 삭제는 확인 팝업 뒤에만 지운다. */
+.cardTools { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s1); padding: 0 var(--s2) var(--s1); border-top: 1px solid var(--line); }
+.cardRemove { color: var(--danger); }
 .cardIcon { grid-row: 1 / span 2; }
 .cardKind { min-width: 0; color: var(--muted); font-size: var(--text-xs); font-weight: var(--fw-strong); }
 .cardTitle {
@@ -34,7 +41,7 @@
 /* 카드 전체가 버튼이라 「실행」은 버튼 모양이 아닌 글자 표시다(카드마다 주황 버튼을 늘어놓지 않는다: Action role rules — 주 동작은 화면당 하나). */
 .cardRun { display: inline-flex; align-items: center; gap: var(--s1); min-height: 44px; color: var(--ink); font-size: var(--text-sm); font-weight: var(--fw-strong); white-space: nowrap; }
 .cardRun::after { content: "›"; font-size: var(--text-lg); line-height: 1; }
-.card:hover:not(:disabled) .cardRun { text-decoration: underline; text-underline-offset: 3px; }
+.cardMain:hover .cardRun { text-decoration: underline; text-underline-offset: 3px; }
 .chip { display: inline-flex; align-items: center; gap: var(--s1); min-height: 28px; padding: 0 var(--s3); border-radius: var(--r-pill); background: var(--surface-muted); color: var(--ink); font-size: var(--text-sm); font-weight: var(--fw-strong); white-space: nowrap; }
 .chip::before { content: ""; inline-size: 8px; block-size: 8px; border-radius: 50%; background: currentColor; }
 .chip[data-state="ready"] { background: var(--info-soft); color: var(--info); }
@@ -42,6 +49,15 @@
 .chip[data-state="onAir"] { background: var(--brand-tint); color: var(--action-primary); }
 .chip[data-state="done"] { color: var(--muted); }
 .chip[data-state="done"]::before { background: transparent; box-shadow: inset 0 0 0 2px currentColor; }
+
+/* 관리 화면 링크(전체 목록·경품 지급·대형 화면 현황): 막대가 아닌 글자 링크 한 줄 */
+.manage { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s2); min-width: 0; }
+
+/* ＋ 만들기: 종류 목록 */
+.createList { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); gap: var(--s2); margin: 0; padding: 0; list-style: none; }
+.createItem { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--s3); min-height: 64px; padding: var(--s2) var(--s3); border: 1px solid var(--line); border-radius: var(--radius); color: var(--ink); text-decoration: none; }
+.createItem:hover { border-color: var(--ink); }
+.createItem:focus-visible { outline: 3px solid var(--focus, var(--ink)); outline-offset: 2px; }
 
 /* 화면 연결(접힘) */
 .connect { min-width: 0; border: 1px solid var(--line); border-radius: var(--radius); background: var(--paper); }
@@ -59,6 +75,7 @@
 
 /* 실행 팝업: 화면 고르기 */
 .pickList { display: grid; gap: var(--s2); margin: 0; padding: 0; border: 0; min-width: 0; }
+.pickLegend { padding: 0; margin: 0 0 var(--s1); font-size: var(--text-sm); font-weight: var(--fw-strong); }
 .pickGroup { margin: var(--s2) 0 0; color: var(--muted); font-size: var(--text-xs); font-weight: var(--fw-strong); }
 .pick { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--s3); min-height: 56px; padding: var(--s2) var(--s3); border: 1px solid var(--line); border-radius: var(--radius); cursor: pointer; }
 .pick:has(input:checked) { border-color: var(--ink); background: var(--brand-tint); }
