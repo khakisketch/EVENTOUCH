@@ -251,7 +251,7 @@ export default function SceneDeck({ eventId, scenes, startId, context, onAirId, 
               <ProductButton type="button" variant="ghost" disabled={busy || !current || scenes.length >= SCENES_MAX} onClick={() => current && copy(current)}>복제</ProductButton>
               <ProductButton type="button" variant="destructive" disabled={busy || !current} onClick={() => current && setDeleting(current)}>삭제</ProductButton>
             </div>
-            <p className={styles.help}>끌어서 순서를 바꾸거나 ▲▼ 를 누르세요. 이 순서가 「화면으로 열기」의 넘김 순서입니다.</p>
+            <p className={styles.help}>끌어서 순서를 바꾸거나 ▲▼ 를 누르세요. 이 순서가 라이브 이벤트 현황에서 장면을 ←/→ 로 넘기는 순서입니다.</p>
           </div>
         </nav>
         <main className={styles.main}>

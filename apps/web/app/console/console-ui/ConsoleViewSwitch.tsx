@@ -6,8 +6,6 @@
  * proposal's sidebar (EVENT_MENU_GROUPS), so a switch exists only where a row holds more than one screen, in the header's switch
  * slot (ConsolePage titleSwitch), first in the top row and before the state chip, also while the screen loads or fails:
  *   참가자 현황          현황 | 기간 분석                         (/, /analysis)
- *   럭키드로우           추첨 목록 | 무대 진행 | 경품 지급        (/programs/draw, /draws, /rewards)
- *   투표/설문            투표 목록 | 순위 투표                    (/programs/poll, /draws/vote)
  *   참가자 양식 설정      신청 양식 | 참가 접수                    (/form, /participants/registration)
  *   결과 보고서          행사 마감 | 보고서 (보고서 화면 안의 탭)    (/reports)
  * 결과 보고서의 두 칸은 보고서 화면 안의 탭이라 `tabs`로 받는 한 줄이다 (ConsoleSectionNav variant="switch", 방향키·aria-selected·주소
@@ -20,7 +18,7 @@
  * nothing in it can be pressed until the real screen takes over in the same place.
  */
 import Link from "next/link";
-import { createContext, Fragment, useContext, type ReactNode } from "react";
+import { createContext, type ReactNode } from "react";
 import { consolePageHref, type ConsolePageId } from "../console-navigation";
 import NavLinkPending from "../NavLinkPending";
 import { MESSAGE_TEMPLATE_WORK_TABS, SETTINGS_WORK_TABS, type WorkTabsSpec } from "./console-work-tabs";
@@ -125,44 +123,13 @@ export function ReportViewSwitch({ eventId, current, tabs, inert }: { eventId: s
   );
 }
 
-/** 럭키드로우: 추첨 목록 | 경품 추첨 | 모바일 룰렛 | 럭키 번호 | 경품 지급 (one screen each, 2026-12-22); 경품 지급 appears while the 경품 feature is on. */
-export function LuckyDrawViewSwitch({ eventId, current, inert }: { eventId: string; current: "programsDraw" | "draws" | "drawsRoulette" | "drawsLucky" | "rewards"; inert?: boolean }) {
-  const { eventFeatures } = useContext(ConsoleViewContext);
-  return (
-    <ConsoleViewSwitch eventId={eventId} current={current} ariaLabel="럭키드로우 화면" inert={inert}
-      items={[
-        { pageId: "programsDraw", label: "럭키드로우 목록", show: eventFeatures === null || eventFeatures.includes("draw") },
-        { pageId: "draws", label: "경품 추첨", show: eventFeatures === null || eventFeatures.includes("draw") },
-        { pageId: "drawsRoulette", label: "모바일 룰렛", show: eventFeatures === null || eventFeatures.includes("draw") },
-        { pageId: "drawsLucky", label: "럭키 번호", show: eventFeatures === null || eventFeatures.includes("draw") },
-        { pageId: "rewards", label: "경품 지급", show: eventFeatures === null || eventFeatures.includes("reward") },
-      ]} />
-  );
-}
-
-/** 투표/설문 (v1.2): 투표 목록 | 순위 투표. 순위 투표 is the rank vote of the draws screen. */
-export function PollViewSwitch({ eventId, current, inert }: { eventId: string; current: "programsPoll" | "drawsVote"; inert?: boolean }) {
-  return (
-    <ConsoleViewSwitch eventId={eventId} current={current} ariaLabel="투표/설문 화면" inert={inert}
-      items={[{ pageId: "programsPoll", label: "투표 목록" }, { pageId: "drawsVote", label: "팀 투표" }]} />
-  );
-}
-
 /**
- * The tab row of the screen a menu row lights, by page: 럭키드로우, 투표/설문, 참가자 양식 설정, 참가자 현황 and 결과 보고서 hold more than
+ * The tab row of the screen a menu row lights, by page: 참가자 양식 설정, 참가자 현황 and 결과 보고서 hold more than (the 럭키드로우·투표/설문
+ * switches are gone since 2026-12-22: their screens are entered from 라이브 이벤트 현황)
  * one screen, so each draws its switch in the header's one `titleSwitch` slot, loading and failed states included.
  */
 export function pageViewSwitch(pageId: ConsolePageId, eventId: string, inert?: boolean): ReactNode {
   switch (pageId) {
-    case "programsDraw":
-    case "draws":
-    case "drawsRoulette":
-    case "drawsLucky":
-    case "rewards":
-      return <LuckyDrawViewSwitch eventId={eventId} current={pageId} inert={inert} />;
-    case "programsPoll":
-    case "drawsVote":
-      return <PollViewSwitch eventId={eventId} current={pageId} inert={inert} />;
     case "form":
     case "participantRegistration":
       return <FormViewSwitch eventId={eventId} current={pageId} inert={inert} />;

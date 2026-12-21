@@ -111,18 +111,20 @@ test('the three screens are plain rail pages that share one provider; the tab ro
 
 // v1.2 (owner, 2026-12-17): the menu is the proposal's seven groups. The attendee screens are rows of their own: 공지사항 · 타임테이블 · 행사장 정보
 // (content tabs), 행사 페이지 (the design, last row of 행사 설정) and the program rows; 참여 프로그램 전체 is a screen without a row.
-test('the attendee screens are menu rows of their own; 라이브 이벤트 전체 목록 is the first tab of its section; 행사 페이지 closes 행사 설정', () => {
+test('the attendee screens are menu rows of their own; 라이브 이벤트 전체 목록 is a 현황 setting page; 행사 페이지 closes 행사 설정', () => {
   const nav = require('../apps/web/app/console/console-navigation.ts');
   const rows = nav.EVENT_RAIL_PAGE_IDS;
   for (const pageId of ['content', 'contentProgram', 'contentVenue', 'attendeePage']) assert.ok(rows.includes(pageId), `${pageId} is a menu row`);
-  assert.equal(rows.includes('programs'), true, '2026-12-21 (A): the all-programs list is the first tab of 라이브 이벤트');
-  assert.ok(!nav.RAIL_HIDDEN_PAGE_IDS.includes('programs') && !nav.RAIL_HIDDEN_PAGE_IDS.includes('attendeePage'));
+  // 2026-12-22 owner (2차): 라이브 이벤트는 현황 한 화면 — 목록·종류별 화면은 현황 카드의 「설정」으로 여는 줄 없는 설정 화면.
+  assert.equal(rows.includes('programs'), false);
+  assert.equal(nav.railPageFor('programs'), 'liveBoard');
+  assert.ok(!nav.RAIL_HIDDEN_PAGE_IDS.includes('attendeePage'));
   assert.equal(nav.menuGroupOf('attendeePage').id, 'guide'); // 2026-12-21 owner: 메뉴를 codex 시안 8개로 — 행사 페이지 opens 행사 안내 페이지;
   // 2026-12-21 owner: 메뉴를 codex 시안 8개로 — 행사 페이지 opens the 행사 안내 페이지 section; 행사 게시판 closes it.
   assert.equal(nav.menuGroupOf('attendeePage').items[0], 'attendeePage', '행사 페이지 is the first tab of 행사 안내 페이지');
   assert.equal(nav.EVENT_PINNED_PAGE_IDS, undefined, 'no pinned row any more (V3.3 V13)');
   // Rows light themselves; screens without a row light none (programs) or their parent (analysis).
-  for (const pageId of ['content', 'contentProgram', 'contentVenue', 'attendeePage', 'settings', 'programs']) assert.equal(nav.railPageFor(pageId), pageId);
+  for (const pageId of ['content', 'contentProgram', 'contentVenue', 'attendeePage', 'settings']) assert.equal(nav.railPageFor(pageId), pageId);
   assert.equal(nav.railPageFor('analysis'), 'overview');
   assert.equal(nav.consolePageHref('content', 'e1'), '/console/events/e1/content');
   assert.equal(nav.consolePageHref('contentProgram', 'e1'), '/console/events/e1/content/program');

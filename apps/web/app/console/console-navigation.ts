@@ -92,7 +92,7 @@ export const CONSOLE_PAGES: Record<ConsolePageId, ConsolePageMeta> = {
   messageCompose: { label: "작성", title: "문자·알림톡", description: "받는 사람과 내용을 검토한 뒤 발송합니다.", scope: "event", layout: "workspace" },
   operations: { label: "입장·퇴장", title: "참가자 입장·퇴장", description: "처리할 동작을 먼저 고르고, 참가자의 티켓 QR을 스캔하세요.", scope: "event", layout: "workspace" },
   live: { label: "현장 모드", title: "현장 모드", scope: "event", layout: "workspace" },
-  liveBoard: { label: "라이브 이벤트 현황", title: "라이브 이벤트 현황", description: "준비된 이벤트를 누르고 띄울 화면을 고르면 바로 실행됩니다. 만들기와 설정은 옆 탭에서 합니다.", scope: "event", layout: "workspace" },
+  liveBoard: { label: "라이브 이벤트 현황", title: "라이브 이벤트 현황", description: "준비된 이벤트를 누르고 띄울 화면을 고르면 바로 실행됩니다. 새 이벤트는 「＋ 만들기」, 고치기는 카드의 「설정」에서 합니다.", scope: "event", layout: "workspace" },
   programsScene: { label: "전광판 장면", title: "전광판 장면", description: "환영 인사·안내·쉬는 시간처럼 대형 화면에 띄울 장면을 만듭니다. 띄우기는 라이브 이벤트 현황에서 합니다.", scope: "event", layout: "workspace" },
   programs: { label: "라이브 이벤트", title: "라이브 이벤트", description: "투표·퀴즈·추첨 같은 이벤트를 만들고 행사장 화면에 띄웁니다.", scope: "event", layout: "workspace" },
   programsDraw: { label: "럭키드로우", title: "럭키드로우", description: "럭키드로우·룰렛·럭키번호를 만들고 무대에서 추첨합니다.", scope: "event", layout: "workspace" },
@@ -139,7 +139,9 @@ export const EVENT_MENU_GROUPS: readonly EventMenuGroup[] = [
   { id: "home", label: "행사 홈", items: ["overview"] },
   { id: "participants", label: "참가자·출입", items: ["operations", "participants", "participantOnsite"] },
   { id: "messages", label: "문자·알림톡", items: ["messageCompose", "messages", "messageTemplates", "messageScheduled"] },
-  { id: "live", label: "라이브 이벤트", items: ["liveBoard", "programs", "programsDraw", "programsPoll", "programsQuiz", "programsQa", "programsSurvey", "programsScene", "screensStatus"] },
+  // 2026-12-22 owner: 「라이브 이벤트 현황이 있는데 라이브 이벤트가 또 있으면 이상하다. 하나의 화면으로」 — 이 묶음은 현황 한 화면이다(탭 막대 없음).
+  // 종류별 설정 화면은 LIVE_BOARD_SETTING_PAGE_IDS: 메뉴·탭에는 없고 현황 카드의 「설정」에서 들어가며, 위에 「라이브 이벤트 현황」 돌아가기가 있다.
+  { id: "live", label: "라이브 이벤트", items: ["liveBoard"] },
   { id: "booths", label: "부스·포토", items: ["booths", "boothsStaff", "programsPhoto"] },
   { id: "guide", label: "행사 안내 페이지", items: ["attendeePage", "content", "contentProgram", "contentVenue", "programsBoard"] },
   { id: "report", label: "사진 보고서", items: ["reports", "photos"] },
@@ -165,6 +167,15 @@ export const SECTION_TAB_GROUPS: Readonly<Record<string, readonly SectionTabGrou
   ],
 };
 
+/**
+ * 라이브 이벤트 현황의 설정 화면들(owner 2026-12-22): 메뉴 행도 탭도 없고, 현황 카드의 「설정」·「＋ 만들기」로 들어간다. 주소·기능은 그대로이고,
+ * 화면 위에 「라이브 이벤트 현황」 돌아가기(ConsolePage back)가 붙으며 메뉴는 「라이브 이벤트」를 밝힌다.
+ */
+export const LIVE_BOARD_SETTING_PAGE_IDS: readonly ConsolePageId[] = [
+  "programs", "programsDraw", "programsPoll", "programsQuiz", "programsQa", "programsSurvey", "programsScene", "screensStatus",
+  "draws", "drawsRoulette", "drawsLucky", "drawsVote", "rewards",
+];
+
 /** Every menu row in menu order, without its group. */
 export const EVENT_RAIL_PAGE_IDS: readonly ConsolePageId[] = EVENT_MENU_GROUPS.flatMap((group) => group.items);
 
@@ -189,6 +200,7 @@ export function visibleSectionPages(group: EventMenuGroup, context: MenuVisibili
  */
 export const RAIL_HIDDEN_PAGE_IDS: readonly ConsolePageId[] = [
   "participantRegistration", "participantImport", "draws", "drawsVote", "drawsRoulette", "drawsLucky", "rewards", "analysis", "live",
+  "programs", "programsDraw", "programsPoll", "programsQuiz", "programsQa", "programsSurvey", "programsScene", "screensStatus",
 ];
 
 /**
@@ -287,6 +299,15 @@ const RAIL_PARENT: Partial<Record<ConsolePageId, ConsolePageId>> = {
   drawsRoulette: "programsDraw",
   drawsLucky: "programsDraw",
   analysis: "overview",
+  // 라이브 이벤트 현황의 설정 화면들은 현황 행을 밝힌다(2026-12-22).
+  programs: "liveBoard",
+  programsDraw: "liveBoard",
+  programsPoll: "liveBoard",
+  programsQuiz: "liveBoard",
+  programsQa: "liveBoard",
+  programsSurvey: "liveBoard",
+  programsScene: "liveBoard",
+  screensStatus: "liveBoard",
 };
 
 /** Rail/menu label: the page label, so the menu, the page title and the links all use one name. */
@@ -309,6 +330,13 @@ const PARENT_CANDIDATES: Partial<Record<ConsolePageId, readonly ConsolePageId[]>
  * With the visibility context the row is one that is drawn (see PARENT_CANDIDATES); without it the fixed parent.
  */
 export function railPageFor(pageId: ConsolePageId, context?: MenuVisibilityContext): ConsolePageId {
+  let row = directParent(pageId, context);
+  // A parent that itself has no row (럭키드로우 → 라이브 이벤트 현황 since 2026-12-22) hands over to its own parent.
+  for (let hops = 0; hops < 3 && row !== pageId && !EVENT_RAIL_PAGE_IDS.includes(row) && RAIL_PARENT[row]; hops += 1) row = RAIL_PARENT[row] as ConsolePageId;
+  return row;
+}
+
+function directParent(pageId: ConsolePageId, context?: MenuVisibilityContext): ConsolePageId {
   const candidates = PARENT_CANDIDATES[pageId];
   if (context && candidates) {
     const serves = (candidate: ConsolePageId) => {
@@ -344,6 +372,8 @@ const NO_DESCRIPTION_PAGE_IDS: readonly ConsolePageId[] = ["overview", "particip
 /** The one muted line under a page title: the description of the menu row the page lives under. */
 export function consolePageDescription(pageId: ConsolePageId): string | undefined {
   if (NO_DESCRIPTION_PAGE_IDS.includes(pageId)) return undefined;
+  // A settings page of the live board keeps its own line (or its old row's: 경품 추첨 → 럭키드로우), never the board's.
+  if (LIVE_BOARD_SETTING_PAGE_IDS.includes(pageId)) return CONSOLE_PAGES[pageId].description ?? CONSOLE_PAGES[directParent(pageId)].description;
   return CONSOLE_PAGES[railPageFor(pageId)].description;
 }
 
@@ -353,7 +383,7 @@ export function consolePageDescription(pageId: ConsolePageId): string | undefine
  */
 const EVENT_MENU_TERMS: Partial<Record<ConsolePageId, string>> = {
   live: "당일 진행 무대 전광판 행사장 화면 컨트롤 룸 큐시트",
-  liveBoard: "라이브 이벤트 현황 라이브 진행 실행 바로 실행 지금 화면 발표 화면 HDMI 대형 화면 띄우기 내리기 퀴즈 추첨 투표 Q&A 만족도 장면 순위",
+  liveBoard: "라이브 이벤트 현황 라이브 진행 실행 바로 실행 지금 화면 발표 화면 HDMI 대형 화면 띄우기 내리기 퀴즈 추첨 투표 Q&A 만족도 장면 순위 럭키드로우 경품 룰렛 럭키번호 설문 전광판 장면 질문 만들기 설정 참여 프로그램",
   programsScene: "전광판 장면 장면 만들기 환영 화면 안내 화면 쉬는 시간 슬라이드 대형 화면",
   // 진행 단계는 2026-12-14부터 개요의 「진행 단계」 카드에서 바꾼다(owner): 단계 낱말은 행사 설정이 아니라 개요로 찾는다.
   overview: "개요 대시보드 운영 현황 오늘 할 일 입장률 진행 단계 행사 단계 단계 전환 기간 분석 통계 기간별 일별",
@@ -416,11 +446,8 @@ const MENU_SUBPAGE_SHORTCUTS: ReadonlyArray<{ parent: ConsolePageId; pageId: Con
   { parent: "overview", pageId: "analysis" },
   { parent: "participants", pageId: "participantImport" },
   { parent: "form", pageId: "participantRegistration" },
-  { parent: "programsDraw", pageId: "draws" },
-  { parent: "programsDraw", pageId: "drawsRoulette" },
-  { parent: "programsDraw", pageId: "drawsLucky" },
-  { parent: "programsDraw", pageId: "rewards" },
-  { parent: "programsPoll", pageId: "drawsVote" },
+  // 라이브 이벤트 현황의 설정 화면들(2026-12-22): 메뉴 검색이 현황 행 아래에서 찾아 준다.
+  ...LIVE_BOARD_SETTING_PAGE_IDS.map((pageId) => ({ parent: "liveBoard" as ConsolePageId, pageId })),
 ];
 
 export type EventMenuShortcut = { label: string; href: string; pageId?: ConsolePageId };

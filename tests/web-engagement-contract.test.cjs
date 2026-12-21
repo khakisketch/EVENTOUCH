@@ -130,8 +130,9 @@ test('web-console-shell-links-programs-between-operations-and-settings', () => {
   assert.doesNotMatch(navigation, /EVENT_PINNED_PAGE_IDS/);
   const nav = require('../apps/web/app/console/console-navigation.ts');
   assert.deepEqual(nav.EVENT_MENU_GROUPS.map((group) => group.id), ['home', 'participants', 'messages', 'live', 'booths', 'guide', 'report', 'settings']); // 2026-12-21 owner: 메뉴를 codex 시안 8개로;
-  // The all-kinds programs screen keeps its route and is the first tab of 라이브 이벤트 (2026-12-21, A).
-  assert.equal(nav.EVENT_RAIL_PAGE_IDS.includes('programs'), true);
+  // The all-kinds programs screen keeps its route; 2026-12-22 owner (2차): 라이브 이벤트는 현황 한 화면 — 목록·종류별 화면은 현황 카드의 「설정」으로 여는 줄 없는 설정 화면.
+  assert.equal(nav.EVENT_RAIL_PAGE_IDS.includes('programs'), false);
+  assert.equal(nav.railPageFor('programs'), 'liveBoard');
   assert.equal(nav.consolePageHref('programs', 'e1'), '/console/events/e1/programs');
 });
 

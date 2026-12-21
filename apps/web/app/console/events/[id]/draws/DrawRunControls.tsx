@@ -193,6 +193,7 @@ export default function DrawRunControls({ eventId, programId, onDone }: { eventI
   return (
     <div className={styles.root} data-draw-run-controls="" data-spinning={spinning ? "true" : undefined}>
       <p className="sr-only" role="status" aria-live="polite" data-draw-run-live="">{live}</p>
+      {program.tierLine ? <p className={styles.tiers} data-draw-tier-line="">{program.tierLine}</p> : null}
       {spinning ? <p className={styles.spinning} aria-hidden="true">돌아가는 중…</p> : null}
       {justDrawn.length && !spinning ? (
         <p className={styles.winner} aria-hidden="true">당첨 <b>{justDrawn.join(" · ")}</b></p>

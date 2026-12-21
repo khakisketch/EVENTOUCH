@@ -144,6 +144,7 @@ const COMMAND_WRITE_SCOPE: Record<string, string> = {
   "draw.run": "programs",
   "draw.publish": "programs",
   "display.set": "programs",
+  "attendee.spotlight.set": "programs",
   "screen.create": "programs",
   "screen.update": "programs",
   "screen.delete": "programs",

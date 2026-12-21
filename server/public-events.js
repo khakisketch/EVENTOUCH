@@ -506,6 +506,36 @@ function publicDisplay(value, modules, scenes = []) {
   };
 }
 
+// 참가자 휴대폰에 지금 띄운 것(owner 2026-12-22, 저장 규칙: server/commands/engagement.js setSpotlight).
+// 가리키는 것이 지금 참가자에게 공개된 것일 때만 나간다: 공개 모듈 목록에 있는 모듈(종류·이름·상태), 진행 중인 퀴즈(묶음 이름),
+// 운영 중인 룰렛, 받는 중이거나 결과를 공개한 팀 투표, 럭키번호(범위를 정했을 때). 그 밖이면 null이라 내린 뒤에는 보이지 않는다.
+function publicSpotlight(source, modules, allowedFeatures, rouletteView, voteConfig, teams) {
+  const value = object(source.attendeeSpotlight);
+  const at = text(value.at, 64);
+  const revision = Number.isSafeInteger(value.revision) ? value.revision : 0;
+  if (value.kind === 'module') {
+    const module = modules.find((item) => item.id === text(value.moduleId, 120));
+    return module ? { kind: 'module', moduleId: module.id, type: module.type, title: module.title, status: module.status, at, revision } : null;
+  }
+  if (value.kind === 'quiz') {
+    const live = object(source.quizLive);
+    if (!allowedFeatures.has('quiz') || live.active !== true) return null;
+    return { kind: 'quiz', title: typeof live.setTitle === 'string' ? text(live.setTitle, 40) : '', at, revision };
+  }
+  if (value.kind === 'roulette') {
+    return allowedFeatures.has('draw') && rouletteView && rouletteView.status === 'OPEN' ? { kind: 'roulette', at, revision } : null;
+  }
+  if (value.kind === 'vote') {
+    return allowedFeatures.has('poll') && teams.length > 0 && voteConfig && (voteConfig.status === 'OPEN' || voteConfig.resultsPublished)
+      ? { kind: 'vote', status: voteConfig.status, at, revision } : null;
+  }
+  if (value.kind === 'lucky') {
+    const config = object(source.luckyConfig);
+    return allowedFeatures.has('draw') && Number.isInteger(config.min) && Number.isInteger(config.max) ? { kind: 'lucky', at, revision } : null;
+  }
+  return null;
+}
+
 // 퀴즈 순위 장면(대형 화면 「퀴즈 순위 공개」): 서버의 하나뿐인 순위 규칙(server/quiz-score.js) 그대로 상위 10명.
 // 이름·소속은 럭키드로우 당첨자 공개와 같은 규칙(운영자가 띄운 뒤에만, 저장된 이름·소속 그대로, 지운·취소 참가자 제외)이고,
 // 순위·정답 수 밖의 것(참가자 id·응답 시각·연락처)은 싣지 않는다. 화면에 띄웠고 가리지 않았을 때만 만든다.
@@ -791,6 +821,8 @@ function publicWorkspace(value, event, participant = null) {
     ...(allowedFeatures.has('quiz') ? publicQuizLive(source) : {}),
     display: venueDisplay,
     scenes: venueScenes,
+    // 참가자 휴대폰에 지금 띄운 것(콘솔 「참가자 휴대폰」 실행): 참가자가 이미 볼 수 있는 것을 가리킬 때만, 종류·id·이름·시각만.
+    spotlight: publicSpotlight(source, modules, allowedFeatures, rouletteView, voteConfig, teams),
     ...(allowedFeatures.has('quiz') && venueDisplay.type === 'quizrank' ? { quizRank: publicQuizRank(source, venueDisplay) } : {}),
     // The stage spin of the draw the board shows (RT-06): { programId, startedAt } on the server clock,
     // only while that draw scene is on air and not masked; null otherwise. Rules: server/draw-spin.js.

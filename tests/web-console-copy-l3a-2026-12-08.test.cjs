@@ -39,7 +39,7 @@ test('C-04: 참가자 현황 and the program rows replace 운영 현황 in the c
   assert.match(settings, /진행은 라이브 이벤트에서 해요/u);
   assert.match(settings, new RegExp(`${nav.railLabel('overview')}으로 돌아가기`, 'u'));
   assert.doesNotMatch(settings, /운영 현황으로 돌아가기|개요로 돌아가기/u);
-  assert.equal(nav.menuGroupOf('programsQuiz').label, '라이브 이벤트');
+  assert.equal(nav.menuGroupOf(nav.railPageFor('programsQuiz')).label, '라이브 이벤트'); // 2026-12-22 owner (2차): 라이브 이벤트는 현황 한 화면 — 목록·종류별 화면은 현황 카드의 「설정」으로 여는 줄 없는 설정 화면
   assert.equal(nav.CONSOLE_PAGES.programs.label, '라이브 이벤트'); // 2026-12-21 (A): the all-programs list is the first tab of 라이브 이벤트
 });
 

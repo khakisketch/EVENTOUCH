@@ -33,11 +33,11 @@ test('the sub-screens (참여 프로그램 전체, 무대 진행, 경품 지급)
   // proposal's seven groups (the oracle test spells them); 무대 진행 and 경품 지급 light 럭키드로우, 참여 프로그램 전체 lights no row.
   assert.deepEqual([...navigation.EVENT_RAIL_PAGE_IDS], navigation.EVENT_MENU_GROUPS.flatMap((group) => group.items));
   assert.equal(navigation.EVENT_PINNED_PAGE_IDS, undefined);
-  assert.equal(navigation.railPageFor('draws'), 'programsDraw');
-  assert.equal(navigation.railPageFor('rewards'), 'programsDraw');
-  assert.equal(navigation.railPageFor('drawsVote'), 'programsPoll');
-  // 2026-12-21 (A): the all-programs list is the first tab of 라이브 이벤트 and lights itself.
-  assert.equal(navigation.railPageFor('programs'), 'programs');
+  // 2026-12-22 owner (2차): 라이브 이벤트는 현황 한 화면 — 그 아래 화면(목록·추첨·경품 지급·팀 투표)은 모두 현황 줄을 밝힌다.
+  assert.equal(navigation.railPageFor('draws'), 'liveBoard');
+  assert.equal(navigation.railPageFor('rewards'), 'liveBoard');
+  assert.equal(navigation.railPageFor('drawsVote'), 'liveBoard');
+  assert.equal(navigation.railPageFor('programs'), 'liveBoard');
   for (const page of ['draws', 'drawsVote', 'rewards']) assert.ok(navigation.RAIL_HIDDEN_PAGE_IDS.includes(page), `${page} has no row`);
   assert.equal(navigation.railPageFor('operations'), 'operations');
 });

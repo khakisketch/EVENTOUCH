@@ -38,7 +38,7 @@ test("draw run buttons keep the premise line next to the buttons with a next act
   assert.match(draws, /결과를 공개하면/u);
   // Screen-reader wiring survives: both run buttons describe the blocker.
   assert.match(draws, /aria-describedby=\{runBlockers\.length \? runBlockerId : undefined\}/u);
-  assert.match(draws, /stageOnlyBlockers\.length \? stageBlockerId : null/u);
+  // 2026-12-22 owner (2차): 「대형 화면에 바로 띄우기」는 없다 — 무대 실행은 라이브 이벤트 현황에서; 무대 전제 줄은 남는다.
   assert.match(draws, /무대 터치 실행 전제: \{stageOnlyBlockers/u);
   // Still actually disabled until every premise holds.
   assert.match(draws, /disabled=\{!canRun \|\| busy !== null \|\| writeLocked( \|\| spinning)?\}/u);
@@ -96,7 +96,6 @@ test("program list filters client-side with a count and a zero-result reset", ()
 
 test("draw surface stays stable and programs add response grading and question-edit decisions", () => {
   assert.deepEqual(commandsOf(draws), [
-    "display.set",
     "draw.program.cancel-winner",
     "draw.program.run",
     "draw.program.save",

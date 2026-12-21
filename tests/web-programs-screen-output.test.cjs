@@ -154,13 +154,14 @@ test("rows carry a quiet 띄우기 / 내리기, the head line names what is on a
   assert.doesNotMatch(controls, /variant="(primary|secondary)"/u);
   assert.match(controls, /action\.onAir \? "화면에서 내리기" : namedLabel \?\? screenActionLabel\(action\.title, action\.replacing === true\)/u, "the visible label names the program it puts up");
   assert.match(controls, /aria-label=\{action\.busy \? `처리 중: \$\{label\}` : namedLabel && !action\.onAir \? `\$\{action\.title\}: \$\{label\}` : undefined\}/u, "the visible name is the accessible name; only the working state is spoken differently");
-  assert.match(workspace, /screenAction=\{module\.type === "quiz" \? null : moduleScreenAction\(module\)\}/u);
-  assert.match(workspace, /event\.kind === "stage" \? screenActionFor\(stageScreenTarget\(/u, "only stage draws have a result to put on the screen");
+  // 2026-12-22 owner (2차): rows put nothing on the screen (라이브 이벤트 현황's launch popup does) — only the photo row, which has no 현황 card.
+  assert.match(workspace, /screenAction=\{module\.type === "photo" \? moduleScreenAction\(module\) : null\}/u);
+  assert.match(workspace, /screenAction=\{null\}/u, "stage rows put nothing on the screen");
   assert.match(row, /const screenButton = screenAction && !screenAction\.onAir \? <ScreenAction action=\{screenAction\} primary=\{!button\.primary\} \/> : null;/u, "on air the row offers 기본 안내로 전환 instead of a second way to take it off");
   // The line: what is on, the way to the screen in a new window, and the settings way when the feature is off.
   // The code in use is the selected row's board in ProgramsWorkspace.
   assert.match(workspace, /<strong>\{line\.name\}<\/strong>/u);
-  assert.match(workspace, /<ProductLink variant="ghost" href=\{screenHref\} target=\{`eventouch-screen-\$\{encodeURIComponent\(state\.screen\.slug\)\}`\}>대형 화면 열기<\/ProductLink>/u);
+  assert.doesNotMatch(workspace, />대형 화면 열기<\/ProductLink>/u, "2026-12-22 owner (2차): the screen opens from 라이브 이벤트 현황's 「화면 연결」 box");
   assert.match(workspace, /대형 화면 꺼짐<\/StatusPill>\s*<ProductLink variant="ghost" href=\{settingsHref\}>행사 설정에서 켜기/u);
   // 통합 작업판 (AA7): the old separate 대형 화면 column is gone; its preview and label sit in the selected row.
   assert.doesNotMatch(workspace, /aria-label="지금 대형 화면"|styles\.studioScreen/u);

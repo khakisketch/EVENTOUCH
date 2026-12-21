@@ -1,15 +1,19 @@
 "use client";
 
-// 라이브 이벤트 현황 (owner 2026-12-22: 「라이브 진행」을 걷어 냈다 — 「지금은 너무 복잡하다」).
-// 맨 위에 지금 행사 대형 화면에 무엇이 떠 있는지 한 줄, 그 아래 준비된 이벤트 카드(종류·이름·상태·실행).
-// 카드를 누르면 「어느 화면에 띄울까요?」 팝업 → 「실행」 → 같은 팝업이 조작 패널이 된다(LaunchDialog). 만들기·설정은 「라이브 이벤트」 탭에서 한다.
-// 화면 연결(발표 화면 열기·주소 복사·연결한 스크린 상태)은 아래 접힌 상자에 둔다.
+// 라이브 이벤트 현황 (owner 2026-12-22: 「라이브 진행」을 걷어 냈고, 「라이브 이벤트」 묶음은 이 한 화면이다 — 탭 막대 없음).
+// 맨 위에 지금 행사 대형 화면과 참가자 휴대폰에 무엇이 떠 있는지 한 줄씩, 그 아래 준비된 이벤트 카드(종류·이름·상태).
+// 카드를 누르면 「어느 화면에 띄울까요?」 팝업(여러 화면을 함께 고른다) → 「실행」 → 같은 팝업이 조작 패널이 된다(LaunchDialog).
+// 카드 아래 「설정」은 그 종류의 기존 설정 화면으로, 「삭제」는 콘솔 전체 삭제 확인 팝업으로 묻고 기존 삭제 명령을 보낸다.
+// 「＋ 만들기」는 종류를 고르면 기존 만들기 창을 연다. 화면 연결(발표 화면 열기·주소 복사·연결한 스크린 상태)은 아래 접힌 상자에 둔다.
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import ProductButton from "../../../../ui/ProductButton";
 import ProductLink from "../../../../ui/ProductLink";
 import { canWriteEvent } from "../../../../../lib/event-capabilities";
+import ConsoleConfirm from "../../../console-ui/ConsoleConfirm";
+import ConsoleDialog from "../../../console-ui/ConsoleDialog";
 import ConsoleEmptyState from "../../../console-ui/ConsoleEmptyState";
+import { PlusIcon } from "../../../console-ui/ConsoleIcons";
 import ConsoleNotice from "../../../console-ui/ConsoleNotice";
 import ConsolePage from "../../../console-ui/ConsolePage";
 import ConsoleStatePanel from "../../../console-ui/ConsoleStatePanel";
@@ -18,7 +22,10 @@ import ProgramTypeIcon from "../programs/ProgramIcons";
 import { currentDisplayLabel } from "../live/live-schedule";
 import { useScreensView } from "../programs/use-screens";
 import { connectionLabel } from "../screens-status/ScreensStatusWorkspace";
-import { CARD_ICON, CARD_KIND_LABEL, CARD_STATE_LABEL, boardCards, onAirCard, type BoardCard } from "./live-board-model";
+import {
+  CARD_ICON, CARD_KIND_LABEL, CARD_STATE_LABEL, CREATE_CHOICES, boardCards, friendlyError, onAirCard, phonesCard, removeSpec, settingsPath,
+  type BoardCard, type RemoveSpec,
+} from "./live-board-model";
 import LaunchDialog, { type DrawRunSlot, type ScreenChoice } from "./LaunchDialog";
 import { HdmiPanel, UrlPanel } from "./ScreenConnection";
 import { useBoardData } from "./use-board-data";
@@ -39,6 +46,10 @@ export default function LiveBoardWorkspace({ eventId, drawRunSlot: drawRunSlotPr
   // 팝업을 새로 열 때마다 바뀌는 번호: 장면 ←/→로 조작 패널이 다른 카드로 옮겨 가도 팝업은 다시 그려지지 않는다(조작 패널 유지).
   const [openSeq, setOpenSeq] = useState(0);
   const openCard = useCallback((key: string) => { setOpenSeq((value) => value + 1); setOpenKey(key); }, []);
+  const [creating, setCreating] = useState(false);
+  const [removing, setRemoving] = useState<{ card: BoardCard; spec: RemoveSpec } | null>(null);
+  const [removeBusy, setRemoveBusy] = useState(false);
+  const [message, setMessage] = useState<{ tone: "success" | "danger"; text: string } | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
   useEffect(() => {
     const timer = window.setInterval(() => setNowMs(Date.now()), 15000);
@@ -87,16 +98,41 @@ export default function LiveBoardWorkspace({ eventId, drawRunSlot: drawRunSlotPr
   const who = { role: model.role, userId: model.userId, memberships: model.memberships, eventId };
   const screenOn = model.features.includes("screen");
   const canRun = canWriteEvent(who, "module.status") && (!screenOn || canWriteEvent(who, "display.set"));
+  const canManage = canWriteEvent(who, "module.save");
   const airCard = onAirCard(cards, source);
+  const phoneCard = phonesCard(cards, source);
   const rawNow = currentDisplayLabel(model.display, model.displayOptions);
   const idle = model.display.type === "idle";
   const nowText = airCard ? `${CARD_KIND_LABEL[airCard.kind]} · ${airCard.title}`
     : idle ? "대기 화면 · 띄운 이벤트가 없습니다"
     : source.quizLive?.active && source.quizLive.phase === "INTRO" ? "퀴즈 시작 안내" : rawNow;
   const open = openKey ? cards.find((card) => card.key === openKey) ?? null : null;
+  const createChoices = CREATE_CHOICES.filter((choice) => model.features.includes(choice.feature));
+
+  async function confirmRemove() {
+    if (!removing || removeBusy) return;
+    const { card, spec } = removing;
+    setRemoveBusy(true);
+    try {
+      for (const step of spec.steps) {
+        if (!("command" in step)) continue;
+        const outcome = await send(step.command, step.payload);
+        if (!outcome.ok) { setMessage({ tone: "danger", text: friendlyError(outcome.status, outcome.code, outcome.message) }); return; }
+      }
+      if (openKey === card.key) setOpenKey(null);
+      setMessage({ tone: "success", text: `‘${card.title}’을(를) 삭제했습니다.` });
+    } finally {
+      setRemoveBusy(false);
+      setRemoving(null);
+      refresh();
+    }
+  }
 
   return (
-    <ConsolePage pageId="liveBoard" eventId={eventId} eventName={model.eventName || undefined}>
+    <ConsolePage pageId="liveBoard" eventId={eventId} eventName={model.eventName || undefined}
+      headerActions={canManage && createChoices.length ? (
+        <ProductButton type="button" variant="primary" icon={<PlusIcon />} aria-haspopup="dialog" onClick={() => setCreating(true)} data-live-board-create="">만들기</ProductButton>
+      ) : undefined}>
       <div className={styles.board} data-live-board="">
         {screenOn ? (
           <p className={styles.now} data-live-board-now="">
@@ -107,17 +143,36 @@ export default function LiveBoardWorkspace({ eventId, drawRunSlot: drawRunSlotPr
             {airCard ? <ProductButton type="button" variant="ghost" className={styles.nowAction} aria-haspopup="dialog" onClick={() => openCard(airCard.key)}>조작하기</ProductButton> : null}
           </p>
         ) : <ConsoleNotice tone="info" role="status">대형 화면 기능이 꺼져 있어 참가자 휴대폰에서만 진행합니다. 대형 화면을 쓰려면 기본 설정에서 켜세요.</ConsoleNotice>}
+        {phoneCard ? (
+          <p className={styles.phonesNow} data-live-board-phones="">
+            <span className={styles.nowLabel}>지금 참가자 휴대폰</span>
+            <strong className={styles.nowWhat}>{CARD_KIND_LABEL[phoneCard.kind]} · {phoneCard.title}</strong>
+            <ProductButton type="button" variant="ghost" aria-haspopup="dialog" onClick={() => openCard(phoneCard.key)}>조작하기</ProductButton>
+          </p>
+        ) : null}
         {!canRun ? <ConsoleNotice tone="info" role="status">이 계정에는 진행 권한이 없어 조회만 할 수 있습니다. 필요하면 담당 행사 운영자에게 요청하세요.</ConsoleNotice> : null}
+        <div aria-live="polite" aria-atomic="true">
+          {message ? <ConsoleNotice tone={message.tone} role={message.tone === "danger" ? "alert" : "status"} action={{ label: "닫기", onClick: () => setMessage(null) }}>{message.text}</ConsoleNotice> : null}
+        </div>
 
         {cards.length === 0 ? (
           <ConsoleEmptyState kind="empty" title="아직 준비된 라이브 이벤트가 없습니다"
-            description="투표·퀴즈·럭키드로우 같은 이벤트를 만들면 여기에 카드로 올라오고, 누르면 바로 실행합니다."
-            action={<ProductLink variant="primary" href={`${base}/programs`}>라이브 이벤트에서 만들기</ProductLink>} />
+            description="투표·퀴즈·경품 추첨 같은 이벤트를 만들면 여기에 카드로 올라오고, 누르면 바로 실행합니다."
+            action={canManage && createChoices.length ? <ProductButton type="button" variant="primary" icon={<PlusIcon />} onClick={() => setCreating(true)}>라이브 이벤트 만들기</ProductButton> : undefined} />
         ) : (
           <ul className={styles.grid} aria-label="준비된 이벤트">
-            {cards.map((card) => <BoardCardButton key={card.key} card={card} onOpen={() => openCard(card.key)} />)}
+            {cards.map((card) => (
+              <BoardCardItem key={card.key} card={card} onOpen={() => openCard(card.key)} settingsHref={`${base}/${settingsPath(card)}`}
+                onRemove={canManage && removeSpec(card, source) ? () => { const spec = removeSpec(card, source); if (spec) setRemoving({ card, spec }); } : undefined} />
+            ))}
           </ul>
         )}
+
+        <nav className={styles.manage} aria-label="라이브 이벤트 관리 화면" data-live-board-manage="">
+          <ProductLink variant="ghost" href={`${base}/programs`}>전체 이벤트 목록</ProductLink>
+          {model.features.includes("reward") ? <ProductLink variant="ghost" href={`${base}/rewards`}>경품 지급</ProductLink> : null}
+          {screenOn ? <ProductLink variant="ghost" href={`${base}/screens-status`}>대형 화면 현황</ProductLink> : null}
+        </nav>
 
         {screenOn && model.eventSlug ? (
           <details className={styles.connect} data-live-board-connect="">
@@ -133,15 +188,37 @@ export default function LiveBoardWorkspace({ eventId, drawRunSlot: drawRunSlotPr
         <LaunchDialog key={openSeq} eventId={eventId} eventSlug={model.eventSlug} card={open} source={source} screens={screens} screenOn={screenOn} canRun={canRun}
           send={send} onChanged={refresh} onFollow={setOpenKey} onClose={() => setOpenKey(null)} drawRunSlot={drawRunSlot} />
       ) : null}
+      {creating ? (
+        <ConsoleDialog title="무엇을 만들까요?" onClose={() => setCreating(false)} description="종류를 고르면 만들기 창이 열립니다. 만든 뒤 이 화면에서 바로 실행합니다."
+          footer={<ProductButton type="button" variant="ghost" onClick={() => setCreating(false)}>닫기</ProductButton>}>
+          <ul className={styles.createList} data-live-board-create-list="">
+            {createChoices.map((choice) => (
+              <li key={choice.id}>
+                <a className={styles.createItem} href={`${base}/${choice.path}`} data-create-kind={choice.id}>
+                  <ProgramTypeIcon type={choice.icon} small />
+                  <span className={styles.pickText}>
+                    <span className={styles.pickTitle}>{choice.label}</span>
+                    <span className={styles.pickHint}>{choice.hint}</span>
+                  </span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </ConsoleDialog>
+      ) : null}
+      {removing ? (
+        <ConsoleConfirm presentation="dialog" tone="danger" dialogTitle="삭제 확인" summary={removing.spec.summary} confirmLabel="삭제" busy={removeBusy}
+          onConfirm={() => void confirmRemove()} onCancel={() => { if (!removeBusy) setRemoving(null); }} />
+      ) : null}
     </ConsolePage>
   );
 }
 
-function BoardCardButton({ card, onOpen }: { card: BoardCard; onOpen: () => void }) {
-  const run = card.reach === "stage" ? "진행 화면으로" : card.state === "ready" ? "실행" : "조작하기";
+function BoardCardItem({ card, onOpen, settingsHref, onRemove }: { card: BoardCard; onOpen: () => void; settingsHref: string; onRemove?: () => void }) {
+  const run = card.state === "ready" ? "실행" : "조작하기";
   return (
-    <li>
-      <button type="button" className={styles.card} data-state={card.state} data-reach={card.reach} data-board-card={card.key} aria-haspopup="dialog" onClick={onOpen}
+    <li className={styles.card} data-state={card.state} data-reach={card.reach} data-board-card={card.key}>
+      <button type="button" className={styles.cardMain} aria-haspopup="dialog" onClick={onOpen}
         aria-label={`${CARD_KIND_LABEL[card.kind]} ${card.title}, ${CARD_STATE_LABEL[card.state]}, ${run}`}>
         <span className={styles.cardIcon}><ProgramTypeIcon type={CARD_ICON[card.kind]} state={card.state === "done" ? "done" : card.state === "ready" ? "prep" : "live"} /></span>
         <span className={styles.cardKind}>{CARD_KIND_LABEL[card.kind]}</span>
@@ -152,6 +229,10 @@ function BoardCardButton({ card, onOpen }: { card: BoardCard; onOpen: () => void
           <span className={styles.cardRun} aria-hidden="true">{run}</span>
         </span>
       </button>
+      <span className={styles.cardTools}>
+        <ProductLink variant="ghost" href={settingsHref} aria-label={`${card.title} 설정`} data-board-settings="">설정</ProductLink>
+        {onRemove ? <ProductButton type="button" variant="ghost" className={styles.cardRemove} aria-label={`${card.title} 삭제`} aria-haspopup="dialog" onClick={onRemove} data-board-remove="">삭제</ProductButton> : null}
+      </span>
     </li>
   );
 }

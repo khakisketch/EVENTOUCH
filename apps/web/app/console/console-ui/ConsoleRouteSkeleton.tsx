@@ -1,6 +1,6 @@
 "use client";
 
-import { CONSOLE_PAGES, consolePageHref, type ConsolePageId } from "../console-navigation";
+import { CONSOLE_PAGES, LIVE_BOARD_SETTING_PAGE_IDS, consolePageHref, type ConsolePageId } from "../console-navigation";
 import ConsolePage, { ACTIONS_BELOW_PAGE_IDS } from "./ConsolePage";
 import ConsoleSkeleton, { ConsolePageSkeleton, type ConsoleSkeletonShape } from "./ConsoleSkeleton";
 import { ConsoleRouteTabs } from "./ConsoleViewSwitch";
@@ -22,7 +22,11 @@ import styles from "./console-skeleton.module.css";
 // The screens with a publish-state chip are the ones whose header keeps its buttons under the description: one list (ConsolePage).
 const CHIP_PAGE_IDS: readonly ConsolePageId[] = ACTIONS_BELOW_PAGE_IDS;
 const PAGE_CLASS: Partial<Record<ConsolePageId, string>> = { participants: participantStyles.workbenchPage };
-const ENTERED_PARENT: Partial<Record<ConsolePageId, ConsolePageId>> = { participantImport: "participants" };
+const ENTERED_PARENT: Partial<Record<ConsolePageId, ConsolePageId>> = {
+  participantImport: "participants",
+  // 라이브 이벤트 현황의 설정 화면들(2026-12-22)
+  ...Object.fromEntries(LIVE_BOARD_SETTING_PAGE_IDS.map((pageId) => [pageId, "liveBoard"])),
+};
 
 /**
  * The body shape each screen draws for itself while its data loads (its own `ConsoleStatePanel kind="loading" shape=...`), by registry

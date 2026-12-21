@@ -73,6 +73,7 @@ export const ACTIVITY_LABELS: Record<string, string> = {
   "draw.run": "무대 럭키드로우 실행",
   "draw.publish": "럭키드로우 결과 게시",
   "display.set": "전광판 출력 변경",
+  "attendee.spotlight.set": "참가자 휴대폰에 띄우기",
   "screen.create": "독립 스크린 추가",
   "screen.update": "독립 스크린 이름 변경",
   "screen.delete": "독립 스크린 삭제",

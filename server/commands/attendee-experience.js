@@ -818,7 +818,9 @@ function saveDrawProgram(ctx, input) {
         if (!Number.isInteger(count) || count < 1 || count > 10000) {
           throw ctx.fail(400, '상품 등급별 인원을 1~10000명으로 입력하세요', 'prizeTiers');
         }
-        return { name: tierName, count };
+        // 상품 이름은 선택(additive): 「1등」은 등급, 「노트북」은 상품. 예전 등급은 상품 이름 없이 그대로 읽힌다.
+        const prize = clean(source.prize, 80);
+        return prize ? { name: tierName, prize, count } : { name: tierName, count };
       });
       const tierTotal = prizeTiers.reduce((sum, tier) => sum + tier.count, 0);
       if (tierTotal !== quota) {
@@ -930,15 +932,23 @@ function drawPool(ctx, program, programs, { forCompanyDraw = false } = {}) {
   });
 }
 
+// 당첨 공개·경품 이름에 쓰는 한 줄: 「1등 노트북」(상품 이름이 없으면 등급만).
+function tierLabel(tier) {
+  if (!tier) return '';
+  const name = String(tier.name || '');
+  const prize = String(tier.prize || '');
+  return prize ? `${name} ${prize}`.slice(0, 80) : name;
+}
+
 function tierForWinner(program, winnerIndex) {
   const tiers = list(program.prizeTiers);
   if (!tiers.length) return null;
   let cursor = 0;
   for (const tier of tiers) {
     cursor += Number(tier.count) || 0;
-    if (winnerIndex < cursor) return String(tier.name || '');
+    if (winnerIndex < cursor) return tierLabel(tier);
   }
-  return String((tiers[tiers.length - 1] && tiers[tiers.length - 1].name) || '');
+  return tierLabel(tiers[tiers.length - 1]);
 }
 
 function mintDrawReward(ctx, program, person, tierName, winnerIndex) {

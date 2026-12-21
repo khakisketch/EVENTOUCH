@@ -20,7 +20,7 @@ import programStyles from "./events/[id]/programs/programs.module.css";
 import screensStyles from "./events/[id]/programs/screens-panel.module.css";
 import { reviewedDisplaySnapshot, screenLine, screenNowLabel, type ProgramScreen } from "./events/[id]/programs/program-display";
 import { displayKey, type LiveDisplayOptions } from "./events/[id]/live/live-schedule";
-import { ExternalLinkIcon, SlidersIcon, MonitorIcon } from "./console-ui/ConsoleIcons";
+import { SlidersIcon, MonitorIcon } from "./console-ui/ConsoleIcons";
 import barStyles from "./console-ui/live-broadcast-bar.module.css";
 
 const NO_OPTIONS: LiveDisplayOptions = { notices: [], modules: [], approvedPhotos: 0, approvedQuestions: 0 };
@@ -95,10 +95,10 @@ export default function EventScreenControl({eventId, canDisplay, canScreenPolicy
   }
   const locked = held || busy || readError;
   // 2026-12-21 owner: 라이브 이벤트 화면을 codex 시안대로 - 「현재 송출」 bar, one shared strip on top of every page of the 라이브 이벤트 section.
-  // It reads the same stored output as the program boards (screenLine); 송출 설정 opens the existing 대형 화면 drawer, 화면으로 열기 opens the board.
+  // It reads the same stored output as the program boards (screenLine); 송출 설정 opens the existing 대형 화면 drawer. 2026-12-22 owner: no 화면으로 열기 here,
+  // 라이브 이벤트 현황 picks the screens (its 「화면 연결」 box keeps the HDMI window and the addresses).
   const line = screen ? screenLine(screen) : null;
   const nowText = !line ? "확인 중…" : line.kind === "hidden" ? `화면 가림 중 · ${line.name.replace("설정된 화면 · ", "")}` : line.kind === "off" ? "대형 화면 꺼짐" : line.name;
-  const boardHref = screen?.slug ? `/screen/${encodeURIComponent(screen.slug)}` : null;
   return <>
     {broadcastBar ? <section className={barStyles.bar} aria-label="현재 송출" data-broadcast-bar="">
       <p className={barStyles.now} role="status">
@@ -109,7 +109,6 @@ export default function EventScreenControl({eventId, canDisplay, canScreenPolicy
       </p>
       <div className={barStyles.actions}>
         <ProductButton type="button" variant="ghost" icon={<SlidersIcon className={barStyles.icon} />} onClick={() => setOpen(true)}>송출 설정</ProductButton>
-        {boardHref ? <ProductLink variant="secondary" href={boardHref} target={`eventouch-screen-${encodeURIComponent(screen?.slug ?? "")}`}>화면으로 열기<ExternalLinkIcon className={barStyles.icon} /></ProductLink> : null}
       </div>
     </section> : null}
     {/* W38: the page says something only while the audience screen is masked; the entry itself is in the left menu. */}

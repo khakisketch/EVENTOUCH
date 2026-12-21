@@ -30,7 +30,7 @@ import styles from "./programs.module.css";
 import PhotoList from "./PhotoGrid";
 import { AttendeeScreenMenu, AttendeeScreenStatus } from "../AttendeeScreenHub";
 import ConsoleSectionNav, { requestConsoleTask } from "../../../console-ui/ConsoleSectionNav";
-import { ConsoleWorkTabs, LuckyDrawViewSwitch, PollViewSwitch } from "../../../console-ui/ConsoleViewSwitch";
+import { ConsoleWorkTabs } from "../../../console-ui/ConsoleViewSwitch";
 import { CONSOLE_PAGES, programKindPage, type ProgramKind } from "../../../console-navigation";
 import { PROGRAMS_TABS, PROGRAMS_WORK_TABS } from "../../../console-ui/console-work-tabs";
 import usePhoneViewport from "../../../console-ui/use-phone-viewport";
@@ -52,7 +52,7 @@ import { parseDrawEntries, type DrawEntry } from "./draw-entries";
 import ProgramListRow, { type ProgramRowItem } from "./ProgramListRow";
 import { ScreenAction, type ScreenActionProps } from "./ScreenControls";
 import { followScreenSuffix, useFollowScreenCount, type FollowScreens } from "./follow-screens";
-import { SCREEN_IDLE_PAYLOAD, moduleScreenTarget, parseProgramScreen, reviewedDisplaySnapshot, screenAirKind, screenLine, screenNowLabel, stageScreenTarget, sameScreenOutput, targetOnAir, type ProgramScreen, type ScreenTarget } from "./program-display";
+import { SCREEN_IDLE_PAYLOAD, moduleScreenTarget, parseProgramScreen, reviewedDisplaySnapshot, screenAirKind, screenLine, screenNowLabel, sameScreenOutput, targetOnAir, type ProgramScreen, type ScreenTarget } from "./program-display";
 import { EventStepper, LifecycleMeter, eventPillTone } from "./EventLifecycle";
 import QuizLivePanel, { parseQuizConfig, parseQuizLive, parseQuizSets, type QuizConfig, type QuizLiveState, type QuizSet } from "./QuizLivePanel";
 import { gradeQuizAnswer, quizAnswerList } from "../../../../../lib/quiz-answer";
@@ -474,7 +474,8 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
   const listPageId = kind ? programKindPage(kind) : "programs";
   const inKind = (type: string) => !kind || type === kind;
   const drawInKind = (event: DrawEvent) => !kind || drawEventProgramKind(event) === kind;
-  const kindSwitch = kind === "draw" ? <LuckyDrawViewSwitch eventId={eventId} current="programsDraw" /> : kind === "poll" ? <PollViewSwitch eventId={eventId} current="programsPoll" /> : undefined;
+  // 2026-12-22 owner: 종류 화면 사이를 오가는 막대는 없다(들어오고 나가는 길은 라이브 이벤트 현황).
+  const kindSwitch = undefined;
   const reviewable = !kind || REVIEWABLE_KINDS.includes(kind);
   const kindName = kind ? CONSOLE_PAGES[listPageId].label : "참여 프로그램";
   const closeHref = useEventCloseHandoff(eventId);
@@ -2464,7 +2465,6 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
             <span aria-hidden="true">·</span>
             <strong>{line.name}</strong>
           </p>
-          {screenHref ? <ProductLink variant="ghost" href={screenHref} target={`eventouch-screen-${encodeURIComponent(state.screen.slug)}`}>대형 화면 열기</ProductLink> : null}
         </div>
         {otherOnAir ? <p className={styles.screenOther} data-screen-other="">지금 대형 화면에는 다른 프로그램({line.name})이 나가고 있습니다. 이 프로그램은 아직 대형 화면에 나가지 않습니다.</p> : null}
         {screenHref && !otherOnAir ? <div className={styles.screenFit}><DeviceFrame variant="screen" fixed maxDisplayWidth={960} scrollLabel="대형 화면 미리보기"><iframe className={styles.screenPreview} src={screenHref} title="대형 화면 미리보기" tabIndex={-1} loading="lazy" /></DeviceFrame></div> : null}
@@ -2638,13 +2638,8 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
       {workTabs}
       <div className={styles.tabPanel} data-programs-panel="all" data-workspace-section={ALL_TAB_ID}>
       <h2 id={ALL_TAB_ID} className="sr-only">전체 프로그램</h2>
-      {state.canManage && inKind("quiz") && state.features.includes("quiz") ? <QuizRanking ranking={state.quizRanking}
-        {...(state.canDisplay && state.screen.screenOn ? {
-          onAir: state.screen.display.type === "quizrank" && !state.screen.hidden,
-          showDisabled: writeLocked || busy !== null || screenPending !== null,
-          // 같은 대형 화면 확인 창·명령(display.set)으로 띄운다. 순위는 서버가 띄우는 순간의 규칙대로 계산한다.
-          onShow: () => askScreen({ target: { key: "quizrank|", payload: { type: "quizrank" }, title: "퀴즈 순위" }, seen: state.screen }),
-        } : {})} /> : null}
+      {/* 2026-12-22 owner: 화면에 띄우기는 라이브 이벤트 현황의 실행 팝업 하나로(「퀴즈 순위」 카드). 여기서는 순위를 보기만 한다. */}
+      {state.canManage && inKind("quiz") && state.features.includes("quiz") ? <QuizRanking ranking={state.quizRanking} /> : null}
       {state.canManage ? (
         totalEvents ? (
           <section className={styles.listSection} aria-label="참여 프로그램 목록">
@@ -2736,7 +2731,8 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
                           reviewCount={module.type === "qa" ? state.questions.filter((question) => question.moduleId === module.id && questionNeedsReview(question)).length : module.type === "photo" ? reviewPhotos : module.type === "board" ? reviewPosts : 0}
                           rewardsHref={`/console/events/${encodeURIComponent(eventId)}/rewards`}
                           featureOn={state.features.includes(module.type)}
-                          screenAction={module.type === "quiz" ? null : moduleScreenAction(module)}
+                          // 2026-12-22 owner: 화면에 띄우기는 라이브 이벤트 현황의 실행 팝업 하나로. 현황 카드가 없는 사진만 여기서 띄운다.
+                          screenAction={module.type === "photo" ? moduleScreenAction(module) : null}
                           followScreens={followScreens}
                           previewSlot={selectedId === module.id && module.type !== "quiz" && selectedAirKind === "this" ? screenPreviewSlot : null}
                           screenControls={selectedId === module.id && module.type !== "quiz" ? screenExtraControls : null}
@@ -2836,7 +2832,7 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
                           eventId={eventId}
                           featureOn={state.features.includes(event.featureKey)}
                           canRun={state.canRunDraws}
-                          screenAction={event.kind === "stage" ? screenActionFor(stageScreenTarget(state.screen, event.key.replace(/^stage:/u, ""), event.title)) : null}
+                          screenAction={null}
                           closeHref={closeHref}
                           previewSlot={selectedId === event.key ? screenPreviewSlot : null}
                           screenControls={selectedId === event.key ? screenExtraControls : null}
@@ -2867,7 +2863,6 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
                 config={state.quizConfig}
                 responseCounts={Object.fromEntries(state.modules.filter((module) => module.type === "quiz").map((module) => [module.id, state.responses.filter((response) => response.moduleId === module.id).length]))}
                 locked={writeLocked || !state.canWritePrograms || state.archived || moduleSaveRetry !== null || otherModuleReceipt || busy !== null}
-                screenHref={screenHref}
                 send={(command, payload) => postCommand(command, payload)}
                 reload={() => load(true)}
               />
