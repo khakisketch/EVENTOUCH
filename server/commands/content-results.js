@@ -1152,7 +1152,7 @@ async function slideImage(ctx, ref, frozen, resolved, field) {
 }
 
 const HEX_COLOR = /^#[0-9A-Fa-f]{6}$/;
-const ELEMENT_KEYS = new Set(['id', 'kind', 'x', 'y', 'w', 'h', 'z', 'text', 'style', 'imageRef', 'asset', 'fit', 'label', 'shape']);
+const ELEMENT_KEYS = new Set(['id', 'kind', 'x', 'y', 'w', 'h', 'z', 'text', 'style', 'imageRef', 'asset', 'fit', 'label', 'alt', 'shape']);
 const STYLE_KEYS = new Set(['size', 'weight', 'align', 'valign', 'color', 'fill', 'line', 'lineWidth', 'pad', 'italic']);
 const GEOMETRY_TOLERANCE = 0.011;
 
@@ -1232,13 +1232,14 @@ async function normalizeElements(ctx, value, frozen, resolved, at) {
     element.z = raw.z;
     if (raw.style !== undefined) element.style = elementStyle(ctx, raw.style, `${where}.style`);
     if (raw.kind === 'text') {
-      if (raw.imageRef !== undefined || raw.asset !== undefined || raw.fit !== undefined || raw.shape !== undefined) throw ctx.fail(400, '글상자에는 사진 항목을 넣을 수 없습니다', where);
+      if (raw.imageRef !== undefined || raw.asset !== undefined || raw.fit !== undefined || raw.shape !== undefined || raw.alt !== undefined) throw ctx.fail(400, '글상자에는 사진 항목을 넣을 수 없습니다', where);
       element.text = slideText(ctx, raw.text === undefined ? '' : raw.text, ELEMENT_TEXT_MAX, `${where}.text`, '글상자 내용');
     } else if (raw.kind === 'image') {
       if (raw.text !== undefined || raw.shape !== undefined) throw ctx.fail(400, '사진에는 글 항목을 넣을 수 없습니다', where);
       if (raw.fit !== undefined && !FITS.includes(raw.fit)) throw ctx.fail(400, '사진 맞춤을 확인하세요', `${where}.fit`);
       element.fit = raw.fit === undefined ? 'cover' : raw.fit;
       if (raw.label !== undefined) element.label = slideText(ctx, raw.label, 60, `${where}.label`, '사진 이름');
+      if (raw.alt !== undefined) element.alt = slideText(ctx, raw.alt, slideCatalogue.ALT_MAX, `${where}.alt`, '사진 설명');
       if (raw.asset !== undefined) {
         if (typeof raw.asset !== 'string' || !Object.hasOwn(ASSET_URLS, raw.asset) || (raw.imageRef !== undefined && raw.imageRef !== null)) {
           throw ctx.fail(400, '기본 이미지를 확인하세요', `${where}.asset`);
