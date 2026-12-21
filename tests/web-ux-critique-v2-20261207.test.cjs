@@ -18,10 +18,11 @@ test('V2-1: program status tabs wrap in the list column instead of scrolling out
 test('V2-2 (AA7): choosing a program on a phone opens it on its own view at the top; desktop keeps list and board side by side and never scrolls', () => {
   const tsx = read('events', '[id]', 'programs', 'ProgramsWorkspace.tsx');
   const css = fs.readFileSync(path.join(__dirname, '..', 'apps', 'web', 'app', 'console', 'events', '[id]', 'programs', 'programs.module.css'), 'utf8');
-  assert.match(tsx, /if \(phone && fromRow\) window\.scrollTo\(\{ top: 0, behavior: "auto" \}\);/u, "a phone row opens the program at the top; desktop has no scroll call");
-  assert.match(tsx, /onClick=\{\(\) => chooseProgram\(item\.key, true\)\}/u);
-  assert.match(tsx, /data-view=\{phone \? \(detailOpen \? "detail" : "list"\) : "split"\}/u);
-  assert.match(tsx, /\{detailOpen \? <ProductButton type="button" variant="ghost" className=\{styles\.backToList\} disabled=\{busy !== null\} onClick=\{backToProgramList\}>← 프로그램 목록<\/ProductButton> : null\}/u, "a way back to the list on the program's own view");
+  // 2026-12-21 owner: 라이브 이벤트 화면을 codex 시안대로 - the list and the opened program are separate views on every width now, so a row opens the program at the top everywhere.
+  assert.match(tsx, /if \(listDetail && fromRow\) window\.scrollTo\(\{ top: 0, behavior: "auto" \}\);/u, "a row opens the program at the top");
+  assert.match(tsx, /onChoose=\{\(\) => chooseProgram\(item\.key, true\)\}/u);
+  assert.match(tsx, /data-view=\{detailOpen \? "detail" : "list"\}/u);
+  assert.match(tsx, /\{detailOpen \? <ProductButton type="button" variant="ghost" className=\{styles\.backToList\} disabled=\{busy !== null\} onClick=\{backToProgramList\}>← 라이브 이벤트 목록<\/ProductButton> : null\}/u, "a way back to the list on the program's own view");
   assert.match(tsx, /<section className=\{styles\.studioSelected\} ref=\{selectedSectionRef\}/u);
   assert.match(css, /\.studioGrid\[data-view="list"\] > \.studioSelected \{ display: none; \}/u);
   assert.match(css, /\.studioGrid\[data-view="detail"\] > \.studioList \{ display: none; \}/u);

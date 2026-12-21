@@ -33,7 +33,9 @@ test('W66: ordered program selection and one current execution action', () => {
   assert.match(workspace, /<ProgramTypeIcon type=\{module\.type\} state=\{state\} \/>/u, 'each row opens with its type tile and state dot');
   assert.match(workspace, /className=\{styles\.moduleSummary\}/u);
   assert.match(workspace, /hidden=\{!props\.selected\}/u);
-  assert.match(workspace, /aria-pressed=\{selectedId === item\.key\}/u);
+  // 2026-12-21 owner: 라이브 이벤트 화면을 codex 시안대로 - the row markup moved to ProgramListRow (icon tile, 유형, 참여 상태 chip, 응답, way in); the workspace passes the pressed state.
+  assert.match(workspace, /<ProgramListRow key=\{item\.key\} item=\{item\} selected=\{selectedId === item\.key\}/u);
+  assert.match(read('ProgramListRow.tsx'), /aria-pressed=\{selected\}/u);
   assert.match(workspace, /프로그램 만들기/u);
   assert.doesNotMatch(workspace, /styles\.typeBadge|styles\.status\b|statusOpen|statusDraft|workspacePurpose/u, 'type and state pills and the purpose paragraph stay gone');
   assert.match(workspace, /variant=\{rowAction\.to === "CLOSED" \? "destructive" : props\.screenAction && !props\.screenAction\.onAir \? "ghost" : "primary"\}/u);

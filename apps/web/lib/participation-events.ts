@@ -279,9 +279,10 @@ export type EventTemplate =
   | { id: string; group: TemplateGroupKey; label: string; description: string; icon: string; action: "draws"; hash: string; query?: string };
 
 export const TEMPLATE_GROUPS: Array<{ key: TemplateGroupKey; label: string; hint: string }> = [
-  { key: "participate", label: "참여형", hint: "답을 모으는 프로그램" },
-  { key: "draw", label: "추첨형", hint: "당첨자를 뽑는 프로그램" },
-  { key: "mission", label: "미션형", hint: "행사 내내 열어 두는 프로그램" },
+  // 2026-12-21 owner: 라이브 이벤트 화면을 codex 시안대로 - the three columns of the 「이벤트 만들기」 picker are 참여형 · 추첨·순위 · 사진·게시판 (mockup 13), no hint lines.
+  { key: "participate", label: "참여형", hint: "" },
+  { key: "draw", label: "추첨·순위", hint: "" },
+  { key: "mission", label: "사진·게시판", hint: "" },
 ];
 
 export const EVENT_TEMPLATES: EventTemplate[] = [

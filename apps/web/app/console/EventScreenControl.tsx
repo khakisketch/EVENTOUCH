@@ -18,15 +18,17 @@ import { followingCount, liveDesks, liveDrawPrograms, type ScreenDesk, type Scre
 import { useScreensView } from "./events/[id]/programs/use-screens";
 import programStyles from "./events/[id]/programs/programs.module.css";
 import screensStyles from "./events/[id]/programs/screens-panel.module.css";
-import { reviewedDisplaySnapshot, screenNowLabel, type ProgramScreen } from "./events/[id]/programs/program-display";
+import { reviewedDisplaySnapshot, screenLine, screenNowLabel, type ProgramScreen } from "./events/[id]/programs/program-display";
 import { displayKey, type LiveDisplayOptions } from "./events/[id]/live/live-schedule";
+import { ExternalLinkIcon, SlidersIcon, MonitorIcon } from "./console-ui/ConsoleIcons";
+import barStyles from "./console-ui/live-broadcast-bar.module.css";
 
 const NO_OPTIONS: LiveDisplayOptions = { notices: [], modules: [], approvedPhotos: 0, approvedQuestions: 0 };
 
 // canScreenPolicy: 독립 스크린의 공개 정보(screen.publicFields)는 행사 설정(settings) 권한이 따로 필요하다.
 const CONTEXT_REFRESH_MS = 20_000;
 
-export default function EventScreenControl({eventId, canDisplay, canScreenPolicy = false, eventEnded = false}: {eventId: string; canDisplay: boolean; canScreenPolicy?: boolean; eventEnded?: boolean}) {
+export default function EventScreenControl({eventId, canDisplay, canScreenPolicy = false, eventEnded = false, broadcastBar = false}: {eventId: string; canDisplay: boolean; canScreenPolicy?: boolean; eventEnded?: boolean; broadcastBar?: boolean}) {
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState<"event" | "screens">("event");
   const [panelBusy, setPanelBusy] = useState(false);
@@ -92,7 +94,24 @@ export default function EventScreenControl({eventId, canDisplay, canScreenPolicy
     finally { if (active.current) { await refresh(); setBusy(false); } sending.current = false; }
   }
   const locked = held || busy || readError;
+  // 2026-12-21 owner: 라이브 이벤트 화면을 codex 시안대로 - 「현재 송출」 bar, one shared strip on top of every page of the 라이브 이벤트 section.
+  // It reads the same stored output as the program boards (screenLine); 송출 설정 opens the existing 대형 화면 drawer, 화면으로 열기 opens the board.
+  const line = screen ? screenLine(screen) : null;
+  const nowText = !line ? "확인 중…" : line.kind === "hidden" ? `화면 가림 중 · ${line.name.replace("설정된 화면 · ", "")}` : line.kind === "off" ? "대형 화면 꺼짐" : line.name;
+  const boardHref = screen?.slug ? `/screen/${encodeURIComponent(screen.slug)}` : null;
   return <>
+    {broadcastBar ? <section className={barStyles.bar} aria-label="현재 송출" data-broadcast-bar="">
+      <p className={barStyles.now} role="status">
+        <MonitorIcon className={barStyles.icon} />
+        <strong>현재 송출</strong>
+        <span className={barStyles.divider} aria-hidden="true" />
+        <span className={barStyles.name} data-broadcast-now={line?.kind ?? "loading"}>{nowText}</span>
+      </p>
+      <div className={barStyles.actions}>
+        <ProductButton type="button" variant="ghost" icon={<SlidersIcon className={barStyles.icon} />} onClick={() => setOpen(true)}>송출 설정</ProductButton>
+        {boardHref ? <ProductLink variant="ghost" href={boardHref} target={`eventouch-screen-${encodeURIComponent(screen?.slug ?? "")}`}>화면으로 열기<ExternalLinkIcon className={barStyles.icon} /></ProductLink> : null}
+      </div>
+    </section> : null}
     {/* W38: the page says something only while the audience screen is masked; the entry itself is in the left menu. */}
     {screen?.hidden ? <ConsoleNotice tone="warning" role="status" roleOn="body" action={{ label: "대형 화면 열어 확인", onClick: () => setOpen(true) }}>대형 화면을 가린 상태입니다.</ConsoleNotice> : null}
     {open ? <ConsoleDialog title="대형 화면" presentation="drawer" onClose={() => { setOpen(false); setTab("event"); }} busy={busy || panelBusy}

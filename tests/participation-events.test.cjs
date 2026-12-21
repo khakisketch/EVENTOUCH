@@ -75,7 +75,8 @@ test('draw events list only what is configured and link rewards by source', () =
 });
 
 test('template chooser offers only types that exist today, in three groups', () => {
-  assert.deepEqual(TEMPLATE_GROUPS.map((group) => group.label), ['참여형', '추첨형', '미션형']);
+  // 2026-12-21 owner: 라이브 이벤트 화면을 codex 시안대로 - the picker's three columns are 참여형 · 추첨·순위 · 사진·게시판.
+  assert.deepEqual(TEMPLATE_GROUPS.map((group) => group.label), ['참여형', '추첨·순위', '사진·게시판']);
   const labels = (group) => EVENT_TEMPLATES.filter((template) => template.group === group).map((template) => template.label);
   assert.deepEqual(labels('participate'), ['투표', '퀴즈', 'Q&A', '설문']);
   assert.deepEqual(labels('draw'), ['룰렛', '럭키번호', '간단 추첨', '무대 럭키드로우', '순위 투표']);
