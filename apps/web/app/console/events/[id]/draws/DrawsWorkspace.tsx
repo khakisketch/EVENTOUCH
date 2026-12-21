@@ -2027,7 +2027,7 @@ export default function DrawsWorkspace({ eventId, focus = "draw" }: { eventId: s
             const step = programStep(item);
             return {
               key: `program:${item.id}`, type: "draw", dot: item.status === "OPEN" ? "live" as const : item.status === "DRAFT" ? "prep" as const : "done" as const,
-              name: item.name, line: item.prizeTiers.length ? tierSummary(item.prizeTiers) : `무대 럭키드로우 · ${item.eligibility === "COMPANY" ? "업체" : "개인"} · ${item.quota}명`,
+              name: item.name, line: `무대 럭키드로우 · ${item.eligibility === "COMPANY" ? "업체" : "개인"} · ${item.prizeTiers.length ? tierSummary(item.prizeTiers) : `${item.quota}명`}`,
               warn: item.winners.length && !item.published ? "결과 비공개" : undefined,
               count: activeWinners(item).length, unit: `/ ${item.quota}명`, meter: item.quota ? Math.round((activeWinners(item).length / item.quota) * 100) : 0,
               pill: step.pill, next: step.next, empty: false,
