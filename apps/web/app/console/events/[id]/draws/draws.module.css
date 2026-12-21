@@ -518,3 +518,13 @@
 .revealPreviewCell { display: grid; min-width: 44px; justify-items: center; padding: var(--s1) var(--s2); border: 1px solid var(--line); border-radius: var(--r-ctl); }
 .revealPreviewCell b { font-size: 1.125rem; font-weight: 800; word-break: keep-all; }
 .revealPreviewCell i { font-size: 0.75rem; font-style: normal; color: var(--muted); }
+
+/* 럭키드로우 만들기: 이름·인원만 보이고 나머지는 접어 둔다. 요약 줄은 44px 터치 대상. */
+.programAdvanced { border-top: 1px solid var(--line); padding-top: var(--s2); display: grid; gap: var(--s3); }
+.programAdvanced > summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-size: var(--text-sm); font-weight: var(--fw-strong); color: var(--ink); word-break: keep-all; }
+.programAdvanced[open] > summary { margin-bottom: var(--s2); }
+.programAdvanced > summary { gap: var(--s2); list-style: none; }
+.programAdvanced > summary::-webkit-details-marker { display: none; }
+.programAdvanced > summary::before { content: ""; inline-size: 8px; block-size: 8px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); transition: transform 0.15s; flex: none; }
+.programAdvanced[open] > summary::before { transform: rotate(45deg); }
+@media (prefers-reduced-motion: reduce) { .programAdvanced > summary::before { transition: none; } }
