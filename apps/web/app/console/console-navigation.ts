@@ -83,14 +83,14 @@ export const CONSOLE_PAGES: Record<ConsolePageId, ConsolePageMeta> = {
   participantOnsite: { label: "현장 등록", title: "현장 등록", description: "현장에 온 참가자를 바로 등록합니다.", scope: "event", layout: "workspace" },
   participantRegistration: { label: "참가 접수", title: "참가 접수", scope: "event", layout: "workspace" },
   participantImport: { label: "명단 가져오기", title: "명단 가져오기", scope: "event", layout: "workspace" },
-  messages: { label: "문자(알림톡) 발송", title: "문자(알림톡) 발송", description: "문자·알림톡을 작성하고 발송 및 예약 내역을 확인합니다.", scope: "event", layout: "workspace" },
+  messages: { label: "발송 내역", title: "발송 내역", description: "보낸 문자·알림톡과 예약 내역을 확인합니다.", scope: "event", layout: "workspace" },
   messageTemplates: { label: "안내 문자 관리", title: "안내 문자 관리", description: "참가자에게 보내는 안내 문구와 자동 안내를 관리합니다.", scope: "event", layout: "workspace" },
   messageScheduled: { label: "문자 발송 대기 목록", title: "문자 발송 대기 목록", description: "예약되어 발송을 기다리는 문자를 확인합니다.", scope: "event", layout: "workspace" },
-  messageCompose: { label: "문자(알림톡) 발송", title: "메시지 작성", scope: "event", layout: "workspace" },
-  operations: { label: "입장·퇴장 현황", title: "입장·퇴장 현황", scope: "event", layout: "workspace" },
+  messageCompose: { label: "작성", title: "문자·알림톡", description: "받는 사람과 내용을 검토한 뒤 발송합니다.", scope: "event", layout: "workspace" },
+  operations: { label: "입장·퇴장", title: "참가자 입장·퇴장", description: "처리할 동작을 먼저 고르고, 참가자의 티켓 QR을 스캔하세요.", scope: "event", layout: "workspace" },
   live: { label: "현장 모드", title: "현장 모드", scope: "event", layout: "workspace" },
   liveRun: { label: "라이브 진행", title: "라이브 진행", description: "행사장 화면 연결을 한 번 고르고, 「다음」 버튼 하나로 퀴즈·추첨·투표·공지를 순서대로 진행합니다.", scope: "event", layout: "workspace" },
-  programs: { label: "참여 프로그램", title: "참여 프로그램", description: "투표, 퀴즈, 추첨 등 참여 프로그램을 한 곳에서 보고 운영합니다.", scope: "event", layout: "workspace" },
+  programs: { label: "라이브 이벤트", title: "라이브 이벤트", description: "투표·퀴즈·추첨 같은 이벤트를 만들고 행사장 화면에 띄웁니다.", scope: "event", layout: "workspace" },
   programsDraw: { label: "럭키드로우", title: "럭키드로우", description: "럭키드로우·룰렛·럭키번호를 만들고 무대에서 추첨합니다.", scope: "event", layout: "workspace" },
   programsPoll: { label: "투표/설문", title: "투표/설문", description: "투표와 설문을 만들고 결과를 확인합니다.", scope: "event", layout: "workspace" },
   programsQuiz: { label: "퀴즈", title: "퀴즈", description: "퀴즈를 만들고 채점해 순위를 확인합니다.", scope: "event", layout: "workspace" },
@@ -110,7 +110,7 @@ export const CONSOLE_PAGES: Record<ConsolePageId, ConsolePageMeta> = {
   form: { label: "참가자 양식 설정", title: "참가자 양식 설정", description: "참가 신청서에서 받을 항목과 접수 방식을 설정합니다.", scope: "event", layout: "workspace" },
   rewards: { label: "경품 지급", title: "경품 지급", scope: "event", layout: "workspace" },
   settings: { label: "기본 설정", title: "기본 설정", description: "행사 기본 정보와 운영 기능을 관리합니다.", scope: "event", layout: "workspace" },
-  reports: { label: "결과 보고서", title: "결과 보고서", description: "행사 통계와 현장 기록을 정리하고 결과 보고서를 작성합니다.", scope: "event", layout: "workspace" },
+  reports: { label: "보고서", title: "사진 보고서", description: "행사 통계와 현장 기록을 정리하고 결과 보고서를 작성합니다.", scope: "event", layout: "workspace" },
   analysis: { label: "기간 분석", title: "기간 분석", scope: "event", layout: "workspace" },
   screensStatus: { label: "대형 화면 현황", title: "대형 화면 현황", description: "행사 대형 화면과 별도 모니터 화면이 지금 무엇을 보여 주는지 실시간으로 확인합니다.", scope: "event", layout: "workspace" },
 };
@@ -131,12 +131,12 @@ export type EventMenuGroup = {
  */
 export const EVENT_MENU_GROUPS: readonly EventMenuGroup[] = [
   { id: "home", label: "행사 홈", items: ["overview"] },
-  { id: "participants", label: "참가자·출입", items: ["participants", "participantOnsite", "operations"] },
-  { id: "messages", label: "문자·알림톡", items: ["messages", "messageTemplates", "messageScheduled"] },
-  { id: "live", label: "라이브 이벤트", items: ["liveRun", "programsDraw", "programsPoll", "programsQuiz", "programsQa", "programsSurvey", "screensStatus"] },
+  { id: "participants", label: "참가자·출입", items: ["operations", "participants", "participantOnsite"] },
+  { id: "messages", label: "문자·알림톡", items: ["messageCompose", "messages", "messageTemplates", "messageScheduled"] },
+  { id: "live", label: "라이브 이벤트", items: ["programs", "liveRun", "programsDraw", "programsPoll", "programsQuiz", "programsQa", "programsSurvey", "screensStatus"] },
   { id: "booths", label: "부스·포토", items: ["booths", "boothsStaff", "programsPhoto"] },
   { id: "guide", label: "행사 안내 페이지", items: ["attendeePage", "content", "contentProgram", "contentVenue", "programsBoard"] },
-  { id: "report", label: "사진 보고서", items: ["photos", "reports"] },
+  { id: "report", label: "사진 보고서", items: ["reports", "photos"] },
   { id: "settings", label: "행사 설정", items: ["settings", "form"] },
 ];
 
@@ -163,7 +163,7 @@ export function visibleSectionPages(group: EventMenuGroup, context: MenuVisibili
  * 참여 프로그램 전체 and 현장 모드, under none. Deep links, titles and the lit row keep working.
  */
 export const RAIL_HIDDEN_PAGE_IDS: readonly ConsolePageId[] = [
-  "participantRegistration", "participantImport", "messageCompose", "programs", "draws", "drawsVote", "rewards", "analysis", "live",
+  "participantRegistration", "participantImport", "draws", "drawsVote", "rewards", "analysis", "live",
 ];
 
 /**
@@ -253,7 +253,6 @@ export function visibleMenuGroups(context: MenuVisibilityContext): EventMenuGrou
 const RAIL_PARENT: Partial<Record<ConsolePageId, ConsolePageId>> = {
   participantRegistration: "form",
   participantImport: "participants",
-  messageCompose: "messages",
   draws: "programsDraw",
   rewards: "programsDraw",
   drawsVote: "programsPoll",
@@ -310,7 +309,7 @@ export const EVENT_PAGE_IDS: readonly ConsolePageId[] = EVENT_RAIL_PAGE_IDS;
  * header, the "entered" screens (a back link and a title) and the parked 현장 모드.
  */
 // 참여 프로그램 전체(/programs) has no row of its own any more, so it keeps the compact first screen it had as a child of 행사 운영.
-const NO_DESCRIPTION_PAGE_IDS: readonly ConsolePageId[] = ["overview", "operations", "participantImport", "live", "programs"];
+const NO_DESCRIPTION_PAGE_IDS: readonly ConsolePageId[] = ["overview", "participantImport", "live"];
 
 /** The one muted line under a page title: the description of the menu row the page lives under. */
 export function consolePageDescription(pageId: ConsolePageId): string | undefined {
@@ -382,7 +381,6 @@ const SETTINGS_MENU_SHORTCUTS = [
  */
 const MENU_SUBPAGE_SHORTCUTS: ReadonlyArray<{ parent: ConsolePageId; pageId: ConsolePageId }> = [
   { parent: "overview", pageId: "analysis" },
-  { parent: "overview", pageId: "programs" },
   { parent: "participants", pageId: "participantImport" },
   { parent: "form", pageId: "participantRegistration" },
   { parent: "programsDraw", pageId: "draws" },
