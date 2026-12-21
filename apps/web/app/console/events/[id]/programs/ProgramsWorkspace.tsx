@@ -2481,7 +2481,7 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
             <ul className={styles.studioChoices}>
               {moduleGroups.flatMap(group => [
                 ...group.modules.map((module): ProgramRowItem => ({
-                  key: module.id, title: module.title, icon: module.type, typeLabel: typeLabel(module.type), status: module.status, kind: module.type,
+                  key: module.id, title: module.title, icon: module.type, typeLabel: module.type === "poll" && (module as { pollStyle?: string }).pollStyle === "ranking" ? "순위 투표" : typeLabel(module.type), status: module.status, kind: module.type,
                   count: module.type === "qa" ? state.questions.filter(question => question.moduleId === module.id).length : state.responses.filter(response => response.moduleId === module.id).length,
                   unit: module.type === "qa" ? "개 질문" : module.type === "poll" ? "표" : "건",
                   onAir: screenAirKind(state.screen, { kind: "module", id: module.id, type: module.type, firstPhotoId: photoModule?.id ?? null }) === "this" && line.kind === "on",
