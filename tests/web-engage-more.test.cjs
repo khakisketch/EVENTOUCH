@@ -81,15 +81,20 @@ test('the menu is unchanged: scenes live inside the 라이브 진행 page, no ne
 
 test('scene studio: one primary 저장, ghost for the rest, delete confirm is a dialog, empty and read-only states', () => {
   const studio = read('app/console/events/[id]/run/SceneStudio.tsx');
-  assert.equal((studio.match(/variant="primary"/g) ?? []).length, 1);
-  assert.equal((studio.match(/variant="secondary"/g) ?? []).length, 0);
+  const editor = read('app/console/events/[id]/run/SceneSlideEditor.tsx');
+  // 2026-12-22 owner: 장면은 PPT처럼 요소로 편집한다 — 저장 버튼은 편집기에 한 개, 나머지는 ghost.
+  assert.equal((editor.match(/variant="primary"/g) ?? []).length, 1);
+  assert.equal((studio.match(/variant="primary"/g) ?? []).length, 0);
+  assert.equal((studio.match(/variant="secondary"/g) ?? []).length + (editor.match(/variant="secondary"/g) ?? []).length, 0);
   assert.match(studio, /presentation="dialog"/);
   assert.match(studio, /아직 만든 장면이 없습니다/);
   assert.match(studio, /canEdit \? \(/, 'the editor only renders for an account that may write');
   assert.match(studio, /SCENE_CHANGED/);
   assert.match(studio, /scene\.save/);
   assert.match(studio, /scene\.delete/);
+  assert.match(studio, /<SceneSlideEditor/);
   assert.match(studio, /<SceneStage/);
+  assert.match(studio, /시작 틀/);
   const sent = new Set([...studio.matchAll(/send\("([a-z.]+)"/g)].map((match) => match[1]));
   assert.deepEqual([...sent].sort(), ['display.set', 'scene.delete', 'scene.save']);
   const css = read('app/console/events/[id]/run/scene-studio.module.css');

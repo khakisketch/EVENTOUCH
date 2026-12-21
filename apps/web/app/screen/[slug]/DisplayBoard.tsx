@@ -146,7 +146,7 @@ function boardQuestions(data: { display: { moduleId: string | null }; questions:
 }
 type BoardPhoto = { id: string; caption: string; fileId: string; data: string };
 /** 대형 화면에 올린 장면 한 장: 공개 투영의 값과 그림 주소. */
-type BoardScene = SceneRecord & { imageUrl: string };
+type BoardScene = SceneRecord & { fileBase: string };
 type DisplaySelection = {
   hidden: boolean;
   sceneId: string;
@@ -362,7 +362,7 @@ function toBoard(
   const sceneBase = fileBase ?? `/api/public/events/${encodeURIComponent(slug)}/files`;
   const scenes: BoardScene[] = parseScenes(workspace.scenes).map((scene) => ({
     ...scene,
-    imageUrl: scene.image && /^[A-Za-z0-9_-]{1,160}$/.test(scene.image.fileId) ? `${sceneBase}/${encodeURIComponent(scene.image.fileId)}` : "",
+    fileBase: sceneBase,
   }));
   const selection = typeof workspace.display === "object" && workspace.display !== null
     ? (workspace.display as Record<string, unknown>)
