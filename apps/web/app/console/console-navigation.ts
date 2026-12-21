@@ -26,6 +26,7 @@ export type ConsolePageId =
   | "messageCompose"
   | "operations"
   | "live"
+  | "liveRun"
   | "programs"
   | "programsDraw"
   | "programsPoll"
@@ -88,6 +89,7 @@ export const CONSOLE_PAGES: Record<ConsolePageId, ConsolePageMeta> = {
   messageCompose: { label: "문자(알림톡) 발송", title: "메시지 작성", scope: "event", layout: "workspace" },
   operations: { label: "체크In/Out 펄스", title: "체크In/Out 펄스", scope: "event", layout: "workspace" },
   live: { label: "현장 모드", title: "현장 모드", scope: "event", layout: "workspace" },
+  liveRun: { label: "라이브 진행", title: "라이브 진행", description: "행사장 화면 연결을 한 번 고르고, 「다음」 버튼 하나로 퀴즈·추첨·투표·공지를 순서대로 진행합니다.", scope: "event", layout: "workspace" },
   programs: { label: "참여 프로그램", title: "참여 프로그램", description: "투표, 퀴즈, 추첨 등 참여 프로그램을 한 곳에서 보고 운영합니다.", scope: "event", layout: "workspace" },
   programsDraw: { label: "럭키드로우", title: "럭키드로우", description: "럭키드로우·룰렛·럭키번호를 만들고 무대에서 추첨합니다.", scope: "event", layout: "workspace" },
   programsPoll: { label: "투표/설문", title: "투표/설문", description: "투표와 설문을 만들고 결과를 확인합니다.", scope: "event", layout: "workspace" },
@@ -130,7 +132,7 @@ export type EventMenuGroup = {
 export const EVENT_MENU_GROUPS: readonly EventMenuGroup[] = [
   { id: "dashboard", label: "대시보드", items: ["overview"] },
   { id: "participants", label: "참가자 관리", items: ["participants", "participantOnsite", "operations"] },
-  { id: "live", label: "라이브 이벤트", items: ["programsDraw", "programsPoll", "programsQuiz", "programsQa", "programsSurvey", "screensStatus"] },
+  { id: "live", label: "라이브 이벤트", items: ["liveRun", "programsDraw", "programsPoll", "programsQuiz", "programsQa", "programsSurvey", "screensStatus"] },
   { id: "messages", label: "알림 메시지", items: ["messageTemplates", "messages", "messageScheduled"] },
   { id: "interaction", label: "모바일 인터렉션", items: ["booths", "boothsStaff", "programsPhoto"] },
   { id: "settings", label: "행사 설정", items: ["settings", "form", "content", "contentProgram", "contentVenue", "programsBoard", "attendeePage"] },
@@ -311,6 +313,7 @@ export function consolePageDescription(pageId: ConsolePageId): string | undefine
  */
 const EVENT_MENU_TERMS: Partial<Record<ConsolePageId, string>> = {
   live: "당일 진행 무대 전광판 행사장 화면 컨트롤 룸 큐시트",
+  liveRun: "라이브 진행 라이브 이벤트 순서 오늘 순서 다음 버튼 발표 화면 HDMI 클리커 리모컨 연결 방법 퀴즈 추첨 투표 공지 한 번에",
   // 진행 단계는 2026-12-14부터 개요의 「진행 단계」 카드에서 바꾼다(owner): 단계 낱말은 행사 설정이 아니라 개요로 찾는다.
   overview: "개요 대시보드 운영 현황 오늘 할 일 입장률 진행 단계 행사 단계 단계 전환 기간 분석 통계 기간별 일별",
   participants: "참가자 명단 명단 승인 대기 참석자 검색 명찰 네임택 티켓 등록자 엑셀 CSV 명단 가져오기 업로드",
@@ -419,6 +422,7 @@ export const EVENT_PAGE_PATHS: Record<Exclude<ConsolePageId, "events" | "clients
   messageCompose: "messages/compose",
   operations: "operations",
   live: "live",
+  liveRun: "run",
   programs: "programs",
   programsDraw: "programs/draw",
   programsPoll: "programs/poll",
