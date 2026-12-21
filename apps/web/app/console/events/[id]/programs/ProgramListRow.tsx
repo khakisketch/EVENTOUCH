@@ -4,6 +4,7 @@
 // way in (「진행 보기 ›」 once it is open or closed, 「설정 ›」 while it is still a draft). Pure view: the row is one button that selects the program,
 // exactly as before; the chip words come from the stored status, nothing new is read.
 
+import { AttendeeScreenMenu } from "../AttendeeScreenHub";
 import ProgramTypeIcon from "./ProgramIcons";
 import styles from "./programs.module.css";
 
@@ -35,11 +36,15 @@ export function participationStateLabel(item: Pick<ProgramRowItem, "status" | "k
   return "확인 필요";
 }
 
-export default function ProgramListRow({ item, selected, disabled, onChoose }: { item: ProgramRowItem; selected: boolean; disabled: boolean; onChoose: () => void }) {
+export default function ProgramListRow({ item, selected, disabled, onChoose, onRemove }: {
+  item: ProgramRowItem; selected: boolean; disabled: boolean; onChoose: () => void;
+  /** 행 끝 「⋯」 메뉴의 삭제(owner 2026-12-22). 지울 수 없는 종류·권한이면 없다. */
+  onRemove?: () => void;
+}) {
   const stateLabel = participationStateLabel(item);
   const tone = item.status === "OPEN" ? "live" : item.status === "CLOSED" ? "done" : "wait";
   return (
-    <li>
+    <li className={onRemove ? styles.programRowItem : undefined}>
       <button type="button" className={styles.programRow} data-program-row="" aria-pressed={selected} id={`program-choice-${item.key}`} disabled={disabled} onClick={onChoose}>
         <ProgramTypeIcon type={item.icon} />
         <strong className={styles.programRowTitle}>{item.title}</strong>
@@ -48,6 +53,11 @@ export default function ProgramListRow({ item, selected, disabled, onChoose }: {
         <span className={styles.programRowCount}>{item.count && item.count > 0 ? <b>{item.count}{item.unit}</b> : <b aria-label="응답 없음">—</b>}</span>
         <span className={styles.programRowGo} aria-hidden="true">{item.status === "DRAFT" ? "설정" : "진행 보기"} ›</span>
       </button>
+      {onRemove ? (
+        <span className={styles.programRowMenu}>
+          <AttendeeScreenMenu iconOnly label={`${item.title} 더 보기`} items={[{ key: "remove", label: "삭제", disabled, onSelect: onRemove }]} />
+        </span>
+      ) : null}
     </li>
   );
 }

@@ -102,6 +102,8 @@ export type DrawEvent = {
   hash: string;
   featureKey: "draw" | "poll";
   facts: string[];
+  /** 무대 럭키드로우만: 연결 추첨(모듈) id. 그 추첨은 이 항목을 지워야 지울 수 있다. */
+  moduleId?: string;
 };
 
 export type DrawEventsSnapshot = {
@@ -179,6 +181,7 @@ export function drawEventsSnapshot(workspace: Record<string, unknown>): DrawEven
       unit: "명",
       hash: `#draw-program-${encodeURIComponent(id)}`,
       featureKey: "draw",
+      ...(moduleId ? { moduleId } : {}),
       facts: [`총 당첨 인원 ${quota}명`, `당첨자 ${winners.length}명`, program.published === true ? "결과 공개됨" : "결과 미공개"],
     });
   }

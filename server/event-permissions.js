@@ -107,6 +107,7 @@ const COMMAND_WRITE_SCOPE = {
   'module.status': 'programs',
   'module.reveal': 'programs',
   'module.delete': 'programs',
+  'module.remove': 'programs',
   'module.reorder': 'programs',
   'quiz.config.save': 'programs',
   'quiz.set.save': 'programs',
@@ -144,6 +145,7 @@ const COMMAND_WRITE_SCOPE = {
   'draw.program.save': 'programs',
   'draw.program.run': 'programs',
   'draw.program.cancel-winner': 'programs',
+  'draw.program.delete': 'programs',
   'draw.style.save': 'programs',
   // 무대 회전(연출): 당첨을 정하지 않지만 행사 대형 화면에 나가므로 draw.program.run과 같은 열쇠.
   'draw.spin.start': 'programs',

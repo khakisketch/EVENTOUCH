@@ -12,6 +12,7 @@ const COMMANDS = new Set([
   'module.status',
   'module.reveal',
   'module.delete',
+  'module.remove',
   'module.reorder',
   'quiz.config.save',
   'quiz.set.save',
@@ -928,6 +929,55 @@ function deleteModules(ctx, input) {
   return { body: { deleted: ids } };
 }
 
+// ---- 라이브 이벤트 하나 삭제(owner 2026-12-22) ------------------------------------------
+// 모든 종류(투표·퀴즈·Q&A·만족도·간단 추첨·사진·게시판)를 하나씩 지운다. 지금 대형 화면(행사 화면·독립 스크린)에 띄운 것과
+// 진행 중(OPEN)인 것은 지우지 않는다: 먼저 화면에서 내리고 마감한 뒤 지운다. 함께 지우는 것은 그 프로그램의 응답·응모·질문과
+// 추첨 기록이다. 이미 만든 경품 지급 기록과 확정한 보고서(스냅샷)는 그대로 남는다. 라이브 진행 순서에서도 뺀다.
+const MODULE_TYPE_NAMES = { poll: '투표', quiz: '퀴즈', qa: 'Q&A', draw: '추첨', survey: '만족도 평가', photo: '사진', board: '게시판' };
+
+function moduleOnScreen(workspace, id) {
+  const display = workspace.display && typeof workspace.display === 'object' ? workspace.display : {};
+  if (display.type && display.type !== 'idle' && display.moduleId === id) return true;
+  return list(workspace.screens).some((screen) => screen && typeof screen === 'object' && !screen.deletedAt && !screen.revokedAt &&
+    screen.content && screen.content.kind === 'program' && screen.content.display && screen.content.display.moduleId === id);
+}
+
+function removeModule(ctx, input) {
+  const module = findModule(ctx, input.id);
+  const id = module.id;
+  const name = MODULE_TYPE_NAMES[module.type] || '프로그램';
+  if (moduleOnScreen(ctx.workspace, id)) {
+    throw ctx.fail(409, '지금 대형 화면에 띄워져 있습니다. 먼저 화면에서 내린 뒤 삭제하세요', 'id', 'MODULE_ON_SCREEN');
+  }
+  if (module.status === 'OPEN') {
+    throw ctx.fail(409, `진행 중인 ${name}입니다. 먼저 마감한 뒤 삭제하세요`, 'id', 'MODULE_OPEN');
+  }
+  const live = quizLive(ctx);
+  if (module.type === 'quiz' && live && live.active === true && list(live.moduleIds).includes(id)) {
+    throw ctx.fail(409, '진행 중인 퀴즈의 문항은 삭제할 수 없습니다', 'id', 'QUIZ_LIVE_ACTIVE');
+  }
+  if (module.type === 'draw' && list(ctx.workspace.drawPrograms).some((program) => program && program.moduleId === id)) {
+    throw ctx.fail(409, '무대 럭키드로우에 연결된 추첨입니다. 그 럭키드로우를 삭제하세요', 'id', 'MODULE_LINKED_PROGRAM');
+  }
+  const mine = (row) => row && row.moduleId === id;
+  const removed = {
+    responses: list(ctx.workspace.responses).filter(mine).length,
+    entries: list(ctx.workspace.drawEntries).filter(mine).length,
+    questions: list(ctx.workspace.questions).filter(mine).length,
+    draws: list(module.drawHistory).length,
+  };
+  ctx.workspace.modules = list(ctx.workspace.modules).filter((item) => !(item && item.id === id));
+  if (Array.isArray(ctx.workspace.responses)) ctx.workspace.responses = ctx.workspace.responses.filter((row) => !mine(row));
+  if (Array.isArray(ctx.workspace.drawEntries)) ctx.workspace.drawEntries = ctx.workspace.drawEntries.filter((row) => !mine(row));
+  if (Array.isArray(ctx.workspace.questions)) ctx.workspace.questions = ctx.workspace.questions.filter((row) => !mine(row));
+  if (Array.isArray(ctx.workspace.quizSets)) {
+    ctx.workspace.quizSets = ctx.workspace.quizSets.map((set) => (set && Array.isArray(set.moduleIds)
+      ? { ...set, moduleIds: set.moduleIds.filter((item) => item !== id) } : set));
+  }
+  liveRun.pruneLiveRun(ctx.workspace);
+  return { body: { removed: { id, type: module.type, ...removed } }, auditDetail: `${String(module.title || name)} 삭제` };
+}
+
 function reorderModules(ctx, input) {
   featureEnabled(ctx, 'quiz');
   const ids = Array.isArray(input.ids) ? input.ids.map((id) => ctx.clean(id, 120)) : [];
@@ -1206,6 +1256,7 @@ async function apply(ctx) {
     case 'module.status': return updateModuleStatus(ctx, ctx.input);
     case 'module.reveal': return revealQuiz(ctx, ctx.input);
     case 'module.delete': return deleteModules(ctx, ctx.input);
+    case 'module.remove': return removeModule(ctx, ctx.input);
     case 'module.reorder': return reorderModules(ctx, ctx.input);
     case 'scene.save': return saveScene(ctx, ctx.input);
     case 'scene.delete': return deleteScene(ctx, ctx.input);

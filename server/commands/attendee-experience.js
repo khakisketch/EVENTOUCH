@@ -58,6 +58,7 @@ const COMMANDS = new Set([
   'draw.program.save',
   'draw.program.run',
   'draw.program.cancel-winner',
+  'draw.program.delete',
   'draw.style.save',
   'draw.spin.start',
   'draw.spin.cancel',
@@ -1485,20 +1486,49 @@ async function saveLiveStyle(ctx, input) {
 
 // 라이브 진행: 순서·지금 항목·끝난 항목만 저장한다. 실제 진행(퀴즈·추첨·화면)은 기존 명령이 맡는다.
 // 보낸 칸(order/current/done)만 바꾸고, 키는 이 행사에 있는 항목만 받는다. expectedRevision이 다르면 거절한다.
+// 무대 럭키드로우 하나 삭제(owner 2026-12-22). 진행 중(OPEN)이거나 지금 대형 화면에 그 추첨이 올라 있으면 지우지 않는다:
+// 먼저 운영을 종료하고 화면에서 내린 뒤 지운다(module.remove와 같은 규칙). 함께 지우는 것은 이 프로그램의 당첨 기록
+// (프로그램의 winners와 연결 추첨에 남긴 결과)이다. 연결 추첨이 이 프로그램만을 위해 만든 것(다른 프로그램이 안 쓰고
+// 남은 기록·응모가 없음)이면 그 추첨도 함께 지운다. 이미 만든 경품 지급 기록과 확정한 보고서(스냅샷)는 그대로 남는다.
+function deleteDrawProgram(ctx, input) {
+  const id = clean(input.id, 120);
+  const program = id ? list(ctx.workspace.drawPrograms).find((item) => item && item.id === id) : null;
+  if (!program) throw ctx.fail(404, '럭키드로우를 찾을 수 없습니다', 'id', 'DRAW_PROGRAM_NOT_FOUND');
+  const moduleId = String(program.moduleId || '');
+  const display = ctx.workspace.display && typeof ctx.workspace.display === 'object' ? ctx.workspace.display : {};
+  const module = list(ctx.workspace.modules).find((item) => item && item.id === moduleId);
+  const resultIds = new Set(list(module && module.drawHistory).filter((row) => row && row.programId === id).map((row) => row.id));
+  const onMain = display.type === 'draw' && display.moduleId === moduleId && (display.programId === id || resultIds.has(display.drawId) ||
+    (!display.drawId && !display.programId));
+  const onScreen = onMain || list(ctx.workspace.screens).some((screen) => screen && !screen.deletedAt && !screen.revokedAt &&
+    screen.content && screen.content.kind === 'program' && screen.content.display && screen.content.display.type === 'draw' &&
+    screen.content.display.moduleId === moduleId && (screen.content.display.programId === id || resultIds.has(screen.content.display.drawId)));
+  const spin = ctx.workspace.drawSpin && typeof ctx.workspace.drawSpin === 'object' ? ctx.workspace.drawSpin : null;
+  if (onScreen || (spin && spin.programId === id)) {
+    throw ctx.fail(409, '지금 대형 화면에 띄워져 있습니다. 먼저 화면에서 내린 뒤 삭제하세요', 'id', 'MODULE_ON_SCREEN');
+  }
+  if (program.status === 'OPEN') {
+    throw ctx.fail(409, '진행 중인 럭키드로우입니다. 먼저 운영을 종료한 뒤 삭제하세요', 'id', 'MODULE_OPEN');
+  }
+  const winners = list(program.winners).length;
+  ctx.workspace.drawPrograms = list(ctx.workspace.drawPrograms).filter((item) => !(item && item.id === id));
+  let moduleRemoved = false;
+  if (module) {
+    module.drawHistory = list(module.drawHistory).filter((row) => !(row && row.programId === id));
+    const shared = list(ctx.workspace.drawPrograms).some((item) => item && item.moduleId === moduleId);
+    const entries = list(ctx.workspace.drawEntries).some((row) => row && row.moduleId === moduleId);
+    const shownModule = (display.type && display.type !== 'idle' && display.moduleId === moduleId);
+    if (!shared && !entries && !module.drawHistory.length && !shownModule) {
+      ctx.workspace.modules = list(ctx.workspace.modules).filter((item) => !(item && item.id === moduleId));
+      moduleRemoved = true;
+    }
+  }
+  liveRun.pruneLiveRun(ctx.workspace);
+  return { body: { removed: { id, winners, moduleRemoved } }, auditDetail: `${String(program.name || '럭키드로우')} 삭제` };
+}
+
 function liveRunKeyExists(ctx, key) {
-  if (key === 'quizAll' || key === 'quizRank') return list(ctx.workspace.modules).some((item) => item && item.type === 'quiz');
-  const at = key.indexOf(':');
-  const kind = key.slice(0, at);
-  const id = key.slice(at + 1);
-  if (kind === 'quizSet') return list(ctx.workspace.quizSets).some((item) => item && item.id === id);
-  if (kind === 'draw') return list(ctx.workspace.drawPrograms).some((item) => item && item.id === id);
-  if (kind === 'poll') return list(ctx.workspace.modules).some((item) => item && item.id === id && item.type === 'poll');
-  // 간단 추첨(pick)·Q&A·만족도: 같은 종류의 프로그램이 있어야 한다.
-  const moduleType = { pick: 'draw', qa: 'qa', survey: 'survey' }[kind];
-  if (moduleType) return list(ctx.workspace.modules).some((item) => item && item.id === id && item.type === moduleType);
-  if (kind === 'notice') return list(ctx.workspace.notices).some((item) => item && item.id === id);
-  if (kind === 'scene') return list(ctx.workspace.screenScenes).some((item) => item && item.id === id);
-  return false;
+  return liveRun.liveRunKeyExists(ctx.workspace, key);
 }
 
 function saveLiveRun(ctx, input) {
@@ -1543,6 +1573,7 @@ async function apply(ctx) {
     case 'draw.program.save': return saveDrawProgram(ctx, ctx.input);
     case 'draw.program.run': return runDrawProgram(ctx, ctx.input);
     case 'draw.program.cancel-winner': return cancelDrawWinner(ctx, ctx.input);
+    case 'draw.program.delete': return deleteDrawProgram(ctx, ctx.input);
     case 'draw.style.save': return saveDrawStyle(ctx, ctx.input);
     case 'draw.spin.start': return startDrawSpin(ctx, ctx.input);
     case 'draw.spin.cancel': return cancelDrawSpin(ctx, ctx.input);
