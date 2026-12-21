@@ -81,6 +81,7 @@ export default function DeskRecentPanel({ eventId, deskId, assignmentId, eventNa
                 <strong>{check.name}</strong>
                 <span>{check.action === "OUT" ? "퇴장" : "입장"}{placeName(check) ? ` · ${placeName(check)}` : ""}{check.corrected ? " (정정됨)" : ""}{check.at ? ` · ${timeOf(check.at)}` : ""}</span>
               </span>
+              <span className={styles.result} data-recent-result={check.action === "OUT" ? "OUT" : "IN"}>{check.corrected ? "정정됨" : check.action === "OUT" ? "퇴장" : "입장"}</span>
               <span className={styles.actions}>
                 <ProductButton type="button" variant="ghost" aria-label={`${check.name} 참가자 정보`} onClick={() => setInfoFor(check)}>정보</ProductButton>
                 {canPrint && check.action === "IN" && !check.corrected ? (
