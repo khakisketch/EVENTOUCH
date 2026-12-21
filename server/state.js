@@ -15,6 +15,7 @@ const { reconciliationIndex } = require('./attendance-reconciliation');
 const { operatorMessageLookup } = require('./message-provider-lookup');
 const { cancellationConflictFingerprint, cancellationConflictIndex } = require('./cancellation-conflict-review');
 const { reportSourceAvailability } = require('./report-source-availability');
+const { ownMode, boothVisitorStats } = require('./booth-modes');
 const { quizRanking } = require('./quiz-score');
 const { attendanceSourceAvailability } = require('./attendance-source-availability');
 const { archivePreconditions } = require('./archive-preconditions');
@@ -299,6 +300,8 @@ function operatorWorkspaceProjection(workspace, rawWorkspace, event) {
     // Who started it is the audit trail's business, not the console card's.
     ...(Object.hasOwn(raw, 'drawSpin') ? { drawSpin: operatorDrawSpin(raw, Date.now()) } : {}),
     boothVisitsAvailable: !Object.hasOwn(raw, 'visits') || Array.isArray(raw.visits),
+    // Distinct participants who visited a booth (uncorrected visits), overall and per booth id.
+    boothVisitors: boothVisitorStats(workspace),
     // Normalization preserves the legacy absent-as-empty behavior. Expose
     // explicit corruption separately so cancellation cannot review it as zero.
     paymentReviewAvailable: !Object.hasOwn(object(rawWorkspace), 'payments') || Array.isArray(object(rawWorkspace).payments),
@@ -315,7 +318,7 @@ function operatorWorkspaceProjection(workspace, rawWorkspace, event) {
       if (!booth || typeof booth !== 'object' || Array.isArray(booth)) return booth;
       return { ...booth, name: text(booth.name), zone: text(booth.zone), status: text(booth.status) || 'WAITING',
         capacity: Number(booth.capacity) || 0, limit: Number(booth.limit) || 1,
-        used: Math.max(0, Number(booth.used) || 0), startsAt: operatorBoothTime(booth.startsAt), endsAt: operatorBoothTime(booth.endsAt) };
+        authMode: ownMode(booth), used: Math.max(0, Number(booth.used) || 0), startsAt: operatorBoothTime(booth.startsAt), endsAt: operatorBoothTime(booth.endsAt) };
     }),
     // Mirror question.manage's guard for old rows without modifying stored
     // data. Explicit fields also let clients reject truncated HTTP results.

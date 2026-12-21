@@ -378,7 +378,7 @@ async function main() {
     await page.getByText('초안을 저장했습니다', { exact: false }).first().waitFor();
     let pageExperience = (await bootstrap()).workspaces[f.eventId].pageExperience;
     check('saved draft stays unpublished', !pageExperience.publishedAt && pageExperience.draft.homeStyle.backgroundColor === '#FFF1E8');
-    await act(theme, () => page.getByRole('button', { name: '게시 검토', exact: true }).click());
+    await act(theme, () => page.getByRole('button', { name: '변경 사항 검토', exact: true }).click());
     check('publish review does not publish automatically', !(await bootstrap()).workspaces[f.eventId].pageExperience.publishedAt);
     await act(theme, () => page.getByRole('button', { name: '게시하기', exact: true }).click());
     await page.getByText('게시했습니다. 이 행사를 보는 참가자에게', { exact: false }).first().waitFor();

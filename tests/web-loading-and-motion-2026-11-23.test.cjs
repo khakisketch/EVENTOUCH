@@ -192,8 +192,8 @@ test('the overview loading header already carries the shell\'s name for this eve
   assert.match(shell, /const NO_EVENT_FEATURES: string\[\] = \[\];[\s\S]*shellData\?\.currentEventFeatures \?\? NO_EVENT_FEATURES/u, 'the fallback is one array, or the memo would never hold');
   assert.match(shell, /const showCurrentEvent = Boolean\(\s*isEventPath && shellData\?\.scopedEventId === eventId && shellData\?\.canAccessCurrentEvent && shellData\.currentEventName/u);
   const overview = read('console/events/[id]/EventOverview.tsx');
-  assert.match(overview, /const \{ eventName: shellEventName \} = useContext\(ConsoleViewContext\);/u);
-  assert.match(overview, /<ConsolePage pageId="overview" eventId=\{eventId\} titleSwitch=\{<OverviewViewSwitch eventId=\{eventId\} current="overview" \/>\} title=\{shellEventName \?\? undefined\} eventLine=\{false\} description=\{"\\u00a0"\}>\s*<ConsoleStatePanel\s*kind="loading" shape="overview"/u);
+  // 2026-12-21 (A, codex 01): the overview's h1 is 「행사 홈」, so the loading header needs no event name; the shell's top bar carries it.
+  assert.match(overview, /<ConsolePage pageId="overview" eventId=\{eventId\} titleSwitch=\{<OverviewViewSwitch eventId=\{eventId\} current="overview" \/>\} eventLine=\{false\} description=\{"\\u00a0"\}>\s*<ConsoleStatePanel\s*kind="loading" shape="overview"/u);
 });
 
 test('the most-used Pretendard subsets are fetched early, bounded, with the same font', () => {

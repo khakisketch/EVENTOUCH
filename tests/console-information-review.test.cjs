@@ -64,8 +64,8 @@ test("attendee home keeps six Korean task labels without exposing category keys"
 
 test("operations names booth load, unpublished map drafts, and can edit a desk", () => {
   const ops = read("console/events/[id]/operations/OperationsWorkspace.tsx");
-  assert.match(ops, /인증 \$\{booth\.used\}회 · 잔여 \$\{Math\.max\(0, booth\.capacity - booth\.used\)\} \/ \$\{booth\.capacity\}/u);
-  assert.match(ops, /인증 \$\{booth\.used\}회 · 잔여 제한 없음/u);
+  assert.match(ops, /잔여 \$\{Math\.max\(0, booth\.capacity - booth\.used\)\} \/ \$\{booth\.capacity\}/u);
+  assert.match(ops, /잔여 제한 없음/u);
   assert.match(ops, /function mapMatchesPublished\(boothMap: BoothMapState\): boolean/u);
   assert.match(ops, /boothMap\.draft && !mapMatchesPublished\(boothMap\)/u);
   assert.match(ops, /초안이 아직 게시되지 않았습니다\./u);
@@ -116,7 +116,7 @@ test("participant home offers self-service booth stamping in the ticket tab", ()
   assert.match(home, /const CameraScan = dynamic\(\(\) => import\("\.\.\/\.\.\/\.\.\/CameraScan"\), \{\s*ssr: false,\s*\}\);/su);
   assert.doesNotMatch(home, /import CameraScan from/u, "the scanner is never in the home bundle");
   // Mockup ⑩ (2026-12-16): the board's QR button opens the full-screen scanner; a stamp result closes it for the modal.
-  assert.match(home, /if \(mode === "SELF" && cameraOpen && canVisit && !stampStatus\) \{/u);
+  assert.match(home, /if \(selfScan && cameraOpen && canVisit && !stampStatus\) \{/u);
   assert.match(home, /onDetected=\{\(scanned\) => \{ void submit\(scanned\); \}\}/u);
   assert.match(home, /manualHint="오른쪽 위 「코드 입력」으로 부스 코드를 넣으세요\."/u);
   assert.match(home, /function openStampDialog\(state: StampDialogState\) \{\s*closeScanner\(\);/su);

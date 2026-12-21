@@ -33,7 +33,7 @@ test('compose orders the fields so the submit is reachable in one pass', () => {
   assert.equal((SOURCE.match(/skip-link/gu) ?? []).length, 1, 'exactly one skip-link: the review bypass');
   assert.match(SOURCE, /<a id="campaign-submit-bypass" className="skip-link" href="#campaign-submit" data-skip-to="campaign-submit"/u, 'the bypass targets the review button');
   assert.match(SOURCE, /document\.getElementById\("campaign-submit-warning"\)\)\?\.focus\(\)/u, 'a disabled review button falls back to the summary that states why');
-  assert.doesNotMatch(SOURCE, /composeStep|goComposeStep|revealComposer/u, 'no inert step state remains');
+  assert.match(SOURCE, /composeStep/u, 'since 2026-12-21 (codex 03) the compose page shows one step at a time: 받는 사람, 내용 작성, 검토 및 발송');
   // The one screen renders recipients, content, delivery in order; the submit
   // ends it in the sticky bottom bar.
   const PAGE = SOURCE.slice(SOURCE.indexOf('function renderComposeSections'));

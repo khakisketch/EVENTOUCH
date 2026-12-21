@@ -31,3 +31,18 @@
 @media (prefers-reduced-motion: no-preference) {
   .card { transition: border-color 120ms ease, background-color 120ms ease; }
 }
+
+/* 분할 버튼(2026-12-21, codex 03 「발송 방법」): 한 줄 회색 판 안에 칸이 붙어 있고 고른 칸은 검은 바탕. 휴대폰에서도 한 줄을 유지한다. */
+.group[data-segmented] { gap: 2px; padding: var(--s1); border-radius: var(--r-card); background: var(--surface-muted); grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.group[data-segmented] .card { justify-content: center; min-height: 48px; padding: var(--s2) var(--s3); border: 0; border-radius: var(--r-ctl); background: transparent; }
+.group[data-segmented] .card:hover:not([data-disabled]) { background: var(--paper); }
+.group[data-segmented] .card:has(.input:checked) { box-shadow: none; background: var(--ink); color: var(--paper); }
+.group[data-segmented] .tile { width: auto; height: auto; background: transparent; color: inherit; }
+.group[data-segmented] .tile svg { width: 20px; height: 20px; }
+.group[data-segmented] .card[data-tone="kakao"] .tile,
+.group[data-segmented] .card[data-tone="kakao"]:has(.input:checked) .tile { background: transparent; color: inherit; }
+.group[data-segmented] .text strong { font-size: var(--text-md); }
+@media (max-width: 768px) {
+  .group[data-segmented][data-columns="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .group[data-segmented] .card { flex-direction: column; gap: var(--s1); }
+}

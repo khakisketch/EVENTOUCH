@@ -38,11 +38,11 @@ test("R6 입장 수는 (%)를 등록 옆에, 정원은 뒤에 두고 명단 링�
   assert.doesNotMatch(liveWorkspace, /href="\/staff"/u, "the /staff link is hidden while the staff entry is frozen (H10)");
 });
 
-test("R3 보고서: PDF 다운로드가 주 행동이고 미리보기·공유 완료는 보조다 (슬라이드 개편 2026-12-18)", () => {
+test("R3 보고서: PDF 저장가 주 행동이고 미리보기·공유 완료는 보조다 (슬라이드 개편 2026-12-18)", () => {
   // The deck replaced the 운영 요약 text: nothing gates 공유 완료 on a summary any more.
   assert.doesNotMatch(reports, /summaryEmpty|운영 요약을 작성하면 공유 완료/u);
-  // 2026-12-21 owner: 사진 보고서를 codex 시안대로 — PDF·화면으로 열기는 ghost, 주 버튼은 내용 편집(편집 중에는 수정 저장).
-  assert.match(reports, /variant="ghost" icon=\{<PrinterIcon \/>\}[^>]*onClick=\{\(\) => openSlides\(detail, true\)\}>PDF 다운로드/u);
+  // 2026-12-21 owner: 사진 보고서를 codex 시안대로 — PDF·화면으로 열기는 ghost, 주 버튼은 슬라이드 편집(편집 중에는 수정 저장).
+  assert.match(reports, /variant="ghost" icon=\{<PrinterIcon \/>\}[^>]*onClick=\{\(\) => openSlides\(detail, true\)\}>PDF 저장/u);
   assert.match(reports, /variant="ghost" icon=\{<DocumentIcon \/>\}[^>]*onClick=\{\(\) => openSlides\(detail, false, true\)\}>화면으로 열기/u);
   assert.doesNotMatch(reports, /exportPptx|PPTX/u);
   assert.doesNotMatch(reports, /data-print-omit|printReport/u, "the document-print clone path is gone");
@@ -86,7 +86,7 @@ test("R8 마감 안내는 거친 말을 풀어 쓰고, 보고서가 없으면 �
 });
 
 test("R9 PDF: 슬라이드 보기를 새 탭으로 열고 인쇄 대화상자는 이미지가 뜬 뒤에만 연다", () => {
-  assert.match(reports, /\/slides\$\{print \? "\?print=1" : present \? "\?present=1" : ""\}/u);
+  assert.match(reports, /\/slides\$\{print \? "\?print=1" : present \? "\?present=1" : file \? "\?file=1" : ""\}/u);
   assert.match(reports, /window\.open\(url, "_blank", "noopener"\)/u);
   const view = fs.readFileSync(path.join(EVENT, "reports", "[reportId]", "slides", "SlidesView.tsx"), "utf8");
   assert.match(view, /window\.print\(\)/u);

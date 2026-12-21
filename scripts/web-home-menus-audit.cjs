@@ -120,7 +120,7 @@ async function main() {
     assert.match(await noticeTile(attendeeMenu).innerText(), /새 공지 1|1개/, 'saved draft remains private');
 
     phase = 'publish and attendee navigation';
-    await editor.getByRole('button', { name: '게시 검토', exact: true }).click();
+    await editor.getByRole('button', { name: '변경 사항 검토', exact: true }).click();
     assert.ok((await editor.getByRole('dialog', { name: '참가자 페이지 게시 검토', exact: true }).getByText(/럭키드로우 → 투표\/설문 → 룰렛 이벤트/).count()) > 0, 'change review uses visible names in order');
     const publish = editor.waitForResponse(response => {
       try { return response.request().method() === 'POST' && response.request().postDataJSON().command === 'attendee.page.publish-reviewed'; } catch { return false; }

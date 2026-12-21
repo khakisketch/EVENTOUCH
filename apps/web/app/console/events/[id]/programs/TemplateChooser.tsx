@@ -30,6 +30,17 @@ function drawFeatureKey(template: EventTemplate): "draw" | "poll" {
   return template.id === "vote" ? "poll" : "draw";
 }
 
+/** Where a draw-side template leads (the draws screen); module templates open the create dialog instead. */
+export function templateDrawPath(template: EventTemplate, eventId: string): string {
+  const base = `/console/events/${encodeURIComponent(eventId)}`;
+  if (template.action === "module") return `${base}/programs`;
+  return template.id === "vote" ? `${base}/draws/vote` : `${base}/draws${template.query ? `?${template.query}` : ""}${template.hash}`;
+}
+
+export function templateFeatureKey(template: EventTemplate): "draw" | "poll" {
+  return drawFeatureKey(template);
+}
+
 export function TemplateGroups({ eventId, closeHref, settingsHref, isTypeEnabled, isDrawEnabled, disabled, onPickModule, kind }: Props) {
   const templates = EVENT_TEMPLATES.filter((template) => !kind || templateProgramKind(template) === kind);
   return (

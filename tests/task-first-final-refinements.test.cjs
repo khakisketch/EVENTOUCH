@@ -187,7 +187,8 @@ test("operations resources keep an explicit textual state, not color or a switch
   const css = read("console/events/[id]/operations/operations.module.css");
   assert.match(source, /\$\{desk\.open \? "가동 중" : "중지됨"\}/u, "a desk row says its state in words beside the switch");
   assert.match(source, /warning=\{deskIncomplete \? "정보 확인 필요" : null\}/u, "an incomplete desk says so on its row");
-  assert.match(source, /<StatusDot tone=\{booth\.status === "OPEN" \? "good" : booth\.status === "WAITING" \? "wait" : "muted"\}>/u, "a booth row shows its schedule state as a dot plus word");
+  assert.match(source, /tone: booth\.status === "OPEN" \? "good" : booth\.status === "WAITING" \? "wait" : "muted"/u, "a booth row hands its schedule tone to the table");
+  assert.match(read("console/events/[id]/operations/BoothTable.tsx"), /<StatusDot tone=\{row\.tone\}>\{row\.statusLabel\}<\/StatusDot>/u, "a booth row shows its schedule state as a dot plus word");
   for (const copy of ["가동 중", "중지됨", "대기", "진행", "종료"]) {
     assert.match(source, new RegExp(copy, "u"), `${copy} copy survives`);
   }

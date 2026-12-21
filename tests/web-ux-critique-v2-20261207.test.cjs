@@ -22,7 +22,7 @@ test('V2-2 (AA7): choosing a program on a phone opens it on its own view at the 
   assert.match(tsx, /if \(listDetail && fromRow\) window\.scrollTo\(\{ top: 0, behavior: "auto" \}\);/u, "a row opens the program at the top");
   assert.match(tsx, /onChoose=\{\(\) => chooseProgram\(item\.key, true\)\}/u);
   assert.match(tsx, /data-view=\{detailOpen \? "detail" : "list"\}/u);
-  assert.match(tsx, /\{detailOpen \? <ProductButton type="button" variant="ghost" className=\{styles\.backToList\} disabled=\{busy !== null\} onClick=\{backToProgramList\}>← 라이브 이벤트 목록<\/ProductButton> : null\}/u, "a way back to the list on the program's own view");
+  assert.match(tsx, /onBack=\{backToProgramList\}/u, "a way back to the list sits in the opened program's head");
   assert.match(tsx, /<section className=\{styles\.studioSelected\} ref=\{selectedSectionRef\}/u);
   assert.match(css, /\.studioGrid\[data-view="list"\] > \.studioSelected \{ display: none; \}/u);
   assert.match(css, /\.studioGrid\[data-view="detail"\] > \.studioList \{ display: none; \}/u);
@@ -37,7 +37,7 @@ test('V2-3: the report names the denominator of its entry rate', () => {
 test('V2-4: the header review names the screen it opens, and the phone preview says where to publish', () => {
   const hub = read('events', '[id]', 'AttendeeScreenHub.tsx');
   const preview = read('events', '[id]', 'content', 'ContentPhonePreview.tsx');
-  assert.match(hub, /게시 검토<span className=\{styles\.reviewTarget\} aria-hidden="true"> · \{target\?\.label\}<\/span>/u);
+  assert.match(hub, /변경 사항 검토<span className=\{styles\.reviewTarget\} aria-hidden="true"> · \{target\?\.label\}<\/span>/u);
   assert.match(preview, /항목을 열어 「게시 검토」로 게시하면 참가자에게 보입니다\./u);
 });
 

@@ -2,7 +2,7 @@
 
 import ProductButton from "../../../ui/ProductButton";
 
-import { useContext, useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { useRouter } from "next/navigation";
 import Link from "../../../ui/ProductLink";
 import { loginHrefForLocation } from "../../../auth-redirect";
@@ -15,7 +15,6 @@ import ConsoleRefreshButton from "../../console-ui/ConsoleRefreshButton";
 import ConsoleTaskQueue, { type ConsoleTask } from "../../console-ui/ConsoleTaskQueue";
 import { participationSnapshot, type ParticipationSnapshot } from "../../../../lib/participation-work";
 import ConsoleStatePanel, { type ConsoleStateReason } from "../../console-ui/ConsoleStatePanel";
-import { ConsoleViewContext } from "../../console-ui/ConsoleViewSwitch";
 import ConsoleAvatar from "../../console-ui/ConsoleAvatar";
 import ConsoleEmptyState from "../../console-ui/ConsoleEmptyState";
 import ListRow from "../../console-ui/ListRow";
@@ -190,6 +189,14 @@ function formatEventDate(value: string): string {
   if (!value) return "일정 미정";
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
   return match ? `${match[1]}.${match[2]}.${match[3]}` : value;
+}
+
+const KOREAN_WEEKDAY = ["일", "월", "화", "수", "목", "금", "토"];
+function formatEventDateLong(value: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!match) return formatEventDate(value);
+  const weekday = KOREAN_WEEKDAY[new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]))).getUTCDay()];
+  return `${match[1]}년 ${Number(match[2])}월 ${Number(match[3])}일 (${weekday})`;
 }
 
 function formatCheckTime(value: string): string {
@@ -367,7 +374,6 @@ function RecentRefreshButton({ onClick, busy }: { onClick: () => void; busy: boo
 export default function EventOverview({ eventId }: { eventId: string }) {
   const router = useRouter();
   // The shell's name for this very event (null until it has read it): the loading header already carries the final title.
-  const { eventName: shellEventName } = useContext(ConsoleViewContext);
   const [state, setState] = useState<OverviewState>({ kind: "loading" });
   const [reloadRequest, setReloadRequest] = useState({ sequence: 0, automatic: false });
   const lastFullRead = useRef<{ eventId: string; version: string | null; at: number } | null>(null);
@@ -763,7 +769,7 @@ export default function EventOverview({ eventId }: { eventId: string }) {
 
   if (state.kind === "loading") {
     return (
-      <ConsolePage pageId="overview" eventId={eventId} titleSwitch={<OverviewViewSwitch eventId={eventId} current="overview" />} title={shellEventName ?? undefined} eventLine={false} description={"\u00a0"}>
+      <ConsolePage pageId="overview" eventId={eventId} titleSwitch={<OverviewViewSwitch eventId={eventId} current="overview" />} eventLine={false} description={"\u00a0"}>
         <ConsoleStatePanel
           kind="loading" shape="overview"
           message="개요를 불러오고 있습니다."
@@ -866,7 +872,8 @@ export default function EventOverview({ eventId }: { eventId: string }) {
   const rangeDay = (date: string) => (firstDay.slice(0, 4) === lastDay.slice(0, 4) ? date.slice(5) : date).replace(/-/g, ".");
   const scheduleRange = scheduleDays.length > 1 ? `일정 ${rangeDay(firstDay)}–${rangeDay(lastDay)}` : "";
   const eventTime = overview.start && overview.end ? `${overview.start}–${overview.end}` : overview.start ? `${overview.start} 시작` : overview.end ? `${overview.end} 종료` : "";
-  const eventDay = overview.date ? formatEventDate(overview.date) : scheduleRange ? "" : "일정 미정";
+  // 시안: 「2026년 12월 18일 (금)」. 날짜 형식이 아니면 받은 값을 그대로 둔다.
+  const eventDay = overview.date ? formatEventDateLong(overview.date) : scheduleRange ? "" : "일정 미정";
   const eventDayLine = [eventDay, eventTime, scheduleRange].filter(Boolean).join(" · ");
   // V3.3 prototype: a calendar mark before the date·time and a pin before the place (decorative; the text carries the meaning).
   // Phones put the two on their own lines.
@@ -883,11 +890,7 @@ export default function EventOverview({ eventId }: { eventId: string }) {
   const headerActions = overview.canManageEvent ? (
       <>
         <span className={`${styles.overviewUpdated} console-header-updated`}>
-          <time dateTime={overview.updatedAt}>
-            <span className={styles.updatedLabel}>{updatedLabel} </span>
-            {updatedTime}
-          </time>
-          <ConsoleRefreshButton label="새로고침" hint={`${updatedLabel} ${updatedTime}`} busy={refreshing && !reloadRequest.automatic} onRefresh={reloadOverview} />
+          <ConsoleRefreshButton label="새로고침" text={`${updatedTime} 기준 새로고침`} hint={`${updatedLabel} ${updatedTime}`} busy={refreshing && !reloadRequest.automatic} onRefresh={reloadOverview} />
         </span>
       </>
       ) : null;
@@ -980,7 +983,7 @@ export default function EventOverview({ eventId }: { eventId: string }) {
   }
 
   const fieldOperationsLink = (
-    <Link variant={live ? "primary" : "ghost"} href={`${base}/operations`}>입장·퇴장 현황 열기</Link>
+    <Link variant={live ? "primary" : "ghost"} href={`${base}/operations`}>입장·퇴장 열기</Link>
   );
 
   // 준비·진행 중 개요의 「지금 할 일」(V3.3 V17): 한 줄에 업무명, 판단 한 줄, 건수, 이동. 조건·순서·목적지는 위 목록 그대로다.
@@ -1004,12 +1007,12 @@ export default function EventOverview({ eventId }: { eventId: string }) {
   const queuePartialText = "일부 업무 자료를 확인할 수 없어 할 일을 모두 판단할 수 없습니다.";
   const nowSection = (
     <ConsoleSection headingId="event-now-heading" title="지금 할 일" className={boardStage ? board.workColumn : styles.regionQueue}
-      action={!boardStage ? (
+      action={boardStage ? (nowItems.length ? <span className={styles.queueCount}>{nowItems.length}건</span> : undefined) : (
         <div className={styles.queueActions}>
           {nowItems.length ? <span className={styles.queueCount}>{nowItems.length}가지</span> : null}
           {fieldOperationsLink}
         </div>
-      ) : undefined}>
+      )}>
       <ConsoleTaskQueue items={queueItems} label="지금 할 일"
         empty={boardStage ? "지금 처리할 일이 없습니다." : queuePartial ? queuePartialText : "지금 확인할 운영 항목이 없습니다."}
         variant={boardStage ? "rows" : undefined} notice={boardStage && queuePartial ? queuePartialText : undefined} />
@@ -1362,7 +1365,7 @@ export default function EventOverview({ eventId }: { eventId: string }) {
 
   return (
     <ConsolePage pageId="overview" eventId={eventId} titleSwitch={<OverviewViewSwitch eventId={eventId} current="overview" />}
-      title={overview.name || "이름 없는 행사"} description={eventMeta} eventLine={false} headerActions={headerActions}
+      description={eventMeta} eventLine={false} headerActions={headerActions}
       feedback={(overview.participantsAvailable && overview.cancellationReview > 0) || !overview.participantsAvailable || !overview.checksAvailable || !overview.modulesAvailable ? <>
         {overview.canManageEvent && (!overview.participantsAvailable || !overview.checksAvailable || !overview.modulesAvailable) ? <ConsoleFeedback kind="warning">{[!overview.participantsAvailable ? "참가자" : "", !overview.checksAvailable ? "출입 기록" : "", !overview.modulesAvailable ? "참여 프로그램" : ""].filter(Boolean).join(" · ")} 자료를 확인할 수 없어 일부 현황을 표시할 수 없습니다. 새로고침해도 계속되면 조직 관리자에게 문의하세요.</ConsoleFeedback> : null}
         {overview.participantsAvailable && overview.cancellationReview > 0 ? <ConsoleFeedback kind="warning">취소 기록과 신청 상태가 다른 {overview.cancellationReview}명이 등록 집계에 포함돼 있습니다. 참가 여부를 확인해야 하며 승인 상태·입장 집계에도 반영될 수 있습니다. {finished ? "종료 이후에는 참가자 상태를 변경할 수 없습니다. " : ""}<Link href={`${base}/participants?ticket=review`}>티켓 확인 필요 명단 보기</Link></ConsoleFeedback> : null}

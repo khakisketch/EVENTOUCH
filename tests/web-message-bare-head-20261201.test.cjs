@@ -45,7 +45,7 @@ test('새로고침과 메시지 작성은 머리 오른쪽의 주 행동이고 �
   const css = read('MessagingWorkspace.module.css');
   // The header carries refresh -> 메시지 작성 link to the dedicated compose route (W14 activation, 2-5a).
   // In compose mode the header has no actions (standalone screen owns its header).
-  assert.match(source, /headerActions=\{mode === "compose" \? undefined : state\.canManage \? \(\s*<>\s*<ConsoleRefreshButton label="상태 새로고침"/u);
+  assert.match(source, /headerActions=\{mode === "compose" \? \(\s*<ProductLink id="message-history-open"[^]*?\) : state\.canManage \? \(\s*<>\s*<ConsoleRefreshButton label="상태 새로고침"/u);
   assert.match(source, /id="message-compose-open"/u, 'the compose entry keeps its stable id');
   assert.match(source, /\/messages\/compose\$\{searchParams\.get\("closeReturn"\)/u, 'the entry links to the compose route');
   assert.match(source, /closeReturn.*closeReturn.*encodeURIComponent/u, 'the entry keeps closeReturn');

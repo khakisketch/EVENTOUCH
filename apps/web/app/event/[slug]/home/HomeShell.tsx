@@ -140,6 +140,8 @@ type TicketWorkspace = {
 
 type HomeBooth = {
   id: string;
+  /** This booth's own 인증 방식 when it overrides the event's; absent follows the event. */
+  authMode?: "SELF" | "STAFF";
   name: string;
   limit: number;
   status: string;
@@ -890,6 +892,7 @@ export default function HomeShell({ slug }: { slug: string }) {
                 used: Math.max(0, Number(booth.used) || 0),
                 ticketKind: booth.ticketKind === "INCREASE" || booth.ticketKind === "DECREASE" ? booth.ticketKind : "NONE",
                 ticketQty: Math.min(99, Math.max(1, Math.trunc(Number(booth.ticketQty)) || 1)),
+                ...(booth.authMode === "SELF" || booth.authMode === "STAFF" ? { authMode: booth.authMode } : {}),
                 stampImageId: typeof asRecord(booth.stampImage)?.fileId === "string" ? String(asRecord(booth.stampImage)?.fileId) : null,
               }];
             })
@@ -2173,15 +2176,19 @@ function StampTab({
     : (ownVisits[linkedBooth.id] ?? 0) >= linkedBooth.limit ? "이 부스의 인증 횟수를 모두 사용했습니다." : null;
   const nextBooth = availableBooths[0];
   const canVisit = Boolean(nextBooth);
+  // A booth may follow the event's 인증 방식 or have its own; the scan tools show when any booth is scanned by attendees.
+  const selfScan = mode === "SELF" || booths.some((booth) => booth.authMode === "SELF");
+  const staffNote = mode === "STAFF" || booths.some((booth) => booth.authMode === "STAFF");
+  const linkedMode = linkedBooth?.authMode ?? mode;
 
   useEffect(() => {
-    if (!canVisit || mode !== "SELF") { setCameraOpen(false); setScanSheetOpen(false); }
-  }, [canVisit, mode]);
+    if (!canVisit || !selfScan) { setCameraOpen(false); setScanSheetOpen(false); }
+  }, [canVisit, selfScan]);
 
   useEffect(() => {
-    onDirtyChange(canVisit && mode === "SELF" && code.trim() !== "");
+    onDirtyChange(canVisit && selfScan && code.trim() !== "");
     return () => onDirtyChange(false);
-  }, [canVisit, code, mode, onDirtyChange]);
+  }, [canVisit, code, selfScan, onDirtyChange]);
 
   if (!hasTicket) return <NeedTicket slug={slug} />;
 
@@ -2264,7 +2271,7 @@ function StampTab({
   // 부스 QR 스캔 (mockup ⑩, 2026-12-16): the board comes first and its QR button opens a full-screen camera like a
   // messenger QR scanner; the booth code is the fallback behind 「코드 입력」 (owner 2026-12-15). A stamp result
   // closes it and opens the modal over the board; other results stay here with 「계속 스캔」.
-  if (mode === "SELF" && cameraOpen && canVisit && !stampStatus) {
+  if (selfScan && cameraOpen && canVisit && !stampStatus) {
     const result = done ?? failure?.message ?? null;
     return (
       <div className={styles.stampScanner} role="region" aria-label="부스 QR 스캔">
@@ -2323,7 +2330,7 @@ function StampTab({
             <h2 id="stamp-progress-title" ref={headingRef} tabIndex={-1} className={styles.stampProgressTitle}>부스 이용 인증</h2>
             <p className={styles.stampSub}>부스 QR을 스캔하여 인증하세요.</p>
           </div>
-          {mode === "SELF" ? (
+          {selfScan ? (
             <button type="button" ref={qrButtonRef} className={styles.stampQrButton} aria-label="부스 QR 스캔하기"
               onClick={() => { setDone(null); setFailure(null); setCameraOpen(true); }} disabled={busy || pending || !canVisit}>
               <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round">
@@ -2334,7 +2341,7 @@ function StampTab({
             </button>
           ) : null}
         </div>
-        {mode === "STAFF" ? <p className={styles.stampHint} role="note">직원이 티켓을 확인하는 방식입니다. 부스 직원에게 티켓을 제시하세요.</p> : null}
+        {staffNote && !linkedBoothId ? <p className={styles.stampHint} role="note">직원이 티켓을 확인하는 방식입니다. 부스 직원에게 티켓을 제시하세요.</p> : null}
         {linkedBoothId ? (
           <div className={styles.stampLinkedBooth} role="group" aria-label="QR로 연 부스">
             {linkedBooth ? (
@@ -2343,7 +2350,7 @@ function StampTab({
                 {linkedBooth.ticketKind !== "NONE" ? (
                   <span>{linkedBooth.ticketKind === "INCREASE" ? `이용권 +${linkedBooth.ticketQty}장 받기` : `이용권 -${linkedBooth.ticketQty}장 사용 · 현장에서 가챠를 이용하세요`}</span>
                 ) : null}
-                {mode === "SELF" ? (
+                {linkedMode === "SELF" ? (
                   <button type="button" className={styles.submitButton} disabled={busy || pending || stampStatus !== undefined || linkedBlock !== null}
                     onClick={() => void submit(`ET:BOOTH:${eventId}:${linkedBooth.id}`)}>
                     {busy ? "확인 중…" : "인증하기"}
@@ -2351,7 +2358,7 @@ function StampTab({
                 ) : <span>직원이 티켓을 확인하는 방식입니다. 부스 직원에게 티켓을 제시하세요.</span>}
               </>
             ) : <span>이 행사의 부스가 아닙니다. 부스 QR을 다시 확인해 주세요.</span>}
-            {linkedBooth && mode === "SELF" && linkedBlock ? <span role="note">{linkedBlock}</span> : null}
+            {linkedBooth && linkedMode === "SELF" && linkedBlock ? <span role="note">{linkedBlock}</span> : null}
             {/* The outcome of 인증하기 shows right under the button, not below the board. */}
             {failure ? <AttendeeStateMessage kind="error" title={failure.message} className={styles.stateInline} /> : null}
             {done ? <p className={styles.stampDone} role="status">{done}</p> : null}
@@ -2418,7 +2425,7 @@ function StampTab({
       {!canVisit && !pending && !busy && !stampStatus ? (
         <p className={styles.stampHint} role="status">지금 인증할 수 있는 부스가 없습니다. 위 스탬프 상태를 확인하세요.</p>
       ) : null}
-      {mode === "SELF" && (canVisit || pending || busy) ? (
+      {selfScan && (canVisit || pending || busy) ? (
         <details className={styles.stampManual} open={manualOpen || manualForced}
           onToggle={(event) => {
             const element = event.currentTarget;

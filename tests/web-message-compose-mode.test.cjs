@@ -33,10 +33,12 @@ test('compose mode is an explicit opt-in prop, list stays the default', () => {
 test('compose owns its standalone header: messageCompose, back, description, no list chrome', () => {
   // v1.2 (2026-12-17): the list page id follows the menu row (listPageId: messages, messageTemplates, messageScheduled); the back label is the 문자(알림톡) 발송 row name.
   assert.match(SOURCE, /pageId=\{mode === "compose" \? "messageCompose" : listPageId\}/u);
-  assert.match(SOURCE, /back: \{ href: composeReturnHref, label: CONSOLE_PAGES\.messages\.label \}/u, 'back returns to the message list');
-  assert.match(SOURCE, /description: "발송 대상과 내용을 확인한 후 메시지를 보냅니다\."/u);
+  // 2026-12-21 (codex 03): 작성 is the first tab of 문자·알림톡, so there is no back link; 발송 내역 is the header's one action.
+  assert.doesNotMatch(SOURCE, /back: \{ href: composeReturnHref/u, 'compose is a tab of its section, not an entered screen');
+  assert.match(SOURCE, /description: "받는 사람과 내용을 검토한 뒤 발송합니다\."/u);
+  assert.match(SOURCE, /id="message-history-open"[^>]*href=\{composeReturnHref\}/u, 'the header links to 발송 내역');
   assert.match(SOURCE, /titleSwitch: state\.canManage && view === "templates" \? workTabs : undefined/u, 'the templates view keeps the work tabs');
-  assert.match(SOURCE, /headerActions=\{mode === "compose" \? undefined/u, 'no composer button on compose');
+  assert.match(SOURCE, /headerActions=\{mode === "compose" \? \(\s*<ProductLink id="message-history-open"/u, 'compose draws 발송 내역 only'); 
   assert.match(SOURCE, /closeSnapshot=\{state\.closeSnapshot\}/u, 'compose keeps the close hub wiring during a handoff (the hub itself stays hidden without ?closeReturn=)');
   assert.doesNotMatch(SOURCE, /closeSnapshot=\{mode === "compose" \? undefined/u, 'compose no longer drops the close snapshot');
 });

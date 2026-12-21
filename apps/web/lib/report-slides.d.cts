@@ -21,6 +21,7 @@ export type ReportElement = {
   asset?: string;
   fit?: "cover" | "contain";
   label?: string;
+  alt?: string;
   shape?: "rect" | "ellipse";
 };
 // Stored slide (2026-12-21 owner: 보고서 전체 자유 편집). Fixed-slot fields only
@@ -95,3 +96,7 @@ export function snapshotEvidenceRefs(snapshot: unknown): Map<string, SlideImageR
 export function buildTemplateSlides(snapshot: unknown, options?: { createdAt?: string; eventName?: string }): TemplateSlide[];
 export function reviewTargets(slides: unknown): Array<{ id: string; label: string }>;
 export function dataSlideFigures(snapshot: unknown): DataFigures;
+
+export const ADD_KINDS: readonly string[];
+export const ADD_KIND_HINTS: Readonly<Record<string, string>>;
+export const ALT_MAX: number;

@@ -30,7 +30,9 @@ import ConsoleStatePanel, { type ConsoleStateReason } from "../../../console-ui/
 import uiStyles from "../../../console-ui/console-ui.module.css";
 import styles from "./operations.module.css";
 import { DeskCard, LocationRow, RunSwitch, StaffFaces, StatusDot, type Staffer } from "./LocationParts";
-import DeskPoster, { BoothPoster } from "./DeskPoster";
+import DeskPoster, { BoothPoster, BoothPostersAll } from "./DeskPoster";
+import BoothTable, { type BoothTableRow } from "./BoothTable";
+import boothTableStyles from "./booth-table.module.css";
 import DeskAccessLink from "./DeskAccessLink";
 import { deskAccessEligible } from "./desk-access";
 import CheckinImportDialog from "./CheckinImportDialog";
@@ -61,6 +63,8 @@ type Booth = {
   ticketQty: number;
   // Uploaded stamp image of the attendee stamp board; null = the default badge.
   stampImageId: string | null;
+  // This booth's own 인증 방식; "" follows the event default (stampMode).
+  authMode: "" | "SELF" | "STAFF";
 };
 type BoothConflict = { id: string; latest: Booth | null; loading: boolean; error: string | null };
 type Assignment = { id: string; accountId: string; type: string; targetId: string };
@@ -108,6 +112,10 @@ type State =
       stampEnabled: boolean;
       stampMode: "STAFF" | "SELF" | null;
       visitsCount: number | null;
+      /** Distinct visitors (server read); null when the server did not send it. */
+      visitors: { total: number; byBooth: Record<string, number> } | null;
+      /** Photo participation card: new (pending) photos and whether the photo program is taking photos. */
+      photoCard: { pending: number; total: number; open: boolean; coverFileId: string } | null;
       // Per-event stamp-tour prize (null: no goal, the default) and recent stamps for correction.
       stampGoal: { count: number; prize: string } | null;
       rewardEnabled: boolean;
@@ -478,6 +486,7 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
               visits?: unknown;
               ticketInitial?: unknown;
               boothVisitsAvailable?: unknown;
+              boothVisitors?: unknown;
               stampGoal?: unknown;
               stampMode?: unknown;
               boothMap?: unknown;
@@ -542,6 +551,7 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
                 ticketKind: booth.ticketKind === "INCREASE" || booth.ticketKind === "DECREASE" ? booth.ticketKind : "NONE",
                 ticketQty: Math.min(99, Math.max(1, Math.trunc(Number(booth.ticketQty)) || 1)),
                 stampImageId: stampImageIdOf(booth.stampImage),
+                authMode: booth.authMode === "SELF" || booth.authMode === "STAFF" ? booth.authMode : "",
               }];
             })
           : [];
@@ -667,6 +677,25 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
           // Corrected stamps no longer lock the mode (server: activeVisits).
           visitsCount: workspace.boothVisitsAvailable === true && Array.isArray(workspace.visits)
             ? workspace.visits.filter((item: unknown) => !(typeof item === "object" && item !== null && (item as { corrected?: unknown }).corrected === true)).length : null,
+          visitors: (() => {
+            const raw = typeof workspace.boothVisitors === "object" && workspace.boothVisitors !== null ? workspace.boothVisitors as Record<string, unknown> : null;
+            if (!raw || typeof raw.total !== "number") return null;
+            const per = typeof raw.byBooth === "object" && raw.byBooth !== null ? raw.byBooth as Record<string, unknown> : {};
+            return { total: raw.total, byBooth: Object.fromEntries(Object.entries(per).filter(([, value]) => typeof value === "number")) as Record<string, number> };
+          })(),
+          photoCard: (() => {
+            const photos = Array.isArray(workspace.photos) ? workspace.photos as Array<Record<string, unknown>> : [];
+            const modules = Array.isArray(workspace.modules) ? workspace.modules as Array<Record<string, unknown>> : [];
+            const photoModule = modules.find((item) => item && item.type === "photo");
+            if (!photoModule && !photos.length) return null;
+            const cover = photos.find((item) => item && item.status === "APPROVED" && typeof (item.image as { fileId?: unknown } | undefined)?.fileId === "string");
+            return {
+              pending: photos.filter((item) => item && (item.status === "PENDING" || item.status === undefined)).length,
+              total: photos.length,
+              open: Boolean(photoModule) && photoModule!.status === "OPEN",
+              coverFileId: cover ? String((cover.image as { fileId: string }).fileId) : "",
+            };
+          })(),
           stampGoal: (() => {
             const goal = typeof workspace.stampGoal === "object" && workspace.stampGoal !== null ? workspace.stampGoal as Record<string, unknown> : null;
             const count = Number(goal?.count);
@@ -1061,7 +1090,8 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
       const latest: Booth = { id: conflict.id, name: text(raw.name), zone: text(raw.zone), status: text(raw.status),
         capacity: Number(raw.capacity), limit: Number(raw.limit), used: Number(raw.used), startsAt: text(raw.startsAt), endsAt: text(raw.endsAt),
         ticketKind: raw.ticketKind === "INCREASE" || raw.ticketKind === "DECREASE" ? raw.ticketKind : "NONE",
-        ticketQty: Math.min(99, Math.max(1, Math.trunc(Number(raw.ticketQty)) || 1)), stampImageId: stampImageIdOf(raw.stampImage) };
+        ticketQty: Math.min(99, Math.max(1, Math.trunc(Number(raw.ticketQty)) || 1)), stampImageId: stampImageIdOf(raw.stampImage),
+        authMode: raw.authMode === "SELF" || raw.authMode === "STAFF" ? raw.authMode : "" };
       const resolved = { ...conflict, latest, loading: false, error: null };
       boothConflictRef.current = resolved;
       setBoothConflict(resolved);
@@ -1722,42 +1752,68 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
             {booths.length ? (
               <StatRow columns={3} ariaLabel="부스 현황" className={styles.boothStats}>
                 <StatCard label="운영 중" value={boothOpenCount} unit="곳" detail={`전체 ${booths.length}곳`} tone={boothOpenCount ? "ok" : "default"} />
-                <StatCard label="누적 인증" value={booths.reduce((sum, booth) => sum + booth.used, 0)} unit="회" />
-                <StatCard label="인증 방식" value={stampMode === "SELF" ? "셀프 스캔" : stampMode === "STAFF" ? "스탭 확인" : "확인 필요"} />
+                <StatCard label="누적 방문" value={booths.reduce((sum, booth) => sum + booth.used, 0)} unit="회" />
+                <StatCard label="방문 참가자" value={state.visitors ? state.visitors.total : "확인 필요"} unit={state.visitors ? "명" : undefined} detail="한 사람은 한 번만 셉니다" />
               </StatRow>
             ) : null}
             {booths.length ? (
-              <ul className={styles.locations}>
-                {booths.map((booth) => {
-                  const boothStaff = staffAt("BOOTH", booth.id);
-                  return (
-                    <LocationRow
-                      key={booth.id}
-                      name={booth.name}
-                      sub={`${booth.zone || "구역 미지정"}${booth.ticketKind === "INCREASE" ? ` · 이용권 +${booth.ticketQty}` : booth.ticketKind === "DECREASE" ? ` · 이용권 -${booth.ticketQty}` : ""} · ${booth.capacity
-                        ? `인증 ${booth.used}회 · 잔여 ${Math.max(0, booth.capacity - booth.used)} / ${booth.capacity}`
-                        : `인증 ${booth.used}회 · 잔여 제한 없음`}`}
-                      staff={boothStaff}
-                      staffSummary={staffLabel(boothStaff)}
-                      warning={boothScheduleNeedsReview(booth.startsAt, booth.endsAt) ? "운영 시간 확인 필요 · 확인 전에는 부스 인증을 받을 수 없습니다." : boothStockWarning(booth.capacity, booth.used)}
-                      kind="booth"
-                      tone={booth.status === "OPEN" ? "on" : booth.status === "WAITING" ? "wait" : "off"}
-                      openLabel="상세"
-                      onOpen={() => setDetail({ type: "BOOTH", id: booth.id })}
-                      control={(
-                        <span className={styles.boothRowControls}>
-                          <StatusDot tone={booth.status === "OPEN" ? "good" : booth.status === "WAITING" ? "wait" : "muted"}>
-                            {BOOTH_STATUS_LABEL[booth.status] ?? "상태 미정"}
-                          </StatusDot>
-                          {stampMode === "SELF" && !boothBlocked && state.stage !== "ENDED" && (booth.status === "OPEN" || booth.status === "WAITING") ? (
-                            <BoothPoster eventName={state.eventName} slug={state.eventSlug} boothId={booth.id} boothName={booth.name} zone={booth.zone} publicBase={publicBase} />
-                          ) : null}
-                        </span>
-                      )}
-                    />
-                  );
-                })}
-              </ul>
+              <div className={boothTableStyles.layout}>
+                <div className={boothTableStyles.listColumn}>
+                  <div className={boothTableStyles.listHead}>
+                    <h3>부스 목록 <span>{booths.length}곳</span></h3>
+                    {!boothBlocked ? (
+                      <BoothPostersAll eventName={state.eventName} slug={state.eventSlug} publicBase={publicBase}
+                        booths={booths.filter((booth) => (booth.authMode || stampMode) === "SELF" && booth.status !== "CLOSED").map((booth) => ({ id: booth.id, name: booth.name, zone: booth.zone }))} />
+                    ) : null}
+                  </div>
+                  <BoothTable
+                    onOpen={(id) => setDetail({ type: "BOOTH", id })}
+                    rows={booths.map((booth): BoothTableRow => {
+                      const boothStaff = staffAt("BOOTH", booth.id);
+                      const effective = booth.authMode || stampMode;
+                      const needsReview = boothScheduleNeedsReview(booth.startsAt, booth.endsAt);
+                      return {
+                        id: booth.id,
+                        name: booth.name,
+                        code: `${booth.zone || "구역 미지정"}${booth.ticketKind === "INCREASE" ? ` · 이용권 +${booth.ticketQty}` : booth.ticketKind === "DECREASE" ? ` · 이용권 -${booth.ticketQty}` : ""}`,
+                        modeLabel: effective === "SELF" ? "셀프 스캔" : effective === "STAFF" ? "운영자 확인" : "확인 필요",
+                        inherited: !booth.authMode,
+                        visits: booth.used,
+                        visitors: state.visitors ? (state.visitors.byBooth[booth.id] ?? 0) : null,
+                        stock: booth.capacity ? `잔여 ${Math.max(0, booth.capacity - booth.used)} / ${booth.capacity}` : "잔여 제한 없음",
+                        status: booth.status,
+                        statusLabel: BOOTH_STATUS_LABEL[booth.status] ?? "상태 미정",
+                        tone: booth.status === "OPEN" ? "good" : booth.status === "WAITING" ? "wait" : "muted",
+                        warning: needsReview ? "운영 시간 확인 필요 · 확인 전에는 부스 인증을 받을 수 없습니다." : boothStockWarning(booth.capacity, booth.used),
+                        staff: boothStaff,
+                        staffSummary: staffLabel(boothStaff),
+                        poster: effective === "SELF" && !boothBlocked && state.stage !== "ENDED" && (booth.status === "OPEN" || booth.status === "WAITING") ? (
+                          <BoothPoster eventName={state.eventName} slug={state.eventSlug} boothId={booth.id} boothName={booth.name} zone={booth.zone} publicBase={publicBase} />
+                        ) : null,
+                      };
+                    })}
+                  />
+                </div>
+                {state.photoCard ? (
+                  <aside className={boothTableStyles.photoCard} aria-label="포토 참여">
+                    {state.photoCard.coverFileId ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img className={boothTableStyles.photoCover} alt="" src={`/api/events/${encodeURIComponent(eventId)}/files/${encodeURIComponent(state.photoCard.coverFileId)}`} />
+                    ) : null}
+                    <div className={boothTableStyles.photoBody}>
+                      <div className={boothTableStyles.photoTitle}>
+                        <h3>포토 참여</h3>
+                        <StatusPill tone={state.photoCard.open ? "ok" : "neutral"} size="sm" dot>{state.photoCard.open ? "접수 중" : "접수 전"}</StatusPill>
+                      </div>
+                      <p>참가자가 올린 사진을 확인하고 보고서에 쓸 장면을 골라보세요.</p>
+                      <div className={boothTableStyles.photoFoot}>
+                        <strong>새 사진 {state.photoCard.pending}장</strong>
+                        <ProductLink variant="ghost" href={consolePageHref("programsPhoto", eventId) ?? ""}>사진 확인</ProductLink>
+                      </div>
+                    </div>
+                  </aside>
+                ) : null}
+              </div>
             ) : (
               <ConsoleEmptyState title="등록된 부스가 없습니다" description={boothBlocked ? undefined : "「부스 추가」로 첫 부스를 만들면 참가자가 스탬프를 받을 수 있습니다."} />
             )}
@@ -2116,6 +2172,7 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
           recovery={pendingOperation?.command === "booth.save" ? operationRecovery() : null}
           failure={failure}
           initial={editingBooth}
+          defaultMode={stampMode}
           conflict={boothConflict}
           onReadLatest={() => void readLatestBooth()}
           onResolveConflict={resolveBoothConflict}
@@ -2535,6 +2592,7 @@ function BoothDialog({
   recovery,
   failure,
   initial,
+  defaultMode,
   conflict,
   onReadLatest,
   onResolveConflict,
@@ -2548,6 +2606,8 @@ function BoothDialog({
   recovery: ReactNode;
   failure: Failure | null;
   initial?: Booth | null;
+  /** The event-wide 인증 방식 a booth follows when it has none of its own. */
+  defaultMode: "STAFF" | "SELF" | null;
   conflict: BoothConflict | null;
   onReadLatest: () => void;
   onResolveConflict: () => void;
@@ -2564,6 +2624,7 @@ function BoothDialog({
   const [ticketQty, setTicketQty] = useState(String(initial?.ticketQty ?? 1));
   // `used` is the booth's count of active (uncorrected) visits, the same set the server locks on.
   const ticketLocked = Boolean(initial && initial.used > 0);
+  const [authMode, setAuthMode] = useState<Booth["authMode"]>(initial?.authMode ?? "");
   const [startTime, setStartTime] = useState<BoothTimeEdit>(() => ({ action: "keep", value: boothTimeInput(initial?.startsAt ?? "") }));
   const [endTime, setEndTime] = useState<BoothTimeEdit>(() => ({ action: "keep", value: boothTimeInput(initial?.endsAt ?? "") }));
   const [timeError, setTimeError] = useState("");
@@ -2583,6 +2644,7 @@ function BoothDialog({
     capacity !== String(initial?.capacity ?? 0) ||
     limit !== String(initial?.limit ?? 1) ||
     ticketKind !== (initial?.ticketKind ?? "INCREASE") || ticketQty !== String(initial?.ticketQty ?? 1) ||
+    authMode !== (initial?.authMode ?? "") ||
     startTime.action !== "keep" || endTime.action !== "keep" || stampImage.action !== "keep" || imageUploading;
   useEffect(() => {
     onDirtyChange?.(dirty);
@@ -2662,6 +2724,7 @@ function BoothDialog({
             capacity: Number(capacity) || 0,
             limit: Number(limit) || 1,
             ...(ticketLocked ? null : { ticketKind, ticketQty: Number(ticketQty) || 1 }),
+            ...(authMode !== (initial?.authMode ?? "") ? { authMode } : null),
             ...(stampImage.action === "set" ? { stampImage: { fileId: stampImage.fileId } } : stampImage.action === "clear" ? { stampImage: null } : null),
             ...(startTime.action !== "keep" ? { startsAt: startValue } : null),
             ...(endTime.action !== "keep" ? { endsAt: endValue } : null),
@@ -2744,6 +2807,15 @@ function BoothDialog({
             <option value="OPEN">진행중</option>
             <option value="CLOSED">종료</option>
           </select>
+        </div>
+        <div>
+          <label htmlFor="booth-auth-mode">인증 방식</label>
+          <select id="booth-auth-mode" value={authMode} disabled={ticketLocked} aria-describedby="booth-auth-mode-help" onChange={(event) => setAuthMode(event.target.value as Booth["authMode"])}>
+            <option value="">행사 기본값 ({defaultMode === "SELF" ? "셀프 스캔" : defaultMode === "STAFF" ? "운영자 확인" : "확인 필요"})</option>
+            <option value="SELF">셀프 스캔 · 참가자가 부스 QR을 직접 스캔</option>
+            <option value="STAFF">운영자 확인 · 스태프가 참가자 티켓을 확인</option>
+          </select>
+          <p id="booth-auth-mode-help" className={styles.hint}>{ticketLocked ? "이미 인증 기록이 있는 부스는 인증 방식을 바꿀 수 없습니다." : "이 부스만 다른 방식으로 받을 때 고릅니다. 정하지 않으면 행사 전체 방식을 따릅니다."}</p>
         </div>
         <div className={styles.stampImageField}>
           <span id="booth-stamp-image-label" className={styles.stampImageLabel}>스탬프 이미지 (선택)</span>

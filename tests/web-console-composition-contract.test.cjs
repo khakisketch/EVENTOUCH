@@ -313,7 +313,7 @@ test('report tables remain complete and keyboard-scrollable on narrow screens', 
 test('evidence photos stay separate, section-scoped and retry-safe', () => {
   const photos = read('app/console/events/[id]/photos/EvidencePhotosWorkspace.tsx');
   const shell = read('app/console/ConsoleShell.tsx');
-  const programs = read('app/console/events/[id]/programs/ProgramsWorkspace.tsx');
+  const programs = read('app/console/events/[id]/programs/ProgramsWorkspace.tsx') + '\n' + read('app/console/events/[id]/programs/PhotoGrid.tsx');
 
   for (const key of ['SPACE', 'STAGE', 'PARTICIPANT_BOOTH', 'ONSITE_DIRECTION', 'PRE_SETUP', 'ARRIVAL_REGISTRATION', 'PROGRAM', 'AWARDS']) {
     assert.match(photos, new RegExp(`key: "${key}"`), `${key} section is available`);

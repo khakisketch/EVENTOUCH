@@ -111,12 +111,12 @@ test('the three screens are plain rail pages that share one provider; the tab ro
 
 // v1.2 (owner, 2026-12-17): the menu is the proposal's seven groups. The attendee screens are rows of their own: 공지사항 · 타임테이블 · 행사장 정보
 // (content tabs), 행사 페이지 (the design, last row of 행사 설정) and the program rows; 참여 프로그램 전체 is a screen without a row.
-test('the attendee screens are menu rows of their own; 참여 프로그램 전체 has no row; 행사 페이지 closes 행사 설정', () => {
+test('the attendee screens are menu rows of their own; 라이브 이벤트 전체 목록 is the first tab of its section; 행사 페이지 closes 행사 설정', () => {
   const nav = require('../apps/web/app/console/console-navigation.ts');
   const rows = nav.EVENT_RAIL_PAGE_IDS;
   for (const pageId of ['content', 'contentProgram', 'contentVenue', 'attendeePage']) assert.ok(rows.includes(pageId), `${pageId} is a menu row`);
-  assert.equal(rows.includes('programs'), false, 'the all-programs screen is not a menu row');
-  assert.ok(nav.RAIL_HIDDEN_PAGE_IDS.includes('programs') && !nav.RAIL_HIDDEN_PAGE_IDS.includes('attendeePage'));
+  assert.equal(rows.includes('programs'), true, '2026-12-21 (A): the all-programs list is the first tab of 라이브 이벤트');
+  assert.ok(!nav.RAIL_HIDDEN_PAGE_IDS.includes('programs') && !nav.RAIL_HIDDEN_PAGE_IDS.includes('attendeePage'));
   assert.equal(nav.menuGroupOf('attendeePage').id, 'guide'); // 2026-12-21 owner: 메뉴를 codex 시안 8개로 — 행사 페이지 opens 행사 안내 페이지;
   // 2026-12-21 owner: 메뉴를 codex 시안 8개로 — 행사 페이지 opens the 행사 안내 페이지 section; 행사 게시판 closes it.
   assert.equal(nav.menuGroupOf('attendeePage').items[0], 'attendeePage', '행사 페이지 is the first tab of 행사 안내 페이지');
@@ -197,7 +197,7 @@ test('reopened 2026-12-01: publish state is one chip beside the title and one �
   // Every workspace shows the chip beside the title and the review in its header; the provider wraps each screen.
   for (const [dir, tab, workspace, primary] of [['page', 'design', 'ThemeWorkspace', true], ['content', 'content', 'ContentWorkspace', false], ['programs', 'programs', 'ProgramsWorkspace', null]]) {
     const page = web(`app/console/events/[id]/${dir}/page.tsx`);
-    assert.match(page, new RegExp(`<AttendeeScreenProvider eventId=\\{id\\} active="${tab}">\\s*<${workspace} `), `${dir} is wrapped by the provider`);
+    assert.match(page, new RegExp(`<AttendeeScreenProvider eventId=\\{id\\} active="${tab}">\\s*(?:\\{creating \\? <NewEventWorkspace eventId=\\{id\\} \\/> : )?<${workspace} `), `${dir} is wrapped by the provider`);
     const source = web(`app/console/events/[id]/${dir}/${workspace}.tsx`);
     assert.match(source, /titleAddon=\{<AttendeeScreenStatus\b/, `${workspace} puts the chip at the start of the top row`);
     // W58: 참여 프로그램 has nothing to publish, so it carries the chip only.

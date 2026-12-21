@@ -328,7 +328,7 @@ async function main() {
     await fixture.harness.database.query('UPDATE event_workspaces SET payload=$2::jsonb WHERE event_id=$1', [fixture.eventId, JSON.stringify(legacyWorkspace)]);
     await page.reload({ waitUntil: 'networkidle' });
     await page.getByRole('tab', { name: '합성 기존 보고서' }).click();
-    await page.getByRole('button', { name: '내용 편집' }).click();
+    await page.getByRole('button', { name: '슬라이드 편집' }).click();
     assert.equal((await page.locator('#report-summary').inputValue()).length, 2100);
     const beforeLegacySave = ids['report.update'].length;
     await dialog.getByRole('button', { name: '수정 저장' }).click();
@@ -352,7 +352,7 @@ async function main() {
     const readDraft = async () => (await workspace()).reports.find((item) => item.id === sharedDraft.id);
     await page.goto(`${fixture.baseUrl}/console/events/${fixture.eventId}/reports?closeReport=${sharedDraft.id}#report-${sharedDraft.id}`);
     await page.locator('article').getByText('공동 작업 보고서', { exact: true }).waitFor();
-    await page.getByRole('button', { name: '내용 편집', exact: true }).click();
+    await page.getByRole('button', { name: '슬라이드 편집', exact: true }).click();
     await page.locator('#report-title').fill('내가 작성한 제목');
     await page.locator('#report-summary').fill('내가 작성한 요약');
     await remote('report.update', { id: sharedDraft.id, title: '다른 탭 제목', subtitle: '다른 탭 부제', summary: '기본 요약' });

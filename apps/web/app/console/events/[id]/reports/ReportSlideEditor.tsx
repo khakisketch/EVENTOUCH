@@ -1,13 +1,15 @@
 "use client";
 
+import { createPortal } from "react-dom";
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import ProductButton from "../../../../ui/ProductButton";
 import ConsoleConfirm from "../../../console-ui/ConsoleConfirm";
 import ConsoleDialog from "../../../console-ui/ConsoleDialog";
-import { PlusIcon, UploadIcon } from "../../../console-ui/ConsoleIcons";
+import SitePhotoPanel, { type AttendeePhoto, type PhotoSource } from "./SitePhotoPanel";
+import { PlusIcon } from "../../../console-ui/ConsoleIcons";
 import { consoleFetch } from "../../../../../lib/console-api";
 import {
-  EVIDENCE_KEYS, FONT_SIZE, KIND_IDS, KINDS, MAX_ELEMENTS, MAX_SLIDES, PALETTE, RATIOS, snapshotEvidence,
+  ADD_KIND_HINTS, ADD_KINDS, ALT_MAX, EVIDENCE_KEYS, FONT_SIZE, KINDS, MAX_ELEMENTS, MAX_SLIDES, PALETTE, RATIOS, snapshotEvidence,
   type ElementStyle, type ReportElement, type ReportSlide as SlideData, type SlideImageRef,
 } from "../../../../../lib/report-slides.cjs";
 import {
@@ -15,8 +17,12 @@ import {
   redo, removeElement, removeSlide, reorderElement, resetSlideLayout, resizeElement, resizeRect, moveRect, setBackground, undo, updateElement,
   type Handle, type History,
 } from "../../../../../lib/report-slide-model.cjs";
+import { buildDefaultSlide, buildDefaultSlides } from "../../../../../lib/report-slide-layout.cjs";
 import ReportSlide, { SlideFrame, type ElementInteraction } from "./ReportSlide";
 import { slideFileIds, useSlideImages } from "./use-slide-images";
+import {
+  ChevronLeftToolIcon, ChevronRightToolIcon, ImageToolIcon, PaletteToolIcon, RedoToolIcon, ResetToolIcon, ShapeToolIcon, TextToolIcon, UndoToolIcon,
+} from "./SlideToolIcons";
 import styles from "./report-slide-editor.module.css";
 
 // 2026-12-21 owner: 보고서 전체 자유 편집 (reverses the 2026-12-18 fixed slots).
@@ -36,6 +42,13 @@ type Props = {
   snapshot: unknown;
   /** Live evidence photos per section (the picker); the frozen snapshot refs are merged in. */
   evidence: EvidenceByKind;
+  /** fileId → 출처(직접 올림/참가자 사진 가져옴): 「현장 사진」 판의 출처 표시. */
+  evidenceSources?: Record<string, PhotoSource>;
+  /** 올린 사진을 현장 사진으로 등록한다(없으면 슬라이드에만 넣는다). 실패하면 문장을 돌려준다. */
+  onRegisterPhoto?: (ref: SlideImageRef) => Promise<string | null>;
+  /** 승인한 참가자 사진과 그 가져오기(「참가자 사진 가져오기」). */
+  attendeePhotos?: AttendeePhoto[];
+  onImportAttendee?: (photoIds: string[]) => Promise<string | null>;
   readOnly: boolean;
   disabled?: boolean;
   /** Report creation time and event name: the cover text of a reset slide. */
@@ -43,6 +56,12 @@ type Props = {
   eventName?: string;
   onSlides: (slides: SlideData[]) => void;
   onRatio: (ratio: string) => void;
+  /** 보기 화면의 「＋ 슬라이드 추가」: 편집을 연 뒤 추가 창을 띄운다. */
+  onAddRequest?: () => void;
+  /** 지금 보는 쪽(0부터): 「화면으로 열기」가 그 쪽부터 열린다. */
+  onActive?: (index: number) => void;
+  /** 「예시 복원」 버튼을 옮겨 그릴 자리(전체 화면 편집의 위 바). 없으면 도구줄에 둔다. */
+  restoreSlot?: HTMLElement | null;
 };
 
 function contentTypeOf(file: File): string {
@@ -101,7 +120,7 @@ function Swatches({ label, value, allowNone, onPick }: { label: string; value: s
 }
 
 export default function ReportSlideEditor({
-  eventId, slides, ratio, snapshot, evidence, readOnly, disabled = false, createdAt = "", eventName = "", onSlides, onRatio,
+  eventId, slides, ratio, snapshot, evidence, evidenceSources = {}, onRegisterPhoto, attendeePhotos, onImportAttendee, readOnly, disabled = false, createdAt = "", eventName = "", onSlides, onRatio, onAddRequest, onActive, restoreSlot,
 }: Props) {
   const narrow = useNarrow();
   const [active, setActive] = useState(0);
@@ -110,6 +129,9 @@ export default function ReportSlideEditor({
   const [deleting, setDeleting] = useState(false);
   const [resetting, setResetting] = useState(false);
   const [adding, setAdding] = useState(false);
+  const [restoring, setRestoring] = useState(false);
+  const pendingAdd = useRef(false);
+  const [pickKind, setPickKind] = useState<string>("blank");
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
@@ -137,7 +159,20 @@ export default function ReportSlideEditor({
     }
     return [...merged.values()];
   }, [evidence, snapshot]);
-  const { urls, failed } = useSlideImages(eventId, slideFileIds(slides), picker ? trayPhotos.map((photo) => photo.fileId) : []);
+  const usedIds = useMemo(() => new Set(slideFileIds(slides)), [slides]);
+  const { urls, failed } = useSlideImages(eventId, slideFileIds(slides), narrow ? [] : trayPhotos.map((photo) => photo.fileId));
+
+  // 「슬라이드 추가」 창의 틀 미리보기: 창을 열었을 때만 만든다.
+  const templatePreviews = useMemo(() => {
+    const out: Record<string, SlideData> = {};
+    if (!adding) return out;
+    for (const kind of ADD_KINDS) {
+      out[kind] = kind === "blank"
+        ? { id: "preview-blank", kind: "blank", background: "#FFFFFF", elements: [] }
+        : buildDefaultSlide(kind, snapshot, { id: `preview-${kind}`, ratio, createdAt, eventName }) as SlideData;
+    }
+    return out;
+  }, [adding, snapshot, ratio, createdAt, eventName]);
 
   // ---- state changes: every one goes through history -------------------------
 
@@ -175,6 +210,13 @@ export default function ReportSlideEditor({
   useEffect(() => {
     if (index !== active) setActive(index);
   }, [index, active]);
+
+  useEffect(() => { onActive?.(index); }, [index, onActive]);
+
+  // 보기에서 「슬라이드 추가」를 눌러 편집이 열리면 곧바로 추가 창을 띄운다.
+  useEffect(() => {
+    if (pendingAdd.current && !locked && !narrow) { pendingAdd.current = false; setPickKind("blank"); setAdding(true); }
+  }, [locked, narrow]);
 
   // A selected element that no longer exists (undo, slide change) is dropped.
   useEffect(() => {
@@ -239,6 +281,15 @@ export default function ReportSlideEditor({
     setNotice("슬라이드를 삭제했습니다. 저장하기 전에는 되돌릴 수 있습니다.");
   }
 
+  // 「예시 복원」: 덱 전체를 처음 틀(기본 16장)로. 저장하기 전에는 서버에 반영되지 않고 Ctrl+Z로 되돌릴 수 있다.
+  function restoreDeck() {
+    setRestoring(false);
+    apply(buildDefaultSlides(snapshot, { createdAt, eventName, ratio }) as SlideData[]);
+    setActive(0);
+    setSelectedId(null);
+    setNotice("처음 16장으로 복원했습니다. 저장하기 전에는 서버에 반영되지 않습니다.");
+  }
+
   function resetSlide() {
     setResetting(false);
     apply(resetSlideLayout(slides, index, snapshot, { ratio, createdAt, eventName }));
@@ -286,9 +337,10 @@ export default function ReportSlideEditor({
   }
 
   function pickPhoto(ref: SlideImageRef) {
-    if (!picker) return;
-    if (picker.mode === "replace") {
-      if (slide) change(updateElement(slide, picker.id, { imageRef: ref, asset: undefined }));
+    // 판에서 바로 누르면: 고른 사진 칸이 있으면 그 사진을 바꾸고, 없으면 새 사진으로 넣는다.
+    const target: Picker = picker ?? (selected?.kind === "image" ? { mode: "replace", id: selected.id } : { mode: "new" });
+    if (target.mode === "replace") {
+      if (slide) change(updateElement(slide, target.id, { imageRef: ref, asset: undefined }));
     } else {
       // A new photo is placed 60% of the slide tall, at its own proportions.
       const canvas = ratio === "4:3" ? { w: 1280, h: 960 } : { w: 1280, h: 720 };
@@ -319,6 +371,10 @@ export default function ReportSlideEditor({
       }
       const ref: SlideImageRef = { fileId: info.fileId, name: typeof info.name === "string" ? info.name : file.name };
       if (typeof info.width === "number" && typeof info.height === "number") { ref.width = info.width; ref.height = info.height; }
+      if (onRegisterPhoto) {
+        const registered = await onRegisterPhoto(ref);
+        if (registered) { setUploadError(registered); return; }
+      }
       pickPhoto(ref);
     } catch {
       setUploadError("연결하지 못했습니다. 다시 시도하세요.");
@@ -447,41 +503,48 @@ export default function ReportSlideEditor({
   }
 
   const style: ElementStyle = selected?.style ?? {};
+  const restoreButton = (
+    <ProductButton type="button" variant="ghost" icon={<ResetToolIcon />} title="처음 16장으로 복원" disabled={locked} onClick={() => setRestoring(true)}>예시 복원</ProductButton>
+  );
 
   return (
     <>
     <div className={styles.editor} onKeyDown={onEditorKeyDown}>
       <div className={styles.toolbar} role="toolbar" aria-label="슬라이드 도구">
-        <div className={styles.toolField}>
-          <label htmlFor={ratioId}>문서 비율</label>
-          <select id={ratioId} value={ratio} disabled={locked} onChange={(event) => onRatio(event.target.value)}>
-            {RATIOS.map((value) => <option key={value} value={value}>{value}</option>)}
-          </select>
+        <div className={styles.ratioSwitch} role="radiogroup" aria-label="문서 비율">
+          {([["16:9", "가로형 16:9"], ["4:3", "표준형 4:3"]] as const).map(([value, label]) => (
+            <label key={value} className={styles.ratioOption} data-checked={ratio === value ? "true" : undefined}>
+              <input type="radio" name={`${ratioId}-ratio`} value={value} checked={ratio === value} disabled={locked} onChange={() => onRatio(value)} />
+              <span>{label}</span>
+            </label>
+          ))}
         </div>
         {!locked ? (
           <div className={styles.toolGroup} role="group" aria-label="넣기">
-            <ProductButton type="button" variant="ghost" onClick={() => addNew("text")}>글상자</ProductButton>
-            <ProductButton type="button" variant="ghost" onClick={() => { setUploadError(null); setPicker({ mode: "new" }); }}>사진</ProductButton>
-            <ProductButton type="button" variant="ghost" onClick={() => addNew("shape")}>도형</ProductButton>
-            <ProductButton type="button" variant="ghost" onClick={() => { setSelectedId(null); setPicker(null); window.requestAnimationFrame(() => document.getElementById(`${ratioId}-bg`)?.scrollIntoView({ block: "nearest" })); }}>배경</ProductButton>
+            <ProductButton type="button" variant="ghost" icon={<TextToolIcon />} title="글상자 넣기" onClick={() => addNew("text")}>글상자</ProductButton>
+            <ProductButton type="button" variant="ghost" icon={<ImageToolIcon />} title="사진 넣기" onClick={() => { setUploadError(null); setPicker({ mode: "new" }); window.requestAnimationFrame(() => document.querySelector("[data-site-photo-panel]")?.scrollIntoView({ block: "nearest" })); }}>사진</ProductButton>
+            <ProductButton type="button" variant="ghost" icon={<ShapeToolIcon />} title="도형 넣기" onClick={() => addNew("shape")}>도형</ProductButton>
+            <ProductButton type="button" variant="ghost" icon={<PlusIcon />} title="슬라이드 추가" disabled={slides.length >= MAX_SLIDES} onClick={() => { setPickKind("blank"); setAdding(true); }}>슬라이드 추가</ProductButton>
+            <ProductButton type="button" variant="ghost" icon={<PaletteToolIcon />} title="배경색 고르기" onClick={() => { setSelectedId(null); setPicker(null); window.requestAnimationFrame(() => document.getElementById(`${ratioId}-bg`)?.scrollIntoView({ block: "nearest" })); }}>배경</ProductButton>
           </div>
         ) : null}
         {!locked ? (
           <div className={styles.toolGroup} role="group" aria-label="실행 취소">
-            <ProductButton type="button" variant="ghost" disabled={!canUndo} onClick={undoStep} aria-keyshortcuts="Control+Z">되돌리기</ProductButton>
-            <ProductButton type="button" variant="ghost" disabled={!canRedo} onClick={redoStep} aria-keyshortcuts="Control+Shift+Z">다시 실행</ProductButton>
+            <ProductButton type="button" variant="ghost" icon={<UndoToolIcon />} title="되돌리기 (Ctrl+Z)" disabled={!canUndo} onClick={undoStep} aria-keyshortcuts="Control+Z">되돌리기</ProductButton>
+            <ProductButton type="button" variant="ghost" icon={<RedoToolIcon />} title="다시 실행 (Ctrl+Shift+Z)" disabled={!canRedo} onClick={redoStep} aria-keyshortcuts="Control+Shift+Z">다시 실행</ProductButton>
+            {restoreSlot === undefined ? restoreButton : null}
           </div>
         ) : null}
         <p className={styles.count}>{slides.length}장 · 최대 {MAX_SLIDES}장</p>
       </div>
 
       <p className={styles.srOnly} role="status" aria-live="polite">{notice}</p>
-      {readOnly ? <p className={styles.note} role="note">공유 완료 버전이거나 편집 중이 아닙니다. 고치려면 「내용 편집」을 누르세요.</p> : null}
+      {readOnly ? <p className={styles.note} role="note">공유 완료 버전이거나 편집 중이 아닙니다. 고치려면 「슬라이드 편집」을 누르세요.</p> : null}
 
       <input ref={fileInput} type="file" accept="image/png,image/jpeg,image/webp" hidden
         onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; if (file) void upload(file); }} />
 
-      <div className={styles.workbench}>
+      <div className={styles.workbench} data-readonly={readOnly ? "true" : undefined}>
         <nav className={styles.rail} aria-label="슬라이드 목록">
           <p className={styles.railHead}>슬라이드 {slides.length}</p>
           <ol className={styles.thumbs}>
@@ -493,7 +556,7 @@ export default function ReportSlideEditor({
                   <span className={styles.thumbNo} aria-hidden="true">{i + 1}</span>
                   <span className={styles.thumbFrame} aria-hidden="true">
                     <SlideFrame ratio={ratio}>
-                      <ReportSlide slide={item} pageNumber={i + 1} mode="view" imageUrls={urls} failedImages={failed} />
+                      <ReportSlide slide={item} pageNumber={i + 1} mode="view" imageUrls={urls} failedImages={failed} showEmptyFrames={!locked} />
                     </SlideFrame>
                   </span>
                   <span className={styles.thumbLabel}>{KINDS[item.kind]?.label ?? "슬라이드"}</span>
@@ -503,7 +566,7 @@ export default function ReportSlideEditor({
           </ol>
           {!readOnly ? (
             <div className={styles.railActions} role="group" aria-label="슬라이드 관리">
-              <ProductButton type="button" variant="ghost" icon={<PlusIcon />} className={styles.addSlide} disabled={locked || slides.length >= MAX_SLIDES} onClick={() => setAdding(true)}>슬라이드 추가</ProductButton>
+              <ProductButton type="button" variant="ghost" icon={<PlusIcon />} className={styles.addSlide} disabled={locked || slides.length >= MAX_SLIDES} onClick={() => { setPickKind("blank"); setAdding(true); }}>슬라이드 추가</ProductButton>
               <div className={styles.railTools}>
                 <ProductButton type="button" variant="ghost" disabled={locked || slides.length >= MAX_SLIDES} onClick={copySlide}>복제</ProductButton>
                 <ProductButton type="button" variant="ghost" disabled={locked || index === 0} onClick={() => shiftSlide(-1)}>위로</ProductButton>
@@ -519,6 +582,10 @@ export default function ReportSlideEditor({
             <ConsoleConfirm tone="danger" summary={`${index + 1}쪽 ${kindLabel} 슬라이드를 삭제합니다. 저장하기 전에는 Ctrl+Z로 되돌릴 수 있습니다.`}
               confirmLabel="슬라이드 삭제" onConfirm={dropSlide} onCancel={() => setDeleting(false)} />
           ) : null}
+          {restoring ? (
+            <ConsoleConfirm tone="danger" summary="슬라이드 전체를 처음 16장으로 되돌립니다. 지금까지 고친 글·사진·순서가 사라집니다. 저장하기 전에는 서버에 반영되지 않고 Ctrl+Z로 되돌릴 수 있습니다."
+              confirmLabel="예시로 복원" onConfirm={restoreDeck} onCancel={() => setRestoring(false)} />
+          ) : null}
           {resetting ? (
             <ConsoleConfirm tone="danger" summary={`${index + 1}쪽을 처음 배치로 되돌립니다. 이 슬라이드에서 고친 글·사진·위치가 기본값으로 바뀝니다. 저장하기 전에는 Ctrl+Z로 되돌릴 수 있습니다.`}
               confirmLabel="기본 배치로 되돌리기" onConfirm={resetSlide} onCancel={() => setResetting(false)} />
@@ -533,36 +600,24 @@ export default function ReportSlideEditor({
           {editing && !slide.elements?.length ? (
             <p className={styles.note} role="note">비어 있는 슬라이드입니다. 위의 글상자·사진·도형 버튼으로 채우세요.</p>
           ) : null}
+          <p className={styles.stageMeta}>{index + 1} / {slides.length}장 · {ratio}{editing ? " · 항목을 선택하면 오른쪽에서 수정할 수 있어요." : ""}</p>
+          {!editing ? (
+            <div className={styles.viewNav} role="group" aria-label="슬라이드 넘기기">
+              <ProductButton type="button" variant="ghost" icon={<ChevronLeftToolIcon />} disabled={index === 0} onClick={() => selectSlide(index - 1)}>이전</ProductButton>
+              {onAddRequest ? <ProductButton type="button" variant="ghost" icon={<PlusIcon />} disabled={disabled} onClick={() => { pendingAdd.current = true; onAddRequest(); }}>슬라이드 추가</ProductButton> : null}
+              <ProductButton type="button" variant="ghost" endContent={<ChevronRightToolIcon />} disabled={index >= slides.length - 1} onClick={() => selectSlide(index + 1)}>다음</ProductButton>
+            </div>
+          ) : null}
           {editing ? <p className={styles.help}>요소를 눌러 고르고 끌어 옮깁니다. 모서리를 끌면 크기가 바뀝니다. 키보드: 방향키 1%(Shift 5%) 이동, Alt+방향키 크기, Delete 지우기, Enter 내용 고치기.</p> : null}
         </section>
 
         {editing ? (
           <aside className={styles.panel} aria-label={selected ? `${elementLabel(selected)} 속성` : "슬라이드 속성"}>
-            {picker ? (
-              <div className={styles.picker} role="group" aria-label="사진 고르기">
-                <p className={styles.panelTitle}>{picker.mode === "new" ? "넣을 사진" : "바꿀 사진"}</p>
-                <div className={styles.pickerActions}>
-                  <ProductButton type="button" variant="ghost" icon={<UploadIcon />} busy={uploading} disabled={uploading} onClick={() => fileInput.current?.click()}>사진 올리기</ProductButton>
-                  <ProductButton type="button" variant="ghost" onClick={() => setPicker(null)}>닫기</ProductButton>
-                </div>
-                {uploadError ? <p className={styles.error} role="alert">{uploadError}</p> : null}
-                <p className={styles.help}>현장 사진에서 고르기</p>
-                {trayPhotos.length ? (
-                  <ul className={styles.tray}>
-                    {trayPhotos.map((photo) => (
-                      <li key={photo.fileId}>
-                        <button type="button" className={styles.trayPhoto} aria-label={`${photo.name || "현장 사진"} 선택`} onClick={() => pickPhoto(photo)}>
-                          {urls[photo.fileId]
-                            // eslint-disable-next-line @next/next/no-img-element
-                            ? <img src={urls[photo.fileId]} alt="" />
-                            : <span>{failed[photo.fileId] ? "불러오기 실패" : "불러오는 중"}</span>}
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                ) : <p className={styles.help}>올라온 현장 사진이 없습니다. 사진 올리기를 사용하세요.</p>}
-              </div>
-            ) : null}
+            <SitePhotoPanel photos={trayPhotos} sources={evidenceSources} urls={urls} failed={failed} usedIds={usedIds}
+              attendeePhotos={attendeePhotos} onImportAttendee={onImportAttendee} eventId={eventId}
+              onInsert={pickPhoto} insertLabel={selected?.kind === "image" ? "이 칸에 넣기" : "슬라이드에 넣기"}
+              onUpload={() => { setUploadError(null); fileInput.current?.click(); }} uploading={uploading} uploadError={uploadError}
+              importHref={`/console/events/${encodeURIComponent(eventId)}/programs/photo`} />
 
             {selected ? (
               <div className={styles.fields}>
@@ -619,6 +674,12 @@ export default function ReportSlideEditor({
                         <option value="contain">사진 전체 보이기</option>
                       </select>
                     </label>
+                    <label className={styles.fieldRow}>
+                      <span className={styles.fieldLabel}>사진 설명</span>
+                      <textarea value={selected.alt ?? ""} maxLength={ALT_MAX} rows={2} aria-describedby={`${ratioId}-alt-help`}
+                        onChange={(event) => patchSelected({ alt: event.target.value }, `alt-${selected.id}`)} />
+                    </label>
+                    <p className={styles.help} id={`${ratioId}-alt-help`}>사진을 볼 수 없는 분께 읽어 주는 글입니다. 어떤 장면인지 짧게 적으세요.</p>
                     {selected.imageRef ? <ProductButton type="button" variant="ghost" onClick={() => patchSelected({ imageRef: null })}>사진 빼기</ProductButton> : null}
                   </>
                 ) : null}
@@ -667,24 +728,59 @@ export default function ReportSlideEditor({
               </div>
             )}
           </aside>
+        ) : !narrow ? (
+          <aside className={styles.panel} aria-label="현장 사진 목록" data-readonly-photos>
+            <SitePhotoPanel photos={trayPhotos} sources={evidenceSources} urls={urls} failed={failed} usedIds={usedIds}
+              onInsert={null} insertLabel="" onUpload={null} uploading={false} uploadError={null}
+              importHref={`/console/events/${encodeURIComponent(eventId)}/programs/photo`} />
+          </aside>
         ) : null}
       </div>
     </div>
+      {restoreSlot ? createPortal(restoreButton, restoreSlot) : null}
       {/* Outside the editor box: its container query would otherwise become the dialog's containing block. */}
       {adding ? (
         <ConsoleDialog title="슬라이드 추가" titleId="report-add-slide-title" presentation="modal" wide onClose={() => setAdding(false)}
-          description="빈 슬라이드나 틀을 고르면 지금 쪽 다음에 들어갑니다. 넣은 뒤 글과 사진을 고칩니다.">
-          <ul className={styles.kindGrid} aria-label="슬라이드 종류">
-            <li><button type="button" className={styles.kindCard} data-kind="blank" onClick={() => addTemplate("blank")}>
-              <span className={styles.kindName}>빈 슬라이드</span><span className={styles.help}>아무것도 없는 흰 쪽</span>
-            </button></li>
-            {KIND_IDS.map((kind) => (
-              <li key={kind}><button type="button" className={styles.kindCard} data-kind={kind} onClick={() => addTemplate(kind)}>
-                <span className={styles.kindName}>{KINDS[kind]?.label ?? kind}</span>
-                <span className={styles.help}>{KINDS[kind]?.section || "기본 틀"}</span>
-              </button></li>
-            ))}
+          description="틀을 고르면 지금 쪽 다음에 들어갑니다. 넣은 뒤 글과 사진을 고칩니다.">
+          <div className={styles.addTop}>
+            <div className={styles.ratioSwitch} role="radiogroup" aria-label="문서 비율">
+              {([["16:9", "가로형 16:9"], ["4:3", "표준형 4:3"]] as const).map(([value, label]) => (
+                <label key={value} className={styles.ratioOption} data-checked={ratio === value ? "true" : undefined}>
+                  <input type="radio" name={`${ratioId}-add-ratio`} value={value} checked={ratio === value} disabled={locked} onChange={() => onRatio(value)} />
+                  <span>{label}</span>
+                </label>
+              ))}
+            </div>
+          </div>
+          <ul className={styles.kindGrid} role="radiogroup" aria-label="슬라이드 틀">
+            {ADD_KINDS.map((kind) => {
+              const preview = templatePreviews[kind];
+              const checked = pickKind === kind;
+              return (
+                <li key={kind}>
+                  <label className={styles.kindCard} data-kind={kind} data-checked={checked ? "true" : undefined}>
+                    <input type="radio" className={styles.kindRadio} name={`${ratioId}-kind`} value={kind} checked={checked} onChange={() => setPickKind(kind)} />
+                    <span className={styles.kindThumb} aria-hidden="true">
+                      {preview ? (
+                        <SlideFrame ratio={ratio}>
+                          <ReportSlide slide={preview} pageNumber={index + 2} mode="view" imageUrls={urls} failedImages={failed} showEmptyFrames />
+                        </SlideFrame>
+                      ) : null}
+                    </span>
+                    <span className={styles.kindName}>{KINDS[kind]?.label ?? kind}{checked ? <span className={styles.kindChosen}> · 선택됨</span> : null}</span>
+                    <span className={styles.help}>{ADD_KIND_HINTS[kind]}</span>
+                  </label>
+                </li>
+              );
+            })}
           </ul>
+          <p className={styles.addWhere} role="status">현재 {index + 1}번 슬라이드 다음에 추가됩니다.</p>
+          <div className={styles.addActions}>
+            <ProductButton type="button" variant="ghost" onClick={() => setAdding(false)}>취소</ProductButton>
+            <ProductButton type="button" variant="primary" icon={<PlusIcon />} disabled={locked || slides.length >= MAX_SLIDES} onClick={() => addTemplate(pickKind)}>
+              {KINDS[pickKind]?.label ?? "슬라이드"} 추가
+            </ProductButton>
+          </div>
         </ConsoleDialog>
       ) : null}
     </>

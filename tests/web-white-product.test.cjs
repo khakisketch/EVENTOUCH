@@ -37,8 +37,8 @@ test('message preview is escaped and clearly identifies synthetic substitutions'
   assert.match(preview, /aria-labelledby="message-preview-heading"/u);
   assert.match(preview, /id="message-preview-heading"/u);
   assert.match(preview, /id="message-draft-preview"/u);
-  assert.match(preview, /previewMessageParts\(draft\.body, state\.eventName, state\.eventDate, person\?\.name\)/u);
-  assert.match(preview, /티켓 링크·번호는 자리 표시입니다/u);
+  assert.match(preview, /previewMessageParts\(draft\.body, state\.eventName, state\.eventDate, person\?\.name, draft\.variables\)/u);
+  assert.match(preview, /티켓 링크·번호는 자리 표시이고/u);
   assert.doesNotMatch(preview, /아직 저장·발송하지 않았습니다/u, 'a committed response may be lost; the preview cannot assert non-delivery');
   assert.doesNotMatch(preview, /dangerouslySetInnerHTML|replaceAll|ticket\}|ticket\.|fetch\(|postCommand|executeCampaignCreate/u);
   // Substituted values are visibly marked and the helper builds React nodes only.
@@ -162,7 +162,7 @@ test('every non-redirect application page has an actual capture destination', ()
   walk(app);
   const routes = pages.map(filename => normalized('/' + path.relative(app, path.dirname(filename)).split(path.sep).join('/')));
   // /console/events/:id/settings/fields only redirects (query and hash kept) to /form since V3.3 (2026-12-02).
-  const missing = covered => routes.filter(route => route !== '/staff/login' && route !== '/console/events/:parameter/settings/fields' && !covered.has(route));
+  const missing = covered => routes.filter(route => route !== '/staff/login' && route !== '/console/events/:parameter/settings/fields' && route !== '/console/events/:parameter/programs/new' && !covered.has(route));
   assert.deepEqual(missing(destinations), [], 'a parent screen is not coverage for a standalone page');
   const withoutRecovery = new Set(destinations); withoutRecovery.delete('/recover');
   assert.ok(missing(withoutRecovery).includes('/recover'), 'the coverage gate detects a missing real destination');

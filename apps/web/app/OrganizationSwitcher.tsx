@@ -212,6 +212,7 @@ function uncertainCommandLabel(command: string | null, path: string): string {
     case "program.save": return "프로그램 저장";
     case "timetable.save": return "타임테이블 저장";
     case "program.delete": return "프로그램 삭제";
+    case "draw.enter": return "추첨 응모";
     case "draw.run": return "추첨 실행";
     case "draw.publish": return "추첨 게시";
     case "message.create":

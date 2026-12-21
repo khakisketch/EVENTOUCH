@@ -819,6 +819,10 @@ async function saveAttendeePage(ctx, input) {
   draft.homeMenus = Object.hasOwn(input, 'homeMenus')
     ? validateHomeMenus(input.homeMenus, ctx.fail)
     : current.draft.homeMenus;
+  // 홈에 표시할 내용(homeMenus.blocks): a client that sends homeMenus without it keeps the stored blocks.
+  if (Object.hasOwn(input, 'homeMenus') && input.homeMenus && typeof input.homeMenus === 'object' && !Object.hasOwn(input.homeMenus, 'blocks')) {
+    draft.homeMenus = { ...draft.homeMenus, blocks: current.draft.homeMenus.blocks };
+  }
   const draftVersion = current.draftVersion + 1;
   ctx.workspace.pageExperience = { ...current, draft, draftVersion };
   return { body: { draft, draftVersion } };

@@ -24,7 +24,7 @@ test('B1: 현장 관리 is gone from the console screens it named; 입장·퇴�
   }
   // v1.2 (2026-12-17): 접수·입장 is the menu row 입장·퇴장 현황; 행사 운영 › 부스 is 모바일 인터렉션 › 부스 이용 인증형 · 스탭 인증형.
   const desk = nav.railLabel('operations');
-  assert.equal(desk, '입장·퇴장 현황');
+  assert.equal(desk, '입장·퇴장'); // 2026-12-21 (A): the tab is 입장·퇴장; its h1 is 참가자 입장·퇴장
   assert.match(app(EVENT + 'EventOverview.tsx'), new RegExp(`>${desk} 열기</Link>`, 'u'));
   assert.match(app(EVENT + 'settings/SettingsWorkspace.tsx'), new RegExp(`부스 인증은 모바일 인터렉션의 ${nav.railLabel('booths')}·${nav.railLabel('boothsStaff')}에서 설정해요`, 'u'));
   assert.match(app('console/team/TeamWorkspace.tsx'), new RegExp(`행사별 ${desk} 설정에서 지정합니다`, 'u'));
@@ -40,7 +40,7 @@ test('C-04: 참가자 현황 and the program rows replace 운영 현황 in the c
   assert.match(settings, new RegExp(`${nav.railLabel('overview')}으로 돌아가기`, 'u'));
   assert.doesNotMatch(settings, /운영 현황으로 돌아가기|개요로 돌아가기/u);
   assert.equal(nav.menuGroupOf('programsQuiz').label, '라이브 이벤트');
-  assert.equal(nav.CONSOLE_PAGES.programs.label, '참여 프로그램');
+  assert.equal(nav.CONSOLE_PAGES.programs.label, '라이브 이벤트'); // 2026-12-21 (A): the all-programs list is the first tab of 라이브 이벤트
 });
 
 test('C-04 ③: the menu search finds each program row by its work word and still finds the old names 프로그램 · 참여 프로그램', () => {
@@ -51,9 +51,9 @@ test('C-04 ③: the menu search finds each program row by its work word and stil
     assert.ok(nav.matchesEventMenu(pageId, '프로그램'), `${pageId} is found by 프로그램`);
     assert.ok(nav.matchesEventMenu(pageId, '참여 프로그램'), `${pageId} is found by the retired name 참여 프로그램`);
   }
-  // 참여 프로그램 전체 has no row: the dashboard row leads to it as a shortcut.
-  const lead = nav.eventMenuShortcuts('overview', 'demo event', '참여 프로그램').map(({ label, pageId }) => [label, pageId]);
-  assert.deepEqual(lead, [['참여 프로그램', 'programs']]);
+  // 2026-12-21 (A): the all-programs list is the 라이브 이벤트 tab (a row of its own), found by its names.
+  assert.ok(nav.matchesEventMenu('programs', '참여 프로그램'), 'the retired name still finds the all-programs row');
+  assert.ok(nav.matchesEventMenu('programs', '라이브 이벤트'));
 });
 
 test('C-12: the roster prints a 명찰, and 네임택 still finds the roster in the menu search', () => {

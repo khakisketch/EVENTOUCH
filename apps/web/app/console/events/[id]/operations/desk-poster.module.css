@@ -31,6 +31,9 @@
 .openLink { display: inline-flex; min-height: var(--control-min-size); align-items: center; justify-content: center; gap: var(--s1); margin-top: var(--s2); color: var(--brand-text); font-weight: var(--fw-strong); text-decoration: none; }
 
 .printSheet { display: none; }
+.allList { display: grid; gap: var(--s2); margin: 0; padding: 0; list-style: none; }
+.allList li { display: flex; flex-wrap: wrap; gap: var(--s2); padding: var(--s2) 0; border-bottom: 1px solid var(--line); word-break: keep-all; }
+.allList span { color: var(--muted); }
 
 @page deskPoster { margin: 0; }
 
@@ -56,6 +59,7 @@
     break-inside: avoid;
     page: deskPoster;
   }
+  .printSheet + .printSheet { break-before: page; }
   .printSheet .desk { padding: 1.4vmin 6vmin; font-size: 4.6vmin; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
   .printSheet .title { max-width: 100%; font-size: 10vmin; }
   /* Longer booth names step down so the title keeps to two or three lines inside the sheet. */

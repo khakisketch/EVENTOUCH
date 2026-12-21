@@ -36,8 +36,9 @@ test('the sub-screens (참여 프로그램 전체, 무대 진행, 경품 지급)
   assert.equal(navigation.railPageFor('draws'), 'programsDraw');
   assert.equal(navigation.railPageFor('rewards'), 'programsDraw');
   assert.equal(navigation.railPageFor('drawsVote'), 'programsPoll');
-  assert.equal(navigation.EVENT_RAIL_PAGE_IDS.includes(navigation.railPageFor('programs')), false, '참여 프로그램 전체 lights no row');
-  for (const page of ['programs', 'draws', 'drawsVote', 'rewards']) assert.ok(navigation.RAIL_HIDDEN_PAGE_IDS.includes(page), `${page} has no row`);
+  // 2026-12-21 (A): the all-programs list is the first tab of 라이브 이벤트 and lights itself.
+  assert.equal(navigation.railPageFor('programs'), 'programs');
+  for (const page of ['draws', 'drawsVote', 'rewards']) assert.ok(navigation.RAIL_HIDDEN_PAGE_IDS.includes(page), `${page} has no row`);
   assert.equal(navigation.railPageFor('operations'), 'operations');
 });
 

@@ -56,6 +56,7 @@ export const ACTIVITY_LABELS: Record<string, string> = {
   "quiz.live.end": "퀴즈 진행 종료",
   "response.grade": "퀴즈 응답 채점",
   "response.submit": "참여 응답 제출",
+  "draw.enter": "추첨 응모",
   "question.submit": "Q&A 질문",
   "question.edit": "Q&A 질문 수정",
   "question.edit.approve": "Q&A 수정안 승인",

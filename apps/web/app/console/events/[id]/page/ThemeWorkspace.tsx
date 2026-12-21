@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { CSSProperties, ChangeEvent, ReactNode } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { loginHrefForLocation } from "../../../../auth-redirect";
 import { eventStageLabel } from "../../../../event-stage";
 import {
@@ -18,6 +18,7 @@ import {
   type HomePhoto,
   type HomeStyle,
 } from "../../../../../lib/attendee-home";
+import { HOME_BLOCK_BODY_MAX, HOME_BLOCK_LABELS, HOME_BLOCK_MAX_CUSTOM, HOME_BLOCK_TITLE_MAX, isCustomKey, newCustomId, type FixedHomeBlock, type HomeBlockKey, type HomeBlocks } from "../../../../../lib/attendee-home-blocks";
 import { normalizeHomeMenus, type ConfigurableHomeMenu, type HomeMenus, type HomeProgram } from "../../../../../lib/attendee-home-menus";
 import { HOME_MENU_LABELS, emptyExtraMenus, featureUnavailableMenus, homeRowState, type HomeRowState, publishedPrograms, timetableHasImage, venueHasInfo } from "../../../../../lib/attendee-home-extras";
 import AttendeeHomeLanding, { homeEntries } from "../../../../event/[slug]/home/AttendeeHomeLanding";
@@ -42,7 +43,7 @@ import { formatConsoleEventMeta } from "../../../console-ui/ConsolePageHeader";
 import ConsoleStatePanel, { type ConsoleStateReason } from "../../../console-ui/ConsoleStatePanel";
 import { useConsoleDraftGuard } from "../../../console-draft-guard";
 import styles from "./page.module.css";
-import { AttendeeScreenMenu, AttendeeScreenReview, AttendeeScreenStatus, HUB_REVIEW_EVENT, type HubReviewDetail } from "../AttendeeScreenHub";
+import { AttendeeScreenMenu, AttendeeScreenReview, AttendeeScreenStatus, GuideShareActions, HUB_REVIEW_EVENT, type HubReviewDetail } from "../AttendeeScreenHub";
 import { consoleFetch } from "../../../../../lib/console-api";
 import { bannerAppearance } from "../../../../../lib/banner-appearance";
 import { fitImage } from "../../../../../lib/image-fit";
@@ -373,8 +374,15 @@ const PAGE_FIELD_LABELS: Array<[keyof PageFields, string]> = [
 function describeChangedDesign(from: DesignForm, to: DesignForm): string[] {
   const changed = HOME_STYLE_LABELS.flatMap(([key, label]) => from.homeStyle[key] !== to.homeStyle[key] ? [label] : []);
   if (!sameHomeImage(from.keyvisual, to.keyvisual)) changed.push("배너 이미지");
-  if (JSON.stringify(from.homeMenus) !== JSON.stringify(to.homeMenus)) changed.push("홈 메뉴");
+  const menusOnly = (menus: HomeMenus) => JSON.stringify({ order: menus.order, hidden: menus.hidden, programs: menus.programs });
+  if (menusOnly(from.homeMenus) !== menusOnly(to.homeMenus)) changed.push("홈 메뉴");
+  if (JSON.stringify(from.homeMenus.blocks) !== JSON.stringify(to.homeMenus.blocks)) changed.push("홈에 표시할 내용");
   return changed;
+}
+
+function menusOnlyChanged(a: HomeMenus, b: HomeMenus): boolean {
+  const only = (menus: HomeMenus) => JSON.stringify({ order: menus.order, hidden: menus.hidden, programs: menus.programs });
+  return only(a) !== only(b);
 }
 
 function comparisonRows(fromForm: DesignForm, fromFields: PageFields, toForm: DesignForm, toFields: PageFields): Array<{ label: string; before: string; after: string }> {
@@ -383,7 +391,11 @@ function comparisonRows(fromForm: DesignForm, fromFields: PageFields, toForm: De
   const rows = HOME_STYLE_LABELS.flatMap(([key, label]) => fromForm.homeStyle[key] !== toForm.homeStyle[key]
     ? [{ label, before: display(fromForm.homeStyle[key]), after: display(toForm.homeStyle[key]) }] : []);
   if (!sameHomeImage(fromForm.keyvisual, toForm.keyvisual)) rows.push({ label: "배너 이미지", before: homeImageLabel(fromForm.keyvisual), after: homeImageLabel(toForm.keyvisual) });
-  if (JSON.stringify(fromForm.homeMenus) !== JSON.stringify(toForm.homeMenus)) {
+  if (JSON.stringify(fromForm.homeMenus.blocks) !== JSON.stringify(toForm.homeMenus.blocks)) {
+    const blockSummary = (value: HomeBlocks) => `${value.order.map((key) => isCustomKey(key) ? (value.custom.find((item) => `custom:${item.id}` === key)?.title ?? "추가 항목") : HOME_BLOCK_LABELS[key as FixedHomeBlock].title).join(" → ")} · 숨김 ${value.hidden.map((key) => isCustomKey(key) ? (value.custom.find((item) => `custom:${item.id}` === key)?.title ?? "추가 항목") : HOME_BLOCK_LABELS[key as FixedHomeBlock].title).join("·") || "없음"}`;
+    rows.push({ label: "홈에 표시할 내용", before: blockSummary(fromForm.homeMenus.blocks), after: blockSummary(toForm.homeMenus.blocks) });
+  }
+  if (menusOnlyChanged(fromForm.homeMenus, toForm.homeMenus)) {
     const menuSummary = (menus: HomeMenus) => `${MENU_GROUPS.map((group) => `${group.label}: ${menus.order.filter((key) => group.keys.includes(key)).map((key) => MENU_LABELS[key]).join(" → ")}`).join(" / ")} · 숨김 ${menus.hidden.map((key) => MENU_LABELS[key]).join("·") || "없음"}`;
     rows.push({ label: "홈 메뉴", before: menuSummary(fromForm.homeMenus), after: menuSummary(toForm.homeMenus) });
   }
@@ -439,7 +451,18 @@ export default function ThemeWorkspace({ eventId, publicBase = null }: { eventId
   const [state, setState] = useState<EditorState>({ kind: "loading" });
   // Which sub-panel replaces the settings list (null = the list), and the
   // full-view phone on narrow screens.
-  const [panel, setPanel] = useState<null | "banner" | "text" | "menus" | "exposure">(null);
+  // 시안 06의 두 탭: 「페이지 구성」(?view=compose, 홈에 표시할 내용)과 「화면 디자인」(?view=design, 레이아웃·배경·배너·제목). 주소가 탭을 정한다.
+  const themeRouter = useRouter();
+  const themeSearch = useSearchParams();
+  const view = themeSearch?.get("view") === "design" ? "design" : "compose";
+  const [panel, setPanel] = useState<null | "blocks" | "banner" | "text" | "menus" | "exposure">(view === "design" ? null : "blocks");
+  useEffect(() => {
+    setPanel((current) => view === "design" ? (current === "blocks" ? null : current) : (current ?? "blocks"));
+  }, [view]);
+  useEffect(() => {
+    const want = panel === null ? "design" : panel === "blocks" ? "compose" : view;
+    if (want !== view) themeRouter.replace(`?view=${want}`, { scroll: false });
+  }, [panel, view, themeRouter]);
   const [stageOpen, setStageOpen] = useState(false);
   const [reloadTick, setReloadTick] = useState(0);
   const [upload, setUpload] = useState<UploadIntent | null>(null);
@@ -1049,7 +1072,7 @@ export default function ThemeWorkspace({ eventId, publicBase = null }: { eventId
       }
       const saved = record(body?.draft);
       if (!body || !saved || !confirmsAttendeePageCommand("attendee.page.save", payload, body) ||
-          (menusChanged && (!record(saved.homeMenus) || JSON.stringify(normalizeHomeMenus(saved.homeMenus)) !== JSON.stringify(submittedForm.homeMenus)))) {
+          (menusChanged && (!record(saved.homeMenus) || JSON.stringify(normalizeHomeMenus(saved.homeMenus)) !== JSON.stringify(normalizeHomeMenus(submittedForm.homeMenus))))) {
         attempt.uncertain = true;
         setFailure({ message: "저장 결과를 확인하지 못했습니다. 같은 요청으로 다시 시도하세요." });
         return;
@@ -1447,7 +1470,39 @@ export default function ThemeWorkspace({ eventId, publicBase = null }: { eventId
   const editsLocked = Boolean(commandBusy || conflict || state.archived);
   const homeStyle = state.form.homeStyle;
   const bannerDirty = (["bannerKind", "bannerColor", "bannerColor2", "bannerAngle", "heroLayout", "imageFocus", "overlay"] as const).some((key) => homeStyle[key] !== state.savedForm.homeStyle[key]);
-  const menusDirty = JSON.stringify(state.form.homeMenus) !== JSON.stringify(state.savedForm.homeMenus);
+  // 홈 메뉴 and 홈에 표시할 내용(homeMenus.blocks) are two panels over one stored value.
+  const menusOnly = (menus: HomeMenus) => JSON.stringify({ order: menus.order, hidden: menus.hidden, programs: menus.programs });
+  const menusDirty = menusOnly(state.form.homeMenus) !== menusOnly(state.savedForm.homeMenus);
+  const blocksDirty = JSON.stringify(state.form.homeMenus.blocks) !== JSON.stringify(state.savedForm.homeMenus.blocks);
+  const blocks = state.form.homeMenus.blocks;
+  const blocksSummary = `${blocks.order.length}개 중 ${blocks.order.filter((key) => !blocks.hidden.includes(key)).length}개 표시`;
+  const blockTitle = (key: HomeBlockKey) => isCustomKey(key) ? (blocks.custom.find((item) => `custom:${item.id}` === key)?.title ?? "추가 항목") : HOME_BLOCK_LABELS[key as FixedHomeBlock].title;
+  const blockSub = (key: HomeBlockKey) => isCustomKey(key) ? "직접 쓴 안내" : HOME_BLOCK_LABELS[key as FixedHomeBlock].sub;
+  function changeBlocks(change: (current: HomeBlocks) => HomeBlocks) {
+    updateForm((form) => ({ ...form, homeMenus: { ...form.homeMenus, blocks: change(form.homeMenus.blocks) } }));
+  }
+  function moveHomeBlock(key: HomeBlockKey, direction: -1 | 1) {
+    changeBlocks((current) => {
+      const order = [...current.order];
+      const position = order.indexOf(key), other = position + direction;
+      if (position < 0 || other < 0 || other >= order.length) return current;
+      [order[position], order[other]] = [order[other], order[position]];
+      return { ...current, order };
+    });
+  }
+  function addHomeBlock() {
+    changeBlocks((current) => {
+      if (current.custom.length >= HOME_BLOCK_MAX_CUSTOM) return current;
+      const id = newCustomId(current.custom);
+      return { ...current, custom: [...current.custom, { id, title: "새 안내", body: "" }], order: [...current.order, `custom:${id}`] };
+    });
+  }
+  function removeHomeBlock(id: string) {
+    changeBlocks((current) => ({ order: current.order.filter((key) => key !== `custom:${id}`), hidden: current.hidden.filter((key) => key !== `custom:${id}`), custom: current.custom.filter((item) => item.id !== id) }));
+  }
+  function editHomeBlock(id: string, field: "title" | "body", value: string) {
+    changeBlocks((current) => ({ ...current, custom: current.custom.map((item) => item.id === id ? { ...item, [field]: value } : item) }));
+  }
   const bannerSummary = homeStyle.bannerKind === "gradient" ? "그라데이션" : homeStyle.bannerKind === "solid" ? `단색 ${homeStyle.bannerColor}`
     : upload?.status === "uploading" ? upload.file.name : !state.form.keyvisual && state.defaultHomeBanner === "neutral" ? "기본 색상 배너" : homeImageLabel(state.form.keyvisual);
   const bannerFill = bannerFillCss(homeStyle);
@@ -1472,7 +1527,7 @@ export default function ThemeWorkspace({ eventId, publicBase = null }: { eventId
     }));
   }
 
-  function studioRow(key: "banner" | "text" | "menus" | "exposure", title: string, summary: string, visual: ReactNode, dirtyRow: boolean) {
+  function studioRow(key: "blocks" | "banner" | "text" | "menus" | "exposure", title: string, summary: string, visual: ReactNode, dirtyRow: boolean) {
     return (
       <button type="button" className={studio.row} onClick={() => { setPanel(key); requestAnimationFrame(() => document.getElementById("theme-panel-title")?.focus()); }}>
         <span className={studio.rowText}>
@@ -1514,6 +1569,7 @@ export default function ThemeWorkspace({ eventId, publicBase = null }: { eventId
           <>
             {/* W57: the reason sits with the buttons it explains, on the docked bar. */}
             {publishNeeds ? <p id={publishNeeds.id} className={styles.help} data-bar-help>{publishNeeds.text}</p> : null}
+            <GuideShareActions slug={state.slug} publicBase={publicBase} available={publicAvailable} />
             {saveButton}
             <AttendeeScreenMenu label="더 보기" items={[...(publicAvailable ? [{ key: "qr", label: "행사 안내 QR", onSelect: () => setQrOpen(true) }] : []), ...revertItems]} />
             {review}
@@ -1742,6 +1798,7 @@ export default function ThemeWorkspace({ eventId, publicBase = null }: { eventId
               <ul className={studio.rows}>
                 <li>{studioRow("banner", "배너", bannerSummary, bannerSwatch, imageDirty || bannerDirty)}</li>
                 <li>{studioRow("text", "제목과 문구", homeStyle.heroTitle?.trim() || state.eventName, null, copyDirty)}</li>
+                <li>{studioRow("blocks", "홈에 표시할 내용", blocksSummary, null, blocksDirty)}</li>
                 <li>{studioRow("menus", "홈 메뉴", menuSummary, null, menusDirty)}</li>
                 <li>{studioRow("exposure", "소개와 공개 범위", exposureSummary, null, exposureDirty)}</li>
               </ul>
@@ -1752,7 +1809,47 @@ export default function ThemeWorkspace({ eventId, publicBase = null }: { eventId
                 <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"><path d="M14.5 6.5 9 12l5.5 5.5" /></svg>
                 설정
               </button>
-              <h2 id="theme-panel-title" tabIndex={-1} className={studio.subTitle}>{panel === "banner" ? "배너" : panel === "text" ? "제목과 문구" : panel === "menus" ? "홈 메뉴" : "소개와 공개 범위"}</h2>
+              <h2 id="theme-panel-title" tabIndex={-1} className={studio.subTitle}>{panel === "blocks" ? "홈에 표시할 내용" : panel === "banner" ? "배너" : panel === "text" ? "제목과 문구" : panel === "menus" ? "홈 메뉴" : "소개와 공개 범위"}</h2>
+              {panel === "blocks" ? (
+                <fieldset className={studio.bare} disabled={editsLocked}>
+                  <legend className="sr-only">홈에 표시할 내용</legend>
+                  <p className={styles.help}>참가자 홈에 보일 내용과 순서를 정합니다. 네 칸(모바일 티켓·신청 정보·공지사항·프로그램)은 ‘행사 정보’ 아래에 그대로 있습니다. 검토 후 게시하면 참가자에게 보입니다.</p>
+                  <ol className={styles.menuRows} data-home-blocks="">
+                    {blocks.order.map((key, index) => {
+                      const custom = isCustomKey(key) ? blocks.custom.find((item) => `custom:${item.id}` === key) : undefined;
+                      const shown = !blocks.hidden.includes(key);
+                      const editPanel = key === "banner" ? "banner" : key === "info" ? "exposure" : null;
+                      return <li key={key} className={styles.menuRow} data-home-block-row={key}>
+                        <label className={styles.check}>
+                          <input type="checkbox" checked={shown} onChange={(event) => {
+                            const checked = event.target.checked;
+                            changeBlocks((current) => ({ ...current, hidden: checked ? current.hidden.filter((item) => item !== key) : [...current.hidden, key] }));
+                          }} />
+                          <span>{blockTitle(key)}<span className={styles.menuNote}>{blockSub(key)}{!shown ? " · 숨김" : ""}</span></span>
+                        </label>
+                        <span className={styles.menuMove}>
+                          {editPanel ? <ProductButton type="button" variant="ghost" aria-label={`${blockTitle(key)} 편집`} onClick={() => { setPanel(editPanel); requestAnimationFrame(() => document.getElementById("theme-panel-title")?.focus()); }}>편집</ProductButton> : null}
+                          <ProductButton type="button" variant="ghost" aria-label={`${blockTitle(key)} 위로 이동`} disabled={index === 0} onClick={() => moveHomeBlock(key, -1)}>↑</ProductButton>
+                          <ProductButton type="button" variant="ghost" aria-label={`${blockTitle(key)} 아래로 이동`} disabled={index === blocks.order.length - 1} onClick={() => moveHomeBlock(key, 1)}>↓</ProductButton>
+                        </span>
+                        {custom ? (
+                          <div className={styles.field}>
+                            <label htmlFor={`home-block-title-${custom.id}`}>제목 <span>최대 {HOME_BLOCK_TITLE_MAX}자</span></label>
+                            <input id={`home-block-title-${custom.id}`} type="text" maxLength={HOME_BLOCK_TITLE_MAX} value={custom.title} onChange={(event) => editHomeBlock(custom.id, "title", event.target.value)} />
+                            <label htmlFor={`home-block-body-${custom.id}`}>내용 <span>최대 {HOME_BLOCK_BODY_MAX}자</span></label>
+                            <textarea id={`home-block-body-${custom.id}`} rows={3} maxLength={HOME_BLOCK_BODY_MAX} value={custom.body} onChange={(event) => editHomeBlock(custom.id, "body", event.target.value)} />
+                            <ProductButton type="button" variant="ghost" onClick={() => removeHomeBlock(custom.id)}>이 항목 지우기</ProductButton>
+                          </div>
+                        ) : null}
+                      </li>;
+                    })}
+                  </ol>
+                  <div className={styles.smallActions}>
+                    <ProductButton type="button" variant="secondary" disabled={blocks.custom.length >= HOME_BLOCK_MAX_CUSTOM} onClick={addHomeBlock}>＋ 항목 추가</ProductButton>
+                    <span className={styles.help}>{blocks.custom.length >= HOME_BLOCK_MAX_CUSTOM ? `추가 항목은 ${HOME_BLOCK_MAX_CUSTOM}개까지입니다.` : "검토 후 게시하면 참가자에게 보입니다."}</span>
+                  </div>
+                </fieldset>
+              ) : null}
               {panel === "banner" ? (
                 <fieldset className={studio.bare} disabled={editsLocked}>
                   <legend className="sr-only">배너</legend>

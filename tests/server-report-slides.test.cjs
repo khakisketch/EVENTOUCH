@@ -242,6 +242,31 @@ test('a blank slide, an element-less slide and a deleted element are valid edits
   assert.deepEqual(updated.json.report.slides[1], { id: 'blank-1', kind: 'blank', background: '#FFFFFF', elements: [] });
 });
 
+test('the four added templates (photoText, photoOne, photoTwo, closing) and a photo alt text are stored', async () => {
+  const report = await createReport('새 틀 보고서');
+  const own = await addFile(EVENT, { name: 'alt.png' });
+  const layout = require('../apps/web/lib/report-slide-layout.cjs');
+  const next = structuredClone(report.slides);
+  for (const kind of ['photoText', 'photoOne', 'photoTwo', 'closing']) next.push(layout.buildDefaultSlide(kind, null, { id: `new-${kind}`, ratio: '16:9' }));
+  const photoOne = next.find((slide) => slide.id === 'new-photoOne');
+  const frame = photoOne.elements.find((element) => element.kind === 'image');
+  frame.imageRef = { fileId: own, name: 'x.png' };
+  frame.alt = '무대 앞에서 찍은 단체 사진';
+  const updated = await send('report.update', { id: report.id, title: '새 틀 보고서', slides: next, expectedVersion: 1 });
+  assert.equal(updated.status, 200, JSON.stringify(updated.json));
+  const saved = updated.json.report.slides;
+  assert.deepEqual(saved.slice(-4).map((slide) => slide.kind), ['photoText', 'photoOne', 'photoTwo', 'closing']);
+  assert.equal(saved.find((slide) => slide.id === 'new-photoOne').elements.find((element) => element.kind === 'image').alt, '무대 앞에서 찍은 단체 사진');
+  const tooLong = structuredClone(saved);
+  tooLong.find((slide) => slide.id === 'new-photoOne').elements.find((element) => element.kind === 'image').alt = '가'.repeat(slides.ALT_MAX + 1);
+  const rejected = await send('report.update', { id: report.id, title: '새 틀 보고서', slides: tooLong, expectedVersion: 2 });
+  assert.equal(rejected.status, 400);
+  assert.ok(String(rejected.json.field).endsWith('.alt'));
+  const onText = structuredClone(saved);
+  onText.find((slide) => slide.id === 'new-photoText').elements.find((element) => element.kind === 'text').alt = '글에는 설명을 달 수 없습니다';
+  assert.equal((await send('report.update', { id: report.id, title: '새 틀 보고서', slides: onText, expectedVersion: 2 })).status, 400);
+});
+
 test('invalid elements are rejected with the field and leave the stored report untouched', async () => {
   const report = await createReport('거부 보고서');
   const other = await addFile(OTHER_EVENT);

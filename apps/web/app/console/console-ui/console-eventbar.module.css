@@ -51,6 +51,26 @@
   color: var(--brand-text);
 }
 
+.chipIcon {
+  width: 16px;
+  height: 16px;
+}
+
+.divider {
+  width: 1px;
+  height: 24px;
+  margin: 0 var(--s1);
+  background: var(--line);
+}
+
+.tool {
+  background: transparent;
+  border: 0;
+  font: inherit;
+  font-weight: var(--fw-strong);
+  cursor: pointer;
+}
+
 .dot {
   width: 8px;
   height: 8px;

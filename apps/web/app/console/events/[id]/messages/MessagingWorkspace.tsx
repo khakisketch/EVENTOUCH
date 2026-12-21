@@ -41,7 +41,7 @@ import { abandonOperatorAttempt, acknowledgeOperatorReceipt, confirmsCharsetRevi
 import { forgetOperatorReceipt, manageOperatorReceipt } from "../../../../../lib/operator-receipts";
 import { useEventReceipts } from "../../../../../lib/use-event-receipts";
 import uiStyles from "../../../console-ui/console-ui.module.css";
-import { ArrowRightIcon, BangIcon, CheckIcon, ClockIcon, UploadIcon, XIcon } from "../../../console-ui/ConsoleIcons";
+import { ArrowRightIcon, BackIcon, BangIcon, CheckIcon, ClockIcon, HistoryIcon, UploadIcon, XIcon } from "../../../console-ui/ConsoleIcons";
 import AutoNotifyPanel from "./AutoNotifyPanel";
 import CampaignDetailDrawer from "./list/CampaignDetailDrawer";
 import OptionCards, { type OptionCard } from "./OptionCards";
@@ -139,18 +139,37 @@ import {
   takeMapCommandId,
 } from "./shared/message-commands";
 
+// 오류가 난 칸이 있는 단계: 그 단계를 먼저 보여 준 뒤 칸으로 초점을 옮긴다.
+const COMPOSE_FIELD_STEP: Record<string, 1 | 2 | 3> = {
+  ids: 1, expectedRecipientVersions: 1,
+  title: 2, body: 2, channel: 2, smsFallback: 2, templateId: 2, imageFileId: 2, campaignVariables: 2,
+  scheduled: 3, scheduleMode: 3, scheduleAnchor: 3,
+};
+// 캠페인마다 운영자가 채우는 템플릿 칸(알림톡 승인 문구의 「프로그램 이름·시간·장소」). 서버 CAMPAIGN_VARIABLES와 같은 이름.
+const CAMPAIGN_VARIABLE_FIELDS = [
+  { name: "프로그램이름", label: "프로그램 이름", placeholder: "예: 디자이너 토크" },
+  { name: "시간", label: "시간", placeholder: "예: 14:00 – 15:30" },
+  { name: "장소", label: "장소", placeholder: "예: 코엑스 A홀 메인홀" },
+] as const;
+function campaignVariablesUsedBy(body: string) {
+  return CAMPAIGN_VARIABLE_FIELDS.filter((field) => body.includes(`{{${field.name}}}`));
+}
+
 // Same example values as above, with the substituted parts marked so the operator can see
 // which words change per person (Reopened 2026-11-24, 시안 A).
 // `personName` is the recipient on screen (이름 only; the ticket link and number stay placeholders: no ticket token ever reaches this view).
-function previewMessageParts(body: string, eventName: string, eventDate: string, personName = "홍길동"): ReactNode {
+function previewMessageParts(body: string, eventName: string, eventDate: string, personName = "홍길동", extra: Record<string, string> = {}): ReactNode {
   const values: Record<string, string> = {
+    프로그램이름: extra.프로그램이름 || "[프로그램 이름]",
+    시간: extra.시간 || "[시간]",
+    장소: extra.장소 || "[장소]",
     이름: personName,
     행사명: eventName || "행사명",
     행사일: eventDate || "행사일",
     티켓링크: "[개별 티켓 링크]",
     럭키번호: "[배정된 번호]",
   };
-  return body.split(/(\{\{(?:이름|행사명|행사일|티켓링크|럭키번호)\}\})/g).map((part, index) => {
+  return body.split(/(\{\{(?:이름|행사명|행사일|티켓링크|럭키번호|프로그램이름|시간|장소)\}\})/g).map((part, index) => {
     const key = /^\{\{(.+)\}\}$/.exec(part)?.[1];
     return key && values[key] ? <mark key={index} className={styles.bubbleVar}>{values[key]}</mark> : part;
   });
@@ -198,6 +217,8 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
   const [attentionOnly, setAttentionOnly] = useState(false);
   const [templateDraft, setTemplateDraft] = useState<TemplateDraft>(EMPTY_TEMPLATE);
   const [campaignDraft, setCampaignDraft] = useState<CampaignDraft>(EMPTY_CAMPAIGN);
+  // 작성 화면은 한 번에 한 단계만 보인다(2026-12-21, codex 시안 03): 1 받는 사람 → 2 내용 작성 → 3 검토 및 발송.
+  const [composeStep, setComposeStep] = useState<1 | 2 | 3>(1);
   // Editor-style undo for the message body. Typing that runs straight on (one or two characters
   // within ~1s) is one step; a template, a placeholder or a paste starts a new step. Undo and redo
   // move through those steps and never touch the recipients, schedule or photo.
@@ -364,6 +385,7 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
   useEffect(() => {
     if (!campaignFieldError) return;
     if (campaignFieldError.field === "title") setTitleOpen(true);
+    if (mode === "compose") setComposeStep(COMPOSE_FIELD_STEP[campaignFieldError.field] ?? 2);
     if (recipientReviewRequired) return;
     errorFocusPendingRef.current = true;
   }, [campaignFieldError, recipientReviewRequired, mode]);
@@ -373,7 +395,7 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
     const timer = window.setTimeout(() => {
       const active = document.activeElement;
       if (active && active !== document.body && active !== focusOrigin && active.isConnected) return;
-      const ids: Record<string, string> = { ids: "recipient-status-filter", title: "campaign-title", body: "campaign-body", channel: "campaign-channel", smsFallback: "campaign-sms-fallback", templateId: campaignDraft.channel === "ALIMTALK" ? "campaign-template-cards" : "campaign-template", imageFileId: "campaign-image", scheduled: "campaign-scheduled" };
+      const ids: Record<string, string> = { ids: "recipient-status-filter", title: "campaign-title", body: "campaign-body", channel: "campaign-channel", smsFallback: "campaign-sms-fallback", templateId: campaignDraft.channel === "ALIMTALK" ? "campaign-template-cards" : "campaign-template", imageFileId: "campaign-image", scheduled: "campaign-scheduled", campaignVariables: "campaign-var-프로그램이름" };
       const element = document.getElementById(ids[campaignFieldError.field] || "campaign-body") ?? (campaignFieldError.field === "templateId" ? document.getElementById("campaign-template") : null);
       // The field's step may not be on screen yet; the next run (after the step change) lands on it.
       if (!element) return;
@@ -1754,6 +1776,16 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
       body: campaignDraft.body,
       simulate: campaignDraft.simulate,
     };
+    const usedVariables = campaignVariablesUsedBy(campaignDraft.body);
+    if (usedVariables.length) {
+      const missingVariable = usedVariables.find((field) => !(campaignDraft.variables?.[field.name] ?? "").trim());
+      if (missingVariable) {
+        setCampaignFieldError({ field: "campaignVariables", message: `${missingVariable.label} 칸을 채워 주세요.` });
+        window.setTimeout(() => document.getElementById(`campaign-var-${missingVariable.name}`)?.focus(), 0);
+        return false;
+      }
+      payload.campaignVariables = Object.fromEntries(usedVariables.map((field) => [field.name, (campaignDraft.variables?.[field.name] ?? "").trim()]));
+    }
     if (selectedTemplateId) payload.templateId = selectedTemplateId;
     if (isAlimtalk) payload.smsFallback = campaignDraft.smsFallback;
     if (scheduled) { payload.scheduled = scheduled; payload.scheduleMode = campaignDraft.scheduleMode; }
@@ -2493,7 +2525,7 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
     // list keeps the existing work-tabs header.
     if (mode === "compose") {
       return (
-        <ConsolePage pageId="messageCompose" eventId={eventId} back={{ href: composeReturnHref, label: CONSOLE_PAGES.messages.label }} description="발송 대상과 내용을 확인한 후 메시지를 보냅니다.">
+        <ConsolePage pageId="messageCompose" eventId={eventId} description="받는 사람과 내용을 검토한 뒤 발송합니다.">
           <ConsoleStatePanel
             kind="loading" shape="form"
             message="메시지 작성 화면을 불러오고 있습니다."
@@ -2514,7 +2546,7 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
     if (mode === "compose") {
       // state is narrowed to failed here (message/reason only, no eventName).
       return (
-        <ConsolePage pageId="messageCompose" eventId={eventId} back={{ href: composeReturnHref, label: CONSOLE_PAGES.messages.label }} description="발송 대상과 내용을 확인한 후 메시지를 보냅니다.">
+        <ConsolePage pageId="messageCompose" eventId={eventId} description="받는 사람과 내용을 검토한 뒤 발송합니다.">
           {/* ConsoleStatePanel dispatches eventouch:shell-reload and renders 다시 불러오기. */}
           <ConsoleStatePanel
             kind="failed"
@@ -2690,7 +2722,7 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
   const channelCards: OptionCard[] = [
     { value: "SMS", label: "문자", hint: "한글 45자 넘으면 장문", icon: <MessageIcon /> },
     { value: "MMS", label: "사진 문자", hint: "사진 1장 · 자동 축소", icon: <PhotoGlyph /> },
-    { value: "ALIMTALK", label: "카카오 알림톡", hint: "승인된 문구만 · 안 가면 문자 대체", icon: <KakaoGlyph />, tone: "kakao" },
+    { value: "ALIMTALK", label: "알림톡", hint: "승인된 문구만 · 안 가면 문자 대체", icon: <KakaoGlyph />, tone: "kakao" },
   ];
   const eventResult = state.eventDate ? eventRelativeSchedule(state.eventDate, eventOffset) : "";
   const scheduleCards: OptionCard[] = [
@@ -2770,6 +2802,8 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
   function composeRequestReview(event?: React.FormEvent<HTMLFormElement>) {
     if (mode !== "compose") return;
     event?.preventDefault();
+    // Enter in an earlier step moves on instead of sending the review request.
+    if (composeStep < 3) { goComposeStep((composeStep + 1) as 2 | 3); return; }
     if (inFlightRef.current || uploadingImage || uncertainMmsUpload) return;
     // Failure focus: the shared error-focus effect already lands on the real
     // fields; the fallbacks below mirror it for block states that stage no
@@ -2784,6 +2818,10 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
     }
     if (recipientReviewRequired) window.setTimeout(() => document.getElementById("recipient-review-refresh")?.focus(), 0);
     if (!selectedIds.length) window.setTimeout(() => document.getElementById("campaign-recipients-title")?.focus({ preventScroll: true }), 0);
+  }
+  function goComposeStep(next: 1 | 2 | 3) {
+    setComposeStep(next);
+    window.setTimeout(() => document.getElementById(next === 1 ? "campaign-recipients-title" : next === 2 ? "campaign-content-title" : "campaign-delivery-title")?.focus({ preventScroll: false }), 0);
   }
   function composeCancelReview() {
     if (busyAction !== null || compositionPending) return;
@@ -2847,19 +2885,26 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
       {/* 2026-12-21 owner: 문자·알림톡 화면을 codex 시안대로 — 작성 순서 표시(보기만 하는 표시, 단계 전환 없음). */}
       <ol className={styles.orderList} data-order-list aria-label="작성 순서">
         {([
-          ["받는 사람", selectedIds.length > 0],
-          ["내용 작성", campaignDraft.body.trim().length > 0],
-          ["확인 · 보내기", false],
-        ] as const).map(([label, done], index, all) => {
-          const current = !done && all.slice(0, index).every(([, before]) => before);
-          return <li key={label} data-step-state={done ? "done" : current ? "current" : "todo"} aria-current={current ? "step" : undefined}><span className={styles.orderNo} aria-hidden="true">{done ? "\u2713" : index + 1}</span>{label}{done && index === 0 ? ` ${selectedIds.length}명` : ""}</li>;
+          [1, "받는 사람"],
+          [2, "내용 작성"],
+          [3, "검토 및 발송"],
+        ] as const).map(([no, label]) => {
+          const done = composeStep > no;
+          const current = composeStep === no;
+          const text = <><span className={styles.orderNo} aria-hidden="true">{done ? "\u2713" : no}</span>{label}{done && no === 1 ? ` ${selectedIds.length}명` : ""}</>;
+          return (
+            <li key={label} data-step-state={done ? "done" : current ? "current" : "todo"} aria-current={current ? "step" : undefined}>
+              {done ? <button type="button" className={styles.orderStep} onClick={() => goComposeStep(no)}>{text}</button> : text}
+              {no < 3 ? <span className={styles.orderArrow} aria-hidden="true">›</span> : null}
+            </li>
+          );
         })}
       </ol>
       <ValidatedForm className={uiStyles.formStack} onSubmit={composeRequestReview}>
         <fieldset className={styles.composeLock} disabled={messagesLocked || compositionPending}>
           <legend className="sr-only">발송 내용과 수신자</legend>
         <div className={styles.composeSections}>
-          <section className={styles.composeSectionBlock} aria-labelledby="campaign-recipients-title">
+          <section className={styles.composeSectionBlock} data-compose-step="1" hidden={composeStep !== 1} aria-labelledby="campaign-recipients-title">
             <h2 className={styles.composeSectionTitle} id="campaign-recipients-title" tabIndex={-1}>{selectedNames ? `${selectedNames}에게 보냅니다` : "누구에게 보낼까요?"}</h2>
             {recipientReviewNode}
             <div className={styles.purposeLoader}>
@@ -2904,8 +2949,8 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
             </fieldset>
             </details>
           </section>
-          <section className={styles.composeSectionBlock} aria-labelledby="campaign-content-title">
-            <h2 className={styles.composeSectionTitle} id="campaign-content-title" tabIndex={-1}>어떤 내용을 보낼까요?</h2>
+          <section className={styles.composeSectionBlock} data-compose-step="2" hidden={composeStep !== 2} aria-labelledby="campaign-content-title">
+            <h2 className={styles.composeSectionTitle} id="campaign-content-title" tabIndex={-1}>내용을 작성하세요</h2>
             <div className={styles.composeContentLayout}>
               <div className={styles.composeContentMain}>
                 {renderComposeContentFields()}
@@ -2913,8 +2958,8 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
               {renderPreview(campaignDraft, selectedTemplateId, selectedPeople)}
             </div>
           </section>
-          <section className={styles.composeSectionBlock} id="campaign-delivery" aria-labelledby="campaign-delivery-title">
-            <h2 className={styles.composeSectionTitle} id="campaign-delivery-title" tabIndex={-1}>언제 보낼까요?</h2>
+          <section className={styles.composeSectionBlock} id="campaign-delivery" data-compose-step="3" hidden={composeStep !== 3} aria-labelledby="campaign-delivery-title">
+            <h2 className={styles.composeSectionTitle} id="campaign-delivery-title" tabIndex={-1}>검토 및 발송 — 언제 보낼까요?</h2>
             {renderComposeScheduleFields()}
           </section>
         </div>
@@ -2932,7 +2977,7 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
             ) : null}
             {immediateRealBlocked && !messagesLocked ? <p className={styles.stepReason} id="campaign-submit-reason">{IMMEDIATE_SEND_NEEDS_CONNECTION}</p> : null}
             <h3 className="sr-only" id="campaign-review-heading" tabIndex={-1}>발송 전 검토</h3>
-            <p className={styles.reviewSummary} id="campaign-submit-warning" tabIndex={-1}>
+            <p className={styles.reviewSummary} id="campaign-submit-warning" tabIndex={-1} hidden={composeStep !== 3}>
               선택 {selectedCount}명 · {channelLabel(campaignDraft.channel)} · {submitModeLabel}{simulateDraft ? "" : " · 발송은 되돌릴 수 없습니다."}
               {campaignDraft.channel === "MMS" && !simulateDraft ? " 별도 요금이 발생합니다." : ""}
               {selectedCount === 0 ? " 수신자를 먼저 고르세요." : ""}
@@ -2940,7 +2985,15 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
             </p>
           </div>
           <div className={styles.stepActions}>
-            <ProductLink id="campaign-compose-cancel" variant="ghost" href={composeReturnHref}>취소</ProductLink>
+            {composeStep === 1 ? <ProductLink id="campaign-compose-cancel" variant="ghost" href={composeReturnHref}>취소</ProductLink>
+              : <ProductButton id="campaign-step-back" type="button" variant="ghost" icon={<BackIcon />} onClick={() => goComposeStep((composeStep - 1) as 1 | 2)}>{composeStep === 2 ? "수신자 수정" : "내용 수정"}</ProductButton>}
+            {composeStep === 1 ? (
+              <ProductButton id="campaign-step-next" type="button" variant="primary" endContent={<ArrowRightIcon />} disabled={selectedCount === 0 || messagesLocked}
+                title={selectedCount === 0 ? "수신자를 먼저 고르세요." : undefined} onClick={() => goComposeStep(2)}>내용 작성</ProductButton>
+            ) : composeStep === 2 ? (
+              <ProductButton id="campaign-step-next" type="button" variant="primary" endContent={<ArrowRightIcon />} disabled={messagesLocked || uploadingImage}
+                onClick={() => goComposeStep(3)}>검토로 이동</ProductButton>
+            ) : (
             <ProductButton
               id="campaign-submit"
               variant="primary"
@@ -2951,6 +3004,7 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
             >
               {busyAction === "campaign" ? "요청 중…" : scheduledDraft ? "예약 전 확인" : "발송 전 확인"}
             </ProductButton>
+            )}
           </div>
         </div>
         </fieldset>
@@ -3172,13 +3226,14 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
     return (
       <>
         <fieldset id="campaign-how-panel" className={styles.stepSection} disabled={messagesLocked || compositionPending}>
-          <legend className={styles.sectionTitle}>보내는 방법</legend>
+          <legend className={styles.sectionTitle}>발송 방법</legend>
           <OptionCards
             id="campaign-channel"
             legend="보내는 방법"
             value={campaignDraft.channel === "ALIMTALK" ? "ALIMTALK" : campaignDraft.channel === "MMS" ? "MMS" : "SMS"}
             options={channelCards}
             columns={3}
+            segmented
             invalid={campaignFieldError?.field === "channel"}
             describedBy={campaignFieldError?.field === "channel" ? "campaign-channel-error" : undefined}
             onChange={(value) => chooseChannel(value === "ALIMTALK" ? "ALIMTALK" : value === "MMS" ? "MMS" : "SMS")}
@@ -3266,6 +3321,20 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
               </div>
             </div>
           ) : null}
+          {campaignDraft.channel === "ALIMTALK" && !alimtalkNeedsTemplate ? (
+            <div className={styles.approvedBody} id="campaign-approved-body">
+              <div className={styles.approvedHead}>
+                <h4 className={styles.approvedTitle}>안내 내용</h4>
+                <span className={styles.approvedChip}><CheckIcon />승인 완료</span>
+              </div>
+              <p className={styles.approvedText}>
+                {campaignDraft.body.split(/(\{\{[^{}]+\}\})/g).map((part, index) => {
+                  const name = /^\{\{(.+)\}\}$/.exec(part)?.[1];
+                  return name ? <mark key={index} className={styles.approvedVar}>{`#{${name}}`}</mark> : part;
+                })}
+              </p>
+            </div>
+          ) : null}
           {campaignDraft.channel !== "ALIMTALK" ? (
             <div className={styles.purposeLoader} role="group" aria-labelledby="campaign-purpose-label">
               <p id="campaign-purpose-label" className={styles.purposeLabel}>템플릿으로 시작</p>
@@ -3332,6 +3401,24 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
               {campaignDraft.channel === "ALIMTALK" ? "선택한 템플릿 문구를 그대로 쓰고 개인화 정보만 자동으로 바뀝니다. 문구를 바꾸려면 템플릿 관리에서 승인 내용과 맞추거나 문자로 바꾸세요." : "받는 사람마다 이름 등이 자동으로 바뀝니다."}
               {campaignDraft.body.includes("{{럭키번호}}") ? <> 럭키 번호는 럭키드로우의 무대 진행에서 먼저 발급해야 합니다. <ProductLink className={styles.guideAction} variant="ghost" href={`/console/events/${encodeURIComponent(eventId)}/draws`}>럭키드로우·투표 열기 <ArrowRightIcon /></ProductLink></> : null}
             </p>
+            {campaignVariablesUsedBy(campaignDraft.body).length ? (
+              <div className={styles.variableFields} role="group" aria-label="템플릿 칸 입력">
+                {campaignVariablesUsedBy(campaignDraft.body).map((field) => (
+                  <label key={field.name} className={styles.variableField} data-variable={field.name}>
+                    <span>{field.label}</span>
+                    <input id={`campaign-var-${field.name}`} type="text" maxLength={100} placeholder={field.placeholder} disabled={messagesLocked}
+                      value={campaignDraft.variables?.[field.name] ?? ""}
+                      aria-invalid={campaignFieldError?.field === "campaignVariables" && !(campaignDraft.variables?.[field.name] ?? "").trim() ? true : undefined}
+                      onChange={(event) => {
+                        const value = event.target.value;
+                        setCampaignDraft((current) => ({ ...current, variables: { ...current.variables, [field.name]: value } }));
+                        setCampaignFieldError((current) => current?.field === "campaignVariables" ? null : current);
+                      }} />
+                  </label>
+                ))}
+                {campaignFieldError?.field === "campaignVariables" ? <p className={styles.fieldError} id="campaign-variables-error" role="alert">{campaignFieldError.message}</p> : null}
+              </div>
+            ) : null}
           </div>
         </div>
       </>
@@ -3490,7 +3577,7 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
     return (
       <aside className={styles.previewPane} aria-labelledby="message-preview-heading">
         <div className={styles.previewHead}>
-          <h3 id="message-preview-heading">수신자 미리보기</h3>
+          <h3 id="message-preview-heading">수신 화면 미리보기</h3>
           {people.length > 0 ? (
             <div className={styles.previewPager} role="group" aria-label="수신자 넘기기">
               <button type="button" id="message-preview-prev" aria-label="이전 수신자" disabled={at <= 0} onClick={() => setPreviewIndex(at - 1)}>‹</button>
@@ -3501,7 +3588,7 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
         </div>
         <div className={styles.phone} data-channel={draft.channel}>
           <div className={styles.phoneBar} aria-hidden="true"><span>{draft.scheduled ? "예약" : "지금"}</span><span>●●● ▮</span></div>
-          {draft.channel === "ALIMTALK" ? <div className={styles.kakaoExampleHeader}>{needsTemplate ? "카카오 알림톡" : "카카오 알림톡 도착 예시"}</div> : <div className={styles.phoneWho}>{state.integrations.connected && state.integrations.sender ? <b>{state.integrations.sender}</b> : null}<span>문자 메시지</span></div>}
+          {draft.channel === "ALIMTALK" ? <div className={styles.kakaoExampleHeader}>{needsTemplate ? "알림톡" : "알림톡 도착"}</div> : <div className={styles.phoneWho}>{state.integrations.connected && state.integrations.sender ? <b>{state.integrations.sender}</b> : null}<span>문자 메시지</span></div>}
           <div className={styles.thread}>
             <small>{draft.scheduled ? formatWhenShort(draft.scheduled) || "예약" : "받는 즉시"}</small>
             {draft.channel === "MMS" && draft.imageFileId ? <div className={styles.attachmentPreview}>
@@ -3510,12 +3597,12 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
             </div> : null}
             <p className={`${styles.bubble} ${draft.channel === "ALIMTALK" ? styles.kakaoBubble : ""}`} id="message-draft-preview">
               {needsTemplate ? <span className={styles.bubbleEmpty}>승인된 알림톡 템플릿을 고르면 받는 사람 화면 예시가 보입니다.</span>
-                : draft.body ? previewMessageParts(draft.body, state.eventName, state.eventDate, person?.name) : <span className={styles.bubbleEmpty}>내용을 쓰면 받는 사람 화면에 이렇게 보입니다.</span>}
+                : draft.body ? previewMessageParts(draft.body, state.eventName, state.eventDate, person?.name, draft.variables) : <span className={styles.bubbleEmpty}>내용을 쓰면 받는 사람 화면에 이렇게 보입니다.</span>}
             </p>
           </div>
         </div>
         <p className={styles.previewCaption} id="message-preview-person">{person ? `${person.name}${person.company ? ` · ${person.company}` : ""} · ${maskPhone(person.phone)}` : "수신자를 고르면 그 사람의 이름으로 보입니다."}</p>
-        <p className={styles.help}>{authoringTypeLabel(draft.channel)} · 이름은 고른 수신자의 값이고 티켓 링크·번호는 자리 표시입니다. 개인화 후 길이와 문자 유형은 발송 전에 다시 확인합니다.</p>
+        <p className={styles.previewNote}>{person ? "고른 수신자의 이름을 사용한 미리보기입니다." : "예시 이름을 사용한 미리보기입니다."} 티켓 링크·번호는 자리 표시이고, 개인화 후 길이와 문자 유형은 발송 전에 다시 확인합니다.</p>
       </aside>
     );
   }
@@ -3818,9 +3905,11 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
       pageId={mode === "compose" ? "messageCompose" : listPageId}
       className={styles.workbenchPage}
       {...(mode === "compose"
-        ? { back: { href: composeReturnHref, label: CONSOLE_PAGES.messages.label }, description: "발송 대상과 내용을 확인한 후 메시지를 보냅니다." }
+        ? { description: "받는 사람과 내용을 검토한 뒤 발송합니다." }
         : { titleSwitch: state.canManage && view === "templates" ? workTabs : undefined })}
-      headerActions={mode === "compose" ? undefined : state.canManage ? (
+      headerActions={mode === "compose" ? (
+        <ProductLink id="message-history-open" variant="secondary" href={composeReturnHref}><HistoryIcon />발송 내역</ProductLink>
+      ) : state.canManage ? (
         <>
           <ConsoleRefreshButton label="상태 새로고침" disabled={busyAction !== null || refreshingOtherTemplate} onRefresh={() => refresh(true)} />
           {/* W14 activation (2-5a): the entry is a link to the dedicated compose route, keeping closeReturn. */}

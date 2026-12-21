@@ -16,7 +16,7 @@ import ConsoleFormActions from "../../../console-ui/ConsoleFormActions";
 import ConsoleConfirm from "../../../console-ui/ConsoleConfirm";
 import ConsoleSectionNav, { requestConsoleTask } from "../../../console-ui/ConsoleSectionNav";
 import { nextCountTabKey } from "../../../console-ui/CountTabs";
-import { ArrowRightIcon, BackIcon, DocumentIcon, PencilIcon, PlusIcon, PrinterIcon } from "../../../console-ui/ConsoleIcons";
+import { ArrowRightIcon, BackIcon, DocumentIcon, DownloadIcon, PencilIcon, PlusIcon, PrinterIcon, XIcon } from "../../../console-ui/ConsoleIcons";
 import { formatConsoleEventMeta } from "../../../console-ui/ConsolePageHeader";
 import ConsoleSection from "../../../console-ui/ConsoleSection";
 import ConsoleRefreshButton from "../../../console-ui/ConsoleRefreshButton";
@@ -30,6 +30,7 @@ import styles from "./reports.module.css";
 import EventCloseFlow from "./EventCloseFlow";
 import { RateRing } from "./ReportVisuals";
 import ReportSlideEditor, { type EvidenceByKind } from "./ReportSlideEditor";
+import type { SlideImageRef } from "../../../../../lib/report-slides.cjs";
 import { consoleFetch } from "../../../../../lib/console-api";
 import { canWriteEvent } from "../../../../../lib/event-capabilities";
 import { attendanceNeedsReview } from "../../../../../lib/attendance-state.cjs";
@@ -119,6 +120,8 @@ type Ready = {
   photoCount: number;
   photoCaptions: string[];
   evidence: EvidenceByKind;
+  evidenceSources: Record<string, "UPLOAD" | "ATTENDEE_PHOTO">;
+  attendeePhotos: Array<{ id: string; fileId: string; caption: string; imported: boolean }>;
   reports: Report[];
   role: string;
   userId: string;
@@ -291,6 +294,10 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
   const [mobileReportView, setMobileReportView] = useState<"preview" | "settings">("preview");
   const inlineEdit = createOpen && editReport !== null;
   const [saveSlot, setSaveSlot] = useState<HTMLElement | null>(null);
+  // 2026-12-21 owner: 시안 09 — 콘솔 메뉴 없이 슬라이드만 보이는 전체 화면 편집. 같은 편집·저장·이동 가드 흐름을 그대로 쓴다.
+  const [focusEdit, setFocusEdit] = useState(false);
+  const [restoreSlotEl, setRestoreSlotEl] = useState<HTMLElement | null>(null);
+  const [activeSlide, setActiveSlide] = useState(0);
   const creatingReport = createOpen && editReport === null;
   const draftDirty = Boolean(createOpen && draftPreview?.id === (creatingReport ? null : detailId) && draftPreview.dirty);
   const inlineSelectionRef = useRef({ id: detailId, locked: false });
@@ -543,6 +550,15 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
             evidence: Object.fromEntries(EVIDENCE_KEYS.map((section) => [section,
               asList(workspace.evidencePhotos).filter((photo) => photo.section === section)
                 .map((photo) => imageRef(photo)).filter((ref): ref is NonNullable<typeof ref> => ref !== null)])),
+            evidenceSources: Object.fromEntries(asList(workspace.evidencePhotos).flatMap((photo) => {
+              const ref = imageRef(photo);
+              return ref ? [[ref.fileId, photo.source === "ATTENDEE_PHOTO" ? "ATTENDEE_PHOTO" : "UPLOAD"]] : [];
+            })),
+            attendeePhotos: photos.flatMap((photo) => {
+              const ref = imageRef(photo);
+              if (typeof photo.id !== "string" || !ref) return [];
+              return [{ id: photo.id, fileId: ref.fileId, caption: text(photo.caption), imported: asList(workspace.evidencePhotos).some((record) => record.sourcePhotoId === photo.id) }];
+            }),
             reports: asList(workspace.reports).flatMap((item) =>
               typeof item.id === "string" && item.id
                 ? [{
@@ -647,6 +663,10 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
     document.getElementById(`report-tab-${next}`)?.focus();
   }
 
+  useEffect(() => {
+    if (focusEdit && !inlineEdit) setFocusEdit(false);
+  }, [focusEdit, inlineEdit]);
+
   function openReportEdit(report: Report) {
     if (createOpen || writeLocked) return;
     setDraftPreview(null);
@@ -748,6 +768,52 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
       // The address bar stays as-is; the open report still renders.
     }
   }, [detailId]);
+
+  // 「현장 사진」 판의 올리기: 올린 파일을 현장 사진(공간구성)으로 등록해 다음에도 목록에 남게 한다.
+  async function registerEvidencePhoto(ref: SlideImageRef): Promise<string | null> {
+    try {
+      const response = await consoleFetch(`/api/events/${encodeURIComponent(eventId)}/commands`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ commandId: randomCommandId(), command: "evidence.photo.add", payload: { section: "SPACE", image: ref } }),
+      });
+      if (!response.ok) {
+        const data = await response.json().catch(() => null) as { error?: unknown } | null;
+        return typeof data?.error === "string" ? data.error : "사진을 현장 사진으로 등록하지 못했습니다. 권한이나 행사 상태를 확인하세요.";
+      }
+      setState((current) => current.kind !== "ready" ? current : {
+        ...current,
+        evidence: { ...current.evidence, SPACE: [ref, ...(current.evidence.SPACE ?? []).filter((item) => item.fileId !== ref.fileId)] },
+        evidenceSources: { ...current.evidenceSources, [ref.fileId]: "UPLOAD" },
+      });
+      return null;
+    } catch {
+      return "연결하지 못했습니다. 다시 시도하세요.";
+    }
+  }
+
+  // 「참가자 사진 가져오기」: 승인한 참가자 사진을 사진 보고서 보관함(참가자부스)으로 복사한다. 서버가 승인·동의·중복을 다시 확인한다.
+  async function importAttendeePhotos(photoIds: string[]): Promise<string | null> {
+    try {
+      const response = await consoleFetch(`/api/events/${encodeURIComponent(eventId)}/commands`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ commandId: randomCommandId(), command: "evidence.photo.import", payload: { photoIds, consentConfirmed: true, section: "PARTICIPANT_BOOTH" } }),
+      });
+      const data = await response.json().catch(() => null) as { error?: unknown; photos?: Array<Record<string, unknown>> } | null;
+      if (!response.ok) return typeof data?.error === "string" ? data.error : "사진을 가져오지 못했습니다. 권한이나 행사 상태를 확인하세요.";
+      const created = (Array.isArray(data?.photos) ? data.photos : []).flatMap((record) => { const ref = imageRef(record); return ref ? [ref] : []; });
+      setState((current) => current.kind !== "ready" ? current : {
+        ...current,
+        evidence: { ...current.evidence, PARTICIPANT_BOOTH: [...created, ...(current.evidence.PARTICIPANT_BOOTH ?? [])] },
+        evidenceSources: { ...current.evidenceSources, ...Object.fromEntries(created.map((ref) => [ref.fileId, "ATTENDEE_PHOTO" as const])) },
+        attendeePhotos: current.attendeePhotos.map((photo) => photoIds.includes(photo.id) ? { ...photo, imported: true } : photo),
+      });
+      return null;
+    } catch {
+      return "연결하지 못했습니다. 다시 시도하세요.";
+    }
+  }
 
   async function runCommand(
     command: string,
@@ -952,8 +1018,8 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
   }
 
   // 2026-12-21 owner: 사진 보고서를 codex 시안대로 — 「화면으로 열기」는 새 탭에서 한 장씩 넘기는 발표 모드(?present=1).
-  function openSlides(report: Report, print: boolean, present = false) {
-    const url = `/console/events/${encodeURIComponent(eventId)}/reports/${encodeURIComponent(report.id)}/slides${print ? "?print=1" : present ? "?present=1" : ""}`;
+  function openSlides(report: Report, print: boolean, present = false, file = false) {
+    const url = `/console/events/${encodeURIComponent(eventId)}/reports/${encodeURIComponent(report.id)}/slides${print ? "?print=1" : present ? "?present=1" : file ? "?file=1" : ""}${present && activeSlide > 0 ? `&slide=${activeSlide + 1}` : ""}`;
     window.open(url, "_blank", "noopener");
   }
 
@@ -1100,9 +1166,10 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
       titleAddon={activeSection === "reports-list" && !state.archived && !draftDirty && !busy ? <ProductLink variant="ghost" href={eventCloseHref(eventId, closeReportId)} onNavigate={() => requestConsoleTask("event-close", true)}>행사 {state.stage === "ENDED" ? "보관 확인" : "마감 확인"}</ProductLink> : <span aria-hidden="true" />}
       headerActions={activeSection === "reports-list" ? <>
         {detail && !draftDirty && !publishIntent && !successorId ? <>
-          <ProductButton type="button" variant="ghost" icon={<PrinterIcon />} disabled={busy || refreshing} onClick={() => openSlides(detail, true)}>PDF 다운로드</ProductButton>
+          <ProductButton type="button" variant="ghost" icon={<PrinterIcon />} disabled={busy || refreshing} onClick={() => openSlides(detail, true)}>PDF 저장</ProductButton>
+          <ProductButton type="button" variant="ghost" icon={<DownloadIcon />} disabled={busy || refreshing} onClick={() => openSlides(detail, false, false, true)}>파일로 저장</ProductButton>
           <ProductButton type="button" variant="ghost" icon={<DocumentIcon />} disabled={busy || refreshing} onClick={() => openSlides(detail, false, true)}>화면으로 열기</ProductButton>
-          {detail.status === "DRAFT" && !inlineEdit ? <ProductButton type="button" variant="primary" icon={<PencilIcon />} disabled={writeLocked} onClick={() => openReportEdit(detail)}>내용 편집</ProductButton> : null}
+          {detail.status === "DRAFT" && !inlineEdit ? <ProductButton type="button" variant="primary" icon={<PencilIcon />} disabled={writeLocked} onClick={() => { openReportEdit(detail); setFocusEdit(true); }}>슬라이드 편집</ProductButton> : null}
         </> : null}
       </> : null}
       feedback={
@@ -1195,17 +1262,26 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
           <div className={styles.deskColumn}>
             {detail ? (
               <>
-                <div className={styles.slideDesk} id="report-detail">
+                <div className={styles.slideDesk} id="report-detail" data-focus={focusEdit && inlineEdit ? "true" : undefined}
+                  role={focusEdit && inlineEdit ? "region" : undefined} aria-label={focusEdit && inlineEdit ? "슬라이드 편집 화면" : undefined}>
                   {/* 2026-12-21 owner: 사진 보고서를 codex 시안대로 — 편집기 위 한 줄: 제목 · 버전/상태 칩 · 저장(편집 중)·설정. */}
                   <div className={styles.reportBar} data-report-bar>
+                    {focusEdit && inlineEdit ? <span ref={setRestoreSlotEl} className={styles.restoreSlot} data-restore-slot /> : null}
                     <h3 className={styles.reportBarTitle}>{detail.title}</h3>
+                    {inlineEdit && editReport?.id === detail.id ? (
+                      <p className={`${styles.help} ${styles.coverStatus}`} data-status={draftDirty ? "draft" : "published"} role="status">{draftDirty ? "저장 전" : "✓ 저장됨"}</p>
+                    ) : null}
                     <p className={`${styles.help} ${styles.coverStatus}`} data-status={detail.status === "PUBLISHED" ? "published" : "draft"}>버전 {detail.version} · {detail.status === "PUBLISHED" ? `공유 완료 기록 · 편집 잠김${detail.publishedAt ? ` · ${capturedLabel(detail.publishedAt)}` : ""}` : "초안"}</p>
                     {capturedLabel(detail.snapshot?.capturedAt) ? (
                       <p className={`${styles.help} ${styles.coverStamp}`}>집계 기준 {capturedLabel(detail.snapshot?.capturedAt)}</p>
                     ) : null}
                     <span className={styles.reportBarEnd}>
-                      <ProductButton type="button" variant="ghost" onClick={() => document.getElementById("report-settings")?.scrollIntoView({ behavior: "smooth", block: "start" })}>보고서 설정</ProductButton>
+                      {focusEdit && inlineEdit ? <>
+                        <ProductButton type="button" variant="ghost" icon={<DownloadIcon />} disabled={busy || draftDirty} title={draftDirty ? "저장한 뒤에 파일로 저장할 수 있습니다" : undefined} onClick={() => openSlides(detail, false, false, true)}>파일로 저장</ProductButton>
+                        <ProductButton type="button" variant="ghost" icon={<DocumentIcon />} disabled={busy || draftDirty} title={draftDirty ? "저장한 뒤에 화면으로 열 수 있습니다" : undefined} onClick={() => openSlides(detail, false, true)}>화면으로 열기</ProductButton>
+                      </> : <ProductButton type="button" variant="ghost" onClick={() => document.getElementById("report-settings")?.scrollIntoView({ behavior: "smooth", block: "start" })}>보고서 설정</ProductButton>}
                       {inlineEdit && editReport?.id === detail.id ? <span ref={setSaveSlot} className={styles.saveSlot} data-report-save-slot /> : null}
+                      {focusEdit && inlineEdit ? <ProductButton type="button" variant="ghost" icon={<XIcon />} disabled={draftDirty || busy} title={draftDirty ? "저장하거나 취소한 뒤에 닫을 수 있습니다" : undefined} onClick={() => setFocusEdit(false)}>닫기</ProductButton> : null}
                     </span>
                   </div>
                   <ReportSlideEditor
@@ -1215,10 +1291,17 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
                     ratio={slideDraft?.id === detail.id && inlineEdit ? slideDraft.ratio : detail.ratio}
                     snapshot={detail.snapshot}
                     evidence={state.evidence}
+                    evidenceSources={state.evidenceSources}
+                    onRegisterPhoto={writeLocked ? undefined : registerEvidencePhoto}
+                    attendeePhotos={state.attendeePhotos}
+                    onImportAttendee={writeLocked ? undefined : importAttendeePhotos}
                     readOnly={detail.status === "PUBLISHED" || !inlineEdit || editReport?.id !== detail.id}
                     disabled={busy || writeLocked}
                     createdAt={detail.createdAt}
                     eventName={state.eventName}
+                    restoreSlot={focusEdit && inlineEdit ? restoreSlotEl : undefined}
+                    onActive={setActiveSlide}
+                    onAddRequest={detail.status === "DRAFT" && !writeLocked && !inlineEdit ? () => { openReportEdit(detail); setFocusEdit(true); } : undefined}
                     onSlides={(slides) => setSlideDraft({ id: detail.id, slides, ratio: slideDraft?.id === detail.id ? slideDraft.ratio : detail.ratio })}
                     onRatio={(ratio) => setSlideDraft({ id: detail.id, ratio, slides: slideDraft?.id === detail.id ? slideDraft.slides : reportDeck(detail, state.eventName) })}
                   />
@@ -1408,7 +1491,7 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
                 </div>
                 <div className={styles.exportGroup}>
                   <p className={styles.toolbarLabel}>내보내기</p>
-                  <p className={styles.help}>PDF 다운로드는 새 탭에서 슬라이드를 열고 브라우저 인쇄의 ‘PDF로 저장’을 사용합니다. 비율({detail.ratio})에 맞춰 한 쪽에 슬라이드 한 장씩 나옵니다.</p>
+                  <p className={styles.help}>PDF 저장는 새 탭에서 슬라이드를 열고 브라우저 인쇄의 ‘PDF로 저장’을 사용합니다. 비율({detail.ratio})에 맞춰 한 쪽에 슬라이드 한 장씩 나옵니다.</p>
                   <ConsoleFormActions>
                     <ProductButton type="button" variant="ghost" icon={<DocumentIcon />} disabled={Boolean(draftDirty)} onClick={() => exportJson(detail)}>원본 데이터 파일 저장</ProductButton>
                   </ConsoleFormActions>

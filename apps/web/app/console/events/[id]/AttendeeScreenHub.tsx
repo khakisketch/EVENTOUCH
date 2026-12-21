@@ -272,7 +272,7 @@ export function AttendeeScreenReview({ own, primary = false }: { own?: OwnReview
         title={own.disabled && own.reason ? own.reason : undefined}
         onClick={own.onReview}
       >
-        {own.busy ? "게시 중…" : "게시 검토"}
+        {own.busy ? "게시 중…" : "변경 사항 검토"}
       </ProductButton>
     );
   }
@@ -280,7 +280,7 @@ export function AttendeeScreenReview({ own, primary = false }: { own?: OwnReview
   if (!hub || !pending) {
     return (
       <>
-        <ProductButton type="button" variant={variant} disabled aria-describedby={noteId}>게시 검토</ProductButton>
+        <ProductButton type="button" variant={variant} disabled aria-describedby={noteId}>변경 사항 검토</ProductButton>
         <span id={noteId} className="sr-only">{hub?.summary ? "게시할 변경이 없습니다." : "게시 상태를 확인하는 중입니다."}</span>
       </>
     );
@@ -297,7 +297,7 @@ export function AttendeeScreenReview({ own, primary = false }: { own?: OwnReview
     return (
       <>
         <ProductLink href={href} variant={variant} aria-describedby={noteId} title={note}>
-          게시 검토<span className={styles.reviewTarget} aria-hidden="true"> · {target?.label}</span>
+          변경 사항 검토<span className={styles.reviewTarget} aria-hidden="true"> · {target?.label}</span>
         </ProductLink>
         {noteNode}
       </>
@@ -305,8 +305,43 @@ export function AttendeeScreenReview({ own, primary = false }: { own?: OwnReview
   }
   return (
     <>
-      <ProductButton type="button" variant={variant} aria-describedby={noteId} title={note} onClick={(event) => dispatchReview(pending.tab, pending.source, event.currentTarget)}>게시 검토</ProductButton>
+      <ProductButton type="button" variant={variant} aria-describedby={noteId} title={note} onClick={(event) => dispatchReview(pending.tab, pending.source, event.currentTarget)}>변경 사항 검토</ProductButton>
       {noteNode}
+    </>
+  );
+}
+
+/**
+ * codex 06 (2026-12-21): 행사 안내 페이지 머리 오른쪽의 「공유 링크 복사」「화면으로 열기」. 참가자 페이지가 열려 있을 때만 쓸 수 있고,
+ * 닫혀 있으면 이유를 말하는 비활성 버튼으로 둔다. 복사 결과는 버튼 옆 한 줄로 알린다(주소를 못 복사하면 새 탭으로 열어 복사하게 안내).
+ */
+export function GuideShareActions({ slug, publicBase = null, available }: { slug: string; publicBase?: string | null; available: boolean }) {
+  const [message, setMessage] = useState("");
+  const reason = "행사가 공개 상태일 때 참가자 페이지 주소를 쓸 수 있습니다.";
+  const url = () => new URL(`${publicBase ?? window.location.origin}/event/${encodeURIComponent(slug)}`).href;
+  async function copy() {
+    setMessage("");
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error("clipboard unavailable");
+      await navigator.clipboard.writeText(url());
+      setMessage("공유 링크를 복사했습니다.");
+    } catch {
+      setMessage("링크를 자동 복사하지 못했습니다. 「화면으로 열기」 뒤 주소창에서 복사하세요.");
+    }
+  }
+  if (!available) {
+    return (
+      <>
+        <ProductButton type="button" variant="ghost" disabled title={reason}>공유 링크 복사</ProductButton>
+        <ProductButton type="button" variant="secondary" disabled title={reason}>화면으로 열기</ProductButton>
+      </>
+    );
+  }
+  return (
+    <>
+      <ProductButton type="button" variant="ghost" onClick={() => void copy()}>공유 링크 복사</ProductButton>
+      <ProductLink variant="secondary" href={`${publicBase ?? ""}/event/${encodeURIComponent(slug)}`} target="_blank" rel="noopener noreferrer">화면으로 열기<span className="sr-only"> (새 탭)</span></ProductLink>
+      <span className="sr-only" role="status">{message}</span>
     </>
   );
 }

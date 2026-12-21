@@ -21,7 +21,7 @@ export type OptionCard = {
  * Field-error owners focus the group id; that focus moves into the chosen
  * (or first) radio instead of adding a Tab stop.
  */
-export default function OptionCards({ id, legend, value, options, onChange, disabled, invalid, describedBy, columns = 3 }: {
+export default function OptionCards({ id, legend, value, options, onChange, disabled, invalid, describedBy, columns = 3, segmented }: {
   id: string;
   legend: string;
   value: string;
@@ -31,9 +31,11 @@ export default function OptionCards({ id, legend, value, options, onChange, disa
   invalid?: boolean;
   describedBy?: string;
   columns?: 1 | 2 | 3;
+  /** One joined bar of buttons (icon and label only; the hint becomes the tooltip): 문자·알림톡 「발송 방법」 (codex 03). */
+  segmented?: boolean;
 }) {
   return (
-    <fieldset id={id} className={styles.group} data-columns={columns} disabled={disabled} tabIndex={-1}
+    <fieldset id={id} className={styles.group} data-columns={columns} data-segmented={segmented || undefined} disabled={disabled} tabIndex={-1}
       aria-invalid={invalid || undefined} aria-describedby={describedBy}
       onFocus={(event) => {
         if (event.target === event.currentTarget) {
@@ -43,14 +45,14 @@ export default function OptionCards({ id, legend, value, options, onChange, disa
       }}>
       <legend className="sr-only">{legend}</legend>
       {options.map((option, index) => (
-        <label key={option.value} className={styles.card} htmlFor={`${id}-${index}`} data-tone={option.tone} data-disabled={option.disabled || undefined}>
+        <label key={option.value} className={styles.card} title={segmented ? option.hint : undefined} htmlFor={`${id}-${index}`} data-tone={option.tone} data-disabled={option.disabled || undefined}>
           <input id={`${id}-${index}`} className={styles.input} type="radio" name={id} value={option.value}
             checked={value === option.value} disabled={option.disabled} aria-invalid={invalid || undefined}
             onChange={() => onChange(option.value)} />
           {option.icon ? <span className={styles.tile} aria-hidden="true">{option.icon}</span> : null}
           <span className={styles.text}>
             <strong>{option.label}</strong>
-            {option.hint ? <small>{option.hint}</small> : null}
+            {option.hint && !segmented ? <small>{option.hint}</small> : null}
           </span>
         </label>
       ))}

@@ -295,6 +295,30 @@ function review(b, def, slide, slides) {
   });
 }
 
+// 2026-12-21 owner: 시안 08 틀 — 사진 칸은 비워 두고 글은 안내 문구로 채운다(편집기에서 바로 고친다).
+function photoText(b) {
+  b.image([MARGIN, 64, 700, b.H - 128], { fit: 'cover', label: '사진 넣기' });
+  b.text([MARGIN + 700 + 40, 64, 1152 - 740, 56], '제목을 입력하세요', { size: 36, weight: 800, valign: 'middle' });
+  b.text([MARGIN + 700 + 40, 140, 1152 - 740, b.H - 204], '사진에 대한 설명을 입력하세요.', { size: 20, color: DARK });
+}
+
+function photoOne(b) {
+  b.image([MARGIN, 64, 1152, b.H - 64 - 120], { fit: 'cover', label: '사진 넣기' });
+  b.text([MARGIN, b.H - 100, 1152, 40], '사진 설명을 입력하세요', { size: 20, color: DARK, align: 'center', valign: 'middle' });
+}
+
+function photoTwo(b) {
+  const w = (1152 - 24) / 2;
+  b.image([MARGIN, 64, w, b.H - 64 - 120], { fit: 'cover', label: '사진 넣기' });
+  b.image([MARGIN + w + 24, 64, w, b.H - 64 - 120], { fit: 'cover', label: '사진 넣기' });
+  b.text([MARGIN, b.H - 100, 1152, 40], '사진 설명을 입력하세요', { size: 20, color: DARK, align: 'center', valign: 'middle' });
+}
+
+function closing(b) {
+  b.text([MARGIN, b.H / 2 - 80, 1152, 90], '감사합니다', { size: 64, weight: 800, color: PAPER, align: 'center', valign: 'middle' });
+  b.text([MARGIN, b.H / 2 + 30, 1152, 60], '함께해 주신 모든 분께 감사드립니다.', { size: 22, color: PAPER, align: 'center', valign: 'middle' });
+}
+
 // Elements of ONE template-shaped slide. `slides` is the whole deck (the 총평
 // table lists the program-group slides), `snapshot` feeds the 참가자 데이터 figures.
 function layoutSlide(slide, { snapshot = null, slides = [], ratio = DEFAULT_RATIO } = {}) {
@@ -306,6 +330,10 @@ function layoutSlide(slide, { snapshot = null, slides = [], ratio = DEFAULT_RATI
     case 'cover': background = ORANGE; cover(b, slide); break;
     case 'back': background = ORANGE; back(b); break;
     case 'blank': break;
+    case 'photoText': photoText(b); break;
+    case 'photoOne': photoOne(b); break;
+    case 'photoTwo': photoTwo(b); break;
+    case 'closing': background = ORANGE; closing(b); break;
     case 'overview': chrome(b, def); overview(b, slide); footer(b); break;
     case 'keyVisual': {
       chrome(b, def);

@@ -45,7 +45,34 @@ const COMMANDS = new Set([
 // the dispatcher classifies after substitutions; MMS still requires the
 // stored photo up front and Alimtalk requires its approved template id.
 const MESSAGE_CHANNELS = new Set(['SMS', 'LMS', 'MMS', 'ALIMTALK']);
-const TEMPLATE_VARIABLES = new Set(['이름', '행사명', '행사일', '티켓링크', '럭키번호']);
+const TEMPLATE_VARIABLES = new Set(['이름', '행사명', '행사일', '티켓링크', '럭키번호', '프로그램이름', '시간', '장소']);
+// 캠페인마다 운영자가 채우는 변수(알림톡 승인 템플릿의 「프로그램 이름·시간·장소」 칸). 받는 사람과 무관한 한 가지 값이며
+// 발송 기록(message.campaignVariables)에 저장돼 예약·재시도에서도 같은 값으로 치환된다.
+const CAMPAIGN_VARIABLES = ['프로그램이름', '시간', '장소'];
+const CAMPAIGN_VARIABLE_MAX = 100;
+
+function normalizeCampaignVariables(ctx, input, body) {
+  const raw = input.campaignVariables;
+  if (raw !== undefined && raw !== null && (typeof raw !== 'object' || Array.isArray(raw))) {
+    throw ctx.fail(400, '템플릿 입력 칸을 확인하세요', 'campaignVariables');
+  }
+  const values = {};
+  for (const name of CAMPAIGN_VARIABLES) {
+    const value = raw && Object.hasOwn(raw, name) ? raw[name] : '';
+    if (typeof value !== 'string') throw ctx.fail(400, '템플릿 입력 칸을 확인하세요', 'campaignVariables');
+    const cleaned = ctx.clean(value, CAMPAIGN_VARIABLE_MAX + 1).trim();
+    if (cleaned.length > CAMPAIGN_VARIABLE_MAX) throw ctx.fail(400, `템플릿 입력은 ${CAMPAIGN_VARIABLE_MAX}자 이내로 적어 주세요`, 'campaignVariables');
+    if (/\{\{|\}\}/.test(cleaned)) throw ctx.fail(400, '템플릿 입력에는 중괄호를 쓸 수 없습니다', 'campaignVariables');
+    if (cleaned) values[name] = cleaned;
+  }
+  if (raw && typeof raw === 'object' && Object.keys(raw).some((name) => !CAMPAIGN_VARIABLES.includes(name))) {
+    throw ctx.fail(400, '지원하지 않는 템플릿 입력 칸이 있습니다', 'campaignVariables');
+  }
+  // 문구가 쓰는 칸은 비워 둘 수 없다: 빈 값으로 나가면 받는 사람에게 빈칸 문구가 간다.
+  const missing = CAMPAIGN_VARIABLES.filter((name) => String(body).includes(`{{${name}}}`) && !values[name]);
+  if (missing.length) throw ctx.fail(400, `${missing.join('·')} 칸을 채워 주세요`, 'campaignVariables');
+  return Object.keys(values).length ? values : null;
+}
 const REPORT_SECTIONS = new Set(['overview', 'attendance', 'programs', 'survey', 'photos']);
 
 function list(value) {
@@ -166,6 +193,11 @@ function messageVariables(ctx, liveParticipant, snapshot, workspace, prepared = 
     ? prepared.luckyById.get(liveParticipant.id)
     : numbers.find((item) => item && item.participantId === liveParticipant.id));
   base.럭키번호 = own && Number.isInteger(own.number) ? String(own.number) : '';
+  // 캠페인 변수: 받는 사람과 무관한 값. 기본 변수를 덮어쓰지 못하게 마지막 세 칸만 허용한다.
+  const campaign = prepared.campaignVariables;
+  if (campaign && typeof campaign === 'object') {
+    for (const name of CAMPAIGN_VARIABLES) if (typeof campaign[name] === 'string') base[name] = campaign[name];
+  }
   return base;
 }
 
@@ -359,7 +391,7 @@ function smsCharacterGuard(message, workspace, { event, providerKind } = {}) {
   }
   if (channel === 'ALIMTALK' && message.smsFallback === false) return null;
   const live = participantLookup(workspace);
-  const prepared = messageVariableLookup(workspace);
+  const prepared = { ...messageVariableLookup(workspace), campaignVariables: message.campaignVariables };
   const rawBodyHasIssue = Boolean(findSmsTextIssue(message.body));
   const title = messageSubject(message.title);
   const titleHasIssue = Boolean(findSmsTextIssue(title));
@@ -422,6 +454,7 @@ async function createMessage(ctx, input) {
   const title = requireText(ctx, input.title, '캠페인 제목', 100, 'title');
   const body = requireText(ctx, input.body, '내용', 2000, 'body');
   validateTemplateVariables(ctx, body);
+  const campaignVariables = normalizeCampaignVariables(ctx, input, body);
   if (channel === 'ALIMTALK' && body !== String(boundTemplate.body || '').trim()) {
     throw ctx.fail(409, '알림톡 문구가 선택한 템플릿과 다릅니다. 최신 템플릿을 다시 선택하세요', 'templateId');
   }
@@ -479,6 +512,7 @@ async function createMessage(ctx, input) {
     body,
     channel,
     ...(channel === 'ALIMTALK' && typeof input.smsFallback === 'boolean' ? { smsFallback: input.smsFallback } : {}),
+    ...(campaignVariables ? { campaignVariables } : {}),
     recipientIds: recipients.map((person) => person.id),
     recipientRoutingReviewVersion: 1,
     // Never duplicate attendee ticket bearers into campaign history.
@@ -720,7 +754,7 @@ function buildMessageDispatch(event, workspace, message) {
     );
   }
   const live = participantLookup(workspace);
-  const prepared = messageVariableLookup(workspace);
+  const prepared = { ...messageVariableLookup(workspace), campaignVariables: message.campaignVariables };
   return {
     eventId: event.id,
     messageId: message.id,
@@ -1152,7 +1186,7 @@ async function slideImage(ctx, ref, frozen, resolved, field) {
 }
 
 const HEX_COLOR = /^#[0-9A-Fa-f]{6}$/;
-const ELEMENT_KEYS = new Set(['id', 'kind', 'x', 'y', 'w', 'h', 'z', 'text', 'style', 'imageRef', 'asset', 'fit', 'label', 'shape']);
+const ELEMENT_KEYS = new Set(['id', 'kind', 'x', 'y', 'w', 'h', 'z', 'text', 'style', 'imageRef', 'asset', 'fit', 'label', 'alt', 'shape']);
 const STYLE_KEYS = new Set(['size', 'weight', 'align', 'valign', 'color', 'fill', 'line', 'lineWidth', 'pad', 'italic']);
 const GEOMETRY_TOLERANCE = 0.011;
 
@@ -1232,13 +1266,14 @@ async function normalizeElements(ctx, value, frozen, resolved, at) {
     element.z = raw.z;
     if (raw.style !== undefined) element.style = elementStyle(ctx, raw.style, `${where}.style`);
     if (raw.kind === 'text') {
-      if (raw.imageRef !== undefined || raw.asset !== undefined || raw.fit !== undefined || raw.shape !== undefined) throw ctx.fail(400, '글상자에는 사진 항목을 넣을 수 없습니다', where);
+      if (raw.imageRef !== undefined || raw.asset !== undefined || raw.fit !== undefined || raw.shape !== undefined || raw.alt !== undefined) throw ctx.fail(400, '글상자에는 사진 항목을 넣을 수 없습니다', where);
       element.text = slideText(ctx, raw.text === undefined ? '' : raw.text, ELEMENT_TEXT_MAX, `${where}.text`, '글상자 내용');
     } else if (raw.kind === 'image') {
       if (raw.text !== undefined || raw.shape !== undefined) throw ctx.fail(400, '사진에는 글 항목을 넣을 수 없습니다', where);
       if (raw.fit !== undefined && !FITS.includes(raw.fit)) throw ctx.fail(400, '사진 맞춤을 확인하세요', `${where}.fit`);
       element.fit = raw.fit === undefined ? 'cover' : raw.fit;
       if (raw.label !== undefined) element.label = slideText(ctx, raw.label, 60, `${where}.label`, '사진 이름');
+      if (raw.alt !== undefined) element.alt = slideText(ctx, raw.alt, slideCatalogue.ALT_MAX, `${where}.alt`, '사진 설명');
       if (raw.asset !== undefined) {
         if (typeof raw.asset !== 'string' || !Object.hasOwn(ASSET_URLS, raw.asset) || (raw.imageRef !== undefined && raw.imageRef !== null)) {
           throw ctx.fail(400, '기본 이미지를 확인하세요', `${where}.asset`);

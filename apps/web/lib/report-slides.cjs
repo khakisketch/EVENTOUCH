@@ -134,9 +134,34 @@ const KINDS = Object.freeze({
   blank: {
     label: '빈 슬라이드', section: '', subtitle: '', description: '', fields: [], images: { max: 0 },
   },
+  // 2026-12-21 owner: 시안 08 슬라이드 추가 틀 — 사진과 글·사진 한 장·사진 두 장·마무리. 요소 배치만 있고 고정 칸은 없다.
+  photoText: {
+    label: '사진과 글', section: '', subtitle: '', description: '', fields: [], images: { max: 0 },
+  },
+  photoOne: {
+    label: '사진 한 장', section: '', subtitle: '', description: '', fields: [], images: { max: 0 },
+  },
+  photoTwo: {
+    label: '사진 두 장', section: '', subtitle: '', description: '', fields: [], images: { max: 0 },
+  },
+  closing: {
+    label: '마무리', section: '', subtitle: '', description: '', fields: [], images: { max: 0 },
+  },
 });
 
 const KIND_IDS = Object.freeze(Object.keys(KINDS));
+// 「슬라이드 추가」 창에 보이는 틀 6종과 순서(시안 08).
+const ADD_KINDS = Object.freeze(['blank', 'photoText', 'photoOne', 'photoTwo', 'cover', 'closing']);
+const ADD_KIND_HINTS = Object.freeze({
+  blank: '아무것도 없는 흰 쪽',
+  photoText: '사진 한 장과 설명 글',
+  photoOne: '사진 한 장을 크게',
+  photoTwo: '사진 두 장을 나란히',
+  cover: '행사 이름과 날짜',
+  closing: '감사 인사로 끝내는 쪽',
+});
+// 사진 설명(대체 글) 최대 길이.
+const ALT_MAX = 120;
 const DEFAULT_ORDER = Object.freeze([
   'cover', 'overview', 'keyVisual', 'space', 'stage', 'booth', 'direction', 'prep', 'prepSetup',
   'timetable', 'arrival', 'program', 'awards', 'data', 'review', 'back',
@@ -315,7 +340,7 @@ function dataSlideFigures(snapshot) {
 module.exports = {
   MAX_ELEMENTS, MAX_DECK_ELEMENTS, ELEMENT_TEXT_MAX, ELEMENT_KINDS, SHAPES, FITS, ALIGNS, VALIGNS, WEIGHTS, FONT_SIZE, MIN_BOX_PCT, ASSET_URLS, PALETTE,
   REPORT_BRAND_COLOR, RATIOS, DEFAULT_RATIO, MAX_SLIDES, SHORT_MAX, BOX_MAX, CELL_MAX, CAPTION_MAX, ID_MAX,
-  CANVAS, PAGE_SIZE, PROGRAM_GROUP, KINDS, KIND_IDS, DEFAULT_ORDER, EVIDENCE_KEYS, SATISFACTION_LEVELS, BACK_COPY,
+  CANVAS, PAGE_SIZE, PROGRAM_GROUP, KINDS, KIND_IDS, ADD_KINDS, ADD_KIND_HINTS, ALT_MAX, DEFAULT_ORDER, EVIDENCE_KEYS, SATISFACTION_LEVELS, BACK_COPY,
   newSlideId, imageCount, isProgramGroup, blankSlide, imageRef, formatKoreanDate, formatDotDate,
   snapshotEvidence, snapshotEvidenceRefs, buildTemplateSlides, reviewTargets, dataSlideFigures,
 };

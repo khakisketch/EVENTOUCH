@@ -62,7 +62,7 @@ test('unified-frame: primary actions live in toolbars or editing areas, feedback
   // Reopened 2026-11-20: the create action opens the template chooser; the type tile then opens the existing create dialog.
   // Reopened 2026-12-02 (V3.3 V36): the header's one primary action is named 프로그램 만들기.
   // 2026-12-21 owner: 라이브 이벤트 화면을 codex 시안대로 - 「+ 이벤트 만들기」 is the list page's one orange primary at the page header (the opened program has its own).
-  assert.match(programs, /variant="primary" aria-haspopup="dialog" icon=\{<PlusIcon \/>\} onClick=\{\(\) => setTemplateOpen\(true\)\}/, "programs create is the list header's one primary");
+  assert.match(programs, /<ProductLink variant="primary" href=\{closeHref\(`\/console\/events\/\$\{encodeURIComponent\(eventId\)\}\/programs\?new=1`\)\} data-create-event/, "programs create is the list header's one primary and opens the 이벤트 만들기 page");
   assert.match(programs, />\s*이벤트 만들기\s*</, "programs keeps the standard create action");
   const reports = read(REPORTS);
   // The task-first redesign puts create alongside its report list instead of
@@ -206,7 +206,7 @@ test('unified-frame: archived events lock writes while reads and exports stay av
   assert.match(theme, /archived: text\(event\.stage\)\.toUpperCase\(\) === "ARCHIVED"/, 'theme derives the lock from the server stage');
   assert.match(theme, /보관된 행사는 읽기 전용입니다/, 'theme explains the lock inline');
   // Reads and exports keep working: downloads, JSON snapshots, print, views.
-  assert.match(read(PROGRAMS), /attendee-photos\.zip/, 'program photo export stays available');
+  assert.match(read(PROGRAMS) + read('app/console/events/[id]/programs/PhotoGrid.tsx'), /attendee-photos\.zip/, 'program photo export stays available');
   assert.match(read(PHOTOS), /evidence-photos\.zip/, 'evidence archive export stays available');
   assert.match(read(PHOTOS), /원본 다운로드/, 'original downloads stay available');
   assert.match(read(REPORTS), /exportJson\(detail\)/, 'report JSON export stays available');
@@ -466,8 +466,8 @@ test('engagement-growth: creating a program reveals and focuses the new card', (
   assert.match(programs, /receipt = await postCommand\("module\.save"/, 'create reads the new id from the save receipt');
   assert.match(programs, /createdFocusRef\.current =/, 'create parks a focus request for the new module');
   assert.match(programs, /__latest__/, 'a receipt without an id still lands on the appended last module');
-  assert.match(programs, /id=\{`module-title-\$\{module\.id\}`\}/, 'card headings carry a stable focus target');
-  assert.match(programs, /<h3 className=\{styles\.moduleTitle\} id=\{`module-title-/, 'module headings sit under the group h2 without skipping a level; focus target stays');
+  assert.match(programs, /titleId=\{`module-title-\$\{module\.id\}`\}/, 'card headings carry a stable focus target');
+  assert.match(read('app/console/events/[id]/programs/ProgramDetailParts.tsx'), /<h3 className=\{styles\.title\} id=\{props\.titleId\}/, 'module headings sit under the group h2 without skipping a level; focus target stays');
   assert.match(programs, /scrollIntoView\(\{ block: "nearest" \}\)/, 'create scrolls the new card into view');
   assert.match(programs, /ordered\.slice\(0, moduleLimit\)/, 'rows read in running order (진행 중, 준비 중, 종료), stable inside each group, then windowed');
   assert.match(programs, /onEdit=\{\(\) => openEdit\(module\)\}/, 'edit behavior stays wired per card');

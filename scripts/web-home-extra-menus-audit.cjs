@@ -291,7 +291,7 @@ async function main() {
     await operator.getByText(/초안을 저장했습니다|저장했습니다/).first().waitFor();
     await reload(phone, 'draft');
     assert.deepEqual(await labelsOf(phone), EXTRAS, 'an unpublished draft does not change the home');
-    await operator.getByRole('button', { name: '게시 검토', exact: true }).click();
+    await operator.getByRole('button', { name: '변경 사항 검토', exact: true }).click();
     const review = operator.getByRole('dialog', { name: '참가자 페이지 게시 검토', exact: true });
     const published = operator.waitForResponse(response => { try { return response.request().method() === 'POST' && response.request().postDataJSON().command === 'attendee.page.publish-reviewed'; } catch { return false; } });
     await review.getByRole('button', { name: '게시하기', exact: true }).click();

@@ -1,0 +1,24 @@
+/* 이벤트 만들기 (시안 13): 3묶음 칸, 선택만 되는 카드, 아래 고정 바. 한글은 keep-all, 터치 ≥44px. */
+.step { color: var(--muted); font-size: var(--text-sm); font-weight: var(--fw-strong); white-space: nowrap; }
+.groups { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s5); padding-bottom: var(--s6); }
+.group ul { display: grid; gap: var(--s2); margin: 0; padding: 0; list-style: none; }
+.groupTitle { margin: 0 0 var(--s3); padding-bottom: var(--s2); border-bottom: 1px solid var(--line); font-size: var(--text-lg); font-weight: var(--fw-strong); }
+.tile { position: relative; display: flex; align-items: center; gap: var(--s3); width: 100%; min-height: 88px; padding: var(--s3) var(--s4); border: 2px solid transparent; border-radius: var(--r-card); background: var(--paper); color: var(--ink); font: inherit; text-align: left; cursor: pointer; transition: border-color var(--exit), background-color var(--exit); }
+.tile:hover:not(:disabled) { background: var(--surface-sunken); }
+.tile:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.tile[data-selected="true"] { border-color: var(--info); background: var(--info-soft); }
+.tile:disabled { opacity: 0.6; cursor: not-allowed; }
+.text { display: grid; gap: 2px; min-width: 0; flex: 1; }
+.text b { font-size: var(--text-md); font-weight: var(--fw-strong); }
+.text > span { color: var(--muted); font-size: var(--text-sm); line-height: var(--lh-body); word-break: keep-all; }
+.check { display: grid; place-items: center; flex: none; width: 28px; height: 28px; border: 2px solid var(--info); border-radius: 50%; color: var(--info); font-weight: var(--fw-heavy); }
+.enable { min-height: 44px; }
+.bar { position: sticky; bottom: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s3); padding: var(--s3) 0; border-top: 1px solid var(--line); background: var(--bg, var(--paper)); }
+.picked { display: flex; align-items: center; gap: var(--s2); margin: 0; font-weight: var(--fw-strong); word-break: keep-all; }
+.pickedMark { color: var(--info); }
+.actions { display: flex; align-items: center; gap: var(--s3); margin-left: auto; }
+.actions > * { min-height: 44px; }
+@media (min-width: 900px) {
+  .groups { grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; gap: var(--s5); }
+}
+@media (prefers-reduced-motion: reduce) { .tile { transition: none; } }

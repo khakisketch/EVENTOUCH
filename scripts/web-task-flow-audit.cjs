@@ -282,7 +282,7 @@ async function main() {
       assert.equal(await noticeEditor().count(), 1, 'the notice editor stays open after unpublishing');
       assert.equal(await noticeEditor().getByRole('button', { name: /대형 화면/ }).count(), 0, 'the editor carries no output action');
       await shot('notice-unpublished-status-390');
-      await noticeEditor().getByRole('button', { name: '게시 검토', exact: true }).click();
+      await noticeEditor().getByRole('button', { name: '변경 사항 검토', exact: true }).click();
       await page.getByRole('dialog', { name: '공지 게시 검토', exact: true }).getByRole('button', { name: '게시하기', exact: true }).click();
       await page.getByRole('dialog').waitFor({ state: 'hidden' });
       await page.locator('#content-panel').getByText('게시 중', { exact: true }).first().waitFor();
