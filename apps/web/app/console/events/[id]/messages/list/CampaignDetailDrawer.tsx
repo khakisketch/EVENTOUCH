@@ -7,7 +7,7 @@
 // W20: 되돌릴 수 없는 동작의 확인은 실제 모달 하나다. 드로어를 내리고
 // 모달을 올린 뒤 닫으면 드로어로 복귀한다(중첩 포커스 트랩 없음).
 
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import ProductButton from "../../../../../ui/ProductButton";
 import ProductLink from "../../../../../ui/ProductLink";
 import ConsoleConfirm from "../../../../console-ui/ConsoleConfirm";
@@ -31,6 +31,8 @@ import {
   formatSavedSchedule,
   isOverdue,
   messageStatusLabel,
+  campaignStatusView,
+  deliveryStatusView,
   previewMessageExample,
   scheduleModeNotice,
   statusTone,
@@ -114,6 +116,17 @@ export default function CampaignDetailDrawer({
   onDeferProviderCheck,
   onRetryProviderCheck,
 }: CampaignDetailDrawerProps) {
+  // 자동 결과 확인이 꺼진 서버에서도 발송 상세를 열면 그 건만 한 번 조회한다(실발송 없음, 같은 message.sync 경로).
+  const autoSynced = useRef<Set<string>>(new Set());
+  const autoSyncId = campaign && !campaign.genericTransport && campaign.status === "SENDING" && !messagesLocked &&
+    !otherHistoryReceipt && busyAction === null && !confirm && !ambiguousSyncIds.includes(campaign.id) &&
+    !ambiguousRetryIds.includes(campaign.id) && !ambiguousCancelIds.includes(campaign.id) ? campaign.id : null;
+  useEffect(() => {
+    if (!campaign || !autoSyncId || autoSynced.current.has(autoSyncId)) return;
+    autoSynced.current.add(autoSyncId);
+    onSync(campaign);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoSyncId]);
   const staged = campaign && confirm ? { campaign, confirm } : null;
   if (staged) {
     // W20 irreversible-action modal: the drawer steps down while the confirm
@@ -167,7 +180,7 @@ export default function CampaignDetailDrawer({
           ) : null}
           {canSync ? (
             <ProductButton type="button" variant="ghost" disabled={writeDisabled || retryAmbiguous || cancelAmbiguous} title={messagesLocked ? messagesLockReason : undefined} onClick={() => onSync(campaign)}>
-              {busyAction === `sync:${campaign.id}` ? "확인 중…" : syncAmbiguous ? "같은 요청 다시 확인" : "발송 결과 확인"}
+              {busyAction === `sync:${campaign.id}` ? "확인 중…" : syncAmbiguous ? "같은 요청 다시 확인" : "결과 새로고침"}
             </ProductButton>
           ) : null}
           {canCancel ? (
@@ -190,6 +203,7 @@ export default function CampaignDetailDrawer({
           <StatusPill tone={resultMatchUnconfirmed ? "wait" : statusTone(campaign.status)}>
             {campaign.submissionUnconfirmed ? "공급사 접수 미확인" : resultMatchUnconfirmed ? "수신자 결과 확인 필요" : campaign.status === "SENT" && campaign.providerKind !== "solapi" ? "발송 기록 · 전달 근거 미확인" : messageStatusLabel(campaign.status)}
           </StatusPill>
+          {!campaign.submissionUnconfirmed && !resultMatchUnconfirmed ? campaignStatusView(campaign.status).sub ? <span className={styles.campaignHint}>{campaignStatusView(campaign.status).sub}</span> : null : null}
           {overdue ? <StatusPill tone="wait">{campaign.simulate ? "실행 시점 지남·수동 실행 필요" : "실행 시점 지남·상태 확인"}</StatusPill> : null}
         </p>
         <h3 className={styles.detailTitle}>{campaign.title}</h3>
@@ -246,12 +260,12 @@ export default function CampaignDetailDrawer({
         {["SENDING", "ACCEPTED", "SENT", "PARTIAL", "FAILED"].includes(campaign.status) && campaign.deliveries.length ? (
           <p className={styles.campaignHint}>
             {!campaign.genericTransport && campaign.acceptedCount !== null ? `공급사 접수 ${campaign.acceptedCount}명 · ` : ""}
-            {campaign.genericTransport ? `공급사 접수 ${campaign.deliveries.filter(delivery => delivery.status === "ACCEPTED").length}명 · 미접수 ${campaign.deliveries.filter(delivery => delivery.status === "FAILED").length}명 · 접수 미확인 ${campaign.deliveries.filter(delivery => delivery.status === "SENDING").length}명.` : `${campaign.providerKind === "solapi" ? "전달 확인" : "전달 근거 미확인"} ${campaign.deliveries.filter(delivery => delivery.status === "SENT").length}명 · 실패 ${campaign.deliveries.filter(delivery => delivery.status === "FAILED").length}명 · 확인 중 ${campaign.deliveries.filter(delivery => delivery.status !== "SENT" && delivery.status !== "FAILED").length}명.`}
+            {campaign.genericTransport ? `공급사 접수 ${campaign.deliveries.filter(delivery => delivery.status === "ACCEPTED").length}명 · 미접수 ${campaign.deliveries.filter(delivery => delivery.status === "FAILED").length}명 · 접수 미확인 ${campaign.deliveries.filter(delivery => delivery.status === "SENDING").length}명.` : `${campaign.providerKind === "solapi" ? "도착 완료" : "전달 근거 미확인"} ${campaign.deliveries.filter(delivery => delivery.status === "SENT").length}명 · 실패 ${campaign.deliveries.filter(delivery => delivery.status === "FAILED").length}명 · 도착 확인 중 ${campaign.deliveries.filter(delivery => delivery.status !== "SENT" && delivery.status !== "FAILED").length}명.`}
             {campaign.genericTransport ? " 이 연결에서는 실제 단말 전달을 조회하지 않습니다." : ""}
             {campaign.submissionUnconfirmed
-              ? campaign.genericTransport ? " 공급사 접수 여부는 직접 확인해야 합니다. 중복 발송하지 마세요." : " 공급사 응답을 확인하지 못했습니다. 발송 결과 확인은 접수 내역만 다시 조회합니다."
+              ? campaign.genericTransport ? " 공급사 접수 여부는 직접 확인해야 합니다. 중복 발송하지 마세요." : " 공급사 응답을 확인하지 못했습니다. 결과 새로고침은 접수 내역만 다시 조회합니다."
               : resultMatchUnconfirmed ? " 공급사 내역과 명단의 연락처를 확인하세요."
-              : campaign.status === "SENDING" ? " 공급사 접수는 최종 전달과 다릅니다. 발송 결과 확인으로 다시 조회하세요." : null}
+              : campaign.status === "SENDING" ? " 발송은 완료됐고 통신사 도착 확인이 남았습니다. 결과 새로고침으로 다시 조회하세요." : null}
           </p>
         ) : null}
         {campaign.status === "NEEDS_CONNECTION" && !invalidSchedule ? (
@@ -278,7 +292,8 @@ export default function CampaignDetailDrawer({
               {campaign.deliveries.map((delivery, index) => (
                 <li key={`${delivery.participantId}-${index}`}>
                   <span className={styles.deliveryName}>{delivery.name || "이름 미등록"}</span>
-                  <StatusPill tone={statusTone(delivery.status)}>{delivery.manualProviderReview ? `운영자 기록 · ${delivery.manualProviderReview === "ACCEPTED" ? "공급사 접수" : "공급사 미접수"}` : delivery.status === "SENT" && campaign.providerKind !== "solapi" ? "전달 근거 미확인" : delivery.resultMatchUnconfirmed ? "결과 연결 미확인" : deliveryStatusLabel(delivery.status)}</StatusPill>
+                  <StatusPill tone={statusTone(delivery.status)}>{delivery.manualProviderReview ? `운영자 기록 · ${delivery.manualProviderReview === "ACCEPTED" ? "공급사 접수" : "공급사 미접수"}` : delivery.status === "SENT" && campaign.providerKind !== "solapi" ? "전달 근거 미확인" : delivery.resultMatchUnconfirmed ? "결과 연결 미확인" : deliveryStatusLabel(delivery.status, delivery.error, delivery.statusCode)}</StatusPill>
+                  {!delivery.manualProviderReview && !delivery.resultMatchUnconfirmed && deliveryStatusView(delivery.status).sub ? <span className={styles.campaignHint}>{deliveryStatusView(delivery.status).sub}</span> : null}
                   {campaign.status === "SCHEDULED" && hasValidScheduledInstant(campaign.scheduled)
                     ? <time dateTime={campaign.scheduled}>예약 {formatDate(campaign.scheduled)}</time>
                     : <time dateTime={delivery.at || undefined}>{formatDate(delivery.at)}</time>}

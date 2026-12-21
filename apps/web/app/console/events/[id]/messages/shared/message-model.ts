@@ -30,7 +30,7 @@ type Participant = { id: string; name: string; company: string; group: string; p
 function recipientEligible(person: Participant): boolean {
   return person.status.toUpperCase() !== "CANCELLED" && person.ticketReview !== "cancelled";
 }
-type Delivery = { participantId: string; name: string; status: string; at: string; resultMatchUnconfirmed: boolean; genericProviderResult: string; manualProviderReview: string; snapshotPhone: string; reference: string | null };
+type Delivery = { participantId: string; name: string; status: string; at: string; resultMatchUnconfirmed: boolean; genericProviderResult: string; manualProviderReview: string; snapshotPhone: string; reference: string | null; error: string; statusCode: string };
 type Campaign = {
   id: string;
   title: string;
@@ -435,40 +435,61 @@ function parseRecipientChanges(value: unknown, count: number): ChangeDetails | n
 }
 
 
-function messageStatusLabel(status: string): string {
+// 상태 문구 SSOT: 캠페인 목록·상세 서랍·작성 후 안내·수신자별 표가 모두 여기서 읽는다.
+// 계약(INTEGRATIONS)은 접수≠도착을 구분하는 것이다. 사람 말로는 접수 = 「발송 완료」(보조 「도착 확인 중」),
+// 통신사 도착 확인 = 「도착 완료」, 실패 = 「실패 · 사유」, 확인 불가 = 「확인 필요」.
+type StatusView = { label: string; sub: string; tone: StatusPillTone };
+
+// 공급사(솔라피) 실패 코드·사유를 운영자가 읽는 말로 바꾼다. 모르는 코드는 공급사 사유를 그대로 보여 준다.
+function failureReasonLabel(statusCode: string, providerReason: string): string {
+  if (statusCode === "3113") return "번호도용문자차단서비스";
+  if (statusCode === "1061" || /발신\s*번호/.test(providerReason)) return "발신번호 미등록";
+  const reason = providerReason.trim();
+  if (reason) return reason;
+  return statusCode ? `공급사 코드 ${statusCode}` : "사유 미확인";
+}
+
+function campaignStatusView(status: string): StatusView {
   switch (status) {
-    case "NEEDS_CONNECTION": return "연결 필요";
-    case "SIMULATED": return "모의 발송 · 전달 없음";
-    case "SCHEDULED": return "예약";
-    case "SENDING": return "발송 중";
-    case "ACCEPTED": return "공급사 접수 · 전달 미확인";
-    case "SENT": return "전달 확인";
-    case "PARTIAL": return "일부 실패";
-    case "FAILED": return "발송 실패";
-    case "CANCELLED": return "취소";
-    default: return "상태 확인 필요";
+    case "NEEDS_CONNECTION": return { label: "연결 필요", sub: "", tone: "wait" };
+    case "SIMULATED": return { label: "모의 발송 · 전달 없음", sub: "", tone: "wait" };
+    case "SCHEDULED": return { label: "예약", sub: "", tone: "neutral" };
+    case "SENDING":
+    case "ACCEPTED": return { label: "발송 완료", sub: "도착 확인 중", tone: "ok" };
+    case "SENT": return { label: "도착 완료", sub: "", tone: "ok" };
+    case "PARTIAL": return { label: "일부 실패", sub: "", tone: "danger" };
+    case "FAILED": return { label: "실패", sub: "", tone: "danger" };
+    case "CANCELLED": return { label: "취소", sub: "", tone: "neutral" };
+    default: return { label: "확인 필요", sub: "", tone: "neutral" };
   }
 }
 
-function deliveryStatusLabel(status: string): string {
+function deliveryStatusView(status: string, error = "", statusCode = ""): StatusView {
   switch (status) {
-    case "UNCONNECTED": return "공급자 미연동";
-    case "SIMULATED": return "모의 발송 · 전달 없음";
-    case "WAITING": return "예약 대기";
-    case "SENDING": return "접수·전달 상태 확인 중";
-    case "ACCEPTED": return "공급사 접수 · 전달 미확인";
-    case "SENT": return "전달 확인";
-    case "FAILED": return "실패";
-    case "CANCELLED": return "취소";
-    default: return "상태 확인 필요";
+    case "UNCONNECTED": return { label: "공급자 미연동", sub: "", tone: "wait" };
+    case "SIMULATED": return { label: "모의 발송 · 전달 없음", sub: "", tone: "wait" };
+    case "WAITING": return { label: "예약 대기", sub: "", tone: "neutral" };
+    case "SENDING":
+    case "ACCEPTED": return { label: "발송 완료", sub: "도착 확인 중", tone: "ok" };
+    case "SENT": return { label: "도착 완료", sub: "", tone: "ok" };
+    case "FAILED": return { label: `실패 · ${failureReasonLabel(statusCode, error)}`, sub: "", tone: "danger" };
+    case "CANCELLED": return { label: "취소", sub: "", tone: "neutral" };
+    default: return { label: "확인 필요", sub: "", tone: "neutral" };
   }
+}
+
+function messageStatusLabel(status: string): string {
+  const view = campaignStatusView(status);
+  return view.label;
+}
+
+function deliveryStatusLabel(status: string, error = "", statusCode = ""): string {
+  return deliveryStatusView(status, error, statusCode).label;
 }
 
 function statusTone(status: string): StatusPillTone {
-  if (status === "SENT") return "ok";
-  if (["FAILED", "PARTIAL"].includes(status)) return "danger";
-  if (["NEEDS_CONNECTION", "UNCONNECTED", "SIMULATED", "ACCEPTED"].includes(status)) return "wait";
-  return "neutral";
+  const campaignTone = campaignStatusView(status).tone;
+  return campaignTone === "neutral" ? deliveryStatusView(status).tone : campaignTone;
 }
 
 function hasExplicitTimeZone(value: string): boolean {
@@ -618,6 +639,8 @@ function parseDelivery(value: unknown): Delivery | null {
     manualProviderReview: text(asRecord(item.manualProviderReview)?.outcome),
     snapshotPhone: /^\d{3}-\*{4}-\d{4}$/.test(phone) ? phone : "",
     reference: typeof lookup?.reference === "string" ? lookup.reference : null,
+    error: text(item.error),
+    statusCode: text(item.statusCode),
   };
 }
 
@@ -744,5 +767,5 @@ function readComposeEntryParams(search: string): { kind: "copy" | "edit" | "temp
   return null;
 }
 
-export { MMS_IMAGE_MAX_BYTES, ALIMTALK_CARD_LIMIT, recipientEligible, recipientVersionsMatch, EMPTY_TEMPLATE, EMPTY_CAMPAIGN, previewMessageExample, PURPOSE_TEMPLATES, EVENT_OFFSET_CHOICES, koreaToday, FIELD_LABELS, ATTENTION_STATUSES, isOverdue, needsAttention, RECIPIENT_STATUS_OPTIONS, asRecord, text, IMMEDIATE_SEND_NEEDS_CONNECTION, ALIMTALK_FALLBACK_NOTICE, ALIMTALK_NO_FALLBACK_NOTICE, campaignCharsetIssue, MESSAGE_CHANNEL_CHOICES, TEMPLATE_CHANNEL_CHOICES, textFamilyChannel, familyLabel, authoringTypeLabel, channelLabel, scheduleModeNotice, scheduleServerStatus, scheduleCheckedAt, scheduleStatusWithTime, participantStatusLabel, maskPhone, parseRecipientChanges, messageStatusLabel, deliveryStatusLabel, statusTone, hasExplicitTimeZone, scheduledInstant, formatHumanInstant, formatDate, formatScheduledInput, formatWhenShort, formatSavedSchedule, serverError, parseAutoNotify, parseTemplate, parseParticipant, parseDelivery, parseCampaign, TEMPLATE_VARIABLE_NAMES, canReloadCampaign, canReloadReservationEdit, readComposeEntryParams };
-export type { Template, Participant, Delivery, Campaign, ReadyState, RecipientChange, ChangeDetails, MessageSchedule, WorkspaceState, TemplateDraft, TemplateAttempt, CampaignDraft, CommandResult, ServerError, CampaignFieldError, SendPending, ProviderCheckAttempt, AudiencePreset, EventOffset, PurposeTemplate };
+export { MMS_IMAGE_MAX_BYTES, ALIMTALK_CARD_LIMIT, recipientEligible, recipientVersionsMatch, EMPTY_TEMPLATE, EMPTY_CAMPAIGN, previewMessageExample, PURPOSE_TEMPLATES, EVENT_OFFSET_CHOICES, koreaToday, FIELD_LABELS, ATTENTION_STATUSES, isOverdue, needsAttention, RECIPIENT_STATUS_OPTIONS, asRecord, text, IMMEDIATE_SEND_NEEDS_CONNECTION, ALIMTALK_FALLBACK_NOTICE, ALIMTALK_NO_FALLBACK_NOTICE, campaignCharsetIssue, MESSAGE_CHANNEL_CHOICES, TEMPLATE_CHANNEL_CHOICES, textFamilyChannel, familyLabel, authoringTypeLabel, channelLabel, scheduleModeNotice, scheduleServerStatus, scheduleCheckedAt, scheduleStatusWithTime, participantStatusLabel, maskPhone, parseRecipientChanges, messageStatusLabel, deliveryStatusLabel, campaignStatusView, deliveryStatusView, failureReasonLabel, statusTone, hasExplicitTimeZone, scheduledInstant, formatHumanInstant, formatDate, formatScheduledInput, formatWhenShort, formatSavedSchedule, serverError, parseAutoNotify, parseTemplate, parseParticipant, parseDelivery, parseCampaign, TEMPLATE_VARIABLE_NAMES, canReloadCampaign, canReloadReservationEdit, readComposeEntryParams };
+export type { StatusView, Template, Participant, Delivery, Campaign, ReadyState, RecipientChange, ChangeDetails, MessageSchedule, WorkspaceState, TemplateDraft, TemplateAttempt, CampaignDraft, CommandResult, ServerError, CampaignFieldError, SendPending, ProviderCheckAttempt, AudiencePreset, EventOffset, PurposeTemplate };

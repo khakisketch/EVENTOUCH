@@ -49,7 +49,7 @@ test('drawer mounts ConsoleDialog presentation=drawer and owns execute/retry/can
   assert.match(DRAWER, /presentation="drawer"/u);
   assert.match(DRAWER, /발송 실행/u);
   assert.match(DRAWER, /재시도/u);
-  assert.match(DRAWER, /발송 결과 확인/u);
+  assert.match(DRAWER, /결과 새로고침/u);
   assert.match(DRAWER, /예약 취소|발송 취소/u);
   assert.match(DRAWER, /내용·대상 불러오기|이 내용으로 새로 작성|예약 수정/u);
   assert.match(DRAWER, /RecipientChangeReview/u);
