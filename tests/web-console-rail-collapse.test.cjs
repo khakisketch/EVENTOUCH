@@ -57,7 +57,7 @@ test('every visible rail page has an icon and the collapsed rail renders the sam
   const icons = fs.readFileSync(path.join(root, 'console', 'menu-icons.tsx'), 'utf8');
   assert.equal(menu.EVENT_RAIL_PAGE_IDS[menu.EVENT_RAIL_PAGE_IDS.length - 3], 'attendeePage', '행사 페이지 closes 행사 설정, ahead of the 리포트 rows');
   assert.doesNotMatch(nav, /EVENT_PINNED_PAGE_IDS/u, 'no pinned row any more');
-  assert.equal(menu.EVENT_RAIL_PAGE_IDS.length, 25);
+  assert.equal(menu.EVENT_RAIL_PAGE_IDS.length, 26); // 2026-12-21 owner: 라이브 진행 화면 추가 (25 → 26 rows)
   for (const id of menu.EVENT_RAIL_PAGE_IDS) assert.match(icons, new RegExp(`\\b${id}:`, 'u'), `rail page ${id} needs an icon`);
   assert.match(shell, /\{RailIcon \? <RailIcon \/> : null\}<span className="console-nav-label">\{railLabel\(pageId\)\}<\/span>\{renderPageBadges\(pageId\)\}/u, 'icon, name and badge live in the one existing link');
   assert.equal((shell.match(/desktop-side-nav/gu) ?? []).length, 1, 'no second desktop link set for the collapsed rail');

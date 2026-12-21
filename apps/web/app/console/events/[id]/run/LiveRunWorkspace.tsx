@@ -196,7 +196,7 @@ export default function LiveRunWorkspace({ eventId }: { eventId: string }) {
   if (state.kind === "loading") {
     return (
       <ConsolePage pageId="liveRun" eventId={eventId}>
-        <ConsoleStatePanel kind="loading" shape="cards" message="라이브 진행을 불러오고 있습니다." />
+        <ConsoleStatePanel kind="loading" shape="split" message="라이브 진행을 불러오고 있습니다." />
       </ConsolePage>
     );
   }
