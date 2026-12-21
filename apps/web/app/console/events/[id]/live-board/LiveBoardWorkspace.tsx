@@ -23,12 +23,15 @@ import LaunchDialog, { type DrawRunSlot, type ScreenChoice } from "./LaunchDialo
 import { HdmiPanel, UrlPanel } from "./ScreenConnection";
 import { useBoardData } from "./use-board-data";
 import { useRunCommand } from "./use-run-command";
+import DrawRunControls from "../draws/DrawRunControls";
 import styles from "./live-board.module.css";
 
 const POLL_MS = 5000;
 const FAILED = "라이브 이벤트 현황을 불러오지 못했습니다.";
 
-export default function LiveBoardWorkspace({ eventId, drawRunSlot }: { eventId: string; drawRunSlot?: DrawRunSlot }) {
+export default function LiveBoardWorkspace({ eventId, drawRunSlot: drawRunSlotProp }: { eventId: string; drawRunSlot?: DrawRunSlot }) {
+  // 경품 추첨 카드의 조작은 「돌리기 → 멈추기」(draws/DrawRunControls, 당첨은 서버가 확정).
+  const drawRunSlot: DrawRunSlot = drawRunSlotProp ?? ((slot) => <DrawRunControls eventId={eventId} programId={slot.programId} onDone={slot.onDone} />);
   const { state, reload } = useBoardData(eventId, FAILED, POLL_MS);
   const screensRead = useScreensView(eventId, true, true);
   const send = useRunCommand(eventId);
