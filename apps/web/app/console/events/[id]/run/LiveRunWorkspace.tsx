@@ -25,7 +25,7 @@ import { useScreensView } from "../programs/use-screens";
 import { useAdvanceKeys } from "../programs/use-advance-keys";
 import { ConnectionDialog, CONNECTION_LABEL, HdmiPanel, UrlPanel, useConnectionMode } from "./LiveRunConnection";
 import {
-  currentKey, finishPatch, friendlyRunError, itemState, movedOrder, orderedItems, parseRunSource, planNext,
+  finishPatch, friendlyRunError, itemState, movedOrder, orderedItems, parseRunSource, planNext,
   type RunSource, type RunState,
 } from "./live-run-model";
 import { useRunCommand, type RunOutcome } from "./use-run-command";
@@ -322,7 +322,7 @@ export default function LiveRunWorkspace({ eventId }: { eventId: string }) {
               </ol>
               <p className={styles.muted}>새로 만든 항목은 맨 아래에 붙습니다.</p>
             </section>
-
+            {connection}
           </div>
         )}
       </div>
