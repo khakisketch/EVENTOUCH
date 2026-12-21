@@ -39,3 +39,14 @@
 /* Tall (9:16, 3:4) and short-wide (16:9) screens: the counts and rows wrap instead of overflowing. */
 @media (orientation: portrait) { :global(.kiosk-mode) .panel { padding: var(--s5); } }
 @media (max-width: 360px) { .counts { grid-template-columns: 1fr; } }
+
+/* 콘솔 접수 화면의 「최근 출입」(2026-12-21, codex 02): 방금 처리한 한 건은 초록 띠, 아래는 결과 칩이 붙은 목록. */
+.headTools { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--s1); }
+.latest { display: flex; align-items: center; gap: var(--s3); padding: var(--s3) var(--s4); border-radius: var(--r-card); background: var(--success-soft); color: var(--success); }
+.latest > svg { flex: none; width: 22px; height: 22px; }
+.latestCopy { display: grid; flex: 1 1 8rem; min-width: 0; gap: 2px; }
+.latestCopy strong { overflow-wrap: anywhere; font-weight: var(--fw-heavy); }
+.latestCopy small { color: var(--ink); font-size: var(--text-sm); }
+.latestMore { display: inline-flex; align-items: center; gap: var(--s1); min-height: 44px; padding: 0 var(--s2); border: 0; background: transparent; color: var(--ink); font: inherit; font-weight: var(--fw-strong); cursor: pointer; white-space: nowrap; }
+.latestMore:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.latest[data-recent-latest="OUT"] { background: var(--info-soft); color: var(--info); }

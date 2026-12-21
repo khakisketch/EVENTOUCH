@@ -1592,3 +1592,37 @@
 .overlay[data-band] .deskInfo dt::after { content: ":"; }
 .overlay[data-band] .deskInfo dd { font-size: var(--text-sm); }
 .overlay[data-band] .deskInfoNote { grid-column: 1 / -1; margin: var(--s1) 0 0; }
+
+/* 2026-12-21 (A, codex 02): 위 가로 띠 4칸, 어두운 스캔 칸, 항상 보이는 이름 검색, 오른쪽 넓은 「최근 출입」. */
+.consoleStrip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding: var(--s4); border: 1px solid var(--line); border-radius: var(--r-card); background: var(--paper); }
+.consoleStrip > p { display: flex; align-items: center; gap: var(--s3); margin: 0; padding-inline: var(--s3); min-width: 0; }
+.consoleStrip > p + p { border-left: 1px solid var(--line); }
+.stripIcon { display: inline-grid; flex: none; place-items: center; width: 44px; height: 44px; border-radius: var(--r-ctl); background: var(--surface-muted); color: var(--ink); }
+.stripIcon svg { width: 22px; height: 22px; }
+.consoleStrip [data-tone="inside"] .stripIcon { background: var(--info-soft); color: var(--info); }
+.consoleStrip [data-tone="in"] .stripIcon { background: var(--success-soft); color: var(--success); }
+.consoleStrip [data-tone="wait"] .stripIcon { background: var(--brand-tint); color: var(--brand-text); }
+.stripText { display: grid; min-width: 0; gap: 2px; }
+.stripText small { color: var(--muted); font-size: var(--text-sm); }
+.stripText strong { font-size: var(--h1); font-weight: var(--fw-heavy); font-variant-numeric: tabular-nums; line-height: 1.1; }
+.stripText em { margin-left: 2px; color: var(--muted); font-size: var(--text-sm); font-style: normal; font-weight: var(--fw-strong); }
+.consoleDesk .consoleCount { display: none; }
+.consoleDesk .fieldStage { border: 0; background: #252b36; color: #fff; }
+.consoleDesk .idleText, .consoleDesk .modeHint, .consoleDesk .modeTitle { color: #fff; }
+.consoleFind { display: grid; gap: var(--s2); min-width: 0; }
+.consoleFindHead { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); }
+.consoleFindHead h2 { margin: 0; font-size: var(--text-md); font-weight: var(--fw-heavy); }
+.consoleSearch { display: flex; align-items: center; gap: var(--s2); min-height: 52px; padding: 0 var(--s3); border: 1px solid var(--line-strong); border-radius: var(--r-ctl); background: var(--paper); color: var(--muted); cursor: text; }
+.consoleSearch:focus-within { outline: 3px solid var(--focus); outline-offset: 1px; }
+.consoleSearch input { flex: 1; min-width: 0; min-height: 48px; border: 0; background: transparent; color: var(--ink); font: inherit; outline: none; }
+.consoleSearch svg { flex: none; width: 20px; height: 20px; }
+.consoleFindHint { margin: 0; color: var(--muted); font-size: var(--text-sm); word-break: keep-all; }
+@media (max-width: 768px) {
+  .consoleStrip { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s3) 0; }
+  .consoleStrip > p:nth-child(odd) { border-left: 0; }
+}
+@media (min-width: 1024px) {
+  .fieldApp.consoleDesk[data-wide="true"] { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); }
+  .consoleDesk[data-wide="true"] > .consoleFind { grid-column: 1; }
+  .consoleDesk[data-wide="true"] > .consoleSide { grid-row: span 2; padding: var(--s4); border: 1px solid var(--line); border-radius: var(--r-card); background: var(--paper); }
+}
