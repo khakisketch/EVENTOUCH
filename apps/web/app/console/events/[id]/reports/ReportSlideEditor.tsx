@@ -524,7 +524,7 @@ export default function ReportSlideEditor({
               <div className={styles.picker} role="group" aria-label="사진 고르기">
                 <p className={styles.panelTitle}>{picker.mode === "new" ? "넣을 사진" : "바꿀 사진"}</p>
                 <div className={styles.pickerActions}>
-                  <ProductButton type="button" variant="secondary" icon={<UploadIcon />} busy={uploading} disabled={uploading} onClick={() => fileInput.current?.click()}>사진 올리기</ProductButton>
+                  <ProductButton type="button" variant="ghost" icon={<UploadIcon />} busy={uploading} disabled={uploading} onClick={() => fileInput.current?.click()}>사진 올리기</ProductButton>
                   <ProductButton type="button" variant="ghost" onClick={() => setPicker(null)}>닫기</ProductButton>
                 </div>
                 {uploadError ? <p className={styles.error} role="alert">{uploadError}</p> : null}
@@ -590,7 +590,7 @@ export default function ReportSlideEditor({
                 {selected.kind === "image" ? (
                   <>
                     {!selected.asset ? (
-                      <ProductButton type="button" variant="secondary" onClick={() => { setUploadError(null); setPicker({ mode: "replace", id: selected.id }); }}>
+                      <ProductButton type="button" variant="ghost" onClick={() => { setUploadError(null); setPicker({ mode: "replace", id: selected.id }); }}>
                         {selected.imageRef ? "사진 교체" : "사진 넣기"}
                       </ProductButton>
                     ) : <p className={styles.help}>MAI Partners 기본 로고입니다.</p>}

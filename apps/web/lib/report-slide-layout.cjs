@@ -189,8 +189,8 @@ function overview(b, slide) {
   const top = 102;
   const bottom = b.H - 80;
   const rows = [
-    ['Title', 'infoTitle', 36], ['Date', 'infoDate', 36], ['Time', 'infoTime', 36],
-    ['Venue', 'infoVenue', 36], ['Participant', 'infoParticipant', 36], ['Program', 'infoProgram', 104],
+    ['Title', 'infoTitle', 38], ['Date', 'infoDate', 38], ['Time', 'infoTime', 38],
+    ['Venue', 'infoVenue', 38], ['Participant', 'infoParticipant', 38], ['Program', 'infoProgram', 104],
   ];
   const tableH = rows.reduce((sum, row) => sum + row[2], 0);
   const tableW = 668;
@@ -198,8 +198,8 @@ function overview(b, slide) {
   b.text([MARGIN, top, 1152, bottom - top - tableH - 20], textOf(slide, 'bullets'), { size: 18 });
   let y = bottom - tableH;
   for (const [label, key, h] of rows) {
-    b.text([x, y, 130, h], label, { weight: 800, color: PAPER, fill: ORANGE, valign: 'middle', pad: 10 });
-    b.text([x + 130, y, tableW - 130, h], textOf(slide, key), { valign: h > 40 ? 'top' : 'middle', pad: 10, line: LINE_SOFT, lineWidth: 1 });
+    b.text([x, y, 130, h], label, { weight: 800, color: PAPER, fill: ORANGE, valign: 'middle', pad: 6 });
+    b.text([x + 130, y, tableW - 130, h], textOf(slide, key), { valign: h > 40 ? 'top' : 'middle', pad: 6, line: LINE_SOFT, lineWidth: 1 });
     y += h;
   }
 }
@@ -219,8 +219,8 @@ function prepSetup(b, def, slide, top) {
   b.text([MARGIN + split, tableTop, half - split, 28], header[1], { weight: 800, color: PAPER, fill: ORANGE, align: 'center', valign: 'middle' });
   rows.forEach((row, r) => {
     const y = tableTop + 28 + r * rowH;
-    b.text([MARGIN, y, split, rowH], row[0] || '', { size: 14, pad: 6, valign: 'middle', line: LINE_SOFT, lineWidth: 1 });
-    b.text([MARGIN + split, y, half - split, rowH], row[1] || '', { size: 14, pad: 6, valign: 'middle', line: LINE_SOFT, lineWidth: 1 });
+    b.text([MARGIN, y, split, rowH], row[0] || '', { size: 14, pad: 4, valign: 'middle', line: LINE_SOFT, lineWidth: 1 });
+    b.text([MARGIN + split, y, half - split, rowH], row[1] || '', { size: 14, pad: 4, valign: 'middle', line: LINE_SOFT, lineWidth: 1 });
   });
   labelledBox(b, [MARGIN + half + 36, top, half, textH], '주요사항', textOf(slide, 'notes'), 'orange');
   imageArea(b, def, slide, [MARGIN, top + textH + 16, 1152, bottom - (top + textH + 16)], { wide: true });
@@ -288,7 +288,7 @@ function review(b, def, slide, slides) {
   targets.forEach((target, r) => {
     const y = y0 + 28 + r * rowH;
     const row = (slide.reviewRows && slide.reviewRows[target.id]) || ['', ''];
-    const cell = { size: 14, pad: 6, valign: 'middle', line: LINE_SOFT, lineWidth: 1 };
+    const cell = { size: 14, pad: 4, valign: 'middle', line: LINE_SOFT, lineWidth: 1 };
     b.text([MARGIN, y, first, rowH], target.label, { ...cell, weight: 700, fill: TINT });
     b.text([MARGIN + first, y, rest, rowH], row[0] || '', cell);
     b.text([MARGIN + first + rest, y, rest, rowH], row[1] || '', cell);

@@ -90,7 +90,8 @@ function useOverflow(active: boolean, deps: unknown[]) {
     if (!box || !text) return;
     const computed = getComputedStyle(box);
     const room = box.clientHeight - parseFloat(computed.paddingTop) - parseFloat(computed.paddingBottom);
-    setOver(text.scrollHeight > room + 1);
+    // The line's own leading (about 0.45 of the font size) may be clipped without hiding any glyph.
+    setOver(text.scrollHeight > room + parseFloat(computed.fontSize) * 0.45);
     // deps stand for the text and the box geometry.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active, ...deps]);
@@ -104,7 +105,7 @@ function ElementView({ element, pageNumber, mode, imageUrls, failedImages, inter
   const edit = mode === "edit" && Boolean(interaction);
   const selected = edit && interaction?.selectedId === element.id;
   const text = element.kind === "text" ? (element.text ?? "").split("{{page}}").join(String(pageNumber)) : "";
-  const { outer, inner, over } = useOverflow(edit && element.kind === "text", [text, element.w, element.h, element.style?.size, element.style?.pad]);
+  const { outer, inner, over } = useOverflow(edit && element.kind === "text" && text.length > 0, [text, element.w, element.h, element.style?.size, element.style?.pad]);
   const ref = element.kind === "image" && !element.asset ? element.imageRef : null;
   const url = element.asset ? ASSET_URLS[element.asset] : ref ? imageUrls[ref.fileId] : undefined;
   const failed = ref ? failedImages?.[ref.fileId] : false;
