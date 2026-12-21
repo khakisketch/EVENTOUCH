@@ -58,6 +58,7 @@ import QuizLivePanel, { parseQuizConfig, parseQuizLive, parseQuizSets, type Quiz
 import { gradeQuizAnswer, quizAnswerList } from "../../../../../lib/quiz-answer";
 import { type GradePayload, type GradeResult } from "./QuizGrading";
 import { rankRows } from "../../../../../lib/poll-ranking";
+import QuizBulkDialog, { type QuizBulkPayload, type QuizBulkResult } from "./QuizBulkDialog";
 import QuizRanking, { parseQuizRanking, type QuizRankingData } from "./QuizRanking";
 import { useEventCloseHandoff } from "../../../use-event-close-handoff";
 import { readCloseSnapshot, type CloseSnapshot } from "../../../console-event-close";
@@ -138,7 +139,14 @@ function questionBaseline(question: Question): QuestionBaseline {
   return { text: question.text, answer: question.answer, approved: question.approved };
 }
 type ModuleSaveAttempt = { eventId: string; payload: Record<string, unknown>; commandId: string; wasCreate: boolean; after?: CreateFollowUp };
-/** 만들기 창의 주 버튼이 저장 뒤에 이어서 하는 일: 라이브 진행 화면으로(투표·퀴즈) 또는 바로 시작(그 밖의 종류). */
+/** 삭제 확인 팝업의 첫 문장: 띄운 것·진행 중인 것은 지우면 화면에서 내려지고 진행이 끝난다고 먼저 말한다(owner 2026-12-22). */
+export function removeLiveLead(onScreen: boolean, running: boolean): string {
+  if (onScreen) return "지금 대형 화면에 떠 있습니다. 삭제하면 화면에서 내려지고 진행이 끝납니다. ";
+  if (running) return "지금 진행 중입니다. 삭제하면 진행이 끝납니다. ";
+  return "";
+}
+
+/** 만들기 창의 주 버튼이 저장 뒤에 이어서 하는 일: 라이브 이벤트 현황의 실행 팝업으로(투표·퀴즈 등) 또는 바로 시작(그 밖의 종류). */
 type CreateFollowUp = "live" | "start";
 type ProgramOperationAttempt = { eventId: string; command: string; payload: Record<string, unknown>; commandId: string };
 // A direct quiz/poll start puts the program on the venue screen in the same
@@ -151,7 +159,7 @@ type DirectStartPending = { id: string; status: "DRAFT" | "OPEN" | "CLOSED" } & 
   | { screen: true; previousLabel: string; expectedDisplay: ReturnType<typeof reviewedDisplaySnapshot> }
 );
 const PROGRAM_OPERATION_LABELS: Record<string, string> = {
-  "module.status": "콘텐츠 상태 변경", "module.reveal": "퀴즈 정답 공개", "draw.run": "간단 추첨",
+  "quiz.bulk.save": "퀴즈 여러 문제 만들기", "module.status": "콘텐츠 상태 변경", "module.reveal": "퀴즈 정답 공개", "draw.run": "간단 추첨",
   "draw.publish": "럭키드로우 결과 공개", "photo.moderate": "참여 사진 검토", "post.moderate": "게시글 검토",
   "display.set": "대형 화면 출력 변경",
 };
@@ -502,6 +510,7 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
   const [busy, setBusy] = useState<string | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [templateOpen, setTemplateOpen] = useState(false);
+  const [quizBulkOpen, setQuizBulkOpen] = useState(false);
   const [draft, setDraft] = useState<ModuleDraft>(EMPTY_DRAFT);
   const [dialogFailure, setDialogFailure] = useState<Failure | null>(null);
   const [dialogBusy, setDialogBusy] = useState(false);
@@ -1208,7 +1217,7 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
   }, [eventId, dialogDirty, answerDirty, pendingRetry, busy]);
 
   // Rows must not move under an open question, a draft or an unfinished write.
-  liveHoldRef.current = busy !== null || dialogOpen || templateOpen || statusPending !== null || revealPendingId !== null
+  liveHoldRef.current = busy !== null || dialogOpen || quizBulkOpen || templateOpen || statusPending !== null || revealPendingId !== null
     || screenPending !== null || drawPending !== null || publishPending !== null || photoPending !== null || postPending !== null
     || dialogDirty || answerDirty || rejectDirty || pendingRetry || questionConflict !== null
     || pendingOperation !== null || otherOperationReceipt || refreshingOperation;
@@ -1451,6 +1460,8 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
     if (writeLocked || moduleSaveRetryRef.current || otherModuleReceipt) return;
     dialogUnresolvedRef.current = false;
     setTemplateOpen(false);
+    // 퀴즈는 문제를 한 번에 여러 개 만드는 큰 창으로 연다. 고치기는 아래 한 문제 창 그대로.
+    if (type === "quiz") { setQuizBulkOpen(true); return; }
     setDraft(createDraft(type));
     setDialogFailure(null);
     setDialogFieldError(null);
@@ -1470,10 +1481,32 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
     if (MODULE_TYPES.some((type) => type.id === wanted)) openCreateOfType(wanted);
   });
 
-  // 만들기 창의 주 버튼: 대형 화면을 쓸 수 있으면 투표·퀴즈(묶음 없을 때)·간단 추첨·Q&A·만족도는 라이브 진행으로, 그 밖(사진·게시판)은 만들고 바로 시작.
+  // 만들기 창의 주 버튼: 대형 화면을 쓸 수 있으면 투표·퀴즈(묶음 없을 때)·간단 추첨·Q&A·만족도는 라이브 이벤트 현황의 실행 팝업으로, 그 밖(사진·게시판)은 만들고 바로 시작.
   function createFollowUpFor(type: string): CreateFollowUp {
     if (state.kind === "ready" && state.canDisplay && state.screen.screenOn && (type === "poll" || type === "draw" || type === "qa" || type === "survey" || (type === "quiz" && !state.quizSets.length))) return "live";
     return "start";
+  }
+
+  // 퀴즈 여러 문제 한 번에 만들기: 명령 하나(quiz.bulk.save)가 전부 만들거나 하나도 만들지 않는다. 결과를 모르면 창을 닫고 「콘텐츠 처리 확인」에서 같은 요청을 확인한다.
+  async function saveQuizBulk(payload: QuizBulkPayload): Promise<QuizBulkResult> {
+    if (writeLocked || sendingRef.current) return { ok: false, message: "이전 작업을 마친 뒤 다시 시도하세요.", field: null };
+    try {
+      const receipt = await postCommand("quiz.bulk.save", payload as unknown as Record<string, unknown>);
+      const made = Array.isArray(receipt.modules) ? receipt.modules.length : payload.questions.length;
+      const set = asRecord(receipt.quizSet);
+      setQuizBulkOpen(false);
+      setFailure(null);
+      setNotice(set && typeof set.title === "string"
+        ? `퀴즈 ${made}문제를 만들고 ‘${set.title}’ 묶음으로 묶었습니다. 라이브 이벤트에서 이 순서로 진행합니다.`
+        : `퀴즈 ${made}문제를 만들었습니다. 목록 맨 아래에서 확인하세요.`);
+      await load(true);
+      setModuleLimit(Number.MAX_SAFE_INTEGER);
+      setProgramQuery(""); setProgramStatusFilter("");
+      return { ok: true };
+    } catch (error) {
+      if (pendingOperationRef.current?.command === "quiz.bulk.save") { setQuizBulkOpen(false); return { ok: true }; }
+      return { ok: false, message: error instanceof Error ? error.message : "저장하지 못했습니다.", field: error instanceof CommandFailure ? error.field : null };
+    }
   }
 
   function openEdit(module: Module) {
@@ -1556,9 +1589,9 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
       const created = asRecord(receipt.module);
       const createdId = created && typeof created.id === "string" ? created.id : "";
       if (wasCreate && request.after === "live" && createdId && state.kind === "ready") {
-        // 라이브 진행 화면이 이 항목을 「다음」 차례로 잡는다(닫혀 있으면 「다음」이 먼저 연다).
+        // 라이브 이벤트 현황이 이 카드의 「어느 화면에 띄울까요?」 팝업을 바로 연다(닫혀 있으면 「실행」이 먼저 연다).
         const item = payload.type === "quiz" ? "quizAll" : payload.type === "draw" ? `pick:${createdId}` : payload.type === "poll" ? `poll:${createdId}` : `${String(payload.type)}:${createdId}`;
-        router.push(closeHref(`/console/events/${encodeURIComponent(eventId)}/run?item=${encodeURIComponent(item)}`));
+        router.push(closeHref(`/console/events/${encodeURIComponent(eventId)}/live-board?item=${encodeURIComponent(item)}`));
         return;
       }
       if (wasCreate && request.after === "start" && createdId) {
@@ -1798,8 +1831,8 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
     }
   }
 
-  // 라이브 이벤트 삭제: 지금 대형 화면에 띄운 것과 진행 중인 것은 지우지 않는다(서버도 같은 규칙으로 거절한다).
-  // 먼저 화면에서 내리고 마감하라고 말하고, 지울 수 있으면 잃는 것을 사람 말로 적은 확인 팝업을 연다.
+  // 라이브 이벤트 삭제(owner 2026-12-22): 대형 화면에 띄운 것·진행 중인 것도 지운다. 서버가 같은 명령에서 화면에서 내리고
+  // 진행을 끝내므로, 확인 팝업 첫 문장에 그 사실을 적고 잃는 것을 사람 말로 덧붙인다.
   function askRemove(key: string) {
     if (state.kind !== "ready" || busy !== null || writeLocked) return;
     setNotice(null); setFailure(null);
@@ -1807,8 +1840,6 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
     if (module) {
       const name = typeLabel(module.type);
       const shown = state.screen.display.type !== "idle" && state.screen.display.moduleId === module.id;
-      if (shown) { setFailure(`‘${module.title}’은(는) 지금 대형 화면에 띄워져 있습니다. 먼저 화면에서 내린 뒤 삭제하세요.`); return; }
-      if (module.status === "OPEN") { setFailure(`‘${module.title}’은(는) 진행 중입니다. 먼저 마감한 뒤 삭제하세요.`); return; }
       if (module.type === "draw" && state.drawEvents.events.some((event) => event.kind === "stage" && event.moduleId === module.id)) {
         setFailure(`‘${module.title}’은(는) 무대 럭키드로우에 연결된 추첨입니다. 그 럭키드로우를 삭제하세요.`); return;
       }
@@ -1817,16 +1848,15 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
       const entries = state.drawEntries.filter((entry) => entry.moduleId === module.id).length;
       const draws = Array.isArray((module as { drawHistory?: unknown[] }).drawHistory) ? ((module as { drawHistory?: unknown[] }).drawHistory ?? []).length : 0;
       const losses = [responses ? `응답 ${responses}개` : "", questions ? `질문 ${questions}개` : "", entries ? `응모 ${entries}명` : "", draws ? `추첨 기록 ${draws}건` : ""].filter(Boolean);
-      setRemovePending({ command: "module.remove", id: module.id, key, title: module.title, summary: `${name} ‘${module.title}’을(를) 삭제합니다. ${losses.length ? `${losses.join("·")}도 함께 지워집니다. ` : ""}라이브 진행 순서에서도 빠지고, 지운 뒤에는 되돌릴 수 없습니다.` });
+      setRemovePending({ command: "module.remove", id: module.id, key, title: module.title, summary: `${removeLiveLead(shown, module.status === "OPEN")}${name} ‘${module.title}’을(를) 삭제합니다. ${losses.length ? `${losses.join("·")}도 함께 지워집니다. ` : ""}지운 뒤에는 되돌릴 수 없습니다.` });
       return;
     }
     const event = state.drawEvents.events.find((item) => item.key === key && item.kind === "stage");
     if (!event) return;
     const programId = key.replace(/^stage:/u, "");
-    if (screenAirKind(state.screen, { kind: "stage", programId }) === "this") { setFailure(`‘${event.title}’은(는) 지금 대형 화면에 띄워져 있습니다. 먼저 화면에서 내린 뒤 삭제하세요.`); return; }
-    if (event.status === "OPEN") { setFailure(`‘${event.title}’은(는) 진행 중입니다. 럭키드로우 화면에서 운영을 종료한 뒤 삭제하세요.`); return; }
+    const shown = screenAirKind(state.screen, { kind: "stage", programId }) === "this";
     const rewards = event.rewardCount ?? 0;
-    setRemovePending({ command: "draw.program.delete", id: programId, key, title: event.title, summary: `럭키드로우 ‘${event.title}’을(를) 삭제합니다. ${event.count ? `당첨 기록 ${event.count}건도 함께 지워집니다. ` : ""}${rewards ? `이미 만든 경품 지급 ${rewards}건은 경품 지급 화면에 남습니다. ` : ""}라이브 진행 순서에서도 빠지고, 지운 뒤에는 되돌릴 수 없습니다.` });
+    setRemovePending({ command: "draw.program.delete", id: programId, key, title: event.title, summary: `${removeLiveLead(shown, event.status === "OPEN")}럭키드로우 ‘${event.title}’을(를) 삭제합니다. ${event.count ? `당첨 기록 ${event.count}건도 함께 지워집니다. ` : ""}${rewards ? `이미 만든 경품 지급 ${rewards}건은 경품 지급 화면에 남습니다. ` : ""}지운 뒤에는 되돌릴 수 없습니다.` });
   }
 
   async function confirmRemove() {
@@ -2906,6 +2936,15 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
           disabled={writeLocked || Boolean(moduleSaveRetry) || otherModuleReceipt}
           onPickModule={openCreateOfType}
           onClose={() => setTemplateOpen(false)}
+        />
+      ) : null}
+
+      {quizBulkOpen && state.kind === "ready" ? (
+        <QuizBulkDialog
+          locked={writeLocked || Boolean(moduleSaveRetry) || otherModuleReceipt}
+          setsFull={state.quizSets.length >= 20}
+          onSubmit={saveQuizBulk}
+          onClose={() => setQuizBulkOpen(false)}
         />
       ) : null}
 

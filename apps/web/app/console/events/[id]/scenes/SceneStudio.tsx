@@ -1,8 +1,8 @@
 "use client";
 
-// 라이브 진행의 전광판 장면 칸 (owner 2026-12-22): 장면 썸네일 줄과 「장면 편집」 버튼만 둔다.
+// 「전광판 장면」 탭의 장면 줄 (owner 2026-12-22): 장면 썸네일 줄과 「장면 편집」 버튼만 둔다.
 // 편집은 창 전체를 덮는 SceneDeck(위 바·왼쪽 장면 목록·편집기)에서 한다.
-// 여기서는 장면을 대형 화면에 띄우는 display.set 만 보낸다. 장면 저장·삭제·순서는 SceneDeck 이 scene.save · scene.delete · scene.reorder 로 보낸다.
+// canShow일 때만 장면을 대형 화면에 띄우는 display.set 을 보낸다(탭에서는 끄고, 띄우기는 라이브 이벤트 현황이 한다). 장면 저장·삭제·순서는 SceneDeck 이 scene.save · scene.delete · scene.reorder 로 보낸다.
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import ProductButton from "../../../../ui/ProductButton";
@@ -11,7 +11,7 @@ import SceneStage, { sceneImageUrls } from "../../../../screen/[slug]/scene-stag
 import ConsoleEmptyState from "../../../console-ui/ConsoleEmptyState";
 import StatusPill from "../../../console-ui/StatusPill";
 import SceneDeck from "./SceneDeck";
-import type { RunOutcome } from "./use-run-command";
+import type { RunOutcome } from "../live-board/use-run-command";
 import styles from "./scene-studio.module.css";
 
 export default function SceneStudio({ eventId, eventSlug, scenes, onAirId, logoFileId, venueName, canEdit, canShow, send, onChanged, onNotice }: {

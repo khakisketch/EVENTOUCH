@@ -10,6 +10,7 @@ const { quizRanking } = require('../quiz-score');
 
 const COMMANDS = new Set([
   'module.save',
+  'quiz.bulk.save',
   'module.status',
   'module.reveal',
   'module.delete',
@@ -255,6 +256,43 @@ function saveModule(ctx, input) {
     if (live && live.active === true && !live.setId) refreshQuizQueue(ctx, live);
   }
   return { status: old ? 200 : 201, body: { module } };
+}
+
+// 퀴즈 여러 문제를 한 번에 만든다(owner 2026-12-22): 문제마다 module.save 규칙을 그대로 쓰고, 하나라도 막히면 아무것도 만들지 않는다.
+// 요청 전체가 한 영수증·한 감사 줄·한 트랜잭션이다. 이름이 있으면 만든 순서대로 퀴즈 묶음 하나로 묶는다.
+const QUIZ_BULK_MAX = 30;
+
+function saveQuizBulk(ctx, input) {
+  featureEnabled(ctx, 'quiz');
+  const rows = Array.isArray(input.questions) ? input.questions : [];
+  if (!rows.length) throw ctx.fail(400, '만들 문제를 1개 이상 넣어 주세요', 'questions');
+  if (rows.length > QUIZ_BULK_MAX) throw ctx.fail(400, `한 번에 ${QUIZ_BULK_MAX}문제까지 만들 수 있습니다`, 'questions');
+  const wantsSet = input.setTitle !== undefined && input.setTitle !== null && String(input.setTitle).trim() !== '';
+  const modules = list(ctx.workspace.modules);
+  const beforeModules = modules.length;
+  const beforeSets = ctx.workspace.quizSets;
+  const created = [];
+  try {
+    rows.forEach((row, index) => {
+      if (!row || typeof row !== 'object' || Array.isArray(row)) throw ctx.fail(400, '문제 내용을 확인하세요', `questions.${index}`);
+      const { id: ignored, type: ignoredType, ...fields } = row;
+      try {
+        created.push(saveModule(ctx, { ...fields, type: 'quiz' }).body.module);
+      } catch (error) {
+        if (error && error.status) {
+          error.message = `${index + 1}번 문제: ${error.message}`;
+          error.field = error.field ? `questions.${index}.${error.field}` : `questions.${index}`;
+        }
+        throw error;
+      }
+    });
+    const quizSet = wantsSet ? saveQuizSet(ctx, { title: input.setTitle, moduleIds: created.map((item) => item.id) }).body.quizSet : null;
+    return { status: 201, body: { modules: created, ...(quizSet ? { quizSet } : {}) } };
+  } catch (error) {
+    ctx.workspace.modules.length = beforeModules;
+    ctx.workspace.quizSets = beforeSets;
+    throw error;
+  }
 }
 
 function updateModuleStatus(ctx, input) {
@@ -975,35 +1013,59 @@ function deleteModules(ctx, input) {
 }
 
 // ---- 라이브 이벤트 하나 삭제(owner 2026-12-22) ------------------------------------------
-// 모든 종류(투표·퀴즈·Q&A·만족도·간단 추첨·사진·게시판)를 하나씩 지운다. 지금 대형 화면(행사 화면·독립 스크린)에 띄운 것과
-// 진행 중(OPEN)인 것은 지우지 않는다: 먼저 화면에서 내리고 마감한 뒤 지운다. 함께 지우는 것은 그 프로그램의 응답·응모·질문과
+// 모든 종류(투표·퀴즈·Q&A·만족도·간단 추첨·사진·게시판)를 하나씩 지운다. 함께 지우는 것은 그 프로그램의 응답·응모·질문과
 // 추첨 기록이다. 이미 만든 경품 지급 기록과 확정한 보고서(스냅샷)는 그대로 남는다. 라이브 진행 순서에서도 뺀다.
+// 2026-12-22 owner(뒤집음): 대형 화면에 띄운 것·진행 중인 것도 지울 수 있다. 같은 명령(한 트랜잭션) 안에서 화면에서 내리고
+// (행사 대형 화면은 대기 화면, 이것을 고정한 독립 스크린은 환영 화면), 진행 중인 퀴즈는 끝낸 뒤 지운다.
 const MODULE_TYPE_NAMES = { poll: '투표', quiz: '퀴즈', qa: 'Q&A', draw: '추첨', survey: '만족도 평가', photo: '사진', board: '게시판' };
 
-function moduleOnScreen(workspace, id) {
-  const display = workspace.display && typeof workspace.display === 'object' ? workspace.display : {};
-  if (display.type && display.type !== 'idle' && display.moduleId === id) return true;
-  return list(workspace.screens).some((screen) => screen && typeof screen === 'object' && !screen.deletedAt && !screen.revokedAt &&
-    screen.content && screen.content.kind === 'program' && screen.content.display && screen.content.display.moduleId === id);
+// 삭제할 대상이 화면에 떠 있으면 같은 트랜잭션에서 내린다: 행사 대형 화면은 대기 화면(가림은 그대로), 그것을 고정한
+// 독립 스크린은 환영 화면으로 돌리고 개정 번호를 올린다(스크린 콘솔의 낡은 요청이 409로 멈추게).
+function lowerFromScreens(ctx, matches) {
+  let main = false;
+  const shown = ctx.workspace.display;
+  if (shown && typeof shown === 'object' && shown.type && shown.type !== 'idle' && matches(shown)) {
+    ctx.workspace.display = { ...idleDisplay(shown), noticeId: null, at: ctx.now };
+    main = true;
+  }
+  let screens = 0;
+  for (const screen of list(ctx.workspace.screens)) {
+    if (!screen || typeof screen !== 'object' || screen.deletedAt || screen.revokedAt) continue;
+    const content = screen.content;
+    if (!content || content.kind !== 'program' || !content.display || !matches(content.display)) continue;
+    screen.content = { kind: 'welcome' };
+    screen.contentAt = ctx.now;
+    screen.revision = (Number.isSafeInteger(screen.revision) ? screen.revision : 0) + 1;
+    screen.updatedAt = ctx.now;
+    screens += 1;
+  }
+  return { main, screens };
 }
 
 function removeModule(ctx, input) {
   const module = findModule(ctx, input.id);
   const id = module.id;
   const name = MODULE_TYPE_NAMES[module.type] || '프로그램';
-  if (moduleOnScreen(ctx.workspace, id)) {
-    throw ctx.fail(409, '지금 대형 화면에 띄워져 있습니다. 먼저 화면에서 내린 뒤 삭제하세요', 'id', 'MODULE_ON_SCREEN');
-  }
-  if (module.status === 'OPEN') {
-    throw ctx.fail(409, `진행 중인 ${name}입니다. 먼저 마감한 뒤 삭제하세요`, 'id', 'MODULE_OPEN');
-  }
-  const live = quizLive(ctx);
-  if (module.type === 'quiz' && live && live.active === true && list(live.moduleIds).includes(id)) {
-    throw ctx.fail(409, '진행 중인 퀴즈의 문항은 삭제할 수 없습니다', 'id', 'QUIZ_LIVE_ACTIVE');
-  }
   if (module.type === 'draw' && list(ctx.workspace.drawPrograms).some((program) => program && program.moduleId === id)) {
     throw ctx.fail(409, '무대 럭키드로우에 연결된 추첨입니다. 그 럭키드로우를 삭제하세요', 'id', 'MODULE_LINKED_PROGRAM');
   }
+  const wasOpen = module.status === 'OPEN';
+  // 진행 중인 퀴즈가 이 문항을 쓰면 퀴즈 진행을 끝낸다(quiz.live.end와 같은 정리: 열린 문항 마감, 퀴즈 스크린 되돌리기).
+  const live = quizLive(ctx);
+  let quizEnded = false;
+  if (module.type === 'quiz' && live && live.active === true && list(live.moduleIds).includes(id)) {
+    for (const quizId of list(live.moduleIds)) {
+      const quiz = list(ctx.workspace.modules).find((item) => item && item.id === quizId);
+      if (quiz && quiz.status === 'OPEN') quiz.status = 'CLOSED';
+    }
+    releaseQuizScreens(ctx, live);
+    live.active = false;
+    live.phase = 'END';
+    live.updatedAt = ctx.now;
+    live.revision = (Number.isSafeInteger(live.revision) ? live.revision : 0) + 1;
+    quizEnded = true;
+  }
+  const lowered = lowerFromScreens(ctx, (display) => display.moduleId === id);
   const mine = (row) => row && row.moduleId === id;
   const removed = {
     responses: list(ctx.workspace.responses).filter(mine).length,
@@ -1020,7 +1082,11 @@ function removeModule(ctx, input) {
       ? { ...set, moduleIds: set.moduleIds.filter((item) => item !== id) } : set));
   }
   liveRun.pruneLiveRun(ctx.workspace);
-  return { body: { removed: { id, type: module.type, ...removed } }, auditDetail: `${String(module.title || name)} 삭제` };
+  const ended = [lowered.main || lowered.screens ? '화면에서 내림' : '', wasOpen || quizEnded ? '진행 종료' : ''].filter(Boolean);
+  return {
+    body: { removed: { id, type: module.type, ...removed }, lowered: { ...lowered, quizEnded } },
+    auditDetail: `${String(module.title || name)} 삭제${ended.length ? ` (${ended.join('·')})` : ''}`,
+  };
 }
 
 function reorderModules(ctx, input) {
@@ -1298,6 +1364,7 @@ function endQuizLive(ctx, input) {
 async function apply(ctx) {
   switch (ctx.command) {
     case 'module.save': return saveModule(ctx, ctx.input);
+    case 'quiz.bulk.save': return saveQuizBulk(ctx, ctx.input);
     case 'module.status': return updateModuleStatus(ctx, ctx.input);
     case 'module.reveal': return revealQuiz(ctx, ctx.input);
     case 'module.delete': return deleteModules(ctx, ctx.input);
@@ -1332,4 +1399,4 @@ async function apply(ctx) {
   }
 }
 
-module.exports = { COMMANDS, apply, resolveDisplayTarget, normalizeDisplaySnapshot, sameDisplaySnapshot, guardExpectedDisplay, rejectForgedDisplayCombo };
+module.exports = { COMMANDS, apply, lowerFromScreens, resolveDisplayTarget, normalizeDisplaySnapshot, sameDisplaySnapshot, guardExpectedDisplay, rejectForgedDisplayCombo };

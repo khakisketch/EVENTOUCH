@@ -528,3 +528,8 @@
 .programAdvanced > summary::before { content: ""; inline-size: 8px; block-size: 8px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); transition: transform 0.15s; flex: none; }
 .programAdvanced[open] > summary::before { transform: rotate(45deg); }
 @media (prefers-reduced-motion: reduce) { .programAdvanced > summary::before { transition: none; } }
+
+/* 돌리기·멈추기 아래 접어 둔 예전 방식(화면 없이 바로 뽑기·바로 띄우기). */
+.otherWays { display: grid; gap: var(--s2); }
+.otherWays > summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; color: var(--muted); font-size: var(--text-sm); font-weight: var(--fw-strong); word-break: keep-all; }
+.otherWays[open] > .runRow { grid-template-columns: auto minmax(0, 1fr); }

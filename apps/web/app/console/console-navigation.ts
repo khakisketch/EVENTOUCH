@@ -26,7 +26,8 @@ export type ConsolePageId =
   | "messageCompose"
   | "operations"
   | "live"
-  | "liveRun"
+  | "liveBoard"
+  | "programsScene"
   | "programs"
   | "programsDraw"
   | "programsPoll"
@@ -39,6 +40,8 @@ export type ConsolePageId =
   | "boothsStaff"
   | "draws"
   | "drawsVote"
+  | "drawsRoulette"
+  | "drawsLucky"
   | "photos"
   | "content"
   | "contentProgram"
@@ -89,7 +92,8 @@ export const CONSOLE_PAGES: Record<ConsolePageId, ConsolePageMeta> = {
   messageCompose: { label: "작성", title: "문자·알림톡", description: "받는 사람과 내용을 검토한 뒤 발송합니다.", scope: "event", layout: "workspace" },
   operations: { label: "입장·퇴장", title: "참가자 입장·퇴장", description: "처리할 동작을 먼저 고르고, 참가자의 티켓 QR을 스캔하세요.", scope: "event", layout: "workspace" },
   live: { label: "현장 모드", title: "현장 모드", scope: "event", layout: "workspace" },
-  liveRun: { label: "라이브 진행", title: "라이브 진행", description: "행사장 화면 연결을 한 번 고르고, 「다음」 버튼 하나로 추첨·투표·퀴즈·Q&A·만족도·장면를 순서대로 진행합니다.", scope: "event", layout: "workspace" },
+  liveBoard: { label: "라이브 이벤트 현황", title: "라이브 이벤트 현황", description: "준비된 이벤트를 누르고 띄울 화면을 고르면 바로 실행됩니다. 만들기와 설정은 옆 탭에서 합니다.", scope: "event", layout: "workspace" },
+  programsScene: { label: "전광판 장면", title: "전광판 장면", description: "환영 인사·안내·쉬는 시간처럼 대형 화면에 띄울 장면을 만듭니다. 띄우기는 라이브 이벤트 현황에서 합니다.", scope: "event", layout: "workspace" },
   programs: { label: "라이브 이벤트", title: "라이브 이벤트", description: "투표·퀴즈·추첨 같은 이벤트를 만들고 행사장 화면에 띄웁니다.", scope: "event", layout: "workspace" },
   programsDraw: { label: "럭키드로우", title: "럭키드로우", description: "럭키드로우·룰렛·럭키번호를 만들고 무대에서 추첨합니다.", scope: "event", layout: "workspace" },
   programsPoll: { label: "투표/설문", title: "투표/설문", description: "투표와 설문을 만들고 결과를 확인합니다.", scope: "event", layout: "workspace" },
@@ -100,7 +104,9 @@ export const CONSOLE_PAGES: Record<ConsolePageId, ConsolePageMeta> = {
   programsBoard: { label: "행사 게시판", title: "행사 게시판", description: "참가자 게시글을 받아 공개할 글을 고릅니다.", scope: "event", layout: "workspace" },
   booths: { label: "부스 이용 인증형", title: "부스 이용 인증형", description: "부스 이용을 인증하면 스탬프를 받는 방식으로 운영합니다.", scope: "event", layout: "workspace" },
   boothsStaff: { label: "스탭 인증형", title: "스탭 인증형", description: "스탭이 확인해 주면 스탬프를 받는 방식으로 운영합니다.", scope: "event", layout: "workspace" },
-  draws: { label: "무대 진행", title: "무대 진행", scope: "event", layout: "workspace" },
+  draws: { label: "경품 추첨", title: "경품 추첨", scope: "event", layout: "workspace" },
+  drawsRoulette: { label: "모바일 룰렛", title: "모바일 룰렛", scope: "event", layout: "workspace" },
+  drawsLucky: { label: "럭키 번호", title: "럭키 번호", scope: "event", layout: "workspace" },
   drawsVote: { label: "팀 투표", title: "팀 투표", scope: "event", layout: "workspace" },
   photos: { label: "현장 사진 관리", title: "현장 사진 관리", description: "행사 현장 사진을 모아 보관하고 결과 보고서에 쓸 사진을 고릅니다.", scope: "event", layout: "workspace" },
   content: { label: "공지사항", title: "공지사항", description: "행사 참가자에게 전달하는 공지를 작성하고 관리합니다.", scope: "event", layout: "workspace" },
@@ -133,7 +139,7 @@ export const EVENT_MENU_GROUPS: readonly EventMenuGroup[] = [
   { id: "home", label: "행사 홈", items: ["overview"] },
   { id: "participants", label: "참가자·출입", items: ["operations", "participants", "participantOnsite"] },
   { id: "messages", label: "문자·알림톡", items: ["messageCompose", "messages", "messageTemplates", "messageScheduled"] },
-  { id: "live", label: "라이브 이벤트", items: ["programs", "liveRun", "programsDraw", "programsPoll", "programsQuiz", "programsQa", "programsSurvey", "screensStatus"] },
+  { id: "live", label: "라이브 이벤트", items: ["liveBoard", "programs", "programsDraw", "programsPoll", "programsQuiz", "programsQa", "programsSurvey", "programsScene", "screensStatus"] },
   { id: "booths", label: "부스·포토", items: ["booths", "boothsStaff", "programsPhoto"] },
   { id: "guide", label: "행사 안내 페이지", items: ["attendeePage", "content", "contentProgram", "contentVenue", "programsBoard"] },
   { id: "report", label: "사진 보고서", items: ["reports", "photos"] },
@@ -182,7 +188,7 @@ export function visibleSectionPages(group: EventMenuGroup, context: MenuVisibili
  * 참여 프로그램 전체 and 현장 모드, under none. Deep links, titles and the lit row keep working.
  */
 export const RAIL_HIDDEN_PAGE_IDS: readonly ConsolePageId[] = [
-  "participantRegistration", "participantImport", "draws", "drawsVote", "rewards", "analysis", "live",
+  "participantRegistration", "participantImport", "draws", "drawsVote", "drawsRoulette", "drawsLucky", "rewards", "analysis", "live",
 ];
 
 /**
@@ -237,8 +243,11 @@ const PAGE_FEATURE_ANY: Partial<Record<ConsolePageId, readonly string[]>> = {
   rewards: ["reward"],
   draws: ["draw", "poll"],
   drawsVote: ["poll"],
+  drawsRoulette: ["draw"],
+  drawsLucky: ["draw"],
   programs: PROGRAM_TAB_FEATURES,
   screensStatus: ["screen"],
+  programsScene: ["screen"],
 };
 /**
  * v1.2 step 5 (owner): the feature rows (럭키드로우 … 스탭 인증형) are always in the menu; their screen carries the 사용함/사용안함 switch.
@@ -275,6 +284,8 @@ const RAIL_PARENT: Partial<Record<ConsolePageId, ConsolePageId>> = {
   draws: "programsDraw",
   rewards: "programsDraw",
   drawsVote: "programsPoll",
+  drawsRoulette: "programsDraw",
+  drawsLucky: "programsDraw",
   analysis: "overview",
 };
 
@@ -342,7 +353,8 @@ export function consolePageDescription(pageId: ConsolePageId): string | undefine
  */
 const EVENT_MENU_TERMS: Partial<Record<ConsolePageId, string>> = {
   live: "당일 진행 무대 전광판 행사장 화면 컨트롤 룸 큐시트",
-  liveRun: "라이브 진행 라이브 이벤트 순서 오늘 순서 다음 버튼 발표 화면 HDMI 클리커 리모컨 연결 방법 퀴즈 추첨 투표 공지 한 번에",
+  liveBoard: "라이브 이벤트 현황 라이브 진행 실행 바로 실행 지금 화면 발표 화면 HDMI 대형 화면 띄우기 내리기 퀴즈 추첨 투표 Q&A 만족도 장면 순위",
+  programsScene: "전광판 장면 장면 만들기 환영 화면 안내 화면 쉬는 시간 슬라이드 대형 화면",
   // 진행 단계는 2026-12-14부터 개요의 「진행 단계」 카드에서 바꾼다(owner): 단계 낱말은 행사 설정이 아니라 개요로 찾는다.
   overview: "개요 대시보드 운영 현황 오늘 할 일 입장률 진행 단계 행사 단계 단계 전환 기간 분석 통계 기간별 일별",
   participants: "참가자 명단 명단 승인 대기 참석자 검색 명찰 네임택 티켓 등록자 엑셀 CSV 명단 가져오기 업로드",
@@ -355,7 +367,9 @@ const EVENT_MENU_TERMS: Partial<Record<ConsolePageId, string>> = {
   messageScheduled: "메시지 발송 예정 예약 발송 대기 예약 목록",
   screensStatus: "대형 화면 현황 독립 모니터 별도 모니터 전광판 행사장 화면 실시간 지금 보여 주는 화면 연결 상태 미리보기",
   operations: "행사 운영 운영 현황 입장·퇴장 현황 접수·입장 접수 입장 출입 관리 체크인 체크아웃 입장 퇴장 데스크 현장 운영 펄스 QR 스캔",
-  draws: "추첨 투표 당첨 룰렛 럭키번호 무대 순위 무대 진행 럭키드로우·투표",
+  draws: "경품 추첨 럭키드로우 당첨 돌리기 멈추기 무대 추첨 응모 추첨 무대 진행",
+  drawsRoulette: "모바일 룰렛 룰렛 경품 확률 참가자 폰 돌리기",
+  drawsLucky: "럭키 번호 럭키번호 번호 발급 공개 사전 배정",
   drawsVote: "팀 투표 순위 투표 득표 무대 투표",
   programs: "행사 운영 프로그램 참여 프로그램 참여 이벤트 이벤트 전체 프로그램 전광판 대형 화면 행사장 화면 송출 띄우기 응답 검토",
   programsDraw: "행사 운영 프로그램 참여 프로그램 추첨 당첨 룰렛 럭키번호 경품 지급 경품 무대 진행 럭키드로우·투표 이벤트",
@@ -403,6 +417,8 @@ const MENU_SUBPAGE_SHORTCUTS: ReadonlyArray<{ parent: ConsolePageId; pageId: Con
   { parent: "participants", pageId: "participantImport" },
   { parent: "form", pageId: "participantRegistration" },
   { parent: "programsDraw", pageId: "draws" },
+  { parent: "programsDraw", pageId: "drawsRoulette" },
+  { parent: "programsDraw", pageId: "drawsLucky" },
   { parent: "programsDraw", pageId: "rewards" },
   { parent: "programsPoll", pageId: "drawsVote" },
 ];
@@ -450,7 +466,8 @@ export const EVENT_PAGE_PATHS: Record<Exclude<ConsolePageId, "events" | "clients
   messageCompose: "messages/compose",
   operations: "operations",
   live: "live",
-  liveRun: "run",
+  liveBoard: "live-board",
+  programsScene: "scenes",
   programs: "programs",
   programsDraw: "programs/draw",
   programsPoll: "programs/poll",
@@ -463,6 +480,8 @@ export const EVENT_PAGE_PATHS: Record<Exclude<ConsolePageId, "events" | "clients
   boothsStaff: "booths/staff",
   draws: "draws",
   drawsVote: "draws/vote",
+  drawsRoulette: "draws/roulette",
+  drawsLucky: "draws/lucky",
   photos: "photos",
   content: "content",
   contentProgram: "content/program",
@@ -513,7 +532,7 @@ const PAGE_BY_EVENT_PATH: ReadonlyMap<string, ConsolePageId> = new Map(
  * ignored. Only exact known routes classify: unknown descendants resolve to
  * `null` so arbitrary subpaths never masquerade as menu pages. The known
  * children are the entries of EVENT_PAGE_PATHS (`participants/import|registration|register`,
- * `messages/compose|templates|scheduled`, `programs/{kind}`, `booths/staff`, `draws/vote`, `content/program|venue`) and the
+ * `messages/compose|templates|scheduled`, `programs/{kind}`, `booths/staff`, `draws/vote|roulette|lucky`, `content/program|venue`) and the
  * old `settings/fields` address. Only the event id segment is decoded, inside a guard; undecodable segments resolve to `null`.
  *
  * No parent is returned: callers needing rail state derive the active

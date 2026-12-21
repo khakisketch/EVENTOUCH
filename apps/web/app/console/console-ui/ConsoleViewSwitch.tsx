@@ -125,14 +125,16 @@ export function ReportViewSwitch({ eventId, current, tabs, inert }: { eventId: s
   );
 }
 
-/** 럭키드로우 (v1.2): 추첨 목록 | 무대 진행 | 경품 지급. 무대 진행 is the draw stage; 경품 지급 appears while the 경품 feature is on. */
-export function LuckyDrawViewSwitch({ eventId, current, inert }: { eventId: string; current: "programsDraw" | "draws" | "rewards"; inert?: boolean }) {
+/** 럭키드로우: 추첨 목록 | 경품 추첨 | 모바일 룰렛 | 럭키 번호 | 경품 지급 (one screen each, 2026-12-22); 경품 지급 appears while the 경품 feature is on. */
+export function LuckyDrawViewSwitch({ eventId, current, inert }: { eventId: string; current: "programsDraw" | "draws" | "drawsRoulette" | "drawsLucky" | "rewards"; inert?: boolean }) {
   const { eventFeatures } = useContext(ConsoleViewContext);
   return (
     <ConsoleViewSwitch eventId={eventId} current={current} ariaLabel="럭키드로우 화면" inert={inert}
       items={[
         { pageId: "programsDraw", label: "럭키드로우 목록", show: eventFeatures === null || eventFeatures.includes("draw") },
-        { pageId: "draws", label: "무대 진행", show: eventFeatures === null || eventFeatures.includes("draw") },
+        { pageId: "draws", label: "경품 추첨", show: eventFeatures === null || eventFeatures.includes("draw") },
+        { pageId: "drawsRoulette", label: "모바일 룰렛", show: eventFeatures === null || eventFeatures.includes("draw") },
+        { pageId: "drawsLucky", label: "럭키 번호", show: eventFeatures === null || eventFeatures.includes("draw") },
         { pageId: "rewards", label: "경품 지급", show: eventFeatures === null || eventFeatures.includes("reward") },
       ]} />
   );
@@ -154,6 +156,8 @@ export function pageViewSwitch(pageId: ConsolePageId, eventId: string, inert?: b
   switch (pageId) {
     case "programsDraw":
     case "draws":
+    case "drawsRoulette":
+    case "drawsLucky":
     case "rewards":
       return <LuckyDrawViewSwitch eventId={eventId} current={pageId} inert={inert} />;
     case "programsPoll":

@@ -366,18 +366,15 @@ async function openStudioPanel(page, key) {
 // Draws is master-detail: the stage list ("무대 선택") rows replaced the old 팀 투표 / 럭키번호 /
 // 모바일 룰렛 tabs. Pressing a row selects it; its detail card holds the same settings.
 const DRAW_STAGE_ROW = { '팀 투표': /^팀 투표/, '럭키번호': /^럭키번호 사전 배정/, '모바일 룰렛': /^모바일 룰렛/ };
+const DRAW_STAGE_PATH = { '팀 투표': 'draws/vote', '럭키번호': 'draws/lucky', '모바일 룰렛': 'draws/roulette' };
 async function selectDrawStage(page, name) {
-  // v1.2: the ranked vote has its own page (/draws/vote) under 투표/설문; the other stages stay on /draws.
-  if (name === '팀 투표' && !/\/draws\/vote(?:[?#]|$)/.test(page.url())) {
-    await page.goto(page.url().replace(/\/draws(?:\/[^?#]*)?(?=[?#]|$)/, '/draws/vote'), { waitUntil: 'networkidle' });
-    const voteRow = page.getByRole('button', { name: DRAW_STAGE_ROW[name] });
-    if (await voteRow.count()) { await voteRow.first().click(); await page.waitForFunction((el) => el.getAttribute('aria-pressed') === 'true', await voteRow.first().elementHandle()); }
-    return;
+  // v1.2: the ranked vote has its own page (/draws/vote); 2026-12-22: so do the mobile roulette (/draws/roulette) and the lucky numbers (/draws/lucky). 경품 추첨 stays on /draws.
+  const target = DRAW_STAGE_PATH[name] ?? 'draws';
+  if (!new RegExp('/' + target + '(?:[?#]|$)').test(page.url())) {
+    await page.goto(page.url().replace(/\/draws(?:\/[^?#]*)?(?=[?#]|$)/, '/' + target), { waitUntil: 'networkidle' });
   }
-  if (name !== '팀 투표' && /\/draws\/vote(?:[?#]|$)/.test(page.url())) await page.goto(page.url().replace('/draws/vote', '/draws'), { waitUntil: 'networkidle' });
   const row = page.getByRole('button', { name: DRAW_STAGE_ROW[name] });
-  await row.click();
-  await page.waitForFunction((el) => el.getAttribute('aria-pressed') === 'true', await row.elementHandle());
+  if (await row.count()) { await row.first().click(); await page.waitForFunction((el) => el.getAttribute('aria-pressed') === 'true', await row.first().elementHandle()); }
 }
 
 // Reopened 2026-11-20: the console previews (DeviceFrame) now scale their device with a ResizeObserver, so the

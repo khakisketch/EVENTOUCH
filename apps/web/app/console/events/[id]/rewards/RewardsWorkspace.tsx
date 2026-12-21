@@ -740,7 +740,7 @@ export default function RewardsWorkspace({ eventId }: { eventId: string }) {
                     : reward.sourceKind === "stamp" ? "스탬프 완주"
                       : "원천 기록 없음"}
               {reward.sourceKind === "draw" && reward.drawProgramKnown ? <> · <ProductLink variant="ghost" href={drawHref}>럭키드로우·투표에서 보기 ›</ProductLink></> : null}
-              {reward.sourceKind === "roulette" && reward.drawOn ? <> · <ProductLink variant="ghost" href={`/console/events/${encodeURIComponent(eventId)}/draws#draws-roulette`}>룰렛 설정 보기 ›</ProductLink></> : null}
+              {reward.sourceKind === "roulette" && reward.drawOn ? <> · <ProductLink variant="ghost" href={`/console/events/${encodeURIComponent(eventId)}/draws/roulette`}>룰렛 설정 보기 ›</ProductLink></> : null}
               {reward.sourceKind === "stamp" && reward.stampOn ? <> · <ProductLink variant="ghost" href={`/console/events/${encodeURIComponent(eventId)}/booths#ops-stamp-goal`}>스탬프 완주 설정 보기 ›</ProductLink></> : null}
             </p>
             <p>

@@ -1,0 +1,29 @@
+/* 퀴즈 여러 문제 한 번에 만들기 창 — 토큰 색만, 한글은 keep-all, 눌러야 하는 곳은 44px 이상. */
+.form { display: grid; gap: var(--s4); word-break: keep-all; min-width: 0; }
+.form input[type="text"], .form input:not([type]), .form textarea { width: 100%; min-height: 44px; min-width: 0; }
+.form input[type="radio"], .form input[type="checkbox"] { flex: none; width: 20px; height: 20px; min-height: 0; margin: 0; }
+.form label { font-size: var(--text-sm); font-weight: var(--fw-strong); }
+.tools { display: flex; flex-wrap: wrap; gap: var(--s2); }
+.paste { display: grid; gap: var(--s2); padding: var(--s3); background: var(--surface-sunken); border: 1px solid var(--line); border-radius: var(--r-card); }
+.cards { display: grid; gap: var(--s3); margin: 0; padding: 0; list-style: none; }
+.card { display: grid; gap: var(--s3); padding: var(--s4); background: var(--paper); border: 1px solid var(--line-strong); border-radius: var(--r-card); min-width: 0; }
+.card[data-invalid] { border-color: var(--danger); }
+.card:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.cardHead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2); }
+.cardTitle { margin: 0; font-size: var(--text-md); font-weight: var(--fw-strong); color: var(--ink); }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); min-width: 0; }
+.row > input[type="text"], .row > input:not([type]) { flex: 1 1 12rem; }
+.field { display: grid; gap: var(--s2); min-width: 0; }
+.fieldLabel { font-size: var(--text-sm); font-weight: var(--fw-strong); color: var(--ink); }
+.kind { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); margin: 0; padding: 0; border: 0; min-width: 0; }
+.kind legend { float: left; margin-inline-end: var(--s3); padding: 0; font-size: var(--text-sm); font-weight: var(--fw-strong); }
+.kindOption, .correct { display: inline-flex; align-items: center; gap: var(--s2); min-height: 44px; font-weight: var(--fw-regular); cursor: pointer; }
+.letter { min-width: 1.5rem; text-align: center; font-weight: var(--fw-strong); color: var(--muted); }
+.group { display: grid; gap: var(--s2); padding-block-start: var(--s3); border-top: 1px solid var(--line); }
+.error { margin: 0; color: var(--danger); font-size: var(--text-sm); }
+.hint { margin: 0; color: var(--muted); font-size: var(--text-sm); }
+.count { margin-inline-end: auto; color: var(--muted); font-size: var(--text-sm); align-self: center; }
+@media (max-width: 640px) {
+  .card { padding: var(--s3); }
+  .row > input[type="text"], .row > input:not([type]) { flex-basis: 100%; }
+}

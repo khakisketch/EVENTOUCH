@@ -47,12 +47,13 @@ test('경품 지급 stays reachable and lit when 추첨 is off: it hangs under a
   // Without a context the fixed parent stays.
   assert.equal(nav.railPageFor('rewards'), 'programsDraw');
   const find = (features, parent, query) => nav.eventMenuShortcuts(parent, 'e1', query, ctx(features)).map((item) => item.pageId);
-  assert.deepEqual(find(['draw', 'reward'], 'programsDraw', '경품'), ['rewards']);
+  // 2026-12-22: 경품 추첨 and 모바일 룰렛 are screens of their own now, so the word 경품 finds them too.
+  assert.deepEqual(find(['draw', 'reward'], 'programsDraw', '경품'), ['draws', 'drawsRoulette', 'rewards']);
   assert.deepEqual(find(['stamp', 'reward'], 'booths', '경품 지급'), ['rewards']);
   assert.deepEqual(find(['stamp', 'reward'], 'programsDraw', '경품 지급'), []);
   assert.deepEqual(find(['reward'], 'operations', '경품 지급'), ['rewards']);
   assert.equal(nav.isMenuPageVisible('rewards', ctx(['reward'])), true, 'the screen itself needs only the 경품 feature');
-  // A poll-only event: 무대 진행 (/draws) and 순위 투표 light the visible 투표/설문 row.
+  // A poll-only event: 경품 추첨 (/draws) and 순위 투표 light the visible 투표/설문 row.
   assert.equal(nav.railPageFor('draws', ctx(['poll'])), 'programsPoll');
   assert.equal(nav.railPageFor('drawsVote', ctx(['poll'])), 'programsPoll');
   // The shell hands the same context to the rail highlight and to search.
@@ -79,13 +80,14 @@ test('old #hash moves keep the query string, before any fragment of the target',
   assert.match(redirect, /const \[path, fragment = ""\] = target\.split\("#"\)/u);
   assert.match(redirect, /router\.replace\(`\$\{joined\}\$\{fragment \? `#\$\{fragment\}` : ""\}`\)/u);
   const draws = read('events/[id]/draws/DrawsWorkspace.tsx');
-  assert.match(draws, /\/draws\/vote\$\{window\.location\.search\}`/u);
-  assert.match(draws, /\/draws\$\{window\.location\.search\}\$\{window\.location\.hash\}`/u);
+  // 2026-12-22: one generic move for every screen (vote, roulette, lucky numbers, programs): the target's own path, the query, and the fragment only for programs.
+  assert.match(draws, /\$\{FOCUS_PATH\[target\]\}\$\{window\.location\.search\}\$\{target === "draw" \? window\.location\.hash : ""\}`/u);
+  assert.match(draws, /const FOCUS_PATH: Record<DrawsFocus, string> = \{ draw: "draws", roulette: "draws\/roulette", lucky: "draws\/lucky", vote: "draws\/vote" \};/u);
 });
 
 test('the close flow can close both the stage and the rank vote, under the new menu names', () => {
   const flow = read('events/[id]/reports/EventCloseFlow.tsx');
-  assert.match(flow, /\/draws`\)\}>무대 진행에서 닫기</u);
+  assert.match(flow, /\/draws`\)\}>경품 추첨에서 닫기</u);
   assert.match(flow, /\/draws\/vote`\)\}>팀 투표에서 닫기</u);
   assert.doesNotMatch(flow, /럭키드로우·투표에서 닫기/u);
 });

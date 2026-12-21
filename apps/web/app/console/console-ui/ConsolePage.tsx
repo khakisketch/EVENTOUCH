@@ -48,7 +48,7 @@ const ENTERED_PAGE_IDS: readonly ConsolePageId[] = ["participantImport", "live"]
 function closePageFor(pageId: ConsolePageId): string {
   if (pageId === "participantRegistration") return "registration";
   if (pageId === "participantOnsite") return "participants";
-  if (pageId === "drawsVote") return "draws";
+  if (pageId === "drawsVote" || pageId === "drawsRoulette" || pageId === "drawsLucky") return "draws";
   if (pageId === "messageTemplates" || pageId === "messageScheduled") return "messages";
   if (pageId.startsWith("programs")) return "programs";
   return pageId;
@@ -131,7 +131,7 @@ export default function ConsolePage({
         actionsBelow={ACTIONS_BELOW_PAGE_IDS.includes(pageId)}
       />
       {page.scope === "event" && eventId?.trim() ? <SectionTabsSlot /> : null}
-      {eventId && ["settings", "participants", "participantOnsite", "participantRegistration", "programs", "programsDraw", "programsPoll", "programsQuiz", "programsQa", "programsSurvey", "programsPhoto", "programsBoard", "draws", "drawsVote", "messages", "messageTemplates", "messageScheduled", "messageCompose"].includes(pageId) ? (
+      {eventId && ["settings", "participants", "participantOnsite", "participantRegistration", "programs", "programsDraw", "programsPoll", "programsQuiz", "programsQa", "programsSurvey", "programsPhoto", "programsBoard", "draws", "drawsVote", "drawsRoulette", "drawsLucky", "messages", "messageTemplates", "messageScheduled", "messageCompose"].includes(pageId) ? (
         <Suspense fallback={null}><EventCloseReturn eventId={eventId} pageId={closePageFor(pageId)} snapshot={closeSnapshot} noticeStatus={closeNoticeStatus} archiveControl={closeArchiveControl} archiveOpen={closeArchiveOpen} /></Suspense>
       ) : null}
       {eventId && !title && MENU_USE_FEATURE[pageId] ? <FeatureUseSwitch eventId={eventId} pageId={pageId} /> : null}

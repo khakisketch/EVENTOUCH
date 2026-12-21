@@ -1498,18 +1498,15 @@ function deleteDrawProgram(ctx, input) {
   const display = ctx.workspace.display && typeof ctx.workspace.display === 'object' ? ctx.workspace.display : {};
   const module = list(ctx.workspace.modules).find((item) => item && item.id === moduleId);
   const resultIds = new Set(list(module && module.drawHistory).filter((row) => row && row.programId === id).map((row) => row.id));
-  const onMain = display.type === 'draw' && display.moduleId === moduleId && (display.programId === id || resultIds.has(display.drawId) ||
-    (!display.drawId && !display.programId));
-  const onScreen = onMain || list(ctx.workspace.screens).some((screen) => screen && !screen.deletedAt && !screen.revokedAt &&
-    screen.content && screen.content.kind === 'program' && screen.content.display && screen.content.display.type === 'draw' &&
-    screen.content.display.moduleId === moduleId && (screen.content.display.programId === id || resultIds.has(screen.content.display.drawId)));
+  // 2026-12-22 owner(뒤집음): 대형 화면에 띄운 것·진행 중(돌리는 중 포함)인 것도 지운다. 같은 명령 안에서 이 럭키드로우를
+  // 보이는 행사 대형 화면은 대기 화면, 고정한 독립 스크린은 환영 화면으로 내리고, 돌리는 중이면 회전을 멈춘 뒤 지운다.
+  const mainOnly = display.type === 'draw' && display.moduleId === moduleId && !display.drawId && !display.programId;
+  const lowered = engagement.lowerFromScreens(ctx, (shown) => shown.type === 'draw' && shown.moduleId === moduleId &&
+    (shown.programId === id || resultIds.has(shown.drawId) || (shown === display && mainOnly)));
   const spin = ctx.workspace.drawSpin && typeof ctx.workspace.drawSpin === 'object' ? ctx.workspace.drawSpin : null;
-  if (onScreen || (spin && spin.programId === id)) {
-    throw ctx.fail(409, '지금 대형 화면에 띄워져 있습니다. 먼저 화면에서 내린 뒤 삭제하세요', 'id', 'MODULE_ON_SCREEN');
-  }
-  if (program.status === 'OPEN') {
-    throw ctx.fail(409, '진행 중인 럭키드로우입니다. 먼저 운영을 종료한 뒤 삭제하세요', 'id', 'MODULE_OPEN');
-  }
+  const spinStopped = Boolean(spin && spin.programId === id);
+  if (spinStopped) delete ctx.workspace.drawSpin;
+  const wasOpen = program.status === 'OPEN';
   const winners = list(program.winners).length;
   ctx.workspace.drawPrograms = list(ctx.workspace.drawPrograms).filter((item) => !(item && item.id === id));
   let moduleRemoved = false;
@@ -1517,14 +1514,19 @@ function deleteDrawProgram(ctx, input) {
     module.drawHistory = list(module.drawHistory).filter((row) => !(row && row.programId === id));
     const shared = list(ctx.workspace.drawPrograms).some((item) => item && item.moduleId === moduleId);
     const entries = list(ctx.workspace.drawEntries).some((row) => row && row.moduleId === moduleId);
-    const shownModule = (display.type && display.type !== 'idle' && display.moduleId === moduleId);
+    const now = ctx.workspace.display && typeof ctx.workspace.display === 'object' ? ctx.workspace.display : {};
+    const shownModule = (now.type && now.type !== 'idle' && now.moduleId === moduleId);
     if (!shared && !entries && !module.drawHistory.length && !shownModule) {
       ctx.workspace.modules = list(ctx.workspace.modules).filter((item) => !(item && item.id === moduleId));
       moduleRemoved = true;
     }
   }
   liveRun.pruneLiveRun(ctx.workspace);
-  return { body: { removed: { id, winners, moduleRemoved } }, auditDetail: `${String(program.name || '럭키드로우')} 삭제` };
+  const ended = [lowered.main || lowered.screens ? '화면에서 내림' : '', wasOpen || spinStopped ? '진행 종료' : ''].filter(Boolean);
+  return {
+    body: { removed: { id, winners, moduleRemoved }, lowered: { ...lowered, spinStopped } },
+    auditDetail: `${String(program.name || '럭키드로우')} 삭제${ended.length ? ` (${ended.join('·')})` : ''}`,
+  };
 }
 
 function liveRunKeyExists(ctx, key) {

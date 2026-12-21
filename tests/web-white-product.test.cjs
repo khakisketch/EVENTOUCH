@@ -162,7 +162,8 @@ test('every non-redirect application page has an actual capture destination', ()
   walk(app);
   const routes = pages.map(filename => normalized('/' + path.relative(app, path.dirname(filename)).split(path.sep).join('/')));
   // /console/events/:id/settings/fields only redirects (query and hash kept) to /form since V3.3 (2026-12-02).
-  const missing = covered => routes.filter(route => route !== '/staff/login' && route !== '/console/events/:parameter/settings/fields' && route !== '/console/events/:parameter/programs/new' && !covered.has(route));
+  // /console/events/:id/run only redirects (?item= kept) to /live-board since 2026-12-22 (라이브 진행 → 라이브 이벤트 현황).
+  const missing = covered => routes.filter(route => route !== '/staff/login' && route !== '/console/events/:parameter/settings/fields' && route !== '/console/events/:parameter/programs/new' && route !== '/console/events/:parameter/run' && !covered.has(route));
   assert.deepEqual(missing(destinations), [], 'a parent screen is not coverage for a standalone page');
   const withoutRecovery = new Set(destinations); withoutRecovery.delete('/recover');
   assert.ok(missing(withoutRecovery).includes('/recover'), 'the coverage gate detects a missing real destination');
@@ -184,8 +185,9 @@ test('draws and rewards markers wait on the actual named regions', () => {
   assert.ok(audit.includes(`['draws', '/console/events/:id/draws', 'section[aria-label="무대"]']`), 'stage ids are dynamic per kind');
   assert.ok(audit.includes(`['rewards', '/console/events/:id/rewards', { role: 'link', name: '참가자 명단' }]`), 'empty rewards have no list region, so wait for the loaded page action');
   assert.doesNotMatch(audit, /#draws-programs|#rewards-list/);
-  assert.ok(audit.includes("getByRole('heading', { name: '무대 선택', exact: true })"));
-  assert.ok(audit.includes("picker.getByRole('button', { pressed: true })"));
+  // 2026-12-22: a screen with one stage item has no picker heading, so the audit waits on the stage card and the pressed item.
+  assert.ok(audit.includes("page.locator('section[aria-label=\"무대\"]').waitFor({ state: 'visible' })"));
+  assert.ok(audit.includes("page.getByRole('button', { pressed: true }).first().waitFor({ state: 'visible' })"));
   assert.match(audit, /무대에서 뽑을 럭키드로우가 아직 없어요/u); // 2026-12-22: the note's button opens the create dialog in place
 });
 

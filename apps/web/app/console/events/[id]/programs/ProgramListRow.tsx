@@ -4,7 +4,7 @@
 // way in (「진행 보기 ›」 once it is open or closed, 「설정 ›」 while it is still a draft). Pure view: the row is one button that selects the program,
 // exactly as before; the chip words come from the stored status, nothing new is read.
 
-import { AttendeeScreenMenu } from "../AttendeeScreenHub";
+import ProductButton from "../../../../ui/ProductButton";
 import ProgramTypeIcon from "./ProgramIcons";
 import styles from "./programs.module.css";
 
@@ -38,7 +38,7 @@ export function participationStateLabel(item: Pick<ProgramRowItem, "status" | "k
 
 export default function ProgramListRow({ item, selected, disabled, onChoose, onRemove }: {
   item: ProgramRowItem; selected: boolean; disabled: boolean; onChoose: () => void;
-  /** 행 끝 「⋯」 메뉴의 삭제(owner 2026-12-22). 지울 수 없는 종류·권한이면 없다. */
+  /** 행 끝에 보이는 「삭제」(owner 2026-12-22: 「⋯」 메뉴에 숨기지 않는다). 누르면 콘솔 전체 확인 팝업. 지울 수 없는 종류·권한이면 없다. */
   onRemove?: () => void;
 }) {
   const stateLabel = participationStateLabel(item);
@@ -55,7 +55,7 @@ export default function ProgramListRow({ item, selected, disabled, onChoose, onR
       </button>
       {onRemove ? (
         <span className={styles.programRowMenu}>
-          <AttendeeScreenMenu iconOnly label={`${item.title} 더 보기`} items={[{ key: "remove", label: "삭제", disabled, onSelect: onRemove }]} />
+          <ProductButton type="button" variant="ghost" className={styles.programRowRemove} data-program-remove="" aria-label={`${item.title} 삭제`} disabled={disabled} onClick={onRemove}>삭제</ProductButton>
         </span>
       ) : null}
     </li>

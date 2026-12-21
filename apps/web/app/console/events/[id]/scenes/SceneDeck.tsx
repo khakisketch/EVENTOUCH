@@ -16,7 +16,7 @@ import ConsoleDialog from "../../../console-ui/ConsoleDialog";
 import StatusPill from "../../../console-ui/StatusPill";
 import SceneSlideEditor, { type SceneDraft } from "./SceneSlideEditor";
 import { draftOfFrame, draftOfScene, draftSnapshot, payloadElements } from "./scene-draft";
-import type { RunOutcome } from "./use-run-command";
+import type { RunOutcome } from "../live-board/use-run-command";
 import styles from "./scene-deck.module.css";
 
 const CONFLICT = "다른 곳에서 먼저 바뀌었습니다. 최신 내용으로 다시 불러왔으니 확인한 뒤 다시 시도하세요.";

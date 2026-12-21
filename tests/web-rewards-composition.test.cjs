@@ -101,7 +101,7 @@ test('detail navigation reuses existing pages only: confirmed draw program, roul
   // Roulette links need the draw feature that owns the setup page.
   assert.match(rewards, /drawOn: Array\.isArray\(event\.features\) && event\.features\.includes\("draw"\)/u);
   assert.match(rewards, /reward\.sourceKind === "roulette" && reward\.drawOn \? <>/u);
-  assert.match(rewards, /\/draws#draws-roulette.*룰렛 설정 보기 ›/su);
+  assert.match(rewards, /\/draws\/roulette.*룰렛 설정 보기 ›/su);
   // Stamp links are gated on the active stamp feature; a turned-off goal never advertises its setup.
   assert.match(rewards, /stampOn: Array\.isArray\(event\.features\) && event\.features\.includes\("stamp"\)/u);
   assert.match(rewards, /reward\.sourceKind === "stamp" && reward\.stampOn \? <>/u);
