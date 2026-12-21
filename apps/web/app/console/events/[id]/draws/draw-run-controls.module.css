@@ -1,0 +1,20 @@
+/* 돌리기 · 멈추기 (경품 추첨 실행). 큰 버튼 56px 이상, 토큰 색, 한글은 keep-all. */
+.root { display: grid; gap: var(--s3); word-break: keep-all; }
+.status { margin: 0; min-height: 0; font-weight: var(--fw-heavy); font-size: var(--text-lg); color: var(--ink); }
+.status:empty { display: none; }
+.spinning { margin: 0; font-size: var(--text-xl); font-weight: var(--fw-heavy); color: var(--ink); }
+.winner { margin: 0; padding: var(--s3) var(--s4); border: 1px solid var(--line-strong); border-radius: var(--r-card); background: var(--surface-muted); font-size: var(--text-lg); color: var(--ink); overflow-wrap: anywhere; }
+.winner b { font-size: var(--text-xl); font-weight: var(--fw-heavy); }
+.count { display: inline-flex; align-items: center; gap: var(--s2); color: var(--ink); font-weight: var(--fw-strong); }
+.count output { min-width: 56px; text-align: center; font-size: var(--text-lg); }
+.count :is(button) { min-width: 56px; min-height: 56px; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); }
+.big { min-width: 200px; min-height: 64px; flex: 1 1 200px; font-size: var(--text-xl); font-weight: var(--fw-heavy); }
+.hint, .note { margin: 0; font-size: var(--text-sm); color: var(--muted); line-height: var(--lh-body); }
+.error { margin: 0; padding: var(--s2) var(--s3); border: 1px solid var(--warning-line); border-radius: var(--r-ctl); background: var(--warning-soft); color: var(--ink); font-size: var(--text-sm); }
+.recovery { display: grid; gap: var(--s2); padding: var(--s3); border: 1px solid var(--warning-line); border-radius: var(--r-ctl); background: var(--warning-soft); color: var(--ink); }
+.recovery p { margin: 0; font-size: var(--text-sm); }
+@media (prefers-reduced-motion: no-preference) {
+  .root[data-spinning="true"] .spinning { animation: drawRunPulse 1.2s ease-in-out infinite; }
+}
+@keyframes drawRunPulse { 50% { opacity: 0.6; } }
