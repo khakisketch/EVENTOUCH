@@ -6,8 +6,8 @@ export function revealOrder(cells: number): number[] {
 }
 
 export function splitNameCells(name: string, cells: number): string[] {
-  const count = cells >= 2 ? cells : 3;
   const chars = Array.from(name.trim());
+  const count = Math.max(cells >= 2 ? cells : 3, Math.min(chars.length, 12));
   const out = Array.from({ length: count }, () => "");
   if (!chars.length) return out;
   out[0] = chars[0];
