@@ -242,3 +242,14 @@ test('the 총평 table mirrors the 행사 프로그램 및 진행 slides and the
   assert.match(slideLayout, /reviewTargets\(slides\)/u);
 });
 
+
+// 2026-12-21 owner: 사진 보고서 시안 09 — 전체 화면 편집, 예시 복원(확인 필수), 저장됨 칩, 보기 화면 넘김 줄, 4:3 선택.
+test('the slide editor has full-screen editing, a confirmed deck restore, a saved chip and the view-mode pager', () => {
+  assert.match(workspace, /data-focus=\{focusEdit && inlineEdit \? "true" : undefined\}/u, 'full-screen edit reuses the inline editor and its guards');
+  assert.match(workspace, /draftDirty \? "저장 전" : "✓ 저장됨"/u);
+  assert.match(workspace, /disabled=\{draftDirty \|\| busy\}[\s\S]*?>닫기<\/ProductButton>/u, 'leaving full screen is blocked while unsaved');
+  assert.match(editor, /function restoreDeck\(\)/u);
+  assert.match(editor, /<ConsoleConfirm tone="danger" summary="슬라이드 전체를 처음 16장으로/u, 'restore asks first and is undoable');
+  assert.match(editor, /aria-label="슬라이드 넘기기"/u);
+  assert.match(editor, /가로형 16:9[\s\S]*표준형 4:3/u);
+});

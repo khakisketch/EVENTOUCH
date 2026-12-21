@@ -1330,6 +1330,10 @@
 .reportBarTitle { margin: 0; font-size: var(--text-lg); min-width: 0; overflow-wrap: anywhere; word-break: keep-all; }
 .reportBar .coverStatus, .reportBar .coverStamp { margin: 0; }
 .reportBarEnd { margin-left: auto; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); min-width: 0; }
+.restoreSlot { display: inline-flex; min-width: 0; }
+/* 시안 09: 편집 중에는 콘솔 메뉴 없이 슬라이드 편집 화면만 창 전체에 깐다. */
+.slideDesk[data-focus="true"] { position: fixed; inset: 0; z-index: 60; overflow: auto; align-content: start; padding: var(--s3) var(--s5) var(--s5); background: var(--paper); }
+.slideDesk[data-focus="true"] .reportBar { position: sticky; top: calc(-1 * var(--s3)); z-index: 2; padding-block: var(--s2); background: var(--paper); border-bottom: 1px solid var(--line); }
 .saveSlot { display: inline-flex; min-width: 0; }
 .saveSlot > * { margin: 0; }
 @media (min-width: 881px) {

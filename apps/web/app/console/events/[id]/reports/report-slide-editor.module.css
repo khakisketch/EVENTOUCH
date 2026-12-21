@@ -89,6 +89,9 @@
 .kindThumb { display: block; border: 1px solid var(--line); background: #fff; pointer-events: none; overflow: hidden; }
 .kindName { font-weight: var(--fw-strong); }
 .kindChosen { color: var(--ink); }
+.stageMeta { margin: 0; font-size: var(--text-sm); color: var(--muted); word-break: keep-all; }
+.viewNav { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--s2); }
+.toolbar .ratioSwitch { margin-inline-end: var(--s2); }
 .addTop { display: flex; justify-content: flex-end; margin-block-end: var(--s3); }
 .ratioSwitch { display: inline-flex; border: 1px solid var(--line); border-radius: var(--radius-small); overflow: hidden; }
 .ratioOption { position: relative; display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; padding-inline: var(--s3); cursor: pointer; font-weight: var(--fw-strong); }
