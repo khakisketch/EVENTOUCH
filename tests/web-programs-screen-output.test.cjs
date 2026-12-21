@@ -179,7 +179,7 @@ test("the programs screen is named 참여 프로그램 and no longer points at �
   assert.doesNotMatch(workspace, /현장 모드로|현장 모드에서/u);
   // The default way back from a handoff is the event overview; one that named its origin keeps its label.
   // v1.2 (2026-12-17): the overview row is named 참가자 현황, and the way back says so.
-  assert.match(workspace, /label: "참가자 현황으로", href: `\/console\/events\/\$\{encodeURIComponent\(eventId\)\}`/u);
+  assert.match(workspace, /label: "행사 홈으로", href: `\/console\/events\/\$\{encodeURIComponent\(eventId\)\}`/u);
   const row = read("programs", "DrawEventRow.tsx");
   assert.doesNotMatch(row, /당일 무대 열기/u);
   assert.match(row, /RUN_LABEL: Record<DrawEvent\["kind"\], string> = \{ stage: "추첨 실행", lucky: "추첨 실행", vote: "투표 진행", roulette: "룰렛 진행" \}/u);

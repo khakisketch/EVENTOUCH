@@ -458,7 +458,7 @@ test('web-console-home-is-a-card-grid-with-a-calendar-date-filter', () => {
   const shell = read('app/console/ConsoleShell.tsx');
   assert.match(shell, /eventouch:shell-reload/);
   // Only the rail's new-tab rows of an event without a public page say aria-disabled (a disabled row with its reason, no dead link; V3.3 V13).
-  assert.equal((shell.match(/aria-disabled="true"/g) ?? []).length, 1);
+  assert.equal((shell.match(/aria-disabled="true"/g) ?? []).length, 2); // 2026-12-21 owner: 메뉴를 codex 시안 8개로: the top bar's 참가자 페이지 열기 says it too
   assert.match(shell, /<button type="button" className="console-nav-item console-rail-open" aria-disabled="true"/);
   // One wordmark, one heading, one name: no breadcrumb bar, tagline,
   // footer line, or two-line operator identity competing above the work.
@@ -775,11 +775,12 @@ test('web-console-shell-keeps-decided-navigation-and-clients-read-only', () => {
   // In-place switching (rail C1, 2026-12-01): the current event reads as a card
   // (stage, name, date and venue, approvals waiting elsewhere) that opens the
   // switch list; the separate triage list is gone. The phone drawer shows the same card.
-  assert.match(shell, /nav-event-card/);
+  // 2026-12-21 owner: 메뉴를 codex 시안 8개로: the event card left the rail (top bar), the drawer keeps its card.
+  assert.match(shell, /console-event-card/);
   assert.match(shell, /nav-stage-dot/);
   // The stage reads as a dot with its label (visible on the expanded rail, text only for assistive tech when collapsed).
   assert.match(shell, /<span className="console-event-stage-label">\{stageLabel\(stage\)\}<\/span>/);
-  assert.equal((shell.match(/\{renderEventCard\(\)\}/g) || []).length, 2, 'rail and drawer share one card');
+  assert.equal((shell.match(/\{renderEventCard\(\)\}/g) || []).length, 1, 'only the phone drawer draws the card now');
   assert.doesNotMatch(shell, /손봐야 할 행사|nav-triage|nav-event-pick|triage/);
   assert.match(shell, /pending=\{switcherPending\}/, 'the switch list carries the waiting counts');
   assert.match(shell, /nav-badge/);
