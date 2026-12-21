@@ -300,7 +300,8 @@ export default function AttendeeHomeLanding({
           <small aria-hidden="true">All-In-One Event Console</small>
         </p>
       </footer>
-      {slug ? <HomeBottomTabs slug={slug} guideQuery={guideQuery} live={Boolean(onOpen) && !preview} onTicket={onOpen && !preview ? () => onOpen("qr") : undefined} /> : null}
+      {/* The real attendee pages get their tabs from the event layout; only the console preview draws them here. */}
+      {slug && preview ? <HomeBottomTabs slug={slug} guideQuery={guideQuery} live={Boolean(onOpen) && !preview} onTicket={onOpen && !preview ? () => onOpen("qr") : undefined} /> : null}
     </AttendeeSurface>
   );
 }
