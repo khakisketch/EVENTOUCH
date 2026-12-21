@@ -1186,11 +1186,12 @@ export default function DisplayBoard({
                   <div className="poll-row" key={option} data-leader={count > 0 && count === Math.max(...module.counts.slice(0, shownOptions.length)) ? "true" : undefined}>
                     <span className="poll-name">{option}</span>
                     <div className="poll-bar"><span style={{ width: `${ratio}%` }} /></div>
-                    <strong>{count}표</strong>
+                    <strong><span className="poll-votes">{count}표</span> <b className="poll-pct">{ratio}%</b></strong>
                   </div>
                 );
               })}
           </div>
+          {module.resultsHidden ? null : <p className="poll-total" data-poll-total="">총 {total}표 · 1인 1표</p>}
         </div>
       ),
     };

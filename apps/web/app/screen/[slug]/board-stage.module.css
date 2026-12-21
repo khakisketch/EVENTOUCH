@@ -415,7 +415,7 @@
 .dark :global(.display-content)[data-poll="l"] > :global(.display-frame) h2 { font-size: clamp(18px, min(2.6vw, 4.4vh), 60px); -webkit-line-clamp: 4; }
 .dark :global(.display-content)[data-poll] :global(.display-poll) {
   flex: 1;
-  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
   gap: clamp(6px, min(1.2vw, 1.8vh), 22px);
   min-height: 0;
 }
@@ -683,3 +683,10 @@
   .dark[data-surface="display"] :global(.display-content)[data-notice] > :global(.display-frame) h2 { font-size: clamp(34px, min(8vw, 6vh), 132px); }
   .dark[data-surface="display"] :global(.display-frame) .noticeBody p { font-size: min(clamp(26px, 5.4vw, 92px), 5vh, calc(100cqh / (var(--notice-lines, 6) * 1.6))); }
 }
+
+/* 투표 막대 줄: 표 수 옆 굵은 %, 아래 총 표 수·1인 1표 (시안 15). */
+.dark :global(.poll-row) strong { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: baseline; gap: 0 0.5em; }
+.dark :global(.poll-votes) { font-size: 0.62em; font-weight: var(--fw-strong); opacity: 0.9; }
+.dark :global(.poll-pct) { font-size: 1.05em; font-weight: var(--fw-heavy); }
+.dark :global(.poll-total) { margin: 0; font-size: clamp(16px, 1.6vw, 32px); font-weight: var(--fw-strong); color: var(--side-muted); word-break: keep-all; }
+.joinCard small.joinHint { color: var(--ink); font-size: clamp(11px, 1.05vw, 22px); }
