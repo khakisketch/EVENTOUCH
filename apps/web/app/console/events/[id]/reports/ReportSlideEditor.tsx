@@ -1,0 +1,656 @@
+"use client";
+
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import ProductButton from "../../../../ui/ProductButton";
+import ConsoleConfirm from "../../../console-ui/ConsoleConfirm";
+import { UploadIcon } from "../../../console-ui/ConsoleIcons";
+import { consoleFetch } from "../../../../../lib/console-api";
+import {
+  EVIDENCE_KEYS, FONT_SIZE, KINDS, MAX_ELEMENTS, MAX_SLIDES, PALETTE, RATIOS, snapshotEvidence,
+  type ElementStyle, type ReportElement, type ReportSlide as SlideData, type SlideImageRef,
+} from "../../../../../lib/report-slides.cjs";
+import {
+  addBlankSlide, addElement, clamp, commit, createHistory, duplicateElement, duplicateSlide, elementLabel, moveElement, moveSlide,
+  redo, removeElement, removeSlide, reorderElement, resetSlideLayout, resizeElement, resizeRect, moveRect, setBackground, undo, updateElement,
+  type Handle, type History,
+} from "../../../../../lib/report-slide-model.cjs";
+import ReportSlide, { SlideFrame, type ElementInteraction } from "./ReportSlide";
+import { slideFileIds, useSlideImages } from "./use-slide-images";
+import styles from "./report-slide-editor.module.css";
+
+// 2026-12-21 owner: 보고서 전체 자유 편집 (reverses the 2026-12-18 fixed slots).
+// Every slide is a list of elements: text boxes, photos and shapes that can be
+// moved, resized, added and deleted. Desktop edits; a phone shows the deck read-only.
+
+const ACCEPTED = new Map([["image/png", "png"], ["image/jpeg", "jpg"], ["image/webp", "webp"]]);
+const MAX_UPLOAD_BYTES = 8 * 1024 * 1024;
+const DRAG_THRESHOLD = 3;
+
+export type EvidenceByKind = Record<string, SlideImageRef[]>;
+
+type Props = {
+  eventId: string;
+  slides: SlideData[];
+  ratio: string;
+  snapshot: unknown;
+  /** Live evidence photos per section (the picker); the frozen snapshot refs are merged in. */
+  evidence: EvidenceByKind;
+  readOnly: boolean;
+  disabled?: boolean;
+  /** Report creation time and event name: the cover text of a reset slide. */
+  createdAt?: string;
+  eventName?: string;
+  onSlides: (slides: SlideData[]) => void;
+  onRatio: (ratio: string) => void;
+};
+
+function contentTypeOf(file: File): string {
+  if (ACCEPTED.has(file.type)) return file.type;
+  const extension = file.name.split(".").pop()?.toLowerCase();
+  if (extension === "png") return "image/png";
+  if (extension === "jpg" || extension === "jpeg") return "image/jpeg";
+  if (extension === "webp") return "image/webp";
+  return "";
+}
+
+function useNarrow(): boolean {
+  const [narrow, setNarrow] = useState(false);
+  useEffect(() => {
+    const media = window.matchMedia("(max-width: 720px)");
+    const update = () => setNarrow(media.matches);
+    update();
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, []);
+  return narrow;
+}
+
+type Picker = { mode: "new" } | { mode: "replace"; id: string } | null;
+type Drag = {
+  id: string; handle?: Handle; startX: number; startY: number; unitX: number; unitY: number;
+  rect: { x: number; y: number; w: number; h: number }; moved: boolean; slideId: string;
+};
+
+const WEIGHT_LABELS: Array<[number, string]> = [[400, "보통"], [700, "굵게"], [800, "아주 굵게"]];
+const ALIGN_LABELS: Array<[string, string]> = [["left", "왼쪽"], ["center", "가운데"], ["right", "오른쪽"]];
+const VALIGN_LABELS: Array<[string, string]> = [["top", "위"], ["middle", "가운데"], ["bottom", "아래"]];
+
+function swatchName(color: string): string {
+  const names: Record<string, string> = {
+    "#262626": "먹색", "#7F7F7F": "회색", "#404040": "진회색", "#BFBFBF": "연회색", "#F5F5F5": "아주 연한 회색", "#FFFFFF": "흰색", "#E76D26": "오렌지", "#1F5FA8": "파랑",
+  };
+  return names[color] ?? color;
+}
+
+function Swatches({ label, value, allowNone, onPick }: { label: string; value: string | undefined; allowNone?: boolean; onPick: (color: string) => void }) {
+  return (
+    <div className={styles.swatchGroup} role="group" aria-label={label}>
+      <span className={styles.fieldLabel}>{label}</span>
+      <div className={styles.swatches}>
+        {allowNone ? (
+          <button type="button" className={styles.swatch} data-none="1" aria-pressed={!value || value === "none"} aria-label={`${label} 없음`} onClick={() => onPick("none")} />
+        ) : null}
+        {PALETTE.map((color) => (
+          <button key={color} type="button" className={styles.swatch} style={{ background: color }} aria-pressed={value?.toUpperCase() === color}
+            aria-label={`${label} ${swatchName(color)}`} onClick={() => onPick(color)} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export default function ReportSlideEditor({
+  eventId, slides, ratio, snapshot, evidence, readOnly, disabled = false, createdAt = "", eventName = "", onSlides, onRatio,
+}: Props) {
+  const narrow = useNarrow();
+  const [active, setActive] = useState(0);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [picker, setPicker] = useState<Picker>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [resetting, setResetting] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const [notice, setNotice] = useState("");
+  const [, bump] = useState(0);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const canvasRef = useRef<HTMLDivElement>(null);
+  const textRef = useRef<HTMLTextAreaElement>(null);
+  const historyRef = useRef<History<SlideData[]>>(createHistory<SlideData[]>());
+  const slidesRef = useRef(slides);
+  const dragRef = useRef<Drag | null>(null);
+  const ratioId = useId();
+  const locked = readOnly || disabled;
+  const editing = !locked && !narrow;
+  slidesRef.current = slides;
+
+  const index = Math.min(active, slides.length - 1);
+  const slide = slides[index];
+  const selected = slide?.elements?.find((element) => element.id === selectedId) ?? null;
+
+  // Photos offered for a new or replaced photo: every site-photo section, then the frozen refs.
+  const trayPhotos = useMemo(() => {
+    const merged = new Map<string, SlideImageRef>();
+    for (const section of EVIDENCE_KEYS) {
+      for (const ref of [...(evidence[section] ?? []), ...snapshotEvidence(snapshot, section)]) if (!merged.has(ref.fileId)) merged.set(ref.fileId, ref);
+    }
+    return [...merged.values()];
+  }, [evidence, snapshot]);
+  const { urls, failed } = useSlideImages(eventId, slideFileIds(slides), picker ? trayPhotos.map((photo) => photo.fileId) : []);
+
+  // ---- state changes: every one goes through history -------------------------
+
+  function apply(next: SlideData[], key = "") {
+    historyRef.current = commit(historyRef.current, slidesRef.current, key);
+    slidesRef.current = next;
+    onSlides(next);
+    bump((value) => value + 1);
+  }
+
+  function change(next: SlideData, key = "") {
+    apply(slidesRef.current.map((item, i) => (i === index ? next : item)), key);
+  }
+
+  function undoStep() {
+    const result = undo(historyRef.current, slidesRef.current);
+    if (!result) return;
+    historyRef.current = result.history;
+    slidesRef.current = result.value;
+    onSlides(result.value);
+    setNotice("되돌렸습니다.");
+    bump((value) => value + 1);
+  }
+
+  function redoStep() {
+    const result = redo(historyRef.current, slidesRef.current);
+    if (!result) return;
+    historyRef.current = result.history;
+    slidesRef.current = result.value;
+    onSlides(result.value);
+    setNotice("다시 실행했습니다.");
+    bump((value) => value + 1);
+  }
+
+  useEffect(() => {
+    if (index !== active) setActive(index);
+  }, [index, active]);
+
+  // A selected element that no longer exists (undo, slide change) is dropped.
+  useEffect(() => {
+    if (selectedId && slide && !slide.elements?.some((element) => element.id === selectedId)) setSelectedId(null);
+  }, [selectedId, slide]);
+
+  function focusElement(id: string) {
+    window.requestAnimationFrame(() => {
+      canvasRef.current?.querySelector<HTMLElement>(`[data-el-id="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
+    });
+  }
+
+  // ---- slides ------------------------------------------------------------------
+
+  function selectSlide(next: number) {
+    setActive(Math.max(0, Math.min(slides.length - 1, next)));
+    setSelectedId(null);
+    setPicker(null);
+  }
+
+  function addSlide() {
+    const result = addBlankSlide(slides, index);
+    if (result.index < 0) return;
+    apply(result.slides);
+    selectSlide(result.index);
+    setNotice(`${result.index + 1}쪽에 빈 슬라이드를 추가했습니다.`);
+  }
+
+  function copySlide() {
+    const result = duplicateSlide(slides, index);
+    if (result.index < 0) return;
+    apply(result.slides);
+    selectSlide(result.index);
+    setNotice(`${index + 1}쪽을 복제했습니다.`);
+  }
+
+  function shiftSlide(delta: number) {
+    const result = moveSlide(slides, index, delta);
+    if (result.index === index) return;
+    apply(result.slides);
+    setActive(result.index);
+    setNotice(`${result.index + 1}쪽으로 옮겼습니다.`);
+  }
+
+  function dropSlide() {
+    const result = removeSlide(slides, index);
+    setDeleting(false);
+    if (result.slides === slides) return;
+    apply(result.slides);
+    selectSlide(result.index);
+    setNotice("슬라이드를 삭제했습니다. 저장하기 전에는 되돌릴 수 있습니다.");
+  }
+
+  function resetSlide() {
+    setResetting(false);
+    apply(resetSlideLayout(slides, index, snapshot, { ratio, createdAt, eventName }));
+    setSelectedId(null);
+    setNotice("기본 배치로 되돌렸습니다.");
+  }
+
+  // ---- elements ----------------------------------------------------------------
+
+  function addNew(kind: "text" | "image" | "shape", init: Partial<ReportElement> = {}) {
+    if (!slide) return;
+    const result = addElement(slide, kind, init);
+    if (!result.id) { setNotice(`한 슬라이드에는 요소를 ${MAX_ELEMENTS}개까지 넣을 수 있습니다.`); return; }
+    change(result.slide);
+    setSelectedId(result.id);
+    setNotice(kind === "text" ? "글상자를 추가했습니다." : kind === "image" ? "사진 칸을 추가했습니다." : "도형을 추가했습니다.");
+    focusElement(result.id);
+  }
+
+  function patchSelected(patch: Partial<ReportElement>, key = "") {
+    if (!slide || !selected) return;
+    change(updateElement(slide, selected.id, patch), key);
+  }
+
+  function patchStyle(style: ElementStyle, key = "") {
+    patchSelected({ style }, key || `style-${selected?.id}-${Object.keys(style).join(",")}`);
+  }
+
+  function dropElement(id: string) {
+    if (!slide) return;
+    const target = slide.elements?.find((element) => element.id === id);
+    change(removeElement(slide, id));
+    setSelectedId(null);
+    setNotice(`${target ? elementLabel(target) : "요소"}를 지웠습니다. 되돌리려면 Ctrl+Z를 누르세요.`);
+    window.requestAnimationFrame(() => canvasRef.current?.focus());
+  }
+
+  function copyElement(id: string) {
+    if (!slide) return;
+    const result = duplicateElement(slide, id);
+    if (!result.id) { setNotice(`한 슬라이드에는 요소를 ${MAX_ELEMENTS}개까지 넣을 수 있습니다.`); return; }
+    change(result.slide);
+    setSelectedId(result.id);
+    focusElement(result.id);
+  }
+
+  function pickPhoto(ref: SlideImageRef) {
+    if (!picker) return;
+    if (picker.mode === "replace") {
+      if (slide) change(updateElement(slide, picker.id, { imageRef: ref, asset: undefined }));
+    } else {
+      // A new photo is placed 60% of the slide tall, at its own proportions.
+      const canvas = ratio === "4:3" ? { w: 1280, h: 960 } : { w: 1280, h: 720 };
+      const aspect = ref.width && ref.height ? ref.width / ref.height : 4 / 3;
+      const height = 60;
+      const width = clamp(((height / 100) * canvas.h * aspect / canvas.w) * 100, 10, 80);
+      addNew("image", { imageRef: ref, fit: "cover", w: width, h: height, x: (100 - width) / 2, y: 20 });
+    }
+    setPicker(null);
+  }
+
+  async function upload(file: File) {
+    const contentType = contentTypeOf(file);
+    if (!contentType) { setUploadError("PNG, JPG, WEBP 이미지만 올릴 수 있습니다."); return; }
+    if (file.size > MAX_UPLOAD_BYTES) { setUploadError("8MB 이하의 이미지를 올려 주세요."); return; }
+    setUploading(true);
+    setUploadError(null);
+    try {
+      const query = new URLSearchParams({ name: file.name, commandId: `slide-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}` });
+      const response = await consoleFetch(`/api/events/${encodeURIComponent(eventId)}/files?${query.toString()}`, {
+        method: "POST", headers: { "content-type": contentType }, body: file,
+      });
+      const data = await response.json().catch(() => null) as { file?: Record<string, unknown>; error?: unknown } | null;
+      const info = data?.file;
+      if (!response.ok || !info || typeof info.fileId !== "string" || !info.fileId) {
+        setUploadError(typeof data?.error === "string" ? data.error : "이미지를 올리지 못했습니다. 다시 시도하세요.");
+        return;
+      }
+      const ref: SlideImageRef = { fileId: info.fileId, name: typeof info.name === "string" ? info.name : file.name };
+      if (typeof info.width === "number" && typeof info.height === "number") { ref.width = info.width; ref.height = info.height; }
+      pickPhoto(ref);
+    } catch {
+      setUploadError("연결하지 못했습니다. 다시 시도하세요.");
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  // ---- pointer and keyboard on the canvas ----------------------------------------
+
+  function onPointerDown(event: PointerEvent<HTMLElement>, element: ReportElement, handle?: Handle) {
+    setSelectedId(element.id);
+    if (!editing || event.button !== 0 || !slide) return;
+    const frame = (event.currentTarget as HTMLElement).closest("[data-slide-frame]") as HTMLElement | null;
+    const box = frame?.getBoundingClientRect();
+    if (!box || box.width === 0) return;
+    (event.currentTarget as HTMLElement).closest<HTMLElement>("[data-el-id]")?.focus({ preventScroll: true });
+    const drag: Drag = {
+      id: element.id, handle, startX: event.clientX, startY: event.clientY,
+      unitX: 100 / box.width, unitY: 100 / box.height,
+      rect: { x: element.x, y: element.y, w: element.w, h: element.h }, moved: false, slideId: slide.id,
+    };
+    dragRef.current = drag;
+    const move = (ev: globalThis.PointerEvent) => {
+      const current = dragRef.current;
+      if (!current) return;
+      const dx = ev.clientX - current.startX;
+      const dy = ev.clientY - current.startY;
+      if (!current.moved && Math.hypot(dx, dy) < DRAG_THRESHOLD) return;
+      current.moved = true;
+      const pctX = dx * current.unitX;
+      const pctY = dy * current.unitY;
+      const rect = current.handle ? resizeRect(current.rect, current.handle, pctX, pctY) : moveRect(current.rect, pctX, pctY);
+      const list = slidesRef.current;
+      const at = list.findIndex((item) => item.id === current.slideId);
+      if (at < 0) return;
+      apply(list.map((item, i) => (i === at ? updateElement(item, current.id, rect) : item)), `drag-${current.id}`);
+    };
+    const stop = () => {
+      dragRef.current = null;
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", stop);
+      window.removeEventListener("pointercancel", stop);
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", stop);
+    window.addEventListener("pointercancel", stop);
+  }
+
+  function openElement(element: ReportElement) {
+    if (!editing) return;
+    if (element.kind === "text") textRef.current?.focus();
+    else if (element.kind === "image" && !element.asset) { setUploadError(null); setPicker({ mode: "replace", id: element.id }); }
+  }
+
+  function onElementKeyDown(event: KeyboardEvent<HTMLElement>, element: ReportElement) {
+    if (!editing || !slide) return;
+    const step = event.shiftKey ? 5 : 1;
+    const arrows: Record<string, [number, number]> = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] };
+    if (event.key in arrows && !event.ctrlKey && !event.metaKey) {
+      event.preventDefault();
+      const [dx, dy] = arrows[event.key];
+      // Alt resizes from the bottom-right corner instead of moving.
+      change(event.altKey ? resizeElement(slide, element.id, "se", dx, dy) : moveElement(slide, element.id, dx, dy), `key-${element.id}`);
+    } else if (event.key === "Delete" || event.key === "Backspace") {
+      event.preventDefault();
+      dropElement(element.id);
+    } else if (event.key === "Enter") {
+      event.preventDefault();
+      openElement(element);
+    } else if (event.key === "Escape") {
+      setSelectedId(null);
+    }
+  }
+
+  const interaction: ElementInteraction = {
+    selectedId,
+    onPointerDown,
+    onKeyDown: onElementKeyDown,
+    onFocus: (element) => setSelectedId(element.id),
+    onOpen: openElement,
+  };
+
+  function onEditorKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    if (!editing) return;
+    const mod = event.ctrlKey || event.metaKey;
+    if (mod && event.key.toLowerCase() === "z") {
+      event.preventDefault();
+      if (event.shiftKey) redoStep(); else undoStep();
+    } else if (mod && event.key.toLowerCase() === "y") {
+      event.preventDefault();
+      redoStep();
+    }
+  }
+
+  const canUndo = historyRef.current.past.length > 0;
+  const canRedo = historyRef.current.future.length > 0;
+  const kindLabel = slide ? KINDS[slide.kind]?.label ?? "슬라이드" : "";
+
+  if (!slide) return null;
+
+  // ---- phone / read-only ---------------------------------------------------------
+
+  const preview = (
+    <ol className={styles.previewList} aria-label="슬라이드 미리보기">
+      {slides.map((item, i) => (
+        <li key={item.id} className={styles.previewItem}>
+          <p className={styles.previewTitle}>{i + 1}. {KINDS[item.kind]?.label ?? "슬라이드"}</p>
+          <div className={styles.canvasWrap}>
+            <SlideFrame ratio={ratio}>
+              <ReportSlide slide={item} pageNumber={i + 1} mode="view" imageUrls={urls} failedImages={failed} />
+            </SlideFrame>
+          </div>
+        </li>
+      ))}
+    </ol>
+  );
+
+  if (narrow) {
+    return (
+      <div className={styles.editor}>
+        {!readOnly ? <p className={styles.note} role="note">슬라이드 편집은 넓은 화면(태블릿·PC)에서 할 수 있습니다. 여기서는 미리보기만 보입니다.</p> : null}
+        {preview}
+      </div>
+    );
+  }
+
+  const style: ElementStyle = selected?.style ?? {};
+
+  return (
+    <div className={styles.editor} onKeyDown={onEditorKeyDown}>
+      <div className={styles.toolbar} role="toolbar" aria-label="슬라이드 도구">
+        <div className={styles.toolField}>
+          <label htmlFor={ratioId}>문서 비율</label>
+          <select id={ratioId} value={ratio} disabled={locked} onChange={(event) => onRatio(event.target.value)}>
+            {RATIOS.map((value) => <option key={value} value={value}>{value}</option>)}
+          </select>
+        </div>
+        {!locked ? (
+          <div className={styles.toolGroup} role="group" aria-label="넣기">
+            <ProductButton type="button" variant="ghost" onClick={() => addNew("text")}>글상자</ProductButton>
+            <ProductButton type="button" variant="ghost" onClick={() => { setUploadError(null); setPicker({ mode: "new" }); }}>사진</ProductButton>
+            <ProductButton type="button" variant="ghost" onClick={() => addNew("shape")}>도형</ProductButton>
+            <ProductButton type="button" variant="ghost" onClick={() => { setSelectedId(null); setPicker(null); window.requestAnimationFrame(() => document.getElementById(`${ratioId}-bg`)?.scrollIntoView({ block: "nearest" })); }}>배경</ProductButton>
+          </div>
+        ) : null}
+        {!locked ? (
+          <div className={styles.toolGroup} role="group" aria-label="실행 취소">
+            <ProductButton type="button" variant="ghost" disabled={!canUndo} onClick={undoStep} aria-keyshortcuts="Control+Z">되돌리기</ProductButton>
+            <ProductButton type="button" variant="ghost" disabled={!canRedo} onClick={redoStep} aria-keyshortcuts="Control+Shift+Z">다시 실행</ProductButton>
+          </div>
+        ) : null}
+        <p className={styles.count}>{slides.length}장 · 최대 {MAX_SLIDES}장</p>
+      </div>
+
+      <p className={styles.srOnly} role="status" aria-live="polite">{notice}</p>
+      {readOnly ? <p className={styles.note} role="note">공유 완료 버전이거나 편집 중이 아닙니다. 고치려면 「내용 편집」을 누르세요.</p> : null}
+
+      <input ref={fileInput} type="file" accept="image/png,image/jpeg,image/webp" hidden
+        onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; if (file) void upload(file); }} />
+
+      <div className={styles.workbench}>
+        <nav className={styles.rail} aria-label="슬라이드 목록">
+          {!readOnly ? (
+            <div className={styles.railActions} role="group" aria-label="슬라이드 관리">
+              <ProductButton type="button" variant="ghost" disabled={locked || slides.length >= MAX_SLIDES} onClick={addSlide}>슬라이드 추가</ProductButton>
+              <ProductButton type="button" variant="ghost" disabled={locked || slides.length >= MAX_SLIDES} onClick={copySlide}>복제</ProductButton>
+              <ProductButton type="button" variant="ghost" disabled={locked || index === 0} onClick={() => shiftSlide(-1)}>위로</ProductButton>
+              <ProductButton type="button" variant="ghost" disabled={locked || index === slides.length - 1} onClick={() => shiftSlide(1)}>아래로</ProductButton>
+              <ProductButton type="button" variant="destructive" disabled={locked || slides.length <= 1} onClick={() => setDeleting(true)}>삭제</ProductButton>
+            </div>
+          ) : null}
+          <ol className={styles.thumbs}>
+            {slides.map((item, i) => (
+              <li key={item.id}>
+                <button type="button" className={styles.thumb} data-active={i === index ? "true" : undefined}
+                  aria-label={`${i + 1}쪽(${KINDS[item.kind]?.label ?? "슬라이드"}) 보기`} aria-current={i === index ? "true" : undefined}
+                  onClick={() => selectSlide(i)}>
+                  <span className={styles.thumbFrame} aria-hidden="true">
+                    <SlideFrame ratio={ratio}>
+                      <ReportSlide slide={item} pageNumber={i + 1} mode="view" imageUrls={urls} failedImages={failed} />
+                    </SlideFrame>
+                  </span>
+                  <span className={styles.thumbLabel}>{i + 1}. {KINDS[item.kind]?.label ?? "슬라이드"}</span>
+                </button>
+              </li>
+            ))}
+          </ol>
+        </nav>
+
+        <section className={styles.stage} aria-label={`${index + 1}쪽 ${kindLabel}`}>
+          {deleting ? (
+            <ConsoleConfirm tone="danger" summary={`${index + 1}쪽 ${kindLabel} 슬라이드를 삭제합니다. 저장하기 전에는 Ctrl+Z로 되돌릴 수 있습니다.`}
+              confirmLabel="슬라이드 삭제" onConfirm={dropSlide} onCancel={() => setDeleting(false)} />
+          ) : null}
+          {resetting ? (
+            <ConsoleConfirm tone="danger" summary={`${index + 1}쪽을 처음 배치로 되돌립니다. 이 슬라이드에서 고친 글·사진·위치가 기본값으로 바뀝니다. 저장하기 전에는 Ctrl+Z로 되돌릴 수 있습니다.`}
+              confirmLabel="기본 배치로 되돌리기" onConfirm={resetSlide} onCancel={() => setResetting(false)} />
+          ) : null}
+          <div className={styles.canvasWrap} ref={canvasRef} tabIndex={-1}
+            onPointerDown={(event) => { if (editing && event.target === event.currentTarget) setSelectedId(null); }}>
+            <SlideFrame ratio={ratio}>
+              <ReportSlide slide={slide} pageNumber={index + 1} mode={editing ? "edit" : "view"} imageUrls={urls} failedImages={failed}
+                interaction={editing ? interaction : undefined} />
+            </SlideFrame>
+          </div>
+          {editing && !slide.elements?.length ? (
+            <p className={styles.note} role="note">비어 있는 슬라이드입니다. 위의 글상자·사진·도형 버튼으로 채우세요.</p>
+          ) : null}
+          {editing ? <p className={styles.help}>요소를 눌러 고르고 끌어 옮깁니다. 모서리를 끌면 크기가 바뀝니다. 키보드: 방향키 1%(Shift 5%) 이동, Alt+방향키 크기, Delete 지우기, Enter 내용 고치기.</p> : null}
+        </section>
+
+        {editing ? (
+          <aside className={styles.panel} aria-label={selected ? `${elementLabel(selected)} 속성` : "슬라이드 속성"}>
+            {picker ? (
+              <div className={styles.picker} role="group" aria-label="사진 고르기">
+                <p className={styles.panelTitle}>{picker.mode === "new" ? "넣을 사진" : "바꿀 사진"}</p>
+                <div className={styles.pickerActions}>
+                  <ProductButton type="button" variant="ghost" icon={<UploadIcon />} busy={uploading} disabled={uploading} onClick={() => fileInput.current?.click()}>사진 올리기</ProductButton>
+                  <ProductButton type="button" variant="ghost" onClick={() => setPicker(null)}>닫기</ProductButton>
+                </div>
+                {uploadError ? <p className={styles.error} role="alert">{uploadError}</p> : null}
+                <p className={styles.help}>현장 사진에서 고르기</p>
+                {trayPhotos.length ? (
+                  <ul className={styles.tray}>
+                    {trayPhotos.map((photo) => (
+                      <li key={photo.fileId}>
+                        <button type="button" className={styles.trayPhoto} aria-label={`${photo.name || "현장 사진"} 선택`} onClick={() => pickPhoto(photo)}>
+                          {urls[photo.fileId]
+                            // eslint-disable-next-line @next/next/no-img-element
+                            ? <img src={urls[photo.fileId]} alt="" />
+                            : <span>{failed[photo.fileId] ? "불러오기 실패" : "불러오는 중"}</span>}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                ) : <p className={styles.help}>올라온 현장 사진이 없습니다. 사진 올리기를 사용하세요.</p>}
+              </div>
+            ) : null}
+
+            {selected ? (
+              <div className={styles.fields}>
+                <p className={styles.panelTitle}>{elementLabel(selected, 14)}</p>
+                {selected.kind === "text" ? (
+                  <>
+                    <label className={styles.fieldRow}>
+                      <span className={styles.fieldLabel}>내용</span>
+                      <textarea ref={textRef} value={selected.text ?? ""} maxLength={2000} rows={5}
+                        onChange={(event) => patchSelected({ text: event.target.value }, `text-${selected.id}`)} />
+                    </label>
+                    <div className={styles.pair}>
+                      <label className={styles.fieldRow}>
+                        <span className={styles.fieldLabel}>크기</span>
+                        <input type="number" inputMode="numeric" min={FONT_SIZE.min} max={FONT_SIZE.max} step={1} value={style.size ?? FONT_SIZE.default}
+                          onChange={(event) => { const size = Math.round(Number(event.target.value)); if (Number.isFinite(size)) patchStyle({ size: clamp(size, FONT_SIZE.min, FONT_SIZE.max) }, `size-${selected.id}`); }} />
+                      </label>
+                      <label className={styles.fieldRow}>
+                        <span className={styles.fieldLabel}>굵기</span>
+                        <select value={style.weight ?? 400} onChange={(event) => patchStyle({ weight: Number(event.target.value) })}>
+                          {WEIGHT_LABELS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                        </select>
+                      </label>
+                    </div>
+                    <div className={styles.pair}>
+                      <label className={styles.fieldRow}>
+                        <span className={styles.fieldLabel}>가로 정렬</span>
+                        <select value={style.align ?? "left"} onChange={(event) => patchStyle({ align: event.target.value as ElementStyle["align"] })}>
+                          {ALIGN_LABELS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                        </select>
+                      </label>
+                      <label className={styles.fieldRow}>
+                        <span className={styles.fieldLabel}>세로 정렬</span>
+                        <select value={style.valign ?? "top"} onChange={(event) => patchStyle({ valign: event.target.value as ElementStyle["valign"] })}>
+                          {VALIGN_LABELS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                        </select>
+                      </label>
+                    </div>
+                    <Swatches label="글자색" value={style.color ?? "#262626"} onPick={(color) => patchStyle({ color })} />
+                    <Swatches label="상자 색" value={style.fill} allowNone onPick={(fill) => patchStyle({ fill })} />
+                  </>
+                ) : null}
+                {selected.kind === "image" ? (
+                  <>
+                    {!selected.asset ? (
+                      <ProductButton type="button" variant="ghost" onClick={() => { setUploadError(null); setPicker({ mode: "replace", id: selected.id }); }}>
+                        {selected.imageRef ? "사진 교체" : "사진 넣기"}
+                      </ProductButton>
+                    ) : <p className={styles.help}>MAI Partners 기본 로고입니다.</p>}
+                    <label className={styles.fieldRow}>
+                      <span className={styles.fieldLabel}>맞춤</span>
+                      <select value={selected.fit ?? "cover"} onChange={(event) => patchSelected({ fit: event.target.value as "cover" | "contain" })}>
+                        <option value="cover">칸을 가득 채우기</option>
+                        <option value="contain">사진 전체 보이기</option>
+                      </select>
+                    </label>
+                    {selected.imageRef ? <ProductButton type="button" variant="ghost" onClick={() => patchSelected({ imageRef: null })}>사진 빼기</ProductButton> : null}
+                  </>
+                ) : null}
+                {selected.kind === "shape" ? (
+                  <>
+                    <label className={styles.fieldRow}>
+                      <span className={styles.fieldLabel}>모양</span>
+                      <select value={selected.shape ?? "rect"} onChange={(event) => patchSelected({ shape: event.target.value as "rect" | "ellipse" })}>
+                        <option value="rect">사각형</option>
+                        <option value="ellipse">원</option>
+                      </select>
+                    </label>
+                    <Swatches label="채우기" value={style.fill} allowNone onPick={(fill) => patchStyle({ fill })} />
+                    <Swatches label="테두리" value={style.line} allowNone onPick={(line) => patchStyle({ line })} />
+                  </>
+                ) : null}
+                <fieldset className={styles.fieldSet}>
+                  <legend>위치와 크기 (%)</legend>
+                  <div className={styles.quad}>
+                    {([["x", "가로 위치"], ["y", "세로 위치"], ["w", "너비"], ["h", "높이"]] as const).map(([key, label]) => (
+                      <label key={key} className={styles.fieldRow}>
+                        <span className={styles.fieldLabel}>{label}</span>
+                        <input type="number" inputMode="decimal" min={0} max={100} step={1} value={selected[key]}
+                          onChange={(event) => { const value = Number(event.target.value); if (Number.isFinite(value)) patchSelected({ [key]: value }, `rect-${selected.id}-${key}`); }} />
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+                <div className={styles.orderRow} role="group" aria-label="겹침 순서">
+                  <ProductButton type="button" variant="ghost" onClick={() => change(reorderElement(slide, selected.id, "forward"))}>앞으로</ProductButton>
+                  <ProductButton type="button" variant="ghost" onClick={() => change(reorderElement(slide, selected.id, "backward"))}>뒤로</ProductButton>
+                  <ProductButton type="button" variant="ghost" onClick={() => change(reorderElement(slide, selected.id, "front"))}>맨 앞</ProductButton>
+                  <ProductButton type="button" variant="ghost" onClick={() => change(reorderElement(slide, selected.id, "back"))}>맨 뒤</ProductButton>
+                </div>
+                <div className={styles.orderRow}>
+                  <ProductButton type="button" variant="ghost" onClick={() => copyElement(selected.id)}>요소 복제</ProductButton>
+                  <ProductButton type="button" variant="destructive" onClick={() => dropElement(selected.id)}>요소 지우기</ProductButton>
+                </div>
+              </div>
+            ) : (
+              <div className={styles.fields} id={`${ratioId}-bg`}>
+                <p className={styles.panelTitle}>{index + 1}쪽 {kindLabel}</p>
+                <p className={styles.help}>슬라이드의 글상자·사진을 눌러 고르면 여기서 고칩니다.</p>
+                <Swatches label="배경색" value={slide.background ?? "#FFFFFF"} onPick={(color) => change(setBackground(slide, color), `bg-${slide.id}`)} />
+                <ProductButton type="button" variant="ghost" onClick={() => setResetting(true)}>기본 배치로 되돌리기</ProductButton>
+              </div>
+            )}
+          </aside>
+        ) : null}
+      </div>
+    </div>
+  );
+}

@@ -183,8 +183,8 @@ test('all seventeen menus use the registry-owned page frame, not individual titl
     assert.match(source, /kind="loading"/u, `${target} uses the shared loading state`);
     assert.match(source, /kind="failed"/u, `${target} uses the shared failed state`);
     if (target.endsWith('/reports/ReportsWorkspace.tsx')) {
-      // Reopened 2026-12-06 (owner: W69 보고서 작업 공간): the printed/preview cover is a masthead + kicker, not the old eyebrow.
-      assert.match(source, /<div className=\{styles\.paperMasthead\}><strong>EVENTOUCH<\/strong><span>행사 결과 보고서<\/span><\/div><p className=\{styles\.paperKicker\}>EVENT REPORT<\/p>/u, 'printed report cover masthead remains product content');
+      // Reopened 2026-12-18: the report is a MAI Partners slide deck (cover slide in ReportSlide.tsx), so the workspace has no paper masthead.
+      assert.doesNotMatch(source, /paperMasthead|paperKicker/u, 'the paper cover is gone');
       assert.doesNotMatch(source, /className="eyebrow"/u, 'the old eyebrow literal is gone');
     } else {
       assert.doesNotMatch(source, /className="eyebrow"|className=\{[^}]*eyebrow/);

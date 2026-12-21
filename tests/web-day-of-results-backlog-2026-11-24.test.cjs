@@ -38,26 +38,21 @@ test("R6 입장 수는 (%)를 등록 옆에, 정원은 뒤에 두고 명단 링�
   assert.doesNotMatch(liveWorkspace, /href="\/staff"/u, "the /staff link is hidden while the staff entry is frozen (H10)");
 });
 
-test("R3 보고서: PDF가 주 행동이고 PPTX·공유 완료는 보조다 (W69 헤더 계약)", () => {
-  assert.match(reports, /const summaryEmpty = Boolean\(detail && !detail\.summary\.trim\(\)\)/u);
-  // Reopened 2026-12-06 (owner: W69 보고서 작업 공간): the header owns PDF 출력 as the one primary; PPTX stays a
-  // supporting action and 공유 완료 stays a quiet ghost gated on the summary.
-  assert.match(reports, /variant="primary" icon=\{<PrinterIcon \/>\}[^>]*onClick=\{\(\) => void printReport\(detail\)\}>PDF 출력/u);
-  assert.match(reports, /variant="secondary" icon=\{<DownloadIcon \/>\}[^>]*onClick=\{\(\) => void exportPptx\(detail\)\}>/u);
-  assert.match(reports, /disabled=\{writeLocked \|\| draftDirty \|\| busy \|\| summaryEmpty \|\| refreshing/u, "공유 완료 is off while the summary is empty");
-  assert.match(reports, /운영 요약을 작성하면 공유 완료로 표시할 수 있습니다\./u, "and says why");
-  assert.match(reports, /<section data-print-omit>/u, "the empty-summary guidance never reaches paper");
-  assert.match(reports, /clone\.querySelectorAll\("\[data-print-omit\]"\)/u);
-  assert.doesNotMatch(reports, /운영 요약을 작성해주세요\./u);
+test("R3 보고서: PDF 다운로드가 주 행동이고 미리보기·공유 완료는 보조다 (슬라이드 개편 2026-12-18)", () => {
+  // The deck replaced the 운영 요약 text: nothing gates 공유 완료 on a summary any more.
+  assert.doesNotMatch(reports, /summaryEmpty|운영 요약을 작성하면 공유 완료/u);
+  assert.match(reports, /variant="primary" icon=\{<PrinterIcon \/>\}[^>]*onClick=\{\(\) => openSlides\(detail, true\)\}>PDF 다운로드/u);
+  assert.match(reports, /variant="secondary" icon=\{<DocumentIcon \/>\}[^>]*onClick=\{\(\) => openSlides\(detail, false\)\}>미리보기/u);
+  assert.doesNotMatch(reports, /exportPptx|PPTX/u);
+  assert.doesNotMatch(reports, /data-print-omit|printReport/u, "the document-print clone path is gone");
 });
 
-test("R4 새 보고서는 만들자마자 열리고, 제목 기본값과 색 견본이 있다", () => {
+test("R4 새 보고서는 만들자마자 열리고, 제목 기본값이 있으며 테마 색 견본은 없다", () => {
   assert.match(reports, /if \(command === "report\.create"\) \{[\s\S]{0,700}openReport\(data\.report\.id\);/u);
   assert.match(reports, /if \(attempt\.command === "report\.create"\) \{[\s\S]{0,600}openReport\(attempt\.commandId\);/u);
   assert.match(reports, /`\$\{eventName\} 결과 보고서`/u);
-  assert.match(reports, /title === defaultTitle &&/u, "an untouched default title does not trip the unsaved-input guard");
-  assert.match(reports, /className=\{styles\.colorChip\}/u);
-  assert.match(reportsCss, /\.colorChip i\s*\{[^}]*background|\.colorChip i\s*\{/u);
+  assert.match(reports, /title === defaultTitle/u, "an untouched default title does not trip the unsaved-input guard");
+  assert.doesNotMatch(reports, /colorChip|type="color"/u, "branding is fixed to MAI Partners: no per-report color swatch");
 });
 
 test("R5 경품 지급 빈 상태는 맞는 길을 안내하고, 꺼진 기능은 한 번만 말한다", () => {
@@ -89,12 +84,12 @@ test("R8 마감 안내는 거친 말을 풀어 쓰고, 보고서가 없으면 �
   assert.match(closeFlow, /확정\(수정 잠금\)/u);
 });
 
-test("R9 PPTX: 행사 이름이 든 파일명, 완료 알림, 비어서 빠진 항목 안내", () => {
-  assert.match(reports, /_결과보고서_v\$\{version\}\.\$\{extension\}/u);
-  assert.match(reports, /replace\(\/\[\\\\\/:\*\?"<>\|\\u0000-\\u001f\]\/gu, " "\)/u, "file-system characters are dropped");
-  assert.match(reports, /PPTX를 내려받았습니다 · \$\{slideCount\}장/u);
-  assert.match(reports, /내용이 없어 빠진 항목: /u);
-  for (const section of ["programs", "survey", "photos"]) assert.match(reports, new RegExp(`report\\.sections\\.includes\\("${section}"\\) && !`, "u"));
+test("R9 PDF: 슬라이드 보기를 새 탭으로 열고 인쇄 대화상자는 이미지가 뜬 뒤에만 연다", () => {
+  assert.match(reports, /\/slides\$\{print \? "\?print=1" : ""\}/u);
+  assert.match(reports, /window\.open\(url, "_blank", "noopener"\)/u);
+  const view = fs.readFileSync(path.join(EVENT, "reports", "[reportId]", "slides", "SlidesView.tsx"), "utf8");
+  assert.match(view, /window\.print\(\)/u);
+  assert.match(view, /settled/u);
 });
 
 test("R10 현장 사진: 사진 선택과 올리기가 다른 말이고, 올리기 바가 고정되며, 내부 용어가 없다", () => {
@@ -120,7 +115,6 @@ test("R12 결과 분석: 누적 입장률 타일에 굵은 검정 테두리가 �
   assert.doesNotMatch(reportsCss, /box-shadow:\s*inset 0 0 0 2px var\(--ink\)/u);
   assert.match(reportsCss, /\.analysisBox \.metricLead \{[^}]*border: 1px solid var\(--line\)/su);
   assert.match(reports, /state\.groups\.filter\(\(group\) => group\.count > 0\)/u);
-  assert.match(reports, /groupChart\.filter\(\(segment\) => segment\.count > 0\)/u);
 });
 
 test("R13 배치도 이미지는 거절하지 않고 줄여서 올린다", () => {

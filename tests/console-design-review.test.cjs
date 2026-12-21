@@ -137,16 +137,12 @@ test("only numeric report columns align right with tabular figures", () => {
   assert.match(workspace, /<th scope="col">항목<\/th>/, "item columns stay left");
 });
 
-test("reports keep every column, scroll regions and print isolation", () => {
+test("reports keep their scroll regions and the PDF is its own slide view", () => {
   const workspace = read("console/events/[id]/reports/ReportsWorkspace.tsx");
   const regions = workspace.match(/role="region" tabIndex=\{0\}/g) || [];
-  assert.ok(regions.length >= 4, `scroll regions preserved, found ${regions.length}`);
-  for (const label of ["등록 그룹별 인원 표", "부스별 인증 수 표", "프로그램별 응답 표"]) {
-    assert.match(workspace, new RegExp(`aria-label="${label}"`));
-  }
-  assert.match(workspace, /\.cloneNode\(true\)/);
-  assert.match(workspace, /report-printing/);
-  assert.match(workspace, /EVENTOUCH · 결과 보고서/);
+  assert.ok(regions.length >= 1, `scroll regions preserved, found ${regions.length}`);
+  assert.match(workspace, /openSlides\(detail, true\)/);
+  assert.doesNotMatch(workspace, /report-printing|\.cloneNode\(true\)/);
 });
 
 // --- 4. Event ledger: quiet countdown, attention only when near ------------

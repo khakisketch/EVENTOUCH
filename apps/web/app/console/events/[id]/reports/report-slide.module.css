@@ -1,0 +1,148 @@
+/* Slide canvas for the 결과 보고서 deck. Everything is drawn at a fixed logical
+   size (1280 x 720 or 1280 x 960) and scaled with --s, so the same markup is
+   used by the editor, the thumbnails, the preview tab and the print view.
+   2026-12-21 owner: 보고서 전체 자유 편집 — a slide is a stack of absolutely
+   positioned elements (percent geometry); colours and sizes come from the
+   element data. Brand colours are fixed (MAI Partners); this is a printed
+   artifact, not a console surface, so sizes here are logical px of the canvas. */
+
+.frame {
+  --s: 1;
+  --cw: 1280px;
+  --ch: 720px;
+  position: relative;
+  width: 100%;
+  height: calc(var(--ch) * var(--s));
+  overflow: hidden;
+  min-width: 0;
+}
+
+.frame[data-ratio="4:3"] { --ch: 960px; }
+
+.canvas {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: var(--cw);
+  height: var(--ch);
+  transform: scale(var(--s));
+  transform-origin: top left;
+}
+
+.slide {
+  --orange: #E76D26;
+  --ink: #262626;
+  --gray: #7F7F7F;
+  position: relative;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  background: #fff;
+  color: var(--ink);
+  font-size: 15px;
+  line-height: 1.45;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  overflow: hidden;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+.el {
+  position: absolute;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  touch-action: none;
+}
+
+.elText {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow: hidden;
+  width: 100%;
+  white-space: pre-wrap;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.el[data-valign="middle"] .elText { margin-block: auto; }
+.el[data-valign="bottom"] .elText { margin-top: auto; }
+.el[data-valign="top"] .elText { margin-bottom: auto; }
+
+.el img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  outline: 1px solid var(--gray);
+  outline-offset: -1px;
+  user-select: none;
+}
+
+.el img[data-fit="cover"] { object-fit: cover; }
+.el img[data-fit="contain"] { object-fit: contain; }
+.el img[data-asset="1"] { outline: 0; }
+
+.hint { display: block; color: #A6A6A6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.placeholder {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #E6E6E6;
+  color: #7F7F7F;
+  font-size: 14px;
+  text-align: center;
+  padding: 6px;
+  box-sizing: border-box;
+}
+
+/* Editing chrome. It is drawn inside the scaled canvas, so sizes divide by --s
+   to stay the same on screen as on a phone-sized preview. */
+.el[data-edit="1"] { cursor: move; overflow: visible; }
+.el[data-edit="1"] > img, .el[data-edit="1"] > .placeholder { flex: 1; min-height: 0; }
+.el[data-edit="1"]:hover { outline: calc(2px / var(--s)) dashed var(--focus); outline-offset: calc(1px / var(--s)); }
+.el[data-edit="1"]:focus-visible { outline: calc(3px / var(--s)) solid var(--focus); outline-offset: calc(2px / var(--s)); }
+.el[data-selected="1"] { outline: calc(3px / var(--s)) solid var(--focus); outline-offset: calc(2px / var(--s)); }
+
+.overflowBadge {
+  position: absolute;
+  right: calc(4px / var(--s));
+  bottom: calc(4px / var(--s));
+  padding: calc(2px / var(--s)) calc(8px / var(--s));
+  background: var(--warning-soft);
+  border: calc(1px / var(--s)) solid var(--warning-line);
+  color: var(--warning);
+  font-size: calc(12px / var(--s));
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.handle {
+  position: absolute;
+  width: calc(14px / var(--s));
+  height: calc(14px / var(--s));
+  background: var(--paper);
+  border: calc(2px / var(--s)) solid var(--focus);
+  box-sizing: border-box;
+  z-index: 2;
+}
+
+/* The grab area is larger than the mark (44px on screen). */
+.handle::after {
+  content: "";
+  position: absolute;
+  inset: calc(-15px / var(--s));
+}
+
+.handle[data-handle="nw"] { left: calc(-7px / var(--s)); top: calc(-7px / var(--s)); cursor: nwse-resize; }
+.handle[data-handle="ne"] { right: calc(-7px / var(--s)); top: calc(-7px / var(--s)); cursor: nesw-resize; }
+.handle[data-handle="sw"] { left: calc(-7px / var(--s)); bottom: calc(-7px / var(--s)); cursor: nesw-resize; }
+.handle[data-handle="se"] { right: calc(-7px / var(--s)); bottom: calc(-7px / var(--s)); cursor: nwse-resize; }
