@@ -659,7 +659,7 @@ test('person-draw-honors-groups-tiers-and-program-overlap-with-single-rewards', 
     assert.equal(bad.status, 400, `${label}: ${JSON.stringify(bad.json)}`);
   }
   const prized = await operator(event, 'draw.program.save', {
-    id: `prized-${suffix}`, name: '상품 이름 추첨', quota: 4, moduleId: module.id, status: 'OPEN',
+    id: `prized-${suffix}`, name: '상품 이름 추첨', quota: 4, moduleId: module.id, status: 'OPEN', overlap: 'NONE',
     prizeTiers: [{ name: '1등', prize: '노트북', count: 1 }, { name: '2등', prize: '상품권', count: 3 }],
   });
   assert.equal(prized.status, 200, JSON.stringify(prized.json));
@@ -673,8 +673,8 @@ test('person-draw-honors-groups-tiers-and-program-overlap-with-single-rewards', 
   assert.ok(run.json.winners.some((w) => w.tier === '1등'));
   assert.equal(run.json.winners.filter((w) => w.tier === '2등').length, 2);
 
-  // 상품 이름이 있는 등급은 당첨 공개·경품 이름에 「1등 노트북」으로 나간다(남은 한 명 W4가 1등).
-  const prizedRun = await operator(event, 'draw.program.run', { id: prized.json.program.id });
+  // 상품 이름이 있는 등급은 당첨 공개·경품 이름에 「1등 노트북」으로 나간다(중복 허용 추첨이라 앞선 당첨과 무관).
+  const prizedRun = await operator(event, 'draw.program.run', { id: prized.json.program.id, count: 1 });
   assert.equal(prizedRun.status, 200, JSON.stringify(prizedRun.json));
   assert.equal(prizedRun.json.winners.length, 1);
   assert.equal(prizedRun.json.winners[0].tier, '1등 노트북');
