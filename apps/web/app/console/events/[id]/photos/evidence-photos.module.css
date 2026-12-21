@@ -312,3 +312,21 @@
 @media (prefers-reduced-motion: reduce) {
   .tileCover { transition: none; }
 }
+
+/* 2026-12-21 owner: 사진 보고서를 codex 시안대로 — the 8 sections are one row of chips (name + count),
+   the photos below are the focus. Markup unchanged; the cover thumbnails are not drawn. */
+.sectionTiles { display: flex; flex-wrap: wrap; gap: var(--s2); margin: 0 0 var(--s4); }
+.sectionTile { display: inline-flex; align-items: center; gap: var(--s2); min-height: var(--control-min-size); padding: 0 var(--s4); border: 1px solid var(--line-strong); border-radius: var(--r-pill); background: var(--paper); }
+.sectionTile:hover { background: var(--surface-sunken); }
+.sectionTile[aria-pressed="true"] { border-color: var(--ink); background: var(--ink); color: var(--paper); }
+.sectionTile .tileCover { display: none; }
+.sectionTile .tileName { font-size: var(--text-sm); white-space: nowrap; }
+.sectionTile .tileCount { position: static; padding: 0 var(--s2); background: var(--surface-sunken); box-shadow: none; }
+.sectionTile[aria-pressed="true"] .tileCount:not([data-empty]) { background: var(--paper); color: var(--ink); }
+.sectionTile .tileCount[data-empty] { padding: 0; background: transparent; }
+@media (max-width: 768px) {
+  .sectionTiles { display: flex; gap: var(--s2); }
+  .sectionTile { padding: 0 var(--s3); }
+  .sectionTile .tileName { font-size: var(--text-sm); }
+  .sectionTile .tileCount { top: auto; left: auto; padding: 0 var(--s2); }
+}
