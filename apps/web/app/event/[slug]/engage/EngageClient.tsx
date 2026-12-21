@@ -29,6 +29,7 @@ import { noTicketHereNote, organizerContactLine } from "../attendee-guidance";
 import { mayHaveTicket, signupAvailability, type SignupAvailability } from "../signup-availability";
 import { publicRecoveryContact } from "../../../../lib/public-recovery-contact";
 import { asRecord, text } from "../../../../lib/json-guards";
+import { rankRows } from "../../../../lib/poll-ranking";
 import { useScrollEdgeCue } from "../../../../lib/use-scroll-edge-cue";
 
 // The upload limit of a shared photo; a larger phone photo is shrunk to fit (lib/image-fit).
@@ -57,6 +58,10 @@ type PublicModule = {
   counts: number[];
   /** Poll set to reveal after close: no tally yet, only how many voted. */
   resultsHidden: boolean;
+  /** 객관식 퀴즈면 "choice": options are the choices to tap. */
+  quizKind: "choice" | "text";
+  /** 순위 투표: 마음에 드는 팀 하나를 고르고, 결과는 득표 순위로. */
+  pollStyle: "ranking" | "bar";
   voteCount: number;
   drawHistory: Array<{ id: string; at: string; winners: Array<{ name: string; company: string; mine?: boolean; pending?: boolean }> }>;
 };
@@ -216,6 +221,8 @@ function parseModule(value: unknown, responses: Array<{ moduleId: string }>): Pu
       ? item.counts.map((count) => (typeof count === "number" ? count : 0))
       : [],
     resultsHidden: item.resultsHidden === true,
+    quizKind: item.quizKind === "choice" ? "choice" : "text",
+    pollStyle: item.pollStyle === "ranking" ? "ranking" : "bar",
     voteCount: typeof item.count === "number" ? item.count : 0,
     drawHistory,
   };
@@ -1766,12 +1773,15 @@ function ModuleSection(props: {
               // The counts are already public on every poll; after voting they read as bars.
               const total = module.counts.reduce((sum, count) => sum + count, 0);
               return total > 0 ? <ul className={styles.results} aria-label="투표 결과">
-                {module.options.map((option, index) => {
+                {(module.pollStyle === "ranking"
+                  ? rankRows(module.options, module.counts).map((row) => ({ option: row.name, index: row.index, rank: row.rank }))
+                  : module.options.map((option, index) => ({ option, index, rank: 0 }))
+                ).map(({ option, index, rank }) => {
                   const count = module.counts[index] ?? 0;
                   const percent = Math.round((count / total) * 100);
                   return <li key={`${option}-${index}`} className={styles.resultRow} data-mine={props.pollChoice === option || undefined}>
                     <i style={{ width: `${percent}%` }} aria-hidden="true" />
-                    <span>{option}{props.pollChoice === option ? " · 내 선택" : ""}</span><span>{count}표 · {percent}%</span>
+                    <span>{rank ? `${rank}위 · ` : ""}{option}{props.pollChoice === option ? " · 내 선택" : ""}</span><span>{count}표 · {percent}%</span>
                   </li>;
                 })}
               </ul> : null;
@@ -1786,7 +1796,7 @@ function ModuleSection(props: {
             }}
           >
             <fieldset className={styles.fieldset} disabled={!props.canSubmit || busy || props.hasPending}>
-              <legend>투표 항목 선택</legend>
+              <legend>{module.pollStyle === "ranking" ? "마음에 드는 팀을 하나 골라 주세요" : "투표 항목 선택"}</legend>
               {module.options.map((option, index) => (
                 <label key={`${option}-${index}`} className={styles.choiceRow}>
                   <input
@@ -1822,9 +1832,23 @@ function ModuleSection(props: {
               onSubmit={(event) => {
                 event.preventDefault();
                 if (!props.quizAnswer.trim() || !props.canSubmit || busy || props.hasPending) return;
+                if (module.quizKind === "choice" && !module.options.includes(props.quizAnswer)) return;
                 props.onSubmit("response.submit", { moduleId: module.id, answer: props.quizAnswer.trim() }, "퀴즈 답안을 제출했습니다.");
               }}
             >
+              {module.quizKind === "choice" ? (
+                <fieldset className={styles.optionButtons} disabled={!props.canSubmit || busy || props.hasPending}>
+                  <legend>보기에서 하나를 누르세요</legend>
+                  {module.options.map((option, index) => (
+                    <label key={`${option}-${index}`} className={styles.optionButton}>
+                      <input type="radio" name={`quiz-${module.id}`} value={option} checked={props.quizAnswer === option} onChange={() => props.setQuizAnswer(option)} />
+                      <span className={styles.optionLetter} aria-hidden="true">{String.fromCharCode(65 + index)}</span>
+                      <span>{option}</span>
+                    </label>
+                  ))}
+                  {props.formMessage("answer") ? <AttendeeFieldError id={`quiz-${module.id}-error`}>{props.formMessage("answer")}</AttendeeFieldError> : null}
+                </fieldset>
+              ) : (
               <div>
                 <label htmlFor={`quiz-${module.id}`}>내 답안</label>
                 <input
@@ -1838,8 +1862,9 @@ function ModuleSection(props: {
                 />
                 {props.formMessage("answer") ? <AttendeeFieldError id={`quiz-${module.id}-error`}>{props.formMessage("answer")}</AttendeeFieldError> : null}
               </div>
+              )}
               {props.generalMessage ? <AttendeeFieldError>{props.generalMessage}</AttendeeFieldError> : null}
-              <ProductButton type="submit" className="button button-primary" disabled={!props.quizAnswer.trim() || !props.canSubmit || busy || props.hasPending}>
+              <ProductButton type="submit" className="button button-primary" disabled={!props.quizAnswer.trim() || (module.quizKind === "choice" && !module.options.includes(props.quizAnswer)) || !props.canSubmit || busy || props.hasPending}>
                 {props.submitting === props.formKey ? "제출 중…" : "답안 제출"}
               </ProductButton>
             </ValidatedForm>

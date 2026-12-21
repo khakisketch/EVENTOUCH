@@ -11,6 +11,9 @@ import { BangIcon, InfoIcon } from "../../console/console-ui/ConsoleIcons";
 import JoinCard from "./JoinCard";
 import { useDrawBoardKeys, type DrawKeyProgram } from "./draw-board-keys";
 import { quizBoardFields, quizLiveSelected } from "./quiz-board-scene";
+import { QuizOptionGrid, RankingBoard } from "./board-engage";
+import { SceneBoard } from "./scene-stage";
+import { parseScenes, type SceneRecord } from "../../../lib/screen-scenes";
 import { useQuizBoardKeys, type QuizLiveView } from "./quiz-board-keys";
 
 // Venue-screen status vocabulary (design-system application 2026-11-20): every
@@ -124,6 +127,10 @@ type BoardModule = {
   answer: string;
   /** Quiz only, public once revealed. */
   answers: string[];
+  /** 객관식 퀴즈면 "choice" (보기는 options). 없으면 주관식. */
+  quizKind: "choice" | "text";
+  /** 투표 방식: "ranking"이면 득표 순위로 보여 준다. */
+  pollStyle: "ranking" | "bar";
   /** Participation state; the quiz problem scene needs OPEN. */
   status: string;
   /** Aggregate quiz response count (public, who-free); polls use counts. */
@@ -138,8 +145,11 @@ function boardQuestions(data: { display: { moduleId: string | null }; questions:
   return moduleId ? data.questions.filter((question) => question.moduleId === moduleId) : data.questions;
 }
 type BoardPhoto = { id: string; caption: string; fileId: string; data: string };
+/** 대형 화면에 올린 장면 한 장: 공개 투영의 값과 그림 주소. */
+type BoardScene = SceneRecord & { imageUrl: string };
 type DisplaySelection = {
   hidden: boolean;
+  sceneId: string;
   type: string;
   moduleId: string | null;
   noticeId: string | null;
@@ -169,6 +179,7 @@ type BoardData = {
   questions: BoardQuestion[];
   photos: BoardPhoto[];
   display: DisplaySelection;
+  scenes: BoardScene[];
   /** Client logo for the quiz opening scene (the published page logo; empty when none). */
   logo: string;
   quizLive: QuizLiveView | null;
@@ -224,6 +235,7 @@ function toBoard(
       questions?: unknown;
       photos?: unknown;
       display?: unknown;
+      scenes?: unknown;
       quizLive?: unknown;
       quizConfig?: unknown;
       branding?: unknown;
@@ -304,6 +316,8 @@ function toBoard(
           revealed: module.revealed === true,
           answer: text(module.answer),
           answers: Array.isArray(module["answers"]) ? module["answers"].filter((item): item is string => typeof item === "string") : [],
+          quizKind: module.quizKind === "choice" ? ("choice" as const) : ("text" as const),
+          pollStyle: module.pollStyle === "ranking" ? ("ranking" as const) : ("bar" as const),
           status: text(module.status),
           responseCount: Number(module.count) || 0,
           drawHistory,
@@ -345,11 +359,17 @@ function toBoard(
         }];
       })
     : [];
+  const sceneBase = fileBase ?? `/api/public/events/${encodeURIComponent(slug)}/files`;
+  const scenes: BoardScene[] = parseScenes(workspace.scenes).map((scene) => ({
+    ...scene,
+    imageUrl: scene.image && /^[A-Za-z0-9_-]{1,160}$/.test(scene.image.fileId) ? `${sceneBase}/${encodeURIComponent(scene.image.fileId)}` : "",
+  }));
   const selection = typeof workspace.display === "object" && workspace.display !== null
     ? (workspace.display as Record<string, unknown>)
     : {};
   const display: DisplaySelection = {
     hidden: selection.hidden === true,
+    sceneId: text(selection.sceneId),
     type: text(selection.type) || "idle",
     moduleId: typeof selection.moduleId === "string" ? selection.moduleId : null,
     noticeId: typeof selection.noticeId === "string" ? selection.noticeId : null,
@@ -401,6 +421,7 @@ function toBoard(
     questions,
     photos,
     display,
+    scenes,
     ...quizBoardFields(slug, data.event.id, workspace),
   };
 }
@@ -1126,7 +1147,18 @@ export default function DisplayBoard({
     // A closed poll's board is its final tally: no join QR, no "진행 중".
     const pollClosed = module.status === "CLOSED";
     const titleLength = Array.from(module.title).length;
-    selected = {
+    if (module.pollStyle === "ranking") {
+      // 순위 투표: 득표 순 시상대(1등이 가운데). 한 사람 한 표, 결과 숨김 설정은 일반 투표와 같다.
+      selected = {
+        key: `poll-${module.id}`,
+        title: module.title,
+        join: !pollClosed,
+        lead: <span className="display-live">{pollClosed ? "최종 순위" : "투표 진행 중"}</span>,
+        body: module.resultsHidden
+          ? <p className="display-count">{module.responseCount}명 참여 · 순위는 마감 후 공개합니다</p>
+          : <RankingBoard options={module.options} counts={module.counts} closed={pollClosed} />,
+      };
+    } else selected = {
       key: `poll-${module.id}`,
       title: module.title,
       join: !pollClosed,
@@ -1179,7 +1211,12 @@ export default function DisplayBoard({
       joinPurpose: revealed ? "page" : undefined,
       quiz: { scale: length <= 22 ? "m" : length <= 56 ? "l" : length <= 110 ? "xl" : "xxl", state: revealed ? "revealed" : closed ? "closed" : "open" },
       lead: <span className="display-live">{revealed ? "정답 공개" : closed ? "응답 마감" : "답변 받는 중"}</span>,
-      body: (
+      body: module.quizKind === "choice" ? (
+        <div className={stageStyles.quizSlot}>
+          <p className={stageStyles.quizSlotLabel} data-quiz-slot="label">{revealed ? "정답 공개" : `${module.responseCount}명 응답`}</p>
+          <QuizOptionGrid options={module.options} answers={revealed ? (module.answers.length ? module.answers : [module.answer]) : null} counts={revealed ? module.counts : undefined} />
+        </div>
+      ) : (
         <div className={stageStyles.quizSlot}>
           <p className={stageStyles.quizSlotLabel} data-quiz-slot="label">{revealed ? "정답" : `${module.responseCount}명 응답`}</p>
           <p className={stageStyles.quizSlotValue} data-quiz-slot="value" data-answer={answerLength > 48 ? "l" : answerLength > 16 ? "m" : "s"}>
@@ -1243,6 +1280,19 @@ export default function DisplayBoard({
     };
   }
 
+  if (data.display.type === "scene") {
+    const scene = data.scenes.find((item) => item.id === data.display.sceneId);
+    if (scene) {
+      const look = resolveLiveStyle(data.liveStyle, { kind: "other", moduleId: null });
+      return (
+        <SceneBoard
+          scene={scene} slug={slug} publicBase={publicBase} logoUrl={look.logo || data.logo} venueName={data.venueName}
+          stale={stale ? <StaleNotice since={staleLine}>연결 확인 중 · 마지막 화면입니다</StaleNotice> : null}
+          readOnly={readOnly}
+        />
+      );
+    }
+  }
   if (selected) {
     const drawSelected = data.display.type === "draw";
     const kind: SceneKind = drawSelected ? "draw" : data.display.type === "quiz" ? "quiz" : "other";

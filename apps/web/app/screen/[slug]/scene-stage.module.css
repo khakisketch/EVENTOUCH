@@ -1,0 +1,49 @@
+/* 전광판 장면: 16:9 상자. 글자 크기는 상자 너비(cqw) 기준이라 대형 화면과 미리보기가 같은 모양이다. */
+.stage {
+  position: relative;
+  container-type: size;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  overflow: hidden;
+  padding: 4cqw 5cqw;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.stage[data-scene-ink="light"] { color: var(--paper); }
+.stage[data-scene-ink="dark"] { color: var(--ink); }
+.image { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.shade { position: absolute; inset: 0; background: color-mix(in srgb, var(--ink) 52%, transparent); }
+.shadeBottom { position: absolute; inset: 0; background: linear-gradient(to top, color-mix(in srgb, var(--ink) 78%, transparent), transparent 55%); }
+.top, .main, .bottom { position: relative; min-width: 0; }
+.top { display: flex; align-items: center; justify-content: space-between; gap: 3cqw; min-height: 6cqw; }
+.logo { max-width: 22cqw; max-height: 7cqw; object-fit: contain; }
+.clock { font-size: 3.4cqw; font-weight: var(--fw-heavy); letter-spacing: 0.04em; font-variant-numeric: tabular-nums; }
+.main { display: grid; align-content: center; gap: 2cqw; min-height: 0; }
+.main[data-scene-full="true"] { align-content: end; }
+.title { margin: 0; font-weight: var(--fw-heavy); line-height: 1.15; letter-spacing: -0.02em; }
+.main[data-scene-size="xl"] .title { font-size: 9cqw; }
+.main[data-scene-size="l"] .title { font-size: 7cqw; }
+.main[data-scene-size="m"] .title { font-size: 5.4cqw; }
+.main[data-scene-size="s"] .title { font-size: 4.2cqw; }
+.main[data-scene-full="true"] .title { font-size: 4.6cqw; }
+.body { margin: 0; max-width: 70cqw; font-size: 3.2cqw; line-height: 1.5; white-space: pre-line; }
+.body[data-scene-body-size="s"] { font-size: 2.4cqw; }
+.bottom { display: flex; align-items: end; justify-content: space-between; gap: 3cqw; min-height: 2cqw; }
+.venue { font-size: 2.6cqw; font-weight: var(--fw-strong); }
+.qr { display: grid; justify-items: center; gap: 0.6cqw; padding: 1.2cqw; border-radius: var(--r-ctl); background: var(--paper); color: var(--ink); }
+.qr svg { display: block; width: 12cqw; height: 12cqw; }
+.qr small { font-size: 1.5cqw; font-weight: var(--fw-strong); }
+
+/* 대형 화면: 화면 전체를 장면이 채운다. 상자 비율이 화면과 달라도 가운데에 두고 남는 곳은 같은 배경 톤이다. */
+.boardRoot {
+  position: fixed;
+  z-index: 20;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: var(--stage);
+}
+.boardRoot .stage { width: min(100vw, calc(100vh * 16 / 9)); }
+.stale { position: absolute; z-index: 1; inset-block-start: var(--s2); inset-inline-start: var(--s3); }

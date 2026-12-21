@@ -155,6 +155,9 @@ const COMMAND_WRITE_SCOPE = {
   'live.style.save': 'programs',
   // 라이브 진행(순서·진행 위치 저장): 행사장 화면 진행을 따라가는 값이라 프로그램 열쇠.
   'live.run.save': 'programs',
+  // 전광판 장면 만들기·지우기: 행사 대형 화면에 올릴 화면이라 프로그램 열쇠.
+  'scene.save': 'programs',
+  'scene.delete': 'programs',
   // onsite: desk work
   'desk.save': 'onsite',
   'desk.set-open': 'onsite',

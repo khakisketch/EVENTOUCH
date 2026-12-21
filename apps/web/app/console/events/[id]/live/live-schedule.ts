@@ -78,17 +78,19 @@ export function titlesMatch(left: string, right: string): boolean {
   return a.includes(b) || b.includes(a);
 }
 
-export type LiveDisplay = { type: string; moduleId: string; noticeId: string; drawId: string };
+export type LiveDisplay = { type: string; moduleId: string; noticeId: string; drawId: string; /** 전광판 장면을 띄운 때만. */ sceneId?: string };
 export type LiveDisplayDraw = { id: string; name: string; at: string };
 export type LiveDisplayOptions = {
   notices: Array<{ id: string; title: string; published: boolean }>;
   modules: Array<{ id: string; title: string; type: string; published: boolean; revealed: boolean; draws: LiveDisplayDraw[]; /** Its feature is on; missing counts as on. */ enabled?: boolean; /** Participation state; the quiz problem scene needs OPEN. */ status?: string; /** Q&A only: this program's approved questions. */ approvedQuestions?: number }>;
   approvedPhotos: number;
   approvedQuestions: number;
+  /** 콘솔에서 만든 전광판 장면(없으면 빈 목록). */
+  scenes?: Array<{ id: string; title: string }>;
 };
 
 export function displayKey(display: LiveDisplay): string {
-  const target = display.type === "notice" ? display.noticeId : display.moduleId;
+  const target = display.type === "notice" ? display.noticeId : display.type === "scene" ? display.sceneId ?? "" : display.moduleId;
   return display.drawId ? `${display.type}|${target}|${display.drawId}` : `${display.type}|${target}`;
 }
 
@@ -101,6 +103,7 @@ export function displayPayload(choice: string): Record<string, unknown> | null {
   if (!type) return null;
   const payload: Record<string, unknown> = { type };
   if (type === "notice") payload.noticeId = target;
+  else if (type === "scene") payload.sceneId = target;
   else if (type !== "idle" && type !== "photo") payload.moduleId = target;
   if (type === "draw") payload.drawId = drawId;
   return payload;
@@ -140,6 +143,7 @@ function collectChoices(options: LiveDisplayOptions, includeOff: boolean): Displ
     if (module.type === "draw" && module.draws[0]) choices.push({ value: `draw|${module.id}|${module.draws[0].id}`, label: drawDisplayLabel(module.draws[0], module.title), ...mark });
     if (module.type === "qa" && ((module.approvedQuestions ?? options.approvedQuestions) > 0 || includeOff)) choices.push({ value: `qa|${module.id}`, label: `Q&A · ${module.title}`, ...mark });
   }
+  for (const scene of options.scenes ?? []) choices.push({ value: `scene|${scene.id}`, label: `장면 · ${scene.title || "제목 없는 장면"}` });
   if (options.approvedPhotos > 0 || includeOff) choices.push({ value: "photo|", label: options.approvedPhotos > 0 ? `사진 · 승인 ${options.approvedPhotos}장` : "사진" });
   return choices;
 }

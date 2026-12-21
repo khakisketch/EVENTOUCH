@@ -62,6 +62,7 @@ export function parseProgramScreen(event: Record<string, unknown>, workspace: Re
     }),
     approvedPhotos: enabled.has("photo") ? photos.filter((photo) => photo.status === "APPROVED").length : 0,
     approvedQuestions: enabled.has("qa") ? questions.filter((question) => question.approved === true).length : 0,
+    scenes: records(workspace.screenScenes).flatMap((scene) => typeof scene.id === "string" && scene.id ? [{ id: scene.id, title: text(scene.title) }] : []),
   };
   // A stage draw mirrors every run into its module's history as published, so its own
   // newest result is the first published entry carrying its program id.
@@ -84,6 +85,7 @@ export function parseProgramScreen(event: Record<string, unknown>, workspace: Re
       moduleId: text(display?.moduleId),
       noticeId: text(display?.noticeId),
       drawId: display?.type === "draw" ? text(display.drawId) : "",
+      ...(display?.type === "scene" ? { sceneId: text(display.sceneId) } : {}),
     },
     options,
     stageResults,

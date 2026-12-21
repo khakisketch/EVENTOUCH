@@ -169,6 +169,8 @@ const COMMAND_WRITE_SCOPE: Record<string, string> = {
   "draw.reveal.all": "programs",
   "live.style.save": "programs",
   "live.run.save": "programs",
+  "scene.save": "programs",
+  "scene.delete": "programs",
   "desk.save": "onsite",
   "desk.set-open": "onsite",
   "desk.delete": "onsite",

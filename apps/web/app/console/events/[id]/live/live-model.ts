@@ -176,6 +176,7 @@ export function parseLiveModel(
     }),
     approvedPhotos: enabled.has("photo") ? photos.filter((photo) => photo.status === "APPROVED").length : 0,
     approvedQuestions: enabled.has("qa") ? questions.filter((question) => question.approved === true).length : 0,
+    scenes: records(workspace.screenScenes).flatMap((scene) => typeof scene.id === "string" && scene.id ? [{ id: scene.id, title: text(scene.title) }] : []),
   };
 
   const pendingReveals = new Map<string, LiveReveal>();
@@ -266,6 +267,7 @@ export function parseLiveModel(
       moduleId: text(display?.moduleId),
       noticeId: text(display?.noticeId),
       drawId: display?.type === "draw" ? text(display.drawId) : "",
+      ...(display?.type === "scene" ? { sceneId: text(display.sceneId) } : {}),
     },
     screenHidden: display?.hidden === true,
     stageDraw: readStageDraw(workspace),

@@ -499,13 +499,14 @@ export function confirmsTemplateArchive(payload: unknown, value: unknown, expect
     (template.solapiTemplateId || "") === (source.solapiTemplateId || ""));
 }
 
-function displaySnapshot(value: unknown): { type: string; moduleId: string; noticeId: string; drawId: string; at: string; hidden: boolean } {
+function displaySnapshot(value: unknown): { type: string; moduleId: string; noticeId: string; drawId: string; sceneId?: string; at: string; hidden: boolean } {
   const source = asRecord(value) ?? {};
   return {
     type: text(source.type),
     moduleId: text(source.moduleId),
     noticeId: text(source.noticeId),
     drawId: text(source.drawId),
+    ...(source.type === "scene" ? { sceneId: text(source.sceneId) } : {}),
     at: text(source.at),
     hidden: source.hidden === true,
   };
@@ -1231,6 +1232,8 @@ export function confirmsModuleSave(payload: unknown, value: unknown): boolean {
     if (JSON.stringify(module[key]) !== JSON.stringify(expected)) return false;
   }
   if (Object.hasOwn(input, "resultsAfterClose") && (module.resultsAfterClose === true) !== (input.resultsAfterClose === true)) return false;
+  if (Object.hasOwn(input, "pollStyle") && (module.pollStyle === "ranking") !== (input.pollStyle === "ranking")) return false;
+  if (Object.hasOwn(input, "quizKind") && (module.quizKind === "choice") !== (input.quizKind === "choice")) return false;
   if (Object.hasOwn(input, "answers")) {
     if (!Array.isArray(input.answers) || !Array.isArray(module.answers) || module.answers.length === 0) return false;
     // The server drops blanks and answers that compare equal; the saved list is a subset in the same order and starts at the first one sent.

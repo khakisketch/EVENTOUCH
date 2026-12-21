@@ -29,6 +29,8 @@ import {
   type RunSource, type RunState,
 } from "./live-run-model";
 import { useRunCommand, type RunOutcome } from "./use-run-command";
+import SceneStudio from "./SceneStudio";
+import { parseScenes } from "../../../../../lib/screen-scenes";
 import styles from "./live-run.module.css";
 
 type State =
@@ -235,6 +237,18 @@ export default function LiveRunWorkspace({ eventId }: { eventId: string }) {
   const nowLabel = source.quizLive?.active && source.quizLive.phase === "INTRO" ? "퀴즈 시작 안내" : rawNow === "유휴 화면" ? "대기 화면" : rawNow;
   const idle = model.display.type === "idle";
   const allDone = items.length > 0 && !plan?.act;
+  const canMakeScenes = Boolean(canWriteEvent({ role: model.role, userId: model.userId, memberships: model.memberships, eventId }, "scene.save"));
+  const scenes = parseScenes(source.sceneRaw);
+  const sceneSection = canMakeScenes || scenes.length > 0 ? (
+    <section className={styles.section} aria-labelledby="run-scenes-heading">
+      <h2 id="run-scenes-heading" className={styles.sectionTitle}>전광판 장면</h2>
+      <SceneStudio
+        eventId={eventId} eventSlug={slug} scenes={scenes} onAirId={model.display.type === "scene" ? source.displaySnapshot.sceneId ?? "" : ""}
+        logoFileId={source.logoFileId ?? ""} venueName={source.venueName ?? ""} canEdit={canMakeScenes} canShow={canAct} send={send}
+        onChanged={reload} onNotice={(text) => { setFailure(null); setNotice(text); }}
+      />
+    </section>
+  ) : null;
 
   const connection = mode ? (
     <section className={`${styles.section} ${styles.connect}`} aria-label="행사장 화면 연결">
@@ -332,6 +346,7 @@ export default function LiveRunWorkspace({ eventId }: { eventId: string }) {
             {connection}
           </div>
         )}
+        {sceneSection}
       </div>
       {dialogOpen ? <ConnectionDialog current={mode ?? null} onChoose={(next) => { choose(next); setDialogOpen(false); }} onClose={() => setDialogOpen(false)} /> : null}
     </ConsolePage>

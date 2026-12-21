@@ -83,6 +83,8 @@ function normalizeContent(ctx, value) {
     // 대형 화면과 같은 규칙으로 올릴 수 있는 대상인지 본다(공지 게시 여부, 프로그램 공개·상태, 추첨 결과 등).
     const target = resolveDisplayTarget(ctx, display);
     if (target.type === 'idle') throw ctx.fail(400, '스크린에 보일 프로그램을 선택하세요', 'content');
+    // 장면은 행사 대형 화면(과 그것을 따르는 스크린)에서만 보인다. 독립 스크린에 따로 고정하지 않는다.
+    if (target.type === 'scene') throw ctx.fail(400, '전광판 장면은 행사 대형 화면에서만 올릴 수 있습니다', 'content');
     return { kind, display: target };
   }
   if (kind === 'checkins') {
