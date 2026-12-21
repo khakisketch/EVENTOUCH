@@ -228,3 +228,117 @@ test('전광판 장면: 장면은 30개까지', async () => {
   }
   assert.equal((await world.run('manager', event, 'scene.save', { template: 'notice', title: '서른한 번째' })).status, 400);
 });
+
+// ---- 2026-12-22 owner: 전광판 장면을 PPT처럼 — 자유 요소 -----------------------------------------
+
+const el = (id, extra = {}) => ({ id, kind: 'text', x: 10, y: 10, w: 40, h: 20, z: 0, text: '안내', ...extra });
+
+nodeTest('scene elements: a fixed-slot scene reads as the same look in elements; a free scene keeps its own', () => {
+  const welcome = storedScene({ id: 'w', template: 'welcome', title: '환영합니다', body: '즐거운 하루', background: '#1b2a4a', show: { logo: true, qr: true, clock: true, venue: true } });
+  assert.equal(welcome.free, false);
+  assert.deepEqual(welcome.elements.map((item) => item.live || item.kind), ['logo', 'clock', 'text', 'text', 'venue', 'qr']);
+  assert.equal(welcome.elements.find((item) => item.kind === 'text').text, '환영합니다');
+  assert.equal(welcome.elements.every((item) => item.x >= 0 && item.y >= 0 && item.x + item.w <= 100.01 && item.y + item.h <= 100.01), true, 'every legacy element sits on the slide');
+  // a light background reads with dark ink
+  assert.equal(storedScene({ id: 'l', template: 'notice', title: '안내', background: '#f8fafc' }).elements[0].style.color, '#262626');
+  // a picture scene: photo + shade + text, the old look
+  const picture = storedScene({ id: 'p', template: 'image', title: '', image: { fileId: 'f1', name: 'a.png' } });
+  assert.deepEqual(picture.elements.map((item) => item.kind), ['image', 'shape']);
+  assert.equal(picture.elements[0].imageRef.fileId, 'f1');
+  const free = storedScene({ id: 'f', template: 'blank', elements: [el('a'), { id: 'bad', kind: 'nope', x: 0, y: 0, w: 1, h: 1 }, { id: 'live', kind: 'live', live: 'sun', x: 0, y: 0, w: 1, h: 1 }] });
+  assert.equal(free.free, true);
+  assert.deepEqual(free.elements.map((item) => item.id), ['a'], 'broken stored elements are dropped, not rendered');
+  assert.equal(storedScene({ id: 'e', template: 'blank', elements: [] }).elements.length, 0, 'an empty free scene stays empty');
+});
+
+test('전광판 장면 요소: 저장 검증, 하위 호환, 다른 행사 이미지와 권한 거부', async () => {
+  const event = await world.event({ features: ['screen'] });
+  const other = await world.event({ features: ['screen'] });
+  const noScreen = await world.event({ features: ['quiz'] });
+  const putFile = async (target, id, createdBy = world.ids.manager) => harness.database.query(
+    `INSERT INTO stored_files (id, event_id, storage_key, original_name, content_type, size_bytes, created_by) VALUES ($1, $2, $1, 'photo.jpg', 'image/jpeg', 1000, $3)`,
+    [id, target.id, createdBy]);
+  await putFile(event, `own-${world.suffix}`);
+  await putFile(other, `foreign-${world.suffix}`);
+  await putFile(event, `guest-${world.suffix}`, null);
+  const save = (payload, who = 'manager', target = event) => world.run(who, target, 'scene.save', { template: 'blank', ...payload });
+  const bad = async (payload, why) => assert.equal((await save(payload)).status, 400, why);
+
+  assert.equal((await save({ elements: [el('a')] }, 'staff')).status, 403, 'staff cannot edit scenes');
+  assert.equal((await save({ elements: [el('a')] }, 'settings')).status, 403, 'needs the programs key');
+  assert.equal((await save({ elements: [el('a')] }, 'manager', noScreen)).status, 409, 'screen feature off');
+  assert.equal((await save({ elements: [el('a')] }, 'other')).status, 403, 'an account without a grant is refused');
+
+  await bad({ elements: 'x' }, 'elements must be a list');
+  await bad({ elements: Array.from({ length: 41 }, (_, index) => el(`e${index}`, { z: index })) }, 'at most 40 elements');
+  await bad({ elements: [el('a', { text: '가'.repeat(501) })] }, 'text length');
+  await bad({ elements: [el('a', { surprise: 1 })] }, 'unknown key');
+  await bad({ elements: [el('a', { x: 80, w: 40 })] }, 'leaves the slide');
+  await bad({ elements: [el('a', { w: 0 })] }, 'too small');
+  await bad({ elements: [el('a'), el('a', { z: 1 })] }, 'duplicate id');
+  await bad({ elements: [el('a', { id: 'a b' })] }, 'bad id');
+  await bad({ elements: [el('a', { kind: 'video' })] }, 'unknown kind');
+  await bad({ elements: [el('a', { z: -1 })] }, 'bad z');
+  await bad({ elements: [el('a', { style: { color: 'red' } })] }, 'bad colour');
+  await bad({ elements: [el('a', { style: { opacity: 2 } })] }, 'opacity range');
+  await bad({ elements: [el('a', { style: { size: 4 } })] }, 'font size range');
+  await bad({ elements: [{ id: 'l', kind: 'live', live: 'sun', x: 0, y: 0, w: 10, h: 10, z: 0 }] }, 'unknown live kind');
+  await bad({ elements: [{ id: 'l', kind: 'live', live: 'qr', text: 'x', x: 0, y: 0, w: 10, h: 10, z: 0 }] }, 'live carries no text');
+  await bad({ elements: [el('a')], background: 'blue' }, 'background colour');
+  await bad({ elements: [el('a')], title: '가'.repeat(61) }, 'name length');
+  await bad({ elements: [{ id: 'i', kind: 'image', imageRef: { fileId: `foreign-${world.suffix}` }, x: 0, y: 0, w: 50, h: 50, z: 0 }] }, 'a picture of another event is refused');
+  await bad({ elements: [{ id: 'i', kind: 'image', imageRef: { fileId: `guest-${world.suffix}` }, x: 0, y: 0, w: 50, h: 50, z: 0 }] }, 'a guest upload is not an operator picture');
+  await bad({ elements: [{ id: 'i', kind: 'image', imageRef: { fileId: 'nope' }, x: 0, y: 0, w: 50, h: 50, z: 0 }] }, 'a missing file');
+  await bad({ elements: [{ id: 'i', kind: 'image', imageRef: { url: 'http://x/y.png' }, x: 0, y: 0, w: 50, h: 50, z: 0 }] }, 'no urls');
+  assert.equal((await world.workspace(event)).screenScenes, undefined, 'refusals write nothing');
+
+  const elements = [
+    el('a', { text: '환영합니다\r\n즐거운 하루', style: { size: 80, color: '#ffffff', align: 'center' } }),
+    { id: 'i', kind: 'image', imageRef: { fileId: `own-${world.suffix}`, name: 'ignored-by-server' }, fit: 'cover', alt: '무대 사진', x: 50, y: 10, w: 40, h: 40, z: 1 },
+    { id: 'q', kind: 'live', live: 'qr', x: 80, y: 62, w: 14, h: 25, z: 2, style: { fill: '#FFFFFF', pad: 12 } },
+    { id: 's', kind: 'shape', shape: 'ellipse', x: 0, y: 60, w: 30, h: 30, z: 3, style: { fill: '#111111', opacity: 0.5 } },
+  ];
+  const created = await save({ elements, background: '#112233', title: '' });
+  assert.equal(created.status, 201, JSON.stringify(created.json));
+  const scene = created.json.scene;
+  assert.equal(scene.free, true);
+  assert.equal(scene.title, '환영합니다 즐거운 하루', 'the name comes from the first text');
+  assert.equal(scene.revision, 1);
+  const stored = (await world.workspace(event)).screenScenes[0];
+  assert.equal(stored.elements.length, 4);
+  assert.equal(stored.elements[0].text, '환영합니다\n즐거운 하루');
+  assert.equal(stored.elements[0].style.color, '#FFFFFF', 'colours are stored upper case like the report');
+  assert.equal(stored.elements[1].imageRef.type, 'image/jpeg', 'the picture is the server-resolved file, not what the client sent');
+  assert.equal(stored.elements[1].imageRef.name, 'photo.jpg');
+
+  // the next save needs the revision; a stale one is a conflict
+  assert.equal((await save({ id: scene.id, elements })).status, 400);
+  assert.equal((await save({ id: scene.id, expectedRevision: 0, elements })).status, 409);
+  const edited = await save({ id: scene.id, expectedRevision: 1, elements: elements.slice(0, 2), title: '내 이름' });
+  assert.equal(edited.status, 200, JSON.stringify(edited.json));
+  assert.equal(edited.json.scene.title, '내 이름');
+  assert.equal(edited.json.scene.revision, 2);
+
+  // 대형 화면: 띄운 장면만, 요소와 사진 정보만 공개한다.
+  const shown = await world.run('manager', event, 'display.set', { type: 'scene', sceneId: scene.id });
+  assert.equal(shown.status, 200, JSON.stringify(shown.json));
+  const board = (await requestJson(harness.baseUrl, `/api/public/events/${event.slug}`)).json.workspace;
+  const publicScene = board.scenes[0];
+  assert.deepEqual(publicScene.elements.map((item) => item.id), ['a', 'i']);
+  assert.equal(publicScene.elements[1].imageRef.fileId, `own-${world.suffix}`);
+  assert.equal(JSON.stringify(publicScene).includes('created_by'), false);
+
+  // 하위 호환: 고정 칸으로 저장된 옛 장면은 그대로 읽히고, 요소 저장으로 이어서 고칠 수 있다.
+  const old = await world.event({ features: ['screen'], extraWorkspace: {
+    screenScenes: [{ id: 'old-1', template: 'welcome', title: '옛 장면', body: '안내 문구', background: '#14532d', image: null, show: { logo: false, qr: true, clock: false, venue: false }, revision: 3, updatedAt: '2026-12-21T00:00:00.000Z' }],
+    display: { type: 'scene', sceneId: 'old-1' },
+  } });
+  const oldBoard = (await requestJson(harness.baseUrl, `/api/public/events/${old.slug}`)).json.workspace;
+  assert.equal(oldBoard.display.type, 'scene');
+  assert.deepEqual(oldBoard.scenes[0].elements.map((item) => item.live || item.text), ['옛 장면', '안내 문구', 'qr'], 'the old fixed slots arrive as elements');
+  assert.equal(oldBoard.scenes[0].background, '#14532d');
+  const upgraded = await world.run('manager', old, 'scene.save', { id: 'old-1', expectedRevision: 3, template: 'welcome', elements: [el('n', { text: '새 글' })] });
+  assert.equal(upgraded.status, 200, JSON.stringify(upgraded.json));
+  assert.equal(upgraded.json.scene.revision, 4);
+  assert.equal((await world.workspace(old)).screenScenes[0].elements[0].text, '새 글');
+});
