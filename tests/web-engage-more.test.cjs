@@ -79,27 +79,34 @@ test('the menu is unchanged: scenes live inside the 라이브 진행 page, no ne
   assert.match(read('app/console/events/[id]/run/LiveRunWorkspace.tsx'), /<SceneStudio/);
 });
 
-test('scene studio: one primary 저장, ghost for the rest, delete confirm is a dialog, empty and read-only states', () => {
+test('scene studio: a thumbnail strip and 「장면 편집」; the full-window deck holds one primary 저장, a delete dialog, order and present', () => {
   const studio = read('app/console/events/[id]/run/SceneStudio.tsx');
+  const deck = read('app/console/events/[id]/run/SceneDeck.tsx');
   const editor = read('app/console/events/[id]/run/SceneSlideEditor.tsx');
-  // 2026-12-22 owner: 장면은 PPT처럼 요소로 편집한다 — 저장 버튼은 편집기에 한 개, 나머지는 ghost.
-  assert.equal((editor.match(/variant="primary"/g) ?? []).length, 1);
-  assert.equal((studio.match(/variant="primary"/g) ?? []).length, 0);
-  assert.equal((studio.match(/variant="secondary"/g) ?? []).length + (editor.match(/variant="secondary"/g) ?? []).length, 0);
-  assert.match(studio, /presentation="dialog"/);
+  // 2026-12-22 owner: 장면은 PPT처럼 — 라이브 진행에는 썸네일 줄과 「장면 편집」만, 편집은 창 전체 화면(SceneDeck).
+  assert.equal((deck.match(/variant="primary"/g) ?? []).length, 1);
+  assert.equal((studio.match(/variant="primary"/g) ?? []).length + (editor.match(/variant="primary"/g) ?? []).length, 0);
+  assert.equal([studio, deck, editor].map((text) => (text.match(/variant="secondary"/g) ?? []).length).reduce((a, b) => a + b, 0), 0);
+  assert.match(deck, /presentation="dialog"/);
   assert.match(studio, /아직 만든 장면이 없습니다/);
-  assert.match(studio, /canEdit \? \(/, 'the editor only renders for an account that may write');
-  assert.match(studio, /SCENE_CHANGED/);
-  assert.match(studio, /scene\.save/);
-  assert.match(studio, /scene\.delete/);
-  assert.match(studio, /<SceneSlideEditor/);
+  assert.match(studio, /canEdit \? \(/, 'editing buttons only render for an account that may write');
+  assert.match(studio, /장면 편집/);
+  assert.match(studio, /<SceneDeck/);
   assert.match(studio, /<SceneStage/);
-  assert.match(studio, /시작 틀/);
-  const sent = new Set([...studio.matchAll(/send\("([a-z.]+)"/g)].map((match) => match[1]));
-  assert.deepEqual([...sent].sort(), ['display.set', 'scene.delete', 'scene.save']);
-  const css = read('app/console/events/[id]/run/scene-studio.module.css');
-  assert.doesNotMatch(css, /#[0-9a-fA-F]{3,8}\b/);
-  assert.doesNotMatch(css, /font-size:\s*\d+px/);
+  assert.match(deck, /SCENE_CHANGED/);
+  assert.match(deck, /<SceneSlideEditor/);
+  assert.match(deck, /시작 틀/);
+  assert.match(deck, /role="dialog" aria-modal="true"/, 'the deck covers the whole window like the report editor');
+  assert.match(deck, /저장하지 않은 변경/, 'closing with unsaved changes asks first');
+  assert.match(deck, /ArrowRight/, '화면으로 열기 pages with ←/→');
+  assert.match(deck, /draggable/, 'the thumbnail list can be reordered by dragging');
+  const sent = new Set([...[studio, deck].flatMap((text) => [...text.matchAll(/send\("([a-z.]+)"/g)].map((match) => match[1]))]);
+  assert.deepEqual([...sent].sort(), ['display.set', 'scene.delete', 'scene.reorder', 'scene.save']);
+  for (const file of ['scene-studio', 'scene-deck', 'scene-editor']) {
+    const css = read(`app/console/events/[id]/run/${file}.module.css`);
+    assert.doesNotMatch(css, /#[0-9a-fA-F]{3,8}\b/);
+    assert.doesNotMatch(css, /font-size:\s*\d+px/);
+  }
 });
 
 test('the board draws scenes, the ranking podium and the option grid from the public projection only', () => {

@@ -131,6 +131,7 @@ export const ACTIVITY_LABELS: Record<string, string> = {
   "live.run.save": "라이브 진행 저장",
   "scene.save": "전광판 장면 저장",
   "scene.delete": "전광판 장면 삭제",
+  "scene.reorder": "전광판 장면 순서 변경",
   // Operations (desks, booths, checks, staff).
   "desk.save": "데스크 저장",
   "desk.set-open": "데스크 가동 변경",

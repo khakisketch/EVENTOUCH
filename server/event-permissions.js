@@ -158,6 +158,7 @@ const COMMAND_WRITE_SCOPE = {
   // 전광판 장면 만들기·지우기: 행사 대형 화면에 올릴 화면이라 프로그램 열쇠.
   'scene.save': 'programs',
   'scene.delete': 'programs',
+  'scene.reorder': 'programs',
   // onsite: desk work
   'desk.save': 'onsite',
   'desk.set-open': 'onsite',
