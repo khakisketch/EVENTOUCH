@@ -673,12 +673,6 @@ test('person-draw-honors-groups-tiers-and-program-overlap-with-single-rewards', 
   assert.ok(run.json.winners.some((w) => w.tier === '1등'));
   assert.equal(run.json.winners.filter((w) => w.tier === '2등').length, 2);
 
-  // 상품 이름이 있는 등급은 당첨 공개·경품 이름에 「1등 노트북」으로 나간다(중복 허용 추첨이라 앞선 당첨과 무관).
-  const prizedRun = await operator(event, 'draw.program.run', { id: prized.json.program.id, count: 1 });
-  assert.equal(prizedRun.status, 200, JSON.stringify(prizedRun.json));
-  assert.equal(prizedRun.json.winners.length, 1);
-  assert.equal(prizedRun.json.winners[0].tier, '1등 노트북');
-
   // One fulfillable reward per individual winner, none duplicated on replay.
   const stored = await readWorkspace(event.id);
   const drawRewards = stored.rewards.filter((item) => String(item.id).startsWith(`drawreward-${saved.json.program.id}-`));
@@ -691,6 +685,12 @@ test('person-draw-honors-groups-tiers-and-program-overlap-with-single-rewards', 
 
   // Quota met → further runs refuse instead of over-drawing.
   assert.equal((await operator(event, 'draw.program.run', { id: saved.json.program.id })).status, 409);
+
+  // 상품 이름이 있는 등급은 당첨 공개·경품 이름에 「1등 노트북」으로 나간다(중복 허용 추첨이라 앞선 당첨과 무관).
+  const prizedRun = await operator(event, 'draw.program.run', { id: prized.json.program.id, count: 1 });
+  assert.equal(prizedRun.status, 200, JSON.stringify(prizedRun.json));
+  assert.equal(prizedRun.json.winners.length, 1);
+  assert.equal(prizedRun.json.winners[0].tier, '1등 노트북');
 });
 
 test('company-draw-selects-distinct-companies-and-waits-for-explicit-recipient', async () => {
