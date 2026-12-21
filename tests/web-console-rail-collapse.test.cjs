@@ -18,7 +18,9 @@ test('the default rail width comes from the route during render and a choice sta
   assert.match(shell, /const railCollapsed = railChoice && railChoice\.base === railDefaultCollapsed \? railChoice\.collapsed : railDefaultCollapsed/u);
   assert.match(shell, /useEffect\(\(\) => \{ setRailChoice\(null\); \}, \[railDefaultCollapsed\]\)/u);
   assert.match(shell, /data-rail=\{railCollapsed \? "collapsed" : "expanded"\}/u);
-  assert.doesNotMatch(shell, /localStorage|sessionStorage|document\.cookie/u, 'no storage: the choice is React state only');
+  // 2026-12-21 owner: 메뉴에 모든 기능을 여닫기로 — the only storage is the section open/closed list; the rail width itself stays React state.
+  assert.doesNotMatch(shell.replaceAll('eventouch:rail:open', ''), /sessionStorage|document\.cookie/u, 'no cookie or session storage');
+  assert.equal((shell.match(/localStorage\.(?:get|set)Item\("eventouch:rail:open"/gu) ?? []).length, 2, 'localStorage holds only the section open list');
 });
 
 test('the toggle is a named disclosure that controls the rail menu and returns to the default on a mode change', () => {
