@@ -51,7 +51,7 @@ test('approved roster design stays locked', () => {
   // the details sheet keeps its large ConsoleAvatar.
   assert.doesNotMatch(list, /<ConsoleAvatar name=\{person\.name\}/u, 'roster rows no longer carry an initial avatar');
   assert.match(list, /className=\{styles\.sheetAvatar\} name=\{selectedPerson\.name\}/u, 'the details sheet keeps its avatar');
-  assert.match(css, /\.rosterTable tbody td \{ height: 48px; padding-block: 2px; \}/u, 'roster rows are about 48px');
+  assert.match(css, /\.rosterTable tbody td \{ height: 56px; padding-block: 2px; \}/u, 'roster rows are about 56px (2026-12-21 owner: 참가자·출입/문자 화면을 codex 시안대로)');
   assert.match(list, /icon=\{<UsersIcon \/>\}/u);
   assert.match(list, /<MessageIcon \/> 메시지 작성/u);
   assert.match(list, /data-bulk="danger"/u, 'bulk cancel is marked destructive');
