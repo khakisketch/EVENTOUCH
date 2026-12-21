@@ -38,6 +38,7 @@ const COMMANDS = new Set([
   'draw.run',
   'draw.publish',
   'display.set',
+  'attendee.spotlight.set',
   'scene.save',
   'scene.delete',
   'scene.reorder',
@@ -1082,11 +1083,61 @@ function removeModule(ctx, input) {
       ? { ...set, moduleIds: set.moduleIds.filter((item) => item !== id) } : set));
   }
   liveRun.pruneLiveRun(ctx.workspace);
+  const spotlight = currentSpotlight(ctx.workspace);
+  if (spotlight && spotlight.kind === 'module' && spotlight.moduleId === id) delete ctx.workspace.attendeeSpotlight;
   const ended = [lowered.main || lowered.screens ? '화면에서 내림' : '', wasOpen || quizEnded ? '진행 종료' : ''].filter(Boolean);
   return {
     body: { removed: { id, type: module.type, ...removed }, lowered: { ...lowered, quizEnded } },
     auditDetail: `${String(module.title || name)} 삭제${ended.length ? ` (${ended.join('·')})` : ''}`,
   };
+}
+
+// ---- 참가자 휴대폰에 지금 보여 줄 것(owner 2026-12-22) ------------------------------------------
+// 라이브 이벤트 현황의 실행 팝업에서 「참가자 휴대폰」을 고르면 참가자 화면이 그 이벤트를 바로 띄운다. 저장하는 것은 가리키는 값
+// (종류·모듈 id·시각·개정 번호)뿐이고, 참가자에게 나가는 모양은 공개 읽기(server/public-events.js publicSpotlight)가 정한다:
+// 공개한 모듈·진행 중인 퀴즈·운영 중인 룰렛·팀 투표처럼 참가자가 이미 볼 수 있는 것만. kind 'none'은 내린다(ifKind/ifModuleId를
+// 주면 지금 가리키는 것이 그것일 때만 내려, 다른 운영자가 새로 띄운 것을 지우지 않는다).
+const SPOTLIGHT_FEATURE = { quiz: 'quiz', roulette: 'draw', lucky: 'draw', vote: 'poll' };
+const SPOTLIGHT_MODULE_TYPES = new Set(['poll', 'quiz', 'qa', 'draw', 'survey', 'photo', 'board']);
+const SPOTLIGHT_NAMES = { quiz: '퀴즈', roulette: '모바일 룰렛', lucky: '럭키번호', vote: '팀 투표' };
+
+function currentSpotlight(workspace) {
+  const value = workspace && workspace.attendeeSpotlight;
+  return value && typeof value === 'object' && !Array.isArray(value) && typeof value.kind === 'string' ? value : null;
+}
+
+function setSpotlight(ctx, input) {
+  const kind = ctx.clean(input.kind, 16);
+  const previous = currentSpotlight(ctx.workspace);
+  if (kind === 'none') {
+    const ifKind = ctx.clean(input.ifKind, 16);
+    const ifModuleId = ctx.clean(input.ifModuleId, 120);
+    const matches = Boolean(previous) && (!ifKind || previous.kind === ifKind) && (!ifModuleId || previous.moduleId === ifModuleId);
+    if (!matches) return { body: { spotlight: previous ? { ...previous } : null, cleared: false }, auditDetail: '참가자 휴대폰 · 내릴 것 없음' };
+    delete ctx.workspace.attendeeSpotlight;
+    return { body: { spotlight: null, cleared: true }, auditDetail: '참가자 휴대폰에서 내림' };
+  }
+  let spotlight;
+  let name;
+  if (kind === 'module') {
+    const module = findModule(ctx, input.moduleId);
+    if (!SPOTLIGHT_MODULE_TYPES.has(module.type)) throw ctx.fail(400, '참가자 휴대폰에 띄울 수 없는 종류입니다', 'moduleId');
+    featureEnabled(ctx, module.type);
+    if (module.published !== true || module.status === 'DRAFT') {
+      throw ctx.fail(409, '참가자에게 공개한 이벤트만 휴대폰에 띄울 수 있습니다. 먼저 시작하세요', 'moduleId', 'SPOTLIGHT_NOT_PUBLIC');
+    }
+    spotlight = { kind, moduleId: module.id };
+    name = String(module.title || MODULE_TYPE_NAMES[module.type] || '프로그램');
+  } else if (Object.prototype.hasOwnProperty.call(SPOTLIGHT_FEATURE, kind)) {
+    featureEnabled(ctx, SPOTLIGHT_FEATURE[kind]);
+    spotlight = { kind };
+    name = SPOTLIGHT_NAMES[kind];
+  } else {
+    throw ctx.fail(400, '참가자 휴대폰에 띄울 것을 선택하세요', 'kind');
+  }
+  const revision = (previous && Number.isSafeInteger(previous.revision) ? previous.revision : 0) + 1;
+  ctx.workspace.attendeeSpotlight = { ...spotlight, at: ctx.now, revision };
+  return { body: { spotlight: { ...ctx.workspace.attendeeSpotlight } }, auditDetail: `${name} 참가자 휴대폰에 띄움` };
 }
 
 function reorderModules(ctx, input) {
@@ -1395,8 +1446,9 @@ async function apply(ctx) {
     case 'draw.run': return draw(ctx, ctx.input);
     case 'draw.publish': return publishDraw(ctx, ctx.input);
     case 'display.set': return setDisplay(ctx, ctx.input);
+    case 'attendee.spotlight.set': return setSpotlight(ctx, ctx.input);
     default: throw ctx.fail(400, '지원하지 않는 프로그램 작업입니다', 'command');
   }
 }
 
-module.exports = { COMMANDS, apply, lowerFromScreens, resolveDisplayTarget, normalizeDisplaySnapshot, sameDisplaySnapshot, guardExpectedDisplay, rejectForgedDisplayCombo };
+module.exports = { COMMANDS, apply, lowerFromScreens, currentSpotlight, resolveDisplayTarget, normalizeDisplaySnapshot, sameDisplaySnapshot, guardExpectedDisplay, rejectForgedDisplayCombo };

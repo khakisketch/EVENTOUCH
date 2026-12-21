@@ -125,6 +125,7 @@ const COMMAND_WRITE_SCOPE = {
   'draw.run': 'programs',
   'draw.publish': 'programs',
   'display.set': 'programs',
+  'attendee.spotlight.set': 'programs',
   // 독립 스크린: 주소·내용 관리는 programs(display.set과 같은 열쇠), 공개 정보 정책은 개인정보 공개 범위라 settings.
   'screen.create': 'programs',
   'screen.update': 'programs',
