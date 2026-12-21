@@ -37,7 +37,7 @@ test('settings are a short list whose rows open sub-panels in place, never a lon
   for (const row of ['"banner", "배너"', '"text", "제목과 문구"', '"menus", "홈 메뉴"', '"exposure", "소개와 공개 범위"']) {
     assert.ok(theme.includes(`studioRow(${row}`), `${row} is a settings row`);
   }
-  assert.match(theme, /<button type="button" className=\{studio\.crumb\} onClick=\{\(\) => setPanel\(null\)\}>/u, 'a crumb returns to the list');
+  assert.match(theme, /<button type="button" className=\{studio\.crumb\} onClick=\{\(\) => setPanel\(view === "compose" \? "blocks" : null\)\}>/u, 'a crumb returns to the list (페이지 구성 탭은 홈에 표시할 내용)');
   assert.match(theme, /document\.getElementById\("theme-panel-title"\)\?\.focus\(\)/u, 'opening a panel moves focus to its heading');
 });
 

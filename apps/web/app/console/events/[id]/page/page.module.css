@@ -244,3 +244,29 @@ details[open] > .advancedSummary::before { content: "−"; }
 @media (max-width: 768px) {
   .saveAnchor { scroll-margin-top: 72px; }
 }
+
+/* 홈에 표시할 내용(시안 06): 한 줄에 이름·설명(두 줄) · ↑ ↓ · 편집. 편집 칸은 비어 있어도 자리를 지켜 ↑↓가 세로로 맞는다. */
+.blockRows { list-style: none; display: grid; margin: 0; padding: 0; }
+.blockRows > li + li { border-top: 1px solid var(--line); }
+.blockRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--s3);
+  min-width: 0;
+  padding: var(--s2) 0;
+}
+.blockRow > .field { grid-column: 1 / -1; padding: var(--s2) 0 var(--s3) var(--s6); }
+.blockMain { align-items: center; min-width: 0; min-height: 56px; }
+.blockText { display: grid; gap: 2px; min-width: 0; }
+.blockName { font-size: var(--text-md); font-weight: var(--fw-strong); color: var(--ink); word-break: keep-all; overflow-wrap: anywhere; }
+.blockSub { color: var(--muted); font-size: var(--text-sm); font-weight: var(--fw-regular); word-break: keep-all; overflow-wrap: anywhere; }
+.blockTools { display: grid; grid-template-columns: 44px 44px 68px; align-items: center; justify-items: center; }
+.blockTools :is([data-product-action], [data-action-variant]) { min-width: 44px; padding: 0; }
+.blockEdit { display: grid; justify-items: stretch; width: 100%; margin-left: var(--s2); padding-left: var(--s2); border-left: 1px solid var(--line); }
+.blockEdit :is([data-product-action], [data-action-variant]) { width: 100%; padding: 0 var(--s2); }
+@media (max-width: 340px) {
+  .blockRow { grid-template-columns: minmax(0, 1fr); row-gap: 0; }
+  .blockTools { justify-content: end; justify-self: end; }
+  .blockRow > .field { padding-left: 0; }
+}
