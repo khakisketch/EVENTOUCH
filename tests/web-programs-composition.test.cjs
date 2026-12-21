@@ -233,3 +233,10 @@ test('quiz grading in 응답·검토 keeps the old list locks, one shared 미채
   assert.match(workspace, /if \(drawerOpenRef\.current\) showReviewTab\(false\);\s*\n\s*window\.requestAnimationFrame\(\(\) => document\.getElementById\(`question-conflict-/u, 'a changed-question conflict shows the list tab before focusing it');
   assert.doesNotMatch(workspace, /submitGrade=\{props\.submitGrade\}/u, 'the program row no longer carries grading props');
 });
+
+test('quiz ranking opens by default so 「대형 화면에 순위 띄우기」 is visible (2026-12-22)', () => {
+  const ranking = fs.readFileSync(path.join(__dirname, '..', 'apps/web/app/console/events/[id]/programs/QuizRanking.tsx'), 'utf8');
+  assert.match(ranking, /<details className=\{styles\.resultDisclosure\} data-quiz-ranking open\b/u);
+  assert.match(ranking, /if \(!ranking\.rows\.length\) return null;/u, 'nothing to open without a ranked participant');
+  assert.match(ranking, /data-quiz-rank-show=""/u);
+});
