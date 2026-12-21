@@ -45,6 +45,7 @@ const CONSOLE = [
   ['operations', '/console/events/:id/operations?setup=1', '#ops-board, #ops-desks'],
   ['booths', '/console/events/:id/booths', '#ops-booths'],
   ['live-board', '/console/events/:id/live-board', '[data-console-page="liveBoard"]'],
+  ['scenes', '/console/events/:id/scenes', '[data-console-page="programsScene"]'],
   ['live', '/console/events/:id/live', '[data-console-page="live"]'],
   ['programs', '/console/events/:id/programs', 'button:has-text("프로그램 추가")'],
   ['draws', '/console/events/:id/draws', 'section[aria-label="무대"]'],
