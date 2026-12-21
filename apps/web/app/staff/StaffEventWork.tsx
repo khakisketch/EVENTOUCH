@@ -41,7 +41,7 @@ import {
 } from "../../lib/operator-context";
 import { OrganizationContextNotice } from "../OrganizationSwitcher";
 import StaffAccountMenu from "./StaffAccountMenu";
-import { ArrowRightIcon, BackIcon, BangIcon, CheckIcon, ClockIcon, CopyIcon, GiftIcon, InfoIcon, KeyIcon, ListIcon, MoreIcon, RefreshIcon, SearchIcon, UsersIcon, XIcon } from "../console/console-ui/ConsoleIcons";
+import { BackIcon, BangIcon, CheckIcon, ClockIcon, CopyIcon, GiftIcon, InfoIcon, KeyIcon, ListIcon, MoreIcon, RefreshIcon, XIcon } from "../console/console-ui/ConsoleIcons";
 import { CameraIcon } from "./StaffIcons";
 import { StaffNote, StaffPill, type StaffPillTone } from "./StaffStatus";
 import { useOperatorContextSnapshot } from "./use-operator-context";
@@ -2405,7 +2405,6 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
         everIn: activeScope.participantsAvailable ? counted.everIn : null,
         handled: taskChecks.filter((check) => check.deskId === selectedDesk.id && !check.corrected).length,
       }}
-      consoleHistoryHref={embedded ? `/console/events/${encodeURIComponent(targetEventId)}/participants` : undefined}
       canPrint={selectedDesk.nametag !== false} busy={writeLocked || scanControlsLocked} refreshing={refreshing}
       onRefresh={() => { void refreshDeskStatus(); void arrivals.refresh(); }}
       resolvePrint={(check, signal) => readNameTagIdentity(targetEventId, check.participantId, check.name, check.id, `${deskPlaceName(check)} · 입장`, signal)} />
@@ -2816,18 +2815,6 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
                 setResult({ kind: "idle" });
                 clearRewardPanel();
               }}>{label}</button>
-          ))}
-        </div>
-      ) : null}
-      {embedded && activeTask === "desk" && activeScope.participantsAvailable ? (
-        <div className={prizeStyles.consoleStrip} role="group" aria-label="출입 현황" data-console-strip="">
-          {([
-            ["현재 행사장", counted.inside, "inside", <UsersIcon key="i" />],
-            ["누적 입장", counted.everIn, "in", <ArrowRightIcon key="i" />],
-            ["퇴장", Math.max(0, counted.everIn - counted.inside), "out", <BackIcon key="i" />],
-            ["미입장", Math.max(0, counted.approved - counted.everIn), "wait", <ClockIcon key="i" />],
-          ] as const).map(([label, value, tone, icon]) => (
-            <p key={label} data-tone={tone}><span className={prizeStyles.stripIcon} aria-hidden="true">{icon}</span><span className={prizeStyles.stripText}><small>{label}</small><strong>{value}<em>명</em></strong></span></p>
           ))}
         </div>
       ) : null}
@@ -3440,26 +3427,6 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
         ) : null}
       </div>
       )}
-      {embedded && activeTask === "desk" && selectedDesk ? (
-        <div className={prizeStyles.consoleFind} data-console-find="">
-          <div className={prizeStyles.consoleFindHead}>
-            <h2>QR이 없나요?</h2>
-            {cameraOffered && !cameraMounted ? (
-              <ProductButton type="button" variant="ghost" icon={<CameraIcon />} disabled={!ready || writeLocked || submitting || deskHold} aria-describedby="staff-scan-hint"
-                onClick={() => { primeScanFeedback(); setResult({ kind: "idle" }); setCameraOpen(true); }}>카메라 켜기</ProductButton>
-            ) : null}
-          </div>
-          <label className={prizeStyles.consoleSearch}>
-            <SearchIcon />
-            <span className="sr-only">이름으로 참가자 찾기</span>
-            <input type="search" autoComplete="off" placeholder="이름 검색" value={manualQuery} readOnly={false}
-              disabled={scanControlsLocked || submitting || !selectedDesk || deskHold}
-              onFocus={() => { if (entryMode !== "roster") chooseEntryMode("roster"); }}
-              onChange={(event) => { if (lateImeInput()) return; setManualQuery(event.target.value); setManualVisibleLimit(10); if (entryMode !== "roster") chooseEntryMode("roster"); }} />
-          </label>
-          <p className={prizeStyles.consoleFindHint}>명단에서 참가자를 찾아 직접 처리할 수 있어요.</p>
-        </div>
-      ) : null}
       {embedded ? (
         <div className={prizeStyles.consoleBar}>
           {cameraOffered && !cameraMounted ? (
