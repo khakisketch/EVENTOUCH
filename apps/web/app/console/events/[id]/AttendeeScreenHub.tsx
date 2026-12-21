@@ -34,7 +34,7 @@ import { consolePageHref, type ConsolePageId } from "../../console-navigation";
 import styles from "./attendee-screen-hub.module.css";
 
 const TABS: ReadonlyArray<{ tab: ScreenTab; label: string; pageId: ConsolePageId }> = [
-  { tab: "design", label: "화면 디자인", pageId: "attendeePage" },
+  { tab: "design", label: "페이지 꾸미기", pageId: "attendeePage" },
   { tab: "content", label: "안내 내용", pageId: "content" },
   { tab: "programs", label: "참여 프로그램", pageId: "programs" },
 ];
