@@ -1,6 +1,7 @@
 import { AttendeeScreenProvider } from "../AttendeeScreenHub";
 import ProgramsWorkspace from "./ProgramsWorkspace";
 import NewEventWorkspace from "./new/NewEventWorkspace";
+import { isProgramKind } from "../../../console-navigation";
 
 // 참여 프로그램 전체 (v1.2): every program kind in one list. The menu rows are the kind screens (`/programs/{kind}`); this address
 // stays for the reminders and the overview, which link to a program or a review by id.
@@ -15,10 +16,12 @@ export default async function ConsoleProgramsPage({
   const { id } = await params;
   const query = await searchParams;
   const creating = query.new !== undefined;
+  // 종류 화면의 「다른 방식」: 그 종류의 만들기 방식만 보인다(예: 럭키드로우 → 룰렛·럭키번호·간단 추첨·무대 럭키드로우).
+  const kind = typeof query.kind === "string" && isProgramKind(query.kind) ? query.kind : undefined;
   return (
     <section className="console-page programs-page">
       <AttendeeScreenProvider eventId={id} active="programs">
-        {creating ? <NewEventWorkspace eventId={id} /> : <ProgramsWorkspace eventId={id} />}
+        {creating ? <NewEventWorkspace eventId={id} kind={kind} /> : <ProgramsWorkspace eventId={id} />}
       </AttendeeScreenProvider>
     </section>
   );

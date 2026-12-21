@@ -104,6 +104,7 @@ test("draw surface stays stable and programs add response grading and question-e
     "draw.spin.start",
     "lucky.config.save-reviewed",
     "lucky.preassign-range-reviewed",
+    "module.save", // 2026-12-22: 럭키드로우 만들기가 연결 추첨이 없으면 같은 이름으로 먼저 만든다
     "reward.assign",
     "roulette.config.save-reviewed",
     "team.save",

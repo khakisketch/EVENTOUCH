@@ -197,7 +197,7 @@ test('reopened 2026-12-01: publish state is one chip beside the title and one �
   // Every workspace shows the chip beside the title and the review in its header; the provider wraps each screen.
   for (const [dir, tab, workspace, primary] of [['page', 'design', 'ThemeWorkspace', true], ['content', 'content', 'ContentWorkspace', false], ['programs', 'programs', 'ProgramsWorkspace', null]]) {
     const page = web(`app/console/events/[id]/${dir}/page.tsx`);
-    assert.match(page, new RegExp(`<AttendeeScreenProvider eventId=\\{id\\} active="${tab}">\\s*(?:\\{creating \\? <NewEventWorkspace eventId=\\{id\\} \\/> : )?<${workspace} `), `${dir} is wrapped by the provider`);
+    assert.match(page, new RegExp(`<AttendeeScreenProvider eventId=\\{id\\} active="${tab}">\\s*(?:\\{creating \\? <NewEventWorkspace eventId=\\{id\\} kind=\\{kind\\} \\/> : )?<${workspace} `), `${dir} is wrapped by the provider`);
     const source = web(`app/console/events/[id]/${dir}/${workspace}.tsx`);
     assert.match(source, /titleAddon=\{<AttendeeScreenStatus\b/, `${workspace} puts the chip at the start of the top row`);
     // W58: 참여 프로그램 has nothing to publish, so it carries the chip only.

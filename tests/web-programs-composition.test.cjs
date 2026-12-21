@@ -106,7 +106,10 @@ test('reopened 2026-11-20: one list for modules and draw events, each row a life
 test('reopened 2026-11-20: 프로그램 만들기 is a template chooser over the existing create flows', () => {
   const chooser = read('TemplateChooser.tsx');
   assert.match(workspace, /<TemplateChooser/u);
-  assert.match(workspace, /function openCreateOfType\(type: string\)[\s\S]*?setDraft\(\{ \.\.\.EMPTY_DRAFT, type \}\)/u, 'a module tile opens the existing create dialog with the type preselected');
+  assert.match(workspace, /function openCreateOfType\(type: string\)[\s\S]*?setDraft\(createDraft\(type\)\)/u, 'a module tile opens the existing create dialog with the type preselected');
+  // 2026-12-22 (라이브 이벤트 쉽게): the dialog opens with defaults filled in, and the dirty check compares against those defaults.
+  assert.match(workspace, /function createDraft\(type: string\): ModuleDraft/u);
+  assert.match(workspace, /editing \? moduleInitialDraft\(editing\) : createDraft\(draft\.type\)/u);
   // v1.2 (2026-12-17): a kind screen offers only the templates of its kind, so groups with none are filtered out before the map.
   assert.match(chooser, /TEMPLATE_GROUPS\.filter\(.*\)\.map/u);
   assert.match(chooser, /templateProgramKind\(template\) === kind/u, 'a kind screen offers only its own templates');

@@ -35,6 +35,8 @@ export type RunSource = {
   displaySnapshot: { type: string; moduleId: string; noticeId: string; drawId: string; sceneId?: string; at: string; hidden: boolean };
   quizLive: QuizLive | null;
   liveRun: StoredRun;
+  /** 방금 만든 항목(`/run?item=`): 끝나지 않았고 다른 진행이 걸려 있지 않으면 「다음」이 이 항목부터 한다. 저장하지 않는다. */
+  focus?: string | null;
 };
 
 function record(value: unknown): Record<string, unknown> | null {
@@ -85,8 +87,8 @@ export function candidateItems(source: RunSource): RunItem[] {
     if (!source.quizSets.length && source.quizzes.length) items.push({ key: "quizAll", kind: "quiz", title: "퀴즈 전체 문항", detail: `퀴즈 ${source.quizzes.length}문항` });
   }
   if (on.has("draw")) {
+    // 준비 중(DRAFT)인 럭키드로우도 순서에 오른다: 「다음」이 먼저 진행 중으로 연다 (2026-12-22 만들고 바로 진행).
     for (const program of source.drawPrograms) {
-      if (program.status === "DRAFT") continue;
       items.push({ key: `draw:${program.id}`, kind: "draw", title: program.name, detail: `럭키드로우 ${program.winners}/${program.quota}명` });
     }
   }
@@ -113,11 +115,14 @@ export function runningQuizKey(source: RunSource, items: RunItem[]): string | nu
   return items.some((item) => item.key === key) ? key : null;
 }
 
-/** 지금 항목: 퀴즈가 돌고 있으면 그 항목, 아니면 저장한 항목(끝나지 않았을 때), 아니면 처음 안 끝난 항목. */
+/** 지금 항목: 퀴즈가 돌고 있으면 그 항목, 아니면 방금 만든 항목(focus), 저장한 항목(끝나지 않았을 때), 처음 안 끝난 항목 순. */
 export function currentKey(source: RunSource, items: RunItem[]): string | null {
   const running = runningQuizKey(source, items);
   if (running) return running;
   const done = new Set(source.liveRun.done);
+  // 칸 공개가 남은 추첨이 있으면 그것부터 끝낸다(서버도 다른 추첨을 막는다).
+  const revealing = source.drawPrograms.some((program) => program.reveal);
+  if (source.focus && !revealing && !done.has(source.focus) && items.some((item) => item.key === source.focus)) return source.focus;
   const stored = source.liveRun.current;
   if (stored && !done.has(stored) && items.some((item) => item.key === stored)) return stored;
   return items.find((item) => !done.has(item.key))?.key ?? null;
@@ -131,7 +136,7 @@ export function itemState(source: RunSource, items: RunItem[], key: string): Run
 export type RunAct =
   | { t: "quizStart"; setId: string | null }
   | { t: "quizNext" }
-  | { t: "drawRun"; programId: string; revision: number; openModuleId?: string }
+  | { t: "drawRun"; programId: string; revision: number; openModuleId?: string; /** 준비 중인 럭키드로우: 먼저 진행 중으로 연다. */ openProgram?: boolean }
   | { t: "drawReveal"; programId: string; outcomeId: string; expectedRevealed: number }
   | { t: "show"; display: Record<string, unknown>; openModuleId?: string }
   | { t: "finish" };
@@ -169,15 +174,15 @@ export function planNext(source: RunSource): RunPlan {
       const total = program.reveal.values.length;
       return { label: revealLabel(program.reveal.by, program.reveal.revealed, total), act: { t: "drawReveal", programId: program.id, outcomeId: program.reveal.outcomeId, expectedRevealed: program.reveal.revealed }, itemKey: key };
     }
-    const hint = program.status !== "OPEN" && program.winners < program.quota ? "이 럭키드로우는 아직 진행 중으로 열려 있지 않습니다. 럭키드로우에서 먼저 열어 주세요." : undefined;
+    const hint = program.status === "CLOSED" && program.winners < program.quota ? "이 럭키드로우는 종료되어 있습니다. 럭키드로우 화면에서 다시 열어 주세요." : undefined;
     if (program.winners >= program.quota) return { label: "다음 순서로", act: { t: "finish" }, itemKey: key };
-    return { label: program.winners === 0 ? "추첨하기" : "한 명 더 추첨", act: { t: "drawRun", programId: program.id, revision: program.revision, ...closedOpen(source, source.drawModuleOf?.[program.id]) }, itemKey: key, ...(hint ? { hint } : {}) };
+    return { label: program.winners === 0 ? "추첨하기" : "한 명 더 추첨", act: { t: "drawRun", programId: program.id, revision: program.revision, ...closedOpen(source, source.drawModuleOf?.[program.id]), ...(program.status === "DRAFT" ? { openProgram: true } : {}) }, itemKey: key, ...(hint ? { hint } : {}) };
   }
   if (item.kind === "poll") {
     const id = key.slice("poll:".length);
     const shown = source.display.type === "poll" && source.display.moduleId === id;
     return shown ? { label: "다음 순서로", act: { t: "finish" }, itemKey: key }
-      : { label: source.polls.find((poll) => poll.id === id)?.ranking ? "순위 결과 보이기" : "투표 결과 보이기", act: { t: "show", display: { type: "poll", moduleId: id }, ...closedOpen(source, id) }, itemKey: key };
+      : { label: source.polls.find((poll) => poll.id === id)?.ranking ? "순위 결과 보이기" : (source.closedModules ?? []).includes(id) ? "투표 띄우기" : "투표 결과 보이기", act: { t: "show", display: { type: "poll", moduleId: id }, ...closedOpen(source, id) }, itemKey: key };
   }
   if (item.kind === "scene") {
     const id = key.slice("scene:".length);

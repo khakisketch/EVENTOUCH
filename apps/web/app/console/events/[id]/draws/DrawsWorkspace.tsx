@@ -442,6 +442,8 @@ export default function DrawsWorkspace({ eventId, focus = "draw" }: { eventId: s
   }, [eventId]);
   useEffect(() => { if (drawReceipt) setRememberedDrawReceipt(drawReceipt); }, [drawReceipt]);
   const programFormRef = useRef<HTMLFormElement>(null);
+  // 「만들고 지금 진행」으로 제출했는지(아니면 「만들기만」). 만든 뒤 라이브 진행 화면으로 이어 간다.
+  const programGoLiveRef = useRef(false);
 
   // 보관된 행사는 서버가 모든 쓰기를 거부하므로(409) 쓰기 affordance를
   // 잠그고 읽기만 둡니다. 역할·멤버십 게이트는 그대로 둡니다.
@@ -955,8 +957,8 @@ export default function DrawsWorkspace({ eventId, focus = "draw" }: { eventId: s
       setFailure("당첨 인원을 1~10000명으로 입력하세요.");
       return;
     }
-    if (!programModuleId) {
-      setFailure("추첨용 draw 프로그램을 먼저 선택하세요.");
+    if (!programModuleId && editingProgramId) {
+      setFailure("참가자 화면에 연결할 추첨을 선택하세요.");
       return;
     }
     const tiers = programTiers.map((tier) => ({ name: tier.name.trim(), count: Number(tier.count) }));
@@ -977,11 +979,23 @@ export default function DrawsWorkspace({ eventId, focus = "draw" }: { eventId: s
     setBusy("program:save");
     setNotice(null);
     setFailure(null);
+    const goLive = programGoLiveRef.current && !editingProgramId;
+    programGoLiveRef.current = false;
     try {
+      // 연결할 추첨을 고르지 않았으면(처음 쓰는 행사) 같은 이름의 「입장 중인 참가자」 추첨을 먼저 만든다: 기존 module.save 명령 그대로.
+      // 만든 id를 바로 폼에 넣어 두어, 다음 저장이 실패해 다시 눌러도 추첨이 하나 더 생기지 않는다.
+      let moduleId = programModuleId;
+      if (!moduleId) {
+        const created = await postCommand("module.save", { type: "draw", title: programName.trim(), entryMode: "PRESENT" });
+        const module = created.module && typeof created.module === "object" ? created.module as Record<string, unknown> : null;
+        if (!module || typeof module.id !== "string" || !module.id) throw new Error("추첨을 만들었는지 확인하지 못했습니다. 새로고침한 뒤 목록을 확인하세요.");
+        moduleId = module.id;
+        setProgramModuleId(moduleId);
+      }
       const payload: Record<string, unknown> = {
         name: programName.trim(),
         quota,
-        moduleId: programModuleId,
+        moduleId,
         eligibility: programEligibility,
         eligibleGroups: programGroups,
         eligibleCompanies: programCompanies,
@@ -994,7 +1008,14 @@ export default function DrawsWorkspace({ eventId, focus = "draw" }: { eventId: s
         payload.id = editingProgramId;
         if (existing) payload.status = existing.status;
       }
-      await postCommand("draw.program.save", payload);
+      const saved = await postCommand("draw.program.save", payload);
+      const savedProgram = saved.program && typeof saved.program === "object" ? saved.program as Record<string, unknown> : null;
+      if (goLive && savedProgram && typeof savedProgram.id === "string") {
+        // 라이브 진행 화면이 이 추첨을 「다음」 차례로 잡는다(준비 중이면 「다음」이 먼저 연다).
+        setProgramFormOpen(false);
+        router.push(closeHref(`/console/events/${encodeURIComponent(eventId)}/run?item=${encodeURIComponent(`draw:${savedProgram.id}`)}`));
+        return;
+      }
       setProgramName("");
       setProgramQuota("");
       setProgramModuleId("");
@@ -1799,6 +1820,8 @@ export default function DrawsWorkspace({ eventId, focus = "draw" }: { eventId: s
   }
   function openCreateProgram() {
     resetProgramForm();
+    // 기본값이 채워진 채로 연다: 이름만 고치면 바로 만들 수 있다.
+    setProgramName("경품 추첨"); setProgramQuota("1");
     setProgramRequireLucky(state.kind === "ready" && state.drawEnabled && state.luckyConfigured);
     setProgramFormOpen(true);
   }
@@ -2680,10 +2703,10 @@ export default function DrawsWorkspace({ eventId, focus = "draw" }: { eventId: s
             {noStages ? (
               <div className={styles.noStages}>
                 <div>
-                  <b>공개한 럭키드로우 프로그램이 아직 없어요</b>
-                  <p>위 카드는 이 행사의 기본 도구예요. 큰 화면에서 진행할 추첨은 프로그램에서 만들고 공개하면 여기 나타납니다.</p>
+                  <b>무대에서 뽑을 럭키드로우가 아직 없어요</b>
+                  <p>이름과 당첨 인원만 정하면 바로 만들어지고, 라이브 진행 화면에서 「다음」으로 추첨합니다.</p>
                 </div>
-                <ProductLink variant={heroPrimary ? "secondary" : "primary"} href={programsHref}>프로그램에서 만들기</ProductLink>
+                <ProductButton type="button" variant={heroPrimary ? "secondary" : "primary"} disabled={writeLocked || busy !== null} onClick={openCreateProgram}>럭키드로우 만들기</ProductButton>
               </div>
             ) : null}
 
@@ -2694,16 +2717,24 @@ export default function DrawsWorkspace({ eventId, focus = "draw" }: { eventId: s
                 <div className={styles.configGrid}>
                   <div className={styles.programField}>
                     <label htmlFor="draws-program-name">럭키드로우 이름</label>
-                    <input id="draws-program-name" type="text" maxLength={80} placeholder="예: 초빙 업체 추첨" value={programName} onChange={(event) => setProgramName(event.target.value)} />
+                    <input id="draws-program-name" type="text" maxLength={80} required placeholder="예: 초빙 업체 추첨" value={programName} onChange={(event) => setProgramName(event.target.value)} />
                   </div>
                   <div className={styles.programField}>
                     <label htmlFor="draws-program-quota">총 당첨 인원</label>
-                    <input id="draws-program-quota" type="number" min={1} max={10000} value={programQuota} onChange={(event) => setProgramQuota(event.target.value)} />
+                    <input id="draws-program-quota" type="number" min={1} max={10000} required value={programQuota} onChange={(event) => setProgramQuota(event.target.value)} />
                   </div>
+                </div>
+                <p className={styles.hint} data-draw-program-summary="">
+                  {programGroups.length || programCompanies.length ? "고른 그룹·업체 중 " : ""}지금 입장 중인 참가자{programRequireLucky ? " 가운데 럭키번호를 받은 사람" : ""} 중에서 {programEligibility === "COMPANY" ? "업체별로 " : ""}뽑습니다. {programOverlap === "EVENT" ? "이미 당첨된 사람은 빼고 뽑습니다." : programOverlap === "PROGRAM" ? "이 추첨의 이전 당첨자만 뺍니다." : "중복 당첨을 허용합니다."}
+                </p>
+                {/* 처음 쓰는 기획자는 이름과 인원만 정하면 된다. 나머지 설정은 그대로 두고 접어 둔다(2026-12-22 라이브 이벤트 쉽게). */}
+                <details className={styles.programAdvanced} data-draw-advanced="" open={Boolean(editingProgramId)}>
+                  <summary>고급 설정 · 대상·중복 당첨·공개 방식·경품 등급</summary>
+                <div className={styles.configGrid}>
                   <div className={styles.programField}>
-                    <label htmlFor="draws-program-module">연결된 무대 럭키드로우</label>
+                    <label htmlFor="draws-program-module">참가자 화면에 연결할 추첨</label>
                     <select id="draws-program-module" value={programModuleId} onChange={(event) => setProgramModuleId(event.target.value)}>
-                      <option value="">선택하세요</option>
+                      <option value="">{editingProgramId ? "선택하세요" : "새로 만들기 (자동)"}</option>
                       {state.drawModules.map((module) => <option key={module.id} value={module.id}>{module.title} · {({ DRAFT: "준비 중", OPEN: "진행 중", CLOSED: "종료" } as Record<string, string>)[module.status] ?? "상태 확인 필요"}</option>)}
                     </select>
                   </div>
@@ -2774,10 +2805,20 @@ export default function DrawsWorkspace({ eventId, focus = "draw" }: { eventId: s
                   ))}
                   {programTiers.length ? <p className={configuredTierTotal === Number(programQuota) ? styles.successHint : styles.fieldError}>등급 인원 합계 {configuredTierTotal}명 · 전체 {Number(programQuota) || 0}명</p> : null}
                 </div>
+                </details>
                 <ConsoleFormActions>
-                  <ProductButton type="submit" variant="primary" disabled={busy === "program:save" || writeLocked || !state.drawModules.length}>
-                    {busy === "program:save" ? "저장 중입니다" : editingProgramId ? "설정 저장" : "럭키드로우 만들기"}
-                  </ProductButton>
+                  {editingProgramId ? (
+                    <ProductButton type="submit" variant="primary" disabled={busy === "program:save" || writeLocked}>
+                      {busy === "program:save" ? "저장 중입니다" : "설정 저장"}
+                    </ProductButton>
+                  ) : (
+                    <>
+                      <ProductButton type="submit" variant="primary" data-draw-go-live="" disabled={busy === "program:save" || writeLocked} onClick={() => { programGoLiveRef.current = true; }}>
+                        {busy === "program:save" ? "만드는 중입니다" : "만들고 지금 진행"}
+                      </ProductButton>
+                      <ProductButton type="submit" variant="secondary" disabled={busy === "program:save" || writeLocked} onClick={() => { programGoLiveRef.current = false; }}>만들기만</ProductButton>
+                    </>
+                  )}
                   <ProductButton type="button" variant="ghost" disabled={busy === "program:save"} onClick={closeProgramForm}>취소</ProductButton>
                 </ConsoleFormActions>
               </ValidatedForm>
