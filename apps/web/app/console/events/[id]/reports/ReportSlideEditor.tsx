@@ -9,17 +9,19 @@ import SitePhotoPanel, { type AttendeePhoto, type PhotoSource } from "./SitePhot
 import { PlusIcon } from "../../../console-ui/ConsoleIcons";
 import { consoleFetch } from "../../../../../lib/console-api";
 import {
-  ADD_KIND_HINTS, ADD_KINDS, ALT_MAX, EVIDENCE_KEYS, FONT_SIZE, KINDS, MAX_ELEMENTS, MAX_SLIDES, PALETTE, RATIOS, snapshotEvidence,
-  type ElementStyle, type ReportElement, type ReportSlide as SlideData, type SlideImageRef,
+  ADD_KIND_HINTS, ADD_KINDS, EVIDENCE_KEYS, KINDS, MAX_ELEMENTS, MAX_SLIDES, snapshotEvidence,
+  type ReportElement, type ReportSlide as SlideData, type SlideImageRef,
 } from "../../../../../lib/report-slides.cjs";
 import {
   addBlankSlide, addElement, addTemplateSlide, clamp, commit, createHistory, duplicateElement, duplicateSlide, elementLabel, moveElement, moveSlide,
-  redo, removeElement, removeSlide, reorderElement, resetSlideLayout, resizeElement, resizeRect, moveRect, setBackground, undo, updateElement,
+  redo, removeElement, removeSlide, resetSlideLayout, resizeElement, setBackground, undo, updateElement,
   type Handle, type History,
 } from "../../../../../lib/report-slide-model.cjs";
 import { buildDefaultSlide, buildDefaultSlides } from "../../../../../lib/report-slide-layout.cjs";
 import ReportSlide, { SlideFrame, type ElementInteraction } from "./ReportSlide";
+import SlideElementFields, { Swatches } from "./SlideElementFields";
 import { slideFileIds, useSlideImages } from "./use-slide-images";
+import { beginElementDrag, useNarrow } from "./slide-interaction";
 import {
   ChevronLeftToolIcon, ChevronRightToolIcon, ImageToolIcon, PaletteToolIcon, RedoToolIcon, ResetToolIcon, ShapeToolIcon, TextToolIcon, UndoToolIcon,
 } from "./SlideToolIcons";
@@ -31,7 +33,6 @@ import styles from "./report-slide-editor.module.css";
 
 const ACCEPTED = new Map([["image/png", "png"], ["image/jpeg", "jpg"], ["image/webp", "webp"]]);
 const MAX_UPLOAD_BYTES = 8 * 1024 * 1024;
-const DRAG_THRESHOLD = 3;
 
 export type EvidenceByKind = Record<string, SlideImageRef[]>;
 
@@ -73,51 +74,7 @@ function contentTypeOf(file: File): string {
   return "";
 }
 
-function useNarrow(): boolean {
-  const [narrow, setNarrow] = useState(false);
-  useEffect(() => {
-    const media = window.matchMedia("(max-width: 720px)");
-    const update = () => setNarrow(media.matches);
-    update();
-    media.addEventListener("change", update);
-    return () => media.removeEventListener("change", update);
-  }, []);
-  return narrow;
-}
-
 type Picker = { mode: "new" } | { mode: "replace"; id: string } | null;
-type Drag = {
-  id: string; handle?: Handle; startX: number; startY: number; unitX: number; unitY: number;
-  rect: { x: number; y: number; w: number; h: number }; moved: boolean; slideId: string;
-};
-
-const WEIGHT_LABELS: Array<[number, string]> = [[400, "보통"], [700, "굵게"], [800, "아주 굵게"]];
-const ALIGN_LABELS: Array<[string, string]> = [["left", "왼쪽"], ["center", "가운데"], ["right", "오른쪽"]];
-const VALIGN_LABELS: Array<[string, string]> = [["top", "위"], ["middle", "가운데"], ["bottom", "아래"]];
-
-function swatchName(color: string): string {
-  const names: Record<string, string> = {
-    "#262626": "먹색", "#7F7F7F": "회색", "#404040": "진회색", "#BFBFBF": "연회색", "#F5F5F5": "아주 연한 회색", "#FFFFFF": "흰색", "#E76D26": "오렌지", "#1F5FA8": "파랑",
-  };
-  return names[color] ?? color;
-}
-
-function Swatches({ label, value, allowNone, onPick }: { label: string; value: string | undefined; allowNone?: boolean; onPick: (color: string) => void }) {
-  return (
-    <div className={styles.swatchGroup} role="group" aria-label={label}>
-      <span className={styles.fieldLabel}>{label}</span>
-      <div className={styles.swatches}>
-        {allowNone ? (
-          <button type="button" className={styles.swatch} data-none="1" aria-pressed={!value || value === "none"} aria-label={`${label} 없음`} onClick={() => onPick("none")} />
-        ) : null}
-        {PALETTE.map((color) => (
-          <button key={color} type="button" className={styles.swatch} style={{ background: color }} aria-pressed={value?.toUpperCase() === color}
-            aria-label={`${label} ${swatchName(color)}`} onClick={() => onPick(color)} />
-        ))}
-      </div>
-    </div>
-  );
-}
 
 export default function ReportSlideEditor({
   eventId, slides, ratio, snapshot, evidence, evidenceSources = {}, onRegisterPhoto, attendeePhotos, onImportAttendee, readOnly, disabled = false, createdAt = "", eventName = "", onSlides, onRatio, onAddRequest, onActive, restoreSlot,
@@ -141,7 +98,6 @@ export default function ReportSlideEditor({
   const textRef = useRef<HTMLTextAreaElement>(null);
   const historyRef = useRef<History<SlideData[]>>(createHistory<SlideData[]>());
   const slidesRef = useRef(slides);
-  const dragRef = useRef<Drag | null>(null);
   const ratioId = useId();
   const locked = readOnly || disabled;
   const editing = !locked && !narrow;
@@ -314,10 +270,6 @@ export default function ReportSlideEditor({
     change(updateElement(slide, selected.id, patch), key);
   }
 
-  function patchStyle(style: ElementStyle, key = "") {
-    patchSelected({ style }, key || `style-${selected?.id}-${Object.keys(style).join(",")}`);
-  }
-
   function dropElement(id: string) {
     if (!slide) return;
     const target = slide.elements?.find((element) => element.id === id);
@@ -388,40 +340,13 @@ export default function ReportSlideEditor({
   function onPointerDown(event: PointerEvent<HTMLElement>, element: ReportElement, handle?: Handle) {
     setSelectedId(element.id);
     if (!editing || event.button !== 0 || !slide) return;
-    const frame = (event.currentTarget as HTMLElement).closest("[data-slide-frame]") as HTMLElement | null;
-    const box = frame?.getBoundingClientRect();
-    if (!box || box.width === 0) return;
-    (event.currentTarget as HTMLElement).closest<HTMLElement>("[data-el-id]")?.focus({ preventScroll: true });
-    const drag: Drag = {
-      id: element.id, handle, startX: event.clientX, startY: event.clientY,
-      unitX: 100 / box.width, unitY: 100 / box.height,
-      rect: { x: element.x, y: element.y, w: element.w, h: element.h }, moved: false, slideId: slide.id,
-    };
-    dragRef.current = drag;
-    const move = (ev: globalThis.PointerEvent) => {
-      const current = dragRef.current;
-      if (!current) return;
-      const dx = ev.clientX - current.startX;
-      const dy = ev.clientY - current.startY;
-      if (!current.moved && Math.hypot(dx, dy) < DRAG_THRESHOLD) return;
-      current.moved = true;
-      const pctX = dx * current.unitX;
-      const pctY = dy * current.unitY;
-      const rect = current.handle ? resizeRect(current.rect, current.handle, pctX, pctY) : moveRect(current.rect, pctX, pctY);
+    const slideId = slide.id;
+    beginElementDrag(event, { x: element.x, y: element.y, w: element.w, h: element.h }, handle, (rect) => {
       const list = slidesRef.current;
-      const at = list.findIndex((item) => item.id === current.slideId);
+      const at = list.findIndex((item) => item.id === slideId);
       if (at < 0) return;
-      apply(list.map((item, i) => (i === at ? updateElement(item, current.id, rect) : item)), `drag-${current.id}`);
-    };
-    const stop = () => {
-      dragRef.current = null;
-      window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", stop);
-      window.removeEventListener("pointercancel", stop);
-    };
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", stop);
-    window.addEventListener("pointercancel", stop);
+      apply(list.map((item, i) => (i === at ? updateElement(item, element.id, rect) : item)), `drag-${element.id}`);
+    });
   }
 
   function openElement(element: ReportElement) {
@@ -502,7 +427,6 @@ export default function ReportSlideEditor({
     );
   }
 
-  const style: ElementStyle = selected?.style ?? {};
   const restoreButton = (
     <ProductButton type="button" variant="ghost" icon={<ResetToolIcon />} title="처음 16장으로 복원" disabled={locked} onClick={() => setRestoring(true)}>예시 복원</ProductButton>
   );
@@ -620,105 +544,9 @@ export default function ReportSlideEditor({
               importHref={`/console/events/${encodeURIComponent(eventId)}/programs/photo`} />
 
             {selected ? (
-              <div className={styles.fields}>
-                <p className={styles.panelTitle}>{elementLabel(selected, 14)}</p>
-                {selected.kind === "text" ? (
-                  <>
-                    <label className={styles.fieldRow}>
-                      <span className={styles.fieldLabel}>내용</span>
-                      <textarea ref={textRef} value={selected.text ?? ""} maxLength={2000} rows={5}
-                        onChange={(event) => patchSelected({ text: event.target.value }, `text-${selected.id}`)} />
-                    </label>
-                    <div className={styles.pair}>
-                      <label className={styles.fieldRow}>
-                        <span className={styles.fieldLabel}>크기</span>
-                        <input type="number" inputMode="numeric" min={FONT_SIZE.min} max={FONT_SIZE.max} step={1} value={style.size ?? FONT_SIZE.default}
-                          onChange={(event) => { const size = Math.round(Number(event.target.value)); if (Number.isFinite(size)) patchStyle({ size: clamp(size, FONT_SIZE.min, FONT_SIZE.max) }, `size-${selected.id}`); }} />
-                      </label>
-                      <label className={styles.fieldRow}>
-                        <span className={styles.fieldLabel}>굵기</span>
-                        <select value={style.weight ?? 400} onChange={(event) => patchStyle({ weight: Number(event.target.value) })}>
-                          {WEIGHT_LABELS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-                        </select>
-                      </label>
-                    </div>
-                    <div className={styles.pair}>
-                      <label className={styles.fieldRow}>
-                        <span className={styles.fieldLabel}>가로 정렬</span>
-                        <select value={style.align ?? "left"} onChange={(event) => patchStyle({ align: event.target.value as ElementStyle["align"] })}>
-                          {ALIGN_LABELS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-                        </select>
-                      </label>
-                      <label className={styles.fieldRow}>
-                        <span className={styles.fieldLabel}>세로 정렬</span>
-                        <select value={style.valign ?? "top"} onChange={(event) => patchStyle({ valign: event.target.value as ElementStyle["valign"] })}>
-                          {VALIGN_LABELS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-                        </select>
-                      </label>
-                    </div>
-                    <Swatches label="글자색" value={style.color ?? "#262626"} onPick={(color) => patchStyle({ color })} />
-                    <Swatches label="상자 색" value={style.fill} allowNone onPick={(fill) => patchStyle({ fill })} />
-                  </>
-                ) : null}
-                {selected.kind === "image" ? (
-                  <>
-                    {!selected.asset ? (
-                      <ProductButton type="button" variant="ghost" onClick={() => { setUploadError(null); setPicker({ mode: "replace", id: selected.id }); }}>
-                        {selected.imageRef ? "사진 교체" : "사진 넣기"}
-                      </ProductButton>
-                    ) : <p className={styles.help}>MAI Partners 기본 로고입니다.</p>}
-                    <label className={styles.fieldRow}>
-                      <span className={styles.fieldLabel}>맞춤</span>
-                      <select value={selected.fit ?? "cover"} onChange={(event) => patchSelected({ fit: event.target.value as "cover" | "contain" })}>
-                        <option value="cover">칸을 가득 채우기</option>
-                        <option value="contain">사진 전체 보이기</option>
-                      </select>
-                    </label>
-                    <label className={styles.fieldRow}>
-                      <span className={styles.fieldLabel}>사진 설명</span>
-                      <textarea value={selected.alt ?? ""} maxLength={ALT_MAX} rows={2} aria-describedby={`${ratioId}-alt-help`}
-                        onChange={(event) => patchSelected({ alt: event.target.value }, `alt-${selected.id}`)} />
-                    </label>
-                    <p className={styles.help} id={`${ratioId}-alt-help`}>사진을 볼 수 없는 분께 읽어 주는 글입니다. 어떤 장면인지 짧게 적으세요.</p>
-                    {selected.imageRef ? <ProductButton type="button" variant="ghost" onClick={() => patchSelected({ imageRef: null })}>사진 빼기</ProductButton> : null}
-                  </>
-                ) : null}
-                {selected.kind === "shape" ? (
-                  <>
-                    <label className={styles.fieldRow}>
-                      <span className={styles.fieldLabel}>모양</span>
-                      <select value={selected.shape ?? "rect"} onChange={(event) => patchSelected({ shape: event.target.value as "rect" | "ellipse" })}>
-                        <option value="rect">사각형</option>
-                        <option value="ellipse">원</option>
-                      </select>
-                    </label>
-                    <Swatches label="채우기" value={style.fill} allowNone onPick={(fill) => patchStyle({ fill })} />
-                    <Swatches label="테두리" value={style.line} allowNone onPick={(line) => patchStyle({ line })} />
-                  </>
-                ) : null}
-                <fieldset className={styles.fieldSet}>
-                  <legend>위치와 크기 (%)</legend>
-                  <div className={styles.quad}>
-                    {([["x", "가로 위치"], ["y", "세로 위치"], ["w", "너비"], ["h", "높이"]] as const).map(([key, label]) => (
-                      <label key={key} className={styles.fieldRow}>
-                        <span className={styles.fieldLabel}>{label}</span>
-                        <input type="number" inputMode="decimal" min={0} max={100} step={1} value={selected[key]}
-                          onChange={(event) => { const value = Number(event.target.value); if (Number.isFinite(value)) patchSelected({ [key]: value }, `rect-${selected.id}-${key}`); }} />
-                      </label>
-                    ))}
-                  </div>
-                </fieldset>
-                <div className={styles.orderRow} role="group" aria-label="겹침 순서">
-                  <ProductButton type="button" variant="ghost" onClick={() => change(reorderElement(slide, selected.id, "forward"))}>앞으로</ProductButton>
-                  <ProductButton type="button" variant="ghost" onClick={() => change(reorderElement(slide, selected.id, "backward"))}>뒤로</ProductButton>
-                  <ProductButton type="button" variant="ghost" onClick={() => change(reorderElement(slide, selected.id, "front"))}>맨 앞</ProductButton>
-                  <ProductButton type="button" variant="ghost" onClick={() => change(reorderElement(slide, selected.id, "back"))}>맨 뒤</ProductButton>
-                </div>
-                <div className={styles.orderRow}>
-                  <ProductButton type="button" variant="ghost" onClick={() => copyElement(selected.id)}>요소 복제</ProductButton>
-                  <ProductButton type="button" variant="destructive" onClick={() => dropElement(selected.id)}>요소 지우기</ProductButton>
-                </div>
-              </div>
+              <SlideElementFields slide={slide} selected={selected} idPrefix={ratioId} textRef={textRef}
+                onPatch={patchSelected} onSlide={(next) => change(next)} onCopy={copyElement} onDrop={dropElement}
+                onReplacePhoto={() => { setUploadError(null); setPicker({ mode: "replace", id: selected.id }); }} />
             ) : (
               <div className={styles.fields} id={`${ratioId}-bg`}>
                 <p className={styles.panelTitle}>{index + 1}쪽 {kindLabel}</p>

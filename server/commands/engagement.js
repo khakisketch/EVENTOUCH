@@ -4,6 +4,7 @@ const crypto = require('node:crypto');
 const { presentDrawCandidates, legacyWinnerIds } = require('../draw-eligibility');
 const { parseQuizAnswers, gradeQuizAnswer, quizAnswers, manualOrAuto, contrastRatio, normalizeQuizAnswer } = require('../quiz-answer');
 const sceneRules = require('../screen-scenes');
+const sceneElementRules = require('../../apps/web/lib/scene-elements.cjs');
 const liveRun = require('../live-run');
 
 const COMMANDS = new Set([
@@ -811,8 +812,11 @@ async function saveScene(ctx, input) {
   } else if (all.length >= sceneRules.SCENES_MAX) {
     throw ctx.fail(400, `장면은 ${sceneRules.SCENES_MAX}개까지 만들 수 있습니다`, 'id');
   }
-  const template = ctx.clean(input.template, 20);
+  const template = ctx.clean(input.template, 20) || (Object.hasOwn(input, 'elements') ? 'blank' : '');
   if (!sceneRules.TEMPLATES.includes(template)) throw ctx.fail(400, '장면 모양을 선택하세요', 'template');
+  // 2026-12-22 owner: 요소로 만든 장면. 이름은 비어 있어도 되고(첫 글에서 따온다), 배경색만 같은 규칙이다.
+  if (Object.hasOwn(input, 'elements')) return saveFreeScene(ctx, input, all, old, template);
+  if (template === 'blank') throw ctx.fail(400, '장면 모양을 선택하세요', 'template');
   const title = sceneText(ctx, input.title, sceneRules.TITLE_MAX, '큰 제목', 'title', template !== 'image');
   const body = sceneText(ctx, input.body, sceneRules.BODY_MAX, '설명 문구', 'body', false);
   const background = input.background === undefined || input.background === null || input.background === ''
@@ -840,6 +844,28 @@ async function saveScene(ctx, input) {
   };
   ctx.workspace.screenScenes = old ? all.map((item) => (item.id === scene.id ? scene : item)) : [...all, scene];
   return { status: old ? 200 : 201, body: { scene } };
+}
+
+async function saveFreeScene(ctx, input, all, old, template) {
+  const elements = await sceneRules.normalizeSceneElements(ctx, input.elements);
+  const background = input.background === undefined || input.background === null || input.background === ''
+    ? sceneRules.DEFAULT_BACKGROUND : input.background;
+  if (typeof background !== 'string' || !sceneRules.COLOR.test(background)) throw ctx.fail(400, '배경색은 #RRGGBB 형식으로 입력하세요', 'background');
+  const given = input.title === undefined || input.title === null ? '' : sceneText(ctx, input.title, sceneRules.TITLE_MAX, '장면 이름', 'title', false);
+  const scene = {
+    id: old ? old.id : ctx.makeId('scene'),
+    template,
+    title: sceneElementRules.sceneName(given, elements),
+    body: '',
+    background: background.toLowerCase(),
+    image: null,
+    show: Object.fromEntries(sceneRules.TOGGLES.map((key) => [key, false])),
+    elements,
+    revision: old ? old.revision + 1 : 1,
+    updatedAt: ctx.now,
+  };
+  ctx.workspace.screenScenes = old ? all.map((item) => (item.id === scene.id ? scene : item)) : [...all, scene];
+  return { status: old ? 200 : 201, body: { scene: sceneRules.storedScene(scene) } };
 }
 
 function deleteScene(ctx, input) {
