@@ -1,7 +1,5 @@
 /* 돌리기 · 멈추기 (경품 추첨 실행). 큰 버튼 56px 이상, 토큰 색, 한글은 keep-all. */
 .root { display: grid; gap: var(--s3); word-break: keep-all; }
-.status { margin: 0; min-height: 0; font-weight: var(--fw-heavy); font-size: var(--text-lg); color: var(--ink); }
-.status:empty { display: none; }
 .spinning { margin: 0; font-size: var(--text-xl); font-weight: var(--fw-heavy); color: var(--ink); }
 .winner { margin: 0; padding: var(--s3) var(--s4); border: 1px solid var(--line-strong); border-radius: var(--r-card); background: var(--surface-muted); font-size: var(--text-lg); color: var(--ink); overflow-wrap: anywhere; }
 .winner b { font-size: var(--text-xl); font-weight: var(--fw-heavy); }
