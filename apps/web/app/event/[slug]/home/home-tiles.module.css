@@ -31,9 +31,7 @@
   transition: transform 160ms ease, box-shadow 160ms ease;
 }
 .tile:active:not(:disabled) { transform: scale(.97); box-shadow: 0 1px 3px color-mix(in srgb, var(--ink) 8%, transparent); }
-.tile:disabled, .tile[aria-disabled] { cursor: default; }
-/* Not open yet (the program page is switched off): dimmed, and no pointer or focus. */
-.tile[data-rest] { cursor: default; opacity: .55; box-shadow: none; }
+.tile:disabled, .tile[aria-disabled] { cursor: default; opacity: 1; }
 a.tile { text-decoration: none; }
 .tile:focus-visible { outline: 2px solid var(--ev-accent, var(--ink)); outline-offset: 3px; }
 .icon { display: grid; place-items: center; width: calc(var(--s6) + var(--s2)); height: calc(var(--s6) + var(--s2)); margin-bottom: var(--s1); color: color-mix(in srgb, var(--ink) 72%, var(--paper)); }
@@ -43,9 +41,6 @@ a.tile { text-decoration: none; }
 .tile[data-fresh] .note { color: var(--ev-accent-ink, var(--ink)); font-weight: 600; }
 /* A small accent dot in the corner: something new since this tab last looked. */
 .dot { position: absolute; top: var(--s3); right: var(--s3); width: var(--s2); height: var(--s2); border-radius: 50%; background: var(--ev-accent, var(--ink)); }
-/* Unread notices (owner 2026-12-14, 시안 ②): the tile is outlined in the event color and the count sits in the corner. */
-.tile[data-alert] { box-shadow: 0 0 0 3px var(--ev-accent, var(--ink)), 0 10px 24px color-mix(in srgb, var(--ev-accent, var(--ink)) 18%, transparent); }
-.count { position: absolute; top: var(--s3); right: var(--s3); display: grid; place-items: center; min-width: var(--s5); height: var(--s5); padding: 0 var(--s1); border-radius: calc(var(--s5) / 2); background: var(--ev-accent, var(--ink)); color: var(--ev-on-accent, var(--paper)); font-size: var(--text-xs); font-weight: 800; line-height: 1; }
 /* The ticket's in/out word: a filled accent dot while inside, a hollow one before and after. */
 .state { display: inline-flex; align-items: center; gap: var(--s1); }
 .state::before { content: ""; flex: none; width: 7px; height: 7px; border: 1.5px solid currentColor; border-radius: 50%; }

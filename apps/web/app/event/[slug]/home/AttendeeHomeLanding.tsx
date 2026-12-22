@@ -12,7 +12,7 @@ import { homeLook } from "../../../../lib/attendee-look";
 import { eventPhase, homeGuideLine, type HomeEventTime, type HomeSession } from "../../../../lib/attendee-now";
 import type { HomeStory } from "./HomeStories";
 import HomeTiles, { type HomeEntryState } from "./HomeTiles";
-import { HomeBottomTabs, HomeCustomBlock, HomeInfoBlock, HomeTodayProgram } from "./HomeBlocks";
+import { HomeCustomBlock } from "./HomeBlocks";
 import { isCustomKey } from "../../../../lib/attendee-home-blocks";
 import L from "./home-layouts.module.css";
 
@@ -64,13 +64,13 @@ type AttendeeHomeLandingProps = {
   hasPrograms?: boolean;
   unavailable?: HomeOff[];
   homeMenus?: HomeMenus;
-  // The page builder's 프로그램 일정 switch (false = the program page is hidden, so the 프로그램 tile rests).
-  programsOpen?: boolean;
+  // How many events can be taken part in now (runningEvents): the 프로그램 tile's line.
+  running?: number;
   // The ranked team vote has teams (the public read carries them); without them no row leads to its screen.
   rankedVote?: boolean;
-  // Registration is open: the 신청 정보 tile of a browser with no ticket says 「신청하기」, else 「신청 내역 찾기」.
+  // Registration is open: the ticket tile of a browser with no ticket says 「신청하기」, else 「내 티켓 찾기」.
   canApply?: boolean;
-  /** Ticket recovery is unavailable here (no SMS): the 신청 정보 tile must not promise 「신청 내역 찾기」. */
+  /** Ticket recovery is unavailable here (no SMS): the ticket tile must not promise 「내 티켓 찾기」. */
   recoveryBlocked?: boolean;
   // Approved participant photos, newest first, for the photo-first layout.
   // Other layouts ignore them.
@@ -103,9 +103,9 @@ export function homeEntries(homeMenus: HomeMenus | undefined, unavailable: HomeO
 
 // One landing, three banner compositions (homeStyle.layout): tile (the plan's keyvisual, about the top
 // third), poster (tall banner) and instagram (slim banner and a feed of approved participant photos).
-// Since 2026-12-10 (owner's plan image) the body is the four tiles 모바일 티켓 · 신청 정보 · 공지사항 ·
-// 프로그램, each with its one live line (HomeTiles), then the organizer's contact and the wordmark. 2026-12-23 (owner): the
-// events live on the 프로그램 screen, 오시는 길 on the 안내 screen and the notices behind their tile, none of them again here.
+// The body is the owner's picture of 2026-12-23: the 지금 line, the four tiles 모바일 티켓 · 행사 안내 · 공지사항 · 프로그램
+// (HomeTiles), the operator's own text items, the organizer's contact and the wordmark. The date, place and timetable live on
+// 행사 안내, the events on 프로그램 and the application under the ticket, none of them again here.
 // The photo-first layout needs approved photos to say anything: a public page with none reads as the
 // tile home, while the console preview keeps the layout and shows where the photos will go.
 export default function AttendeeHomeLanding({
@@ -122,7 +122,7 @@ export default function AttendeeHomeLanding({
   hasPrograms = false,
   unavailable = [],
   homeMenus,
-  programsOpen = true,
+  running = 0,
   rankedVote = false,
   canApply = true,
   recoveryBlocked = false,
@@ -158,6 +158,7 @@ export default function AttendeeHomeLanding({
   // The application itself stays confirmed while its holder walks in and out.
   const application = status === "입장 중" || status === "입장 완료" ? "참가 확정" : status;
   // The line under the keyvisual follows the clock: D-day before, the running session during, a thank-you after.
+  const over = Boolean(clock && eventPhase(clock, event, sessions) === "after");
   const guide = preview ? homeGuideLine(null, event, sessions, venue) : homeGuideLine(clock, event, sessions, venue);
 
   const hero = (
@@ -200,7 +201,7 @@ export default function AttendeeHomeLanding({
             return (
               <Fragment key={key}>
                 {hero}
-                {/* The 지금 line (D-day, the running session, 행사 종료); 행사 안내 itself is a tile since 2026-12-11. */}
+                {/* The 지금 line (D-day, the start time, the running session, 행사 종료). */}
                 <p className={L.guideLine} data-home-guide="">
                   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7v5l3 2" /><circle cx="12" cy="12" r="8.5" /></svg>
                   <span className={L.guideText} data-tone={guide.tone}>{guide.lead ? <b className={L.guideLead}>{guide.lead}</b> : null}{guide.text}</span>
@@ -208,13 +209,8 @@ export default function AttendeeHomeLanding({
               </Fragment>
             );
           case "info":
-            // 행사 정보 card and the four tiles travel together; hiding the card never removes the tiles.
             return (
               <Fragment key={key}>
-                {!blocks.hidden.includes("info") ? (
-                  <HomeInfoBlock eventName={eventName} event={event} venue={venue} hasTicket={hasTicket} canApply={canApply} live={Boolean(onOpen) && !preview}
-                    onTicket={onOpen && !preview ? () => onOpen(hasTicket ? "qr" : "application") : undefined} />
-                ) : null}
                 <HomeTiles
                   slug={slug ?? ""}
                   eventName={eventName}
@@ -225,7 +221,8 @@ export default function AttendeeHomeLanding({
                   hasTicket={hasTicket}
                   canApply={canApply}
                   recoveryBlocked={recoveryBlocked}
-                  programsOpen={programsOpen}
+                  running={over ? 0 : running}
+                  guideQuery={guideQuery}
                   preview={preview}
                   onOpen={onOpen}
                   buttonRef={menuButtonRef}
@@ -233,9 +230,6 @@ export default function AttendeeHomeLanding({
                 {feed}
               </Fragment>
             );
-          case "program":
-            return <HomeTodayProgram key={key} sessions={sessions} clock={clock} event={event} preview={preview}
-              href={!preview && slug && programsOpen ? `/event/${encodeURIComponent(slug)}/program?from=home` : undefined} />;
           default: {
             const item = isCustomKey(key) ? blocks.custom.find((entry) => `custom:${entry.id}` === key) : undefined;
             return item ? <HomeCustomBlock key={key} title={item.title} body={item.body} /> : null;
@@ -245,19 +239,15 @@ export default function AttendeeHomeLanding({
       <footer className={L.planFoot}>
         {contact.trim() ? (
           <p className={L.contact} data-home-contact="">
-            {/문의/.test(contact) ? null : "문의 "}{phoneHref(contact) ? <a href={phoneHref(contact)}>{contact.trim()}</a> : contact.trim()}
+            {/문의/.test(contact) ? null : "현장 문의: "}{phoneHref(contact) ? <a href={phoneHref(contact)}>{contact.trim()}</a> : contact.trim()}
           </p>
         ) : null}
-        {/* The guide stays one quiet link away whatever the venue and program switches say (2026-12-16). */}
-        <p className={L.guideLink} data-home-guide-link="">{preview || !slug ? <span>행사 안내</span> : <a href={`/event/${encodeURIComponent(slug)}${guideQuery ?? ""}`}>행사 안내</a>}</p>
         <p className={L.wordmark} role="img" aria-label="EVENTOUCH">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 11V5.5a1.5 1.5 0 0 1 3 0V11l4.2.9a2 2 0 0 1 1.6 2.2l-.6 4.4a2.5 2.5 0 0 1-2.5 2.1h-4.3a2.5 2.5 0 0 1-2-1l-3-4.1a1.4 1.4 0 0 1 2.1-1.8L10 15.2" /><path d="M7.6 6.5a4.2 4.2 0 0 1 7.8 0" /></svg>
           <span aria-hidden="true">EVEN<b>TOUCH</b></span>
           <small aria-hidden="true">All-In-One Event Console</small>
         </p>
       </footer>
-      {/* The real attendee pages get their tabs from the event layout; only the console preview draws them here. */}
-      {slug && preview ? <HomeBottomTabs slug={slug} guideQuery={guideQuery} live={Boolean(onOpen) && !preview} onTicket={onOpen && !preview ? () => onOpen("qr") : undefined} /> : null}
     </AttendeeSurface>
   );
 }

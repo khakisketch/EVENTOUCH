@@ -4,13 +4,12 @@ import { Suspense } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import B from "./home/home-blocks.module.css";
 
-// 참가자 하단 탭(시안 11): 홈 · 일정 · 라이브 이벤트 · 안내 · 내 티켓. The event layout draws it on the attendee screens
-// (home, program, engage, guide, ticket); register, arrival and ticket recovery keep their own focused flow.
+// 참가자 하단 탭: 홈 · 행사 안내 · 프로그램 · 내 티켓. The home's own four tiles are the menu there, so the home itself draws no
+// tabs (2026-12-23 소유자 그림); every screen opened from it does. Register, arrival and ticket recovery keep their focused flow.
 const ICONS = {
   home: <svg viewBox="0 0 24 24"><path d="M4 11.5 12 5l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5h-5v5H5a1 1 0 0 1-1-1z" /></svg>,
-  schedule: <svg viewBox="0 0 24 24"><rect x="4" y="5.5" width="16" height="14" rx="2.5" /><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4" /></svg>,
-  live: <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="2" /><path d="M8 8a5.7 5.7 0 0 0 0 8M16 8a5.7 5.7 0 0 1 0 8M5.2 5.2a9.7 9.7 0 0 0 0 13.6M18.8 5.2a9.7 9.7 0 0 1 0 13.6" /></svg>,
-  guide: <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" /><path d="M12 11v5.5M12 7.8v.2" /></svg>,
+  guide: <svg viewBox="0 0 24 24"><rect x="4" y="5.5" width="16" height="14" rx="2.5" /><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4" /></svg>,
+  program: <svg viewBox="0 0 24 24"><circle cx="7.5" cy="7.5" r="3" /><circle cx="16.5" cy="7.5" r="3" /><circle cx="7.5" cy="16.5" r="3" /><circle cx="15.8" cy="15.8" r="2.6" /><path d="M17.8 17.8l2.7 2.7" /></svg>,
   ticket: <svg viewBox="0 0 24 24"><path d="M4 6.5h16v3.2a2.3 2.3 0 0 0 0 4.6v3.2H4v-3.2a2.3 2.3 0 0 0 0-4.6z" /><path d="M12 8.5v1M12 11.5v1M12 14.5v1" /></svg>,
 };
 
@@ -20,15 +19,15 @@ function Tabs({ slug }: { slug: string }) {
   const base = `/event/${encodeURIComponent(slug)}`;
   const rest = path.startsWith(base) ? path.slice(base.length).replace(/\/$/, "") : null;
   if (rest === null || !["", "/home", "/program", "/engage", "/ticket"].includes(rest)) return null;
+  if (rest === "/home" && !params?.get("view")) return null;
   const preview = params?.get("preview") ? `preview=${encodeURIComponent(params.get("preview")!)}` : "";
   const q = (extra = "") => { const all = [extra, preview].filter(Boolean).join("&"); return all ? `?${all}` : ""; };
   const ticketView = rest === "/ticket" || (rest === "/home" && ["qr", "application"].includes(params?.get("view") ?? ""));
-  const current = ticketView ? "ticket" : rest === "/home" ? "home" : rest === "/program" ? "schedule" : rest === "/engage" ? "live" : rest === "" ? "guide" : "";
+  const current = ticketView ? "ticket" : rest === "/home" ? "home" : rest === "/program" || rest === "/engage" ? "program" : rest === "" ? "guide" : "";
   const items: Array<[keyof typeof ICONS, string, string]> = [
     ["home", "홈", `${base}/home${q()}`],
-    ["schedule", "프로그램", `${base}/program${q("from=home")}`],
-    ["live", "라이브 이벤트", `${base}/engage${q()}`],
-    ["guide", "안내", `${base}${q()}`],
+    ["guide", "행사 안내", `${base}${q()}`],
+    ["program", "프로그램", `${base}/program${q()}`],
     ["ticket", "내 티켓", `${base}/home${q("view=qr")}`],
   ];
   return (

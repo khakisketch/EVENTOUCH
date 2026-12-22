@@ -32,10 +32,12 @@ test('the block writes through the shared command path, stays mounted, and guard
   assert.match(block, /if \(!dirty\) \{ baseRef\.current = timetable/, 'a refresh never overwrites an edit in progress');
 });
 
-test('the attendee page is a 404 when 프로그램 is off and groups by place only', () => {
-  const page = read('apps/web/app/event/[slug]/program/page.tsx');
-  assert.match(page, /showPrograms === false\) notFound\(\)/);
+test('the attendee timetable is on 행사 안내, follows its own switch and says when nothing is entered (2026-12-23)', () => {
+  const page = read('apps/web/app/event/[slug]/page.tsx');
+  assert.match(page, /\{showPrograms \? \(\s*<GuideSection id="public-program" title="시간표">/);
+  assert.match(page, /아직 등록된 시간표가 없습니다\./);
   assert.doesNotMatch(page, /session\.location/);
+  assert.doesNotMatch(read('apps/web/app/event/[slug]/program/page.tsx'), /timetable:|시간표<|showPrograms/, 'the 프로그램 screen holds the events only, whatever the timetable switch says');
 });
 
 test('confirmsContentCommand tells a stored timetable from a lost or different result', () => {

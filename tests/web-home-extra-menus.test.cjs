@@ -1,7 +1,7 @@
 'use strict';
 
-// 2026-12-23 (소유자): the home keeps the four basic tiles and no longer repeats 오시는 길, 공지사항 or a row per switched-on feature
-// under them. What the event is running now is listed on the 프로그램 screen (「라이브 이벤트」), above 「시간표」.
+// 2026-12-23 (소유자 그림): the home is the four tiles 모바일 티켓 · 행사 안내 · 공지사항 · 프로그램 and nothing repeated under them. 행사 안내 holds the
+// date, place and timetable; 프로그램 holds the events this event runs.
 // The rules read only what the operator already controls (event.features, the published modules, homeMenus.hidden/order).
 
 const { test } = require('node:test');
@@ -39,22 +39,24 @@ const MODULES = [
   { id: 'f', type: 'photo', title: '사진 하나', status: 'OPEN' },
   { id: 'b', type: 'board', title: '게시판 하나', status: 'OPEN' },
 ];
-const running = (input = {}) => plain(extras.runningEvents({ slug: 'demo', ...input }));
+const running = (input = {}) => plain(extras.eventRows({ slug: 'demo', ...input }));
 const names = (input) => running(input).map((row) => row.title);
 
 test('the home shows the four tiles and none of the lists that moved: no event rows, no 오시는 길, no 공지사항 card', () => {
   for (const hasTicket of [true, false]) {
     const document = renderHome({ hasTicket, hasPrograms: true, venue: '컨벤션홀', notices: [{ id: 'n', title: '이용 안내', body: '본문' }],
-      homeMenus: { order: [], hidden: [], programs: [], blocks: { order: ['banner', 'info', 'program', 'venue', 'notice'], hidden: [], custom: [] } } });
+      homeMenus: { order: [], hidden: [], programs: [], blocks: { order: ['banner', 'info', 'program', 'venue', 'notice'], hidden: ['info'], custom: [{ id: 'c1', title: '주차 안내', body: '지하 2층' }] } } });
     assert.equal(document.querySelectorAll('nav[aria-label="참가 메뉴"] [data-home-tile]').length, 4);
     assert.equal(document.querySelector('nav[aria-label="추가 메뉴"]'), null, 'no event rows');
-    assert.equal(document.querySelector('[data-home-block="venue"], [data-home-block="notice"]'), null, 'a page saved with the two blocks no longer draws them');
+    assert.equal(document.querySelectorAll('[data-home-block]').length, 1, 'a page saved with the old blocks draws only the operator\'s own text');
+    assert.equal(document.querySelector('[data-home-tabs]'), null, 'the tiles are the menu: no tab bar on the home');
     assert.doesNotMatch(document.body.textContent, /준비 중|티켓 필요/u);
   }
-  assert.deepEqual(plain(menus.HOME_BLOCK_FIXED), ['banner', 'info', 'program']);
+  assert.deepEqual(plain(menus.HOME_BLOCK_FIXED), ['banner', 'info']);
+  assert.deepEqual(plain(menus.normalizeHomeBlocks({ hidden: ['info', 'banner'] }).hidden), ['banner'], 'the four tiles cannot be hidden');
 });
 
-test('라이브 이벤트 lists what is open now by its own title, each to its existing screen', () => {
+test('the 프로그램 screen lists the events by their own title, each to its existing screen', () => {
   const rows = running({ programs: MODULES, rouletteOpen: true, teamVoteOpen: true, boothCount: 2 });
   assert.deepEqual(rows.map((row) => row.title), ['럭키드로우', '룰렛 이벤트', '투표 하나', '투표/설문', '퀴즈 하나', '질문 하나', '만족도 하나', '스탬프 투어', '사진 하나', '게시판 하나']);
   const href = (title) => rows.find((row) => row.title === title).href;
@@ -65,27 +67,23 @@ test('라이브 이벤트 lists what is open now by its own title, each to its e
   assert.equal(rows.find((row) => row.title === '투표 하나').meta, '투표/설문', 'the kind is said under the title');
 });
 
-test('nothing waiting, ended, hidden or switched off is listed; the operator order wins', () => {
-  assert.deepEqual(names(), ['럭키드로우'], 'an event with nothing open lists only the lucky number an attendee can always take');
+test('open events come first, then the waiting and the ended; nothing hidden or switched off is listed; the operator order wins', () => {
+  assert.deepEqual(names(), ['럭키드로우'], 'an event with no program lists only the lucky number an attendee can always take');
   assert.deepEqual(names({ unavailable: ['lucky'] }), []);
-  assert.deepEqual(names({ unavailable: ['lucky'], programs: [{ id: 'a', type: 'qa', title: '대기', status: 'READY' }, { id: 'b', type: 'quiz', title: '끝', status: 'CLOSED' }] }), []);
+  assert.deepEqual(names({ unavailable: ['lucky'], programs: [{ id: 'a', type: 'qa', title: '대기', status: 'READY' }, { id: 'b', type: 'quiz', title: '끝', status: 'CLOSED' }, { id: 'c', type: 'board', title: '열림', status: 'OPEN' }] }), ['열림', '대기', '끝']);
+  assert.deepEqual(running({ unavailable: ['lucky'], liveQuiz: true, programs: [{ id: 'b', type: 'quiz', title: '끝', status: 'CLOSED' }] }).map((row) => [row.title, row.state]), [['퀴즈(주관식)', 'open'], ['끝', 'ended']]);
   assert.deepEqual(names({ programs: MODULES, unavailable: ['lucky', 'vote'], homeMenus: { order: ['board', 'quiz'], hidden: ['qa', 'survey'], programs: [] } }), ['게시판 하나', '퀴즈 하나', '사진 하나']);
   assert.deepEqual(names({ programs: [{ id: 'd', type: 'draw', title: '경품 추첨', status: 'OPEN' }] }), ['경품 추첨', '럭키드로우']);
   assert.deepEqual(names({ unavailable: ['lucky'], liveQuiz: true }), ['퀴즈(주관식)'], 'a quiz running on the big screen is an event too');
-  const page = read('app/event/[slug]/program/page.tsx');
-  assert.match(page, /rouletteOpen: workspace\.rouletteView\?\.open === true/u);
-  assert.match(page, /teamVoteOpen: workspace\.voteConfig\?\.status === "OPEN"/u);
-  assert.match(page, /라이브 이벤트[\s\S]*시간표/u, 'the events come first, then the timetable');
+  // The home's 「N개 진행 중」 and the screen read the public projection through one function.
+  const open = (workspace, features = ['draw', 'poll', 'quiz', 'stamp']) => plain(extras.publicEventRows('demo', features, workspace)).filter((row) => row.state === 'open').map((row) => row.key);
+  assert.deepEqual(open({}), ['lucky']);
+  assert.deepEqual(open({ rouletteView: { open: true }, voteConfig: { status: 'OPEN' }, teams: [{ id: 't' }], booths: [{}], modules: [{ id: 'q', type: 'quiz', title: '퀴즈', status: 'OPEN' }, { title: '이름만' }] }), ['lucky', 'roulette', 'vote', 'q', 'stamp']);
+  assert.deepEqual(open({ rouletteView: { open: false }, voteConfig: { status: 'OPEN' }, teams: [], modules: null }, 'broken'), []);
+  assert.match(read('app/event/[slug]/program/page.tsx'), /publicEventRows\(slug, data\.event\?\.features, workspace\)/u);
+  assert.match(read('app/event/[slug]/home/HomeShell.tsx'), /publicEventRows\(slug, event\.features, [^\n]*\.filter\(\(row\) => row\.state === "open"\)\.length;/u);
 });
 
-test('시간표 reads in time order, one group per day', () => {
-  const { timetableDays, timetableTime } = load('lib/program-timetable.ts');
-  const item = (id, start, end, date = '', title = id) => ({ id, title, date, start, end, place: '' });
-  const days = plain(timetableDays([item('늦은', '14:00', '15:00'), item('미정', '', ''), item('이튿날', '09:00', '10:00', '2027-01-17'), item('첫', '09:30', '10:00', '2027-01-16'), item('빈', '08:00', '', '', ' ')], '2027-01-16'));
-  assert.deepEqual(days.map((day) => [day.date, day.items.map((entry) => entry.id)]), [['2027-01-16', ['첫', '늦은', '미정']], ['2027-01-17', ['이튿날']]]);
-  assert.deepEqual(plain(timetableDays([], '2027-01-16')), []);
-  assert.deepEqual([item('a', '09:00', '10:00'), item('b', '09:00', ''), item('c', '', '10:00'), item('d', '', '')].map(timetableTime), ['09:00 – 10:00', '09:00', '10:00까지', '시간 미정']);
-});
 
 test('the console names the event list by the screen it is on and notes a kind that attendees do not see yet', () => {
   assert.deepEqual(plain(menus.HOME_CONFIGURABLE_KEYS), server.HOME_MENU_ORDER);
@@ -98,31 +96,27 @@ test('the console names the event list by the screen it is on and notes a kind t
   assert.deepEqual(plain(extras.emptyExtraMenus([], MODULES, true, { roulette: null, boothCount: 0, venueFilled: false })).slice(0, 2), ['roulette', 'stamp']);
 });
 
-test('the 프로그램 tile is the program page, resting when its switch is off; 신청 정보 opens the application view', () => {
-  const document = renderHome({});
+test('행사 안내 opens the date·place·timetable page and 프로그램 the event list, with how many are open now', () => {
+  const document = renderHome({ running: 2 });
+  const guide = document.querySelector('[data-home-tile="guide"]');
+  assert.deepEqual([guide.tagName, guide.getAttribute('href')], ['A', '/event/demo']);
+  assert.match(guide.textContent, /행사 안내.*일정 · 장소/u);
   const program = document.querySelector('[data-home-tile="program"]');
-  assert.equal(program.tagName, 'A');
-  assert.equal(program.getAttribute('href'), '/event/demo/program?from=home');
-  assert.equal(document.querySelector('[data-home-tile="application"]').tagName, 'BUTTON');
-  assert.match(program.textContent, /라이브 이벤트 · 시간표/u, 'the tile says what the screen holds');
-  const off = renderHome({ programsOpen: false }).querySelector('[data-home-tile="program"]');
-  assert.equal(off.tagName, 'DIV', 'switched off the tile is neither a link nor a button');
-  assert.equal(off.hasAttribute('href') || off.hasAttribute('role') || off.hasAttribute('tabindex'), false);
-  assert.ok(off.hasAttribute('data-rest'), 'dimmed through the data-rest attribute');
-  assert.match(off.textContent, /공개 전/u);
-  const shell = read('app/event/[slug]/home/HomeShell.tsx');
-  assert.match(shell, /const activeMenu = activeTab === "application" \? \{ label: "신청 정보" \}/u, 'the opened application view is titled 신청 정보');
-  assert.match(shell, /const programsOpen = publishedPage\?\.showPrograms !== false;/u, 'the tile follows the page builder\'s 프로그램 일정 switch, the one the program page reads');
-  assert.match(read('app/event/[slug]/program/page.tsx'), /showPrograms === false\) notFound\(\)/u, 'the page stays absent while the switch is off');
+  assert.deepEqual([program.tagName, program.getAttribute('href')], ['A', '/event/demo/program']);
+  assert.match(program.textContent, /2개 진행 중/u);
+  assert.match(renderHome({}).querySelector('[data-home-tile="program"]').textContent, /라이브 이벤트/u, 'nothing open: the tile says what the screen holds');
+  const over = renderHome({ running: 2, clock: { date: '2026-12-24', time: '10:00' }, event: { date: '2026-12-23', start: '09:00', end: '18:00' } });
+  assert.doesNotMatch(over.querySelector('[data-home-tile="program"]').textContent, /진행 중/u, 'an event that is over runs nothing');
+  assert.match(read('app/event/[slug]/home/HomeShell.tsx'), /const activeMenu = activeTab === "application" \? \{ label: "신청 정보" \}/u, 'an old ?view=application link still opens the application view');
 });
 
-test('the program page returns to the home when the home opened it and keeps the guide one quiet link away', () => {
-  const page = read('app/event/[slug]/program/page.tsx');
-  assert.match(page, /const fromHome = \(await searchParams\)\.from === "home";/u);
-  assert.match(page, /const backHref = fromHome \? `\$\{guideHref\}\/home` : guideHref;/u);
-  assert.match(page, /\{fromHome \? <p className=\{styles\.guideLink\}><ProductLink variant="ghost" href=\{guideHref\}>행사 안내 보기<\/ProductLink><\/p> : null\}/u);
-  // The guide page's own link to the program page keeps working, with its arrow back to the guide.
-  assert.match(read('app/event/[slug]/page.tsx'), /이벤트·시간표 보기/u);
+test('the inner screens share one menu — 홈 · 행사 안내 · 프로그램 · 내 티켓 — and the bottom button sits above it', () => {
+  const tabs = read('app/event/[slug]/EventBottomTabs.tsx');
+  assert.deepEqual([...tabs.matchAll(/^ {4}\["\w+", "([^"]+)"/gmu)].map((match) => match[1]), ['홈', '행사 안내', '프로그램', '내 티켓']);
+  assert.match(tabs, /if \(rest === "\/home" && !params\?\.get\("view"\)\) return null;/u, 'the home itself has none');
+  assert.match(tabs, /rest === "\/program" \|\| rest === "\/engage" \? "program"/u, 'an opened event stays under 프로그램');
+  assert.match(read('app/event/[slug]/ui/BottomAction.module.css'), /:global\(body:has\(\[data-home-tabs\]\)\) \.bar \{\s*bottom: calc\(57px/u);
+  assert.match(read('app/event/[slug]/program/page.tsx'), /href=\{`\/event\/\$\{encodeURIComponent\(slug\)\}\/home`\} aria-label="참가자 홈으로 돌아가기"/u);
 });
 
 test('the engage screen opens the section the home asked for and every other entry (the hub, a program link) is unchanged', () => {
@@ -164,9 +158,9 @@ test('the console says when a checked kind has nothing to open, and a group of o
   assert.match(operator, /JSON\.stringify\(normalizeHomeMenus\(supplied\)\.order\) !== JSON\.stringify\(normalizeHomeMenus\(saved\)\.order\)/u, 'the page receipt compares the normalized order');
 });
 
-test('the home has no hub row and no remembered opener, and the application tile promises no lookup it cannot do', () => {
+test('the home has no hub row and no remembered opener, and the ticket tile promises no lookup it cannot do', () => {
   assert.doesNotMatch(read('app/event/[slug]/home/AttendeeHomeLanding.tsx'), /참여 프로그램 모두 보기|playOpener|hubRow|HomeExtraMenus/u);
-  assert.match(read('app/event/[slug]/home/HomeTiles.tsx'), /canApply \? "신청하기" : recoveryBlocked \? "신청 확인" : "신청 내역 찾기"/u);
+  assert.match(read('app/event/[slug]/home/HomeTiles.tsx'), /canApply \? "신청하기" : recoveryBlocked \? "신청 확인" : "내 티켓 찾기"/u);
 });
 
 test('the engage screen says 준비 중 per kind when the home opened a kind with nothing open', () => {

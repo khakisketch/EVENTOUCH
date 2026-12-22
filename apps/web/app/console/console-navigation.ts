@@ -110,7 +110,7 @@ export const CONSOLE_PAGES: Record<ConsolePageId, ConsolePageMeta> = {
   drawsVote: { label: "팀 투표", title: "팀 투표", scope: "event", layout: "workspace" },
   photos: { label: "현장 사진 관리", title: "현장 사진 관리", description: "행사 현장 사진을 모아 보관하고 결과 보고서에 쓸 사진을 고릅니다.", scope: "event", layout: "workspace" },
   content: { label: "공지사항", title: "공지사항", description: "행사 참가자에게 전달하는 공지를 작성하고 관리합니다.", scope: "event", layout: "workspace" },
-  contentProgram: { label: "타임테이블", title: "타임테이블", description: "참가자 화면의 프로그램에 보이는 타임테이블 이미지와 상세 프로그램을 관리합니다.", scope: "event", layout: "workspace" },
+  contentProgram: { label: "타임테이블", title: "타임테이블", description: "참가자 화면의 행사 안내에 보이는 타임테이블 이미지와 상세 프로그램을 관리합니다.", scope: "event", layout: "workspace" },
   contentVenue: { label: "행사장 정보", title: "행사장 정보", description: "참가자 화면에 보이는 행사장 위치와 오시는 길을 관리합니다.", scope: "event", layout: "workspace" },
   attendeePage: { label: "페이지 꾸미기", title: "페이지 꾸미기", description: "참가자가 휴대폰에서 보는 행사 화면의 모양과 메뉴를 꾸밉니다.", scope: "event", layout: "workspace" },
   form: { label: "참가자 양식 설정", title: "참가자 양식 설정", description: "참가 신청서에서 받을 항목과 접수 방식을 설정합니다.", scope: "event", layout: "workspace" },

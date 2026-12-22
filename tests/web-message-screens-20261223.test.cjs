@@ -105,6 +105,13 @@ test('보내기 is one screen: 방법 · 받는 사람 · 내용 · 보낼 때, 
   assert.match(WS, /function cancelRecipientPicker\(\) \{\s*if \(!recipientPicker\) return;\s*setSelectedIds\(recipientPicker\.ids\);/u);
 });
 
+test('pressing a chosen audience again lets it go (owner 2026-12-23)', () => {
+  const pick = WS.slice(WS.indexOf('function selectAudience('), WS.indexOf('function applyPurpose('));
+  assert.match(pick, /const ids = active \? \[\] : audienceIds\(preset\);/u);
+  assert.match(pick, /setSelectedIds\(ids\); setChosenPreset\(active \? null : preset\);/u);
+  assert.match(WS, /onClick=\{\(\) => selectAudience\(preset\.key, preset\.active\)\}/u);
+});
+
 test('nothing is sent without the confirm popup, and a refused send leaves no empty popup', () => {
   assert.match(WS, /function confirmSend\(\) \{\s*if \(!sendPending \|\| !reviewIsCurrent \|\| compositionPending\) return;/u);
   assert.match(WS, /id="campaign-final"[^>]*disabled=\{!reviewIsCurrent \|\| busyAction !== null \|\| compositionPending\}/u);

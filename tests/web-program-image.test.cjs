@@ -40,15 +40,14 @@ test('the PDF attachment is untouched', () => {
   assert.match(workspace, /payload\.attachment = programDraft\.attachment/);
 });
 
-test('the attendee 프로그램 page shows each session image next to its title and keeps the timetable image', () => {
-  const page = read('apps/web/app/event/[slug]/program/page.tsx');
-  assert.match(page, /image: sessionImage\(slug, session\.image\)/);
+test('the attendee 행사 안내 timetable shows each session image under its title and keeps the timetable image (2026-12-23)', () => {
+  const page = read('apps/web/app/event/[slug]/page.tsx');
+  assert.match(page, /image: publicImage\(slug, session\.image\)/);
   assert.match(page, /\/api\/public\/events\/\$\{encodeURIComponent\(slug\)\}\/files\//);
-  assert.match(page, /className=\{styles\.sessionImage\}[^>]*alt=\{item\.image\.alt\}/);
-  assert.match(page, /program-timetable-title/, 'the event timetable image stays on this page');
-  const css = read('apps/web/app/event/[slug]/program/program.module.css');
-  assert.match(css, /\.sessionImageLink \{[^}]*min-height: 44px/);
-  assert.match(css, /\.session \.sessionImageLink \{ grid-column: 1 \/ -1; \}/);
+  assert.match(page, /className=\{styles\.timetableImage\} src=\{timetable\.src\} alt=\{timetable\.alt\}/, 'the event timetable image is on this page');
+  const schedule = read('apps/web/app/event/[slug]/PublicProgramSchedule.tsx');
+  assert.match(schedule, /className=\{styles\.image\}[^>]*alt=\{item\.image\.alt\}/);
+  assert.match(read('apps/web/app/event/[slug]/public-program-schedule.module.css'), /\.imageLink \{[^}]*min-height: 44px/);
 });
 
 test('the timetable screen renders only the image the server picked for the session and never the event image', () => {

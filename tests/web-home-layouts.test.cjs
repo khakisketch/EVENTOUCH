@@ -135,7 +135,7 @@ test('the landing renders one of three compositions with the same entries; the f
   for (const layout of ['tile', 'poster', 'instagram']) {
     const document = renderHome({ homeStyle: { layout }, photos: [photo] });
     assert.equal(document.querySelector('[data-layout]').getAttribute('data-layout'), layout);
-    assert.deepEqual(tileIds(document), ['qr', 'application', 'notice', 'program'], `${layout}: the same four entries`);
+    assert.deepEqual(tileIds(document), ['qr', 'guide', 'notice', 'program'], `${layout}: the same four entries`);
   }
   // The banner is shared with the event guide so both read the same published design.
   const heroSource = read('app/event/[slug]/home/HomeHero.tsx');
@@ -163,10 +163,6 @@ test('the landing renders one of three compositions with the same entries; the f
   // 2026-12-10 (AD8): the tile banner is the event keyvisual, about the top third of the phone.
   assert.match(css, /\.tile \.hero \{ height: clamp\(200px, 56cqi, 260px\); \}/u);
   assert.match(css, /\.poster \.hero \{ height: clamp\(300px, 88cqi, 460px\); justify-content: flex-end; \}/u);
-  // Text drawn on the event color uses its on-accent ink (white fails contrast on light accents); the ticket card's
-  // 열기 pill that carried this rule is gone, the unread-notice count is where text now sits on the accent.
-  const tilesCss = read('app/event/[slug]/home/home-tiles.module.css');
-  assert.match(tilesCss, /\.count \{[^}]*background: var\(--ev-accent, var\(--ink\)\);[^}]*color: var\(--ev-on-accent, var\(--paper\)\);/su);
   assert.doesNotMatch(landing, /ticketGo|ticketWrap/u, 'no ticket card on the home (the ticket is a tile)');
 });
 
@@ -211,38 +207,28 @@ test('the color field is a real picker: swatches, field, hue, hex, eyedropper, r
 
 test('a menu that needs a ticket never sits above one the attendee can use', () => {
   // Reopened 2026-12-16 (AD8–AD10, then 기획안 p107): the home is four fixed tiles and none of them needs a ticket to open — 모바일 티켓
-  // and 신청 정보 open the ticket screen (which offers signup or the ticket search), 공지사항 is public and 프로그램 is the public
-  // program page. The ticket-only games and programs of the 참여하기 hub still gather as locked rows after the open ones, below one explanation
+  // opens the ticket screen (which offers signup or the ticket search); 행사 안내, 공지사항 and 프로그램 are public. The ticket-only games and programs of the 참여하기 hub still gather as locked rows after the open ones, below one explanation
   // (pinned in web-attendee-unified-20261208 'Y7 hub' and below).
   const document = renderHome({});
-  assert.deepEqual(tileIds(document), ['qr', 'application', 'notice', 'program']);
+  assert.deepEqual(tileIds(document), ['qr', 'guide', 'notice', 'program']);
   assert.equal(document.querySelectorAll('[data-home-tile][disabled], [data-home-tile][aria-disabled]').length, 0, 'no tile is locked for a browser without a ticket');
-  assert.match(document.querySelector('[data-home-tile="qr"]').textContent, /신청 확인/u, 'without a ticket the ticket tile says it checks the application');
-  assert.match(document.querySelector('[data-home-tile="application"]').textContent, /신청하기/u, 'and the application tile says what the ticket screen offers: apply while registration is open');
-  assert.match(renderHome({ canApply: false }).querySelector('[data-home-tile="application"]').textContent, /신청 내역 찾기/u, 'or to find the application when it is not');
-  assert.match(renderHome({ canApply: false, recoveryBlocked: true }).querySelector('[data-home-tile="application"]').textContent, /신청 확인/u, 'and promises no lookup when ticket recovery is unavailable');
-  assert.doesNotMatch(renderHome({ canApply: false, recoveryBlocked: true }).querySelector('[data-home-tile="application"]').textContent, /신청 내역 찾기/u);
+  const ticketTile = (props) => renderHome(props).querySelector('[data-home-tile="qr"]').textContent;
+  assert.match(ticketTile({}), /신청하기/u, 'without a ticket the ticket tile says what its screen offers: apply while registration is open');
+  assert.match(ticketTile({ canApply: false }), /내 티켓 찾기/u, 'or to find the ticket when it is not');
+  assert.match(ticketTile({ canApply: false, recoveryBlocked: true }), /신청 확인/u, 'and promises no lookup when ticket recovery is unavailable');
   // The console preview follows its 첫 방문 / 등록 후 choice: the tiles follow it.
-  const firstVisit = renderHome({ preview: true, hasTicket: false, onOpen: undefined });
-  assert.doesNotMatch(firstVisit.querySelector('[data-home-tile="application"]').textContent, /참가 확정/u, 'first-visit preview: no confirmed application');
-  assert.match(firstVisit.querySelector('[data-home-tile="application"]').textContent, /신청하기/u);
-  assert.match(renderHome({ preview: true, hasTicket: true, onOpen: undefined }).querySelector('[data-home-tile="application"]').textContent, /참가 확정/u, 'registered preview: a confirmed holder');
+  assert.match(ticketTile({ preview: true, hasTicket: false, onOpen: undefined }), /신청하기/u);
+  assert.match(ticketTile({ preview: true, hasTicket: true, onOpen: undefined }), /입장 전/u, 'registered preview: a confirmed holder');
   // The hub's own explanation and ticket actions are one component.
   const shell = read('app/event/[slug]/home/HomeShell.tsx');
   const hub = shell.slice(shell.indexOf('function PlayHub('), shell.indexOf('function PlayNeedTicket('));
   assert.ok(hub.indexOf('<AttendeeList label="참여할 수 있는 것">') >= 0 && hub.indexOf('<AttendeeList label="티켓이 있으면 열리는 것">') > hub.indexOf('<PlayNeedTicket '), 'in the hub the locked rows come after the one explanation');
-  // 2026-12-16 (기획안 p107 ②): 신청 정보 is a home tile again, but not a second implementation: it opens the existing application
-  // view (?view=application, the 「내 신청 정보」 under the mobile ticket), so there is still no separate application screen or entry.
   const landing = read('app/event/[slug]/home/AttendeeHomeLanding.tsx');
   const tiles = read('app/event/[slug]/home/HomeTiles.tsx');
   assert.doesNotMatch(landing + tiles, /ApplicationEntry|내 신청 정보<\/span>/u, 'no separate application entry on the home');
-  assert.match(tiles, /id="application"\s+label="신청 정보"[\s\S]*?onClick=\{\(\) => onOpen\?\.\("application"\)\}/u, 'the 신청 정보 tile opens the application view');
-  // The ticket tile's line is the ticket's own state (입장 전 · 입장 중 · 퇴장); the 신청 정보 tile carries the application's status.
-  assert.match(tiles, /note=\{entry \? <span className=\{T\.state\} data-state=\{entry\.state\}>\{entry\.label\}<\/span> : hasTicket \? "입장 QR" : "신청 확인"\}/u);
-  assert.match(tiles, /note=\{application \?\? \(hasTicket \? "내 신청 내용" : canApply \? "신청하기" : recoveryBlocked \? "신청 확인" : "신청 내역 찾기"\)\}/u);
-  const confirmed = renderHome({ hasTicket: true, attendee: { name: '검증', status: '승인 대기' } });
-  assert.match(confirmed.querySelector('[data-home-tile="application"]').textContent, /승인 대기/u, 'the application tile says the status');
-  assert.doesNotMatch(confirmed.querySelector('[data-home-tile="qr"]').textContent, /승인 대기/u, 'and the ticket tile does not repeat it');
+  // 2026-12-23: 행사 안내 took the 신청 정보 tile's place; the application is the folded section under the ticket.
+  assert.match(ticketTile({ hasTicket: true, attendee: { name: '검증', status: '승인 대기' } }), /승인 대기/u, 'an unconfirmed application says so on the ticket tile');
+  assert.match(ticketTile({ hasTicket: true, attendee: { name: '검증', status: '입장 중' } }), /입장 중/u);
 });
 
 test('tiles keep the square, center a larger icon, and the group titles stay for screen readers only (2026-12-01)', () => {
@@ -275,7 +261,7 @@ test('games gather in one 참여하기 hub, the detail header is a quiet bar, an
   assert.match(extras, /export const PLAY_KEYS = \["lucky", "roulette", "vote", "stamp"\] as const;/u);
   assert.match(extras, /settings\.order\.filter\(\(key\): key is K => \(keys as readonly string\[\]\)\.includes\(key\) && !settings\.hidden\.includes\(key\) && !unavailable\.includes\(key\)\)/u, 'the hub keeps the operator order; hidden and disabled games never appear');
   assert.match(extras, /return visibleMenuKeys\(homeMenus, \[\.\.\.unavailable, \.\.\.\(rankedVote \? \[\] : \["vote"\]\)\], PLAY_KEYS\);/u, 'a ranked vote with no teams is not offered');
-  assert.match(extras, /return visibleMenuKeys\(homeMenus, unavailable, EVENT_KEYS\)/u, 'the running events read the same filter');
+  assert.match(extras, /return visibleMenuKeys\(homeMenus, unavailable, EVENT_KEYS\)/u, 'the event list read the same filter');
   // W56: the rule lives in homeEntries so the console compares what the home really draws.
   assert.match(landing, /play: playMenuKeys\(homeMenus, unavailable, rankedVote\)\.length > 0 \|\| hasPrograms,/u);
   // Reopened 2026-12-16 (기획안 p107·p112): the 프로그램 tile is the program page (timetable and detail), no longer the hub.

@@ -13,6 +13,12 @@
   pointer-events: none;
 }
 
+/* 아래 메뉴(EventBottomTabs)가 있는 화면에서는 그 위에 놓인다: 메뉴가 둘째 버튼을 가리지 않는다. */
+:global(body:has([data-home-tabs])) .bar {
+  bottom: calc(57px + env(safe-area-inset-bottom, 0px));
+  padding-bottom: var(--s3);
+}
+
 .inner {
   display: grid;
   gap: var(--s2);

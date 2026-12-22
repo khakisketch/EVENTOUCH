@@ -164,7 +164,6 @@ export default function ContentPhonePreview({ liveHref, liveNote, eventName, eve
               accent={design.accent}
               homeMenus={design.homeMenus}
               unavailable={[...design.unavailableMenus, ...(design.showAnnouncements ? [] : ["notice" as const])]}
-              programsOpen={design.showPrograms}
               rankedVote={design.rankedVote}
               hasPrograms={design.hasPrograms}
               preview
@@ -209,7 +208,7 @@ export default function ContentPhonePreview({ liveHref, liveNote, eventName, eve
                   </GuideSection>
                 ) : null}
                 {screen === "program" ? (
-                  <GuideSection title="일정">
+                  <GuideSection title="시간표">
                     {hidden(design.showPrograms)}
                     {programs.length ? (
                       <div className={publicStyles.card}>

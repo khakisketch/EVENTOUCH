@@ -14,6 +14,7 @@ export type PublicProgramScheduleItem = {
   speaker?: string;
   speakers?: string[];
   description: string;
+  image?: { src: string; alt: string } | null;
 };
 
 export type PublicProgramSchedulePreviewItem = PublicProgramScheduleItem & {
@@ -199,6 +200,12 @@ export default function PublicProgramSchedule({
                           <summary data-disclosure-indicator>세션 설명</summary>
                             <p>{item.description}</p>
                           </details>
+                        ) : null}
+                        {item.image ? (
+                          <a className={styles.imageLink} href={item.image.src} target="_blank" rel="noopener noreferrer" aria-label={`${item.title} 이미지 크게 보기 (새 탭)`}>
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img className={styles.image} src={item.image.src} alt={item.image.alt} loading="lazy" decoding="async" />
+                          </a>
                         ) : null}
                       </div>
                     </li>

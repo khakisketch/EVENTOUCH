@@ -1434,11 +1434,12 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
   }
   // A preset replaces the selection with that whole group; 직접 고르기 keeps
   // today's filter-and-check list for anything finer.
-  function selectAudience(preset: AudiencePreset, label: string) {
+  function selectAudience(preset: AudiencePreset, active: boolean) {
     if (inFlightRef.current || uncertainCreateRef.current || uncertainMmsUpload || messagesLocked) return;
-    const ids = audienceIds(preset);
-    if (!ids.length) return;
-    setSelectedIds(ids); setChosenPreset(preset);
+    // 이미 고른 묶음을 다시 누르면 풀린다(2026-12-23 소유자).
+    const ids = active ? [] : audienceIds(preset);
+    if (!ids.length && !active) return;
+    setSelectedIds(ids); setChosenPreset(active ? null : preset);
     setShowSelectedOnly(false); setCharsetCandidatesOnly(false);
     setCampaignFieldError(current => current?.field === "ids" ? null : current);
   }
@@ -2870,7 +2871,7 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
               <div className={look.sendField}>
                 {recipientReviewNode}
                 <div className={look.audiencePresets} role="group" aria-labelledby="campaign-recipients-title">
-                  {audiencePresets.map(preset => <button key={preset.key} type="button" id={`recipient-preset-${preset.key}`} className={look.audienceCard} aria-pressed={preset.active} disabled={preset.count === 0 || messagesLocked} title={preset.key === "not-entered" ? "입장 기록이 확인된 사람만 셉니다. 입장 여부를 알 수 없는 사람은 포함하지 않습니다." : undefined} onClick={() => selectAudience(preset.key, preset.label)}>
+                  {audiencePresets.map(preset => <button key={preset.key} type="button" id={`recipient-preset-${preset.key}`} className={look.audienceCard} aria-pressed={preset.active} disabled={preset.count === 0 || messagesLocked} title={preset.key === "not-entered" ? "입장 기록이 확인된 사람만 셉니다. 입장 여부를 알 수 없는 사람은 포함하지 않습니다." : undefined} onClick={() => selectAudience(preset.key, preset.active)}>
                     <strong>{preset.label}</strong><b>{preset.count}</b>
                   </button>)}
                   <button type="button" id="recipient-pick-open" className={look.audienceCard} aria-haspopup="dialog" data-picked={customSelection ? "true" : undefined} disabled={messagesLocked} aria-describedby={campaignFieldError?.field === "ids" ? "campaign-recipients-error" : undefined} onClick={() => openRecipientPicker()}>

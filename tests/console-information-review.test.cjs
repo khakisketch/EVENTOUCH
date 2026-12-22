@@ -54,9 +54,9 @@ test("attendee home keeps six Korean task labels without exposing category keys"
   // One name per feature (2026-12-16): the screen headers read the plan's names from the one label table.
   for (const key of ["lucky", "roulette", "vote", "stamp"]) assert.ok(landing.includes(`label: HOME_MENU_LABELS.${key}`), key);
   assert.doesNotMatch(landing, />\{menu\.category\}</u);
-  // Reopened 2026-12-11: the home's own entries are the four tiles, in Korean words (no bottom capsule); 2026-12-16 the second is 신청 정보.
+  // Reopened 2026-12-11: the home's own entries are the four tiles, in Korean words (no bottom capsule); 2026-12-23 the second is 행사 안내.
   const tiles = read("event/[slug]/home/HomeTiles.tsx");
-  for (const label of ["모바일 티켓", "신청 정보", "공지사항", "프로그램"]) assert.ok(tiles.includes(`label="${label}"`), label);
+  for (const label of ["모바일 티켓", "행사 안내", "공지사항", "프로그램"]) assert.ok(tiles.includes(`label="${label}"`), label);
   // The extra menus under the tiles carry the plan's own names (기획안 p107).
   const extras = read("../lib/attendee-home-extras.ts");
   for (const label of ["럭키드로우", "투표/설문", "퀴즈(주관식)", "Q&A", "만족도 평가", "스탬프 투어", "포토 이벤트", "행사장 정보", "행사 게시판"]) assert.ok(extras.includes(`: "${label}",`), label);

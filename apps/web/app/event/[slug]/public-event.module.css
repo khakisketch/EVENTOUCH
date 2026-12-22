@@ -252,7 +252,7 @@
 }
 
 .card {
-  padding: 6px 18px 16px;
+  padding: var(--s4) 18px;
   border-radius: var(--lay-radius, 22px);
   background: var(--paper);
   color: var(--ink);
@@ -598,4 +598,8 @@
 .guideHeader .guideBack { padding-inline: 0; }
 
 /* The schedule card's way on to the timetable and the places page: a 44px quiet link under the card. */
-.programLink { display: inline-flex; align-items: center; gap: var(--s2); min-height: 44px; margin-top: var(--s2); padding: 0 var(--s1); font-weight: var(--fw-strong); word-break: keep-all; }
+.timetableLink { display: grid; gap: var(--s2); margin-top: var(--s3); color: inherit; text-decoration: none; }
+.timetableLink:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+.timetableImage { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: var(--radius-medium); background: var(--paper); }
+.zoomHint { display: inline-flex; align-items: center; justify-self: start; min-height: 44px; padding: 0 var(--s3); border-radius: var(--r-ctl); background: var(--surface-muted); font-size: var(--text-sm); font-weight: var(--fw-strong); word-break: keep-all; }
+.timetableEmpty { margin: 0; color: var(--muted); word-break: keep-all; }

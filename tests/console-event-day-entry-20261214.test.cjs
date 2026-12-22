@@ -37,14 +37,13 @@ test('개요의 「새 공지 올리기」 막대는 행사 페이지의 기존 
   assert.match(content, /#content-notice-new[\s\S]{0,400}openNoticeCreate\(\)/u);
 });
 
-test('unread notices outline the 공지사항 tile in the event color and show their count (owner 2026-12-14, 시안 ②)', () => {
+test('unread notices say 새 소식 N with a dot in the event color (owner 2026-12-23 picture; replaces the 2026-12-14 outline and count badge)', () => {
   const tiles = read('event/[slug]/home/HomeTiles.tsx');
-  assert.match(tiles, /note=\{fresh \? `새 공지 \$\{fresh\}`/u);
-  assert.match(tiles, /count=\{fresh\}/u);
-  assert.match(tiles, /data-alert=\{count > 0 \|\| undefined\}/u);
+  assert.match(tiles, /note=\{fresh \? `새 소식 \$\{fresh\}`/u);
+  assert.match(tiles, /\{fresh \? <i className=\{T\.dot\} aria-hidden="true" \/> : null\}/u);
   const css = read('event/[slug]/home/home-tiles.module.css');
-  assert.match(css, /\.tile\[data-alert\] \{ box-shadow: 0 0 0 3px var\(--ev-accent/u);
-  assert.match(css, /\.count \{[^}]*background: var\(--ev-accent[^}]*color: var\(--ev-on-accent/u);
+  assert.match(css, /\.dot \{[^}]*background: var\(--ev-accent/u);
+  assert.doesNotMatch(css + tiles, /data-alert|\.count\b/u);
 });
 
 test('진행 단계 카드: 막대는 고정, 단계를 누르면 빠진 것이 열리고, 전환은 이 카드의 한 번 더 확인 흐름(StageTransition)으로만 한다 (owner 2026-12-14)', () => {

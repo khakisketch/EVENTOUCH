@@ -55,8 +55,8 @@ import { forgetOperatorReceipt } from "../../../../../lib/operator-receipts";
 const IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
 // One name per feature: the plan's names, read from the one table the home, the 참여하기 list and the screens' headers use.
 const MENU_LABELS = HOME_MENU_LABELS;
-// 모바일 티켓·신청 정보·공지사항·프로그램은 홈의 기본 네 칸이다. 2026-12-23 (소유자): 이벤트는 홈이 아니라 「프로그램」 화면의
-// 「라이브 이벤트」에 열려 있는 것만 나온다(표시·순서). 저장되는 값은 같은 homeMenus(order·hidden)이다.
+// 모바일 티켓·행사 안내·공지사항·프로그램은 홈의 기본 네 칸이다. 2026-12-23 (소유자): 이벤트는 홈이 아니라 「프로그램」 화면에
+// 모여 나온다(표시·순서). 저장되는 값은 같은 homeMenus(order·hidden)이다.
 const MENU_GROUPS: Array<{ label: string; keys: ConfigurableHomeMenu[] }> = [
   { label: "홈 기본 칸", keys: ["notice"] },
   { label: "프로그램 화면의 이벤트 (표시·순서)", keys: ["lucky", "roulette", "vote", "quiz", "qa", "survey", "stamp", "photo", "board"] },
@@ -319,7 +319,7 @@ function describeChangedPageFields(from: PageFields, to: PageFields): string[] {
     ["showAnnouncements", "공지"],
     ["showSchedule", "행사 일시"],
     ["showVenue", "장소"],
-    ["showPrograms", "프로그램 일정"],
+    ["showPrograms", "시간표"],
   ];
   const toggled = visibility.filter(([key]) => from[key] !== to[key]).map(([, label]) => label);
   if (toggled.length) changed.push(`노출 항목(${toggled.join("·")})`);
@@ -363,7 +363,7 @@ const PAGE_FIELD_LABELS: Array<[keyof PageFields, string]> = [
   ["showAnnouncements", "공지 보기"],
   ["showSchedule", "행사 일시 보기"],
   ["showVenue", "장소 보기"],
-  ["showPrograms", "프로그램 일정 보기"],
+  ["showPrograms", "시간표 보기"],
 ];
 
 function describeChangedDesign(from: DesignForm, to: DesignForm): string[] {
@@ -1389,8 +1389,8 @@ export default function ThemeWorkspace({ eventId, publicBase = null }: { eventId
         }),
   } as CSSProperties;
   // The switch is offered only while something the phone draws differs from the published page (W56).
-  const drawnMenus = (menus: HomeMenus, fields: PageFields) => JSON.stringify([homeEntries(menus,
-    [...state.unavailableMenus, ...(fields.showAnnouncements ? [] : ["notice" as const])], state.availablePrograms.length > 0, state.rankedVote), fields.showPrograms]);
+  const drawnMenus = (menus: HomeMenus, fields: PageFields) => JSON.stringify(homeEntries(menus,
+    [...state.unavailableMenus, ...(fields.showAnnouncements ? [] : ["notice" as const])], state.availablePrograms.length > 0, state.rankedVote));
   const canCompare = Boolean(state.publishedAt) && (upload !== null ||
     (Object.keys(state.form.homeStyle) as (keyof HomeStyle)[]).some((key) => state.form.homeStyle[key] !== state.publishedDesign.homeStyle[key]) ||
     !sameHomeImage(state.form.keyvisual, state.publishedDesign.keyvisual) ||
@@ -1415,12 +1415,12 @@ export default function ThemeWorkspace({ eventId, publicBase = null }: { eventId
     state.publishedPageFields.showAnnouncements ? null : "공지 숨김",
     state.publishedPageFields.showSchedule ? null : "행사 일시 숨김",
     state.publishedPageFields.showVenue ? null : "장소 숨김",
-    state.publishedPageFields.showPrograms ? null : "프로그램 일정 숨김",
+    state.publishedPageFields.showPrograms ? null : "시간표 숨김",
   ].filter((item): item is string => item !== null);
   const hiddenEventSections = [
     !state.savedPageFields.showSchedule ? "행사 일시" : null,
     !state.savedPageFields.showAnnouncements ? "공지" : null,
-    !state.savedPageFields.showPrograms ? "프로그램 일정" : null,
+    !state.savedPageFields.showPrograms ? "시간표" : null,
     !state.savedPageFields.showVenue ? "장소" : null,
   ].filter((item): item is string => item !== null);
   const hiddenHomeMenus = [...new Set([
@@ -1710,7 +1710,6 @@ export default function ThemeWorkspace({ eventId, publicBase = null }: { eventId
                   intro={showingPublished ? state.publishedPageFields.intro : state.pageFields.intro}
                   photos={state.previewPhotos}
                   hasPrograms={state.availablePrograms.length > 0}
-                  programsOpen={showingPublished ? state.publishedPageFields.showPrograms : state.pageFields.showPrograms}
                   rankedVote={state.rankedVote}
                   unavailable={[
                     ...state.unavailableMenus,
@@ -1766,7 +1765,6 @@ export default function ThemeWorkspace({ eventId, publicBase = null }: { eventId
                     homeMenus={state.form.homeMenus}
                     photos={state.previewPhotos}
                     unavailable={state.unavailableMenus}
-                    programsOpen={state.pageFields.showPrograms}
                     rankedVote={state.rankedVote}
                     disabled={editsLocked}
                     onLayout={selectLayout}
@@ -1799,15 +1797,15 @@ export default function ThemeWorkspace({ eventId, publicBase = null }: { eventId
               {panel === "blocks" ? (
                 <fieldset className={studio.bare} disabled={editsLocked}>
                   <legend className="sr-only">홈에 표시할 내용</legend>
-                  <p className={styles.help}>참가자 홈에 보일 내용과 순서를 정합니다. 네 칸(모바일 티켓·신청 정보·공지사항·프로그램)은 ‘행사 정보’ 아래에 그대로 있습니다. 검토 후 게시하면 참가자에게 보입니다.</p>
+                  <p className={styles.help}>참가자 홈에 보일 내용과 순서를 정합니다. 네 칸(모바일 티켓·행사 안내·공지사항·프로그램)은 항상 보이며 순서만 바꿀 수 있습니다. 검토 후 게시하면 참가자에게 보입니다.</p>
                   <ol className={styles.blockRows} data-home-blocks="">
                     {blocks.order.map((key, index) => {
                       const custom = isCustomKey(key) ? blocks.custom.find((item) => `custom:${item.id}` === key) : undefined;
                       const shown = !blocks.hidden.includes(key);
-                      const editPanel = key === "banner" ? "banner" : key === "info" ? "exposure" : null;
+                      const editPanel = key === "banner" ? "banner" : key === "info" ? "menus" : null;
                       return <li key={key} className={styles.blockRow} data-home-block-row={key}>
                         <label className={`${styles.check} ${styles.blockMain}`}>
-                          <input type="checkbox" checked={shown} onChange={(event) => {
+                          <input type="checkbox" checked={shown} disabled={key === "info"} onChange={(event) => {
                             const checked = event.target.checked;
                             changeBlocks((current) => ({ ...current, hidden: checked ? current.hidden.filter((item) => item !== key) : [...current.hidden, key] }));
                           }} />
@@ -1999,7 +1997,7 @@ export default function ThemeWorkspace({ eventId, publicBase = null }: { eventId
               {panel === "menus" ? (
                 <fieldset className={studio.bare} disabled={Boolean(commandBusy || conflict || state.archived)}>
                   <legend className="sr-only">메뉴 표시와 순서</legend>
-            <p className={styles.help}>모바일 티켓·신청 정보·공지사항·프로그램은 홈의 기본 네 칸입니다(프로그램은 ‘프로그램 일정 보기’ 스위치를 따릅니다). 이벤트는 프로그램 화면의 ‘라이브 이벤트’에 열려 있는 것만 나타나며, 여기서 표시와 순서를 정합니다.</p>
+            <p className={styles.help}>모바일 티켓·행사 안내·공지사항·프로그램은 홈의 기본 네 칸입니다. 행사에서 쓰는 이벤트는 프로그램 화면에 모여 나오며, 여기서 표시와 순서를 정합니다.</p>
             {MENU_GROUPS.map((group) => {
               const emptyKinds = emptyExtraMenus(state.unavailableMenus, state.availablePrograms, state.rankedVote, state.rowState);
               const ordered = state.form.homeMenus.order.filter((key) => group.keys.includes(key));
@@ -2037,12 +2035,12 @@ export default function ThemeWorkspace({ eventId, publicBase = null }: { eventId
                   </div>
                   <div className={studio.group}>
                     <p className={studio.groupTitle}>참가자에게 보여줄 곳</p>
-                    <p className={styles.help}>공지 설정은 참가자 홈에도 적용됩니다. 행사 일시·장소를 숨겨도 티켓의 행사일, 프로그램 일정의 일시·장소, 부스 지도와 전광판은 별도로 표시될 수 있습니다.</p>
+                    <p className={styles.help}>공지 설정은 참가자 홈에도 적용됩니다. 행사 일시·장소를 숨겨도 티켓의 행사일, 시간표의 일시·장소, 부스 지도와 전광판은 별도로 표시될 수 있습니다.</p>
                     <div className={studio.switches}>
                       <Switch label="공지 보기" value={state.pageFields.showAnnouncements} onChange={(checked) => updatePageField("showAnnouncements", checked)} isDisabled={editsLocked} />
                       <Switch label="행사 일시 보기" value={state.pageFields.showSchedule} onChange={(checked) => updatePageField("showSchedule", checked)} isDisabled={editsLocked} />
                       <Switch label="장소 보기" value={state.pageFields.showVenue} onChange={(checked) => updatePageField("showVenue", checked)} isDisabled={editsLocked} />
-                      <Switch label="프로그램 일정 보기" value={state.pageFields.showPrograms} onChange={(checked) => updatePageField("showPrograms", checked)} isDisabled={editsLocked} />
+                      <Switch label="시간표 보기" value={state.pageFields.showPrograms} onChange={(checked) => updatePageField("showPrograms", checked)} isDisabled={editsLocked} />
                     </div>
                   </div>
                 </fieldset>
@@ -2072,7 +2070,7 @@ export default function ThemeWorkspace({ eventId, publicBase = null }: { eventId
                 changes={comparisonRows(state.publishedDesign, state.publishedPageFields, state.savedForm, state.savedPageFields)}
                 destinations={[
                   { label: "참가자 홈", detail: `배너·제목·색상·메뉴 구성이 반영됩니다.${hiddenHomeMenus.length ? ` 숨길 메뉴: ${hiddenHomeMenus.map(key => MENU_LABELS[key]).join(" · ")}.` : ""}${!state.savedPageFields.showAnnouncements ? " 전광판 공지는 별도입니다." : ""}`, href: publicAvailable ? `/event/${encodeURIComponent(state.slug)}/home` : undefined },
-                  { label: "행사 안내", detail: `행사 소개·강조색과 각 안내의 표시 설정이 반영됩니다.${hiddenEventSections.length ? ` 숨길 안내: ${hiddenEventSections.join(" · ")}.` : ""}${!state.savedPageFields.showSchedule ? " 티켓의 행사일·프로그램 일정·전광판 행사일은 별도입니다." : ""}${!state.savedPageFields.showVenue ? " 프로그램의 장소·부스 지도·전광판 장소는 별도입니다." : ""}`, href: publicAvailable ? `/event/${encodeURIComponent(state.slug)}` : undefined },
+                  { label: "행사 안내", detail: `행사 소개·강조색과 각 안내의 표시 설정이 반영됩니다.${hiddenEventSections.length ? ` 숨길 안내: ${hiddenEventSections.join(" · ")}.` : ""}${!state.savedPageFields.showSchedule ? " 티켓의 행사일·시간표·전광판 행사일은 별도입니다." : ""}${!state.savedPageFields.showVenue ? " 프로그램의 장소·부스 지도·전광판 장소는 별도입니다." : ""}`, href: publicAvailable ? `/event/${encodeURIComponent(state.slug)}` : undefined },
                 ]}
                 busy={commandBusy === "publish"}
                 disabled={!canPublish}
@@ -2080,7 +2078,7 @@ export default function ThemeWorkspace({ eventId, publicBase = null }: { eventId
                 onClose={() => setPublishPending(false)}
               >
                 {!publishedChanges.length ? <p className={styles.help}>{state.publishedAt ? "게시본과 디자인이 같습니다. 저장된 초안의 버전을 게시 상태로 확정합니다." : "현재 기본 참가자 디자인을 처음 게시합니다."}</p> : null}
-                <p className={styles.help}>행사 일시는 행사 설정에서, 공지·프로그램 일정·장소 내용은 콘텐츠에서 관리합니다. 실제 표시는 게시된 내용과 행사 기능에 따라 달라질 수 있습니다.</p>
+                <p className={styles.help}>행사 일시는 행사 설정에서, 공지·시간표·장소 내용은 콘텐츠에서 관리합니다. 실제 표시는 게시된 내용과 행사 기능에 따라 달라질 수 있습니다.</p>
               </PublicationReview>
             ) : null}
           </div>
@@ -2123,7 +2121,6 @@ export default function ThemeWorkspace({ eventId, publicBase = null }: { eventId
                   intro={showingPublished ? state.publishedPageFields.intro : state.pageFields.intro}
                   photos={state.previewPhotos}
                   hasPrograms={state.availablePrograms.length > 0}
-                  programsOpen={showingPublished ? state.publishedPageFields.showPrograms : state.pageFields.showPrograms}
                   rankedVote={state.rankedVote}
                   unavailable={[
                     ...state.unavailableMenus,

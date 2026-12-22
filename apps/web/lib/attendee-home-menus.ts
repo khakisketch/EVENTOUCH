@@ -1,6 +1,7 @@
 // 홈에 표시할 내용(시안 06) mirrors server/attendee-home-blocks.js: block order, hidden blocks and the operator's own text items (homeMenus.blocks).
-// 2026-12-23 (owner): 오시는 길 and 공지사항 are no longer blocks of the home (the server still accepts and keeps their stored keys; they are dropped here).
-export const HOME_BLOCK_FIXED = ["banner", "info", "program"] as const;
+// 2026-12-23 (owner): 오늘의 프로그램, 오시는 길 and 공지사항 are no longer blocks of the home (the server still accepts and keeps their stored keys;
+// they are dropped here). "info" is the four tiles: it can be moved but never hidden.
+export const HOME_BLOCK_FIXED = ["banner", "info"] as const;
 export type FixedHomeBlock = typeof HOME_BLOCK_FIXED[number];
 export type HomeBlockKey = FixedHomeBlock | `custom:${string}`;
 export type HomeCustomBlock = { id: string; title: string; body: string };
@@ -29,7 +30,7 @@ export function normalizeHomeBlocks(value: unknown): HomeBlocks {
   const pick = (candidate: unknown) => [...new Set((Array.isArray(candidate) ? candidate : []).filter((key): key is HomeBlockKey => typeof key === "string" && known.has(key)))];
   const order = pick(source.order);
   for (const key of keys) if (!order.includes(key)) order.push(key);
-  return { order, hidden: pick(source.hidden), custom };
+  return { order, hidden: pick(source.hidden).filter((key) => key !== "info"), custom };
 }
 
 

@@ -1,8 +1,7 @@
 import { normalizeHomeMenus, type ConfigurableHomeMenu, type HomeMenus, type HomeProgram } from "./attendee-home-menus";
 
 // 행사 이벤트의 이름과 순서, 그리고 참가자 「프로그램」 화면의 「라이브 이벤트」 목록.
-// 2026-12-23 (소유자): 켜 둔 기능을 모두 홈에 늘어놓던 「추가 메뉴」(2026-12-16, 기획안 p107)를 홈에서 빼고, 지금 열려 있는
-// 이벤트만 프로그램 화면에 보인다. Nothing here is data of its own: what shows is read from what the operator already controls
+// 2026-12-23 (소유자): 행사에서 쓰는 이벤트는 홈에 늘어놓지 않고 프로그램 화면 한 곳에 모은다. 지금 열린 것이 먼저, 준비 중·종료가 그다음이다. Nothing here is data of its own: what shows is read from what the operator already controls
 // (the event's feature switches, the published modules and homeMenus.hidden/order); where a row goes is an existing screen.
 
 export type HomeExtraKey = "lucky" | "roulette" | "vote" | "quiz" | "qa" | "survey" | "stamp" | "photo" | "venue" | "board";
@@ -157,15 +156,16 @@ export function playMenuKeys(homeMenus: HomeMenus | undefined, unavailable: read
   return visibleMenuKeys(homeMenus, [...unavailable, ...(rankedVote ? [] : ["vote"])], PLAY_KEYS);
 }
 
-export type RunningEvent = { key: string; icon: HomeExtraIcon; title: string; meta: string; href: string };
+export type EventRow = { key: string; icon: HomeExtraIcon; title: string; meta: string; href: string; state: ProgramState };
 const EVENT_KEYS = HOME_EXTRA_KEYS.filter((key) => key !== "venue");
+const STATE_ORDER: Record<ProgramState, number> = { open: 0, waiting: 1, ended: 2 };
 
 /**
- * What the event is running right now, for the 프로그램 screen: every published program that is open, by its own title, and the
- * games that can be played (the lucky number, an open roulette, an open team vote, booth stamps). Something waiting, ended,
- * hidden or switched off is absent. In the operator's order (homeMenus.order).
+ * The events of this event, for the 프로그램 screen: every published program by its own title, and the games that can be played
+ * (the lucky number, an open roulette, an open team vote, booth stamps). Open ones first, then the waiting and the ended, each in
+ * the operator's order (homeMenus.order). Something hidden, unpublished or switched off is absent.
  */
-export function runningEvents({ slug, homeMenus, unavailable = [], programs = [], rouletteOpen = false, teamVoteOpen = false, liveQuiz = false, boothCount = 0 }: {
+export function eventRows({ slug, homeMenus, unavailable = [], programs = [], rouletteOpen = false, teamVoteOpen = false, liveQuiz = false, boothCount = 0 }: {
   slug: string;
   homeMenus?: HomeMenus;
   unavailable?: readonly string[];
@@ -175,20 +175,40 @@ export function runningEvents({ slug, homeMenus, unavailable = [], programs = []
   /** The live quiz is on the big screen now. */
   liveQuiz?: boolean;
   boothCount?: number;
-}): RunningEvent[] {
+}): EventRow[] {
   const base = `/event/${encodeURIComponent(slug)}`;
-  const open = programs.filter((program) => programState(program) === "open");
-  const game = (key: PlayKey): RunningEvent => ({ key, icon: PLAY_ROWS[key].icon, title: PLAY_ROWS[key].title, meta: PLAY_ROWS[key].meta, href: `${base}/home?view=${key}` });
+  const game = (key: PlayKey): EventRow => ({ state: "open", key, icon: PLAY_ROWS[key].icon, title: PLAY_ROWS[key].title, meta: PLAY_ROWS[key].meta, href: `${base}/home?view=${key}` });
   return visibleMenuKeys(homeMenus, unavailable, EVENT_KEYS).flatMap((key) => {
-    const rows: RunningEvent[] = open.filter((program) => PROGRAM_KINDS[program.type ?? ""]?.menu === key).map((program) => ({
-      key: program.id, icon: PROGRAM_KINDS[program.type ?? ""].icon, title: program.title,
+    const rows: EventRow[] = programs.filter((program) => PROGRAM_KINDS[program.type ?? ""]?.menu === key).map((program) => ({
+      state: programState(program), key: program.id, icon: PROGRAM_KINDS[program.type ?? ""].icon, title: program.title,
       meta: HOME_MENU_LABELS[key], href: `${base}/engage?program=${encodeURIComponent(program.id)}`,
     }));
     if (key === "lucky") rows.push(game("lucky"));
     if (key === "roulette" && rouletteOpen) rows.push(game("roulette"));
     if (key === "vote" && teamVoteOpen) rows.push(game("vote"));
     if (key === "stamp" && boothCount > 0) rows.push(game("stamp"));
-    if (key === "quiz" && liveQuiz && !rows.length) rows.push({ key: "quiz", icon: "quiz", title: HOME_MENU_LABELS.quiz, meta: "지금 푸는 중", href: `${base}/engage?type=quiz` });
+    if (key === "quiz" && liveQuiz && !rows.some((row) => row.state === "open")) rows.push({ state: "open", key: "quiz", icon: "quiz", title: HOME_MENU_LABELS.quiz, meta: "지금 푸는 중", href: `${base}/engage?type=quiz` });
     return rows;
+  }).sort((a, b) => STATE_ORDER[a.state] - STATE_ORDER[b.state]);
+}
+
+/** The same rows read straight from the public projection, so the home's count and the 프로그램 screen never disagree. */
+export function publicEventRows(slug: string, features: unknown, workspace: Record<string, unknown>): EventRow[] {
+  const record = (value: unknown) => value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : null;
+  const published = record(record(workspace.pageExperience)?.published);
+  const programs: HomeProgram[] = Array.isArray(workspace.modules) ? workspace.modules.flatMap((value) => {
+    const module = record(value);
+    return module && typeof module.id === "string" && typeof module.title === "string"
+      ? [{ id: module.id, title: module.title, ...(typeof module.type === "string" ? { type: module.type } : {}), ...(typeof module.status === "string" ? { status: module.status } : {}) }] : [];
+  }) : [];
+  return eventRows({
+    slug,
+    homeMenus: normalizeHomeMenus(published?.homeMenus),
+    unavailable: featureUnavailableMenus(new Set(Array.isArray(features) ? features.filter((value): value is string => typeof value === "string") : [])),
+    programs,
+    rouletteOpen: record(workspace.rouletteView)?.open === true,
+    teamVoteOpen: record(workspace.voteConfig)?.status === "OPEN" && Array.isArray(workspace.teams) && workspace.teams.length > 0,
+    liveQuiz: Boolean(workspace.quizLive),
+    boothCount: Array.isArray(workspace.booths) ? workspace.booths.length : 0,
   });
 }

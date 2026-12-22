@@ -229,7 +229,7 @@ export default function TimetableBlock({ eventId, timetable, canWrite, archived,
           </div>
           {confirmRemove ? (
             <ConsoleConfirm
-              summary="타임테이블 이미지를 제거할까요? 참가자 「프로그램」 화면에서 바로 사라지며, 같은 이미지는 다시 올려야 합니다."
+              summary="타임테이블 이미지를 제거할까요? 참가자 「행사 안내」 화면에서 바로 사라지며, 같은 이미지는 다시 올려야 합니다."
               confirmLabel="제거하기"
               tone="danger"
               presentation="dialog"

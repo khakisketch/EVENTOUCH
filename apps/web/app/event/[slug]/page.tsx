@@ -89,6 +89,15 @@ function ddayLabel(date: string): string {
   return days === 0 ? "오늘" : days > 0 ? `D-${days}` : "";
 }
 
+// 서버가 공개한 파일 id와 설명이 모두 있을 때만 그림으로 쓴다.
+function publicImage(slug: string, value: unknown, altFrom?: unknown): { alt: string; src: string } | null {
+  const image = typeof value === "object" && value !== null ? value as Record<string, unknown> : null;
+  const fileId = text(image?.fileId);
+  const alt = text(altFrom ?? image?.alt).trim();
+  if (!/^[A-Za-z0-9_-]{1,160}$/.test(fileId) || !alt) return null;
+  return { alt, src: `/api/public/events/${encodeURIComponent(slug)}/files/${encodeURIComponent(fileId)}` };
+}
+
 export default async function EventPage({
   params,
   searchParams,
@@ -152,6 +161,7 @@ export default async function EventPage({
             ? session.speakers.filter((name): name is string => typeof name === "string")
             : [],
           description: text(session.description),
+          image: publicImage(slug, session.image),
         }];
       })
     : [];
@@ -170,13 +180,9 @@ export default async function EventPage({
     if (!/^[A-Za-z0-9_-]{1,160}$/.test(fileId) || !alt) return null;
     return { alt, src: `/api/public/events/${encodeURIComponent(slug)}/files/${encodeURIComponent(fileId)}` };
   })();
-  // Only a published timetable is projected; its page is one tap from the schedule.
-  const hasTimetable = (() => {
-    const value = workspace.timetable && typeof workspace.timetable === "object" ? workspace.timetable as Record<string, unknown> : null;
-    const image = value?.image && typeof value.image === "object" ? value.image as Record<string, unknown> : null;
-    return /^[A-Za-z0-9_-]{1,160}$/.test(text(image?.fileId)) && Boolean(text(value?.alt).trim());
-  })();
-  const hasProgramSection = showPrograms && (program.length > 0 || hasTimetable);
+  // Only a published timetable is projected.
+  const timetableValue = workspace.timetable && typeof workspace.timetable === "object" ? workspace.timetable as Record<string, unknown> : null;
+  const timetable = publicImage(slug, timetableValue?.image, timetableValue?.alt ?? "");
   const hasVenue = Boolean(venueName || venueAddress || venueDirections || venueContact || venueDescription || venueMap);
   const date = publicEventDate(event.date);
   // Published booth map only: draft placements never surface here.
@@ -330,14 +336,21 @@ export default async function EventPage({
           {intro ? <details className={styles.introDetails}><summary data-disclosure-indicator="">행사 소개</summary><p className={styles.summaryIntro}>{intro}</p></details> : null}
         </section>
         <div className={styles.sections}>
-          {hasProgramSection ? (
-            <GuideSection id="public-program" title="일정">
+          {/* 시간표 (2026-12-23 소유자: 행사 안내에 타임테이블과 시간, 장소): the published sessions with their time and place, then the picture. */}
+          {showPrograms ? (
+            <GuideSection id="public-program" title="시간표">
               {program.length ? <div className={styles.card}>
                 <PublicProgramSchedule program={program} eventDate={showSchedule ? event.date : ""} />
               </div> : null}
-              <ProductLink variant="ghost" className={styles.programLink} href={`${guideHref}/program`}>
-                이벤트·시간표 보기 <span aria-hidden="true">→</span>
-              </ProductLink>
+              {timetable ? (
+                // The picture is the link to the full-size file: a table image is unreadable at phone width.
+                <a className={styles.timetableLink} href={timetable.src} target="_blank" rel="noopener noreferrer">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img className={styles.timetableImage} src={timetable.src} alt={timetable.alt} decoding="async" />
+                  <span className={styles.zoomHint}>타임테이블 크게 보기</span>
+                </a>
+              ) : null}
+              {!program.length && !timetable ? <p className={styles.timetableEmpty}>아직 등록된 시간표가 없습니다.</p> : null}
             </GuideSection>
           ) : null}
 

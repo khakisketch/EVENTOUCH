@@ -1754,7 +1754,7 @@ export default function ContentWorkspace({ eventId, initialTab = "notice" }: { e
       if (!item) return null;
       const visible = state.publishedPage.showPrograms !== false;
       return { title: publication.published ? "일정 게시 검토" : "일정 게시 내리기", changes: programChanges(item, publication.published), stale: item.version !== publication.version || destinationsChanged, destinationsChanged,
-        destinations: [{ label: "행사 안내 · 프로그램", detail: visible ? hidden || "게시하면 행사 안내의 프로그램 일정과 첨부 자료에 반영됩니다." : "참가자 화면 설정에서 프로그램 표시가 꺼져 있어 현재 보이지 않습니다.", href: `${eventUrl}#public-program`, warning: !visible }] };
+        destinations: [{ label: "행사 안내 · 시간표", detail: visible ? hidden || "게시하면 행사 안내의 시간표와 첨부 자료에 반영됩니다." : "참가자 화면 설정에서 시간표 표시가 꺼져 있어 현재 보이지 않습니다.", href: `${eventUrl}#public-program`, warning: !visible }] };
     }
     const venueEnabled = state.features.includes("venue");
     const visible = venueEnabled && state.publishedPage.showVenue !== false;
@@ -2313,7 +2313,7 @@ export default function ContentWorkspace({ eventId, initialTab = "notice" }: { e
                                     disabled={programDialogBusy || archived}
                                     onChange={(event) => { const alt = event.target.value; setProgramDraft((current) => (current.image ? { ...current, image: { ...current.image, alt }, imageDirty: true } : current)); }}
                                   />
-                                  <p className={styles.help}>화면 낭독기와 이미지가 안 보일 때 대신 읽는 글입니다. 저장하면 초안에 들어가고, 게시 검토 뒤 참가자 「프로그램」 화면과 타임테이블 스크린에 보입니다.</p>
+                                  <p className={styles.help}>화면 낭독기와 이미지가 안 보일 때 대신 읽는 글입니다. 저장하면 초안에 들어가고, 게시 검토 뒤 참가자 「행사 안내」 화면과 타임테이블 스크린에 보입니다.</p>
                                   <p className={styles.attachmentRow}>
                                     <ProductButton
                                       type="button"

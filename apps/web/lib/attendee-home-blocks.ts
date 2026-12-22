@@ -7,8 +7,7 @@ export type { FixedHomeBlock, HomeBlockKey, HomeBlocks, HomeCustomBlock } from "
 
 export const HOME_BLOCK_LABELS: Record<FixedHomeBlock, { title: string; sub: string }> = {
   banner: { title: "대표 배너", sub: "행사 이미지와 이름" },
-  info: { title: "행사 정보", sub: "일시 · 장소 · 티켓" },
-  program: { title: "오늘의 프로그램", sub: "오늘 일정" },
+  info: { title: "네 칸 메뉴", sub: "모바일 티켓 · 행사 안내 · 공지사항 · 프로그램" },
 };
 
 export function customBlockKey(id: string): HomeBlockKey { return `custom:${id}`; }

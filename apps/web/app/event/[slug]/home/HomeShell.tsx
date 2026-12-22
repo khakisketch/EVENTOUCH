@@ -13,7 +13,7 @@ import styles from "./home.module.css";
 import { StampBoard, StampDialog, type StampDialogState } from "./StampBoard";
 import { buildStampBoard, isStampBooth, stampAlertFor, stampChipFor, stampUnavailableMessage } from "../../../../lib/stamp-board";
 import AttendeeHomeLanding, { HOME_MENUS, PLAY_KEYS, playMenuKeys, type HomeMenuKey, type HomeOff } from "./AttendeeHomeLanding";
-import { PLAY_ROWS, PROGRAM_KINDS, PROGRAM_STATE_WORD, featureUnavailableMenus, programState } from "../../../../lib/attendee-home-extras";
+import { PLAY_ROWS, PROGRAM_KINDS, PROGRAM_STATE_WORD, featureUnavailableMenus, programState, publicEventRows } from "../../../../lib/attendee-home-extras";
 import { koreaClock, parseHomeSessions, type HomeEventTime, type HomeSession } from "../../../../lib/attendee-now";
 import { parseHomePhotos, type HomePhoto, type HomeStyle } from "../../../../lib/attendee-home";
 import { homeSurfaceStyle } from "../../../../lib/home-surface";
@@ -203,7 +203,7 @@ type LoadState =
       eventTime: HomeEventTime;
       intro: string;
       venue: string;
-      programsOpen: boolean;
+      running: number;
       rankedVote: boolean;
       /** The organizer's 참가자 문의처 from the public read ("" when none): one line at the bottom of the home. */
       contact?: string;
@@ -572,7 +572,7 @@ export default function HomeShell({ slug }: { slug: string }) {
               modules?: unknown;
               program?: unknown;
               photos?: unknown;
-              pageExperience?: { published?: { homeMenus?: unknown; showAnnouncements?: unknown; intro?: unknown; showVenue?: unknown; showPrograms?: unknown } } | null;
+              pageExperience?: { published?: { homeMenus?: unknown; showAnnouncements?: unknown; intro?: unknown; showVenue?: unknown } } | null;
           } | null;
         } | null;
         const eventName = text(publicData?.event?.name);
@@ -616,8 +616,8 @@ export default function HomeShell({ slug }: { slug: string }) {
         const homeMenus = normalizeHomeMenus(publishedPage?.homeMenus);
         const intro = text(publishedPage?.intro);
         const venue = publishedPage && (publishedPage as { showVenue?: unknown }).showVenue === false ? "" : text(asRecord(asRecord(publicData.workspace)?.venue)?.name);
-        // The 프로그램 tile follows the page builder's own switch, read the way the program page reads it.
-        const programsOpen = publishedPage?.showPrograms !== false;
+        // What can be taken part in now, by the 프로그램 screen's own rule.
+        const running = publicEventRows(slug, event.features, asRecord(publicData.workspace) ?? {}).filter((row) => row.state === "open").length;
         // The ranked team vote has teams: the vote row reads it.
         const publicTeams = asRecord(publicData.workspace)?.teams;
         const rankedVote = Array.isArray(publicTeams) && publicTeams.some((team) => typeof asRecord(team)?.id === "string" && typeof asRecord(team)?.name === "string");
@@ -673,7 +673,7 @@ export default function HomeShell({ slug }: { slug: string }) {
               eventTime,
               intro,
               venue,
-              programsOpen,
+              running,
               rankedVote,
               contact,
               attendee: previewAttendee ? { name: "미리보기 참가자", status: "참가 확정", reentry: true } : null,
@@ -907,7 +907,7 @@ export default function HomeShell({ slug }: { slug: string }) {
             eventTime,
             intro,
             venue,
-            programsOpen,
+            running,
             rankedVote,
             contact,
             attendee: { name: text(ticketData.participant.name), status: homeStatusLabel(ticketData.participant), reentry: asRecord(workspace)?.allowReentry !== false },
@@ -1300,7 +1300,7 @@ export default function HomeShell({ slug }: { slug: string }) {
           event={state.eventTime}
           intro={state.intro}
           venue={state.venue}
-          programsOpen={state.programsOpen}
+          running={state.running}
           rankedVote={state.rankedVote}
           canApply={!state.signup || state.signup.kind === "open"}
           recoveryBlocked={recoveryBlocked}
