@@ -1550,3 +1550,11 @@ button.quietAction:disabled { color: var(--muted); }
   .templateManager .templateRow { flex-direction: column; align-items: stretch; }
   .templateManager .templateRow .templateActions { justify-content: flex-start; flex-wrap: wrap; }
 }
+/* 2026-12-23 owner: 템플릿 만들기 팝업의 칸 간격. */
+.templateFields { display: grid; gap: var(--s4); }
+/* 휴대폰에서도 버튼을 한 줄에 두어 입력 칸을 가리지 않는다. */
+.templateActions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--s2); min-width: 0; }
+@media (max-width: 768px) {
+  .templateActions { width: 100%; }
+  .templateActions.templateActions :global(.astryx-button) { flex: 1 1 auto; padding-inline: var(--s2); }
+}

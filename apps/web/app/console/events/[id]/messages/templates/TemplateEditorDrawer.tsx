@@ -1,6 +1,7 @@
 "use client";
 
-// W17/W20 템플릿 편집기 드로어: 편집기·저장/보관·복구만 든다. 목록은
+// 2026-12-23 owner: 오른쪽 드로어가 아니라 다른 만들기 창처럼 가운데 팝업으로 연다.
+// W17/W20 템플릿 편집기: 편집기·저장/보관·복구만 든다. 목록은
 // templates/TemplateLibraryList가 탭에 평면으로 둔다(보관 확인만 양쪽에).
 // 표시와 콜백만 받는다. 초안·쓰기·영수증 ref와 모든 명령은 페이지 수준에
 // 두고, 드로어를 닫아도 상태가 유지된다(선례: list/CampaignDetailDrawer).
@@ -109,10 +110,24 @@ export default function TemplateEditorDrawer({
   onRequestReview,
 }: TemplateEditorDrawerProps) {
   const closeLocked = pendingTemplate !== null;
+  // The buttons sit in the popup footer, outside the locked fieldset, so they carry the same lock themselves.
+  const actionsLocked = busyAction !== null || messagesLocked || templateRecoveryLocked || editingArchived;
   return (
-    <ConsoleDialog presentation="drawer" title={templateDraft.id ? "템플릿 수정" : "새 템플릿"} titleId="template-editor-heading"
+    <ConsoleDialog wide stickyChrome title={templateDraft.id ? "템플릿 수정" : "새 템플릿"} titleId="template-editor-heading"
       busy={busyAction !== null} canClose={() => !closeLocked} onClose={onClose}
-      footer={<ProductButton type="button" variant="ghost" disabled={closeLocked || busyAction !== null} onClick={onClose}>닫기</ProductButton>}>
+      footer={(
+        <ConsoleFormActions>
+          <div className={styles.templateActions}>
+            <ProductButton variant={canRequestReview ? "secondary" : "primary"} type="submit" form="template-editor-form" disabled={actionsLocked} title={messagesLocked ? messagesLockReason : undefined}>
+              {busyAction === "template" ? "저장 중…" : templateDraft.id ? "템플릿 저장" : "템플릿 추가"}
+            </ProductButton>
+            {canRequestReview ? <ProductButton type="button" variant="primary" disabled={actionsLocked} onClick={onRequestReview}>검수 요청</ProductButton> : null}
+            {templateDraft.id ? (
+              <ProductButton type="button" className={styles.textButton} variant="ghost" disabled={actionsLocked} onClick={onRequestNew} icon={<PlusIcon />}>새로 작성</ProductButton>
+            ) : null}
+          </div>
+        </ConsoleFormActions>
+      )}>
       {templateNotice ? <ConsoleNotice tone="success" role="status">{templateNotice}</ConsoleNotice> : null}
       {templateError && !pendingTemplate ? <ConsoleNotice tone="danger" role="alert">{templateError}</ConsoleNotice> : null}
       {pendingTemplate ? <section className={styles.sendRecovery} aria-labelledby="template-recovery-heading">
@@ -127,11 +142,11 @@ export default function TemplateEditorDrawer({
         {abandonTemplateConfirm ? <ConsoleConfirm summary="이미 반영된 변경은 취소되지 않습니다. 확인을 그만두고 목록을 확인할까요?" confirmLabel="확인 그만두기" onConfirm={onConfirmAbandon} onCancel={onCancelAbandon} /> : null}
       </section> : otherTemplateReceipt ? <ConsoleNotice tone="warning" role="status">이전 템플릿 변경 결과를 화면 위의 ‘처리 결과 확인’에서 먼저 확인하세요.</ConsoleNotice> : null}
       {refreshingOtherTemplate ? <ConsoleNotice tone="info" role="status">최신 템플릿 목록을 불러오고 있습니다.</ConsoleNotice> : null}
-      <ValidatedForm className={uiStyles.formStack} onSubmit={onSave}>
+      <ValidatedForm id="template-editor-form" className={uiStyles.formStack} onSubmit={onSave}>
         {templateEditConfirm ? <ConsoleConfirm summary={`작성 중인 내용을 비우고 〈${templateEditConfirm.name}〉 템플릿을 편집할까요?`} confirmLabel="선택한 템플릿 편집" onConfirm={onConfirmEdit} onCancel={onCancelEditConfirm} /> : null}
         {templateResetConfirm ? <ConsoleConfirm summary="작성 중인 템플릿 내용을 비우고 새로 작성할까요? 저장된 템플릿은 바뀌지 않습니다." confirmLabel="내용 비우고 새로 작성" onConfirm={onClearDraft} onCancel={onCancelResetConfirm} /> : null}
         {editingArchived ? <div className={styles.templateLibraryEmpty}><p className={styles.help}>보관된 템플릿입니다. 입력은 유지하며 복원한 뒤 수정할 수 있습니다.</p><ProductButton type="button" variant="secondary" disabled={messagesLocked || templateRecoveryLocked || busyAction !== null} onClick={onRequestNew}>새 템플릿 작성</ProductButton></div> : null}
-        <fieldset className={styles.composeLock} disabled={messagesLocked || templateRecoveryLocked || busyAction === "template" || editingArchived}>
+        <fieldset className={`${styles.composeLock} ${styles.templateFields}`} disabled={messagesLocked || templateRecoveryLocked || busyAction === "template" || editingArchived}>
         <h3 className="sr-only">{messagesLocked ? "템플릿 내용" : templateDraft.id ? "템플릿 수정" : "새 템플릿"}</h3>
         <div>
           <label htmlFor="template-name">템플릿 이름</label>
@@ -210,15 +225,6 @@ export default function TemplateEditorDrawer({
           {templateFieldError?.field === "body" ? <p className={styles.fieldError} id="template-body-error" role="alert">{templateFieldError.message}</p> : null}
         </div>
         {templateFieldError && !FIELD_LABELS[templateFieldError.field] ? <p className={styles.fieldError} role="alert">{templateFieldError.message}</p> : null}
-        <ConsoleFormActions>
-          <ProductButton variant={canRequestReview ? "secondary" : "primary"} type="submit" disabled={busyAction !== null || messagesLocked} title={messagesLocked ? messagesLockReason : undefined}>
-            {busyAction === "template" ? "저장 중…" : templateDraft.id ? "템플릿 저장" : "템플릿 추가"}
-          </ProductButton>
-          {canRequestReview ? <ProductButton type="button" variant="primary" disabled={busyAction !== null || messagesLocked} onClick={onRequestReview}>검수 요청</ProductButton> : null}
-          {templateDraft.id ? (
-            <ProductButton type="button" className={styles.textButton} variant="ghost" onClick={onRequestNew} icon={<PlusIcon />}>새로 작성</ProductButton>
-          ) : null}
-        </ConsoleFormActions>
         </fieldset>
       </ValidatedForm>
     </ConsoleDialog>

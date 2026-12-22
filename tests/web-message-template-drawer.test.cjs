@@ -33,7 +33,8 @@ test('library list is a flat presentation-only list for the tab', () => {
 });
 
 test('drawer holds only the editor and recovery, with the real body ref', () => {
-  assert.match(DRAWER, /presentation="drawer"/u);
+  assert.match(DRAWER, /<ConsoleDialog wide stickyChrome title=/u, '2026-12-23 owner: the editor is a centred popup like the other make screens');
+  assert.doesNotMatch(DRAWER, /presentation="drawer"/u);
   assert.match(DRAWER, /titleId="template-editor-heading"/u);
   assert.doesNotMatch(DRAWER, /id="template-details"/u);
   assert.doesNotMatch(DRAWER, /template-search/u);
@@ -62,10 +63,13 @@ test('drawer holds only the editor and recovery, with the real body ref', () => 
   assert.match(DRAWER, /type TemplateEditorDrawerProps/u);
 });
 
-test('close gate matches the footer and the unresolved receipt survives dismiss/reopen', () => {
+test('one close gate holds and the unresolved receipt survives dismiss/reopen', () => {
   assert.match(DRAWER, /const closeLocked = pendingTemplate !== null/u);
   assert.match(DRAWER, /canClose=\{\(\) => !closeLocked\}/u);
-  assert.match(DRAWER, /footer=\{<ProductButton[^>]*disabled=\{closeLocked \|\| busyAction !== null\}/u);
+  // The one close button is the popup's own header button, which asks the same canClose gate.
+  assert.match(DRAWER, /busy=\{busyAction !== null\} canClose=\{\(\) => !closeLocked\} onClose=\{onClose\}/u);
+  assert.match(DRAWER, /const actionsLocked = busyAction !== null \|\| messagesLocked \|\| templateRecoveryLocked \|\| editingArchived;/u, 'the pinned buttons keep the fieldset lock');
+  assert.match(DRAWER, /type="submit" form="template-editor-form" disabled=\{actionsLocked\}/u);
   assert.match(DRAWER, /미확인 저장\/보관 시도/u);
   assert.match(DRAWER, /영수증은 드로어 수명에/u);
   assert.ok(!DRAWER.includes('pendingTemplateRef'), 'drawer never touches the receipt ref');
