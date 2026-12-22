@@ -116,7 +116,7 @@ async function clickCommandConfirm(page, button, confirmName, command) {
   const pending = page.waitForResponse((response) => matchesCommand(response, command), { timeout: 20000 });
   pending.catch(() => {});
   await button.click();
-  const confirmGroup = page.getByRole('group', { name: '실행 확인', exact: true });
+  const confirmGroup = page.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]');
   await confirmGroup.waitFor();
   // The message final step also asks for a 「… 확인했습니다」 tick before its button enables.
   const acknowledge = confirmGroup.getByRole('checkbox');
@@ -493,7 +493,7 @@ async function main() {
     stageUpdated.catch(() => {});
     const touchAt = Date.now();
     await personRun.card().getByRole('button', { name: '무대 터치 실행', exact: true }).click();
-    await operator.getByRole('group', { name: '실행 확인', exact: true }).getByRole('button', { name: '추첨하고 전광판에 표시', exact: true }).click();
+    await operator.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]').getByRole('button', { name: '추첨하고 전광판에 표시', exact: true }).click();
     await gateway.waitForResponseLoss('draw.program.run');
     await operator.getByRole('alert').filter({ hasText: /응답|연결|Failed to fetch/ }).waitFor();
     const firstStageDelayMs = (await stageUpdated) - touchAt;

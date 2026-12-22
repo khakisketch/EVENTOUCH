@@ -207,9 +207,9 @@ test('참여 프로그램 tabs (V3.3 V36, W27): 전체 프로그램 | 응답·�
   assert.doesNotMatch(workspace, /<ScreenManagementPanel/u, 'the staged panel no longer lives here');
   assert.doesNotMatch(workspace, /showScreenTab|screenShown/u, 'no third-tab state on this page');
   assert.doesNotMatch(workspace, /drawerOpen && state\.canManage/u, 'no conditional drawer mount any more');
-  // The header keeps one primary; the optional way back is one 더 보기 menu on phones (V3.3 one-line header row). ScreenControls stay.
+  // The header keeps one primary; the optional way back is a plain button on phones. ScreenControls stay.
   assert.match(workspace, /프로그램 만들기/u);
-  assert.match(workspace, /handoffReturn && phone \? <AttendeeScreenMenu label="더 보기"/u);
+  assert.match(workspace, /handoffReturn && phone \? <AttendeeScreenMenu items=/u);
   assert.match(workspace, /<DeviceFrame variant="screen"/u);
   assert.match(css, /\.tabPanel\[hidden\] \{ display: none; \}/u);
 });

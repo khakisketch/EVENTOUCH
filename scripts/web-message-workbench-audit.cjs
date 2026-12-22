@@ -240,7 +240,7 @@ async function main() {
     await page.locator('#message-compose-close').click();
     const failedRow = page.locator(`#campaign-${failed.id}`);
     await failedRow.getByRole('button', { name: '내용·대상 불러오기', exact: true }).click();
-    const overwrite = page.getByRole('group', { name: '실행 확인' });
+    const overwrite = page.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]');
     await overwrite.getByRole('button', { name: '취소', exact: true }).click();
     // The composer is closed behind the history; reopen it on step 2 (where the title lives) to read the draft, then close it again.
     await page.locator('#message-compose-open').click(); await messageStep(page, 2);

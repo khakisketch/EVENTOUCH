@@ -89,7 +89,7 @@ test('the 개요 stage card owns forward-only stage confirmation and reuses the 
   const confirmation = read('apps/web/app/console/console-ui/StageTransitionConfirmation.tsx');
   assert.match(stage, /<StageTransitionConfirmation[^>]+label=\{label\}/);
   assert.match(stage, /retry=\{Boolean\(commandIdRef\.current && error\)\}/);
-  assert.match(confirmation, /정말 \{label\} 단계로 전환합니다\?/);
+  assert.match(confirmation, /<ConsoleDialog title=\{`「\$\{label\}」 단계로 전환할까요\?`\} alert/);
   assert.match(confirmation, /aria-label=\{`\$\{actionText\} · \$\{label\} 단계로`\}/, 'accessible name includes the complete visible action plus its stage target');
   assert.match(confirmation, /같은 요청 다시 시도/);
   assert.match(confirmation, />\s*취소\s*</);

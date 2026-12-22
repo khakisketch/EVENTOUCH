@@ -1571,7 +1571,7 @@ export default function ThemeWorkspace({ eventId, publicBase = null }: { eventId
             {publishNeeds ? <p id={publishNeeds.id} className={styles.help} data-bar-help>{publishNeeds.text}</p> : null}
             <GuideShareActions slug={state.slug} publicBase={publicBase} available={publicAvailable} />
             {saveButton}
-            <AttendeeScreenMenu label="더 보기" items={[...(publicAvailable ? [{ key: "qr", label: "행사 안내 QR", onSelect: () => setQrOpen(true) }] : []), ...revertItems]} />
+            <AttendeeScreenMenu items={[...(publicAvailable ? [{ key: "qr", label: "행사 안내 QR", onSelect: () => setQrOpen(true) }] : []), ...revertItems]} />
             {review}
             {publicAvailable ? <AttendeeGuideQr eventName={state.eventName} slug={state.slug} publicBase={publicBase} open={qrOpen} onClose={() => setQrOpen(false)} /> : null}
           </>

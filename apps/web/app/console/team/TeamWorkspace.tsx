@@ -1494,11 +1494,9 @@ function OrgMembershipDisableButton({
   }
   return (
     <>
-      {!confirming ? (
-        <ProductButton type="button" className="button button-danger" disabled={frozen} onClick={open}>
-          {retryable ? "같은 요청으로 다시 시도" : "이 조직 소속 사용 중지"}
-        </ProductButton>
-      ) : null}
+      <ProductButton type="button" className="button button-danger" disabled={frozen} onClick={open}>
+        {retryable ? "같은 요청으로 다시 시도" : "이 조직 소속 사용 중지"}
+      </ProductButton>
       {confirming ? (
         <ConsoleConfirm
           summary={confirmLines(`${account.name}님을 이 조직에서 사용 중지할까요?\n\n역할은 바뀌지 않으며, 다른 조직의 소속과 로그인에는 영향이 없습니다.`)}
@@ -1667,11 +1665,9 @@ function OrgMembershipReactivateButton({
   }
   return (
     <>
-      {!confirming ? (
-        <ProductButton type="button" className="button button-secondary" disabled={frozen} onClick={open}>
-          {retryable ? "같은 요청으로 다시 시도" : "이 조직 소속 다시 활성화"}
-        </ProductButton>
-      ) : null}
+      <ProductButton type="button" className="button button-secondary" disabled={frozen} onClick={open}>
+        {retryable ? "같은 요청으로 다시 시도" : "이 조직 소속 다시 활성화"}
+      </ProductButton>
       {confirming ? (
         <ConsoleConfirm
           summary={confirmLines(`${account.name}님을 이 조직에서 다시 활성화할까요?\n\n역할은 바뀌지 않으며, 이 조직에만 적용됩니다. 다른 조직·로그인·비밀번호에는 영향이 없습니다.`)}

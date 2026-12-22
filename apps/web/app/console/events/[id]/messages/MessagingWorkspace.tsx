@@ -16,6 +16,7 @@ import { readRecipientStatusHandoff } from "../../../console-handoff";
 import { useConsoleDraftGuard, useConsoleLeaveConfirmation, UNCONFIRMED_WRITE_CLOSE_MESSAGE } from "../../../console-draft-guard";
 import StageTransitionConfirmation from "../../../console-ui/StageTransitionConfirmation";
 import ConsoleConfirm from "../../../console-ui/ConsoleConfirm";
+import { useActionConfirm } from "../../../console-ui/useActionConfirm";
 import ConsoleDialog from "../../../console-ui/ConsoleDialog";
 import ConsoleAvatar from "../../../console-ui/ConsoleAvatar";
 import ConsoleEmptyState from "../../../console-ui/ConsoleEmptyState";
@@ -212,6 +213,7 @@ let composeClosedEventId: string | null = null;
 export default function MessagingWorkspace({ eventId, mode = "list", view = "send" }: { eventId: string; mode?: MessagingWorkspaceMode; view?: MessagingWorkspaceView }) {
   const listPageId = VIEW_PAGE[view];
   const router = useRouter();
+  const confirmAction = useActionConfirm();
   const searchParams = useSearchParams();
   const attentionParam = searchParams.get("attention");
   const [state, setState] = useState<WorkspaceState>({ kind: "loading" });
@@ -2748,7 +2750,7 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
                     {pendingTemplateUse ? (
                       <ConsoleDialog title="템플릿을 적용할까요?" onClose={() => setPendingTemplateUse(null)} busy={busyAction !== null || uncertainMmsUpload || Boolean(uncertainCreate)}>
                         <div className={styles.modalConfirm}>
-                        <ConsoleConfirm
+                        <ConsoleConfirm presentation="inline"
                         summary={`〈${pendingTemplateUse.name}〉 문구로 바꿉니다. 받는 사람과 사진은 그대로 두며, 발송되지 않습니다.`}
                         confirmLabel="템플릿 적용" cancelLabel="현재 내용 유지"
                         busy={busyAction !== null || uncertainMmsUpload || Boolean(uncertainCreate)}
@@ -2942,7 +2944,7 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
               </p> : null}
               {campaignFieldError?.field === "ids" && !recipientReviewRequired ? <p className={styles.fieldError} id="campaign-recipients-error" role="alert">{campaignFieldError.message}</p> : null}
             </aside>
-            <details className={styles.recipientDisclosure}>
+            <details className={styles.recipientDisclosure} open>
               <summary>명단에서 직접 선택 · 선택 대상 확인</summary>
             <fieldset id="campaign-recipients" className={styles.recipientPick} aria-describedby={campaignFieldError?.field === "ids" ? "campaign-recipients-error" : "recipient-summary"}>
               <legend className="sr-only">받는 사람 고르기</legend>
@@ -3937,6 +3939,7 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
               setArchiveConfirm(false);
               requestAnimationFrame(() => document.querySelector<HTMLButtonElement>("[data-close-inline-archive]")?.focus());
             }}>
+            {archiveError ? <p role="alert">{archiveError}</p> : null}
             <p>보관 후에는 메시지를 포함한 모든 쓰기가 잠깁니다. 작성 중이거나 예약·연결 대기인 안내도 더 실행할 수 없으므로 대상·내용·발송 결과를 먼저 확인하세요.</p>
           </StageTransitionConfirmation> : <ProductButton type="button" variant="secondary" data-close-inline-archive data-close-linear-next
             disabled={busyAction !== null}
@@ -4110,7 +4113,7 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
                 onResetFilters={() => { setTemplateQuery(""); setTemplateScope("ACTIVE"); }}
                 onUseTemplate={useTemplate}
                 onRequestEdit={requestTemplateEdit}
-                onArchiveToggle={(template) => { if (template.archived) void changeTemplateArchive(template, false); else { setTemplateEditConfirm(null); setTemplateResetConfirm(false); setTemplateArchiveConfirm({ ...template }); } }}
+                onArchiveToggle={(template) => { if (template.archived) confirmAction.ask({ summary: `〈${template.name}〉 템플릿을 복원할까요? 새 메시지의 선택 목록에 다시 나옵니다.`, confirmLabel: "템플릿 복원", run: () => { void changeTemplateArchive(template, false); } }); else { setTemplateEditConfirm(null); setTemplateResetConfirm(false); setTemplateArchiveConfirm({ ...template }); } }}
                 onArchiveConfirm={(template) => { void changeTemplateArchive(template, true); }}
                 onArchiveConfirmCancel={() => setTemplateArchiveConfirm(null)}
               />

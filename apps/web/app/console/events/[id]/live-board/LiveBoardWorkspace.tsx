@@ -177,7 +177,7 @@ export default function LiveBoardWorkspace({ eventId, drawRunSlot: drawRunSlotPr
         </nav>
 
         {screenOn && model.eventSlug ? (
-          <details className={styles.connect} data-live-board-connect="">
+          <details className={styles.connect} data-live-board-connect="" open>
             <summary>화면 연결 · 발표 화면 열기와 대형 화면 주소</summary>
             <div className={styles.connectBody}>
               <HdmiPanel slug={model.eventSlug} />

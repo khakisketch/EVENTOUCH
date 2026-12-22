@@ -150,7 +150,6 @@
   .rosterMeta { flex: 1 1 100%; margin-left: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; background: transparent; gap: 0 var(--s2); }
   .rosterMeta:empty { display: none; }
   /* The first phone row holds search, 필터 and ⋯ only: 새로고침 moves into the ⋯ menu. */
-  .refreshSlot { display: none; }
   /* 휴대폰: 카드는 툴바 상자 아래 콘텐츠 폭 전체로 뜨고, 꼬리가 토글(가운데 x = --filter-caret)을 가리킨다. */
   .workbenchControls { position: relative; }
   .workbenchControls .filterAnchor { display: contents; }
@@ -186,22 +185,12 @@
   .paginationBar { padding: var(--s2) 0; }
   .paginationActions { margin-left: 0; width: 100%; }
   .paginationPosition { font-size: var(--label); }
-  .workbenchControls .rosterUtilities { grid-column: 1; grid-row: 1; justify-self: stretch; }
-  .workbenchControls .rosterUtilities > summary { width: 100%; }
   .workbenchControls .utilityPair > :global([data-variant="secondary"]) { grid-column: 1; grid-row: 2; width: 100%; min-width: 0; justify-content: center; }
 }
 
 /* A working queue: choose a view, choose its scope, then act on the selection
    beside the records. Utilities remain separate from those contextual actions. */
-.nametagDisclosure { border-top: 1px solid var(--line); }
-.nametagDisclosure > summary {
-  display: flex;
-  align-items: center;
-  min-height: 44px;
-  color: var(--brand-text);
-  font-weight: var(--fw-strong);
-  cursor: pointer;
-}
+.nametagRow { display: flex; }
 .selectionWorkbench:not(:empty) { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); padding: var(--s2) var(--s3); background: var(--ink); border: 1px solid transparent; border-radius: var(--radius-medium); }
 .selectionWorkbench > [role="status"] { flex: 1 1 260px; min-width: 0; color: var(--paper); }
 .selectionWorkbench > .selectionNotice { flex: 1 0 100%; margin: 0; color: var(--paper); font-size: var(--small); line-height: 1.5; word-break: keep-all; }
@@ -221,18 +210,8 @@
   .selectionWorkbench:not(:empty) { padding: var(--s2); }
 }
 .utilityPair { align-items: flex-start; gap: var(--s2); }
-.rosterUtilities { position: relative; }
-.rosterUtilities summary { display: flex; align-items: center; min-height: 44px; padding: 0 var(--s3); border: 1px solid transparent; border-radius: var(--radius-medium); cursor: pointer; list-style: none; font-weight: var(--fw-strong); }
-.rosterUtilities summary:hover, .rosterUtilities[open] > summary { background: var(--surface-muted); }
-.rosterUtilities summary::-webkit-details-marker { display: none; }
-.rosterUtilities summary::after { content: ""; margin-left: var(--s2); display: inline-block; width: 6px; height: 6px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: translateY(-2px) rotate(45deg); flex: none; }
-.utilityMenu { position: absolute; z-index: 3; right: 0; top: calc(100% + 4px); display: grid; gap: var(--s1); min-width: 190px; padding: var(--s2); background: var(--paper); border: 1px solid var(--line-strong); border-radius: var(--radius-medium); box-shadow: 0 8px 24px var(--shadow-color); }
-.utilityMenu :global(.astryx-button) { justify-content: flex-start; min-height: 44px; }
 @media (max-width: 768px) {
   .utilityPair { position: relative; }
-  .rosterUtilities { position: static; }
-  .rosterUtilities summary { justify-content: center; }
-  .utilityMenu { right: 0; left: auto; min-width: 0; width: min(190px, 100%); max-width: 100%; }
 }
 
 /* On a phone, keep the records close: choose a view with the native picker,
@@ -273,7 +252,6 @@
    action names remain available to assistive technology. */
 .shortAction { display: none; }
 @media (max-width: 768px) {
-  .rosterUtilities summary { min-width: 64px; padding-inline: var(--s2); font-size: var(--small); }
   .longAction { display: none; }
   .shortAction { display: inline; }
   .rosterMeta > :global(.astryx-button) { min-width: 44px; padding-inline: var(--s2); }
@@ -322,8 +300,6 @@
 .filterToggle[aria-expanded="true"]:not([data-active="true"]) { border-color: var(--ink); background: var(--surface-muted); }
 /* 적용 중 개수: 숫자만 화면에 둔다(자리는 알약 고정폭 안이라 적용 전후 폭이 같다). 긴 문구는 접근 이름·title로 옮겼다. */
 .filterBadge { margin-left: auto; min-width: 22px; padding: 0 var(--s1); border-radius: var(--r-pill); background: var(--paper); color: var(--ink); font-size: var(--text-xs); font-weight: var(--fw-strong); line-height: 20px; text-align: center; font-variant-numeric: tabular-nums; }
-.workbenchControls .rosterUtilities summary { gap: var(--s2); border-color: var(--line-strong); border-radius: var(--r-pill); background: var(--paper); }
-.workbenchControls .rosterUtilities summary:hover, .workbenchControls .rosterUtilities[open] > summary { background: var(--surface-muted); }
 
 /* Rows: name over 소속, no initial avatar (2026-12-01); the row is about 48px so more people fit. */
 .nameCell { display: flex; align-items: center; gap: var(--s3); min-width: 0; }
@@ -351,20 +327,12 @@
    「더 보기」. The status select sits under the list. */
 .detailActions { display: grid; gap: 0; align-items: stretch; }
 .detailActions:empty { display: none; }
-.detailActions > :global(.astryx-button), .detailActions > .moreMenu > :global(.astryx-button) { justify-content: space-between; width: 100%; min-height: 48px; padding-inline: var(--s1); border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: transparent; color: var(--ink); font-weight: var(--fw-strong); text-align: left; white-space: normal; }
-.detailActions > :global(.astryx-button:hover:not(:disabled)), .detailActions > .moreMenu > :global(.astryx-button:hover:not(:disabled)) { background: var(--surface-muted); }
+.detailActions > :global(.astryx-button) { justify-content: space-between; width: 100%; min-height: 48px; padding-inline: var(--s1); border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: transparent; color: var(--ink); font-weight: var(--fw-strong); text-align: left; white-space: normal; }
+.detailActions > :global(.astryx-button:hover:not(:disabled)) { background: var(--surface-muted); }
 .detailActions select { flex: none; width: 100%; margin-top: var(--s3); }
 .sheetPrimaryBlock { display: grid; gap: var(--s2); }
 .sheetPrimaryBlock > :global(.astryx-button) { width: 100%; min-height: 48px; }
 .sheetPrimaryReason { margin: 0; color: var(--muted); font-size: var(--small); word-break: keep-all; overflow-wrap: anywhere; }
-.moreMenu { position: relative; }
-.moreMenuList { position: absolute; z-index: 5; left: 0; right: 0; top: calc(100% + var(--s1)); display: grid; padding: var(--s1); background: var(--paper); border: 1px solid var(--line-strong); border-radius: var(--radius-medium); box-shadow: 0 8px 24px var(--shadow-color); }
-.moreMenuList[data-placement="top"] { top: auto; bottom: calc(100% + var(--s1)); }
-.moreMenuList:focus { outline: none; }
-.moreMenuItem { display: flex; align-items: center; min-height: 44px; padding: 0 var(--s3); border: 0; border-radius: var(--radius-small); background: transparent; color: var(--ink); font: inherit; font-size: var(--small); font-weight: var(--fw-strong); text-align: left; cursor: pointer; }
-.moreMenuItem:hover:not(:disabled) { background: var(--surface-muted); }
-.moreMenuItem:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; background: var(--surface-muted); }
-.moreMenuItem:disabled { color: var(--muted); cursor: not-allowed; }
 
 /* Reopened 2026-11-20: 승인 대기 rows are pinned to the top (see orderedPeople) and carry an
    amber edge, so the queue reads before the rest of the roster. */
@@ -472,18 +440,14 @@
 .sheetFlag { display: inline-block; margin-left: var(--s2); padding: 0 var(--s2); border-radius: var(--r-pill); background: var(--warning-soft); color: var(--warning); font-size: var(--small); font-weight: var(--fw-strong); white-space: nowrap; }
 .sheetPresence { color: var(--ink); font-size: var(--body); }
 .sheetRecent { color: var(--muted); font-size: var(--small); }
-.sheetSection .nametagDisclosure { margin-top: var(--s2); }
+.sheetSection .nametagRow { margin-top: var(--s2); }
 .sheetRewards { display: grid; gap: var(--s1); margin: 0; padding: 0; list-style: none; }
 .sheetRewards > li { display: flex; justify-content: space-between; gap: var(--s2); font-size: var(--small); }
 .sheetRewards > li > span:first-child { min-width: 0; overflow-wrap: anywhere; color: var(--ink); }
 .sheetRewards > li > span:last-child { flex: none; color: var(--muted); }
 /* 추가 관리: 접힌 구역(V3.3 시안). 펼치면 줄 목록이 나온다. */
 .sheetManage { display: block; }
-.sheetManage > summary { display: flex; align-items: center; justify-content: space-between; min-height: 44px; cursor: pointer; list-style: none; font-size: var(--body); font-weight: var(--fw-strong); }
-.sheetManage > summary::-webkit-details-marker { display: none; }
-.sheetManage > summary::after { content: ""; width: 7px; height: 7px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: translateY(-2px) rotate(45deg); flex: none; }
-.sheetManage[open] > summary::after { transform: translateY(2px) rotate(-135deg); }
-.sheetManage > summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: var(--radius-small); }
+.sheetManage > h3 { margin: 0; font-size: var(--body); font-weight: var(--fw-strong); }
 .sheetManageBody { display: grid; gap: var(--s2); padding-top: var(--s2); min-width: 0; }
 .sheetManageBody > p, .sheetManageBody > .consentRecord, .sheetManageBody > .rowConfirm { margin: 0; }
 .sheetSection > .consentRecord { margin-top: var(--s2); }
@@ -500,29 +464,16 @@
 }
 @media (prefers-reduced-motion: reduce) { :global(.dialog)[role="dialog"][data-framed]:has(> .rosterSheet) { animation: none; } }
 
-/* Reopened 2026-11-21 (owner: 명단 모바일 컨트롤 시안 A). Phones: search, 필터 and a
-   ⋯ menu (내보내기 + 명단 가져오기) share one row (참가자 추가 sits in the page header since 2026-12-02), so the first person starts higher.
-   Desktop and the table are untouched. The toolbar slots are flattened with
-   display: contents so the three controls become grid cells of one row. */
-.summaryMore, .menuImport, .menuRefresh { display: none; }
-/* The export summary keeps its icon beside the word (a block icon stacked above it). */
-.summaryDesktop { display: inline-flex; align-items: center; gap: var(--s2); }
+/* Phones: search and 필터 share one row; 내보내기 and 명단 가져오기 stay in view on the next one
+   (owner 2026-12-22: no action hides behind a ⋯ menu; replaces 시안 A of 2026-11-21). */
 @media (max-width: 768px) {
-  .workbenchControls [data-console-toolbar="main"] { display: grid; grid-template-columns: minmax(0, 1fr) auto 44px; align-items: center; gap: var(--s2); }
+  .workbenchControls [data-console-toolbar="main"] { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--s2); }
   .workbenchControls [data-console-toolbar="filters"],
-  .workbenchControls [data-console-toolbar="actions"],
-  .workbenchControls span[data-toolbar-inline].utilityPair { display: contents; }
+  .workbenchControls [data-console-toolbar="actions"] { display: contents; }
+  .workbenchControls span[data-toolbar-inline].utilityPair { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: var(--s2); }
+  .workbenchControls .utilityPair > :global(.astryx-button) { flex: 1 1 auto; width: auto; }
   .workbenchControls .searchField[data-toolbar-span="full"] { grid-column: 1; grid-row: 1; flex: none; }
   .workbenchControls .filterToggle { grid-column: 2; grid-row: 1; }
-  .workbenchControls .rosterUtilities { grid-column: 3; grid-row: 1; justify-self: stretch; position: relative; }
-  .workbenchControls .rosterUtilities > summary { width: 44px; min-width: 44px; padding: 0; justify-content: center; }
-  .workbenchControls .rosterUtilities > summary::after { display: none; }
-  .workbenchControls .summaryDesktop { display: none; }
-  .workbenchControls .summaryMore { display: inline-flex; }
-  .workbenchControls .utilityMenu { right: 0; left: auto; width: min(272px, calc(100vw - 32px)); max-width: none; }
-  .workbenchControls .utilityMenu .menuImport { display: inline-flex; }
-  .workbenchControls .utilityMenu .menuRefresh { display: inline-flex; }
-  .workbenchControls .utilityPair > .toolbarImport { display: none; }
 }
 
 /* Empty roster: import leads, a single add and the intake link follow. */

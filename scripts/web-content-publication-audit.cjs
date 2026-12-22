@@ -119,7 +119,7 @@ async function checkDisplayRecovery(page, baseUrl, slug, body, out, check) {
         await page.keyboard.press('Escape');
         await page.goto(`${f.baseUrl}/console/events/${f.eventId}/page`, { waitUntil: 'networkidle' });
         await page.getByRole('button', { name: '게시', exact: true }).click();
-        await page.getByRole('group', { name: '실행 확인', exact: true }).scrollIntoViewIfNeeded();
+        await page.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]').scrollIntoViewIfNeeded();
         await page.screenshot({ path: path.join(out, 'theme-review-before.png') });
       }
     } else {

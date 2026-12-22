@@ -245,7 +245,7 @@ async function runOrganizationRoleAudit() {
     await page.getByRole('button', { name: '초대 링크 발급', exact: true }).click();
     await page.waitForTimeout(800);
     check('AGENCY invite stages confirmation before any send', invitePosts().length === 0, invitePosts());
-    const ownerReview = page.getByRole('dialog', { name: '구성원 초대', exact: true }).getByRole('group', { name: '실행 확인', exact: true });
+    const ownerReview = page.getByRole('dialog', { name: '구성원 초대', exact: true }).locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]');
     await ownerReview.waitFor();
     const dialogText = await ownerReview.innerText();
     check('AGENCY invite confirmation names the target and org-wide scope', dialogText.includes(invitedEmail) && /모든 행사|조직 전체/.test(dialogText), dialogText.slice(0, 400));
@@ -346,7 +346,7 @@ async function runOrganizationRoleAudit() {
     await page.getByRole('group', { name: '검증 운영 구성원 조직 역할 선택' }).getByRole('radio', { name: /조직 구성원/ }).check();
     await page.getByRole('button', { name: '변경 확인', exact: true }).click();
     await page.getByRole('button', { name: '역할을 바꾼다', exact: true }).click();
-    await page.getByRole('group', { name: '실행 확인' }).getByRole('button', { name: '같은 요청으로 다시 시도', exact: true }).waitFor();
+    await page.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]').getByRole('button', { name: '같은 요청으로 다시 시도', exact: true }).waitFor();
     check('unknown role outcome surfaces the frozen retry in editor and confirm without minting', await page.getByRole('button', { name: '같은 요청으로 다시 시도', exact: true }).count() === 2);
     check('unknown role outcome freezes other changes until the same retry', await page.locator(`#org-role-panel-${workerId} input[type="radio"]`).first().isDisabled());
     await capture('team-role-502-frozen-1280');

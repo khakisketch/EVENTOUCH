@@ -10,6 +10,7 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import ProductButton from "../../../../ui/ProductButton";
 import { loginHrefForLocation } from "../../../../auth-redirect";
+import ConsoleConfirm from "../../../console-ui/ConsoleConfirm";
 import { consoleFetch } from "../../../../../lib/console-api";
 import { canWriteEvent } from "../../../../../lib/event-capabilities";
 import { parseLiveModel, type LiveDrawProgram, type LiveModel } from "../live/live-model";
@@ -202,7 +203,7 @@ export default function DrawRunControls({ eventId, programId, onDone }: { eventI
     if (event.code !== "Space" || event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
     const target = event.target instanceof HTMLElement ? event.target : null;
     if (target?.closest("input, textarea, select, button, a, [contenteditable='true'], [role='dialog'] [role='switch']")) return;
-    if (locked || !program) return;
+    if (locked || !program || confirmRedo) return;
     event.preventDefault();
     if (spinning) void draw(true);
     else if (runnable) void start();
@@ -281,13 +282,11 @@ export default function DrawRunControls({ eventId, programId, onDone }: { eventI
         <div className={styles.after} data-draw-after="">
           <a className={styles.afterLink} href={`/console/events/${encodeURIComponent(eventId)}/rewards`}>경품 지급하러 가기</a>
           {canRun && capabilities && canWriteEvent(capabilities, "draw.program.cancel-winner") ? (
-            confirmRedo ? (
-              <div className={styles.confirm} role="group" aria-label="당첨 취소 확인">
-                <p>“{state.last.name}”님 당첨을 취소할까요? 연결된 경품 대기도 함께 취소됩니다.</p>
-                <ProductButton type="button" variant="destructive" disabled={locked || redoing} onClick={() => void cancelWinner(state.last!)}>당첨 취소</ProductButton>
-                <ProductButton type="button" variant="ghost" onClick={() => setConfirmRedo(false)}>그만두기</ProductButton>
-              </div>
-            ) : <ProductButton type="button" variant="ghost" disabled={locked} onClick={() => setConfirmRedo(true)}>자리에 없어요 · 다시 뽑기</ProductButton>
+            <>
+              <ProductButton type="button" variant="ghost" disabled={locked} onClick={() => setConfirmRedo(true)}>자리에 없어요 · 다시 뽑기</ProductButton>
+              {confirmRedo ? <ConsoleConfirm summary={`“${state.last.name}”님 당첨을 취소할까요? 연결된 경품 대기도 함께 취소됩니다.`} confirmLabel="당첨 취소" dialogTitle="당첨 취소" tone="danger"
+                busy={locked || redoing} onConfirm={() => void cancelWinner(state.last!)} onCancel={() => setConfirmRedo(false)} /> : null}
+            </>
           ) : null}
         </div>
       ) : null}

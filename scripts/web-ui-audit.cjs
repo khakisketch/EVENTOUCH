@@ -255,14 +255,14 @@ const check = (name, condition) => { assert.ok(condition, name); checks.push(nam
     const publishEmpty = unpublished.getByRole('switch',{name:'결과 공개 허용',exact:true});
     check('an open unpublished draw without winners offers a recovery action', await publishEmpty.isVisible() && await unpublished.getByRole('button',{name:'1명 추첨 실행',exact:true}).isDisabled());
     await publishEmpty.focus(); await draw.keyboard.press('Space');
-    let review = draw.getByRole('group',{name:'실행 확인',exact:true});
+    let review = draw.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]');
     check('publishing future results explains the effect before confirmation', await review.getByText(/지금 추첨이 실행되지는 않습니다/).isVisible());
     await review.getByRole('button',{name:'취소',exact:true}).focus(); await draw.keyboard.press('Enter');
     await draw.waitForFunction(el=>document.activeElement===el,await publishEmpty.elementHandle());
     check('cancelling an inline confirmation returns keyboard focus to its action', await publishEmpty.evaluate(el=>document.activeElement===el));
     let drawState = (await f.harness.database.query('SELECT payload FROM event_workspaces WHERE event_id=$1',[f.eventId])).rows[0].payload.drawPrograms.find(p=>p.name==='통합 감사 럭키드로우 프로그램');
     check('cancelling publication does not change or run the draw', drawState.published===false && drawState.winners.length===0);
-    await publishEmpty.click(); review=draw.getByRole('group',{name:'실행 확인',exact:true});
+    await publishEmpty.click(); review=draw.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]');
     await review.getByRole('button',{name:'공개 허용',exact:true}).click();
     await draw.getByText('럭키드로우 결과를 공개했습니다.',{exact:true}).waitFor();
     drawState = (await f.harness.database.query('SELECT payload FROM event_workspaces WHERE event_id=$1',[f.eventId])).rows[0].payload.drawPrograms.find(p=>p.name==='통합 감사 럭키드로우 프로그램');

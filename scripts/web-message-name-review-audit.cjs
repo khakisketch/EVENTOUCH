@@ -80,7 +80,7 @@ const { messageStep, openCampaignDetail, closeCampaignDetail, campaignDrawer } =
     await legacyDetail.getByText('변경된 수신자 상세를 확인할 수 없습니다. 참가자 명단을 다시 확인하세요.', { exact: true }).waitFor();
     await openCampaignDetail(page, '합성 이름 예약');
     await campaignDrawer(page).getByRole('button', { name: '예약 취소' }).click();
-    await page.getByRole('group', { name: '실행 확인' }).getByRole('button', { name: '예약 취소하기' }).click();
+    await page.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]').getByRole('button', { name: '예약 취소하기' }).click();
     await campaignDrawer(page).getByRole('button', { name: '내용·대상 불러오기' }).click();
     // Reloading a reservation whose recipients changed now leaves the recipients empty (summary says so) instead of carrying the old selection over.
     await page.locator('#campaign-reload-summary').getByText(/내용을 불러왔습니다 · 받는 사람은 비워 두었습니다/).waitFor();

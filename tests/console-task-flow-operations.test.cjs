@@ -19,7 +19,7 @@ const ops = () => read("app/console/events/[id]/operations/OperationsWorkspace.t
 const contentCss = () => read("app/console/events/[id]/content/content.module.css");
 const opsCss = () => read("app/console/events/[id]/operations/operations.module.css");
 
-test("content: a published notice shows its pinned status; pin and return live in the row's ⋯ menu", () => {
+test("content: a published notice shows its pinned status; pin and return are plain buttons in the row", () => {
   const source = content();
   // Bootstrap truth for the status: the workspace display is parsed, not
   // invented, and the screen feature gates the shortcut.
@@ -37,8 +37,8 @@ test("content: a published notice shows its pinned status; pin and return live i
   assert.match(source, /note=\{noticeDisplayLabel\(state, item\)\}/u, "the ledger row names the pinned state");
   assert.match(source, /!state\.screenEnabled/u);
   assert.match(source, /!item\.published/u);
-  // The row menu is a sibling of the row button (ListRow's action slot), named by the notice title.
-  assert.match(source, /action=\{menu\.length \? <span data-notice-menu=\{item\.id\}><AttendeeScreenMenu iconOnly label=\{`\$\{item\.draft\.title \|\| "제목 없음"\} 대형 화면 메뉴`\} items=\{menu\} disabledReason=\{blockedReason \?\? undefined\} \/><\/span> : undefined\}/u);
+  // Owner 2026-12-22: no ⋯ menu. The row's buttons are a sibling of the row button (ListRow's action slot), named by the notice title.
+  assert.match(source, /action=\{menu\.length \? <span data-notice-menu=\{item\.id\}><AttendeeScreenMenu describe=\{item\.draft\.title \|\| "제목 없음"\} items=\{menu\} disabledReason=\{blockedReason \?\? undefined\} \/><\/span> : undefined\}/u);
   assert.match(source, /<span data-notice-menu=\{item\.id\}>/u, "the row's trigger is findable to hand focus back");
   assert.match(source, /disabled: gated, onSelect: \(\) => requestNoticeDisplay\(item, "return"\)/u, "a gated row disables its menu items (and so its trigger)");
   assert.match(source, /disabled: gated, onSelect: \(\) => requestNoticeDisplay\(item, "pin"\)/u);

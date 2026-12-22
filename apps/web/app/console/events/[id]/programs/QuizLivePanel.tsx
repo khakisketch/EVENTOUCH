@@ -188,7 +188,7 @@ export default function QuizLivePanel({ eventId, quizzes, sets, live, config, re
       {failure ? <ConsoleFeedback kind="error">{failure}</ConsoleFeedback> : null}
       {notice ? <p className={styles.detail} role="status">{notice}</p> : null}
 
-      <details className={styles.resultDisclosure}>
+      <details className={styles.resultDisclosure} open>
         <summary data-disclosure-indicator="">문항 순서·선택 삭제 · {ordered.length}개</summary>
         <ol className={styles.quizOrder}>
           {ordered.map((quiz, index) => (
@@ -226,7 +226,7 @@ export default function QuizLivePanel({ eventId, quizzes, sets, live, config, re
         /> : null}
       </details>
 
-      <details className={styles.resultDisclosure}>
+      <details className={styles.resultDisclosure} open>
         <summary data-disclosure-indicator="">퀴즈 묶음 · {sets.length}개</summary>
         {sets.length ? (
           <ul className={styles.quizSets}>
@@ -236,7 +236,7 @@ export default function QuizLivePanel({ eventId, quizzes, sets, live, config, re
         ) : <p className={styles.detail}>아직 묶음이 없습니다. 문항을 체크하고 이름을 붙여 저장하면 묶음이 만들어집니다.</p>}
       </details>
 
-      <details className={styles.resultDisclosure}>
+      <details className={styles.resultDisclosure} open>
         <summary data-disclosure-indicator="">퀴즈 화면 설정</summary>
         <div className={styles.quizConfig}>
           <label htmlFor="quiz-menu-title">참가자 메뉴 이름</label>

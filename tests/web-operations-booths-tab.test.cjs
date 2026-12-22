@@ -121,9 +121,9 @@ test('review fixes: view-aware permission warnings, one stuck-state guard, hones
   const rewards = read('events/[id]/rewards/RewardsWorkspace.tsx');
   assert.match(rewards, /stampOn: Array\.isArray\(event\.features\) && event\.features\.includes\("stamp"\),\s*role,/u);
   assert.match(rewards, /\{state\.stampOn \? <ProductLink variant="ghost" href=\{`[^`]*\/booths`\}>부스 관리<\/ProductLink> : null\}/u);
-  // The console-only embedded branch of the reception screen says what its link opens (desk setup), in both places; /staff is untouched.
+  // The console-only embedded branch of the reception screen says what its link opens (desk setup), once in the header; /staff is untouched.
   const staff = fs.readFileSync(path.join(root, 'apps/web/app/staff/StaffEventWork.tsx'), 'utf8');
-  assert.equal((staff.match(/<ProductLink variant="ghost" href=\{embedded\.setupHref\}>접수 설정<\/ProductLink>/gu) ?? []).length, 2);
+  assert.equal((staff.match(/<ProductLink variant="ghost" href=\{embedded\.setupHref\}>접수 설정<\/ProductLink>/gu) ?? []).length, 1);
   assert.doesNotMatch(staff, /여러 곳 · 부스 설정/u);
   assert.match(entry, /const setupHref = `\$\{base\}\/operations\?setup=1`;/u, 'the embedded link still opens the desk setup');
   // Stale audits no longer expect booth sections on the reception setup.

@@ -2297,7 +2297,7 @@ export default function DrawsWorkspace({ eventId, focus = "draw", embed }: { eve
                       <ProductLink variant="primary" href={`/console/events/${encodeURIComponent(eventId)}/live-board?item=${encodeURIComponent(`draw:${program.id}`)}`} data-draw-run-on-board="">라이브 이벤트 현황에서 실행</ProductLink>
                     ) : null}
                     {program.status === "OPEN" && remaining > 0 ? (
-                      <details className={styles.otherWays} data-draw-other-ways="">
+                      <details className={styles.otherWays} data-draw-other-ways="" open>
                         <summary>다른 방식으로 뽑기</summary>
                         <div className={styles.runRow} role="group" aria-label={`${program.name} 추첨 실행`}>
                           <div className={styles.stepper}>
@@ -2446,7 +2446,7 @@ export default function DrawsWorkspace({ eventId, focus = "draw", embed }: { eve
             ) : null}
 
                 {canWriteDraws ? (
-                  <details className={styles.setupDetails} id="draws-vote-setup">
+                  <details className={styles.setupDetails} id="draws-vote-setup" open>
                     <summary className={styles.setupSummary} data-disclosure-indicator="">투표 설정 · {state.voteConfig.status === "OPEN" ? "운영 중" : "마감"}</summary>
             {canWriteDraws ? (
               <ValidatedForm className={styles.configForm} onSubmit={saveVoteConfig}>
@@ -2478,7 +2478,7 @@ export default function DrawsWorkspace({ eventId, focus = "draw", embed }: { eve
             {canWriteDraws ? (
               // Team registration is setup work; the roster and the tally are
               // what the operator reads during the event.
-              <details className={styles.setupDetails} id="draws-team-setup">
+              <details className={styles.setupDetails} id="draws-team-setup" open>
                 <summary className={styles.setupSummary} data-disclosure-indicator="">투표 팀 등록 · {state.teams.length}팀</summary>
                 <ValidatedForm className={styles.inlineForm} onSubmit={addTeam}>
                   <label className={styles.inlineLabel} htmlFor="draws-team-name">투표 팀</label>
@@ -2528,7 +2528,7 @@ export default function DrawsWorkspace({ eventId, focus = "draw", embed }: { eve
               <div className={styles.stageNotes}>
             <p className={styles.hint}>모바일 룰렛은 무대 럭키드로우와 별도로 운영됩니다. 유한 재고는 남은 수량이 기본 가중치이며, 무제한 경품은 명시한 양의 가중치로 반영됩니다.</p>
             {canWriteDraws ? (
-                    <details className={styles.setupDetails} id="draws-roulette-setup">
+                    <details className={styles.setupDetails} id="draws-roulette-setup" open>
         <summary className={styles.setupSummary} data-disclosure-indicator="">룰렛 운영 설정 · {rouletteConflict ? "변경 내용 확인 필요" : rouletteScheduleNeedsReview && rouletteStatus === "OPEN" ? "시간 확인 필요 · 참여 보류" : `${rouletteStatus === "OPEN" ? "운영 중" : rouletteStatus === "DRAFT" ? "준비" : "마감"}${rouletteScheduleNeedsReview ? " · 시간 확인 필요" : ""}`}</summary>
 <ValidatedForm className={styles.programForm} onSubmit={saveRouletteConfig}>
                 {rouletteConflict ? <section className={styles.rouletteConflict} aria-labelledby="roulette-conflict-heading">
@@ -2659,7 +2659,7 @@ export default function DrawsWorkspace({ eventId, focus = "draw", embed }: { eve
               <div className={styles.stageNotes}>
             <p className={styles.hint}>알림 캠페인을 보내기 전에 승인 참가자에게 번호를 미리 배정할 수 있습니다. 번호는 범위 내에서 고유하며 기존 발급 번호는 유지됩니다.</p>
             {canWriteDraws ? (
-                    <details className={styles.setupDetails} id="draws-lucky-range-setup">
+                    <details className={styles.setupDetails} id="draws-lucky-range-setup" open>
         <summary className={styles.setupSummary} data-disclosure-indicator="">럭키번호 범위 설정 · {state.luckyMin}–{state.luckyMax}</summary>
 <ValidatedForm className={styles.configForm} onSubmit={saveLuckyConfig}>
                 <div className={styles.configGrid}>

@@ -16,6 +16,7 @@ import { readAssignAccountParam } from "../../../console-handoff";
 import { useConsoleDraftGuard } from "../../../console-draft-guard";
 import ConsoleDialog from "../../../console-ui/ConsoleDialog";
 import ConsoleConfirm from "../../../console-ui/ConsoleConfirm";
+import { useActionConfirm } from "../../../console-ui/useActionConfirm";
 import ConsoleFeedback from "../../../console-ui/ConsoleFeedback";
 import ConsoleFormActions from "../../../console-ui/ConsoleFormActions";
 import { CONSOLE_PAGES, consolePageHref } from "../../../console-navigation";
@@ -134,7 +135,7 @@ type State =
 type Failure = { message: string; field?: string };
 type BoothVisitRow = { id: string; boothId: string; name: string; at: string; corrected: boolean; reason: string; delta: number | null; balanceAfter: number | null };
 type OperationAttempt = { eventId: string; command: string; payload: Record<string, unknown>; successMessage: string; fingerprint: string; commandId: string };
-const OPERATION_COMMANDS = new Set(["desk.save", "desk.set-open", "desk.delete", "desk.duplicate", "booth.save", "booth.mode", "booth.map.save", "booth.map.publish", "booth.map.unpublish", "staff.assign", "staff.unassign", "stamp.goal.save", "booth.visit-correct"]);
+const OPERATION_COMMANDS = new Set(["desk.save", "desk.set-open", "desk.delete", "desk.duplicate", "booth.save", "booth.delete", "booth.mode", "booth.map.save", "booth.map.publish", "booth.map.unpublish", "staff.assign", "staff.unassign", "stamp.goal.save", "booth.visit-correct"]);
 
 function stampImageIdOf(value: unknown): string | null {
   const id = value && typeof value === "object" ? (value as { fileId?: unknown }).fileId : null;
@@ -290,6 +291,7 @@ function boothStockWarning(capacity: number, used: number): string | null {
  */
 export default function OperationsWorkspace({ eventId, publicBase = null, receiveHref, view = "desks", modeHint }: { eventId: string; publicBase?: string | null; receiveHref?: string; view?: "desks" | "booths"; modeHint?: "SELF" | "STAFF" }) {
   const router = useRouter();
+  const confirmAction = useActionConfirm();
   const boothsView = view === "booths";
   // v1.2: 부스 이용 인증형 (`/booths`, stampMode SELF) and 스탭 인증형 (`/booths/staff`, STAFF) are two menu rows of this one screen.
   const pageId = boothsView ? (modeHint === "STAFF" ? "boothsStaff" : "booths") : "operations";
@@ -333,6 +335,7 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
   const [selectedDeskIds, setSelectedDeskIds] = useState<string[]>([]);
   const [selectMode, setSelectMode] = useState(false);
   const [deskDeletePending, setDeskDeletePending] = useState<Desk[] | null>(null);
+  const [boothDeletePending, setBoothDeletePending] = useState<Booth | null>(null);
   const [importOpen, setImportOpen] = useState(false);
   // 중지 확인은 누른 자리(진행 중 보드 또는 설정의 목록)에 뜬다.
   const [deskStopOrigin, setDeskStopOrigin] = useState<"board" | "list">("list");
@@ -368,9 +371,9 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
   // The operator opens a preset by hand or by jumping straight to its anchor;
   // a viewport change never overwrites that choice, and unsaved work keeps
   // its preset open.
-  const [presetOpen, setPresetOpen] = useState({ mode: false, map: false });
+  const [presetOpen, setPresetOpen] = useState({ mode: true, map: true });
   // 진행 중에는 설정 2단계가 접힌 한 줄로 내려간다. 앵커로 들어오면 펼친다.
-  const [setupOpen, setSetupOpen] = useState(false);
+  const [setupOpen, setSetupOpen] = useState(true);
   const liveBoard = state.kind === "ready" && state.stage === "LIVE" && !boothsView;
   const boothsReady = boothsView && state.kind === "ready";
   // "N분 전" 표시용 시계. 서버 시각이 아니라 화면 표시용이라 30초마다만 갱신한다.
@@ -1310,6 +1313,22 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
       onCancel={() => setDeskDeletePending(null)}
     />
   ) : null;
+  const boothDeleteConfirm = boothDeletePending ? (
+    <ConsoleConfirm
+      summary={`“${boothDeletePending.name || "이름 없는 부스"}”을(를) 삭제할까요? 참가자 휴대폰의 스탬프판과 부스 지도에서도 사라집니다.${boothDeletePending.used ? ` 이미 받은 인증 ${boothDeletePending.used}회 기록과 경품은 그대로 남습니다.` : ""}${state.kind === "ready" && state.stampGoal && state.stampGoal.count > booths.length - 1 ? ` 완주 기준이 ${state.stampGoal.count}곳이라 남은 부스로는 완주할 수 없습니다. 삭제한 뒤 완주 기준을 낮춰 주세요.` : ""}`}
+      confirmLabel="삭제"
+      busy={busy}
+      tone="danger"
+      presentation="dialog"
+      onConfirm={() => {
+        const booth = boothDeletePending;
+        setBoothDeletePending(null);
+        setDetail(null);
+        void runCommand("booth.delete", { id: booth.id, expectedName: booth.name }, `“${booth.name || "부스"}”을(를) 삭제했습니다.`);
+      }}
+      onCancel={() => setBoothDeletePending(null)}
+    />
+  ) : null;
   const deskStopConfirm = deskStopPending ? (
     <ConsoleConfirm
       summary={`${deskStopPending.name || "데스크"}를 중지할까요? 중지하면 이 데스크로 입장·퇴장을 처리할 수 없습니다.`}
@@ -1560,12 +1579,9 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
                         reason={onsiteBlocked ? onsiteNoWriteReason : !desk.open && deskIncomplete ? "이름과 방향·화면 방식을 먼저 확인하세요" : undefined}
                         onToggle={() => {
                           if (desk.open) { setDeskStopOrigin("board"); setDeskStopPending(desk); return; }
-                          void runCommand(
-                            "desk.set-open",
-                            { id: desk.id, open: true, expectedOpen: desk.open,
-                              expectedDesk: { name: desk.name, action: desk.action, mode: desk.mode, open: desk.open } },
-                            `${desk.name || "데스크"}를 가동했습니다.`
-                          );
+                          confirmAction.ask({ summary: `“${desk.name || "데스크"}”을(를) 가동할까요? 이 데스크로 ${desk.action === "OUT" ? "퇴장" : "입장"}을 처리할 수 있습니다.`, confirmLabel: "데스크 가동", run: () => {
+                                void runCommand("desk.set-open", { id: desk.id, open: true, expectedOpen: desk.open, expectedDesk: { name: desk.name, action: desk.action, mode: desk.mode, open: desk.open } }, `${desk.name || "데스크"}를 가동했습니다.`);
+                              } });
                         }}
                       />
                     )}
@@ -1581,7 +1597,9 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
       ) : null}
 
       {/* A modal never goes inside SetupFold: during LIVE its fold is closed and the dialog would be invisible. */}
+      {confirmAction.dialog}
       {deskDeleteConfirm}
+      {boothDeleteConfirm}
 
       <SetupFold
         live={liveBoard}
@@ -1641,7 +1659,13 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
                       openLabel="상세"
                       onOpen={() => setDetail({ type: "DESK", id: desk.id })}
                       control={(
-                        <span className={selectMode ? styles.deskRowSelect : undefined}>
+                        <span className={selectMode ? styles.deskRowSelect : styles.deskRowActions}>
+                          {!selectMode ? <>
+                            <ProductButton type="button" variant="ghost" disabled={busy || onsiteBlocked} title={onsiteBlocked ? onsiteNoWriteReason : undefined} aria-label={`${deskLabel} 편집`}
+                              onClick={() => { setEditingDesk(desk); setDeskOpen(true); setFailure(null); }}>편집</ProductButton>
+                            <ProductButton type="button" variant="destructive" disabled={busy || onsiteBlocked || Boolean(deskConflict)} title={onsiteBlocked ? onsiteNoWriteReason : undefined} aria-label={`${deskLabel} 삭제`}
+                              onClick={() => setDeskDeletePending([desk])}>삭제</ProductButton>
+                          </> : null}
                           {selectMode ? (
                             <label className={styles.deskSelect}>
                               <input type="checkbox" checked={selectedDeskIds.includes(desk.id)} disabled={busy || onsiteBlocked}
@@ -1657,12 +1681,9 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
                             reason={onsiteBlocked ? onsiteNoWriteReason : !desk.open && deskIncomplete ? "이름과 방향·화면 방식을 먼저 확인하세요" : undefined}
                             onToggle={() => {
                               if (desk.open) { setDeskStopOrigin("list"); setDeskStopPending(desk); return; }
-                              void runCommand(
-                                "desk.set-open",
-                                { id: desk.id, open: true, expectedOpen: desk.open,
-                                  expectedDesk: { name: desk.name, action: desk.action, mode: desk.mode, open: desk.open } },
-                                `${desk.name || "데스크"}를 가동했습니다.`
-                              );
+                              confirmAction.ask({ summary: `“${desk.name || "데스크"}”을(를) 가동할까요? 이 데스크로 ${desk.action === "OUT" ? "퇴장" : "입장"}을 처리할 수 있습니다.`, confirmLabel: "데스크 가동", run: () => {
+                                void runCommand("desk.set-open", { id: desk.id, open: true, expectedOpen: desk.open, expectedDesk: { name: desk.name, action: desk.action, mode: desk.mode, open: desk.open } }, `${desk.name || "데스크"}를 가동했습니다.`);
+                              } });
                             }}
                           />
                         </span>
@@ -1768,6 +1789,10 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
                   </div>
                   <BoothTable
                     onOpen={(id) => setDetail({ type: "BOOTH", id })}
+                    blocked={busy || boothBlocked}
+                    blockedReason={boothBlocked ? boothNoWriteReason : undefined}
+                    onEdit={(id) => { const booth = booths.find((item) => item.id === id); if (booth) { setEditingBooth(booth); setBoothOpen(true); setFailure(null); } }}
+                    onDelete={(id) => setBoothDeletePending(booths.find((item) => item.id === id) ?? null)}
                     rows={booths.map((booth): BoothTableRow => {
                       const boothStaff = staffAt("BOOTH", booth.id);
                       const effective = booth.authMode || stampMode;
@@ -1947,7 +1972,7 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
                 <ProductButton type="button" className="button button-primary" disabled={busy || mapUploading || mapControlsBlocked} title={mapUploadUncertain ? "먼저 파일 업로드 결과를 확인하세요" : boothBlocked ? boothNoWriteReason : undefined} onClick={() => void saveBoothMapDraft()}>
                   초안 저장
                 </ProductButton>
-                <ProductButton type="button" className="button button-secondary" disabled={busy || !boothMap.draft || mapControlsBlocked} title={mapUploadUncertain ? "먼저 파일 업로드 결과를 확인하세요" : boothBlocked ? boothNoWriteReason : !boothMap.draft ? "초안을 먼저 저장하세요" : undefined} onClick={() => void publishBoothMap()}>
+                <ProductButton type="button" className="button button-secondary" disabled={busy || !boothMap.draft || mapControlsBlocked} title={mapUploadUncertain ? "먼저 파일 업로드 결과를 확인하세요" : boothBlocked ? boothNoWriteReason : !boothMap.draft ? "초안을 먼저 저장하세요" : undefined} onClick={() => confirmAction.ask({ summary: `부스 지도를 게시할까요?${boothMap.published ? " 참가자에게 보이던 지도가 바뀝니다." : " 참가자 화면에 보입니다."}`, confirmLabel: "지도 게시", run: () => { void publishBoothMap(); } })}>
                   게시
                 </ProductButton>
               </>
@@ -2219,13 +2244,15 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
               if (desk) { setEditingDesk(desk); setDeskOpen(true); } else if (booth) { setEditingBooth(booth); setBoothOpen(true); }
               setFailure(null);
             }}
-            onRelease={(assignmentId) => void runCommand("staff.unassign", { id: assignmentId }, "배정을 해제했습니다.")}
+            onRelease={(assignmentId) => confirmAction.ask({ summary: "이 스태프의 담당 배정을 해제할까요?", confirmLabel: "배정 해제", danger: true, run: () => { void runCommand("staff.unassign", { id: assignmentId }, "배정을 해제했습니다."); } })}
             onDuplicate={desk ? () => {
               setDetail(null);
-              void runCommand("desk.duplicate", { id: desk.id, expectedDesk: { name: desk.name, action: desk.action, mode: desk.mode, open: desk.open } },
-                "데스크를 복제했습니다. 복제한 데스크는 중지 상태입니다.");
+              confirmAction.ask({ summary: `“${desk.name || "데스크"}”을(를) 복제할까요? 새 데스크는 중지 상태로 만들어집니다.`, confirmLabel: "데스크 복제", run: () => {
+                void runCommand("desk.duplicate", { id: desk.id, expectedDesk: { name: desk.name, action: desk.action, mode: desk.mode, open: desk.open } },
+                  "데스크를 복제했습니다. 복제한 데스크는 중지 상태입니다.");
+              } });
             } : undefined}
-            onDelete={desk ? () => { setDetail(null); setDeskDeletePending([desk]); } : undefined}
+            onDelete={() => { setDetail(null); if (desk) setDeskDeletePending([desk]); else if (booth) setBoothDeletePending(booth); }}
             extra={booth ? (
               <BoothVisitList
                 visits={state.visits.filter((visit) => visit.boothId === booth.id).slice(0, 30)}
@@ -2337,10 +2364,12 @@ function StampGoalForm({ goal, boothCount, rewardEnabled, busy, blocked, reason,
   // Reset only when the saved goal changes, never on a booth-list reload mid-typing.
   useEffect(() => { setPrize(goal?.prize ?? ""); setCount(String(goal?.count ?? Math.max(1, boothCount))); }, [goal?.prize, goal?.count]); // eslint-disable-line react-hooks/exhaustive-deps
   const countValue = Number(count);
+  const confirmAction = useActionConfirm();
   const countValid = Number.isSafeInteger(countValue) && countValue >= 1 && countValue <= 100;
   const changed = prize.trim() !== (goal?.prize ?? "") || (prize.trim() !== "" && countValue !== goal?.count);
   return (
     <div className={styles.stampGoal}>
+      {confirmAction.dialog}
       <p className={styles.hint}>
         {goal ? `지금: 부스 ${goal.count}곳을 인증하면 「${goal.prize}」를 1인 1회 지급 대기로 등록합니다.` : "지금은 꺼져 있습니다. 경품 이름을 넣으면 켜집니다. 기본 기준은 전체 부스 수입니다."}
       </p>
@@ -2356,7 +2385,7 @@ function StampGoalForm({ goal, boothCount, rewardEnabled, busy, blocked, reason,
           <input id="stamp-goal-prize" type="text" maxLength={80} value={prize} placeholder="예) 브랜드 텀블러" disabled={busy || blocked} onChange={(event) => setPrize(event.target.value)} />
         </div>
         <ConsoleFormActions>
-          {goal ? <ProductButton type="button" variant="ghost" disabled={busy || blocked} title={reason} onClick={() => void onSave(goal.count, "")}>완주 경품 끄기</ProductButton> : null}
+          {goal ? <ProductButton type="button" variant="ghost" disabled={busy || blocked} title={reason} onClick={() => confirmAction.ask({ summary: "완주 경품을 끌까요? 앞으로 완주해도 경품이 등록되지 않습니다. 이미 등록된 경품은 남습니다.", confirmLabel: "완주 경품 끄기", danger: true, run: () => { void onSave(goal.count, ""); } })}>완주 경품 끄기</ProductButton> : null}
           {/* The one commit of this form; disabled until something changed. */}
           <ProductButton type="submit" variant="primary" disabled={busy || blocked || !countValid || !changed || !prize.trim()} title={reason}>저장</ProductButton>
         </ConsoleFormActions>

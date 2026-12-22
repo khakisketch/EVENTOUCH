@@ -127,13 +127,12 @@ export default function StageTransition({ eventId, nextStage, disabled, onDone }
     <div className={styles.transition}>
       {error ? <ConsoleFeedback kind="error">{error}</ConsoleFeedback> : null}
       {confirming ? (
-        <StageTransitionConfirmation className={styles.confirm} label={label} busy={busy} disabled={disabled}
+        <StageTransitionConfirmation label={label} busy={busy} disabled={disabled}
           retry={Boolean(commandIdRef.current && error)} onConfirm={submit} onCancel={() => { setConfirming(false); setError(null); }}>
           {nextStage === "ENDED" ? <p className={styles.note}>종료하면 참가자 변경이 막힙니다. 승인 대기 등 필요한 참가자 처리는 종료 전에 마치세요. 결과 보고서는 생성 시점 값으로 고정됩니다. 종료 뒤 마감 집계를 생성·검토하고 확정(수정 잠금)할 수 있으며, 편집이나 공유 완료 기록만으로 집계가 갱신되지는 않습니다.</p> : null}
         </StageTransitionConfirmation>
-      ) : (
-        <ProductButton type="button" className="button button-secondary" disabled={disabled} onClick={() => { setError(null); setConfirming(true); }}>「{label}」로 바꾸기</ProductButton>
-      )}
+      ) : null}
+      <ProductButton type="button" className="button button-secondary" disabled={disabled} onClick={() => { setError(null); setConfirming(true); }}>「{label}」로 바꾸기</ProductButton>
     </div>
   );
 }

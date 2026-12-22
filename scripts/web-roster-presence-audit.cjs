@@ -93,7 +93,7 @@ async function main() {
     await dialog.getByLabel(`${person.name} 상태 변경`).selectOption('CANCELLED');
     const cancelResponse = page.waitForResponse(response => response.url().endsWith(`/api/events/${f.eventId}/commands`) &&
       response.request().method() === 'POST' && response.request().postDataJSON()?.payload?.status === 'CANCELLED');
-    await dialog.getByRole('group', { name: '실행 확인' }).getByRole('button', { name: '신청 취소하기', exact: true }).click();
+    await dialog.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]').getByRole('button', { name: '신청 취소하기', exact: true }).click();
     assert.equal((await cancelResponse).status(), 409);
     await dialog.getByRole('alert').getByText(/먼저 퇴장/).waitFor();
     assert.equal((await read()).participants.find(p => p.id === person.id).status, 'APPROVED');

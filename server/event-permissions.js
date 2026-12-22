@@ -187,6 +187,7 @@ const COMMAND_WRITE_SCOPE = {
   'arrival.print-result': 'onsite',
   // booth: booths + stamp map
   'booth.save': 'booth',
+  'booth.delete': 'booth',
   'booth.mode': 'booth',
   'booth.mode-reviewed': 'booth',
   'booth.visit': 'booth',

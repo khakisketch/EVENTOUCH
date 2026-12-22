@@ -892,7 +892,7 @@ test('web-event-stage-moves-forward-through-the-command-path-only', () => {
   assert.match(stageExec, /setConfirming\(true\)/);
   const confirmation = read('app/console/console-ui/StageTransitionConfirmation.tsx');
   assert.match(stageExec, /<StageTransitionConfirmation/);
-  assert.match(confirmation, /정말 전환합니다/);
+  assert.match(confirmation, /단계로 전환할까요/);
   assert.match(confirmation, /취소/);
   assert.match(stageExec, /commandIdRef\.current \?\?= randomCommandId\(\)/);
   assert.match(stageExec, /const payload = \{\s*stage:\s*attempt\.stage\s*\}/);

@@ -148,7 +148,7 @@ async function main() {
       await messageStep(page, 3);
       await page.getByRole('checkbox', { name: /^실제 전송 없이 모의 기록/ }).check();
       await page.locator('#campaign-submit').click();
-      const newReview = page.getByRole('group', { name: '실행 확인', exact: true });
+      const newReview = page.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]');
       assert.match(await page.locator('[aria-label="발송 요약"]').innerText(), /1명/);
       await newReview.getByRole('checkbox').check(); // V3.3: the final button waits for the confirm checkbox
       const [created] = await Promise.all([

@@ -207,7 +207,7 @@ async function main() {
       await page.locator('[data-live-fold="events"] button', { hasText: title }).click();
       await stagePane().locator('[data-live-event]').getByRole('heading', { name: title }).waitFor();
     };
-    const confirmBox = () => stagePane().getByRole('group', { name: '실행 확인' });
+    const confirmBox = () => stagePane().locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]');
     const quizRow = async (id) => (await readWorkspace(f)).modules.find((m) => m.id === id);
 
     await step('퀴즈: 1차는 마감하고 정답 공개, 응답만 마감은 출력을 바꾸지 않고 다시 열 수 있다', async () => {

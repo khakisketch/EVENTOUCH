@@ -199,8 +199,7 @@ test('inline close archive reuses the exact stage confirmation, permissions and 
   assert.match(message, /서버 재조회에서 보관된 행사임을 확인했습니다/);
   assert.match(message, /<StageTransitionConfirmation label="보관"/);
   assert.match(read('events/[id]/StageTransition.tsx'), /<StageTransitionConfirmation/);
-  assert.match(confirmation, /aria-label="단계 전환 확인"/);
-  assert.match(confirmation, /정말 전환합니다/);
+  assert.match(confirmation, /<ConsoleDialog title=\{`「\$\{label\}」 단계로 전환할까요\?`\} alert/);
   assert.match(confirmation, /같은 요청 다시 시도/);
   assert.match(confirmation, /취소/);
   assert.match(confirmation, /event\.repeat && \(event\.key === "Enter" \|\| event\.key === " "\)/, 'held activation keys cannot confirm the newly opened irreversible transition');

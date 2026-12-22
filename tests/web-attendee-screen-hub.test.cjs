@@ -210,8 +210,7 @@ test('reopened 2026-12-01: publish state is one chip beside the title and one �
   // The design header: ghost 초안 저장, ⋯ 되돌리기 menu, and the old save card, 되돌리기 block and pill are gone.
   const theme = web('app/console/events/[id]/page/ThemeWorkspace.tsx');
   assert.match(theme, /id="theme-save-draft" variant=\{dirty \? "secondary" : "ghost"\}/, 'save is secondary with unsaved changes, ghost otherwise: the one orange stays the 게시 검토');
-  assert.match(theme, /<AttendeeScreenMenu\s+label="더 보기"/);
-  assert.doesNotMatch(theme, /<AttendeeScreenMenu\s+label="되돌리기"/, 'no second menu or QR button in the wide header: one primary, 초안 저장 and one 더 보기');
+  assert.equal(theme.match(/<AttendeeScreenMenu\s+items=/g)?.length, 1, 'the header lists its secondary buttons once');
   assert.doesNotMatch(theme, /page-recovery-heading|recoveryGroup|저장된 초안 → 편집 중|workflowHelp|disabledReason|saveBar/u);
   assert.match(theme, /<div className="sr-only">\s*\{saveReason \? <p id="theme-save-reason">[\s\S]*?\{publishReason && !publishNeeds \? <p id="theme-publish-reason">/, 'the everyday reasons (nothing to save or publish) are screen-reader text; the one needed step is visible');
   // 공지·안내: the editor carries its own 게시 검토, so the header one stands down while an editor is on screen.
@@ -273,35 +272,13 @@ test('reopened 2026-12-01: the design header never says "nothing to publish" whi
 });
 
 // The 되돌리기 ⋯ menu follows the WAI-ARIA menu-button pattern, tested at the same strictness as the chip.
-test('reopened 2026-12-01: the header ⋯ menu is a keyboard-complete menu button', () => {
+test('owner 2026-12-22: secondary actions are plain visible buttons, never a ⋯ menu', () => {
   const hub = web('app/console/events/[id]/AttendeeScreenHub.tsx');
   const menu = hub.slice(hub.indexOf('export function AttendeeScreenMenu'));
-  const css = web('app/console/events/[id]/attendee-screen-hub.module.css');
-  // Roles and state.
-  assert.match(menu, /aria-haspopup="menu" aria-expanded=\{open\}\s*aria-controls=\{open \? menuId : undefined\}/);
-  assert.match(menu, /role="menu" aria-labelledby=\{triggerId\}/);
-  assert.match(menu, /role="menuitem" tabIndex=\{-1\}/, 'items are roving-focus targets, not tab stops');
-  // Closed trigger: ArrowDown/ArrowUp open on the first/last enabled item.
-  assert.match(menu, /\(event\.key === "ArrowDown" \|\| event\.key === "ArrowUp"\) && event\.target === triggerRef\.current[\s\S]*?startAtRef\.current = event\.key === "ArrowUp" \? "last" : "first";\s*setOpen\(true\);/);
-  assert.match(menu, /list\[startAtRef\.current === "last" \? list\.length - 1 : 0\] \?\? menuRef\.current\)\?\.focus\(\)/, 'opening moves focus into the menu');
-  // Open menu: Arrow/Home/End among enabled items only, wrapping.
-  assert.match(menu, /\[role="menuitem"\]:not\(:disabled\)/);
-  assert.match(menu, /\["ArrowDown", "ArrowUp", "Home", "End"\]\.includes\(event\.key\)/);
-  assert.match(menu, /event\.key === "ArrowDown"\) next = current < 0 \? 0 : \(current \+ 1\) % list\.length;/);
-  assert.match(menu, /event\.key === "ArrowUp"\) next = current <= 0 \? list\.length - 1 : current - 1;/);
-  assert.match(menu, /event\.key === "End"\) next = list\.length - 1;/);
-  // Esc returns focus to the trigger; Tab closes; an outside pointer closes.
-  assert.match(menu, /event\.key === "Escape"\) \{\s*event\.preventDefault\(\);\s*event\.stopPropagation\(\);\s*close\(true\);/);
-  assert.match(menu, /event\.key === "Tab"\) \{ close\(true\); return; \}/);
-  assert.match(menu, /document\.addEventListener\("pointerdown", onPointerDown, true\)/);
-  assert.match(menu, /if \(restoreFocus\) triggerRef\.current\?\.focus\(\);/);
-  // Choosing an item closes the menu (focus back on the trigger) before running it; a click on the trigger toggles.
-  assert.match(menu, /onClick=\{\(\) => \{\s*close\(true\);\s*item\.onSelect\(\);/);
-  assert.match(menu, /if \(open\) \{ close\(true\); return; \}/);
-  // A menu with nothing to do is not offered.
-  assert.match(menu, /const allDisabled = items\.every\(\(item\) => item\.disabled\);/);
-  assert.match(menu, /endContent=\{<MoreIcon \/>\} disabled=\{allDisabled\}/);
-  assert.match(css, /\.menuItem\s*\{[^}]*min-height:\s*44px/s, 'items are 44px targets');
+  assert.match(menu, /items\.map\(\(item\) => \(\s*<ProductButton/);
+  assert.match(menu, /onClick=\{item\.onSelect\}/);
+  assert.match(menu, /title=\{item\.disabled \? disabledReason : undefined\}/, 'a blocked button says why');
+  assert.doesNotMatch(menu, /aria-haspopup|role="menu"/);
 });
 
 test('reopened 2026-11-24: the editor says what is true about reaching attendees; a status says why an item is not live', () => {

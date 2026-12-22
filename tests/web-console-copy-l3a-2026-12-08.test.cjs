@@ -57,7 +57,7 @@ test('C-04 ③: the menu search finds each program row by its work word and stil
 });
 
 test('C-12: the roster prints a 명찰, and 네임택 still finds the roster in the menu search', () => {
-  assert.match(app(EVENT + 'participants/ParticipantList.tsx'), /<summary data-disclosure-indicator="">명찰 인쇄<\/summary>/u);
+  assert.match(app(EVENT + 'participants/ParticipantList.tsx'), />명찰 인쇄<\/ProductButton>/u);
   const nameTag = app('ui/NameTagPrint.tsx');
   assert.doesNotMatch(nameTag, /네임택/u);
   assert.match(nameTag, /명찰 미리보기/u);

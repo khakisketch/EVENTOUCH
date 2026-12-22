@@ -536,7 +536,7 @@ async function main() {
       check(`schedule help preserves words at ${width}`, (await splitKoreanWords(page.locator('#campaign-scheduled-help'))).length === 0);
     }
     await page.getByLabel('실제 전송 없이 모의 기록', { exact: false }).check();
-    const sendConfirmation = page.getByRole('group', { name: '실행 확인' });
+    const sendConfirmation = page.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]');
     // V3.3: the review is step 3. A current review offers the confirm checkbox; a stale one (anything changed since) offers only
     // 「발송 검토 다시 하기」, never the checkbox or the final button.
     const reviewOffered = async () => page.locator('#campaign-review-ack').isVisible().catch(() => false);

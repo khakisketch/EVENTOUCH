@@ -1194,6 +1194,7 @@ export function confirmsOperationsCommand(command: string, payload: unknown, val
       typeof input.action === "string" && desk.action === input.action.trim().toUpperCase() &&
       typeof input.mode === "string" && desk.mode === input.mode.trim().toLowerCase();
   }
+  if (command === "booth.delete") return typeof input.id === "string" && result.deleted === input.id;
   if (command === "booth.save") {
     const booth = asRecord(result.booth);
     if (input.expectedBooth !== undefined) {
@@ -1372,7 +1373,7 @@ function confirmsReceiptBody(pointer: OperatorReceiptPointer, body: BodyInit | n
     if (typeof body !== "string") return false;
     try { return confirmsEvidenceCommand(pointer.command, pointer.commandId, asRecord(JSON.parse(body))?.payload, result); } catch { return false; }
   }
-  if (["desk.save", "desk.set-open", "desk.delete", "desk.duplicate", "booth.save", "booth.mode", "booth.mode-reviewed", "booth.map.save", "booth.map.publish", "booth.map.unpublish", "staff.assign", "staff.unassign", "stamp.goal.save", "booth.visit-correct"].includes(pointer.command)) {
+  if (["desk.save", "desk.set-open", "desk.delete", "desk.duplicate", "booth.save", "booth.delete", "booth.mode", "booth.mode-reviewed", "booth.map.save", "booth.map.publish", "booth.map.unpublish", "staff.assign", "staff.unassign", "stamp.goal.save", "booth.visit-correct"].includes(pointer.command)) {
     if (typeof body !== "string") return false;
     try { return confirmsOperationsCommand(pointer.command, asRecord(JSON.parse(body))?.payload, result); } catch { return false; }
   }

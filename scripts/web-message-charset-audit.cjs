@@ -142,7 +142,7 @@ let phase = 'setup';
     const detail = campaignDrawer(page);
     const scheduledRow = page.locator(`[id="campaign-${scheduled.id}"]`);
     await detail.getByRole('button', { name: '예약 취소', exact: true }).click();
-    await page.getByRole('group', { name: '실행 확인', exact: true }).getByRole('button', { name: '예약 취소하기', exact: true }).click();
+    await page.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]').getByRole('button', { name: '예약 취소하기', exact: true }).click();
     await page.waitForFunction(id => document.getElementById(`campaign-${id}`)?.textContent?.includes('취소'), scheduled.id);
     const cancelled = (await getWorkspace()).messages.find(item => item.id === scheduled.id);
     assert.equal(cancelled.status, 'CANCELLED'); assert.equal(cancelled.smsTextReloadSafe, true); assert.equal(cancelled.smsTextProblemCount, 1);

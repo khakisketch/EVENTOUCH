@@ -76,7 +76,7 @@ const { openCampaignDetail, closeCampaignDetail, campaignDrawer: campaignDrawerO
     assert.match(await oldDetail.getByRole('link', { name: '참가자 명단 보기' }).getAttribute('href'), /\/participants$/);
     await openCampaignDetail(page, '합성 참가 상태 예약');
     await campaignDrawerOf(page).getByRole('button', { name: '예약 취소' }).click();
-    const confirm = page.getByRole('group', { name: '실행 확인' });
+    const confirm = page.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]');
     await confirm.getByRole('button', { name: '예약 취소하기' }).click();
     await campaignDrawerOf(page).getByRole('button', { name: '내용·대상 불러오기' }).waitFor();
     await campaignDrawerOf(page).getByRole('button', { name: '내용·대상 불러오기' }).click();

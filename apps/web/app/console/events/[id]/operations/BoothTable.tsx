@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import ProductButton from "../../../../ui/ProductButton";
 import { ChevronRightIcon } from "../../../console-ui/ConsoleIcons";
 import { StaffFaces, StatusDot, type Staffer } from "./LocationParts";
 import styles from "./booth-table.module.css";
@@ -25,7 +26,14 @@ export type BoothTableRow = {
 };
 
 /** The booth list as a table (시안 04): name+code, 인증 방식, 방문 수, 상태, 상세. On a phone each row becomes a stacked card. */
-export default function BoothTable({ rows, onOpen }: { rows: BoothTableRow[]; onOpen: (id: string) => void }) {
+export default function BoothTable({ rows, onOpen, onEdit, onDelete, blocked, blockedReason }: {
+  rows: BoothTableRow[];
+  onOpen: (id: string) => void;
+  onEdit: (id: string) => void;
+  onDelete: (id: string) => void;
+  blocked: boolean;
+  blockedReason?: string;
+}) {
   return (
     <div className={styles.table} role="table" aria-label="부스 목록">
       <div className={styles.head} role="row">
@@ -62,6 +70,8 @@ export default function BoothTable({ rows, onOpen }: { rows: BoothTableRow[]; on
           </div>
           <div className={styles.actions} role="cell">
             {row.poster}
+            <ProductButton type="button" variant="ghost" disabled={blocked} title={blockedReason} aria-label={`${row.name} 편집`} onClick={() => onEdit(row.id)}>편집</ProductButton>
+            <ProductButton type="button" variant="destructive" disabled={blocked} title={blockedReason} aria-label={`${row.name} 삭제`} onClick={() => onDelete(row.id)}>삭제</ProductButton>
             <button type="button" className={styles.open} onClick={() => onOpen(row.id)} aria-label={`${row.name} 상세`}>
               <span>상세</span>
               <ChevronRightIcon />

@@ -3443,7 +3443,29 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
             <ProductButton type="button" variant="ghost" className={prizeStyles.barButton} disabled={scanControlsLocked || submitting || !selectedDesk || deskHold} aria-keyshortcuts={deskKeys ? "F2" : undefined} onClick={() => chooseEntryMode("roster")}>이름으로 찾기{deskKeys ? <kbd className={prizeStyles.key}>F2</kbd> : null}</ProductButton>
           ) : null}
           <ProductButton type="button" variant="ghost" className={prizeStyles.barButton} onClick={() => setSheet("recent")}>최근 처리 · 정정</ProductButton>
-          <ProductButton type="button" variant="ghost" className={prizeStyles.barButton} onClick={() => setSheet("more")}>더 보기</ProductButton>
+            <ProductButton type="button" variant="ghost" className={prizeStyles.barButton} disabled={writeLocked || submitting || deskHold} onClick={() => setSheet("code")}>코드 직접 입력</ProductButton>
+          {activeTask === "desk" && selectedDesk ? (
+            <DeskPoster eventName={activeScope.eventName} slug={embedded.slug} deskId={selectedDesk.id} deskName={selectedDesk.name || "입장"}
+              nametag={selectedDesk.nametag !== false} publicBase={embedded.publicBase}
+              trigger={(open) => <ProductButton type="button" variant="ghost" className={prizeStyles.barButton} onClick={open}>안내판 인쇄</ProductButton>} />
+          ) : null}
+            {rewardEnabled && isExitDesk && assignment ? (
+              <ProductButton type="button" variant="ghost" className={prizeStyles.barButton} disabled={scanUnknown || receiptLock} onClick={() => setSheet("rewards")}>경품 조회</ProductButton>
+            ) : null}
+            {cameraMounted ? (
+              <ProductButton type="button" variant="ghost" className={prizeStyles.barButton} disabled={submitting || scanControlsLocked} onClick={() => { setCameraOpen(false); }}>카메라 끄기</ProductButton>
+            ) : null}
+            {selectedDesk ? (
+              <ProductButton type="button" variant="ghost" className={prizeStyles.barButton} onClick={() => {
+                // The staff screen of this desk in its own window (second monitor, kiosk, tablet). The same login and
+                // assignment apply; the direction in the address is only what the window asks to confirm.
+                window.open(`/staff/events/${encodeURIComponent(targetEventId)}?desk=${encodeURIComponent(selectedDesk.id)}&as=${selectedDesk.action === "OUT" ? "OUT" : "IN"}`, "_blank", "noopener");
+              }}>새 창으로 열기</ProductButton>
+            ) : null}
+            {fullscreenAvailable ? (
+              <ProductButton type="button" variant="ghost" className={prizeStyles.barButton} aria-pressed={fullscreen} onClick={() => void toggleFullscreen()}>{fullscreen ? "전체 화면 끝내기" : "전체 화면"}</ProductButton>
+            ) : null}
+          <ProductButton type="button" variant="ghost" className={prizeStyles.barButton} onClick={() => setSheet("more")}>받기 설정</ProductButton>
           {activeTask === "desk" && !isExitDesk && selectedDesk && selectedDesk.nametag !== false ? (
             <label className={prizeStyles.barToggle}>
               <input type="checkbox" checked={autoPrint} aria-describedby="nametag-auto-hint-bar" onChange={(event) => { setAutoPrint(event.target.checked); saveNameTagPreference({ auto: event.target.checked }); }} />
@@ -3578,20 +3600,8 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
         </ConsoleDialog>
       ) : null}
       {sheet === "more" && embedded ? (
-        <ConsoleDialog title="더 보기" presentation="drawer" stickyChrome onClose={() => setSheet(null)}>
+        <ConsoleDialog title="받기 설정" presentation="drawer" stickyChrome onClose={() => setSheet(null)}>
           <div className={prizeStyles.moreList}>
-            <ProductButton type="button" variant="ghost" disabled={writeLocked || submitting || deskHold} onClick={() => setSheet("code")}>코드 직접 입력</ProductButton>
-          {activeTask === "desk" && selectedDesk ? (
-            <DeskPoster eventName={activeScope.eventName} slug={embedded.slug} deskId={selectedDesk.id} deskName={selectedDesk.name || "입장"}
-              nametag={selectedDesk.nametag !== false} publicBase={embedded.publicBase}
-              trigger={(open) => <ProductButton type="button" variant="ghost" className={prizeStyles.barButton} onClick={open}>안내판 인쇄</ProductButton>} />
-          ) : null}
-            {rewardEnabled && isExitDesk && assignment ? (
-              <ProductButton type="button" variant="ghost" disabled={scanUnknown || receiptLock} onClick={() => setSheet("rewards")}>경품 조회</ProductButton>
-            ) : null}
-            {cameraMounted ? (
-              <ProductButton type="button" variant="ghost" disabled={submitting || scanControlsLocked} onClick={() => { setCameraOpen(false); setSheet(null); }}>카메라 끄기</ProductButton>
-            ) : null}
             {activeTask === "desk" && activeScope.desks.length > 1 ? (
               <label className={prizeStyles.sidePaper}>
                 <span>받는 곳</span>
@@ -3624,17 +3634,6 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
               <input type="checkbox" checked={autoNext} onChange={(event) => setAutoNext(event.target.checked)} />
               <span>결과 자동 넘김</span>
             </label>
-            {selectedDesk ? (
-              <ProductButton type="button" variant="ghost" onClick={() => {
-                // The staff screen of this desk in its own window (second monitor, kiosk, tablet). The same login and
-                // assignment apply; the direction in the address is only what the window asks to confirm.
-                window.open(`/staff/events/${encodeURIComponent(targetEventId)}?desk=${encodeURIComponent(selectedDesk.id)}&as=${selectedDesk.action === "OUT" ? "OUT" : "IN"}`, "_blank", "noopener");
-              }}>새 창으로 열기</ProductButton>
-            ) : null}
-            {fullscreenAvailable ? (
-              <ProductButton type="button" variant="ghost" aria-pressed={fullscreen} onClick={() => void toggleFullscreen()}>{fullscreen ? "전체 화면 끝내기" : "전체 화면"}</ProductButton>
-            ) : null}
-            <ProductLink variant="ghost" href={embedded.setupHref}>접수 설정</ProductLink>
           </div>
         </ConsoleDialog>
       ) : null}

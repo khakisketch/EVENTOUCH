@@ -122,9 +122,9 @@ let phase = 'setup';
       await messageStep(page, 3);
       await page.getByRole('checkbox', { name: /^실제 전송 없이 모의 기록/ }).check();
       await page.locator('#campaign-submit').click();
-      const confirmSimulation = page.getByRole('group', { name: '실행 확인', exact: true }).getByRole('button', { name: '모의 기록 남기기', exact: true });
+      const confirmSimulation = page.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]').getByRole('button', { name: '모의 기록 남기기', exact: true });
       await confirmSimulation.waitFor();
-      await page.getByRole('group', { name: '실행 확인', exact: true }).getByRole('checkbox').check(); // V3.3: the final button waits for the confirm checkbox
+      await page.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]').getByRole('checkbox').check(); // V3.3: the final button waits for the confirm checkbox
       const changed = ws.participants[0];
       await call('group.assign', { ids: [changed.id], group: '스피커' });
       await call('participant.status', { ids: [changed.id], status: 'PENDING' });
@@ -149,7 +149,7 @@ let phase = 'setup';
       const staleCommands = commands.length;
       await page.locator('#campaign-submit').click(); // step 2's 발송 검토 on the stale list returns to step 1 with the review-required warning
       await page.locator('#campaign-recipients-error').waitFor();
-      check('review cannot continue from the stale list', await page.getByRole('group', { name: '실행 확인', exact: true }).count() === 0 && commands.length === staleCommands && await page.getByRole('button', { name: '최신 수신자 불러오기', exact: true }).isEnabled());
+      check('review cannot continue from the stale list', await page.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]').count() === 0 && commands.length === staleCommands && await page.getByRole('button', { name: '최신 수신자 불러오기', exact: true }).isEnabled());
       await capture('07-recipient-conflict-390'); await assess('recipient conflict 390');
       const reviewBootstrap = `**/api/events/${f.eventId}/bootstrap?messageRecipientReview=1`;
       await page.route(reviewBootstrap, route => route.fulfill({ status: 503, contentType: 'application/json', body: '{}' }), { times: 1 });
@@ -159,7 +159,7 @@ let phase = 'setup';
       await messageStep(page, 2);
       await page.locator('#campaign-submit').click(); // a required recipient reload sends the operator back to step 1 and its reload button
       await page.waitForFunction(() => document.activeElement?.id === 'recipient-review-refresh');
-      check('a failed refresh keeps the review lock and no confirmation', await reloadRecipients.isEnabled() && await page.getByRole('group', { name: '실행 확인', exact: true }).count() === 0 && commands.length === failedRefreshCommands);
+      check('a failed refresh keeps the review lock and no confirmation', await reloadRecipients.isEnabled() && await page.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]').count() === 0 && commands.length === failedRefreshCommands);
       await messageStep(page, 2);
       check('a failed refresh keeps the draft', await page.locator('#campaign-body').inputValue() === '그룹 대상 합성 안내입니다.');
       await messageStep(page, 1);
@@ -212,7 +212,7 @@ let phase = 'setup';
       await page.locator('#campaign-submit').click();
       await page.locator('#campaign-template-error').waitFor();
       await page.waitForFunction(() => document.activeElement?.id?.startsWith('campaign-template-cards')); // Reopened 2026-11-26: the error lands on the first template card
-      check('unbound history cannot advance to send review', await page.getByRole('group', { name: '실행 확인', exact: true }).count() === 0 && commands.length === unboundCommands);
+      check('unbound history cannot advance to send review', await page.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]').count() === 0 && commands.length === unboundCommands);
       await page.locator('#campaign-template-cards label', { hasText: template.name }).locator('input').click({ force: true }); // opens the replacement confirm; the card is only checked once it is accepted
       await page.getByRole('button', { name: '템플릿 적용', exact: true }).click();
       check('explicit template replacement uses the current saved approved wording', await page.locator('#campaign-body').inputValue() === latestBody && await page.locator('#campaign-body').getAttribute('readonly') !== null);

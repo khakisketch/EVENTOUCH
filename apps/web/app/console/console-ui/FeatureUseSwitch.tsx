@@ -22,6 +22,7 @@ import { forgetOperatorReceipt, manageOperatorReceipt } from "../../../lib/opera
 import { useEventReceipts } from "../../../lib/use-event-receipts";
 import { CONSOLE_PAGES, MENU_USE_FEATURE, type ConsolePageId } from "../console-navigation";
 import ConsoleNotice from "./ConsoleNotice";
+import { useActionConfirm } from "./useActionConfirm";
 import { arrowMove, type SegOption } from "./Seg";
 import styles from "./feature-use-switch.module.css";
 
@@ -105,6 +106,7 @@ export default function FeatureUseSwitch({ eventId, pageId }: { eventId: string;
   }, [reload]);
   useEffect(() => (pending && load.kind === "ready" ? manageOperatorReceipt(pending.commandId) : undefined), [pending, load.kind]);
 
+  const confirmAction = useActionConfirm();
   if (!feature) return null;
   const on = load.kind === "ready" && load.features.includes(feature);
   const canWrite = load.kind === "ready" && canWriteEvent({ role: load.role, userId: load.userId, memberships: load.memberships, eventId }, "event.features");
@@ -182,7 +184,12 @@ export default function FeatureUseSwitch({ eventId, pageId }: { eventId: string;
     const use = choice === "on";
     if (use === on) return;
     const next = use ? [...load.features, feature] : load.features.filter((item) => item !== feature);
-    void send({ commandId: randomCommandId(), payload: { features: next, expectedFeatures: load.features }, use }, false);
+    const expected = load.features;
+    confirmAction.ask({
+      summary: use ? `「${label}」 메뉴를 켤까요? 참가자 행사 페이지에 메뉴와 기능이 생깁니다.` : `「${label}」 메뉴를 끌까요? 참가자 행사 페이지에서 메뉴가 사라집니다. 기존 기록은 지워지지 않습니다.`,
+      confirmLabel: use ? "사용함으로 바꾸기" : "사용안함으로 바꾸기",
+      run: () => { void send({ commandId: randomCommandId(), payload: { features: next, expectedFeatures: expected }, use }, false); },
+    });
   }
 
   async function checkReceipt() {
@@ -218,6 +225,7 @@ export default function FeatureUseSwitch({ eventId, pageId }: { eventId: string;
   const headingId = `feature-use-${pageId}`;
   return (
     <section className={styles.block} aria-labelledby={headingId} data-feature-use-switch={feature} data-state={load.kind === "ready" ? (on ? "on" : "off") : load.kind}>
+      {confirmAction.dialog}
       <div className={styles.head}>
         <div className={styles.copy}>
           <h2 id={headingId} className={styles.title}>사용설정</h2>

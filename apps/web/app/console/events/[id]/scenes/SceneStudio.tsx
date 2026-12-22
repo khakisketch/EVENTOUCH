@@ -10,6 +10,7 @@ import { SCENE_TEMPLATE_LABEL, SCENES_MAX, type SceneRecord } from "../../../../
 import SceneStage, { sceneImageUrls } from "../../../../screen/[slug]/scene-stage";
 import ConsoleEmptyState from "../../../console-ui/ConsoleEmptyState";
 import StatusPill from "../../../console-ui/StatusPill";
+import { useActionConfirm } from "../../../console-ui/useActionConfirm";
 import SceneDeck from "./SceneDeck";
 import type { RunOutcome } from "../live-board/use-run-command";
 import styles from "./scene-studio.module.css";
@@ -43,6 +44,7 @@ export default function SceneStudio({ eventId, eventSlug, scenes, onAirId, logoF
     pageUrl: origin ? `${origin}/event/${encodeURIComponent(eventSlug)}` : "",
   }), [fileBase, logoFileId, venueName, origin, eventSlug]);
 
+  const confirmAction = useActionConfirm();
   async function show(scene: SceneRecord) {
     if (busy || pressing.current || !canShow) return;
     pressing.current = true; setBusy(true); setError(null);
@@ -79,7 +81,7 @@ export default function SceneStudio({ eventId, eventSlug, scenes, onAirId, logoF
                 <span className={styles.cardTitle}>{i + 1}. {name}</span>
                 <span className={styles.cardActions}>
                   {air ? <StatusPill tone="ok" size="sm">지금 화면</StatusPill> : null}
-                  {canShow ? <ProductButton type="button" variant="ghost" aria-label={`${name} 화면에 띄우기`} disabled={busy || air} onClick={() => void show(scene)}>화면에 띄우기</ProductButton> : null}
+                  {canShow ? <ProductButton type="button" variant="ghost" aria-label={`${name} 화면에 띄우기`} disabled={busy || air} onClick={() => confirmAction.ask({ summary: `‘${name}’ 장면을 대형 화면에 띄울까요? 지금 나가던 화면이 바뀝니다.`, confirmLabel: "화면에 띄우기", run: () => { void show(scene); } })}>화면에 띄우기</ProductButton> : null}
                   {canEdit ? <ProductButton type="button" variant="ghost" aria-label={`${name} 고치기`} disabled={busy} onClick={() => setDeck({ startId: scene.id })}>고치기</ProductButton> : null}
                 </span>
               </li>
@@ -87,6 +89,7 @@ export default function SceneStudio({ eventId, eventSlug, scenes, onAirId, logoF
           })}
         </ul>
       )}
+      {confirmAction.dialog}
       {deck ? (
         <SceneDeck eventId={eventId} scenes={scenes} startId={deck.startId} context={context} onAirId={onAirId} canShow={canShow}
           send={send} onChanged={onChanged} onNotice={onNotice} onClose={() => setDeck(null)} />

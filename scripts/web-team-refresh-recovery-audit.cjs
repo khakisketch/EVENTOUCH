@@ -128,7 +128,7 @@ async function main() {
     const retry = panel.getByRole('button', { name: '같은 요청으로 다시 시도' }).first();
     assert.equal(await retry.isEnabled(), true, 'refresh must not disable original role retry');
     await retry.click();
-    await panel.getByRole('group', { name: '실행 확인' }).getByRole('button', { name: '같은 요청으로 다시 시도' }).click();
+    await panel.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]').getByRole('button', { name: '같은 요청으로 다시 시도' }).click();
     // Reopened 2026-11-24: 상태·역할 안내는 바뀐 값을 따옴표로 묶는다.
     await page.getByText(/조직 역할을 ‘조직 구성원’(?:으로|로) 바꿨습니다/).waitFor();
     assert.equal(attempts.length, 2);

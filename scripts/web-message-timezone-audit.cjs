@@ -185,7 +185,7 @@ async function main() {
     phase = 'unconfirmed retry survives invalid stored schedule';
     const recoveryRow = page.locator('#campaign-tz-recovery');
     await recoveryRow.getByRole('button', { name: '재시도', exact: true }).click();
-    await page.getByRole('group', { name: '실행 확인' }).getByRole('button', { name: '재시도하기', exact: true }).click();
+    await page.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]').getByRole('button', { name: '재시도하기', exact: true }).click();
     await recoveryRow.getByRole('button', { name: '같은 요청 다시 시도', exact: true }).waitFor();
     const changed = await read();
     const record = changed.messages.find(m => m.id === 'tz-recovery');
@@ -198,7 +198,7 @@ async function main() {
     await page.getByRole('button', { name: '상태 새로고침', exact: true }).click();
     await recoveryRow.getByText('예약 시각 확인 필요', { exact: true }).waitFor();
     await recoveryRow.getByRole('button', { name: '같은 요청 다시 시도', exact: true }).click();
-    await page.getByRole('group', { name: '실행 확인' }).getByRole('button', { name: '재시도하기', exact: true }).click();
+    await page.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]').getByRole('button', { name: '재시도하기', exact: true }).click();
     await page.getByText(/모의 실행 결과/).waitFor();
     assert.equal(retries.length, 2);
     assert.equal(retries[0].commandId, retries[1].commandId);

@@ -111,7 +111,7 @@ async function main() {
     assert.equal((await staleResponse).status(), 409, 'stale menu draft is not saved over the newer draft');
     await stale.getByRole('button', { name: '최신 초안 확인', exact: true }).click();
     await stale.getByRole('button', { name: '내 변경을 최신 초안에 적용', exact: true }).click();
-    const merge = stale.getByRole('group', { name: '실행 확인', exact: true });
+    const merge = stale.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]');
     assert.match(await merge.innerText(), /둘 다 바꾼 항목.*홈 메뉴/s);
     await merge.getByRole('button', { name: '내 변경 유지하기', exact: true }).click();
     assert.equal(await stale.getByRole('checkbox', { name: new RegExp('^스탬프 투어') }).isChecked(), false, 'local menu edits survive conflict review');

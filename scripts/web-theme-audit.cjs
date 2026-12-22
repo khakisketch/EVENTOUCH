@@ -245,7 +245,7 @@ async function main() {
     await openStudioPanel(editor, 'banner');
     await editor.getByRole('button', { name: '배너 이미지 제거', exact: true }).click();
     assert.equal((await readWorkspace()).pageExperience.draft.keyvisual.fileId, fileId, 'opening removal review must preserve the saved image');
-    await editor.getByRole('group', { name: '실행 확인', exact: true })
+    await editor.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]')
       .getByRole('button', { name: '연결 해제하기', exact: true }).click();
     await editor.getByRole('button', { name: '기본 이미지 사용 중', exact: true }).waitFor();
     await choose(editor, '글 위치', '가운데');
@@ -300,7 +300,7 @@ async function main() {
     await stale.getByRole('button', { name: '최신 초안 확인', exact: true }).click();
     await stale.getByRole('button', { name: /최신 초안.*불러오기/ }).click();
     assert.equal(await stale.locator('#home-hero-title').inputValue(), '이전 창에서 편집 중인 문구', 'opening replacement review keeps unsaved input');
-    await stale.getByRole('group', { name: '실행 확인', exact: true })
+    await stale.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]')
       .getByRole('button', { name: '최신 초안으로 바꾸기', exact: true }).click();
     await stale.getByRole('heading', { name: '다른 창에서 저장한 최신 초안', exact: true }).waitFor();
     assert.equal(await stale.locator('#home-hero-title').inputValue(), '다른 창에서 저장한 최신 초안');

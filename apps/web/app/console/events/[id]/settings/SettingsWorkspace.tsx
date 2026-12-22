@@ -12,6 +12,7 @@ import { loginHrefForLocation } from "../../../../auth-redirect";
 import { useConsoleDraftGuard } from "../../../console-draft-guard";
 import ConsoleFeedback from "../../../console-ui/ConsoleFeedback";
 import ConsoleConfirm from "../../../console-ui/ConsoleConfirm";
+import { useActionConfirm } from "../../../console-ui/useActionConfirm";
 import EventDeleteZone from "./EventDeleteZone";
 import ConsoleFormActions from "../../../console-ui/ConsoleFormActions";
 import ConsolePage from "../../../console-ui/ConsolePage";
@@ -251,6 +252,7 @@ function buildEventMeta(clientName: string, basics: Basics, venueName: string): 
 
 export default function SettingsWorkspace({ eventId }: { eventId: string }) {
   const router = useRouter();
+  const confirmAction = useActionConfirm();
   const closeLandingRef = useRef<string | null>(null);
   // 선형 마감 "다음" 인계로 예약된 제목 포커스. 렌더 뒤 효과에서 소비한다.
   const pendingHeadingFocusRef = useRef<SettingsAnchorId | null>(null);
@@ -1326,7 +1328,7 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
                       disabled={settingsLocked || Boolean(featuresConflict) || archived || featuresDirty}
                       title={archived ? archivedReason : featuresDirty ? "운영 기능에 저장하지 않은 변경이 있습니다" : undefined}
                       aria-describedby={featuresDirty ? "settings-venue-off-dirty" : undefined}
-                      onClick={() => void runCommand("event.features", { features: [...state.features, "venue"], expectedFeatures: state.features }, "장소 안내를 켰습니다. 이제 장소를 입력할 수 있습니다.", "features")}
+                      onClick={() => confirmAction.ask({ summary: "장소 안내를 켤까요? 참가자 행사 페이지에 장소 메뉴가 생깁니다.", confirmLabel: "장소 안내 켜기", run: () => { void runCommand("event.features", { features: [...state.features, "venue"], expectedFeatures: state.features }, "장소 안내를 켰습니다. 이제 장소를 입력할 수 있습니다.", "features"); } })}
                     >
                       {busy ? "처리 중…" : "장소 안내 켜기"}
                     </ProductButton>
@@ -1563,6 +1565,7 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
       <h2 id={SETTINGS_TAB_IDS.features} className="sr-only">운영 기능</h2>
       <details
         className={styles.workFold}
+        open
         data-work-fold=""
         aria-label={ended ? "운영 기능 설정" : undefined}
         ref={workFoldRef}

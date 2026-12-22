@@ -126,7 +126,7 @@ async function scenario(kind, out, choice = 'latest') {
     }
     if (choice === 'keep') {
       await conflict.getByRole('button', { name: '현재 화면 내용 적용', exact: true }).click();
-      const review = page.getByRole('group', { name: '실행 확인' });
+      const review = page.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]');
       assert.match(await review.innerText(), /행사 소개.*합성 두 번째 최신 안내.*합성 첫 번째 안내/s);
       assert.match(await review.innerText(), /강조색.*#118855.*#E76D26/s);
       assert.match(await review.innerText(), /배너 제목.*합성 최신 배너 제목.*기본값/s);
@@ -160,7 +160,7 @@ async function scenario(kind, out, choice = 'latest') {
       return;
     }
     await conflict.getByRole('button', { name: '최신 초안 불러오기' }).click();
-    await page.getByRole('group', { name: '실행 확인' }).getByRole('button', { name: '최신 초안으로 바꾸기' }).click();
+    await page.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]').getByRole('button', { name: '최신 초안으로 바꾸기' }).click();
     await page.waitForFunction(() => document.querySelector('#home-intro')?.value === '합성 두 번째 최신 안내');
     assert.equal(await page.getByRole('region', { name: '요청 후 페이지가 변경되었습니다' }).count(), 0);
     assert.deepEqual(errors, []);

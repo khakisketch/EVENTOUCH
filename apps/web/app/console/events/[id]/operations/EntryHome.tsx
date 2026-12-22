@@ -347,7 +347,8 @@ export default function EntryHome({ eventId, publicBase = null }: { eventId: str
         {confirming ? (
           <ConsoleConfirm summary="행사를 시작할까요? 시작하면 준비 단계로 되돌릴 수 없습니다." confirmLabel="행사 시작" busy={busy}
             onCancel={() => setConfirming(false)} onConfirm={() => { setConfirming(false); void start(); }} />
-        ) : over ? (
+        ) : null}
+        {over ? (
           <ProductLink variant="primary" href={`${base}/reports`}>결과 보고서 보기</ProductLink>
         ) : paused ? (
           <ProductButton type="button" variant="primary" className={styles.cta} disabled={entryLocked || !snapshot.canPrepare} onClick={() => void attempt("prepare", prepareDesk)}>다시 받기</ProductButton>

@@ -359,7 +359,7 @@ async function main() {
       // '접수 중' 대신 '접수 대기'(행사 단계를 운영 준비로 바꾸면 열림)로 말한다. 접수 플래그(registrationOpen)는 아래에서 그대로 확인한다.
       await act(() => page.getByRole('button', { name: '양식 게시', exact: true }).click());
       // 양식 게시는 확인 줄(실행 확인)을 거쳐 보낸다.
-      await act(() => page.getByRole('group', { name: '실행 확인', exact: true }).getByRole('button', { name: '양식 게시', exact: true }).click());
+      await act(() => page.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]').getByRole('button', { name: '양식 게시', exact: true }).click());
       await page.getByText('양식을 게시했습니다.', { exact: false }).first().waitFor({ timeout: 15000 });
       const workspace = (await readBootstrap(helpers, harness.baseUrl, ownerCookie)).workspaces[createdEventId];
       assert.equal(workspace.registrationOpen, true);
@@ -381,7 +381,7 @@ async function main() {
       await go(`/console/events/${createdEventId}/participants/registration`, '#registration-band-title');
       await act(() => page.getByRole('button', { name: '접수 닫기', exact: true }).click());
       // The confirmation is an inline "실행 확인" group, not a dialog.
-      await act(() => page.getByRole('group', { name: '실행 확인', exact: true }).getByRole('button', { name: '접수 닫기', exact: true }).click());
+      await act(() => page.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]').getByRole('button', { name: '접수 닫기', exact: true }).click());
       await page.locator('section[aria-labelledby="registration-band-title"]').getByText('접수 닫힘', { exact: false }).first().waitFor({ timeout: 15000 });
       const workspace = (await readBootstrap(helpers, harness.baseUrl, ownerCookie)).workspaces[createdEventId];
       assert.equal(workspace.registrationOpen, false);
@@ -506,9 +506,9 @@ async function main() {
       const row = page.locator('ul[aria-label^="경품 목록"] li').filter({ hasText: REWARD_NAME }).first();
       await row.getByRole('button', { name: '수령 처리', exact: true }).waitFor({ timeout: 10000 });
       await act(() => row.getByRole('button', { name: '수령 처리', exact: true }).click());
-      await row.getByRole('group', { name: '실행 확인' }).waitFor({ timeout: 10000 });
+      await row.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]').waitFor({ timeout: 10000 });
       const submitted = commandsResponse();
-      await act(() => row.getByRole('group', { name: '실행 확인' }).getByRole('button', { name: '처리하기', exact: true }).click());
+      await act(() => row.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]').getByRole('button', { name: '처리하기', exact: true }).click());
       await submitted;
       await page.getByText('경품 처리를 확인하고 최신 목록을 불러왔습니다.', { exact: true }).first().waitFor({ timeout: 15000 });
       // Reopened 2026-11-20: 경품 지급 화면은 지급 대기를 먼저 두고 완료·취소를 접힌 묶음(details)으로 옮긴다. 처리한 경품은 그 묶음으로 이동하므로

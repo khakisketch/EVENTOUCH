@@ -38,8 +38,7 @@
   .foot { flex-direction: column; align-items: stretch; }
 }
 .transition { display: grid; gap: var(--s2); justify-items: end; }
-.confirm { display: grid; gap: var(--s2); padding: var(--s3); border-radius: var(--radius-card); background: var(--warning-soft); }
-.confirm p, .note { margin: 0; font-size: var(--text-sm); }
+.note { margin: 0; font-size: var(--text-sm); }
 .recovery { display: grid; gap: var(--s2); padding: var(--s3); border-radius: var(--radius-card); background: var(--warning-soft); font-size: var(--text-sm); }
 .recovery p { margin: 0; }
 .recoveryActions { display: flex; flex-wrap: wrap; gap: var(--s2); }

@@ -43,6 +43,8 @@ function load(full) {
 const { window } = parseHTML('<!doctype html><html><body></body></html>');
 Object.assign(globalThis, { window, document: window.document, HTMLElement: window.HTMLElement, Node: window.Node, IS_REACT_ACT_ENVIRONMENT: true });
 window.requestAnimationFrame = (callback) => setTimeout(callback, 0);
+window.HTMLElement.prototype.getClientRects = () => [{}];
+window.matchMedia = () => ({ matches: true, addEventListener() {}, removeEventListener() {} });
 const { createRoot } = webRequire('react-dom/client');
 const Panel = load(path.join(__dirname, '../apps/web/app/console/events/[id]/programs/ScreenManagementPanel.tsx')).default;
 

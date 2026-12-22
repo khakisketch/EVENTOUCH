@@ -124,7 +124,7 @@ test("12호: 양식 게시 on the 신청 항목 screen is the one orange only wh
   assert.match(work, /const showPublish = formPublishOffered\(\{ stage: state\.stage, registrationOpen: state\.registrationOpen, sync, consentDirty \}\) && !draft && !state\.archived && state\.canPublish;/u, "hidden with no unpublished change (or unreadable published copy), while editing, and without the right");
   assert.match(work, /variant=\{showPublish \? "ghost" : "primary"\} icon=\{<PlusIcon \/>\}/u, "adding steps back so the screen keeps one orange");
   assert.match(work, /variant="primary" disabled=\{writeLocked \|\| publishInfo\.disabled\} title=\{publishInfo\.reason \?\? undefined\} onClick=\{\(\) => setPublishAsk\(true\)\}/u);
-  assert.match(work, /\{showPublish \? \(publishAsk \? <ConsoleConfirm/u, "the confirm replaces the button, so there is never a second orange");
+  assert.match(work, /\{showPublish && publishAsk \? <ConsoleConfirm/u, "the confirm is a popup over the screen; the button stays");
   // The same command and the same reviewed versions as 참가 접수; the consent text is sent only when it was edited here.
   assert.match(work, /command: "form\.publish", commandId: commandId\(\), payload: \{\s*\.\.\.\(consent\.trim\(\) && consentDirty \? \{ consentText: consent \} : \{\}\),\s*expectedFormVersion: state\.formVersion, expectedConsentVersion: base\.version, expectedConsentText: base\.text \}/u);
   assert.match(work, /빈 동의 안내는 저장되지 않습니다/u, "an emptied notice is refused: the server would keep the old text");

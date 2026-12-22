@@ -58,7 +58,7 @@ function label(command: string): string {
     "member.assign": "행사 권한 저장", "org.permissions.save": "팀 권한 저장", "invitation.create": "구성원 초대", "account.password-reset": "비밀번호 재설정",
     "message.create": "발송 요청", "message.create-reviewed": "발송 요청", "message.create-charset-reviewed": "발송 요청", "message.record-provider-check": "공급사 확인 기록", "message.retry": "발송 재시도", "message.retry-charset-reviewed": "발송 재시도", "message.cancel": "발송 취소", "message.sync": "발송 결과 조회", "template.save": "메시지 템플릿 저장", "template.archive": "메시지 템플릿 보관·복원",
     "check.scan": "출입 처리", "check.correct": "출입 정정", "check.reviewed-exit": "확인 후 퇴장 기록", "check.reconcile": "출입 상태 복구", "booth.visit": "부스 방문 처리",
-    "desk.save": "데스크 저장", "desk.set-open": "데스크 가동 변경", "desk.delete": "데스크 삭제", "desk.duplicate": "데스크 복제", "booth.save": "부스 저장", "booth.mode": "부스 인증 방식 변경", "booth.mode-reviewed": "부스 인증 방식 변경",
+    "desk.save": "데스크 저장", "desk.set-open": "데스크 가동 변경", "desk.delete": "데스크 삭제", "desk.duplicate": "데스크 복제", "booth.delete": "부스 삭제", "booth.save": "부스 저장", "booth.mode": "부스 인증 방식 변경", "booth.mode-reviewed": "부스 인증 방식 변경",
     "booth.map.save": "부스 지도 저장", "booth.map.publish": "부스 지도 게시", "booth.map.unpublish": "부스 지도 게시 중단",
     "staff.assign": "스태프 배정", "staff.unassign": "스태프 배정 해제", "display.set": "전광판 출력 변경",
     "screen.create": "독립 스크린 추가", "screen.update": "독립 스크린 이름 변경", "screen.delete": "독립 스크린 삭제", "screen.reissue": "독립 스크린 주소 재발급", "screen.revoke": "독립 스크린 접근 해제", "screen.content.set": "독립 스크린 화면 변경", "screen.publicFields": "독립 스크린 공개 정보 변경",

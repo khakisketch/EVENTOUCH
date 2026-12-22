@@ -145,7 +145,7 @@ async function main() {
     await formLink.click();
     await page.waitForURL(/\/form$/);
     await page.getByRole('button', { name: /^(양식 게시|양식 게시·접수 열기|양식 다시 게시|변경 게시)$/ }).click();
-    const askPublish = page.getByRole('group', { name: '실행 확인', exact: true });
+    const askPublish = page.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]');
     await askPublish.waitFor({ timeout: 5000 });
     await askPublish.getByRole('button', { name: /^(양식 게시|양식 게시·접수 열기|양식 다시 게시|변경 게시)$/ }).click();
     await page.getByText('양식을 게시했습니다.', { exact: false }).first().waitFor();

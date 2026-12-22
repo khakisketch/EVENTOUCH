@@ -144,7 +144,7 @@ async function main() {
     await page.getByRole('checkbox', { name: /승인 참가자 전체/ }).check();
     const assign = page.getByRole('button', { name: /명 번호 일괄 배정/ });
     await assign.click();
-    await page.getByRole('group', { name: '실행 확인' }).getByRole('button', { name: '번호 배정', exact: true }).click();
+    await page.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]').getByRole('button', { name: '번호 배정', exact: true }).click();
     await panel.waitFor();
     const assigned = (await workspace()).luckyNumbers;
     assert.ok(assigned.length > 0 && new Set(assigned.map((entry) => entry.number)).size === assigned.length);

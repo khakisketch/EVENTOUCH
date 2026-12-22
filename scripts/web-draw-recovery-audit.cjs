@@ -77,7 +77,7 @@ async function main() {
     const execute = async () => {
       slot = page.locator(`#draw-program-${program.id}`);
       await slot.getByRole('button', { name: '1명 추첨 실행', exact: true }).click();
-      await page.getByRole('group', { name: '실행 확인', exact: true }).getByRole('button', { name: '추첨 실행', exact: true }).click();
+      await page.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]').getByRole('button', { name: '추첨 실행', exact: true }).click();
     };
     stage = 'malformed success';
     await execute();
@@ -144,7 +144,7 @@ async function main() {
     await page.reload({ waitUntil: 'networkidle' });
     const concurrentSlot = page.locator(`#draw-program-${concurrent.id}`);
     const stageAction = concurrentSlot.getByRole('button', { name: '무대 터치 실행', exact: true });
-    const review = page.getByRole('group', { name: '실행 확인', exact: true });
+    const review = page.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]');
     const confirmStage = review.getByRole('button', { name: '추첨하고 전광판에 표시', exact: true });
     await stageAction.click();
     assert.match(await review.innerText(), /현재 0명 당첨 · 3명 남음/);

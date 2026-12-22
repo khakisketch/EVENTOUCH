@@ -113,7 +113,7 @@ async function main() {
     await page.getByRole('button', { name: '최신 안내도 불러오기' }).waitFor();
     assert.equal(await page.getByLabel('안내도 설명').inputValue(), '내가 작성한 동선');
     await page.getByRole('button', { name: '최신 안내도 불러오기' }).click();
-    await page.getByRole('group', { name: '실행 확인' }).getByRole('button', { name: '최신 안내도 불러오기' }).click();
+    await page.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]').getByRole('button', { name: '최신 안내도 불러오기' }).click();
     await page.waitForFunction(expected => document.querySelector('#content-venue-map-alt')?.value === expected, finalAlt);
     assert.equal(await page.locator('#content-venue-name').inputValue(), '보존할 장소 문구');
     await page.getByRole('button', { name: '초안 저장', exact: true }).click();

@@ -194,7 +194,7 @@ async function main() {
         check(`${width} no form publish button on 참가 접수`, await page.getByRole('button', { name: /^(양식 게시|양식 게시·접수 열기|양식 다시 게시|변경 게시)$/ }).count() === 0);
         await act(() => page.getByRole('button', { name: '접수 열기', exact: true }).click());
         // Opening a closed intake asks first.
-        await act(() => page.getByRole('group', { name: '실행 확인', exact: true }).getByRole('button', { name: '접수 열기', exact: true }).click());
+        await act(() => page.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]').getByRole('button', { name: '접수 열기', exact: true }).click());
         await page.getByText('양식을 게시하고 접수를 열었습니다.', { exact: false }).first().waitFor();
         const afterPublish = (await bootstrap()).workspaces[id];
         check(`${width} opening intake publishes the form and advances the public form version`, afterPublish.publishedVersion > beforePublish.publishedVersion && afterPublish.publishedVersion === afterPublish.formVersion);
@@ -266,7 +266,7 @@ async function main() {
         await page.locator('#registration-band-title').waitFor();
         // The intake is open here and 참가 접수 only publishes by opening: close it, then reopen with the lost response.
         await page.getByRole('button', { name: '접수 닫기', exact: true }).click();
-        await page.getByRole('group', { name: '실행 확인', exact: true }).getByRole('button', { name: '접수 닫기', exact: true }).click();
+        await page.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]').getByRole('button', { name: '접수 닫기', exact: true }).click();
         await page.getByText('접수를 닫았습니다.', { exact: false }).first().waitFor();
         const previousPublished = Number((await bootstrap()).workspaces[id].publishedVersion) || 0;
         const attempts = [];
@@ -280,7 +280,7 @@ async function main() {
           return route.fulfill({ response });
         });
         await page.getByRole('button', { name: '접수 열기', exact: true }).click();
-        await page.getByRole('group', { name: '실행 확인', exact: true }).getByRole('button', { name: '접수 열기', exact: true }).click();
+        await page.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]').getByRole('button', { name: '접수 열기', exact: true }).click();
         const settingsRecovery = page.getByRole('region', { name: '참가 접수 처리 확인 필요' });
         await settingsRecovery.getByText(/처리 결과를 확인하지 못했습니다/).waitFor();
         // 정원 입력은 접수 설정 변경 서랍 안에 산다: 서랍을 열어 잠금을 확인하고 닫는다.

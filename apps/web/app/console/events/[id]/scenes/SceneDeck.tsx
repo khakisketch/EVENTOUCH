@@ -12,6 +12,7 @@ import { START_FRAMES, START_FRAME_HINTS, START_FRAME_LABELS, blankScene, startF
 import { SCENE_DEFAULT_BACKGROUND, SCENE_TEMPLATE_LABEL, SCENES_MAX, type SceneRecord } from "../../../../../lib/screen-scenes";
 import SceneStage, { sceneImageUrls, type SceneLiveContext } from "../../../../screen/[slug]/scene-stage";
 import ConsoleConfirm from "../../../console-ui/ConsoleConfirm";
+import { useActionConfirm } from "../../../console-ui/useActionConfirm";
 import ConsoleDialog from "../../../console-ui/ConsoleDialog";
 import StatusPill from "../../../console-ui/StatusPill";
 import SceneSlideEditor, { type SceneDraft } from "./SceneSlideEditor";
@@ -106,6 +107,7 @@ export default function SceneDeck({ eventId, scenes, startId, context, onAirId, 
     });
   }
 
+  const confirmAction = useActionConfirm();
   async function show(scene: SceneRecord) {
     await run(async () => {
       const outcome = await send("display.set", { type: "scene", sceneId: scene.id });
@@ -191,7 +193,7 @@ export default function SceneDeck({ eventId, scenes, startId, context, onAirId, 
             <ProductButton type="button" variant="ghost" disabled={busy || dirty || !current} title={dirty ? "저장한 뒤에 열 수 있습니다" : "저장한 장면을 목록 순서대로 ←/→ 로 넘깁니다"}
               onClick={() => current && void present(current)}>화면으로 열기</ProductButton>
             <ProductButton type="button" variant="ghost" disabled={busy || dirty || !current || onAirId === current.id} title={dirty ? "저장한 뒤에 띄울 수 있습니다" : undefined}
-              onClick={() => current && void show(current)}>{current && onAirId === current.id ? "지금 화면에 나가는 중" : "대형 화면에 띄우기"}</ProductButton>
+              onClick={() => current && confirmAction.ask({ summary: `‘${nameOf(current)}’ 장면을 대형 화면에 띄울까요? 지금 나가던 화면이 바뀝니다.`, confirmLabel: "대형 화면에 띄우기", run: () => { void show(current); } })}>{current && onAirId === current.id ? "지금 화면에 나가는 중" : "대형 화면에 띄우기"}</ProductButton>
           </>
         ) : null}
         <ProductButton type="button" variant="primary" busy={busy} disabled={busy || !draft || Boolean(saveHint) || !dirty} onClick={() => void save()}>저장</ProductButton>
@@ -289,6 +291,7 @@ export default function SceneDeck({ eventId, scenes, startId, context, onAirId, 
           </ul>
         </ConsoleDialog>
       ) : null}
+      {confirmAction.dialog}
       {deleting ? (
         <ConsoleConfirm summary={`‘${nameOf(deleting)}’ 장면을 삭제할까요? 대형 화면에 나가고 있으면 기본 안내로 돌아가고, 오늘 순서에서도 빠집니다.`}
           confirmLabel="삭제" tone="danger" presentation="dialog" dialogTitle="장면 삭제" busy={busy}

@@ -31,6 +31,7 @@ import ConsoleRefreshButton from "../../../console-ui/ConsoleRefreshButton";
 import NameTagPrint, { type NameTagIdentity } from "../../../../ui/NameTagPrint";
 import ConsoleStatePanel, { type ConsoleStateReason } from "../../../console-ui/ConsoleStatePanel";
 import ConsoleConfirm from "../../../console-ui/ConsoleConfirm";
+import { useActionConfirm } from "../../../console-ui/useActionConfirm";
 import ConsoleChoiceGroup from "../../../console-ui/ConsoleChoiceGroup";
 import uiStyles from "../../../console-ui/console-ui.module.css";
 import { CheckIcon, ChevronRightIcon, CopyIcon, DownloadIcon, FilterIcon, MessageIcon, MoreIcon, PlusIcon, RefreshIcon, SearchIcon, UploadIcon, UsersIcon, XIcon } from "../../../console-ui/ConsoleIcons";
@@ -51,7 +52,6 @@ import PersonErase from "./PersonErase";
 import ReviewedExit from "./ReviewedExit";
 import { EntryNoticeButton, EntryOutcome, EntrySheetBlock, entryState, formatEntryTime, readEntryDesks, readEntryRecords, readRememberedDesk, useOnsiteEntry, type EntryContext, type EntryDesk, type EntryRecords } from "./OnsiteEntry";
 import CancellationConflictReview from "./CancellationConflictReview";
-import SheetMoreMenu, { type SheetMenuItem } from "./SheetMoreMenu";
 import { sheetPrimaryAction, sheetPrimaryReason } from "../../../../../lib/participant-sheet-action";
 import { participantSheetWrites } from "../../../../../lib/participant-sheet-view";
 import CountTabs from "../../../console-ui/CountTabs";
@@ -199,13 +199,12 @@ async function readRosterNameTagIdentity(eventId: string, participantId: string,
 function RosterNameTag({ eventId, person, eventName }: { eventId: string; person: Person; eventName: string }) {
   const [open, setOpen] = useState(false);
   const [identityChanged, setIdentityChanged] = useState(false);
-  return <details className={styles.nametagDisclosure} onToggle={(event) => {
-    const next = event.currentTarget.open;
-    setOpen(next);
-    if (!next) setIdentityChanged(false);
-  }}>
-    <summary data-disclosure-indicator="">명찰 인쇄</summary>
-    {open ? <>
+  return <>
+    <div className={styles.nametagRow}>
+      <ProductButton type="button" className="button button-secondary" onClick={() => { setIdentityChanged(false); setOpen(true); }}>명찰 인쇄</ProductButton>
+    </div>
+    {open ? <ConsoleDialog title={`${person.name}님 명찰 인쇄`} onClose={() => setOpen(false)}
+      footer={<ProductButton type="button" className="button button-secondary" onClick={() => setOpen(false)}>닫기</ProductButton>}>
       {identityChanged ? <p role="status">상세 창을 연 뒤 이름, 소속 또는 행사명이 변경됐습니다. 아래 최신 정보를 확인해 주세요.</p> : null}
       <NameTagPrint identity={{ name: person.name, company: person.company, eventName }} resolveIdentity={async (signal) => {
         try {
@@ -217,8 +216,8 @@ function RosterNameTag({ eventId, person, eventName }: { eventId: string; person
           throw error;
         }
       }} />
-    </> : null}
-  </details>;
+    </ConsoleDialog> : null}
+  </>;
 }
 
 function consentTime(value: string): string {
@@ -511,6 +510,7 @@ export default function ParticipantList({ eventId, register = false }: { eventId
   const [importOpen, setImportOpen] = useState(false);
   const closeHref = useEventCloseHandoff(eventId);
   const router = useRouter();
+  const confirmAction = useActionConfirm();
   const activeEventRef = useRef(eventId);
   activeEventRef.current = eventId;
   const [state, setState] = useState<ListState>({ kind: "loading" });
@@ -525,7 +525,6 @@ export default function ParticipantList({ eventId, register = false }: { eventId
   const [exporting, setExporting] = useState(false);
   const [rosterUnavailable, setRosterUnavailable] = useState(false);
   const rosterUnavailableRef = useRef(false);
-  const rosterUtilitiesRef = useRef<HTMLDetailsElement | null>(null);
   const rosterGenerationRef = useRef(0);
   const rosterReadIdRef = useRef(0);
   const exportGateRef = useRef(false);
@@ -652,7 +651,6 @@ export default function ParticipantList({ eventId, register = false }: { eventId
   // Row details open on demand on every viewport; the one-tap approval
   // stays directly visible on PENDING rows.
   const [toolsOpenId, setToolsOpenId] = useState<string | null>(null);
-  const [manageOpenIds, setManageOpenIds] = useState<Record<string, boolean>>({});
   // 추가 관리의 안쪽 대화상자(재발급·삭제·출입 확인·더 보기 항목)를 연 버튼. 대화상자가 닫히고 시트가 돌아오면 그 버튼으로 초점을 돌린다.
   const sheetReturnRef = useRef<string | null>(null);
   const [editTargetId, setEditTargetId] = useState<string | null>(null);
@@ -1294,18 +1292,6 @@ export default function ParticipantList({ eventId, register = false }: { eventId
     await load(true);
   }
 
-  // A popover left open during a failed refresh can cover the recovery
-  // action below it. Close it when the failure becomes known, restoring
-  // focus only if it was inside the popover.
-  useEffect(() => {
-    if (state.kind !== "ready" || refreshing || (!state.exportIssue && !rosterUnavailable)) return;
-    const menu = rosterUtilitiesRef.current;
-    if (!menu?.open) return;
-    const restoreFocus = menu.contains(document.activeElement);
-    menu.open = false;
-    if (restoreFocus) menu.querySelector("summary")?.focus();
-  }, [state, refreshing, rosterUnavailable]);
-
   async function approveSelected(retry = false, sourceStatus: "PENDING" | "WAITLIST" = "PENDING") {
     if (bulkBusyRef.current || writeBusyRef.current) return;
     if (unconfirmedStatus) { setFailure("이전 참가자 상태 변경을 먼저 서버에서 확인하세요."); return; }
@@ -1569,15 +1555,18 @@ export default function ParticipantList({ eventId, register = false }: { eventId
       .catch(copyFailed);
   }
 
-  async function changeStatus(person: Person, status: string) {
+  function changeStatus(person: Person, status: string) {
     if (writeBusyRef.current || savingId || status === person.status) return;
-    // Cancellation voids the ticket: confirm it like the stage transitions
-    // do. Approval stays one tap, and the row shows who is being approved.
+    // Every status change asks first (owner 2026-12-22); cancellation keeps its own text because it voids the ticket.
     if (status === "CANCELLED") {
       setCancelConfirm({ id: person.id, name: person.name });
       return;
     }
-    await applyStatus(person, status);
+    confirmAction.ask({
+      summary: `${person.name}님을 ‘${statusLabel(status)}’ 상태로 바꿀까요?`,
+      confirmLabel: status === "APPROVED" ? (person.status === "WAITLIST" ? "참가 확정" : "참가 승인") : "상태 바꾸기",
+      run: () => { void applyStatus(person, status); },
+    });
   }
 
   async function applyStatus(person: Person, status: string) {
@@ -2186,7 +2175,7 @@ export default function ParticipantList({ eventId, register = false }: { eventId
     return <ProductButton type="button" className="button button-secondary" aria-label={`${person.name} 입장 처리`}
       disabled={receiptRefreshLock || unconfirmedEntry || entry.busy || entry.blocked || Boolean(entry.pending) || !desk}
       onClick={(event) => {
-        if (deskChosen) { entry.begin({ id: person.id, name: person.name }, desk); return; }
+        if (deskChosen) { confirmAction.ask({ summary: `${person.name}님을 ${desk?.name ?? "입장 데스크"}에서 입장 처리할까요?`, confirmLabel: "입장 처리", run: () => entry.begin({ id: person.id, name: person.name }, desk) }); return; }
         inspectorReturnFocusRef.current = event.currentTarget; setToolsOpenId(person.id);
       }}>
       입장 처리
@@ -2238,15 +2227,12 @@ export default function ParticipantList({ eventId, register = false }: { eventId
   }) : null;
   const ticketCell = selectedPerson ? ticketCellValue(selectedPerson) : { text: "", warn: false, sub: "" };
   const ticketNoteShown = Boolean(selectedPerson && !selectedPerson.erased && selectedPerson.ticketReview !== "valid" && (selectedPerson.ticketReview !== "cancelled" || selectedPerson.status.toUpperCase() !== "CANCELLED"));
-  // 추가 관리는 기본으로 접혀 있고, 거기서 처리할 일이 있을 때(취소 기록 충돌, 출입 확인, 티켓 재발급 안내, 취소 확인 중)만 처음부터 펼친다.
-  // 운영자가 직접 펼친 것은 참가자별로 기억한다(안쪽 대화상자가 닫히면 시트가 다시 그려지기 때문).
-  const manageAttention = Boolean(selectedPerson && sheetView && (sheetView.showCancellationConflict || sheetView.showReconcileRow || (ticketNoteShown && sheetView.showReissue) || cancelConfirm?.id === selectedPerson.id));
   const sheetReturnKey = sheetReturnRef.current;
   const personRewardList = selectedPerson ? (state.personRewards?.[selectedPerson.id] ?? []).filter((reward) => reward.status !== "CANCELLED") : [];
   // 최근 입장 기록의 시각·데스크는 출입 칸에만 한 번 적는다.
   const recentEntry = selectedPerson ? entryContext.records?.[selectedPerson.id] ?? null : null;
-  // 드물게 쓰는 작업은 「더 보기」에 접는다. 활성 조건과 잠금은 예전 버튼과 같다.
-  const moreItems: SheetMenuItem[] = !selectedPerson || !sheetView ? [] : [
+  // 드물게 쓰는 작업도 버튼으로 보인다(owner 2026-12-22: 메뉴에 숨기지 않는다).
+  const moreItems: Array<{ key: string; label: string; disabled?: boolean; onSelect: () => void }> = !selectedPerson || !sheetView ? [] : [
     ...(sheetView.showReviewedExit ? [{ key: "reviewed-exit", label: "확인 후 퇴장 기록", disabled: unconfirmedExit || unconfirmedReconciliation || receiptRefreshLock,
       onSelect: () => { sheetReturnRef.current = "more"; setReviewedExitTarget(selectedPerson.id); } }] : []),
     ...(sheetView.showCancellationConflict
@@ -2451,9 +2437,6 @@ export default function ParticipantList({ eventId, register = false }: { eventId
               <span className={styles.refreshSlot}>
                 <ConsoleRefreshButton label="새로고침" hint={fetchedAt ? `마지막 조회 ${formatClock(fetchedAt)}` : undefined} busy={refreshing} onRefresh={refreshQuietly} />
               </span>
-              <details className={styles.rosterUtilities} ref={rosterUtilitiesRef}>
-                <summary aria-label="새로고침·내보내기·가져오기"><span className={styles.summaryDesktop}><DownloadIcon /><span className={styles.longAction}>내보내기</span><span className={styles.shortAction} aria-hidden="true">내보내기</span></span><span className={styles.summaryMore} aria-hidden="true"><MoreIcon /></span></summary>
-                <div className={styles.utilityMenu}>
               <ProductButton type="button" variant="ghost" aria-label={`엑셀 내보내기 · 검색·필터 결과 ${visiblePeople.length}명`} aria-describedby={state.exportIssue ? "roster-export-unavailable" : undefined} title={`검색·필터 결과 ${visiblePeople.length}명을 현재 정렬 순서로 내보냅니다.`} disabled={exporting || rosterUnavailable || Boolean(state.exportIssue)} onClick={() => void exportXlsx()} icon={<DownloadIcon />}>
 
                 {exporting ? "엑셀 준비 중…" : "엑셀 내보내기"}
@@ -2462,12 +2445,6 @@ export default function ParticipantList({ eventId, register = false }: { eventId
 
                 CSV 내보내기
               </ProductButton>
-              {/* Phones fold 새로고침 into this menu too (the toolbar icon is hidden there). */}
-              <ProductButton type="button" variant="ghost" className={styles.menuRefresh} disabled={refreshing} onClick={() => { if (rosterUtilitiesRef.current) rosterUtilitiesRef.current.open = false; void refreshQuietly(); }} icon={<RefreshIcon />}>새로고침</ProductButton>
-              {/* Phones fold 명단 가져오기 into this menu (시안 A, 2026-11-21); the toolbar copy below is hidden there. */}
-              {canMutateStatus ? <ProductButton type="button" variant="ghost" className={styles.menuImport} onClick={() => { if (rosterUtilitiesRef.current) rosterUtilitiesRef.current.open = false; setImportOpen(true); }} icon={<UploadIcon />}>명단 가져오기</ProductButton> : null}
-              </div>
-              </details>
               {canMutateStatus ? <ProductButton type="button" variant="ghost" onClick={() => setImportOpen(true)} className={styles.toolbarImport} icon={<UploadIcon />}>명단 가져오기</ProductButton> : null}
             </span>
           }
@@ -2649,7 +2626,7 @@ export default function ParticipantList({ eventId, register = false }: { eventId
                     data-bulk="primary"
                     disabled={bulkBusy || Boolean(bulkRetry) || Boolean(statusRetry) || unconfirmedStatus || !approvalCandidates.length}
                     aria-describedby={bulkRetry ? "roster-bulk-retry-message" : undefined}
-                    onClick={() => void approveSelected()}
+                    onClick={() => confirmAction.ask({ summary: `선택한 ${approvalCandidates.length}명의 신청을 승인할까요?`, confirmLabel: `${approvalCandidates.length}명 승인`, run: () => { void approveSelected(); } })}
                   >
                     {bulkBusy && pendingBulkRef.current?.sourceStatus === "PENDING" ? "승인 중입니다" : `신청 승인 ${approvalCandidates.length}`}
                   </ProductButton>
@@ -2658,7 +2635,7 @@ export default function ParticipantList({ eventId, register = false }: { eventId
                   <ProductButton type="button" id="roster-approve-waitlist" className="button button-secondary" icon={<CheckIcon />} data-bulk="primary"
                     disabled={bulkBusy || Boolean(bulkRetry) || Boolean(statusRetry) || unconfirmedStatus}
                     aria-describedby={bulkRetry ? "roster-bulk-retry-message" : undefined}
-                    onClick={() => void approveSelected(false, "WAITLIST")}>
+                    onClick={() => confirmAction.ask({ summary: `대기 명단 ${waitlistCandidates.length}명을 참가 확정할까요?`, confirmLabel: `${waitlistCandidates.length}명 확정`, run: () => { void approveSelected(false, "WAITLIST"); } })}>
                     {bulkBusy && pendingBulkRef.current?.sourceStatus === "WAITLIST" ? "확정 중입니다" : `대기 명단 확정 ${waitlistCandidates.length}`}
                   </ProductButton>
                 ) : null}
@@ -2742,6 +2719,7 @@ export default function ParticipantList({ eventId, register = false }: { eventId
               </>
             ) : null}
       </div>
+      {confirmAction.dialog}
       {importOpen ? <ImportWizard eventId={eventId} knownCompanies={state.people.filter((person) => person.status !== "CANCELLED").map((person) => person.company)} onDismiss={() => setImportOpen(false)} onCommitted={() => void load(true)} /> : null}
       {visiblePeople.length ? (
         <>
@@ -3029,10 +3007,9 @@ export default function ParticipantList({ eventId, register = false }: { eventId
                       ) : null}
                     </section>
                   ) : null}
-                  <details className={`${styles.sheetSection} ${styles.sheetManage}`} key={`manage-${selectedPerson.id}`} open={manageAttention || manageOpenIds[selectedPerson.id] || undefined}
-                    ref={(element) => { if (element) sheetReturnRef.current = null; }}
-                    onToggle={(event) => { const id = selectedPerson.id; const open = event.currentTarget.open; setManageOpenIds((current) => (Boolean(current[id]) === open ? current : { ...current, [id]: open })); }}>
-                    <summary id={`sheet-manage-${selectedPerson.id}`}>추가 관리</summary>
+                  <section className={`${styles.sheetSection} ${styles.sheetManage}`} key={`manage-${selectedPerson.id}`} aria-labelledby={`sheet-manage-${selectedPerson.id}`}
+                    ref={(element) => { if (element) sheetReturnRef.current = null; }}>
+                    <h3 id={`sheet-manage-${selectedPerson.id}`}>추가 관리</h3>
                     <div className={styles.sheetManageBody}>
                     <section className={styles.consentRecord} aria-label="정보 수집 동의 기록">
                       <h4>정보 수집 동의</h4>
@@ -3061,7 +3038,7 @@ export default function ParticipantList({ eventId, register = false }: { eventId
                           });
                         }}>티켓 재발급</ProductButton>
                       ) : null}
-                      {moreItems.length ? <SheetMoreMenu key={selectedPerson.id} items={moreItems} restoreFocus={sheetReturnKey === "more"} /> : null}
+                      {moreItems.map((item, index) => <ProductButton key={item.key} type="button" variant="ghost" ref={index === 0 && sheetReturnKey === "more" ? focusOnMount : undefined} disabled={item.disabled} onClick={item.onSelect}>{item.label}</ProductButton>)}
                       {sheetView.showStatusSelect ? (
                         <select
                           ref={inspectorStatusRef}
@@ -3070,7 +3047,7 @@ export default function ParticipantList({ eventId, register = false }: { eventId
                           aria-describedby={failure && selectedPerson.id === statusFeedbackId ? "roster-inspector-status-error" : undefined}
                           value={isKnownStatus(selectedPerson.status) ? selectedPerson.status : ""}
                           disabled={savingId === selectedPerson.id}
-                          onChange={(event) => void changeStatus(selectedPerson, event.target.value)}
+                          onChange={(event) => changeStatus(selectedPerson, event.target.value)}
                         >
                           {!isKnownStatus(selectedPerson.status) ? (
                             <option value="" disabled>상태 확인 필요</option>
@@ -3122,7 +3099,7 @@ export default function ParticipantList({ eventId, register = false }: { eventId
                       </section>
                     ) : null}
                     </div>
-                  </details>
+                  </section>
                   </div>
                 </>
               </div>

@@ -442,3 +442,4 @@
 
 /* 2026-12-21 owner: 부스·포토를 codex 시안(04)대로 — 부스 목록 위에 현황 숫자 3칸. */
 .boothStats { margin-bottom: var(--s4); }
+.deskRowActions { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--s2); }

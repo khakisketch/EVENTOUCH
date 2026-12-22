@@ -14,6 +14,7 @@ import ConsoleRefreshButton from "../../../console-ui/ConsoleRefreshButton";
 import ConsoleFeedback from "../../../console-ui/ConsoleFeedback";
 import ConsoleDialog from "../../../console-ui/ConsoleDialog";
 import ConsoleConfirm from "../../../console-ui/ConsoleConfirm";
+import { useActionConfirm } from "../../../console-ui/useActionConfirm";
 import ConsoleFormActions from "../../../console-ui/ConsoleFormActions";
 import { formatConsoleEventMeta } from "../../../console-ui/ConsolePageHeader";
 import ConsoleStatePanel, { type ConsoleStateReason } from "../../../console-ui/ConsoleStatePanel";
@@ -488,6 +489,7 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
     : kind === "survey" ? { label: "만족도 평가 만들기", type: "survey" }
     : null;
   const router = useRouter();
+  const confirmAction = useActionConfirm();
   const createFollowUpRef = useRef<CreateFollowUp | null>(null);
   const pendingCommandsRef = useRef(new Map<string, string>());
   const sendingRef = useRef(false);
@@ -1966,6 +1968,16 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
     }
   }
 
+  // 답변 저장은 바로, 공개 여부가 바뀌는 것(승인·숨기기)은 확인 팝업을 거친다.
+  function askManageQuestion(question: Question, approved: boolean) {
+    if (approved === question.approved) { void manageQuestion(question, approved); return; }
+    confirmAction.ask({
+      summary: approved ? `“${question.text}” 질문을 승인할까요? 참가자 화면에 공개됩니다.` : `“${question.text}” 질문을 숨길까요? 참가자 화면에서 사라집니다.`,
+      confirmLabel: approved ? "질문 승인" : "질문 숨기기",
+      run: () => { void manageQuestion(question, approved); },
+    });
+  }
+
   async function manageQuestion(question: Question, approved: boolean) {
     if (writeLocked || !isTypeEnabled("qa") || questionConflict || questionEditRetryRef.current || questionRejectRetryRef.current || questionManageRetryRef.current || otherQuestionReceipt || otherEditReceipt) return;
     const answer = (answerDrafts[question.id] ?? question.answer).trim();
@@ -2501,7 +2513,7 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
           ) : null}
           {/* Phones: the header's buttons are one line (V3.3), so the optional way back moves into the one 더 보기 menu. */}
           {handoffReturn && !phone ? <ProductLink variant="ghost" href={handoffReturn.href}>{handoffReturn.label}</ProductLink> : null}
-          {handoffReturn && phone ? <AttendeeScreenMenu label="더 보기" items={[{ key: "return", label: handoffReturn.label, onSelect: () => router.push(handoffReturn.href) }]} /> : null}
+          {handoffReturn && phone ? <AttendeeScreenMenu items={[{ key: "return", label: handoffReturn.label, onSelect: () => router.push(handoffReturn.href) }]} /> : null}
           {state.canManage && quickCreate ? (
             <>
               {/* 종류 화면: 종류 고르기를 건너뛰고 기본값이 채워진 만들기 창을 바로 연다. 다른 방식은 종류 고르기 화면(이 종류만)으로. */}
@@ -2806,11 +2818,12 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
                           onRequestModeratePost={(post, status) => requestPostModeration(post, status)}
                           onConfirmModeratePost={(post, status) => void moderatePost(post, status)}
                           onCancelModeratePost={() => setPostPending(null)}
-                          onManageQuestion={(question, approved) => void manageQuestion(question, approved)}
+                          onManageQuestion={askManageQuestion}
                           onApproveQuestionEdit={(question) => {
                             if (!question.pendingEdit) return;
-                            void approveQuestionEdit({ id: question.id, expectedEditId: question.pendingEdit.id,
-                              expectedText: question.text, expectedAnswer: question.answer, expectedNewText: question.pendingEdit.text });
+                            const payload = { id: question.id, expectedEditId: question.pendingEdit.id,
+                              expectedText: question.text, expectedAnswer: question.answer, expectedNewText: question.pendingEdit.text };
+                            confirmAction.ask({ summary: `“${question.pendingEdit.text}”(으)로 바꾸는 수정안을 승인할까요?`, confirmLabel: "수정안 승인", run: () => { void approveQuestionEdit(payload); } });
                           }}
                           onRejectQuestionEdit={(question, reason) => {
                             if (!question.pendingEdit) return;
@@ -2902,7 +2915,7 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
           answerDrafts={answerDrafts}
           onAnswerChange={onAnswerChange}
           answerFailure={answerFailure}
-          onManage={(question, approved) => void manageQuestion(question, approved)}
+          onManage={askManageQuestion}
           onOpenEdit={openQuestionEdit}
           photoPending={photoPending}
           onRequestPhoto={(photo, status) => requestPhotoModeration(photo, status)}
@@ -2917,8 +2930,9 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
       ) : null}
       </div>
 
+      {confirmAction.dialog}
       {removePending ? <ConsoleConfirm presentation="dialog" tone="danger" dialogTitle="삭제 확인" summary={removePending.summary} confirmLabel="삭제" busy={busy !== null} onConfirm={() => void confirmRemove()} onCancel={() => setRemovePending(null)} /> : null}
-      {screenPending ? <ConsoleDialog title="대형 화면 확인" onClose={() => setScreenPending(null)}><ConsoleConfirm summary={screenConfirmSummary} confirmLabel="확인" busy={busy !== null} onCancel={() => setScreenPending(null)} onConfirm={() => { const pending = screenPending; setScreenPending(null); if (sameScreenOutput(pending.seen, state.screen)) void changeScreen(pending.target, { seen: pending.seen, hidden: pending.hidden, focusStatus: true }); else setFailure("대형 화면이 그사이 바뀌었습니다. 확인한 뒤 다시 선택하세요."); }} /></ConsoleDialog> : null}
+      {screenPending ? <ConsoleConfirm dialogTitle="대형 화면 확인" summary={screenConfirmSummary} confirmLabel="확인" busy={busy !== null} onCancel={() => setScreenPending(null)} onConfirm={() => { const pending = screenPending; setScreenPending(null); if (sameScreenOutput(pending.seen, state.screen)) void changeScreen(pending.target, { seen: pending.seen, hidden: pending.hidden, focusStatus: true }); else setFailure("대형 화면이 그사이 바뀌었습니다. 확인한 뒤 다시 선택하세요."); }} /> : null}
 
       {templateOpen && state.kind === "ready" && state.canManage ? (
         <TemplateChooser
@@ -3458,8 +3472,8 @@ function ModuleCard(props: {
         </div>
       ) : null}
       {module.type === "poll" || module.type === "qa" ? <p className={detailStyles.statusNote}>{module.type === "qa" ? "승인만 하면 현재 송출은 유지됩니다." : "확인 후 행사장 화면에 표시합니다."}</p> : null}
-        {props.screenControls ? <details className={styles.moreMenu}>
-          <summary>더 보기</summary>
+        {props.screenControls ? <details className={styles.moreMenu} open>
+          <summary>대형 화면</summary>
           {props.screenControls}
         </details> : null}
 
@@ -3684,7 +3698,7 @@ function QuestionList(props: {
                   <ProductButton type="button" variant="secondary"
                     disabled={props.busy !== null || props.locked || !props.featureOn || Boolean(props.questionConflict) || (props.answerDrafts[question.id] ?? question.answer) !== question.answer}
                     onClick={() => props.onApproveEdit(question)}>수정안 승인</ProductButton>
-                  <details className={styles.rejectDisclosure}>
+                  <details className={styles.rejectDisclosure} open>
                     <summary data-disclosure-indicator="">수정안 반려</summary>
                     <p>기존 질문과 답변은 유지됩니다. 사유는 작성자의 참여 화면에만 표시됩니다.</p>
                     <ValidatedForm onSubmit={(event) => {

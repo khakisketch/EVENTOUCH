@@ -119,7 +119,7 @@ async function main() {
         await act(() => page.getByRole('button', { name: '동문 입장 안내 대형 화면 메뉴', exact: true }).click());
         await act(() => page.getByRole('menuitem', { name: '대형 화면에 고정', exact: true }).click());
         await shot('notice-output-confirm-390');
-        await act(() => page.getByRole('group', { name: '실행 확인' }).getByRole('button', { name: '대형 화면에 고정', exact: true }).click());
+        await act(() => page.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]').getByRole('button', { name: '대형 화면에 고정', exact: true }).click());
         await shot('notice-output-result-390');
       }
       await page.getByText(before ? '전광판 출력을 바꿨습니다.' : '공지를 대형 화면에 고정했습니다.', { exact: true }).waitFor();
@@ -130,7 +130,7 @@ async function main() {
       await page.getByRole('button', { name: '동문 입장 안내 대형 화면 메뉴', exact: true }).click();
       assert.equal(await page.getByRole('menuitem', { name: '대형 화면에 고정', exact: true }).count(), 0, 'a pinned notice offers only the way back');
       await page.getByRole('menuitem', { name: '기본 안내로 돌아가기', exact: true }).click();
-      const confirm = page.getByRole('group', { name: '실행 확인' });
+      const confirm = page.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]');
       assert.match(await confirm.innerText(), /지금 대형 화면에는 “공지 · 동문 입장 안내”이\(가\) 나가고 있습니다\./);
       await confirm.getByRole('button', { name: '기본 안내로 돌아가기', exact: true }).click();
       await page.getByText('대형 화면을 기본 안내로 돌렸습니다.', { exact: true }).waitFor();
@@ -138,7 +138,7 @@ async function main() {
       // The later steps start from a pinned notice again.
       await page.getByRole('button', { name: '동문 입장 안내 대형 화면 메뉴', exact: true }).click();
       await page.getByRole('menuitem', { name: '대형 화면에 고정', exact: true }).click();
-      await page.getByRole('group', { name: '실행 확인' }).getByRole('button', { name: '대형 화면에 고정', exact: true }).click();
+      await page.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]').getByRole('button', { name: '대형 화면에 고정', exact: true }).click();
       await page.getByText('공지를 대형 화면에 고정했습니다.', { exact: true }).waitFor();
     }
     for (const [kind, target, title] of [['DESK', desk, '동문 입장 데스크'], ['BOOTH', booth, '체험 부스']]) {
@@ -209,7 +209,7 @@ async function main() {
       await page.locator('#campaign-title').fill('덮어쓰지 말아야 할 초안');
       const writes = f.gateway.commands.length;
       await failedRowAction(old.id);
-      const confirm = page.locator(`#campaign-detail-${old.id}`).getByRole('group', { name: '실행 확인' });
+      const confirm = page.locator(`#campaign-detail-${old.id}`).locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]');
       await confirm.getByRole('button', { name: '취소', exact: true }).click();
       assert.equal(await page.locator('#campaign-title').inputValue(), '덮어쓰지 말아야 할 초안');
       await failedRowAction(old.id);
@@ -286,7 +286,7 @@ async function main() {
       await page.getByRole('dialog', { name: '공지 게시 검토', exact: true }).getByRole('button', { name: '게시하기', exact: true }).click();
       await page.getByRole('dialog').waitFor({ state: 'hidden' });
       await page.locator('#content-panel').getByText('게시 중', { exact: true }).first().waitFor();
-      assert.equal(await noticeEditor().getByRole('group', { name: '실행 확인' }).count(), 0, 'refresh invalidates an old output intention');
+      assert.equal(await noticeEditor().locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]').count(), 0, 'refresh invalidates an old output intention');
       results.push({ key: 'recovery-safety', overwriteCancelPreserved: true, keyboardEnterConfirmed: true, noAutoWrite: true, unsentConfirmationReplaceable: true, attemptedResponseLossBlocked: true, receiptReused: true, unpublishedStatusAccurate: true });
     }
     assert.deepEqual(errors, []);

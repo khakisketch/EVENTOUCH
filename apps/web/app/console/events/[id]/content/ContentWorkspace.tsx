@@ -2132,7 +2132,7 @@ export default function ContentWorkspace({ eventId, initialTab = "notice" }: { e
                             pinned={item.pinned}
                             note={noticeDisplayLabel(state, item)}
                             onOpen={canWritePage ? () => openNoticeEdit(item) : undefined}
-                            action={menu.length ? <span data-notice-menu={item.id}><AttendeeScreenMenu iconOnly label={`${item.draft.title || "제목 없음"} 대형 화면 메뉴`} items={menu} disabledReason={blockedReason ?? undefined} /></span> : undefined}
+                            action={menu.length ? <span data-notice-menu={item.id}><AttendeeScreenMenu describe={item.draft.title || "제목 없음"} items={menu} disabledReason={blockedReason ?? undefined} /></span> : undefined}
                             disabled={gated}
                             disabledReason={archived ? archivedReason : undefined}
                           />

@@ -50,7 +50,7 @@ test("same-day and before-the-day sections split through one summary slot", () =
   assert.doesNotMatch(source, /console\/events\/\$\{[^}]*\}\/(?!(?:page|programs|operations|booths)\b)[a-z-]+`(?!\/)/u, "handoffs use only the existing page, participation, reception and booth-tab routes");
 });
 
-test("presets start folded with current values and anchor recovery", () => {
+test("presets start open with current values and anchor recovery", () => {
   const source = ops();
   // Reopened 2026-11-24 (owner: 진행 중 데스크 보드): the live-only setup fold is the third disclosure.
   assert.equal(source.match(/<details/g)?.length ?? 0, 3, "only the two presets and the live setup fold fold");
@@ -58,7 +58,7 @@ test("presets start folded with current values and anchor recovery", () => {
   assert.match(source, /<summary className=\{styles\.presetSummary\} data-disclosure-indicator="">부스 지도 · \{mapStatusText\}<\/summary>/u);
   assert.match(source, /미게시/u, "an unposted map reads as 미게시 while folded");
   assert.match(source, /참가자 셀프 스캔/u, "the folded mode summary names the live value");
-  assert.match(source, /useState\(\{ mode: false, map: false \}\)/u, "presets start folded on every viewport");
+  assert.match(source, /useState\(\{ mode: true, map: true \}\)/u, "presets start open: no action hides in a fold (owner 2026-12-22)");
   assert.match(source, /open=\{presetOpen\.mode \|\| modeNeedsAttention\}/u);
   assert.match(source, /open=\{presetOpen\.map \|\| mapNeedsAttention \|\| mapUploadUncertain\}/u);
   assert.match(source, /hashchange/u, "preset deep links reveal their target");

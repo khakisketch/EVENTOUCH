@@ -37,7 +37,8 @@ test('the menu rows stay while the feature is off (owner): every screen is reach
 test('it reuses the settings write path: the same command, expected list, receipt proof, conflict and permission', () => {
   const src = read('console-ui/FeatureUseSwitch.tsx');
   assert.match(src, /command: "event\.features"/u);
-  assert.match(src, /expectedFeatures: load\.features/u, 'revision guard: the list this screen read');
+  assert.match(src, /const expected = load\.features;/u, 'revision guard: the list this screen read');
+  assert.match(src, /confirmAction\.ask\(\{[\s\S]*?expectedFeatures: expected \}/u, 'the switch asks in a popup before it sends');
   assert.match(src, /canWriteEvent\([^)]*"event\.features"\)/u, 'the same permission as the 운영 기능 save');
   assert.match(src, /classifyRejection\(\{ command: "event\.features"/u, 'lost response / conflict / definitive are read by the shared rule');
   assert.match(src, /confirmsSettingsCommand\("event\.features"/u, 'the response is proven against the request');

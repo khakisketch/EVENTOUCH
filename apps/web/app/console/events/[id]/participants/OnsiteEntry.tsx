@@ -10,6 +10,7 @@
 // the write safe: one command id per attempt, replayed unchanged when the
 // answer is lost, replaced only after the server rejects.
 import { useEffect, useRef, useState, type MutableRefObject } from "react";
+import { useActionConfirm } from "../../../console-ui/useActionConfirm";
 import ProductButton from "../../../../ui/ProductButton";
 import ProductLink from "../../../../ui/ProductLink";
 import { consoleFetch } from "../../../../../lib/console-api";
@@ -338,9 +339,11 @@ export function EntryOutcome({ entry, participantId }: { entry: OnsiteEntryApi; 
 export function EntrySheetBlock({ person, state, entry, eventId, locked }: {
   person: EntryPerson; state: EntryState; entry: OnsiteEntryApi; eventId: string; locked: boolean;
 }) {
+  const confirmAction = useActionConfirm();
   if (state.kind === "none") return null;
   const done = entry.done?.participantId === person.id ? entry.done.message : "";
   return <div className={styles.entryBlock} role="group" aria-label="입장 처리">
+    {confirmAction.dialog}
     {done ? <p className="sr-only" role="status">{done}</p> : null}
     {state.kind === "reason" ? <p className={styles.entryReason}>{state.text}{state.deskLink ? <>{" "}
       <ProductLink variant="ghost" className={styles.entryLink} href={`/console/events/${encodeURIComponent(eventId)}/operations`}>입장·퇴장 현황 열기</ProductLink></> : null}</p> : null}
@@ -350,7 +353,7 @@ export function EntrySheetBlock({ person, state, entry, eventId, locked }: {
       return <>
         <ProductButton type="button" variant="primary" className={styles.entryAction} aria-label={`${person.name} 입장 처리`}
           disabled={locked || entry.busy || entry.blocked || otherPending || !desk || Boolean(entry.pending)}
-          onClick={() => entry.begin({ id: person.id, name: person.name }, desk)}>
+          onClick={() => confirmAction.ask({ summary: `${person.name}님을 ${deskPhrase(desk?.name ?? "")}에서 입장 처리할까요?`, confirmLabel: "입장 처리", run: () => entry.begin({ id: person.id, name: person.name }, desk) })}>
           {entry.busy ? "입장 처리 중…" : "입장 처리"}
         </ProductButton>
         {state.desks.length > 1 ? <label className={styles.entryDeskPick}>
@@ -370,12 +373,13 @@ export function EntrySheetBlock({ person, state, entry, eventId, locked }: {
 export function EntryNoticeButton({ person, state, entry, locked }: {
   person: EntryPerson; state: EntryState; entry: OnsiteEntryApi; locked: boolean;
 }) {
+  const confirmAction = useActionConfirm();
   if (state.kind !== "ready") return null;
   const desk = entry.pickDesk(state.desks);
   if (!desk) return null;
   return <>{" "}<ProductButton type="button" variant="secondary" className={styles.entryNoticeAction} aria-label={`${person.name} 바로 입장 처리`}
     disabled={locked || entry.busy || entry.blocked || Boolean(entry.pending)}
-    onClick={() => entry.begin({ id: person.id, name: person.name }, desk)}>
+    onClick={() => confirmAction.ask({ summary: `${person.name}님을 ${deskPhrase(desk?.name ?? "")}에서 입장 처리할까요?`, confirmLabel: "입장 처리", run: () => entry.begin({ id: person.id, name: person.name }, desk) })}>
     {entry.busy ? "입장 처리 중…" : "바로 입장 처리"}
-  </ProductButton><small className={styles.entryNoticeDesk}> {deskPhrase(desk.name)}에서 처리</small></>;
+  </ProductButton><small className={styles.entryNoticeDesk}> {deskPhrase(desk.name)}에서 처리</small>{confirmAction.dialog}</>;
 }

@@ -143,7 +143,7 @@ async function main() {
       assert.deepEqual(problems, [], `${label}: layout problems`);
     };
     const heading = (drawer, count, connected) => drawer.getByRole('heading', { name: connected === undefined ? new RegExp(`^독립 스크린 ${count}대 · 연결 \\d+대$`) : `독립 스크린 ${count}대 · 연결 ${connected}대` });
-    const confirmOf = (drawer) => drawer.getByRole('group', { name: '실행 확인' });
+    const confirmOf = (drawer) => drawer.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]');
     // 삭제 확인은 인라인 줄이 아니라 모달 대화상자다(2026-12-17 소유자 결정, DC1).
     const deleteConfirmOf = (drawer) => drawer.getByRole('alertdialog', { name: '삭제 확인', exact: true });
     const issueDialog = (page) => page.getByRole('dialog', { name: /^스크린 주소/ });
@@ -721,7 +721,7 @@ async function main() {
               const confirm = second.page.getByRole('dialog', { name: '대형 화면 확인' });
               await confirm.getByText('따라가는 독립 스크린 2대도 함께 바뀝니다').waitFor({ timeout: 25000 });
               // 안내는 확인 문장 안에 있어 스크린리더가 함께 읽는다(확인 영역의 설명이 그 문장).
-              assert.match(await confirm.getByRole('group', { name: '실행 확인' }).locator('p').first().innerText(), /따라가는 독립 스크린 2대도 함께 바뀝니다/);
+              assert.match(await confirm.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]').locator('p').first().innerText(), /따라가는 독립 스크린 2대도 함께 바뀝니다/);
 
               assert.ok(await pageOverflow(second.page) <= 1, 'no horizontal overflow');
               await shot(second.page, `29-programs-follow-note-${tag}`);

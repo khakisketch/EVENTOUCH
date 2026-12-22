@@ -39,6 +39,7 @@ const COMMANDS = new Set([
   'check.import-preview',
   'check.import-apply',
   'booth.save',
+  'booth.delete',
   'booth.mode',
   'booth.mode-reviewed',
   'booth.visit',
@@ -1184,6 +1185,31 @@ function updateBooth(workspace, event, input, stampImage) {
   return { status: old ? 200 : 201, body: { booth: result } };
 }
 
+// Removes the booth from the event: the attendee board, the booth map and staff duty lose it at once.
+// Visits already made stay (stamps earned, ticket balance and prizes are history), and the booth itself
+// moves to `removedBooths` so those visits can still be traced to a name.
+async function deleteBooth(client, event, workspace, input, now) {
+  const id = clean(input.id, 120);
+  const booth = list(workspace.booths).find((item) => item && String(item.id) === id);
+  if (!booth) throw failure(404, '부스를 찾을 수 없습니다. 이미 삭제됐을 수 있습니다.', 'id');
+  if (input.expectedName !== undefined && String(booth.name || '') !== String(input.expectedName)) {
+    throw failure(409, '부스 정보가 변경되었습니다. 최신 내용을 확인한 뒤 다시 삭제하세요.', undefined, 'BOOTH_CHANGED');
+  }
+  workspace.booths = workspace.booths.filter((item) => item !== booth);
+  workspace.removedBooths = [...list(workspace.removedBooths), { ...booth, deletedAt: now }];
+  // A saved map position of a missing booth would refuse the next publish.
+  for (const map of [object(workspace.boothMap).draft, object(workspace.boothMap).published]) {
+    if (map && Array.isArray(map.points)) map.points = map.points.filter((point) => !(point && String(point.boothId) === id));
+  }
+  await client.query(
+    `UPDATE staff_assignments SET active = false
+     WHERE event_id = $1 AND type = 'BOOTH' AND target_id = $2 AND active = true`,
+    [event.id, id]
+  );
+  workspace.assignments = list(workspace.assignments).filter((item) => !(item && item.type === 'BOOTH' && String(item.targetId) === id));
+  return { body: { deleted: id }, auditDetail: clean(`부스 삭제: ${booth.name || id}`, 300) };
+}
+
 function setBoothMode(workspace, input) {
   if (activeVisits(workspace).length) throw failure(409, '인증 기록이 있어 방식을 변경할 수 없습니다.', undefined, 'BOOTH_VISITS_EXIST');
   const mode = clean(input.mode, 12).toUpperCase();
@@ -1802,6 +1828,9 @@ function createOperationsCommands(database) {
           result = { body: reconciled.body, reconciliationAudit: reconciled.audit };
           break;
         }
+        case 'booth.delete':
+          result = await deleteBooth(client, event, workspace, input, now);
+          break;
         case 'booth.save': {
           // Same file contract as the venue map: an uploaded file of this event, or null to remove.
           let stampImage;

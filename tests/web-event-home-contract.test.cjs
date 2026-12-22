@@ -127,7 +127,7 @@ test('event-home-keeps-permission-and-stage-transition-contracts', () => {
   assert.match(settings, /setConfirming\(true\)/);
   const confirmation = fs.readFileSync(path.join(ROOT, 'apps/web/app/console/console-ui/StageTransitionConfirmation.tsx'), 'utf8');
   assert.match(settings, /<StageTransitionConfirmation/);
-  assert.match(confirmation, /정말 전환합니다/);
+  assert.match(confirmation, /단계로 전환할까요/);
   assert.match(confirmation, /취소/);
   assert.match(overview, /"단계 미정"|단계 미정/);
   assert.doesNotMatch(overview, /stage:\s*"(?:LIVE|ARCHIVED)"\s*\}/);

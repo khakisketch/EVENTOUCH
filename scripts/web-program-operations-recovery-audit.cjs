@@ -77,7 +77,7 @@ async function main() {
     const runButton = card.getByRole('button', { name: '추첨 실행', exact: true });
     const panel = page.getByRole('region', { name: '콘텐츠 처리 확인 필요' });
     const execute = async () => {
-      await runButton.click(); await page.getByRole('group', { name: '실행 확인' }).getByRole('button', { name: '실행한다' }).click();
+      await runButton.click(); await page.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]').getByRole('button', { name: '실행한다' }).click();
     };
     phase = 'draw commits, response lost, later denial';
     await execute();
@@ -113,7 +113,7 @@ async function main() {
     phase = 'publish response must identify the visible draw';
     await page.setViewportSize({ width: 1280, height: 900 });
     await card.getByRole('button', { name: '최신 결과 공개' }).click();
-    await page.getByRole('group', { name: '실행 확인' }).getByRole('button', { name: '공개한다' }).click();
+    await page.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]').getByRole('button', { name: '공개한다' }).click();
     await panel.waitFor();
     const writes = requests.get('draw.publish').length;
     await panel.getByRole('button', { name: '서버 처리 확인' }).click();
@@ -147,7 +147,7 @@ async function main() {
     const [reviewed, previouslyPublic] = await draws();
     const publish = card.getByRole('button', { name: '최신 결과 공개', exact: true });
     await publish.click();
-    const confirmation = card.getByRole('group', { name: '실행 확인' });
+    const confirmation = card.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]');
     assert.ok((await confirmation.innerText()).includes(reviewed.winners[0].name));
     const newest = (await run('draw.run', { id: module.id, count: 1 })).draw;
     const response = () => page.waitForResponse(reply => reply.request().method() === 'POST' &&

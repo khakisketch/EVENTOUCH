@@ -27,5 +27,3 @@
 
 .after { display: grid; gap: 8px; }
 .afterLink { display: flex; align-items: center; justify-content: center; min-height: 48px; border: 1px solid var(--line-strong); border-radius: var(--radius); font-weight: 700; color: var(--ink); text-decoration: none; }
-.confirm { display: flex; flex-wrap: wrap; gap: 8px; }
-.confirm p { flex-basis: 100%; margin: 0; }

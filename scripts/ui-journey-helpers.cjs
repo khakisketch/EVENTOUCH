@@ -248,31 +248,21 @@ async function closeMessagePanel(page, which) {
 }
 // The final confirm of step 3: tick 「… 확인했습니다」, then press the final button (named by its confirmLabel: 발송 요청 / 예약 확정·모의 예약 확정 / 모의 발송 기록).
 async function confirmMessageSend(page, name) {
-  const group = page.getByRole('group', { name: '실행 확인', exact: true });
+  const group = page.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]');
   await group.waitFor();
   const ack = group.getByRole('checkbox');
   if (!(await ack.isChecked())) await ack.check();
   const button = group.getByRole('button', { name, exact: true });
   await button.click();
 }
-// 참가자 상세 시트의 「더 보기」 메뉴 (SheetMoreMenu): 확인 후 퇴장 기록·신청 취소 기록 확인·이 정보로 새 참가자 등록은
-// 이 메뉴의 role="menuitem" 이다. scope 는 시트(dialog) locator. 이미 열려 있으면(aria-expanded) 다시 누르지 않는다.
-// optional 이면 트리거가 없을 때(항목이 하나도 없는 시트) 기다리지 않고 false 를 돌려준다.
-async function openSheetMoreMenu(scope, { optional = false } = {}) {
+// 참가자 상세 시트의 작업은 모두 보이는 버튼이다(owner 2026-12-22: 메뉴·접힘 없음). 예전 이름의 두 함수는 그 구역이 그려졌는지만 기다린다.
+async function openSheetMoreMenu(scope) {
   await openSheetManage(scope);
-  const trigger = scope.getByRole('button', { name: '더 보기', exact: true });
-  if (optional) { if (!(await trigger.count())) return false; } else await trigger.waitFor();
-  if ((await trigger.getAttribute('aria-expanded')) !== 'true') await trigger.click();
-  await scope.getByRole('menu').waitFor();
   return true;
 }
 
-// 참가자 상세 드로어의 「추가 관리」 (V3.3 U4, 접힌 구역): 티켓 재발급·상태 변경·동의 기록·개인정보 삭제·더 보기가 이 안에 있다.
-// scope 는 시트(dialog) 또는 page locator. 이미 열려 있으면(처리할 일이 있어 처음부터 펼쳐진 경우 포함) 다시 누르지 않는다.
 async function openSheetManage(scope) {
-  const summary = scope.locator('summary:has-text("추가 관리")').first();
-  await summary.waitFor();
-  if (!(await summary.evaluate((element) => element.parentElement.open))) await summary.click();
+  await scope.getByRole('heading', { name: '추가 관리', exact: true }).first().waitFor();
 }
 
 // 더 보기 (저장한 템플릿 · 사진 · 기록 제목): idempotent open.

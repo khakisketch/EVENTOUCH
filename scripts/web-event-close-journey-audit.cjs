@@ -583,7 +583,7 @@ async function main() {
         const close = page.getByRole('button', { name: '접수 닫기', exact: true });
         await touchOk(close, '접수 닫기');
         await act('click', () => close.click());
-        await act('confirm', () => page.getByRole('group', { name: '실행 확인' }).getByRole('button', { name: '접수 닫기', exact: true }).click());
+        await act('confirm', () => page.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]').getByRole('button', { name: '접수 닫기', exact: true }).click());
         await page.getByText(/접수를 닫았습니다/, { exact: false }).first().waitFor({ timeout: 15000 });
         const workspace = (await readBootstrap(helpers, harness.baseUrl, ownerCookie)).workspaces[eventId];
         assert.equal(workspace.registrationOpen, false);

@@ -42,7 +42,7 @@ async function main() {
     // The drawer is docked beside the list: leaving it by 닫기 or by choosing
     // another row asks about the unsaved role pick first.
     await closeDrawer();
-    let review = panel.getByRole('group', { name: '실행 확인' });
+    let review = panel.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]');
     await review.getByText(/저장하지 않은 역할 선택이 사라집니다/).waitFor();
     assert.equal(await review.getByRole('button', { name: '계속 편집' }).evaluate((button) => document.activeElement === button), true, 'safe action gets focus');
     await page.screenshot({ path: path.join(out, 'role-discard-review-1280.png'), fullPage: true });
@@ -54,7 +54,7 @@ async function main() {
     assert.equal(await panel.getByRole('button', { name: '역할을 바꾼다' }).count(), 0, 'closing replaces role confirmation');
     await review.getByRole('button', { name: '계속 편집' }).click();
     await otherToggle.click();
-    review = panel.getByRole('group', { name: '실행 확인' });
+    review = panel.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]');
     await review.getByRole('button', { name: '계속 편집' }).click();
     assert.equal(await staff.isChecked(), true, 'switch cancellation preserves selected role');
     assert.equal(await page.locator(`#org-role-panel-${other}`).count(), 0);
@@ -106,7 +106,7 @@ async function main() {
     assert.equal(await panel.isVisible(), true, 'unknown attempt remains available');
     assert.equal(await page.locator(`#org-role-panel-${other}`).count(), 0);
     await panel.getByRole('button', { name: '같은 요청으로 다시 시도' }).first().click();
-    await panel.getByRole('group', { name: '실행 확인' }).getByRole('button', { name: '같은 요청으로 다시 시도' }).click();
+    await panel.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]').getByRole('button', { name: '같은 요청으로 다시 시도' }).click();
     // Reopened 2026-11-24: 상태·역할 안내는 바뀐 값을 따옴표로 묶는다.
     await page.getByText(/조직 역할을 ‘조직 구성원’(?:으로|로) 바꿨습니다/).waitFor();
     assert.equal(attempts.length, 2);

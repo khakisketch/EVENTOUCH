@@ -150,6 +150,7 @@ export const ACTIVITY_LABELS: Record<string, string> = {
   "check.reviewed-exit": "확인 후 퇴장 기록",
   "check.reconcile": "출입 상태 복구",
   "booth.save": "부스 저장",
+  "booth.delete": "부스 삭제",
   "booth.mode": "부스 인증 방식 변경",
   "booth.mode-reviewed": "부스 인증 방식 변경",
   "booth.visit": "부스 인증 처리",

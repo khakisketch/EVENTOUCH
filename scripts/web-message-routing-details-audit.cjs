@@ -149,7 +149,7 @@ const { openCampaignDetail, closeCampaignDetail, campaignDrawer, openRecipientLi
     await held.getByText(/수신자의 이름·참가 상태·그룹·연락처가 달라졌거나 확인할 수 없습니다/).waitFor();
     assert.equal(await held.getByRole('button', { name: '발송 실행' }).isDisabled(), true);
     await campaignDrawer(page).getByRole('button', { name: '예약 취소' }).click();
-    const confirm = page.getByRole('group', { name: '실행 확인' });
+    const confirm = page.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]');
     await confirm.getByRole('button', { name: '예약 취소하기' }).click();
     await campaignDrawer(page).getByRole('button', { name: '내용·대상 불러오기' }).waitFor();
     await campaignDrawer(page).getByRole('button', { name: '내용·대상 불러오기' }).click();

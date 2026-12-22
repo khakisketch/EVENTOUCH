@@ -257,6 +257,7 @@ function uncertainCommandLabel(command: string | null, path: string): string {
     case "check.reviewed-exit": return "확인 후 퇴장 기록";
     case "check.reconcile": return "출입 상태 복구";
     case "booth.save": return "부스 저장";
+    case "booth.delete": return "부스 삭제";
     case "booth.map.save": return "부스 지도 저장";
     case "booth.map.publish": return "부스 지도 게시";
     case "display.set": return "전광판 출력 변경";

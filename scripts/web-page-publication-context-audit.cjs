@@ -199,7 +199,7 @@ async function main() {
     await page.getByRole('button', { name: '최신 상태 확인', exact: true }).click();
     const partialPanel = page.getByRole('region', { name: '행사 공개 상태 또는 주소가 달라졌습니다' });
     await partialPanel.getByRole('button', { name: '내 변경을 최신 초안에 적용', exact: true }).click();
-    const merge = page.getByRole('group', { name: '실행 확인', exact: true });
+    const merge = page.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]');
     await merge.getByRole('button', { name: '내 변경 유지하기', exact: true }).click();
     await openStudioPanel(page, 'exposure');
     assert.equal(await page.locator('#home-intro').inputValue(), '합성 보존할 입력');

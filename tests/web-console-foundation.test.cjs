@@ -431,7 +431,7 @@ test('common header contract: entered screens, refresh hint, phone title row, ch
   assert.match(readUi('ConsolePageHeader.tsx'), /data-actions=\{actionsBelow \|\| entered \|\| back \? "below" : undefined\}/u);
   assert.match(readWeb('app/console/console-ui/use-phone-viewport.ts'), /\(max-width: 768px\)/u);
   const theme = readWeb('app/console/events/[id]/page/ThemeWorkspace.tsx');
-  assert.match(theme, /\{saveButton\}\s*<AttendeeScreenMenu label="더 보기" items=\{\[\.\.\.\(publicAvailable \? \[\{ key: "qr", label: "행사 안내 QR"[\s\S]*?\.\.\.revertItems\]\} \/>\s*\{review\}/u, 'every width: 초안 저장 + 더 보기 (QR, 되돌리기 항목) + the primary on one line');
+  assert.match(theme, /\{saveButton\}\s*<AttendeeScreenMenu items=\{\[\.\.\.\(publicAvailable \? \[\{ key: "qr", label: "행사 안내 QR"[\s\S]*?\.\.\.revertItems\]\} \/>\s*\{review\}/u, 'every width: 초안 저장 + QR·되돌리기 buttons in view + the primary');
   assert.doesNotMatch(theme, /if \(phone\) \{/u, 'no separate phone branch for the header actions');
   // The entered screens' title keeps the compact line on phones; every other screen's title is the 44px row (W10).
   assert.equal(cssDeclarations(css, '.pageIdentity h1', '(max-width: 768px)')['line-height'], 'var(--lh-tight)');

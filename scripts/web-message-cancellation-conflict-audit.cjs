@@ -86,10 +86,10 @@ const { messageStep, openRecipientList, openMessageMore, menuTitle } = require('
     await page.getByRole('checkbox', { name: /^실제 전송 없이 모의 기록/ }).check();
     await page.locator('#campaign-submit').click();
     // W14+: 「발송 전 확인」 opens the confirm dialog; its final button is now 「모의 기록 남기기」.
-    const confirm = page.getByRole('group', { name: '실행 확인', exact: true }).getByRole('button', { name: '모의 기록 남기기', exact: true });
+    const confirm = page.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]').getByRole('button', { name: '모의 기록 남기기', exact: true });
     await confirm.waitFor();
     // V3.3: the final button waits for the confirm checkbox of step 3.
-    await page.getByRole('group', { name: '실행 확인', exact: true }).getByRole('checkbox').check();
+    await page.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]').getByRole('checkbox').check();
     const changed = (await f.harness.database.query('SELECT payload FROM event_workspaces WHERE event_id=$1', [f.eventId])).rows[0].payload;
     changed.participants.find(person => person.id === valid.id).cancelled = true;
     await f.harness.database.query('UPDATE event_workspaces SET payload=$2::jsonb WHERE event_id=$1', [f.eventId, JSON.stringify(changed)]);

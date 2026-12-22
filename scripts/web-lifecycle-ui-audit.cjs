@@ -302,7 +302,7 @@ async function main() {
     await login.getByText('게시해도 접수는 행사를 운영 준비 단계로 바꾸면 열립니다.', { exact: true }).waitFor({ timeout: 15000 });
     check('DRAFT 신청 양식 names the remaining stage step before publishing', true);
     await login.getByRole('button', { name: '양식 게시', exact: true }).click();
-    await login.getByRole('group', { name: '실행 확인', exact: true }).getByRole('button', { name: '양식 게시', exact: true }).click();
+    await login.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]').getByRole('button', { name: '양식 게시', exact: true }).click();
     // The success sentence follows the stage: in 기획 it names the remaining step instead of claiming an opening.
     await login.getByText('양식을 게시했습니다. 진행 단계에서 운영 준비 단계로 전환하면 접수가 열립니다.').first().waitFor({ timeout: 15000 });
     check('DRAFT publish success names the remaining stage step', true);
@@ -784,7 +784,7 @@ async function main() {
     // Intake can still be closed from ENDED through the same UI.
     await login.getByRole('button', { name: '접수 닫기', exact: true }).click();
     // The confirmation is an inline "실행 확인" group, not a dialog.
-    await login.getByRole('group', { name: '실행 확인', exact: true }).getByRole('button', { name: '접수 닫기', exact: true }).click();
+    await login.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]').getByRole('button', { name: '접수 닫기', exact: true }).click();
     await login.getByText('접수를 닫았습니다').first().waitFor({ timeout: 15000 });
     check('intake closed through 참가 접수 UI in ENDED', (await snapshot()).registrationOpen === false);
     const toArchive = await startStageTransition(login, '보관');
