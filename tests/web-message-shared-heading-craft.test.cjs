@@ -13,7 +13,7 @@ const workspace = readMessageWorkspaceSource();
 const page = read('app/console/console-ui/ConsolePage.tsx');
 const header = read('app/console/console-ui/ConsolePageHeader.tsx');
 const sharedCss = postcss.parse(read('app/console/console-ui/console-ui.module.css'));
-const messageCss = postcss.parse(read('app/console/events/[id]/messages/MessagingWorkspace.module.css'));
+const messageCss = postcss.parse(require('./helpers/message-sources.cjs').readMessageStyles());
 
 test('messages use the shared page heading with its desktop and mobile scale', () => {
   // Reopened 2026-12-06 (owner: W14 별도 작성 페이지): list and compose share one frame; the id follows the mode (v1.2, 2026-12-17: and, in list mode, the menu row: listPageId).

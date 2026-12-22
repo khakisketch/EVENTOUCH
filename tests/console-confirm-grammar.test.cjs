@@ -225,7 +225,8 @@ const DELETE_LABEL = /confirmLabel=\{?["`][^"`]*(삭제|제거|제외)/u;
 const DELETE_SUMMARY = /(삭제할까요|제거할까요|제외할까요)/u;
 
 // Owner 2026-12-22: every confirmation is a popup. "inline" is left only where the popup's whole content is already this confirmation.
-const INLINE_IN_OWN_POPUP = ["TicketReissue.tsx", "MessagingWorkspace.tsx"];
+// MessagingWorkspace has two: 템플릿으로 바꿀까요 · 문구를 바꿀까요.
+const INLINE_IN_OWN_POPUP = ["TicketReissue.tsx", "MessagingWorkspace.tsx", "MessagingWorkspace.tsx"];
 test("every confirm opens as a popup; only a popup made of one confirmation keeps it inline", () => {
   const inline = [];
   let total = 0;

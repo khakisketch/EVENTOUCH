@@ -170,7 +170,7 @@ test('auto notice comes only from an explicit marker, never from a guess', () =>
 });
 
 test('the list reports delivery exactly as the record says, like the shared labels', () => {
-  const statusToLabel = { SENDING: '발송 완료', ACCEPTED: '발송 완료', SENT: '도착 완료', SIMULATED: '모의 발송 · 전달 없음' };
+  const statusToLabel = { SENDING: '발송 완료', ACCEPTED: '발송 완료', SENT: '도착 완료', SIMULATED: '연습 · 보내지 않음' };
   for (const [status, label] of Object.entries(statusToLabel)) {
     assert.equal(model.messageStatusLabel(status), label, `${status} reads as ${label}`);
     assert.equal(list.applyListFilter([base({ id: 'one', status })], { ...ALL_FILTER, bucket: 'sent' }, NOW).length, 1, `${status} stays in the sent bucket`);

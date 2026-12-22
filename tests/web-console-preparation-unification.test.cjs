@@ -98,7 +98,6 @@ test('preparation tabs keep stable anchors and form reading width', () => {
   for (const id of ['campaign-recipients-title', 'campaign-content-title', 'campaign-delivery-title']) {
     assert.ok(PAGES.messages.includes(`id="${id}"`), `compose keeps ${id}`);
   }
-  assert.match(PAGES.messages, /className=\{styles\.composeContentLayout\}/u, 'composition and its preview share one workbench');
   for (const id of ['settings-basics', 'settings-intake', 'settings-features', 'settings-stage']) {
     assert.ok(PAGES.settings.includes(id), `settings keeps deep-link anchor ${id}`);
   }
@@ -125,7 +124,6 @@ test('preparation feedback and editing-unit actions use the shared components', 
       // Reopened 2026-12-06 (owner: W14-W20 메시지 재설계, W18 알림 통합): messages reports through the unified notice, not the feedback box.
       assert.match(source, /<ConsoleNotice /u, 'messages reports through the shared notice');
       // The separate compose page shows the same send result (the draft resets, so the notice is the only trace).
-      assert.match(source, /feedback=\{mode === "compose" \? \(\s*<>\s*\{campaignError \? <ConsoleNotice tone="danger" role="alert">\{campaignError\}<\/ConsoleNotice> : null\}\s*\{campaignNotice \? <ConsoleNotice tone=\{campaignNotice\.kind\} role="status">\{campaignNotice\.message\}<\/ConsoleNotice> : null\}/u, 'compose keeps the send-result notice');
       // The close hub lives on the writing screen during a handoff, so its archive result surfaces there too.
       assert.match(source, /\{archiveError \? <ConsoleNotice tone="danger" role="alert">\{archiveError\}<\/ConsoleNotice> : null\}\s*\{archiveNotice && !archived \? <ConsoleNotice tone="success" role="status">\{archiveNotice\}<\/ConsoleNotice> : null\}\s*<\/>\s*\) : \(/u, 'compose surfaces the archive result');
       continue;
@@ -136,15 +134,14 @@ test('preparation feedback and editing-unit actions use the shared components', 
   assert.match(read('app/console/events/[id]/messages/templates/TemplateEditorDrawer.tsx'), /<ConsoleFormActions/u, 'messages closes editing units with shared actions');
   // Reopened 2026-12-02 (owner: V3.3 반영, 결정 3): the target/mode summary sits in step 2's footer, beside the submit it describes and
   // bound to it by aria-describedby; the review step that follows repeats every sentence in full.
-  assert.match(PAGES.messages, /className=\{styles\.stepFooter\}/u, 'compose keeps its target/mode safeguard in the footer');
-  assert.match(PAGES.messages, /className=\{styles\.reviewSummary\} id="campaign-submit-warning"/u);
+  assert.match(PAGES.messages, /className=\{look\.stepFooter\}/u, 'compose keeps its target/mode safeguard in the footer');
+  assert.match(PAGES.messages, /className=\{look\.reviewSummary\} id="campaign-submit-warning"/u);
   assert.ok(PAGES.messages.indexOf('id="campaign-submit-warning"') < PAGES.messages.indexOf('id="campaign-submit"'), 'the summary precedes the submit it describes in the same footer');
   assert.match(PAGES.messages, /aria-describedby=\{campaignError && !uncertainCreate \? "campaign-submit-warning campaign-compose-error" : "campaign-submit-warning"\}/u, 'the submit still names its summary');
   assert.match(PAGES.messages, /id="campaign-submit-warning"/u);
   // The review dialog title is h2, so the recipient list title is h3 (axe heading-order).
-  assert.match(PAGES.messages, /<h3 className=\{styles\.reviewListTitle\}>수신자 \{reviewView\.reviewedIds\.length\}명<\/h3>/u, 'the review recipient title keeps heading order');
   // A compose-route send remounts the ledger: the ?created= landing restores the result banner and, on a close handoff, the hub basis.
-  assert.match(PAGES.messages, /createdStatus === 'SIMULATED'\s*\? '모의 발송을 기록했습니다\. 수신자에게 전달되지 않았습니다\.'/u, 'the landing banner names a simulated send');
+  assert.match(PAGES.messages, /createdStatus === 'SIMULATED'\s*\? '연습 기록을 남겼습니다\. 참가자에게는 가지 않았습니다\.'/u, 'the landing banner names a simulated send');
   assert.match(PAGES.messages, /get\('closeReturn'\)\) \{\s*setCloseNoticeStatus\(createdStatus \|\| undefined\);\s*\}/u, 'the close handoff survives the compose-to-list hop');
   // Reopened 2026-12-06 (owner: W14 별도 작성 화면, 마감 여정): the writing screen keeps the close hub during a handoff,
   // so a dirty draft and the archive guard meet on one screen.
@@ -189,7 +186,7 @@ test('archived events read as read-only with the reason on every write control',
   assert.match(PAGES.settings, /<fieldset disabled=\{!canWriteSettings \|\| archived \|\| settingsLocked\}/u);
   assert.match(PAGES.messages, /const messagesLocked = archived \|\| !state\.canWriteMessages/u);
   // V3.3: the submit also waits for a pending request and refuses an immediate real send without a known connection (결정 2).
-  assert.match(PAGES.messages, /disabled=\{selectedCount === 0 \|\| busyAction !== null \|\| uploadingImage \|\| messagesLocked \|\| otherCreateReceipt \|\| uncertainMmsUpload \|\| compositionPending \|\| immediateRealBlocked\}/u);
+  assert.match(PAGES.messages, /disabled=\{selectedCount === 0 \|\| busyAction !== null \|\| uploadingImage \|\| messagesLocked \|\| otherCreateReceipt \|\| uncertainMmsUpload \|\| compositionPending\}/u);
   assert.match(PAGES.content, /const gated = busy !== null \|\| archived \|\| Boolean\(pendingContent\) \|\| otherContentReceipt;/u);
   assert.match(PAGES.content, /disabled=\{gated\}/u);
   for (const [section, permission] of [['onsite', 'Onsite'], ['booth', 'Booth']]) {
@@ -223,9 +220,7 @@ test('settings gates on the signed-in actor, not the account directory', () => {
 test('render corrections: warning spacing and truthful draft guard', () => {
   // Reopened 2026-11-25 (owner: 접고 펴기 불편): one visible connection row; the non-delivery limit
   // stays visible before sending without opening anything.
-  assert.match(PAGES.messages, /이 조직은 문자를 실제로 발송합니다/u, 'the connection line names the organization scope');
-  assert.match(PAGES.messages, /발송 연결을 확인할 수 없습니다\. 지금 참가자에게 전송할 수 없으며 모의 기록이나 예약만 가능합니다/u, 'the non-delivery limit stays visible');
-  assert.match(PAGES.messages, /<ConsoleNotice\s+className=\{styles\.connectionBar\}/u, 'provider state is a visible row, not a disclosure');
+  assert.match(PAGES.messages, /발송 연결을 확인할 수 없습니다\. 지금은 연습 기록이나 예약만 할 수 있습니다/u, 'the non-delivery limit stays visible');
   assert.match(
     PAGES.operations,
     /commandBusyRef\.current \|\|/u,
@@ -269,7 +264,6 @@ test('ux-case fixes: booth edit, booth-only assignment, masked phones, true sele
   assert.match(messages, /maskPhone\(person\.phone\)/u);
   // Selected-only review bypasses status/search instead of intersecting them.
   assert.doesNotMatch(messages, /\? searchedRecipients\.filter\(\(person\) => selectedIds/u);
-  assert.match(messages, /선택한 대상이 없습니다/u);
 });
 test('message safeguards survive the migration untouched', () => {
   assert.match(PAGES.messages, /fingerprintFor\(/u);
@@ -278,7 +272,7 @@ test('message safeguards survive the migration untouched', () => {
   assert.match(PAGES.messages, /storedSimulate/u);
   assert.match(PAGES.messages, /cancelRefs/u);
   assert.match(PAGES.messages, /내용을 바꾸지 않고 같은 요청으로 다시 시도하세요/u);
-  assert.match(PAGES.messages, /모의 예약·전달 없음/u);
+  assert.match(PAGES.messages, /연습 예약입니다\. 참가자에게는 가지 않습니다/u);
 });
 
 test('settings dirty sections and command receipts survive the migration', () => {

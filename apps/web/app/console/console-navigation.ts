@@ -86,10 +86,10 @@ export const CONSOLE_PAGES: Record<ConsolePageId, ConsolePageMeta> = {
   participantOnsite: { label: "현장 등록", title: "현장 등록", description: "현장에 온 참가자를 바로 등록합니다.", scope: "event", layout: "workspace" },
   participantRegistration: { label: "참가 접수", title: "참가 접수", scope: "event", layout: "workspace" },
   participantImport: { label: "명단 가져오기", title: "명단 가져오기", scope: "event", layout: "workspace" },
-  messages: { label: "발송 내역", title: "발송 내역", description: "보낸 문자·알림톡과 예약 내역을 확인합니다.", scope: "event", layout: "workspace" },
-  messageTemplates: { label: "안내 문자 관리", title: "안내 문자 관리", description: "참가자에게 보내는 안내 문구와 자동 안내를 관리합니다.", scope: "event", layout: "workspace" },
-  messageScheduled: { label: "문자 발송 대기 목록", title: "문자 발송 대기 목록", description: "예약되어 발송을 기다리는 문자를 확인합니다.", scope: "event", layout: "workspace" },
-  messageCompose: { label: "작성", title: "문자·알림톡", description: "받는 사람과 내용을 검토한 뒤 발송합니다.", scope: "event", layout: "workspace" },
+  messages: { label: "보낸 내역", title: "보낸 내역", description: "보낸 문자·알림톡과 예약을 확인합니다.", scope: "event", layout: "workspace" },
+  messageTemplates: { label: "템플릿·자동 안내", title: "템플릿·자동 안내", description: "저장한 문구와 자동으로 보내는 안내를 관리합니다.", scope: "event", layout: "workspace" },
+  messageScheduled: { label: "보낸 내역", title: "보낸 내역", description: "예약한 메시지를 확인합니다.", scope: "event", layout: "workspace" },
+  messageCompose: { label: "보내기", title: "보내기", description: "문자·사진 문자·알림톡을 보냅니다.", scope: "event", layout: "workspace" },
   operations: { label: "입장·퇴장", title: "참가자 입장·퇴장", description: "처리할 동작을 먼저 고르고, 참가자의 티켓 QR을 스캔하세요.", scope: "event", layout: "workspace" },
   live: { label: "현장 모드", title: "현장 모드", scope: "event", layout: "workspace" },
   liveBoard: { label: "라이브 이벤트 현황", title: "라이브 이벤트 현황", description: "준비된 이벤트를 누르고 띄울 화면을 고르면 바로 실행됩니다. 새 이벤트는 「＋ 만들기」, 고치기는 카드의 「설정」에서 합니다.", scope: "event", layout: "workspace" },
@@ -138,7 +138,7 @@ export type EventMenuGroup = {
 export const EVENT_MENU_GROUPS: readonly EventMenuGroup[] = [
   { id: "home", label: "행사 홈", items: ["overview"] },
   { id: "participants", label: "참가자·출입", items: ["operations", "participants", "participantOnsite"] },
-  { id: "messages", label: "문자·알림톡", items: ["messageCompose", "messages", "messageTemplates", "messageScheduled"] },
+  { id: "messages", label: "문자·알림톡", items: ["messageCompose", "messages", "messageTemplates"] },
   // 2026-12-22 owner: 「라이브 이벤트 현황이 있는데 라이브 이벤트가 또 있으면 이상하다. 하나의 화면으로」 — 이 묶음은 현황 한 화면이다(탭 막대 없음).
   // 종류별 설정 화면은 LIVE_BOARD_SETTING_PAGE_IDS: 메뉴·탭에는 없고 현황 카드의 「설정」에서 들어가며, 위에 「라이브 이벤트 현황」 돌아가기가 있다.
   { id: "live", label: "라이브 이벤트", items: ["liveBoard"] },
@@ -199,7 +199,7 @@ export function visibleSectionPages(group: EventMenuGroup, context: MenuVisibili
  * 참여 프로그램 전체 and 현장 모드, under none. Deep links, titles and the lit row keep working.
  */
 export const RAIL_HIDDEN_PAGE_IDS: readonly ConsolePageId[] = [
-  "participantRegistration", "participantImport", "draws", "drawsVote", "drawsRoulette", "drawsLucky", "rewards", "analysis", "live",
+  "participantRegistration", "participantImport", "draws", "drawsVote", "drawsRoulette", "drawsLucky", "rewards", "analysis", "live", "messageScheduled",
   "programs", "programsDraw", "programsPoll", "programsQuiz", "programsQa", "programsSurvey", "programsScene", "screensStatus",
 ];
 
@@ -299,6 +299,8 @@ const RAIL_PARENT: Partial<Record<ConsolePageId, ConsolePageId>> = {
   drawsRoulette: "programsDraw",
   drawsLucky: "programsDraw",
   analysis: "overview",
+  // 예약은 「보낸 내역」의 「예약」에서 본다(2026-12-23): 옛 대기 목록 주소는 그 칸이 눌린 같은 목록이다.
+  messageScheduled: "messages",
   // 라이브 이벤트 현황의 설정 화면들은 현황 행을 밝힌다(2026-12-22).
   programs: "liveBoard",
   programsDraw: "liveBoard",
@@ -367,7 +369,8 @@ export const EVENT_PAGE_IDS: readonly ConsolePageId[] = EVENT_RAIL_PAGE_IDS;
  * header, the "entered" screens (a back link and a title) and the parked 현장 모드.
  */
 // 참여 프로그램 전체(/programs) has no row of its own any more, so it keeps the compact first screen it had as a child of 행사 운영.
-const NO_DESCRIPTION_PAGE_IDS: readonly ConsolePageId[] = ["overview", "participantImport", "live"];
+// 문자·알림톡 세 화면은 제목만으로 하는 일이 보인다(2026-12-23 owner 시안).
+const NO_DESCRIPTION_PAGE_IDS: readonly ConsolePageId[] = ["overview", "participantImport", "live", "messageCompose", "messages", "messageTemplates", "messageScheduled"];
 
 /** The one muted line under a page title: the description of the menu row the page lives under. */
 export function consolePageDescription(pageId: ConsolePageId): string | undefined {
@@ -392,8 +395,9 @@ const EVENT_MENU_TERMS: Partial<Record<ConsolePageId, string>> = {
   participantRegistration: "참가 접수 신청 및 접수 접수 정책 접수 열기 접수 닫기 접수 마감 양식 게시 참가 확정 방식 자동 확정 운영자 승인 정원 재입장 연락처 인증 문의처",
   form: "참가 신청 신청 항목 신청 양식 항목 편집 필수 항목 등록 질문 필드 동의 문구 정보 수집 동의 양식 게시 참가 접수 접수 열기 접수 닫기 확정 방식 정원",
   participantImport: "명단 가져오기 업로드 엑셀 CSV 등록",
-  messages: "메시지 문자 발송 SMS LMS MMS 알림톡 예약 발송 관리 발송 기록",
-  messageTemplates: "메시지 템플릿 문구 안내 문자 자동 안내 자동 발송 알림 문구",
+  messageCompose: "메시지 문자 발송 작성 쓰기 보내기 SMS LMS MMS 사진 문자 알림톡 카카오",
+  messages: "메시지 문자 발송 SMS LMS MMS 알림톡 예약 예약 발송 대기 예약 취소 발송 관리 발송 기록 발송 내역 보낸 내역 실패",
+  messageTemplates: "메시지 템플릿 문구 안내 문자 관리 자동 안내 자동 발송 알림 문구 카카오 검수 승인",
   messageScheduled: "메시지 발송 예정 예약 발송 대기 예약 목록",
   screensStatus: "대형 화면 현황 독립 모니터 별도 모니터 전광판 행사장 화면 실시간 지금 보여 주는 화면 연결 상태 미리보기",
   operations: "행사 운영 운영 현황 입장·퇴장 현황 접수·입장 접수 입장 출입 관리 체크인 체크아웃 입장 퇴장 데스크 현장 운영 펄스 QR 스캔",

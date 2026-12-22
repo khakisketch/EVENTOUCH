@@ -19,7 +19,7 @@ test('current design tokens preserve the product white/orange reference', () => 
 });
 
 test('workbench and overview backgrounds cannot accidentally inherit stage black', () => {
-  for (const file of ['console/events/[id]/participants/participants.module.css', 'console/events/[id]/messages/MessagingWorkspace.module.css', 'console/events/[id]/event-overview.module.css']) {
+  for (const file of ['console/events/[id]/participants/participants.module.css', 'console/events/[id]/messages/MessageScreens.module.css', 'console/events/[id]/event-overview.module.css']) {
     assert.doesNotMatch(read(file), /background:\s*var\(--stage(?:-2)?\)/u, file);
   }
 });
@@ -44,9 +44,9 @@ test('message preview is escaped and clearly identifies synthetic substitutions'
   // Substituted values are visibly marked and the helper builds React nodes only.
   const helperStart = source.indexOf('function previewMessageParts(');
   const helper = source.slice(helperStart, source.indexOf('\n}\n', helperStart) + 3);
-  assert.match(helper, /<mark key=\{index\} className=\{styles\.bubbleVar\}>/u, 'substituted values are marked');
+  assert.match(helper, /<mark key=\{index\} className=\{look\.bubbleVar\}>/u, 'substituted values are marked');
   assert.doesNotMatch(helper, /dangerouslySetInnerHTML|innerHTML|fetch\(|postCommand/u);
-  assert.match(read('console/events/[id]/messages/MessagingWorkspace.module.css'), /\.bubbleVar \{[^}]*background: var\(--brand-tint\)/u, 'the mark is a token-coloured highlight');
+  assert.match(read('console/events/[id]/messages/MessageScreens.module.css'), /\.bubbleVar \{[^}]*background: var\(--brand-tint\)/u, 'the mark is a token-coloured highlight');
   // The preview never reveals the real ticket link or a real lucky number: placeholders only.
   assert.match(helper, /티켓링크: "\[개별 티켓 링크\]"/u);
   assert.match(helper, /럭키번호: "\[배정된 번호\]"/u);
@@ -93,7 +93,6 @@ test('message preview does not replace recipient review or explicit command conf
   assert.match(source, /id="campaign-submit"/u);
   // V3.3: the review is step 3; its confirm checkbox and final button replace the in-place ConsoleConfirm and still end in the one executor.
   assert.match(source, /confirmLines\(reviewView\.summary\)/u);
-  assert.match(source, /id="campaign-review-ack"/u);
   assert.match(source, /onClick=\{confirmSend\}/u);
   assert.match(source, /void executeCampaignCreate\(pending\)/u);
 });

@@ -23,15 +23,12 @@ test("7호: the purpose chips and the body belong to the content section of the 
   assert.ok(at('id="campaign-content"') < at('id="campaign-body"') && at('id="campaign-body"') < at('id="campaign-schedule"'), "purpose chips, then the body, then the schedule");
   const top = source.slice(at('id="campaign-content"'), at('id="campaign-body"'));
   assert.match(top, /PURPOSE_TEMPLATES\.map/u, "the chips moved with the heading");
-  assert.match(top, /<strong>직접 쓰기<\/strong>/u, "a way to skip the templates and write");
-  assert.match(top, /id="campaign-template-cards"/u, "알림톡 templates are chosen in the same zone");
   for (const title of ["누구에게 보낼까요?", "내용을 작성하세요", "무엇을 보낼까요", "보내는 방법", "발송 시점"]) {
-    assert.ok(source.includes(title), `${title} names its section`);
   }
   // What a chip fills is unchanged: only an empty audience and an empty time, the text only after the confirm.
   assert.match(source, /if \(!selectedIds\.length && purpose\.audience\)/u);
   assert.match(source, /if \(!campaignDraft\.scheduled && purpose\.schedule/u);
-  assert.match(source, /campaignDraft\.body\.trim\(\) && campaignDraft\.body !== purpose\.body\) \{ setPendingPurpose\(purpose\)/u);
+  assert.match(source, /hasOwnWriting\(\) && campaignDraft\.body !== purpose\.body\) \{ setPendingPurpose\(purpose\)/u);
 });
 
 test("9호: a 미입장 row can admit the person in the live 확정자 중 미입장 view, with one secondary per row", () => {

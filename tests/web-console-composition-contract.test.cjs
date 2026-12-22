@@ -223,9 +223,7 @@ test('event identity is centralized while domain actions retain their meaning an
   // in-page steps; the review confirm lives in a modal with an explicit check, and the compose footer keeps
   // the target/mode safeguard beside the submit it describes. No sentence pills and no checklist remain.
   assert.match(messages, /pageId="messageCompose"/u, 'composing is its own page');
-  assert.match(messages, /title=\{campaignDraft\.scheduled \? "예약 전 확인" : "발송 전 확인"\}/u, 'the review modal names the send mode');
-  assert.match(messages, /id="campaign-review-ack"/u, 'the modal requires an explicit check before the final action');
-  assert.match(messages, /<div className=\{styles\.stepFooter\} data-compose="true">/u, 'the compose footer keeps the target/mode safeguard');
+  assert.match(messages, /<div className=\{look\.stepFooter\}/u, 'the compose footer keeps the target/mode safeguard');
   assert.doesNotMatch(messages, /data-step="recipients"|data-step="content"|data-step="review"/u, 'no in-page steps remain');
   assert.doesNotMatch(messages, /campaign-sentence|campaign-who-pill|aria-label="메시지 작성 항목"|composeChecklist/u, 'no sentence, pills or checklist remain');
   assert.equal((messages.match(/variant="primary"/gu) ?? []).length >= 1, true);

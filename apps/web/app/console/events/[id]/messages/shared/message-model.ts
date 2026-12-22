@@ -30,7 +30,7 @@ type Template = {
 // notEntered: a confirmed-known "never came in" state from the bootstrap's
 // attendance fields (inside/everIn). Unknown or under-review presence is not
 // counted, so the 미입장 preset never guesses.
-type Participant = { id: string; name: string; company: string; group: string; phone: string; status: string; reviewVersion: string; ticketReview: string; notEntered: boolean };
+type Participant = { id: string; name: string; company: string; group: string; phone: string; status: string; reviewVersion: string; ticketReview: string; notEntered: boolean; entered: boolean };
 function recipientEligible(person: Participant): boolean {
   return person.status.toUpperCase() !== "CANCELLED" && person.ticketReview !== "cancelled";
 }
@@ -181,15 +181,18 @@ const EMPTY_CAMPAIGN: CampaignDraft = {
 
 // Illustrative values never contain a real ticket bearer or recipient data.
 // Sending and SMS/LMS classification still use the server's real values.
-function previewMessageExample(body: string, eventName: string, eventDate: string): string {
+function previewMessageExample(body: string, eventName: string, eventDate: string, personName = "홍길동", extra: Record<string, string> = {}): string {
   const values: Record<string, string> = {
-    이름: "홍길동",
+    프로그램이름: extra.프로그램이름 || "[프로그램 이름]",
+    시간: extra.시간 || "[시간]",
+    장소: extra.장소 || "[장소]",
+    이름: personName,
     행사명: eventName || "행사명",
     행사일: eventDate || "행사일",
     티켓링크: "[개별 티켓 링크]",
     럭키번호: "[배정된 번호]",
   };
-  return body.replace(/\{\{(이름|행사명|행사일|티켓링크|럭키번호)\}\}/g, (_match, key: string) => values[key]);
+  return body.replace(/\{\{(이름|행사명|행사일|티켓링크|럭키번호|프로그램이름|시간|장소)\}\}/g, (_match, key: string) => values[key]);
 }
 
 // Reopened 2026-11-23 (owner decision): one-screen checklist composer.
@@ -201,7 +204,7 @@ type AudiencePreset = "approved" | "not-entered" | "pending";
 type EventOffset = { days: number; time: string };
 type PurposeTemplate = { key: string; label: string; hint: string; body: string; audience: AudiencePreset | null; schedule: EventOffset | null };
 const PURPOSE_TEMPLATES: readonly PurposeTemplate[] = [
-  { key: "reminder", label: "전날 리마인드", hint: "참가 확정 · 행사 하루 전 18:00", audience: "approved", schedule: { days: 1, time: "18:00" },
+  { key: "reminder", label: "전날 안내", hint: "참가 확정 · 행사 하루 전 18:00", audience: "approved", schedule: { days: 1, time: "18:00" },
     body: "안녕하세요 {{이름}}님, 내일 {{행사명}}에서 뵙겠습니다.\n일시: {{행사일}}\n입장할 때 아래 티켓의 QR을 보여 주세요.\n{{티켓링크}}" },
   { key: "entry", label: "입장 안내", hint: "확정자 중 미입장 · 지금", audience: "not-entered", schedule: null,
     body: "{{이름}}님, {{행사명}} 입장이 시작되었습니다.\n입구에서 아래 티켓의 QR을 보여 주세요.\n{{티켓링크}}" },
@@ -284,12 +287,21 @@ function needsAttention(campaign: Campaign, now: number): boolean {
     return ATTENTION_STATUSES.includes(campaign.status) || isOverdue(campaign, now);
   }
 }
+// 「명단에서 고르기」 팝업의 좁혀 보기. 사람이 있는 항목만 보인다(전체·참가 확정은 늘 보인다).
 const RECIPIENT_STATUS_OPTIONS = [
+  { value: "ALL", label: "전체" },
   { value: "APPROVED", label: "참가 확정" },
+  { value: "NOT_ENTERED", label: "아직 입장 안 함" },
+  { value: "ENTERED", label: "입장함" },
   { value: "PENDING", label: "승인 대기" },
   { value: "WAITLIST", label: "대기 명단" },
-  { value: "ALL", label: "전체" },
 ];
+export function matchesRecipientFilter(person: Pick<Participant, "status" | "notEntered" | "entered">, filter: string): boolean {
+  if (filter === "ALL") return true;
+  if (filter === "NOT_ENTERED") return person.status === "APPROVED" && person.notEntered;
+  if (filter === "ENTERED") return person.entered;
+  return person.status === filter;
+}
 
 function asRecord(value: unknown): Record<string, unknown> | null {
   return typeof value === "object" && value !== null && !Array.isArray(value)
@@ -308,7 +320,7 @@ function text(value: unknown, fallback = ""): string {
 export function immediateRealSendBlocked(args: { connected: boolean; simulate: boolean; scheduled: boolean }): boolean {
   return args.connected !== true && !args.simulate && !args.scheduled;
 }
-const IMMEDIATE_SEND_NEEDS_CONNECTION = "발송 연결이 없어 지금은 즉시 실제 발송을 할 수 없습니다. 모의 발송으로 기록하거나 예약 등록을 하세요. 예약은 직접 실행이 기본이며, 실행 시점에 서버가 연결을 다시 확인합니다.";
+const IMMEDIATE_SEND_NEEDS_CONNECTION = "발송 연결이 없어 지금은 바로 보낼 수 없습니다. 연습 기록으로 남기거나 예약하세요. 예약은 연결한 뒤 직접 보내야 나갑니다.";
 const ALIMTALK_FALLBACK_NOTICE = "알림톡 미전달 시 문자(SMS/LMS)로 대체 발송을 시도합니다. 대체 문자 요금이 적용될 수 있습니다.";
 const ALIMTALK_NO_FALLBACK_NOTICE = "알림톡을 전달하지 못해도 문자로 대체 발송하지 않습니다.";
 
@@ -342,7 +354,7 @@ export function keepTextFamily(current: { channel: string; imageFileId: string }
   if (wanted === "ALIMTALK") return "ALIMTALK";
   return current.imageFileId || current.channel === "MMS" ? "MMS" : "SMS";
 }
-// A reservation goes out by itself only where this server can really run it; elsewhere it waits for 발송 실행.
+// A reservation goes out by itself only where this server can really run it; elsewhere it waits for 「지금 보내기」.
 export function scheduleModeDefault(schedule: MessageSchedule | null, connected: boolean): "AUTO" | "MANUAL" {
   return Boolean(schedule?.eligibleForAuto && schedule.autoConfigured && schedule.workerStarted && connected) ? "AUTO" : "MANUAL";
 }
@@ -371,7 +383,7 @@ function channelLabel(channel: string): string {
 function scheduleModeNotice(mode: "MANUAL" | "AUTO"): string {
   return mode === "AUTO"
     ? "예약 시각 이후 자동 발송을 시도합니다. 자동 실행 설정이나 발송 연결이 꺼져 있으면 처리되지 않으며, 나중에 설정을 켜면 발송될 수 있습니다."
-    : "예약 시각 이후 직접 발송 실행을 눌러야 합니다. 자동 실행 설정을 켜도 이 예약은 자동 발송되지 않습니다.";
+    : "예약 시각이 지나면 「지금 보내기」를 눌러야 나갑니다.";
 }
 
 function scheduleServerStatus(value: MessageSchedule | null): string {
@@ -458,8 +470,8 @@ function failureReasonLabel(statusCode: string, providerReason: string): string 
 function campaignStatusView(status: string): StatusView {
   switch (status) {
     case "NEEDS_CONNECTION": return { label: "연결 필요", sub: "", tone: "wait" };
-    case "SIMULATED": return { label: "모의 발송 · 전달 없음", sub: "", tone: "wait" };
-    case "SCHEDULED": return { label: "예약", sub: "", tone: "neutral" };
+    case "SIMULATED": return { label: "연습 · 보내지 않음", sub: "", tone: "wait" };
+    case "SCHEDULED": return { label: "예약됨", sub: "", tone: "neutral" };
     case "SENDING":
     case "ACCEPTED": return { label: "발송 완료", sub: "도착 확인 중", tone: "ok" };
     case "SENT": return { label: "도착 완료", sub: "", tone: "ok" };
@@ -473,7 +485,7 @@ function campaignStatusView(status: string): StatusView {
 function deliveryStatusView(status: string, error = "", statusCode = ""): StatusView {
   switch (status) {
     case "UNCONNECTED": return { label: "공급자 미연동", sub: "", tone: "wait" };
-    case "SIMULATED": return { label: "모의 발송 · 전달 없음", sub: "", tone: "wait" };
+    case "SIMULATED": return { label: "연습 · 보내지 않음", sub: "", tone: "wait" };
     case "WAITING": return { label: "예약 대기", sub: "", tone: "neutral" };
     case "SENDING":
     case "ACCEPTED": return { label: "발송 완료", sub: "도착 확인 중", tone: "ok" };
@@ -651,6 +663,7 @@ function parseParticipant(value: unknown, reviewVersions: Record<string, unknown
     ticketReview: text(item.ticketReview, "unknown"),
     notEntered: item.inside === false && item.everIn !== true && item.attendanceReview !== true &&
       (!Object.hasOwn(item, "everIn") || typeof item.everIn === "boolean"),
+    entered: item.inside === true || item.everIn === true,
   };
 }
 

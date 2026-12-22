@@ -21,7 +21,7 @@ import Link from "next/link";
 import { createContext, type ReactNode } from "react";
 import { consolePageHref, type ConsolePageId } from "../console-navigation";
 import NavLinkPending from "../NavLinkPending";
-import { MESSAGE_TEMPLATE_WORK_TABS, SETTINGS_WORK_TABS, type WorkTabsSpec } from "./console-work-tabs";
+import { SETTINGS_WORK_TABS, type WorkTabsSpec } from "./console-work-tabs";
 import styles from "./console-view-switch.module.css";
 
 export type ConsoleViewContextValue = {
@@ -143,10 +143,9 @@ export function pageViewSwitch(pageId: ConsolePageId, eventId: string, inert?: b
   }
 }
 
-/** In-screen work tabs (행사 설정, 참여 프로그램, 메시지) held in place ahead of their workspace; the definitions are shared with it. */
+/** In-screen work tabs (행사 설정) held in place ahead of their workspace; the definitions are shared with it. */
 const PENDING_WORK_TABS: Partial<Record<ConsolePageId, WorkTabsSpec>> = {
   settings: SETTINGS_WORK_TABS,
-  messageTemplates: MESSAGE_TEMPLATE_WORK_TABS,
 };
 
 /**

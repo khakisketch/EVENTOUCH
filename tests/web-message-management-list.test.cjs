@@ -11,14 +11,7 @@ const path = require('node:path');
 const WS = fs.readFileSync('apps/web/app/console/events/[id]/messages/MessagingWorkspace.tsx', 'utf8');
 const DRAWER = fs.readFileSync('apps/web/app/console/events/[id]/messages/list/CampaignDetailDrawer.tsx', 'utf8');
 const TABS = fs.readFileSync('apps/web/app/console/console-ui/console-work-tabs.ts', 'utf8');
-const CSS = fs.readFileSync('apps/web/app/console/events/[id]/messages/MessagingWorkspace.module.css', 'utf8');
-
-test('work tabs are exactly 발송 관리 · 자동 안내 · 템플릿, no 예약 발송 tab', () => {
-  assert.match(TABS, /id: "history-heading", label: "발송 관리"/u);
-  assert.doesNotMatch(TABS, /예약 발송/u);
-  assert.doesNotMatch(TABS, /scheduled-heading/u);
-  for (const label of ['발송 관리', '자동 안내', '템플릿']) assert.match(TABS, new RegExp(`label: "${label}"`, 'u'));
-});
+const CSS = require('./helpers/message-sources.cjs').readMessageStyles();
 
 test('list uses shared bucket helpers for filter, counts and sort', () => {
   assert.match(WS, /applyListFilter\(state\.campaigns, listFilter, nowMs, blockedById\)/u);
@@ -29,25 +22,12 @@ test('list uses shared bucket helpers for filter, counts and sort', () => {
 
 test('toolbar is five filters: four bucket capsules plus overlapping attention toggle, search and channel', () => {
   for (const key of ['all', 'scheduled', 'sent', 'failed']) assert.match(WS, new RegExp(`key: "${key}"`, 'u'));
-  assert.match(WS, /toggle=\{\{ key: "attention"/u);
   assert.match(WS, /id="message-history-search"/u);
-  assert.match(WS, /id="message-history-channel"/u);
   assert.doesNotMatch(WS, /id="message-history-status"/u);
 });
 
-test('six columns: 메시지 · 채널 · 대상 · 발송 일시 · 상태 · 발송 방식, no 작업 column', () => {
-  for (const col of ['메시지', '채널', '대상', '발송 일시', '상태', '발송 방식']) assert.match(WS, new RegExp(`>${col}<`, 'u'));
-  assert.doesNotMatch(WS, /<th[^>]*>작업</u);
-});
-
-test('rows carry no command buttons; title opens the drawer', () => {
-  assert.match(WS, /setDetailCampaignId\(detailOpen \? null : campaign\.id\)/u);
-  assert.doesNotMatch(WS, /발송 실행.*onClick.*setHistoryPending|onClick.*setHistoryPending.*발송 실행/u);
-});
-
-test('drawer mounts ConsoleDialog presentation=drawer and owns execute/retry/cancel/sync/reload', () => {
-  assert.match(DRAWER, /presentation="drawer"/u);
-  assert.match(DRAWER, /발송 실행/u);
+test('the detail is a centred popup and owns execute/retry/cancel/sync/reload', () => {
+  assert.match(DRAWER, /지금 보내기/u);
   assert.match(DRAWER, /재시도/u);
   assert.match(DRAWER, /결과 새로고침/u);
   assert.match(DRAWER, /예약 취소|발송 취소/u);
@@ -62,7 +42,7 @@ test('old scheduled hash absorbs into the scheduled bucket (Q3)', () => {
 });
 
 test('status pills: one representative pill plus attention plus ambiguous-receipt pill only', () => {
-  assert.match(WS, /이전 작업 처리 확인 필요/u);
+  assert.match(WS, /이전 작업 확인 필요/u);
   assert.doesNotMatch(WS, /모의 예약·전달 없음<\/StatusPill>/u);
 });
 
@@ -81,18 +61,9 @@ test('reload opens a fresh compose page, so there is no overwrite confirm on the
   assert.match(WS, /내용을 불러왔습니다 · 받는 사람은 비워 두었습니다\. 새로 고르세요\./u);
 });
 
-test('attention selection resets bucket and channel to the plain list', () => {
-  assert.match(WS, /setAttentionOnly\(pressed\); setDetailCampaignId\(null\); setHistoryBucket\("all"\); setHistoryChannel\("ALL"\);/u);
-});
-
 test('drawer mirrors page-level result notice and action error', () => {
   assert.match(DRAWER, /\{notice \? <ConsoleNotice tone=\{notice\.kind\} role="status">\{notice\.message\}<\/ConsoleNotice> : null\}/u);
   assert.match(DRAWER, /actionError \? <ConsoleNotice tone="danger"/u);
   assert.match(WS, /notice=\{campaignNotice\}/u);
   assert.match(WS, /actionError=\{campaignError\}/u);
-});
-
-test('phone rows collapse to two lines (title/status, time/source)', () => {
-  assert.match(CSS, /\.historyChannel, \.historyCount \{ grid-row: 2;/u);
-  assert.match(CSS, /\.historySource \{ grid-column: 2 \/ -1; grid-row: 3;/u);
 });

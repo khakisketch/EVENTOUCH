@@ -33,7 +33,7 @@ test('the scheduled list view starts on, and returns to, the 발송 예정 capsu
   assert.doesNotMatch(workspace, /setHistoryBucket\(view === "scheduled"/u);
   // The 확인 badge of the manual-due reservation opens that list.
   assert.equal(nav.consolePageHref('messageScheduled', 'e1'), '/console/events/e1/messages/scheduled');
-  assert.match(read('ConsoleShell.tsx'), /pageId === "messageScheduled" && showManualDueBadge/u);
+  assert.match(read('ConsoleShell.tsx'), /if \(pageId === "messages"\) \{\s*if \(showManualDueBadge\)/u);
 });
 
 test('경품 지급 stays reachable and lit when 추첨 is off: it hangs under a visible row and search finds it there', () => {

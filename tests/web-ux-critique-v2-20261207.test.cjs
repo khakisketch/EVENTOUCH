@@ -41,11 +41,6 @@ test('V2-4: the header review names the screen it opens, and the phone preview s
   assert.match(preview, /항목을 열어 「게시 검토」로 게시하면 참가자에게 보입니다\./u);
 });
 
-test('V2-5: the phone message mock is shorter on phones', () => {
-  const css = read('events', '[id]', 'messages', 'MessagingWorkspace.module.css');
-  assert.match(css, /@media \(max-width: 768px\) \{[^@]*\.phone \{ aspect-ratio: 9 \/ 13; max-width: 252px; \}/u);
-});
-
 test('V2-6: the team screen explains the gap between 전체 and the role chips without reviving the staff filter', () => {
   const tsx = read('team', 'TeamWorkspace.tsx');
   assert.match(tsx, /data-people-total-note>전체 \{state\.accounts\.length\}명에는 위 역할 칩에 없는 계정 \{otherRoleCount\}명이 포함돼 있습니다\./u);

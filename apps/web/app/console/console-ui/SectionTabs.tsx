@@ -15,13 +15,14 @@ export type SectionTabPage = { pageId: string; label: string; href: string; badg
 /** `pages` > 1: the tab holds several screens; the chips under the row switch between them. `current`: the tab shown as selected. */
 export type SectionTab = { pageId: string; label: string; href: string; badge?: React.ReactNode; current?: boolean; pages?: readonly SectionTabPage[]; currentPageId?: string };
 
-export default function SectionTabs({ label, tabs, currentPageId }: { label: string; tabs: readonly SectionTab[]; currentPageId: string | undefined }) {
+/** `inRail`: the open rail already lists these same screens, so on a wide screen the row would only repeat it (문자·알림톡, owner mockup 2026-12-23). A phone, where the rail is closed, keeps the row. */
+export default function SectionTabs({ label, tabs, currentPageId, inRail }: { label: string; tabs: readonly SectionTab[]; currentPageId: string | undefined; inRail?: boolean }) {
   if (tabs.length < 2) return null;
   const openTab = tabs.find((tab) => tab.current ?? tab.pageId === currentPageId);
   const chips = openTab?.pages && openTab.pages.length > 1 ? openTab.pages : null;
   return (
     <>
-    <nav className={styles.nav} aria-label={label} data-section-tabs="">
+    <nav className={styles.nav} aria-label={label} data-section-tabs="" data-in-rail={inRail || undefined}>
       <ul className={styles.track}>
         {tabs.map((tab) => {
           const current = tab === openTab;

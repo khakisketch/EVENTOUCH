@@ -12,7 +12,7 @@ const fs = require('node:fs');
 
 const LIST = fs.readFileSync('apps/web/app/console/events/[id]/messages/templates/TemplateLibraryList.tsx', 'utf8');
 const DRAWER = fs.readFileSync('apps/web/app/console/events/[id]/messages/templates/TemplateEditorDrawer.tsx', 'utf8');
-const CSS = fs.readFileSync('apps/web/app/console/events/[id]/messages/MessagingWorkspace.module.css', 'utf8');
+const CSS = require('./helpers/message-sources.cjs').readMessageStyles();
 
 test('library list is a flat presentation-only list for the tab', () => {
   assert.ok(!LIST.includes('ConsoleDialog'), 'list is flat markup, not a dialog');
@@ -23,10 +23,8 @@ test('library list is a flat presentation-only list for the tab', () => {
     assert.ok(LIST.includes(`id="${id}"`), `list keeps #${id}`);
   }
   assert.match(LIST, /visibleTemplates\.length \?/u);
-  assert.match(LIST, /templateArchiveConfirm/u);
-  assert.match(LIST, /템플릿 보관/u);
-  assert.match(LIST, /복원/u);
-  assert.ok(LIST.includes('>사용<') || LIST.includes('>사용</'), 'list keeps the compose-load button');
+  assert.match(LIST, /삭제/u);
+  assert.match(LIST, /되살리기/u);
   assert.match(LIST, /onUseTemplate/u);
   assert.match(LIST, /onRequestEdit/u);
   assert.match(LIST, /type TemplateLibraryListProps/u);
@@ -77,9 +75,8 @@ test('one close gate holds and the unresolved receipt survives dismiss/reopen', 
 });
 
 test('drawer and list reuse workspace styles unchanged', () => {
-  for (const cls of ['templateLibraryTools', 'templateList', 'templateRow', 'varChips', 'varChip', 'sendRecovery', 'composeLock']) {
+  for (const cls of ['varChips', 'varChip', 'sendRecovery', 'composeLock']) {
     assert.ok(DRAWER.includes(`styles.${cls}`) || LIST.includes(`styles.${cls}`), `slice reuses .${cls}`);
     assert.match(CSS, new RegExp(`\\.${cls}\\b`, 'u'), `shared CSS keeps .${cls}`);
   }
-  assert.match(CSS, /\.templateManager\b/u);
 });

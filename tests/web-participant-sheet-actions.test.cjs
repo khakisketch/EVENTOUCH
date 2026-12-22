@@ -268,7 +268,7 @@ test('auto notify: the last touched changed card is the one primary', () => {
 test('auto notify panel: named saves, 변경됨 chip, status line, draft guard, API untouched', () => {
   const panel = read('app/console/events/[id]/messages/AutoNotifyPanel.tsx');
   assert.match(panel, /saveLabel: "참가 확정 안내 저장"/u);
-  assert.match(panel, /saveLabel: "행사 리마인드 저장"/u);
+  assert.match(panel, /saveLabel: "행사 전 안내 저장"/u);
   assert.match(panel, /\{busy \? "저장 중" : info\.saveLabel\}/u);
   assert.doesNotMatch(panel, />\s*저장\s*</u, 'no bare 저장 button is left');
   assert.match(panel, /variant=\{primary \? "primary" : "secondary"\}/u);

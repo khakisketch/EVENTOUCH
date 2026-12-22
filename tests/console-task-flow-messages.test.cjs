@@ -15,10 +15,7 @@ const path = require('node:path');
 
 const ROOT = path.join(__dirname, '..');
 const SOURCE = readMessageWorkspaceSource();
-const CSS = fs.readFileSync(
-  path.join(ROOT, 'apps/web/app/console/events/[id]/messages/MessagingWorkspace.module.css'),
-  'utf8'
-);
+const CSS = require('./helpers/message-sources.cjs').readMessageStyles();
 
 test('campaign parser keeps the persisted compose snapshot for reload', () => {
   assert.match(SOURCE, /body: string;/u);
@@ -65,7 +62,7 @@ test('reload never overwrites in place: it routes to a fresh compose screen', ()
   // draft, so a typed draft on some other screen can never be silently
   // replaced. Compose entry clears confirm state and strips its params.
   assert.match(SOURCE, /messages\/compose\?copy=/u, 'reload routes instead of overwriting');
-  assert.match(SOURCE, /setSendPending\(null\);\s*setAckedPending\(null\);/u, 'confirm state is cleared on arrival');
+  assert.match(SOURCE, /setSendPending\(null\);/u, 'confirm state is cleared on arrival');
   assert.match(SOURCE, /url\.searchParams\.delete\("copy"\)/u, 'the entry param does not linger');
   assert.doesNotMatch(SOURCE, /reloadPending/u, 'no in-place overwrite slot remains');
 });
@@ -169,7 +166,7 @@ test('reload preloads content, reveals any retained selection, and focuses the r
   assert.match(SOURCE, /setSelectedIds\(\[\]\)/u, 'ordinary copy clears recipients (Q5)');
   assert.match(SOURCE, /setSelectedIds\(eligible\)/u, 'safe reservation edit carries eligible recipients');
   assert.match(SOURCE, /setShowSelectedOnly\(eligible\.length > 0\)/u);
-  assert.match(SOURCE, /setSendPending\(null\);\s*setAckedPending\(null\);/u, 'confirm state is cleared on arrival');
+  assert.match(SOURCE, /setSendPending\(null\);/u, 'confirm state is cleared on arrival');
   // Image references survive only for MMS; other channels drop them.
   assert.match(SOURCE, /imageFileId: isMms \? campaign\.imageFileId : ""/u);
   assert.match(SOURCE, /imageName: isMms \? campaign\.imageName : ""/u);
@@ -181,7 +178,7 @@ test('empty live roster stays explicit and unsendable until the operator picks a
   // The existing submit guard still owns the block: empty selection returns
   // before any command with the server's own wording.
   assert.match(SOURCE, /if \(!selectedIds\.length\)/u);
-  assert.match(SOURCE, /발송 대상을 선택하세요\./u);
+  assert.match(SOURCE, /받는 사람을 먼저 고르세요\./u);
 });
 
 test('overwrite confirm re-validates at confirm time because it is nonmodal', () => {

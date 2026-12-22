@@ -1,6 +1,6 @@
 import MessagingWorkspace from "../MessagingWorkspace";
 
-// 문자 발송 대기 목록 (v1.2): the send list opened on its 발송 예정 bucket.
+// 옛 「문자 발송 대기 목록」 주소: 「예약」이 눌린 보낸 내역.
 export default async function ConsoleMessageScheduledPage({
   params,
 }: {

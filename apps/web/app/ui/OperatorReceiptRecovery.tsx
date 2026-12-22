@@ -160,8 +160,8 @@ export default function OperatorReceiptRecovery({ currentEventId, currentEventNa
           // APPLIED does not identify the original recipients, content, or
           // provider review. Do not dismiss or announce a matching outcome.
           say(["message.create-reviewed", "message.create-charset-reviewed"].includes(pointer.command)
-            ? "서버에 발송 요청 기록이 있습니다. 원래 작성 화면에서 같은 요청을 확인하거나 발송 내역의 대상과 내용을 확인하세요."
-            : "서버에 공급사 확인 기록이 있습니다. 원래 화면에서 같은 요청을 확인하거나 발송 내역의 수신자를 확인하세요.");
+            ? "서버에 발송 요청 기록이 있습니다. 원래 작성 화면에서 같은 요청을 확인하거나 보낸 내역의 대상과 내용을 확인하세요."
+            : "서버에 공급사 확인 기록이 있습니다. 원래 화면에서 같은 요청을 확인하거나 보낸 내역의 수신자를 확인하세요.");
           return;
         }
         if (pointer.command === "participant.resolve-cancellation-conflict") {

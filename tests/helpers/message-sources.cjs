@@ -26,4 +26,9 @@ function readMessageWorkspaceSource() {
   return parts.join('\n');
 }
 
-module.exports = { MESSAGES_DIR, messageSplitSourceFiles, readMessageWorkspaceSource };
+// The styles are two sheets (2026-12-23): MessageScreens for the three screens, MessagingWorkspace for the popups they share.
+function readMessageStyles() {
+  return ['MessageScreens.module.css', 'MessagingWorkspace.module.css'].map((name) => fs.readFileSync(path.join(MESSAGES_DIR, name), 'utf8')).join('\n');
+}
+
+module.exports = { MESSAGES_DIR, readMessageStyles, messageSplitSourceFiles, readMessageWorkspaceSource };

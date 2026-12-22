@@ -738,14 +738,14 @@ test('web-messaging-uses-operator-commands-and-keeps-ticket-bearers-out-of-histo
   assert.doesNotMatch(messaging, /recipientSnapshot|ticketToken|Bearer /);
   // Recipient subsets stay selectable without scanning the full list; a
   // failed load recovers in place.
-  assert.match(messaging, /이름·소속·연락처 검색/);
+  assert.match(messaging, /이름·소속·연락처로 찾기/);
   assert.match(messaging, /visibleRecipients/);
   assert.match(messaging, /다시 불러오기/);
   // Visible add/remove preserves other views; explicit full clear is separate.
   // One tri-state native checkbox drives the visible set (check adds the
   // visible recipients by union, uncheck removes only them); the full clear
   // stays its own explicit control.
-  assert.match(messaging, /필터 결과 \{visibleRecipients\.length\}명 모두 선택/u);
+  assert.match(messaging, /보이는 \{visibleRecipients\.length\}명 모두 고르기/u);
   assert.match(messaging, /node\.indeterminate = someVisibleSelected/u);
   assert.match(messaging, /setAllRecipients\(event\.target\.checked, visibleRecipients\)/u);
   assert.match(messaging, /id="recipient-clear-all"/);

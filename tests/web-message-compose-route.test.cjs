@@ -24,7 +24,7 @@ test('the compose address resolves to its own page without rewriting the list ad
 });
 
 test('the compose page registers, links, lights the message rail item and stays off the menu', () => {
-  assert.equal(navigation.CONSOLE_PAGES.messageCompose.title, '문자·알림톡');
+  assert.equal(navigation.CONSOLE_PAGES.messageCompose.title, '보내기');
   assert.equal(navigation.consolePageHref('messageCompose', 'e 1'), '/console/events/e%201/messages/compose');
   assert.equal(navigation.consolePageHref('messageCompose', ''), undefined, 'no id yields no link');
   // 2026-12-21 (codex 03): 작성 is the first tab of 문자·알림톡 (the section opens on it); 발송 내역 is the second.
@@ -47,7 +47,7 @@ test('the first-entry skeleton keeps the compose header and draws no tab row', (
   const view = read('console-ui/ConsoleViewSwitch.tsx');
   assert.match(view, /if \(pageId === "messageCompose"\) return null;/u, 'no tab row is drawn ahead of the compose workspace');
   // v1.2 (2026-12-17): the held tab rows are 기본 설정 and 안내 문자 관리 (템플릿 | 자동 안내); the send list screens hold none.
-  assert.match(view, /PENDING_WORK_TABS[^=]*= \{\s*settings: SETTINGS_WORK_TABS,\s*messageTemplates: MESSAGE_TEMPLATE_WORK_TABS,\s*\};/u, 'the list skeleton holds the tabs of the screens that have them');
+  assert.match(view, /PENDING_WORK_TABS[^=]*= \{\s*settings: SETTINGS_WORK_TABS,\s*\};/u, 'the list skeleton holds the tabs of the screens that have them');
 });
 
 test('the close return carries the compose address and the drafts stay on the event', () => {

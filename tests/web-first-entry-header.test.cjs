@@ -59,9 +59,9 @@ test('the tab row of a loading address is inert and cannot be pressed before the
 test('the work tabs drawn ahead of their workspace come from the same constants as the workspace', () => {
   const sw = read('console-ui/ConsoleViewSwitch.tsx');
   // The skeleton owns no tab text: it reads the shared definitions.
-  // v1.2 (2026-12-17): the in-screen tab rows left are 기본 설정 and 안내 문자 관리; the programs and the send history hold no tab row of their own.
-  assert.match(sw, /import \{ MESSAGE_TEMPLATE_WORK_TABS, SETTINGS_WORK_TABS, type WorkTabsSpec \} from "\.\/console-work-tabs";/u);
-  assert.match(sw, /PENDING_WORK_TABS[^=]*= \{\s*settings: SETTINGS_WORK_TABS,\s*messageTemplates: MESSAGE_TEMPLATE_WORK_TABS,\s*\};/u);
+  // v1.2 (2026-12-17): the in-screen tab rows left are 기본 설정 only (문자·알림톡 has none since 2026-12-23); the programs and the send history hold no tab row of their own.
+  assert.match(sw, /import \{ SETTINGS_WORK_TABS, type WorkTabsSpec \} from "\.\/console-work-tabs";/u);
+  assert.match(sw, /PENDING_WORK_TABS[^=]*= \{\s*settings: SETTINGS_WORK_TABS,\s*\};/u);
   for (const label of ['기본 정보', '운영 기능', '진행 단계', '전체 프로그램', '응답·검토', '대형 화면 관리', '발송 내역', '예약 발송', '자동 안내', '템플릿']) {
     assert.ok(!sw.includes(`"${label}"`), `ConsoleViewSwitch does not repeat the tab "${label}"`);
   }
@@ -70,7 +70,6 @@ test('the work tabs drawn ahead of their workspace come from the same constants 
   const workspaces = {
     SETTINGS_WORK_TABS: 'events/[id]/settings/SettingsWorkspace.tsx',
     PROGRAMS_WORK_TABS: 'events/[id]/programs/ProgramsWorkspace.tsx',
-    MESSAGE_TEMPLATE_WORK_TABS: 'events/[id]/messages/MessagingWorkspace.tsx',
   };
   for (const [name, file] of Object.entries(workspaces)) {
     const source = read(file);
@@ -83,8 +82,6 @@ test('the work tabs drawn ahead of their workspace come from the same constants 
   // The definitions: names, order, and what the skeleton cannot know yet (marked where it applies).
   assert.match(WORK_TABS, /SETTINGS_WORK_TABS: WorkTabsSpec = \{\s*ariaLabel: "행사 설정 화면",\s*navLabel: "행사 설정 업무",\s*tabs: \[SETTINGS_TABS\.basics, SETTINGS_TABS\.features\],\s*\};/u);
   assert.match(WORK_TABS, /PROGRAMS_WORK_TABS: WorkTabsSpec = \{\s*ariaLabel: "참여 프로그램 화면",\s*navLabel: "참여 프로그램 업무",\s*tabs: \[PROGRAMS_TABS\.all, PROGRAMS_TABS\.review\],\s*rowWhen: /u, 'the programs row is conditional and says so');
-  assert.match(WORK_TABS, /label: "템플릿", attentionLabel: "템플릿 · 확인 필요"/u, 'the templates tab marks its alternative label');
-  assert.match(WORK_TABS, /id: "history-heading", label: "발송 관리" \}/u, 'message tabs keep their own names');
   assert.match(read('events/[id]/programs/ReviewDrawer.tsx'), /REVIEW_TAB_ID = PROGRAMS_TABS\.review\.id;/u);
   assert.match(read('events/[id]/programs/ProgramsWorkspace.tsx'), /ALL_TAB_ID = PROGRAMS_TABS\.all\.id;/u);
   // The two known limits are written down where the decision lives.

@@ -131,7 +131,7 @@ test('event menu searches operator terms inside the existing visible page list',
   const matches = (query) => EVENT_RAIL_PAGE_IDS.filter(id => matchesEventMenu(id, query));
   // v1.2 (2026-12-17): the menu is the proposal's rows, so a work word finds every row that holds it (문자 → the three 알림 메시지 rows).
   // 2026-12-21 owner: 메뉴를 codex 시안 8개로 — the 문자·알림톡 tabs run 발송 · 안내 문자 관리 · 대기 목록.
-  assert.deepEqual(matches('문자'), ['messageCompose', 'messages', 'messageTemplates', 'messageScheduled']); // (A) 작성 is the first tab
+  assert.deepEqual(matches('문자'), ['messageCompose', 'messages', 'messageTemplates']); // (A) 작성 is the first tab
   assert.deepEqual(matches('체크인'), ['operations']);
   // 참가자 화면 work (안내 QR, 디자인) lives under the 행사 페이지 row (attendeePage); the 공지사항 row also answers to the words 참가자 화면.
   assert.deepEqual(matches('안내 qr'), ['attendeePage']);

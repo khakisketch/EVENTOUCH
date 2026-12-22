@@ -9,13 +9,13 @@ export function messageContentIssue(
   draft: { channel: string; body: string; imageFileId: string },
   template?: { channel: string; body: string; archived: boolean; solapiTemplateId: string },
 ): { field: string; message: string } | null {
-  if (template?.archived) return { field: "templateId", message: "보관된 템플릿입니다. 복원하거나 다른 템플릿을 선택하세요." };
+  if (template?.archived) return { field: "templateId", message: "지운 템플릿입니다. 되살리거나 다른 템플릿을 고르세요." };
   if (draft.channel === "ALIMTALK") {
     if (!template || template.channel !== "ALIMTALK" || !template.solapiTemplateId) return { field: "templateId", message: "알림톡을 쓰려면 승인된 템플릿을 선택해야 합니다." };
     if (draft.body.trim() !== template.body.trim()) return { field: "templateId", message: "알림톡 문구가 선택한 템플릿과 다릅니다. 최신 템플릿을 다시 선택하세요." };
   }
   const tokens = draft.body.match(/\{\{[^{}]*\}\}/g) ?? [];
-  const supported = new Set(["이름", "행사명", "행사일", "티켓링크", "럭키번호"]);
+  const supported = new Set(["이름", "행사명", "행사일", "티켓링크", "럭키번호", "프로그램이름", "시간", "장소"]);
   if (tokens.some(token => !supported.has(token.slice(2, -2)))) return { field: "body", message: "지원하지 않는 개인화 정보가 있습니다. 제공된 개인화 정보를 사용하세요." };
   const measure = measureMessage(draft.body);
   // A token can shrink or expand. Never reject a variable-bearing message on

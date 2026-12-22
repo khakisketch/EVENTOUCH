@@ -1099,10 +1099,8 @@ function ConsoleShellFrame({ children }: { children: React.ReactNode }) {
         </span>
       );
     }
-    if (pageId === "messageScheduled" && showManualDueBadge) {
-      return <span className="nav-badge" role="img" aria-label="실행을 기다리는 예약 발송이 있습니다" title="실행을 기다리는 예약 발송이 있습니다.">확인</span>;
-    }
     if (pageId === "messages") {
+      if (showManualDueBadge) return <span className="nav-badge" role="img" aria-label="보내기를 기다리는 예약이 있습니다" title="보내기를 기다리는 예약이 있습니다.">확인</span>;
       return showMessageAttentionBadge ? (
         <span className="nav-badge" role="img" aria-label="발송 기록에 확인할 항목이 있습니다" title="확인할 발송 기록이 있습니다.">확인</span>
       ) : showMessageSummaryUnknown ? (
@@ -1380,7 +1378,7 @@ function ConsoleShellFrame({ children }: { children: React.ReactNode }) {
       return href ? [{ pageId, label: railLabel(pageId), href, badge: renderPageBadges(pageId) }] : [];
     });
     const groups = SECTION_TAB_GROUPS[currentSection.id];
-    if (!groups) return <SectionTabs label={`${currentSection.label} 화면`} tabs={pages} currentPageId={railPageId} />;
+    if (!groups) return <SectionTabs label={`${currentSection.label} 화면`} tabs={pages} currentPageId={railPageId} inRail={currentSection.id === "messages" && !railCollapsed} />;
     // 시안의 탭 이름: 탭 하나가 화면 여러 개를 품을 수 있다(탭 아래 칩으로 전환). 보이는 화면이 없는 탭은 그리지 않는다.
     const view = searchParams?.get("view") === "design" ? "design" : "compose";
     const tabs = groups.flatMap((group) => {

@@ -93,14 +93,14 @@ test('navigation exposes rail order, root ids and existing routes', () => {
   assert.match(nav, /export const EVENT_RAIL_PAGE_IDS: readonly ConsolePageId\[\] = EVENT_MENU_GROUPS\.flatMap\(\(group\) => group\.items\);/u, 'the rows are the groups flattened');
   assert.doesNotMatch(nav, /EVENT_PINNED_PAGE_IDS/u, 'no pinned page any more');
   assert.equal(menu.EVENT_MENU_GROUPS.length, 8); // 2026-12-21 owner: 메뉴를 codex 시안 8개로
-  assert.equal(menu.EVENT_RAIL_PAGE_IDS.length, 21); // 2026-12-22 owner (2차): 라이브 이벤트는 현황 한 줄, 하위 화면은 현황 카드의 「설정」
+  assert.equal(menu.EVENT_RAIL_PAGE_IDS.length, 20); // 2026-12-22 owner (2차): 라이브 이벤트는 현황 한 줄, 하위 화면은 현황 카드의 「설정」
   assert.doesNotMatch(nav, /EVENT_HUBS|ConsoleHub|consoleHubForPage/u, 'the old hub groups are gone');
   // Pages that exist and resolve but have no menu row of their own: each lives under a row (railPageFor) or under none.
   assert.deepEqual(
     quotedList(nav.match(/RAIL_HIDDEN_PAGE_IDS: readonly ConsolePageId\[\] = \[([\s\S]*?)\];/u)[1]).sort(),
     // 2026-12-22 owner (2차): 라이브 이벤트의 설정 화면(목록·종류별·장면·대형 화면 현황)도 줄이 없다.
     ['analysis', 'drawsVote', 'drawsRoulette', 'drawsLucky', 'draws', 'live', 'participantImport', 'participantRegistration', 'rewards',
-      'programs', 'programsDraw', 'programsPoll', 'programsQuiz', 'programsQa', 'programsSurvey', 'programsScene', 'screensStatus'].sort(),
+      'programs', 'programsDraw', 'programsPoll', 'programsQuiz', 'programsQa', 'programsSurvey', 'programsScene', 'screensStatus', 'messageScheduled'].sort(),
   );
 
   const mainIds = nav.match(/export const MAIN_PAGE_IDS: readonly ConsolePageId\[\] = \[([\s\S]*?)\];/u);

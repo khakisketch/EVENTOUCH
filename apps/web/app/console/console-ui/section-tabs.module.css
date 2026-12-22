@@ -88,3 +88,8 @@
 }
 .pageChip[aria-current="page"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
 .pageChip:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+
+/* 펼친 왼쪽 메뉴에 같은 화면 이름이 이미 보일 때는 넓은 화면에서 되풀이하지 않는다. */
+@media (min-width: 769px) {
+  .nav[data-in-rail] { display: none; }
+}

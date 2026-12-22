@@ -28,7 +28,7 @@ test('event navigation badges count only operator follow-up and link pending app
   // The attention badge also covers manually-due sends; the deep link still
   // lands on the attention history, never a bare list.
   // v1.2 (2026-12-17): the manually-due badge moved from the messages row to its own row, 문자 발송 대기 목록 (messageScheduled).
-  assert.match(subnav, /pageId === "messageScheduled" && showManualDueBadge/u);
+  assert.match(subnav, /if \(pageId === "messages"\) \{\s*if \(showManualDueBadge\)/u);
   assert.match(subnav, /pageId === "messages"[\s\S]*showMessageAttentionBadge/u);
 
   // Badge counts come from the directory event summaries (server-counted
@@ -76,8 +76,6 @@ test('message badge opens the attention campaign history with a clear path back 
   assert.match(messages, /const listFilter: ListFilter = \{ bucket: historyBucket, attentionOnly, channel: historyChannel, query: historyQuery \}/u);
   assert.match(messages, /visibleCampaigns = sortListCampaigns\(\s*applyListFilter\(state\.campaigns, listFilter,/u);
   assert.match(messages, /history-heading[\s\S]*scrollIntoView/);
-  assert.match(messages, /발송 확인이 필요한 발송만 보고 있습니다/);
-  assert.match(messages, /전체 발송 보기/);
   // The attention toggle carries no custom accessible name: it reads from the visible label plus badge
   // (axe label-content-name-mismatch); the filter group names the purpose.
   assert.doesNotMatch(messages, /toggle=\{[^}]*ariaLabel/u);

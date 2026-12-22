@@ -113,7 +113,7 @@ export default function TemplateEditorDrawer({
   // The buttons sit in the popup footer, outside the locked fieldset, so they carry the same lock themselves.
   const actionsLocked = busyAction !== null || messagesLocked || templateRecoveryLocked || editingArchived;
   return (
-    <ConsoleDialog wide stickyChrome title={templateDraft.id ? "템플릿 수정" : "새 템플릿"} titleId="template-editor-heading"
+    <ConsoleDialog wide stickyChrome title={templateDraft.id ? "템플릿 고치기" : "새 템플릿"} titleId="template-editor-heading"
       busy={busyAction !== null} canClose={() => !closeLocked} onClose={onClose}
       footer={(
         <ConsoleFormActions>
@@ -131,7 +131,7 @@ export default function TemplateEditorDrawer({
       {templateNotice ? <ConsoleNotice tone="success" role="status">{templateNotice}</ConsoleNotice> : null}
       {templateError && !pendingTemplate ? <ConsoleNotice tone="danger" role="alert">{templateError}</ConsoleNotice> : null}
       {pendingTemplate ? <section className={styles.sendRecovery} aria-labelledby="template-recovery-heading">
-        <h2 id="template-recovery-heading" tabIndex={-1}>{pendingTemplate.command === "template.save" ? "템플릿 저장 확인 필요" : pendingTemplate.command !== "template.archive" ? "검수 요청 확인 필요" : pendingTemplate.payload.archived ? "템플릿 보관 확인 필요" : "템플릿 복원 확인 필요"}</h2>
+        <h2 id="template-recovery-heading" tabIndex={-1}>{pendingTemplate.command === "template.save" ? "템플릿 저장 확인 필요" : pendingTemplate.command !== "template.archive" ? "검수 요청 확인 필요" : pendingTemplate.payload.archived ? "템플릿 삭제 확인 필요" : "템플릿 되살리기 확인 필요"}</h2>
         <p>변경이 이미 반영됐을 수 있습니다. 서버 처리 확인은 변경 요청을 다시 보내지 않습니다.</p>
         {templateError ? <p role="alert">{templateError}</p> : null}
         <div className={styles.sendRecoveryActions}>
@@ -145,9 +145,9 @@ export default function TemplateEditorDrawer({
       <ValidatedForm id="template-editor-form" className={uiStyles.formStack} onSubmit={onSave}>
         {templateEditConfirm ? <ConsoleConfirm summary={`작성 중인 내용을 비우고 〈${templateEditConfirm.name}〉 템플릿을 편집할까요?`} confirmLabel="선택한 템플릿 편집" onConfirm={onConfirmEdit} onCancel={onCancelEditConfirm} /> : null}
         {templateResetConfirm ? <ConsoleConfirm summary="작성 중인 템플릿 내용을 비우고 새로 작성할까요? 저장된 템플릿은 바뀌지 않습니다." confirmLabel="내용 비우고 새로 작성" onConfirm={onClearDraft} onCancel={onCancelResetConfirm} /> : null}
-        {editingArchived ? <div className={styles.templateLibraryEmpty}><p className={styles.help}>보관된 템플릿입니다. 입력은 유지하며 복원한 뒤 수정할 수 있습니다.</p><ProductButton type="button" variant="secondary" disabled={messagesLocked || templateRecoveryLocked || busyAction !== null} onClick={onRequestNew}>새 템플릿 작성</ProductButton></div> : null}
+        {editingArchived ? <div className={styles.templateLibraryEmpty}><p className={styles.help}>지운 템플릿입니다. 되살린 뒤 고칠 수 있습니다.</p><ProductButton type="button" variant="secondary" disabled={messagesLocked || templateRecoveryLocked || busyAction !== null} onClick={onRequestNew}>새 템플릿 작성</ProductButton></div> : null}
         <fieldset className={`${styles.composeLock} ${styles.templateFields}`} disabled={messagesLocked || templateRecoveryLocked || busyAction === "template" || editingArchived}>
-        <h3 className="sr-only">{messagesLocked ? "템플릿 내용" : templateDraft.id ? "템플릿 수정" : "새 템플릿"}</h3>
+        <h3 className="sr-only">{messagesLocked ? "템플릿 내용" : templateDraft.id ? "템플릿 고치기" : "새 템플릿"}</h3>
         <div>
           <label htmlFor="template-name">템플릿 이름</label>
           <input
@@ -171,7 +171,7 @@ export default function TemplateEditorDrawer({
             aria-describedby="template-description-help"
             onChange={(event) => onDraftChange({ ...templateDraft, description: event.target.value })}
           />
-          <p className={styles.help} id="template-description-help">보낼 때 템플릿 카드에 한 줄로 보입니다. 받는 사람에게는 나가지 않습니다.</p>
+          <p className={styles.help} id="template-description-help">목록에서 알아보기 위한 말입니다. 받는 사람에게는 나가지 않습니다.</p>
         </div>
         <div>
           <ConsoleChoiceGroup layout="compare" id="template-channel" label="보내는 방법" value={templateDraft.channel === "ALIMTALK" ? "ALIMTALK" : "SMS"}
@@ -218,9 +218,9 @@ export default function TemplateEditorDrawer({
             onChange={(event) => onDraftChange({ ...templateDraft, body: event.target.value })}
           />
           <div className={styles.varChips} role="group" aria-label="변수 넣기">
-            {TEMPLATE_VARIABLE_NAMES.map(name => <button key={name} type="button" className={styles.varChip} disabled={messagesLocked || templateRecoveryLocked || busyAction === "template" || editingArchived || reviewLocked} onClick={() => onInsertVariable(name)}>{`{{${name}}}`}</button>)}
+            {TEMPLATE_VARIABLE_NAMES.map(name => <button key={name} type="button" className={styles.varChip} disabled={messagesLocked || templateRecoveryLocked || busyAction === "template" || editingArchived || reviewLocked} onClick={() => onInsertVariable(name)}>{name === "티켓링크" ? "티켓 링크" : name}</button>)}
           </div>
-          <p className={styles.help} id="template-variables">위 변수를 누르면 커서 위치에 들어갑니다. 받는 사람마다 이름·행사 정보로 바뀝니다. 럭키번호는 럭키드로우·투표에서 먼저 발급하세요.</p>
+          <p className={styles.help} id="template-variables">누르면 커서 자리에 들어가고, 보낼 때 받는 사람에 맞게 바뀝니다.</p>
           {templateDraft.channel === "ALIMTALK" ? <p className={styles.help}>{reviewLocked ? "카카오가 검수 중이거나 승인한 문구라 바꿀 수 없습니다. 다른 문구가 필요하면 새 템플릿을 만드세요." : "저장한 뒤 「검수 요청」을 누르면 카카오가 문구를 확인합니다."}</p> : null}
           {templateFieldError?.field === "body" ? <p className={styles.fieldError} id="template-body-error" role="alert">{templateFieldError.message}</p> : null}
         </div>

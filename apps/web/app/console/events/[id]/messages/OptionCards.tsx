@@ -6,6 +6,8 @@ import styles from "./OptionCards.module.css";
 export type OptionCard = {
   value: string;
   label: string;
+  /** Shorter label for the joined bar on a phone (`phoneBar`). */
+  phoneLabel?: string;
   /** One quiet line: what happens if this is chosen. Keep it short. */
   hint?: string;
   icon?: ReactNode;
@@ -21,7 +23,7 @@ export type OptionCard = {
  * Field-error owners focus the group id; that focus moves into the chosen
  * (or first) radio instead of adding a Tab stop.
  */
-export default function OptionCards({ id, legend, value, options, onChange, disabled, invalid, describedBy, columns = 3, segmented }: {
+export default function OptionCards({ id, legend, value, options, onChange, disabled, invalid, describedBy, columns = 3, segmented, phoneBar }: {
   id: string;
   legend: string;
   value: string;
@@ -33,9 +35,11 @@ export default function OptionCards({ id, legend, value, options, onChange, disa
   columns?: 1 | 2 | 3;
   /** One joined bar of buttons (icon and label only; the hint becomes the tooltip): 문자·알림톡 「발송 방법」 (codex 03). */
   segmented?: boolean;
+  /** Cards on a wide screen, the joined bar on a phone: 「보낼 때」 (owner mockup 2026-12-23). */
+  phoneBar?: boolean;
 }) {
   return (
-    <fieldset id={id} className={styles.group} data-columns={columns} data-segmented={segmented || undefined} disabled={disabled} tabIndex={-1}
+    <fieldset id={id} className={styles.group} data-columns={columns} data-segmented={segmented || undefined} data-phone-bar={phoneBar || undefined} disabled={disabled} tabIndex={-1}
       aria-invalid={invalid || undefined} aria-describedby={describedBy}
       onFocus={(event) => {
         if (event.target === event.currentTarget) {
@@ -51,7 +55,7 @@ export default function OptionCards({ id, legend, value, options, onChange, disa
             onChange={() => onChange(option.value)} />
           {option.icon ? <span className={styles.tile} aria-hidden="true">{option.icon}</span> : null}
           <span className={styles.text}>
-            <strong>{option.label}</strong>
+            {phoneBar && option.phoneLabel ? <strong><span className={styles.wide}>{option.label}</span><span className={styles.narrow}>{option.phoneLabel}</span></strong> : <strong>{option.label}</strong>}
             {option.hint && !segmented ? <small>{option.hint}</small> : null}
           </span>
         </label>
