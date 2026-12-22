@@ -15,9 +15,11 @@ import { canWriteEvent } from "../../../../../lib/event-capabilities";
 import { parseLiveModel, type LiveDrawProgram, type LiveModel } from "../live/live-model";
 import { boardShowsProgram, programSpinning, spinTarget } from "../live/live-schedule";
 import { useLiveCommand } from "../live/useLiveCommand";
+import { useRunCommand } from "../live-board/use-run-command";
 import styles from "./draw-run-controls.module.css";
 
-type Loaded = { model: LiveModel; winners: string[] };
+type Tier = { name: string; prize: string; count: number };
+type Loaded = { model: LiveModel; winners: string[]; tiers: Tier[]; last: { index: number; name: string } | null };
 type State = { kind: "loading" } | { kind: "failed"; message: string } | ({ kind: "ready" } & Loaded);
 
 const POLL_MS = 6000;
@@ -27,12 +29,31 @@ function records(value: unknown): Record<string, unknown>[] {
   return Array.isArray(value) ? value.filter((item): item is Record<string, unknown> => typeof item === "object" && item !== null && !Array.isArray(item)) : [];
 }
 
-/** 이 프로그램의 유효한 당첨자 이름, 뽑은 순서대로(취소된 당첨은 뺀다). */
-function winnerNames(bootstrap: Record<string, unknown>, eventId: string, programId: string): string[] {
+function rawProgram(bootstrap: Record<string, unknown>, eventId: string, programId: string): Record<string, unknown> | undefined {
   const workspaces = bootstrap.workspaces;
   const workspace = typeof workspaces === "object" && workspaces !== null ? (workspaces as Record<string, unknown>)[eventId] : null;
-  const program = records(typeof workspace === "object" && workspace !== null ? (workspace as Record<string, unknown>).drawPrograms : null).find((item) => item.id === programId);
+  return records(typeof workspace === "object" && workspace !== null ? (workspace as Record<string, unknown>).drawPrograms : null).find((item) => item.id === programId);
+}
+
+/** 등급표(1등부터). 등급을 쓰지 않는 추첨은 빈 목록. */
+function prizeTiers(bootstrap: Record<string, unknown>, eventId: string, programId: string): Tier[] {
+  return records(rawProgram(bootstrap, eventId, programId)?.prizeTiers).flatMap((tier) => (typeof tier.name === "string" && typeof tier.count === "number"
+    ? [{ name: tier.name, prize: typeof tier.prize === "string" ? tier.prize : "", count: tier.count }] : []));
+}
+
+/** 이 프로그램의 유효한 당첨자 이름, 뽑은 순서대로(취소된 당첨은 뺀다). */
+function winnerNames(bootstrap: Record<string, unknown>, eventId: string, programId: string): string[] {
+  const program = rawProgram(bootstrap, eventId, programId);
   return records(program?.winners).filter((winner) => !winner.cancelled).map((winner) => (typeof winner.name === "string" ? winner.name : ""));
+}
+
+/** 마지막 유효 당첨자와 당첨 기록에서의 위치(draw.program.cancel-winner의 winnerIndex). */
+function lastWinner(bootstrap: Record<string, unknown>, eventId: string, programId: string): Loaded["last"] {
+  const winners = records(rawProgram(bootstrap, eventId, programId)?.winners);
+  for (let index = winners.length - 1; index >= 0; index -= 1) {
+    if (!winners[index].cancelled) return { index, name: typeof winners[index].name === "string" ? String(winners[index].name) : "" };
+  }
+  return null;
 }
 
 export default function DrawRunControls({ eventId, programId, onDone }: { eventId: string; programId: string; onDone?: () => void }) {
@@ -43,6 +64,11 @@ export default function DrawRunControls({ eventId, programId, onDone }: { eventI
   const [count, setCount] = useState(1);
   // 멈추기로 막 뽑은 사람: 그 전 당첨 수(before)와 뽑은 수(count). 새로 돌리면 지운다.
   const [drew, setDrew] = useState<{ before: number; count: number } | null>(null);
+  const [confirmRedo, setConfirmRedo] = useState(false);
+  const [redoing, setRedoing] = useState(false);
+  const [redoResult, setRedoResult] = useState<{ ok: boolean; message: string } | null>(null);
+  // 당첨 취소는 럭키드로우 화면과 같은 명령 길(같은 요청은 같은 commandId로 다시 보낸다).
+  const run = useRunCommand(eventId);
   const onDoneRef = useRef(onDone);
   onDoneRef.current = onDone;
 
@@ -68,7 +94,7 @@ export default function DrawRunControls({ eventId, programId, onDone }: { eventI
         if (!bootRes.ok || !bootstrap || !user) throw new Error("read failed");
         const model = parseLiveModel(bootstrap, eventId, { role: typeof user.role === "string" ? user.role : "", userId: typeof user.id === "string" ? user.id : "" });
         if (!model) { setState({ kind: "failed", message: "행사를 찾을 수 없습니다." }); return; }
-        setState({ kind: "ready", model, winners: winnerNames(bootstrap, eventId, programId) });
+        setState({ kind: "ready", model, winners: winnerNames(bootstrap, eventId, programId), tiers: prizeTiers(bootstrap, eventId, programId), last: lastWinner(bootstrap, eventId, programId) });
       } catch {
         if (!cancelled) setState((current) => (current.kind === "ready" ? current : { kind: "failed", message: "추첨 정보를 불러오지 못했습니다." }));
       }
@@ -157,6 +183,19 @@ export default function DrawRunControls({ eventId, programId, onDone }: { eventI
     });
   }
 
+  async function cancelWinner(last: NonNullable<Loaded["last"]>) {
+    if (!program || locked) return;
+    setConfirmRedo(false);
+    setRedoing(true);
+    setRedoResult(null);
+    const outcome = await run("draw.program.cancel-winner", { id: program.id, winnerIndex: last.index, expectedRevision: program.revision });
+    setRedoing(false);
+    if (outcome.ok) setDrew(null);
+    setRedoResult(outcome.ok ? { ok: true, message: `“${last.name}”님 당첨을 취소했습니다. 「돌리기」로 다시 뽑으세요.` } : { ok: false, message: outcome.message });
+    setTick((value) => value + 1);
+    onDoneRef.current?.();
+  }
+
   // Space = 돌리기 / 멈추기. 입력칸·버튼·링크 위에서는 그 요소가 Space를 쓰도록 둔다.
   const keyRef = useRef<(event: KeyboardEvent) => void>(() => undefined);
   keyRef.current = (event) => {
@@ -193,7 +232,22 @@ export default function DrawRunControls({ eventId, programId, onDone }: { eventI
   return (
     <div className={styles.root} data-draw-run-controls="" data-spinning={spinning ? "true" : undefined}>
       <p className="sr-only" role="status" aria-live="polite" data-draw-run-live="">{live}</p>
-      {program.tierLine ? <p className={styles.tiers} data-draw-tier-line="">{program.tierLine}</p> : null}
+      {state.tiers.length ? (
+        <ol className={styles.tierList} data-draw-tier-line="">
+          {state.tiers.map((tier, index) => {
+            // 당첨은 1등부터 인원만큼 차례로 채워진다(server tierForWinner).
+            const before = state.tiers.slice(0, index).reduce((sum, item) => sum + item.count, 0);
+            const drawn = Math.min(tier.count, Math.max(0, program.winners - before));
+            const current = drawn < tier.count && program.winners >= before;
+            return (
+              <li key={`${tier.name}-${index}`} data-current={current ? "true" : undefined}>
+                <b>{tier.name}</b>
+                <span><strong>{tier.prize || tier.name}</strong><small>{tier.count}명 · {drawn >= tier.count ? "다 뽑음" : current ? (spinning ? "지금 뽑는 중" : `지금 차례${drawn ? ` (${drawn}명 뽑음)` : ""}`) : "차례 기다림"}</small></span>
+              </li>
+            );
+          })}
+        </ol>
+      ) : null}
       {spinning ? <p className={styles.spinning} aria-hidden="true">돌아가는 중…</p> : null}
       {justDrawn.length && !spinning ? (
         <p className={styles.winner} aria-hidden="true">당첨 <b>{justDrawn.join(" · ")}</b></p>
@@ -223,7 +277,22 @@ export default function DrawRunControls({ eventId, programId, onDone }: { eventI
       <p className={styles.hint}>
         {blocker || (spinning ? "「멈추기」(또는 스페이스바)를 누르는 순간 서버가 당첨자를 정합니다." : screenOn && canSpin ? "「돌리기」(또는 스페이스바)를 누르면 대형 화면에서 번호가 돌아갑니다." : "대형 화면 없이 바로 당첨자를 뽑습니다.")}
       </p>
-      {cmd.notice && !spinning ? <p className={styles.note} role="status">{cmd.notice}</p> : null}
+      {!spinning && state.last ? (
+        <div className={styles.after} data-draw-after="">
+          <a className={styles.afterLink} href={`/console/events/${encodeURIComponent(eventId)}/rewards`}>경품 지급하러 가기</a>
+          {canRun && capabilities && canWriteEvent(capabilities, "draw.program.cancel-winner") ? (
+            confirmRedo ? (
+              <div className={styles.confirm} role="group" aria-label="당첨 취소 확인">
+                <p>“{state.last.name}”님 당첨을 취소할까요? 연결된 경품 대기도 함께 취소됩니다.</p>
+                <ProductButton type="button" variant="destructive" disabled={locked || redoing} onClick={() => void cancelWinner(state.last!)}>당첨 취소</ProductButton>
+                <ProductButton type="button" variant="ghost" onClick={() => setConfirmRedo(false)}>그만두기</ProductButton>
+              </div>
+            ) : <ProductButton type="button" variant="ghost" disabled={locked} onClick={() => setConfirmRedo(true)}>자리에 없어요 · 다시 뽑기</ProductButton>
+          ) : null}
+        </div>
+      ) : null}
+      {redoResult && !spinning ? <p className={redoResult.ok ? styles.note : styles.error} role={redoResult.ok ? "status" : "alert"}>{redoResult.message}</p> : null}
+      {cmd.notice && !spinning && !redoResult ? <p className={styles.note} role="status">{cmd.notice}</p> : null}
       {cmd.failure ? <p className={styles.error} role="alert">{cmd.failure}</p> : null}
       {cmd.pending ? (
         <div className={styles.recovery} role="group" aria-label="처리 확인">

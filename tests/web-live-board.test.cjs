@@ -65,7 +65,7 @@ test('the board lists cards, the dialog asks where, runs existing commands and k
   assert.match(dialog, /data-draw-run-slot/);
   assert.match(dialog, /export type DrawRunSlot/);
   const sent = new Set([...dialog.matchAll(/send\("([a-z.]+)"/g)].map((match) => match[1]));
-  assert.deepEqual([...sent].sort(), ['display.set', 'screen.content.set']);
+  assert.deepEqual([...sent].sort(), ['display.set', 'question.manage', 'screen.content.set'], 'Q&A answers and approval are handled in the control dialog');
   const modelText = fs.readFileSync(path.join(events, 'live-board/live-board-model.ts'), 'utf8');
   const commands = new Set([...modelText.matchAll(/command: "([a-z.-]+)"/g)].map((match) => match[1]));
   assert.deepEqual([...commands].sort(), ['attendee.spotlight.set', 'display.set', 'draw.program.delete', 'draw.program.run', 'draw.program.save', 'draw.publish', 'draw.reveal.next', 'draw.run', 'module.remove', 'module.status', 'quiz.live.end', 'quiz.live.next', 'quiz.live.start', 'quiz.set.delete', 'roulette.config.save-reviewed', 'scene.delete', 'screen.content.set', 'vote.config.save']);
@@ -215,11 +215,17 @@ test('화면에서 내리기 idles the main screen, sends pinned screens to welc
   ], 'every screen it is on, phones included (only if the phones still show this one)');
 });
 
-test('카드의 「설정」 opens the kind\'s setting page and 「삭제」 sends the existing delete with a plain-language confirm', () => {
-  assert.equal(model.settingsPath({ key: 'poll:m1', kind: 'poll' }), 'programs/poll?program=m1');
-  assert.equal(model.settingsPath({ key: 'draw:p1', kind: 'draw' }), 'draws#draw-program-p1');
-  assert.equal(model.settingsPath({ key: 'roulette', kind: 'roulette' }), 'draws/roulette');
-  assert.equal(model.settingsPath({ key: 'quizRank', kind: 'rank' }), 'programs/quiz');
+test('카드의 「설정」 opens a popup on the board and 「삭제」 sends the existing delete with a plain-language confirm', () => {
+  // 2026-12-22 owner: 「설정」·「만들기」는 다른 화면으로 보내지 않고 현황 위 팝업으로 연다.
+  const page = read('live-board/LiveBoardWorkspace.tsx');
+  const editor = read('live-board/EventEditor.tsx');
+  assert.doesNotMatch(page, /href=\{`\$\{base\}\/\$\{(?:choice\.path|settingsPath)/, 'neither 설정 nor 만들기 leaves the board');
+  assert.match(page, /onSettings=\{canManage && editorOf\(card\)/);
+  assert.match(page, /data-create-kind=\{choice\.id\} onClick=/);
+  for (const choice of model.CREATE_CHOICES) assert.match(editor, new RegExp(`(?:"${choice.id}"|\\b${choice.id}:)`), `${choice.id} has an editor popup`);
+  assert.match(editor, /send\("quiz\.edit\.save"/, 'a quiz is edited in one command, never half saved');
+  assert.match(editor, /expectedContentVersion: Number\(saved\.contentVersion\)/, 'another operator\'s edit is not overwritten');
+  assert.match(editor, /disabled=\{Boolean\(blocked\) \|\| busy \|\| unsure\}/, 'an unconfirmed save locks the fields and only repeats the same request');
   const s = source({ modules: [mod({ status: 'OPEN', published: true })], drawPrograms: [program({ winners: 1 })], quizSets: [{ id: 'set1', title: 'OX', moduleIds: ['z1', 'z2'] }], scenes: [{ id: 'sc1', title: '환영', revision: 3 }] });
   const poll = model.removeSpec({ key: 'poll:m1', kind: 'poll', title: '점심', state: 'onAir' }, s);
   assert.deepEqual(poll.steps, [{ command: 'module.remove', payload: { id: 'm1' } }]);
@@ -227,8 +233,11 @@ test('카드의 「설정」 opens the kind\'s setting page and 「삭제」 sen
   assert.match(model.removeSpec({ key: 'draw:p1', kind: 'draw', title: '경품', state: 'live' }, s).summary, /당첨 기록 1건도 함께 지워집니다/u);
   assert.deepEqual(model.removeSpec({ key: 'quizSet:set1', kind: 'quiz', title: 'OX', state: 'ready' }, s).steps, [{ command: 'quiz.set.delete', payload: { id: 'set1' } }]);
   assert.deepEqual(model.removeSpec({ key: 'scene:sc1', kind: 'scene', title: '환영', state: 'ready' }, s).steps, [{ command: 'scene.delete', payload: { id: 'sc1', expectedRevision: 3 } }]);
-  for (const key of [['quizAll', 'quiz'], ['quizRank', 'rank'], ['roulette', 'roulette'], ['teamVote', 'teamVote'], ['lucky', 'lucky']]) {
+  assert.equal(model.removeSpec({ key: 'quizAll', kind: 'quiz', title: 'x', state: 'ready' }, s), null, 'no questions, nothing to delete');
+  assert.deepEqual(model.removeSpec({ key: 'quizAll', kind: 'quiz', title: 'x', state: 'ready' }, source({ quizzes: [{ id: 'z9' }], quizSets: [{ id: 'e1', title: '빈', moduleIds: [] }] })).steps.map((step) => step.command), ['module.remove', 'quiz.set.delete'], 'loose questions go together with the empty set they hide');
+  for (const key of [['quizRank', 'rank'], ['roulette', 'roulette'], ['teamVote', 'teamVote'], ['lucky', 'lucky']]) {
     assert.equal(model.removeSpec({ key: key[0], kind: key[1], title: 'x', state: 'ready' }, s), null, `${key[0]} is managed in its settings`);
   }
-  assert.ok(model.CREATE_CHOICES.every((choice) => choice.path && choice.label), '＋ 만들기 lists the kinds with their create entries');
+  assert.ok(model.CREATE_CHOICES.every((choice) => choice.id && choice.label), '＋ 만들기 lists the kinds');
+  assert.deepEqual(model.boardCards(source({ quizzes: [{ id: 'z9', revealed: false }], quizSets: [{ id: 'e1', title: '빈', moduleIds: [] }] })).map((card) => card.key), ['quizAll', 'quizRank'], 'questions left outside every set stay on the board');
 });

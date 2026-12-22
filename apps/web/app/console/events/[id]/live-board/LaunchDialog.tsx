@@ -18,6 +18,8 @@ import {
   type BoardCard, type BoardScreen, type BoardSource, type Control, type Step, type Target,
 } from "./live-board-model";
 import { openPresentation } from "./ScreenConnection";
+import ScreenPreview from "./ScreenPreview";
+import { downloadTextFile, responsesCsv, responsesFilename } from "../programs/ProgramDetailParts";
 import type { RunOutcome } from "./use-run-command";
 import styles from "./live-board.module.css";
 
@@ -56,7 +58,17 @@ const TARGET_HINT: Record<Target["kind"], string> = {
   phones: "참가자 화면에 이 이벤트가 바로 뜹니다",
 };
 
-export default function LaunchDialog({ eventId, eventSlug, card, source, screens, screenOn, canRun, send, onChanged, onFollow, onClose, drawRunSlot }: {
+function TargetIcon({ kind }: { kind: Target["kind"] }) {
+  return (
+    <svg className={styles.pickIcon} viewBox="0 0 24 24" aria-hidden="true">
+      {kind === "phones" ? <><rect x="7" y="3" width="10" height="18" rx="2" /><path d="M11 18h2" /></>
+        : kind === "screen" ? <><rect x="3" y="8" width="18" height="12" rx="2" /><path d="M8 3l4 5 4-5" /></>
+        : <><rect x="3" y="4" width="18" height="12" rx="2" /><path d="M12 16v4M8 20h8" /></>}
+    </svg>
+  );
+}
+
+export default function LaunchDialog({ eventId, eventSlug, card, source, screens, screenOn, canRun, send, replacing, onChanged, onFollow, onClose, onSettings, drawRunSlot }: {
   eventId: string;
   eventSlug: string;
   card: BoardCard;
@@ -66,11 +78,15 @@ export default function LaunchDialog({ eventId, eventSlug, card, source, screens
   /** 이 계정이 진행 명령을 보낼 수 있는지. */
   canRun: boolean;
   send: Send;
+  /** 지금 대형 화면·참가자 휴대폰에 떠 있는 다른 카드 이름(띄우면 내려간다고 알린다). */
+  replacing?: { main?: string; phones?: string };
   /** 명령이 끝나면 현황을 다시 읽는다. */
   onChanged: () => void;
   /** 장면 ←/→처럼 조작이 다른 카드로 옮겨 갈 때. */
   onFollow: (key: string) => void;
   onClose: () => void;
+  /** 「설정」 팝업으로 바꿔 연다. 설정할 것이 없으면 없다. */
+  onSettings?: () => void;
   drawRunSlot?: DrawRunSlot;
 }) {
   const allowed = useMemo(() => allowedTargets(card, screenOn, screens), [card, screenOn, screens]);
@@ -80,6 +96,8 @@ export default function LaunchDialog({ eventId, eventSlug, card, source, screens
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  /** Q&A: 지금 답변을 쓰고 있는 질문. */
+  const [answering, setAnswering] = useState<{ id: string; text: string } | null>(null);
   const pressing = useRef(false);
 
   // 고른 화면이 사라지면(스크린 회수 등) 남은 것만, 하나도 남지 않으면 기본 선택으로.
@@ -184,8 +202,32 @@ export default function LaunchDialog({ eventId, eventSlug, card, source, screens
     });
   }
 
+  // Q&A 승인·숨기기: 프로그램 화면과 같은 question.manage(검토한 상태를 함께 보내 바뀌었으면 409).
+  function manageQuestion(question: NonNullable<BoardSource["qaQuestions"]>[number], approved: boolean, answer = question.answer) {
+    void guarded(async () => {
+      const outcome = await send("question.manage", { id: question.id, answer, approved, expectedText: question.text, expectedQuestion: { text: question.text, answer: question.answer, approved: question.approved } });
+      if (!outcome.ok) setFailure(friendlyError(outcome.status, outcome.code, outcome.message));
+      else setAnswering(null);
+      onChanged();
+    });
+  }
+
+  function downloadResponses() {
+    const id = card.key.slice(card.key.indexOf(":") + 1);
+    const module = { id, type: card.kind, questions: source.surveyNames?.[id] ?? [] } as unknown as Parameters<typeof responsesCsv>[0];
+    downloadTextFile(responsesCsv(module, source.responseRows ?? []), responsesFilename("", card.title));
+  }
+
+  function mask() {
+    void guarded(async () => {
+      const outcome = await send("display.set", { hidden: !source.display.hidden, expectedDisplay: source.display });
+      if (!outcome.ok) setFailure(friendlyError(outcome.status, outcome.code, outcome.message));
+      onChanged();
+    });
+  }
+
   const kindLabel = CARD_KIND_LABEL[card.kind];
-  const title = mode === "pick" ? "어느 화면에 띄울까요?" : card.title;
+  const title = mode === "pick" ? `「${card.title}」 어느 화면에 띄울까요?` : card.title;
   const onPhones = phonesShow(card, source);
   const where = [
     mainShows(card, source) ? "행사 대형 화면" : "",
@@ -195,44 +237,37 @@ export default function LaunchDialog({ eventId, eventSlug, card, source, screens
   const shownSomewhere = where.length > 0;
   const quizRunning = card.kind === "quiz" && card.state === "live";
   const chosenNames = targets.map((item) => targetName(item, screens));
+  const replaced = [...new Set([
+    spread(targets).main ? replacing?.main : undefined,
+    spread(targets).phones ? replacing?.phones : undefined,
+  ].filter(Boolean))];
 
   let body: ReactNode;
   if (mode === "pick") {
-    const groups: Array<{ label: string; items: Target[] }> = [
-      { label: "이 기기", items: allowed.filter((item) => item.kind === "hdmi") },
-      { label: "연결된 대형 화면", items: allowed.filter((item) => item.kind === "main" || item.kind === "screen") },
-      { label: "참가자", items: allowed.filter((item) => item.kind === "phones") },
-    ].filter((group) => group.items.length > 0);
     body = (
       <div className={styles.controls}>
-        <p className={styles.panelLead}><strong>{kindLabel} · {card.title}</strong></p>
+        <p className={styles.panelLead}>{kindLabel} · 여러 곳을 함께 고를 수 있습니다.</p>
         {allowed.length === 0 ? <ConsoleNotice tone="warning" role="status">대형 화면 기능이 꺼져 있어 띄울 화면이 없습니다. 기본 설정에서 대형 화면 기능을 켜세요.</ConsoleNotice> : (
           <fieldset className={styles.pickList} data-launch-targets="">
-            <legend className={styles.pickLegend}>띄울 화면 · 여러 개를 함께 고를 수 있습니다</legend>
-            {groups.map((group) => (
-              <div key={group.label} className={styles.pickList}>
-                <p className={styles.pickGroup} aria-hidden="true">{group.label}</p>
-                {group.items.map((item) => {
-                  const screen = item.kind === "screen" ? screens.find((entry) => entry.id === item.id) : undefined;
-                  return (
-                    <label key={targetKey(item)} className={styles.pick} data-launch-target={targetKey(item)}>
-                      <input type="checkbox" name="launch-target" checked={chosen(item)} onChange={() => toggle(item)} />
-                      <span className={styles.pickText}>
-                        <span className={styles.pickTitle}>{item.kind === "hdmi" ? "발표 화면 (HDMI)" : targetName(item, screens)}</span>
-                        <span className={styles.pickHint}>{TARGET_HINT[item.kind]}</span>
-                      </span>
-                      {screen ? <StatusPill tone={screen.connection.tone} dot size="sm">{screen.connection.label}</StatusPill> : null}
-                    </label>
-                  );
-                })}
-              </div>
-            ))}
+            <legend className="sr-only">띄울 화면</legend>
+            {allowed.map((item) => {
+              const screen = item.kind === "screen" ? screens.find((entry) => entry.id === item.id) : undefined;
+              return (
+                <label key={targetKey(item)} className={styles.pick} data-launch-target={targetKey(item)}>
+                  <input type="checkbox" name="launch-target" checked={chosen(item)} onChange={() => toggle(item)} />
+                  <TargetIcon kind={item.kind} />
+                  <span className={styles.pickText}>
+                    <span className={styles.pickTitle}>{item.kind === "hdmi" ? "발표 화면 (HDMI)" : targetName(item, screens)}</span>
+                    <span className={styles.pickHint}>{TARGET_HINT[item.kind]}</span>
+                  </span>
+                  {screen ? <StatusPill tone={screen.connection.tone} dot size="sm">{screen.connection.label}</StatusPill> : null}
+                </label>
+              );
+            })}
           </fieldset>
         )}
         {card.reach === "phones" ? <p className={styles.controlHint}>{kindLabel}은(는) 참가자 휴대폰에서 진행합니다. 대형 화면에는 띄우지 않습니다.</p> : null}
-        <ProductButton type="button" variant="primary" size="lg" className={styles.bigButton} busy={busy} disabled={!canRun || targets.length === 0} onClick={launch} data-launch-run="">
-          {targets.length > 1 ? `${targets.length}곳에 실행` : "실행"}
-        </ProductButton>
+        {replaced.length ? <p className={styles.replaced}>지금 떠 있는 「{replaced.join("」, 「")}」은(는) 자동으로 내려갑니다.</p> : null}
         {!canRun ? <p className={styles.controlHint}>이 계정에는 진행 권한이 없어 실행할 수 없습니다.</p>
           : targets.length === 0 && allowed.length > 0 ? <p className={styles.controlHint} data-launch-none="">띄울 화면을 하나 이상 고르세요.</p>
           : <p className={styles.controlHint}>{chosenNames.join(" · ")}에 띄웁니다.</p>}
@@ -244,42 +279,141 @@ export default function LaunchDialog({ eventId, eventSlug, card, source, screens
     const slot = program && drawRunSlot && !program.reveal
       ? drawRunSlot({ programId: program.id, moduleId: source.drawModuleOf[program.id] ?? "", showOnScreen: spread(targets).main, send, onDone: onChanged })
       : null;
+    const moduleId = card.key.slice(card.key.indexOf(":") + 1);
+    const count = card.kind === "poll" || card.kind === "survey" || card.kind === "pick" ? source.responseCounts?.[moduleId] ?? 0 : null;
+    const answers = (source.responseRows ?? []).filter((item) => item.moduleId === moduleId);
+    const resultRows = !answers.length ? []
+      : card.kind === "poll" ? (source.pollOptions?.[moduleId] ?? []).map((option) => {
+        const votes = answers.filter((item) => item.answer === option).length;
+        const part = Math.round((votes / answers.length) * 100);
+        return { label: option, part, value: `${votes}표 · ${part}%` };
+      })
+      : card.kind === "survey" ? (source.surveyNames?.[moduleId] ?? []).flatMap((name) => {
+        const marks = answers.map((item) => Number(item.ratings[name])).filter((value) => Number.isFinite(value) && value > 0);
+        const mean = marks.length ? marks.reduce((sum, value) => sum + value, 0) / marks.length : 0;
+        return marks.length ? [{ label: name, part: Math.round(mean * 20), value: `${mean.toFixed(1)} / 5` }] : [];
+      }) : [];
+    const qa = card.kind === "qa" ? source.modules.find((item) => item.id === moduleId) : undefined;
+    const live = card.kind === "quiz" && card.state !== "ready" && source.quizLive?.active ? source.quizLive : null;
+    const question = live && live.phase !== "INTRO" ? source.quizzes.find((quiz) => quiz.id === live.moduleIds[live.index]) : undefined;
+    const preview = screenOn && eventSlug && card.reach === "screen";
+    const questions = card.kind === "qa" ? (source.qaQuestions ?? []).filter((item) => item.moduleId === moduleId) : [];
+    const pending = questions.filter((item) => !item.approved);
+    const approvedList = questions.filter((item) => item.approved).sort((a, b) => b.likes - a.likes);
+    const questionRow = (item: (typeof questions)[number]) => (
+      <li key={item.id} className={styles.question} data-launch-question={item.id}>
+        <p className={styles.questionText}>{item.text}</p>
+        <div className={styles.questionMeta}>
+          <span>{item.name || "익명"} · 좋아요 {item.likes}</span>
+          <span className={styles.whereActions}>
+            {answering?.id === item.id ? null : <ProductButton type="button" variant="ghost" disabled={!canRun || busy} onClick={() => setAnswering({ id: item.id, text: item.answer })}>{item.answer ? "답변 고치기" : "답변 쓰기"}</ProductButton>}
+            <ProductButton type="button" variant="secondary" className={item.approved ? undefined : styles.approve} disabled={!canRun || busy} onClick={() => manageQuestion(item, !item.approved)}>
+              {item.approved ? "숨기기" : "승인"}
+            </ProductButton>
+          </span>
+        </div>
+        {answering?.id === item.id ? (
+          <div className={styles.answer}>
+            <label htmlFor={`qa-answer-${item.id}`}>답변</label>
+            <textarea id={`qa-answer-${item.id}`} data-resize-none="true" rows={3} maxLength={2000} value={answering.text} onChange={(event) => setAnswering({ id: item.id, text: event.target.value })} />
+            <span className={styles.whereActions}>
+              <ProductButton type="button" variant="primary" disabled={!canRun || busy} onClick={() => manageQuestion(item, item.approved, answering.text.trim())}>답변 저장</ProductButton>
+              <ProductButton type="button" variant="ghost" disabled={busy} onClick={() => setAnswering(null)}>취소</ProductButton>
+            </span>
+          </div>
+        ) : item.answer ? <p className={styles.controlHint}>답변 · {item.answer}</p> : null}
+      </li>
+    );
     body = (
       <div className={styles.controls}>
-        <p className={styles.panelLead} data-launch-status="">
-          <StatusPill tone={STATE_TONE[card.state]} dot={card.state === "onAir"} size="sm">{CARD_STATE_LABEL[card.state]}</StatusPill>
-          <span>{shownSomewhere ? `${where.join(" · ")}에 띄움` : quizRunning ? "참가자 휴대폰에서 진행 중" : card.detail}</span>
-        </p>
-        {slot ? <div className={styles.slot} data-draw-run-slot="">{slot}</div> : null}
-        {!slot ? list.map((control) => (
-          <div key={control.id} className={styles.controls}>
-            <ProductButton type="button" variant={control.primary ? "primary" : "secondary"} size="lg" className={styles.bigButton} busy={busy && control.primary}
-              disabled={!canRun || busy || Boolean(control.disabled) || !control.steps.length} onClick={() => press(control)} data-launch-control={control.id}>
-              {control.label}
+        <div className={styles.whereRow}>
+          <p className={styles.panelLead} data-launch-status="">
+            <StatusPill tone={STATE_TONE[card.state]} dot={card.state === "onAir"} size="sm">{CARD_STATE_LABEL[card.state]}</StatusPill>
+            <strong>{shownSomewhere ? `${where.join(" · ")}에 띄움` : quizRunning ? "참가자 휴대폰에서 진행 중" : card.detail}</strong>
+          </p>
+          <span className={styles.whereActions}>
+            {allowed.length > 0 ? <ProductButton type="button" variant="ghost" disabled={busy} onClick={() => setMode("pick")}>화면 바꾸기</ProductButton> : null}
+            <ProductButton type="button" variant="secondary" disabled={!canRun || busy || !(shownSomewhere || quizRunning)} onClick={lower} data-launch-lower="">
+              {quizRunning ? "퀴즈 끝내고 내리기" : "화면에서 내리기"}
             </ProductButton>
-            {control.hint ? <p className={styles.controlHint}>{control.hint}</p> : null}
+          </span>
+        </div>
+        <div className={styles.stageGrid} data-preview={preview ? "true" : undefined}>
+          {preview ? (
+            <div className={styles.stageLeft}>
+              <p className={styles.controlHint}>대형 화면에 지금 이렇게 보입니다</p>
+              <ScreenPreview slug={eventSlug} />
+            </div>
+          ) : null}
+          <div className={styles.stageRight}>
+            {mainShows(card, source) && source.display.hidden ? <p className={styles.replaced} role="status">지금 대형 화면을 가려 두었습니다. 진행은 계속됩니다.</p> : null}
+            {count !== null ? <p className={styles.count}><b>{count}</b>{card.kind === "pick" ? "명이 응모했습니다" : "명이 답했습니다"}</p> : null}
+            {qa ? <p className={styles.count}><b>{qa.approved}</b>개의 질문을 승인했습니다</p> : null}
+            {live && question ? (
+              <div className={styles.quizNow}>
+                <p className={styles.controlHint}>{live.index + 1} / {live.moduleIds.length} 문제 · 답 {source.responseCounts?.[question.id] ?? 0}건</p>
+                <p><strong>{question.title}</strong></p>
+                <p>정답(진행자만 봅니다) · <strong>{question.answers?.join(" · ") || "없음"}</strong></p>
+              </div>
+            ) : null}
+            {slot ? <div className={styles.slot} data-draw-run-slot="">{slot}</div> : null}
+            {!slot ? list.map((control) => (
+              <div key={control.id} className={styles.controls}>
+                <ProductButton type="button" variant={control.primary ? "primary" : "secondary"} size="lg" className={control.primary ? styles.bigButton : styles.subButton} busy={busy && control.primary}
+                  disabled={!canRun || busy || Boolean(control.disabled) || !control.steps.length} onClick={() => press(control)} data-launch-control={control.id}>
+                  {control.label}
+                </ProductButton>
+                {control.hint ? <p className={styles.controlHint}>{control.hint}</p> : null}
+              </div>
+            )) : null}
+            {card.kind === "poll" || card.kind === "survey" ? (
+              <ProductButton type="button" variant="ghost" className={styles.subButton} disabled={!count} onClick={downloadResponses} data-launch-download="">응답 엑셀로 받기</ProductButton>
+            ) : null}
+            {mainShows(card, source) ? (
+              <ProductButton type="button" variant="secondary" className={styles.subButton} disabled={!canRun || busy} onClick={mask} data-launch-mask="">{source.display.hidden ? "화면 다시 보이기" : "화면 가리기"}</ProductButton>
+            ) : null}
+            {onSettings ? <ProductButton type="button" variant="ghost" className={styles.subButton} disabled={busy} onClick={onSettings} data-launch-settings="">설정</ProductButton> : null}
           </div>
-        )) : null}
+        </div>
+        {resultRows.length ? (
+          <section aria-label="결과">
+            <h3 className={styles.questionHead}>결과</h3>
+            <ul className={styles.results}>
+              {resultRows.map((row) => <li key={row.label}><span>{row.label}</span><span className={styles.resultBar} aria-hidden="true"><i style={{ inlineSize: `${row.part}%` }} /></span><b>{row.value}</b></li>)}
+            </ul>
+          </section>
+        ) : null}
+        {card.kind === "qa" ? (
+          <div className={styles.questionColumns} data-launch-questions="">
+            <section>
+              <h3 className={styles.questionHead}>확인할 새 질문 {pending.length}개</h3>
+              {pending.length ? <ul className={styles.questionList}>{pending.map(questionRow)}</ul> : <p className={styles.controlHint}>새 질문이 없습니다.</p>}
+            </section>
+            <section>
+              <h3 className={styles.questionHead}>승인한 질문 {approvedList.length}개 · 좋아요순</h3>
+              {approvedList.length ? <ul className={styles.questionList}>{approvedList.map(questionRow)}</ul> : <p className={styles.controlHint}>승인하면 화면에 보입니다.</p>}
+            </section>
+          </div>
+        ) : null}
       </div>
     );
   }
 
   const footer = (
     <div className={styles.footer}>
-      <span className={styles.footerStart}>
-        {mode === "control" ? (
-          <ProductButton type="button" variant="secondary" disabled={!canRun || busy || !(shownSomewhere || quizRunning)} onClick={lower} data-launch-lower="">
-            {quizRunning ? "퀴즈 끝내고 내리기" : "화면에서 내리기"}
+      {mode === "pick" ? (
+        <>
+          <ProductButton type="button" variant="ghost" disabled={busy} onClick={onClose}>취소</ProductButton>
+          <ProductButton type="button" variant="primary" size="lg" busy={busy} disabled={!canRun || targets.length === 0} onClick={launch} data-launch-run="">
+            {targets.length ? `${targets.length}곳에 띄우기` : "띄우기"}
           </ProductButton>
-        ) : null}
-        {mode === "control" && allowed.length > 0 ? <ProductButton type="button" variant="ghost" disabled={busy} onClick={() => setMode("pick")}>화면 다시 고르기</ProductButton> : null}
-      </span>
-      <ProductButton type="button" variant="ghost" disabled={busy} onClick={onClose}>닫기</ProductButton>
+        </>
+      ) : <ProductButton type="button" variant="ghost" disabled={busy} onClick={onClose}>닫기</ProductButton>}
     </div>
   );
 
   return (
-    <ConsoleDialog title={title} onClose={onClose} busy={busy} footer={footer} description={mode === "control" && targets.length ? `${kindLabel} · 고른 화면: ${chosenNames.join(" · ")}` : undefined}>
+    <ConsoleDialog title={title} onClose={onClose} busy={busy} footer={footer} wide={mode === "control"} description={mode === "control" && targets.length ? `${kindLabel} · 고른 화면: ${chosenNames.join(" · ")}` : undefined}>
       <div aria-live="polite" aria-atomic="true">
         {notice ? <p className={styles.muted} role="status">{notice}</p> : null}
         {failure ? <p className={styles.fail} role="alert">{failure}</p> : null}

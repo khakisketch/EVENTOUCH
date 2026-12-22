@@ -47,7 +47,7 @@ import { boothScheduleTime } from "../../../../../lib/booth-availability";
 
 type Team = { id: string; name: string; order: number };
 type Participant = { id: string; name: string; company: string; group: string; status: string; revoked: boolean; luckyEligible: boolean };
-type RoulettePrizeDraft = { id: string; label: string; quantity: string; unlimited: boolean; noReward: boolean; weight: string };
+export type RoulettePrizeDraft = { id: string; label: string; quantity: string; unlimited: boolean; noReward: boolean; weight: string };
 type DrawProgram = {
   id: string;
   name: string;
@@ -163,7 +163,7 @@ function randomId(prefix: string): string {
   return `${prefix}-${Date.now()}-${Math.floor(Math.random() * 1e9)}`;
 }
 
-function localDateTime(value: string | null | undefined): string {
+export function localDateTime(value: string | null | undefined): string {
   if (!value) return "";
   const instant = boothScheduleTime(value);
   if (instant === null || !Number.isFinite(instant)) return "";
@@ -174,7 +174,7 @@ function localDateTime(value: string | null | undefined): string {
   return `${part("year")}-${part("month")}-${part("day")}T${part("hour")}:${part("minute")}`;
 }
 
-function isoFromLocalDateTime(value: string): string | null {
+export function isoFromLocalDateTime(value: string): string | null {
   if (!value) return null;
   if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)) return null;
   const zoned = `${value}:00+09:00`;
@@ -190,7 +190,7 @@ function rouletteStoredTime(value: unknown): string | null {
   return typeof value === "string" ? value : "__invalid_roulette_time__";
 }
 
-function rouletteSnapshot(workspace: Record<string, unknown>): RouletteSnapshot | null {
+export function rouletteSnapshot(workspace: Record<string, unknown>): RouletteSnapshot | null {
   const version = workspace.rouletteConfigVersion;
   if (!Number.isSafeInteger(version) || Number(version) < 0 || !Object.hasOwn(workspace, "rouletteConfig")) return null;
   if (workspace.rouletteConfig === null) return { version: Number(version), config: { status: "DRAFT", startsAt: null, endsAt: null, prizes: [] } };
@@ -220,7 +220,7 @@ function roulettePrizeDescription(prizes: RoulettePrizeDraft[]): string {
   return prizes.length ? prizes.map((p) => `${p.label || "이름 미입력"} · ${p.unlimited ? "무제한" : `${p.quantity || "수량 미입력"}개`} · ${p.noReward ? "지급 없음 · " : ""}${p.weight ? `가중치 ${p.weight}` : "기본 가중치"}`).join(" / ") : "등록된 경품 없음";
 }
 
-function luckySelection(people: Participant[], numbers: Array<{ participantId: string; number: number }>) {
+export function luckySelection(people: Participant[], numbers: Array<{ participantId: string; number: number }>) {
   const counts = new Map<string, number>();
   for (const person of people) counts.set(person.id, (counts.get(person.id) ?? 0) + 1);
   const assigned = new Set(numbers.map((entry) => entry.participantId));
@@ -251,7 +251,10 @@ export type DrawsFocus = "draw" | "roulette" | "lucky" | "vote";
 const FOCUS_PAGE: Record<DrawsFocus, "draws" | "drawsRoulette" | "drawsLucky" | "drawsVote"> = { draw: "draws", roulette: "drawsRoulette", lucky: "drawsLucky", vote: "drawsVote" };
 const FOCUS_PATH: Record<DrawsFocus, string> = { draw: "draws", roulette: "draws/roulette", lucky: "draws/lucky", vote: "draws/vote" };
 
-export default function DrawsWorkspace({ eventId, focus = "draw" }: { eventId: string; focus?: DrawsFocus }) {
+/** 라이브 이벤트 현황이 추첨 만들기·고치기 창만 팝업으로 쓸 때. programId가 null이면 새로 만든다. */
+export type DrawEmbed = { programId: string | null; lucky?: boolean; onClose: () => void; onSaved: (cardKey: string, name: string, launch: boolean) => void };
+
+export default function DrawsWorkspace({ eventId, focus = "draw", embed }: { eventId: string; focus?: DrawsFocus; embed?: DrawEmbed }) {
   const stagePageId = FOCUS_PAGE[focus];
   // 2026-12-22 owner: 화면 사이를 오가는 막대(럭키드로우 목록|경품 추첨|모바일 룰렛|럭키 번호|경품 지급)는 없다. 들어오고 나가는 길은 라이브 이벤트 현황이다.
   const stageSwitch = undefined;
@@ -443,6 +446,11 @@ export default function DrawsWorkspace({ eventId, focus = "draw" }: { eventId: s
   }, [eventId]);
   useEffect(() => { if (drawReceipt) setRememberedDrawReceipt(drawReceipt); }, [drawReceipt]);
   const programFormRef = useRef<HTMLFormElement>(null);
+  const programOpenedRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!embed || !programFormOpen || programOpenedRef.current !== null) return;
+    programOpenedRef.current = JSON.stringify([programName, programQuota, programModuleId, programEligibility, programGroups, programCompanies, programOverlap, programRequireLucky, programReveal, programTiers]);
+  });
   // 「만들고 지금 진행」으로 제출했는지(아니면 「만들기만」). 만든 뒤 라이브 이벤트 현황의 실행 팝업으로 이어 간다.
   const programGoLiveRef = useRef(false);
 
@@ -861,6 +869,12 @@ export default function DrawsWorkspace({ eventId, focus = "draw" }: { eventId: s
   useEffect(() => {
     if (newProgramHandledRef.current || state.kind !== "ready" || loadedDrawEventRef.current !== eventId) return;
     newProgramHandledRef.current = true;
+    if (embed) {
+      const program = embed.programId ? state.drawPrograms.find((item) => item.id === embed.programId) : null;
+      if (program) openEditProgram(program);
+      else if (!embed.programId) { openCreateProgram(); setProgramRequireLucky(Boolean(embed.lucky)); if (embed.lucky) setProgramName("럭키번호 추첨"); }
+      return;
+    }
     if (new URLSearchParams(window.location.search).get("new") !== "program") return;
     window.history.replaceState(null, "", `${window.location.pathname}${window.location.hash}`);
     const allowed = canWriteEvent({ role: state.role, userId: state.userId, memberships: state.memberships, eventId }, "draw.run");
@@ -1013,6 +1027,7 @@ export default function DrawsWorkspace({ eventId, focus = "draw" }: { eventId: s
       }
       const saved = await postCommand("draw.program.save", payload);
       const savedProgram = saved.program && typeof saved.program === "object" ? saved.program as Record<string, unknown> : null;
+      if (embed && savedProgram && typeof savedProgram.id === "string") { embed.onSaved(`draw:${savedProgram.id}`, programName.trim(), goLive); return; }
       if (goLive && savedProgram && typeof savedProgram.id === "string") {
         // 라이브 이벤트 현황이 이 추첨의 실행 팝업을 바로 연다(준비 중이면 「실행」이 먼저 연다).
         setProgramFormOpen(false);
@@ -1754,8 +1769,14 @@ export default function DrawsWorkspace({ eventId, focus = "draw" }: { eventId: s
   }
   function closeProgramForm() {
     if (busy === "program:save") return;
+    if (embed) { if (!programPristine() && !window.confirm("작성 중인 추첨 설정이 있습니다. 닫을까요?")) return; embed.onClose(); return; }
     resetProgramForm();
     setProgramFormOpen(false);
+  }
+  // 팝업(embed)으로 연 뒤 바뀐 칸이 있는지: 처음 그린 값과 견준다.
+  function programPristine(): boolean {
+    const now = JSON.stringify([programName, programQuota, programModuleId, programEligibility, programGroups, programCompanies, programOverlap, programRequireLucky, programReveal, programTiers]);
+    return programOpenedRef.current === null || programOpenedRef.current === now;
   }
   function openEditProgram(program: DrawProgram) {
     setProgramFormOpen(true);
@@ -1764,6 +1785,13 @@ export default function DrawsWorkspace({ eventId, focus = "draw" }: { eventId: s
     setProgramTiers(tierDraftsOf(program.prizeTiers, () => randomId("tier")));
   }
 
+  if (embed && (state.kind !== "ready" || loadedDrawEventRef.current !== eventId || (!programFormOpen && !newProgramHandledRef.current))) {
+    return (
+      <ConsoleDialog title={embed.programId ? "경품 추첨 고치기" : "경품 추첨 만들기"} wide onClose={embed.onClose}>
+        {state.kind === "failed" ? <ConsoleStatePanel kind="failed" message={state.message} reason={state.reason} onRetry={() => load()} /> : <ConsoleStatePanel kind="loading" shape="list" message="추첨 설정을 불러오고 있습니다." />}
+      </ConsoleDialog>
+    );
+  }
   if (state.kind === "loading" || (state.kind === "ready" && loadedDrawEventRef.current !== eventId)) {
     return (
       <ConsolePage pageId={stagePageId} titleSwitch={stageSwitch} eventId={eventId}>
@@ -1811,6 +1839,167 @@ export default function DrawsWorkspace({ eventId, focus = "draw" }: { eventId: s
   const capabilities = { role: state.role, userId: state.userId, memberships: state.memberships, eventId };
   const canWriteDraws = canWriteEvent(capabilities, "draw.run");
   const canWriteRewardAssign = canWriteEvent(capabilities, "reward.assign");
+  const editingWinners = Boolean(editingProgramId && state.drawPrograms.find((item) => item.id === editingProgramId)?.winners.length);
+  const operationRecovery = pendingOperation ? <section className={styles.drawRecovery} aria-labelledby="draw-operation-recovery-heading">
+        <h2 id="draw-operation-recovery-heading" tabIndex={-1} className={styles.noticeTitle}>럭키드로우·투표 처리 확인 필요</h2>
+        <p>{DRAW_OPERATION_LABELS[pendingOperation.command]} 요청이 반영됐을 수 있습니다. 서버 처리 확인은 요청을 다시 보내지 않습니다.</p>
+        {state.archived || !canWriteEvent(capabilities, pendingOperation.command) ? <p>현재 권한이나 행사 상태에서는 같은 요청을 다시 보낼 수 없습니다. 서버 처리 확인을 이용하세요.</p> : null}
+        {operationRecoveryError ? <p role="alert">{operationRecoveryError}</p> : null}
+        <div className={styles.drawRecoveryActions}>
+          <ProductButton type="button" variant="secondary" disabled={checkingOperation || busy !== null || operatorContext.changed || abandonOperation} onClick={() => void recoverDrawOperation(false)}>{checkingOperation ? "확인 중…" : "서버 처리 확인"}</ProductButton>
+          <ProductButton type="button" variant="secondary" disabled={checkingOperation || busy !== null || operatorContext.changed || abandonOperation || state.archived || !canWriteEvent(capabilities, pendingOperation.command)} onClick={() => void recoverDrawOperation(true)}>같은 요청 다시 시도</ProductButton>
+          <ProductButton type="button" variant="secondary" disabled={checkingOperation || busy !== null || abandonOperation} onClick={() => setAbandonOperation(true)}>확인 전 그만두기</ProductButton>
+        </div>
+        {abandonOperation ? <ConsoleConfirm summary="이미 반영된 작업은 취소되지 않습니다. 확인을 그만두고 최신 내용을 확인할까요?" confirmLabel="확인 그만두기" onConfirm={() => {
+          const attempt = pendingOperationRef.current;
+          if (!attempt) return;
+          if (attempt.command === "lucky.preassign-reviewed" || attempt.command === "lucky.preassign-range-reviewed") { luckyPlanRef.current = null; setLuckyProgress(null); }
+          pendingCommands.current.delete(attempt.attempt); abandonOperatorAttempt(attempt.commandId); forgetOperatorReceipt(attempt.commandId);
+          pendingOperationRef.current = null; setPendingOperation(null); setOperationRecoveryError(null); setAbandonOperation(false);
+          setFailure("이전 작업이 반영됐을 수 있습니다. 최신 내용을 확인한 뒤 다시 진행하세요.");
+          setRefreshingOtherOperation(true);
+          void load(true).finally(() => { if (activeDrawEventRef.current === attempt.eventId) setRefreshingOtherOperation(false); });
+        }} onCancel={() => setAbandonOperation(false)} /> : null}
+      </section> : null;
+  const programDialog = programFormOpen && canWriteDraws ? (
+              <ConsoleDialog title={editingProgramId ? "경품 추첨 고치기" : "경품 추첨 만들기"} titleId="draws-program-dialog-title" wide busy={busy === "program:save"} onClose={closeProgramForm}>
+                {embed ? operationRecovery : null}
+                {embed && editingWinners ? <p className={styles.hint} role="note">이미 당첨자가 있어 설정을 바꿀 수 없습니다.</p> : null}
+                {failure ? <p className={styles.fieldError} role="alert">{failure}</p> : null}
+                <ValidatedForm ref={programFormRef} className={styles.programForm} onSubmit={saveProgram}>
+                <div className={styles.programField}>
+                  <label htmlFor="draws-program-name">추첨 이름 <span className={styles.required}>필수</span></label>
+                  <input id="draws-program-name" type="text" maxLength={80} required placeholder="예: 경품 추첨" value={programName} onChange={(event) => setProgramName(event.target.value)} />
+                </div>
+                <div className={styles.tierEditor} data-draw-tier-table="">
+                  <h4 className={styles.easyHeading}>상품</h4>
+                  <div className={styles.tierHead} aria-hidden="true"><span>등수</span><span>상품 이름</span><span>인원</span><span>순서</span></div>
+                  {programTiers.map((tier, index) => {
+                    const label = tier.name || `${index + 1}등`;
+                    const step = (delta: number) => setProgramTiers((items) => items.map((item) => item.key === tier.key ? { ...item, count: String(Math.min(10000, Math.max(1, (Number(item.count) || 0) + delta))) } : item));
+                    return (
+                      <div className={styles.tierRow} key={tier.key} data-draw-tier-row="">
+                        <div className={styles.programField}>
+                          <label htmlFor={`draw-tier-name-${tier.key}`}>등수</label>
+                          <input id={`draw-tier-name-${tier.key}`} type="text" maxLength={80} value={tier.name} onChange={(event) => setProgramTiers((items) => items.map((item) => item.key === tier.key ? { ...item, name: event.target.value } : item))} />
+                        </div>
+                        <div className={styles.programField}>
+                          <label htmlFor={`draw-tier-prize-${tier.key}`}>{label} 상품 이름</label>
+                          <input id={`draw-tier-prize-${tier.key}`} type="text" maxLength={60} placeholder={index === 0 ? "예: 노트북" : index === 1 ? "예: 상품권" : "예: 커피 쿠폰"} value={tier.prize} onChange={(event) => setProgramTiers((items) => items.map((item) => item.key === tier.key ? { ...item, prize: event.target.value } : item))} />
+                        </div>
+                        <div className={styles.programField}>
+                          <label htmlFor={`draw-tier-count-${tier.key}`}>{label} 인원</label>
+                          <div className={styles.tierStepper}>
+                            <button type="button" aria-label={`${label} 인원 줄이기`} disabled={(Number(tier.count) || 0) <= 1} onClick={() => step(-1)}>−</button>
+                            <input id={`draw-tier-count-${tier.key}`} type="number" inputMode="numeric" min={1} max={10000} placeholder="0" value={tier.count} onChange={(event) => setProgramTiers((items) => items.map((item) => item.key === tier.key ? { ...item, count: event.target.value } : item))} />
+                            <button type="button" aria-label={`${label} 인원 늘리기`} onClick={() => step(1)}>+</button>
+                            <span aria-hidden="true">명</span>
+                          </div>
+                        </div>
+                        <div className={styles.tierTools}>
+                          <ProductButton type="button" variant="ghost" aria-label={`${label} 위로`} disabled={index === 0} onClick={() => setProgramTiers((items) => moveTier(items, index, -1))}>↑ 위로</ProductButton>
+                          <ProductButton type="button" variant="ghost" aria-label={`${label} 아래로`} disabled={index === programTiers.length - 1} onClick={() => setProgramTiers((items) => moveTier(items, index, 1))}>↓ 아래로</ProductButton>
+                          <ProductButton type="button" variant="ghost" aria-label={`${label} 줄 삭제`} onClick={() => setProgramTiers((items) => items.filter((item) => item.key !== tier.key))}>× 빼기</ProductButton>
+                        </div>
+                      </div>
+                    );
+                  })}
+                  <div className={styles.tierFoot}>
+                    <ProductButton type="button" variant="secondary" disabled={programTiers.length >= MAX_TIERS} onClick={() => setProgramTiers((tiers) => [...tiers, { key: randomId("tier"), name: `${tiers.length + 1}등`, prize: "", count: "" }])}>＋ 등수 추가</ProductButton>
+                    {hasFilledTiers ? <p className={styles.tierTotal}>모두 {configuredTierTotal}명에게 줍니다</p> : null}
+                  </div>
+                  <p className={styles.hint}>쓴 줄만 저장됩니다. 아무것도 안 쓰면 등수 없이 아래 인원만큼 뽑습니다.</p>
+                  <div className={styles.programField} hidden={hasFilledTiers}>
+                    <label htmlFor="draws-program-quota">총 당첨 인원</label>
+                    <input id="draws-program-quota" type="number" min={1} max={10000} required readOnly={hasFilledTiers} value={hasFilledTiers ? String(configuredTierTotal) : programQuota} onChange={(event) => setProgramQuota(event.target.value)} />
+                  </div>
+                </div>
+                <fieldset className={styles.pool}>
+                  <legend className={styles.easyHeading}>누구 중에서 뽑나요?</legend>
+                  {[{ lucky: false, title: "지금 입장한 사람", hint: "입장 처리된 참가자 모두" }, { lucky: true, title: "럭키번호를 받은 사람", hint: "입장해 있고 번호가 있는 참가자" }].map((choice) => (
+                    <label key={choice.title} className={styles.poolCard}>
+                      <input type="radio" name="draws-program-pool" checked={programRequireLucky === choice.lucky} disabled={Boolean(editingProgramId && state.drawPrograms.find((item) => item.id === editingProgramId)?.winners.length)} onChange={() => setProgramRequireLucky(choice.lucky)} />
+                      <span><strong>{choice.title}</strong><span>{choice.hint}</span></span>
+                    </label>
+                  ))}
+                </fieldset>
+                <p className={styles.hint} data-draw-program-summary="">
+                  {programGroups.length || programCompanies.length ? "고른 그룹·업체 중 " : ""}지금 입장 중인 참가자{programRequireLucky ? " 가운데 럭키번호를 받은 사람" : ""} 중에서 {programEligibility === "COMPANY" ? "업체별로 " : ""}뽑습니다. {programOverlap === "EVENT" ? "이미 당첨된 사람은 빼고 뽑습니다." : programOverlap === "PROGRAM" ? "이 추첨의 이전 당첨자만 뺍니다." : "중복 당첨을 허용합니다."}
+                </p>
+                {/* 처음 쓰는 기획자는 이름과 인원만 정하면 된다. 나머지 설정은 그대로 두고 접어 둔다(2026-12-22 라이브 이벤트 쉽게). */}
+                <details className={styles.programAdvanced} data-draw-advanced="" open={!embed && Boolean(editingProgramId)}>
+                  <summary>고급 설정 · 대상·중복 당첨·공개 방식</summary>
+                <div className={styles.configGrid}>
+                  <div className={styles.programField}>
+                    <label htmlFor="draws-program-module">참가자 화면에 연결할 추첨</label>
+                    <select id="draws-program-module" value={programModuleId} onChange={(event) => setProgramModuleId(event.target.value)}>
+                      <option value="">{editingProgramId ? "선택하세요" : "새로 만들기 (자동)"}</option>
+                      {state.drawModules.map((module) => <option key={module.id} value={module.id}>{module.title} · {({ DRAFT: "준비 중", OPEN: "진행 중", CLOSED: "종료" } as Record<string, string>)[module.status] ?? "상태 확인 필요"}</option>)}
+                    </select>
+                  </div>
+                  <div className={styles.programField}>
+                    <ConsoleChoiceGroup id="draws-program-eligibility" label="럭키드로우 단위" value={programEligibility}
+                      onChange={(value) => setProgramEligibility(value as "PERSON" | "COMPANY")}
+                      options={[{ value: "PERSON", label: "개인 참가자" }, { value: "COMPANY", label: "업체 (업체별 1회 추첨)" }]} />
+                  </div>
+                  <div className={styles.programField}>
+                    <ConsoleChoiceGroup id="draws-program-overlap" label="중복 당첨 범위" value={programOverlap}
+                      onChange={(value) => setProgramOverlap(value as "EVENT" | "PROGRAM" | "NONE")}
+                      options={[{ value: "EVENT", label: "행사 전체에서 제외" }, { value: "PROGRAM", label: "이 프로그램에서만 제외" }, { value: "NONE", label: "중복 허용" }]} />
+                  </div>
+                </div>
+                <RevealSettings draft={programReveal} onChange={setProgramReveal} person={programEligibility === "PERSON"}
+                  disabled={Boolean(editingProgramId && state.drawPrograms.find((item) => item.id === editingProgramId)?.winners.length)}
+                  luckyConfigured={state.luckyConfigured} luckyMax={state.luckyMax} requireLucky={programRequireLucky} luckyDigits={state.luckyDigits} />
+                <p className={styles.hint}>
+                  {programOverlap === "EVENT" ? "행사 전체에서 이미 당첨된 개인·업체를 제외합니다." : programOverlap === "PROGRAM" ? "이 프로그램의 이전 당첨만 제외합니다." : "다른 실행·프로그램의 당첨자도 다시 뽑힐 수 있습니다. 경품도 당첨 건마다 별도로 생성됩니다."}
+                </p>
+                <div className={styles.filterGrid}>
+                  <NameFilter
+                    id="draw-groups"
+                    label="대상 그룹"
+                    options={groupOptions}
+                    selected={programGroups}
+                    onChange={setProgramGroups}
+                    value={groupDraft}
+                    onValueChange={setGroupDraft}
+                  />
+                  <NameFilter
+                    id="draw-companies"
+                    label="대상 업체"
+                    options={companyOptions}
+                    selected={programCompanies}
+                    onChange={setProgramCompanies}
+                    value={companyDraft}
+                    onValueChange={setCompanyDraft}
+                  />
+                </div>
+                </details>
+                <ConsoleFormActions>
+                  <ProductButton type="button" variant="ghost" disabled={busy === "program:save"} onClick={closeProgramForm}>취소</ProductButton>
+                  {editingProgramId ? (
+                    <ProductButton type="submit" variant="primary" size="lg" disabled={busy === "program:save" || writeLocked || (Boolean(embed) && editingWinners)}>
+                      {busy === "program:save" ? "저장 중입니다" : "설정 저장"}
+                    </ProductButton>
+                  ) : (
+                    <>
+                      <ProductButton type="submit" variant="secondary" size="lg" disabled={busy === "program:save" || writeLocked} onClick={() => { programGoLiveRef.current = false; }}>저장만 하기</ProductButton>
+                      <ProductButton type="submit" variant="primary" size="lg" data-draw-go-live="" disabled={busy === "program:save" || writeLocked} onClick={() => { programGoLiveRef.current = true; }}>
+                        {busy === "program:save" ? "만드는 중입니다" : "저장하고 띄우기"}
+                      </ProductButton>
+                    </>
+                  )}
+                </ConsoleFormActions>
+              </ValidatedForm>
+              </ConsoleDialog>
+            ) : null;
+  if (embed) {
+    return programDialog || (
+      <ConsoleDialog title="경품 추첨" onClose={embed.onClose}>
+        <ConsoleStatePanel kind="failed" message={!canWriteDraws ? "이 계정에는 추첨을 바꿀 권한이 없습니다." : state.archived ? "보관된 행사는 바꿀 수 없습니다." : "추첨 설정을 열지 못했습니다. 닫고 다시 열어 주세요."} />
+      </ConsoleDialog>
+    );
+  }
 
   return (
     <ConsolePage
@@ -1838,27 +2027,7 @@ export default function DrawsWorkspace({ eventId, focus = "draw" }: { eventId: s
 
       {otherOperationReceipt && !pendingOperation ? <ConsoleFeedback kind="warning">이전 럭키드로우·투표 요청의 처리 결과를 화면 위의 ‘처리 결과 확인’에서 먼저 확인하세요. 번호 배정을 중간에 떠났다면 확인 후 남은 참가자를 다시 선택하세요.</ConsoleFeedback> : null}
       {refreshingOtherOperation ? <ConsoleFeedback kind="info">최신 럭키드로우·투표 내용을 불러오고 있습니다.</ConsoleFeedback> : null}
-      {pendingOperation ? <section className={styles.drawRecovery} aria-labelledby="draw-operation-recovery-heading">
-        <h2 id="draw-operation-recovery-heading" tabIndex={-1} className={styles.noticeTitle}>럭키드로우·투표 처리 확인 필요</h2>
-        <p>{DRAW_OPERATION_LABELS[pendingOperation.command]} 요청이 반영됐을 수 있습니다. 서버 처리 확인은 요청을 다시 보내지 않습니다.</p>
-        {state.archived || !canWriteEvent(capabilities, pendingOperation.command) ? <p>현재 권한이나 행사 상태에서는 같은 요청을 다시 보낼 수 없습니다. 서버 처리 확인을 이용하세요.</p> : null}
-        {operationRecoveryError ? <p role="alert">{operationRecoveryError}</p> : null}
-        <div className={styles.drawRecoveryActions}>
-          <ProductButton type="button" variant="secondary" disabled={checkingOperation || busy !== null || operatorContext.changed || abandonOperation} onClick={() => void recoverDrawOperation(false)}>{checkingOperation ? "확인 중…" : "서버 처리 확인"}</ProductButton>
-          <ProductButton type="button" variant="secondary" disabled={checkingOperation || busy !== null || operatorContext.changed || abandonOperation || state.archived || !canWriteEvent(capabilities, pendingOperation.command)} onClick={() => void recoverDrawOperation(true)}>같은 요청 다시 시도</ProductButton>
-          <ProductButton type="button" variant="secondary" disabled={checkingOperation || busy !== null || abandonOperation} onClick={() => setAbandonOperation(true)}>확인 전 그만두기</ProductButton>
-        </div>
-        {abandonOperation ? <ConsoleConfirm summary="이미 반영된 작업은 취소되지 않습니다. 확인을 그만두고 최신 내용을 확인할까요?" confirmLabel="확인 그만두기" onConfirm={() => {
-          const attempt = pendingOperationRef.current;
-          if (!attempt) return;
-          if (attempt.command === "lucky.preassign-reviewed" || attempt.command === "lucky.preassign-range-reviewed") { luckyPlanRef.current = null; setLuckyProgress(null); }
-          pendingCommands.current.delete(attempt.attempt); abandonOperatorAttempt(attempt.commandId); forgetOperatorReceipt(attempt.commandId);
-          pendingOperationRef.current = null; setPendingOperation(null); setOperationRecoveryError(null); setAbandonOperation(false);
-          setFailure("이전 작업이 반영됐을 수 있습니다. 최신 내용을 확인한 뒤 다시 진행하세요.");
-          setRefreshingOtherOperation(true);
-          void load(true).finally(() => { if (activeDrawEventRef.current === attempt.eventId) setRefreshingOtherOperation(false); });
-        }} onCancel={() => setAbandonOperation(false)} /> : null}
-      </section> : null}
+      {operationRecovery}
 
       {luckyProgress ? <section className={styles.luckyProgress} aria-labelledby="lucky-progress-heading">
         <h2 id="lucky-progress-heading" className={styles.noticeTitle}>럭키번호 배정 진행</h2>
@@ -2643,128 +2812,7 @@ export default function DrawsWorkspace({ eventId, focus = "draw" }: { eventId: s
               </div>
             ) : null}
 
-            {programFormOpen && canWriteDraws ? (
-              <ConsoleDialog title={editingProgramId ? "럭키드로우 설정 수정" : "럭키드로우 만들기"} titleId="draws-program-dialog-title" wide busy={busy === "program:save"} onClose={closeProgramForm}>
-                {failure ? <p className={styles.fieldError} role="alert">{failure}</p> : null}
-                <ValidatedForm ref={programFormRef} className={styles.programForm} onSubmit={saveProgram}>
-                <div className={styles.configGrid}>
-                  <div className={styles.programField}>
-                    <label htmlFor="draws-program-name">럭키드로우 이름</label>
-                    <input id="draws-program-name" type="text" maxLength={80} required placeholder="예: 초빙 업체 추첨" value={programName} onChange={(event) => setProgramName(event.target.value)} />
-                  </div>
-                  <div className={styles.programField}>
-                    <label htmlFor="draws-program-quota">총 당첨 인원</label>
-                    <input id="draws-program-quota" type="number" min={1} max={10000} required readOnly={hasFilledTiers} value={hasFilledTiers ? String(configuredTierTotal) : programQuota} onChange={(event) => setProgramQuota(event.target.value)} />
-                    {hasFilledTiers ? <p className={styles.hint}>아래 등급표 인원의 합계입니다.</p> : null}
-                  </div>
-                </div>
-                <div className={styles.tierEditor} data-draw-tier-table="">
-                  <h4 className={styles.subTitle}>경품 등급 — 몇 등에 무슨 상품인지</h4>
-                  <p className={styles.hint}>쓴 줄만 저장됩니다. 비워 둔 줄은 무시하고, 아무것도 안 쓰면 등급 없이 뽑습니다.</p>
-                  <div className={styles.tierHead} aria-hidden="true"><span>등급</span><span>상품 이름</span><span>인원</span><span /></div>
-                  {programTiers.map((tier, index) => (
-                    <div className={styles.tierRow} key={tier.key} data-draw-tier-row="">
-                      <div className={styles.programField}>
-                        <label htmlFor={`draw-tier-name-${tier.key}`}>등급</label>
-                        <input id={`draw-tier-name-${tier.key}`} type="text" maxLength={80} value={tier.name} onChange={(event) => setProgramTiers((items) => items.map((item) => item.key === tier.key ? { ...item, name: event.target.value } : item))} />
-                      </div>
-                      <div className={styles.programField}>
-                        <label htmlFor={`draw-tier-prize-${tier.key}`}>{tier.name || `${index + 1}등`} 상품 이름</label>
-                        <input id={`draw-tier-prize-${tier.key}`} type="text" maxLength={60} placeholder={index === 0 ? "예: 노트북" : index === 1 ? "예: 상품권" : "예: 커피 쿠폰"} value={tier.prize} onChange={(event) => setProgramTiers((items) => items.map((item) => item.key === tier.key ? { ...item, prize: event.target.value } : item))} />
-                      </div>
-                      <div className={styles.programField}>
-                        <label htmlFor={`draw-tier-count-${tier.key}`}>{tier.name || `${index + 1}등`} 인원</label>
-                        <input id={`draw-tier-count-${tier.key}`} type="number" inputMode="numeric" min={1} max={10000} placeholder="명" value={tier.count} onChange={(event) => setProgramTiers((items) => items.map((item) => item.key === tier.key ? { ...item, count: event.target.value } : item))} />
-                      </div>
-                      <div className={styles.tierTools}>
-                        <ProductButton type="button" variant="ghost" aria-label={`${tier.name || `${index + 1}등`} 위로`} disabled={index === 0} onClick={() => setProgramTiers((items) => moveTier(items, index, -1))}>↑</ProductButton>
-                        <ProductButton type="button" variant="ghost" aria-label={`${tier.name || `${index + 1}등`} 아래로`} disabled={index === programTiers.length - 1} onClick={() => setProgramTiers((items) => moveTier(items, index, 1))}>↓</ProductButton>
-                        <ProductButton type="button" variant="secondary" aria-label={`${tier.name || `${index + 1}등`} 줄 삭제`} onClick={() => setProgramTiers((items) => items.filter((item) => item.key !== tier.key))}>삭제</ProductButton>
-                      </div>
-                    </div>
-                  ))}
-                  <div>
-                    <ProductButton type="button" variant="secondary" disabled={programTiers.length >= MAX_TIERS} onClick={() => setProgramTiers((tiers) => [...tiers, { key: randomId("tier"), name: `${tiers.length + 1}등`, prize: "", count: "" }])}>＋ 등급 추가</ProductButton>
-                  </div>
-                  {hasFilledTiers ? <p className={styles.successHint}>총 {configuredTierTotal}명 · {tierSummary(configuredTiers)}</p> : null}
-                </div>
-                <p className={styles.hint} data-draw-program-summary="">
-                  {programGroups.length || programCompanies.length ? "고른 그룹·업체 중 " : ""}지금 입장 중인 참가자{programRequireLucky ? " 가운데 럭키번호를 받은 사람" : ""} 중에서 {programEligibility === "COMPANY" ? "업체별로 " : ""}뽑습니다. {programOverlap === "EVENT" ? "이미 당첨된 사람은 빼고 뽑습니다." : programOverlap === "PROGRAM" ? "이 추첨의 이전 당첨자만 뺍니다." : "중복 당첨을 허용합니다."}
-                </p>
-                {/* 처음 쓰는 기획자는 이름과 인원만 정하면 된다. 나머지 설정은 그대로 두고 접어 둔다(2026-12-22 라이브 이벤트 쉽게). */}
-                <details className={styles.programAdvanced} data-draw-advanced="" open={Boolean(editingProgramId)}>
-                  <summary>고급 설정 · 대상·중복 당첨·공개 방식</summary>
-                <div className={styles.configGrid}>
-                  <div className={styles.programField}>
-                    <label htmlFor="draws-program-module">참가자 화면에 연결할 추첨</label>
-                    <select id="draws-program-module" value={programModuleId} onChange={(event) => setProgramModuleId(event.target.value)}>
-                      <option value="">{editingProgramId ? "선택하세요" : "새로 만들기 (자동)"}</option>
-                      {state.drawModules.map((module) => <option key={module.id} value={module.id}>{module.title} · {({ DRAFT: "준비 중", OPEN: "진행 중", CLOSED: "종료" } as Record<string, string>)[module.status] ?? "상태 확인 필요"}</option>)}
-                    </select>
-                  </div>
-                  <div className={styles.programField}>
-                    <ConsoleChoiceGroup id="draws-program-eligibility" label="럭키드로우 단위" value={programEligibility}
-                      onChange={(value) => setProgramEligibility(value as "PERSON" | "COMPANY")}
-                      options={[{ value: "PERSON", label: "개인 참가자" }, { value: "COMPANY", label: "업체 (업체별 1회 추첨)" }]} />
-                  </div>
-                  <div className={styles.programField}>
-                    <ConsoleChoiceGroup id="draws-program-overlap" label="중복 당첨 범위" value={programOverlap}
-                      onChange={(value) => setProgramOverlap(value as "EVENT" | "PROGRAM" | "NONE")}
-                      options={[{ value: "EVENT", label: "행사 전체에서 제외" }, { value: "PROGRAM", label: "이 프로그램에서만 제외" }, { value: "NONE", label: "중복 허용" }]} />
-                  </div>
-                </div>
-                <div className={styles.programField}>
-                  <label className={styles.checkLine} htmlFor="draws-program-require-lucky">
-                    <input id="draws-program-require-lucky" type="checkbox" checked={programRequireLucky} disabled={Boolean(editingProgramId && state.drawPrograms.find((item) => item.id === editingProgramId)?.winners.length)} onChange={(event) => setProgramRequireLucky(event.target.checked)} />
-                    <span>럭키번호가 있는 참가자만 추첨</span>
-                  </label>
-                  <p className={styles.hint}>지금 입장 중이면서 럭키번호를 받은 참가자만 뽑습니다. 첫 당첨 이후에는 바꿀 수 없습니다.</p>
-                </div>
-                <RevealSettings draft={programReveal} onChange={setProgramReveal} person={programEligibility === "PERSON"}
-                  disabled={Boolean(editingProgramId && state.drawPrograms.find((item) => item.id === editingProgramId)?.winners.length)}
-                  luckyConfigured={state.luckyConfigured} luckyMax={state.luckyMax} requireLucky={programRequireLucky} luckyDigits={state.luckyDigits} />
-                <p className={styles.hint}>
-                  {programOverlap === "EVENT" ? "행사 전체에서 이미 당첨된 개인·업체를 제외합니다." : programOverlap === "PROGRAM" ? "이 프로그램의 이전 당첨만 제외합니다." : "다른 실행·프로그램의 당첨자도 다시 뽑힐 수 있습니다. 경품도 당첨 건마다 별도로 생성됩니다."}
-                </p>
-                <div className={styles.filterGrid}>
-                  <NameFilter
-                    id="draw-groups"
-                    label="대상 그룹"
-                    options={groupOptions}
-                    selected={programGroups}
-                    onChange={setProgramGroups}
-                    value={groupDraft}
-                    onValueChange={setGroupDraft}
-                  />
-                  <NameFilter
-                    id="draw-companies"
-                    label="대상 업체"
-                    options={companyOptions}
-                    selected={programCompanies}
-                    onChange={setProgramCompanies}
-                    value={companyDraft}
-                    onValueChange={setCompanyDraft}
-                  />
-                </div>
-                </details>
-                <ConsoleFormActions>
-                  {editingProgramId ? (
-                    <ProductButton type="submit" variant="primary" disabled={busy === "program:save" || writeLocked}>
-                      {busy === "program:save" ? "저장 중입니다" : "설정 저장"}
-                    </ProductButton>
-                  ) : (
-                    <>
-                      <ProductButton type="submit" variant="primary" data-draw-go-live="" disabled={busy === "program:save" || writeLocked} onClick={() => { programGoLiveRef.current = true; }}>
-                        {busy === "program:save" ? "만드는 중입니다" : "만들고 지금 진행"}
-                      </ProductButton>
-                      <ProductButton type="submit" variant="secondary" disabled={busy === "program:save" || writeLocked} onClick={() => { programGoLiveRef.current = false; }}>만들기만</ProductButton>
-                    </>
-                  )}
-                  <ProductButton type="button" variant="ghost" disabled={busy === "program:save"} onClick={closeProgramForm}>취소</ProductButton>
-                </ConsoleFormActions>
-              </ValidatedForm>
-              </ConsoleDialog>
-            ) : null}
+            {programDialog}
           </>
         );
       })()}

@@ -548,3 +548,29 @@
 .otherWays { display: grid; gap: var(--s2); }
 .otherWays > summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; color: var(--muted); font-size: var(--text-sm); font-weight: var(--fw-strong); word-break: keep-all; }
 .otherWays[open] > .runRow { grid-template-columns: auto minmax(0, 1fr); }
+
+/* 경품 추첨 만들기: 상품 표 하나 + 인원 −/+ + 누구 중에서 뽑나요. */
+.tierEditor .tierHead, .tierEditor .tierRow { grid-template-columns: 90px minmax(0, 1fr) 200px auto; align-items: center; }
+.easyHeading { margin: var(--s3) 0 0; padding: 0; font-size: var(--text-lg); font-weight: var(--fw-heavy); }
+.required { color: var(--brand-hover); font-size: var(--text-sm); }
+.tierStepper { display: flex; align-items: center; gap: var(--s2); }
+.tierStepper button { flex: none; inline-size: 48px; block-size: 48px; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--paper); font-size: 1.25rem; cursor: pointer; }
+.tierStepper button:disabled { opacity: 0.4; cursor: default; }
+.tierEditor .tierStepper input { flex: 0 0 72px; width: 72px; padding-inline: 4px; inline-size: 72px; min-width: 0; text-align: center; font-weight: var(--fw-heavy); appearance: textfield; }
+.tierStepper input::-webkit-inner-spin-button { appearance: none; }
+.tierFoot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s3); }
+.tierTotal { margin: 0; font-weight: var(--fw-heavy); }
+.pool { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: var(--s3); margin: 0; padding: 0; border: 0; }
+.pool legend { margin-bottom: var(--s2); }
+.poolCard { display: flex; align-items: center; gap: var(--s3); min-height: 72px; padding: var(--s3) var(--s4); border: 1px solid var(--line); border-radius: var(--r-card); cursor: pointer; }
+.poolCard:has(input:checked) { border: 2px solid var(--ink); }
+.poolCard input { inline-size: 24px; block-size: 24px; accent-color: var(--ink); }
+.poolCard > span { display: grid; }
+.poolCard > span span { color: var(--muted); font-size: var(--text-sm); }
+@media (max-width: 900px) {
+  .tierEditor .tierHead { display: none; }
+  .tierEditor .tierRow { grid-template-columns: minmax(0, 1fr); padding: var(--s3); border: 1px solid var(--line); border-radius: var(--r-card); }
+  .tierEditor .tierRow > .programField { grid-column: auto; order: 0; }
+  .tierEditor .tierRow .programField > label { position: static; width: auto; height: auto; clip: auto; }
+  .tierEditor .tierTools { grid-column: auto; order: 1; flex-wrap: wrap; justify-content: flex-start; }
+}

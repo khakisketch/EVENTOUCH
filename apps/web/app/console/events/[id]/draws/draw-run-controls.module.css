@@ -17,3 +17,15 @@
 }
 @keyframes drawRunPulse { 50% { opacity: 0.6; } }
 .tiers { margin: 0; font-size: var(--text-sm); font-weight: var(--fw-strong); color: var(--ink); line-height: var(--lh-body); overflow-wrap: anywhere; }
+/* 등급표: 지금 뽑는 등수가 주황 테두리로 보인다. */
+.tierList { margin: 0; padding: 0; list-style: none; }
+.tierList li { display: grid; grid-template-columns: minmax(56px, auto) minmax(0, 1fr); align-items: center; gap: var(--s3); padding: var(--s2) var(--s3); border: 2px solid transparent; border-bottom-color: var(--line); }
+.tierList li[data-current="true"] { border-color: var(--action-primary); border-radius: var(--r-ctl); background: var(--brand-tint); }
+.tierList b { font-size: var(--text-lg); }
+.tierList span { display: grid; min-width: 0; overflow-wrap: anywhere; }
+.tierList small { color: var(--muted); font-size: var(--text-sm); }
+
+.after { display: grid; gap: 8px; }
+.afterLink { display: flex; align-items: center; justify-content: center; min-height: 48px; border: 1px solid var(--line-strong); border-radius: var(--radius); font-weight: 700; color: var(--ink); text-decoration: none; }
+.confirm { display: flex; flex-wrap: wrap; gap: 8px; }
+.confirm p { flex-basis: 100%; margin: 0; }

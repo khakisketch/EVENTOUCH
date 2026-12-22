@@ -3,8 +3,8 @@
 // 라이브 이벤트 현황 (owner 2026-12-22: 「라이브 진행」을 걷어 냈고, 「라이브 이벤트」 묶음은 이 한 화면이다 — 탭 막대 없음).
 // 맨 위에 지금 행사 대형 화면과 참가자 휴대폰에 무엇이 떠 있는지 한 줄씩, 그 아래 준비된 이벤트 카드(종류·이름·상태).
 // 카드를 누르면 「어느 화면에 띄울까요?」 팝업(여러 화면을 함께 고른다) → 「실행」 → 같은 팝업이 조작 패널이 된다(LaunchDialog).
-// 카드 아래 「설정」은 그 종류의 기존 설정 화면으로, 「삭제」는 콘솔 전체 삭제 확인 팝업으로 묻고 기존 삭제 명령을 보낸다.
-// 「＋ 만들기」는 종류를 고르면 기존 만들기 창을 연다. 화면 연결(발표 화면 열기·주소 복사·연결한 스크린 상태)은 아래 접힌 상자에 둔다.
+// 「만들기」와 카드 아래 「설정」은 다른 화면으로 가지 않고 이 화면 위 팝업(EventEditor)으로 연다. 「삭제」는 삭제 확인 팝업으로 묻는다.
+// 화면 연결(발표 화면 열기·주소 복사·연결한 스크린 상태)은 아래 접힌 상자에 둔다.
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import ProductButton from "../../../../ui/ProductButton";
@@ -23,9 +23,10 @@ import { currentDisplayLabel } from "../live/live-schedule";
 import { useScreensView } from "../programs/use-screens";
 import { connectionLabel } from "../screens-status/ScreensStatusWorkspace";
 import {
-  CARD_ICON, CARD_KIND_LABEL, CARD_STATE_LABEL, CREATE_CHOICES, boardCards, friendlyError, onAirCard, phonesCard, removeSpec, settingsPath,
+  CARD_ICON, CARD_KIND_LABEL, CARD_STATE_LABEL, CREATE_CHOICES, boardCards, friendlyError, onAirCard, phonesCard, removeSpec,
   type BoardCard, type RemoveSpec,
 } from "./live-board-model";
+import EventEditor, { editorOf, type EditorKind, type EditorTarget } from "./EventEditor";
 import LaunchDialog, { type DrawRunSlot, type ScreenChoice } from "./LaunchDialog";
 import { HdmiPanel, UrlPanel } from "./ScreenConnection";
 import { useBoardData } from "./use-board-data";
@@ -47,6 +48,7 @@ export default function LiveBoardWorkspace({ eventId, drawRunSlot: drawRunSlotPr
   const [openSeq, setOpenSeq] = useState(0);
   const openCard = useCallback((key: string) => { setOpenSeq((value) => value + 1); setOpenKey(key); }, []);
   const [creating, setCreating] = useState(false);
+  const [editing, setEditing] = useState<EditorTarget | null>(null);
   const [removing, setRemoving] = useState<{ card: BoardCard; spec: RemoveSpec } | null>(null);
   const [removeBusy, setRemoveBusy] = useState(false);
   const [message, setMessage] = useState<{ tone: "success" | "danger"; text: string } | null>(null);
@@ -93,7 +95,7 @@ export default function LiveBoardWorkspace({ eventId, drawRunSlot: drawRunSlotPr
     );
   }
 
-  const { model, source } = ready;
+  const { model, source, workspace } = ready;
   const base = `/console/events/${encodeURIComponent(eventId)}`;
   const who = { role: model.role, userId: model.userId, memberships: model.memberships, eventId };
   const screenOn = model.features.includes("screen");
@@ -162,7 +164,7 @@ export default function LiveBoardWorkspace({ eventId, drawRunSlot: drawRunSlotPr
         ) : (
           <ul className={styles.grid} aria-label="준비된 이벤트">
             {cards.map((card) => (
-              <BoardCardItem key={card.key} card={card} onOpen={() => openCard(card.key)} settingsHref={`${base}/${settingsPath(card)}`}
+              <BoardCardItem key={card.key} card={card} onOpen={() => openCard(card.key)} onSettings={canManage && editorOf(card) ? () => setEditing(editorOf(card)) : undefined}
                 onRemove={canManage && removeSpec(card, source) ? () => { const spec = removeSpec(card, source); if (spec) setRemoving({ card, spec }); } : undefined} />
             ))}
           </ul>
@@ -186,21 +188,28 @@ export default function LiveBoardWorkspace({ eventId, drawRunSlot: drawRunSlotPr
       </div>
       {open ? (
         <LaunchDialog key={openSeq} eventId={eventId} eventSlug={model.eventSlug} card={open} source={source} screens={screens} screenOn={screenOn} canRun={canRun}
-          send={send} onChanged={refresh} onFollow={setOpenKey} onClose={() => setOpenKey(null)} drawRunSlot={drawRunSlot} />
+          send={send} onChanged={refresh} onFollow={setOpenKey} onClose={() => setOpenKey(null)} drawRunSlot={drawRunSlot}
+          replacing={{ main: airCard && airCard.key !== open.key ? airCard.title : undefined, phones: phoneCard && phoneCard.key !== open.key ? phoneCard.title : undefined }}
+          onSettings={canManage && editorOf(open) ? () => { setOpenKey(null); setEditing(editorOf(open)); } : undefined} />
+      ) : null}
+      {editing ? (
+        <EventEditor key={`${editing.kind}:${editing.key ?? "new"}`} target={editing} eventId={eventId} workspace={workspace} model={model} source={source} send={send}
+          onChanged={refresh} onNotice={(value) => setMessage({ tone: "success", text: value })} onClose={() => { setEditing(null); refresh(); }}
+          onDraw={() => setEditing({ kind: "draw", key: null, lucky: true })}
+          onSaved={(value, launchKey) => { setEditing(null); setMessage({ tone: "success", text: value }); refresh(); if (launchKey) openCard(launchKey); }} />
       ) : null}
       {creating ? (
-        <ConsoleDialog title="무엇을 만들까요?" onClose={() => setCreating(false)} description="종류를 고르면 만들기 창이 열립니다. 만든 뒤 이 화면에서 바로 실행합니다."
-          footer={<ProductButton type="button" variant="ghost" onClick={() => setCreating(false)}>닫기</ProductButton>}>
+        <ConsoleDialog title="무엇을 만들까요?" onClose={() => setCreating(false)} footer={<ProductButton type="button" variant="ghost" onClick={() => setCreating(false)}>닫기</ProductButton>}>
           <ul className={styles.createList} data-live-board-create-list="">
             {createChoices.map((choice) => (
               <li key={choice.id}>
-                <a className={styles.createItem} href={`${base}/${choice.path}`} data-create-kind={choice.id}>
+                <button type="button" className={styles.createItem} data-create-kind={choice.id} onClick={() => { setCreating(false); setEditing({ kind: choice.id as EditorKind, key: null }); }}>
                   <ProgramTypeIcon type={choice.icon} small />
                   <span className={styles.pickText}>
                     <span className={styles.pickTitle}>{choice.label}</span>
                     <span className={styles.pickHint}>{choice.hint}</span>
                   </span>
-                </a>
+                </button>
               </li>
             ))}
           </ul>
@@ -214,7 +223,7 @@ export default function LiveBoardWorkspace({ eventId, drawRunSlot: drawRunSlotPr
   );
 }
 
-function BoardCardItem({ card, onOpen, settingsHref, onRemove }: { card: BoardCard; onOpen: () => void; settingsHref: string; onRemove?: () => void }) {
+function BoardCardItem({ card, onOpen, onSettings, onRemove }: { card: BoardCard; onOpen: () => void; onSettings?: () => void; onRemove?: () => void }) {
   const run = card.state === "ready" ? "실행" : "조작하기";
   return (
     <li className={styles.card} data-state={card.state} data-reach={card.reach} data-board-card={card.key}>
@@ -230,7 +239,7 @@ function BoardCardItem({ card, onOpen, settingsHref, onRemove }: { card: BoardCa
         </span>
       </button>
       <span className={styles.cardTools}>
-        <ProductLink variant="ghost" href={settingsHref} aria-label={`${card.title} 설정`} data-board-settings="">설정</ProductLink>
+        {onSettings ? <ProductButton type="button" variant="ghost" aria-label={`${card.title} 설정`} aria-haspopup="dialog" onClick={onSettings} data-board-settings="">설정</ProductButton> : null}
         {onRemove ? <ProductButton type="button" variant="ghost" className={styles.cardRemove} aria-label={`${card.title} 삭제`} aria-haspopup="dialog" onClick={onRemove} data-board-remove="">삭제</ProductButton> : null}
       </span>
     </li>

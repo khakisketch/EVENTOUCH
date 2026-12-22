@@ -688,6 +688,24 @@ export function confirmsDrawOperation(command: string, payload: unknown, value: 
 export function confirmsProgramOperation(command: string, commandId: string, payload: unknown, value: unknown, expectedDrawId?: string): boolean {
   const input = asRecord(payload);
   const result = asRecord(value);
+  // 퀴즈 하나를 통째로 고치기: 보낸 문제 수·순서·제목(그대로 둔 문제는 id)이 결과와 같고, 묶음이면 이름과 순서도 같다.
+  if (command === "quiz.edit.save") {
+    const sent = Array.isArray(input?.questions) ? input.questions as unknown[] : null;
+    const saved = Array.isArray(result?.modules) ? result.modules as unknown[] : null;
+    if (!sent?.length || !saved || saved.length !== sent.length) return false;
+    const ids: string[] = [];
+    for (let at = 0; at < saved.length; at += 1) {
+      const module = asRecord(saved[at]);
+      const question = asRecord(sent[at]);
+      if (!module || !question || module.type !== "quiz" || typeof module.id !== "string" || !module.id) return false;
+      if (typeof question.id === "string" && question.id !== module.id) return false;
+      if (question.keep !== true && (typeof question.title !== "string" || module.title !== question.title.trim())) return false;
+      ids.push(module.id);
+    }
+    if (typeof input?.id !== "string" || !input.id) return !result?.quizSet;
+    const set = asRecord(result?.quizSet);
+    return Boolean(set && set.id === input.id && typeof input.title === "string" && set.title === input.title.trim() && JSON.stringify(set.moduleIds) === JSON.stringify(ids));
+  }
   // 퀴즈 여러 문제 한 번에 만들기: 보낸 문제 수·제목 순서 그대로 만들어졌고, 묶음 이름을 보냈으면 그 순서의 묶음이 하나 생겼다.
   if (command === "quiz.bulk.save") {
     const sent = Array.isArray(input?.questions) ? input.questions as unknown[] : null;
@@ -1521,7 +1539,7 @@ function confirmsReceiptBody(pointer: OperatorReceiptPointer, body: BodyInit | n
     if (typeof body !== "string") return false;
     try { return confirmsDrawOperation(pointer.command, asRecord(JSON.parse(body))?.payload, result); } catch { return false; }
   }
-  if (["module.status", "module.reveal", "quiz.bulk.save", "draw.run", "draw.publish", "photo.moderate", "post.moderate"].includes(pointer.command)) {
+  if (["module.status", "module.reveal", "quiz.bulk.save", "quiz.edit.save", "draw.run", "draw.publish", "photo.moderate", "post.moderate"].includes(pointer.command)) {
     if (typeof body !== "string") return false;
     try { return confirmsProgramOperation(pointer.command, pointer.commandId, asRecord(JSON.parse(body))?.payload, result); } catch { return false; }
   }

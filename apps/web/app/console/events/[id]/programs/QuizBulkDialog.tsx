@@ -11,13 +11,29 @@ import { CHOICE_MAX, CHOICE_MIN, choiceIssue } from "../../../../../lib/quiz-cho
 import styles from "./quiz-bulk.module.css";
 
 export const QUIZ_BULK_MAX = 30;
+/** 퀴즈 하나(묶음)에 넣을 수 있는 문제 수(서버 한도). */
+const QUIZ_SET_MAX_CARDS = 50;
 const ANSWERS_MAX = 20;
 const LETTERS = ["A", "B", "C", "D", "E", "F"];
 
-type Card = { key: number; title: string; kind: "text" | "choice"; answers: string[]; options: string[]; correct: number };
+export type QuizCard = { key: number; /** 저장된 문제의 id(고치기). */ id?: string; /** 받은 답이 있어 못 바꾸는 문제. */ locked?: boolean; title: string; kind: "text" | "choice"; answers: string[]; options: string[]; correct: number };
 type CardError = { field: "title" | "answers" | "options" | "card"; message: string };
-export type QuizBulkResult = { ok: true } | { ok: false; message: string; field: string | null };
+export type QuizBulkResult = { ok: true } | { ok: false; message: string; field: string | null; /** 응답을 놓쳐 저장됐는지 모른다. */ unsure?: boolean };
 export type QuizBulkPayload = { questions: Array<Record<string, unknown>>; setTitle?: string };
+
+type Card = QuizCard;
+/** 라이브 이벤트 현황의 팝업: 이름 붙은 퀴즈 하나를 만들거나 통째로 고친다. */
+export type QuizBoardMode = {
+  heading: string;
+  /** null이면 이름 칸이 없다(묶음 없는 전체 문제). */
+  title: string | null;
+  cards: QuizCard[];
+  /** 저장할 수 없는 까닭(진행 중 등). */
+  blocked?: string;
+  /** 새로 만들 때만 「저장하고 띄우기」가 있다. */
+  canLaunch: boolean;
+  onSave: (title: string, cards: QuizCard[], launch: boolean) => Promise<QuizBulkResult>;
+};
 
 function emptyCard(key: number): Card {
   return { key, title: "", kind: "text", answers: [""], options: ["", ""], correct: 0 };
@@ -44,27 +60,35 @@ export function cardsFromLines(text: string, nextKey: () => number): Card[] {
   });
 }
 
-export default function QuizBulkDialog({ locked, setsFull, onSubmit, onClose }: {
+export default function QuizBulkDialog({ locked, setsFull, onSubmit, onClose, board }: {
   locked: boolean;
   /** 묶음이 한도(20개)까지 차 있으면 새 묶음을 만들 수 없다. */
   setsFull: boolean;
-  onSubmit: (payload: QuizBulkPayload) => Promise<QuizBulkResult>;
+  onSubmit?: (payload: QuizBulkPayload) => Promise<QuizBulkResult>;
   onClose: () => void;
+  board?: QuizBoardMode;
 }) {
-  const keyRef = useRef(1);
+  const maxCards = board ? QUIZ_SET_MAX_CARDS : QUIZ_BULK_MAX;
+  const keyRef = useRef(Math.max(1, ...(board?.cards.map((card) => card.key) ?? [])));
+  const launchRef = useRef(false);
   const nextKey = () => (keyRef.current += 1);
-  const [cards, setCards] = useState<Card[]>(() => [emptyCard(1)]);
+  const [cards, setCards] = useState<Card[]>(() => (board?.cards.length ? board.cards : [emptyCard(1)]));
+  const [initial] = useState(() => JSON.stringify([board?.title ?? "", cards]));
   const [errors, setErrors] = useState<Record<number, CardError>>({});
   const [topError, setTopError] = useState<string | null>(null);
   const [group, setGroup] = useState(true);
-  const [setTitle, setSetTitle] = useState("퀴즈");
+  const [setTitle, setSetTitle] = useState(board ? board.title ?? "" : "퀴즈");
+  const [titleError, setTitleError] = useState<string | null>(null);
   const [pasteOpen, setPasteOpen] = useState(false);
   const [pasteText, setPasteText] = useState("");
   const [busy, setBusy] = useState(false);
+  // 응답을 놓쳤으면 내용을 잠가 같은 요청만 다시 보낸다(현황 팝업). 내용을 바꿔 보내면 같은 퀴즈가 두 번 생길 수 있다.
+  const [unsure, setUnsure] = useState(false);
+  const frozen = busy || unsure;
   const sendingRef = useRef(false);
   const firstFocusRef = useRef<HTMLInputElement>(null);
 
-  const dirty = cards.some((card) => !cardIsBlank(card)) || pasteText.trim() !== "";
+  const dirty = board ? JSON.stringify([board.title === null ? "" : setTitle, cards]) !== initial : cards.some((card) => !cardIsBlank(card)) || pasteText.trim() !== "";
   useConsoleDraftGuard(dirty, "작성 중인 퀴즈 문제가 있습니다.");
   const canClose = () => !sendingRef.current && (!dirty || window.confirm("작성 중인 퀴즈 문제가 있습니다. 닫을까요?"));
   const groupName = group && !setsFull && cards.filter((card) => !cardIsBlank(card)).length > 1 ? setTitle.trim() : "";
@@ -82,8 +106,8 @@ export default function QuizBulkDialog({ locked, setsFull, onSubmit, onClose }: 
     });
   }
   function addCard(after?: number, copy?: Card) {
-    if (cards.length >= QUIZ_BULK_MAX) return;
-    const fresh = copy ? { ...copy, key: nextKey(), answers: [...copy.answers], options: [...copy.options] } : emptyCard(nextKey());
+    if (cards.length >= maxCards) return;
+    const fresh = copy ? { ...copy, id: undefined, locked: undefined, key: nextKey(), answers: [...copy.answers], options: [...copy.options] } : emptyCard(nextKey());
     setCards((all) => {
       const at = after === undefined ? all.length : all.findIndex((card) => card.key === after) + 1;
       return [...all.slice(0, at), fresh, ...all.slice(at)];
@@ -102,6 +126,7 @@ export default function QuizBulkDialog({ locked, setsFull, onSubmit, onClose }: 
   }
   function remove(key: number) {
     const card = cards.find((item) => item.key === key);
+    if (card?.locked) return;
     if (!card || cards.length <= 1) { if (card) patch(key, { ...emptyCard(key) }); return; }
     if (!cardIsBlank(card) && !window.confirm("이 문제를 지울까요?")) return;
     setCards((all) => all.filter((item) => item.key !== key));
@@ -112,7 +137,7 @@ export default function QuizBulkDialog({ locked, setsFull, onSubmit, onClose }: 
     setTopError(null);
     setCards((all) => {
       const base = all.length === 1 && cardIsBlank(all[0]) ? [] : all;
-      return [...base, ...added].slice(0, QUIZ_BULK_MAX);
+      return [...base, ...added].slice(0, maxCards);
     });
     setPasteText(""); setPasteOpen(false);
   }
@@ -120,11 +145,12 @@ export default function QuizBulkDialog({ locked, setsFull, onSubmit, onClose }: 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy || sendingRef.current || locked) return;
-    setTopError(null);
+    setTopError(null); setTitleError(null);
+    if (board && board.title !== null && !setTitle.trim()) { setTitleError("퀴즈 이름을 쓰세요."); document.getElementById("qb-board-title")?.focus(); return; }
     const used = cards.filter((card) => !cardIsBlank(card));
     if (!used.length) { setTopError("문제를 1개 이상 쓰세요."); focusCard(cards[0].key, "title"); return; }
     const found: Record<number, CardError> = {};
-    for (const card of used) { const issue = cardIssue(card); if (issue) found[card.key] = issue; }
+    for (const card of used) { const issue = card.locked ? null : cardIssue(card); if (issue) found[card.key] = issue; }
     const firstBad = used.find((card) => found[card.key]);
     if (firstBad) { setErrors(found); focusCard(firstBad.key, found[firstBad.key].field); return; }
     setErrors({});
@@ -136,8 +162,9 @@ export default function QuizBulkDialog({ locked, setsFull, onSubmit, onClose }: 
     };
     sendingRef.current = true; setBusy(true);
     try {
-      const result = await onSubmit(payload);
+      const result = board ? await board.onSave(setTitle.trim(), used, launchRef.current) : onSubmit ? await onSubmit(payload) : { ok: true as const };
       if (result.ok) return;
+      setUnsure(Boolean(board && result.unsure));
       const match = result.field ? /^questions\.(\d+)(?:\.(\w+))?$/.exec(result.field) : null;
       const card = match ? used[Number(match[1])] : null;
       if (card) {
@@ -150,26 +177,42 @@ export default function QuizBulkDialog({ locked, setsFull, onSubmit, onClose }: 
   }
 
   return (
-    <ConsoleDialog title="퀴즈 만들기" titleId="quiz-bulk-title" wide stickyChrome onClose={onClose} busy={busy} canClose={canClose} initialFocusRef={firstFocusRef}
-      description="문제를 여러 개 쓰고 한 번에 저장합니다. 저장하면 「준비 중」 퀴즈로 생기고, 라이브 이벤트에서 시작합니다."
+    <ConsoleDialog title={board?.heading ?? "퀴즈 만들기"} titleId="quiz-bulk-title" wide stickyChrome onClose={onClose} busy={busy} canClose={canClose} initialFocusRef={firstFocusRef}
+      description={board ? undefined : "문제를 여러 개 쓰고 한 번에 저장합니다. 저장하면 「준비 중」 퀴즈로 생기고, 라이브 이벤트에서 시작합니다."}
       footer={<>
         <span className={styles.count} aria-live="polite">문제 {cards.filter((card) => !cardIsBlank(card)).length}개</span>
         <ProductButton type="button" variant="ghost" disabled={busy} onClick={() => { if (!busy && canClose()) onClose(); }}>취소</ProductButton>
-        <ProductButton type="submit" form="quiz-bulk-form" variant="primary" disabled={busy || locked}>
+        {board ? (
+          <>
+            {board.canLaunch && !unsure ? <ProductButton type="submit" form="quiz-bulk-form" variant="secondary" disabled={busy || locked} onClick={() => { launchRef.current = false; }}>저장만 하기</ProductButton> : null}
+            <ProductButton type="submit" form="quiz-bulk-form" variant="primary" disabled={busy || locked || Boolean(board.blocked)} onClick={() => { if (!unsure) launchRef.current = board.canLaunch; }} data-editor-save="">
+              {busy ? "저장 중…" : unsure ? "다시 확인" : board.canLaunch ? "저장하고 띄우기" : "저장"}
+            </ProductButton>
+          </>
+        ) : <ProductButton type="submit" form="quiz-bulk-form" variant="primary" disabled={busy || locked}>
           {busy ? "저장 중…" : `${cards.filter((card) => !cardIsBlank(card)).length || ""}문제 한 번에 만들기`.trim()}
-        </ProductButton>
+        </ProductButton>}
       </>}>
       <form id="quiz-bulk-form" className={styles.form} noValidate onSubmit={(event) => void submit(event)}>
+        {board?.blocked ? <p className={styles.error} role="note">{board.blocked}</p> : null}
+        {board && board.title !== null ? (
+          <div className={styles.field}>
+            <label htmlFor="qb-board-title">퀴즈 이름</label>
+            <input id="qb-board-title" maxLength={40} disabled={unsure} value={setTitle} placeholder="예) 점심 퀴즈" aria-invalid={titleError ? true : undefined} aria-describedby={titleError ? "qb-board-title-error" : undefined}
+              onChange={(event) => { setSetTitle(event.target.value); setTitleError(null); }} />
+            {titleError ? <p className={styles.error} id="qb-board-title-error" role="alert">{titleError}</p> : null}
+          </div>
+        ) : null}
         <div className={styles.tools}>
-          <ProductButton type="button" variant="secondary" disabled={busy || cards.length >= QUIZ_BULK_MAX} onClick={() => addCard()}>＋ 문제 추가</ProductButton>
-          <ProductButton type="button" variant="ghost" aria-expanded={pasteOpen} aria-controls="qb-paste" disabled={busy} onClick={() => setPasteOpen((open) => !open)}>문제 여러 줄 붙여넣기</ProductButton>
+          {board ? null : <ProductButton type="button" variant="secondary" disabled={busy || cards.length >= QUIZ_BULK_MAX} onClick={() => addCard()}>＋ 문제 추가</ProductButton>}
+          <ProductButton type="button" variant="ghost" aria-expanded={pasteOpen} aria-controls="qb-paste" disabled={frozen} onClick={() => setPasteOpen((open) => !open)}>문제 여러 줄 붙여넣기</ProductButton>
         </div>
         {pasteOpen ? (
           <div id="qb-paste" className={styles.paste}>
             <label htmlFor="qb-paste-text">한 줄에 한 문제 · 정답도 함께 쓰려면 「문제 | 정답1, 정답2」</label>
             <textarea id="qb-paste-text" data-resize-none="true" rows={5} value={pasteText} placeholder={"대한민국의 수도는? | 서울\n가장 큰 행성은? | 목성, 주피터"} onChange={(event) => setPasteText(event.target.value)} />
             <div className={styles.row}>
-              <ProductButton type="button" variant="primary" disabled={busy || !pasteText.trim()} onClick={applyPaste}>카드로 추가</ProductButton>
+              <ProductButton type="button" variant="primary" disabled={frozen || !pasteText.trim()} onClick={applyPaste}>카드로 추가</ProductButton>
               <ProductButton type="button" variant="ghost" onClick={() => { setPasteText(""); setPasteOpen(false); }}>닫기</ProductButton>
             </div>
           </div>
@@ -185,12 +228,15 @@ export default function QuizBulkDialog({ locked, setsFull, onSubmit, onClose }: 
                 <div className={styles.cardHead}>
                   <h3 className={styles.cardTitle}>{label}</h3>
                   <div className={styles.row}>
-                    <ProductButton type="button" variant="ghost" aria-label={`${label} 위로`} disabled={busy || index === 0} onClick={() => move(card.key, -1)}>↑</ProductButton>
-                    <ProductButton type="button" variant="ghost" aria-label={`${label} 아래로`} disabled={busy || index === cards.length - 1} onClick={() => move(card.key, 1)}>↓</ProductButton>
-                    <ProductButton type="button" variant="ghost" aria-label={`${label} 복제`} disabled={busy || cards.length >= QUIZ_BULK_MAX} onClick={() => addCard(card.key, card)}>복제</ProductButton>
-                    <ProductButton type="button" variant="ghost" aria-label={`${label} 삭제`} disabled={busy} onClick={() => remove(card.key)}>삭제</ProductButton>
+                    <ProductButton type="button" variant="ghost" aria-label={`${label} 위로`} disabled={frozen || index === 0} onClick={() => move(card.key, -1)}>↑ 위로</ProductButton>
+                    <ProductButton type="button" variant="ghost" aria-label={`${label} 아래로`} disabled={frozen || index === cards.length - 1} onClick={() => move(card.key, 1)}>↓ 아래로</ProductButton>
+                    <ProductButton type="button" variant="ghost" aria-label={`${label} 복제`} disabled={frozen || cards.length >= maxCards} onClick={() => addCard(card.key, card)}>복사</ProductButton>
+                    <ProductButton type="button" variant="ghost" aria-label={`${label} 삭제`} disabled={frozen || card.locked} onClick={() => remove(card.key)}>삭제</ProductButton>
                   </div>
                 </div>
+                {card.locked ? <p className={styles.hint}>받은 답이 있어 내용은 바꿀 수 없습니다. 순서만 바꿀 수 있습니다.</p> : null}
+                <fieldset className={styles.cardBody} disabled={card.locked || frozen}>
+                <legend className="sr-only">{label} 내용</legend>
                 <div className={styles.field}>
                   <label htmlFor={`${id}-title`}>문제</label>
                   <input id={`${id}-title`} ref={index === 0 ? firstFocusRef : undefined} data-qb="title" maxLength={100} value={card.title} placeholder="예) 대한민국의 수도는?"
@@ -241,14 +287,15 @@ export default function QuizBulkDialog({ locked, setsFull, onSubmit, onClose }: 
                     {card.options.length < CHOICE_MAX ? <div><ProductButton type="button" variant="ghost" onClick={() => patch(card.key, { options: [...card.options, ""] })}>보기 추가</ProductButton></div> : null}
                   </div>
                 )}
+                </fieldset>
                 {error ? <p className={styles.error} id={`${id}-error`} role="alert">{label}: {error.message}</p> : null}
               </li>
             );
           })}
         </ol>
-        <div><ProductButton type="button" variant="secondary" disabled={busy || cards.length >= QUIZ_BULK_MAX} onClick={() => addCard()}>＋ 문제 추가</ProductButton>
-          {cards.length >= QUIZ_BULK_MAX ? <span className={styles.hint}> 한 번에 {QUIZ_BULK_MAX}문제까지 만들 수 있습니다.</span> : null}</div>
-        <div className={styles.group}>
+        <div><ProductButton type="button" variant="secondary" disabled={frozen || cards.length >= maxCards} onClick={() => addCard()}>＋ 문제 추가</ProductButton>
+          {cards.length >= maxCards ? <span className={styles.hint}> 한 번에 {maxCards}문제까지 만들 수 있습니다.</span> : null}</div>
+        {board ? null : <div className={styles.group}>
           <label className={styles.kindOption}>
             <input type="checkbox" checked={group && !setsFull} disabled={setsFull || busy} onChange={(event) => setGroup(event.target.checked)} />
             <span>쓴 순서대로 하나의 묶음으로 저장 · 라이브 이벤트에서 이 순서로 진행합니다(문제가 2개 이상일 때)</span>
@@ -260,7 +307,7 @@ export default function QuizBulkDialog({ locked, setsFull, onSubmit, onClose }: 
               <input id="qb-set-title" maxLength={40} value={setTitle} onChange={(event) => setSetTitle(event.target.value)} />
             </div>
           ) : null}
-        </div>
+        </div>}
       </form>
     </ConsoleDialog>
   );

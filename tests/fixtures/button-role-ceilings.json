@@ -53,5 +53,9 @@
   "console/events/[id]/live/LivePanes.tsx": 5,
   "console/events/[id]/live/LiveWorkspace.tsx": 2,
   "console/events/[id]/messages/list/CampaignDetailDrawer.tsx": 4,
-  "console/events/[id]/messages/templates/TemplateLibraryList.tsx": 3
+  "console/events/[id]/messages/templates/TemplateLibraryList.tsx": 3,
+  "console/events/[id]/live-board/EventEditor.tsx": 5,
+  "console/events/[id]/live-board/LaunchDialog.tsx": 3,
+  "console/events/[id]/programs/QuizBulkDialog.tsx": 3,
+  "console/events/[id]/draws/DrawRunControls.tsx": 3
 }

@@ -16,7 +16,7 @@ import { parseBoardSource, stageItemsOf, type BoardSource } from "./live-board-m
 export type BoardData =
   | { kind: "loading" }
   | { kind: "failed"; message: string; reason?: ConsoleStateReason }
-  | { kind: "ready"; model: LiveModel; source: BoardSource };
+  | { kind: "ready"; model: LiveModel; source: BoardSource; /** 설정 팝업이 폼을 채우는 서버 값 그대로. */ workspace: Record<string, unknown> };
 
 const READ_TIMEOUT_MS = 8000;
 
@@ -53,7 +53,7 @@ export function useBoardData(eventId: string, failedMessage: string, pollMs: num
         const stageItems = workspace && typeof workspace === "object" ? stageItemsOf(drawEventsSnapshot(workspace as Record<string, unknown>).events) : [];
         const source = model ? parseBoardSource(data.state, eventId, { features: model.features, drawPrograms: model.drawPrograms, stageItems }) : null;
         if (!model || !source) { setState({ kind: "failed", message: "행사를 찾을 수 없습니다.", reason: "notFound" }); return; }
-        setState({ kind: "ready", model, source });
+        setState({ kind: "ready", model, source, workspace: workspace as Record<string, unknown> });
       } catch {
         if (cancelled) return;
         setState((current) => (current.kind === "ready" ? current : { kind: "failed", message: failedMessage }));

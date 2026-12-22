@@ -11,6 +11,7 @@ const { quizRanking } = require('../quiz-score');
 const COMMANDS = new Set([
   'module.save',
   'quiz.bulk.save',
+  'quiz.edit.save',
   'module.status',
   'module.reveal',
   'module.delete',
@@ -169,6 +170,9 @@ function saveModule(ctx, input) {
   featureEnabled(ctx, type);
   const id = ctx.clean(input.id || ctx.makeId('module'), 120);
   const old = list(ctx.workspace.modules).find((item) => item && item.id === id);
+  // 설정 팝업은 열 때 본 버전을 함께 보낸다: 그사이 지워졌거나 다른 운영자가 고쳤으면 덮어쓰지 않는다.
+  if (!old && input.expectedContentVersion !== undefined) throw ctx.fail(409, '이미 삭제된 이벤트입니다', 'id', 'MODULE_CONTENT_CHANGED');
+  if (old) guardContentVersion(ctx, old, input);
   if (old && list(ctx.workspace.responses).some((response) => response.moduleId === id)) {
     throw ctx.fail(409, '접수된 응답이 있어 프로그램 설정을 바꿀 수 없습니다. 다른 설정이 필요하면 새 프로그램을 만드세요');
   }
@@ -292,6 +296,66 @@ function saveQuizBulk(ctx, input) {
   } catch (error) {
     ctx.workspace.modules.length = beforeModules;
     ctx.workspace.quizSets = beforeSets;
+    throw error;
+  }
+}
+
+// 퀴즈 하나를 통째로 고친다(라이브 이벤트 현황의 「퀴즈 설정」 팝업, owner 2026-12-22): 이름·문제 내용·추가·삭제·순서가 한 명령이라
+// 중간에 끊겨 반만 저장되는 일이 없다. id가 없으면 묶음에 넣지 않은 문제까지 포함한 「전체 문제」를 고친다.
+// expected에는 팝업을 열 때 본 이름과 문제별 버전을 보낸다. 다르면 다른 운영자의 수정을 덮어쓰지 않고 409로 멈춘다.
+function saveQuizEdit(ctx, input) {
+  featureEnabled(ctx, 'quiz');
+  const set = input.id === undefined || input.id === null || input.id === '' ? null : findQuizSet(ctx, input.id);
+  const live = quizLive(ctx);
+  if (set) rejectRunningSet(ctx, set);
+  else if (live && live.active === true) throw ctx.fail(409, '퀴즈 진행 중에는 문제를 바꿀 수 없습니다', undefined, 'QUIZ_LIVE_ACTIVE');
+  const all = quizModules(ctx);
+  const current = set ? list(set.moduleIds).map((id) => all.find((item) => item.id === id)).filter(Boolean) : all;
+  const expected = input.expected && typeof input.expected === 'object' && Array.isArray(input.expected.modules) ? input.expected : null;
+  if (!expected) throw ctx.fail(400, '확인한 퀴즈를 다시 불러오세요', 'expected');
+  const stamp = (rows) => rows.map((row) => `${row && row.id}:${contentVersion(row)}`);
+  const seen = stamp(expected.modules);
+  const now = stamp(current);
+  if (!set) { seen.sort(); now.sort(); }
+  if (JSON.stringify(seen) !== JSON.stringify(now) || (set && expected.title !== set.title)) {
+    throw ctx.fail(409, '그사이 다른 곳에서 퀴즈가 바뀌었습니다. 창을 닫고 다시 열어 주세요', 'expected', 'QUIZ_CHANGED');
+  }
+  const rows = Array.isArray(input.questions) ? input.questions : [];
+  if (!rows.length) throw ctx.fail(400, '문제를 1개 이상 넣어 주세요', 'questions');
+  const max = Math.max(QUIZ_SET_ITEMS_MAX, current.length);
+  if (rows.length > max) throw ctx.fail(400, `문제는 ${max}개까지 넣을 수 있습니다`, 'questions');
+  const before = { modules: structuredClone(ctx.workspace.modules), quizSets: structuredClone(ctx.workspace.quizSets), display: ctx.workspace.display, screens: structuredClone(ctx.workspace.screens) };
+  try {
+    const ids = [];
+    rows.forEach((row, index) => {
+      if (!row || typeof row !== 'object' || Array.isArray(row)) throw ctx.fail(400, '문제 내용을 확인하세요', `questions.${index}`);
+      const { id, keep, type: ignoredType, expectedContentVersion: ignoredVersion, ...fields } = row;
+      if (id && !current.some((item) => item.id === id)) throw ctx.fail(400, '이 퀴즈에 없는 문제입니다', `questions.${index}`);
+      if (id && ids.includes(id)) throw ctx.fail(400, '같은 문제를 두 번 넣을 수 없습니다', `questions.${index}`);
+      if (id && keep === true) { ids.push(id); return; }
+      try {
+        ids.push(saveModule(ctx, { ...fields, ...(id ? { id } : {}), type: 'quiz' }).body.module.id);
+      } catch (error) {
+        if (error && error.status) {
+          error.message = `${index + 1}번 문제: ${error.message}`;
+          error.field = error.field ? `questions.${index}.${error.field}` : `questions.${index}`;
+        }
+        throw error;
+      }
+    });
+    const quizSet = set ? saveQuizSet(ctx, { id: set.id, title: input.title, moduleIds: ids }).body.quizSet : null;
+    // 뺀 문제는 다른 퀴즈가 쓰지 않을 때만 지운다. 답이 있거나 다른 퀴즈로 진행 중인 문제는 deleteModules가 막는다.
+    const dropped = current.map((item) => item.id).filter((id) => !ids.includes(id));
+    const erase = dropped.filter((id) => !quizSets(ctx).some((item) => list(item.moduleIds).includes(id)));
+    if (erase.length) {
+      lowerFromScreens(ctx, (display) => erase.includes(display.moduleId));
+      for (let at = 0; at < erase.length; at += 50) deleteModules(ctx, { ids: erase.slice(at, at + 50) });
+    }
+    if (!set) reorderModules(ctx, { ids });
+    const modules = ids.map((id) => quizModules(ctx).find((item) => item.id === id));
+    return { body: { modules, deleted: erase, ...(quizSet ? { quizSet } : {}) }, auditDetail: `${quizSet ? quizSet.title : '전체 문제'} · ${modules.length}문제` };
+  } catch (error) {
+    Object.assign(ctx.workspace, before);
     throw error;
   }
 }
@@ -1416,6 +1480,7 @@ async function apply(ctx) {
   switch (ctx.command) {
     case 'module.save': return saveModule(ctx, ctx.input);
     case 'quiz.bulk.save': return saveQuizBulk(ctx, ctx.input);
+    case 'quiz.edit.save': return saveQuizEdit(ctx, ctx.input);
     case 'module.status': return updateModuleStatus(ctx, ctx.input);
     case 'module.reveal': return revealQuiz(ctx, ctx.input);
     case 'module.delete': return deleteModules(ctx, ctx.input);

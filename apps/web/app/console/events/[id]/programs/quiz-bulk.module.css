@@ -9,6 +9,7 @@
 .card { display: grid; gap: var(--s3); padding: var(--s4); background: var(--paper); border: 1px solid var(--line-strong); border-radius: var(--r-card); min-width: 0; }
 .card[data-invalid] { border-color: var(--danger); }
 .card:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.cardBody { display: grid; gap: var(--s3); min-width: 0; margin: 0; padding: 0; border: 0; }
 .cardHead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2); }
 .cardTitle { margin: 0; font-size: var(--text-md); font-weight: var(--fw-strong); color: var(--ink); }
 .row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); min-width: 0; }

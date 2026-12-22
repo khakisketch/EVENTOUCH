@@ -304,7 +304,7 @@ test('unified-frame: draws stay clean on pristine views and explain run readines
   assert.match(draws, /prize\.label\.trim\(\) !== "" \|\| prize\.quantity/, 'default empty prize rows are not edits');
   assert.match(draws, /className=\{styles\.picker\}/, 'the stage picker exists');
   assert.ok(
-    draws.indexOf('className={styles.runRow}') < draws.indexOf('<ConsoleDialog title={editingProgramId'),
+    draws.indexOf('className={styles.runRow}') < draws.indexOf('{programDialog}'),
     'run affordances precede the create/edit dialog'
   );
   assert.match(draws, /titleId="draws-program-dialog-title"/, 'program settings open in a dialog');
