@@ -6,6 +6,7 @@
 import { useRef, useState } from "react";
 import ProductButton from "../../../../ui/ProductButton";
 import ConsoleDialog from "../../../console-ui/ConsoleDialog";
+import { useActionConfirm } from "../../../console-ui/useActionConfirm";
 import { useConsoleDraftGuard } from "../../../console-draft-guard";
 import { CHOICE_MAX, CHOICE_MIN, choiceIssue } from "../../../../../lib/quiz-choice";
 import styles from "./quiz-bulk.module.css";
@@ -124,12 +125,14 @@ export default function QuizBulkDialog({ locked, setsFull, onSubmit, onClose, bo
       return next;
     });
   }
+  const removeConfirm = useActionConfirm();
   function remove(key: number) {
     const card = cards.find((item) => item.key === key);
     if (card?.locked) return;
     if (!card || cards.length <= 1) { if (card) patch(key, { ...emptyCard(key) }); return; }
-    if (!cardIsBlank(card) && !window.confirm("이 문제를 지울까요?")) return;
-    setCards((all) => all.filter((item) => item.key !== key));
+    const drop = () => setCards((all) => all.filter((item) => item.key !== key));
+    if (cardIsBlank(card)) { drop(); return; }
+    removeConfirm.ask({ summary: "이 문제를 지울까요?", confirmLabel: "문제 삭제", danger: true, run: drop });
   }
   function applyPaste() {
     const added = cardsFromLines(pasteText, nextKey).slice(0, QUIZ_BULK_MAX);
@@ -177,6 +180,7 @@ export default function QuizBulkDialog({ locked, setsFull, onSubmit, onClose, bo
   }
 
   return (
+    <>
     <ConsoleDialog title={board?.heading ?? "퀴즈 만들기"} titleId="quiz-bulk-title" wide stickyChrome onClose={onClose} busy={busy} canClose={canClose} initialFocusRef={firstFocusRef}
       description={board ? undefined : "문제를 여러 개 쓰고 한 번에 저장합니다. 저장하면 「준비 중」 퀴즈로 생기고, 라이브 이벤트에서 시작합니다."}
       footer={<>
@@ -310,5 +314,7 @@ export default function QuizBulkDialog({ locked, setsFull, onSubmit, onClose, bo
         </div>}
       </form>
     </ConsoleDialog>
+    {removeConfirm.dialog}
+    </>
   );
 }

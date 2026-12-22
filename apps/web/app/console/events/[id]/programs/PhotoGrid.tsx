@@ -250,7 +250,7 @@ export default function PhotoList(props: {
       {zoom ? (
         <ConsoleDialog title={zoom.caption || "참가자 사진"} description={[clock(zoom.at), maskedName(zoom.name), photoStatusLabel(zoom.status)].filter(Boolean).join(" · ")} onClose={() => setZoom(null)} wide>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img className={gridStyles.zoomImage} src={photoUrl(zoom.fileId)} alt={zoom.caption || "참가자가 공유한 사진"} />
+          <img decoding="async" className={gridStyles.zoomImage} src={photoUrl(zoom.fileId)} alt={zoom.caption || "참가자가 공유한 사진"} />
         </ConsoleDialog>
       ) : null}
       {importOpen ? (
