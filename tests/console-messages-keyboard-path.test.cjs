@@ -33,11 +33,14 @@ test('compose orders the fields so the submit is reachable in one pass', () => {
   assert.equal((SOURCE.match(/skip-link/gu) ?? []).length, 1, 'exactly one skip-link: the review bypass');
   assert.match(SOURCE, /<a id="campaign-submit-bypass" className="skip-link" href="#campaign-submit" data-skip-to="campaign-submit"/u, 'the bypass targets the review button');
   assert.match(SOURCE, /document\.getElementById\("campaign-submit-warning"\)\)\?\.focus\(\)/u, 'a disabled review button falls back to the summary that states why');
-  assert.match(SOURCE, /composeStep/u, 'since 2026-12-21 (codex 03) the compose page shows one step at a time: 받는 사람, 내용 작성, 검토 및 발송');
+  assert.doesNotMatch(SOURCE, /composeStep|data-compose-step|campaign-step-(?:next|back)/u, '2026-12-22 owner: every section is on one page again, nothing is hidden behind a step');
   // The one screen renders recipients, content, delivery in order; the submit
   // ends it in the sticky bottom bar.
   const PAGE = SOURCE.slice(SOURCE.indexOf('function renderComposeSections'));
+  const method = PAGE.indexOf('id="campaign-method-title"');
   const people = PAGE.indexOf('id="campaign-recipients-title"');
+  assert.ok(method !== -1 && method < people, '2026-12-22 owner: 발송 방법 comes first');
+  assert.match(SOURCE, /value: "ALIMTALK", label: "카카오 알림톡"/u);
   const content = PAGE.indexOf('id="campaign-content-title"');
   const delivery = PAGE.indexOf('id="campaign-delivery"');
   const submit = PAGE.indexOf('id="campaign-submit"');

@@ -151,7 +151,7 @@ test('compose shows every section together: reads work while writes are locked',
   // A success clears the draft and the confirm slot for the next compose.
   assert.match(SOURCE, /setCampaignDraft\(EMPTY_CAMPAIGN\)/u);
   assert.match(SOURCE, /setAckedPending\(null\)/u);
-  assert.match(SOURCE, /composeStep/u, 'since 2026-12-21 (codex 03) the compose page shows one step at a time: 받는 사람, 내용 작성, 검토 및 발송');
+  assert.doesNotMatch(SOURCE, /composeStep|data-compose-step|campaign-step-(?:next|back)/u, '2026-12-22 owner: every section is on one page again, nothing is hidden behind a step');
 });
 
 test('the per-recipient preview substitutes only what is on screen and never carries a ticket token', () => {

@@ -30,9 +30,8 @@ test('review navigation shows the relevant input panel when prerequisites are mi
   assert.match(fn, /field: campaignDraft\.channel === "ALIMTALK" \? "templateId" : "body"/u);
   assert.match(fn, /messageContentIssue\(campaignDraft, boundTemplate\)/u);
   assert.doesNotMatch(fn, /postCommand|executeCampaignCreate|requestSubmit|\.submit\(/u);
-  // A field error flags the pending focus and (2026-12-21, one step at a time) shows the step that holds the field first.
+  // A field error flags the pending focus; every field is already on the page (2026-12-22).
   assert.doesNotMatch(SOURCE, /setOpenPanel/u);
-  assert.match(SOURCE, /setComposeStep\(COMPOSE_FIELD_STEP\[campaignFieldError\.field\] \?\? 2\)/u, 'the error shows the step of its field');
   assert.match(SOURCE, /campaignFieldError\.field === "title"\) setTitleOpen\(true\)/u);
   assert.match(SOURCE, /errorFocusPendingRef\.current = true/u, 'focus moves after the error renders');
   assert.match(SOURCE, /document\.getElementById\(ids\[campaignFieldError\.field\]/u);
@@ -86,8 +85,6 @@ test('the inline recipient list changes the selection only through its own contr
   assert.doesNotMatch(SOURCE, /title="직접 고르기"/u, 'no picker dialog remains');
   assert.match(SOURCE, /if \(event\.key === "Enter"\) event\.preventDefault\(\)/u, 'Enter in the search never submits the send review');
   assert.match(SOURCE, /onChange=\{\(\) => toggleRecipient\(person\.id\)\}/u);
-  // 2026-12-21: the steps only show or hide sections; they never change the selection.
-  assert.doesNotMatch(SOURCE.slice(SOURCE.indexOf('function goComposeStep'), SOURCE.indexOf('function composeCancelReview')), /setSelectedIds|toggleRecipient/u, 'step navigation alters no recipients');
 });
 
 test('a staged message cannot be confirmed after its recipients or draft change', () => {

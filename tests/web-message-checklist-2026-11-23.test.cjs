@@ -99,11 +99,11 @@ test('compose page: three sections in order, each holding its fields, then the r
     return SOURCE.slice(start, stop);
   };
   const page = cut('function renderComposeSections()', 'function renderComposeRecipientFields()');
-  const order = ['id="campaign-recipients-title"', 'id="campaign-content-title"', 'id="campaign-delivery-title"', 'id="campaign-submit"'].map((id) => page.indexOf(id));
-  assert.ok(order.every((at, i) => at !== -1 && (i === 0 || order[i - 1] < at)), 'sections follow recipients, content, delivery, then submit');
-  const who = page + cut('function renderComposeRecipientFields()', 'function renderComposeContentFields()');
+  const order = ['id="campaign-method-title"', 'id="campaign-recipients-title"', 'id="campaign-content-title"', 'id="campaign-delivery-title"', 'id="campaign-submit"'].map((id) => page.indexOf(id));
+  assert.ok(order.every((at, i) => at !== -1 && (i === 0 || order[i - 1] < at)), 'sections follow method, recipients, content, delivery, then submit');
+  const who = page + cut('function renderComposeRecipientFields()', 'function renderComposeMethodFields()');
   for (const id of ['recipient-preset-', 'recipient-summary', 'recipient-status-filter', 'recipient-group-filter', 'recipient-search', 'recipient-selected-only', 'recipient-clear-all']) assert.ok(who.includes(id), `recipient section holds ${id}`);
-  const content = cut('function renderComposeContentFields()', 'function renderComposeScheduleFields()');
+  const content = cut('function renderComposeMethodFields()', 'function renderComposeScheduleFields()');
   for (const id of ['campaign-channel', 'campaign-sms-fallback', 'campaign-image', 'campaign-content', 'campaign-body', 'campaign-template-cards']) assert.ok(content.includes(id), `content section holds ${id}`);
   const when = cut('function renderComposeScheduleFields()', 'function renderPreview(');
   for (const id of ['campaign-schedule-choice', 'campaign-event-offset', 'campaign-event-time', 'campaign-scheduled', 'campaign-schedule-mode', 'campaign-title']) assert.ok(when.includes(id) || content.includes(id), `delivery section holds ${id}`);

@@ -42,7 +42,7 @@ import { abandonOperatorAttempt, acknowledgeOperatorReceipt, confirmsCharsetRevi
 import { forgetOperatorReceipt, manageOperatorReceipt } from "../../../../../lib/operator-receipts";
 import { useEventReceipts } from "../../../../../lib/use-event-receipts";
 import uiStyles from "../../../console-ui/console-ui.module.css";
-import { ArrowRightIcon, BackIcon, BangIcon, CheckIcon, ClockIcon, HistoryIcon, UploadIcon, XIcon } from "../../../console-ui/ConsoleIcons";
+import { ArrowRightIcon, BangIcon, CheckIcon, ClockIcon, HistoryIcon, UploadIcon, XIcon } from "../../../console-ui/ConsoleIcons";
 import AutoNotifyPanel from "./AutoNotifyPanel";
 import CampaignDetailDrawer from "./list/CampaignDetailDrawer";
 import OptionCards, { type OptionCard } from "./OptionCards";
@@ -144,11 +144,6 @@ import {
 } from "./shared/message-commands";
 
 // 오류가 난 칸이 있는 단계: 그 단계를 먼저 보여 준 뒤 칸으로 초점을 옮긴다.
-const COMPOSE_FIELD_STEP: Record<string, 1 | 2 | 3> = {
-  ids: 1, expectedRecipientVersions: 1,
-  title: 2, body: 2, channel: 2, smsFallback: 2, templateId: 2, imageFileId: 2, campaignVariables: 2,
-  scheduled: 3, scheduleMode: 3, scheduleAnchor: 3,
-};
 // 캠페인마다 운영자가 채우는 템플릿 칸(알림톡 승인 문구의 「프로그램 이름·시간·장소」). 서버 CAMPAIGN_VARIABLES와 같은 이름.
 const CAMPAIGN_VARIABLE_FIELDS = [
   { name: "프로그램이름", label: "프로그램 이름", placeholder: "예: 디자이너 토크" },
@@ -223,7 +218,6 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
   const [templateDraft, setTemplateDraft] = useState<TemplateDraft>(EMPTY_TEMPLATE);
   const [campaignDraft, setCampaignDraft] = useState<CampaignDraft>(EMPTY_CAMPAIGN);
   // 작성 화면은 한 번에 한 단계만 보인다(2026-12-21, codex 시안 03): 1 받는 사람 → 2 내용 작성 → 3 검토 및 발송.
-  const [composeStep, setComposeStep] = useState<1 | 2 | 3>(1);
   // Editor-style undo for the message body. Typing that runs straight on (one or two characters
   // within ~1s) is one step; a template, a placeholder or a paste starts a new step. Undo and redo
   // move through those steps and never touch the recipients, schedule or photo.
@@ -390,10 +384,9 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
   useEffect(() => {
     if (!campaignFieldError) return;
     if (campaignFieldError.field === "title") setTitleOpen(true);
-    if (mode === "compose") setComposeStep(COMPOSE_FIELD_STEP[campaignFieldError.field] ?? 2);
     if (recipientReviewRequired) return;
     errorFocusPendingRef.current = true;
-  }, [campaignFieldError, recipientReviewRequired, mode]);
+  }, [campaignFieldError, recipientReviewRequired]);
   useEffect(() => {
     if (!campaignFieldError || !errorFocusPendingRef.current) return;
     const focusOrigin = document.activeElement;
@@ -401,8 +394,7 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
       const active = document.activeElement;
       if (active && active !== document.body && active !== focusOrigin && active.isConnected) return;
       const ids: Record<string, string> = { ids: "recipient-status-filter", title: "campaign-title", body: "campaign-body", channel: "campaign-channel", smsFallback: "campaign-sms-fallback", templateId: campaignDraft.channel === "ALIMTALK" ? "campaign-template-cards" : "campaign-template", imageFileId: "campaign-image", scheduled: "campaign-scheduled", campaignVariables: "campaign-var-프로그램이름" };
-      const element = document.getElementById(ids[campaignFieldError.field] || "campaign-body") ?? (campaignFieldError.field === "templateId" ? document.getElementById("campaign-template") : null);
-      // The field's step may not be on screen yet; the next run (after the step change) lands on it.
+      const element = document.getElementById(ids[campaignFieldError.field] || "campaign-body") ?? (campaignFieldError.field === "templateId" ? document.getElementById("campaign-template") ?? document.getElementById("campaign-template-empty") : null);
       if (!element) return;
       errorFocusPendingRef.current = false;
       revealDetailsFor(element);
@@ -925,7 +917,7 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
     }, 0);
   }, [mode, state, eventId]);
 
-  // 작성 화면이 열리면 첫 단계(수신자 선택)의 제목으로 포커스를 옮기고(V3.3), 취소·뒤로가기로 목록이
+  // 작성 화면이 열리면 첫 칸(발송 방법)의 제목으로 포커스를 옮기고(V3.3), 취소·뒤로가기로 목록이
   // 다시 그려지면 「메시지 작성」 진입 링크로 돌려준다. 작성 화면은 별도 경로라 두 화면은 서로 다른
   // 마운트다 — 닫힌 행사는 모듈 변수에 남겨 목록이 한 번만 읽는다. 발송 성공(?created=)은 목록이
   // 새 기록 행으로 포커스를 보내므로 여기서 가로채지 않는다. 항목을 불러오는 진입(?copy/?edit/?template)은
@@ -933,7 +925,7 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
   const composeFocusedRef = useRef<string | null>(null);
   useEffect(() => {
     if (mode !== "compose" || state.kind !== "ready" || composeFocusedRef.current === eventId) return;
-    const title = document.getElementById("campaign-recipients-title");
+    const title = document.getElementById("campaign-method-title");
     if (!title) return;
     composeFocusedRef.current = eventId;
     title.focus({ preventScroll: true });
@@ -2746,10 +2738,12 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
     "not-entered": { hint: everyoneAlreadyIn ? "아직 입장 안 한 분 · 지금은 전원과 같음" : "아직 입장 안 한 분", note: "입장 기록이 확인된 사람만 셉니다. 입장 여부를 알 수 없는 사람은 포함하지 않습니다." },
     pending: { hint: "승인 전 안내", note: "" },
   };
+  // Approved = an alimtalk template that carries the provider's approval id and is not archived.
+  const approvedAlimtalkTemplates = state.templates.filter(template => template.channel === "ALIMTALK" && Boolean(template.solapiTemplateId) && !template.archived);
   const channelCards: OptionCard[] = [
     { value: "SMS", label: "문자", hint: "한글 45자 넘으면 장문", icon: <MessageIcon /> },
     { value: "MMS", label: "사진 문자", hint: "사진 1장 · 자동 축소", icon: <PhotoGlyph /> },
-    { value: "ALIMTALK", label: "알림톡", hint: "승인된 문구만 · 안 가면 문자 대체", icon: <KakaoGlyph />, tone: "kakao" },
+    { value: "ALIMTALK", label: "카카오 알림톡", hint: "승인된 문구만 · 안 가면 문자 대체", icon: <KakaoGlyph />, tone: "kakao" },
   ];
   const eventResult = state.eventDate ? eventRelativeSchedule(state.eventDate, eventOffset) : "";
   const scheduleCards: OptionCard[] = [
@@ -2758,8 +2752,6 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
     { value: "DATE", label: "날짜·시각 지정", hint: "직접 지정", icon: <CalendarIcon /> },
   ];
   const serverCanAuto = scheduleModeDefault(state.messageSchedule, state.integrations.connected) === "AUTO";
-  // Approved = an alimtalk template that carries the provider's approval id and is not archived.
-  const approvedAlimtalkTemplates = state.templates.filter(template => template.channel === "ALIMTALK" && Boolean(template.solapiTemplateId) && !template.archived);
   const alimtalkNeedsTemplate = campaignDraft.channel === "ALIMTALK" && !approvedAlimtalkTemplates.some(template => template.id === selectedTemplateId);
   const recipientReviewNode = recipientReviewRequired ? (
     <div className={uiStyles.formStack}>
@@ -2829,8 +2821,6 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
   function composeRequestReview(event?: React.FormEvent<HTMLFormElement>) {
     if (mode !== "compose") return;
     event?.preventDefault();
-    // Enter in an earlier step moves on instead of sending the review request.
-    if (composeStep < 3) { goComposeStep((composeStep + 1) as 2 | 3); return; }
     if (inFlightRef.current || uploadingImage || uncertainMmsUpload) return;
     // Failure focus: the shared error-focus effect already lands on the real
     // fields; the fallbacks below mirror it for block states that stage no
@@ -2845,10 +2835,6 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
     }
     if (recipientReviewRequired) window.setTimeout(() => document.getElementById("recipient-review-refresh")?.focus(), 0);
     if (!selectedIds.length) window.setTimeout(() => document.getElementById("campaign-recipients-title")?.focus({ preventScroll: true }), 0);
-  }
-  function goComposeStep(next: 1 | 2 | 3) {
-    setComposeStep(next);
-    window.setTimeout(() => document.getElementById(next === 1 ? "campaign-recipients-title" : next === 2 ? "campaign-content-title" : "campaign-delivery-title")?.focus({ preventScroll: false }), 0);
   }
   function composeCancelReview() {
     if (busyAction !== null || compositionPending) return;
@@ -2909,29 +2895,16 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
       {reloadSummary ? (
         <ConsoleNotice tone="info" role="status" id="campaign-reload-summary">{reloadSummary}</ConsoleNotice>
       ) : null}
-      {/* 2026-12-21 owner: 문자·알림톡 화면을 codex 시안대로 — 작성 순서 표시(보기만 하는 표시, 단계 전환 없음). */}
-      <ol className={styles.orderList} data-order-list aria-label="작성 순서">
-        {([
-          [1, "받는 사람"],
-          [2, "내용 작성"],
-          [3, "검토 및 발송"],
-        ] as const).map(([no, label]) => {
-          const done = composeStep > no;
-          const current = composeStep === no;
-          const text = <><span className={styles.orderNo} aria-hidden="true">{done ? "\u2713" : no}</span>{label}{done && no === 1 ? ` ${selectedIds.length}명` : ""}</>;
-          return (
-            <li key={label} data-step-state={done ? "done" : current ? "current" : "todo"} aria-current={current ? "step" : undefined}>
-              {done ? <button type="button" className={styles.orderStep} onClick={() => goComposeStep(no)}>{text}</button> : text}
-              {no < 3 ? <span className={styles.orderArrow} aria-hidden="true">›</span> : null}
-            </li>
-          );
-        })}
-      </ol>
       <ValidatedForm className={uiStyles.formStack} onSubmit={composeRequestReview}>
         <fieldset className={styles.composeLock} disabled={messagesLocked || compositionPending}>
           <legend className="sr-only">발송 내용과 수신자</legend>
         <div className={styles.composeSections}>
-          <section className={styles.composeSectionBlock} data-compose-step="1" hidden={composeStep !== 1} aria-labelledby="campaign-recipients-title">
+          {/* 2026-12-22 owner: 단계로 나누지 않고 한 화면에 모두 보인다. 발송 방법(문자·사진 문자·카카오 알림톡)이 맨 위다. */}
+          <section className={styles.composeSectionBlock} aria-labelledby="campaign-method-title">
+            <h2 className={styles.composeSectionTitle} id="campaign-method-title" tabIndex={-1}>어떻게 보낼까요?</h2>
+            {renderComposeMethodFields()}
+          </section>
+          <section className={styles.composeSectionBlock} aria-labelledby="campaign-recipients-title">
             <h2 className={styles.composeSectionTitle} id="campaign-recipients-title" tabIndex={-1}>{selectedNames ? `${selectedNames}에게 보냅니다` : "누구에게 보낼까요?"}</h2>
             {recipientReviewNode}
             <div className={styles.purposeLoader}>
@@ -2976,7 +2949,7 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
             </fieldset>
             </details>
           </section>
-          <section className={styles.composeSectionBlock} data-compose-step="2" hidden={composeStep !== 2} aria-labelledby="campaign-content-title">
+          <section className={styles.composeSectionBlock} aria-labelledby="campaign-content-title">
             <h2 className={styles.composeSectionTitle} id="campaign-content-title" tabIndex={-1}>내용을 작성하세요</h2>
             <div className={styles.composeContentLayout}>
               <div className={styles.composeContentMain}>
@@ -2985,8 +2958,8 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
               {renderPreview(campaignDraft, selectedTemplateId, selectedPeople)}
             </div>
           </section>
-          <section className={styles.composeSectionBlock} id="campaign-delivery" data-compose-step="3" hidden={composeStep !== 3} aria-labelledby="campaign-delivery-title">
-            <h2 className={styles.composeSectionTitle} id="campaign-delivery-title" tabIndex={-1}>검토 및 발송 — 언제 보낼까요?</h2>
+          <section className={styles.composeSectionBlock} id="campaign-delivery" aria-labelledby="campaign-delivery-title">
+            <h2 className={styles.composeSectionTitle} id="campaign-delivery-title" tabIndex={-1}>언제 보낼까요?</h2>
             {renderComposeScheduleFields()}
           </section>
         </div>
@@ -3004,7 +2977,7 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
             ) : null}
             {immediateRealBlocked && !messagesLocked ? <p className={styles.stepReason} id="campaign-submit-reason">{IMMEDIATE_SEND_NEEDS_CONNECTION}</p> : null}
             <h3 className="sr-only" id="campaign-review-heading" tabIndex={-1}>발송 전 검토</h3>
-            <p className={styles.reviewSummary} id="campaign-submit-warning" tabIndex={-1} hidden={composeStep !== 3}>
+            <p className={styles.reviewSummary} id="campaign-submit-warning" tabIndex={-1}>
               선택 {selectedCount}명 · {channelLabel(campaignDraft.channel)} · {submitModeLabel}{simulateDraft ? "" : " · 발송은 되돌릴 수 없습니다."}
               {campaignDraft.channel === "MMS" && !simulateDraft ? " 별도 요금이 발생합니다." : ""}
               {selectedCount === 0 ? " 수신자를 먼저 고르세요." : ""}
@@ -3012,15 +2985,7 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
             </p>
           </div>
           <div className={styles.stepActions}>
-            {composeStep === 1 ? <ProductLink id="campaign-compose-cancel" variant="ghost" href={composeReturnHref}>취소</ProductLink>
-              : <ProductButton id="campaign-step-back" type="button" variant="ghost" icon={<BackIcon />} onClick={() => goComposeStep((composeStep - 1) as 1 | 2)}>{composeStep === 2 ? "수신자 수정" : "내용 수정"}</ProductButton>}
-            {composeStep === 1 ? (
-              <ProductButton id="campaign-step-next" type="button" variant="primary" endContent={<ArrowRightIcon />} disabled={selectedCount === 0 || messagesLocked}
-                title={selectedCount === 0 ? "수신자를 먼저 고르세요." : undefined} onClick={() => goComposeStep(2)}>내용 작성</ProductButton>
-            ) : composeStep === 2 ? (
-              <ProductButton id="campaign-step-next" type="button" variant="primary" endContent={<ArrowRightIcon />} disabled={messagesLocked || uploadingImage}
-                onClick={() => goComposeStep(3)}>검토로 이동</ProductButton>
-            ) : (
+            <ProductLink id="campaign-compose-cancel" variant="ghost" href={composeReturnHref}>취소</ProductLink>
             <ProductButton
               id="campaign-submit"
               variant="primary"
@@ -3031,7 +2996,6 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
             >
               {busyAction === "campaign" ? "요청 중…" : scheduledDraft ? "예약 전 확인" : "발송 전 확인"}
             </ProductButton>
-            )}
           </div>
         </div>
         </fieldset>
@@ -3249,79 +3213,83 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
       </>
     );
   }
+  function renderComposeMethodFields() {
+    return (
+      <fieldset id="campaign-how-panel" className={styles.stepSection} disabled={messagesLocked || compositionPending}>
+        <legend className="sr-only">발송 방법</legend>
+        <OptionCards
+          id="campaign-channel"
+          legend="보내는 방법"
+          value={campaignDraft.channel === "ALIMTALK" ? "ALIMTALK" : campaignDraft.channel === "MMS" ? "MMS" : "SMS"}
+          options={channelCards}
+          columns={3}
+          segmented
+          invalid={campaignFieldError?.field === "channel"}
+          describedBy={campaignFieldError?.field === "channel" ? "campaign-channel-error" : undefined}
+          onChange={(value) => chooseChannel(value === "ALIMTALK" ? "ALIMTALK" : value === "MMS" ? "MMS" : "SMS")}
+        />
+        {campaignFieldError?.field === "channel" ? <p className={styles.fieldError} id="campaign-channel-error" role="alert">{campaignFieldError.message}</p> : null}
+        {campaignDraft.channel === "ALIMTALK" ? (
+          <div className={styles.channelExtra}>
+            {approvedAlimtalkTemplates.length === 0 ? <p className={styles.help} id="campaign-template-empty" role="note" tabIndex={-1}>승인된 알림톡 템플릿이 없습니다. <ProductButton type="button" className={styles.textButton} variant="ghost" disabled={busyAction !== null || uploadingImage} onClick={openTemplateManager}>템플릿 관리에서 등록하세요</ProductButton></p> : null}
+            <ConsoleChoiceGroup id="campaign-sms-fallback" label="알림톡 미전달 시" value={campaignDraft.smsFallback ? "on" : "off"} disabled={messagesLocked}
+              options={[
+                { value: "on", label: "문자로 대체", description: ALIMTALK_FALLBACK_NOTICE },
+                { value: "off", label: "대체하지 않음", description: ALIMTALK_NO_FALLBACK_NOTICE },
+              ]}
+              invalid={campaignFieldError?.field === "smsFallback"}
+              describedBy={campaignFieldError?.field === "smsFallback" ? "campaign-sms-fallback-error" : undefined}
+              onChange={(value) => { setCampaignDraft({ ...campaignDraft, smsFallback: value === "on" }); setCampaignFieldError(current => current?.field === "smsFallback" ? null : current); }} />
+            {campaignFieldError?.field === "smsFallback" ? <p id="campaign-sms-fallback-error" className={styles.fieldError} role="alert">{campaignFieldError.message}</p> : null}
+          </div>
+        ) : null}
+        {campaignDraft.channel === "MMS" ? (
+          <div className={styles.photo} data-message-attachment>
+            <input
+              id="campaign-image"
+              className={styles.photoInput}
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              disabled={uploadingImage || messagesLocked}
+              title={messagesLocked ? messagesLockReason : undefined}
+              aria-invalid={campaignFieldError?.field === "imageFileId"}
+              aria-describedby={campaignFieldError?.field === "imageFileId" ? "campaign-image-error" : "campaign-image-help"}
+              onChange={(event) => { attachPhoto(event.target.files?.[0]); event.target.value = ""; }}
+            />
+            {campaignDraft.imageFileId ? (
+              <div className={styles.photoRow}>
+                <img className={styles.photoThumb} src={imagePreviewUrl ?? `/api/events/${encodeURIComponent(eventId)}/files/${encodeURIComponent(campaignDraft.imageFileId)}`} alt="첨부한 사진 미리보기" />
+                <span className={styles.photoMeta}><strong>{campaignDraft.imageName || "사진 1장"}</strong><small>사진 1장 · 사진 문자로 발송</small></span>
+                <label className={styles.photoAction} htmlFor="campaign-image">바꾸기</label>
+                <ProductButton type="button" variant="ghost" disabled={uploadingImage || messagesLocked || uncertainMmsUpload} onClick={removePhoto}>삭제</ProductButton>
+              </div>
+            ) : (
+              <label
+                className={styles.drop}
+                htmlFor="campaign-image"
+                data-over={photoDrag ? "true" : undefined}
+                data-busy={uploadingImage ? "true" : undefined}
+                onDragOver={(event) => { event.preventDefault(); setPhotoDrag(true); }}
+                onDragLeave={() => setPhotoDrag(false)}
+                onDrop={(event) => { event.preventDefault(); setPhotoDrag(false); attachPhoto(event.dataTransfer.files?.[0]); }}
+              >
+                <UploadIcon />
+                <strong>{uploadingImage ? "사진을 준비해 올리는 중입니다" : "사진을 끌어다 놓거나 눌러서 선택"}</strong>
+                <small>사진 1장 · JPG·PNG·WebP · 큰 사진은 자동으로 줄입니다</small>
+              </label>
+            )}
+            <p className={styles.help} id="campaign-image-help" role="status">{uploadingImage ? "사진을 준비해 올리는 중입니다." : campaignDraft.imageFileId ? `첨부됨: ${campaignDraft.imageName || "사진 1장"} · 사진 문자로 보냅니다. 별도 요금이 발생합니다.` : "사진 문자는 별도 요금이 발생합니다."}</p>
+            {campaignFieldError?.field === "imageFileId" ? <p className={styles.fieldError} id="campaign-image-error" role="alert">{campaignFieldError.message}</p> : null}
+          </div>
+        ) : null}
+      </fieldset>
+    );
+  }
   function renderComposeContentFields() {
     return (
       <>
-        {/* 저장한 템플릿은 2단계 맨 위에 둔다: 문자·사진 문자는 여기서 고르면 내용이 채워진다(알림톡은 아래 승인 템플릿 카드). */}
+        {/* 저장한 템플릿은 내용 맨 위에 둔다: 문자·사진 문자는 여기서 고르면 내용이 채워진다(알림톡은 아래 승인 템플릿 카드). */}
         {campaignDraft.channel !== "ALIMTALK" ? <div className={styles.savedTemplates} id="campaign-saved-templates">{templatePickerNode}</div> : null}
-        <fieldset id="campaign-how-panel" className={styles.stepSection} disabled={messagesLocked || compositionPending}>
-          <legend className={styles.sectionTitle}>발송 방법</legend>
-          <OptionCards
-            id="campaign-channel"
-            legend="보내는 방법"
-            value={campaignDraft.channel === "ALIMTALK" ? "ALIMTALK" : campaignDraft.channel === "MMS" ? "MMS" : "SMS"}
-            options={channelCards}
-            columns={3}
-            segmented
-            invalid={campaignFieldError?.field === "channel"}
-            describedBy={campaignFieldError?.field === "channel" ? "campaign-channel-error" : undefined}
-            onChange={(value) => chooseChannel(value === "ALIMTALK" ? "ALIMTALK" : value === "MMS" ? "MMS" : "SMS")}
-          />
-          {campaignFieldError?.field === "channel" ? <p className={styles.fieldError} id="campaign-channel-error" role="alert">{campaignFieldError.message}</p> : null}
-          {campaignDraft.channel === "ALIMTALK" ? (
-            <div className={styles.channelExtra}>
-              <ConsoleChoiceGroup id="campaign-sms-fallback" label="알림톡 미전달 시" value={campaignDraft.smsFallback ? "on" : "off"} disabled={messagesLocked}
-                options={[
-                  { value: "on", label: "문자로 대체", description: ALIMTALK_FALLBACK_NOTICE },
-                  { value: "off", label: "대체하지 않음", description: ALIMTALK_NO_FALLBACK_NOTICE },
-                ]}
-                invalid={campaignFieldError?.field === "smsFallback"}
-                describedBy={campaignFieldError?.field === "smsFallback" ? "campaign-sms-fallback-error" : undefined}
-                onChange={(value) => { setCampaignDraft({ ...campaignDraft, smsFallback: value === "on" }); setCampaignFieldError(current => current?.field === "smsFallback" ? null : current); }} />
-              {campaignFieldError?.field === "smsFallback" ? <p id="campaign-sms-fallback-error" className={styles.fieldError} role="alert">{campaignFieldError.message}</p> : null}
-            </div>
-          ) : null}
-          {campaignDraft.channel === "MMS" ? (
-            <div className={styles.photo} data-message-attachment>
-              <input
-                id="campaign-image"
-                className={styles.photoInput}
-                type="file"
-                accept="image/jpeg,image/png,image/webp"
-                disabled={uploadingImage || messagesLocked}
-                title={messagesLocked ? messagesLockReason : undefined}
-                aria-invalid={campaignFieldError?.field === "imageFileId"}
-                aria-describedby={campaignFieldError?.field === "imageFileId" ? "campaign-image-error" : "campaign-image-help"}
-                onChange={(event) => { attachPhoto(event.target.files?.[0]); event.target.value = ""; }}
-              />
-              {campaignDraft.imageFileId ? (
-                <div className={styles.photoRow}>
-                  <img className={styles.photoThumb} src={imagePreviewUrl ?? `/api/events/${encodeURIComponent(eventId)}/files/${encodeURIComponent(campaignDraft.imageFileId)}`} alt="첨부한 사진 미리보기" />
-                  <span className={styles.photoMeta}><strong>{campaignDraft.imageName || "사진 1장"}</strong><small>사진 1장 · 사진 문자로 발송</small></span>
-                  <label className={styles.photoAction} htmlFor="campaign-image">바꾸기</label>
-                  <ProductButton type="button" variant="ghost" disabled={uploadingImage || messagesLocked || uncertainMmsUpload} onClick={removePhoto}>삭제</ProductButton>
-                </div>
-              ) : (
-                <label
-                  className={styles.drop}
-                  htmlFor="campaign-image"
-                  data-over={photoDrag ? "true" : undefined}
-                  data-busy={uploadingImage ? "true" : undefined}
-                  onDragOver={(event) => { event.preventDefault(); setPhotoDrag(true); }}
-                  onDragLeave={() => setPhotoDrag(false)}
-                  onDrop={(event) => { event.preventDefault(); setPhotoDrag(false); attachPhoto(event.dataTransfer.files?.[0]); }}
-                >
-                  <UploadIcon />
-                  <strong>{uploadingImage ? "사진을 준비해 올리는 중입니다" : "사진을 끌어다 놓거나 눌러서 선택"}</strong>
-                  <small>사진 1장 · JPG·PNG·WebP · 큰 사진은 자동으로 줄입니다</small>
-                </label>
-              )}
-              <p className={styles.help} id="campaign-image-help" role="status">{uploadingImage ? "사진을 준비해 올리는 중입니다." : campaignDraft.imageFileId ? `첨부됨: ${campaignDraft.imageName || "사진 1장"} · 사진 문자로 보냅니다. 별도 요금이 발생합니다.` : "사진 문자는 별도 요금이 발생합니다."}</p>
-              {campaignFieldError?.field === "imageFileId" ? <p className={styles.fieldError} id="campaign-image-error" role="alert">{campaignFieldError.message}</p> : null}
-            </div>
-          ) : null}
-        </fieldset>
-
         <div className={styles.stepSection}>
           <h3 className={styles.sectionTitle} id="campaign-content" tabIndex={-1}>무엇을 보낼까요</h3>
           {loadedPurpose?.key === "reminder" && autoReminderOn ? (
@@ -3340,9 +3308,7 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
                   options={approvedAlimtalkTemplates.map((template): OptionCard => ({ value: template.id, label: template.name, hint: template.description || undefined, icon: <KakaoGlyph />, tone: "kakao" }))}
                   onChange={(value) => { const template = approvedAlimtalkTemplates.find(item => item.id === value); if (template) pickAlimtalkTemplate(template); }}
                 />
-              ) : (
-                <p className={styles.help} id="campaign-template-empty" role="note">승인된 알림톡 템플릿이 없습니다. <ProductButton type="button" className={styles.textButton} variant="ghost" disabled={busyAction !== null || uploadingImage} onClick={openTemplateManager}>템플릿 관리에서 등록하세요</ProductButton></p>
-              )}
+              ) : null}
               {campaignFieldError?.field === "templateId" ? <p className={styles.fieldError} id="campaign-template-error" role="alert">{campaignFieldError.message}</p> : null}
               <div className={styles.templateHelp}>
                 <p className={styles.help}>승인된 문구는 바꿀 수 없고, 받는 사람마다 이름 등만 바뀝니다.</p>

@@ -97,7 +97,7 @@ test('알림톡 chooses an approved template in the top zone and shows its note,
   assert.match(SOURCE, /승인된 알림톡 템플릿이 없습니다\./u);
   assert.match(SOURCE, /const ALIMTALK_CARD_LIMIT = 6;/u);
   assert.match(what, /approvedAlimtalkTemplates\.length > ALIMTALK_CARD_LIMIT \? templatePickerNode/u, 'a long, data-driven list stays the native select');
-  assert.match(SOURCE, /field === "templateId" \? document\.getElementById\("campaign-template"\) : null/u, 'an error still lands on the select when it replaces the cards');
+  assert.match(SOURCE, /field === "templateId" \? document\.getElementById\("campaign-template"\) \?\? document\.getElementById\("campaign-template-empty"\) : null/u, 'an error lands on the select when it replaces the cards, or on the note when no template is approved');
   // The use-confirm dialog is shared by both channels, so a typed text is never replaced silently.
   // Rendered once at the composer level (compose screen + 템플릿 tab share it).
   assert.equal((SOURCE.match(/\{templateUseDialogNode\}/gu) ?? []).length, 1, 'one shared template-use dialog');
