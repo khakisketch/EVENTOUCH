@@ -1,26 +1,37 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { text } from "../../../../lib/json-guards";
-import { groupProgramsByPlace, UNASSIGNED_PLACE_LABEL } from "../../../../lib/program-by-place";
+import { featureUnavailableMenus, runningEvents } from "../../../../lib/attendee-home-extras";
+import { normalizeHomeMenus, type HomeProgram } from "../../../../lib/attendee-home-menus";
+import { sessionDayLabel } from "../../../../lib/attendee-now";
+import { timetableDays, timetableTime } from "../../../../lib/program-timetable";
 import ProductLink from "../../../ui/ProductLink";
+import AttendeeListRow, { AttendeeList } from "../ui/AttendeeListRow";
 import AttendeeSurface from "../ui/AttendeeSurface";
+import GuideAutoRefresh from "../GuideAutoRefresh";
 import EventBanner from "../EventBanner";
 import { readAttendeeTheme } from "../event-theme";
 import styles from "./program.module.css";
 
-// The attendee 프로그램 screen: the event's timetable picture (tap for full size)
-// and the published programs grouped by place. Public projection only: the
-// server already drops unpublished programs and an unpublished timetable.
+// The attendee 프로그램 screen (2026-12-23, owner): 「지금 하는 이벤트」 — what is open now, each row to its existing screen —
+// and 「행사 시간표」 — the timetable picture (tap for full size) and the published programs in time order. Public projection
+// only: the server already drops unpublished programs, modules and an unpublished timetable.
 export const metadata: Metadata = { robots: { index: false } };
 
 const PUBLIC_FETCH_TIMEOUT_MS = 12000;
 
 type PublicProgramPayload = {
-  event?: { name?: unknown } | null;
+  event?: { name?: unknown; date?: unknown; features?: unknown } | null;
   workspace?: {
     program?: unknown;
     timetable?: unknown;
-    pageExperience?: { published?: { showPrograms?: unknown } } | null;
+    modules?: unknown;
+    booths?: unknown;
+    teams?: unknown;
+    voteConfig?: { status?: unknown } | null;
+    rouletteView?: { open?: unknown } | null;
+    quizLive?: unknown;
+    pageExperience?: { published?: { showPrograms?: unknown; homeMenus?: unknown } } | null;
   } | null;
 };
 
@@ -51,7 +62,7 @@ function sessionImage(slug: string, value: unknown): { alt: string; src: string 
 export default async function ProgramPage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ from?: string | string[] }> }) {
   const { slug } = await params;
   // The home's 프로그램 칸 opens this page with ?from=home (2026-12-16): its arrow goes back to the home, and the 행사 안내
-  // stays one quiet link away. Any other way in (the guide's 「타임테이블·전체 프로그램 보기」) goes back to the guide as before.
+  // stays one quiet link away. Any other way in (the guide's 「이벤트·시간표 보기」) goes back to the guide as before.
   const fromHome = (await searchParams).from === "home";
   const data = await loadProgramPage(slug);
   if (!data) notFound();
@@ -76,7 +87,23 @@ export default async function ProgramPage({ params, searchParams }: { params: Pr
         }];
       })
     : [];
-  const groups = groupProgramsByPlace(programs);
+  const eventDate = text(data.event?.date);
+  const days = timetableDays(programs, eventDate);
+  const modules: HomeProgram[] = Array.isArray(workspace.modules) ? workspace.modules.flatMap((value) => {
+    const module = typeof value === "object" && value !== null ? value as Record<string, unknown> : null;
+    return module && typeof module.id === "string" && typeof module.title === "string"
+      ? [{ id: module.id, title: module.title, ...(typeof module.type === "string" ? { type: module.type } : {}), ...(typeof module.status === "string" ? { status: module.status } : {}) }] : [];
+  }) : [];
+  const events = runningEvents({
+    slug,
+    homeMenus: normalizeHomeMenus(workspace.pageExperience?.published?.homeMenus),
+    unavailable: featureUnavailableMenus(new Set(Array.isArray(data.event?.features) ? data.event.features.filter((value): value is string => typeof value === "string") : [])),
+    programs: modules,
+    rouletteOpen: workspace.rouletteView?.open === true,
+    teamVoteOpen: workspace.voteConfig?.status === "OPEN" && Array.isArray(workspace.teams) && workspace.teams.length > 0,
+    liveQuiz: Boolean(workspace.quizLive),
+    boothCount: Array.isArray(workspace.booths) ? workspace.booths.length : 0,
+  });
   const timetable = (() => {
     const value = typeof workspace.timetable === "object" && workspace.timetable !== null ? workspace.timetable as Record<string, unknown> : null;
     const image = typeof value?.image === "object" && value.image !== null ? value.image as Record<string, unknown> : null;
@@ -90,6 +117,7 @@ export default async function ProgramPage({ params, searchParams }: { params: Pr
 
   return (
     <AttendeeSurface as="main" id="main-content" tabIndex={-1} color={theme.accent ?? undefined} className={`${styles.page} public-event-page`}>
+      <GuideAutoRefresh slug={slug} renderedAt={Date.now()} />
       <EventBanner theme={theme} title={eventName || "행사"} />
       <div className={styles.body}>
         <header className={styles.head}>
@@ -99,45 +127,49 @@ export default async function ProgramPage({ params, searchParams }: { params: Pr
           <h1>프로그램</h1>
         </header>
 
-        {timetable ? (
-          <section className={styles.card} aria-labelledby="program-timetable-title">
-            <h2 id="program-timetable-title" className={styles.cardTitle}>타임테이블</h2>
-            {/* The picture itself is the link to the full-size file: a table image is unreadable at phone width, and
-                the browser's own zoom and download controls come with it. */}
+        <section className={styles.card} aria-labelledby="program-events-title">
+          <h2 id="program-events-title" className={styles.cardTitle}>지금 하는 이벤트</h2>
+          {events.length ? (
+            <AttendeeList className={styles.events}>
+              {events.map((event) => <AttendeeListRow key={event.key} icon={event.icon} title={event.title} meta={event.meta} href={event.href} />)}
+            </AttendeeList>
+          ) : <p className={styles.empty}>지금 열려 있는 이벤트가 없습니다.</p>}
+        </section>
+
+        <section className={styles.card} aria-labelledby="program-timetable-title">
+          <h2 id="program-timetable-title" className={styles.cardTitle}>행사 시간표</h2>
+          {timetable ? (
+            // The picture itself is the link to the full-size file: a table image is unreadable at phone width, and
+            // the browser's own zoom and download controls come with it.
             <a className={styles.timetableLink} href={timetable.src} target="_blank" rel="noopener noreferrer">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img className={styles.timetableImage} src={timetable.src} alt={timetable.alt} decoding="async" />
               <span className={styles.zoomHint}>크게 보기 (새 탭)</span>
             </a>
-          </section>
-        ) : null}
-
-        <section className={styles.card} aria-labelledby="program-detail-title">
-          <h2 id="program-detail-title" className={styles.cardTitle}>상세 프로그램</h2>
-          {groups.length ? (
-            <dl className={styles.places}>
-              {groups.map((group) => (
-                <div className={styles.place} key={group.unassigned ? "__none" : group.place}>
-                  <dt>· {group.unassigned ? UNASSIGNED_PLACE_LABEL : group.place}</dt>
-                  <dd>
-                    <ul>
-                      {group.items.map((item) => (
-                        <li key={item.id || `${item.date}${item.start}${item.title}`} data-has-image={item.image ? "true" : undefined}>
-                          <span className={styles.sessionTitle}>{item.title}</span>
-                          {item.image ? (
-                            <a className={styles.sessionImageLink} href={item.image.src} target="_blank" rel="noopener noreferrer" aria-label={`${item.title} 이미지 크게 보기 (새 탭)`}>
-                              {/* eslint-disable-next-line @next/next/no-img-element */}
-                              <img className={styles.sessionImage} src={item.image.src} alt={item.image.alt} loading="lazy" decoding="async" />
-                            </a>
-                          ) : null}
-                        </li>
-                      ))}
-                    </ul>
-                  </dd>
-                </div>
-              ))}
-            </dl>
-          ) : <p className={styles.empty}>공개된 프로그램이 아직 없습니다.</p>}
+          ) : null}
+          {days.map((day) => (
+            <div className={styles.day} key={day.date || "none"}>
+              {days.length > 1 || (day.date && day.date !== eventDate) ? <h3 className={styles.dayTitle}>{day.date ? sessionDayLabel(day.date) : "날짜 미정"}</h3> : null}
+              <ol className={styles.sessions}>
+                {day.items.map((item) => (
+                  <li key={item.id || `${item.start}${item.title}`} className={styles.session}>
+                    <span className={styles.sessionTime}>{timetableTime(item)}</span>
+                    <span className={styles.sessionText}>
+                      <strong>{item.title}</strong>
+                      {item.place.trim() ? <small>{item.place}</small> : null}
+                    </span>
+                    {item.image ? (
+                      <a className={styles.sessionImageLink} href={item.image.src} target="_blank" rel="noopener noreferrer" aria-label={`${item.title} 이미지 크게 보기 (새 탭)`}>
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img className={styles.sessionImage} src={item.image.src} alt={item.image.alt} loading="lazy" decoding="async" />
+                      </a>
+                    ) : null}
+                  </li>
+                ))}
+              </ol>
+            </div>
+          ))}
+          {!timetable && !days.length ? <p className={styles.empty}>아직 등록된 시간표가 없습니다.</p> : null}
         </section>
 
         {fromHome ? <p className={styles.guideLink}><ProductLink variant="ghost" href={guideHref}>행사 안내 보기</ProductLink></p> : null}

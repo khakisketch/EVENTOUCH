@@ -11,7 +11,6 @@
 // DeviceFrame simulator (real 390px layout, scaled to its host); a real phone
 // shows the bare screen edge to edge instead.
 
-import type { HomeRowState } from "../../../../../lib/attendee-home-extras";
 import { useEffect, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import AttendeeHomeLanding from "../../../../event/[slug]/home/AttendeeHomeLanding";
@@ -25,7 +24,7 @@ import PublicProgramSchedule, { type PublicProgramScheduleItem } from "../../../
 import AttendeeSurface from "../../../../event/[slug]/ui/AttendeeSurface";
 import AttendeeStateMessage from "../../../../event/[slug]/ui/AttendeeStateMessage";
 import { type HomeStyle } from "../../../../../lib/attendee-home";
-import type { ConfigurableHomeMenu, HomeMenus, HomeProgram } from "../../../../../lib/attendee-home-menus";
+import type { ConfigurableHomeMenu, HomeMenus } from "../../../../../lib/attendee-home-menus";
 import { homeSurfaceStyle } from "../../../../../lib/home-surface";
 import DeviceFrame, { deviceSize } from "../../../console-ui/DeviceFrame";
 import PreviewHead, { type PreviewAudience, type PreviewSource } from "../../../console-ui/PreviewHead";
@@ -46,13 +45,10 @@ export type PreviewDesign = {
   showAnnouncements: boolean;
   showPrograms: boolean;
   showVenue: boolean;
-  /** 추가 메뉴 (2026-12-16): the features that are off, the published modules and whether a place is entered, as the home reads them. */
+  /** The features that are off, and whether anything is published to take part in, as the home reads them. */
   unavailableMenus: ConfigurableHomeMenu[];
-  programs: HomeProgram[];
-  venueFilled: boolean;
-  rowState: HomeRowState;
+  hasPrograms: boolean;
   rankedVote: boolean;
-  hasTimetable: boolean;
 };
 
 export type PreviewNotice = { id: string; title: string; body: string; pinned: boolean; color?: string; textColor?: string; editing: boolean; unpublished: boolean };
@@ -168,13 +164,9 @@ export default function ContentPhonePreview({ liveHref, liveNote, eventName, eve
               accent={design.accent}
               homeMenus={design.homeMenus}
               unavailable={[...design.unavailableMenus, ...(design.showAnnouncements ? [] : ["notice" as const])]}
-              programs={design.programs}
-              venueInfo={design.venueFilled && design.showVenue}
-              {...design.rowState}
               programsOpen={design.showPrograms}
-              hasTimetable={design.hasTimetable}
               rankedVote={design.rankedVote}
-              hasPrograms={design.programs.length > 0}
+              hasPrograms={design.hasPrograms}
               preview
               shortViewport
             />

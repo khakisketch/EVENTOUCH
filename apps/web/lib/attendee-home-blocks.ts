@@ -9,8 +9,6 @@ export const HOME_BLOCK_LABELS: Record<FixedHomeBlock, { title: string; sub: str
   banner: { title: "대표 배너", sub: "행사 이미지와 이름" },
   info: { title: "행사 정보", sub: "일시 · 장소 · 티켓" },
   program: { title: "오늘의 프로그램", sub: "오늘 일정" },
-  venue: { title: "오시는 길", sub: "행사장 위치" },
-  notice: { title: "공지사항", sub: "최근 공지" },
 };
 
 export function customBlockKey(id: string): HomeBlockKey { return `custom:${id}`; }

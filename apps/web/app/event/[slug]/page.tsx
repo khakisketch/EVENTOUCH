@@ -336,7 +336,7 @@ export default async function EventPage({
                 <PublicProgramSchedule program={program} eventDate={showSchedule ? event.date : ""} />
               </div> : null}
               <ProductLink variant="ghost" className={styles.programLink} href={`${guideHref}/program`}>
-                {hasTimetable ? "타임테이블·전체 프로그램 보기" : "장소별 프로그램 보기"} <span aria-hidden="true">→</span>
+                이벤트·시간표 보기 <span aria-hidden="true">→</span>
               </ProductLink>
             </GuideSection>
           ) : null}

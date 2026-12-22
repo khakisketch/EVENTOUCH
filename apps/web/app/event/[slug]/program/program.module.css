@@ -25,14 +25,16 @@
 .timetableImage { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: var(--radius-medium, 10px); background: var(--paper); }
 .zoomHint { display: inline-flex; align-items: center; justify-self: start; min-height: 44px; padding: 0 var(--s3); border-radius: var(--r-ctl); background: var(--surface-muted); font-size: var(--text-sm); font-weight: var(--fw-strong); word-break: keep-all; }
 
-.places { display: grid; gap: var(--s3); margin: 0; }
-.place { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: var(--s3); align-items: start; }
-.place dt { margin: 0; font-weight: 800; word-break: keep-all; overflow-wrap: anywhere; }
-.place dd { margin: 0; min-width: 0; }
-.place ul { display: grid; gap: var(--s2); margin: 0; padding: 0; list-style: none; text-align: right; }
-.place li { word-break: keep-all; overflow-wrap: anywhere; }
-.place li { display: grid; gap: var(--s2); justify-items: end; }
-.sessionTitle { min-width: 0; }
+.events > li + li { border-top: 1px solid var(--line); }
+.day { display: grid; gap: var(--s1); min-width: 0; }
+.dayTitle { margin: var(--s2) 0 0; font-size: var(--text-base, 1rem); word-break: keep-all; }
+.sessions { display: grid; margin: 0; padding: 0; list-style: none; }
+.session { display: grid; grid-template-columns: 7.25rem minmax(0, 1fr); gap: var(--s2) var(--s3); padding: var(--s3) 0; }
+.session + .session { border-top: 1px solid var(--line); }
+.sessionTime { color: var(--muted); font-weight: var(--fw-strong); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sessionText { display: grid; gap: 2px; min-width: 0; word-break: keep-all; overflow-wrap: anywhere; }
+.sessionText small { color: var(--muted); font-size: var(--text-sm); }
+.session .sessionImageLink { grid-column: 1 / -1; }
 /* 일정 이미지: 칸 너비에 맞춰 줄이고, 누르면 원본이 새 탭에 열린다. 눌림 영역은 44px 이상이다. */
 .sessionImageLink { display: block; width: 100%; min-height: 44px; border-radius: var(--radius-medium, 10px); color: inherit; }
 .sessionImageLink:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }

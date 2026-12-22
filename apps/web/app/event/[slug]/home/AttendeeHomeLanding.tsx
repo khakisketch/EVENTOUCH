@@ -1,19 +1,18 @@
 "use client";
 
 import { Fragment, useState } from "react";
-import type { CSSProperties, ReactNode } from "react";
+import type { CSSProperties } from "react";
 import { HOME_FEED_LIMIT, normalizeHomeStyle, readableInk, type HomePhoto, type HomeStyle } from "../../../../lib/attendee-home";
-import { normalizeHomeMenus, type ConfigurableHomeMenu, type HomeMenus, type HomeProgram } from "../../../../lib/attendee-home-menus";
-import { HOME_MENU_LABELS, PLAY_KEYS, homeExtraSignature, playMenuKeys, type HomeExtraInput, type RouletteRowState } from "../../../../lib/attendee-home-extras";
+import { normalizeHomeMenus, type ConfigurableHomeMenu, type HomeMenus } from "../../../../lib/attendee-home-menus";
+import { HOME_MENU_LABELS, PLAY_KEYS, playMenuKeys } from "../../../../lib/attendee-home-extras";
 import HomeHero from "./HomeHero";
 import AttendeeSurface from "../ui/AttendeeSurface";
 import AttendeeSectionHeader from "../ui/AttendeeSectionHeader";
 import { homeLook } from "../../../../lib/attendee-look";
 import { eventPhase, homeGuideLine, type HomeEventTime, type HomeSession } from "../../../../lib/attendee-now";
 import type { HomeStory } from "./HomeStories";
-import HomeExtraMenus from "./HomeExtraMenus";
 import HomeTiles, { type HomeEntryState } from "./HomeTiles";
-import { HomeBottomTabs, HomeCustomBlock, HomeInfoBlock, HomeNoticeBlock, HomeTodayProgram, HomeVenueBlock } from "./HomeBlocks";
+import { HomeBottomTabs, HomeCustomBlock, HomeInfoBlock, HomeTodayProgram } from "./HomeBlocks";
 import { isCustomKey } from "../../../../lib/attendee-home-blocks";
 import L from "./home-layouts.module.css";
 
@@ -65,21 +64,14 @@ type AttendeeHomeLandingProps = {
   hasPrograms?: boolean;
   unavailable?: HomeOff[];
   homeMenus?: HomeMenus;
-  programs?: HomeProgram[];
-  // 장소 안내 is on, the 장소 switch is on and something is entered: the 행사장 정보 menu opens the guide page's place.
-  venueInfo?: boolean;
   // The page builder's 프로그램 일정 switch (false = the program page is hidden, so the 프로그램 tile rests).
   programsOpen?: boolean;
-  // The program page opens with a timetable picture: the tile says 「타임테이블 · 상세」 only then, else 「상세 프로그램」.
-  hasTimetable?: boolean;
   // The ranked team vote has teams (the public read carries them); without them no row leads to its screen.
   rankedVote?: boolean;
   // Registration is open: the 신청 정보 tile of a browser with no ticket says 「신청하기」, else 「신청 내역 찾기」.
   canApply?: boolean;
   /** Ticket recovery is unavailable here (no SMS): the 신청 정보 tile must not promise 「신청 내역 찾기」. */
   recoveryBlocked?: boolean;
-  // What a browser without a ticket is offered under the usable rows (the 참여하기 hub's own explanation and actions).
-  ticketPanel?: ReactNode;
   // Approved participant photos, newest first, for the photo-first layout.
   // Other layouts ignore them.
   photos?: HomePhoto[];
@@ -93,12 +85,6 @@ type AttendeeHomeLandingProps = {
   notices?: Array<{ id: string; title: string; body: string; pinned?: boolean; color?: string; textColor?: string; at?: string }>;
   intro?: string;
   venue?: string;
-  // What the roulette row says (준비 중 / 종료 / its usual line): its config status and whether it has prizes; null = never set up, undefined = not told.
-  roulette?: RouletteRowState;
-  /** A place is entered (the 행사장 정보 row says 준비 중 until then); undefined = not told. */
-  venueFilled?: boolean;
-  /** How many booths exist (the 스탬프 투어 row says 준비 중 with none); undefined = not told. */
-  boothCount?: number;
   // The organizer's 참가자 문의처 (or the published venue contact): one quiet line at the bottom, only when set.
   contact?: string;
 };
@@ -107,21 +93,19 @@ const STORY_NOTICES = 10;
 
 // What the menu settings actually put on the home. The console compares two settings by this, so a
 // change nobody can see (the order inside 참여하기) does not count as a different screen.
-export function homeEntries(homeMenus: HomeMenus | undefined, unavailable: HomeOff[] = [], programs: HomeProgram[] = [], hasPrograms = false, venueInfo = false, rankedVote = false, rows: Pick<HomeExtraInput, "roulette" | "boothCount" | "venueFilled"> = {}) {
+export function homeEntries(homeMenus: HomeMenus | undefined, unavailable: HomeOff[] = [], hasPrograms = false, rankedVote = false) {
   const settings = normalizeHomeMenus(homeMenus);
   return {
     notice: !unavailable.includes("notice") && !settings.hidden.includes("notice" as (typeof settings.hidden)[number]),
     play: playMenuKeys(homeMenus, unavailable, rankedVote).length > 0 || hasPrograms,
-    // 추가 메뉴 (2026-12-16): the rows under the four tiles, in the operator's order.
-    extras: homeExtraSignature({ homeMenus, unavailable, programs, venueInfo, rankedVote, ...rows }),
   };
 }
 
 // One landing, three banner compositions (homeStyle.layout): tile (the plan's keyvisual, about the top
 // third), poster (tall banner) and instagram (slim banner and a feed of approved participant photos).
 // Since 2026-12-10 (owner's plan image) the body is the four tiles 모바일 티켓 · 신청 정보 · 공지사항 ·
-// 프로그램, each with its one live line (HomeTiles), then (2026-12-16, 기획안 p107) the extra menus the operator
-// switched on (HomeExtraMenus), then the organizer's contact and the wordmark.
+// 프로그램, each with its one live line (HomeTiles), then the organizer's contact and the wordmark. 2026-12-23 (owner): the
+// events live on the 프로그램 screen, 오시는 길 on the 안내 screen and the notices behind their tile, none of them again here.
 // The photo-first layout needs approved photos to say anything: a public page with none reads as the
 // tile home, while the console preview keeps the layout and shows where the photos will go.
 export default function AttendeeHomeLanding({
@@ -138,14 +122,10 @@ export default function AttendeeHomeLanding({
   hasPrograms = false,
   unavailable = [],
   homeMenus,
-  programs = [],
-  venueInfo = false,
   programsOpen = true,
-  hasTimetable = false,
   rankedVote = false,
   canApply = true,
   recoveryBlocked = false,
-  ticketPanel = null,
   photos = [],
   sessions = [],
   clock = null,
@@ -153,16 +133,13 @@ export default function AttendeeHomeLanding({
   event = { date: null, start: null, end: null },
   notices = [],
   venue = "",
-  roulette,
-  venueFilled,
-  boothCount,
   contact = "",
   onOpen,
 }: AttendeeHomeLandingProps) {
   // Stored or partial styles always read through the same defaults.
   const homeStyle = normalizeHomeStyle(homeStyleInput);
   const layout = homeStyle.layout === "instagram" && !photos.length && !preview ? "tile" : homeStyle.layout;
-  const drawn = homeEntries(homeMenus, unavailable, programs, hasPrograms, venueInfo, rankedVote, { roulette, venueFilled, boothCount });
+  const drawn = homeEntries(homeMenus, unavailable, hasPrograms, rankedVote);
   // 홈에 표시할 내용(시안 06): the blocks in the operator's order; a hidden one is skipped (the info block keeps the four tiles).
   const blocks = normalizeHomeMenus(homeMenus).blocks;
   const order = blocks.order.filter((key) => key === "info" || !blocks.hidden.includes(key));
@@ -249,7 +226,6 @@ export default function AttendeeHomeLanding({
                   canApply={canApply}
                   recoveryBlocked={recoveryBlocked}
                   programsOpen={programsOpen}
-                  hasTimetable={hasTimetable}
                   preview={preview}
                   onOpen={onOpen}
                   buttonRef={menuButtonRef}
@@ -260,37 +236,12 @@ export default function AttendeeHomeLanding({
           case "program":
             return <HomeTodayProgram key={key} sessions={sessions} clock={clock} event={event} preview={preview}
               href={!preview && slug && programsOpen ? `/event/${encodeURIComponent(slug)}/program?from=home` : undefined} />;
-          case "venue":
-            return <HomeVenueBlock key={key} venue={venue} preview={preview}
-              href={!preview && slug && venueInfo ? `/event/${encodeURIComponent(slug)}${guideQuery ?? ""}#public-venue` : undefined} />;
-          case "notice":
-            return drawn.notice || preview ? <HomeNoticeBlock key={key} notices={notices} preview={preview} live={Boolean(onOpen) && !preview} onOpen={onOpen ? () => onOpen("notice") : undefined} /> : null;
           default: {
             const item = isCustomKey(key) ? blocks.custom.find((entry) => `custom:${entry.id}` === key) : undefined;
             return item ? <HomeCustomBlock key={key} title={item.title} body={item.body} /> : null;
           }
         }
       })}
-      {/* 추가 메뉴 (2026-12-16, 기획안 p107): what the operator switched on, each opening its existing screen. The photo
-          feed of the photo-first layout stays right under the tiles, as before; the menus follow it. */}
-      <HomeExtraMenus
-        slug={slug ?? ""}
-        // The console's 「첫 방문」 preview is a browser without a ticket: it draws the locked-row layout too.
-        hasTicket={hasTicket}
-        live={!preview && Boolean(onOpen)}
-        guideQuery={guideQuery}
-        homeMenus={homeMenus}
-        unavailable={unavailable}
-        programs={programs}
-        venueInfo={venueInfo}
-        rankedVote={rankedVote}
-        roulette={roulette}
-        venueFilled={venueFilled}
-        boothCount={boothCount}
-        ticketPanel={ticketPanel}
-        onOpen={onOpen}
-        buttonRef={menuButtonRef}
-      />
       <footer className={L.planFoot}>
         {contact.trim() ? (
           <p className={L.contact} data-home-contact="">

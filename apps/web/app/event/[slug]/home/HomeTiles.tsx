@@ -15,7 +15,7 @@ import T from "./home-tiles.module.css";
 
 export type HomeEntryState = { state: "in" | "out" | "before" | "other"; label: string };
 
-export default function HomeTiles({ slug, eventName = "", avatar = null, stories, entry, application, hasTicket, canApply = true, recoveryBlocked = false, programsOpen = true, hasTimetable = false, preview = false, onOpen, buttonRef }: {
+export default function HomeTiles({ slug, eventName = "", avatar = null, stories, entry, application, hasTicket, canApply = true, recoveryBlocked = false, programsOpen = true, preview = false, onOpen, buttonRef }: {
   slug: string;
   /** The event as the stories' account: its name and keyvisual. */
   eventName?: string;
@@ -29,8 +29,6 @@ export default function HomeTiles({ slug, eventName = "", avatar = null, stories
   recoveryBlocked?: boolean;
   /** The page builder's 프로그램 일정 switch: off, the program page does not exist, so the tile is a quiet, unpressable one. */
   programsOpen?: boolean;
-  /** A timetable picture is published: the tile says 「타임테이블 · 상세」, otherwise 「상세 프로그램」. */
-  hasTimetable?: boolean;
   preview?: boolean;
   onOpen?: (key: "qr" | "application" | "notice") => void;
   /** Hands each button over so ← from the screen it opened returns focus to its tile. */
@@ -69,7 +67,7 @@ export default function HomeTiles({ slug, eventName = "", avatar = null, stories
       id="program"
       label="프로그램"
       icon={<ProgramIcon />}
-      note={!programsOpen ? "공개 전" : hasTimetable ? "타임테이블 · 상세" : "상세 프로그램"}
+      note={programsOpen ? "이벤트 · 시간표" : "공개 전"}
       disabled={!live || !programsOpen}
       // Switched off the page does not exist: the tile is no link at all, only a dimmed notice that it is not open yet.
       rest={!programsOpen}

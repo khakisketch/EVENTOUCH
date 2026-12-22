@@ -20,7 +20,7 @@ import {
 } from "../../../../../lib/attendee-home";
 import { HOME_BLOCK_BODY_MAX, HOME_BLOCK_LABELS, HOME_BLOCK_MAX_CUSTOM, HOME_BLOCK_TITLE_MAX, isCustomKey, newCustomId, type FixedHomeBlock, type HomeBlockKey, type HomeBlocks } from "../../../../../lib/attendee-home-blocks";
 import { normalizeHomeMenus, type ConfigurableHomeMenu, type HomeMenus, type HomeProgram } from "../../../../../lib/attendee-home-menus";
-import { HOME_MENU_LABELS, emptyExtraMenus, featureUnavailableMenus, homeRowState, type HomeRowState, publishedPrograms, timetableHasImage, venueHasInfo } from "../../../../../lib/attendee-home-extras";
+import { HOME_MENU_LABELS, emptyExtraMenus, featureUnavailableMenus, homeRowState, type HomeRowState, publishedPrograms, venueHasInfo } from "../../../../../lib/attendee-home-extras";
 import AttendeeHomeLanding, { homeEntries } from "../../../../event/[slug]/home/AttendeeHomeLanding";
 import attendeeHomeStyles from "../../../../event/[slug]/home/home.module.css";
 import ConsolePage from "../../../console-ui/ConsolePage";
@@ -55,12 +55,11 @@ import { forgetOperatorReceipt } from "../../../../../lib/operator-receipts";
 const IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
 // One name per feature: the plan's names, read from the one table the home, the 참여하기 list and the screens' headers use.
 const MENU_LABELS = HOME_MENU_LABELS;
-// 2026-12-16 (기획안 p107, 소유자 요청): 모바일 티켓·신청 정보·공지사항·프로그램은 홈의 기본 네 칸이고, 아래 「추가 메뉴」는
-// 운영자가 켠 기능마다 네 칸 밑에 한 줄씩 나타난다(표시·순서). 2026-12-17: 켜면 바로 줄이 생기고(열린 것이 없으면
-// 참가자 화면이 「준비 중」), 룰렛은 럭키드로우 바로 아래 자기 줄이다. 저장되는 값은 같은 homeMenus(order·hidden)이다.
+// 모바일 티켓·신청 정보·공지사항·프로그램은 홈의 기본 네 칸이다. 2026-12-23 (소유자): 이벤트는 홈이 아니라 「프로그램」 화면의
+// 「지금 하는 이벤트」에 열려 있는 것만 나온다(표시·순서). 저장되는 값은 같은 homeMenus(order·hidden)이다.
 const MENU_GROUPS: Array<{ label: string; keys: ConfigurableHomeMenu[] }> = [
   { label: "홈 기본 칸", keys: ["notice"] },
-  { label: "홈 아래 추가 메뉴 (표시·순서)", keys: ["lucky", "roulette", "vote", "quiz", "qa", "survey", "stamp", "photo", "venue", "board"] },
+  { label: "프로그램 화면의 이벤트 (표시·순서)", keys: ["lucky", "roulette", "vote", "quiz", "qa", "survey", "stamp", "photo", "board"] },
 ];
 
 type PageFields = {
@@ -90,13 +89,11 @@ type Snapshot = {
   availablePrograms: HomeProgram[];
   unavailableMenus: ConfigurableHomeMenu[];
   // 행사장 정보 has something to open (the 장소 안내 feature is on and a place is entered); the 장소 switch is read per view.
-  venueFilled: boolean;
   /** Roulette, booths and place state the rows' lines read (준비 중). */
   rowState: HomeRowState;
   /** The ranked team vote has teams; the 투표/설문 row and the 참여하기 vote row read it. */
   rankedVote: boolean;
   /** The program page publishes a timetable picture (the 프로그램 tile's line). */
-  hasTimetable: boolean;
   // Approved participant photos, as the photo-first layout will show them.
   previewPhotos: HomePhoto[];
 };
@@ -267,7 +264,7 @@ function parseSnapshot(
   const availablePrograms: HomeProgram[] = publishedPrograms(workspace.modules, enabled);
   const rankedVote = Array.isArray(workspace.teams) && workspace.teams.some((team) => typeof record(team)?.id === "string" && typeof record(team)?.name === "string");
   const venueFilled = venueHasInfo(enabled, workspace.venue);
-  // 추가 메뉴 (2026-12-16): a module-backed entry needs its feature; the venue entry needs 장소 안내 and a place.
+  // A module-backed event needs its feature; the venue key needs 장소 안내 and a place.
   const unavailableMenus: ConfigurableHomeMenu[] = [...featureUnavailableMenus(enabled), ...(!venueFilled ? ["venue" as const] : [])];
   const publishedPageFields: PageFields = {
     intro: text(published.intro) || text(branding.tagline) || text(event.name),
@@ -295,10 +292,8 @@ function parseSnapshot(
     publishedDesign,
     availablePrograms,
     unavailableMenus,
-    venueFilled,
     rowState: homeRowState(workspace),
     rankedVote,
-    hasTimetable: timetableHasImage(workspace.timetable),
     // Same rule as the public page: only approved photos, and only while the
     // 사진 feature is on. The console reads them through its own authorized route.
     previewPhotos: enabled.has("photo")
@@ -1399,7 +1394,7 @@ export default function ThemeWorkspace({ eventId, publicBase = null }: { eventId
   } as CSSProperties;
   // The switch is offered only while something the phone draws differs from the published page (W56).
   const drawnMenus = (menus: HomeMenus, fields: PageFields) => JSON.stringify([homeEntries(menus,
-    [...state.unavailableMenus, ...(fields.showAnnouncements ? [] : ["notice" as const])], state.availablePrograms, state.availablePrograms.length > 0, state.venueFilled && fields.showVenue, state.rankedVote, state.rowState), fields.showPrograms]);
+    [...state.unavailableMenus, ...(fields.showAnnouncements ? [] : ["notice" as const])], state.availablePrograms.length > 0, state.rankedVote), fields.showPrograms]);
   const canCompare = Boolean(state.publishedAt) && (upload !== null ||
     (Object.keys(state.form.homeStyle) as (keyof HomeStyle)[]).some((key) => state.form.homeStyle[key] !== state.publishedDesign.homeStyle[key]) ||
     !sameHomeImage(state.form.keyvisual, state.publishedDesign.keyvisual) ||
@@ -1513,8 +1508,9 @@ export default function ThemeWorkspace({ eventId, publicBase = null }: { eventId
   const bannerSwatch = (
     <span className={studio.swatchArt} style={bannerFill ? { background: bannerFill } : bannerLook.source ? { backgroundImage: `url(${bannerLook.source})` } : { background: "var(--surface-sunken)" }} aria-hidden="true" />
   );
-  const menuShown = state.form.homeMenus.order.filter((key) => !state.form.homeMenus.hidden.includes(key)).length;
-  const menuSummary = `${state.form.homeMenus.order.length}개 중 ${menuShown}개 표시`;
+  const menuKeys = state.form.homeMenus.order.filter((key) => MENU_GROUPS.some((group) => group.keys.includes(key)));
+  const menuShown = menuKeys.filter((key) => !state.form.homeMenus.hidden.includes(key)).length;
+  const menuSummary = `${menuKeys.length}개 중 ${menuShown}개 표시`;
   const exposureSummary = hiddenEventSections.length ? `숨김: ${hiddenEventSections.join(" · ")}` : "공지 · 일정 · 장소 · 프로그램 모두 표시";
 
   function selectLayout(next: HomeLayout) {
@@ -1716,13 +1712,9 @@ export default function ThemeWorkspace({ eventId, publicBase = null }: { eventId
                   accent={showingPublished ? state.publishedPageFields.accent : state.pageFields.accent}
                   homeMenus={showingPublished ? state.publishedDesign.homeMenus : state.form.homeMenus}
                   intro={showingPublished ? state.publishedPageFields.intro : state.pageFields.intro}
-                  programs={state.availablePrograms}
                   photos={state.previewPhotos}
                   hasPrograms={state.availablePrograms.length > 0}
-                  venueInfo={state.venueFilled && (showingPublished ? state.publishedPageFields.showVenue : state.pageFields.showVenue)}
-                  {...state.rowState}
                   programsOpen={showingPublished ? state.publishedPageFields.showPrograms : state.pageFields.showPrograms}
-                  hasTimetable={state.hasTimetable}
                   rankedVote={state.rankedVote}
                   unavailable={[
                     ...state.unavailableMenus,
@@ -1776,13 +1768,9 @@ export default function ThemeWorkspace({ eventId, publicBase = null }: { eventId
                     keyvisual={imageUrl}
                     defaultHomeBanner={state.defaultHomeBanner}
                     homeMenus={state.form.homeMenus}
-                    programs={state.availablePrograms}
                     photos={state.previewPhotos}
                     unavailable={state.unavailableMenus}
-                    venueInfo={state.venueFilled && state.pageFields.showVenue}
-                    rowState={state.rowState}
                     programsOpen={state.pageFields.showPrograms}
-                    hasTimetable={state.hasTimetable}
                     rankedVote={state.rankedVote}
                     disabled={editsLocked}
                     onLayout={selectLayout}
@@ -2015,7 +2003,7 @@ export default function ThemeWorkspace({ eventId, publicBase = null }: { eventId
               {panel === "menus" ? (
                 <fieldset className={studio.bare} disabled={Boolean(commandBusy || conflict || state.archived)}>
                   <legend className="sr-only">메뉴 표시와 순서</legend>
-            <p className={styles.help}>모바일 티켓·신청 정보·공지사항·프로그램은 홈의 기본 네 칸입니다(프로그램은 ‘프로그램 일정 보기’ 스위치를 따릅니다). 켜 둔 기능은 열린 것이 없어도 네 칸 아래 추가 메뉴로 나타나며(참가자에게는 「준비 중」으로 보입니다), 여기서 표시와 순서를 정합니다. 꺼진 기능은 참가자에게 표시되지 않습니다. 포토 이벤트가 여럿이면 이벤트마다 한 줄이 생깁니다.</p>
+            <p className={styles.help}>모바일 티켓·신청 정보·공지사항·프로그램은 홈의 기본 네 칸입니다(프로그램은 ‘프로그램 일정 보기’ 스위치를 따릅니다). 이벤트는 프로그램 화면의 ‘지금 하는 이벤트’에 열려 있는 것만 나타나며, 여기서 표시와 순서를 정합니다.</p>
             {MENU_GROUPS.map((group) => {
               const emptyKinds = emptyExtraMenus(state.unavailableMenus, state.availablePrograms, state.rankedVote, state.rowState);
               const ordered = state.form.homeMenus.order.filter((key) => group.keys.includes(key));
@@ -2028,7 +2016,7 @@ export default function ThemeWorkspace({ eventId, publicBase = null }: { eventId
                       updateForm((form) => ({ ...form, homeMenus: { ...form.homeMenus,
                         hidden: checked ? form.homeMenus.hidden.filter((item) => item !== key) : [...form.homeMenus.hidden, key] } }));
                     }} />
-                    {MENU_LABELS[key]}{state.unavailableMenus.includes(key) || (key === "notice" && !state.pageFields.showAnnouncements) || (key === "venue" && !state.pageFields.showVenue) ? <span className={styles.menuNote}>공개 조건 꺼짐</span> : emptyKinds.includes(key) ? <span className={styles.menuNote}>참가자에게는 준비 중으로 보임</span> : null}
+                    {MENU_LABELS[key]}{state.unavailableMenus.includes(key) || (key === "notice" && !state.pageFields.showAnnouncements) ? <span className={styles.menuNote}>공개 조건 꺼짐</span> : emptyKinds.includes(key) ? <span className={styles.menuNote}>아직 연 것이 없어 안 보임</span> : null}
                   </label>
                   {/* A group of one has nothing to reorder. */}
                   {ordered.length > 1 ? <span className={styles.menuMove}>
@@ -2137,13 +2125,9 @@ export default function ThemeWorkspace({ eventId, publicBase = null }: { eventId
                   accent={showingPublished ? state.publishedPageFields.accent : state.pageFields.accent}
                   homeMenus={showingPublished ? state.publishedDesign.homeMenus : state.form.homeMenus}
                   intro={showingPublished ? state.publishedPageFields.intro : state.pageFields.intro}
-                  programs={state.availablePrograms}
                   photos={state.previewPhotos}
                   hasPrograms={state.availablePrograms.length > 0}
-                  venueInfo={state.venueFilled && (showingPublished ? state.publishedPageFields.showVenue : state.pageFields.showVenue)}
-                  {...state.rowState}
                   programsOpen={showingPublished ? state.publishedPageFields.showPrograms : state.pageFields.showPrograms}
-                  hasTimetable={state.hasTimetable}
                   rankedVote={state.rankedVote}
                   unavailable={[
                     ...state.unavailableMenus,

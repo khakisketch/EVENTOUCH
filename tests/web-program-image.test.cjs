@@ -48,7 +48,7 @@ test('the attendee 프로그램 page shows each session image next to its title 
   assert.match(page, /program-timetable-title/, 'the event timetable image stays on this page');
   const css = read('apps/web/app/event/[slug]/program/program.module.css');
   assert.match(css, /\.sessionImageLink \{[^}]*min-height: 44px/);
-  assert.match(css, /\.place li \{[^}]*grid/);
+  assert.match(css, /\.session \.sessionImageLink \{ grid-column: 1 \/ -1; \}/);
 });
 
 test('the timetable screen renders only the image the server picked for the session and never the event image', () => {

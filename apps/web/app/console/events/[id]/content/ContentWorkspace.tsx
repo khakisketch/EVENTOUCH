@@ -31,8 +31,8 @@ import NoticeColorPicker from "../NoticeColorPicker";
 import { abandonOperatorAttempt, acknowledgeOperatorReceipt, confirmsContentCommand, isOrganizationContextBlock } from "../../../../../lib/operator-context";
 import { forgetOperatorReceipt, manageOperatorReceipt } from "../../../../../lib/operator-receipts";
 import { useEventReceipts } from "../../../../../lib/use-event-receipts";
-import { normalizeHomeMenus, type HomeProgram } from "../../../../../lib/attendee-home-menus";
-import { featureUnavailableMenus, homeRowState, publishedPrograms, timetableHasImage, venueHasInfo } from "../../../../../lib/attendee-home-extras";
+import { normalizeHomeMenus } from "../../../../../lib/attendee-home-menus";
+import { featureUnavailableMenus, publishedPrograms } from "../../../../../lib/attendee-home-extras";
 import { normalizeVenue } from "../../../../../lib/attendee-screen-status";
 import { AttendeeScreenMenu, AttendeeScreenReview, AttendeeScreenStatus, HUB_REVIEW_EVENT, type HeaderMenuItem, type HubReviewDetail } from "../AttendeeScreenHub";
 import { followScreenSuffix, useFollowScreenCount } from "../programs/follow-screens";
@@ -729,13 +729,9 @@ export default function ContentWorkspace({ eventId, initialTab = "notice" }: { e
         showAnnouncements: publishedDesign.showAnnouncements !== false,
         showPrograms: publishedDesign.showPrograms !== false,
         showVenue: publishedDesign.showVenue !== false && features.includes("venue"),
-        // 추가 메뉴 (2026-12-16): the same three facts the public home reads, so the phone shows the rows an attendee gets.
         unavailableMenus: featureUnavailableMenus(new Set(features)),
-        programs: publishedPrograms(workspace.modules, new Set(features)),
-        venueFilled: venueHasInfo(new Set(features), workspace.venue),
-        rowState: homeRowState(workspace),
+        hasPrograms: publishedPrograms(workspace.modules, new Set(features)).length > 0,
         rankedVote: Array.isArray(workspace.teams) && workspace.teams.some((team) => typeof asRecord(team)?.id === "string" && typeof asRecord(team)?.name === "string"),
-        hasTimetable: timetableHasImage(workspace.timetable),
       };
       const client = Array.isArray(bootstrap.clients)
         ? bootstrap.clients.map(asRecord).find((item) => item?.id === event.clientId)

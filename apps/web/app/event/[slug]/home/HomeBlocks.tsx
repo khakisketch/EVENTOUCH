@@ -63,42 +63,6 @@ export function HomeTodayProgram({ sessions, clock, event, href, preview }: {
   );
 }
 
-export function HomeVenueBlock({ venue, href, preview }: { venue: string; href?: string; preview: boolean }) {
-  if (!venue.trim() && !preview) return null;
-  return (
-    <section className={B.block} aria-label="오시는 길" data-home-block="venue">
-      <h2 className={B.blockTitle}>오시는 길</h2>
-      <p className={B.body}>{venue.trim() || "행사장 이름을 등록하면 여기에 보입니다."}</p>
-      {href && venue.trim() ? <a className={B.more} href={href}>위치·찾아오는 방법 보기</a> : null}
-    </section>
-  );
-}
-
-export function HomeNoticeBlock({ notices, live, onOpen, preview }: {
-  notices: Array<{ id: string; title: string; pinned?: boolean }>;
-  live: boolean;
-  onOpen?: () => void;
-  preview: boolean;
-}) {
-  if (!notices.length && !preview) return null;
-  const top = [...notices].sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned))).slice(0, 3);
-  return (
-    <section className={B.block} aria-label="공지사항" data-home-block="notice">
-      <h2 className={B.blockTitle}>공지사항</h2>
-      {top.length ? (
-        <ul className={B.rows}>
-          {top.map((notice) => (
-            <li key={notice.id || notice.title} className={B.row}>
-              <span className={B.rowText}><strong>{notice.pinned ? <i className={B.pin}>고정</i> : null}{notice.title}</strong></span>
-            </li>
-          ))}
-        </ul>
-      ) : <p className={B.empty}>공지를 올리면 최근 공지가 여기에 보입니다.</p>}
-      {top.length && live && onOpen ? <button type="button" className={B.more} onClick={onOpen}>공지 모두 보기</button> : null}
-    </section>
-  );
-}
-
 export function HomeCustomBlock({ title, body }: { title: string; body: string }) {
   return (
     <section className={B.block} aria-label={title} data-home-block="custom">

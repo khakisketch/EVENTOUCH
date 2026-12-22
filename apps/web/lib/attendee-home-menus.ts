@@ -1,5 +1,6 @@
 // 홈에 표시할 내용(시안 06) mirrors server/attendee-home-blocks.js: block order, hidden blocks and the operator's own text items (homeMenus.blocks).
-export const HOME_BLOCK_FIXED = ["banner", "info", "program", "venue", "notice"] as const;
+// 2026-12-23 (owner): 오시는 길 and 공지사항 are no longer blocks of the home (the server still accepts and keeps their stored keys; they are dropped here).
+export const HOME_BLOCK_FIXED = ["banner", "info", "program"] as const;
 export type FixedHomeBlock = typeof HOME_BLOCK_FIXED[number];
 export type HomeBlockKey = FixedHomeBlock | `custom:${string}`;
 export type HomeCustomBlock = { id: string; title: string; body: string };
@@ -8,7 +9,6 @@ export type HomeBlocks = { order: HomeBlockKey[]; hidden: HomeBlockKey[]; custom
 export const HOME_BLOCK_MAX_CUSTOM = 5;
 export const HOME_BLOCK_TITLE_MAX = 40;
 export const HOME_BLOCK_BODY_MAX = 300;
-const ID = /^[A-Za-z0-9_-]{1,40}$/;
 
 const BLOCK_ID = /^[A-Za-z0-9_-]{1,40}$/;
 export function normalizeHomeBlocks(value: unknown): HomeBlocks {

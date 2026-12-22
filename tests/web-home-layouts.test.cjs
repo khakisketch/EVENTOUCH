@@ -154,11 +154,7 @@ test('the landing renders one of three compositions with the same entries; the f
   assert.match(previewed.querySelector('section[aria-label="현장 사진"]').textContent, /승인된 참가자 사진이 여기에 표시됩니다/u, 'the preview says where the photos will go');
   assert.match(landing, /const feed = layout === "instagram" \? \(/u);
   // The photo feed stays right under the four tiles, as before, and the extra menus (2026-12-16) follow it; the tiles' landmark always holds the ticket and application entries, so it is never empty.
-  assert.match(landing, /<HomeTiles\b[\s\S]*?\/>\r?\n\s+\{feed\}\r?\n[\s\S]*?<HomeExtraMenus\b[\s\S]*?\/>\r?\n\s+<footer className=\{L\.planFoot\}>/u, 'the feed sits between the tiles and the extra menus');
-  // The console's 「첫 방문」 preview is a browser without a ticket: the extra menus and the tiles take the plain flag.
-  assert.match(landing, /<HomeExtraMenus\b[\s\S]*?\r?\n\s+hasTicket=\{hasTicket\}\r?\n/u, 'the first-visit preview draws the locked-row layout');
-  const feedFirst = renderHome({ homeStyle: { layout: 'instagram' }, photos: [photo], hasTicket: true, programs: [{ id: 'q', type: 'quiz', title: '퀴즈', status: 'OPEN' }] });
-  assert.ok(feedFirst.querySelector('section[aria-label="현장 사진"]').compareDocumentPosition(feedFirst.querySelector('[data-home-extras]')) & 4, 'rendered: the photo feed comes before the extras card');
+  assert.match(landing, /<HomeTiles\b[\s\S]*?\/>\r?\n\s+\{feed\}\r?\n/u, 'the feed sits right under the tiles');
   const fed = renderHome({ homeStyle: { layout: 'instagram' }, photos: Array.from({ length: 14 }, (_, n) => ({ ...photo, id: `photo-${n}` })) });
   assert.equal(fed.querySelectorAll('[data-feed-photo]').length, 12, 'at most the latest HOME_FEED_LIMIT photos');
   assert.match(landing, /photos\.slice\(0, HOME_FEED_LIMIT\)/u);
@@ -216,8 +212,7 @@ test('the color field is a real picker: swatches, field, hue, hex, eyedropper, r
 test('a menu that needs a ticket never sits above one the attendee can use', () => {
   // Reopened 2026-12-16 (AD8–AD10, then 기획안 p107): the home is four fixed tiles and none of them needs a ticket to open — 모바일 티켓
   // and 신청 정보 open the ticket screen (which offers signup or the ticket search), 공지사항 is public and 프로그램 is the public
-  // program page. The extra menus under them that take part need the ticket: without one they are locked rows that say so, and the
-  // ticket-only games and programs of the 참여하기 hub still gather as locked rows after the open ones, below one explanation
+  // program page. The ticket-only games and programs of the 참여하기 hub still gather as locked rows after the open ones, below one explanation
   // (pinned in web-attendee-unified-20261208 'Y7 hub' and below).
   const document = renderHome({});
   assert.deepEqual(tileIds(document), ['qr', 'application', 'notice', 'program']);
@@ -227,33 +222,15 @@ test('a menu that needs a ticket never sits above one the attendee can use', () 
   assert.match(renderHome({ canApply: false }).querySelector('[data-home-tile="application"]').textContent, /신청 내역 찾기/u, 'or to find the application when it is not');
   assert.match(renderHome({ canApply: false, recoveryBlocked: true }).querySelector('[data-home-tile="application"]').textContent, /신청 확인/u, 'and promises no lookup when ticket recovery is unavailable');
   assert.doesNotMatch(renderHome({ canApply: false, recoveryBlocked: true }).querySelector('[data-home-tile="application"]').textContent, /신청 내역 찾기/u);
-  // The console preview follows its 첫 방문 / 등록 후 choice: the tiles agree with the extra menus below them.
+  // The console preview follows its 첫 방문 / 등록 후 choice: the tiles follow it.
   const firstVisit = renderHome({ preview: true, hasTicket: false, onOpen: undefined });
   assert.doesNotMatch(firstVisit.querySelector('[data-home-tile="application"]').textContent, /참가 확정/u, 'first-visit preview: no confirmed application');
   assert.match(firstVisit.querySelector('[data-home-tile="application"]').textContent, /신청하기/u);
   assert.match(renderHome({ preview: true, hasTicket: true, onOpen: undefined }).querySelector('[data-home-tile="application"]').textContent, /참가 확정/u, 'registered preview: a confirmed holder');
-  // The extra menus of a browser with no ticket: what it can use first, then one explanation with the hub's own ticket actions,
-  // then the locked rows under 「티켓이 있으면 열려요」. A locked row never sits above a usable one.
-  const modules = [{ id: 'q', type: 'quiz', title: '퀴즈', status: 'OPEN' }, { id: 'a', type: 'qa', title: '질문', status: 'OPEN' }, { id: 's', type: 'survey', title: '만족도', status: 'OPEN' }];
-  const noTicket = renderHome({ programs: modules, hasPrograms: true, venueInfo: true, rankedVote: true, ticketPanel: React.createElement('p', { 'data-test-panel': '' }, '티켓 안내') });
-  const rowsIn = (node) => [...node.querySelectorAll('a, button')].map((row) => ({ label: row.textContent.replace(/\s+/g, ' ').trim(), locked: row.hasAttribute('disabled') }));
-  const extrasNav = noTicket.querySelector('nav[aria-label="추가 메뉴"]');
-  const all = rowsIn(extrasNav);
-  const firstLocked = all.findIndex((row) => row.locked);
-  assert.ok(firstLocked > 0, 'the usable rows come first');
-  assert.ok(all.slice(0, firstLocked).every((row) => !row.locked) && all.slice(firstLocked).every((row) => row.locked), 'a locked row never sits above a usable one');
-  assert.deepEqual(all.slice(0, firstLocked).map((row) => row.label.split(' ')[0]), ['행사장'], 'the venue row is the only usable one (no hub row)');
-  const open = extrasNav.querySelector('[data-home-extras-open]'), locked = extrasNav.querySelector('[data-home-extras-locked]'), panel = extrasNav.querySelector('[data-home-ticket-panel]');
-  assert.ok(open && locked && panel, 'three parts: usable rows, the explanation, the locked rows');
-  assert.ok((open.compareDocumentPosition(panel) & 4) && (panel.compareDocumentPosition(locked) & 4), 'in that order');
-  assert.match(locked.querySelector('h2').textContent, /티켓이 있으면 열려요/u);
-  assert.ok(all.slice(firstLocked).every((row) => /티켓 필요/u.test(row.label)));
-  assert.equal(extrasNav.querySelectorAll('[data-home-ticket-panel] [data-test-panel]').length, 1, 'the one explanation (with the hub\'s ticket actions) is drawn once');
-  // The hub's own explanation and ticket actions are one component, used here and inside the hub.
+  // The hub's own explanation and ticket actions are one component.
   const shell = read('app/event/[slug]/home/HomeShell.tsx');
   const hub = shell.slice(shell.indexOf('function PlayHub('), shell.indexOf('function PlayNeedTicket('));
   assert.ok(hub.indexOf('<AttendeeList label="참여할 수 있는 것">') >= 0 && hub.indexOf('<AttendeeList label="티켓이 있으면 열리는 것">') > hub.indexOf('<PlayNeedTicket '), 'in the hub the locked rows come after the one explanation');
-  assert.match(shell, /ticketPanel=\{<PlayNeedTicket slug=\{slug\} recoveryBlocked=\{recoveryBlocked\} organizerContact=\{organizerContact\} \/>\}/u, 'the home hands the same block to its locked rows');
   // 2026-12-16 (기획안 p107 ②): 신청 정보 is a home tile again, but not a second implementation: it opens the existing application
   // view (?view=application, the 「내 신청 정보」 under the mobile ticket), so there is still no separate application screen or entry.
   const landing = read('app/event/[slug]/home/AttendeeHomeLanding.tsx');
@@ -298,7 +275,7 @@ test('games gather in one 참여하기 hub, the detail header is a quiet bar, an
   assert.match(extras, /export const PLAY_KEYS = \["lucky", "roulette", "vote", "stamp"\] as const;/u);
   assert.match(extras, /settings\.order\.filter\(\(key\): key is K => \(keys as readonly string\[\]\)\.includes\(key\) && !settings\.hidden\.includes\(key\) && !unavailable\.includes\(key\)\)/u, 'the hub keeps the operator order; hidden and disabled games never appear');
   assert.match(extras, /return visibleMenuKeys\(homeMenus, \[\.\.\.unavailable, \.\.\.\(rankedVote \? \[\] : \["vote"\]\)\], PLAY_KEYS\);/u, 'a ranked vote with no teams is not offered');
-  assert.match(extras, /for \(const key of visibleMenuKeys\(homeMenus,/u, 'the extra rows read the same filter');
+  assert.match(extras, /return visibleMenuKeys\(homeMenus, unavailable, EVENT_KEYS\)/u, 'the running events read the same filter');
   // W56: the rule lives in homeEntries so the console compares what the home really draws.
   assert.match(landing, /play: playMenuKeys\(homeMenus, unavailable, rankedVote\)\.length > 0 \|\| hasPrograms,/u);
   // Reopened 2026-12-16 (기획안 p107·p112): the 프로그램 tile is the program page (timetable and detail), no longer the hub.

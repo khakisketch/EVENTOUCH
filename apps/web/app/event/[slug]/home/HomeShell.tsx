@@ -13,7 +13,7 @@ import styles from "./home.module.css";
 import { StampBoard, StampDialog, type StampDialogState } from "./StampBoard";
 import { buildStampBoard, isStampBooth, stampAlertFor, stampChipFor, stampUnavailableMessage } from "../../../../lib/stamp-board";
 import AttendeeHomeLanding, { HOME_MENUS, PLAY_KEYS, playMenuKeys, type HomeMenuKey, type HomeOff } from "./AttendeeHomeLanding";
-import { PLAY_ROWS, PROGRAM_KINDS, PROGRAM_STATE_WORD, featureUnavailableMenus, programState, rouletteRowState, timetableHasImage, venueEntered, venueHasInfo } from "../../../../lib/attendee-home-extras";
+import { PLAY_ROWS, PROGRAM_KINDS, PROGRAM_STATE_WORD, featureUnavailableMenus, programState } from "../../../../lib/attendee-home-extras";
 import { koreaClock, parseHomeSessions, type HomeEventTime, type HomeSession } from "../../../../lib/attendee-now";
 import { parseHomePhotos, type HomePhoto, type HomeStyle } from "../../../../lib/attendee-home";
 import { homeSurfaceStyle } from "../../../../lib/home-surface";
@@ -203,12 +203,7 @@ type LoadState =
       eventTime: HomeEventTime;
       intro: string;
       venue: string;
-      /** 행사장 정보 has something to open on the guide page, and the program page is not switched off (추가 메뉴·프로그램 칸). */
-      venueInfo: boolean;
-      /** A place is entered (the row's line says 준비 중 until then). */
-      venueFilled: boolean;
       programsOpen: boolean;
-      hasTimetable: boolean;
       rankedVote: boolean;
       /** The organizer's 참가자 문의처 from the public read ("" when none): one line at the bottom of the home. */
       contact?: string;
@@ -621,15 +616,10 @@ export default function HomeShell({ slug }: { slug: string }) {
         const homeMenus = normalizeHomeMenus(publishedPage?.homeMenus);
         const intro = text(publishedPage?.intro);
         const venue = publishedPage && (publishedPage as { showVenue?: unknown }).showVenue === false ? "" : text(asRecord(asRecord(publicData.workspace)?.venue)?.name);
-        // 추가 메뉴의 「행사장 정보」 and the 프로그램 tile follow the page builder's own switches, read the way the guide
-        // and program pages read them: the venue needs the 장소 안내 feature, the 장소 switch and something entered.
-        const venueInfo = publishedPage?.showVenue !== false && venueHasInfo(enabled, asRecord(publicData.workspace)?.venue);
-        const venueFilled = venueEntered(asRecord(publicData.workspace)?.venue);
+        // The 프로그램 tile follows the page builder's own switch, read the way the program page reads it.
         const programsOpen = publishedPage?.showPrograms !== false;
-        // The program page carries a timetable picture (the public read has it only while the page publishes it), and the ranked
-        // team vote has teams: the tile's line and the vote row read these two facts.
+        // The ranked team vote has teams: the vote row reads it.
         const publicTeams = asRecord(publicData.workspace)?.teams;
-        const hasTimetable = programsOpen && timetableHasImage(asRecord(publicData.workspace)?.timetable);
         const rankedVote = Array.isArray(publicTeams) && publicTeams.some((team) => typeof asRecord(team)?.id === "string" && typeof asRecord(team)?.name === "string");
         const contact = publicRecoveryContact(publicData.workspace, event.features);
         // The photo-first home lists approved participant photos only, and only
@@ -683,10 +673,7 @@ export default function HomeShell({ slug }: { slug: string }) {
               eventTime,
               intro,
               venue,
-              venueInfo,
-              venueFilled,
               programsOpen,
-              hasTimetable,
               rankedVote,
               contact,
               attendee: previewAttendee ? { name: "미리보기 참가자", status: "참가 확정", reentry: true } : null,
@@ -920,10 +907,7 @@ export default function HomeShell({ slug }: { slug: string }) {
             eventTime,
             intro,
             venue,
-            venueInfo,
-            venueFilled: false,
             programsOpen,
-            hasTimetable,
             rankedVote,
             contact,
             attendee: { name: text(ticketData.participant.name), status: homeStatusLabel(ticketData.participant), reentry: asRecord(workspace)?.allowReentry !== false },
@@ -1311,24 +1295,17 @@ export default function HomeShell({ slug }: { slug: string }) {
           homeStyle={state.homeStyle}
           accent={state.accent}
           homeMenus={state.homeMenus}
-          programs={state.programs}
           sessions={state.sessions}
           clock={clock}
           event={state.eventTime}
           intro={state.intro}
           venue={state.venue}
-          venueInfo={state.venueInfo}
-          venueFilled={state.venueFilled}
-          boothCount={state.booths.length}
           programsOpen={state.programsOpen}
-          hasTimetable={state.hasTimetable}
           rankedVote={state.rankedVote}
           canApply={!state.signup || state.signup.kind === "open"}
           recoveryBlocked={recoveryBlocked}
-          ticketPanel={<PlayNeedTicket slug={slug} recoveryBlocked={recoveryBlocked} organizerContact={organizerContact} />}
           attendee={state.attendee}
           notices={state.notices}
-          roulette={rouletteRowState(state.rouletteConfig)}
           contact={state.contact ?? ""}
           photos={state.photos}
           slug={slug}
@@ -1482,7 +1459,7 @@ export default function HomeShell({ slug }: { slug: string }) {
 
 // 참여하기: 운영자가 켠 게임·투표·부스 인증·참여 콘텐츠를 한곳에 모은다. 참가자는 무엇이 열려 있는지
 // 여기서 한눈에 보고 고른다. 새 게임이 생겨도 홈의 메뉴 수는 그대로다. 행의 이름·아이콘·진행 상태 말은
-// lib/attendee-home-extras 한 곳에서 읽는다(홈 추가 메뉴·콘솔과 같은 이름).
+// lib/attendee-home-extras 한 곳에서 읽는다(프로그램 화면·콘솔과 같은 이름).
 function PlayHub({
   slug, hasTicket, recoveryBlocked, organizerContact, keys, programs, onOpen, buttonRef,
 }: {
