@@ -11,7 +11,7 @@ import GuideNoticeList from "../GuideNoticeList";
 import { fetchWithDeadline } from "../../../../lib/request-deadline";
 import styles from "./home.module.css";
 import { StampBoard, StampDialog, type StampDialogState } from "./StampBoard";
-import { buildStampBoard, isStampBooth, stampAlertFor, stampChipFor, stampUnavailableMessage } from "../../../../lib/stamp-board";
+import { buildStampBoard, stampAlertFor, stampChipFor, stampUnavailableMessage } from "../../../../lib/stamp-board";
 import AttendeeHomeLanding, { HOME_MENUS, PLAY_KEYS, playMenuKeys, type HomeMenuKey, type HomeOff } from "./AttendeeHomeLanding";
 import { PLAY_ROWS, PROGRAM_KINDS, PROGRAM_STATE_WORD, featureUnavailableMenus, programState, publicEventRows } from "../../../../lib/attendee-home-extras";
 import { koreaClock, parseHomeSessions, type HomeEventTime, type HomeSession } from "../../../../lib/attendee-now";
@@ -2135,9 +2135,9 @@ function StampTab({
   // 대기중의 두 상태(시작 전 / 일시 중단)는 서버 시각과 이미 받은 인증 수(used)로 가른다.
   const hoursOf = (booth: HomeBooth) => boothHoursLine(booth, clock?.now ?? null, clock?.uncertaintyMs, operatingStatusOf(booth));
   const imageSrc = (fileId: string) => `/api/public/events/${encodeURIComponent(slug)}/files/${encodeURIComponent(fileId)}`;
-  // A gacha booth has no per-person count; the ticket balance is its limit.
+  // A booth is used up to its 1인 횟수; one that takes tickets also needs enough of them.
   const availableBooths = stampStatus ? [] : booths.filter((booth) => boothCanAttempt(boothOperatingStatus(booth, clock?.now ?? null, clock?.uncertaintyMs)) &&
-    (booth.ticketKind === "DECREASE" ? ticketBalance >= booth.ticketQty : (ownVisits[booth.id] ?? 0) < booth.limit));
+    (ownVisits[booth.id] ?? 0) < booth.limit && (booth.ticketKind !== "DECREASE" || ticketBalance >= booth.ticketQty));
   // Fixed booth URL (?view=stamp&booth=ID): opening it only shows the booth. Nothing is sent until 「인증하기」 is tapped.
   const [linkedBoothId, setLinkedBoothId] = useState<string | null>(null);
   useEffect(() => {
@@ -2149,8 +2149,8 @@ function StampTab({
   const linkedBlock: string | null = !linkedBooth ? null
     : pending ? "이전 요청을 확인하는 중입니다."
     : !boothCanAttempt(linkedStatus) && !stampStatus ? `지금은 인증할 수 없는 부스입니다. (${linkedStatus})`
-    : linkedBooth.ticketKind === "DECREASE" ? (ticketBalance < linkedBooth.ticketQty ? "이용권이 부족합니다. 체험 부스에서 이용권을 받아 오세요." : null)
-    : (ownVisits[linkedBooth.id] ?? 0) >= linkedBooth.limit ? "이 부스의 인증 횟수를 모두 사용했습니다." : null;
+    : (ownVisits[linkedBooth.id] ?? 0) >= linkedBooth.limit ? "이 부스의 인증 횟수를 모두 사용했습니다."
+    : linkedBooth.ticketKind === "DECREASE" && ticketBalance < linkedBooth.ticketQty ? "이용권이 부족합니다. 체험 부스에서 이용권을 받아 오세요." : null;
   const nextBooth = availableBooths[0];
   const canVisit = Boolean(nextBooth);
   // A booth may follow the event's 인증 방식 or have its own; the scan tools show when any booth is scanned by attendees.
@@ -2208,10 +2208,8 @@ function StampTab({
       setDone(`${visit.name || "참가자"}님 · ${visit.booth || "부스"} 인증을 기록했습니다.` +
         (visit.delta !== null && visit.balance !== null ? ` ${visit.delta > 0 ? "+" : "-"}${Math.abs(visit.delta)} · 잔액\u00a0${visit.balance}장` : ""));
       setCode("");
-      // Only a server success fills a slot and opens the modal; gacha booths hold no stamp, so they keep the status line only.
-      if (!scannedBooth || isStampBooth(scannedBooth)) {
-        openStampDialog({ kind: "success", boothName: visit.booth || scannedBooth?.name || "부스", imageId: scannedBooth?.stampImageId ?? null });
-      }
+      // Only a server success fills a slot and opens the modal.
+      openStampDialog({ kind: "success", boothName: visit.booth || scannedBooth?.name || "부스", imageId: scannedBooth?.stampImageId ?? null });
     } catch (error) {
       const details = error as { kind?: unknown; message?: unknown; code?: unknown; reason?: unknown };
       if (details.kind === "uncertain") return;
@@ -2222,7 +2220,7 @@ function StampTab({
       }
       if (limitReached) setCode((current) => normalize(current) === normalize(value) ? "" : current);
       // The modal follows the server's reason (closed, ended, sold out), never a guess from the screen's last status.
-      const alert = scannedBooth && isStampBooth(scannedBooth) ? stampAlertFor(details.code, details.reason) : null;
+      const alert = scannedBooth ? stampAlertFor(details.code, details.reason) : null;
       if (alert && scannedBooth) {
         openStampDialog({ kind: alert, boothName: scannedBooth.name, imageId: scannedBooth.stampImageId });
         return;
@@ -2325,7 +2323,7 @@ function StampTab({
               <>
                 <strong>{linkedBooth.name}</strong>
                 {linkedBooth.ticketKind !== "NONE" ? (
-                  <span>{linkedBooth.ticketKind === "INCREASE" ? `이용권 +${linkedBooth.ticketQty}장 받기` : `이용권 -${linkedBooth.ticketQty}장 사용 · 현장에서 가챠를 이용하세요`}</span>
+                  <span>{linkedBooth.ticketKind === "INCREASE" ? `이용권 ${linkedBooth.ticketQty}장 증가` : `이용권 ${linkedBooth.ticketQty}장 감소`}</span>
                 ) : null}
                 {linkedMode === "SELF" ? (
                   <button type="button" className={styles.submitButton} disabled={busy || pending || stampStatus !== undefined || linkedBlock !== null}
@@ -2360,7 +2358,7 @@ function StampTab({
           );
         })() : null}
         {booths.length ? <StampBoard slots={boardSlots} imageSrc={imageSrc} /> : <p className={styles.stampHint} role="status">스탬프 투어는 준비 중이에요. 아직 등록된 부스가 없습니다.</p>}
-        {booths.some((booth) => isStampBooth(booth) && operatingStatusOf(booth) === "인증 시 시간 확인") ? (
+        {booths.some((booth) => operatingStatusOf(booth) === "인증 시 시간 확인") ? (
           <p className={styles.stampHint}>운영 시각을 확인할 수 없어 인증할 때 서버에서 확인합니다.</p>
         ) : null}
         {booths.some((booth) => booth.ticketKind !== "NONE") ? (
@@ -2382,7 +2380,7 @@ function StampTab({
                           {`${hours.kind === "always" ? hours.text : hours.kind === "invalid" ? "운영시간 확인 필요" : `운영시간 ${hours.text}`}${hours.note ? ` · ${hours.note}` : ""}`}
                         </p>
                         <p className={styles.stampBoothInventory}>
-                          {booth.ticketKind === "INCREASE" ? `이용권 +${booth.ticketQty}장 받기` : `이용권 -${booth.ticketQty}장 (가챠) · 내 이용 ${ownVisits[booth.id] ?? 0}회`}
+                          {`이용권 ${booth.ticketQty}장 ${booth.ticketKind === "INCREASE" ? "증가" : "감소"} · 내 이용 ${ownVisits[booth.id] ?? 0}/${booth.limit}회`}
                         </p>
                         {booth.ticketKind === "DECREASE" && booth.capacity > 0 ? <p className={styles.stampBoothInventory}>{`남은 수량 ${Math.max(0, booth.capacity - booth.used)}개 (전체 ${booth.capacity}개)`}</p> : null}
                       </div>

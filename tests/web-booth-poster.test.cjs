@@ -19,7 +19,8 @@ test('the booth poster uses the fixed booth link, offers a PNG, and shares the i
   const booth = source.slice(source.indexOf('export function BoothPoster'));
   assert.match(booth, /\/home\?view=stamp&booth=\$\{encodeURIComponent\(boothId\)\}/);
   assert.match(booth, /<QRCode value=\{url\}/);
-  assert.match(booth, /PNG 저장/);
+  assert.match(booth, /action=\{<ProductButton type="button" variant="secondary" onClick=\{savePng\}>PNG 저장<\/ProductButton>\}/);
+  assert.match(source, /footer=\{<>\{action\}<ProductButton type="button" variant="primary" onClick=\{print\}>인쇄하기<\/ProductButton><\/>\}/, 'PNG 저장 sits right beside 인쇄하기 (owner 2026-12-23)');
   assert.match(booth, /toBlob/);
   assert.match(booth, /인증하기/);
   assert.match(booth, /이전 안내판의 QR은 유효합니다/);

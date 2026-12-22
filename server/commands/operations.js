@@ -1279,7 +1279,7 @@ function boothUnavailableMessage(booth, current) {
   return unavailable ? unavailable.message : null;
 }
 
-// Gacha tickets: a booth either leaves the balance alone (NONE, every booth
+// 이용권: a booth either leaves the balance alone (NONE, every booth
 // saved before this feature), grants `ticketQty` (INCREASE) or spends it
 // (DECREASE). The balance is derived, never stored: the event's starting
 // amount plus the signed `delta` snapshotted on each active visit, so it
@@ -1353,32 +1353,32 @@ function visitBooth(workspace, event, actor, input, assignment, now, commandId, 
   const ticketKind = boothTicketKind(booth);
   const ticketQty = boothTicketQty(booth);
   const balanceBefore = ticketBalanceOf(workspace, person.id);
-  // The balance is read after the event row lock, so two requests for the
-  // last ticket serialize and exactly one succeeds. A refusal writes nothing.
-  if (ticketKind === 'DECREASE' && balanceBefore < ticketQty) {
-    throw failure(409, '이용권이 부족합니다. 체험 부스에서 이용권을 받아 오세요.', undefined, 'TICKET_INSUFFICIENT');
-  }
   const visitsByBooth = new Map();
   for (const visit of activeVisits(workspace)) {
     if (!visit || String(visit.participantId) !== String(person.id)) continue;
     const id = String(visit.boothId);
     visitsByBooth.set(id, (visitsByBooth.get(id) || 0) + 1);
   }
-  // A gacha booth has no per-person count: the ticket balance is its limit.
-  if (ticketKind !== 'DECREASE' && (visitsByBooth.get(boothId) || 0) >= boothVisitLimit(booth)) {
+  // Every booth, also one that takes tickets, is used up to its own 1인 횟수 (owner 2026-12-23): one use is one stamp.
+  if ((visitsByBooth.get(boothId) || 0) >= boothVisitLimit(booth)) {
     if (!guestTicketToken) {
       throw failure(409, '이 참가자는 이 부스의 인증 횟수를 모두 사용했습니다.', undefined, 'BOOTH_LIMIT_REACHED');
     }
     const alternatives = list(workspace.booths).filter((item) =>
       item && item.id != null && String(item.id) !== '' && String(item.id) !== boothId &&
       !boothUnavailableMessage(item, current) &&
-      (boothTicketKind(item) === 'DECREASE' ? balanceBefore >= boothTicketQty(item)
-        : (visitsByBooth.get(String(item.id)) || 0) < boothVisitLimit(item))
+      (boothTicketKind(item) !== 'DECREASE' || balanceBefore >= boothTicketQty(item)) &&
+      (visitsByBooth.get(String(item.id)) || 0) < boothVisitLimit(item)
     ).length;
     const nextStep = alternatives
       ? `지금 인증할 수 있는 다른 부스는 ${alternatives}곳입니다.`
       : '지금 인증할 수 있는 다른 부스가 없습니다.';
     throw failure(409, `이 부스의 인증 횟수를 모두 사용했습니다. ${nextStep}`, undefined, 'BOOTH_LIMIT_REACHED');
+  }
+  // The balance is read after the event row lock, so two requests for the
+  // last ticket serialize and exactly one succeeds. A refusal writes nothing.
+  if (ticketKind === 'DECREASE' && balanceBefore < ticketQty) {
+    throw failure(409, '이용권이 부족합니다. 체험 부스에서 이용권을 받아 오세요.', undefined, 'TICKET_INSUFFICIENT');
   }
 
   booth.used = Math.max(0, Number(booth.used) || 0) + 1;

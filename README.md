@@ -1,6 +1,74 @@
 # EVENTOUCH
 
-행사대행사를 위한 한국어 행사 운영 SaaS입니다. 운영 콘솔, 현장 스태프, 참가자 웹과 공개 전광판을 하나의 Next.js 앱과 API로 제공합니다.
+행사대행사를 위한 한국어 행사 운영 SaaS입니다. 신청부터 입장, 현장 이벤트, 결과 보고서까지 한곳에서 처리합니다. 운영 콘솔, 현장 스태프, 참가자 웹과 공개 전광판을 하나의 Next.js 앱과 API로 제공합니다.
+
+```mermaid
+flowchart LR
+  C["운영 콘솔<br/>만들고 실행"] --> P["참가자 휴대폰<br/>티켓 · 안내 · 참여"]
+  C --> S["행사장 대형 화면<br/>공지 · 퀴즈 · 추첨"]
+  P -->|"QR 입장 · 응답 · 스탬프"| C
+  C --> R["결과 보고서<br/>슬라이드 · PDF"]
+```
+
+## 화면으로 보기
+
+아래 화면은 모두 가상의 행사와 가상의 참가자로 찍었습니다.
+
+### 1. 참가자 휴대폰
+
+앱을 설치하지 않고 링크로 엽니다. 홈에는 네 칸만 있고, 나머지는 한 번 눌러 들어갑니다.
+
+| 홈 | 모바일 티켓 | 행사 안내 | 프로그램 |
+| :---: | :---: | :---: | :---: |
+| <img src="docs/screens/attendee-home.png" alt="참가자 홈: 모바일 티켓, 행사 안내, 공지사항, 프로그램 네 칸" width="200"> | <img src="docs/screens/attendee-ticket.png" alt="입장 QR이 있는 모바일 티켓" width="200"> | <img src="docs/screens/attendee-guide.png" alt="날짜, 장소와 시간표" width="200"> | <img src="docs/screens/attendee-program.png" alt="행사에서 진행 중인 이벤트 목록" width="200"> |
+| 시작 시간, 입장 상태, 새 소식, 진행 중인 이벤트 수 | 입장과 퇴장에 같은 QR 사용 | 날짜 · 시간 · 장소 · 시간표 | 지금 참여할 수 있는 이벤트부터 |
+
+| 투표·퀴즈 참여 | 스탬프 투어 |
+| :---: | :---: |
+| <img src="docs/screens/attendee-vote.png" alt="보기 하나를 골라 투표하는 화면" width="200"> | <img src="docs/screens/attendee-stamp.png" alt="부스별 스탬프 칸과 이용권 잔액" width="200"> |
+| 보기를 고르고 제출 | 부스에 정한 1인 이용 횟수만큼 스탬프 칸이 생기고, 이용권은 증가 · 감소로 표시 |
+
+### 2. 운영 콘솔
+
+**행사 홈.** 입장 인원, 승인 대기, 지금 할 일, 오늘의 일정을 한 화면에서 봅니다.
+
+<img src="docs/screens/console-home.png" alt="누적 입장, 신청, 지금 할 일이 보이는 행사 홈">
+
+**참가자 리스트.** 신청 상태와 출입 상태를 거르고, 여러 명을 골라 메시지를 보냅니다. 연락처는 가려서 보여 줍니다.
+
+<img src="docs/screens/console-participants.png" alt="참가자 명단과 상태별 거르기">
+
+**입장·퇴장.** 스캐너로 티켓 QR을 찍거나, 참가자가 데스크 안내판 QR을 찍으면 바로 나타납니다.
+
+<img src="docs/screens/console-entry.png" alt="입장 받는 중 화면과 최근 처리 목록">
+
+**문자·알림톡 보내기.** 방법, 받는 사람, 내용, 보낼 때를 위에서 아래로 고르고 오른쪽 휴대폰에서 받는 모습을 확인합니다. 보내기 전에 확인 창이 한 번 더 뜹니다.
+
+<img src="docs/screens/console-compose.png" alt="방법, 받는 사람, 내용을 고르는 보내기 화면">
+
+**라이브 이벤트 현황.** 추첨, 투표, 퀴즈, Q&A, 만족도, 전광판 장면이 카드로 모입니다. 카드를 누르고 띄울 화면을 고르면 실행됩니다. 발표 화면, 로비 TV, 참가자 휴대폰을 함께 고를 수 있습니다.
+
+<img src="docs/screens/console-live.png" alt="이벤트 카드가 모인 라이브 이벤트 현황">
+
+<img src="docs/screens/console-launch.png" alt="퀴즈를 띄울 화면을 고르는 팝업">
+
+**부스와 QR 안내판.** 부스마다 1인 이용 횟수와 이용권 증가 · 감소를 정합니다. 안내판은 PNG로 저장하거나 바로 인쇄합니다.
+
+<img src="docs/screens/console-booth-qr.png" alt="PNG 저장과 인쇄하기 버튼이 있는 부스 QR 안내판">
+
+**페이지 꾸미기.** 참가자 화면을 휴대폰 미리보기로 보면서 고치고, 검토한 뒤 게시합니다.
+
+<img src="docs/screens/console-page.png" alt="휴대폰 미리보기가 있는 페이지 꾸미기">
+
+**결과 보고서.** 행사 집계로 채워진 슬라이드 16장에서 시작해 글, 사진, 배치를 고치고 PDF로 내보냅니다.
+
+<img src="docs/screens/console-report.png" alt="결과 보고서 슬라이드 편집기">
+
+### 3. 행사장 대형 화면
+
+공지, 퀴즈, 추첨, 투표 결과를 주소 하나로 띄웁니다. 화면을 여러 대 두고 서로 다른 내용을 보여 줄 수도 있습니다.
+
+<img src="docs/screens/stage-screen.png" alt="대형 화면에 띄운 공지">
 
 ## 시작
 

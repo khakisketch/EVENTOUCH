@@ -2394,7 +2394,7 @@ function StampGoalForm({ goal, boothCount, rewardEnabled, busy, blocked, reason,
   );
 }
 
-// Gacha tickets every attendee starts with. Booths then add (+) or spend (-) from this amount.
+// 이용권 every attendee starts with. Booths then add to or take from this amount.
 function TicketInitialForm({ value, busy, blocked, reason, onSave }: {
   value: number; busy: boolean; blocked: boolean; reason?: string; onSave: (value: number) => Promise<boolean>;
 }) {
@@ -2404,7 +2404,7 @@ function TicketInitialForm({ value, busy, blocked, reason, onSave }: {
   const valid = text.trim() !== "" && Number.isInteger(parsed) && parsed >= 0 && parsed <= 999;
   return (
     <div className={styles.stampGoal}>
-      <p className={styles.hint}>참가자가 처음 가지고 시작하는 가챠 이용권입니다. 기본은 0장이고, 이용권 부스에서 받거나 사용한 만큼 늘고 줄어듭니다.</p>
+      <p className={styles.hint}>참가자가 처음 가지고 시작하는 이용권 수입니다. 기본은 0장이고, 부스를 이용할 때마다 부스에 정한 만큼 늘거나 줄어듭니다.</p>
       <ValidatedForm className={styles.stampGoalForm} onSubmit={(event) => { event.preventDefault(); if (!busy && !blocked && valid && parsed !== value) void onSave(parsed); }}>
         <div className="form-field">
           <label htmlFor="ticket-initial">시작 이용권 (장)</label>
@@ -2884,7 +2884,7 @@ function BoothDialog({
             />
           </div>
           <div>
-            <label htmlFor="booth-limit">참가자 1인 횟수 (스탬프 칸 수)</label>
+            <label htmlFor="booth-limit">참가자 1인 이용 횟수 (스탬프 칸 수)</label>
             <input
               id="booth-limit"
               type="number"
@@ -2901,8 +2901,8 @@ function BoothDialog({
             <label htmlFor="booth-ticket-kind">이용권</label>
             <select id="booth-ticket-kind" value={ticketKind} disabled={ticketLocked} onChange={(event) => setTicketKind(event.target.value as Booth["ticketKind"])}>
               <option value="NONE">없음</option>
-              <option value="INCREASE">증가 (이용권 받기)</option>
-              <option value="DECREASE">차감 (가챠 사용)</option>
+              <option value="INCREASE">증가</option>
+              <option value="DECREASE">감소</option>
             </select>
           </div>
           <div>
