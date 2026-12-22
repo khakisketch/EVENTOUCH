@@ -1711,6 +1711,7 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
 
       </div>
       </div>
+      {confirmAction.dialog}
     </ConsolePage>
   );
 }

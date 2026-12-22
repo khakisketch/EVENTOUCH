@@ -553,7 +553,10 @@ async function startServer() {
       messageMaintenance.lastAttemptAt = new Date().toISOString();
       messageMaintenance.lastResult = 'running';
       maintenanceRun = runMessageMaintenance(database, genericMessaging.activeProvider(), { ...messageConfig, fileStorage, cursor: messageMaintenance.cursor, resolutionCursor: messageMaintenance.resolutionCursor })
-        .then((result) => { messageMaintenance.lastResult = result.skipped ? 'skipped' : 'ok'; })
+        .then(async (result) => {
+          messageMaintenance.lastResult = result.skipped ? 'skipped' : 'ok';
+          await require('./alimtalk-review').checkPendingReviews(database, genericMessaging.activeProvider());
+        })
         .catch(() => { messageMaintenance.lastResult = 'failed'; process.stderr.write('[eventouch] message maintenance failed; queued work is retained\n'); })
         .finally(() => { maintenanceRun = null; });
     }, Number.isFinite(interval) ? Math.min(3600000, Math.max(1000, interval)) : 60000) : null;

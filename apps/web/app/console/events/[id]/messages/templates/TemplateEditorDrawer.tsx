@@ -19,6 +19,7 @@ import ConsoleFormActions from "../../../../console-ui/ConsoleFormActions";
 import ConsoleNotice from "../../../../console-ui/ConsoleNotice";
 import { PlusIcon } from "../../../../console-ui/ConsoleIcons";
 import {
+  ALIMTALK_CATEGORIES,
   FIELD_LABELS,
   TEMPLATE_CHANNEL_CHOICES,
   TEMPLATE_VARIABLE_NAMES,
@@ -35,6 +36,10 @@ export type TemplateEditorDrawerProps = {
   pendingTemplate: TemplateAttempt | null;
   templateDraft: TemplateDraft;
   editingArchived: boolean;
+  /** Kakao is reading or has approved this wording, so it can no longer change. */
+  reviewLocked: boolean;
+  /** The saved template can be sent to Kakao for review now. */
+  canRequestReview: boolean;
   templateError: string | null;
   templateFieldError: { field: string; message: string } | null;
   templateNotice: string | null;
@@ -64,12 +69,15 @@ export type TemplateEditorDrawerProps = {
   onRequestNew: () => void;
   onClearDraft: () => void;
   onCancelResetConfirm: () => void;
+  onRequestReview: () => void;
 };
 
 export default function TemplateEditorDrawer({
   pendingTemplate,
   templateDraft,
   editingArchived,
+  reviewLocked,
+  canRequestReview,
   templateError,
   templateFieldError,
   templateNotice,
@@ -98,6 +106,7 @@ export default function TemplateEditorDrawer({
   onRequestNew,
   onClearDraft,
   onCancelResetConfirm,
+  onRequestReview,
 }: TemplateEditorDrawerProps) {
   const closeLocked = pendingTemplate !== null;
   return (
@@ -107,7 +116,7 @@ export default function TemplateEditorDrawer({
       {templateNotice ? <ConsoleNotice tone="success" role="status">{templateNotice}</ConsoleNotice> : null}
       {templateError && !pendingTemplate ? <ConsoleNotice tone="danger" role="alert">{templateError}</ConsoleNotice> : null}
       {pendingTemplate ? <section className={styles.sendRecovery} aria-labelledby="template-recovery-heading">
-        <h2 id="template-recovery-heading" tabIndex={-1}>{pendingTemplate.command === "template.save" ? "템플릿 저장 확인 필요" : pendingTemplate.payload.archived ? "템플릿 보관 확인 필요" : "템플릿 복원 확인 필요"}</h2>
+        <h2 id="template-recovery-heading" tabIndex={-1}>{pendingTemplate.command === "template.save" ? "템플릿 저장 확인 필요" : pendingTemplate.command !== "template.archive" ? "검수 요청 확인 필요" : pendingTemplate.payload.archived ? "템플릿 보관 확인 필요" : "템플릿 복원 확인 필요"}</h2>
         <p>변경이 이미 반영됐을 수 있습니다. 서버 처리 확인은 변경 요청을 다시 보내지 않습니다.</p>
         {templateError ? <p role="alert">{templateError}</p> : null}
         <div className={styles.sendRecoveryActions}>
@@ -158,11 +167,19 @@ export default function TemplateEditorDrawer({
         </div>
         {templateDraft.channel === "ALIMTALK" ? (
           <div>
-            <label htmlFor="template-solapi-id">공급사 승인 ID (Solapi)</label>
+            <label htmlFor="template-category">안내 종류</label>
+            <select id="template-category" value={templateDraft.category ?? ALIMTALK_CATEGORIES[0].value} onChange={(event) => onDraftChange({ ...templateDraft, category: event.target.value })}>
+              {ALIMTALK_CATEGORIES.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
+            </select>
+          </div>
+        ) : null}
+        {templateDraft.channel === "ALIMTALK" ? (
+          <div>
+            <label htmlFor="template-solapi-id">이미 승인받은 템플릿 ID (있을 때만)</label>
             <input
               id="template-solapi-id"
               maxLength={120}
-              required
+              readOnly={reviewLocked}
               value={templateDraft.solapiTemplateId}
               aria-invalid={templateFieldError?.field === "solapiTemplateId"}
               aria-describedby={templateFieldError?.field === "solapiTemplateId" ? "template-solapi-id-error" : undefined}
@@ -178,24 +195,26 @@ export default function TemplateEditorDrawer({
             ref={bodyRef}
             maxLength={2000}
             required
-            rows={3}
+            readOnly={reviewLocked}
+            rows={templateDraft.channel === "ALIMTALK" ? 9 : 3}
             value={templateDraft.body}
             aria-invalid={templateFieldError?.field === "body"}
             aria-describedby={templateFieldError?.field === "body" ? "template-body-error template-variables" : "template-variables"}
             onChange={(event) => onDraftChange({ ...templateDraft, body: event.target.value })}
           />
           <div className={styles.varChips} role="group" aria-label="변수 넣기">
-            {TEMPLATE_VARIABLE_NAMES.map(name => <button key={name} type="button" className={styles.varChip} disabled={messagesLocked || templateRecoveryLocked || busyAction === "template" || editingArchived} onClick={() => onInsertVariable(name)}>{`{{${name}}}`}</button>)}
+            {TEMPLATE_VARIABLE_NAMES.map(name => <button key={name} type="button" className={styles.varChip} disabled={messagesLocked || templateRecoveryLocked || busyAction === "template" || editingArchived || reviewLocked} onClick={() => onInsertVariable(name)}>{`{{${name}}}`}</button>)}
           </div>
           <p className={styles.help} id="template-variables">위 변수를 누르면 커서 위치에 들어갑니다. 받는 사람마다 이름·행사 정보로 바뀝니다. 럭키번호는 럭키드로우·투표에서 먼저 발급하세요.</p>
-          {templateDraft.channel === "ALIMTALK" ? <p className={styles.help}>공급사(Solapi)에서 승인받은 ID와 문구를 확인해 등록하세요. 승인 문구의 {"#{이름}"} 같은 변수는 위의 {"{{이름}}"} 형식으로 입력하며, 변수명은 제공된 개인화 정보와 같아야 합니다.</p> : null}
+          {templateDraft.channel === "ALIMTALK" ? <p className={styles.help}>{reviewLocked ? "카카오가 검수 중이거나 승인한 문구라 바꿀 수 없습니다. 다른 문구가 필요하면 새 템플릿을 만드세요." : "저장한 뒤 「검수 요청」을 누르면 카카오가 문구를 확인합니다."}</p> : null}
           {templateFieldError?.field === "body" ? <p className={styles.fieldError} id="template-body-error" role="alert">{templateFieldError.message}</p> : null}
         </div>
         {templateFieldError && !FIELD_LABELS[templateFieldError.field] ? <p className={styles.fieldError} role="alert">{templateFieldError.message}</p> : null}
         <ConsoleFormActions>
-          <ProductButton variant="primary" type="submit" disabled={busyAction !== null || messagesLocked} title={messagesLocked ? messagesLockReason : undefined}>
+          <ProductButton variant={canRequestReview ? "secondary" : "primary"} type="submit" disabled={busyAction !== null || messagesLocked} title={messagesLocked ? messagesLockReason : undefined}>
             {busyAction === "template" ? "저장 중…" : templateDraft.id ? "템플릿 저장" : "템플릿 추가"}
           </ProductButton>
+          {canRequestReview ? <ProductButton type="button" variant="primary" disabled={busyAction !== null || messagesLocked} onClick={onRequestReview}>검수 요청</ProductButton> : null}
           {templateDraft.id ? (
             <ProductButton type="button" className={styles.textButton} variant="ghost" onClick={onRequestNew} icon={<PlusIcon />}>새로 작성</ProductButton>
           ) : null}

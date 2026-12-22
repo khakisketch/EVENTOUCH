@@ -306,6 +306,11 @@
   font-size: var(--small);
 }
 
+.templateSummary .reviewState { font-weight: 600; }
+.templateSummary .reviewState[data-tone="success"] { color: var(--success); }
+.templateSummary .reviewState[data-tone="danger"] { color: var(--danger); }
+.templateSummary .reviewReason { color: var(--ink); overflow-wrap: anywhere; white-space: pre-line; }
+
 .templateActions {
   flex: none;
   gap: var(--s2);
@@ -1550,3 +1555,10 @@ button.quietAction:disabled { color: var(--muted); }
 }
 .savedTemplates { padding: var(--s3) var(--s4); border: 1px solid var(--line); border-radius: var(--r-card); background: var(--surface-muted); }
 .savedTemplates .templatePicker { margin-top: 0; }
+/* 휴대폰: 템플릿 줄을 세로로 내려 단추가 모두 보이게 한다(가로로 밀지 않는다). */
+.templateManager .templateList { grid-template-columns: minmax(0, 1fr); }
+@media (max-width: 640px) {
+  .templateManager .templateList { max-height: none; padding-right: 0; }
+  .templateManager .templateRow { flex-direction: column; align-items: stretch; }
+  .templateManager .templateRow .templateActions { justify-content: flex-start; flex-wrap: wrap; }
+}

@@ -84,6 +84,8 @@ export const ACTIVITY_LABELS: Record<string, string> = {
   "screen.publicFields": "독립 스크린 공개 정보 변경",
   // Content results (templates, messages, payments, rewards, reports).
   "template.save": "템플릿 저장",
+  "template.review-request": "알림톡 검수 요청",
+  "template.review-check": "알림톡 승인 확인",
   "message.create": "메시지 발송 요청",
   "message.create-reviewed": "메시지 발송 요청",
   "message.create-charset-reviewed": "메시지 발송 요청",

@@ -225,6 +225,8 @@ function uncertainCommandLabel(command: string | null, path: string): string {
     case "message.sync": return "메시지 동기화";
     case "template.save": return "템플릿 저장";
     case "template.archive": return "템플릿 보관·복원";
+    case "template.review-request": return "알림톡 검수 요청";
+    case "template.review-check": return "알림톡 승인 확인";
     case "participant.import": return "명단 가져오기";
     case "participant.status": return "참가자 상태 변경";
     case "participant.bulk-cancel": return "신청 일괄 취소";

@@ -218,6 +218,8 @@ const COMMAND_WRITE_SCOPE: Record<string, string> = {
   "autoNotify.save": "messages",
   "template.save": "messages",
   "template.archive": "messages",
+  "template.review-request": "messages",
+  "template.review-check": "messages",
   "payment.simulate": "messages",
   "payment.refund-request": "messages",
   "payment.refund": "messages",

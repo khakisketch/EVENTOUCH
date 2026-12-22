@@ -22,6 +22,10 @@ type Template = {
   description: string;
   archived: boolean;
   version: number;
+  /** Kakao category code used for the review request. */
+  category: string;
+  /** Kakao review of an alimtalk template written here; null when none was requested. */
+  review: { status: string; reason: string } | null;
 };
 // notEntered: a confirmed-known "never came in" state from the bootstrap's
 // attendance fields (inside/everIn). Unknown or under-review presence is not
@@ -105,9 +109,11 @@ type TemplateDraft = {
   body: string;
   solapiTemplateId: string;
   description: string;
+  category?: string;
   version?: number;
 };
-type TemplateAttempt = { eventId: string; id: string; command: "template.save" | "template.archive"; fingerprint: string; payload: Record<string, unknown>; draft: TemplateDraft; target?: Template };
+type TemplateCommand = "template.save" | "template.archive" | "template.review-request" | "template.review-check";
+type TemplateAttempt = { eventId: string; id: string; command: TemplateCommand; fingerprint: string; payload: Record<string, unknown>; draft: TemplateDraft; target?: Template };
 type CampaignDraft = {
   title: string;
   channel: string;
@@ -324,7 +330,7 @@ const MESSAGE_CHANNEL_CHOICES = [
   { value: "ALIMTALK", label: "카카오 알림톡", description: "승인된 알림톡 템플릿을 선택하고 미전달 시 문자 대체 여부를 정합니다." },
 ] as const;
 const TEMPLATE_CHANNEL_CHOICES = MESSAGE_CHANNEL_CHOICES.map(choice => ({ ...choice,
-  description: choice.value === "SMS" ? "사진은 발송할 때 첨부합니다. 내용과 사진에 따라 문자 유형이 자동 결정됩니다." : choice.description,
+  description: choice.value === "SMS" ? "사진은 발송할 때 첨부합니다. 내용과 사진에 따라 문자 유형이 자동 결정됩니다." : "카카오가 승인한 문구만 보낼 수 있습니다.",
 }));
 function textFamilyChannel(channel: string, imageFileId: string): string {
   return channel === "ALIMTALK" ? "ALIMTALK" : imageFileId ? "MMS" : "SMS";
@@ -604,7 +610,31 @@ function parseTemplate(value: unknown): Template | null {
     description: text(item.description),
     archived: item.archived === true,
     version: Number.isSafeInteger(item.version) && Number(item.version) >= 0 ? Number(item.version) : 0,
+    category: text(item.category, ALIMTALK_CATEGORIES[0].value),
+    review: asRecord(item.review) ? { status: text(asRecord(item.review)?.status), reason: text(asRecord(item.review)?.reason) } : null,
   };
+}
+
+// Kakao's category codes; the server keeps the same list (server/alimtalk-review.js).
+const ALIMTALK_CATEGORIES = [
+  { value: "004001", label: "행사 이용 안내·공지" },
+  { value: "004002", label: "참가 신청 접수" },
+  { value: "003001", label: "참가 확정" },
+  { value: "004008", label: "행사 날짜 알림" },
+  { value: "004004", label: "입장권 안내" },
+  { value: "004006", label: "만족도 조사 요청" },
+];
+type AlimtalkReview = { label: string; tone: "neutral" | "info" | "success" | "danger"; canRequest: boolean; canCheck: boolean; locked: boolean };
+function alimtalkReviewView(template: Pick<Template, "solapiTemplateId" | "review">): AlimtalkReview {
+  if (template.solapiTemplateId) return { label: "승인됨", tone: "success", canRequest: false, canCheck: false, locked: template.review !== null };
+  switch (template.review?.status) {
+    case "INSPECTING": return { label: "카카오 검수 중", tone: "info", canRequest: false, canCheck: true, locked: true };
+    case "REQUESTING":
+    case "UNCONFIRMED": return { label: "검수 접수 확인 필요", tone: "info", canRequest: false, canCheck: true, locked: true };
+    case "REJECTED": return { label: "반려됨", tone: "danger", canRequest: true, canCheck: false, locked: false };
+    case "FAILED": return { label: "검수 접수 안 됨", tone: "danger", canRequest: true, canCheck: false, locked: false };
+    default: return { label: "검수 요청 전", tone: "neutral", canRequest: true, canCheck: false, locked: false };
+  }
 }
 
 function parseParticipant(value: unknown, reviewVersions: Record<string, unknown> | null): Participant | null {
@@ -767,5 +797,5 @@ function readComposeEntryParams(search: string): { kind: "copy" | "edit" | "temp
   return null;
 }
 
-export { MMS_IMAGE_MAX_BYTES, ALIMTALK_CARD_LIMIT, recipientEligible, recipientVersionsMatch, EMPTY_TEMPLATE, EMPTY_CAMPAIGN, previewMessageExample, PURPOSE_TEMPLATES, EVENT_OFFSET_CHOICES, koreaToday, FIELD_LABELS, ATTENTION_STATUSES, isOverdue, needsAttention, RECIPIENT_STATUS_OPTIONS, asRecord, text, IMMEDIATE_SEND_NEEDS_CONNECTION, ALIMTALK_FALLBACK_NOTICE, ALIMTALK_NO_FALLBACK_NOTICE, campaignCharsetIssue, MESSAGE_CHANNEL_CHOICES, TEMPLATE_CHANNEL_CHOICES, textFamilyChannel, familyLabel, authoringTypeLabel, channelLabel, scheduleModeNotice, scheduleServerStatus, scheduleCheckedAt, scheduleStatusWithTime, participantStatusLabel, maskPhone, parseRecipientChanges, messageStatusLabel, deliveryStatusLabel, campaignStatusView, deliveryStatusView, failureReasonLabel, statusTone, hasExplicitTimeZone, scheduledInstant, formatHumanInstant, formatDate, formatScheduledInput, formatWhenShort, formatSavedSchedule, serverError, parseAutoNotify, parseTemplate, parseParticipant, parseDelivery, parseCampaign, TEMPLATE_VARIABLE_NAMES, canReloadCampaign, canReloadReservationEdit, readComposeEntryParams };
+export { ALIMTALK_CATEGORIES, alimtalkReviewView, MMS_IMAGE_MAX_BYTES, ALIMTALK_CARD_LIMIT, recipientEligible, recipientVersionsMatch, EMPTY_TEMPLATE, EMPTY_CAMPAIGN, previewMessageExample, PURPOSE_TEMPLATES, EVENT_OFFSET_CHOICES, koreaToday, FIELD_LABELS, ATTENTION_STATUSES, isOverdue, needsAttention, RECIPIENT_STATUS_OPTIONS, asRecord, text, IMMEDIATE_SEND_NEEDS_CONNECTION, ALIMTALK_FALLBACK_NOTICE, ALIMTALK_NO_FALLBACK_NOTICE, campaignCharsetIssue, MESSAGE_CHANNEL_CHOICES, TEMPLATE_CHANNEL_CHOICES, textFamilyChannel, familyLabel, authoringTypeLabel, channelLabel, scheduleModeNotice, scheduleServerStatus, scheduleCheckedAt, scheduleStatusWithTime, participantStatusLabel, maskPhone, parseRecipientChanges, messageStatusLabel, deliveryStatusLabel, campaignStatusView, deliveryStatusView, failureReasonLabel, statusTone, hasExplicitTimeZone, scheduledInstant, formatHumanInstant, formatDate, formatScheduledInput, formatWhenShort, formatSavedSchedule, serverError, parseAutoNotify, parseTemplate, parseParticipant, parseDelivery, parseCampaign, TEMPLATE_VARIABLE_NAMES, canReloadCampaign, canReloadReservationEdit, readComposeEntryParams };
 export type { StatusView, Template, Participant, Delivery, Campaign, ReadyState, RecipientChange, ChangeDetails, MessageSchedule, WorkspaceState, TemplateDraft, TemplateAttempt, CampaignDraft, CommandResult, ServerError, CampaignFieldError, SendPending, ProviderCheckAttempt, AudiencePreset, EventOffset, PurposeTemplate };

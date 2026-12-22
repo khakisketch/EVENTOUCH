@@ -61,6 +61,8 @@ import {
   type ChangeDetails,
   type CommandResult,
   EMPTY_CAMPAIGN,
+  ALIMTALK_CATEGORIES,
+  alimtalkReviewView,
   EMPTY_TEMPLATE,
   EVENT_OFFSET_CHOICES,
   type EventOffset,
@@ -497,7 +499,7 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
     const id = templateSaveRef.current?.commandId;
     return busyAction === "template" && id ? manageOperatorReceipt(id) : undefined;
   }, [busyAction]);
-  const otherTemplateReceipt = eventReceipts.some((entry) => ["template.save", "template.archive"].includes(entry.command) &&
+  const otherTemplateReceipt = eventReceipts.some((entry) => ["template.save", "template.archive", "template.review-request", "template.review-check"].includes(entry.command) &&
     entry.commandId !== pendingTemplate?.id && entry.commandId !== templateSaveRef.current?.commandId);
   const retryRefs = useRef(new Map<string, { fingerprint: string; commandId: string }>());
   const syncRefs = useRef(new Map<string, { fingerprint: string; commandId: string }>());
@@ -1127,7 +1129,8 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
     ? templateDraft.name !== editingTemplate.name ||
       templateDraft.channel !== editingTemplate.channel ||
       templateDraft.body !== editingTemplate.body ||
-      templateDraft.solapiTemplateId !== editingTemplate.solapiTemplateId
+      templateDraft.solapiTemplateId !== editingTemplate.solapiTemplateId ||
+      (templateDraft.channel === "ALIMTALK" && (templateDraft.category ?? editingTemplate.category) !== editingTemplate.category)
     // Reopened 2026-11-24 (M10): only typed values count as work in progress. Picking the 알림톡 radio alone does not.
     : templateDraft.name !== EMPTY_TEMPLATE.name || templateDraft.body !== EMPTY_TEMPLATE.body || templateDraft.solapiTemplateId !== EMPTY_TEMPLATE.solapiTemplateId;
   const composeDirty =
@@ -1296,6 +1299,7 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
       body: templateDraft.body,
       solapiTemplateId: templateDraft.solapiTemplateId,
       description: templateDraft.description,
+      ...(templateDraft.channel === "ALIMTALK" ? { category: templateDraft.category ?? ALIMTALK_CATEGORIES[0].value } : {}),
     };
     if (templateDraft.id) { payload.id = templateDraft.id; payload.expectedVersion = templateDraft.version ?? 0; }
     const fingerprint = fingerprintFor("template.save", payload);
@@ -1330,7 +1334,7 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
       const result = await postCommand(attempt.command, attempt.payload, attempt.id);
       if (activeMessageEventRef.current !== attempt.eventId) return;
       const saved = parseTemplate(result.template);
-      if (!saved || !(attempt.command === "template.archive" ? confirmsTemplateArchive(attempt.payload, result, attempt.target) : confirmsTemplateSave(attempt.payload, result))) {
+      if (!saved || !(attempt.command === "template.archive" ? confirmsTemplateArchive(attempt.payload, result, attempt.target) : attempt.command === "template.save" ? confirmsTemplateSave(attempt.payload, result) : saved.id === attempt.payload.id && saved.review !== null)) {
         markUnconfirmed();
         return;
       }
@@ -1342,8 +1346,12 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
       acknowledgeOperatorReceipt(attempt.id); forgetOperatorReceipt(attempt.id);
       templateSaveRef.current = null;
       pendingTemplateRef.current = null; setPendingTemplate(null); setTemplateError(null);
-      if (attempt.command === "template.save") setTemplateDraft((current) => JSON.stringify(current) === JSON.stringify(attempt.draft) ? { ...saved } : current);
-      setTemplateNotice(attempt.command === "template.save" ? "템플릿을 저장했습니다." : saved.archived ? "템플릿을 보관했습니다. 기존 발송 기록과 등록된 예약은 유지됩니다." : "템플릿을 복원했습니다. 새 메시지에서 다시 선택할 수 있습니다.");
+      if (attempt.command !== "template.archive") setTemplateDraft((current) => JSON.stringify(current) === JSON.stringify(attempt.draft) && (attempt.command === "template.save" || current.id === saved.id) ? { ...saved } : current);
+      if (attempt.command === "template.review-request" || attempt.command === "template.review-check") {
+        const view = alimtalkReviewView(saved);
+        if (view.tone === "danger") setTemplateError(`〈${saved.name}〉 ${view.label}. ${saved.review?.reason ?? ""}`.trim());
+        else setTemplateNotice(saved.solapiTemplateId ? "승인됐습니다. 이제 이 템플릿으로 알림톡을 보낼 수 있습니다." : saved.review?.status === "INSPECTING" ? attempt.command === "template.review-request" ? "카카오에 검수를 요청했습니다. 결과가 나오면 목록에 표시됩니다." : "아직 카카오가 검수하고 있습니다." : "카카오 접수 결과를 아직 확인하지 못했습니다. 잠시 뒤 승인 확인을 눌러 주세요.");
+      } else setTemplateNotice(attempt.command === "template.save" ? saved.channel === "ALIMTALK" && !saved.solapiTemplateId ? "템플릿을 저장했습니다. 이어서 「검수 요청」을 누르세요." : "템플릿을 저장했습니다." : saved.archived ? "템플릿을 보관했습니다. 기존 발송 기록과 등록된 예약은 유지됩니다." : "템플릿을 복원했습니다. 새 메시지에서 다시 선택할 수 있습니다.");
     } catch (error) {
       if (activeMessageEventRef.current !== attempt.eventId) return;
       const status = (error as { status?: unknown }).status;
@@ -1587,6 +1595,22 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
     const id = takeCommandId(templateSaveRef, fingerprint);
     templateFocusOriginRef.current = document.activeElement;
     await executeTemplateSave({ eventId, id, command: "template.archive", fingerprint, payload, draft: { ...templateDraft }, target: { ...template } }, false);
+  }
+
+  async function runTemplateReview(template: Template, command: "template.review-request" | "template.review-check") {
+    if (inFlightRef.current || templateRecoveryLocked || state.kind !== "ready" || !state.canWriteMessages || state.stage === "ARCHIVED") return;
+    setTemplateError(null); setTemplateFieldError(null); setTemplateNotice(null);
+    const payload = command === "template.review-request" ? { id: template.id, expectedVersion: template.version } : { id: template.id };
+    const fingerprint = fingerprintFor(command, payload);
+    const id = takeCommandId(templateSaveRef, fingerprint);
+    templateFocusOriginRef.current = document.activeElement;
+    await executeTemplateSave({ eventId, id, command, fingerprint, payload, draft: { ...templateDraft } }, false);
+  }
+  function askTemplateReview(template: Template) {
+    confirmAction.ask({
+      summary: `〈${template.name}〉 문구를 카카오에 보내 검수를 요청할까요? 검수하는 동안과 승인된 뒤에는 문구를 바꿀 수 없습니다. 참가자에게는 아무것도 보내지 않습니다.`,
+      confirmLabel: "검수 요청", run: () => { void runTemplateReview(template, "template.review-request"); },
+    });
   }
 
   function clearTemplateDraft() {
@@ -3862,6 +3886,9 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
       pendingTemplate={pendingTemplate}
       templateDraft={templateDraft}
       editingArchived={Boolean(editingTemplate?.archived)}
+      reviewLocked={editingTemplate?.channel === "ALIMTALK" && alimtalkReviewView(editingTemplate).locked}
+      canRequestReview={editingTemplate?.channel === "ALIMTALK" && !editingTemplate.archived && !templateDirty && !templateRecoveryLocked && alimtalkReviewView(editingTemplate).canRequest}
+      onRequestReview={() => { if (editingTemplate) askTemplateReview(editingTemplate); }}
       templateError={templateError}
       templateFieldError={templateFieldError}
       templateNotice={templateNotice}
@@ -4080,7 +4107,7 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
               <ConsoleToast message={templateNotice ?? ""} />
               {templateError && !pendingTemplate ? <ConsoleNotice tone="danger" role="alert">{templateError}</ConsoleNotice> : null}
               {pendingTemplate ? <section className={styles.sendRecovery} aria-labelledby="template-recovery-heading">
-                <h2 id="template-recovery-heading" tabIndex={-1}>{pendingTemplate.command === "template.save" ? "템플릿 저장 확인 필요" : pendingTemplate.payload.archived ? "템플릿 보관 확인 필요" : "템플릿 복원 확인 필요"}</h2>
+                <h2 id="template-recovery-heading" tabIndex={-1}>{pendingTemplate.command === "template.save" ? "템플릿 저장 확인 필요" : pendingTemplate.command !== "template.archive" ? "검수 요청 확인 필요" : pendingTemplate.payload.archived ? "템플릿 보관 확인 필요" : "템플릿 복원 확인 필요"}</h2>
                 <p>변경이 이미 반영됐을 수 있습니다. 서버 처리 확인은 변경 요청을 다시 보내지 않습니다.</p>
                 {templateError ? <p role="alert">{templateError}</p> : null}
                 <div className={styles.sendRecoveryActions}>
@@ -4116,6 +4143,8 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
                 onArchiveToggle={(template) => { if (template.archived) confirmAction.ask({ summary: `〈${template.name}〉 템플릿을 복원할까요? 새 메시지의 선택 목록에 다시 나옵니다.`, confirmLabel: "템플릿 복원", run: () => { void changeTemplateArchive(template, false); } }); else { setTemplateEditConfirm(null); setTemplateResetConfirm(false); setTemplateArchiveConfirm({ ...template }); } }}
                 onArchiveConfirm={(template) => { void changeTemplateArchive(template, true); }}
                 onArchiveConfirmCancel={() => setTemplateArchiveConfirm(null)}
+                onReviewRequest={askTemplateReview}
+                onReviewCheck={(template) => { void runTemplateReview(template, "template.review-check"); }}
               />
               {templateEditorDrawerNode}
             </ConsoleSection>
@@ -4135,6 +4164,7 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
             )} />
         </>
       )}
+      {confirmAction.dialog}
     </ConsolePage>
   );
 }

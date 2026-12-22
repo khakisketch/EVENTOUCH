@@ -14,11 +14,14 @@ const { normalizeScheduleAnchor, anchorInstant } = require('../message-schedule-
 const slideCatalogue = require('../../apps/web/lib/report-slides.cjs');
 const slideLayout = require('../../apps/web/lib/report-slide-layout.cjs');
 const { requireOperatorFile } = require('./event-evidence');
+const alimtalkReview = require('../alimtalk-review');
 
 const COMMANDS = new Set([
   'autoNotify.save',
   'template.save',
   'template.archive',
+  'template.review-request',
+  'template.review-check',
   'message.create',
   'message.create-reviewed',
   'message.create-charset-reviewed',
@@ -137,10 +140,14 @@ function saveTemplate(ctx, input) {
     version: templateVersion(old) + 1,
     archived: false,
   };
-  if (channel === 'ALIMTALK' && !template.solapiTemplateId) {
-    // Without an approved id an alimtalk send is impossible; catching it here
-    // is better than accepting a campaign that can never go out.
-    throw ctx.fail(400, '알림톡 템플릿은 Solapi 승인 템플릿 ID가 필요합니다', 'solapiTemplateId');
+  // An alimtalk template may be saved before it is approved: the operator writes it here and asks Kakao to review
+  // it (server/alimtalk-review.js). Sending still requires solapiTemplateId, so an unapproved one never goes out.
+  if (channel === 'ALIMTALK') template.category = alimtalkReview.category(ctx.clean(input.category, 12) || old?.category);
+  if (old?.review && alimtalkReview.LOCKED.has(old.review.status) &&
+      (channel !== old.channel || template.body !== old.body || template.solapiTemplateId !== old.solapiTemplateId)) {
+    throw ctx.fail(409, old.review.status === 'APPROVED'
+      ? '승인된 문구는 바꿀 수 없습니다. 새 템플릿을 만들어 다시 검수를 요청하세요'
+      : '카카오가 검수하고 있어 문구를 바꿀 수 없습니다', 'body');
   }
   if (old) Object.assign(old, template);
   else ctx.workspace.templates.push(template);
@@ -1446,6 +1453,8 @@ async function apply(ctx) {
     case 'autoNotify.save': return require('../auto-notify').saveAutoNotify(ctx, ctx.input);
     case 'template.save': return saveTemplate(ctx, ctx.input);
     case 'template.archive': return archiveTemplate(ctx, ctx.input);
+    case 'template.review-request': return alimtalkReview.requestReview(ctx, ctx.input);
+    case 'template.review-check': return alimtalkReview.checkReview(ctx, ctx.input);
     case 'message.create': return createMessage(ctx, ctx.input);
     case 'message.create-reviewed': return createMessage(ctx, ctx.input);
     case 'message.create-charset-reviewed': return createMessage(ctx, ctx.input);

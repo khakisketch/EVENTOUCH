@@ -474,7 +474,37 @@ function createSolapiProvider(config, { fetchImpl = globalThis.fetch, timeoutMs 
     return { ok: true, imageId };
   }
 
-  return { sendBatch, pollResults, groupMessages, findSubmission, uploadImage, state: messagingStateFromConfig(config), buildMessage, call };
+  // Alimtalk templates (/kakao/v2/templates). Paths and fields follow the vendor SDK (solapi 6.1.0); the
+  // inspection request itself is not wrapped by the SDK, only its cancel counterpart.
+  async function findTemplate({ templateId, name }) {
+    if (!config.kakaoReady) return { ok: false, reason: 'NOT_CONFIGURED' };
+    if (templateId) {
+      const result = await call(`/kakao/v2/templates/${encodeURIComponent(templateId)}`);
+      if (result.ok) return { ok: true, template: result.payload };
+      return result.reason === 'NOT_FOUND' ? { ok: true, template: null } : result;
+    }
+    const seen = new Set(['']);
+    let startKey = '';
+    for (let page = 0; page < MAX_GROUP_PAGES; page += 1) {
+      const result = await call('/kakao/v2/templates', { query: { channelId: config.kakaoPfId, limit: 100, startKey } });
+      if (!result.ok) return result;
+      if (!Array.isArray(result.payload?.templateList)) return { ok: false, reason: 'UNCONFIRMED' };
+      const template = result.payload.templateList.find((item) => item && item.name === name);
+      if (template) return { ok: true, template };
+      const next = result.payload.nextKey;
+      if (!next) return { ok: true, template: null };
+      if (seen.has(next)) break;
+      seen.add(next);
+      startKey = next;
+    }
+    // Pages were left unread, so absence is not proven and nothing may be created from it.
+    return { ok: false, reason: 'UNCONFIRMED' };
+  }
+  const createTemplate = (body) => call('/kakao/v2/templates', { method: 'POST', body: { ...body, channelId: config.kakaoPfId } });
+  const updateTemplate = (templateId, body) => call(`/kakao/v2/templates/${encodeURIComponent(templateId)}`, { method: 'PUT', body });
+  const requestInspection = (templateId) => call(`/kakao/v2/templates/${encodeURIComponent(templateId)}/inspection`, { method: 'PUT', body: {} });
+
+  return { sendBatch, pollResults, groupMessages, findSubmission, uploadImage, findTemplate, createTemplate, updateTemplate, requestInspection, state: messagingStateFromConfig(config), buildMessage, call };
 }
 
 // Solapi reports an accepted message as PENDING/SENDING and only settles to

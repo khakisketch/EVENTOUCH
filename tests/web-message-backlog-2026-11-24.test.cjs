@@ -118,7 +118,7 @@ test('M9/M10/M11/M12: wording, template dirty check, variable chips, calmer hist
   assert.match(WORKSPACE, /id="campaign-submit-reason"/u);
   assert.match(WORKSPACE, /templateDraft\.name !== EMPTY_TEMPLATE\.name \|\| templateDraft\.body !== EMPTY_TEMPLATE\.body/u);
   assert.match(WORKSPACE, /function insertTemplateVariable\(name: string\)/u);
-  assert.match(read('apps/web/app/console/events/[id]/messages/templates/TemplateEditorDrawer.tsx'), /공급사 승인 ID \(Solapi\)/u);
+  assert.match(read('apps/web/app/console/events/[id]/messages/templates/TemplateEditorDrawer.tsx'), /이미 승인받은 템플릿 ID \(있을 때만\)/u);
   const css = read('apps/web/app/console/events/[id]/messages/MessagingWorkspace.module.css');
   assert.match(css, /\.campaignActions \[data-product-variant="destructive"\] \{ margin-inline: var\(--s3\); \}/u);
   assert.match(css, /\.deliveries summary \{[^}]*color: var\(--ink\)/u);

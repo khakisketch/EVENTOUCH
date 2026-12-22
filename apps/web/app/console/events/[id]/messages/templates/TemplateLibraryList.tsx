@@ -7,6 +7,7 @@ import ProductButton from "../../../../../ui/ProductButton";
 import ConsoleConfirm from "../../../../console-ui/ConsoleConfirm";
 import { PencilIcon } from "../../../../console-ui/ConsoleIcons";
 import {
+  alimtalkReviewView,
   familyLabel,
   type Template,
 } from "../shared/message-model";
@@ -30,6 +31,8 @@ export type TemplateLibraryListProps = {
   onArchiveToggle: (template: Template) => void;
   onArchiveConfirm: (template: Template) => void;
   onArchiveConfirmCancel: () => void;
+  onReviewRequest: (template: Template) => void;
+  onReviewCheck: (template: Template) => void;
 };
 
 export default function TemplateLibraryList({
@@ -49,6 +52,8 @@ export default function TemplateLibraryList({
   onArchiveToggle,
   onArchiveConfirm,
   onArchiveConfirmCancel,
+  onReviewRequest,
+  onReviewCheck,
 }: TemplateLibraryListProps) {
   const activeTemplates = templates.filter(template => !template.archived);
   const templateSearch = templateQuery.trim().normalize("NFKC").toLocaleLowerCase("ko-KR");
@@ -70,20 +75,27 @@ export default function TemplateLibraryList({
       <div className={styles.templateListPanel}>
         {templates.length > 0 ? <div className={styles.templateNew}><ProductButton type="button" variant="secondary" disabled={messagesLocked || templateRecoveryLocked || busyAction !== null} onClick={onRequestNew}>새 템플릿 만들기</ProductButton></div> : null}
         {visibleTemplates.length ? <ul className={styles.templateList} tabIndex={0} aria-label="메시지 템플릿 목록">
-          {visibleTemplates.map(template => <li key={template.id} className={styles.templateRow} data-template-id={template.id}>
+          {visibleTemplates.map(template => {
+            const review = template.channel === "ALIMTALK" ? alimtalkReviewView(template) : null;
+            const locked = messagesLocked || templateRecoveryLocked || busyAction !== null;
+            return <li key={template.id} className={styles.templateRow} data-template-id={template.id}>
             <div className={styles.templateSummary}>
               <strong>{template.name}</strong><span>{familyLabel(template.channel)}</span>
               {template.description ? <small>{template.description}</small> : null}
               {template.archived ? <small>보관됨</small> : null}
-              {template.channel === "ALIMTALK" ? <small>승인 ID {template.solapiTemplateId ? "등록됨" : "미등록"}</small> : null}
+              {review ? <small className={styles.reviewState} data-tone={review.tone}>{review.label}</small> : null}
+              {review && !template.solapiTemplateId && template.review?.reason ? <small className={styles.reviewReason}>{template.review.reason}</small> : null}
               {template.body ? <p className={styles.templateBodyPreview}>{template.body}</p> : null}
             </div>
             <div className={styles.templateActions}>
-              {!template.archived ? <ProductButton type="button" variant="secondary" disabled={messagesLocked || templateRecoveryLocked || busyAction !== null} onClick={() => onUseTemplate(template)}>사용</ProductButton> : null}
+              {!template.archived && review?.canRequest ? <ProductButton type="button" variant="primary" disabled={locked} onClick={() => onReviewRequest(template)}>검수 요청</ProductButton> : null}
+              {!template.archived && review?.canCheck ? <ProductButton type="button" variant="secondary" disabled={locked} onClick={() => onReviewCheck(template)}>승인 확인</ProductButton> : null}
+              {!template.archived && (!review || template.solapiTemplateId) ? <ProductButton type="button" variant="secondary" disabled={messagesLocked || templateRecoveryLocked || busyAction !== null} onClick={() => onUseTemplate(template)}>사용</ProductButton> : null}
               <ProductButton type="button" variant="ghost" disabled={template.archived || templateRecoveryLocked || busyAction !== null} onClick={() => onRequestEdit(template)} icon={<PencilIcon />}>{messagesLocked ? "내용 보기" : "편집"}</ProductButton>
               <ProductButton type="button" variant="ghost" disabled={messagesLocked || templateRecoveryLocked || busyAction !== null} onClick={() => onArchiveToggle(template)}>{template.archived ? "복원" : "보관"}</ProductButton>
             </div>
-          </li>)}
+          </li>;
+          })}
         </ul> : <div className={styles.templateLibraryEmpty}>
           <p className={styles.help}>{templates.length === 0 ? "자주 쓰는 안내를 저장해 두면 다음 발송에 다시 사용할 수 있습니다." : templateScope === "ARCHIVED" && !templateSearch ? "보관된 템플릿이 없습니다. 사용하지 않는 문구를 보관하면 여기에 표시됩니다." : "조건에 맞는 템플릿이 없습니다."}</p>
           {templates.length === 0 ? <ProductButton type="button" variant="secondary" disabled={messagesLocked || templateRecoveryLocked || busyAction !== null} onClick={onRequestNew}>새 템플릿 만들기</ProductButton> : null}

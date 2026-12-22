@@ -1417,7 +1417,7 @@ function confirmsReceiptBody(pointer: OperatorReceiptPointer, body: BodyInit | n
     try { return confirmsTemplateSave(asRecord(JSON.parse(body))?.payload, result); } catch { return false; }
   }
   // The library owns archive/restore recovery until its list is refreshed.
-  if (pointer.command === "template.archive") return false;
+  if (pointer.command === "template.archive" || pointer.command === "template.review-request" || pointer.command === "template.review-check") return false;
   if (pointer.command === "ticket.reissue-reviewed") {
     if (typeof body !== "string" || !pointer.eventId) return false;
     try {

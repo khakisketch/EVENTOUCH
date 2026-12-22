@@ -1236,7 +1236,9 @@ test('message-and-template-commands-record-simulation-or-unconnected-state-only'
   const templateWithoutApproval = await operator(event, 'template.save', {
     name: '승인 없는 알림톡', channel: 'ALIMTALK', body: '{{이름}}님 안내',
   });
-  assert.equal(templateWithoutApproval.status, 400);
+  // Saved as a draft for Kakao's review (server/alimtalk-review.js); it cannot be sent until it has an approved id.
+  assert.equal(templateWithoutApproval.status, 200, JSON.stringify(templateWithoutApproval.json));
+  assert.equal(templateWithoutApproval.json.template.solapiTemplateId, null);
 
   const alimtalkTemplate = await operator(event, 'template.save', {
     name: '승인된 알림톡', channel: 'ALIMTALK', body: '{{이름}}님 {{행사명}} 안내입니다.',
