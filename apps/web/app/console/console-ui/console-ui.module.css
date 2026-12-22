@@ -44,7 +44,7 @@
   font-size: 30px;
   /* One 44px title row with or without buttons beside it, so the tabs under it keep one y across a bundle. */
   line-height: var(--control-min-size);
-  font-weight: 700;
+  font-weight: var(--fw-heavy);
   letter-spacing: -0.035em;
   /* The title is one line: buttons that do not fit beside it drop under the header instead (phones, below). */
   white-space: nowrap;
@@ -197,7 +197,7 @@
   min-width: 0;
   margin: 0;
   font-size: 17px;
-  font-weight: 650;
+  font-weight: var(--fw-strong);
   line-height: 1.4;
   word-break: keep-all;
   overflow-wrap: break-word;
@@ -691,7 +691,7 @@
   background: transparent;
   color: var(--ink);
   font-size: var(--small);
-  font-weight: 600;
+  font-weight: 400;
   text-decoration: none;
   text-underline-offset: 3px;
   white-space: nowrap;
@@ -719,7 +719,7 @@
   border-bottom-color: var(--brand);
   background: transparent;
   color: var(--brand-text);
-  font-weight: 650;
+  font-weight: var(--fw-strong);
   text-decoration: none;
 }
 
@@ -1164,7 +1164,7 @@
 .sectionNavLink[aria-selected="true"] {
   border-bottom-color: var(--brand-text);
   color: var(--brand-text);
-  font-weight: 650;
+  font-weight: var(--fw-strong);
 }
 .groupedTaskList {
   display: grid;
@@ -1177,7 +1177,7 @@
   margin-bottom: var(--s1);
   color: var(--muted);
   font-size: var(--small);
-  font-weight: 650;
+  font-weight: var(--fw-strong);
 }
 .taskGroupItems { display: flex; flex-wrap: wrap; gap: 0 var(--s2); }
 .groupedTaskList .sectionNavLink { justify-content: flex-start; }

@@ -579,7 +579,7 @@
 .stampBoothStatus[data-tone="closed"] { background: var(--surface-muted); color: var(--muted); }
 .stampBoothStatus[data-tone="unknown"] { background: var(--info-soft); color: var(--info); }
 .stampManual { color: var(--ink); font-size: var(--small); }
-.stampManual summary { display: flex; align-items: center; min-height: 44px; cursor: pointer; font-weight: 700; word-break: keep-all; }
+.stampManual summary { display: flex; align-items: center; min-height: 44px; cursor: pointer; font-weight: var(--fw-strong); word-break: keep-all; }
 .stampManual summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 .stampManual[open] summary { margin-bottom: var(--s2); }
 .stampBoothList { display: grid; gap: var(--s2); margin: 0; padding: 0; list-style: none; }
@@ -1005,7 +1005,7 @@
 /* The notices tab ends with the way to the whole guide (the empty state carries the same action). */
 .noticeMore { margin: var(--s3) 0 0; text-align: center; }
 
-.stampTicketBalance { margin: 0; font-size: var(--body); font-weight: 700; word-break: keep-all; overflow-wrap: break-word; color: var(--ev-accent-ink, var(--brand-text)); }
+.stampTicketBalance { margin: 0; font-size: var(--body); font-weight: var(--fw-strong); word-break: keep-all; overflow-wrap: break-word; color: var(--ev-accent-ink, var(--brand-text)); }
 .stampLinkedBooth { display: grid; gap: var(--s2); padding: var(--s3); border: 1px solid var(--line); border-radius: var(--radius-medium); word-break: keep-all; overflow-wrap: break-word; }
 .stampDone { word-break: keep-all; overflow-wrap: break-word; }
 /* 부스 QR 스캔: a full-screen camera like a messenger QR scanner; the code entry is a sheet over it. */
@@ -1037,7 +1037,7 @@
   background: color-mix(in srgb, var(--paper) 16%, transparent);
   color: var(--paper);
   font: inherit;
-  font-weight: 700;
+  font-weight: var(--fw-strong);
   cursor: pointer;
 }
 .stampScanBarButton svg { width: var(--s5); height: var(--s5); fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
@@ -1057,6 +1057,6 @@
   color: var(--ink);
   word-break: keep-all;
 }
-.stampScanResult p { margin: 0; font-weight: 700; line-height: 1.5; }
+.stampScanResult p { margin: 0; font-weight: var(--fw-strong); line-height: 1.5; }
 .stampScanResult[data-ok] p { color: var(--success); }
 .stampScanSheetClose { min-height: var(--control-min-size); border: 0; background: transparent; color: var(--muted); font: inherit; cursor: pointer; }

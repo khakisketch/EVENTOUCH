@@ -1,6 +1,6 @@
 import { normalizeHomeMenus, type ConfigurableHomeMenu, type HomeMenus, type HomeProgram } from "./attendee-home-menus";
 
-// 행사 이벤트의 이름과 순서, 그리고 참가자 「프로그램」 화면의 「지금 하는 이벤트」 목록.
+// 행사 이벤트의 이름과 순서, 그리고 참가자 「프로그램」 화면의 「라이브 이벤트」 목록.
 // 2026-12-23 (소유자): 켜 둔 기능을 모두 홈에 늘어놓던 「추가 메뉴」(2026-12-16, 기획안 p107)를 홈에서 빼고, 지금 열려 있는
 // 이벤트만 프로그램 화면에 보인다. Nothing here is data of its own: what shows is read from what the operator already controls
 // (the event's feature switches, the published modules and homeMenus.hidden/order); where a row goes is an existing screen.

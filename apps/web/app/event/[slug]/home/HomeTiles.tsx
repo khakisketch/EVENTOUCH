@@ -67,7 +67,7 @@ export default function HomeTiles({ slug, eventName = "", avatar = null, stories
       id="program"
       label="프로그램"
       icon={<ProgramIcon />}
-      note={programsOpen ? "이벤트 · 시간표" : "공개 전"}
+      note={programsOpen ? "라이브 이벤트 · 시간표" : "공개 전"}
       disabled={!live || !programsOpen}
       // Switched off the page does not exist: the tile is no link at all, only a dimmed notice that it is not open yet.
       rest={!programsOpen}

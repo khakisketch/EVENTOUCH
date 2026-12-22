@@ -2,6 +2,16 @@
    the established visual system onto the new App Router's semantic markup. */
 @import "./tokens.css";
 
+/* The dynamic-subset files leave out ✓ ✗ − ⌘, so those four were drawn in whatever face the computer had (2026-12-23). */
+@font-face {
+  font-family: 'Pretendard Variable';
+  font-weight: 45 920;
+  font-style: normal;
+  font-display: swap;
+  src: url("./fonts/pretendard-symbols.woff2") format("woff2-variations");
+  unicode-range: U+2212, U+2318, U+2713, U+2717;
+}
+
 @layer eventouch-base {
 
 * {
@@ -131,23 +141,33 @@ input[type="checkbox"] {
 label {
   display: block;
   margin-bottom: var(--s2);
-  font-weight: 650;
+  font-weight: var(--fw-strong);
 }
 
 /* Opt-in for task disclosures whose flex/grid layout hides the browser's
    native marker. The native details element still owns its open state. */
+/* Emphasis is one weight, never a step above whatever holds it (the browser turned 600 into 900). */
+b, strong { font-weight: var(--fw-strong); }
+/* What people type, and the hint before they do, is body text even inside a bold label. */
+input, select, textarea { font-weight: var(--fw-regular); }
+
+summary[data-disclosure-indicator] { list-style: none; }
+summary[data-disclosure-indicator]::-webkit-details-marker { display: none; }
 summary[data-disclosure-indicator]::after {
-  content: "+";
+  content: "";
+  display: inline-block;
   flex: none;
-  margin-inline-start: auto;
-  padding-inline-start: var(--s2);
-  font-size: 20px;
-  font-weight: 500;
-  line-height: 1;
+  width: 8px;
+  height: 8px;
+  margin-inline: auto var(--s1);
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: translateY(-2px) rotate(45deg);
 }
+summary[data-disclosure-indicator]:not([class])::after { margin-inline-start: var(--s2); }
 
 details[open] > summary[data-disclosure-indicator]::after {
-  content: "−";
+  transform: translateY(2px) rotate(225deg);
 }
 
 input[aria-invalid="true"],
@@ -176,7 +196,7 @@ select[aria-invalid="true"] {
   border-radius: var(--radius);
   background: var(--nav);
   color: var(--nav-text);
-  font-weight: 700;
+  font-weight: var(--fw-strong);
 }
 
 .skip-link:focus {
@@ -208,7 +228,7 @@ select[aria-invalid="true"] {
   margin: 0 0 var(--s2);
   color: var(--brand-text);
   font-size: var(--small);
-  font-weight: 750;
+  font-weight: var(--fw-heavy);
   letter-spacing: 0.06em;
 }
 
@@ -374,7 +394,7 @@ svg.action-icon {
   background: var(--paper);
   color: var(--ink);
   font-size: var(--small);
-  font-weight: 650;
+  font-weight: var(--fw-strong);
   text-decoration: none;
   white-space: nowrap;
 }
@@ -454,7 +474,7 @@ a.pill:hover {
   padding: var(--s1) var(--s3);
   border-radius: 999px;
   font-size: var(--small);
-  font-weight: 700;
+  font-weight: var(--fw-strong);
   white-space: nowrap;
 }
 
@@ -549,7 +569,7 @@ a.pill:hover {
 
 .event-fact dd {
   margin: 0;
-  font-weight: 700;
+  font-weight: var(--fw-strong);
   overflow-wrap: anywhere;
 }
 
@@ -563,7 +583,7 @@ a.pill:hover {
   background: var(--info-soft);
   color: var(--info);
   font-size: var(--small);
-  font-weight: 700;
+  font-weight: var(--fw-strong);
 }
 
 .stage-live {
@@ -643,7 +663,7 @@ a.pill:hover {
 
 .registration-retry a {
   color: var(--brand-text);
-  font-weight: 700;
+  font-weight: var(--fw-strong);
 }
 
 .form-field {
@@ -688,7 +708,7 @@ a.pill:hover {
   border-radius: var(--radius);
   background: var(--action-primary);
   color: var(--action-primary-ink);
-  font-weight: 750;
+  font-weight: var(--fw-strong);
 }
 
 .verification-panel {
@@ -712,7 +732,7 @@ a.pill:hover {
 }
 
 .verification-help a {
-  font-weight: 700;
+  font-weight: var(--fw-strong);
 }
 
 .verification-unavailable {
@@ -793,7 +813,7 @@ a.pill:hover {
 .staff-header h1 {
   margin-bottom: 0;
   font-size: var(--h1);
-  font-weight: 700;
+  font-weight: var(--fw-heavy);
 }
 
 .staff-workspace {
@@ -815,7 +835,7 @@ a.pill:hover {
   margin: 0;
   padding-bottom: var(--s3);
   border-bottom: 1px solid var(--line);
-  font-weight: 650;
+  font-weight: var(--fw-strong);
 }
 
 .staff-event-context .staff-back-link {
@@ -918,7 +938,7 @@ a.pill:hover {
 .scan-result {
   margin: 0;
   padding: var(--s3) var(--s4);
-  font-weight: 700;
+  font-weight: var(--fw-strong);
 }
 
 /* Staff warnings/results: Korean wraps by word (eojeol), never mid-syllable
@@ -1006,7 +1026,7 @@ a.pill:hover {
   background: var(--warning-soft);
   color: var(--warning);
   font-size: var(--small);
-  font-weight: 700;
+  font-weight: var(--fw-strong);
 }
 
 .display-content {
@@ -1096,7 +1116,7 @@ a.pill:hover {
 }
 
 .program-title {
-  font-weight: 700;
+  font-weight: var(--fw-strong);
 }
 
 .program-meta {
@@ -1135,7 +1155,7 @@ a.pill:hover {
 }
 
 .display-answer {
-  font-weight: 750;
+  font-weight: var(--fw-heavy);
 }
 
 .display-questions {
@@ -1309,7 +1329,7 @@ svg.console-brand-mark {
   border-radius: var(--radius);
   color: var(--nav-muted);
   font-size: 14px;
-  font-weight: 500;
+  font-weight: var(--fw-strong);
   line-height: 1.35;
   text-decoration: none;
   /* Explicitly none (Astryx's link also sets a colour transition): when the active item changes, the old one fading out while
@@ -1371,7 +1391,7 @@ svg.console-brand-mark {
 .console-nav-item.active{
   background: var(--nav-active);
   color: var(--side-text);
-  font-weight: 650;
+  font-weight: var(--fw-strong);
 }
 
 .console-sidebar .console-rail-scroll {
@@ -1396,7 +1416,7 @@ svg.console-brand-mark {
 .console-nav-item.active-path{
   background: transparent;
   color: var(--nav-text);
-  font-weight: 550;
+  font-weight: var(--fw-strong);
 }
 
 .console-nav-item.active:hover{
@@ -1484,7 +1504,7 @@ svg.console-brand-mark {
   gap: var(--rail-space-snug);
   color: var(--nav-muted);
   font-size: var(--label);
-  font-weight: 500;
+  font-weight: var(--fw-strong);
   line-height: 1.4;
 }
 
@@ -1503,7 +1523,7 @@ svg.console-brand-mark {
 .console-event-name {
   color: var(--nav-text);
   font-size: var(--body);
-  font-weight: 700;
+  font-weight: var(--fw-strong);
   line-height: 1.3;
   /* A long name wraps to two lines before it is cut off. */
   display: -webkit-box;
@@ -1658,7 +1678,7 @@ svg.console-brand-mark {
   background: var(--nav-hover);
   color: var(--nav-text);
   font-size: var(--small);
-  font-weight: 750;
+  font-weight: var(--fw-heavy);
 }
 
 
@@ -1767,7 +1787,7 @@ svg.console-brand-mark {
   color: var(--nav-text);
   font: inherit;
   font-size: var(--small);
-  font-weight: 650;
+  font-weight: var(--fw-strong);
   line-height: 1.35;
   text-align: left;
   text-decoration: none;
@@ -1793,7 +1813,7 @@ svg.console-brand-mark {
   flex: none;
   color: var(--nav-muted);
   font-size: var(--small);
-  font-weight: 500;
+  font-weight: var(--fw-strong);
 }
 
 .operator-menu-divider {
@@ -1915,7 +1935,7 @@ svg.console-brand-mark {
 .dialog label {
   display: block;
   margin-bottom: var(--s1);
-  font-weight: 700;
+  font-weight: var(--fw-strong);
 }
 
 .dialog input[type="text"],
@@ -2014,7 +2034,7 @@ svg.console-brand-mark {
   border-radius: var(--radius);
   background: var(--action-primary);
   color: var(--action-primary-ink);
-  font-weight: 750;
+  font-weight: var(--fw-strong);
 }
 
 .auth-form p[role="alert"] {
@@ -2044,7 +2064,7 @@ svg.console-brand-mark {
   background: transparent;
   color: var(--brand-text);
   font: inherit;
-  font-weight: 700;
+  font-weight: var(--fw-strong);
   text-decoration: none;
   cursor: pointer;
 }
@@ -2070,7 +2090,7 @@ svg.console-brand-mark {
 
 .auth-form .auth-reset-help a {
   color: var(--brand-text);
-  font-weight: 700;
+  font-weight: var(--fw-strong);
   overflow-wrap: anywhere;
 }
 
@@ -2096,7 +2116,7 @@ svg.console-brand-mark {
   background: var(--paper);
   color: var(--ink);
   font: inherit;
-  font-weight: 700;
+  font-weight: var(--fw-strong);
   text-decoration: none;
   cursor: pointer;
 }
@@ -2207,7 +2227,7 @@ svg.console-brand-mark {
     background: transparent;
     color: var(--nav-text);
     font-size: var(--small);
-    font-weight: 700;
+    font-weight: var(--fw-strong);
     line-height: 1.3;
     white-space: nowrap;
   }
@@ -2428,7 +2448,7 @@ svg.console-brand-mark {
     color: var(--paper);
     font: inherit;
     font-size: var(--small);
-    font-weight: 700;
+    font-weight: var(--fw-strong);
     transform: translateX(-50%);
     pointer-events: auto;
     cursor: pointer;
@@ -2501,7 +2521,7 @@ svg.console-brand-mark {
     border-radius: var(--r-ctl);
     color: var(--nav-text);
     font-size: var(--text-sm);
-    font-weight: 500;
+    font-weight: var(--fw-strong);
     line-height: 1.35;
     text-decoration: none;
   }
@@ -2536,7 +2556,7 @@ svg.console-brand-mark {
   .console-menu-subitem[aria-current="page"] {
     background: var(--nav-active);
     color: var(--brand-text);
-    font-weight: 650;
+    font-weight: var(--fw-strong);
   }
 
   .console-menu-subitem[aria-current="page"] svg {
@@ -2681,7 +2701,7 @@ svg.console-brand-mark {
 
   .operator-menu-permissions strong {
     color: var(--nav-text);
-    font-weight: 650;
+    font-weight: var(--fw-strong);
   }
 
   .console-content-shell {
@@ -2876,7 +2896,7 @@ svg.console-brand-mark {
 
 .registration-duplicate a {
   color: var(--brand-text);
-  font-weight: 700;
+  font-weight: var(--fw-strong);
 }
 
 /* Ticket recovery: one step at a time, with the honest limits in a quiet note. */
@@ -2884,7 +2904,7 @@ svg.console-brand-mark {
   margin: 0 0 var(--s3);
   color: var(--ink);
   font-size: var(--small);
-  font-weight: 700;
+  font-weight: var(--fw-strong);
 }
 
 .recover-note {
@@ -3106,14 +3126,14 @@ svg.console-brand-mark {
   margin: 0 0 var(--s5);
   font-family: var(--display-font);
   font-size: 26px;
-  font-weight: 700;
+  font-weight: var(--fw-heavy);
   letter-spacing: -0.025em;
 }
 
 .login-page .auth-form button[type="submit"]:not([data-product-action]) {
   min-height: 48px;
   border-radius: var(--radius);
-  font-weight: 650;
+  font-weight: var(--fw-strong);
 }
 
 .login-page .auth-promise {
@@ -3178,7 +3198,7 @@ svg.console-brand-mark {
      44px search button (the product action floor) clear of the collapse handle's hit area. */
   .console-brand-row { flex: none; height: var(--rail-brand); align-items: center; padding-inline: var(--s3) var(--rail-space-roomy); }
   .console-brand-row > .console-brand { flex-direction: row; align-items: center; justify-content: flex-start; min-height: 44px; padding: 0; }
-  .console-brand .console-wordmark { font-size: 25px; font-weight: 800; letter-spacing: -0.04em; line-height: 1; }
+  .console-brand .console-wordmark { font-size: 19px; font-weight: 800; letter-spacing: -0.04em; line-height: 1; }
   .console-shell .console-rail-search {
     display: inline-flex;
     flex: none;
@@ -3202,11 +3222,11 @@ svg.console-brand-mark {
   .console-nav-group .nav-section-label { margin: 0; padding: 3px var(--s3) var(--rail-space-hair); color: var(--side-label); font-size: var(--label); font-weight: 400; letter-spacing: 0; line-height: 16px; }
   .console-hub-list { gap: 0; }
 
-  .console-sidebar .side-nav .console-nav-item { gap: var(--s3); min-height: var(--rail-row); padding: 0 var(--s3); border-radius: var(--r-ctl); color: var(--side-item); font-size: var(--text-md); font-weight: 500; }
+  .console-sidebar .side-nav .console-nav-item { gap: var(--s3); min-height: var(--rail-row); padding: 0 var(--s3); border-radius: var(--r-ctl); color: var(--side-item); font-size: var(--text-md); font-weight: var(--fw-strong); }
   .console-sidebar .side-nav .console-nav-item svg { width: 22px; height: 22px; }
   .console-sidebar .side-nav .console-nav-item:hover,
   .console-sidebar .side-nav .console-nav-item.active-path { color: var(--nav-text); }
-  .console-sidebar .side-nav .console-nav-item.active { color: var(--side-text); font-weight: 650; }
+  .console-sidebar .side-nav .console-nav-item.active { color: var(--side-text); font-weight: var(--fw-strong); }
   .console-sidebar .side-nav .console-nav-item.active svg { color: var(--brand); }
   /* Inset: the scrolling menu would clip a ring drawn outside the row. */
   .console-sidebar .side-nav .console-nav-item:focus-visible { outline-offset: -2px; }
@@ -3477,7 +3497,7 @@ svg.console-brand-mark {
 }
 .auth-password { position: relative; }
 .auth-password input { width: 100%; padding-right: calc(var(--s8) + var(--s2)); }
-.auth-password button { position: absolute; top: 2px; right: 2px; bottom: 2px; min-width: 56px; min-height: 0; padding: 0 var(--s3); background: transparent; border: 0; border-radius: calc(var(--radius-medium) - 2px); color: var(--muted); font-size: var(--small); font-weight: 650; }
+.auth-password button { position: absolute; top: 2px; right: 2px; bottom: 2px; min-width: 56px; min-height: 0; padding: 0 var(--s3); background: transparent; border: 0; border-radius: calc(var(--radius-medium) - 2px); color: var(--muted); font-size: var(--small); font-weight: var(--fw-strong); }
 .auth-password button:hover { background: var(--surface-muted); color: var(--ink); }
 .staff-assignment-row { border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding: var(--s4) 0; background: transparent; }
 @media (max-width: 560px) {
@@ -3497,12 +3517,12 @@ svg.console-brand-mark {
   background: var(--danger-soft);
   border: 1px solid var(--danger-line);
   border-radius: var(--radius); }
-.form-validation p { margin: 0; font-weight: 650; }
+.form-validation p { margin: 0; font-weight: var(--fw-strong); }
 .form-validation ul { margin: var(--s1) 0 0; padding: 0; list-style: none; }
 .form-validation button { border: 0; background: transparent; color: inherit; text-align: left; min-height: 44px; padding: var(--s1) 0; font-size: var(--small); cursor: pointer; }
 textarea[data-resize-none] { resize: none; min-height: 96px; max-width: 100%; }
 
-.account-history > summary { display: flex; align-items: center; min-height: 44px; cursor: pointer; color: var(--brand-text); font-weight: 650; }
+.account-history > summary { display: flex; align-items: center; min-height: 44px; cursor: pointer; color: var(--brand-text); font-weight: var(--fw-strong); }
 .account-history > summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
 
 }
@@ -3599,7 +3619,7 @@ textarea[data-resize-none] { resize: none; min-height: 96px; max-width: 100%; }
 .console-section-toggle > .console-nav-label, .console-section-toggle > span { flex: 1 1 auto; min-width: 0; }
 .console-section-chevron { width: 16px; height: 16px; flex: none; margin-left: auto; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.8; transition: transform 0.15s ease; }
 .console-section-toggle[aria-expanded="true"] .console-section-chevron { transform: rotate(180deg); }
-.console-section[data-section-current="true"] > .console-section-toggle { font-weight: 650; }
+.console-section[data-section-current="true"] > .console-section-toggle { font-weight: var(--fw-strong); }
 .console-section[data-section-current="true"] > .console-section-toggle svg:first-child { color: var(--brand); }
 .console-section-toggle .nav-badge { margin-left: auto; }
 .console-section-toggle .nav-badge + .console-section-chevron { margin-left: var(--s1); }
@@ -3609,5 +3629,5 @@ textarea[data-resize-none] { resize: none; min-height: 96px; max-width: 100%; }
 .console-nav-item.console-section-page { padding-left: calc(var(--s3) + 22px + var(--s3)); font-size: var(--text-sm); }
 .console-global-menu .console-menu-subitem.console-section-page { padding-left: calc(var(--s3) + 20px + var(--s3)); font-size: var(--text-sm); min-height: 44px; }
 .console-section-page .nav-badge { margin-left: auto; }
-.console-section-page[aria-current="page"] { font-weight: 650; }
+.console-section-page[aria-current="page"] { font-weight: var(--fw-strong); }
 @media (prefers-reduced-motion: reduce) { .console-section-chevron { transition: none; } }

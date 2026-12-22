@@ -1,7 +1,7 @@
 'use strict';
 
 // 2026-12-23 (소유자): the home keeps the four basic tiles and no longer repeats 오시는 길, 공지사항 or a row per switched-on feature
-// under them. What the event is running now is listed on the 프로그램 screen (「지금 하는 이벤트」), above 「행사 시간표」.
+// under them. What the event is running now is listed on the 프로그램 screen (「라이브 이벤트」), above 「시간표」.
 // The rules read only what the operator already controls (event.features, the published modules, homeMenus.hidden/order).
 
 const { test } = require('node:test');
@@ -54,7 +54,7 @@ test('the home shows the four tiles and none of the lists that moved: no event r
   assert.deepEqual(plain(menus.HOME_BLOCK_FIXED), ['banner', 'info', 'program']);
 });
 
-test('지금 하는 이벤트 lists what is open now by its own title, each to its existing screen', () => {
+test('라이브 이벤트 lists what is open now by its own title, each to its existing screen', () => {
   const rows = running({ programs: MODULES, rouletteOpen: true, teamVoteOpen: true, boothCount: 2 });
   assert.deepEqual(rows.map((row) => row.title), ['럭키드로우', '룰렛 이벤트', '투표 하나', '투표/설문', '퀴즈 하나', '질문 하나', '만족도 하나', '스탬프 투어', '사진 하나', '게시판 하나']);
   const href = (title) => rows.find((row) => row.title === title).href;
@@ -75,10 +75,10 @@ test('nothing waiting, ended, hidden or switched off is listed; the operator ord
   const page = read('app/event/[slug]/program/page.tsx');
   assert.match(page, /rouletteOpen: workspace\.rouletteView\?\.open === true/u);
   assert.match(page, /teamVoteOpen: workspace\.voteConfig\?\.status === "OPEN"/u);
-  assert.match(page, /지금 하는 이벤트[\s\S]*행사 시간표/u, 'the events come first, then the timetable');
+  assert.match(page, /라이브 이벤트[\s\S]*시간표/u, 'the events come first, then the timetable');
 });
 
-test('행사 시간표 reads in time order, one group per day', () => {
+test('시간표 reads in time order, one group per day', () => {
   const { timetableDays, timetableTime } = load('lib/program-timetable.ts');
   const item = (id, start, end, date = '', title = id) => ({ id, title, date, start, end, place: '' });
   const days = plain(timetableDays([item('늦은', '14:00', '15:00'), item('미정', '', ''), item('이튿날', '09:00', '10:00', '2027-01-17'), item('첫', '09:30', '10:00', '2027-01-16'), item('빈', '08:00', '', '', ' ')], '2027-01-16'));
@@ -104,7 +104,7 @@ test('the 프로그램 tile is the program page, resting when its switch is off;
   assert.equal(program.tagName, 'A');
   assert.equal(program.getAttribute('href'), '/event/demo/program?from=home');
   assert.equal(document.querySelector('[data-home-tile="application"]').tagName, 'BUTTON');
-  assert.match(program.textContent, /이벤트 · 시간표/u, 'the tile says what the screen holds');
+  assert.match(program.textContent, /라이브 이벤트 · 시간표/u, 'the tile says what the screen holds');
   const off = renderHome({ programsOpen: false }).querySelector('[data-home-tile="program"]');
   assert.equal(off.tagName, 'DIV', 'switched off the tile is neither a link nor a button');
   assert.equal(off.hasAttribute('href') || off.hasAttribute('role') || off.hasAttribute('tabindex'), false);

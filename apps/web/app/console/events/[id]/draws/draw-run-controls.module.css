@@ -26,4 +26,4 @@
 .tierList small { color: var(--muted); font-size: var(--text-sm); }
 
 .after { display: grid; gap: 8px; }
-.afterLink { display: flex; align-items: center; justify-content: center; min-height: 48px; border: 1px solid var(--line-strong); border-radius: var(--radius); font-weight: 700; color: var(--ink); text-decoration: none; }
+.afterLink { display: flex; align-items: center; justify-content: center; min-height: 48px; border: 1px solid var(--line-strong); border-radius: var(--radius); font-weight: var(--fw-strong); color: var(--ink); text-decoration: none; }

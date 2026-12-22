@@ -36,7 +36,7 @@
     background: var(--paper);
     color: var(--ink);
     font-size: var(--body-work);
-    font-weight: 650;
+    font-weight: var(--fw-strong);
     line-height: 1.4;
     text-align: center;
     text-decoration: none;

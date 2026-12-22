@@ -165,6 +165,9 @@
   --fw-regular: 400;
   --fw-strong: 600;
   --fw-heavy: 800;
+  /* The shared components follow the same three weights (2026-12-23). */
+  --font-weight-medium: var(--fw-strong);
+  --font-weight-bold: var(--fw-heavy);
   --text-xs: 12px;
   --text-sm: 14px;
   --text-md: 15px;

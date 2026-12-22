@@ -1320,8 +1320,8 @@ button.drawerItemMain { cursor: pointer; min-height: 44px; align-content: center
 .moreMenu { border-top: 1px solid var(--line); padding-top: var(--s2); }
 .moreMenu > summary { display: flex; align-items: center; min-height: 44px; color: var(--muted); font-weight: var(--fw-strong); cursor: pointer; list-style: none; }
 .moreMenu > summary::-webkit-details-marker { display: none; }
-.moreMenu > summary::after { content: "▾"; margin-left: var(--s2); }
-.moreMenu[open] > summary::after { content: "▴"; }
+.moreMenu > summary::after { content: ""; width: 8px; height: 8px; margin-left: var(--s2); border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: translateY(-2px) rotate(45deg); }
+.moreMenu[open] > summary::after { transform: translateY(2px) rotate(225deg); }
 .moreMenu:focus-within, .moreMenu > summary:focus-visible { outline-offset: 2px; }
 @media (max-width: 960px) {
   .opLayout { grid-template-columns: minmax(0, 1fr); gap: var(--s4); }

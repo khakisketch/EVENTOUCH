@@ -1,4 +1,4 @@
-// 참가자 「프로그램」 화면의 행사 시간표: the published programs in time order, one group per day.
+// 참가자 「프로그램」 화면의 시간표: the published programs in time order, one group per day.
 // Pure and framework-free so the rules stay unit-testable.
 
 export type TimetableItem = { id: string; title: string; date: string; start: string; end: string; place: string };

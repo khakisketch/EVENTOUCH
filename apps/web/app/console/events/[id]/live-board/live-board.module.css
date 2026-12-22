@@ -109,7 +109,7 @@
 .questionHead { margin: 0 0 var(--s2); font-size: var(--text-md); }
 .questionList { list-style: none; margin: 0; padding: 0 var(--s1); max-height: 320px; overflow-y: auto; }
 .question { padding: 12px 0; border-bottom: 1px solid var(--line); }
-.questionText { margin: 0 0 8px; font-weight: 700; overflow-wrap: anywhere; }
+.questionText { margin: 0 0 8px; font-weight: var(--fw-strong); overflow-wrap: anywhere; }
 .questionMeta { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; font-size: var(--text-sm); }
 .approve.approve { border-color: var(--success); color: var(--success); }
 @media (max-width: 900px) { .questionColumns { grid-template-columns: minmax(0, 1fr); } }

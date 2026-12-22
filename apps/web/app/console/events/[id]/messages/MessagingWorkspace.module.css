@@ -368,11 +368,8 @@
 
 .campaignHint {
   margin: 0;
-  padding: var(--s2) var(--s3);
-  border-left: 1px solid var(--warning-line);
-  background: var(--warning-soft);
   color: var(--warning);
-  font-size: var(--small);
+  font-size: var(--text-sm);
 }
 
 .changedRecipients {
@@ -945,8 +942,8 @@
   list-style: none;
 }
 .scheduleDetails > summary::-webkit-details-marker { display: none; }
-.scheduleDetails > summary::before { content: "▸"; color: var(--muted); }
-.scheduleDetails[open] > summary::before { content: "▾"; }
+.scheduleDetails > summary::before { content: ""; flex: none; width: 8px; height: 8px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); color: var(--muted); }
+.scheduleDetails[open] > summary::before { transform: rotate(45deg); }
 .scheduleDetails > summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 .scheduleDetails > summary span { color: var(--muted); font-size: var(--small); font-weight: var(--fw-strong); }
 .scheduleFields { padding-top: var(--s2); }
@@ -1483,8 +1480,10 @@ button.quietAction:disabled { color: var(--muted); }
 @media (prefers-reduced-motion: reduce) { .stepTab { transition: none; } }
 
 .recipientDisclosure > summary { min-height: var(--control-min-size); display: flex; align-items: center; cursor: pointer; color: var(--brand-text); font-weight: var(--fw-strong); }
-.recipientDisclosure > summary::before { content: "›"; margin-right: var(--s2); }
-.recipientDisclosure[open] > summary::before { transform: rotate(90deg); }
+.recipientDisclosure > summary { list-style: none; }
+.recipientDisclosure > summary::-webkit-details-marker { display: none; }
+.recipientDisclosure > summary::before { content: ""; flex: none; width: 8px; height: 8px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); margin-right: var(--s2); }
+.recipientDisclosure[open] > summary::before { transform: rotate(45deg); }
 .recipientDisclosure[open] > summary { margin-bottom: var(--s3); }
 
 /* Mobile ledger: keep complete dates and outcome text on readable lines. */

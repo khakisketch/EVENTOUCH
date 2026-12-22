@@ -22,7 +22,7 @@
   border-bottom: 1px solid #d9d9d9;
 }
 
-.barTitle { margin: 0; font-size: 15px; font-weight: 700; min-width: 0; overflow-wrap: anywhere; color: #1f2126; }
+.barTitle { margin: 0; font-size: 15px; font-weight: var(--fw-strong); min-width: 0; overflow-wrap: anywhere; color: #1f2126; }
 .barActions { display: flex; gap: 8px; align-items: center; }
 .status { margin: 0; padding: 24px 16px; text-align: center; color: #fff; }
 

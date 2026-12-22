@@ -13,8 +13,8 @@ import EventBanner from "../EventBanner";
 import { readAttendeeTheme } from "../event-theme";
 import styles from "./program.module.css";
 
-// The attendee 프로그램 screen (2026-12-23, owner): 「지금 하는 이벤트」 — what is open now, each row to its existing screen —
-// and 「행사 시간표」 — the timetable picture (tap for full size) and the published programs in time order. Public projection
+// The attendee 프로그램 screen (2026-12-23, owner): 「라이브 이벤트」 — what is open now, each row to its existing screen —
+// and 「시간표」 — the timetable picture (tap for full size) and the published programs in time order. Public projection
 // only: the server already drops unpublished programs, modules and an unpublished timetable.
 export const metadata: Metadata = { robots: { index: false } };
 
@@ -128,7 +128,7 @@ export default async function ProgramPage({ params, searchParams }: { params: Pr
         </header>
 
         <section className={styles.card} aria-labelledby="program-events-title">
-          <h2 id="program-events-title" className={styles.cardTitle}>지금 하는 이벤트</h2>
+          <h2 id="program-events-title" className={styles.cardTitle}>라이브 이벤트</h2>
           {events.length ? (
             <AttendeeList className={styles.events}>
               {events.map((event) => <AttendeeListRow key={event.key} icon={event.icon} title={event.title} meta={event.meta} href={event.href} />)}
@@ -137,27 +137,17 @@ export default async function ProgramPage({ params, searchParams }: { params: Pr
         </section>
 
         <section className={styles.card} aria-labelledby="program-timetable-title">
-          <h2 id="program-timetable-title" className={styles.cardTitle}>행사 시간표</h2>
-          {timetable ? (
-            // The picture itself is the link to the full-size file: a table image is unreadable at phone width, and
-            // the browser's own zoom and download controls come with it.
-            <a className={styles.timetableLink} href={timetable.src} target="_blank" rel="noopener noreferrer">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img className={styles.timetableImage} src={timetable.src} alt={timetable.alt} decoding="async" />
-              <span className={styles.zoomHint}>크게 보기 (새 탭)</span>
-            </a>
-          ) : null}
+          <h2 id="program-timetable-title" className={styles.cardTitle}>시간표</h2>
           {days.map((day) => (
             <div className={styles.day} key={day.date || "none"}>
               {days.length > 1 || (day.date && day.date !== eventDate) ? <h3 className={styles.dayTitle}>{day.date ? sessionDayLabel(day.date) : "날짜 미정"}</h3> : null}
+              <div className={styles.sessionHead} aria-hidden="true"><span>시간</span><span>프로그램</span><span>장소</span></div>
               <ol className={styles.sessions}>
                 {day.items.map((item) => (
                   <li key={item.id || `${item.start}${item.title}`} className={styles.session}>
                     <span className={styles.sessionTime}>{timetableTime(item)}</span>
-                    <span className={styles.sessionText}>
-                      <strong>{item.title}</strong>
-                      {item.place.trim() ? <small>{item.place}</small> : null}
-                    </span>
+                    <strong className={styles.sessionText}>{item.title}</strong>
+                    <span className={styles.sessionPlace}>{item.place.trim() || "-"}</span>
                     {item.image ? (
                       <a className={styles.sessionImageLink} href={item.image.src} target="_blank" rel="noopener noreferrer" aria-label={`${item.title} 이미지 크게 보기 (새 탭)`}>
                         {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -169,6 +159,15 @@ export default async function ProgramPage({ params, searchParams }: { params: Pr
               </ol>
             </div>
           ))}
+          {timetable ? (
+            // The picture itself is the link to the full-size file: a table image is unreadable at phone width, and
+            // the browser's own zoom and download controls come with it.
+            <a className={styles.timetableLink} href={timetable.src} target="_blank" rel="noopener noreferrer">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img className={styles.timetableImage} src={timetable.src} alt={timetable.alt} decoding="async" />
+              <span className={styles.zoomHint}>타임테이블 크게 보기</span>
+            </a>
+          ) : null}
           {!timetable && !days.length ? <p className={styles.empty}>아직 등록된 시간표가 없습니다.</p> : null}
         </section>
 

@@ -92,8 +92,8 @@ test('a precise pointer gets 52, 48, 44 or 36px rows by window height (2026-12-0
   assert.match(css, /\.console-sidebar \.side-nav \.console-nav-item \{[^}]*min-height: var\(--rail-row\);/u);
 });
 
-test('mockup values: 25px logo on the icon line, brand-orange current icon, rounded event card, colours as tokens', () => {
-  assert.match(css, /\.console-brand \.console-wordmark \{ font-size: 25px; font-weight: 800; letter-spacing: -0\.04em; line-height: 1; \}/u);
+test('mockup values: a logo that clears the search button on the icon line, brand-orange current icon, rounded event card, colours as tokens', () => {
+  assert.match(css, /\.console-brand \.console-wordmark \{ font-size: 19px; font-weight: 800; letter-spacing: -0\.04em; line-height: 1; \}/u);
   assert.match(css, /\.console-brand-row \{[^}]*height: var\(--rail-brand\);[^}]*padding-inline: var\(--s3\)/u);
   assert.match(css, /\.console-sidebar \.side-nav \.console-nav-item\.active svg \{ color: var\(--brand\); \}/u);
   assert.doesNotMatch(css, /\.console-nav-item\.active::before/u, 'the selected row is a tint, without the old left bar');

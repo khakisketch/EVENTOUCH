@@ -56,7 +56,7 @@ const IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
 // One name per feature: the plan's names, read from the one table the home, the 참여하기 list and the screens' headers use.
 const MENU_LABELS = HOME_MENU_LABELS;
 // 모바일 티켓·신청 정보·공지사항·프로그램은 홈의 기본 네 칸이다. 2026-12-23 (소유자): 이벤트는 홈이 아니라 「프로그램」 화면의
-// 「지금 하는 이벤트」에 열려 있는 것만 나온다(표시·순서). 저장되는 값은 같은 homeMenus(order·hidden)이다.
+// 「라이브 이벤트」에 열려 있는 것만 나온다(표시·순서). 저장되는 값은 같은 homeMenus(order·hidden)이다.
 const MENU_GROUPS: Array<{ label: string; keys: ConfigurableHomeMenu[] }> = [
   { label: "홈 기본 칸", keys: ["notice"] },
   { label: "프로그램 화면의 이벤트 (표시·순서)", keys: ["lucky", "roulette", "vote", "quiz", "qa", "survey", "stamp", "photo", "board"] },
@@ -1999,7 +1999,7 @@ export default function ThemeWorkspace({ eventId, publicBase = null }: { eventId
               {panel === "menus" ? (
                 <fieldset className={studio.bare} disabled={Boolean(commandBusy || conflict || state.archived)}>
                   <legend className="sr-only">메뉴 표시와 순서</legend>
-            <p className={styles.help}>모바일 티켓·신청 정보·공지사항·프로그램은 홈의 기본 네 칸입니다(프로그램은 ‘프로그램 일정 보기’ 스위치를 따릅니다). 이벤트는 프로그램 화면의 ‘지금 하는 이벤트’에 열려 있는 것만 나타나며, 여기서 표시와 순서를 정합니다.</p>
+            <p className={styles.help}>모바일 티켓·신청 정보·공지사항·프로그램은 홈의 기본 네 칸입니다(프로그램은 ‘프로그램 일정 보기’ 스위치를 따릅니다). 이벤트는 프로그램 화면의 ‘라이브 이벤트’에 열려 있는 것만 나타나며, 여기서 표시와 순서를 정합니다.</p>
             {MENU_GROUPS.map((group) => {
               const emptyKinds = emptyExtraMenus(state.unavailableMenus, state.availablePrograms, state.rankedVote, state.rowState);
               const ordered = state.form.homeMenus.order.filter((key) => group.keys.includes(key));

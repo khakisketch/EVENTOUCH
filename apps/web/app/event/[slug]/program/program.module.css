@@ -29,11 +29,13 @@
 .day { display: grid; gap: var(--s1); min-width: 0; }
 .dayTitle { margin: var(--s2) 0 0; font-size: var(--text-base, 1rem); word-break: keep-all; }
 .sessions { display: grid; margin: 0; padding: 0; list-style: none; }
-.session { display: grid; grid-template-columns: 7.25rem minmax(0, 1fr); gap: var(--s2) var(--s3); padding: var(--s3) 0; }
+.sessionHead, .session { display: grid; grid-template-columns: 5.6rem minmax(0, 1fr) minmax(2.5rem, 4.25rem); gap: var(--s2); }
+.sessionHead { padding: var(--s2) 0; border-bottom: 1px solid var(--line-strong); color: var(--muted); font-size: var(--text-sm); font-weight: var(--fw-strong); }
+.session { padding: var(--s3) 0; }
 .session + .session { border-top: 1px solid var(--line); }
-.sessionTime { color: var(--muted); font-weight: var(--fw-strong); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.sessionText { display: grid; gap: 2px; min-width: 0; word-break: keep-all; overflow-wrap: anywhere; }
-.sessionText small { color: var(--muted); font-size: var(--text-sm); }
+.sessionTime { color: var(--ink); font-size: var(--text-sm); font-variant-numeric: tabular-nums; line-height: 1.6; white-space: nowrap; }
+.sessionText { min-width: 0; font-weight: var(--fw-strong); word-break: keep-all; overflow-wrap: anywhere; }
+.sessionPlace { min-width: 0; color: var(--muted); font-size: var(--text-sm); line-height: 1.6; word-break: keep-all; overflow-wrap: anywhere; }
 .session .sessionImageLink { grid-column: 1 / -1; }
 /* 일정 이미지: 칸 너비에 맞춰 줄이고, 누르면 원본이 새 탭에 열린다. 눌림 영역은 44px 이상이다. */
 .sessionImageLink { display: block; width: 100%; min-height: 44px; border-radius: var(--radius-medium, 10px); color: inherit; }

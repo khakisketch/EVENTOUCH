@@ -26,7 +26,7 @@ function Tabs({ slug }: { slug: string }) {
   const current = ticketView ? "ticket" : rest === "/home" ? "home" : rest === "/program" ? "schedule" : rest === "/engage" ? "live" : rest === "" ? "guide" : "";
   const items: Array<[keyof typeof ICONS, string, string]> = [
     ["home", "홈", `${base}/home${q()}`],
-    ["schedule", "일정", `${base}/program${q("from=home")}`],
+    ["schedule", "프로그램", `${base}/program${q("from=home")}`],
     ["live", "라이브 이벤트", `${base}/engage${q()}`],
     ["guide", "안내", `${base}${q()}`],
     ["ticket", "내 티켓", `${base}/home${q("view=qr")}`],

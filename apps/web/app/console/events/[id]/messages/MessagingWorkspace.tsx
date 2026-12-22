@@ -3581,7 +3581,7 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
           ) : null}
         </div>
         <div className={styles.phone} data-channel={draft.channel}>
-          <div className={styles.phoneBar} aria-hidden="true"><span>{draft.scheduled ? "예약" : "지금"}</span><span>●●● ▮</span></div>
+          <div className={styles.phoneBar} aria-hidden="true"><span>{draft.scheduled ? "예약" : "지금"}</span></div>
           {draft.channel === "ALIMTALK" ? <div className={styles.kakaoExampleHeader}>{needsTemplate ? "알림톡" : "알림톡 도착"}</div> : <div className={styles.phoneWho}>{state.integrations.connected && state.integrations.sender ? <b>{state.integrations.sender}</b> : null}<span>문자 메시지</span></div>}
           <div className={styles.thread}>
             <small>{draft.scheduled ? formatWhenShort(draft.scheduled) || "예약" : "받는 즉시"}</small>

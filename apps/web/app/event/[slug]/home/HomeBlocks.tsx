@@ -89,7 +89,7 @@ export function HomeBottomTabs({ slug, guideQuery = "", live, onTicket }: { slug
   return (
     <nav className={B.tabs} aria-label="참가자 메뉴" data-home-tabs="">
       <a className={B.tab} aria-current="page" href={live ? `${base}/home` : undefined} aria-disabled={!live || undefined}>{TAB_ICONS.home}<span>홈</span></a>
-      {link("schedule", "일정", `${base}/program?from=home`)}
+      {link("schedule", "프로그램", `${base}/program?from=home`)}
       {link("live", "라이브 이벤트", `${base}/engage`)}
       {link("guide", "안내", `${base}${guideQuery}`)}
       <button type="button" className={B.tab} disabled={!live} onClick={onTicket}>{TAB_ICONS.ticket}<span>내 티켓</span></button>
