@@ -34,6 +34,8 @@ test('settings are a short list whose rows open sub-panels in place, never a lon
   assert.ok(panelAt >= 0, 'the edit region keeps its anchor');
   assert.doesNotMatch(theme, /ConsoleSectionNav|data-skip-to="theme-save-draft"|jumpToSaveActions|IntersectionObserver/u, 'no jump nav or skip link');
   assert.match(theme, /const \[panel, setPanel\] = useState<null \| "blocks" \| "banner" \| "text" \| "menus" \| "exposure">\(view === "design" \? null : "blocks"\)/u);
+  assert.match(theme, /setPanel\(view === "design" \? null : "blocks"\);\s*\}, \[view\]\);/u, 'the address decides the tab');
+  assert.doesNotMatch(theme, /replace\(`\?view=/u, 'an open panel never rewrites the address: the two used to undo each other and 화면 디자인 would not open');
   for (const row of ['"banner", "배너"', '"text", "제목과 문구"', '"menus", "홈 메뉴"', '"exposure", "소개와 공개 범위"']) {
     assert.ok(theme.includes(`studioRow(${row}`), `${row} is a settings row`);
   }

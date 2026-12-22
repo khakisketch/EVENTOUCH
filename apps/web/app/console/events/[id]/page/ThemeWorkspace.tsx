@@ -447,17 +447,13 @@ export default function ThemeWorkspace({ eventId, publicBase = null }: { eventId
   // Which sub-panel replaces the settings list (null = the list), and the
   // full-view phone on narrow screens.
   // 시안 06의 두 탭: 「페이지 구성」(?view=compose, 홈에 표시할 내용)과 「화면 디자인」(?view=design, 레이아웃·배경·배너·제목). 주소가 탭을 정한다.
-  const themeRouter = useRouter();
   const themeSearch = useSearchParams();
   const view = themeSearch?.get("view") === "design" ? "design" : "compose";
   const [panel, setPanel] = useState<null | "blocks" | "banner" | "text" | "menus" | "exposure">(view === "design" ? null : "blocks");
   useEffect(() => {
-    setPanel((current) => view === "design" ? (current === "blocks" ? null : current) : (current ?? "blocks"));
+    // 탭을 바꾸면 그 탭의 첫 화면을 연다. 칸이 주소를 다시 바꾸지는 않는다(서로 되돌리며 탭이 열리지 않던 일, 2026-12-23).
+    setPanel(view === "design" ? null : "blocks");
   }, [view]);
-  useEffect(() => {
-    const want = panel === null ? "design" : panel === "blocks" ? "compose" : view;
-    if (want !== view) themeRouter.replace(`?view=${want}`, { scroll: false });
-  }, [panel, view, themeRouter]);
   const [stageOpen, setStageOpen] = useState(false);
   const [reloadTick, setReloadTick] = useState(0);
   const [upload, setUpload] = useState<UploadIntent | null>(null);
