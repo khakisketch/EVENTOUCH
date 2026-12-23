@@ -22,7 +22,7 @@ test('timetable.save is registered wherever content writes are listed and labell
 test('the block writes through the shared command path, stays mounted, and guards unsaved work', () => {
   const workspace = read(`${content}ContentWorkspace.tsx`);
   assert.match(workspace, /onSave=\{\(payload\) => postCommand\("timetable\.save", payload\)\}/);
-  assert.match(workspace, /<div hidden=\{activeTab !== "program" \|\| programDialogOpen\}>\s*<TimetableBlock/);
+  assert.match(workspace, /<div hidden=\{activeTab !== "program"\}>\s*<TimetableBlock/);
   assert.match(workspace, /timetableDirty \|\| Boolean\(pendingContent\)/, 'the leave guard counts the block');
   const block = read(`${content}TimetableBlock.tsx`);
   assert.doesNotMatch(block, /consoleFetch\(`[^`]*\/commands/, 'no private command id: the payload fingerprint owns it');

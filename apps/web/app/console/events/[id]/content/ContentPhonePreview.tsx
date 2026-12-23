@@ -95,11 +95,13 @@ type Props = {
   // "rail" sits beside the work; "stage" is the full view (the whole screen
   // on a phone) and fits the phone to the space it is given.
   mode?: "rail" | "stage";
+  /** Inside the 작성 popup: only the phone with the draft being written, no switches. */
+  draftOnly?: boolean;
   onExpand?: () => void;
   onClose?: () => void;
 };
 
-export default function ContentPhonePreview({ liveHref, liveNote, eventName, eventDate, screen, onScreen, editingScreen, onEditScreen, source, canCompare, onSource, audience, onAudience, design, notices, programs, venue, notPublished, designHref, imageSrc, mode = "rail", onExpand, onClose }: Props) {
+export default function ContentPhonePreview({ liveHref, liveNote, eventName, eventDate, screen, onScreen, editingScreen, onEditScreen, source, canCompare, onSource, audience, onAudience, design, notices, programs, venue, notPublished, designHref, imageSrc, mode = "rail", draftOnly = false, onExpand, onClose }: Props) {
   const stage = mode === "stage";
   // 직접 눌러 보기: 그림이 아니라 실제 참가자 화면. 홈의 칸을 누르고 공지를 열고 뒤로 가는 것까지 참가자와 같다.
   const [live, setLive] = useState(Boolean(liveHref));
@@ -321,6 +323,15 @@ export default function ContentPhonePreview({ liveHref, liveNote, eventName, eve
           {fit ? (fit.bare ? bareEl : phoneEl) : null}
         </div>
       </div>
+    );
+  }
+
+  if (draftOnly) {
+    return (
+      <aside className={styles.rail} aria-label="참가자 폰 미리보기">
+        <p className={styles.basis} data-preview-basis>작성 중인 내용 미리보기</p>
+        {phoneEl}
+      </aside>
     );
   }
 

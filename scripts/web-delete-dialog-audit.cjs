@@ -15,6 +15,7 @@ const crypto = require('node:crypto');
 const { prepareCaptureDir, defaultCaptureDir, runStamp, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { startAuditFixture } = require('./audit-fixture.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
+const { contentEditor } = require('./ui-journey-helpers.cjs');
 
 const out = (process.env.CAPTURE_DIR || '').trim() || defaultCaptureDir(`delete-dialog-${runStamp()}`);
 
@@ -57,7 +58,7 @@ async function main() {
     await context.addCookies([{ name: 'etko_session', value: decodeURIComponent(ownerCookie.slice('etko_session='.length)), url: f.baseUrl }]);
     const page = await context.newPage();
     page.on('pageerror', e => errors.push(e.message));
-    const editorForm = () => page.locator('#content-panel form').filter({ has: page.getByRole('button', { name: '삭제', exact: true }) });
+    const editorForm = () => contentEditor(page);
     const active = () => page.evaluate(() => document.activeElement?.textContent?.trim());
 
     // One shared check for the dialog shape; each flow then cancels with Escape and finally confirms.

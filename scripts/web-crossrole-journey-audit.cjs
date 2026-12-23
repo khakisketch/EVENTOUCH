@@ -724,9 +724,10 @@ async function main() {
     await rep.locator('#reports-list').waitFor({ timeout: 15000 });
     await rep.screenshot({ path: path.join(OUT, 'op-reports-1280-first.png') });
     await geometry(rep, 'reports 1280', null);
-    const reportEditor = rep.getByRole('region', { name: '보고서 설정', exact: true });
+    await rep.getByRole('button', { name: '보고서 만들기', exact: true }).first().click();
+    const reportEditor = rep.getByRole('dialog', { name: '보고서 만들기', exact: true });
     await reportEditor.locator('#report-title').waitFor({ timeout: 15000 });
-    await geometry(rep, 'report create action 1280', 'section[aria-label="보고서 설정"] button[type="submit"]');
+    await geometry(rep, 'report create action 1280', '[role="dialog"] button[type="submit"]');
     await axePage(rep, 'reports 1280');
     await rep.screenshot({ path: path.join(OUT, 'op-report-create-1280.png') });
     await rep.locator('#report-title').fill('신청부터 입장까지 여정 검수');

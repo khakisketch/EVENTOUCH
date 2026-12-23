@@ -203,12 +203,11 @@ test('event identity is centralized while domain actions retain their meaning an
   const content = read(targets[3]);
   // Write affordances gate on the page/programs grants. The first notice is
   // primary; subsequent notices remain secondary. Reads never gate.
-  // The open tab's one orange add action rides the page header and hides
-  // while that tab's editor is open; the editor carries its own primary.
-  assert.match(content, /headerAdd = activeTab === "notice" && canWritePage && !noticeDialogOpen \? \(\s*<ProductButton[^>]*variant="primary"[^>]*onClick=\{openNoticeCreate\}[^>]*>공지 작성/su);
+  // The open tab's one orange add action rides the page header; the editor is a popup over it with its own primary.
+  assert.match(content, /headerAdd = activeTab === "notice" && canWritePage \? \(\s*<ProductButton[^>]*variant="primary"[^>]*onClick=\{openNoticeCreate\}[^>]*>공지 작성/su);
   // Reopened 2026-12-16 (owner 2026-12-14, 9b470c35): 「여러 개 한 번에 넣기」 opens a bulk panel with its own primary
   // (초안으로 저장), so the header's 일정 추가 also hides while that panel is open.
-  assert.match(content, /activeTab === "program" && canWritePrograms && !programDialogOpen && !bulkOpen \? \(\s*<ProductButton[^>]*variant="primary"[^>]*onClick=\{openProgramCreate\}[^>]*>일정 추가/su);
+  assert.match(content, /activeTab === "program" && canWritePrograms && !bulkOpen \? \(\s*<ProductButton[^>]*variant="primary"[^>]*onClick=\{openProgramCreate\}[^>]*>일정 추가/su);
   assert.match(content, /canWritePage = canWriteEvent\(capabilities, "notice\.save"\)/u);
   assert.match(content, /canWritePrograms = canWriteEvent\(capabilities, "program\.save"\)/u);
 

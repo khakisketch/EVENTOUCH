@@ -457,7 +457,6 @@ test('stand-alone action links share one shape: brand-text, no resting underline
   // underline it) and spaces its arrow with the one --s1 gap.
   for (const [file, selector] of [
     ['page/attendee-guide-qr.module.css', '.openLink'],
-    ['content/content.module.css', '.crumb'],
     ['event-overview-board.module.css', '.stepLink'],
     ['event-overview-board.module.css', '.trendLink'],
   ]) {

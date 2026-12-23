@@ -418,10 +418,6 @@ function sameVenueText(left: Venue, right: Venue): boolean {
   return (["name", "address", "directions", "contact", "description"] as const).every(key => left[key] === right[key]);
 }
 
-function CrumbChevron() {
-  return <svg className={styles.crumbIcon} viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"><path d="M14.5 6.5 9 12l5.5 5.5" /></svg>;
-}
-
 // Reopened 2026-11-24 (H1): "비공개" mixed two different things. 임시 저장 = never
 // published (still being written); 게시 내림 = published once, then taken down on purpose.
 // 게시 대기 = published, with a saved edit that waits for a publish review.
@@ -951,15 +947,15 @@ export default function ContentWorkspace({ eventId, initialTab = "notice" }: { e
     window.setTimeout(() => setHighlightId(null), 4000);
   }, [reviewFocus, state]);
 
-  // Opening an editor moves focus to its first field; closing hands it back
-  // to the tab it came from, so keyboard users never land on <body>.
+  // Opening an editor moves focus to its first field. Closing returns focus to the button that opened it
+  // (ConsoleDialog); when that row is gone, the list heading takes it so keyboard users never land on <body>.
   const editorOpenRef = useRef({ notice: false, program: false });
   useEffect(() => {
     const was = editorOpenRef.current;
     const frame = window.requestAnimationFrame(() => {
       if (noticeDialogOpen && !was.notice) document.getElementById("content-notice-title")?.focus();
       if (programDialogOpen && !was.program) document.getElementById("content-program-title")?.focus();
-      if ((was.notice && !noticeDialogOpen) || (was.program && !programDialogOpen)) document.getElementById(was.notice && !noticeDialogOpen ? "content-tab-notice" : "content-tab-program")?.focus();
+      if (document.activeElement === document.body && ((was.notice && !noticeDialogOpen) || (was.program && !programDialogOpen))) document.getElementById(was.notice && !noticeDialogOpen ? "content-tab-notice" : "content-tab-program")?.focus();
       editorOpenRef.current = { notice: noticeDialogOpen, program: programDialogOpen };
     });
     return () => window.cancelAnimationFrame(frame);
@@ -1063,8 +1059,10 @@ export default function ContentWorkspace({ eventId, initialTab = "notice" }: { e
 
   function openNoticeCreate() {
     if (pendingContentRef.current || otherContentReceipt) { setFailure({ message: "이전 콘텐츠 저장 결과를 먼저 확인하세요.", field: null }); return; }
+    setNotice(null); setFailure(null);
     noticeInitialRef.current = { ...EMPTY_NOTICE_DRAFT };
     setNoticeDraft(EMPTY_NOTICE_DRAFT);
+    setPreviewScreen("notice");
     setNoticeDialogFailure(null);
     setNoticeDialogOpen(true);
   }
@@ -1078,8 +1076,10 @@ export default function ContentWorkspace({ eventId, initialTab = "notice" }: { e
       version: item.version,
       published: item.published,
     };
+    setNotice(null); setFailure(null);
     noticeInitialRef.current = snapshot;
     setNoticeDraft(snapshot);
+    setPreviewScreen("notice");
     setNoticeDialogFailure(null);
     setNoticeDialogOpen(true);
   }
@@ -1253,8 +1253,10 @@ export default function ContentWorkspace({ eventId, initialTab = "notice" }: { e
 
   function openProgramCreate() {
     if (pendingContentRef.current || otherContentReceipt) { setFailure({ message: "이전 콘텐츠 저장 결과를 먼저 확인하세요.", field: null }); return; }
+    setNotice(null); setFailure(null);
     programInitialRef.current = { ...EMPTY_PROGRAM_DRAFT };
     setProgramDraft({ ...EMPTY_PROGRAM_DRAFT });
+    setPreviewScreen("program");
     setProgramDialogFailure(null);
     setProgramDialogOpen(true);
   }
@@ -1298,8 +1300,10 @@ export default function ContentWorkspace({ eventId, initialTab = "notice" }: { e
       attachmentDirty: false,
       imageDirty: false,
     };
+    setNotice(null); setFailure(null);
     programInitialRef.current = snapshot;
     setProgramDraft(snapshot);
+    setPreviewScreen("program");
     setProgramDialogFailure(null);
     setProgramDialogOpen(true);
   }
@@ -1670,8 +1674,9 @@ export default function ContentWorkspace({ eventId, initialTab = "notice" }: { e
         await postCommand(attempt.command, attempt.payload, undefined, attempt.origin);
       }
       if (activeEventRef.current !== attempt.eventId) return;
-      if (attempt.origin === "notice") setNoticeDialogOpen(false);
-      if (attempt.origin === "program") setProgramDialogOpen(false);
+      const published = attempt.command.endsWith(".publish-reviewed") && attempt.payload.published === true;
+      if (attempt.origin === "notice" || (published && attempt.command.startsWith("notice."))) setNoticeDialogOpen(false);
+      if (attempt.origin === "program" || (published && attempt.command.startsWith("program."))) setProgramDialogOpen(false);
       setNoticeDialogFailure(null);
       setProgramDialogFailure(null);
       setFailure(null);
@@ -1777,6 +1782,9 @@ export default function ContentWorkspace({ eventId, initialTab = "notice" }: { e
       if (activeEventRef.current !== eventId) return;
       setPublication(null);
       setFailure(null);
+      // Published: the job is done, so the editor popup closes too and the list is back. Unpublishing keeps the draft open.
+      if (publication.published && publication.kind === "notice") setNoticeDialogOpen(false);
+      if (publication.published && publication.kind === "program") setProgramDialogOpen(false);
       setNotice(publication.published ? "검토한 내용을 게시했습니다. 반영 위치에서 확인하세요." : "게시를 내렸습니다. 저장한 초안은 유지됩니다.");
       setPublishedPopup(publication.published ? "참가자 화면에 반영되었습니다." : "참가자 화면에서 내렸습니다.");
     } catch (error) {
@@ -1892,11 +1900,14 @@ export default function ContentWorkspace({ eventId, initialTab = "notice" }: { e
   );
   const canCompare = readable(draftContent) !== readable(publishedContent);
   if (!canCompare && previewSource !== "draft") setPreviewSource("draft");
-  const shown = canCompare && previewSource === "published" ? publishedContent : draftContent;
+  const editorOpen = (tab === "notice" && noticeDialogOpen) || (tab === "program" && programDialogOpen);
+  const shown = !editorOpen && canCompare && previewSource === "published" ? publishedContent : draftContent;
   const renderPhone = (mode: "rail" | "stage") => (
     <ContentPhonePreview
       // The real attendee page exists only once the event is public (server/public-events.js PUBLIC_STAGES); before that the drawing is the preview.
-      liveHref={state.slug && ["READY", "LIVE", "ENDED"].includes(state.stage) ? `/event/${encodeURIComponent(state.slug)}/home?preview=attendee` : undefined}
+      // The 작성 popup shows what is being written, never the live page.
+      draftOnly={editorOpen && mode === "rail"}
+      liveHref={!editorOpen && state.slug && ["READY", "LIVE", "ENDED"].includes(state.stage) ? `/event/${encodeURIComponent(state.slug)}/home?preview=attendee` : undefined}
       liveNote={state.slug && !["READY", "LIVE", "ENDED"].includes(state.stage) ? "행사를 공개하면 실제 참가자 화면으로 직접 눌러 볼 수 있습니다." : undefined}
       eventName={state.eventName}
       eventDate={state.eventMeta.date ?? ""}
@@ -1904,7 +1915,7 @@ export default function ContentWorkspace({ eventId, initialTab = "notice" }: { e
       onScreen={setPreviewScreen}
       editingScreen={activeTab}
       onEditScreen={(next) => { selectTab(next); if (mode === "stage") setPreviewStageOpen(false); }}
-      source={canCompare ? previewSource : "draft"}
+      source={canCompare && !editorOpen ? previewSource : "draft"}
       canCompare={canCompare}
       onSource={setPreviewSource}
       audience={previewAudience}
@@ -1930,14 +1941,14 @@ export default function ContentWorkspace({ eventId, initialTab = "notice" }: { e
     const href = consolePageHref(CONTENT_TAB_PAGE[next], eventId);
     if (href && confirmLeave()) router.push(`${href}${typeof window === "undefined" ? "" : window.location.search}`);
   }
-  function closeNoticeEditor() { if (canCloseNoticeDialog()) setNoticeDialogOpen(false); }
-  function closeProgramEditor() { if (canCloseProgramDialog()) setProgramDialogOpen(false); }
+  // The popup's buttons sit in its footer, outside the form: they check the form by id.
+  function editorFormValid(id: string) { return (document.getElementById(id) as HTMLFormElement | null)?.reportValidity() !== false; }
 
-  // Header primary: the one orange action of the open tab, hidden while that
-  // tab's editor is open (the editor carries its own primary).
-  const headerAdd = activeTab === "notice" && canWritePage && !noticeDialogOpen ? (
+  // Header primary: the one orange action of the open tab. The editor is a popup over it (owner 2026-12-23), so it
+  // stays in place and takes focus back when the popup closes.
+  const headerAdd = activeTab === "notice" && canWritePage ? (
     <ProductButton type="button" variant="primary" disabled={archived || Boolean(pendingContent) || otherContentReceipt} title={archived ? archivedReason : undefined} onClick={openNoticeCreate}>공지 작성</ProductButton>
-  ) : activeTab === "program" && canWritePrograms && !programDialogOpen && !bulkOpen ? (
+  ) : activeTab === "program" && canWritePrograms && !bulkOpen ? (
     <ProductButton type="button" variant="primary" disabled={archived || Boolean(pendingContent) || otherContentReceipt} title={archived ? archivedReason : undefined} onClick={openProgramCreate}>일정 추가</ProductButton>
   ) : undefined;
   // The header 게시 검토 stands down while an editor (or the always-open 장소 form) is on screen:
@@ -1980,7 +1991,7 @@ export default function ContentWorkspace({ eventId, initialTab = "notice" }: { e
               보관된 행사는 읽기 전용입니다. 콘텐츠는 볼 수 있지만 작성·게시·저장할 수 없습니다.
             </ConsoleFeedback>
           ) : null}
-          {notice ? <ConsoleFeedback kind="success">{notice}</ConsoleFeedback> : null}
+          {notice && !activeNoticeEditor && !activeProgramEditor ? <ConsoleFeedback kind="success">{notice}</ConsoleFeedback> : null}
           {otherContentReceipt && !pendingContent ? <ConsoleFeedback kind="warning">이전 콘텐츠 저장 결과를 위의 처리 결과 확인에서 확인해 주세요.</ConsoleFeedback> : null}
           {failure && !activeNoticeEditor && !activeProgramEditor ? (
             <ConsoleFeedback kind="error" id="content-error">{failure.message}</ConsoleFeedback>
@@ -2002,110 +2013,11 @@ export default function ContentWorkspace({ eventId, initialTab = "notice" }: { e
           <div className={styles.layout}>
             <div className={styles.work}>
               <div className={styles.tabBar}>
-                {!editorOnScreen ? <h2 id={`content-tab-${activeTab}`} tabIndex={-1} className={styles.editorTitle}>{activeTab === "notice" ? "공지사항" : "행사 일정"}</h2> : null}
+                {activeTab !== "venue" ? <h2 id={`content-tab-${activeTab}`} tabIndex={-1} className={styles.editorTitle}>{activeTab === "notice" ? "공지사항" : "행사 일정"}</h2> : null}
                 <div className={styles.tabActions}>{headerReview}{headerAdd}<ProductButton className={styles.phoneToggle} type="button" variant="ghost" onClick={() => setPreviewStageOpen(true)}>폰으로 보기</ProductButton></div>
               </div>
               <div id="content-panel" role="region" aria-labelledby={`content-tab-${activeTab}`} className={styles.panel}>
                 {activeTab === "notice" ? (
-                  noticeDialogOpen ? (
-                    <div className={styles.editor}>
-                      <div className={styles.editorHead}>
-                        <button type="button" className={styles.crumb} disabled={noticeDialogBusy} onClick={closeNoticeEditor}><CrumbChevron />공지 목록으로</button>
-                        <span className={styles.editorState}>
-                          {noticeDraft.id ? <ContentStatusPill status={contentStatusOf({ published: noticeDraft.published, publishedAt: editingNotice?.publishedAt ?? "" }, Boolean(editingNotice && hasChanges(noticeChanges(editingNotice))))} /> : null}
-                          {noticeDirty || !noticeDraft.id ? <StatusPill tone="info">{noticeDraft.id ? "저장 전 변경" : "새 항목 · 저장 전"}</StatusPill> : null}
-                        </span>
-                      </div>
-                      <h2 id="content-notice-dialog-title" className={styles.editorTitle}><span className="sr-only">{noticeDraft.id ? "공지 편집: " : "공지 작성: "}</span>{noticeDraft.title || (noticeDraft.id ? "제목 없음" : "새 공지")}</h2>
-                      <p className={styles.previewTie} data-preview-tie>{previewTieText(editingNotice ?? null)}</p>
-                      <ValidatedForm className={uiStyles.formStack} onSubmit={(event) => void saveNotice(event)}>
-                        <fieldset className={styles.draftFields} disabled={Boolean(pendingContent) || checkingContent || noticeDialogBusy}>
-                        <legend className="sr-only">공지 내용</legend>
-                        <div>
-                          <label htmlFor="content-notice-title">제목</label>
-                          <input
-                            id="content-notice-title"
-                            type="text"
-                            maxLength={NOTICE_TITLE_MAX}
-                            required
-                            value={noticeDraft.title}
-                            aria-invalid={noticeDialogFailure?.field === "title"}
-                            aria-describedby={noticeDialogFailure?.field === "title" ? "content-notice-title-error" : undefined}
-                            onChange={(event) => setNoticeDraft({ ...noticeDraft, title: event.target.value })}
-                          />
-                          {noticeDialogFailure?.field === "title" ? (
-                            <p className={styles.fieldError} id="content-notice-title-error" role="alert">{noticeDialogFailure.message}</p>
-                          ) : null}
-                        </div>
-                        <div>
-                          <label id="content-notice-body-label" htmlFor="content-notice-body">내용</label>
-                          <RichEditor
-                            id="content-notice-body"
-                            labelledBy="content-notice-body-label"
-                            describedBy={noticeDialogFailure?.field === "body" ? "content-notice-body-error" : "content-notice-body-count"}
-                            invalid={noticeDialogFailure?.field === "body"}
-                            value={noticeDraft.body}
-                            onChange={(body) => setNoticeDraft((current) => ({ ...current, body }))}
-                            disabled={Boolean(pendingContent) || checkingContent || noticeDialogBusy || archived}
-                            imageSrc={(fileId) => `/api/events/${encodeURIComponent(eventId)}/files/${encodeURIComponent(fileId)}`}
-                            uploadImage={uploadNoticeImage}
-                          />
-                          <p className={`${styles.help} ${styles.fieldNote}`} id="content-notice-body-count">굵게·목록·링크·이미지를 쓸 수 있습니다. {noticeDraft.body.length} / {NOTICE_BODY_MAX}자</p>
-                          {noticeDialogFailure?.field === "body" ? (
-                            <p className={styles.fieldError} id="content-notice-body-error" role="alert">{noticeDialogFailure.message}</p>
-                          ) : null}
-                        </div>
-                        <label className={styles.check}>
-                          <input
-                            type="checkbox"
-                            checked={noticeDraft.pinned}
-                            onChange={(event) => setNoticeDraft({ ...noticeDraft, pinned: event.target.checked })}
-                          />
-                          참가자 페이지 상단 고정
-                        </label>
-                        <NoticeColorPicker color={noticeDraft.color} textColor={noticeDraft.textColor} title={noticeDraft.title} body={noticeDraft.body}
-                          disabled={Boolean(pendingContent) || checkingContent || noticeDialogBusy || archived}
-                          onChange={(next) => setNoticeDraft((current) => ({ ...current, ...next }))} />
-                        {noticeColorProblem(noticeDraft.color, noticeDraft.textColor) ? <p className={styles.fieldError} role="alert">{noticeColorProblem(noticeDraft.color, noticeDraft.textColor)}</p> : null}
-                        </fieldset>
-                        {displayNote ? <p className={styles.help}>{displayNote}</p> : null}
-                        {noticeDialogFailure && !["title", "body"].includes(noticeDialogFailure.field ?? "") && !(pendingContent?.origin === "notice" && contentRecoveryError) ? (
-                          <p className={styles.fieldError} role="alert">{noticeDialogFailure.message}</p>
-                        ) : null}
-                        {noticeDialogFailure?.field === "expectedVersion" && !pendingContent ? <ProductButton type="button" variant="secondary" disabled={busy !== null} onClick={() => void reloadEditorDraft("notice")}>최신 초안 불러오기</ProductButton> : null}
-                        {pendingContent?.origin === "notice" ? contentRecovery() : null}
-                        <p className={styles.help}>{noticeDirty || !noticeDraft.id ? "「게시 검토」를 누르면 초안을 저장하고 바로 검토 창을 엽니다. 게시 전까지 현재 내용이 유지됩니다." : "저장한 초안과 게시본을 비교한 뒤 게시 검토에서 참가자에게 반영합니다."}</p>
-                        <ConsoleFormActions>
-                          {/* 「게시 검토」가 주 행동(저장 후 검토)이다. 초안 저장은 바꾼 내용이 있을 때 보조(secondary), 없으면 조용한 ghost(ThemeWorkspace와 같은 규칙). */}
-                          <ProductButton type="submit" variant={noticeDirty || !noticeDraft.id ? "secondary" : "ghost"} disabled={noticeDialogBusy || archived || Boolean(noticeColorProblem(noticeDraft.color, noticeDraft.textColor)) || Boolean(pendingContent) || checkingContent || otherContentReceipt} title={archived ? archivedReason : undefined} aria-describedby={blockedReason ? "content-notice-save-reason" : undefined}>
-                            {noticeDialogBusy ? "저장 중…" : "초안 저장"}
-                          </ProductButton>
-                          <ProductButton type="button" variant={noticeDirty || !editingNotice || hasChanges(noticeChanges(editingNotice)) ? "primary" : "secondary"}
-                            disabled={gated || noticeDialogBusy || Boolean(noticeColorProblem(noticeDraft.color, noticeDraft.textColor)) || Boolean(pendingContent) || checkingContent || otherContentReceipt}
-                            aria-describedby={blockedReason ? "content-notice-publish-reason" : undefined}
-                            title={archived ? archivedReason : undefined}
-                            onClick={(event) => { if (noticeDirty || !editingNotice) { if (event.currentTarget.closest("form")?.reportValidity() !== false) void saveNotice(undefined, true); } else openPublication("notice", editingNotice.id, editingNotice.version, true); }}>게시 검토</ProductButton>
-                          {editingNotice ? (
-                            <>
-                              {editingNotice.published ? <ProductButton type="button" variant="ghost" disabled={gated || noticeDirty || noticeDialogBusy} onClick={() => openPublication("notice", editingNotice.id, editingNotice.version, false)}>게시 내리기</ProductButton> : null}
-                              <ProductButton type="button" className={styles.dangerGhost} variant="destructive" disabled={gated || noticeDialogBusy} title={archived ? archivedReason : undefined} onClick={() => requestNoticeDelete(editingNotice)}>삭제</ProductButton>
-                            </>
-                          ) : null}
-                        </ConsoleFormActions>
-                        <DisabledReasons idPrefix="content-notice" save={blockedReason} publish={blockedReason} />
-                        {editingNotice && noticeDeletePendingId === editingNotice.id ? (
-                          <ConsoleConfirm
-                            summary={`“${editingNotice.title}” 공지를 삭제할까요? ${editingNotice.published ? "참가자 화면에서 바로 사라지고 되돌릴 수 없습니다." : "되돌릴 수 없습니다."}`}
-                            confirmLabel="삭제하기"
-                            tone="danger"
-                            presentation="dialog"
-                            onConfirm={() => { setNoticeDeletePendingId(null); void deleteNotice(editingNotice); }}
-                            onCancel={() => setNoticeDeletePendingId(null)}
-                          />
-                        ) : null}
-                      </ValidatedForm>
-                    </div>
-                  ) : (
                     <>
                     {noticeDisplayConfirm}
                     {state.notices.length ? (
@@ -2140,9 +2052,8 @@ export default function ContentWorkspace({ eventId, initialTab = "notice" }: { e
                       description={canWritePage ? "아래의 「공지 작성」으로 첫 공지를 작성하세요." : undefined} />
                     )}
                     </>
-                  )
                 ) : null}
-                {activeTab === "program" && !programDialogOpen && canWritePrograms && !archived ? (
+                {activeTab === "program" && canWritePrograms && !archived ? (
                   bulkOpen ? (
                     <div className={styles.bulkPanel} data-program-bulk>
                       <label htmlFor="content-program-bulk">한 줄에 일정 하나씩 적으세요</label>
@@ -2161,236 +2072,7 @@ export default function ContentWorkspace({ eventId, initialTab = "notice" }: { e
                   )
                 ) : null}
                 {activeTab === "program" ? (
-                  programDialogOpen ? (
-                    <div className={styles.editor}>
-                      <div className={styles.editorHead}>
-                        <button type="button" className={styles.crumb} disabled={programDialogBusy || uploadingAttachment} onClick={closeProgramEditor}><CrumbChevron />일정 목록으로</button>
-                        <span className={styles.editorState}>
-                          {programDraft.id ? <ContentStatusPill status={contentStatusOf({ published: programDraft.published, publishedAt: editingProgram?.publishedAt ?? "" }, Boolean(editingProgram && hasChanges(programChanges(editingProgram))))} /> : null}
-                          {programDirty || !programDraft.id ? <StatusPill tone="info">{programDraft.id ? "저장 전 변경" : "새 항목 · 저장 전"}</StatusPill> : null}
-                        </span>
-                      </div>
-                      <h2 id="content-program-dialog-title" className={styles.editorTitle}><span className="sr-only">{programDraft.id ? "일정 편집: " : "일정 추가: "}</span>{programDraft.title || (programDraft.id ? "제목 없음" : "새 일정")}</h2>
-                      <p className={styles.previewTie} data-preview-tie>{previewTieText(editingProgram ?? null)}</p>
-                      <ValidatedForm className={uiStyles.formStack} onSubmit={(event) => void saveProgram(event)}>
-                        <fieldset className={styles.draftFields} disabled={Boolean(pendingContent) || checkingContent || programDialogBusy}>
-                        <legend className="sr-only">일정 내용</legend>
-                            <div>
-                              <label htmlFor="content-program-title">제목</label>
-                              <input
-                                id="content-program-title"
-                                type="text"
-                                maxLength={PROGRAM_TITLE_MAX}
-                                required
-                                value={programDraft.title}
-                                aria-invalid={programDialogFailure?.field === "title"}
-                                aria-describedby={programDialogFailure?.field === "title" ? "content-program-title-error" : undefined}
-                                onChange={(event) => setProgramDraft({ ...programDraft, title: event.target.value })}
-                              />
-                              {programDialogFailure?.field === "title" ? (
-                                <p className={styles.fieldError} id="content-program-title-error" role="alert">{programDialogFailure.message}</p>
-                              ) : null}
-                            </div>
-                            <div>
-                              <label htmlFor="content-program-date">날짜 (비우면 행사일)</label>
-                              <input
-                                id="content-program-date"
-                                type="date"
-                                value={programDraft.date}
-                                onChange={(event) => setProgramDraft({ ...programDraft, date: event.target.value })}
-                              />
-                            </div>
-                            <div className={uiStyles.formGrid}>
-                              <div>
-                                <label htmlFor="content-program-start">시작</label>
-                                <input
-                                  id="content-program-start"
-                                  type="time"
-                                  required
-                                  value={programDraft.start}
-                                  onChange={(event) => setProgramDraft({ ...programDraft, start: event.target.value })}
-                                />
-                              </div>
-                              <div>
-                                <label htmlFor="content-program-end">종료</label>
-                                <input
-                                  id="content-program-end"
-                                  type="time"
-                                  required
-                                  value={programDraft.end}
-                                  onChange={(event) => setProgramDraft({ ...programDraft, end: event.target.value })}
-                                />
-                              </div>
-                            </div>
-                            <div>
-                              <label htmlFor="content-program-place">장소</label>
-                              <input
-                                id="content-program-place"
-                                type="text"
-                                maxLength={PROGRAM_PLACE_MAX}
-                                value={programDraft.place}
-                                onChange={(event) => setProgramDraft({ ...programDraft, place: event.target.value })}
-                              />
-                            </div>
-                            <details className={styles.moreFields} open={Boolean(programDraft.description || programDraft.attachment || programDraft.image || programUploadUncertain || ["attachment", "image", "imageAlt"].includes(programDialogFailure?.field ?? ""))}>
-                              <summary>더 적기 (선택: 상세 설명 · 자료 · 이미지)</summary>
-                            <div>
-                              <label htmlFor="content-program-description">상세 설명</label>
-                              <textarea data-resize-none="true"
-                                id="content-program-description"
-                                rows={4}
-                                maxLength={PROGRAM_DESCRIPTION_MAX}
-                                value={programDraft.description}
-                                onChange={(event) => setProgramDraft({ ...programDraft, description: event.target.value })}
-                              />
-                            </div>
-                            <div>
-                              <label htmlFor="content-program-attachment">일정 자료 (PDF, 600KB 이하)</label>
-                              {programDraft.attachment ? (
-                                <p className={styles.attachmentRow}>
-                                  <ProductLink href={`/api/events/${encodeURIComponent(eventId)}/files/${encodeURIComponent(programDraft.attachment.fileId)}`} target="_blank" rel="noopener noreferrer">{programDraft.attachment.name || "일정 자료(PDF)"}</ProductLink>
-                                  <ProductButton
-                                    type="button"
-                                    variant="secondary"
-                                    disabled={programDialogBusy || uploadingAttachment}
-                                    onClick={() => setProgramDraft({ ...programDraft, attachment: null, attachmentDirty: true })}
-                                  >
-                                    첨부 제거
-                                  </ProductButton>
-                                </p>
-                              ) : (
-                                <input
-                                  id="content-program-attachment"
-                                  type="file"
-                                  accept="application/pdf"
-                                  disabled={programDialogBusy || uploadingAttachment || programUploadUncertain || archived}
-                                  title={archived ? archivedReason : undefined}
-                                  aria-invalid={programDialogFailure?.field === "attachment"}
-                                  aria-describedby={programDialogFailure?.field === "attachment" ? "content-program-attachment-error" : undefined}
-                                  onChange={(event) => {
-                                    const file = event.target.files?.[0];
-                                    if (file && !archived) void uploadProgramFile(file, "attachment");
-                                    event.target.value = "";
-                                  }}
-                                />
-                              )}
-                              {uploadingAttachment ? <p className={styles.help} role="status">파일을 올리고 있습니다.</p> : null}
-                              {programDialogFailure?.field === "attachment" ? (
-                                <p className={styles.fieldError} id="content-program-attachment-error" role="alert">{programDialogFailure.message}</p>
-                              ) : null}
-                            </div>
-                            <div>
-                              <label htmlFor="content-program-image">일정 이미지 (JPG·PNG, 500KB 미만)</label>
-                              <input
-                                id="content-program-image"
-                                type="file"
-                                accept="image/jpeg,image/png"
-                                disabled={programDialogBusy || uploadingAttachment || programUploadUncertain || archived}
-                                title={archived ? archivedReason : undefined}
-                                aria-invalid={programDialogFailure?.field === "image"}
-                                aria-describedby={programDialogFailure?.field === "image" ? "content-program-image-error" : undefined}
-                                onChange={(event) => {
-                                  const file = event.target.files?.[0];
-                                  if (file && !archived) void uploadProgramFile(file, "image");
-                                  event.target.value = "";
-                                }}
-                              />
-                              {programDraft.image ? (
-                                <>
-                                  <figure className={styles.timetablePreview}>
-                                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                                    <img src={`/api/events/${encodeURIComponent(eventId)}/files/${encodeURIComponent(programDraft.image.fileId)}`} decoding="async" alt={programDraft.image.alt.trim() || "선택한 일정 이미지 미리보기"} />
-                                    <figcaption>{programDraft.image.name || "일정 이미지"}</figcaption>
-                                  </figure>
-                                  <label htmlFor="content-program-image-alt">이미지 설명</label>
-                                  <textarea data-resize-none="true"
-                                    id="content-program-image-alt"
-                                    rows={2}
-                                    maxLength={PROGRAM_IMAGE_ALT_MAX}
-                                    value={programDraft.image.alt}
-                                    aria-invalid={programDialogFailure?.field === "imageAlt"}
-                                    aria-describedby={programDialogFailure?.field === "imageAlt" ? "content-program-image-error" : undefined}
-                                    disabled={programDialogBusy || archived}
-                                    onChange={(event) => { const alt = event.target.value; setProgramDraft((current) => (current.image ? { ...current, image: { ...current.image, alt }, imageDirty: true } : current)); }}
-                                  />
-                                  <p className={styles.help}>화면 낭독기와 이미지가 안 보일 때 대신 읽는 글입니다. 저장하면 초안에 들어가고, 게시 검토 뒤 참가자 「행사 안내」 화면과 타임테이블 스크린에 보입니다.</p>
-                                  <p className={styles.attachmentRow}>
-                                    <ProductButton
-                                      type="button"
-                                      variant="ghost"
-                                      disabled={programDialogBusy || uploadingAttachment}
-                                      onClick={() => setProgramDraft({ ...programDraft, image: null, imageDirty: true })}
-                                    >
-                                      이미지 제거
-                                    </ProductButton>
-                                  </p>
-                                </>
-                              ) : null}
-                              {programDialogFailure?.field === "image" || programDialogFailure?.field === "imageAlt" ? (
-                                <p className={styles.fieldError} id="content-program-image-error" role="alert">{programDialogFailure.message}</p>
-                              ) : null}
-                            </div>
-                            <div>
-                              {programUploadUncertain ? (
-                                <div className={styles.recovery}>
-                                  <p>결과를 확인할 때까지 원래 파일을 유지합니다. 화면을 떠나면 파일을 다시 선택해야 합니다.</p>
-                                  <div className={styles.recoveryActions}>
-                                    <ProductButton type="button" variant="secondary" disabled={uploadingAttachment || programUploadAbandonConfirm} onClick={() => { if (programUploadRef.current) void uploadProgramFile(programUploadRef.current.file, programUploadRef.current.kind); }}>같은 파일 요청 다시 확인</ProductButton>
-                                    <ProductButton type="button" variant="secondary" disabled={uploadingAttachment || programUploadAbandonConfirm} onClick={() => setProgramUploadAbandonConfirm(true)}>파일 확인 그만두기</ProductButton>
-                                  </div>
-                                  {programUploadAbandonConfirm ? <ConsoleConfirm
-                                    summary="파일이 이미 서버에 저장됐을 수 있습니다. 확인을 그만둬도 서버 파일은 삭제되지 않습니다."
-                                    confirmLabel="확인 그만두기"
-                                    onConfirm={() => {
-                                      if (programUploadRef.current) abandonOperatorAttempt(programUploadRef.current.commandId);
-                                      programUploadRef.current = null;
-                                      setProgramUploadUncertain(false);
-                                      setProgramUploadAbandonConfirm(false);
-                                      setProgramDialogFailure(null);
-                                    }}
-                                    onCancel={() => setProgramUploadAbandonConfirm(false)}
-                                  /> : null}
-                                </div>
-                              ) : null}
-                            </div>
-                            </details>
-                        </fieldset>
-                        {programDialogFailure && !["title", "attachment", "image", "imageAlt"].includes(programDialogFailure.field ?? "") && !(pendingContent?.origin === "program" && contentRecoveryError) ? (
-                          <p className={styles.fieldError} role="alert">{programDialogFailure.message}</p>
-                        ) : null}
-                        {programDialogFailure?.field === "expectedVersion" && !pendingContent ? <ProductButton type="button" variant="secondary" disabled={busy !== null} onClick={() => void reloadEditorDraft("program")}>최신 초안 불러오기</ProductButton> : null}
-                        {pendingContent?.origin === "program" ? contentRecovery() : null}
-                        <p className={styles.help}>{programDirty || !programDraft.id ? "「게시 검토」를 누르면 초안을 저장하고 바로 검토 창을 엽니다. 게시 전까지 현재 내용이 유지됩니다." : "저장한 초안과 게시본을 비교한 뒤 게시 검토에서 참가자에게 반영합니다."}</p>
-                        <ConsoleFormActions>
-                          <ProductButton type="submit" variant={programDirty || !programDraft.id ? "secondary" : "ghost"} disabled={programDialogBusy || uploadingAttachment || programUploadUncertain || archived || Boolean(pendingContent) || checkingContent || otherContentReceipt} title={archived ? archivedReason : undefined} aria-describedby={blockedReason ? "content-program-save-reason" : undefined}>
-                            {programDialogBusy ? "저장 중…" : "초안 저장"}
-                          </ProductButton>
-                          <ProductButton type="button" variant={programDirty || !editingProgram || hasChanges(programChanges(editingProgram)) ? "primary" : "secondary"}
-                            disabled={gated || programDialogBusy || uploadingAttachment || programUploadUncertain || Boolean(pendingContent) || checkingContent || otherContentReceipt}
-                            aria-describedby={blockedReason ? "content-program-publish-reason" : undefined}
-                            title={archived ? archivedReason : undefined}
-                            onClick={(event) => { if (programDirty || !editingProgram) { if (event.currentTarget.closest("form")?.reportValidity() !== false) void saveProgram(undefined, true); } else openPublication("program", editingProgram.id, editingProgram.version, true); }}>게시 검토</ProductButton>
-                          {editingProgram ? (
-                            <>
-                              {editingProgram.published ? <ProductButton type="button" variant="ghost" disabled={gated || programDirty || programDialogBusy} onClick={() => openPublication("program", editingProgram.id, editingProgram.version, false)}>게시 내리기</ProductButton> : null}
-                              <ProductButton type="button" className={styles.dangerGhost} variant="destructive" disabled={gated || programDialogBusy || uploadingAttachment} title={archived ? archivedReason : undefined} onClick={() => requestProgramDelete(editingProgram)}>삭제</ProductButton>
-                            </>
-                          ) : null}
-                        </ConsoleFormActions>
-                        <DisabledReasons idPrefix="content-program" save={blockedReason} publish={blockedReason} />
-                        {editingProgram && programDeletePendingId === editingProgram.id ? (
-                          <ConsoleConfirm
-                            summary={`“${editingProgram.title}” 일정을 삭제할까요? ${editingProgram.published ? "참가자 화면에서 바로 사라지고 되돌릴 수 없습니다." : "되돌릴 수 없습니다."}`}
-                            confirmLabel="삭제하기"
-                            tone="danger"
-                            presentation="dialog"
-                            onConfirm={() => { setProgramDeletePendingId(null); void deleteProgram(editingProgram); }}
-                            onCancel={() => setProgramDeletePendingId(null)}
-                          />
-                        ) : null}
-                      </ValidatedForm>
-                    </div>
-                  ) : state.program.length ? (
+                  state.program.length ? (
                     <>
                     <ul className={styles.ledger}>
                       {state.program.map((item) => {
@@ -2416,8 +2098,8 @@ export default function ContentWorkspace({ eventId, initialTab = "notice" }: { e
                       description={canWritePrograms ? "아래의 「일정 추가」로 첫 일정을 추가하세요." : undefined} />
                   )
                 ) : null}
-                {/* Kept mounted (hidden) so a chosen file and its upload identity survive a tab switch or an open editor. */}
-                <div hidden={activeTab !== "program" || programDialogOpen}>
+                {/* Kept mounted (hidden) so a chosen file and its upload identity survive a tab switch. */}
+                <div hidden={activeTab !== "program"}>
                   <TimetableBlock eventId={eventId} timetable={state.timetable} canWrite={canWritePrograms} archived={archived}
                     receiptBlocked={otherContentReceipt || Boolean(pendingContent?.uncertain && pendingContent.command !== "timetable.save")}
                     transientBusy={busy !== null || checkingContent || Boolean(pendingContent && !pendingContent.uncertain && pendingContent.command !== "timetable.save")}
@@ -2582,11 +2264,362 @@ export default function ContentWorkspace({ eventId, initialTab = "notice" }: { e
                 ) : null}
               </div>
             </div>
-            <div className={styles.railHost}>{renderPhone("rail")}</div>
+            <div className={styles.railHost}>{activeNoticeEditor || activeProgramEditor ? null : renderPhone("rail")}</div>
           </div>
         </>
       )}
 
+      {activeNoticeEditor ? (
+        <ConsoleDialog wide stickyChrome titleId="content-notice-dialog-title" title={noticeDraft.id ? "공지 편집" : "공지 작성"}
+          busy={noticeDialogBusy} canClose={canCloseNoticeDialog} onClose={() => setNoticeDialogOpen(false)}
+          footer={(
+            <>
+              <ConsoleFormActions>
+                {/* 「게시 검토」가 주 행동(저장 후 검토)이다. 초안 저장은 바꾼 내용이 있을 때 보조(secondary), 없으면 조용한 ghost(ThemeWorkspace와 같은 규칙). */}
+                <ProductButton type="submit" form="content-notice-form" variant={noticeDirty || !noticeDraft.id ? "secondary" : "ghost"} disabled={noticeDialogBusy || archived || Boolean(noticeColorProblem(noticeDraft.color, noticeDraft.textColor)) || Boolean(pendingContent) || checkingContent || otherContentReceipt} title={archived ? archivedReason : undefined} aria-describedby={blockedReason ? "content-notice-save-reason" : undefined}>
+                  {noticeDialogBusy ? "저장 중…" : "초안 저장"}
+                </ProductButton>
+                <ProductButton type="button" variant={noticeDirty || !editingNotice || hasChanges(noticeChanges(editingNotice)) ? "primary" : "secondary"}
+                  disabled={gated || noticeDialogBusy || Boolean(noticeColorProblem(noticeDraft.color, noticeDraft.textColor)) || Boolean(pendingContent) || checkingContent || otherContentReceipt}
+                  aria-describedby={blockedReason ? "content-notice-publish-reason" : undefined}
+                  title={archived ? archivedReason : undefined}
+                  onClick={() => { if (noticeDirty || !editingNotice) { if (editorFormValid("content-notice-form")) void saveNotice(undefined, true); } else openPublication("notice", editingNotice.id, editingNotice.version, true); }}>게시 검토</ProductButton>
+                {editingNotice ? (
+                  <>
+                    {editingNotice.published ? <ProductButton type="button" variant="ghost" disabled={gated || noticeDirty || noticeDialogBusy} onClick={() => openPublication("notice", editingNotice.id, editingNotice.version, false)}>게시 내리기</ProductButton> : null}
+                    <ProductButton type="button" className={styles.dangerGhost} variant="destructive" disabled={gated || noticeDialogBusy} title={archived ? archivedReason : undefined} onClick={() => requestNoticeDelete(editingNotice)}>삭제</ProductButton>
+                  </>
+                ) : null}
+              </ConsoleFormActions>
+              <DisabledReasons idPrefix="content-notice" save={blockedReason} publish={blockedReason} />
+            </>
+          )}>
+          <div className={styles.editorPopup}>
+            <div className={styles.editor}>
+              <div className={styles.editorHead}>
+                <span className={styles.editorState}>
+                  {noticeDraft.id ? <ContentStatusPill status={contentStatusOf({ published: noticeDraft.published, publishedAt: editingNotice?.publishedAt ?? "" }, Boolean(editingNotice && hasChanges(noticeChanges(editingNotice))))} /> : null}
+                  {noticeDirty || !noticeDraft.id ? <StatusPill tone="info">{noticeDraft.id ? "저장 전 변경" : "새 항목 · 저장 전"}</StatusPill> : null}
+                </span>
+                <ProductButton className={styles.phoneToggle} type="button" variant="ghost" onClick={() => setPreviewStageOpen(true)}>폰으로 보기</ProductButton>
+              </div>
+              <p className={styles.previewTie} data-preview-tie>{previewTieText(editingNotice ?? null)}</p>
+              {notice && !noticeDirty ? <ConsoleFeedback kind="success">{notice}</ConsoleFeedback> : null}
+              {failure ? <ConsoleFeedback kind="error">{failure.message}</ConsoleFeedback> : null}
+              <ValidatedForm id="content-notice-form" className={uiStyles.formStack} onSubmit={(event) => void saveNotice(event)}>
+                <fieldset className={styles.draftFields} disabled={Boolean(pendingContent) || checkingContent || noticeDialogBusy}>
+                <legend className="sr-only">공지 내용</legend>
+                <div>
+                  <label htmlFor="content-notice-title">제목</label>
+                  <input
+                    id="content-notice-title"
+                    type="text"
+                    maxLength={NOTICE_TITLE_MAX}
+                    required
+                    value={noticeDraft.title}
+                    aria-invalid={noticeDialogFailure?.field === "title"}
+                    aria-describedby={noticeDialogFailure?.field === "title" ? "content-notice-title-error" : undefined}
+                    onChange={(event) => setNoticeDraft({ ...noticeDraft, title: event.target.value })}
+                  />
+                  {noticeDialogFailure?.field === "title" ? (
+                    <p className={styles.fieldError} id="content-notice-title-error" role="alert">{noticeDialogFailure.message}</p>
+                  ) : null}
+                </div>
+                <div>
+                  <label id="content-notice-body-label" htmlFor="content-notice-body">내용</label>
+                  <RichEditor
+                    id="content-notice-body"
+                    labelledBy="content-notice-body-label"
+                    describedBy={noticeDialogFailure?.field === "body" ? "content-notice-body-error" : "content-notice-body-count"}
+                    invalid={noticeDialogFailure?.field === "body"}
+                    value={noticeDraft.body}
+                    onChange={(body) => setNoticeDraft((current) => ({ ...current, body }))}
+                    disabled={Boolean(pendingContent) || checkingContent || noticeDialogBusy || archived}
+                    imageSrc={(fileId) => `/api/events/${encodeURIComponent(eventId)}/files/${encodeURIComponent(fileId)}`}
+                    uploadImage={uploadNoticeImage}
+                  />
+                  <p className={`${styles.help} ${styles.fieldNote}`} id="content-notice-body-count">굵게·목록·링크·이미지를 쓸 수 있습니다. {noticeDraft.body.length} / {NOTICE_BODY_MAX}자</p>
+                  {noticeDialogFailure?.field === "body" ? (
+                    <p className={styles.fieldError} id="content-notice-body-error" role="alert">{noticeDialogFailure.message}</p>
+                  ) : null}
+                </div>
+                <label className={styles.check}>
+                  <input
+                    type="checkbox"
+                    checked={noticeDraft.pinned}
+                    onChange={(event) => setNoticeDraft({ ...noticeDraft, pinned: event.target.checked })}
+                  />
+                  참가자 페이지 상단 고정
+                </label>
+                <NoticeColorPicker color={noticeDraft.color} textColor={noticeDraft.textColor} title={noticeDraft.title} body={noticeDraft.body}
+                  disabled={Boolean(pendingContent) || checkingContent || noticeDialogBusy || archived}
+                  onChange={(next) => setNoticeDraft((current) => ({ ...current, ...next }))} />
+                {noticeColorProblem(noticeDraft.color, noticeDraft.textColor) ? <p className={styles.fieldError} role="alert">{noticeColorProblem(noticeDraft.color, noticeDraft.textColor)}</p> : null}
+                </fieldset>
+                {displayNote ? <p className={styles.help}>{displayNote}</p> : null}
+                {noticeDialogFailure && !["title", "body"].includes(noticeDialogFailure.field ?? "") && !(pendingContent?.origin === "notice" && contentRecoveryError) ? (
+                  <p className={styles.fieldError} role="alert">{noticeDialogFailure.message}</p>
+                ) : null}
+                {noticeDialogFailure?.field === "expectedVersion" && !pendingContent ? <ProductButton type="button" variant="secondary" disabled={busy !== null} onClick={() => void reloadEditorDraft("notice")}>최신 초안 불러오기</ProductButton> : null}
+                {pendingContent?.origin === "notice" ? contentRecovery() : null}
+                <p className={styles.help}>{noticeDirty || !noticeDraft.id ? "「게시 검토」를 누르면 초안을 저장하고 바로 검토 창을 엽니다. 게시 전까지 현재 내용이 유지됩니다." : "저장한 초안과 게시본을 비교한 뒤 게시 검토에서 참가자에게 반영합니다."}</p>
+              </ValidatedForm>
+            </div>
+            <div className={styles.railHost}>{renderPhone("rail")}</div>
+          </div>
+        </ConsoleDialog>
+      ) : null}
+      {editingNotice && noticeDeletePendingId === editingNotice.id ? (
+        <ConsoleConfirm
+          summary={`“${editingNotice.title}” 공지를 삭제할까요? ${editingNotice.published ? "참가자 화면에서 바로 사라지고 되돌릴 수 없습니다." : "되돌릴 수 없습니다."}`}
+          confirmLabel="삭제하기"
+          tone="danger"
+          presentation="dialog"
+          onConfirm={() => { setNoticeDeletePendingId(null); void deleteNotice(editingNotice); }}
+          onCancel={() => setNoticeDeletePendingId(null)}
+        />
+      ) : null}
+      {activeProgramEditor ? (
+        <ConsoleDialog wide stickyChrome titleId="content-program-dialog-title" title={programDraft.id ? "일정 편집" : "일정 추가"}
+          busy={programDialogBusy || uploadingAttachment} canClose={canCloseProgramDialog} onClose={() => setProgramDialogOpen(false)}
+          footer={(
+            <>
+              <ConsoleFormActions>
+                <ProductButton type="submit" form="content-program-form" variant={programDirty || !programDraft.id ? "secondary" : "ghost"} disabled={programDialogBusy || uploadingAttachment || programUploadUncertain || archived || Boolean(pendingContent) || checkingContent || otherContentReceipt} title={archived ? archivedReason : undefined} aria-describedby={blockedReason ? "content-program-save-reason" : undefined}>
+                  {programDialogBusy ? "저장 중…" : "초안 저장"}
+                </ProductButton>
+                <ProductButton type="button" variant={programDirty || !editingProgram || hasChanges(programChanges(editingProgram)) ? "primary" : "secondary"}
+                  disabled={gated || programDialogBusy || uploadingAttachment || programUploadUncertain || Boolean(pendingContent) || checkingContent || otherContentReceipt}
+                  aria-describedby={blockedReason ? "content-program-publish-reason" : undefined}
+                  title={archived ? archivedReason : undefined}
+                  onClick={() => { if (programDirty || !editingProgram) { if (editorFormValid("content-program-form")) void saveProgram(undefined, true); } else openPublication("program", editingProgram.id, editingProgram.version, true); }}>게시 검토</ProductButton>
+                {editingProgram ? (
+                  <>
+                    {editingProgram.published ? <ProductButton type="button" variant="ghost" disabled={gated || programDirty || programDialogBusy} onClick={() => openPublication("program", editingProgram.id, editingProgram.version, false)}>게시 내리기</ProductButton> : null}
+                    <ProductButton type="button" className={styles.dangerGhost} variant="destructive" disabled={gated || programDialogBusy || uploadingAttachment} title={archived ? archivedReason : undefined} onClick={() => requestProgramDelete(editingProgram)}>삭제</ProductButton>
+                  </>
+                ) : null}
+              </ConsoleFormActions>
+              <DisabledReasons idPrefix="content-program" save={blockedReason} publish={blockedReason} />
+            </>
+          )}>
+          <div className={styles.editorPopup}>
+            <div className={styles.editor}>
+              <div className={styles.editorHead}>
+                <span className={styles.editorState}>
+                  {programDraft.id ? <ContentStatusPill status={contentStatusOf({ published: programDraft.published, publishedAt: editingProgram?.publishedAt ?? "" }, Boolean(editingProgram && hasChanges(programChanges(editingProgram))))} /> : null}
+                  {programDirty || !programDraft.id ? <StatusPill tone="info">{programDraft.id ? "저장 전 변경" : "새 항목 · 저장 전"}</StatusPill> : null}
+                </span>
+                <ProductButton className={styles.phoneToggle} type="button" variant="ghost" onClick={() => setPreviewStageOpen(true)}>폰으로 보기</ProductButton>
+              </div>
+              <p className={styles.previewTie} data-preview-tie>{previewTieText(editingProgram ?? null)}</p>
+              {notice && !programDirty ? <ConsoleFeedback kind="success">{notice}</ConsoleFeedback> : null}
+              {failure ? <ConsoleFeedback kind="error">{failure.message}</ConsoleFeedback> : null}
+              <ValidatedForm id="content-program-form" className={uiStyles.formStack} onSubmit={(event) => void saveProgram(event)}>
+                <fieldset className={styles.draftFields} disabled={Boolean(pendingContent) || checkingContent || programDialogBusy}>
+                <legend className="sr-only">일정 내용</legend>
+                    <div>
+                      <label htmlFor="content-program-title">제목</label>
+                      <input
+                        id="content-program-title"
+                        type="text"
+                        maxLength={PROGRAM_TITLE_MAX}
+                        required
+                        value={programDraft.title}
+                        aria-invalid={programDialogFailure?.field === "title"}
+                        aria-describedby={programDialogFailure?.field === "title" ? "content-program-title-error" : undefined}
+                        onChange={(event) => setProgramDraft({ ...programDraft, title: event.target.value })}
+                      />
+                      {programDialogFailure?.field === "title" ? (
+                        <p className={styles.fieldError} id="content-program-title-error" role="alert">{programDialogFailure.message}</p>
+                      ) : null}
+                    </div>
+                    <div>
+                      <label htmlFor="content-program-date">날짜 (비우면 행사일)</label>
+                      <input
+                        id="content-program-date"
+                        type="date"
+                        value={programDraft.date}
+                        onChange={(event) => setProgramDraft({ ...programDraft, date: event.target.value })}
+                      />
+                    </div>
+                    <div className={uiStyles.formGrid}>
+                      <div>
+                        <label htmlFor="content-program-start">시작</label>
+                        <input
+                          id="content-program-start"
+                          type="time"
+                          required
+                          value={programDraft.start}
+                          onChange={(event) => setProgramDraft({ ...programDraft, start: event.target.value })}
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor="content-program-end">종료</label>
+                        <input
+                          id="content-program-end"
+                          type="time"
+                          required
+                          value={programDraft.end}
+                          onChange={(event) => setProgramDraft({ ...programDraft, end: event.target.value })}
+                        />
+                      </div>
+                    </div>
+                    <div>
+                      <label htmlFor="content-program-place">장소</label>
+                      <input
+                        id="content-program-place"
+                        type="text"
+                        maxLength={PROGRAM_PLACE_MAX}
+                        value={programDraft.place}
+                        onChange={(event) => setProgramDraft({ ...programDraft, place: event.target.value })}
+                      />
+                    </div>
+                    <details className={styles.moreFields} open={Boolean(programDraft.description || programDraft.attachment || programDraft.image || programUploadUncertain || ["attachment", "image", "imageAlt"].includes(programDialogFailure?.field ?? ""))}>
+                      <summary>더 적기 (선택: 상세 설명 · 자료 · 이미지)</summary>
+                    <div>
+                      <label htmlFor="content-program-description">상세 설명</label>
+                      <textarea data-resize-none="true"
+                        id="content-program-description"
+                        rows={4}
+                        maxLength={PROGRAM_DESCRIPTION_MAX}
+                        value={programDraft.description}
+                        onChange={(event) => setProgramDraft({ ...programDraft, description: event.target.value })}
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="content-program-attachment">일정 자료 (PDF, 600KB 이하)</label>
+                      {programDraft.attachment ? (
+                        <p className={styles.attachmentRow}>
+                          <ProductLink href={`/api/events/${encodeURIComponent(eventId)}/files/${encodeURIComponent(programDraft.attachment.fileId)}`} target="_blank" rel="noopener noreferrer">{programDraft.attachment.name || "일정 자료(PDF)"}</ProductLink>
+                          <ProductButton
+                            type="button"
+                            variant="secondary"
+                            disabled={programDialogBusy || uploadingAttachment}
+                            onClick={() => setProgramDraft({ ...programDraft, attachment: null, attachmentDirty: true })}
+                          >
+                            첨부 제거
+                          </ProductButton>
+                        </p>
+                      ) : (
+                        <input
+                          id="content-program-attachment"
+                          type="file"
+                          accept="application/pdf"
+                          disabled={programDialogBusy || uploadingAttachment || programUploadUncertain || archived}
+                          title={archived ? archivedReason : undefined}
+                          aria-invalid={programDialogFailure?.field === "attachment"}
+                          aria-describedby={programDialogFailure?.field === "attachment" ? "content-program-attachment-error" : undefined}
+                          onChange={(event) => {
+                            const file = event.target.files?.[0];
+                            if (file && !archived) void uploadProgramFile(file, "attachment");
+                            event.target.value = "";
+                          }}
+                        />
+                      )}
+                      {uploadingAttachment ? <p className={styles.help} role="status">파일을 올리고 있습니다.</p> : null}
+                      {programDialogFailure?.field === "attachment" ? (
+                        <p className={styles.fieldError} id="content-program-attachment-error" role="alert">{programDialogFailure.message}</p>
+                      ) : null}
+                    </div>
+                    <div>
+                      <label htmlFor="content-program-image">일정 이미지 (JPG·PNG, 500KB 미만)</label>
+                      <input
+                        id="content-program-image"
+                        type="file"
+                        accept="image/jpeg,image/png"
+                        disabled={programDialogBusy || uploadingAttachment || programUploadUncertain || archived}
+                        title={archived ? archivedReason : undefined}
+                        aria-invalid={programDialogFailure?.field === "image"}
+                        aria-describedby={programDialogFailure?.field === "image" ? "content-program-image-error" : undefined}
+                        onChange={(event) => {
+                          const file = event.target.files?.[0];
+                          if (file && !archived) void uploadProgramFile(file, "image");
+                          event.target.value = "";
+                        }}
+                      />
+                      {programDraft.image ? (
+                        <>
+                          <figure className={styles.timetablePreview}>
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img src={`/api/events/${encodeURIComponent(eventId)}/files/${encodeURIComponent(programDraft.image.fileId)}`} decoding="async" alt={programDraft.image.alt.trim() || "선택한 일정 이미지 미리보기"} />
+                            <figcaption>{programDraft.image.name || "일정 이미지"}</figcaption>
+                          </figure>
+                          <label htmlFor="content-program-image-alt">이미지 설명</label>
+                          <textarea data-resize-none="true"
+                            id="content-program-image-alt"
+                            rows={2}
+                            maxLength={PROGRAM_IMAGE_ALT_MAX}
+                            value={programDraft.image.alt}
+                            aria-invalid={programDialogFailure?.field === "imageAlt"}
+                            aria-describedby={programDialogFailure?.field === "imageAlt" ? "content-program-image-error" : undefined}
+                            disabled={programDialogBusy || archived}
+                            onChange={(event) => { const alt = event.target.value; setProgramDraft((current) => (current.image ? { ...current, image: { ...current.image, alt }, imageDirty: true } : current)); }}
+                          />
+                          <p className={styles.help}>화면 낭독기와 이미지가 안 보일 때 대신 읽는 글입니다. 저장하면 초안에 들어가고, 게시 검토 뒤 참가자 「행사 안내」 화면과 타임테이블 스크린에 보입니다.</p>
+                          <p className={styles.attachmentRow}>
+                            <ProductButton
+                              type="button"
+                              variant="ghost"
+                              disabled={programDialogBusy || uploadingAttachment}
+                              onClick={() => setProgramDraft({ ...programDraft, image: null, imageDirty: true })}
+                            >
+                              이미지 제거
+                            </ProductButton>
+                          </p>
+                        </>
+                      ) : null}
+                      {programDialogFailure?.field === "image" || programDialogFailure?.field === "imageAlt" ? (
+                        <p className={styles.fieldError} id="content-program-image-error" role="alert">{programDialogFailure.message}</p>
+                      ) : null}
+                    </div>
+                    <div>
+                      {programUploadUncertain ? (
+                        <div className={styles.recovery}>
+                          <p>결과를 확인할 때까지 원래 파일을 유지합니다. 화면을 떠나면 파일을 다시 선택해야 합니다.</p>
+                          <div className={styles.recoveryActions}>
+                            <ProductButton type="button" variant="secondary" disabled={uploadingAttachment || programUploadAbandonConfirm} onClick={() => { if (programUploadRef.current) void uploadProgramFile(programUploadRef.current.file, programUploadRef.current.kind); }}>같은 파일 요청 다시 확인</ProductButton>
+                            <ProductButton type="button" variant="secondary" disabled={uploadingAttachment || programUploadAbandonConfirm} onClick={() => setProgramUploadAbandonConfirm(true)}>파일 확인 그만두기</ProductButton>
+                          </div>
+                          {programUploadAbandonConfirm ? <ConsoleConfirm
+                            summary="파일이 이미 서버에 저장됐을 수 있습니다. 확인을 그만둬도 서버 파일은 삭제되지 않습니다."
+                            confirmLabel="확인 그만두기"
+                            onConfirm={() => {
+                              if (programUploadRef.current) abandonOperatorAttempt(programUploadRef.current.commandId);
+                              programUploadRef.current = null;
+                              setProgramUploadUncertain(false);
+                              setProgramUploadAbandonConfirm(false);
+                              setProgramDialogFailure(null);
+                            }}
+                            onCancel={() => setProgramUploadAbandonConfirm(false)}
+                          /> : null}
+                        </div>
+                      ) : null}
+                    </div>
+                    </details>
+                </fieldset>
+                {programDialogFailure && !["title", "attachment", "image", "imageAlt"].includes(programDialogFailure.field ?? "") && !(pendingContent?.origin === "program" && contentRecoveryError) ? (
+                  <p className={styles.fieldError} role="alert">{programDialogFailure.message}</p>
+                ) : null}
+                {programDialogFailure?.field === "expectedVersion" && !pendingContent ? <ProductButton type="button" variant="secondary" disabled={busy !== null} onClick={() => void reloadEditorDraft("program")}>최신 초안 불러오기</ProductButton> : null}
+                {pendingContent?.origin === "program" ? contentRecovery() : null}
+                <p className={styles.help}>{programDirty || !programDraft.id ? "「게시 검토」를 누르면 초안을 저장하고 바로 검토 창을 엽니다. 게시 전까지 현재 내용이 유지됩니다." : "저장한 초안과 게시본을 비교한 뒤 게시 검토에서 참가자에게 반영합니다."}</p>
+              </ValidatedForm>
+            </div>
+            <div className={styles.railHost}>{renderPhone("rail")}</div>
+          </div>
+        </ConsoleDialog>
+      ) : null}
+      {editingProgram && programDeletePendingId === editingProgram.id ? (
+        <ConsoleConfirm
+          summary={`“${editingProgram.title}” 일정을 삭제할까요? ${editingProgram.published ? "참가자 화면에서 바로 사라지고 되돌릴 수 없습니다." : "되돌릴 수 없습니다."}`}
+          confirmLabel="삭제하기"
+          tone="danger"
+          presentation="dialog"
+          onConfirm={() => { setProgramDeletePendingId(null); void deleteProgram(editingProgram); }}
+          onCancel={() => setProgramDeletePendingId(null)}
+        />
+      ) : null}
       {previewStageOpen ? (
         <ConsoleDialog titleId="content-phone-title" title="참가자 폰 미리보기" presentation="stage" onClose={() => setPreviewStageOpen(false)}>
           {renderPhone("stage")}

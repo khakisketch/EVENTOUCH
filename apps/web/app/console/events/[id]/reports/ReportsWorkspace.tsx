@@ -14,6 +14,7 @@ import { ReportViewSwitch } from "../../../console-ui/ConsoleViewSwitch";
 import ConsoleFeedback from "../../../console-ui/ConsoleFeedback";
 import ConsoleFormActions from "../../../console-ui/ConsoleFormActions";
 import ConsoleConfirm from "../../../console-ui/ConsoleConfirm";
+import ConsoleDialog from "../../../console-ui/ConsoleDialog";
 import ConsoleSectionNav, { requestConsoleTask } from "../../../console-ui/ConsoleSectionNav";
 import { nextCountTabKey } from "../../../console-ui/CountTabs";
 import { ArrowRightIcon, BackIcon, DocumentIcon, DownloadIcon, PencilIcon, PlusIcon, PrinterIcon, XIcon } from "../../../console-ui/ConsoleIcons";
@@ -664,13 +665,6 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
     }
   }, [inlineEdit, editReport?.id, detailId, draftDirty, busy, pendingReport]);
   useEffect(() => { if (!createOpen) setSlideDraft(null); }, [createOpen]);
-  const autoCreateEvent = useRef<string | null>(null);
-  useEffect(() => {
-    if (state.kind !== "ready" || state.reports.length || createOpen || writeLocked || activeSection !== "reports-list" || window.location.hash === "#event-close") return;
-    if (!Object.values(state.sources).every(Boolean) || !state.cancellationReviewSupported || autoCreateEvent.current === eventId) return;
-    autoCreateEvent.current = eventId;
-    setEditReport(null); setDraftPreview(null); setCreateOpen(true);
-  }, [state, createOpen, writeLocked, activeSection, eventId]);
   const autoEditVersion = useRef<string | null>(null);
   useEffect(() => {
     if (!detail || detail.status !== "DRAFT" || writeLocked || createOpen || refreshing || activeSection !== "reports-list") return;
@@ -926,8 +920,6 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
       }
       if (command === "report.publish" && payload.id === closeReportId) closePublishedFocusRef.current = true;
       if (command === "report.create") {
-        // The list is still empty until the reload: do not offer the first-report form again on top of it.
-        autoCreateEvent.current = request.eventId;
         // The new report opens at once, so the operator sees what was made
         // instead of hunting for it in the switcher.
         if (closeCreateRef.current) {
@@ -1121,8 +1113,9 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
   function openReportCreate() {
     if (writeLocked || !reportSourcesAvailable || draftDirty || busy) return;
     closeCreateRef.current = false;
+    // The popup opens over the report on screen; cancelling goes back to editing it.
+    autoEditVersion.current = null;
     setEditReport(null);
-    setDetailId(null);
     setDraftPreview(null);
     setFailure(null);
     dialogUnresolvedRef.current = false;
@@ -1232,7 +1225,7 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
         cancellationReview={state.metrics.cancellationReview}
         canCreate={!writeLocked && reportSourcesAvailable && !draftDirty && !busy}
         creationIssue={!reportSourcesAvailable ? missingSourceText : undefined}
-        onCreate={() => { if (writeLocked || !reportSourcesAvailable || draftDirty || busy) return; closeCreateRef.current = true; setEditReport(null); setDetailId(null); setDraftPreview(null); setFailure(null); dialogUnresolvedRef.current = false; setCreateOpen(true); window.history.replaceState(window.history.state, "", "#reports-list"); requestConsoleTask("reports-list", true); }}
+        onCreate={() => { if (writeLocked || !reportSourcesAvailable || draftDirty || busy) return; closeCreateRef.current = true; autoEditVersion.current = null; setEditReport(null); setDraftPreview(null); setFailure(null); dialogUnresolvedRef.current = false; setCreateOpen(true); window.history.replaceState(window.history.state, "", "#reports-list"); requestConsoleTask("reports-list", true); }}
         onReview={() => { if (closeReportId) { openReport(closeReportId); setReloadTick((tick) => tick + 1); } }}
         refreshing={refreshing} onRefresh={() => setReloadTick((tick) => tick + 1)} /> : (
         <ConsoleSection headingId="event-close" title="행사 마감" action={<ConsoleRefreshButton label="마감 상태 새로고침" busy={refreshing} onRefresh={() => setReloadTick((tick) => tick + 1)} />}>
@@ -1246,7 +1239,7 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
       >
         {/* The tab already says 보고서: the section title is for assistive tech only. One slim row holds the close
             status (only while the close is unfinished) and the create action; the creation rule is its tooltip. */}
-        <div className={styles.listBar} hidden={creatingReport || Boolean(state.reports.length && !closeReportId && reportSourcesAvailable)}>
+        <div className={styles.listBar} hidden={Boolean(state.reports.length && !closeReportId && reportSourcesAvailable)}>
           {closeStatus && !closeStatus.done && closeReportId ? (
             <div className={styles.statusLine}>
               <span className={styles.statusDot} aria-hidden="true" />
@@ -1289,7 +1282,7 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
           <ProductButton type="button" variant="ghost" aria-pressed={mobileReportView === "preview"} onClick={() => setMobileReportView("preview")}>슬라이드</ProductButton>
           <ProductButton type="button" variant="ghost" aria-pressed={mobileReportView === "settings"} onClick={() => setMobileReportView("settings")}>보고서 설정</ProductButton>
         </div> : null}
-        <div className={`${styles.content} ${detail && !creatingReport ? styles.contentWide : ""}`} data-mobile-view={detail ? mobileReportView : undefined} id="report-panel" role={detail && state.reports.length > 0 ? "tabpanel" : undefined} aria-labelledby={detail && state.reports.length > 0 ? `report-tab-${detail.id}` : undefined}>
+        <div className={`${styles.content} ${detail ? styles.contentWide : ""}`} data-mobile-view={detail ? mobileReportView : undefined} id="report-panel" role={detail && state.reports.length > 0 ? "tabpanel" : undefined} aria-labelledby={detail && state.reports.length > 0 ? `report-tab-${detail.id}` : undefined}>
           <div className={styles.deskColumn}>
             {detail ? (
               <>
@@ -1385,11 +1378,6 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
                   {closeReportId === detail.id && detail.status !== "PUBLISHED" ? <p className={styles.help}>이 버전의 공유 완료·잠금은 아직 기록하지 않았습니다. 내용 검토·확정 전에도 이동은 가능하며 자동으로 완료 처리하지 않습니다.</p> : null}
                 </div>
               </>
-            ) : creatingReport ? (
-              <div className={styles.createNote} role="note">
-                <p><strong>슬라이드 {DEFAULT_SLIDE_COUNT}장으로 시작합니다.</strong></p>
-                <p className={styles.help}>보고서를 만들면 행사 정보와 현장 사진, 참가·만족도 집계가 생성 시점 기준으로 채워진 기본 슬라이드가 열립니다. 글과 사진은 만든 뒤 슬라이드에서 고칩니다.</p>
-              </div>
             ) : (
               <ConsoleEmptyState
                 title={state.reports.length ? "보고서를 선택해 내용을 확인하세요." : "아직 보고서가 없습니다."}
@@ -1398,7 +1386,7 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
             )}
           </div>
           <aside className={styles.railSide} id="report-settings">
-            {creatingReport || (inlineEdit && editReport?.id === detail?.id) ? editor : null}
+            {inlineEdit && editReport?.id === detail?.id ? editor : null}
             {detail ? (
               <div className={styles.actionBox}>
                 <div className={styles.nextAction}>
@@ -1536,7 +1524,7 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
                 </div>
               </div>
             ) : null}
-            <details className={styles.analysisDisclosure} open={!detail && !creatingReport || undefined}><summary>최근 결과 집계 확인</summary><div className={styles.analysisBox} id="reports-analysis" data-workspace-section="reports-analysis" aria-label="결과 분석 (조회 기준)">
+            <details className={styles.analysisDisclosure} open={!detail || undefined}><summary>최근 결과 집계 확인</summary><div className={styles.analysisBox} id="reports-analysis" data-workspace-section="reports-analysis" aria-label="결과 분석 (조회 기준)">
               <div className={styles.analysisBoxHead}>
                 <h3 className={styles.analysisBoxTitle}>결과 분석</h3>
                 <span className={styles.analysisBoxTools}>
@@ -1684,7 +1672,7 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
           </aside>
         </div>
       </ConsoleSection>
-
+      {creatingReport ? editor : null}
     </ConsolePage>
   );
 }
@@ -1816,7 +1804,7 @@ function ReportEditor({
             >
               취소
             </ProductButton>
-            <ProductButton type="submit" ref={saveRef} form={initial && actionSlot ? "report-edit-form" : undefined} variant="primary" disabled={busy || locked || needsReview || attendanceNeedsReview || (Boolean(initial) && pristine) || (!initial && !sourcesAvailable)}>
+            <ProductButton type="submit" ref={saveRef} form={!initial ? "report-create-form" : actionSlot ? "report-edit-form" : undefined} variant="primary" disabled={busy || locked || needsReview || attendanceNeedsReview || (Boolean(initial) && pristine) || (!initial && !sourcesAvailable)}>
               {busy ? "저장 중입니다" : initial ? "수정 저장" : "보고서 만들기"}
             </ProductButton>
           </ConsoleFormActions>
@@ -1824,7 +1812,7 @@ function ReportEditor({
   const form = (
       <ValidatedForm
         className={styles.form}
-        id={initial ? "report-edit-form" : undefined}
+        id={initial ? "report-edit-form" : "report-create-form"}
         onSubmit={(event) => {
           event.preventDefault();
           if (busy || locked || needsReview || attendanceNeedsReview || (!initial && !sourcesAvailable)) return;
@@ -1836,7 +1824,7 @@ function ReportEditor({
           });
         }}
       >
-          {initial && actionSlot ? null : !initial || !pristine ? formActions : null}
+          {initial && !actionSlot && !pristine ? formActions : null}
           {!initial && !sourcesAvailable ? <div>
             <ConsoleFeedback kind="warning">{missingSourceText} 자료를 확인할 수 없어 현재 집계로 보고서를 만들 수 없습니다. 다시 확인해도 계속되면 조직 관리자에게 문의하세요.</ConsoleFeedback>
             <ProductButton type="button" variant="secondary" disabled={refreshing || busy} onClick={onRefresh}>{refreshing ? "자료 확인 중" : "자료 다시 확인"}</ProductButton>
@@ -1916,10 +1904,17 @@ function ReportEditor({
           {recovery}
         </ValidatedForm>
   );
+  // Owner 2026-12-23: a new report is made in a centred popup; an existing one keeps its settings beside the slides.
+  if (!initial) return (
+    <ConsoleDialog stickyChrome title="보고서 만들기" busy={busy} canClose={confirmDialogClose} onClose={onClose} initialFocusRef={titleRef} footer={formActions}
+      description={`행사 정보와 현장 사진, 참가·만족도 집계로 채운 슬라이드 ${DEFAULT_SLIDE_COUNT}장이 만들어집니다. 집계는 만들 때 확정되고, 글과 사진은 만든 뒤 고칩니다.`}>
+      {form}
+    </ConsoleDialog>
+  );
   return <section className={styles.inlineEditor} aria-label="보고서 설정">
-    {initial && actionSlot ? createPortal(formActions, actionSlot) : null}
-    <header><h2>보고서 설정</h2><StatusPill tone="wait" dot>{!initial || !pristine ? "저장 전" : "작성 중"}</StatusPill></header>
-    <p className={styles.help}>{initial ? "슬라이드의 글과 사진은 왼쪽 슬라이드에서 고치고 저장합니다. 저장해도 집계는 바뀌지 않습니다." : "저장할 때 집계가 확정됩니다."}</p>
+    {actionSlot ? createPortal(formActions, actionSlot) : null}
+    <header><h2>보고서 설정</h2><StatusPill tone="wait" dot>{!pristine ? "저장 전" : "작성 중"}</StatusPill></header>
+    <p className={styles.help}>슬라이드의 글과 사진은 왼쪽 슬라이드에서 고치고 저장합니다. 저장해도 집계는 바뀌지 않습니다.</p>
     {form}
   </section>;
 

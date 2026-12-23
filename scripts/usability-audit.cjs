@@ -1606,14 +1606,15 @@ async function main() {
       attachErrorListeners(page, task, baseUrl);
       try {
         await page.goto(`${baseUrl}/console/events/${encodeURIComponent(eventId)}/reports`, { waitUntil: 'networkidle', timeout: 30000 });
-        // 2026-12-16: 보고서가 하나도 없으면 화면이 처음부터 「보고서 설정」 칸을 열어 두고 그 안의 「보고서 만들기」가 제출 단추다. 이미 열려 있으면 여는 단계가 없다(옛 흐름은 목록 위 단추로 창을 열었다).
-        await page.locator('#report-title').waitFor({ state: 'visible', timeout: 15000 });
+        // 2026-12-23: 「보고서 만들기」 단추가 가운데 팝업을 연다.
+        const openCreate = page.getByRole('button', { name: '보고서 만들기', exact: true }).first();
+        await openCreate.waitFor({ state: 'visible', timeout: 15000 });
         await verifySkipLink(page, task);
         await installScrollCounter(page);
+        await act(task, () => openCreate.click());
         await page.locator('#report-title').waitFor({ state: 'visible', timeout: 10000 });
         await act(task, () => page.locator('#report-title').fill(reportTitle));
-        // 2026-12-16: 「보고서 만들기」는 창이 아니라 화면 오른쪽의 「보고서 설정」 칸(aside)을 연다. 목록 위 같은 이름의 단추와 구분해 칸 안의 제출 단추를 고른다.
-        const submit = page.locator('aside').filter({ has: page.locator('#report-title') }).getByRole('button', { name: '보고서 만들기', exact: true });
+        const submit = page.getByRole('dialog', { name: '보고서 만들기', exact: true }).getByRole('button', { name: '보고서 만들기', exact: true });
         await probeKeyboard(page, task, submit, '보고서 만들기 버튼');
         await act(task, () => submit.click());
         await page.getByText('보고서 초안을 만들었습니다').first().waitFor({ timeout: 15000 });

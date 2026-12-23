@@ -644,17 +644,12 @@ async function main() {
           await act('click', () => toClose.click());
           await page.locator(HUB.nextAction).waitFor({ state: 'visible', timeout: 15000 });
           assert.match(await page.locator(HUB.nextAction).innerText(), /보고서 만들기/);
-          // The hub action opens the docked editor in place (no navigation).
+          // The hub action opens the create popup in place (no navigation).
           const next = page.locator(HUB.nextAction);
           await next.waitFor({ state: 'visible', timeout: 15000 });
           await act('click', () => next.click());
-          // W69: the editor is inline (docked); on phones it hides behind the 미리보기/보고서 설정 switch until 보고서 설정 is chosen.
-          const settingsToggle = page.getByRole('group', { name: '보고서 작업 화면' }).getByRole('button', { name: '보고서 설정', exact: true });
-          if (await settingsToggle.isVisible().catch(() => false) && await settingsToggle.getAttribute('aria-pressed') !== 'true') {
-            await act('click', () => settingsToggle.click());
-          }
         }
-        const editor = page.getByRole('region', { name: '보고서 설정', exact: true });
+        const editor = page.getByRole('dialog', { name: '보고서 만들기', exact: true });
         await editor.locator('#report-title').waitFor({ state: 'visible', timeout: 10000 });
         await act('fill', () => editor.locator('#report-title').fill(REPORT_TITLE));
         const submit = editor.getByRole('button', { name: '보고서 만들기', exact: true });
@@ -896,18 +891,13 @@ async function main() {
       await summary.locator('..').evaluate((el) => { el.open = true; });
       assert.equal(await summary.locator('..').evaluate(el => el.open), true, 'the hub detail reopens for the editor flow');
       await page.locator(HUB.nextAction).click();
-      // W69: the create form is inline, not a dialog; the hub keeps the ENDED warning beside it.
-      // On phones the editor hides behind the preview pane until 보고서 설정 is chosen.
-      const endedSettings = page.getByRole('group', { name: '보고서 작업 화면' }).getByRole('button', { name: '보고서 설정', exact: true });
-      if (await endedSettings.isVisible().catch(() => false) && await endedSettings.getAttribute('aria-pressed') !== 'true') {
-        await endedSettings.click();
-      }
-      const endedEditor = page.getByRole('region', { name: '보고서 설정', exact: true });
+      // 2026-12-23: the create form is a centred popup and carries the ENDED warning itself.
+      const endedEditor = page.getByRole('dialog', { name: '보고서 만들기', exact: true });
       await endedEditor.locator('#report-title').waitFor({ state: 'visible' });
       // The same sentence also lives in the folded hub detail; assert the visible warning beside the editor.
       await page.locator('div:visible', { hasText: '승인 대기 1명이 남아 있지만' }).first().waitFor();
       // Reopened 2026-11-26: the link uses the menu name 참가자 명단.
-      assert.equal(await endedEditor.getByRole('link', { name: '참가자 명단에서 승인 처리하기', exact: true }).count(), 0, 'ENDED inline editor must not offer an impossible approval action');
+      assert.equal(await endedEditor.getByRole('link', { name: '참가자 명단에서 승인 처리하기', exact: true }).count(), 0, 'ENDED create popup must not offer an impossible approval action');
       await shotBoth('states-ended-pending-create-dialog');
       await endedEditor.getByRole('button', { name: '취소', exact: true }).click();
       stateChecks.push('ENDED pending: immutable warning, no impossible approval next; old PUBLISHED not auto-selected; Enter/Space disclosure');

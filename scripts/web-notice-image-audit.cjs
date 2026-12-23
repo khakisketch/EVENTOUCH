@@ -171,7 +171,7 @@ async function makeImage(page, { width, height, type, label, hue, noise }) {
 
     phase = 'publish';
     await page.getByRole('button', { name: '게시 검토', exact: true }).click();
-    const dialog = page.getByRole('dialog');
+    const dialog = page.getByRole('dialog').last(); // the review opens over the editor popup
     await dialog.getByRole('heading', { name: '공지 게시 검토', exact: true }).waitFor();
     await capture('03-review-1440', page, false);
     await dialog.getByRole('button', { name: '게시하기', exact: true }).click();

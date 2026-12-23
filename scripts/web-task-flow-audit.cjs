@@ -12,7 +12,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { startAuditFixture } = require('./audit-fixture.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
-const { messageStep, openMessageMore, confirmMessageSend } = require('./ui-journey-helpers.cjs');
+const { messageStep, openMessageMore, confirmMessageSend, contentEditor } = require('./ui-journey-helpers.cjs');
 const before = process.argv.includes('--before');
 const out = (process.env.CAPTURE_DIR || '').trim()
   || path.join(defaultCaptureDir(`task-flow-${runStamp()}`), before ? 'before' : 'after');
@@ -62,10 +62,10 @@ async function main() {
     page.on('response', r => { if (r.status() >= 400 && r.url().startsWith(f.baseUrl) && r.url().includes('/api/')) errors.push(`${r.status()} ${r.url()}`); });
     const base = `/console/events/${f.eventId}`;
     // Reopened 2026-11-20: 공지·안내는 탭 화면이라 구역 id #content-notices 대신 탭 패널 #content-panel을 기다린다. 공지 행은 눌러서 여는
-    // 한 줄(LedgerRow)이고 게시 내리기·게시 검토는 열린 편집기(#content-panel form) 안에 있다. 대형 화면 고정·기본 안내로 돌아가기는
+    // 한 줄(LedgerRow)이고 게시 내리기·게시 검토는 작성 팝업 안에 있다. 대형 화면 고정·기본 안내로 돌아가기는
     // 2026-12-02(V3.3 U7)부터 공지 행의 ⋯ 메뉴(행 버튼의 형제, 접근 이름 "<공지 제목> 대형 화면 메뉴")에 있다.
     const openNotice = title => page.locator('li').filter({ hasText: title }).first().getByRole('button').first().click();
-    const noticeEditor = () => page.locator('#content-panel form');
+    const noticeEditor = () => contentEditor(page);
     const go = async (suffix, marker) => { await page.goto(f.baseUrl + base + suffix); await page.locator(marker).first().waitFor(); };
     const shot = async (name, fullPage = false) => { await page.screenshot({ path: path.join(out, `${name}.png`), fullPage }); };
     const rowFor = title => page.locator('li').filter({ has: page.getByRole('heading', { name: title, exact: true }) }).last();
@@ -276,9 +276,8 @@ async function main() {
       await openNotice(notice.title);
       await noticeEditor().getByRole('button', { name: '게시 내리기', exact: true }).click();
       await page.getByRole('dialog', { name: '공지 게시 내리기', exact: true }).getByRole('button', { name: '게시 내리기', exact: true }).click();
-      await page.getByRole('dialog').waitFor({ state: 'hidden' });
       await page.getByText('대형 화면에 고정됨 · 비공개로 출력되지 않음', { exact: true }).waitFor();
-      // 편집기가 열린 채이므로 같은 편집기(#content-panel form)에서 확인한다(행이 아니라 편집기가 버튼을 가짐).
+      // 편집기가 열린 채이므로 같은 편집 팝업에서 확인한다(행이 아니라 편집기가 버튼을 가짐).
       assert.equal(await noticeEditor().count(), 1, 'the notice editor stays open after unpublishing');
       assert.equal(await noticeEditor().getByRole('button', { name: /대형 화면/ }).count(), 0, 'the editor carries no output action');
       await shot('notice-unpublished-status-390');

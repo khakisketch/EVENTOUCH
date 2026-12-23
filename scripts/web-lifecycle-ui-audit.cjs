@@ -707,10 +707,10 @@ async function main() {
     // The route skeleton draws the same h1 while the page loads: wait for the real list bar before measuring or capturing.
     await rep.getByRole('button', { name: '보고서 만들기', exact: true }).first().waitFor({ state: 'visible', timeout: 15000 });
     await rep.screenshot({ path: path.join(OUT, '27-reports-1280-first.png') });
-    // With no saved report the screen opens the creation panel by itself (its 보고서 만들기 is the page's primary action); the list bar's
-    // own button stays hidden until a report exists, so measure the visible one.
+    // With no saved report 보고서 만들기 is the page's primary action; it opens the create popup.
     await geometry(rep, 'reports 1280', 'button:has-text("보고서 만들기"):visible');
     await axePage(rep, 'reports 1280');
+    await rep.getByRole('button', { name: '보고서 만들기', exact: true }).first().click();
     await rep.locator('#report-title').waitFor({ timeout: 15000 });
     await rep.screenshot({ path: path.join(OUT, '28-report-create-1280.png') });
     await rep.locator('#report-title').fill('완주 여정 결과 보고서');

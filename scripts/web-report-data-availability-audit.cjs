@@ -89,7 +89,7 @@ async function main() {
     damaged.photos = { original: '복구할 사진 자료' };
     await page.goto(`${f.baseUrl}/console/events/${f.eventId}/reports`, { waitUntil: 'networkidle' });
     await startReportCreate(page);
-    const dialog = reportEditor(page); // the report editor is inline in the report screen's right column now, not a dialog
+    const dialog = reportEditor(page); // a new report is made in a centred popup
     await page.locator('#report-title').fill('합성 자료 확인 보고서');
     // Corrupt after the dialog was opened: the authoritative write guard must
     // still catch a change newer than the client-side availability projection.
@@ -103,9 +103,6 @@ async function main() {
     await page.evaluate(axe);
     for (const width of [320, 390, 1280]) {
       await page.setViewportSize({ width, height: 900 });
-      // On a phone the editor sits on the 「보고서 설정」 pane of the 보고서 작업 화면 switch (preview is the default pane).
-      const settingsPane = page.getByRole('group', { name: '보고서 작업 화면' }).getByRole('button', { name: '보고서 설정', exact: true });
-      if (await settingsPane.isVisible()) await settingsPane.click();
       await settleLayout(page);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false, `horizontal overflow at ${width}px: ${await page.evaluate(() => (() => { const chain = []; for (let el = document.querySelector('details[class*=reportHistory]'); el && el !== document.body; el = el.parentElement) chain.push(`${el.tagName}.${String(el.className).slice(0, 30)}:${Math.round(el.getBoundingClientRect().width)}:${getComputedStyle(el).display}`); return chain.join(' < '); })())}`);
       assert.deepEqual(await page.evaluate(async () => (await window.axe.run({ exclude: [['[data-slide-frame]']] })).violations.filter(v => ['serious','critical'].includes(v.impact)).map(v => v.id + ' ' + JSON.stringify(v.nodes.map(n => n.target)))), []);
@@ -120,7 +117,7 @@ async function main() {
     assert.equal(await dialog.getByRole('button', { name: '보고서 만들기', exact: true }).isDisabled(), true);
     const repaired = await read(); repaired.photos = savedPhotos; await save(repaired);
     await dialog.getByRole('button', { name: '자료 다시 확인', exact: true }).click();
-    await page.waitForFunction(() => [...document.querySelectorAll('aside button')].some(button => button.textContent.trim() === '보고서 만들기' && !button.disabled));
+    await page.waitForFunction(() => [...document.querySelectorAll('[role="dialog"] button')].some(button => button.textContent.trim() === '보고서 만들기' && !button.disabled));
     await dialog.getByRole('button', { name: '보고서 만들기', exact: true }).click();
     // The inline editor's column stays mounted after saving, so wait for the stored report rather than for the column to hide.
     for (let attempt = 0; attempt < 60 && (await read()).reports.filter(report => report.title === '합성 자료 확인 보고서').length === 0; attempt++) await page.waitForTimeout(250);

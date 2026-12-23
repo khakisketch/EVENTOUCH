@@ -1284,7 +1284,6 @@
   display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: var(--s2); margin: 0;
   padding: var(--s3) var(--s5); border-top: 1px solid var(--line); background: var(--paper);
 }
-:global([data-console-page="content"]) .formActions { position: sticky; bottom: 0; z-index: 5; padding-block: var(--s3); border-top: 1px solid var(--line); background: var(--paper); }
 @media (max-width: 1100px) {
   :global([data-console-page="content"]) .pageActions, :global([data-console-page="attendeePage"]) .pageActions, :global([data-console-page="form"]) .pageActions { right: 0; }
 }
@@ -1293,9 +1292,9 @@
 }
 @media (min-width: 1101px) { :global([data-console-page="attendeePage"]) .pageActions { right: 392px; } }
 @media (max-width: 900px) {
-  :global([data-console-page="content"]) .formActions .formActionsButtons { display: flex; flex-direction: row; flex-wrap: wrap; gap: var(--s2); }
+  :global(:is([data-console-page="content"], [data-console-page="contentProgram"])) .formActions .formActionsButtons { display: flex; flex-direction: row; flex-wrap: wrap; gap: var(--s2); }
   /* W57: each button keeps its whole label; the row wraps rather than cut one. */
-  :global([data-console-page="content"]) .formActions .formActionsButtons > * { flex: 1 1 auto; width: auto; margin: 0; padding-inline: var(--s2); }
+  :global(:is([data-console-page="content"], [data-console-page="contentProgram"])) .formActions .formActionsButtons > * { flex: 1 1 auto; width: auto; margin: 0; padding-inline: var(--s2); }
 }
 /* W57: a reason for a button takes its own line on the docked bar, above the buttons. */
 :global([data-console-page="attendeePage"]) .pageHeader .pageActions.pageActions:has(> [data-bar-help]) { flex-wrap: wrap; height: auto; }

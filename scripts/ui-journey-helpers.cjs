@@ -189,9 +189,19 @@ async function printedDeckText(page, timeout = 15000) {
   await deck.close();
   return text;
 }
-// 보고서 작성·수정 편집기: 대화상자가 아니라 보고서 화면 오른쪽 칸(aside)에 인라인으로 열린다. 제목 입력(#report-title)을 품은 칸이다.
+// 보고서 편집기: 새 보고서는 가운데 팝업(2026-12-23), 이미 있는 보고서는 오른쪽 칸(aside)이다. 제목 입력(#report-title)을 품은 쪽이다.
 function reportEditor(page) {
-  return page.locator('aside').filter({ has: page.locator('#report-title') });
+  return page.locator('aside, [role="dialog"]').filter({ has: page.locator('#report-title') });
+}
+// 공지·일정 작성 팝업(2026-12-23): 목록 위에 뜨는 가운데 팝업이다.
+function contentEditor(page) {
+  return page.getByRole('dialog').filter({ has: page.locator('#content-notice-form, #content-program-form') });
+}
+async function closeContentEditor(page) {
+  const editor = contentEditor(page);
+  if (!await editor.count()) return;
+  await editor.getByRole('button', { name: '닫기', exact: true }).click();
+  await editor.waitFor({ state: 'detached' });
 }
 // A created report's draft editor opens in the same place at once, so "the editor is gone" is only a passing moment:
 // the lasting result is the edit form of the new report.
@@ -510,4 +520,4 @@ function menuGroups() { return consoleNav.EVENT_MENU_GROUPS.map((group) => ({ id
 /** The route of a page id for an event, e.g. menuPath('programsQuiz', id) === `/console/events/${id}/programs/quiz`. */
 function menuPath(pageId, eventId) { return consoleNav.consolePageHref(pageId, eventId); }
 
-module.exports = { settleAnimations, reportCreated, printedDeckText, openMenuPage, selectedRecipients, filterRecipients, openSendReview, setMessageTitle, setSimulate, confirmAction, menuTitle, pageTitle, menuGroups, menuPath, consoleNav, settlePublished, contentTab, settleConsoleLanding, selectSavedReport, startStageTransition, finishStageTransition, openReportAnalysis, reportEditor, openGuideIntro, startReportCreate, campaignDrawer, closeCampaignDetail, openCampaignDetail, openEventClose, openSettingsFeatures, messageGoStep, confirmMessageSend, openStageFold, openSheetManage, openSheetMoreMenu, closeRecipientList, closeSettingsBasics, openLocationEditor, openSetupFold, settleLayout, openStudioPanel, selectDrawStage, openTemplatesPage, openProgram, programSection, selectTask, openCreateSettings, openSettingsBasics, chooseRadio, messageStep, openMessagePanel, closeMessagePanel, openMessageMore, openMessagePreview, closeMessagePreview, openTemplatePicker, chooseScheduleDate, openRecipientList, waitForDialogExitFocus };
+module.exports = { settleAnimations, reportCreated, printedDeckText, openMenuPage, selectedRecipients, filterRecipients, openSendReview, setMessageTitle, setSimulate, confirmAction, menuTitle, pageTitle, menuGroups, menuPath, consoleNav, settlePublished, contentTab, settleConsoleLanding, selectSavedReport, startStageTransition, finishStageTransition, openReportAnalysis, reportEditor, contentEditor, closeContentEditor, openGuideIntro, startReportCreate, campaignDrawer, closeCampaignDetail, openCampaignDetail, openEventClose, openSettingsFeatures, messageGoStep, confirmMessageSend, openStageFold, openSheetManage, openSheetMoreMenu, closeRecipientList, closeSettingsBasics, openLocationEditor, openSetupFold, settleLayout, openStudioPanel, selectDrawStage, openTemplatesPage, openProgram, programSection, selectTask, openCreateSettings, openSettingsBasics, chooseRadio, messageStep, openMessagePanel, closeMessagePanel, openMessageMore, openMessagePreview, closeMessagePreview, openTemplatePicker, chooseScheduleDate, openRecipientList, waitForDialogExitFocus };

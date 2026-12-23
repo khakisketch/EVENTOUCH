@@ -151,13 +151,12 @@ test('preparation feedback and editing-unit actions use the shared components', 
 });
 
 test('preparation dialogs use the shared shell with dismissal gates', () => {
-  // Editors are inline beside the phone (not modal); the phone sheet is the
-  // only dialog. Dismissal still asks before dropping a dirty or unconfirmed draft.
+  // Editors are centred popups (owner 2026-12-23). Dismissal still asks before dropping a dirty or unconfirmed draft.
   assert.match(PAGES.content, /<ConsoleDialog titleId="content-phone-title"[^>]*presentation="stage"/u);
-  assert.match(PAGES.content, /id="content-notice-dialog-title"/u);
-  assert.match(PAGES.content, /id="content-program-dialog-title"/u);
-  assert.match(PAGES.content, /function closeNoticeEditor\(\) \{ if \(canCloseNoticeDialog\(\)\)/u);
-  assert.match(PAGES.content, /function closeProgramEditor\(\) \{ if \(canCloseProgramDialog\(\)\)/u);
+  assert.match(PAGES.content, /titleId="content-notice-dialog-title"/u);
+  assert.match(PAGES.content, /titleId="content-program-dialog-title"/u);
+  assert.match(PAGES.content, /canClose=\{canCloseNoticeDialog\}/u);
+  assert.match(PAGES.content, /canClose=\{canCloseProgramDialog\}/u);
   assert.doesNotMatch(PAGES.content, /function Modal\(/u, 'content drops its private focus trap');
   assert.match(PAGES.operations, /<ConsoleDialog title=\{initial \? "데스크 편집" : "데스크 추가"\}/u);
   assert.match(PAGES.operations, /<ConsoleDialog title=\{initial \? "부스 편집" : "부스 추가"\}/u);

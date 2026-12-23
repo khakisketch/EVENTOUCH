@@ -313,6 +313,8 @@
 .reportConflicts dt { font-weight: var(--fw-strong); }
 .reportConflicts dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 
+.form input + .help { margin-top: var(--s2); }
+
 .form input,
 .form textarea {
   width: 100%;
@@ -1319,9 +1321,6 @@
 
 /* Slide-deck report (2026-12-18): the desk holds the slide editor/viewer. */
 .slideDesk { display: grid; gap: var(--s3); min-width: 0; }
-.createNote { display: grid; gap: var(--s2); padding: var(--s5); border: 1px solid var(--line); border-radius: var(--r-card); background: var(--paper); }
-.createNote p { margin: 0; }
-
 /* 2026-12-21 owner: 사진 보고서를 codex 시안대로 — the editor is the focus: one bar above it, settings below it. */
 .reportBar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); min-width: 0; }
 .reportBarTitle { margin: 0; font-size: var(--text-lg); min-width: 0; overflow-wrap: anywhere; word-break: keep-all; }

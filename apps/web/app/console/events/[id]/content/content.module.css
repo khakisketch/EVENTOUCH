@@ -125,7 +125,7 @@
 .railHost {
   position: sticky;
   top: var(--s4);
-  min-width: 0;
+  min-width: 300px;
 }
 
 /* Reopened 2026-11-20 (디자인 시스템 적용): 탭은 공용 CountTabs(mode="tablist")다. role="tab" 의미와
@@ -175,28 +175,12 @@
   .ledgerItem + .ledgerItem { border-top: 1px solid var(--line); }
 }
 
+/* Owner 2026-12-23: 작성·편집은 가운데 팝업이다. 왼쪽은 입력, 오른쪽은 휴대폰 미리보기. */
+.editorPopup { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--s5); align-items: start; min-width: 0; }
+.editorPopup > .railHost { top: 76px; }
+.editorPopup .check { display: flex; margin-bottom: 0; }
 .editor { display: grid; gap: var(--s3); min-width: 0; }
 .editorHead { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); }
-.crumb {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--s1);
-  min-height: 44px;
-  margin-left: calc(var(--s1) * -1);
-  padding: 0 var(--s2) 0 var(--s1);
-  border: 0;
-  border-radius: var(--r-ctl);
-  background: transparent;
-  color: var(--brand-text);
-  font: inherit;
-  font-weight: var(--fw-strong);
-  text-decoration: none;
-  cursor: pointer;
-}
-.crumb:hover:not(:disabled) { color: var(--brand-text); background: var(--surface-muted); }
-.crumb:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
-.crumb:disabled { cursor: not-allowed; opacity: 0.6; }
-.crumbIcon { flex: none; }
 .editorTitle { margin: 0; font-size: var(--text-xl); font-weight: var(--fw-heavy); letter-spacing: -0.02em; overflow-wrap: anywhere; word-break: keep-all; }
 .editorState { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--s2); }
 .previewTie { margin: 0; padding: var(--s2) var(--s3); border-radius: var(--r-ctl); background: var(--surface-muted); color: var(--muted); font-size: var(--text-sm); }
@@ -205,7 +189,8 @@
 
 @media (max-width: 1080px) {
   .layout { grid-template-columns: minmax(0, 1fr); }
-  .railHost { display: none; }
+  .editorPopup { grid-template-columns: minmax(0, 1fr); }
+  .railHost, .editorPopup > .railHost { display: none; }
   .phoneToggle { display: inline-flex; }
 }
 

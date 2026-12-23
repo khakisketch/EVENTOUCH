@@ -387,11 +387,10 @@ async function main() {
       task.fields = ['button 보고서 만들기', '#report-title', 'button 내용 보기', 'link 진행 단계에서 확인·전환', 'section 진행 단계 (개요 #event-stage)'];
       await useCookie(ownerCookie);
       await go(`/console/events/${createdEventId}/reports`, 'h1');
-      // With no saved report the creation panel opens by itself; otherwise the list bar's button opens it.
       if (!(await page.locator('#report-title').isVisible())) await act(() => page.getByRole('button', { name: '보고서 만들기', exact: true }).first().click());
       await page.locator('#report-title').waitFor({ state: 'visible', timeout: 10000 });
       await act(() => page.locator('#report-title').fill(reportTitle));
-      // The creation form is an inline panel (not a dialog): its submit is the last 보고서 만들기 button on the page.
+      // The creation form is a popup: its submit is the last 보고서 만들기 button on the page.
       await act(() => page.getByRole('button', { name: '보고서 만들기', exact: true }).last().click());
       // Reports are tabs now: the new report's tab opens its document (there is no 내용 보기 button).
       // The tabs sit in the folded 「보고서 이력」 now; selectSavedReport opens it when the tab is not visible.

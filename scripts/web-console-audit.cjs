@@ -480,9 +480,6 @@ async function assertResponseLossRetry(page, helpers, baseUrl, eventId, eventNam
   label, screen, openName, fields, submitName, routePattern,
   matchRequest, failureText, dialogShot, readRecords, isNewRecord,
   guardSelector, guardPathname, hubSelector, hubPathname, retryName = submitName, expectFrozen = false,
-  // inline: an editor that opens in place instead of a dialog (공지·안내). It has no Escape dismissal;
-  // success is its save notice rather than the dialog closing.
-  inline = null,
   // Reopened 2026-11-24: a hash that opens a folded section (진행 중 설정 2단계) before the first click.
   hash = '',
 }) {
@@ -491,10 +488,9 @@ async function assertResponseLossRetry(page, helpers, baseUrl, eventId, eventNam
   await assertConsoleScreen(page, screen, eventId, eventName);
   const before = await readRecords();
   await page.getByRole('button', { name: openName }).first().click();
-  const dialog = inline ? page.locator(inline.container) : page.getByRole('dialog');
+  const dialog = page.getByRole('dialog');
   await dialog.waitFor({ state: 'visible', timeout: 10000 });
   for (const field of fields) await page.locator(field.selector).fill(field.value);
-  if (!inline) {
   // Exactly one owner asks about discarding a dirty dialog. Accepting the
   // shared Escape gate must not call another confirming onClose handler.
   const discardPrompts = [];
@@ -513,7 +509,6 @@ async function assertResponseLossRetry(page, helpers, baseUrl, eventId, eventNam
   await page.getByRole('button', { name: openName }).first().click();
   await dialog.waitFor({ state: 'visible', timeout: 10000 });
   for (const field of fields) await page.locator(field.selector).fill(field.value);
-  }
   const seenIds = [];
   let injected = false;
   let liveFailure = null;
@@ -567,8 +562,7 @@ async function assertResponseLossRetry(page, helpers, baseUrl, eventId, eventNam
     // would move the fixed overlay's backdrop relative to the viewport.
     await page.screenshot({ path: path.join(CAPTURE_DIR, dialogShot) });
     await dialog.getByRole('button', { name: retryName, exact: true }).click();
-    if (inline) await page.getByText(inline.doneText, { exact: false }).first().waitFor({ timeout: 15000 });
-    else await dialog.waitFor({ state: 'detached', timeout: 15000 });
+    await dialog.waitFor({ state: 'detached', timeout: 15000 });
   } finally {
     await page.unroute(routePattern).catch(() => {});
   }
@@ -2060,7 +2054,6 @@ async function main() {
           retryName: '같은 요청 다시 시도',
           expectFrozen: true,
           dialogShot: 'writes-notice-dialog-error.png',
-          inline: { container: '#content-panel', doneText: /공지 초안을 저장했습니다|콘텐츠 변경이 반영된 것을 확인했습니다/ },
           readRecords: async () => (await readBootstrap(helpers, baseUrl, extended.ownerCookie)).workspaces[eventId].notices,
           isNewRecord: (notice) => notice && notice.title === noticeTitle,
           guardSelector: 'a[href$="/messages"]:visible',

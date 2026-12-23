@@ -6,7 +6,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { startStalledResponseProxy } = require('./stalled-response-fixture.cjs');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
-const { openStudioPanel, contentTab, settlePublished } = require('./ui-journey-helpers.cjs');
+const { openStudioPanel, contentTab, settlePublished, closeContentEditor } = require('./ui-journey-helpers.cjs');
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
 const axeSource = require('axe-core').source;
@@ -123,9 +123,9 @@ async function checkDisplayRecovery(page, baseUrl, slug, body, out, check) {
         await page.screenshot({ path: path.join(out, 'theme-review-before.png') });
       }
     } else {
-      const dialog = page.getByRole('dialog');
+      const dialog = page.getByRole('dialog').last(); // the review opens over the editor popup
       const rowNamed = title => page.locator('#content-panel li').filter({ hasText: title }).last();
-      const crumbBack = async () => { const crumb = page.locator('#content-panel').getByRole('button', { name: /^(공지|일정) 목록으로$/ }); if (await crumb.count()) await crumb.first().click(); };
+      const crumbBack = () => closeContentEditor(page);
       // Open an item's editor from the list (leaving any other open editor first).
       const openItem = async (title, kind = 'notice') => {
         const field = page.locator(kind === 'notice' ? '#content-notice-title' : '#content-program-title');
@@ -135,7 +135,7 @@ async function checkDisplayRecovery(page, baseUrl, slug, body, out, check) {
         await field.waitFor();
       };
       const openReview = async (title, kind = 'notice') => { await openItem(title, kind); await page.getByRole('button', { name: '게시 검토', exact: true }).click(); await dialog.getByRole('heading', { name: kind === 'notice' ? '공지 게시 검토' : '일정 게시 검토', exact: true }).waitFor(); };
-      const savedDraft = async kind => { await dialog.waitFor({ state: 'hidden' }).catch(() => {}); await page.getByText(kind === 'notice' ? '공지 초안을 저장했습니다.' : '일정 초안을 저장했습니다.', { exact: false }).first().waitFor(); };
+      const savedDraft = async kind => { await page.getByText(kind === 'notice' ? '공지 초안을 저장했습니다.' : '일정 초안을 저장했습니다.', { exact: false }).first().waitFor(); };
       publicContext = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: 'ko-KR' });
       screenPage = await publicContext.newPage();
       await screenPage.goto(`${f.baseUrl}/screen/${f.slug}`, { waitUntil: 'networkidle' });
@@ -291,7 +291,11 @@ async function checkDisplayRecovery(page, baseUrl, slug, body, out, check) {
       await openItem('입장 장소 변경 안내');
       await page.getByRole('button', { name: '게시 내리기', exact: true }).click();
       await dialog.getByRole('heading', { name: '공지 게시 내리기', exact: true }).waitFor(); await capture('06-unpublish-review-1280');
-      await dialog.getByRole('button', { name: '게시 내리기', exact: true }).click(); await settlePublished(page);
+      await dialog.getByRole('button', { name: '게시 내리기', exact: true }).click();
+      // Unpublishing leaves the draft open for editing (publishing closes the editor popup).
+      await page.getByRole('dialog', { name: '게시 완료', exact: true }).getByRole('button', { name: '확인', exact: true }).click();
+      check('the editor stays open after unpublishing', await page.locator('#content-notice-title').inputValue() === '입장 장소 변경 안내');
+      await closeContentEditor(page);
       check('unpublish removes public content and keeps the editable draft', !(await publicRead()).notices.some(n => n.id === notice.id) && (await read()).notices.find(n => n.id === notice.id).draft.title === '입장 장소 변경 안내');
       await screenPage.reload({ waitUntil: 'networkidle' });
       check('unpublishing removes the notice from the selected screen', await screenPage.getByText('서문 데스크에서 QR 티켓을 보여 주세요.', { exact: true }).count() === 0);

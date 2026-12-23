@@ -136,11 +136,11 @@ test('unified-frame: dialogs use the shared shell with dismissal gates, not besp
     assert.doesNotMatch(source, /document\.body\.style\.overflow/, `${file} owns no scroll lock`);
     assert.doesNotMatch(source, /addEventListener\("keydown"/, `${file} owns no key listener`);
   }
-  // Reopened 2026-12-06 (owner: W69 보고서 작업 공간): the report editor is docked inline, so it keeps the
-  // dismissal gates without mounting the dialog shell; bespoke chrome stays out either way.
+  // Reopened 2026-12-23 (owner: 가운데 팝업): a new report is made in the shared dialog, an existing one keeps its
+  // docked settings; both close through one gate and bespoke chrome stays out either way.
   {
     const source = read(REPORTS);
-    assert.doesNotMatch(source, /<ConsoleDialog/, 'the report editor is inline, not a dialog');
+    assert.match(source, /if \(!initial\) return \(\s*<ConsoleDialog/, 'only a new report opens the shared dialog');
     assert.match(source, /confirmDialogClose\(\)/, 'escape/backdrop/close still confirm through one gate');
     assert.match(source, /useConsoleDraftGuard\(!pristine/, 'the inline editor still guards unsaved work');
     assert.doesNotMatch(source, /document\.body\.style\.overflow/, 'the inline editor owns no scroll lock');

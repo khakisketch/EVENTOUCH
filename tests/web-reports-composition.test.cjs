@@ -216,7 +216,7 @@ test('no raw hex or rgb() in the stylesheet outside the one validated series-col
 });
 
  test('W69 edits keep the draft guard and the idempotent update path; preview and PDF are hidden while unsaved', () => {
-  assert.match(workspace, /creatingReport \|\| \(inlineEdit && editReport\?\.id === detail\?\.id\) \? editor : null/);
+  assert.match(workspace, /\{inlineEdit && editReport\?\.id === detail\?\.id \? editor : null\}/);
   assert.match(workspace, /detail && !draftDirty && !publishIntent && !successorId/);
   assert.match(workspace, /runCommand\("report\.update", \{ \.\.\.payload, id: editReport\.id, expectedVersion: editReport\.version \}/);
   assert.match(workspace, /useConsoleDraftGuard\(!pristine/);
@@ -225,12 +225,13 @@ test('no raw hex or rgb() in the stylesheet outside the one validated series-col
 });
 
 
-test('W70 first report is an unsaved workspace; creation remains explicit and the server builds the deck', () => {
+test('a new report is made in a centred popup that opens only on request; creation remains explicit and the server builds the deck', () => {
   assert.match(workspace, /const creatingReport = createOpen && editReport === null/);
-  assert.match(workspace, /styles\.createNote/);
+  assert.match(workspace, /\{creatingReport \? editor : null\}/);
+  assert.match(workspace, /if \(!initial\) return \(\s*<ConsoleDialog stickyChrome title="보고서 만들기" busy=\{busy\} canClose=\{confirmDialogClose\}/);
+  assert.doesNotMatch(workspace, /autoCreateEvent/, 'an empty screen shows the 보고서 만들기 button, never a popup by itself');
   assert.match(workspace, /runCommand\("report\.create", payload/);
   assert.match(workspace, /expectedAttendance: reviewedAttendance/);
-  assert.doesNotMatch(workspace, /<ConsoleDialog/);
 });
 
 

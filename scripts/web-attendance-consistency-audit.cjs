@@ -83,11 +83,7 @@ async function main() {
       await page.goto(`${f.baseUrl}/console/events/${f.eventId}/reports`);
       // 저장된 보고서가 있으면 목록 머리의 「보고서 만들기」는 숨고 「보고서 이력」 접힘의 「보고서 추가」가 같은 창을 연다.
       await startReportCreate(page);
-      // 2026-12-16: 보고서 만들기는 창이 아니라 화면 오른쪽의 「보고서 설정」 칸(aside)이다.
-      const dialog = page.locator('aside').filter({ has: page.locator('#report-title') });
-      // 좁은 화면(390)에서는 「보고서 작업 화면」 전환 단추로 「보고서 설정」 칸을 열어야 설정 칸이 보인다.
-      const settingsPane = page.getByRole('group', { name: '보고서 작업 화면' }).getByRole('button', { name: '보고서 설정', exact: true });
-      if (await settingsPane.isVisible().catch(() => false)) await settingsPane.click();
+      const dialog = page.getByRole('dialog', { name: '보고서 만들기', exact: true });
       const reviewed = dialog.locator('[aria-label="보고서에 반영할 참가 집계"]');
       // 참가 집계 상세는 확인할 것이 없으면 접혀 있다. 접힌 칸은 innerText에 안 나와 연다.
       if (!await reviewed.locator('details').evaluate(el => el.open)) await reviewed.locator('summary').click();

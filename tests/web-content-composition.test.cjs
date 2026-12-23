@@ -47,19 +47,20 @@ test('content screen uses the unified page index over flat ledgers with one oran
   assert.match(countTabsCss, /\.tab\[data-selected="true"\][^{]*\{[^}]*background:\s*var\(--ink\)/su);
   assert.doesNotMatch(css, /\.tab\b/u, 'no local tab styles');
   assert.doesNotMatch(css, /font-weight:\s*(?:6[0-9]{2}|7[0-9]{2})\b/u, 'weights are the three tokens only');
-  // One orange action at a time: the header add action hides while an editor
-  // is open, and the editor's primary moves between 저장 and 게시 검토.
+  // One orange action at a time: the editor is a popup over the header add action, and its primary moves between 저장 and 게시 검토.
   // The third is the 「게시 완료」 popup's 확인: a modal, so it is the only action on screen while open (owner 2026-12-15).
   assert.equal((workspace.match(/variant="primary"/gu) ?? [] ).length, 3, 'only the two header add buttons and the published popup are fixed orange');
   // 게시 검토 is the editor's one orange action; 초안 저장 stays secondary (owner 2026-12-15 「초안 저장을 안 하고 게시 검토」).
   assert.match(workspace, /variant=\{noticeDirty \|\| !editingNotice \|\| hasChanges\(noticeChanges\(editingNotice\)\) \? "primary" : "secondary"\}/u);
 });
 
-test('editors open in place, publish review needs a saved draft, and the editor follows the saved record', () => {
-  assert.match(workspace, /noticeDialogOpen \? \(\s*<div className=\{styles\.editor\}>/u);
-  assert.match(workspace, /programDialogOpen \? \(\s*<div className=\{styles\.editor\}>/u);
+test('editors open in a centred popup, publish review needs a saved draft, and the editor follows the saved record', () => {
+  // Owner 2026-12-23: 작성·편집은 가운데 팝업이고 목록은 그 뒤에 그대로 있다.
+  assert.match(workspace, /activeNoticeEditor \? \(\s*<ConsoleDialog wide stickyChrome titleId="content-notice-dialog-title"/u);
+  assert.match(workspace, /activeProgramEditor \? \(\s*<ConsoleDialog wide stickyChrome titleId="content-program-dialog-title"/u);
+  assert.match(workspace, /if \(publication\.published && publication\.kind === "notice"\) setNoticeDialogOpen\(false\);/u, 'publishing closes the editor popup');
   // An unsaved draft is saved first, and the review opens on that saved version (never on unsaved text).
-  assert.match(workspace, /if \(noticeDirty \|\| !editingNotice\) \{ if \(event\.currentTarget\.closest\("form"\)\?\.reportValidity\(\) !== false\) void saveNotice\(undefined, true\); \}/u);
+  assert.match(workspace, /if \(noticeDirty \|\| !editingNotice\) \{ if \(editorFormValid\("content-notice-form"\)\) void saveNotice\(undefined, true\); \}/u);
   assert.match(workspace, /if \(!item \|\| item\.version !== reviewAfterSave\.version\) return;/u);
   // Saving keeps the editor on the saved item at its new version.
   assert.match(workspace, /const saved = parseNotice\(data\.notice\);/u);
@@ -132,13 +133,11 @@ test('the phone is sticky on wide screens and a full view elsewhere, at real pho
   assert.match(preview, /aria-pressed=\{screen === item\.id\}/u);
 });
 
-test('the way back from an editor is an explicit quiet crumb', () => {
-  assert.match(workspace, /<button type="button" className=\{styles\.crumb\}[^>]*onClick=\{closeNoticeEditor\}><CrumbChevron \/>공지 목록으로<\/button>/u); // Reopened 2026-11-24 (H2): the way back says where it goes.
-  assert.match(workspace, /<button type="button" className=\{styles\.crumb\}[^>]*onClick=\{closeProgramEditor\}><CrumbChevron \/>일정 목록으로<\/button>/u);
+test('the way back from an editor popup is its 닫기, which asks before dropping a draft', () => {
+  assert.match(workspace, /canClose=\{canCloseNoticeDialog\} onClose=\{\(\) => setNoticeDialogOpen\(false\)\}/u);
+  assert.match(workspace, /canClose=\{canCloseProgramDialog\} onClose=\{\(\) => setProgramDialogOpen\(false\)\}/u);
   assert.match(workspace, /if \(next === activeTab\) \{ setPreviewScreen\(next\); return; \}/u);
-  assert.match(css, /\.crumb\s*\{[^}]*min-height:\s*44px/su);
-  // The editor names the item it edits as a heading; the state is a dot plus text.
-  assert.match(workspace, /className=\{styles\.editorTitle\}><span className="sr-only">/u);
+  assert.match(workspace, /title=\{noticeDraft\.id \? "공지 편집" : "공지 작성"\}/u);
   // Reopened 2026-11-20: the state is a StatusPill (plus a 저장 전 변경 pill while dirty) and the editor says it is mirrored on the phone.
   assert.match(workspace, /<span className=\{styles\.editorState\}>\s*\{noticeDraft\.id \? <ContentStatusPill status=/u);
   assert.match(workspace, /data-preview-tie/u);

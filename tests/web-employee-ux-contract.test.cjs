@@ -24,9 +24,9 @@ test('report-sharing-record-does-not-imply-customer-delivery-and-errors-stay-in-
   assert.doesNotMatch(source, />\s*고객사 공유\s*</);
   assert.match(source, /failure=\{failure\}/);
   assert.match(source, /id="report-dialog-error" role="alert"/);
-  // Reopened 2026-12-06 (owner: W69 보고서 작업 공간): the editor is docked inline, so focus ownership and
-  // dismissal gates live on the editor itself; Tab trapping and focus return stay out of the report screen.
-  assert.doesNotMatch(source, /<ConsoleDialog/);
+  // Reopened 2026-12-23 (owner: 가운데 팝업): a new report uses the shared dialog, which owns Tab trapping and
+  // focus return; the dismissal gate stays on the editor itself.
+  assert.match(source, /<ConsoleDialog stickyChrome title="보고서 만들기"/);
   assert.match(source, /ref=\{saveRef\}/);
   assert.match(source, /saveRef\.current\?\.focus\(\)/);
   assert.match(source, /confirmDialogClose\(\)/);
