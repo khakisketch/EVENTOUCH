@@ -131,6 +131,8 @@ async function scenario(kind, out, choice = 'latest') {
       assert.match(await review.innerText(), /강조색.*#118855.*#E76D26/s);
       assert.match(await review.innerText(), /배너 제목.*합성 최신 배너 제목.*기본값/s);
       assert.equal(await page.evaluate(() => document.activeElement?.textContent?.trim()), '현재 화면 내용 적용하기', 'review moves keyboard focus to its action');
+      // Measure the opened review, not its fade-in: half-transparent text has no real contrast to judge.
+      await page.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished.catch(() => null))));
       assert.deepEqual(await page.evaluate(async () => (await window.axe.run(document)).violations.filter(item => ['serious', 'critical'].includes(item.impact)).map(item => item.id)), []);
       await review.screenshot({ path: path.join(out, `${kind}-apply-review-320.png`) });
       await review.getByRole('button', { name: '취소', exact: true }).click();
