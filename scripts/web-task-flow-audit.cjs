@@ -117,7 +117,7 @@ async function main() {
         await act(() => page.getByRole('button', { name: '출력 적용', exact: true }).click());
       } else {
         await act(() => page.getByRole('button', { name: '동문 입장 안내 대형 화면 메뉴', exact: true }).click());
-        await act(() => page.getByRole('menuitem', { name: '대형 화면에 고정', exact: true }).click());
+        await act(() => page.getByRole('button', { name: '대형 화면에 고정', exact: true }).click());
         await shot('notice-output-confirm-390');
         await act(() => page.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]').getByRole('button', { name: '대형 화면에 고정', exact: true }).click());
         await shot('notice-output-result-390');
@@ -128,8 +128,8 @@ async function main() {
     if (!before) {
       // 기본 안내로 돌아가기: only while this notice is pinned; the confirm names what is on the screen now.
       await page.getByRole('button', { name: '동문 입장 안내 대형 화면 메뉴', exact: true }).click();
-      assert.equal(await page.getByRole('menuitem', { name: '대형 화면에 고정', exact: true }).count(), 0, 'a pinned notice offers only the way back');
-      await page.getByRole('menuitem', { name: '기본 안내로 돌아가기', exact: true }).click();
+      assert.equal(await page.getByRole('button', { name: '대형 화면에 고정', exact: true }).count(), 0, 'a pinned notice offers only the way back');
+      await page.getByRole('button', { name: '기본 안내로 돌아가기', exact: true }).click();
       const confirm = page.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]');
       assert.match(await confirm.innerText(), /지금 대형 화면에는 “공지 · 동문 입장 안내”이\(가\) 나가고 있습니다\./);
       await confirm.getByRole('button', { name: '기본 안내로 돌아가기', exact: true }).click();
@@ -137,7 +137,7 @@ async function main() {
       assert.equal((await boot()).workspaces[f.eventId].display.type, 'idle');
       // The later steps start from a pinned notice again.
       await page.getByRole('button', { name: '동문 입장 안내 대형 화면 메뉴', exact: true }).click();
-      await page.getByRole('menuitem', { name: '대형 화면에 고정', exact: true }).click();
+      await page.getByRole('button', { name: '대형 화면에 고정', exact: true }).click();
       await page.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]').getByRole('button', { name: '대형 화면에 고정', exact: true }).click();
       await page.getByText('공지를 대형 화면에 고정했습니다.', { exact: true }).waitFor();
     }
@@ -190,7 +190,7 @@ async function main() {
       }
       assert.equal(task.writes, 0, 'draft preparation never sends automatically');
       await act(() => page.locator('#campaign-submit').click());
-      await act(() => confirmMessageSend(page, '모의 기록 남기기')); // V3.3: the mock path of this audit
+      await act(() => confirmMessageSend(page, '연습 기록 남기기')); // V3.3: the mock path of this audit
       await page.getByText(/모의 발송을 기록했습니다|발송 요청을 기록했습니다/).first().waitFor();
       const campaigns = (await boot()).workspaces[f.eventId].messages;
       const created = campaigns.find(c => c.id !== old.id && c.title === old.title);
@@ -249,7 +249,7 @@ async function main() {
       });
       await messageStep(page, 3);
       await page.locator('#campaign-submit').click();
-      await confirmMessageSend(page, '모의 기록 남기기');
+      await confirmMessageSend(page, '연습 기록 남기기');
       const sendRecovery = page.getByRole('region', { name: '발송 요청 확인 필요', exact: true });
       await sendRecovery.getByRole('alert').filter({ hasText: '발송 요청 결과를 확인하지 못했습니다.' }).waitFor();
       await failedRowAction(old.id);
@@ -282,7 +282,7 @@ async function main() {
       assert.equal(await noticeEditor().count(), 1, 'the notice editor stays open after unpublishing');
       assert.equal(await noticeEditor().getByRole('button', { name: /대형 화면/ }).count(), 0, 'the editor carries no output action');
       await shot('notice-unpublished-status-390');
-      await noticeEditor().getByRole('button', { name: '변경 사항 검토', exact: true }).click();
+      await noticeEditor().getByRole('button', { name: '게시 검토', exact: true }).click();
       await page.getByRole('dialog', { name: '공지 게시 검토', exact: true }).getByRole('button', { name: '게시하기', exact: true }).click();
       await page.getByRole('dialog').waitFor({ state: 'hidden' });
       await page.locator('#content-panel').getByText('게시 중', { exact: true }).first().waitFor();

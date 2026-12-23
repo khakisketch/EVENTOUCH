@@ -12,7 +12,7 @@ const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
 const { startAuditFixture } = require('./audit-fixture.cjs');
 const { extendFixtureSeed } = require('./web-console-audit.cjs');
-const { messageStep, chooseScheduleDate, openRecipientList, openMessageMore, openMessagePanel, openMessagePreview, closeMessagePreview, settleConsoleLanding, menuTitle } = require('./ui-journey-helpers.cjs');
+const { setMessageTitle, setSimulate, openSendReview, selectedRecipients, messageStep, chooseScheduleDate, openRecipientList, openMessageMore, openMessagePanel, openMessagePreview, closeMessagePreview, settleConsoleLanding, menuTitle, openMenuPage, openStudioPanel } = require('./ui-journey-helpers.cjs');
 let stage = 'setup';
 async function main() {
   if (!process.env.EVENTOUCH_CAPTURE_ROOT) throw new Error('Set a private EVENTOUCH_CAPTURE_ROOT');
@@ -41,11 +41,10 @@ async function main() {
     await current.screenshot({ path: path.join(out, 'selection-actions-390.png') });
     await handoff.click();
     await current.locator('#campaign-recipients-title').waitFor(); // V3.3: the handoff opens step 1; the body is in step 2
-    assert.match(await current.locator('#recipient-summary').innerText(), /선택 1명/);
+    assert.equal(await selectedRecipients(current), 1);
     const raw = '{{이름}}님 {{행사명}} {{행사일}} {{티켓링크}} {{럭키번호}}';
-    await openMessageMore(current); // Reopened 2026-11-24 (시안 A): the optional record title sits under 더 보기
-    await current.locator('#campaign-title').fill('합성 안내');
     await current.locator('#campaign-body').fill(raw);
+    await setMessageTitle(current, '합성 안내');
     // On a phone the example is a bottom sheet opened by 미리보기; beside the writing on desktop.
     await openMessagePreview(current);
     const preview = await current.locator('#message-draft-preview').innerText();
@@ -73,11 +72,13 @@ async function main() {
     await current.keyboard.press('Space');
     await current.locator('#campaign-scheduled').fill('2027-01-10T10:00');
     // Reopened 2026-11-24 (owner decision 11): 미연동이면 모의 발송이 기본 켜짐이고 모의 발송에는 실행 방식 선택이 없다.
-    const simulate = current.getByLabel('실제 전송 없이 모의 기록', { exact: false });
-    assert.equal(await simulate.isChecked(), true, 'an unconnected organisation defaults to simulation');
+    // 2026-12-23 (owner 시안): the practice box is in the send-review popup.
+    await openSendReview(current);
+    assert.equal(await current.locator('#campaign-simulate').isChecked(), true, 'an unconnected organisation defaults to simulation');
+    await current.getByRole('dialog').getByRole('button', { name: '취소', exact: true }).click();
     // Reopened 2026-11-26: the run mode is one toggle under the schedule; a simulation hides it.
     assert.equal(await current.locator('#campaign-schedule-mode').count(), 0, 'a simulation offers no run-mode choice');
-    await simulate.uncheck();
+    await setSimulate(current, false);
     const runMode = current.locator('#campaign-schedule-mode');
     assert.equal(await runMode.getAttribute('data-mode'), 'MANUAL', 'new reservation defaults to manual');
     // V3.3 결정 2 (보안): an unconnected organisation cannot choose an automatic run; the toggle is replaced by its reason.
@@ -103,7 +104,7 @@ async function main() {
     // v1.2: 다른 화면으로 가는 길은 왼쪽 메뉴의 행(공지사항)이다.
     // This is the 390px phone: the menu opens from the 메뉴 button into #console-global-menu.
     await fields.getByRole('button', { name: '메뉴', exact: true }).click();
-    await fields.locator('#console-global-menu').getByRole('link', { name: menuTitle('content'), exact: true }).click({ noWaitAfter: true });
+    await (await openMenuPage(fields, 'content')).click({ noWaitAfter: true }); // 2026-12-23: menu sections fold
     assert.equal(await fields.locator('#field-label').inputValue(), '보존할 합성 항목');
     assert.match(fields.url(), /\/form$/);
     accept = true;
@@ -156,11 +157,11 @@ async function main() {
     }
     const theme = await newPage();
     await theme.goto(`${f.baseUrl}/console/events/${newId}/page`);
-    await theme.getByText('기본 색상 배너', { exact: true }).waitFor();
+    await openStudioPanel(theme, 'banner'); // 2026-12-23: the banner panel lives under 화면 디자인
+    await theme.getByText('기본 색상 배너', { exact: true }).first().waitFor();
     // The banner editor is a panel opened from the studio's 배너 row; the neutral default is the
     // current choice, so its "사용 중" action is disabled. (The old in-page section nav with an
     // underlined 저장·게시 link no longer exists in the studio.)
-    await theme.getByRole('button', { name: /^배너/ }).click();
     assert.equal(await theme.getByRole('button', { name: '기본 배너 사용 중' }).isDisabled(), true);
     const guest = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'ko-KR' });
     const home = await guest.newPage();

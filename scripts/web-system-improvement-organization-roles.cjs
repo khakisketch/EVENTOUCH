@@ -359,13 +359,13 @@ async function runOrganizationRoleAudit() {
     const owner2Cookie = await f.helpers.sessionCookie(f.harness, owner2Id);
     const demoteActor = await memberWrite(owner2Cookie, orgId, ownerId, { role: 'MANAGER', commandId: crypto.randomUUID() });
     check('independent owner changes the uncertain actor role to MANAGER', demoteActor.status < 300, { status: demoteActor.status, body: demoteActor.json });
-    // The actor learns it through the real account-menu refresh, not a direct read.
-    const refreshMenu = await openAccountMenu();
-    await refreshMenu.getByRole('button', { name: '소속 다시 확인', exact: true }).click();
+    // 2026-12-23 (owner 시안): the drawer and its retry popup are modal, so the account menu cannot be reached while the role
+    // change is uncertain. The actor learns it by coming back to the tab (the real focus wake, throttled to once per 10s).
+    await page.locator(`#org-role-panel-${workerId}`).getByRole('alertdialog').getByRole('button', { name: '취소', exact: true }).click();
+    await page.waitForTimeout(10500);
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
     const contextNotice = page.getByRole('region', { name: '작업 중인 조직 변경', exact: true });
     await contextNotice.waitFor();
-    await page.keyboard.press('Escape');
-    await refreshMenu.waitFor({ state: 'hidden' });
     await capture('context-recovery-notice-1280');
     await inspect('context-recovery-notice-1280');
     await page.setViewportSize({ width: 390, height: 844 });
@@ -381,11 +381,6 @@ async function runOrganizationRoleAudit() {
     // member or org write POSTs while the uncertainty stands.
     const lockedMemberPosts = memberPosts().length;
     const lockedCreatePosts = createPosts().length;
-    const gateMenu = await openAccountMenu();
-    const createIntent = gateMenu.getByRole('button', { name: '조직 추가', exact: true });
-    check('new org intent is gated while uncertain', await createIntent.count() === 0 || await createIntent.isDisabled());
-    await page.keyboard.press('Escape');
-    await gateMenu.waitFor({ state: 'hidden' });
     check('no new intent POSTs while locked', memberPosts().length === lockedMemberPosts && createPosts().length === lockedCreatePosts,
       { memberPosts: memberPosts().length, createPosts: createPosts().length });
     // Explicit same-org restore: no exit, panel stays frozen and uncertain.

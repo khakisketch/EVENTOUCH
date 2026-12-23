@@ -1,6 +1,6 @@
 'use strict';
 const { openPlayHub } = require('./attendee-play-hub.cjs');
-const { messageStep, selectDrawStage, openRecipientList, openMessageMore } = require('./ui-journey-helpers.cjs');
+const { setSimulate, setMessageTitle, messageStep, selectDrawStage, openRecipientList, openMessageMore } = require('./ui-journey-helpers.cjs');
 // The roulette settings sit in a collapsed disclosure of the roulette card.
 async function openRouletteSettings(page) {
   await selectDrawStage(page, '모바일 룰렛');
@@ -271,14 +271,13 @@ async function main() {
     await operator.locator('#message-compose-open').click();
     // Reopened 2026-11-24 (시안 A): the list is folded inside the 받는 사람 panel and the optional title sits under 더 보기.
     await openRecipientList(operator);
-    await operator.getByRole('checkbox', { name: /필터 결과 \d+명 모두 선택/ }).check();
+    await operator.getByRole('checkbox', { name: /보이는 \d+명 모두 고르기/ }).check();
     await messageStep(operator, 2);
-    await openMessageMore(operator);
-    await operator.locator('#campaign-title').fill('검증 초대');
     await operator.locator('#campaign-body').fill('{{이름}}님, 럭키번호 {{럭키번호}} / {{티켓링크}}');
+    await setMessageTitle(operator, '검증 초대');
     await messageStep(operator, 3);
-    await operator.getByRole('checkbox', { name: /실제 전송 없이 모의 기록/ }).check();
-    await clickCommandConfirm(operator, operator.locator('#campaign-submit').filter({ hasText: '발송 전 확인' }), '모의 기록 남기기', 'message.create-charset-reviewed');
+    await setSimulate(operator, true);
+    await clickCommandConfirm(operator, operator.locator('#campaign-submit'), '연습 기록 남기기', 'message.create-charset-reviewed');
     workspace = await read();
     const invitation = workspace.messages.find((message) => message.title === '검증 초대');
     assert.equal(invitation.status, 'SIMULATED'); assert.equal(invitation.simulate, true);
@@ -446,19 +445,19 @@ async function main() {
     phase = 'UI stage modules and individual draw';
     async function createModule(title) {
       await operator.goto(`${gateway.baseUrl}/console/events/${eventId}/programs`, { waitUntil: 'networkidle' });
-      await operator.getByRole('button', { name: '프로그램 추가', exact: true }).click();
+      // 2026-12-23 (owner 시안): 「이벤트 만들기」 is a two-step chooser; 「내용 작성」 opens the create popup.
+      await operator.getByRole('link', { name: '이벤트 만들기', exact: true }).click();
       await operator.getByRole('button', { name: /^간단 추첨/ }).click();
+      await operator.getByRole('button', { name: /내용 작성 →$/ }).click();
       const dialog = operator.getByRole('dialog');
       await dialog.locator('#program-title').fill(title);
       // 2026-12-16: 유형은 위에서 「간단 추첨」 카드로 이미 골랐다. 새 프로그램 창에는 유형 선택 칸이 없고(수정할 때만 있다), 고른 유형이 그대로 저장된다.
       assert.equal(await dialog.locator('#program-type').count(), 0, 'a new program takes its type from the chosen card');
       await clickCommand(operator, dialog.getByRole('button', { name: /저장|만들기/, exact: false }).last(), 'module.save');
       const module = (await read()).modules.find((item) => item.title === title);
-      // 목록의 선택 칸(li)에도 같은 이름이 있어 제목(h3)을 가진 프로그램 칸으로 좁힌다.
-      const card = operator.locator('li').filter({ has: operator.getByRole('heading', { name: title, exact: true }) }).first();
-      // 2026-12-16: 프로그램 화면은 고른 한 칸만 펼쳐 보인다. 목록의 선택 단추로 고른 뒤 그 칸의 「시작」을 누른다.
-      if (!await card.isVisible()) await operator.locator('button[id^="program-choice-"]').filter({ hasText: title }).first().click();
-      await clickCommandConfirm(operator, card.getByRole('button', { name: '시작', exact: true }), '시작하기', 'module.status');
+      // 2026-12-23 (owner 시안): the new program opens as its own screen, its title over 「시작」.
+      await operator.getByRole('heading', { name: title, exact: true }).waitFor();
+      await clickCommandConfirm(operator, operator.getByRole('button', { name: '시작', exact: true }), '시작하기', 'module.status');
       return module;
     }
     const personModule = await createModule('개인 검증 무대');
@@ -474,7 +473,7 @@ async function main() {
       await chooseRadio(operator, 'draws-program-overlap', 'PROGRAM');
       // 2026-12-22: 등급표(기본 1~3등 빈 줄)가 고급 설정 밖에 있다. 1등 줄에 상품 이름·인원을 쓰면 총 인원은 그 합계다.
       await operator.getByLabel('1등 상품 이름', { exact: true }).fill(tier); await operator.getByLabel('1등 인원', { exact: true }).fill(String(quota));
-      await clickCommand(operator, operator.getByRole('button', { name: '만들기만', exact: true }), 'draw.program.save');
+      await clickCommand(operator, operator.getByRole('button', { name: '저장만 하기', exact: true }), 'draw.program.save');
       const program = (await read()).drawPrograms.find((item) => item.name === name);
       // The program's detail card shows once its row in the stage list ("무대 선택") is selected.
       await operator.getByRole('button', { name: new RegExp(`^${name}`) }).click();
@@ -491,17 +490,26 @@ async function main() {
       const data = await response.json(); return data.workspace?.display?.moduleId === personModule.id && data.workspace?.modules?.some((module) => module.id === personModule.id && module.drawHistory?.length);
     }).then(() => Date.now());
     stageUpdated.catch(() => {});
+    // 2026-12-23 (owner): a draw runs on 라이브 이벤트 현황 with 「돌리기」 then 「멈추기」; the server picks at 「멈추기」.
+    const openRunPopup = async (program) => {
+      await operator.goto(`${gateway.baseUrl}/console/events/${eventId}/live-board?item=${encodeURIComponent(`draw:${program.id}`)}`, { waitUntil: 'networkidle' });
+      const controls = operator.locator('[data-draw-run-controls]');
+      await controls.waitFor();
+      return controls;
+    };
+    const personControls = await openRunPopup(personRun.program);
+    await clickCommand(operator, personControls.locator('[data-draw-start]'), 'draw.spin.start');
     const touchAt = Date.now();
-    await personRun.card().getByRole('button', { name: '무대 터치 실행', exact: true }).click();
-    await operator.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]').getByRole('button', { name: '추첨하고 전광판에 표시', exact: true }).click();
+    await personControls.locator('[data-draw-stop]').click();
     await gateway.waitForResponseLoss('draw.program.run');
-    await operator.getByRole('alert').filter({ hasText: /응답|연결|Failed to fetch/ }).waitFor();
+    const recovery = operator.getByRole('group', { name: '처리 확인', exact: true });
+    await recovery.getByRole('alert').filter({ hasText: /반영됐을 수 있습니다/ }).waitFor();
     const firstStageDelayMs = (await stageUpdated) - touchAt;
     assert.ok(firstStageDelayMs < 2500, `first MC touch reached public stage too late: ${firstStageDelayMs}ms`);
     await operator.screenshot({ path: path.join(captures, 'stage-retry-1440.png'), fullPage: true });
     workspace = await read(); assert.equal(workspace.drawPrograms[0].winners.length, 1); assert.equal(workspace.display.moduleId, personModule.id);
-    assert.equal(await personRun.card().getByRole('button', { name: '무대 터치 실행', exact: true }).isDisabled(), true, 'a new stage draw is blocked while the original outcome is unknown');
-    await clickCommand(operator, operator.getByRole('region', { name: '추첨 처리 확인 필요' }).getByRole('button', { name: '원래 추첨 요청 다시 확인', exact: true }), 'draw.program.run');
+    for (const button of await personControls.locator('[data-draw-start], [data-draw-stop]').all()) assert.equal(await button.isDisabled(), true, 'a new stage draw is blocked while the original outcome is unknown');
+    await clickCommand(operator, recovery.getByRole('button', { name: '같은 요청 다시 시도', exact: true }), 'draw.program.run');
     const drawCalls = gateway.commands.filter((item) => item.command === 'draw.program.run');
     assert.equal(drawCalls[0].commandId, drawCalls[1].commandId);
     workspace = await read();
@@ -514,8 +522,10 @@ async function main() {
     phase = 'four sequential company touches and explicit recipients';
     for (const person of people.slice(1)) await command('check.scan', { deskId: inDesk.id, ticket: person.ticket }, { cookie: staffCookie, assignmentId: inAssignment });
     const companyRun = await createProgram('업체 검증 추첨', companyModule, 'COMPANY', 4, '업체 검증상');
+    const companyControls = await openRunPopup(companyRun.program);
     for (let index = 0; index < 4; index += 1) {
-      await clickCommandConfirm(operator, companyRun.card().getByRole('button', { name: '무대 터치 실행', exact: true }), '추첨하고 전광판에 표시', 'draw.program.run');
+      await clickCommand(operator, companyControls.locator('[data-draw-start]'), 'draw.spin.start');
+      await clickCommand(operator, companyControls.locator('[data-draw-stop]'), 'draw.program.run');
       const current = (await read()).drawPrograms.find((item) => item.id === companyRun.program.id);
       assert.equal(current.winners.length, index + 1);
     }
@@ -524,6 +534,9 @@ async function main() {
     assert.equal(new Set(companyProgram.winners.map((winner) => winner.company)).size, 4);
     const pendingCompany = workspace.rewards.filter((reward) => reward.source?.programId === companyProgram.id);
     assert.equal(pendingCompany.length, 4); assert.ok(pendingCompany.every((reward) => reward.status === 'PENDING' && reward.participantId === null));
+    // Recipients are still chosen on 경품 추첨.
+    await operator.goto(`${gateway.baseUrl}/console/events/${eventId}/draws`, { waitUntil: 'networkidle' });
+    await operator.getByRole('button', { name: /^업체 검증 추첨/ }).click();
     for (const reward of pendingCompany) {
       const recipient = people.find((person) => person.company === reward.company);
       const select = operator.locator(`select[id=${JSON.stringify(`recipient-${reward.id}`)}]`);

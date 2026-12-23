@@ -1,4 +1,5 @@
 'use strict';
+const { settleLayout } = require('./ui-journey-helpers.cjs');
 // Synthetic team members only; the API and PostgreSQL schema are isolated.
 const assert = require('node:assert/strict');
 const path = require('node:path');
@@ -50,30 +51,31 @@ async function main() {
     assert.equal(await staff.isChecked(), true, 'cancel preserves selected role');
     await panel.getByRole('button', { name: '변경 확인' }).click();
     await panel.getByRole('button', { name: '역할을 바꾼다' }).waitFor();
+    // 2026-12-23 (owner 시안): the role confirmation is a popup over the drawer (itself a centre popup), so it is left first and
+    // neither 닫기 nor another row can be reached behind it.
+    await panel.getByRole('alertdialog').getByRole('button', { name: '취소', exact: true }).click();
+    assert.equal(await panel.getByRole('button', { name: '역할을 바꾼다' }).count(), 0, 'cancel closes the role confirmation');
     await closeDrawer();
-    assert.equal(await panel.getByRole('button', { name: '역할을 바꾼다' }).count(), 0, 'closing replaces role confirmation');
     await review.getByRole('button', { name: '계속 편집' }).click();
-    await otherToggle.click();
-    review = panel.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]');
-    await review.getByRole('button', { name: '계속 편집' }).click();
-    assert.equal(await staff.isChecked(), true, 'switch cancellation preserves selected role');
+    assert.equal(await staff.isChecked(), true, 'close cancellation preserves selected role');
     assert.equal(await page.locator(`#org-role-panel-${other}`).count(), 0);
     for (const width of [320, 390, 1280]) {
       await page.setViewportSize({ width, height: 900 });
-      // Narrow screens show the same drawer as a modal sheet, so close it
-      // through its own control; wide screens can also pick another row.
-      if (width === 1280) await otherToggle.click(); else await closeDrawer();
+      await closeDrawer();
       await review.getByText(/저장하지 않은 역할 선택이 사라집니다/).waitFor();
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false, `overflow ${width}`);
+      await settleLayout(page);
       await page.evaluate(axeSource);
-      assert.deepEqual(await page.evaluate(async () => (await window.axe.run()).violations.filter((v) => ['serious', 'critical'].includes(v.impact)).map((v) => v.id)), []);
+      assert.deepEqual(await page.evaluate(async () => (await window.axe.run()).violations.filter((v) => ['serious', 'critical'].includes(v.impact)).map((v) => `${v.id} ${JSON.stringify(v.nodes.slice(0, 3).map((n) => [n.target, n.failureSummary]))}`)), []);
       if (width === 390) await page.screenshot({ path: path.join(out, 'role-discard-review-390.png'), fullPage: true });
       await review.getByRole('button', { name: '계속 편집' }).click();
     }
+    await closeDrawer();
+    await review.getByRole('button', { name: '선택을 버리고 닫기' }).click();
     await otherToggle.click();
-    await review.getByRole('button', { name: '선택을 버리고 이동' }).click();
     await page.locator(`#org-role-panel-${other}`).waitFor();
     assert.equal(await panel.count(), 0);
+    await closeDrawer();
     await toggle.click();
     await staff.check();
     const attempts = [];
@@ -95,14 +97,16 @@ async function main() {
     await panel.getByRole('button', { name: '변경 확인' }).click();
     await panel.getByRole('button', { name: '역할을 바꾼다' }).click();
     await committed;
-    await otherToggle.click();
+    await page.keyboard.press('Escape');
     assert.equal(await panel.isVisible(), true, 'in-flight attempt cannot be discarded');
     assert.equal(await page.locator(`#org-role-panel-${other}`).count(), 0);
     releaseResponse();
     await panel.getByText(/같은 요청으로 다시 시도하세요/).waitFor();
+    // The retry popup stays open after a lost response; leave it before trying to close the drawer.
+    await panel.getByRole('alertdialog').getByRole('button', { name: '취소', exact: true }).click();
     await closeDrawer();
     await panel.getByText(/진행 중이거나 결과를 확인하지 못한 역할 변경/).waitFor();
-    await otherToggle.click();
+    await page.keyboard.press('Escape');
     assert.equal(await panel.isVisible(), true, 'unknown attempt remains available');
     assert.equal(await page.locator(`#org-role-panel-${other}`).count(), 0);
     await panel.getByRole('button', { name: '같은 요청으로 다시 시도' }).first().click();

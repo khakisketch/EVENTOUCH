@@ -1,5 +1,5 @@
 'use strict';
-const { messageStep, chooseScheduleDate, openMessageMore } = require('./ui-journey-helpers.cjs');
+const { setSimulate, setMessageTitle, messageStep, chooseScheduleDate, openMessageMore } = require('./ui-journey-helpers.cjs');
 
 // Synthetic status snapshots only: no message dispatch or real provider.
 for (const key of ['SOLAPI_API_KEY', 'SOLAPI_API_SECRET', 'SOLAPI_SENDER', 'SOLAPI_KAKAO_PFID']) delete process.env[key];
@@ -146,7 +146,7 @@ async function main() {
       assert.equal(saved.messages.filter(message => message.title === title).length, 1);
       assert.equal(fixture.gateway.commands.filter(call => ['message.retry', 'message.retry-charset-reviewed'].includes(call.command)).length, 0);
       await messageStep(page, 3);
-      await page.getByRole('checkbox', { name: /^실제 전송 없이 모의 기록/ }).check();
+      await setSimulate(page, true);
       await page.locator('#campaign-submit').click();
       const newReview = page.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]');
       assert.match(await page.locator('[aria-label="발송 요약"]').innerText(), /1명/);
@@ -166,11 +166,10 @@ async function main() {
     phase = 'schedule compose';
     const createsBeforeReview = fixture.gateway.commands.filter(call => ['message.create', 'message.create-reviewed', 'message.create-charset-reviewed'].includes(call.command)).length;
     await page.goto(`${fixture.baseUrl}/console/events/${fixture.eventId}/messages?to=${encodeURIComponent(persons[0].id)}`, { waitUntil: 'networkidle' });
-    await openMessageMore(page); // Reopened 2026-11-24 (시안 A): the optional record title sits under 더 보기
-    await page.locator('#campaign-title').fill('합성 예약');
     await page.locator('#campaign-body').fill('합성 안내');
+    await setMessageTitle(page, '합성 예약');
     await messageStep(page, 3);
-    await page.getByLabel('실제 전송 없이 모의 기록', { exact: false }).uncheck(); // Reopened 2026-11-24 (owner decision 11): 미연동 기본값은 모의 발송, 이 감사는 실제 요청 경로
+    await setSimulate(page, false); // Reopened 2026-11-24 (owner decision 11): 미연동 기본값은 모의 발송, 이 감사는 실제 요청 경로
     await (await chooseScheduleDate(page)).fill('2099-01-16T10:00');
     // Reopened 2026-11-26 (owner): the execution radios became one line plus a switch. This fixture's server cannot run
     // reservations itself, so the default is 직접 실행; the audit then switches to 자동 발송.

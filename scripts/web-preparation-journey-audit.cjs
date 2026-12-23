@@ -89,7 +89,7 @@ async function main() {
       };
       const overview = async () => { await page.locator('#event-metrics-heading').waitFor(); };
       const toOverview = async act => {
-        const target = BEFORE ? page.locator(`.console-subnav-item[href="${base}"]:visible`).first() : page.getByRole('link', { name: '참가자 현황으로 돌아가기', exact: true }).first();
+        const target = BEFORE ? page.locator(`.console-subnav-item[href="${base}"]:visible`).first() : page.getByRole('link', { name: '행사 홈으로 돌아가기', exact: true }).first();
         // V3.3: 참가 접수 and 신청 양식 are tabs of their menu items and have no 「참가자 현황으로 돌아가기」 footer (that is 행사 설정's): the rail is the way
         // back, so from those screens the operator opens the overview address.
         if (!BEFORE && !await target.count()) { await act(() => page.goto(`${f.baseUrl}${base}`)); await overview(); return; }
@@ -115,7 +115,7 @@ async function main() {
         // 2026-12-01: the overview header carries only the check time and refresh; sharing lives in the 참가자 화면 QR dialog.
         check(`${width} overview header offers no public link or copy button`, await page.locator('main').getByRole('link', { name: '참가자 페이지 열기', exact: true }).count() === 0 && await page.getByRole('button', { name: '참가자 페이지 링크 복사', exact: true }).count() === 0);
         // Reopened 2026-11-27: one big 신청 count with the capacity bar, then 참가 확정 · 승인 대기 · 대기 명단 tiles.
-        const metricRegion = page.locator(':is(section,[role="region"])[aria-labelledby="event-metrics-heading"]');
+        const metricRegion = page.getByRole('region', { name: '준비 현황과 주요 지표', exact: true });
         check(`${width} counts form one lead count plus three peers`, await metricRegion.locator('a[class*="_countMain"]').count() === 1 && await metricRegion.locator('a[class*="_mini"]').count() === 3, await metricRegion.innerText());
       }
       await phase('DRAFT → READY → 현황 재확인', async act => {
@@ -123,7 +123,7 @@ async function main() {
         await capture('02-stage-settings');
         await act(() => stageCard.getByRole('button', { name: '「운영 준비」로 바꾸기', exact: true }).click());
         check(`${width} transition review does not write`, (await snapshot('ready-confirm')).stage === 'DRAFT');
-        await act(() => stageCard.getByRole('button', { name: '정말 전환합니다 · 운영 준비 단계로', exact: true }).click());
+        await act(() => page.getByRole('button', { name: '전환 · 운영 준비 단계로', exact: true }).click());
         // The card is rebuilt for the new stage: its head reads 「지금 · 운영 준비」 and the next panel (진행 중) is open again.
         await stageCard.getByText('지금 · 운영 준비', { exact: true }).waitFor();
         s = await snapshot('ready-settings');
@@ -155,11 +155,11 @@ async function main() {
         // all-enabled web audit still exercises all six entries.
         const menu = publicPage.getByRole('navigation', { name: '참가 메뉴' });
         // The ticket card floats above the menu grid, outside the menu nav.
-        // 2026-12-16 (AG1): 네 칸(모바일 티켓 · 신청 정보 · 공지사항 · 프로그램)이 기능과 무관하게 항상 있다. 앞의 세 칸은 버튼이고
-        // 프로그램 칸은 화면으로 가는 링크라, 예전의 「버튼 하나」 대신 네 칸의 순서와 쓰임을 본다.
+        // 2026-12-23 (owner 그림): 네 칸(모바일 티켓 · 행사 안내 · 공지사항 · 프로그램)이 기능과 무관하게 항상 있다. 티켓·공지는 버튼,
+        // 행사 안내·프로그램은 화면으로 가는 링크다.
         check(`${width} anonymous default home shows the four basic tiles`,
-          (await menu.locator('[data-home-tile]').evaluateAll(nodes => nodes.map(node => node.getAttribute('data-home-tile')))).join() === 'qr,application,notice,program'
-          && await menu.getByRole('button').count() === 3
+          (await menu.locator('[data-home-tile]').evaluateAll(nodes => nodes.map(node => node.getAttribute('data-home-tile')))).join() === 'qr,guide,notice,program'
+          && await menu.getByRole('button').count() === 2
           && await publicPage.getByRole('button', { name: /^모바일 티켓/ }).isVisible()
           && await menu.getByRole('button', { name: /^공지사항/ }).isVisible());
         for (const label of ['럭키드로우 번호', '룰렛 이벤트', '팀 투표', '부스 인증']) {
@@ -168,7 +168,7 @@ async function main() {
         }
         check(`${width} anonymous default home offers the ticket entry and the event guide`,
           await publicPage.getByRole('button', { name: /모바일 티켓/ }).isVisible()
-          && await publicPage.getByRole('link', { name: '행사 안내', exact: true }).isVisible());
+          && await menu.getByRole('link', { name: /^행사 안내/ }).isVisible());
         check(`${width} anonymous default home does not expose a ticket QR`,
           await publicPage.locator('[aria-label*="입장 및 퇴장용 QR"]').count() === 0);
       }
@@ -179,7 +179,8 @@ async function main() {
         await page.locator('#registration-band-title').waitFor();
         if (!BEFORE) {
           check(`${width} intake deeplink lands on 참가 접수`, new URL(page.url()).pathname.endsWith('/participants/registration') && await page.getByRole('link', { name: '참가 접수', exact: true }).first().isVisible());
-          const fieldLink = page.locator(`main a[data-product-link][href="${base}/form"]`).filter({ visible: true });
+          // The 신청 양식 tab points at the same screen; the separate action is the button-styled link.
+          const fieldLink = page.locator(`main a[data-product-link][data-action-variant][href="${base}/form"]`).filter({ visible: true });
           check(`${width} field editing is a separate action`, await fieldLink.isVisible() && await fieldLink.evaluate(node => !node.closest('p')) && (await fieldLink.getAttribute('href')) === `${base}/form`);
           await act(() => page.getByRole('button', { name: '문의처 입력', exact: true }).click());
           const contactLink = page.getByRole('link', { name: '장소 안내의 문의 정보', exact: true });
@@ -251,15 +252,15 @@ async function main() {
         await closeBasics();
         check(`${width} independent save did not commit basic draft`, (await bootstrap()).events.find(e => e.id === id).name === '모집 준비 흐름 검증 행사');
         page.once('dialog', d => d.dismiss());
-        await page.getByRole('link', { name: '참가자 현황으로 돌아가기', exact: true }).first().click();
+        await page.getByRole('link', { name: '행사 홈으로 돌아가기', exact: true }).first().click();
         await openBasics();
         check(`${width} dirty return cancellation keeps section and input`, new URL(page.url()).pathname.endsWith('/settings') && await page.locator('#set-name').inputValue() === '저장 전 행사명 초안');
         await page.locator('#set-name').fill('모집 준비 흐름 검증 행사');
         check(`${width} two zones stay mounted (참가 접수 and 진행 단계 moved out)`, await page.locator('[data-settings-section]').count() === 2);
         await closeBasics();
         let stops = 0;
-        while (stops < KEYBOARD_CAP && !await page.getByRole('link', { name: '참가자 현황으로 돌아가기', exact: true }).first().evaluate(e => e === document.activeElement)) { await page.keyboard.press('Tab'); stops += 1; }
-        check(`${width} return reachable within unchanged keyboard40`, stops <= KEYBOARD_CAP && await page.getByRole('link', { name: '참가자 현황으로 돌아가기', exact: true }).first().evaluate(e => e === document.activeElement), { stops });
+        while (stops < KEYBOARD_CAP && !await page.getByRole('link', { name: '행사 홈으로 돌아가기', exact: true }).first().evaluate(e => e === document.activeElement)) { await page.keyboard.press('Tab'); stops += 1; }
+        check(`${width} return reachable within unchanged keyboard40`, stops <= KEYBOARD_CAP && await page.getByRole('link', { name: '행사 홈으로 돌아가기', exact: true }).first().evaluate(e => e === document.activeElement), { stops });
         await capture('08-sections-draft-guard');
         // Hide one REAL committed response; exact request replays its receipt. The publish is sent from 참가 접수.
         await page.goto(`${f.baseUrl}${base}/participants/registration`);
@@ -329,10 +330,10 @@ async function main() {
         for (const size of [320, 390, 768, 1024, 1280]) {
           await page.setViewportSize({ width: size, height: 900 });
           await page.reload(); await overview();
-          await page.locator(':is(section,[role="region"])[aria-labelledby="event-metrics-heading"] :is(a[class*="_countMain"], a[class*="_mini"]) strong').first().waitFor();
-          const values = await page.locator(':is(section,[role="region"])[aria-labelledby="event-metrics-heading"] :is(a[class*="_countMain"], a[class*="_mini"]) strong').allTextContents();
+          await page.getByRole('region', { name: '준비 현황과 주요 지표', exact: true }).locator(':is(a[class*="_countMain"], a[class*="_mini"]) strong').first().waitFor();
+          const values = await page.getByRole('region', { name: '준비 현황과 주요 지표', exact: true }).locator(':is(a[class*="_countMain"], a[class*="_mini"]) strong').allTextContents();
           check(`${size} four-digit counts and full long capacity retained`, values.some(v => v.replaceAll(',', '').includes('1000')) && (await page.locator('main').textContent()).replaceAll(',', '').includes('1234567890'), { values, section: await page.locator('main').innerText().then(t => t.slice(0, 700)) });
-          const numbers = await page.locator(':is(section,[role="region"])[aria-labelledby="event-metrics-heading"] :is(a[class*="_countMain"], a[class*="_mini"]) strong').evaluateAll(nodes => nodes.map(e => {
+          const numbers = await page.getByRole('region', { name: '준비 현황과 주요 지표', exact: true }).locator(':is(a[class*="_countMain"], a[class*="_mini"]) strong').evaluateAll(nodes => nodes.map(e => {
             const range = document.createRange(); range.selectNodeContents(e);
             return { value: e.textContent, lines: range.getClientRects().length, textWidth: range.getBoundingClientRect().width, available: e.clientWidth };
           }));

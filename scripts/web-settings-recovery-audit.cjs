@@ -222,7 +222,7 @@ async function main() {
     await page.goto(`${fixture.baseUrl}/console/events/${fixture.eventId}`, { waitUntil: 'networkidle' });
     const stageCard = await openStageFold(page);
     await stageCard.getByRole('button', { name: '「종료」로 바꾸기', exact: true }).click();
-    await stageCard.getByRole('group', { name: '단계 전환 확인' }).getByRole('button', { name: /정말 전환합니다/ }).click();
+    await page.getByRole('alertdialog', { name: /단계로 전환할까요\?$/ }).getByRole('button', { name: /^전환 · / }).click();
     const stageShared = page.getByRole('region', { name: '처리 결과 확인' });
     await stageShared.getByText(/행사 단계 전환/).waitFor();
     await stageShared.getByRole('button', { name: '서버 처리 확인' }).click();

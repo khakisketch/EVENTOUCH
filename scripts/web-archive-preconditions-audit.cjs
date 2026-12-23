@@ -41,7 +41,7 @@ async function main() {
     const stage = await openStageFold(page);
     const archive = stage.getByRole('button', { name: '「보관」로 바꾸기', exact: true });
     const archiveOffered = async () => (await archive.count()) > 0 && await archive.isEnabled();
-    const stageRecheck = async () => { await page.getByRole('button', { name: '새로고침', exact: true }).click(); await page.waitForLoadState('networkidle'); };
+    const stageRecheck = async () => { await page.getByRole('button', { name: /새로고침$/ }).click(); await page.waitForLoadState('networkidle'); };
     if (process.argv.includes('--baseline')) {
       assert.equal(await archive.isEnabled(), true, 'baseline offers archive although module source is malformed');
       assert.doesNotMatch(await stage.innerText(), /확인할 수 없/);
@@ -83,10 +83,9 @@ async function main() {
     const selected = page.getByRole('checkbox', { name: `${participants[0].name} 선택`, exact: true }).first();
     await selected.check();
     const stale = await read(); stale.participants = { original: '다시 확인할 참가자 원본' }; await save(stale);
-    await page.getByRole('button', { name: '새로고침', exact: true }).click();
+    await page.getByRole('button', { name: /새로고침$/ }).click();
     await page.getByText(/이전에 확인한 목록을 표시합니다/).waitFor();
     assert.equal(await selected.isChecked(), true, 'a failed refresh preserves an existing selection');
-    await page.locator('summary[aria-label="새로고침·내보내기·가져오기"]').click();
     assert.equal(await page.getByRole('button', { name: /^엑셀 내보내기/ }).isDisabled(), true);
     assert.equal(await page.getByRole('button', { name: /^CSV 내보내기/ }).isDisabled(), true);
     stale.participants = participants; await save(stale);
@@ -138,10 +137,10 @@ async function main() {
     const changed = await read(); changed.modules = { original: '확인 중 변경된 자료' }; await save(changed);
     const [blocked] = await Promise.all([
       page.waitForResponse(response => response.url().endsWith(`/api/events/${f.eventId}/commands`) && response.request().method() === 'POST'),
-      stage.getByRole('button', { name: '정말 전환합니다 · 보관 단계로', exact: true }).click(),
+      page.getByRole('button', { name: '전환 · 보관 단계로', exact: true }).click(),
     ]);
     assert.equal(blocked.status(), 409); assert.equal((await blocked.json()).code, 'ARCHIVE_PRECONDITIONS_UNAVAILABLE');
-    await page.waitForFunction(() => !document.querySelector('#event-stage [role="group"][aria-label="단계 전환 확인"]'));
+    await page.waitForFunction(() => !document.querySelector('[role="alertdialog"]'));
     assert.equal(await archiveOffered(), false, 'a refused archive is not offered again until the sources are read fresh');
     const afterDenied = (await f.harness.database.query('SELECT payload FROM events WHERE id=$1', [f.eventId])).rows[0].payload;
     assert.equal(afterDenied.stage, 'ENDED');
@@ -152,7 +151,7 @@ async function main() {
     await stageRecheck();
     await archive.waitFor({ state: 'visible' });
     await archive.click();
-    await stage.getByRole('button', { name: '정말 전환합니다 · 보관 단계로', exact: true }).click();
+    await page.getByRole('button', { name: '전환 · 보관 단계로', exact: true }).click();
     await page.getByText(/보관된 행사는 읽기 전용/).first().waitFor();
     const stored = (await f.harness.database.query('SELECT payload FROM events WHERE id=$1', [f.eventId])).rows[0].payload;
     assert.equal(stored.stage, 'ARCHIVED');

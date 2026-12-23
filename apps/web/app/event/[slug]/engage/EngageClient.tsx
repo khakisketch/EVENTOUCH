@@ -1227,9 +1227,13 @@ export default function EngageClient({ slug }: { slug: string }) {
   // The quiet header every attendee detail screen shares: back arrow, the screen's one h1, the event name.
   // 한 이벤트를 연 화면의 「‹ 라이브 이벤트」는 목록으로, 목록의 뒤로 가기는 홈·참여하기로 간다.
   const listHref = `/event/${encodeURIComponent(slug)}/engage${fromPlay ? "?from=play" : ""}`;
+  // The unsaved-input guard skips links on this same address, but the list drops an edited question that was not sent.
+  const keepQuestionEdit = (event: React.MouseEvent) => {
+    if (Object.values(editDirty).some(Boolean) && !window.confirm("고치던 질문을 아직 저장하지 않았습니다. 목록으로 가면 고친 내용이 사라집니다.\n\n이동할까요?")) event.preventDefault();
+  };
   const detailHeader = (title: string, eventName: string, backHref: string, backLabel: string, backText?: string) => (
     <header className={styles.detailHeader}>
-      <ProductLink variant="ghost" className={styles.backArrow} href={backHref} aria-label={backLabel}>
+      <ProductLink variant="ghost" className={styles.backArrow} href={backHref} aria-label={backLabel} onClick={backText ? keepQuestionEdit : undefined}>
         <svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none"><path d="M19 12H5m7 7-7-7 7-7" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></svg>
         {backText ? <span className={styles.backText}>{backText}</span> : null}
       </ProductLink>

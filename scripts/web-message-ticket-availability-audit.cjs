@@ -6,7 +6,7 @@ const path = require('node:path');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
-const { messageStep, openMessageMore, chooseScheduleDate, openCampaignDetail } = require('./ui-journey-helpers.cjs');
+const { setMessageTitle, messageStep, chooseScheduleDate, openCampaignDetail } = require('./ui-journey-helpers.cjs');
 const axeSource = require('axe-core').source;
 let stage = 'setup';
 (async () => {
@@ -28,24 +28,23 @@ let stage = 'setup';
     stage = 'compose';
     await page.goto(`${f.baseUrl}/console/events/${f.eventId}/messages?to=${encodeURIComponent(ws.participants[0].id)}`, { waitUntil: 'networkidle' });
     await messageStep(page, 2);
-    await openMessageMore(page); // Reopened 2026-11-24 (시안 A): the optional record title sits under 더 보기
-    await page.locator('#campaign-title').fill('합성 티켓 안내');
     await page.locator('#campaign-body').fill('입장 안내 {{티켓링크}}');
-    await page.getByLabel('실제 전송 없이 모의 기록', { exact: false }).uncheck(); // Reopened 2026-11-24 (owner decision 11): 미연동 기본값은 모의 발송, 이 감사는 실제 요청 경로
+    await setMessageTitle(page, '합성 티켓 안내');
+    // 2026-12-23 (owner 시안): 연습 칸은 보내기 전 확인 팝업에 있고, 예약 시각이 있어야 끌 수 있다.
     // V3.3 결정 2: without a connection a real send is a reservation (an immediate real send is not offered), so the real path is a future reservation.
     await (await chooseScheduleDate(page)).fill('2099-01-16T10:00');
     // Reopened 2026-11-23: the review zone is always on screen; the checklist link only moves there.
     await messageStep(page, 3);
-    await page.getByRole('heading', { name: '발송 전 검토' }).waitFor();
+    await page.getByRole('heading', { name: '보내기 전 요약' }).waitFor();
     if (process.argv.includes('--before')) {
-      assert.equal(await page.getByText(/티켓을 사용할 수 없거나 상태를 확인할 수 없는 수신자/).count(), 0);
+      assert.equal(await page.getByText(/티켓을 확인해야 하는 사람/).count(), 0);
       await page.locator('#campaign-review-heading').scrollIntoViewIfNeeded();
       await page.screenshot({ path: path.join(out, 'before-390.png') });
       fs.writeFileSync(path.join(out, 'verification.json'), JSON.stringify({ before: true, expiredTicketWarning: false }, null, 2), { mode: 0o600 });
       return;
     }
     stage = 'blocked review';
-    const warning = page.getByText(/티켓을 사용할 수 없거나 상태를 확인할 수 없는 수신자 1명/);
+    const warning = page.getByText(/티켓을 확인해야 하는 사람 1명/);
     await warning.waitFor();
     for (const width of [320, 390, 1280]) {
       await page.setViewportSize({ width, height: 844 });
@@ -56,14 +55,19 @@ let stage = 'setup';
       await page.screenshot({ path: path.join(out, `ticket-review-${width}.png`) });
     }
     await page.locator('#campaign-submit').click();
-    // The compose route stages the confirmation in a dialog; the blocked real send names the reason there (body and footer both carry the alert).
-    await page.getByRole('alert').filter({ hasText: '티켓을 사용할 수 없거나' }).first().waitFor();
+    const confirmDialog = page.getByRole('dialog');
+    await confirmDialog.getByText(/티켓을 사용할 수 없거나 상태를 확인할 수 없는 사람이 1명/).waitFor();
+    // Turning the practice choice off asks for a real send: the popup closes and the composer names the reason.
+    await confirmDialog.locator('#campaign-simulate').click();
+    await confirmDialog.waitFor({ state: 'hidden' });
+    const refused = page.getByRole('alert').filter({ hasText: '티켓을 쓸 수 없거나' }).first();
+    await refused.waitFor();
+    await page.locator('#campaign-submit').click();
+    await refused.waitFor();
+    assert.equal(await confirmDialog.count(), 0, 'a real send with an unusable ticket never reaches the confirmation');
     assert.equal(creates, 0);
     assert.equal(await page.locator('#campaign-body').inputValue(), '입장 안내 {{티켓링크}}');
     assert.equal(await warning.locator('a').getAttribute('href'), `/console/events/${encodeURIComponent(f.eventId)}/participants?ticket=review`);
-    // Exact navigation occurs in a separate tab so the compose draft remains intact. Leave the confirmation dialog the way an operator does.
-    const confirmDialog = page.getByRole('dialog');
-    if (await confirmDialog.count()) { await confirmDialog.getByRole('button', { name: '돌아가기', exact: true }).click(); await confirmDialog.waitFor({ state: 'hidden' }); }
     await page.locator('#campaign-submit').focus();
     assert.equal(await page.locator('#campaign-submit').evaluate(node => node === document.activeElement), true);
     stage = 'manual provider review';
@@ -98,7 +102,7 @@ let stage = 'setup';
     // W16: the history detail is the 메시지 상세 drawer (one campaign at a time), not an inline block.
     const manualDetail = await openCampaignDetail(historyPage, '합성 접수 미확인');
     await manualDetail.getByText('공급사 접수 0명 · 미접수 0명 · 접수 미확인 1명.', { exact: false }).waitFor();
-    await manualDetail.getByText('수신자별 처리 상태', { exact: false }).click();
+    await manualDetail.getByText('사람별 상태', { exact: false }).waitFor(); // open by default
     const openCheck = manualDetail.getByRole('button', { name: `${ws.participants[0].name} 공급사 확인 기록`, exact: true });
     await openCheck.click();
     const form = manualDetail.getByRole('region', { name: '공급사 확인 결과 기록' });
@@ -145,7 +149,7 @@ let stage = 'setup';
     await historyPage.screenshot({ path: path.join(out, 'partial-acceptance-390.png') });
     const legacy = await openCampaignDetail(historyPage, '합성 이전 부분 발송');
     await legacy.getByText('전달 근거 미확인 1명', { exact: false }).waitFor();
-    await legacy.getByText('수신자별 처리 상태', { exact: false }).click();
+    await legacy.getByText('사람별 상태', { exact: false }).waitFor();
     await legacy.getByText('전달 근거 미확인', { exact: true }).waitFor();
     fs.writeFileSync(path.join(out, 'verification.json'), JSON.stringify({ passed: true, expiredTicketWarning: true, noSend: creates === 0, draftPreserved: true, recipientLink: true, manualReview: true, responseLossSameRequest: checks === 2, emptyPartialAndUnknown: true, legacyMixedDeliveryNotAssumed: true, viewports: [320,390,1280] }, null, 2), { mode: 0o600 });
   } finally { if (browser) await browser.close(); await f.close(); }

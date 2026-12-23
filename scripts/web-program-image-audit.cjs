@@ -119,7 +119,7 @@ async function main() {
     await operator.locator('#content-program-image-alt').fill(altA);
     await operator.locator('#content-program-image').evaluate((node) => node.scrollIntoView({ block: 'start' }));
     await operator.screenshot({ path: path.join(out, 'console-editor-1440.png') });
-    await operator.getByRole('button', { name: '변경 사항 검토', exact: true }).click();
+    await operator.getByRole('button', { name: '게시 검토', exact: true }).click();
     const dialog = operator.getByRole('dialog');
     await dialog.getByRole('heading', { name: '일정 게시 검토', exact: true }).waitFor();
     check('the review lists the image change', (await dialog.innerText()).includes('일정 이미지'));
@@ -231,7 +231,7 @@ async function main() {
     await operator.locator('#content-program-title').waitFor();
     await operator.getByRole('button', { name: '이미지 제거', exact: true }).click();
     check('removing hides the preview in the editor', await operator.locator('#content-program-image-alt').count() === 0);
-    await operator.getByRole('button', { name: '변경 사항 검토', exact: true }).click();
+    await operator.getByRole('button', { name: '게시 검토', exact: true }).click();
     await operator.getByRole('dialog').getByRole('heading', { name: '일정 게시 검토', exact: true }).waitFor();
     await operator.getByRole('dialog').getByRole('button', { name: '게시하기', exact: true }).click();
     await settlePublished(operator);

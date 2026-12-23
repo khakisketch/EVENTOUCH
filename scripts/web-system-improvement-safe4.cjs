@@ -123,7 +123,7 @@ async function runSafe4Audit() {
       // 「더 보기」 is inside the closed 「추가 관리」 disclosure, which a role query cannot see: find the sheet by its name instead.
       const sheet = page.getByRole('dialog', { name: /^참가자 상세/ });
       await openSheetMoreMenu(sheet);
-      await sheet.getByRole('menuitem', { name: '이 정보로 새 참가자 등록', exact: true }).click();
+      await sheet.getByRole('button', { name: '이 정보로 새 참가자 등록', exact: true }).click();
     };
     await reuseFromRow();
     check('reuse opens the manual form, not a new route', await page.locator('#participant-add-form').count() === 1);

@@ -53,11 +53,11 @@ const { openCampaignDetail, closeCampaignDetail, campaignDrawer: campaignDrawerO
     await statusRow.getByText('확인 필요', { exact: true }).waitFor(); await groupRow.getByText('확인 필요', { exact: true }).waitFor();
     const detail = await openCampaignDetail(page, '합성 참가 상태 예약');
     await detail.getByText(/참가 상태·그룹·연락처가 달라졌거나 확인할 수 없습니다/).waitFor();
-    assert.equal(await detail.getByRole('button', { name: '발송 실행' }).isDisabled(), true);
+    assert.equal(await detail.getByRole('button', { name: '지금 보내기' }).isDisabled(), true);
     await closeCampaignDetail(page);
     const groupDetail = await openCampaignDetail(page, '합성 그룹 예약');
     await groupDetail.getByText(/참가 상태·그룹·연락처가 달라졌거나 확인할 수 없습니다/).waitFor();
-    assert.equal(await groupDetail.getByRole('button', { name: '발송 실행' }).isDisabled(), true);
+    assert.equal(await groupDetail.getByRole('button', { name: '지금 보내기' }).isDisabled(), true);
     await closeCampaignDetail(page);
     await openCampaignDetail(page, '합성 참가 상태 예약');
     await page.evaluate(axe);

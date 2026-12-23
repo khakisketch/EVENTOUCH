@@ -1,5 +1,5 @@
 'use strict';
-const { messageStep, openRecipientList, openMessageMore, closeRecipientList, confirmMessageSend, menuPath, openTemplatesPage } = require('./ui-journey-helpers.cjs');
+const { setSimulate, selectedRecipients, messageStep, openRecipientList, openMessageMore, closeRecipientList, confirmMessageSend, menuPath, openTemplatesPage } = require('./ui-journey-helpers.cjs');
 // Reopened 2026-11-24 (owner: 시안 A): the record title now sits under 더 보기, so the always-visible
 // message body is the marker for "the composer is on screen".
 
@@ -225,7 +225,7 @@ async function main() {
     // Behavioral scenarios follow the same persisted workspace, not API stubs.
     await page.setViewportSize({ width: 1280, height: 900 }); await loaded(`${base}?to=${ids.join(',')}`);
     await page.locator('#campaign-recipients-title').waitFor();
-    check('exact-ID handoff reveals composer', (await page.locator('#recipient-summary').innerText()).includes('선택 2명'));
+    check('exact-ID handoff reveals composer', await selectedRecipients(page) === 2);
     check('handoff is consumed without send', !new URL(page.url()).searchParams.has('to') && f.gateway.commands.length === 0);
     await openMessageMore(page); await page.locator('#campaign-title').fill('보존할 안내'); await page.locator('#campaign-body').fill('입력과 선택을 보존합니다.');
     await page.locator('#message-compose-close').click();
@@ -251,7 +251,7 @@ async function main() {
     await messageStep(page, 2);
     check('failed reload reveals exact saved content without sending', await page.locator('#campaign-body').inputValue() === failed.body && await page.locator('#campaign-scheduled').count() === 0 && await page.locator('#campaign-schedule-choice input[value="NOW"]').isChecked() && f.gateway.commands.length === 0);
     await messageStep(page, 3);
-    await page.getByLabel('실제 전송 없이 모의 기록', { exact: false }).check();
+    await setSimulate(page, true);
     const countBefore = (await workspace()).messages.length;
     let lostId = null; const attempts = [];
     await page.route('**/api/events/*/commands', async route => {
@@ -264,7 +264,7 @@ async function main() {
     });
     await page.locator('#campaign-submit').click();
     check('review does not send', (await workspace()).messages.length === countBefore);
-    await confirmMessageSend(page, '모의 기록 남기기');
+    await confirmMessageSend(page, '연습 기록 남기기');
     const recovery = page.getByRole('region', { name: '발송 요청 확인 필요', exact: true });
     await recovery.waitFor();
     check('lost response freezes the original draft and send request',

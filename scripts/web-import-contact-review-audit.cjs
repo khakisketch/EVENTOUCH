@@ -124,13 +124,12 @@ async function main() {
     const roster = await context.newPage();
     await roster.setViewportSize({ width: 390, height: 850 });
     await roster.goto(`${f.baseUrl}/console/events/${f.eventId}/participants`);
-    // Reopened 2026-11-21 (owner: 시안 A, 모바일): 휴대폰 폭에서는 명단 가져오기가 도구 줄의 ⋯ 메뉴 안에 접힌다.
-    const utilities = roster.locator('summary[aria-label="새로고침·내보내기·가져오기"]');
+    // owner 2026-12-22: 단추를 메뉴에 숨기지 않는다. 명단 가져오기는 휴대폰 폭에서도 도구 줄에 바로 보인다.
+    const utilities = roster.getByRole('button', { name: '명단 가져오기', exact: true });
     await utilities.waitFor();
     const utilityBox = await utilities.boundingBox();
-    assert.ok(utilityBox.width >= 44 && utilityBox.height >= 44, 'phone ⋯ menu keeps a 44px target');
+    assert.ok(utilityBox.width >= 44 && utilityBox.height >= 44, 'phone import button keeps a 44px target');
     await utilities.click();
-    await roster.getByRole('button', { name: '명단 가져오기', exact: true }).click();
     const dialog = roster.getByRole('dialog', { name: '명단 가져오기' });
     await dialog.locator('input[type=file]').setInputFiles({ name: '모달.csv', mimeType: 'text/csv', buffer: Buffer.from('이름,연락처\n모달검토,1090002099\n') });
     await dialog.getByText('자동으로 맞춘 항목 1건').click();

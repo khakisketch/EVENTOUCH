@@ -1,5 +1,5 @@
 'use strict';
-const { openSettingsFeatures, messageStep, openSettingsBasics, settleLayout, openRecipientList, closeRecipientList, openMessagePanel, openMessageMore, confirmMessageSend } = require('./ui-journey-helpers.cjs');
+const { filterRecipients, openSettingsFeatures, messageStep, openSettingsBasics, settleLayout, openRecipientList, closeRecipientList, openMessagePanel, openMessageMore, confirmMessageSend, openMenuPage, confirmAction } = require('./ui-journey-helpers.cjs');
 
 
 // Event-close paired journey: one operator closes out a LIVE event end to
@@ -362,7 +362,8 @@ async function main() {
       await settleLayout(page2);
       await page2.evaluate(axeSource);
       const violations = await page2.evaluate(async () => {
-        const result = await window.axe.run(document, {
+        // The slide pictures are the report document in the owner's template colours (기획안 p87~104).
+        const result = await window.axe.run({ exclude: [['[data-slide-frame]']] }, {
           resultTypes: ['violations'],
           runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] },
         });
@@ -439,8 +440,8 @@ async function main() {
       const first = stageCard.getByRole('button', { name: `「${stageLabel}」로 바꾸기`, exact: true });
       await touch(first, `${stageLabel} 전환 열기`);
       await act('click', () => first.click());
-      await stageCard.getByRole('group', { name: '단계 전환 확인' }).waitFor({ timeout: 10000 });
-      const confirmButton = stageCard.getByRole('button', { name: `정말 전환합니다 · ${stageLabel} 단계로`, exact: true });
+      await page.getByRole('alertdialog', { name: /단계로 전환할까요\?$/ }).waitFor({ timeout: 10000 });
+      const confirmButton = page.getByRole('button', { name: `전환 · ${stageLabel} 단계로`, exact: true });
       await touch(confirmButton, `${stageLabel} 전환 확정`);
       await act('click', () => confirmButton.click());
       // The card is rebuilt for the new stage; the overview shows no separate success line.
@@ -454,6 +455,9 @@ async function main() {
       const link = page.locator(`a[href="${href}"]:visible`).first();
       // On a phone the event menu sits behind the menu button.
       if (!await link.count()) await act('click', () => page.locator('.console-global-trigger').click());
+      // 2026-12-23 (owner 시안): the side menu's sections fold.
+      const sectionPage = { '/reports': 'reports', '/messages': 'messages', '/settings': 'settings' }[rest];
+      if (sectionPage && !await link.isVisible()) await act('open', () => openMenuPage(page, sectionPage));
       await act('click', () => link.click());
       if (marker === '#campaign-title' && await page.locator('#message-compose-open').isVisible()) await act('click', () => page.locator('#message-compose-open').click());
       // Basics editing lives in a drawer: open it before waiting for the field.
@@ -521,6 +525,7 @@ async function main() {
         const approve = before ? page.getByRole('button', { name: '선택 승인', exact: true }) : page.locator('#roster-approve-selected');
         await touchOk(approve, '선택 승인');
         await act('click', () => approve.click());
+        if (!before) await act('click', () => confirmAction(page, /^\d+명 승인$/));
         await page.getByText(/명을 승인했습니다/, { exact: false }).first().waitFor({ timeout: 15000 });
         const state = await readBootstrap(helpers, harness.baseUrl, ownerCookie);
         const pending = (state.workspaces[eventId].participants || []).filter((person) => person.status === 'PENDING');
@@ -543,10 +548,10 @@ async function main() {
           await page.getByText('승인 대기 없음', { exact: true }).waitFor();
           await page.waitForFunction(() => document.activeElement?.hasAttribute('data-close-linear-next'));
           await shotBoth('linear-approved-next');
-          await followLinear(act, 'button:has-text("프로그램 추가")', /진행 중 프로그램 닫기/);
+          await followLinear(act, 'a:has-text("이벤트 만들기")', /진행 중 프로그램 닫기/);
         }
         // The program list only selects: on a phone the selected program's row (heading, 종료) opens once its list button is pressed.
-        const listButton = page.getByRole('button', { name: new RegExp(`^${MODULE_TITLE}`) });
+        const listButton = page.locator('[data-program-row]').filter({ hasText: MODULE_TITLE });
         await listButton.waitFor({ timeout: 10000 });
         const card = moduleCard();
         if (!await card.getByRole('heading', { name: MODULE_TITLE }).isVisible()) await act('click', () => listButton.click());
@@ -554,7 +559,7 @@ async function main() {
         // The row is a disclosure now: 종료 sits inside the expanded row.
         const rowDetails = card.locator(':scope > details').first();
         if (!await rowDetails.evaluate((el) => el.open)) await act('open', () => rowDetails.locator(':scope > summary').click());
-        const closeButton = card.getByRole('button', { name: '프로그램 종료', exact: true });
+        const closeButton = card.locator('[data-detail-status="CLOSED"]');
         await touchOk(closeButton, '프로그램 종료');
         await act('click', () => closeButton.click());
         const confirm = page.getByRole('button', { name: '종료하기', exact: true });
@@ -599,7 +604,7 @@ async function main() {
       let endedStage = null;
       await measure('stage-end', '종료 단계로 전환 (개요 진행 단계 → 「종료」로 바꾸기 → 확정)', async (act, task, { touchOk }) => {
         task.screens = [eventPath('')];
-        task.fields = ['진행 단계 카드', '「종료」로 바꾸기', '단계 전환 확인 / 정말 전환합니다'];
+        task.fields = ['진행 단계 카드', '「종료」로 바꾸기', '단계 전환 확인 팝업 / 전환'];
         if (before) await menuTo('', '#event-stage', act);
         else {
           await followLinear(act, '#event-stage', /ENDED/);
@@ -644,7 +649,7 @@ async function main() {
           await next.waitFor({ state: 'visible', timeout: 15000 });
           await act('click', () => next.click());
           // W69: the editor is inline (docked); on phones it hides behind the 미리보기/보고서 설정 switch until 보고서 설정 is chosen.
-          const settingsToggle = page.getByRole('button', { name: '보고서 설정', exact: true });
+          const settingsToggle = page.getByRole('group', { name: '보고서 작업 화면' }).getByRole('button', { name: '보고서 설정', exact: true });
           if (await settingsToggle.isVisible().catch(() => false) && await settingsToggle.getAttribute('aria-pressed') !== 'true') {
             await act('click', () => settingsToggle.click());
           }
@@ -652,14 +657,15 @@ async function main() {
         const editor = page.getByRole('region', { name: '보고서 설정', exact: true });
         await editor.locator('#report-title').waitFor({ state: 'visible', timeout: 10000 });
         await act('fill', () => editor.locator('#report-title').fill(REPORT_TITLE));
-        // 운영 요약이 비어 있으면 '공유 완료로 표시'가 잠기므로 요약을 함께 적는다.
-        await act('fill', () => editor.locator('#report-summary').fill('마감 시점 결과 요약'));
         const submit = editor.getByRole('button', { name: '보고서 만들기', exact: true });
         await touchOk(submit, '보고서 만들기 제출');
         await act('click', () => submit.click());
         await page.getByText(/보고서 초안을 만들었습니다/, { exact: false }).first().waitFor({ timeout: 15000 });
-        // The new report opens at once; on phones it renders in the preview pane, so return to 미리보기 after the settings edit.
-        const previewToggle = page.getByRole('button', { name: '미리보기', exact: true });
+        // The new report opens once the list has reloaded, and no second blank create form appears over it (2026-12-23 fix).
+        await page.locator('#report-detail').waitFor({ state: 'attached', timeout: 15000 });
+        assert.equal(await page.locator('#report-title').inputValue(), REPORT_TITLE, 'the settings belong to the report just made');
+        // On phones it renders in the preview pane, so return to 슬라이드 after the settings edit.
+        const previewToggle = page.getByRole('group', { name: '보고서 작업 화면' }).getByRole('button', { name: '슬라이드', exact: true });
         if (await previewToggle.isVisible().catch(() => false) && await previewToggle.getAttribute('aria-pressed') !== 'true') {
           await act('click', () => previewToggle.click());
         }
@@ -685,7 +691,7 @@ async function main() {
         }
         await page.locator('#report-detail').waitFor({ timeout: 15000 });
         // The share/lock actions live in the settings rail; on phones pick 보고서 설정 first (the detail stays selected).
-        const markSettings = page.getByRole('button', { name: '보고서 설정', exact: true });
+        const markSettings = page.getByRole('group', { name: '보고서 작업 화면' }).getByRole('button', { name: '보고서 설정', exact: true });
         if (await markSettings.isVisible().catch(() => false) && await markSettings.getAttribute('aria-pressed') !== 'true') {
           await act('click', () => markSettings.click());
         }
@@ -702,8 +708,8 @@ async function main() {
           // The published-report focus lands on the rail-side next step while its view is showing; assert it
           // before leaving for the preview pane (hiding its view drops focus back to the body).
           await page.waitForFunction(() => document.activeElement?.hasAttribute('data-close-report-next'));
-          // The freeze progress lives with the frozen detail; on phones return to 미리보기 to read it.
-          const backToPreview = page.getByRole('button', { name: '미리보기', exact: true });
+          // The freeze progress lives with the frozen detail; on phones return to 슬라이드 to read it.
+          const backToPreview = page.getByRole('group', { name: '보고서 작업 화면' }).getByRole('button', { name: '슬라이드', exact: true });
           if (await backToPreview.isVisible().catch(() => false) && await backToPreview.getAttribute('aria-pressed') !== 'true') {
             await act('click', () => backToPreview.click());
           }
@@ -731,7 +737,7 @@ async function main() {
         if (before) await menuTo('/messages', '#campaign-title', act);
         else {
           // The detail next step lives in the settings rail; on phones pick 보고서 설정 first.
-          const nextSettings = page.getByRole('button', { name: '보고서 설정', exact: true });
+          const nextSettings = page.getByRole('group', { name: '보고서 작업 화면' }).getByRole('button', { name: '보고서 설정', exact: true });
           if (await nextSettings.isVisible().catch(() => false) && await nextSettings.getAttribute('aria-pressed') !== 'true') {
             await act('click', () => nextSettings.click());
           }
@@ -744,18 +750,18 @@ async function main() {
         // Reopened 2026-11-24 (시안 A): the list lives in the 받는 사람 panel (one pill click) and is folded
         // (one more click); the optional record title sits under 더 보기. No step buttons remain to press.
         await act('click', () => openRecipientList(page));
-        await act('check', () => page.getByRole('checkbox', { name: /필터 결과 \d+명 모두 선택/ }).check());
-        await act('click', () => openMessageMore(page));
-        await act('fill', () => page.locator('#campaign-title').fill(MSG_TITLE));
+        await act('check', () => page.getByRole('checkbox', { name: /보이는 \d+명 모두 고르기/ }).check());
+        // 2026-12-23 (owner 시안): the record title and the practice checkbox live in the review popup, which opens for a filled body.
         await act('fill', () => page.locator('#campaign-body').fill(MSG_BODY));
-        const simulate = page.getByRole('checkbox', { name: /실제 전송 없이 모의 기록/ });
-        await act('check', () => simulate.check());
-        assert.ok(await simulate.isChecked(), 'simulate must stay checked: real send is forbidden');
         const submit = page.locator('#campaign-submit');
         await touchOk(submit, '발송 검토');
-        await act('click', () => submit.click());
-        await act('click', () => confirmMessageSend(page, '모의 기록 남기기')); // W15: tick the review confirmation, then the final button
-        await page.getByText(/모의 발송을 기록했습니다/, { exact: false }).first().waitFor({ timeout: 15000 });
+        await act('click', () => openMessageMore(page));
+        await act('fill', () => page.locator('#campaign-title').fill(MSG_TITLE));
+        const simulate = page.locator('#campaign-simulate');
+        await act('check', () => simulate.check());
+        assert.ok(await simulate.isChecked(), 'simulate must stay checked: real send is forbidden');
+        await act('click', () => confirmMessageSend(page, '연습 기록 남기기')); // W15: tick the review confirmation, then the final button
+        await page.getByText(/연습 기록을 남겼습니다/, { exact: false }).first().waitFor({ timeout: 15000 });
         const workspace = (await readBootstrap(helpers, harness.baseUrl, ownerCookie)).workspaces[eventId];
         const campaign = (workspace.messages || [])[0];
         assert.ok(campaign, 'campaign missing from workspace.messages');
@@ -769,22 +775,23 @@ async function main() {
       // ---- Phase 8: archive only after the result notice (writes lock) ----
       await measure('archive', '보관 단계로 전환 (진행 단계 → 보관 단계로 전환 → 확정)', async (act, task, { touchOk }) => {
         task.screens = [eventPath(before ? '' : '/messages')];
-        task.fields = before ? ['진행 단계 구역', '보관 단계로 전환', '단계 전환 확인 / 정말 전환합니다'] : ['다음: 보관', 'shared 단계 전환 확인 / 정말 전환합니다'];
+        task.fields = before ? ['진행 단계 구역', '보관 단계로 전환', '단계 전환 확인 팝업 / 전환'] : ['다음: 보관', 'shared 단계 전환 확인 팝업 / 전환'];
         if (before) {
           await menuTo('', '#event-stage', act);
           await stagePanelReady(act);
           await confirmTransition(act, task, touchOk, '보관');
         } else {
-          // The compose page carries no close hub: return to the list, where the mock result feeds the hub detail.
-          await menuTo('/messages', '#history-heading', act);
+          // 2026-12-23 (owner 시안): sending lands on the history list, which keeps the close hub and shows the practice result.
+          await page.getByRole('heading', { name: '보낸 내역', level: 1 }).waitFor({ timeout: 15000 });
+          assert.ok(new URL(page.url()).searchParams.get('closeReturn'), 'the close handoff survives sending');
           await page.getByText('모의 안내 기록 확인 · 실제로 전달되지 않았습니다.', { exact: true }).waitFor();
           const from = new URL(page.url()).pathname;
           const archive = page.locator('[data-close-inline-archive]');
           await touchOk(archive, '다음: 보관');
           await act('click', () => archive.click());
-          await page.getByRole('group', { name: '단계 전환 확인' }).waitFor();
+          await page.getByRole('alertdialog', { name: /단계로 전환할까요\?$/ }).waitFor();
           await shotBoth('linear-inline-archive-confirm');
-          const confirm = page.getByRole('button', { name: '정말 전환합니다 · 보관 단계로', exact: true });
+          const confirm = page.getByRole('button', { name: '전환 · 보관 단계로', exact: true });
           await touchOk(confirm, '보관 확인');
           task.a11y.axeBlocking = await axeBlocking(page);
           assert.equal(task.a11y.axeBlocking.length, 0, `inline archive axe blocking: ${JSON.stringify(task.a11y.axeBlocking)}`);
@@ -891,7 +898,7 @@ async function main() {
       await page.locator(HUB.nextAction).click();
       // W69: the create form is inline, not a dialog; the hub keeps the ENDED warning beside it.
       // On phones the editor hides behind the preview pane until 보고서 설정 is chosen.
-      const endedSettings = page.getByRole('button', { name: '보고서 설정', exact: true });
+      const endedSettings = page.getByRole('group', { name: '보고서 작업 화면' }).getByRole('button', { name: '보고서 설정', exact: true });
       if (await endedSettings.isVisible().catch(() => false) && await endedSettings.getAttribute('aria-pressed') !== 'true') {
         await endedSettings.click();
       }
@@ -934,9 +941,12 @@ async function main() {
       await page.locator('summary').filter({ hasText: '보고서-최근 집계 비교표 보기' }).click();
       const comparison = page.getByRole('table', { name: '보고서와 최근 참가 집계 비교' });
       await comparison.getByRole('row', { name: /누적 입장.*0명.*1명/ }).waitFor();
-      const printable = page.locator('article').filter({ hasText: '이전 동결 보고서' });
-      await printable.waitFor();
+      // 2026-12-23 (owner 시안): the printable document is the slide deck.
+      const printable = await page.context().newPage();
+      await printable.goto(`${baseUrl}/console/events/${staleId}/reports/${old.report.id}/slides`);
+      await printable.getByRole('main', { name: '슬라이드' }).waitFor();
       assert.equal(await printable.getByRole('table', { name: '보고서와 최근 참가 집계 비교' }).count(), 0);
+      await printable.close();
       assert.equal(old.report.snapshot.metrics.checked, 0);
       await shotBoth('states-close-report-attendance-comparison');
       stateChecks.push('late entry differs from the selected frozen report; comparison stays outside its printable document');
@@ -955,22 +965,19 @@ async function main() {
       await openRecipientList(page);
       // This ended-event exception intentionally contains only a pending
       // participant. Broaden the default approved-only view explicitly.
-      await page.locator('#recipient-status-filter').selectOption('ALL');
+      await filterRecipients(page, '전체');
       await page.locator('ul[aria-label="참가자 선택"] input[type="checkbox"]').first().check();
       await messageStep(page, 2);
-      await openMessageMore(page);
-      await page.locator('#campaign-title').fill('미저장 안내 초안');
+      await page.locator('#campaign-body').fill('미저장 안내 초안');
       let archiveDraftCancelled = false;
       page.once('dialog', async dialog => { archiveDraftCancelled = true; await dialog.dismiss(); });
       await page.locator('[data-close-inline-archive]').click();
       assert.equal(archiveDraftCancelled, true, 'inline archive respects the existing unsaved-message guard');
-      assert.equal(await page.getByRole('group', { name: '단계 전환 확인' }).count(), 0);
-      await page.locator('#campaign-title').fill('');
-      await messageStep(page, 1);
-      await openRecipientList(page);
-      await page.locator('#recipient-clear-all').click();
-      // Reopened 2026-11-26: the list is a dialog now; leaving it open covers the archive confirmation below.
-      await closeRecipientList(page);
+      assert.equal(await page.getByRole('alertdialog', { name: /단계로 전환할까요\?$/ }).count(), 0);
+      // 2026-12-23 (owner 시안): the recipient popup cannot confirm an empty selection, so discard the whole draft by reloading.
+      page.once('dialog', dialog => dialog.accept());
+      await page.reload({ waitUntil: 'networkidle' });
+      await page.locator('[data-close-inline-archive]').waitFor();
       const archiveAttempts = [];
       let loseArchiveReply = true;
       const archiveRoute = async route => {
@@ -995,20 +1002,20 @@ async function main() {
       await page.route(`**/api/events/${staleId}/commands`, archiveRoute);
       await page.locator('[data-close-inline-archive]').focus();
       await page.keyboard.down('Enter');
-      await page.getByRole('group', { name: '단계 전환 확인' }).waitFor();
-      await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === '정말 전환합니다 · 보관 단계로');
+      await page.getByRole('alertdialog', { name: /단계로 전환할까요\?$/ }).waitFor();
+      await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === '전환 · 보관 단계로');
       await page.keyboard.down('Enter');
       await page.keyboard.up('Enter');
       assert.equal(archiveAttempts.length, 0, 'held Enter repeat must not auto-confirm archive');
-      await page.getByRole('button', { name: '정말 전환합니다 · 보관 단계로', exact: true }).click();
-      await page.getByText('보관 응답을 확인하지 못했습니다. 이미 보관됐을 수 있습니다. 같은 요청으로 다시 확인하세요.', { exact: true }).waitFor();
+      await page.getByRole('button', { name: '전환 · 보관 단계로', exact: true }).click();
+      await page.getByRole('alertdialog').getByText('보관 응답을 확인하지 못했습니다. 이미 보관됐을 수 있습니다. 같은 요청으로 다시 확인하세요.', { exact: true }).waitFor();
       const lostStage = (await readBootstrap(helpers, harness.baseUrl, ownerCookie)).events.find(e => e.id === staleId).stage;
       assert.equal(lostStage, 'ARCHIVED', 'archive committed even though its UI response was lost');
       await shotBoth('linear-inline-archive-committed-response-loss');
       const deniedArchive = page.waitForResponse(response => response.status() === 403 && response.url().includes('/commands'));
       await page.getByRole('button', { name: '같은 요청 다시 시도 · 보관 단계로', exact: true }).click();
       await deniedArchive;
-      await page.getByText('보관 응답을 확인하지 못했습니다. 이미 보관됐을 수 있습니다. 같은 요청으로 다시 확인하세요.', { exact: true }).waitFor();
+      await page.getByRole('alertdialog').getByText('보관 응답을 확인하지 못했습니다. 이미 보관됐을 수 있습니다. 같은 요청으로 다시 확인하세요.', { exact: true }).waitFor();
       await page.getByRole('button', { name: '같은 요청 다시 시도 · 보관 단계로', exact: true }).click();
       await page.getByText('보관 완료 · 읽기 전용입니다.', { exact: true }).waitFor();
       assert.equal(archiveAttempts.length, 3);
@@ -1033,8 +1040,11 @@ async function main() {
       };
       await page.route(`**/api/events/${refreshArchiveId}/commands`, refreshLossRoute);
       await page.locator('[data-close-inline-archive]').click();
-      await page.getByRole('button', { name: '정말 전환합니다 · 보관 단계로', exact: true }).click();
-      await page.getByText('보관 응답을 확인하지 못했습니다. 이미 보관됐을 수 있습니다. 같은 요청으로 다시 확인하세요.', { exact: true }).waitFor();
+      await page.getByRole('button', { name: '전환 · 보관 단계로', exact: true }).click();
+      await page.getByRole('alertdialog').getByText('보관 응답을 확인하지 못했습니다. 이미 보관됐을 수 있습니다. 같은 요청으로 다시 확인하세요.', { exact: true }).waitFor();
+      // The popup covers the screen: leave it (the guard warns that the archive may already have applied), then re-read.
+      page.once('dialog', dialog => dialog.accept());
+      await page.getByRole('alertdialog').getByRole('button', { name: '취소', exact: true }).click();
       await page.getByRole('button', { name: '상태 새로고침', exact: true }).click();
       await page.getByRole('status').filter({ hasText: /^서버 재조회에서 보관된 행사임을 확인했습니다\. 보관된 행사는 읽기 전용입니다\./ }).waitFor();
       await page.getByText('보관 완료 · 읽기 전용입니다.', { exact: true }).waitFor();
@@ -1065,11 +1075,14 @@ async function main() {
       };
       await page.route(`**/api/events/${receiptArchiveId}/commands`, receiptLossRoute);
       await page.locator('[data-close-inline-archive]').click();
-      await page.getByRole('button', { name: '정말 전환합니다 · 보관 단계로', exact: true }).click();
-      await page.getByText('보관 응답을 확인하지 못했습니다. 이미 보관됐을 수 있습니다. 같은 요청으로 다시 확인하세요.', { exact: true }).waitFor();
+      await page.getByRole('button', { name: '전환 · 보관 단계로', exact: true }).click();
+      await page.getByRole('alertdialog').getByText('보관 응답을 확인하지 못했습니다. 이미 보관됐을 수 있습니다. 같은 요청으로 다시 확인하세요.', { exact: true }).waitFor();
       const receiptPanel = page.getByRole('region', { name: '처리 결과 확인' });
       const receiptRow = receiptPanel.locator('div').filter({ hasText: '보관 영수증 확인 복구' }).first();
       await receiptRow.getByRole('button', { name: '서버 처리 확인' }).waitFor();
+      // The popup covers the recovery panel: close it first (the guard warns that the archive may already have applied).
+      page.once('dialog', dialog => dialog.accept());
+      await page.getByRole('alertdialog').getByRole('button', { name: '취소', exact: true }).click();
       await receiptRow.getByRole('button', { name: '서버 처리 확인' }).click();
       await page.getByRole('status').filter({ hasText: /^서버 재조회에서 보관된 행사임을 확인했습니다\. 보관된 행사는 읽기 전용입니다\./ }).waitFor();
       await page.getByText('보관 완료 · 읽기 전용입니다.', { exact: true }).waitFor();
@@ -1102,11 +1115,10 @@ async function main() {
       await page.getByText('운영 기능 설정을 저장했습니다.', { exact: false }).first().waitFor();
       await page.locator('[data-close-linear-next]').click();
       // The program list only selects: on a phone the selected program's row opens from its list button, then it is a disclosure.
-      { const listed = page.getByRole('button', { name: /^닫아야 할 투표/ }); await listed.waitFor(); if (!await page.getByRole('heading', { name: '닫아야 할 투표' }).isVisible()) await listed.click(); }
-      { const row = page.locator('li > details').first(); if (!await row.evaluate((el) => el.open)) await row.locator(':scope > summary').click(); }
-      await page.getByRole('button', { name: '프로그램 종료', exact: true }).waitFor();
+      { const listed = page.locator('[data-program-row]').filter({ hasText: '닫아야 할 투표' }); await listed.waitFor(); if (!await page.getByRole('heading', { name: '닫아야 할 투표' }).isVisible()) await listed.click(); }
+      await page.locator('[data-detail-status="CLOSED"]:visible').waitFor();
       stateChecks.push('OPEN+feature OFF routes to settings; keyboard entry; unsaved linear-next cancellation; real event.features then direct programs handoff');
-      await page.getByRole('button', { name: '프로그램 종료', exact: true }).click();
+      await page.locator('[data-detail-status="CLOSED"]:visible').click();
       await page.getByRole('button', { name: '종료하기', exact: true }).click();
       await page.getByText(/프로그램을 종료했습니다/).first().waitFor();
       await page.getByText('진행 중 프로그램 없음', { exact: true }).waitFor();

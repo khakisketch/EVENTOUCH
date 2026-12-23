@@ -35,10 +35,12 @@ async function main() {
     await page.goto(`${f.baseUrl}/console/events/${f.eventId}/participants`);
     await page.locator('#roster-search').fill(person.name);
     await page.getByRole('button', { name: `${person.name} 참가자 상세`, exact: true }).click();
-    const dialog = page.getByRole('dialog');
+    const sheet = page.getByRole('dialog', { name: person.name });
+    // 2026-12-23 (owner 시안): 명찰 인쇄 opens a popup over the participant sheet.
+    const dialog = page.getByRole('dialog', { name: `${person.name}님 명찰 인쇄` });
     // The inspector was open before this update; opening its disclosure must read afresh.
     await command('event.update', { name: '합성 최신 행사명', date: '2027-01-16', start: '09:00', end: '17:00', capacity: 200 });
-    const disclosure = dialog.locator('summary').filter({ hasText: '명찰 인쇄' });
+    const disclosure = sheet.getByRole('button', { name: '명찰 인쇄', exact: true });
     await disclosure.focus();
     await page.keyboard.press('Enter');
     const preview = page.getByRole('region', { name: '명찰 미리보기' });
@@ -47,7 +49,8 @@ async function main() {
     await dialog.getByText(/상세 창을 연 뒤 이름, 소속 또는 행사명이 변경됐습니다/).waitFor();
     const print = preview.getByRole('button', { name: '인쇄하기', exact: true });
     const retry = preview.getByRole('button', { name: '최신 정보 다시 확인', exact: true });
-    await page.keyboard.press('Tab');
+    // The popup starts on its own close button, so tab forward to the paper choice without leaving the popup.
+    for (let presses = 0; presses < 4 && await page.evaluate(() => document.activeElement?.tagName) !== 'SELECT'; presses += 1) await page.keyboard.press('Tab');
     assert.equal(await page.evaluate(() => document.activeElement?.tagName), 'SELECT');
     for (const width of [320, 390, 1280]) {
       await page.setViewportSize({ width, height: 900 });
@@ -136,8 +139,7 @@ async function main() {
     assert.equal(await dialog.count(), 0);
     if (release) release();
     mode = 'pass';
-    await page.getByRole('button', { name: `${person.name} 참가자 상세`, exact: true }).click();
-    await page.getByRole('dialog').locator('summary').filter({ hasText: '명찰 인쇄' }).click();
+    await disclosure.click();
     await preview.getByText('합성 변경 이름', { exact: true }).waitFor();
     assert.equal(await page.evaluate(() => window.__printCount), 1);
     await f.harness.database.query('DELETE FROM memberships WHERE account_id=$1 AND event_id=$2', [f.manager.id, f.eventId]);

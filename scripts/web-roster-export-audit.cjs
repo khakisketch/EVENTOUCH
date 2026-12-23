@@ -43,7 +43,6 @@ async function main() {
     await sort.click(); // descending
     const tableNames = await page.locator('table tbody tr').allTextContents();
     assert.match(tableNames[0], /엑셀 검증 B/);
-    await page.locator('summary[aria-label="새로고침·내보내기·가져오기"]').click();
     await page.screenshot({ path: path.join(out, 'roster-export-menu-1280.png'), fullPage: true });
     stage = 'XLSX';
     const xlsxDownload = page.waitForEvent('download');
@@ -85,7 +84,7 @@ async function main() {
       await page.screenshot({ path: path.join(out, `roster-export-menu-${width}.png`), fullPage: true });
       const geometry = await page.evaluate(() => ({
         overflow: document.documentElement.scrollWidth > innerWidth + 1,
-        buttons: [...document.querySelectorAll('details[open] button')].map(button => {
+        buttons: [...document.querySelectorAll('button')].filter(button => /(엑셀|CSV) 내보내기/.test(button.getAttribute('aria-label') || button.textContent)).map(button => {
           const rect = button.getBoundingClientRect();
           return { x: rect.x, right: rect.right, width: rect.width, height: rect.height };
         }),

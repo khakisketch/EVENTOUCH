@@ -124,7 +124,7 @@ async function main() {
     await attendee.goto(`${fixture.baseUrl}/event/${fixture.slug}`, { waitUntil: 'networkidle' });
     assert.equal(await attendee.getByRole('img', { name: finalAlt }).count(), 0, 'draft map is not published');
     assert.equal((await attendee.request.get(`${fixture.baseUrl}/api/public/events/${fixture.slug}/files/${rows.rows[0].id}`)).status(), 404);
-    await page.getByRole('button', { name: '변경 사항 검토', exact: true }).click();
+    await page.getByRole('button', { name: '게시 검토', exact: true }).click();
     await page.getByRole('dialog', { name: '장소 안내 게시 검토', exact: true }).getByRole('button', { name: '게시하기', exact: true }).click();
     await settlePublished(page);
     await attendee.reload({ waitUntil: 'domcontentloaded' });
@@ -152,7 +152,7 @@ async function main() {
     await attendee.reload({ waitUntil: 'domcontentloaded' });
     assert.equal(await attendee.locator('img').evaluateAll((images, alt) => images.filter(item => item.alt === alt).length, finalAlt), 1, 'draft removal keeps the live map');
     assert.equal((await attendee.request.get(`${fixture.baseUrl}/api/public/events/${fixture.slug}/files/${rows.rows[0].id}`)).status(), 200);
-    await page.getByRole('button', { name: '변경 사항 검토', exact: true }).click();
+    await page.getByRole('button', { name: '게시 검토', exact: true }).click();
     await page.getByRole('dialog', { name: '장소 안내 게시 검토', exact: true }).getByRole('button', { name: '게시하기', exact: true }).click();
     await settlePublished(page);
     await attendee.reload({ waitUntil: 'domcontentloaded' });

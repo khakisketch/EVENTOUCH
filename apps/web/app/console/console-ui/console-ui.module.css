@@ -1311,6 +1311,12 @@
   :global(:is([data-console-page="content"], [data-console-page="attendeePage"], [data-console-page="form"])) .pageHeader[data-actions="below"] .pageActions.pageActions { height: auto; min-height: 0; margin: 0; }
 }
 
+/* 2026-12-23: 페이지 꾸미기 shows all its buttons, so on a narrower window they take their own line and the title stays. */
+@media (min-width: 769px) and (max-width: 1279px) {
+  :global([data-console-page="attendeePage"]) .pageHeader:has(.pageActions) { grid-template-columns: minmax(0, 1fr); grid-template-areas: "back" "meta" "title" "desc" "actions" "switch" "badges"; grid-template-rows: auto auto var(--control-min-size) auto auto auto auto; }
+  :global([data-console-page="attendeePage"]) .pageHeader .pageActions { justify-content: flex-start; margin-top: var(--s3); }
+}
+
 /* W66: the event operations task controls share the navigation row. */
 @media (min-width: 769px) {
   :global(:is([data-console-page="programs"], [data-console-page="operations"], [data-console-page="rewards"], [data-entry-head])) .pageHeader:has(.pageActions):has(.pageSwitch:not(:empty)) { grid-template-areas: "back back" "meta meta" "title title" "desc desc" "switch actions" "badges badges"; grid-template-rows: auto auto var(--control-min-size) auto auto auto; border-bottom: 1px solid var(--line); }

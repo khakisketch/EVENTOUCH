@@ -100,7 +100,7 @@ async function main() {
       assert.deepEqual(r.rows.map((row) => row.attention), [false, true, false, true], 'the never-fold keys are marked');
       assert.ok(r.rows.every((row) => row.note), 'each row has one judgment line');
       assert.equal(r.more, 0, 'four rows with two ordinary tasks never fold');
-      assert.equal(r.primaries, 1, 'the entry card keeps the one primary');
+      assert.equal(r.primaries, 0, 'the overview has no orange action'); // 홈에는 주황 버튼이 없다(owner 시안 2026-12-21: 행사 홈의 이동은 모두 조용한 링크).
       assert.ok(r.rows.every((row, i) => i === 0 || (row.y > r.rows[i - 1].y && row.x === r.rows[0].x)), 'one column of rows');
       if (width === 1440) {
         assert.ok(Math.abs(r.columns.taskTop - r.columns.scheduleTop) <= 1, `지금 할 일 and 일정 share a top: ${JSON.stringify(r.columns)}`);
@@ -125,7 +125,7 @@ async function main() {
     // 3) nothing to do: the thin green line, no warning
     for (const width of [1440, 390]) {
       const r = await show('clear', clear, { width });
-      assert.deepEqual(r.empty, ['지금 확인할 항목 없음']); assert.equal(r.notice, null); assert.equal(r.listCount, 0);
+      assert.deepEqual(r.empty, ['지금 처리할 일이 없습니다.']); assert.equal(r.notice, null); assert.equal(r.listCount, 0);
       assert.equal(r.slotDisplay, 'block', 'the empty status slot stays in the accessibility tree');
     }
     // 4) partial data with known tasks: the warning sits beside them

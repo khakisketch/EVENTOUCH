@@ -7,7 +7,7 @@ const { startAuditFixture } = require('./audit-fixture.cjs');
 const { extendFixtureSeed } = require('./web-console-audit.cjs');
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
-const { messageStep, chooseScheduleDate, openRecipientList, openMessageMore, confirmMessageSend } = require('./ui-journey-helpers.cjs');
+const { setSimulate, setMessageTitle, selectedRecipients, messageStep, chooseScheduleDate, openRecipientList, openMessageMore, confirmMessageSend } = require('./ui-journey-helpers.cjs');
 let stage = 'setup';
 (async () => {
   const out = path.join(process.env.EVENTOUCH_CAPTURE_ROOT, 'taskflow-redesign');
@@ -102,29 +102,28 @@ let stage = 'setup';
     // Reopened 2026-11-24 (owner: 시안 A): one sentence with three pills opening folded panels. Panels
     // neither hide nor gate each other, and 발송 검토 keeps every validation.
     await page.goto(base+'/messages'); await page.locator('#message-compose-open').click();
-    await page.waitForFunction(()=>document.activeElement?.id==='campaign-recipients-title');
-    assert.match(await page.locator('#recipient-summary').innerText(),/선택 0명/);
+    await page.waitForFunction(()=>document.activeElement?.id==='campaign-method-title');
+    assert.equal(await selectedRecipients(page), 0);
     // V3.3: step 2 (and its 발송 검토) opens only once someone is chosen; the empty state keeps 다음 disabled with its reason.
     assert.equal(await page.locator('#campaign-submit').isDisabled(),true,'empty recipients keep the review action disabled');
-    assert.equal(await page.locator('#campaign-submit').getAttribute('title'),'수신자를 먼저 고르세요.','the disabled review action says why on hover');
-    assert.match(await page.locator('#campaign-submit-warning').innerText(),/수신자를 먼저 고르세요/);
+    assert.equal(await page.locator('#campaign-submit').getAttribute('title'),'받는 사람을 먼저 고르세요.','the disabled review action says why on hover');
+    assert.match(await page.locator('#campaign-submit-warning').innerText(),/받는 사람을 먼저 고르세요/);
     await openRecipientList(page);
     await page.getByRole('checkbox',{name:/감사 참가자 1 감사 업체 1/}).check();
     await messageStep(page,2);
-    assert.equal(await page.locator('#campaign-title').evaluate(el=>el.tabIndex),0,'checklist navigation preserves normal Tab order');
-    await openMessageMore(page);
-    await page.locator('#campaign-title').fill('합성 단계 안내');
+    assert.equal(await page.locator('#campaign-body').evaluate(el=>el.tabIndex),0,'checklist navigation preserves normal Tab order');
     await page.locator('#campaign-body').fill('{{이름}}님 안내입니다.');
-    assert.match(await page.locator('#campaign-submit-warning').innerText(),/선택 1명/,'the recipient count stays on screen in the footer summary while writing');
+    await setMessageTitle(page, '합성 단계 안내');
+    assert.match(await page.locator('#campaign-submit-warning').innerText(),/1명/,'the recipient count stays on screen in the footer summary while writing');
     await shot('message-step2-1280.png'); await a11y();
     await messageStep(page,1);
-    assert.match(await page.locator('#recipient-summary').innerText(),/선택 1명/);
+    assert.equal(await selectedRecipients(page), 1);
     await messageStep(page,2);
     assert.equal(await page.locator('#campaign-body').inputValue(),'{{이름}}님 안내입니다.');
     await messageStep(page,3);
-    await page.getByRole('heading',{name:'발송 전 검토',exact:true}).waitFor();
+    await page.getByRole('heading',{name:'보내기 전 요약',exact:true}).waitFor();
     assert.equal(await page.locator('#campaign-body').inputValue(),'{{이름}}님 안내입니다.','moving to the review zone keeps the draft');
-    await page.getByLabel('실제 전송 없이 모의 기록',{exact:false}).check();
+    await setSimulate(page, true);
     await (await chooseScheduleDate(page)).fill('2027-01-10T10:00');
     await shot('message-step3-1280.png'); await a11y();
     await messageStep(page,2);
@@ -152,7 +151,7 @@ let stage = 'setup';
       return route.continue();
     });
     await page.locator('#campaign-submit').click();
-    await confirmMessageSend(page,'모의 예약 확정');
+    await confirmMessageSend(page,'연습 예약하기');
     const recovery=page.getByRole('region',{name:'발송 요청 확인 필요'});
     await recovery.waitFor();
     assert.equal(await page.locator('#campaign-final').isDisabled(),true); // V3.3: the frozen original is the review step

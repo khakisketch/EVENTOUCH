@@ -103,8 +103,15 @@ async function main() {
     async function openRosterTag(identity) {
       await page.locator('#roster-search').fill(identity.name);
       await page.getByRole('button', { name: `${identity.name} 참가자 상세`, exact: true }).click();
-      await page.getByRole('dialog').getByText('명찰 인쇄', { exact: true }).click();
+      await page.getByRole('dialog').getByRole('button', { name: '명찰 인쇄', exact: true }).click();
       await preview().waitFor();
+    }
+    // 2026-12-23 (owner 시안): the name tag is a popup over the participant sheet, so leaving takes two Escapes.
+    async function closeRosterTag() {
+      await page.keyboard.press('Escape');
+      await preview().waitFor({ state: 'detached' });
+      await page.keyboard.press('Escape');
+      await page.getByRole('dialog').waitFor({ state: 'detached' });
     }
     const MM = 96 / 25.4;
     // Measures the real printed DOM: glyph boxes against the artwork box, plus the rules and the badge attributes.
@@ -140,7 +147,7 @@ async function main() {
       await preview().locator('[data-badge], p').first().evaluate(node => node.scrollIntoView({ block: 'center' }));
       await preview().screenshot({ path: path.join(out, `product-${item.key}-preview.png`) });
       item.fits = !warned;
-      if (warned) { await page.keyboard.press('Escape'); await page.getByRole('dialog').waitFor({ state: 'detached' }); return; }
+      if (warned) { await closeRosterTag(); return; }
       await capturePrint(`product-${item.key}-label90`, 'label90', 90, 60, item.person, async (output) => {
         const measured = await measureOutput(output);
         item.measured = measured;
@@ -162,8 +169,7 @@ async function main() {
           check(`${item.key} fallback name keeps the current 9cqi / 6cqi size`, Math.abs(name.fontSize / MM - (item.person.name.length > 14 ? 5.4 : 8.1)) < 0.2);
         }
       });
-      await page.keyboard.press('Escape');
-      await page.getByRole('dialog').waitFor({ state: 'detached' });
+      await closeRosterTag();
     }
     await openRosterTag(person);
     await inspectA11y('roster preview desktop');
@@ -181,15 +187,13 @@ async function main() {
     await capturePrint('a4', 'a4', 210, 297, person, unchanged(210, person.name, 'a4'));
     await capturePrint('label90', 'label90', 90, 60, person);
     await capturePrint('label100', 'label100', 100, 70, person, unchanged(100, person.name, 'label100'));
-    await page.keyboard.press('Escape');
-    await page.getByRole('dialog').waitFor({ state: 'detached' });
+    await closeRosterTag();
     await openRosterTag(long);
     await paper().selectOption('label90');
     await preview().getByText(/문구가 라벨에 모두 들어가지 않습니다/).waitFor();
     check('long valid text blocks a clipped small label', await print().isDisabled());
     await capturePrint('long-a4', 'a4', 210, 297, long);
-    await page.keyboard.press('Escape');
-    await page.getByRole('dialog').waitFor({ state: 'detached' });
+    await closeRosterTag();
     for (const item of badgeCases) await badgeCase(item);
     // The same roster people on label100 and A4 never receive the badge layout.
     await openRosterTag(badgeCases[0].person);

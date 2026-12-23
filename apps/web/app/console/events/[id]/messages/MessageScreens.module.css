@@ -256,8 +256,8 @@
   .rowCount { grid-column: 2; justify-self: end; }
   .rowActions { grid-column: 1 / -1; grid-row: 3; justify-content: stretch; }
   .rowActions > * { flex: 1 1 0; }
-  .autoRow { flex-wrap: wrap; padding-inline: var(--s4); }
+  .autoRow { flex-wrap: wrap; min-width: 0; padding-inline: var(--s4); }
   .autoRow > .rowText { flex: 1 1 100%; }
-  .autoState { width: 100%; }
+  .autoState { flex: 1 1 100%; flex-wrap: wrap; min-width: 0; }
   .autoState > :last-child { margin-left: auto; }
 }

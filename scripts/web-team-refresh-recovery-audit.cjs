@@ -99,9 +99,7 @@ async function main() {
     assert.equal(await page.locator('code').first().innerText(), linkText);
     assert.equal((await f.harness.database.query('SELECT count(*)::int AS n FROM invitations WHERE email=$1', ['refresh-first@example.invalid'])).rows[0].n, 1);
 
-    // A role request may commit while its response is lost. The docked drawer
-    // keeps the original idempotent retry, and a successful refresh that shows
-    // the requested role as current must not disable it.
+    // A role request may commit while its response is lost. The drawer keeps the original idempotent retry.
     const attempts = [];
     await page.route(/\/api\/auth\/organizations\/[^/]+\/members\/[^/]+$/, async (route) => {
       if (route.request().method() !== 'POST') return route.continue();
@@ -119,12 +117,11 @@ async function main() {
     await panel.getByRole('button', { name: '변경 확인' }).click();
     await panel.getByRole('button', { name: '역할을 바꾼다' }).click();
     await panel.getByText(/같은 요청으로 다시 시도하세요/).waitFor();
-    // The invitation block closes and a second invite refreshes the directory
-    // while the role retry stays pending beside the list.
-    await page.getByRole('button', { name: '닫기', exact: true }).first().click();
-    await page.getByRole('button', { name: '닫는다' }).click();
-    await invite('합성 두번째 초대', 'refresh-second@example.invalid');
-    await page.getByText('refresh-second@example.invalid').first().waitFor();
+    // 2026-12-23 (owner 시안): the drawer and its retry popup are modal, so nothing behind them can refresh the directory now
+    // (the old second invite is unreachable). Leaving the popup keeps the retry, and the drawer cannot be dismissed with it.
+    await panel.getByRole('alertdialog').getByRole('button', { name: '취소', exact: true }).click();
+    await drawer.getByRole('button', { name: '닫기', exact: true }).last().click();
+    await panel.getByText(/진행 중이거나 결과를 확인하지 못한 역할 변경/).waitFor();
     const retry = panel.getByRole('button', { name: '같은 요청으로 다시 시도' }).first();
     assert.equal(await retry.isEnabled(), true, 'refresh must not disable original role retry');
     await retry.click();

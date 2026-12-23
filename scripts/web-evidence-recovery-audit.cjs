@@ -1,4 +1,5 @@
 'use strict';
+// axe reads the screen, not the slide pictures: a slide is the report document in the owner's template colours (기획안 p87~104).
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -72,7 +73,7 @@ async function main() {
     await page.screenshot({ path: path.join(out, 'uncertain-390.png'), fullPage: true });
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
     await page.evaluate(axeSource);
-    assert.deepEqual(await page.evaluate(async () => (await window.axe.run()).violations.filter((v) => ['serious', 'critical'].includes(v.impact)).map((v) => v.id)), []);
+    assert.deepEqual(await page.evaluate(async () => (await window.axe.run({ exclude: [['[data-slide-frame]']] })).violations.filter((v) => ['serious', 'critical'].includes(v.impact)).map((v) => v.id)), []);
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.getByRole('button', { name: '기록 등록 재시도' }).click();
     await page.getByText('공간구성에 사진을 등록했습니다.', { exact: true }).waitFor();

@@ -1354,7 +1354,9 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
       } else if (error instanceof CommandFailure) {
         templateSaveRef.current = null;
         pendingTemplateRef.current = null;
-        handleCommandError(error, "template");
+        // Only the editor has fields to mark; a refused 삭제 or 검수 요청 says its reason on the list.
+        if (attempt.command === "template.save") handleCommandError(error, "template");
+        else setTemplateError(error.message);
       } else {
         markUnconfirmed();
       }
@@ -3515,7 +3517,7 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
                       </span>
                       <span className={look.rowStatus} data-history-status>
                         <StatusPill tone={resultMatchUnconfirmed || (needsCheck && !failed) ? "wait" : waiting ? "info" : statusTone(campaign.status)}>
-                          {campaign.submissionUnconfirmed ? "접수 확인 필요" : resultMatchUnconfirmed ? "결과 확인 필요" : campaign.status === "SENT" && campaign.providerKind !== "solapi" ? "전달 근거 미확인" : manualDue ? "보내기를 기다림" : waiting && campaign.simulate ? "연습 예약" : waiting && needsCheck ? "예약 · 확인 필요" : view.label}
+                          {campaign.submissionUnconfirmed ? "접수 확인 필요" : resultMatchUnconfirmed ? "결과 확인 필요" : campaign.status === "SENT" && campaign.providerKind !== "solapi" ? "전달 근거 미확인" : manualDue ? (blockedById.has(campaign.id) ? "확인 필요" : "보내기를 기다림") : waiting && campaign.simulate ? "연습 예약" : waiting && needsCheck ? "예약 · 확인 필요" : view.label}
                         </StatusPill>
                         {actions.ambiguous ? <StatusPill tone="wait">이전 작업 확인 필요</StatusPill> : !campaign.submissionUnconfirmed && !resultMatchUnconfirmed && view.sub ? <small>{view.sub}</small> : null}
                       </span>

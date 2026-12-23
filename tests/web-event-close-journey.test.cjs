@@ -133,8 +133,9 @@ test('out-of-order recovery opens the collapsed composer before drafting the gua
     source.indexOf('archiveDraftCancelled'),
   );
   assert.ok(recovery.includes('#message-compose-open'), 'collapsed composer is opened first');
+  assert.ok(recovery.includes("#campaign-body').fill"), 'the guard probe drafts the message body (the record title moved to the send review)');
   assert.ok(
-    recovery.indexOf('#message-compose-open') < recovery.indexOf('#campaign-title'),
+    recovery.indexOf('#message-compose-open') < recovery.indexOf("#campaign-body').fill"),
     'composer opens before the draft fill, mirroring the measured result-notify handoff',
   );
 });

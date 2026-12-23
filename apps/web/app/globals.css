@@ -1611,12 +1611,14 @@ svg.console-brand-mark {
   flex: none;
   margin-left: auto;
   padding-inline: 0;
-  color: var(--brand);
+  color: var(--brand-text);
   font-size: var(--small);
   font-weight: 800;
   line-height: 22px;
   text-align: right;
 }
+/* The dark rail needs the brighter brand colour; the phone menu is light. */
+.console-sidebar .nav-badge { color: var(--brand); }
 
 .sidebar-bottom {
   flex: none;

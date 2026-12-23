@@ -1,5 +1,6 @@
 'use strict';
 const assert = require('node:assert/strict');
+const { confirmAction } = require('./ui-journey-helpers.cjs');
 const crypto = require('node:crypto');
 const path = require('node:path');
 const axe = require('axe-core').source;
@@ -63,6 +64,7 @@ async function main() {
       await route.abort('failed');
     });
     await approve.click();
+    await confirmAction(page, '2명 확정');
     await page.getByText(/이전 대기 명단 확정 요청 2명/).waitFor();
     const afterCommit = await read();
     assert.deepEqual(people.slice(0, 2).map(p => afterCommit.participants.find(item => item.id === p.id).status), ['APPROVED', 'APPROVED']);
@@ -85,7 +87,7 @@ async function main() {
     assert.equal((await request('participant.status', { id: people[2].id, status: 'PENDING', expectedStatus: 'WAITLIST' })).status, 200);
     const [stale] = await Promise.all([
       page.waitForResponse(response => response.request().method() === 'POST' && response.request().postDataJSON()?.payload?.expectedStatus === 'WAITLIST'),
-      page.getByRole('button', { name: '대기 명단 확정 1', exact: true }).click(),
+      page.getByRole('button', { name: '대기 명단 확정 1', exact: true }).click().then(() => confirmAction(page, '1명 확정')),
     ]);
     assert.equal(stale.status(), 409);
     assert.equal((await stale.json()).code, 'PARTICIPANT_STATUS_CHANGED');
@@ -99,6 +101,7 @@ async function main() {
     await page.goto(`${f.baseUrl}/console/events/${f.eventId}/participants?status=WAITLIST`);
     await checkbox(people[2]).check(); await checkbox(people[3]).check();
     await page.getByRole('button', { name: '대기 명단 확정 2', exact: true }).click();
+    await confirmAction(page, '2명 확정');
     await page.getByText('확정 정원을 초과합니다', { exact: false }).first().waitFor();
     const afterCapacityError = await read();
     assert.deepEqual(people.slice(2, 4).map(p => afterCapacityError.participants.find(item => item.id === p.id).status), ['WAITLIST', 'WAITLIST'], 'insufficient seats roll back the whole selection');
@@ -107,6 +110,7 @@ async function main() {
     await f.harness.database.query('UPDATE events SET payload=$2::jsonb WHERE id=$1', [f.eventId, JSON.stringify(event)]);
     const retryCapacity = page.getByRole('button', { name: '대기 명단 확정 2', exact: true });
     await retryCapacity.focus(); await page.keyboard.press('Enter');
+    await confirmAction(page, '2명 확정');
     await page.getByText(/대기 명단 2명을 참가 확정했습니다/).waitFor();
     const afterCapacityRepair = await read();
     assert.deepEqual(people.slice(2, 4).map(p => afterCapacityRepair.participants.find(item => item.id === p.id).status), ['APPROVED', 'APPROVED']);
@@ -117,7 +121,7 @@ async function main() {
     const row = page.getByRole('row').filter({ has: checkbox(people[5]) });
     const [single] = await Promise.all([
       page.waitForResponse(response => response.request().method() === 'POST' && response.request().postDataJSON()?.payload?.id === people[5].id),
-      row.getByRole('button', { name: '확정', exact: true }).click(),
+      row.getByRole('button', { name: '확정', exact: true }).click().then(() => confirmAction(page, '참가 확정')),
     ]);
     assert.equal(single.status(), 200);
     assert.equal(single.request().postDataJSON().payload.expectedStatus, 'WAITLIST');
@@ -134,6 +138,7 @@ async function main() {
       return route.continue();
     });
     await page.getByRole('button', { name: '대기 명단 확정 1', exact: true }).click();
+    await confirmAction(page, '1명 확정');
     await page.getByText(/이전 대기 명단 확정 요청 1명/).waitFor();
     assert.equal((await read()).participants.find(item => item.id === people[5].id).status, 'WAITLIST');
     await checkbox(people[0]).check();

@@ -47,8 +47,10 @@ async function main() {
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
       if (width === 320) {
         await page.locator('.console-global-trigger').click();
-        await page.getByRole('img', { name: '발송 기록에 확인할 항목이 있습니다', exact: true }).first().waitFor();
-        const mobileLabel = page.locator('a[href*="/messages"]:visible').filter({ hasText: '문자(알림톡) 발송' }).first().locator('span').filter({ hasText: /^문자\(알림톡\) 발송$/ });
+        // 2026-12-23 (owner 시안): 문자·알림톡 is one folding section with one badge; a reservation waiting to be sent comes first.
+        const section = page.locator('[data-section-toggle="messages"]:visible').first();
+        await section.getByRole('img', { name: '보내기를 기다리는 예약이 있습니다', exact: true }).waitFor();
+        const mobileLabel = section.locator('span').filter({ hasText: /^문자·알림톡$/ }).first();
         assert.equal(await mobileLabel.evaluate(element => { const range = document.createRange(); range.selectNodeContents(element); return range.getClientRects().length; }), 1);
         await page.keyboard.press('Escape');
       }
@@ -66,7 +68,7 @@ async function main() {
     await task.getByText('4건', { exact: true }).waitFor({ timeout: 4000 });
     assert.equal(await task.getByRole('link', { name: /^발송 확인 필요/u }).getAttribute('href'), `/console/events/${f.eventId}/messages?attention=1`, 'changed automatic read retains recipient review');
     changed.messages.find(item => item.id === 'failed-attention').status = 'FAILED'; await write(changed);
-    await page.getByRole('button', { name: '새로고침', exact: true }).click();
+    await page.getByRole('button', { name: /새로고침$/ }).click();
     await task.getByText('5건', { exact: true }).waitFor();
     // V3.3 (2026-12-02): the row's chevron rests in the muted token (it turns brand text on hover); the name stays ink.
     const actionColor = await task.getByRole('link', { name: /^발송 확인 필요/u }).locator('[class*="rowChevron"]').evaluate(element => {
@@ -76,9 +78,9 @@ async function main() {
     });
     assert.equal(actionColor.actual, actionColor.expected, 'the task chevron rests in the muted token');
     assert.equal(await task.getByRole('link', { name: /^발송 확인 필요/u }).evaluate(element => element.getBoundingClientRect().height >= 44), true, 'the whole row is a 44px target');
-    await page.getByRole('img', { name: '발송 기록에 확인할 항목이 있습니다', exact: true }).waitFor();
-    const messageLink = page.locator('a[href*="/messages"]:visible').filter({ hasText: '문자(알림톡) 발송' }).first();
-    const labelLines = await messageLink.locator('span').filter({ hasText: /^문자\(알림톡\) 발송$/ }).evaluate(element => {
+    const section = page.locator('[data-section-toggle="messages"]:visible').first();
+    await section.getByRole('img', { name: '보내기를 기다리는 예약이 있습니다', exact: true }).waitFor();
+    const labelLines = await section.locator('span').filter({ hasText: /^문자·알림톡$/ }).first().evaluate(element => {
       const range = document.createRange(); range.selectNodeContents(element); return range.getClientRects().length;
     });
     assert.equal(labelLines, 1, 'message navigation label stays on one line');
@@ -112,7 +114,8 @@ async function main() {
     await readerPage.locator('[data-task="message-attention"]').getByText('5건', { exact: true }).waitFor();
     await readerPage.locator('[data-task="message-attention"]').getByRole('link', { name: /^발송 확인 필요/u }).click();
     await readerPage.getByText('합성 발송 실패', { exact: true }).waitFor();
-    assert.equal(await readerPage.getByRole('button', { name: '메시지 작성', exact: true }).isDisabled(), true, 'read-only manager can review but not send');
+    // A reader gets no way to write at all (the header action is not drawn).
+    assert.equal(await readerPage.getByRole('link', { name: '메시지 보내기', exact: true }).or(readerPage.getByRole('button', { name: /^(메시지 보내기|보내기|지금 보내기)$/ })).and(readerPage.locator(':not([disabled])')).count(), 0, 'read-only manager can review but not send');
     await reader.close();
 
     let projectionMode = 'old';
@@ -158,7 +161,7 @@ async function main() {
     await page.locator('[data-task="message-attention"]').getByText('1건', { exact: true }).waitFor();
     // Reopened 2026-11-27: the readiness board owns go-live; the queue no longer repeats it. A failed send blocks nothing.
     assert.equal(await page.locator('[data-task="golive"]').count(), 0);
-    await page.locator('[aria-labelledby="event-metrics-heading"]').getByRole('link', { name: '진행 중으로 전환', exact: true }).waitFor();
+    await page.getByRole('region', { name: '준비 현황과 주요 지표', exact: true }).getByRole('link', { name: '진행 중으로 전환', exact: true }).waitFor();
     await f.harness.database.query("UPDATE events SET payload=jsonb_set(payload, '{stage}', '\"LIVE\"'::jsonb), revision=revision+1 WHERE id=$1", [f.eventId]);
 
     const timed = await read();
@@ -169,7 +172,7 @@ async function main() {
     assert.equal(await page.locator('[data-task="message-attention"]').count(), 0, 'future reservation is initially not overdue');
     await page.waitForResponse(response => response.url().includes('/bootstrap?ifVersion=') && response.ok(), { timeout: 25000 });
     await page.locator('[data-task="message-attention"]').getByText('1건', { exact: true }).waitFor({ timeout: 4000 });
-    await page.getByRole('img', { name: '실행을 기다리는 예약 발송이 있습니다', exact: true }).first().waitFor({ timeout: 4000 });
+    await page.getByRole('img', { name: '보내기를 기다리는 예약이 있습니다', exact: true }).first().waitFor({ timeout: 4000 });
     assert.deepEqual(errors, []);
     await context.close();
     console.log('Overview and attention-filtered message history show the same five actionable campaigns');

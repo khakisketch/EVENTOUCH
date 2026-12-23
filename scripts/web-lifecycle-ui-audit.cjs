@@ -1,5 +1,5 @@
 'use strict';
-const { openCreateSettings, openSettingsBasics, openStageFold, openSheetManage, startStageTransition, finishStageTransition, selectSavedReport } = require('./ui-journey-helpers.cjs');
+const { confirmAction, openCreateSettings, openSettingsBasics, openStageFold, openSheetManage, startStageTransition, finishStageTransition, selectSavedReport } = require('./ui-journey-helpers.cjs');
 
 // Full lifecycle through the rendered UI: ONE event created in the browser,
 // then public setup/publish, participant signup, operator approval, staff
@@ -414,6 +414,7 @@ async function main() {
     await axePage(roster, 'roster 1280');
     await roster.locator('#roster-search').fill(participantName);
     await roster.getByRole('button', { name: '승인', exact: true }).first().click();
+    await confirmAction(roster, '참가 승인');
     await roster.getByText(/승인했습니다|바꿨습니다/).first().waitFor({ timeout: 15000 });
     check('operator approval persists APPROVED for A',
       (await snapshot()).participants.find((p) => p.phone === participantPhone)?.status === 'APPROVED');
@@ -622,6 +623,7 @@ async function main() {
     await roster.goto(`${baseUrl}/console/events/${encodeURIComponent(eventId)}/participants`);
     await roster.locator('#roster-search').fill(participantBName);
     await roster.getByRole('button', { name: '승인', exact: true }).first().click();
+    await confirmAction(roster, '참가 승인');
     await roster.getByText(/승인했습니다|바꿨습니다/).first().waitFor({ timeout: 15000 });
     await regB.getByRole('button', { name: '상태 다시 확인', exact: true }).click();
     await regB.getByRole('img', { name: /님의 행사 입장 및 퇴장용 QR/ }).waitFor({ timeout: 15000 });
@@ -671,6 +673,7 @@ async function main() {
     await roster.getByRole('button', { name: `${participantBName} 참가자 상세`, exact: true }).click();
     await openSheetManage(roster);
     await roster.getByLabel(`${participantBName} 상태 변경`).selectOption('APPROVED');
+    await confirmAction(roster, /^참가 (승인|확정)$/);
     await roster.getByText(/바꿨습니다/).first().waitFor({ timeout: 15000 });
     const reapprovedB = (await snapshot()).participants.find((p) => p.phone === participantBPhone) || {};
     check('operator re-approval persists APPROVED for B (recovery)', reapprovedB.status === 'APPROVED');
@@ -711,15 +714,19 @@ async function main() {
     await rep.locator('#report-title').waitFor({ timeout: 15000 });
     await rep.screenshot({ path: path.join(OUT, '28-report-create-1280.png') });
     await rep.locator('#report-title').fill('완주 여정 결과 보고서');
-    await rep.locator('#report-summary').fill('신청부터 승인·입장·취소까지 이어진 여정을 확인한 보고서입니다.');
     await rep.getByRole('button', { name: '보고서 만들기', exact: true }).last().click();
     await rep.getByText(/보고서 초안을 만들었습니다/).first().waitFor({ timeout: 15000 });
     // Reports are tabs now: the new report's tab opens its document (there is no 내용 보기 button).
     await selectSavedReport(rep, /완주 여정 결과 보고서/); // the tabs sit in the folded 「보고서 이력」
     await rep.locator('#report-detail').waitFor({ timeout: 15000 });
     await rep.screenshot({ path: path.join(OUT, '29-report-detail-1280.png'), fullPage: true });
-    check('report snapshot counts the real check-in',
-      (await rep.getByText(/누적 입장 1명/).count()) > 0 && (await rep.getByText(/현재 입장 1명/).count()) > 0);
+    // 2026-12-23 (owner 시안): the saved report is a slide deck; its data slide prints the frozen check-in count.
+    const made = (await snapshot()).reports.find(report => report.title === '완주 여정 결과 보고서');
+    const deck = await rep.context().newPage();
+    await deck.goto(`${baseUrl}/console/events/${encodeURIComponent(eventId)}/reports/${made.id}/slides`);
+    check('report snapshot counts the real check-in', made.snapshot.metrics.checked === 1 && made.snapshot.metrics.inside === 1
+      && /1명\s*QR 체크인 참가자/.test(await deck.getByRole('main', { name: '슬라이드' }).innerText()));
+    await deck.close();
 
     // ---- 20. LIVE→ENDED with the intake still open (server permits it) ----
     const peopleBefore = (await snapshot()).participants.length;

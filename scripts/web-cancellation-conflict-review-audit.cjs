@@ -1,4 +1,5 @@
 'use strict';
+const { confirmAction } = require('./ui-journey-helpers.cjs');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { source: axeSource } = require('axe-core');
@@ -37,7 +38,7 @@ const { openSheetMoreMenu, openSheetManage } = require('./ui-journey-helpers.cjs
     await detail.getByText(/신청 상태와 취소 기록이 일치하지 않습니다/).waitFor();
     await page.screenshot({ path: path.join(out, 'detail-1280.png'), fullPage: true });
     await openSheetMoreMenu(detail);
-    await detail.getByRole('menuitem', { name: '신청 취소 기록 확인', exact: true }).click();
+    await detail.getByRole('button', { name: '신청 취소 기록 확인', exact: true }).click();
     const review = page.getByRole('dialog', { name: '신청 취소 기록 확인' });
     await review.getByRole('heading', { name: '확인할 참가자' }).waitFor();
     assert.equal(await review.getByRole('button', { name: '확인 내용 저장' }).isDisabled(), true);
@@ -113,6 +114,7 @@ const { openSheetMoreMenu, openSheetManage } = require('./ui-journey-helpers.cjs
         await page.getByText('선택한 승인·확정 대상 중 1명은 처리 후에도 새 티켓을 별도로 발급해야 합니다.').waitFor();
         await page.screenshot({ path: path.join(out, 'approval-review-1280.png'), fullPage: true });
         await page.locator('#roster-approve-selected').click();
+        await confirmAction(page, '1명 승인');
         await page.getByText(/기존 티켓은 무효 상태입니다/).first().waitFor();
         after = await read(); assert.equal(after.participants[0].status, 'APPROVED'); assert.equal(after.participants[0].revoked, true);
         assert.equal(after.participants[0].ticket, oldTicket);

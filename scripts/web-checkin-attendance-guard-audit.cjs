@@ -93,13 +93,13 @@ async function main() {
     // V3.3 U4 (2026-12-02): header 「참가자 상세」, one primary chosen by participant-sheet-action (출입 상태 확인 + its reason),
     // no entry button, and the exception actions grouped under the 「추가 관리」 disclosure (the same review is not listed a second time).
     assert.equal(await personDialog.getByRole('heading', { level: 2 }).innerText().then((text) => text.includes('참가자 상세')), true);
-    await personDialog.locator('summary', { hasText: '추가 관리' }).waitFor();
+    await personDialog.getByRole('heading', { name: '추가 관리', exact: true }).waitFor();
     await openSheetManage(personDialog);
     assert.equal(await personDialog.getByRole('button', { name: '출입 상태 확인', exact: true }).count(), 1, 'the review is the primary, not also a row');
     await personDialog.getByText(/출입 기록과 현재 상태가 달라 확인이 필요합니다\.|출입 기록을 확인할 수 없어 상태 확인이 필요합니다\./).first().waitFor();
     assert.equal(await personDialog.getByRole('button', { name: /입장 처리/ }).count(), 0, 'no entry button while the record is under review');
     await openSheetMoreMenu(personDialog);
-    await personDialog.getByRole('menuitem', { name: '확인 후 퇴장 기록', exact: true }).click();
+    await personDialog.getByRole('button', { name: '확인 후 퇴장 기록', exact: true }).click();
     const review = manager.getByRole('dialog', { name: '확인 후 퇴장 기록' });
     await review.getByRole('heading', { name: '확인할 참가자' }).waitFor();
     await manager.screenshot({ path: path.join(out, 'manager-reviewed-exit-1280.png'), fullPage: true });

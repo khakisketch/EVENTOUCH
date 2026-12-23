@@ -66,14 +66,10 @@ async function main() {
     const search = page.locator('#roster-search'); await search.fill('합성 원본 참가자');
     const chosen = page.getByRole('checkbox', { name: '합성 원본 참가자 선택', exact: true });
     await chosen.check();
-    const summary = page.locator('summary[aria-label="새로고침·내보내기·가져오기"]');
-    const menu = summary.locator('..');
-    await summary.click();
     const csv = page.getByRole('button', { name: /CSV 내보내기/ });
     const xlsx = page.getByRole('button', { name: /엑셀 내보내기/ });
     const refresh = page.getByRole('button', { name: '새로고침', exact: true });
     const checkExport = async () => {
-      if (!await menu.evaluate(node => node.open)) await summary.click();
       assert.equal(await csv.isDisabled(), false); assert.equal(await xlsx.isDisabled(), false);
       const pending = page.waitForEvent('download'); await csv.click(); const download = await pending;
       const text = fs.readFileSync(await download.path(), 'utf8');
@@ -85,12 +81,9 @@ async function main() {
       mode = nextMode; await refresh.click();
       const alert = page.locator('#roster-export-unavailable');
       await alert.getByText(phrase, { exact: false }).waitFor();
-      await page.waitForFunction(() => !document.querySelector('summary[aria-label="새로고침·내보내기·가져오기"]')?.parentElement?.open);
-      await summary.click();
       assert.equal(await csv.isDisabled(), true, nextMode); assert.equal(await xlsx.isDisabled(), true, nextMode);
       assert.equal(await csv.getAttribute('aria-describedby'), 'roster-export-unavailable');
       assert.equal(await search.inputValue(), '합성 원본 참가자'); assert.equal(await chosen.isChecked(), true);
-      await summary.click();
       return alert;
     };
     const first = await verifyBlocked('missing-fields', '게시된 신청 항목을 확인할 수 없어');
@@ -119,7 +112,7 @@ async function main() {
     let corrupt = await read(); corrupt.publishedFields = { invalid: true }; await write(corrupt);
     mode = 'ok'; await refresh.click();
     let warning = page.locator('#roster-export-unavailable'); await warning.getByText('게시된 신청 항목을 확인할 수 없어', { exact: false }).waitFor();
-    await summary.click(); assert.equal(await csv.isDisabled(), true); await summary.click(); assert.deepEqual((await read()).publishedFields, { invalid: true });
+    assert.equal(await csv.isDisabled(), true); assert.deepEqual((await read()).publishedFields, { invalid: true });
     corrupt.publishedFields = original.publishedFields; corrupt.participants[0].answers = null; await write(corrupt);
     await warning.getByRole('button', { name: '다시 확인', exact: true }).click();
     await warning.getByText('일부 참가자의 신청 정보를 확인할 수 없어', { exact: false }).waitFor();
@@ -130,11 +123,8 @@ async function main() {
     for (const fault of ['missing-id', 'duplicate-id', 'one-row', 'failure']) {
       mode = fault; await refresh.click();
       await page.getByText(/최신 목록을 불러오지 못했습니다|참가자 명단을 확인할 수 없어/).first().waitFor();
-      await page.waitForFunction(() => !document.querySelector('summary[aria-label="새로고침·내보내기·가져오기"]')?.parentElement?.open);
-      await summary.click();
       assert.equal(await csv.isDisabled(), true, `${fault} cannot export the previous snapshot`);
       assert.equal(await search.inputValue(), '합성 원본 참가자'); assert.equal(await chosen.isChecked(), true);
-      await summary.click();
       mode = 'ok'; await refresh.click();
       await page.getByText(/최신 목록을 불러오지 못했습니다|참가자 명단을 확인할 수 없어/).first().waitFor({ state: 'hidden' });
       await checkExport();
@@ -149,7 +139,7 @@ async function main() {
     await page.waitForFunction(() => window.__rosterHoldReleased === true);
     await page.waitForTimeout(300);
     assert.equal(await raceWarning.isVisible(), true, 'an older successful read must not overwrite the newer incomplete read');
-    await summary.click(); assert.equal(await csv.isDisabled(), true); await summary.click();
+    assert.equal(await csv.isDisabled(), true);
     mode = 'ok'; await raceWarning.getByRole('button', { name: '다시 확인', exact: true }).click();
     await raceWarning.waitFor({ state: 'hidden' }); await checkExport();
     // On initial load an unidentified person must not disappear as a valid row.

@@ -5,7 +5,7 @@ const { source: axeSource } = require('axe-core');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
-const { messageStep, openRecipientList, openMessageMore, menuTitle } = require('./ui-journey-helpers.cjs');
+const { setSimulate, setMessageTitle, messageStep, openRecipientList, menuTitle } = require('./ui-journey-helpers.cjs');
 (async () => {
   if (!process.env.EVENTOUCH_CAPTURE_ROOT) throw new Error('Set a private EVENTOUCH_CAPTURE_ROOT');
   const before = process.argv.includes('--before');
@@ -44,7 +44,7 @@ const { messageStep, openRecipientList, openMessageMore, menuTitle } = require('
     });
     await page.goto(`${f.baseUrl}/console/events/${f.eventId}/messages?to=${encodeURIComponent(conflict.id)},${encodeURIComponent(valid.id)}`, { waitUntil: 'networkidle' });
     await openRecipientList(page); // Reopened 2026-11-24 (시안 A): the list is folded inside the 받는 사람 panel
-    if (await page.locator('#recipient-selected-only').isChecked()) await page.locator('#recipient-selected-only').uncheck();
+    if (await page.locator('#recipient-selected-only').getAttribute('aria-pressed') === 'true') await page.locator('#recipient-selected-only').click();
     const list = page.getByRole('list', { name: '참가자 선택', exact: true });
     await list.waitFor();
     if (before) {
@@ -79,17 +79,14 @@ const { messageStep, openRecipientList, openMessageMore, menuTitle } = require('
     await reviewPage.getByText(conflict.name, { exact: true }).first().waitFor();
     await reviewPage.getByText('취소 상태 확인 필요', { exact: true }).first().waitFor();
     await messageStep(page, 2);
-    await openMessageMore(page);
-    await page.locator('#campaign-title').fill('합성 안내');
     await page.locator('#campaign-body').fill('작성한 내용은 보존됩니다.');
+    await setMessageTitle(page, '합성 안내');
     await messageStep(page, 3);
-    await page.getByRole('checkbox', { name: /^실제 전송 없이 모의 기록/ }).check();
+    await setSimulate(page, true);
     await page.locator('#campaign-submit').click();
-    // W14+: 「발송 전 확인」 opens the confirm dialog; its final button is now 「모의 기록 남기기」.
-    const confirm = page.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]').getByRole('button', { name: '모의 기록 남기기', exact: true });
+    // The confirm popup's final button is 「연습 기록 남기기」 (2026-12-23: no confirm checkbox any more).
+    const confirm = page.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]').getByRole('button', { name: '연습 기록 남기기', exact: true });
     await confirm.waitFor();
-    // V3.3: the final button waits for the confirm checkbox of step 3.
-    await page.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]').getByRole('checkbox').check();
     const changed = (await f.harness.database.query('SELECT payload FROM event_workspaces WHERE event_id=$1', [f.eventId])).rows[0].payload;
     changed.participants.find(person => person.id === valid.id).cancelled = true;
     await f.harness.database.query('UPDATE event_workspaces SET payload=$2::jsonb WHERE event_id=$1', [f.eventId, JSON.stringify(changed)]);
@@ -99,10 +96,11 @@ const { messageStep, openRecipientList, openMessageMore, menuTitle } = require('
     // (예전에는 창이 열린 채 「돌아가기」를 눌러야 했다. 같은 일을 한 걸음 덜 거치는 쪽으로 단언한다).
     await page.getByRole('dialog').waitFor({ state: 'hidden' });
     await page.waitForFunction(() => document.activeElement?.id === 'recipient-review-refresh');
-    await page.getByRole('button', { name: '최신 수신자 불러오기', exact: true }).click();
-    await page.getByText(/신청 상태와 취소 기록이 일치하지 않는 2명/).waitFor();
-    // The one chosen person is now cancelled, so the reload left nobody selected and step 2 is closed: choose someone to read the kept draft.
+    await page.getByRole('button', { name: '최신 명단 불러오기', exact: true }).click();
+    await page.getByText(/최신 수신자를 불러왔습니다/).waitFor();
+    // The one chosen person is now cancelled, so the reload left nobody selected: choose someone to read the kept draft.
     await openRecipientList(page);
+    await page.getByText(/신청 상태와 취소 기록이 일치하지 않는 2명/).waitFor();
     await page.locator('ul[aria-label="참가자 선택"] input[type="checkbox"]').first().check();
     await messageStep(page, 2);
     assert.equal(await page.locator('#campaign-body').inputValue(), '작성한 내용은 보존됩니다.');

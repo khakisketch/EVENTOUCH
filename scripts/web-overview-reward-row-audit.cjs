@@ -56,9 +56,9 @@ async function main() {
     const link = row.getByRole('link', { name: /^경품 확인 필요/u });
     assert.match((await link.innerText()).replace(/\s+/g, ' '), /^경품 확인 필요 .*3건$/u);
     assert.equal(await link.getAttribute('href'), `/console/events/${f.eventId}/rewards`);
-    // LIVE overview already spends its one orange action on 현장 운영 열기: the queue adds none.
+    // 홈에는 주황 버튼이 없다(owner 시안 2026-12-21: 행사 홈의 이동은 모두 조용한 링크).
     assert.equal(await link.getAttribute('data-action-variant'), 'ghost', 'the reward row is a quiet link, not the orange action');
-    assert.equal(await page.locator('[data-action-variant="primary"]:visible').count(), 1, 'exactly one orange action on the live overview');
+    assert.equal(await page.locator('[data-action-variant="primary"]:visible').count(), 0, 'the overview has no orange action');
     // Reopened 2026-11-24: the one clean READY prize is counted as 경품 지급 대기 with the rewards screen's number, as a ghost link in the same list.
     const waitingRow = page.locator('[data-task="reward-waiting"]');
     await waitingRow.getByText('1건', { exact: true }).waitFor();
@@ -72,7 +72,7 @@ async function main() {
     await link.click();
     await page.waitForURL(/\/rewards$/);
     // V3.3 V13a: the bundle's h1 is the rail parent 「현장 관리」; the screen itself is named by its list region below.
-    await page.getByRole('heading', { level: 1, name: menuTitle('rewards'), exact: true }).waitFor();
+    await page.getByRole('heading', { level: 1, name: '경품 지급', exact: true }).waitFor();
     await page.getByRole('region', { name: '경품 지급 목록' }).waitFor();
     // Reopened 2026-11-20: the tiles became count tabs; the accessible name is still label + count.
     await page.getByRole('button', { name: /^확인 필요\s*3$/ }).waitFor();
