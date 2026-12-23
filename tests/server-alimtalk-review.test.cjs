@@ -167,3 +167,47 @@ test('the background check records an approval, and a stale answer is dropped', 
   assert.equal(await runTemplateReview(api.database, slow, { eventId, templateId: other.id, submit: false }), null);
   assert.equal((await stored(other.id)).solapiTemplateId, null);
 });
+
+test('link buttons are registered for review, held with the wording, and filled per person when sent', async () => {
+  const buttons = [{ name: '입장 QR코드', target: 'TICKET' }, { name: '행사 안내', target: 'GUIDE' }, { name: '홈페이지', target: 'URL', url: 'https://example.com/a?b=1' }];
+  for (const bad of [[{ name: '', target: 'TICKET' }], [{ name: '{{이름}}', target: 'TICKET' }], [{ name: '열다섯글자가넘는아주긴버튼이름', target: 'HOME' }], [{ name: '안내', target: 'ELSE' }],
+    [{ name: '안내', target: 'URL', url: 'http://example.com' }], [{ name: '안내', target: 'URL', url: 'javascript:alert(1)' }], Array(6).fill(buttons[0]), 'x']) {
+    assert.equal((await run('template.save', { name: '버튼', channel: 'ALIMTALK', body: '안내', buttons: bad })).json.field, 'buttons', JSON.stringify(bad));
+  }
+  const template = await draft({ buttons });
+  assert.deepEqual(template.buttons, buttons);
+  const { buttons: _omitted, ...withoutButtons } = template;
+  const kept = (await run('template.save', { ...withoutButtons, expectedVersion: template.version })).json.template;
+  assert.deepEqual(kept.buttons, buttons, 'an older screen that does not know buttons keeps them');
+  const sent = (await request(kept)).json.template;
+  assert.deepEqual(supplier[0].buttons, [
+    { buttonType: 'WL', buttonName: '입장 QR코드', linkMo: 'https://#{모바일티켓주소}', linkPc: 'https://#{모바일티켓주소}' },
+    { buttonType: 'WL', buttonName: '행사 안내', linkMo: 'https://#{행사안내주소}', linkPc: 'https://#{행사안내주소}' },
+    { buttonType: 'WL', buttonName: '홈페이지', linkMo: 'https://example.com/a?b=1', linkPc: 'https://example.com/a?b=1' },
+  ]);
+  assert.equal((await run('template.save', { ...sent, expectedVersion: sent.version, buttons: [] })).status, 409, 'buttons are part of what Kakao reads');
+  assert.equal((await run('template.save', { ...sent, expectedVersion: sent.version, name: '이름만 바꿈' })).status, 200, 'the same buttons read back from storage are not a change');
+
+  const { buildMessageDispatch, dueScheduleGuards } = require('../server/commands/content-results');
+  const { publicOrigin } = require('../server/public-origin');
+  const previous = process.env.EVENTOUCH_PUBLIC_URL;
+  const message = { id: 'm', channel: 'ALIMTALK', body: '{{이름}}님 {{행사일}} 안내', title: '안내', solapiTemplateId: 'KA01TP1', smsFallback: false, buttons,
+    recipientIds: ['p'], recipientSnapshot: [{ id: 'p', name: '가', phone: '01000000000' }], deliveries: [{ participantId: 'p' }] };
+  const event = { id: 'e', slug: 'spring', name: '행사', date: '2026-06-13' }, workspace = { participants: [{ id: 'p', name: '가', phone: '01000000000', status: 'APPROVED', ticket: 'tk+1' }] };
+  try {
+    for (const origin of ['', 'http://example.com']) {
+      process.env.EVENTOUCH_PUBLIC_URL = origin;
+      assert.throws(() => buildMessageDispatch(event, workspace, message), /https/);
+      assert.equal(dueScheduleGuards({ ...message, buttons: [buttons[1]] }, workspace, { event }).reason, 'NO_PUBLIC_ORIGIN');
+    }
+    process.env.EVENTOUCH_PUBLIC_URL = 'https://example.com:8443';
+    assert.equal(publicOrigin(), 'https://example.com:8443');
+    assert.equal(dueScheduleGuards(message, { participants: [{ ...workspace.participants[0], ticket: '' }] }, { event }).reason, 'TICKET_UNAVAILABLE', 'a ticket button needs a usable ticket');
+    const dispatch = buildMessageDispatch(event, workspace, message), person = dispatch.recipients[0];
+    const built = createSolapiProvider(providerConfig(env)).buildMessage({ channel: 'ALIMTALK', to: person.phone, text: dispatch.text, variables: person.variables, templateId: dispatch.templateId, smsFallback: false, buttons: dispatch.buttons });
+    assert.deepEqual(built.message.kakaoOptions.variables, { '#{이름}': '가', '#{행사일}': '2026년 6월 13일(토)',
+      '#{모바일티켓주소}': 'example.com:8443/event/spring/ticket?ticket=tk%2B1', '#{행사안내주소}': 'example.com:8443/event/spring' });
+    const text = buildMessageDispatch(event, workspace, { ...message, channel: 'SMS', buttons: undefined });
+    assert.equal(text.recipients[0].variables.행사일, '2026-06-13', 'a text message keeps the short date');
+  } finally { if (previous === undefined) delete process.env.EVENTOUCH_PUBLIC_URL; else process.env.EVENTOUCH_PUBLIC_URL = previous; }
+});

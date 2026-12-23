@@ -101,6 +101,28 @@
 .bubble { margin: 0; padding: var(--s3); border-radius: var(--r-card) var(--r-card) var(--r-card) var(--s1); background: var(--chip-neutral); color: var(--ink); font-size: var(--text-sm); line-height: 1.6; white-space: pre-wrap; word-break: keep-all; overflow-wrap: anywhere; }
 .phone[data-channel="ALIMTALK"] .thread { margin: 0 calc(var(--s4) * -1) calc(var(--s4) * -1); padding-inline: var(--s4); background: var(--message-kakao-phone); }
 .phone[data-channel="ALIMTALK"] .bubble { background: var(--paper); }
+/* 알림톡 말풍선: 카카오톡의 노란 머리글, 본문, 링크 버튼. */
+.alimCard { overflow: hidden; border-radius: var(--r-card); background: var(--paper); }
+.alimHead { padding: var(--s2) var(--s3); background: var(--message-kakao-header); color: var(--ink); font-size: var(--text-sm); font-weight: var(--fw-strong); }
+.alimCard .bubble { border-radius: 0; background: var(--paper); }
+.alimButtons { display: grid; gap: var(--s2); padding: 0 var(--s3) var(--s3); }
+.alimButtons > span { display: grid; place-items: center; min-height: 40px; padding: 0 var(--s2); border-radius: var(--r-ctl); background: var(--chip-neutral); color: var(--ink); font-size: var(--text-sm); font-weight: var(--fw-strong); text-align: center; overflow-wrap: anywhere; }
+/* 템플릿 팝업의 알림톡 칸: 기본 문구, 버튼, 오른쪽 미리보기. */
+.templateLayout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: var(--s5); align-items: start; }
+.templatePreview { position: sticky; top: 88px; max-height: calc(100dvh - 260px); padding: var(--s4); border-radius: var(--r-card); background: var(--message-kakao-phone); overflow: auto; }
+.alimFields { display: grid; gap: var(--s2); min-width: 0; }
+.alimFieldsLabel { font-size: var(--text-sm); font-weight: var(--fw-strong); }
+.starters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s2); }
+.starter { display: grid; gap: 2px; min-height: 60px; padding: var(--s2) var(--s3); border: 1px solid var(--line-strong); border-radius: var(--r-ctl); background: var(--paper); color: var(--ink); font: inherit; font-size: var(--text-sm); text-align: left; word-break: keep-all; cursor: pointer; }
+.starter span { color: var(--muted); }
+.starter[aria-pressed="true"] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+.starter:disabled { cursor: not-allowed; color: var(--muted); }
+.starter:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.alimFieldRow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: var(--s2); align-items: center; }
+.alimFieldRow input, .alimFieldRow select { width: 100%; min-height: 44px; margin: 0; }
+.alimFieldUrl { grid-column: 1 / -1; }
+.alimFieldAdd { justify-self: start; }
+.alimFieldsError { margin: 0; color: var(--danger); font-size: var(--text-sm); font-weight: var(--fw-strong); }
 .bubbleEmpty { color: var(--muted); }
 .bubbleVar { background: transparent; color: inherit; }
 .attachment { min-width: 0; }
@@ -241,6 +263,8 @@
   .stepNoteBlock:not(:has(> :not(.reviewSummary))) { display: contents; }
   .stepFooter .stepActions > * { width: 100%; }
   .phone { height: min(460px, 60dvh); }
+  .templateLayout, .starters { grid-template-columns: minmax(0, 1fr); }
+  .templatePreview { position: static; max-height: none; }
   .recipientFilters:has(select) { grid-template-columns: minmax(0, 1fr); }
   .recipientRow.recipientRow { flex-wrap: wrap; gap: 0 var(--s3); }
   .recipientName { flex-basis: calc(100% - 40px); }

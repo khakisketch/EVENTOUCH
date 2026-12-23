@@ -86,6 +86,7 @@ export default function TemplateLibraryList({
             <p className={look.cardKind}>{familyLabel(template.channel)}{template.description ? ` · ${template.description}` : ""}</p>
             {!template.archived && review && !usable && template.review?.reason ? <p className={look.cardReason}>{template.review.reason}</p> : null}
             <p className={look.cardBody}>{readableBody(template.body)}</p>
+            {template.buttons.length ? <p className={look.cardKind}>버튼: {template.buttons.map(button => button.name).join(" · ")}</p> : null}
             <div className={look.cardActions}>
               {template.archived ? <ProductButton type="button" variant="secondary" disabled={locked} onClick={() => onArchiveToggle(template)}>되살리기</ProductButton> : <>
                 {usable ? <ProductButton type="button" variant="secondary" disabled={locked} onClick={() => onUseTemplate(template)}>이걸로 보내기</ProductButton>

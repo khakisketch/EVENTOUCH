@@ -30,14 +30,15 @@ test('workbench and overview backgrounds cannot accidentally inherit stage black
 test('message preview is escaped and clearly identifies synthetic substitutions', () => {
   const source = readMessageWorkspaceSource();
   // V3.3: the preview is one function rendering the same aside for steps 2 and 3, one recipient at a time.
-  const start = source.indexOf('<aside className={look.preview}');
+  // 2026-12-23: the bubble is built just above the aside (an alimtalk wraps it in the Kakao card), so the region starts there.
+  const start = source.indexOf('function renderPreview(');
   const end = source.indexOf('</aside>', start);
   assert.ok(start >= 0 && end > start, 'the actual preview region must exist');
   const preview = source.slice(start, end + '</aside>'.length);
   assert.match(preview, /aria-labelledby="message-preview-heading"/u);
   assert.match(preview, /id="message-preview-heading"/u);
   assert.match(preview, /id="message-draft-preview"/u);
-  assert.match(preview, /previewMessageParts\(draft\.body, state\.eventName, state\.eventDate, person\?\.name, draft\.variables\)/u);
+  assert.match(preview, /previewMessageParts\(draft\.body, state\.eventName, kakao \? alimtalkDate\(state\.eventDate\) : state\.eventDate, person\?\.name, draft\.variables\)/u);
   assert.doesNotMatch(preview, /아직 저장·발송하지 않았습니다/u, 'a committed response may be lost; the preview cannot assert non-delivery');
   assert.doesNotMatch(preview, /dangerouslySetInnerHTML|replaceAll|ticket\}|ticket\.|fetch\(|postCommand|executeCampaignCreate/u);
   // Substituted values are visibly marked and the helper builds React nodes only.

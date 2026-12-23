@@ -21,21 +21,27 @@ import ConsoleNotice from "../../../../console-ui/ConsoleNotice";
 import { PlusIcon } from "../../../../console-ui/ConsoleIcons";
 import {
   ALIMTALK_CATEGORIES,
+  ALIMTALK_STARTERS,
   FIELD_LABELS,
   TEMPLATE_CHANNEL_CHOICES,
   TEMPLATE_VARIABLE_NAMES,
+  type AlimtalkStarter,
   type Template,
   type TemplateAttempt,
   type TemplateDraft,
 } from "../shared/message-model";
+import { AlimtalkButtonsField, AlimtalkCard } from "./AlimtalkParts";
+import look from "../MessageScreens.module.css";
 import styles from "../MessagingWorkspace.module.css";
 import uiStyles from "../../../../console-ui/console-ui.module.css";
-import type { FormEvent, RefObject } from "react";
+import { useState, type FormEvent, type RefObject } from "react";
 
 export type TemplateEditorDrawerProps = {
   /** 미확인 저장/보관 시도. 닫기 게이트와 푸터를 같은 값으로 잠근다. */
   pendingTemplate: TemplateAttempt | null;
   templateDraft: TemplateDraft;
+  /** The wording with this event's values filled in, for the 알림톡 preview. */
+  previewText: string;
   editingArchived: boolean;
   /** Kakao is reading or has approved this wording, so it can no longer change. */
   reviewLocked: boolean;
@@ -76,6 +82,7 @@ export type TemplateEditorDrawerProps = {
 export default function TemplateEditorDrawer({
   pendingTemplate,
   templateDraft,
+  previewText,
   editingArchived,
   reviewLocked,
   canRequestReview,
@@ -110,6 +117,21 @@ export default function TemplateEditorDrawer({
   onRequestReview,
 }: TemplateEditorDrawerProps) {
   const closeLocked = pendingTemplate !== null;
+  const alimtalk = templateDraft.channel === "ALIMTALK";
+  const buttons = templateDraft.buttons ?? [];
+  // A template approved outside this product has its buttons there; only ones written here are edited here.
+  const ownButtons = reviewLocked || !templateDraft.solapiTemplateId.trim();
+  const [starterConfirm, setStarterConfirm] = useState<AlimtalkStarter | null>(null);
+  const applyStarter = (starter: AlimtalkStarter) => {
+    setStarterConfirm(null);
+    const ownName = templateDraft.name.trim() && !ALIMTALK_STARTERS.some((item) => item.name === templateDraft.name);
+    onDraftChange({ ...templateDraft, name: ownName ? templateDraft.name : starter.name, category: starter.category, body: starter.body, buttons: starter.buttons.map((button) => ({ ...button })) });
+  };
+  const pickStarter = (starter: AlimtalkStarter) => {
+    const untouched = !templateDraft.body.trim() && !buttons.length || ALIMTALK_STARTERS.some((item) => item.body === templateDraft.body && JSON.stringify(item.buttons) === JSON.stringify(buttons));
+    if (untouched) applyStarter(starter);
+    else setStarterConfirm(starter);
+  };
   // The buttons sit in the popup footer, outside the locked fieldset, so they carry the same lock themselves.
   const actionsLocked = busyAction !== null || messagesLocked || templateRecoveryLocked || editingArchived;
   return (
@@ -142,6 +164,7 @@ export default function TemplateEditorDrawer({
         {abandonTemplateConfirm ? <ConsoleConfirm summary="이미 반영된 변경은 취소되지 않습니다. 확인을 그만두고 목록을 확인할까요?" confirmLabel="확인 그만두기" onConfirm={onConfirmAbandon} onCancel={onCancelAbandon} /> : null}
       </section> : otherTemplateReceipt ? <ConsoleNotice tone="warning" role="status">이전 템플릿 변경 결과를 화면 위의 ‘처리 결과 확인’에서 먼저 확인하세요.</ConsoleNotice> : null}
       {refreshingOtherTemplate ? <ConsoleNotice tone="info" role="status">최신 템플릿 목록을 불러오고 있습니다.</ConsoleNotice> : null}
+      <div className={alimtalk ? look.templateLayout : undefined}>
       <ValidatedForm id="template-editor-form" className={uiStyles.formStack} onSubmit={onSave}>
         {templateEditConfirm ? <ConsoleConfirm summary={`작성 중인 내용을 비우고 〈${templateEditConfirm.name}〉 템플릿을 편집할까요?`} confirmLabel="선택한 템플릿 편집" onConfirm={onConfirmEdit} onCancel={onCancelEditConfirm} /> : null}
         {templateResetConfirm ? <ConsoleConfirm summary="작성 중인 템플릿 내용을 비우고 새로 작성할까요? 저장된 템플릿은 바뀌지 않습니다." confirmLabel="내용 비우고 새로 작성" onConfirm={onClearDraft} onCancel={onCancelResetConfirm} /> : null}
@@ -180,6 +203,19 @@ export default function TemplateEditorDrawer({
             onChange={(channel) => onDraftChange({ ...templateDraft, channel })} />
           {templateFieldError?.field === "channel" ? <p className={styles.fieldError} id="template-channel-error" role="alert">{templateFieldError.message}</p> : null}
         </div>
+        {alimtalk && !templateDraft.id ? (
+          <div className={look.alimFields} role="group" aria-labelledby="template-starters-label">
+            <span className={look.alimFieldsLabel} id="template-starters-label">기본 문구로 시작</span>
+            <div className={look.starters}>
+              {ALIMTALK_STARTERS.map((starter) => (
+                <button key={starter.key} type="button" className={look.starter} aria-pressed={templateDraft.body === starter.body} onClick={() => pickStarter(starter)}>
+                  <b>{starter.name}</b><span>{starter.hint}</span>
+                </button>
+              ))}
+            </div>
+            {starterConfirm ? <ConsoleConfirm summary={`쓰던 내용과 버튼을 〈${starterConfirm.name}〉 기본 문구로 바꿀까요?`} confirmLabel="기본 문구로 바꾸기" onConfirm={() => applyStarter(starterConfirm)} onCancel={() => setStarterConfirm(null)} /> : null}
+          </div>
+        ) : null}
         {templateDraft.channel === "ALIMTALK" ? (
           <div>
             <label htmlFor="template-category">안내 종류</label>
@@ -224,9 +260,17 @@ export default function TemplateEditorDrawer({
           {templateDraft.channel === "ALIMTALK" ? <p className={styles.help}>{reviewLocked ? "카카오가 검수 중이거나 승인한 문구라 바꿀 수 없습니다. 다른 문구가 필요하면 새 템플릿을 만드세요." : "저장한 뒤 「검수 요청」을 누르면 카카오가 문구를 확인합니다."}</p> : null}
           {templateFieldError?.field === "body" ? <p className={styles.fieldError} id="template-body-error" role="alert">{templateFieldError.message}</p> : null}
         </div>
+        {alimtalk && ownButtons ? <AlimtalkButtonsField buttons={buttons} readOnly={reviewLocked} error={templateFieldError?.field === "buttons" ? templateFieldError.message : null}
+          onChange={(next) => onDraftChange({ ...templateDraft, buttons: next })} /> : null}
         {templateFieldError && !FIELD_LABELS[templateFieldError.field] ? <p className={styles.fieldError} role="alert">{templateFieldError.message}</p> : null}
         </fieldset>
       </ValidatedForm>
+      {alimtalk ? <aside className={look.templatePreview} aria-label="받는 사람 화면 미리보기">
+        <AlimtalkCard buttons={ownButtons ? buttons : []}>
+          <p className={look.bubble}>{previewText || <span className={look.bubbleEmpty}>내용을 쓰면 여기에 보입니다.</span>}</p>
+        </AlimtalkCard>
+      </aside> : null}
+      </div>
     </ConsoleDialog>
   );
 }

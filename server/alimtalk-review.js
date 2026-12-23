@@ -8,6 +8,7 @@
 // "approved", which is what every send path already checks.
 
 const { LEGACY_ORG_ID } = require('./tenancy');
+const { supplierButtons } = require('./alimtalk-buttons');
 
 // Kakao's own category codes (GET /kakao/v2/templates/categories). Only the ones an event notice can belong to.
 const CATEGORIES = new Map([
@@ -111,7 +112,10 @@ async function submitToSupplier(provider, template) {
   let found = existing.template;
   // Already under review or approved: an earlier answer was lost. The wording was locked meanwhile, so it is the same text.
   if (found && ['INSPECTING', 'APPROVED'].includes(String(found.status).toUpperCase())) return supplierState(found);
-  const written = found ? await provider.updateTemplate(found.templateId, body) : await provider.createTemplate(body);
+  const buttons = supplierButtons(template.buttons);
+  // An update always names the buttons, so one removed here is removed from the registered template too.
+  const written = found ? await provider.updateTemplate(found.templateId, { ...body, buttons })
+    : await provider.createTemplate({ ...body, ...(buttons.length ? { buttons } : {}) });
   if (!written.ok) return { ...failedState(written), ...(found ? { supplierTemplateId: found.templateId } : {}) };
   const templateId = found?.templateId || written.payload?.templateId;
   if (!templateId) return { status: 'UNCONFIRMED', reason: '카카오 접수 결과를 확인하지 못했습니다. 승인 확인을 눌러 주세요.' };

@@ -15,6 +15,7 @@ const slideCatalogue = require('../../apps/web/lib/report-slides.cjs');
 const slideLayout = require('../../apps/web/lib/report-slide-layout.cjs');
 const { requireOperatorFile } = require('./event-evidence');
 const alimtalkReview = require('../alimtalk-review');
+const alimtalkButtons = require('../alimtalk-buttons');
 
 const COMMANDS = new Set([
   'autoNotify.save',
@@ -143,8 +144,11 @@ function saveTemplate(ctx, input) {
   // An alimtalk template may be saved before it is approved: the operator writes it here and asks Kakao to review
   // it (server/alimtalk-review.js). Sending still requires solapiTemplateId, so an unapproved one never goes out.
   if (channel === 'ALIMTALK') template.category = alimtalkReview.category(ctx.clean(input.category, 12) || old?.category);
+  // Omitted keeps the stored buttons; only an alimtalk has any.
+  template.buttons = channel !== 'ALIMTALK' ? [] : input.buttons === undefined ? list(old?.buttons) : alimtalkButtons.normalizeButtons(ctx, input.buttons);
   if (old?.review && alimtalkReview.LOCKED.has(old.review.status) &&
-      (channel !== old.channel || template.body !== old.body || template.solapiTemplateId !== old.solapiTemplateId)) {
+      (channel !== old.channel || template.body !== old.body || template.solapiTemplateId !== old.solapiTemplateId ||
+        JSON.stringify(alimtalkButtons.supplierButtons(template.buttons)) !== JSON.stringify(alimtalkButtons.supplierButtons(old.buttons)))) {
     throw ctx.fail(409, old.review.status === 'APPROVED'
       ? '승인된 문구는 바꿀 수 없습니다. 새 템플릿을 만들어 다시 검수를 요청하세요'
       : '카카오가 검수하고 있어 문구를 바꿀 수 없습니다', 'body');
@@ -173,13 +177,21 @@ function archiveTemplate(ctx, input) {
   return { body: { template } };
 }
 
+// "2026-06-13" → "2026년 6월 13일(토)". Alimtalk only: a text is billed by length, so it keeps the short form.
+function koreanDate(value) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value || ''));
+  if (!match) return value || '';
+  const day = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
+  return `${Number(match[1])}년 ${Number(match[2])}월 ${Number(match[3])}일(${'일월화수목금토'[day.getUTCDay()]})`;
+}
+
 // Builds the substitution values for one recipient. Called only while a
 // dispatch is in flight so the ticket bearer never lands in stored history.
 function messageVariables(ctx, liveParticipant, snapshot, workspace, prepared = {}) {
   const base = {
     이름: (liveParticipant && liveParticipant.name) || snapshot.name || '',
     행사명: ctx.event.name || '',
-    행사일: ctx.event.date || '',
+    행사일: prepared.longDate ? koreanDate(ctx.event.date) : ctx.event.date || '',
   };
   const origin = Object.hasOwn(prepared, 'origin') ? prepared.origin : publicOrigin();
   const ticket = liveParticipant && liveParticipant.ticket;
@@ -192,6 +204,7 @@ function messageVariables(ctx, liveParticipant, snapshot, workspace, prepared = 
   if (origin && ticket && ctx.event.slug) {
     base.티켓링크 = origin + '/event/' + encodeURIComponent(ctx.event.slug) + '/home?ticket=' + encodeURIComponent(ticket);
   }
+  if (list(prepared.buttons).length) Object.assign(base, alimtalkButtons.buttonVariables({ origin, slug: ctx.event.slug, ticket }));
   // Lucky numbers are preassigned by the operator before invitation messaging
   // (lucky.preassign): message.retry refuses a {{럭키번호}} campaign while
   // any recipient still lacks one, so this is a real number at send time.
@@ -208,12 +221,13 @@ function messageVariables(ctx, liveParticipant, snapshot, workspace, prepared = 
   return base;
 }
 
-function messageVariableLookup(workspace) {
+function messageVariableLookup(workspace, message) {
   const luckyById = new Map();
   for (const item of list(workspace?.luckyNumbers)) {
     if (item && !luckyById.has(item.participantId)) luckyById.set(item.participantId, item);
   }
-  return { origin: publicOrigin(), luckyById };
+  return { origin: publicOrigin(), luckyById, campaignVariables: message.campaignVariables, buttons: message.buttons,
+    longDate: String(message.channel || '').toUpperCase() === 'ALIMTALK' };
 }
 
 function participantLookup(workspace) {
@@ -359,7 +373,7 @@ function messageRecipientChangeCount(message, workspace) {
 // Check the actual dispatch snapshot, not only the currently selected UI rows.
 // This helper is also called immediately before an outbox provider invocation.
 function ticketLinkGuard(message, workspace, { now = Date.now() } = {}) {
-  if (message?.simulate === true || !String(message?.body || '').includes('{{티켓링크}}')) return null;
+  if (message?.simulate === true || !(String(message?.body || '').includes('{{티켓링크}}') || alimtalkButtons.buttonsUseTicket(message))) return null;
   const snapshot = message && message.recipientSnapshot;
   if (!Array.isArray(snapshot) || !snapshot.length || snapshot.some(person => !person || typeof person.id !== 'string' || !person.id) ||
       new Set(snapshot.map(person => person.id)).size !== snapshot.length) {
@@ -398,7 +412,7 @@ function smsCharacterGuard(message, workspace, { event, providerKind } = {}) {
   }
   if (channel === 'ALIMTALK' && message.smsFallback === false) return null;
   const live = participantLookup(workspace);
-  const prepared = { ...messageVariableLookup(workspace), campaignVariables: message.campaignVariables };
+  const prepared = messageVariableLookup(workspace, message);
   const rawBodyHasIssue = Boolean(findSmsTextIssue(message.body));
   const title = messageSubject(message.title);
   const titleHasIssue = Boolean(findSmsTextIssue(title));
@@ -462,6 +476,8 @@ async function createMessage(ctx, input) {
   const body = requireText(ctx, input.body, '내용', 2000, 'body');
   validateTemplateVariables(ctx, body);
   const campaignVariables = normalizeCampaignVariables(ctx, input, body);
+  // The buttons belong to the approved template; the campaign keeps the ones it was reviewed with.
+  const buttons = channel === 'ALIMTALK' ? list(boundTemplate.buttons) : [];
   if (channel === 'ALIMTALK' && body !== String(boundTemplate.body || '').trim()) {
     throw ctx.fail(409, '알림톡 문구가 선택한 템플릿과 다릅니다. 최신 템플릿을 다시 선택하세요', 'templateId');
   }
@@ -505,7 +521,7 @@ async function createMessage(ctx, input) {
   }
   const simulated = input.simulate === true;
   if (!simulated) {
-    assertDispatchGuard(ctx, ticketLinkGuard({ body, recipientSnapshot: recipients }, ctx.workspace));
+    assertDispatchGuard(ctx, ticketLinkGuard({ body, buttons, recipientSnapshot: recipients }, ctx.workspace));
   }
   const scheduleMode = input.scheduleMode === undefined ? 'MANUAL' : ctx.clean(input.scheduleMode, 16).toUpperCase();
   if (!['MANUAL', 'AUTO'].includes(scheduleMode) || (scheduleMode === 'AUTO' && (!scheduled || simulated))) {
@@ -520,6 +536,7 @@ async function createMessage(ctx, input) {
     channel,
     ...(channel === 'ALIMTALK' && typeof input.smsFallback === 'boolean' ? { smsFallback: input.smsFallback } : {}),
     ...(campaignVariables ? { campaignVariables } : {}),
+    ...(buttons.length ? { buttons: structuredClone(buttons) } : {}),
     recipientIds: recipients.map((person) => person.id),
     recipientRoutingReviewVersion: 1,
     // Never duplicate attendee ticket bearers into campaign history.
@@ -706,6 +723,9 @@ function dueScheduleGuards(message, workspace, { now = Date.now(), origin, event
   if (String(message && message.body).includes('{{티켓링크}}') && !resolvedOrigin) {
     return { reason: 'NO_PUBLIC_ORIGIN', missing: 0 };
   }
+  if (alimtalkButtons.buttonsUseOrigin(message) && !String(resolvedOrigin || '').startsWith('https://')) {
+    return { reason: 'NO_PUBLIC_ORIGIN', missing: 0 };
+  }
   const invalidTickets = ticketLinkGuard(message, workspace, { now: at });
   if (invalidTickets) return invalidTickets;
   if (String(message && message.body).includes('{{럭키번호}}')) {
@@ -760,8 +780,11 @@ function buildMessageDispatch(event, workspace, message) {
       { status: 409 }
     );
   }
+  if (alimtalkButtons.buttonsUseOrigin(message) && !String(publicOrigin() || '').startsWith('https://')) {
+    throw Object.assign(new Error('알림톡 버튼이 열 공개 주소가 없습니다. EVENTOUCH_PUBLIC_URL을 https 주소로 설정하세요'), { status: 409 });
+  }
   const live = participantLookup(workspace);
-  const prepared = { ...messageVariableLookup(workspace), campaignVariables: message.campaignVariables };
+  const prepared = messageVariableLookup(workspace, message);
   return {
     eventId: event.id,
     messageId: message.id,
@@ -771,6 +794,7 @@ function buildMessageDispatch(event, workspace, message) {
     subject: message.title,
     text: message.body,
     templateId: message.solapiTemplateId || null,
+    ...(list(message.buttons).length ? { buttons: message.buttons } : {}),
     imageFileId: (message.image && message.image.fileId) || null,
     recipients: list(message.recipientSnapshot).map((person) => {
       const livePerson = live.get(person.id);

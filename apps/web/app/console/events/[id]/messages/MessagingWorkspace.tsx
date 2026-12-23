@@ -40,6 +40,7 @@ import CampaignDetailDrawer from "./list/CampaignDetailDrawer";
 import OptionCards, { type OptionCard } from "./OptionCards";
 import TemplateLibraryList from "./templates/TemplateLibraryList";
 import TemplateEditorDrawer from "./templates/TemplateEditorDrawer";
+import { AlimtalkCard } from "./templates/AlimtalkParts";
 import styles from "./MessagingWorkspace.module.css";
 import look from "./MessageScreens.module.css";
 import {
@@ -92,6 +93,8 @@ import {
   parseTemplate,
   participantStatusLabel,
   previewMessageExample,
+  alimtalkDate,
+  eventVariables,
   recipientEligible,
   recipientVersionsMatch,
   scheduleModeDefault,
@@ -1120,7 +1123,8 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
       templateDraft.channel !== editingTemplate.channel ||
       templateDraft.body !== editingTemplate.body ||
       templateDraft.solapiTemplateId !== editingTemplate.solapiTemplateId ||
-      (templateDraft.channel === "ALIMTALK" && (templateDraft.category ?? editingTemplate.category) !== editingTemplate.category)
+      (templateDraft.channel === "ALIMTALK" && ((templateDraft.category ?? editingTemplate.category) !== editingTemplate.category ||
+        JSON.stringify(templateDraft.buttons ?? []) !== JSON.stringify(editingTemplate.buttons)))
     // Reopened 2026-11-24 (M10): only typed values count as work in progress. Picking the 알림톡 radio alone does not.
     : templateDraft.name !== EMPTY_TEMPLATE.name || templateDraft.body !== EMPTY_TEMPLATE.body || templateDraft.solapiTemplateId !== EMPTY_TEMPLATE.solapiTemplateId;
   const composeDirty =
@@ -1289,7 +1293,9 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
       body: templateDraft.body,
       solapiTemplateId: templateDraft.solapiTemplateId,
       description: templateDraft.description,
-      ...(templateDraft.channel === "ALIMTALK" ? { category: templateDraft.category ?? ALIMTALK_CATEGORIES[0].value } : {}),
+      ...(templateDraft.channel === "ALIMTALK" ? { category: templateDraft.category ?? ALIMTALK_CATEGORIES[0].value,
+        // An approval id typed by hand belongs to a template made elsewhere; its buttons live there.
+        buttons: templateDraft.solapiTemplateId.trim() && !editingTemplate?.review ? [] : templateDraft.buttons ?? [] } : {}),
     };
     if (templateDraft.id) { payload.id = templateDraft.id; payload.expectedVersion = templateDraft.version ?? 0; }
     const fingerprint = fingerprintFor("template.save", payload);
@@ -1406,7 +1412,7 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
       return;
     }
     setSelectedTemplateId(template.id); setLoadedPurpose(null);
-    setCampaignDraft((current) => ({ ...current, channel: keepTextFamily(current, template.channel), body: template.body }));
+    setCampaignDraft((current) => ({ ...current, channel: keepTextFamily(current, template.channel), body: template.body, variables: { ...eventVariables(template.body, state.kind === "ready" ? state.eventMeta : {}), ...current.variables } }));
     setPendingTemplateUse(null);
     setCampaignFieldError(null);
     setCampaignError(null);
@@ -2393,7 +2399,7 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
       }
       // Empty compose draft by construction (W14 ?template lands on a fresh
       // compose), so no overwrite confirm: load directly.
-      setCampaignDraft((current) => ({ ...current, channel: keepTextFamily(current, template.channel), body: template.body }));
+      setCampaignDraft((current) => ({ ...current, channel: keepTextFamily(current, template.channel), body: template.body, variables: { ...eventVariables(template.body, state.kind === "ready" ? state.eventMeta : {}), ...current.variables } }));
       setSelectedTemplateId(template.id);
       setPendingTemplateUse(null);
       setCampaignFieldError(null);
@@ -2722,6 +2728,7 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
   const reviewAudienceLabel = chosenAudience ? `${chosenAudience.label} ${selectedCount}명` : selectedNames ? `${selectedNames}${selectedCount > 1 ? ` · 모두 ${selectedCount}명` : ""}` : `${selectedCount}명`;
   // Approved = an alimtalk template that carries the provider's approval id and is not archived.
   const approvedAlimtalkTemplates = state.templates.filter(template => template.channel === "ALIMTALK" && Boolean(template.solapiTemplateId) && !template.archived);
+  const reviewButtons = campaignDraft.channel === "ALIMTALK" ? approvedAlimtalkTemplates.find((template) => template.id === selectedTemplateId)?.buttons ?? [] : [];
   const pickableTemplates = state.templates.filter(template => campaignDraft.channel === "ALIMTALK"
     ? template.id === selectedTemplateId || approvedAlimtalkTemplates.includes(template)
     : template.channel !== "ALIMTALK" && (!template.archived || template.id === selectedTemplateId));
@@ -3004,7 +3011,8 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
                 <div><dt>방법</dt><dd>{reviewMethodLabel}</dd></div>
                 <div><dt>받는 사람</dt><dd>{reviewAudienceLabel}</dd></div>
                 <div><dt>보낼 때</dt><dd>{typeof reviewView.payload.scheduled === "string" ? formatDate(reviewView.payload.scheduled) : "지금 바로"}</dd></div>
-                <div><dt>내용</dt><dd className={look.reviewBody}>{previewMessageExample(reviewView.reviewedDraft.body, state.eventName, state.eventDate, selectedPeople[0]?.name, reviewView.reviewedDraft.variables)}</dd></div>
+                <div><dt>내용</dt><dd className={look.reviewBody}>{previewMessageExample(reviewView.reviewedDraft.body, state.eventName, reviewView.reviewedDraft.channel === "ALIMTALK" ? alimtalkDate(state.eventDate) : state.eventDate, selectedPeople[0]?.name, reviewView.reviewedDraft.variables)}</dd></div>
+                {reviewButtons.length ? <div><dt>버튼</dt><dd>{reviewButtons.map((button) => button.name).join(" · ")}</dd></div> : null}
                 <div>
                   <dt>기록 이름</dt>
                   <dd className={look.recordName}>
@@ -3428,6 +3436,13 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
     const needsTemplate = draft.channel === "ALIMTALK" && !approvedAlimtalkTemplates.some((template) => template.id === templateId);
     const at = people.length ? Math.min(previewIndex, people.length - 1) : 0;
     const person = people[at];
+    const kakao = draft.channel === "ALIMTALK" && !needsTemplate;
+    const bubble = (
+      <p className={look.bubble} id="message-draft-preview">
+        {needsTemplate ? <span className={look.bubbleEmpty}>템플릿을 고르면 여기에 보입니다.</span>
+          : draft.body ? previewMessageParts(draft.body, state.eventName, kakao ? alimtalkDate(state.eventDate) : state.eventDate, person?.name, draft.variables) : <span className={look.bubbleEmpty}>내용을 쓰면 여기에 보입니다.</span>}
+      </p>
+    );
     return (
       <aside className={look.preview} aria-labelledby="message-preview-heading">
           <h3 id="message-preview-heading" className="sr-only">받는 사람 화면</h3>
@@ -3438,10 +3453,7 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
               <img key={`${draft.imageFileId}-${imagePreviewRevision}`} hidden={imagePreviewFailed} src={`/api/events/${encodeURIComponent(eventId)}/files/${encodeURIComponent(draft.imageFileId)}?preview=${imagePreviewRevision}`} alt={`첨부 사진: ${draft.imageName || "사진 1장"}`} onError={() => setImagePreviewFailed(true)} onLoad={() => setImagePreviewFailed(false)} />
               {imagePreviewFailed ? <p className={styles.help}>첨부 사진 미리보기를 불러오지 못했습니다. <ProductButton type="button" className={styles.textButton} variant="ghost" onClick={() => { setImagePreviewFailed(false); setImagePreviewRevision(value => value + 1); }}>사진 다시 보기</ProductButton></p> : null}
             </div> : null}
-            <p className={look.bubble} id="message-draft-preview">
-              {needsTemplate ? <span className={look.bubbleEmpty}>템플릿을 고르면 여기에 보입니다.</span>
-                : draft.body ? previewMessageParts(draft.body, state.eventName, state.eventDate, person?.name, draft.variables) : <span className={look.bubbleEmpty}>내용을 쓰면 여기에 보입니다.</span>}
-            </p>
+            {kakao ? <AlimtalkCard buttons={approvedAlimtalkTemplates.find((template) => template.id === templateId)?.buttons ?? []}>{bubble}</AlimtalkCard> : bubble}
           </div>
         </div>
         {person ? (
@@ -3658,6 +3670,7 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
     <TemplateEditorDrawer
       pendingTemplate={pendingTemplate}
       templateDraft={templateDraft}
+      previewText={previewMessageExample(templateDraft.body, state.eventName, alimtalkDate(state.eventDate), "홍길동", eventVariables(templateDraft.body, state.eventMeta))}
       editingArchived={Boolean(editingTemplate?.archived)}
       reviewLocked={editingTemplate?.channel === "ALIMTALK" && alimtalkReviewView(editingTemplate).locked}
       canRequestReview={editingTemplate?.channel === "ALIMTALK" && !editingTemplate.archived && !templateDirty && !templateRecoveryLocked && alimtalkReviewView(editingTemplate).canRequest}

@@ -481,6 +481,14 @@ export function confirmsTemplateSave(payload: unknown, value: unknown): boolean 
       !Object.hasOwn(template, "solapiTemplateId") || !(template.solapiTemplateId === null || typeof template.solapiTemplateId === "string") ||
       (typeof input.description === "string" && (typeof template.description === "string" ? template.description : "") !== input.description.trim()) ||
       (typeof input.id === "string" && input.id && template.id !== input.id)) return false;
+  if (Array.isArray(input.buttons)) {
+    const saved = Array.isArray(template.buttons) ? template.buttons : [];
+    const same = (left: unknown, right: unknown) => {
+      const a = asRecord(left), b = asRecord(right);
+      return Boolean(a && b) && a?.target === b?.target && String(a?.name ?? "").trim() === b?.name && (a?.target !== "URL" || String(a?.url ?? "").trim() === b?.url);
+    };
+    if (saved.length !== input.buttons.length || !input.buttons.every((button, index) => same(button, saved[index]))) return false;
+  }
   if (input.expectedVersion !== undefined && (!Number.isSafeInteger(input.expectedVersion) || template.version !== Number(input.expectedVersion) + 1)) return false;
   if (typeof input.solapiTemplateId === "string" && input.solapiTemplateId.trim()) return template.solapiTemplateId === input.solapiTemplateId.trim();
   // The existing API retains an old approval ID when an update submits an

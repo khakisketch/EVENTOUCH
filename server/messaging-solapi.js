@@ -20,6 +20,7 @@
 
 const crypto = require('node:crypto');
 const { findSmsTextIssue } = require('../apps/web/lib/sms-text-validation.cjs');
+const { buttonLinkText } = require('./alimtalk-buttons');
 
 const API_HOST = 'https://api.solapi.com';
 const SEND_PATH = '/messages/v4/send-many/detail';
@@ -229,7 +230,7 @@ function createSolapiProvider(config, { fetchImpl = globalThis.fetch, timeoutMs 
   // Builds the body Solapi expects for one recipient: digits-only number,
   // explicit type, and kakaoOptions for alimtalk. Returns a rejection instead
   // of sending something that would be charged and then fail.
-  function buildMessage({ channel, to, text, subject, variables, sender, pfId, templateId, imageId, smsFallback }) {
+  function buildMessage({ channel, to, text, subject, variables, sender, pfId, templateId, imageId, smsFallback, buttons }) {
     const number = normalizePhone(to);
     if (!number) return { error: 'NO_RECIPIENT' };
 
@@ -272,7 +273,7 @@ function createSolapiProvider(config, { fetchImpl = globalThis.fetch, timeoutMs 
         disableSms: smsFallback === false,
       };
       message.text = rendered;
-      const mapped = templateVariables(text, variables);
+      const mapped = templateVariables(`${text}\n${buttonLinkText(buttons)}`, variables);
       if (Object.keys(mapped).length) message.kakaoOptions.variables = mapped;
     } else {
       message.text = rendered;

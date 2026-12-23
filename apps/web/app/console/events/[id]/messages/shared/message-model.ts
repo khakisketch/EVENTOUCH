@@ -12,6 +12,16 @@ const MMS_IMAGE_MAX_BYTES = 200000;
 // select (UX-CONTRACT: a list that grows with data is never laid out as radios).
 const ALIMTALK_CARD_LIMIT = 6;
 
+// 알림톡 아래의 링크 버튼. 주소는 서버가 만든다(server/alimtalk-buttons.js와 같은 값).
+type TemplateButton = { name: string; target: "TICKET" | "HOME" | "GUIDE" | "URL"; url?: string };
+const ALIMTALK_BUTTON_LIMIT = 5;
+const ALIMTALK_BUTTON_TARGETS: readonly { value: TemplateButton["target"]; label: string }[] = [
+  { value: "TICKET", label: "입장 QR 티켓" },
+  { value: "HOME", label: "참가자 홈" },
+  { value: "GUIDE", label: "행사 안내" },
+  { value: "URL", label: "직접 입력" },
+];
+
 type Template = {
   id: string;
   name: string;
@@ -24,6 +34,7 @@ type Template = {
   version: number;
   /** Kakao category code used for the review request. */
   category: string;
+  buttons: TemplateButton[];
   /** Kakao review of an alimtalk template written here; null when none was requested. */
   review: { status: string; reason: string } | null;
 };
@@ -110,6 +121,7 @@ type TemplateDraft = {
   solapiTemplateId: string;
   description: string;
   category?: string;
+  buttons?: TemplateButton[];
   version?: number;
 };
 type TemplateCommand = "template.save" | "template.archive" | "template.review-request" | "template.review-check";
@@ -178,6 +190,33 @@ const EMPTY_CAMPAIGN: CampaignDraft = {
   imageFileId: "",
   imageName: "",
 };
+
+// 알림톡의 행사일은 서버도 이 모양으로 보낸다(koreanDate): "2026-06-13" → "2026년 6월 13일(토)".
+function alimtalkDate(value: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!match) return value;
+  const day = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
+  return `${Number(match[1])}년 ${Number(match[2])}월 ${Number(match[3])}일(${"일월화수목금토"[day.getUTCDay()]})`;
+}
+// 행사 날짜를 쓰는 문구에만 행사 시간·장소를 미리 채운다. 프로그램 안내처럼 다른 시간을 적는 문구는 비워 둔다.
+function eventVariables(body: string, meta: { start?: string; end?: string; venue?: string }): Record<string, string> {
+  if (!body.includes("{{행사일}}")) return {};
+  return {
+    ...(meta.start && meta.end ? { 시간: `${meta.start} ~ ${meta.end}` } : {}),
+    ...(meta.venue ? { 장소: meta.venue.slice(0, 100) } : {}),
+  };
+}
+
+// 알림톡을 처음 만들 때 고르는 기본 문구(2026-12-23 소유자가 준 두 알림톡의 모양). 고른 뒤 모두 고칠 수 있다.
+type AlimtalkStarter = { key: string; name: string; hint: string; category: string; body: string; buttons: TemplateButton[] };
+const ALIMTALK_STARTERS: readonly AlimtalkStarter[] = [
+  { key: "guide", name: "행사 안내", hint: "일시·장소와 참여 플랫폼 버튼", category: "004001",
+    body: "{{이름}}님, 안녕하세요.\n{{행사명}}에 참가 신청해 주셔서 감사합니다.\n\n■ 행사 정보\n- 일시 : {{행사일}} {{시간}}\n- 장소 : {{장소}}\n- 주요 프로그램 : {{프로그램이름}}\n\n공지사항과 세부 안내는 아래 '참여 플랫폼' 버튼에서 확인해 주세요.\n\n* 행사 당일 등록데스크에서 모바일 티켓(개인 QR)을 보여 주시기 바랍니다.\n\n※ 이 메시지는 {{행사명}}에 참가 신청하신 분께 발송되었습니다.",
+    buttons: [{ name: "참여 플랫폼", target: "HOME" }] },
+  { key: "entry-qr", name: "입장 QR 안내", hint: "입장 QR코드·행사 안내 버튼", category: "004004",
+    body: "{{이름}}님께서 참가 신청하신 {{행사명}}의 입장용 QR코드가 발급되었습니다.\n\n아래 안내를 확인하시고 잊지 말고 참석해 주시기 바랍니다.\n\n[행사 개요]\n\n■ 행사명\n{{행사명}}\n\n■ 일시\n{{행사일}} {{시간}}\n\n■ 장소\n{{장소}}\n\n[행사 입장 안내]\n\n등록데스크에서 아래 '입장 QR코드'를 보여 주시고, 명찰을 받으신 후 입장해 주시기 바랍니다.\n\n본 알림톡은 신청하실 때 적은 전화번호로 발송됩니다. 번호가 잘못 적혀 본인이 아닌 분께 도착했다면 양해 부탁드리며, 메시지를 삭제해 주세요. 감사합니다.",
+    buttons: [{ name: "입장 QR코드", target: "TICKET" }, { name: "행사 안내", target: "GUIDE" }] },
+];
 
 // Illustrative values never contain a real ticket bearer or recipient data.
 // Sending and SMS/LMS classification still use the server's real values.
@@ -259,6 +298,7 @@ const FIELD_LABELS: Record<string, string> = {
   ids: "발송 대상",
   scheduled: "예약 시각",
   scheduleAnchor: "행사 기준 예약",
+  buttons: "버튼",
 };
 const ATTENTION_STATUSES = ["FAILED", "PARTIAL", "NEEDS_CONNECTION"];
 // The shared attention contract includes overdue reservations, unconfirmed
@@ -623,6 +663,11 @@ function parseTemplate(value: unknown): Template | null {
     archived: item.archived === true,
     version: Number.isSafeInteger(item.version) && Number(item.version) >= 0 ? Number(item.version) : 0,
     category: text(item.category, ALIMTALK_CATEGORIES[0].value),
+    buttons: Array.isArray(item.buttons) ? item.buttons.flatMap((value): TemplateButton[] => {
+      const button = asRecord(value);
+      const target = ALIMTALK_BUTTON_TARGETS.find((choice) => choice.value === button?.target)?.value;
+      return button && target ? [{ name: text(button.name), target, ...(target === "URL" ? { url: text(button.url) } : {}) }] : [];
+    }) : [],
     review: asRecord(item.review) ? { status: text(asRecord(item.review)?.status), reason: text(asRecord(item.review)?.reason) } : null,
   };
 }
@@ -764,7 +809,7 @@ function parseCampaign(value: unknown): Campaign | null {
 }
 
 
-const TEMPLATE_VARIABLE_NAMES = ["이름", "행사명", "행사일", "티켓링크", "럭키번호"] as const;
+const TEMPLATE_VARIABLE_NAMES = ["이름", "행사명", "행사일", "시간", "장소", "티켓링크", "럭키번호"] as const;
 
 // Reload terminal records as a new draft. In-flight and partially delivered
 // records cannot use this path because some recipients may already have it.
@@ -810,5 +855,5 @@ function readComposeEntryParams(search: string): { kind: "copy" | "edit" | "temp
   return null;
 }
 
-export { ALIMTALK_CATEGORIES, alimtalkReviewView, MMS_IMAGE_MAX_BYTES, ALIMTALK_CARD_LIMIT, recipientEligible, recipientVersionsMatch, EMPTY_TEMPLATE, EMPTY_CAMPAIGN, previewMessageExample, PURPOSE_TEMPLATES, EVENT_OFFSET_CHOICES, koreaToday, FIELD_LABELS, ATTENTION_STATUSES, isOverdue, needsAttention, RECIPIENT_STATUS_OPTIONS, asRecord, text, IMMEDIATE_SEND_NEEDS_CONNECTION, ALIMTALK_FALLBACK_NOTICE, ALIMTALK_NO_FALLBACK_NOTICE, campaignCharsetIssue, MESSAGE_CHANNEL_CHOICES, TEMPLATE_CHANNEL_CHOICES, textFamilyChannel, familyLabel, authoringTypeLabel, channelLabel, scheduleModeNotice, scheduleServerStatus, scheduleCheckedAt, scheduleStatusWithTime, participantStatusLabel, maskPhone, parseRecipientChanges, messageStatusLabel, deliveryStatusLabel, campaignStatusView, deliveryStatusView, failureReasonLabel, statusTone, hasExplicitTimeZone, scheduledInstant, formatHumanInstant, formatDate, formatScheduledInput, formatWhenShort, formatSavedSchedule, serverError, parseAutoNotify, parseTemplate, parseParticipant, parseDelivery, parseCampaign, TEMPLATE_VARIABLE_NAMES, canReloadCampaign, canReloadReservationEdit, readComposeEntryParams };
-export type { StatusView, Template, Participant, Delivery, Campaign, ReadyState, RecipientChange, ChangeDetails, MessageSchedule, WorkspaceState, TemplateDraft, TemplateAttempt, CampaignDraft, CommandResult, ServerError, CampaignFieldError, SendPending, ProviderCheckAttempt, AudiencePreset, EventOffset, PurposeTemplate };
+export { ALIMTALK_BUTTON_LIMIT, ALIMTALK_BUTTON_TARGETS, ALIMTALK_STARTERS, alimtalkDate, eventVariables, ALIMTALK_CATEGORIES, alimtalkReviewView, MMS_IMAGE_MAX_BYTES, ALIMTALK_CARD_LIMIT, recipientEligible, recipientVersionsMatch, EMPTY_TEMPLATE, EMPTY_CAMPAIGN, previewMessageExample, PURPOSE_TEMPLATES, EVENT_OFFSET_CHOICES, koreaToday, FIELD_LABELS, ATTENTION_STATUSES, isOverdue, needsAttention, RECIPIENT_STATUS_OPTIONS, asRecord, text, IMMEDIATE_SEND_NEEDS_CONNECTION, ALIMTALK_FALLBACK_NOTICE, ALIMTALK_NO_FALLBACK_NOTICE, campaignCharsetIssue, MESSAGE_CHANNEL_CHOICES, TEMPLATE_CHANNEL_CHOICES, textFamilyChannel, familyLabel, authoringTypeLabel, channelLabel, scheduleModeNotice, scheduleServerStatus, scheduleCheckedAt, scheduleStatusWithTime, participantStatusLabel, maskPhone, parseRecipientChanges, messageStatusLabel, deliveryStatusLabel, campaignStatusView, deliveryStatusView, failureReasonLabel, statusTone, hasExplicitTimeZone, scheduledInstant, formatHumanInstant, formatDate, formatScheduledInput, formatWhenShort, formatSavedSchedule, serverError, parseAutoNotify, parseTemplate, parseParticipant, parseDelivery, parseCampaign, TEMPLATE_VARIABLE_NAMES, canReloadCampaign, canReloadReservationEdit, readComposeEntryParams };
+export type { AlimtalkStarter, TemplateButton, StatusView, Template, Participant, Delivery, Campaign, ReadyState, RecipientChange, ChangeDetails, MessageSchedule, WorkspaceState, TemplateDraft, TemplateAttempt, CampaignDraft, CommandResult, ServerError, CampaignFieldError, SendPending, ProviderCheckAttempt, AudiencePreset, EventOffset, PurposeTemplate };
