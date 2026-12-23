@@ -150,8 +150,8 @@ export default function TemplateEditorDrawer({
           </div>
         </ConsoleFormActions>
       )}>
-      {templateNotice ? <ConsoleNotice tone="success" role="status">{templateNotice}</ConsoleNotice> : null}
-      {templateError && !pendingTemplate ? <ConsoleNotice tone="danger" role="alert">{templateError}</ConsoleNotice> : null}
+      {templateNotice ? <ConsoleNotice id="template-editor-notice" tone="success" role="status">{templateNotice}</ConsoleNotice> : null}
+      {templateError && !pendingTemplate ? <ConsoleNotice id="template-editor-error" tone="danger" role="alert">{templateError}</ConsoleNotice> : null}
       {pendingTemplate ? <section className={styles.sendRecovery} aria-labelledby="template-recovery-heading">
         <h2 id="template-recovery-heading" tabIndex={-1}>{pendingTemplate.command === "template.save" ? "템플릿 저장 확인 필요" : pendingTemplate.command !== "template.archive" ? "검수 요청 확인 필요" : pendingTemplate.payload.archived ? "템플릿 삭제 확인 필요" : "템플릿 되살리기 확인 필요"}</h2>
         <p>변경이 이미 반영됐을 수 있습니다. 서버 처리 확인은 변경 요청을 다시 보내지 않습니다.</p>

@@ -296,6 +296,11 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
     requestAnimationFrame(() => document.getElementById(scheduleChoice === "EVENT" ? "campaign-event-offset" : "campaign-scheduled")?.focus());
   }, [campaignFieldError]);
   const [templateNotice, setTemplateNotice] = useState<string | null>(null);
+  // 저장·검수 요청 결과는 템플릿 팝업 맨 위에 나온다. 아래쪽을 보고 있어도 보이도록 그 자리로 올려 준다(고정된 제목 줄에 가리지 않게 가운데 기준).
+  useEffect(() => {
+    if (!templateNotice && !templateError) return;
+    document.getElementById(templateError ? "template-editor-error" : "template-editor-notice")?.scrollIntoView({ block: "center" });
+  }, [templateNotice, templateError]);
   const [campaignNotice, setCampaignFeedback] = useState<{ message: string; kind: "success" | "warning" } | null>(null);
   function setCampaignNotice(message: string | null, kind: "success" | "warning" = "success") {
     setCampaignFeedback(message ? { message, kind } : null);
@@ -1639,7 +1644,8 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
   }
 
   function clearTemplateDraft() {
-    setTemplateDraft(EMPTY_TEMPLATE); setTemplateError(null); setTemplateFieldError(null); setTemplateNotice(null); setTemplateResetConfirm(false); setTemplateEditConfirm(null);
+    // 보내기에서 알림톡을 고른 채 여는 새 템플릿은 알림톡으로 시작한다(같은 것을 다시 고르게 하지 않는다).
+    setTemplateDraft(view !== "templates" && campaignDraft.channel === "ALIMTALK" ? { ...EMPTY_TEMPLATE, channel: "ALIMTALK" } : EMPTY_TEMPLATE); setTemplateError(null); setTemplateFieldError(null); setTemplateNotice(null); setTemplateResetConfirm(false); setTemplateEditConfirm(null);
   }
   function requestNewTemplate() {
     if (inFlightRef.current || templateRecoveryLocked) return;
@@ -2729,6 +2735,10 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
   // Approved = an alimtalk template that carries the provider's approval id and is not archived.
   const approvedAlimtalkTemplates = state.templates.filter(template => template.channel === "ALIMTALK" && Boolean(template.solapiTemplateId) && !template.archived);
   const reviewButtons = campaignDraft.channel === "ALIMTALK" ? approvedAlimtalkTemplates.find((template) => template.id === selectedTemplateId)?.buttons ?? [] : [];
+  // 승인 전인 알림톡 템플릿: 검수 중이면 기다리라고, 요청 전·반려면 무엇을 누를지 보내기 화면에서 바로 말한다.
+  const waitingAlimtalk = state.templates.filter(template => template.channel === "ALIMTALK" && !template.solapiTemplateId && !template.archived);
+  const reviewingAlimtalk = waitingAlimtalk.find(template => alimtalkReviewView(template).canCheck);
+  const missingCampaignVariable = campaignVariablesUsedBy(campaignDraft.body).find((field) => !(campaignDraft.variables?.[field.name] ?? "").trim());
   const pickableTemplates = state.templates.filter(template => campaignDraft.channel === "ALIMTALK"
     ? template.id === selectedTemplateId || approvedAlimtalkTemplates.includes(template)
     : template.channel !== "ALIMTALK" && (!template.archived || template.id === selectedTemplateId));
@@ -2916,7 +2926,7 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
             </p> : null}
             <h3 className="sr-only" id="campaign-review-heading" tabIndex={-1}>보내기 전 요약</h3>
             <p className={look.reviewSummary} id="campaign-submit-warning" tabIndex={-1}>
-              {messagesLocked ? messagesLockReason : selectedCount === 0 ? "받는 사람을 먼저 고르세요." : scheduleBadInput ? "보낼 날짜와 시각을 확인해 주세요." : <><strong>{selectedCount}명</strong>{simulateDraft ? "의 연습 기록만 남깁니다. 실제로 보내지 않습니다." : `에게 ${scheduledDraft ? `${whenLabel}에` : "지금"} ${sendMethodWith} 보냅니다`}</>}
+              {messagesLocked ? messagesLockReason : selectedCount === 0 ? "받는 사람을 먼저 고르세요." : scheduleBadInput ? "보낼 날짜와 시각을 확인해 주세요." : missingCampaignVariable ? `${missingCampaignVariable.label} 칸을 채워 주세요.` : <><strong>{selectedCount}명</strong>{simulateDraft ? "의 연습 기록만 남깁니다. 실제로 보내지 않습니다." : `에게 ${scheduledDraft ? `${whenLabel}에` : "지금"} ${sendMethodWith} 보냅니다`}</>}
             </p>
           </div>
           <div className={look.stepActions}>
@@ -3230,7 +3240,7 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
             aria-describedby={campaignFieldError?.field === "templateId" ? "campaign-template-error" : undefined}
             onChange={(event) => chooseTemplateOption(event.target.value)}
           >
-            <option value="">{alimtalk ? approvedAlimtalkTemplates.length ? "승인된 템플릿을 고르세요" : "승인된 템플릿이 없습니다" : "직접 쓰기"}</option>
+            <option value="">{alimtalk ? approvedAlimtalkTemplates.length ? "승인된 템플릿을 고르세요" : reviewingAlimtalk ? "카카오가 검수하고 있습니다" : "승인된 템플릿이 없습니다" : "직접 쓰기"}</option>
             {pickableTemplates.length ? <optgroup label={alimtalk ? "카카오가 승인한 템플릿" : "저장한 템플릿"}>
               {pickableTemplates.map((template) => <option value={template.id} key={template.id}>{template.name}{template.archived ? " · 지워짐, 다시 고르세요" : ""}</option>)}
             </optgroup> : null}
@@ -3241,7 +3251,11 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
           <ProductButton type="button" variant="secondary" disabled={busyAction !== null || uploadingImage} onClick={openTemplateManager}>새 템플릿</ProductButton>
         </div>
         {campaignFieldError?.field === "templateId" ? <p className={styles.fieldError} id="campaign-template-error" role="alert">{campaignFieldError.message}</p> : null}
-        {alimtalk && approvedAlimtalkTemplates.length === 0 ? <p className={styles.help} id="campaign-template-empty" role="note" tabIndex={-1}>알림톡은 카카오가 승인한 문구만 보낼 수 있습니다. 「새 템플릿」에서 만들고 검수를 요청하세요.</p> : null}
+        {alimtalk && approvedAlimtalkTemplates.length === 0 ? <p className={styles.help} id="campaign-template-empty" role="note" tabIndex={-1}>{reviewingAlimtalk
+          ? `〈${reviewingAlimtalk.name}〉 템플릿을 카카오가 검수하고 있습니다. 승인되면 여기서 고를 수 있습니다. 새로 만들 필요는 없습니다.`
+          : waitingAlimtalk.length
+            ? `〈${waitingAlimtalk[0].name}〉 템플릿은 아직 승인 전입니다(${alimtalkReviewView(waitingAlimtalk[0]).label}). 「템플릿·자동 안내」에서 「검수 요청」을 누르세요.`
+            : "알림톡은 카카오가 승인한 문구만 보낼 수 있습니다. 「새 템플릿」에서 만들고 검수를 요청하세요."}</p> : null}
         {loadedPurpose?.key === "reminder" && autoReminderOn ? (
           <ConsoleNotice tone="warning" role="status" id="campaign-auto-reminder-overlap">자동 안내에서 전날 안내가 이미 켜져 있습니다. 같은 문자가 두 번 갈 수 있습니다.</ConsoleNotice>
         ) : null}
