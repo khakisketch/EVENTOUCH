@@ -46,7 +46,7 @@ export type BoardProgram = {
 };
 /** 지금 행사 대형 화면 모습(서버 display와 같은 칸). */
 export type BoardDisplay = { type: string; moduleId: string; noticeId: string; drawId: string; programId: string; sceneId: string; at: string; hidden: boolean };
-/** 독립 스크린 하나(대형 화면 현황의 모델에서 필요한 것만). quiz = 퀴즈 진행을 따라 보이는 중. */
+/** 독립 스크린 하나(실시간 화면 보기의 모델에서 필요한 것만). quiz = 퀴즈 진행을 따라 보이는 중. */
 export type BoardScreen = { id: string; name: string; revision: number; display: Record<string, unknown> | null; quiz: boolean };
 /** 참가자 휴대폰에 지금 띄운 것(서버 attendeeSpotlight). */
 export type BoardSpotlight = { kind: string; moduleId: string };

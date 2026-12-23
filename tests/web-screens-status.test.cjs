@@ -1,6 +1,6 @@
 'use strict';
 
-// 대형 화면 현황: 메뉴 줄, 읽기 전용 카드, 독립 스크린 미리보기의 읽기 길(토큰 없음), 서랍의 고스트 링크.
+// 실시간 화면 보기: 메뉴 줄, 읽기 전용 카드, 독립 스크린 미리보기의 읽기 길(토큰 없음), 서랍의 고스트 링크.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -12,10 +12,10 @@ const read = (...parts) => fs.readFileSync(path.join(root, ...parts), 'utf8');
 const nav = require('../apps/web/app/console/console-navigation.ts');
 
 test('the page is a 현황 setting page of 라이브 이벤트, gated by the screen feature, at /screens-status', () => {
-  // 2026-12-22 owner (2차): 라이브 이벤트는 현황 한 줄 — 대형 화면 현황은 현황 아래 링크로 여는 설정 화면이다.
+  // 2026-12-22 owner (2차): 라이브 이벤트는 현황 한 줄 — 실시간 화면 보기는 현황 아래 링크로 여는 설정 화면이다.
   assert.ok(nav.LIVE_BOARD_SETTING_PAGE_IDS.includes('screensStatus'));
   assert.equal(nav.railPageFor('screensStatus'), 'liveBoard');
-  assert.equal(nav.railLabel('screensStatus'), '대형 화면 현황');
+  assert.equal(nav.railLabel('screensStatus'), '실시간 화면 보기');
   assert.equal(nav.consolePageHref('screensStatus', 'e1'), '/console/events/e1/screens-status');
   assert.deepEqual(nav.resolveConsolePage('/console/events/e1/screens-status'), { pageId: 'screensStatus', eventId: 'e1' });
   assert.equal(nav.isMenuPageVisible('screensStatus', { features: [], canManageEvidencePhotos: true }), false);

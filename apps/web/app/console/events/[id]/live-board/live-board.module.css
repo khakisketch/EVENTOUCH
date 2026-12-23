@@ -52,7 +52,7 @@
 .chip[data-state="done"] { color: var(--muted); }
 .chip[data-state="done"]::before { background: transparent; box-shadow: inset 0 0 0 2px currentColor; }
 
-/* 관리 화면 링크(전체 목록·경품 지급·대형 화면 현황): 막대가 아닌 글자 링크 한 줄 */
+/* 관리 화면 링크(전체 목록·경품 지급·실시간 화면 보기): 막대가 아닌 글자 링크 한 줄 */
 .manage { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s2); min-width: 0; }
 
 /* ＋ 만들기: 종류 목록 */

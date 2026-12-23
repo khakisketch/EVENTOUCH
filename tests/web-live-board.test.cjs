@@ -54,8 +54,8 @@ test('the board lists cards, the dialog asks where, runs existing commands and k
   assert.match(page, /data-board-remove=""/);
   assert.match(page, /ConsoleConfirm presentation="dialog" tone="danger"/, 'delete asks in the console-wide confirm dialog');
   assert.match(page, /searchParams\.get\("item"\)/, 'a create screen hands over the card to open');
-  assert.doesNotMatch(page, /화면 연결 ·|HdmiPanel|UrlPanel/, '2026-12-24 owner: no connection box; 대형 화면 현황 shows every screen');
-  assert.match(page, /screens-status`}>대형 화면 현황</, 'the one way to the screens');
+  assert.doesNotMatch(page, /화면 연결 ·|HdmiPanel|UrlPanel/, '2026-12-24 owner: no connection box; 실시간 화면 보기 shows every screen');
+  assert.match(page, /screens-status`}>실시간 화면 보기</, 'the one way to the screens');
   assert.match(dialog, /어느 화면에 띄울까요\?/);
   assert.match(dialog, /eventouch:liveBoard:target:\$\{eventId\}/);
   assert.match(dialog, /type="checkbox" name="launch-target"/, 'screens are picked together');

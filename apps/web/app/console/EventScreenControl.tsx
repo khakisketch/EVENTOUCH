@@ -104,7 +104,7 @@ export default function EventScreenControl({eventId, canDisplay, canScreenPolicy
   const locked = held || busy || readError;
   // 2026-12-21 owner: 라이브 이벤트 화면을 codex 시안대로 - 「현재 송출」 bar, one shared strip on top of every page of the 라이브 이벤트 section.
   // It reads the same stored output as the program boards (screenLine); 송출 설정 opens the existing 대형 화면 drawer. 2026-12-22 owner: no 화면으로 열기 here,
-  // 라이브 이벤트 현황 picks the screens (addresses and connection state live on 대형 화면 현황).
+  // 라이브 이벤트 현황 picks the screens (addresses and connection state live on 실시간 화면 보기).
   const line = screen ? screenLine(screen) : null;
   const nowText = !line ? "확인 중…" : line.kind === "hidden" ? `화면 가림 중 · ${line.name.replace("설정된 화면 · ", "")}` : line.kind === "off" ? "대형 화면 꺼짐" : line.name;
   return <>

@@ -1,5 +1,5 @@
 // 발표 화면 창: 실행 팝업에서 「발표 화면」을 고르면 이 노트북의 다른 모니터에 연다.
-// 주소와 연결 상태는 「대형 화면 현황」에서 본다.
+// 주소와 연결 상태는 「실시간 화면 보기」에서 본다.
 
 type WindowSlot = { left: number; top: number; width: number; height: number };
 

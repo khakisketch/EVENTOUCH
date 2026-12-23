@@ -118,7 +118,7 @@ export const CONSOLE_PAGES: Record<ConsolePageId, ConsolePageMeta> = {
   settings: { label: "기본 설정", title: "기본 설정", description: "행사 기본 정보와 운영 기능을 관리합니다.", scope: "event", layout: "workspace" },
   reports: { label: "보고서", title: "사진 보고서", description: "행사 통계와 현장 기록을 정리하고 결과 보고서를 작성합니다.", scope: "event", layout: "workspace" },
   analysis: { label: "기간 분석", title: "기간 분석", scope: "event", layout: "workspace" },
-  screensStatus: { label: "대형 화면 현황", title: "대형 화면 현황", description: "행사 대형 화면과 별도 모니터 화면이 지금 무엇을 보여 주는지 실시간으로 확인합니다.", scope: "event", layout: "workspace" },
+  screensStatus: { label: "실시간 화면 보기", title: "실시간 화면 보기", description: "행사 대형 화면과 별도 모니터 화면이 지금 무엇을 보여 주는지 실시간으로 확인합니다.", scope: "event", layout: "workspace" },
 };
 
 export type EventMenuGroup = {
@@ -399,7 +399,7 @@ const EVENT_MENU_TERMS: Partial<Record<ConsolePageId, string>> = {
   messages: "메시지 문자 발송 SMS LMS MMS 알림톡 예약 예약 발송 대기 예약 취소 발송 관리 발송 기록 발송 내역 보낸 내역 실패",
   messageTemplates: "메시지 템플릿 문구 안내 문자 관리 자동 안내 자동 발송 알림 문구 카카오 검수 승인",
   messageScheduled: "메시지 발송 예정 예약 발송 대기 예약 목록",
-  screensStatus: "대형 화면 현황 독립 모니터 별도 모니터 전광판 행사장 화면 실시간 지금 보여 주는 화면 연결 상태 미리보기",
+  screensStatus: "실시간 화면 보기 대형 화면 현황 독립 모니터 별도 모니터 전광판 행사장 화면 실시간 지금 보여 주는 화면 연결 상태 미리보기",
   operations: "행사 운영 운영 현황 입장·퇴장 현황 접수·입장 접수 입장 출입 관리 체크인 체크아웃 입장 퇴장 데스크 현장 운영 펄스 QR 스캔",
   draws: "경품 추첨 럭키드로우 당첨 돌리기 멈추기 무대 추첨 응모 추첨 무대 진행",
   drawsRoulette: "모바일 룰렛 룰렛 경품 확률 참가자 폰 돌리기",

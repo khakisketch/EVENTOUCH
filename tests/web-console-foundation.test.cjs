@@ -69,7 +69,7 @@ test('navigation registry covers every menu page as metadata only', () => {
   const labels = {
     events: '행사', clients: '고객사', team: '팀·권한',
     // 2026-12-22 owner (2차): 라이브 이벤트의 하위 화면은 줄이 없는 설정 화면이다(이름은 그대로).
-    programsScene: '전광판 장면', programsDraw: '럭키드로우', programsPoll: '투표/설문', programsQuiz: '퀴즈', programsQa: 'Q&A', programsSurvey: '만족도 평가', screensStatus: '대형 화면 현황',
+    programsScene: '전광판 장면', programsDraw: '럭키드로우', programsPoll: '투표/설문', programsQuiz: '퀴즈', programsQa: 'Q&A', programsSurvey: '만족도 평가', screensStatus: '실시간 화면 보기',
     participantRegistration: '참가 접수', participantImport: '명단 가져오기', messageCompose: '문자(알림톡) 발송',
     live: '현장 모드', programs: '라이브 이벤트', draws: '경품 추첨', drawsRoulette: '모바일 룰렛', drawsLucky: '럭키 번호', drawsVote: '팀 투표', rewards: '경품 지급', analysis: '기간 분석',
   };
@@ -98,7 +98,7 @@ test('navigation exposes rail order, root ids and existing routes', () => {
   // Pages that exist and resolve but have no menu row of their own: each lives under a row (railPageFor) or under none.
   assert.deepEqual(
     quotedList(nav.match(/RAIL_HIDDEN_PAGE_IDS: readonly ConsolePageId\[\] = \[([\s\S]*?)\];/u)[1]).sort(),
-    // 2026-12-22 owner (2차): 라이브 이벤트의 설정 화면(목록·종류별·장면·대형 화면 현황)도 줄이 없다.
+    // 2026-12-22 owner (2차): 라이브 이벤트의 설정 화면(목록·종류별·장면·실시간 화면 보기)도 줄이 없다.
     ['analysis', 'drawsVote', 'drawsRoulette', 'drawsLucky', 'draws', 'live', 'participantImport', 'participantRegistration', 'rewards',
       'programs', 'programsDraw', 'programsPoll', 'programsQuiz', 'programsQa', 'programsSurvey', 'programsScene', 'screensStatus', 'messageScheduled'].sort(),
   );

@@ -1,6 +1,6 @@
 "use client";
 
-// 화면 내용 고르기: 독립 스크린 패널과 대형 화면 현황이 함께 쓴다.
+// 화면 내용 고르기: 독립 스크린 패널과 실시간 화면 보기가 함께 쓴다.
 import { useState } from "react";
 import ProductButton from "../../../../ui/ProductButton";
 import ProductSelect from "../../../../ui/ProductSelect";

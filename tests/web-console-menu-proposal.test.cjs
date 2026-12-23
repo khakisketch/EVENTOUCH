@@ -25,7 +25,7 @@ const PROPOSAL = [
   ['참가자·출입', ['입장·퇴장', '참가자 리스트', '현장 등록']],
   // 2026-12-23 owner 시안: 문자·알림톡은 세 줄. 예약은 「보낸 내역」의 「예약」에서 본다.
   ['문자·알림톡', ['보내기', '보낸 내역', '템플릿·자동 안내']],
-  // 2026-12-22 owner (2차): 「라이브 이벤트」는 현황 한 화면 — 탭 막대 없음. 목록·종류별 화면·장면·대형 화면 현황은 현황 카드의 「설정」으로 들어가는 설정 화면이다.
+  // 2026-12-22 owner (2차): 「라이브 이벤트」는 현황 한 화면 — 탭 막대 없음. 목록·종류별 화면·장면·실시간 화면 보기는 현황 카드의 「설정」으로 들어가는 설정 화면이다.
   ['라이브 이벤트', ['라이브 이벤트 현황']],
   ['부스·포토', ['부스 이용 인증형', '스탭 인증형', '포토 이벤트']],
   // 2026-12-21 owner: 부스·포토/행사 안내 페이지를 codex 시안대로 — 탭 「행사 페이지」를 「페이지 꾸미기」로 부른다.
@@ -39,7 +39,7 @@ const ROUTES = {
   '템플릿·자동 안내': '/messages/templates',
   '부스 이용 인증형': '/booths', '스탭 인증형': '/booths/staff', '포토 이벤트': '/programs/photo',
   '기본 설정': '/settings', '참가자 양식 설정': '/form', '공지사항': '/content', '타임테이블': '/content/program', '행사장 정보': '/content/venue', '행사 게시판': '/programs/board', '페이지 꾸미기': '/page',
-  '현장 사진 관리': '/photos', '보고서': '/reports', '대형 화면 현황': '/screens-status',
+  '현장 사진 관리': '/photos', '보고서': '/reports', '실시간 화면 보기': '/screens-status',
 };
 const base = '/console/events/e1';
 const ALL_FEATURES = ['poll', 'quiz', 'qa', 'draw', 'survey', 'stamp', 'photo', 'board', 'venue', 'screen', 'reward'];
@@ -163,7 +163,7 @@ test('visibility: the feature rows are always in the menu (owner, v1.2 step 5); 
   const labels = (context) => nav.visibleMenuGroups(context).flatMap((group) => group.items.map(nav.railLabel));
   assert.equal(labels({ features: ALL_FEATURES, canManageEvidencePhotos: true }).length, 20); // 2026-12-22 owner (2차): 라이브 이벤트는 현황 한 줄
   assert.equal(labels({ features: [], canManageEvidencePhotos: true }).length, 20, 'with every feature off every row is still there (현황 stays: phones-only events still run from it)');
-  assert.equal(nav.isMenuPageVisible('screensStatus', { features: ['screen'], canManageEvidencePhotos: true }), true, '대형 화면 현황 opens while the screen feature is on');
+  assert.equal(nav.isMenuPageVisible('screensStatus', { features: ['screen'], canManageEvidencePhotos: true }), true, '실시간 화면 보기 opens while the screen feature is on');
   assert.equal(nav.isMenuPageVisible('screensStatus', { features: [], canManageEvidencePhotos: true }), false, '... and not while it is off');
   for (const name of ['라이브 이벤트 현황', '포토 이벤트', '행사 게시판', '부스 이용 인증형', '스탭 인증형', '행사장 정보']) {
     assert.ok(labels({ features: [], canManageEvidencePhotos: true }).includes(name), `${name} stays in the menu while its feature is off`);
