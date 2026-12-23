@@ -13,7 +13,7 @@ const path = require('node:path');
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
-const { settlePublished, contentTab } = require('./ui-journey-helpers.cjs');
+const { settlePublished, contentTab, closeContentEditor, contentEditor } = require('./ui-journey-helpers.cjs');
 
 const LANDSCAPE = { width: 1920, height: 1080 };
 const PORTRAIT = { width: 1080, height: 1920 };
@@ -136,9 +136,11 @@ async function main() {
 
     // 모바일 콘솔에서도 편집 칸이 넘치지 않는다.
     await operator.setViewportSize({ width: 390, height: 844 });
+    await operator.locator('#content-panel li').filter({ hasText: titleA }).last().getByRole('button').first().click(); // publishing closed the editor popup
     await operator.locator('#content-program-image').evaluate((node) => node.scrollIntoView({ block: 'start' }));
     await operator.screenshot({ path: path.join(out, 'console-editor-390.png') });
     check('the console editor does not overflow at 390px', !(await operator.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)));
+    await closeContentEditor(operator);
     await operator.setViewportSize({ width: 1440, height: 900 });
 
     // ── 2. 참가자 프로그램 화면(390px) ──
@@ -226,7 +228,7 @@ async function main() {
     // ── 4. 콘솔에서 이미지 제거 → 게시 ──
     await operator.locator('#content-panel li').filter({ hasText: titleA }).last().getByRole('button').first().click();
     await operator.locator('#content-program-title').waitFor();
-    await operator.getByRole('button', { name: '이미지 제거', exact: true }).click();
+    await contentEditor(operator).getByRole('button', { name: '이미지 제거', exact: true }).click();
     check('removing hides the preview in the editor', await operator.locator('#content-program-image-alt').count() === 0);
     await operator.getByRole('button', { name: '게시 검토', exact: true }).click();
     await dialog.getByRole('heading', { name: '일정 게시 검토', exact: true }).waitFor();

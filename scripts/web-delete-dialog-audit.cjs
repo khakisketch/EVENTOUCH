@@ -103,14 +103,14 @@ async function main() {
       await page.locator('li').filter({ hasText: '삭제 확인 공지' }).first().getByRole('button').first().click();
       const noticeForm = editorForm();
       await noticeForm.waitFor();
-      await checkDialog(width, 'notice', noticeForm.getByRole('button', { name: '삭제', exact: true }), /공지를 삭제할까요\?/, 'notice-delete');
+      await checkDialog(width, 'notice', noticeForm.getByRole('button', { name: '삭제', exact: true }), /공지를 삭제할까요\?/, 'notice-delete', '삭제하기');
 
       // Program delete.
       await page.goto(`${f.baseUrl}/console/events/${f.eventId}/content#content-program`, { waitUntil: 'networkidle' });
       await page.locator('li').filter({ hasText: '삭제 확인 일정' }).first().getByRole('button').first().click();
       const programForm = editorForm();
       await programForm.waitFor();
-      await checkDialog(width, 'program', programForm.getByRole('button', { name: '삭제', exact: true }), /일정을 삭제할까요\?/, 'program-delete');
+      await checkDialog(width, 'program', programForm.getByRole('button', { name: '삭제', exact: true }), /일정을 삭제할까요\?/, 'program-delete', '삭제하기');
 
       // Desk delete from a LIVE board card: the setup fold is closed, the dialog must still be visible and focusable.
       await page.goto(`${f.baseUrl}/console/events/${f.eventId}/operations?setup=1`, { waitUntil: 'networkidle' });
@@ -161,16 +161,16 @@ async function main() {
     await page.goto(`${f.baseUrl}/console/events/${f.eventId}/content`, { waitUntil: 'networkidle' });
     await page.locator('li').filter({ hasText: '삭제 확인 공지' }).first().getByRole('button').first().click();
     await editorForm().getByRole('button', { name: '삭제', exact: true }).click();
-    await alertDialog().getByRole('button', { name: '삭제하기', exact: true }).click();
+    await alertDialog('삭제하기').getByRole('button', { name: '삭제하기', exact: true }).click();
     await page.getByText('공지를 삭제했습니다.').first().waitFor();
-    await alertDialog().waitFor({ state: 'hidden' });
+    await alertDialog('삭제하기').waitFor({ state: 'hidden' });
     await page.waitForFunction(() => ![...document.querySelectorAll('#content-panel li')].some(li => li.textContent.includes('삭제 확인 공지')), null, { timeout: 15000 });
 
     // Program: confirm for real.
     await page.goto(`${f.baseUrl}/console/events/${f.eventId}/content#content-program`, { waitUntil: 'networkidle' });
     await page.locator('li').filter({ hasText: '삭제 확인 일정' }).first().getByRole('button').first().click();
     await editorForm().getByRole('button', { name: '삭제', exact: true }).click();
-    await alertDialog().getByRole('button', { name: '삭제하기', exact: true }).click();
+    await alertDialog('삭제하기').getByRole('button', { name: '삭제하기', exact: true }).click();
     await page.getByText('일정을 삭제했습니다.').first().waitFor();
 
     // Desk: a stale delete closes the dialog and the error shows on the page; the retry deletes.
