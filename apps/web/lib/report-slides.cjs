@@ -320,7 +320,8 @@ function dataSlideFigures(snapshot) {
     const dots = count !== null && respondents ? Math.round((count / respondents) * 5) : 0;
     return { key, label, count, dots };
   });
-  const booths = (snapshot && Array.isArray(snapshot.booths) ? snapshot.booths : [])
+  const savedBooths = snapshot && Array.isArray(snapshot.booths) ? snapshot.booths : null;
+  const booths = (savedBooths || [])
     .filter(isRecord).slice(0, 7)
     .map((booth) => ({ name: String(booth.name || ''), used: wholeCount(booth.used), capacity: wholeCount(booth.capacity) }));
   return {
@@ -334,6 +335,8 @@ function dataSlideFigures(snapshot) {
       { label: 'QR 체크아웃 참가자', value: wholeCount(snapshot && snapshot.checkouts) },
     ],
     booths,
+    // Unreadable stored booths are not the same as an event without booths.
+    boothsKnown: savedBooths !== null && savedBooths.every(isRecord),
   };
 }
 

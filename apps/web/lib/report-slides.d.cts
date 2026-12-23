@@ -55,6 +55,7 @@ export type DataFigures = {
   respondents: number | null;
   stats: Array<{ label: string; value: number | null }>;
   booths: Array<{ name: string; used: number | null; capacity: number | null }>;
+  boothsKnown: boolean;
 };
 
 export const MAX_ELEMENTS: number;

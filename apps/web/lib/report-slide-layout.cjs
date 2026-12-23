@@ -246,7 +246,7 @@ function dataSlide(b, slide, snapshot) {
       b.text([MARGIN + leftW - 150, top + 224 + index * 28, 150, 28], used, { size: 14, align: 'right', valign: 'middle' });
     });
   } else {
-    b.text([MARGIN, top + 224, leftW, 28], '기록된 부스가 없습니다.', { size: 14, color: GRAY, valign: 'middle' });
+    b.text([MARGIN, top + 224, leftW, 28], figures.boothsKnown ? '기록된 부스가 없습니다.' : '저장된 부스 정보를 확인할 수 없습니다.', { size: 14, color: GRAY, valign: 'middle' });
   }
   title(rightX, top, rightW, '행사 만족도 평가');
   figures.satisfaction.forEach((level, index) => {

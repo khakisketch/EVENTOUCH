@@ -272,3 +272,13 @@ test('adding a template slide inserts it after the current one and ids stay uniq
   assert.equal(result.slides[3].kind, 'photoTwo');
   assert.equal(new Set(result.slides.map((slide) => slide.id)).size, result.slides.length);
 });
+
+test('읽을 수 없는 부스 자료는 부스가 없는 행사와 다르게 적는다', () => {
+  const layout = require('../apps/web/lib/report-slide-layout.cjs');
+  const deck = (snapshot) => JSON.stringify(layout.buildDefaultSlides(snapshot, { eventName: '행사' }));
+  assert.match(deck({ booths: [] }), /기록된 부스가 없습니다/);
+  for (const snapshot of [{}, { booths: '손상' }, { booths: [null] }]) {
+    assert.match(deck(snapshot), /저장된 부스 정보를 확인할 수 없습니다/);
+    assert.doesNotMatch(deck(snapshot), /기록된 부스가 없습니다/);
+  }
+});

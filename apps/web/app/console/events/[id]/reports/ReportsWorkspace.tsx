@@ -175,6 +175,34 @@ const ATTENDANCE_LABELS = [
   ["cancellationReview", "취소 기록 확인 필요"],
 ] as const;
 
+// What the saved figures cannot vouch for. The slides are the client's document, so the operator reads these beside them.
+function savedReportWarnings(snapshot: ReportSnapshot | null | undefined): string[] {
+  const damaged = (value: unknown) => !Array.isArray(value) || value.some((item) => typeof item !== "object" || item === null || Array.isArray(item));
+  const metrics = snapshot?.metrics;
+  const lines: string[] = [];
+  if (!metrics || typeof metrics !== "object" || Array.isArray(metrics)) lines.push("저장된 참가·입장 집계를 확인할 수 없습니다.");
+  else {
+    const count = (value: unknown) => typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : null;
+    const attendance = count(metrics.attendanceReview);
+    const cancellation = count(metrics.cancellationReview);
+    if (attendance === null) lines.push("저장 당시 출입 기록의 확인 필요 여부는 이 보고서에서 확인할 수 없습니다.");
+    else {
+      if (attendance > 0) lines.push(`출입 기록 확인 필요 ${attendance}명 · 입장 수와 입장률이 실제와 다를 수 있습니다.`);
+      if (metrics.attendanceReviewVersion !== 2) lines.push("저장 당시 최근 출입 이력과의 일치 여부는 확인할 수 없습니다.");
+    }
+    if (cancellation === null) lines.push("취소 기록과 신청 상태를 확인한 결과가 저장되지 않았습니다.");
+    else if (cancellation > 0) lines.push(`취소 기록과 신청 상태가 다른 ${cancellation}명이 등록 집계에 포함돼 있습니다.`);
+  }
+  const programs = damaged(snapshot?.programs);
+  const booths = damaged(snapshot?.booths);
+  if (programs && booths) lines.push("저장된 참여 프로그램과 부스 정보를 확인할 수 없습니다.");
+  else if (programs) lines.push("저장된 참여 프로그램 정보를 확인할 수 없습니다.");
+  else if (booths) lines.push("저장된 부스 정보를 확인할 수 없습니다.");
+  if (damaged(snapshot?.survey)) lines.push("저장된 만족도 정보를 확인할 수 없습니다.");
+  if (damaged(snapshot?.photos)) lines.push("저장된 승인 사진 정보를 확인할 수 없습니다.");
+  return lines;
+}
+
 function reportAttendance({ total, pending, approved, checked, inside, attendanceReview, cancellationReview }: Ready["metrics"]): ReportAttendance {
   return { total, pending, approved, checked, inside, attendanceReview, cancellationReview };
 }
@@ -898,6 +926,8 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
       }
       if (command === "report.publish" && payload.id === closeReportId) closePublishedFocusRef.current = true;
       if (command === "report.create") {
+        // The list is still empty until the reload: do not offer the first-report form again on top of it.
+        autoCreateEvent.current = request.eventId;
         // The new report opens at once, so the operator sees what was made
         // instead of hunting for it in the switcher.
         if (closeCreateRef.current) {
@@ -1060,6 +1090,7 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
   const missingSources = (Object.keys(REPORT_SOURCE_LABELS) as ReportSource[])
     .filter((key) => !sources[key] && !(key === "survey" && (!sources.modules || !sources.responses)) && !(key === "draw" && !sources.modules))
     .map((key) => REPORT_SOURCE_LABELS[key]);
+  const detailWarnings = detail ? savedReportWarnings(detail.snapshot) : [];
   const missingSourceText = [...missingSources, ...(!state.cancellationReviewSupported ? ["취소 기록 검토"] : [])].join(" · ") || "행사";
   const closeReport = state.reports.find((report) => report.id === closeReportId);
   // One quiet line above the report switcher: where the close flow stands
@@ -1284,6 +1315,7 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
                       {focusEdit && inlineEdit ? <ProductButton type="button" variant="ghost" icon={<XIcon />} disabled={draftDirty || busy} title={draftDirty ? "저장하거나 취소한 뒤에 닫을 수 있습니다" : undefined} onClick={() => setFocusEdit(false)}>닫기</ProductButton> : null}
                     </span>
                   </div>
+                  {detailWarnings.length ? <ConsoleFeedback kind="warning">{detailWarnings.map((line) => <span key={line} className={styles.savedWarning}>{line}</span>)}</ConsoleFeedback> : null}
                   <ReportSlideEditor
                     key={detail.id}
                     eventId={eventId}

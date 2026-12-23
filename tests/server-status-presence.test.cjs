@@ -73,7 +73,7 @@ test('an attendee inside cannot lose approval before a successful exit', async (
     assert.ok((racingEntry.status === 200 && racingStatus.status === 409) ||
       (racingEntry.status === 409 && racingStatus.status === 200), 'one conflicting operation wins under the event lock');
     const raced = (await read()).participants.find(p => p.id === other.id);
-    assert.equal(raced.inside && raced.status !== 'APPROVED', false, 'concurrency cannot strand an attendee');
+    assert.equal(raced.inside === true && raced.status !== 'APPROVED', false, 'concurrency cannot strand an attendee');
 
     const broken = await read(); broken.participants[0].status = 'PENDING';
     await h.database.query('UPDATE event_workspaces SET payload=$2::jsonb WHERE event_id=$1', [eventId, JSON.stringify(broken)]);
