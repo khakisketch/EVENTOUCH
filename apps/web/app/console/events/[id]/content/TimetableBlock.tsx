@@ -22,7 +22,7 @@ export type Timetable = { fileId: string; name: string; alt: string };
 
 const MAX_BYTES = 499999;
 const ALT_MAX = 240;
-const FILE_HELP = "JPG 또는 PNG, 500KB 미만. 저장하면 바로 참가자 「프로그램」 화면에 보입니다.";
+const FILE_HELP = "JPG 또는 PNG, 500KB 미만. 저장하면 바로 참가자 「행사 안내」 화면에 보입니다.";
 
 function newId(): string {
   return typeof crypto.randomUUID === "function" ? crypto.randomUUID() : `web-${Date.now()}-${Math.floor(Math.random() * 1e9)}`;
@@ -182,7 +182,7 @@ export default function TimetableBlock({ eventId, timetable, canWrite, archived,
   return (
     <section className={styles.timetable} aria-labelledby="content-timetable-title">
       <h3 className={styles.groupTitle} id="content-timetable-title">타임테이블 이미지</h3>
-      <p className={styles.help}>참가자 「프로그램」 화면에 한 장으로 보이는 시간표입니다. 개별 일정과 별개로 올리며 게시 검토 없이 저장하면 바로 공개됩니다.</p>
+      <p className={styles.help}>참가자 「행사 안내」 화면에 한 장으로 보이는 시간표입니다. 개별 일정과 별개로 올리며 게시 검토 없이 저장하면 바로 공개됩니다.</p>
       {shownSrc ? (
         <figure className={styles.timetablePreview}>
           {/* eslint-disable-next-line @next/next/no-img-element */}

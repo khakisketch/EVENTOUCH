@@ -1,6 +1,7 @@
 /* 「전광판 장면」 탭: 설명 한 줄, 「장면 편집」 버튼, 장면 썸네일 줄. 390px에서는 썸네일이 가로로 밀려 넘어간다. */
 .page { display: grid; gap: var(--s4); min-width: 0; word-break: keep-all; }
 .notice { margin: 0; color: var(--muted); font-size: var(--text-sm); }
+.inlineLink { color: var(--ink); font-weight: var(--fw-strong); text-decoration: underline; text-underline-offset: 3px; }
 .studio { display: grid; gap: var(--s3); min-width: 0; word-break: keep-all; overflow-wrap: anywhere; }
 .lead { margin: 0; color: var(--muted); font-size: var(--text-sm); }
 .stripActions { display: flex; flex-wrap: wrap; gap: var(--s2); }

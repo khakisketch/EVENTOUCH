@@ -57,7 +57,7 @@ export default function ScenesWorkspace({ eventId }: { eventId: string }) {
           logoFileId={source.logoFileId} venueName={source.venueName} canEdit={canEdit} canShow={false} send={send}
           onChanged={reload} onNotice={setNotice}
         />
-        <p className={styles.notice}>만든 장면은 <ProductLink variant="ghost" href={`${base}/live-board`}>라이브 이벤트 현황</ProductLink>에서 카드를 눌러 대형 화면에 띄웁니다.</p>
+        <p className={styles.notice}>만든 장면은 <ProductLink className={styles.inlineLink} href={`${base}/live-board`}>라이브 이벤트 현황</ProductLink>에서 카드를 눌러 대형 화면에 띄웁니다.</p>
       </div>
     </ConsolePage>
   );

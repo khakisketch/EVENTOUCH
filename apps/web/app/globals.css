@@ -219,7 +219,7 @@ select[aria-invalid="true"] {
 .site-page {
   width: calc(100% - var(--s5) * 2);
   max-width: var(--web-content-max);
-  min-height: 100svh;
+  min-height: var(--attendee-page-min, 100svh);
   margin-inline: auto;
   padding-block: var(--s5) var(--s7);
 }
@@ -1404,8 +1404,8 @@ svg.console-brand-mark {
   background:
     linear-gradient(var(--nav), var(--nav)) top / 100% 16px no-repeat local,
     linear-gradient(var(--nav), var(--nav)) bottom / 100% 16px no-repeat local,
-    radial-gradient(farthest-side at 50% 0, color-mix(in srgb, var(--side-text) 60%, transparent), transparent) top / 100% 16px no-repeat scroll,
-    radial-gradient(farthest-side at 50% 100%, color-mix(in srgb, var(--side-text) 60%, transparent), transparent) bottom / 100% 16px no-repeat scroll;
+    radial-gradient(farthest-side at 50% 0, color-mix(in srgb, var(--side-text) 16%, transparent), transparent) top / 100% 16px no-repeat scroll,
+    radial-gradient(farthest-side at 50% 100%, color-mix(in srgb, var(--side-text) 16%, transparent), transparent) bottom / 100% 16px no-repeat scroll;
 }
 
 /* Hairlines on the ink rail use the stage line, not the paper line. */
@@ -1834,6 +1834,8 @@ svg.console-brand-mark {
 
 .console-content-shell {
   display: flex;
+  word-break: keep-all;
+  overflow-wrap: break-word;
   min-width: 0;
   min-height: 100svh;
   flex-direction: column;

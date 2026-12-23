@@ -108,7 +108,7 @@ test('old booth setup addresses land on the booth tab with their hash and querie
 test('review fixes: view-aware permission warnings, one stuck-state guard, honest labels and links (2026-12-08)', () => {
   const ops = read('events/[id]/operations/OperationsWorkspace.tsx');
   // The desk warning belongs to the desk view and points a booth-only operator to the 부스 tab; the booth warning to the booth view.
-  assert.match(ops, /\{!boothsView && canWriteBooth && !canWriteOnsite \? \([\s\S]*?데스크 변경은 현장 운영 권한이 없습니다\.[\s\S]*?\{stampEnabled \? <> 부스는 <ProductLink variant="ghost" href=\{`\/console\/events\/\$\{encodeURIComponent\(eventId\)\}\/booths`\}>부스 이용 인증형<\/ProductLink>에서 변경할 수 있습니다\.<\/> : null\}/u);
+  assert.match(ops, /\{!boothsView && canWriteBooth && !canWriteOnsite \? \([\s\S]*?데스크 변경은 현장 운영 권한이 없습니다\.[\s\S]*?\{stampEnabled \? <> 부스는 <ProductLink className=\{styles\.inlineLink\} href=\{`\/console\/events\/\$\{encodeURIComponent\(eventId\)\}\/booths`\}>부스 이용 인증형<\/ProductLink>에서 변경할 수 있습니다\.<\/> : null\}/u);
   assert.match(ops, /\{boothsView && canWriteOnsite && !canWriteBooth \? \([\s\S]*?부스·스탬프 지도 변경은 부스 권한이 없습니다\./u);
   assert.doesNotMatch(ops, /다른 구역은 그대로 변경할 수 있습니다/u, 'the untrue sentence is gone');
   assert.doesNotMatch(ops, /title="부스 \(선택\)"/u);

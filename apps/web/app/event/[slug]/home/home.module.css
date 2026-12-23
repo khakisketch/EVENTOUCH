@@ -2,7 +2,7 @@
    This client-facing theme stays local to the attendee surface. */
 
 .homePage {
-  --home-viewport-height: 100svh;
+  --home-viewport-height: var(--attendee-page-min, 100svh);
   width: 100%;
   max-width: 520px;
   min-height: var(--home-viewport-height);

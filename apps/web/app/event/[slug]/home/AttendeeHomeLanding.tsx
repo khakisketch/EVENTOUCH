@@ -6,6 +6,7 @@ import { HOME_FEED_LIMIT, normalizeHomeStyle, readableInk, type HomePhoto, type 
 import { normalizeHomeMenus, type ConfigurableHomeMenu, type HomeMenus } from "../../../../lib/attendee-home-menus";
 import { HOME_MENU_LABELS, PLAY_KEYS, playMenuKeys } from "../../../../lib/attendee-home-extras";
 import HomeHero from "./HomeHero";
+import ContactText from "../ui/ContactText";
 import AttendeeSurface from "../ui/AttendeeSurface";
 import AttendeeSectionHeader from "../ui/AttendeeSectionHeader";
 import { homeLook } from "../../../../lib/attendee-look";
@@ -239,7 +240,7 @@ export default function AttendeeHomeLanding({
       <footer className={L.planFoot}>
         {contact.trim() ? (
           <p className={L.contact} data-home-contact="">
-            {/문의/.test(contact) ? null : "현장 문의: "}{phoneHref(contact) ? <a href={phoneHref(contact)}>{contact.trim()}</a> : contact.trim()}
+            {/문의/.test(contact) ? null : "현장 문의: "}{phoneHref(contact) ? <a href={phoneHref(contact)}><ContactText>{contact.trim()}</ContactText></a> : <ContactText>{contact.trim()}</ContactText>}
           </p>
         ) : null}
         <p className={L.wordmark} role="img" aria-label="EVENTOUCH">

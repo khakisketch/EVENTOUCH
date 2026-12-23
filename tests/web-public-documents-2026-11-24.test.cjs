@@ -107,7 +107,7 @@ test('every place that sends an attendee to the organizer shows the contact it h
   // The consent area links the policy in a new tab so the half-filled form stays.
   assert.match(register, /href="\/privacy" target="_blank" rel="noopener noreferrer"/);
   // Reopened 2026-12-16: the application note says the contact through the same shared line (no doubled 「문의」).
-  assert.match(read(`${EVENT}/ticket/TicketView.tsx`), /변경이 필요하면 \{organizerContactLine\(state\.contact, "행사 운영자에게 문의하세요\."\)\}/);
+  assert.match(read(`${EVENT}/ticket/TicketView.tsx`), /변경이 필요하면 <ContactText>\{organizerContactLine\(state\.contact, "행사 운영자에게 문의하세요\."\)\}<\/ContactText>/);
 });
 
 // ---- decision 7: one support address ---------------------------------------------------------

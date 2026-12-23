@@ -853,11 +853,7 @@
   margin-inline: auto;
 }
 
-.deskColumn .archiveCheck {
-  width: 100%;
-  max-width: 720px;
-  margin-inline: auto;
-}
+.deskColumn .archiveCheck { width: 100%; }
 
 /* Close status: a plain line with hairlines, not a card or a band. */
 .statusLine {
@@ -1279,7 +1275,7 @@
 @media (max-width: 880px) {
   .mobileReportSwitch { display: flex; gap: var(--s2); margin-top: var(--s2); }
   .mobileReportSwitch > button { flex: 1; }
-  .mobileReportSwitch > button[aria-pressed="true"] { border-color: var(--ink); color: var(--ink); }
+  .mobileReportSwitch > button[aria-pressed="true"] { border: 1px solid var(--ink); background: var(--surface-muted); color: var(--ink); }
   .content[data-mobile-view="preview"] > .railSide, .content[data-mobile-view="settings"] > .deskColumn { display: none; }
 }
 

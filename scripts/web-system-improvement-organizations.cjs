@@ -10,7 +10,7 @@ const crypto = require('node:crypto');
 const assert = require('node:assert/strict');
 const { startAuditFixture } = require('./audit-fixture.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
-const { openStudioPanel, messageStep, openRecipientList, openSendReview } = require('./ui-journey-helpers.cjs');
+const { openStudioPanel, messageStep, openRecipientList, openSendReview, settleAnimations } = require('./ui-journey-helpers.cjs');
 const captureRoot = process.env.EVENTOUCH_CAPTURE_ROOT || defaultCaptureDir(`system-improvement-20261024/ux-${runStamp()}`);
 const runId = process.env.EVENTOUCH_AUDIT_RUN_ID || new Date().toISOString().replace(/[:.]/g, '-');
 const OUT = path.join(captureRoot, `organizations-${runId}`);
@@ -89,6 +89,7 @@ async function main() {
     const capture = async (page, name) => { await page.screenshot({ path: `${OUT}/${name}.png`, fullPage: false }); };
     const inspect = async (page, name) => {
       check(`${name} no horizontal overflow`, await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      await settleAnimations(page); // a popup still fading in reads as a false contrast failure
       await page.evaluate(require('axe-core').source);
       const violations = await page.evaluate(async () => (await window.axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa'] } })).violations.map((v) => ({ id: v.id, impact: v.impact, nodes: v.nodes.length })));
       axe.push({ name, violations });

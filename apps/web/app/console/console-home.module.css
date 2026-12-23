@@ -226,6 +226,11 @@
   margin-block: -14px;
   white-space: nowrap;
 }
+/* 휴대폰에서는 링크가 다음 줄로 내려가므로 앞줄 끝에 가운뎃점만 남지 않게 한다. */
+@media (max-width: 640px) {
+  .rowActionDot { display: none; }
+  .rowAction { display: flex; width: fit-content; margin-block: 0 -8px; }
+}
 /* 승인 대기 링크 (행·선택 날짜 목록 공통): 채움이 아니라 밑줄 글자. 행 끝에서 눌러 처리하는 작업이다. */
 .rowAction,
 .agendaAction { color: var(--ink); font-size: var(--text-sm); font-weight: var(--fw-strong); text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; }

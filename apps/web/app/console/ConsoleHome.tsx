@@ -309,7 +309,7 @@ function EventRow({ event, clientName, todayKey }: { event: ConsoleEvent; client
               {rest}
               {event.pending > 0 ? (
                 <>
-                  {lead || rest ? " · " : ""}
+                  {lead || rest ? <span className={styles.rowActionDot}> · </span> : null}
                   {/* The next action sits in the line only when there is one: no permanent footer, no `0명` indicator. */}
                   <ProductLink
                     className={styles.rowAction}

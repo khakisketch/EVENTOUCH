@@ -33,6 +33,7 @@ import { useCommandIds, useGuestReceipts } from "../../../../lib/use-guest-recei
 import { boothCanAttempt, boothHoursLine, boothOperatingStatus, isBoothContextChanged } from "../../../../lib/booth-availability";
 import { captureServerClock, readServerClock, type ServerClock } from "../../../../lib/server-clock";
 import { consumeTicketIntake, fetchAttendeeTicket, forgetRefusedTicket, settleVerifiedTicket } from "../../../../lib/attendee-ticket-intake";
+import ContactText from "../ui/ContactText";
 import { noTicketHereNote } from "../attendee-guidance";
 import { signupAvailability, type SignupAvailability } from "../signup-availability";
 import { asRecord, text } from "../../../../lib/json-guards";
@@ -1259,7 +1260,7 @@ export default function HomeShell({ slug }: { slug: string }) {
           <h1 className={styles.stateTitle}>{title}</h1>
           <AttendeeStateMessage kind={state.reason === "transient" ? "error" : "info"} title={state.message}>
             {state.reason === "ticket-invalid" && recoveryBlocked
-              ? noTicketHereNote(organizerContact)
+              ? <ContactText>{noTicketHereNote(organizerContact)}</ContactText>
               : state.reason === "event-missing"
                 ? "문자나 안내문에 적힌 주소를 다시 확인하거나, 행사 주최 측에 문의해 주세요."
                 : null}
@@ -1532,7 +1533,7 @@ function PlayNeedTicket({ slug, recoveryBlocked, organizerContact }: { slug: str
   return (
     <div className={styles.playNeedTicket}>
       <AttendeeStateMessage kind="info" icon="ticket" title="참여하려면 티켓을 확인해 주세요.">
-        {recoveryBlocked ? noTicketHereNote(organizerContact) : "게임, 투표와 참여 프로그램은 신청한 티켓을 확인하면 열려요."}
+        {recoveryBlocked ? <ContactText>{noTicketHereNote(organizerContact)}</ContactText> : "게임, 투표와 참여 프로그램은 신청한 티켓을 확인하면 열려요."}
         {!canApply && signup ? ` ${signup.title}` : ""}
       </AttendeeStateMessage>
       <p className={styles.playTicketLinks}>
@@ -1587,7 +1588,7 @@ function NeedTicket({ slug }: { slug: string }) {
     <section className={styles.needTicket}>
       <AttendeeStateMessage kind="info" icon="ticket" title="이 브라우저에서 티켓을 찾지 못했습니다.">
         {recoveryBlocked
-          ? noTicketHereNote(organizerContact)
+          ? <ContactText>{noTicketHereNote(organizerContact)}</ContactText>
           : "신청한 티켓을 확인하면 이 참여를 이어서 할 수 있어요."}
         {!canApply ? ` ${signup.title}` : ""}
       </AttendeeStateMessage>

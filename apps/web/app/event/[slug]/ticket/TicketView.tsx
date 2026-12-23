@@ -17,6 +17,7 @@ import BottomAction from "../ui/BottomAction";
 import { DEFAULT_ATTENDEE_THEME, type AttendeeTheme } from "../event-theme";
 import { readPublicEventContext } from "../../../../lib/public-event-context";
 import { publicRecoveryContact } from "../../../../lib/public-recovery-contact";
+import ContactText from "../ui/ContactText";
 import { noTicketHereNote, organizerContactLine, TICKET_BROWSER_NOTE } from "../attendee-guidance";
 import type { SignupAvailability } from "../signup-availability";
 import type { PublicEventContext as EventContext } from "../../../../lib/public-event-context";
@@ -620,7 +621,7 @@ export default function TicketView({ slug, initialTicket = "", mode = "ticket", 
         <Heading>티켓이 확인되지 않습니다</Heading>
         <AttendeeStateMessage kind="info" icon="ticket" className={styles.messageInline} title={!storageAvailable ? "이 화면에서 티켓이 확인되지 않습니다." : "이 브라우저에서 티켓을 찾지 못했습니다."}>
           {!storageAvailable ? null : recoveryBlocked
-            ? noTicketHereNote(organizerContact)
+            ? <ContactText>{noTicketHereNote(organizerContact)}</ContactText>
             : "신청할 때 쓴 연락처를 인증하면 다시 열 수 있습니다."}
           {signup && signup.kind !== "open" ? ` ${signup.title}` : ""}
         </AttendeeStateMessage>
@@ -686,7 +687,7 @@ export default function TicketView({ slug, initialTicket = "", mode = "ticket", 
   const applicationDetails = (
     <details className={styles.applicationDetails} ref={applicationRef} open={wantsApplication || undefined}>
       <summary data-disclosure-indicator="">내 신청 정보</summary>
-      <p className={styles.applicationNote}>신청한 정보를 확인할 수 있습니다. 변경이 필요하면 {organizerContactLine(state.contact, "행사 운영자에게 문의하세요.")}</p>
+      <p className={styles.applicationNote}>신청한 정보를 확인할 수 있습니다. 변경이 필요하면 <ContactText>{organizerContactLine(state.contact, "행사 운영자에게 문의하세요.")}</ContactText></p>
       {state.application.length ? <dl className={styles.applicationList}>
         {state.application.map((row, index) => <div key={`${row.label}-${index}`}><dt>{row.label}</dt><dd>{row.value}</dd></div>)}
       </dl> : <p className={styles.applicationNote}>표시할 신청 정보가 없습니다.</p>}
@@ -695,9 +696,9 @@ export default function TicketView({ slug, initialTicket = "", mode = "ticket", 
   // The one place that explains where the ticket opens again (every other screen points here).
   // True boundary: the browser that registered, not the tab (see attendee-guidance.ts).
   const recoveryNote = state.ticket ? !storageAvailable ? (
-    <p className={styles.ticketRecovery}>이 브라우저에서 티켓 보관이 차단되어 있습니다. 이 화면을 벗어나거나 새로고침하면 티켓을 다시 확인해야 할 수 있습니다. {state.ended ? "" : "입장 QR 화면을 캡처해 두세요. "}{organizerContactLine(state.contact)}</p>
+    <p className={styles.ticketRecovery}>이 브라우저에서 티켓 보관이 차단되어 있습니다. 이 화면을 벗어나거나 새로고침하면 티켓을 다시 확인해야 할 수 있습니다. {state.ended ? "" : "입장 QR 화면을 캡처해 두세요. "}<ContactText>{organizerContactLine(state.contact)}</ContactText></p>
   ) : recoveryBlocked ? (
-    <p className={styles.ticketRecovery}>{state.ended ? "이 브라우저에서는 티켓을 다시 열 수 있습니다. 다른 기기나 시크릿 창에서는 열리지 않습니다." : TICKET_BROWSER_NOTE} {organizerContactLine(state.contact)}</p>
+    <p className={styles.ticketRecovery}>{state.ended ? "이 브라우저에서는 티켓을 다시 열 수 있습니다. 다른 기기나 시크릿 창에서는 열리지 않습니다." : TICKET_BROWSER_NOTE} <ContactText>{organizerContactLine(state.contact)}</ContactText></p>
   ) : (
     <p className={styles.ticketRecovery}>
       이 브라우저에서는 티켓을 다시 열 수 있습니다. 다른 기기나 시크릿 창에서는{" "}

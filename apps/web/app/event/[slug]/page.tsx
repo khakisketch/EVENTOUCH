@@ -17,6 +17,7 @@ import PublicProgramSchedule, { type PublicProgramScheduleItem } from "./PublicP
 import AddressCopyButton from "./AddressCopyButton";
 import TabTicketChoice from "./TabTicketChoice";
 import OpenOnHash from "./OpenOnHash";
+import ContactText from "./ui/ContactText";
 import { noTicketHereNote } from "./attendee-guidance";
 import { mayHaveTicket, signupAvailability } from "./signup-availability";
 import styles from "./public-event.module.css";
@@ -385,7 +386,7 @@ export default async function EventPage({
           {recoveryBlocked && !attendeePreview ? (
             <details className={styles.recoveryDetails}>
               <summary data-disclosure-indicator>이미 신청하셨나요?</summary>
-              <p className={styles.recoveryNote} role="note">{noTicketHereNote(recoveryContact)} <ProductLink variant="ghost" href={`${guideHref}/ticket`} prefetch={false}>이 브라우저에서 내 티켓 열기</ProductLink></p>
+              <p className={styles.recoveryNote} role="note"><ContactText>{noTicketHereNote(recoveryContact)}</ContactText> <ProductLink variant="ghost" href={`${guideHref}/ticket`} prefetch={false}>이 브라우저에서 내 티켓 열기</ProductLink></p>
             </details>
           ) : null}
         </TabTicketChoice>

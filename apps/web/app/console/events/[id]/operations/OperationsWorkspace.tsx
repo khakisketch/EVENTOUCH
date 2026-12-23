@@ -1511,13 +1511,13 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
           {!boothsView && canWriteBooth && !canWriteOnsite ? (
             <ConsoleFeedback kind="warning">
               데스크 변경은 현장 운영 권한이 없습니다.
-              {stampEnabled ? <> 부스는 <ProductLink variant="ghost" href={`/console/events/${encodeURIComponent(eventId)}/booths`}>부스 이용 인증형</ProductLink>에서 변경할 수 있습니다.</> : null}
+              {stampEnabled ? <> 부스는 <ProductLink className={styles.inlineLink} href={`/console/events/${encodeURIComponent(eventId)}/booths`}>부스 이용 인증형</ProductLink>에서 변경할 수 있습니다.</> : null}
             </ConsoleFeedback>
           ) : null}
           {boothsView && modeHint && stampMode !== null && stampMode !== modeHint ? (
             <ConsoleFeedback kind="info">
               지금은 {modeHint === "SELF" ? "스탭 인증형" : "부스 이용 인증형"}으로 운영 중입니다. 스탬프 투어는 한 번에 한 방식만 진행할 수 있습니다.
-              {" "}방식은 아래 「부스 인증 방식」에서 바꿀 수 있고, 진행 중인 방식의 화면은 <ProductLink variant="ghost" href={consolePageHref(modeHint === "SELF" ? "boothsStaff" : "booths", eventId) ?? ""}>{CONSOLE_PAGES[modeHint === "SELF" ? "boothsStaff" : "booths"].label}</ProductLink>입니다.
+              {" "}방식은 아래 「부스 인증 방식」에서 바꿀 수 있고, 진행 중인 방식의 화면은 <ProductLink className={styles.inlineLink} href={consolePageHref(modeHint === "SELF" ? "boothsStaff" : "booths", eventId) ?? ""}>{CONSOLE_PAGES[modeHint === "SELF" ? "boothsStaff" : "booths"].label}</ProductLink>입니다.
             </ConsoleFeedback>
           ) : null}
           {boothsView && canWriteOnsite && !canWriteBooth ? (
@@ -1843,7 +1843,7 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
               <ConsoleEmptyState title="등록된 부스가 없습니다" description={boothBlocked ? undefined : "「부스 추가」로 첫 부스를 만들면 참가자가 스탬프를 받을 수 있습니다."} />
             )}
             <p className={styles.hint} data-booth-photo-link="true">
-              참가자가 올린 사진은 <ProductLink variant="ghost" href={consolePageHref("programsPhoto", eventId) ?? ""}>포토 이벤트</ProductLink>에서 확인합니다.
+              참가자가 올린 사진은 <ProductLink className={styles.inlineLink} href={consolePageHref("programsPhoto", eventId) ?? ""}>포토 이벤트</ProductLink>에서 확인합니다.
             </p>
             {stampMode !== "SELF" && booths.length ? (
               <p className={styles.hint}>
@@ -1930,7 +1930,7 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
             onSave={(count, prize) => runCommand("stamp.goal.save", { count, prize }, (result) => !prize ? "완주 경품을 껐습니다."
               : `완주 경품을 저장했습니다. 부스 ${count}곳을 인증하면 「${prize}」가 지급 대기로 등록됩니다.${Number(result.minted) > 0 ? ` 이미 기준을 채운 ${Number(result.minted)}명에게 지금 등록했습니다.` : ""}`)}
           />
-          {state.rewardEnabled ? <p className={styles.hint}>완주 경품의 지급 처리는 <ProductLink variant="ghost" href={consolePageHref("rewards", eventId) ?? "#"}>{CONSOLE_PAGES.rewards.title}</ProductLink>에서 합니다.</p> : null}
+          {state.rewardEnabled ? <p className={styles.hint}>완주 경품의 지급 처리는 <ProductLink className={styles.inlineLink} href={consolePageHref("rewards", eventId) ?? "#"}>{CONSOLE_PAGES.rewards.title}</ProductLink>에서 합니다.</p> : null}
           <TicketInitialForm
             value={state.ticketInitial}
             busy={busy}

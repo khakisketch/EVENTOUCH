@@ -29,6 +29,8 @@
 .cardMain:focus-visible { outline: 3px solid var(--focus, var(--ink)); outline-offset: 2px; }
 /* 카드 아래 「설정」「삭제」: 글자 행동(ghost, 44px). 삭제는 확인 팝업 뒤에만 지운다. */
 .cardTools { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s1); padding: 0 var(--s2) var(--s1); border-top: 1px solid var(--line); }
+/* 설정·삭제가 없는 카드(퀴즈 순위)도 같은 높이를 지켜 상태 줄이 옆 카드와 맞는다. */
+.cardTools:empty { min-height: calc(44px + var(--s1)); border-top-color: transparent; }
 .cardRemove { color: var(--danger); }
 .cardIcon { grid-row: 1 / span 2; }
 .cardKind { min-width: 0; color: var(--muted); font-size: var(--text-xs); font-weight: var(--fw-strong); }
@@ -65,6 +67,7 @@
 .connectBody { display: grid; gap: var(--s4); padding: 0 var(--s4) var(--s4); }
 @media (min-width: 1024px) { .connectBody { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); align-items: start; } }
 .panel { display: grid; gap: var(--s2); min-width: 0; }
+.panel > button { justify-self: start; }
 .panelHead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2); min-width: 0; }
 .panelTitle { margin: 0; font-size: var(--text-sm); font-weight: var(--fw-strong); }
 .screenList { display: grid; gap: var(--s2); margin: 0; padding: 0; list-style: none; }

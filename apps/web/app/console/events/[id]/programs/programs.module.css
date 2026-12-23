@@ -1262,15 +1262,16 @@ button.drawerItemMain { cursor: pointer; min-height: 44px; align-content: center
    the program on its own view (data-view, what only phones did before). Tokens only; titles wrap, numbers stay on one line; on a phone a row
    reflows vertically (icon + title, then the chip, count and the way in), never a horizontal scroll. */
 .studioGrid { display: block; }
+.studioList > h2 { margin-top: var(--s4); }
 .studioGrid[data-view="list"] > .studioSelected { display: none; }
 .studioGrid[data-view="detail"] > .studioList { display: none; }
 .studioGrid[data-view="detail"] .studioSelected { padding: 0; border: 0; }
 .programHead,
-.programRow { display: grid; grid-template-columns: 44px minmax(0, 2.4fr) minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, .8fr) 96px; align-items: center; column-gap: var(--s3); }
+.programRow { display: grid; grid-template-columns: 48px minmax(0, 2.4fr) minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, .8fr) 96px; align-items: center; column-gap: var(--s3); }
 .programHead { padding: var(--s2) var(--s3); border-bottom: 1px solid var(--line); color: var(--muted); font-size: var(--text-sm); }
 .programHead > :first-child { grid-column: 1 / 3; }
 .studioChoices > li + li { border-top: 1px solid var(--line); }
-.studioChoices .programRow { grid-template-columns: 44px minmax(0, 2.4fr) minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, .8fr) 96px; min-height: 72px; padding: var(--s3); border: 0; border-radius: 0; cursor: pointer; }
+.studioChoices .programRow { grid-template-columns: 48px minmax(0, 2.4fr) minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, .8fr) 96px; column-gap: var(--s3); min-height: 72px; padding: var(--s3); border: 0; border-radius: 0; cursor: pointer; }
 .studioChoices .programRow:hover:not(:disabled) { background: var(--surface-muted); }
 .studioChoices .programRow[aria-pressed="true"] { background: transparent; border: 0; }
 .programRowTitle { min-width: 0; font-size: var(--text-lg); font-weight: var(--fw-strong); overflow-wrap: anywhere; word-break: keep-all; }
@@ -1280,9 +1281,10 @@ button.drawerItemMain { cursor: pointer; min-height: 44px; align-content: center
 /* 행 끝 「⋯」 메뉴(삭제, 2026-12-22): 행 버튼 옆 44px 칸. 머리 줄도 같은 폭만큼 비운다. */
 .studioChoices > .programRowItem { display: flex; align-items: center; }
 .studioChoices > .programRowItem > .programRow { flex: 1 1 auto; min-width: 0; }
-.programRowMenu { flex: 0 0 auto; padding-right: var(--s2); }
+.programRowMenu { flex: 0 0 60px; }
 .studioChoices .programRowMenu .programRowRemove { min-width: 44px; min-height: 44px; padding: 0 var(--s3); color: var(--danger); word-break: keep-all; white-space: nowrap; }
-.studioList .programHead { padding-right: calc(var(--s3) + 52px); }
+.studioList .programHead,
+.studioChoices > li:not(.programRowItem) > .programRow { padding-right: calc(var(--s3) + 60px); }
 .programRowState { display: flex; flex-wrap: wrap; gap: var(--s1); }
 .studioChoices .programChip { display: inline-flex; align-items: center; min-height: 28px; padding: 0 var(--s3); border-radius: var(--r-pill); background: var(--surface-muted); color: var(--muted); font-size: var(--text-sm); font-weight: var(--fw-strong); white-space: nowrap; }
 .studioChoices .programChip[data-tone="live"] { background: var(--success-soft); color: var(--success); }
@@ -1290,7 +1292,8 @@ button.drawerItemMain { cursor: pointer; min-height: 44px; align-content: center
 .studioChoices .programRowGo { color: var(--ink); font-weight: var(--fw-strong); white-space: nowrap; }
 @media (max-width: 768px) {
   .programHead { display: none; }
-  .studioChoices .programRow { grid-template-columns: 44px minmax(0, 1fr) auto; grid-template-areas: "tile title go" "tile type type" "tile state count"; row-gap: var(--s1); }
+  .studioChoices > li:not(.programRowItem) > .programRow { padding-right: var(--s3); }
+  .studioChoices .programRow { grid-template-columns: 48px minmax(0, 1fr) auto; grid-template-areas: "tile title go" "tile type type" "tile state count"; row-gap: var(--s1); }
   .studioChoices .programRow > :nth-child(1) { grid-area: tile; align-self: start; }
   .studioChoices .programRow > .programRowTitle { grid-area: title; }
   .studioChoices .programRow > .programRowType { grid-area: type; color: var(--muted); font-size: var(--text-sm); }

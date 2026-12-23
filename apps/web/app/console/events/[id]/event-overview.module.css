@@ -969,6 +969,13 @@
    each stage keeps only what it needs: before the event the schedule sits beside
    the signup flow (no empty entry log); during the event the day's schedule sits
    beside the live entry feed; after the event the summary leads with a result ring. */
+/* 2026-12-23: 숫자판·공지 막대가 이름 없는 칸에 끼어들지 않도록 카드 묶음은 쓰인 순서대로 한 줄씩 놓는다. 「지금 할 일」과 「최종 요약」만 나란히 선다. */
+.overviewCanvas.cardDeck { grid-template-areas: none; row-gap: var(--s4); }
+.overviewCanvas.cardDeck > * { grid-area: auto; grid-column: 1 / -1; margin-block: 0; }
+@media (min-width: 1101px) {
+  .overviewCanvas.cardDeck:not(.overviewArchived) > .regionQueue,
+  .overviewCanvas.cardDeck:not(.overviewArchived) > .regionMetrics { grid-column: auto; }
+}
 .cardDeck .regionRunbook,
 .cardDeck .regionRecent,
 .cardDeck .regionAnalysis,
@@ -1024,6 +1031,7 @@
 @media (max-width: 640px) {
   .cardDeck .regionRunbook, .cardDeck .regionRecent, .cardDeck .regionAnalysis, .cardDeck .rail { padding: var(--s4); }
   .cardDeck .runbookCue { grid-template-columns: 52px minmax(0, 1fr); }
+  .cardDeck .runbookCue > .runbookStatus { grid-column: 2; justify-self: start; }
   .periodStat strong { font-size: var(--text-xl); }
   .endTop { flex-direction: column; align-items: flex-start; }
 }

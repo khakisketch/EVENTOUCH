@@ -1,6 +1,6 @@
 /* The attendee 프로그램 screen. Phone first; the body never grows past a
    reading column, and every text container breaks Korean at word boundaries. */
-.page { min-height: 100svh; width: 100%; margin: 0 auto; }
+.page { min-height: var(--attendee-page-min, 100svh); width: 100%; margin: 0 auto; }
 .page > :first-child { width: min(100%, 640px); margin: 0 auto; }
 .body { display: grid; gap: var(--s4); width: min(100%, 640px); margin: 0 auto; padding: var(--s4) var(--s4) var(--s6); }
 

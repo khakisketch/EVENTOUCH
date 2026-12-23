@@ -8,6 +8,8 @@
 .counts strong { font-size: var(--h2); font-weight: var(--fw-heavy); font-variant-numeric: tabular-nums; line-height: 1; }
 .counts span { color: var(--muted); font-size: var(--text-sm); }
 /* 2026-12-21 owner: 참가자·출입/문자 화면을 codex 시안대로 — 집계는 테두리 있는 칸 띠, 최근 처리는 결과 칩이 붙은 표형 목록. */
+/* 콘솔의 흰 바탕에서는 카드 여백이 안쪽으로 밀려 보인다: 휴대폰에서는 다른 줄과 같은 왼쪽 선에 맞춘다. */
+@media (max-width: 768px) { :global(.operations-page) .panel { padding-inline: 0; } }
 .panel:not(.bare) .counts { padding: var(--s3); border: 1px solid var(--line); border-radius: var(--r-card); }
 .counts p + p { padding-left: var(--s3); border-left: 1px solid var(--line); }
 .result { display: inline-flex; align-items: center; min-height: 28px; padding: 0 var(--s3); border-radius: var(--r-pill); background: var(--surface-muted); color: var(--ink); font-size: var(--text-sm); font-weight: var(--fw-strong); white-space: nowrap; }

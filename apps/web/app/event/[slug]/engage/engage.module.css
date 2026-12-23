@@ -378,7 +378,7 @@
   --engage-ground: var(--ev-ground, var(--paper));
   --engage-ink: var(--ev-ground-ink, var(--ink));
   max-width: none;
-  min-height: 100svh;
+  min-height: var(--attendee-page-min, 100svh);
   padding-inline: max(var(--s4), calc((100% - 520px) / 2));
   background: var(--engage-ground);
   color: var(--engage-ink);

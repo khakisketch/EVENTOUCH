@@ -26,6 +26,7 @@ import { confirmsGuestCommand, confirmsGuestPhotoUpload } from "../../../../lib/
 import { useUnsavedNavigationGuard } from "../../../../lib/use-unsaved-navigation-guard";
 import { consumeTicketIntake, fetchAttendeeTicket, forgetRefusedTicket, settleVerifiedTicket } from "../../../../lib/attendee-ticket-intake";
 import { fitImage } from "../../../../lib/image-fit";
+import ContactText from "../ui/ContactText";
 import { noTicketHereNote, organizerContactLine } from "../attendee-guidance";
 import { mayHaveTicket, signupAvailability, type SignupAvailability } from "../signup-availability";
 import { publicRecoveryContact } from "../../../../lib/public-recovery-contact";
@@ -1262,7 +1263,7 @@ export default function EngageClient({ slug }: { slug: string }) {
           <h2>티켓이 확인되지 않습니다</h2>
           <AttendeeStateMessage kind="info" icon="ticket" title="참여 콘텐츠에는 본인 티켓이 필요합니다.">
             {recoveryBlocked
-              ? noTicketHereNote(contact)
+              ? <ContactText>{noTicketHereNote(contact)}</ContactText>
               : "이 브라우저에서 티켓을 찾지 못했습니다. 신청할 때 쓴 연락처를 인증해 티켓을 다시 연결하세요."}
           </AttendeeStateMessage>
           {state.signup && !signupOpen ? (

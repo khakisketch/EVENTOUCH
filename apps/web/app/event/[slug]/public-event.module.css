@@ -577,7 +577,7 @@
 }
 
 /* W74: a compact content-first guide, independent of the home composition. */
-.guidePage { min-height: 100svh; width: 100%; margin: 0 auto; }
+.guidePage { min-height: var(--attendee-page-min, 100svh); width: 100%; margin: 0 auto; }
 .guideBody { display: grid; gap: var(--s4); width: min(100%, 640px); margin: 0 auto; padding: var(--s4) var(--s4) var(--s7); }
 .guideHeader { display: flex; align-items: center; gap: var(--s3); padding-bottom: var(--s3); border-bottom: 1px solid var(--line); min-width: 0; }
 .guideHeader > a { flex: none; padding-inline: var(--s2); }

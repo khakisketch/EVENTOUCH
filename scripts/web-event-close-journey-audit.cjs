@@ -918,6 +918,9 @@ async function main() {
       }
       await page.getByRole('tablist', { name: '보고서 선택' }).getByRole('tab').first().click();
       await page.waitForFunction(() => { const rect = document.getElementById('report-detail')?.getBoundingClientRect(); return rect && rect.top >= 0 && rect.top < innerHeight; });
+      // A report opens on 슬라이드; on a phone the close link sits on the 보고서 설정 pane.
+      const returnSettings = page.getByRole('group', { name: '보고서 작업 화면' }).getByRole('button', { name: '보고서 설정', exact: true });
+      if (await returnSettings.isVisible()) await returnSettings.click();
       await page.locator('[data-report-close-return]').click();
       // The click updates the selected report locally before Next commits
       // its query navigation. Reload only after the actual report-bearing

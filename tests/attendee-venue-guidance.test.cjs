@@ -21,6 +21,7 @@ const guideNoticeList = loadComponent('../event/[slug]/GuideNoticeList');
 const guideVenueCard = loadComponent('../event/[slug]/GuideVenueCard');
 // Reopened 2026-12-16 (AD2): the venue now opens from the place row's fold; its #public-venue opener runs for real (it draws a hidden marker).
 const openOnHash = loadComponent('../event/[slug]/OpenOnHash');
+const contactText = loadComponent('../event/[slug]/ui/ContactText');
 const attendeeHome = require('../apps/web/lib/attendee-home.ts');
 const jsonGuards = require('../apps/web/lib/json-guards.ts');
 // The surface colors are not what these tests are about; the real helper is covered by the home layout tests.
@@ -94,6 +95,7 @@ async function renderVenue(venue, published, features = ['venue'], program = [],
       if (id === './GuideAutoRefresh') return { __esModule: true, default: () => null };
       if (id === './GuideVenueCard') return { __esModule: true, default: guideVenueCard };
       if (id === './OpenOnHash') return { __esModule: true, default: openOnHash };
+      if (id === './ui/ContactText') return { __esModule: true, default: contactText };
       throw new Error(`Unexpected dependency: ${id}`);
     },
   });

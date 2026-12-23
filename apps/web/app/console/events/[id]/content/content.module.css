@@ -168,6 +168,11 @@
 @media (max-width: 768px) {
   /* The pill already says the state; the tile would take 48px from a title that has 160px. */
   .ledgerItem .dot { display: none; }
+  /* 제목이 「대형 화면에 고정」과 한 줄을 나누면 두 글자만 남는다: 휴대폰에서는 단추를 아래 줄에 둔다. */
+  .ledgerItem > [data-has-action="true"] { flex-wrap: wrap; row-gap: 0; }
+  .ledgerItem > [data-has-action="true"] > :first-child { flex: 1 1 100%; }
+  .ledgerItem > [data-has-action="true"] > :last-child:not(:first-child) { padding-inline-start: var(--s3); }
+  .ledgerItem + .ledgerItem { border-top: 1px solid var(--line); }
 }
 
 .editor { display: grid; gap: var(--s3); min-width: 0; }

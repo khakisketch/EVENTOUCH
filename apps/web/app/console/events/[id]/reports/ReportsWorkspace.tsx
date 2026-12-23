@@ -1285,11 +1285,11 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
             ))}
           </div><ProductButton type="button" variant="ghost" disabled={writeLocked || !reportSourcesAvailable || draftDirty || busy} onClick={openReportCreate}>보고서 추가</ProductButton></details>
         ) : null}
-        {detail || creatingReport ? <div className={styles.mobileReportSwitch} role="group" aria-label="보고서 작업 화면">
+        {detail ? <div className={styles.mobileReportSwitch} role="group" aria-label="보고서 작업 화면">
           <ProductButton type="button" variant="ghost" aria-pressed={mobileReportView === "preview"} onClick={() => setMobileReportView("preview")}>슬라이드</ProductButton>
           <ProductButton type="button" variant="ghost" aria-pressed={mobileReportView === "settings"} onClick={() => setMobileReportView("settings")}>보고서 설정</ProductButton>
         </div> : null}
-        <div className={`${styles.content} ${detail && !creatingReport ? styles.contentWide : ""}`} data-mobile-view={detail || creatingReport ? mobileReportView : undefined} id="report-panel" role={detail && state.reports.length > 0 ? "tabpanel" : undefined} aria-labelledby={detail && state.reports.length > 0 ? `report-tab-${detail.id}` : undefined}>
+        <div className={`${styles.content} ${detail && !creatingReport ? styles.contentWide : ""}`} data-mobile-view={detail ? mobileReportView : undefined} id="report-panel" role={detail && state.reports.length > 0 ? "tabpanel" : undefined} aria-labelledby={detail && state.reports.length > 0 ? `report-tab-${detail.id}` : undefined}>
           <div className={styles.deskColumn}>
             {detail ? (
               <>
