@@ -1317,6 +1317,10 @@
   :global([data-console-page="attendeePage"]) .pageHeader .pageActions { justify-content: flex-start; margin-top: var(--s3); }
 }
 
+/* 2026-12-23: the docked bar shows every button, so on a phone it is up to four rows tall; the last row of the page scrolls clear of it. */
+@media (max-width: 768px) { :global([data-console-page="attendeePage"]):global([data-console-page="attendeePage"]) { padding-block-end: 180px; } }
+@media (max-width: 599px) { :global([data-console-page="attendeePage"]):global([data-console-page="attendeePage"]) { padding-block-end: 240px; } }
+
 /* W66: the event operations task controls share the navigation row. */
 @media (min-width: 769px) {
   :global(:is([data-console-page="programs"], [data-console-page="operations"], [data-console-page="rewards"], [data-entry-head])) .pageHeader:has(.pageActions):has(.pageSwitch:not(:empty)) { grid-template-areas: "back back" "meta meta" "title title" "desc desc" "switch actions" "badges badges"; grid-template-rows: auto auto var(--control-min-size) auto auto auto; border-bottom: 1px solid var(--line); }

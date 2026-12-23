@@ -28,7 +28,7 @@ import OrganizationSwitcher, { OrganizationContextNotice } from "../Organization
 import { ensureOperatorContext, getOperatorContextSnapshot, isOrganizationContextBlock, isOrganizationSelectionRequired, resetOperatorContext } from "../../lib/operator-context";
 import { useOperatorContextSnapshot } from "../../lib/use-operator-context";
 import { clearOperatorReceipts } from "../../lib/operator-receipts";
-import EventScreenControl from "./EventScreenControl";
+import EventScreenControl, { BroadcastBarPlaceholder } from "./EventScreenControl";
 import { canWriteEvent } from "../../lib/event-capabilities";
 import OperatorReceiptRecovery from "../ui/OperatorReceiptRecovery";
 
@@ -542,6 +542,8 @@ function ConsoleShellFrame({ children }: { children: React.ReactNode }) {
     shellData && ["AGENCY", "MANAGER"].includes(shellData.role)
   );
   const eventMeta = shellData?.currentEventMeta ?? null;
+  // 라이브 이벤트 화면 위의 「현재 송출」 줄이 설 자리(EventScreenControl의 broadcastBar와 같은 화면).
+  const broadcastBarWaiting = Boolean(isEventPath && !shellData && !shellError && currentPage?.pageId && currentPage.pageId !== "liveBoard" && sectionOf(currentPage.pageId)?.id === "live");
   const eventFeatures = shellData?.currentEventFeatures ?? NO_EVENT_FEATURES;
   const showPendingApprovalBadge = Boolean(
     showOperatorNavBadges && eventMeta && eventMeta.pending > 0 && isApprovalQueueRelevant(eventMeta.stage)
@@ -1325,6 +1327,8 @@ function ConsoleShellFrame({ children }: { children: React.ReactNode }) {
 
   /** Top bar of every event page (2026-12-21, codex mockup): collapse button, event name with its switcher, stage chip, 도움말, 참가자 페이지 열기. */
   function renderEventBar() {
+    // While the event's name is on its way the bar keeps its place, so the page does not jump down when it arrives.
+    if (isEventPath && !shellData && !shellError) return <div className={barStyles.bar} aria-hidden="true" />;
     if (!showCurrentEvent || !eventId) return null;
     const stage = barStage(eventMeta?.stage ?? "");
     const slug = eventMeta?.slug;
@@ -1668,7 +1672,7 @@ function ConsoleShellFrame({ children }: { children: React.ReactNode }) {
             // (2026-11-23). The address already names the screen, so its title,
             // description and tab row are drawn at their final place meanwhile
             // (W2, 2026-12-02): nothing moves when the role arrives.
-            <ConsoleRouteSkeleton pageId={currentPage?.pageId} eventId={eventId} />
+            <>{broadcastBarWaiting ? <BroadcastBarPlaceholder /> : null}<ConsoleRouteSkeleton pageId={currentPage?.pageId} eventId={eventId} /></>
           ) : !organization.context ? <section className={freshnessStyles.selectionRequired}>
             <h1>작업할 조직을 선택하세요</h1>
             <p>소속 조직과 그곳에서 맡은 역할을 확인한 뒤 이동합니다.</p>
@@ -1694,6 +1698,7 @@ function ConsoleShellFrame({ children }: { children: React.ReactNode }) {
           <fieldset disabled={organization.changed} className={freshnessStyles.contextLock}>
             <legend className="sr-only">{organization.context.organizationName} 작업 화면{organization.changed ? " · 작업 중인 조직이 바뀌어 잠김" : ""}</legend>
             <ConsoleViewContext.Provider value={viewContext}><SectionTabsContext.Provider value={renderSectionTabs()}>
+              {broadcastBarWaiting ? <BroadcastBarPlaceholder /> : null}
               {showCurrentEvent && eventId && eventFeatures.includes("screen") && !organization.changed ? <EventScreenControl key={`${organization.context.organizationId}:${eventId}`} eventId={eventId} canDisplay={Boolean(shellData?.canDisplay && eventMeta?.stage !== "ARCHIVED")} canScreenPolicy={Boolean(shellData?.canScreenPolicy && eventMeta?.stage !== "ARCHIVED")} broadcastBar={currentSection?.id === "live" && currentPageId !== "liveBoard"} eventEnded={eventMeta?.stage === "ENDED"} /> : null}
               <div key={`${eventId ?? "organization"}:${pageRevision}`} className="console-route-content" inert={leaving} aria-busy={leaving || undefined}>{children}</div>
             </SectionTabsContext.Provider></ConsoleViewContext.Provider>

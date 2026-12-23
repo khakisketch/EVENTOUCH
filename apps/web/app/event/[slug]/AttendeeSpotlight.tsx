@@ -59,7 +59,7 @@ function Banner({ slug }: { slug: string }) {
       if (document.visibilityState === "visible") {
         try {
           const response = await fetch(`/api/public/events/${encodeURIComponent(slug)}`, { cache: "no-store", signal: controller.signal });
-          const data = response.ok ? (await response.json().catch(() => null)) as { workspace?: { spotlight?: unknown } } | null : null;
+          const data = (await response.json().catch(() => null)) as { workspace?: { spotlight?: unknown } } | null;
           if (!cancelled && response.ok) setSpot(parse(data?.workspace?.spotlight));
         } catch { /* 다음 차례에 다시 읽는다 */ }
       }

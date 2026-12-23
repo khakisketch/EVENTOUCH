@@ -126,7 +126,8 @@ async function checkReviewFixes(browser, f, db, w, approved, used, out) {
     assert.notEqual(m.ellipsis, 'ellipsis');
     assert.notEqual(m.nowrap, 'nowrap');
     assert.ok(m.lines > 1.5, `a long title wraps (${m.lines} lines)`);
-    assert.ok(m.arrowX >= 0 && Math.round(m.arrowW) === 44 && m.arrowRight <= m.titleX, 'the back arrow keeps its own column');
+    // 2026-12-23: 한 이벤트 화면의 뒤로 가기는 「‹ 라이브 이벤트」 알약이다(44px 이상, 제목 왼쪽의 제 칸).
+    assert.ok(m.arrowX >= 0 && Math.round(m.arrowW) >= 44 && m.arrowRight <= m.titleX, 'the back arrow keeps its own column');
     assert.equal(m.overflowX, false);
     assert.match(await title.innerText(), /끝까지 읽혀야 하는 제목 확인용 프로그램 이름 표식$/);
     await page.screenshot({ path: path.join(out, 'engage-long-title-320.png') });
@@ -148,7 +149,7 @@ async function checkReviewFixes(browser, f, db, w, approved, used, out) {
     await setPublished(false);
     await page.getByText('선택한 프로그램은 현재 표시할 수 없습니다.').waitFor();
     assert.equal(new URL(page.url()).searchParams.get('program'), 'long-title-poll', 'the pick is kept');
-    assert.equal(await page.getByRole('heading', { level: 1, name: '참여하기' }).count(), 1, 'the header falls back to the list title');
+    assert.equal(await page.getByRole('heading', { level: 1, name: '라이브 이벤트', exact: true }).count(), 1, 'the header falls back to the list title');
     await setPublished(true);
     await page.getByRole('heading', { level: 1, name: /아주 긴 제목의 투표/ }).waitFor();
     assert.equal(await page.getByText('선택한 프로그램은 현재 표시할 수 없습니다.').count(), 0);
@@ -205,7 +206,7 @@ async function checkReviewFixes(browser, f, db, w, approved, used, out) {
     assert.equal(await noEmptyLandmarks(page), 0);
     await page.goto(`${f.baseUrl}/event/${f.slug}/home`, { waitUntil: 'networkidle' });
     await page.getByRole('button', { name: '모바일 티켓' }).waitFor();
-    await page.getByRole('link', { name: '행사 안내', exact: true }).waitFor();
+    await page.getByRole('link', { name: /^행사 안내/ }).waitFor();
     assert.equal(await noEmptyLandmarks(page), 0);
     await page.goto(`${f.baseUrl}/event/${f.slug}`, { waitUntil: 'networkidle' });
     assert.equal(await noEmptyLandmarks(page), 0);
@@ -226,12 +227,16 @@ async function checkReviewFixes(browser, f, db, w, approved, used, out) {
     const { context, page } = await withTicket(approved, { width: 390, height: 844 });
     await page.goto(`${f.baseUrl}/event/${f.slug}/engage`, { waitUntil: 'networkidle' });
     const tab = (name) => page.locator('button[aria-pressed]').filter({ hasText: name });
+    // 2026-12-23: 사진 입력은 그 이벤트 화면 안에 있다. 목록으로 나갔다 다시 열어도 고른 이름은 남지 않는다.
     await tab('사진 공유').click();
+    await openProgram(page, '사진 공유 확인');
     await page.locator('input[type="file"]').setInputFiles({ name: 'tab-check.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==', 'base64') });
     await page.getByText('tab-check.png', { exact: true }).waitFor();
     assert.equal(await page.getByRole('button', { name: '사진 공유', exact: true }).and(page.locator('button[type="submit"]')).isEnabled(), true);
+    await page.getByRole('link', { name: '라이브 이벤트 목록으로 돌아가기', exact: true }).click();
     await tab('투표').click();
     await tab('사진 공유').click();
+    await openProgram(page, '사진 공유 확인');
     await page.getByText('선택한 사진이 없습니다').waitFor();
     assert.equal(await page.locator('button[type="submit"]').filter({ hasText: '사진 공유' }).isDisabled(), true);
     await context.close();
@@ -325,11 +330,12 @@ async function main() {
         try { if (request.postDataJSON().command === 'response.submit') submits += 1; } catch { /* unrelated request */ }
       });
       await page.goto(`${f.baseUrl}/event/${f.slug}/engage?ticket=${encodeURIComponent(approved.ticket)}`, { waitUntil: 'networkidle' });
-      await page.getByRole('heading', { name: '공개 투표' }).waitFor();
+      // 2026-12-23: /engage 목록은 이벤트마다 한 줄이다(제목은 그 화면을 열면 h1).
+      await page.locator('[data-engage-row="published-poll"]').waitFor();
       assert.equal(new URL(page.url()).searchParams.has('ticket'), false);
       const poll = await openProgram(page, '공개 투표');
       await poll.getByRole('radio', { name: /^예/ }).check();
-      await poll.getByRole('button', { name: '투표하기' }).click();
+      await poll.getByRole('button', { name: '투표 제출' }).click();
       await poll.getByText('제출을 마쳤습니다.', { exact: false }).waitFor();
       assert.equal(await page.getByRole('heading', { name: '티켓이 확인되지 않습니다', exact: true }).count(), 0);
       assert.equal(submits, 1);
@@ -349,7 +355,7 @@ async function main() {
       const oldGate = new Promise(resolve => { releaseOld = resolve; });
       try {
         await page.goto(`${f.baseUrl}/event/${f.slug}/engage?ticket=${encodeURIComponent(approved.ticket)}`, { waitUntil: 'networkidle' });
-        await page.getByRole('heading', { name: title('one'), exact: true }).waitFor();
+        await page.locator(`[data-engage-row="${moduleId('one')}"]`).waitFor();
         if (delivery === 'uncancellable') {
           // Model an adapter that ignores cancellation for exactly the next
           // ticket read. Its real HTTP response must reach the old effect.
@@ -388,16 +394,16 @@ async function main() {
             else await route.fulfill({ response });
           } finally { finishRoute(); }
         });
-        const form = step => page.locator(':is(section,[role=region])[aria-labelledby^="engage-"]').filter({ has: page.getByRole('heading', { name: title(step), exact: true }) });
+        const form = step => page.locator('main').filter({ has: page.locator('h1#engage-screen-title').getByText(title(step), { exact: true }) }).locator(':is(section,[role=region])[aria-labelledby="engage-screen-title"]');
         await openProgram(page, title('one'));
         await form('one').getByRole('radio', { name: /^예/ }).check();
-        await form('one').getByRole('button', { name: '투표하기' }).click();
+        await form('one').getByRole('button', { name: '투표 제출' }).click();
         await started;
         await openProgram(page, title('two'));
         await form('two').getByRole('radio', { name: /^예/ }).check();
         await page.evaluate(ticket => { const url = new URL(location.href); url.searchParams.set('ticket', ticket); history.replaceState(null, '', url); }, raceParticipant.ticket);
         const newResponse = page.waitForResponse(response => response.request() !== oldRequest && response.url().endsWith('/ticket') && response.status() === 200);
-        await form('two').getByRole('button', { name: '투표하기' }).click();
+        await form('two').getByRole('button', { name: '투표 제출' }).click();
         await newResponse;
         assert.equal(new URL(page.url()).searchParams.has('ticket'), false);
         releaseOld();
@@ -412,7 +418,7 @@ async function main() {
         assert.equal(await page.evaluate(({ slug, ticket }) => sessionStorage.getItem(`eventouch.ticket.${slug}`) === ticket, { slug: f.slug, ticket: raceParticipant.ticket }), true);
         await openProgram(page, title('three'));
         await form('three').getByRole('radio', { name: /^예/ }).check();
-        await form('three').getByRole('button', { name: '투표하기' }).click();
+        await form('three').getByRole('button', { name: '투표 제출' }).click();
         await form('three').getByText('제출을 마쳤습니다.', { exact: false }).waitFor();
         const current = (await db.query('SELECT payload FROM event_workspaces WHERE event_id=$1', [f.eventId])).rows[0].payload;
         for (const step of ['one', 'two', 'three']) {
@@ -442,7 +448,7 @@ async function main() {
       const page = await context.newPage();
       await page.goto(`${f.baseUrl}/event/${f.slug}/engage?ticket=${encodeURIComponent(approved.ticket)}`, { waitUntil: 'networkidle' });
       // Reopened 2026-11-20: the poll this participant already answered sits in the folded "완료한 참여" list, so it is in the page but not visible.
-      await page.getByRole('heading', { name: '공개 투표', includeHidden: true }).waitFor({ state: 'attached' });
+      await page.locator('[data-engage-row="published-poll"]').waitFor({ state: 'attached' });
       await page.goto(`${f.baseUrl}/event/${nextId}/engage`, { waitUntil: 'networkidle' });
       await page.getByRole('heading', { name: '티켓이 확인되지 않습니다', exact: true }).waitFor();
       assert.equal(new URL(page.url()).searchParams.has('ticket'), false);
@@ -461,7 +467,7 @@ async function main() {
       otherWorkspace.participants[0].name = '두번째 합성 참가자';
       otherWorkspace.participants[0].answers = { published: '두번째 행사 답변' };
       await f.helpers.insertEvent(db, { id: nextId, slug: nextId, orgId: f.helpers.LEGACY_ORG, payload: { ...eventRow, id: nextId, slug: nextId, name: '두번째 합성 행사' }, workspace: otherWorkspace });
-      for (const [suffix, heading] of [['home?view=application', '신청 정보'], ['ticket', '모바일 티켓'], ['engage', '공개 투표']]) {
+      for (const [suffix, heading] of [['home?view=application', '신청 정보'], ['ticket', '모바일 티켓'], ['engage', null]]) {
         const context = await browser.newContext();
         await context.addInitScript(({ slugA, ticketA, slugB, ticketB }) => {
           sessionStorage.setItem(`eventouch.ticket.${slugA}`, ticketA);
@@ -490,7 +496,7 @@ async function main() {
         await page.goto(`${f.baseUrl}/event/${f.slug}/${suffix}`, { waitUntil: 'domcontentloaded' });
         await pendingA;
         await page.goto(`${f.baseUrl}/event/${nextId}/${suffix}`, { waitUntil: 'domcontentloaded' });
-        await page.getByRole('heading', { name: heading }).waitFor();
+        await (suffix === 'engage' ? page.locator('[data-engage-row="published-poll"]') : page.getByRole('heading', { name: heading })).first().waitFor({ state: 'attached' });
         releaseA();
         await page.waitForLoadState('networkidle');
         assert.equal(correctB, true);
@@ -590,6 +596,8 @@ async function main() {
         assert.equal(await page.getByText('초안 표식').count(), 0);
         assert.equal(await page.getByText('꺼진 기능 표식').count(), 0);
         await page.screenshot({ path: path.join(out, 'engage-320.png'), fullPage: true });
+        // 2026-12-23: 한 이벤트 화면의 뒤로 가기는 목록으로, 목록의 뒤로 가기가 참여하기로 간다.
+        await page.getByRole('link', { name: '라이브 이벤트 목록으로 돌아가기', exact: true }).click();
         await page.getByRole('link', { name: '참여하기로 돌아가기', exact: true }).click();
         await page.getByRole('button', { name: '참가자 홈으로 돌아가기', exact: true }).click();
         await page.getByRole('button', { name: '모바일 티켓' }).waitFor();
@@ -666,7 +674,7 @@ async function main() {
       await page.getByText('공개 투표', { exact: true }).first().waitFor();
       assert.equal(await page.getByRole('link', { name: /공개 투표/ }).count(), 0);
       await page.getByRole('button', { name: '참가자 홈으로 돌아가기', exact: true }).click();
-      await page.getByRole('link', { name: '행사 안내', exact: true }).click();
+      await page.getByRole('link', { name: /^행사 안내/ }).click();
       assert.equal(await page.getByText('감사 안내', { exact: true }).count(), 0);
       assert.equal(await page.getByText('게시된 일정 표식', { exact: true }).count(), 0);
       assert.equal(await page.getByText('게시된 장소 표식', { exact: true }).count(), 0);
@@ -682,7 +690,7 @@ async function main() {
       await publishedPage.goto(`${f.baseUrl}/event/${f.slug}/home?view=notice`, { waitUntil: 'networkidle' });
       await publishedPage.getByText('감사 안내', { exact: true }).waitFor();
       await publishedPage.getByRole('button', { name: '참가자 홈으로 돌아가기', exact: true }).click();
-      await publishedPage.getByRole('link', { name: '행사 안내', exact: true }).click();
+      await publishedPage.getByRole('link', { name: /^행사 안내/ }).click();
       await publishedPage.getByText('게시된 일정 표식', { exact: true }).waitFor();
       await publishedPage.getByText('게시된 장소 표식', { exact: true }).first().waitFor();
       // 행사장 안내는 접힌 「오시는 곳」(#public-venue) 안에 있다. 접혀 있으면 펼쳐서 본다.

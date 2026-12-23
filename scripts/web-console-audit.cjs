@@ -1,6 +1,6 @@
 'use strict';
 const { openPlayHub } = require('./attendee-play-hub.cjs');
-const { menuTitle, pageTitle, chooseRadio, openSettingsBasics, openStudioPanel, openReportAnalysis, selectSavedReport, startReportCreate, startStageTransition } = require('./ui-journey-helpers.cjs');
+const { confirmAction, openMenuPage, menuTitle, pageTitle, chooseRadio, openSettingsBasics, openStudioPanel, openReportAnalysis, selectSavedReport, startReportCreate, startStageTransition } = require('./ui-journey-helpers.cjs');
 
 // Permanent real-browser outcome audit for the console unification: every
 // console menu renders inside the shared ConsolePage frame with one
@@ -62,12 +62,12 @@ const SCREENS = [
   { key: 'messages', path: '/console/events/:id/messages', title: menuTitle('messages'), scope: 'event', marker: { css: '#history-heading' } },
   { key: 'operations', path: '/console/events/:id/operations?setup=1', title: menuTitle('operations'), scope: 'event', marker: { css: '#ops-board, #ops-desks' } }, // 진행 중에는 데스크 보드가, 그 밖에는 1단계가 먼저 보인다
   { key: 'live', path: '/console/events/:id/live', title: menuTitle('live'), scope: 'event', marker: { css: '[data-live-room]' } },
-  { key: 'programs', path: '/console/events/:id/programs', title: menuTitle('programs'), scope: 'event', marker: { role: 'button', name: '프로그램 추가' } },
-  { key: 'draws', path: '/console/events/:id/draws', title: menuTitle('draws'), scope: 'event', marker: { css: 'section[aria-label="무대"]' } },
+  { key: 'programs', path: '/console/events/:id/programs', title: pageTitle('programs'), scope: 'event', marker: { css: '[data-create-event]' } },
+  { key: 'draws', path: '/console/events/:id/draws', title: pageTitle('draws'), scope: 'event', marker: { css: 'section[aria-label="무대"]' } },
   { key: 'photos', path: '/console/events/:id/photos', title: menuTitle('photos'), scope: 'event', marker: { css: '#evidence-photo-sections' } },
   { key: 'content', path: '/console/events/:id/content', title: menuTitle('content'), scope: 'event', marker: { css: '#content-panel' } },
   { key: 'attendeePage', path: '/console/events/:id/page', title: menuTitle('attendeePage'), scope: 'event', marker: { css: '#theme-save-draft' } },
-  { key: 'rewards', path: '/console/events/:id/rewards', title: menuTitle('rewards'), scope: 'event', marker: { role: 'region', name: '경품 지급 목록' } },
+  { key: 'rewards', path: '/console/events/:id/rewards', title: pageTitle('rewards'), scope: 'event', marker: { role: 'region', name: '경품 지급 목록' } },
   { key: 'settings', path: '/console/events/:id/settings', title: menuTitle('settings'), scope: 'event', marker: { role: 'tab', name: '기본 정보' } },
   { key: 'reports', path: '/console/events/:id/reports', title: menuTitle('reports'), scope: 'event', marker: { role: 'tab', name: '보고서' } },
   { key: 'analysis', path: '/console/events/:id/analysis', title: menuTitle('analysis'), scope: 'event', marker: { css: '#period-preset-2' } },
@@ -338,6 +338,13 @@ async function waitForMarker(page, marker, timeout = 15000) {
   }
 }
 
+// 2026-12-23 (owner 시안): 「이벤트 만들기」 is a two-step chooser; 「내용 작성」 opens the create popup.
+async function openNewProgram(page, kind) {
+  await page.locator('[data-create-event]').first().click();
+  await page.getByRole('button', { name: kind }).first().click();
+  await page.getByRole('button', { name: /내용 작성 →$/ }).click();
+}
+
 // The shared frame contract: exactly one H1 with the registry title, the
 // the phone-only event name on event scope (no breadcrumb), and one real loaded marker —
 // ConsolePage renders the same shell for error states, so the H1 alone
@@ -373,10 +380,9 @@ async function assertConsoleScreen(page, screen, eventId, eventName) {
   const h1Count = await page.locator('main h1').count();
   if (h1Count !== 1) throw new Error(`${screen.key}: expected a single H1, found ${h1Count}`);
   const h1Text = (await page.locator('main h1').first().innerText()).trim();
-  // V3.3 V7: the overview's title is the event name itself (its description line is the date, time and place); the menu row is 참가자 현황.
-  const expectedTitle = screen.key === 'overview' ? eventName : screen.title;
-  if (h1Text !== expectedTitle) {
-    throw new Error(`${screen.key}: H1 is ${JSON.stringify(h1Text)}, expected ${JSON.stringify(expectedTitle)}`);
+  // 2026-12-22 (owner 시안): the overview's title is 「행사 홈」 like every other screen's; its description line is the date and place.
+  if (h1Text !== screen.title) {
+    throw new Error(`${screen.key}: H1 is ${JSON.stringify(h1Text)}, expected ${JSON.stringify(screen.title)}`);
   }
   // No legacy back row: the rail owns navigation, the frame owns context.
   if (await page.getByRole('link', { name: '← 운영 현황' }).count()) {
@@ -391,8 +397,8 @@ async function assertConsoleScreen(page, screen, eventId, eventName) {
   const phoneName = page.locator('main [class*="pageMeta"]');
   const phoneNameCount = await phoneName.count();
   if (screen.key === 'overview') {
-    // The h1 is the event name, so the separate phone event-name line is never visible (it is hidden on every width).
-    if (phoneNameCount && await phoneName.first().isVisible()) throw new Error('overview: no separate event-name line above the event-name title');
+    // The overview draws no separate phone event-name line.
+    if (phoneNameCount && await phoneName.first().isVisible()) throw new Error('overview: no separate event-name line above the title');
   } else if (screen.scope === 'event') {
     if (phoneNameCount !== 1) throw new Error(`${screen.key}: expected one phone event-name span, found ${phoneNameCount}`);
     const nameVisible = await phoneName.first().isVisible();
@@ -431,7 +437,7 @@ async function headerGeometry(page) {
 async function axeViolations(page) {
   await page.evaluate(axeSource);
   return page.evaluate(async () => {
-    const results = await window.axe.run(document, {
+    const results = await window.axe.run({ include: [document], exclude: [['[data-slide-frame]']] }, { // a report slide is the document in the owner's template colours, not the screen
       resultTypes: ['violations'],
       runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] },
     });
@@ -598,6 +604,7 @@ async function assertResponseLossRetry(page, helpers, baseUrl, eventId, eventNam
       await page.locator('#console-global-menu').waitFor({ state: 'visible', timeout: 10000 });
     }
   }
+  if (guardPathname.endsWith('/messages')) await openMenuPage(page, 'messages');
   await page.locator(guardSelector).first().click();
   await page.waitForTimeout(800);
   if (unexpectedConfirm !== null) {
@@ -891,6 +898,8 @@ async function main() {
           if (!wrap.checked || wrap.broken.length) throw new Error(`Korean draw premise breaks inside words: ${JSON.stringify(wrap)}`);
           // The group filter lives in the 추첨 프로그램 만들기 dialog, which 참여 이벤트 opens through /draws?new=program (2026-12-01: no header button).
           await page.goto(`${baseUrl}${screenPath(SCREENS.find((screen) => screen.key === 'draws'), eventId)}?new=program`, { waitUntil: 'networkidle' });
+          // 2026-12-22: the target filters are folded under 「고급 설정」.
+          await page.locator('[data-draw-advanced] > summary').click();
           const input = page.locator('#draw-groups-input');
           await input.fill('알파 운영팀');
           await input.press('Enter');
@@ -1077,7 +1086,7 @@ async function main() {
         // v1.2: the bundle switches are gone; the screens that still carry a switch are grouped by their row.
         // 참가자 현황 has no tab row on phones (the 기간 분석 link replaces it), so only the analysis screen carries one.
         [menuTitle('overview')]: ['analysis'],
-        [menuTitle('draws')]: ['draws', 'rewards'],
+        // 2026-12-22 (owner 시안): 경품 추첨 and 경품 지급 are separate menu rows with no tab row.
         [menuTitle('form')]: ['form', 'participants/registration'],
         [menuTitle('reports')]: ['reports'],
       };
@@ -1308,6 +1317,8 @@ async function main() {
           if (await menu.isVisible()) throw new Error('Escape left popup open');
           await page.keyboard.press('Space');
           await page.waitForFunction(() => document.activeElement?.id === 'workspace-events-link-global');
+          // The trigger's own 「메뉴」 tooltip fades out after focus leaves; until then Escape closes the tooltip first.
+          await page.waitForFunction(() => ![...document.querySelectorAll('[popover]:popover-open')].some((node) => node.textContent.trim() === '메뉴'));
           await page.keyboard.press('Escape');
           await menu.waitFor({ state: 'hidden' });
           await trigger.click();
@@ -1392,7 +1403,6 @@ async function main() {
           await toggle.click();
           await page.locator('#roster-filter-reset').click();
           if (!await selected.isChecked()) throw new Error('filter reset discarded selection');
-          await page.locator('summary[aria-label="새로고침·내보내기·가져오기"]').click();
           const download = page.waitForEvent('download');
           await page.getByRole('button', { name: /CSV 내보내기/ }).click();
           if (!(await download).suggestedFilename().endsWith('.csv')) throw new Error('CSV no longer downloads');
@@ -1622,6 +1632,8 @@ async function main() {
         }
         return new URL(page.url()).pathname;
       };
+      // 2026-12-22: side menu sections fold; open the one that holds the destination.
+      if (toSuffix === '/messages') await openMenuPage(page, 'messages');
       const direct = page.locator(`.desktop-side-nav a[href$="${toSuffix}"]`);
       if (viaSuffix && (await direct.count()) === 0) {
         // Hub rail: the destination subpage only renders once its hub is
@@ -1700,9 +1712,7 @@ async function main() {
       const page = await context.newPage();
       try {
         await page.goto(`${baseUrl}/console/events/${encodeURIComponent(eventId)}/programs`, { waitUntil: 'networkidle', timeout: 30000 });
-        const opener = page.getByRole('button', { name: '프로그램 추가' }).first();
-        await opener.click();
-        await page.getByRole('button', { name: /^투표/ }).click();
+        await openNewProgram(page, /^투표/);
         await page.locator('#program-title').waitFor({ state: 'visible', timeout: 10000 });
         if (await page.evaluate(() => document.activeElement && document.activeElement.id) !== 'program-title') {
           throw new Error('initial focus is not on the dialog title input');
@@ -1736,7 +1746,7 @@ async function main() {
         await page.keyboard.press('Escape');
         await page.locator('#program-title').waitFor({ state: 'detached', timeout: 10000 });
         const restored = await page.evaluate(() => document.activeElement && document.activeElement.textContent);
-        if (!String(restored || '').includes('프로그램 추가')) {
+        if (!String(restored || '').includes('이벤트 만들기')) {
           throw new Error('confirmed cancel did not restore focus to the opener');
         }
       } finally {
@@ -1892,9 +1902,9 @@ async function main() {
 
     await auditLongListBoundaries({ fixture, extended, baseUrl, eventId, ownerSession, newContext, check, captureDir: CAPTURE_DIR });
 
-    // Phase F — report print emits only the chosen saved snapshot: stub
-    // window.print (simulation) to observe the clone mid-print, then let
-    // afterprint clean up. Snapshot counts stay frozen after a real scan.
+    // Phase F — report print emits only the chosen saved snapshot: open the
+    // saved report, stub window.print in the slide tab it opens and check that
+    // only the slides print. Snapshot counts stay frozen after a real scan.
     await check('report/print-snapshot', async () => {
       const context = await newContext({ viewport: { width: 1280, height: 900 } });
       await context.addCookies([{ name: 'etko_session', value: ownerSession, httpOnly: true, sameSite: 'Lax', url: baseUrl }]);
@@ -1911,35 +1921,25 @@ async function main() {
         };
         await openFirstReport(page);
         const snapshotText = (await page.locator('#report-detail').innerText()).replace(/\s+/g, ' ');
-        await page.evaluate(() => {
-          window.__printSawClone = null;
-          window.print = () => {
-            const clone = document.getElementById('eventouch-report-print');
-            window.__printSawClone = clone ? clone.innerText.replace(/\s+/g, ' ').slice(0, 2000) : null;
-          };
-        });
-        await page.getByRole('button', { name: 'PDF 출력', exact: true }).click();
-        await page.waitForFunction(() => window.__printSawClone !== null, null, { timeout: 10000 });
-        const seen = await page.evaluate(() => window.__printSawClone);
-        if (!seen || !seen.includes('통합 감사 결과')) {
-          throw new Error(`print clone missed the chosen snapshot (saw ${JSON.stringify((seen || '').slice(0, 120))})`);
+        // 2026-12-23: 「PDF 저장」 opens the saved report's slides in a new tab and prints that tab.
+        await context.addInitScript(() => { window.print = () => { window.__printed = true; }; });
+        const [deck] = await Promise.all([context.waitForEvent('page'), page.getByRole('button', { name: 'PDF 저장', exact: true }).click()]);
+        await deck.waitForFunction(() => window.__printed === true, null, { timeout: 15000 });
+        const seen = (await deck.getByRole('main', { name: '슬라이드' }).innerText()).replace(/\s+/g, ' ');
+        // 2026-12-23: the slides head with the event, not the report's name; the tab is titled with the chosen report.
+        const deckTitle = await deck.title();
+        if (!deckTitle.includes('통합 감사 결과') || !seen.includes(eventName)) {
+          throw new Error(`print deck missed the chosen snapshot (title ${JSON.stringify(deckTitle)}, saw ${JSON.stringify(seen.slice(0, 120))})`);
         }
-        if (seen.includes('결과 분석')) throw new Error('print clone leaked the live analysis section');
-        await page.emulateMedia({ media: 'print' });
-        const visibleChildren = await page.evaluate(() => [...document.body.children]
-          .filter((node) => getComputedStyle(node).display !== 'none' && node.getBoundingClientRect().height > 0)
-          .map((node) => node.id));
-        if (visibleChildren.length !== 1 || visibleChildren[0] !== 'eventouch-report-print') {
-          throw new Error(`print contains unselected page content: ${JSON.stringify(visibleChildren)}`);
-        }
-        await page.screenshot({ path: path.join(CAPTURE_DIR, 'report-print-emulated.png'), fullPage: true });
-        await page.pdf({ path: path.join(CAPTURE_DIR, 'report-print-emulated.pdf'), format: 'A4', printBackground: true });
-        await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
-        await page.waitForFunction(
-          () => !document.getElementById('eventouch-report-print') && !document.body.classList.contains('report-printing'),
-          null,
-          { timeout: 10000 },
-        );
+        if (seen.includes('결과 분석')) throw new Error('print deck leaked the live analysis section');
+        await deck.emulateMedia({ media: 'print' });
+        const leaked = await deck.evaluate(() => [...document.querySelectorAll('button, a, nav, header, input')]
+          .filter((node) => !node.closest('main[aria-label="슬라이드"]') && node.getClientRects().length && getComputedStyle(node).visibility !== 'hidden')
+          .map((node) => (node.textContent || node.tagName).trim().slice(0, 40)));
+        if (leaked.length) throw new Error(`print contains unselected page content: ${JSON.stringify(leaked)}`);
+        await deck.screenshot({ path: path.join(CAPTURE_DIR, 'report-print-emulated.png'), fullPage: true });
+        await deck.pdf({ path: path.join(CAPTURE_DIR, 'report-print-emulated.pdf'), preferCSSPageSize: true, printBackground: true });
+        await deck.close();
         await page.emulateMedia({ media: 'screen' });
         // A real check-in after publication must not move the frozen counts.
         const scanTarget = (await readBootstrap(helpers, baseUrl, extended.ownerCookie))
@@ -2189,6 +2189,7 @@ async function main() {
         await saveDraft.click();
         await page.getByText('초안이 아직 게시되지 않았습니다.', { exact: false }).first().waitFor({ timeout: 15000 });
         await page.getByRole('button', { name: '게시', exact: true }).click();
+        await confirmAction(page, '지도 게시');
         await page.getByText('초안이 아직 게시되지 않았습니다.', { exact: false }).first().waitFor({ state: 'detached', timeout: 15000 });
         if (!await page.getByText(/게시본 v\d+ · \d+개 위치/).first().isVisible()) throw new Error('published map hint missing after 게시');
         const workspace = (await readBootstrap(helpers, baseUrl, extended.ownerCookie)).workspaces[eventId];
@@ -2508,7 +2509,7 @@ async function main() {
         // Text templates store reusable wording; the campaign attachment determines MMS.
         await page.goto(`${baseUrl}/console/events/${eventId}/messages/templates`, { waitUntil: 'networkidle', timeout: 30000 });
         // The template editor is a drawer opened from the library (W20).
-        await page.getByRole('button', { name: '새 템플릿 만들기', exact: true }).first().click();
+        await page.getByRole('button', { name: '새 템플릿', exact: true }).first().click();
         const channel = page.locator('#template-channel');
         await channel.waitFor({ timeout: 10000 });
         await chooseRadio(page, 'template-channel', 'SMS');
@@ -2637,6 +2638,7 @@ async function main() {
         await pendingBoxes.nth(1).check();
         if (!(await page.locator('#roster-approve-selected').innerText()).includes('신청 승인 2')) throw new Error('bulk action does not show the pending target count');
         await page.locator('#roster-approve-selected').click();
+        await confirmAction(page, '2명 승인');
         await page.getByText(/명을 승인했습니다/).first().waitFor({ timeout: 15000 });
         const after = await readBootstrap(helpers, baseUrl, extended.ownerCookie);
         const waiting = after.workspaces[eventId].participants.filter((person) => person.status === 'PENDING');
@@ -2695,6 +2697,8 @@ async function main() {
             if (!await menu.getByText('현재 행사', { exact: true }).count()) {
               throw new Error('manager global menu names no current event section');
             }
+            // 2026-12-22: the menu's sections fold; the subpages are inside their section.
+            await openMenuPage(page, 'messages');
             if (!await menu.getByRole('link', { name: menuTitle('messages'), exact: true }).count()) {
               throw new Error('manager global menu lost the event map subpages');
             }

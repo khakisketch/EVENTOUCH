@@ -897,12 +897,11 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
     const id = handoffFocusRef.current;
     if (!id || state.kind !== "ready" || state.eventId !== eventId) return;
     const heading = document.getElementById(`module-title-${id}`);
-    const summary = heading?.closest("li")?.querySelector<HTMLElement>(":scope > details > summary");
-    if (!summary) return;
+    // The card's fold line is not drawn any more: land on the opened program's own title.
+    if (!heading?.getClientRects().length) return;
     handoffFocusRef.current = null;
-    revealDetailsFor(summary);
-    summary.scrollIntoView({ block: "nearest" });
-    summary.focus({ preventScroll: true });
+    heading.scrollIntoView({ block: "nearest" });
+    heading.focus({ preventScroll: true });
   }, [state, moduleLimit, eventId, handoffReturn, selectedProgram]);
 
   function moduleInitialDraft(module: Module): ModuleDraft {
@@ -2700,6 +2699,12 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
                 </label>
               ) : null}
             </div>
+            {hasProgramFilter ? (
+              <p className={styles.resultCount} role="status">
+                검색·필터 결과 {visibleModules.length + visibleDrawEvents.length}개 · 전체 {totalEvents}개{" "}
+                <ProductButton type="button" variant="ghost" onClick={clearProgramFilters}>검색·필터 지우기</ProductButton>
+              </p>
+            ) : null}
             <div className={styles.programHead} aria-hidden="true"><span>이벤트</span><span>유형</span><span>참여 상태</span><span>응답</span></div>
             <ul className={styles.studioChoices}>
               {moduleGroups.flatMap(group => [
@@ -2723,12 +2728,6 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
             <section className={styles.studioSelected} ref={selectedSectionRef} aria-label="선택한 프로그램">
             <h2 tabIndex={-1}>선택한 프로그램</h2>
             {stageNote ? <p className={styles.help} role="note">{stageNote}</p> : null}
-            {hasProgramFilter ? (
-              <p className={styles.resultCount} role="status">
-                검색·필터 결과 {visibleModules.length + visibleDrawEvents.length}개 · 전체 {totalEvents}개{" "}
-                <ProductButton type="button" variant="ghost" onClick={clearProgramFilters}>검색·필터 지우기</ProductButton>
-              </p>
-            ) : null}
             {visibleModules.length + visibleDrawEvents.length ? (
               <>
                 {moduleGroups.map((group) => (

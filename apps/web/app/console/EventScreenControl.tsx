@@ -28,6 +28,14 @@ const NO_OPTIONS: LiveDisplayOptions = { notices: [], modules: [], approvedPhoto
 // canScreenPolicy: 독립 스크린의 공개 정보(screen.publicFields)는 행사 설정(settings) 권한이 따로 필요하다.
 const CONTEXT_REFRESH_MS = 20_000;
 
+/** The strip's place while the event is still being read, so the page under it does not move when the strip arrives. */
+export function BroadcastBarPlaceholder() {
+  return <div className={barStyles.bar} aria-hidden="true">
+    <p className={barStyles.now}><MonitorIcon className={barStyles.icon} /><strong>현재 송출</strong><span className={barStyles.divider} /><span className={barStyles.name}>확인 중…</span></p>
+    <div className={barStyles.actions}><ProductButton type="button" variant="ghost" disabled icon={<SlidersIcon className={barStyles.icon} />}>송출 설정</ProductButton></div>
+  </div>;
+}
+
 export default function EventScreenControl({eventId, canDisplay, canScreenPolicy = false, eventEnded = false, broadcastBar = false}: {eventId: string; canDisplay: boolean; canScreenPolicy?: boolean; eventEnded?: boolean; broadcastBar?: boolean}) {
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState<"event" | "screens">("event");

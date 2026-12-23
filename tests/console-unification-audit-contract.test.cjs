@@ -38,7 +38,7 @@ test('console audit reports missing ffmpeg before creating evidence or starting 
 // so this test no longer spells the old menu names (개요, 행사 운영, 추첨·투표 ...).
 const nav = require('../apps/web/app/console/console-navigation.ts');
 const AUDIT_KEY_PAGE = { import: 'participantImport' };
-const ENTERED_PAGES = ['participantImport', 'live'];
+const ENTERED_PAGES = ['participantImport', 'live', 'programs', 'draws', 'rewards'];
 const expectedHeading = (key) => {
   const pageId = AUDIT_KEY_PAGE[key] ?? key;
   return ENTERED_PAGES.includes(pageId) ? nav.CONSOLE_PAGES[pageId].title : nav.CONSOLE_PAGES[nav.railPageFor(pageId)].title;
@@ -138,8 +138,8 @@ test('console-audit-keeps-every-representative-interaction', () => {
   assert.match(source, /saveIds\[0\] !== saveIds\[1\]/, 'unchanged retries must replay the receipt id');
   assert.match(source, /최신 초안이 달라졌습니다/, 'optimistic 409 conflict is asserted');
   assert.match(source, /내 변경을 최신 초안에 적용/, 'apply-latest keeps the local edit');
-  assert.match(source, /eventouch-report-print/, 'print clone identity is asserted');
-  assert.match(source, /afterprint/, 'print cleanup is asserted');
+  assert.match(source, /getByRole\('main', \{ name: '슬라이드' \}\)/, 'the printed slide tab is asserted');
+  assert.match(source, /print contains unselected page content/, 'print cleanup is asserted');
   assert.match(source, /published snapshot moved/, 'frozen counts survive a real check-in');
   assert.match(source, /participant\.status.*CANCELLED|ENDED participant\.status/, 'ENDED enforcement is asserted');
   assert.match(source, /notice\.save.*ARCHIVED|ARCHIVED notice\.save/, 'ARCHIVED enforcement is asserted');

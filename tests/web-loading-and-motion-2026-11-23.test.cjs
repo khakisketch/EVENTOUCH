@@ -285,6 +285,8 @@ test('shell does not show the choose-an-organization gate while the context is s
   const shell = read('console/ConsoleShell.tsx');
   assert.match(shell, /!organization\.context && organization\.loading && !organization\.error\s*\?\s*\(/u);
   // W2 (2026-12-02): the same loading branch draws the address's own header (ConsoleRouteSkeleton falls back to the generic list skeleton).
-  assert.match(shell, /<ConsoleRouteSkeleton pageId=\{currentPage\?\.pageId\} eventId=\{eventId\} \/>\s*\)\s*:\s*!organization\.context \?/u);
+  assert.match(shell, /<ConsoleRouteSkeleton pageId=\{currentPage\?\.pageId\} eventId=\{eventId\} \/>(?:<\/>)?\s*\)\s*:\s*!organization\.context \?/u);
+  // 2026-12-23: the 라이브 이벤트 screens also keep the place of the 「현재 송출」 strip meanwhile, in both loading steps.
+  assert.equal(shell.match(/\{broadcastBarWaiting \? <BroadcastBarPlaceholder \/> : null\}/gu)?.length, 2);
   assert.match(read('../lib/use-operator-context.ts'), /loading: true/u, 'the snapshot starts as loading, so the first paint is never the gate');
 });

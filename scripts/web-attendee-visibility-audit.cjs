@@ -24,31 +24,36 @@ async function main() {
       await page.goto(`${f.baseUrl}/event/${f.slug}/home`, { waitUntil: 'networkidle' });
       await page.getByRole('button', { name: '모바일 티켓' }).waitFor();
       await page.screenshot({ path: path.join(out, `${enabled ? 'enabled' : 'disabled'}-320.png`) });
-        // 2026-12-16 (기획안 p107): the home is the four tiles and, under them, one row per feature the operator switched on.
-        // 2026-12-17: switching a feature on is enough, so this fixture (no team, no published program) shows 럭키드로우, 룰렛 이벤트,
-        // 투표/설문 and 스탬프 투어 (each says 준비 중 or opens its own screen); there is no 참여 프로그램 모두 보기 row.
-        const rows = () => page.locator('[data-home-extras] a, [data-home-extras] button');
-        const rowTexts = async () => (await rows().allTextContents()).map(text => text.replace(/\s+/g, ' ').trim());
-        const gameLabels = enabled ? ['럭키드로우', '룰렛 이벤트', '투표/설문', '스탬프 투어'] : [];
-        const listed = await rowTexts();
-        for (const label of ['럭키드로우', '룰렛 이벤트', '투표/설문', '스탬프 투어']) assert.equal(listed.filter(text => text.startsWith(label)).length, gameLabels.includes(label) ? 1 : 0, `${enabled ? 'on' : 'off'}: ${label}`);
-        assert.equal(listed.some(text => text.startsWith('참여 프로그램 모두 보기')), false, 'the home has no hub row (2026-12-17)');
+        // 2026-12-23 (owner 그림): the home lists no game; the switched-on events are rows on 프로그램 (only the ones that can be
+        // played now: this fixture has no open roulette, team or booth), and the 참여하기 list still says a ticket is needed.
+        assert.equal(await page.locator('[data-home-extras]').count(), 0, 'the home lists no game');
+        const hubLabels = enabled ? ['럭키드로우', '룰렛 이벤트', '스탬프 투어'] : [];
+        const gameLabels = enabled ? ['럭키드로우'] : [];
+        await page.goto(`${f.baseUrl}/event/${f.slug}/program`, { waitUntil: 'networkidle' });
+        await page.getByRole('heading', { name: '프로그램', exact: true, level: 1 }).waitFor();
+        const listed = (await page.getByRole('region', { name: '라이브 이벤트', exact: true }).getByRole('link').allTextContents()).map(text => text.replace(/\s+/g, ' ').trim());
+        for (const label of ['럭키드로우', '룰렛 이벤트', '투표/설문', '스탬프 투어']) assert.equal(listed.filter(text => text.startsWith(label)).length, gameLabels.includes(label) ? 1 : 0, `${enabled ? 'on' : 'off'}: ${label} in ${listed.join(' | ')}`);
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+        await page.getByRole('link', { name: '참가자 홈으로 돌아가기', exact: true }).click();
+        await page.getByRole('button', { name: '모바일 티켓' }).waitFor();
         if (enabled) {
-          // Without a ticket the rows that take part are locked and say so; the 참여하기 list (opened by its deep link) explains the ticket.
-          for (const label of gameLabels) assert.ok(listed.some(text => text.startsWith(label) && /티켓 필요/.test(text)), `${label} is locked without a ticket`);
           await openPlayHub(page);
-          const hub = (await page.getByRole('region', { name: '참여할 수 있는 것' }).locator('button, a').allTextContents()).join(' | ');
-          for (const label of ['럭키드로우', '룰렛 이벤트', '스탬프 투어']) assert.ok(hub.includes(label), `the hub lists ${label}`);
-          assert.equal(hub.includes('투표/설문'), false, 'a ranked vote with no team is not offered');
+          const hubRegion = page.getByRole('region', { name: '참여할 수 있는 것' });
+          await hubRegion.waitFor();
+          const rows = (await hubRegion.getByRole('button').allTextContents()).map(text => text.replace(/\s+/g, ' ').trim());
+          for (const label of hubLabels) assert.ok(rows.some(text => text.includes(label) && /티켓 필요/.test(text)), `${label} is locked without a ticket: ${rows.join(' | ')}`);
+          assert.equal(rows.join(' | ').includes('투표/설문'), false, 'a ranked vote with no team is not offered');
           await page.getByRole('button', { name: '참가자 홈으로 돌아가기', exact: true }).click();
         }
         assert.equal(await page.locator('[aria-label*="입장 및 퇴장용 QR"]').count(), 0);
-        for (const label of ['모바일 티켓', '신청 정보', '공지사항']) await page.getByRole('button', { name: new RegExp(`^${label}`) }).first().waitFor();
+        for (const label of ['모바일 티켓', '공지사항']) await page.getByRole('button', { name: new RegExp(`^${label}`) }).first().waitFor();
+        // 2026-12-23 (owner 그림): 네 칸은 모바일 티켓 · 행사 안내 · 공지사항 · 프로그램이고, 행사 안내와 프로그램은 화면으로 가는 링크다.
+        assert.equal(await page.getByRole('link', { name: /^행사 안내/ }).count(), 1);
         assert.equal(await page.locator('a[data-home-tile="program"]').count(), 1);
         const ticketBox = await page.getByRole('button', { name: /^모바일 티켓/ }).boundingBox();
         assert.ok(ticketBox && ticketBox.y >= 0 && ticketBox.y + ticketBox.height <= 568 && ticketBox.height >= 44);
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
-        for (const control of await page.locator('nav[aria-label="참가 메뉴"] button, nav[aria-label="참가 메뉴"] a, [data-home-extras] button, [data-home-extras] a').all()) {
+        for (const control of await page.locator('nav[aria-label="참가 메뉴"] button, nav[aria-label="참가 메뉴"] a').all()) {
           const box = await control.boundingBox();
           assert.ok(box && box.width >= 44 && box.height >= 44);
         }

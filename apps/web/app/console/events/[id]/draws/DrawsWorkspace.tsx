@@ -1899,7 +1899,7 @@ export default function DrawsWorkspace({ eventId, focus = "draw", embed }: { eve
                         <div className={styles.tierTools}>
                           <ProductButton type="button" variant="ghost" aria-label={`${label} 위로`} disabled={index === 0} onClick={() => setProgramTiers((items) => moveTier(items, index, -1))}>↑ 위로</ProductButton>
                           <ProductButton type="button" variant="ghost" aria-label={`${label} 아래로`} disabled={index === programTiers.length - 1} onClick={() => setProgramTiers((items) => moveTier(items, index, 1))}>↓ 아래로</ProductButton>
-                          <ProductButton type="button" variant="ghost" aria-label={`${label} 줄 삭제`} onClick={() => setProgramTiers((items) => items.filter((item) => item.key !== tier.key))}>× 빼기</ProductButton>
+                          <ProductButton type="button" variant="ghost" aria-label={`${label} 빼기`} onClick={() => setProgramTiers((items) => items.filter((item) => item.key !== tier.key))}>✕ 빼기</ProductButton>
                         </div>
                       </div>
                     );

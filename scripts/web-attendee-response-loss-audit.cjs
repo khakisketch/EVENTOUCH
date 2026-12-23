@@ -58,7 +58,15 @@ async function main() {
     });
 
     await page.goto(`${fixture.baseUrl}/event/${fixture.slug}/engage?ticket=${encodeURIComponent(participant.ticket)}`, { waitUntil: 'networkidle' });
-    const pendingPhotoSection = await openProgram(page, '승인 대기 사진 확인');
+    // 2026-12-23: 목록은 종류 탭별로 이벤트마다 한 줄이고, 누르면 그 이벤트만 열린다.
+    const openKind = async (kind, title) => {
+      const back = page.getByRole('link', { name: '라이브 이벤트 목록으로 돌아가기', exact: true });
+      await page.locator('h1#engage-screen-title').waitFor();
+      if (await back.isVisible()) await back.click();
+      await page.locator('button[aria-pressed]').filter({ hasText: kind }).click();
+      return openProgram(page, title);
+    };
+    const pendingPhotoSection = await openKind('사진 공유', '승인 대기 사진 확인');
     stage = 'pending photo';
     await pendingPhotoSection.getByText('운영자 승인 대기 중', { exact: true }).waitFor();
     await page.waitForLoadState('networkidle');
@@ -70,9 +78,9 @@ async function main() {
       await pendingPhotoSection.scrollIntoViewIfNeeded();
       await page.screenshot({ path: path.join(out, `pending-photo-${width}px.png`), fullPage: true });
     }
-    const poll = await openProgram(page, '응답 유실 재시도 투표');
+    const poll = await openKind('투표', '응답 유실 재시도 투표');
     await poll.getByRole('radio', { name: /^첫 번째 선택/ }).check();
-    await poll.getByRole('button', { name: '투표하기' }).click();
+    await poll.getByRole('button', { name: '투표 제출' }).click();
     await fixture.gateway.waitForResponseLoss('response.submit');
     const recoveryPanel = page.locator('section').filter({ has: page.getByRole('heading', { name: '요청 결과 확인', exact: true }) });
     stage = 'uncertain recovery panel';
@@ -131,7 +139,7 @@ async function main() {
     const rejectedPoll = await openProgram(page, '확정 거절 재시도 투표');
     await rejectedPoll.getByRole('radio', { name: /^첫 번째 선택/ }).check();
     const badResponse = page.waitForResponse(response => response.url().endsWith('/commands') && response.request().method() === 'POST' && response.status() === 400);
-    await rejectedPoll.getByRole('button', { name: '투표하기' }).click();
+    await rejectedPoll.getByRole('button', { name: '투표 제출' }).click();
     await badResponse;
     stage = 'definitive rejection';
     await rejectedPoll.getByRole('alert').waitFor();
@@ -139,7 +147,7 @@ async function main() {
     const beforeCorrection = (await database.query('SELECT payload FROM event_workspaces WHERE event_id=$1', [fixture.eventId])).rows[0].payload;
     assert.equal(beforeCorrection.responses.filter(response => response.moduleId === definiteFailureModuleId && response.participantId === participant.id).length, 0, 'a rejected 400 leaves no participation response');
     await rejectedPoll.getByRole('radio', { name: /^두 번째 선택/ }).check();
-    await rejectedPoll.getByRole('button', { name: '투표하기' }).click();
+    await rejectedPoll.getByRole('button', { name: '투표 제출' }).click();
     stage = 'corrected submission';
     await rejectedPoll.getByRole('status').filter({ hasText: '제출을 마쳤습니다.' }).waitFor();
     const afterCorrection = (await database.query('SELECT payload FROM event_workspaces WHERE event_id=$1', [fixture.eventId])).rows[0].payload;

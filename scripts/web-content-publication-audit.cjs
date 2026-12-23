@@ -134,7 +134,7 @@ async function checkDisplayRecovery(page, baseUrl, slug, body, out, check) {
         await rowNamed(title).getByRole('button').first().click();
         await field.waitFor();
       };
-      const openReview = async (title, kind = 'notice') => { await openItem(title, kind); await page.getByRole('button', { name: '변경 사항 검토', exact: true }).click(); await dialog.getByRole('heading', { name: kind === 'notice' ? '공지 게시 검토' : '일정 게시 검토', exact: true }).waitFor(); };
+      const openReview = async (title, kind = 'notice') => { await openItem(title, kind); await page.getByRole('button', { name: '게시 검토', exact: true }).click(); await dialog.getByRole('heading', { name: kind === 'notice' ? '공지 게시 검토' : '일정 게시 검토', exact: true }).waitFor(); };
       const savedDraft = async kind => { await dialog.waitFor({ state: 'hidden' }).catch(() => {}); await page.getByText(kind === 'notice' ? '공지 초안을 저장했습니다.' : '일정 초안을 저장했습니다.', { exact: false }).first().waitFor(); };
       publicContext = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: 'ko-KR' });
       screenPage = await publicContext.newPage();
@@ -163,7 +163,7 @@ async function checkDisplayRecovery(page, baseUrl, slug, body, out, check) {
       await page.setViewportSize({ width: 1280, height: 1000 });
       const countBeforeCancel = writes.length;
       await dialog.getByRole('button', { name: '돌아가기', exact: true }).click();
-      check('cancel review performs no write and restores focus', writes.length === countBeforeCancel && await page.getByRole('button', { name: '변경 사항 검토', exact: true }).evaluate(el => el === document.activeElement));
+      check('cancel review performs no write and restores focus', writes.length === countBeforeCancel && await page.getByRole('button', { name: '게시 검토', exact: true }).evaluate(el => el === document.activeElement));
       await openReview('입장 장소 변경 안내'); await dialog.getByRole('button', { name: '게시하기', exact: true }).click(); await settlePublished(page);
       check('publishing changes the actual public projection', (await publicRead()).notices.find(n => n.id === notice.id).title === '입장 장소 변경 안내');
       const publicPage = await publicContext.newPage(); await publicPage.goto(`${f.baseUrl}/event/${f.slug}/home?view=notice`, { waitUntil: 'networkidle' }); // 2026-12-16: 공지는 안내 쪽이 아니라 홈의 「공지사항」 화면에 있다
@@ -178,17 +178,17 @@ async function checkDisplayRecovery(page, baseUrl, slug, body, out, check) {
       await page.locator('#content-program-title').fill('파트너 협업 세션');
       await page.getByRole('button', { name: '초안 저장', exact: true }).click(); await savedDraft('program');
       check('schedule draft leaves live program unchanged', (await publicRead()).program.some(p => p.title === '파트너 세션'));
-      await page.getByRole('button', { name: '변경 사항 검토', exact: true }).click();
-      await dialog.getByText('행사 안내 · 프로그램', { exact: true }).waitFor(); await capture('04-program-review-1280');
+      await page.getByRole('button', { name: '게시 검토', exact: true }).click();
+      await dialog.getByText('행사 안내 · 시간표', { exact: true }).waitFor(); await capture('04-program-review-1280');
       await dialog.getByRole('button', { name: '게시하기', exact: true }).click(); await settlePublished(page);
       check('schedule review publishes only the saved revision', (await publicRead()).program.some(p => p.title === '파트너 협업 세션'));
       await contentTab(page, '장소 안내').click();
       await page.locator('#content-venue-name').fill('서울 파트너 컨벤션홀');
-      check('unsaved venue cannot be published', await page.getByRole('button', { name: '변경 사항 검토', exact: true }).isDisabled());
+      check('unsaved venue cannot be published', await page.getByRole('button', { name: '게시 검토', exact: true }).isDisabled());
       await page.getByRole('button', { name: '초안 저장', exact: true }).click();
       await page.getByText('장소 안내 초안을 저장했습니다. 게시 검토 후 참가자 화면에 반영할 수 있습니다.', { exact: true }).waitFor();
       check('venue draft leaves the public venue unchanged', (await publicRead()).venue.name === '서울 컨벤션홀');
-      await page.getByRole('button', { name: '변경 사항 검토', exact: true }).click(); await capture('05-venue-review-1280');
+      await page.getByRole('button', { name: '게시 검토', exact: true }).click(); await capture('05-venue-review-1280');
       await dialog.getByRole('button', { name: '게시하기', exact: true }).click(); await settlePublished(page);
       check('venue review publishes saved text', (await publicRead()).venue.name === '서울 파트너 컨벤션홀');
       phase = 'venue save response loss';
@@ -205,8 +205,8 @@ async function checkDisplayRecovery(page, baseUrl, slug, body, out, check) {
       const venueRecovery = page.getByRole('region', { name: '콘텐츠 저장 확인 필요', exact: true }); await venueRecovery.waitFor();
       check('lost venue save retains input and keeps the published venue', await page.locator('#content-venue-name').inputValue() === '서울 파트너 컨벤션홀 · 서문' && await page.locator('#content-venue-name').isDisabled() && (await publicRead()).venue.name === '서울 파트너 컨벤션홀');
       await venueRecovery.getByRole('button', { name: '서버 처리 확인', exact: true }).click(); await venueRecovery.waitFor({ state: 'hidden' });
-      check('status-only venue recovery adopts the canonical draft revision', writes.filter(w => w.command === 'venue.save').length === venueWritesBefore + 1 && await page.getByRole('button', { name: '변경 사항 검토', exact: true }).isEnabled());
-      await page.getByRole('button', { name: '변경 사항 검토', exact: true }).click();
+      check('status-only venue recovery adopts the canonical draft revision', writes.filter(w => w.command === 'venue.save').length === venueWritesBefore + 1 && await page.getByRole('button', { name: '게시 검토', exact: true }).isEnabled());
+      await page.getByRole('button', { name: '게시 검토', exact: true }).click();
       await dialog.getByRole('button', { name: '게시하기', exact: true }).click(); await settlePublished(page);
       check('a recovered venue draft can be reviewed and published without a stale revision', (await publicRead()).venue.name === '서울 파트너 컨벤션홀 · 서문');
       await page.unroute('**/api/events/*/commands', lostVenueSave);
@@ -322,7 +322,7 @@ async function checkDisplayRecovery(page, baseUrl, slug, body, out, check) {
       check('page review publishes the saved design and visibility settings', (await publicRead()).pageExperience.published.intro === '파트너와 함께 만드는 새로운 연결' && (await publicRead()).pageExperience.published.showAnnouncements === false);
       await page.goto(`${f.baseUrl}/console/events/${f.eventId}/content`, { waitUntil: 'networkidle' });
       await openItem('입장 장소 변경 안내');
-      await page.getByRole('button', { name: '변경 사항 검토', exact: true }).click();
+      await page.getByRole('button', { name: '게시 검토', exact: true }).click();
       check('content review explains why published notices can remain hidden', await dialog.getByText(/참가자 화면 설정에서 공지 표시가 꺼져/).isVisible() /* Reopened 2026-11-26: menu name */ && await dialog.getByText(/공지 메뉴가 숨겨져/).isVisible());
       await capture('09-hidden-destinations-1280');
 

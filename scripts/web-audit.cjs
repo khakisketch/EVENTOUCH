@@ -74,8 +74,10 @@ async function attendeeHomeNavigation(page, label, failures, navigate = true) {
     /공지사항/,
     /^프로그램/,
   ];
-  const menu = names.map((name) => page.getByRole('button', { name })
-    .or(page.getByRole('link', { name })));
+  // The four tiles only: the screens opened from them also carry the bottom tabs with the same words.
+  const tiles = page.getByRole('navigation', { name: '참가 메뉴', exact: true });
+  const menu = names.map((name) => tiles.getByRole('button', { name })
+    .or(tiles.getByRole('link', { name })));
   const boxes = [];
   for (const button of menu) {
     await button.waitFor({ state: 'visible', timeout: 10000 });

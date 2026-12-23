@@ -440,7 +440,7 @@ async function programsPhase({ fixture, ownerCookie, baseUrl, eventId, ownerSess
       ownerSession,
       url: `${baseUrl}${eventPath(eventId, '/programs')}`,
     }));
-    await page.getByRole('button', { name: '프로그램 추가' }).first().waitFor({ state: 'visible', timeout: UI_TIMEOUT });
+    await page.locator('[data-create-event]').first().waitFor({ state: 'visible', timeout: UI_TIMEOUT });
     await page.waitForTimeout(800);
 
     let headings = await page.evaluate((selector) => [...document.querySelectorAll(selector)].map((node) => node.id), headingSelector);
@@ -453,12 +453,15 @@ async function programsPhase({ fixture, ownerCookie, baseUrl, eventId, ownerSess
 
     // The 13th via the real creation dialog: typed title + poll options.
     const title13 = `경계 생성 ${stamp}`;
-    await page.getByRole('button', { name: '프로그램 추가' }).first().click();
-    await page.getByRole('button', { name: /^투표/ }).click();
+    // 2026-12-23 (owner 시안): 「이벤트 만들기」 is a two-step chooser; 「내용 작성」 opens the create popup.
+    await page.locator('[data-create-event]').first().click();
+    await page.getByRole('button', { name: /^투표/ }).first().click();
+    await page.getByRole('button', { name: /내용 작성 →$/ }).click();
     await page.locator('#program-title').waitFor({ state: 'visible', timeout: UI_TIMEOUT });
     await page.locator('#program-title').fill(title13);
     await page.locator('#program-options').fill('찬성\n반대');
-    await page.getByRole('button', { name: '만들기', exact: true }).click();
+    // 2026-12-23: a new program can be started right away, so the plain create button may read 「만들기만」.
+    await page.getByRole('button', { name: /^만들기(만)?$/ }).click();
     await page.locator('#program-title').waitFor({ state: 'detached', timeout: UI_TIMEOUT });
     await page.waitForFunction(
       (args) => [...document.querySelectorAll(args.selector)].some((node) => (node.textContent || '').trim() === args.title),
@@ -496,7 +499,7 @@ async function programsPhase({ fixture, ownerCookie, baseUrl, eventId, ownerSess
     // The list address keeps ?program=<created 13th> after the UI create, and a deep link beyond the first page opens the whole list on purpose.
     // A first visit to the screen (no program in the address) is the first page this check is about.
     await page.goto(`${baseUrl}${eventPath(eventId, '/programs')}`, { waitUntil: 'networkidle', timeout: GOTO_TIMEOUT });
-    await page.getByRole('button', { name: '프로그램 추가' }).first().waitFor({ state: 'visible', timeout: UI_TIMEOUT });
+    await page.locator('[data-create-event]').first().waitFor({ state: 'visible', timeout: UI_TIMEOUT });
     await page.waitForTimeout(800);
 
     headings = await page.evaluate((selector) => [...document.querySelectorAll(selector)].map((node) => node.id), headingSelector);
