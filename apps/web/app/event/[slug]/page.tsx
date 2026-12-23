@@ -346,7 +346,7 @@ export default async function EventPage({
                 // The picture is the link to the full-size file: a table image is unreadable at phone width.
                 <a className={styles.timetableLink} href={timetable.src} target="_blank" rel="noopener noreferrer">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img className={styles.timetableImage} src={timetable.src} alt={timetable.alt} decoding="async" />
+                  <img className={styles.timetableImage} src={timetable.src} alt={timetable.alt} loading="lazy" decoding="async" />
                   <span className={styles.zoomHint}>타임테이블 크게 보기</span>
                 </a>
               ) : null}

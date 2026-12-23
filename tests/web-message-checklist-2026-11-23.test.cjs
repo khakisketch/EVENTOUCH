@@ -45,7 +45,8 @@ test('an empty record title becomes purpose · M/D, never asked for', () => {
   assert.equal(autoCampaignTitle('전날 리마인드', '2026-12-11T18:00', '2026-11-23'), '전날 리마인드 · 12/11');
   assert.equal(autoCampaignTitle('', '', '2026-11-23'), '안내 메시지 · 11/23');
   const submit = SOURCE.slice(SOURCE.indexOf('function requestCampaignCreate'), SOURCE.indexOf('const fingerprint = fingerprintFor("message.create-charset-reviewed"'));
-  assert.match(submit, /const campaignTitle = campaignDraft\.title\.trim\(\) \? campaignDraft\.title : autoCampaignTitle\(/u);
+  assert.match(submit, /const campaignTitle = draft\.title\.trim\(\) \? draft\.title : autoTitle\(draft\);/u);
+  assert.match(SOURCE, /return autoCampaignTitle\(template\?\.name \?\? loadedPurpose\?\.label \?\? "", draft\.scheduled, koreaToday\(\)\);/u);
   assert.match(submit, /title: campaignTitle,/u);
   assert.doesNotMatch(submit, /발송 제목을 입력하세요/u);
 });

@@ -64,15 +64,14 @@ async function overflow(page) {
   }));
 }
 
-// The customer reference (기획안 p107, owner request 2026-12-16) is the phone home's four basic tiles: 모바일 티켓 · 신청 정보 ·
-// 공지사항 · 프로그램, in two columns. The features the operator switched on follow under them (checked in
-// web-home-extra-menus-audit). Check rendered geometry and navigation against the running API without
+// The owner's picture of 2026-12-23 is the phone home's four tiles: 모바일 티켓 · 행사 안내 · 공지사항 · 프로그램, in two columns.
+// The timetable and place live on 행사 안내, the events on 프로그램 (checked in web-home-extra-menus-audit). Check rendered geometry and navigation against the running API without
 // authorizing any participant or submitting any commands.
 async function attendeeHomeNavigation(page, label, failures, navigate = true) {
   const names = [
     /참가자 개인 QR|모바일 티켓/,
-    /^신청 정보/,
-    /행사 안내.*공지|공지사항/,
+    /^행사 안내/,
+    /공지사항/,
     /^프로그램/,
   ];
   const menu = names.map((name) => page.getByRole('button', { name })
@@ -109,7 +108,7 @@ async function attendeeHomeNavigation(page, label, failures, navigate = true) {
     || !near(boxes[0].y, boxes[1].y) || !near(boxes[2].y, boxes[3].y)
     || boxes[1].x <= boxes[0].x
     || boxes[2].y <= boxes[0].y) {
-    failures.push(`${label}: expected the four home tiles as two same-width tiles per row (모바일 티켓 · 신청 정보 / 공지사항 · 프로그램)`);
+    failures.push(`${label}: expected the four home tiles as two same-width tiles per row (모바일 티켓 · 행사 안내 / 공지사항 · 프로그램)`);
   }
   const viewport = await page.evaluate(() => ({
     width: window.innerWidth,
@@ -282,7 +281,7 @@ async function main() {
           const query = ticket ? `?ticket=${encodeURIComponent(ticket)}` : "";
           await page.goto(`${baseUrl}/event/${slug}/home${query}`, { waitUntil: 'networkidle', timeout: 30000 });
           const entries = await page.locator('nav[aria-label="참가 메뉴"] [data-home-tile]').count();
-          if (entries !== 4) failures.push(`${label}: expected the four home tiles (모바일 티켓 · 신청 정보 · 공지사항 · 프로그램), got ${entries}`);
+          if (entries !== 4) failures.push(`${label}: expected the four home tiles (모바일 티켓 · 행사 안내 · 공지사항 · 프로그램), got ${entries}`);
           // The ticket stays one tap away: the first entry, on screen.
           const ticketEntry = await page.getByRole('button', { name: /모바일 티켓/ }).first().boundingBox();
           if (!ticketEntry || ticketEntry.y < 0 || ticketEntry.y + ticketEntry.height > viewport.height) {

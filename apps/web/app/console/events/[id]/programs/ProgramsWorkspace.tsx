@@ -2679,11 +2679,11 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
                   {state.responses.length ? <span className={styles.responseCount}>받은 응답 <b>{state.responses.length}</b>건</span> : null}
                   {/* 시안 12: 검토할 것은 필터 줄 오른쪽의 한 알약이다. 누르면 「응답·검토」 탭으로 간다. */}
                   {reviewTotal || ungradedQuiz ? (
-                    <button type="button" className={styles.reviewChip} id="moderation-status" role="status" data-review-chip="" onClick={() => { setDrawerTab("all"); showReviewTab(true, true); }}>
+                    <span role="status" className={styles.reviewStatus}><button type="button" className={styles.reviewChip} id="moderation-status" data-review-chip="" onClick={() => { setDrawerTab("all"); showReviewTab(true, true); }}>
                       <span aria-hidden="true">💬</span>
                       {reviewTotal && !reviewPhotos && !reviewPosts && !ungradedQuiz ? `질문 ${reviewQuestions}개 검토` : `검토할 것 ${reviewTotal + ungradedQuiz}`}
                       <small className="sr-only">{[reviewQuestions ? `질문 ${reviewQuestions}` : "", reviewPhotos ? `사진 ${reviewPhotos}` : "", reviewPosts ? `글 ${reviewPosts}` : "", ungradedQuiz ? `퀴즈 채점 ${ungradedQuiz}` : ""].filter(Boolean).join(" · ")} · 응답·검토로 이동</small>
-                    </button>
+                    </button></span>
                   ) : <span id="moderation-status" className={styles.reviewLineQuiet} role="status" tabIndex={-1}>참가자가 올린 질문·사진·글 중 검토할 항목이 없습니다.</span>}
                 </>}
               />

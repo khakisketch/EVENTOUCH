@@ -227,15 +227,14 @@ function BoardCardItem({ card, onOpen, onSettings, onRemove }: { card: BoardCard
   const run = card.state === "ready" ? "실행" : "조작하기";
   return (
     <li className={styles.card} data-state={card.state} data-reach={card.reach} data-board-card={card.key}>
-      <button type="button" className={styles.cardMain} aria-haspopup="dialog" onClick={onOpen}
-        aria-label={`${CARD_KIND_LABEL[card.kind]} ${card.title}, ${CARD_STATE_LABEL[card.state]}, ${run}`}>
+      <button type="button" className={styles.cardMain} aria-haspopup="dialog" onClick={onOpen}>
         <span className={styles.cardIcon}><ProgramTypeIcon type={CARD_ICON[card.kind]} state={card.state === "done" ? "done" : card.state === "ready" ? "prep" : "live"} /></span>
         <span className={styles.cardKind}>{CARD_KIND_LABEL[card.kind]}</span>
         <span className={styles.cardTitle}>{card.title}</span>
         <span className={styles.cardDetail}>{card.detail}</span>
         <span className={styles.cardFoot}>
           <span className={styles.chip} data-state={card.state}>{CARD_STATE_LABEL[card.state]}</span>
-          <span className={styles.cardRun} aria-hidden="true">{run}</span>
+          <span className={styles.cardRun}>{run}</span>
         </span>
       </button>
       <span className={styles.cardTools}>

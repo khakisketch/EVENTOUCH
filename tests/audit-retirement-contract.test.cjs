@@ -111,8 +111,8 @@ test('web-audit-keeps-the-attendee-home-geometry-outcomes', () => {
   assert.match(source, /boxes\.some\(\(box\) => box\.width < 44 \|\| box\.height < 44\)/);
   const names = source.match(/const names = \[([\s\S]*?)\];/)?.[1];
   assert.ok(names, 'the audit lists the participant destinations');
-  // 2026-12-16 (기획안 p107): the home is the four tiles; the games, vote and booth stamp are rows of the 참여하기 hub (the last extra menu), which the audit opens and checks.
-  for (const label of ['모바일 티켓', '신청 정보', '공지사항', '프로그램']) {
+  // 2026-12-23 (owner's picture): the home is the four tiles 모바일 티켓 · 행사 안내 · 공지사항 · 프로그램; the games, vote and booth stamp are rows of the 참여하기 hub (the last extra menu), which the audit opens and checks.
+  for (const label of ['모바일 티켓', '행사 안내', '공지사항', '프로그램']) {
     assert.ok(names.includes(label), `the audit reaches ${label}`);
   }
   assert.match(

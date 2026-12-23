@@ -63,13 +63,15 @@ test("the content screen: one strip, no per-notice 화면에 띄우기, pin and 
   // The menu: ListRow's `action` slot is rendered outside the row button (never nested).
   const row = readWeb("app", "console", "console-ui", "ListRow.tsx");
   assert.match(row, /<\/button>\s*\) : \(\s*<div className=\{styles\.body\}[^]*?\)\}\s*\{action \? <span className=\{styles\.action\}>\{action\}<\/span> : null\}/u, "the action is a sibling of the body button");
-  assert.match(source, /action=\{menu\.length \? <span data-notice-menu=\{item\.id\}><AttendeeScreenMenu iconOnly label=\{`\$\{item\.draft\.title \|\| "제목 없음"\} 대형 화면 메뉴`\}/u, "named by the notice title");
+  assert.match(source, /action=\{menu\.length \? <span data-notice-menu=\{item\.id\}><AttendeeScreenMenu describe=\{item\.draft\.title \|\| "제목 없음"\} items=\{menu\}/u, "the visible button is described by the notice title");
   assert.match(source, /const menu: HeaderMenuItem\[\] = canOutputNotice && item\.published\s*\? \[[^\]]*\]\s*: \[\];/u, "no pin right or an unpublished row: no items, so no menu button");
   assert.match(source, /pinnedHere\s*\? \{ key: "return"[^}]*"기본 안내로 돌아가기"[^}]*\}\s*: \{ key: "pin"[^}]*"대형 화면에 고정"/u, "return only while this notice is pinned, otherwise pin");
-  // The menu panel is the shared one: 44px items, and a phone keeps it under the row's right edge.
-  const hub = readWeb("app", "console", "events", "[id]", "attendee-screen-hub.module.css");
-  assert.match(hub, /\.menuItem \{[^}]*min-height: 44px/u);
-  assert.match(hub, /\.menu\.menuEnd \{\s*right: 0;/u);
+  // 2026-12-22 (owner: no hidden buttons): the row's actions are buttons in sight, not a panel behind ⋯.
+  const hub = readWeb("app", "console", "events", "[id]", "AttendeeScreenHub.tsx");
+  const menu = hub.slice(hub.indexOf("export function AttendeeScreenMenu"));
+  assert.match(menu, /items\.map\(\(item\) => \(\s*<ProductButton key=\{item\.key\}/u);
+  assert.match(menu, /aria-label=\{describe \? `\$\{describe\} \$\{item\.label\}` : undefined\}/u, "each button is named with its notice");
+  assert.doesNotMatch(menu, /aria-haspopup|<details|role="menu"/u);
 });
 
 test("the re-read decision runs for real: a stubbed bootstrap with a running vote sends nothing", async () => {

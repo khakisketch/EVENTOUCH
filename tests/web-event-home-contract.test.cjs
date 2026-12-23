@@ -59,7 +59,7 @@ test('event-home-leads-with-action-and-keeps-stage-metrics-and-optional-design-c
   const boardQueueAt = render.indexOf('{nowSection}', gridAt);
   const scheduleAt = render.lastIndexOf('headingId="event-runbook-heading"');
   const queueAt = render.indexOf('currentStage !== "ARCHIVED" ? nowSection : null');
-  const finishedMetricsAt = render.indexOf('headingId="event-metrics-heading"');
+  const finishedMetricsAt = render.indexOf('headingId="event-summary-heading"');
   assert.ok(heroAt >= 0 && liveAt < gridAt && gridAt < boardQueueAt, 'the stage board leads, then the work queue');
   assert.doesNotMatch(render, /preparing && nowItems\.length \? nowSection : null/u, 'no exception strip above the prep board');
   assert.ok(boardQueueAt < queueAt && queueAt < finishedMetricsAt && finishedMetricsAt < scheduleAt, 'finished stages keep their summary between the queue and the schedule');

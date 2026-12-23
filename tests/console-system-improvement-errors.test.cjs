@@ -107,8 +107,8 @@ test('console boundary keeps the shell: region landmark, event-aware way back, e
   assert.match(boundary, /retry: \(\) => void/);
   assert.match(boundary, /<RuntimeRecovery error=\{error\} retry=\{retry\} landmark="region"/);
   assert.match(boundary, /useParams\(\)/);
-  // v1.2 (2026-12-17): the event home is the menu row 참가자 현황 (was 개요).
-  assert.match(boundary, /href: `\/console\/events\/\$\{encodeURIComponent\(eventId\)\}`, label: "참가자 현황으로"/);
+  // 2026-12-22: the event's first page is the menu row 행사 홈.
+  assert.match(boundary, /href: `\/console\/events\/\$\{encodeURIComponent\(eventId\)\}`, label: "행사 홈으로"/);
   assert.match(boundary, /href: "\/console", label: "행사 목록으로"/);
   assert.doesNotMatch(boundary, /reset\(\)|location|setTimeout|setInterval|error\.message|error\.digest/);
 });

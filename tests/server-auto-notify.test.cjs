@@ -148,7 +148,7 @@ dbTest('saving a rule baselines current confirmations; the maintenance pass crea
   } finally { await h.close(); }
 });
 
-nodeTest('automatic notices are wired as an opt-in maintenance step and a messages tab', () => {
+nodeTest('automatic notices are wired as an opt-in maintenance step and a section of the template screen', () => {
   const fs = require('node:fs');
   const maintenance = fs.readFileSync('server/message-maintenance.js', 'utf8');
   const guarded = maintenance.slice(maintenance.indexOf('if (autoSendDue) {'), maintenance.indexOf('} else {', maintenance.indexOf('if (autoSendDue) {')));
@@ -157,12 +157,14 @@ nodeTest('automatic notices are wired as an opt-in maintenance step and a messag
   assert.match(fs.readFileSync('server/event-permissions.js', 'utf8'), /'autoNotify\.save': 'messages'/u);
   assert.match(fs.readFileSync('apps/web/lib/event-capabilities.ts', 'utf8'), /"autoNotify\.save": "messages"/u);
   const messages = readMessageWorkspaceSource();
-  assert.match(fs.readFileSync('apps/web/app/console/console-ui/console-work-tabs.ts', 'utf8'), /id: "auto-notify-heading", label: "자동 안내"/u);
-  // v1.2 (2026-12-17): 자동 안내 is a tab of 안내 문자 관리 (MESSAGE_TEMPLATE_WORK_TABS), no longer of the send list.
-  assert.match(messages, /MESSAGE_TEMPLATE_WORK_TABS\.tabs\.map/u, 'the workspace draws the shared template/auto-notify tabs');
+  // 2026-12-23 (owner 시안): 자동 안내 sits under the templates on one screen; the old tab address still lands on it.
+  assert.match(messages, /<AutoNotifyPanel/u, 'the workspace draws the panel');
+  assert.match(fs.readFileSync('apps/web/app/console/events/[id]/messages/page.tsx', 'utf8'), /"#auto-notify-heading": `\$\{templates\}#auto-notify-heading`/u, 'the old address is forwarded');
   assert.match(messages, /active=\{state\.integrations\.connected && state\.messageSchedule\?\.autoConfigured === true\}/u);
   const panel = fs.readFileSync('apps/web/app/console/events/[id]/messages/AutoNotifyPanel.tsx', 'utf8');
   assert.match(panel, /command: "autoNotify\.save"/u);
+  assert.match(panel, /headingId="auto-notify-heading" title="자동 안내"/u);
+  assert.match(panel, /switchConfirm\.ask\(\{\s*title: next \? "자동 안내를 켤까요\?" : "자동 안내를 끌까요\?"/u, 'the row switch asks before it changes anything');
   assert.match(panel, /turningOn \? setConfirming\(true\)/u, 'turning a rule on always passes through a confirmation');
   assert.match(panel, /켜 두면|켠 뒤에 확정되는 사람/u);
 });

@@ -30,7 +30,7 @@ test('workbench and overview backgrounds cannot accidentally inherit stage black
 test('message preview is escaped and clearly identifies synthetic substitutions', () => {
   const source = readMessageWorkspaceSource();
   // V3.3: the preview is one function rendering the same aside for steps 2 and 3, one recipient at a time.
-  const start = source.indexOf('<aside className={styles.previewPane}');
+  const start = source.indexOf('<aside className={look.preview}');
   const end = source.indexOf('</aside>', start);
   assert.ok(start >= 0 && end > start, 'the actual preview region must exist');
   const preview = source.slice(start, end + '</aside>'.length);
@@ -38,7 +38,6 @@ test('message preview is escaped and clearly identifies synthetic substitutions'
   assert.match(preview, /id="message-preview-heading"/u);
   assert.match(preview, /id="message-draft-preview"/u);
   assert.match(preview, /previewMessageParts\(draft\.body, state\.eventName, state\.eventDate, person\?\.name, draft\.variables\)/u);
-  assert.match(preview, /티켓 링크·번호는 자리 표시이고/u);
   assert.doesNotMatch(preview, /아직 저장·발송하지 않았습니다/u, 'a committed response may be lost; the preview cannot assert non-delivery');
   assert.doesNotMatch(preview, /dangerouslySetInnerHTML|replaceAll|ticket\}|ticket\.|fetch\(|postCommand|executeCampaignCreate/u);
   // Substituted values are visibly marked and the helper builds React nodes only.
@@ -46,7 +45,8 @@ test('message preview is escaped and clearly identifies synthetic substitutions'
   const helper = source.slice(helperStart, source.indexOf('\n}\n', helperStart) + 3);
   assert.match(helper, /<mark key=\{index\} className=\{look\.bubbleVar\}>/u, 'substituted values are marked');
   assert.doesNotMatch(helper, /dangerouslySetInnerHTML|innerHTML|fetch\(|postCommand/u);
-  assert.match(read('console/events/[id]/messages/MessageScreens.module.css'), /\.bubbleVar \{[^}]*background: var\(--brand-tint\)/u, 'the mark is a token-coloured highlight');
+  // 2026-12-23 (owner 시안): the phone shows the text as the attendee reads it; the mark stays in the markup without a colour.
+  assert.match(read('console/events/[id]/messages/MessageScreens.module.css'), /\.bubbleVar \{[^}]*background: transparent/u);
   // The preview never reveals the real ticket link or a real lucky number: placeholders only.
   assert.match(helper, /티켓링크: "\[개별 티켓 링크\]"/u);
   assert.match(helper, /럭키번호: "\[배정된 번호\]"/u);

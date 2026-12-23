@@ -48,10 +48,10 @@ test('M2: manual reservations say 직접 실행 필요 in the schedule zone, the
   // Reopened 2026-11-26 (owner): a reservation goes out by itself where the server can run it, so 직접 실행 is the
   // fallback; its line, not a sentence note, tells the operator what to press.
   assert.match(WORKSPACE, /id="campaign-schedule-mode"[^>]*aria-label="예약 실행 방식"/u);
-  assert.match(WORKSPACE, /이후, 「보낸 내역」에서 「지금 보내기」를 눌러야 나갑니다/u);
+  assert.match(WORKSPACE, /가 지나면 「보낸 내역」에서 「지금 보내기」를 눌러야 나갑니다/u);
   assert.match(WORKSPACE, /에 자동으로 나갑니다/u);
   assert.match(WORKSPACE, /scheduleModeDefault\(state\.messageSchedule, state\.integrations\.connected\)/u, 'automatic only where this server can run it');
-  assert.match(WORKSPACE, /예약됨 · 직접 실행 필요\\n/u, 'the review confirm leads with it');
+  assert.match(WORKSPACE, /정한 시각이 지나면 「보낸 내역」에서 「지금 보내기」를 눌러야 나갑니다/u, 'the review confirm says it');
   assert.match(WORKSPACE, /campaign\.status === "SCHEDULED" && !campaign\.simulate && campaign\.scheduleMode !== "AUTO" && !overdue \? <p className=\{styles\.campaignHint\}>예약됨 · 직접 실행 필요\.<\/p>/u, 'the history names it on the scheduled record');
   assert.match(WORKSPACE, /id="message-overdue-alert"/u);
   assert.match(WORKSPACE, /scheduleMode: "MANUAL",\n/u, 'the default stays MANUAL');
@@ -77,8 +77,8 @@ test('M5: the auto-notify card marks unsaved changes, saves with one label and f
   assert.match(PANEL, /confirmLabel="켜기"/u);
   assert.match(PANEL, /‘\{info\.title\}’\{objectParticle\(info\.title\)\} 켭니다/u);
   assert.doesNotMatch(PANEL, /서버가 알아서/u);
-  assert.match(PANEL, /조건이 맞으면 문자를 자동으로 보냅니다/u);
-  assert.match(PANEL, /\{"\{\{티켓링크\}\}"\}도 넣을 수 있지만/u);
+  assert.match(PANEL, /조건이 맞으면 자동으로 보냅니다/u);
+  assert.match(PANEL, /body\.includes\("\{\{티켓링크\}\}"\) \? <p className=\{styles\.help\}>티켓을 만들 수 없는 참가자가 한 명이라도 있으면 이 안내가 자동으로 꺼집니다/u, 'the ticket link warning shows only while the text uses it');
   const start = PANEL.indexOf('function objectParticle');
   const end = PANEL.indexOf('\n}\n', start);
   const code = stripTypeScriptTypes(`${PANEL.slice(start, end + 3)}\nmodule.exports = { objectParticle };`);

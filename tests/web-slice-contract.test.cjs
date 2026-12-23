@@ -481,7 +481,7 @@ test('web-console-home-is-a-card-grid-with-a-calendar-date-filter', () => {
   assert.doesNotMatch(home, /countPending/);
   assert.match(home, /event\.pending > 0 \? \(\s*<>[\s\S]*?<ProductLink\s+className=\{styles\.rowAction\}/);
   const overview = read('app/console/events/[id]/EventOverview.tsx');
-  assert.match(overview, /headingId="event-metrics-heading"/);
+  assert.match(overview, /headingId="event-summary-heading"/);
   assert.match(overview, /overview\.registered/);
   assert.match(overview, /overview\.everIn/);
   const eventCard = home.slice(home.indexOf('function EventRow('), home.indexOf('export default function ConsoleHome()'));

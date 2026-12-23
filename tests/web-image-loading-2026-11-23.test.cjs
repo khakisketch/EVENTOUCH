@@ -33,8 +33,11 @@ function imgTags() {
 
 // These decode lazily on their own terms: operator previews that remount per
 // edit, the booth map editor (click targets need the settled element), and
-// the venue-map preview. Each is one picture the operator just chose.
+// the venue-map preview. Each is one picture the operator just chose. The
+// report slide goes to the printer/PDF: its picture must be decoded by the
+// time window.print() runs, so it stays synchronous.
 const EXEMPT_FROM_ASYNC = new Set([
+  'console/events/[id]/reports/ReportSlide.tsx',
   'console/events/[id]/operations/OperationsWorkspace.tsx',
   'console/events/[id]/messages/MessagingWorkspace.tsx',
   'console/events/[id]/content/ContentWorkspace.tsx',
@@ -53,9 +56,9 @@ test('every image decodes asynchronously unless it is an operator preview of one
 test('photo lists and thumbnails skip offscreen downloads', () => {
   const lazyFiles = [
     'event/[slug]/engage/EngageClient.tsx',
-    'console/events/[id]/programs/ProgramsWorkspace.tsx',
+    'console/events/[id]/programs/PhotoGrid.tsx',
     'console/events/[id]/programs/ReviewDrawer.tsx',
-    'console/events/[id]/reports/ReportsWorkspace.tsx',
+    'console/events/[id]/reports/SitePhotoPanel.tsx',
     'console/clients/ClientsList.tsx',
     'event/[slug]/GuideVenueCard.tsx',
     'event/[slug]/home/AttendeeHomeLanding.tsx',
@@ -66,7 +69,8 @@ test('photo lists and thumbnails skip offscreen downloads', () => {
   for (const file of lazyFiles) {
     const mine = tags.filter((t) => t.file === file);
     assert.ok(mine.length > 0, `${file} has an <img>`);
-    for (const { tag } of mine) assert.match(tag, /loading="lazy"/u, `${file} <img> is lazy`);
+    // The zoomed photo is the one the operator just opened.
+    for (const { tag } of mine.filter((t) => !/zoomImage/u.test(t.tag))) assert.match(tag, /loading="lazy"/u, `${file} <img> is lazy`);
   }
 });
 

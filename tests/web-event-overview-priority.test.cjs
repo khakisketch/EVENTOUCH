@@ -22,7 +22,7 @@ test('operator reading order puts the stage board first, then work beside the sc
   assert.doesNotMatch(source, /preparing && nowItems\.length \? nowSection : null/u, 'no orange exception strip above the prep board (the overview keeps zero primary actions and no top task card)');
   // Ended stage: the queue still precedes the summary and the schedule.
   const endedQueue = render.indexOf('currentStage !== "ARCHIVED" ? nowSection : null');
-  assert.ok(endedQueue > grid && endedQueue < render.indexOf('headingId="event-metrics-heading"'), 'the ended queue precedes its summary');
+  assert.ok(endedQueue > grid && endedQueue < render.indexOf('headingId="event-summary-heading"'), 'the ended queue precedes its summary');
   assert.match(render, /\) : currentStage !== "ARCHIVED" \? nowSection : null/u, 'archived stage suppresses only the queue section');
   assert.match(css, /"queue metrics" "runbook runbook"/);
   assert.match(css, /"queue" "metrics" "runbook"/);
@@ -32,7 +32,7 @@ test('finished and preparation priorities precede the schedule without an archiv
   const render = source.slice(source.indexOf('<div className={overview.canManageEvent ?'));
   const status = render.indexOf('headingId="event-close-status-heading"');
   const queue = render.indexOf('currentStage !== "ARCHIVED" ? nowSection : null');
-  const metrics = render.indexOf('headingId="event-metrics-heading"');
+  const metrics = render.indexOf('headingId="event-summary-heading"');
   const schedule = render.lastIndexOf('headingId="event-runbook-heading"');
   assert.ok(status >= 0 && status < queue && queue < metrics && metrics < schedule);
   assert.match(render, /\) : currentStage !== "ARCHIVED" \? nowSection : null/u, 'archived events omit the active queue');

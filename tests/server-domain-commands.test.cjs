@@ -433,7 +433,7 @@ test('operator bootstrap projects missing groups and booth defaults without writ
       assert.equal(result.status, 200);
       const workspace = result.json.state.workspaces[event.id];
       assert.equal(workspace.participants[0].group, '일반');
-      assert.deepEqual(workspace.booths[0], { ...booth, zone: '', capacity: 0, limit: 1, used: 0, startsAt: '', endsAt: '' });
+      assert.deepEqual(workspace.booths[0], { ...booth, zone: '', capacity: 0, limit: 1, authMode: '', used: 0, startsAt: '', endsAt: '' });
     }
     const staff = await requestJson(harness.baseUrl, path, { cookie: cookies.staff });
     assert.equal(staff.status, 200);

@@ -60,21 +60,18 @@ test('sheet primary reason: only the review primary needs one, the pills and the
   for (const action of ['approve', 'enter', 'none']) assert.equal(sheetPrimaryReason(action, false), '');
 });
 
-test('roster sheet wires the decision, the hairline list and the 더 보기 menu', () => {
+// 2026-12-22 (owner: "제발 버튼 하나하나를 숨겨놓지 말고"): 추가 관리 is an open section and its exception actions are rows, not a menu.
+test('roster sheet wires the decision and the hairline list with every action in sight', () => {
   const list = read('app/console/events/[id]/participants/ParticipantList.tsx');
   const css = read('app/console/events/[id]/participants/participants.module.css');
-  const menu = read('app/console/events/[id]/participants/SheetMoreMenu.tsx');
-  // Next.js attaches React events to document, the same node as ConsoleDialog's keydown listener, so
-  // stopPropagation alone let Escape close the whole sheet (seen in the browser). Escape must stop immediately.
-  assert.match(menu, /event\.nativeEvent\.stopImmediatePropagation\(\)/u, 'Escape in the menu must not reach the dialog');
+  assert.doesNotMatch(list, /<SheetMoreMenu/u, 'no menu hides the exception actions');
   // V3.3 (2026-12-02): the exception actions live under 「추가 관리」 and the drawer hides the writes it cannot use.
   const manage = list.slice(list.indexOf('<div className={styles.detailActions}>'), list.indexOf('{sheetView.showErase ? ('));
-  assert.match(list, /<details className=\{`\$\{styles\.sheetSection\} \$\{styles\.sheetManage\}`\}[^>]*open=\{manageAttention \|\| manageOpenIds\[selectedPerson\.id\] \|\| undefined\}/u, '추가 관리 is a native disclosure, closed unless something needs attention or the operator opened it for this person');
-  assert.match(list, /const manageAttention = Boolean\(selectedPerson && sheetView && \(sheetView\.showCancellationConflict \|\| sheetView\.showReconcileRow \|\| \(ticketNoteShown && sheetView\.showReissue\) \|\| cancelConfirm\?\.id === selectedPerson\.id\)\)/u);
-  assert.doesNotMatch(list, /<summary id=\{`sheet-manage-[^>]*data-disclosure-indicator/u, 'the global +/- indicator rule would distort the module chevron');
+  assert.match(list, /<section className=\{`\$\{styles\.sheetSection\} \$\{styles\.sheetManage\}`\}[^>]*aria-labelledby=\{`sheet-manage-\$\{selectedPerson\.id\}`\}/u, '추가 관리 is a plain section');
+  assert.doesNotMatch(list, /<details className=\{`\$\{styles\.sheetSection\}/u, 'and never a closed disclosure');
   // The dialogs opened from 추가 관리 hand focus back to the control that opened them.
   for (const key of ['ticket', 'erase', 'reconcile', 'more']) assert.match(list, new RegExp(`sheetReturnRef\\.current = "${key}"`, 'u'), key);
-  assert.match(list, /restoreFocus=\{sheetReturnKey === "more"\}/u);
+  assert.match(manage, /index === 0 && sheetReturnKey === "more" \? focusOnMount : undefined/u);
   assert.match(list, /\.filter\(\(reward\) => reward\.status !== "CANCELLED"\)/u, 'cancelled rewards are not counted');
   assert.doesNotMatch(manage, /button-secondary|variant="secondary"/u, 'the action list has no white bordered buttons');
   assert.match(list, /sheetAction === "approve"/u);
@@ -85,27 +82,14 @@ test('roster sheet wires the decision, the hairline list and the 더 보기 menu
   assert.doesNotMatch(list, /selectedPerson\.ticketReview === "cancelled"\} aria-describedby/u, 'no disabled reissue branch for a conflicted ticket');
   assert.match(list, /aria-label="신청 정보 수정"[^>]*endContent=\{<ChevronRightIcon \/>\}[\s\S]{0,160}>수정<\/ProductButton>/u, '수정 › keeps the full accessible name');
   for (const label of ['확인 후 퇴장 기록', '신청 취소 기록 확인', '이 정보로 새 참가자 등록']) {
-    assert.ok(list.indexOf(`label: "${label}"`) >= 0, `${label} lives in the menu`);
-    assert.doesNotMatch(manage, new RegExp(`>\\s*${label}\\s*<`, 'u'), `${label} is not a row any more`);
+    assert.ok(list.indexOf(`label: "${label}"`) >= 0, `${label} is offered`);
   }
-  assert.match(manage, /<SheetMoreMenu key=\{selectedPerson\.id\}/u, 'the menu resets when the sheet steps to someone else');
+  assert.match(manage, /\{moreItems\.map\(\(item, index\) => <ProductButton key=\{item\.key\}[^>]*disabled=\{item\.disabled\} onClick=\{item\.onSelect\}>\{item\.label\}<\/ProductButton>\)\}/u, 'each one is a visible row');
   assert.match(list, /개인정보 삭제…/u);
   assert.match(list, /sheetView\.showStatusSelect \? \(\s*<select/u);
-  // menu contract
-  assert.match(menu, /aria-haspopup="menu"/u);
-  assert.match(menu, /aria-expanded=\{open\}/u);
-  assert.match(menu, /role="menu"/u);
-  assert.match(menu, /role="menuitem"/u);
-  for (const key of ['Escape', 'Tab', 'ArrowDown', 'ArrowUp']) assert.ok(menu.includes(`"${key}"`), key);
-  assert.match(menu, /event\.stopPropagation\(\)/u, 'Esc and arrows stay inside the menu (the sheet closes and steps on them)');
-  assert.match(menu, /pointerdown/u, 'outside click closes');
-  assert.match(menu, /triggerRef\.current\?\.focus\(\)/u, 'focus returns to the trigger');
-  assert.match(menu, /\[0\] \?\? menu\)\.focus\(\)/u, 'the first item takes focus on open');
-  assert.match(menu, /data-placement=\{placement\}/u, 'it flips above the trigger when there is no room below');
-  // geometry: hairline rows 48px, menu items 44px, no card grid
+  // geometry: hairline rows 48px, no card grid
   assert.match(css, /\.detailActions\s*\{[^}]*display:\s*grid;[^}]*gap:\s*0/su);
   assert.match(css, /\.detailActions > :global\(\.astryx-button\)[^{]*\{[^}]*min-height:\s*48px/su);
-  assert.match(css, /\.moreMenuItem\s*\{[^}]*min-height:\s*44px/su);
   assert.doesNotMatch(css, /grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\);[^}]*\n\.detailActions >/u);
 });
 

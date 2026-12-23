@@ -475,9 +475,9 @@ export default function ReportSlideEditor({
             {slides.map((item, i) => (
               <li key={item.id}>
                 <button type="button" className={styles.thumb} data-active={i === index ? "true" : undefined}
-                  aria-label={`${i + 1}쪽(${KINDS[item.kind]?.label ?? "슬라이드"}) 보기`} aria-current={i === index ? "true" : undefined}
+                  aria-current={i === index ? "true" : undefined}
                   onClick={() => selectSlide(i)}>
-                  <span className={styles.thumbNo} aria-hidden="true">{i + 1}</span>
+                  <span className={styles.thumbNo}>{i + 1}<span className="sr-only">쪽</span></span>
                   <span className={styles.thumbFrame} aria-hidden="true">
                     <SlideFrame ratio={ratio}>
                       <ReportSlide slide={item} pageNumber={i + 1} mode="view" imageUrls={urls} failedImages={failed} showEmptyFrames={!locked} />

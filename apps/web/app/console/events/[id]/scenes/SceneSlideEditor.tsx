@@ -316,7 +316,7 @@ export default function SceneSlideEditor({ eventId, draft, onDraft, context, use
                   <li key={photo.fileId}>
                     <button type="button" className={editorStyles.trayPhoto} aria-label={`${photo.name || "올린 사진"} 넣기`} onClick={() => placePhoto(photo)}>
                       {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={`${fileBase}/${encodeURIComponent(photo.fileId)}`} alt="" loading="lazy" />
+                      <img src={`${fileBase}/${encodeURIComponent(photo.fileId)}`} alt="" loading="lazy" decoding="async" />
                     </button>
                   </li>
                 ))}

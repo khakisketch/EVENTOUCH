@@ -1136,8 +1136,8 @@ export default function EventOverview({ eventId }: { eventId: string }) {
   const trendMax = Math.max(1, ...trend);
   const capacityPercent = overview.capacityKnown && overview.capacity > 0 ? Math.min(100, Math.round((overview.registered / overview.capacity) * 100)) : null;
   const prepHero = preparing ? (
-    <section className={board.prepBoard} aria-labelledby="event-metrics-heading">
-      <h2 id="event-metrics-heading" className="sr-only">준비 현황과 주요 지표</h2>
+    <section className={board.prepBoard} aria-labelledby="event-prep-heading">
+      <h2 id="event-prep-heading" className="sr-only">준비 현황과 주요 지표</h2>
       <div className={board.prepHero}>
         <div className={board.cardHead}>
           <h3 className={board.cardTitle}>행사 준비</h3>
@@ -1397,7 +1397,7 @@ export default function EventOverview({ eventId }: { eventId: string }) {
             </div>
           ) : currentStage !== "ARCHIVED" ? nowSection : null}
           {!boardStage ? <ConsoleSection
-            headingId="event-metrics-heading"
+            headingId="event-summary-heading"
             title={currentStage === "LIVE" ? "입장 진행" : currentStage === "ENDED" || currentStage === "ARCHIVED" ? "최종 요약" : "주요 지표"}
             className={styles.regionMetrics}
             action={currentStage === "LIVE" ? fieldOperationsLink : undefined}

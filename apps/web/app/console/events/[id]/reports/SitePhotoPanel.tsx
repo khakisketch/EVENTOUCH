@@ -85,7 +85,7 @@ export default function SitePhotoPanel({ photos, sources, urls, failed, usedIds,
                 <span className={styles.thumb}>
                   {urls[photo.fileId]
                     // eslint-disable-next-line @next/next/no-img-element
-                    ? <img src={urls[photo.fileId]} alt="" />
+                    ? <img src={urls[photo.fileId]} alt="" loading="lazy" decoding="async" />
                     : <span>{failed[photo.fileId] ? "불러오기 실패" : "불러오는 중"}</span>}
                 </span>
                 <span className={styles.meta}>
@@ -134,7 +134,7 @@ export default function SitePhotoPanel({ photos, sources, urls, failed, usedIds,
                   <label className={styles.importItem} data-on={on ? "true" : undefined}>
                     <input type="checkbox" checked={on} onChange={() => setPicked((current) => on ? current.filter((id) => id !== photo.id) : [...current, photo.id])} />
                     {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={`/api/events/${encodeURIComponent(eventId)}/files/${encodeURIComponent(photo.fileId)}`} alt={photo.caption || "참가자가 공유한 사진"} />
+                    <img src={`/api/events/${encodeURIComponent(eventId)}/files/${encodeURIComponent(photo.fileId)}`} alt={photo.caption || "참가자가 공유한 사진"} loading="lazy" decoding="async" />
                     <span>{photo.caption || "제목 없음"}</span>
                   </label>
                 </li>

@@ -24,13 +24,16 @@ before(async () => {
 });
 after(async () => { if (h) await h.close(); });
 
+// 2026-12-22: the block order, hidden blocks and text items of the home travel with the menus; a page that never saved them reads the default.
+const DEFAULT_BLOCKS = { order: ['banner', 'info', 'program', 'venue', 'notice'], hidden: [], custom: [] };
+
 test('menu settings are draft-only until publication and expose published enabled program IDs only', async () => {
   // 2026-12-16: a saved five-key order (from before the extra menus) keeps its sequence and each new key joins at its
   // canonical place beside its neighbours: quiz, qa and survey right after vote, photo, venue and board right after stamp.
   const menu = { order: ['lucky', 'notice', 'stamp', 'vote', 'roulette'], hidden: ['vote'], programs: ['public-module', 'private-module', 'disabled-module'] };
   const saved = await command('attendee.page.save', { ...pageFields, homeMenus: menu, expectedDraftVersion: 2 });
   assert.equal(saved.status, 200, JSON.stringify(saved.json));
-  assert.deepEqual(saved.json.draft.homeMenus, { ...menu, order: ['lucky', 'notice', 'stamp', 'photo', 'venue', 'board', 'vote', 'quiz', 'qa', 'survey', 'roulette'] });
+  assert.deepEqual(saved.json.draft.homeMenus, { ...menu, order: ['lucky', 'notice', 'stamp', 'photo', 'venue', 'board', 'vote', 'quiz', 'qa', 'survey', 'roulette'], blocks: DEFAULT_BLOCKS });
   let publicRead = await requestJson(h.baseUrl, `/api/public/events/${id}`);
   assert.deepEqual(publicRead.json.workspace.pageExperience.published.homeMenus.hidden, [], 'draft changes do not change the published home');
   assert.equal((await command('attendee.page.publish', { expectedDraftVersion: 2 })).status, 409);
@@ -52,6 +55,7 @@ test('invalid or duplicate menu IDs cannot hide ticket or application entries', 
     { order: ['notice'], hidden: [], programs: ['https://outside.invalid'] },
     { order: ['notice'], hidden: ['program'], programs: [] },
     { order: ['qa', 'qa'], hidden: [], programs: [] },
+    { order: ['notice'], hidden: [], programs: [], blocks: { order: ['outside'], hidden: [], custom: [] } },
   ]) assert.equal((await command('attendee.page.save', { ...pageFields, homeMenus: bad, expectedDraftVersion: 4 })).status, 400);
 });
 
@@ -60,7 +64,7 @@ test('the extra menus are homeMenus keys: hidden and ordered like lucky, vote an
   const { normalizeHomeMenus, validateHomeMenus, HOME_MENU_ORDER } = require('../server/attendee-home-menus');
   const fail = (status, message, field) => Object.assign(new Error(message), { status, field });
   assert.deepEqual(HOME_MENU_ORDER, ['notice', 'lucky', 'roulette', 'vote', 'quiz', 'qa', 'survey', 'stamp', 'photo', 'venue', 'board']);
-  assert.deepEqual(normalizeHomeMenus(null), { order: HOME_MENU_ORDER, hidden: [], programs: [] }, 'a fresh event draws every extra in the plan order');
+  assert.deepEqual(normalizeHomeMenus(null), { order: HOME_MENU_ORDER, hidden: [], programs: [], blocks: DEFAULT_BLOCKS }, 'a fresh event draws every extra in the plan order');
   const mine = { order: [...HOME_MENU_ORDER].reverse(), hidden: ['qa', 'venue'], programs: [] };
   const read = validateHomeMenus(mine, fail);
   assert.deepEqual(read.order, [...HOME_MENU_ORDER].reverse(), 'a complete operator order wins as it is');
