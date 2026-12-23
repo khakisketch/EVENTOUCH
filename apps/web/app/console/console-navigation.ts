@@ -94,7 +94,7 @@ export const CONSOLE_PAGES: Record<ConsolePageId, ConsolePageMeta> = {
   live: { label: "현장 모드", title: "현장 모드", scope: "event", layout: "workspace" },
   liveBoard: { label: "라이브 이벤트 현황", title: "라이브 이벤트 현황", description: "준비된 이벤트를 누르고 띄울 화면을 고르면 바로 실행됩니다. 새 이벤트는 「＋ 만들기」, 고치기는 카드의 「설정」에서 합니다.", scope: "event", layout: "workspace" },
   programsScene: { label: "전광판 장면", title: "전광판 장면", description: "환영 인사·안내·쉬는 시간처럼 대형 화면에 띄울 장면을 만듭니다. 띄우기는 라이브 이벤트 현황에서 합니다.", scope: "event", layout: "workspace" },
-  programs: { label: "라이브 이벤트", title: "라이브 이벤트", description: "투표·퀴즈·추첨 같은 이벤트를 만들고 행사장 화면에 띄웁니다.", scope: "event", layout: "workspace" },
+  programs: { label: "라이브 이벤트", title: "전체 이벤트 목록", description: "투표·퀴즈·추첨 같은 이벤트를 만들고 행사장 화면에 띄웁니다.", scope: "event", layout: "workspace" },
   programsDraw: { label: "럭키드로우", title: "럭키드로우", description: "럭키드로우·룰렛·럭키번호를 만들고 무대에서 추첨합니다.", scope: "event", layout: "workspace" },
   programsPoll: { label: "투표/설문", title: "투표/설문", description: "투표와 설문을 만들고 결과를 확인합니다.", scope: "event", layout: "workspace" },
   programsQuiz: { label: "퀴즈", title: "퀴즈", description: "퀴즈를 만들고 채점해 순위를 확인합니다.", scope: "event", layout: "workspace" },

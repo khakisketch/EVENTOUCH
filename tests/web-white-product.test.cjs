@@ -188,7 +188,7 @@ test('draws and rewards markers wait on the actual named regions', () => {
   // 2026-12-22: a screen with one stage item has no picker heading, so the audit waits on the stage card and the pressed item.
   assert.ok(audit.includes("page.locator('section[aria-label=\"무대\"]').waitFor({ state: 'visible' })"));
   assert.ok(audit.includes("page.getByRole('button', { pressed: true }).first().waitFor({ state: 'visible' })"));
-  assert.match(audit, /무대에서 뽑을 럭키드로우가 아직 없어요/u); // 2026-12-22: the note's button opens the create dialog in place
+  assert.match(audit, /무대에서 뽑을 경품 추첨이 아직 없어요/u); // 2026-12-22: the note's button opens the create dialog in place
 });
 
 test('white product readiness follows loaded content, design, settings and reports rather than closed editors', () => {

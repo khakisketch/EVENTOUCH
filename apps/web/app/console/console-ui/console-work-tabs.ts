@@ -36,7 +36,7 @@ export const SETTINGS_WORK_TABS: WorkTabsSpec = {
 };
 
 export const PROGRAMS_TABS = {
-  all: { id: "programs-all-heading", label: "전체 프로그램" },
+  all: { id: "programs-all-heading", label: "전체 이벤트" },
   review: { id: "programs-review-heading", label: "응답·검토" },
 } as const satisfies Record<string, WorkTab>;
 

@@ -62,7 +62,7 @@ test('the work tabs drawn ahead of their workspace come from the same constants 
   // v1.2 (2026-12-17): the in-screen tab rows left are 기본 설정 only (문자·알림톡 has none since 2026-12-23); the programs and the send history hold no tab row of their own.
   assert.match(sw, /import \{ SETTINGS_WORK_TABS, type WorkTabsSpec \} from "\.\/console-work-tabs";/u);
   assert.match(sw, /PENDING_WORK_TABS[^=]*= \{\s*settings: SETTINGS_WORK_TABS,\s*\};/u);
-  for (const label of ['기본 정보', '운영 기능', '진행 단계', '전체 프로그램', '응답·검토', '대형 화면 관리', '발송 내역', '예약 발송', '자동 안내', '템플릿']) {
+  for (const label of ['기본 정보', '운영 기능', '진행 단계', '전체 이벤트', '응답·검토', '대형 화면 관리', '발송 내역', '예약 발송', '자동 안내', '템플릿']) {
     assert.ok(!sw.includes(`"${label}"`), `ConsoleViewSwitch does not repeat the tab "${label}"`);
   }
   assert.match(sw, /work\.tabs\.map\(\(tab, index\) => \(\s*<span key=\{tab\.id\}[^>]*>\{tab\.label\}<\/span>/u, 'the skeleton draws the base label of every tab');

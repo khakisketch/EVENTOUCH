@@ -11,9 +11,9 @@ export function rankName(index: number): string {
   return `${index + 1}등`;
 }
 
-/** 처음부터 보이는 빈 1~3등 행. */
-export function defaultTierDrafts(makeKey: () => string): TierDraft[] {
-  return [0, 1, 2].map((index) => ({ key: makeKey(), name: rankName(index), prize: "", count: "" }));
+/** 처음부터 보이는 빈 등수 행(기본 1~3등, 현황의 만들기 팝업은 1등 한 줄로 시작해 「등수 추가」로 늘린다). */
+export function defaultTierDrafts(makeKey: () => string, rows = 3): TierDraft[] {
+  return Array.from({ length: rows }, (_, index) => index).map((index) => ({ key: makeKey(), name: rankName(index), prize: "", count: "" }));
 }
 
 export function tierDraftsOf(tiers: SavedTier[], makeKey: () => string): TierDraft[] {

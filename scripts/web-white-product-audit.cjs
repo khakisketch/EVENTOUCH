@@ -260,9 +260,9 @@ async function main() {
               // 무대 ID는 선택 종류마다 달라지므로 이름 있는 영역과 별도 선택기를 확인한다.
               await page.locator('section[aria-label="무대"]').waitFor({ state: 'visible' });
               await page.getByRole('button', { pressed: true }).first().waitFor({ state: 'visible' });
-              const prerequisite = page.getByRole('button', { name: '럭키드로우 만들기', exact: true });
-              // 2026-12-22: the note's 「럭키드로우 만들기」 opens the create dialog in place (it no longer links to the program list).
-              if (await page.getByText('무대에서 뽑을 럭키드로우가 아직 없어요', { exact: true }).count()) {
+              const prerequisite = page.getByRole('button', { name: '경품 추첨 만들기', exact: true });
+              // 2026-12-22: the note's 「경품 추첨 만들기」 opens the create dialog in place (it no longer links to the program list).
+              if (await page.getByText('무대에서 뽑을 경품 추첨이 아직 없어요', { exact: true }).count()) {
                 check(`draws@${width}: prerequisite action is separate from its explanation`,
                   await prerequisite.isVisible() && await prerequisite.evaluate(link => !link.closest('p')));
                 check(`draws@${width}: prerequisite is a real button`, (await prerequisite.evaluate((button) => button.tagName)) === 'BUTTON');

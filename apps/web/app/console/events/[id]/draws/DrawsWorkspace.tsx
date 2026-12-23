@@ -1763,7 +1763,7 @@ export default function DrawsWorkspace({ eventId, focus = "draw", embed }: { eve
   function openCreateProgram() {
     resetProgramForm();
     // 기본값이 채워진 채로 연다: 이름만 고치면 바로 만들 수 있다.
-    setProgramName("경품 추첨"); setProgramQuota("1"); setProgramTiers(defaultTierDrafts(() => randomId("tier")));
+    setProgramName("경품 추첨"); setProgramQuota("1"); setProgramTiers(defaultTierDrafts(() => randomId("tier"), embed ? 1 : 3));
     setProgramRequireLucky(state.kind === "ready" && state.drawEnabled && state.luckyConfigured);
     setProgramFormOpen(true);
   }
@@ -1862,7 +1862,7 @@ export default function DrawsWorkspace({ eventId, focus = "draw", embed }: { eve
         }} onCancel={() => setAbandonOperation(false)} /> : null}
       </section> : null;
   const programDialog = programFormOpen && canWriteDraws ? (
-              <ConsoleDialog title={editingProgramId ? "경품 추첨 고치기" : "경품 추첨 만들기"} titleId="draws-program-dialog-title" wide busy={busy === "program:save"} onClose={closeProgramForm}>
+              <ConsoleDialog title={editingProgramId ? "경품 추첨 고치기" : embed?.lucky ? "럭키번호 추첨 만들기" : "경품 추첨 만들기"} titleId="draws-program-dialog-title" wide busy={busy === "program:save"} onClose={closeProgramForm}>
                 {embed ? operationRecovery : null}
                 {embed && editingWinners ? <p className={styles.hint} role="note">이미 당첨자가 있어 설정을 바꿀 수 없습니다.</p> : null}
                 {failure ? <p className={styles.fieldError} role="alert">{failure}</p> : null}
@@ -2178,9 +2178,9 @@ export default function DrawsWorkspace({ eventId, focus = "draw", embed }: { eve
         ];
         // 화면 하나가 기능 하나: 경품 추첨은 럭키드로우(없으면 만들기 안내 한 줄), 나머지는 자기 카드만 둔다.
         const programsEmptyRow: PickRow = {
-          key: "programs", type: "draw", dot: "prep", name: "경품 추첨", line: "아직 만든 럭키드로우가 없습니다", count: 0, unit: "", meter: null,
+          key: "programs", type: "draw", dot: "prep", name: "경품 추첨", line: "아직 만든 경품 추첨이 없습니다", count: 0, unit: "", meter: null,
           pill: state.drawEnabled ? { label: "만들기 전", tone: "neutral" } : off,
-          next: canAct && state.drawEnabled && !state.archived ? { label: "럭키드로우 만들기", run: openCreateProgram } : null, empty: state.drawEnabled,
+          next: canAct && state.drawEnabled && !state.archived ? { label: "경품 추첨 만들기", run: openCreateProgram } : null, empty: state.drawEnabled,
         };
         const rows = focus === "draw"
           ? (allRows.some((row) => row.key.startsWith("program:")) ? allRows.filter((row) => row.key.startsWith("program:")) : [programsEmptyRow])
@@ -2217,7 +2217,7 @@ export default function DrawsWorkspace({ eventId, focus = "draw", embed }: { eve
           sceneLabel = `전광판 미리보기: ${program.name}${last ? ` · 최근 당첨 ${last.name}` : " · 아직 결과 없음"}`;
         } else if (kind === "none") {
           scene = { kind: "board", event: eventLabel, program: "럭키드로우", winner: null, more: 0 };
-          sceneLabel = "전광판 미리보기: 럭키드로우를 만들면 여기에 나옵니다";
+          sceneLabel = "전광판 미리보기: 경품 추첨을 만들면 여기에 나옵니다";
         } else if (kind === "vote") {
           scene = { kind: "vote", teams: state.teams.map((team) => team.name), pickCount: state.voteConfig.pickCount };
           sceneLabel = "참가자 폰 미리보기: 팀 투표";
@@ -2746,7 +2746,7 @@ export default function DrawsWorkspace({ eventId, focus = "draw", embed }: { eve
         ) : null}
 
             <p className={styles.programsLink}>
-              <ProductLink variant="ghost" href={programsHref}>← 프로그램 목록</ProductLink>
+              <ProductLink variant="ghost" href={programsHref}>← 전체 이벤트 목록</ProductLink>
             </p>
             {rows.length > 1 ? <h2 className={styles.pickerTitle}>경품 추첨 고르기</h2> : null}
             <ul className={styles.picker}>
@@ -2802,13 +2802,13 @@ export default function DrawsWorkspace({ eventId, focus = "draw", embed }: { eve
               ) : <>{stageInfoNode}{stageNotesNode}</>}
             </section>
 
-            {noStages ? (
+            {noStages && !heroPrimary ? (
               <div className={styles.noStages}>
                 <div>
-                  <b>무대에서 뽑을 럭키드로우가 아직 없어요</b>
+                  <b>무대에서 뽑을 경품 추첨이 아직 없어요</b>
                   <p>이름과 당첨 인원만 정하면 바로 만들어지고, 라이브 이벤트 현황에서 실행합니다.</p>
                 </div>
-                <ProductButton type="button" variant={heroPrimary ? "secondary" : "primary"} disabled={writeLocked || busy !== null} onClick={openCreateProgram}>럭키드로우 만들기</ProductButton>
+                <ProductButton type="button" variant={heroPrimary ? "secondary" : "primary"} disabled={writeLocked || busy !== null} onClick={openCreateProgram}>경품 추첨 만들기</ProductButton>
               </div>
             ) : null}
 

@@ -23,7 +23,7 @@ import { currentDisplayLabel } from "../live/live-schedule";
 import { useScreensView } from "../programs/use-screens";
 import { connectionLabel } from "../screens-status/ScreensStatusWorkspace";
 import {
-  CARD_ICON, CARD_KIND_LABEL, CARD_STATE_LABEL, CREATE_CHOICES, boardCards, friendlyError, onAirCard, phonesCard, removeSpec,
+  CARD_ICON, CARD_KIND_LABEL, CARD_STATE_LABEL, CREATE_CHOICES, boardCards, cardName, friendlyError, onAirCard, phonesCard, removeSpec,
   type BoardCard, type RemoveSpec,
 } from "./live-board-model";
 import EventEditor, { editorOf, type EditorKind, type EditorTarget } from "./EventEditor";
@@ -105,7 +105,7 @@ export default function LiveBoardWorkspace({ eventId, drawRunSlot: drawRunSlotPr
   const phoneCard = phonesCard(cards, source);
   const rawNow = currentDisplayLabel(model.display, model.displayOptions);
   const idle = model.display.type === "idle";
-  const nowText = airCard ? `${CARD_KIND_LABEL[airCard.kind]} · ${airCard.title}`
+  const nowText = airCard ? cardName(airCard)
     : idle ? "대기 화면 · 띄운 이벤트가 없습니다"
     : source.quizLive?.active && source.quizLive.phase === "INTRO" ? "퀴즈 시작 안내" : rawNow;
   const open = openKey ? cards.find((card) => card.key === openKey) ?? null : null;
@@ -148,7 +148,7 @@ export default function LiveBoardWorkspace({ eventId, drawRunSlot: drawRunSlotPr
         {phoneCard ? (
           <p className={styles.phonesNow} data-live-board-phones="">
             <span className={styles.nowLabel}>지금 참가자 휴대폰</span>
-            <strong className={styles.nowWhat}>{CARD_KIND_LABEL[phoneCard.kind]} · {phoneCard.title}</strong>
+            <strong className={styles.nowWhat}>{cardName(phoneCard)}</strong>
             <ProductButton type="button" variant="ghost" aria-haspopup="dialog" onClick={() => openCard(phoneCard.key)}>조작하기</ProductButton>
           </p>
         ) : null}
@@ -190,7 +190,8 @@ export default function LiveBoardWorkspace({ eventId, drawRunSlot: drawRunSlotPr
         <LaunchDialog key={openSeq} eventId={eventId} eventSlug={model.eventSlug} card={open} source={source} screens={screens} screenOn={screenOn} canRun={canRun}
           send={send} onChanged={refresh} onFollow={setOpenKey} onClose={() => setOpenKey(null)} drawRunSlot={drawRunSlot}
           replacing={{ main: airCard && airCard.key !== open.key ? airCard.title : undefined, phones: phoneCard && phoneCard.key !== open.key ? phoneCard.title : undefined }}
-          onSettings={canManage && editorOf(open) ? () => { setOpenKey(null); setEditing(editorOf(open)); } : undefined} />
+          onSettings={canManage && editorOf(open) ? () => { setOpenKey(null); setEditing(editorOf(open)); } : undefined}
+          onLuckyDraw={canManage ? () => { setOpenKey(null); setEditing({ kind: "draw", key: null, lucky: true }); } : undefined} />
       ) : null}
       {editing ? (
         <EventEditor key={`${editing.kind}:${editing.key ?? "new"}`} target={editing} eventId={eventId} workspace={workspace} model={model} source={source} send={send}
@@ -200,19 +201,26 @@ export default function LiveBoardWorkspace({ eventId, drawRunSlot: drawRunSlotPr
       ) : null}
       {creating ? (
         <ConsoleDialog title="무엇을 만들까요?" onClose={() => setCreating(false)} footer={<ProductButton type="button" variant="ghost" onClick={() => setCreating(false)}>닫기</ProductButton>}>
-          <ul className={styles.createList} data-live-board-create-list="">
-            {createChoices.map((choice) => (
-              <li key={choice.id}>
-                <button type="button" className={styles.createItem} data-create-kind={choice.id} onClick={() => { setCreating(false); setEditing({ kind: choice.id as EditorKind, key: null }); }}>
-                  <ProgramTypeIcon type={choice.icon} small />
-                  <span className={styles.pickText}>
-                    <span className={styles.pickTitle}>{choice.label}</span>
-                    <span className={styles.pickHint}>{choice.hint}</span>
-                  </span>
-                </button>
-              </li>
+          <div className={styles.createGroups} data-live-board-create-list="">
+            {[...new Set(createChoices.map((choice) => choice.group))].map((group) => (
+              <section key={group} className={styles.createGroup} aria-label={group}>
+                <h3 className={styles.createGroupTitle}>{group}</h3>
+                <ul className={styles.createList}>
+                  {createChoices.filter((choice) => choice.group === group).map((choice) => (
+                    <li key={choice.id}>
+                      <button type="button" className={styles.createItem} data-create-kind={choice.id} onClick={() => { setCreating(false); setEditing({ kind: choice.id as EditorKind, key: null }); }}>
+                        <ProgramTypeIcon type={choice.icon} small />
+                        <span className={styles.pickText}>
+                          <span className={styles.pickTitle}>{choice.label}</span>
+                          <span className={styles.pickHint}>{choice.hint}</span>
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </section>
             ))}
-          </ul>
+          </div>
         </ConsoleDialog>
       ) : null}
       {removing ? (
@@ -229,7 +237,8 @@ function BoardCardItem({ card, onOpen, onSettings, onRemove }: { card: BoardCard
     <li className={styles.card} data-state={card.state} data-reach={card.reach} data-board-card={card.key}>
       <button type="button" className={styles.cardMain} aria-haspopup="dialog" onClick={onOpen}>
         <span className={styles.cardIcon}><ProgramTypeIcon type={CARD_ICON[card.kind]} state={card.state === "done" ? "done" : card.state === "ready" ? "prep" : "live"} /></span>
-        <span className={styles.cardKind}>{CARD_KIND_LABEL[card.kind]}</span>
+        {/* 이름이 종류와 같으면(「경품 추첨」·「럭키번호」) 같은 말을 두 번 적지 않는다. 자리는 그대로 둔다. */}
+        <span className={styles.cardKind} aria-hidden={card.title === CARD_KIND_LABEL[card.kind] ? true : undefined}>{card.title === CARD_KIND_LABEL[card.kind] ? "\u00a0" : CARD_KIND_LABEL[card.kind]}</span>
         <span className={styles.cardTitle}>{card.title}</span>
         <span className={styles.cardDetail}>{card.detail}</span>
         <span className={styles.cardFoot}>

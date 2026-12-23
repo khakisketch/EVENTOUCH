@@ -306,7 +306,7 @@ export function boardCards(source: BoardSource, screens: BoardScreen[] = []): Bo
     // 럭키번호 추첨을 만들었으면 그 추첨 카드가 럭키번호를 진행한다(번호 칸 공개). 없을 때만 「번호 보여 주기」 카드.
     if (item.key === "lucky" && lucky.size > 0) continue;
     const base: CardState = item.status === "OPEN" ? "live" : item.status === "CLOSED" ? (item.key === "teamVote" && !source.voteResultsPublished ? "live" : "done") : "ready";
-    cards.push({ key: item.key, kind: item.key, title: item.title, detail: item.detail, reach: "phones", phones: true, base: item.key === "lucky" ? "ready" : base });
+    cards.push({ key: item.key, kind: item.key, title: item.title, detail: item.key === "lucky" ? item.detail.replace(/^럭키번호 · /u, "") : item.detail, reach: "phones", phones: true, base: item.key === "lucky" ? "ready" : base });
   }
   return cards.map(({ base, ...card }) => {
     const shown = (card.reach === "screen" && (mainShows(card, source) || screensShowing(card, screens, source).length > 0)) || phonesShow(card, source);
@@ -371,6 +371,11 @@ export function showWhere(targets: Target[]): { main: boolean; screenIds: string
   return where.big ? { main: where.main, screenIds: where.screenIds } : { main: true, screenIds: [] };
 }
 
+/** 진행(quizLive) 밖에서 따로 열려 있는 퀴즈 문제. 퀴즈를 시작하려면 먼저 마감해야 한다. */
+export function openQuizIds(source: BoardSource): string[] {
+  return source.quizLive?.active ? [] : source.quizzes.filter((quiz) => quiz.status === "OPEN").map((quiz) => quiz.id);
+}
+
 // ---- 실행: 보낼 명령 차례 -----------------------------------------------------------------------
 
 export type Step =
@@ -399,7 +404,9 @@ export function launchSteps(card: Pick<BoardCard, "key" | "kind">, source: Board
   if (card.kind === "quiz") {
     if (quizKeyOf(source.quizLive) === card.key) return push;
     const setId = card.key.startsWith("quizSet:") ? id : null;
-    return [{ command: "quiz.live.start", payload: { expectedRevision: source.quizLive?.revision ?? 0, ...(setId ? { setId } : {}), screens: { main: where.main, screenIds: where.screenIds } } }, ...push];
+    // 현황 밖(전체 이벤트 목록)에서 따로 열어 둔 문제가 있으면 서버가 시작을 거절한다. 그 문제를 마감하고 시작한다(실행 팝업이 미리 알린다).
+    const closing: Step[] = openQuizIds(source).map((quizId) => ({ command: "module.status", payload: { id: quizId, status: "CLOSED" } }));
+    return [...closing, { command: "quiz.live.start", payload: { expectedRevision: source.quizLive?.revision ?? 0, ...(setId ? { setId } : {}), screens: { main: where.main, screenIds: where.screenIds } } }, ...push];
   }
   if (card.kind === "rank") return show({ type: "quizrank" });
   if (card.kind === "scene") return show({ type: "scene", sceneId: id });
@@ -438,6 +445,10 @@ export type Control = {
   /** 보낼 명령. show는 고른 대형 화면들(없으면 행사 대형 화면)에 띄운다. 비어 있으면 누를 일이 없다는 안내 버튼(비활성). */
   steps: Step[];
   disabled?: boolean; hint?: string;
+  /** 되돌릴 수 없는 마감: 누르면 이 말로 한 번 묻는다. */
+  confirm?: string;
+  /** 명령이 아니라 만들기 팝업을 여는 버튼(럭키번호 무대 추첨). */
+  action?: "luckyDraw";
 };
 
 function revealLabel(by: "name" | "number", revealed: number, total: number): string {
@@ -454,26 +465,26 @@ export function controls(card: Pick<BoardCard, "key" | "kind">, source: BoardSou
   // 휴대폰만으로 실행한 뒤 결과·순위를 띄우는 버튼은 행사 대형 화면으로 보낸다(showWhere).
   const where = showWhere(targets);
   const show = (display: Record<string, unknown>): Step[] => [{ show: display }];
-  const status = (label: string, next: "OPEN" | "CLOSED", primary = true): Control => ({ id: `status-${next}`, label, primary, steps: [{ command: "module.status", payload: { id, status: next } }] });
+  const status = (label: string, next: "OPEN" | "CLOSED", primary = true, confirm?: string): Control => ({ id: `status-${next}`, label, primary, steps: [{ command: "module.status", payload: { id, status: next } }], ...(confirm ? { confirm } : {}) });
   const showing = where.main && !where.screenIds.length && mainShows(card, source);
   if (card.kind === "poll" && module) {
-    if (module.status === "OPEN") return [status("투표 마감", "CLOSED")];
+    if (module.status === "OPEN") return [status("투표 마감", "CLOSED", true, "투표를 마감할까요? 마감하면 참가자가 더 투표할 수 없습니다.")];
     if (module.status === "CLOSED") return [{ id: "result", label: "결과 보이기", primary: true, steps: show({ type: "poll", moduleId: id }), disabled: showing, ...(showing ? { hint: "대형 화면에 최종 결과가 나가고 있습니다." } : {}) }];
     return [status("투표 시작", "OPEN")];
   }
   if (card.kind === "qa" && module) {
     const showQa: Control = { id: "qa", label: "승인한 질문 띄우기", primary: true, steps: show({ type: "qa", moduleId: id }), disabled: module.approved === 0 || showing, ...(module.approved === 0 ? { hint: "아래에서 질문을 승인하면 띄울 수 있습니다." } : {}) };
-    return module.status === "OPEN" ? [showQa, status("질문 받기 마감", "CLOSED", false)] : [showQa];
+    return module.status === "OPEN" ? [showQa, status("질문 받기 마감", "CLOSED", false, "질문 받기를 마감할까요? 마감하면 새 질문을 받지 않습니다.")] : [showQa];
   }
   if (card.kind === "survey" && module) {
-    if (module.status === "OPEN") return [status("응답 마감", "CLOSED")];
+    if (module.status === "OPEN") return [status("응답 마감", "CLOSED", true, "응답을 마감할까요? 마감하면 참가자가 더 응답할 수 없습니다.")];
     if (module.status === "CLOSED") return [{ id: "done", label: "응답을 마감했습니다", primary: false, steps: [], disabled: true, hint: "결과는 아래에서 봅니다." }];
     return [status("응답 받기 시작", "OPEN")];
   }
   if (card.kind === "pick" && module) {
     const last = module.lastDraw;
     if (last && !last.published) return [{ id: "publish", label: "결과 공개", primary: true, steps: [{ command: "draw.publish", payload: { id, expectedDrawId: last.id } }, ...show({ type: "draw", moduleId: id, drawId: last.id })] }];
-    if (module.entry && module.status === "OPEN") return [status(`응모 마감 (${module.entries}명)`, "CLOSED")];
+    if (module.entry && module.status === "OPEN") return [status(`응모 마감 (${module.entries}명)`, "CLOSED", true, "응모를 마감할까요? 마감하면 더 응모할 수 없습니다.")];
     if (module.status === "DRAFT" || !module.published) return [status(module.entry ? "응모 받기 시작" : "추첨 열기", "OPEN")];
     if (module.status === "CLOSED" && !module.entry) return [{ id: "closed", label: "추첨을 마감했습니다", primary: false, steps: [], disabled: true }];
     return [{ id: "run", label: last ? "한 번 더 추첨" : "추첨하기", primary: true, steps: [{ command: "draw.run", payload: { id, count: 1 } }] }];
@@ -493,7 +504,8 @@ export function controls(card: Pick<BoardCard, "key" | "kind">, source: BoardSou
     if (live.phase === "QUESTION" || live.phase === "CLOSED") return [next("정답 공개"), rank];
     // 전체 문제 진행은 시작한 뒤 추가된 문제가 대기열 끝에 붙는다.
     const more = !live.setId ? source.quizzes.filter((quiz) => !quiz.revealed && !live.moduleIds.includes(quiz.id)).length : 0;
-    return [next(live.index + 1 >= live.moduleIds.length && more === 0 ? "퀴즈 마치기" : "다음 문제"), rank];
+    const last = live.index + 1 >= live.moduleIds.length && more === 0;
+    return [last ? { ...next("퀴즈 마치기"), confirm: "퀴즈를 마칠까요? 마치면 이 퀴즈는 다시 진행할 수 없습니다." } : next("다음 문제"), rank];
   }
   if (card.kind === "rank") {
     return [{ id: "rank", label: "순위 보이기", primary: true, steps: show({ type: "quizrank" }), disabled: source.quizRankCount === 0 || showing, ...(source.quizRankCount === 0 ? { hint: NO_RANK_HINT } : {}) }];
@@ -521,18 +533,18 @@ export function controls(card: Pick<BoardCard, "key" | "kind">, source: BoardSou
     const open = source.stageItems.find((entry) => entry.key === "roulette")?.status === "OPEN";
     const save = (next: "OPEN" | "CLOSED"): Step[] => [{ command: "roulette.config.save-reviewed", payload: { expectedVersion: source.rouletteVersion ?? 0, status: next } }];
     return open
-      ? [{ id: "roulette-close", label: "룰렛 마감", primary: true, steps: save("CLOSED"), hint: "참가자 휴대폰에서 룰렛을 돌리는 중입니다. 마감하면 더 돌릴 수 없습니다." }]
+      ? [{ id: "roulette-close", label: "룰렛 마감", primary: true, steps: save("CLOSED"), hint: "참가자 휴대폰에서 룰렛을 돌리는 중입니다. 마감하면 더 돌릴 수 없습니다.", confirm: "룰렛을 마감할까요? 마감하면 참가자가 더 돌릴 수 없습니다." }]
       : [{ id: "roulette-open", label: "룰렛 열기", primary: true, steps: save("OPEN") }];
   }
   if (card.kind === "teamVote") {
     const status = source.stageItems.find((entry) => entry.key === "teamVote")?.status ?? "DRAFT";
-    if (status === "OPEN") return [{ id: "vote-close", label: "투표 마감", primary: true, steps: [{ command: "vote.config.save", payload: { status: "CLOSED" } }] }];
+    if (status === "OPEN") return [{ id: "vote-close", label: "투표 마감", primary: true, steps: [{ command: "vote.config.save", payload: { status: "CLOSED" } }], confirm: "팀 투표를 마감할까요? 마감하면 참가자가 더 투표할 수 없습니다." }];
     if (status === "CLOSED" && !source.voteResultsPublished) return [{ id: "vote-publish", label: "결과 공개", primary: true, steps: [{ command: "vote.config.save", payload: { resultsPublished: true } }], hint: "참가자 휴대폰에 팀별 득표가 보입니다." }];
     if (status === "CLOSED") return [{ id: "vote-done", label: "결과를 공개했습니다", primary: false, steps: [], disabled: true }];
     return [{ id: "vote-open", label: "투표 시작", primary: true, steps: [{ command: "vote.config.save", payload: { status: "OPEN" } }] }];
   }
   if (card.kind === "lucky") {
-    return [{ id: "lucky-none", label: "럭키번호 추첨이 아직 없습니다", primary: false, steps: [], disabled: true, hint: "참가자 휴대폰에는 각자의 번호가 보입니다. 무대에서 번호를 뽑으려면 카드의 「설정」에서 럭키번호 추첨을 만드세요." }];
+    return [{ id: "lucky-none", label: "무대 추첨 만들기", primary: true, steps: [], action: "luckyDraw", hint: "참가자 휴대폰에는 각자의 번호가 보입니다. 무대에서 번호를 뽑으려면 추첨을 만드세요. 만들면 이 카드가 럭키번호 추첨 카드로 바뀝니다." }];
   }
   return [];
 }
@@ -612,25 +624,29 @@ export function removeSpec(card: Pick<BoardCard, "key" | "kind" | "title" | "sta
 
 // ---- ＋ 만들기 ---------------------------------------------------------------------------------
 
-export type CreateChoice = { id: string; label: string; hint: string; icon: string; feature: string };
+export type CreateChoice = { id: string; label: string; hint: string; icon: string; feature: string; group: string };
+/** 종류 이름과 이벤트 이름이 같으면 한 번만 적는다(「경품 추첨 · 경품 추첨」처럼 겹치지 않게). */
+export function cardName(card: Pick<BoardCard, "kind" | "title">): string {
+  return card.title === CARD_KIND_LABEL[card.kind] ? card.title : `${CARD_KIND_LABEL[card.kind]} · ${card.title}`;
+}
 /** 「＋ 만들기」의 종류: 고르면 현황 위 팝업(EventEditor)을 연다. */
 export const CREATE_CHOICES: readonly CreateChoice[] = [
-  { id: "draw", label: "경품 추첨", hint: "무대에서 돌리고 멈춥니다", icon: "draw", feature: "draw" },
-  { id: "roulette", label: "모바일 룰렛", hint: "참가자가 자기 휴대폰에서 돌립니다", icon: "roulette", feature: "draw" },
-  { id: "lucky", label: "럭키번호", hint: "번호를 나눠 주고 무대에서 뽑습니다", icon: "lucky", feature: "draw" },
-  { id: "pick", label: "응모형 추첨", hint: "참가자가 응모하면 그중에서 뽑습니다", icon: "draw", feature: "draw" },
-  { id: "poll", label: "투표", hint: "보기를 주고 고르게 합니다", icon: "poll", feature: "poll" },
-  { id: "teamVote", label: "팀 투표", hint: "팀이나 작품에 투표합니다", icon: "vote", feature: "poll" },
-  { id: "quiz", label: "퀴즈", hint: "맞힌 개수로 순위를 매깁니다", icon: "quiz", feature: "quiz" },
-  { id: "qa", label: "Q&A", hint: "질문을 받아 승인한 것만 보여 줍니다", icon: "qa", feature: "qa" },
-  { id: "survey", label: "만족도 평가", hint: "별점과 의견을 받습니다", icon: "survey", feature: "survey" },
-  { id: "scene", label: "전광판 장면", hint: "글과 사진으로 직접 꾸밉니다", icon: "board", feature: "screen" },
+  { id: "draw", label: "경품 추첨", hint: "입장한 사람 중에서 무대에서 돌려 뽑습니다", icon: "draw", feature: "draw", group: "추첨" },
+  { id: "roulette", label: "모바일 룰렛", hint: "참가자가 자기 휴대폰에서 돌립니다", icon: "roulette", feature: "draw", group: "추첨" },
+  { id: "lucky", label: "럭키번호", hint: "참가자마다 번호를 주고 무대에서 번호를 뽑습니다", icon: "lucky", feature: "draw", group: "추첨" },
+  { id: "pick", label: "응모형 추첨", hint: "응모한 사람 중에서만 뽑습니다", icon: "draw", feature: "draw", group: "추첨" },
+  { id: "poll", label: "투표", hint: "질문 하나에 보기를 고르게 합니다", icon: "poll", feature: "poll", group: "투표" },
+  { id: "teamVote", label: "팀 투표", hint: "팀이나 작품 가운데 고르게 합니다", icon: "vote", feature: "poll", group: "투표" },
+  { id: "quiz", label: "퀴즈", hint: "맞힌 개수로 순위를 매깁니다", icon: "quiz", feature: "quiz", group: "퀴즈·질문·평가" },
+  { id: "qa", label: "Q&A", hint: "질문을 받아 승인한 것만 보여 줍니다", icon: "qa", feature: "qa", group: "퀴즈·질문·평가" },
+  { id: "survey", label: "만족도 평가", hint: "별점과 의견을 받습니다", icon: "survey", feature: "survey", group: "퀴즈·질문·평가" },
+  { id: "scene", label: "전광판 장면", hint: "글과 사진으로 직접 꾸밉니다", icon: "board", feature: "screen", group: "화면" },
 ];
 
 /** 서버가 알려 준 말을 운영자 말로. */
 export function friendlyError(status: number, code: string, message: string): string {
   if (code === "DRAW_REVEAL_PENDING") return "앞 사람의 칸 공개가 끝나지 않았습니다. 칸을 모두 공개한 뒤 다시 추첨하세요.";
-  if (code === "QUIZ_LIVE_OPEN_EXISTS") return "열려 있는 퀴즈 문제가 있습니다. 퀴즈 설정에서 그 문제를 마감한 뒤 시작하세요.";
+  if (code === "QUIZ_LIVE_OPEN_EXISTS") return "열려 있는 퀴즈 문제가 있습니다. 「실행」을 한 번 더 누르면 그 문제를 마감하고 시작합니다.";
   if (code === "QUIZ_LIVE_EMPTY") return "이 퀴즈는 모든 문제의 정답을 이미 공개했습니다.";
   if (code === "SPOTLIGHT_NOT_PUBLIC") return "아직 참가자에게 공개하지 않아 휴대폰에 띄우지 못했습니다. 한 번 더 실행해 주세요.";
   if (code === "ROULETTE_CONFIG_CHANGED") return "룰렛 설정이 다른 곳에서 바뀌었습니다. 최신 상태로 다시 불러왔으니 한 번 더 눌러 주세요.";

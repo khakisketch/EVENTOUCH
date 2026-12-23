@@ -9,11 +9,12 @@
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import ProductButton from "../../../../ui/ProductButton";
+import ConsoleConfirm from "../../../console-ui/ConsoleConfirm";
 import ConsoleDialog from "../../../console-ui/ConsoleDialog";
 import ConsoleNotice from "../../../console-ui/ConsoleNotice";
 import StatusPill, { type StatusPillTone } from "../../../console-ui/StatusPill";
 import {
-  CARD_KIND_LABEL, CARD_STATE_LABEL, allowedTargets, controls, defaultTargets, friendlyError, isProgramCard, launchSteps, lowerSteps, mainShows,
+  CARD_KIND_LABEL, CARD_STATE_LABEL, allowedTargets, controls, defaultTargets, friendlyError, isProgramCard, launchSteps, lowerSteps, mainShows, openQuizIds,
   parseTargetKeys, phonesShow, screensShowing, showWhere, spread, targetKey, targetKeys,
   type BoardCard, type BoardScreen, type BoardSource, type Control, type Step, type Target,
 } from "./live-board-model";
@@ -68,7 +69,7 @@ function TargetIcon({ kind }: { kind: Target["kind"] }) {
   );
 }
 
-export default function LaunchDialog({ eventId, eventSlug, card, source, screens, screenOn, canRun, send, replacing, onChanged, onFollow, onClose, onSettings, drawRunSlot }: {
+export default function LaunchDialog({ eventId, eventSlug, card, source, screens, screenOn, canRun, send, replacing, onChanged, onFollow, onClose, onSettings, onLuckyDraw, drawRunSlot }: {
   eventId: string;
   eventSlug: string;
   card: BoardCard;
@@ -87,6 +88,8 @@ export default function LaunchDialog({ eventId, eventSlug, card, source, screens
   onClose: () => void;
   /** 「설정」 팝업으로 바꿔 연다. 설정할 것이 없으면 없다. */
   onSettings?: () => void;
+  /** 럭키번호 카드의 「무대 추첨 만들기」: 만들기 팝업을 연다(만들 권한이 있을 때만 준다). */
+  onLuckyDraw?: () => void;
   drawRunSlot?: DrawRunSlot;
 }) {
   const allowed = useMemo(() => allowedTargets(card, screenOn, screens), [card, screenOn, screens]);
@@ -96,6 +99,8 @@ export default function LaunchDialog({ eventId, eventSlug, card, source, screens
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  // 되돌릴 수 없는 마감 버튼은 한 번 묻고 실행한다.
+  const [asking, setAsking] = useState<Control | null>(null);
   /** Q&A: 지금 답변을 쓰고 있는 질문. */
   const [answering, setAnswering] = useState<{ id: string; text: string } | null>(null);
   const pressing = useRef(false);
@@ -179,8 +184,9 @@ export default function LaunchDialog({ eventId, eventSlug, card, source, screens
     });
   }
 
-  function press(control: Control) {
+  function press(control: Control, confirmed = false) {
     if (control.disabled || !control.steps.length) return;
+    if (control.confirm && !confirmed) { setAsking(control); return; }
     const picked = targets;
     void guarded(async () => {
       const ok = await runSteps(control.steps, showWhere(picked));
@@ -266,7 +272,8 @@ export default function LaunchDialog({ eventId, eventSlug, card, source, screens
             })}
           </fieldset>
         )}
-        {card.reach === "phones" ? <p className={styles.controlHint}>{kindLabel}은(는) 참가자 휴대폰에서 진행합니다. 대형 화면에는 띄우지 않습니다.</p> : null}
+        {card.reach === "phones" ? <p className={styles.controlHint}>「{kindLabel}」 이벤트는 참가자 휴대폰에서 진행합니다. 대형 화면에는 띄우지 않습니다.</p> : null}
+        {card.kind === "quiz" && card.state !== "live" && openQuizIds(source).length ? <p className={styles.replaced} data-launch-closing="">따로 열려 있는 퀴즈 문제 {openQuizIds(source).length}개는 마감하고 시작합니다.</p> : null}
         {replaced.length ? <p className={styles.replaced}>지금 떠 있는 「{replaced.join("」, 「")}」은(는) 자동으로 내려갑니다.</p> : null}
         {!canRun ? <p className={styles.controlHint}>이 계정에는 진행 권한이 없어 실행할 수 없습니다.</p>
           : targets.length === 0 && allowed.length > 0 ? <p className={styles.controlHint} data-launch-none="">띄울 화면을 하나 이상 고르세요.</p>
@@ -276,7 +283,9 @@ export default function LaunchDialog({ eventId, eventSlug, card, source, screens
   } else {
     const list = controls(card, source, targets);
     const program = isProgramCard(card) ? source.drawPrograms.find((item) => `draw:${item.id}` === card.key) : undefined;
-    const slot = program && drawRunSlot && !program.reveal
+    // 다 뽑기 전에 마감해 둔 추첨은 「돌리기」 대신 「추첨 다시 열기」를 보인다.
+    const closedEarly = Boolean(program && program.status === "CLOSED" && program.winners < program.quota);
+    const slot = program && drawRunSlot && !program.reveal && !closedEarly
       ? drawRunSlot({ programId: program.id, moduleId: source.drawModuleOf[program.id] ?? "", showOnScreen: spread(targets).main, send, onDone: onChanged })
       : null;
     const moduleId = card.key.slice(card.key.indexOf(":") + 1);
@@ -360,8 +369,8 @@ export default function LaunchDialog({ eventId, eventSlug, card, source, screens
             {!slot ? list.map((control) => (
               <div key={control.id} className={styles.controls}>
                 <ProductButton type="button" variant={control.primary ? "primary" : "secondary"} size="lg" className={control.primary ? styles.bigButton : styles.subButton} busy={busy && control.primary}
-                  disabled={!canRun || busy || Boolean(control.disabled) || !control.steps.length} onClick={() => press(control)} data-launch-control={control.id}>
-                  {control.label}
+                  disabled={!canRun || busy || Boolean(control.disabled) || (control.action ? !onLuckyDraw : !control.steps.length)} onClick={() => (control.action && onLuckyDraw ? onLuckyDraw() : press(control))} data-launch-control={control.id}>
+                  {control.action && !onLuckyDraw ? "럭키번호 추첨이 아직 없습니다" : control.label}
                 </ProductButton>
                 {control.hint ? <p className={styles.controlHint}>{control.hint}</p> : null}
               </div>
@@ -419,6 +428,8 @@ export default function LaunchDialog({ eventId, eventSlug, card, source, screens
         {failure ? <p className={styles.fail} role="alert">{failure}</p> : null}
       </div>
       {body}
+      {asking ? <ConsoleConfirm summary={asking.confirm ?? ""} confirmLabel={asking.label} dialogTitle={asking.label} busy={busy}
+        onConfirm={() => { const control = asking; setAsking(null); press(control, true); }} onCancel={() => setAsking(null)} /> : null}
     </ConsoleDialog>
   );
 }

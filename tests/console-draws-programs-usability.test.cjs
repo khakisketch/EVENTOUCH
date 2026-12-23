@@ -60,7 +60,7 @@ test("disabled run buttons stay readable while clearly disabled, tokens only", (
 test("program list filters client-side with a count and a zero-result reset", () => {
   // Search + status filter, same grammar as the rewards/clients lists.
   // Reopened 2026-11-20 (참여 이벤트): modules and draw items share one list, so search, tabs and counts cover both.
-  assert.match(programs, /프로그램 이름·유형 검색/u);
+  assert.match(programs, /이벤트 이름·유형 검색/u);
   assert.match(programs, /type="search"/u);
   // Status views are ink-underline tabs with counts (no dropdown); the search and
   // tabs appear once the list is long or a filter is active.

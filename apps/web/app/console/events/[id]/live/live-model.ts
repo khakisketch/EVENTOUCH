@@ -202,8 +202,8 @@ export function parseLiveModel(
       revision: typeof program.revision === "number" && Number.isSafeInteger(program.revision) && program.revision >= 0 ? program.revision : 0,
       status: text(program.status, "DRAFT"),
       // Cancelled winners (현장에 없음) stay in the rows but leave the quota:
-      // the room counts who can still collect.
-      winners: records(program.winners).filter((winner) => winner.cancelled !== true).length,
+      // the room counts who can still collect. The server writes `cancelled` as { at, reason }, not true.
+      winners: records(program.winners).filter((winner) => !winner.cancelled).length,
       tierLine: records(program.prizeTiers).flatMap((tier) => typeof tier.name === "string" && typeof tier.count === "number" ? [`${tier.name}${typeof tier.prize === "string" && tier.prize ? ` ${tier.prize}` : ""} ${tier.count}명`] : []).join(" · "),
       overlap: program.overlap === "PROGRAM" || program.overlap === "NONE" ? program.overlap : "EVENT",
       reveal: pendingReveals.get(program.id) ?? null,

@@ -2648,7 +2648,7 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
       {kind && state.canManage ? <ProgramKindGuide kind={kind} /> : null}
       {workTabs}
       <div className={styles.tabPanel} data-programs-panel="all" data-workspace-section={ALL_TAB_ID}>
-      <h2 id={ALL_TAB_ID} className="sr-only">전체 프로그램</h2>
+      <h2 id={ALL_TAB_ID} className="sr-only">전체 이벤트</h2>
       {/* 2026-12-22 owner: 화면에 띄우기는 라이브 이벤트 현황의 실행 팝업 하나로(「퀴즈 순위」 카드). 여기서는 순위를 보기만 한다. */}
       {state.canManage && inKind("quiz") && state.features.includes("quiz") ? <QuizRanking ranking={state.quizRanking} /> : null}
       {state.canManage ? (
@@ -2660,7 +2660,7 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
             </div>
             <div className={styles.studioGrid} data-view={detailOpen ? "detail" : "list"}>
             <section className={styles.studioList} aria-label="프로그램 선택">
-            <h2>프로그램 목록</h2>
+            <h2>이벤트 목록</h2>
             <div className={styles.listTools}>
               <CountTabs
                 ariaLabel="진행 상태별 보기"
@@ -2692,7 +2692,7 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
                   <input
                     aria-labelledby="program-search-label"
                     type="search"
-                    placeholder="프로그램 이름·유형 검색"
+                    placeholder="이벤트 이름·유형 검색"
                     value={programQuery}
                     disabled={selectingLocked} onChange={(event) => setProgramQuery(event.target.value)}
                   />

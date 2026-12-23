@@ -135,8 +135,8 @@ export default function DrawRunControls({ eventId, programId, onDone }: { eventI
   const open = program?.status === "OPEN";
   const blocker = !program ? "이 추첨을 찾을 수 없습니다."
     : !canRun ? "이 계정은 추첨을 실행할 수 없습니다."
-    : !open ? "운영 중인 추첨이 아닙니다. 「운영 시작」 뒤에 쓸 수 있어요."
-    : remaining <= 0 ? "당첨 인원이 모두 찼습니다."
+    : remaining <= 0 ? "당첨 인원을 모두 뽑았습니다."
+    : !open ? "마감한 추첨입니다."
     : screenOn && !canSpin ? "이 계정은 대형 화면을 돌릴 수 없어 「바로 뽑기」만 쓸 수 있습니다." : "";
   const runnable = Boolean(program) && canRun && open && remaining > 0;
   const locked = cmd.locked;

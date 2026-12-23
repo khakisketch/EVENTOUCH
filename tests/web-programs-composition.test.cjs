@@ -128,7 +128,7 @@ test('응답·검토 tab: one doorway, an inline panel of the second tab, same h
   // Reopened 2026-12-02 (V3.3 V36): the review drawer is the 「응답·검토」 tab; the review line is the doorway to that tab.
   // W27 (2026-12-04): the venue-screen work board lives in the global drawer, so 참여 프로그램 keeps the two tabs.
   assert.match(workspace, /<ReviewDrawer/u);
-  assert.match(WORK_TABS, /all: \{ id: "programs-all-heading", label: "전체 프로그램" \}/u);
+  assert.match(WORK_TABS, /all: \{ id: "programs-all-heading", label: "전체 이벤트" \}/u);
   assert.doesNotMatch(workspace, /SCREEN_TAB_ID|ScreenManagementPanel|screen-manage-title/u, 'no venue-screen tab lives on this page any more');
   assert.match(WORK_TABS, /review: \{ id: "programs-review-heading", label: "응답·검토" \}/u);
   assert.match(workspace, /items=\{PROGRAMS_WORK_TABS\.tabs\}/u, 'the workspace draws the shared tabs');

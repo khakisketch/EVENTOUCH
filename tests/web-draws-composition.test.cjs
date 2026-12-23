@@ -180,8 +180,8 @@ test('Reopened 2026-11-24: an empty tool shows a dashed phone and the page\'s on
   // v1.2 (2026-12-17): the back link to 참여 프로그램 (label "프로그램") is gone too; the row's tabs lead back to the list.
   assert.doesNotMatch(workspace, /label: "프로그램"/u);
   // 2026-12-22: the only 럭키드로우 만들기 button is the no-stages note's, which opens the create dialog in place (no header button).
-  assert.equal((workspace.match(/<ProductButton[^>]*>럭키드로우 만들기<\/ProductButton>/gu) || []).length, 1);
-  assert.match(workspace, /<ProductButton type="button" variant=\{heroPrimary \? "secondary" : "primary"\}[^>]*onClick=\{openCreateProgram\}>럭키드로우 만들기<\/ProductButton>/u);
+  assert.equal((workspace.match(/<ProductButton[^>]*>경품 추첨 만들기<\/ProductButton>/gu) || []).length, 1);
+  assert.match(workspace, /<ProductButton type="button" variant=\{heroPrimary \? "secondary" : "primary"\}[^>]*onClick=\{openCreateProgram\}>경품 추첨 만들기<\/ProductButton>/u);
   // The blue "공개 상태로 전환한 무대만…" line is gone; the same hand-off is a quiet line beside the empty phone.
   assert.doesNotMatch(workspace, /공개 상태로 전환한 무대만|stagePrerequisiteActions/u);
   assert.match(workspace, /<div className=\{styles\.drawHint\}>/u, 'the hidden-stage hand-off stays a quiet line');
@@ -189,7 +189,7 @@ test('Reopened 2026-11-24: an empty tool shows a dashed phone and the page\'s on
   assert.doesNotMatch(workspace, /공개한 추첨 무대만 여기서 실행할 수 있어요|참여 이벤트에서 추첨 무대를 만들고 공개하세요/u);
   // The empty state is true only when every stage card is still an empty tool; with any card that has content it is omitted.
   assert.match(workspace, /const noStages = focus === "draw" && canWriteDraws && state\.drawEnabled && !state\.drawPrograms\.length && !state\.drawModules\.length && rows\.every\(\(row\) => row\.empty\);/u);
-  assert.match(workspace, /<div className=\{styles\.noStages\}>[\s\S]*무대에서 뽑을 럭키드로우가 아직 없어요[\s\S]*이름과 당첨 인원만 정하면 바로 만들어지고[\s\S]*럭키드로우 만들기<\/ProductButton>/u);
+  assert.match(workspace, /<div className=\{styles\.noStages\}>[\s\S]*무대에서 뽑을 경품 추첨이 아직 없어요[\s\S]*이름과 당첨 인원만 정하면 바로 만들어지고[\s\S]*경품 추첨 만들기<\/ProductButton>/u);
   // Only an EMPTY card is status-only (its detail carries the orange step); a card with a live next step keeps that button for field speed.
   assert.match(workspace, /\{row\.next && !row\.empty \? <ProductButton type="button" variant="secondary" className=\{styles\.pickNext\}/u, 'an empty tool\'s card has no button of its own; cards with content keep theirs');
   assert.doesNotMatch(workspace, /<StatusPill[^>]*className=\{styles\.stageStatus\}>\{activeRow\.pill\.label\}/u, 'the empty detail does not repeat the card pill');
