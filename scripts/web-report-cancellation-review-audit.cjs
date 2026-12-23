@@ -7,7 +7,7 @@ const axe = require('axe-core').source;
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
-const { openSheetMoreMenu, openReportAnalysis, openEventClose, startReportCreate, selectSavedReport, reportEditor, settleLayout } = require('./ui-journey-helpers.cjs');
+const { openSheetMoreMenu, openReportAnalysis, openEventClose, startReportCreate, selectSavedReport, reportEditor, reportCreated, settleLayout } = require('./ui-journey-helpers.cjs');
 const { rosterFilterValue, rosterFilterRadio, openRosterFilters } = require('./roster-filter-helpers.cjs');
 async function main() {
   if (!process.env.EVENTOUCH_CAPTURE_ROOT) throw new Error('Set a private EVENTOUCH_CAPTURE_ROOT');
@@ -84,7 +84,7 @@ async function main() {
     await page.setViewportSize({ width: 1280, height: 900 });
     await dialog.screenshot({ path: path.join(out, 'review-1280.png') });
     await dialog.getByRole('button', { name: '보고서 만들기', exact: true }).click();
-    await dialog.waitFor({ state: 'hidden' });
+    await reportCreated(page, '합성 충돌 보고서');
     const final = (await read()).reports.find(report => report.title === '합성 충돌 보고서');
     assert.equal(final.snapshot.metrics.cancellationReview, 1);
     // 2026-12-23 (owner 시안): a saved report is a slide deck; collect what the operator can read with each one open.
@@ -116,7 +116,7 @@ async function main() {
     await dialog.getByRole('button', { name: '최신 집계 사용', exact: true }).click();
     assert.match(await dialog.innerText(), /취소 기록.*1명/);
     await dialog.getByRole('button', { name: '보고서 만들기', exact: true }).click();
-    await dialog.waitFor({ state: 'hidden' });
+    await reportCreated(page, '합성 변경 재검토');
     assert.equal((await read()).reports.find(report => report.title === '합성 변경 재검토').snapshot.metrics.cancellationReview, 1);
     const bootstrap = `**/api/events/${f.eventId}/bootstrap`;
     await page.route(bootstrap, async route => {
@@ -166,7 +166,7 @@ async function main() {
     await page.locator('#report-title').fill('종료 후 확인 보고서');
     assert.match(await dialog.innerText(), /종료 이후에는 참가자 상태를 변경할 수 없으며 이 상태가 보고서에 남습니다/);
     await dialog.getByRole('button', { name: '보고서 만들기', exact: true }).click();
-    await dialog.waitFor({ state: 'hidden' });
+    await reportCreated(page, '종료 후 확인 보고서');
     assert.equal((await read()).reports.find(report => report.title === '종료 후 확인 보고서').snapshot.metrics.cancellationReview, 1);
     assert.deepEqual(errors, []);
     // 2026-12-23: the slides are the client's document; the operator reads the frozen warnings beside them.

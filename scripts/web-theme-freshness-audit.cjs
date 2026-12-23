@@ -6,7 +6,7 @@ const path = require('node:path');
 const axeSource = require('axe-core').source;
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
-const { openStudioPanel, openGuideIntro } = require('./ui-journey-helpers.cjs');
+const { openStudioPanel, openGuideIntro, settleAnimations } = require('./ui-journey-helpers.cjs');
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 
 async function scenario(kind, out, choice = 'latest') {
@@ -132,7 +132,7 @@ async function scenario(kind, out, choice = 'latest') {
       assert.match(await review.innerText(), /배너 제목.*합성 최신 배너 제목.*기본값/s);
       assert.equal(await page.evaluate(() => document.activeElement?.textContent?.trim()), '현재 화면 내용 적용하기', 'review moves keyboard focus to its action');
       // Measure the opened review, not its fade-in: half-transparent text has no real contrast to judge.
-      await page.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished.catch(() => null))));
+      await settleAnimations(page);
       assert.deepEqual(await page.evaluate(async () => (await window.axe.run(document)).violations.filter(item => ['serious', 'critical'].includes(item.impact)).map(item => item.id)), []);
       await review.screenshot({ path: path.join(out, `${kind}-apply-review-320.png`) });
       await review.getByRole('button', { name: '취소', exact: true }).click();

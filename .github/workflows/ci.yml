@@ -359,7 +359,7 @@ jobs:
             # it never meets the first attempt's capture folders (audits refuse to overwrite them).
             local retry_root="$EVENTOUCH_CI_CAPTURES/retry-$name"
             mkdir -m 700 "$retry_root"
-            EVENTOUCH_CAPTURE_ROOT="$retry_root" "$@" 2>&1 | ci_tee "$log"
+            EVENTOUCH_CAPTURE_ROOT="$retry_root" timeout --kill-after=30s 12m "$@" 2>&1 | ci_tee "$log"
           }
           ci_pending_failed=()
           ci_pending() {
@@ -394,7 +394,8 @@ jobs:
             if [ "$mode" = "pending" ]; then
               "$@" 2>&1 | ci_tee "$EVENTOUCH_CI_LOGS/$log.log" || ci_pending "$log"
             else
-              "$@" 2>&1 | ci_tee "$EVENTOUCH_CI_LOGS/$log.log" || ci_retry "$log" "$@"
+              # A gate that hangs is stopped (the longest takes six minutes) and gets its second attempt, not the whole job.
+              timeout --kill-after=30s 12m "$@" 2>&1 | ci_tee "$EVENTOUCH_CI_LOGS/$log.log" || ci_retry "$log" "$@"
             fi
           }
           npm run db:migrate 2>&1 | ci_tee "$EVENTOUCH_CI_LOGS/db-migrate.log"

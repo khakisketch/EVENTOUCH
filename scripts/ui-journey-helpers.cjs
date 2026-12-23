@@ -193,6 +193,11 @@ async function printedDeckText(page, timeout = 15000) {
 function reportEditor(page) {
   return page.locator('aside').filter({ has: page.locator('#report-title') });
 }
+// A created report's draft editor opens in the same place at once, so "the editor is gone" is only a passing moment:
+// the lasting result is the edit form of the new report.
+async function reportCreated(page, title, timeout = 30000) {
+  await page.waitForFunction((want) => document.querySelector('#report-edit-form #report-title')?.value === want, title, { timeout });
+}
 // v1.2: the 문자 템플릿 library is its own page (/messages/templates) instead of a tab of the message screen.
 async function openTemplatesPage(page) {
   await page.goto(page.url().replace(/\/messages(?:\/[^?#]*)?(?:[?#].*)?$/, '/messages/templates'), { waitUntil: 'networkidle' });
@@ -430,13 +435,24 @@ async function selectDrawStage(page, name) {
 // frame right after a viewport change still carries the previous scale. Measuring overflow or running axe at that
 // instant reports a width nobody ever sees. Wait for the layout to settle (three frames, running transitions
 // finished) before measuring; the assertions themselves are unchanged.
+// The finite animations and transitions on screen have finished. Bounded: an animation that is paused or replaced never settles its
+// promise and page.evaluate has no timeout of its own, so without the bound one frame could hang a whole CI job. The caller's assertion
+// still measures whatever is on screen afterwards.
+async function settleAnimations(page, limit = 5000) {
+  await page.evaluate((ms) => Promise.race([
+    Promise.allSettled(document.getAnimations()
+      .filter((animation) => animation.playState === 'running' && Number.isFinite(animation.effect?.getComputedTiming().endTime))
+      .map((animation) => animation.finished)),
+    new Promise((resolve) => setTimeout(resolve, ms)),
+  ]).then(() => undefined), limit);
+}
 async function settleLayout(page) {
   await page.evaluate(() => new Promise((resolve) => {
     let frames = 0;
     const tick = () => (++frames >= 3 ? resolve() : requestAnimationFrame(tick));
     requestAnimationFrame(tick);
   }));
-  await page.evaluate(() => Promise.allSettled(document.getAnimations().map((animation) => animation.finished)));
+  await settleAnimations(page);
 }
 
 // Reopened 2026-11-20: 출입 관리의 데스크·부스 행은 상세 시트를 여는 버튼 하나만 가진다(행 안의 '편집' 버튼과 '부스' 탭이 사라짐).
@@ -494,4 +510,4 @@ function menuGroups() { return consoleNav.EVENT_MENU_GROUPS.map((group) => ({ id
 /** The route of a page id for an event, e.g. menuPath('programsQuiz', id) === `/console/events/${id}/programs/quiz`. */
 function menuPath(pageId, eventId) { return consoleNav.consolePageHref(pageId, eventId); }
 
-module.exports = { printedDeckText, openMenuPage, selectedRecipients, filterRecipients, openSendReview, setMessageTitle, setSimulate, confirmAction, menuTitle, pageTitle, menuGroups, menuPath, consoleNav, settlePublished, contentTab, settleConsoleLanding, selectSavedReport, startStageTransition, finishStageTransition, openReportAnalysis, reportEditor, openGuideIntro, startReportCreate, campaignDrawer, closeCampaignDetail, openCampaignDetail, openEventClose, openSettingsFeatures, messageGoStep, confirmMessageSend, openStageFold, openSheetManage, openSheetMoreMenu, closeRecipientList, closeSettingsBasics, openLocationEditor, openSetupFold, settleLayout, openStudioPanel, selectDrawStage, openTemplatesPage, openProgram, programSection, selectTask, openCreateSettings, openSettingsBasics, chooseRadio, messageStep, openMessagePanel, closeMessagePanel, openMessageMore, openMessagePreview, closeMessagePreview, openTemplatePicker, chooseScheduleDate, openRecipientList, waitForDialogExitFocus };
+module.exports = { settleAnimations, reportCreated, printedDeckText, openMenuPage, selectedRecipients, filterRecipients, openSendReview, setMessageTitle, setSimulate, confirmAction, menuTitle, pageTitle, menuGroups, menuPath, consoleNav, settlePublished, contentTab, settleConsoleLanding, selectSavedReport, startStageTransition, finishStageTransition, openReportAnalysis, reportEditor, openGuideIntro, startReportCreate, campaignDrawer, closeCampaignDetail, openCampaignDetail, openEventClose, openSettingsFeatures, messageGoStep, confirmMessageSend, openStageFold, openSheetManage, openSheetMoreMenu, closeRecipientList, closeSettingsBasics, openLocationEditor, openSetupFold, settleLayout, openStudioPanel, selectDrawStage, openTemplatesPage, openProgram, programSection, selectTask, openCreateSettings, openSettingsBasics, chooseRadio, messageStep, openMessagePanel, closeMessagePanel, openMessageMore, openMessagePreview, closeMessagePreview, openTemplatePicker, chooseScheduleDate, openRecipientList, waitForDialogExitFocus };

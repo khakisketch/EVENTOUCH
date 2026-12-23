@@ -1,5 +1,5 @@
 'use strict';
-const { campaignDrawer, confirmAction } = require('./ui-journey-helpers.cjs');
+const { campaignDrawer, confirmAction, settleAnimations } = require('./ui-journey-helpers.cjs');
 
 // Task-owned synthetic runtime. Never connects to the deployed UI or its DB.
 for (const key of ['SOLAPI_API_KEY', 'SOLAPI_API_SECRET', 'SOLAPI_SENDER', 'SOLAPI_KAKAO_PFID']) delete process.env[key];
@@ -20,12 +20,8 @@ async function settleVisualState(page) {
   // Readiness markers can appear during the finite page-entry fade. Wait for
   // its real completion before capturing/measuring settled text contrast;
   // do not turn off motion or remove any contrast rule.
-  await page.evaluate(async () => {
-    await document.fonts.ready;
-    await Promise.all(document.getAnimations()
-      .filter(a => a.playState === 'running' && Number.isFinite(a.effect?.getComputedTiming().endTime))
-      .map(a => a.finished.catch(() => {})));
-  });
+  await page.waitForFunction(() => document.fonts.status === 'loaded');
+  await settleAnimations(page);
 }
 
 async function main() {
