@@ -24,10 +24,11 @@ const PROPOSAL = [
   // 2026-12-21 (A): each section opens on the mockup's first screen: 입장·퇴장, 작성, 라이브 이벤트(전체 목록), 보고서.
   ['참가자·출입', ['입장·퇴장', '참가자 리스트', '현장 등록']],
   // 2026-12-23 owner 시안: 문자·알림톡은 세 줄. 예약은 「보낸 내역」의 「예약」에서 본다.
-  ['문자·알림톡', ['보내기', '보낸 내역', '템플릿·자동 안내']],
+  ['문자·알림톡', ['보내기', '보낸 내역', '템플릿 설정']],
   // 2026-12-22 owner (2차): 「라이브 이벤트」는 현황 한 화면 — 탭 막대 없음. 목록·종류별 화면·장면·실시간 화면 보기는 현황 카드의 「설정」으로 들어가는 설정 화면이다.
   ['라이브 이벤트', ['라이브 이벤트 현황']],
-  ['부스·포토', ['부스 이용 인증형', '스탭 인증형', '포토 이벤트']],
+  // 2026-12-25 owner: 완주 경품과 부스 지도는 각자 메뉴 줄.
+  ['부스·포토', ['부스 이용 인증형', '스탭 인증형', '스탬프 완주 경품', '부스 지도', '포토 이벤트']],
   // 2026-12-21 owner: 부스·포토/행사 안내 페이지를 codex 시안대로 — 탭 「행사 페이지」를 「페이지 꾸미기」로 부른다.
   ['행사 안내 페이지', ['페이지 꾸미기', '공지사항', '타임테이블', '행사장 정보', '행사 게시판']],
   ['사진 보고서', ['보고서', '현장 사진 관리']],
@@ -36,8 +37,8 @@ const PROPOSAL = [
 const ROUTES = {
   '행사 홈': '', '참가자 리스트': '/participants', '현장 등록': '/participants/register', '입장·퇴장': '/operations', '라이브 이벤트': '/programs', '보내기': '/messages/compose', '보낸 내역': '/messages',
   '라이브 이벤트 현황': '/live-board', '전광판 장면': '/scenes', '럭키드로우': '/programs/draw', '투표/설문': '/programs/poll', '퀴즈': '/programs/quiz', 'Q&A': '/programs/qa', '만족도 평가': '/programs/survey',
-  '템플릿·자동 안내': '/messages/templates',
-  '부스 이용 인증형': '/booths', '스탭 인증형': '/booths/staff', '포토 이벤트': '/programs/photo',
+  '템플릿 설정': '/messages/templates',
+  '부스 이용 인증형': '/booths', '스탭 인증형': '/booths/staff', '스탬프 완주 경품': '/booths/goal', '부스 지도': '/booths/map', '포토 이벤트': '/programs/photo',
   '기본 설정': '/settings', '참가자 양식 설정': '/form', '공지사항': '/content', '타임테이블': '/content/program', '행사장 정보': '/content/venue', '행사 게시판': '/programs/board', '페이지 꾸미기': '/page',
   '현장 사진 관리': '/photos', '보고서': '/reports', '실시간 화면 보기': '/screens-status',
 };
@@ -50,8 +51,8 @@ test('the event menu is the proposal\'s seven groups and rows, names verbatim, i
   // 2026-12-21 owner: 라이브 진행 화면 추가 (25 → 26 rows); (A) 라이브 이벤트 전체 목록과 문자 작성도 탭으로 (→ 28).
   // 2026-12-22 owner: 라이브 진행 → 라이브 이벤트 현황(같은 자리 수), 전광판 장면 탭 추가 (→ 29).
   // 2026-12-22 owner (2차): 라이브 이벤트는 현황 한 줄 (29 → 21).
-  assert.equal(nav.EVENT_RAIL_PAGE_IDS.length, 20);
-  assert.equal(new Set(nav.EVENT_RAIL_PAGE_IDS).size, 20, 'no row twice');
+  assert.equal(nav.EVENT_RAIL_PAGE_IDS.length, 22);
+  assert.equal(new Set(nav.EVENT_RAIL_PAGE_IDS).size, 22, 'no row twice');
   assert.deepEqual([...nav.EVENT_RAIL_PAGE_IDS], nav.EVENT_MENU_GROUPS.flatMap((group) => group.items));
   assert.equal('EVENT_PINNED_PAGE_IDS' in nav, false, 'no pinned row any more');
   for (const pageId of nav.EVENT_RAIL_PAGE_IDS) {
@@ -138,8 +139,8 @@ test('현장 모드 is on no menu and in no search result, but its route and cod
 test('the old names still find the new rows, and hidden screens stay searchable from the row that holds them', () => {
   const rows = (query) => nav.EVENT_RAIL_PAGE_IDS.filter((id) => nav.matchesEventMenu(id, query)).map(nav.railLabel);
   const expected = [
-    ['개요', '행사 홈'], ['접수·입장', '입장·퇴장'], ['사진', '포토 이벤트'], ['게시판', '행사 게시판'], ['템플릿', '템플릿·자동 안내'], ['안내 문자 관리', '템플릿·자동 안내'], ['발송 내역', '보낸 내역'],
-    ['자동 안내', '템플릿·자동 안내'], ['신청 양식', '참가자 양식 설정'], ['일정', '타임테이블'], ['장소', '행사장 정보'], ['공지', '공지사항'],
+    ['개요', '행사 홈'], ['접수·입장', '입장·퇴장'], ['사진', '포토 이벤트'], ['게시판', '행사 게시판'], ['템플릿', '템플릿 설정'], ['안내 문자 관리', '템플릿 설정'], ['발송 내역', '보낸 내역'],
+    ['자동 안내', '템플릿 설정'], ['완주 경품', '스탬프 완주 경품'], ['지도', '부스 지도'], ['신청 양식', '참가자 양식 설정'], ['일정', '타임테이블'], ['장소', '행사장 정보'], ['공지', '공지사항'],
     ['스탬프', '부스 이용 인증형'], ['스탬프', '스탭 인증형'], ['행사 페이지', '페이지 꾸미기'],
   ];
   for (const [query, label] of expected) assert.ok(rows(query).includes(label), `"${query}" finds ${label}`);
@@ -161,11 +162,11 @@ test('the old names still find the new rows, and hidden screens stay searchable 
 
 test('visibility: the feature rows are always in the menu (owner, v1.2 step 5); a permission the account lacks and the screens under a row still follow their rule', () => {
   const labels = (context) => nav.visibleMenuGroups(context).flatMap((group) => group.items.map(nav.railLabel));
-  assert.equal(labels({ features: ALL_FEATURES, canManageEvidencePhotos: true }).length, 20); // 2026-12-22 owner (2차): 라이브 이벤트는 현황 한 줄
-  assert.equal(labels({ features: [], canManageEvidencePhotos: true }).length, 20, 'with every feature off every row is still there (현황 stays: phones-only events still run from it)');
+  assert.equal(labels({ features: ALL_FEATURES, canManageEvidencePhotos: true }).length, 22); // 2026-12-25 owner: 부스 줄 둘 추가
+  assert.equal(labels({ features: [], canManageEvidencePhotos: true }).length, 22, 'with every feature off every row is still there (현황 stays: phones-only events still run from it)');
   assert.equal(nav.isMenuPageVisible('screensStatus', { features: ['screen'], canManageEvidencePhotos: true }), true, '실시간 화면 보기 opens while the screen feature is on');
   assert.equal(nav.isMenuPageVisible('screensStatus', { features: [], canManageEvidencePhotos: true }), false, '... and not while it is off');
-  for (const name of ['라이브 이벤트 현황', '포토 이벤트', '행사 게시판', '부스 이용 인증형', '스탭 인증형', '행사장 정보']) {
+  for (const name of ['라이브 이벤트 현황', '포토 이벤트', '행사 게시판', '부스 이용 인증형', '스탭 인증형', '스탬프 완주 경품', '부스 지도', '행사장 정보']) {
     assert.ok(labels({ features: [], canManageEvidencePhotos: true }).includes(name), `${name} stays in the menu while its feature is off`);
   }
   assert.equal(nav.isMenuPageVisible('rewards', { features: ['draw'], canManageEvidencePhotos: true }), false);
@@ -201,6 +202,8 @@ test('the thin routes reuse the existing work screens: one page file each', () =
   assert.match(page('messages/scheduled/page.tsx'), /view="scheduled"/u);
   assert.match(page('booths/staff/page.tsx'), /modeHint="STAFF"/u);
   assert.match(page('booths/page.tsx'), /modeHint="SELF"/u);
+  assert.match(page('booths/goal/page.tsx'), /view="booths" part="goal"/u);
+  assert.match(page('booths/map/page.tsx'), /view="booths" part="map"/u);
   assert.match(page('content/program/page.tsx'), /initialTab="program"/u);
   assert.match(page('content/venue/page.tsx'), /initialTab="venue"/u);
   for (const rel of ['participants/register', 'draws/vote', 'messages/templates', 'messages/scheduled', 'booths/staff', 'content/program', 'content/venue', 'programs/[kind]']) {

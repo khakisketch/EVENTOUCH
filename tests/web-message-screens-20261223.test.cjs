@@ -140,6 +140,12 @@ test('템플릿·자동 안내 is one page: rows with a switch that asks first, 
   const toggle = AUTO.slice(AUTO.indexOf('function toggle('), AUTO.indexOf('function whenText('));
   assert.match(toggle, /switchConfirm\.ask\(/u);
   assert.match(toggle, /if \(draft\.dirty \|\| \(next && rules\[kind\]\?\.issue\)\) \{ setOpen\(kind\); return; \}/u, 'unsaved text is never saved by the switch');
-  for (const label of ['이걸로 보내기', '고치기', '삭제', '되살리기', '검수 요청', '승인 확인']) assert.ok(LIST.includes(label), label);
-  assert.match(WS, /title: "템플릿을 삭제할까요\?"[\s\S]{0,260}danger: true/u);
+  for (const label of ['이걸로 보내기', '고치기', '검수 요청', '승인 확인']) assert.ok(LIST.includes(label), label);
+  // 2026-12-25 owner: a template is switched on or off for 「보내기」 on its card; no 삭제·되살리기 and no second list.
+  assert.match(LIST, /role="switch"[^>]*aria-checked=\{on\} aria-label=\{`\$\{template\.name\} 보내기에서 사용`\} disabled=\{locked\} onClick=\{\(\) => onArchiveToggle\(template\)\}/u);
+  assert.doesNotMatch(LIST, />삭제<|>되살리기<|template-scope/u);
+  assert.match(WS, /title: "템플릿을 켤까요\?"[\s\S]{0,200}confirmLabel: "켜기"/u);
+  assert.match(WS, /title: "템플릿을 끌까요\?"[\s\S]{0,260}confirmLabel: "끄기"/u);
+  // Switching a template off is undone by switching it on again: it asks first, but is not a danger action (2026-12-25).
+  assert.match(WS, /title: "템플릿을 끌까요\?"[\s\S]{0,260}confirmLabel: "끄기"/u);
 });

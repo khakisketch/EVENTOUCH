@@ -13,7 +13,7 @@ import {
   type ReportElement, type ReportSlide as SlideData, type SlideImageRef,
 } from "../../../../../lib/report-slides.cjs";
 import {
-  addBlankSlide, addElement, addTemplateSlide, clamp, commit, createHistory, duplicateElement, duplicateSlide, elementLabel, moveElement, moveSlide,
+  addBlankSlide, addElement, addTemplateSlide, clamp, commit, createHistory, duplicateElement, fillSitePhotos, duplicateSlide, elementLabel, moveElement, moveSlide,
   redo, removeElement, removeSlide, resetSlideLayout, resizeElement, setBackground, undo, updateElement,
   type Handle, type History,
 } from "../../../../../lib/report-slide-model.cjs";
@@ -116,6 +116,8 @@ export default function ReportSlideEditor({
     return [...merged.values()];
   }, [evidence, snapshot]);
   const usedIds = useMemo(() => new Set(slideFileIds(slides)), [slides]);
+  // 보고서를 만든 뒤 올린 현장 사진: 같은 구역 슬라이드의 빈 사진 칸에 넣을 수 있는 장수.
+  const freshPhotos = useMemo(() => fillSitePhotos(slides, evidence, KINDS).added, [slides, evidence]);
   const { urls, failed } = useSlideImages(eventId, slideFileIds(slides), narrow ? [] : trayPhotos.map((photo) => photo.fileId));
 
   // 「슬라이드 추가」 창의 틀 미리보기: 창을 열었을 때만 만든다.
@@ -141,6 +143,13 @@ export default function ReportSlideEditor({
 
   function change(next: SlideData, key = "") {
     apply(slidesRef.current.map((item, i) => (i === index ? next : item)), key);
+  }
+
+  function fillFreshPhotos() {
+    const result = fillSitePhotos(slidesRef.current, evidence, KINDS);
+    if (!result.added) return;
+    apply(result.slides);
+    setNotice(`현장 사진 ${result.added}장을 빈 사진 칸에 넣었습니다. 저장해야 보고서에 반영됩니다.`);
   }
 
   function undoStep() {
@@ -464,6 +473,11 @@ export default function ReportSlideEditor({
 
       <p className={styles.srOnly} role="status" aria-live="polite">{notice}</p>
       {readOnly ? <p className={styles.note} role="note">공유 완료 버전이거나 편집 중이 아닙니다. 고치려면 「슬라이드 편집」을 누르세요.</p> : null}
+
+      {editing && freshPhotos > 0 ? <p className={`${styles.note} ${styles.fresh}`} role="status" data-site-photo-fill="">
+        <span>보고서를 만든 뒤 올린 현장 사진 {freshPhotos}장이 아직 슬라이드에 없습니다.</span>
+        <ProductButton type="button" variant="secondary" disabled={disabled} onClick={fillFreshPhotos}>빈 사진 칸에 넣기</ProductButton>
+      </p> : null}
 
       <input ref={fileInput} type="file" accept="image/png,image/jpeg,image/webp" hidden
         onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; if (file) void upload(file); }} />

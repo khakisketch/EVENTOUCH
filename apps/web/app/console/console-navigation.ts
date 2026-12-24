@@ -38,6 +38,8 @@ export type ConsolePageId =
   | "programsBoard"
   | "booths"
   | "boothsStaff"
+  | "boothsGoal"
+  | "boothsMap"
   | "draws"
   | "drawsVote"
   | "drawsRoulette"
@@ -87,7 +89,7 @@ export const CONSOLE_PAGES: Record<ConsolePageId, ConsolePageMeta> = {
   participantRegistration: { label: "참가 접수", title: "참가 접수", scope: "event", layout: "workspace" },
   participantImport: { label: "명단 가져오기", title: "명단 가져오기", scope: "event", layout: "workspace" },
   messages: { label: "보낸 내역", title: "보낸 내역", description: "보낸 문자·알림톡과 예약을 확인합니다.", scope: "event", layout: "workspace" },
-  messageTemplates: { label: "템플릿·자동 안내", title: "템플릿·자동 안내", description: "저장한 문구와 자동으로 보내는 안내를 관리합니다.", scope: "event", layout: "workspace" },
+  messageTemplates: { label: "템플릿 설정", title: "템플릿 설정", description: "보낼 문구를 만들어 두고, 「보내기」에서 쓸 템플릿을 켜고 끕니다.", scope: "event", layout: "workspace" },
   messageScheduled: { label: "보낸 내역", title: "보낸 내역", description: "예약한 메시지를 확인합니다.", scope: "event", layout: "workspace" },
   messageCompose: { label: "보내기", title: "보내기", description: "문자·사진 문자·알림톡을 보냅니다.", scope: "event", layout: "workspace" },
   operations: { label: "입장·퇴장", title: "참가자 입장·퇴장", description: "처리할 동작을 먼저 고르고, 참가자의 티켓 QR을 스캔하세요.", scope: "event", layout: "workspace" },
@@ -103,6 +105,9 @@ export const CONSOLE_PAGES: Record<ConsolePageId, ConsolePageMeta> = {
   programsPhoto: { label: "포토 이벤트", title: "포토 이벤트", description: "참가자가 올린 사진을 받아 승인합니다.", scope: "event", layout: "workspace" },
   programsBoard: { label: "행사 게시판", title: "행사 게시판", description: "참가자 게시글을 받아 공개할 글을 고릅니다.", scope: "event", layout: "workspace" },
   booths: { label: "부스 이용 인증형", title: "부스 이용 인증형", description: "부스 이용을 인증하면 스탬프를 받는 방식으로 운영합니다.", scope: "event", layout: "workspace" },
+  // Owner 2026-12-25: 스탬프 완주 경품 and 부스 지도 sat under the booth list where nobody found them; each is its own menu row.
+  boothsGoal: { label: "스탬프 완주 경품", title: "스탬프 완주 경품", description: "부스를 몇 곳 인증하면 어떤 경품을 줄지 정합니다.", scope: "event", layout: "workspace" },
+  boothsMap: { label: "부스 지도", title: "부스 지도", description: "배치도를 올리고 부스 위치를 찍어 참가자 화면에 게시합니다.", scope: "event", layout: "workspace" },
   boothsStaff: { label: "스탭 인증형", title: "스탭 인증형", description: "스탭이 확인해 주면 스탬프를 받는 방식으로 운영합니다.", scope: "event", layout: "workspace" },
   draws: { label: "경품 추첨", title: "경품 추첨", scope: "event", layout: "workspace" },
   drawsRoulette: { label: "모바일 룰렛", title: "모바일 룰렛", scope: "event", layout: "workspace" },
@@ -142,7 +147,7 @@ export const EVENT_MENU_GROUPS: readonly EventMenuGroup[] = [
   // 2026-12-22 owner: 「라이브 이벤트 현황이 있는데 라이브 이벤트가 또 있으면 이상하다. 하나의 화면으로」 — 이 묶음은 현황 한 화면이다(탭 막대 없음).
   // 종류별 설정 화면은 LIVE_BOARD_SETTING_PAGE_IDS: 메뉴·탭에는 없고 현황 카드의 「설정」에서 들어가며, 위에 「라이브 이벤트 현황」 돌아가기가 있다.
   { id: "live", label: "라이브 이벤트", items: ["liveBoard"] },
-  { id: "booths", label: "부스·포토", items: ["booths", "boothsStaff", "programsPhoto"] },
+  { id: "booths", label: "부스·포토", items: ["booths", "boothsStaff", "boothsGoal", "boothsMap", "programsPhoto"] },
   { id: "guide", label: "행사 안내 페이지", items: ["attendeePage", "content", "contentProgram", "contentVenue", "programsBoard"] },
   { id: "report", label: "사진 보고서", items: ["reports", "photos"] },
   { id: "settings", label: "행사 설정", items: ["settings", "form"] },
@@ -157,7 +162,7 @@ export const EVENT_MENU_GROUPS: readonly EventMenuGroup[] = [
 export type SectionTabGroup = { id: string; label: string; pages: readonly ConsolePageId[]; view?: "compose" | "design" };
 export const SECTION_TAB_GROUPS: Readonly<Record<string, readonly SectionTabGroup[]>> = {
   booths: [
-    { id: "booth", label: "부스 운영", pages: ["booths", "boothsStaff"] },
+    { id: "booth", label: "부스 운영", pages: ["booths", "boothsStaff", "boothsGoal", "boothsMap"] },
     { id: "photo", label: "포토 참여", pages: ["programsPhoto"] },
   ],
   guide: [
@@ -244,12 +249,16 @@ export const ITEM_FEATURE: Partial<Record<ConsolePageId, string>> = {
   programsBoard: "board",
   booths: "stamp",
   boothsStaff: "stamp",
+  boothsGoal: "stamp",
+  boothsMap: "stamp",
 };
 /**
  * Screens that carry the 「사용함/사용안함」 switch at the top (v1.2 step 5, proposal p41~p83): the row is always in the menu (owner), and the
  * switch is the same stored event feature as 「기본 설정 › 운영 기능」. 부스 이용 인증형 and 스탭 인증형 share `stamp`.
  */
-export const MENU_USE_FEATURE: Partial<Record<ConsolePageId, string>> = { ...ITEM_FEATURE, contentVenue: "venue" };
+// 스탬프 완주 경품 and 부스 지도 are parts of the stamp feature, not screens that switch it: the 사용설정 block stays on the two booth rows.
+export const MENU_USE_FEATURE: Partial<Record<ConsolePageId, string>> = Object.fromEntries(
+  Object.entries({ ...ITEM_FEATURE, contentVenue: "venue" }).filter(([page]) => page !== "boothsGoal" && page !== "boothsMap"));
 /** Pages under a row that exist only while a feature is on: 경품 지급 tab by `reward`, 무대 진행 tab by `draw`, 순위 투표 tab by `poll`. */
 const PAGE_FEATURE_ANY: Partial<Record<ConsolePageId, readonly string[]>> = {
   rewards: ["reward"],
@@ -414,6 +423,8 @@ const EVENT_MENU_TERMS: Partial<Record<ConsolePageId, string>> = {
   programsPhoto: "행사 운영 프로그램 참여 프로그램 사진 참여 사진 승인 포토 이벤트 이벤트",
   programsBoard: "행사 운영 프로그램 참여 프로그램 게시판 참여 게시판 응원 후기 글 이벤트",
   booths: "행사 운영 부스 스탬프 스탬프 투어 인증 방식 완주 부스 지도 부스 QR 운영 시간 수량 부스 이용 인증",
+  boothsGoal: "행사 운영 부스 스탬프 스탬프 투어 완주 완주 경품 경품 이용권 시작 이용권",
+  boothsMap: "행사 운영 부스 지도 배치도 부스 위치 지도 게시",
   boothsStaff: "행사 운영 부스 스탬프 스탬프 투어 스탭 스태프 인증 방식 스탭 인증 완주",
   rewards: "행사 운영 경품 수령 지급",
   photos: "결과 보고서 현장 사진 증빙 보관함 사진 ZIP",
@@ -509,6 +520,8 @@ export const EVENT_PAGE_PATHS: Record<Exclude<ConsolePageId, "events" | "clients
   programsBoard: "programs/board",
   booths: "booths",
   boothsStaff: "booths/staff",
+  boothsGoal: "booths/goal",
+  boothsMap: "booths/map",
   draws: "draws",
   drawsVote: "draws/vote",
   drawsRoulette: "draws/roulette",

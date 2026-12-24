@@ -3270,6 +3270,8 @@ export default function ParticipantList({ eventId, register = false }: { eventId
               />
             </div>
             </div>
+            {addReady && !addFormBlocked ? <RosterAddAnswers fields={addReady.fields} answers={addDraft.answers} errorField={addError?.field ?? null}
+              onChange={(id, value) => setAddDraft((draft) => ({ ...draft, answers: { ...draft.answers, [id]: value } }))} /> : null}
             <ConsoleChoiceGroup id="participant-add-type" label="등록 방식" value={addDraft.registrationType}
               onChange={(value) => setAddDraft({ ...addDraft, registrationType: value })}
               options={[{ value: "ONSITE", label: "현장 등록" }, { value: "PRE", label: "사전 등록" }]}
@@ -3279,8 +3281,6 @@ export default function ParticipantList({ eventId, register = false }: { eventId
                 신청 양식에 게시하지 않은 변경이 있습니다. 신청 양식에서 게시하면 여기에도 반영됩니다.
               </ConsoleNotice>
             ) : null}
-            {addReady && !addFormBlocked ? <RosterAddAnswers fields={addReady.fields} answers={addDraft.answers} errorField={addError?.field ?? null}
-              onChange={(id, value) => setAddDraft((draft) => ({ ...draft, answers: { ...draft.answers, [id]: value } }))} /> : null}
             </fieldset>
             {addFormBlocked && !addFormChecking ? (
               <p className={styles.addHint} role="status">게시된 신청 항목을 불러오지 못했습니다.</p>

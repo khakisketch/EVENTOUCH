@@ -323,6 +323,8 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
   const [mobileReportView, setMobileReportView] = useState<"preview" | "settings">("preview");
   const inlineEdit = createOpen && editReport !== null;
   const [saveSlot, setSaveSlot] = useState<HTMLElement | null>(null);
+  // Owner 2026-12-25: the report's name is changed in the row that shows it, not in a field at the foot of the page.
+  const [titleSlot, setTitleSlot] = useState<HTMLElement | null>(null);
   // 2026-12-21 owner: 시안 09 — 콘솔 메뉴 없이 슬라이드만 보이는 전체 화면 편집. 같은 편집·저장·이동 가드 흐름을 그대로 쓴다.
   const [focusEdit, setFocusEdit] = useState(false);
   const [restoreSlotEl, setRestoreSlotEl] = useState<HTMLElement | null>(null);
@@ -1144,6 +1146,7 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
           eventId={eventId}
           eventName={state.eventName}
           actionSlot={saveSlot}
+          titleSlot={editReport ? titleSlot : null}
           submitGateRef={sendingRef}
           unresolvedRef={dialogUnresolvedRef}
           locked={writeLocked || Boolean(publishIntent)}
@@ -1174,7 +1177,7 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
          no second 보고서). A selected report still gets its own address via
          reportFragment/the #report-<id> hash handled below. */
       titleSwitch={
-        <ReportViewSwitch eventId={eventId} current="reports" tabs={
+        <ReportViewSwitch eventId={eventId} current="reports" lone={activeSection === "reports-list"} tabs={
           <ConsoleSectionNav mode="tabs" variant="switch" initialId="reports-list"
             label="결과 보고서 구역"
             onActivate={setActiveSection}
@@ -1188,14 +1191,6 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
       eventId={eventId}
       eventName={state.eventName}
       titleAddon={activeSection === "reports-list" && !state.archived && !draftDirty && !busy ? <ProductLink variant="ghost" href={eventCloseHref(eventId, closeReportId)} onNavigate={() => requestConsoleTask("event-close", true)}>행사 {state.stage === "ENDED" ? "보관 확인" : "마감 확인"}</ProductLink> : <span aria-hidden="true" />}
-      headerActions={activeSection === "reports-list" ? <>
-        {detail && !draftDirty && !publishIntent && !successorId ? <>
-          <ProductButton type="button" variant="ghost" icon={<PrinterIcon />} disabled={busy || refreshing} onClick={() => openSlides(detail, true)}>PDF 저장</ProductButton>
-          <ProductButton type="button" variant="ghost" icon={<DownloadIcon />} disabled={busy || refreshing} onClick={() => openSlides(detail, false, false, true)}>파일로 저장</ProductButton>
-          <ProductButton type="button" variant="ghost" icon={<DocumentIcon />} disabled={busy || refreshing} onClick={() => openSlides(detail, false, true)}>화면으로 열기</ProductButton>
-          {detail.status === "DRAFT" && !inlineEdit ? <ProductButton type="button" variant="primary" icon={<PencilIcon />} disabled={writeLocked} onClick={() => { openReportEdit(detail); setFocusEdit(true); }}>슬라이드 편집</ProductButton> : null}
-        </> : null}
-      </> : null}
       feedback={
         <>
           {failure && !createOpen && (failure.field !== "expectedVersion" || !detail) &&
@@ -1263,21 +1258,6 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
             switcher (title + status dot/text), not a row list — picking a
             report and reading its content/analysis is now one always-visible
             view instead of three separately-reached sections. */}
-        {state.reports.length > 0 ? (
-          <details className={styles.reportHistory}><summary>보고서 이력 · {state.reports.length}개</summary><div className={styles.switchbar} role="tablist" aria-label="보고서 선택" tabIndex={creatingReport || draftDirty || busy || pendingReport ? 0 : undefined} onKeyDown={onReportTabKeyDown}>
-            {state.reports.map((report) => (
-              <button key={report.id} type="button" id={`report-tab-${report.id}`} role="tab" aria-selected={detail?.id === report.id}
-                aria-controls="report-panel" tabIndex={report.id === reportTabStop ? 0 : -1}
-                className={styles.reportTab} disabled={Boolean(creatingReport || draftDirty || busy || pendingReport)} onClick={() => openReport(report.id)}>
-                <span className={styles.reportSwatch} style={{ background: report.color }} aria-hidden="true" />
-                <span className={styles.reportTabTitle}>{report.title}</span>
-                <StatusPill tone={report.status === "PUBLISHED" ? "ok" : "wait"} size="sm" dot>
-                  {report.status === "PUBLISHED" ? "공유 완료" : "초안"}
-                </StatusPill>
-              </button>
-            ))}
-          </div><ProductButton type="button" variant="ghost" disabled={writeLocked || !reportSourcesAvailable || draftDirty || busy} onClick={openReportCreate}>보고서 추가</ProductButton></details>
-        ) : null}
         {detail ? <div className={styles.mobileReportSwitch} role="group" aria-label="보고서 작업 화면">
           <ProductButton type="button" variant="ghost" aria-pressed={mobileReportView === "preview"} onClick={() => setMobileReportView("preview")}>슬라이드</ProductButton>
           <ProductButton type="button" variant="ghost" aria-pressed={mobileReportView === "settings"} onClick={() => setMobileReportView("settings")}>보고서 설정</ProductButton>
@@ -1291,7 +1271,7 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
                   {/* 2026-12-21 owner: 사진 보고서를 codex 시안대로 — 편집기 위 한 줄: 제목 · 버전/상태 칩 · 저장(편집 중)·설정. */}
                   <div className={styles.reportBar} data-report-bar>
                     {focusEdit && inlineEdit ? <span ref={setRestoreSlotEl} className={styles.restoreSlot} data-restore-slot /> : null}
-                    <h3 className={styles.reportBarTitle}>{detail.title}</h3>
+                    <h3 className={styles.reportBarTitle}>{inlineEdit && editReport?.id === detail.id ? <span ref={setTitleSlot} className={styles.titleSlot} data-report-title-slot /> : detail.title}</h3>
                     {inlineEdit && editReport?.id === detail.id ? (
                       <p className={`${styles.help} ${styles.coverStatus}`} data-status={draftDirty ? "draft" : "published"} role="status">{draftDirty ? "저장 전" : "✓ 저장됨"}</p>
                     ) : null}
@@ -1303,7 +1283,15 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
                       {focusEdit && inlineEdit ? <>
                         <ProductButton type="button" variant="ghost" icon={<DownloadIcon />} disabled={busy || draftDirty} title={draftDirty ? "저장한 뒤에 파일로 저장할 수 있습니다" : undefined} onClick={() => openSlides(detail, false, false, true)}>파일로 저장</ProductButton>
                         <ProductButton type="button" variant="ghost" icon={<DocumentIcon />} disabled={busy || draftDirty} title={draftDirty ? "저장한 뒤에 화면으로 열 수 있습니다" : undefined} onClick={() => openSlides(detail, false, true)}>화면으로 열기</ProductButton>
-                      </> : <ProductButton type="button" variant="ghost" onClick={() => document.getElementById("report-settings")?.scrollIntoView({ behavior: "smooth", block: "start" })}>보고서 설정</ProductButton>}
+                      </> : <>
+                        {!publishIntent && !successorId ? <>
+                          <ProductButton type="button" variant="ghost" icon={<PrinterIcon />} disabled={busy || refreshing || draftDirty} title={draftDirty ? "저장한 뒤에 PDF로 저장할 수 있습니다" : undefined} onClick={() => openSlides(detail, true)}>PDF 저장</ProductButton>
+                          <ProductButton type="button" variant="ghost" icon={<DownloadIcon />} disabled={busy || refreshing || draftDirty} title={draftDirty ? "저장한 뒤에 파일로 저장할 수 있습니다" : undefined} onClick={() => openSlides(detail, false, false, true)}>파일로 저장</ProductButton>
+                          <ProductButton type="button" variant="ghost" icon={<DocumentIcon />} disabled={busy || refreshing || draftDirty} title={draftDirty ? "저장한 뒤에 화면으로 열 수 있습니다" : undefined} onClick={() => openSlides(detail, false, true)}>화면으로 열기</ProductButton>
+                          {detail.status === "DRAFT" && !inlineEdit && !draftDirty ? <ProductButton type="button" variant="primary" icon={<PencilIcon />} disabled={writeLocked} onClick={() => { openReportEdit(detail); setFocusEdit(true); }}>슬라이드 편집</ProductButton> : null}
+                        </> : null}
+                        <ProductButton type="button" variant="ghost" onClick={() => document.getElementById("report-settings")?.scrollIntoView({ behavior: "smooth", block: "start" })}>보고서 설정</ProductButton>
+                      </>}
                       {inlineEdit && editReport?.id === detail.id ? <span ref={setSaveSlot} className={styles.saveSlot} data-report-save-slot /> : null}
                       {focusEdit && inlineEdit ? <ProductButton type="button" variant="ghost" icon={<XIcon />} disabled={draftDirty || busy} title={draftDirty ? "저장하거나 취소한 뒤에 닫을 수 있습니다" : undefined} onClick={() => setFocusEdit(false)}>닫기</ProductButton> : null}
                     </span>
@@ -1524,6 +1512,21 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
                 </div>
               </div>
             ) : null}
+            {state.reports.length > 0 ? (
+              <details className={styles.reportHistory}><summary>보고서 이력 · {state.reports.length}개</summary><div className={styles.switchbar} role="tablist" aria-label="보고서 선택" tabIndex={creatingReport || draftDirty || busy || pendingReport ? 0 : undefined} onKeyDown={onReportTabKeyDown}>
+                {state.reports.map((report) => (
+                  <button key={report.id} type="button" id={`report-tab-${report.id}`} role="tab" aria-selected={detail?.id === report.id}
+                    aria-controls="report-panel" tabIndex={report.id === reportTabStop ? 0 : -1}
+                    className={styles.reportTab} disabled={Boolean(creatingReport || draftDirty || busy || pendingReport)} onClick={() => openReport(report.id)}>
+                    <span className={styles.reportSwatch} style={{ background: report.color }} aria-hidden="true" />
+                    <span className={styles.reportTabTitle}>{report.title}</span>
+                    <StatusPill tone={report.status === "PUBLISHED" ? "ok" : "wait"} size="sm" dot>
+                      {report.status === "PUBLISHED" ? "공유 완료" : "초안"}
+                    </StatusPill>
+                  </button>
+                ))}
+              </div><ProductButton type="button" variant="ghost" disabled={writeLocked || !reportSourcesAvailable || draftDirty || busy} onClick={openReportCreate}>보고서 추가</ProductButton></details>
+            ) : null}
             <details className={styles.analysisDisclosure} open={!detail || undefined}><summary>최근 결과 집계 확인</summary><div className={styles.analysisBox} id="reports-analysis" data-workspace-section="reports-analysis" aria-label="결과 분석 (조회 기준)">
               <div className={styles.analysisBoxHead}>
                 <h3 className={styles.analysisBoxTitle}>결과 분석</h3>
@@ -1697,6 +1700,7 @@ function ReportEditor({
   eventId,
   eventName,
   actionSlot,
+  titleSlot,
   submitGateRef,
   unresolvedRef,
   locked,
@@ -1727,6 +1731,8 @@ function ReportEditor({
   eventName: string;
   /** Top-bar slot (editing an existing report): the save/cancel buttons render there, tied to this form by id. */
   actionSlot?: HTMLElement | null;
+  /** The report row's title cell: while an existing report is edited its name field renders there (same form, by id). */
+  titleSlot?: HTMLElement | null;
   submitGateRef: { current: boolean };
   unresolvedRef: { current: boolean };
   locked: boolean;
@@ -1852,6 +1858,12 @@ function ReportEditor({
           ) : null}
           <fieldset className={styles.draftFields} disabled={locked || busy || latest?.status === "PUBLISHED"}>
           <legend className="sr-only">보고서 내용</legend>
+          {initial && titleSlot ? createPortal(
+            <input id="report-title" ref={titleRef} type="text" form="report-edit-form" className={styles.barTitleInput} aria-label="보고서 제목"
+              title="보고서 목록에 보이는 이름입니다. 고친 뒤 「수정 저장」을 누르세요." maxLength={100} value={title}
+              disabled={locked || busy || latest?.status === "PUBLISHED"} onChange={(event) => setTitle(event.target.value)}
+              aria-invalid={failure?.field === "title" || undefined} aria-describedby={failure?.field === "title" ? "report-dialog-error" : undefined} required />,
+            titleSlot) : (
           <div>
             <label htmlFor="report-title">보고서 제목 (필수)</label>
             <input
@@ -1867,6 +1879,7 @@ function ReportEditor({
             />
             <p className={styles.help}>보고서 목록에 보이는 이름입니다. 슬라이드 표지의 행사명은 슬라이드에서 고칩니다.</p>
           </div>
+          )}
           </fieldset>
           {needsReview ? (
             <div className={`${styles.recovery} ${styles.reportVersionReview}`}>

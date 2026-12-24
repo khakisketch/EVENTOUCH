@@ -285,3 +285,7 @@
   .autoState { flex: 1 1 100%; flex-wrap: wrap; min-width: 0; }
   .autoState > :last-child { margin-left: auto; }
 }
+/* 템플릿 카드의 켜기·끄기(2026-12-25): 「보내기」에서 쓸지를 카드 머리에서 바로 바꾼다. */
+.cardSwitch { display: inline-flex; align-items: center; gap: var(--s2); color: var(--muted); font-size: var(--text-sm); font-weight: 600; white-space: nowrap; }
+.cardState { margin: 0; }
+.templateCard[data-template-on="false"] .cardBody, .templateCard[data-template-on="false"] h3 { color: var(--muted); }

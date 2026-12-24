@@ -33,6 +33,8 @@ export const MENU_ICONS: Partial<Record<ConsolePageId, MenuIcon>> = {
   messageScheduled: icon(<><circle cx="12" cy="12" r="8.25" /><path d="M12 7.500V12l3 2" /></>),
   booths: icon(<path d="M6 21V4M6 4.500h11l-2 3.5 2 3.500H6" />),
   boothsStaff: icon(<><rect x="4" y="5" width="16" height="14" rx="2" /><circle cx="9.5" cy="11" r="2" /><path d="M6.5 16c.5-1.5 1.6-2.2 3-2.200s2.5.7 3 2.200M14.5 10h3M14.5 13h3" /></>),
+  boothsGoal: icon(<><path d="M8 4h8v5a4 4 0 0 1-8 0V4Z" /><path d="M8 6H5v1.500a3 3 0 0 0 3 3M16 6h3v1.500a3 3 0 0 1-3 3M12 13v4M8.500 20h7" /></>),
+  boothsMap: icon(<><path d="M9 5 4 7v12l5-2 6 2 5-2V5l-5 2-6-2Z" /><path d="M9 5v12M15 7v12" /></>),
   programsPhoto: icon(<><path d="M4 8h3.500l1.5-2.500h6L16.5 8H20v11H4z" /><circle cx="12" cy="13" r="3.250" /></>),
   settings: icon(<path d="M4 7h9m4 0h3M4 17h3m4 0h9M15 4.500v5M9 14.500v5" />),
   form: icon(<><rect x="5" y="4.5" width="14" height="16" rx="2" /><path d="M9 4.500V3.500h6v1M8.5 10h7M8.5 13.500h7M8.5 17h4" /></>),

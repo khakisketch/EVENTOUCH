@@ -215,9 +215,14 @@ test('no raw hex or rgb() in the stylesheet outside the one validated series-col
   assert.doesNotMatch(css, /rgb\(/u);
 });
 
- test('W69 edits keep the draft guard and the idempotent update path; preview and PDF are hidden while unsaved', () => {
+ test('W69 edits keep the draft guard and the idempotent update path; preview and PDF are disabled while unsaved', () => {
   assert.match(workspace, /\{inlineEdit && editReport\?\.id === detail\?\.id \? editor : null\}/);
-  assert.match(workspace, /detail && !draftDirty && !publishIntent && !successorId/);
+  // 2026-12-25 owner: the buttons sit in the report's own row; unsaved edits disable them (with a reason) instead of hiding them.
+  assert.match(workspace, /\{!publishIntent && !successorId \? <>/);
+  for (const label of ['PDF 저장', '파일로 저장', '화면으로 열기']) {
+    assert.match(workspace, new RegExp(`disabled=\\{busy \\|\\| refreshing \\|\\| draftDirty\\} title=\\{draftDirty \\? "[^"]+" : undefined\\} onClick=\\{\\(\\) => openSlides\\([^\\n]*>${label}</ProductButton>`), label);
+  }
+  assert.match(workspace, /detail\.status === "DRAFT" && !inlineEdit && !draftDirty \?/, '슬라이드 편집 stays hidden while unsaved');
   assert.match(workspace, /runCommand\("report\.update", \{ \.\.\.payload, id: editReport\.id, expectedVersion: editReport\.version \}/);
   assert.match(workspace, /useConsoleDraftGuard\(!pristine/);
   assert.match(workspace, /state\.reports\.length > 0 \? \(\s*<details className=\{styles\.reportHistory\}/);
@@ -254,4 +259,12 @@ test('the slide editor has full-screen editing, a confirmed deck restore, a save
   assert.match(editor, /<ConsoleConfirm tone="danger" summary="슬라이드 전체를 처음 16장으로/u, 'restore asks first and is undoable');
   assert.match(editor, /aria-label="슬라이드 넘기기"/u);
   assert.match(editor, /가로형 16:9[\s\S]*표준형 4:3/u);
+});
+
+// 2026-12-25 owner: the report's name is typed in the row that shows it, still a field of the same edit form.
+test('the report title is edited in the report row through the edit form', () => {
+  assert.match(workspace, /<span ref=\{setTitleSlot\} className=\{styles\.titleSlot\} data-report-title-slot \/>/u);
+  assert.match(workspace, /titleSlot=\{editReport \? titleSlot : null\}/u);
+  assert.match(workspace, /initial && titleSlot \? createPortal\(\s*<input id="report-title" ref=\{titleRef\} type="text" form="report-edit-form"/u);
+  assert.match(workspace, /disabled=\{locked \|\| busy \|\| latest\?\.status === "PUBLISHED"\} onChange=\{\(event\) => setTitle\(event\.target\.value\)\}/u, 'the portalled field keeps the fieldset lock');
 });

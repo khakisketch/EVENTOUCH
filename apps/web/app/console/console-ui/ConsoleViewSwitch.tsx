@@ -42,7 +42,7 @@ export const ConsoleViewContext = createContext<ConsoleViewContextValue & Partia
 /** `href` overrides the page address for a segment that opens a part of a page (never the current screen). */
 type SwitchItem = { pageId: ConsolePageId; label: string; show?: boolean; href?: string };
 
-function ConsoleViewSwitch({ eventId, current, items, ariaLabel, tabs, roomy, inert, hideOnPhone }: {
+function ConsoleViewSwitch({ eventId, current, items, ariaLabel, tabs, roomy, inert, hideOnPhone, lone }: {
   eventId: string;
   current: ConsolePageId;
   items: readonly SwitchItem[];
@@ -55,11 +55,13 @@ function ConsoleViewSwitch({ eventId, current, items, ariaLabel, tabs, roomy, in
   inert?: boolean;
   /** Phones (≤480px) leave the row out: the screen offers its second part as a link in the body instead (the 320px first screen is short). */
   hideOnPhone?: boolean;
+  /** The row shows a single tab right now (보고서 with 행사 마감 not entered): it draws nothing and takes no room, but stays mounted. */
+  lone?: boolean;
 }) {
   const shown = items.filter((item) => item.pageId === current || item.show !== false);
   if (shown.length + (tabs ? 2 : 0) < 2) return null;
   return (
-    <nav className={styles.switch} aria-label={ariaLabel} data-console-view-switch="" data-roomy={roomy ? "true" : undefined} data-phone-hidden={hideOnPhone ? "true" : undefined} inert={inert} aria-hidden={inert ? "true" : undefined}>
+    <nav className={styles.switch} aria-label={ariaLabel} data-console-view-switch="" data-roomy={roomy ? "true" : undefined} data-phone-hidden={hideOnPhone ? "true" : undefined} data-lone={lone ? "true" : undefined} inert={inert} aria-hidden={inert ? "true" : undefined}>
       <div className={styles.track}>
         {tabs ?? null}
         {shown.map((item) => {
@@ -113,9 +115,9 @@ export function OverviewViewSwitch({ eventId, current, inert }: { eventId: strin
  * variant="switch": arrow keys, aria-selected and the address fragment are theirs). While the report loads or fails, the same two
  * segments stand as links so the row keeps its place. 현장 사진 관리 is its own menu row and 기간 분석 a tab of 참가자 현황.
  */
-export function ReportViewSwitch({ eventId, current, tabs, inert }: { eventId: string; current: "reports"; tabs?: ReactNode; inert?: boolean }) {
+export function ReportViewSwitch({ eventId, current, tabs, inert, lone }: { eventId: string; current: "reports"; tabs?: ReactNode; inert?: boolean; lone?: boolean }) {
   return (
-    <ConsoleViewSwitch eventId={eventId} current={current} ariaLabel="결과 보고서 화면" tabs={tabs} inert={inert}
+    <ConsoleViewSwitch eventId={eventId} current={current} ariaLabel="결과 보고서 화면" tabs={tabs} inert={inert} lone={lone}
       items={tabs ? [] : [
         { pageId: "reports", label: "행사 마감", href: `${consolePageHref("reports", eventId) ?? ""}#event-close` },
         { pageId: "reports", label: "보고서" },

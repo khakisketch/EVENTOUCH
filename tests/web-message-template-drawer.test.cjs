@@ -19,12 +19,14 @@ test('library list is a flat presentation-only list for the tab', () => {
   for (const forbidden of ['postCommand', 'consoleFetch', 'useState(', 'useRef(', 'useEffect(', 'takeCommandId', 'executeTemplateSave', 'pendingTemplate']) {
     assert.ok(!LIST.includes(forbidden), `list must not own ${forbidden}`);
   }
-  for (const id of ['template-search', 'template-scope', 'template-details']) {
+  for (const id of ['template-search', 'template-details']) {
     assert.ok(LIST.includes(`id="${id}"`), `list keeps #${id}`);
   }
   assert.match(LIST, /visibleTemplates\.length \?/u);
-  assert.match(LIST, /삭제/u);
-  assert.match(LIST, /되살리기/u);
+  // 2026-12-25 owner: one list with an on/off switch per card replaced the 쓰는·지운 chips and 삭제·되살리기.
+  assert.ok(!LIST.includes('template-scope'), 'no scope chips');
+  assert.match(LIST, /role="switch"/u);
+  assert.match(LIST, /onArchiveToggle\(template\)/u);
   assert.match(LIST, /onUseTemplate/u);
   assert.match(LIST, /onRequestEdit/u);
   assert.match(LIST, /type TemplateLibraryListProps/u);

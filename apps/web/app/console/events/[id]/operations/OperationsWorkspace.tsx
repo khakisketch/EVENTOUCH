@@ -289,12 +289,14 @@ function boothStockWarning(capacity: number, used: number): string | null {
  * `view` (X3, 2026-12-08): "desks" is the reception setup view (desks, entry); "booths" is the 부스 tab (booth list, 인증 방식,
  * 스탬프 완주 경품, 부스 지도). Both views are this one workspace, so commands, receipts, conflicts and recovery are never copied.
  */
-export default function OperationsWorkspace({ eventId, publicBase = null, receiveHref, view = "desks", modeHint }: { eventId: string; publicBase?: string | null; receiveHref?: string; view?: "desks" | "booths"; modeHint?: "SELF" | "STAFF" }) {
+export default function OperationsWorkspace({ eventId, publicBase = null, receiveHref, view = "desks", modeHint, part = "list" }: { eventId: string; publicBase?: string | null; receiveHref?: string; view?: "desks" | "booths"; modeHint?: "SELF" | "STAFF";
+  /** Which part of the 부스 view this menu row shows (2026-12-25): the booth list with its 인증 방식, the 완주 경품, or the 지도. */
+  part?: "list" | "goal" | "map" }) {
   const router = useRouter();
   const confirmAction = useActionConfirm();
   const boothsView = view === "booths";
   // v1.2: 부스 이용 인증형 (`/booths`, stampMode SELF) and 스탭 인증형 (`/booths/staff`, STAFF) are two menu rows of this one screen.
-  const pageId = boothsView ? (modeHint === "STAFF" ? "boothsStaff" : "booths") : "operations";
+  const pageId = boothsView ? (part === "goal" ? "boothsGoal" : part === "map" ? "boothsMap" : modeHint === "STAFF" ? "boothsStaff" : "booths") : "operations";
   const [state, setState] = useState<State>({ kind: "loading" });
   const [reloadTick, setReloadTick] = useState(0);
   // 화면 위 「사용함/사용안함」 스위치가 기능을 바꾸면 이 화면의 기능 상태도 다시 읽는다. 다시 읽지 않으면 켠 기능을 꺼진 것으로 막는다.
@@ -753,6 +755,9 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
         window.requestAnimationFrame(() => window.requestAnimationFrame(() => {
           document.getElementById(anchor)?.scrollIntoView({ block: "start" });
         }));
+      } else if (boothsReady && part === "list" && (anchor === "ops-stamp-goal" || anchor === "ops-booth-map")) {
+        // 완주 경품 and 지도 have their own menu rows (2026-12-25): an old #ops- address is carried to that page.
+        router.replace(consolePageHref(anchor === "ops-stamp-goal" ? "boothsGoal" : "boothsMap", eventId) ?? "");
       } else if (boothsReady && SETUP_ANCHORS.has(anchor)) {
         // The 부스 tab shows every booth section unfolded; an old #ops-booth* address lands on its section once it has loaded.
         window.requestAnimationFrame(() => window.requestAnimationFrame(() => {
@@ -1751,7 +1756,7 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
           </ConsoleSection>
           </>) : null}
 
-          {boothsView && stampEnabled ? (
+          {boothsView && stampEnabled && part !== "list" ? null : boothsView && stampEnabled ? (
           <ConsoleSection
             headingId="ops-booths"
             title="부스"
@@ -1862,7 +1867,7 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
 
       {boothsView ? (
       <div className={styles.presetGrid}>
-      {stampEnabled ? (
+      {stampEnabled && part === "list" ? (
         <ConsoleSection headingId="ops-booth-mode" title="부스 인증 방식" className={styles.anchorSection}>
           {/* Before-the-day preset: starts folded with the current value
               in the folded summary; the draws setup-details same grammar. */}
@@ -1918,7 +1923,7 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
         </ConsoleSection>
       ) : null}
 
-      {stampEnabled ? (
+      {stampEnabled && part === "goal" ? (
         <ConsoleSection headingId="ops-stamp-goal" title="스탬프 완주 경품" className={styles.anchorSection}>
           <StampGoalForm
             goal={state.stampGoal}
@@ -1941,11 +1946,11 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
         </ConsoleSection>
       ) : null}
 
-      {stampEnabled ? (
+      {stampEnabled && part === "map" ? (
         <ConsoleSection headingId="ops-booth-map" title="부스 지도" className={styles.anchorSection}>
           {/* Before-the-day preset: starts folded with the publish state
               in the folded summary so an unposted draft is never missed. */}
-          <details className={styles.presetFold} open={presetOpen.map || mapNeedsAttention || mapUploadUncertain} onToggle={(event) => setPresetOpen((prev) => ({ ...prev, map: (event.target as HTMLDetailsElement).open }))}>
+          <details className={styles.presetFold} open={part === "map" || presetOpen.map || mapNeedsAttention || mapUploadUncertain} onToggle={(event) => setPresetOpen((prev) => ({ ...prev, map: (event.target as HTMLDetailsElement).open }))}>
             <summary className={styles.presetSummary} data-disclosure-indicator="">부스 지도 · {mapStatusText}</summary>
             <div className={styles.presetBody}>
           <p className={styles.hint}>
@@ -2654,6 +2659,10 @@ function BoothDialog({
   // `used` is the booth's count of active (uncorrected) visits, the same set the server locks on.
   const ticketLocked = Boolean(initial && initial.used > 0);
   const [authMode, setAuthMode] = useState<Booth["authMode"]>(initial?.authMode ?? "");
+  // Owner 2026-12-25: a new booth asks its 인증 방식 first, on a step of its own, then the rest. Editing keeps one form.
+  const [step, setStep] = useState<1 | 2>(initial ? 2 : 1);
+  const pickStep = !initial && step === 1;
+  const modeName = (mode: "SELF" | "STAFF" | null) => mode === "SELF" ? "셀프 스캔" : mode === "STAFF" ? "운영자 확인" : "확인 필요";
   const [startTime, setStartTime] = useState<BoothTimeEdit>(() => ({ action: "keep", value: boothTimeInput(initial?.startsAt ?? "") }));
   const [endTime, setEndTime] = useState<BoothTimeEdit>(() => ({ action: "keep", value: boothTimeInput(initial?.endsAt ?? "") }));
   const [timeError, setTimeError] = useState("");
@@ -2719,12 +2728,13 @@ function BoothDialog({
     return window.confirm(blocked ? "처리 결과를 아직 확인하지 못했습니다. 닫아도 서버 처리는 취소되지 않으며 원래 요청은 유지됩니다. 닫을까요?" : "작성 중인 내용이 사라집니다. 닫을까요?");
   };
   return (
-    <ConsoleDialog title={initial ? "부스 편집" : "부스 추가"} onClose={onClose} busy={busy} canClose={canClose}>
+    <ConsoleDialog title={initial ? "부스 편집" : pickStep ? "부스 추가 · 1/2 인증 방식" : "부스 추가 · 2/2 부스 정보"} onClose={onClose} busy={busy} canClose={canClose}>
       <ValidatedForm
         className={uiStyles.formStack}
         onSubmit={(event) => {
           event.preventDefault();
           if (conflict) return;
+          if (pickStep) return;
           const changedTime = startTime.action !== "keep" || endTime.action !== "keep";
           const startValue = startTime.action === "set" ? boothTimeFromInput(startTime.value) : startTime.action === "clear" ? "" : initial?.startsAt ?? "";
           const endValue = endTime.action === "set" ? boothTimeFromInput(endTime.value) : endTime.action === "clear" ? "" : initial?.endsAt ?? "";
@@ -2811,8 +2821,23 @@ function BoothDialog({
             <p>선택만으로 저장되지 않습니다. 내용을 확인한 뒤 직접 저장해 주세요.</p>
           </> : <ProductButton type="button" className="button button-secondary" onClick={onReadLatest} disabled={conflict.loading || blocked || busy}>{conflict.loading ? "최신 정보 확인 중…" : "최신 부스 확인"}</ProductButton>}
         </section> : null}
-        <fieldset className={styles.dialogFields} disabled={blocked || busy || Boolean(conflict)}>
-        <legend className="sr-only">부스 정보</legend>
+        <fieldset className={styles.dialogFields} data-booth-step={initial ? undefined : step} disabled={blocked || busy || Boolean(conflict)}>
+        <legend className="sr-only">{pickStep ? "인증 방식" : "부스 정보"}</legend>
+        {pickStep ? (
+          <div data-booth-step-one="">
+            <ConsoleChoiceGroup id="booth-auth-mode" label="이 부스의 인증 방식" layout="compare" value={authMode} onChange={(value) => setAuthMode(value as Booth["authMode"])}
+              options={[
+                { value: "", label: `행사 기본값 (${modeName(defaultMode)})`, description: "행사 전체에 정해 둔 방식을 따릅니다." },
+                { value: "SELF", label: "셀프 스캔", description: "참가자가 부스에 붙은 QR을 자기 휴대폰으로 찍습니다." },
+                { value: "STAFF", label: "운영자 확인", description: "스태프가 참가자 티켓을 확인해 인증합니다." },
+              ]} />
+          </div>
+        ) : null}
+        {!initial && !pickStep ? (
+          <p className={styles.hint} data-booth-step-summary="">
+            인증 방식: <strong>{authMode ? modeName(authMode) : `행사 기본값 (${modeName(defaultMode)})`}</strong>
+          </p>
+        ) : null}
         <div>
           <label htmlFor="booth-name">부스 이름</label>
           <input
@@ -2837,15 +2862,17 @@ function BoothDialog({
             <option value="CLOSED">종료</option>
           </select>
         </div>
-        <div>
-          <label htmlFor="booth-auth-mode">인증 방식</label>
-          <select id="booth-auth-mode" value={authMode} disabled={ticketLocked} aria-describedby="booth-auth-mode-help" onChange={(event) => setAuthMode(event.target.value as Booth["authMode"])}>
-            <option value="">행사 기본값 ({defaultMode === "SELF" ? "셀프 스캔" : defaultMode === "STAFF" ? "운영자 확인" : "확인 필요"})</option>
-            <option value="SELF">셀프 스캔 · 참가자가 부스 QR을 직접 스캔</option>
-            <option value="STAFF">운영자 확인 · 스태프가 참가자 티켓을 확인</option>
-          </select>
-          <p id="booth-auth-mode-help" className={styles.hint}>{ticketLocked ? "이미 인증 기록이 있는 부스는 인증 방식을 바꿀 수 없습니다." : "이 부스만 다른 방식으로 받을 때 고릅니다. 정하지 않으면 행사 전체 방식을 따릅니다."}</p>
-        </div>
+        {initial ? (
+          <div>
+            <label htmlFor="booth-auth-mode">인증 방식</label>
+            <select id="booth-auth-mode" value={authMode} disabled={ticketLocked} aria-describedby="booth-auth-mode-help" onChange={(event) => setAuthMode(event.target.value as Booth["authMode"])}>
+              <option value="">행사 기본값 ({defaultMode === "SELF" ? "셀프 스캔" : defaultMode === "STAFF" ? "운영자 확인" : "확인 필요"})</option>
+              <option value="SELF">셀프 스캔 · 참가자가 부스 QR을 직접 스캔</option>
+              <option value="STAFF">운영자 확인 · 스태프가 참가자 티켓을 확인</option>
+            </select>
+            <p id="booth-auth-mode-help" className={styles.hint}>{ticketLocked ? "이미 인증 기록이 있는 부스는 인증 방식을 바꿀 수 없습니다." : "이 부스만 다른 방식으로 받을 때 고릅니다. 정하지 않으면 행사 전체 방식을 따릅니다."}</p>
+          </div>
+        ) : null}
         <div className={styles.stampImageField}>
           <span id="booth-stamp-image-label" className={styles.stampImageLabel}>스탬프 이미지 (선택)</span>
           <div className={styles.stampImageRow}>
@@ -2941,12 +2968,21 @@ function BoothDialog({
         <DialogError failure={failure} id="booth-dialog-error" />
         {recovery}
         <ConsoleFormActions>
-          <ProductButton type="button" className="button button-secondary" onClick={() => { if (canClose()) onClose(); }} disabled={busy}>
-            취소
-          </ProductButton>
-          <ProductButton type="submit" className="button button-primary" disabled={busy || blocked || Boolean(conflict) || !name.trim() || imageUploading}>
-            {busy ? "저장 중입니다" : imageUploading ? "이미지 올리는 중" : "부스 저장"}
-          </ProductButton>
+          {!initial && step === 2 ? (
+            <ProductButton type="button" variant="ghost" onClick={() => setStep(1)} disabled={busy}>이전</ProductButton>
+          ) : (
+            <ProductButton type="button" className="button button-secondary" onClick={() => { if (canClose()) onClose(); }} disabled={busy}>
+              취소
+            </ProductButton>
+          )}
+          {pickStep ? (
+            <ProductButton type="button" className="button button-primary" disabled={busy || blocked || Boolean(conflict)}
+              onClick={() => { setStep(2); window.requestAnimationFrame(() => document.getElementById("booth-name")?.focus()); }}>다음</ProductButton>
+          ) : (
+            <ProductButton type="submit" className="button button-primary" disabled={busy || blocked || Boolean(conflict) || !name.trim() || imageUploading}>
+              {busy ? "저장 중입니다" : imageUploading ? "이미지 올리는 중" : "부스 저장"}
+            </ProductButton>
+          )}
         </ConsoleFormActions>
       </ValidatedForm>
     </ConsoleDialog>

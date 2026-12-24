@@ -32,7 +32,7 @@ test('preparation pages render inside the shared ConsolePage frame', () => {
     // 행사 운영 (X3, 2026-12-08): the one operations workspace draws both the reception setup view and the 부스 tab, so its frame takes the page id of its view.
     if (pageId === 'operations') {
       // v1.2 (2026-12-17): the 부스 view is two menu rows, picked by the mode hint.
-      assert.match(source, /const pageId = boothsView \? \(modeHint === "STAFF" \? "boothsStaff" : "booths"\) : "operations";/u, 'operations names its view page once');
+      assert.match(source, /const pageId = boothsView \? \(part === "goal" \? "boothsGoal" : part === "map" \? "boothsMap" : modeHint === "STAFF" \? "boothsStaff" : "booths"\) : "operations";/u, 'operations names its view page once');
       assert.match(source, /<ConsolePage\s+pageId=\{pageId\}/u, 'operations uses the shared frame');
     } else if (pageId === 'content') {
       // v1.2 (2026-12-17): the content workspace serves three menu rows (공지사항, 타임테이블, 행사장 정보), so its frame takes the page id of its tab.
@@ -159,7 +159,7 @@ test('preparation dialogs use the shared shell with dismissal gates', () => {
   assert.match(PAGES.content, /canClose=\{canCloseProgramDialog\}/u);
   assert.doesNotMatch(PAGES.content, /function Modal\(/u, 'content drops its private focus trap');
   assert.match(PAGES.operations, /<ConsoleDialog title=\{initial \? "데스크 편집" : "데스크 추가"\}/u);
-  assert.match(PAGES.operations, /<ConsoleDialog title=\{initial \? "부스 편집" : "부스 추가"\}/u);
+  assert.match(PAGES.operations, /<ConsoleDialog title=\{initial \? "부스 편집" : pickStep \? "부스 추가 · 1\/2 인증 방식" : "부스 추가 · 2\/2 부스 정보"\}/u);
   assert.match(PAGES.operations, /<ConsoleDialog title="스태프 배정"/u);
   assert.match(PAGES.operations, /DialogError/u, 'operations keeps dialog field errors');
   assert.doesNotMatch(PAGES.operations, /function Dialog\(\{/u, 'operations drops its private focus trap');
@@ -248,7 +248,7 @@ test('ux-case fixes: booth edit, booth-only assignment, masked phones, true sele
   // Booth rows edit through the same booth.save with the row id.
   assert.match(ops, /setEditingBooth\(booth\)/u);
   assert.match(ops, /initial\?: Booth \| null/u);
-  assert.match(ops, /title=\{initial \? "부스 편집" : "부스 추가"\}/u);
+  assert.match(ops, /title=\{initial \? "부스 편집" : pickStep \? "부스 추가 · 1\/2 인증 방식" : "부스 추가 · 2\/2 부스 정보"\}/u);
   assert.match(ops, /\.\.\.\(initial \? \{ id: initial\.id \} : null\)/u);
   // Assignment works with booths only and defaults to booth without desks.
   // 2026-12-02 freeze: the generic assignment entry is hidden, so the target count that gated it is gone.

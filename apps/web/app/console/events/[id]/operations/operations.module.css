@@ -446,3 +446,5 @@
 
 /* 문장 속 링크: 단추 여백 없이 글자 사이에 이어진다. */
 .inlineLink { color: inherit; font-weight: var(--fw-strong); text-decoration: underline; text-underline-offset: 3px; }
+/* 부스 추가 1/2: only the 인증 방식 choice is on screen; the booth's own fields wait for step 2 (they stay mounted, so nothing typed is lost on 이전). */
+.dialogFields[data-booth-step="1"] > :not([data-booth-step-one]):not(legend) { display: none; }

@@ -42,13 +42,17 @@ test("approved operations design stays locked", () => {
   assert.doesNotMatch(ops, /(?<!booths)\/staff[`"/]/u, "the setup screen links, copies and names no /staff address (H4)");
   assert.match(ops, /<DeviceFrame variant="phone"/u, "step 2 previews the scan screen on a phone");
   assert.doesNotMatch(ops, /ops-display|ops-participation|전광판 출력|ScreenIcon/u, "display and participation work left for 현장 모드");
-  assert.match(ops, /\{boothsView && stampEnabled \? \(\s*<ConsoleSection\s+headingId="ops-booths"/u, "booths are an optional section, only with the feature on and only on the 부스 tab");
+  assert.match(ops, /\{boothsView && stampEnabled && part !== "list" \? null : boothsView && stampEnabled \? \(\s*<ConsoleSection\s+headingId="ops-booths"/u, "booths are an optional section, only with the feature on and only on the 부스 tab");
   // X3 (2026-12-08): one workspace, two views. The reception setup view draws desks only; the 부스 tab draws the booth sections.
-  assert.match(ops, /view = "desks", modeHint \}: \{[^}]*view\?: "desks" \| "booths"/u, "the same workspace takes a view, defaulting to the reception setup");
+  assert.match(ops, /view = "desks", modeHint, part = "list" \}: \{[^}]*view\?: "desks" \| "booths"/u, "the same workspace takes a view, defaulting to the reception setup");
   // v1.2 (2026-12-17): the booth view is two menu rows (부스 이용 인증형 / 스탭 인증형), told apart by the route's modeHint.
-  assert.match(ops, /const pageId = boothsView \? \(modeHint === "STAFF" \? "boothsStaff" : "booths"\) : "operations";/u);
+  assert.match(ops, /const pageId = boothsView \? \(part === "goal" \? "boothsGoal" : part === "map" \? "boothsMap" : modeHint === "STAFF" \? "boothsStaff" : "booths"\) : "operations";/u);
   assert.match(ops, /\{!boothsView \? \(<>\s*<ConsoleSection\s+headingId="ops-desks"[\s\S]*?headingId="ops-scan"[\s\S]*?<\/>\) : null\}/u, "desks and the entry step belong to the reception view only");
   assert.match(ops, /\{boothsView \? \(\s*<div className=\{styles\.presetGrid\}>[\s\S]*?headingId="ops-booth-mode"[\s\S]*?headingId="ops-stamp-goal"[\s\S]*?headingId="ops-booth-map"/u, "인증 방식, 완주 경품 and the map belong to the 부스 tab only");
+  // 2026-12-25 owner: each part is drawn only on its own menu row.
+  assert.match(ops, /\{stampEnabled && part === "list" \? \(\s*<ConsoleSection headingId="ops-booth-mode"/u);
+  assert.match(ops, /\{stampEnabled && part === "goal" \? \(\s*<ConsoleSection headingId="ops-stamp-goal"/u);
+  assert.match(ops, /\{stampEnabled && part === "map" \? \(\s*<ConsoleSection headingId="ops-booth-map"/u);
   assert.match(ops, /const liveBoard = state\.kind === "ready" && state\.stage === "LIVE" && !boothsView;/u, "the live board and its setup fold never draw on the 부스 tab");
   assert.equal([...ops.matchAll(/<ConsolePage\s+pageId=\{pageId\}|<ConsolePage pageId=\{pageId\}/gu)].length, 3, "loading, failed and ready states share one page id");
   assert.doesNotMatch(ops, /OnsiteViewSwitch/u, "v1.2: no tab row; every screen is a menu row of its own");
@@ -152,7 +156,7 @@ test("live stage opens on a desk board and folds the setup steps", () => {
   assert.match(ops, /liveBoard && SETUP_ANCHORS\.has\(anchor\)[\s\S]*?setSetupOpen\(true\)[\s\S]*?scrollIntoView/u, "a hash on a setup anchor opens the fold and scrolls to it");
   assert.match(ops, /\}, \[liveBoard, boothsReady\]\);/u, "the hash is applied again once the live workspace (or the 부스 tab) has loaded");
   assert.match(ops, /else if \(boothsReady && SETUP_ANCHORS\.has\(anchor\)\)[\s\S]*?scrollIntoView/u, "an old #ops-booth* address lands on its section on the 부스 tab");
-  assert.match(ops, /\{boothsView && stampEnabled \? \(\s*<ConsoleSection\s+headingId="ops-booths"/u, "booths live on the 부스 tab, only with 부스 인증 on");
+  assert.match(ops, /\{boothsView && stampEnabled && part !== "list" \? null : boothsView && stampEnabled \? \(\s*<ConsoleSection\s+headingId="ops-booths"/u, "booths live on the 부스 tab, only with 부스 인증 on");
 
   // Entry records that cannot be read are never turned into numbers.
   assert.match(ops, /deskBoardStats\(\s*workspace\.checks,\s*canManageChecks \? sourceAvailability\?\.checks === true : workspace\.checksAvailable === true,/u, "the same readability rule as 운영 현황");

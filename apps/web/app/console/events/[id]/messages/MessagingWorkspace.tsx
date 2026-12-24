@@ -1352,7 +1352,7 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
         const view = alimtalkReviewView(saved);
         if (view.tone === "danger") setTemplateError(`〈${saved.name}〉 ${view.label}. ${saved.review?.reason ?? ""}`.trim());
         else setTemplateNotice(saved.solapiTemplateId ? "승인됐습니다. 이제 이 템플릿으로 알림톡을 보낼 수 있습니다." : saved.review?.status === "INSPECTING" ? attempt.command === "template.review-request" ? "카카오에 검수를 요청했습니다. 결과가 나오면 목록에 표시됩니다." : "아직 카카오가 검수하고 있습니다." : "카카오 접수 결과를 아직 확인하지 못했습니다. 잠시 뒤 승인 확인을 눌러 주세요.");
-      } else setTemplateNotice(attempt.command === "template.save" ? saved.channel === "ALIMTALK" && !saved.solapiTemplateId ? "템플릿을 저장했습니다. 이어서 「검수 요청」을 누르세요." : "템플릿을 저장했습니다." : saved.archived ? "템플릿을 삭제했습니다. 보낸 내역과 예약은 그대로입니다." : "템플릿을 되살렸습니다.");
+      } else setTemplateNotice(attempt.command === "template.save" ? saved.channel === "ALIMTALK" && !saved.solapiTemplateId ? "템플릿을 저장했습니다. 이어서 「검수 요청」을 누르세요." : "템플릿을 저장했습니다." : saved.archived ? "템플릿을 껐습니다. 「보내기」에 나오지 않습니다." : "템플릿을 켰습니다. 「보내기」에서 고를 수 있습니다.");
     } catch (error) {
       if (activeMessageEventRef.current !== attempt.eventId) return;
       const status = (error as { status?: unknown }).status;
@@ -1408,7 +1408,7 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
 
   function applyTemplate(template: Template) {
     setReloadSummary(null);
-    if (template.archived) { setTemplateError("지운 템플릿은 되살린 뒤 쓸 수 있습니다."); return; }
+    if (template.archived) { setTemplateError("꺼 둔 템플릿입니다. 「템플릿 설정」에서 켠 뒤 쓸 수 있습니다."); return; }
     if (mode === "list") {
       // Q-template: the list never composes in place. Open the dedicated
       // compose route with the fresh template id; compose mode applies it
@@ -1424,7 +1424,7 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
   }
   function useTemplate(template: Template) {
     if (inFlightRef.current || uncertainCreateRef.current || uncertainMmsUpload) return;
-    if (template.archived) { setTemplateError("지운 템플릿은 되살린 뒤 쓸 수 있습니다."); return; }
+    if (template.archived) { setTemplateError("꺼 둔 템플릿입니다. 「템플릿 설정」에서 켠 뒤 쓸 수 있습니다."); return; }
     if (mode === "list") {
       // Same route as applyTemplate: a typed draft on the list screen must
       // not be silently replaced in place. Compose mode owns ?template=;
@@ -1768,7 +1768,7 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
     const charsetIssue = campaignCharsetIssue(draft, state.kind === "ready" ? state.integrations.provider : "");
     if (charsetIssue) { setCampaignFieldError(charsetIssue); return false; }
     if (boundTemplate?.archived) {
-      setCampaignFieldError({ field: "templateId", message: "지운 템플릿입니다. 되살리거나 다른 템플릿을 고르세요." });
+      setCampaignFieldError({ field: "templateId", message: "꺼 둔 템플릿입니다. 「템플릿 설정」에서 켜거나 다른 템플릿을 고르세요." });
       return false;
     }
     if (isAlimtalk && !boundTemplate?.solapiTemplateId) {
@@ -2396,7 +2396,7 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
       const template = source as Template | null;
       strip();
       if (!template || template.archived) {
-        setTemplateError("지운 템플릿은 되살린 뒤 쓸 수 있습니다.");
+        setTemplateError("꺼 둔 템플릿입니다. 「템플릿 설정」에서 켠 뒤 쓸 수 있습니다.");
         return;
       }
       if (template.channel === "ALIMTALK" && !template.solapiTemplateId) {
@@ -3883,12 +3883,12 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
           <MessageWorkbench history={view === "templates" ? null : renderHistory()} templates={view !== "templates" ? null : (
             <ConsoleSection
               headingId="templates-heading"
-              title={`저장한 템플릿 ${state.templates.filter((template) => !template.archived).length}`}
+              title={`템플릿 ${state.templates.length}`}
             >
               <ConsoleToast message={templateNotice ?? ""} />
               {templateError && !pendingTemplate ? <ConsoleNotice tone="danger" role="alert">{templateError}</ConsoleNotice> : null}
               {pendingTemplate ? <section className={styles.sendRecovery} aria-labelledby="template-recovery-heading">
-                <h2 id="template-recovery-heading" tabIndex={-1}>{pendingTemplate.command === "template.save" ? "템플릿 저장 확인 필요" : pendingTemplate.command !== "template.archive" ? "검수 요청 확인 필요" : pendingTemplate.payload.archived ? "템플릿 삭제 확인 필요" : "템플릿 되살리기 확인 필요"}</h2>
+                <h2 id="template-recovery-heading" tabIndex={-1}>{pendingTemplate.command === "template.save" ? "템플릿 저장 확인 필요" : pendingTemplate.command !== "template.archive" ? "검수 요청 확인 필요" : pendingTemplate.payload.archived ? "템플릿 끄기 확인 필요" : "템플릿 켜기 확인 필요"}</h2>
                 <p>변경이 이미 반영됐을 수 있습니다. 서버 처리 확인은 변경 요청을 다시 보내지 않습니다.</p>
                 {templateError ? <p role="alert">{templateError}</p> : null}
                 <div className={styles.sendRecoveryActions}>
@@ -3920,14 +3920,14 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
                 onUseTemplate={useTemplate}
                 onRequestEdit={requestTemplateEdit}
                 onArchiveToggle={(template) => confirmAction.ask(template.archived
-                  ? { title: "템플릿을 되살릴까요?", summary: `〈${template.name}〉 템플릿을 다시 쓸 수 있게 합니다.`, confirmLabel: "되살리기", run: () => { void changeTemplateArchive(template, false); } }
-                  : { title: "템플릿을 삭제할까요?", summary: `〈${template.name}〉 템플릿을 목록에서 지웁니다. 보낸 내역과 이미 해 둔 예약은 그대로 남고, 「지운 템플릿」에서 되살릴 수 있습니다.`, confirmLabel: "삭제", danger: true, run: () => { void changeTemplateArchive(template, true); } })}
+                  ? { title: "템플릿을 켤까요?", summary: `〈${template.name}〉 템플릿을 「보내기」에서 다시 고를 수 있게 합니다.`, confirmLabel: "켜기", run: () => { void changeTemplateArchive(template, false); } }
+                  : { title: "템플릿을 끌까요?", summary: `〈${template.name}〉 템플릿이 「보내기」의 템플릿 목록에 나오지 않습니다. 보낸 내역과 이미 해 둔 예약은 그대로 남고, 언제든 다시 켤 수 있습니다.`, confirmLabel: "끄기", run: () => { void changeTemplateArchive(template, true); } })}
                 onReviewRequest={askTemplateReview}
                 onReviewCheck={(template) => { void runTemplateReview(template, "template.review-check"); }}
               />
               {templateEditorDrawerNode}
             </ConsoleSection>
-            )} autoNotify={view !== "templates" ? null : (
+            )} autoNotify={view !== "templates" || !Object.values(state.autoNotify).some((rule) => rule?.enabled === true) ? null : (
               <AutoNotifyPanel
                 eventId={eventId}
                 rules={state.autoNotify}

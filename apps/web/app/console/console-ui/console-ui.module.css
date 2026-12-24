@@ -70,6 +70,8 @@
 }
 /* A switch with one segment draws nothing (경품 off): its cell takes no room. */
 .pageSwitch:empty { display: none; }
+/* A row with one tab says nothing the menu has not said (보고서, 2026-12-25): the cell is gone while that is the only tab. */
+.pageSwitch:has(> [data-console-view-switch][data-lone="true"]) { display: none; }
 /* Reopened 2026-11-21 (owner: 링크가 글자처럼 보인다): a navigation link placed in the
    page header actions reads as a bordered 44px button, so it is seen as something
    to press. Same destination, same label; icon buttons and real buttons are untouched. */

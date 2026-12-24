@@ -105,7 +105,7 @@ test('detail navigation reuses existing pages only: confirmed draw program, roul
   // Stamp links are gated on the active stamp feature; a turned-off goal never advertises its setup.
   assert.match(rewards, /stampOn: Array\.isArray\(event\.features\) && event\.features\.includes\("stamp"\)/u);
   assert.match(rewards, /reward\.sourceKind === "stamp" && reward\.stampOn \? <>/u);
-  assert.match(rewards, /\/booths#ops-stamp-goal.*스탬프 완주 설정 보기 ›/su);
+  assert.match(rewards, /\/booths\/goal`.*스탬프 완주 설정 보기 ›/su);
   // X7 (2026-12-08): 부스 관리 opens the 부스 tab; nothing here leads to the reception setup view's booth anchors any more.
   assert.match(rewards, /\/booths`\}>부스 관리<\/ProductLink>/u);
   assert.doesNotMatch(rewards, /operations\?setup=1|operations#ops-/u);

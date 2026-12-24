@@ -234,10 +234,37 @@ function elementLabel(element, max = 20) {
   return `도형: ${element.shape === 'ellipse' ? '원' : '사각형'}`;
 }
 
+// Site photos added after the report was made (owner 2026-12-25: 사진이 반영되지 않는다): a report holds only the photos
+// that existed when it was created, so later ones of a section go into the still-empty photo cells of that section's slide.
+// `kinds` is the slide catalogue (kind -> images.evidence section). Nothing already on a slide is replaced or moved.
+function fillSitePhotos(slides, evidence, kinds) {
+  const used = new Set();
+  for (const slide of slides) for (const el of slide.elements || []) if (el.kind === 'image' && el.imageRef && el.imageRef.fileId) used.add(el.imageRef.fileId);
+  let added = 0;
+  const next = slides.map((slide) => {
+    const def = kinds && kinds[slide.kind];
+    const section = def && def.images ? def.images.evidence : null;
+    const listed = section && evidence && Array.isArray(evidence[section]) ? evidence[section] : [];
+    const fresh = listed.filter((ref) => ref && ref.fileId && !used.has(ref.fileId));
+    if (!fresh.length || !Array.isArray(slide.elements)) return slide;
+    let changed = false;
+    const elements = slide.elements.map((el) => {
+      if (el.kind !== 'image' || el.asset || el.imageRef || !fresh.length) return el;
+      const ref = fresh.shift();
+      used.add(ref.fileId);
+      added += 1;
+      changed = true;
+      return { ...el, imageRef: ref };
+    });
+    return changed ? { ...slide, elements } : slide;
+  });
+  return { slides: next, added };
+}
+
 module.exports = {
   MIN_SIZE, HANDLES, HISTORY_LIMIT,
   clamp, clampRect, moveRect, resizeRect, ordered, normalizeZ, updateElement, moveElement, resizeElement,
   nextElementId, addElement, removeElement, duplicateElement, reorderElement, setBackground,
   addBlankSlide, addTemplateSlide, duplicateSlide, moveSlide, removeSlide, resetSlideLayout,
-  createHistory, commit, undo, redo, elementLabel,
+  createHistory, commit, undo, redo, elementLabel, fillSitePhotos,
 };

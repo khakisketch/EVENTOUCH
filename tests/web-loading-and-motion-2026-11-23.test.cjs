@@ -77,6 +77,9 @@ test('the first-paint skeleton body is the shape each screen draws for itself, b
     ...Object.fromEntries(['programsDraw', 'programsPoll', 'programsQuiz', 'programsQa', 'programsSurvey', 'programsPhoto', 'programsBoard'].map((id) => [id, ['console/events/[id]/programs/ProgramsWorkspace.tsx', 'list']])),
     booths: ['console/events/[id]/operations/OperationsWorkspace.tsx', 'list'],
     boothsStaff: ['console/events/[id]/operations/OperationsWorkspace.tsx', 'list'],
+    // 2026-12-25 owner: 완주 경품과 지도는 같은 화면의 각자 메뉴 줄
+    boothsGoal: ['console/events/[id]/operations/OperationsWorkspace.tsx', 'list'],
+    boothsMap: ['console/events/[id]/operations/OperationsWorkspace.tsx', 'list'],
     draws: ['console/events/[id]/draws/DrawsWorkspace.tsx', 'list'],
     drawsVote: ['console/events/[id]/draws/DrawsWorkspace.tsx', 'list'],
     drawsRoulette: ['console/events/[id]/draws/DrawsWorkspace.tsx', 'list'],

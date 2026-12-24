@@ -169,7 +169,7 @@ test('all seventeen menus use the registry-owned page frame, not individual titl
     if (pageId === 'operations') {
       // The same workspace draws the reception setup view and the 부스 tab (X3, 2026-12-08): the frame takes its view's page id.
       // v1.2 (2026-12-17): the 부스 view is two rows (부스 이용 인증형 · 스탭 인증형), picked by the route's mode hint.
-      assert.match(source, /const pageId = boothsView \? \(modeHint === "STAFF" \? "boothsStaff" : "booths"\) : "operations";/u, `${target} names its view page once`);
+      assert.match(source, /const pageId = boothsView \? \(part === "goal" \? "boothsGoal" : part === "map" \? "boothsMap" : modeHint === "STAFF" \? "boothsStaff" : "booths"\) : "operations";/u, `${target} names its view page once`);
       assert.match(source, /<ConsolePage\b[^>]*pageId=\{pageId\}/su, `${target} identifies its real menu`);
     } else {
       const frame = pageId === "participantImport" ? "ImportFrame" : "ConsolePage";

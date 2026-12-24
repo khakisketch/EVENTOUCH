@@ -54,23 +54,17 @@ export default function TemplateLibraryList({
   onReviewRequest,
   onReviewCheck,
 }: TemplateLibraryListProps) {
-  const active = templates.filter(template => !template.archived);
-  const removed = templates.filter(template => template.archived);
-  // 마지막 지운 템플릿을 되살리면 「지운 템플릿」 단추가 사라지므로 쓰는 템플릿으로 돌아온다.
-  const showRemoved = templateScope === "ARCHIVED" && removed.length > 0;
-  const scope = showRemoved ? removed : active;
+  // Owner 2026-12-25: a template is switched on or off for 「보내기」 (the stored `archived` flag); there is no separate
+  // 삭제·되살리기 and no second list. Templates that are on come first.
+  const ordered = [...templates.filter(template => !template.archived), ...templates.filter(template => template.archived)];
   const search = templateQuery.trim().normalize("NFKC").toLocaleLowerCase("ko-KR");
-  const visibleTemplates = scope.filter(template => !search || `${template.name} ${template.body}`.normalize("NFKC").toLocaleLowerCase("ko-KR").includes(search));
+  const visibleTemplates = ordered.filter(template => !search || `${template.name} ${template.body}`.normalize("NFKC").toLocaleLowerCase("ko-KR").includes(search));
   const locked = messagesLocked || templateRecoveryLocked || busyAction !== null;
-  const searchable = scope.length >= SEARCH_FROM || Boolean(search);
+  const searchable = ordered.length >= SEARCH_FROM || Boolean(search);
   return (
     <div className={look.templates} id="template-details" data-empty={templates.length === 0 ? true : undefined}>
-      {removed.length || searchable ? <div className={look.listTools}>
-        {removed.length ? <div className={look.chips} role="group" aria-label="템플릿 좁혀 보기" id="template-scope">
-          <button type="button" className={look.chip} aria-pressed={!showRemoved} onClick={() => onScopeChange("ACTIVE")}>쓰는 템플릿 {active.length}</button>
-          <button type="button" className={look.chip} aria-pressed={showRemoved} onClick={() => onScopeChange("ARCHIVED")}>지운 템플릿 {removed.length}</button>
-        </div> : null}
-        {searchable ? <label className={look.search}><span className="sr-only">템플릿 이름·내용으로 찾기</span><SearchIcon /><input id="template-search" type="search" maxLength={120} placeholder="이름·내용 찾기" value={templateQuery} onChange={event => onQueryChange(event.target.value)} /></label> : null}
+      {searchable ? <div className={look.listTools}>
+        <label className={look.search}><span className="sr-only">템플릿 이름·내용으로 찾기</span><SearchIcon /><input id="template-search" type="search" maxLength={120} placeholder="이름·내용 찾기" value={templateQuery} onChange={event => onQueryChange(event.target.value)} /></label>
         <span className="sr-only" role="status">{visibleTemplates.length}개</span>
       </div> : null}
       {visibleTemplates.length ? <ul className={look.cards} aria-label="저장한 템플릿">
@@ -78,22 +72,26 @@ export default function TemplateLibraryList({
           const review = template.channel === "ALIMTALK" ? alimtalkReviewView(template) : null;
           const usable = !review || Boolean(template.solapiTemplateId);
           const tone = template.archived ? "neutral" : usable ? "ok" : review?.tone === "danger" ? "danger" : review?.tone === "info" ? "info" : "neutral";
-          return <li key={template.id} className={look.templateCard} data-template-id={template.id}>
+          const on = !template.archived;
+          return <li key={template.id} className={look.templateCard} data-template-id={template.id} data-template-on={on ? "true" : "false"}>
             <div className={look.cardHead}>
-              <h3>{template.name}</h3>
-              <StatusPill tone={tone}>{template.archived ? "지움" : usable ? "사용 가능" : review?.label}</StatusPill>
+              <h3 id={`template-name-${template.id}`}>{template.name}</h3>
+              <span className={look.cardSwitch}>
+                <span aria-hidden="true">{on ? "켜짐" : "꺼짐"}</span>
+                <button type="button" role="switch" className={look.switch} aria-checked={on} aria-label={`${template.name} 보내기에서 사용`} disabled={locked} onClick={() => onArchiveToggle(template)}><i /></button>
+              </span>
             </div>
+            <p className={look.cardState}><StatusPill tone={tone}>{!on ? "보내기에 안 나옴" : usable ? "사용 가능" : review?.label}</StatusPill></p>
             <p className={look.cardKind}>{familyLabel(template.channel)}{template.description ? ` · ${template.description}` : ""}</p>
             {!template.archived && review && !usable && template.review?.reason ? <p className={look.cardReason}>{template.review.reason}</p> : null}
             <p className={look.cardBody}>{readableBody(template.body)}</p>
             {template.buttons.length ? <p className={look.cardKind}>버튼: {template.buttons.map(button => button.name).join(" · ")}</p> : null}
             <div className={look.cardActions}>
-              {template.archived ? <ProductButton type="button" variant="secondary" disabled={locked} onClick={() => onArchiveToggle(template)}>되살리기</ProductButton> : <>
+              {template.archived ? <p className={look.cardKind}>켜면 「보내기」에서 다시 고를 수 있습니다.</p> : <>
                 {usable ? <ProductButton type="button" variant="secondary" disabled={locked} onClick={() => onUseTemplate(template)}>이걸로 보내기</ProductButton>
                   : review?.canCheck ? <ProductButton type="button" variant="secondary" disabled={locked} onClick={() => onReviewCheck(template)}>승인 확인</ProductButton>
                   : review?.canRequest ? <ProductButton type="button" variant="secondary" disabled={locked} onClick={() => onReviewRequest(template)}>검수 요청</ProductButton> : null}
                 <ProductButton type="button" variant="secondary" disabled={templateRecoveryLocked || busyAction !== null} aria-haspopup="dialog" onClick={() => onRequestEdit(template)}>{messagesLocked || review?.locked ? "내용 보기" : "고치기"}</ProductButton>
-                <ProductButton type="button" variant="secondary" disabled={locked} onClick={() => onArchiveToggle(template)}>삭제</ProductButton>
               </>}
             </div>
           </li>;

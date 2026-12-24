@@ -124,3 +124,4 @@
   .count { margin-left: 0; width: 100%; }
   .toolField { flex: 1 1 140px; }
 }
+.fresh { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2) var(--s3); word-break: keep-all; }

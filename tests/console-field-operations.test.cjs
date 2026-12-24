@@ -60,7 +60,7 @@ test("presets start open with current values and anchor recovery", () => {
   assert.match(source, /참가자 셀프 스캔/u, "the folded mode summary names the live value");
   assert.match(source, /useState\(\{ mode: true, map: true \}\)/u, "presets start open: no action hides in a fold (owner 2026-12-22)");
   assert.match(source, /open=\{presetOpen\.mode \|\| modeNeedsAttention\}/u);
-  assert.match(source, /open=\{presetOpen\.map \|\| mapNeedsAttention \|\| mapUploadUncertain\}/u);
+  assert.match(source, /open=\{part === "map" \|\| presetOpen\.map \|\| mapNeedsAttention \|\| mapUploadUncertain\}/u);
   assert.match(source, /hashchange/u, "preset deep links reveal their target");
   assert.match(source, /onToggle=\{\(event\) => setPresetOpen\(\(prev\)/u, "the operator can unfold either side by hand");
   const desksBody = source.slice(source.indexOf('headingId="ops-desks"'), source.indexOf('headingId="ops-booths"'));

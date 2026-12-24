@@ -120,29 +120,26 @@ function render(props) {
   return parseHTML(`<html><body>${html}</body></html>`).document;
 }
 
-test('required questions are always shown and labelled; optional ones wait in one disclosure', () => {
+test('every question is on screen in form order, required ones marked (owner 2026-12-25: no fold)', () => {
   const ready = form.readRosterAddForm(workspace());
   const doc = render({ fields: ready.fields });
   const direct = [...doc.body.children].filter((node) => node.tagName === 'DIV').map((node) => node.querySelector('label').textContent.trim());
-  assert.deepEqual(direct, ['식사 선택', '안내 수신']);
+  assert.deepEqual(direct, ['식사 선택', '안내 수신', '요청 사항 (선택)', '담당자 메일 (선택)']);
   assert.ok(doc.querySelector('#participant-add-answer-meal').hasAttribute('required'));
   assert.ok(doc.querySelector('#participant-add-answer-agree').hasAttribute('required'));
   assert.equal(doc.querySelector('label[for="participant-add-answer-meal"]').textContent.trim(), '식사 선택');
   const options = [...doc.querySelectorAll('#participant-add-answer-meal option')].map((node) => node.textContent);
   assert.deepEqual(options, ['선택하세요', '일반식', '채식']);
-  const details = doc.querySelector('details');
-  assert.ok(details, 'optional questions sit in a disclosure');
-  assert.match(details.querySelector('summary').textContent, /추가 항목 2개 \(선택\)/);
-  assert.equal(details.hasAttribute('open'), false);
-  assert.deepEqual([...details.querySelectorAll('label')].map((node) => node.textContent.trim()), ['요청 사항 (선택)', '담당자 메일 (선택)']);
+  assert.equal(doc.querySelector('details'), null, 'nothing is folded away');
   assert.equal(doc.querySelector('#participant-add-answer-mail2').getAttribute('type'), 'email');
   assert.equal(doc.querySelector('#participant-add-answer-notes').hasAttribute('required'), false);
 });
 
-test('an all-optional form adds one disclosure and an empty one adds nothing', () => {
+test('an all-optional form shows every question and an empty one adds nothing', () => {
   const optional = form.readRosterAddForm(workspace({ publishedFields: [...base, extra[2]], rosterExportFieldCount: base.length + 1 }));
   const doc = render({ fields: optional.fields });
-  assert.equal(doc.querySelectorAll('details').length, 1);
+  assert.equal(doc.querySelectorAll('details').length, 0);
+  assert.ok(doc.querySelector('#participant-add-answer-notes'));
   assert.equal(doc.querySelectorAll('input[required]').length, 0);
   const empty = form.readRosterAddForm({ rosterExportFieldsAvailable: true, rosterExportFieldCount: 0, publishedFields: [], publishedVersion: 0 });
   assert.equal(render({ fields: empty.fields }).body.innerHTML.trim(), '');
@@ -211,4 +208,12 @@ test('the dialog says so when the saved form is newer than the published one, an
   assert.match(dialog, /state\.addFormAhead/);
   assert.match(dialog, /신청 양식에 게시하지 않은 변경이 있습니다\. 신청 양식에서 게시하면 여기에도 반영됩니다\./);
   assert.match(dialog, /\/form`/);
+});
+
+test('등록 방식 comes after the published questions, followed by the unpublished-changes notice', () => {
+  const list = fs.readFileSync(path.join(webRoot, 'app/console/events/[id]/participants/ParticipantList.tsx'), 'utf8');
+  const answers = list.indexOf('<RosterAddAnswers fields=');
+  const type = list.indexOf('<ConsoleChoiceGroup id="participant-add-type"');
+  const notice = list.indexOf('신청 양식에 게시하지 않은 변경이 있습니다');
+  assert.ok(answers > 0 && answers < type && type < notice);
 });

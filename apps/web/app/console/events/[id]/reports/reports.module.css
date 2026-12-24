@@ -1340,3 +1340,9 @@
 @media (max-width: 880px) {
   .reportBarEnd { margin-left: 0; width: 100%; }
 }
+
+/* The report's name is typed in its own row (2026-12-25). It reads as the title and shows its edge so it is seen as a field. */
+.titleSlot { display: inline-flex; min-width: 0; max-width: 100%; }
+.barTitleInput { width: 26rem; max-width: 100%; min-height: var(--control-min-size); padding: 0 var(--s3); border: 1px solid var(--line-strong); border-radius: var(--r-ctl); background: var(--paper); color: inherit; font: inherit; font-weight: 700; }
+.barTitleInput[aria-invalid="true"] { border-color: var(--danger); }
+@media (max-width: 720px) { .reportBarTitle:has(.titleSlot) { flex: 1 1 100%; } .barTitleInput { width: 100%; } }

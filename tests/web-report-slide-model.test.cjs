@@ -282,3 +282,28 @@ test('읽을 수 없는 부스 자료는 부스가 없는 행사와 다르게 �
     assert.doesNotMatch(deck(snapshot), /기록된 부스가 없습니다/);
   }
 });
+
+test('fillSitePhotos puts later site photos into empty photo cells only, never twice and never over one', () => {
+  const ref = (fileId) => ({ fileId, name: `${fileId}.png`, width: 800, height: 600 });
+  const image = (id, imageRef, extra = {}) => ({ id, kind: 'image', x: 0, y: 0, w: 10, h: 10, z: 0, imageRef, fit: 'cover', ...extra });
+  const slides = [
+    { id: 's1', kind: 'other', elements: [image('a', ref('used'))] },
+    { id: 's2', kind: 'stage', elements: [image('b', ref('kept')), image('c', null, { asset: 'logo' }), image('d', null), image('e', null), { id: 't', kind: 'text', text: '' }] },
+    { id: 's3', kind: 'unmapped', elements: [image('f', null)] },
+  ];
+  const kinds = { stage: { images: { evidence: 'STAGE' } }, other: {} };
+  const before = JSON.stringify(slides);
+  const result = model.fillSitePhotos(slides, { STAGE: [ref('used'), ref('kept'), ref('new-1')] }, kinds);
+  assert.equal(result.added, 1);
+  assert.deepEqual(result.slides[1].elements.map((el) => el.imageRef?.fileId ?? null), ['kept', null, 'new-1', null, null]);
+  assert.equal(result.slides[0], slides[0]);
+  assert.equal(result.slides[2], slides[2], 'a kind with no evidence section is left alone');
+  assert.equal(JSON.stringify(slides), before, 'the input is never mutated');
+
+  const two = model.fillSitePhotos(slides, { STAGE: [ref('n1'), ref('n2'), ref('n3')] }, kinds);
+  assert.equal(two.added, 2, 'only as many as there are empty cells');
+
+  const none = model.fillSitePhotos(slides, { STAGE: [ref('used'), ref('kept')] }, kinds);
+  assert.equal(none.added, 0);
+  none.slides.forEach((slide, i) => assert.equal(slide, slides[i]));
+});
