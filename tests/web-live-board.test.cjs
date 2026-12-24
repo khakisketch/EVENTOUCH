@@ -56,6 +56,8 @@ test('the board lists cards, the dialog asks where, runs existing commands and k
   assert.match(page, /searchParams\.get\("item"\)/, 'a create screen hands over the card to open');
   assert.match(page, /<summary>화면 연결/);
   assert.match(dialog, /어느 화면에 띄울까요\?/);
+  assert.match(dialog, /spread\(targets\)\.main && following > 0 \? <p[^>]*data-launch-follow="">\{followScreenText\(/, 'the launch popup says how many screens follow the main screen');
+  assert.match(page, /following=\{screensRead\.read === "ready" && screensRead\.view \? followingCount\(/);
   assert.match(dialog, /eventouch:liveBoard:target:\$\{eventId\}/);
   assert.match(dialog, /type="checkbox" name="launch-target"/, 'screens are picked together');
   assert.match(dialog, /띄울 화면을 하나 이상 고르세요/);

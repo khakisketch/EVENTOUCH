@@ -11,6 +11,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import ProductButton from "../../../../ui/ProductButton";
 import ConsoleConfirm from "../../../console-ui/ConsoleConfirm";
 import ConsoleDialog from "../../../console-ui/ConsoleDialog";
+import { followScreenText } from "../programs/follow-screens";
 import ConsoleNotice from "../../../console-ui/ConsoleNotice";
 import StatusPill, { type StatusPillTone } from "../../../console-ui/StatusPill";
 import {
@@ -69,12 +70,14 @@ function TargetIcon({ kind }: { kind: Target["kind"] }) {
   );
 }
 
-export default function LaunchDialog({ eventId, eventSlug, card, source, screens, screenOn, canRun, send, replacing, onChanged, onFollow, onClose, onSettings, onLuckyDraw, drawRunSlot }: {
+export default function LaunchDialog({ eventId, eventSlug, card, source, screens, following = 0, screenOn, canRun, send, replacing, onChanged, onFollow, onClose, onSettings, onLuckyDraw, drawRunSlot }: {
   eventId: string;
   eventSlug: string;
   card: BoardCard;
   source: BoardSource;
   screens: ScreenChoice[];
+  /** 행사 대형 화면을 따라가는 독립 스크린 수: 대형 화면에 띄우면 함께 바뀐다고 알린다(기획서 6.3). */
+  following?: number;
   screenOn: boolean;
   /** 이 계정이 진행 명령을 보낼 수 있는지. */
   canRun: boolean;
@@ -274,6 +277,7 @@ export default function LaunchDialog({ eventId, eventSlug, card, source, screens
         )}
         {card.reach === "phones" ? <p className={styles.controlHint}>「{kindLabel}」 이벤트는 참가자 휴대폰에서 진행합니다. 대형 화면에는 띄우지 않습니다.</p> : null}
         {card.kind === "quiz" && card.state !== "live" && openQuizIds(source).length ? <p className={styles.replaced} data-launch-closing="">따로 열려 있는 퀴즈 문제 {openQuizIds(source).length}개는 마감하고 시작합니다.</p> : null}
+        {spread(targets).main && following > 0 ? <p className={styles.controlHint} data-launch-follow="">{followScreenText({ count: following, failed: false }, "대형 화면을 ")}.</p> : null}
         {replaced.length ? <p className={styles.replaced}>지금 떠 있는 「{replaced.join("」, 「")}」은(는) 자동으로 내려갑니다.</p> : null}
         {!canRun ? <p className={styles.controlHint}>이 계정에는 진행 권한이 없어 실행할 수 없습니다.</p>
           : targets.length === 0 && allowed.length > 0 ? <p className={styles.controlHint} data-launch-none="">띄울 화면을 하나 이상 고르세요.</p>

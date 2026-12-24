@@ -703,32 +703,28 @@ async function main() {
           await drawer.getByRole('radio', { name: /^독립 스크린/ }).click();
         });
 
-        // 기획서 6.3: 다른 화면의 「띄우기」 확인도 따라가는 독립 스크린 수를 알린다(프로그램 화면).
-        await step(`[${tag}] 프로그램 화면의 띄우기 확인이 따라가는 독립 스크린 수를 알리고, 페이지를 연 뒤 늘어난 수도 확인을 열 때 다시 읽는다`, async () => {
+        // 기획서 6.3: 띄우기는 라이브 이벤트 현황의 실행 팝업 하나다(2026-12-22). 그 팝업이 따라가는 독립 스크린 수를 알린다.
+        await step(`[${tag}] 실행 팝업이 대형 화면을 따라가는 독립 스크린 수를 알리고, 대형 화면을 고르지 않으면 알리지 않는다`, async () => {
+          const extra = await call('screen.create', { name: `후발 ${tag}`, content: { kind: 'follow' } });
+          assert.equal(extra.status, 201);
           const second = await open({ ...cookieForContext(f, 'manager'), url: f.baseUrl }, { width, height });
           try {
-            await second.page.goto(`${base}/programs`);
-            const button = second.page.locator('[data-screen-action="on"]:visible').first();
-            // 좁은 화면은 목록만 먼저 보이므로 프로그램을 하나 열어야 띄우기 단추가 나온다.
-            if (!(await button.waitFor({ timeout: 8000 }).then(() => true, () => false))) await second.page.getByText('오프닝 OX 퀴즈').first().click();
-            await button.waitFor({ timeout: 25000 });
-            // 이 페이지를 연 뒤 다른 곳에서 따라가는 스크린이 하나 더 생겼다: 확인을 여는 순간 다시 읽어 2대로 보여야 한다.
-            const extra = await call('screen.create', { name: `후발 ${tag}`, content: { kind: 'follow' } });
-            assert.equal(extra.status, 201);
-            try {
-              await button.click();
-              const confirm = second.page.getByRole('dialog', { name: '대형 화면 확인' });
-              await confirm.getByText('따라가는 독립 스크린 2대도 함께 바뀝니다').waitFor({ timeout: 25000 });
-              // 안내는 확인 문장 안에 있어 스크린리더가 함께 읽는다(확인 영역의 설명이 그 문장).
-              assert.match(await confirm.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]').locator('p').first().innerText(), /따라가는 독립 스크린 2대도 함께 바뀝니다/);
-
-              assert.ok(await pageOverflow(second.page) <= 1, 'no horizontal overflow');
-              await shot(second.page, `29-programs-follow-note-${tag}`);
-            } finally {
-              const found = (await listScreens()).json.screens.find((item) => item.id === extra.json.screen.id);
-              if (found) await call('screen.delete', { ids: [found.id], expected: { [found.id]: found.revision } });
-            }
-          } finally { await second.context.close(); }
+            await second.page.goto(`${base}/live-board`);
+            await second.page.locator('[data-board-card][data-reach="screen"][data-state="ready"] > button[aria-haspopup="dialog"]').first().click();
+            const popup = second.page.getByRole('dialog', { name: /어느 화면에 띄울까요\?$/ });
+            const main = popup.locator('[data-launch-target="hdmi"] input, [data-launch-target="main"] input').first();
+            await main.waitFor({ timeout: 25000 });
+            if (!(await main.isChecked())) await main.check();
+            await popup.locator('[data-launch-follow]').getByText('대형 화면을 따라가는 독립 스크린 2대도 함께 바뀝니다.').waitFor({ timeout: 25000 });
+            assert.ok(await pageOverflow(second.page) <= 1, 'no horizontal overflow');
+            await shot(second.page, `29-launch-follow-note-${tag}`);
+            for (const box of await popup.locator('[data-launch-target="hdmi"] input, [data-launch-target="main"] input').all()) if (await box.isChecked()) await box.uncheck();
+            assert.equal(await popup.locator('[data-launch-follow]').count(), 0, 'no note while the main screen is not picked');
+          } finally {
+            const found = (await listScreens()).json.screens.find((item) => item.id === extra.json.screen.id);
+            if (found) await call('screen.delete', { ids: [found.id], expected: { [found.id]: found.revision } });
+            await second.context.close();
+          }
         });
 
         await step(`[${tag}] 공개 정보: 이름·소속을 보이려면 알렸다는 확인이 필요하고 저장은 확인을 거친다`, async () => {
@@ -906,7 +902,7 @@ async function main() {
         await rowOf(drawer, long(20)).waitFor();
         await assertLayout(page, drawer, '[390] 20 long names');
         await shot(page, '27-many-long-names-390');
-        await drawer.getByRole('button', { name: '전체 20대에 적용' }).click();
+        await drawer.getByLabel('스크린 전체 선택').check(); await drawer.getByRole('button', { name: '전체 20대에 적용' }).click();
         await pick(drawer.locator('[data-screens-bulk]'), '환영·대기');
         await drawer.getByRole('button', { name: '전체에 적용 확인' }).click();
         const text = await confirmOf(drawer).innerText();
@@ -932,6 +928,7 @@ async function main() {
         await rowOf(drawer, '읽기 확인용').waitFor();
         assert.equal(await drawer.getByRole('button', { name: '스크린 추가' }).count(), 0);
         assert.equal(await drawer.getByRole('button', { name: /관리$/ }).count(), 0);
+        await openPolicy(policyOf(drawer));
         assert.equal(await drawer.getByRole('checkbox').count() , await drawer.getByRole('checkbox', { name: /소속도|공개 사실/ }).count(), 'no screen checkboxes (only the disabled 공개 정보 ones)');
         assert.equal(await drawer.getByRole('button', { name: /에 적용|같은 화면/ }).count(), 0);
         assert.equal(await drawer.getByRole('button', { name: '공개 정보 저장' }).isDisabled(), true);

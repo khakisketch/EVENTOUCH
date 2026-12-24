@@ -21,6 +21,7 @@ import StatusPill from "../../../console-ui/StatusPill";
 import ProgramTypeIcon from "../programs/ProgramIcons";
 import { currentDisplayLabel } from "../live/live-schedule";
 import { useScreensView } from "../programs/use-screens";
+import { followingCount } from "../programs/screens-model";
 import { connectionLabel } from "../screens-status/ScreensStatusWorkspace";
 import {
   CARD_ICON, CARD_KIND_LABEL, CARD_STATE_LABEL, CREATE_CHOICES, boardCards, cardName, friendlyError, onAirCard, phonesCard, removeSpec,
@@ -188,6 +189,7 @@ export default function LiveBoardWorkspace({ eventId, drawRunSlot: drawRunSlotPr
       </div>
       {open ? (
         <LaunchDialog key={openSeq} eventId={eventId} eventSlug={model.eventSlug} card={open} source={source} screens={screens} screenOn={screenOn} canRun={canRun}
+          following={screensRead.read === "ready" && screensRead.view ? followingCount(screensRead.view.screens) : 0}
           send={send} onChanged={refresh} onFollow={setOpenKey} onClose={() => setOpenKey(null)} drawRunSlot={drawRunSlot}
           replacing={{ main: airCard && airCard.key !== open.key ? airCard.title : undefined, phones: phoneCard && phoneCard.key !== open.key ? phoneCard.title : undefined }}
           onSettings={canManage && editorOf(open) ? () => { setOpenKey(null); setEditing(editorOf(open)); } : undefined}
