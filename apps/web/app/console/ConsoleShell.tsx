@@ -1282,6 +1282,8 @@ function ConsoleShellFrame({ children }: { children: React.ReactNode }) {
           aria-expanded={!railCollapsed} aria-controls="console-rail-nav" icon={<SidePanelIcon />} onClick={() => toggleRail()} />
         <EventSwitcher eventId={eventId} pageId={currentPageId ?? "overview"} variant="bar" pending={switcherPending} resetKey={pathname}>
           <span className={barStyles.name} title={shellData?.currentEventName ?? undefined}>{shellData?.currentEventName}</span>
+          {/* 2026-12-25 owner: the other-events approvals dot of the old rail card, back beside the event name. */}
+          {otherEventsPending > 0 ? <span className={barStyles.pending} role="img" aria-label={`다른 행사 승인 대기 ${otherEventsPending}건`} title={`다른 행사 승인 대기 ${otherEventsPending}건`} data-bar-pending="">{otherEventsPending}</span> : null}
         </EventSwitcher>
         <span className={barStyles.chip} data-tone={stage.tone}>
           {stage.tone === "live" ? <BroadcastIcon className={barStyles.chipIcon} /> : <span className={barStyles.dot} aria-hidden="true" />}{stage.label}

@@ -28,6 +28,19 @@
   text-align: left;
 }
 
+/* Approvals waiting in other events: a 9px brand dot beside the name; the count is its accessible name and tooltip. */
+.pending {
+  flex: none;
+  align-self: flex-start;
+  width: 9px;
+  height: 9px;
+  margin: var(--s2) 0 0 var(--s1);
+  border-radius: 50%;
+  background: var(--brand);
+  font-size: 0;
+  line-height: 0;
+}
+
 .chip {
   display: inline-flex;
   align-items: center;

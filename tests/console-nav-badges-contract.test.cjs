@@ -153,3 +153,11 @@ test('W13: the other-events approval count is a small brand dot at the card corn
   const trigger = read('apps/web/app/console/console-ui/event-switcher.module.css');
   assert.match(trigger, /\.root\[data-variant="rail"\] \.trigger,\s*\.root\[data-variant="drawer"\] \.trigger \{\s*position: relative;/, 'the dot is anchored to the card button');
 });
+
+test('2026-12-25 owner: the top bar shows the other-events approvals dot beside the event name', () => {
+  const fs = require('node:fs'), path = require('node:path');
+  const shellSource = fs.readFileSync(path.join(__dirname, '..', 'apps/web/app/console/ConsoleShell.tsx'), 'utf8');
+  const bar = fs.readFileSync(path.join(__dirname, '..', 'apps/web/app/console/console-ui/console-eventbar.module.css'), 'utf8');
+  assert.match(shellSource, /\{otherEventsPending > 0 \? <span className=\{barStyles\.pending\} role="img" aria-label=\{`다른 행사 승인 대기 \$\{otherEventsPending\}건`\}/u);
+  assert.match(bar, /\.pending \{[^}]*width: 9px;[^}]*background: var\(--brand\);[^}]*font-size: 0;/su);
+});

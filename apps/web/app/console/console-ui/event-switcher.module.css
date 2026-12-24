@@ -382,3 +382,8 @@
   margin-right: var(--s1);
   border-width: 0 2.5px 2.5px 0;
 }
+
+.root[data-variant="bar"] .triggerBody {
+  display: flex;
+  align-items: flex-start;
+}
