@@ -12,7 +12,7 @@ import styles from "./screens-panel.module.css";
 export default function ContentPicker({ idBase, options, desks, programs, disabled, actionLabel, onSubmit, compact = false }: {
   idBase: string; options: LiveDisplayOptions; desks: ScreenDesk[]; programs: ScreenDrawProgram[]; disabled: boolean; actionLabel: string;
   onSubmit: (content: ScreenContent, label: string) => void;
-  /** 좁은 서랍용: 도움말을 한 줄로 줄인다. */
+  /** 좁은 자리용: 도움말을 한 줄로 줄인다. */
   compact?: boolean;
 }) {
   const choices = contentChoices(options, desks, programs);

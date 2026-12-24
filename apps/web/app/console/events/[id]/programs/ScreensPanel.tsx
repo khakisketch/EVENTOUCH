@@ -472,6 +472,9 @@ export default function ScreensPanel({ eventId, canManage, canPolicy, eventEnded
           </>
         ) : null}
         {renderNotes(SCOPE_LIST)}
+        {/* 적용이 끝나면 선택이 풀려 아래 일괄 칸이 사라진다: 결과는 늘 보이는 목록 바로 아래에 둔다. */}
+        {renderNotes(SCOPE_SELECTION)}
+        {renderNotes(SCOPE_ALL)}
 
         {canWriteHere && screens.length >= 2 && (liveSelected.length > 0 || bulk) ? (
           <div className={styles.bulk} data-screens-bulk>
@@ -491,8 +494,6 @@ export default function ScreensPanel({ eventId, canManage, canPolicy, eventEnded
             ) : null}
             {renderAsk(SCOPE_SELECTION, ["content"])}
             {renderAsk(SCOPE_ALL, ["content"])}
-            {renderNotes(SCOPE_SELECTION)}
-            {renderNotes(SCOPE_ALL)}
           </div>
         ) : null}
       </section>

@@ -95,7 +95,7 @@ export default function ScreensStatusWorkspace({ eventId }: { eventId: string })
   const [canChange, setCanChange] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
   const [notes, setNotes] = useState<Record<string, { tone: "ok" | "bad"; text: string }>>({});
-  // 권한은 대형 화면 서랍과 같다(screen.content.set). 읽지 못하면 읽기 전용으로 둔다.
+  // 권한은 대형 화면 팝업과 같다(screen.content.set). 읽지 못하면 읽기 전용으로 둔다.
   useEffect(() => {
     let live = true;
     void readLoaded(eventId).then((loaded) => {

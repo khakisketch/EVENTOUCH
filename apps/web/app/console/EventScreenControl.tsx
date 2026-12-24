@@ -103,7 +103,7 @@ export default function EventScreenControl({eventId, canDisplay, canScreenPolicy
   }
   const locked = held || busy || readError;
   // 2026-12-21 owner: 라이브 이벤트 화면을 codex 시안대로 - 「현재 송출」 bar, one shared strip on top of every page of the 라이브 이벤트 section.
-  // It reads the same stored output as the program boards (screenLine); 송출 설정 opens the existing 대형 화면 drawer. 2026-12-22 owner: no 화면으로 열기 here,
+  // It reads the same stored output as the program boards (screenLine); 송출 설정 opens the 대형 화면 popup (2026-12-24 owner: a centre popup, not the right-hand drawer). 2026-12-22 owner: no 화면으로 열기 here,
   // 라이브 이벤트 현황 picks the screens (its 「화면 연결」 box keeps the HDMI window and the addresses).
   const line = screen ? screenLine(screen) : null;
   const nowText = !line ? "확인 중…" : line.kind === "hidden" ? `화면 가림 중 · ${line.name.replace("설정된 화면 · ", "")}` : line.kind === "off" ? "대형 화면 꺼짐" : line.name;
@@ -121,9 +121,8 @@ export default function EventScreenControl({eventId, canDisplay, canScreenPolicy
     </section> : null}
     {/* W38: the page says something only while the audience screen is masked; the entry itself is in the left menu. */}
     {screen?.hidden ? <ConsoleNotice tone="warning" role="status" roleOn="body" action={{ label: "대형 화면 열어 확인", onClick: () => setOpen(true) }}>대형 화면을 가린 상태입니다.</ConsoleNotice> : null}
-    {open ? <ConsoleDialog title="대형 화면" presentation="drawer" onClose={() => { setOpen(false); setTab("event"); }} busy={busy || panelBusy}
+    {open ? <ConsoleDialog title="대형 화면" stickyChrome onClose={() => { setOpen(false); setTab("event"); }} busy={busy || panelBusy}
       footer={<>
-        <ProductButton type="button" variant="ghost" disabled={busy || panelBusy} onClick={() => { setOpen(false); setTab("event"); }}>닫기</ProductButton>
         <ProductLink variant="ghost" href={`/console/events/${encodeURIComponent(eventId)}/screens-status`} onClick={() => { setOpen(false); setTab("event"); }}>모든 화면 현황</ProductLink>
         {tab === "event" && screen?.screenOn && canDisplay ? <ProductButton type="button" variant="ghost" disabled={locked} onClick={() => void send({hidden:!screen.hidden})}>{screen.hidden ? "화면 복원" : "화면 가리기"}</ProductButton> : null}
       </>}>

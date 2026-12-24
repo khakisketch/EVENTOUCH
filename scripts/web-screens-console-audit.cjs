@@ -559,7 +559,7 @@ async function main() {
           const extra = await call('screen.create', { name: `${tag}-끼어든 스크린` });
           assert.equal(extra.status, 201);
           await confirmOf(drawer).getByRole('button', { name: '바꾸기' }).click();
-          const stopped = drawer.locator('[data-screens-bulk]').getByText('아무것도 적용하지 않았습니다');
+          const stopped = drawer.getByText('아무것도 적용하지 않았습니다');
           await stopped.waitFor();
           const stoppedBox = await stopped.boundingBox();
           assert.ok(stoppedBox && stoppedBox.y >= 0 && stoppedBox.y + stoppedBox.height <= height, `the 409 message is next to the bulk controls and in view: ${JSON.stringify(stoppedBox)}`);
