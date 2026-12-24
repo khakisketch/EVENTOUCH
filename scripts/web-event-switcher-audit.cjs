@@ -12,12 +12,12 @@ const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
 const { menuGroups, consoleNav } = require('./ui-journey-helpers.cjs');
 
 // v1.2: 7 groups and 24 rows do not fit one laptop screen, so the rail scrolls inside itself. What must hold is not a scroll budget but
-// that nothing is lost: the foot (참가자 페이지·대형 화면·계정) stays on screen, the row of the current screen is in view after the
+// that nothing is lost: the foot (계정) stays on screen, the row of the current screen is in view after the
 // navigation, and no row's name is clipped. Rows are 40px with a mouse (44px for coarse pointers).
 async function railUsable(page) {
   return page.evaluate(() => {
     const scroller = document.querySelector('.console-rail-scroll');
-    const foot = document.querySelector('.desktop-side-nav .console-rail-foot');
+    const foot = document.querySelector('.console-sidebar .sidebar-bottom');
     const box = scroller.getBoundingClientRect();
     const active = scroller.querySelector('a[aria-current="page"]');
     if (active) active.scrollIntoView({ block: 'nearest' });
@@ -89,18 +89,18 @@ async function main() {
       check(`${label}: open panel does not overflow`, await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
       await page.screenshot({ path: path.join(out, `switch-open-${label}.png`) });
       if (label === 'mobile') {
-        // W13 (2026-12-02): with the list open the drawer folds the search, the page tiles and the new-tab links away.
+        // W13 (2026-12-02): with the list open the drawer folds the search, and the page tiles away.
         const folded = () => page.evaluate(() => {
           const gone = (selector) => { const el = document.querySelector(selector); return !el || el.getClientRects().length === 0; };
           const nav = document.querySelector('#console-global-menu').getBoundingClientRect();
-          return { search: gone('.console-menu-event search'), tiles: gone('.console-menu-hubs'), foot: gone('.console-rail-foot'), bottom: nav.bottom <= innerHeight, card: document.querySelector('.console-menu-event button[aria-controls]').getBoundingClientRect().height >= 76 };
+          return { search: gone('.console-menu-event search'), tiles: gone('.console-menu-hubs'), bottom: nav.bottom <= innerHeight, card: document.querySelector('.console-menu-event button[aria-controls]').getBoundingClientRect().height >= 76 };
         });
         const open = await folded();
-        check('mobile: the open list folds away the menu search, the page tiles and the new-tab links', open.search && open.tiles && open.foot);
+        check('mobile: the open list folds away the menu search and the page tiles', open.search && open.tiles);
         check('mobile: the open drawer ends inside the screen and the current-event card is at least 76px tall', open.bottom && open.card);
         await page.keyboard.press('Escape');
         const closed = await folded();
-        check('mobile: Escape brings the tiles back and focus returns to the card', !closed.search && !closed.tiles && !closed.foot &&
+        check('mobile: Escape brings the tiles back and focus returns to the card', !closed.search && !closed.tiles &&
           await trigger(page).evaluate((e) => e === document.activeElement) && await panel.count() === 0);
         await trigger(page).click();
         await trigger(page).click();
@@ -212,8 +212,6 @@ async function main() {
         return { id, slug: `shell-${suffix}-${fixture.suffix}` };
       };
       const full = await mk('full', 'READY', ['venue', 'screen', 'reward', 'poll', 'draw']);
-      const noScreen = await mk('noscreen', 'READY', ['venue', 'reward']);
-      const draft = await mk('draft', 'DRAFT', ['venue', 'screen', 'reward']);
       const open = async (viewport, pathName) => {
         const context = await browser.newContext({ viewport, reducedMotion: 'reduce' });
         await context.addCookies([{ ...cookieForContext(fixture, 'manager'), url: fixture.baseUrl }]);
@@ -221,25 +219,12 @@ async function main() {
         await page.goto(`${fixture.baseUrl}${pathName}`, { waitUntil: 'networkidle' });
         return { page, context };
       };
-      const rail = (page) => page.locator('.desktop-side-nav .console-rail-foot');
       {
         const { page, context } = await open({ width: 1440, height: 800 }, `/console/events/${full.id}/participants`);
-        await page.locator('.desktop-side-nav .console-rail-foot').waitFor({ timeout: 15000 });
-        const attendee = rail(page).getByRole('link', { name: '참가자 페이지 열기 (새 탭)', exact: true });
-        // W38 (2026-12-04): one 대형 화면 entry in the foot is a button that opens the control drawer; the named audience window
-        // is opened from the drawer, never from a link in the rail.
-        const screen = rail(page).getByRole('button', { name: '대형 화면', exact: true });
-        check('rail foot: 참가자 페이지 열기 opens a new tab at the public page', await attendee.count() === 1 && await attendee.getAttribute('target') === '_blank' && (await attendee.getAttribute('href')) === `/event/${full.slug}`);
-        check('rail foot: 대형 화면 is one button that opens a dialog, not a link, and the rail has no 대형 화면 열기 link', await screen.count() === 1 && await screen.getAttribute('aria-haspopup') === 'dialog' &&
-          await screen.getAttribute('href') === null && await rail(page).getByRole('link', { name: /대형 화면/ }).count() === 0);
-        await screen.click();
-        const drawer = page.getByRole('dialog', { name: '대형 화면' });
-        await drawer.waitFor({ timeout: 15000 });
-        const viewer = drawer.getByRole('link', { name: /대형 화면 창 열기/ });
-        await viewer.waitFor({ timeout: 15000 });
-        check('rail foot: the 대형 화면 drawer reuses the named audience window for the screen address', await viewer.getAttribute('target') === `eventouch-screen-${encodeURIComponent(full.slug)}` && (await viewer.getAttribute('href')) === `/screen/${full.slug}`);
-        await drawer.getByRole('button', { name: '닫기', exact: true }).click();
-        check('rail foot: closing the 대형 화면 drawer sends nothing and leaves the page where it was', await drawer.count() === 0 && page.url().endsWith(`/console/events/${full.id}/participants`));
+        await page.locator('.desktop-side-nav [aria-label="행사 메뉴"]').waitFor({ timeout: 15000 });
+        // 2026-12-24 owner: the 대형 화면 and 참가자 페이지 buttons are gone from the top bar and the menu foot.
+        check('no 대형 화면 / 참가자 페이지 button in the top bar or the rail', await page.locator('[data-event-bar], .console-sidebar').getByRole('button', { name: /^대형 화면|참가자 페이지/ }).count() === 0 &&
+          await page.locator('[data-event-bar], .console-sidebar').getByRole('link', { name: /^대형 화면|참가자 페이지/ }).count() === 0);
         check('rail: no 고객사 / 팀·권한 link on an event screen', await page.locator('.desktop-side-nav').getByRole('link', { name: /^(고객사|팀·권한)$/ }).count() === 0);
         const lastGroup = menuGroups().at(-1);
         check(`rail: ${lastGroup.items.at(-1).label} is the last menu row`, (await page.locator('.desktop-side-nav [aria-label="행사 메뉴"] [data-menu-group] a').last().textContent()).trim() === lastGroup.items.at(-1).label);
@@ -249,24 +234,6 @@ async function main() {
           check(`rail: at ${width}x${height} the foot is on screen, the current row is in view, no row name is clipped (${JSON.stringify(usable)})`, usable.footVisible && usable.activeVisible && usable.clipped.length === 0);
           check(`rail: rows are 40px with a mouse (${usable.rowHeight}px)`, usable.rowHeight >= 40 && usable.rowHeight <= 41);
         }
-        await context.close();
-      }
-      {
-        const { page, context } = await open({ width: 1440, height: 800 }, `/console/events/${noScreen.id}/participants`);
-        await page.locator('.desktop-side-nav .console-rail-foot').waitFor({ timeout: 15000 });
-        check('rail foot: 대형 화면 기능이 꺼진 행사에는 대형 화면 항목이 없다', await rail(page).getByRole('button', { name: '대형 화면', exact: true }).count() === 0 && await rail(page).getByRole('link', { name: /대형 화면/ }).count() === 0 && await rail(page).getByRole('link', { name: /참가자 페이지 열기/ }).count() === 1);
-        await context.close();
-      }
-      {
-        const { page, context } = await open({ width: 1440, height: 800 }, `/console/events/${draft.id}/participants`);
-        await page.locator('.desktop-side-nav .console-rail-foot').waitFor({ timeout: 15000 });
-        const rows = rail(page).locator('[aria-disabled="true"]');
-        // The attendee page does not exist before READY: that row is disabled with its reason (no link). The 대형 화면 entry (W38) only
-        // opens the control drawer, so it stays available while the event is a draft.
-        check('rail foot: a DRAFT event disables 참가자 페이지 열기 with the reason and no link, and the foot holds no link', await rows.count() === 1 && await rail(page).getByRole('link').count() === 0 &&
-          (await rows.first().textContent()).includes('행사 준비를 마친 뒤 열 수 있습니다.') && await rows.first().getAttribute('href') === null && (await rows.first().textContent()).includes('참가자 페이지 열기'));
-        const draftScreen = rail(page).getByRole('button', { name: '대형 화면', exact: true });
-        check('rail foot: a DRAFT event keeps the 대형 화면 entry enabled (it only opens the drawer)', await draftScreen.count() === 1 && await draftScreen.getAttribute('aria-disabled') === null);
         await context.close();
       }
       // The visible header and the one tab rule, desktop and phone.
@@ -411,7 +378,7 @@ async function main() {
         const nav = document.querySelector('#console-global-menu');
         const groups = [...nav.querySelectorAll('nav[aria-label="행사 바꾸기"] div')].find((node) => node.className.includes('groups'));
         return {
-          menuHidden: nav.hidden, tilesGone: gone('.console-menu-hubs'), searchGone: gone('.console-menu-event search'), footGone: gone('.console-rail-foot'),
+          menuHidden: nav.hidden, tilesGone: gone('.console-menu-hubs'), searchGone: gone('.console-menu-event search'),
           panel: nav.querySelector('nav[aria-label="행사 바꾸기"]') !== null, bottom: nav.getBoundingClientRect().bottom, vh: innerHeight,
           groups: groups ? [groups.scrollHeight, groups.clientHeight] : null, events: nav.querySelectorAll('nav[aria-label="행사 바꾸기"] li').length,
           cardTop: Math.round(document.querySelector('.console-menu-event button[aria-controls]')?.getBoundingClientRect().top ?? -1),
@@ -424,7 +391,7 @@ async function main() {
         await menuButton(page).click();
         await cardOf(page).waitFor();
         const state = await listState(page);
-        check(`${label}: reopening the drawer shows the page tiles with the list closed`, !state.menuHidden && !state.tilesGone && !state.searchGone && !state.footGone && !state.panel);
+        check(`${label}: reopening the drawer shows the page tiles with the list closed`, !state.menuHidden && !state.tilesGone && !state.searchGone && !state.panel);
       };
       for (const [width, height] of [[390, 844], [320, 640]]) {
         const tag = `${width}x${height}`;

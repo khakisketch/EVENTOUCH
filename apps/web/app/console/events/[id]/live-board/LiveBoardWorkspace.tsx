@@ -4,7 +4,7 @@
 // 맨 위에 지금 행사 대형 화면과 참가자 휴대폰에 무엇이 떠 있는지 한 줄씩, 그 아래 준비된 이벤트 카드(종류·이름·상태).
 // 카드를 누르면 「어느 화면에 띄울까요?」 팝업(여러 화면을 함께 고른다) → 「실행」 → 같은 팝업이 조작 패널이 된다(LaunchDialog).
 // 「만들기」와 카드 아래 「설정」은 다른 화면으로 가지 않고 이 화면 위 팝업(EventEditor)으로 연다. 「삭제」는 삭제 확인 팝업으로 묻는다.
-// 화면 주소·연결 상태·실시간 미리보기는 「실시간 화면 보기」 한 곳에서 본다(owner 2026-12-24: 여기 있던 「화면 연결」 상자는 없앴다).
+// 화면 연결(발표 화면 열기·주소 복사·연결한 스크린 상태)은 아래 접힌 상자에 둔다.
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import ProductButton from "../../../../ui/ProductButton";
@@ -28,6 +28,7 @@ import {
 } from "./live-board-model";
 import EventEditor, { editorOf, type EditorKind, type EditorTarget } from "./EventEditor";
 import LaunchDialog, { type DrawRunSlot, type ScreenChoice } from "./LaunchDialog";
+import { HdmiPanel, UrlPanel } from "./ScreenConnection";
 import { useBoardData } from "./use-board-data";
 import { useRunCommand } from "./use-run-command";
 import DrawRunControls from "../draws/DrawRunControls";
@@ -174,6 +175,16 @@ export default function LiveBoardWorkspace({ eventId, drawRunSlot: drawRunSlotPr
           {model.features.includes("reward") ? <ProductLink variant="ghost" href={`${base}/rewards`}>경품 지급</ProductLink> : null}
           {screenOn ? <ProductLink variant="ghost" href={`${base}/screens-status`}>실시간 화면 보기</ProductLink> : null}
         </nav>
+
+        {screenOn && model.eventSlug ? (
+          <details className={styles.connect} data-live-board-connect="" open>
+            <summary>화면 연결 · 발표 화면 열기와 대형 화면 주소</summary>
+            <div className={styles.connectBody}>
+              <HdmiPanel slug={model.eventSlug} />
+              <UrlPanel eventId={eventId} slug={model.eventSlug} screens={screensRead.read === "ready" && screensRead.view ? screensRead.view.screens : null} options={model.displayOptions} nowMs={nowMs} />
+            </div>
+          </details>
+        ) : null}
       </div>
       {open ? (
         <LaunchDialog key={openSeq} eventId={eventId} eventSlug={model.eventSlug} card={open} source={source} screens={screens} screenOn={screenOn} canRun={canRun}

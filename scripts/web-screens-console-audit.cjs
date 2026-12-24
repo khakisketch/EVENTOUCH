@@ -76,17 +76,16 @@ async function main() {
     const shot = (page, name) => page.screenshot({ path: path.join(out, `${name}.png`) });
     const pageOverflow = (page) => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     const drawerOf = (page) => page.getByRole('dialog', { name: '대형 화면', exact: true });
-    // viaRail: 레일 아래 실제 「대형 화면」 단추를 눌러 연다(넓은 화면). 화면이 붙은 뒤에야 듣는 곳이 생기므로 열릴 때까지 되풀이하고,
-    // 레일이 접히는 좁은 화면에서는 같은 이벤트를 보내는 것이 그 단추가 하는 일이다.
-    const openDrawer = async (page, { viaRail = false, load = true } = {}) => {
+    // viaBar: 「전체 이벤트 목록」 위의 「송출 설정」을 눌러 연다(2026-12-24: 메뉴 하단 「대형 화면」 단추는 없앴다). 그 밖의 화면에서는 같은 이벤트를 보낸다.
+    const openDrawer = async (page, { viaBar = false, load = true } = {}) => {
       if (load) {
-        await page.goto(`${base}`);
+        await page.goto(viaBar ? `${base}/programs` : `${base}`);
         await page.locator('main, [data-console-page]').first().waitFor();
       }
       const dialog = drawerOf(page);
-      const rail = page.locator('button.console-rail-open', { hasText: '대형 화면' });
+      const bar = page.getByRole('button', { name: '송출 설정', exact: true });
       for (let attempt = 0; attempt < 40 && !(await dialog.count()); attempt += 1) {
-        if (viaRail && await rail.first().isVisible().catch(() => false)) await rail.first().click().catch(() => {});
+        if (viaBar && await bar.first().isEnabled({ timeout: 1000 }).catch(() => false)) await bar.first().click().catch(() => {});
         else await page.evaluate((eventId) => window.dispatchEvent(new CustomEvent('eventouch:open-screen-control', { detail: { eventId } })), f.eventId);
         await page.waitForTimeout(500);
       }
@@ -195,7 +194,7 @@ async function main() {
         let viewerA = null, viewerB = null;
 
         await step(`[${tag}] 대형 화면 창에 두 칸이 있고 첫 칸은 따라가는 스크린 수 한 줄을 더한다`, async () => {
-          await openDrawer(page, { viaRail: tag === '1440' });
+          await openDrawer(page, { viaBar: tag === '1440' });
           const drawer = drawerOf(page);
           assert.equal(await drawer.getByRole('radio').count(), 2);
           assert.ok(await drawer.getByRole('radio', { name: '행사 화면' }).isChecked());
@@ -474,7 +473,7 @@ async function main() {
             await drawer.getByRole('button', { name: '닫기', exact: true }).last().click();
             await drawer.waitFor({ state: 'hidden' });
             await page.route('**/api/events/*/bootstrap', (route) => route.abort());
-            await openDrawer(page, { viaRail: true, load: false });
+            await openDrawer(page, { viaBar: true, load: false });
             const reopened = drawerOf(page);
             await toScreensTab(page);
             const notice = reopened.getByText('데스크와 프로그램 목록을 불러오지 못했습니다');
@@ -613,7 +612,7 @@ async function main() {
             const recovery = page.getByRole('region', { name: '처리 결과 확인' });
             await recovery.getByRole('button', { name: '서버 처리 확인' }).click();
             await recovery.getByText(/주소는 다시 볼 수 없습니다\. 대형 화면 → 독립 스크린에서 해당 스크린 주소를 재발급하세요/).waitFor();
-            await openDrawer(page, { viaRail: true });
+            await openDrawer(page, { viaBar: true });
             const again = await toScreensTab(page);
             await rowOf(again, lost).waitFor();
             assert.equal(await again.getByRole('button', { name: '스크린 추가' }).isDisabled(), false, 'the lock is released after the check');
@@ -872,7 +871,7 @@ async function main() {
     await step('settings만 있는 매니저: 스크린은 관리하지 못하지만 공개 정보는 서버가 허용하는 대로 바꾼다', async () => {
       const { context, page } = await open(cookieOf(settingsOnly));
       try {
-        await openDrawer(page, { viaRail: true });
+        await openDrawer(page, { viaBar: true });
         const drawer = await toScreensTab(page);
         assert.equal(await drawer.getByRole('button', { name: '스크린 추가' }).count(), 0, 'no screen management without programs');
         assert.equal(await drawer.getByRole('button', { name: /관리$/ }).count(), 0);
@@ -975,7 +974,7 @@ async function main() {
       for (const [width, height, tag] of [[1440, 900, '1440'], [390, 844, '390']]) {
         const { context, page } = await open({ ...cookieForContext(f, 'manager'), url: f.baseUrl }, { width, height });
         try {
-          await openDrawer(page, { viaRail: false });
+          await openDrawer(page, { viaBar: false });
           const drawer = await toScreensTab(page);
           await drawer.locator('[data-screen-ended]').waitFor({ timeout: 25000 });
           assert.equal(await drawer.getByRole('button', { name: '스크린 추가' }).isDisabled(), true, 'add is locked on an ended event');

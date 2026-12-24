@@ -81,7 +81,6 @@ test('collapsed styles are desktop-only, keep labels for assistive technology an
   assert.match(desktop, /\.console-brand \.console-wordmark \{\s*font-size: 0;/u, 'the logo collapses to its first letter without leaving the link name');
   assert.match(desktop, /\.console-wordmark::first-letter \{\s*font-size: 25px;/u);
   assert.match(desktop, /\.console-brand-row > \.console-brand \{\s*flex: 0 0 34px;/u, 'the logo link stops before the handle hit area (42px)');
-  assert.match(desktop, /\.console-shell\[data-rail="collapsed"\] \.console-rail-open-mark \{\s*display: none;/u, 'the two new-tab links keep their icon alone');
   assert.doesNotMatch(desktop, /> span:not\(/u, 'ProductLink wraps children in a display: contents span');
   assert.doesNotMatch(desktop, /\.console-nav-item[^{]*\{[^}]*display: none/u, 'collapsed links stay visible');
   assert.doesNotMatch(desktop, /\.side-nav[^{]*\{[^}]*display: none/u);

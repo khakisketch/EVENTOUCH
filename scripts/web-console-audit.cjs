@@ -2670,18 +2670,7 @@ async function main() {
               throw new Error('manager global menu lost its list escape or event map');
             }
             const eventBase = `/console/events/${encodeURIComponent(eventId)}`;
-            // V3.3 V13: the menu's foot holds the current event's public pages (참가자 페이지 · 대형 화면), opened in a new tab.
-            // They are not console destinations: they must be new-tab links to this event's slug only and nothing else.
-            const publicLinks = menu.locator('.console-rail-foot').getByRole('link');
-            for (const link of await publicLinks.all()) {
-              const href = await link.getAttribute('href');
-              const target = await link.getAttribute('target');
-              const ownPage = href === `/event/${encodeURIComponent(fixture.slug)}` && target === '_blank';
-              const ownScreen = href === `/screen/${encodeURIComponent(fixture.slug)}` && target === `eventouch-screen-${encodeURIComponent(fixture.slug)}`;
-              if (!ownPage && !ownScreen) throw new Error(`manager menu public link is not this event's new-tab page: ${href} (${target})`);
-            }
             for (const link of await links.all()) {
-              if (await link.evaluate((node) => Boolean(node.closest('.console-rail-foot')))) continue;
               const href = await link.getAttribute('href');
               if (href !== '/console' && !(href && href.startsWith(eventBase))) {
                 throw new Error(`manager global destination escapes the permitted scope: ${href}`);

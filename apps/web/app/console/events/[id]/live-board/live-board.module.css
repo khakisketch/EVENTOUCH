@@ -1,4 +1,4 @@
-/* 라이브 이벤트 현황: 맨 위 지금 화면 한 줄(+ 참가자 휴대폰 한 줄), 준비된 이벤트 카드 격자(실행·설정·삭제), 관리 링크. 390px에서는 카드 한 열. */
+/* 라이브 이벤트 현황: 맨 위 지금 화면 한 줄(+ 참가자 휴대폰 한 줄), 준비된 이벤트 카드 격자(실행·설정·삭제), 관리 링크, 접힌 「화면 연결」. 390px에서는 카드 한 열. */
 .board { display: grid; gap: var(--s4); min-width: 0; word-break: keep-all; overflow-wrap: anywhere; }
 .muted { margin: 0; color: var(--muted); font-size: var(--text-sm); }
 .fail { margin: 0; color: var(--danger); font-size: var(--text-sm); }
@@ -63,6 +63,21 @@
 .createGroupTitle { margin: 0; color: var(--muted); font-size: 0.8125rem; font-weight: 700; }
 .createItem:hover { border-color: var(--ink); }
 .createItem:focus-visible { outline: 3px solid var(--focus, var(--ink)); outline-offset: 2px; }
+
+/* 화면 연결(접힘) */
+.connect { min-width: 0; border: 1px solid var(--line); border-radius: var(--radius); background: var(--paper); }
+.connect > summary { display: flex; align-items: center; min-height: 48px; padding: 0 var(--s4); font-size: var(--text-sm); font-weight: var(--fw-strong); cursor: pointer; }
+.connectBody { display: grid; gap: var(--s4); padding: 0 var(--s4) var(--s4); }
+@media (min-width: 1024px) { .connectBody { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); align-items: start; } }
+.panel { display: grid; gap: var(--s2); min-width: 0; }
+.panel > button { justify-self: start; }
+.panelHead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2); min-width: 0; }
+.panelTitle { margin: 0; font-size: var(--text-sm); font-weight: var(--fw-strong); }
+.screenList { display: grid; gap: var(--s2); margin: 0; padding: 0; list-style: none; }
+.screenRow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); min-width: 0; padding: var(--s2) 0; border-top: 1px solid var(--line); }
+.screenName { flex: 0 1 auto; font-size: var(--text-sm); font-weight: var(--fw-strong); }
+.screenAddress { flex: 1 1 14ch; min-width: 0; color: var(--ink); font-size: var(--text-sm); word-break: break-all; }
+.screenShows { flex: 1 1 100%; color: var(--muted); font-size: var(--text-xs); }
 
 /* 실행 창: 화면 고르기 */
 .pickList { display: grid; gap: var(--s3); margin: 0; padding: 0; border: 0; min-width: 0; }

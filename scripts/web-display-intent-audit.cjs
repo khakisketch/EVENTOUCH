@@ -54,9 +54,9 @@ async function main() {
     const consolePage = await operators.newPage();
     consolePage.on('pageerror', e => errors.push(e.message));
     async function openControl() {
-      // W38: the entry is the left menu row; below the rail breakpoint it sits inside the menu.
-      if (consolePage.viewportSize().width < 900) { await consolePage.waitForLoadState('networkidle'); await consolePage.getByRole('button', { name: /메뉴/ }).first().click(); }
-      await consolePage.getByRole('button', { name: '대형 화면', exact: true }).click();
+      // 2026-12-24 owner: no 대형 화면 button in the menu; the 현재 송출 bar's 송출 설정 opens the drawer.
+      await consolePage.waitForLoadState('networkidle');
+      await consolePage.getByRole('button', { name: '송출 설정', exact: true }).click();
       return consolePage.getByRole('dialog', { name: '대형 화면', exact: true });
     }
     async function pressMask(dialog, hidden) {
@@ -81,7 +81,7 @@ async function main() {
     const failedPoll = new Promise(resolve => { sawFailure = resolve; });
     await viewer.route(publicRead, async route => { await route.abort('internetdisconnected'); sawFailure(); });
     await consolePage.setViewportSize({ width: 390, height: 844 });
-    await consolePage.goto(`${f.baseUrl}/console/events/${f.eventId}/participants`);
+    await consolePage.goto(`${f.baseUrl}/console/events/${f.eventId}/programs`);
     const mobileDrawer = await openControl();
     await pressMask(mobileDrawer, false);
     assert.equal(await consolePage.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);

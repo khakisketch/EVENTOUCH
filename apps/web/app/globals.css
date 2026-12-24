@@ -2356,28 +2356,6 @@ svg.console-brand-mark {
     color: var(--brand-text);
   }
 
-  /* Event screens: the two new-tab links close the drawer, one full row each. */
-  .console-global-menu .console-rail-foot {
-    display: grid;
-    flex: none;
-    gap: 0;
-    padding-top: var(--s1);
-    border-top: 1px solid var(--line);
-  }
-
-  .console-global-menu .console-rail-foot .console-nav-item {
-    justify-content: flex-start;
-    gap: var(--s3);
-    padding-inline: var(--s3);
-    color: var(--nav-text);
-    font-size: var(--rail-org-text);
-  }
-
-  .console-global-menu .console-rail-foot .console-nav-label { flex: 1; }
-  .console-global-menu .console-rail-open-mark { width: 16px; height: 16px; flex: none; }
-  .console-global-menu .console-rail-foot button.console-rail-open { width: 100%; border: 0; background: transparent; text-align: left; cursor: pointer; }
-  .console-global-menu .console-rail-foot button.console-rail-open[aria-disabled="true"] { border: 0; background: transparent; text-align: left; cursor: not-allowed; opacity: 0.55; }
-
   .console-global-menu .console-nav-item.active svg {
     color: var(--brand);
   }
@@ -2398,9 +2376,8 @@ svg.console-brand-mark {
   }
 
   /* Phone drawer with the event list open (W13, 2026-12-02): the operator is moving to another event, so the
-     list gets the drawer. Hidden meanwhile: the menu search, the page tiles, the 더 보기 cue and the
-     new-tab links; kept: the 행사 row on top, the card (it closes the list) and the list's own 전체 행사 목록. */
-  .console-global-menu:not([hidden]):has(.console-menu-event > [data-variant="drawer"][data-open="true"]) .console-rail-foot,
+     list gets the drawer. Hidden meanwhile: the menu search, the page tiles and the 더 보기 cue;
+     kept: the 행사 row on top, the card (it closes the list) and the list's own 전체 행사 목록. */
   .console-global-menu:not([hidden]):has(.console-menu-event > [data-variant="drawer"][data-open="true"]) .console-menu-more,
   .console-menu-event:has(> [data-variant="drawer"][data-open="true"]) > .console-menu-body {
     display: none;
@@ -3241,16 +3218,6 @@ svg.console-brand-mark {
   /* Organization screens: 행사 · 고객사 · 팀·권한 are one vertical list of ordinary menu rows. */
   .console-rail-org { flex: none; }
 
-  /* Event screens end with the two new-tab links (참가자 페이지 · 대형 화면 열기): menu-height rows under a hairline, the
-     new-tab mark at the right end. Each row is a plain link; the collapsed rail keeps the icon alone. */
-  .console-rail-foot { display: grid; flex: none; gap: 0; padding-block: var(--rail-space-hair); border-top: 1px solid var(--side-line); }
-  .console-rail-foot:empty { display: none; }
-  .console-sidebar .side-nav .console-rail-foot .console-nav-item { min-height: var(--rail-row); font-size: var(--rail-org-text); }
-  .console-sidebar .console-rail-foot .console-rail-open-mark { width: 16px; height: 16px; flex: none; }
-  /* A row that cannot open yet (the event has no public page): same row, quiet, the reason is its name and tooltip. */
-  .console-sidebar .console-rail-foot button.console-rail-open { width: 100%; border: 0; background: transparent; font: inherit; font-size: var(--rail-org-text); text-align: left; cursor: pointer; }
-  .console-sidebar .console-rail-foot button.console-rail-open[aria-disabled="true"] { width: 100%; border: 0; background: transparent; font: inherit; font-size: var(--rail-org-text); text-align: left; cursor: not-allowed; opacity: 0.55; }
-
   .sidebar-bottom { padding-top: var(--rail-space-snug); }
   .sidebar-bottom .operator-block { min-height: 44px; padding-block: var(--s1); }
 }
@@ -3482,10 +3449,6 @@ svg.console-brand-mark {
     height: 10px;
   }
 
-  .console-shell[data-rail="collapsed"] .console-rail-open-mark {
-    display: none;
-  }
-
   .console-shell[data-rail="collapsed"] .sidebar-bottom .operator-menu-trigger {
     justify-content: center;
     gap: 0;
@@ -3603,14 +3566,6 @@ textarea[data-resize-none] { resize: none; min-height: 96px; max-width: 100%; }
 
 @media (min-width: 769px) {
   .console-shell[data-eventbar="true"] .console-rail-toggle {
-    display: none;
-  }
-
-  .console-shell[data-eventbar="true"] .desktop-side-nav .console-rail-foot > .console-rail-open:first-child {
-    display: none;
-  }
-
-  .console-shell[data-eventbar="true"] .desktop-side-nav .console-rail-foot:not(:has(> .console-rail-open:nth-child(2))) {
     display: none;
   }
 }

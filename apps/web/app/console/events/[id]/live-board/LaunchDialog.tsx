@@ -173,7 +173,7 @@ export default function LaunchDialog({ eventId, eventSlug, card, source, screens
       // 발표 화면 창은 누른 직후에 연다(브라우저가 나중에 여는 창은 막는다).
       if (picked.some((item) => item.kind === "hdmi") && eventSlug) {
         const opened = await openPresentation(eventSlug);
-        if (opened.blocked) setNotice("브라우저가 발표 화면 창을 막았습니다. 주소창 오른쪽의 팝업 허용을 누른 뒤 「실시간 화면 보기」에서 「대형 화면 열기」를 누르세요.");
+        if (opened.blocked) setNotice("브라우저가 발표 화면 창을 막았습니다. 주소창 오른쪽의 팝업 허용을 누른 뒤 「화면 연결」에서 발표 화면을 여세요.");
         else if (!opened.already) setNotice(opened.placed ? "발표 화면을 다른 모니터에 열었습니다. 그 창에서 「전체화면」을 눌러 주세요." : "발표 화면 창을 열었습니다. 창을 HDMI 화면으로 옮기고 「전체화면」을 눌러 주세요.");
       }
       remember(eventId, picked);

@@ -126,7 +126,7 @@ export default function ConsolePage({
         eventLine={eventLine}
         back={back}
         badges={badges}
-        // 「참가자 화면 보기」「대형 화면 보기」는 위 바로 옮겼다(2026-12-21): 머리 오른쪽에는 그 화면의 주 동작만 둔다.
+        // 「참가자 화면 보기」「대형 화면 보기」는 없앴다(2026-12-24): 머리 오른쪽에는 그 화면의 주 동작만 둔다.
         actions={headerActions}
         titleAddon={titleAddon}
         titleSwitch={titleSwitch}

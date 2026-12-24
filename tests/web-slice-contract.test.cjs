@@ -457,9 +457,8 @@ test('web-console-home-is-a-card-grid-with-a-calendar-date-filter', () => {
   assert.match(home, /eventouch:shell-reload/);
   const shell = read('app/console/ConsoleShell.tsx');
   assert.match(shell, /eventouch:shell-reload/);
-  // Only the rail's new-tab rows of an event without a public page say aria-disabled (a disabled row with its reason, no dead link; V3.3 V13).
-  assert.equal((shell.match(/aria-disabled="true"/g) ?? []).length, 2); // 2026-12-21 owner: 메뉴를 codex 시안 8개로: the top bar's 참가자 페이지 열기 says it too
-  assert.match(shell, /<button type="button" className="console-nav-item console-rail-open" aria-disabled="true"/);
+  // 2026-12-24 owner: the 대형 화면 / 참가자 페이지 buttons are gone, so the shell draws no disabled row.
+  assert.doesNotMatch(shell, /aria-disabled="true"/);
   // One wordmark, one heading, one name: no breadcrumb bar, tagline,
   // footer line, or two-line operator identity competing above the work.
   assert.doesNotMatch(shell, /topbarLabel/);

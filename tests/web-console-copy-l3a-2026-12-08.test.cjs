@@ -65,12 +65,6 @@ test('C-12: the roster prints a 명찰, and 네임택 still finds the roster in 
   assert.ok(nav.matchesEventMenu('participants', '명찰'));
 });
 
-test('C-11: an archived event says why the attendee page cannot be opened; other stages keep the prepare-first reason', () => {
-  const shell = app('console/ConsoleShell.tsx');
-  assert.match(shell, /const reason = eventMeta\?\.stage === "ARCHIVED" \? "보관된 행사의 참가자 페이지는 열 수 없습니다\." : "행사 준비를 마친 뒤 열 수 있습니다\.";/u);
-  assert.match(shell, /\["READY", "LIVE", "ENDED"\]\.includes\(eventMeta\?\.stage \?\? ""\)/u, 'which stages are public did not change');
-});
-
 test('B6: the 운영 기능 save is orange only while an unsaved change exists, and keeps its 44px height and guards', () => {
   const settings = app(EVENT + 'settings/SettingsWorkspace.tsx');
   assert.match(settings, /variant=\{featuresDirty \? "primary" : "secondary"\}\s+disabled=\{settingsLocked \|\| Boolean\(featuresConflict\) \|\| archived \|\| !canWriteSettings\}/u);

@@ -1,5 +1,5 @@
 /* The event top bar of every event page (2026-12-21, codex mockup): collapse button, event name with its switcher, the stage chip,
-   and 도움말 / 참가자 페이지 열기 on the right. Tokens only; the name wraps instead of overflowing; phones keep name and chip only. */
+   and 도움말 on the right. Tokens only; the name wraps instead of overflowing; phones keep name and chip only. */
 .bar {
   display: flex;
   flex-wrap: wrap;
@@ -56,13 +56,6 @@
   height: 16px;
 }
 
-.divider {
-  width: 1px;
-  height: 24px;
-  margin: 0 var(--s1);
-  background: var(--line);
-}
-
 .tool {
   background: transparent;
   border: 0;
@@ -109,11 +102,6 @@
 .tool:focus-visible {
   outline: 3px solid var(--focus);
   outline-offset: -3px;
-}
-
-.tool[aria-disabled="true"] {
-  color: var(--muted);
-  cursor: not-allowed;
 }
 
 @media (min-width: 769px) {

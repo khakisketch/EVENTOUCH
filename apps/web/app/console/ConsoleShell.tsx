@@ -14,7 +14,7 @@ import { CONSOLE_PAGES, EVENT_MENU_GROUPS, SECTION_TAB_GROUPS, consolePageHref, 
 import { MENU_ICONS, SECTION_ICONS } from "./menu-icons";
 import SectionTabs, { SectionTabsContext } from "./console-ui/SectionTabs";
 import barStyles from "./console-ui/console-eventbar.module.css";
-import { BackIcon, BarsIcon, BrandMarkIcon, BroadcastIcon, ExternalLinkIcon, HelpCircleIcon, MonitorIcon, PhoneIcon, SearchIcon, SidePanelIcon } from "./console-ui/ConsoleIcons";
+import { BackIcon, BarsIcon, BrandMarkIcon, BroadcastIcon, HelpCircleIcon, SearchIcon, SidePanelIcon } from "./console-ui/ConsoleIcons";
 import { ConsoleViewContext } from "./console-ui/ConsoleViewSwitch";
 import EventMenuSearch from "./console-ui/EventMenuSearch";
 import EventSwitcher from "./console-ui/EventSwitcher";
@@ -132,24 +132,6 @@ function TeamIcon() {
     <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
       <circle cx="9" cy="8" r="3" />
       <path d="M3 20.25c0-3.15 2.7-5.25 6-5.25s6 2.1 6 5.25M16 5.5a3 3 0 0 1 0 5.8M18 20.25c0-2.4-1-4.2-3-5" />
-    </svg>
-  );
-}
-
-function AttendeePageIcon() {
-  return (
-    <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
-      <rect x="7" y="3.75" width="10" height="16.5" rx="2" />
-      <path d="M10.5 17.5h3" />
-    </svg>
-  );
-}
-
-function ScreenIcon() {
-  return (
-    <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
-      <rect x="3.75" y="4.75" width="16.5" height="11.5" rx="2" />
-      <path d="M9 20.25h6M12 16.25v4" />
     </svg>
   );
 }
@@ -1019,43 +1001,6 @@ function ConsoleShellFrame({ children }: { children: React.ReactNode }) {
     ) : null;
   }
 
-  /**
-   * The rail's foot on event screens: the attendee page and the venue screen open in a new tab (V3.3 V13). They are
-   * plain links, not broadcast commands; the venue screen link is absent while the event's 대형 화면 feature is off.
-   * Only READY, LIVE and ENDED events have public pages (server/public-events.js): before that each row is disabled
-   * with its reason (aria-disabled, no href) instead of a link to a page that answers 404.
-   */
-  function renderRailOpenLinks() {
-    const slug = shellData?.currentEventMeta?.slug;
-    if (!showCurrentEvent || !eventId || !slug) return null;
-    const screenOn = eventFeatures.includes("screen");
-    const isPublic = ["READY", "LIVE", "ENDED"].includes(eventMeta?.stage ?? "");
-    // Only an archived event is closed for good; every other non-public stage is still being prepared.
-    const reason = eventMeta?.stage === "ARCHIVED" ? "보관된 행사의 참가자 페이지는 열 수 없습니다." : "행사 준비를 마친 뒤 열 수 있습니다.";
-    const row = (label: string, icon: React.JSX.Element, href: string, target: string, rel?: string) => isPublic ? (
-      <Link className="console-nav-item console-rail-open" href={href} target={target} rel={rel} data-rail-tip={`${label} (새 탭)`}>
-        {icon}
-        <span className="console-nav-label">{label}<span className="sr-only"> (새 탭)</span></span>
-        <ExternalLinkIcon className="console-rail-open-mark" />
-      </Link>
-    ) : (
-      <button type="button" className="console-nav-item console-rail-open" aria-disabled="true" data-rail-tip={`${label} · ${reason}`} title={reason}>
-        {icon}
-        <span className="console-nav-label">{label}<span className="sr-only">. {reason}</span></span>
-      </button>
-    );
-    return (
-      <div className="console-rail-foot" role="group" aria-label="참가자 페이지와 대형 화면">
-        {row("참가자 페이지 열기", <AttendeePageIcon />, `/event/${encodeURIComponent(slug)}`, "_blank", "noopener noreferrer")}
-        {/* W38: one 대형 화면 entry. It opens the control drawer (현재 송출, 가리기, 관객 창 열기); nothing is sent by opening it. */}
-        {screenOn ? <button type="button" className="console-nav-item console-rail-open" aria-haspopup="dialog" data-rail-tip="대형 화면"
-          onClick={() => window.dispatchEvent(new CustomEvent("eventouch:open-screen-control", { detail: { eventId } }))}>
-          <ScreenIcon /><span className="console-nav-label">대형 화면</span>
-        </button> : null}
-      </div>
-    );
-  }
-
   function pageHref(pageId: ConsolePageId): string | undefined {
     if (!eventId) return undefined;
     if (pageId === "participants") {
@@ -1325,17 +1270,12 @@ function ConsoleShellFrame({ children }: { children: React.ReactNode }) {
     return { label: "단계 미정", tone: "unknown" };
   }
 
-  /** Top bar of every event page (2026-12-21, codex mockup): collapse button, event name with its switcher, stage chip, 도움말, 참가자 페이지 열기. */
+  /** Top bar of every event page (2026-12-21, codex mockup): collapse button, event name with its switcher, stage chip, 도움말. 2026-12-24 owner: no 대형 화면 / 참가자 페이지 buttons here or in the menu foot. */
   function renderEventBar() {
     // While the event's name is on its way the bar keeps its place, so the page does not jump down when it arrives.
     if (isEventPath && !shellData && !shellError) return <div className={barStyles.bar} aria-hidden="true" />;
     if (!showCurrentEvent || !eventId) return null;
     const stage = barStage(eventMeta?.stage ?? "");
-    const slug = eventMeta?.slug;
-    const isPublic = ["READY", "LIVE", "ENDED"].includes(eventMeta?.stage ?? "");
-    const screenOn = eventFeatures.includes("screen");
-    const screenOff = Boolean(shellData) && !screenOn;
-    const reason = eventMeta?.stage === "ARCHIVED" ? "보관된 행사의 참가자 페이지는 열 수 없습니다." : "행사 준비를 마친 뒤 열 수 있습니다.";
     return (
       <header className={barStyles.bar} aria-label="행사 정보" data-event-bar="">
         <ProductButton type="button" variant="ghost" className={barStyles.toggle} aria-label={railCollapsed ? "사이드 메뉴 펼치기" : "사이드 메뉴 접기"}
@@ -1349,26 +1289,6 @@ function ConsoleShellFrame({ children }: { children: React.ReactNode }) {
         <span className={barStyles.spacer} />
         <div className={barStyles.tools}>
           <Link className={barStyles.tool} href="/help" target="_blank" rel="noopener noreferrer"><HelpCircleIcon />도움말<span className="sr-only"> (새 탭)</span></Link>
-          <span className={barStyles.divider} aria-hidden="true" />
-          {/* 2026-12-21 (A): 「참가자 화면 보기」「대형 화면 보기」 moved here from every page header; the page header keeps only its own action. */}
-          {screenOn ? (
-            <button type="button" className={barStyles.tool} aria-haspopup="dialog" data-event-screen-open=""
-              onClick={() => window.dispatchEvent(new CustomEvent("eventouch:open-screen-control", { detail: { eventId } }))}>
-              <MonitorIcon />대형 화면 보기
-            </button>
-          ) : screenOff ? (
-            <Link className={barStyles.tool} href={`/console/events/${encodeURIComponent(eventId)}/settings#settings-features`}
-              title="행사 설정 › 운영 기능에서 「행사장 출력」을 켜면 대형 화면을 쓸 수 있습니다.">
-              <MonitorIcon />대형 화면 켜기
-            </Link>
-          ) : null}
-          {slug && isPublic ? (
-            <Link className={barStyles.tool} href={`/event/${encodeURIComponent(slug)}`} target="_blank" rel="noopener noreferrer">
-              <PhoneIcon />참가자 페이지 열기<ExternalLinkIcon /><span className="sr-only"> (새 탭)</span>
-            </Link>
-          ) : slug ? (
-            <button type="button" className={`${barStyles.tool}`} aria-disabled="true" title={reason}><PhoneIcon />참가자 페이지 열기<span className="sr-only">. {reason}</span></button>
-          ) : null}
         </div>
       </header>
     );
@@ -1591,7 +1511,6 @@ function ConsoleShellFrame({ children }: { children: React.ReactNode }) {
                   </div>
                 ) : null}
               </div>
-              {renderRailOpenLinks()}
             </nav>
           </div>
         ) : null}
@@ -1630,10 +1549,8 @@ function ConsoleShellFrame({ children }: { children: React.ReactNode }) {
 
         <nav ref={desktopNavRef} className="side-nav desktop-side-nav" id="console-rail-nav" aria-label="주요 메뉴">
           {isEventPath ? renderEventsLink("workspace-events-link", true) : renderOrgList("workspace-events-link", "workspace-clients-link", "workspace-team-link")}
-          {/* Only the event card and its menu scroll; 행사 above and the new-tab links below stay put. */}
+          {/* Only the event card and its menu scroll; 행사 above stays put. */}
           <div className="console-rail-scroll">{renderEventBranch("workspace-events-link")}</div>
-          {/* Event screens end with two new-tab links (참가자 페이지 · 대형 화면); organization screens have no foot. */}
-          {renderRailOpenLinks()}
         </nav>
 
         <div className="sidebar-bottom">
