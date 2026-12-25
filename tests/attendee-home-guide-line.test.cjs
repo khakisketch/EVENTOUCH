@@ -31,6 +31,20 @@ test("once the operator ends the event the line says so, whatever the clock says
   }
 });
 
+test("while the console still runs the event, the planned end does not end it on the phone", async () => {
+  const { eventPhase, homeGuideLine } = await load();
+  const live = { ...event, end: "18:00", live: true };
+  // The closing draw runs past 18:00: the line, the running count and the ticket's 입장 상태 stay those of a running event.
+  assert.equal(eventPhase({ date: "2026-12-09", time: "18:20" }, live, sessions), "during");
+  assert.deepEqual(homeGuideLine({ date: "2026-12-09", time: "18:20" }, live, sessions, venue), { lead: "오늘", text: "행사 진행 중", tone: "now" });
+  // Past midnight, or an event nobody ended: neither 「행사 종료」 nor 「오늘 … 진행 중」 is certain.
+  assert.equal(eventPhase({ date: "2026-12-10", time: "00:10" }, live, sessions), null);
+  assert.deepEqual(homeGuideLine({ date: "2026-12-10", time: "00:10" }, live, sessions, venue), { lead: null, text: "12월 9일 (수) · 모아 컨벤션홀", tone: "plain" });
+  // Not running in the console: the clock decides as before, and the operator's 종료 always wins.
+  assert.equal(eventPhase({ date: "2026-12-09", time: "18:20" }, { ...live, live: false }, sessions), "after");
+  assert.equal(eventPhase({ date: "2026-12-09", time: "14:20" }, { ...live, ended: true }, sessions), "after");
+});
+
 test("without a clock (console preview) or a date the plain date · place line stays", async () => {
   const { homeGuideLine } = await load();
   assert.deepEqual(homeGuideLine(null, event, sessions, venue), { lead: null, text: "12월 9일 (수) · 모아 컨벤션홀", tone: "plain" });

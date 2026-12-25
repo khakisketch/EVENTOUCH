@@ -540,7 +540,7 @@ export default function EngageClient({ slug }: { slug: string }) {
         if (!live()) return;
         const eventName = text(publicData?.event?.name);
         if (!publicRes.ok || !publicData?.event) {
-          if (!cancelled) fail({ kind: "failed", message: "행사 정보를 불러오지 못했습니다.", eventName, hasTicket: Boolean(ticket) });
+          if (!cancelled) fail({ kind: "failed", message: publicRes.status === 404 ? "요청한 행사 주소를 확인하세요." : "행사 정보를 불러오지 못했습니다.", eventName, hasTicket: Boolean(ticket) });
           return;
         }
         const { res: ticketRes, data: ticketData } = await fetchAttendeeTicket<{

@@ -600,7 +600,8 @@ export default function HomeShell({ slug }: { slug: string }) {
         }) : [];
         const hasPrograms = programs.length > 0;
         const sessions = parseHomeSessions(publicData.workspace?.program, text(asRecord(event)?.date) || null);
-        const eventTime: HomeEventTime = { date: text(asRecord(event)?.date) || null, start: text(asRecord(event)?.start) || null, end: text(asRecord(event)?.end) || null, ended: text(asRecord(event)?.stage).toUpperCase() === "ENDED" };
+        const stage = text(event.stage).toUpperCase();
+        const eventTime: HomeEventTime = { date: text(asRecord(event)?.date) || null, start: text(asRecord(event)?.start) || null, end: text(asRecord(event)?.end) || null, ended: stage === "ENDED", live: stage === "LIVE" };
         // Whether the intake takes applications now: the no-ticket home offers "처음 신청하기" by it, and a cancelled ticket's "다시 신청하기" follows the same rule.
         const signup = signupAvailability({
           stage: text(event.stage),
