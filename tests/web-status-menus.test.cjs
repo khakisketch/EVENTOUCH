@@ -35,6 +35,9 @@ test('the stage and intake menus are gone, with the code that only they used', (
   assert.match(overview, /접수를 닫고, 진행 중인 참여 프로그램도 모두 닫아야 해요\./u);
   assert.match(overview, /상태를 확인할 수 없어 보관할 수 없어요\./u);
   assert.match(overview, /<StageProgress [^>]*nextBlocked=\{stageBlockedBy\}/u, 'a blocked move offers the way to fix it instead of the transition');
+  // 2026-12-25: 「다음: 행사 종료로 바꾸기」 used to stop at the top of the home with the card out of sight.
+  assert.match(read('events', '[id]', 'StageProgress.tsx'), /if \(arrival\) cardRef\.current\?\.scrollIntoView\(\{ block: "start" \}\);\s*\}, \[arrival\]\);/u, 'a link to the card opens it and brings it into view');
+  assert.equal((overview.match(/href=\{`\$\{base\}#event-stage`\} onClick=\{\(\) => setStageRequest/gu) || []).length, 2, 'links on the same page ask the card to open');
   assert.match(read('events', '[id]', 'StageProgress.tsx'), /\{nextBlocked \? \([\s\S]*?\) : \([\s\S]*?<StageTransition /u, 'the transition is not offered while a known rule blocks it');
   const settings = read('events', '[id]', 'settings', 'SettingsWorkspace.tsx');
   assert.doesNotMatch(settings, /stageTransitionGuard|StageTransitionConfirmation|submitStageTransition/u, '행사 설정 no longer runs a second stage move');

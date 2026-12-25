@@ -38,6 +38,7 @@ const reveal = require('../lucky-reveal');
 const liveStyle = require('../live-style');
 const liveRun = require('../live-run');
 const { contrastRatio } = require('../quiz-answer');
+const { eulParticle } = require('../../apps/web/lib/korean-particle.cjs');
 const { drawPool: sharedDrawPool } = require('../draw-eligibility');
 const { DRAW_SPIN_MAX_MS, storedDrawSpin, activeDrawSpin, displayShowsProgramDraw } = require('../draw-spin');
 
@@ -96,7 +97,7 @@ function clean(value, max = 500) {
 
 function requireText(ctx, value, label, max, field) {
   const text = ctx.clean(value, max);
-  if (!text) throw ctx.fail(400, `${label}을(를) 입력하세요`, field);
+  if (!text) throw ctx.fail(400, `${label}${eulParticle(label)} 입력하세요`, field);
   return text;
 }
 
@@ -538,7 +539,7 @@ function saveVoteConfig(ctx, input) {
     ? (old.pickCount ?? VOTE_PICK_DEFAULT)
     : Number(input.pickCount);
   if (!Number.isInteger(rawCount) || rawCount < VOTE_PICK_MIN || rawCount > VOTE_PICK_MAX) {
-    throw ctx.fail(400, `선택 수를 ${VOTE_PICK_MIN}~${VOTE_PICK_MAX}로 입력하세요`, 'pickCount');
+    throw ctx.fail(400, `선택 수를 ${VOTE_PICK_MIN}에서 ${VOTE_PICK_MAX} 사이로 입력하세요`, 'pickCount');
   }
   const status = clean(input.status, 16).toUpperCase() || old.status || 'CLOSED';
   if (!['OPEN', 'CLOSED'].includes(status)) {
@@ -1460,7 +1461,7 @@ async function saveLiveStyle(ctx, input) {
       if (!Object.hasOwn(patch, key)) continue;
       if (patch[key] !== null && typeof patch[key] !== 'string') throw ctx.fail(400, '글자를 확인하세요', key);
       const text = patch[key] === null ? '' : patch[key].trim();
-      if (Array.from(text).length > max) throw ctx.fail(400, `${key === 'title' ? '제목' : '안내 문구'}은 ${max}자까지 쓸 수 있습니다`, key);
+      if (Array.from(text).length > max) throw ctx.fail(400, `${key === 'title' ? '제목은' : '안내 문구는'} ${max}자까지 쓸 수 있습니다`, key);
       next[key] = text;
     }
     for (const key of liveStyle.COLOR_FIELDS) {

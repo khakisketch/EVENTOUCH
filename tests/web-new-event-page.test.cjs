@@ -39,7 +39,7 @@ test('투표 대형 화면: 표 수 옆 굵은 %, 총 N표 · 1인 1표, QR 안�
   assert.match(board, /총 \{total\}표 · 1인 1표/u);
   assert.match(board, /module\.resultsHidden \? null : <p className="poll-total"/u, 'a hidden tally shows no total');
   const join = read('screen', '[slug]', 'JoinCard.tsx');
-  assert.match(join, /또는 홈에서 라이브 이벤트 선택/u);
+  assert.match(join, /또는 홈에서 「프로그램」 선택/u);
   const css = read('screen', '[slug]', 'board-stage.module.css');
   assert.match(css, /\.poll-pct\)/u);
   assert.match(css, /\.poll-total\)/u);

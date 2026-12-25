@@ -70,13 +70,16 @@ test('programs status appears only for events with a participation feature and n
 
 test('the one-click review targets the first tab with something waiting', () => {
   const edited = { id: 'b', title: 't', body: '', published: true, draft: { title: 't', body: '고침', pinned: false } };
-  const waiting = attendeeScreenStatuses({}, { pageExperience: { publishedAt: null }, notices: [edited], program: [] });
+  const waiting = attendeeScreenStatuses({}, { pageExperience: { publishedAt: null, draftVersion: 1 }, notices: [edited], program: [] });
   // Reopened 2026-11-22: tabCount is what the linked tab itself holds (count stays the hub-wide total).
   assert.deepEqual(firstPendingTab(waiting), { tab: 'design', count: 2, tabCount: 1 });
   const onlyContent = attendeeScreenStatuses({}, { ...publishedPage, notices: [edited], program: [] });
   // source: the 행사 안내 sub-tab that holds it (the hub links straight to it).
   assert.deepEqual(firstPendingTab(onlyContent), { tab: 'content', count: 1, tabCount: 1, source: 'notice' });
   assert.equal(firstPendingTab(attendeeScreenStatuses({}, publishedPage)), null);
+  // 2026-12-25: a design nobody has saved yet is the standard page attendees already see, not something waiting.
+  assert.equal(firstPendingTab(attendeeScreenStatuses({}, { pageExperience: {} })), null);
+  assert.deepEqual([attendeeScreenStatuses({}, {})[0].label, attendeeScreenStatuses({}, {})[0].tone], ['페이지 꾸미기 · 기본 디자인', 'neutral']);
 });
 
 test('the three screens are plain rail pages that share one provider; the tab row is gone', () => {

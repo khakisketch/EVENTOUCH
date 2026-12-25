@@ -100,7 +100,7 @@ async function main() {
     const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const rowOf = (drawer, name) => drawer.locator('li[data-screen-id]').filter({ has: drawer.page().locator('[data-screen-name]', { hasText: new RegExp(`^${escape(name)}$`) }) });
     const contentOf = (row) => row.locator('[data-screen-content]');
-    // 공개 정보는 기본으로 접혀 있는 <details>다(요약줄: 공개 정보 · 현재: …). 잡을 때 펼쳐 둔다.
+    // 공개 정보는 펼친 채로 시작하는 <details>다(요약줄: 공개 정보 · 현재: …). 접혀 있으면 펼친다.
     const policyOf = (drawer) => drawer.locator('details[data-screens-policy]');
     const openPolicy = async (policy) => { if (!(await policy.evaluate((node) => node.open))) await policy.locator('summary').click(); return policy; };
     const status = (drawer, text) => drawer.locator('[role="status"], [role="alert"]').filter({ hasText: text }).first();
@@ -359,7 +359,7 @@ async function main() {
           await row.getByRole('button', { name: '이 스크린에 적용' }).click();
           const confirm = confirmOf(drawer);
           assert.match(await confirm.innerText(), new RegExp(`‘${names.a}’`));
-          assert.match(await confirm.innerText(), /‘타임테이블’\(으\)로 바꿀까요\?/);
+          assert.match(await confirm.innerText(), /‘타임테이블’로 바꿀까요\?/);
           assert.match(await confirm.innerText(), /프로그램은 시작·공개·추첨되지 않습니다/);
           // 확인 전에는 아무것도 바뀌지 않았다.
           assert.equal((await listScreens()).json.screens.find((s) => s.name === names.a).content.kind, 'welcome');
@@ -495,7 +495,7 @@ async function main() {
           const confirm = confirmOf(drawer);
           const text = await confirm.innerText();
           assert.ok(text.includes(`‘${names.a}’`) && text.includes(`‘${names.b}’`) && !text.includes(`‘${names.c}’`) && text.includes('2대'), `the confirm names both targets: ${text}`);
-          assert.match(text, /‘입장 현황’\(으\)로 바꿀까요\?/);
+          assert.match(text, /‘입장 현황’으로 바꿀까요\?/);
           await shot(page, `12-confirm-selection-${tag}`);
           // 확인을 누르기 전에 다른 곳에서 입구 B를 바꾼다(이름 변경은 revision을 올린다).
           const listed = (await listScreens()).json.screens.find((s) => s.name === names.b);

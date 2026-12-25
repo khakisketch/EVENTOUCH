@@ -69,8 +69,9 @@ test('the work tabs drawn ahead of their workspace come from the same constants 
   // Each workspace draws its tab row from the same constants.
   const workspaces = {
     SETTINGS_WORK_TABS: 'events/[id]/settings/SettingsWorkspace.tsx',
-    PROGRAMS_WORK_TABS: 'events/[id]/programs/ProgramsWorkspace.tsx',
+    tabSpec: 'events/[id]/programs/ProgramsWorkspace.tsx', // PROGRAMS_WORK_TABS, or PHOTO_WORK_TABS on the photo page
   };
+  assert.match(read(workspaces.tabSpec), /const tabSpec = photoFirst \? PHOTO_WORK_TABS : PROGRAMS_WORK_TABS;/u);
   for (const [name, file] of Object.entries(workspaces)) {
     const source = read(file);
     assert.ok(source.includes(`ariaLabel={${name}.ariaLabel}`), `${file}: the row is named from ${name}`);

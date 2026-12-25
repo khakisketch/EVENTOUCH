@@ -69,7 +69,7 @@ test('approved overview design stays locked', () => {
   assert.match(source, /\{stageCard\}\s*\{prepHero\}/u, 'stage reads as steps, not an arrow sentence');
   assert.match(fs.readFileSync(path.join(root, 'StageProgress.tsx'), 'utf8'), /<ol className=\{styles\.steps\}>/u);
   assert.doesNotMatch(source, /<span aria-hidden="true"> → <\/span>/u);
-  assert.match(source, /<Link className=\{board\.footAction\} variant="secondary" href=\{`\$\{base\}#event-stage`\}>\{goLiveReady \? "진행 중으로 전환"/u, 'one go-live action in the board');
+  assert.match(source, /<Link className=\{board\.footAction\} variant="secondary" href=\{`\$\{base\}#event-stage`\} onClick=\{\(\) => setStageRequest\(\(count\) => count \+ 1\)\}>\{goLiveReady \? "진행 중으로 전환"/u, 'one go-live action in the board');
   assert.doesNotMatch(source, /ArrowRightIcon/u, 'no arrow glyphs on the overview');
   assert.match(boardCss, /\.ring \{[^}]*conic-gradient\(var\(--brand\)/su, 'readiness reads as a ring');
   assert.match(boardCss, /\.liveDark \{[^}]*var\(--ink\)/su, 'the live card is ink');
@@ -105,6 +105,10 @@ test('approved overview design stays locked', () => {
   // Reopened 2026-11-20: while live, the one orange action opens 현장 모드; before that it opens 출입 관리.
   // Reopened 2026-12-01 (MVP 운영 단순화): the overview no longer links to 현장 모드; the one field link is 접수·입장, now 입장·퇴장 현황 (L3a: was 현장 관리).
   assert.match(source, /<Link variant=\{live \? "primary" : "ghost"\} href=\{`\$\{base\}\/operations`\}>입장·퇴장 열기<\/Link>/u); // v1.2 (2026-12-17): the menu row is 입장·퇴장 현황
+  // 2026-12-25: an ended event's 입장·퇴장 screen only says 「끝난 행사입니다」, so the home leads to the report instead.
+  assert.match(source, /const fieldOperationsLink = finished \? null : \(/u);
+  assert.match(source, /const homeAction = finished\s*\? <Link className=\{board\.homeOpen\} href=\{`\$\{base\}\/reports`\}>결과 보고서 보기/u);
+  assert.equal((source.match(/\{homeAction\}/gu) || []).length, 2, 'both forms of the home card use the same action');
   assert.doesNotMatch(source, /\/live`|현장 모드 열기/u, 'the overview has no link to 현장 모드');
   assert.match(queue, /variant=\{index === 0 \? "primary" : "ghost"\}/u);
   // V3.3 V22 (2026-12-02): each readiness cell is one link (the whole cell) with a status icon, the name and its status text.

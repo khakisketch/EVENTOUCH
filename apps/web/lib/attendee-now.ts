@@ -78,8 +78,8 @@ function minutesOf(time: string): number {
   return h * 60 + m;
 }
 
-/** The event's own day and hours as the public event carries them. */
-export type HomeEventTime = { date: string | null; start: string | null; end: string | null };
+/** The event's own day and hours as the public event carries them; `ended` once the operator has ended it. */
+export type HomeEventTime = { date: string | null; start: string | null; end: string | null; ended?: boolean };
 
 /** The first and last day the event runs: its own date and every published session. */
 function eventDays(event: HomeEventTime, sessions: HomeSession[]): { first: string | null; last: string | null } {
@@ -158,6 +158,8 @@ export function eventRunning(clock: { date: string; time: string }, event: HomeE
 
 /** Before the event's first day, on its days, or after it ended (the last day's end passed). */
 export function eventPhase(clock: { date: string; time: string }, event: HomeEventTime, sessions: HomeSession[]): "before" | "during" | "after" | null {
+  // The operator ended the event: from then on the clock no longer decides (no D-day, no 「행사 진행 중」).
+  if (event.ended) return "after";
   const { first, last } = eventDays(event, sessions);
   if (!first || !last) return null;
   if (clock.date < first) return "before";

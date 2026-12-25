@@ -85,9 +85,9 @@ test('deep links name their section where the scroll spy cannot see it arrive', 
   assert.match(draws, /draws-vote" \|\| id === "draws-roulette" \|\| id === "draws-lucky"/u, 'draws deep links select the stage item');
   assert.match(draws, /draw-program-/u, 'a program fragment selects that program');
   assert.match(draws, /window\.addEventListener\("hashchange", applyHash\)/u, 'later fragment changes keep working');
-  // The preset-unfold behavior the hash effect already owned stays intact.
-  assert.match(operations, /if \(hash === "#ops-booth-mode"\)/u, 'mode deep links still unfold their preset');
-  assert.ok(operations.includes('} else if (hash === "#ops-booth-map")'), 'map deep links still unfold their preset');
+  // 2026-12-25: 인증 방식 and 부스 지도 no longer fold, so a deep link only has to land on the section.
+  assert.match(operations, /boothsReady && SETUP_ANCHORS\.has\(anchor\)/u);
+  assert.match(operations, /document\.getElementById\(anchor\)\?\.scrollIntoView\(\{ block: "start" \}\)/u);
 });
 test('without a tracked section the nav stays a regular nav', () => {
   // Content/reports and any future consumer pass no activeId: no link may

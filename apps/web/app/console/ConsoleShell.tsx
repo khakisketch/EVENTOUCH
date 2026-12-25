@@ -20,6 +20,7 @@ import EventMenuSearch from "./console-ui/EventMenuSearch";
 import EventSwitcher from "./console-ui/EventSwitcher";
 import ConsoleRouteSkeleton from "./console-ui/ConsoleRouteSkeleton";
 import NavLinkPending, { NAV_STATUS_ID } from "./NavLinkPending";
+import { takeConsoleAutoEntry } from "./console-auto-entry";
 import { useConsoleLeaveConfirmation, useConsoleLeaving } from "./console-draft-guard";
 import { consoleFetch, invalidateConsoleReads, SESSION_EXPIRED_EVENT, subscribeConsoleFreshness, warmConsoleRead } from "../../lib/console-api";
 import ConsoleNotice from "./console-ui/ConsoleNotice";
@@ -232,6 +233,12 @@ function ConsoleShellFrame({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     setPortalReady(true);
   }, []);
+
+  // A tab that opened straight on an event (a link, a bookmark) has had its landing: 「전체 행사」 must then show the list,
+  // not jump back to the one running event.
+  useEffect(() => {
+    if (pathname !== "/console") takeConsoleAutoEntry();
+  }, [pathname]);
 
   useEffect(() => {
     let cancelled = false;

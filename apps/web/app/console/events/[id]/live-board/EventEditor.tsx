@@ -4,6 +4,7 @@
 // 종류마다 팝업 하나이고, 만들기와 고치기가 같은 창이다. 저장하면 현황으로 돌아오고, 새로 만들 때만 「저장하고 띄우기」가 실행 팝업으로 잇는다.
 // 시작·마감·띄우기는 여기 없다(실행 팝업이 한다). 명령과 규칙은 모두 기존 서버 그대로다.
 
+import { eulParticle } from "../../../../../lib/korean-particle.cjs";
 import { useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import ProductButton from "../../../../ui/ProductButton";
 import { useConsoleDraftGuard } from "../../../console-draft-guard";
@@ -57,7 +58,7 @@ export default function EventEditor({ target, model, source, onChanged, onNotice
 }) {
   const { eventId, workspace, send, onSaved, onClose } = shared;
   if (target.kind === "draw") {
-    return <DrawsWorkspace eventId={eventId} embed={{ programId: target.key ? idOf(target.key) : null, lucky: target.lucky, onClose, onSaved: (key, name, launch) => onSaved(`‘${name}’을(를) 저장했습니다.`, launch ? key : undefined) }} />;
+    return <DrawsWorkspace eventId={eventId} embed={{ programId: target.key ? idOf(target.key) : null, lucky: target.lucky, onClose, onSaved: (key, name, launch) => onSaved(`‘${name}’${eulParticle(name)} 저장했습니다.`, launch ? key : undefined) }} />;
   }
   if (target.kind === "quiz") return <QuizEditor {...shared} cardKey={target.key} source={source} />;
   if (target.kind === "roulette") return <RouletteEditor {...shared} creating={!target.key} />;
@@ -183,7 +184,7 @@ function SimpleEditor({ kind, cardKey, workspace, send, onSaved, onClose, canLau
     : answered ? `이미 받은 ${kind === "qa" ? "질문" : kind === "pick" ? "추첨 결과" : "답"}이 있어 바꿀 수 없습니다. 다르게 하려면 새로 만드세요.` : undefined;
 
   function submit(launch: boolean) {
-    if (!draft.title.trim()) { setError(`${meta.titleLabel}을 쓰세요.`); document.getElementById("editor-title")?.focus(); return; }
+    if (!draft.title.trim()) { setError(`${meta.titleLabel}${eulParticle(meta.titleLabel)} 쓰세요.`); document.getElementById("editor-title")?.focus(); return; }
     const options = draft.options.map((item) => item.trim()).filter(Boolean);
     const questions = draft.questions.map((item) => item.trim()).filter(Boolean);
     if (kind === "poll" && options.length < 2) { setError("보기를 2개 이상 쓰세요."); return; }
@@ -195,7 +196,7 @@ function SimpleEditor({ kind, cardKey, workspace, send, onSaved, onClose, canLau
         ...(kind === "survey" ? { questions } : {}),
         ...(kind === "pick" ? { entryMode: draft.entry ? "ENTRY" : "PRESENT" } : {}),
       });
-      onSaved(`‘${draft.title.trim()}’을(를) 저장했습니다.`, launch ? `${kind}:${text(record(data.module).id)}` : undefined);
+      onSaved(`‘${draft.title.trim()}’${eulParticle(draft.title.trim())} 저장했습니다.`, launch ? `${kind}:${text(record(data.module).id)}` : undefined);
     });
   }
 
@@ -258,7 +259,7 @@ function QuizEditor({ cardKey, source, workspace, send, onSaved, onClose }: Shar
       }),
     });
     if (!outcome.ok) return fail(outcome);
-    onSaved(`퀴즈${title ? ` ‘${title}’` : ""}을(를) 저장했습니다.`);
+    onSaved(`퀴즈${title ? ` ‘${title}’` : ""}${eulParticle(title || "퀴즈")} 저장했습니다.`);
     return { ok: true };
   }
 

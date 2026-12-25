@@ -28,7 +28,7 @@ import consoleUiStyles from "../console-ui/console-ui.module.css";
 import teamStyles from "./team.module.css";
 import OperationsPanels from "./OperationsPanels";
 import { consoleFetch, invalidateConsoleReads } from "../../../lib/console-api";
-import { roParticle } from "../../../lib/korean-particle";
+import { roParticle } from "../../../lib/korean-particle.cjs";
 import { acknowledgeOperatorReceipt, confirmsInvitation, getOperatorContextSnapshot, isOrganizationContextBlock, noteCommittedOperatorRoleChange, operatorFetch, refreshOperatorContext } from "../../../lib/operator-context";
 import { forgetOperatorReceipt } from "../../../lib/operator-receipts";
 import { useOrganizationReceipts } from "../../../lib/use-organization-receipts";
@@ -961,7 +961,7 @@ function StaffAssignmentPanel({
             className={teamStyles.assignLink}
             href={buildStaffAssignHandoffHref(chosen.id, accountId)}
           >
-            {chosen.name} 입장·퇴장 현황 · 스태프 배정으로 이동
+            {chosen.name} 입장·퇴장 · 스태프 배정으로 이동
           </ProductLink>
         </p>
       ) : events.length ? (

@@ -153,7 +153,7 @@ export default function TemplateEditorDrawer({
       {templateNotice ? <ConsoleNotice id="template-editor-notice" tone="success" role="status">{templateNotice}</ConsoleNotice> : null}
       {templateError && !pendingTemplate ? <ConsoleNotice id="template-editor-error" tone="danger" role="alert">{templateError}</ConsoleNotice> : null}
       {pendingTemplate ? <section className={styles.sendRecovery} aria-labelledby="template-recovery-heading">
-        <h2 id="template-recovery-heading" tabIndex={-1}>{pendingTemplate.command === "template.save" ? "템플릿 저장 확인 필요" : pendingTemplate.command !== "template.archive" ? "검수 요청 확인 필요" : pendingTemplate.payload.archived ? "템플릿 삭제 확인 필요" : "템플릿 되살리기 확인 필요"}</h2>
+        <h2 id="template-recovery-heading" tabIndex={-1}>{pendingTemplate.command === "template.save" ? "템플릿 저장 확인 필요" : pendingTemplate.command !== "template.archive" ? "검수 요청 확인 필요" : pendingTemplate.payload.archived ? "템플릿 끄기 확인 필요" : "템플릿 켜기 확인 필요"}</h2>
         <p>변경이 이미 반영됐을 수 있습니다. 서버 처리 확인은 변경 요청을 다시 보내지 않습니다.</p>
         {templateError ? <p role="alert">{templateError}</p> : null}
         <div className={styles.sendRecoveryActions}>
@@ -168,7 +168,7 @@ export default function TemplateEditorDrawer({
       <ValidatedForm id="template-editor-form" className={uiStyles.formStack} onSubmit={onSave}>
         {templateEditConfirm ? <ConsoleConfirm summary={`작성 중인 내용을 비우고 〈${templateEditConfirm.name}〉 템플릿을 편집할까요?`} confirmLabel="선택한 템플릿 편집" onConfirm={onConfirmEdit} onCancel={onCancelEditConfirm} /> : null}
         {templateResetConfirm ? <ConsoleConfirm summary="작성 중인 템플릿 내용을 비우고 새로 작성할까요? 저장된 템플릿은 바뀌지 않습니다." confirmLabel="내용 비우고 새로 작성" onConfirm={onClearDraft} onCancel={onCancelResetConfirm} /> : null}
-        {editingArchived ? <div className={styles.templateLibraryEmpty}><p className={styles.help}>지운 템플릿입니다. 되살린 뒤 고칠 수 있습니다.</p><ProductButton type="button" variant="secondary" disabled={messagesLocked || templateRecoveryLocked || busyAction !== null} onClick={onRequestNew}>새 템플릿 작성</ProductButton></div> : null}
+        {editingArchived ? <div className={styles.templateLibraryEmpty}><p className={styles.help}>꺼 둔 템플릿입니다. 목록에서 켠 뒤 고칠 수 있습니다.</p><ProductButton type="button" variant="secondary" disabled={messagesLocked || templateRecoveryLocked || busyAction !== null} onClick={onRequestNew}>새 템플릿 작성</ProductButton></div> : null}
         <fieldset className={`${styles.composeLock} ${styles.templateFields}`} disabled={messagesLocked || templateRecoveryLocked || busyAction === "template" || editingArchived}>
         <h3 className="sr-only">{messagesLocked ? "템플릿 내용" : templateDraft.id ? "템플릿 고치기" : "새 템플릿"}</h3>
         <div>

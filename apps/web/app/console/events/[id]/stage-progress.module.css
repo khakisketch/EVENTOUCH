@@ -1,5 +1,5 @@
 /* 개요 「진행 단계」: 단계 막대(고정) + 눌러서 열리는 항목 패널. 토큰만 쓴다. */
-.card { display: grid; gap: var(--s3); padding: var(--s4) var(--s5); border-radius: var(--radius-card); background: var(--paper); box-shadow: 0 0 0 1px var(--line); word-break: keep-all; min-width: 0; }
+.card { display: grid; gap: var(--s3); padding: var(--s4) var(--s5); border-radius: var(--radius-card); background: var(--paper); box-shadow: 0 0 0 1px var(--line); word-break: keep-all; min-width: 0; scroll-margin-top: var(--s8); }
 .head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--s3); }
 .head h2 { margin: 0; font-size: var(--text-lg); font-weight: var(--fw-heavy); }
 .head span { color: var(--muted); font-size: var(--text-sm); }

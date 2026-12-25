@@ -61,9 +61,9 @@ function render(state, activeType) {
 
 test('a kind with nothing published says 준비 중 under its own header, with no tabs, progress or list', () => {
   const document = render(READY([MODULE('q1', 'qa'), MODULE('s1', 'survey')]), 'quiz');
-  assert.equal(document.querySelector('h1').textContent, '퀴즈(주관식)', 'the header names the kind the home row opened');
+  assert.equal(document.querySelector('h1').textContent, '퀴즈', 'the header names the kind the home row opened');
   const text = document.body.textContent;
-  assert.match(text, /퀴즈\(주관식\) 준비 중/u);
+  assert.match(text, /퀴즈 준비 중/u);
   assert.match(text, /아직 열린 퀴즈가 없어요\./u);
   assert.match(text, /운영자가 열면 여기서 참여할 수 있어요\./u);
   assert.equal(document.querySelectorAll('button[aria-pressed]').length, 0, 'no kind tabs while this kind is empty');
@@ -73,10 +73,10 @@ test('a kind with nothing published says 준비 중 under its own header, with n
 
 test('a kind that has programs opens its list, with the kind tabs, under the same name', () => {
   const document = render(READY([MODULE('q1', 'quiz'), MODULE('s1', 'survey')]), 'quiz');
-  assert.equal(document.querySelector('h1').textContent, '퀴즈(주관식)');
+  assert.equal(document.querySelector('h1').textContent, '퀴즈');
   assert.doesNotMatch(document.body.textContent, /준비 중/u);
   assert.equal(document.querySelectorAll('button[aria-pressed]').length, 2, 'the kind tabs are there');
-  assert.equal([...document.querySelectorAll('button[aria-pressed="true"]')][0].textContent.trim(), '퀴즈(주관식)', 'the tab and the header read one name');
+  assert.equal([...document.querySelectorAll('button[aria-pressed="true"]')][0].textContent.trim(), '퀴즈', 'the tab and the header read one name');
   const titled = render(READY([MODULE('q1', 'quiz'), MODULE('s1', 'survey')], '현장 퀴즈쇼'), 'quiz');
   assert.equal(titled.querySelector('h1').textContent, '현장 퀴즈쇼', 'the operator\'s own quiz title is the header too');
   assert.equal([...titled.querySelectorAll('button[aria-pressed="true"]')][0].textContent.trim(), '현장 퀴즈쇼');

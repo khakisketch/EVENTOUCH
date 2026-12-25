@@ -1,4 +1,5 @@
 'use strict';
+const { roParticle } = require('../apps/web/lib/korean-particle.cjs');
 
 // User-visible transitions for the persistent task and program panels.
 // Programs sit under kind tabs on the attendee screen: switch to the tab that
@@ -104,7 +105,7 @@ async function openReportAnalysis(page, timeout = 15000) {
 // 확인 버튼을 누르는 쪽은 finishStageTransition 이다(그 사이에 스크린샷·요청 가로채기를 끼울 수 있게 둘로 나눴다).
 async function startStageTransition(page, stageLabel, timeout = 15000) {
   const card = await openStageFold(page, timeout);
-  await card.getByRole('button', { name: `「${stageLabel}」로 바꾸기`, exact: true }).click({ timeout });
+  await card.getByRole('button', { name: `「${stageLabel}」${roParticle(stageLabel)} 바꾸기`, exact: true }).click({ timeout });
   // The confirmation is a popup in the middle of the screen (owner 2026-12-22), not a second step inside the card.
   const confirm = page.getByRole('alertdialog').getByRole('button', { name: `전환 · ${stageLabel} 단계로`, exact: true });
   await confirm.waitFor({ state: 'visible', timeout });
@@ -116,7 +117,7 @@ async function finishStageTransition(card, confirm, stageLabel, timeout = 15000)
   await confirm.click({ timeout });
   await card.getByText(`지금 · ${stageLabel}`, { exact: true }).waitFor({ state: 'visible', timeout });
 }
-// 저장된 보고서 고르기: 보고서 탭은 접힌 「보고서 이력 · N개」 안에 있다. 탭이 안 보이면 그 접힘을 펼치고 탭을 눌러 보고서 문서를 연다.
+// 저장된 보고서 고르기: 보고서 탭은 「보고서 이력 · N개」 안에 있다(2026-12-25부터 펼친 채로 시작). 접어 두었으면 펼치고 탭을 눌러 보고서 문서를 연다.
 // 2026-12-25: 이력은 편집기 아래(「보고서 설정」 칸)로 옮겨 갔다. 휴대폰에서 보고서가 열려 있으면 그 칸을 먼저 고르고, 고른 뒤에는 「슬라이드」로 돌아온다.
 async function showReportHistory(page, history, timeout) {
   await history.waitFor({ state: 'attached', timeout });

@@ -87,6 +87,9 @@ test("the picker offers the fixed scenes, one desk result per live desk, then th
   const program = choices.filter((choice) => choice.group === "program").map((choice) => choice.value);
   assert.ok(program.includes("notice|n1") && program.includes("poll|p1") && program.includes("quiz|q1") && program.includes("draw|d1|r1") && program.includes("photo|"));
   assert.ok(!program.includes("idle|") && !program.includes("notice|n2"), "자동 순환은 독립 스크린의 고정 선택지이고, 게시하지 않은 공지는 나오지 않는다");
+  const withScene = plain(model.contentChoices({ ...options, scenes: [{ id: "sc1", title: "환영 장면" }] }, desks));
+  assert.ok(!withScene.some((choice) => choice.value.startsWith("scene|")), "장면은 행사 대형 화면에만 띄운다: 서버가 늘 거절하는 선택지는 없다");
+  assert.match(programs("ScreensPanel.tsx"), /data-screens-policy="" open>/u, "공개 정보는 접혀 있지 않다");
 });
 
 test("a picked value becomes the content body the server validates; a draw or photo uses the display.set body shape", () => {
@@ -267,7 +270,7 @@ test("the panel: one primary, ghosts otherwise, every destructive step inside a 
   assert.equal(panel.split("run(current.write").length - 1, 1, "the only send is the confirmation's");
   assert.match(panel, /tone=\{ask\.danger \? "danger" : "default"\}/u);
   assert.equal((panel.match(/danger: true/gu) ?? []).length, 3, "reissue, revoke and delete all use the danger confirm");
-  assert.match(panel, /summary: `\$\{subject\}의 화면을 ‘\$\{contentName\}’\(으\)로 바꿀까요\?/u, "the confirm names every target");
+  assert.match(panel, /summary: `\$\{subject\}의 화면을 ‘\$\{contentName\}’\$\{roParticle\(contentName\)\} 바꿀까요\?/u, "the confirm names every target");
   assert.match(panel, /const subject = targets === "all" \? `전체 \$\{ids\.length\}대\(\$\{list\}\)`/u, "전체 confirm names n and each screen");
   assert.match(panel, /선택 \{liveSelected\.length\}대에 같은 화면/u);
   assert.match(panel, /전체 \{screens\.length\}대에 적용/u);

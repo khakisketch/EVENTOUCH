@@ -24,6 +24,13 @@ test("the home line follows the clock in one bold word and at most one short fac
   assert.deepEqual(at("2026-12-10", "12:00"), { lead: "행사 종료", text: "", tone: "done" });
 });
 
+test("once the operator ends the event the line says so, whatever the clock says", async () => {
+  const { homeGuideLine } = await load();
+  for (const [date, time] of [["2026-12-06", "10:00"], ["2026-12-09", "14:20"], ["2026-12-09", "20:00"], ["2026-12-10", "12:00"]]) {
+    assert.deepEqual(homeGuideLine({ date, time }, { ...event, ended: true }, sessions, venue), { lead: "행사 종료", text: "", tone: "done" }, `${date} ${time}`);
+  }
+});
+
 test("without a clock (console preview) or a date the plain date · place line stays", async () => {
   const { homeGuideLine } = await load();
   assert.deepEqual(homeGuideLine(null, event, sessions, venue), { lead: null, text: "12월 9일 (수) · 모아 컨벤션홀", tone: "plain" });

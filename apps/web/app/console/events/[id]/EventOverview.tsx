@@ -1,5 +1,6 @@
 "use client";
 
+import { roParticle } from "../../../../lib/korean-particle.cjs";
 import ProductButton from "../../../ui/ProductButton";
 
 import { useEffect, useRef, useState, type CSSProperties } from "react";
@@ -321,10 +322,10 @@ function runbookCues(programs: ScheduledProgram[], eventDate: string, now: Date)
 function getReportStatus(overview: Overview): string {
   if (overview.reportCount === 0) return "미작성";
   if (overview.publishedReportCount > 0 && overview.draftReportCount > 0) {
-    return `공유 ${overview.publishedReportCount} · 초안 ${overview.draftReportCount}`;
+    return `공유 ${overview.publishedReportCount} · 작성 중 ${overview.draftReportCount}`;
   }
   if (overview.publishedReportCount > 0) return "공유됨";
-  if (overview.draftReportCount === overview.reportCount) return "초안";
+  if (overview.draftReportCount === overview.reportCount) return "작성 중";
   return "상태 확인 필요";
 }
 
@@ -376,6 +377,7 @@ export default function EventOverview({ eventId }: { eventId: string }) {
   // The shell's name for this very event (null until it has read it): the loading header already carries the final title.
   const [state, setState] = useState<OverviewState>({ kind: "loading" });
   const [reloadRequest, setReloadRequest] = useState({ sequence: 0, automatic: false });
+  const [stageRequest, setStageRequest] = useState(0);
   const lastFullRead = useRef<{ eventId: string; version: string | null; at: number } | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [refreshError, setRefreshError] = useState<string | null>(null);
@@ -483,7 +485,7 @@ export default function EventOverview({ eventId }: { eventId: string }) {
         if (controller.signal.aborted) throw controller.signal.reason;
         const bootstrap = data?.state;
         if (!res.ok || !bootstrap) {
-          const message = "개요를 불러오지 못했습니다. 다시 시도하세요.";
+          const message = "행사 홈을 불러오지 못했습니다. 다시 시도하세요.";
           setRefreshError(message);
           setState((current) => current.kind === "ready" ? current : { kind: "failed", message });
           return;
@@ -739,7 +741,7 @@ export default function EventOverview({ eventId }: { eventId: string }) {
         setRefreshError(null);
       } catch {
         if (!cancelled) {
-          const message = controller.signal.aborted ? "개요 확인이 지연되고 있습니다. 다시 시도하세요." : "연결하지 못했습니다. 다시 시도하세요.";
+          const message = controller.signal.aborted ? "행사 홈 확인이 지연되고 있습니다. 다시 시도하세요." : "연결하지 못했습니다. 다시 시도하세요.";
           setRefreshError(message);
           setState((current) => current.kind === "ready" ? current : { kind: "failed", message });
         }
@@ -772,7 +774,7 @@ export default function EventOverview({ eventId }: { eventId: string }) {
       <ConsolePage pageId="overview" eventId={eventId} titleSwitch={<OverviewViewSwitch eventId={eventId} current="overview" />} eventLine={false} description={"\u00a0"}>
         <ConsoleStatePanel
           kind="loading" shape="overview"
-          message="개요를 불러오고 있습니다."
+          message="행사 홈을 불러오고 있습니다."
         />
       </ConsolePage>
     );
@@ -982,9 +984,13 @@ export default function EventOverview({ eventId }: { eventId: string }) {
     }
   }
 
-  const fieldOperationsLink = (
+  // 끝난 행사의 입장·퇴장 화면은 「끝난 행사입니다」뿐이다: 그리로 보내지 않고 결과 보고서로 보낸다.
+  const fieldOperationsLink = finished ? null : (
     <Link variant={live ? "primary" : "ghost"} href={`${base}/operations`}>입장·퇴장 열기</Link>
   );
+  const homeAction = finished
+    ? <Link className={board.homeOpen} href={`${base}/reports`}>결과 보고서 보기<span aria-hidden="true"> →</span></Link>
+    : <Link className={board.homeOpen} href={`${base}/operations`}>입장·퇴장 열기<span aria-hidden="true"> →</span></Link>;
 
   // 준비·진행 중 개요의 「지금 할 일」(V3.3 V17): 한 줄에 업무명, 판단 한 줄, 건수, 이동. 조건·순서·목적지는 위 목록 그대로다.
   // 판단에 필요한 설명만 남기고, 대응표에 없는 작업 키는 기존 안내(hint)를 그대로 읽는다.
@@ -1037,7 +1043,7 @@ export default function EventOverview({ eventId }: { eventId: string }) {
       label: "현장 준비",
       state: !liveBlocked ? "done" : currentStage === "READY" ? "todo" : "optional",
       text: liveBlocked ? "가동 중인 입장 데스크가 없습니다" : `입장 데스크 ${overview.openEntryDeskCount}개 가동`,
-      action: "입장·퇴장 현황 확인",
+      action: "입장·퇴장 확인",
       href: `${base}/operations`,
     },
     {
@@ -1112,7 +1118,7 @@ export default function EventOverview({ eventId }: { eventId: string }) {
     { id: "READY", label: eventStageLabel("READY"), items: pick(["desk", "program", "page", "message"], 1) },
     { id: "LIVE", label: eventStageLabel("LIVE"), items: [{
       key: "time", label: "행사 시간", state: timeOver ? "warn" : "info",
-      text: timeOver ? `${overview.end}에 끝나는 행사인데 아직 진행 중이에요. 끝낼 때가 됐어요.` : `${overview.date} ${overview.start}–${overview.end}`,
+      text: timeOver ? `${overview.end}에 끝나는 행사인데 아직 진행 중이에요. 끝낼 때가 됐어요.` : [formatEventDateLong(overview.date), eventTime].filter(Boolean).join(" · "),
     }] },
     { id: "ENDED", label: eventStageLabel("ENDED"), items: [
       { key: "intake-closed", label: "참가 접수", state: overview.registrationOpen ? "warn" : "done", text: overview.registrationOpen ? "접수 설정이 아직 열려 있어요" : "접수가 닫혀 있어요",
@@ -1129,7 +1135,7 @@ export default function EventOverview({ eventId }: { eventId: string }) {
     : stageGuard === "ARCHIVE_OPEN_WORK" ? { text: "접수를 닫고, 진행 중인 참여 프로그램도 모두 닫아야 해요.", ...(overview.registrationOpen ? { action: "접수 설정", href: `${base}/participants/registration` } : { action: "참여 프로그램 닫기", href: `${base}/programs` }) } : null;
   const stageCard = stageIndex >= 0 ? (
     <StageProgress key={currentStage} stages={stageEntries} currentId={currentStage} nextBlocked={stageBlockedBy} eventId={eventId}
-      canChangeStage={sessionActor ? canWriteEvent({ role: sessionActor.role, userId: sessionActor.userId, memberships: overview.memberships, eventId }, "event.stage") : null} onStageChanged={() => reloadOverview()} />
+      canChangeStage={sessionActor ? canWriteEvent({ role: sessionActor.role, userId: sessionActor.userId, memberships: overview.memberships, eventId }, "event.stage") : null} onStageChanged={() => reloadOverview()} openRequest={stageRequest} />
   ) : null;
 
   const trend = overview.applicationTrend;
@@ -1141,7 +1147,7 @@ export default function EventOverview({ eventId }: { eventId: string }) {
       <div className={board.prepHero}>
         <div className={board.cardHead}>
           <h3 className={board.cardTitle}>행사 준비</h3>
-          {goLiveReady || draftReady ? null : <Link className={board.stepLink} href={`${base}#event-stage`}>단계 설정<span aria-hidden="true">›</span></Link>}
+          {goLiveReady || draftReady ? null : <Link className={board.stepLink} href={`${base}#event-stage`} onClick={() => setStageRequest((count) => count + 1)}>단계 설정<span aria-hidden="true">›</span></Link>}
         </div>
         <div className={board.prepTop}>
           <p className={board.prepFraction}><strong>{requiredDone}</strong><span>/{requiredItems.length} 필수 준비</span></p>
@@ -1177,7 +1183,7 @@ export default function EventOverview({ eventId }: { eventId: string }) {
             ) : null}
           </div>
           {goLiveReady || draftReady ? (
-            <Link className={board.footAction} variant="secondary" href={`${base}#event-stage`}>{goLiveReady ? "진행 중으로 전환" : `${nextStageText}로 전환`}</Link>
+            <Link className={board.footAction} variant="secondary" href={`${base}#event-stage`} onClick={() => setStageRequest((count) => count + 1)}>{goLiveReady ? "진행 중으로 전환" : `${nextStageText}${roParticle(nextStageText)} 전환`}</Link>
           ) : nextTodo || holdBack ? (
             <Link className={`${board.stepLink} ${board.footAction}`} href={(nextTodo ?? holdBack)!.href}>{(nextTodo ?? holdBack)!.action}<span aria-hidden="true">›</span></Link>
           ) : null}
@@ -1331,7 +1337,7 @@ export default function EventOverview({ eventId }: { eventId: string }) {
               </div>
               <div className={board.homeEntryFoot}>
                 <p className={board.liveLabel}>{overview.approved ? `참가 확정 ${overview.approved}명 중 ${overview.everInApproved}명 입장` : "아직 참가 확정된 참가자가 없습니다."}</p>
-                <Link className={board.homeOpen} href={`${base}/operations`}>입장·퇴장 열기<span aria-hidden="true"> →</span></Link>
+                {homeAction}
               </div>
             </>
           ) : (
@@ -1339,7 +1345,7 @@ export default function EventOverview({ eventId }: { eventId: string }) {
               <p className={board.liveCount}><strong className={board.liveUnknown}>확인 불가</strong></p>
               <div className={board.homeEntryFoot}>
                 <p className={board.liveLabel}>집계를 표시할 수 없습니다. 새로고침해도 계속되면 조직 관리자에게 문의하세요.</p>
-                <Link className={board.homeOpen} href={`${base}/operations`}>입장·퇴장 열기<span aria-hidden="true"> →</span></Link>
+                {homeAction}
               </div>
             </>
           )}
@@ -1547,7 +1553,7 @@ export default function EventOverview({ eventId }: { eventId: string }) {
             <span aria-hidden="true">· </span>아직 기록이 없습니다 · <time dateTime={overview.updatedAt}>마지막 갱신 {UPDATED_TIME_FORMAT.format(new Date(overview.updatedAt))}</time>
           </span>
           <RecentRefreshButton onClick={reloadOverview} busy={refreshing} />
-          {refreshing ? <p className={styles.refreshStatus} role="status">최신 개요를 불러오고 있습니다.</p> : null}
+          {refreshing ? <p className={styles.refreshStatus} role="status">최신 내용을 불러오고 있습니다.</p> : null}
         </div>
       ) : (
       <ConsoleSection
@@ -1562,7 +1568,7 @@ export default function EventOverview({ eventId }: { eventId: string }) {
           </div>
         )}
       >
-        {refreshing ? <p className={styles.refreshStatus} role="status">최신 개요를 불러오고 있습니다.</p> : null}
+        {refreshing ? <p className={styles.refreshStatus} role="status">최신 내용을 불러오고 있습니다.</p> : null}
         {!overview.checksAvailable ? <ConsoleEmptyState kind="error-soft" title="출입 기록을 확인할 수 없습니다" description="새로고침해도 계속되면 조직 관리자에게 문의하세요." /> : overview.recent.length ? (
           <ul className={styles.activityList}>
             {overview.recent.map((check) => {

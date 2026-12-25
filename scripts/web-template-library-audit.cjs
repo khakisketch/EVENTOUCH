@@ -7,6 +7,7 @@ const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
 const { messageStep, openRecipientList, openTemplatesPage, confirmAction } = require('./ui-journey-helpers.cjs');
+const { BASIC_TEMPLATES } = require('../apps/web/lib/basic-templates.cjs');
 const axe = require('axe-core').source;
 let phase = 'setup';
 (async () => {
@@ -82,11 +83,14 @@ let phase = 'setup';
     const switched = (id, on) => page.locator(`[data-template-id="${id}"][data-template-on="${on}"]`).waitFor();
     phase = 'search, empty results and draft retention';
     await newTemplateButton.click(); await page.locator('#template-name').fill('작성 중인 새 문구'); await page.locator('#template-body').fill('보존할 초안'); await closeEditor();
-    await search.fill('입장'); check('name search returns matching template', await page.locator('[data-template-id]').count() === 1);
+    // 2026-12-25: the five basic messages are listed after the event's own seven.
+    const listed = () => page.locator('[data-template-id]').evaluateAll(rows => rows.map(row => row.dataset.templateId));
+    check('own templates first, then the five basic ones', JSON.stringify((await listed()).slice(7)) === JSON.stringify(BASIC_TEMPLATES.map(item => item.id)));
+    await search.fill('주차'); check('name search returns matching template', JSON.stringify(await listed()) === JSON.stringify([templates[3].id]));
     await search.fill('동문'); check('body search also finds wording', await row(templates[0].id).isVisible());
     await search.fill('없는문구999'); await page.getByText('조건에 맞는 템플릿이 없습니다.', { exact: true }).waitFor();
     await page.getByRole('button', { name: '전체 보기', exact: true }).click();
-    check('reset restores list without clearing the editor', await page.locator('[data-template-id]').count() === 7 && await peekDraft() === '보존할 초안');
+    check('reset restores list without clearing the editor', (await listed()).length === 12 && await peekDraft() === '보존할 초안');
     check('search and filter never write', writes.length === 0);
     await row(templates[0].id).getByRole('button', { name: '고치기', exact: true }).click();
     await page.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]').getByRole('button', { name: '취소', exact: true }).click();
@@ -101,7 +105,7 @@ let phase = 'setup';
     await confirmAction(page, '끄기');
     await switched(templates[0].id, false);
     check('archive preserves unsaved editor', await peekDraft() === '보존할 초안');
-    check('switched-off wording stays listed with its switch off', await page.locator('[data-template-id]').count() === 7 && await toggle(templates[0].id).getAttribute('aria-checked') === 'false');
+    check('switched-off wording stays listed with its switch off', (await listed()).length === 12 && await toggle(templates[0].id).getAttribute('aria-checked') === 'false');
     check('archived wording cannot be used or edited', await row(templates[0].id).getByRole('button', { name: '이걸로 보내기', exact: true }).count() === 0 && await row(templates[0].id).getByRole('button', { name: '고치기', exact: true }).count() === 0);
     await capture('archived-1280');
     await page.goto(base, { waitUntil: 'networkidle' }); await page.locator('#message-compose-open').click(); // the compose entry is a link on the 발송 관리 page

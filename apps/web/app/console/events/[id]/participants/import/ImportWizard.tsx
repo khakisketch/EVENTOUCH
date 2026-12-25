@@ -1,4 +1,5 @@
 "use client";
+import { eulParticle, eunParticle, iGaParticle } from "../../../../../../lib/korean-particle.cjs";
 import ProductButton from "../../../../../ui/ProductButton";
 
 import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
@@ -165,12 +166,12 @@ function parseChecked(raw: string): boolean | null {
 function readAnswer(field: ExtraField, raw: string): { value: string | boolean } | { error: string } {
   if (field.type === "checkbox") {
     const checked = parseChecked(raw);
-    if (checked === null) return { error: `${field.label}은(는) 예·아니오로 입력하세요(${raw.slice(0, 20)})` };
+    if (checked === null) return { error: `${field.label}${eunParticle(field.label)} 예·아니오로 입력하세요(${raw.slice(0, 20)})` };
     if (field.required && !checked) return { error: `${field.label}에 동의(체크)해야 합니다` };
     return { value: checked };
   }
-  if (!raw) return field.required ? { error: `${field.label}을(를) 입력하세요` } : { value: "" };
-  if (raw.length > 4000) return { error: `${field.label}이(가) 4,000자를 초과합니다` };
+  if (!raw) return field.required ? { error: `${field.label}${eulParticle(field.label)} 입력하세요` } : { value: "" };
+  if (raw.length > 4000) return { error: `${field.label}${iGaParticle(field.label)} 4,000자를 초과합니다` };
   if (field.type === "select" && !field.options.includes(raw)) return { error: `${field.label}의 선택지에 없는 값입니다(${raw.slice(0, 20)})` };
   if (field.type === "email" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(raw)) return { error: `${field.label} 형식을 확인하세요` };
   return { value: raw };
@@ -1257,7 +1258,7 @@ export default function ImportWizard({ eventId, onDismiss, onCommitted, knownCom
                 ) : null}
                 {unmappedRequired.length ? (
                   <ConsoleFeedback kind="info">
-                    필수 신청 항목 {unmappedRequired.map((field) => field.label).join("·")}은(는) 연결된 열이 없어 가져온 참가자의 답이 비어 있습니다. 파일에 같은 제목의 열을 넣거나, 가져온 뒤 참가자 정보에서 채울 수 있습니다.
+                    필수 신청 항목 {unmappedRequired.map((field) => field.label).join("·")}{eunParticle(unmappedRequired[unmappedRequired.length - 1].label)} 연결된 열이 없어 가져온 참가자의 답이 비어 있습니다. 파일에 같은 제목의 열을 넣거나, 가져온 뒤 참가자 정보에서 채울 수 있습니다.
                   </ConsoleFeedback>
                 ) : null}
               </div>

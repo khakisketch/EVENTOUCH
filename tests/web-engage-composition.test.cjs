@@ -49,9 +49,22 @@ test('the participation hub returns to itself without changing direct program li
   assert.doesNotMatch(home, /퀴즈·설문·Q&A/u);
   assert.match(client, /setFromPlay\(params\.get\("from"\) === "play"\)/u);
   assert.match(client, /const hubHref = `\/event\/\$\{encodeURIComponent\(slug\)\}\/home\?view=play`;/u);
-  assert.match(client, /const backHref = fromPlay \? hubHref : `\/event\/\$\{encodeURIComponent\(slug\)\}\/home`;/u, 'a direct link keeps the home as its way back; a hub link returns to the hub (W75)');
+  assert.match(client, /const backHref = fromPlay \? hubHref : fromProgram \? programHref : `\/event\/\$\{encodeURIComponent\(slug\)\}\/home`;/u, 'a direct link keeps the home as its way back; a hub link returns to the hub (W75), a 프로그램 row to the 프로그램 screen');
   assert.match(client, /backLabel\)\}/u);
   assert.match(client, /const value = params\.get\("program"\) \?\? ""/u);
+});
+
+test('2026-12-25: an event opened from the 프로그램 screen goes back to it, a quiz question to its quiz first', () => {
+  assert.match(client, /setFromProgram\(params\.get\("from"\) === "program"\)/u);
+  assert.match(client, /const programHref = `\/event\/\$\{encodeURIComponent\(slug\)\}\/program`;/u);
+  assert.match(client, /const listHref = fromProgram\s*\? listType \? `\/event\/\$\{encodeURIComponent\(slug\)\}\/engage\?type=\$\{listType\}&from=program` : programHref/u);
+  assert.match(client, /fromProgram \? `&type=\$\{encodeURIComponent\(module\.type\)\}&from=program` : ""/u, 'a row of the list keeps the way back');
+  assert.match(client, /const listLabel = fromProgram && !listType \? "프로그램으로 돌아가기" : `\$\{listName\} 목록으로 돌아가기`;/u);
+  const home = fs.readFileSync(path.join(dir, '../home/HomeShell.tsx'), 'utf8');
+  assert.match(home, /const toProgram = gameOpen && openedFrom !== "play" && new URLSearchParams\(window\.location\.search\)\.get\("from"\) === "program";/u);
+  assert.match(home, /if \(toProgram\) \{\s*router\.push\(`\/event\/\$\{encodeURIComponent\(slug\)\}\/program`\);\s*return;/u, 'the lucky number, roulette, team vote and stamps too');
+  const spotlight = fs.readFileSync(path.join(dir, '../AttendeeSpotlight.tsx'), 'utf8');
+  assert.equal((spotlight.match(/&\$\{FROM_PROGRAM\}/gu) ?? []).length, 5, 'the live banner opens the same screens with the same way back');
 });
 
 test('program state is a chip and choices are hairline rows with the radio on the text line', () => {
@@ -98,7 +111,9 @@ test('kind tabs and cards carry a kind icon; the way out is a quiet list on the 
   assert.match(css, /summary span\[data-state\]\s*\{/u, 'the state chip rule no longer catches the icon');
   // Reopened 2026-11-20: the way out is AttendeeListRow rows in one soft card (white on an a2 ground).
   assert.match(client, /<AttendeeListRow icon="ticket" title="모바일 티켓" href=\{`\/event\/\$\{encodeURIComponent\(slug\)\}\/home\?view=qr`\} \/>/u);
-  assert.match(client, /<AttendeeListRow icon="gift" title="게임·경품 포함 전체 참여 보기" href=\{hubHref\} \/>/u, 'the plain list points at the one hub');
+  // Reopened 2026-12-25: the one list of an event's programs is the 프로그램 screen; the hub is left only to those who came from it.
+  assert.match(client, /<AttendeeListRow icon="gift" title="게임·경품 포함 전체 참여 보기" href=\{fromPlay \? hubHref : programHref\} \/>/u, 'the plain list points at the 프로그램 screen');
+  assert.match(client, /href=\{fromPlay \? hubHref : programHref\}>다른 참여 보기/u);
   assert.match(css, /\.pageFooter\s*\{[^}]*color-mix\(in srgb, var\(--ink\) 5%/su);
 });
 

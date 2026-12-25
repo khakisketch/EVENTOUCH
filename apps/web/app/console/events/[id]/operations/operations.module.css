@@ -356,26 +356,19 @@
    it now". They sit side by side as two setting cards. */
 .presetGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s5); align-items: start; margin-top: var(--s6); }
 .presetGrid:empty { display: none; }
-.presetFold {
+/* 부스 지도와 스탬프 완주 경품은 자기 메뉴라 위에 부스 목록이 없다: 빈 자리를 남기지 않고, 지도는 위치를 찍기 쉽게 넓게 쓴다. */
+.steps:empty { display: none; }
+.steps:empty + .presetGrid { margin-top: 0; }
+.presetGrid[data-part="map"] { grid-template-columns: minmax(0, 56rem); }
+.presetCard {
+  display: grid;
+  gap: var(--s3);
+  min-width: 0;
+  padding: var(--s4);
   border: 1px solid var(--line);
   border-radius: var(--r-card);
   background: var(--paper);
-  transition: border-color 0.12s;
 }
-.presetFold:hover { border-color: var(--line-strong); }
-.presetFold[open] { border-color: var(--ink); }
-.presetSummary {
-  display: flex;
-  align-items: center;
-  min-height: 44px;
-  padding: var(--s3) var(--s4);
-  color: var(--ink);
-  font-size: var(--text-md);
-  font-weight: var(--fw-strong);
-  cursor: pointer;
-}
-.presetFold[open] .presetSummary { border-bottom: 1px solid var(--line); }
-.presetBody { display: grid; gap: var(--s3); min-width: 0; margin: var(--s4); }
 
 @media (max-width: 768px) {
   /* Display picker stacks on phones: the select owns its row so the
@@ -404,7 +397,7 @@
   .scanPhone { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .locationOpen, .locationChevron, .presetFold, .deskCard, .cardMore svg, .foldSummary, .foldChevron { transition: none; }
+  .locationOpen, .locationChevron, .deskCard, .cardMore svg, .foldSummary, .foldChevron { transition: none; }
   .cardOpen:hover .cardMore svg { transform: none; }
   .locationOpen:hover .locationChevron { transform: none; }
 }

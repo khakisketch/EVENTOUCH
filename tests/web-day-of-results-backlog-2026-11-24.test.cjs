@@ -23,7 +23,7 @@ const operations = read("operations", "OperationsWorkspace.tsx");
 
 test("R1/R2 현장 모드 지급은 그 줄에서 먼저 확인하고, 버튼은 줄어들지 않는다", () => {
   assert.match(live, /onClick=\{\(\) => setPendingRewardId\(reward\.id\)\}>지급 처리<\/ProductButton>/u, "the button only opens the confirm");
-  assert.match(live, /을\(를\) 지급할까요\? 처리한 뒤에는 취소할 수 없습니다\./u);
+  assert.match(live, /\$\{eulParticle\(reward\.name\)\} 지급할까요\? 처리한 뒤에는 취소할 수 없습니다\./u);
   assert.match(live, /confirmLabel="지급 처리하기"/u);
   assert.match(live, /onConfirm=\{\(\) => \{ setPendingRewardId\(null\); onFulfill\(reward\); \}\}/u, "the write happens only after the confirm");
   assert.doesNotMatch(live, /onClick=\{\(\) => onFulfill\(reward\)\}/u);

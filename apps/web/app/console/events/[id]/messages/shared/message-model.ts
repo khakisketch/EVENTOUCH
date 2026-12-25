@@ -1,4 +1,5 @@
 import { findSmsTextIssue } from "../../../../../../lib/sms-text-validation.cjs";
+import { BASIC_TEMPLATES } from "../../../../../../lib/basic-templates.cjs";
 import { hasValidScheduledInstant, isOverdueManualMessage, messageNeedsAttention } from "../../../../../../lib/message-attention";
 import type { CloseSnapshot } from "../../../../console-event-close";
 import type { ConsoleEventMeta } from "../../../../console-ui/ConsolePageHeader";
@@ -237,23 +238,17 @@ function previewMessageExample(body: string, eventName: string, eventDate: strin
 // Reopened 2026-11-23 (owner decision): one-screen checklist composer.
 // Audience presets come first (A), content can start from a purpose template
 // (B's purposes as a loader, not a separate screen), and the four zones sit
-// on one screen (C). Purpose templates are built-in starting text only: they
-// never send, never bind a server template, and every field stays editable.
+// on one screen (C). A purpose is what one of the five basic templates also fills in
+// (who and when); its name and text come from 「템플릿 설정」. It never sends.
 type AudiencePreset = "approved" | "not-entered" | "pending";
 type EventOffset = { days: number; time: string };
 type PurposeTemplate = { key: string; label: string; hint: string; body: string; audience: AudiencePreset | null; schedule: EventOffset | null };
-const PURPOSE_TEMPLATES: readonly PurposeTemplate[] = [
-  { key: "reminder", label: "전날 안내", hint: "참가 확정 · 행사 하루 전 18:00", audience: "approved", schedule: { days: 1, time: "18:00" },
-    body: "안녕하세요 {{이름}}님, 내일 {{행사명}}에서 뵙겠습니다.\n일시: {{행사일}}\n입장할 때 아래 티켓의 QR을 보여 주세요.\n{{티켓링크}}" },
-  { key: "entry", label: "입장 안내", hint: "확정자 중 미입장 · 지금", audience: "not-entered", schedule: null,
-    body: "{{이름}}님, {{행사명}} 입장이 시작되었습니다.\n입구에서 아래 티켓의 QR을 보여 주세요.\n{{티켓링크}}" },
-  { key: "change", label: "일정·장소 변경", hint: "참가 확정 · 지금", audience: "approved", schedule: null,
-    body: "[{{행사명}}] 변경 안내\n{{이름}}님, 행사 정보가 바뀌어 알려 드립니다.\n- 변경 전: \n- 변경 후: \n문의: " },
-  { key: "winner", label: "당첨 안내", hint: "직접 고른 당첨자 · 지금", audience: null, schedule: null,
-    body: "{{이름}}님, 축하합니다! {{행사명}} 추첨에 당첨되었습니다.\n럭키 번호: {{럭키번호}}\n경품 수령처에서 티켓을 보여 주세요." },
-  { key: "thanks", label: "감사 인사", hint: "참가 확정 · 행사 다음 날 10:00", audience: "approved", schedule: { days: -1, time: "10:00" },
-    body: "{{이름}}님, {{행사명}}에 함께해 주셔서 감사합니다.\n다음 행사에서 다시 뵙겠습니다." },
-];
+const PURPOSE_TEMPLATES: readonly PurposeTemplate[] = BASIC_TEMPLATES.map(({ id, name, description, body, audience, schedule }) => ({ key: id, label: name, hint: description, body, audience, schedule }));
+/** A basic template as it now reads, with who and when it fills in; null for a template of the event's own. */
+function purposeOf(template: Template): PurposeTemplate | null {
+  const purpose = template.channel === "ALIMTALK" ? undefined : PURPOSE_TEMPLATES.find((item) => item.key === template.id);
+  return purpose ? { ...purpose, label: template.name, hint: template.description, body: template.body } : null;
+}
 const EVENT_OFFSET_CHOICES = [
   { days: 3, label: "행사 3일 전" },
   { days: 2, label: "행사 2일 전" },
@@ -855,5 +850,5 @@ function readComposeEntryParams(search: string): { kind: "copy" | "edit" | "temp
   return null;
 }
 
-export { ALIMTALK_BUTTON_LIMIT, ALIMTALK_BUTTON_TARGETS, ALIMTALK_STARTERS, alimtalkDate, eventVariables, ALIMTALK_CATEGORIES, alimtalkReviewView, MMS_IMAGE_MAX_BYTES, ALIMTALK_CARD_LIMIT, recipientEligible, recipientVersionsMatch, EMPTY_TEMPLATE, EMPTY_CAMPAIGN, previewMessageExample, PURPOSE_TEMPLATES, EVENT_OFFSET_CHOICES, koreaToday, FIELD_LABELS, ATTENTION_STATUSES, isOverdue, needsAttention, RECIPIENT_STATUS_OPTIONS, asRecord, text, IMMEDIATE_SEND_NEEDS_CONNECTION, ALIMTALK_FALLBACK_NOTICE, ALIMTALK_NO_FALLBACK_NOTICE, campaignCharsetIssue, MESSAGE_CHANNEL_CHOICES, TEMPLATE_CHANNEL_CHOICES, textFamilyChannel, familyLabel, authoringTypeLabel, channelLabel, scheduleModeNotice, scheduleServerStatus, scheduleCheckedAt, scheduleStatusWithTime, participantStatusLabel, maskPhone, parseRecipientChanges, messageStatusLabel, deliveryStatusLabel, campaignStatusView, deliveryStatusView, failureReasonLabel, statusTone, hasExplicitTimeZone, scheduledInstant, formatHumanInstant, formatDate, formatScheduledInput, formatWhenShort, formatSavedSchedule, serverError, parseAutoNotify, parseTemplate, parseParticipant, parseDelivery, parseCampaign, TEMPLATE_VARIABLE_NAMES, canReloadCampaign, canReloadReservationEdit, readComposeEntryParams };
+export { purposeOf, ALIMTALK_BUTTON_LIMIT, ALIMTALK_BUTTON_TARGETS, ALIMTALK_STARTERS, alimtalkDate, eventVariables, ALIMTALK_CATEGORIES, alimtalkReviewView, MMS_IMAGE_MAX_BYTES, ALIMTALK_CARD_LIMIT, recipientEligible, recipientVersionsMatch, EMPTY_TEMPLATE, EMPTY_CAMPAIGN, previewMessageExample, PURPOSE_TEMPLATES, EVENT_OFFSET_CHOICES, koreaToday, FIELD_LABELS, ATTENTION_STATUSES, isOverdue, needsAttention, RECIPIENT_STATUS_OPTIONS, asRecord, text, IMMEDIATE_SEND_NEEDS_CONNECTION, ALIMTALK_FALLBACK_NOTICE, ALIMTALK_NO_FALLBACK_NOTICE, campaignCharsetIssue, MESSAGE_CHANNEL_CHOICES, TEMPLATE_CHANNEL_CHOICES, textFamilyChannel, familyLabel, authoringTypeLabel, channelLabel, scheduleModeNotice, scheduleServerStatus, scheduleCheckedAt, scheduleStatusWithTime, participantStatusLabel, maskPhone, parseRecipientChanges, messageStatusLabel, deliveryStatusLabel, campaignStatusView, deliveryStatusView, failureReasonLabel, statusTone, hasExplicitTimeZone, scheduledInstant, formatHumanInstant, formatDate, formatScheduledInput, formatWhenShort, formatSavedSchedule, serverError, parseAutoNotify, parseTemplate, parseParticipant, parseDelivery, parseCampaign, TEMPLATE_VARIABLE_NAMES, canReloadCampaign, canReloadReservationEdit, readComposeEntryParams };
 export type { AlimtalkStarter, TemplateButton, StatusView, Template, Participant, Delivery, Campaign, ReadyState, RecipientChange, ChangeDetails, MessageSchedule, WorkspaceState, TemplateDraft, TemplateAttempt, CampaignDraft, CommandResult, ServerError, CampaignFieldError, SendPending, ProviderCheckAttempt, AudiencePreset, EventOffset, PurposeTemplate };

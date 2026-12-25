@@ -5,6 +5,7 @@
 // `opacity` is a scene-only style key (a shade over a photo), allowed by `{ opacity: true }`.
 
 const slideCatalogue = require('../apps/web/lib/report-slides.cjs');
+const { eulParticle } = require('../apps/web/lib/korean-particle.cjs');
 
 const HEX_COLOR = /^#[0-9A-Fa-f]{6}$/;
 const STYLE_KEYS = new Set(['size', 'weight', 'align', 'valign', 'color', 'fill', 'line', 'lineWidth', 'pad', 'italic']);
@@ -12,7 +13,7 @@ const GEOMETRY_TOLERANCE = 0.011;
 
 function elementNumber(ctx, value, low, high, field, label) {
   if (typeof value !== 'number' || !Number.isFinite(value) || value < low || value > high) {
-    throw ctx.fail(400, `${label}을(를) ${low}~${high} 범위로 입력하세요`, field);
+    throw ctx.fail(400, `${label}${eulParticle(label)} ${low}~${high} 범위로 입력하세요`, field);
   }
   return Math.round(value * 100) / 100;
 }

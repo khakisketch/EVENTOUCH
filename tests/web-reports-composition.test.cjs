@@ -47,8 +47,9 @@ test('the report tab keeps its address and the close flow is contextual', () => 
 test('saved reports are picked through an ink-underline tab switcher, not a row list', () => {
   assert.match(workspace, /className=\{styles\.switchbar\} role="tablist" aria-label="보고서 선택"/u);
   assert.match(workspace, /role="tab" aria-selected=\{detail\?\.id === report\.id\}/u, 'the open report is the selected tab');
-  assert.match(workspace, /className=\{styles\.reportTab\} disabled=\{Boolean\(creatingReport \|\| draftDirty \|\| busy \|\| pendingReport\)\} onClick=\{\(\) => openReport\(report\.id\)\}/u);
+  assert.match(workspace, /className=\{styles\.reportTab\} disabled=\{Boolean\(creatingReport \|\| draftDirty \|\| busy \|\| pendingReport\)\} onClick=\{\(\) => \{ openReport\(report\.id\);/u);
   assert.match(workspace, /\{report\.status === "PUBLISHED" \? "잠긴 버전" : "작성 중"\}/u, 'each tab carries the same locked/draft state as a short label');
+  assert.match(workspace, /className=\{styles\.reportTabStamp\}>집계 \{capturedLabel\(report\.snapshot\?\.capturedAt\)\}/u, 'two reports with the same title are told apart by when they were counted');
   // Owner 2026-12-25: the 공유 완료 record is gone from the screen; a draft is never locked from here.
   assert.doesNotMatch(workspace, /공유 완료/u, "no 공유 완료 button or wording on the report screen");
   assert.match(css, /^\.switchbar \{/mu);
@@ -78,7 +79,12 @@ test('slides are fixed MAI Partners branding: one orange, bundled logos, a fixed
   assert.equal(catalogue.ASSET_URLS['mai-orange'], '/report/mai-logo-orange.png');
   assert.match(slideLayout, /asset: 'mai-orange'/u);
   assert.match(slideLayout, /asset: 'mai-white'/u);
-  assert.match(slideLayout, /ⓒ 2026 Mai Partners\. All rights Reserved\./u);
+  // 2026-12-25: the year is the event's, not a fixed one.
+  assert.match(slideLayout, /Mai Partners\. All rights Reserved\./u);
+  const { layoutElements } = require('../apps/web/lib/report-slide-layout.cjs');
+  const footerText = (snapshot) => JSON.stringify(layoutElements({ id: 's', kind: 'space', texts: {}, images: [] }, { snapshot }));
+  assert.match(footerText({ event: { date: '2027-04-22' } }), /ⓒ 2027 Mai Partners\. All rights Reserved\./u);
+  assert.match(footerText({ event: {} }), /ⓒ Mai Partners\. All rights Reserved\./u, 'no date: no year rather than a wrong one');
   assert.match(slideLayout, /'Thanks for Leading'/u);
   assert.match(slideComponent, /ASSET_URLS\[element\.asset\]/u, 'the renderer resolves the bundled logos by name');
   assert.doesNotMatch(workspace, /type="color"|테마 색|report-color/u);
@@ -198,14 +204,14 @@ test('empty photo frames are left out of the output; every element can be dragge
 });
 
 
-test('the close map keeps a one-line status plus the full 7-step checklist, folded', () => {
+test('the close map keeps a one-line status plus the full 7-step checklist, open from the start', () => {
   assert.match(closeFlow, /className=\{styles\.statusLine\}/u);
   assert.match(closeFlow, /className=\{styles\.statusDot\}/u);
   assert.match(closeFlow, /마감 \$\{stepNumber\}\/7/u);
-  assert.match(closeFlow, /<details className=\{styles\.closeDetails\}>/u);
+  assert.match(closeFlow, /<details className=\{styles\.closeDetails\} open>/u);
   assert.match(closeFlow, /전체 마감 단계와 조건 확인/u);
-  // All seven checklist items and their links are unchanged.
-  assert.match(closeFlow, /승인 대기 \{inputs\.pending\}명 — 참가 확정과 구분되며/u);
+  // All seven checklist items stay; the reason and the link of a step show while it still has something to do (2026-12-25).
+  assert.match(closeFlow, /승인 대기 \{inputs\.pending\}명\{inputs\.pending \? <> — 참가 확정과 구분되며/u);
   assert.match(closeFlow, /보고서 생성·검토 — 보고서의 집계는 만든 시점으로 고정됩니다/u);
   assert.doesNotMatch(closeFlow, /공유 완료|확정\(수정 잠금\)/u, 'the close flow has no 공유 완료 step');
   assert.match(closeFlow, /const frozen = Boolean\(report\);/u, 'the report step is done once a report is chosen');
@@ -229,7 +235,10 @@ test('no raw hex or rgb() in the stylesheet outside the one validated series-col
   assert.match(workspace, /detail\.status === "DRAFT" && !inlineEdit && !draftDirty \?/, '슬라이드 편집 stays hidden while unsaved');
   assert.match(workspace, /runCommand\("report\.update", \{ \.\.\.payload, id: editReport\.id, expectedVersion: editReport\.version \}/);
   assert.match(workspace, /useConsoleDraftGuard\(!pristine/);
-  assert.match(workspace, /state\.reports\.length > 0 \? \(\s*<details className=\{styles\.reportHistory\}/);
+  // 2026-12-25: the list of reports and 「보고서 추가」 are never folded away, and a report that is behind offers the next one right there.
+  assert.match(workspace, /state\.reports\.length > 0 \? \(\s*<details className=\{styles\.reportHistory\} open>/);
+  assert.match(workspace, /최신 집계를 담으려면 새 보고서를 만드세요\. " : null\}[\s\S]{0,700}onClick=\{openReportCreate\}>보고서 만들기<\/ProductButton>/u);
+  assert.match(workspace, /openReport\(report\.id\); setMobileReportView\("preview"\);/u, 'on a phone the picked report comes into view');
   assert.match(workspace, /\.\.\.\(initial && slidesChanged && slideDraft \? \{ slides: slideDraft\.slides, ratio: slideDraft\.ratio \} : \{\}\)/, 'only changed slides are sent');
 });
 

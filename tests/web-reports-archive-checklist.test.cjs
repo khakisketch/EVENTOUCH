@@ -28,6 +28,11 @@ test('each archive prerequisite links to its own fix', () => {
   assert.match(read(REPORTS), /pending: state\.metrics\.pending/u, 'hub receives the current pending count, not a second copy');
   assert.match(workspace, /\/programs`/u, 'open programs jump to the program screen');
   assert.match(workspace, /\/draws`/u, 'draw-side opens jump to the draws screen');
+  // 2026-12-25: a finished step names its state only; its 「…에서 닫기」 shows while there is something to close.
+  assert.match(workspace, /\{inputs\.openModules\.length \? <ProductLink[^>]*>참여 프로그램에서 닫기/u);
+  assert.match(workspace, /\{openDrawWork \? <> 럭키드로우·투표·룰렛 진행 중 \{openDrawWork\}개 <ProductLink/u);
+  assert.match(workspace, /\{inputs\.registrationOpen \? <ProductLink[^>]*>참가 접수에서 닫기/u);
+  assert.match(read(REPORTS), /openDrawWork: readCloseSnapshot\(event, workspace\)\.openDrawWork/u, 'the same count the 마감 bar of the other screens warns with');
 });
 
 test('the open report survives a checklist round-trip in the hash', () => {

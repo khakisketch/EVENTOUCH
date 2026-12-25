@@ -5,6 +5,7 @@ const { clearCopiedPublication } = require('./content-publication');
 const crypto = require('node:crypto');
 const { isDeepStrictEqual } = require('node:util');
 const { publicWorkspace } = require('./public-events');
+const { enteredTagline } = require('./page-intro');
 const { isCalendarDate, toCapacityNumber, isSafeIntegerCapacity } = require('./validation');
 const { ticketReviewState } = require('./ticket-lifetime');
 const { attendanceNeedsReview, indexLatestChecks } = require('../apps/web/lib/attendance-state.cjs');
@@ -113,7 +114,7 @@ function emptyWorkspace() {
     // 독립 스크린(설정만. 주소 토큰은 display_screen_tokens에 해시로만 있다). 새 행사에 복제하지 않는다.
     screens: [],
     screenPublic: { name: 'none', company: false, confirmedAt: null, confirmedBy: null, revision: 0 },
-    branding: { tagline: '행사 안내를 확인하세요.', logo: null, keyvisual: null },
+    branding: { tagline: '', logo: null, keyvisual: null },
     stampMode: 'STAFF',
     allowReentry: true,
     price: 0,
@@ -198,7 +199,7 @@ function normalizeWorkspace(value) {
     if (!Object.hasOwn(source, key)) workspace[key] = null;
   }
   workspace.venue = { ...defaults.venue, ...object(source.venue) };
-  workspace.branding = { ...defaults.branding, ...object(source.branding) };
+  workspace.branding = { ...defaults.branding, ...object(source.branding), tagline: enteredTagline(source.branding) };
   workspace.display = { ...defaults.display, ...object(source.display) };
   workspace.boothMap = { draft: null, published: null, ...object(source.boothMap) };
   workspace.screenPublic = { ...defaults.screenPublic, ...object(source.screenPublic) };

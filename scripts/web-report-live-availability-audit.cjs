@@ -151,7 +151,7 @@ async function main() {
     await page.waitForFunction(() => !document.body.textContent.includes('사진 자료를 확인할 수 없'));
     assert.match(await analysis.innerText(), /취소 제외 등록\s+\d+\s+명/);
     // With saved reports and every source available the list-bar 보고서 만들기 is hidden (87fc62eb); the same create action is
-    // 「보고서 추가」 in the folded 보고서 이력, which must be enabled again once the sources are back.
+    // 「보고서 추가」 in the 보고서 이력, which must be enabled again once the sources are back.
     const history = page.locator('details').filter({ has: page.locator('summary', { hasText: /^보고서 이력/ }) }).first();
     if (!await history.evaluate(el => el.open)) await history.locator('summary').click();
     assert.equal(await history.getByRole('button', { name: '보고서 추가', exact: true }).isEnabled(), true);

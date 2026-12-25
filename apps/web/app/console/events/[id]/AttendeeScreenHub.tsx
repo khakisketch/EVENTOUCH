@@ -65,7 +65,7 @@ async function readSummary(eventId: string, signal?: AbortSignal): Promise<Summa
     const event = events.find((item) => record(item)?.id === eventId);
     const workspace = record(record(state?.workspaces)?.[eventId]);
     if (!event || !workspace) return null;
-    const drawStatuses = drawEventsSnapshot(workspace).events.map((draw) => String(draw.status));
+    const drawStatuses = drawEventsSnapshot(workspace, record(event)?.features).events.map((draw) => String(draw.status));
     return { statuses: attendeeScreenStatuses(event, workspace, drawStatuses) };
   } catch {
     // A failed read only hides the publish state; the screen below reports its own load errors.

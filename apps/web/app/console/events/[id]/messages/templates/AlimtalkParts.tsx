@@ -1,6 +1,7 @@
 "use client";
 
 // 알림톡 말풍선(노란 머리글 + 본문 + 버튼)과 버튼 입력 칸. 템플릿 팝업과 보내기 화면의 미리보기가 같은 모양을 쓴다.
+import { eulParticle } from "../../../../../../lib/korean-particle.cjs";
 import type { ReactNode } from "react";
 import ProductButton from "../../../../../ui/ProductButton";
 import { PlusIcon } from "../../../../console-ui/ConsoleIcons";
@@ -33,7 +34,7 @@ export function AlimtalkButtonsField({ buttons, readOnly, error, onChange }: Fie
         <div key={index} className={look.alimFieldRow}>
           <input id={`template-button-${index}`} aria-label={`버튼 ${index + 1} 이름`} maxLength={14} required readOnly={readOnly} placeholder="예: 입장 QR코드"
             value={button.name} onChange={(event) => set(index, { name: event.target.value })} />
-          <select aria-label={`버튼 ${index + 1}을 누르면 열리는 화면`} disabled={readOnly} value={button.target}
+          <select aria-label={`버튼 ${index + 1}${eulParticle(String(index + 1))} 누르면 열리는 화면`} disabled={readOnly} value={button.target}
             onChange={(event) => set(index, { target: event.target.value as TemplateButton["target"] })}>
             {ALIMTALK_BUTTON_TARGETS.map((target) => <option key={target.value} value={target.value}>{target.label}</option>)}
           </select>

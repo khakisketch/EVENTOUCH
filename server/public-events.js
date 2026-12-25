@@ -11,6 +11,7 @@ const { publicDrawSpin } = require('./draw-spin');
 const { rouletteSchedule } = require('./roulette-schedule');
 const { quizAnswers, manualOrAuto } = require('./quiz-answer');
 const sceneRules = require('./screen-scenes');
+const { enteredTagline } = require('./page-intro');
 const { ownQuizScore, quizRanking } = require('./quiz-score');
 
 const PUBLIC_STAGES = new Set(['READY', 'LIVE', 'ENDED']);
@@ -154,7 +155,8 @@ function publicPage(source, publicModuleIds = new Set()) {
   const accent = /^#[0-9a-f]{6}$/i.test(page.accent) ? page.accent.toUpperCase() : '#E76D26';
   const published = {
     accent,
-    intro: text(page.intro || branding.tagline || '참가에 필요한 안내와 내 티켓을 확인하세요.', 160),
+    // Nothing entered: the page shows no 행사 소개 at all.
+    intro: text(typeof page.intro === 'string' ? page.intro : enteredTagline(branding), 160),
     showAnnouncements: page.showAnnouncements !== false,
     showSchedule: page.showSchedule !== false,
     showVenue: page.showVenue !== false,
@@ -279,13 +281,27 @@ function publicQuizLive(source) {
         .filter((id) => typeof id === 'string').map((id) => text(id, 120)),
       moduleId: ['QUESTION', 'CLOSED', 'REVEAL'].includes(live.phase) ? text(ids[live.index], 120) : null,
       revision: Number.isSafeInteger(live.revision) ? live.revision : 0,
-      // The bundle name only ("입장 퀴즈"); never the member list.
+      // The quiz's own id and name only ("입장 퀴즈"); never the member list.
+      ...(typeof live.setId === 'string' && live.setId ? { setId: text(live.setId, 120) } : {}),
       ...(typeof live.setTitle === 'string' && live.setTitle ? { setTitle: text(live.setTitle, 40) } : {}),
     } : null,
   };
 }
 
-function publicModule(module, responses, attendeeId = null, nowMs = Date.now()) {
+// Which quiz a question belongs to, so a phone lists a quiz once and not one line per question. It is read only for questions
+// already shown (publicModule); a question kept in two quizzes belongs to the one being run, else to the first.
+function quizByQuestion(source) {
+  const live = object(source.quizLive);
+  const running = live.active === true ? live.setId : null;
+  const quizzes = new Map();
+  for (const set of array(source.quizSets)) {
+    if (!set || typeof set.id !== 'string' || !text(set.title, 40)) continue;
+    for (const id of array(set.moduleIds)) if (!quizzes.has(id) || set.id === running) quizzes.set(id, { id: text(set.id, 120), title: text(set.title, 40) });
+  }
+  return quizzes;
+}
+
+function publicModule(module, responses, attendeeId = null, nowMs = Date.now(), quizSet = null) {
   const source = object(module);
   const projected = {
     id: text(source.id, 120),
@@ -316,6 +332,7 @@ function publicModule(module, responses, attendeeId = null, nowMs = Date.now()) 
     }
   }
   if (source.type === 'quiz') {
+    if (quizSet) projected.quizSet = quizSet;
     projected.revealed = source.revealed === true;
     // 객관식: 보기(options)는 처음부터 공개이고, 정답은 아래처럼 공개한 뒤에만 싣는다. 보기별 응답 수도 공개한 뒤에만.
     if (source.quizKind === 'choice') projected.quizKind = 'choice';
@@ -482,7 +499,7 @@ function publicDisplay(value, modules, scenes = []) {
     : 'idle';
   const mask = source.hidden === true ? { hidden: true } : {};
   if (type === 'idle') return { type: 'idle', moduleId: null, ...mask };
-  if (type === 'quizrank') return { type, moduleId: null, noticeId: null, ...mask };
+  if (type === 'quizrank') return { type, moduleId: null, noticeId: null, ...(text(source.setId, 120) ? { setId: text(source.setId, 120) } : {}), ...mask };
   if (type === 'scene') {
     const sceneId = text(source.sceneId, 120);
     return scenes.some((scene) => scene.id === sceneId) ? { type, moduleId: null, noticeId: null, sceneId, ...mask } : { type: 'idle', moduleId: null, ...mask };
@@ -539,12 +556,17 @@ function publicSpotlight(source, modules, allowedFeatures, rouletteView, voteCon
 // 퀴즈 순위 장면(대형 화면 「퀴즈 순위 공개」): 서버의 하나뿐인 순위 규칙(server/quiz-score.js) 그대로 상위 10명.
 // 이름·소속은 럭키드로우 당첨자 공개와 같은 규칙(운영자가 띄운 뒤에만, 저장된 이름·소속 그대로, 지운·취소 참가자 제외)이고,
 // 순위·정답 수 밖의 것(참가자 id·응답 시각·연락처)은 싣지 않는다. 화면에 띄웠고 가리지 않았을 때만 만든다.
+// 퀴즈 하나의 실행 팝업에서 띄운 순위(display.setId)는 그 퀴즈의 문제만 세고 그 이름을 함께 싣는다.
 const QUIZ_RANK_SHOWN = 10;
 function publicQuizRank(source, display) {
   if (object(display).type !== 'quizrank' || object(display).hidden === true) return null;
-  const ranking = quizRanking(object(source));
+  const setId = text(object(display).setId, 120);
+  const set = setId ? array(object(source).quizSets).find((item) => object(item).id === setId) : null;
+  if (setId && !set) return null;
+  const ranking = quizRanking(object(source), set ? array(set.moduleIds) : undefined);
   const people = new Map(array(object(source).participants).filter((person) => person && typeof person === 'object').map((person) => [String(person.id), person]));
   return {
+    ...(set ? { title: text(set.title, 40) } : {}),
     quizCount: ranking.quizCount,
     rows: ranking.rows.slice(0, QUIZ_RANK_SHOWN).map((row) => {
       const company = text(object(people.get(String(row.participantId))).company, 160);
@@ -559,9 +581,10 @@ function publicWorkspace(value, event, participant = null) {
   const attendeeId = participant && participant.id;
   const fields = array(source.publishedFields).map(publicField).filter((field) => field.id && field.label);
   const allowedFeatures = new Set(array(event.features));
+  const quizzes = quizByQuestion(source);
   const modules = array(source.modules)
     .filter((module) => module && module.published === true && module.status !== 'DRAFT' && allowedFeatures.has(module.type))
-    .map((module) => publicModule(module, source.responses, attendeeId, nowMs));
+    .map((module) => publicModule(module, source.responses, attendeeId, nowMs, quizzes.get(module.id)));
   const qaModuleIds = new Set(modules.filter((module) => module.type === 'qa').map((module) => module.id));
   const questions = array(source.questions)
     .filter((question) => question && qaModuleIds.has(question.moduleId) && (

@@ -297,9 +297,9 @@ test('web-ticket-keeps-the-bearer-out-of-history-and-persistent-storage', () => 
   // broken ticket; the usable ticket links onward to participation.
   assert.match(view, /신청이 접수되었습니다/);
   assert.match(view, /대기 명단에 등록되어 있습니다/);
-  // 2026-12-08 (Y7): the next step is the one 참여하기 hub, not a second list at /engage.
+  // 2026-12-25: the next step is the one list of the event's programs, the 프로그램 screen.
   assert.match(view, /label: "참여하기"/);
-  assert.match(view, /\/home\?view=play/);
+  assert.match(view, /\/program`/);
   // Reopened 2026-11-24: "이 브라우저에서 티켓을 찾지 못했습니다" (the browser is the boundary, see attendee-guidance).
   assert.match(view, /이 브라우저에서 티켓을 찾지 못했습니다/);
   // Entry tone follows usability, and the failure is announced.

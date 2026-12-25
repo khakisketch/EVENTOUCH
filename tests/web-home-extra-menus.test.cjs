@@ -58,12 +58,15 @@ test('the home shows the four tiles and none of the lists that moved: no event r
 
 test('the 프로그램 screen lists the events by their own title, each to its existing screen', () => {
   const rows = running({ programs: MODULES, rouletteOpen: true, teamVoteOpen: true, boothCount: 2 });
-  assert.deepEqual(rows.map((row) => row.title), ['럭키드로우', '룰렛 이벤트', '투표 하나', '투표/설문', '퀴즈 하나', '질문 하나', '만족도 하나', '스탬프 투어', '사진 하나', '게시판 하나']);
+  // The lucky number waits until a draw of the event is open; the others are open and come first.
+  assert.deepEqual(rows.map((row) => row.title), ['룰렛 이벤트', '투표 하나', '투표/설문', '퀴즈 하나', '질문 하나', '만족도 하나', '스탬프 투어', '사진 하나', '게시판 하나', '럭키드로우']);
   const href = (title) => rows.find((row) => row.title === title).href;
-  assert.equal(href('투표 하나'), '/event/demo/engage?program=p');
-  assert.equal(href('럭키드로우'), '/event/demo/home?view=lucky');
-  assert.equal(href('룰렛 이벤트'), '/event/demo/home?view=roulette');
-  assert.equal(href('스탬프 투어'), '/event/demo/home?view=stamp');
+  // 2026-12-25: each says it was opened from this screen, so its arrow leads back here.
+  assert.equal(href('투표 하나'), '/event/demo/engage?program=p&from=program');
+  assert.equal(href('퀴즈 하나'), '/event/demo/engage?program=q&from=program', 'a question made outside any quiz is its own event');
+  assert.equal(href('럭키드로우'), '/event/demo/home?view=lucky&from=program');
+  assert.equal(href('룰렛 이벤트'), '/event/demo/home?view=roulette&from=program');
+  assert.equal(href('스탬프 투어'), '/event/demo/home?view=stamp&from=program');
   assert.equal(rows.find((row) => row.title === '투표 하나').meta, '투표/설문', 'the kind is said under the title');
 });
 
@@ -71,19 +74,39 @@ test('open events come first, then the waiting and the ended; nothing hidden or 
   assert.deepEqual(names(), ['럭키드로우'], 'an event with no program lists only the lucky number an attendee can always take');
   assert.deepEqual(names({ unavailable: ['lucky'] }), []);
   assert.deepEqual(names({ unavailable: ['lucky'], programs: [{ id: 'a', type: 'qa', title: '대기', status: 'READY' }, { id: 'b', type: 'quiz', title: '끝', status: 'CLOSED' }, { id: 'c', type: 'board', title: '열림', status: 'OPEN' }] }), ['열림', '대기', '끝']);
-  assert.deepEqual(running({ unavailable: ['lucky'], liveQuiz: true, programs: [{ id: 'b', type: 'quiz', title: '끝', status: 'CLOSED' }] }).map((row) => [row.title, row.state]), [['퀴즈(주관식)', 'open'], ['끝', 'ended']]);
+  assert.deepEqual(running({ unavailable: ['lucky'], liveQuiz: { title: '나무 이름 맞히기', setId: 's' }, programs: [{ id: 'b', type: 'quiz', title: '끝', status: 'CLOSED' }] }).map((row) => [row.title, row.state]), [['나무 이름 맞히기', 'open'], ['끝', 'ended']]);
   assert.deepEqual(names({ programs: MODULES, unavailable: ['lucky', 'vote'], homeMenus: { order: ['board', 'quiz'], hidden: ['qa', 'survey'], programs: [] } }), ['게시판 하나', '퀴즈 하나', '사진 하나']);
   assert.deepEqual(names({ programs: [{ id: 'd', type: 'draw', title: '경품 추첨', status: 'OPEN' }] }), ['경품 추첨', '럭키드로우']);
-  assert.deepEqual(names({ unavailable: ['lucky'], liveQuiz: true }), ['퀴즈(주관식)'], 'a quiz running on the big screen is an event too');
+  assert.deepEqual(names({ unavailable: ['lucky'], liveQuiz: { title: '퀴즈' } }), ['퀴즈'], 'a quiz running on the big screen is an event too');
   // The home's 「N개 진행 중」 and the screen read the public projection through one function.
   const open = (workspace, features = ['draw', 'poll', 'quiz', 'stamp']) => plain(extras.publicEventRows('demo', features, workspace)).filter((row) => row.state === 'open').map((row) => row.key);
-  assert.deepEqual(open({}), ['lucky']);
-  assert.deepEqual(open({ rouletteView: { open: true }, voteConfig: { status: 'OPEN' }, teams: [{ id: 't' }], booths: [{}], modules: [{ id: 'q', type: 'quiz', title: '퀴즈', status: 'OPEN' }, { title: '이름만' }] }), ['lucky', 'roulette', 'vote', 'q', 'stamp']);
+  // 2026-12-25: an event with nothing made has nothing running; the home no longer says 「1개 진행 중」 for it.
+  assert.deepEqual(open({}), []);
+  assert.deepEqual(open({ modules: [{ id: 'd', type: 'draw', title: '경품 추첨', status: 'OPEN' }] }), ['d', 'lucky'], 'the lucky number is open with a draw');
+  assert.deepEqual(open({ rouletteView: { open: true }, voteConfig: { status: 'OPEN' }, teams: [{ id: 't' }], booths: [{}], modules: [{ id: 'q', type: 'quiz', title: '퀴즈', status: 'OPEN' }, { title: '이름만' }] }), ['roulette', 'vote', 'q', 'stamp']);
   assert.deepEqual(open({ rouletteView: { open: false }, voteConfig: { status: 'OPEN' }, teams: [], modules: null }, 'broken'), []);
   assert.match(read('app/event/[slug]/program/page.tsx'), /publicEventRows\(slug, data\.event\?\.features, workspace\)/u);
   assert.match(read('app/event/[slug]/home/HomeShell.tsx'), /publicEventRows\(slug, event\.features, [^\n]*\.filter\(\(row\) => row\.state === "open"\)\.length;/u);
 });
 
+
+test('a quiz is one line under its own name from its first question to its end, however many questions it has', () => {
+  const set = { id: 's1', title: '나무 이름 맞히기' };
+  const question = (id, status, quizSet = set) => ({ id, type: 'quiz', title: `문제 ${id}`, status, ...(quizSet ? { quizSet } : {}) });
+  const rows = (input) => running({ unavailable: ['lucky'], ...input }).map((row) => [row.title, row.meta, row.state, row.href.replace('/event/demo', '')]);
+  const list = '/engage?type=quiz&from=program';
+  const live = { title: set.title, setId: 's1' };
+  assert.deepEqual(rows({ liveQuiz: live }), [[set.title, '지금 푸는 중', 'open', list]], 'before the first question');
+  assert.deepEqual(rows({ liveQuiz: live, programs: [question('1', 'OPEN')] }), [[set.title, '지금 푸는 중', 'open', list]], 'the question does not take the line over');
+  assert.deepEqual(rows({ liveQuiz: live, programs: [question('1', 'CLOSED'), question('2', 'OPEN')] }), [[set.title, '지금 푸는 중', 'open', list]]);
+  assert.deepEqual(rows({ programs: [question('1', 'CLOSED'), question('2', 'CLOSED'), question('3', 'CLOSED')] }), [[set.title, '퀴즈', 'ended', list]], 'one ended line, not three');
+  const other = { id: 's2', title: '마무리 퀴즈' };
+  assert.deepEqual(rows({ liveQuiz: { title: other.title, setId: 's2' }, programs: [question('1', 'CLOSED'), question('9', 'OPEN', other)] }), [[other.title, '지금 푸는 중', 'open', list], [set.title, '퀴즈', 'ended', list]], 'two quizzes are two lines');
+  // Questions outside any quiz: several are one line under the operator's quiz menu name; the public read carries it all.
+  assert.deepEqual(rows({ quizName: '돌발 퀴즈', programs: [question('1', 'CLOSED', null), question('2', 'OPEN', null)] }), [['돌발 퀴즈', '퀴즈', 'open', list]]);
+  const read2 = plain(extras.publicEventRows('demo', ['quiz'], { quizConfig: { menuTitle: '돌발 퀴즈' }, quizLive: { active: true, phase: 'QUESTION', setId: 's1', setTitle: set.title }, modules: [question('1', 'CLOSED'), question('2', 'OPEN'), question('3', 'CLOSED', null)] }));
+  assert.deepEqual(read2.map((row) => [row.title, row.state]), [[set.title, 'open'], ['문제 3', 'ended']]);
+});
 
 test('the console names the event list by the screen it is on and notes a kind that attendees do not see yet', () => {
   assert.deepEqual(plain(menus.HOME_CONFIGURABLE_KEYS), server.HOME_MENU_ORDER);
@@ -114,17 +137,18 @@ test('the inner screens share one menu — 홈 · 행사 안내 · 프로그램 
   const tabs = read('app/event/[slug]/EventBottomTabs.tsx');
   assert.deepEqual([...tabs.matchAll(/^ {4}\["\w+", "([^"]+)"/gmu)].map((match) => match[1]), ['홈', '행사 안내', '프로그램', '내 티켓']);
   assert.match(tabs, /if \(rest === "\/home" && !params\?\.get\("view"\)\) return null;/u, 'the home itself has none');
-  assert.match(tabs, /rest === "\/program" \|\| rest === "\/engage" \? "program"/u, 'an opened event stays under 프로그램');
+  assert.match(tabs, /gameView \|\| rest === "\/program" \|\| rest === "\/engage" \? "program"/u, 'an opened event stays under 프로그램, a game too');
+  assert.match(tabs, /const gameView = \(PLAY_KEYS as readonly string\[\]\)\.includes\(view\);/u);
   assert.match(read('app/event/[slug]/ui/BottomAction.module.css'), /:global\(body:has\(\[data-home-tabs\]\)\) \.bar \{\s*bottom: calc\(57px/u);
   assert.match(read('app/event/[slug]/program/page.tsx'), /href=\{`\/event\/\$\{encodeURIComponent\(slug\)\}\/home`\} aria-label="참가자 홈으로 돌아가기"/u);
 });
 
 test('the engage screen opens the section the home asked for and every other entry (the hub, a program link) is unchanged', () => {
   const engage = read('app/event/[slug]/engage/EngageClient.tsx');
-  assert.match(engage, /\["poll", "quiz", "survey", "qa", "photo", "board"\]\.includes\(type\)\) setActiveType\(type\)/u);
+  assert.match(engage, /const known = \["poll", "quiz", "survey", "qa", "photo", "board"\]\.includes\(type\);\s*if \(known\) setActiveType\(type\);/u);
   assert.match(engage, /typeOrder\.includes\(activeType\) \? activeType : requestedType/u, 'a kind with no published program falls back to the first tab');
   assert.match(engage, /url\.searchParams\.has\("type"\)\) \{ url\.searchParams\.set\("type", type\); window\.history\.replaceState/u, 'switching tabs keeps ?type= in step');
-  assert.match(engage, /const backHref = fromPlay \? hubHref : `\/event\/\$\{encodeURIComponent\(slug\)\}\/home`;/u, 'its arrow goes back to the home unless the hub opened it');
+  assert.match(engage, /const backHref = fromPlay \? hubHref : fromProgram \? programHref : `\/event\/\$\{encodeURIComponent\(slug\)\}\/home`;/u, 'its arrow goes back to the screen that opened it, and from a bare address to the home');
   const shell = read('app/event/[slug]/home/HomeShell.tsx');
   assert.match(shell, /<PlayHub/u, 'the hub stays a home tab');
   assert.match(shell, /engage\?program=\$\{encodeURIComponent\(program\.id\)\}&from=play/u);
@@ -133,7 +157,7 @@ test('the engage screen opens the section the home asked for and every other ent
 test('one name per feature: the extra row, the 참여하기 row, the console and the screen header all read the same table', () => {
   const labels = plain(extras.HOME_MENU_LABELS);
   assert.deepEqual(['lucky', 'vote', 'quiz', 'qa', 'survey', 'stamp', 'photo', 'venue', 'board'].map((key) => labels[key]),
-    ['럭키드로우', '투표/설문', '퀴즈(주관식)', 'Q&A', '만족도 평가', '스탬프 투어', '포토 이벤트', '행사장 정보', '행사 게시판']);
+    ['럭키드로우', '투표/설문', '퀴즈', 'Q&A', '만족도 평가', '스탬프 투어', '포토 이벤트', '행사장 정보', '행사 게시판'], 'the quiz has choice and written questions: the label names neither');
   const rows = plain(extras.PLAY_ROWS);
   for (const key of ['lucky', 'roulette', 'vote', 'stamp']) assert.equal(rows[key].title, labels[key], `${key}: the hub row is named like the home row`);
   const kinds = plain(extras.PROGRAM_KINDS);

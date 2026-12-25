@@ -103,7 +103,6 @@ async function main() {
     await operator.locator('#content-program-start').fill(hhmm(clock.minutes - 10));
     await operator.locator('#content-program-end').fill(hhmm(endMinute));
     await operator.locator('#content-program-place').fill('대강당');
-    await operator.getByText('더 적기', { exact: false }).click();
     check('the picker is labelled with the file rules', await operator.getByText('일정 이미지 (JPG·PNG, 500KB 미만)').isVisible());
     // 규칙을 어기는 파일은 올리기 전에 막힌다.
     await operator.locator('#content-program-image').setInputFiles({ name: 'doc.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n%%EOF\n') });

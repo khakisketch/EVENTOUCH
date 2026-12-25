@@ -50,7 +50,7 @@ export function useBoardData(eventId: string, failedMessage: string, pollMs: num
         if (!bootRes.ok || !data?.state || !user) throw new Error("read failed");
         const model = parseLiveModel(data.state, eventId, { role: typeof user.role === "string" ? user.role : "", userId: typeof user.id === "string" ? user.id : "" });
         const workspace = (data.state.workspaces as Record<string, unknown> | undefined)?.[eventId];
-        const stageItems = workspace && typeof workspace === "object" ? stageItemsOf(drawEventsSnapshot(workspace as Record<string, unknown>).events) : [];
+        const stageItems = workspace && typeof workspace === "object" ? stageItemsOf(drawEventsSnapshot(workspace as Record<string, unknown>, model?.features).events) : [];
         const source = model ? parseBoardSource(data.state, eventId, { features: model.features, drawPrograms: model.drawPrograms, stageItems }) : null;
         if (!model || !source) { setState({ kind: "failed", message: "행사를 찾을 수 없습니다.", reason: "notFound" }); return; }
         setState({ kind: "ready", model, source, workspace: workspace as Record<string, unknown> });

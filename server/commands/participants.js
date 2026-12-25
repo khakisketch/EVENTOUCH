@@ -1,6 +1,7 @@
 'use strict';
 
 const { normalizeContactPhone, emailLooksValid } = require('../../apps/web/lib/contact-normalize.cjs');
+const { eulParticle } = require('../../apps/web/lib/korean-particle.cjs');
 
 const crypto = require('node:crypto');
 const { normalizeEvent, normalizeWorkspace, workspaceChangesForSave, projectParticipant } = require('../state');
@@ -114,7 +115,8 @@ function validateParticipant(inputValue, workspace, { fields, existing, excludeI
       throw failure(400, `${clean(field.label, 160) || '항목'} 형식을 확인하세요`, id);
     }
     if (field.required === true && empty && !(grandfatherMissingPublishedRequired && existing && !explicitlySupplied)) {
-      throw failure(400, `${clean(field.label, 160) || '필수 항목'}을(를) 입력하세요`, id);
+      const label = clean(field.label, 160) || '필수 항목';
+      throw failure(400, `${label}${eulParticle(label)} 입력하세요`, id);
     }
     if (!empty && type !== 'checkbox' && typeof value !== 'string') {
       throw failure(400, `${clean(field.label, 160) || '항목'} 값을 확인하세요`, id);
@@ -126,7 +128,7 @@ function validateParticipant(inputValue, workspace, { fields, existing, excludeI
       throw failure(400, `${clean(field.label, 160) || '이메일'} 형식을 확인하세요`, id);
     }
     if (type === 'checkbox' && value !== undefined && value !== null && typeof value !== 'boolean') {
-      throw failure(400, `${clean(field.label, 160) || '선택 항목'}을 확인하세요`, id);
+      throw failure(400, `${clean(field.label, 160) || '선택 항목'}${eulParticle(clean(field.label, 160) || '선택 항목')} 확인하세요`, id);
     }
     if (value !== undefined) {
       answers[id] = typeof value === 'string' ? value.trim().slice(0, 4000) : value;

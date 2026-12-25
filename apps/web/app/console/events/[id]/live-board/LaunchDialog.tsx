@@ -7,6 +7,7 @@
 // 참가자 화면이 그 이벤트를 바로 띄운다(attendee.spotlight.set). 마지막 선택은 이 브라우저에 기억한다(localStorage, 서버 값 아님).
 // 권한·개정 검사·영수증은 서버 명령이 그대로 맡는다.
 
+import { eunParticle } from "../../../../../lib/korean-particle.cjs";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import ProductButton from "../../../../ui/ProductButton";
 import ConsoleConfirm from "../../../console-ui/ConsoleConfirm";
@@ -278,7 +279,7 @@ export default function LaunchDialog({ eventId, eventSlug, card, source, screens
         {card.reach === "phones" ? <p className={styles.controlHint}>「{kindLabel}」 이벤트는 참가자 휴대폰에서 진행합니다. 대형 화면에는 띄우지 않습니다.</p> : null}
         {card.kind === "quiz" && card.state !== "live" && openQuizIds(source).length ? <p className={styles.replaced} data-launch-closing="">따로 열려 있는 퀴즈 문제 {openQuizIds(source).length}개는 마감하고 시작합니다.</p> : null}
         {spread(targets).main && following > 0 ? <p className={styles.controlHint} data-launch-follow="">{followScreenText({ count: following, failed: false }, "대형 화면을 ")}.</p> : null}
-        {replaced.length ? <p className={styles.replaced}>지금 떠 있는 「{replaced.join("」, 「")}」은(는) 자동으로 내려갑니다.</p> : null}
+        {replaced.length ? <p className={styles.replaced}>지금 떠 있는 「{replaced.join("」, 「")}」{eunParticle(replaced[replaced.length - 1])} 자동으로 내려갑니다.</p> : null}
         {!canRun ? <p className={styles.controlHint}>이 계정에는 진행 권한이 없어 실행할 수 없습니다.</p>
           : targets.length === 0 && allowed.length > 0 ? <p className={styles.controlHint} data-launch-none="">띄울 화면을 하나 이상 고르세요.</p>
           : <p className={styles.controlHint}>{chosenNames.join(" · ")}에 띄웁니다.</p>}
@@ -293,7 +294,9 @@ export default function LaunchDialog({ eventId, eventSlug, card, source, screens
       ? drawRunSlot({ programId: program.id, moduleId: source.drawModuleOf[program.id] ?? "", showOnScreen: spread(targets).main, send, onDone: onChanged })
       : null;
     const moduleId = card.key.slice(card.key.indexOf(":") + 1);
-    const count = card.kind === "poll" || card.kind === "survey" || card.kind === "pick" ? source.responseCounts?.[moduleId] ?? 0 : null;
+    // An entry draw counts its entries; a draw among the people inside takes none, so it shows no number.
+    const pickModule = card.kind === "pick" ? source.modules.find((item) => item.id === moduleId) : undefined;
+    const count = card.kind === "poll" || card.kind === "survey" ? source.responseCounts?.[moduleId] ?? 0 : pickModule?.entry ? pickModule.entries : null;
     const answers = (source.responseRows ?? []).filter((item) => item.moduleId === moduleId);
     const resultRows = !answers.length ? []
       : card.kind === "poll" ? (source.pollOptions?.[moduleId] ?? []).map((option) => {

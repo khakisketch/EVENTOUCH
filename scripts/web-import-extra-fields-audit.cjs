@@ -83,7 +83,7 @@ async function main() {
     const list = await errorList(2);
     const listText = await list.innerText();
     assert.match(listText, /파일 4행/); assert.match(listText, /식사 선택의 선택지에 없는 값입니다\(육식\)/);
-    assert.match(listText, /파일 5행/); assert.match(listText, /식사 선택을\(를\) 입력하세요/);
+    assert.match(listText, /파일 5행/); assert.match(listText, /식사 선택을 입력하세요/);
     assert.equal(await review.getByText(/연결된 열이 없어/).count(), 0, 'every required field has its column, so no notice');
     for (const width of [320, 390, 1280]) {
       await page.setViewportSize({ width, height: 900 });
@@ -106,7 +106,7 @@ async function main() {
     await pick('열없음.csv', '이름,연락처\n합성마,01090001005\n');
     await ready(1);
     assert.equal(await chip('식사 선택').inputValue(), '', 'no column, so the chip stays on 사용 안 함');
-    await review.getByText(/필수 신청 항목 식사 선택은\(는\) 연결된 열이 없어 가져온 참가자의 답이 비어 있습니다/).waitFor();
+    await review.getByText(/필수 신청 항목 식사 선택은 연결된 열이 없어 가져온 참가자의 답이 비어 있습니다/).waitFor();
     await page.screenshot({ path: path.join(out, 'review-no-column-1280.png'), fullPage: true });
     await page.getByRole('button', { name: /^1명 등록$/ }).click();
     await page.getByText(/^1명을 반영했습니다\./).waitFor();
@@ -131,7 +131,7 @@ async function main() {
     await pick('고정.txt', '합성아,01090001008\n');
     await ready(1);
     assert.equal(await review.getByLabel('식사 선택에 연결할 열', { exact: true }).count(), 0, 'TXT never maps extra fields');
-    await review.getByText(/필수 신청 항목 식사 선택은\(는\) 연결된 열이 없어/).waitFor();
+    await review.getByText(/필수 신청 항목 식사 선택은 연결된 열이 없어/).waitFor();
 
     assert.deepEqual(errors, []);
     await context.close();

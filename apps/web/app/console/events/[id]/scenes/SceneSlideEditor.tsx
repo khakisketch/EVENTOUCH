@@ -6,6 +6,7 @@
 // 요소 모델·조작(report-slide-model.cjs), 그리는 곳(ReportSlide), 속성 칸(SlideElementFields), 끌기(slide-interaction)는 보고서와 공용이다.
 // 저장·화면에 띄우기·순서는 위 바와 왼쪽 목록을 가진 SceneDeck 이 보낸다.
 
+import { eulParticle } from "../../../../../lib/korean-particle.cjs";
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import ProductButton from "../../../../ui/ProductButton";
 import { consoleFetch } from "../../../../../lib/console-api";
@@ -125,7 +126,7 @@ export default function SceneSlideEditor({ eventId, draft, onDraft, context, use
     if (!result.id) { setAnnounce(`한 장면에는 요소를 ${MAX_SCENE_ELEMENTS}개까지 넣을 수 있습니다.`); return; }
     applySlide(result.slide);
     setSelectedId(result.id);
-    setAnnounce(`${label || "요소"}를 추가했습니다.`);
+    setAnnounce(`${label || "요소"}${eulParticle(label || "요소")} 추가했습니다.`);
     focusElement(result.id);
   }
 
@@ -138,7 +139,7 @@ export default function SceneSlideEditor({ eventId, draft, onDraft, context, use
     const target = slide.elements?.find((element) => element.id === id);
     applySlide(removeElement(slide, id));
     setSelectedId(null);
-    setAnnounce(`${target ? elementLabel(target) : "요소"}를 지웠습니다. 되돌리려면 Ctrl+Z를 누르세요.`);
+    setAnnounce(`${target ? elementLabel(target) : "요소"}${eulParticle(target ? elementLabel(target) : "요소")} 지웠습니다. 되돌리려면 Ctrl+Z를 누르세요.`);
     window.requestAnimationFrame(() => canvasRef.current?.focus());
   }
 

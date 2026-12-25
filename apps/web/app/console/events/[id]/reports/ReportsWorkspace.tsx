@@ -1,5 +1,6 @@
 "use client";
 
+import { eulParticle } from "../../../../../lib/korean-particle.cjs";
 import ProductButton from "../../../../ui/ProductButton";
 import ValidatedForm from "../../../../ui/ValidatedForm";
 
@@ -110,6 +111,7 @@ type Ready = {
   registrationOpen: boolean;
   archiveAvailable: boolean;
   openModules: Array<{ name: string; type: string }>;
+  openDrawWork: number;
   features: string[];
   sources: ReportSources;
   cancellationReviewSupported: boolean;
@@ -538,6 +540,7 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
             // what the settings stage gate checks before 보관.
             registrationOpen: workspace.registrationOpen === true,
             archiveAvailable: readCloseSnapshot(event, workspace).archiveAvailable,
+            openDrawWork: readCloseSnapshot(event, workspace).openDrawWork,
             features: Array.isArray(event.features) ? event.features.filter((feature): feature is string => typeof feature === "string") : [],
             openModules: modules
               .filter((module) => text(module.status).toUpperCase() === "OPEN")
@@ -1209,6 +1212,7 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
       {pendingReport && !(pendingReport.fromDialog && createOpen) ? reportRecovery() : null}
       {attendanceAvailable && sources.modules && state.archiveAvailable ? <EventCloseFlow eventId={eventId}
         inputs={{ stage: state.stage, pending: state.metrics.pending, registrationOpen: state.registrationOpen, openModules: state.openModules, features: state.features }}
+        openDrawWork={state.openDrawWork}
         loadedAt={loadedAt ? capturedLabel(loadedAt) : ""}
         report={closeReport ? {
           ...closeReport,
@@ -1351,8 +1355,12 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
                     <p className={styles.help}>
                       최근 집계 확인 {capturedLabel(loadedAt)}.{" "}
                       {!state.archived && canWriteReports ? "최신 집계를 담으려면 새 보고서를 만드세요. " : null}
-                      PDF와 원본 저장은 아래 보고서의 수치를 사용합니다.
+                      PDF와 원본 저장에는 이 보고서의 수치가 들어갑니다.
                     </p>
+                    {!state.archived && canWriteReports ? (
+                      <ProductButton type="button" variant="ghost" icon={<PlusIcon />} disabled={writeLocked || !reportSourcesAvailable || draftDirty || busy}
+                        title={draftDirty ? "저장한 뒤에 새 보고서를 만들 수 있습니다" : undefined} onClick={openReportCreate}>보고서 만들기</ProductButton>
+                    ) : null}
                   </div>
                 ) : null}
                 {/* Only one checklist: the hub above owns current prerequisites.
@@ -1481,13 +1489,17 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
               </div>
             ) : null}
             {state.reports.length > 0 ? (
-              <details className={styles.reportHistory}><summary>보고서 이력 · {state.reports.length}개</summary><div className={styles.switchbar} role="tablist" aria-label="보고서 선택" tabIndex={creatingReport || draftDirty || busy || pendingReport ? 0 : undefined} onKeyDown={onReportTabKeyDown}>
+              <details className={styles.reportHistory} open><summary>보고서 이력 · {state.reports.length}개</summary><div className={styles.switchbar} role="tablist" aria-label="보고서 선택" tabIndex={creatingReport || draftDirty || busy || pendingReport ? 0 : undefined} onKeyDown={onReportTabKeyDown}>
                 {state.reports.map((report) => (
                   <button key={report.id} type="button" id={`report-tab-${report.id}`} role="tab" aria-selected={detail?.id === report.id}
                     aria-controls="report-panel" tabIndex={report.id === reportTabStop ? 0 : -1}
-                    className={styles.reportTab} disabled={Boolean(creatingReport || draftDirty || busy || pendingReport)} onClick={() => openReport(report.id)}>
+                    className={styles.reportTab} disabled={Boolean(creatingReport || draftDirty || busy || pendingReport)} onClick={() => { openReport(report.id); setMobileReportView("preview"); }}>
                     <span className={styles.reportSwatch} style={{ background: report.color }} aria-hidden="true" />
-                    <span className={styles.reportTabTitle}>{report.title}</span>
+                    <span className={styles.reportTabText}>
+                      <span className={styles.reportTabTitle}>{report.title}</span>
+                      {/* 기본 제목은 모두 같다: 언제 집계한 보고서인지로 고른다. */}
+                      {capturedLabel(report.snapshot?.capturedAt) ? <span className={styles.reportTabStamp}>집계 {capturedLabel(report.snapshot?.capturedAt)}</span> : null}
+                    </span>
                     <StatusPill tone={report.status === "PUBLISHED" ? "ok" : "wait"} size="sm" dot>
                       {report.status === "PUBLISHED" ? "잠긴 버전" : "작성 중"}
                     </StatusPill>
@@ -1854,7 +1866,7 @@ function ReportEditor({
               {latest?.status === "PUBLISHED" ? <p role="status">이 버전은 잠겨 있어 고칠 수 없습니다. 작성한 내용은 이 화면에서 확인하고 복사할 수 있습니다.</p>
                 : versionChanged && latest ? (
                   <>
-                    <p role="status">다른 운영자가 버전 {latest.version}을 저장했습니다. 따로 수정한 내용은 유지됩니다.</p>
+                    <p role="status">다른 운영자가 버전 {latest.version}{eulParticle(String(latest.version))} 저장했습니다. 따로 수정한 내용은 유지됩니다.</p>
                     {overlaps.length ? <dl className={styles.reportConflicts}>
                       {overlaps.map(({ label, server, mine, ...field }) => {
                         const show = "show" in field ? (field as { show: (value: string) => string }).show : (value: string) => value;

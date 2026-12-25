@@ -19,7 +19,6 @@ const LOGIN = read('apps/web/app/login/LoginForm.tsx');
 const REDIRECT = read('apps/web/app/auth-redirect.ts');
 const PANEL = read('apps/web/app/console/console-ui/ConsoleStatePanel.tsx');
 const TEAM = read('apps/web/app/console/team/TeamWorkspace.tsx');
-const PARTICLE = read('apps/web/lib/korean-particle.ts');
 
 function pick(source, names) {
   const tree = ts.createSourceFile('x.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
@@ -79,7 +78,7 @@ test('P10: the cancelled-person sentence, the cancel review buttons and the stat
   assert.match(LIST, /id="roster-cancel-confirm"/u);
   assert.doesNotMatch(LIST, /\(으\)로 바꿨습니다|\(으\)로 지정했습니다/u);
   assert.doesNotMatch(TEAM, /\(으\)로 바꿨습니다|\(으\)로 바꿉니다/u);
-  const { roParticle, eulParticle } = load(PARTICLE, ['lastSyllable', 'finalIndex', 'roParticle', 'eulParticle']);
+  const { roParticle, eulParticle, iGaParticle, eunParticle } = require('../apps/web/lib/korean-particle.cjs');
   assert.equal(roParticle('승인 대기'), '로');
   assert.equal(roParticle('참가 확정'), '으로');
   assert.equal(roParticle('신청 취소'), '로');
@@ -87,6 +86,10 @@ test('P10: the cancelled-person sentence, the cancel review buttons and the stat
   assert.equal(roParticle('서울'), '로', 'a final ㄹ takes 로');
   assert.equal(roParticle('그룹'), '으로');
   assert.equal(roParticle('VIP'), '로', 'not Hangul: no final consonant assumed');
+  // 2026-12-25: names an organizer types end in digits, letters and marks too; each is read aloud.
+  assert.deepEqual(['세션 3', '세션 6', '세션 7', '세션 2', 'Q&A', 'TEAM', 'QR'].map((word) => roParticle(word)), ['으로', '으로', '로', '로', '로', '으로', '로']);
+  assert.equal(eulParticle('가장 기대되는 세션은?'), '을', 'a mark at the end is not the last sound');
+  assert.deepEqual([iGaParticle('경품'), iGaParticle('부스'), eunParticle('점심'), eunParticle('메뉴'), eulParticle(undefined)], ['이', '가', '은', '는', '를']);
   assert.equal(eulParticle('행사 리마인드'), '를');
   assert.equal(eulParticle('경품'), '을');
 });

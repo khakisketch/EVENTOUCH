@@ -3,6 +3,7 @@ import ProductButton from "../../../../ui/ProductButton";
 
 import { useEffect, useRef, useState } from "react";
 import { consoleFetch } from "../../../../../lib/console-api";
+import { eulParticle } from "../../../../../lib/korean-particle.cjs";
 import { acknowledgeOperatorReceipt, isOrganizationContextBlock } from "../../../../../lib/operator-context";
 import { forgetOperatorReceipt, manageOperatorReceipt, waitForOperatorReceiptIdle } from "../../../../../lib/operator-receipts";
 import { useOperatorContextSnapshot } from "../../../../../lib/use-operator-context";
@@ -144,7 +145,7 @@ export default function PersonErase({ eventId, person, onRefresh, onClose, onDon
       {busy ? <p role="status">개인정보 삭제의 처리 결과를 확인하고 있습니다.</p> : null}
       {error ? <ConsoleFeedback kind="error">{error}</ConsoleFeedback> : null}
       {!pending ? <>
-        <label htmlFor="person-erase-name">삭제를 확인하려면 참가자 이름 ‘{person.name}’을 입력하세요</label>
+        <label htmlFor="person-erase-name">삭제를 확인하려면 참가자 이름 ‘{person.name}’{eulParticle(person.name)} 입력하세요</label>
         <input id="person-erase-name" type="text" autoComplete="off" value={typed} disabled={busy || dismiss}
           onChange={(event) => { setTyped(event.target.value); if (error) setError(""); }} />
       </> : <section aria-label="개인정보 삭제 처리 확인">

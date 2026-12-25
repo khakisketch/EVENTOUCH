@@ -150,7 +150,8 @@ test('실행 sends open + show + phones in one go; phones only never touches the
   ]);
   assert.deepEqual(model.launchSteps({ key: 'scene:sc1', kind: 'scene' }, source(), [{ kind: 'hdmi' }]), [{ show: { type: 'scene', sceneId: 'sc1' } }]);
   const qa = source({ modules: [mod({ id: 'q1', type: 'qa', status: 'OPEN', published: true })] });
-  assert.deepEqual(model.launchSteps({ key: 'qa:q1', kind: 'qa' }, qa, [{ kind: 'main' }]), [], 'no approved question yet: nothing to show');
+  // 2026-12-25: with no approved question the screen asks for questions, so launching a Q&A always shows it.
+  assert.deepEqual(model.launchSteps({ key: 'qa:q1', kind: 'qa' }, qa, [{ kind: 'main' }]), [{ show: { type: 'qa', moduleId: 'q1' } }]);
   const roulette = source({ stageItems: [{ key: 'roulette', title: '모바일 룰렛', detail: '', status: 'DRAFT' }], rouletteVersion: 4 });
   assert.deepEqual(model.launchSteps({ key: 'roulette', kind: 'roulette' }, roulette, [{ kind: 'phones' }]), [
     { command: 'roulette.config.save-reviewed', payload: { expectedVersion: 4, status: 'OPEN' } }, { command: 'attendee.spotlight.set', payload: { kind: 'roulette' } },
@@ -215,6 +216,36 @@ test('화면에서 내리기 idles the main screen, sends pinned screens to welc
     { command: 'display.set', payload: { type: 'idle' } },
     { command: 'attendee.spotlight.set', payload: { kind: 'none', ifKind: 'module', ifModuleId: 'm1' } },
   ], 'every screen it is on, phones included (only if the phones still show this one)');
+});
+
+test('the quiz on the phones is the one being run, never another quiz card or one that has ended', () => {
+  const sets = { quizSets: [{ id: 'a', title: '끝난 퀴즈', moduleIds: ['z1'] }, { id: 'b', title: '지금 퀴즈', moduleIds: ['z2'] }], quizzes: [{ id: 'z1', revealed: true, status: 'CLOSED' }, { id: 'z2', revealed: false, status: 'OPEN' }], spotlight: { kind: 'quiz', moduleId: '' } };
+  const running = source({ ...sets, quizLive: { active: true, setId: 'b', moduleIds: ['z2'], index: 0, phase: 'QUESTION', revision: 3 } });
+  const cards = model.boardCards(running);
+  assert.equal(model.phonesCard(cards, running).key, 'quizSet:b');
+  assert.deepEqual(cards.filter((card) => card.kind === 'quiz').map((card) => card.state), ['done', 'onAir']);
+  const over = source({ ...sets, quizLive: { active: false, setId: 'b', moduleIds: ['z2'], index: 0, phase: 'END', revision: 4 } });
+  assert.equal(model.phonesCard(model.boardCards(over), over), null);
+});
+
+test('「순위 보이기」 of a quiz shows that quiz, and its card is the one on the screen', () => {
+  const two = { quizSets: [{ id: 'a', title: '첫 퀴즈', moduleIds: ['z1'] }, { id: 'b', title: '둘째 퀴즈', moduleIds: ['z2'] }], quizzes: [{ id: 'z1', revealed: true, status: 'CLOSED' }, { id: 'z2', revealed: true, status: 'CLOSED' }], quizRankCount: 2, responseCounts: { z1: 2 } };
+  const rankOf = (key, s) => model.controls({ key, kind: 'quiz' }, s, [{ kind: 'main' }]).find((control) => control.id === 'rank');
+  assert.deepEqual(rankOf('quizSet:a', source(two)).steps, [{ show: { type: 'quizrank', setId: 'a' } }]);
+  assert.equal(rankOf('quizSet:a', source(two)).disabled, false);
+  assert.equal(rankOf('quizSet:b', source(two)).disabled, true, 'nobody answered this quiz yet, whatever the others got');
+  assert.deepEqual(rankOf('quizAll', source({ ...two, quizSets: [] })).steps, [{ show: { type: 'quizrank' } }], 'without sets it is the whole event');
+  const shown = source({ ...two, display: model.parseDisplay({ type: 'quizrank', setId: 'a' }) });
+  const cards = model.boardCards(shown);
+  assert.equal(model.onAirCard(cards, shown).key, 'quizSet:a');
+  assert.equal(cards.find((card) => card.key === 'quizRank').state, 'ready', 'the event-wide ranking is another card');
+  assert.equal(model.onAirCard(model.boardCards(source({ ...two, display: { ...idle, type: 'quizrank' } })), source({ ...two, display: { ...idle, type: 'quizrank' } })).key, 'quizRank');
+  assert.deepEqual(model.lowerSteps({ key: 'quizSet:a', kind: 'quiz' }, shown, [{ id: 'x1', name: '로비', revision: 4, display: { type: 'quizrank', setId: 'a' }, quiz: false }]), [
+    { command: 'display.set', payload: { type: 'idle' } },
+    { command: 'screen.content.set', payload: { targets: ['x1'], expected: { x1: 4 }, content: { kind: 'welcome' } } },
+  ]);
+  const running = source({ ...two, quizLive: { active: true, setId: 'a', moduleIds: ['z1'], index: 0, phase: 'REVEAL', revision: 7 }, display: model.parseDisplay({ type: 'quizrank', setId: 'a' }) });
+  assert.deepEqual(model.lowerSteps({ key: 'quizSet:a', kind: 'quiz' }, running, []).map((step) => step.command), ['quiz.live.end', 'display.set'], 'ending the run does not leave its ranking up');
 });
 
 test('카드의 「설정」 opens a popup on the board and 「삭제」 sends the existing delete with a plain-language confirm', () => {

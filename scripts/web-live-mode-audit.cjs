@@ -162,16 +162,16 @@ async function main() {
     await step('이벤트 열기·마감은 확인을 거친 module.status', async () => {
       await page.getByRole('button', { name: /세션 1 · Q&A.*준비 중/ }).first().click();
       await page.getByRole('button', { name: '열기', exact: true }).click();
-      await page.getByText('“세션 1 · Q&A”을(를) 열까요?').waitFor();
+      await page.getByText('“세션 1 · Q&A”를 열까요?').waitFor();
       await page.getByRole('button', { name: '취소', exact: true }).click();
       assert.equal((await readWorkspace(f)).modules.find((m) => m.id === seed.qa.id).status, 'DRAFT', '취소하면 바뀌지 않는다');
       await page.getByRole('button', { name: '열기', exact: true }).click();
       await page.getByRole('button', { name: '연다', exact: true }).click();
-      await notice(page, '“세션 1 · Q&A”을(를) 열었습니다.');
+      await notice(page, '“세션 1 · Q&A”를 열었습니다.');
       assert.equal((await readWorkspace(f)).modules.find((m) => m.id === seed.qa.id).status, 'OPEN');
       await page.getByRole('button', { name: '마감', exact: true }).click();
       await page.getByRole('button', { name: '마감한다', exact: true }).click();
-      await notice(page, '“세션 1 · Q&A”을(를) 마감했습니다.');
+      await notice(page, '“세션 1 · Q&A”를 마감했습니다.');
       assert.equal((await readWorkspace(f)).modules.find((m) => m.id === seed.qa.id).status, 'CLOSED');
     });
 
@@ -185,7 +185,7 @@ async function main() {
       assert.equal((await readWorkspace(f)).drawPrograms.find((p) => p.id === seed.program.id).winners.length, 1);
       await page.getByRole('button', { name: /지급 처리$/ }).first().click();
       // 지급은 되돌릴 수 없어 그 줄에서 먼저 확인한다 (경품 지급 화면과 같은 방식).
-      await page.getByText(/님께 .+을\(를\) 지급할까요\? 처리한 뒤에는 취소할 수 없습니다/).waitFor();
+      await page.getByText(/님께 .+[을를] 지급할까요\? 처리한 뒤에는 취소할 수 없습니다/).waitFor();
       await page.getByRole('button', { name: '지급 처리하기', exact: true }).click();
       await page.locator('[aria-live="polite"]').getByText(/지급을 기록했습니다/).waitFor();
       assert.equal((await readWorkspace(f)).rewards.filter((reward) => reward.status === 'RECEIVED').length, 1);
@@ -220,12 +220,12 @@ async function main() {
       await primary.click();
       const text = await confirmBox().innerText();
       assert.match(text, /퀴즈 정답을 공개할까요\? 공개하면 콘텐츠가 종료됩니다\. 응답 접수도 함께 마감됩니다\./);
-      assert.match(text, /지금 나가는 “투표 · 가장 기대되는 세션은\?”을\(를\) 바꿉니다/, '교체되는 출력을 이름으로 알린다');
+      assert.match(text, /지금 나가는 “투표 · 가장 기대되는 세션은\?”을 바꿉니다/, '교체되는 출력을 이름으로 알린다');
       await confirmBox().getByRole('button', { name: '취소', exact: true }).click();
       assert.equal((await quizRow(seed.quiz.id)).revealed === true, false, '취소하면 바뀌지 않는다');
       await panel.getByRole('button', { name: '응답만 마감', exact: true }).click();
       await confirmBox().getByRole('button', { name: '마감한다', exact: true }).click();
-      await notice(page, '“오프닝 OX 퀴즈”을(를) 마감했습니다.');
+      await notice(page, '“오프닝 OX 퀴즈”를 마감했습니다.');
       const closed = await readWorkspace(f);
       assert.equal(closed.modules.find((m) => m.id === seed.quiz.id).status, 'CLOSED');
       assert.equal(closed.modules.find((m) => m.id === seed.quiz.id).revealed === true, false);
@@ -233,7 +233,7 @@ async function main() {
       await panel.getByRole('button', { name: '결과 공개 · 정답', exact: true }).waitFor();
       await panel.getByRole('button', { name: '다시 열기', exact: true }).click();
       await confirmBox().getByRole('button', { name: '연다', exact: true }).click();
-      await notice(page, '“오프닝 OX 퀴즈”을(를) 열었습니다.');
+      await notice(page, '“오프닝 OX 퀴즈”를 열었습니다.');
       assert.equal((await quizRow(seed.quiz.id)).status, 'OPEN');
     });
 
@@ -357,7 +357,7 @@ async function main() {
       await page.goto(`${base}/live`);
       await page.getByRole('heading', { name: '행사를 진행 중 단계로 바꾸면 사용할 수 있습니다' }).waitFor();
       // 2026-12-14 (AF6): the stage move lives on the overview's 진행 단계 card, so the hint links there.
-      assert.match(await page.getByRole('link', { name: '개요에서 단계 바꾸기' }).getAttribute('href'), /\/console\/events\/[^/]+#event-stage$/);
+      assert.match(await page.getByRole('link', { name: '행사 홈에서 단계 바꾸기' }).getAttribute('href'), /\/console\/events\/[^/]+#event-stage$/);
       assert.equal(await page.locator('[data-live-room]').count(), 0);
       await setStage('ENDED');
       await page.goto(`${base}/live`);

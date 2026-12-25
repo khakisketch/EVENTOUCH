@@ -216,21 +216,6 @@
 @media (max-width: 1080px) { .tabActions { margin-left: auto; } }
 .layout { gap: var(--s5); }
 
-/* 일정 편집: 상세 설명과 자료는 선택이라 접어 둔다. */
-.moreFields {
-  display: grid;
-  gap: var(--s3);
-}
-
-.moreFields > summary {
-  min-height: var(--control-min-size);
-  display: flex;
-  align-items: center;
-  cursor: pointer;
-  font-weight: var(--fw-strong);
-  color: var(--muted);
-}
-
 /* 일정 여러 개 한 번에 넣기 */
 .bulkPanel {
   display: grid;

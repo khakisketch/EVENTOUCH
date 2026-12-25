@@ -3,8 +3,9 @@
 // 개요의 「진행 단계」 (owner 2026-12-14): 기획 → 운영 준비 → 진행 중 → 종료 → 보관 막대는 고정이고, 단계를 누르면
 // 그 단계에서 한 것·빠진 것이 열린다. 빠진 게 있는 단계는 막대에 「빠진 것 N」이 붙고, 항목마다 이어서 하러 가는
 // 링크가 있다. 단계 전환 자체(2단계 확인·영수증)는 행사 설정의 한 곳에서만 실행하고, 여기서는 그리로 안내한다.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "../../../ui/ProductLink";
+import { roParticle } from "../../../../lib/korean-particle.cjs";
 import { CheckIcon } from "../../console-ui/ConsoleIcons";
 import StageTransition from "./StageTransition";
 import styles from "./stage-progress.module.css";
@@ -23,7 +24,7 @@ export type StageEntry = { id: string; label: string; items: StageItem[] };
 const MARK = { done: "✓", warn: "!", block: "✗", info: "i" } as const;
 const MARK_LABEL = { done: "했음", warn: "빠짐", block: "막힘", info: "참고" } as const;
 
-export default function StageProgress({ stages, currentId, nextBlocked, eventId, canChangeStage, onStageChanged }: {
+export default function StageProgress({ stages, currentId, nextBlocked, eventId, canChangeStage, onStageChanged, openRequest = 0 }: {
   stages: StageEntry[];
   currentId: string;
   /** Why the move to the next stage cannot happen yet (a server rule), or null. */
@@ -33,22 +34,33 @@ export default function StageProgress({ stages, currentId, nextBlocked, eventId,
   canChangeStage: boolean | null;
   /** The stage changed: the overview reloads. */
   onStageChanged: (message: string) => void;
+  /** Counts presses of a link to this card on the same page: the address may already say #event-stage. */
+  openRequest?: number;
 }) {
   const currentIndex = stages.findIndex((stage) => stage.id === currentId);
   const next = stages[currentIndex + 1] ?? null;
   // Closed by default (owner 2026-12-14: 누르기 전에는 진행 단계만 보여 달라); a tap opens that stage's items.
   const [openId, setOpenId] = useState<string | null>(null);
-  // A link to #event-stage (the 마감 흐름, 현장 모드, 준비 카드) opens the stage you are about to enter.
+  const cardRef = useRef<HTMLElement>(null);
+  // A link to #event-stage (the 마감 흐름, 현장 모드, 준비 카드) opens the stage you are about to enter and brings the card into view:
+  // the home is drawn after its data arrives, so the browser's own jump finds nothing to land on.
+  const [arrival, setArrival] = useState(0);
   useEffect(() => {
-    if (window.location.hash === "#event-stage" && next) setOpenId(next.id);
-  }, [next?.id]);
+    if (!openRequest && window.location.hash !== "#event-stage") return;
+    if (next) setOpenId(next.id);
+    setArrival((count) => count + 1);
+  }, [next?.id, openRequest]);
+  // One render later, with the opened panel drawn: before that the page can be too short to bring the card up.
+  useEffect(() => {
+    if (arrival) cardRef.current?.scrollIntoView({ block: "start" });
+  }, [arrival]);
   const open = stages.find((stage) => stage.id === openId) ?? null;
   const openIndex = open ? stages.indexOf(open) : -1;
   const missing = (stage: StageEntry, index: number) => index <= currentIndex
     ? stage.items.filter((item) => item.state === "warn" || item.state === "block").length : 0;
 
   return (
-    <section id="event-stage" className={styles.card} aria-labelledby="stage-progress-heading">
+    <section id="event-stage" ref={cardRef} className={styles.card} aria-labelledby="stage-progress-heading">
       <div className={styles.head}>
         <h2 id="stage-progress-heading">진행 단계</h2>
         <span>지금 · {stages[currentIndex]?.label ?? "단계 미정"}</span>
@@ -73,7 +85,7 @@ export default function StageProgress({ stages, currentId, nextBlocked, eventId,
       {open ? (
         <div id={`stage-panel-${open.id}`} className={styles.panel} role="region" aria-label={`${open.label} 단계`}>
           <p className={styles.panelTitle}>
-            {openIndex < currentIndex ? `「${open.label}」에서 한 것` : openIndex === currentIndex ? `「${open.label}」 지금 할 것` : `「${open.label}」로 가려면`}
+            {openIndex < currentIndex ? `「${open.label}」에서 한 것` : openIndex === currentIndex ? `「${open.label}」 지금 할 것` : `「${open.label}」${roParticle(open.label)} 가려면`}
           </p>
           {open.items.length ? (
             <ul className={styles.items}>

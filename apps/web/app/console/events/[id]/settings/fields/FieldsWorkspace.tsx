@@ -371,8 +371,8 @@ export default function FieldsWorkspace({ eventId }: { eventId: string }) {
         }} onCancel={() => setAbandon(false)} /> : null}
       </section> : null}
       {showPublish && publishAsk ? <ConsoleConfirm summary={state.registrationOpen || state.stage === "DRAFT"
-        ? `저장된 신청 항목${consentDirty ? "과 동의 안내" : ""}를 참가자 신청서에 게시할까요? 게시하면 새 신청부터 바로 적용됩니다.`
-        : `저장된 신청 항목${consentDirty ? "과 동의 안내" : ""}를 게시하고 참가 접수를 열까요? 접수가 열리면 참가자가 바로 신청할 수 있습니다.`}
+        ? `저장된 신청 항목${consentDirty ? "과 동의 안내를" : "을"} 참가자 신청서에 게시할까요? 게시하면 새 신청부터 바로 적용됩니다.`
+        : `저장된 신청 항목${consentDirty ? "과 동의 안내를" : "을"} 게시하고 참가 접수를 열까요? 접수가 열리면 참가자가 바로 신청할 수 있습니다.`}
         confirmLabel={publishLabel} busy={busy} onConfirm={publish} onCancel={() => setPublishAsk(false)} /> : null}
       {showPublish ? <div className={styles.publishRow}>
         <ProductButton type="button" variant="primary" disabled={writeLocked || publishInfo.disabled} title={publishInfo.reason ?? undefined} onClick={() => setPublishAsk(true)}>{publishLabel}</ProductButton>

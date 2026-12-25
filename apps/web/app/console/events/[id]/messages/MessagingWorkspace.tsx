@@ -1,6 +1,7 @@
 "use client";
 
 import { viewHistoryBucket } from "./history-bucket";
+import { isBasicTemplate } from "../../../../../lib/basic-templates.cjs";
 import { measureMessage, messageContentIssue } from "../../../../../lib/message-composition";
 import { findSmsTextIssue } from "../../../../../lib/sms-text-validation.cjs";
 import { revealDetailsFor } from "../../../../ui/reveal-details";
@@ -59,9 +60,9 @@ import {
   type EventOffset,
   IMMEDIATE_SEND_NEEDS_CONNECTION,
   MMS_IMAGE_MAX_BYTES,
-  PURPOSE_TEMPLATES,
   type Participant,
   type ProviderCheckAttempt,
+  purposeOf,
   type PurposeTemplate,
   readComposeEntryParams,
   RECIPIENT_STATUS_OPTIONS,
@@ -176,7 +177,6 @@ function UndoGlyph({ flip = false }: { flip?: boolean }) {
   return <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false" style={flip ? { transform: "scaleX(-1)" } : undefined}><path d="M8.5 5 4 9.500l4.5 4.500M4.500 9.500H14a5.500 5.500 0 0 1 0 11h-3" /></svg>;
 }
 /** 「템플릿 고르기」 목록에서 기본 문구를 저장한 템플릿 id와 구분하는 값의 앞부분. */
-const PURPOSE_OPTION = "purpose:";
 /** 발신번호 표기만 바꾼다: 01000000000 → 010-0000-0000. 연동 값은 숫자 그대로 둔다. */
 function formatSender(sender: string): string {
   const digits = sender.replace(/\D/g, "");
@@ -1416,6 +1416,8 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
       router.push(`/console/events/${encodeURIComponent(eventId)}/messages/compose?template=${encodeURIComponent(template.id)}${searchParams.get("closeReturn") ? `&closeReturn=${encodeURIComponent(searchParams.get("closeReturn") ?? "")}` : ""}`);
       return;
     }
+    const purpose = purposeOf(template);
+    if (purpose) { applyPurpose(purpose); return; }
     setSelectedTemplateId(template.id); setLoadedPurpose(null);
     setCampaignDraft((current) => ({ ...current, channel: keepTextFamily(current, template.channel), body: template.body, variables: { ...eventVariables(template.body, state.kind === "ready" ? state.eventMeta : {}), ...current.variables } }));
     setPendingTemplateUse(null);
@@ -1432,6 +1434,8 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
       router.push(`/console/events/${encodeURIComponent(eventId)}/messages/compose?template=${encodeURIComponent(template.id)}${searchParams.get("closeReturn") ? `&closeReturn=${encodeURIComponent(searchParams.get("closeReturn") ?? "")}` : ""}`);
       return;
     }
+    const purpose = purposeOf(template);
+    if (purpose) { requestPurpose(purpose); return; }
     if (hasOwnWriting() && campaignDraft.body !== template.body) {
       setPendingTemplateUse({ ...template });
       return;
@@ -1460,7 +1464,7 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
     setPendingPurpose(null);
     setReloadSummary(null);
     setSelectedTemplateId(""); setPendingTemplateUse(null);
-    setCampaignDraft(current => ({ ...current, channel: keepTextFamily(current, "SMS"), body: purpose.body }));
+    setCampaignDraft(current => ({ ...current, channel: keepTextFamily(current, "SMS"), body: purpose.body, variables: { ...eventVariables(purpose.body, state.kind === "ready" ? state.eventMeta : {}), ...current.variables } }));
     setLoadedPurpose(purpose);
     setCampaignFieldError(null); setCampaignError(null);
     const filled: string[] = [];
@@ -1494,14 +1498,9 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
     if (hasOwnWriting() && campaignDraft.body !== purpose.body) { setPendingPurpose(purpose); return; }
     applyPurpose(purpose);
   }
-  // 「내용」의 고르기 하나로 직접 쓰기·저장한 템플릿·기본 문구를 모두 고른다. 쓰던 글이 있으면 바꾸기 전에 묻는다.
+  // 「내용」의 고르기 하나로 직접 쓰기·켜 둔 템플릿을 모두 고른다. 쓰던 글이 있으면 바꾸기 전에 묻는다.
   function chooseTemplateOption(value: string) {
     if (state.kind !== "ready") return;
-    if (value.startsWith(PURPOSE_OPTION)) {
-      const purpose = PURPOSE_TEMPLATES.find((item) => item.key === value.slice(PURPOSE_OPTION.length));
-      if (purpose) requestPurpose(purpose);
-      return;
-    }
     const template = state.templates.find((item) => item.id === value);
     if (!template) { setSelectedTemplateId(""); setLoadedPurpose(null); setPendingTemplateUse(null); return; }
     if (campaignDraft.channel === "ALIMTALK") pickAlimtalkTemplate(template);
@@ -2405,6 +2404,8 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
       }
       // Empty compose draft by construction (W14 ?template lands on a fresh
       // compose), so no overwrite confirm: load directly.
+      const purpose = purposeOf(template);
+      if (purpose) { applyPurpose(purpose); return; }
       setCampaignDraft((current) => ({ ...current, channel: keepTextFamily(current, template.channel), body: template.body, variables: { ...eventVariables(template.body, state.kind === "ready" ? state.eventMeta : {}), ...current.variables } }));
       setSelectedTemplateId(template.id);
       setPendingTemplateUse(null);
@@ -2739,10 +2740,13 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
   const waitingAlimtalk = state.templates.filter(template => template.channel === "ALIMTALK" && !template.solapiTemplateId && !template.archived);
   const reviewingAlimtalk = waitingAlimtalk.find(template => alimtalkReviewView(template).canCheck);
   const missingCampaignVariable = campaignVariablesUsedBy(campaignDraft.body).find((field) => !(campaignDraft.variables?.[field.name] ?? "").trim());
+  const templateChoice = selectedTemplateId || (loadedPurpose && campaignDraft.channel !== "ALIMTALK" ? loadedPurpose.key : "");
   const pickableTemplates = state.templates.filter(template => campaignDraft.channel === "ALIMTALK"
     ? template.id === selectedTemplateId || approvedAlimtalkTemplates.includes(template)
-    : template.channel !== "ALIMTALK" && (!template.archived || template.id === selectedTemplateId));
-  const templateChoice = selectedTemplateId || (loadedPurpose && campaignDraft.channel !== "ALIMTALK" ? `${PURPOSE_OPTION}${loadedPurpose.key}` : "");
+    : template.channel !== "ALIMTALK" && (!template.archived || template.id === templateChoice));
+  // A basic template turned into an alimtalk goes through Kakao like the event's own ones.
+  const basicTemplates = campaignDraft.channel === "ALIMTALK" ? [] : pickableTemplates.filter((template) => isBasicTemplate(template.id));
+  const ownTemplates = pickableTemplates.filter((template) => !basicTemplates.includes(template));
   const channelCards: OptionCard[] = [
     { value: "SMS", label: "문자", hint: "한글 45자가 넘으면 장문으로 나갑니다", icon: <MessageIcon /> },
     { value: "MMS", label: "사진 문자", hint: "사진 1장을 함께 보냅니다", icon: <PhotoGlyph /> },
@@ -3241,12 +3245,9 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
             onChange={(event) => chooseTemplateOption(event.target.value)}
           >
             <option value="">{alimtalk ? approvedAlimtalkTemplates.length ? "승인된 템플릿을 고르세요" : reviewingAlimtalk ? "카카오가 검수하고 있습니다" : "승인된 템플릿이 없습니다" : "직접 쓰기"}</option>
-            {pickableTemplates.length ? <optgroup label={alimtalk ? "카카오가 승인한 템플릿" : "저장한 템플릿"}>
-              {pickableTemplates.map((template) => <option value={template.id} key={template.id}>{template.name}{template.archived ? " · 지워짐, 다시 고르세요" : ""}</option>)}
-            </optgroup> : null}
-            {alimtalk ? null : <optgroup label="기본 문구">
-              {PURPOSE_TEMPLATES.map((purpose) => <option value={`${PURPOSE_OPTION}${purpose.key}`} key={purpose.key}>{purpose.label}</option>)}
-            </optgroup>}
+            {([[alimtalk ? "카카오가 승인한 템플릿" : "저장한 템플릿", ownTemplates], ["기본 문구", basicTemplates]] as const).map(([label, rows]) => rows.length ? <optgroup label={label} key={label}>
+              {rows.map((template) => <option value={template.id} key={template.id}>{template.name}{template.archived ? " · 꺼 둠, 다시 고르세요" : ""}</option>)}
+            </optgroup> : null)}
           </select>
           <ProductButton type="button" variant="secondary" disabled={busyAction !== null || uploadingImage} onClick={openTemplateManager}>새 템플릿</ProductButton>
         </div>
@@ -3254,9 +3255,9 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
         {alimtalk && approvedAlimtalkTemplates.length === 0 ? <p className={styles.help} id="campaign-template-empty" role="note" tabIndex={-1}>{reviewingAlimtalk
           ? `〈${reviewingAlimtalk.name}〉 템플릿을 카카오가 검수하고 있습니다. 승인되면 여기서 고를 수 있습니다. 새로 만들 필요는 없습니다.`
           : waitingAlimtalk.length
-            ? `〈${waitingAlimtalk[0].name}〉 템플릿은 아직 승인 전입니다(${alimtalkReviewView(waitingAlimtalk[0]).label}). 「템플릿·자동 안내」에서 「검수 요청」을 누르세요.`
+            ? `〈${waitingAlimtalk[0].name}〉 템플릿은 아직 승인 전입니다(${alimtalkReviewView(waitingAlimtalk[0]).label}). 「템플릿 설정」에서 「검수 요청」을 누르세요.`
             : "알림톡은 카카오가 승인한 문구만 보낼 수 있습니다. 「새 템플릿」에서 만들고 검수를 요청하세요."}</p> : null}
-        {loadedPurpose?.key === "reminder" && autoReminderOn ? (
+        {loadedPurpose?.key === "basic-reminder" && autoReminderOn ? (
           <ConsoleNotice tone="warning" role="status" id="campaign-auto-reminder-overlap">자동 안내에서 전날 안내가 이미 켜져 있습니다. 같은 문자가 두 번 갈 수 있습니다.</ConsoleNotice>
         ) : null}
         {alimtalk && !alimtalkNeedsTemplate ? (

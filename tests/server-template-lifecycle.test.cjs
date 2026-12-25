@@ -4,6 +4,7 @@ const { test: nodeTest, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const h = require('./helpers/postgres-api-server.cjs');
+const { BASIC_TEMPLATES, withBasicTemplates } = require('../apps/web/lib/basic-templates.cjs');
 const test = h.databaseUrl ? nodeTest : (name, fn) => nodeTest(name, { skip: 'isolated PostgreSQL required' }, fn);
 const suffix = crypto.randomUUID();
 const eventId = `template-event-${suffix}`;
@@ -88,6 +89,32 @@ test('archiving blocks new use and editing while preserving a registered simulat
   assert.equal(executed.status, 200, JSON.stringify(executed.json));
   assert.equal(executed.json.message.status, 'SIMULATED'); assert.equal(executed.json.message.solapiTemplateId, template.solapiTemplateId);
   assert.equal(executed.json.message.body, template.body);
+});
+test('a basic message is stored only once it is changed, and turns off and on like any template (2026-12-25)', async () => {
+  const stored = async id => (await workspace()).templates.find(t => t.id === id);
+  assert.equal(await stored('basic-thanks'), undefined, 'nothing is seeded into the event');
+  assert.equal((await run('template.archive', { id: 'basic-thanks', archived: true, expectedVersion: 1 })).status, 409, 'its version is 0 until the first change');
+  const off = await run('template.archive', { id: 'basic-thanks', archived: true, expectedVersion: 0 });
+  assert.equal(off.status, 200, JSON.stringify(off.json));
+  const basic = BASIC_TEMPLATES.find(item => item.id === 'basic-thanks');
+  assert.deepEqual([(await stored('basic-thanks')).archived, (await stored('basic-thanks')).version, (await stored('basic-thanks')).body], [true, 1, basic.body]);
+  const use = { ids: ['synthetic-person'], title: '합성 감사', channel: 'SMS', body: basic.body, templateId: 'basic-thanks', simulate: true };
+  assert.equal((await run('message.create', use)).status, 409, 'an off message is not usable');
+  assert.equal((await run('template.archive', { id: 'basic-thanks', archived: false, expectedVersion: 1 })).status, 200);
+  const edited = await run('template.save', { id: 'basic-entry', name: '입장 안내', channel: 'SMS', body: '우리 행사 입장 문구', expectedVersion: 0 });
+  assert.equal(edited.status, 200, JSON.stringify(edited.json));
+  assert.deepEqual([edited.json.template.version, (await stored('basic-entry')).body], [1, '우리 행사 입장 문구']);
+  assert.equal((await run('template.save', { id: 'basic-entry', name: '입장 안내', channel: 'SMS', body: '늦은 수정', expectedVersion: 0 })).status, 409);
+  assert.equal((await workspace()).templates.filter(t => t.id === 'basic-entry').length, 1);
+});
+nodeTest('every event lists its own templates first, then the five basic ones, each once', () => {
+  const ids = BASIC_TEMPLATES.map(item => item.id);
+  assert.deepEqual(withBasicTemplates(undefined).map(item => item.id), ids);
+  const changed = { id: 'basic-entry', name: '입장 안내', body: '바꾼 문구', version: 2, archived: true };
+  const rows = withBasicTemplates([changed, { id: 'own', name: '우리 문구' }]);
+  assert.deepEqual(rows.map(item => item.id), ['own', ...ids]);
+  assert.equal(rows.find(item => item.id === 'basic-entry'), changed, 'the changed version replaces the basic text');
+  assert.ok(rows.filter(item => item.id !== 'own' && item !== changed).every(item => item.version === 0 && item.archived === false && item.body));
 });
 test('archived events reject template lifecycle changes', async () => {
   const template = await create();

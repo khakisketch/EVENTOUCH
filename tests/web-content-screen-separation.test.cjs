@@ -28,7 +28,7 @@ function loadNoticeScreen() {
   const display = loadDisplay();
   const globals = { Intl, Date, Number, String, Array, Math, RegExp, Object, JSON, encodeURIComponent, Promise };
   const mod = {};
-  vm.runInNewContext(transpile(read("content", "notice-screen.ts")), { exports: mod, require: () => display, ...globals }, { filename: "notice-screen.ts" });
+  vm.runInNewContext(transpile(read("content", "notice-screen.ts")), { exports: mod, require: (name) => (name.includes("korean-particle") ? require("../apps/web/lib/korean-particle.cjs") : display), ...globals }, { filename: "notice-screen.ts" });
   return { display, mod };
 }
 const event = { id: "e1", slug: "demo", features: ["poll", "quiz", "draw", "screen"] };
@@ -96,7 +96,7 @@ test("the re-read decision runs for real: a stubbed bootstrap with a running vot
   const stale = await run("return", { type: "notice", noticeId: "n1" }, { type: "poll", moduleId: "p1" });
   assert.equal(stale.posts.length, 0, "a stale idle never takes down a running vote");
   assert.equal(stale.result.kind, "declined");
-  assert.match(stale.result.message, /지금은 “투표 · 투표”이\(가\) 나가고 있어 기본 안내로 돌리지 않았습니다/u);
+  assert.match(stale.result.message, /지금은 “투표 · 투표”가 나가고 있어 기본 안내로 돌리지 않았습니다/u);
   assert.equal(stale.forgotten, 1, "an accepted read drops cached command ids even when nothing is sent");
   // Still pinned: the idle is sent, and it is the picker's own idle.
   const sent = await run("return", { type: "notice", noticeId: "n1" }, { type: "notice", noticeId: "n1" });

@@ -6,6 +6,7 @@
 // 「만들기」와 카드 아래 「설정」은 다른 화면으로 가지 않고 이 화면 위 팝업(EventEditor)으로 연다. 「삭제」는 삭제 확인 팝업으로 묻는다.
 // 화면 연결(발표 화면 열기·주소 복사·연결한 스크린 상태)은 아래 접힌 상자에 둔다.
 
+import { eulParticle } from "../../../../../lib/korean-particle.cjs";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import ProductButton from "../../../../ui/ProductButton";
 import ProductLink from "../../../../ui/ProductLink";
@@ -106,7 +107,7 @@ export default function LiveBoardWorkspace({ eventId, drawRunSlot: drawRunSlotPr
   const phoneCard = phonesCard(cards, source);
   const rawNow = currentDisplayLabel(model.display, model.displayOptions);
   const idle = model.display.type === "idle";
-  const nowText = airCard ? cardName(airCard)
+  const nowText = airCard ? (airCard.kind === "quiz" && model.display.type === "quizrank" ? `퀴즈 순위 · ${airCard.title}` : cardName(airCard))
     : idle ? "대기 화면 · 띄운 이벤트가 없습니다"
     : source.quizLive?.active && source.quizLive.phase === "INTRO" ? "퀴즈 시작 안내" : rawNow;
   const open = openKey ? cards.find((card) => card.key === openKey) ?? null : null;
@@ -123,7 +124,7 @@ export default function LiveBoardWorkspace({ eventId, drawRunSlot: drawRunSlotPr
         if (!outcome.ok) { setMessage({ tone: "danger", text: friendlyError(outcome.status, outcome.code, outcome.message) }); return; }
       }
       if (openKey === card.key) setOpenKey(null);
-      setMessage({ tone: "success", text: `‘${card.title}’을(를) 삭제했습니다.` });
+      setMessage({ tone: "success", text: `‘${card.title}’${eulParticle(card.title)} 삭제했습니다.` });
     } finally {
       setRemoveBusy(false);
       setRemoving(null);

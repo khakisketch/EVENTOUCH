@@ -71,7 +71,8 @@ test('purpose templates replace text only after confirmation and never send', ()
   assert.match(apply, /Date\.parse\(instant\) > messageNow\(\)/u, 'a past suggested time is not applied');
   assert.match(apply, /setSelectedTemplateId\(""\)/u, 'no server template is bound');
   assert.doesNotMatch(apply + request, /postCommand|executeCampaignCreate|requestCampaignCreate/u);
-  const tokens = [...SOURCE.slice(SOURCE.indexOf('const PURPOSE_TEMPLATES'), SOURCE.indexOf('const EVENT_OFFSET_CHOICES')).matchAll(/\{\{([^{}]+)\}\}/gu)].map(match => match[1]);
+  const { BASIC_TEMPLATES } = require('../apps/web/lib/basic-templates.cjs');
+  const tokens = [...BASIC_TEMPLATES.map((item) => item.body).join('\n').matchAll(/\{\{([^{}]+)\}\}/gu)].map(match => match[1]);
   assert.ok(tokens.length > 0);
   for (const token of tokens) assert.ok(['이름', '행사명', '행사일', '티켓링크', '럭키번호'].includes(token), `${token} is a supported personalization`);
 });

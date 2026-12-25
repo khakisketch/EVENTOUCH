@@ -131,7 +131,7 @@ async function main() {
       assert.equal(await page.getByRole('button', { name: '대형 화면에 고정', exact: true }).count(), 0, 'a pinned notice offers only the way back');
       await page.getByRole('button', { name: '기본 안내로 돌아가기', exact: true }).click();
       const confirm = page.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]');
-      assert.match(await confirm.innerText(), /지금 대형 화면에는 “공지 · 동문 입장 안내”이\(가\) 나가고 있습니다\./);
+      assert.match(await confirm.innerText(), /지금 대형 화면에는 “공지 · 동문 입장 안내”가 나가고 있습니다\./);
       await confirm.getByRole('button', { name: '기본 안내로 돌아가기', exact: true }).click();
       await page.getByText('대형 화면을 기본 안내로 돌렸습니다.', { exact: true }).waitFor();
       assert.equal((await boot()).workspaces[f.eventId].display.type, 'idle');

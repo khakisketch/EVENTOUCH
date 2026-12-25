@@ -1,5 +1,6 @@
 "use client";
 
+import { eulParticle } from "../../../../../lib/korean-particle.cjs";
 import { createPortal } from "react-dom";
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import ProductButton from "../../../../ui/ProductButton";
@@ -284,7 +285,7 @@ export default function ReportSlideEditor({
     const target = slide.elements?.find((element) => element.id === id);
     change(removeElement(slide, id));
     setSelectedId(null);
-    setNotice(`${target ? elementLabel(target) : "요소"}를 지웠습니다. 되돌리려면 Ctrl+Z를 누르세요.`);
+    setNotice(`${target ? elementLabel(target) : "요소"}${eulParticle(target ? elementLabel(target) : "요소")} 지웠습니다. 되돌리려면 Ctrl+Z를 누르세요.`);
     window.requestAnimationFrame(() => canvasRef.current?.focus());
   }
 

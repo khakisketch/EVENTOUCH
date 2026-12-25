@@ -34,7 +34,9 @@ test('a closed poll airs as its final tally, and the Q&A board follows the picke
   assert.match(board, /const pollClosed = module\.status === "CLOSED";/u);
   assert.match(board, /\{pollClosed \? "최종 결과" : "투표 진행 중"\}/u);
   assert.match(board, /function boardQuestions\([\s\S]{0,300}question\.moduleId === moduleId/u);
-  assert.match(board, /data\.display\.type === "qa" && boardQuestions\(data\)\.length/u);
+  // 2026-12-25: the Q&A board stays up while questions come in (joining instructions), not only once one is approved.
+  assert.match(board, /data\.display\.type === "qa"/u);
+  assert.match(board, /휴대폰으로 질문을 보내 주세요/u);
   assert.match(board, /moduleId: text\(question\.moduleId\),/u);
   // Live mode counts the selected program's approved questions, not every program's.
   assert.match(liveModel, /question\.approved === true && question\.moduleId === module\.id/u);

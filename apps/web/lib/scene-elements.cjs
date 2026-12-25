@@ -95,7 +95,7 @@ function legacyElements(scene, { placeholder = false } = {}) {
 
 const START_CONTENT = Object.freeze({
   welcome: { title: '환영합니다', body: '오늘 하루 즐겁게 보내세요', show: { logo: true, qr: true } },
-  notice: { title: '안내 말씀드립니다', body: '와이파이 이름 EVENT-GUEST · 비밀번호 1234', show: {} },
+  notice: { title: '안내 말씀드립니다', body: '알릴 내용을 여기에 적으세요', show: {} },
   break: { title: '잠시 쉬어 갑니다', body: '다음 순서가 곧 시작됩니다', show: { clock: true } },
   image: { title: '', body: '', show: {} },
 });

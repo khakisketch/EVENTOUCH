@@ -46,6 +46,14 @@ nodeTest('projection: the rank is public only while it is on air and unmasked, w
   const many = { ...base, participants: Array.from({ length: 14 }, (_, i) => ({ id: `p${i}`, name: `참가자${i}`, status: 'APPROVED' })),
     responses: Array.from({ length: 14 }, (_, i) => ({ moduleId: 'q1', participantId: `p${i}`, answer: '서울', at: `2026-12-22T01:00:${String(i).padStart(2, '0')}.000Z` })) };
   assert.equal(publicWorkspace({ ...many, display: { type: 'quizrank' } }, event).quizRank.rows.length, 10, 'top ten only');
+
+  // 퀴즈 하나의 실행 팝업에서 띄운 순위: 그 퀴즈의 문제만, 그 이름으로.
+  const sets = { ...base, quizSets: [{ id: 's1', title: '첫 퀴즈', moduleIds: ['q1'] }, { id: 's2', title: '둘째 퀴즈', moduleIds: ['q2'] }] };
+  const second = publicWorkspace({ ...sets, display: { type: 'quizrank', setId: 's2' } }, event);
+  assert.equal(second.display.setId, 's2');
+  assert.deepEqual(second.quizRank, { title: '둘째 퀴즈', quizCount: 1, rows: [{ rank: 1, name: '김가나', company: '가나상사', score: 1 }] });
+  assert.equal(publicWorkspace({ ...sets, display: { type: 'quizrank' } }, event).quizRank.title, undefined, 'the whole event has no quiz name');
+  assert.equal(publicWorkspace({ ...sets, display: { type: 'quizrank', setId: 'gone' } }, event).quizRank, null, 'a removed quiz shows nothing, never another ranking');
 });
 
 let harness;
@@ -103,6 +111,22 @@ test('display.set quizrank: real answers rank on the board; permission, other ev
   const masked = await world.run('manager', event, 'display.set', { hidden: true, expectedDisplay: (await world.workspace(event)).display });
   assert.equal(masked.status, 200);
   assert.equal((await requestJson(harness.baseUrl, `/api/public/events/${event.slug}`)).json.workspace.quizRank, null, 'masked: no names');
+
+  // 퀴즈 하나의 순위: 없는 퀴즈·아직 답이 없는 퀴즈는 거절하고, 가렸다 다시 보여도 그 퀴즈의 순위로 남는다.
+  const now = await world.workspace(event);
+  await harness.database.query('UPDATE event_workspaces SET payload = $2 WHERE event_id = $1', [event.id,
+    { ...now, modules: [...now.modules, quiz('quiz-3', '제주')], quizSets: [{ id: 'set-2', title: '둘째 퀴즈', moduleIds: ['quiz-2'] }, { id: 'set-3', title: '셋째 퀴즈', moduleIds: ['quiz-3'] }] }]);
+  assert.equal((await world.run('manager', event, 'display.set', { type: 'quizrank', setId: 'nope' })).status, 404);
+  const unanswered = await world.run('manager', event, 'display.set', { type: 'quizrank', setId: 'set-3' });
+  assert.deepEqual([unanswered.status, unanswered.json.code], [409, 'QUIZ_RANK_EMPTY']);
+  const own = await world.run('manager', event, 'display.set', { type: 'quizrank', setId: 'set-2' });
+  assert.equal(own.status, 200, JSON.stringify(own.json));
+  const hideOwn = await world.run('manager', event, 'display.set', { hidden: true, expectedDisplay: (await world.workspace(event)).display });
+  assert.equal(hideOwn.status, 200);
+  assert.equal((await world.run('manager', event, 'display.set', { hidden: false, expectedDisplay: (await world.workspace(event)).display })).status, 200);
+  const ownBoard = (await requestJson(harness.baseUrl, `/api/public/events/${event.slug}`)).json.workspace;
+  assert.deepEqual([ownBoard.quizRank.title, ownBoard.quizRank.quizCount, ownBoard.quizRank.rows.length], ['둘째 퀴즈', 1, 1]);
+  assert.deepEqual((await getScreen(harness, follow.token)).json.board.workspace.quizRank, ownBoard.quizRank);
 
   assert.equal((await world.run('manager', event, 'event.features', { features: ['screen'] })).status < 300, true);
   assert.equal((await world.run('manager', event, 'display.set', { type: 'quizrank' })).status >= 400, true, 'quiz switched off');

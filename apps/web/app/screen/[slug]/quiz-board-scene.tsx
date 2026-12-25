@@ -72,7 +72,8 @@ export function quizLiveSelected(
   } as React.CSSProperties;
   const note = hint ? <p className={stageStyles.quizSceneHint} role="status">{hint}</p> : null;
   if (phase === "INTRO") {
-    const title = data.quizConfig.menuTitle || "퀴즈";
+    // The quiz being run names itself, as on the phones (EngageClient); the menu name is for a quiz with no name of its own.
+    const title = live.setTitle || data.quizConfig.menuTitle || "퀴즈";
     return {
       key: "quiz-intro",
       title,

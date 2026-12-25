@@ -45,6 +45,7 @@ import { useConsoleDraftGuard } from "../../../console-draft-guard";
 import styles from "./page.module.css";
 import { AttendeeScreenMenu, AttendeeScreenReview, AttendeeScreenStatus, GuideShareActions, HUB_REVIEW_EVENT, type HubReviewDetail } from "../AttendeeScreenHub";
 import { consoleFetch } from "../../../../../lib/console-api";
+import { publicRecoveryContact } from "../../../../../lib/public-recovery-contact";
 import { bannerAppearance } from "../../../../../lib/banner-appearance";
 import { fitImage } from "../../../../../lib/image-fit";
 import { formatDayTime } from "../../../../../lib/screen-hub-date";
@@ -96,6 +97,8 @@ type Snapshot = {
   /** The program page publishes a timetable picture (the 프로그램 tile's line). */
   // Approved participant photos, as the photo-first layout will show them.
   previewPhotos: HomePhoto[];
+  /** What the phone's home reads besides the design: the event's day, its place, the published notices and the contact line. */
+  previewInfo: { event: { date: string | null; start: string | null; end: string | null }; venue: string; contact: string; notices: Array<{ id: string; title: string; body: string; pinned: boolean; at?: string }> };
 };
 type Ready = Snapshot & { kind: "ready"; savedForm: DesignForm; savedPageFields: PageFields };
 type EditorState =
@@ -234,7 +237,7 @@ function parseSnapshot(
   }
   const branding = record(workspace.branding) ?? {};
   const pageFields: PageFields = {
-    intro: text(draft.intro) || text(branding.tagline) || text(event.name),
+    intro: typeof draft.intro === "string" ? draft.intro : text(branding.tagline),
     accent: validAccent(draft.accent),
     showAnnouncements: draft.showAnnouncements !== false,
     showSchedule: draft.showSchedule !== false,
@@ -267,7 +270,7 @@ function parseSnapshot(
   // A module-backed event needs its feature; the venue key needs 장소 안내 and a place.
   const unavailableMenus: ConfigurableHomeMenu[] = [...featureUnavailableMenus(enabled), ...(!venueFilled ? ["venue" as const] : [])];
   const publishedPageFields: PageFields = {
-    intro: text(published.intro) || text(branding.tagline) || text(event.name),
+    intro: typeof published.intro === "string" ? published.intro : text(branding.tagline),
     accent: validAccent(published.accent),
     showAnnouncements: published.showAnnouncements !== false,
     showSchedule: published.showSchedule !== false,
@@ -299,6 +302,16 @@ function parseSnapshot(
     previewPhotos: enabled.has("photo")
       ? parseHomePhotos(workspace.photos, (fileId) => `/api/events/${encodeURIComponent(eventId)}/files/${encodeURIComponent(fileId)}`)
       : [],
+    previewInfo: {
+      event: { date: text(event.date) || null, start: text(event.start) || null, end: text(event.end) || null },
+      venue: published.showVenue === false ? "" : text(venue?.name),
+      contact: publicRecoveryContact(workspace, event.features),
+      notices: Array.isArray(workspace.notices) ? workspace.notices.flatMap((value) => {
+        const notice = record(value);
+        return notice?.published === true && typeof notice.title === "string"
+          ? [{ id: text(notice.id), title: notice.title, body: text(notice.body), pinned: notice.pinned === true, ...(typeof notice.at === "string" ? { at: notice.at } : {}) }] : [];
+      }) : [],
+    },
   };
 }
 
@@ -395,7 +408,9 @@ function comparisonRows(fromForm: DesignForm, fromFields: PageFields, toForm: De
     rows.push({ label: "홈 메뉴", before: menuSummary(fromForm.homeMenus), after: menuSummary(toForm.homeMenus) });
   }
   for (const [key, label] of PAGE_FIELD_LABELS) {
-    if (fromFields[key] !== toFields[key]) rows.push({ label, before: display(fromFields[key]), after: display(toFields[key]) });
+    // An empty 행사 소개 has no default: attendees see none.
+    const shown = (value: unknown) => key === "intro" && !value ? "없음" : display(value);
+    if (fromFields[key] !== toFields[key]) rows.push({ label, before: shown(fromFields[key]), after: shown(toFields[key]) });
   }
   return rows;
 }
@@ -990,10 +1005,6 @@ export default function ThemeWorkspace({ eventId, publicBase = null }: { eventId
   async function saveDraft() {
     if (state.kind !== "ready" || commandBusy || conflict || state.archived || upload?.status === "uploading" || upload?.status === "failed") return;
     if (!formIsDirty(state.form, state.savedForm) && !pageFieldsAreDirty(state)) return;
-    if (!state.pageFields.intro.trim()) {
-      setFailure({ message: "행사 소개가 비어 있어 초안을 저장할 수 없습니다. 아래 소개 입력란을 확인하세요.", field: "intro" });
-      return;
-    }
     if (state.form.keyvisual && !state.form.keyvisual.fileId && !sameHomeImage(state.form.keyvisual, state.savedForm.keyvisual)) {
       setFailure({ message: "이 기존 배너 이미지는 업로드 파일 ID가 없어 다시 연결할 수 없습니다. 사용할 이미지를 다시 올려주세요.", field: "keyvisual" });
       return;
@@ -1074,7 +1085,7 @@ export default function ThemeWorkspace({ eventId, publicBase = null }: { eventId
         homeMenus: normalizeHomeMenus(saved.homeMenus),
       };
       const savedPageFields: PageFields = {
-        intro: text(saved.intro) || submittedPageFields.intro,
+        intro: typeof saved.intro === "string" ? saved.intro : submittedPageFields.intro,
         accent: validAccent(saved.accent),
         showAnnouncements: saved.showAnnouncements !== false,
         showSchedule: saved.showSchedule !== false,
@@ -1709,6 +1720,7 @@ export default function ThemeWorkspace({ eventId, publicBase = null }: { eventId
                   homeMenus={showingPublished ? state.publishedDesign.homeMenus : state.form.homeMenus}
                   intro={showingPublished ? state.publishedPageFields.intro : state.pageFields.intro}
                   photos={state.previewPhotos}
+                  {...state.previewInfo}
                   hasPrograms={state.availablePrograms.length > 0}
                   rankedVote={state.rankedVote}
                   unavailable={[
@@ -2026,7 +2038,7 @@ export default function ThemeWorkspace({ eventId, publicBase = null }: { eventId
                 <fieldset className={studio.bare} disabled={editsLocked}>
                   <legend className="sr-only">소개와 공개 범위</legend>
                   <label className={styles.field} htmlFor="home-intro">
-                    행사 소개 <span>최대 160자</span>
+                    행사 소개 <span>선택 · 최대 160자 · 비우면 참가자 화면에 나오지 않습니다</span>
                     <input id="home-intro" type="text" maxLength={160} value={state.pageFields.intro} onChange={(event) => updatePageField("intro", event.target.value)} aria-invalid={failure?.field === "intro" || undefined} />
                   </label>
                   <div className={studio.group}>
@@ -2120,6 +2132,7 @@ export default function ThemeWorkspace({ eventId, publicBase = null }: { eventId
                   homeMenus={showingPublished ? state.publishedDesign.homeMenus : state.form.homeMenus}
                   intro={showingPublished ? state.publishedPageFields.intro : state.pageFields.intro}
                   photos={state.previewPhotos}
+                  {...state.previewInfo}
                   hasPrograms={state.availablePrograms.length > 0}
                   rankedVote={state.rankedVote}
                   unavailable={[

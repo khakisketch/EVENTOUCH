@@ -51,6 +51,8 @@ export default function PhotoList(props: {
   onRequestModerate: (photo: Photo, status: Status) => void;
   onConfirmModerate: (photo: Photo, status: Status) => void;
   onCancelModerate: () => void;
+  /** The 「참가자 사진」 tab: its rows and status line carry the review ids, so focus and links find this list and not the event card's. */
+  review?: boolean;
   /** Files the chosen (approved) photos into the report photo box; resolves to an error message or null. */
   onImport?: (photoIds: string[]) => Promise<string | null>;
 }) {
@@ -110,7 +112,7 @@ export default function PhotoList(props: {
           <span className={styles.itemMeta}>다운로드할 승인 사진이 없습니다.</span>
         )}
       </div>
-      <p className={styles.srOnlyStatus} role="status">대기 {pendingCount}건 · 전체 조건 {filtered.length}건 중 {shown.length}건 표시</p>
+      <p className={styles.srOnlyStatus} role="status" {...(props.review ? { id: "review-drawer-status", tabIndex: -1 } : {})}>대기 {pendingCount}건 · 전체 조건 {filtered.length}건 중 {shown.length}건 표시</p>
       <div className={gridStyles.toolbar}>
         <div className={styles.photoFilterChips} role="group" aria-label="사진 상태별 보기" data-photo-filter="chips">
           {([
@@ -143,7 +145,7 @@ export default function PhotoList(props: {
         {shown.map((photo) => {
           const isSelected = selected.includes(photo.id);
           return (
-            <li key={photo.id} id={`moderation-photo-${photo.id}`} tabIndex={-1} className={`${styles.photoCard} ${gridStyles.card}`} data-photo-status={photo.status} data-selected={isSelected || undefined}>
+            <li key={photo.id} id={`${props.review ? "review" : "moderation"}-photo-${photo.id}`} tabIndex={-1} className={`${styles.photoCard} ${gridStyles.card}`} data-photo-status={photo.status} data-selected={isSelected || undefined}>
               <div className={gridStyles.frame}>
                 {photo.fileId ? (
                   // eslint-disable-next-line @next/next/no-img-element

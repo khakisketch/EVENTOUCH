@@ -38,7 +38,7 @@ function findTemplate(ctx, input) {
   const templates = Array.isArray(ctx.workspace.templates) ? ctx.workspace.templates : [];
   const template = templates.find((item) => item && item.id === ctx.clean(input.id, 120));
   if (!template) throw ctx.fail(404, '템플릿을 찾을 수 없습니다', 'id');
-  if (template.archived === true) throw ctx.fail(409, '보관된 템플릿은 복원한 뒤 진행하세요', 'id');
+  if (template.archived === true) throw ctx.fail(409, '꺼 둔 템플릿은 켠 뒤 진행하세요', 'id');
   if (template.channel !== 'ALIMTALK') throw ctx.fail(400, '알림톡 템플릿만 검수를 요청할 수 있습니다', 'channel');
   if (!ctx.messaging.alimtalkReady) throw ctx.fail(409, '알림톡 채널이 연결되지 않았습니다', 'channel');
   return template;

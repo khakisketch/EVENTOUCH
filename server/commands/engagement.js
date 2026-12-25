@@ -7,6 +7,7 @@ const sceneRules = require('../screen-scenes');
 const sceneElementRules = require('../../apps/web/lib/scene-elements.cjs');
 const liveRun = require('../live-run');
 const { quizRanking } = require('../quiz-score');
+const { eulParticle, eunParticle } = require('../../apps/web/lib/korean-particle.cjs');
 
 const COMMANDS = new Set([
   'module.save',
@@ -55,7 +56,7 @@ function list(value) {
 
 function requireText(ctx, value, label, max, field) {
   const text = ctx.clean(value, max);
-  if (!text) throw ctx.fail(400, `${label}을(를) 입력하세요`, field);
+  if (!text) throw ctx.fail(400, `${label}${eulParticle(label)} 입력하세요`, field);
   return text;
 }
 
@@ -822,22 +823,30 @@ function resolveDisplayTarget(ctx, input) {
         }
         target.drawId = drawId;
       } else if (!history.some((row) => row?.published === true)) {
-        throw ctx.fail(409, '럭키드로우 결과를 먼저 공개하세요');
+        // 결과가 아직 없는 간단 추첨은 참여 안내 장면(응모 받는 중 → 응모 마감)으로 띄운다. 무대 추첨 프로그램은 위의 ready 장면을 쓴다.
+        const staged = list(ctx.workspace.drawPrograms).some((item) => item && item.moduleId === module.id);
+        const waiting = module.status === 'OPEN' || (module.status === 'CLOSED' && module.entryMode === 'ENTRY');
+        if (staged || !waiting) throw ctx.fail(409, '럭키드로우 결과를 먼저 공개하세요');
       }
     }
     // A quiz has two on-air scenes from one output: the problem scene while it
     // is open for responses, the answer scene once revealed. A closed,
     // unrevealed quiz is neither (participation is over, answers not public).
     if (type === 'quiz' && module.revealed !== true && module.status !== 'OPEN') throw ctx.fail(409, '진행 중인 퀴즈를 선택하세요');
-    // The board shows the selected program's questions only, so it needs one of its own.
-    if (type === 'qa' && !list(ctx.workspace.questions).some((question) => question && question.approved === true && question.moduleId === module.id)) {
+    // The board shows the selected program's approved questions. While it takes questions it can go up before the first
+    // approval (the board then asks for questions with the join QR); once closed it needs an approved one of its own.
+    if (type === 'qa' && module.status !== 'OPEN' && !list(ctx.workspace.questions).some((question) => question && question.approved === true && question.moduleId === module.id)) {
       throw ctx.fail(409, '공개 승인된 질문이 없습니다');
     }
     target.moduleId = module.id;
   } else if (type === 'quizrank') {
-    // 퀴즈 순위 공개: 서버 순위 규칙(server/quiz-score.js)으로 한 명이라도 줄 세워질 때만 띄운다.
+    // 퀴즈 순위 공개: 서버 순위 규칙(server/quiz-score.js)으로 한 명이라도 줄 세워질 때만 띄운다. setId를 주면 그 퀴즈의 문제만 센다.
     featureEnabled(ctx, 'quiz');
-    if (!quizRanking(ctx.workspace).rows.length) throw ctx.fail(409, '아직 퀴즈 순위가 없습니다. 정답이 있는 퀴즈에 응답이 모이면 띄울 수 있습니다', undefined, 'QUIZ_RANK_EMPTY');
+    const setId = ctx.clean(input.setId, 120);
+    const set = setId ? quizSets(ctx).find((item) => item.id === setId) : null;
+    if (setId && !set) throw ctx.fail(404, '순위를 띄울 퀴즈를 찾을 수 없습니다', 'setId');
+    if (set) target.setId = set.id;
+    if (!quizRanking(ctx.workspace, set ? list(set.moduleIds) : undefined).rows.length) throw ctx.fail(409, '아직 퀴즈 순위가 없습니다. 정답이 있는 퀴즈에 응답이 모이면 띄울 수 있습니다', undefined, 'QUIZ_RANK_EMPTY');
   } else if (type === 'photo') {
     featureEnabled(ctx, 'photo');
     if (!list(ctx.workspace.photos).some((photo) => photo.status === 'APPROVED')) {
@@ -867,6 +876,7 @@ function setDisplay(ctx, input) {
     const display = { type: typeof previous.type === 'string' ? previous.type : 'idle', moduleId: null, noticeId: null, at: ctx.now };
     if (display.type === 'notice') display.noticeId = text(previous.noticeId) || null;
     if (display.type === 'scene') display.sceneId = text(previous.sceneId);
+    if (display.type === 'quizrank' && text(previous.setId)) display.setId = text(previous.setId);
     if (['poll', 'draw', 'quiz', 'qa'].includes(display.type)) display.moduleId = text(previous.moduleId) || null;
     if (display.type === 'draw') display.drawId = text(previous.drawId) || null;
     // A ready scene (no result yet) keeps its program through hide/restore.
@@ -905,8 +915,8 @@ function sceneList(ctx) {
 
 function sceneText(ctx, value, max, label, field, required) {
   const textValue = ctx.clean(value, max + 1).replace(/\r\n/g, '\n');
-  if (Array.from(textValue).length > max) throw ctx.fail(400, `${label}은 ${max}자까지 쓸 수 있습니다`, field);
-  if (required && !textValue) throw ctx.fail(400, `${label}을 입력하세요`, field);
+  if (Array.from(textValue).length > max) throw ctx.fail(400, `${label}${eunParticle(label)} ${max}자까지 쓸 수 있습니다`, field);
+  if (required && !textValue) throw ctx.fail(400, `${label}${eulParticle(label)} 입력하세요`, field);
   return textValue;
 }
 
@@ -1400,8 +1410,11 @@ function startQuizLive(ctx, input) {
 
 // 진행이 끝나면 이 진행이 차지한 화면을 돌려준다: 대형 화면(quiz 표시)은 idle로(가림은 유지),
 // 진행이 퀴즈로 바꿔 둔 독립 스크린은 바꾸기 전 내용으로(screen.content.set처럼 revision을 올린다).
-// 진행 전부터 퀴즈였던 스크린은 contentBeforeQuiz가 없어 그대로 둔다.
+// 진행 전부터 퀴즈였던 스크린은 contentBeforeQuiz가 없어 그대로 둔다. 참가자 휴대폰의 퀴즈 알림도 이 진행의 것이라 함께 내린다
+// (남기면 휴대폰을 고르지 않고 시작한 다음 퀴즈가 휴대폰에 뜬다).
 function releaseQuizScreens(ctx, live) {
+  const spotlight = currentSpotlight(ctx.workspace);
+  if (spotlight && spotlight.kind === 'quiz') delete ctx.workspace.attendeeSpotlight;
   const shown = ctx.workspace.display;
   if (live.showOnMain !== false && shown && shown.type === 'quiz') ctx.workspace.display = idleDisplay(shown);
   for (const screen of list(ctx.workspace.screens)) {

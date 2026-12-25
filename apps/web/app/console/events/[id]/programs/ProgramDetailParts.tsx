@@ -76,6 +76,8 @@ export function detailDescription(module: Pick<DetailModule, "type" | "status" |
 export function ProgramDetailHead(props: {
   module: DetailModule;
   titleId: string;
+  /** 돌아갈 목록 이름: 포토 이벤트·행사 게시판 화면에서는 그 화면의 「전체 이벤트」로 돌아간다. */
+  listName?: string;
   onBack: () => void;
   backDisabled: boolean;
   /** 오른쪽 위 동작들(응답 내려받기 · 마감 …). */
@@ -86,7 +88,7 @@ export function ProgramDetailHead(props: {
     <header className={styles.head} data-detail-head="">
       <div className={styles.crumbRow}>
         <nav className={styles.crumb} aria-label="현재 위치">
-          <button type="button" className={styles.crumbBack} disabled={props.backDisabled} onClick={props.onBack}><BackIcon className={styles.crumbIcon} />라이브 이벤트</button>
+          <button type="button" className={styles.crumbBack} disabled={props.backDisabled} onClick={props.onBack}><BackIcon className={styles.crumbIcon} />{props.listName ?? "라이브 이벤트"}</button>
           <span className={styles.crumbDivider} aria-hidden="true" />
           <span className={styles.crumbHere}>{detailKindLabel(props.module)}</span>
         </nav>

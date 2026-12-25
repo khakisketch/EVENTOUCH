@@ -220,7 +220,7 @@ export default async function EventPage({
   // Event facts remain available below the guide sections.
   const clock = event.start ? `${event.start}${event.end ? `–${event.end}` : ""}` : "";
   const whenText = showSchedule ? date?.shortLabel ?? date?.label ?? event.date : "";
-  const dday = showSchedule ? ddayLabel(event.date) : "";
+  const dday = !showSchedule ? "" : event.stage.toUpperCase() === "ENDED" ? "종료" : ddayLabel(event.date);
   const whereText = showVenue ? venueName || venueAddress : "";
   const whereSub = showVenue && venueName && venueAddress ? venueAddress : "";
   // The venue opens only from the place row (AD2): guidance with no name or address (a map, directions,

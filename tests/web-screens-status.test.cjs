@@ -74,5 +74,6 @@ test('a card changes its screen through the panel\'s own picker and write path, 
   assert.match(source, /\{canChange \? \(/u, 'no control without permission');
   assert.match(source, /aria-expanded=\{openId === item\.id\}[\s\S]*?화면 바꾸기/u);
   assert.match(source, /openScreenDrawer\(eventId\)\}>대형 화면 바꾸기/u, 'the main card only opens the existing drawer');
+  assert.match(source, /openScreenDrawer\(eventId, "screens"\)\}>독립 스크린 추가하러 가기/u, 'and the way to a separate monitor opens its own tab');
   assert.match(read('console', 'events', '[id]', 'programs', 'ScreensPanel.tsx'), /import ContentPicker from "\.\/ContentPicker"/u, 'the panel shares the extracted picker');
 });

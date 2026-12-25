@@ -22,7 +22,8 @@ test("7호: the purpose chips and the body belong to the content section of the 
   assert.ok(at('id="campaign-recipients-title"') < at('id="campaign-content-title"'), "the recipient section comes before the content section");
   assert.ok(at('id="campaign-content"') < at('id="campaign-body"') && at('id="campaign-body"') < at('id="campaign-schedule"'), "purpose chips, then the body, then the schedule");
   const top = source.slice(at('id="campaign-content"'), at('id="campaign-body"'));
-  assert.match(top, /PURPOSE_TEMPLATES\.map/u, "the chips moved with the heading");
+  // 2026-12-25: the basic messages are templates (lib/basic-templates.cjs); 보내기 lists the ones that are on.
+  assert.match(top, /\["기본 문구", basicTemplates\]/u, "the basic messages moved with the heading");
   for (const title of ["누구에게 보낼까요?", "내용을 작성하세요", "무엇을 보낼까요", "보내는 방법", "발송 시점"]) {
   }
   // What a chip fills is unchanged: only an empty audience and an empty time, the text only after the confirm.

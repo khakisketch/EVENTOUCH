@@ -140,7 +140,7 @@ function scheduleLabel(startsAt: unknown, endsAt: unknown): string | null {
   return null;
 }
 
-export function drawEventsSnapshot(workspace: Record<string, unknown>): DrawEventsSnapshot {
+export function drawEventsSnapshot(workspace: Record<string, unknown>, features?: unknown): DrawEventsSnapshot {
   const rewards = rows(workspace.rewards).map((reward) => {
     const source = record(reward.source);
     return { kind: str(source?.kind), programId: str(source?.programId) };
@@ -220,7 +220,8 @@ export function drawEventsSnapshot(workspace: Record<string, unknown>): DrawEven
   const prizes = rows(roulette?.prizes);
   const spins = rows(workspace.rouletteResults).length;
   if (prizes.length > 0 || spins > 0) {
-    const status = roulette?.status === "OPEN" ? "OPEN" : roulette?.status === "CLOSED" ? "CLOSED" : "DRAFT";
+    // A roulette is stored CLOSED until it first opens: one nobody has spun is still being prepared, not over.
+    const status = roulette?.status === "OPEN" ? "OPEN" : roulette?.status === "CLOSED" && spins > 0 ? "CLOSED" : "DRAFT";
     const linked = rewards.filter((reward) => reward.kind === "roulette").length;
     events.push({
       key: "roulette",
@@ -242,11 +243,12 @@ export function drawEventsSnapshot(workspace: Record<string, unknown>): DrawEven
     });
   }
 
-  // 럭키번호: listed once numbers are issued or a range was saved.
+  // 럭키번호: listed once numbers are issued, or while the draw feature gives them out (every event stores a default range,
+  // so a range alone does not mean the operator set anything up).
   const luckyNumbers = rows(workspace.luckyNumbers).filter((entry) => typeof entry.participantId === "string" && typeof entry.number === "number");
   const luckyConfig = record(workspace.luckyConfig);
   const luckyConfigured = Number.isInteger(luckyConfig?.min) && Number.isInteger(luckyConfig?.max);
-  if (luckyNumbers.length > 0 || luckyConfigured) {
+  if (luckyNumbers.length > 0 || (luckyConfigured && (!Array.isArray(features) || features.includes("draw")))) {
     const hasResult = luckyProgramIds.size > 0;
     const linked = [...luckyProgramIds].reduce((total, id) => total + rewardsOf(id), 0);
     events.push({

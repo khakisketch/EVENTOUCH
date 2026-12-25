@@ -2,6 +2,7 @@
 
 import { Suspense } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
+import { PLAY_KEYS } from "../../../lib/attendee-home-extras";
 import B from "./home/home-blocks.module.css";
 
 // 참가자 하단 탭: 홈 · 행사 안내 · 프로그램 · 내 티켓. The home's own four tiles are the menu there, so the home itself draws no
@@ -22,8 +23,11 @@ function Tabs({ slug }: { slug: string }) {
   if (rest === "/home" && !params?.get("view")) return null;
   const preview = params?.get("preview") ? `preview=${encodeURIComponent(params.get("preview")!)}` : "";
   const q = (extra = "") => { const all = [extra, preview].filter(Boolean).join("&"); return all ? `?${all}` : ""; };
-  const ticketView = rest === "/ticket" || (rest === "/home" && ["qr", "application"].includes(params?.get("view") ?? ""));
-  const current = ticketView ? "ticket" : rest === "/home" ? "home" : rest === "/program" || rest === "/engage" ? "program" : rest === "" ? "guide" : "";
+  const view = rest === "/home" ? params?.get("view") ?? "" : "";
+  const ticketView = rest === "/ticket" || ["qr", "application"].includes(view);
+  // 럭키번호·룰렛·팀 투표·스탬프도 프로그램에서 여는 이벤트다.
+  const gameView = (PLAY_KEYS as readonly string[]).includes(view);
+  const current = ticketView ? "ticket" : rest === "/home" && !gameView ? "home" : gameView || rest === "/program" || rest === "/engage" ? "program" : rest === "" ? "guide" : "";
   const items: Array<[keyof typeof ICONS, string, string]> = [
     ["home", "홈", `${base}/home${q()}`],
     ["guide", "행사 안내", `${base}${q()}`],

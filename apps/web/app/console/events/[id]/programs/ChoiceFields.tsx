@@ -3,6 +3,7 @@
 // 퀴즈 방식(주관식/객관식)과 투표 방식(일반/순위)을 고르는 칸, 객관식 보기 입력 (owner 2026-12-21).
 // 보기는 2~6개, 정답은 보기 중 하나(서버 규칙은 server/commands/engagement.js saveModule).
 
+import { eulParticle } from "../../../../../lib/korean-particle.cjs";
 import ProductButton from "../../../../ui/ProductButton";
 import ConsoleChoiceGroup from "../../../console-ui/ConsoleChoiceGroup";
 import { CHOICE_MAX, CHOICE_MIN } from "../../../../../lib/quiz-choice";
@@ -69,7 +70,7 @@ export function QuizChoiceFields({ options, correctIndex, error, onChange }: {
               onChange={(event) => onChange({ options: rows.map((item, at) => (at === index ? event.target.value : item)), correctIndex })}
             />
             <label>
-              <input type="radio" name="program-choice-correct" checked={correctIndex === index} aria-label={`보기 ${LETTERS[index]}을 정답으로`}
+              <input type="radio" name="program-choice-correct" checked={correctIndex === index} aria-label={`보기 ${LETTERS[index]}${eulParticle(LETTERS[index])} 정답으로`}
                 onChange={() => onChange({ options: rows, correctIndex: index })} />
               <span>정답</span>
             </label>

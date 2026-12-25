@@ -88,7 +88,7 @@ test('the 부스 routes render the one operations workspace in its booth view, w
   // The pending-operation panel is drawn above both views, so a recovery is reachable wherever the operator is.
   assert.match(ops, /\{pendingOperation && !\(\(deskOpen && pendingOperation\.command === "desk\.save"\)[\s\S]*?\? operationRecovery\(\) : null\}/u);
   // The staff-mode path stays: STAFF booths are worked on the reception screen (입장·퇴장 현황); the view says so and links to it.
-  assert.match(ops, /stampMode !== "SELF" && booths\.length \? \([\s\S]*?\/operations`\}>입장·퇴장 현황에서 처리/u);
+  assert.match(ops, /stampMode !== "SELF" && booths\.length \? \([\s\S]*?\/operations`\}>입장·퇴장에서 처리/u);
   const entry = read('events/[id]/operations/EntryHome.tsx');
   assert.match(entry, /const boothWork = snapshot\.staffBooths && snapshot\.canBooth;/u, 'H8: the reception screen still works a STAFF booth');
 });
@@ -140,10 +140,10 @@ test('review fixes: view-aware permission warnings, one stuck-state guard, hones
     assert.ok(audit.includes(text), `${file} opens the booth tab directly`);
     assert.doesNotMatch(audit, /operations(\?setup=1)?#ops-booth|\/operations\?setup=1`, \{ waitUntil: 'networkidle' \}\);\s*\/\/ Reopened 2026-11-20: 부스/u, `${file} does not rely on the old address`);
   }
-  // 2026-12-25: 부스 지도 has its own menu row, so each of the two screens has one preset.
+  // 2026-12-25: 부스 지도 has its own menu row, and neither preset is folded (UF30).
   const workbench = fs.readFileSync(path.join(root, 'scripts/web-workbench-audit.cjs'), 'utf8');
-  for (const name of ['desktop presets start open', 'desktop map preset starts open']) {
-    assert.match(workbench, new RegExp(`check\\('${name}',[^\\n]*nodes\\.length === 1 && nodes\\.every\\(e => e\\.open\\)`, 'u'), `${name}: open from the start (owner: no hidden buttons)`);
+  for (const name of ['desktop presets are not folded', 'desktop map preset is not folded']) {
+    assert.match(workbench, new RegExp(`check\\('${name}',[^\\n]*locator\\('main details'\\)\\.count\\(\\) === 0`, 'u'), `${name} (owner: no hidden buttons)`);
   }
 });
 

@@ -674,7 +674,8 @@ async function main() {
       await page.getByText('공개 투표', { exact: true }).first().waitFor();
       assert.equal(await page.getByRole('link', { name: /공개 투표/ }).count(), 0);
       await page.getByRole('button', { name: '참가자 홈으로 돌아가기', exact: true }).click();
-      await page.getByRole('link', { name: /^행사 안내/ }).click();
+      // The home's own tile: the bottom menu of the screen just left (its 「행사 안내」 too) goes away a moment later.
+      await page.getByRole('navigation', { name: '참가 메뉴' }).getByRole('link', { name: /^행사 안내/ }).click();
       assert.equal(await page.getByText('감사 안내', { exact: true }).count(), 0);
       assert.equal(await page.getByText('게시된 일정 표식', { exact: true }).count(), 0);
       assert.equal(await page.getByText('게시된 장소 표식', { exact: true }).count(), 0);
@@ -690,7 +691,7 @@ async function main() {
       await publishedPage.goto(`${f.baseUrl}/event/${f.slug}/home?view=notice`, { waitUntil: 'networkidle' });
       await publishedPage.getByText('감사 안내', { exact: true }).waitFor();
       await publishedPage.getByRole('button', { name: '참가자 홈으로 돌아가기', exact: true }).click();
-      await publishedPage.getByRole('link', { name: /^행사 안내/ }).click();
+      await publishedPage.getByRole('navigation', { name: '참가 메뉴' }).getByRole('link', { name: /^행사 안내/ }).click();
       await publishedPage.getByText('게시된 일정 표식', { exact: true }).waitFor();
       await publishedPage.getByText('게시된 장소 표식', { exact: true }).first().waitFor();
       // 행사장 안내는 접힌 「오시는 곳」(#public-venue) 안에 있다. 접혀 있으면 펼쳐서 본다.

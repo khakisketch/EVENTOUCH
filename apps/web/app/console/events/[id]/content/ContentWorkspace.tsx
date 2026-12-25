@@ -1,5 +1,6 @@
 "use client";
 
+import { iGaParticle } from "../../../../../lib/korean-particle.cjs";
 import ValidatedForm from "../../../../ui/ValidatedForm";
 import ProductButton from "../../../../ui/ProductButton";
 
@@ -720,7 +721,7 @@ export default function ContentWorkspace({ eventId, initialTab = "notice" }: { e
         accent: /^#[0-9a-f]{6}$/i.test(text(publishedDesign.accent)) ? text(publishedDesign.accent).toUpperCase() : "#E76D26",
         keyvisualUrl: keyvisual?.fileId ? `/api/events/${encodeURIComponent(eventId)}/files/${encodeURIComponent(keyvisual.fileId)}` : keyvisual?.data || null,
         defaultHomeBanner: workspace.defaultHomeBanner === "neutral" ? "neutral" : "legacy",
-        intro: text(publishedDesign.intro) || text(branding.tagline) || "참가에 필요한 안내를 확인하세요.",
+        intro: typeof publishedDesign.intro === "string" ? publishedDesign.intro : text(branding.tagline),
         showSchedule: publishedDesign.showSchedule !== false,
         showAnnouncements: publishedDesign.showAnnouncements !== false,
         showPrograms: publishedDesign.showPrograms !== false,
@@ -1967,10 +1968,10 @@ export default function ContentWorkspace({ eventId, initialTab = "notice" }: { e
   const noticeDisplayConfirm = pendingNotice && noticeDisplayPending && canOutputNotice && pendingNotice.published ? (
     <ConsoleConfirm
       summary={(noticeDisplayPending.mode === "return"
-        ? `지금 대형 화면에는 “${screenNowLabel(state.screen)}”이(가) 나가고 있습니다. 고정을 풀고 기본 안내(자동 순환)로 돌아갈까요?`
+        ? `지금 대형 화면에는 “${screenNowLabel(state.screen)}”${iGaParticle(screenNowLabel(state.screen))} 나가고 있습니다. 고정을 풀고 기본 안내(자동 순환)로 돌아갈까요?`
         : state.screen.display.type === "idle"
           ? `게시본 “${pendingNotice.title}” 공지를 대형 화면에 고정할까요? 풀 때까지 이 공지만 나가고 기본 안내 순환은 멈춥니다.`
-          : `지금 대형 화면에는 “${screenNowLabel(state.screen)}”이(가) 나가고 있습니다. 게시본 “${pendingNotice.title}” 공지로 바꿔 고정할까요? 풀 때까지 이 공지만 나갑니다.`) + followScreenSuffix(followScreens)}
+          : `지금 대형 화면에는 “${screenNowLabel(state.screen)}”${iGaParticle(screenNowLabel(state.screen))} 나가고 있습니다. 게시본 “${pendingNotice.title}” 공지로 바꿔 고정할까요? 풀 때까지 이 공지만 나갑니다.`) + followScreenSuffix(followScreens)}
       confirmLabel={noticeDisplayPending.mode === "return" ? "기본 안내로 돌아가기" : "대형 화면에 고정"}
       busy={busy !== null}
       onConfirm={() => void applyNoticeDisplay(pendingNotice, noticeDisplayPending.mode)}
@@ -2475,10 +2476,8 @@ export default function ContentWorkspace({ eventId, initialTab = "notice" }: { e
                         onChange={(event) => setProgramDraft({ ...programDraft, place: event.target.value })}
                       />
                     </div>
-                    <details className={styles.moreFields} open={Boolean(programDraft.description || programDraft.attachment || programDraft.image || programUploadUncertain || ["attachment", "image", "imageAlt"].includes(programDialogFailure?.field ?? ""))}>
-                      <summary>더 적기 (선택: 상세 설명 · 자료 · 이미지)</summary>
                     <div>
-                      <label htmlFor="content-program-description">상세 설명</label>
+                      <label htmlFor="content-program-description">상세 설명 (선택)</label>
                       <textarea data-resize-none="true"
                         id="content-program-description"
                         rows={4}
@@ -2596,7 +2595,6 @@ export default function ContentWorkspace({ eventId, initialTab = "notice" }: { e
                         </div>
                       ) : null}
                     </div>
-                    </details>
                 </fieldset>
                 {programDialogFailure && !["title", "attachment", "image", "imageAlt"].includes(programDialogFailure.field ?? "") && !(pendingContent?.origin === "program" && contentRecoveryError) ? (
                   <p className={styles.fieldError} role="alert">{programDialogFailure.message}</p>

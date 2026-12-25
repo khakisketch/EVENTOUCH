@@ -12,7 +12,7 @@ import { consoleFetch, subscribeConsoleFreshness } from "../../../../../lib/cons
 import { abandonOperatorAttempt } from "../../../../../lib/operator-context";
 import { forgetOperatorReceipt } from "../../../../../lib/operator-receipts";
 import { canWriteEvent } from "../../../../../lib/event-capabilities";
-import { roParticle } from "../../../../../lib/korean-particle";
+import { eulParticle, roParticle } from "../../../../../lib/korean-particle.cjs";
 import { matchesAttendance } from "../../../../../lib/participant-attendance";
 import { exportAnswers, exportFields, exportFieldsComplete, exportParticipantComplete, participantCsv, participantExportFilename, participantExportRows, type ExportField } from "../../../../../lib/participant-export";
 import { attendanceNeedsReview } from "../../../../../lib/attendance-state.cjs";
@@ -107,6 +107,8 @@ type BulkApprovalRetry = { attempt: BulkApprovalAttempt; message: string };
 type Membership = { accountId: string; eventId: string; write?: unknown };
 type GroupPerson = { id: string; name: string; group: string; company: string; phone: string };
 type GroupAttempt = { eventId: string; fingerprint: string; commandId: string; group: string; ids: string[]; names: string[]; people: GroupPerson[]; expectedGroups: Array<{ id: string; group: string }>; uncertain: boolean };
+// Group names are stored trimmed, so no real group can have this value.
+const NEW_GROUP_OPTION = " new";
 type GroupConflict = { before: GroupPerson[]; latest: GroupPerson[] | null; groups: string[]; loading: boolean; error: string | null };
 
 type ListState =
@@ -612,6 +614,8 @@ export default function ParticipantList({ eventId, register = false }: { eventId
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [groupDialogOpen, setGroupDialogOpen] = useState(false);
   const [groupDraft, setGroupDraft] = useState("");
+  // The name being typed for a group that does not exist yet; null while an existing group is picked.
+  const [groupNew, setGroupNew] = useState<string | null>(null);
   // Opening snapshot for true-diff dirt: a pristine open form is not dirty,
   // only an actual change versus these values (or unsettled/pending work).
   const groupBaselineRef = useRef<string | null>(null);
@@ -893,6 +897,7 @@ export default function ParticipantList({ eventId, register = false }: { eventId
     setReceiptRefreshing(false);
     setGroupDialogOpen(false);
     setGroupDraft("");
+    setGroupNew(null);
     groupBaselineRef.current = null;
     groupPeopleRef.current = null;
     groupReadRef.current?.abort(); groupReadRef.current = null;
@@ -1912,9 +1917,26 @@ export default function ParticipantList({ eventId, register = false }: { eventId
     window.requestAnimationFrame(() => document.getElementById("group-pick")?.focus());
   }
 
+  // A new group is made right before the assignment. A name that exists already (409) is simply used, and the
+  // assignment that follows says why it could not be done.
+  async function createGroup(name: string): Promise<string | null> {
+    try {
+      const res = await consoleFetch(`/api/events/${encodeURIComponent(eventId)}/commands`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ commandId: randomCommandId(), command: "group.save", payload: { name } }),
+      });
+      if (res.ok || res.status === 409) return null;
+      const data = (await res.json().catch(() => null)) as { error?: unknown } | null;
+      return typeof data?.error === "string" ? data.error : "그룹을 만들지 못했습니다.";
+    } catch {
+      return "연결하지 못했습니다. 「지정」을 다시 누르세요.";
+    }
+  }
   async function assignGroup(event: React.FormEvent) {
     event.preventDefault();
-    if (writeBusyRef.current || groupBusy || unconfirmedGroup || groupConflictRef.current || (!pendingGroupRef.current && (!groupDraft || !groupPeopleRef.current?.length))) return;
+    const group = groupNew === null ? groupDraft : groupNew.trim();
+    if (writeBusyRef.current || groupBusy || unconfirmedGroup || groupConflictRef.current || (!pendingGroupRef.current && (!group || !groupPeopleRef.current?.length))) return;
     writeBusyRef.current = true;
     setGroupBusy(true);
     setGroupError(null);
@@ -1922,10 +1944,20 @@ export default function ParticipantList({ eventId, register = false }: { eventId
     // Preserve the exact group and participants, even if a closed dialog is
     // reopened after filters or selection have changed.
     const people = groupPeopleRef.current ?? [];
-    const fingerprint = JSON.stringify(["group.assign", eventId, groupDraft, people.map(({ id, group }) => ({ id, group }))]);
+    if (groupNew !== null && !pendingGroupRef.current?.uncertain) {
+      const refused = await createGroup(group);
+      const left = activeEventRef.current !== eventId;
+      if (refused || left) {
+        writeBusyRef.current = false;
+        setGroupBusy(false);
+        if (!left) setGroupError(refused);
+        return;
+      }
+    }
+    const fingerprint = JSON.stringify(["group.assign", eventId, group, people.map(({ id, group }) => ({ id, group }))]);
     const attempt = pendingGroupRef.current?.uncertain
       ? pendingGroupRef.current
-      : { eventId, fingerprint, commandId: randomCommandId(), group: groupDraft, ids: people.map((person) => person.id), people,
+      : { eventId, fingerprint, commandId: randomCommandId(), group, ids: people.map((person) => person.id), people,
           names: people.map((person) => person.name), expectedGroups: people.map(({ id, group }) => ({ id, group })), uncertain: false };
     pendingGroupRef.current = attempt;
     groupExecutionRef.current = { eventId: attempt.eventId, commandId: attempt.commandId };
@@ -1981,7 +2013,8 @@ export default function ParticipantList({ eventId, register = false }: { eventId
       pendingGroupRef.current = null;
       setGroupUncertain(false);
       setApprovedHandoffIds(null);
-      setNotice(`${attempt.ids.length}명을 ‘${attempt.group}’ 그룹${roParticle("그룹")} 지정했습니다.`);
+      setNotice(`${attempt.ids.length}명을 ‘${attempt.group}’ 그룹으로 지정했습니다.`);
+      setGroupNew(null);
       setSelectedIds((current) => current.filter((id) => !attempt.ids.includes(id)));
       setGroupDialogOpen(false);
       groupBaselineRef.current = null;
@@ -2651,6 +2684,7 @@ export default function ParticipantList({ eventId, register = false }: { eventId
                       setGroupDraft(pendingGroupRef.current.group);
                     } else {
                       setGroupError(null);
+                      setGroupNew(null);
                       setGroupDraft(state.groups[0] ?? "");
                       groupBaselineRef.current = state.groups[0] ?? "";
                       groupPeopleRef.current = effectiveSelection.flatMap((id) => {
@@ -2965,7 +2999,7 @@ export default function ParticipantList({ eventId, register = false }: { eventId
                   <section className={styles.sheetSection} aria-labelledby={`sheet-onsite-${selectedPerson.id}`}>
                     <div className={styles.sheetSectionHead}>
                       <h3 id={`sheet-onsite-${selectedPerson.id}`}>현장 기록</h3>
-                      <ProductLink variant="ghost" className={styles.sheetLink} href={closeHref(`/console/events/${encodeURIComponent(eventId)}/operations`)}>입장·퇴장 현황<ChevronRightIcon /></ProductLink>
+                      <ProductLink variant="ghost" className={styles.sheetLink} href={closeHref(`/console/events/${encodeURIComponent(eventId)}/operations`)}>입장·퇴장<ChevronRightIcon /></ProductLink>
                     </div>
                     <p className={styles.sheetPresence}>{presenceSentence(selectedPerson)}</p>
                     {selectedPerson.status === "APPROVED" && (canMutateStatus || (canEditParticipant && !participantsLocked)) ? (
@@ -3287,7 +3321,7 @@ export default function ParticipantList({ eventId, register = false }: { eventId
             ) : !addFormBlocked && (!addDraft.name.trim() || !addDraft.phone.trim()) ? (
               <p className={styles.addHint} role="status">{!addDraft.name.trim() ? "이름을 입력하면 등록할 수 있습니다." : "연락처를 입력하면 등록할 수 있습니다."}</p>
             ) : !addFormBlocked && addMissing ? (
-              <p className={styles.addHint} role="status">필수 항목 ‘{addMissing.label}’을 입력하면 등록할 수 있습니다.</p>
+              <p className={styles.addHint} role="status">필수 항목 ‘{addMissing.label}’{eulParticle(addMissing.label)} 입력하면 등록할 수 있습니다.</p>
             ) : null}
             {addError ? <ConsoleFeedback kind="error">{addError.message}{addError.capacity ? <>{" "}<ProductLink href={`/console/events/${encodeURIComponent(eventId)}/settings#settings-basics`}>정원 조정</ProductLink></> : null}{existingForAdd ? <>{" "}이미 등록된 사람은 {existingForAdd.name} ({maskPhone(existingForAdd.phone)})입니다.{" "}
               <ProductButton type="button" variant="ghost" onClick={() => { setAddOpen(false); setAddError(null); setReuseFrom(null); inspectorReturnFocusRef.current = null; setToolsOpenId(existingForAdd.id); }}>보기</ProductButton></> : null}</ConsoleFeedback> : null}
@@ -3312,7 +3346,7 @@ export default function ParticipantList({ eventId, register = false }: { eventId
               <ProductButton type="button" variant="ghost" disabled={groupBusy} onClick={() => { if (canCloseGroupDialog()) closeGroupDialog(); }}>
                 {groupUncertain ? "닫기" : "취소"}
               </ProductButton>
-              <ProductButton type="submit" form="group-assign-form" className="button button-primary" disabled={groupBusy || Boolean(groupConflict) || !groupDraft}>
+              <ProductButton type="submit" form="group-assign-form" className="button button-primary" disabled={groupBusy || Boolean(groupConflict) || !(groupNew === null ? groupDraft : groupNew.trim())}>
                 {groupBusy ? "지정 중…" : groupUncertain ? "같은 요청 다시 시도" : "지정"}
               </ProductButton>
             </ConsoleFormActions>
@@ -3338,18 +3372,27 @@ export default function ParticipantList({ eventId, register = false }: { eventId
               <select
                 id="group-pick"
                 required
-                value={groupDraft}
+                value={groupNew === null ? groupDraft : NEW_GROUP_OPTION}
                 disabled={groupBusy || groupUncertain || Boolean(groupConflict)}
                 onChange={(event) => {
-                  setGroupDraft(event.target.value);
+                  const making = event.target.value === NEW_GROUP_OPTION;
+                  setGroupNew(making ? "" : null);
+                  setGroupDraft(making ? "" : event.target.value);
                 }}
               >
                 <option value="">선택하세요</option>
                 {state.groups.map((group) => (
                   <option key={group} value={group}>{group}</option>
                 ))}
+                <option value={NEW_GROUP_OPTION}>새 그룹 만들기</option>
               </select>
             </div>
+            {groupNew !== null ? (
+              <div>
+                <label htmlFor="group-new-name">새 그룹 이름</label>
+                <input id="group-new-name" type="text" required autoFocus maxLength={40} value={groupNew} disabled={groupBusy || groupUncertain || Boolean(groupConflict)} onChange={(event) => setGroupNew(event.target.value)} />
+              </div>
+            ) : null}
             {groupError ? <ConsoleFeedback kind="error">{groupError}</ConsoleFeedback> : null}
           </ValidatedForm>
         </ConsoleDialog>

@@ -46,7 +46,7 @@ test('a wrong stamp is corrected with a reason in the booth detail, and correcte
 test('the attendee sees progress toward the goal and where to pick up', () => {
   assert.match(home, /완주까지 \$\{Math\.max\(0, goal\.count - stamped\)\}곳 남음/u);
   assert.match(home, /완주했습니다!/u);
-  assert.match(home, /를 경품 지급 데스크에서 티켓 QR을 보여 주고 받으세요\./u);
+  assert.match(home, /eulParticle\(goal\.prize\)\} 경품 지급 데스크에서 티켓 QR을 보여 주고 받으세요\./u);
   assert.match(home, /goalReward=\{state\.rewards\.find\(\(reward\) => reward\.id\.startsWith\("stampgoal-"\)\) \?\? null\}/u);
 });
 

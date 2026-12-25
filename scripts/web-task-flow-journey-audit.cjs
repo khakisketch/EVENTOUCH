@@ -560,13 +560,13 @@ async function main() {
     // ---- Task 7: archive next, registration already closed ----
     await measure('stage-archive', '보관(으)로 전환 (ENDED -> ARCHIVED)', async (act, task) => {
       task.screens = [`/console/events/${fixture.eventId} (#event-stage 진행 단계 카드)`];
-      task.fields = ['진행 단계 카드', 'button 「보관」로 바꾸기', 'alertdialog 단계로 전환할까요? / button aria 전환 · 보관 단계로'];
+      task.fields = ['진행 단계 카드', 'button 「보관」으로 바꾸기', 'alertdialog 단계로 전환할까요? / button aria 전환 · 보관 단계로'];
       // 2026-12-14 (AF6): the archive move is the overview card's next-stage panel, opened by the #event-stage hash.
       await go(`/console/events/${fixture.eventId}#event-stage`, '#event-stage [role="region"][aria-label$=" 단계"]');
       const stageCard = page.locator('section#event-stage');
       task.serverNote = 'the next stage panel opens on arrival; no scroll or fold step is needed. ';
-      await stageCard.getByRole('button', { name: '「보관」로 바꾸기', exact: true }).waitFor({ timeout: 10000 });
-      await act(() => stageCard.getByRole('button', { name: '「보관」로 바꾸기', exact: true }).click());
+      await stageCard.getByRole('button', { name: '「보관」으로 바꾸기', exact: true }).waitFor({ timeout: 10000 });
+      await act(() => stageCard.getByRole('button', { name: '「보관」으로 바꾸기', exact: true }).click());
       await page.getByRole('alertdialog', { name: /단계로 전환할까요\?$/ }).waitFor({ timeout: 10000 });
       await act(() => page.getByRole('button', { name: '전환 · 보관 단계로', exact: true }).click());
       await stageCard.getByText('지금 · 보관', { exact: true }).waitFor({ timeout: 15000 });

@@ -117,7 +117,7 @@ async function normalizeSceneElements(ctx, value) {
       element.fit = raw.fit === undefined ? 'cover' : raw.fit;
       for (const [key, max, label] of [['label', 60, '사진 이름'], ['alt', ALT_MAX, '사진 설명']]) {
         if (raw[key] === undefined) continue;
-        if (typeof raw[key] !== 'string' || Array.from(raw[key]).length > max) throw ctx.fail(400, `${label}은(는) ${max}자 이하로 입력하세요`, `${where}.${key}`);
+        if (typeof raw[key] !== 'string' || Array.from(raw[key]).length > max) throw ctx.fail(400, `${label}은 ${max}자 이하로 입력하세요`, `${where}.${key}`);
         element[key] = raw[key];
       }
       const ref = raw.imageRef;

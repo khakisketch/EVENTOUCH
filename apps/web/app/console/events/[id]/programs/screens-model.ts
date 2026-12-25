@@ -203,8 +203,9 @@ export function contentChoices(options: LiveDisplayOptions, desks: ScreenDesk[],
   const fixed: ContentChoice[] = (["follow", "welcome", "rotation", "timetable", "attendance", "quiz"] as const)
     .map((kind) => ({ value: `${kind}|`, label: FIXED_LABELS[kind], group: "fixed" as const }));
   const deskChoices: ContentChoice[] = desks.map((desk) => ({ value: `checkins|${desk.id}`, label: deskContentLabel(desk.name), group: "desk" as const }));
+  // 전광판 장면은 행사 대형 화면에만 띄운다(서버 규칙): 고르면 늘 거절되는 선택지는 두지 않는다.
   const program: ContentChoice[] = displayChoices(options)
-    .filter((choice) => choice.value !== "idle|")
+    .filter((choice) => choice.value !== "idle|" && !choice.value.startsWith("scene|"))
     .map((choice) => ({ value: choice.value, label: choice.label, group: "program" as const }));
   const ready: ContentChoice[] = programs.filter((item) => item.offerable).map((item) => ({ value: `drawready|${item.moduleId}|${item.id}`, label: `${DRAW_READY_PREFIX} · ${item.name}`, group: "program" as const }));
   return [...fixed, ...deskChoices, ...ready, ...program];

@@ -28,9 +28,8 @@ async function main() {
     page.on('pageerror', error => errors.push(error.message));
     await page.goto(`${f.baseUrl}/console/events/${f.eventId}/booths#ops-booth-mode`);
     const section = page.locator(':is(section,[role=region])[aria-labelledby="ops-booth-mode"]');
-    await section.locator('summary').waitFor({ state: 'visible' });
-    if (!(await section.locator('details').evaluate(el => el.open))) await section.locator('summary').click();
     await section.getByRole('button', { name: '참가자 셀프 스캔' }).waitFor();
+    assert.equal(await section.locator('details').count(), 0, 'the 인증 방식 is in sight without a fold (2026-12-25)');
     for (const width of [320, 390, 1280]) {
       await page.setViewportSize({ width, height: 900 });
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
@@ -46,7 +45,6 @@ async function main() {
 
     const repaired = await read(); repaired.visits = []; await write(repaired);
     await page.reload();
-    if (!(await section.locator('details').evaluate(el => el.open))) await section.locator('summary').click();
     await section.getByRole('button', { name: '참가자 셀프 스캔' }).focus();
     await page.keyboard.press('Enter');
     await section.getByRole('button', { name: '인증 방식 바꾸기' }).waitFor();
@@ -54,13 +52,12 @@ async function main() {
     assert.equal(changedElsewhere.status, 200);
     await section.getByRole('button', { name: '인증 방식 바꾸기' }).click();
     await page.getByText('인증 방식이 변경되었습니다. 최신 상태를 확인하고 다시 선택하세요.').waitFor();
-    await section.getByText('인증 방식 · 참가자 셀프 스캔').waitFor();
+    await section.getByText('지금: 참가자 셀프 스캔').waitFor();
     assert.equal((await read()).audit.filter(entry => entry.type === 'booth.mode-reviewed').length, 1);
     await page.screenshot({ path: path.join(out, 'conflict-1280.png'), fullPage: true });
 
     assert.equal((await command('booth.mode-reviewed', { expectedMode: 'SELF', mode: 'STAFF', acknowledge: true })).status, 200);
     await page.reload();
-    if (!(await section.locator('details').evaluate(el => el.open))) await section.locator('summary').click();
     await section.getByRole('button', { name: '참가자 셀프 스캔' }).click();
     const visitRace = await read(); visitRace.visits.push({ id: 'new-visit', boothId: 'synthetic', participantId: 'synthetic' }); await write(visitRace);
     await section.getByRole('button', { name: '인증 방식 바꾸기' }).click();
@@ -69,7 +66,6 @@ async function main() {
     assert.equal((await read()).stampMode, 'STAFF');
     visitRace.visits = []; await write(visitRace);
     await page.reload();
-    if (!(await section.locator('details').evaluate(el => el.open))) await section.locator('summary').click();
     const attempts = [];
     await page.route('**/api/events/*/commands', async route => {
       const body = route.request().postDataJSON();
@@ -90,7 +86,6 @@ async function main() {
 
     assert.equal((await command('booth.mode-reviewed', { expectedMode: 'SELF', mode: 'STAFF', acknowledge: true })).status, 200);
     await page.reload();
-    if (!(await section.locator('details').evaluate(el => el.open))) await section.locator('summary').click();
     const lostBeforeCommit = [];
     await page.route('**/api/events/*/commands', async route => {
       const body = route.request().postDataJSON();
@@ -112,14 +107,13 @@ async function main() {
 
     const invalidMode = await read(); invalidMode.stampMode = null; await write(invalidMode);
     await page.reload();
-    await section.getByText('인증 방식 · 확인 필요').waitFor();
+    await section.getByText('지금: 확인 필요').waitFor();
     await section.getByText(/현재 인증 방식을 확인할 수 없습니다/).waitFor();
     assert.equal(await section.getByRole('button', { name: '스태프 확인' }).isDisabled(), true);
     assert.equal(await section.getByRole('button', { name: '참가자 셀프 스캔' }).isDisabled(), true);
 
     const validAgain = await read(); validAgain.stampMode = 'STAFF'; delete validAgain.visits; await write(validAgain);
     await page.reload();
-    if (!(await section.locator('details').evaluate(el => el.open))) await section.locator('summary').click();
     assert.equal(await section.getByRole('button', { name: '참가자 셀프 스캔' }).isEnabled(), true, 'absent legacy visits remain an empty record');
     await page.route('**/api/events/*/bootstrap', async route => {
       const response = await route.fetch(); const body = await response.json();
@@ -139,7 +133,6 @@ async function main() {
     const restrictedPage = await limited.newPage();
     await restrictedPage.goto(`${f.baseUrl}/console/events/${f.eventId}/booths#ops-booth-mode`);
     const restrictedSection = restrictedPage.locator(':is(section,[role=region])[aria-labelledby="ops-booth-mode"]');
-    if (!(await restrictedSection.locator('details').evaluate(el => el.open))) await restrictedSection.locator('summary').click();
     assert.equal(await restrictedSection.getByRole('button', { name: '참가자 셀프 스캔' }).isDisabled(), true, 'onsite-only manager cannot change booth mode');
     await limited.close();
     assert.deepEqual(errors, []);

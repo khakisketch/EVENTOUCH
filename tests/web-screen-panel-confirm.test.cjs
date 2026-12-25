@@ -30,6 +30,7 @@ function load(full) {
     if (name.endsWith('/ConsoleIcons')) return { ExternalLinkIcon: () => null };
     if (name.startsWith('.')) {
       const base = path.resolve(path.dirname(full), name);
+      if (name.endsWith('.cjs')) return require(base);
       const target = ['.tsx', '.ts'].map((ext) => base + ext).find((candidate) => fs.existsSync(candidate));
       if (target) return load(target);
     }

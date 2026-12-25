@@ -47,7 +47,7 @@ test("content: a published notice shows its pinned status; pin and return are pl
   assert.match(source, /`notice-display:\$\{item\.id\}`/u);
   // Explicit confirmation names what is on the screen now.
   assert.match(source, /<ConsoleConfirm/u);
-  assert.match(source, /지금 대형 화면에는 “\$\{screenNowLabel\(state\.screen\)\}”이\(가\) 나가고 있습니다\./u);
+  assert.match(source, /지금 대형 화면에는 “\$\{screenNowLabel\(state\.screen\)\}”\$\{iGaParticle\(screenNowLabel\(state\.screen\)\)\} 나가고 있습니다\./u);
   assert.match(source, /confirmLabel=\{noticeDisplayPending\.mode === "return" \? "기본 안내로 돌아가기" : "대형 화면에 고정"\}/u);
   // The write reuses the existing command path and refresh discipline.
   assert.match(source, /send: async \(payload\) => \{ await postCommand\("display\.set", payload\); \}/u);

@@ -5,6 +5,7 @@
 // 거쳐 screen.* 명령 하나로 나가며(영수증·불확실 잠금은 use-screens), 이 패널은 행사 대형 화면(workspace.display)을 건드리지 않는다.
 // 화면 내용을 바꿔도 프로그램은 시작·공개·추첨되지 않는다: 무엇을 보여 줄지만 정한다.
 
+import { eulParticle, roParticle } from "../../../../../lib/korean-particle.cjs";
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import ProductButton from "../../../../ui/ProductButton";
 import ProductInput from "../../../../ui/ProductInput";
@@ -280,7 +281,7 @@ export default function ScreensPanel({ eventId, canManage, canPolicy, eventEnded
     setMessage(null);
     setAsk({
       scope, kind: "content", danger: false, confirmLabel: "바꾸기", names, title: `‘${contentName}’ 적용 결과`,
-      summary: `${subject}의 화면을 ‘${contentName}’(으)로 바꿀까요? 보이는 내용만 바뀌고 프로그램은 시작·공개·추첨되지 않습니다.`,
+      summary: `${subject}의 화면을 ‘${contentName}’${roParticle(contentName)} 바꿀까요? 보이는 내용만 바뀌고 프로그램은 시작·공개·추첨되지 않습니다.`,
       write: contentSetWrite(targets, screens, content),
     });
   }
@@ -298,7 +299,7 @@ export default function ScreensPanel({ eventId, canManage, canPolicy, eventEnded
         summary: `‘${screen.name}’의 접근을 해제할까요? 이 주소로는 더 열 수 없습니다. 설정은 남고, 재발급하면 다시 쓸 수 있습니다.` });
     } else {
       setAsk({ scope, kind, danger: true, confirmLabel: "삭제", names, title: "", write: { command: "screen.delete", payload: { ids: [screen.id], expected: { [screen.id]: screen.revision } } },
-        summary: `‘${screen.name}’을(를) 삭제할까요? 주소도 함께 끊기고 되돌릴 수 없습니다.` });
+        summary: `‘${screen.name}’${eulParticle(screen.name)} 삭제할까요? 주소도 함께 끊기고 되돌릴 수 없습니다.` });
     }
   }
 
@@ -499,7 +500,7 @@ export default function ScreensPanel({ eventId, canManage, canPolicy, eventEnded
       </section>
 
       {view && policy && form && read !== "forbidden" ? (
-        <details className={`${styles.section} ${styles.policy}`} data-screens-policy="">
+        <details className={`${styles.section} ${styles.policy}`} data-screens-policy="" open>
           <summary className={styles.policySummary}>공개 정보 · 현재: {policySummary(policy)}</summary>
           <p className={styles.note}>공개 스크린은 기본적으로 개인정보를 보이지 않습니다. 이름·소속을 보이려면 아래에서 고르고, 참가자에게 알렸는지 확인하세요. 연락처·이메일·사번·개인 QR은 어떤 설정에서도 나가지 않습니다.</p>
           <p className={styles.note}>럭키드로우 당첨자 이름은 럭키드로우 공개 설정을 따릅니다.</p>

@@ -1,3 +1,4 @@
+import { eulParticle } from "../../../../../../lib/korean-particle.cjs";
 import type { ReactNode } from "react";
 import { ALIMTALK_FALLBACK_NOTICE, ALIMTALK_NO_FALLBACK_NOTICE, type Campaign } from "./message-model";
 
@@ -49,16 +50,16 @@ function retrySummary(campaign: Campaign, label: "retry" | "execute"): string {
     return `〈${campaign.title}〉\n「보낸 내역」에 연습 기록으로 남고 참가자에게는 가지 않습니다.`;
   }
   if (label === "execute") {
-    return `〈${campaign.title}〉을(를) ${campaign.recipientIds.length}명에게 바로 보냅니다. 보낸 뒤에는 취소할 수 없습니다.${campaign.channel === "ALIMTALK" ? `\n${campaign.smsFallback ? ALIMTALK_FALLBACK_NOTICE : ALIMTALK_NO_FALLBACK_NOTICE}` : ""}`;
+    return `〈${campaign.title}〉${eulParticle(campaign.title)} ${campaign.recipientIds.length}명에게 바로 보냅니다. 보낸 뒤에는 취소할 수 없습니다.${campaign.channel === "ALIMTALK" ? `\n${campaign.smsFallback ? ALIMTALK_FALLBACK_NOTICE : ALIMTALK_NO_FALLBACK_NOTICE}` : ""}`;
   }
-  return `〈${campaign.title}〉을(를) 바로 다시 보냅니다. 발송 연결이 없으면 나가지 않고 「연결 필요」로 남습니다. 보낸 뒤에는 취소할 수 없습니다.${campaign.channel === "ALIMTALK" ? `\n${campaign.smsFallback ? ALIMTALK_FALLBACK_NOTICE : ALIMTALK_NO_FALLBACK_NOTICE}` : ""}`;
+  return `〈${campaign.title}〉${eulParticle(campaign.title)} 바로 다시 보냅니다. 발송 연결이 없으면 나가지 않고 「연결 필요」로 남습니다. 보낸 뒤에는 취소할 수 없습니다.${campaign.channel === "ALIMTALK" ? `\n${campaign.smsFallback ? ALIMTALK_FALLBACK_NOTICE : ALIMTALK_NO_FALLBACK_NOTICE}` : ""}`;
 }
 
 function cancelSummary(campaign: Campaign): string {
   const scheduled = campaign.status === "SCHEDULED";
   return scheduled
     ? `〈${campaign.title}〉 예약이 나가지 않습니다. 이미 발송이 시작된 메시지는 취소할 수 없습니다.`
-    : `〈${campaign.title}〉을(를) 다시 보내지 않습니다. 이미 발송이 시작된 메시지는 취소할 수 없습니다.`;
+    : `〈${campaign.title}〉${eulParticle(campaign.title)} 다시 보내지 않습니다. 이미 발송이 시작된 메시지는 취소할 수 없습니다.`;
 }
 
 export { confirmLines, campaignCreateSummary, retrySummary, cancelSummary };

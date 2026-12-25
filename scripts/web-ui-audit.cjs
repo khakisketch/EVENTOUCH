@@ -249,14 +249,18 @@ const check = (name, condition) => { assert.ok(condition, name); checks.push(nam
     await a11y(ops,'desk saved choices');
     ops.once('dialog', dialog=>dialog.accept());
     await ops.keyboard.press('Escape'); await ops.getByRole('dialog').waitFor({state:'detached'});
-    // 2026-12-08 (X3): 부스와 그 인증 방식 접힘은 현장 운영 화면이 아니라 자기 화면(/booths)에 있다.
+    // 2026-12-08 (X3): 부스와 그 인증 방식은 현장 운영 화면이 아니라 자기 화면(/booths)에 있다. 2026-12-25 (UF30): 접힘 없이 그대로 보인다.
     await ops.goto(`${base}/booths`,{waitUntil:'networkidle'});
-    const modeSummary=ops.locator('summary[data-disclosure-indicator]').filter({hasText:'인증 방식'});
-    // 2026-12-22 (owner): the preset starts open. The indicator is one chevron that turns over between open and closed (globals.css).
-    const chevron = () => modeSummary.evaluate(el=>{const style=getComputedStyle(el,'::after');return{open:el.parentElement.open,drawn:parseFloat(style.borderRightWidth)>0&&parseFloat(style.width)>0,transform:style.transform};});
+    const modeSection=ops.locator(':is(section,[role=region])[aria-labelledby="ops-booth-mode"]');
+    check('the booth 인증 방식 is in sight without a fold', await modeSection.getByRole('button',{name:'참가자 셀프 스캔',exact:true}).isVisible() && await modeSection.locator('details').count()===0);
+    // The settings that do fold (럭키번호 범위 설정) start open (2026-12-22, owner). The indicator is one chevron that turns over between open and closed (globals.css).
+    await ops.goto(`${base}/draws#draws-lucky`,{waitUntil:'networkidle'});
+    const foldSummary=ops.locator('#draws-lucky-range-setup > summary[data-disclosure-indicator]');
+    await foldSummary.waitFor();
+    const chevron = () => foldSummary.evaluate(el=>{const style=getComputedStyle(el,'::after');return{open:el.parentElement.open,drawn:parseFloat(style.borderRightWidth)>0&&parseFloat(style.width)>0,transform:style.transform};});
     const initialState = await chevron();
     check('operational settings advertise their open state', initialState.open && initialState.drawn);
-    await modeSummary.focus(); await ops.keyboard.press('Enter');
+    await foldSummary.focus(); await ops.keyboard.press('Enter');
     const closedState = await chevron();
     check('operational settings close with the keyboard and show their state', !closedState.open && closedState.drawn && closedState.transform !== initialState.transform);
     await ops.close();

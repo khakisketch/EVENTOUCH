@@ -19,7 +19,7 @@ const ROWS = [
   { label: '럭키드로우', feature: 'draw' },
   { label: '룰렛 이벤트', feature: 'draw' },
   { label: '투표/설문', feature: 'poll', type: 'poll', none: '아직 열린 투표·설문이 없어요.' },
-  { label: '퀴즈(주관식)', feature: 'quiz', type: 'quiz', none: '아직 열린 퀴즈가 없어요.' },
+  { label: '퀴즈', feature: 'quiz', type: 'quiz', none: '아직 열린 퀴즈가 없어요.' },
   { label: 'Q&A', feature: 'qa', type: 'qa', none: '아직 열린 Q&A가 없어요.' },
   { label: '만족도 평가', feature: 'survey', type: 'survey', none: '아직 열린 만족도 평가가 없어요.' },
   { label: '스탬프 투어', feature: 'stamp' },
@@ -149,7 +149,7 @@ async function main() {
     await toggle('quiz');
     assert.equal((await features()).includes('quiz'), true, 'the console toggle is the stored switch');
     await reload(phone, 'console quiz on');
-    assert.deepEqual(await labelsOf(phone), ['퀴즈(주관식)'], 'turning 퀴즈 on in the console shows the row with nothing published');
+    assert.deepEqual(await labelsOf(phone), ['퀴즈'], 'turning 퀴즈 on in the console shows the row with nothing published');
     await toggle('quiz');
     await reload(phone, 'console quiz off');
     assert.equal(await extras(phone).count(), 0, 'turning it off removes the row');
@@ -199,7 +199,7 @@ async function main() {
           else await page.locator('#public-venue').waitFor();
         }
         await noOverflow(page, at(`${row.label} screen`));
-        if (['퀴즈(주관식)', '룰렛 이벤트', '행사장 정보'].includes(row.label)) await page.screenshot({ path: path.join(out, `open-${row.label.replace(/[^\w가-힣]/g, '')}-${size.width}.png`), fullPage: true });
+        if (['퀴즈', '룰렛 이벤트', '행사장 정보'].includes(row.label)) await page.screenshot({ path: path.join(out, `open-${row.label.replace(/[^\w가-힣]/g, '')}-${size.width}.png`), fullPage: true });
       }
       await load(page, home, at('home end'));
       await page.screenshot({ path: path.join(out, `home-all-${size.width}.png`), fullPage: true });
@@ -213,15 +213,15 @@ async function main() {
     }
     await reload(phone, 'published');
     const published = await rowsOf(phone);
-    assert.deepEqual(published.map(row => row.label), ['럭키드로우', '룰렛 이벤트', '투표/설문', '퀴즈(주관식)', 'Q&A', '만족도 평가', '스탬프 투어', published[7].label, published[8].label, '행사장 정보', '행사 게시판'], 'two photo events replace the one kind row');
+    assert.deepEqual(published.map(row => row.label), ['럭키드로우', '룰렛 이벤트', '투표/설문', '퀴즈', 'Q&A', '만족도 평가', '스탬프 투어', published[7].label, published[8].label, '행사장 정보', '행사 게시판'], 'two photo events replace the one kind row');
     assert.ok(published[7].text.startsWith('포토월') && published[8].text.startsWith('셀카존'), 'one row per photo event, by its own title');
     assert.ok(published[7].href.includes('/engage?program=') && published[8].href.includes('/engage?program='), 'each opens its own program');
-    assert.equal(/준비 중/.test(published.find(row => row.label === '퀴즈(주관식)').text), false, 'a published quiz no longer says 준비 중');
+    assert.equal(/준비 중/.test(published.find(row => row.label === '퀴즈').text), false, 'a published quiz no longer says 준비 중');
     await phone.screenshot({ path: path.join(out, 'home-published-390.png'), fullPage: true });
-    await extras(phone).locator('a', { hasText: /^퀴즈\(주관식\)/ }).click();
+    await extras(phone).locator('a', { hasText: /^퀴즈/ }).click();
     await phone.waitForURL(url => url.searchParams.get('type') === 'quiz');
-    await phone.getByRole('heading', { name: '퀴즈(주관식)', exact: true, level: 1 }).waitFor();
-    assert.equal(await phone.getByText('퀴즈(주관식) 준비 중').count(), 0, 'with a published quiz the real screen opens');
+    await phone.getByRole('heading', { name: '퀴즈', exact: true, level: 1 }).waitFor();
+    assert.equal(await phone.getByText('퀴즈 준비 중').count(), 0, 'with a published quiz the real screen opens');
     await phone.getByText('현장 퀴즈').first().waitFor();
     await phone.screenshot({ path: path.join(out, 'quiz-open-390.png'), fullPage: true });
     await phoneContext.close();

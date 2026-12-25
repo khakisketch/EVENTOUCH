@@ -90,7 +90,7 @@ test('M5: the auto-notify card marks unsaved changes, saves with one label and f
 });
 
 test('M6: the two reminder paths warn about each other', () => {
-  assert.match(WORKSPACE, /loadedPurpose\?\.key === "reminder" && autoReminderOn/u);
+  assert.match(WORKSPACE, /loadedPurpose\?\.key === "basic-reminder" && autoReminderOn/u);
   assert.match(WORKSPACE, /전날 안내가 이미 켜져 있습니다\. 같은 문자가 두 번 갈 수 있습니다/u);
   assert.match(PANEL, /직접 예약한 전날 안내가 \{scheduledReminders\}건 있습니다/u);
   assert.match(WORKSPACE, /scheduledReminders=\{scheduledManualReminders\}/u);

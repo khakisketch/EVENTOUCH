@@ -5,7 +5,9 @@ import ValidatedForm from "../../../ui/ValidatedForm";
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import ProductLink from "../../../ui/ProductLink";
+import { eulParticle } from "../../../../lib/korean-particle.cjs";
 import dynamic from "next/dynamic";
+import { useRouter } from "next/navigation";
 import TicketView from "../ticket/TicketView";
 import GuideNoticeList from "../GuideNoticeList";
 import { fetchWithDeadline } from "../../../../lib/request-deadline";
@@ -397,6 +399,7 @@ function CompletedGuestCommandNotices({
 // The landing retains the six established entries and adds paths to the
 // attendee's application, published event information and participation.
 export default function HomeShell({ slug }: { slug: string }) {
+  const router = useRouter();
   const [state, setState] = useState<LoadState>({ kind: "loading" });
   const [activeTab, setActiveTab] = useState<Tab | null>(null);
   const [reloadTick, setReloadTick] = useState(0);
@@ -597,7 +600,7 @@ export default function HomeShell({ slug }: { slug: string }) {
         }) : [];
         const hasPrograms = programs.length > 0;
         const sessions = parseHomeSessions(publicData.workspace?.program, text(asRecord(event)?.date) || null);
-        const eventTime: HomeEventTime = { date: text(asRecord(event)?.date) || null, start: text(asRecord(event)?.start) || null, end: text(asRecord(event)?.end) || null };
+        const eventTime: HomeEventTime = { date: text(asRecord(event)?.date) || null, start: text(asRecord(event)?.start) || null, end: text(asRecord(event)?.end) || null, ended: text(asRecord(event)?.stage).toUpperCase() === "ENDED" };
         // Whether the intake takes applications now: the no-ticket home offers "처음 신청하기" by it, and a cancelled ticket's "다시 신청하기" follows the same rule.
         const signup = signupAvailability({
           stage: text(event.stage),
@@ -1175,10 +1178,13 @@ export default function HomeShell({ slug }: { slug: string }) {
     setActiveTab(tab);
   }
 
-  // 허브에서 연 게임은 참여하기로, 모바일 티켓에서 연 참여하기는 모바일 티켓으로 돌아간다. 딥링크로 바로 연 화면이나 다른 화면은 홈으로 간다.
+  // 허브에서 연 게임은 참여하기로, 프로그램 화면에서 연 게임은 프로그램으로, 모바일 티켓에서 연 참여하기는 모바일 티켓으로 돌아간다. 딥링크로 바로 연 화면이나 다른 화면은 홈으로 간다.
   const openedFrom = typeof window !== "undefined" ? asRecord(window.history.state)?.eventouchFrom : null;
-  const backTarget = activeTab !== null && (PLAY_KEYS as readonly string[]).includes(activeTab) && openedFrom === "play"
+  const gameOpen = activeTab !== null && (PLAY_KEYS as readonly string[]).includes(activeTab);
+  const toProgram = gameOpen && openedFrom !== "play" && new URLSearchParams(window.location.search).get("from") === "program";
+  const backTarget = gameOpen && openedFrom === "play"
     ? { name: "참여하기", moved: "참여하기로" }
+    : toProgram ? { name: "프로그램", moved: "프로그램으로" }
     : activeTab === "play" && openedFrom === "ticket"
       ? { name: "모바일 티켓", moved: "모바일 티켓으로" }
       : { name: "참가자 홈", moved: "참가자 홈으로" };
@@ -1187,6 +1193,10 @@ export default function HomeShell({ slug }: { slug: string }) {
     if ((detailDirty || activeWrites > 0) && !window.confirm(activeWrites > 0
       ? `아직 보내는 중입니다. 이동해도 보낸 내용은 취소되지 않습니다. ${backTarget.moved} 이동할까요?`
       : `선택하거나 입력한 내용이 사라집니다. ${backTarget.moved} 이동할까요?`)) return;
+    if (toProgram) {
+      router.push(`/event/${encodeURIComponent(slug)}/program`);
+      return;
+    }
     const historyState = asRecord(window.history.state);
     if (historyState?.eventouchAttendeeDetail === true) {
       window.history.back();
@@ -1669,7 +1679,7 @@ function LuckyTab({
         {lucky ? (
           <>
             <p className={styles.eticketNumber} aria-label={`럭키번호 ${lucky.number}번`}>{String(lucky.number).padStart(luckyDigits, "0")}<span>번</span></p>
-            <p className={styles.eticketNote}>알림톡으로 안내된 번호와 같습니다. 추첨 발표 시 이 번호를 확인하세요.</p>
+            <p className={styles.eticketNote}>추첨 발표 때 이 번호를 확인하세요.</p>
           </>
         ) : (
           <>
@@ -2350,7 +2360,7 @@ function StampTab({
               <strong>{reached ? "완주했습니다!" : stamped >= goal.count ? "완주 기준을 채웠습니다" : `완주까지 ${Math.max(0, goal.count - stamped)}곳 남음`}</strong>
               <span>
                 {reached
-                  ? goalReward?.status === "RECEIVED" ? `「${goal.prize}」 수령 완료` : `「${goal.prize}」를 경품 지급 데스크에서 티켓 QR을 보여 주고 받으세요.`
+                  ? goalReward?.status === "RECEIVED" ? `「${goal.prize}」 수령 완료` : `「${goal.prize}」${eulParticle(goal.prize)} 경품 지급 데스크에서 티켓 QR을 보여 주고 받으세요.`
                   : stamped >= goal.count ? "경품 등록을 확인하지 못했습니다. 경품 지급 데스크에 문의하세요."
                   : `부스 ${goal.count}곳 인증하면 「${goal.prize}」 · 지금 ${Math.min(stamped, goal.count)}/${goal.count}`}
               </span>

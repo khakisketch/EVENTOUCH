@@ -1088,6 +1088,8 @@ async function main() {
       const headerY = (page) => page.evaluate(() => {
         const header = document.querySelector('main h1')?.closest('header');
         if (!header) return null;
+        // While a stylesheet of the page is still on its way the browser has painted nothing: there is no position to compare yet.
+        if ([...document.querySelectorAll('link[rel="stylesheet"]')].some((link) => !link.sheet)) return null;
         // 행사 페이지 pages have no tab row in the header any more: their switch is the 「편집할 페이지」 index beside the content.
         const tabs = header.querySelector('[data-console-view-switch], [role="tablist"]') ?? document.querySelector('nav[aria-label="편집할 페이지"]');
         return { h1: Math.round(header.querySelector('h1').getBoundingClientRect().y * 10) / 10, tabs: tabs ? Math.round(tabs.getBoundingClientRect().y * 10) / 10 : null, busy: Boolean(document.querySelector('[aria-busy="true"]')) };
@@ -1250,7 +1252,7 @@ async function main() {
           const liveCard = page.locator('section[aria-labelledby^="console-live-event"]').filter({ has: page.getByRole('heading', { name: eventName }) });
           const liveIsAudited = await liveCard.count() > 0;
           if (liveIsAudited) {
-            await liveCard.getByRole('link', { name: /개요 열기/ }).click();
+            await liveCard.getByRole('link', { name: /행사 홈 열기/ }).click();
             await page.waitForURL((url) => url.pathname === `/console/events/${eventId}`);
             const queue = page.locator('[data-task="approval"]').getByRole('link', { name: /^승인 대기.*\d+명$/ });
             await queue.focus();
@@ -1277,7 +1279,7 @@ async function main() {
           await createDialog.getByRole('button', { name: '취소', exact: true }).click();
           await createDialog.waitFor({ state: 'detached' });
           if ((await page.evaluate(() => document.activeElement && document.activeElement.textContent)) !== '새 행사 만들기') throw new Error('dialog cancel did not return focus to the create entry');
-          await (liveIsAudited ? liveCard.getByRole('link', { name: /개요 열기/ }) : page.locator('main article').filter({ has: page.getByRole('heading', { name: eventName }) }).locator('a').first()).click();
+          await (liveIsAudited ? liveCard.getByRole('link', { name: /행사 홈 열기/ }) : page.locator('main article').filter({ has: page.getByRole('heading', { name: eventName }) }).locator('a').first()).click();
           await page.waitForURL((url) => url.pathname === `/console/events/${eventId}`);
           await assertConsoleScreen(page, SCREENS.find((item) => item.key === 'overview'), eventId, eventName);
           if (!await page.locator('#event-metrics-heading').isVisible()) throw new Error('event statistics no longer reachable from identity');
@@ -2168,10 +2170,7 @@ async function main() {
         await page.waitForURL((url) => url.pathname.endsWith('/booths/map'), { timeout: 15000 });
         await assertConsoleScreen(page, { key: 'boothsMap', path: '/console/events/:id/booths/map', title: menuTitle('boothsMap'), scope: 'event', marker: { css: '#ops-booth-map' } }, eventId, eventName);
         if (!await page.locator('#ops-booth-map').count()) throw new Error('booth map section missing');
-        // 현장 운영 is one board: the map section is on the page, folded.
-        // Reopened 2026-11-24: the #ops-booth-map hash already unfolds the map (and the live setup fold), so click the summary only when it is still folded.
-        const mapSection = page.locator('[data-workspace-section="ops-booth-map"]');
-        if (!await mapSection.locator('input[type="file"]').isVisible()) await mapSection.locator('summary').click();
+        // 2026-12-25 (UF30): the map is not folded; its controls are simply there.
         // `headingId` labels the section; the file input lives inside it.
         // A sandboxed browser may not share the host's /tmp namespace.
         await page.locator('[data-workspace-section="ops-booth-map"] input[type="file"]').setInputFiles({

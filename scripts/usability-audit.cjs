@@ -1620,9 +1620,10 @@ async function main() {
         await probeKeyboard(page, task, submit, '보고서 만들기 버튼');
         await act(task, () => submit.click());
         await page.getByText('보고서 초안을 만들었습니다').first().waitFor({ timeout: 15000 });
-        // 보고서 목록은 접힌 「보고서 이력」 안의 탭이다. 새 보고서가 거기 탭으로 보이는지 확인하려고 접힘을 열어 본다(확인 동작이며 과제 단계에는 세지 않는다).
+        // 새 보고서가 「보고서 이력」의 탭으로 보이는지 확인한다. 이력은 펼친 채로 시작하므로(2026-12-25) 접어 둔 때에만 연다(확인 동작이며 과제 단계에는 세지 않는다).
         const historyTab = page.getByRole('tablist', { name: '보고서 선택' }).getByRole('tab', { name: new RegExp(reportTitle) });
-        if (!await historyTab.isVisible()) await page.locator('summary').filter({ hasText: /^보고서 이력/ }).click().catch(() => {});
+        const history = page.locator('details').filter({ has: page.locator(':scope > summary', { hasText: /^보고서 이력/ }) }).first();
+        if (!await history.evaluate((element) => element.open).catch(() => true)) await history.locator(':scope > summary').click().catch(() => {});
         const inList = await settledVisible(historyTab);
         const bodyText = await page.evaluate(() => document.body.innerText).catch(() => '');
         task.resultVisible = inList && bodyText.includes('작성 중');

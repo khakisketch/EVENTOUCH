@@ -48,7 +48,7 @@ test("approved operations design stays locked", () => {
   // v1.2 (2026-12-17): the booth view is two menu rows (부스 이용 인증형 / 스탭 인증형), told apart by the route's modeHint.
   assert.match(ops, /const pageId = boothsView \? \(part === "goal" \? "boothsGoal" : part === "map" \? "boothsMap" : modeHint === "STAFF" \? "boothsStaff" : "booths"\) : "operations";/u);
   assert.match(ops, /\{!boothsView \? \(<>\s*<ConsoleSection\s+headingId="ops-desks"[\s\S]*?headingId="ops-scan"[\s\S]*?<\/>\) : null\}/u, "desks and the entry step belong to the reception view only");
-  assert.match(ops, /\{boothsView \? \(\s*<div className=\{styles\.presetGrid\}>[\s\S]*?headingId="ops-booth-mode"[\s\S]*?headingId="ops-stamp-goal"[\s\S]*?headingId="ops-booth-map"/u, "인증 방식, 완주 경품 and the map belong to the 부스 tab only");
+  assert.match(ops, /\{boothsView \? \(\s*<div className=\{styles\.presetGrid\} data-part=\{part\}>[\s\S]*?headingId="ops-booth-mode"[\s\S]*?headingId="ops-stamp-goal"[\s\S]*?headingId="ops-booth-map"/u, "인증 방식, 완주 경품 and the map belong to the 부스 tab only");
   // 2026-12-25 owner: each part is drawn only on its own menu row.
   assert.match(ops, /\{stampEnabled && part === "list" \? \(\s*<ConsoleSection headingId="ops-booth-mode"/u);
   assert.match(ops, /\{stampEnabled && part === "goal" \? \(\s*<ConsoleSection headingId="ops-stamp-goal"/u);

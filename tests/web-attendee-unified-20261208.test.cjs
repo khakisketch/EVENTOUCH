@@ -153,7 +153,7 @@ test('Y7 engage: a picked program is its own work screen, rendered once, never f
   assert.match(engage, /\{focused \? \(\s*<>\s*\{\/\* The header already names this program[^}]*\*\/\}\s*<p className=\{styles\.focusedState\}>\{stateChip\}<\/p>/u, 'the only card has no summary at all, so nothing can fold it away');
   assert.match(engage, /<details className=\{styles\.programDisclosure\} open=\{!folded && index === 0\}>/u, 'the list keeps its disclosure; nothing opens by a ?program= link there');
   assert.match(engage, /aria-labelledby=\{focused \? "engage-screen-title" : `engage-\$\{module\.id\}`\}/u, 'the picked program section is named by the header title');
-  assert.match(engage, /const backHref = fromPlay \? hubHref : `\/event\/\$\{encodeURIComponent\(slug\)\}\/home`;/u);
+  assert.match(engage, /const backHref = fromPlay \? hubHref : fromProgram \? programHref : `\/event\/\$\{encodeURIComponent\(slug\)\}\/home`;/u);
   assert.match(engage, /\{focused \? null : \(\s*<footer className=\{styles\.pageFooter\}>/u);
   assert.match(engage, /<h1 id="engage-screen-title" tabIndex=\{-1\} className=\{styles\.detailTitle\}>\{title\}<\/h1>/u, 'the visible header title is the focus target and the screen\'s one h1');
   assert.doesNotMatch(engage, /focusedTitle/u, 'no hidden duplicate title is left to focus or scroll to');
@@ -226,7 +226,7 @@ test('Y7 review fixes: locked programs, back names, empty landmarks, :has fallba
   assert.match(engage, /useEffect\(\(\) => \{\s*onChangeRef\.current\(""\);\s*return \(\) => onChangeRef\.current\(""\);\s*\}, \[\]\);/u);
   // L5: the no-ticket and failed screens use the same way back as the list and keep one link per destination.
   assert.equal((engage.match(/detailHeader\("참여하기", state\.eventName, backHref, backLabel\)/g) ?? []).length, 2);
-  assert.match(engage, /const backLabel = fromPlay \? "참여하기로 돌아가기" : "참가자 홈으로 돌아가기";/u);
+  assert.match(engage, /const backLabel = fromPlay \? "참여하기로 돌아가기" : fromProgram \? "프로그램으로 돌아가기" : "참가자 홈으로 돌아가기";/u);
   assert.doesNotMatch(engage, /secondary=\{\{ label: "참가자 홈으로"/u, 'the header arrow is the way home; no second link to it');
   // L7: notices under the screen's h1 are h2 and the way to the guide stays under a non-empty list.
   assert.match(home, /<GuideNoticeList\s+notices=\{notices\}\s+headingLevel=\{2\}/u);

@@ -18,7 +18,7 @@ const { openSettingsFeatures } = require('./ui-journey-helpers.cjs');
 let phase = 'setup';
 const ALL_FEATURES = ['draw', 'poll', 'quiz', 'qa', 'survey', 'stamp', 'photo', 'board', 'venue', 'reward', 'screen'];
 // The plan's extra menus (p107 ⑤~⑭) in the operator's default order, the roulette right after the lucky draw (2026-12-17: no hub row).
-const EXTRAS = ['럭키드로우', '룰렛 이벤트', '투표/설문', '퀴즈(주관식)', 'Q&A', '만족도 평가', '스탬프 투어', '포토 이벤트', '행사장 정보', '행사 게시판'];
+const EXTRAS = ['럭키드로우', '룰렛 이벤트', '투표/설문', '퀴즈', 'Q&A', '만족도 평가', '스탬프 투어', '포토 이벤트', '행사장 정보', '행사 게시판'];
 const HUB = '참여 프로그램 모두 보기';
 const without = (...gone) => EXTRAS.filter(label => !gone.includes(label));
 
@@ -165,7 +165,7 @@ async function main() {
       await extras(page).waitFor();
       // Polls and teams both exist, so the 투표/설문 row opened the list: focus returns to that row, not to the hub row.
       await page.waitForFunction(() => document.activeElement?.textContent?.trim().startsWith('투표/설문'));
-      for (const [label, type, tab] of [['퀴즈(주관식)', 'quiz', '퀴즈'], ['Q&A', 'qa', 'Q&A'], ['만족도 평가', 'survey', '만족도'], ['포토 이벤트', 'photo', '사진 공유'], ['행사 게시판', 'board', '게시판']]) {
+      for (const [label, type, tab] of [['퀴즈', 'quiz', '퀴즈'], ['Q&A', 'qa', 'Q&A'], ['만족도 평가', 'survey', '만족도'], ['포토 이벤트', 'photo', '사진 공유'], ['행사 게시판', 'board', '게시판']]) {
         await openExtra(label);
         await page.waitForURL(url => url.pathname === `/event/${fixture.slug}/engage` && url.searchParams.get('type') === type);
         await page.locator('button[aria-pressed="true"]', { hasText: tab }).first().waitFor();
@@ -257,7 +257,7 @@ async function main() {
     await command('module.status', { id: 'audit-quiz', status: 'DRAFT' });
     await reload(phone, 'quiz unpublished');
     assert.deepEqual(await labelsOf(phone), EXTRAS, 'an unpublished quiz keeps its row (enabled = the row appears)');
-    assert.match((await rowsOf(phone)).find(row => row.label === '퀴즈(주관식)').text, /준비 중/, 'and says it is being prepared');
+    assert.match((await rowsOf(phone)).find(row => row.label === '퀴즈').text, /준비 중/, 'and says it is being prepared');
     await command('module.status', { id: 'audit-quiz', status: 'OPEN' });
     await command('module.status', { id: 'audit-survey', status: 'CLOSED' });
     await reload(phone, 'survey closed');

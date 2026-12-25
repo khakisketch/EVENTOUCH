@@ -13,9 +13,11 @@ import { StepBar } from "./ReportVisuals";
 
 type CloseReport = { id: string; title: string; status: string; version: number; capturedAt: string; attendanceChanged: boolean };
 
-export default function EventCloseFlow({ eventId, inputs, loadedAt, report, hasReports, canCreate, creationIssue, cancellationReview, onCreate, onReview, refreshing, onRefresh }: {
+export default function EventCloseFlow({ eventId, inputs, openDrawWork, loadedAt, report, hasReports, canCreate, creationIssue, cancellationReview, onCreate, onReview, refreshing, onRefresh }: {
   eventId: string;
   inputs: CloseInputs;
+  /** 럭키드로우·투표·룰렛 still open: they do not hold the archive back, so the list only names them. */
+  openDrawWork: number;
   loadedAt: string;
   report: CloseReport | null;
   hasReports: boolean;
@@ -54,8 +56,8 @@ export default function EventCloseFlow({ eventId, inputs, loadedAt, report, hasR
       action={<ConsoleRefreshButton label="마감 상태 새로고침" busy={refreshing} onRefresh={onRefresh} />}>
       {/* 2026-11-15 redesign: the verbose map paragraph, fact grid and next-step
           card collapse into one status line (dot + 마감 N/7 · 다음 할 일 +
-          a quiet continue link/button); the full checklist stays, just
-          folded under the <details> below instead of always open. */}
+          a quiet continue link/button). 2026-12-25: the full checklist below
+          starts open: its links to every step are not hidden behind a fold. */}
       <div className={styles.statusLine}>
         <span className={styles.statusDot} aria-hidden="true" />
         <strong>{next ? `마감 ${stepNumber}/7 · ${next.label}` : "보관된 행사입니다"}</strong>
@@ -89,7 +91,7 @@ export default function EventCloseFlow({ eventId, inputs, loadedAt, report, hasR
         <p className={styles.help}>보관 후에는 메시지 작성·발송도 잠깁니다. 결과 안내의 대상·내용·발송 상태를 먼저 확인하세요. 이 화면은 발송 완료를 자동으로 판단하지 않습니다.</p>
         <ProductLink variant="secondary" href={href(`${base}?closeStep=archive#event-stage`)} data-close-archive>결과 안내 확인 후 보관하기</ProductLink>
       </div> : null}
-      <details className={styles.closeDetails}>
+      <details className={styles.closeDetails} open>
         <summary>전체 마감 단계와 조건 확인</summary>
         <p className={styles.help}>보관 조건 · 조회 시점 — 보고서는 생성 시점 그대로 유지되며 아래는 마지막으로 불러온 행사 상태입니다. 새로고침 시 갱신됩니다. 각 화면의 ‘다음’으로 바로 이어가며 ‘마감으로 돌아가기’는 상태 확인용 선택입니다.</p>
         <dl className={styles.closeFacts}>
@@ -99,9 +101,10 @@ export default function EventCloseFlow({ eventId, inputs, loadedAt, report, hasR
           <div><dt>진행 프로그램</dt><dd>{inputs.openModules.length}개</dd></div>
         </dl>
         <ol className={styles.archiveList}>
-          <li>승인 대기 {inputs.pending}명 — 참가 확정과 구분되며 취소 제외 등록 집계에는 포함됩니다. 종료 전에 필요한 처리를 마치세요. {!["ENDED", "ARCHIVED"].includes(inputs.stage) ? <ProductLink variant="secondary" href={href(`${base}/participants?status=PENDING`)}>참가자 명단에서 승인 처리하기</ProductLink> : "종료 이후 참가자 변경 불가"}</li>
-          <li>{inputs.openModules.length ? `진행 중인 참여 프로그램 ${inputs.openModules.length}개 — 보관 전에 모두 닫기가 필요합니다: ${inputs.openModules.map((module) => module.name).join(" · ")}` : "진행 중인 참여 프로그램 없음"} <ProductLink variant="secondary" href={href(`${base}/programs`)}>참여 프로그램에서 닫기</ProductLink> <ProductLink variant="secondary" href={href(`${base}/draws`)}>경품 추첨에서 닫기</ProductLink> <ProductLink variant="secondary" href={href(`${base}/draws/vote`)}>팀 투표에서 닫기</ProductLink></li>
-          <li>{inputs.registrationOpen ? "참가 접수 열림 — 보관 전에 접수 닫기가 필요합니다." : "참가 접수 닫힘"} <ProductLink variant="secondary" href={href(`${base}/participants/registration`)}>참가 접수에서 닫기</ProductLink></li>
+          <li>승인 대기 {inputs.pending}명{inputs.pending ? <> — 참가 확정과 구분되며 취소 제외 등록 집계에는 포함됩니다. {!["ENDED", "ARCHIVED"].includes(inputs.stage) ? <>종료 전에 필요한 처리를 마치세요. <ProductLink variant="secondary" href={href(`${base}/participants?status=PENDING`)}>참가자 명단에서 승인 처리하기</ProductLink></> : "종료 이후 참가자 변경 불가"}</> : null}</li>
+          <li>{inputs.openModules.length ? `진행 중인 참여 프로그램 ${inputs.openModules.length}개 — 보관 전에 모두 닫기가 필요합니다: ${inputs.openModules.map((module) => module.name).join(" · ")}` : "진행 중인 참여 프로그램 없음"} {inputs.openModules.length ? <ProductLink variant="secondary" href={href(`${base}/programs`)}>참여 프로그램에서 닫기</ProductLink> : null}
+            {openDrawWork ? <> 럭키드로우·투표·룰렛 진행 중 {openDrawWork}개 <ProductLink variant="secondary" href={href(`${base}/draws`)}>경품 추첨에서 닫기</ProductLink> <ProductLink variant="secondary" href={href(`${base}/draws/vote`)}>팀 투표에서 닫기</ProductLink></> : null}</li>
+          <li>{inputs.registrationOpen ? "참가 접수 열림 — 보관 전에 접수 닫기가 필요합니다." : "참가 접수 닫힘"} {inputs.registrationOpen ? <ProductLink variant="secondary" href={href(`${base}/participants/registration`)}>참가 접수에서 닫기</ProductLink> : null}</li>
           <li>현재 단계: {eventStageLabel(inputs.stage)} <ProductLink variant="secondary" href={href(`${base}#event-stage`)}>진행 단계에서 확인·전환</ProductLink></li>
           <li>보고서 생성·검토 — 보고서의 집계는 만든 시점으로 고정됩니다. 고쳐도 집계는 바뀌지 않습니다. 현재 집계가 필요하면 새 보고서를 만드세요.</li>
           <li>결과 안내 — 메시지에서 직접 대상·내용·발송 상태를 확인하세요. 보고서는 고객사나 참가자에게 자동으로 전송되지 않습니다. <ProductLink variant="secondary" href={href(`${base}/messages`)}>메시지에서 결과 안내 확인</ProductLink></li>

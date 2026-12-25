@@ -29,7 +29,7 @@ const css = read('programs.module.css');
 const dialog = fs.readFileSync(path.join(__dirname, '..', 'apps/web/app/console/console-ui/ConsoleDialog.tsx'), 'utf8');
 
 test('W66: ordered program selection and one current execution action', () => {
-  assert.match(workspace, /\{ key: "OPEN", label: "진행 중" \},\s*\{ key: "DRAFT", label: "준비 중" \},\s*\{ key: "CLOSED", label: "종료" \}/u, 'rows group as 진행 중 / 준비 중 / 종료');
+  assert.match(workspace, /\{ key: "OPEN", label: "진행 중" \},\s*\{ key: "DRAFT", label: "준비 중" \},\s*\{ key: "CLOSED", label: "마감" \}/u, 'rows group as 진행 중 / 준비 중 / 마감');
   assert.match(workspace, /<ProgramTypeIcon type=\{module\.type\} state=\{state\} \/>/u, 'each row opens with its type tile and state dot');
   assert.match(workspace, /className=\{styles\.moduleSummary\}/u);
   assert.match(workspace, /hidden=\{!props\.selected\}/u);
@@ -75,7 +75,8 @@ test('reopened 2026-11-20: one list for modules and draw events, each row a life
   const lifecycle = read('EventLifecycle.tsx');
   const drawRow = read('DrawEventRow.tsx');
   assert.match(workspace, /import \{ (?:drawEventProgramKind, )?drawEventsSnapshot, eventPill, lifecycleSegments, lifecycleSteps/u, 'rows derive their life cycle from lib/participation-events');
-  assert.match(workspace, /drawEvents: drawEventsSnapshot\(workspace\)/u, 'draw items come from the same bootstrap read, no new request');
+  // 2026-12-25: the event's features go along, so a 럭키번호 row is not listed for an event that gives none out.
+  assert.match(workspace, /drawEvents: drawEventsSnapshot\(workspace, event\.features\)/u, 'draw items come from the same bootstrap read, no new request');
   assert.match(workspace, /<LifecycleMeter segments=\{lifecycleSegments\(facts\)\} \/>/u, 'a module row shows the 4-segment meter');
   assert.match(workspace, /<StatusPill tone=\{eventPillTone\(pill\.tone\)\}/u, 'the row pill is the shared StatusPill');
   assert.match(workspace, /<DrawEventRow/u, 'stage draws, 순위 투표, 룰렛 and 럭키번호 are rows of the same list');
@@ -131,7 +132,8 @@ test('응답·검토 tab: one doorway, an inline panel of the second tab, same h
   assert.match(WORK_TABS, /all: \{ id: "programs-all-heading", label: "전체 이벤트" \}/u);
   assert.doesNotMatch(workspace, /SCREEN_TAB_ID|ScreenManagementPanel|screen-manage-title/u, 'no venue-screen tab lives on this page any more');
   assert.match(WORK_TABS, /review: \{ id: "programs-review-heading", label: "응답·검토" \}/u);
-  assert.match(workspace, /items=\{PROGRAMS_WORK_TABS\.tabs\}/u, 'the workspace draws the shared tabs');
+  assert.match(workspace, /const tabSpec = photoFirst \? PHOTO_WORK_TABS : PROGRAMS_WORK_TABS;/u);
+  assert.match(workspace, /items=\{tabSpec\.tabs\}/u, 'the workspace draws the shared tabs');
   assert.match(workspace, /data-workspace-section=\{REVIEW_TAB_ID\}/u, 'the review panel is registered with the tab strip');
   assert.doesNotMatch(drawer, /presentation="drawer"|<ConsoleDialog/u, 'the review is no longer a dialog');
   assert.match(dialog, /presentation\?: "modal" \| "inspector" \| "drawer"/u);
@@ -232,6 +234,19 @@ test('quiz grading in 응답·검토 keeps the old list locks, one shared 미채
   assert.match(drawer, /show\("quiz"\) \? props\.modules/u, 'the grading section respects the count-tab filter');
   assert.match(workspace, /if \(drawerOpenRef\.current\) showReviewTab\(false\);\s*\n\s*window\.requestAnimationFrame\(\(\) => document\.getElementById\(`question-conflict-/u, 'a changed-question conflict shows the list tab before focusing it');
   assert.doesNotMatch(workspace, /submitGrade=\{props\.submitGrade\}/u, 'the program row no longer carries grading props');
+});
+
+test('2026-12-25: a photo event is never behind a button: 참가자 사진 first, the event itself on the next tab', () => {
+  assert.match(WORK_TABS, /PHOTO_WORK_TABS: WorkTabsSpec = \{[^}]*tabs: \[\{ id: PROGRAMS_TABS\.review\.id, label: "참가자 사진" \}, PROGRAMS_TABS\.all\]/u);
+  assert.match(workspace, /const photoFirst = kind === "photo" && state\.kind === "ready" && state\.canManage && state\.modules\.some\(\(module\) => module\.type === "photo"\);/u, 'before a photo event is made the page opens on 만들기');
+  assert.match(workspace, /initialId=\{photoFirst \? REVIEW_TAB_ID : ALL_TAB_ID\}/u);
+  assert.match(workspace, /\{photoFirst \? \(\s*<section [^>]*data-photo-first="">\s*<h2 id=\{REVIEW_TAB_ID\} className="sr-only">참가자 사진<\/h2>\s*<PhotoList review /u, 'the grid is the review screen of the page');
+  assert.doesNotMatch(workspace, /참여 설정|photoSettingsOpen|photo-settings/u, 'no toggle that opens the event under the photos');
+  const grid = read('PhotoGrid.tsx');
+  assert.match(grid, /id=\{`\$\{props\.review \? "review" : "moderation"\}-photo-\$\{photo\.id\}`\}/u, 'the same photo on both tabs keeps one id each');
+  // A dialog is called what the pressed button said.
+  assert.match(workspace, /name=\{quickCreate\?\.type === draft\.type \? quickCreate\.label\.replace\(\/ 만들기\$\/u, ""\) : "프로그램"\}/u);
+  assert.match(workspace, /title=\{`\$\{props\.name\} \$\{draft\.id \? "편집" : "만들기"\}`\}/u);
 });
 
 test('quiz ranking opens by default so 「대형 화면에 순위 띄우기」 is visible (2026-12-22)', () => {

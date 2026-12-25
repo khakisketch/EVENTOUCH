@@ -704,17 +704,18 @@ async function main() {
     await page.screenshot({ path: `${OUT}/state-empty-roster-390.png`, fullPage: true });
     await page.goto(base + '/booths#ops-booth-mode'); // the booth sections live on the 부스 tab since 2026-12-08 (X3)
     await page.locator('#ops-booth-mode').waitFor();
-    await page.waitForFunction(() => document.querySelector(':is(section,[role=region])[aria-labelledby="ops-booth-mode"] details')?.open === true);
-    check('preset anchor opens its controls', await page.locator(':is(section,[role=region])[aria-labelledby="ops-booth-mode"] details').evaluate(e => e.open));
+    const boothMode = page.locator(':is(section,[role=region])[aria-labelledby="ops-booth-mode"]');
+    await boothMode.getByRole('button', { name: '참가자 셀프 스캔', exact: true }).waitFor();
+    check('the 인증 방식 address lands on its controls, with no fold', await boothMode.locator('details').count() === 0);
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto(base + '/booths');
-    // 2026-12-08 (X3): the before-the-day presets (인증 방식 on /booths, 부스 지도 on /booths/map) are the only disclosures on their screen; the live setup fold stays on the reception setup.
+    // 2026-12-08 (X3): the before-the-day presets are 인증 방식 on /booths and 부스 지도 on /booths/map; the live setup fold stays on the reception setup.
     await page.locator('#ops-booths').waitFor();
-    check('desktop presets start open', await page.locator('main details').evaluateAll(nodes => nodes.length === 1 && nodes.every(e => e.open))); // 2026-12-23 (owner: controls are not hidden)
-    // 2026-12-25: 부스 지도 has its own menu row; its preset starts open there too.
+    check('desktop presets are not folded', await boothMode.getByRole('button', { name: '참가자 셀프 스캔', exact: true }).isVisible() && await page.locator('main details').count() === 0); // 2026-12-23 (owner: controls are not hidden)
+    // 2026-12-25: 부스 지도 has its own menu row and is not folded there either.
     await page.goto(base + '/booths/map');
     await page.locator('#ops-booth-map').waitFor();
-    check('desktop map preset starts open', await page.locator('main details').evaluateAll(nodes => nodes.length === 1 && nodes.every(e => e.open)));
+    check('desktop map preset is not folded', await page.locator('[data-workspace-section="ops-booth-map"] input[type="file"]').count() === 1 && await page.locator('main details').count() === 0);
     await page.goto(base + '/operations?setup=1');
     await page.locator('#ops-board, #ops-desks').first().waitFor();
     // 2026-12-21 (owner): the rail is a tree of sections from the menu module; a section with two or more visible pages opens and closes,

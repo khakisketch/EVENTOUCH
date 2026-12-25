@@ -121,10 +121,10 @@ function chrome(b, def, { subtitle = true } = {}) {
   }
 }
 
-function footer(b) {
+function footer(b, snapshot) {
   const y = b.H - 28 - 32;
   b.image([MARGIN, y, 150, 32], { asset: 'mai-orange', fit: 'contain' });
-  b.text([700, y, 440, 32], 'ⓒ 2026 Mai Partners. All rights Reserved.', { size: 13, color: GRAY, align: 'right', valign: 'bottom' });
+  b.text([700, y, 440, 32], `ⓒ ${/^\d{4}(?=-)/.exec(String(snapshot?.event?.date || ''))?.[0] || ''} Mai Partners. All rights Reserved.`.replace('  ', ' '), { size: 13, color: GRAY, align: 'right', valign: 'bottom' });
   b.text([1150, y, 66, 32], '{{page}}', { size: 13, weight: 700, align: 'right', valign: 'bottom' });
 }
 
@@ -334,7 +334,7 @@ function layoutSlide(slide, { snapshot = null, slides = [], ratio = DEFAULT_RATI
     case 'photoOne': photoOne(b); break;
     case 'photoTwo': photoTwo(b); break;
     case 'closing': background = ORANGE; closing(b); break;
-    case 'overview': chrome(b, def); overview(b, slide); footer(b); break;
+    case 'overview': chrome(b, def); overview(b, slide); footer(b, snapshot); break;
     case 'keyVisual': {
       chrome(b, def);
       const items = (slide.images || []).map((ref, slot) => ({ ref, slot })).filter((item) => item.ref);
@@ -349,20 +349,20 @@ function layoutSlide(slide, { snapshot = null, slides = [], ratio = DEFAULT_RATI
         b.image([x, area[1], w, area[3]], { ref: item.ref, fit: 'contain', label: def.images.labels && def.images.labels[item.slot] });
         x += w + 28;
       });
-      footer(b);
+      footer(b, snapshot);
       break;
     }
     case 'timetable': {
       chrome(b, def);
       b.image([MARGIN, 146, 1152, b.H - 80 - 146], { ref: (slide.images || [])[0] || null, fit: 'contain', label: '타임테이블 이미지' });
-      footer(b);
+      footer(b, snapshot);
       break;
     }
-    case 'space': chrome(b, def); imageArea(b, def, slide, [MARGIN, 146, 1152, b.H - 80 - 146], { square: true }); footer(b); break;
-    case 'prepSetup': chrome(b, def); prepSetup(b, def, slide, 146); footer(b); break;
-    case 'data': chrome(b, def); dataSlide(b, slide, snapshot); footer(b); break;
-    case 'review': chrome(b, def); review(b, def, slide, slides); footer(b); break;
-    default: chrome(b, def); opsAndImages(b, def, slide, 146); footer(b);
+    case 'space': chrome(b, def); imageArea(b, def, slide, [MARGIN, 146, 1152, b.H - 80 - 146], { square: true }); footer(b, snapshot); break;
+    case 'prepSetup': chrome(b, def); prepSetup(b, def, slide, 146); footer(b, snapshot); break;
+    case 'data': chrome(b, def); dataSlide(b, slide, snapshot); footer(b, snapshot); break;
+    case 'review': chrome(b, def); review(b, def, slide, slides); footer(b, snapshot); break;
+    default: chrome(b, def); opsAndImages(b, def, slide, 146); footer(b, snapshot);
   }
   return { background, elements: b.elements };
 }

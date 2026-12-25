@@ -39,6 +39,7 @@ const list = moduleAt(path.join(SHARED, 'message-list-model.ts'), (name) => {
 const model = moduleAt(path.join(SHARED, 'message-model.ts'), (name) => {
   if (name.includes('message-attention')) return attention;
   if (name.includes('sms-text-validation')) return { findSmsTextIssue: () => null };
+  if (name.includes('basic-templates')) return require('../apps/web/lib/basic-templates.cjs');
   throw new Error(`unexpected import ${name}`);
 });
 

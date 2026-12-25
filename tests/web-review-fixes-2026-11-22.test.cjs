@@ -35,7 +35,7 @@ test('허브: 게시하지 않은 장소 안내 수정은 "모두 게시됨"으�
 });
 
 test('허브: 링크가 여는 탭의 건수를 따로 알려, 약속한 건수와 열리는 화면이 어긋나지 않는다', () => {
-  const statuses = attendeeScreenStatuses({ features: ['venue'] }, { pageExperience: { publishedAt: null }, notices: [{ id: 'n', title: 't', published: true, draft: { title: 't', body: '고침' } }], program: [] });
+  const statuses = attendeeScreenStatuses({ features: ['venue'] }, { pageExperience: { publishedAt: null, draftVersion: 1 }, notices: [{ id: 'n', title: 't', published: true, draft: { title: 't', body: '고침' } }], program: [] });
   // Reopened 2026-11-24 (H1): only a published item with an unpublished edit waits; a never-published one is 임시 저장.
   assert.deepEqual(firstPendingTab(statuses), { tab: 'design', count: 2, tabCount: 1 });
   const hub = read('console', 'events', '[id]', 'AttendeeScreenHub.tsx');

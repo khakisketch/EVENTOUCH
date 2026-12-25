@@ -26,6 +26,8 @@ test('the directory opens the live event once per tab, never over a filtered add
   assert.match(home, /router\.replace\(`\/console\/events\/\$\{encodeURIComponent\(liveId\)\}`\)/u);
   const login = read('login/LoginForm.tsx');
   assert.match(login, /resetConsoleAutoEntry\(\);\s*router\.push\(destination\)/u);
+  // 2026-12-25: a tab opened on an event by a link has had its landing, so the first 「전체 행사」 shows the list.
+  assert.match(read('console/ConsoleShell.tsx'), /if \(pathname !== "\/console"\) takeConsoleAutoEntry\(\);\s*\}, \[pathname\]\)/u);
 });
 
 test('개요의 「새 공지 올리기」 막대는 행사 페이지의 기존 「새 공지」 작성 화면을 바로 연다', () => {

@@ -3,6 +3,7 @@
 // 퀴즈 여러 문제 한 번에 만들기 (owner 2026-12-22): 큰 창에 문제 카드를 쌓고, 한 번에 저장한다.
 // 서버는 quiz.bulk.save 하나로 전부 만들거나 하나도 만들지 않는다(server/commands/engagement.js saveQuizBulk).
 
+import { eulParticle } from "../../../../../lib/korean-particle.cjs";
 import { useRef, useState } from "react";
 import ProductButton from "../../../../ui/ProductButton";
 import ConsoleDialog from "../../../console-ui/ConsoleDialog";
@@ -279,7 +280,7 @@ export default function QuizBulkDialog({ locked, setsFull, onSubmit, onClose, bo
                           aria-invalid={error?.field === "options" || undefined} aria-describedby={error ? `${id}-error` : undefined}
                           onChange={(event) => patch(card.key, { options: card.options.map((item, to) => (to === at ? event.target.value : item)) })} />
                         <label className={styles.correct}>
-                          <input type="radio" name={`${id}-correct`} checked={card.correct === at} aria-label={`${label} 보기 ${LETTERS[at]}을 정답으로`} onChange={() => patch(card.key, { correct: at })} />
+                          <input type="radio" name={`${id}-correct`} checked={card.correct === at} aria-label={`${label} 보기 ${LETTERS[at]}${eulParticle(LETTERS[at])} 정답으로`} onChange={() => patch(card.key, { correct: at })} />
                           <span>정답</span>
                         </label>
                         {card.options.length > CHOICE_MIN ? (

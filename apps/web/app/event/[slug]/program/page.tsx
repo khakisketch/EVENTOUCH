@@ -69,7 +69,7 @@ export default async function ProgramPage({ params }: { params: Promise<{ slug: 
 
         <footer className={styles.brand}>
           <span className={styles.wordmark}>EVENTOUCH</span>
-          <span className={styles.tagline}>All-in-One Event Console</span>
+          <span className={styles.tagline}>All-In-One Event Console</span>
         </footer>
       </div>
     </AttendeeSurface>

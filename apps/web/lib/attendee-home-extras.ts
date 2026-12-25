@@ -19,7 +19,7 @@ export const HOME_MENU_LABELS: Record<ConfigurableHomeMenu, string> = {
   lucky: "럭키드로우",
   roulette: "룰렛 이벤트",
   vote: "투표/설문",
-  quiz: "퀴즈(주관식)",
+  quiz: "퀴즈",
   qa: "Q&A",
   survey: "만족도 평가",
   stamp: "스탬프 투어",
@@ -32,7 +32,7 @@ export const HOME_MENU_LABELS: Record<ConfigurableHomeMenu, string> = {
 export const PLAY_KEYS = ["lucky", "roulette", "vote", "stamp"] as const;
 export type PlayKey = typeof PLAY_KEYS[number];
 export const PLAY_ROWS: Record<PlayKey, { icon: "gift" | "draw" | "vote" | "check"; title: string; meta: string }> = {
-  lucky: { icon: "gift", title: HOME_MENU_LABELS.lucky, meta: "내 번호 받기" },
+  lucky: { icon: "gift", title: HOME_MENU_LABELS.lucky, meta: "내 번호 보기" },
   roulette: { icon: "draw", title: HOME_MENU_LABELS.roulette, meta: "돌려서 경품 받기" },
   vote: { icon: "vote", title: HOME_MENU_LABELS.vote, meta: "좋아하는 팀 고르기" },
   stamp: { icon: "check", title: HOME_MENU_LABELS.stamp, meta: "부스를 돌며 도장 받기" },
@@ -159,47 +159,92 @@ export function playMenuKeys(homeMenus: HomeMenus | undefined, unavailable: read
 export type EventRow = { key: string; icon: HomeExtraIcon; title: string; meta: string; href: string; state: ProgramState };
 const EVENT_KEYS = HOME_EXTRA_KEYS.filter((key) => key !== "venue");
 const STATE_ORDER: Record<ProgramState, number> = { open: 0, waiting: 1, ended: 2 };
+/** Every row says it was opened from the 프로그램 screen, so the arrow of the screen it opens leads back there. */
+export const FROM_PROGRAM = "from=program";
+/** A program as the event list needs it: a quiz question also says which quiz it belongs to. */
+export type EventProgram = HomeProgram & { quizSet?: { id: string; title: string } };
+export type LiveQuiz = { title: string; setId?: string };
 
 /**
- * The events of this event, for the 프로그램 screen: every published program by its own title, and the games that can be played
+ * The events of this event, for the 프로그램 screen: every published program by its own title, a quiz once, and the games that can be played
  * (the lucky number, an open roulette, an open team vote, booth stamps). Open ones first, then the waiting and the ended, each in
  * the operator's order (homeMenus.order). Something hidden, unpublished or switched off is absent.
  */
-export function eventRows({ slug, homeMenus, unavailable = [], programs = [], rouletteOpen = false, teamVoteOpen = false, liveQuiz = false, boothCount = 0 }: {
+export function eventRows({ slug, homeMenus, unavailable = [], programs = [], rouletteOpen = false, teamVoteOpen = false, liveQuiz = null, quizName = "", boothCount = 0 }: {
   slug: string;
   homeMenus?: HomeMenus;
   unavailable?: readonly string[];
-  programs?: readonly HomeProgram[];
+  programs?: readonly EventProgram[];
   rouletteOpen?: boolean;
   teamVoteOpen?: boolean;
-  /** The live quiz is on the big screen now. */
-  liveQuiz?: boolean;
+  /** The quiz being run now, by its own name (the quiz's name, else the operator's quiz menu name, else the kind). */
+  liveQuiz?: LiveQuiz | null;
+  /** The operator's quiz menu name, for questions made outside any quiz. */
+  quizName?: string;
   boothCount?: number;
 }): EventRow[] {
   const base = `/event/${encodeURIComponent(slug)}`;
-  const game = (key: PlayKey): EventRow => ({ state: "open", key, icon: PLAY_ROWS[key].icon, title: PLAY_ROWS[key].title, meta: PLAY_ROWS[key].meta, href: `${base}/home?view=${key}` });
+  // The lucky number itself is not an event: its row follows the draws of this event (none yet → 준비 중), so an event with
+  // nothing made never counts one as running.
+  const draws = programs.filter((program) => program.type === "draw").map(programState);
+  const luckyState: ProgramState = draws.includes("open") ? "open" : !draws.length || draws.includes("waiting") ? "waiting" : "ended";
+  const game = (key: PlayKey): EventRow => ({ state: key === "lucky" ? luckyState : "open", key, icon: PLAY_ROWS[key].icon, title: PLAY_ROWS[key].title, meta: PLAY_ROWS[key].meta, href: `${base}/home?view=${key}&${FROM_PROGRAM}` });
   return visibleMenuKeys(homeMenus, unavailable, EVENT_KEYS).flatMap((key) => {
-    const rows: EventRow[] = programs.filter((program) => PROGRAM_KINDS[program.type ?? ""]?.menu === key).map((program) => ({
+    const rows: EventRow[] = key === "quiz" ? quizRows(base, programs, liveQuiz, quizName) : programs.filter((program) => PROGRAM_KINDS[program.type ?? ""]?.menu === key).map((program) => ({
       state: programState(program), key: program.id, icon: PROGRAM_KINDS[program.type ?? ""].icon, title: program.title,
-      meta: HOME_MENU_LABELS[key], href: `${base}/engage?program=${encodeURIComponent(program.id)}`,
+      meta: HOME_MENU_LABELS[key], href: `${base}/engage?program=${encodeURIComponent(program.id)}&${FROM_PROGRAM}`,
     }));
     if (key === "lucky") rows.push(game("lucky"));
     if (key === "roulette" && rouletteOpen) rows.push(game("roulette"));
     if (key === "vote" && teamVoteOpen) rows.push(game("vote"));
     if (key === "stamp" && boothCount > 0) rows.push(game("stamp"));
-    if (key === "quiz" && liveQuiz && !rows.some((row) => row.state === "open")) rows.push({ state: "open", key: "quiz", icon: "quiz", title: HOME_MENU_LABELS.quiz, meta: "지금 푸는 중", href: `${base}/engage?type=quiz` });
     return rows;
   }).sort((a, b) => STATE_ORDER[a.state] - STATE_ORDER[b.state]);
+}
+
+/**
+ * One line per quiz, whatever number of questions it has: the name stays the quiz's own from its first question to its end.
+ * A single question made outside any quiz keeps a line of its own.
+ */
+function quizRows(base: string, programs: readonly EventProgram[], liveQuiz: LiveQuiz | null, quizName: string): EventRow[] {
+  const quizzes = new Map<string, { title: string; questions: EventProgram[] }>();
+  for (const question of programs) {
+    if (question.type !== "quiz") continue;
+    const id = question.quizSet?.id ?? "";
+    const quiz = quizzes.get(id) ?? { title: question.quizSet?.title ?? quizName, questions: [] };
+    quiz.questions.push(question);
+    quizzes.set(id, quiz);
+  }
+  const liveId = liveQuiz ? liveQuiz.setId ?? "" : null;
+  if (liveQuiz && liveId !== null && !quizzes.has(liveId)) quizzes.set(liveId, { title: liveQuiz.title, questions: [] });
+  return [...quizzes].map(([id, quiz]): EventRow => {
+    const live = id === liveId;
+    const only = !id && !live && quiz.questions.length === 1 ? quiz.questions[0] : null;
+    const states = quiz.questions.map(programState);
+    return {
+      state: live || states.includes("open") ? "open" : states.includes("waiting") ? "waiting" : "ended",
+      key: only?.id ?? (id ? `quiz:${id}` : "quiz"),
+      icon: "quiz",
+      title: only?.title ?? ((live && liveQuiz?.title) || quiz.title || HOME_MENU_LABELS.quiz),
+      meta: live ? "지금 푸는 중" : HOME_MENU_LABELS.quiz,
+      href: `${base}/engage?${only ? `program=${encodeURIComponent(only.id)}` : "type=quiz"}&${FROM_PROGRAM}`,
+    };
+  });
 }
 
 /** The same rows read straight from the public projection, so the home's count and the 프로그램 screen never disagree. */
 export function publicEventRows(slug: string, features: unknown, workspace: Record<string, unknown>): EventRow[] {
   const record = (value: unknown) => value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : null;
+  const named = (value: unknown) => (typeof value === "string" ? value.trim() : "");
   const published = record(record(workspace.pageExperience)?.published);
-  const programs: HomeProgram[] = Array.isArray(workspace.modules) ? workspace.modules.flatMap((value) => {
+  const quizName = named(record(workspace.quizConfig)?.menuTitle);
+  const quizLive = record(workspace.quizLive);
+  const programs: EventProgram[] = Array.isArray(workspace.modules) ? workspace.modules.flatMap((value) => {
     const module = record(value);
+    const quiz = record(module?.quizSet);
     return module && typeof module.id === "string" && typeof module.title === "string"
-      ? [{ id: module.id, title: module.title, ...(typeof module.type === "string" ? { type: module.type } : {}), ...(typeof module.status === "string" ? { status: module.status } : {}) }] : [];
+      ? [{ id: module.id, title: module.title, ...(typeof module.type === "string" ? { type: module.type } : {}), ...(typeof module.status === "string" ? { status: module.status } : {}),
+        ...(named(quiz?.id) && named(quiz?.title) ? { quizSet: { id: named(quiz?.id), title: named(quiz?.title) } } : {}) }] : [];
   }) : [];
   return eventRows({
     slug,
@@ -208,7 +253,8 @@ export function publicEventRows(slug: string, features: unknown, workspace: Reco
     programs,
     rouletteOpen: record(workspace.rouletteView)?.open === true,
     teamVoteOpen: record(workspace.voteConfig)?.status === "OPEN" && Array.isArray(workspace.teams) && workspace.teams.length > 0,
-    liveQuiz: Boolean(workspace.quizLive),
+    liveQuiz: quizLive ? { title: named(quizLive.setTitle) || quizName, ...(named(quizLive.setId) ? { setId: named(quizLive.setId) } : {}) } : null,
+    quizName,
     boothCount: Array.isArray(workspace.booths) ? workspace.booths.length : 0,
   });
 }

@@ -26,7 +26,7 @@ test('B1: 현장 관리 is gone from the console screens it named; 입장·퇴�
   const desk = nav.railLabel('operations');
   assert.equal(desk, '입장·퇴장'); // 2026-12-21 (A): the tab is 입장·퇴장; its h1 is 참가자 입장·퇴장
   assert.match(app(EVENT + 'EventOverview.tsx'), new RegExp(`>${desk} 열기</Link>`, 'u'));
-  assert.match(app(EVENT + 'settings/SettingsWorkspace.tsx'), new RegExp(`부스 인증은 모바일 인터렉션의 ${nav.railLabel('booths')}·${nav.railLabel('boothsStaff')}에서 설정해요`, 'u'));
+  assert.match(app(EVENT + 'settings/SettingsWorkspace.tsx'), new RegExp(`인증 방식은 「${nav.menuGroupOf('booths').label}」의 ${nav.railLabel('booths')}·${nav.railLabel('boothsStaff')}에서 정해요`, 'u'));
   assert.match(app('console/team/TeamWorkspace.tsx'), new RegExp(`행사별 ${desk} 설정에서 지정합니다`, 'u'));
 });
 
@@ -86,7 +86,7 @@ test('C-03/E-12/E-23: the help page names the real menu and its footer links rea
   // v1.2 (2026-12-17): the help page names the proposal's groups and rows.
   assert.match(help, /<strong>라이브 이벤트\.<\/strong>/u);
   // 2026-12-21 owner: 메뉴를 codex 시안 8개로 — the help page names the rail item 참가자·출입.
-  assert.match(help, /&ldquo;참가자·출입&rdquo;에서 &ldquo;입장·퇴장 현황&rdquo;를 씁니다/u);
+  assert.match(help, /&ldquo;참가자·출입&rdquo;에서 &ldquo;입장·퇴장&rdquo;을 씁니다/u);
   assert.match(help, /&ldquo;럭키드로우&rdquo; 위쪽의 &ldquo;경품 지급&rdquo;/u);
   const css = app('ui/document-page.module.css');
   assert.match(css, /\.foot a \{\s*display: inline-flex;\s*min-height: var\(--control-min-size\);\s*align-items: center;/u);

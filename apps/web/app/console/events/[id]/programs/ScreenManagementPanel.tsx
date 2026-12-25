@@ -7,6 +7,7 @@
 // the preview is the real /screen/{slug} iframe (existing public projection), and the viewer
 // window uses an event-specific name.
 
+import { roParticle } from "../../../../../lib/korean-particle.cjs";
 import { useEffect, useRef, useState } from "react";
 import ProductButton from "../../../../ui/ProductButton";
 import ProductLink from "../../../../ui/ProductLink";
@@ -128,7 +129,7 @@ export default function ScreenManagementPanel(props: ScreenPanelProps) {
                     {asked && askedValue === choice.value && !isCurrent(choice) ? (
                       <div ref={confirmRef}>
                         <ConsoleConfirm
-                          summary={`‘${choice.label}’(으)로 대형 화면을 바꿀까요? 진행 중인 프로그램은 종료되지 않습니다.${screen.hidden ? " 화면을 가린 상태라 복원하면 보입니다." : ""}`}
+                          summary={`‘${choice.label}’${roParticle(choice.label)} 대형 화면을 바꿀까요? 진행 중인 프로그램은 종료되지 않습니다.${screen.hidden ? " 화면을 가린 상태라 복원하면 보입니다." : ""}`}
                           confirmLabel="바꾸기"
                           onConfirm={() => {
                             const target = choice.value === "idle|" ? null : targetOf(screen, choice.value, choice.label);

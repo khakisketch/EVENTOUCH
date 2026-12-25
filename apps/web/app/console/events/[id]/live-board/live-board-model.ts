@@ -45,7 +45,7 @@ export type BoardProgram = {
   reveal: { outcomeId: string; by: "name" | "number"; revealed: number; values: string[] } | null;
 };
 /** 지금 행사 대형 화면 모습(서버 display와 같은 칸). */
-export type BoardDisplay = { type: string; moduleId: string; noticeId: string; drawId: string; programId: string; sceneId: string; at: string; hidden: boolean };
+export type BoardDisplay = { type: string; moduleId: string; noticeId: string; drawId: string; programId: string; sceneId: string; at: string; hidden: boolean; /** 퀴즈 하나의 순위를 띄운 때만. */ setId?: string };
 /** 독립 스크린 하나(실시간 화면 보기의 모델에서 필요한 것만). quiz = 퀴즈 진행을 따라 보이는 중. */
 export type BoardScreen = { id: string; name: string; revision: number; display: Record<string, unknown> | null; quiz: boolean };
 /** 참가자 휴대폰에 지금 띄운 것(서버 attendeeSpotlight). */
@@ -119,6 +119,7 @@ export function parseDisplay(value: unknown): BoardDisplay {
   return {
     type: text(display?.type) || "idle", moduleId: text(display?.moduleId), noticeId: text(display?.noticeId), drawId: text(display?.drawId),
     programId: text(display?.programId), sceneId: text(display?.sceneId), at: text(display?.at), hidden: display?.hidden === true,
+    ...(text(display?.setId) ? { setId: text(display?.setId) } : {}),
   };
 }
 
@@ -198,7 +199,9 @@ export function displayShows(card: Pick<BoardCard, "key" | "kind">, display: Rec
   const type = text(display.type);
   const id = idOf(card.key);
   if (card.kind === "scene") return type === "scene" && text(display.sceneId) === id;
-  if (card.kind === "rank") return type === "quizrank";
+  // 퀴즈의 실행 팝업에서 띄운 순위는 그 퀴즈의 것이고, 「퀴즈 순위」 카드는 행사 전체의 것이다.
+  if (card.kind === "rank") return type === "quizrank" && !text(display.setId);
+  if (card.kind === "quiz") return type === "quizrank" && card.key === `quizSet:${text(display.setId)}`;
   if (card.kind === "poll" || card.kind === "qa") return type === card.kind && text(display.moduleId) === id;
   if (card.kind === "pick") return type === "draw" && text(display.moduleId) === id;
   if (isProgramCard(card)) {
@@ -216,12 +219,12 @@ function quizKeyOf(live: QuizLive | null): string | null {
 
 /** 지금 이 카드를 보이는 독립 스크린 id. */
 export function screensShowing(card: Pick<BoardCard, "key" | "kind">, screens: BoardScreen[], source: BoardSource): string[] {
-  return screens.filter((screen) => (card.kind === "quiz" ? screen.quiz && quizKeyOf(source.quizLive) === card.key : displayShows(card, screen.display, source))).map((screen) => screen.id);
+  return screens.filter((screen) => (card.kind === "quiz" && screen.quiz && quizKeyOf(source.quizLive) === card.key) || displayShows(card, screen.display, source)).map((screen) => screen.id);
 }
 
-/** 행사 대형 화면이 이 카드를 보이고 있는지(진행 중인 퀴즈는 퀴즈 장면). */
+/** 행사 대형 화면이 이 카드를 보이고 있는지(진행 중인 퀴즈는 퀴즈 장면, 그 퀴즈의 순위도 포함). */
 export function mainShows(card: Pick<BoardCard, "key" | "kind">, source: BoardSource): boolean {
-  if (card.kind === "quiz") return quizKeyOf(source.quizLive) === card.key && source.display.type === "quiz";
+  if (card.kind === "quiz" && quizKeyOf(source.quizLive) === card.key && source.display.type === "quiz") return true;
   return displayShows(card, source.display, source);
 }
 
@@ -242,6 +245,8 @@ export function phonesShow(card: Pick<BoardCard, "key" | "kind">, source: BoardS
   const spot = source.spotlight;
   const mine = spotlightOf(card, source);
   if (!spot || !mine || spot.kind !== mine.kind) return false;
+  // 휴대폰의 퀴즈 알림은 지금 진행 중인 퀴즈의 것이다(다른 퀴즈 카드나 끝난 퀴즈의 것이 아니다).
+  if (card.kind === "quiz") return quizKeyOf(source.quizLive) === card.key;
   return mine.kind !== "module" || spot.moduleId === mine.moduleId;
 }
 
@@ -394,11 +399,13 @@ export function launchSteps(card: Pick<BoardCard, "key" | "kind">, source: Board
   const spot = spotlightOf(card, source);
   const push: Step[] = where.phones && spot ? [{ command: "attendee.spotlight.set", payload: spot }] : [];
   if (card.kind === "poll" && module) return [...(unopened(module) ? [open(id)] : []), ...show({ type: "poll", moduleId: id }), ...push];
-  if (card.kind === "qa" && module) return [...(unopened(module) ? [open(id)] : []), ...(module.approved > 0 ? show({ type: "qa", moduleId: id }) : []), ...push];
+  // 승인한 질문이 아직 없어도 띄운다: 대형 화면은 참여 QR과 함께 질문을 받는 안내가 되고, 승인하면 그 자리에 질문이 나온다.
+  if (card.kind === "qa" && module) return [...(unopened(module) ? [open(id)] : []), ...show({ type: "qa", moduleId: id }), ...push];
   if (card.kind === "survey" && module) return [...(unopened(module) ? [open(id)] : []), ...push];
   if (card.kind === "pick" && module) {
     const steps: Step[] = unopened(module) ? [open(id)] : [];
-    if (module.lastDraw?.published) steps.push(...show({ type: "draw", moduleId: id, drawId: module.lastDraw.id }));
+    // 결과를 공개하기 전에는 응모(추첨) 안내 장면이, 공개한 뒤에는 결과가 나온다.
+    steps.push(...show({ type: "draw", moduleId: id, ...(module.lastDraw?.published ? { drawId: module.lastDraw.id } : {}) }));
     return [...steps, ...push];
   }
   if (card.kind === "quiz") {
@@ -473,7 +480,12 @@ export function controls(card: Pick<BoardCard, "key" | "kind">, source: BoardSou
     return [status("투표 시작", "OPEN")];
   }
   if (card.kind === "qa" && module) {
-    const showQa: Control = { id: "qa", label: "승인한 질문 띄우기", primary: true, steps: show({ type: "qa", moduleId: id }), disabled: module.approved === 0 || showing, ...(module.approved === 0 ? { hint: "아래에서 질문을 승인하면 띄울 수 있습니다." } : {}) };
+    const none = module.approved === 0;
+    const showQa: Control = {
+      id: "qa", label: none ? "질문 받는 화면 띄우기" : "승인한 질문 띄우기", primary: true, steps: show({ type: "qa", moduleId: id }),
+      disabled: showing || (none && module.status !== "OPEN"),
+      ...(none ? { hint: showing ? "대형 화면에 질문을 받는 안내가 나가고 있습니다. 아래에서 승인하면 질문이 나옵니다." : "아래에서 질문을 승인하면 그 질문이 대형 화면에 나옵니다." } : {}),
+    };
     return module.status === "OPEN" ? [showQa, status("질문 받기 마감", "CLOSED", false, "질문 받기를 마감할까요? 마감하면 새 질문을 받지 않습니다.")] : [showQa];
   }
   if (card.kind === "survey" && module) {
@@ -491,13 +503,16 @@ export function controls(card: Pick<BoardCard, "key" | "kind">, source: BoardSou
   }
   if (card.kind === "quiz") {
     const live = source.quizLive;
-    const rank: Control = { id: "rank", label: "순위 보이기", primary: false, steps: show({ type: "quizrank" }), disabled: source.quizRankCount === 0, ...(source.quizRankCount === 0 ? { hint: NO_RANK_HINT } : {}) };
+    const ids = card.key === "quizAll" ? source.quizzes.map((quiz) => quiz.id) : source.quizSets.find((set) => `quizSet:${set.id}` === card.key)?.moduleIds ?? [];
+    const setId = card.key === "quizAll" ? "" : id;
+    // 이 퀴즈의 문제에 낸 답만 센다(행사에서 여러 퀴즈를 진행해도 이 퀴즈의 순위가 나온다).
+    const noRank = source.quizRankCount === 0 || (setId !== "" && !ids.some((quizId) => (source.responseCounts?.[quizId] ?? 0) > 0));
+    const rank: Control = { id: "rank", label: "순위 보이기", primary: false, steps: show({ type: "quizrank", ...(setId ? { setId } : {}) }), disabled: noRank, ...(noRank ? { hint: NO_RANK_HINT } : {}) };
     if (!live?.active || quizKeyOf(live) !== card.key) {
-      const ids = card.key === "quizAll" ? source.quizzes.map((quiz) => quiz.id) : source.quizSets.find((set) => `quizSet:${set.id}` === card.key)?.moduleIds ?? [];
       const finished = ids.length > 0 && ids.every((quizId) => source.quizzes.find((quiz) => quiz.id === quizId)?.revealed);
       const busy = Boolean(live?.active);
-      const hint = finished ? "모든 문제의 정답을 공개했습니다. 순위를 띄울 수 있습니다." : busy ? "다른 퀴즈가 진행 중입니다. 그 퀴즈를 끝낸 뒤 시작하세요." : "";
-      return [{ id: "start", label: "퀴즈 시작", primary: !finished, steps: launchSteps(card, source, targets), disabled: busy || finished, ...(hint ? { hint } : {}) }, { ...rank, primary: finished }];
+      const hint = finished ? "모든 문제의 정답을 공개했습니다." : busy ? "다른 퀴즈가 진행 중입니다. 그 퀴즈를 끝낸 뒤 시작하세요." : "";
+      return [{ id: "start", label: finished ? "퀴즈를 마쳤습니다" : "퀴즈 시작", primary: !finished, steps: launchSteps(card, source, targets), disabled: busy || finished, ...(hint ? { hint } : {}) }, { ...rank, primary: finished }];
     }
     const next = (label: string): Control => ({ id: "next", label, primary: true, steps: [{ command: "quiz.live.next", payload: { expectedRevision: live.revision } }] });
     if (live.phase === "INTRO") return [next("첫 문제 보이기"), rank];
@@ -560,15 +575,14 @@ export function sceneKeyAfter(source: BoardSource, fallback: string): string {
  */
 export function lowerSteps(card: Pick<BoardCard, "key" | "kind">, source: BoardSource, screens: BoardScreen[]): Step[] {
   const steps: Step[] = [];
-  if (card.kind === "quiz" && source.quizLive && quizKeyOf(source.quizLive) === card.key) {
-    steps.push({ command: "quiz.live.end", payload: { expectedRevision: source.quizLive.revision } });
-  } else {
-    if (mainShows(card, source)) steps.push({ command: "display.set", payload: { type: "idle" } });
-    const showing = screensShowing(card, screens, source);
-    if (showing.length) {
-      const expected = Object.fromEntries(showing.map((screenId) => [screenId, screens.find((screen) => screen.id === screenId)?.revision ?? 0]));
-      steps.push({ command: "screen.content.set", payload: { targets: showing, expected, content: { kind: "welcome" } } });
-    }
+  const live = card.kind === "quiz" && source.quizLive && quizKeyOf(source.quizLive) === card.key ? source.quizLive : null;
+  if (live) steps.push({ command: "quiz.live.end", payload: { expectedRevision: live.revision } });
+  // 퀴즈를 끝내면 서버가 문제 화면을 돌려놓는다. 순위를 띄워 둔 화면은 여기서 내린다.
+  if (live ? displayShows(card, source.display, source) : mainShows(card, source)) steps.push({ command: "display.set", payload: { type: "idle" } });
+  const showing = live ? screens.filter((screen) => displayShows(card, screen.display, source)).map((screen) => screen.id) : screensShowing(card, screens, source);
+  if (showing.length) {
+    const expected = Object.fromEntries(showing.map((screenId) => [screenId, screens.find((screen) => screen.id === screenId)?.revision ?? 0]));
+    steps.push({ command: "screen.content.set", payload: { targets: showing, expected, content: { kind: "welcome" } } });
   }
   const spot = spotlightOf(card, source);
   if (spot && phonesShow(card, source)) steps.push({ command: "attendee.spotlight.set", payload: { kind: "none", ifKind: spot.kind, ...(typeof spot.moduleId === "string" ? { ifModuleId: spot.moduleId } : {}) } });
@@ -593,12 +607,12 @@ export function removeSpec(card: Pick<BoardCard, "key" | "kind" | "title" | "sta
   if (isProgramCard(card)) {
     const program = source.drawPrograms.find((item) => item.id === id);
     if (!program) return null;
-    return { steps: [{ command: "draw.program.delete", payload: { id } }], summary: `${lead}${name} ‘${card.title}’을(를) 삭제합니다. ${program.winners ? `당첨 기록 ${program.winners}건도 함께 지워집니다. 이미 만든 경품 지급 기록은 남습니다. ` : ""}지운 뒤에는 되돌릴 수 없습니다.` };
+    return { steps: [{ command: "draw.program.delete", payload: { id } }], summary: `${lead}${name} ‘${card.title}’ 이벤트를 삭제합니다. ${program.winners ? `당첨 기록 ${program.winners}건도 함께 지워집니다. 이미 만든 경품 지급 기록은 남습니다. ` : ""}지운 뒤에는 되돌릴 수 없습니다.` };
   }
   if (card.kind === "pick" || card.kind === "poll" || card.kind === "qa" || card.kind === "survey") {
     if (!source.modules.some((item) => item.id === id)) return null;
     const losses = card.kind === "qa" ? "받은 질문" : card.kind === "pick" ? "응모와 추첨 기록" : "받은 응답";
-    return { steps: [{ command: "module.remove", payload: { id } }], summary: `${lead}${name} ‘${card.title}’을(를) 삭제합니다. ${losses}도 함께 지워집니다. 지운 뒤에는 되돌릴 수 없습니다.` };
+    return { steps: [{ command: "module.remove", payload: { id } }], summary: `${lead}${name} ‘${card.title}’ 이벤트를 삭제합니다. ${losses}도 함께 지워집니다. 지운 뒤에는 되돌릴 수 없습니다.` };
   }
   if (card.key === "quizAll") {
     // 묶이지 않은 문제 전체: 문제를 하나씩 지우고, 그 카드가 가린 빈 묶음도 정리한다.
@@ -612,12 +626,12 @@ export function removeSpec(card: Pick<BoardCard, "key" | "kind" | "title" | "sta
     const set = source.quizSets.find((item) => item.id === id);
     if (!set) return null;
     const end: Step[] = source.quizLive && quizKeyOf(source.quizLive) === card.key ? [{ command: "quiz.live.end", payload: { expectedRevision: source.quizLive.revision } }] : [];
-    return { steps: [...end, { command: "quiz.set.delete", payload: { id } }], summary: `${lead}퀴즈 묶음 ‘${card.title}’을(를) 삭제합니다. 묶음에 든 문제 ${set.moduleIds.length}개는 지워지지 않고 「전체 이벤트 목록」의 퀴즈에 남습니다.` };
+    return { steps: [...end, { command: "quiz.set.delete", payload: { id } }], summary: `${lead}퀴즈 ‘${card.title}’ 묶음을 삭제합니다. 묶음에 든 문제 ${set.moduleIds.length}개는 지워지지 않고 「전체 이벤트 목록」의 퀴즈에 남습니다.` };
   }
   if (card.kind === "scene") {
     const scene = source.scenes.find((item) => item.id === id);
     if (!scene) return null;
-    return { steps: [{ command: "scene.delete", payload: { id, expectedRevision: scene.revision ?? 0 } }], summary: `${lead}전광판 장면 ‘${card.title}’을(를) 삭제합니다. 지운 뒤에는 되돌릴 수 없습니다.` };
+    return { steps: [{ command: "scene.delete", payload: { id, expectedRevision: scene.revision ?? 0 } }], summary: `${lead}전광판 ‘${card.title}’ 장면을 삭제합니다. 지운 뒤에는 되돌릴 수 없습니다.` };
   }
   return null;
 }

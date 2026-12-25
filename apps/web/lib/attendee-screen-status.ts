@@ -52,6 +52,8 @@ export function hasParticipationFeature(event: unknown): boolean {
 function designStatus(workspace: Rec): ScreenStatus {
   const page = rec(workspace.pageExperience);
   const publishedAt = typeof page?.publishedAt === "string" && page.publishedAt ? page.publishedAt : null;
+  // Nothing was ever saved here: attendees already see the standard page, so nothing waits for a publish.
+  if (!publishedAt && !(Number(page?.draftVersion) > 0)) return { tab: "design", label: "페이지 꾸미기 · 기본 디자인", tone: "neutral", pending: 0 };
   if (!publishedAt) return { tab: "design", label: "페이지 꾸미기 · 게시 전 초안", tone: "wait", pending: 1 };
   if (page?.publishedVersion !== page?.draftVersion) return { tab: "design", label: "페이지 꾸미기 · 게시본과 다름", tone: "wait", pending: 1 };
   return { tab: "design", label: "페이지 꾸미기 · 게시됨", tone: "ok", pending: 0 };

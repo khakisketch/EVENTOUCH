@@ -8,6 +8,7 @@
 
 import { Suspense, useEffect, useState } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
+import { FROM_PROGRAM } from "../../../lib/attendee-home-extras";
 import styles from "./attendee-spotlight.module.css";
 
 const POLL_MS = 5000;
@@ -29,12 +30,12 @@ export function spotlightView(spot: Spotlight, base: string): { kind: string; ti
   if (spot.kind === "module") {
     const kind = TYPE_LABEL[spot.type] ?? "이벤트";
     const open = spot.status === "OPEN";
-    return { kind, title: spot.title || kind, action: open ? (spot.type === "qa" ? "질문하기" : "참여하기") : "결과 보기", href: `${base}/engage?program=${encodeURIComponent(spot.moduleId)}`, view: `program:${spot.moduleId}` };
+    return { kind, title: spot.title || kind, action: open ? (spot.type === "qa" ? "질문하기" : "참여하기") : "결과 보기", href: `${base}/engage?program=${encodeURIComponent(spot.moduleId)}&${FROM_PROGRAM}`, view: `program:${spot.moduleId}` };
   }
-  if (spot.kind === "quiz") return { kind: "퀴즈", title: spot.title || "퀴즈가 시작되었습니다", action: "퀴즈 풀기", href: `${base}/engage?type=quiz`, view: "type:quiz" };
-  if (spot.kind === "roulette") return { kind: "모바일 룰렛", title: "룰렛을 돌려 경품을 받으세요", action: "룰렛 돌리기", href: `${base}/home?view=roulette`, view: "view:roulette" };
-  if (spot.kind === "lucky") return { kind: "럭키번호", title: "내 럭키번호를 확인하세요", action: "내 번호 보기", href: `${base}/home?view=lucky`, view: "view:lucky" };
-  if (spot.kind === "vote") return { kind: "팀 투표", title: spot.status === "OPEN" ? "응원하는 팀에 투표하세요" : "팀 투표 결과", action: spot.status === "OPEN" ? "투표하기" : "결과 보기", href: `${base}/home?view=vote`, view: "view:vote" };
+  if (spot.kind === "quiz") return { kind: "퀴즈", title: spot.title || "퀴즈가 시작되었습니다", action: "퀴즈 풀기", href: `${base}/engage?type=quiz&${FROM_PROGRAM}`, view: "type:quiz" };
+  if (spot.kind === "roulette") return { kind: "모바일 룰렛", title: "룰렛을 돌려 경품을 받으세요", action: "룰렛 돌리기", href: `${base}/home?view=roulette&${FROM_PROGRAM}`, view: "view:roulette" };
+  if (spot.kind === "lucky") return { kind: "럭키번호", title: "내 럭키번호를 확인하세요", action: "내 번호 보기", href: `${base}/home?view=lucky&${FROM_PROGRAM}`, view: "view:lucky" };
+  if (spot.kind === "vote") return { kind: "팀 투표", title: spot.status === "OPEN" ? "응원하는 팀에 투표하세요" : "팀 투표 결과", action: spot.status === "OPEN" ? "투표하기" : "결과 보기", href: `${base}/home?view=vote&${FROM_PROGRAM}`, view: "view:vote" };
   return { kind: "이벤트", title: spot.title, action: "보기", href: `${base}/engage`, view: "" };
 }
 

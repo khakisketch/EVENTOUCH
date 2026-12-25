@@ -79,7 +79,8 @@ export function RankingBoard({ options, counts, closed }: { options: readonly st
 // 퀴즈 순위 공개: 정답 수가 많은 순(서버 규칙 server/quiz-score.js, 같은 순위는 공동). 서버가 띄웠을 때만 상위 10명을 보낸다.
 // 이름·소속은 럭키드로우 당첨자 공개와 같이 서버가 보낸 그대로 보인다.
 export type QuizRankRowView = { rank: number; name: string; company: string; score: number };
-export type QuizRankView = { quizCount: number; rows: QuizRankRowView[] };
+/** title: 퀴즈 하나의 순위일 때 그 퀴즈 이름(행사 전체 순위면 빈 값). */
+export type QuizRankView = { title: string; quizCount: number; rows: QuizRankRowView[] };
 
 export function parseQuizRank(value: unknown): QuizRankView | null {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
@@ -90,7 +91,7 @@ export function parseQuizRank(value: unknown): QuizRankView | null {
     if (!Number.isSafeInteger(row.rank) || !Number.isSafeInteger(row.score)) return [];
     return [{ rank: Number(row.rank), name: typeof row.name === "string" ? row.name : "", company: typeof row.company === "string" ? row.company : "", score: Number(row.score) }];
   }).slice(0, 10) : [];
-  return { quizCount: Number.isSafeInteger(source.quizCount) ? Number(source.quizCount) : 0, rows };
+  return { title: typeof source.title === "string" ? source.title : "", quizCount: Number.isSafeInteger(source.quizCount) ? Number(source.quizCount) : 0, rows };
 }
 
 export function QuizRankBoard({ rank }: { rank: QuizRankView }): React.ReactElement {

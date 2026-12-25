@@ -762,7 +762,7 @@ export default function TicketView({ slug, initialTicket = "", mode = "ticket", 
                 {rechecking ? "확인 중입니다" : "상태 다시 확인"}
               </ProductButton>
             </p>
-            {docked ? null : <BottomAction label="다음 행동" primary={onOpenPlay ? { label: "참여하기", onClick: onOpenPlay } : { label: "참여하기", href: `/event/${encodeURIComponent(slug)}/home?view=play` }} />}
+            {docked ? null : <BottomAction label="다음 행동" primary={onOpenPlay ? { label: "참여하기", onClick: onOpenPlay } : { label: "참여하기", href: `/event/${encodeURIComponent(slug)}/program` }} />}
           </>
         ) : (
           <>

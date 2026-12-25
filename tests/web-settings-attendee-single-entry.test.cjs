@@ -50,7 +50,9 @@ test('settings-attendee-single-entry: theme edits intro, accent and visibility w
   assert.match(theme, /\.\.\.state\.pageFields,/);
   assert.match(theme, /homeStyle: \{\s*\.\.\.state\.form\.homeStyle/);
   assert.match(theme, /expectedDraftVersion: state\.draftVersion/);
-  assert.match(theme, /아래 소개 입력란을 확인하세요/);
+  // 2026-12-25: the intro is optional; an empty one is saved and the attendee page shows none.
+  assert.match(theme, /비우면 참가자 화면에 나오지 않습니다/);
+  assert.doesNotMatch(theme, /행사 소개가 비어 있어/);
 });
 
 test('settings-attendee-single-entry: zones stay in preparation order with deep-link anchors', () => {

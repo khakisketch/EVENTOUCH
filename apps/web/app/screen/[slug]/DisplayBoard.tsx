@@ -131,6 +131,8 @@ type BoardModule = {
   quizKind: "choice" | "text";
   /** 투표 방식: "ranking"이면 득표 순위로 보여 준다. */
   pollStyle: "ranking" | "bar";
+  /** 간단 추첨: 응모한 참가자 중에서 뽑는다. */
+  entry: boolean;
   /** Participation state; the quiz problem scene needs OPEN. */
   status: string;
   /** Aggregate quiz response count (public, who-free); polls use counts. */
@@ -321,6 +323,7 @@ function toBoard(
           answers: Array.isArray(module["answers"]) ? module["answers"].filter((item): item is string => typeof item === "string") : [],
           quizKind: module.quizKind === "choice" ? ("choice" as const) : ("text" as const),
           pollStyle: module.pollStyle === "ranking" ? ("ranking" as const) : ("bar" as const),
+          entry: module.entryMode === "ENTRY",
           status: text(module.status),
           responseCount: Number(module.count) || 0,
           drawHistory,
@@ -440,6 +443,11 @@ function sessionLive(session: ProgramItem, fallbackDate: string, now: number): b
   const start = Date.parse(`${date}T${session.start}:00`);
   const end = Date.parse(`${date}T${session.end}:00`);
   return Number.isFinite(start) && Number.isFinite(end) && now >= start && now < end;
+}
+
+/** The one line of a scene that waits for the room: what to do now, large. */
+function WaitingLine({ children }: { children: React.ReactNode }) {
+  return <div className={stageStyles.quizSlot} data-board-waiting=""><p className={stageStyles.quizSlotValue}>{children}</p></div>;
 }
 
 function displayedDraw(board: BoardData): DrawOutcome | null {
@@ -1132,6 +1140,8 @@ export default function DisplayBoard({
     quiz?: { scale: string; state: "open" | "closed" | "revealed" };
     poll?: { scale: "s" | "m" | "l"; rows: number; short: boolean };
     notice?: boolean;
+    /** A draw that has no result yet: drawn on the ordinary stage with the join QR, not on the winner stage. */
+    waiting?: boolean;
   } | null = null;
   if (data.display.type === "notice") {
     const notice = data.notices.find((item) => item.id === data.display.noticeId)
@@ -1231,6 +1241,18 @@ export default function DisplayBoard({
         </div>
       ),
     };
+  } else if (data.display.type === "draw" && module && module.type === "draw" && !data.display.ready && !data.display.drawId && !module.drawHistory.length
+    && !data.drawPrograms.some((program) => program.moduleId === module.id)) {
+    // 간단 추첨은 결과를 공개하기 전에도 화면에 뜬다: 응모를 받는 동안은 참여 QR과 함께, 마감하면 곧 뽑는다고 알린다.
+    const taking = module.entry && module.status === "OPEN";
+    selected = {
+      key: `draw-waiting-${module.id}`,
+      title: module.title || "추첨",
+      join: taking,
+      waiting: true,
+      lead: <span className="display-live">{taking ? "응모 받는 중" : module.entry ? "응모 마감" : "추첨 준비"}</span>,
+      body: <WaitingLine>{taking ? "휴대폰으로 응모하세요" : "곧 당첨자를 뽑습니다"}</WaitingLine>,
+    };
   } else if (data.display.type === "draw" && module && module.type === "draw") {
     const outcome = displayedDraw(data);
     // While a program spins on the ready scene (the server's spin or this board's Space), the heading already names
@@ -1252,12 +1274,14 @@ export default function DisplayBoard({
         />
       ),
     };
-  } else if (data.display.type === "qa" && boardQuestions(data).length) {
+  } else if (data.display.type === "qa" && (boardQuestions(data).length || (module?.type === "qa" && module.status === "OPEN"))) {
+    // The program's own title names the scene. Before the first approved question it asks for questions with the QR card.
     selected = {
       key: "qa",
-      title: "질문과 답변",
+      title: (module?.type === "qa" && module.title) || "질문과 답변",
       join: true,
-      body: (
+      joinPurpose: module?.type === "qa" && module.status === "CLOSED" ? "page" : undefined,
+      body: !boardQuestions(data).length ? <WaitingLine>휴대폰으로 질문을 보내 주세요</WaitingLine> : (
         <div className="display-questions">
           {boardQuestions(data).slice(0, 4).map((question) => (
             <section className="display-question" key={question.id}>
@@ -1271,14 +1295,16 @@ export default function DisplayBoard({
   } else if (data.display.type === "quizrank" && data.quizRank && data.quizRank.rows.length) {
     selected = {
       key: "quizrank",
-      title: "퀴즈 순위",
+      title: data.quizRank.title ? `${data.quizRank.title} 순위` : "퀴즈 순위",
       lead: <span className="display-live">정답 수 순위</span>,
       body: <QuizRankBoard rank={data.quizRank} />,
     };
   } else if (data.display.type === "photo" && data.photos.length) {
+    // One photo event names the scene; with several (or none) the photos are the whole event's.
+    const photoEvents = data.modules.filter((item) => item.type === "photo" && item.title);
     selected = {
       key: "photo",
-      title: "함께한 순간",
+      title: photoEvents.length === 1 ? photoEvents[0].title : "함께한 순간",
       body: (
         <div className="display-photo-grid">
           {data.photos.slice(0, 6).map((photo) => (
@@ -1307,7 +1333,7 @@ export default function DisplayBoard({
     }
   }
   if (selected) {
-    const drawSelected = data.display.type === "draw";
+    const drawSelected = data.display.type === "draw" && !selected.waiting;
     const kind: SceneKind = drawSelected ? "draw" : data.display.type === "quiz" ? "quiz" : "other";
     const look = resolveLiveStyle(data.liveStyle, { kind, moduleId: data.display.moduleId }, { draw: data.drawLook, quiz: data.quizConfig });
     const lookStyle = liveStyleIsEmpty(look) ? undefined : (liveStyleCss(look, kind) as React.CSSProperties);
@@ -1370,7 +1396,7 @@ export default function DisplayBoard({
     const shownSessions = data.program.slice(0, 10);
     frames.push({
       key: "program",
-      title: "프로그램",
+      title: "시간표",
       body: (
         <ul style={{ "--rows": shownSessions.length } as React.CSSProperties}>
           {shownSessions.map((session) => {
@@ -1387,7 +1413,7 @@ export default function DisplayBoard({
           })}
           {data.program.length > shownSessions.length ? (
             <li className="program-item">
-              <span className="program-title">외 {data.program.length - shownSessions.length}개 프로그램</span>
+              <span className="program-title">외 {data.program.length - shownSessions.length}개 일정</span>
             </li>
           ) : null}
         </ul>

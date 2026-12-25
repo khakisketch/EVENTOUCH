@@ -45,7 +45,8 @@ test('one hub owns the complete checklist; detail is a handoff outside print', (
   const flow = read('events/[id]/reports/EventCloseFlow.tsx');
   assert.equal((reports.match(/<EventCloseFlow /g) || []).length, 1);
   assert.match(flow, /<details/);
-  assert.doesNotMatch(flow, /<details[^>]*\bopen[= >]/);
+  // 2026-12-25 (UF30): the checklist holds the link to every step, so it starts open instead of folded.
+  assert.match(flow, /<details className=\{styles\.closeDetails\} open>/);
   assert.match(flow, /다음 할 일/);
   assert.match(reports, /state\.reports\.find\(\(report\) => report\.id === closeReportId\)/);
   assert.doesNotMatch(reports, /setCloseReportId\(state\.reports\[0\]/);
@@ -125,7 +126,17 @@ test('linear next warns about unfinished prerequisites without adding a new busi
   const compose = linearCloseProgress('e', 'messageCompose', { ...snapshot, stage: 'ENDED', registrationOpen: false, openModules: [] }, null, null, '');
   assert.equal(compose.position, 6);
   assert.equal(compose.label, '결과 안내');
-  assert.ok(message.warnings.some(w => w.includes('확정 미확인')));
+  assert.ok(message.warnings.some(w => w.includes('보고서를 고르지 않음')));
+  // 2026-12-25: no locked version is needed any more. The report chosen for the close clears the warning, a draft included,
+  // and an ended event with a chosen report goes on to the notice instead of asking for a report again.
+  const withReport = { ...snapshot, stage: 'ENDED', registrationOpen: false, openModules: [], reports: [{ id: 'r1', status: 'DRAFT' }] };
+  assert.ok(!linearCloseProgress('e', 'messages', withReport, 'r1', null, '').warnings.some(w => w.includes('보고서')));
+  assert.match(linearCloseProgress('e', 'registration', withReport, 'r1', 'intake', '').next.href, /\/messages/);
+  // Labels are words, never stage codes.
+  for (const page of ['participants', 'programs', 'registration', 'settings', 'messages']) {
+    const shown = linearCloseProgress('e', page, { ...snapshot, openModules: [], registrationOpen: false }, null, null, '');
+    assert.doesNotMatch(`${shown.label} ${shown.detail} ${shown.next?.label ?? ''}`, /[A-Z]{4,}/, page);
+  }
   assert.ok(message.warnings.some(w => w.includes('행사 종료 미확인')));
   const scheduled = linearCloseProgress('e', 'messages', snapshot, null, null, '', 'SCHEDULED');
   assert.match(scheduled.detail, /자동 발송되지 않습니다/);

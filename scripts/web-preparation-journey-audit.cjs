@@ -215,7 +215,7 @@ async function main() {
       await phase('다음 LIVE 전제 확인', async act => {
         await toStage(act);
         // A blocked move is not offered at all on the card: the reason (role=note) replaces the button.
-        check(`${width} LIVE blocked without a running entry desk`, await stageCard.getByRole('button', { name: '「진행 중」로 바꾸기', exact: true }).count() === 0);
+        check(`${width} LIVE blocked without a running entry desk`, await stageCard.getByRole('button', { name: '「진행 중」으로 바꾸기', exact: true }).count() === 0);
         const reason = await stagePanel.getByRole('note').textContent();
         // Reopened 2026-11-25: 사유는 가동 중인 입장 데스크 하나만 요구한다(배정·꾸미기는 전제가 아니다). 해결하러 갈 링크가 함께 있다.
         check(`${width} blocker is a running entry desk, not assignment or custom design`, reason.includes('입장 데스크를 하나 이상 가동하세요') && !reason.includes('배정') && !reason.includes('미게시'), reason);

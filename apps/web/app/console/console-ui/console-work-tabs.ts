@@ -46,3 +46,11 @@ export const PROGRAMS_WORK_TABS: WorkTabsSpec = {
   tabs: [PROGRAMS_TABS.all, PROGRAMS_TABS.review],
   rowWhen: "the account can manage the programs",
 };
+
+/** 포토 이벤트 with an event made: the photo grid is its review screen, so it holds the review tab's place and comes first. */
+export const PHOTO_WORK_TABS: WorkTabsSpec = {
+  ariaLabel: "포토 이벤트 화면",
+  navLabel: "포토 이벤트 업무",
+  tabs: [{ id: PROGRAMS_TABS.review.id, label: "참가자 사진" }, PROGRAMS_TABS.all],
+  rowWhen: "the account can manage a photo event",
+};

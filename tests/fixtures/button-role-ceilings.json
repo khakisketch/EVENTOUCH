@@ -43,7 +43,7 @@
   "console/events/[id]/participants/registration/RegistrationWorkspace.tsx": 6,
   "console/events/[id]/photos/EvidencePhotosWorkspace.tsx": 2,
   "console/events/[id]/programs/PhotoGrid.tsx": 2,
-  "console/events/[id]/programs/ProgramsWorkspace.tsx": 32,
+  "console/events/[id]/programs/ProgramsWorkspace.tsx": 31,
   "console/events/[id]/programs/QuizBulkDialog.tsx": 3,
   "console/events/[id]/programs/QuizLivePanel.tsx": 1,
   "console/events/[id]/programs/QuizRanking.tsx": 1,

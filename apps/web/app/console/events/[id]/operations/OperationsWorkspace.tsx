@@ -1,5 +1,6 @@
 "use client";
 
+import { eulParticle } from "../../../../../lib/korean-particle.cjs";
 import ProductButton from "../../../../ui/ProductButton";
 
 import ConsoleChoiceGroup from "../../../console-ui/ConsoleChoiceGroup";
@@ -368,12 +369,6 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
   const [deskDirty, setDeskDirty] = useState(false);
   const [boothDirty, setBoothDirty] = useState(false);
   const [assignDirty, setAssignDirty] = useState(false);
-  // Before-the-day presets (auth mode, booth map) start folded on every
-  // viewport so the same-day work (desks, output, assignments) reads first.
-  // The operator opens a preset by hand or by jumping straight to its anchor;
-  // a viewport change never overwrites that choice, and unsaved work keeps
-  // its preset open.
-  const [presetOpen, setPresetOpen] = useState({ mode: true, map: true });
   // 진행 중에는 설정 2단계가 접힌 한 줄로 내려간다. 앵커로 들어오면 펼친다.
   const [setupOpen, setSetupOpen] = useState(true);
   const liveBoard = state.kind === "ready" && state.stage === "LIVE" && !boothsView;
@@ -734,22 +729,12 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
     };
   }, [eventId, router, reloadTick]);
 
-  // A jump straight to a preset anchor unfolds that preset: native anchors
-  // land on the always-visible section heading, but the folded body would
-  // stay hidden without this. The ids below are the rendered headingId
-  // values (there is no ops-stamp-mode section). Dirty or in-flight presets
-  // stay open regardless (see the needs-attention flags at render time),
-  // so unsaved work never hides behind a folded summary.
+  // Section addresses. The ids are the rendered headingId values (there is
+  // no ops-stamp-mode section).
   useEffect(() => {
     const applyHash = () => {
-      const hash = window.location.hash;
-      if (hash === "#ops-booth-mode") {
-        setPresetOpen((prev) => (prev.mode ? prev : { ...prev, mode: true }));
-      } else if (hash === "#ops-booth-map") {
-        setPresetOpen((prev) => (prev.map ? prev : { ...prev, map: true }));
-      }
       // 진행 중 보드 아래의 접힌 설정: 설정 앵커를 가리키면 펼치고 그 자리로 스크롤한다.
-      const anchor = hash.slice(1);
+      const anchor = window.location.hash.slice(1);
       if (liveBoard && SETUP_ANCHORS.has(anchor)) {
         setSetupOpen(true);
         window.requestAnimationFrame(() => window.requestAnimationFrame(() => {
@@ -1282,7 +1267,7 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
   const mapStatusText = boothMap.published
     ? (boothMapHasUnpublishedDraft
         ? "게시 중 · 새 초안 미게시"
-        : `게시 중 · v${boothMap.published.version} ${boothMap.published.points.length}개 위치`)
+        : `게시 중 · 부스 ${boothMap.published.points.length}곳 표시`)
     : boothMap.draft
       ? "초안만 있음 · 미게시"
       : "미게시";
@@ -1299,7 +1284,7 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
   const selectedDesks = desks.filter((desk) => selectedDeskIds.includes(desk.id));
   const deskDeleteConfirm = deskDeletePending ? (
     <ConsoleConfirm
-      summary={`${deskDeletePending.length === 1 ? `${deskDeletePending[0].name || "데스크"}를` : `데스크 ${deskDeletePending.length}곳을`} 삭제할까요? 출입 기록과 참가자 상태는 그대로 남습니다. 삭제한 데스크로는 더 이상 입장·퇴장을 처리할 수 없고, 담당 스태프 배정과 기다리는 도착은 정리됩니다.`}
+      summary={`${deskDeletePending.length === 1 ? `${deskDeletePending[0].name || "데스크"}${eulParticle(deskDeletePending[0].name || "데스크")}` : `데스크 ${deskDeletePending.length}곳을`} 삭제할까요? 출입 기록과 참가자 상태는 그대로 남습니다. 삭제한 데스크로는 더 이상 입장·퇴장을 처리할 수 없고, 담당 스태프 배정과 기다리는 도착은 정리됩니다.`}
       confirmLabel="삭제"
       busy={busy}
       tone="danger"
@@ -1312,7 +1297,7 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
           "desk.delete",
           { ids: targets.map((desk) => desk.id),
             expectedDesks: targets.map((desk) => ({ id: desk.id, name: desk.name, action: desk.action, mode: desk.mode, open: desk.open })) },
-          targets.length === 1 ? `${targets[0].name || "데스크"}를 삭제했습니다.` : `데스크 ${targets.length}곳을 삭제했습니다.`
+          targets.length === 1 ? `${targets[0].name || "데스크"}${eulParticle(targets[0].name || "데스크")} 삭제했습니다.` : `데스크 ${targets.length}곳을 삭제했습니다.`
         ).then((ok) => { if (ok) { setSelectedDeskIds([]); setSelectMode(false); } });
       }}
       onCancel={() => setDeskDeletePending(null)}
@@ -1320,7 +1305,7 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
   ) : null;
   const boothDeleteConfirm = boothDeletePending ? (
     <ConsoleConfirm
-      summary={`“${boothDeletePending.name || "이름 없는 부스"}”을(를) 삭제할까요? 참가자 휴대폰의 스탬프판과 부스 지도에서도 사라집니다.${boothDeletePending.used ? ` 이미 받은 인증 ${boothDeletePending.used}회 기록과 경품은 그대로 남습니다.` : ""}${state.kind === "ready" && state.stampGoal && state.stampGoal.count > booths.length - 1 ? ` 완주 기준이 ${state.stampGoal.count}곳이라 남은 부스로는 완주할 수 없습니다. 삭제한 뒤 완주 기준을 낮춰 주세요.` : ""}`}
+      summary={`“${boothDeletePending.name || "이름 없는 부스"}”${eulParticle(boothDeletePending.name || "이름 없는 부스")} 삭제할까요? 참가자 휴대폰의 스탬프판과 부스 지도에서도 사라집니다.${boothDeletePending.used ? ` 이미 받은 인증 ${boothDeletePending.used}회 기록과 경품은 그대로 남습니다.` : ""}${state.kind === "ready" && state.stampGoal && state.stampGoal.count > booths.length - 1 ? ` 완주 기준이 ${state.stampGoal.count}곳이라 남은 부스로는 완주할 수 없습니다. 삭제한 뒤 완주 기준을 낮춰 주세요.` : ""}`}
       confirmLabel="삭제"
       busy={busy}
       tone="danger"
@@ -1329,14 +1314,14 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
         const booth = boothDeletePending;
         setBoothDeletePending(null);
         setDetail(null);
-        void runCommand("booth.delete", { id: booth.id, expectedName: booth.name }, `“${booth.name || "부스"}”을(를) 삭제했습니다.`);
+        void runCommand("booth.delete", { id: booth.id, expectedName: booth.name }, `“${booth.name || "부스"}”${eulParticle(booth.name || "부스")} 삭제했습니다.`);
       }}
       onCancel={() => setBoothDeletePending(null)}
     />
   ) : null;
   const deskStopConfirm = deskStopPending ? (
     <ConsoleConfirm
-      summary={`${deskStopPending.name || "데스크"}를 중지할까요? 중지하면 이 데스크로 입장·퇴장을 처리할 수 없습니다.`}
+      summary={`${deskStopPending.name || "데스크"}${eulParticle(deskStopPending.name || "데스크")} 중지할까요? 중지하면 이 데스크로 입장·퇴장을 처리할 수 없습니다.`}
       confirmLabel="가동 중지"
       busy={busy}
       onConfirm={() => {
@@ -1346,19 +1331,12 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
           "desk.set-open",
           { id: desk.id, open: false, expectedOpen: desk.open,
             expectedDesk: { name: desk.name, action: desk.action, mode: desk.mode, open: desk.open } },
-          `${desk.name || "데스크"}를 중지했습니다.`
+          `${desk.name || "데스크"}${eulParticle(desk.name || "데스크")} 중지했습니다.`
         );
       }}
       onCancel={() => setDeskStopPending(null)}
     />
   ) : null;
-  // A preset holding unsaved work or a pending confirmation stays open even
-  // when folded: the folded summary already names the state, but the
-  // recovery action lives in the body.
-  const modeNeedsAttention = stampModePending !== null || stampMode === null || visitsCount === null;
-  const mapNeedsAttention =
-    mapDraftPoints !== null || mapImageOverride !== null || mapUploading || mapUnpublishPending;
-
   const mapPoints = mapDraftPoints ?? boothMap.draft?.points ?? [];
   const pointFor = (boothId: string) => mapPoints.find((point) => point.boothId === boothId) ?? null;
 
@@ -1584,7 +1562,7 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
                         reason={onsiteBlocked ? onsiteNoWriteReason : !desk.open && deskIncomplete ? "이름과 방향·화면 방식을 먼저 확인하세요" : undefined}
                         onToggle={() => {
                           if (desk.open) { setDeskStopOrigin("board"); setDeskStopPending(desk); return; }
-                          confirmAction.ask({ summary: `“${desk.name || "데스크"}”을(를) 가동할까요? 이 데스크로 ${desk.action === "OUT" ? "퇴장" : "입장"}을 처리할 수 있습니다.`, confirmLabel: "데스크 가동", run: () => {
+                          confirmAction.ask({ summary: `“${desk.name || "데스크"}”${eulParticle(desk.name || "데스크")} 가동할까요? 이 데스크로 ${desk.action === "OUT" ? "퇴장" : "입장"}을 처리할 수 있습니다.`, confirmLabel: "데스크 가동", run: () => {
                                 void runCommand("desk.set-open", { id: desk.id, open: true, expectedOpen: desk.open, expectedDesk: { name: desk.name, action: desk.action, mode: desk.mode, open: desk.open } }, `${desk.name || "데스크"}를 가동했습니다.`);
                               } });
                         }}
@@ -1686,7 +1664,7 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
                             reason={onsiteBlocked ? onsiteNoWriteReason : !desk.open && deskIncomplete ? "이름과 방향·화면 방식을 먼저 확인하세요" : undefined}
                             onToggle={() => {
                               if (desk.open) { setDeskStopOrigin("list"); setDeskStopPending(desk); return; }
-                              confirmAction.ask({ summary: `“${desk.name || "데스크"}”을(를) 가동할까요? 이 데스크로 ${desk.action === "OUT" ? "퇴장" : "입장"}을 처리할 수 있습니다.`, confirmLabel: "데스크 가동", run: () => {
+                              confirmAction.ask({ summary: `“${desk.name || "데스크"}”${eulParticle(desk.name || "데스크")} 가동할까요? 이 데스크로 ${desk.action === "OUT" ? "퇴장" : "입장"}을 처리할 수 있습니다.`, confirmLabel: "데스크 가동", run: () => {
                                 void runCommand("desk.set-open", { id: desk.id, open: true, expectedOpen: desk.open, expectedDesk: { name: desk.name, action: desk.action, mode: desk.mode, open: desk.open } }, `${desk.name || "데스크"}를 가동했습니다.`);
                               } });
                             }}
@@ -1852,8 +1830,8 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
             </p>
             {stampMode !== "SELF" && booths.length ? (
               <p className={styles.hint}>
-                스태프 확인 방식입니다. 운영자는 입장·퇴장 현황 화면에서 참가자 티켓을 확인해 부스 인증을 처리합니다.
-                <ProductLink variant="ghost" href={`/console/events/${encodeURIComponent(eventId)}/operations`}>입장·퇴장 현황에서 처리</ProductLink>
+                스태프 확인 방식입니다. 운영자는 「입장·퇴장」 화면에서 참가자 티켓을 확인해 부스 인증을 처리합니다.
+                <ProductLink variant="ghost" href={`/console/events/${encodeURIComponent(eventId)}/operations`}>입장·퇴장에서 처리</ProductLink>
               </p>
             ) : null}
           </ConsoleSection>
@@ -1866,14 +1844,10 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
       </div>
 
       {boothsView ? (
-      <div className={styles.presetGrid}>
+      <div className={styles.presetGrid} data-part={part}>
       {stampEnabled && part === "list" ? (
-        <ConsoleSection headingId="ops-booth-mode" title="부스 인증 방식" className={styles.anchorSection}>
-          {/* Before-the-day preset: starts folded with the current value
-              in the folded summary; the draws setup-details same grammar. */}
-          <details className={styles.presetFold} open={presetOpen.mode || modeNeedsAttention} onToggle={(event) => setPresetOpen((prev) => ({ ...prev, mode: (event.target as HTMLDetailsElement).open }))}>
-            <summary className={styles.presetSummary} data-disclosure-indicator="">인증 방식 · {modeValueLabel}</summary>
-            <div className={styles.presetBody}>
+        <ConsoleSection headingId="ops-booth-mode" title="부스 인증 방식" description={`지금: ${modeValueLabel}`} className={styles.anchorSection}>
+          <div className={styles.presetCard}>
           <p className={styles.hint}>
             {stampMode === "SELF"
               ? "참가자가 부스 QR을 직접 스캔합니다. 부스마다 QR을 붙여 주세요."
@@ -1907,7 +1881,7 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
             <ConsoleConfirm
               summary={(
                 <>
-                  인증 방식을 &lsquo;{stampModePending.mode === "SELF" ? "참가자가 부스 QR을 직접 스캔" : "스태프가 참가자 티켓을 확인"}&rsquo;(으)로 바꿀까요?
+                  인증 방식을 &lsquo;{stampModePending.mode === "SELF" ? "참가자가 부스 QR을 직접 스캔" : "스태프가 참가자 티켓을 확인"}&rsquo;으로 바꿀까요?
                   <br />
                   인증 기록이 있으면 바꿀 수 없습니다.
                 </>
@@ -1918,8 +1892,7 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
               onCancel={() => setStampModePending(null)}
             />
           ) : null}
-            </div>
-          </details>
+          </div>
         </ConsoleSection>
       ) : null}
 
@@ -1947,12 +1920,8 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
       ) : null}
 
       {stampEnabled && part === "map" ? (
-        <ConsoleSection headingId="ops-booth-map" title="부스 지도" className={styles.anchorSection}>
-          {/* Before-the-day preset: starts folded with the publish state
-              in the folded summary so an unposted draft is never missed. */}
-          <details className={styles.presetFold} open={part === "map" || presetOpen.map || mapNeedsAttention || mapUploadUncertain} onToggle={(event) => setPresetOpen((prev) => ({ ...prev, map: (event.target as HTMLDetailsElement).open }))}>
-            <summary className={styles.presetSummary} data-disclosure-indicator="">부스 지도 · {mapStatusText}</summary>
-            <div className={styles.presetBody}>
+        <ConsoleSection headingId="ops-booth-map" title="부스 지도" description={mapStatusText} className={styles.anchorSection}>
+          <div className={styles.presetCard}>
           <p className={styles.hint}>
             배치도를 올리고, 부스를 골라 이미지를 누르거나 숫자를 적어 위치를 정합니다. 게시해야 참가자 화면에 보입니다.
           </p>
@@ -2156,8 +2125,7 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
               {boothMap.published ? "참가자에게는 이전 게시본이 보입니다." : "참가자에게는 아직 배치도가 보이지 않습니다."}
             </p>
           ) : null}
-            </div>
-          </details>
+          </div>
         </ConsoleSection>
       ) : null}
       </div>
@@ -2252,7 +2220,7 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
             onRelease={(assignmentId) => confirmAction.ask({ summary: "이 스태프의 담당 배정을 해제할까요?", confirmLabel: "배정 해제", danger: true, run: () => { void runCommand("staff.unassign", { id: assignmentId }, "배정을 해제했습니다."); } })}
             onDuplicate={desk ? () => {
               setDetail(null);
-              confirmAction.ask({ summary: `“${desk.name || "데스크"}”을(를) 복제할까요? 새 데스크는 중지 상태로 만들어집니다.`, confirmLabel: "데스크 복제", run: () => {
+              confirmAction.ask({ summary: `“${desk.name || "데스크"}”${eulParticle(desk.name || "데스크")} 복제할까요? 새 데스크는 중지 상태로 만들어집니다.`, confirmLabel: "데스크 복제", run: () => {
                 void runCommand("desk.duplicate", { id: desk.id, expectedDesk: { name: desk.name, action: desk.action, mode: desk.mode, open: desk.open } },
                   "데스크를 복제했습니다. 복제한 데스크는 중지 상태입니다.");
               } });

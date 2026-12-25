@@ -36,10 +36,10 @@ async function main() {
       damaged.participants = participants; await save(damaged);
     }
     // 2026-12-14 (AF6): the stage transition lives on the overview's 「진행 단계」 card (#event-stage). The next stage's panel offers
-    // 「「보관」로 바꾸기」 only when no known rule blocks it; a blocked move shows the reason (role=note) and no button at all.
+    // 「「보관」으로 바꾸기」 only when no known rule blocks it; a blocked move shows the reason (role=note) and no button at all.
     await page.goto(`${f.baseUrl}/console/events/${f.eventId}`, { waitUntil: 'networkidle' });
     const stage = await openStageFold(page);
-    const archive = stage.getByRole('button', { name: '「보관」로 바꾸기', exact: true });
+    const archive = stage.getByRole('button', { name: '「보관」으로 바꾸기', exact: true });
     const archiveOffered = async () => (await archive.count()) > 0 && await archive.isEnabled();
     const stageRecheck = async () => { await page.getByRole('button', { name: /새로고침$/ }).click(); await page.waitForLoadState('networkidle'); };
     if (process.argv.includes('--baseline')) {

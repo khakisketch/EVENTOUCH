@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { eulParticle } from "../../../../../lib/korean-particle.cjs";
 import ProductButton from "../../../../ui/ProductButton";
 import ConsoleConfirm from "../../../console-ui/ConsoleConfirm";
 import { consoleFetch } from "../../../../../lib/console-api";
@@ -55,7 +56,7 @@ export default function EventDeleteZone({ eventId, eventName }: { eventId: strin
       <p className={styles.help}>행사와 참가자, 티켓, 입장 기록, 공지, 일정, 올린 파일이 모두 지워집니다. 되돌릴 수 없습니다.</p>
       {open ? (
         <div className={styles.deleteForm}>
-          <label htmlFor="event-delete-name">지우려면 행사 이름 「{eventName}」을 그대로 입력하세요</label>
+          <label htmlFor="event-delete-name">지우려면 행사 이름 「{eventName}」{eulParticle(eventName)} 그대로 입력하세요</label>
           <input id="event-delete-name" type="text" autoComplete="off" value={typed} disabled={busy}
             onChange={(event) => { setTyped(event.target.value); setError(null); }} />
           {busy ? <p role="status" className={styles.help}>행사를 삭제하는 중입니다…</p> : null}

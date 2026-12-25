@@ -6,6 +6,8 @@ const { typedFor, renderText, messageSubject } = require('../messaging-solapi');
 const { findSmsTextIssue } = require('../../apps/web/lib/sms-text-validation.cjs');
 const { attendanceNeedsReview, indexLatestChecks } = require('../../apps/web/lib/attendance-state.cjs');
 const { cancellationNeedsReview } = require('../../apps/web/lib/cancellation-state.cjs');
+const { basicTemplateRecord } = require('../../apps/web/lib/basic-templates.cjs');
+const { eulParticle, eunParticle } = require('../../apps/web/lib/korean-particle.cjs');
 const { publicOrigin } = require('../public-origin');
 const { ticketReviewState } = require('../ticket-lifetime');
 const { reportSourceAvailability } = require('../report-source-availability');
@@ -85,7 +87,7 @@ function list(value) {
 
 function requireText(ctx, value, label, max, field) {
   const text = ctx.clean(value, max);
-  if (!text) throw ctx.fail(400, `${label}을(를) 입력하세요`, field);
+  if (!text) throw ctx.fail(400, `${label}${eulParticle(label)} 입력하세요`, field);
   return text;
 }
 
@@ -120,8 +122,10 @@ function randomId(prefix) {
 function saveTemplate(ctx, input) {
   if (!Array.isArray(ctx.workspace.templates)) ctx.workspace.templates = [];
   const id = ctx.clean(input.id || ctx.makeId('template'), 120);
-  const old = ctx.workspace.templates.find((item) => item.id === id);
-  if (old && old.archived === true) throw ctx.fail(409, '보관된 템플릿은 복원한 뒤 수정하세요', 'id');
+  // A basic message is stored the first time it is changed; until then its version is 0.
+  const stored = ctx.workspace.templates.find((item) => item.id === id);
+  const old = stored || basicTemplateRecord(id);
+  if (old && old.archived === true) throw ctx.fail(409, '꺼 둔 템플릿은 켠 뒤 고치세요', 'id');
   if (input.expectedVersion !== undefined) {
     if (!Number.isSafeInteger(input.expectedVersion) || input.expectedVersion < 0) throw ctx.fail(400, '템플릿 버전을 확인하세요', 'expectedVersion');
     if (!old || templateVersion(old) !== input.expectedVersion) throw ctx.fail(409, '템플릿이 변경됐습니다. 목록을 새로고침한 뒤 다시 확인하세요', 'expectedVersion');
@@ -153,7 +157,7 @@ function saveTemplate(ctx, input) {
       ? '승인된 문구는 바꿀 수 없습니다. 새 템플릿을 만들어 다시 검수를 요청하세요'
       : '카카오가 검수하고 있어 문구를 바꿀 수 없습니다', 'body');
   }
-  if (old) Object.assign(old, template);
+  if (stored) Object.assign(stored, template);
   else ctx.workspace.templates.push(template);
   return { body: { template } };
 }
@@ -166,14 +170,17 @@ function templateVersion(template) {
 
 function archiveTemplate(ctx, input) {
   if (typeof input.archived !== 'boolean' || !Number.isSafeInteger(input.expectedVersion) || input.expectedVersion < 0) {
-    throw ctx.fail(400, '템플릿의 보관 상태와 버전을 확인하세요', 'expectedVersion');
+    throw ctx.fail(400, '템플릿의 켜짐 상태와 버전을 확인하세요', 'expectedVersion');
   }
-  const template = list(ctx.workspace.templates).find(item => item.id === ctx.clean(input.id, 120));
+  const id = ctx.clean(input.id, 120);
+  const stored = list(ctx.workspace.templates).find(item => item.id === id);
+  const template = stored || basicTemplateRecord(id);
   if (!template) throw ctx.fail(404, '템플릿을 찾을 수 없습니다', 'id');
   const version = templateVersion(template);
   if (version !== input.expectedVersion) throw ctx.fail(409, '템플릿이 변경됐습니다. 목록을 새로고침한 뒤 다시 확인하세요', 'expectedVersion');
   template.archived = input.archived;
   template.version = version + 1;
+  if (!stored) ctx.workspace.templates = [...list(ctx.workspace.templates), template];
   return { body: { template } };
 }
 
@@ -468,7 +475,7 @@ async function createMessage(ctx, input) {
   const boundTemplate = templateId
     ? list(ctx.workspace.templates).find((item) => item.id === templateId)
     : null;
-  if (boundTemplate?.archived === true) throw ctx.fail(409, '보관된 템플릿입니다. 복원하거나 다른 템플릿을 선택하세요', 'templateId');
+  if (boundTemplate?.archived === true) throw ctx.fail(409, '꺼 둔 템플릿입니다. 켜거나 다른 템플릿을 선택하세요', 'templateId');
   if (channel === 'ALIMTALK' && !(boundTemplate && boundTemplate.channel === 'ALIMTALK' && boundTemplate.solapiTemplateId)) {
     throw ctx.fail(400, '알림톡은 Solapi 승인 템플릿을 선택해야 발송할 수 있습니다', 'templateId');
   }
@@ -1195,7 +1202,7 @@ function guardReportAttendance(ctx, input, snapshot) {
 // extra images and foreign files are rejected, never trimmed or dropped.
 function slideText(ctx, value, max, field, label) {
   if (typeof value !== 'string') throw ctx.fail(400, `${label} 내용을 확인하세요`, field);
-  if (value.length > max) throw ctx.fail(400, `${label}은(는) ${max}자 이하로 입력하세요`, field);
+  if (value.length > max) throw ctx.fail(400, `${label}${eunParticle(label)} ${max}자 이하로 입력하세요`, field);
   return value.replace(/\r\n?/g, '\n');
 }
 

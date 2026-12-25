@@ -4,6 +4,7 @@
 // 미리보기는 실제 장면 컴포넌트다. 행사 화면은 공개 대형 화면(/screen/:slug)을, 독립 스크린은 운영자 읽기(GET /api/events/:id/screens/:screenId/view)로
 // 같은 장면을 그리는 /display/preview/... 를 iframe으로 띄운다. 토큰은 쓰지 않는다. 설정 변경은 대형 화면 서랍에서 한다.
 
+import { roParticle } from "../../../../../lib/korean-particle.cjs";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import ProductButton from "../../../../ui/ProductButton";
 import ProductLink from "../../../../ui/ProductLink";
@@ -138,7 +139,7 @@ export default function ScreensStatusWorkspace({ eventId }: { eventId: string })
       return;
     }
     const applied = resultRows(outcome.data, { [screen.id]: screen.name })[0]?.outcome === "applied";
-    setNotes((current) => ({ ...current, [screen.id]: applied ? { tone: "ok", text: `‘${label}’(으)로 바꿨습니다.` } : { tone: "bad", text: "스크린이 그사이 바뀌어 적용하지 않았습니다. 새로 불러왔습니다." } }));
+    setNotes((current) => ({ ...current, [screen.id]: applied ? { tone: "ok", text: `‘${label}’${roParticle(label)} 바꿨습니다.` } : { tone: "bad", text: "스크린이 그사이 바뀌어 적용하지 않았습니다. 새로 불러왔습니다." } }));
     if (applied) setOpenId(null);
     await screens.reload();
   }
@@ -241,7 +242,7 @@ export default function ScreensStatusWorkspace({ eventId }: { eventId: string })
       {live.length === 0 ? (
         <ConsoleEmptyState kind="empty" size="sm" title="독립 스크린이 없습니다"
           description="별도 모니터에 다른 화면을 띄우려면 대형 화면 › 독립 스크린에서 추가하세요."
-          action={<ProductButton type="button" variant="ghost" onClick={() => openScreenDrawer(eventId)}>독립 스크린 추가하러 가기</ProductButton>} />
+          action={<ProductButton type="button" variant="ghost" onClick={() => openScreenDrawer(eventId, "screens")}>독립 스크린 추가하러 가기</ProductButton>} />
       ) : null}
     </ConsolePage>
   );
