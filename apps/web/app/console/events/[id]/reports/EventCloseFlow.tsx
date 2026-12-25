@@ -30,7 +30,8 @@ export default function EventCloseFlow({ eventId, inputs, loadedAt, report, hasR
   const base = `/console/events/${encodeURIComponent(eventId)}`;
   const href = (target: string) => closeHandoffHref(target, eventId, report?.id);
   const step = closePrerequisite(inputs);
-  const frozen = report?.status === "PUBLISHED";
+  // Owner 2026-12-25: the version-lock record was removed from the screen. The report step is done once a report is chosen for the close.
+  const frozen = Boolean(report);
   const next = step === "pending"
     ? { label: "승인 대기 처리하기", href: href(`${base}/participants?status=PENDING`), detail: "종료하면 참가자 변경이 막힙니다. 승인 대기부터 처리하세요." }
     : step === "features"
@@ -44,10 +45,8 @@ export default function EventCloseFlow({ eventId, inputs, loadedAt, report, hasR
             : step === "archived"
               ? null
               : frozen
-                ? { label: "결과 안내 작성·확인하기", href: href(`${base}/messages`), detail: "확정(수정 잠금)한 보고서의 집계 기준을 확인한 뒤 메시지에서 대상과 내용을 직접 검토하세요. 자동 발송되지 않습니다." }
-                : report
-                  ? { label: "보고서 검토·확정하기", href: null, detail: "초안도 생성 시점의 집계입니다. 내용을 검토하고 파일을 별도로 전달한 뒤 공유 완료·잠금을 기록하세요." }
-                  : { label: "마감 보고서 만들기", href: null, detail: "마감 조건이 준비됐습니다. 현재 집계를 담은 보고서를 만들고 검토한 뒤 확정(수정 잠금)하세요." };
+                ? { label: "결과 안내 작성·확인하기", href: href(`${base}/messages`), detail: "보고서의 집계 기준을 확인한 뒤 메시지에서 대상과 내용을 직접 검토하세요. 자동 발송되지 않습니다." }
+                : { label: "마감 보고서 만들기", href: null, detail: "마감 조건이 준비됐습니다. 현재 집계를 담은 보고서를 만들고 검토하세요." };
   const stepNumber = step === "pending" ? 1 : ["features", "programs"].includes(step) ? 2 : step === "intake" ? 3 : step === "stage" ? 4 : step === "archived" ? 7 : frozen ? 6 : 5;
   return (
     <ConsoleSection headingId="event-close" title="행사 마감" className={styles.closeFlow}
@@ -71,19 +70,19 @@ export default function EventCloseFlow({ eventId, inputs, loadedAt, report, hasR
           </ProductButton>
         ) : null}
       </div>
-      <p className={styles.help}>{next ? next.detail : "분석과 확정된 보고서는 읽기 전용이며, 메시지 작성·발송과 행사 변경은 잠겨 있습니다."}</p>
+      <p className={styles.help}>{next ? next.detail : "분석과 보고서는 읽기 전용이며, 메시지 작성·발송과 행사 변경은 잠겨 있습니다."}</p>
       {creationIssue ? <ConsoleFeedback kind="warning">{creationIssue} 자료를 확인할 수 없어 현재 집계로 보고서를 만들 수 없습니다. 새로고침해도 계속되면 조직 관리자에게 문의하세요.</ConsoleFeedback> : null}
       {cancellationReview > 0 ? <ConsoleFeedback kind="warning">취소 기록과 신청 상태가 다른 {cancellationReview}명이 등록 집계에 포함돼 있습니다. 참가 여부를 확인해야 하며 승인 상태·입장 집계에도 반영될 수 있습니다. {["ENDED", "ARCHIVED"].includes(inputs.stage) ? "종료 이후에는 참가자 상태를 변경할 수 없습니다. " : ""}<ProductLink href={href(`${base}/participants?ticket=review`)}>티켓 확인 필요 명단 보기</ProductLink></ConsoleFeedback> : null}
       {inputs.pending > 0 && ["ENDED", "ARCHIVED"].includes(inputs.stage) ? (
         <ConsoleFeedback kind="warning">승인 대기 {inputs.pending}명이 남아 있지만 종료 이후에는 참가자를 변경할 수 없습니다. 참가 확정은 아니며, 취소 제외 등록 집계에는 포함됩니다.</ConsoleFeedback>
       ) : null}
-      {report ? <p className={styles.help}>마감에 선택한 보고서: <strong>{report.title}</strong> · 버전 {report.version} · {frozen ? "공유 완료 기록·편집 잠김" : "초안"} · 집계 기준 {report.capturedAt || "확인 필요"}. 보고서는 생성 시점 집계를 사용합니다.</p> : null}
+      {report ? <p className={styles.help}>마감에 선택한 보고서: <strong>{report.title}</strong> · 버전 {report.version} · {report.status === "PUBLISHED" ? "잠긴 버전" : "작성 중"} · 집계 기준 {report.capturedAt || "확인 필요"}. 보고서는 생성 시점 집계를 사용합니다.</p> : null}
       {report?.attendanceChanged ? <ConsoleFeedback kind="warning">보고서와 최근 참가 집계가 다릅니다. 보고서 내용에서 차이를 확인하세요.</ConsoleFeedback> : null}
-      {(step === "report" && !report && hasReports) || (report?.attendanceChanged && (step !== "report" || frozen)) || (step === "report" && report && !frozen) ? (
+      {(step === "report" && !report && hasReports) || report?.attendanceChanged || (step === "report" && report) ? (
         <ConsoleFormActions>
           {step === "report" && !report && hasReports ? <ProductLink variant="secondary" href="#reports-list">기존 보고서 검토·선택</ProductLink> : null}
-          {report?.attendanceChanged && (step !== "report" || frozen) ? <ProductButton type="button" variant="secondary" onClick={onReview}>집계 차이 보기</ProductButton> : null}
-          {step === "report" && report && !frozen ? <ProductButton type="button" variant="secondary" disabled={!canCreate} onClick={onCreate}>현재 집계로 새 보고서 만들기</ProductButton> : null}
+          {report?.attendanceChanged ? <ProductButton type="button" variant="secondary" onClick={onReview}>집계 차이 보기</ProductButton> : null}
+          {step === "report" && report ? <ProductButton type="button" variant="secondary" disabled={!canCreate} onClick={onCreate}>현재 집계로 새 보고서 만들기</ProductButton> : null}
         </ConsoleFormActions>
       ) : null}
       {frozen && step === "report" ? <div className={styles.closeNext}>
@@ -104,8 +103,8 @@ export default function EventCloseFlow({ eventId, inputs, loadedAt, report, hasR
           <li>{inputs.openModules.length ? `진행 중인 참여 프로그램 ${inputs.openModules.length}개 — 보관 전에 모두 닫기가 필요합니다: ${inputs.openModules.map((module) => module.name).join(" · ")}` : "진행 중인 참여 프로그램 없음"} <ProductLink variant="secondary" href={href(`${base}/programs`)}>참여 프로그램에서 닫기</ProductLink> <ProductLink variant="secondary" href={href(`${base}/draws`)}>경품 추첨에서 닫기</ProductLink> <ProductLink variant="secondary" href={href(`${base}/draws/vote`)}>팀 투표에서 닫기</ProductLink></li>
           <li>{inputs.registrationOpen ? "참가 접수 열림 — 보관 전에 접수 닫기가 필요합니다." : "참가 접수 닫힘"} <ProductLink variant="secondary" href={href(`${base}/participants/registration`)}>참가 접수에서 닫기</ProductLink></li>
           <li>현재 단계: {eventStageLabel(inputs.stage)} <ProductLink variant="secondary" href={href(`${base}#event-stage`)}>진행 단계에서 확인·전환</ProductLink></li>
-          <li>보고서 생성·검토·공유 완료 기록 — 초안도 집계가 고정됩니다. 편집·공유 완료 기록은 집계를 갱신하지 않습니다. 현재 집계가 필요하면 새 보고서나 ‘현재 집계를 새로 반영’하는 후속 버전을 만드세요.</li>
-          <li>결과 안내 — 메시지에서 직접 대상·내용·발송 상태를 확인하세요. 공유 완료 기록은 고객사 자동 전송이나 참가자 결과 안내를 대신하지 않습니다. <ProductLink variant="secondary" href={href(`${base}/messages`)}>메시지에서 결과 안내 확인</ProductLink></li>
+          <li>보고서 생성·검토 — 보고서의 집계는 만든 시점으로 고정됩니다. 고쳐도 집계는 바뀌지 않습니다. 현재 집계가 필요하면 새 보고서를 만드세요.</li>
+          <li>결과 안내 — 메시지에서 직접 대상·내용·발송 상태를 확인하세요. 보고서는 고객사나 참가자에게 자동으로 전송되지 않습니다. <ProductLink variant="secondary" href={href(`${base}/messages`)}>메시지에서 결과 안내 확인</ProductLink></li>
           <li>보관 — 접수와 진행 프로그램을 모두 닫은 종료 행사에서 기존 확인을 거칩니다. 보관 후에는 모든 쓰기가 잠기므로 결과 안내를 먼저 마치세요.</li>
         </ol>
       </details>

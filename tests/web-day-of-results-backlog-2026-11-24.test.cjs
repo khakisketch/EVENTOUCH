@@ -81,8 +81,8 @@ test("R8 마감 안내는 거친 말을 풀어 쓰고, 보고서가 없으면 �
   for (const source of [reports, closeFlow]) {
     assert.doesNotMatch(source, /동결|마감 지도|전제/u);
   }
-  assert.match(reports, /closeReport \? "보고서 검토·확정하기"\s*:\s*state\.reports\.length \? "마감 보고서 선택·검토하기" : "마감 보고서 만들기"/u);
-  assert.match(closeFlow, /확정\(수정 잠금\)/u);
+  assert.match(reports, /frozenReport \? "결과 안내 작성·확인하기"\s*:\s*state\.reports\.length \? "마감 보고서 선택·검토하기" : "마감 보고서 만들기"/u);
+  assert.doesNotMatch(closeFlow, /확정\(수정 잠금\)|공유 완료/u);
 });
 
 test("R9 PDF: 슬라이드 보기를 새 탭으로 열고 인쇄 대화상자는 이미지가 뜬 뒤에만 연다", () => {

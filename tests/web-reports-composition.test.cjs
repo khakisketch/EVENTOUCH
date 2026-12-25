@@ -48,7 +48,9 @@ test('saved reports are picked through an ink-underline tab switcher, not a row 
   assert.match(workspace, /className=\{styles\.switchbar\} role="tablist" aria-label="보고서 선택"/u);
   assert.match(workspace, /role="tab" aria-selected=\{detail\?\.id === report\.id\}/u, 'the open report is the selected tab');
   assert.match(workspace, /className=\{styles\.reportTab\} disabled=\{Boolean\(creatingReport \|\| draftDirty \|\| busy \|\| pendingReport\)\} onClick=\{\(\) => openReport\(report\.id\)\}/u);
-  assert.match(workspace, /\{report\.status === "PUBLISHED" \? "공유 완료" : "초안"\}/u, 'each tab carries the same published/draft state as a short label');
+  assert.match(workspace, /\{report\.status === "PUBLISHED" \? "잠긴 버전" : "작성 중"\}/u, 'each tab carries the same locked/draft state as a short label');
+  // Owner 2026-12-25: the 공유 완료 record is gone from the screen; a draft is never locked from here.
+  assert.doesNotMatch(workspace, /공유 완료/u, "no 공유 완료 button or wording on the report screen");
   assert.match(css, /^\.switchbar \{/mu);
   assert.match(css, /^\.reportTab \{/mu);
   assert.match(css, /\.reportTab\[aria-selected="true"\] \{/u, 'the selected tab reads in ink, underlined');
@@ -204,7 +206,9 @@ test('the close map keeps a one-line status plus the full 7-step checklist, fold
   assert.match(closeFlow, /전체 마감 단계와 조건 확인/u);
   // All seven checklist items and their links are unchanged.
   assert.match(closeFlow, /승인 대기 \{inputs\.pending\}명 — 참가 확정과 구분되며/u);
-  assert.match(closeFlow, /보고서 생성·검토·공유 완료 기록 — 초안도 집계가 고정됩니다/u);
+  assert.match(closeFlow, /보고서 생성·검토 — 보고서의 집계는 만든 시점으로 고정됩니다/u);
+  assert.doesNotMatch(closeFlow, /공유 완료|확정\(수정 잠금\)/u, 'the close flow has no 공유 완료 step');
+  assert.match(closeFlow, /const frozen = Boolean\(report\);/u, 'the report step is done once a report is chosen');
   assert.match(closeFlow, /보관 — 접수와 진행 프로그램을 모두 닫은 종료 행사에서 기존 확인을 거칩니다/u);
   assert.match(css, /^\.statusLine \{/mu);
 });

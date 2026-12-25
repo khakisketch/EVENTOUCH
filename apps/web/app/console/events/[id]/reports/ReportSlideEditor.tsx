@@ -472,7 +472,7 @@ export default function ReportSlideEditor({
       </div>
 
       <p className={styles.srOnly} role="status" aria-live="polite">{notice}</p>
-      {readOnly ? <p className={styles.note} role="note">공유 완료 버전이거나 편집 중이 아닙니다. 고치려면 「슬라이드 편집」을 누르세요.</p> : null}
+      {readOnly ? <p className={styles.note} role="note">잠긴 버전이거나 편집 중이 아닙니다. 고치려면 「슬라이드 편집」을 누르세요.</p> : null}
 
       {editing && freshPhotos > 0 ? <p className={`${styles.note} ${styles.fresh}`} role="status" data-site-photo-fill="">
         <span>보고서를 만든 뒤 올린 현장 사진 {freshPhotos}장이 아직 슬라이드에 없습니다.</span>

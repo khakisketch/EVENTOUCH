@@ -1092,7 +1092,7 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
   const closeStatus = (() => {
     if (!(attendanceAvailable && sources.modules && state.archiveAvailable)) return null;
     const step = closePrerequisite({ stage: state.stage, pending: state.metrics.pending, registrationOpen: state.registrationOpen, openModules: state.openModules, features: state.features });
-    const frozenReport = closeReport?.status === "PUBLISHED";
+    const frozenReport = Boolean(closeReport);
     const position = step === "pending" ? 1 : step === "features" || step === "programs" ? 2 : step === "intake" ? 3 : step === "stage" ? 4 : step === "archived" ? 7 : frozenReport ? 6 : 5;
     const label = step === "pending" ? "승인 대기 처리하기"
       : step === "features" || step === "programs" ? "진행 프로그램 정리하기"
@@ -1100,7 +1100,6 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
           : step === "stage" ? "행사 종료 확인하기"
             : step === "archived" ? "보관 완료"
               : frozenReport ? "결과 안내 작성·확인하기"
-              : closeReport ? "보고서 검토·확정하기"
                 : state.reports.length ? "마감 보고서 선택·검토하기" : "마감 보고서 만들기";
     return { position, label, done: step === "archived" };
   })();
@@ -1247,7 +1246,7 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
           <div className={`${ui.recordActions} ${styles.listBarAction}`}>
             {!reportSourcesAvailable ? <ConsoleRefreshButton label="보고서 자료 다시 확인" busy={refreshing} onRefresh={() => setReloadTick((tick) => tick + 1)} /> : null}
             <ProductButton type="button" icon={<PlusIcon />} variant={state.reports.length ? "ghost" : "primary"} disabled={writeLocked || !reportSourcesAvailable || draftDirty || busy}
-              title="생성 시점의 집계로 고정됩니다. 파일을 전달한 뒤 공유 완료로 기록하세요."
+              title="생성 시점의 집계로 고정됩니다."
               onClick={openReportCreate}>
               보고서 만들기
             </ProductButton>
@@ -1275,7 +1274,7 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
                     {inlineEdit && editReport?.id === detail.id ? (
                       <p className={`${styles.help} ${styles.coverStatus}`} data-status={draftDirty ? "draft" : "published"} role="status">{draftDirty ? "저장 전" : "✓ 저장됨"}</p>
                     ) : null}
-                    <p className={`${styles.help} ${styles.coverStatus}`} data-status={detail.status === "PUBLISHED" ? "published" : "draft"}>버전 {detail.version} · {detail.status === "PUBLISHED" ? `공유 완료 기록 · 편집 잠김${detail.publishedAt ? ` · ${capturedLabel(detail.publishedAt)}` : ""}` : "초안"}</p>
+                    <p className={`${styles.help} ${styles.coverStatus}`} data-status={detail.status === "PUBLISHED" ? "published" : "draft"}>버전 {detail.version} · {detail.status === "PUBLISHED" ? `잠긴 버전${detail.publishedAt ? ` · ${capturedLabel(detail.publishedAt)}` : ""}` : "작성 중"}</p>
                     {capturedLabel(detail.snapshot?.capturedAt) ? (
                       <p className={`${styles.help} ${styles.coverStamp}`}>집계 기준 {capturedLabel(detail.snapshot?.capturedAt)}</p>
                     ) : null}
@@ -1359,11 +1358,10 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
                 {/* Only one checklist: the hub above owns current prerequisites.
                     Keep this handoff outside the slide desk and the PDF view. */}
                 <div className={styles.archiveCheck} role="note" aria-label="보관 조건 · 조회 시점">
-                  {closeReportId === detail.id ? <p className={styles.archiveLead} data-close-report-progress><strong>마감 5/7 · 보고서 검토·확정{detail.status === "PUBLISHED" ? " · 완료" : ""}</strong></p> : null}
+                  {closeReportId === detail.id ? <p className={styles.archiveLead} data-close-report-progress><strong>마감 5/7 · 보고서 검토</strong></p> : null}
                   <p className={styles.archiveLead}>
                     위 보고서는 생성 시점 그대로 유지됩니다. 단계·접수·승인 대기·진행 프로그램의 전체 조건은 ‘행사 마감’ 단계 안내에서 확인할 수 있습니다. 작업을 마치면 다음 단계로 바로 이어가세요.
                   </p>
-                  {closeReportId === detail.id && detail.status !== "PUBLISHED" ? <p className={styles.help}>이 버전의 공유 완료·잠금은 아직 기록하지 않았습니다. 내용 검토·확정 전에도 이동은 가능하며 자동으로 완료 처리하지 않습니다.</p> : null}
                 </div>
               </>
             ) : (
@@ -1392,37 +1390,7 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
                 ) : null}
                 <div className={styles.primaryActions}>
                 <ConsoleFormActions>
-                  {detail.status === "DRAFT" ? (
-                    <>
-                      {publishIntent?.id === detail.id && publishIntent.version === detail.version ? (
-                        <>
-                          <span className={styles.help}>완료로 표시하면 이 버전은 편집할 수 없습니다. 고객사에 자동 전송되지는 않습니다.</span>
-                          <ProductButton
-                            type="button"
-                            variant="primary"
-                            disabled={busy || writeLocked || Boolean(draftDirty)}
-                            onClick={async () => {
-                              const ok = await runCommand("report.publish", { id: publishIntent.id, expectedVersion: publishIntent.version }, "공유 완료를 기록하고 이 버전을 잠갔습니다. 고객사에 자동 전송되지는 않습니다.");
-                              if (ok) { setPublishIntent(null); setDetailId(detail.id); setCreateOpen(false); setDraftPreview(null); }
-                            }}
-                          >
-                            {busy ? "기록 중입니다" : "공유 완료·잠금"}
-                          </ProductButton>
-                          <ProductButton type="button" variant="ghost" onClick={() => setPublishIntent(null)}>
-                            취소
-                          </ProductButton>
-                        </>
-                      ) : (
-                        <>
-                          {publishIntent?.id === detail.id ? <span className={styles.help} role="status">보고서가 변경됐습니다. 최신 내용을 검토한 뒤 공유 완료를 다시 확인하세요.</span> : null}
-                          <p className={styles.help}>PDF를 고객사에 전달한 뒤 공유 완료를 기록하세요. 고객사에 자동 전송되지는 않습니다.</p>
-                          <ProductButton type="button" variant="ghost" disabled={writeLocked || draftDirty || busy || refreshing || (failure?.field === "expectedVersion" && Boolean(refreshFailure))} onClick={() => { setFailure(null); setPublishIntent({ id: detail.id, version: detail.version }); }}>
-                            공유 완료로 표시
-                          </ProductButton>
-                        </>
-                      )}
-                    </>
-                  ) : (
+                  {detail.status === "DRAFT" ? null : (
                     <>
                       {successorId === detail.id ? (
                         <>
@@ -1521,7 +1489,7 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
                     <span className={styles.reportSwatch} style={{ background: report.color }} aria-hidden="true" />
                     <span className={styles.reportTabTitle}>{report.title}</span>
                     <StatusPill tone={report.status === "PUBLISHED" ? "ok" : "wait"} size="sm" dot>
-                      {report.status === "PUBLISHED" ? "공유 완료" : "초안"}
+                      {report.status === "PUBLISHED" ? "잠긴 버전" : "작성 중"}
                     </StatusPill>
                   </button>
                 ))}
@@ -1883,7 +1851,7 @@ function ReportEditor({
           </fieldset>
           {needsReview ? (
             <div className={`${styles.recovery} ${styles.reportVersionReview}`}>
-              {latest?.status === "PUBLISHED" ? <p role="status">다른 운영자가 이 버전을 공유 완료로 잠갔습니다. 작성한 내용은 이 화면에서 확인하고 복사할 수 있습니다.</p>
+              {latest?.status === "PUBLISHED" ? <p role="status">이 버전은 잠겨 있어 고칠 수 없습니다. 작성한 내용은 이 화면에서 확인하고 복사할 수 있습니다.</p>
                 : versionChanged && latest ? (
                   <>
                     <p role="status">다른 운영자가 버전 {latest.version}을 저장했습니다. 따로 수정한 내용은 유지됩니다.</p>

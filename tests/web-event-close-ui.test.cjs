@@ -49,7 +49,7 @@ test('one hub owns the complete checklist; detail is a handoff outside print', (
   assert.match(flow, /다음 할 일/);
   assert.match(reports, /state\.reports\.find\(\(report\) => report\.id === closeReportId\)/);
   assert.doesNotMatch(reports, /setCloseReportId\(state\.reports\[0\]/);
-  assert.match(flow, /초안도 집계가 고정됩니다/);
+  assert.match(flow, /보고서의 집계는 만든 시점으로 고정됩니다/);
   assert.match(flow, /보관 후에는 메시지 작성·발송도 잠깁니다/);
   assert.match(flow, /발송 완료를 자동으로 판단하지 않습니다/);
   assert.doesNotMatch(flow, /fetch\(|report\.publish|event\.stage|message\.create/);

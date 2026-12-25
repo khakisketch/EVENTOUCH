@@ -19,8 +19,9 @@ test('answer-save-preserves-publication-while-unpublish-is-explicit', () => {
 
 test('report-sharing-record-does-not-imply-customer-delivery-and-errors-stay-in-dialog', () => {
   const source = read('console/events/[id]/reports/ReportsWorkspace.tsx');
-  assert.match(source, /공유 완료로 표시/);
-  assert.match(source, /고객사에 자동 전송되지는 않습니다/);
+  // Owner 2026-12-25: the 공유 완료 record was removed. The close flow still says a report is never sent for the operator.
+  assert.doesNotMatch(source, /공유 완료/);
+  assert.match(read('console/events/[id]/reports/EventCloseFlow.tsx'), /보고서는 고객사나 참가자에게 자동으로 전송되지 않습니다/);
   assert.doesNotMatch(source, />\s*고객사 공유\s*</);
   assert.match(source, /failure=\{failure\}/);
   assert.match(source, /id="report-dialog-error" role="alert"/);

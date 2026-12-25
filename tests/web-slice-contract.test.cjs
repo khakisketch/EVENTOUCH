@@ -1124,8 +1124,8 @@ test('web-reports-combine-live-analysis-with-snapshot-reports', () => {
   // Reopened 2026-12-18: the report body is a slide deck (see ReportSlide.tsx); the old section labels are gone.
   assert.match(reports, /ReportSlideEditor/);
   // Published versions lock; the next version branches explicitly.
-  assert.match(reports, /완료로 표시하면 이 버전은 편집할 수 없습니다/);
-  assert.match(reports, /고객사에 자동 전송되지는 않습니다/);
+  // Owner 2026-12-25: no 공유 완료 button; a draft is not locked from this screen.
+  assert.doesNotMatch(reports, /공유 완료/);
   assert.match(reports, /현재 집계를 새로 반영/);
   assert.match(reports, /이 보고서의 집계 유지/);
   assert.match(reports, /원본 데이터 파일 저장/);
