@@ -79,8 +79,9 @@ async function openStageFold(page, timeout = 15000) {
   const card = page.locator('section#event-stage');
   await card.waitFor({ state: 'visible', timeout });
   const panel = card.locator('[role="region"][aria-label$=" 단계"]');
-  if (!await panel.count()) {
-    // A plain visit leaves the bar closed; the hash opens the next stage on arrival only.
+  // The hash opens the next stage on arrival, one render later; a press on an already open step would close it.
+  if (!await panel.first().waitFor({ state: 'visible', timeout: Math.min(timeout, 4000) }).then(() => true, () => false)) {
+    // A plain visit leaves the bar closed.
     await card.locator('li[data-state="next"] button').first().click({ timeout });
   }
   await panel.first().waitFor({ state: 'visible', timeout });

@@ -102,8 +102,10 @@ async function main() {
       const toStage = async act => {
         await act(() => page.locator(`main a[href="${base}#event-stage"]`).first().click());
         await stageCard.waitFor({ state: 'visible', timeout: 15000 });
-        // The link only scrolls to the card; opening the next stage's items is one more press on the bar.
-        if (!await stagePanel.count()) await act(() => stageCard.locator('li[data-state="next"] button').first().click());
+        // The link opens the next stage's items itself, one render later. Press the bar only if nothing opens:
+        // a press on a step that is already open closes it again.
+        const opened = await stagePanel.first().waitFor({ state: 'visible', timeout: 4000 }).then(() => true, () => false);
+        if (!opened) await act(() => stageCard.locator('li[data-state="next"] button').first().click());
         await stagePanel.first().waitFor({ state: 'visible', timeout: 15000 });
         check(`${width} stage deeplink lands on its section`, await stageCard.isVisible() && await stagePanel.count() === 1);
       };

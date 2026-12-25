@@ -420,7 +420,9 @@ async function main() {
     const stagePanelReady = async (act) => {
       await stageCard.waitFor({ state: 'visible', timeout: 15000 });
       const panel = stageCard.locator('[role="region"][aria-label$=" 단계"]');
-      if (!await panel.count()) await act('open', () => stageCard.locator('li[data-state="next"] button').first().click());
+      // The arrival opens it one render later; a press on an already open step would close it again.
+      const opened = await panel.first().waitFor({ state: 'visible', timeout: 4000 }).then(() => true, () => false);
+      if (!opened) await act('open', () => stageCard.locator('li[data-state="next"] button').first().click());
       await panel.first().waitFor({ state: 'visible', timeout: 15000 });
     };
     const selectSettingsTab = async (act, name) => {
