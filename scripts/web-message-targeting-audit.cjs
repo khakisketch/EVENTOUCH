@@ -277,7 +277,7 @@ let phase = 'setup';
       check('a fresh archived page disables new composition', await page.getByRole('button', { name: '메시지 보내기', exact: true }).isDisabled() && await page.locator('#message-compose-open').count() === 0); // 2026-12-16: 작성 진입은 링크(#message-compose-open)이고, 보관·권한 없음이면 그 자리에 id 없는 비활성 「메시지 작성」 단추가 선다
       await selectTask(page, '템플릿');
       const archivedTemplate = page.locator(`[data-template-id="${template.id}"]`);
-      check('archived templates cannot be applied or changed', await archivedTemplate.getByRole('button', { name: '이걸로 보내기', exact: true }).isDisabled() && await archivedTemplate.getByRole('button', { name: '삭제', exact: true }).isDisabled());
+      check('archived templates cannot be applied or changed', await archivedTemplate.getByRole('button', { name: '이걸로 보내기', exact: true }).isDisabled() && await archivedTemplate.getByRole('switch').isDisabled()); // 2026-12-25: 삭제 is now the card's 켜기/끄기 switch
       await archivedTemplate.getByRole('button', { name: '내용 보기', exact: true }).click();
       check('read-only template content is still inspectable', await page.locator('#template-body').inputValue() === latestBody && await page.locator('#template-body').isDisabled() && await page.getByRole('button', { name: '템플릿 저장', exact: true }).isDisabled());
       await capture('10-archived-template-1280'); await assess('archived template desktop');

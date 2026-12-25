@@ -76,7 +76,10 @@ let phase = 'setup';
     const base = `${f.baseUrl}/console/events/${f.eventId}/messages`;
     await page.goto(base, { waitUntil: 'networkidle' });
     await openTemplatesPage(page);
-    const search = page.locator('#template-search'), scope = page.locator('#template-scope');
+    const search = page.locator('#template-search');
+    // 2026-12-25 (owner): every template is listed and each card carries its own 켜기/끄기 switch (the stored archive flag).
+    const toggle = id => row(id).getByRole('switch');
+    const switched = (id, on) => page.locator(`[data-template-id="${id}"][data-template-on="${on}"]`).waitFor();
     phase = 'search, empty results and draft retention';
     await newTemplateButton.click(); await page.locator('#template-name').fill('작성 중인 새 문구'); await page.locator('#template-body').fill('보존할 초안'); await closeEditor();
     await search.fill('입장'); check('name search returns matching template', await page.locator('[data-template-id]').count() === 1);
@@ -91,15 +94,14 @@ let phase = 'setup';
     await closeEditor();
     await capture('active-1280'); await audit('active library');
     phase = 'archive cancellation and original composition';
-    await row(templates[0].id).getByRole('button', { name: '삭제', exact: true }).click();
+    await toggle(templates[0].id).click();
     await confirmAction(page, '취소');
-    check('cancel does not archive', writes.length === 0 && await row(templates[0].id).isVisible());
-    await row(templates[0].id).getByRole('button', { name: '삭제', exact: true }).click();
-    await confirmAction(page, '삭제');
-    await row(templates[0].id).waitFor({ state: 'hidden' });
+    check('cancel does not archive', writes.length === 0 && await toggle(templates[0].id).getAttribute('aria-checked') === 'true');
+    await toggle(templates[0].id).click();
+    await confirmAction(page, '끄기');
+    await switched(templates[0].id, false);
     check('archive preserves unsaved editor', await peekDraft() === '보존할 초안');
-    const showRemoved = () => scope.getByRole('button', { name: /^지운 템플릿 \d+$/ }).click();
-    await showRemoved(); await row(templates[0].id).waitFor();
+    check('switched-off wording stays listed with its switch off', await page.locator('[data-template-id]').count() === 7 && await toggle(templates[0].id).getAttribute('aria-checked') === 'false');
     check('archived wording cannot be used or edited', await row(templates[0].id).getByRole('button', { name: '이걸로 보내기', exact: true }).count() === 0 && await row(templates[0].id).getByRole('button', { name: '고치기', exact: true }).count() === 0);
     await capture('archived-1280');
     await page.goto(base, { waitUntil: 'networkidle' }); await page.locator('#message-compose-open').click(); // the compose entry is a link on the 발송 관리 page
@@ -108,14 +110,14 @@ let phase = 'setup';
     check('archived template is absent from new message selection', await page.locator(`#campaign-template option[value="${templates[0].id}"]`).count() === 0);
     await page.getByRole('button', { name: '새 템플릿', exact: true }).click(); // the composer opens the editor popup over the draft
     await page.locator('#template-name').waitFor(); await closeEditor(); // compose opens only the editor drawer over the draft; the archived list is in the 템플릿 tab
-    await page.goto(base, { waitUntil: 'networkidle' }); await openTemplatesPage(page); await showRemoved();
-    await row(templates[0].id).getByRole('button', { name: '되살리기', exact: true }).click(); await confirmAction(page, '되살리기');
-    // Restoring the last removed template returns to the active cards.
+    await page.goto(base, { waitUntil: 'networkidle' }); await openTemplatesPage(page);
+    await toggle(templates[0].id).click(); await confirmAction(page, '켜기');
+    await switched(templates[0].id, true);
     await row(templates[0].id).getByRole('button', { name: '이걸로 보내기', exact: true }).waitFor(); check('restore makes the original wording usable', await row(templates[0].id).getByRole('button', { name: '이걸로 보내기', exact: true }).isVisible());
     phase = 'committed archive, lost response, later denial and same request retry';
     faultTarget = templates[1].id; mode = 'lost'; faultCount = 0;
-    await row(faultTarget).getByRole('button', { name: '삭제', exact: true }).click(); await confirmAction(page, '삭제');
-    const recovery = page.getByRole('region', { name: '템플릿 삭제 확인 필요', exact: true }); await recovery.waitFor();
+    await toggle(faultTarget).click(); await confirmAction(page, '끄기');
+    const recovery = page.getByRole('region', { name: '템플릿 끄기 확인 필요', exact: true }); await recovery.waitFor();
     check('uncertain archive locks editing', await editingLocked(templates[0].id));
     const denied = page.waitForResponse(response => response.status() === 403 && response.url().includes('/commands'));
     await recovery.getByRole('button', { name: '같은 요청 다시 시도', exact: true }).click();
@@ -131,10 +133,8 @@ let phase = 'setup';
     check('recovery reuses original command and payload', repeated.length === 3 && new Set(repeated.map(w => w.commandId)).size === 1 && new Set(repeated.map(w => JSON.stringify(w.payload))).size === 1);
     check('archive is applied once', (await read()).templates.find(t => t.id === templates[1].id).version === templates[1].version + 1);
     phase = 'partial response and scoped reload receipt';
-    // The earlier restore left 「지운 템플릿」 chosen, so the delete above shows the removed cards; go back to the active ones.
-    await scope.getByRole('button', { name: /^쓰는 템플릿 \d+$/ }).click();
     faultTarget = templates[2].id; mode = 'partial'; faultCount = 0;
-    await row(faultTarget).getByRole('button', { name: '삭제', exact: true }).click(); await confirmAction(page, '삭제'); await recovery.waitFor();
+    await toggle(faultTarget).click(); await confirmAction(page, '끄기'); await recovery.waitFor();
     check('partial matching ID is not completion', await editingLocked(templates[0].id));
     const pointers = await page.evaluate(() => sessionStorage.getItem('eventouch.receipts.operator') || '');
     check('reload pointer contains no submitted wording', pointers.includes('template.archive') && !pointers.includes('사전 안내') && !pointers.includes('보존할 초안'));
@@ -147,7 +147,7 @@ let phase = 'setup';
     check('status confirmation does not archive again', writes.length === requestsBeforeReload);
     phase = 'matching response still needs a refreshed list';
     faultTarget = ''; armRefreshForId = templates[4].id;
-    await row(templates[4].id).getByRole('button', { name: '삭제', exact: true }).click(); await confirmAction(page, '삭제'); await recovery.waitFor();
+    await toggle(templates[4].id).click(); await confirmAction(page, '끄기'); await recovery.waitFor();
     check('a failed list refresh retains the archive lock and receipt', await editingLocked(templates[0].id) && (await page.evaluate(() => sessionStorage.getItem('eventouch.receipts.operator') || '')).includes('template.archive'));
     const beforeRefreshCheck = writes.length;
     const failedRefresh = page.waitForResponse(response => response.status() === 503 && response.url() === templateBootstrap);
@@ -157,10 +157,10 @@ let phase = 'setup';
     holdRefresh = false; await recovery.getByRole('button', { name: '서버 처리 확인', exact: true }).click(); await recovery.waitFor({ state: 'hidden' });
     check('refresh recovery never repeats archive', writes.length === beforeRefreshCheck);
     phase = 'stale confirmation and narrow library';
-    // The popup is modal: the other operator's save lands while it is open, and the server refuses the delete.
-    const stale = templates[3]; await row(stale.id).getByRole('button', { name: '삭제', exact: true }).click();
+    // The popup is modal: the other operator's save lands while it is open, and the server refuses the switch-off.
+    const stale = templates[3]; await toggle(stale.id).click();
     await run('template.save', { ...stale, name: '최신 주차 안내', body: '다른 운영자가 수정한 새 안내' });
-    await confirmAction(page, '삭제');
+    await confirmAction(page, '끄기');
     await page.getByText(/템플릿이 변경됐습니다\. 목록을 새로고침한 뒤 다시 확인하세요/).first().waitFor();
     check('changed template is not silently archived', !(await read()).templates.find(t => t.id === stale.id).archived);
     await page.reload({ waitUntil: 'networkidle' }); await row(stale.id).getByText('최신 주차 안내', { exact: true }).waitFor();

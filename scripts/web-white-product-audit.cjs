@@ -68,7 +68,7 @@ const CONSOLE = [
   ['settings', '/console/events/:id/settings', '#settings-basics'],
   ['application-fields', '/console/events/:id/form', '#application-fields-heading'],
   ['registration', '/console/events/:id/participants/registration', '#registration-band-title'],
-  ['reports', '/console/events/:id/reports', { role: 'tab', name: /^보고서/ }],
+  ['reports', '/console/events/:id/reports', '[data-workspace-section="reports-list"]'],
   ['analysis', '/console/events/:id/analysis', '#period-preset-2'],
   ['screens-status', '/console/events/:id/screens-status', '[data-console-page="screensStatus"]'],
 ];

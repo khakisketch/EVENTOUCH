@@ -125,7 +125,7 @@ async function main() {
       await route.fulfill({ response, json: data });
     });
     await page.reload({ waitUntil: 'networkidle' });
-    await page.getByRole('tab', { name: '보고서', exact: true }).click();
+    // 2026-12-25: the lone 「보고서」 tab is not drawn; the screen opens on the report without a click.
     assert.equal(await page.getByRole('button', { name: '보고서 만들기', exact: true }).first().isDisabled(), true, 'an older server cannot claim to guard this review');
     assert.match(await page.innerText('body'), /취소 기록 검토.*확인할 수 없/);
     await page.unroute(bootstrap);

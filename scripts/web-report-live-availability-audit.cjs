@@ -107,12 +107,16 @@ async function main() {
     let afterCopy = await read();
     const copy = afterCopy.reports.find(report => report.parentId === created.json.report.id);
     assert.deepEqual(copy.snapshot, created.json.report.snapshot, 'the existing frozen report remains reusable');
-    await selectSavedReport(page, /합성 공유 보고서.*초안/);
+    await selectSavedReport(page, /합성 공유 보고서.*작성 중/);
     // 2026-12-23 (owner 시안): the report form keeps only the title; 「슬라이드 편집」 opens it and 「수정 저장」 sits in the report bar.
     if (!await page.locator('#report-title').isVisible()) await page.getByRole('button', { name: '슬라이드 편집', exact: true }).first().click();
     await page.locator('#report-title').fill('합성 변경');
-    await page.getByRole('button', { name: '수정 저장', exact: true }).click();
-    await page.getByRole('button', { name: '수정 저장', exact: true }).waitFor({ state: 'hidden' });
+    // While saving the button reads 「저장 중입니다」, so its disappearance alone does not mean the save landed: wait for the answer.
+    const [savedTitle] = await Promise.all([
+      page.waitForResponse(response => response.url().endsWith(`/api/events/${f.eventId}/commands`) && response.request().postDataJSON()?.command === 'report.update'),
+      page.getByRole('button', { name: '수정 저장', exact: true }).click(),
+    ]);
+    assert.equal(savedTitle.status(), 200);
     afterCopy = await read();
     assert.equal(afterCopy.reports.find(report => report.id === copy.id).title, '합성 변경');
     assert.deepEqual(afterCopy.reports.find(report => report.id === copy.id).snapshot, copy.snapshot, 'editing a draft leaves its frozen snapshot untouched');

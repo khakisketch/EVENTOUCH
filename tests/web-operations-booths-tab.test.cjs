@@ -140,7 +140,11 @@ test('review fixes: view-aware permission warnings, one stuck-state guard, hones
     assert.ok(audit.includes(text), `${file} opens the booth tab directly`);
     assert.doesNotMatch(audit, /operations(\?setup=1)?#ops-booth|\/operations\?setup=1`, \{ waitUntil: 'networkidle' \}\);\s*\/\/ Reopened 2026-11-20: 부스/u, `${file} does not rely on the old address`);
   }
-  assert.match(fs.readFileSync(path.join(root, 'scripts/web-workbench-audit.cjs'), 'utf8'), /nodes\.length === 2 && nodes\.every\(e => e\.open\)/u, 'the two presets are the booth tab\'s only disclosures, open from the start (owner: no hidden buttons)');
+  // 2026-12-25: 부스 지도 has its own menu row, so each of the two screens has one preset.
+  const workbench = fs.readFileSync(path.join(root, 'scripts/web-workbench-audit.cjs'), 'utf8');
+  for (const name of ['desktop presets start open', 'desktop map preset starts open']) {
+    assert.match(workbench, new RegExp(`check\\('${name}',[^\\n]*nodes\\.length === 1 && nodes\\.every\\(e => e\\.open\\)`, 'u'), `${name}: open from the start (owner: no hidden buttons)`);
+  }
 });
 
 // 2026-12-25 owner: a new booth picks its 인증 방식 on a step of its own; editing keeps one form.

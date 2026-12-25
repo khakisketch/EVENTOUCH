@@ -194,7 +194,7 @@ test('draws and rewards markers wait on the actual named regions', () => {
 test('white product readiness follows loaded content, design, settings and reports rather than closed editors', () => {
   const audit = fs.readFileSync(path.join(__dirname, '../scripts/web-white-product-audit.cjs'), 'utf8');
   for (const marker of ['#content-panel', '#theme-save-draft', '#settings-basics']) assert.ok(audit.includes(marker), marker);
-  assert.ok(audit.includes("{ role: 'tab', name: /^보고서/ }"));
+  assert.ok(audit.includes('[data-workspace-section="reports-list"]')); // 2026-12-25: the lone 「보고서」 tab is not drawn
   assert.doesNotMatch(audit, /#content-notices|#home-intro|#set-name|#reports-list/);
 });
 

@@ -45,7 +45,7 @@ test('the tab row of a loading address is inert and cannot be pressed before the
   // 2026-12-22 owner (2차): 라이브 이벤트 설정 화면의 막대(LuckyDrawViewSwitch·PollViewSwitch)는 없다.
   assert.doesNotMatch(sw, /LuckyDrawViewSwitch|PollViewSwitch/u);
   for (const name of ['FormViewSwitch', 'OverviewViewSwitch', 'ReportViewSwitch']) {
-    assert.match(sw, new RegExp(`<${name} eventId=\\{eventId\\} current=\\{pageId\\} inert=\\{inert\\} />`, 'u'), `${name} is drawn inert for its address`);
+    assert.match(sw, new RegExp(`<${name} eventId=\\{eventId\\} current=\\{pageId\\} inert=\\{inert\\}( lone)? />`, 'u'), `${name} is drawn inert for its address`);
   }
   assert.match(sw, /const bundle = pageViewSwitch\(pageId, eventId, true\);/u, 'the skeleton asks for every switch inert');
   // The 행사 페이지 sidebar index (EventPageSwitch, W73) and the old bundle switches are gone with the old menu.

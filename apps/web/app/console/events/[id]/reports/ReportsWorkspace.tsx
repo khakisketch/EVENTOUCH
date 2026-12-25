@@ -1064,14 +1064,14 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
 
   if (state.kind === "loading") {
     return (
-      <ConsolePage pageId="reports" titleSwitch={<ReportViewSwitch eventId={eventId} current="reports" />} titleAddon={<span aria-hidden="true" />} eventId={eventId}>
+      <ConsolePage pageId="reports" titleSwitch={<ReportViewSwitch eventId={eventId} current="reports" lone />} titleAddon={<span aria-hidden="true" />} eventId={eventId}>
         <ConsoleStatePanel kind="loading" shape="overview" message="결과 데이터를 불러오고 있습니다." />
       </ConsolePage>
     );
   }
   if (state.kind === "failed") {
     return (
-      <ConsolePage pageId="reports" titleSwitch={<ReportViewSwitch eventId={eventId} current="reports" />} titleAddon={<span aria-hidden="true" />} eventId={eventId}>
+      <ConsolePage pageId="reports" titleSwitch={<ReportViewSwitch eventId={eventId} current="reports" lone />} titleAddon={<span aria-hidden="true" />} eventId={eventId}>
         {/* Shared panel dispatches eventouch:shell-reload before calling this page's retry. */}
         <ConsoleStatePanel kind="failed" message={state.message} reason={state.reason} onRetry={() => setReloadTick((tick) => tick + 1)} />
       </ConsolePage>

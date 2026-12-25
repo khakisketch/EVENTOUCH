@@ -69,7 +69,7 @@ const SCREENS = [
   { key: 'attendeePage', path: '/console/events/:id/page', title: menuTitle('attendeePage'), scope: 'event', marker: { css: '#theme-save-draft' } },
   { key: 'rewards', path: '/console/events/:id/rewards', title: pageTitle('rewards'), scope: 'event', marker: { role: 'region', name: '경품 지급 목록' } },
   { key: 'settings', path: '/console/events/:id/settings', title: menuTitle('settings'), scope: 'event', marker: { role: 'tab', name: '기본 정보' } },
-  { key: 'reports', path: '/console/events/:id/reports', title: menuTitle('reports'), scope: 'event', marker: { role: 'tab', name: '보고서' } },
+  { key: 'reports', path: '/console/events/:id/reports', title: menuTitle('reports'), scope: 'event', marker: { css: '[data-workspace-section="reports-list"]' } }, // 2026-12-25: a lone 「보고서」 tab is not drawn
   { key: 'analysis', path: '/console/events/:id/analysis', title: menuTitle('analysis'), scope: 'event', marker: { css: '#period-preset-2' } },
 ];
 
@@ -2163,9 +2163,10 @@ async function main() {
       const context = await ownerCtxFor({ width: 1280, height: 900 });
       const page = await context.newPage();
       try {
-        // 2026-12-08 (X3): the booth map is on the 부스 tab (/booths), opened directly.
+        // 2026-12-25: the booth map has its own menu row (/booths/map); the old #ops-booth-map address is carried there.
         await page.goto(`${baseUrl}/console/events/${eventId}/booths#ops-booth-map`, { waitUntil: 'networkidle', timeout: 30000 });
-        await assertConsoleScreen(page, { key: 'booths', path: '/console/events/:id/booths', title: menuTitle('booths'), scope: 'event', marker: { css: '#ops-booths' } }, eventId, eventName);
+        await page.waitForURL((url) => url.pathname.endsWith('/booths/map'), { timeout: 15000 });
+        await assertConsoleScreen(page, { key: 'boothsMap', path: '/console/events/:id/booths/map', title: menuTitle('boothsMap'), scope: 'event', marker: { css: '#ops-booth-map' } }, eventId, eventName);
         if (!await page.locator('#ops-booth-map').count()) throw new Error('booth map section missing');
         // 현장 운영 is one board: the map section is on the page, folded.
         // Reopened 2026-11-24: the #ops-booth-map hash already unfolds the map (and the live setup fold), so click the summary only when it is still folded.
@@ -2452,14 +2453,12 @@ async function main() {
         await page.goto(`${baseUrl}/console/events/${eventId}/reports`, { waitUntil: 'networkidle', timeout: 30000 });
         await assertConsoleScreen(page, SCREENS.find((screen) => screen.key === 'reports'), eventId, eventName);
         // The analysis tab is gone: the counts sit in the 결과 분석 box beside the reports.
-        await page.getByRole('tab', { name: '보고서', exact: true }).click();
         // With saved reports the analysis box is one fold away (「최근 결과 집계 확인」).
         await openReportAnalysis(page);
         const backlog = page.locator('#reports-analysis').getByText('승인 대기', { exact: true });
         await backlog.first().waitFor({ timeout: 10000 });
         const backlogValue = await backlog.first().locator('xpath=..').innerText();
         if (!/2/.test(backlogValue)) throw new Error(`approval backlog card shows no pending count: ${backlogValue}`);
-        await page.getByRole('tab', { name: '보고서', exact: true }).click();
         await startReportCreate(page);
         // Copy 2026-12: the inline editor says 「승인 대기 N명 · 현재 집계로 저장하며 이후 승인은 반영되지 않습니다」 (same warning, no dialog).
         const warning = page.getByText(/승인 대기 2명 · 현재 집계로 저장하며 이후 승인은 반영되지 않습니다/);

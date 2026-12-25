@@ -117,22 +117,39 @@ async function finishStageTransition(card, confirm, stageLabel, timeout = 15000)
   await card.getByText(`지금 · ${stageLabel}`, { exact: true }).waitFor({ state: 'visible', timeout });
 }
 // 저장된 보고서 고르기: 보고서 탭은 접힌 「보고서 이력 · N개」 안에 있다. 탭이 안 보이면 그 접힘을 펼치고 탭을 눌러 보고서 문서를 연다.
+// 2026-12-25: 이력은 편집기 아래(「보고서 설정」 칸)로 옮겨 갔다. 휴대폰에서 보고서가 열려 있으면 그 칸을 먼저 고르고, 고른 뒤에는 「슬라이드」로 돌아온다.
+async function showReportHistory(page, history, timeout) {
+  await history.waitFor({ state: 'attached', timeout });
+  if (await history.locator(':scope > summary').isVisible()) return false;
+  const pane = page.getByRole('group', { name: '보고서 작업 화면' }).getByRole('button', { name: '보고서 설정', exact: true });
+  const switched = await pane.isVisible();
+  if (switched) await pane.click({ timeout });
+  await history.waitFor({ state: 'visible', timeout });
+  return switched;
+}
+function reportHistory(page) {
+  return page.locator('details').filter({ has: page.locator(':scope > summary', { hasText: /^보고서 이력/ }) }).first();
+}
 async function selectSavedReport(page, name, timeout = 15000) {
   const tab = page.getByRole('tab', { name });
   // A closed <details> is not in the accessibility tree, so the tab cannot be waited for until the fold is open.
-  const history = page.locator('details').filter({ has: page.locator(':scope > summary', { hasText: /^보고서 이력/ }) }).first();
-  await history.waitFor({ state: 'visible', timeout });
+  const history = reportHistory(page);
+  const switched = await showReportHistory(page, history, timeout);
   if (!await history.evaluate((element) => element.open)) await history.locator(':scope > summary').click({ timeout });
   await tab.first().click({ timeout });
+  if (switched) await page.getByRole('group', { name: '보고서 작업 화면' }).getByRole('button', { name: '슬라이드', exact: true }).click({ timeout });
 }
 // 보고서 만들기 대화상자를 연다. 저장된 보고서가 없거나 자료를 읽을 수 없으면 목록 머리의 「보고서 만들기」가 보이고,
 // 저장된 보고서가 있으면 그 줄이 숨겨지므로 「보고서 이력」 접힘의 「보고서 추가」로 연다.
 async function startReportCreate(page, timeout = 15000) {
   const direct = page.getByRole('button', { name: '보고서 만들기', exact: true }).first();
   if (await direct.isVisible()) { await direct.click({ timeout }); return; }
-  const history = page.locator('summary').filter({ hasText: /^보고서 이력/ });
+  const history = reportHistory(page);
   const add = page.getByRole('button', { name: '보고서 추가', exact: true });
-  if (!await add.isVisible()) await history.click({ timeout });
+  if (!await add.isVisible()) {
+    await showReportHistory(page, history, timeout);
+    if (!await history.evaluate((element) => element.open)) await history.locator(':scope > summary').click({ timeout });
+  }
   await add.click({ timeout });
 }
 // 행사 마감 구역으로 간다. 보고서 화면에서 「행사 마감」 탭은 선택됐을 때만 그려지고, 보고서 칸에서는 제목 옆 「행사 마감 확인」
@@ -189,9 +206,10 @@ async function printedDeckText(page, timeout = 15000) {
   await deck.close();
   return text;
 }
-// 보고서 편집기: 새 보고서는 가운데 팝업(2026-12-23), 이미 있는 보고서는 오른쪽 칸(aside)이다. 제목 입력(#report-title)을 품은 쪽이다.
+// 보고서 편집기: 새 보고서는 가운데 팝업(2026-12-23), 이미 있는 보고서는 오른쪽 칸(aside)이다. 있는 보고서의 제목 입력(#report-title)은
+// 2026-12-25 보고서 줄로 옮겨 갔고(form 속성으로 같은 폼), 편집기에는 폼(#report-edit-form)이 남는다.
 function reportEditor(page) {
-  return page.locator('aside, [role="dialog"]').filter({ has: page.locator('#report-title') });
+  return page.locator('aside, [role="dialog"]').filter({ has: page.locator('#report-title, #report-edit-form') });
 }
 // 공지·일정 작성 팝업(2026-12-23): 목록 위에 뜨는 가운데 팝업이다.
 function contentEditor(page) {
@@ -206,7 +224,7 @@ async function closeContentEditor(page) {
 // A created report's draft editor opens in the same place at once, so "the editor is gone" is only a passing moment:
 // the lasting result is the edit form of the new report.
 async function reportCreated(page, title, timeout = 30000) {
-  await page.waitForFunction((want) => document.querySelector('#report-edit-form #report-title')?.value === want, title, { timeout });
+  await page.waitForFunction((want) => { const input = document.getElementById('report-title'); return input?.form?.id === 'report-edit-form' && input.value === want; }, title, { timeout });
 }
 // v1.2: the 문자 템플릿 library is its own page (/messages/templates) instead of a tab of the message screen.
 async function openTemplatesPage(page) {

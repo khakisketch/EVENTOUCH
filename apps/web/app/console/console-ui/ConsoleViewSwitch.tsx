@@ -139,7 +139,8 @@ export function pageViewSwitch(pageId: ConsolePageId, eventId: string, inert?: b
     case "analysis":
       return <OverviewViewSwitch eventId={eventId} current={pageId} inert={inert} />;
     case "reports":
-      return <ReportViewSwitch eventId={eventId} current={pageId} inert={inert} />;
+      // lone: the screen opens on 보고서 alone, so the loading row draws nothing either and the header does not jump.
+      return <ReportViewSwitch eventId={eventId} current={pageId} inert={inert} lone />;
     default:
       return null;
   }

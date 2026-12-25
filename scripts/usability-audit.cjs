@@ -935,6 +935,8 @@ async function main() {
         await verifySkipLink(page, task);
         await installScrollCounter(page);
         await act(task, () => page.getByRole('button', { name: '부스 추가', exact: true }).click());
+        // 2026-12-25 (owner): step 1 of the popup asks the 인증 방식 (행사 기본값 preselected); 「다음」 opens the booth's fields.
+        await act(task, () => page.getByRole('button', { name: '다음', exact: true }).click());
         await page.locator('#booth-name').waitFor({ state: 'visible', timeout: 10000 });
         await act(task, () => page.locator('#booth-name').fill(boothName));
         await act(task, () => page.locator('#booth-status').selectOption('OPEN'));
@@ -1623,8 +1625,8 @@ async function main() {
         if (!await historyTab.isVisible()) await page.locator('summary').filter({ hasText: /^보고서 이력/ }).click().catch(() => {});
         const inList = await settledVisible(historyTab);
         const bodyText = await page.evaluate(() => document.body.innerText).catch(() => '');
-        task.resultVisible = inList && bodyText.includes('초안');
-        task.resultNote = `목록에 "${reportTitle}" + 상태 "초안" 표시`;
+        task.resultVisible = inList && bodyText.includes('작성 중');
+        task.resultNote = `목록에 "${reportTitle}" + 상태 "작성 중" 표시`;
         try {
           const state = await readBootstrap(helpers, baseUrl, fixture.manager.cookie);
           const report = state.workspaces[eventId].reports.find((item) => item.title === reportTitle);
