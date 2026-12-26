@@ -31,6 +31,9 @@ const REQUEST_TIMEOUT_MS = 15000;
 // page that bounds a single campaign's id recovery to 10,000 entries.
 const MAX_GROUP_PAGES = 20;
 
+// Ids asked about in one result lookup. They travel in the address, and Solapi refuses one with 500 ids (414).
+const POLL_BATCH = 100;
+
 // Solapi's published limits: 90 bytes for SMS, 2000 for LMS. Korean characters
 // count as two bytes, which is why the SMS limit is often quoted as 45 chars.
 const SMS_MAX_BYTES = 90;
@@ -178,7 +181,9 @@ function createSolapiProvider(config, { fetchImpl = globalThis.fetch, timeoutMs 
     }
     const url = new URL(host + path);
     for (const [key, value] of Object.entries(query || {})) {
-      if (value != null && value !== '') url.searchParams.set(key, String(value));
+      // A list is sent as one repeated key per value (messageIds=A&messageIds=B).
+      if (Array.isArray(value)) for (const item of value) url.searchParams.append(key, String(item));
+      else if (value != null && value !== '') url.searchParams.set(key, String(value));
     }
 
     const controller = new AbortController();
@@ -420,17 +425,17 @@ function createSolapiProvider(config, { fetchImpl = globalThis.fetch, timeoutMs 
     return groups.size === 1 ? { ok: true, groupId: [...groups][0], messages } : { ok: false };
   }
 
-  async function pollResults(messageIds, { limit = 500 } = {}) {
+  async function pollResults(messageIds) {
     if (!enabled) return { ok: false, reason: 'NOT_CONFIGURED' };
     const ids = [...new Set((messageIds || []).filter(Boolean))];
     if (!ids.length) return { ok: true, results: {} };
 
-    // The list endpoint caps a response at 500 entries, so ids are polled in
-    // batches rather than one call per message.
+    // One key per id: a JSON array or a comma list is answered with 200 and an empty list, which reads as
+    // "still sending" forever.
     const results = Object.create(null);
-    for (let offset = 0; offset < ids.length; offset += limit) {
-      const slice = ids.slice(offset, offset + limit);
-      const result = await call(LIST_PATH, { query: { messageIds: JSON.stringify(slice), limit } });
+    for (let offset = 0; offset < ids.length; offset += POLL_BATCH) {
+      const slice = ids.slice(offset, offset + POLL_BATCH);
+      const result = await call(LIST_PATH, { query: { messageIds: slice, limit: POLL_BATCH } });
       if (!result.ok) return { ok: false, ...result };
       const list = (result.payload && result.payload.messageList) || {};
       for (const id of slice) {
