@@ -7,6 +7,7 @@ const { findSmsTextIssue } = require('../../apps/web/lib/sms-text-validation.cjs
 const { attendanceNeedsReview, indexLatestChecks } = require('../../apps/web/lib/attendance-state.cjs');
 const { cancellationNeedsReview } = require('../../apps/web/lib/cancellation-state.cjs');
 const { basicTemplateRecord } = require('../../apps/web/lib/basic-templates.cjs');
+const { adoptApprovedTemplate } = require('../approved-templates');
 const { eulParticle, eunParticle } = require('../../apps/web/lib/korean-particle.cjs');
 const { publicOrigin } = require('../public-origin');
 const { ticketReviewState } = require('../ticket-lifetime');
@@ -1480,6 +1481,9 @@ async function createSuccessor(ctx, input) {
 }
 
 async function apply(ctx) {
+  // A template approved in another event of the organization is stored here the first time it is used or switched.
+  if (['template.save', 'template.archive'].includes(ctx.command)) await adoptApprovedTemplate(ctx, ctx.input.id);
+  else if (ctx.command.startsWith('message.create')) await adoptApprovedTemplate(ctx, ctx.input.templateId);
   switch (ctx.command) {
     case 'autoNotify.save': return require('../auto-notify').saveAutoNotify(ctx, ctx.input);
     case 'template.save': return saveTemplate(ctx, ctx.input);

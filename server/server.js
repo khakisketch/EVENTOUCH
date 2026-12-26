@@ -240,6 +240,11 @@ function createHttpServer(store, auth, access, database, { storageDir, fileStora
           observedAt: new Date().toISOString(),
         },
       };
+      // 「템플릿 설정」 and 「보내기」 also list the alimtalk wording Kakao approved in the organization's other events.
+      if (messageRecipientReview && workspace) {
+        const own = Array.isArray(workspace.templates) ? workspace.templates : [];
+        workspace.templates = [...own, ...await require('./approved-templates').approvedElsewhere(database, eventId, own)];
+      }
       return { ...result, recipientReviewVersions, messageSchedule: {
         observedAt: new Date().toISOString(),
         autoConfigured: eligible && Boolean(maintenance.config.enabled && maintenance.config.autoSendDue),

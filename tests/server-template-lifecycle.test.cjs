@@ -116,6 +116,45 @@ nodeTest('every event lists its own templates first, then the five basic ones, e
   assert.equal(rows.find(item => item.id === 'basic-entry'), changed, 'the changed version replaces the basic text');
   assert.ok(rows.filter(item => item.id !== 'own' && item !== changed).every(item => item.version === 0 && item.archived === false && item.body));
 });
+test('wording Kakao approved in one event is usable in the organization\'s other events, with its buttons and without a new review', async () => {
+  const body = '승인된 행사 안내입니다.';
+  const buttons = [{ name: '참여 플랫폼', target: 'HOME' }];
+  const template = (id, status, extra = {}) => ({ id: `${id}-${suffix}`, name: id, channel: 'ALIMTALK', body, buttons, category: '004001', version: 4, archived: false,
+    solapiTemplateId: status === 'APPROVED' ? `KA01TP-${id}-${suffix}` : null, review: { status, supplierName: id, supplierTemplateId: `KA01TP-${id}-${suffix}` }, ...extra });
+  const add = (orgId, id, templates) => h.insertEvent(api.database, { orgId, id: `${id}-${suffix}`, slug: `${id}-${suffix}`,
+    payload: { id: `${id}-${suffix}`, slug: `${id}-${suffix}`, name: id, stage: 'LIVE', features: [] }, workspace: { participants: [], templates, messages: [] } });
+  const otherOrg = `org-other-${suffix}`;
+  await api.database.query('INSERT INTO organizations (id, name) VALUES ($1, $1)', [otherOrg]);
+  await add(h.LEGACY_ORG, 'source', [template('shared', 'APPROVED'), template('off-there', 'APPROVED', { archived: true }), template('waiting', 'INSPECTING'),
+    { ...template('typed-id', 'APPROVED'), review: null }]);
+  await add(otherOrg, 'foreign', [template('foreign', 'APPROVED')]);
+  const listed = async () => {
+    const response = await h.requestJson(api.baseUrl, `/api/events/${eventId}/bootstrap?messageRecipientReview=1`, { cookie });
+    assert.equal(response.status, 200, JSON.stringify(response.json));
+    return response.json.state.workspaces[eventId].templates.filter(item => item.id.endsWith(suffix));
+  };
+  const rows = await listed();
+  assert.deepEqual(rows.map(item => item.name), ['shared', 'off-there'], 'only approved wording of the same organization');
+  assert.ok(rows.every(item => item.version === 0 && item.archived === false), 'on or off is each event\'s own choice');
+  assert.deepEqual(rows[0].buttons, buttons);
+  const id = `shared-${suffix}`;
+  const own = async () => (await workspace()).templates.filter(item => item.id === id);
+  assert.equal((await own()).length, 0, 'listing stores nothing');
+  assert.equal((await run('template.save', { ...rows[0], body: '바꾼 문구', expectedVersion: 0 })).status, 409, 'approved wording stays fixed');
+  assert.equal((await own()).length, 0, 'a refused change stores nothing');
+  const use = { ids: ['synthetic-person'], title: '합성 알림톡', channel: 'ALIMTALK', body, templateId: id, simulate: true };
+  const sent = await run('message.create', use);
+  assert.equal(sent.status, 201, JSON.stringify(sent.json));
+  assert.deepEqual([sent.json.message.solapiTemplateId, sent.json.message.buttons], [`KA01TP-shared-${suffix}`, buttons]);
+  assert.equal((await own()).length, 1);
+  assert.equal((await run('template.archive', { id, archived: true, expectedVersion: 0 })).status, 200);
+  assert.deepEqual((await listed()).filter(item => item.id === id).map(item => item.archived), [true], 'listed once, as this event keeps it');
+  const source = (await api.database.query('SELECT payload FROM event_workspaces WHERE event_id=$1', [`source-${suffix}`])).rows[0].payload.templates;
+  assert.deepEqual([source[0].archived, source[0].version], [false, 4], 'the event it came from is untouched');
+  for (const name of ['foreign', 'waiting', 'typed-id']) {
+    assert.equal((await run('template.archive', { id: `${name}-${suffix}`, archived: true, expectedVersion: 0 })).status, 404, name);
+  }
+});
 test('archived events reject template lifecycle changes', async () => {
   const template = await create();
   await api.database.query("UPDATE events SET payload=jsonb_set(payload,'{stage}','\"ARCHIVED\"'::jsonb) WHERE id=$1", [eventId]);
