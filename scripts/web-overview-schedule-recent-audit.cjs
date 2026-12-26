@@ -73,7 +73,7 @@ async function main() {
     const rowsOf = () => schedule.locator('ol[aria-label] > li');
     const probeSchedule = () => schedule.evaluate((root) => {
       const cs = (e) => getComputedStyle(e);
-      const link = [...root.querySelectorAll('a')].find((a) => a.textContent.includes('일정 관리'));
+      const link = [...root.querySelectorAll('a')].find((a) => a.textContent.includes('안내 페이지'));
       const lr = link.getBoundingClientRect();
       const rows = [...root.querySelectorAll('ol[aria-label] > li')].map((li) => { const r = li.getBoundingClientRect(); return { text: li.innerText.replace(/\s+/g, ' ').trim(), next: li.hasAttribute('data-next'), status: li.dataset.status, h: Math.round(r.height) }; });
       return {
@@ -100,7 +100,7 @@ async function main() {
       assert.equal(probe.rows.filter((row) => row.next).length, 1, 'exactly one next row');
       assert.equal(probe.rows[0].next, true);
       assert.equal(probe.link.href, `/console/events/${f.eventId}/content/program`);
-      assert.equal(probe.link.text, '일정 관리›');
+      assert.equal(probe.link.text, '안내 페이지›');
       assert.ok(probe.link.h >= 44 && probe.link.deco === 'none', JSON.stringify(probe.link));
       assert.equal(probe.link.color, 'rgb(142, 53, 31)', 'the link is brand text');
       // the second day: its timed row, then the untimed one as a row of its own (never dropped)
@@ -109,7 +109,7 @@ async function main() {
       assert.deepEqual(second.chips.map((chip) => chip.pressed), ['false', 'true']);
       assert.equal(second.caption, null, 'W22: changing the date does not reintroduce the caption');
       assert.equal(second.rows.length, 2);
-      assert.match(second.rows[1].text, /^시간 미정 시간 미정 행사 로비$/u);
+      assert.match(second.rows[1].text, /^시간 미정 시간 미정 행사 로비 예정$/u);
       assert.equal(second.rows.some((row) => row.next), false, 'the next mark belongs to the first upcoming program only');
       // keyboard: ArrowLeft on the picked chip moves the pick (and the focus) to the first day
       await chips().nth(1).focus();

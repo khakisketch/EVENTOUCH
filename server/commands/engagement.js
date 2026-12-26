@@ -2,13 +2,21 @@
 
 const crypto = require('node:crypto');
 const { presentDrawCandidates, legacyWinnerIds } = require('../draw-eligibility');
-const { parseQuizAnswers, gradeQuizAnswer, quizAnswers, manualOrAuto, contrastRatio } = require('../quiz-answer');
+const { parseQuizAnswers, gradeQuizAnswer, quizAnswers, manualOrAuto, contrastRatio, normalizeQuizAnswer } = require('../quiz-answer');
+const sceneRules = require('../screen-scenes');
+const sceneElementRules = require('../../apps/web/lib/scene-elements.cjs');
+const liveRun = require('../live-run');
+const { quizRanking } = require('../quiz-score');
+const { eulParticle, eunParticle } = require('../../apps/web/lib/korean-particle.cjs');
 
 const COMMANDS = new Set([
   'module.save',
+  'quiz.bulk.save',
+  'quiz.edit.save',
   'module.status',
   'module.reveal',
   'module.delete',
+  'module.remove',
   'module.reorder',
   'quiz.config.save',
   'quiz.set.save',
@@ -28,9 +36,14 @@ const COMMANDS = new Set([
   'photo.moderate',
   'post.submit',
   'post.moderate',
+  'draw.enter',
   'draw.run',
   'draw.publish',
   'display.set',
+  'attendee.spotlight.set',
+  'scene.save',
+  'scene.delete',
+  'scene.reorder',
 ]);
 
 const MODULE_TYPES = new Set(['poll', 'quiz', 'qa', 'draw', 'survey', 'photo', 'board']);
@@ -43,7 +56,7 @@ function list(value) {
 
 function requireText(ctx, value, label, max, field) {
   const text = ctx.clean(value, max);
-  if (!text) throw ctx.fail(400, `${label}을(를) 입력하세요`, field);
+  if (!text) throw ctx.fail(400, `${label}${eulParticle(label)} 입력하세요`, field);
   return text;
 }
 
@@ -102,6 +115,7 @@ function normalizeDisplaySnapshot(value) {
     moduleId: text('moduleId'),
     noticeId: text('noticeId'),
     drawId: text('drawId'),
+    sceneId: text('sceneId'),
     at: text('at'),
     hidden: source.hidden === true,
   };
@@ -109,7 +123,7 @@ function normalizeDisplaySnapshot(value) {
 
 function sameDisplaySnapshot(a, b) {
   return a.type === b.type && a.moduleId === b.moduleId && a.noticeId === b.noticeId &&
-    a.drawId === b.drawId && a.at === b.at && a.hidden === b.hidden;
+    a.drawId === b.drawId && a.sceneId === b.sceneId && a.at === b.at && a.hidden === b.hidden;
 }
 
 // Compare-and-set for the venue screen, under the caller's locked
@@ -142,7 +156,10 @@ function sameDefinition(old, next) {
     return [type, String(source.title || ''),
       type === 'poll' ? list(source.options) : null,
       type === 'poll' ? source.resultsAfterClose === true : null,
+      type === 'poll' ? source.pollStyle === 'ranking' : null,
       type === 'quiz' ? quizAnswers(source) : null,
+      type === 'quiz' ? source.quizKind === 'choice' : null,
+      type === 'quiz' && source.quizKind === 'choice' ? list(source.options) : null,
       type === 'survey' ? list(source.questions) : null];
   };
   return JSON.stringify(values(old)) === JSON.stringify(values(next));
@@ -154,6 +171,9 @@ function saveModule(ctx, input) {
   featureEnabled(ctx, type);
   const id = ctx.clean(input.id || ctx.makeId('module'), 120);
   const old = list(ctx.workspace.modules).find((item) => item && item.id === id);
+  // 설정 팝업은 열 때 본 버전을 함께 보낸다: 그사이 지워졌거나 다른 운영자가 고쳤으면 덮어쓰지 않는다.
+  if (!old && input.expectedContentVersion !== undefined) throw ctx.fail(409, '이미 삭제된 이벤트입니다', 'id', 'MODULE_CONTENT_CHANGED');
+  if (old) guardContentVersion(ctx, old, input);
   if (old && list(ctx.workspace.responses).some((response) => response.moduleId === id)) {
     throw ctx.fail(409, '접수된 응답이 있어 프로그램 설정을 바꿀 수 없습니다. 다른 설정이 필요하면 새 프로그램을 만드세요');
   }
@@ -168,7 +188,29 @@ function saveModule(ctx, input) {
   if (type === 'poll' && options.length < 2) throw ctx.fail(400, '투표 선택지는 두 개 이상 입력하세요', 'options');
   let answer = ctx.clean(input.answer, 500);
   let answers;
-  if (type === 'quiz') {
+  const quizKind = type === 'quiz' && input.quizKind === 'choice' ? 'choice' : 'text';
+  if (type === 'quiz' && input.quizKind !== undefined && !['choice', 'text'].includes(input.quizKind)) {
+    throw ctx.fail(400, '퀴즈 방식을 선택하세요', 'quizKind');
+  }
+  if (type === 'poll' && input.pollStyle !== undefined && !['bar', 'ranking'].includes(input.pollStyle)) {
+    throw ctx.fail(400, '투표 방식을 선택하세요', 'pollStyle');
+  }
+  if (input.entryMode !== undefined && input.entryMode !== null && !['ENTRY', 'PRESENT'].includes(input.entryMode)) {
+    throw ctx.fail(400, '추첨 방식을 선택하세요', 'entryMode');
+  }
+  const entryMode = type === 'draw' && input.entryMode === 'ENTRY' ? 'ENTRY' : null;
+  if (type !== 'draw' && input.entryMode === 'ENTRY') throw ctx.fail(400, '응모 방식은 추첨에서만 쓸 수 있습니다', 'entryMode');
+  if (old && old.type === 'draw' && (old.entryMode === 'ENTRY') !== (entryMode === 'ENTRY') &&
+      list(ctx.workspace.drawEntries).some((entry) => entry && entry.moduleId === id)) {
+    throw ctx.fail(409, '접수된 응모가 있어 추첨 방식을 바꿀 수 없습니다. 다른 방식이 필요하면 새 추첨을 만드세요');
+  }
+  if (type === 'quiz' && quizKind === 'choice') {
+    // 객관식: 보기 2~6개, 정답은 보기 중 하나. 정답 글자가 곧 채점 기준이라 기존 채점·공개가 그대로 동작한다.
+    if (options.length < 2 || options.length > 6) throw ctx.fail(400, '보기는 2개 이상 6개 이하로 입력하세요', 'options');
+    if (new Set(options.map(normalizeQuizAnswer)).size !== options.length) throw ctx.fail(400, '보기에 같은 항목이 있습니다', 'options');
+    if (!options.includes(answer)) throw ctx.fail(400, '정답을 보기 중에서 고르세요', 'answer');
+    answers = [answer];
+  } else if (type === 'quiz') {
     const parsed = parseQuizAnswers(input, old ? quizAnswers(old) : []);
     if (parsed.error) throw ctx.fail(400, parsed.error, 'answers');
     answers = parsed.answers;
@@ -189,6 +231,7 @@ function saveModule(ctx, input) {
     options,
     answer,
     ...(answers ? { answers } : {}),
+    ...(type === 'quiz' && quizKind === 'choice' ? { quizKind } : {}),
     ...(type === 'quiz' ? { order: Number.isSafeInteger(old && old.order) ? old.order : nextQuizOrder(ctx) } : {}),
     questions,
     published: old ? old.published === true : false,
@@ -196,6 +239,10 @@ function saveModule(ctx, input) {
     // Poll only, per program: hide the tally from phones and the venue board
     // until the poll closes. Off by default (live results, the common format).
     ...(type === 'poll' && input.resultsAfterClose === true ? { resultsAfterClose: true } : {}),
+    // 순위 투표: 한 사람 한 표 그대로, 대형 화면이 득표순 순위로 보여 준다. 없으면 일반 투표.
+    ...(type === 'poll' && input.pollStyle === 'ranking' ? { pollStyle: 'ranking' } : {}),
+    // 간단 추첨: 응모 방식은 참가자가 응모한 사람 중에서 뽑는다. 없으면 지금 입장 중인 참가자 중에서 뽑는 기존 방식.
+    ...(entryMode ? { entryMode } : {}),
   };
   const previousVersion = contentVersion(old);
   const changed = !old || !sameDefinition(old, module);
@@ -205,6 +252,9 @@ function saveModule(ctx, input) {
     Object.assign(old, module);
     if (module.resultsAfterClose !== true) delete old.resultsAfterClose;
     if (!answers) delete old.answers;
+    if (module.quizKind !== 'choice') delete old.quizKind;
+    if (module.pollStyle !== 'ranking') delete old.pollStyle;
+    if (module.entryMode !== 'ENTRY') delete old.entryMode;
   } else {
     ctx.workspace.modules.push(module);
     // A quiz added during a live run is never auto-opened; it joins the end of the queue so total/index show it now.
@@ -212,6 +262,103 @@ function saveModule(ctx, input) {
     if (live && live.active === true && !live.setId) refreshQuizQueue(ctx, live);
   }
   return { status: old ? 200 : 201, body: { module } };
+}
+
+// 퀴즈 여러 문제를 한 번에 만든다(owner 2026-12-22): 문제마다 module.save 규칙을 그대로 쓰고, 하나라도 막히면 아무것도 만들지 않는다.
+// 요청 전체가 한 영수증·한 감사 줄·한 트랜잭션이다. 이름이 있으면 만든 순서대로 퀴즈 묶음 하나로 묶는다.
+const QUIZ_BULK_MAX = 30;
+
+function saveQuizBulk(ctx, input) {
+  featureEnabled(ctx, 'quiz');
+  const rows = Array.isArray(input.questions) ? input.questions : [];
+  if (!rows.length) throw ctx.fail(400, '만들 문제를 1개 이상 넣어 주세요', 'questions');
+  if (rows.length > QUIZ_BULK_MAX) throw ctx.fail(400, `한 번에 ${QUIZ_BULK_MAX}문제까지 만들 수 있습니다`, 'questions');
+  const wantsSet = input.setTitle !== undefined && input.setTitle !== null && String(input.setTitle).trim() !== '';
+  const modules = list(ctx.workspace.modules);
+  const beforeModules = modules.length;
+  const beforeSets = ctx.workspace.quizSets;
+  const created = [];
+  try {
+    rows.forEach((row, index) => {
+      if (!row || typeof row !== 'object' || Array.isArray(row)) throw ctx.fail(400, '문제 내용을 확인하세요', `questions.${index}`);
+      const { id: ignored, type: ignoredType, ...fields } = row;
+      try {
+        created.push(saveModule(ctx, { ...fields, type: 'quiz' }).body.module);
+      } catch (error) {
+        if (error && error.status) {
+          error.message = `${index + 1}번 문제: ${error.message}`;
+          error.field = error.field ? `questions.${index}.${error.field}` : `questions.${index}`;
+        }
+        throw error;
+      }
+    });
+    const quizSet = wantsSet ? saveQuizSet(ctx, { title: input.setTitle, moduleIds: created.map((item) => item.id) }).body.quizSet : null;
+    return { status: 201, body: { modules: created, ...(quizSet ? { quizSet } : {}) } };
+  } catch (error) {
+    ctx.workspace.modules.length = beforeModules;
+    ctx.workspace.quizSets = beforeSets;
+    throw error;
+  }
+}
+
+// 퀴즈 하나를 통째로 고친다(라이브 이벤트 현황의 「퀴즈 설정」 팝업, owner 2026-12-22): 이름·문제 내용·추가·삭제·순서가 한 명령이라
+// 중간에 끊겨 반만 저장되는 일이 없다. id가 없으면 묶음에 넣지 않은 문제까지 포함한 「전체 문제」를 고친다.
+// expected에는 팝업을 열 때 본 이름과 문제별 버전을 보낸다. 다르면 다른 운영자의 수정을 덮어쓰지 않고 409로 멈춘다.
+function saveQuizEdit(ctx, input) {
+  featureEnabled(ctx, 'quiz');
+  const set = input.id === undefined || input.id === null || input.id === '' ? null : findQuizSet(ctx, input.id);
+  const live = quizLive(ctx);
+  if (set) rejectRunningSet(ctx, set);
+  else if (live && live.active === true) throw ctx.fail(409, '퀴즈 진행 중에는 문제를 바꿀 수 없습니다', undefined, 'QUIZ_LIVE_ACTIVE');
+  const all = quizModules(ctx);
+  const current = set ? list(set.moduleIds).map((id) => all.find((item) => item.id === id)).filter(Boolean) : all;
+  const expected = input.expected && typeof input.expected === 'object' && Array.isArray(input.expected.modules) ? input.expected : null;
+  if (!expected) throw ctx.fail(400, '확인한 퀴즈를 다시 불러오세요', 'expected');
+  const stamp = (rows) => rows.map((row) => `${row && row.id}:${contentVersion(row)}`);
+  const seen = stamp(expected.modules);
+  const now = stamp(current);
+  if (!set) { seen.sort(); now.sort(); }
+  if (JSON.stringify(seen) !== JSON.stringify(now) || (set && expected.title !== set.title)) {
+    throw ctx.fail(409, '그사이 다른 곳에서 퀴즈가 바뀌었습니다. 창을 닫고 다시 열어 주세요', 'expected', 'QUIZ_CHANGED');
+  }
+  const rows = Array.isArray(input.questions) ? input.questions : [];
+  if (!rows.length) throw ctx.fail(400, '문제를 1개 이상 넣어 주세요', 'questions');
+  const max = Math.max(QUIZ_SET_ITEMS_MAX, current.length);
+  if (rows.length > max) throw ctx.fail(400, `문제는 ${max}개까지 넣을 수 있습니다`, 'questions');
+  const before = { modules: structuredClone(ctx.workspace.modules), quizSets: structuredClone(ctx.workspace.quizSets), display: ctx.workspace.display, screens: structuredClone(ctx.workspace.screens) };
+  try {
+    const ids = [];
+    rows.forEach((row, index) => {
+      if (!row || typeof row !== 'object' || Array.isArray(row)) throw ctx.fail(400, '문제 내용을 확인하세요', `questions.${index}`);
+      const { id, keep, type: ignoredType, expectedContentVersion: ignoredVersion, ...fields } = row;
+      if (id && !current.some((item) => item.id === id)) throw ctx.fail(400, '이 퀴즈에 없는 문제입니다', `questions.${index}`);
+      if (id && ids.includes(id)) throw ctx.fail(400, '같은 문제를 두 번 넣을 수 없습니다', `questions.${index}`);
+      if (id && keep === true) { ids.push(id); return; }
+      try {
+        ids.push(saveModule(ctx, { ...fields, ...(id ? { id } : {}), type: 'quiz' }).body.module.id);
+      } catch (error) {
+        if (error && error.status) {
+          error.message = `${index + 1}번 문제: ${error.message}`;
+          error.field = error.field ? `questions.${index}.${error.field}` : `questions.${index}`;
+        }
+        throw error;
+      }
+    });
+    const quizSet = set ? saveQuizSet(ctx, { id: set.id, title: input.title, moduleIds: ids }).body.quizSet : null;
+    // 뺀 문제는 다른 퀴즈가 쓰지 않을 때만 지운다. 답이 있거나 다른 퀴즈로 진행 중인 문제는 deleteModules가 막는다.
+    const dropped = current.map((item) => item.id).filter((id) => !ids.includes(id));
+    const erase = dropped.filter((id) => !quizSets(ctx).some((item) => list(item.moduleIds).includes(id)));
+    if (erase.length) {
+      lowerFromScreens(ctx, (display) => erase.includes(display.moduleId));
+      for (let at = 0; at < erase.length; at += 50) deleteModules(ctx, { ids: erase.slice(at, at + 50) });
+    }
+    if (!set) reorderModules(ctx, { ids });
+    const modules = ids.map((id) => quizModules(ctx).find((item) => item.id === id));
+    return { body: { modules, deleted: erase, ...(quizSet ? { quizSet } : {}) }, auditDetail: `${quizSet ? quizSet.title : '전체 문제'} · ${modules.length}문제` };
+  } catch (error) {
+    Object.assign(ctx.workspace, before);
+    throw error;
+  }
 }
 
 function updateModuleStatus(ctx, input) {
@@ -234,6 +381,10 @@ function updateModuleStatus(ctx, input) {
   // the answer is showing, so the only way forward is a new quiz.
   if (module.type === 'quiz' && module.revealed === true && status !== 'CLOSED') {
     throw ctx.fail(409, '정답을 공개한 퀴즈는 다시 열 수 없습니다. 이어서 진행하려면 새 퀴즈를 만드세요', undefined, 'QUIZ_REVEALED');
+  }
+  // 응모를 마감하고 추첨을 한 뒤에 다시 응모를 받으면 이미 뽑은 결과가 공정하지 않게 된다.
+  if (module.type === 'draw' && module.entryMode === 'ENTRY' && status !== 'CLOSED' && list(module.drawHistory).length) {
+    throw ctx.fail(409, '추첨한 뒤에는 응모를 다시 받을 수 없습니다. 새 추첨을 만드세요', undefined, 'DRAW_ENTRY_CLOSED');
   }
   module.status = status;
   module.published = status !== 'DRAFT';
@@ -313,6 +464,7 @@ function submitResponse(ctx, input) {
     if (!module.options.includes(answer)) throw ctx.fail(400, '투표 항목을 선택하세요', 'answer');
   } else if (module.type === 'quiz') {
     answer = requireText(ctx, answer, '답변', 200, 'answer');
+    if (module.quizKind === 'choice' && !list(module.options).includes(answer)) throw ctx.fail(400, '보기 중에서 고르세요', 'answer');
     autoGrade = gradeQuizAnswer(module, answer);
   } else {
     ratings = objectRatings(input.ratings);
@@ -547,19 +699,43 @@ function moderatePost(ctx, input) {
   return { body: { post: { ...post } } };
 }
 
+function enterDraw(ctx, input) {
+  ensureAttendeeCanSubmit(ctx);
+  const module = findModule(ctx, input.moduleId);
+  if (module.type !== 'draw' || module.entryMode !== 'ENTRY') throw ctx.fail(400, '응모할 수 있는 추첨이 아닙니다');
+  featureEnabled(ctx, 'draw');
+  if (module.published !== true || module.status !== 'OPEN') throw ctx.fail(409, '지금은 응모를 받지 않습니다', undefined, 'DRAW_ENTRY_CLOSED');
+  if (!Array.isArray(ctx.workspace.drawEntries)) ctx.workspace.drawEntries = [];
+  if (ctx.workspace.drawEntries.some((entry) => entry && entry.moduleId === module.id && entry.participantId === ctx.participant.id)) {
+    throw ctx.fail(409, '이미 응모했습니다');
+  }
+  const entry = { id: ctx.commandId, moduleId: module.id, participantId: ctx.participant.id, at: ctx.now };
+  ctx.workspace.drawEntries.push(entry);
+  return { status: 201, body: { entry: { ...entry } } };
+}
+
+// 응모 추첨의 후보: 이 추첨에 응모했고 지금도 유효한(확정·삭제/취소 아님) 참가자. 입장 여부는 보지 않는다.
+function entryCandidates(ctx, module) {
+  const ids = new Set(list(ctx.workspace.drawEntries).filter((entry) => entry && entry.moduleId === module.id).map((entry) => entry.participantId));
+  return list(ctx.workspace.participants).filter((person) => person && ids.has(person.id) &&
+    String(person.status || '').toUpperCase() === 'APPROVED' && person.erased !== true &&
+    !(person.revoked != null && person.revoked !== false) && !(person.cancelled != null && person.cancelled !== false));
+}
+
 function draw(ctx, input) {
   featureEnabled(ctx, 'draw');
   const module = findModule(ctx, input.id);
-  if (module.type !== 'draw' || module.status !== 'OPEN' || module.published !== true) {
-    throw ctx.fail(409, '진행 중인 추첨을 선택하세요');
+  const entryDraw = module.type === 'draw' && module.entryMode === 'ENTRY';
+  if (module.type !== 'draw' || module.published !== true || module.status !== (entryDraw ? 'CLOSED' : 'OPEN')) {
+    throw ctx.fail(409, entryDraw ? '응모를 마감한 뒤 추첨하세요' : '진행 중인 추첨을 선택하세요');
   }
   const count = Number(input.count);
   if (!Number.isInteger(count) || count < 1 || count > 20) throw ctx.fail(400, '당첨 인원은 1~20명으로 입력하세요', 'count');
   if (!Array.isArray(module.drawHistory)) module.drawHistory = [];
   const previous = legacyWinnerIds(module);
-  const pool = presentDrawCandidates(ctx.workspace).filter((person) => !previous.has(person.id));
+  const pool = (entryDraw ? entryCandidates(ctx, module) : presentDrawCandidates(ctx.workspace)).filter((person) => !previous.has(person.id));
   const poolCount = pool.length;
-  if (poolCount < count) throw ctx.fail(409, '미당첨 입장 참가자가 부족합니다');
+  if (poolCount < count) throw ctx.fail(409, entryDraw ? '미당첨 응모 참가자가 부족합니다' : '미당첨 입장 참가자가 부족합니다');
   const winners = [];
   while (winners.length < count) {
     const index = crypto.randomInt(pool.length);
@@ -591,7 +767,7 @@ function publishDraw(ctx, input) {
 
 function displayTypeOf(ctx, input) {
   const type = ctx.clean(input.type, 20).toLowerCase();
-  if (!['idle', 'notice', 'poll', 'draw', 'quiz', 'qa', 'photo'].includes(type)) {
+  if (!['idle', 'notice', 'poll', 'draw', 'quiz', 'qa', 'photo', 'scene', 'quizrank'].includes(type)) {
     throw ctx.fail(400, '출력 종류를 선택하세요', 'type');
   }
   // `ready` only describes a draw program's pre-result scene.
@@ -612,6 +788,10 @@ function resolveDisplayTarget(ctx, input) {
     const notice = list(ctx.workspace.notices).find((item) => item.id === ctx.clean(input.noticeId, 120) && item.published === true);
     if (!notice) throw ctx.fail(404, '게시한 공지를 선택하세요');
     target.noticeId = notice.id;
+  } else if (type === 'scene') {
+    const scene = sceneRules.storedScenes(ctx.workspace.screenScenes).find((item) => item.id === ctx.clean(input.sceneId, 120));
+    if (!scene) throw ctx.fail(404, '띄울 장면을 찾을 수 없습니다', 'sceneId');
+    target.sceneId = scene.id;
   } else if (['poll', 'draw', 'quiz', 'qa'].includes(type)) {
     const module = findModule(ctx, input.moduleId);
     if (module.type !== type || module.published !== true || !list(ctx.event.features).includes(type)) {
@@ -643,18 +823,30 @@ function resolveDisplayTarget(ctx, input) {
         }
         target.drawId = drawId;
       } else if (!history.some((row) => row?.published === true)) {
-        throw ctx.fail(409, '럭키드로우 결과를 먼저 공개하세요');
+        // 결과가 아직 없는 간단 추첨은 참여 안내 장면(응모 받는 중 → 응모 마감)으로 띄운다. 무대 추첨 프로그램은 위의 ready 장면을 쓴다.
+        const staged = list(ctx.workspace.drawPrograms).some((item) => item && item.moduleId === module.id);
+        const waiting = module.status === 'OPEN' || (module.status === 'CLOSED' && module.entryMode === 'ENTRY');
+        if (staged || !waiting) throw ctx.fail(409, '럭키드로우 결과를 먼저 공개하세요');
       }
     }
     // A quiz has two on-air scenes from one output: the problem scene while it
     // is open for responses, the answer scene once revealed. A closed,
     // unrevealed quiz is neither (participation is over, answers not public).
     if (type === 'quiz' && module.revealed !== true && module.status !== 'OPEN') throw ctx.fail(409, '진행 중인 퀴즈를 선택하세요');
-    // The board shows the selected program's questions only, so it needs one of its own.
-    if (type === 'qa' && !list(ctx.workspace.questions).some((question) => question && question.approved === true && question.moduleId === module.id)) {
+    // The board shows the selected program's approved questions. While it takes questions it can go up before the first
+    // approval (the board then asks for questions with the join QR); once closed it needs an approved one of its own.
+    if (type === 'qa' && module.status !== 'OPEN' && !list(ctx.workspace.questions).some((question) => question && question.approved === true && question.moduleId === module.id)) {
       throw ctx.fail(409, '공개 승인된 질문이 없습니다');
     }
     target.moduleId = module.id;
+  } else if (type === 'quizrank') {
+    // 퀴즈 순위 공개: 서버 순위 규칙(server/quiz-score.js)으로 한 명이라도 줄 세워질 때만 띄운다. setId를 주면 그 퀴즈의 문제만 센다.
+    featureEnabled(ctx, 'quiz');
+    const setId = ctx.clean(input.setId, 120);
+    const set = setId ? quizSets(ctx).find((item) => item.id === setId) : null;
+    if (setId && !set) throw ctx.fail(404, '순위를 띄울 퀴즈를 찾을 수 없습니다', 'setId');
+    if (set) target.setId = set.id;
+    if (!quizRanking(ctx.workspace, set ? list(set.moduleIds) : undefined).rows.length) throw ctx.fail(409, '아직 퀴즈 순위가 없습니다. 정답이 있는 퀴즈에 응답이 모이면 띄울 수 있습니다', undefined, 'QUIZ_RANK_EMPTY');
   } else if (type === 'photo') {
     featureEnabled(ctx, 'photo');
     if (!list(ctx.workspace.photos).some((photo) => photo.status === 'APPROVED')) {
@@ -683,6 +875,8 @@ function setDisplay(ctx, input) {
     const text = (value) => (typeof value === 'string' ? value : '');
     const display = { type: typeof previous.type === 'string' ? previous.type : 'idle', moduleId: null, noticeId: null, at: ctx.now };
     if (display.type === 'notice') display.noticeId = text(previous.noticeId) || null;
+    if (display.type === 'scene') display.sceneId = text(previous.sceneId);
+    if (display.type === 'quizrank' && text(previous.setId)) display.setId = text(previous.setId);
     if (['poll', 'draw', 'quiz', 'qa'].includes(display.type)) display.moduleId = text(previous.moduleId) || null;
     if (display.type === 'draw') display.drawId = text(previous.drawId) || null;
     // A ready scene (no result yet) keeps its program through hide/restore.
@@ -711,6 +905,132 @@ function setDisplay(ctx, input) {
   Object.assign(display, resolveDisplayTarget(ctx, input));
   ctx.workspace.display = display;
   return { body: { display } };
+}
+
+// ---- 전광판 장면: 정해진 모양을 고르고 칸을 채워 만든 화면 ---------------------------------
+
+function sceneList(ctx) {
+  return sceneRules.storedScenes(ctx.workspace.screenScenes);
+}
+
+function sceneText(ctx, value, max, label, field, required) {
+  const textValue = ctx.clean(value, max + 1).replace(/\r\n/g, '\n');
+  if (Array.from(textValue).length > max) throw ctx.fail(400, `${label}${eunParticle(label)} ${max}자까지 쓸 수 있습니다`, field);
+  if (required && !textValue) throw ctx.fail(400, `${label}${eulParticle(label)} 입력하세요`, field);
+  return textValue;
+}
+
+async function saveScene(ctx, input) {
+  featureEnabled(ctx, 'screen');
+  const all = sceneList(ctx);
+  const wantedId = ctx.clean(input.id, 120);
+  const old = wantedId ? all.find((item) => item.id === wantedId) : null;
+  if (wantedId && !old) throw ctx.fail(404, '장면을 찾을 수 없습니다', 'id');
+  if (old) {
+    if (!Number.isSafeInteger(input.expectedRevision) || input.expectedRevision < 0) throw ctx.fail(400, '확인한 장면을 다시 불러오세요', 'expectedRevision');
+    if (input.expectedRevision !== old.revision) throw ctx.fail(409, '장면이 다른 곳에서 바뀌었습니다. 최신 내용을 확인한 뒤 다시 저장하세요', 'expectedRevision', 'SCENE_CHANGED');
+  } else if (all.length >= sceneRules.SCENES_MAX) {
+    throw ctx.fail(400, `장면은 ${sceneRules.SCENES_MAX}개까지 만들 수 있습니다`, 'id');
+  }
+  const template = ctx.clean(input.template, 20) || (Object.hasOwn(input, 'elements') ? 'blank' : '');
+  if (!sceneRules.TEMPLATES.includes(template)) throw ctx.fail(400, '장면 모양을 선택하세요', 'template');
+  // 2026-12-22 owner: 요소로 만든 장면. 이름은 비어 있어도 되고(첫 글에서 따온다), 배경색만 같은 규칙이다.
+  if (Object.hasOwn(input, 'elements')) return saveFreeScene(ctx, input, all, old, template);
+  if (template === 'blank') throw ctx.fail(400, '장면 모양을 선택하세요', 'template');
+  const title = sceneText(ctx, input.title, sceneRules.TITLE_MAX, '큰 제목', 'title', template !== 'image');
+  const body = sceneText(ctx, input.body, sceneRules.BODY_MAX, '설명 문구', 'body', false);
+  const background = input.background === undefined || input.background === null || input.background === ''
+    ? sceneRules.DEFAULT_BACKGROUND : input.background;
+  if (typeof background !== 'string' || !sceneRules.COLOR.test(background)) throw ctx.fail(400, '배경색은 #RRGGBB 형식으로 입력하세요', 'background');
+  let image = old ? old.image : null;
+  if (Object.hasOwn(input, 'image')) {
+    image = input.image === null ? null : await ctx.resolveFile(input.image, {
+      eventId: ctx.event.id,
+      contentTypes: ['image/png', 'image/jpeg'],
+      maxBytes: 499999,
+    });
+  }
+  if (template === 'image' && !image) throw ctx.fail(400, '이미지 전체 장면은 그림을 올려야 합니다', 'image');
+  const showInput = input.show && typeof input.show === 'object' && !Array.isArray(input.show) ? input.show : {};
+  for (const key of Object.keys(showInput)) {
+    if (!sceneRules.TOGGLES.includes(key) || typeof showInput[key] !== 'boolean') throw ctx.fail(400, '보일 항목을 확인하세요', 'show');
+  }
+  const show = Object.fromEntries(sceneRules.TOGGLES.map((key) => [key, showInput[key] === true]));
+  const scene = {
+    id: old ? old.id : ctx.makeId('scene'),
+    template, title, body, background: background.toLowerCase(), image, show,
+    revision: old ? old.revision + 1 : 1,
+    updatedAt: ctx.now,
+  };
+  ctx.workspace.screenScenes = old ? all.map((item) => (item.id === scene.id ? scene : item)) : [...all, scene];
+  return { status: old ? 200 : 201, body: { scene } };
+}
+
+async function saveFreeScene(ctx, input, all, old, template) {
+  const elements = await sceneRules.normalizeSceneElements(ctx, input.elements);
+  const background = input.background === undefined || input.background === null || input.background === ''
+    ? sceneRules.DEFAULT_BACKGROUND : input.background;
+  if (typeof background !== 'string' || !sceneRules.COLOR.test(background)) throw ctx.fail(400, '배경색은 #RRGGBB 형식으로 입력하세요', 'background');
+  const given = input.title === undefined || input.title === null ? '' : sceneText(ctx, input.title, sceneRules.TITLE_MAX, '장면 이름', 'title', false);
+  const scene = {
+    id: old ? old.id : ctx.makeId('scene'),
+    template,
+    title: sceneElementRules.sceneName(given, elements),
+    body: '',
+    background: background.toLowerCase(),
+    image: null,
+    show: Object.fromEntries(sceneRules.TOGGLES.map((key) => [key, false])),
+    elements,
+    revision: old ? old.revision + 1 : 1,
+    updatedAt: ctx.now,
+  };
+  ctx.workspace.screenScenes = old ? all.map((item) => (item.id === scene.id ? scene : item)) : [...all, scene];
+  return { status: old ? 200 : 201, body: { scene: sceneRules.storedScene(scene) } };
+}
+
+// 장면 목록의 순서를 바꾼다. order 는 지금 저장된 장면 id 전부를 한 번씩 담아야 한다(그 사이에 만들거나 지운 장면이 있으면 409).
+function reorderScenes(ctx, input) {
+  featureEnabled(ctx, 'screen');
+  const all = sceneList(ctx);
+  const order = Array.isArray(input.order) ? input.order.map((id) => (typeof id === 'string' ? id : '')) : null;
+  if (!order || order.some((id) => !id) || new Set(order).size !== order.length) throw ctx.fail(400, '장면 순서를 확인하세요', 'order');
+  const known = new Set(all.map((item) => item.id));
+  if (order.length !== all.length || order.some((id) => !known.has(id))) {
+    throw ctx.fail(409, '장면 목록이 다른 곳에서 바뀌었습니다. 최신 목록을 확인한 뒤 다시 옮기세요', 'order', 'SCENE_CHANGED');
+  }
+  const byId = new Map(all.map((item) => [item.id, item]));
+  // 저장된 원본을 그대로 옮긴다(revision 은 장면 내용의 것이라 그대로).
+  const raw = Array.isArray(ctx.workspace.screenScenes) ? ctx.workspace.screenScenes : [];
+  const rawById = new Map(raw.map((item) => [item && item.id, item]));
+  ctx.workspace.screenScenes = order.map((id) => rawById.get(id) || byId.get(id));
+  return { body: { order } };
+}
+
+function deleteScene(ctx, input) {
+  featureEnabled(ctx, 'screen');
+  const all = sceneList(ctx);
+  const id = ctx.clean(input.id, 120);
+  const scene = all.find((item) => item.id === id);
+  if (!scene) throw ctx.fail(404, '장면을 찾을 수 없습니다', 'id');
+  if (!Number.isSafeInteger(input.expectedRevision) || input.expectedRevision < 0) throw ctx.fail(400, '확인한 장면을 다시 불러오세요', 'expectedRevision');
+  if (input.expectedRevision !== scene.revision) throw ctx.fail(409, '장면이 다른 곳에서 바뀌었습니다. 최신 내용을 확인한 뒤 다시 지우세요', 'expectedRevision', 'SCENE_CHANGED');
+  ctx.workspace.screenScenes = all.filter((item) => item.id !== id);
+  // 지금 화면에 올라 있으면 기본 안내로, 라이브 진행 순서에 있으면 함께 뺀다(남기면 없는 항목을 가리킨다).
+  const shown = ctx.workspace.display;
+  if (shown && typeof shown === 'object' && shown.type === 'scene' && shown.sceneId === id) {
+    ctx.workspace.display = idleDisplay(shown);
+  }
+  if (ctx.workspace.liveRun) {
+    const key = `scene:${id}`;
+    const run = liveRun.storedLiveRun(ctx.workspace.liveRun);
+    ctx.workspace.liveRun = {
+      revision: run.revision + 1,
+      order: run.order.filter((item) => item !== key),
+      current: run.current === key ? null : run.current,
+      done: run.done.filter((item) => item !== key),
+    };
+  }
+  return { body: { id } };
 }
 
 // ---- Quiz: ordering, deletion, settings, live progression -----------------
@@ -765,6 +1085,133 @@ function deleteModules(ctx, input) {
   const display = ctx.workspace.display;
   if (display && drop.has(display.moduleId)) ctx.workspace.display = idleDisplay(display);
   return { body: { deleted: ids } };
+}
+
+// ---- 라이브 이벤트 하나 삭제(owner 2026-12-22) ------------------------------------------
+// 모든 종류(투표·퀴즈·Q&A·만족도·간단 추첨·사진·게시판)를 하나씩 지운다. 함께 지우는 것은 그 프로그램의 응답·응모·질문과
+// 추첨 기록이다. 이미 만든 경품 지급 기록과 확정한 보고서(스냅샷)는 그대로 남는다. 라이브 진행 순서에서도 뺀다.
+// 2026-12-22 owner(뒤집음): 대형 화면에 띄운 것·진행 중인 것도 지울 수 있다. 같은 명령(한 트랜잭션) 안에서 화면에서 내리고
+// (행사 대형 화면은 대기 화면, 이것을 고정한 독립 스크린은 환영 화면), 진행 중인 퀴즈는 끝낸 뒤 지운다.
+const MODULE_TYPE_NAMES = { poll: '투표', quiz: '퀴즈', qa: 'Q&A', draw: '추첨', survey: '만족도 평가', photo: '사진', board: '게시판' };
+
+// 삭제할 대상이 화면에 떠 있으면 같은 트랜잭션에서 내린다: 행사 대형 화면은 대기 화면(가림은 그대로), 그것을 고정한
+// 독립 스크린은 환영 화면으로 돌리고 개정 번호를 올린다(스크린 콘솔의 낡은 요청이 409로 멈추게).
+function lowerFromScreens(ctx, matches) {
+  let main = false;
+  const shown = ctx.workspace.display;
+  if (shown && typeof shown === 'object' && shown.type && shown.type !== 'idle' && matches(shown)) {
+    ctx.workspace.display = { ...idleDisplay(shown), noticeId: null, at: ctx.now };
+    main = true;
+  }
+  let screens = 0;
+  for (const screen of list(ctx.workspace.screens)) {
+    if (!screen || typeof screen !== 'object' || screen.deletedAt || screen.revokedAt) continue;
+    const content = screen.content;
+    if (!content || content.kind !== 'program' || !content.display || !matches(content.display)) continue;
+    screen.content = { kind: 'welcome' };
+    screen.contentAt = ctx.now;
+    screen.revision = (Number.isSafeInteger(screen.revision) ? screen.revision : 0) + 1;
+    screen.updatedAt = ctx.now;
+    screens += 1;
+  }
+  return { main, screens };
+}
+
+function removeModule(ctx, input) {
+  const module = findModule(ctx, input.id);
+  const id = module.id;
+  const name = MODULE_TYPE_NAMES[module.type] || '프로그램';
+  if (module.type === 'draw' && list(ctx.workspace.drawPrograms).some((program) => program && program.moduleId === id)) {
+    throw ctx.fail(409, '무대 럭키드로우에 연결된 추첨입니다. 그 럭키드로우를 삭제하세요', 'id', 'MODULE_LINKED_PROGRAM');
+  }
+  const wasOpen = module.status === 'OPEN';
+  // 진행 중인 퀴즈가 이 문항을 쓰면 퀴즈 진행을 끝낸다(quiz.live.end와 같은 정리: 열린 문항 마감, 퀴즈 스크린 되돌리기).
+  const live = quizLive(ctx);
+  let quizEnded = false;
+  if (module.type === 'quiz' && live && live.active === true && list(live.moduleIds).includes(id)) {
+    for (const quizId of list(live.moduleIds)) {
+      const quiz = list(ctx.workspace.modules).find((item) => item && item.id === quizId);
+      if (quiz && quiz.status === 'OPEN') quiz.status = 'CLOSED';
+    }
+    releaseQuizScreens(ctx, live);
+    live.active = false;
+    live.phase = 'END';
+    live.updatedAt = ctx.now;
+    live.revision = (Number.isSafeInteger(live.revision) ? live.revision : 0) + 1;
+    quizEnded = true;
+  }
+  const lowered = lowerFromScreens(ctx, (display) => display.moduleId === id);
+  const mine = (row) => row && row.moduleId === id;
+  const removed = {
+    responses: list(ctx.workspace.responses).filter(mine).length,
+    entries: list(ctx.workspace.drawEntries).filter(mine).length,
+    questions: list(ctx.workspace.questions).filter(mine).length,
+    draws: list(module.drawHistory).length,
+  };
+  ctx.workspace.modules = list(ctx.workspace.modules).filter((item) => !(item && item.id === id));
+  if (Array.isArray(ctx.workspace.responses)) ctx.workspace.responses = ctx.workspace.responses.filter((row) => !mine(row));
+  if (Array.isArray(ctx.workspace.drawEntries)) ctx.workspace.drawEntries = ctx.workspace.drawEntries.filter((row) => !mine(row));
+  if (Array.isArray(ctx.workspace.questions)) ctx.workspace.questions = ctx.workspace.questions.filter((row) => !mine(row));
+  if (Array.isArray(ctx.workspace.quizSets)) {
+    ctx.workspace.quizSets = ctx.workspace.quizSets.map((set) => (set && Array.isArray(set.moduleIds)
+      ? { ...set, moduleIds: set.moduleIds.filter((item) => item !== id) } : set));
+  }
+  liveRun.pruneLiveRun(ctx.workspace);
+  const spotlight = currentSpotlight(ctx.workspace);
+  if (spotlight && spotlight.kind === 'module' && spotlight.moduleId === id) delete ctx.workspace.attendeeSpotlight;
+  const ended = [lowered.main || lowered.screens ? '화면에서 내림' : '', wasOpen || quizEnded ? '진행 종료' : ''].filter(Boolean);
+  return {
+    body: { removed: { id, type: module.type, ...removed }, lowered: { ...lowered, quizEnded } },
+    auditDetail: `${String(module.title || name)} 삭제${ended.length ? ` (${ended.join('·')})` : ''}`,
+  };
+}
+
+// ---- 참가자 휴대폰에 지금 보여 줄 것(owner 2026-12-22) ------------------------------------------
+// 라이브 이벤트 현황의 실행 팝업에서 「참가자 휴대폰」을 고르면 참가자 화면이 그 이벤트를 바로 띄운다. 저장하는 것은 가리키는 값
+// (종류·모듈 id·시각·개정 번호)뿐이고, 참가자에게 나가는 모양은 공개 읽기(server/public-events.js publicSpotlight)가 정한다:
+// 공개한 모듈·진행 중인 퀴즈·운영 중인 룰렛·팀 투표처럼 참가자가 이미 볼 수 있는 것만. kind 'none'은 내린다(ifKind/ifModuleId를
+// 주면 지금 가리키는 것이 그것일 때만 내려, 다른 운영자가 새로 띄운 것을 지우지 않는다).
+const SPOTLIGHT_FEATURE = { quiz: 'quiz', roulette: 'draw', lucky: 'draw', vote: 'poll' };
+const SPOTLIGHT_MODULE_TYPES = new Set(['poll', 'quiz', 'qa', 'draw', 'survey', 'photo', 'board']);
+const SPOTLIGHT_NAMES = { quiz: '퀴즈', roulette: '모바일 룰렛', lucky: '럭키번호', vote: '팀 투표' };
+
+function currentSpotlight(workspace) {
+  const value = workspace && workspace.attendeeSpotlight;
+  return value && typeof value === 'object' && !Array.isArray(value) && typeof value.kind === 'string' ? value : null;
+}
+
+function setSpotlight(ctx, input) {
+  const kind = ctx.clean(input.kind, 16);
+  const previous = currentSpotlight(ctx.workspace);
+  if (kind === 'none') {
+    const ifKind = ctx.clean(input.ifKind, 16);
+    const ifModuleId = ctx.clean(input.ifModuleId, 120);
+    const matches = Boolean(previous) && (!ifKind || previous.kind === ifKind) && (!ifModuleId || previous.moduleId === ifModuleId);
+    if (!matches) return { body: { spotlight: previous ? { ...previous } : null, cleared: false }, auditDetail: '참가자 휴대폰 · 내릴 것 없음' };
+    delete ctx.workspace.attendeeSpotlight;
+    return { body: { spotlight: null, cleared: true }, auditDetail: '참가자 휴대폰에서 내림' };
+  }
+  let spotlight;
+  let name;
+  if (kind === 'module') {
+    const module = findModule(ctx, input.moduleId);
+    if (!SPOTLIGHT_MODULE_TYPES.has(module.type)) throw ctx.fail(400, '참가자 휴대폰에 띄울 수 없는 종류입니다', 'moduleId');
+    featureEnabled(ctx, module.type);
+    if (module.published !== true || module.status === 'DRAFT') {
+      throw ctx.fail(409, '참가자에게 공개한 이벤트만 휴대폰에 띄울 수 있습니다. 먼저 시작하세요', 'moduleId', 'SPOTLIGHT_NOT_PUBLIC');
+    }
+    spotlight = { kind, moduleId: module.id };
+    name = String(module.title || MODULE_TYPE_NAMES[module.type] || '프로그램');
+  } else if (Object.prototype.hasOwnProperty.call(SPOTLIGHT_FEATURE, kind)) {
+    featureEnabled(ctx, SPOTLIGHT_FEATURE[kind]);
+    spotlight = { kind };
+    name = SPOTLIGHT_NAMES[kind];
+  } else {
+    throw ctx.fail(400, '참가자 휴대폰에 띄울 것을 선택하세요', 'kind');
+  }
+  const revision = (previous && Number.isSafeInteger(previous.revision) ? previous.revision : 0) + 1;
+  ctx.workspace.attendeeSpotlight = { ...spotlight, at: ctx.now, revision };
+  return { body: { spotlight: { ...ctx.workspace.attendeeSpotlight } }, auditDetail: `${name} 참가자 휴대폰에 띄움` };
 }
 
 function reorderModules(ctx, input) {
@@ -963,8 +1410,11 @@ function startQuizLive(ctx, input) {
 
 // 진행이 끝나면 이 진행이 차지한 화면을 돌려준다: 대형 화면(quiz 표시)은 idle로(가림은 유지),
 // 진행이 퀴즈로 바꿔 둔 독립 스크린은 바꾸기 전 내용으로(screen.content.set처럼 revision을 올린다).
-// 진행 전부터 퀴즈였던 스크린은 contentBeforeQuiz가 없어 그대로 둔다.
+// 진행 전부터 퀴즈였던 스크린은 contentBeforeQuiz가 없어 그대로 둔다. 참가자 휴대폰의 퀴즈 알림도 이 진행의 것이라 함께 내린다
+// (남기면 휴대폰을 고르지 않고 시작한 다음 퀴즈가 휴대폰에 뜬다).
 function releaseQuizScreens(ctx, live) {
+  const spotlight = currentSpotlight(ctx.workspace);
+  if (spotlight && spotlight.kind === 'quiz') delete ctx.workspace.attendeeSpotlight;
   const shown = ctx.workspace.display;
   if (live.showOnMain !== false && shown && shown.type === 'quiz') ctx.workspace.display = idleDisplay(shown);
   for (const screen of list(ctx.workspace.screens)) {
@@ -1042,10 +1492,16 @@ function endQuizLive(ctx, input) {
 async function apply(ctx) {
   switch (ctx.command) {
     case 'module.save': return saveModule(ctx, ctx.input);
+    case 'quiz.bulk.save': return saveQuizBulk(ctx, ctx.input);
+    case 'quiz.edit.save': return saveQuizEdit(ctx, ctx.input);
     case 'module.status': return updateModuleStatus(ctx, ctx.input);
     case 'module.reveal': return revealQuiz(ctx, ctx.input);
     case 'module.delete': return deleteModules(ctx, ctx.input);
+    case 'module.remove': return removeModule(ctx, ctx.input);
     case 'module.reorder': return reorderModules(ctx, ctx.input);
+    case 'scene.save': return saveScene(ctx, ctx.input);
+    case 'scene.delete': return deleteScene(ctx, ctx.input);
+    case 'scene.reorder': return reorderScenes(ctx, ctx.input);
     case 'quiz.config.save': return saveQuizConfig(ctx, ctx.input);
     case 'quiz.set.save': return saveQuizSet(ctx, ctx.input);
     case 'quiz.set.delete': return deleteQuizSet(ctx, ctx.input);
@@ -1064,11 +1520,13 @@ async function apply(ctx) {
     case 'photo.moderate': return moderatePhoto(ctx, ctx.input);
     case 'post.submit': return submitPost(ctx, ctx.input);
     case 'post.moderate': return moderatePost(ctx, ctx.input);
+    case 'draw.enter': return enterDraw(ctx, ctx.input);
     case 'draw.run': return draw(ctx, ctx.input);
     case 'draw.publish': return publishDraw(ctx, ctx.input);
     case 'display.set': return setDisplay(ctx, ctx.input);
+    case 'attendee.spotlight.set': return setSpotlight(ctx, ctx.input);
     default: throw ctx.fail(400, '지원하지 않는 프로그램 작업입니다', 'command');
   }
 }
 
-module.exports = { COMMANDS, apply, resolveDisplayTarget, normalizeDisplaySnapshot, sameDisplaySnapshot, guardExpectedDisplay, rejectForgedDisplayCombo };
+module.exports = { COMMANDS, apply, lowerFromScreens, currentSpotlight, resolveDisplayTarget, normalizeDisplaySnapshot, sameDisplaySnapshot, guardExpectedDisplay, rejectForgedDisplayCombo };

@@ -173,3 +173,51 @@
 @media (prefers-reduced-motion: reduce) {
   .liveTrack span { transition: none; }
 }
+
+/* ---- 행사 홈 (2026-12-21, owner: codex 시안) ----
+   위: 단계 표시(읽기 전용). 아래: 어두운 「누적 입장」 큰 카드 + 신청·참가 확정·승인 대기·미입장 4칸. 숫자는 이 화면이 이미 읽은 값이다. */
+.home { display: grid; gap: var(--s4); }
+.homeSteps { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s3); margin: 0; padding: 0; list-style: none; color: var(--muted); font-size: var(--small); font-weight: var(--fw-strong); }
+.homeSteps li { display: inline-flex; align-items: center; gap: var(--s2); min-height: 28px; word-break: keep-all; }
+.homeSteps li[data-state="now"] { color: var(--ink); }
+.homeSteps li + li::before { content: ""; width: 16px; border-top: 1px solid var(--line-strong); margin-right: var(--s1); }
+.homeStepNo { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--chip-neutral); font-size: var(--label); }
+.homeSteps li[data-state="now"] .homeStepNo { background: var(--brand); color: var(--on-brand); }
+.homeSteps li[data-state="done"] .homeStepNo { background: var(--success-soft); color: var(--success); }
+.homeGrid { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: var(--s4); align-items: stretch; }
+.homeEntry {
+  display: grid;
+  align-content: space-between;
+  gap: var(--s3);
+  min-width: 0;
+  padding: clamp(var(--s4), 2.4vw, var(--s5)) clamp(var(--s4), 3vw, var(--s6));
+  border-radius: var(--r-card);
+  background: var(--ink);
+  color: var(--paper);
+}
+.homeEntry p { max-width: none; margin: 0; }
+.homeRate { padding: 4px 14px; border-radius: var(--r-pill); background: var(--brand-tint); color: var(--brand-text); font-size: var(--small); font-weight: var(--fw-heavy); }
+.homeTrack { height: 12px; overflow: hidden; border-radius: var(--r-pill); background: color-mix(in srgb, var(--paper) 18%, transparent); }
+.homeTrack span { display: block; height: 100%; border-radius: var(--r-pill); background: var(--brand); transition: width 0.6s cubic-bezier(0.2, 0.7, 0.2, 1); }
+.homeEntryFoot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s3); }
+.homeOpen {
+  display: inline-flex; align-items: center; min-height: 44px; padding: 0 var(--s4);
+  border-radius: var(--r-ctl); background: var(--brand); color: var(--on-brand);
+  font-weight: var(--fw-strong); white-space: nowrap; word-break: keep-all; text-decoration: none;
+}
+.homeOpen:hover { background: var(--brand-hover); color: var(--on-brand-hover); }
+.homeOpen:focus-visible { outline: 3px solid var(--paper); outline-offset: 2px; }
+.homeStats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s3); min-width: 0; }
+.homeStat {
+  display: grid; align-content: space-between; gap: var(--s2); min-width: 0; min-height: 96px; padding: var(--s3) var(--s4);
+  border: 1px solid var(--line); border-radius: var(--r-card); background: var(--paper); color: var(--ink); text-decoration: none;
+}
+.homeStat:hover { border-color: var(--line-strong); }
+.homeStat:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.homeStat[data-attention="true"] { border-color: var(--brand); background: var(--brand-tint); color: var(--brand-text); }
+.homeStatLabel { font-size: var(--small); font-weight: var(--fw-strong); word-break: keep-all; }
+.homeStat strong { font-size: var(--h1); font-weight: var(--fw-heavy); line-height: 1; font-variant-numeric: tabular-nums; }
+.homeStat strong small { margin-left: 4px; font-size: var(--small); font-weight: var(--fw-strong); }
+@media (max-width: 1100px) {
+  .homeGrid { grid-template-columns: minmax(0, 1fr); }
+}

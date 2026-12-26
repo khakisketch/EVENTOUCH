@@ -2,15 +2,12 @@
 
 import ProductButton from "../../../../ui/ProductButton";
 import { suggestCompany } from "../../../../../lib/contact-normalize.cjs";
+import { roParticle } from "../../../../../lib/korean-particle.cjs";
 import styles from "./participants.module.css";
 
 // 로/으로: a final consonant other than ㄹ takes 으로 (삼성전자로, 한울물산으로).
 export function withRo(word: string): string {
-  const last = word.trim().slice(-1);
-  const code = last.charCodeAt(0) - 0xac00;
-  if (code < 0 || code > 11171) return `${word}(으)로`;
-  const final = code % 28;
-  return `${word}${final === 0 || final === 8 ? "로" : "으로"}`;
+  return `${word}${roParticle(word)}`;
 }
 
 // 소속 is free text, but the people already in this event suggest the spelling:

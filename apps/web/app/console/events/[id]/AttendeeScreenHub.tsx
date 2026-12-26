@@ -25,7 +25,6 @@ import {
 } from "react";
 import ProductButton from "../../../ui/ProductButton";
 import ProductLink from "../../../ui/ProductLink";
-import { MoreIcon } from "../../console-ui/ConsoleIcons";
 import StatusMenuPill from "../../console-ui/StatusMenuPill";
 import { consoleFetch, subscribeConsoleFreshness } from "../../../../lib/console-api";
 import { drawEventsSnapshot } from "../../../../lib/participation-events";
@@ -34,7 +33,7 @@ import { consolePageHref, type ConsolePageId } from "../../console-navigation";
 import styles from "./attendee-screen-hub.module.css";
 
 const TABS: ReadonlyArray<{ tab: ScreenTab; label: string; pageId: ConsolePageId }> = [
-  { tab: "design", label: "화면 디자인", pageId: "attendeePage" },
+  { tab: "design", label: "페이지 꾸미기", pageId: "attendeePage" },
   { tab: "content", label: "안내 내용", pageId: "content" },
   { tab: "programs", label: "참여 프로그램", pageId: "programs" },
 ];
@@ -66,7 +65,7 @@ async function readSummary(eventId: string, signal?: AbortSignal): Promise<Summa
     const event = events.find((item) => record(item)?.id === eventId);
     const workspace = record(record(state?.workspaces)?.[eventId]);
     if (!event || !workspace) return null;
-    const drawStatuses = drawEventsSnapshot(workspace).events.map((draw) => String(draw.status));
+    const drawStatuses = drawEventsSnapshot(workspace, record(event)?.features).events.map((draw) => String(draw.status));
     return { statuses: attendeeScreenStatuses(event, workspace, drawStatuses) };
   } catch {
     // A failed read only hides the publish state; the screen below reports its own load errors.
@@ -272,7 +271,7 @@ export function AttendeeScreenReview({ own, primary = false }: { own?: OwnReview
         title={own.disabled && own.reason ? own.reason : undefined}
         onClick={own.onReview}
       >
-        {own.busy ? "게시 중…" : "게시 검토"}
+        {own.busy ? "게시 중…" : "변경 사항 검토"}
       </ProductButton>
     );
   }
@@ -280,7 +279,7 @@ export function AttendeeScreenReview({ own, primary = false }: { own?: OwnReview
   if (!hub || !pending) {
     return (
       <>
-        <ProductButton type="button" variant={variant} disabled aria-describedby={noteId}>게시 검토</ProductButton>
+        <ProductButton type="button" variant={variant} disabled aria-describedby={noteId}>변경 사항 검토</ProductButton>
         <span id={noteId} className="sr-only">{hub?.summary ? "게시할 변경이 없습니다." : "게시 상태를 확인하는 중입니다."}</span>
       </>
     );
@@ -297,7 +296,7 @@ export function AttendeeScreenReview({ own, primary = false }: { own?: OwnReview
     return (
       <>
         <ProductLink href={href} variant={variant} aria-describedby={noteId} title={note}>
-          게시 검토<span className={styles.reviewTarget} aria-hidden="true"> · {target?.label}</span>
+          변경 사항 검토<span className={styles.reviewTarget} aria-hidden="true"> · {target?.label}</span>
         </ProductLink>
         {noteNode}
       </>
@@ -305,99 +304,57 @@ export function AttendeeScreenReview({ own, primary = false }: { own?: OwnReview
   }
   return (
     <>
-      <ProductButton type="button" variant={variant} aria-describedby={noteId} title={note} onClick={(event) => dispatchReview(pending.tab, pending.source, event.currentTarget)}>게시 검토</ProductButton>
+      <ProductButton type="button" variant={variant} aria-describedby={noteId} title={note} onClick={(event) => dispatchReview(pending.tab, pending.source, event.currentTarget)}>변경 사항 검토</ProductButton>
       {noteNode}
+    </>
+  );
+}
+
+/**
+ * codex 06 (2026-12-21): 행사 안내 페이지 머리 오른쪽의 「공유 링크 복사」「화면으로 열기」. 참가자 페이지가 열려 있을 때만 쓸 수 있고,
+ * 닫혀 있으면 이유를 말하는 비활성 버튼으로 둔다. 복사 결과는 버튼 옆 한 줄로 알린다(주소를 못 복사하면 새 탭으로 열어 복사하게 안내).
+ */
+export function GuideShareActions({ slug, publicBase = null, available }: { slug: string; publicBase?: string | null; available: boolean }) {
+  const [message, setMessage] = useState("");
+  const reason = "행사가 공개 상태일 때 참가자 페이지 주소를 쓸 수 있습니다.";
+  const url = () => new URL(`${publicBase ?? window.location.origin}/event/${encodeURIComponent(slug)}`).href;
+  async function copy() {
+    setMessage("");
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error("clipboard unavailable");
+      await navigator.clipboard.writeText(url());
+      setMessage("공유 링크를 복사했습니다.");
+    } catch {
+      setMessage("링크를 자동 복사하지 못했습니다. 「화면으로 열기」 뒤 주소창에서 복사하세요.");
+    }
+  }
+  if (!available) {
+    return (
+      <>
+        <ProductButton type="button" variant="ghost" disabled title={reason}>공유 링크 복사</ProductButton>
+        <ProductButton type="button" variant="secondary" disabled title={reason}>화면으로 열기</ProductButton>
+      </>
+    );
+  }
+  return (
+    <>
+      <ProductButton type="button" variant="ghost" onClick={() => void copy()}>공유 링크 복사</ProductButton>
+      <ProductLink variant="secondary" href={`${publicBase ?? ""}/event/${encodeURIComponent(slug)}`} target="_blank" rel="noopener noreferrer">화면으로 열기<span className="sr-only"> (새 탭)</span></ProductLink>
+      <span className="sr-only" role="status">{message}</span>
     </>
   );
 }
 
 export type HeaderMenuItem = { key: string; label: string; disabled?: boolean; onSelect: () => void };
 
-/**
- * The header's "⋯" menu (참가자 화면: the 되돌리기 actions), the APG menu-button pattern: Enter/Space/click open
- * it on the first item, ArrowDown/ArrowUp on the closed trigger open it on the first/last item, Arrow/Home/End
- * move between enabled items, Esc, Tab and an outside click close it and focus returns to the trigger.
- * The trigger is disabled while every item is.
- */
-export function AttendeeScreenMenu({ label, items, iconOnly = false, disabledReason }: { label: string; items: HeaderMenuItem[]; /** A row menu: the trigger is the ⋯ icon alone (named by `label`) and the panel stays under the row's right edge on phones. */ iconOnly?: boolean; /** Why the trigger is disabled (every item is): the tooltip and the trigger's description. */ disabledReason?: string }) {
-  const [open, setOpen] = useState(false);
-  const wrapRef = useRef<HTMLDivElement>(null);
-  const triggerRef = useRef<HTMLButtonElement>(null);
-  const menuRef = useRef<HTMLDivElement>(null);
-  const menuId = useId();
-  const triggerId = useId();
-  const startAtRef = useRef<"first" | "last">("first");
-  const allDisabled = items.every((item) => item.disabled);
-  const reasonId = useId();
-  const reason = allDisabled ? disabledReason : undefined;
-
-  const enabled = () => Array.from(menuRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)') ?? []);
-  const close = (restoreFocus: boolean) => {
-    setOpen(false);
-    if (restoreFocus) triggerRef.current?.focus();
-  };
-
-  useEffect(() => {
-    if (!open) return;
-    const list = enabled();
-    (list[startAtRef.current === "last" ? list.length - 1 : 0] ?? menuRef.current)?.focus();
-    const onPointerDown = (event: PointerEvent) => {
-      if (event.target instanceof Node && !wrapRef.current?.contains(event.target)) setOpen(false);
-    };
-    document.addEventListener("pointerdown", onPointerDown, true);
-    return () => document.removeEventListener("pointerdown", onPointerDown, true);
-  }, [open]);
-
-  function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-    if (!open) {
-      if ((event.key === "ArrowDown" || event.key === "ArrowUp") && event.target === triggerRef.current) {
-        event.preventDefault();
-        startAtRef.current = event.key === "ArrowUp" ? "last" : "first";
-        setOpen(true);
-      }
-      return;
-    }
-    if (event.key === "Tab") { close(true); return; }
-    if (event.key === "Escape") {
-      event.preventDefault();
-      event.stopPropagation();
-      close(true);
-      return;
-    }
-    if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
-    event.preventDefault();
-    const list = enabled();
-    if (!list.length) return;
-    const current = list.indexOf(document.activeElement as HTMLButtonElement);
-    let next = 0;
-    if (event.key === "ArrowDown") next = current < 0 ? 0 : (current + 1) % list.length;
-    else if (event.key === "ArrowUp") next = current <= 0 ? list.length - 1 : current - 1;
-    else if (event.key === "End") next = list.length - 1;
-    list[next].focus();
-  }
-
+/** Secondary actions, all in view (owner 2026-12-22: no action hides behind a ⋯ menu). */
+export function AttendeeScreenMenu({ items, describe, disabledReason }: { items: HeaderMenuItem[]; /** The row these actions belong to, for screen readers. */ describe?: string; disabledReason?: string }) {
   return (
-    <div className={styles.menuWrap} ref={wrapRef} onKeyDown={onKeyDown}>
-      <ProductButton ref={triggerRef} id={triggerId} type="button" variant="ghost" aria-haspopup="menu" aria-expanded={open}
-        aria-controls={open ? menuId : undefined} aria-describedby={reason ? reasonId : undefined} title={reason} endContent={<MoreIcon />} disabled={allDisabled}
-        {...(iconOnly ? { "aria-label": label, icon: <MoreIcon /> } : {})}
-        onClick={() => {
-          if (open) { close(true); return; }
-          startAtRef.current = "first";
-          setOpen(true);
-        }}>{iconOnly ? null : label}</ProductButton>
-      {reason ? <span id={reasonId} className="sr-only">{reason}</span> : null}
-      {open ? (
-        <div className={`${styles.menu} ${iconOnly ? styles.menuEnd : ""}`} id={menuId} role="menu" aria-labelledby={triggerId} ref={menuRef} tabIndex={-1}>
-          {items.map((item) => (
-            <button key={item.key} type="button" role="menuitem" tabIndex={-1} className={styles.menuItem} disabled={item.disabled}
-              onClick={() => {
-                close(true);
-                item.onSelect();
-              }}>{item.label}</button>
-          ))}
-        </div>
-      ) : null}
-    </div>
+    <>
+      {items.map((item) => (
+        <ProductButton key={item.key} type="button" variant="ghost" disabled={item.disabled} title={item.disabled ? disabledReason : undefined}
+          aria-label={describe ? `${describe} ${item.label}` : undefined} onClick={item.onSelect}>{item.label}</ProductButton>
+      ))}
+    </>
   );
 }

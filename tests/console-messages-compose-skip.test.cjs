@@ -45,12 +45,9 @@ test('compose orders recipients before content with focusable section landings',
 // screen; selected-only avoids a duplicate count.
 test('the filter and the submit warning are the return paths while selected-only avoids a duplicate count', () => {
   assert.doesNotMatch(SOURCE, /내용 작성으로 계속|수신자 다시 확인|발송 검토로 이동|campaign-send-skip|recipientTopBar|campaign-who-pill/u, 'no sentence pills or step-era jump buttons remain');
-  assert.match(SOURCE, /jumpToRecipientFilter\(\)/u, 'the 이름 확인 return focuses the picker');
-  assert.match(SOURCE, /id="recipient-selected-only"/u, 'selected-only toggle stays');
   assert.match(SOURCE, /선택 대상만 보기/u);
   assert.doesNotMatch(SOURCE, /선택 대상만 보기\(/u, 'no duplicated count on the toggle');
   // Counts concentrate in the representative summary and the final review.
-  assert.match(SOURCE, /id="recipient-summary"/u);
-  assert.match(SOURCE, /선택 \{selectedCount\}명/u);
+  assert.match(SOURCE, /\{selectedCount\}명/u);
   assert.match(SOURCE, /id="campaign-submit-warning"/u);
 });

@@ -16,6 +16,7 @@ import { postAttendeeRequest } from "../attendee-request";
 import AttendeeIcon from "../AttendeeIcons";
 import AttendeeStateMessage from "../ui/AttendeeStateMessage";
 import BottomAction from "../ui/BottomAction";
+import ContactText from "../ui/ContactText";
 import { organizerContactLine } from "../attendee-guidance";
 import { signupAvailability } from "../signup-availability";
 import { storeTicket } from "../../../../lib/attendee-ticket-storage";
@@ -729,7 +730,7 @@ export default function RegisterForm(initial: Props) {
             <p className="consent-meta">
               {consentText.includes("보유 기간") ? "보관 기간은 위 안내의 ‘보유 기간’에 적힌 대로입니다." : "보관 기간은 주최 측이 정합니다."}
             </p>
-            <p className="consent-meta">삭제 요청·보관 기간 문의: <strong>{recoveryContact || "행사 주최 측"}</strong></p>
+            <p className="consent-meta">삭제 요청·보관 기간 문의: <strong><ContactText>{recoveryContact || "행사 주최 측"}</ContactText></strong></p>
             <p className="consent-meta"><ProductLink variant="ghost" href="/privacy" target="_blank" rel="noopener noreferrer">개인정보처리방침 (새 탭)</ProductLink></p>
             {failure?.field === "consent" ? <p id="consent-error" role="alert">{failure.message}</p> : null}
           </div>

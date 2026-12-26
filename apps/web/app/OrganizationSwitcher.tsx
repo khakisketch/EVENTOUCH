@@ -4,6 +4,7 @@ import ProductButton from "./ui/ProductButton";
 import ProductInput from "./ui/ProductInput";
 import ProductLink from "./ui/ProductLink";
 import ProductSelect from "./ui/ProductSelect";
+import { roParticle } from "../lib/korean-particle.cjs";
 
 import ValidatedForm from "./ui/ValidatedForm";
 
@@ -119,7 +120,7 @@ export default function OrganizationSwitcher({ confirmLeave, suggestedOrganizati
     const roleTransition = restoring && target.role !== live.context?.role;
     if ((!restoring || roleTransition) && confirmLeave && !confirmLeave()) return;
     if ((!restoring || roleTransition) && formDirty && !consoleGuardAvailable && !window.confirm("작성 중인 조직 이름이 사라집니다. 이동할까요?")) return;
-    if (roleTransition && !window.confirm(`${target.name}에서 역할이 ${roleLabel(target.role)}로 바뀌었습니다. 현재 입력을 떠나 변경된 역할의 홈으로 이동할까요?`)) return;
+    if (roleTransition && !window.confirm(`${target.name}에서 역할이 ${roleLabel(target.role)}${roParticle(roleLabel(target.role))} 바뀌었습니다. 현재 입력을 떠나 변경된 역할의 홈으로 이동할까요?`)) return;
     await selectOrganization({ organizationId: target.id, organizationName: target.name, commandId: commandId(),
       mode: restoring ? "restore" : "switch", expectedContextVersion: state.contextVersion });
   }
@@ -212,6 +213,7 @@ function uncertainCommandLabel(command: string | null, path: string): string {
     case "program.save": return "프로그램 저장";
     case "timetable.save": return "타임테이블 저장";
     case "program.delete": return "프로그램 삭제";
+    case "draw.enter": return "추첨 응모";
     case "draw.run": return "추첨 실행";
     case "draw.publish": return "추첨 게시";
     case "message.create":
@@ -224,6 +226,8 @@ function uncertainCommandLabel(command: string | null, path: string): string {
     case "message.sync": return "메시지 동기화";
     case "template.save": return "템플릿 저장";
     case "template.archive": return "템플릿 보관·복원";
+    case "template.review-request": return "알림톡 검수 요청";
+    case "template.review-check": return "알림톡 승인 확인";
     case "participant.import": return "명단 가져오기";
     case "participant.status": return "참가자 상태 변경";
     case "participant.bulk-cancel": return "신청 일괄 취소";
@@ -256,6 +260,7 @@ function uncertainCommandLabel(command: string | null, path: string): string {
     case "check.reviewed-exit": return "확인 후 퇴장 기록";
     case "check.reconcile": return "출입 상태 복구";
     case "booth.save": return "부스 저장";
+    case "booth.delete": return "부스 삭제";
     case "booth.map.save": return "부스 지도 저장";
     case "booth.map.publish": return "부스 지도 게시";
     case "display.set": return "전광판 출력 변경";
@@ -349,7 +354,7 @@ export function OrganizationContextNotice({ confirmLeave }: { confirmLeave?: () 
         // its drafts, and the lock). This button never exits while
         // anything is pending.
         if (confirmLeave && !confirmLeave()) return;
-        if (!window.confirm(`${original.organizationName}에서 역할이 ${roleLabel(String(membership.role))}로 바뀌었습니다. 미확인 요청을 같은 요청으로 먼저 확인해야 하며, 복구해도 현재 화면은 유지되고 이동하지 않습니다. 계속할까요?`)) return;
+        if (!window.confirm(`${original.organizationName}에서 역할이 ${roleLabel(String(membership.role))}${roParticle(roleLabel(String(membership.role)))} 바뀌었습니다. 미확인 요청을 같은 요청으로 먼저 확인해야 하며, 복구해도 현재 화면은 유지되고 이동하지 않습니다. 계속할까요?`)) return;
       }
       await selectOrganization({ organizationId: original.organizationId, organizationName: original.organizationName,
         commandId: commandId(), mode: "restore", expectedContextVersion: data.contextVersion });
@@ -525,7 +530,7 @@ export function OrganizationContextNotice({ confirmLeave }: { confirmLeave?: () 
   return <section className={styles.notice} role="region" aria-label="작업 중인 조직 변경">
     <h2>작업 중인 조직이 바뀌었습니다</h2>
     <p>이 화면의 작업 조직: <strong>{original?.organizationName || "확인 필요"}</strong>. 입력과 미확인 요청은 그대로 두고 쓰기를 잠갔습니다.</p>
-    <p>{roleChanged ? `이 조직의 역할이 ${roleLabel(observed!.role)}로 바뀌었습니다. 변경된 역할의 홈에서 계속해야 합니다.` : observed && observed.organizationId !== original?.organizationId ? `다른 탭에서 선택한 조직: ${observed.organizationName}.` : "현재 소속과 접속 상태를 다시 확인하세요."} 원래 조직의 요청을 다른 조직으로 보내지 않습니다.</p>
+    <p>{roleChanged ? `이 조직의 역할이 ${roleLabel(observed!.role)}${roParticle(roleLabel(observed!.role))} 바뀌었습니다. 변경된 역할의 홈에서 계속해야 합니다.` : observed && observed.organizationId !== original?.organizationId ? `다른 탭에서 선택한 조직: ${observed.organizationName}.` : "현재 소속과 접속 상태를 다시 확인하세요."} 원래 조직의 요청을 다른 조직으로 보내지 않습니다.</p>
     <div className={styles.actions}>
       {original && !selection.attempt ? <ProductButton type="button" variant="primary" disabled={busy} onClick={() => void restore()}>{checkingRestore ? "소속 확인 중…" : roleChanged ? (hasPendingSameOrg ? "미확인 요청 복구 연결" : "변경된 역할의 홈으로 이동") : `${original.organizationName}에 다시 연결`}</ProductButton> : null}
       {canGoNew ? <ProductButton type="button" variant="secondary" disabled={busy || selection.uncertain || context.uncertainWrites > 0} onClick={goToObserved}>{observed?.organizationName}의 홈으로 이동</ProductButton> : null}

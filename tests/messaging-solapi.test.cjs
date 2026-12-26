@@ -39,7 +39,7 @@ function startMock() {
       const url = new URL(req.url, 'http://127.0.0.1');
       let parsed = null;
       try { parsed = JSON.parse(body || 'null'); } catch (err) {}
-      requests.push({ path: url.pathname, query: Object.fromEntries(url.searchParams), body: parsed, authorization: req.headers.authorization });
+      requests.push({ path: url.pathname, query: Object.fromEntries(url.searchParams), messageIds: url.searchParams.getAll('messageIds'), body: parsed, authorization: req.headers.authorization });
 
       if (hang) return;
 
@@ -421,7 +421,7 @@ test('polling-reads-status-by-message-id', async () => {
   assert.equal(result.results.M1.state, 'DELIVERED');
   assert.equal(result.results.M2.state, 'PENDING');
   const call = mock.requests.find((r) => r.path === '/messages/v4/list');
-  assert.deepEqual(call.query.messageIds, JSON.stringify(['M1', 'M2']));
+  assert.deepEqual(call.messageIds, ['M1', 'M2']);
 });
 
 test('polling-ignores-unrequested-and-mismatched-message-ids', async () => {
@@ -446,7 +446,8 @@ test('polling-more-ids-than-one-page-holds-is-split-into-batches', async () => {
   const ids = Array.from({ length: 1200 }, (unused, index) => `M${index}`);
   await provider.pollResults(ids);
   const calls = mock.requests.filter((r) => r.path === '/messages/v4/list');
-  assert.equal(calls.length, 3, '1200 ids at 500 per call');
+  assert.equal(calls.length, 12, '1200 ids at 100 per call: 500 in one address is refused with 414');
+  assert.deepEqual(calls.flatMap((call) => call.messageIds), ids);
 });
 
 test('polling-with-no-ids-does-not-call-the-provider', async () => {
@@ -463,7 +464,7 @@ test('duplicate-ids-are-polled-once', async () => {
   const provider = solapi.createSolapiProvider(config({ host }));
   await provider.pollResults(['M1', 'M1', 'M1']);
   const call = mock.requests.find((r) => r.path === '/messages/v4/list');
-  assert.deepEqual(call.query.messageIds, JSON.stringify(['M1']));
+  assert.deepEqual(call.messageIds, ['M1']);
 });
 
 test('a-group-read-can-be-used-to-recover-message-ids', async () => {

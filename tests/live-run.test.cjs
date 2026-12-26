@@ -20,6 +20,10 @@ nodeTest('stored live run is normalized: broken JSON degrades to an empty run, b
   assert.equal(isLiveRunKey('quizSet:qset-1'), true);
   assert.equal(isLiveRunKey('quizSet: x'), false);
   assert.equal(isLiveRunKey('unknown:1'), false);
+  // 2026-12-22: 간단 추첨·Q&A·만족도도 순서에 오른다. 같은 꼴(공백 없음, 120자 이하)만 받는다.
+  for (const key of ['pick:module-1', 'qa:module-2', 'survey:module-3', 'quizRank']) assert.equal(isLiveRunKey(key), true, key);
+  assert.equal(isLiveRunKey('quizRank:x'), false);
+  for (const key of ['pick:', 'qa: x', 'survey:' + 'x'.repeat(121), 'picks:1', 'qaa:1']) assert.equal(isLiveRunKey(key), false, key);
 });
 
 nodeTest('public projection never carries the live run', () => {
@@ -63,6 +67,10 @@ test('live.run.save: permission, key validation, revision guard, replay, partial
   assert.equal((await save('manager', { expectedRevision: 0, order: [`draw:${programId}`, `draw:${programId}`] })).status, 400, 'duplicate');
   assert.equal((await save('manager', { expectedRevision: 0, current: 'quizSet:nope' })).status, 404);
   assert.equal((await save('manager', { expectedRevision: 0, order: [`poll:${quiz.json.module.id}`] })).status, 404, 'a quiz is not a poll');
+  // 2026-12-22: pick:/qa:/survey:는 같은 종류의 프로그램만 가리킨다.
+  assert.equal((await save('manager', { expectedRevision: 0, order: [`pick:${poll.json.module.id}`] })).status, 404, 'a poll is not a simple draw');
+  assert.equal((await save('manager', { expectedRevision: 0, order: [`qa:${moduleId}`] })).status, 404, 'a draw is not a Q&A');
+  assert.equal((await save('manager', { expectedRevision: 0, order: [`survey:${foreignMod.json.module.id}`] })).status, 404, 'another event item');
   assert.equal((await world.workspace(event)).liveRun, undefined, 'refusals write nothing');
 
   const order = [`poll:${poll.json.module.id}`, `draw:${programId}`, 'quizAll'];
@@ -81,11 +89,15 @@ test('live.run.save: permission, key validation, revision guard, replay, partial
   assert.deepEqual(progressed.json.liveRun, { revision: 2, order, current: order[1], done: [order[0]] }, 'a partial save keeps the other fields');
   const cleared = await save('manager', { expectedRevision: 2, current: null });
   assert.equal(cleared.json.liveRun.current, null);
+  const picked = await save('manager', { expectedRevision: 3, current: `pick:${moduleId}` });
+  assert.equal(picked.status, 200, JSON.stringify(picked.json));
+  assert.equal(picked.json.liveRun.current, `pick:${moduleId}`, 'a simple draw module is a run item');
+  assert.equal((await save('manager', { expectedRevision: 4, current: null })).json.liveRun.current, null);
 
   const stored = (await world.workspace(event)).liveRun;
   assert.deepEqual(stored.order, order);
   const board = (await requestJson(harness.baseUrl, `/api/public/events/${event.slug}`)).json.workspace;
   assert.equal(JSON.stringify(board).includes('liveRun'), false, 'console-only');
   const boot = await requestJson(harness.baseUrl, `/api/events/${event.id}/bootstrap`, { cookie: world.cookies.manager });
-  assert.equal(boot.json.state.workspaces[event.id].liveRun.revision, 3, 'the console read carries it');
+  assert.equal(boot.json.state.workspaces[event.id].liveRun.revision, 5, 'the console read carries it');
 });

@@ -94,7 +94,11 @@ type ModalStackEntry = {
    * so the survivor can restore it when its own return target is gone.
    */
   inheritedFocus: HTMLElement | null;
+  /** Paint level above the shared backdrop's own z-index; 0 for the outermost dialog. */
+  level: number;
 };
+// `.dialog-backdrop` in globals.css.
+const BACKDROP_Z_INDEX = 60;
 const modalDialogStack: ModalStackEntry[] = [];
 
 function isModalStackTop(entry: ModalStackEntry): boolean {
@@ -223,7 +227,11 @@ export default function ConsoleDialog({
       dialog,
       restoreOverflow: modalDialogStack.length === 0 ? document.body.style.overflow : null,
       inheritedFocus: null,
+      level: modalDialogStack.length === 0 ? 0 : modalDialogStack[modalDialogStack.length - 1].level + 1,
     };
+    // Backdrops share one z-index, so a confirmation rendered earlier in the page than the sheet that
+    // asked for it would open behind that sheet: the dialog opened last always paints on top.
+    if (entry.level > 0 && dialog?.parentElement) dialog.parentElement.style.zIndex = String(BACKDROP_Z_INDEX + entry.level);
     // A modal inside a closed <details> is invisible and has no tab stops, yet it locks the page.
     // Callers must mount it outside any collapsible container.
     if (process.env.NODE_ENV !== "production" && dialog?.closest("details:not([open])")) {

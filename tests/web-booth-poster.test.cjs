@@ -9,7 +9,7 @@ const read = (name) => fs.readFileSync(path.join(directory, name), 'utf8');
 test('only available self-scan booth rows offer their own print preview', () => {
   const workspace = read('OperationsWorkspace.tsx');
   const row = workspace.slice(workspace.indexOf('headingId="ops-booths"'), workspace.indexOf('headingId="ops-booth-mode"'));
-  assert.match(row, /stampMode === "SELF" && !boothBlocked && state\.stage !== "ENDED" && \(booth\.status === "OPEN" \|\| booth\.status === "WAITING"\)/);
+  assert.match(row, /effective === "SELF" && !boothBlocked && state\.stage !== "ENDED" && \(booth\.status === "OPEN" \|\| booth\.status === "WAITING"\)/);
   assert.match(row, /<BoothPoster eventName=\{state\.eventName\} slug=\{state\.eventSlug\} boothId=\{booth\.id\} boothName=\{booth\.name\} zone=\{booth\.zone\} publicBase=\{publicBase\}/);
   assert.match(workspace, /const boothBlocked = archived \|\| !canWriteBooth \|\| operationLocked/);
 });
@@ -19,7 +19,8 @@ test('the booth poster uses the fixed booth link, offers a PNG, and shares the i
   const booth = source.slice(source.indexOf('export function BoothPoster'));
   assert.match(booth, /\/home\?view=stamp&booth=\$\{encodeURIComponent\(boothId\)\}/);
   assert.match(booth, /<QRCode value=\{url\}/);
-  assert.match(booth, /PNG 저장/);
+  assert.match(booth, /action=\{<ProductButton type="button" variant="secondary" onClick=\{savePng\}>PNG 저장<\/ProductButton>\}/);
+  assert.match(source, /footer=\{<>\{action\}<ProductButton type="button" variant="primary" onClick=\{print\}>인쇄하기<\/ProductButton><\/>\}/, 'PNG 저장 sits right beside 인쇄하기 (owner 2026-12-23)');
   assert.match(booth, /toBlob/);
   assert.match(booth, /인증하기/);
   assert.match(booth, /이전 안내판의 QR은 유효합니다/);

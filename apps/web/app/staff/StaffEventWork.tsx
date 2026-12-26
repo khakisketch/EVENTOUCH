@@ -1453,6 +1453,8 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
   const selectedBooth = activeTask === "booth"
     ? activeScope.booths.find((booth) => booth.id === boothId) ?? null
     : null;
+  // The selected booth's own 인증 방식 wins over the event's.
+  const boothMode = selectedBooth?.authMode === "SELF" || selectedBooth?.authMode === "STAFF" ? selectedBooth.authMode : activeScope.stampMode;
   const isExitDesk = activeTask === "desk" && selectedDesk?.action === "OUT";
   const deskClosed = activeTask === "desk" && selectedDesk?.open === false;
   const deskRefreshRequired = activeTask === "desk" && (Boolean(rewardDeskError) || result.kind === "failed" && (result.deskRefreshRequired || result.sourceRefreshRequired));
@@ -1465,7 +1467,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
   // stays in local state while the scanner and its fallback are out of view.
   const boothAvailable = activeScope.stampAvailable && !boothStatusStale && !loadError;
   const scanInputHasWork = activeTask === "desk" ||
-    (activeScope.stampMode !== "SELF" && boothAvailable && !boothLimitReached && (!boothStatus || boothCanAttempt(boothStatus) || Boolean(ticket.trim())));
+    (boothMode !== "SELF" && boothAvailable && !boothLimitReached && (!boothStatus || boothCanAttempt(boothStatus) || Boolean(ticket.trim())));
   const taskChecks = activeTask === "desk" ? activeScope.checks.filter((check) => check.action !== "STAMP") : [];
   const deskSourcesAvailable = activeScope.participantsAvailable && activeScope.checksAvailable;
   const boothVisits = activeTask === "booth"
@@ -2133,7 +2135,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
   }
 
   const walkIn = result.kind === "ok" && result.action === "IN" && !result.correctionChanged && !historicalScan;
-  const selfBooth = activeTask === "booth" && activeScope.stampMode === "SELF";
+  const selfBooth = activeTask === "booth" && boothMode === "SELF";
   const cameraMounted = !selfBooth && cameraOpen && ready && !orgChanged && !scanUnknown && !laptop;
   // H03 (docs/design-decisions.md HD1): 노트북·콘솔 데스크 모드는 성공 결과가 「다음 참가자」 전까지 남는다. 휴대폰 카메라 띠·키오스크·태블릿은 지금 그대로.
   const deskHold = deskHoldActive({
@@ -3023,13 +3025,13 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
       <div className={prizeStyles.fieldStage} data-tone={stageTone}>
         {selfBooth && activeScope.stampAvailable ? (
           <div className={prizeStyles.selfStage}>
-      {activeTask === "booth" && activeScope.stampAvailable && activeScope.stampMode === "SELF" && (!selectedBooth || ready) ? (
+      {activeTask === "booth" && activeScope.stampAvailable && boothMode === "SELF" && (!selectedBooth || ready) ? (
         <StaffNote tone="info" role="status">
           참가자가 직접 인증하는 방식입니다. QR을 보여주고 참가자 홈 &gt; 부스 인증에서 카메라로 바로 인증하도록 안내하세요.
           이 화면에서 티켓을 대신 처리하지 않습니다.
         </StaffNote>
       ) : null}
-      {activeTask === "booth" && activeScope.stampMode === "SELF" && ready && !writeLocked ? (
+      {activeTask === "booth" && boothMode === "SELF" && ready && !writeLocked ? (
         <div className="staff-booth-code">
           <p>이 QR을 참가자에게 보여주세요. 참가자는 참가자 홈 &gt; 부스 인증에서 카메라로 찍어 바로 인증하고, 카메라를 쓸 수 없으면 아래 코드를 직접 입력합니다.</p>
           <p className={prizeStyles.boothQrCaption}>{selectedBooth?.name ?? "부스"} 인증 QR</p>
@@ -3441,7 +3443,29 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
             <ProductButton type="button" variant="ghost" className={prizeStyles.barButton} disabled={scanControlsLocked || submitting || !selectedDesk || deskHold} aria-keyshortcuts={deskKeys ? "F2" : undefined} onClick={() => chooseEntryMode("roster")}>이름으로 찾기{deskKeys ? <kbd className={prizeStyles.key}>F2</kbd> : null}</ProductButton>
           ) : null}
           <ProductButton type="button" variant="ghost" className={prizeStyles.barButton} onClick={() => setSheet("recent")}>최근 처리 · 정정</ProductButton>
-          <ProductButton type="button" variant="ghost" className={prizeStyles.barButton} onClick={() => setSheet("more")}>더 보기</ProductButton>
+            <ProductButton type="button" variant="ghost" className={prizeStyles.barButton} disabled={writeLocked || submitting || deskHold} onClick={() => setSheet("code")}>코드 직접 입력</ProductButton>
+          {activeTask === "desk" && selectedDesk ? (
+            <DeskPoster eventName={activeScope.eventName} slug={embedded.slug} deskId={selectedDesk.id} deskName={selectedDesk.name || "입장"}
+              nametag={selectedDesk.nametag !== false} publicBase={embedded.publicBase}
+              trigger={(open) => <ProductButton type="button" variant="ghost" className={prizeStyles.barButton} onClick={open}>안내판 인쇄</ProductButton>} />
+          ) : null}
+            {rewardEnabled && isExitDesk && assignment ? (
+              <ProductButton type="button" variant="ghost" className={prizeStyles.barButton} disabled={scanUnknown || receiptLock} onClick={() => setSheet("rewards")}>경품 조회</ProductButton>
+            ) : null}
+            {cameraMounted ? (
+              <ProductButton type="button" variant="ghost" className={prizeStyles.barButton} disabled={submitting || scanControlsLocked} onClick={() => { setCameraOpen(false); }}>카메라 끄기</ProductButton>
+            ) : null}
+            {selectedDesk ? (
+              <ProductButton type="button" variant="ghost" className={prizeStyles.barButton} onClick={() => {
+                // The staff screen of this desk in its own window (second monitor, kiosk, tablet). The same login and
+                // assignment apply; the direction in the address is only what the window asks to confirm.
+                window.open(`/staff/events/${encodeURIComponent(targetEventId)}?desk=${encodeURIComponent(selectedDesk.id)}&as=${selectedDesk.action === "OUT" ? "OUT" : "IN"}`, "_blank", "noopener");
+              }}>새 창으로 열기</ProductButton>
+            ) : null}
+            {fullscreenAvailable ? (
+              <ProductButton type="button" variant="ghost" className={prizeStyles.barButton} aria-pressed={fullscreen} onClick={() => void toggleFullscreen()}>{fullscreen ? "전체 화면 끝내기" : "전체 화면"}</ProductButton>
+            ) : null}
+          <ProductButton type="button" variant="ghost" className={prizeStyles.barButton} onClick={() => setSheet("more")}>받기 설정</ProductButton>
           {activeTask === "desk" && !isExitDesk && selectedDesk && selectedDesk.nametag !== false ? (
             <label className={prizeStyles.barToggle}>
               <input type="checkbox" checked={autoPrint} aria-describedby="nametag-auto-hint-bar" onChange={(event) => { setAutoPrint(event.target.checked); saveNameTagPreference({ auto: event.target.checked }); }} />
@@ -3576,20 +3600,8 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
         </ConsoleDialog>
       ) : null}
       {sheet === "more" && embedded ? (
-        <ConsoleDialog title="더 보기" presentation="drawer" stickyChrome onClose={() => setSheet(null)}>
+        <ConsoleDialog title="받기 설정" presentation="drawer" stickyChrome onClose={() => setSheet(null)}>
           <div className={prizeStyles.moreList}>
-            <ProductButton type="button" variant="ghost" disabled={writeLocked || submitting || deskHold} onClick={() => setSheet("code")}>코드 직접 입력</ProductButton>
-          {activeTask === "desk" && selectedDesk ? (
-            <DeskPoster eventName={activeScope.eventName} slug={embedded.slug} deskId={selectedDesk.id} deskName={selectedDesk.name || "입장"}
-              nametag={selectedDesk.nametag !== false} publicBase={embedded.publicBase}
-              trigger={(open) => <ProductButton type="button" variant="ghost" className={prizeStyles.barButton} onClick={open}>안내판 인쇄</ProductButton>} />
-          ) : null}
-            {rewardEnabled && isExitDesk && assignment ? (
-              <ProductButton type="button" variant="ghost" disabled={scanUnknown || receiptLock} onClick={() => setSheet("rewards")}>경품 조회</ProductButton>
-            ) : null}
-            {cameraMounted ? (
-              <ProductButton type="button" variant="ghost" disabled={submitting || scanControlsLocked} onClick={() => { setCameraOpen(false); setSheet(null); }}>카메라 끄기</ProductButton>
-            ) : null}
             {activeTask === "desk" && activeScope.desks.length > 1 ? (
               <label className={prizeStyles.sidePaper}>
                 <span>받는 곳</span>
@@ -3622,17 +3634,6 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
               <input type="checkbox" checked={autoNext} onChange={(event) => setAutoNext(event.target.checked)} />
               <span>결과 자동 넘김</span>
             </label>
-            {selectedDesk ? (
-              <ProductButton type="button" variant="ghost" onClick={() => {
-                // The staff screen of this desk in its own window (second monitor, kiosk, tablet). The same login and
-                // assignment apply; the direction in the address is only what the window asks to confirm.
-                window.open(`/staff/events/${encodeURIComponent(targetEventId)}?desk=${encodeURIComponent(selectedDesk.id)}&as=${selectedDesk.action === "OUT" ? "OUT" : "IN"}`, "_blank", "noopener");
-              }}>새 창으로 열기</ProductButton>
-            ) : null}
-            {fullscreenAvailable ? (
-              <ProductButton type="button" variant="ghost" aria-pressed={fullscreen} onClick={() => void toggleFullscreen()}>{fullscreen ? "전체 화면 끝내기" : "전체 화면"}</ProductButton>
-            ) : null}
-            <ProductLink variant="ghost" href={embedded.setupHref}>접수 설정</ProductLink>
           </div>
         </ConsoleDialog>
       ) : null}

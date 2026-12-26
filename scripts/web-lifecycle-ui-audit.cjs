@@ -1,5 +1,5 @@
 'use strict';
-const { openCreateSettings, openSettingsBasics, openStageFold, openSheetManage, startStageTransition, finishStageTransition, selectSavedReport } = require('./ui-journey-helpers.cjs');
+const { confirmAction, openCreateSettings, openSettingsBasics, openStageFold, openSheetManage, startStageTransition, finishStageTransition, selectSavedReport } = require('./ui-journey-helpers.cjs');
 
 // Full lifecycle through the rendered UI: ONE event created in the browser,
 // then public setup/publish, participant signup, operator approval, staff
@@ -302,7 +302,7 @@ async function main() {
     await login.getByText('게시해도 접수는 행사를 운영 준비 단계로 바꾸면 열립니다.', { exact: true }).waitFor({ timeout: 15000 });
     check('DRAFT 신청 양식 names the remaining stage step before publishing', true);
     await login.getByRole('button', { name: '양식 게시', exact: true }).click();
-    await login.getByRole('group', { name: '실행 확인', exact: true }).getByRole('button', { name: '양식 게시', exact: true }).click();
+    await login.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]').getByRole('button', { name: '양식 게시', exact: true }).click();
     // The success sentence follows the stage: in 기획 it names the remaining step instead of claiming an opening.
     await login.getByText('양식을 게시했습니다. 진행 단계에서 운영 준비 단계로 전환하면 접수가 열립니다.').first().waitFor({ timeout: 15000 });
     check('DRAFT publish success names the remaining stage step', true);
@@ -414,6 +414,7 @@ async function main() {
     await axePage(roster, 'roster 1280');
     await roster.locator('#roster-search').fill(participantName);
     await roster.getByRole('button', { name: '승인', exact: true }).first().click();
+    await confirmAction(roster, '참가 승인');
     await roster.getByText(/승인했습니다|바꿨습니다/).first().waitFor({ timeout: 15000 });
     check('operator approval persists APPROVED for A',
       (await snapshot()).participants.find((p) => p.phone === participantPhone)?.status === 'APPROVED');
@@ -622,6 +623,7 @@ async function main() {
     await roster.goto(`${baseUrl}/console/events/${encodeURIComponent(eventId)}/participants`);
     await roster.locator('#roster-search').fill(participantBName);
     await roster.getByRole('button', { name: '승인', exact: true }).first().click();
+    await confirmAction(roster, '참가 승인');
     await roster.getByText(/승인했습니다|바꿨습니다/).first().waitFor({ timeout: 15000 });
     await regB.getByRole('button', { name: '상태 다시 확인', exact: true }).click();
     await regB.getByRole('img', { name: /님의 행사 입장 및 퇴장용 QR/ }).waitFor({ timeout: 15000 });
@@ -671,6 +673,7 @@ async function main() {
     await roster.getByRole('button', { name: `${participantBName} 참가자 상세`, exact: true }).click();
     await openSheetManage(roster);
     await roster.getByLabel(`${participantBName} 상태 변경`).selectOption('APPROVED');
+    await confirmAction(roster, /^참가 (승인|확정)$/);
     await roster.getByText(/바꿨습니다/).first().waitFor({ timeout: 15000 });
     const reapprovedB = (await snapshot()).participants.find((p) => p.phone === participantBPhone) || {};
     check('operator re-approval persists APPROVED for B (recovery)', reapprovedB.status === 'APPROVED');
@@ -704,22 +707,26 @@ async function main() {
     // The route skeleton draws the same h1 while the page loads: wait for the real list bar before measuring or capturing.
     await rep.getByRole('button', { name: '보고서 만들기', exact: true }).first().waitFor({ state: 'visible', timeout: 15000 });
     await rep.screenshot({ path: path.join(OUT, '27-reports-1280-first.png') });
-    // With no saved report the screen opens the creation panel by itself (its 보고서 만들기 is the page's primary action); the list bar's
-    // own button stays hidden until a report exists, so measure the visible one.
+    // With no saved report 보고서 만들기 is the page's primary action; it opens the create popup.
     await geometry(rep, 'reports 1280', 'button:has-text("보고서 만들기"):visible');
     await axePage(rep, 'reports 1280');
+    await rep.getByRole('button', { name: '보고서 만들기', exact: true }).first().click();
     await rep.locator('#report-title').waitFor({ timeout: 15000 });
     await rep.screenshot({ path: path.join(OUT, '28-report-create-1280.png') });
     await rep.locator('#report-title').fill('완주 여정 결과 보고서');
-    await rep.locator('#report-summary').fill('신청부터 승인·입장·취소까지 이어진 여정을 확인한 보고서입니다.');
     await rep.getByRole('button', { name: '보고서 만들기', exact: true }).last().click();
     await rep.getByText(/보고서 초안을 만들었습니다/).first().waitFor({ timeout: 15000 });
     // Reports are tabs now: the new report's tab opens its document (there is no 내용 보기 button).
     await selectSavedReport(rep, /완주 여정 결과 보고서/); // the tabs sit in the folded 「보고서 이력」
     await rep.locator('#report-detail').waitFor({ timeout: 15000 });
     await rep.screenshot({ path: path.join(OUT, '29-report-detail-1280.png'), fullPage: true });
-    check('report snapshot counts the real check-in',
-      (await rep.getByText(/누적 입장 1명/).count()) > 0 && (await rep.getByText(/현재 입장 1명/).count()) > 0);
+    // 2026-12-23 (owner 시안): the saved report is a slide deck; its data slide prints the frozen check-in count.
+    const made = (await snapshot()).reports.find(report => report.title === '완주 여정 결과 보고서');
+    const deck = await rep.context().newPage();
+    await deck.goto(`${baseUrl}/console/events/${encodeURIComponent(eventId)}/reports/${made.id}/slides`);
+    check('report snapshot counts the real check-in', made.snapshot.metrics.checked === 1 && made.snapshot.metrics.inside === 1
+      && /1명\s*QR 체크인 참가자/.test(await deck.getByRole('main', { name: '슬라이드' }).innerText()));
+    await deck.close();
 
     // ---- 20. LIVE→ENDED with the intake still open (server permits it) ----
     const peopleBefore = (await snapshot()).participants.length;
@@ -784,7 +791,7 @@ async function main() {
     // Intake can still be closed from ENDED through the same UI.
     await login.getByRole('button', { name: '접수 닫기', exact: true }).click();
     // The confirmation is an inline "실행 확인" group, not a dialog.
-    await login.getByRole('group', { name: '실행 확인', exact: true }).getByRole('button', { name: '접수 닫기', exact: true }).click();
+    await login.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]').getByRole('button', { name: '접수 닫기', exact: true }).click();
     await login.getByText('접수를 닫았습니다').first().waitFor({ timeout: 15000 });
     check('intake closed through 참가 접수 UI in ENDED', (await snapshot()).registrationOpen === false);
     const toArchive = await startStageTransition(login, '보관');

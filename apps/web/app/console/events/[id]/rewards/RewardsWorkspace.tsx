@@ -10,7 +10,6 @@ import { loginHrefForLocation } from "../../../../auth-redirect";
 import ConsoleConfirm from "../../../console-ui/ConsoleConfirm";
 import { SearchIcon } from "../../../console-ui/ConsoleIcons";
 import ConsolePage from "../../../console-ui/ConsolePage";
-import { LuckyDrawViewSwitch } from "../../../console-ui/ConsoleViewSwitch";
 import ConsoleFeedback from "../../../console-ui/ConsoleFeedback";
 import RewardGlyph from "./RewardGlyph";
 import ConsoleStatePanel from "../../../console-ui/ConsoleStatePanel";
@@ -586,14 +585,14 @@ export default function RewardsWorkspace({ eventId }: { eventId: string }) {
 
   if (state.kind === "loading" || (state.kind === "ready" && loadedEventId !== eventId)) {
     return (
-      <ConsolePage pageId="rewards" titleSwitch={<LuckyDrawViewSwitch eventId={eventId} current="rewards" />} eventId={eventId}>
+      <ConsolePage pageId="rewards" eventId={eventId}>
         <ConsoleStatePanel kind="loading" shape="list" message="경품 정보를 불러오고 있습니다." />
       </ConsolePage>
     );
   }
   if (state.kind === "failed") {
     return (
-      <ConsolePage pageId="rewards" titleSwitch={<LuckyDrawViewSwitch eventId={eventId} current="rewards" />} eventId={eventId}>
+      <ConsolePage pageId="rewards" eventId={eventId}>
         {/* ConsoleStatePanel dispatches eventouch:shell-reload before its "다시 불러오기" callback. */}
         <ConsoleStatePanel kind="failed" message={state.message} onRetry={() => setReloadTick((tick) => tick + 1)} />
       </ConsolePage>
@@ -740,8 +739,8 @@ export default function RewardsWorkspace({ eventId }: { eventId: string }) {
                     : reward.sourceKind === "stamp" ? "스탬프 완주"
                       : "원천 기록 없음"}
               {reward.sourceKind === "draw" && reward.drawProgramKnown ? <> · <ProductLink variant="ghost" href={drawHref}>럭키드로우·투표에서 보기 ›</ProductLink></> : null}
-              {reward.sourceKind === "roulette" && reward.drawOn ? <> · <ProductLink variant="ghost" href={`/console/events/${encodeURIComponent(eventId)}/draws#draws-roulette`}>룰렛 설정 보기 ›</ProductLink></> : null}
-              {reward.sourceKind === "stamp" && reward.stampOn ? <> · <ProductLink variant="ghost" href={`/console/events/${encodeURIComponent(eventId)}/booths#ops-stamp-goal`}>스탬프 완주 설정 보기 ›</ProductLink></> : null}
+              {reward.sourceKind === "roulette" && reward.drawOn ? <> · <ProductLink variant="ghost" href={`/console/events/${encodeURIComponent(eventId)}/draws/roulette`}>룰렛 설정 보기 ›</ProductLink></> : null}
+              {reward.sourceKind === "stamp" && reward.stampOn ? <> · <ProductLink variant="ghost" href={`/console/events/${encodeURIComponent(eventId)}/booths/goal`}>스탬프 완주 설정 보기 ›</ProductLink></> : null}
             </p>
             <p>
               등록 {formatTime(reward.at)}
@@ -806,7 +805,7 @@ export default function RewardsWorkspace({ eventId }: { eventId: string }) {
   return (
     <ConsolePage
       pageId="rewards"
-      titleSwitch={<LuckyDrawViewSwitch eventId={eventId} current="rewards" />}
+     
       eventId={eventId}
       eventName={state.eventName}
       headerActions={<>

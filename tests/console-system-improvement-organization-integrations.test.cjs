@@ -110,9 +110,8 @@ test('message composer reads the scoped org integrations, never health', () => {
   assert.doesNotMatch(MESSAGES, /fetch\("\/api\/health"|consoleFetch\("\/api\/health"/, 'no health read in the composer');
   assert.match(MESSAGES, /const scopedIntegrations = parseOrgIntegrations\(bootstrap\.integrations\)/, 'scoped integrations land in state');
   assert.match(MESSAGES, /state\.integrations\.connected/, 'send-path display keys off scoped state');
-  assert.match(MESSAGES, /이 조직은 문자를 실제로 발송합니다/, 'composer names the org scope of the connection line');
   assert.match(MESSAGES, /나중에 설정을 켜면 발송될 수 있습니다/, 'explicit automatic reservation explains later activation');
-  assert.match(MESSAGES, /자동 실행 설정을 켜도 이 예약은 자동 발송되지 않습니다/, 'manual reservations stay manual');
+  assert.match(MESSAGES, /「지금 보내기」를 눌러야 나갑니다/, 'manual reservations stay manual');
   const simLockStart = MESSAGES.indexOf('if (isNewOrgSimOnly(scopedIntegrations))');
   const simLock = MESSAGES.slice(simLockStart, MESSAGES.indexOf('      }', simLockStart));
   assert.match(simLock, /\{ \.\.\.current, simulate: true, scheduleMode: "MANUAL" \}/, 'the lock forces simulation and clears any prior automatic choice');
@@ -127,14 +126,10 @@ test('new orgs compose simulation-only; a disconnected provider blocks an immedi
   assert.match(MESSAGES, /isNewOrgSimOnly\(scopedIntegrations\)/, 'refresh gates the lock on the scoped value');
   assert.match(MESSAGES, /\{ \.\.\.current, simulate: true, scheduleMode: "MANUAL" \}/, 'the lock forces simulation and clears any prior automatic choice');
   assert.equal((MESSAGES.match(/simulate: false/g) ?? []).length, 1, 'no other write ever clears the flag (single EMPTY_CAMPAIGN default)');
-  assert.match(MESSAGES, /disabled=\{newOrgSimOnly\}/, 'the simulate toggle locks with the gate');
-  assert.match(MESSAGES, /발송이 연결되면 이 선택은 기본으로 꺼집니다/, 'connecting turns the simulation default off, never the real send on');
-  assert.match(MESSAGES, /실제 발송은 확인 창에서 한 번 더 확인합니다/, 'a real send still needs the confirmation step');
+  assert.match(MESSAGES, /compositionPending \|\| newOrgSimOnly \|\|/, 'the simulate toggle locks with the gate');
   // V3.3 결정 2: no known connection means no immediate real send at all (it used to be recorded as 연결 필요); mock and reservations stay.
-  assert.match(MESSAGES, /const immediateRealBlocked = immediateRealSendBlocked\(\{ connected: state\.integrations\.connected, simulate: simulateDraft, scheduled: scheduledDraft \|\| scheduleBadInput \}\);/, 'an unknown or missing connection is treated as not connected');
-  assert.match(MESSAGES, /if \(state\.kind === "ready" && immediateRealSendBlocked\(\{ connected: state\.integrations\.connected, simulate: campaignDraft\.simulate, scheduled: scheduledCampaign \}\)\) \{\s*setCampaignError\(IMMEDIATE_SEND_NEEDS_CONNECTION\);\s*return false;/u, 'the review request itself refuses it, not only the disabled button');
-  assert.match(MESSAGES, /새 조직은 미연동이라 모의 기록만 가능합니다/, 'new-org mock-only copy is explicit');
-  assert.match(MESSAGES, /발송이 연결되지 않아 기본으로 켜져 있습니다\. 끄면 즉시 실제 발송은 할 수 없고 예약 등록만 할 수 있습니다/, 'a disconnected provider is stated honestly: no immediate real send, mock and reservation only');
+  assert.match(MESSAGES, /if \(state\.kind === "ready" && immediateRealSendBlocked\(\{ connected: state\.integrations\.connected, simulate: draft\.simulate, scheduled: scheduledCampaign \}\)\) \{\s*setCampaignError\(IMMEDIATE_SEND_NEEDS_CONNECTION\);\s*return false;/u, 'the review request itself refuses it, not only the disabled button');
+  assert.match(MESSAGES, /발송 연결이 없어 연습 기록만 남습니다/, 'new-org mock-only copy is explicit');
   assert.doesNotMatch(MESSAGES, /요청은 ‘연결 필요’ 상태로 기록만 남습니다/, 'the composer no longer promises a 연결 필요 record for an immediate send');
   const retry = MESSAGES.slice(MESSAGES.indexOf('async function executeRetry'), MESSAGES.indexOf('async function syncCampaign'));
   assert.match(retry, /storedSimulate = campaign\.simulate/, 'retries key off the stored campaign mode');

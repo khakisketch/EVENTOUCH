@@ -481,6 +481,14 @@ export function confirmsTemplateSave(payload: unknown, value: unknown): boolean 
       !Object.hasOwn(template, "solapiTemplateId") || !(template.solapiTemplateId === null || typeof template.solapiTemplateId === "string") ||
       (typeof input.description === "string" && (typeof template.description === "string" ? template.description : "") !== input.description.trim()) ||
       (typeof input.id === "string" && input.id && template.id !== input.id)) return false;
+  if (Array.isArray(input.buttons)) {
+    const saved = Array.isArray(template.buttons) ? template.buttons : [];
+    const same = (left: unknown, right: unknown) => {
+      const a = asRecord(left), b = asRecord(right);
+      return Boolean(a && b) && a?.target === b?.target && String(a?.name ?? "").trim() === b?.name && (a?.target !== "URL" || String(a?.url ?? "").trim() === b?.url);
+    };
+    if (saved.length !== input.buttons.length || !input.buttons.every((button, index) => same(button, saved[index]))) return false;
+  }
   if (input.expectedVersion !== undefined && (!Number.isSafeInteger(input.expectedVersion) || template.version !== Number(input.expectedVersion) + 1)) return false;
   if (typeof input.solapiTemplateId === "string" && input.solapiTemplateId.trim()) return template.solapiTemplateId === input.solapiTemplateId.trim();
   // The existing API retains an old approval ID when an update submits an
@@ -499,13 +507,14 @@ export function confirmsTemplateArchive(payload: unknown, value: unknown, expect
     (template.solapiTemplateId || "") === (source.solapiTemplateId || ""));
 }
 
-function displaySnapshot(value: unknown): { type: string; moduleId: string; noticeId: string; drawId: string; at: string; hidden: boolean } {
+function displaySnapshot(value: unknown): { type: string; moduleId: string; noticeId: string; drawId: string; sceneId?: string; at: string; hidden: boolean } {
   const source = asRecord(value) ?? {};
   return {
     type: text(source.type),
     moduleId: text(source.moduleId),
     noticeId: text(source.noticeId),
     drawId: text(source.drawId),
+    ...(source.type === "scene" ? { sceneId: text(source.sceneId) } : {}),
     at: text(source.at),
     hidden: source.hidden === true,
   };
@@ -582,9 +591,12 @@ export function confirmsDrawOperation(command: string, payload: unknown, value: 
   if (command === "roulette.config.save" || command === "roulette.config.save-reviewed") {
     const config = asRecord(result.rouletteConfig);
     if (command === "roulette.config.save-reviewed" && (!Number.isSafeInteger(input.expectedVersion) || result.rouletteConfigVersion !== Number(input.expectedVersion) + 1)) return false;
-    if (!config || !Array.isArray(input.prizes) || !Array.isArray(config.prizes) ||
-        config.status !== input.status || config.startsAt !== (input.startsAt || null) ||
-        config.endsAt !== (input.endsAt || null) || config.prizes.length !== input.prizes.length) return false;
+    // 상태만 바꾸는 저장(라이브 이벤트 현황의 룰렛 열기·마감)은 서버가 상품·기간을 그대로 둔다: 보낸 칸만 맞춰 본다.
+    if (!config || !Array.isArray(config.prizes) || ("status" in input && config.status !== input.status) ||
+        ("startsAt" in input && config.startsAt !== (input.startsAt || null)) ||
+        ("endsAt" in input && config.endsAt !== (input.endsAt || null))) return false;
+    if (!("prizes" in input)) return true;
+    if (!Array.isArray(input.prizes) || config.prizes.length !== input.prizes.length) return false;
     return input.prizes.every((raw, index) => {
       const expected = asRecord(raw);
       const actual = asRecord((config.prizes as unknown[])[index]);
@@ -684,6 +696,41 @@ export function confirmsDrawOperation(command: string, payload: unknown, value: 
 export function confirmsProgramOperation(command: string, commandId: string, payload: unknown, value: unknown, expectedDrawId?: string): boolean {
   const input = asRecord(payload);
   const result = asRecord(value);
+  // 퀴즈 하나를 통째로 고치기: 보낸 문제 수·순서·제목(그대로 둔 문제는 id)이 결과와 같고, 묶음이면 이름과 순서도 같다.
+  if (command === "quiz.edit.save") {
+    const sent = Array.isArray(input?.questions) ? input.questions as unknown[] : null;
+    const saved = Array.isArray(result?.modules) ? result.modules as unknown[] : null;
+    if (!sent?.length || !saved || saved.length !== sent.length) return false;
+    const ids: string[] = [];
+    for (let at = 0; at < saved.length; at += 1) {
+      const module = asRecord(saved[at]);
+      const question = asRecord(sent[at]);
+      if (!module || !question || module.type !== "quiz" || typeof module.id !== "string" || !module.id) return false;
+      if (typeof question.id === "string" && question.id !== module.id) return false;
+      if (question.keep !== true && (typeof question.title !== "string" || module.title !== question.title.trim())) return false;
+      ids.push(module.id);
+    }
+    if (typeof input?.id !== "string" || !input.id) return !result?.quizSet;
+    const set = asRecord(result?.quizSet);
+    return Boolean(set && set.id === input.id && typeof input.title === "string" && set.title === input.title.trim() && JSON.stringify(set.moduleIds) === JSON.stringify(ids));
+  }
+  // 퀴즈 여러 문제 한 번에 만들기: 보낸 문제 수·제목 순서 그대로 만들어졌고, 묶음 이름을 보냈으면 그 순서의 묶음이 하나 생겼다.
+  if (command === "quiz.bulk.save") {
+    const sent = Array.isArray(input?.questions) ? input.questions as unknown[] : null;
+    const made = Array.isArray(result?.modules) ? result.modules as unknown[] : null;
+    if (!sent?.length || !made || made.length !== sent.length) return false;
+    const ids: string[] = [];
+    for (let at = 0; at < made.length; at += 1) {
+      const module = asRecord(made[at]);
+      const question = asRecord(sent[at]);
+      if (!module || !question || module.type !== "quiz" || typeof module.id !== "string" || !module.id ||
+          typeof question.title !== "string" || module.title !== question.title.trim()) return false;
+      ids.push(module.id);
+    }
+    if (typeof input?.setTitle !== "string" || !input.setTitle.trim()) return !result?.quizSet;
+    const set = asRecord(result?.quizSet);
+    return Boolean(set && set.title === input.setTitle.trim() && Array.isArray(set.moduleIds) && JSON.stringify(set.moduleIds) === JSON.stringify(ids));
+  }
   if (!input || !result || typeof input.id !== "string" || !input.id) return false;
   if (command === "module.status") {
     const module = asRecord(result.module);
@@ -903,14 +950,19 @@ export function confirmsReportCommand(command: string, commandId: string, payloa
   if (command !== "report.create" && command !== "report.update") return false;
   if (command === "report.update" && typeof input.expectedVersion === "number" &&
       Number(report.version) !== input.expectedVersion + 1) return false;
+  // Slide-deck reports send title (+ slides/ratio on save). Legacy document
+  // fields are only compared when a caller still sends them.
   if (report.id !== (command === "report.create" ? commandId : input.id) || report.status !== "DRAFT" ||
       typeof input.title !== "string" || report.title !== input.title.trim() ||
-      typeof input.subtitle !== "string" || report.subtitle !== input.subtitle.trim() ||
-      typeof input.coverNote !== "string" || report.coverNote !== input.coverNote.trim() ||
-      typeof input.summary !== "string" || report.summary !== input.summary.trim() ||
-      typeof input.color !== "string" || report.color !== input.color.toUpperCase() ||
-      !Array.isArray(input.sections) || !Array.isArray(report.sections) ||
-      JSON.stringify(input.sections) !== JSON.stringify(report.sections)) return false;
+      (input.subtitle !== undefined && report.subtitle !== String(input.subtitle).trim()) ||
+      (input.coverNote !== undefined && report.coverNote !== String(input.coverNote).trim()) ||
+      (input.summary !== undefined && report.summary !== String(input.summary).trim()) ||
+      (typeof input.color === "string" && report.color !== input.color.toUpperCase()) ||
+      (input.sections !== undefined && (!Array.isArray(input.sections) || !Array.isArray(report.sections) ||
+        JSON.stringify(input.sections) !== JSON.stringify(report.sections))) ||
+      (input.ratio !== undefined && report.ratio !== input.ratio) ||
+      (Array.isArray(input.slides) && (!Array.isArray(report.slides) || report.slides.length !== input.slides.length ||
+        report.slides.some((slide, index) => asRecord(slide)?.id !== asRecord((input.slides as unknown[])[index])?.id)))) return false;
   return command !== "report.create" || Boolean(asRecord(report.snapshot));
 }
 
@@ -961,6 +1013,8 @@ export function confirmsAttendeePageCommand(command: string, payload: unknown, v
       Array.isArray(supplied[key]) && Array.isArray(saved[key])) ||
       JSON.stringify(normalizeHomeMenus(supplied).order) !== JSON.stringify(normalizeHomeMenus(saved).order) ||
       !["hidden", "programs"].every((key) => JSON.stringify(supplied[key]) === JSON.stringify(saved[key]))) return false;
+    // 홈에 표시할 내용: the server stores the normalized blocks (trimmed text, stable order), so both sides are compared normalized.
+    if (Object.hasOwn(supplied, "blocks") && JSON.stringify(normalizeHomeMenus(supplied).blocks) !== JSON.stringify(normalizeHomeMenus(saved).blocks)) return false;
   }
   for (const [key, clear] of [["keyvisual", "clearKeyvisual"], ["logo", "clearLogo"]]) {
     if (input[clear] === true && draft[key] !== null) return false;
@@ -1148,6 +1202,7 @@ export function confirmsOperationsCommand(command: string, payload: unknown, val
       typeof input.action === "string" && desk.action === input.action.trim().toUpperCase() &&
       typeof input.mode === "string" && desk.mode === input.mode.trim().toLowerCase();
   }
+  if (command === "booth.delete") return typeof input.id === "string" && result.deleted === input.id;
   if (command === "booth.save") {
     const booth = asRecord(result.booth);
     if (input.expectedBooth !== undefined) {
@@ -1231,6 +1286,8 @@ export function confirmsModuleSave(payload: unknown, value: unknown): boolean {
     if (JSON.stringify(module[key]) !== JSON.stringify(expected)) return false;
   }
   if (Object.hasOwn(input, "resultsAfterClose") && (module.resultsAfterClose === true) !== (input.resultsAfterClose === true)) return false;
+  if (Object.hasOwn(input, "pollStyle") && (module.pollStyle === "ranking") !== (input.pollStyle === "ranking")) return false;
+  if (Object.hasOwn(input, "quizKind") && (module.quizKind === "choice") !== (input.quizKind === "choice")) return false;
   if (Object.hasOwn(input, "answers")) {
     if (!Array.isArray(input.answers) || !Array.isArray(module.answers) || module.answers.length === 0) return false;
     // The server drops blanks and answers that compare equal; the saved list is a subset in the same order and starts at the first one sent.
@@ -1245,6 +1302,11 @@ export function confirmsEvidenceCommand(command: string, commandId: string, payl
   const result = asRecord(value);
   if (!input || !result) return false;
   if (command === "evidence.photo.remove") return result.ok === true && result.id === input.id;
+  if (command === "evidence.photo.import") {
+    // The receipt is confirmed once the server says how many it filed and which were already there.
+    return typeof result.imported === "number" && Array.isArray(result.alreadyImported) && Array.isArray(input.photoIds) &&
+      result.imported + result.alreadyImported.length === new Set(input.photoIds as unknown[]).size;
+  }
   const photo = asRecord(result.photo);
   if (!photo || typeof photo.id !== "string" || photo.section !== input.section) return false;
   if (command === "evidence.photo.move") return photo.id === input.id;
@@ -1315,11 +1377,11 @@ function confirmsReceiptBody(pointer: OperatorReceiptPointer, body: BodyInit | n
     if (typeof body !== "string") return false;
     try { return confirmsModuleSave(asRecord(JSON.parse(body))?.payload, result); } catch { return false; }
   }
-  if (["evidence.photo.add", "evidence.photo.move", "evidence.photo.remove"].includes(pointer.command)) {
+  if (["evidence.photo.add", "evidence.photo.move", "evidence.photo.remove", "evidence.photo.import"].includes(pointer.command)) {
     if (typeof body !== "string") return false;
     try { return confirmsEvidenceCommand(pointer.command, pointer.commandId, asRecord(JSON.parse(body))?.payload, result); } catch { return false; }
   }
-  if (["desk.save", "desk.set-open", "desk.delete", "desk.duplicate", "booth.save", "booth.mode", "booth.mode-reviewed", "booth.map.save", "booth.map.publish", "booth.map.unpublish", "staff.assign", "staff.unassign", "stamp.goal.save", "booth.visit-correct"].includes(pointer.command)) {
+  if (["desk.save", "desk.set-open", "desk.delete", "desk.duplicate", "booth.save", "booth.delete", "booth.mode", "booth.mode-reviewed", "booth.map.save", "booth.map.publish", "booth.map.unpublish", "staff.assign", "staff.unassign", "stamp.goal.save", "booth.visit-correct"].includes(pointer.command)) {
     if (typeof body !== "string") return false;
     try { return confirmsOperationsCommand(pointer.command, asRecord(JSON.parse(body))?.payload, result); } catch { return false; }
   }
@@ -1363,7 +1425,7 @@ function confirmsReceiptBody(pointer: OperatorReceiptPointer, body: BodyInit | n
     try { return confirmsTemplateSave(asRecord(JSON.parse(body))?.payload, result); } catch { return false; }
   }
   // The library owns archive/restore recovery until its list is refreshed.
-  if (pointer.command === "template.archive") return false;
+  if (pointer.command === "template.archive" || pointer.command === "template.review-request" || pointer.command === "template.review-check") return false;
   if (pointer.command === "ticket.reissue-reviewed") {
     if (typeof body !== "string" || !pointer.eventId) return false;
     try {
@@ -1486,7 +1548,7 @@ function confirmsReceiptBody(pointer: OperatorReceiptPointer, body: BodyInit | n
     if (typeof body !== "string") return false;
     try { return confirmsDrawOperation(pointer.command, asRecord(JSON.parse(body))?.payload, result); } catch { return false; }
   }
-  if (["module.status", "module.reveal", "draw.run", "draw.publish", "photo.moderate", "post.moderate"].includes(pointer.command)) {
+  if (["module.status", "module.reveal", "quiz.bulk.save", "quiz.edit.save", "draw.run", "draw.publish", "photo.moderate", "post.moderate"].includes(pointer.command)) {
     if (typeof body !== "string") return false;
     try { return confirmsProgramOperation(pointer.command, pointer.commandId, asRecord(JSON.parse(body))?.payload, result); } catch { return false; }
   }

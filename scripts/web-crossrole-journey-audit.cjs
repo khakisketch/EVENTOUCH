@@ -24,7 +24,7 @@ const axe = require('axe-core').source;
 const { startAuditFixture } = require('./audit-fixture.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
 const { confirmInitialStaffDesk, typeTicket, readCode, holdResults, codeField } = require('./audit-staff-direction.cjs');
-const { openSheetManage } = require('./ui-journey-helpers.cjs');
+const { confirmAction, openSheetManage } = require('./ui-journey-helpers.cjs');
 
 // Each default run gets its own evidence directory. Do not overwrite earlier
 // captures; callers such as CI may still select an explicit capture root.
@@ -258,6 +258,7 @@ async function main() {
     await axePage(roster, 'roster 1280');
     await roster.locator('input[placeholder*="이름·소속·연락처"]').fill('여정 참가자 갑');
     await roster.getByRole('button', { name: '승인', exact: true }).first().click();
+    await confirmAction(roster, '참가 승인');
     await roster.getByText('여정 참가자 갑 상태를 ‘참가 확정’으로 바꿨습니다.', { exact: true }).waitFor({ timeout: 15000 });
     check('operator approval notice names the action', true);
     await roster.screenshot({ path: path.join(OUT, 'op-roster-approved-1280.png'), fullPage: true });
@@ -265,6 +266,7 @@ async function main() {
     check('approval persists APPROVED for A', afterApproveA && afterApproveA.status === 'APPROVED');
     await roster.locator('input[placeholder*="이름·소속·연락처"]').fill('여정 참가자 을');
     await roster.getByRole('button', { name: '승인', exact: true }).first().click();
+    await confirmAction(roster, '참가 승인');
     await roster.getByText('여정 참가자 을 상태를 ‘참가 확정’으로 바꿨습니다.', { exact: true }).waitFor({ timeout: 15000 });
     const afterApproveB = (await snapshot()).participants.find((p) => p.phone === '01055500102');
     check('approval persists APPROVED for B', afterApproveB && afterApproveB.status === 'APPROVED');
@@ -722,13 +724,13 @@ async function main() {
     await rep.locator('#reports-list').waitFor({ timeout: 15000 });
     await rep.screenshot({ path: path.join(OUT, 'op-reports-1280-first.png') });
     await geometry(rep, 'reports 1280', null);
-    const reportEditor = rep.getByRole('region', { name: '보고서 설정', exact: true });
+    await rep.getByRole('button', { name: '보고서 만들기', exact: true }).first().click();
+    const reportEditor = rep.getByRole('dialog', { name: '보고서 만들기', exact: true });
     await reportEditor.locator('#report-title').waitFor({ timeout: 15000 });
-    await geometry(rep, 'report create action 1280', 'section[aria-label="보고서 설정"] button[type="submit"]');
+    await geometry(rep, 'report create action 1280', '[role="dialog"] button[type="submit"]');
     await axePage(rep, 'reports 1280');
     await rep.screenshot({ path: path.join(OUT, 'op-report-create-1280.png') });
     await rep.locator('#report-title').fill('신청부터 입장까지 여정 검수');
-    await rep.locator('#report-summary').fill('참가 신청 2건이 승인·입장까지 이어졌는지 확인한 보고서입니다.');
     await reportEditor.getByRole('button', { name: '보고서 만들기', exact: true }).click();
     await rep.getByText(/보고서 초안을 만들었습니다/).first().waitFor({ timeout: 15000 });
     // The new report opens in place after its persisted snapshot is refreshed.
@@ -741,8 +743,13 @@ async function main() {
       });
       check('reports: skip link stays off-screen until focused', top !== null && top < 0);
     }
-    check('report snapshot counts the real check-ins',
-      (await rep.getByText(/누적 입장 2명/).count()) > 0 && (await rep.getByText(/현재 입장 2명/).count()) > 0);
+    // 2026-12-23 (owner 시안): the saved report is a slide deck; its data slide prints the frozen check-in count.
+    const made = (await snapshot()).reports.find(report => report.title === '신청부터 입장까지 여정 검수');
+    const deck = await op.newPage();
+    await deck.goto(`${fixture.baseUrl}/console/events/${fixture.eventId}/reports/${made.id}/slides`);
+    check('report snapshot counts the real check-ins', made.snapshot.metrics.checked === 2 && made.snapshot.metrics.inside === 2
+      && /2명\s*QR 체크인 참가자/.test(await deck.getByRole('main', { name: '슬라이드' }).innerText()));
+    await deck.close();
 
     // The temporary lock must end even if the network never delivers the
     // response. Commit a third synthetic participant after the two-person
@@ -844,6 +851,7 @@ async function main() {
       await roster.getByRole('button', { name: /새로고침( 중…)?/, exact: true }).click();
       await roster.locator('input[placeholder*="이름·소속·연락처"]').fill('저장 거부 참가자');
       await roster.getByRole('button', { name: '승인', exact: true }).first().click();
+      await confirmAction(roster, '참가 승인');
       await roster.getByText('저장 거부 참가자 상태를 ‘참가 확정’으로 바꿨습니다.', { exact: true }).waitFor({ timeout: 15000 });
       await regD.getByRole('button', { name: '상태 다시 확인', exact: true }).click();
       await regD.getByRole('img', { name: /님의 행사 입장 및 퇴장용 QR/ }).waitFor({ timeout: 15000 });
@@ -1037,6 +1045,8 @@ async function main() {
       try {
         await openSheetManage(roster);
         await roster.getByLabel('여정 참가자 병 상태 변경').selectOption('APPROVED');
+        // The sheet keeps its own 「참가 확정」 behind the popup, so take the popup's button.
+        await roster.getByRole('alertdialog').getByRole('button', { name: '참가 확정', exact: true }).click();
         check('waitlist approval reload reaches the real API', await bounded(bootstrapReady, 'held roster refresh') === 200);
         await roster.getByText('여정 참가자 병 상태를 ‘참가 확정’으로 바꿨습니다.', { exact: true }).waitFor({ timeout: 15000 });
         check('waitlist details remain busy while the real refresh response is delayed',
@@ -1135,6 +1145,7 @@ async function main() {
     await roster.getByRole('button', { name: /새로고침( 중…)?/, exact: true }).click();
     await roster.locator('input[placeholder*="이름·소속·연락처"]').fill('복합 조건 참가자');
     await roster.getByRole('button', { name: '승인', exact: true }).first().click();
+    await confirmAction(roster, '참가 승인');
     await roster.getByText('복합 조건 참가자 상태를 ‘참가 확정’으로 바꿨습니다.', { exact: true }).waitFor({ timeout: 15000 });
     await regK.getByRole('button', { name: '상태 다시 확인', exact: true }).click();
     await regK.getByText('결제 확인 필요').first().waitFor({ timeout: 15000 });

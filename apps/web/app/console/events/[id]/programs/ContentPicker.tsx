@@ -1,6 +1,6 @@
 "use client";
 
-// 화면 내용 고르기: 독립 스크린 패널과 대형 화면 현황이 함께 쓴다.
+// 화면 내용 고르기: 독립 스크린 패널과 실시간 화면 보기가 함께 쓴다.
 import { useState } from "react";
 import ProductButton from "../../../../ui/ProductButton";
 import ProductSelect from "../../../../ui/ProductSelect";
@@ -12,7 +12,7 @@ import styles from "./screens-panel.module.css";
 export default function ContentPicker({ idBase, options, desks, programs, disabled, actionLabel, onSubmit, compact = false }: {
   idBase: string; options: LiveDisplayOptions; desks: ScreenDesk[]; programs: ScreenDrawProgram[]; disabled: boolean; actionLabel: string;
   onSubmit: (content: ScreenContent, label: string) => void;
-  /** 좁은 서랍용: 도움말을 한 줄로 줄인다. */
+  /** 좁은 자리용: 도움말을 한 줄로 줄인다. */
   compact?: boolean;
 }) {
   const choices = contentChoices(options, desks, programs);

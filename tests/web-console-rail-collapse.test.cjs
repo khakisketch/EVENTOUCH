@@ -18,7 +18,9 @@ test('the default rail width comes from the route during render and a choice sta
   assert.match(shell, /const railCollapsed = railChoice && railChoice\.base === railDefaultCollapsed \? railChoice\.collapsed : railDefaultCollapsed/u);
   assert.match(shell, /useEffect\(\(\) => \{ setRailChoice\(null\); \}, \[railDefaultCollapsed\]\)/u);
   assert.match(shell, /data-rail=\{railCollapsed \? "collapsed" : "expanded"\}/u);
-  assert.doesNotMatch(shell, /localStorage|sessionStorage|document\.cookie/u, 'no storage: the choice is React state only');
+  // 2026-12-21 owner: 메뉴에 모든 기능을 여닫기로 — the only storage is the section open/closed list; the rail width itself stays React state.
+  assert.doesNotMatch(shell.replaceAll('eventouch:rail:open', ''), /sessionStorage|document\.cookie/u, 'no cookie or session storage');
+  assert.equal((shell.match(/localStorage\.(?:get|set)Item\("eventouch:rail:open"/gu) ?? []).length, 2, 'localStorage holds only the section open list');
 });
 
 test('the toggle is a named disclosure that controls the rail menu and returns to the default on a mode change', () => {
@@ -55,9 +57,10 @@ test('every visible rail page has an icon and the collapsed rail renders the sam
   // in menu-icons.tsx, and the collapsed rail shows the same links, icon alone.
   const menu = require('../apps/web/app/console/console-navigation.ts');
   const icons = fs.readFileSync(path.join(root, 'console', 'menu-icons.tsx'), 'utf8');
-  assert.equal(menu.EVENT_RAIL_PAGE_IDS[menu.EVENT_RAIL_PAGE_IDS.length - 3], 'attendeePage', '행사 페이지 closes 행사 설정, ahead of the 리포트 rows');
+  // 2026-12-21 owner: 메뉴를 codex 시안 8개로 — 행사 페이지 now opens the 행사 안내 페이지 section.
+  assert.equal(menu.EVENT_MENU_GROUPS.find((group) => group.id === 'guide').items[0], 'attendeePage');
   assert.doesNotMatch(nav, /EVENT_PINNED_PAGE_IDS/u, 'no pinned row any more');
-  assert.equal(menu.EVENT_RAIL_PAGE_IDS.length, 26); // 2026-12-21 owner: 라이브 진행 화면 추가 (25 → 26 rows)
+  assert.equal(menu.EVENT_RAIL_PAGE_IDS.length, 22); // 2026-12-25 owner: 스탬프 완주 경품·부스 지도 줄 (→ 22). 2026-12-22 owner (2차): 라이브 이벤트는 현황 한 화면 — 목록·종류별 화면은 현황 카드의 「설정」으로 여는 줄 없는 설정 화면 (→ 21)
   for (const id of menu.EVENT_RAIL_PAGE_IDS) assert.match(icons, new RegExp(`\\b${id}:`, 'u'), `rail page ${id} needs an icon`);
   assert.match(shell, /\{RailIcon \? <RailIcon \/> : null\}<span className="console-nav-label">\{railLabel\(pageId\)\}<\/span>\{renderPageBadges\(pageId\)\}/u, 'icon, name and badge live in the one existing link');
   assert.equal((shell.match(/desktop-side-nav/gu) ?? []).length, 1, 'no second desktop link set for the collapsed rail');
@@ -78,7 +81,6 @@ test('collapsed styles are desktop-only, keep labels for assistive technology an
   assert.match(desktop, /\.console-brand \.console-wordmark \{\s*font-size: 0;/u, 'the logo collapses to its first letter without leaving the link name');
   assert.match(desktop, /\.console-wordmark::first-letter \{\s*font-size: 25px;/u);
   assert.match(desktop, /\.console-brand-row > \.console-brand \{\s*flex: 0 0 34px;/u, 'the logo link stops before the handle hit area (42px)');
-  assert.match(desktop, /\.console-shell\[data-rail="collapsed"\] \.console-rail-open-mark \{\s*display: none;/u, 'the two new-tab links keep their icon alone');
   assert.doesNotMatch(desktop, /> span:not\(/u, 'ProductLink wraps children in a display: contents span');
   assert.doesNotMatch(desktop, /\.console-nav-item[^{]*\{[^}]*display: none/u, 'collapsed links stay visible');
   assert.doesNotMatch(desktop, /\.side-nav[^{]*\{[^}]*display: none/u);
@@ -95,9 +97,12 @@ test('the reduced label shows beside the icon on hover and focus without becomin
 
 test('the collapsed rail ignores a stale menu search, drops its tip on scroll and resets the open switcher', () => {
   assert.match(shell, /const railItems = !railCollapsed && railSearchOpen \? matchingItems : itemsForQuery\(""\)/u);
-  assert.match(shell, /\{railItems\.groups\.map\(\(group\) => \([\s\S]*?\{renderRailPages\(group\.items\)\}/u, 'only the rail lists from railItems; the phone menu keeps its search');
+  // 2026-12-21 owner: the rail lists the 8 sections (or, while searching, the matching pages) from railItems; the phone menu keeps its search.
+  assert.match(shell, /renderSections\(railItems\.groups, "rail"\)/u);
   assert.match(shell, /aside\.addEventListener\("scroll", hide, true\)/u);
-  assert.match(shell, /<div key=\{railCollapsed \? "collapsed" : "expanded"\} className="nav-event-card"/u, 'a width change remounts the card, closing its switcher panel');
+  // 2026-12-21 owner: the event card left the rail for the top bar (variant "bar"), so a width change has no card to remount.
+  assert.doesNotMatch(shell, /className="nav-event-card"/u);
+  assert.match(shell, /variant="bar"/u);
   assert.match(shell, /<\/div>\s*\{\/\*[^\n]*\*\/\}\s*\{railCollapsed && railTip \? \(\s*<span className="console-rail-tip"/u, 'the tip lives in the existing <body> portal, outside the sticky rail');
   assert.equal(shell.match(/createPortal\(/gu).length, 1);
 });

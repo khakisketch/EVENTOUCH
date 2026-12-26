@@ -258,6 +258,26 @@
   font-weight: 600;
 }
 
+/* 일정 이미지: 칸 너비에 맞춰 줄이고, 누르면 원본이 새 탭에 열린다. */
+.imageLink {
+  display: block;
+  min-height: 44px;
+  margin-top: var(--s2, 8px);
+  border-radius: var(--radius-medium);
+}
+
+.image {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 240px;
+  object-fit: contain;
+  border: 1px solid var(--schedule-line);
+  border-radius: var(--radius-medium);
+  background: var(--paper);
+}
+
+.imageLink:focus-visible,
 .dateButton:focus-visible,
 .description summary:focus-visible {
   outline: 3px solid var(--focus);

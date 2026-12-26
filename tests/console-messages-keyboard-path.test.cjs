@@ -13,10 +13,7 @@ const path = require('node:path');
 
 const ROOT = path.join(__dirname, '..');
 const SOURCE = readMessageWorkspaceSource();
-const CSS = fs.readFileSync(
-  path.join(ROOT, 'apps/web/app/console/events/[id]/messages/MessagingWorkspace.module.css'),
-  'utf8'
-);
+const CSS = require('./helpers/message-sources.cjs').readMessageStyles();
 
 // Keyboard path from recipients to the review button on the compose screen.
 // W20: all three sections render together in DOM order (recipients, content,
@@ -33,11 +30,14 @@ test('compose orders the fields so the submit is reachable in one pass', () => {
   assert.equal((SOURCE.match(/skip-link/gu) ?? []).length, 1, 'exactly one skip-link: the review bypass');
   assert.match(SOURCE, /<a id="campaign-submit-bypass" className="skip-link" href="#campaign-submit" data-skip-to="campaign-submit"/u, 'the bypass targets the review button');
   assert.match(SOURCE, /document\.getElementById\("campaign-submit-warning"\)\)\?\.focus\(\)/u, 'a disabled review button falls back to the summary that states why');
-  assert.doesNotMatch(SOURCE, /composeStep|goComposeStep|revealComposer/u, 'no inert step state remains');
+  assert.doesNotMatch(SOURCE, /composeStep|data-compose-step|campaign-step-(?:next|back)/u, '2026-12-22 owner: every section is on one page again, nothing is hidden behind a step');
   // The one screen renders recipients, content, delivery in order; the submit
   // ends it in the sticky bottom bar.
   const PAGE = SOURCE.slice(SOURCE.indexOf('function renderComposeSections'));
+  const method = PAGE.indexOf('id="campaign-method-title"');
   const people = PAGE.indexOf('id="campaign-recipients-title"');
+  assert.ok(method !== -1 && method < people, '2026-12-22 owner: 발송 방법 comes first');
+  assert.match(SOURCE, /value: "ALIMTALK", label: "카카오 알림톡"/u);
   const content = PAGE.indexOf('id="campaign-content-title"');
   const delivery = PAGE.indexOf('id="campaign-delivery"');
   const submit = PAGE.indexOf('id="campaign-submit"');
@@ -50,13 +50,13 @@ test('compose orders the fields so the submit is reachable in one pass', () => {
 test('the compose dialog opens on the staged review and closes without sending', () => {
   // The modal opens only on an explicit staging result; closing discards the
   // staged confirmation without transmitting anything.
-  assert.match(SOURCE, /const staged = requestCampaignCreate\(event\);/u);
+  assert.match(SOURCE, /const staged = requestCampaignCreate\(event, draft\);/u);
   assert.match(SOURCE, /if \(staged\) \{/u);
   assert.match(SOURCE, /setComposeDialogOpen\(true\)/u);
   assert.match(SOURCE, /campaignCreateRef\.current = null/u, 'cancel clears the staged slot for a fresh reopen');
   assert.doesNotMatch(SOURCE, /\.click\(/u, 'no programmatic clicks');
   // Field-error focus keeps its landings: section titles and filter are focusable.
-  assert.match(SOURCE, /getElementById\("recipient-status-filter"\)\?\.focus/u);
+  assert.match(SOURCE, /getElementById\("recipient-pick-open"\)\?\.focus/u);
 });
 
 test('submit button id and labelling are preserved', () => {
@@ -66,9 +66,9 @@ test('submit button id and labelling are preserved', () => {
   assert.ok(submitEnd > submitAt, 'submit button must close');
   const submitWindow = SOURCE.slice(submitAt, submitEnd);
   assert.match(submitWindow, /type="submit"/u);
-  assert.match(submitWindow, /발송 전 확인/u);
+  assert.match(submitWindow, /에게 보내기/u);
   // The submit ends the one compose screen in the sticky bottom bar.
-  assert.match(SOURCE, /<div className=\{styles\.stepFooter\} data-compose="true">/u);
+  assert.match(SOURCE, /<div className=\{look\.stepFooter\}/u);
   assert.match(CSS, /\.stepFooter \{[^}]*position: sticky; bottom: 0/u, 'the footer sticks to the bottom on every width');
   // Scroll target stays reachable for sighted operators.
   assert.match(CSS, /#campaign-submit/u);
@@ -77,10 +77,9 @@ test('submit button id and labelling are preserved', () => {
 
 test('existing send, mock and cancel wording plus API surface are intact', () => {
   assert.match(SOURCE, /발송 요청/u);
-  assert.match(SOURCE, /모의 발송/u);
-  assert.match(SOURCE, /예약 등록/u);
-  assert.match(SOURCE, /발송 요청을 취소할까요/u);
-  assert.match(SOURCE, /이미 공급사가 접수한 발송은 취소할 수 없습니다/u);
+  assert.match(SOURCE, /연습 기록/u);
+  assert.match(SOURCE, /발송을 취소할까요/u);
+  assert.match(SOURCE, /이미 발송이 시작된 메시지는 취소할 수 없습니다/u);
   assert.match(SOURCE, /postCommand\("message\.create-charset-reviewed", pending\.payload, pending\.id\)/u);
   assert.match(SOURCE, /confirmsCharsetReviewedMessageCreate\(pending\.id, pending\.payload, result\)/u);
   assert.match(SOURCE, /\/api\/events\/\$\{encodeURIComponent\(eventId\)\}\/commands/u);
@@ -91,8 +90,6 @@ test('existing send, mock and cancel wording plus API surface are intact', () =>
 
 test('touch target and token-only styling hold', () => {
   // The step tabs, the preview pager and the text buttons reuse 44px/token-only controls.
-  assert.match(CSS, /\.stepTab \{[^}]*min-height: var\(--control-min-size\)/u);
-  assert.match(CSS, /\.previewPager > button \{[^}]*min-height: var\(--control-min-size\)/u);
   assert.match(CSS, /\.textButton \{[^}]*min-height: 44px/u);
   assert.doesNotMatch(CSS, /#[0-9a-fA-F]{3,8}\b/u);
   // The footer is deliberately sticky so the step's primary action stays in reach; it clears the home indicator and keeps a

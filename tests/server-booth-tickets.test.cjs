@@ -236,9 +236,10 @@ async function enter(event, person) {
   assert.equal(res.status, 200, JSON.stringify(res.json));
 }
 
+// A booth that takes tickets is also used up to its 1인 횟수 (owner 2026-12-23); the balance tests below leave room for it.
 async function addBooth(event, fields) {
   const res = await operatorCommand(event.id, 'booth.save', {
-    name: fields.name || '부스', zone: '', status: 'OPEN', capacity: 0, limit: 1, ...NOW_OPEN, ...fields,
+    name: fields.name || '부스', zone: '', status: 'OPEN', capacity: 0, limit: fields.ticketKind === 'DECREASE' ? 20 : 1, ...NOW_OPEN, ...fields,
   });
   assert.equal(res.status, 201, JSON.stringify(res.json));
   return res.json.booth;
@@ -330,10 +331,10 @@ test('same-command-id-replays-once-and-does-not-double-spend', async () => {
   assert.equal((await readWorkspace(event.id)).visits.length, 1);
 });
 
-test('rejections-change-nothing-and-gacha-skips-per-person-limit', async () => {
+test('rejections-change-nothing-and-every-booth-keeps-its-per-person-limit', async () => {
   const { event, person } = await setup(10);
   const other = await setup(10);
-  const g = await addBooth(event, { name: '가챠', ticketKind: 'DECREASE', ticketQty: 1, limit: 1 });
+  const g = await addBooth(event, { name: '음료', ticketKind: 'DECREASE', ticketQty: 1, limit: 2 });
   const inc = await addBooth(event, { name: 'A', ticketKind: 'INCREASE', ticketQty: 1, limit: 1 });
   const closed = await addBooth(event, { name: 'C', status: 'CLOSED', ticketKind: 'DECREASE' });
   const waiting = await addBooth(event, { name: 'W', status: 'WAITING', ticketKind: 'DECREASE' });
@@ -341,7 +342,9 @@ test('rejections-change-nothing-and-gacha-skips-per-person-limit', async () => {
   const past = await addBooth(event, { name: 'P', ticketKind: 'DECREASE',
     startsAt: new Date(Date.now() - 7200000).toISOString(), endsAt: new Date(Date.now() - 3600000).toISOString() });
   assert.equal((await visit(event, person, g.id)).status, 201);
-  assert.equal((await visit(event, person, g.id)).status, 201, 'gacha ignores 1인 limit');
+  assert.equal((await visit(event, person, g.id)).status, 201, 'the second of two uses');
+  const third = await visit(event, person, g.id);
+  assert.deepEqual([third.status, third.json.code], [409, 'BOOTH_LIMIT_REACHED'], 'tickets are left (10), the 1인 횟수 is not');
   assert.equal((await visit(event, person, inc.id)).status, 201);
   assert.equal((await visit(event, person, inc.id)).status, 409, 'INCREASE limit applies');
   assert.equal((await visit(event, person, full.id)).status, 201);

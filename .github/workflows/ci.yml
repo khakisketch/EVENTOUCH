@@ -99,7 +99,8 @@ jobs:
           mkdir -p "$context/apps/web/lib" "$context/data"
           cp Dockerfile package.json package-lock.json "$context/"
           cp -R server "$context/server"
-          cp apps/web/lib/client-address.mts apps/web/lib/sms-text-validation.cjs apps/web/lib/attendance-state.cjs apps/web/lib/cancellation-state.cjs apps/web/lib/checkin-stats.cjs apps/web/lib/contact-normalize.cjs "$context/apps/web/lib/"
+          # Take the shared files from the Dockerfile itself, so this list cannot fall behind it.
+          cp $(sed -n 's#^COPY \(apps/web/lib/[^ ]*\) .*#\1#p' Dockerfile) "$context/apps/web/lib/"
           cp data/sample.json "$context/data/"
           chmod 600 "$context/package.json" "$context/server/messaging-solapi.js" "$context/server/commands/content-results.js" "$context/apps/web/lib/sms-text-validation.cjs"
           docker build -t eventouch-ci:api-permissions "$context"
@@ -358,7 +359,7 @@ jobs:
             # it never meets the first attempt's capture folders (audits refuse to overwrite them).
             local retry_root="$EVENTOUCH_CI_CAPTURES/retry-$name"
             mkdir -m 700 "$retry_root"
-            EVENTOUCH_CAPTURE_ROOT="$retry_root" "$@" 2>&1 | ci_tee "$log"
+            EVENTOUCH_CAPTURE_ROOT="$retry_root" timeout --kill-after=30s 12m "$@" 2>&1 | ci_tee "$log"
           }
           ci_pending_failed=()
           ci_pending() {
@@ -393,7 +394,8 @@ jobs:
             if [ "$mode" = "pending" ]; then
               "$@" 2>&1 | ci_tee "$EVENTOUCH_CI_LOGS/$log.log" || ci_pending "$log"
             else
-              "$@" 2>&1 | ci_tee "$EVENTOUCH_CI_LOGS/$log.log" || ci_retry "$log" "$@"
+              # A gate that hangs is stopped (the longest takes six minutes) and gets its second attempt, not the whole job.
+              timeout --kill-after=30s 12m "$@" 2>&1 | ci_tee "$EVENTOUCH_CI_LOGS/$log.log" || ci_retry "$log" "$@"
             fi
           }
           npm run db:migrate 2>&1 | ci_tee "$EVENTOUCH_CI_LOGS/db-migrate.log"

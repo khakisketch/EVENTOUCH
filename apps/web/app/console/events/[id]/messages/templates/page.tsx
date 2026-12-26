@@ -1,6 +1,6 @@
 import MessagingWorkspace from "../MessagingWorkspace";
 
-// 안내 문자 관리 (v1.2): the template library and the automatic notices of the message screen, as its two tabs.
+// 템플릿·자동 안내(2026-12-23): 자동 안내 줄과 저장한 템플릿 카드가 탭 없이 한 화면에 있다.
 export default async function ConsoleMessageTemplatesPage({
   params,
 }: {

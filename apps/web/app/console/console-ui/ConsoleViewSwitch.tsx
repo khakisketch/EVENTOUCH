@@ -6,8 +6,6 @@
  * proposal's sidebar (EVENT_MENU_GROUPS), so a switch exists only where a row holds more than one screen, in the header's switch
  * slot (ConsolePage titleSwitch), first in the top row and before the state chip, also while the screen loads or fails:
  *   참가자 현황          현황 | 기간 분석                         (/, /analysis)
- *   럭키드로우           추첨 목록 | 무대 진행 | 경품 지급        (/programs/draw, /draws, /rewards)
- *   투표/설문            투표 목록 | 순위 투표                    (/programs/poll, /draws/vote)
  *   참가자 양식 설정      신청 양식 | 참가 접수                    (/form, /participants/registration)
  *   결과 보고서          행사 마감 | 보고서 (보고서 화면 안의 탭)    (/reports)
  * 결과 보고서의 두 칸은 보고서 화면 안의 탭이라 `tabs`로 받는 한 줄이다 (ConsoleSectionNav variant="switch", 방향키·aria-selected·주소
@@ -20,10 +18,10 @@
  * nothing in it can be pressed until the real screen takes over in the same place.
  */
 import Link from "next/link";
-import { createContext, Fragment, useContext, type ReactNode } from "react";
+import { createContext, type ReactNode } from "react";
 import { consolePageHref, type ConsolePageId } from "../console-navigation";
 import NavLinkPending from "../NavLinkPending";
-import { MESSAGE_TEMPLATE_WORK_TABS, SETTINGS_WORK_TABS, type WorkTabsSpec } from "./console-work-tabs";
+import { SETTINGS_WORK_TABS, type WorkTabsSpec } from "./console-work-tabs";
 import styles from "./console-view-switch.module.css";
 
 export type ConsoleViewContextValue = {
@@ -44,7 +42,7 @@ export const ConsoleViewContext = createContext<ConsoleViewContextValue & Partia
 /** `href` overrides the page address for a segment that opens a part of a page (never the current screen). */
 type SwitchItem = { pageId: ConsolePageId; label: string; show?: boolean; href?: string };
 
-function ConsoleViewSwitch({ eventId, current, items, ariaLabel, tabs, roomy, inert, hideOnPhone }: {
+function ConsoleViewSwitch({ eventId, current, items, ariaLabel, tabs, roomy, inert, hideOnPhone, lone }: {
   eventId: string;
   current: ConsolePageId;
   items: readonly SwitchItem[];
@@ -57,11 +55,13 @@ function ConsoleViewSwitch({ eventId, current, items, ariaLabel, tabs, roomy, in
   inert?: boolean;
   /** Phones (≤480px) leave the row out: the screen offers its second part as a link in the body instead (the 320px first screen is short). */
   hideOnPhone?: boolean;
+  /** The row shows a single tab right now (보고서 with 행사 마감 not entered): it draws nothing and takes no room, but stays mounted. */
+  lone?: boolean;
 }) {
   const shown = items.filter((item) => item.pageId === current || item.show !== false);
   if (shown.length + (tabs ? 2 : 0) < 2) return null;
   return (
-    <nav className={styles.switch} aria-label={ariaLabel} data-console-view-switch="" data-roomy={roomy ? "true" : undefined} data-phone-hidden={hideOnPhone ? "true" : undefined} inert={inert} aria-hidden={inert ? "true" : undefined}>
+    <nav className={styles.switch} aria-label={ariaLabel} data-console-view-switch="" data-roomy={roomy ? "true" : undefined} data-phone-hidden={hideOnPhone ? "true" : undefined} data-lone={lone ? "true" : undefined} inert={inert} aria-hidden={inert ? "true" : undefined}>
       <div className={styles.track}>
         {tabs ?? null}
         {shown.map((item) => {
@@ -105,7 +105,7 @@ export function FormViewSwitch({ eventId, current, inert }: { eventId: string; c
 /** 참가자 현황 (v1.2): 현황 | 기간 분석. 기간 분석 has no row in the proposal's sidebar, so it is the dashboard's second tab. */
 export function OverviewViewSwitch({ eventId, current, inert }: { eventId: string; current: "overview" | "analysis"; inert?: boolean }) {
   return (
-    <ConsoleViewSwitch eventId={eventId} current={current} ariaLabel="참가자 현황 화면" inert={inert} hideOnPhone={current === "overview"}
+    <ConsoleViewSwitch eventId={eventId} current={current} ariaLabel="행사 홈 화면" inert={inert} hideOnPhone={current === "overview"}
       items={[{ pageId: "overview", label: "현황" }, { pageId: "analysis", label: "기간 분석" }]} />
   );
 }
@@ -115,9 +115,9 @@ export function OverviewViewSwitch({ eventId, current, inert }: { eventId: strin
  * variant="switch": arrow keys, aria-selected and the address fragment are theirs). While the report loads or fails, the same two
  * segments stand as links so the row keeps its place. 현장 사진 관리 is its own menu row and 기간 분석 a tab of 참가자 현황.
  */
-export function ReportViewSwitch({ eventId, current, tabs, inert }: { eventId: string; current: "reports"; tabs?: ReactNode; inert?: boolean }) {
+export function ReportViewSwitch({ eventId, current, tabs, inert, lone }: { eventId: string; current: "reports"; tabs?: ReactNode; inert?: boolean; lone?: boolean }) {
   return (
-    <ConsoleViewSwitch eventId={eventId} current={current} ariaLabel="결과 보고서 화면" tabs={tabs} inert={inert}
+    <ConsoleViewSwitch eventId={eventId} current={current} ariaLabel="결과 보고서 화면" tabs={tabs} inert={inert} lone={lone}
       items={tabs ? [] : [
         { pageId: "reports", label: "행사 마감", href: `${consolePageHref("reports", eventId) ?? ""}#event-close` },
         { pageId: "reports", label: "보고서" },
@@ -125,40 +125,13 @@ export function ReportViewSwitch({ eventId, current, tabs, inert }: { eventId: s
   );
 }
 
-/** 럭키드로우 (v1.2): 추첨 목록 | 무대 진행 | 경품 지급. 무대 진행 is the draw stage; 경품 지급 appears while the 경품 feature is on. */
-export function LuckyDrawViewSwitch({ eventId, current, inert }: { eventId: string; current: "programsDraw" | "draws" | "rewards"; inert?: boolean }) {
-  const { eventFeatures } = useContext(ConsoleViewContext);
-  return (
-    <ConsoleViewSwitch eventId={eventId} current={current} ariaLabel="럭키드로우 화면" inert={inert}
-      items={[
-        { pageId: "programsDraw", label: "럭키드로우 목록", show: eventFeatures === null || eventFeatures.includes("draw") },
-        { pageId: "draws", label: "무대 진행", show: eventFeatures === null || eventFeatures.includes("draw") },
-        { pageId: "rewards", label: "경품 지급", show: eventFeatures === null || eventFeatures.includes("reward") },
-      ]} />
-  );
-}
-
-/** 투표/설문 (v1.2): 투표 목록 | 순위 투표. 순위 투표 is the rank vote of the draws screen. */
-export function PollViewSwitch({ eventId, current, inert }: { eventId: string; current: "programsPoll" | "drawsVote"; inert?: boolean }) {
-  return (
-    <ConsoleViewSwitch eventId={eventId} current={current} ariaLabel="투표/설문 화면" inert={inert}
-      items={[{ pageId: "programsPoll", label: "투표 목록" }, { pageId: "drawsVote", label: "순위 투표" }]} />
-  );
-}
-
 /**
- * The tab row of the screen a menu row lights, by page: 럭키드로우, 투표/설문, 참가자 양식 설정, 참가자 현황 and 결과 보고서 hold more than
+ * The tab row of the screen a menu row lights, by page: 참가자 양식 설정, 참가자 현황 and 결과 보고서 hold more than (the 럭키드로우·투표/설문
+ * switches are gone since 2026-12-22: their screens are entered from 라이브 이벤트 현황)
  * one screen, so each draws its switch in the header's one `titleSwitch` slot, loading and failed states included.
  */
 export function pageViewSwitch(pageId: ConsolePageId, eventId: string, inert?: boolean): ReactNode {
   switch (pageId) {
-    case "programsDraw":
-    case "draws":
-    case "rewards":
-      return <LuckyDrawViewSwitch eventId={eventId} current={pageId} inert={inert} />;
-    case "programsPoll":
-    case "drawsVote":
-      return <PollViewSwitch eventId={eventId} current={pageId} inert={inert} />;
     case "form":
     case "participantRegistration":
       return <FormViewSwitch eventId={eventId} current={pageId} inert={inert} />;
@@ -166,16 +139,16 @@ export function pageViewSwitch(pageId: ConsolePageId, eventId: string, inert?: b
     case "analysis":
       return <OverviewViewSwitch eventId={eventId} current={pageId} inert={inert} />;
     case "reports":
-      return <ReportViewSwitch eventId={eventId} current={pageId} inert={inert} />;
+      // lone: the screen opens on 보고서 alone, so the loading row draws nothing either and the header does not jump.
+      return <ReportViewSwitch eventId={eventId} current={pageId} inert={inert} lone />;
     default:
       return null;
   }
 }
 
-/** In-screen work tabs (행사 설정, 참여 프로그램, 메시지) held in place ahead of their workspace; the definitions are shared with it. */
+/** In-screen work tabs (행사 설정) held in place ahead of their workspace; the definitions are shared with it. */
 const PENDING_WORK_TABS: Partial<Record<ConsolePageId, WorkTabsSpec>> = {
   settings: SETTINGS_WORK_TABS,
-  messageTemplates: MESSAGE_TEMPLATE_WORK_TABS,
 };
 
 /**

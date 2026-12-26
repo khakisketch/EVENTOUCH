@@ -1,6 +1,6 @@
 "use client";
 
-import { CONSOLE_PAGES, consolePageHref, type ConsolePageId } from "../console-navigation";
+import { CONSOLE_PAGES, LIVE_BOARD_SETTING_PAGE_IDS, consolePageHref, type ConsolePageId } from "../console-navigation";
 import ConsolePage, { ACTIONS_BELOW_PAGE_IDS } from "./ConsolePage";
 import ConsoleSkeleton, { ConsolePageSkeleton, type ConsoleSkeletonShape } from "./ConsoleSkeleton";
 import { ConsoleRouteTabs } from "./ConsoleViewSwitch";
@@ -22,7 +22,11 @@ import styles from "./console-skeleton.module.css";
 // The screens with a publish-state chip are the ones whose header keeps its buttons under the description: one list (ConsolePage).
 const CHIP_PAGE_IDS: readonly ConsolePageId[] = ACTIONS_BELOW_PAGE_IDS;
 const PAGE_CLASS: Partial<Record<ConsolePageId, string>> = { participants: participantStyles.workbenchPage };
-const ENTERED_PARENT: Partial<Record<ConsolePageId, ConsolePageId>> = { participantImport: "participants", messageCompose: "messages" };
+const ENTERED_PARENT: Partial<Record<ConsolePageId, ConsolePageId>> = {
+  participantImport: "participants",
+  // 라이브 이벤트 현황의 설정 화면들(2026-12-22)
+  ...Object.fromEntries(LIVE_BOARD_SETTING_PAGE_IDS.map((pageId) => [pageId, "liveBoard"])),
+};
 
 /**
  * The body shape each screen draws for itself while its data loads (its own `ConsoleStatePanel kind="loading" shape=...`), by registry
@@ -45,7 +49,8 @@ export const ROUTE_SKELETON_SHAPES: Record<ConsolePageId, ConsoleSkeletonShape> 
   messageCompose: "form",
   operations: "list",
   live: "cards",
-  liveRun: "split",
+  liveBoard: "cards",
+  programsScene: "cards",
   programs: "list",
   programsDraw: "list",
   programsPoll: "list",
@@ -56,8 +61,12 @@ export const ROUTE_SKELETON_SHAPES: Record<ConsolePageId, ConsoleSkeletonShape> 
   programsBoard: "list",
   booths: "list",
   boothsStaff: "list",
+  boothsGoal: "list",
+  boothsMap: "list",
   draws: "list",
   drawsVote: "list",
+  drawsRoulette: "list",
+  drawsLucky: "list",
   photos: "cards",
   content: "split",
   contentProgram: "split",
@@ -91,7 +100,7 @@ export default function ConsoleRouteSkeleton({ pageId, eventId }: { pageId?: Con
         className={PAGE_CLASS[pageId]}
         back={parent && parentHref ? { href: parentHref, label: CONSOLE_PAGES[parent].label, inert: true } : undefined}
         eventLine={pageId === "overview" ? false : undefined}
-        description={pageId === "overview" ? "\u00a0" : pageId === "messageCompose" ? "발송 대상과 내용을 확인한 후 메시지를 보냅니다." : undefined}
+        description={pageId === "overview" ? "\u00a0" : undefined}
       >
         <ConsoleSkeleton shape={ROUTE_SKELETON_SHAPES[pageId]} />
       </ConsolePage>

@@ -183,7 +183,7 @@ export function liveDrawPrograms(workspace: Record<string, unknown> | null, opti
     const item = record(entry);
     if (!item || typeof item.id !== "string" || !item.id || typeof item.moduleId !== "string") return [];
     const module = options.modules.find((candidate) => candidate.id === item.moduleId && candidate.type === "draw");
-    const winners = Array.isArray(item.winners) ? item.winners.filter((winner) => { const row = record(winner); return row && row.cancelled !== true; }).length : 0;
+    const winners = Array.isArray(item.winners) ? item.winners.filter((winner) => { const row = record(winner); return row && !row.cancelled; }).length : 0;
     const quota = typeof item.quota === "number" ? item.quota : 0;
     const offerable = Boolean(module && module.published && module.enabled !== false && module.status === "OPEN" && text(item.status) === "OPEN" && winners < quota);
     const history = Array.isArray(record(modules.find((candidate) => record(candidate)?.id === item.moduleId))?.drawHistory) ? (record(modules.find((candidate) => record(candidate)?.id === item.moduleId))?.drawHistory as unknown[]) : [];
@@ -192,7 +192,7 @@ export function liveDrawPrograms(workspace: Record<string, unknown> | null, opti
       const result = record(row);
       if (!result || result.published !== true || result.programId !== item.id || typeof result.at !== "string") continue;
       // 서버처럼 당첨자가 모두 취소된 결과는 따라가지 않는다.
-      if (!Array.isArray(result.winners) || !result.winners.some((winner) => { const row = record(winner); return row && row.cancelled !== true; })) continue;
+      if (!Array.isArray(result.winners) || !result.winners.some((winner) => { const row = record(winner); return row && !row.cancelled; })) continue;
       if (resultAt === null || Date.parse(result.at) > Date.parse(resultAt)) resultAt = result.at;
     }
     return [{ id: item.id, moduleId: item.moduleId, name: text(item.name) || "이름 없는 럭키드로우", offerable, resultAt }];
@@ -203,8 +203,9 @@ export function contentChoices(options: LiveDisplayOptions, desks: ScreenDesk[],
   const fixed: ContentChoice[] = (["follow", "welcome", "rotation", "timetable", "attendance", "quiz"] as const)
     .map((kind) => ({ value: `${kind}|`, label: FIXED_LABELS[kind], group: "fixed" as const }));
   const deskChoices: ContentChoice[] = desks.map((desk) => ({ value: `checkins|${desk.id}`, label: deskContentLabel(desk.name), group: "desk" as const }));
+  // 전광판 장면은 행사 대형 화면에만 띄운다(서버 규칙): 고르면 늘 거절되는 선택지는 두지 않는다.
   const program: ContentChoice[] = displayChoices(options)
-    .filter((choice) => choice.value !== "idle|")
+    .filter((choice) => choice.value !== "idle|" && !choice.value.startsWith("scene|"))
     .map((choice) => ({ value: choice.value, label: choice.label, group: "program" as const }));
   const ready: ContentChoice[] = programs.filter((item) => item.offerable).map((item) => ({ value: `drawready|${item.moduleId}|${item.id}`, label: `${DRAW_READY_PREFIX} · ${item.name}`, group: "program" as const }));
   return [...fixed, ...deskChoices, ...ready, ...program];

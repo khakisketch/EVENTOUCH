@@ -5,6 +5,7 @@ const { clearCopiedPublication } = require('./content-publication');
 const crypto = require('node:crypto');
 const { isDeepStrictEqual } = require('node:util');
 const { publicWorkspace } = require('./public-events');
+const { enteredTagline } = require('./page-intro');
 const { isCalendarDate, toCapacityNumber, isSafeIntegerCapacity } = require('./validation');
 const { ticketReviewState } = require('./ticket-lifetime');
 const { attendanceNeedsReview, indexLatestChecks } = require('../apps/web/lib/attendance-state.cjs');
@@ -15,6 +16,7 @@ const { reconciliationIndex } = require('./attendance-reconciliation');
 const { operatorMessageLookup } = require('./message-provider-lookup');
 const { cancellationConflictFingerprint, cancellationConflictIndex } = require('./cancellation-conflict-review');
 const { reportSourceAvailability } = require('./report-source-availability');
+const { ownMode, boothVisitorStats } = require('./booth-modes');
 const { quizRanking } = require('./quiz-score');
 const { attendanceSourceAvailability } = require('./attendance-source-availability');
 const { archivePreconditions } = require('./archive-preconditions');
@@ -112,7 +114,7 @@ function emptyWorkspace() {
     // 독립 스크린(설정만. 주소 토큰은 display_screen_tokens에 해시로만 있다). 새 행사에 복제하지 않는다.
     screens: [],
     screenPublic: { name: 'none', company: false, confirmedAt: null, confirmedBy: null, revision: 0 },
-    branding: { tagline: '행사 안내를 확인하세요.', logo: null, keyvisual: null },
+    branding: { tagline: '', logo: null, keyvisual: null },
     stampMode: 'STAFF',
     allowReentry: true,
     price: 0,
@@ -197,7 +199,7 @@ function normalizeWorkspace(value) {
     if (!Object.hasOwn(source, key)) workspace[key] = null;
   }
   workspace.venue = { ...defaults.venue, ...object(source.venue) };
-  workspace.branding = { ...defaults.branding, ...object(source.branding) };
+  workspace.branding = { ...defaults.branding, ...object(source.branding), tagline: enteredTagline(source.branding) };
   workspace.display = { ...defaults.display, ...object(source.display) };
   workspace.boothMap = { draft: null, published: null, ...object(source.boothMap) };
   workspace.screenPublic = { ...defaults.screenPublic, ...object(source.screenPublic) };
@@ -299,6 +301,8 @@ function operatorWorkspaceProjection(workspace, rawWorkspace, event) {
     // Who started it is the audit trail's business, not the console card's.
     ...(Object.hasOwn(raw, 'drawSpin') ? { drawSpin: operatorDrawSpin(raw, Date.now()) } : {}),
     boothVisitsAvailable: !Object.hasOwn(raw, 'visits') || Array.isArray(raw.visits),
+    // Distinct participants who visited a booth (uncorrected visits), overall and per booth id.
+    boothVisitors: boothVisitorStats(workspace),
     // Normalization preserves the legacy absent-as-empty behavior. Expose
     // explicit corruption separately so cancellation cannot review it as zero.
     paymentReviewAvailable: !Object.hasOwn(object(rawWorkspace), 'payments') || Array.isArray(object(rawWorkspace).payments),
@@ -315,7 +319,7 @@ function operatorWorkspaceProjection(workspace, rawWorkspace, event) {
       if (!booth || typeof booth !== 'object' || Array.isArray(booth)) return booth;
       return { ...booth, name: text(booth.name), zone: text(booth.zone), status: text(booth.status) || 'WAITING',
         capacity: Number(booth.capacity) || 0, limit: Number(booth.limit) || 1,
-        used: Math.max(0, Number(booth.used) || 0), startsAt: operatorBoothTime(booth.startsAt), endsAt: operatorBoothTime(booth.endsAt) };
+        authMode: ownMode(booth), used: Math.max(0, Number(booth.used) || 0), startsAt: operatorBoothTime(booth.startsAt), endsAt: operatorBoothTime(booth.endsAt) };
     }),
     // Mirror question.manage's guard for old rows without modifying stored
     // data. Explicit fields also let clients reject truncated HTTP results.

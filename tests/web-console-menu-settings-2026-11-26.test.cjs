@@ -33,11 +33,12 @@ test('the sub-screens (참여 프로그램 전체, 무대 진행, 경품 지급)
   // proposal's seven groups (the oracle test spells them); 무대 진행 and 경품 지급 light 럭키드로우, 참여 프로그램 전체 lights no row.
   assert.deepEqual([...navigation.EVENT_RAIL_PAGE_IDS], navigation.EVENT_MENU_GROUPS.flatMap((group) => group.items));
   assert.equal(navigation.EVENT_PINNED_PAGE_IDS, undefined);
-  assert.equal(navigation.railPageFor('draws'), 'programsDraw');
-  assert.equal(navigation.railPageFor('rewards'), 'programsDraw');
-  assert.equal(navigation.railPageFor('drawsVote'), 'programsPoll');
-  assert.equal(navigation.EVENT_RAIL_PAGE_IDS.includes(navigation.railPageFor('programs')), false, '참여 프로그램 전체 lights no row');
-  for (const page of ['programs', 'draws', 'drawsVote', 'rewards']) assert.ok(navigation.RAIL_HIDDEN_PAGE_IDS.includes(page), `${page} has no row`);
+  // 2026-12-22 owner (2차): 라이브 이벤트는 현황 한 화면 — 그 아래 화면(목록·추첨·경품 지급·팀 투표)은 모두 현황 줄을 밝힌다.
+  assert.equal(navigation.railPageFor('draws'), 'liveBoard');
+  assert.equal(navigation.railPageFor('rewards'), 'liveBoard');
+  assert.equal(navigation.railPageFor('drawsVote'), 'liveBoard');
+  assert.equal(navigation.railPageFor('programs'), 'liveBoard');
+  for (const page of ['draws', 'drawsVote', 'rewards']) assert.ok(navigation.RAIL_HIDDEN_PAGE_IDS.includes(page), `${page} has no row`);
   assert.equal(navigation.railPageFor('operations'), 'operations');
 });
 
@@ -68,7 +69,7 @@ test('links and titles that name a console destination use its menu name', () =>
   // Reopened 2026-12-01: the list's bottom link is gone; each draw-type row links to its day-of stage instead.
   assert.doesNotMatch(programs, />럭키드로우·투표 \(무대 운영·룰렛\)<\/ProductLink>/u);
   assert.match(read('events/[id]/programs/DrawEventRow.tsx'), /\{button\.label\}<\/ProductLink>/u);
-  assert.match(programs, />무대 진행<\/ProductLink>\(럭키드로우\)과 순위 투표 화면에서 관리합니다\./u);
+  assert.match(programs, />무대 진행<\/ProductLink>\(럭키드로우\)과 팀 투표 화면에서 관리합니다\./u);
   // 2026-12-01: 현장 모드 is parked, so a handoff without a named origin returns to the overview.
   assert.ok(programs.includes(`label: "${navigation.railLabel('overview')}으로", href: \`/console/events/\${encodeURIComponent(eventId)}\` };`));
   assert.doesNotMatch(programs, /\/live`/u, 'the programs screen no longer links to 현장 모드');

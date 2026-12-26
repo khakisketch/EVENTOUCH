@@ -16,18 +16,16 @@ const shell = read("apps/web/app/event/[slug]/home/HomeShell.tsx");
 const ticketView = read("apps/web/app/event/[slug]/ticket/TicketView.tsx");
 
 test("the landing is the plan's four tiles, each with its live line, and prints no QR", () => {
-  // Owner decision 2026-12-10 (plan image: 행사 키비주얼 + 모바일 티켓 · 신청 정보 · 공지사항 · 프로그램).
+  // Owner decision 2026-12-10 (plan image: 행사 키비주얼 + 모바일 티켓 · 행사 안내 · 공지사항 · 프로그램).
   const stories = read("apps/web/app/event/[slug]/home/HomeStories.tsx");
   const tiles = read("apps/web/app/event/[slug]/home/HomeTiles.tsx");
   assert.match(landing, /<HomeTiles\b/u);
-  // Owner 2026-12-11 made the second tile 행사 안내; the owner's 2026-12-16 request (기획안 p107) makes it 신청 정보 again. It opens the
-  // application view under the ticket (nothing new is built), carries the application's status, and the ticket tile keeps
-  // the entry state. The fourth tile is the program page, a link out.
-  for (const label of ["모바일 티켓", "신청 정보", "공지사항", "프로그램"]) assert.match(tiles, new RegExp(`label="${label}"`, "u"));
-  assert.doesNotMatch(tiles, /label="행사 안내"/u);
-  assert.match(tiles, /href=\{live && programsOpen && slug \? `\/event\/\$\{encodeURIComponent\(slug\)\}\/program\?from=home` : undefined\}/u);
-  assert.match(tiles, /note=\{entry \? <span className=\{T\.state\} data-state=\{entry\.state\}>\{entry\.label\}<\/span> : hasTicket \? "입장 QR" : "신청 확인"\}/u);
-  assert.match(tiles, /note=\{application \?\? \(hasTicket \? "내 신청 내용" : canApply \? "신청하기" : recoveryBlocked \? "신청 확인" : "신청 내역 찾기"\)\}/u, 'without a ticket the application tile says what the ticket screen offers: apply, or find the application');
+  // Owner 2026-12-23 (picture): the second tile is 행사 안내 (the date, place and timetable page), the fourth the 프로그램 page (the events).
+  // The application stays folded under the ticket, so the ticket tile says its status when it is not a plain confirmed one.
+  for (const label of ["모바일 티켓", "행사 안내", "공지사항", "프로그램"]) assert.match(tiles, new RegExp(`label="${label}"`, "u"));
+  assert.doesNotMatch(tiles, /label="신청 정보"/u);
+  assert.match(tiles, /href=\{live && slug \? `\$\{base\}\/program` : undefined\}/u);
+  assert.match(tiles, /href=\{live && slug \? `\$\{base\}\$\{guideQuery\}` : undefined\}/u);
   // The ticket tile says in or out; the notices tile counts what is new (a new or edited notice) and opens the viewer.
   assert.match(landing, /if \(status === "입장 중"\) return \{ state: "in", label: "입장 중" \}/u);
   assert.match(landing, /if \(status === "입장 완료"\) return \{ state: "out", label: "퇴장" \}/u);

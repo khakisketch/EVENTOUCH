@@ -1,4 +1,5 @@
 'use strict';
+// axe reads the screen, not the slide pictures: a slide is the report document in the owner's template colours (기획안 p87~104).
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const crypto = require('node:crypto');
@@ -6,7 +7,7 @@ const axe = require('axe-core').source;
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
-const { openSheetMoreMenu, openReportAnalysis, openEventClose, startReportCreate, selectSavedReport, reportEditor } = require('./ui-journey-helpers.cjs');
+const { openSheetMoreMenu, openReportAnalysis, openEventClose, startReportCreate, selectSavedReport, reportEditor, reportCreated, settleLayout } = require('./ui-journey-helpers.cjs');
 const { rosterFilterValue, rosterFilterRadio, openRosterFilters } = require('./roster-filter-helpers.cjs');
 async function main() {
   if (!process.env.EVENTOUCH_CAPTURE_ROOT) throw new Error('Set a private EVENTOUCH_CAPTURE_ROOT');
@@ -38,8 +39,9 @@ async function main() {
       await page.evaluate(axe);
       for (const width of [320, 390, 1280]) {
         await page.setViewportSize({ width, height: 900 });
+        await settleLayout(page);
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
-        assert.deepEqual(await page.evaluate(async () => (await window.axe.run()).violations.filter(v => ['serious','critical'].includes(v.impact)).map(v => v.id)), []);
+        assert.deepEqual(await page.evaluate(async () => (await window.axe.run({ exclude: [['[data-slide-frame]']] })).violations.filter(v => ['serious','critical'].includes(v.impact)).map(v => v.id)), []);
         if (width === 390) await page.screenshot({ path: path.join(out, 'overview-390.png'), fullPage: true });
       }
       await page.screenshot({ path: path.join(out, 'overview-1280.png'), fullPage: true });
@@ -62,8 +64,9 @@ async function main() {
     await page.evaluate(axe);
     for (const width of [320, 390, 1280]) {
       await page.setViewportSize({ width, height: 900 });
+      await settleLayout(page);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
-      assert.deepEqual(await page.evaluate(async () => (await window.axe.run()).violations.filter(v => ['serious','critical'].includes(v.impact)).map(v => v.id)), []);
+      assert.deepEqual(await page.evaluate(async () => (await window.axe.run({ exclude: [['[data-slide-frame]']] })).violations.filter(v => ['serious','critical'].includes(v.impact)).map(v => v.id)), []);
       if (width !== 320) await page.screenshot({ path: path.join(out, `analysis-${width}.png`), fullPage: true });
     }
     await page.setViewportSize({ width: 1280, height: 900 });
@@ -74,20 +77,28 @@ async function main() {
     const dialog = reportEditor(page); await page.locator('#report-title').fill('합성 충돌 보고서');
     assert.match(await dialog.innerText(), /취소 기록.*1명/);
     await page.setViewportSize({ width: 390, height: 900 });
+    await settleLayout(page);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
-    assert.deepEqual(await page.evaluate(async () => (await window.axe.run()).violations.filter(v => ['serious','critical'].includes(v.impact)).map(v => v.id)), []);
+    assert.deepEqual(await page.evaluate(async () => (await window.axe.run({ exclude: [['[data-slide-frame]']] })).violations.filter(v => ['serious','critical'].includes(v.impact)).map(v => v.id)), []);
     await page.screenshot({ path: path.join(out, 'review-390.png') });
     await page.setViewportSize({ width: 1280, height: 900 });
     await dialog.screenshot({ path: path.join(out, 'review-1280.png') });
     await dialog.getByRole('button', { name: '보고서 만들기', exact: true }).click();
-    await dialog.waitFor({ state: 'hidden' });
+    await reportCreated(page, '합성 충돌 보고서');
     const final = (await read()).reports.find(report => report.title === '합성 충돌 보고서');
     assert.equal(final.snapshot.metrics.cancellationReview, 1);
-    // Saved reports are picked through the ink-underline switcher now.
-    await selectSavedReport(page, '합성 충돌 보고서');
-    const article = page.locator('article'); assert.match(await article.innerText(), /취소 기록.*1명/);
-    await selectSavedReport(page, '합성 이전 집계');
-    assert.match(await article.innerText(), /취소 기록.*확인.*저장되지/);
+    // 2026-12-23 (owner 시안): a saved report is a slide deck; collect what the operator can read with each one open.
+    const savedScreen = async title => {
+      await selectSavedReport(page, title);
+      await page.getByRole('heading', { name: title, exact: true }).waitFor();
+      const report = (await read()).reports.find(item => item.title === title);
+      const deck = await context.newPage();
+      await deck.goto(`${f.baseUrl}/console/events/${f.eventId}/reports/${report.id}/slides`, { waitUntil: 'networkidle' });
+      const deckText = await deck.getByRole('main', { name: '슬라이드' }).innerText(); await deck.close();
+      return `${await page.locator('[data-workspace-section="reports-list"]').innerText()}\n${deckText}`;
+    };
+    const conflictScreen = await savedScreen('합성 충돌 보고서');
+    const oldScreen = await savedScreen('합성 이전 집계');
     const clean = await read(); clean.participants.find(item => item.id === person.id).cancelled = false; await save(clean);
     await page.goto(`${f.baseUrl}/console/events/${f.eventId}/reports`, { waitUntil: 'networkidle' });
     await openReportAnalysis(page);
@@ -105,7 +116,7 @@ async function main() {
     await dialog.getByRole('button', { name: '최신 집계 사용', exact: true }).click();
     assert.match(await dialog.innerText(), /취소 기록.*1명/);
     await dialog.getByRole('button', { name: '보고서 만들기', exact: true }).click();
-    await dialog.waitFor({ state: 'hidden' });
+    await reportCreated(page, '합성 변경 재검토');
     assert.equal((await read()).reports.find(report => report.title === '합성 변경 재검토').snapshot.metrics.cancellationReview, 1);
     const bootstrap = `**/api/events/${f.eventId}/bootstrap`;
     await page.route(bootstrap, async route => {
@@ -114,7 +125,7 @@ async function main() {
       await route.fulfill({ response, json: data });
     });
     await page.reload({ waitUntil: 'networkidle' });
-    await page.getByRole('tab', { name: '보고서', exact: true }).click();
+    // 2026-12-25: the lone 「보고서」 tab is not drawn; the screen opens on the report without a click.
     assert.equal(await page.getByRole('button', { name: '보고서 만들기', exact: true }).first().isDisabled(), true, 'an older server cannot claim to guard this review');
     assert.match(await page.innerText('body'), /취소 기록 검토.*확인할 수 없/);
     await page.unroute(bootstrap);
@@ -133,7 +144,7 @@ async function main() {
     await page.getByRole('button', { name: `${person.name} 참가자 상세`, exact: true }).first().click();
     const personDialog = page.getByRole('dialog', { name: person.name });
     await openSheetMoreMenu(personDialog);
-    await personDialog.getByRole('menuitem', { name: '신청 취소 기록 확인', exact: true }).click();
+    await personDialog.getByRole('button', { name: '신청 취소 기록 확인', exact: true }).click();
     const review = page.getByRole('dialog', { name: '신청 취소 기록 확인' });
     await review.getByLabel('확인 사유 (필수)').fill('합성 참가자의 참가 의사를 확인');
     await review.getByLabel('참가자가 취소하지 않고 참가하기로 확인했습니다.').check();
@@ -155,9 +166,12 @@ async function main() {
     await page.locator('#report-title').fill('종료 후 확인 보고서');
     assert.match(await dialog.innerText(), /종료 이후에는 참가자 상태를 변경할 수 없으며 이 상태가 보고서에 남습니다/);
     await dialog.getByRole('button', { name: '보고서 만들기', exact: true }).click();
-    await dialog.waitFor({ state: 'hidden' });
+    await reportCreated(page, '종료 후 확인 보고서');
     assert.equal((await read()).reports.find(report => report.title === '종료 후 확인 보고서').snapshot.metrics.cancellationReview, 1);
     assert.deepEqual(errors, []);
+    // 2026-12-23: the slides are the client's document; the operator reads the frozen warnings beside them.
+    assert.match(conflictScreen, /취소 기록.*1명/, 'the saved report says it was frozen with a cancellation conflict');
+    assert.match(oldScreen, /취소 기록.*확인.*저장되지/, 'an older saved report says the check was not recorded');
     console.log('PASS: cancellation conflict is visible before and after freezing, with historical uncertainty');
   } finally { await browser?.close(); await f.close(); }
 }

@@ -142,7 +142,7 @@ async function main() {
     const formPanel = page.getByRole('region', { name: '신청 항목 처리 확인 필요' });
     const publishName = /^(양식 게시|양식 게시·접수 열기|양식 다시 게시|변경 게시)$/;
     await page.getByRole('button', { name: publishName }).click();
-    await page.getByRole('group', { name: '실행 확인' }).getByRole('button', { name: publishName }).click();
+    await page.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]').getByRole('button', { name: publishName }).click();
     await formPanel.waitFor();
     await formPanel.getByRole('button', { name: '서버 처리 확인' }).click();
     await formPanel.waitFor({ state: 'hidden' });
@@ -152,7 +152,7 @@ async function main() {
     await page.locator('#form-consent').fill('');
     const publishCount = publishRequests;
     await page.getByRole('button', { name: publishName }).click();
-    await page.getByRole('group', { name: '실행 확인' }).getByRole('button', { name: publishName }).click();
+    await page.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]').getByRole('button', { name: publishName }).click();
     await page.getByText('빈 동의 안내는 저장되지 않습니다. 기존 안내를 유지하거나 내용을 입력하세요.').first().waitFor();
     assert.equal(await page.getByText('빈 동의 안내는 저장되지 않습니다. 기존 안내를 유지하거나 내용을 입력하세요.').count(), 1);
     assert.equal(publishRequests, publishCount, 'an empty editor never silently reuses stored consent');
@@ -180,7 +180,7 @@ async function main() {
     assert.equal((await event()).capacity, 77);
     assert.equal((await event()).name, '합성 설정 복구 부분 응답', 'the policy save keeps every other value');
     await page.getByRole('button', { name: '접수 닫기', exact: true }).click();
-    await page.getByRole('group', { name: '실행 확인' }).getByRole('button', { name: '접수 닫기', exact: true }).click();
+    await page.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]').getByRole('button', { name: '접수 닫기', exact: true }).click();
     await page.getByText('접수를 닫았습니다.', { exact: false }).first().waitFor();
     assert.equal((await workspace()).registrationOpen, false);
     assert.equal(await intakePanel.count(), 0);
@@ -222,7 +222,7 @@ async function main() {
     await page.goto(`${fixture.baseUrl}/console/events/${fixture.eventId}`, { waitUntil: 'networkidle' });
     const stageCard = await openStageFold(page);
     await stageCard.getByRole('button', { name: '「종료」로 바꾸기', exact: true }).click();
-    await stageCard.getByRole('group', { name: '단계 전환 확인' }).getByRole('button', { name: /정말 전환합니다/ }).click();
+    await page.getByRole('alertdialog', { name: /단계로 전환할까요\?$/ }).getByRole('button', { name: /^전환 · / }).click();
     const stageShared = page.getByRole('region', { name: '처리 결과 확인' });
     await stageShared.getByText(/행사 단계 전환/).waitFor();
     await stageShared.getByRole('button', { name: '서버 처리 확인' }).click();

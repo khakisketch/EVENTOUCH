@@ -1,5 +1,6 @@
 "use client";
 
+import { eulParticle } from "../../../../../lib/korean-particle.cjs";
 import ProductButton from "../../../../ui/ProductButton";
 
 import ConsoleChoiceGroup from "../../../console-ui/ConsoleChoiceGroup";
@@ -16,6 +17,7 @@ import { readAssignAccountParam } from "../../../console-handoff";
 import { useConsoleDraftGuard } from "../../../console-draft-guard";
 import ConsoleDialog from "../../../console-ui/ConsoleDialog";
 import ConsoleConfirm from "../../../console-ui/ConsoleConfirm";
+import { useActionConfirm } from "../../../console-ui/useActionConfirm";
 import ConsoleFeedback from "../../../console-ui/ConsoleFeedback";
 import ConsoleFormActions from "../../../console-ui/ConsoleFormActions";
 import { CONSOLE_PAGES, consolePageHref } from "../../../console-navigation";
@@ -24,12 +26,15 @@ import { formatConsoleEventMeta } from "../../../console-ui/ConsolePageHeader";
 import ConsoleEmptyState from "../../../console-ui/ConsoleEmptyState";
 import ConsoleSection from "../../../console-ui/ConsoleSection";
 import StatusPill from "../../../console-ui/StatusPill";
+import StatCard, { StatRow } from "../../../console-ui/StatCard";
 import DeviceFrame from "../../../console-ui/DeviceFrame";
 import ConsoleStatePanel, { type ConsoleStateReason } from "../../../console-ui/ConsoleStatePanel";
 import uiStyles from "../../../console-ui/console-ui.module.css";
 import styles from "./operations.module.css";
 import { DeskCard, LocationRow, RunSwitch, StaffFaces, StatusDot, type Staffer } from "./LocationParts";
-import DeskPoster, { BoothPoster } from "./DeskPoster";
+import DeskPoster, { BoothPoster, BoothPostersAll } from "./DeskPoster";
+import BoothTable, { type BoothTableRow } from "./BoothTable";
+import boothTableStyles from "./booth-table.module.css";
 import DeskAccessLink from "./DeskAccessLink";
 import { deskAccessEligible } from "./desk-access";
 import CheckinImportDialog from "./CheckinImportDialog";
@@ -60,6 +65,8 @@ type Booth = {
   ticketQty: number;
   // Uploaded stamp image of the attendee stamp board; null = the default badge.
   stampImageId: string | null;
+  // This booth's own 인증 방식; "" follows the event default (stampMode).
+  authMode: "" | "SELF" | "STAFF";
 };
 type BoothConflict = { id: string; latest: Booth | null; loading: boolean; error: string | null };
 type Assignment = { id: string; accountId: string; type: string; targetId: string };
@@ -107,6 +114,10 @@ type State =
       stampEnabled: boolean;
       stampMode: "STAFF" | "SELF" | null;
       visitsCount: number | null;
+      /** Distinct visitors (server read); null when the server did not send it. */
+      visitors: { total: number; byBooth: Record<string, number> } | null;
+      /** Photo participation card: new (pending) photos and whether the photo program is taking photos. */
+      photoCard: { pending: number; total: number; open: boolean; coverFileId: string } | null;
       // Per-event stamp-tour prize (null: no goal, the default) and recent stamps for correction.
       stampGoal: { count: number; prize: string } | null;
       rewardEnabled: boolean;
@@ -125,7 +136,7 @@ type State =
 type Failure = { message: string; field?: string };
 type BoothVisitRow = { id: string; boothId: string; name: string; at: string; corrected: boolean; reason: string; delta: number | null; balanceAfter: number | null };
 type OperationAttempt = { eventId: string; command: string; payload: Record<string, unknown>; successMessage: string; fingerprint: string; commandId: string };
-const OPERATION_COMMANDS = new Set(["desk.save", "desk.set-open", "desk.delete", "desk.duplicate", "booth.save", "booth.mode", "booth.map.save", "booth.map.publish", "booth.map.unpublish", "staff.assign", "staff.unassign", "stamp.goal.save", "booth.visit-correct"]);
+const OPERATION_COMMANDS = new Set(["desk.save", "desk.set-open", "desk.delete", "desk.duplicate", "booth.save", "booth.delete", "booth.mode", "booth.map.save", "booth.map.publish", "booth.map.unpublish", "staff.assign", "staff.unassign", "stamp.goal.save", "booth.visit-correct"]);
 
 function stampImageIdOf(value: unknown): string | null {
   const id = value && typeof value === "object" ? (value as { fileId?: unknown }).fileId : null;
@@ -279,11 +290,14 @@ function boothStockWarning(capacity: number, used: number): string | null {
  * `view` (X3, 2026-12-08): "desks" is the reception setup view (desks, entry); "booths" is the 부스 tab (booth list, 인증 방식,
  * 스탬프 완주 경품, 부스 지도). Both views are this one workspace, so commands, receipts, conflicts and recovery are never copied.
  */
-export default function OperationsWorkspace({ eventId, publicBase = null, receiveHref, view = "desks", modeHint }: { eventId: string; publicBase?: string | null; receiveHref?: string; view?: "desks" | "booths"; modeHint?: "SELF" | "STAFF" }) {
+export default function OperationsWorkspace({ eventId, publicBase = null, receiveHref, view = "desks", modeHint, part = "list" }: { eventId: string; publicBase?: string | null; receiveHref?: string; view?: "desks" | "booths"; modeHint?: "SELF" | "STAFF";
+  /** Which part of the 부스 view this menu row shows (2026-12-25): the booth list with its 인증 방식, the 완주 경품, or the 지도. */
+  part?: "list" | "goal" | "map" }) {
   const router = useRouter();
+  const confirmAction = useActionConfirm();
   const boothsView = view === "booths";
   // v1.2: 부스 이용 인증형 (`/booths`, stampMode SELF) and 스탭 인증형 (`/booths/staff`, STAFF) are two menu rows of this one screen.
-  const pageId = boothsView ? (modeHint === "STAFF" ? "boothsStaff" : "booths") : "operations";
+  const pageId = boothsView ? (part === "goal" ? "boothsGoal" : part === "map" ? "boothsMap" : modeHint === "STAFF" ? "boothsStaff" : "booths") : "operations";
   const [state, setState] = useState<State>({ kind: "loading" });
   const [reloadTick, setReloadTick] = useState(0);
   // 화면 위 「사용함/사용안함」 스위치가 기능을 바꾸면 이 화면의 기능 상태도 다시 읽는다. 다시 읽지 않으면 켠 기능을 꺼진 것으로 막는다.
@@ -324,6 +338,7 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
   const [selectedDeskIds, setSelectedDeskIds] = useState<string[]>([]);
   const [selectMode, setSelectMode] = useState(false);
   const [deskDeletePending, setDeskDeletePending] = useState<Desk[] | null>(null);
+  const [boothDeletePending, setBoothDeletePending] = useState<Booth | null>(null);
   const [importOpen, setImportOpen] = useState(false);
   // 중지 확인은 누른 자리(진행 중 보드 또는 설정의 목록)에 뜬다.
   const [deskStopOrigin, setDeskStopOrigin] = useState<"board" | "list">("list");
@@ -354,14 +369,8 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
   const [deskDirty, setDeskDirty] = useState(false);
   const [boothDirty, setBoothDirty] = useState(false);
   const [assignDirty, setAssignDirty] = useState(false);
-  // Before-the-day presets (auth mode, booth map) start folded on every
-  // viewport so the same-day work (desks, output, assignments) reads first.
-  // The operator opens a preset by hand or by jumping straight to its anchor;
-  // a viewport change never overwrites that choice, and unsaved work keeps
-  // its preset open.
-  const [presetOpen, setPresetOpen] = useState({ mode: false, map: false });
   // 진행 중에는 설정 2단계가 접힌 한 줄로 내려간다. 앵커로 들어오면 펼친다.
-  const [setupOpen, setSetupOpen] = useState(false);
+  const [setupOpen, setSetupOpen] = useState(true);
   const liveBoard = state.kind === "ready" && state.stage === "LIVE" && !boothsView;
   const boothsReady = boothsView && state.kind === "ready";
   // "N분 전" 표시용 시계. 서버 시각이 아니라 화면 표시용이라 30초마다만 갱신한다.
@@ -477,6 +486,7 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
               visits?: unknown;
               ticketInitial?: unknown;
               boothVisitsAvailable?: unknown;
+              boothVisitors?: unknown;
               stampGoal?: unknown;
               stampMode?: unknown;
               boothMap?: unknown;
@@ -541,6 +551,7 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
                 ticketKind: booth.ticketKind === "INCREASE" || booth.ticketKind === "DECREASE" ? booth.ticketKind : "NONE",
                 ticketQty: Math.min(99, Math.max(1, Math.trunc(Number(booth.ticketQty)) || 1)),
                 stampImageId: stampImageIdOf(booth.stampImage),
+                authMode: booth.authMode === "SELF" || booth.authMode === "STAFF" ? booth.authMode : "",
               }];
             })
           : [];
@@ -666,6 +677,25 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
           // Corrected stamps no longer lock the mode (server: activeVisits).
           visitsCount: workspace.boothVisitsAvailable === true && Array.isArray(workspace.visits)
             ? workspace.visits.filter((item: unknown) => !(typeof item === "object" && item !== null && (item as { corrected?: unknown }).corrected === true)).length : null,
+          visitors: (() => {
+            const raw = typeof workspace.boothVisitors === "object" && workspace.boothVisitors !== null ? workspace.boothVisitors as Record<string, unknown> : null;
+            if (!raw || typeof raw.total !== "number") return null;
+            const per = typeof raw.byBooth === "object" && raw.byBooth !== null ? raw.byBooth as Record<string, unknown> : {};
+            return { total: raw.total, byBooth: Object.fromEntries(Object.entries(per).filter(([, value]) => typeof value === "number")) as Record<string, number> };
+          })(),
+          photoCard: (() => {
+            const photos = Array.isArray(workspace.photos) ? workspace.photos as Array<Record<string, unknown>> : [];
+            const modules = Array.isArray(workspace.modules) ? workspace.modules as Array<Record<string, unknown>> : [];
+            const photoModule = modules.find((item) => item && item.type === "photo");
+            if (!photoModule && !photos.length) return null;
+            const cover = photos.find((item) => item && item.status === "APPROVED" && typeof (item.image as { fileId?: unknown } | undefined)?.fileId === "string");
+            return {
+              pending: photos.filter((item) => item && (item.status === "PENDING" || item.status === undefined)).length,
+              total: photos.length,
+              open: Boolean(photoModule) && photoModule!.status === "OPEN",
+              coverFileId: cover ? String((cover.image as { fileId: string }).fileId) : "",
+            };
+          })(),
           stampGoal: (() => {
             const goal = typeof workspace.stampGoal === "object" && workspace.stampGoal !== null ? workspace.stampGoal as Record<string, unknown> : null;
             const count = Number(goal?.count);
@@ -699,27 +729,20 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
     };
   }, [eventId, router, reloadTick]);
 
-  // A jump straight to a preset anchor unfolds that preset: native anchors
-  // land on the always-visible section heading, but the folded body would
-  // stay hidden without this. The ids below are the rendered headingId
-  // values (there is no ops-stamp-mode section). Dirty or in-flight presets
-  // stay open regardless (see the needs-attention flags at render time),
-  // so unsaved work never hides behind a folded summary.
+  // Section addresses. The ids are the rendered headingId values (there is
+  // no ops-stamp-mode section).
   useEffect(() => {
     const applyHash = () => {
-      const hash = window.location.hash;
-      if (hash === "#ops-booth-mode") {
-        setPresetOpen((prev) => (prev.mode ? prev : { ...prev, mode: true }));
-      } else if (hash === "#ops-booth-map") {
-        setPresetOpen((prev) => (prev.map ? prev : { ...prev, map: true }));
-      }
       // 진행 중 보드 아래의 접힌 설정: 설정 앵커를 가리키면 펼치고 그 자리로 스크롤한다.
-      const anchor = hash.slice(1);
+      const anchor = window.location.hash.slice(1);
       if (liveBoard && SETUP_ANCHORS.has(anchor)) {
         setSetupOpen(true);
         window.requestAnimationFrame(() => window.requestAnimationFrame(() => {
           document.getElementById(anchor)?.scrollIntoView({ block: "start" });
         }));
+      } else if (boothsReady && part === "list" && (anchor === "ops-stamp-goal" || anchor === "ops-booth-map")) {
+        // 완주 경품 and 지도 have their own menu rows (2026-12-25): an old #ops- address is carried to that page.
+        router.replace(consolePageHref(anchor === "ops-stamp-goal" ? "boothsGoal" : "boothsMap", eventId) ?? "");
       } else if (boothsReady && SETUP_ANCHORS.has(anchor)) {
         // The 부스 tab shows every booth section unfolded; an old #ops-booth* address lands on its section once it has loaded.
         window.requestAnimationFrame(() => window.requestAnimationFrame(() => {
@@ -1060,7 +1083,8 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
       const latest: Booth = { id: conflict.id, name: text(raw.name), zone: text(raw.zone), status: text(raw.status),
         capacity: Number(raw.capacity), limit: Number(raw.limit), used: Number(raw.used), startsAt: text(raw.startsAt), endsAt: text(raw.endsAt),
         ticketKind: raw.ticketKind === "INCREASE" || raw.ticketKind === "DECREASE" ? raw.ticketKind : "NONE",
-        ticketQty: Math.min(99, Math.max(1, Math.trunc(Number(raw.ticketQty)) || 1)), stampImageId: stampImageIdOf(raw.stampImage) };
+        ticketQty: Math.min(99, Math.max(1, Math.trunc(Number(raw.ticketQty)) || 1)), stampImageId: stampImageIdOf(raw.stampImage),
+        authMode: raw.authMode === "SELF" || raw.authMode === "STAFF" ? raw.authMode : "" };
       const resolved = { ...conflict, latest, loading: false, error: null };
       boothConflictRef.current = resolved;
       setBoothConflict(resolved);
@@ -1243,7 +1267,7 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
   const mapStatusText = boothMap.published
     ? (boothMapHasUnpublishedDraft
         ? "게시 중 · 새 초안 미게시"
-        : `게시 중 · v${boothMap.published.version} ${boothMap.published.points.length}개 위치`)
+        : `게시 중 · 부스 ${boothMap.published.points.length}곳 표시`)
     : boothMap.draft
       ? "초안만 있음 · 미게시"
       : "미게시";
@@ -1260,7 +1284,7 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
   const selectedDesks = desks.filter((desk) => selectedDeskIds.includes(desk.id));
   const deskDeleteConfirm = deskDeletePending ? (
     <ConsoleConfirm
-      summary={`${deskDeletePending.length === 1 ? `${deskDeletePending[0].name || "데스크"}를` : `데스크 ${deskDeletePending.length}곳을`} 삭제할까요? 출입 기록과 참가자 상태는 그대로 남습니다. 삭제한 데스크로는 더 이상 입장·퇴장을 처리할 수 없고, 담당 스태프 배정과 기다리는 도착은 정리됩니다.`}
+      summary={`${deskDeletePending.length === 1 ? `${deskDeletePending[0].name || "데스크"}${eulParticle(deskDeletePending[0].name || "데스크")}` : `데스크 ${deskDeletePending.length}곳을`} 삭제할까요? 출입 기록과 참가자 상태는 그대로 남습니다. 삭제한 데스크로는 더 이상 입장·퇴장을 처리할 수 없고, 담당 스태프 배정과 기다리는 도착은 정리됩니다.`}
       confirmLabel="삭제"
       busy={busy}
       tone="danger"
@@ -1273,15 +1297,31 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
           "desk.delete",
           { ids: targets.map((desk) => desk.id),
             expectedDesks: targets.map((desk) => ({ id: desk.id, name: desk.name, action: desk.action, mode: desk.mode, open: desk.open })) },
-          targets.length === 1 ? `${targets[0].name || "데스크"}를 삭제했습니다.` : `데스크 ${targets.length}곳을 삭제했습니다.`
+          targets.length === 1 ? `${targets[0].name || "데스크"}${eulParticle(targets[0].name || "데스크")} 삭제했습니다.` : `데스크 ${targets.length}곳을 삭제했습니다.`
         ).then((ok) => { if (ok) { setSelectedDeskIds([]); setSelectMode(false); } });
       }}
       onCancel={() => setDeskDeletePending(null)}
     />
   ) : null;
+  const boothDeleteConfirm = boothDeletePending ? (
+    <ConsoleConfirm
+      summary={`“${boothDeletePending.name || "이름 없는 부스"}”${eulParticle(boothDeletePending.name || "이름 없는 부스")} 삭제할까요? 참가자 휴대폰의 스탬프판과 부스 지도에서도 사라집니다.${boothDeletePending.used ? ` 이미 받은 인증 ${boothDeletePending.used}회 기록과 경품은 그대로 남습니다.` : ""}${state.kind === "ready" && state.stampGoal && state.stampGoal.count > booths.length - 1 ? ` 완주 기준이 ${state.stampGoal.count}곳이라 남은 부스로는 완주할 수 없습니다. 삭제한 뒤 완주 기준을 낮춰 주세요.` : ""}`}
+      confirmLabel="삭제"
+      busy={busy}
+      tone="danger"
+      presentation="dialog"
+      onConfirm={() => {
+        const booth = boothDeletePending;
+        setBoothDeletePending(null);
+        setDetail(null);
+        void runCommand("booth.delete", { id: booth.id, expectedName: booth.name }, `“${booth.name || "부스"}”${eulParticle(booth.name || "부스")} 삭제했습니다.`);
+      }}
+      onCancel={() => setBoothDeletePending(null)}
+    />
+  ) : null;
   const deskStopConfirm = deskStopPending ? (
     <ConsoleConfirm
-      summary={`${deskStopPending.name || "데스크"}를 중지할까요? 중지하면 이 데스크로 입장·퇴장을 처리할 수 없습니다.`}
+      summary={`${deskStopPending.name || "데스크"}${eulParticle(deskStopPending.name || "데스크")} 중지할까요? 중지하면 이 데스크로 입장·퇴장을 처리할 수 없습니다.`}
       confirmLabel="가동 중지"
       busy={busy}
       onConfirm={() => {
@@ -1291,19 +1331,12 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
           "desk.set-open",
           { id: desk.id, open: false, expectedOpen: desk.open,
             expectedDesk: { name: desk.name, action: desk.action, mode: desk.mode, open: desk.open } },
-          `${desk.name || "데스크"}를 중지했습니다.`
+          `${desk.name || "데스크"}${eulParticle(desk.name || "데스크")} 중지했습니다.`
         );
       }}
       onCancel={() => setDeskStopPending(null)}
     />
   ) : null;
-  // A preset holding unsaved work or a pending confirmation stays open even
-  // when folded: the folded summary already names the state, but the
-  // recovery action lives in the body.
-  const modeNeedsAttention = stampModePending !== null || stampMode === null || visitsCount === null;
-  const mapNeedsAttention =
-    mapDraftPoints !== null || mapImageOverride !== null || mapUploading || mapUnpublishPending;
-
   const mapPoints = mapDraftPoints ?? boothMap.draft?.points ?? [];
   const pointFor = (boothId: string) => mapPoints.find((point) => point.boothId === boothId) ?? null;
 
@@ -1461,13 +1494,13 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
           {!boothsView && canWriteBooth && !canWriteOnsite ? (
             <ConsoleFeedback kind="warning">
               데스크 변경은 현장 운영 권한이 없습니다.
-              {stampEnabled ? <> 부스는 <ProductLink variant="ghost" href={`/console/events/${encodeURIComponent(eventId)}/booths`}>부스 이용 인증형</ProductLink>에서 변경할 수 있습니다.</> : null}
+              {stampEnabled ? <> 부스는 <ProductLink className={styles.inlineLink} href={`/console/events/${encodeURIComponent(eventId)}/booths`}>부스 이용 인증형</ProductLink>에서 변경할 수 있습니다.</> : null}
             </ConsoleFeedback>
           ) : null}
           {boothsView && modeHint && stampMode !== null && stampMode !== modeHint ? (
             <ConsoleFeedback kind="info">
               지금은 {modeHint === "SELF" ? "스탭 인증형" : "부스 이용 인증형"}으로 운영 중입니다. 스탬프 투어는 한 번에 한 방식만 진행할 수 있습니다.
-              {" "}방식은 아래 「부스 인증 방식」에서 바꿀 수 있고, 진행 중인 방식의 화면은 <ProductLink variant="ghost" href={consolePageHref(modeHint === "SELF" ? "boothsStaff" : "booths", eventId) ?? ""}>{CONSOLE_PAGES[modeHint === "SELF" ? "boothsStaff" : "booths"].label}</ProductLink>입니다.
+              {" "}방식은 아래 「부스 인증 방식」에서 바꿀 수 있고, 진행 중인 방식의 화면은 <ProductLink className={styles.inlineLink} href={consolePageHref(modeHint === "SELF" ? "boothsStaff" : "booths", eventId) ?? ""}>{CONSOLE_PAGES[modeHint === "SELF" ? "boothsStaff" : "booths"].label}</ProductLink>입니다.
             </ConsoleFeedback>
           ) : null}
           {boothsView && canWriteOnsite && !canWriteBooth ? (
@@ -1529,12 +1562,9 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
                         reason={onsiteBlocked ? onsiteNoWriteReason : !desk.open && deskIncomplete ? "이름과 방향·화면 방식을 먼저 확인하세요" : undefined}
                         onToggle={() => {
                           if (desk.open) { setDeskStopOrigin("board"); setDeskStopPending(desk); return; }
-                          void runCommand(
-                            "desk.set-open",
-                            { id: desk.id, open: true, expectedOpen: desk.open,
-                              expectedDesk: { name: desk.name, action: desk.action, mode: desk.mode, open: desk.open } },
-                            `${desk.name || "데스크"}를 가동했습니다.`
-                          );
+                          confirmAction.ask({ summary: `“${desk.name || "데스크"}”${eulParticle(desk.name || "데스크")} 가동할까요? 이 데스크로 ${desk.action === "OUT" ? "퇴장" : "입장"}을 처리할 수 있습니다.`, confirmLabel: "데스크 가동", run: () => {
+                                void runCommand("desk.set-open", { id: desk.id, open: true, expectedOpen: desk.open, expectedDesk: { name: desk.name, action: desk.action, mode: desk.mode, open: desk.open } }, `${desk.name || "데스크"}를 가동했습니다.`);
+                              } });
                         }}
                       />
                     )}
@@ -1550,7 +1580,9 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
       ) : null}
 
       {/* A modal never goes inside SetupFold: during LIVE its fold is closed and the dialog would be invisible. */}
+      {confirmAction.dialog}
       {deskDeleteConfirm}
+      {boothDeleteConfirm}
 
       <SetupFold
         live={liveBoard}
@@ -1610,7 +1642,13 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
                       openLabel="상세"
                       onOpen={() => setDetail({ type: "DESK", id: desk.id })}
                       control={(
-                        <span className={selectMode ? styles.deskRowSelect : undefined}>
+                        <span className={selectMode ? styles.deskRowSelect : styles.deskRowActions}>
+                          {!selectMode ? <>
+                            <ProductButton type="button" variant="ghost" disabled={busy || onsiteBlocked} title={onsiteBlocked ? onsiteNoWriteReason : undefined} aria-label={`${deskLabel} 편집`}
+                              onClick={() => { setEditingDesk(desk); setDeskOpen(true); setFailure(null); }}>편집</ProductButton>
+                            <ProductButton type="button" variant="destructive" disabled={busy || onsiteBlocked || Boolean(deskConflict)} title={onsiteBlocked ? onsiteNoWriteReason : undefined} aria-label={`${deskLabel} 삭제`}
+                              onClick={() => setDeskDeletePending([desk])}>삭제</ProductButton>
+                          </> : null}
                           {selectMode ? (
                             <label className={styles.deskSelect}>
                               <input type="checkbox" checked={selectedDeskIds.includes(desk.id)} disabled={busy || onsiteBlocked}
@@ -1626,12 +1664,9 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
                             reason={onsiteBlocked ? onsiteNoWriteReason : !desk.open && deskIncomplete ? "이름과 방향·화면 방식을 먼저 확인하세요" : undefined}
                             onToggle={() => {
                               if (desk.open) { setDeskStopOrigin("list"); setDeskStopPending(desk); return; }
-                              void runCommand(
-                                "desk.set-open",
-                                { id: desk.id, open: true, expectedOpen: desk.open,
-                                  expectedDesk: { name: desk.name, action: desk.action, mode: desk.mode, open: desk.open } },
-                                `${desk.name || "데스크"}를 가동했습니다.`
-                              );
+                              confirmAction.ask({ summary: `“${desk.name || "데스크"}”${eulParticle(desk.name || "데스크")} 가동할까요? 이 데스크로 ${desk.action === "OUT" ? "퇴장" : "입장"}을 처리할 수 있습니다.`, confirmLabel: "데스크 가동", run: () => {
+                                void runCommand("desk.set-open", { id: desk.id, open: true, expectedOpen: desk.open, expectedDesk: { name: desk.name, action: desk.action, mode: desk.mode, open: desk.open } }, `${desk.name || "데스크"}를 가동했습니다.`);
+                              } });
                             }}
                           />
                         </span>
@@ -1699,7 +1734,7 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
           </ConsoleSection>
           </>) : null}
 
-          {boothsView && stampEnabled ? (
+          {boothsView && stampEnabled && part !== "list" ? null : boothsView && stampEnabled ? (
           <ConsoleSection
             headingId="ops-booths"
             title="부스"
@@ -1709,7 +1744,7 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
             action={(
               <ProductButton
                 type="button"
-                variant="ghost"
+                variant="primary"
                 disabled={busy || boothBlocked}
                 title={boothBlocked ? boothNoWriteReason : undefined}
                 onClick={() => { setEditingBooth(null); setBoothOpen(true); setFailure(null); }}
@@ -1719,44 +1754,84 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
             )}
           >
             {booths.length ? (
-              <ul className={styles.locations}>
-                {booths.map((booth) => {
-                  const boothStaff = staffAt("BOOTH", booth.id);
-                  return (
-                    <LocationRow
-                      key={booth.id}
-                      name={booth.name}
-                      sub={`${booth.zone || "구역 미지정"}${booth.ticketKind === "INCREASE" ? ` · 이용권 +${booth.ticketQty}` : booth.ticketKind === "DECREASE" ? ` · 이용권 -${booth.ticketQty}` : ""} · ${booth.capacity
-                        ? `인증 ${booth.used}회 · 잔여 ${Math.max(0, booth.capacity - booth.used)} / ${booth.capacity}`
-                        : `인증 ${booth.used}회 · 잔여 제한 없음`}`}
-                      staff={boothStaff}
-                      staffSummary={staffLabel(boothStaff)}
-                      warning={boothScheduleNeedsReview(booth.startsAt, booth.endsAt) ? "운영 시간 확인 필요 · 확인 전에는 부스 인증을 받을 수 없습니다." : boothStockWarning(booth.capacity, booth.used)}
-                      kind="booth"
-                      tone={booth.status === "OPEN" ? "on" : booth.status === "WAITING" ? "wait" : "off"}
-                      openLabel="상세"
-                      onOpen={() => setDetail({ type: "BOOTH", id: booth.id })}
-                      control={(
-                        <span className={styles.boothRowControls}>
-                          <StatusDot tone={booth.status === "OPEN" ? "good" : booth.status === "WAITING" ? "wait" : "muted"}>
-                            {BOOTH_STATUS_LABEL[booth.status] ?? "상태 미정"}
-                          </StatusDot>
-                          {stampMode === "SELF" && !boothBlocked && state.stage !== "ENDED" && (booth.status === "OPEN" || booth.status === "WAITING") ? (
-                            <BoothPoster eventName={state.eventName} slug={state.eventSlug} boothId={booth.id} boothName={booth.name} zone={booth.zone} publicBase={publicBase} />
-                          ) : null}
-                        </span>
-                      )}
-                    />
-                  );
-                })}
-              </ul>
+              <StatRow columns={3} ariaLabel="부스 현황" className={styles.boothStats}>
+                <StatCard label="운영 중" value={boothOpenCount} unit="곳" detail={`전체 ${booths.length}곳`} tone={boothOpenCount ? "ok" : "default"} />
+                <StatCard label="누적 방문" value={booths.reduce((sum, booth) => sum + booth.used, 0)} unit="회" />
+                <StatCard label="방문 참가자" value={state.visitors ? state.visitors.total : "확인 필요"} unit={state.visitors ? "명" : undefined} detail="한 사람은 한 번만 셉니다" />
+              </StatRow>
+            ) : null}
+            {booths.length ? (
+              <div className={boothTableStyles.layout}>
+                <div className={boothTableStyles.listColumn}>
+                  <div className={boothTableStyles.listHead}>
+                    <h3>부스 목록 <span>{booths.length}곳</span></h3>
+                    {!boothBlocked ? (
+                      <BoothPostersAll eventName={state.eventName} slug={state.eventSlug} publicBase={publicBase}
+                        booths={booths.filter((booth) => (booth.authMode || stampMode) === "SELF" && booth.status !== "CLOSED").map((booth) => ({ id: booth.id, name: booth.name, zone: booth.zone }))} />
+                    ) : null}
+                  </div>
+                  <BoothTable
+                    onOpen={(id) => setDetail({ type: "BOOTH", id })}
+                    blocked={busy || boothBlocked}
+                    blockedReason={boothBlocked ? boothNoWriteReason : undefined}
+                    onEdit={(id) => { const booth = booths.find((item) => item.id === id); if (booth) { setEditingBooth(booth); setBoothOpen(true); setFailure(null); } }}
+                    onDelete={(id) => setBoothDeletePending(booths.find((item) => item.id === id) ?? null)}
+                    rows={booths.map((booth): BoothTableRow => {
+                      const boothStaff = staffAt("BOOTH", booth.id);
+                      const effective = booth.authMode || stampMode;
+                      const needsReview = boothScheduleNeedsReview(booth.startsAt, booth.endsAt);
+                      return {
+                        id: booth.id,
+                        name: booth.name,
+                        code: `${booth.zone || "구역 미지정"}${booth.ticketKind === "INCREASE" ? ` · 이용권 +${booth.ticketQty}` : booth.ticketKind === "DECREASE" ? ` · 이용권 -${booth.ticketQty}` : ""}`,
+                        modeLabel: effective === "SELF" ? "셀프 스캔" : effective === "STAFF" ? "운영자 확인" : "확인 필요",
+                        inherited: !booth.authMode,
+                        visits: booth.used,
+                        visitors: state.visitors ? (state.visitors.byBooth[booth.id] ?? 0) : null,
+                        stock: booth.capacity ? `잔여 ${Math.max(0, booth.capacity - booth.used)} / ${booth.capacity}` : "잔여 제한 없음",
+                        status: booth.status,
+                        statusLabel: BOOTH_STATUS_LABEL[booth.status] ?? "상태 미정",
+                        tone: booth.status === "OPEN" ? "good" : booth.status === "WAITING" ? "wait" : "muted",
+                        warning: needsReview ? "운영 시간 확인 필요 · 확인 전에는 부스 인증을 받을 수 없습니다." : boothStockWarning(booth.capacity, booth.used),
+                        staff: boothStaff,
+                        staffSummary: staffLabel(boothStaff),
+                        poster: effective === "SELF" && !boothBlocked && state.stage !== "ENDED" && (booth.status === "OPEN" || booth.status === "WAITING") ? (
+                          <BoothPoster eventName={state.eventName} slug={state.eventSlug} boothId={booth.id} boothName={booth.name} zone={booth.zone} publicBase={publicBase} />
+                        ) : null,
+                      };
+                    })}
+                  />
+                </div>
+                {state.photoCard ? (
+                  <aside className={boothTableStyles.photoCard} aria-label="포토 참여">
+                    {state.photoCard.coverFileId ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img className={boothTableStyles.photoCover} alt="" src={`/api/events/${encodeURIComponent(eventId)}/files/${encodeURIComponent(state.photoCard.coverFileId)}`} />
+                    ) : null}
+                    <div className={boothTableStyles.photoBody}>
+                      <div className={boothTableStyles.photoTitle}>
+                        <h3>포토 참여</h3>
+                        <StatusPill tone={state.photoCard.open ? "ok" : "neutral"} size="sm" dot>{state.photoCard.open ? "접수 중" : "접수 전"}</StatusPill>
+                      </div>
+                      <p>참가자가 올린 사진을 확인하고 보고서에 쓸 장면을 골라보세요.</p>
+                      <div className={boothTableStyles.photoFoot}>
+                        <strong>새 사진 {state.photoCard.pending}장</strong>
+                        <ProductLink variant="ghost" href={consolePageHref("programsPhoto", eventId) ?? ""}>사진 확인</ProductLink>
+                      </div>
+                    </div>
+                  </aside>
+                ) : null}
+              </div>
             ) : (
-              <ConsoleEmptyState title="등록된 부스가 없습니다" />
+              <ConsoleEmptyState title="등록된 부스가 없습니다" description={boothBlocked ? undefined : "「부스 추가」로 첫 부스를 만들면 참가자가 스탬프를 받을 수 있습니다."} />
             )}
+            <p className={styles.hint} data-booth-photo-link="true">
+              참가자가 올린 사진은 <ProductLink className={styles.inlineLink} href={consolePageHref("programsPhoto", eventId) ?? ""}>포토 이벤트</ProductLink>에서 확인합니다.
+            </p>
             {stampMode !== "SELF" && booths.length ? (
               <p className={styles.hint}>
-                스태프 확인 방식입니다. 운영자는 체크In/Out 펄스 화면에서 참가자 티켓을 확인해 부스 인증을 처리합니다.
-                <ProductLink variant="ghost" href={`/console/events/${encodeURIComponent(eventId)}/operations`}>체크In/Out 펄스에서 처리</ProductLink>
+                스태프 확인 방식입니다. 운영자는 「입장·퇴장」 화면에서 참가자 티켓을 확인해 부스 인증을 처리합니다.
+                <ProductLink variant="ghost" href={`/console/events/${encodeURIComponent(eventId)}/operations`}>입장·퇴장에서 처리</ProductLink>
               </p>
             ) : null}
           </ConsoleSection>
@@ -1769,14 +1844,10 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
       </div>
 
       {boothsView ? (
-      <div className={styles.presetGrid}>
-      {stampEnabled ? (
-        <ConsoleSection headingId="ops-booth-mode" title="부스 인증 방식" className={styles.anchorSection}>
-          {/* Before-the-day preset: starts folded with the current value
-              in the folded summary; the draws setup-details same grammar. */}
-          <details className={styles.presetFold} open={presetOpen.mode || modeNeedsAttention} onToggle={(event) => setPresetOpen((prev) => ({ ...prev, mode: (event.target as HTMLDetailsElement).open }))}>
-            <summary className={styles.presetSummary} data-disclosure-indicator="">인증 방식 · {modeValueLabel}</summary>
-            <div className={styles.presetBody}>
+      <div className={styles.presetGrid} data-part={part}>
+      {stampEnabled && part === "list" ? (
+        <ConsoleSection headingId="ops-booth-mode" title="부스 인증 방식" description={`지금: ${modeValueLabel}`} className={styles.anchorSection}>
+          <div className={styles.presetCard}>
           <p className={styles.hint}>
             {stampMode === "SELF"
               ? "참가자가 부스 QR을 직접 스캔합니다. 부스마다 QR을 붙여 주세요."
@@ -1810,7 +1881,7 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
             <ConsoleConfirm
               summary={(
                 <>
-                  인증 방식을 &lsquo;{stampModePending.mode === "SELF" ? "참가자가 부스 QR을 직접 스캔" : "스태프가 참가자 티켓을 확인"}&rsquo;(으)로 바꿀까요?
+                  인증 방식을 &lsquo;{stampModePending.mode === "SELF" ? "참가자가 부스 QR을 직접 스캔" : "스태프가 참가자 티켓을 확인"}&rsquo;으로 바꿀까요?
                   <br />
                   인증 기록이 있으면 바꿀 수 없습니다.
                 </>
@@ -1821,12 +1892,11 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
               onCancel={() => setStampModePending(null)}
             />
           ) : null}
-            </div>
-          </details>
+          </div>
         </ConsoleSection>
       ) : null}
 
-      {stampEnabled ? (
+      {stampEnabled && part === "goal" ? (
         <ConsoleSection headingId="ops-stamp-goal" title="스탬프 완주 경품" className={styles.anchorSection}>
           <StampGoalForm
             goal={state.stampGoal}
@@ -1838,7 +1908,7 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
             onSave={(count, prize) => runCommand("stamp.goal.save", { count, prize }, (result) => !prize ? "완주 경품을 껐습니다."
               : `완주 경품을 저장했습니다. 부스 ${count}곳을 인증하면 「${prize}」가 지급 대기로 등록됩니다.${Number(result.minted) > 0 ? ` 이미 기준을 채운 ${Number(result.minted)}명에게 지금 등록했습니다.` : ""}`)}
           />
-          {state.rewardEnabled ? <p className={styles.hint}>완주 경품의 지급 처리는 <ProductLink variant="ghost" href={consolePageHref("rewards", eventId) ?? "#"}>{CONSOLE_PAGES.rewards.title}</ProductLink>에서 합니다.</p> : null}
+          {state.rewardEnabled ? <p className={styles.hint}>완주 경품의 지급 처리는 <ProductLink className={styles.inlineLink} href={consolePageHref("rewards", eventId) ?? "#"}>{CONSOLE_PAGES.rewards.title}</ProductLink>에서 합니다.</p> : null}
           <TicketInitialForm
             value={state.ticketInitial}
             busy={busy}
@@ -1849,13 +1919,9 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
         </ConsoleSection>
       ) : null}
 
-      {stampEnabled ? (
-        <ConsoleSection headingId="ops-booth-map" title="부스 지도" className={styles.anchorSection}>
-          {/* Before-the-day preset: starts folded with the publish state
-              in the folded summary so an unposted draft is never missed. */}
-          <details className={styles.presetFold} open={presetOpen.map || mapNeedsAttention || mapUploadUncertain} onToggle={(event) => setPresetOpen((prev) => ({ ...prev, map: (event.target as HTMLDetailsElement).open }))}>
-            <summary className={styles.presetSummary} data-disclosure-indicator="">부스 지도 · {mapStatusText}</summary>
-            <div className={styles.presetBody}>
+      {stampEnabled && part === "map" ? (
+        <ConsoleSection headingId="ops-booth-map" title="부스 지도" description={mapStatusText} className={styles.anchorSection}>
+          <div className={styles.presetCard}>
           <p className={styles.hint}>
             배치도를 올리고, 부스를 골라 이미지를 누르거나 숫자를 적어 위치를 정합니다. 게시해야 참가자 화면에 보입니다.
           </p>
@@ -1880,7 +1946,7 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
                 <ProductButton type="button" className="button button-primary" disabled={busy || mapUploading || mapControlsBlocked} title={mapUploadUncertain ? "먼저 파일 업로드 결과를 확인하세요" : boothBlocked ? boothNoWriteReason : undefined} onClick={() => void saveBoothMapDraft()}>
                   초안 저장
                 </ProductButton>
-                <ProductButton type="button" className="button button-secondary" disabled={busy || !boothMap.draft || mapControlsBlocked} title={mapUploadUncertain ? "먼저 파일 업로드 결과를 확인하세요" : boothBlocked ? boothNoWriteReason : !boothMap.draft ? "초안을 먼저 저장하세요" : undefined} onClick={() => void publishBoothMap()}>
+                <ProductButton type="button" className="button button-secondary" disabled={busy || !boothMap.draft || mapControlsBlocked} title={mapUploadUncertain ? "먼저 파일 업로드 결과를 확인하세요" : boothBlocked ? boothNoWriteReason : !boothMap.draft ? "초안을 먼저 저장하세요" : undefined} onClick={() => confirmAction.ask({ summary: `부스 지도를 게시할까요?${boothMap.published ? " 참가자에게 보이던 지도가 바뀝니다." : " 참가자 화면에 보입니다."}`, confirmLabel: "지도 게시", run: () => { void publishBoothMap(); } })}>
                   게시
                 </ProductButton>
               </>
@@ -2059,8 +2125,7 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
               {boothMap.published ? "참가자에게는 이전 게시본이 보입니다." : "참가자에게는 아직 배치도가 보이지 않습니다."}
             </p>
           ) : null}
-            </div>
-          </details>
+          </div>
         </ConsoleSection>
       ) : null}
       </div>
@@ -2105,6 +2170,7 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
           recovery={pendingOperation?.command === "booth.save" ? operationRecovery() : null}
           failure={failure}
           initial={editingBooth}
+          defaultMode={stampMode}
           conflict={boothConflict}
           onReadLatest={() => void readLatestBooth()}
           onResolveConflict={resolveBoothConflict}
@@ -2151,13 +2217,15 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
               if (desk) { setEditingDesk(desk); setDeskOpen(true); } else if (booth) { setEditingBooth(booth); setBoothOpen(true); }
               setFailure(null);
             }}
-            onRelease={(assignmentId) => void runCommand("staff.unassign", { id: assignmentId }, "배정을 해제했습니다.")}
+            onRelease={(assignmentId) => confirmAction.ask({ summary: "이 스태프의 담당 배정을 해제할까요?", confirmLabel: "배정 해제", danger: true, run: () => { void runCommand("staff.unassign", { id: assignmentId }, "배정을 해제했습니다."); } })}
             onDuplicate={desk ? () => {
               setDetail(null);
-              void runCommand("desk.duplicate", { id: desk.id, expectedDesk: { name: desk.name, action: desk.action, mode: desk.mode, open: desk.open } },
-                "데스크를 복제했습니다. 복제한 데스크는 중지 상태입니다.");
+              confirmAction.ask({ summary: `“${desk.name || "데스크"}”${eulParticle(desk.name || "데스크")} 복제할까요? 새 데스크는 중지 상태로 만들어집니다.`, confirmLabel: "데스크 복제", run: () => {
+                void runCommand("desk.duplicate", { id: desk.id, expectedDesk: { name: desk.name, action: desk.action, mode: desk.mode, open: desk.open } },
+                  "데스크를 복제했습니다. 복제한 데스크는 중지 상태입니다.");
+              } });
             } : undefined}
-            onDelete={desk ? () => { setDetail(null); setDeskDeletePending([desk]); } : undefined}
+            onDelete={() => { setDetail(null); if (desk) setDeskDeletePending([desk]); else if (booth) setBoothDeletePending(booth); }}
             extra={booth ? (
               <BoothVisitList
                 visits={state.visits.filter((visit) => visit.boothId === booth.id).slice(0, 30)}
@@ -2269,10 +2337,12 @@ function StampGoalForm({ goal, boothCount, rewardEnabled, busy, blocked, reason,
   // Reset only when the saved goal changes, never on a booth-list reload mid-typing.
   useEffect(() => { setPrize(goal?.prize ?? ""); setCount(String(goal?.count ?? Math.max(1, boothCount))); }, [goal?.prize, goal?.count]); // eslint-disable-line react-hooks/exhaustive-deps
   const countValue = Number(count);
+  const confirmAction = useActionConfirm();
   const countValid = Number.isSafeInteger(countValue) && countValue >= 1 && countValue <= 100;
   const changed = prize.trim() !== (goal?.prize ?? "") || (prize.trim() !== "" && countValue !== goal?.count);
   return (
     <div className={styles.stampGoal}>
+      {confirmAction.dialog}
       <p className={styles.hint}>
         {goal ? `지금: 부스 ${goal.count}곳을 인증하면 「${goal.prize}」를 1인 1회 지급 대기로 등록합니다.` : "지금은 꺼져 있습니다. 경품 이름을 넣으면 켜집니다. 기본 기준은 전체 부스 수입니다."}
       </p>
@@ -2288,7 +2358,7 @@ function StampGoalForm({ goal, boothCount, rewardEnabled, busy, blocked, reason,
           <input id="stamp-goal-prize" type="text" maxLength={80} value={prize} placeholder="예) 브랜드 텀블러" disabled={busy || blocked} onChange={(event) => setPrize(event.target.value)} />
         </div>
         <ConsoleFormActions>
-          {goal ? <ProductButton type="button" variant="ghost" disabled={busy || blocked} title={reason} onClick={() => void onSave(goal.count, "")}>완주 경품 끄기</ProductButton> : null}
+          {goal ? <ProductButton type="button" variant="ghost" disabled={busy || blocked} title={reason} onClick={() => confirmAction.ask({ summary: "완주 경품을 끌까요? 앞으로 완주해도 경품이 등록되지 않습니다. 이미 등록된 경품은 남습니다.", confirmLabel: "완주 경품 끄기", danger: true, run: () => { void onSave(goal.count, ""); } })}>완주 경품 끄기</ProductButton> : null}
           {/* The one commit of this form; disabled until something changed. */}
           <ProductButton type="submit" variant="primary" disabled={busy || blocked || !countValid || !changed || !prize.trim()} title={reason}>저장</ProductButton>
         </ConsoleFormActions>
@@ -2297,7 +2367,7 @@ function StampGoalForm({ goal, boothCount, rewardEnabled, busy, blocked, reason,
   );
 }
 
-// Gacha tickets every attendee starts with. Booths then add (+) or spend (-) from this amount.
+// 이용권 every attendee starts with. Booths then add to or take from this amount.
 function TicketInitialForm({ value, busy, blocked, reason, onSave }: {
   value: number; busy: boolean; blocked: boolean; reason?: string; onSave: (value: number) => Promise<boolean>;
 }) {
@@ -2307,7 +2377,7 @@ function TicketInitialForm({ value, busy, blocked, reason, onSave }: {
   const valid = text.trim() !== "" && Number.isInteger(parsed) && parsed >= 0 && parsed <= 999;
   return (
     <div className={styles.stampGoal}>
-      <p className={styles.hint}>참가자가 처음 가지고 시작하는 가챠 이용권입니다. 기본은 0장이고, 이용권 부스에서 받거나 사용한 만큼 늘고 줄어듭니다.</p>
+      <p className={styles.hint}>참가자가 처음 가지고 시작하는 이용권 수입니다. 기본은 0장이고, 부스를 이용할 때마다 부스에 정한 만큼 늘거나 줄어듭니다.</p>
       <ValidatedForm className={styles.stampGoalForm} onSubmit={(event) => { event.preventDefault(); if (!busy && !blocked && valid && parsed !== value) void onSave(parsed); }}>
         <div className="form-field">
           <label htmlFor="ticket-initial">시작 이용권 (장)</label>
@@ -2524,6 +2594,7 @@ function BoothDialog({
   recovery,
   failure,
   initial,
+  defaultMode,
   conflict,
   onReadLatest,
   onResolveConflict,
@@ -2537,6 +2608,8 @@ function BoothDialog({
   recovery: ReactNode;
   failure: Failure | null;
   initial?: Booth | null;
+  /** The event-wide 인증 방식 a booth follows when it has none of its own. */
+  defaultMode: "STAFF" | "SELF" | null;
   conflict: BoothConflict | null;
   onReadLatest: () => void;
   onResolveConflict: () => void;
@@ -2553,6 +2626,11 @@ function BoothDialog({
   const [ticketQty, setTicketQty] = useState(String(initial?.ticketQty ?? 1));
   // `used` is the booth's count of active (uncorrected) visits, the same set the server locks on.
   const ticketLocked = Boolean(initial && initial.used > 0);
+  const [authMode, setAuthMode] = useState<Booth["authMode"]>(initial?.authMode ?? "");
+  // Owner 2026-12-25: a new booth asks its 인증 방식 first, on a step of its own, then the rest. Editing keeps one form.
+  const [step, setStep] = useState<1 | 2>(initial ? 2 : 1);
+  const pickStep = !initial && step === 1;
+  const modeName = (mode: "SELF" | "STAFF" | null) => mode === "SELF" ? "셀프 스캔" : mode === "STAFF" ? "운영자 확인" : "확인 필요";
   const [startTime, setStartTime] = useState<BoothTimeEdit>(() => ({ action: "keep", value: boothTimeInput(initial?.startsAt ?? "") }));
   const [endTime, setEndTime] = useState<BoothTimeEdit>(() => ({ action: "keep", value: boothTimeInput(initial?.endsAt ?? "") }));
   const [timeError, setTimeError] = useState("");
@@ -2572,6 +2650,7 @@ function BoothDialog({
     capacity !== String(initial?.capacity ?? 0) ||
     limit !== String(initial?.limit ?? 1) ||
     ticketKind !== (initial?.ticketKind ?? "INCREASE") || ticketQty !== String(initial?.ticketQty ?? 1) ||
+    authMode !== (initial?.authMode ?? "") ||
     startTime.action !== "keep" || endTime.action !== "keep" || stampImage.action !== "keep" || imageUploading;
   useEffect(() => {
     onDirtyChange?.(dirty);
@@ -2617,12 +2696,13 @@ function BoothDialog({
     return window.confirm(blocked ? "처리 결과를 아직 확인하지 못했습니다. 닫아도 서버 처리는 취소되지 않으며 원래 요청은 유지됩니다. 닫을까요?" : "작성 중인 내용이 사라집니다. 닫을까요?");
   };
   return (
-    <ConsoleDialog title={initial ? "부스 편집" : "부스 추가"} onClose={onClose} busy={busy} canClose={canClose}>
+    <ConsoleDialog title={initial ? "부스 편집" : pickStep ? "부스 추가 · 1/2 인증 방식" : "부스 추가 · 2/2 부스 정보"} onClose={onClose} busy={busy} canClose={canClose}>
       <ValidatedForm
         className={uiStyles.formStack}
         onSubmit={(event) => {
           event.preventDefault();
           if (conflict) return;
+          if (pickStep) return;
           const changedTime = startTime.action !== "keep" || endTime.action !== "keep";
           const startValue = startTime.action === "set" ? boothTimeFromInput(startTime.value) : startTime.action === "clear" ? "" : initial?.startsAt ?? "";
           const endValue = endTime.action === "set" ? boothTimeFromInput(endTime.value) : endTime.action === "clear" ? "" : initial?.endsAt ?? "";
@@ -2651,6 +2731,7 @@ function BoothDialog({
             capacity: Number(capacity) || 0,
             limit: Number(limit) || 1,
             ...(ticketLocked ? null : { ticketKind, ticketQty: Number(ticketQty) || 1 }),
+            ...(authMode !== (initial?.authMode ?? "") ? { authMode } : null),
             ...(stampImage.action === "set" ? { stampImage: { fileId: stampImage.fileId } } : stampImage.action === "clear" ? { stampImage: null } : null),
             ...(startTime.action !== "keep" ? { startsAt: startValue } : null),
             ...(endTime.action !== "keep" ? { endsAt: endValue } : null),
@@ -2708,8 +2789,23 @@ function BoothDialog({
             <p>선택만으로 저장되지 않습니다. 내용을 확인한 뒤 직접 저장해 주세요.</p>
           </> : <ProductButton type="button" className="button button-secondary" onClick={onReadLatest} disabled={conflict.loading || blocked || busy}>{conflict.loading ? "최신 정보 확인 중…" : "최신 부스 확인"}</ProductButton>}
         </section> : null}
-        <fieldset className={styles.dialogFields} disabled={blocked || busy || Boolean(conflict)}>
-        <legend className="sr-only">부스 정보</legend>
+        <fieldset className={styles.dialogFields} data-booth-step={initial ? undefined : step} disabled={blocked || busy || Boolean(conflict)}>
+        <legend className="sr-only">{pickStep ? "인증 방식" : "부스 정보"}</legend>
+        {pickStep ? (
+          <div data-booth-step-one="">
+            <ConsoleChoiceGroup id="booth-auth-mode" label="이 부스의 인증 방식" layout="compare" value={authMode} onChange={(value) => setAuthMode(value as Booth["authMode"])}
+              options={[
+                { value: "", label: `행사 기본값 (${modeName(defaultMode)})`, description: "행사 전체에 정해 둔 방식을 따릅니다." },
+                { value: "SELF", label: "셀프 스캔", description: "참가자가 부스에 붙은 QR을 자기 휴대폰으로 찍습니다." },
+                { value: "STAFF", label: "운영자 확인", description: "스태프가 참가자 티켓을 확인해 인증합니다." },
+              ]} />
+          </div>
+        ) : null}
+        {!initial && !pickStep ? (
+          <p className={styles.hint} data-booth-step-summary="">
+            인증 방식: <strong>{authMode ? modeName(authMode) : `행사 기본값 (${modeName(defaultMode)})`}</strong>
+          </p>
+        ) : null}
         <div>
           <label htmlFor="booth-name">부스 이름</label>
           <input
@@ -2734,6 +2830,17 @@ function BoothDialog({
             <option value="CLOSED">종료</option>
           </select>
         </div>
+        {initial ? (
+          <div>
+            <label htmlFor="booth-auth-mode">인증 방식</label>
+            <select id="booth-auth-mode" value={authMode} disabled={ticketLocked} aria-describedby="booth-auth-mode-help" onChange={(event) => setAuthMode(event.target.value as Booth["authMode"])}>
+              <option value="">행사 기본값 ({defaultMode === "SELF" ? "셀프 스캔" : defaultMode === "STAFF" ? "운영자 확인" : "확인 필요"})</option>
+              <option value="SELF">셀프 스캔 · 참가자가 부스 QR을 직접 스캔</option>
+              <option value="STAFF">운영자 확인 · 스태프가 참가자 티켓을 확인</option>
+            </select>
+            <p id="booth-auth-mode-help" className={styles.hint}>{ticketLocked ? "이미 인증 기록이 있는 부스는 인증 방식을 바꿀 수 없습니다." : "이 부스만 다른 방식으로 받을 때 고릅니다. 정하지 않으면 행사 전체 방식을 따릅니다."}</p>
+          </div>
+        ) : null}
         <div className={styles.stampImageField}>
           <span id="booth-stamp-image-label" className={styles.stampImageLabel}>스탬프 이미지 (선택)</span>
           <div className={styles.stampImageRow}>
@@ -2772,7 +2879,7 @@ function BoothDialog({
             />
           </div>
           <div>
-            <label htmlFor="booth-limit">참가자 1인 횟수 (스탬프 칸 수)</label>
+            <label htmlFor="booth-limit">참가자 1인 이용 횟수 (스탬프 칸 수)</label>
             <input
               id="booth-limit"
               type="number"
@@ -2789,8 +2896,8 @@ function BoothDialog({
             <label htmlFor="booth-ticket-kind">이용권</label>
             <select id="booth-ticket-kind" value={ticketKind} disabled={ticketLocked} onChange={(event) => setTicketKind(event.target.value as Booth["ticketKind"])}>
               <option value="NONE">없음</option>
-              <option value="INCREASE">증가 (이용권 받기)</option>
-              <option value="DECREASE">차감 (가챠 사용)</option>
+              <option value="INCREASE">증가</option>
+              <option value="DECREASE">감소</option>
             </select>
           </div>
           <div>
@@ -2829,12 +2936,21 @@ function BoothDialog({
         <DialogError failure={failure} id="booth-dialog-error" />
         {recovery}
         <ConsoleFormActions>
-          <ProductButton type="button" className="button button-secondary" onClick={() => { if (canClose()) onClose(); }} disabled={busy}>
-            취소
-          </ProductButton>
-          <ProductButton type="submit" className="button button-primary" disabled={busy || blocked || Boolean(conflict) || !name.trim() || imageUploading}>
-            {busy ? "저장 중입니다" : imageUploading ? "이미지 올리는 중" : "부스 저장"}
-          </ProductButton>
+          {!initial && step === 2 ? (
+            <ProductButton type="button" variant="ghost" onClick={() => setStep(1)} disabled={busy}>이전</ProductButton>
+          ) : (
+            <ProductButton type="button" className="button button-secondary" onClick={() => { if (canClose()) onClose(); }} disabled={busy}>
+              취소
+            </ProductButton>
+          )}
+          {pickStep ? (
+            <ProductButton type="button" className="button button-primary" disabled={busy || blocked || Boolean(conflict)}
+              onClick={() => { setStep(2); window.requestAnimationFrame(() => document.getElementById("booth-name")?.focus()); }}>다음</ProductButton>
+          ) : (
+            <ProductButton type="submit" className="button button-primary" disabled={busy || blocked || Boolean(conflict) || !name.trim() || imageUploading}>
+              {busy ? "저장 중입니다" : imageUploading ? "이미지 올리는 중" : "부스 저장"}
+            </ProductButton>
+          )}
         </ConsoleFormActions>
       </ValidatedForm>
     </ConsoleDialog>

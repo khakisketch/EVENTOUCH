@@ -1,30 +1,13 @@
 import { normalizeHomeMenus, type ConfigurableHomeMenu, type HomeMenus, type HomeProgram } from "./attendee-home-menus";
 
-// 참가자 홈의 「추가 메뉴」 (2026-12-16, 기획안 p107·p112, 소유자 요청): the four tiles stay, and under them each feature the
-// operator has switched on is one entry that opens the screen that already exists for it. Nothing here is data of its
-// own: whether an entry shows is read from what the operator already controls (the event's feature switches, the
-// published modules, the 장소 공개 switch and homeMenus.hidden/order); where it goes is an existing screen.
+// 행사 이벤트의 이름과 순서, 그리고 참가자 「프로그램」 화면의 「라이브 이벤트」 목록.
+// 2026-12-23 (소유자): 행사에서 쓰는 이벤트는 홈에 늘어놓지 않고 프로그램 화면 한 곳에 모은다. 지금 열린 것이 먼저, 준비 중·종료가 그다음이다. Nothing here is data of its own: what shows is read from what the operator already controls
+// (the event's feature switches, the published modules and homeMenus.hidden/order); where a row goes is an existing screen.
 
-export type HomeExtraKey = "lucky" | "vote" | "quiz" | "qa" | "survey" | "stamp" | "photo" | "venue" | "board";
+export type HomeExtraKey = "lucky" | "roulette" | "vote" | "quiz" | "qa" | "survey" | "stamp" | "photo" | "venue" | "board";
 export type HomeExtraIcon = "gift" | "vote" | "quiz" | "qa" | "survey" | "check" | "photo" | "pin" | "board" | "poll" | "info" | "draw";
-/** A home tab (lucky, vote, stamp), a section of the engage screen, or the venue part of the 행사 안내 page. */
-export type HomeExtraTarget =
-  | { kind: "tab"; tab: "lucky" | "vote" | "stamp" | "play" }
-  | { kind: "engage"; type: "poll" | "quiz" | "qa" | "survey" | "photo" | "board" }
-  | { kind: "venue" };
-export type HomeExtraEntry = {
-  key: HomeExtraKey;
-  label: string;
-  icon: HomeExtraIcon;
-  meta: string;
-  target: HomeExtraTarget;
-  /** The screens that take part (everything but the venue page) open with a ticket. */
-  needsTicket: boolean;
-};
-export type HomeProgramEntry = { key: string; id: string; title: string; icon: HomeExtraIcon; meta: string };
-
-/** The order the plan lists them in; the operator's own order (homeMenus.order) wins over it. */
-export const HOME_EXTRA_KEYS: readonly HomeExtraKey[] = ["lucky", "vote", "quiz", "qa", "survey", "stamp", "photo", "venue", "board"];
+/** The order the plan lists them in (p107 ⑤~⑭, with the roulette right after the lucky draw); the operator's own order (homeMenus.order) wins over it. */
+export const HOME_EXTRA_KEYS: readonly HomeExtraKey[] = ["lucky", "roulette", "vote", "quiz", "qa", "survey", "stamp", "photo", "venue", "board"];
 
 /**
  * One name per feature (2026-12-16, 기획안 p107): the plan's names, read by the home's extra rows, the 참여하기 rows, the
@@ -36,7 +19,7 @@ export const HOME_MENU_LABELS: Record<ConfigurableHomeMenu, string> = {
   lucky: "럭키드로우",
   roulette: "룰렛 이벤트",
   vote: "투표/설문",
-  quiz: "주관식 퀴즈",
+  quiz: "퀴즈",
   qa: "Q&A",
   survey: "만족도 평가",
   stamp: "스탬프 투어",
@@ -49,7 +32,7 @@ export const HOME_MENU_LABELS: Record<ConfigurableHomeMenu, string> = {
 export const PLAY_KEYS = ["lucky", "roulette", "vote", "stamp"] as const;
 export type PlayKey = typeof PLAY_KEYS[number];
 export const PLAY_ROWS: Record<PlayKey, { icon: "gift" | "draw" | "vote" | "check"; title: string; meta: string }> = {
-  lucky: { icon: "gift", title: HOME_MENU_LABELS.lucky, meta: "내 번호 받기" },
+  lucky: { icon: "gift", title: HOME_MENU_LABELS.lucky, meta: "내 번호 보기" },
   roulette: { icon: "draw", title: HOME_MENU_LABELS.roulette, meta: "돌려서 경품 받기" },
   vote: { icon: "vote", title: HOME_MENU_LABELS.vote, meta: "좋아하는 팀 고르기" },
   stamp: { icon: "check", title: HOME_MENU_LABELS.stamp, meta: "부스를 돌며 도장 받기" },
@@ -98,28 +81,19 @@ export function timetableHasImage(timetable: unknown): boolean {
   return typeof image?.fileId === "string" && /^[A-Za-z0-9_-]{1,160}$/.test(image.fileId) && typeof value?.alt === "string" && Boolean(value.alt.trim());
 }
 
-const MODULE_TYPE: Partial<Record<HomeExtraKey, "quiz" | "qa" | "survey" | "photo" | "board">> = {
-  quiz: "quiz", qa: "qa", survey: "survey", photo: "photo", board: "board",
-};
-const FIXED: Record<HomeExtraKey, { icon: HomeExtraIcon; meta: string }> = {
-  lucky: { icon: "gift", meta: "내 번호 받기" },
-  vote: { icon: "vote", meta: "투표하기" },
-  quiz: { icon: "quiz", meta: "퀴즈 풀기" },
-  qa: { icon: "qa", meta: "질문 남기기" },
-  survey: { icon: "survey", meta: "의견 남기기" },
-  stamp: { icon: "check", meta: "부스 인증으로 도장 받기" },
-  photo: { icon: "photo", meta: "사진 공유" },
-  venue: { icon: "pin", meta: "오시는 길 · 장소 안내" },
-  board: { icon: "board", meta: "응원·후기 남기기" },
-};
-
 /**
- * The extra menus whose feature is on but have nothing to open: no published program of the kind (퀴즈·Q&A·만족도·포토·게시판),
- * or no vote at all (no published 투표 program and no team to rank). The console says so beside them.
+ * The extra menus whose feature is on but have nothing open yet: no published program of the kind (퀴즈·Q&A·만족도·포토·게시판),
+ * or no vote at all (no published 투표 program and no team to rank). The row still shows (기획안 p107: switching a menu on
+ * creates it) in the console, which says beside it that attendees do not see it yet.
  */
-export function emptyExtraMenus(unavailable: readonly string[], programs: readonly HomeProgram[], rankedVote: boolean): ConfigurableHomeMenu[] {
+export function emptyExtraMenus(unavailable: readonly string[], programs: readonly HomeProgram[], rankedVote: boolean, rows: HomeRowState = {}): ConfigurableHomeMenu[] {
   const has = (type: string) => programs.some((program) => program.type === type);
+  const roulette = rows.roulette;
+  const rouletteWaiting = roulette !== undefined && (roulette === null || roulette.status === "DRAFT" || (roulette.status === "CLOSED" && !roulette.hasPrizes));
   return [
+    ...(rouletteWaiting && !unavailable.includes("roulette") ? ["roulette" as const] : []),
+    ...(rows.boothCount === 0 && !unavailable.includes("stamp") ? ["stamp" as const] : []),
+    ...(rows.venueFilled === false && !unavailable.includes("venue") ? ["venue" as const] : []),
     ...(["quiz", "qa", "survey", "photo", "board"] as const).filter((key) => !unavailable.includes(key) && !has(key)),
     ...(!unavailable.includes("vote") && !has("poll") && !rankedVote ? ["vote" as const] : []),
   ];
@@ -135,24 +109,38 @@ export function featureUnavailableMenus(enabled: ReadonlySet<string>): Configura
   ];
 }
 
-/** 행사장 정보 has something to open: the 장소 안내 feature is on and a place (or its map) is entered. The 장소 switch is read by the caller. */
-export function venueHasInfo(enabled: ReadonlySet<string>, venue: unknown): boolean {
-  if (!enabled.has("venue") || !venue || typeof venue !== "object" || Array.isArray(venue)) return false;
+/**
+ * 행사장 정보 is a row once the 장소 안내 feature is on (the 장소 switch is read by the caller). A place that is not entered
+ * yet is not a reason to hide the row: the 행사 안내 page says it is being prepared. `venue` is kept for the callers' signature.
+ */
+export function venueHasInfo(enabled: ReadonlySet<string>, _venue?: unknown): boolean {
+  return enabled.has("venue");
+}
+
+/**
+ * What the roulette row needs of the roulette's config: its status and whether any prize is entered. `null` is a roulette the
+ * operator never set up; `undefined` (not passed) is a caller that does not know, which keeps the row's usual line.
+ */
+export type RouletteRowState = { status: "DRAFT" | "OPEN" | "CLOSED"; hasPrizes: boolean } | null;
+export function rouletteRowState(config: unknown): RouletteRowState {
+  const value = config && typeof config === "object" && !Array.isArray(config) ? config as Record<string, unknown> : null;
+  if (!value) return null;
+  const status = value.status === "OPEN" ? "OPEN" : value.status === "DRAFT" ? "DRAFT" : "CLOSED";
+  return { status, hasPrizes: Array.isArray(value.prizes) && value.prizes.length > 0 };
+}
+
+/** A place is entered: some venue text or a map. (The row itself follows the 장소 안내 feature, see venueHasInfo.) */
+export function venueEntered(venue: unknown): boolean {
+  if (!venue || typeof venue !== "object" || Array.isArray(venue)) return false;
   const record = venue as Record<string, unknown>;
   return ["name", "address", "directions", "contact", "description"].some((key) => typeof record[key] === "string" && (record[key] as string).trim()) || Boolean(record.map);
 }
 
-export type HomeExtraInput = {
-  homeMenus?: HomeMenus;
-  /** Menus whose feature is off (lucky, vote, stamp): the same list the hub reads. */
-  unavailable?: readonly string[];
-  /** The published modules the public read carries (a module of a switched-off feature is not among them). */
-  programs?: HomeProgram[];
-  /** The 행사 안내 page has a place to show: the 장소 안내 feature is on, the 장소 switch is on, and something is entered. */
-  venueInfo?: boolean;
-  /** The ranked team vote has teams to vote for. Without them its screen is only an apology, so nothing on the home leads there. */
-  rankedVote?: boolean;
-};
+/** The facts the console's notes read (roulette, booths, place), taken from a workspace the way the console carries them. */
+export type HomeRowState = { roulette?: RouletteRowState; boothCount?: number; venueFilled?: boolean };
+export function homeRowState(workspace: Record<string, unknown>): HomeRowState {
+  return { roulette: rouletteRowState(workspace.rouletteConfig), boothCount: Array.isArray(workspace.booths) ? workspace.booths.length : 0, venueFilled: venueEntered(workspace.venue) };
+}
 
 /**
  * The menus of `keys` the home draws, in the operator's order: not hidden (homeMenus.hidden), not switched off
@@ -168,53 +156,105 @@ export function playMenuKeys(homeMenus: HomeMenus | undefined, unavailable: read
   return visibleMenuKeys(homeMenus, [...unavailable, ...(rankedVote ? [] : ["vote"])], PLAY_KEYS);
 }
 
-/** What a kind of program is doing now, said in one short phrase: open ones first, then not yet open, then ended. */
-function stateMeta(modules: HomeProgram[], fallback: string): string {
-  const open = modules.filter((module) => programState(module) === "open").length;
-  if (open) return modules.length > 1 ? `${open}개 진행 중` : fallback;
-  return modules.some((module) => programState(module) === "waiting") ? PROGRAM_STATE_WORD.waiting : PROGRAM_STATE_WORD.ended;
-}
+export type EventRow = { key: string; icon: HomeExtraIcon; title: string; meta: string; href: string; state: ProgramState };
+const EVENT_KEYS = HOME_EXTRA_KEYS.filter((key) => key !== "venue");
+const STATE_ORDER: Record<ProgramState, number> = { open: 0, waiting: 1, ended: 2 };
+/** Every row says it was opened from the 프로그램 screen, so the arrow of the screen it opens leads back there. */
+export const FROM_PROGRAM = "from=program";
+/** A program as the event list needs it: a quiz question also says which quiz it belongs to. */
+export type EventProgram = HomeProgram & { quizSet?: { id: string; title: string } };
+export type LiveQuiz = { title: string; setId?: string };
 
-/** The extra menus the home draws, in the operator's order. Hidden, switched-off and empty ones are absent. */
-export function homeExtraEntries({ homeMenus, unavailable = [], programs = [], venueInfo = false, rankedVote = false }: HomeExtraInput): HomeExtraEntry[] {
-  const polls = programs.filter((program) => program.type === "poll");
-  const entries: HomeExtraEntry[] = [];
-  for (const key of visibleMenuKeys(homeMenus, [...unavailable, ...(venueInfo ? [] : ["venue"])], HOME_EXTRA_KEYS)) {
-    const base = { key, label: HOME_MENU_LABELS[key], ...FIXED[key] };
-    if (key === "lucky") entries.push({ ...base, target: { kind: "tab", tab: "lucky" }, needsTicket: true });
-    else if (key === "stamp") entries.push({ ...base, target: { kind: "tab", tab: "stamp" }, needsTicket: true });
-    else if (key === "vote") {
-      // 투표/설문 opens whichever vote exists: a published 투표 program is the engage screen's 투표 section, the ranked team
-      // vote is the home's vote tab, both are the 참여하기 list that holds them side by side, and neither is no row at all.
-      if (polls.length && rankedVote) entries.push({ ...base, target: { kind: "tab", tab: "play" }, needsTicket: true });
-      else if (polls.length) entries.push({ ...base, meta: stateMeta(polls, base.meta), target: { kind: "engage", type: "poll" }, needsTicket: true });
-      else if (rankedVote) entries.push({ ...base, meta: PLAY_ROWS.vote.meta, target: { kind: "tab", tab: "vote" }, needsTicket: true });
-    } else if (key === "venue") entries.push({ ...base, target: { kind: "venue" }, needsTicket: false });
-    else {
-      const type = MODULE_TYPE[key];
-      const modules = programs.filter((program) => program.type === type);
-      if (type && modules.length) entries.push({ ...base, meta: stateMeta(modules, base.meta), target: { kind: "engage", type }, needsTicket: true });
-    }
-  }
-  return entries;
+/**
+ * The events of this event, for the 프로그램 screen: every published program by its own title, a quiz once, and the games that can be played
+ * (the lucky number, an open roulette, an open team vote, booth stamps). Open ones first, then the waiting and the ended, each in
+ * the operator's order (homeMenus.order). Something hidden, unpublished or switched off is absent.
+ */
+export function eventRows({ slug, homeMenus, unavailable = [], programs = [], rouletteOpen = false, teamVoteOpen = false, liveQuiz = null, quizName = "", boothCount = 0 }: {
+  slug: string;
+  homeMenus?: HomeMenus;
+  unavailable?: readonly string[];
+  programs?: readonly EventProgram[];
+  rouletteOpen?: boolean;
+  teamVoteOpen?: boolean;
+  /** The quiz being run now, by its own name (the quiz's name, else the operator's quiz menu name, else the kind). */
+  liveQuiz?: LiveQuiz | null;
+  /** The operator's quiz menu name, for questions made outside any quiz. */
+  quizName?: string;
+  boothCount?: number;
+}): EventRow[] {
+  const base = `/event/${encodeURIComponent(slug)}`;
+  // The lucky number itself is not an event: its row follows the draws of this event (none yet → 준비 중), so an event with
+  // nothing made never counts one as running.
+  const draws = programs.filter((program) => program.type === "draw").map(programState);
+  const luckyState: ProgramState = draws.includes("open") ? "open" : !draws.length || draws.includes("waiting") ? "waiting" : "ended";
+  const game = (key: PlayKey): EventRow => ({ state: key === "lucky" ? luckyState : "open", key, icon: PLAY_ROWS[key].icon, title: PLAY_ROWS[key].title, meta: PLAY_ROWS[key].meta, href: `${base}/home?view=${key}&${FROM_PROGRAM}` });
+  return visibleMenuKeys(homeMenus, unavailable, EVENT_KEYS).flatMap((key) => {
+    const rows: EventRow[] = key === "quiz" ? quizRows(base, programs, liveQuiz, quizName) : programs.filter((program) => PROGRAM_KINDS[program.type ?? ""]?.menu === key).map((program) => ({
+      state: programState(program), key: program.id, icon: PROGRAM_KINDS[program.type ?? ""].icon, title: program.title,
+      meta: HOME_MENU_LABELS[key], href: `${base}/engage?program=${encodeURIComponent(program.id)}&${FROM_PROGRAM}`,
+    }));
+    if (key === "lucky") rows.push(game("lucky"));
+    if (key === "roulette" && rouletteOpen) rows.push(game("roulette"));
+    if (key === "vote" && teamVoteOpen) rows.push(game("vote"));
+    if (key === "stamp" && boothCount > 0) rows.push(game("stamp"));
+    return rows;
+  }).sort((a, b) => STATE_ORDER[a.state] - STATE_ORDER[b.state]);
 }
 
 /**
- * The programs the operator ticked under 「개별 참여 프로그램」: each is its own row that opens that one program. A pick
- * whose kind the operator hid (퀴즈 hidden hides a ticked 퀴즈) is not drawn, the same switch the kind's own row obeys.
+ * One line per quiz, whatever number of questions it has: the name stays the quiz's own from its first question to its end.
+ * A single question made outside any quiz keeps a line of its own.
  */
-export function homeProgramEntries(homeMenus: HomeMenus | undefined, programs: HomeProgram[] = []): HomeProgramEntry[] {
-  const settings = normalizeHomeMenus(homeMenus);
-  return settings.programs.flatMap((id) => {
-    const program = programs.find((item) => item.id === id);
-    if (!program) return [];
-    const kind = PROGRAM_KINDS[program.type ?? ""];
-    if (kind?.menu && settings.hidden.includes(kind.menu)) return [];
-    return [{ key: `program:${id}`, id, title: program.title, icon: kind?.icon ?? "info", meta: PROGRAM_STATE_WORD[programState(program)] }];
+function quizRows(base: string, programs: readonly EventProgram[], liveQuiz: LiveQuiz | null, quizName: string): EventRow[] {
+  const quizzes = new Map<string, { title: string; questions: EventProgram[] }>();
+  for (const question of programs) {
+    if (question.type !== "quiz") continue;
+    const id = question.quizSet?.id ?? "";
+    const quiz = quizzes.get(id) ?? { title: question.quizSet?.title ?? quizName, questions: [] };
+    quiz.questions.push(question);
+    quizzes.set(id, quiz);
+  }
+  const liveId = liveQuiz ? liveQuiz.setId ?? "" : null;
+  if (liveQuiz && liveId !== null && !quizzes.has(liveId)) quizzes.set(liveId, { title: liveQuiz.title, questions: [] });
+  return [...quizzes].map(([id, quiz]): EventRow => {
+    const live = id === liveId;
+    const only = !id && !live && quiz.questions.length === 1 ? quiz.questions[0] : null;
+    const states = quiz.questions.map(programState);
+    return {
+      state: live || states.includes("open") ? "open" : states.includes("waiting") ? "waiting" : "ended",
+      key: only?.id ?? (id ? `quiz:${id}` : "quiz"),
+      icon: "quiz",
+      title: only?.title ?? ((live && liveQuiz?.title) || quiz.title || HOME_MENU_LABELS.quiz),
+      meta: live ? "지금 푸는 중" : HOME_MENU_LABELS.quiz,
+      href: `${base}/engage?${only ? `program=${encodeURIComponent(only.id)}` : "type=quiz"}&${FROM_PROGRAM}`,
+    };
   });
 }
 
-/** A signature of what the extras show, for the console to tell whether a setting changes the phone. */
-export function homeExtraSignature(input: HomeExtraInput): { extras: string[]; programs: string[] } {
-  return { extras: homeExtraEntries(input).map((entry) => `${entry.key}:${entry.target.kind}:${entry.target.kind === "tab" ? entry.target.tab : entry.target.kind === "engage" ? entry.target.type : ""}`), programs: homeProgramEntries(input.homeMenus, input.programs).map((entry) => entry.id) };
+/** The same rows read straight from the public projection, so the home's count and the 프로그램 screen never disagree. */
+export function publicEventRows(slug: string, features: unknown, workspace: Record<string, unknown>): EventRow[] {
+  const record = (value: unknown) => value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : null;
+  const named = (value: unknown) => (typeof value === "string" ? value.trim() : "");
+  const published = record(record(workspace.pageExperience)?.published);
+  const quizName = named(record(workspace.quizConfig)?.menuTitle);
+  const quizLive = record(workspace.quizLive);
+  const programs: EventProgram[] = Array.isArray(workspace.modules) ? workspace.modules.flatMap((value) => {
+    const module = record(value);
+    const quiz = record(module?.quizSet);
+    return module && typeof module.id === "string" && typeof module.title === "string"
+      ? [{ id: module.id, title: module.title, ...(typeof module.type === "string" ? { type: module.type } : {}), ...(typeof module.status === "string" ? { status: module.status } : {}),
+        ...(named(quiz?.id) && named(quiz?.title) ? { quizSet: { id: named(quiz?.id), title: named(quiz?.title) } } : {}) }] : [];
+  }) : [];
+  return eventRows({
+    slug,
+    homeMenus: normalizeHomeMenus(published?.homeMenus),
+    unavailable: featureUnavailableMenus(new Set(Array.isArray(features) ? features.filter((value): value is string => typeof value === "string") : [])),
+    programs,
+    rouletteOpen: record(workspace.rouletteView)?.open === true,
+    teamVoteOpen: record(workspace.voteConfig)?.status === "OPEN" && Array.isArray(workspace.teams) && workspace.teams.length > 0,
+    liveQuiz: quizLive ? { title: named(quizLive.setTitle) || quizName, ...(named(quizLive.setId) ? { setId: named(quizLive.setId) } : {}) } : null,
+    quizName,
+    boothCount: Array.isArray(workspace.booths) ? workspace.booths.length : 0,
+  });
 }

@@ -16,11 +16,11 @@ const publishedPage = { pageExperience: { publishedAt: '2026-11-20T00:00:00Z', d
 
 test('design status follows the screen: never published, differs from published, published', () => {
   const never = attendeeScreenStatuses({}, { pageExperience: { publishedAt: null, draftVersion: 1 } });
-  assert.deepEqual([never[0].label, never[0].tone, never[0].pending], ['화면 디자인 · 게시 전 초안', 'wait', 1]);
+  assert.deepEqual([never[0].label, never[0].tone, never[0].pending], ['페이지 꾸미기 · 게시 전 초안', 'wait', 1]);
   const differs = attendeeScreenStatuses({}, { pageExperience: { publishedAt: 'x', draftVersion: 4, publishedVersion: 3 } });
-  assert.equal(differs[0].label, '화면 디자인 · 게시본과 다름');
+  assert.equal(differs[0].label, '페이지 꾸미기 · 게시본과 다름');
   const same = attendeeScreenStatuses({}, publishedPage);
-  assert.deepEqual([same[0].label, same[0].tone, same[0].pending], ['화면 디자인 · 게시됨', 'ok', 0]);
+  assert.deepEqual([same[0].label, same[0].tone, same[0].pending], ['페이지 꾸미기 · 게시됨', 'ok', 0]);
 });
 
 // Reopened 2026-11-24 (H1): a notice that was never published is saved work (임시 저장), and one
@@ -70,13 +70,16 @@ test('programs status appears only for events with a participation feature and n
 
 test('the one-click review targets the first tab with something waiting', () => {
   const edited = { id: 'b', title: 't', body: '', published: true, draft: { title: 't', body: '고침', pinned: false } };
-  const waiting = attendeeScreenStatuses({}, { pageExperience: { publishedAt: null }, notices: [edited], program: [] });
+  const waiting = attendeeScreenStatuses({}, { pageExperience: { publishedAt: null, draftVersion: 1 }, notices: [edited], program: [] });
   // Reopened 2026-11-22: tabCount is what the linked tab itself holds (count stays the hub-wide total).
   assert.deepEqual(firstPendingTab(waiting), { tab: 'design', count: 2, tabCount: 1 });
   const onlyContent = attendeeScreenStatuses({}, { ...publishedPage, notices: [edited], program: [] });
   // source: the 행사 안내 sub-tab that holds it (the hub links straight to it).
   assert.deepEqual(firstPendingTab(onlyContent), { tab: 'content', count: 1, tabCount: 1, source: 'notice' });
   assert.equal(firstPendingTab(attendeeScreenStatuses({}, publishedPage)), null);
+  // 2026-12-25: a design nobody has saved yet is the standard page attendees already see, not something waiting.
+  assert.equal(firstPendingTab(attendeeScreenStatuses({}, { pageExperience: {} })), null);
+  assert.deepEqual([attendeeScreenStatuses({}, {})[0].label, attendeeScreenStatuses({}, {})[0].tone], ['페이지 꾸미기 · 기본 디자인', 'neutral']);
 });
 
 test('the three screens are plain rail pages that share one provider; the tab row is gone', () => {
@@ -101,7 +104,7 @@ test('the three screens are plain rail pages that share one provider; the tab ro
   assert.match(hub, /import Link from "next\/link"/);
   // The popover names the screens as the rail does and links to each one's own route.
   // Reopened 2026-12-01 (메뉴 8개): the popover uses the switch's names (화면 디자인 / 안내 내용) and the menu's 참여 프로그램.
-  assert.match(hub, /\{ tab: "design", label: "화면 디자인", pageId: "attendeePage" \}/);
+  assert.match(hub, /\{ tab: "design", label: "페이지 꾸미기", pageId: "attendeePage" \}/);
   assert.match(hub, /\{ tab: "content", label: "안내 내용", pageId: "content" \}/);
   assert.match(hub, /\{ tab: "programs", label: "참여 프로그램", pageId: "programs" \}/);
   // v1.2: the 안내 내용 review link opens the menu row (공지사항 · 타임테이블 · 행사장 정보) that holds the waiting item.
@@ -111,17 +114,20 @@ test('the three screens are plain rail pages that share one provider; the tab ro
 
 // v1.2 (owner, 2026-12-17): the menu is the proposal's seven groups. The attendee screens are rows of their own: 공지사항 · 타임테이블 · 행사장 정보
 // (content tabs), 행사 페이지 (the design, last row of 행사 설정) and the program rows; 참여 프로그램 전체 is a screen without a row.
-test('the attendee screens are menu rows of their own; 참여 프로그램 전체 has no row; 행사 페이지 closes 행사 설정', () => {
+test('the attendee screens are menu rows of their own; 라이브 이벤트 전체 목록 is a 현황 setting page; 행사 페이지 closes 행사 설정', () => {
   const nav = require('../apps/web/app/console/console-navigation.ts');
   const rows = nav.EVENT_RAIL_PAGE_IDS;
   for (const pageId of ['content', 'contentProgram', 'contentVenue', 'attendeePage']) assert.ok(rows.includes(pageId), `${pageId} is a menu row`);
-  assert.equal(rows.includes('programs'), false, 'the all-programs screen is not a menu row');
-  assert.ok(nav.RAIL_HIDDEN_PAGE_IDS.includes('programs') && !nav.RAIL_HIDDEN_PAGE_IDS.includes('attendeePage'));
-  assert.equal(nav.menuGroupOf('attendeePage').id, 'settings');
-  assert.equal(nav.menuGroupOf('attendeePage').items.at(-1), 'attendeePage', '행사 페이지 is the last row of 행사 설정');
+  // 2026-12-22 owner (2차): 라이브 이벤트는 현황 한 화면 — 목록·종류별 화면은 현황 카드의 「설정」으로 여는 줄 없는 설정 화면.
+  assert.equal(rows.includes('programs'), false);
+  assert.equal(nav.railPageFor('programs'), 'liveBoard');
+  assert.ok(!nav.RAIL_HIDDEN_PAGE_IDS.includes('attendeePage'));
+  assert.equal(nav.menuGroupOf('attendeePage').id, 'guide'); // 2026-12-21 owner: 메뉴를 codex 시안 8개로 — 행사 페이지 opens 행사 안내 페이지;
+  // 2026-12-21 owner: 메뉴를 codex 시안 8개로 — 행사 페이지 opens the 행사 안내 페이지 section; 행사 게시판 closes it.
+  assert.equal(nav.menuGroupOf('attendeePage').items[0], 'attendeePage', '행사 페이지 is the first tab of 행사 안내 페이지');
   assert.equal(nav.EVENT_PINNED_PAGE_IDS, undefined, 'no pinned row any more (V3.3 V13)');
   // Rows light themselves; screens without a row light none (programs) or their parent (analysis).
-  for (const pageId of ['content', 'contentProgram', 'contentVenue', 'attendeePage', 'settings', 'programs']) assert.equal(nav.railPageFor(pageId), pageId);
+  for (const pageId of ['content', 'contentProgram', 'contentVenue', 'attendeePage', 'settings']) assert.equal(nav.railPageFor(pageId), pageId);
   assert.equal(nav.railPageFor('analysis'), 'overview');
   assert.equal(nav.consolePageHref('content', 'e1'), '/console/events/e1/content');
   assert.equal(nav.consolePageHref('contentProgram', 'e1'), '/console/events/e1/content/program');
@@ -196,7 +202,7 @@ test('reopened 2026-12-01: publish state is one chip beside the title and one �
   // Every workspace shows the chip beside the title and the review in its header; the provider wraps each screen.
   for (const [dir, tab, workspace, primary] of [['page', 'design', 'ThemeWorkspace', true], ['content', 'content', 'ContentWorkspace', false], ['programs', 'programs', 'ProgramsWorkspace', null]]) {
     const page = web(`app/console/events/[id]/${dir}/page.tsx`);
-    assert.match(page, new RegExp(`<AttendeeScreenProvider eventId=\\{id\\} active="${tab}">\\s*<${workspace} `), `${dir} is wrapped by the provider`);
+    assert.match(page, new RegExp(`<AttendeeScreenProvider eventId=\\{id\\} active="${tab}">\\s*(?:\\{creating \\? <NewEventWorkspace eventId=\\{id\\} kind=\\{kind\\} \\/> : )?<${workspace} `), `${dir} is wrapped by the provider`);
     const source = web(`app/console/events/[id]/${dir}/${workspace}.tsx`);
     assert.match(source, /titleAddon=\{<AttendeeScreenStatus\b/, `${workspace} puts the chip at the start of the top row`);
     // W58: 참여 프로그램 has nothing to publish, so it carries the chip only.
@@ -207,8 +213,7 @@ test('reopened 2026-12-01: publish state is one chip beside the title and one �
   // The design header: ghost 초안 저장, ⋯ 되돌리기 menu, and the old save card, 되돌리기 block and pill are gone.
   const theme = web('app/console/events/[id]/page/ThemeWorkspace.tsx');
   assert.match(theme, /id="theme-save-draft" variant=\{dirty \? "secondary" : "ghost"\}/, 'save is secondary with unsaved changes, ghost otherwise: the one orange stays the 게시 검토');
-  assert.match(theme, /<AttendeeScreenMenu\s+label="더 보기"/);
-  assert.doesNotMatch(theme, /<AttendeeScreenMenu\s+label="되돌리기"/, 'no second menu or QR button in the wide header: one primary, 초안 저장 and one 더 보기');
+  assert.equal(theme.match(/<AttendeeScreenMenu\s+items=/g)?.length, 1, 'the header lists its secondary buttons once');
   assert.doesNotMatch(theme, /page-recovery-heading|recoveryGroup|저장된 초안 → 편집 중|workflowHelp|disabledReason|saveBar/u);
   assert.match(theme, /<div className="sr-only">\s*\{saveReason \? <p id="theme-save-reason">[\s\S]*?\{publishReason && !publishNeeds \? <p id="theme-publish-reason">/, 'the everyday reasons (nothing to save or publish) are screen-reader text; the one needed step is visible');
   // 공지·안내: the editor carries its own 게시 검토, so the header one stands down while an editor is on screen.
@@ -270,35 +275,13 @@ test('reopened 2026-12-01: the design header never says "nothing to publish" whi
 });
 
 // The 되돌리기 ⋯ menu follows the WAI-ARIA menu-button pattern, tested at the same strictness as the chip.
-test('reopened 2026-12-01: the header ⋯ menu is a keyboard-complete menu button', () => {
+test('owner 2026-12-22: secondary actions are plain visible buttons, never a ⋯ menu', () => {
   const hub = web('app/console/events/[id]/AttendeeScreenHub.tsx');
   const menu = hub.slice(hub.indexOf('export function AttendeeScreenMenu'));
-  const css = web('app/console/events/[id]/attendee-screen-hub.module.css');
-  // Roles and state.
-  assert.match(menu, /aria-haspopup="menu" aria-expanded=\{open\}\s*aria-controls=\{open \? menuId : undefined\}/);
-  assert.match(menu, /role="menu" aria-labelledby=\{triggerId\}/);
-  assert.match(menu, /role="menuitem" tabIndex=\{-1\}/, 'items are roving-focus targets, not tab stops');
-  // Closed trigger: ArrowDown/ArrowUp open on the first/last enabled item.
-  assert.match(menu, /\(event\.key === "ArrowDown" \|\| event\.key === "ArrowUp"\) && event\.target === triggerRef\.current[\s\S]*?startAtRef\.current = event\.key === "ArrowUp" \? "last" : "first";\s*setOpen\(true\);/);
-  assert.match(menu, /list\[startAtRef\.current === "last" \? list\.length - 1 : 0\] \?\? menuRef\.current\)\?\.focus\(\)/, 'opening moves focus into the menu');
-  // Open menu: Arrow/Home/End among enabled items only, wrapping.
-  assert.match(menu, /\[role="menuitem"\]:not\(:disabled\)/);
-  assert.match(menu, /\["ArrowDown", "ArrowUp", "Home", "End"\]\.includes\(event\.key\)/);
-  assert.match(menu, /event\.key === "ArrowDown"\) next = current < 0 \? 0 : \(current \+ 1\) % list\.length;/);
-  assert.match(menu, /event\.key === "ArrowUp"\) next = current <= 0 \? list\.length - 1 : current - 1;/);
-  assert.match(menu, /event\.key === "End"\) next = list\.length - 1;/);
-  // Esc returns focus to the trigger; Tab closes; an outside pointer closes.
-  assert.match(menu, /event\.key === "Escape"\) \{\s*event\.preventDefault\(\);\s*event\.stopPropagation\(\);\s*close\(true\);/);
-  assert.match(menu, /event\.key === "Tab"\) \{ close\(true\); return; \}/);
-  assert.match(menu, /document\.addEventListener\("pointerdown", onPointerDown, true\)/);
-  assert.match(menu, /if \(restoreFocus\) triggerRef\.current\?\.focus\(\);/);
-  // Choosing an item closes the menu (focus back on the trigger) before running it; a click on the trigger toggles.
-  assert.match(menu, /onClick=\{\(\) => \{\s*close\(true\);\s*item\.onSelect\(\);/);
-  assert.match(menu, /if \(open\) \{ close\(true\); return; \}/);
-  // A menu with nothing to do is not offered.
-  assert.match(menu, /const allDisabled = items\.every\(\(item\) => item\.disabled\);/);
-  assert.match(menu, /endContent=\{<MoreIcon \/>\} disabled=\{allDisabled\}/);
-  assert.match(css, /\.menuItem\s*\{[^}]*min-height:\s*44px/s, 'items are 44px targets');
+  assert.match(menu, /items\.map\(\(item\) => \(\s*<ProductButton/);
+  assert.match(menu, /onClick=\{item\.onSelect\}/);
+  assert.match(menu, /title=\{item\.disabled \? disabledReason : undefined\}/, 'a blocked button says why');
+  assert.doesNotMatch(menu, /aria-haspopup|role="menu"/);
 });
 
 test('reopened 2026-11-24: the editor says what is true about reaching attendees; a status says why an item is not live', () => {

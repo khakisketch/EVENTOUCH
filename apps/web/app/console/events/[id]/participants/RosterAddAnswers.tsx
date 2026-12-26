@@ -1,26 +1,17 @@
 "use client";
 
-import { useEffect, useRef } from "react";
 import type { RosterAddAnswers, RosterAddField } from "../../../../../lib/roster-add-form";
 import styles from "./participants.module.css";
 
-// The published application's own questions inside 참가자 추가. A required one
-// is always on screen; optional ones wait behind one disclosure so the first
-// view stays as short as the form the operator already knows.
+// The published application's own questions inside 참가자 추가, in the order the
+// form asks them. Every question is on screen (owner 2026-12-25: no fold for the
+// optional ones); the dialog shows them right after 이름·연락처·소속·이메일.
 export default function RosterAddAnswers({ fields, answers, errorField, onChange }: {
   fields: RosterAddField[];
   answers: RosterAddAnswers;
   errorField: string | null;
   onChange: (id: string, value: string | boolean) => void;
 }) {
-  const required = fields.filter((field) => field.required);
-  const optional = fields.filter((field) => !field.required);
-  const disclosure = useRef<HTMLDetailsElement>(null);
-  const errorInOptional = optional.some((field) => field.id === errorField);
-  useEffect(() => {
-    if (errorInOptional && disclosure.current) disclosure.current.open = true;
-  }, [errorInOptional]);
-
   function control(field: RosterAddField) {
     const id = `participant-add-answer-${field.id}`;
     const value = answers[field.id];
@@ -54,15 +45,5 @@ export default function RosterAddAnswers({ fields, answers, errorField, onChange
     );
   }
 
-  return (
-    <>
-      {required.map(control)}
-      {optional.length ? (
-        <details className={styles.nametagDisclosure} ref={disclosure}>
-          <summary data-disclosure-indicator="">추가 항목 {optional.length}개 (선택)</summary>
-          <div className={styles.addOptional}>{optional.map(control)}</div>
-        </details>
-      ) : null}
-    </>
-  );
+  return <>{fields.map(control)}</>;
 }

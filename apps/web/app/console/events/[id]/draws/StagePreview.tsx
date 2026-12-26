@@ -51,7 +51,7 @@ export default function StagePreview({ scene, label, event }: { scene: StageScen
         </div>
         </DeviceFrame>
       ) : scene.kind === "vote" ? (
-        <Phone title="순위 투표" event={event} action="투표하기">
+        <Phone title="팀 투표" event={event} action="투표하기">
           <p>좋아하는 팀 {scene.pickCount}개를 순서대로</p>
           {scene.teams.slice(0, 5).map((team, index) => (
             <div className={styles.phonePick} key={`${team}-${index}`}><i>{index + 1}</i>{team}</div>

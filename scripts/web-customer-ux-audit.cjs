@@ -11,7 +11,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { startAuditFixture } = require('./audit-fixture.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
-const { messageStep, openSettingsBasics, openRecipientList, openMessageMore, confirmMessageSend, selectSavedReport, openReportAnalysis } = require('./ui-journey-helpers.cjs');
+const { setMessageTitle, confirmAction, messageStep, openSettingsBasics, openRecipientList, openMessageMore, confirmMessageSend, selectSavedReport, openReportAnalysis } = require('./ui-journey-helpers.cjs');
 const axe = require('axe-core').source;
 const OUT = process.env.EVENTOUCH_CAPTURE_ROOT
   ? path.join(process.env.EVENTOUCH_CAPTURE_ROOT, 'customer-ux')
@@ -105,9 +105,8 @@ async function main() {
       await openRecipientList(page);
       await page.locator('ul[aria-label="참가자 선택"] input[type="checkbox"]').first().check(); // V3.3: the list is inline in step 1
       await messageStep(page, 2);
-      await openMessageMore(page);
-      await page.locator('#campaign-title').fill('검수 안내');
       await page.locator('#campaign-body').fill('행사 안내를 확인해 주세요.');
+      await setMessageTitle(page, '검수 안내');
       // Reopened 2026-11-25 (owner: 작성 화면 사용성): 발송 연결은 접기 없는 상시 한 줄(미연동 알약 + 조직 상태 문장)이다.
       // '발송 연결 · 미연동 · 실제 전달 안 됨' 요약 줄은 없어졌으므로, 같은 줄에서 미연동과 전달되지 않는다는 한계가 함께 보이는지 확인한다.
       const connection = page.locator('[data-console-notice]').filter({ has: page.locator('#connection-schedule-note') });
@@ -162,6 +161,7 @@ async function main() {
     await page.goto(`${base}/participants`);
     const pendingRow = page.getByRole('row').filter({ has: page.getByRole('checkbox', { name: `${people[0].name} 선택`, exact: true }) });
     await pendingRow.getByRole('button', { name: '승인', exact: true }).click();
+    await confirmAction(page, '참가 승인');
     // Reopened 2026-11-24: 상태 안내는 값을 ‘참가 확정’처럼 따옴표로 묶는다.
     await page.getByText(`${people[0].name} 상태를 ‘참가 확정’`, { exact: false }).first().waitFor();
     check('participants: explicit approval persisted', (await bootstrap()).workspaces[f.eventId].participants.find(p => p.id === people[0].id).status === 'APPROVED');
@@ -188,9 +188,8 @@ async function main() {
     await openRecipientList(page);
     await page.locator('ul[aria-label="참가자 선택"] input[type="checkbox"]').first().check(); // V3.3: the list is inline in step 1
     await messageStep(page, 2);
-    await openMessageMore(page);
-    await page.locator('#campaign-title').fill('검수 안내');
     await page.locator('#campaign-body').fill('행사 안내를 확인해 주세요.');
+    await setMessageTitle(page, '검수 안내');
     await messageStep(page, 3);
     // The one compose screen (59a83895) renamed the option 「실제 전송 없이 모의 기록」; an unconnected org keeps it on and locked.
     const simulateOption = page.getByRole('checkbox', { name: /실제 전송 없이 모의 기록/ });
@@ -200,7 +199,7 @@ async function main() {
     await page.locator('#campaign-submit').click();
     await page.locator('#campaign-final').waitFor(); // V3.3: the review step ends in the confirm checkbox and the final button
     check('messages: review alone never sends', (await bootstrap()).workspaces[f.eventId].messages.length === beforeMessages);
-    await confirmMessageSend(page, '모의 기록 남기기');
+    await confirmMessageSend(page, '연습 기록 남기기');
     await page.getByText('모의 발송을 기록했습니다', { exact: false }).first().waitFor();
     const messages = (await bootstrap()).workspaces[f.eventId].messages;
     check('messages: confirmed simulation is recorded once', messages.length === beforeMessages + 1 && messages.some(m => m.title === '검수 안내' && m.simulate === true));

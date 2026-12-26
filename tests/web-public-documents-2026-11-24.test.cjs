@@ -107,7 +107,7 @@ test('every place that sends an attendee to the organizer shows the contact it h
   // The consent area links the policy in a new tab so the half-filled form stays.
   assert.match(register, /href="\/privacy" target="_blank" rel="noopener noreferrer"/);
   // Reopened 2026-12-16: the application note says the contact through the same shared line (no doubled 「문의」).
-  assert.match(read(`${EVENT}/ticket/TicketView.tsx`), /변경이 필요하면 \{organizerContactLine\(state\.contact, "행사 운영자에게 문의하세요\."\)\}/);
+  assert.match(read(`${EVENT}/ticket/TicketView.tsx`), /변경이 필요하면 <ContactText>\{organizerContactLine\(state\.contact, "행사 운영자에게 문의하세요\."\)\}<\/ContactText>/);
 });
 
 // ---- decision 7: one support address ---------------------------------------------------------
@@ -180,7 +180,7 @@ test('help covers the four stages and the four questions an operator asks first'
   assert.equal((pages.help.match(/<details/g) ?? []).length, 5, 'questions open in place, no script');
   // Menu names the screens really have.
   // v1.2 (2026-12-17): the help names the proposal menu (group and row names); 행사 운영·접수·입장·개요 are gone as menu names.
-  for (const label of ['행사 설정', '참가자 관리', '명단 가져오기', '체크In/Out 펄스', '참가자 현황', '행사 페이지', '라이브 이벤트', '알림 메시지', '프로그램', '결과 보고서', '경품 지급', '현장 사진', '명단에서 찾기', '티켓 재발급']) assert.match(body, new RegExp(label));
+  for (const label of /* 2026-12-21 owner: 메뉴를 codex 시안 8개로 */ ['행사 설정', '참가자·출입', '명단 가져오기', '입장·퇴장', '행사 홈', '행사 안내 페이지', '라이브 이벤트', '문자·알림톡', '프로그램', '사진 보고서', '템플릿 설정', '경품 지급', '현장 사진', '명단에서 찾기', '티켓 재발급']) assert.match(body, new RegExp(label));
   // L3a (C-03/E-12): the page promises that screen names equal the real menu names, so the retired menu names are gone.
   for (const retired of ['현장 관리', '안내 내용', '화면 디자인']) assert.doesNotMatch(body, new RegExp(retired), `help no longer names the retired ${retired}`);
 });

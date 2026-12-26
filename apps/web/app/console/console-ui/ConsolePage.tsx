@@ -1,11 +1,11 @@
 import { VStack } from "@astryxdesign/core/VStack";
 import { Suspense, type ReactNode } from "react";
-import { CONSOLE_PAGES, MENU_USE_FEATURE, consolePageDescription, railPageFor, type ConsolePageId } from "../console-navigation";
+import { CONSOLE_PAGES, LIVE_BOARD_SETTING_PAGE_IDS, MENU_USE_FEATURE, consolePageDescription, railPageFor, type ConsolePageId } from "../console-navigation";
 import ConsolePageHeader, { type ConsolePageBack } from "./ConsolePageHeader";
 import styles from "./console-ui.module.css";
 import EventCloseReturn from "./EventCloseReturn";
 import FeatureUseSwitch from "./FeatureUseSwitch";
-import EventViewLinks from "./EventViewLinks";
+import { SectionTabsSlot } from "./SectionTabs";
 import type { CloseSnapshot } from "../console-event-close";
 
 type ConsolePageProps = {
@@ -48,7 +48,7 @@ const ENTERED_PAGE_IDS: readonly ConsolePageId[] = ["participantImport", "live"]
 function closePageFor(pageId: ConsolePageId): string {
   if (pageId === "participantRegistration") return "registration";
   if (pageId === "participantOnsite") return "participants";
-  if (pageId === "drawsVote") return "draws";
+  if (pageId === "drawsVote" || pageId === "drawsRoulette" || pageId === "drawsLucky") return "draws";
   if (pageId === "messageTemplates" || pageId === "messageScheduled") return "messages";
   if (pageId.startsWith("programs")) return "programs";
   return pageId;
@@ -77,7 +77,6 @@ export const ACTIONS_BELOW_PAGE_IDS: readonly ConsolePageId[] = [
  * Hook-free: title and href resolution are pure registry lookups.
  */
 // console-ui.module.css W49: 이 화면들의 머리 행동은 화면 아래에 붙는 막대다.
-const DOCKED_ACTION_PAGE_IDS: ConsolePageId[] = ["content", "attendeePage", "form"];
 
 export default function ConsolePage({
   pageId,
@@ -86,7 +85,7 @@ export default function ConsolePage({
   eventLine,
   eventId,
   eventName,
-  back,
+  back: backProp,
   badges,
   headerActions,
   titleAddon,
@@ -103,6 +102,9 @@ export default function ConsolePage({
   closeArchiveOpen,
 }: ConsolePageProps) {
   const page = CONSOLE_PAGES[pageId];
+  // 라이브 이벤트 현황의 설정 화면(2026-12-22)은 현황에서 들어오는 화면이다: 위에 「라이브 이벤트 현황」 돌아가기.
+  const boardHref = !backProp && LIVE_BOARD_SETTING_PAGE_IDS.includes(pageId) && eventId ? `/console/events/${encodeURIComponent(eventId)}/live-board` : undefined;
+  const back = boardHref ? { href: boardHref, label: CONSOLE_PAGES.liveBoard.label } : backProp;
   const entered = ENTERED_PAGE_IDS.includes(pageId) || Boolean(back);
   // A bundle shows one title on every screen of it: the name of the menu row that holds the screen (경품 → 행사 운영,
   // 현장 사진·기간 분석 → 결과 보고서). Entered screens name themselves.
@@ -112,7 +114,6 @@ export default function ConsolePage({
   const trimmedName = page.scope === "event" && eventId?.trim() ? eventName?.trim() || undefined : undefined;
 
   const classNames = [styles.page, className].filter(Boolean).join(" ");
-  const viewLinks = page.scope === "event" && eventId?.trim() ? <EventViewLinks eventId={eventId} /> : null;
 
   return (
     <VStack gap={5} className={classNames} data-console-page={pageId}>
@@ -125,14 +126,15 @@ export default function ConsolePage({
         eventLine={eventLine}
         back={back}
         badges={badges}
-        actions={viewLinks && !DOCKED_ACTION_PAGE_IDS.includes(pageId) ? <>{headerActions}{viewLinks}</> : headerActions}
-        // 저장·게시 버튼이 화면 아래에 붙는 화면은 보기 링크를 그 막대가 아니라 제목 옆에 둔다(막대가 두 줄로 커져 본문을 가리지 않게).
-        titleAddon={viewLinks && DOCKED_ACTION_PAGE_IDS.includes(pageId) ? <>{titleAddon}{viewLinks}</> : titleAddon}
+        // 「참가자 화면 보기」「대형 화면 보기」는 없앴다(2026-12-24): 머리 오른쪽에는 그 화면의 주 동작만 둔다.
+        actions={headerActions}
+        titleAddon={titleAddon}
         titleSwitch={titleSwitch}
         entered={entered}
         actionsBelow={ACTIONS_BELOW_PAGE_IDS.includes(pageId)}
       />
-      {eventId && ["settings", "participants", "participantOnsite", "participantRegistration", "programs", "programsDraw", "programsPoll", "programsQuiz", "programsQa", "programsSurvey", "programsPhoto", "programsBoard", "draws", "drawsVote", "messages", "messageTemplates", "messageScheduled", "messageCompose"].includes(pageId) ? (
+      {page.scope === "event" && eventId?.trim() ? <SectionTabsSlot /> : null}
+      {eventId && ["settings", "participants", "participantOnsite", "participantRegistration", "programs", "programsDraw", "programsPoll", "programsQuiz", "programsQa", "programsSurvey", "programsPhoto", "programsBoard", "draws", "drawsVote", "drawsRoulette", "drawsLucky", "messages", "messageTemplates", "messageScheduled", "messageCompose"].includes(pageId) ? (
         <Suspense fallback={null}><EventCloseReturn eventId={eventId} pageId={closePageFor(pageId)} snapshot={closeSnapshot} noticeStatus={closeNoticeStatus} archiveControl={closeArchiveControl} archiveOpen={closeArchiveOpen} /></Suspense>
       ) : null}
       {eventId && !title && MENU_USE_FEATURE[pageId] ? <FeatureUseSwitch eventId={eventId} pageId={pageId} /> : null}

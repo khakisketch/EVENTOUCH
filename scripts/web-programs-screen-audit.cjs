@@ -133,7 +133,7 @@ async function main() {
       const confirmText = await page.getByRole('dialog', { name: '대형 화면 확인', exact: true }).innerText();
       assert.ok(confirmText.includes(`‘${QUIZ}’ 화면으로 바꿀까요?`) && confirmText.includes('지금 대형 화면: 투표 · 가장 기대되는 세션은?'), `확인 창이 올릴 것과 지금 화면을 함께 적는다: ${confirmText}`);
       await confirmScreen(page);
-      await notice(page, '‘오프닝 OX 퀴즈’을(를) 대형 화면에 띄웠습니다.');
+      await notice(page, '‘오프닝 OX 퀴즈’를 대형 화면에 띄웠습니다.');
       const display = (await readWorkspace(f)).display;
       assert.equal(display.type, 'quiz');
       assert.equal(display.moduleId, seed.quiz.id);
@@ -149,7 +149,7 @@ async function main() {
       const poll = await pick(page, POLL);
       await poll.getByRole('button', { name: putUp(POLL, true), exact: true }).click();
       await confirmScreen(page);
-      await notice(page, '‘가장 기대되는 세션은?’을(를) 대형 화면에 띄웠습니다.');
+      await notice(page, '‘가장 기대되는 세션은?’을 대형 화면에 띄웠습니다.');
       assert.deepEqual({ type: (await readWorkspace(f)).display.type, id: (await readWorkspace(f)).display.moduleId }, { type: 'poll', id: seed.poll.id });
       await tv.page.getByText('가장 기대되는 세션은?').first().waitFor({ timeout: 30000 });
       await tv.page.screenshot({ path: path.join(out, 'screen-poll.png') });
@@ -185,7 +185,7 @@ async function main() {
       await confirmScreen(page);
       await conflict.first().waitFor();
       assert.equal(await conflict.count(), 1, '새 안내는 하나다');
-      assert.equal(await page.getByText(`‘${POLL}’을(를) 대형 화면에 띄웠습니다.`).count(), 0, '성공 안내는 나오지 않는다');
+      assert.equal(await page.getByText(`‘${POLL}’을 대형 화면에 띄웠습니다.`).count(), 0, '성공 안내는 나오지 않는다');
       const afterFirst = await readWorkspace(f);
       assert.equal(afterFirst.display.type, 'quiz', '보내지 않았으니 다른 창에서 띄운 퀴즈가 그대로다');
       assert.equal(afterFirst.display.moduleId, seed.quiz.id);
@@ -200,7 +200,7 @@ async function main() {
       // The take-down asks the same: the screen is taken off in another window after the dialog read the poll.
       await (await pick(page, POLL)).getByRole('button', { name: putUp(POLL, false), exact: true }).click();
       await confirmScreen(page);
-      await notice(page, `‘${POLL}’을(를) 대형 화면에 띄웠습니다.`);
+      await notice(page, `‘${POLL}’을 대형 화면에 띄웠습니다.`);
       assert.equal((await readWorkspace(f)).display.type, 'poll');
       await askScreen(board(page).getByRole('button', { name: '기본 안내로 전환', exact: true }));
       assert.equal((await readWorkspace(f)).display.type, 'poll', '확인 창이 뜬 뒤에 읽은 화면은 아직 투표다');
@@ -215,7 +215,7 @@ async function main() {
       await pick(page, POLL);
       await row(page, POLL).getByRole('button', { name: putUp(POLL, false), exact: true }).click();
       await confirmScreen(page);
-      await notice(page, `‘${POLL}’을(를) 대형 화면에 띄웠습니다.`);
+      await notice(page, `‘${POLL}’을 대형 화면에 띄웠습니다.`);
       await page.waitForFunction(() => document.activeElement && document.activeElement.id === 'program-screen-status');
       await board(page).getByRole('button', { name: '기본 안내로 전환', exact: true }).click();
       await confirmScreen(page);
@@ -233,7 +233,7 @@ async function main() {
       assert.equal(await page.getByText('당일 무대 열기').count(), 0);
       await stage.getByRole('button', { name: putUp('현장 경품 추첨', false), exact: true }).click();
       await confirmScreen(page);
-      await notice(page, '‘현장 경품 추첨’을(를) 대형 화면에 띄웠습니다.');
+      await notice(page, '‘현장 경품 추첨’을 대형 화면에 띄웠습니다.');
       const display = (await readWorkspace(f)).display;
       assert.equal(display.type, 'draw');
       assert.equal(display.moduleId, seed.draw.id);
@@ -318,12 +318,12 @@ async function main() {
       await page.goto(`${base}/programs?program=${encodeURIComponent(seed.quiz.id)}`);
       await page.getByRole('button', { name: putUp(QUIZ, false), exact: true }).click();
       await confirmScreen(page);
-      await notice(page, `‘${QUIZ}’을(를) 대형 화면에 띄웠습니다.`);
+      await notice(page, `‘${QUIZ}’를 대형 화면에 띄웠습니다.`);
       await page.getByRole('button', { name: /프로그램 목록/ }).click();
       await listButton(page, POLL).click();
       const replace = page.getByRole('button', { name: putUp(POLL, true), exact: true });
       await replace.waitFor();
-      await notice(page, `‘${QUIZ}’을(를) 대형 화면에 띄웠습니다.`);
+      await notice(page, `‘${QUIZ}’를 대형 화면에 띄웠습니다.`);
       assert.match(await page.locator('[data-screen-other]').innerText(), /지금 대형 화면에는 다른 프로그램\(.*\)이 나가고 있습니다/);
       assert.equal(await page.locator('iframe[title="대형 화면 미리보기"]').count(), 0, '다른 프로그램의 큰 미리보기는 그리지 않는다');
       await toTop(page);

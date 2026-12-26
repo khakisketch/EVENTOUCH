@@ -155,7 +155,8 @@ function loadExtras() {
   })(tree);
   for (const name of [...constants, ...names]) assert.ok(found.has(name), `declaration ${name}`);
   const code = ts.transpileModule([...constants, ...names].map((n) => found.get(n)).join('\n'), { compilerOptions: { target: 'ES2020' } }).outputText;
-  const sandbox = {};
+  const { eulParticle, eunParticle, iGaParticle } = require('../apps/web/lib/korean-particle.cjs');
+  const sandbox = { eulParticle, eunParticle, iGaParticle };
   vm.runInNewContext(`${code}\nglobalThis.api = { parseExtraFields, parseChecked, readAnswer, validateRows, detectGroupColumn };`, sandbox);
   // detectExtraColumns moved to apps/web/lib/import-columns.ts so the export round trip is testable on its own.
   const columns = ts.transpileModule(fs.readFileSync(path.join(__dirname, '../apps/web/lib/import-columns.ts'), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: 'ES2020' } }).outputText;
@@ -210,7 +211,7 @@ test('each answer is held to the server rules for its field type', () => {
   const ok = (field, raw) => plain(extras.readAnswer(field, raw));
   assert.deepEqual(ok(MEAL, '채식'), { value: '채식' });
   assert.match(ok(MEAL, '육식').error, /식사 선택의 선택지에 없는 값입니다\(육식\)/);
-  assert.match(ok(MEAL, '').error, /식사 선택을\(를\) 입력하세요/, 'a required column cannot be blank');
+  assert.match(ok(MEAL, '').error, /식사 선택을 입력하세요/, 'a required column cannot be blank');
   assert.deepEqual(ok(MEMO, ''), { value: '' }, 'an optional blank is fine');
   assert.match(ok(MEMO, 'x'.repeat(4001)).error, /4,000자/);
   assert.deepEqual(ok(MAIL, 'owner@example.test'), { value: 'owner@example.test' });
@@ -245,7 +246,7 @@ test('a bad answer is a row error with its file row, and does not poison the dup
   ], [MEAL], { meal: '2' });
   assert.deepEqual(out.errors, [
     { row: 2, reason: '식사 선택의 선택지에 없는 값입니다(육식)' },
-    { row: 4, reason: '식사 선택을(를) 입력하세요' },
+    { row: 4, reason: '식사 선택을 입력하세요' },
   ]);
   assert.deepEqual(out.valid.map((row) => row.line), [3], 'the first row failed on its answer, so the same phone on row 3 is not a duplicate');
 });

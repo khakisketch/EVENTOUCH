@@ -1,4 +1,5 @@
 'use strict';
+const { confirmAction, settleLayout } = require('./ui-journey-helpers.cjs');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const path = require('node:path');
@@ -34,7 +35,7 @@ async function main() {
     assert.equal((await command('participant.status', { id: people[0].id, status: 'CANCELLED', expectedStatus: 'APPROVED' })).status, 200);
     await Promise.all([
       page.waitForResponse(response => response.url().includes('/bootstrap') && response.ok()),
-      page.getByRole('button', { name: '새로고침', exact: true }).click(),
+      page.getByRole('button', { name: /새로고침$/ }).click(),
     ]);
     if (process.argv.includes('--before')) {
       assert.equal(await page.locator('[data-task="waitlist-review"]').count(), 0);
@@ -60,7 +61,7 @@ async function main() {
     const firstRow = page.getByRole('row').filter({ has: page.getByRole('checkbox', { name: `${people[3].name} 선택`, exact: true }) });
     const [confirmed] = await Promise.all([
       page.waitForResponse(response => response.request().method() === 'POST' && response.request().postDataJSON()?.command === 'participant.status'),
-      firstRow.getByRole('button', { name: '확정', exact: true }).click(),
+      firstRow.getByRole('button', { name: '확정', exact: true }).click().then(() => confirmAction(page, '참가 확정')),
     ]);
     assert.equal(confirmed.status(), 200);
     assert.equal((await read()).participants.find(person => person.id === people[3].id).status, 'APPROVED');
@@ -74,7 +75,7 @@ async function main() {
     await page.reload(); await task.getByText('1명', { exact: true }).waitFor();
     assert.match(await task.innerText(), /정원 제한 없음/);
     // Reopened 2026-11-27: the waitlist is its own count tile in the board and links to the roster.
-    assert.equal(await page.locator('[aria-labelledby="event-metrics-heading"]').getByRole('link', { name: /^1\s*대기 명단$/ }).getAttribute('href'), `/console/events/${encodeURIComponent(f.eventId)}/participants?status=WAITLIST`, 'unlimited capacity keeps a direct roster link');
+    assert.equal(await page.getByRole('region', { name: '준비 현황과 주요 지표', exact: true }).getByRole('link', { name: /^1\s*대기 명단$/ }).getAttribute('href'), `/console/events/${encodeURIComponent(f.eventId)}/participants?status=WAITLIST`, 'unlimited capacity keeps a direct roster link');
     changed.capacity = 'unavailable'; await writeEvent(changed);
     await page.reload(); await task.getByText('1명 이상', { exact: true }).waitFor();
     assert.match(await task.innerText(), /정원 또는 참가 상태를 확인/);

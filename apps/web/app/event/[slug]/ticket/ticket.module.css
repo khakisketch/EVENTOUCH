@@ -163,7 +163,7 @@
   background: var(--surface-muted);
   color: var(--ink);
   font-size: var(--small);
-  font-weight: 700;
+  font-weight: var(--fw-strong);
   line-height: 1.5;
   word-break: keep-all;
 }
@@ -675,7 +675,7 @@
   justify-content: space-between;
   min-height: 44px;
   font-size: var(--body);
-  font-weight: 700;
+  font-weight: var(--fw-strong);
   cursor: pointer;
 }
 

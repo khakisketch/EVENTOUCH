@@ -13,6 +13,11 @@ COPY apps/web/lib/attendance-state.cjs ./apps/web/lib/attendance-state.cjs
 COPY apps/web/lib/cancellation-state.cjs ./apps/web/lib/cancellation-state.cjs
 COPY apps/web/lib/checkin-stats.cjs ./apps/web/lib/checkin-stats.cjs
 COPY apps/web/lib/contact-normalize.cjs ./apps/web/lib/contact-normalize.cjs
+COPY apps/web/lib/report-slides.cjs ./apps/web/lib/report-slides.cjs
+COPY apps/web/lib/report-slide-layout.cjs ./apps/web/lib/report-slide-layout.cjs
+COPY apps/web/lib/scene-elements.cjs ./apps/web/lib/scene-elements.cjs
+COPY apps/web/lib/basic-templates.cjs ./apps/web/lib/basic-templates.cjs
+COPY apps/web/lib/korean-particle.cjs ./apps/web/lib/korean-particle.cjs
 COPY data/sample.json ./data/sample.json
 RUN chmod -R a+rX /app/server /app/apps/web/lib \
     && chmod a+r /app/package.json /app/package-lock.json /app/data/sample.json \

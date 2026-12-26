@@ -49,7 +49,7 @@ let stage = 'setup';
     await page.goto(`${fixture.baseUrl}/console/events/${fixture.eventId}/messages`, { waitUntil: 'networkidle' });
     stage = 'locked reference';
     const detail = await openCampaignDetail(page, '합성 확인 잠김');
-    await detail.getByText('수신자별 처리 상태', { exact: false }).click();
+    await detail.getByText('사람별 상태', { exact: false }).waitFor(); // 2026-12-23: the list is open by default
     assert.equal(await detail.getByRole('button', { name: /공급사 확인 기록/ }).count(), 0, 'the prior attempt still cannot be manually resolved');
     const disclosures = detail.getByText('공급사 대조 정보', { exact: true });
     assert.equal(await disclosures.count(), 2);
@@ -84,21 +84,21 @@ let stage = 'setup';
     stage = 'legacy and partial records';
     stage = 'legacy record';
     const legacy = await openCampaignDetail(page, '합성 이전 기록');
-    await legacy.getByText('수신자별 처리 상태', { exact: false }).click();
+    await legacy.getByText('사람별 상태', { exact: false }).waitFor(); // 2026-12-23: the list is open by default
     await legacy.getByText('공급사 대조 정보', { exact: true }).first().click();
     assert.equal(await legacy.getByText('이전 발송의 참조 정보를 확인할 수 없습니다. 운영 담당자에게 문의하세요.').first().isVisible(), true);
     assert.equal(await legacy.getByRole('textbox', { name: /대조 ID/ }).count(), 0);
     await closeCampaignDetail(page);
     stage = 'partial snapshot';
     const partial = await openCampaignDetail(page, '합성 불완전 기록');
-    await partial.getByText('수신자별 처리 상태', { exact: false }).click();
+    await partial.getByText('사람별 상태', { exact: false }).waitFor(); // 2026-12-23: the list is open by default
     await partial.getByText('공급사 대조 정보', { exact: true }).first().click();
     assert.equal(await partial.getByText('발송 당시 연락처 · 확인할 수 없음').first().isVisible(), true);
     assert.equal(await partial.getByRole('textbox', { name: /대조 ID/ }).count(), 0);
     await closeCampaignDetail(page);
     stage = 'completed loop';
     const completed = await openCampaignDetail(page, '합성 루프 종료');
-    await completed.getByText('수신자별 처리 상태', { exact: false }).click();
+    await completed.getByText('사람별 상태', { exact: false }).waitFor(); // 2026-12-23: the list is open by default
     assert.equal(await completed.getByText('공급사 대조 정보', { exact: true }).count(), 0);
     assert.equal(await completed.getByRole('button', { name: /공급사 확인 기록/ }).count(), 2, 'existing manual review remains available after loop termination');
     stage = 'authorization and unchanged state';

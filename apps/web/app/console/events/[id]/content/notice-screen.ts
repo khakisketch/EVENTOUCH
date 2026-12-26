@@ -3,6 +3,7 @@
 // before sending, and a stale page never sends over what went on air since (a vote, quiz or draw).
 // The send itself is the caller's (the workspace's postCommand: one idempotent id, response check).
 
+import { iGaParticle } from "../../../../../lib/korean-particle.cjs";
 import { SCREEN_IDLE_PAYLOAD, noticePinned, parseProgramScreen, sameScreenOutput, reviewedDisplaySnapshot, screenNowLabel, type ProgramScreen } from "../programs/program-display";
 
 export type NoticeScreenMode = "pin" | "return";
@@ -64,7 +65,7 @@ export async function changeNoticeScreen({ noticeId, mode, seen, read, forget, s
   const pinned = noticePinned(fresh, noticeId);
   const changed = (what: string) => ({
     kind: "declined" as const,
-    message: `대형 화면이 그사이 바뀌었습니다. 지금은 “${screenNowLabel(fresh)}”이(가) 나가고 있어 ${what} 않았습니다. 확인한 뒤 다시 누르세요.`,
+    message: `대형 화면이 그사이 바뀌었습니다. 지금은 “${screenNowLabel(fresh)}”${iGaParticle(screenNowLabel(fresh))} 나가고 있어 ${what} 않았습니다. 확인한 뒤 다시 누르세요.`,
   });
   if (mode === "pin") {
     if (pinned) return { kind: "already", message: "이미 고정되어 있습니다." };

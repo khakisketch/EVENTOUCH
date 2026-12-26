@@ -159,6 +159,7 @@ async function makeImage(page, { width, height, type, label, hue, noise }) {
       return seq.join('|');
     });
     check('after reload the pictures reopen between the same paragraphs', editorOrder === '첫째 |IMG|둘째 |IMG|셋째 ', editorOrder);
+    await page.waitForFunction(() => [...document.querySelectorAll('#content-notice-body img')].every(img => img.complete), null, { timeout: 15000 });
     check('reopened editor pictures actually load', await editor.locator('img').evaluateAll(images => images.every(img => img.complete && img.naturalWidth > 0)));
     await capture('02-reopened-1440');
 
@@ -170,7 +171,7 @@ async function makeImage(page, { width, height, type, label, hue, noise }) {
 
     phase = 'publish';
     await page.getByRole('button', { name: '게시 검토', exact: true }).click();
-    const dialog = page.getByRole('dialog');
+    const dialog = page.getByRole('dialog').last(); // the review opens over the editor popup
     await dialog.getByRole('heading', { name: '공지 게시 검토', exact: true }).waitFor();
     await capture('03-review-1440', page, false);
     await dialog.getByRole('button', { name: '게시하기', exact: true }).click();

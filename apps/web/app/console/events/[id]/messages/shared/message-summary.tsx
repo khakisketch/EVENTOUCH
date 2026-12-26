@@ -1,5 +1,6 @@
+import { eulParticle } from "../../../../../../lib/korean-particle.cjs";
 import type { ReactNode } from "react";
-import { ALIMTALK_FALLBACK_NOTICE, ALIMTALK_NO_FALLBACK_NOTICE, type Campaign, channelLabel, formatDate, scheduleModeNotice } from "./message-model";
+import { ALIMTALK_FALLBACK_NOTICE, ALIMTALK_NO_FALLBACK_NOTICE, type Campaign } from "./message-model";
 
 // Effect-command summaries, moved verbatim from the previous native
 // confirms (counts, channel, cost, no-undo and schedule notices). Newlines
@@ -9,41 +10,36 @@ function confirmLines(message: string): ReactNode {
   return parts.flatMap((line, index) => (index === 0 ? [line] : [<br key={index} />, line]));
 }
 
+// 확인 팝업의 표(방법·받는 사람·보낼 때·내용)가 말하지 않는 것만 한 줄씩 적는다.
 function campaignCreateSummary(args: {
   channel?: string;
   scheduled: boolean;
-  scheduledAt: string;
   simulate: boolean;
   isMms: boolean;
-  count: number;
   riskLine: string;
   scheduleStatus: string;
   scheduleMode: "MANUAL" | "AUTO";
   smsFallback: boolean;
-  // V3.3 결정 2: without a known provider connection a real reservation is allowed, but it waits for a manual run.
   connected: boolean;
-  // Event-anchored reservations move with the event date; a fixed date does not (the review says which).
-  anchorLabel?: string;
-  bodyFirstLine?: string;
+  /** This server runs reservations by itself right now. */
+  serverCanAuto: boolean;
+  /** The reservation follows the event date (행사 하루 전 …). */
+  followsEventDate: boolean;
 }): string {
-  // One block so the operator sees who gets what before the long notices: count, channel, first line.
-  const firstLine = (args.bodyFirstLine || "").trim();
-  const digest = `받는 사람 ${args.count}명 · ${channelLabel(args.isMms ? "MMS" : args.channel || "SMS")}${firstLine ? ` · “${firstLine.length > 40 ? `${firstLine.slice(0, 40)}…` : firstLine}”` : ""}\n`;
-  const fallbackLine = args.channel === "ALIMTALK" && !args.simulate ? `\n${args.smsFallback ? ALIMTALK_FALLBACK_NOTICE : ALIMTALK_NO_FALLBACK_NOTICE}` : "";
+  const lines: string[] = [];
+  if (args.riskLine) lines.push(args.riskLine);
   if (args.scheduled) {
-    const manualRun = args.simulate || args.scheduleMode !== "AUTO";
-    const execution = `${manualRun ? "예약됨 · 직접 실행 필요\n" : ""}${args.simulate
-      ? "모의 예약은 시각 이후 직접 실행하며, 실행해도 수신자에게 전달되지 않습니다."
-      : `${args.scheduleMode === "AUTO" ? "자동 실행" : "수동 실행"} · ${args.scheduleStatus} ${scheduleModeNotice(args.scheduleMode)} 발송 후에는 되돌릴 수 없습니다.${args.connected || args.scheduleMode === "AUTO" ? "" : " 발송 연결이 없어 지금은 직접 실행이 기본이며, 실행 시점에 서버가 연결을 다시 확인합니다."}`}`;
-    return `선택 ${args.count}명에게 ${args.simulate ? "모의 예약" : "예약"} 등록을 진행할까요?\n\n${digest}예약 시각: ${formatDate(args.scheduledAt)}${args.anchorLabel ? `\n${args.anchorLabel}` : ""}\n${execution}${args.isMms && !args.simulate ? " MMS 사진 문자로 발송되며 별도 요금이 발생합니다." : ""}${args.riskLine}${fallbackLine}`;
+    if (args.simulate) lines.push("연습 예약입니다. 시각이 되어 「보낸 내역」에서 눌러도 참가자에게는 가지 않습니다.");
+    else if (args.scheduleMode === "AUTO") lines.push(args.serverCanAuto ? "정한 시각에 자동으로 나갑니다." : `지금은 자동 발송이 꺼져 있어 켜지기 전에는 나가지 않습니다. ${args.scheduleStatus}`);
+    else lines.push(`정한 시각이 지나면 「보낸 내역」에서 「지금 보내기」를 눌러야 나갑니다.${args.connected ? "" : " 그 전에 발송 연결을 해 두세요."}`);
+    if (args.followsEventDate) lines.push("행사 날짜를 바꾸면 보낼 때도 함께 옮겨지고, 옮긴 시각이 이미 지났으면 예약이 취소됩니다.");
+  } else if (args.simulate) lines.push("참가자에게는 가지 않고 「보낸 내역」에 연습으로 남습니다.");
+  if (!args.simulate) {
+    if (args.isMms) lines.push("사진 문자는 별도 요금이 듭니다.");
+    if (args.channel === "ALIMTALK") lines.push(args.smsFallback ? ALIMTALK_FALLBACK_NOTICE : ALIMTALK_NO_FALLBACK_NOTICE);
+    lines.push(args.scheduled ? "나간 뒤에는 취소할 수 없습니다." : "보낸 뒤에는 취소할 수 없습니다.");
   }
-  if (args.simulate) {
-    return `선택 ${args.count}명에게 모의 발송 기록을 진행할까요?\n\n${digest}모의 발송은 실제로 전달되지 않습니다.${args.riskLine}${fallbackLine}`;
-  }
-  if (args.isMms) {
-    return `선택 ${args.count}명에게 발송 요청을 진행할까요?\n\n${digest}MMS 사진 문자로 발송을 시도합니다. 별도 요금이 발생하며 발송은 되돌릴 수 없습니다.${args.riskLine}${fallbackLine}`;
-  }
-  return `선택 ${args.count}명에게 발송 요청을 진행할까요?\n\n${digest}공급사가 연결되어 있으면 즉시 실제 발송을 시도합니다. 발송은 되돌릴 수 없습니다.${args.riskLine}${fallbackLine}`;
+  return lines.join("\n");
 }
 
 function retrySummary(campaign: Campaign, label: "retry" | "execute"): string {
@@ -51,19 +47,19 @@ function retrySummary(campaign: Campaign, label: "retry" | "execute"): string {
   // execute under real-delivery/cost/no-undo wording.
   const storedSimulate = campaign.simulate === true;
   if (storedSimulate) {
-    return "모의 예약을 실행할까요?\n\n예약 시각이 되어 실행하면 모의 기록으로 남습니다. 실행해도 수신자에게 전달되지 않습니다.";
+    return `〈${campaign.title}〉\n「보낸 내역」에 연습 기록으로 남고 참가자에게는 가지 않습니다.`;
   }
   if (label === "execute") {
-    return `예약된 발송을 지금 실행할까요?\n\n공급사가 연결되어 있으면 즉시 실제 발송을 시도합니다. 발송은 되돌릴 수 없습니다.${campaign.channel === "ALIMTALK" ? `\n${campaign.smsFallback ? ALIMTALK_FALLBACK_NOTICE : ALIMTALK_NO_FALLBACK_NOTICE}` : ""}`;
+    return `〈${campaign.title}〉${eulParticle(campaign.title)} ${campaign.recipientIds.length}명에게 바로 보냅니다. 보낸 뒤에는 취소할 수 없습니다.${campaign.channel === "ALIMTALK" ? `\n${campaign.smsFallback ? ALIMTALK_FALLBACK_NOTICE : ALIMTALK_NO_FALLBACK_NOTICE}` : ""}`;
   }
-  return `재시도하면 공급사가 연결된 경우 즉시 다시 발송합니다. 미연동이면 연결 필요 상태로 남습니다.\n발송은 되돌릴 수 없습니다. 계속할까요?${campaign.channel === "ALIMTALK" ? `\n${campaign.smsFallback ? ALIMTALK_FALLBACK_NOTICE : ALIMTALK_NO_FALLBACK_NOTICE}` : ""}`;
+  return `〈${campaign.title}〉${eulParticle(campaign.title)} 바로 다시 보냅니다. 발송 연결이 없으면 나가지 않고 「연결 필요」로 남습니다. 보낸 뒤에는 취소할 수 없습니다.${campaign.channel === "ALIMTALK" ? `\n${campaign.smsFallback ? ALIMTALK_FALLBACK_NOTICE : ALIMTALK_NO_FALLBACK_NOTICE}` : ""}`;
 }
 
 function cancelSummary(campaign: Campaign): string {
   const scheduled = campaign.status === "SCHEDULED";
   return scheduled
-    ? "예약을 취소할까요?\n\n취소하면 이후 발송 실행을 할 수 없습니다. 이미 공급사가 접수한 발송은 취소할 수 없습니다."
-    : "발송 요청을 취소할까요?\n\n취소하면 이후 재시도로 발송되지 않습니다. 이미 공급사가 접수한 발송은 취소할 수 없습니다.";
+    ? `〈${campaign.title}〉 예약이 나가지 않습니다. 이미 발송이 시작된 메시지는 취소할 수 없습니다.`
+    : `〈${campaign.title}〉${eulParticle(campaign.title)} 다시 보내지 않습니다. 이미 발송이 시작된 메시지는 취소할 수 없습니다.`;
 }
 
 export { confirmLines, campaignCreateSummary, retrySummary, cancelSummary };

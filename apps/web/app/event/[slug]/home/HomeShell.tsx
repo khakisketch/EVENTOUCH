@@ -5,15 +5,17 @@ import ValidatedForm from "../../../ui/ValidatedForm";
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import ProductLink from "../../../ui/ProductLink";
+import { eulParticle } from "../../../../lib/korean-particle.cjs";
 import dynamic from "next/dynamic";
+import { useRouter } from "next/navigation";
 import TicketView from "../ticket/TicketView";
 import GuideNoticeList from "../GuideNoticeList";
 import { fetchWithDeadline } from "../../../../lib/request-deadline";
 import styles from "./home.module.css";
 import { StampBoard, StampDialog, type StampDialogState } from "./StampBoard";
-import { buildStampBoard, isStampBooth, stampAlertFor, stampChipFor, stampUnavailableMessage } from "../../../../lib/stamp-board";
+import { buildStampBoard, stampAlertFor, stampChipFor, stampUnavailableMessage } from "../../../../lib/stamp-board";
 import AttendeeHomeLanding, { HOME_MENUS, PLAY_KEYS, playMenuKeys, type HomeMenuKey, type HomeOff } from "./AttendeeHomeLanding";
-import { PLAY_ROWS, PROGRAM_KINDS, PROGRAM_STATE_WORD, featureUnavailableMenus, programState, timetableHasImage, venueHasInfo } from "../../../../lib/attendee-home-extras";
+import { PLAY_ROWS, PROGRAM_KINDS, PROGRAM_STATE_WORD, featureUnavailableMenus, programState, publicEventRows } from "../../../../lib/attendee-home-extras";
 import { koreaClock, parseHomeSessions, type HomeEventTime, type HomeSession } from "../../../../lib/attendee-now";
 import { parseHomePhotos, type HomePhoto, type HomeStyle } from "../../../../lib/attendee-home";
 import { homeSurfaceStyle } from "../../../../lib/home-surface";
@@ -33,6 +35,7 @@ import { useCommandIds, useGuestReceipts } from "../../../../lib/use-guest-recei
 import { boothCanAttempt, boothHoursLine, boothOperatingStatus, isBoothContextChanged } from "../../../../lib/booth-availability";
 import { captureServerClock, readServerClock, type ServerClock } from "../../../../lib/server-clock";
 import { consumeTicketIntake, fetchAttendeeTicket, forgetRefusedTicket, settleVerifiedTicket } from "../../../../lib/attendee-ticket-intake";
+import ContactText from "../ui/ContactText";
 import { noTicketHereNote } from "../attendee-guidance";
 import { signupAvailability, type SignupAvailability } from "../signup-availability";
 import { asRecord, text } from "../../../../lib/json-guards";
@@ -140,6 +143,8 @@ type TicketWorkspace = {
 
 type HomeBooth = {
   id: string;
+  /** This booth's own 인증 방식 when it overrides the event's; absent follows the event. */
+  authMode?: "SELF" | "STAFF";
   name: string;
   limit: number;
   status: string;
@@ -201,10 +206,7 @@ type LoadState =
       eventTime: HomeEventTime;
       intro: string;
       venue: string;
-      /** 행사장 정보 has something to open on the guide page, and the program page is not switched off (추가 메뉴·프로그램 칸). */
-      venueInfo: boolean;
-      programsOpen: boolean;
-      hasTimetable: boolean;
+      running: number;
       rankedVote: boolean;
       /** The organizer's 참가자 문의처 from the public read ("" when none): one line at the bottom of the home. */
       contact?: string;
@@ -251,7 +253,7 @@ const OTHER_TICKET_RESULT = "앞서 열었던 티켓으로 보낸 내용은 확�
 function guestCommandName(command: string): string {
   if (command === "lucky.assign") return "럭키번호 발급";
   if (command === "roulette.spin") return "룰렛 추첨";
-  if (command === "vote.ranked") return "순위 투표";
+  if (command === "vote.ranked") return "팀 투표";
   if (command === "booth.visit") return "부스 인증";
   return "참가 활동";
 }
@@ -397,6 +399,7 @@ function CompletedGuestCommandNotices({
 // The landing retains the six established entries and adds paths to the
 // attendee's application, published event information and participation.
 export default function HomeShell({ slug }: { slug: string }) {
+  const router = useRouter();
   const [state, setState] = useState<LoadState>({ kind: "loading" });
   const [activeTab, setActiveTab] = useState<Tab | null>(null);
   const [reloadTick, setReloadTick] = useState(0);
@@ -573,7 +576,7 @@ export default function HomeShell({ slug }: { slug: string }) {
               modules?: unknown;
               program?: unknown;
               photos?: unknown;
-              pageExperience?: { published?: { homeMenus?: unknown; showAnnouncements?: unknown; intro?: unknown; showVenue?: unknown; showPrograms?: unknown } } | null;
+              pageExperience?: { published?: { homeMenus?: unknown; showAnnouncements?: unknown; intro?: unknown; showVenue?: unknown } } | null;
           } | null;
         } | null;
         const eventName = text(publicData?.event?.name);
@@ -597,7 +600,8 @@ export default function HomeShell({ slug }: { slug: string }) {
         }) : [];
         const hasPrograms = programs.length > 0;
         const sessions = parseHomeSessions(publicData.workspace?.program, text(asRecord(event)?.date) || null);
-        const eventTime: HomeEventTime = { date: text(asRecord(event)?.date) || null, start: text(asRecord(event)?.start) || null, end: text(asRecord(event)?.end) || null };
+        const stage = text(event.stage).toUpperCase();
+        const eventTime: HomeEventTime = { date: text(asRecord(event)?.date) || null, start: text(asRecord(event)?.start) || null, end: text(asRecord(event)?.end) || null, ended: stage === "ENDED", live: stage === "LIVE" };
         // Whether the intake takes applications now: the no-ticket home offers "처음 신청하기" by it, and a cancelled ticket's "다시 신청하기" follows the same rule.
         const signup = signupAvailability({
           stage: text(event.stage),
@@ -617,14 +621,10 @@ export default function HomeShell({ slug }: { slug: string }) {
         const homeMenus = normalizeHomeMenus(publishedPage?.homeMenus);
         const intro = text(publishedPage?.intro);
         const venue = publishedPage && (publishedPage as { showVenue?: unknown }).showVenue === false ? "" : text(asRecord(asRecord(publicData.workspace)?.venue)?.name);
-        // 추가 메뉴의 「행사장 정보」 and the 프로그램 tile follow the page builder's own switches, read the way the guide
-        // and program pages read them: the venue needs the 장소 안내 feature, the 장소 switch and something entered.
-        const venueInfo = publishedPage?.showVenue !== false && venueHasInfo(enabled, asRecord(publicData.workspace)?.venue);
-        const programsOpen = publishedPage?.showPrograms !== false;
-        // The program page carries a timetable picture (the public read has it only while the page publishes it), and the ranked
-        // team vote has teams: the tile's line and the vote row read these two facts.
+        // What can be taken part in now, by the 프로그램 screen's own rule.
+        const running = publicEventRows(slug, event.features, asRecord(publicData.workspace) ?? {}).filter((row) => row.state === "open").length;
+        // The ranked team vote has teams: the vote row reads it.
         const publicTeams = asRecord(publicData.workspace)?.teams;
-        const hasTimetable = programsOpen && timetableHasImage(asRecord(publicData.workspace)?.timetable);
         const rankedVote = Array.isArray(publicTeams) && publicTeams.some((team) => typeof asRecord(team)?.id === "string" && typeof asRecord(team)?.name === "string");
         const contact = publicRecoveryContact(publicData.workspace, event.features);
         // The photo-first home lists approved participant photos only, and only
@@ -678,9 +678,7 @@ export default function HomeShell({ slug }: { slug: string }) {
               eventTime,
               intro,
               venue,
-              venueInfo,
-              programsOpen,
-              hasTimetable,
+              running,
               rankedVote,
               contact,
               attendee: previewAttendee ? { name: "미리보기 참가자", status: "참가 확정", reentry: true } : null,
@@ -886,6 +884,7 @@ export default function HomeShell({ slug }: { slug: string }) {
                 used: Math.max(0, Number(booth.used) || 0),
                 ticketKind: booth.ticketKind === "INCREASE" || booth.ticketKind === "DECREASE" ? booth.ticketKind : "NONE",
                 ticketQty: Math.min(99, Math.max(1, Math.trunc(Number(booth.ticketQty)) || 1)),
+                ...(booth.authMode === "SELF" || booth.authMode === "STAFF" ? { authMode: booth.authMode } : {}),
                 stampImageId: typeof asRecord(booth.stampImage)?.fileId === "string" ? String(asRecord(booth.stampImage)?.fileId) : null,
               }];
             })
@@ -913,9 +912,7 @@ export default function HomeShell({ slug }: { slug: string }) {
             eventTime,
             intro,
             venue,
-            venueInfo,
-            programsOpen,
-            hasTimetable,
+            running,
             rankedVote,
             contact,
             attendee: { name: text(ticketData.participant.name), status: homeStatusLabel(ticketData.participant), reentry: asRecord(workspace)?.allowReentry !== false },
@@ -1182,10 +1179,13 @@ export default function HomeShell({ slug }: { slug: string }) {
     setActiveTab(tab);
   }
 
-  // 허브에서 연 게임은 참여하기로, 모바일 티켓에서 연 참여하기는 모바일 티켓으로 돌아간다. 딥링크로 바로 연 화면이나 다른 화면은 홈으로 간다.
+  // 허브에서 연 게임은 참여하기로, 프로그램 화면에서 연 게임은 프로그램으로, 모바일 티켓에서 연 참여하기는 모바일 티켓으로 돌아간다. 딥링크로 바로 연 화면이나 다른 화면은 홈으로 간다.
   const openedFrom = typeof window !== "undefined" ? asRecord(window.history.state)?.eventouchFrom : null;
-  const backTarget = activeTab !== null && (PLAY_KEYS as readonly string[]).includes(activeTab) && openedFrom === "play"
+  const gameOpen = activeTab !== null && (PLAY_KEYS as readonly string[]).includes(activeTab);
+  const toProgram = gameOpen && openedFrom !== "play" && new URLSearchParams(window.location.search).get("from") === "program";
+  const backTarget = gameOpen && openedFrom === "play"
     ? { name: "참여하기", moved: "참여하기로" }
+    : toProgram ? { name: "프로그램", moved: "프로그램으로" }
     : activeTab === "play" && openedFrom === "ticket"
       ? { name: "모바일 티켓", moved: "모바일 티켓으로" }
       : { name: "참가자 홈", moved: "참가자 홈으로" };
@@ -1194,6 +1194,10 @@ export default function HomeShell({ slug }: { slug: string }) {
     if ((detailDirty || activeWrites > 0) && !window.confirm(activeWrites > 0
       ? `아직 보내는 중입니다. 이동해도 보낸 내용은 취소되지 않습니다. ${backTarget.moved} 이동할까요?`
       : `선택하거나 입력한 내용이 사라집니다. ${backTarget.moved} 이동할까요?`)) return;
+    if (toProgram) {
+      router.push(`/event/${encodeURIComponent(slug)}/program`);
+      return;
+    }
     const historyState = asRecord(window.history.state);
     if (historyState?.eventouchAttendeeDetail === true) {
       window.history.back();
@@ -1267,7 +1271,7 @@ export default function HomeShell({ slug }: { slug: string }) {
           <h1 className={styles.stateTitle}>{title}</h1>
           <AttendeeStateMessage kind={state.reason === "transient" ? "error" : "info"} title={state.message}>
             {state.reason === "ticket-invalid" && recoveryBlocked
-              ? noTicketHereNote(organizerContact)
+              ? <ContactText>{noTicketHereNote(organizerContact)}</ContactText>
               : state.reason === "event-missing"
                 ? "문자나 안내문에 적힌 주소를 다시 확인하거나, 행사 주최 측에 문의해 주세요."
                 : null}
@@ -1303,22 +1307,17 @@ export default function HomeShell({ slug }: { slug: string }) {
           homeStyle={state.homeStyle}
           accent={state.accent}
           homeMenus={state.homeMenus}
-          programs={state.programs}
           sessions={state.sessions}
           clock={clock}
           event={state.eventTime}
           intro={state.intro}
           venue={state.venue}
-          venueInfo={state.venueInfo}
-          programsOpen={state.programsOpen}
-          hasTimetable={state.hasTimetable}
+          running={state.running}
           rankedVote={state.rankedVote}
           canApply={!state.signup || state.signup.kind === "open"}
           recoveryBlocked={recoveryBlocked}
-          ticketPanel={<PlayNeedTicket slug={slug} recoveryBlocked={recoveryBlocked} organizerContact={organizerContact} />}
           attendee={state.attendee}
           notices={state.notices}
-          roulette={state.rouletteConfig ? { open: state.rouletteConfig.open, endsAt: state.rouletteConfig.endsAt } : null}
           contact={state.contact ?? ""}
           photos={state.photos}
           slug={slug}
@@ -1472,7 +1471,7 @@ export default function HomeShell({ slug }: { slug: string }) {
 
 // 참여하기: 운영자가 켠 게임·투표·부스 인증·참여 콘텐츠를 한곳에 모은다. 참가자는 무엇이 열려 있는지
 // 여기서 한눈에 보고 고른다. 새 게임이 생겨도 홈의 메뉴 수는 그대로다. 행의 이름·아이콘·진행 상태 말은
-// lib/attendee-home-extras 한 곳에서 읽는다(홈 추가 메뉴·콘솔과 같은 이름).
+// lib/attendee-home-extras 한 곳에서 읽는다(프로그램 화면·콘솔과 같은 이름).
 function PlayHub({
   slug, hasTicket, recoveryBlocked, organizerContact, keys, programs, onOpen, buttonRef,
 }: {
@@ -1545,7 +1544,7 @@ function PlayNeedTicket({ slug, recoveryBlocked, organizerContact }: { slug: str
   return (
     <div className={styles.playNeedTicket}>
       <AttendeeStateMessage kind="info" icon="ticket" title="참여하려면 티켓을 확인해 주세요.">
-        {recoveryBlocked ? noTicketHereNote(organizerContact) : "게임, 투표와 참여 프로그램은 신청한 티켓을 확인하면 열려요."}
+        {recoveryBlocked ? <ContactText>{noTicketHereNote(organizerContact)}</ContactText> : "게임, 투표와 참여 프로그램은 신청한 티켓을 확인하면 열려요."}
         {!canApply && signup ? ` ${signup.title}` : ""}
       </AttendeeStateMessage>
       <p className={styles.playTicketLinks}>
@@ -1600,7 +1599,7 @@ function NeedTicket({ slug }: { slug: string }) {
     <section className={styles.needTicket}>
       <AttendeeStateMessage kind="info" icon="ticket" title="이 브라우저에서 티켓을 찾지 못했습니다.">
         {recoveryBlocked
-          ? noTicketHereNote(organizerContact)
+          ? <ContactText>{noTicketHereNote(organizerContact)}</ContactText>
           : "신청한 티켓을 확인하면 이 참여를 이어서 할 수 있어요."}
         {!canApply ? ` ${signup.title}` : ""}
       </AttendeeStateMessage>
@@ -1681,7 +1680,7 @@ function LuckyTab({
         {lucky ? (
           <>
             <p className={styles.eticketNumber} aria-label={`럭키번호 ${lucky.number}번`}>{String(lucky.number).padStart(luckyDigits, "0")}<span>번</span></p>
-            <p className={styles.eticketNote}>알림톡으로 안내된 번호와 같습니다. 추첨 발표 시 이 번호를 확인하세요.</p>
+            <p className={styles.eticketNote}>추첨 발표 때 이 번호를 확인하세요.</p>
           </>
         ) : (
           <>
@@ -2073,7 +2072,8 @@ function RouletteWheel({
 }
 
 function rouletteWaitingMessage(config: RouletteConfig | null, serverClock: ServerClock | null): string {
-  if (!config || config.status === "DRAFT") return "룰렛은 아직 준비 중입니다. 운영자가 경품과 시간을 설정하면 이 화면에서 확인할 수 있습니다.";
+  // A roulette the operator never set up (no prizes) is 준비 중, not 종료: 2026-12-17 its row shows as soon as 추첨 is on.
+  if (!config || config.status === "DRAFT" || (config.status === "CLOSED" && !config.prizes.length)) return "룰렛은 아직 준비 중입니다. 운영자가 경품과 시간을 설정하면 이 화면에서 확인할 수 있습니다.";
   if (config.status === "CLOSED") return "룰렛 운영이 종료되었습니다. 이미 참여했다면 당첨 결과는 계속 확인할 수 있습니다.";
   if (config.scheduleNeedsReview) return "룰렛 운영 시간을 확인하고 있습니다. 현장 운영자에게 문의하세요.";
   const reading = readServerClock(serverClock);
@@ -2147,9 +2147,9 @@ function StampTab({
   // 대기중의 두 상태(시작 전 / 일시 중단)는 서버 시각과 이미 받은 인증 수(used)로 가른다.
   const hoursOf = (booth: HomeBooth) => boothHoursLine(booth, clock?.now ?? null, clock?.uncertaintyMs, operatingStatusOf(booth));
   const imageSrc = (fileId: string) => `/api/public/events/${encodeURIComponent(slug)}/files/${encodeURIComponent(fileId)}`;
-  // A gacha booth has no per-person count; the ticket balance is its limit.
+  // A booth is used up to its 1인 횟수; one that takes tickets also needs enough of them.
   const availableBooths = stampStatus ? [] : booths.filter((booth) => boothCanAttempt(boothOperatingStatus(booth, clock?.now ?? null, clock?.uncertaintyMs)) &&
-    (booth.ticketKind === "DECREASE" ? ticketBalance >= booth.ticketQty : (ownVisits[booth.id] ?? 0) < booth.limit));
+    (ownVisits[booth.id] ?? 0) < booth.limit && (booth.ticketKind !== "DECREASE" || ticketBalance >= booth.ticketQty));
   // Fixed booth URL (?view=stamp&booth=ID): opening it only shows the booth. Nothing is sent until 「인증하기」 is tapped.
   const [linkedBoothId, setLinkedBoothId] = useState<string | null>(null);
   useEffect(() => {
@@ -2161,19 +2161,23 @@ function StampTab({
   const linkedBlock: string | null = !linkedBooth ? null
     : pending ? "이전 요청을 확인하는 중입니다."
     : !boothCanAttempt(linkedStatus) && !stampStatus ? `지금은 인증할 수 없는 부스입니다. (${linkedStatus})`
-    : linkedBooth.ticketKind === "DECREASE" ? (ticketBalance < linkedBooth.ticketQty ? "이용권이 부족합니다. 체험 부스에서 이용권을 받아 오세요." : null)
-    : (ownVisits[linkedBooth.id] ?? 0) >= linkedBooth.limit ? "이 부스의 인증 횟수를 모두 사용했습니다." : null;
+    : (ownVisits[linkedBooth.id] ?? 0) >= linkedBooth.limit ? "이 부스의 인증 횟수를 모두 사용했습니다."
+    : linkedBooth.ticketKind === "DECREASE" && ticketBalance < linkedBooth.ticketQty ? "이용권이 부족합니다. 체험 부스에서 이용권을 받아 오세요." : null;
   const nextBooth = availableBooths[0];
   const canVisit = Boolean(nextBooth);
+  // A booth may follow the event's 인증 방식 or have its own; the scan tools show when any booth is scanned by attendees.
+  const selfScan = mode === "SELF" || booths.some((booth) => booth.authMode === "SELF");
+  const staffNote = mode === "STAFF" || booths.some((booth) => booth.authMode === "STAFF");
+  const linkedMode = linkedBooth?.authMode ?? mode;
 
   useEffect(() => {
-    if (!canVisit || mode !== "SELF") { setCameraOpen(false); setScanSheetOpen(false); }
-  }, [canVisit, mode]);
+    if (!canVisit || !selfScan) { setCameraOpen(false); setScanSheetOpen(false); }
+  }, [canVisit, selfScan]);
 
   useEffect(() => {
-    onDirtyChange(canVisit && mode === "SELF" && code.trim() !== "");
+    onDirtyChange(canVisit && selfScan && code.trim() !== "");
     return () => onDirtyChange(false);
-  }, [canVisit, code, mode, onDirtyChange]);
+  }, [canVisit, code, selfScan, onDirtyChange]);
 
   if (!hasTicket) return <NeedTicket slug={slug} />;
 
@@ -2216,10 +2220,8 @@ function StampTab({
       setDone(`${visit.name || "참가자"}님 · ${visit.booth || "부스"} 인증을 기록했습니다.` +
         (visit.delta !== null && visit.balance !== null ? ` ${visit.delta > 0 ? "+" : "-"}${Math.abs(visit.delta)} · 잔액\u00a0${visit.balance}장` : ""));
       setCode("");
-      // Only a server success fills a slot and opens the modal; gacha booths hold no stamp, so they keep the status line only.
-      if (!scannedBooth || isStampBooth(scannedBooth)) {
-        openStampDialog({ kind: "success", boothName: visit.booth || scannedBooth?.name || "부스", imageId: scannedBooth?.stampImageId ?? null });
-      }
+      // Only a server success fills a slot and opens the modal.
+      openStampDialog({ kind: "success", boothName: visit.booth || scannedBooth?.name || "부스", imageId: scannedBooth?.stampImageId ?? null });
     } catch (error) {
       const details = error as { kind?: unknown; message?: unknown; code?: unknown; reason?: unknown };
       if (details.kind === "uncertain") return;
@@ -2230,7 +2232,7 @@ function StampTab({
       }
       if (limitReached) setCode((current) => normalize(current) === normalize(value) ? "" : current);
       // The modal follows the server's reason (closed, ended, sold out), never a guess from the screen's last status.
-      const alert = scannedBooth && isStampBooth(scannedBooth) ? stampAlertFor(details.code, details.reason) : null;
+      const alert = scannedBooth ? stampAlertFor(details.code, details.reason) : null;
       if (alert && scannedBooth) {
         openStampDialog({ kind: alert, boothName: scannedBooth.name, imageId: scannedBooth.stampImageId });
         return;
@@ -2256,7 +2258,7 @@ function StampTab({
   // 부스 QR 스캔 (mockup ⑩, 2026-12-16): the board comes first and its QR button opens a full-screen camera like a
   // messenger QR scanner; the booth code is the fallback behind 「코드 입력」 (owner 2026-12-15). A stamp result
   // closes it and opens the modal over the board; other results stay here with 「계속 스캔」.
-  if (mode === "SELF" && cameraOpen && canVisit && !stampStatus) {
+  if (selfScan && cameraOpen && canVisit && !stampStatus) {
     const result = done ?? failure?.message ?? null;
     return (
       <div className={styles.stampScanner} role="region" aria-label="부스 QR 스캔">
@@ -2315,7 +2317,7 @@ function StampTab({
             <h2 id="stamp-progress-title" ref={headingRef} tabIndex={-1} className={styles.stampProgressTitle}>부스 이용 인증</h2>
             <p className={styles.stampSub}>부스 QR을 스캔하여 인증하세요.</p>
           </div>
-          {mode === "SELF" ? (
+          {selfScan ? (
             <button type="button" ref={qrButtonRef} className={styles.stampQrButton} aria-label="부스 QR 스캔하기"
               onClick={() => { setDone(null); setFailure(null); setCameraOpen(true); }} disabled={busy || pending || !canVisit}>
               <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round">
@@ -2326,16 +2328,16 @@ function StampTab({
             </button>
           ) : null}
         </div>
-        {mode === "STAFF" ? <p className={styles.stampHint} role="note">직원이 티켓을 확인하는 방식입니다. 부스 직원에게 티켓을 제시하세요.</p> : null}
+        {staffNote && !linkedBoothId ? <p className={styles.stampHint} role="note">직원이 티켓을 확인하는 방식입니다. 부스 직원에게 티켓을 제시하세요.</p> : null}
         {linkedBoothId ? (
           <div className={styles.stampLinkedBooth} role="group" aria-label="QR로 연 부스">
             {linkedBooth ? (
               <>
                 <strong>{linkedBooth.name}</strong>
                 {linkedBooth.ticketKind !== "NONE" ? (
-                  <span>{linkedBooth.ticketKind === "INCREASE" ? `이용권 +${linkedBooth.ticketQty}장 받기` : `이용권 -${linkedBooth.ticketQty}장 사용 · 현장에서 가챠를 이용하세요`}</span>
+                  <span>{linkedBooth.ticketKind === "INCREASE" ? `이용권 ${linkedBooth.ticketQty}장 증가` : `이용권 ${linkedBooth.ticketQty}장 감소`}</span>
                 ) : null}
-                {mode === "SELF" ? (
+                {linkedMode === "SELF" ? (
                   <button type="button" className={styles.submitButton} disabled={busy || pending || stampStatus !== undefined || linkedBlock !== null}
                     onClick={() => void submit(`ET:BOOTH:${eventId}:${linkedBooth.id}`)}>
                     {busy ? "확인 중…" : "인증하기"}
@@ -2343,7 +2345,7 @@ function StampTab({
                 ) : <span>직원이 티켓을 확인하는 방식입니다. 부스 직원에게 티켓을 제시하세요.</span>}
               </>
             ) : <span>이 행사의 부스가 아닙니다. 부스 QR을 다시 확인해 주세요.</span>}
-            {linkedBooth && mode === "SELF" && linkedBlock ? <span role="note">{linkedBlock}</span> : null}
+            {linkedBooth && linkedMode === "SELF" && linkedBlock ? <span role="note">{linkedBlock}</span> : null}
             {/* The outcome of 인증하기 shows right under the button, not below the board. */}
             {failure ? <AttendeeStateMessage kind="error" title={failure.message} className={styles.stateInline} /> : null}
             {done ? <p className={styles.stampDone} role="status">{done}</p> : null}
@@ -2359,7 +2361,7 @@ function StampTab({
               <strong>{reached ? "완주했습니다!" : stamped >= goal.count ? "완주 기준을 채웠습니다" : `완주까지 ${Math.max(0, goal.count - stamped)}곳 남음`}</strong>
               <span>
                 {reached
-                  ? goalReward?.status === "RECEIVED" ? `「${goal.prize}」 수령 완료` : `「${goal.prize}」를 경품 지급 데스크에서 티켓 QR을 보여 주고 받으세요.`
+                  ? goalReward?.status === "RECEIVED" ? `「${goal.prize}」 수령 완료` : `「${goal.prize}」${eulParticle(goal.prize)} 경품 지급 데스크에서 티켓 QR을 보여 주고 받으세요.`
                   : stamped >= goal.count ? "경품 등록을 확인하지 못했습니다. 경품 지급 데스크에 문의하세요."
                   : `부스 ${goal.count}곳 인증하면 「${goal.prize}」 · 지금 ${Math.min(stamped, goal.count)}/${goal.count}`}
               </span>
@@ -2367,8 +2369,8 @@ function StampTab({
             </div>
           );
         })() : null}
-        {booths.length ? <StampBoard slots={boardSlots} imageSrc={imageSrc} /> : <p className={styles.stampHint}>아직 등록된 부스가 없습니다.</p>}
-        {booths.some((booth) => isStampBooth(booth) && operatingStatusOf(booth) === "인증 시 시간 확인") ? (
+        {booths.length ? <StampBoard slots={boardSlots} imageSrc={imageSrc} /> : <p className={styles.stampHint} role="status">스탬프 투어는 준비 중이에요. 아직 등록된 부스가 없습니다.</p>}
+        {booths.some((booth) => operatingStatusOf(booth) === "인증 시 시간 확인") ? (
           <p className={styles.stampHint}>운영 시각을 확인할 수 없어 인증할 때 서버에서 확인합니다.</p>
         ) : null}
         {booths.some((booth) => booth.ticketKind !== "NONE") ? (
@@ -2390,7 +2392,7 @@ function StampTab({
                           {`${hours.kind === "always" ? hours.text : hours.kind === "invalid" ? "운영시간 확인 필요" : `운영시간 ${hours.text}`}${hours.note ? ` · ${hours.note}` : ""}`}
                         </p>
                         <p className={styles.stampBoothInventory}>
-                          {booth.ticketKind === "INCREASE" ? `이용권 +${booth.ticketQty}장 받기` : `이용권 -${booth.ticketQty}장 (가챠) · 내 이용 ${ownVisits[booth.id] ?? 0}회`}
+                          {`이용권 ${booth.ticketQty}장 ${booth.ticketKind === "INCREASE" ? "증가" : "감소"} · 내 이용 ${ownVisits[booth.id] ?? 0}/${booth.limit}회`}
                         </p>
                         {booth.ticketKind === "DECREASE" && booth.capacity > 0 ? <p className={styles.stampBoothInventory}>{`남은 수량 ${Math.max(0, booth.capacity - booth.used)}개 (전체 ${booth.capacity}개)`}</p> : null}
                       </div>
@@ -2410,7 +2412,7 @@ function StampTab({
       {!canVisit && !pending && !busy && !stampStatus ? (
         <p className={styles.stampHint} role="status">지금 인증할 수 있는 부스가 없습니다. 위 스탬프 상태를 확인하세요.</p>
       ) : null}
-      {mode === "SELF" && (canVisit || pending || busy) ? (
+      {selfScan && (canVisit || pending || busy) ? (
         <details className={styles.stampManual} open={manualOpen || manualForced}
           onToggle={(event) => {
             const element = event.currentTarget;

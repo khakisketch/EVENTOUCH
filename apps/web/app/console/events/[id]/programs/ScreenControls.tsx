@@ -17,16 +17,16 @@ export type ScreenActionProps = {
   onToggle: (focusStatus?: boolean) => void;
 };
 
-export function ScreenAction({ action, primary = false }: { action: ScreenActionProps; primary?: boolean }) {
+export function ScreenAction({ action, primary = false, label: namedLabel }: { action: ScreenActionProps; primary?: boolean; /** 시안의 정해진 문구(예: 「투표 결과 화면에 띄우기」). 없으면 프로그램 이름을 넣은 기본 문구. */ label?: string }) {
   // The button names the program it puts on air, so the target is never confused with what is on air now.
-  const label = action.onAir ? "화면에서 내리기" : screenActionLabel(action.title, action.replacing === true);
+  const label = action.onAir ? "화면에서 내리기" : namedLabel ?? screenActionLabel(action.title, action.replacing === true);
   return (
     <ProductButton
       type="button"
       variant={primary ? "primary" : "ghost"}
       className={primary ? styles.screenNamed : `${styles.rowAction} ${styles.rowActionQuiet} ${styles.screenNamed}`}
       data-screen-action={action.onAir ? "off" : "on"}
-      aria-label={action.busy ? `처리 중: ${label}` : undefined}
+      aria-label={action.busy ? `처리 중: ${label}` : namedLabel && !action.onAir ? `${action.title}: ${label}` : undefined}
       aria-busy={action.busy || undefined}
       disabled={action.disabled}
       onClick={() => action.onToggle()}

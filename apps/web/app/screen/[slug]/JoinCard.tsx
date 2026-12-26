@@ -68,6 +68,7 @@ export default function JoinCard({
         {purpose === "page"
           ? <strong>휴대폰 카메라로<br />스캔해 행사 페이지 열기</strong>
           : <strong>휴대폰 카메라로<br />스캔해 참여하세요</strong>}
+        {purpose === "join" ? <small className={stageStyles.joinHint}>또는 홈에서 「프로그램」 선택</small> : null}
         <small>{shown}</small>
         {unconfigured ? (
           <small role="status" className={stageStyles.joinWarn}>공개 주소가 설정되지 않아 이 QR이 휴대폰에서 열리지 않을 수 있습니다.</small>

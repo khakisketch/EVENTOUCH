@@ -5,6 +5,7 @@
 // (settings 권한, 행사 설정과 같은 페이로드 빌더), 접수 열기는 form.publish(초안 게시와 접수 열기를 함께 한다),
 // 닫기는 form.close(participants 권한), 문의처는 contact.save. 새 설정(접수 마감일 등)은 없다. 양식 게시는 이 화면이 아니라
 // 행사 페이지 › 신청 양식에서만 한다(W11): 여기는 한 줄 요약 링크와, 닫힌 접수를 초안 게시와 함께 여는 「접수 열기」만 둔다.
+import { iGaParticle } from "../../../../../../lib/korean-particle.cjs";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { loginHrefForLocation } from "../../../../../auth-redirect";
@@ -191,7 +192,7 @@ export default function RegistrationWorkspace({ eventId }: { eventId: string }) 
         const fields = carryPolicyConflicts(policyConflictRef.current?.fields ?? [], merge.merged, policyOf(basics), merge.conflicts);
         setPolicyConflict(fields.length ? { fields, latest: policyOf(basics) } : null);
         // The notice stays until it is dismissed (a later quiet reload does not wipe it).
-        if (merge.changedElsewhere.length) setPolicyNotice(`다른 화면에서 ${merge.changedElsewhere.map((field) => POLICY_FIELD_LABEL[field]).join("·")}이(가) 바뀌어 최신 값을 반영했습니다.`);
+        if (merge.changedElsewhere.length) setPolicyNotice(`다른 화면에서 ${merge.changedElsewhere.map((field) => POLICY_FIELD_LABEL[field]).join("·")}${iGaParticle(POLICY_FIELD_LABEL[merge.changedElsewhere[merge.changedElsewhere.length - 1]])} 바뀌어 최신 값을 반영했습니다.`);
       }
       setContactDraft((current) => !previous || normalizeContact(current) === previous.participantContact || normalizeContact(current) === contact ? contact : current);
       return true;

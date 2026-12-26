@@ -64,7 +64,7 @@ test('H2/H4: the setup screen hides staff entries, /staff links and the login ad
   // An existing assignment is shown on rows and in the dialog; H9 keeps only the 해제 control there.
   assert.match(ops, /<StaffFaces staff=\{\[person\]\} \/>/u);
   assert.match(ops, /aria-label=\{`\$\{person\.name\} 배정 해제`\}[\s\S]{0,120}onClick=\{\(\) => onRelease\(person\.assignmentId\)\}[\s\S]{0,40}>\s*해제\s*</u, 'release stays for an existing assignment');
-  assert.match(ops, /onRelease=\{\(assignmentId\) => void runCommand\("staff\.unassign", \{ id: assignmentId \}, "배정을 해제했습니다\."\)\}/u);
+  assert.match(ops, /onRelease=\{\(assignmentId\) => confirmAction\.ask\(\{[^\n]*run: \(\) => \{ void runCommand\("staff\.unassign", \{ id: assignmentId \}, "배정을 해제했습니다\."\); \} \}\)\}/u, 'release asks in a popup first' );
   assert.doesNotMatch(ops, /담당 추가|onAdd=|assignableTargets/u, 'no way to add an assignment');
   assert.doesNotMatch(ops, /setAssignPreset\(\{/u, 'nothing opens the dialog with a preset any more');
   assert.doesNotMatch(ops, /<>\s*\{receiveLink\}\s*<\/>/u, 'a lone link needs no fragment');

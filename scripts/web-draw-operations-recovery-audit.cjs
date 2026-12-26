@@ -53,9 +53,9 @@ async function main() {
       return route.continue();
     });
     const workspace = async () => (await fixture.harness.database.query('SELECT payload FROM event_workspaces WHERE event_id=$1', [fixture.eventId])).rows[0].payload;
-    // v1.2: 순위 투표 is the second tab of 투표/설문 (/draws/vote), not a stage button of 무대 진행.
+    // v1.2: 팀 투표 is the second tab of 투표/설문 (/draws/vote), not a stage button of 무대 진행.
     await page.goto(`${fixture.baseUrl}/console/events/${fixture.eventId}/draws/vote`, { waitUntil: 'networkidle' });
-    const voteStage = page.getByRole('button', { name: /^순위 투표/ }).first();
+    const voteStage = page.getByRole('button', { name: /^팀 투표/ }).first();
     if (await voteStage.count() && await voteStage.getAttribute('aria-pressed') === 'false') await voteStage.click();
     await page.locator('summary').filter({ hasText: /^투표 설정/ }).click();
     await page.locator('summary').filter({ hasText: /^투표 팀 등록/ }).click();
@@ -116,7 +116,7 @@ async function main() {
     assert.ok(storage.includes('team.save') && !storage.includes(reloaded));
     const reloadWrites = requests.get(reloaded).length;
     await page.reload({ waitUntil: 'networkidle' });
-    await page.getByRole('button', { name: /^순위 투표/ }).click();
+    await page.getByRole('button', { name: /^팀 투표/ }).click();
     await page.locator('summary').filter({ hasText: /^투표 설정/ }).click();
     await page.locator('summary').filter({ hasText: /^투표 팀 등록/ }).click();
     const shared = page.getByRole('region', { name: '처리 결과 확인' });
@@ -136,15 +136,15 @@ async function main() {
     assert.equal((await workspace()).teams.filter((entry) => entry.name === reloaded).length, 1);
 
     phase = 'lucky batch lost response and status-only lookup';
-    // v1.2: the lucky numbers belong to 무대 진행 (/draws); the vote stage was on /draws/vote.
-    await page.goto(`${fixture.baseUrl}/console/events/${fixture.eventId}/draws`, { waitUntil: 'networkidle' });
+    // 2026-12-22: the lucky numbers have their own screen (/draws/lucky); the vote stage is on /draws/vote.
+    await page.goto(`${fixture.baseUrl}/console/events/${fixture.eventId}/draws/lucky`, { waitUntil: 'networkidle' });
     await page.getByRole('button', { name: /^럭키번호 사전 배정/ }).waitFor();
     await page.getByRole('button', { name: /^럭키번호 사전 배정/ }).click();
     await page.waitForFunction(() => { const box = document.querySelector('#lucky-preassign-all'); return box && !box.disabled; }, null, { timeout: 15000 });
     await page.getByRole('checkbox', { name: /승인 참가자 전체/ }).check();
     const assign = page.getByRole('button', { name: /명 번호 일괄 배정/ });
     await assign.click();
-    await page.getByRole('group', { name: '실행 확인' }).getByRole('button', { name: '번호 배정', exact: true }).click();
+    await page.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]').getByRole('button', { name: '번호 배정', exact: true }).click();
     await panel.waitFor();
     const assigned = (await workspace()).luckyNumbers;
     assert.ok(assigned.length > 0 && new Set(assigned.map((entry) => entry.number)).size === assigned.length);

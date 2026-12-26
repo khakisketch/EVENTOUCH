@@ -52,14 +52,15 @@ test('event-home-leads-with-action-and-keeps-stage-metrics-and-optional-design-c
   const render = overview.slice(overview.indexOf('return (\n    <ConsolePage'));
   // V3.3 V17·V22 (2026-12-02): the stage board (prep cards or the live entry card) leads; 지금 할 일 and the schedule are the two columns
   // of one grid under it (no orange exception strip above the prep board); finished stages keep queue, summary, schedule in order.
-  const heroAt = render.indexOf('{prepHero}');
-  const liveAt = render.indexOf('{liveBoard}');
+  // 2026-12-21 owner: 행사 홈을 codex 시안대로 — the home board (입장 카드 + 4칸) leads on every stage; the stage card and readiness sit below the work grid.
+  const heroAt = render.indexOf('{homeBoard}');
+  const liveAt = heroAt;
   const gridAt = render.indexOf('<div className={board.workGrid}>');
   const boardQueueAt = render.indexOf('{nowSection}', gridAt);
   const scheduleAt = render.lastIndexOf('headingId="event-runbook-heading"');
   const queueAt = render.indexOf('currentStage !== "ARCHIVED" ? nowSection : null');
-  const finishedMetricsAt = render.indexOf('headingId="event-metrics-heading"');
-  assert.ok(heroAt >= 0 && heroAt < liveAt && liveAt < gridAt && gridAt < boardQueueAt, 'the stage board leads, then the work queue');
+  const finishedMetricsAt = render.indexOf('headingId="event-summary-heading"');
+  assert.ok(heroAt >= 0 && liveAt < gridAt && gridAt < boardQueueAt, 'the stage board leads, then the work queue');
   assert.doesNotMatch(render, /preparing && nowItems\.length \? nowSection : null/u, 'no exception strip above the prep board');
   assert.ok(boardQueueAt < queueAt && queueAt < finishedMetricsAt && finishedMetricsAt < scheduleAt, 'finished stages keep their summary between the queue and the schedule');
   assert.ok(overview.indexOf('id="event-readiness-heading"') >= 0, 'preparation keeps its readiness checklist');
@@ -126,7 +127,7 @@ test('event-home-keeps-permission-and-stage-transition-contracts', () => {
   assert.match(settings, /setConfirming\(true\)/);
   const confirmation = fs.readFileSync(path.join(ROOT, 'apps/web/app/console/console-ui/StageTransitionConfirmation.tsx'), 'utf8');
   assert.match(settings, /<StageTransitionConfirmation/);
-  assert.match(confirmation, /정말 전환합니다/);
+  assert.match(confirmation, /단계로 전환할까요/);
   assert.match(confirmation, /취소/);
   assert.match(overview, /"단계 미정"|단계 미정/);
   assert.doesNotMatch(overview, /stage:\s*"(?:LIVE|ARCHIVED)"\s*\}/);

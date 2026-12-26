@@ -12,6 +12,7 @@ import { loginHrefForLocation } from "../../../../auth-redirect";
 import { useConsoleDraftGuard } from "../../../console-draft-guard";
 import ConsoleFeedback from "../../../console-ui/ConsoleFeedback";
 import ConsoleConfirm from "../../../console-ui/ConsoleConfirm";
+import { useActionConfirm } from "../../../console-ui/useActionConfirm";
 import EventDeleteZone from "./EventDeleteZone";
 import ConsoleFormActions from "../../../console-ui/ConsoleFormActions";
 import ConsolePage from "../../../console-ui/ConsolePage";
@@ -44,11 +45,11 @@ const FEATURES: Array<{ id: string; label: string; hint: string }> = [
   { id: "qa", label: "Q&A", hint: "참가자 질문을 받아 승인한 뒤 답변하는 Q&A를 만들 수 있어요." },
   { id: "draw", label: "럭키드로우", hint: "룰렛·럭키번호·무대 럭키드로우를 만들 수 있고, 진행은 라이브 이벤트에서 해요." },
   { id: "survey", label: "만족도", hint: "만족도 설문을 만들 수 있고, 응답은 결과 보고서에 반영돼요." },
-  { id: "stamp", label: "스탬프(부스)", hint: "부스 방문 스탬프를 쓸 수 있고, 부스 인증은 모바일 인터렉션의 부스 이용 인증형·스탭 인증형에서 설정해요." },
+  { id: "stamp", label: "스탬프(부스)", hint: "부스 방문 스탬프를 쓸 수 있고, 인증 방식은 「부스·포토」의 부스 이용 인증형·스탭 인증형에서 정해요." },
   { id: "photo", label: "사진", hint: "참가자가 올린 사진을 받아 승인하고 참가자 화면에 보여 줘요." },
   { id: "board", label: "게시판", hint: "응원·후기 글을 받고 공개할 글을 골라요." },
   { id: "venue", label: "장소 안내", hint: "행사 안내에서 장소를 입력할 수 있고, 참가자 화면에 오시는 길이 나와요." },
-  { id: "screen", label: "행사장 출력", hint: "행사장 TV(대형 화면)에 안내·추첨·퀴즈를 띄워요. 켜야 「대형 화면」 메뉴가 생겨요. 끄면 열린 화면도 멈춰요." },
+  { id: "screen", label: "행사장 출력", hint: "행사장 TV(대형 화면)에 안내·추첨·퀴즈를 띄워요. 끄면 「라이브 이벤트」에서 화면에 띄울 수 없고, 열린 화면도 멈춰요." },
   { id: "reward", label: "경품", hint: "경품 지급 메뉴가 열리고, 당첨 결과에 경품을 연결할 수 있어요." },
 ];
 
@@ -251,6 +252,7 @@ function buildEventMeta(clientName: string, basics: Basics, venueName: string): 
 
 export default function SettingsWorkspace({ eventId }: { eventId: string }) {
   const router = useRouter();
+  const confirmAction = useActionConfirm();
   const closeLandingRef = useRef<string | null>(null);
   // 선형 마감 "다음" 인계로 예약된 제목 포커스. 렌더 뒤 효과에서 소비한다.
   const pendingHeadingFocusRef = useRef<SettingsAnchorId | null>(null);
@@ -1326,7 +1328,7 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
                       disabled={settingsLocked || Boolean(featuresConflict) || archived || featuresDirty}
                       title={archived ? archivedReason : featuresDirty ? "운영 기능에 저장하지 않은 변경이 있습니다" : undefined}
                       aria-describedby={featuresDirty ? "settings-venue-off-dirty" : undefined}
-                      onClick={() => void runCommand("event.features", { features: [...state.features, "venue"], expectedFeatures: state.features }, "장소 안내를 켰습니다. 이제 장소를 입력할 수 있습니다.", "features")}
+                      onClick={() => confirmAction.ask({ summary: "장소 안내를 켤까요? 참가자 행사 페이지에 장소 메뉴가 생깁니다.", confirmLabel: "장소 안내 켜기", run: () => { void runCommand("event.features", { features: [...state.features, "venue"], expectedFeatures: state.features }, "장소 안내를 켰습니다. 이제 장소를 입력할 수 있습니다.", "features"); } })}
                     >
                       {busy ? "처리 중…" : "장소 안내 켜기"}
                     </ProductButton>
@@ -1563,6 +1565,7 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
       <h2 id={SETTINGS_TAB_IDS.features} className="sr-only">운영 기능</h2>
       <details
         className={styles.workFold}
+        open
         data-work-fold=""
         aria-label={ended ? "운영 기능 설정" : undefined}
         ref={workFoldRef}
@@ -1690,7 +1693,7 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
           className={styles.footerBack}
           href={`/console/events/${encodeURIComponent(eventId)}`}
         >
-          참가자 현황으로 돌아가기
+          행사 홈으로 돌아가기
         </ProductLink>
         {lastResult ? (
           <p
@@ -1708,6 +1711,7 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
 
       </div>
       </div>
+      {confirmAction.dialog}
     </ConsolePage>
   );
 }

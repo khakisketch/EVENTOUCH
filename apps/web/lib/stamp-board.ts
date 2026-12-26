@@ -1,7 +1,6 @@
 // Pure layout for the attendee stamp board (부스 이용 인증).
-// Slots follow booth order; each stamp booth contributes `limit` slots (its
-// per-person count). Gacha booths (ticketKind DECREASE) spend tickets and are
-// not stamps, so they never take a slot.
+// Slots follow booth order; every booth contributes `limit` slots (its
+// per-person count), whether it gives tickets, takes them or neither (owner 2026-12-23).
 
 import type { BoothHoursLine } from "./booth-availability";
 
@@ -12,7 +11,6 @@ export type StampBoardBooth = {
   id: string;
   name: string;
   limit: number;
-  ticketKind: "NONE" | "INCREASE" | "DECREASE";
   stampImageId?: string | null;
 };
 
@@ -58,10 +56,6 @@ export function stampChipFor(operatingStatus: string): StampChip {
   }
 }
 
-export function isStampBooth(booth: Pick<StampBoardBooth, "ticketKind">): boolean {
-  return booth.ticketKind !== "DECREASE";
-}
-
 export function buildStampBoard<B extends StampBoardBooth>(
   booths: B[],
   ownVisits: Record<string, number>,
@@ -70,7 +64,6 @@ export function buildStampBoard<B extends StampBoardBooth>(
 ): StampSlot[] {
   const slots: StampSlot[] = [];
   for (const booth of booths) {
-    if (!isStampBooth(booth)) continue;
     const limit = Math.max(1, Math.trunc(booth.limit) || 1);
     const earnedCount = Math.min(limit, Math.max(0, Math.trunc(ownVisits[booth.id] ?? 0)));
     const chip = stampChipFor(operatingStatusOf(booth));

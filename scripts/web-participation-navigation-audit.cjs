@@ -7,7 +7,7 @@ const crypto = require('node:crypto');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
 const { prepareCaptureDir, defaultCaptureDir, runStamp, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
-const { menuTitle, menuGroups, consoleNav } = require('./ui-journey-helpers.cjs');
+const { menuTitle, menuGroups, consoleNav, confirmAction } = require('./ui-journey-helpers.cjs');
 const { confirmInitialStaffDesk, typeTicket } = require('./audit-staff-direction.cjs');
 const { startStalledResponseProxy } = require('./stalled-response-fixture.cjs');
 const axeSource = require('axe-core').source;
@@ -44,20 +44,25 @@ async function checkLiveOverviewRefresh(browser, fixture, participant, out, chec
     });
     await page.goto(`${proxy.origin}/console/events/${fixture.eventId}`);
     const progress = page.getByRole('progressbar');
-    const time = page.locator('time').filter({ hasText: /^(자동 확인|마지막 확인) / });
+    // 2026-12-23: the last check is said by the refresh button (「HH:MM 기준 새로고침」, title 「새로고침 · 자동 확인 HH:MM」);
+    // minutes only, so the fake clock's time moves past a minute before a new time is expected.
+    const time = page.locator('.console-header-updated button');
     const stale = page.getByRole('alert').filter({ hasText: '이전에 불러온 내용은 유지됩니다.' });
     await time.waitFor();
     const startValue = Number(await progress.getAttribute('aria-valuenow'));
-    const initialTime = await time.getAttribute('datetime');
+    const initialTime = await time.getAttribute('title');
+    assert.match(initialTime, /자동 확인 \d\d:\d\d$/);
     const headers = () => page.waitForResponse(response => response.url() === proxy.origin + conditional && response.status() === 200);
+    const nextMinute = async () => page.clock.setSystemTime(await page.evaluate(() => Date.now() + 60000));
+    await nextMinute();
     const [probe] = await Promise.all([headers(), page.clock.fastForward(15000)]);
     const unchanged = await probe.json();
     check('an unchanged live check has no event workspace payload', unchanged.state.unchanged === true &&
       Object.keys(unchanged.state).sort().join(',') === 'messageReadObservedAt,refreshVersion,unchanged' &&
       Number.isFinite(Date.parse(unchanged.state.messageReadObservedAt)));
-    await page.waitForFunction(previous => Array.from(document.querySelectorAll('time')).some(element =>
-      element.textContent.trim().startsWith('자동 확인 ') && element.dateTime !== previous), initialTime);
-    const lastTime = await time.getAttribute('datetime');
+    await page.waitForFunction(previous => { const title = document.querySelector('.console-header-updated button')?.title ?? '';
+      return title.includes('자동 확인 ') && title !== previous; }, initialTime);
+    const lastTime = (await time.getAttribute('title')).replace(/^.*확인 /, '');
 
     proxy.setStalled(true);
     await Promise.all([headers(), page.clock.fastForward(15000)]);
@@ -65,19 +70,20 @@ async function checkLiveOverviewRefresh(browser, fixture, participant, out, chec
     await stale.waitFor();
     await proxy.waitForClosed(0);
     check('a stalled live read preserves the last progress and timestamp', Number(await progress.getAttribute('aria-valuenow')) === startValue &&
-      await time.getAttribute('datetime') === lastTime && /마지막 확인/.test(await time.innerText()));
+      (await time.getAttribute('title')).endsWith(`마지막 확인 ${lastTime}`) && (await time.innerText()).startsWith(lastTime));
     await page.setViewportSize({ width: 390, height: 844 });
     check('stale live overview fits 390px', await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
     await page.screenshot({ path: path.join(out, 'live-overview-stale-390.png') });
     await page.setViewportSize({ width: 1280, height: 900 });
 
     proxy.setStalled(false);
+    await nextMinute();
     await staff.getByRole('button', { name: '입장 처리', exact: true }).click();
     await staff.getByRole('region', { name: '스캔 결과 상세' }).waitFor();
     await page.clock.fastForward(30000);
     await page.waitForFunction(previous => Number(document.querySelector('[role=progressbar]')?.getAttribute('aria-valuenow')) > previous, startValue);
     check('the operator gets the staff entry without reloading or writing', managerWrites === 0 &&
-      await stale.count() === 0 && await time.getAttribute('datetime') !== lastTime &&
+      await stale.count() === 0 && !(await time.getAttribute('title')).endsWith(lastTime) &&
       // V20 (2026-12-02 V3.3): the manager overview no longer lists recent entries, so the new entry shows as
       // the progress increase above, not as the participant's name in a 최근 출입 list.
       await page.getByRole('heading', { name: '최근 출입', exact: true }).count() === 0);
@@ -200,31 +206,32 @@ async function checkLiveOverviewRefresh(browser, fixture, participant, out, chec
         check(`participation has no horizontal overflow at ${width}`, await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
       }
       await page.setViewportSize({ width: 1280, height: 960 });
+      await programs(); // 2026-12-21: 연 프로그램은 제 화면이라 목록의 쪽 나눔은 목록 주소에서 본다
       check('actual initial page count is 12 of 15', await page.getByRole('button', { name: '더 보기 (3)' }).count() === 1);
-      // v1.2 (2026-12-17): the rail is the proposal's seven groups (data-menu-group, each with its label). A row of a feature that is off
-      // is left out, so the rail holds the groups of menuGroups() in order, each group's rows as an ordered subset of the module's rows.
+      // v1.3 (2026-12-21): the rail is the mockup's sections (data-menu-section); a section with two or more pages folds them
+      // (data-section-page), one with a single page is itself the link. A row of a feature that is off is left out.
       const proposed = menuGroups();
-      const railGroups = await page.locator('#console-rail-nav [data-menu-group]').evaluateAll((nodes) => nodes.map((node) => ({
-        id: node.getAttribute('data-menu-group'),
-        label: node.querySelector('.nav-section-label')?.textContent.trim(),
-        rows: [...node.querySelectorAll('a')].map((link) => link.textContent.trim().replace(/\d+$/u, '')),
-      })));
+      const sections = await page.locator('#console-rail-nav [data-menu-section]').evaluateAll((nodes) => nodes.map((node) => {
+        const head = node.matches('a') ? node : node.querySelector('[data-section-toggle]');
+        const label = [...head.querySelectorAll(':scope > span')].map((span) => span.textContent.trim())[0];
+        return { id: node.getAttribute('data-menu-section'), label, rows: [...node.querySelectorAll('a[data-section-page] > span:first-child')].map((span) => span.textContent.trim().replace(/\d+$/u, '')) };
+      }));
       const isSubsequence = (rows, labels) => { let at = 0; for (const row of rows) { at = labels.indexOf(row, at); if (at < 0) return false; at += 1; } return true; };
       let groupAt = 0;
-      const railMatchesMenu = railGroups.length > 0 && railGroups.every((group) => {
-        const index = proposed.findIndex((entry, position) => position >= groupAt && entry.id === group.id);
+      const railMatchesMenu = sections.length > 0 && sections.every((section) => {
+        const index = proposed.findIndex((entry, position) => position >= groupAt && entry.id === section.id);
         if (index < 0) return false;
         groupAt = index + 1;
-        return proposed[index].label === group.label && group.rows.length > 0 && isSubsequence(group.rows, proposed[index].items.map((item) => item.label));
+        return proposed[index].label === section.label && isSubsequence(section.rows, proposed[index].items.map((item) => item.label));
       });
-      check('the rail lists the menu module groups and rows in their order, without 현장 모드', railMatchesMenu && !railGroups.some((group) => group.rows.includes(consoleNav.railLabel('live'))), railGroups);
-      const railRows = railGroups.flatMap((group) => group.rows);
+      const railRows = sections.flatMap((section) => section.rows.length ? section.rows : [section.label]);
+      check('the rail lists the menu module sections and rows in their order, without 현장 모드' + JSON.stringify(sections), railMatchesMenu && !railRows.includes(consoleNav.railLabel('live')));
       check('the old 참가자 화면 tab row is gone', await page.getByRole('navigation', { name: '참가자 화면', exact: true }).count() === 0);
-      // 결과 보고서 is the last row of the menu; nothing is pinned below the groups.
-      check('결과 보고서 is the last row of the rail, with no pinned block',
-        await page.locator('.desktop-side-nav [data-nav-pinned]').count() === 0 && railRows[railRows.length - 1] === menuTitle('reports'), railRows);
+      // 행사 설정 is the last section, after the reports'; nothing is pinned below the sections.
+      check('결과 보고서 sits in the menu just before 행사 설정, with no pinned block',
+        await page.locator('.desktop-side-nav [data-nav-pinned]').count() === 0 && sections.at(-1)?.id === 'settings' && sections.at(-2)?.id === 'report' && sections.at(-2).rows.includes(consoleNav.railLabel('reports')));
       // 참여 프로그램 (all kinds in one list) is a page of its own, not a rail row; each kind has its row.
-      check('참여 프로그램 is a page title, not a rail row', await page.locator('#program-search-label').count() === 1 && !railRows.includes(consoleNav.railLabel('programs')));
+      check('참여 프로그램 is a page title, not a rail row', await page.locator('#program-search-label').count() === 1 && await page.locator('#console-rail-nav a[href$="/programs"]').count() === 0);
       phase = 'home work queue';
       await page.goto(base, { waitUntil: 'networkidle' });
       const qaTask = () => page.locator('[data-task="qa"]');
@@ -233,13 +240,13 @@ async function checkLiveOverviewRefresh(browser, fixture, participant, out, chec
       check('home explains unanswered and pending approval', /미답변 2건 · 승인 대기 2건/.test(await qaTask().innerText()));
       check('home includes the pending board post', /1건/.test(await page.locator('[data-task="post"]').innerText()));
       check('home has no generic onsite-work queue item', await page.locator('[data-task="live"]').count() === 0);
-      check('entry metrics remain available', await page.getByRole('heading', { name: '입장 진행', exact: true }).isVisible());
-      const entryTitle = await page.getByRole('region', { name: '입장 진행', exact: true }).boundingBox();
+      check('entry metrics remain available', await page.getByRole('heading', { name: '입장 현황과 참가자 집계', exact: true }).isVisible());
+      const entryTitle = await page.getByRole('region', { name: '입장 현황과 참가자 집계', exact: true }).boundingBox();
       const tasksTitle = await page.getByRole('heading', { name: '지금 할 일', exact: true }).boundingBox();
       // The 2026-11-19 overview is an entry board (hero number and counts) with the 지금 할 일 band directly below it,
       // both inside the first desktop screen. The older side-by-side heading row no longer exists.
       check('entry board leads and the task band follows it on the first desktop screen', entryTitle && tasksTitle && entryTitle.y < tasksTitle.y && tasksTitle.y < 960);
-      const entry = page.getByRole('region', { name: '입장 진행', exact: true });
+      const entry = page.getByRole('region', { name: '입장 현황과 참가자 집계', exact: true });
       const progress = entry.getByRole('progressbar');
       const leadTask = page.locator('[data-task="approval"]');
       const [boardBox, leadTaskBox, secondTaskBox] = await Promise.all([entry.boundingBox(), leadTask.boundingBox(), qaTask().boundingBox()]);
@@ -248,19 +255,19 @@ async function checkLiveOverviewRefresh(browser, fixture, participant, out, chec
       // The 2026-11-19 board: the cumulative count is the hero number, with the registered total, the rate and a progress bar.
       const boardText = await entry.innerText();
       check('the board shows the cumulative entry, the registered total and the rate',
-        /누적 입장/.test(boardText) && /\/ 참가 확정 \d+명/.test(boardText) && /\d+%/.test(boardText) && await progress.count() === 1);
+        /누적 입장/.test(boardText) && /참가 확정 \d+명 중 \d+명 입장/.test(boardText) && /\d+%/.test(boardText) && await progress.count() === 1);
       // Reopened 2026-12-01: the live entry card stands alone and its foot speaks only for exceptions, so the '미입장 명단 보기' shortcut is gone from the overview.
       // The same filter is opened from the roster's own 확정자 중 미입장 tab (checked below).
       check('the entry card carries no roster shortcut of its own', await entry.getByRole('link', { name: /명단 보기/ }).count() === 0);
-      const refreshTool = page.getByRole('button', { name: '새로고침', exact: true });
+      const refreshTool = page.getByRole('button', { name: /새로고침$/ }); // 2026-12-23: 「HH:MM 기준 새로고침」, 보이는 글자가 있는 단추
       const toolSize = await refreshTool.boundingBox();
-      check('refresh is a named SVG with a 44px target', toolSize && toolSize.width >= 44 && toolSize.height >= 44 &&
-        await refreshTool.locator('svg[aria-hidden="true"]').count() === 1 && !(await refreshTool.innerText()).trim());
+      check('refresh is a named button with its icon and a 44px target', toolSize && toolSize.width >= 44 && toolSize.height >= 44 &&
+        await refreshTool.locator('svg[aria-hidden="true"]').count() === 1 && /기준 새로고침$/.test((await refreshTool.innerText()).trim()));
       await Promise.all([
         page.waitForResponse(response => response.request().method() === 'GET' && new URL(response.url()).pathname === `/api/events/${f.eventId}/bootstrap` && response.ok()),
         refreshTool.press('Enter'),
       ]);
-      await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === '새로고침' && document.activeElement.getAttribute('aria-busy') !== 'true' && document.activeElement.getAttribute('aria-disabled') !== 'true');
+      await page.waitForFunction(() => /새로고침$/.test(document.activeElement?.getAttribute('aria-label') ?? '') && document.activeElement.getAttribute('aria-busy') !== 'true' && document.activeElement.getAttribute('aria-disabled') !== 'true');
       check('keyboard refresh retains focus and issues no write', await refreshTool.evaluate(button => document.activeElement === button) && writes.length === 0);
       await assess('overview desktop');
       await capture('04-home-work-1280');
@@ -289,13 +296,16 @@ async function checkLiveOverviewRefresh(browser, fixture, participant, out, chec
       const answer = '2027년 1월에 참가자에게 일정과 자료를 안내합니다.';
       await reviewRow().getByRole('button').first().click();
       await page.locator(`[id="review-answer-${question.id}"]`).fill(answer);
-      await page.getByRole('tab', { name: '전체 프로그램', exact: true }).click();
-      await page.getByRole('button', { name: /^검토할 것/ }).click();
+      await page.getByRole('tab', { name: '전체 이벤트', exact: true }).click();
+      // 2026-12-21: 연 프로그램은 제 화면이고, 검토 알약은 목록에 있다.
+      await page.getByRole('button', { name: '라이브 이벤트', exact: true }).click();
+      await page.locator('[data-review-chip]').click();
       await reviewRow().getByRole('button').first().click();
       check('closing and reopening the review preserves an unsaved answer', await page.locator(`[id="review-answer-${question.id}"]`).inputValue() === answer);
       await capture('05-qa-review-1280');
       phase = 'approve and answer through UI';
       await reviewRow().getByRole('button', { name: '답변하고 공개', exact: true }).click();
+      await confirmAction(page, '질문 승인'); // 2026-12-22: 실행 전에 한 번 묻는다
       await page.waitForFunction(id => !document.getElementById(`review-question-${id}`), question.id);
       const answered = (await read()).questions.find(row => row.id === question.id);
       check('one explicit operation saves and publishes the answer', answered.approved === true && answered.answer === answer);
@@ -303,13 +313,14 @@ async function checkLiveOverviewRefresh(browser, fixture, participant, out, chec
       const guestContext = await browser.newContext({ viewport: { width: 390, height: 844 }, timezoneId: 'Asia/Seoul' });
       await guestContext.addInitScript(({ slug, ticket }) => sessionStorage.setItem(`eventouch.ticket.${slug}`, ticket), { slug: f.slug, ticket: ws.participants[0].ticket });
       const guest = await guestContext.newPage(); guest.setDefaultTimeout(12000);
-      await guest.goto(`${f.baseUrl}/event/${f.slug}/engage`, { waitUntil: 'networkidle' });
+      // 2026-12-23: 참여 화면은 이벤트마다 따로 열린다.
+      await guest.goto(`${f.baseUrl}/event/${f.slug}/engage?program=${qa.id}`, { waitUntil: 'networkidle' });
       await guest.getByText('답변: ' + answer, { exact: true }).waitFor();
       check('cookie-free participant screen shows the approved answer', await guest.getByText('답변: ' + answer, { exact: true }).isVisible());
       check('public context has no operator cookie', !(await guestContext.cookies()).some(cookie => cookie.name === 'etko_session'));
       await guest.screenshot({ path: path.join(out, '06-participant-answer-390.png') });
       await guestContext.close();
-      if (await page.getByRole('tab', { name: '응답·검토', exact: true }).getAttribute('aria-selected') === 'true') await page.getByRole('tab', { name: '전체 프로그램', exact: true }).click();
+      if (await page.getByRole('tab', { name: '응답·검토', exact: true }).getAttribute('aria-selected') === 'true') await page.getByRole('tab', { name: '전체 이벤트', exact: true }).click();
       await page.getByRole('link', { name: `${menuTitle('overview')}으로`, exact: true }).first().click();
       await qaTask().waitFor();
       check('return to home refreshes the remaining work count', /질문\s*1\s*개/.test(await qaTask().innerText()) && /미답변 1건 · 승인 대기 1건/.test(await qaTask().innerText()));
@@ -330,7 +341,7 @@ async function checkLiveOverviewRefresh(browser, fixture, participant, out, chec
       await assess('live desktop'); await capture('07-participation-live-1280');
       const priorWrites = writes.length;
       await programs('?module=' + qa.id);
-      await page.waitForFunction(id => document.activeElement?.tagName === 'SUMMARY' && document.activeElement.closest('li')?.querySelector('h2,h3')?.id === `module-title-${id}`, qa.id);
+      await page.waitForFunction(id => document.activeElement?.id === `module-title-${id}` && document.activeElement.getClientRects().length > 0, qa.id);
       check('module handoff opens the existing progress panel', await qaRow().isVisible());
       check('module handoff remains read only', writes.length === priorWrites);
       await programs('?status=OPEN');
@@ -354,7 +365,7 @@ async function checkLiveOverviewRefresh(browser, fixture, participant, out, chec
         await page.waitForFunction(() => /^review-question-/.test(document.activeElement?.id || ''));
         check(`QA focus is visible at ${width}`, await page.evaluate(() => { const rect = document.activeElement.getBoundingClientRect(); return rect.top < innerHeight && rect.bottom > 0; }));
         await assess(`QA ${width}`); await capture(`08-qa-review-${width}`);
-        if (await page.getByRole('tab', { name: '응답·검토', exact: true }).getAttribute('aria-selected') === 'true') await page.getByRole('tab', { name: '전체 프로그램', exact: true }).click();
+        if (await page.getByRole('tab', { name: '응답·검토', exact: true }).getAttribute('aria-selected') === 'true') await page.getByRole('tab', { name: '전체 이벤트', exact: true }).click();
         await page.getByRole('link', { name: `${menuTitle('overview')}으로`, exact: true }).first().click();
         await qaTask().waitFor(); await assess(`overview ${width}`); await capture(`09-home-${width}`);
         const rect = await qaTask().getByRole('link', { name: /^Q&A 확인.*질문 \d+개$/u }).boundingBox();
@@ -389,10 +400,10 @@ async function checkLiveOverviewRefresh(browser, fixture, participant, out, chec
       await postRow.getByRole('button', { name: '승인한다', exact: true }).click();
       await page.waitForFunction(id => !document.getElementById(`review-post-${id}`), pendingPost.id);
       check('explicit post approval reaches the workspace', (await read()).posts.find(post => post.id === pendingPost.id).status === 'APPROVED');
-      if (await page.getByRole('tab', { name: '응답·검토', exact: true }).getAttribute('aria-selected') === 'true') await page.getByRole('tab', { name: '전체 프로그램', exact: true }).click();
+      if (await page.getByRole('tab', { name: '응답·검토', exact: true }).getAttribute('aria-selected') === 'true') await page.getByRole('tab', { name: '전체 이벤트', exact: true }).click();
       await page.getByRole('link', { name: `${menuTitle('overview')}으로`, exact: true }).first().click();
       await page.locator('#event-metrics-heading').waitFor();
-      await page.getByText('지금 확인할 항목 없음', { exact: true }).waitFor();
+      await page.getByText('지금 처리할 일이 없습니다.', { exact: true }).waitFor();
       check('handled questions and posts leave a quiet truthful home', await page.locator('[data-task="qa"], [data-task="post"]').count() === 0);
       check('the entry readout stays visible with no tasks', await progress.isVisible() && /누적 입장/.test(await entry.innerText())); // 2026-12-01: 입장 카드에는 명단 링크가 없다(참가자 탭이 그 명단을 연다)
       await page.goto(base + '/live', { waitUntil: 'networkidle' });

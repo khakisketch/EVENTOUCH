@@ -136,6 +136,26 @@ async function main() {
     stored = await workspace();
     assert.equal(stored.participants.find((p) => p.id === people[2].id).group, '합성 VIP');
     assert.equal(await checkbox(people[0]).isChecked(), true, 'a separate later selection survives the original group request');
+    phase = 'a group that does not exist yet (2026-12-25)';
+    await page.unroute('**/api/events/*/commands');
+    if (await checkbox(people[0]).isChecked()) await checkbox(people[0]).uncheck();
+    await checkbox(people[1]).check();
+    for (const name of ['합성 후원사', '합성 후원사']) { // the second time it exists already and is simply used
+      await page.getByRole('button', { name: '그룹 변경', exact: true }).click();
+      dialog = page.getByRole('dialog', { name: '그룹 지정' });
+      await dialog.getByLabel('그룹', { exact: true }).selectOption({ label: '새 그룹 만들기' });
+      assert.equal(await dialog.getByRole('button', { name: '지정', exact: true }).isDisabled(), true, 'a new group needs a name');
+      await dialog.getByLabel('새 그룹 이름', { exact: true }).fill(name);
+      await page.screenshot({ path: path.join(out, 'new-group-1280.png') });
+      await dialog.getByRole('button', { name: '지정', exact: true }).click();
+      await dialog.waitFor({ state: 'hidden' });
+      await page.getByText(`1명을 ‘${name}’ 그룹으로 지정했습니다.`, { exact: true }).waitFor();
+      await checkbox(people[1]).check();
+    }
+    stored = await workspace();
+    assert.equal(stored.participants.find((p) => p.id === people[1].id).group, '합성 후원사');
+    assert.equal(stored.groups.filter((name) => name === '합성 후원사').length, 1, 'the group is made once');
+    await checkbox(people[1]).uncheck();
     phase = 'late response after moving to another event';
     const nextEventId = `group-next-${crypto.randomUUID()}`;
     const nextWorkspace = fixture.helpers.emptyWorkspace();
@@ -170,7 +190,7 @@ async function main() {
     releaseResponse();
     await page.waitForTimeout(250);
     assert.equal(await secondEventPerson.isChecked(), true, 'late previous-event response does not clear new-event selection');
-    assert.equal(await page.getByText(/명을 합성 VIP\(으\)로 지정했습니다/).count(), 0, 'old event notice is not shown on the other event');
+    assert.equal(await page.getByText(/명을 ‘합성 VIP’ 그룹으로 지정했습니다/).count(), 0, 'old event notice is not shown on the other event');
     assert.deepEqual(errors, []);
     fs.writeFileSync(path.join(out, 'verification.json'), JSON.stringify({ staleAtomicRejection: true, failedAndPartialReadsPreserve: true,
       noWriteOnReview: true, explicitSave: true, allTargetsPreserved: true, ambiguousDenialThenDefiniteConflict: true,

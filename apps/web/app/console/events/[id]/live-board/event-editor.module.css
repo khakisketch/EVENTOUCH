@@ -1,0 +1,21 @@
+/* 라이브 이벤트 현황의 만들기·설정 팝업: 한 칸씩 위에서 아래로, 눌러야 하는 곳은 48px. */
+.form, .fields { display: grid; gap: var(--s4); min-width: 0; margin: 0; padding: 0; border: 0; word-break: keep-all; }
+.field { display: grid; gap: var(--s2); min-width: 0; align-content: start; }
+.label { font-size: var(--text-sm); font-weight: var(--fw-strong); color: var(--ink); }
+.field input { inline-size: 100%; min-width: 0; min-height: 48px; }
+.field .short { max-inline-size: 8rem; }
+.line { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--s2); }
+.line > input:only-child { grid-column: 1 / -1; }
+.check { display: flex; align-items: center; gap: var(--s2); min-height: 48px; cursor: pointer; }
+.check input { flex: none; inline-size: 22px; block-size: 22px; min-height: 0; margin: 0; accent-color: var(--ink); }
+.pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: var(--s4); }
+.prizes { display: grid; gap: var(--s3); margin: 0; padding: 0; list-style: none; }
+.prize { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 1fr) minmax(0, 1fr); gap: var(--s2) var(--s3); padding-block-end: var(--s3); border-bottom: 1px solid var(--line); }
+.prizeTools { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s5); }
+.prizeTools > :last-child { margin-inline-start: auto; }
+.action { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2) var(--s4); padding-block-start: var(--s4); border-top: 1px solid var(--line); }
+.action p { flex: 1 1 16rem; margin: 0; }
+.hint { margin: 0; color: var(--muted); font-size: var(--text-sm); }
+.note { margin: 0; padding: var(--s3) var(--s4); border-radius: var(--r-ctl); background: var(--info-soft); color: var(--info); }
+.error { margin: 0; color: var(--danger); font-weight: var(--fw-strong); }
+@media (max-width: 600px) { .prize { grid-template-columns: repeat(2, minmax(0, 1fr)); } .prize > :first-child { grid-column: 1 / -1; } }

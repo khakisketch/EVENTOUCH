@@ -77,8 +77,13 @@ test('the first-paint skeleton body is the shape each screen draws for itself, b
     ...Object.fromEntries(['programsDraw', 'programsPoll', 'programsQuiz', 'programsQa', 'programsSurvey', 'programsPhoto', 'programsBoard'].map((id) => [id, ['console/events/[id]/programs/ProgramsWorkspace.tsx', 'list']])),
     booths: ['console/events/[id]/operations/OperationsWorkspace.tsx', 'list'],
     boothsStaff: ['console/events/[id]/operations/OperationsWorkspace.tsx', 'list'],
+    // 2026-12-25 owner: 완주 경품과 지도는 같은 화면의 각자 메뉴 줄
+    boothsGoal: ['console/events/[id]/operations/OperationsWorkspace.tsx', 'list'],
+    boothsMap: ['console/events/[id]/operations/OperationsWorkspace.tsx', 'list'],
     draws: ['console/events/[id]/draws/DrawsWorkspace.tsx', 'list'],
     drawsVote: ['console/events/[id]/draws/DrawsWorkspace.tsx', 'list'],
+    drawsRoulette: ['console/events/[id]/draws/DrawsWorkspace.tsx', 'list'],
+    drawsLucky: ['console/events/[id]/draws/DrawsWorkspace.tsx', 'list'],
     photos: ['console/events/[id]/photos/EvidencePhotosWorkspace.tsx', 'cards'],
     content: ['console/events/[id]/content/ContentWorkspace.tsx', 'split'],
     contentProgram: ['console/events/[id]/content/ContentWorkspace.tsx', 'split'],
@@ -90,8 +95,9 @@ test('the first-paint skeleton body is the shape each screen draws for itself, b
     reports: ['console/events/[id]/reports/ReportsWorkspace.tsx', 'overview'],
     analysis: ['console/events/[id]/analysis/PeriodAnalysisWorkspace.tsx', 'overview'],
     screensStatus: ['console/events/[id]/screens-status/ScreensStatusWorkspace.tsx', 'cards'],
-    // 2026-12-21 owner: 라이브 진행 화면 추가
-    liveRun: ['console/events/[id]/run/LiveRunWorkspace.tsx', 'split'],
+    // 2026-12-22 owner: 라이브 진행 → 라이브 이벤트 현황, 전광판 장면 탭
+    liveBoard: ['console/events/[id]/live-board/LiveBoardWorkspace.tsx', 'cards'],
+    programsScene: ['console/events/[id]/scenes/ScenesWorkspace.tsx', 'cards'],
   };
   const navigation = read('console/console-navigation.ts');
   const union = navigation.slice(navigation.indexOf('export type ConsolePageId'), navigation.indexOf('export type ConsolePageScope'));
@@ -131,7 +137,7 @@ test('the event switcher stays open until the address changes, and hands focus b
   const source = read('console/console-ui/EventSwitcher.tsx');
   assert.match(source, /onClick=\{current \? close : undefined\}/u, 'only the current event (no move) closes by itself');
   assert.match(source, /useEffect\(\(\) => \{\s*if \(panelRef\.current\?\.contains\(document\.activeElement\)\) trigger\.current\?\.focus\(\);\s*setOpen\(false\);\s*\}, \[resetKey\]\);/u);
-  assert.match(read('console/ConsoleShell.tsx'), /variant="rail" pending=\{switcherPending\} resetKey=\{pathname\}>/u, 'the rail list closes with the address like the drawer');
+  assert.match(read('console/ConsoleShell.tsx'), /variant="bar" pending=\{switcherPending\} resetKey=\{pathname\}>/u, 'the top bar list closes with the address like the drawer');
 });
 
 test('creating an event says it is opening while its screen is on the way', () => {
@@ -155,7 +161,7 @@ test('a pressed console link shows a small, quiet, accessible pending cue', () =
   const shell = read('console/ConsoleShell.tsx');
   assert.match(shell, /<div id=\{NAV_STATUS_ID\} className="sr-only" role="status" \/>/u, 'one live region, always rendered');
   // Menu links (행사/전체 행사, 고객사, 팀·권한, shortcuts, rail pages, phone menu pages), the brand link and the account menu's three links.
-  assert.equal((shell.match(/<NavLinkPending\b/gu) ?? []).length, 10);
+  assert.equal((shell.match(/<NavLinkPending\b/gu) ?? []).length, 12); // 2026-12-21 owner: 메뉴를 codex 시안 8개로 (section links in the rail and the phone menu)
   // The links that are not menu rows carry it too: tab segments, event switcher items, task rows.
   // v1.2 (2026-12-17): the event-page index (EventPageSwitch) is gone with the old menu, so the tab segments are the one switch link.
   const view = read('console/console-ui/ConsoleViewSwitch.tsx');
@@ -192,8 +198,8 @@ test('the overview loading header already carries the shell\'s name for this eve
   assert.match(shell, /const NO_EVENT_FEATURES: string\[\] = \[\];[\s\S]*shellData\?\.currentEventFeatures \?\? NO_EVENT_FEATURES/u, 'the fallback is one array, or the memo would never hold');
   assert.match(shell, /const showCurrentEvent = Boolean\(\s*isEventPath && shellData\?\.scopedEventId === eventId && shellData\?\.canAccessCurrentEvent && shellData\.currentEventName/u);
   const overview = read('console/events/[id]/EventOverview.tsx');
-  assert.match(overview, /const \{ eventName: shellEventName \} = useContext\(ConsoleViewContext\);/u);
-  assert.match(overview, /<ConsolePage pageId="overview" eventId=\{eventId\} titleSwitch=\{<OverviewViewSwitch eventId=\{eventId\} current="overview" \/>\} title=\{shellEventName \?\? undefined\} eventLine=\{false\} description=\{"\\u00a0"\}>\s*<ConsoleStatePanel\s*kind="loading" shape="overview"/u);
+  // 2026-12-21 (A, codex 01): the overview's h1 is 「행사 홈」, so the loading header needs no event name; the shell's top bar carries it.
+  assert.match(overview, /<ConsolePage pageId="overview" eventId=\{eventId\} titleSwitch=\{<OverviewViewSwitch eventId=\{eventId\} current="overview" \/>\} eventLine=\{false\} description=\{"\\u00a0"\}>\s*<ConsoleStatePanel\s*kind="loading" shape="overview"/u);
 });
 
 test('the most-used Pretendard subsets are fetched early, bounded, with the same font', () => {
@@ -282,6 +288,8 @@ test('shell does not show the choose-an-organization gate while the context is s
   const shell = read('console/ConsoleShell.tsx');
   assert.match(shell, /!organization\.context && organization\.loading && !organization\.error\s*\?\s*\(/u);
   // W2 (2026-12-02): the same loading branch draws the address's own header (ConsoleRouteSkeleton falls back to the generic list skeleton).
-  assert.match(shell, /<ConsoleRouteSkeleton pageId=\{currentPage\?\.pageId\} eventId=\{eventId\} \/>\s*\)\s*:\s*!organization\.context \?/u);
+  assert.match(shell, /<ConsoleRouteSkeleton pageId=\{currentPage\?\.pageId\} eventId=\{eventId\} \/>(?:<\/>)?\s*\)\s*:\s*!organization\.context \?/u);
+  // 2026-12-23: the 라이브 이벤트 screens also keep the place of the 「현재 송출」 strip meanwhile, in both loading steps.
+  assert.equal(shell.match(/\{broadcastBarWaiting \? <BroadcastBarPlaceholder \/> : null\}/gu)?.length, 2);
   assert.match(read('../lib/use-operator-context.ts'), /loading: true/u, 'the snapshot starts as loading, so the first paint is never the gate');
 });

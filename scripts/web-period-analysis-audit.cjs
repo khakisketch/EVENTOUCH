@@ -93,14 +93,14 @@ async function main() {
       // Reopened 2026-12-01 (MVP 운영 단순화): 행사 중 개요에는 '오늘 신청 · 오늘 입장 · 최근 7일 신청' 줄과 '기간 분석 보기' 링크가 없다.
       // v1.2: 기간 분석은 참가자 현황의 전환 줄(현황 | 기간 분석)에서 들어간다. 같은 숫자는 분석 화면이 말한다.
       await page.goto(overview);
-      await page.getByRole('region', { name: '입장 진행', exact: true }).waitFor();
+      await page.getByRole('region', { name: '입장 현황과 참가자 집계', exact: true }).waitFor();
       assert.equal(await page.getByRole('link', { name: '기간 분석 보기', exact: true }).count(), 0);
-      const link = page.getByRole('navigation', { name: '참가자 현황 화면' }).getByRole('link', { name: pageTitle('analysis'), exact: true });
+      const link = page.getByRole('navigation', { name: '행사 홈 화면' }).getByRole('link', { name: pageTitle('analysis'), exact: true });
       await link.waitFor();
       await link.click();
       await page.waitForURL(analysis);
       await page.getByRole('heading', { level: 1, name: menuTitle('analysis'), exact: true }).waitFor(); // v1.2: h1은 메뉴 줄 이름(참가자 현황). 기간 분석은 위 탭이 알려 준다.
-      await page.getByRole('navigation', { name: '참가자 현황 화면' }).getByRole('link', { name: pageTitle('analysis'), exact: true }).and(page.locator('[aria-current="page"]')).waitFor();
+      await page.getByRole('navigation', { name: '행사 홈 화면' }).getByRole('link', { name: pageTitle('analysis'), exact: true }).and(page.locator('[aria-current="page"]')).waitFor();
       assert.equal(await page.getByRole('radio', { name: '행사 전체', exact: true }).isChecked(), true);
       await assertNumbers(page, [6, 6, 5], FULL);
       // 행사 중(행사 날짜가 오늘)에는 최근 7일이 기본이다.
@@ -157,7 +157,7 @@ async function main() {
           const heading = await page.getByRole('heading', { level: 1, name: menuTitle('analysis'), exact: true }).boundingBox();
           const refresh = await page.getByRole('button', { name: '새로고침', exact: true }).boundingBox();
           // W10: 휴대폰 머리 순서는 행사명 → 제목 줄(제목 왼쪽, 주 행동 새로고침 오른쪽 같은 줄) → 설명 → 탭이다.
-          const tabs = await page.getByRole('navigation', { name: '참가자 현황 화면' }).boundingBox();
+          const tabs = await page.getByRole('navigation', { name: '행사 홈 화면' }).boundingBox();
           assert.ok(Math.abs((refresh.y + refresh.height / 2) - (heading.y + heading.height / 2)) <= 4, '모바일 새로고침은 제목과 같은 줄에 있다');
           assert.ok(Math.abs(width - 16 - (refresh.x + refresh.width)) <= 1, '새로고침의 오른쪽 끝이 본문 거터에 맞는다');
           assert.ok(refresh.x > heading.x && refresh.y + refresh.height < tabs.y, '새로고침은 제목 오른쪽, 탭 위에 있다');

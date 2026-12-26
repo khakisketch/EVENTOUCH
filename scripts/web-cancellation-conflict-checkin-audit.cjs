@@ -83,7 +83,7 @@ const { openSheetMoreMenu, openSheetManage } = require('./ui-journey-helpers.cjs
     await manager.getByRole('button', { name: `${valid.name} 참가자 상세`, exact: true }).first().click();
     const validDialog = manager.getByRole('dialog', { name: valid.name });
     await openSheetMoreMenu(validDialog);
-    await validDialog.getByRole('menuitem', { name: '확인 후 퇴장 기록', exact: true }).click();
+    await validDialog.getByRole('button', { name: '확인 후 퇴장 기록', exact: true }).click();
     const review = manager.getByRole('dialog', { name: '확인 후 퇴장 기록' });
     await review.getByRole('heading', { name: '확인할 참가자' }).waitFor();
     await manager.screenshot({ path: path.join(out, 'manager-reviewed-exit-1280.png'), fullPage: true });

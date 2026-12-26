@@ -81,7 +81,6 @@ test('dropdown is a plain nav disclosure reusing the existing link gates', () =>
   assert.doesNotMatch(source, /createPortal\(\s*<nav/u);
   assert.match(source, /renderEventsLink\("workspace-events-link-global", true\)/u);
   assert.match(source, /renderOrgList\("workspace-events-link-global", "workspace-clients-link-global", "workspace-team-link-global"\)/u);
-  assert.match(source, /\{renderRailOpenLinks\(\)\}\s*<\/nav>/u, 'event screens close the drawer with the two new-tab links');
   // Rail C1 (2026-12-01): the phone's first item is 행사 as on the desktop; every label comes from the registry.
   // V3.3: on an event screen the first row is 「← 전체 행사」; on organization screens it is 행사 in the list.
   assert.match(source, /const label = back \? "전체 행사" : CONSOLE_PAGES\.events\.label;/u);
@@ -115,11 +114,12 @@ test('menu closes on arrival, never on click, so a guard cancel keeps state', ()
     source.indexOf('function renderEventsLink'),
     source.indexOf('function renderClientsLink')
   );
-  // W38: renderRailOpenLinks sits in this range and holds one button (대형 화면 drawer), not a navigation link.
   const clientsRenderer = source.slice(
     source.indexOf('function renderClientsLink'),
     source.indexOf('function renderEventBranch')
-  ).replace(source.slice(source.indexOf('function renderRailOpenLinks'), source.indexOf('function pageHref')), '');
+  )
+    // 2026-12-21 owner: 메뉴에 모든 기능을 여닫기로 — the section header is a button whose onClick only toggles open/closed (no navigation); the links stay plain.
+    .replace(source.slice(source.indexOf('function renderSections'), source.indexOf('const searchingMenu')), '');
   assert.doesNotMatch(eventsRenderer, /onClick/u);
   assert.doesNotMatch(clientsRenderer, /onClick/u);
 });
@@ -128,15 +128,17 @@ test('event menu searches operator terms inside the existing visible page list',
   const { EVENT_RAIL_PAGE_IDS, matchesEventMenu } = require('../apps/web/app/console/console-navigation.ts');
   const matches = (query) => EVENT_RAIL_PAGE_IDS.filter(id => matchesEventMenu(id, query));
   // v1.2 (2026-12-17): the menu is the proposal's rows, so a work word finds every row that holds it (문자 → the three 알림 메시지 rows).
-  assert.deepEqual(matches('문자'), ['messageTemplates', 'messages', 'messageScheduled']);
+  // 2026-12-21 owner: 메뉴를 codex 시안 8개로 — the 문자·알림톡 tabs run 발송 · 안내 문자 관리 · 대기 목록.
+  assert.deepEqual(matches('문자'), ['messageCompose', 'messages', 'messageTemplates']); // (A) 작성 is the first tab
   assert.deepEqual(matches('체크인'), ['operations']);
   // 참가자 화면 work (안내 QR, 디자인) lives under the 행사 페이지 row (attendeePage); the 공지사항 row also answers to the words 참가자 화면.
   assert.deepEqual(matches('안내 qr'), ['attendeePage']);
-  assert.deepEqual(matches('참가자 화면'), ['content', 'attendeePage']);
-  assert.deepEqual(matches('운영 현황'), ['overview']);
+  assert.deepEqual(matches('참가자 화면'), ['attendeePage', 'content']); // 2026-12-21 owner: 메뉴를 codex 시안 8개로 — 행사 안내 페이지 tabs lead with 행사 페이지.
+  // 2026-12-21 owner: 메뉴를 codex 시안 8개로 — 입장·퇴장 현황 also answers to 운영 현황 (its words 행사 운영 + 현황).
+  assert.deepEqual(matches('운영 현황'), ['overview', 'operations']);
   assert.deepEqual(matches('출입 관리'), ['operations']);
-  // 참여 프로그램 is no row any more: its word finds the seven program-kind rows.
-  assert.deepEqual(matches('참여 프로그램'), ['programsDraw', 'programsPoll', 'programsQuiz', 'programsQa', 'programsSurvey', 'programsPhoto', 'programsBoard']);
+  // 참여 프로그램 is no row any more: its word finds 라이브 이벤트 현황 (2026-12-22 owner 2차: one screen) and the photo/board rows.
+  assert.deepEqual(matches('참여 프로그램'), ['liveBoard', 'programsPhoto', 'programsBoard']);
   assert.deepEqual(matches('없는 메뉴 예시'), []);
   assert.match(shell(), /isPageVisible\(id\) && matchesEventMenu\(id, query\)/u);
 });
@@ -256,12 +258,12 @@ test('event map carries its own section label in the phone menu', () => {
   assert.match(source, /현재 행사/u);
 });
 
-test('the phone menu keeps 행사 (or the organization list) on top and the new-tab links at the bottom around one scrolling middle', () => {
+test('the phone menu keeps 행사 (or the organization list) on top above one scrolling middle', () => {
   const source = shell();
   const menu = source.slice(source.indexOf('id="console-global-menu"'), source.indexOf('</nav>', source.indexOf('id="console-global-menu"')));
-  const order = ['renderEventsLink(', 'className="console-menu-scroll"', 'renderMobileEventMenu()', 'console-menu-more-button', '{renderRailOpenLinks()}'].map((part) => menu.indexOf(part));
+  const order = ['renderEventsLink(', 'className="console-menu-scroll"', 'renderMobileEventMenu()', 'console-menu-more-button'].map((part) => menu.indexOf(part));
   assert.ok(order.every((at, index) => at > (index ? order[index - 1] : -1)), `order ${order}`);
-  assert.ok(menu.indexOf('console-menu-more-button') < menu.indexOf('</div>\n              {renderRailOpenLinks()}'), 'the 더 보기 cue stays inside the scrolling middle');
+  assert.ok(menu.indexOf('console-menu-more-button') < menu.lastIndexOf('</div>'), 'the 더 보기 cue stays inside the scrolling middle');
   const event = source.slice(source.indexOf('function renderMobileEventMenu'), source.indexOf('function renderEventBranch'));
   const parts = ['variant="drawer"', 'renderEventCard()', '<EventMenuSearch', 'id="mobile-event-menu-results"', '<RailIcon />', '{railLabel(pageId)}'].map((part) => event.indexOf(part));
   assert.ok(parts.every((at, index) => at > (index ? parts[index - 1] : -1)), `card, search, then icon and name rows ${parts}`);
@@ -272,7 +274,6 @@ test('the phone menu keeps 행사 (or the organization list) on top and the new-
   assert.match(css, /\.console-menu-subitem\s*\{[^}]*min-height:\s*46px/su);
   assert.match(css, /\.console-menu-scroll:empty\s*\{\s*display:\s*none/su, 'screens without an event show no empty middle');
   assert.match(css, /\.console-global-menu \.console-rail-org\s*\{[^}]*display:\s*grid;[^}]*flex:\s*none;[^}]*gap:\s*0;/su, 'organization screens: one vertical list');
-  assert.match(css, /\.console-global-menu \.console-rail-foot\s*\{[^}]*flex:\s*none;[^}]*border-top:\s*1px solid var\(--line\)/su, 'event screens: the new-tab links under a hairline');
 });
 
 test('bottom-bar styles are gone; ordinary bottom spacing stays', () => {

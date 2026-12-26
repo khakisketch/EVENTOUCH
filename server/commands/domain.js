@@ -37,6 +37,7 @@ const COMMANDS = new Set([
 
 const GUEST_COMMANDS = new Set([
   'response.submit',
+  'draw.enter',
   'question.submit',
   'question.edit',
   'question.like',
@@ -261,6 +262,7 @@ function createDomainCommands(database, options = {}) {
         // org's campaign never sends through them, it records NEEDS_CONNECTION.
         messaging: { connected: Boolean(provider && provider.state && provider.state.connected) &&
           String(event.orgId || '') === String(require('../tenancy').LEGACY_ORG_ID),
+          alimtalkReady: provider?.state?.alimtalkReady === true && String(event.orgId || '') === String(require('../tenancy').LEGACY_ORG_ID),
           provider: provider?.state?.provider === 'solapi' && String(event.orgId || '') === String(require('../tenancy').LEGACY_ORG_ID) ? 'solapi' : null },
         makeId: nextId,
         resolveFile: (file, rules) => resolveStoredFile(client, file, rules),
@@ -334,6 +336,7 @@ function createDomainCommands(database, options = {}) {
       return {
         status: result.status || 200, body: response, replayed: false, dispatch: result.dispatch || null,
         resolvePending: result.resolvePending === true, resolveCampaignId: result.resolveCampaignId,
+        templateReview: result.templateReview || null,
         // 한 번만 돌려주는 비밀(스크린 주소 토큰). 영수증·감사에는 body만 들어가고 이것은 들어가지 않는다.
         secret: result.secret || null,
       };
@@ -366,6 +369,17 @@ function createDomainCommands(database, options = {}) {
         }
       } catch (error) {
         process.stderr.write('[eventouch] delivery resolve failed: ' + (error && error.message) + '\n');
+      }
+    }
+
+    // Kakao template review: same rule, after commit. A lost answer leaves the template REQUESTING; the next check
+    // or request looks it up at the supplier by name.
+    if (outcome.templateReview && provider) {
+      try {
+        const template = await require('../alimtalk-review').runTemplateReview(database, provider, { eventId, ...outcome.templateReview });
+        if (template) outcome.body = { ...outcome.body, template };
+      } catch (error) {
+        process.stderr.write('[eventouch] template review failed: ' + (error && error.message) + '\n');
       }
     }
 

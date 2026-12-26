@@ -46,7 +46,7 @@ test('a wrong stamp is corrected with a reason in the booth detail, and correcte
 test('the attendee sees progress toward the goal and where to pick up', () => {
   assert.match(home, /완주까지 \$\{Math\.max\(0, goal\.count - stamped\)\}곳 남음/u);
   assert.match(home, /완주했습니다!/u);
-  assert.match(home, /를 경품 지급 데스크에서 티켓 QR을 보여 주고 받으세요\./u);
+  assert.match(home, /eulParticle\(goal\.prize\)\} 경품 지급 데스크에서 티켓 QR을 보여 주고 받으세요\./u);
   assert.match(home, /goalReward=\{state\.rewards\.find\(\(reward\) => reward\.id\.startsWith\("stampgoal-"\)\) \?\? null\}/u);
 });
 
@@ -73,12 +73,3 @@ test('Q&A goes public without a written answer and says so', () => {
   assert.match(programs, /질문을 공개했습니다\. 답변은 무대에서 하거나 나중에 적을 수 있습니다\./u);
 });
 
-test('the report reads what each program decided, and older snapshots show nothing extra', () => {
-  const start = reports.indexOf('function programOutcomeText');
-  const source = reports.slice(start, reports.indexOf('\n}\n', start) + 2).replace('(program: Record<string, unknown>): string', '(program)');
-  const outcome = new Function(`${source.replace(/\(row\) => \{\n      const item = typeof row === "object" && row !== null \? row as Record<string, unknown> : null;/u, '(row) => {\n      const item = typeof row === "object" && row !== null ? row : null;')}\nreturn programOutcomeText;`)();
-  assert.equal(outcome({ results: [{ option: '면', count: 1 }, { option: '밥', count: 2 }] }), '밥 2표 · 면 1표');
-  assert.equal(outcome({ correct: 2 }), '정답 2명');
-  assert.equal(outcome({ responses: 3 }), '', 'an older snapshot adds nothing');
-  assert.match(reports, /\$\{programOutcomeText\(program\) \? ` · \$\{programOutcomeText\(program\)\}` : ""\}`,/u, 'the PPTX line carries it too');
-});

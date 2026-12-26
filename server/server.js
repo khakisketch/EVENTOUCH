@@ -240,6 +240,11 @@ function createHttpServer(store, auth, access, database, { storageDir, fileStora
           observedAt: new Date().toISOString(),
         },
       };
+      // 「템플릿 설정」 and 「보내기」 also list the alimtalk wording Kakao approved in the organization's other events.
+      if (messageRecipientReview && workspace) {
+        const own = Array.isArray(workspace.templates) ? workspace.templates : [];
+        workspace.templates = [...own, ...await require('./approved-templates').approvedElsewhere(database, eventId, own)];
+      }
       return { ...result, recipientReviewVersions, messageSchedule: {
         observedAt: new Date().toISOString(),
         autoConfigured: eligible && Boolean(maintenance.config.enabled && maintenance.config.autoSendDue),
@@ -553,7 +558,10 @@ async function startServer() {
       messageMaintenance.lastAttemptAt = new Date().toISOString();
       messageMaintenance.lastResult = 'running';
       maintenanceRun = runMessageMaintenance(database, genericMessaging.activeProvider(), { ...messageConfig, fileStorage, cursor: messageMaintenance.cursor, resolutionCursor: messageMaintenance.resolutionCursor })
-        .then((result) => { messageMaintenance.lastResult = result.skipped ? 'skipped' : 'ok'; })
+        .then(async (result) => {
+          messageMaintenance.lastResult = result.skipped ? 'skipped' : 'ok';
+          await require('./alimtalk-review').checkPendingReviews(database, genericMessaging.activeProvider());
+        })
         .catch(() => { messageMaintenance.lastResult = 'failed'; process.stderr.write('[eventouch] message maintenance failed; queued work is retained\n'); })
         .finally(() => { maintenanceRun = null; });
     }, Number.isFinite(interval) ? Math.min(3600000, Math.max(1000, interval)) : 60000) : null;

@@ -13,6 +13,8 @@ const {
   assertPublishableHomeStyle,
 } = require('../attendee-home-style');
 const { normalizeHomeMenus, validateHomeMenus } = require('../attendee-home-menus');
+const { enteredTagline } = require('../page-intro');
+const { eulParticle } = require('../../apps/web/lib/korean-particle.cjs');
 const { parseEventFormatInput } = require('../state');
 const { contentDraft, saveContent, publishContent, publishReviewedContent } = require('../content-publication');
 const { ensureConsentNotice } = require('../consent-notices');
@@ -71,7 +73,7 @@ function guardFormVersion(ctx, input) {
 
 function requireText(ctx, value, label, max, field) {
   const result = ctx.clean(value, max);
-  if (!result) throw ctx.fail(400, `${label}을(를) 입력하세요`, field);
+  if (!result) throw ctx.fail(400, `${label}${eulParticle(label)} 입력하세요`, field);
   return result;
 }
 
@@ -740,7 +742,7 @@ async function saveBranding(ctx, input) {
 function pageDefaults(workspace) {
   return {
     accent: '#E76D26',
-    intro: String(workspace.branding.tagline || '참가에 필요한 안내와 내 티켓을 확인하세요.'),
+    intro: enteredTagline(workspace.branding),
     showAnnouncements: true,
     showSchedule: true,
     showVenue: true,
@@ -748,6 +750,12 @@ function pageDefaults(workspace) {
     logo: workspace.branding.logo || null,
     keyvisual: workspace.branding.keyvisual || null,
   };
+}
+
+// 행사 소개 may be left empty: the attendee page then shows none.
+function pageIntro(ctx, value) {
+  if (typeof value !== 'string') throw ctx.fail(400, '행사 소개를 확인하세요', 'intro');
+  return ctx.clean(value, 160);
 }
 
 function pageState(workspace) {
@@ -788,7 +796,7 @@ async function saveAttendeePage(ctx, input) {
   const draft = {
     ...current.draft,
     accent: /^#[0-9a-f]{6}$/i.test(String(input.accent || '')) ? String(input.accent).toUpperCase() : current.draft.accent,
-    intro: requireText(ctx, input.intro, '행사 소개', 160, 'intro'),
+    intro: pageIntro(ctx, input.intro),
     showAnnouncements: input.showAnnouncements === true,
     showSchedule: input.showSchedule === true,
     showVenue: input.showVenue === true,
@@ -819,6 +827,10 @@ async function saveAttendeePage(ctx, input) {
   draft.homeMenus = Object.hasOwn(input, 'homeMenus')
     ? validateHomeMenus(input.homeMenus, ctx.fail)
     : current.draft.homeMenus;
+  // 홈에 표시할 내용(homeMenus.blocks): a client that sends homeMenus without it keeps the stored blocks.
+  if (Object.hasOwn(input, 'homeMenus') && input.homeMenus && typeof input.homeMenus === 'object' && !Object.hasOwn(input.homeMenus, 'blocks')) {
+    draft.homeMenus = { ...draft.homeMenus, blocks: current.draft.homeMenus.blocks };
+  }
   const draftVersion = current.draftVersion + 1;
   ctx.workspace.pageExperience = { ...current, draft, draftVersion };
   return { body: { draft, draftVersion } };
@@ -828,7 +840,7 @@ function publishAttendeePage(ctx, input = {}) {
   const state = pageState(ctx.workspace);
   checkDraftVersion(ctx, input, state.draftVersion);
   const draft = { ...state.draft };
-  draft.intro = requireText(ctx, draft.intro, '행사 소개', 160, 'intro');
+  draft.intro = pageIntro(ctx, draft.intro);
   if (!/^#[0-9a-f]{6}$/i.test(String(draft.accent || ''))) throw ctx.fail(400, '강조색을 확인하세요', 'accent');
   // A malformed stored draft style is rejected here rather than silently
   // published; legacy drafts without a style publish with defaults.

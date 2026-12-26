@@ -44,7 +44,7 @@
   font-size: 30px;
   /* One 44px title row with or without buttons beside it, so the tabs under it keep one y across a bundle. */
   line-height: var(--control-min-size);
-  font-weight: 700;
+  font-weight: var(--fw-heavy);
   letter-spacing: -0.035em;
   /* The title is one line: buttons that do not fit beside it drop under the header instead (phones, below). */
   white-space: nowrap;
@@ -70,6 +70,8 @@
 }
 /* A switch with one segment draws nothing (경품 off): its cell takes no room. */
 .pageSwitch:empty { display: none; }
+/* A row with one tab says nothing the menu has not said (보고서, 2026-12-25): the cell is gone while that is the only tab. */
+.pageSwitch:has(> [data-console-view-switch][data-lone="true"]) { display: none; }
 /* Reopened 2026-11-21 (owner: 링크가 글자처럼 보인다): a navigation link placed in the
    page header actions reads as a bordered 44px button, so it is seen as something
    to press. Same destination, same label; icon buttons and real buttons are untouched. */
@@ -197,7 +199,7 @@
   min-width: 0;
   margin: 0;
   font-size: 17px;
-  font-weight: 650;
+  font-weight: var(--fw-strong);
   line-height: 1.4;
   word-break: keep-all;
   overflow-wrap: break-word;
@@ -691,7 +693,7 @@
   background: transparent;
   color: var(--ink);
   font-size: var(--small);
-  font-weight: 600;
+  font-weight: 400;
   text-decoration: none;
   text-underline-offset: 3px;
   white-space: nowrap;
@@ -719,7 +721,7 @@
   border-bottom-color: var(--brand);
   background: transparent;
   color: var(--brand-text);
-  font-weight: 650;
+  font-weight: var(--fw-strong);
   text-decoration: none;
 }
 
@@ -1164,7 +1166,7 @@
 .sectionNavLink[aria-selected="true"] {
   border-bottom-color: var(--brand-text);
   color: var(--brand-text);
-  font-weight: 650;
+  font-weight: var(--fw-strong);
 }
 .groupedTaskList {
   display: grid;
@@ -1177,7 +1179,7 @@
   margin-bottom: var(--s1);
   color: var(--muted);
   font-size: var(--small);
-  font-weight: 650;
+  font-weight: var(--fw-strong);
 }
 .taskGroupItems { display: flex; flex-wrap: wrap; gap: 0 var(--s2); }
 .groupedTaskList .sectionNavLink { justify-content: flex-start; }
@@ -1284,7 +1286,6 @@
   display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: var(--s2); margin: 0;
   padding: var(--s3) var(--s5); border-top: 1px solid var(--line); background: var(--paper);
 }
-:global([data-console-page="content"]) .formActions { position: sticky; bottom: 0; z-index: 5; padding-block: var(--s3); border-top: 1px solid var(--line); background: var(--paper); }
 @media (max-width: 1100px) {
   :global([data-console-page="content"]) .pageActions, :global([data-console-page="attendeePage"]) .pageActions, :global([data-console-page="form"]) .pageActions { right: 0; }
 }
@@ -1293,9 +1294,9 @@
 }
 @media (min-width: 1101px) { :global([data-console-page="attendeePage"]) .pageActions { right: 392px; } }
 @media (max-width: 900px) {
-  :global([data-console-page="content"]) .formActions .formActionsButtons { display: flex; flex-direction: row; flex-wrap: wrap; gap: var(--s2); }
+  :global(:is([data-console-page="content"], [data-console-page="contentProgram"])) .formActions .formActionsButtons { display: flex; flex-direction: row; flex-wrap: wrap; gap: var(--s2); }
   /* W57: each button keeps its whole label; the row wraps rather than cut one. */
-  :global([data-console-page="content"]) .formActions .formActionsButtons > * { flex: 1 1 auto; width: auto; margin: 0; padding-inline: var(--s2); }
+  :global(:is([data-console-page="content"], [data-console-page="contentProgram"])) .formActions .formActionsButtons > * { flex: 1 1 auto; width: auto; margin: 0; padding-inline: var(--s2); }
 }
 /* W57: a reason for a button takes its own line on the docked bar, above the buttons. */
 :global([data-console-page="attendeePage"]) .pageHeader .pageActions.pageActions:has(> [data-bar-help]) { flex-wrap: wrap; height: auto; }
@@ -1310,6 +1311,16 @@
   :global(:is([data-console-page="content"], [data-console-page="attendeePage"], [data-console-page="form"])) .pageHeader[data-actions="below"]:has(.pageTitleGroup):has(.pageSwitch:not(:empty)) { grid-template-rows: none; }
   :global(:is([data-console-page="content"], [data-console-page="attendeePage"], [data-console-page="form"])) .pageHeader[data-actions="below"] .pageActions.pageActions { height: auto; min-height: 0; margin: 0; }
 }
+
+/* 2026-12-23: 페이지 꾸미기 shows all its buttons, so on a narrower window they take their own line and the title stays. */
+@media (min-width: 769px) and (max-width: 1279px) {
+  :global([data-console-page="attendeePage"]) .pageHeader:has(.pageActions) { grid-template-columns: minmax(0, 1fr); grid-template-areas: "back" "meta" "title" "desc" "actions" "switch" "badges"; grid-template-rows: auto auto var(--control-min-size) auto auto auto auto; }
+  :global([data-console-page="attendeePage"]) .pageHeader .pageActions { justify-content: flex-start; margin-top: var(--s3); }
+}
+
+/* 2026-12-23: the docked bar shows every button, so on a phone it is up to four rows tall; the last row of the page scrolls clear of it. */
+@media (max-width: 768px) { :global([data-console-page="attendeePage"]):global([data-console-page="attendeePage"]) { padding-block-end: 180px; } }
+@media (max-width: 599px) { :global([data-console-page="attendeePage"]):global([data-console-page="attendeePage"]) { padding-block-end: 240px; } }
 
 /* W66: the event operations task controls share the navigation row. */
 @media (min-width: 769px) {
@@ -1330,8 +1341,8 @@
      Here the tabs come fifth, and a 60px tab strip (16px margin + 44px) centred in a 56px row sat 2px higher than on the 사진 and
      기간 분석 screens of the same bundle. The title row keeps one control height; the rest sizes to its content. */
   :global([data-console-page="reports"]) .pageHeader[data-actions="below"]:has(.pageTitleGroup):has(.pageSwitch:not(:empty)) { grid-template-rows: auto auto var(--control-min-size) auto auto auto auto; }
-  :global([data-console-page="reports"]) .pageHeader[data-actions="below"] .pageActions.pageActions { height: auto; margin: 0; gap: var(--s2); }
-  :global([data-console-page="reports"]) .pageActions > * { flex: 1; }
+  :global([data-console-page="reports"]) .pageHeader[data-actions="below"] .pageActions.pageActions { flex-wrap: wrap; height: auto; margin: 0; gap: var(--s2); }
+  :global([data-console-page="reports"]) .pageActions.pageActions > * { flex: 1 1 auto; padding-inline: var(--s2); }
   :global([data-console-page="reports"]) .pageTitleGroup { justify-content: space-between; }
 }
 
@@ -1347,4 +1358,17 @@
 
 @media (min-width: 1200px) {
   :global([data-console-page="attendeePage"]) .pageActions { left: calc(var(--rail-width, 0px) + 158px + var(--s5)); right: 352px; }
+}
+
+/* 텍스트가 붙은 새로고침(01 행사 홈 머리): 아이콘 + 「11:42 기준 새로고침」, 44px 이상. */
+.refreshText { display: inline-flex; align-items: center; gap: var(--s2); min-height: 44px; padding: 0 var(--s3); color: var(--ink); font-weight: var(--fw-strong); white-space: nowrap; word-break: keep-all; }
+
+/* 페이지 꾸미기(시안 06): 넓은 화면에서는 동작 줄이 아래 막대가 아니라 제목 줄 오른쪽에 선다. 휴대폰(768px 이하)만 아래 막대를 유지한다. */
+@media (min-width: 769px) {
+  :global([data-console-page="attendeePage"]) .pageActions {
+    position: static; z-index: auto; left: auto; right: auto; bottom: auto;
+    padding: 0; border-top: 0; background: transparent; justify-content: flex-end;
+  }
+  :global([data-console-page="attendeePage"]) .pageHeader:has(.pageActions) { grid-template-rows: auto auto minmax(var(--control-min-size), auto) auto auto auto; row-gap: var(--s1); }
+  :global([data-console-page="attendeePage"]):has([data-bar-help]) { padding-block-end: 0; }
 }

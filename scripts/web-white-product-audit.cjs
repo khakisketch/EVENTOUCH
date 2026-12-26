@@ -1,5 +1,5 @@
 'use strict';
-const { messageStep, waitForDialogExitFocus, openRecipientList, openMessageMore, confirmMessageSend, menuTitle } = require('./ui-journey-helpers.cjs');
+const { setSimulate, setMessageTitle, messageStep, waitForDialogExitFocus, openRecipientList, openMessageMore, confirmMessageSend, menuTitle } = require('./ui-journey-helpers.cjs');
 
 
 // Approved white product system: real routes and real API, synthetic data in
@@ -44,6 +44,8 @@ const CONSOLE = [
   ['compose', '/console/events/:id/messages/compose', '#campaign-recipients-title'],
   ['operations', '/console/events/:id/operations?setup=1', '#ops-board, #ops-desks'],
   ['booths', '/console/events/:id/booths', '#ops-booths'],
+  ['live-board', '/console/events/:id/live-board', '[data-console-page="liveBoard"]'],
+  ['scenes', '/console/events/:id/scenes', '[data-console-page="programsScene"]'],
   ['live', '/console/events/:id/live', '[data-console-page="live"]'],
   ['programs', '/console/events/:id/programs', 'button:has-text("프로그램 추가")'],
   ['draws', '/console/events/:id/draws', 'section[aria-label="무대"]'],
@@ -55,17 +57,24 @@ const CONSOLE = [
   ['message-scheduled', '/console/events/:id/messages/scheduled', '[data-console-page="messageScheduled"]'],
   ['programs-quiz', '/console/events/:id/programs/:kind', '[data-console-page="programsQuiz"]'],
   ['booths-staff', '/console/events/:id/booths/staff', '[data-console-page="boothsStaff"]'],
+  ['booths-goal', '/console/events/:id/booths/goal', '[data-console-page="boothsGoal"]'],
+  ['booths-map', '/console/events/:id/booths/map', '[data-console-page="boothsMap"]'],
   ['draws-vote', '/console/events/:id/draws/vote', '[data-console-page="drawsVote"]'],
+  ['draws-roulette', '/console/events/:id/draws/roulette', '[data-console-page="drawsRoulette"]'],
+  ['draws-lucky', '/console/events/:id/draws/lucky', '[data-console-page="drawsLucky"]'],
   ['content-program', '/console/events/:id/content/program', '[data-console-page="contentProgram"]'],
   ['content-venue', '/console/events/:id/content/venue', '[data-console-page="contentVenue"]'],
   ['rewards', '/console/events/:id/rewards', { role: 'link', name: '참가자 명단' }],
   ['settings', '/console/events/:id/settings', '#settings-basics'],
   ['application-fields', '/console/events/:id/form', '#application-fields-heading'],
   ['registration', '/console/events/:id/participants/registration', '#registration-band-title'],
-  ['reports', '/console/events/:id/reports', { role: 'tab', name: /^보고서/ }],
+  ['reports', '/console/events/:id/reports', '[data-workspace-section="reports-list"]'],
   ['analysis', '/console/events/:id/analysis', '#period-preset-2'],
   ['screens-status', '/console/events/:id/screens-status', '[data-console-page="screensStatus"]'],
 ];
+
+// The slide deck opens in its own tab without the console frame, so it is visited apart from CONSOLE.
+const REPORT_SLIDES = ['report-slides', '/console/events/:id/reports/:report/slides', '[data-slide]'];
 
 async function main() {
   prepareCaptureDir(OUT);
@@ -106,7 +115,7 @@ async function main() {
     await command('module.save', { type: 'survey', title: '서밋 만족도 설문', questions: '전반적인 행사 만족도\n다음 행사에서 만나고 싶은 주제' });
     await command('program.save', { title: '등록 및 네트워킹', date: '2027-01-16', start: '09:00', end: '10:00', place: '그랜드홀', published: true });
     await command('program.save', { title: '파트너 라운드테이블', date: '2027-01-16', start: '14:00', end: '15:30', place: '그랜드홀', published: true });
-    await command('report.create', { title: '파트너 서밋 운영 결과', subtitle: '운영 검토용', summary: '참가 신청과 현장 입장 결과를 확인합니다.', sections: ['overview', 'attendance'], color: '#C2410C' });
+    const createdReport = await command('report.create', { title: '파트너 서밋 운영 결과', subtitle: '운영 검토용', summary: '참가 신청과 현장 입장 결과를 확인합니다.', sections: ['overview', 'attendance'], color: '#C2410C' });
     const invitation = await f.helpers.requestJson(f.harness.baseUrl, '/api/auth/invitations', {
       method: 'POST', cookie: ownerCookie,
       body: { commandId: crypto.randomUUID(), name: '김운영', email: `white-invite-${f.suffix}@example.test`, role: 'MANAGER', eventId: f.eventId },
@@ -251,15 +260,14 @@ async function main() {
           if (role === 'owner' && name !== 'account-email' && name !== 'account-password') {
             if (name === 'draws') {
               // 무대 ID는 선택 종류마다 달라지므로 이름 있는 영역과 별도 선택기를 확인한다.
-              const picker = page.getByRole('heading', { name: '무대 선택', exact: true }).locator('xpath=following-sibling::ul[1]');
-              await picker.getByRole('button', { pressed: true }).waitFor({ state: 'visible' });
-              const prerequisite = page.getByRole('link', { name: '프로그램에서 만들기', exact: true });
-              // v1.2: the 만들기 link lives in the 「공개한 추첨 프로그램이 아직 없어요」 note, which draws only while every stage card of the open kind is empty.
-              if (await page.getByText('공개한 럭키드로우 프로그램이 아직 없어요', { exact: true }).count()) {
+              await page.locator('section[aria-label="무대"]').waitFor({ state: 'visible' });
+              await page.getByRole('button', { pressed: true }).first().waitFor({ state: 'visible' });
+              const prerequisite = page.getByRole('button', { name: '경품 추첨 만들기', exact: true });
+              // 2026-12-22: the note's 「경품 추첨 만들기」 opens the create dialog in place (it no longer links to the program list).
+              if (await page.getByText('무대에서 뽑을 경품 추첨이 아직 없어요', { exact: true }).count()) {
                 check(`draws@${width}: prerequisite action is separate from its explanation`,
                   await prerequisite.isVisible() && await prerequisite.evaluate(link => !link.closest('p')));
-                check(`draws@${width}: prerequisite retains its destination`,
-                  new URL(await prerequisite.getAttribute('href'), f.baseUrl).pathname === `/console/events/${f.eventId}/programs`);
+                check(`draws@${width}: prerequisite is a real button`, (await prerequisite.evaluate((button) => button.tagName)) === 'BUTTON');
               }
             }
             const visual = await page.evaluate(() => ({
@@ -375,10 +383,9 @@ async function main() {
           await openRecipientList(page);
           await page.locator('ul[aria-label="참가자 선택"] input[type="checkbox"]').first().check();
           await messageStep(page, 2);
-          await openMessageMore(page); // Reopened 2026-11-24 (시안 A): the optional record title sits under 더 보기
-          await page.locator('#campaign-title').fill('서밋 입장 안내');
           const body = '{{이름}}님, 반갑습니다.\n행사장 입구에서 모바일 티켓을 준비해 주세요.';
           await page.locator('#campaign-body').fill(body);
+          await setMessageTitle(page, '서밋 입장 안내');
           // The first recipient is checked above, so the preview personalizes with their name; the promise is
           // substitution without touching the draft, not an anonymous example.
           const previewText = await page.locator('#message-draft-preview').innerText();
@@ -406,7 +413,7 @@ async function main() {
           }
           await render(page, 'compose', width);
           await messageStep(page, 3);
-          await page.getByLabel('실제 전송 없이 모의 기록', { exact: false }).check();
+          await setSimulate(page, true);
           await page.locator('#campaign-submit').click();
           await page.locator('#campaign-final').waitFor(); // V3.3: the review step ends in the confirm checkbox and the final button
           await render(page, 'message-review', width);
@@ -418,6 +425,17 @@ async function main() {
           await page.locator('#campaign-title').fill(''); await page.locator('#campaign-body').fill('');
           await openRecipientList(page);
           await page.locator('#recipient-clear-all').click();
+        }
+        if (role === 'owner') {
+          const [name, route, marker] = REPORT_SLIDES;
+          const target = route.replace(':id', f.eventId).replace(':report', createdReport.report.id);
+          await page.goto(f.baseUrl + target, { waitUntil: 'domcontentloaded' });
+          await page.locator(marker).first().waitFor({ state: 'visible' });
+          check(`${name}@${width}: actual destination`, new URL(page.url()).pathname === target);
+          check(`${name}@${width}: opens without the console frame`, await page.locator('.console-sidebar').count() === 0);
+          const slideOverflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+          check(`${name}@${width}: document fits`, slideOverflow <= 1, slideOverflow);
+          await page.screenshot({ path: path.join(OUT, `${name}-${width}-slides.png`), fullPage: false });
         }
         await context.close();
       }
@@ -493,14 +511,13 @@ async function main() {
     await openRecipientList(uncertainPage);
     await uncertainPage.locator('ul[aria-label="참가자 선택"] input[type="checkbox"]').first().check();
     await messageStep(uncertainPage, 2);
-    await openMessageMore(uncertainPage);
-    await uncertainPage.locator('#campaign-title').fill(uncertainTitle);
     await uncertainPage.locator('#campaign-body').fill('{{이름}}님, 행사장 입구에서 티켓을 준비해 주세요.');
+    await setMessageTitle(uncertainPage, uncertainTitle);
     await messageStep(uncertainPage, 3);
-    await uncertainPage.getByLabel('실제 전송 없이 모의 기록', { exact: false }).check();
+    await setSimulate(uncertainPage, true);
     const confirmMessage = async () => {
       await uncertainPage.locator('#campaign-submit').click();
-      await confirmMessageSend(uncertainPage, '모의 기록 남기기');
+      await confirmMessageSend(uncertainPage, '연습 기록 남기기');
     };
     const lostResponse = uncertainPage.waitForResponse(response => response.url().endsWith(`/api/events/${f.eventId}/commands`) &&
       response.request().method() === 'POST' && response.request().postDataJSON().command === 'message.create-charset-reviewed');

@@ -17,6 +17,7 @@ import PublicProgramSchedule, { type PublicProgramScheduleItem } from "./PublicP
 import AddressCopyButton from "./AddressCopyButton";
 import TabTicketChoice from "./TabTicketChoice";
 import OpenOnHash from "./OpenOnHash";
+import ContactText from "./ui/ContactText";
 import { noTicketHereNote } from "./attendee-guidance";
 import { mayHaveTicket, signupAvailability } from "./signup-availability";
 import styles from "./public-event.module.css";
@@ -89,16 +90,28 @@ function ddayLabel(date: string): string {
   return days === 0 ? "오늘" : days > 0 ? `D-${days}` : "";
 }
 
+// 서버가 공개한 파일 id와 설명이 모두 있을 때만 그림으로 쓴다.
+function publicImage(slug: string, value: unknown, altFrom?: unknown): { alt: string; src: string } | null {
+  const image = typeof value === "object" && value !== null ? value as Record<string, unknown> : null;
+  const fileId = text(image?.fileId);
+  const alt = text(altFrom ?? image?.alt).trim();
+  if (!/^[A-Za-z0-9_-]{1,160}$/.test(fileId) || !alt) return null;
+  return { alt, src: `/api/public/events/${encodeURIComponent(slug)}/files/${encodeURIComponent(fileId)}` };
+}
+
 export default async function EventPage({
   params,
   searchParams,
 }: {
   params: Promise<{ slug: string }>;
-  searchParams?: Promise<{ preview?: string | string[] }>;
+  searchParams?: Promise<{ preview?: string | string[]; from?: string | string[] }>;
 }) {
   const { slug } = await params;
   // The console's phone preview shows a registered attendee: no signup or recovery entry on this page either.
-  const attendeePreview = (await searchParams)?.preview === "attendee";
+  const query = await searchParams;
+  const attendeePreview = query?.preview === "attendee";
+  // The home's 행사장 정보 row opens this page with ?from=home: only that visitor is told the place is still being prepared.
+  const fromHomeVenue = query?.from === "home";
   const [loaded, verificationMode] = await Promise.all([
     loadEvent(slug),
     loadVerificationMode(),
@@ -149,6 +162,7 @@ export default async function EventPage({
             ? session.speakers.filter((name): name is string => typeof name === "string")
             : [],
           description: text(session.description),
+          image: publicImage(slug, session.image),
         }];
       })
     : [];
@@ -167,13 +181,9 @@ export default async function EventPage({
     if (!/^[A-Za-z0-9_-]{1,160}$/.test(fileId) || !alt) return null;
     return { alt, src: `/api/public/events/${encodeURIComponent(slug)}/files/${encodeURIComponent(fileId)}` };
   })();
-  // Only a published timetable is projected; its page is one tap from the schedule.
-  const hasTimetable = (() => {
-    const value = workspace.timetable && typeof workspace.timetable === "object" ? workspace.timetable as Record<string, unknown> : null;
-    const image = value?.image && typeof value.image === "object" ? value.image as Record<string, unknown> : null;
-    return /^[A-Za-z0-9_-]{1,160}$/.test(text(image?.fileId)) && Boolean(text(value?.alt).trim());
-  })();
-  const hasProgramSection = showPrograms && (program.length > 0 || hasTimetable);
+  // Only a published timetable is projected.
+  const timetableValue = workspace.timetable && typeof workspace.timetable === "object" ? workspace.timetable as Record<string, unknown> : null;
+  const timetable = publicImage(slug, timetableValue?.image, timetableValue?.alt ?? "");
   const hasVenue = Boolean(venueName || venueAddress || venueDirections || venueContact || venueDescription || venueMap);
   const date = publicEventDate(event.date);
   // Published booth map only: draft placements never surface here.
@@ -210,7 +220,7 @@ export default async function EventPage({
   // Event facts remain available below the guide sections.
   const clock = event.start ? `${event.start}${event.end ? `–${event.end}` : ""}` : "";
   const whenText = showSchedule ? date?.shortLabel ?? date?.label ?? event.date : "";
-  const dday = showSchedule ? ddayLabel(event.date) : "";
+  const dday = !showSchedule ? "" : event.stage.toUpperCase() === "ENDED" ? "종료" : ddayLabel(event.date);
   const whereText = showVenue ? venueName || venueAddress : "";
   const whereSub = showVenue && venueName && venueAddress ? venueAddress : "";
   // The venue opens only from the place row (AD2): guidance with no name or address (a map, directions,
@@ -239,7 +249,9 @@ export default async function EventPage({
       )}
     </TabTicketChoice>
   );
-  const facts = whenText || whereLabel ? (
+  // 장소 안내 is on but no place is entered yet: the home's 행사장 정보 row (기획안 p107) still opens here and says so.
+  const venuePending = showVenue && !hasVenue && fromHomeVenue;
+  const facts = whenText || whereLabel || venuePending ? (
     <div className={styles.factRows}>
       {whenText ? (
         <div className={styles.factRow} data-guide-when>
@@ -292,6 +304,14 @@ export default async function EventPage({
             </span>
           </div>
         )
+      ) : venuePending ? (
+        <div id="public-venue" className={styles.factRow} data-guide-where data-guide-venue-pending>
+          <span className={styles.factIcon} aria-hidden="true"><GuideIcon type="venue" /></span>
+          <span className={styles.factText}>
+            <span className={styles.factMain}>행사장 정보 준비 중</span>
+            <span className={styles.factSub}>운영자가 장소를 등록하면 여기서 오시는 길을 볼 수 있어요.</span>
+          </span>
+        </div>
       ) : null}
     </div>
   ) : null;
@@ -317,14 +337,21 @@ export default async function EventPage({
           {intro ? <details className={styles.introDetails}><summary data-disclosure-indicator="">행사 소개</summary><p className={styles.summaryIntro}>{intro}</p></details> : null}
         </section>
         <div className={styles.sections}>
-          {hasProgramSection ? (
-            <GuideSection id="public-program" title="일정">
+          {/* 시간표 (2026-12-23 소유자: 행사 안내에 타임테이블과 시간, 장소): the published sessions with their time and place, then the picture. */}
+          {showPrograms ? (
+            <GuideSection id="public-program" title="시간표">
               {program.length ? <div className={styles.card}>
                 <PublicProgramSchedule program={program} eventDate={showSchedule ? event.date : ""} />
               </div> : null}
-              <ProductLink variant="ghost" className={styles.programLink} href={`${guideHref}/program`}>
-                {hasTimetable ? "타임테이블·전체 프로그램 보기" : "장소별 프로그램 보기"} <span aria-hidden="true">→</span>
-              </ProductLink>
+              {timetable ? (
+                // The picture is the link to the full-size file: a table image is unreadable at phone width.
+                <a className={styles.timetableLink} href={timetable.src} target="_blank" rel="noopener noreferrer">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img className={styles.timetableImage} src={timetable.src} alt={timetable.alt} loading="lazy" decoding="async" />
+                  <span className={styles.zoomHint}>타임테이블 크게 보기</span>
+                </a>
+              ) : null}
+              {!program.length && !timetable ? <p className={styles.timetableEmpty}>아직 등록된 시간표가 없습니다.</p> : null}
             </GuideSection>
           ) : null}
 
@@ -359,7 +386,7 @@ export default async function EventPage({
           {recoveryBlocked && !attendeePreview ? (
             <details className={styles.recoveryDetails}>
               <summary data-disclosure-indicator>이미 신청하셨나요?</summary>
-              <p className={styles.recoveryNote} role="note">{noTicketHereNote(recoveryContact)} <ProductLink variant="ghost" href={`${guideHref}/ticket`} prefetch={false}>이 브라우저에서 내 티켓 열기</ProductLink></p>
+              <p className={styles.recoveryNote} role="note"><ContactText>{noTicketHereNote(recoveryContact)}</ContactText> <ProductLink variant="ghost" href={`${guideHref}/ticket`} prefetch={false}>이 브라우저에서 내 티켓 열기</ProductLink></p>
             </details>
           ) : null}
         </TabTicketChoice>

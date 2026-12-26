@@ -1,5 +1,5 @@
 'use strict';
-const { contentTab, settlePublished } = require('./ui-journey-helpers.cjs');
+const { contentTab, settlePublished, closeContentEditor } = require('./ui-journey-helpers.cjs');
 // Two-operator publication races against the real API and synthetic data.
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
@@ -38,11 +38,10 @@ async function main() {
     page.on('pageerror', error => errors.push(error.message));
     page.on('request', request => { if (request.method() === 'POST' && request.url().endsWith('/commands')) writes.push(request.postDataJSON()); });
     await page.goto(`${f.baseUrl}/console/events/${f.eventId}/content`, { waitUntil: 'networkidle' });
-    const dialog = page.getByRole('dialog');
+    const dialog = page.getByRole('dialog').last(); // the review opens over the editor popup
     async function openReview(title) {
-      // Rows open the editor in place; 게시 검토 lives there. Leave any open editor first.
-      const crumb = page.locator('#content-panel').getByRole('button', { name: /^(공지|일정) 목록으로$/ });
-      if (await crumb.count()) await crumb.first().click();
+      // Rows open the editor popup; 게시 검토 lives there. Leave any open editor first.
+      await closeContentEditor(page);
       await page.locator('#content-panel li').filter({ hasText: title }).last().getByRole('button').first().click();
       await page.getByRole('button', { name: '게시 검토', exact: true }).click();
       await dialog.getByRole('heading', { name: /게시 검토/ }).waitFor();
@@ -132,7 +131,7 @@ async function main() {
     assert.equal((await submit('program')).status(), 409); await blocked();
     assert.equal((await read()).program.find(item => item.id === program.id).published, false);
     await dialog.getByRole('button', { name: '돌아가기', exact: true }).click();
-    await openReview('합성 일정'); await dialog.getByText(/프로그램 표시가 꺼져/).waitFor();
+    await openReview('합성 일정'); await dialog.getByText(/시간표 표시가 꺼져/).waitFor();
     assert.equal((await submit('program')).status(), 200); await settlePublished(page);
 
     await publishPage({});

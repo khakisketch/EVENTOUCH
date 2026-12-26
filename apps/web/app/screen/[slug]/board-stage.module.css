@@ -10,6 +10,13 @@
    shared --text-* steps stop at 34px, so they have no token equivalent. Only
    the dark-surface tints that no token names are collected below. */
 .dark {
+  /* 시안 15: 기본 바탕은 코발트(흰 글자 대비 약 9:1). 「라이브 화면 꾸미기」의 배경·글자·강조색은 인라인으로 이 기본값을 덮는다. */
+  --stage: var(--cobalt);
+  --stage-2: color-mix(in srgb, var(--paper) 24%, transparent);
+  --stage-line: color-mix(in srgb, var(--paper) 40%, transparent);
+  --side-muted: color-mix(in srgb, var(--paper) 90%, transparent);
+  /* 코발트 위에서 주황이 3:1 이상이 되도록 흰색을 섞은 강조색. */
+  --brand: var(--brand-on-cobalt);
   --board-ink: var(--paper);
   /* Body text on the stage: just under pure white, easier on a bright projector. */
   --board-body: color-mix(in srgb, var(--paper) 91%, transparent);
@@ -415,7 +422,7 @@
 .dark :global(.display-content)[data-poll="l"] > :global(.display-frame) h2 { font-size: clamp(18px, min(2.6vw, 4.4vh), 60px); -webkit-line-clamp: 4; }
 .dark :global(.display-content)[data-poll] :global(.display-poll) {
   flex: 1;
-  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
   gap: clamp(6px, min(1.2vw, 1.8vh), 22px);
   min-height: 0;
 }
@@ -652,6 +659,13 @@
 
 .dark[data-cell-shape="round"] :global(.display-question) { border-radius: clamp(24px, 2.4vw, 48px); }
 .dark[data-cell-shape="round"] .quizScene { border-radius: clamp(24px, 2.4vw, 48px); }
+/* 투표 막대 줄: 표 수 옆 굵은 %, 아래 총 표 수·1인 1표 (시안 15). */
+.dark :global(.poll-row) strong { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: baseline; gap: 0 0.5em; }
+.dark :global(.poll-votes) { font-size: 0.62em; font-weight: var(--fw-strong); opacity: 0.9; }
+.dark :global(.poll-pct) { font-size: 1.05em; font-weight: var(--fw-heavy); }
+.dark :global(.poll-total) { margin: 0; font-size: clamp(16px, 1.6vw, 32px); font-weight: var(--fw-strong); color: var(--side-muted); word-break: keep-all; }
+.joinCard small.joinHint { color: var(--ink); font-size: clamp(11px, 1.05vw, 22px); }
+
 
 /* 세로 화면(2026-12-17, 독립 스크린 /display): 폭이 짧은 변이라 vw 기준 글자가 위쪽 1/4에 몰리고 QR 카드가 오른쪽 가운데에 떠 있었다.
    세로에서만, 그리고 독립 스크린(data-surface="display")에서만(가로 전광판과 /screen 보드, 760px 이하 휴대폰은 그대로): 참여형 장면은 한 열로 쌓고 QR 카드를 질문 아래 가운데에 크게 두며,
@@ -683,3 +697,4 @@
   .dark[data-surface="display"] :global(.display-content)[data-notice] > :global(.display-frame) h2 { font-size: clamp(34px, min(8vw, 6vh), 132px); }
   .dark[data-surface="display"] :global(.display-frame) .noticeBody p { font-size: min(clamp(26px, 5.4vw, 92px), 5vh, calc(100cqh / (var(--notice-lines, 6) * 1.6))); }
 }
+

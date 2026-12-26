@@ -28,7 +28,7 @@ import consoleUiStyles from "../console-ui/console-ui.module.css";
 import teamStyles from "./team.module.css";
 import OperationsPanels from "./OperationsPanels";
 import { consoleFetch, invalidateConsoleReads } from "../../../lib/console-api";
-import { roParticle } from "../../../lib/korean-particle";
+import { roParticle } from "../../../lib/korean-particle.cjs";
 import { acknowledgeOperatorReceipt, confirmsInvitation, getOperatorContextSnapshot, isOrganizationContextBlock, noteCommittedOperatorRoleChange, operatorFetch, refreshOperatorContext } from "../../../lib/operator-context";
 import { forgetOperatorReceipt } from "../../../lib/operator-receipts";
 import { useOrganizationReceipts } from "../../../lib/use-organization-receipts";
@@ -933,7 +933,7 @@ function StaffAssignmentPanel({
   return (
     <div className={teamStyles.assignPanel} id={`staff-assign-panel-${accountId}`}>
       <p className={teamStyles.assignLead}>
-        {accountName}님의 데스크·부스 배정은 행사별 체크In/Out 펄스 설정에서 지정합니다.
+        {accountName}님의 데스크·부스 배정은 행사별 입장·퇴장 설정에서 지정합니다.
         {events.length === 1
           ? " 배정할 행사가 하나뿐이라 미리 선택했습니다."
           : " 배정할 행사를 선택하세요."}
@@ -961,7 +961,7 @@ function StaffAssignmentPanel({
             className={teamStyles.assignLink}
             href={buildStaffAssignHandoffHref(chosen.id, accountId)}
           >
-            {chosen.name} 체크In/Out 펄스 · 스태프 배정으로 이동
+            {chosen.name} 입장·퇴장 · 스태프 배정으로 이동
           </ProductLink>
         </p>
       ) : events.length ? (
@@ -1494,11 +1494,9 @@ function OrgMembershipDisableButton({
   }
   return (
     <>
-      {!confirming ? (
-        <ProductButton type="button" className="button button-danger" disabled={frozen} onClick={open}>
-          {retryable ? "같은 요청으로 다시 시도" : "이 조직 소속 사용 중지"}
-        </ProductButton>
-      ) : null}
+      <ProductButton type="button" className="button button-danger" disabled={frozen} onClick={open}>
+        {retryable ? "같은 요청으로 다시 시도" : "이 조직 소속 사용 중지"}
+      </ProductButton>
       {confirming ? (
         <ConsoleConfirm
           summary={confirmLines(`${account.name}님을 이 조직에서 사용 중지할까요?\n\n역할은 바뀌지 않으며, 다른 조직의 소속과 로그인에는 영향이 없습니다.`)}
@@ -1667,11 +1665,9 @@ function OrgMembershipReactivateButton({
   }
   return (
     <>
-      {!confirming ? (
-        <ProductButton type="button" className="button button-secondary" disabled={frozen} onClick={open}>
-          {retryable ? "같은 요청으로 다시 시도" : "이 조직 소속 다시 활성화"}
-        </ProductButton>
-      ) : null}
+      <ProductButton type="button" className="button button-secondary" disabled={frozen} onClick={open}>
+        {retryable ? "같은 요청으로 다시 시도" : "이 조직 소속 다시 활성화"}
+      </ProductButton>
       {confirming ? (
         <ConsoleConfirm
           summary={confirmLines(`${account.name}님을 이 조직에서 다시 활성화할까요?\n\n역할은 바뀌지 않으며, 이 조직에만 적용됩니다. 다른 조직·로그인·비밀번호에는 영향이 없습니다.`)}

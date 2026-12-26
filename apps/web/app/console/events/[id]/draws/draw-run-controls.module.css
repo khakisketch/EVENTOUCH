@@ -1,0 +1,29 @@
+/* 돌리기 · 멈추기 (경품 추첨 실행). 큰 버튼 56px 이상, 토큰 색, 한글은 keep-all. */
+.root { display: grid; gap: var(--s3); word-break: keep-all; }
+.spinning { margin: 0; font-size: var(--text-xl); font-weight: var(--fw-heavy); color: var(--ink); }
+.winner { margin: 0; padding: var(--s3) var(--s4); border: 1px solid var(--line-strong); border-radius: var(--r-card); background: var(--surface-muted); font-size: var(--text-lg); color: var(--ink); overflow-wrap: anywhere; }
+.winner b { font-size: var(--text-xl); font-weight: var(--fw-heavy); }
+.count { display: inline-flex; align-items: center; gap: var(--s2); color: var(--ink); font-weight: var(--fw-strong); }
+.count output { min-width: 56px; text-align: center; font-size: var(--text-lg); }
+.count :is(button) { min-width: 56px; min-height: 56px; font-size: var(--text-xl); font-weight: var(--fw-heavy); }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); }
+.big { min-width: 200px; min-height: 64px; flex: 1 1 200px; font-size: var(--text-xl); font-weight: var(--fw-heavy); }
+.hint, .note { margin: 0; font-size: var(--text-sm); color: var(--muted); line-height: var(--lh-body); }
+.error { margin: 0; padding: var(--s2) var(--s3); border: 1px solid var(--warning-line); border-radius: var(--r-ctl); background: var(--warning-soft); color: var(--ink); font-size: var(--text-sm); }
+.recovery { display: grid; gap: var(--s2); padding: var(--s3); border: 1px solid var(--warning-line); border-radius: var(--r-ctl); background: var(--warning-soft); color: var(--ink); }
+.recovery p { margin: 0; font-size: var(--text-sm); }
+@media (prefers-reduced-motion: no-preference) {
+  .root[data-spinning="true"] .spinning { animation: drawRunPulse 1.2s ease-in-out infinite; }
+}
+@keyframes drawRunPulse { 50% { opacity: 0.6; } }
+.tiers { margin: 0; font-size: var(--text-sm); font-weight: var(--fw-strong); color: var(--ink); line-height: var(--lh-body); overflow-wrap: anywhere; }
+/* 등급표: 지금 뽑는 등수가 주황 테두리로 보인다. */
+.tierList { margin: 0; padding: 0; list-style: none; }
+.tierList li { display: grid; grid-template-columns: minmax(56px, auto) minmax(0, 1fr); align-items: center; gap: var(--s3); padding: var(--s2) var(--s3); border: 2px solid transparent; border-bottom-color: var(--line); }
+.tierList li[data-current="true"] { border-color: var(--action-primary); border-radius: var(--r-ctl); background: var(--brand-tint); }
+.tierList b { font-size: var(--text-lg); }
+.tierList span { display: grid; min-width: 0; overflow-wrap: anywhere; }
+.tierList small { color: var(--muted); font-size: var(--text-sm); }
+
+.after { display: grid; gap: 8px; }
+.afterLink { display: flex; align-items: center; justify-content: center; min-height: 48px; border: 1px solid var(--line-strong); border-radius: var(--radius); font-weight: var(--fw-strong); color: var(--ink); text-decoration: none; }

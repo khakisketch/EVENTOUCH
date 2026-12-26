@@ -1257,3 +1257,120 @@ button.drawerItemMain { cursor: pointer; min-height: 44px; align-content: center
 .kindGuideSteps li::before { content: counter(kind-step); flex: none; display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--kind-ink); color: var(--paper); font-size: var(--text-xs); font-weight: var(--fw-strong); }
 .screenOther { margin: var(--s2) 0 0; padding: var(--s3); border: 1px dashed var(--line); border-radius: var(--r-ctl); background: var(--surface-sunken); color: var(--ink); font-size: var(--text-sm); word-break: keep-all; }
 @media (max-width: 480px) { .kindGuideSteps { flex-direction: column; flex-basis: 100%; } }
+
+/* 2026-12-21 owner: 라이브 이벤트 화면을 codex 시안대로 (mockup 12): the program list is a table-like page of rows on every width; a row opens
+   the program on its own view (data-view, what only phones did before). Tokens only; titles wrap, numbers stay on one line; on a phone a row
+   reflows vertically (icon + title, then the chip, count and the way in), never a horizontal scroll. */
+.studioGrid { display: block; }
+.studioList > h2 { margin-top: var(--s4); }
+.studioGrid[data-view="list"] > .studioSelected { display: none; }
+.studioGrid[data-view="detail"] > .studioList { display: none; }
+.studioGrid[data-view="detail"] .studioSelected { padding: 0; border: 0; }
+.programHead,
+.programRow { display: grid; grid-template-columns: 48px minmax(0, 2.4fr) minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, .8fr) 96px; align-items: center; column-gap: var(--s3); }
+.programHead { padding: var(--s2) var(--s3); border-bottom: 1px solid var(--line); color: var(--muted); font-size: var(--text-sm); }
+.programHead > :first-child { grid-column: 1 / 3; }
+.studioChoices > li + li { border-top: 1px solid var(--line); }
+.studioChoices .programRow { grid-template-columns: 48px minmax(0, 2.4fr) minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, .8fr) 96px; column-gap: var(--s3); min-height: 72px; padding: var(--s3); border: 0; border-radius: 0; cursor: pointer; }
+.studioChoices .programRow:hover:not(:disabled) { background: var(--surface-muted); }
+.studioChoices .programRow[aria-pressed="true"] { background: transparent; border: 0; }
+.programRowTitle { min-width: 0; font-size: var(--text-lg); font-weight: var(--fw-strong); overflow-wrap: anywhere; word-break: keep-all; }
+.studioChoices .programRow > .programRowType,
+.studioChoices .programRow .programRowCount { color: var(--ink); font-size: var(--text-md); word-break: keep-all; }
+.programRowCount b { font-weight: var(--fw-strong); white-space: nowrap; }
+/* 행 끝 「⋯」 메뉴(삭제, 2026-12-22): 행 버튼 옆 44px 칸. 머리 줄도 같은 폭만큼 비운다. */
+.studioChoices > .programRowItem { display: flex; align-items: center; }
+.studioChoices > .programRowItem > .programRow { flex: 1 1 auto; min-width: 0; }
+.programRowMenu { flex: 0 0 60px; }
+.studioChoices .programRowMenu .programRowRemove { min-width: 44px; min-height: 44px; padding: 0 var(--s3); color: var(--danger); word-break: keep-all; white-space: nowrap; }
+.studioList .programHead,
+.studioChoices > li:not(.programRowItem) > .programRow { padding-right: calc(var(--s3) + 60px); }
+.programRowState { display: flex; flex-wrap: wrap; gap: var(--s1); }
+.studioChoices .programChip { display: inline-flex; align-items: center; min-height: 28px; padding: 0 var(--s3); border-radius: var(--r-pill); background: var(--surface-muted); color: var(--muted); font-size: var(--text-sm); font-weight: var(--fw-strong); white-space: nowrap; }
+.studioChoices .programChip[data-tone="live"] { background: var(--success-soft); color: var(--success); }
+.studioChoices .programChip[data-tone="air"] { background: var(--info-soft); color: var(--info); }
+.studioChoices .programRowGo { color: var(--ink); font-weight: var(--fw-strong); white-space: nowrap; }
+@media (max-width: 768px) {
+  .programHead { display: none; }
+  .studioChoices > li:not(.programRowItem) > .programRow { padding-right: var(--s3); }
+  .studioChoices .programRow { grid-template-columns: 48px minmax(0, 1fr) auto; grid-template-areas: "tile title go" "tile type type" "tile state count"; row-gap: var(--s1); }
+  .studioChoices .programRow > :nth-child(1) { grid-area: tile; align-self: start; }
+  .studioChoices .programRow > .programRowTitle { grid-area: title; }
+  .studioChoices .programRow > .programRowType { grid-area: type; color: var(--muted); font-size: var(--text-sm); }
+  .studioChoices .programRow > .programRowState { grid-area: state; }
+  .studioChoices .programRow > .programRowCount { grid-area: count; justify-self: end; }
+  .studioChoices .programRow > .programRowGo { grid-area: go; }
+}
+
+/* 이벤트 만들기 (mockup 13): three columns on a wide dialog (참여형 · 추첨·순위 · 사진·게시판), one on a phone; big tiles >= 88px. */
+@media (min-width: 900px) {
+  .templateGroups { grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; gap: var(--s5); }
+  .templateGroup ul { grid-template-columns: minmax(0, 1fr); }
+}
+.templateTile.templateTile { min-height: 88px; }
+.templateGroupTitle { padding-bottom: var(--s2); border-bottom: 1px solid var(--line); font-size: var(--text-lg); }
+
+/* 진행 화면 (mockups 14·17·18·19): left = the big preview and what the program is doing (results, questions, draw), right = 응답 현황 and the few actions
+   in order, one primary at a time; the rarely used screen controls sit in 「더 보기」. Phones stack the two columns (preview first). Tokens only. */
+.opLayout { display: grid; grid-template-columns: minmax(0, 1.9fr) minmax(280px, 1fr); gap: var(--s5); align-items: start; }
+.opMain, .opSide { min-width: 0; }
+.opSide { display: grid; gap: var(--s3); position: sticky; top: var(--s4); padding: var(--s4); border: 1px solid var(--line); border-radius: var(--r-card); background: var(--paper); }
+.studioSelected .opSide .rowActions { margin: 0; flex-direction: column; align-items: stretch; }
+.studioSelected .opSide .rowActions > * { width: 100%; min-height: 48px; }
+.opStatusTitle { margin: 0; font-size: var(--text-lg); font-weight: var(--fw-strong); }
+.opStatus { display: grid; gap: var(--s2); min-width: 0; }
+.opSide .moduleFoot { flex-wrap: wrap; }
+.moreMenu { border-top: 1px solid var(--line); padding-top: var(--s2); }
+.moreMenu > summary { display: flex; align-items: center; min-height: 44px; color: var(--muted); font-weight: var(--fw-strong); cursor: pointer; list-style: none; }
+.moreMenu > summary::-webkit-details-marker { display: none; }
+.moreMenu > summary::after { content: ""; width: 8px; height: 8px; margin-left: var(--s2); border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: translateY(-2px) rotate(45deg); }
+.moreMenu[open] > summary::after { transform: translateY(2px) rotate(225deg); }
+.moreMenu:focus-within, .moreMenu > summary:focus-visible { outline-offset: 2px; }
+@media (max-width: 960px) {
+  .opLayout { grid-template-columns: minmax(0, 1fr); gap: var(--s4); }
+  .opSide { position: static; padding: var(--s3); }
+}
+/* In the narrow 응답 현황 card a poll row is label + count/percent on one line with the bar under it. */
+.opStatus .resultBars li { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "name stat" "bar bar"; row-gap: var(--s1); padding: var(--s2) 0; font-size: var(--text-md); }
+.opStatus .resultBars li > :nth-child(1) { grid-area: name; overflow-wrap: anywhere; word-break: keep-all; }
+.opStatus .resultBars li > :nth-child(2) { grid-area: bar; height: 8px; }
+.opStatus .resultBars li > :nth-child(3) { grid-area: stat; white-space: nowrap; }
+.opStatus .resultBars .resultTotal { grid-template-columns: minmax(0, 1fr); }
+.listNote { display: flex; align-items: flex-start; gap: var(--s2); margin: var(--s3) 0 0; color: var(--muted); font-size: var(--text-sm); word-break: keep-all; }
+.listNote svg { flex: none; width: 18px; height: 18px; margin-top: 2px; }
+.templateNote { grid-column: 1 / -1; }
+
+/* 2026-12-21 owner: 포토 승인을 codex 시안(05)대로 — 상태 칩과 사진 격자, 카드마다 큰 승인/숨기기. */
+.srOnlyStatus { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.photoFilterChips { display: flex; flex-wrap: wrap; gap: var(--s2); margin-bottom: var(--s4); }
+.photoFilterChip {
+  min-height: 44px;
+  padding: 0 var(--s4);
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  background: var(--surface-muted);
+  color: var(--ink);
+  font: inherit;
+  font-weight: var(--fw-strong);
+  cursor: pointer;
+}
+.photoFilterChip[aria-pressed="true"] { border-color: var(--ink); background: var(--ink); color: var(--paper); }
+.photoGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); gap: var(--s4); margin: 0; padding: 0; list-style: none; }
+.photoCard { display: grid; align-content: start; gap: var(--s2); min-width: 0; }
+.photoCardImage { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: var(--r-ctl); background: var(--surface-muted); }
+.photoCardText { display: grid; gap: 2px; margin: 0; min-width: 0; word-break: keep-all; overflow-wrap: anywhere; }
+.photoCardText span { color: var(--muted); font-size: var(--text-sm); }
+.photoCardActions { display: flex; flex-wrap: wrap; gap: var(--s2); }
+.photoCardActions > * { flex: 1 1 96px; min-height: 44px; }
+.photoCard > :where([role="group"], div):not(.photoCardActions) { grid-column: 1 / -1; }
+
+/* 시안 14·17·18·19: 선택한 프로그램 상세는 자기 머리를 갖는다. 접는 줄(요약)은 보이지 않고 아래 칸이 항상 열려 있다. */
+.studioSelected .moduleCard .moduleDetails > summary.moduleSummary { display: none; }
+.studioSelected .moduleCard { gap: var(--s4); }
+.studioSelected { border: 0; padding: 0; }
+.opSide:has(> [aria-label="응답 현황"], > [aria-label="퀴즈 진행"], > [aria-label="당첨자 추첨"]) { box-shadow: none; }
+
+.reviewStatus { display: inline-flex; }
+.reviewChip { display: inline-flex; align-items: center; gap: var(--s2); min-height: 44px; padding: 0 var(--s4); border: 1px solid var(--line-strong); border-radius: var(--r-pill); background: var(--paper); color: var(--ink); font: inherit; font-size: var(--text-sm); font-weight: var(--fw-strong); cursor: pointer; white-space: nowrap; }
+.reviewChip:hover { background: var(--surface-muted); }
+.reviewChip { margin-inline-start: var(--s3); }

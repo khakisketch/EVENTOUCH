@@ -1,9 +1,10 @@
 "use client";
 
-// 대형 화면 현황(읽기 전용): 행사 대형 화면과 독립 스크린이 지금 무엇을 보여 주는지, 연결은 되어 있는지를 카드로 본다.
+// 실시간 화면 보기(읽기 전용): 행사 대형 화면과 독립 스크린이 지금 무엇을 보여 주는지, 연결은 되어 있는지를 카드로 본다.
 // 미리보기는 실제 장면 컴포넌트다. 행사 화면은 공개 대형 화면(/screen/:slug)을, 독립 스크린은 운영자 읽기(GET /api/events/:id/screens/:screenId/view)로
 // 같은 장면을 그리는 /display/preview/... 를 iframe으로 띄운다. 토큰은 쓰지 않는다. 설정 변경은 대형 화면 서랍에서 한다.
 
+import { roParticle } from "../../../../../lib/korean-particle.cjs";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import ProductButton from "../../../../ui/ProductButton";
 import ProductLink from "../../../../ui/ProductLink";
@@ -95,7 +96,7 @@ export default function ScreensStatusWorkspace({ eventId }: { eventId: string })
   const [canChange, setCanChange] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
   const [notes, setNotes] = useState<Record<string, { tone: "ok" | "bad"; text: string }>>({});
-  // 권한은 대형 화면 서랍과 같다(screen.content.set). 읽지 못하면 읽기 전용으로 둔다.
+  // 권한은 대형 화면 팝업과 같다(screen.content.set). 읽지 못하면 읽기 전용으로 둔다.
   useEffect(() => {
     let live = true;
     void readLoaded(eventId).then((loaded) => {
@@ -138,7 +139,7 @@ export default function ScreensStatusWorkspace({ eventId }: { eventId: string })
       return;
     }
     const applied = resultRows(outcome.data, { [screen.id]: screen.name })[0]?.outcome === "applied";
-    setNotes((current) => ({ ...current, [screen.id]: applied ? { tone: "ok", text: `‘${label}’(으)로 바꿨습니다.` } : { tone: "bad", text: "스크린이 그사이 바뀌어 적용하지 않았습니다. 새로 불러왔습니다." } }));
+    setNotes((current) => ({ ...current, [screen.id]: applied ? { tone: "ok", text: `‘${label}’${roParticle(label)} 바꿨습니다.` } : { tone: "bad", text: "스크린이 그사이 바뀌어 적용하지 않았습니다. 새로 불러왔습니다." } }));
     if (applied) setOpenId(null);
     await screens.reload();
   }
@@ -148,22 +149,22 @@ export default function ScreensStatusWorkspace({ eventId }: { eventId: string })
   if (screens.read === "forbidden") {
     return (
       <ConsolePage pageId="screensStatus" eventId={eventId}>
-        <ConsoleStatePanel kind="failed" reason="forbidden" message="대형 화면 현황은 조직 소유자 또는 이 행사의 운영 멤버만 볼 수 있습니다."
-          actions={<ProductLink variant="secondary" href={`/console/events/${encodeURIComponent(eventId)}`}>참가자 현황으로</ProductLink>} />
+        <ConsoleStatePanel kind="failed" reason="forbidden" message="실시간 화면 보기는 조직 소유자 또는 이 행사의 운영 멤버만 볼 수 있습니다."
+          actions={<ProductLink variant="secondary" href={`/console/events/${encodeURIComponent(eventId)}`}>행사 홈으로</ProductLink>} />
       </ConsolePage>
     );
   }
   if ((contextRead === "error" && !context) || (screens.read === "error" && !screens.view)) {
     return (
       <ConsolePage pageId="screensStatus" eventId={eventId}>
-        <ConsoleStatePanel kind="failed" message="대형 화면 현황을 불러오지 못했습니다. 잠시 뒤 다시 시도해 주세요." reason="error" onRetry={retry} />
+        <ConsoleStatePanel kind="failed" message="실시간 화면 보기를 불러오지 못했습니다. 잠시 뒤 다시 시도해 주세요." reason="error" onRetry={retry} />
       </ConsolePage>
     );
   }
   if (!context || !screens.view) {
     return (
       <ConsolePage pageId="screensStatus" eventId={eventId}>
-        <ConsoleStatePanel kind="loading" shape="cards" message="대형 화면 현황을 불러오고 있습니다." />
+        <ConsoleStatePanel kind="loading" shape="cards" message="실시간 화면 보기를 불러오고 있습니다." />
       </ConsolePage>
     );
   }
@@ -191,7 +192,8 @@ export default function ScreensStatusWorkspace({ eventId }: { eventId: string })
             <h2 className={styles.name}>행사 대형 화면</h2>
             <StatusPill tone={mainTone} dot size="sm">{line.tag}</StatusPill>
           </div>
-          <p className={styles.shows}>{line.name}</p>
+          <p className={styles.note} data-screen-what="main">발표 화면(HDMI)과 아래 주소를 연 기기에 나오는 화면</p>
+          <p className={styles.shows}>{line.kind === "on" || line.kind === "idle" ? <>지금 나오는 것: <strong>{line.name}</strong></> : line.name}</p>
           {screen.slug ? (
             <PreviewFrame src={`/screen/${encodeURIComponent(screen.slug)}`} title="행사 대형 화면 실시간 미리보기" />
           ) : <p className={styles.note} role="status">대형 화면 주소를 확인하는 중입니다.</p>}
@@ -212,7 +214,9 @@ export default function ScreensStatusWorkspace({ eventId }: { eventId: string })
                 <h2 className={styles.name}>{item.name}</h2>
                 <StatusPill tone={connection.tone} dot size="sm" title={connection.hint}>{connection.label}</StatusPill>
               </div>
-              <p className={styles.shows}>{shows}</p>
+              <p className={styles.note} data-screen-what="independent">「{item.name}」 주소로 따로 연결한 기기에만 나오는 화면</p>
+              {/* 끊긴 화면의 내용은 지금 보이는 것이 아니라 다시 연결되면 나올 것이다. */}
+              <p className={styles.shows}>{item.presence.state === "connected" ? "지금 나오는 것" : "연결되면 나올 것"}: <strong>{shows}</strong></p>
               <PreviewFrame src={`/display/preview/${encodeURIComponent(eventId)}/${encodeURIComponent(item.id)}`} title={`${item.name} 실시간 미리보기`} />
               <p className={styles.note} data-screen-address-note="independent">
                 주소는 만들거나 재발급할 때 한 번만 보입니다. 잃어버렸으면 대형 화면 바꾸기 › 독립 스크린에서{" "}
@@ -238,7 +242,7 @@ export default function ScreensStatusWorkspace({ eventId }: { eventId: string })
       {live.length === 0 ? (
         <ConsoleEmptyState kind="empty" size="sm" title="독립 스크린이 없습니다"
           description="별도 모니터에 다른 화면을 띄우려면 대형 화면 › 독립 스크린에서 추가하세요."
-          action={<ProductButton type="button" variant="ghost" onClick={() => openScreenDrawer(eventId)}>독립 스크린 추가하러 가기</ProductButton>} />
+          action={<ProductButton type="button" variant="ghost" onClick={() => openScreenDrawer(eventId, "screens")}>독립 스크린 추가하러 가기</ProductButton>} />
       ) : null}
     </ConsolePage>
   );

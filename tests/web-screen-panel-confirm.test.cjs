@@ -30,6 +30,7 @@ function load(full) {
     if (name.endsWith('/ConsoleIcons')) return { ExternalLinkIcon: () => null };
     if (name.startsWith('.')) {
       const base = path.resolve(path.dirname(full), name);
+      if (name.endsWith('.cjs')) return require(base);
       const target = ['.tsx', '.ts'].map((ext) => base + ext).find((candidate) => fs.existsSync(candidate));
       if (target) return load(target);
     }
@@ -43,6 +44,8 @@ function load(full) {
 const { window } = parseHTML('<!doctype html><html><body></body></html>');
 Object.assign(globalThis, { window, document: window.document, HTMLElement: window.HTMLElement, Node: window.Node, IS_REACT_ACT_ENVIRONMENT: true });
 window.requestAnimationFrame = (callback) => setTimeout(callback, 0);
+window.HTMLElement.prototype.getClientRects = () => [{}];
+window.matchMedia = () => ({ matches: true, addEventListener() {}, removeEventListener() {} });
 const { createRoot } = webRequire('react-dom/client');
 const Panel = load(path.join(__dirname, '../apps/web/app/console/events/[id]/programs/ScreenManagementPanel.tsx')).default;
 

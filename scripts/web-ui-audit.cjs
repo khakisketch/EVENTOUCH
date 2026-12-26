@@ -1,5 +1,5 @@
 'use strict';
-const { messageStep, openRecipientList, openMessagePanel, openMessageMore } = require('./ui-journey-helpers.cjs');
+const { messageStep, openRecipientList, openMessagePanel, openMessageMore, openProgram } = require('./ui-journey-helpers.cjs');
 
 const { chooseRadio, settleLayout, settleConsoleLanding, menuTitle, menuPath } = require('./ui-journey-helpers.cjs');
 const fs = require('node:fs');
@@ -124,17 +124,24 @@ const check = (name, condition) => { assert.ok(condition, name); checks.push(nam
     await page.setViewportSize({ width: 390, height: 844 });
     await page.waitForFunction(() => document.querySelector('[role="dialog"]')?.getAttribute('aria-modal') === 'true');
     check('phone detail is modal', await page.evaluate(() => document.body.style.overflow === 'hidden'));
-    const printDisclosure = panel.locator('summary').filter({ hasText: '명찰 인쇄' });
+    // 2026-12-22: 명찰 인쇄는 접힘이 아니라 단추이고, 누르면 제 팝업이 뜬다.
+    const printButton = panel.getByRole('button', { name: '명찰 인쇄', exact: true });
     const closeDetail = panel.getByRole('button', { name: '닫기', exact: true });
     await closeDetail.focus(); await page.keyboard.press('Tab');
-    // The first stop is the header's visible close (X) control (V24), never a collapsed print field.
+    // The first stop is the header's visible close (X) control (V24), never a print field.
     check('phone detail wraps to its first visible control, not a collapsed print field', await panel.getByRole('button', { name: '참가자 상세 닫기' }).evaluate(el => el === document.activeElement));
     await page.keyboard.press('Shift+Tab');
     check('phone detail wraps backwards to its close action', await closeDetail.evaluate(el => el === document.activeElement));
-    // The name-tag preview mounts after the disclosure's toggle event, so wait for it before tabbing.
-    await printDisclosure.press('Enter'); await panel.getByLabel('용지 규격', { exact: true }).waitFor(); await printDisclosure.focus(); await page.keyboard.press('Tab');
-    check('the paper choice becomes tabbable after opening the print disclosure', await panel.getByLabel('용지 규격', { exact: true }).evaluate(el => el === document.activeElement));
-    await printDisclosure.press('Enter');
+    await printButton.press('Enter');
+    const printDialog = page.getByRole('dialog', { name: /명찰 인쇄$/ });
+    const paper = printDialog.getByLabel('용지 규격', { exact: true });
+    await paper.waitFor();
+    let paperFocused = false;
+    for (let step = 0; step < 6 && !paperFocused; step += 1) { await page.keyboard.press('Tab'); paperFocused = await paper.evaluate(el => el === document.activeElement); }
+    check('the paper choice is tabbable in the print popup', paperFocused);
+    await a11y(page, 'phone print popup');
+    await page.keyboard.press('Escape'); await printDialog.waitFor({ state: 'detached' });
+    check('closing the print popup returns focus to its button', await printButton.evaluate(el => el === document.activeElement));
     await a11y(page, 'phone inspector');
     await page.screenshot({ path: path.join(out, 'roster-phone.png') });
     await panel.getByRole('button', { name: '닫기', exact: true }).click();
@@ -173,15 +180,17 @@ const check = (name, condition) => { assert.ok(condition, name); checks.push(nam
     const workspace = (await f.harness.database.query('SELECT payload FROM event_workspaces WHERE event_id=$1', [f.eventId])).rows[0].payload;
     const person = workspace.participants.find(p => p.status === 'APPROVED');
     await guest.goto(`${f.baseUrl}/event/${f.slug}/engage?ticket=${encodeURIComponent(person.ticket)}`, { waitUntil: 'networkidle' });
-    const disclosure = guest.locator('details').filter({ has: guest.locator('input[type="radio"][value="5"]') }).first();
-    if (!await disclosure.getAttribute('open')) { if (!await disclosure.evaluate(el => el.open)) await disclosure.locator('summary').click(); }
-    check('open attendee program has a visible collapse indicator', await disclosure.locator('summary').evaluate(el=>getComputedStyle(el,'::after').content.includes('−')));
-    const rating = disclosure.locator('input[type="radio"][value="5"]').first(); await rating.check();
-    const comment = disclosure.locator('textarea').first(); await comment.fill('접어도 보존할 응답');
-    await disclosure.locator('summary').click();
-    check('closed attendee program has a visible expand indicator', await disclosure.locator('summary').evaluate(el=>getComputedStyle(el,'::after').content.includes('+')));
-    await disclosure.locator('summary').click();
-    check('program folding preserves answers', await rating.isChecked() && await comment.inputValue() === '접어도 보존할 응답');
+    // 2026-12-23: the list has one row per event and an event opens on its own screen, where nothing folds; the answers
+    // being typed must survive going back to the list and opening it again.
+    let disclosure = await openProgram(guest, '통합 감사 만족도');
+    let rating = disclosure.locator('input[type="radio"][value="5"]').first(); await rating.check();
+    let comment = disclosure.locator('textarea').first(); await comment.fill('접어도 보존할 응답');
+    await guest.getByRole('link', { name: '라이브 이벤트 목록으로 돌아가기', exact: true }).click();
+    await guest.locator('[data-engage-row]').first().waitFor();
+    disclosure = await openProgram(guest, '통합 감사 만족도');
+    rating = disclosure.locator('input[type="radio"][value="5"]').first();
+    comment = disclosure.locator('textarea').first();
+    check('leaving the event and opening it again preserves answers', await rating.isChecked() && await comment.inputValue() === '접어도 보존할 응답');
     for (const width of [320, 390]) {
       await guest.setViewportSize({ width, height: 844 });
       const labels = disclosure.locator('fieldset').first().locator('label');
@@ -214,7 +223,8 @@ const check = (name, condition) => { assert.ok(condition, name); checks.push(nam
     await chooseRadio(choices,'campaign-channel','ALIMTALK');
     check('channel changes preserve message text', await choices.locator('#campaign-body').inputValue()==='채널을 바꿔도 보존할 문구');
     await chooseRadio(choices,'campaign-channel','SMS');
-    check('SMS card discloses the long-message switch', await channels.innerText().then(t=>t.includes('장문')));
+    // 2026-12-23: the three methods are one joined bar; the hint is the choice's tooltip and the length line says 단문·장문.
+    check('SMS card discloses the long-message switch', (await channels.locator('label').first().getAttribute('title')).includes('장문') && (await choices.locator('#campaign-body-length').innerText()).includes('단문'));
     await a11y(choices,'message channel choices');
     await choices.screenshot({path:path.join(out,'channel-choices-desktop.png'),fullPage:true});
     await choices.setViewportSize({width:390,height:844});
@@ -223,12 +233,12 @@ const check = (name, condition) => { assert.ok(condition, name); checks.push(nam
     check('message choices have no phone overflow', await choices.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     await a11y(choices,'phone message choices');
     await choices.screenshot({path:path.join(out,'channel-choices-phone.png'),fullPage:true});
-    await openMessageMore(choices); // the saved-template picker and its 템플릿 관리 link sit under 더 보기 for 문자
-    await choices.getByRole('button',{name:/^템플릿 관리/}).first().click();
-    // 2026-12-16: 작성 화면의 「템플릿 관리」는 작성 내용을 둔 채 템플릿 편집 서랍(#template-editor-heading)을 그 위에 연다.
+    await choices.getByRole('button',{name:'새 템플릿',exact:true}).click();
+    // 2026-12-23: 작성 화면의 「새 템플릿」은 작성 내용을 둔 채 템플릿 편집 팝업(#template-editor-heading)을 그 위에 연다.
     await choices.locator('#template-editor-heading').waitFor({ state: 'visible' });
     await chooseRadio(choices,'template-channel','ALIMTALK');
-    check('template channel reveals required approved template ID', await choices.locator('#template-solapi-id').isVisible() && await choices.locator('#template-solapi-id').getAttribute('required')!==null);
+    // 2026-12-23: a template can be saved without an ID and sent for 검수 afterwards; the field takes an already approved one.
+    check('template channel reveals the approved template ID field and how to get one', await choices.locator('#template-solapi-id').isVisible() && await choices.getByText(/「검수 요청」/).first().isVisible());
     check('template and campaign selections remain independent', await channels.locator('input:checked').inputValue()==='SMS');
     check('choosing channels never executes a write', choiceWrites===0);
     await choices.close();
@@ -239,12 +249,20 @@ const check = (name, condition) => { assert.ok(condition, name); checks.push(nam
     await a11y(ops,'desk saved choices');
     ops.once('dialog', dialog=>dialog.accept());
     await ops.keyboard.press('Escape'); await ops.getByRole('dialog').waitFor({state:'detached'});
-    // 2026-12-08 (X3): 부스와 그 인증 방식 접힘은 현장 운영 화면이 아니라 자기 화면(/booths)에 있다.
+    // 2026-12-08 (X3): 부스와 그 인증 방식은 현장 운영 화면이 아니라 자기 화면(/booths)에 있다. 2026-12-25 (UF30): 접힘 없이 그대로 보인다.
     await ops.goto(`${base}/booths`,{waitUntil:'networkidle'});
-    const modeSummary=ops.locator('summary[data-disclosure-indicator]').filter({hasText:'인증 방식'});
-    check('operational settings advertise their closed state', await modeSummary.evaluate(el=>getComputedStyle(el,'::after').content.includes('+')));
-    await modeSummary.focus(); await ops.keyboard.press('Enter');
-    check('operational settings open with the keyboard and show their state', await modeSummary.evaluate(el=>el.parentElement.open && getComputedStyle(el,'::after').content.includes('−')));
+    const modeSection=ops.locator(':is(section,[role=region])[aria-labelledby="ops-booth-mode"]');
+    check('the booth 인증 방식 is in sight without a fold', await modeSection.getByRole('button',{name:'참가자 셀프 스캔',exact:true}).isVisible() && await modeSection.locator('details').count()===0);
+    // The settings that do fold (럭키번호 범위 설정) start open (2026-12-22, owner). The indicator is one chevron that turns over between open and closed (globals.css).
+    await ops.goto(`${base}/draws#draws-lucky`,{waitUntil:'networkidle'});
+    const foldSummary=ops.locator('#draws-lucky-range-setup > summary[data-disclosure-indicator]');
+    await foldSummary.waitFor();
+    const chevron = () => foldSummary.evaluate(el=>{const style=getComputedStyle(el,'::after');return{open:el.parentElement.open,drawn:parseFloat(style.borderRightWidth)>0&&parseFloat(style.width)>0,transform:style.transform};});
+    const initialState = await chevron();
+    check('operational settings advertise their open state', initialState.open && initialState.drawn);
+    await foldSummary.focus(); await ops.keyboard.press('Enter');
+    const closedState = await chevron();
+    check('operational settings close with the keyboard and show their state', !closedState.open && closedState.drawn && closedState.transform !== initialState.transform);
     await ops.close();
     const draw = await context.newPage(); draw.on('pageerror',error=>errors.push(error.message));
     // Draws is master-detail now: deep-link the program so its detail card is the selected one,
@@ -253,16 +271,16 @@ const check = (name, condition) => { assert.ok(condition, name); checks.push(nam
     await draw.goto(`${base}/draws#draw-program-${encodeURIComponent(drawProgramId)}`,{waitUntil:'networkidle'});
     const unpublished = draw.locator('section[id^="draw-program-"]').filter({hasText:'통합 감사 럭키드로우 프로그램'});
     const publishEmpty = unpublished.getByRole('switch',{name:'결과 공개 허용',exact:true});
-    check('an open unpublished draw without winners offers a recovery action', await publishEmpty.isVisible() && await unpublished.getByRole('button',{name:'1명 추첨 실행',exact:true}).isDisabled());
+    check('an open unpublished draw without winners offers a recovery action', await publishEmpty.isVisible() && await unpublished.getByRole('button',{name:'화면 없이 1명 바로 뽑기',exact:true}).isDisabled());
     await publishEmpty.focus(); await draw.keyboard.press('Space');
-    let review = draw.getByRole('group',{name:'실행 확인',exact:true});
+    let review = draw.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]');
     check('publishing future results explains the effect before confirmation', await review.getByText(/지금 추첨이 실행되지는 않습니다/).isVisible());
     await review.getByRole('button',{name:'취소',exact:true}).focus(); await draw.keyboard.press('Enter');
     await draw.waitForFunction(el=>document.activeElement===el,await publishEmpty.elementHandle());
     check('cancelling an inline confirmation returns keyboard focus to its action', await publishEmpty.evaluate(el=>document.activeElement===el));
     let drawState = (await f.harness.database.query('SELECT payload FROM event_workspaces WHERE event_id=$1',[f.eventId])).rows[0].payload.drawPrograms.find(p=>p.name==='통합 감사 럭키드로우 프로그램');
     check('cancelling publication does not change or run the draw', drawState.published===false && drawState.winners.length===0);
-    await publishEmpty.click(); review=draw.getByRole('group',{name:'실행 확인',exact:true});
+    await publishEmpty.click(); review=draw.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]');
     await review.getByRole('button',{name:'공개 허용',exact:true}).click();
     await draw.getByText('럭키드로우 결과를 공개했습니다.',{exact:true}).waitFor();
     drawState = (await f.harness.database.query('SELECT payload FROM event_workspaces WHERE event_id=$1',[f.eventId])).rows[0].payload.drawPrograms.find(p=>p.name==='통합 감사 럭키드로우 프로그램');
@@ -272,12 +290,13 @@ const check = (name, condition) => { assert.ok(condition, name); checks.push(nam
     // the database assertion above still proves publication and no draw.
     await draw.waitForFunction(() => [...document.querySelectorAll('section[id^="draw-program-"]')].some(row =>
       row.textContent.includes('통합 감사 럭키드로우 프로그램') && [...row.querySelectorAll('button')].some(button =>
-        button.textContent.trim() === '1명 추첨 실행' && !button.disabled)));
-    check('confirming publication enables ordinary drawing', await unpublished.getByRole('button',{name:'1명 추첨 실행',exact:true}).isEnabled());
+        button.textContent.trim() === '화면 없이 1명 바로 뽑기' && !button.disabled)));
+    check('confirming publication enables ordinary drawing', await unpublished.getByRole('button',{name:'화면 없이 1명 바로 뽑기',exact:true}).isEnabled());
     const moduleUpdate = await f.helpers.requestJson(f.harness.baseUrl,`/api/events/${f.eventId}/commands`,{method:'POST',cookie:f.manager.cookie,body:{commandId:require('node:crypto').randomUUID(),command:'module.status',payload:{id:drawState.moduleId,status:'DRAFT'}}});
     assert.equal(moduleUpdate.status,200,'fixture module can be made private');
     await draw.reload({waitUntil:'networkidle'});
-    check('private stage only blocks stage execution, not ordinary drawing', await unpublished.getByRole('button',{name:'1명 추첨 실행',exact:true}).isEnabled() && await unpublished.getByRole('button',{name:'무대 터치 실행',exact:true}).isDisabled());
+    // 2026-12-22 (owner): the stage run happens on 라이브 이벤트 현황; this screen links there and keeps the ordinary draw.
+    check('private stage only blocks stage execution, not ordinary drawing', await unpublished.getByRole('button',{name:'화면 없이 1명 바로 뽑기',exact:true}).isEnabled() && await unpublished.getByRole('link',{name:'라이브 이벤트 현황에서 실행',exact:true}).count()===1);
     check('stage-only blocker is labeled for the stage action', await unpublished.getByText(/무대 터치 실행 전제:.*무대 프로그램 공개 필요/).isVisible() && await unpublished.locator('[id^="run-blockers-"]').count()===0);
     // Program settings open in a dialog from the detail card's 설정 수정 action.
     await unpublished.getByRole('button',{name:'설정 수정',exact:true}).click();
@@ -288,7 +307,7 @@ const check = (name, condition) => { assert.ok(condition, name); checks.push(nam
     for (const width of [390,320]) {
       await list.setViewportSize({width,height:844});
       await list.goto(`${base}/programs`,{waitUntil:'networkidle'});
-      const createButton=list.getByRole('button',{name:'프로그램 추가',exact:true});
+      const createButton=list.getByRole('link',{name:'이벤트 만들기',exact:true});
       const refreshButton=list.getByRole('button',{name:'새로고침',exact:true});
       const pair=await Promise.all([createButton.boundingBox(),refreshButton.boundingBox()]);
       check(`program actions share a touch-sized row at ${width}`, pair.every(b=>b && b.height>=44) && Math.abs(pair[0].y-pair[1].y)<1);

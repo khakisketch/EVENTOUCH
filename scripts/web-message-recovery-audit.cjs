@@ -11,7 +11,7 @@ const axeSource = require('axe-core').source;
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
-const { messageStep, openRecipientList, openMessageMore, confirmMessageSend } = require('./ui-journey-helpers.cjs');
+const { setMessageTitle, selectedRecipients, messageStep, openRecipientList, openMessageMore, confirmMessageSend } = require('./ui-journey-helpers.cjs');
 const before = process.argv.includes('--before');
 let phase = 'setup';
 async function main() {
@@ -78,16 +78,15 @@ async function main() {
     async function prepare(title) {
       await page.goto(`${fixture.baseUrl}/console/events/${fixture.eventId}/messages?to=${encodeURIComponent(person.id)}`, { waitUntil: 'networkidle' });
       // Reopened 2026-11-24 (시안 A): the record title is an optional field under 더 보기.
-      await openMessageMore(page);
-      await page.locator('#campaign-title').fill(title);
       await page.locator('#campaign-body').fill('외부로 나가지 않는 합성 본문');
+      await setMessageTitle(page, title);
       // Reopened 2026-11-23: the review zone is always on screen; no step button to press.
       await messageStep(page, 3);
       const mock = page.getByLabel(/실제 전송 없이 모의 기록/);
       if (!(await mock.isChecked())) await mock.check();
       await page.locator('#campaign-submit').click();
       // V3.3: the review is step 3; its confirm checkbox and final button live in the group 「실행 확인」.
-      await confirmMessageSend(page, '모의 기록 남기기');
+      await confirmMessageSend(page, '연습 기록 남기기');
     }
     const recovery = page.getByRole('region', { name: '발송 요청 확인 필요' });
     const first = '합성 발송 복구 원래 요청';
@@ -152,11 +151,10 @@ async function main() {
     if (!(await page.locator('#campaign-submit').isVisible())) await page.locator('#message-compose-open').click();
     await openRecipientList(page);
     await page.locator('ul[aria-label="참가자 선택"] li').filter({ hasText: person.name }).locator('input[type="checkbox"]').check();
-    assert.match(await page.locator('#recipient-summary').innerText(), /선택 1명/);
+    assert.equal(await selectedRecipients(page), 1);
     await messageStep(page, 2);
-    await openMessageMore(page);
-    await page.locator('#campaign-title').fill('새 작성은 아직 차단');
     await page.locator('#campaign-body').fill('처리 확인 이후에만 검토');
+    await setMessageTitle(page, '새 작성은 아직 차단');
     assert.equal(await page.locator('#campaign-submit').isDisabled(), true, 'unresolved create blocks a new send after reload');
     const beforeReloadCheck = requests.get(third).length;
     await shared.getByRole('button', { name: '서버 처리 확인' }).click();
@@ -177,7 +175,7 @@ async function main() {
     const row = page.locator('[data-history-row]').filter({ hasText: '합성 예약 실행 복구' });
     async function executeFromRow(label) {
       await row.getByRole('button', { name: label, exact: true }).click();
-      await page.getByRole('group', { name: '실행 확인' }).getByRole('button', { name: '실행하기', exact: true }).click();
+      await page.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]').getByRole('button', { name: '실행하기', exact: true }).click();
     }
     await executeFromRow('발송 실행');
     await row.getByRole('button', { name: '같은 요청 다시 시도' }).waitFor();
@@ -200,7 +198,7 @@ async function main() {
     await page.reload({ waitUntil: 'networkidle' });
     const secondRow = page.locator('[data-history-row]').filter({ hasText: '합성 예약 상태 조회' });
     await secondRow.getByRole('button', { name: '발송 실행', exact: true }).click();
-    await page.getByRole('group', { name: '실행 확인' }).getByRole('button', { name: '실행하기', exact: true }).click();
+    await page.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]').getByRole('button', { name: '실행하기', exact: true }).click();
     await secondRow.getByRole('button', { name: '같은 요청 다시 시도' }).waitFor();
     const historyShared = page.getByRole('region', { name: '처리 결과 확인' });
     await historyShared.getByRole('button', { name: '서버 처리 확인' }).click();
@@ -208,7 +206,7 @@ async function main() {
     assert.equal(historyStatusRequests.length, 1, 'history status check sends no command');
     assert.equal((await readWorkspace()).messages.find((item) => item.id === 'audit-simulated-status').attempts, 1);
     await secondRow.getByRole('button', { name: '같은 요청 다시 시도', exact: true }).click();
-    await page.getByRole('group', { name: '실행 확인' }).getByRole('button', { name: '재시도하기', exact: true }).click();
+    await page.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]').getByRole('button', { name: '재시도하기', exact: true }).click();
     await secondRow.getByRole('button', { name: '같은 요청 다시 시도', exact: true }).waitFor({ state: 'hidden' });
     assert.equal(historyStatusRequests.length, 2, 'explicit replay uses one original request');
     assert.equal(historyStatusRequests[0].commandId, historyStatusRequests[1].commandId);

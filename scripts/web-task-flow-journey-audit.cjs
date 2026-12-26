@@ -359,7 +359,7 @@ async function main() {
       // '접수 중' 대신 '접수 대기'(행사 단계를 운영 준비로 바꾸면 열림)로 말한다. 접수 플래그(registrationOpen)는 아래에서 그대로 확인한다.
       await act(() => page.getByRole('button', { name: '양식 게시', exact: true }).click());
       // 양식 게시는 확인 줄(실행 확인)을 거쳐 보낸다.
-      await act(() => page.getByRole('group', { name: '실행 확인', exact: true }).getByRole('button', { name: '양식 게시', exact: true }).click());
+      await act(() => page.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]').getByRole('button', { name: '양식 게시', exact: true }).click());
       await page.getByText('양식을 게시했습니다.', { exact: false }).first().waitFor({ timeout: 15000 });
       const workspace = (await readBootstrap(helpers, harness.baseUrl, ownerCookie)).workspaces[createdEventId];
       assert.equal(workspace.registrationOpen, true);
@@ -381,7 +381,7 @@ async function main() {
       await go(`/console/events/${createdEventId}/participants/registration`, '#registration-band-title');
       await act(() => page.getByRole('button', { name: '접수 닫기', exact: true }).click());
       // The confirmation is an inline "실행 확인" group, not a dialog.
-      await act(() => page.getByRole('group', { name: '실행 확인', exact: true }).getByRole('button', { name: '접수 닫기', exact: true }).click());
+      await act(() => page.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]').getByRole('button', { name: '접수 닫기', exact: true }).click());
       await page.locator('section[aria-labelledby="registration-band-title"]').getByText('접수 닫힘', { exact: false }).first().waitFor({ timeout: 15000 });
       const workspace = (await readBootstrap(helpers, harness.baseUrl, ownerCookie)).workspaces[createdEventId];
       assert.equal(workspace.registrationOpen, false);
@@ -506,9 +506,9 @@ async function main() {
       const row = page.locator('ul[aria-label^="경품 목록"] li').filter({ hasText: REWARD_NAME }).first();
       await row.getByRole('button', { name: '수령 처리', exact: true }).waitFor({ timeout: 10000 });
       await act(() => row.getByRole('button', { name: '수령 처리', exact: true }).click());
-      await row.getByRole('group', { name: '실행 확인' }).waitFor({ timeout: 10000 });
+      await row.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]').waitFor({ timeout: 10000 });
       const submitted = commandsResponse();
-      await act(() => row.getByRole('group', { name: '실행 확인' }).getByRole('button', { name: '처리하기', exact: true }).click());
+      await act(() => row.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]').getByRole('button', { name: '처리하기', exact: true }).click());
       await submitted;
       await page.getByText('경품 처리를 확인하고 최신 목록을 불러왔습니다.', { exact: true }).first().waitFor({ timeout: 15000 });
       // Reopened 2026-11-20: 경품 지급 화면은 지급 대기를 먼저 두고 완료·취소를 접힌 묶음(details)으로 옮긴다. 처리한 경품은 그 묶음으로 이동하므로
@@ -539,14 +539,14 @@ async function main() {
     // ---- Task 6: end the LIVE fixture event ----
     await measure('stage-end', '종료(으)로 전환 (LIVE -> ENDED)', async (act, task) => {
       task.screens = [`/console/events/${fixture.eventId} (#event-stage 진행 단계 카드)`];
-      task.fields = ['진행 단계 카드', 'button 「종료」로 바꾸기', 'group 단계 전환 확인 / button aria 정말 전환합니다 · 종료 단계로'];
+      task.fields = ['진행 단계 카드', 'button 「종료」로 바꾸기', 'alertdialog 단계로 전환할까요? / button aria 전환 · 종료 단계로'];
       // 2026-12-14 (AF6): 행사 설정의 진행 단계는 없어졌다. 전환은 개요의 「진행 단계」 카드에서 하고, #event-stage 로 들어오면 다음 단계(종료)의 항목이 열려 있다.
       await go(`/console/events/${fixture.eventId}#event-stage`, '#event-stage [role="region"][aria-label$=" 단계"]');
       const stageCard = page.locator('section#event-stage');
       await stageCard.getByRole('button', { name: '「종료」로 바꾸기', exact: true }).waitFor({ timeout: 10000 });
       await act(() => stageCard.getByRole('button', { name: '「종료」로 바꾸기', exact: true }).click());
-      await page.getByRole('group', { name: '단계 전환 확인' }).waitFor({ timeout: 10000 });
-      await act(() => stageCard.getByRole('button', { name: '정말 전환합니다 · 종료 단계로', exact: true }).click());
+      await page.getByRole('alertdialog', { name: /단계로 전환할까요\?$/ }).waitFor({ timeout: 10000 });
+      await act(() => page.getByRole('button', { name: '전환 · 종료 단계로', exact: true }).click());
       // The card re-draws as 「지금 · 종료」 once the server applied the move; the stage is re-read from the server below.
       await stageCard.getByText('지금 · 종료', { exact: true }).waitFor({ timeout: 15000 });
       const state = await readBootstrap(helpers, harness.baseUrl, ownerCookie);
@@ -560,15 +560,15 @@ async function main() {
     // ---- Task 7: archive next, registration already closed ----
     await measure('stage-archive', '보관(으)로 전환 (ENDED -> ARCHIVED)', async (act, task) => {
       task.screens = [`/console/events/${fixture.eventId} (#event-stage 진행 단계 카드)`];
-      task.fields = ['진행 단계 카드', 'button 「보관」로 바꾸기', 'group 단계 전환 확인 / button aria 정말 전환합니다 · 보관 단계로'];
+      task.fields = ['진행 단계 카드', 'button 「보관」으로 바꾸기', 'alertdialog 단계로 전환할까요? / button aria 전환 · 보관 단계로'];
       // 2026-12-14 (AF6): the archive move is the overview card's next-stage panel, opened by the #event-stage hash.
       await go(`/console/events/${fixture.eventId}#event-stage`, '#event-stage [role="region"][aria-label$=" 단계"]');
       const stageCard = page.locator('section#event-stage');
       task.serverNote = 'the next stage panel opens on arrival; no scroll or fold step is needed. ';
-      await stageCard.getByRole('button', { name: '「보관」로 바꾸기', exact: true }).waitFor({ timeout: 10000 });
-      await act(() => stageCard.getByRole('button', { name: '「보관」로 바꾸기', exact: true }).click());
-      await page.getByRole('group', { name: '단계 전환 확인' }).waitFor({ timeout: 10000 });
-      await act(() => stageCard.getByRole('button', { name: '정말 전환합니다 · 보관 단계로', exact: true }).click());
+      await stageCard.getByRole('button', { name: '「보관」으로 바꾸기', exact: true }).waitFor({ timeout: 10000 });
+      await act(() => stageCard.getByRole('button', { name: '「보관」으로 바꾸기', exact: true }).click());
+      await page.getByRole('alertdialog', { name: /단계로 전환할까요\?$/ }).waitFor({ timeout: 10000 });
+      await act(() => page.getByRole('button', { name: '전환 · 보관 단계로', exact: true }).click());
       await stageCard.getByText('지금 · 보관', { exact: true }).waitFor({ timeout: 15000 });
       const state = await readBootstrap(helpers, harness.baseUrl, ownerCookie);
       const seed = (state.events || []).find((item) => item.id === fixture.eventId);

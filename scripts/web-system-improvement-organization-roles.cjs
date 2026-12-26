@@ -245,7 +245,7 @@ async function runOrganizationRoleAudit() {
     await page.getByRole('button', { name: '초대 링크 발급', exact: true }).click();
     await page.waitForTimeout(800);
     check('AGENCY invite stages confirmation before any send', invitePosts().length === 0, invitePosts());
-    const ownerReview = page.getByRole('dialog', { name: '구성원 초대', exact: true }).getByRole('group', { name: '실행 확인', exact: true });
+    const ownerReview = page.getByRole('dialog', { name: '구성원 초대', exact: true }).locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]');
     await ownerReview.waitFor();
     const dialogText = await ownerReview.innerText();
     check('AGENCY invite confirmation names the target and org-wide scope', dialogText.includes(invitedEmail) && /모든 행사|조직 전체/.test(dialogText), dialogText.slice(0, 400));
@@ -346,7 +346,7 @@ async function runOrganizationRoleAudit() {
     await page.getByRole('group', { name: '검증 운영 구성원 조직 역할 선택' }).getByRole('radio', { name: /조직 구성원/ }).check();
     await page.getByRole('button', { name: '변경 확인', exact: true }).click();
     await page.getByRole('button', { name: '역할을 바꾼다', exact: true }).click();
-    await page.getByRole('group', { name: '실행 확인' }).getByRole('button', { name: '같은 요청으로 다시 시도', exact: true }).waitFor();
+    await page.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]').getByRole('button', { name: '같은 요청으로 다시 시도', exact: true }).waitFor();
     check('unknown role outcome surfaces the frozen retry in editor and confirm without minting', await page.getByRole('button', { name: '같은 요청으로 다시 시도', exact: true }).count() === 2);
     check('unknown role outcome freezes other changes until the same retry', await page.locator(`#org-role-panel-${workerId} input[type="radio"]`).first().isDisabled());
     await capture('team-role-502-frozen-1280');
@@ -359,13 +359,13 @@ async function runOrganizationRoleAudit() {
     const owner2Cookie = await f.helpers.sessionCookie(f.harness, owner2Id);
     const demoteActor = await memberWrite(owner2Cookie, orgId, ownerId, { role: 'MANAGER', commandId: crypto.randomUUID() });
     check('independent owner changes the uncertain actor role to MANAGER', demoteActor.status < 300, { status: demoteActor.status, body: demoteActor.json });
-    // The actor learns it through the real account-menu refresh, not a direct read.
-    const refreshMenu = await openAccountMenu();
-    await refreshMenu.getByRole('button', { name: '소속 다시 확인', exact: true }).click();
+    // 2026-12-23 (owner 시안): the drawer and its retry popup are modal, so the account menu cannot be reached while the role
+    // change is uncertain. The actor learns it by coming back to the tab (the real focus wake, throttled to once per 10s).
+    await page.locator(`#org-role-panel-${workerId}`).getByRole('alertdialog').getByRole('button', { name: '취소', exact: true }).click();
+    await page.waitForTimeout(10500);
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
     const contextNotice = page.getByRole('region', { name: '작업 중인 조직 변경', exact: true });
     await contextNotice.waitFor();
-    await page.keyboard.press('Escape');
-    await refreshMenu.waitFor({ state: 'hidden' });
     await capture('context-recovery-notice-1280');
     await inspect('context-recovery-notice-1280');
     await page.setViewportSize({ width: 390, height: 844 });
@@ -381,11 +381,6 @@ async function runOrganizationRoleAudit() {
     // member or org write POSTs while the uncertainty stands.
     const lockedMemberPosts = memberPosts().length;
     const lockedCreatePosts = createPosts().length;
-    const gateMenu = await openAccountMenu();
-    const createIntent = gateMenu.getByRole('button', { name: '조직 추가', exact: true });
-    check('new org intent is gated while uncertain', await createIntent.count() === 0 || await createIntent.isDisabled());
-    await page.keyboard.press('Escape');
-    await gateMenu.waitFor({ state: 'hidden' });
     check('no new intent POSTs while locked', memberPosts().length === lockedMemberPosts && createPosts().length === lockedCreatePosts,
       { memberPosts: memberPosts().length, createPosts: createPosts().length });
     // Explicit same-org restore: no exit, panel stays frozen and uncertain.

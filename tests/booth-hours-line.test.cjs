@@ -129,7 +129,6 @@ test('the stamp board carries the hours on the first slot of a booth only and sp
   const booths = [
     { id: 'a', name: '부스 a', limit: 2, ticketKind: 'NONE', status: 'OPEN', ...range },
     { id: 'b', name: '부스 b', limit: 1, ticketKind: 'INCREASE', status: 'WAITING' },
-    { id: 'g', name: '가챠', limit: 1, ticketKind: 'DECREASE', status: 'OPEN' },
     { id: 'c', name: '횟수 많은 부스', limit: 99, ticketKind: 'NONE', status: 'OPEN', ...range },
   ];
   const now = at('15:00');

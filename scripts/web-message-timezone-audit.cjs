@@ -11,7 +11,7 @@ const axeSource = require('axe-core').source;
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
-const { messageStep, openMessageMore, openMessagePanel, confirmMessageSend } = require('./ui-journey-helpers.cjs');
+const { setSimulate, setMessageTitle, messageStep, openMessageMore, openMessagePanel, confirmMessageSend } = require('./ui-journey-helpers.cjs');
 
 async function main() {
   if (!process.env.EVENTOUCH_CAPTURE_ROOT) throw new Error('Set a private EVENTOUCH_CAPTURE_ROOT');
@@ -65,12 +65,11 @@ async function main() {
       });
       await page.goto(`${f.baseUrl}/console/events/${f.eventId}/messages?to=${encodeURIComponent(person.id)}`, { waitUntil: 'networkidle' });
       await messageStep(page, 2);
-      await openMessageMore(page); // Reopened 2026-11-24 (시안 A): the optional record title sits under 더 보기
-      await page.locator('#campaign-title').fill(`합성 예약 ${timezoneId}`);
       await page.locator('#campaign-body').fill('실제로 전달하지 않는 합성 안내입니다.');
+      await setMessageTitle(page, `합성 예약 ${timezoneId}`);
       await messageStep(page, 3);
       // Reopened 2026-11-24 (owner decision 11): 미연동 기본값은 모의 발송, 이 감사는 실제 요청 경로를 본다.
-      await page.getByRole('checkbox', { name: /^실제 전송 없이 모의 기록/ }).uncheck();
+      await setSimulate(page, false);
       // Reopened 2026-11-24 (시안 A): the 시점 pill opens a panel with the 지금/행사 기준/날짜·시각 지정 radio
       // group; the datetime field exists only after 날짜·시각 지정 is chosen, here by keyboard.
       await openMessagePanel(page, 'when');
@@ -114,7 +113,7 @@ async function main() {
       assert.match(await confirmation.innerText(), /예약 시각: 2030년 11월 12일 \(화\) 오전 9:00/);
       assert.match(await confirmation.innerText(), /전달되지 않습니다/);
       await page.screenshot({ path: path.join(out, `review-${width}.png`), fullPage: true });
-      await confirmMessageSend(page, '모의 예약 확정');
+      await confirmMessageSend(page, '연습 예약하기');
       if (timezoneId === 'UTC') {
         phase = 'lost response and permission denial';
         const recovery = page.getByRole('region', { name: '발송 요청 확인 필요' });
@@ -185,7 +184,7 @@ async function main() {
     phase = 'unconfirmed retry survives invalid stored schedule';
     const recoveryRow = page.locator('#campaign-tz-recovery');
     await recoveryRow.getByRole('button', { name: '재시도', exact: true }).click();
-    await page.getByRole('group', { name: '실행 확인' }).getByRole('button', { name: '재시도하기', exact: true }).click();
+    await page.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]').getByRole('button', { name: '재시도하기', exact: true }).click();
     await recoveryRow.getByRole('button', { name: '같은 요청 다시 시도', exact: true }).waitFor();
     const changed = await read();
     const record = changed.messages.find(m => m.id === 'tz-recovery');
@@ -198,7 +197,7 @@ async function main() {
     await page.getByRole('button', { name: '상태 새로고침', exact: true }).click();
     await recoveryRow.getByText('예약 시각 확인 필요', { exact: true }).waitFor();
     await recoveryRow.getByRole('button', { name: '같은 요청 다시 시도', exact: true }).click();
-    await page.getByRole('group', { name: '실행 확인' }).getByRole('button', { name: '재시도하기', exact: true }).click();
+    await page.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]').getByRole('button', { name: '재시도하기', exact: true }).click();
     await page.getByText(/모의 실행 결과/).waitFor();
     assert.equal(retries.length, 2);
     assert.equal(retries[0].commandId, retries[1].commandId);

@@ -2,11 +2,10 @@
 
 import { useEffect, useRef, useState } from "react";
 import ProductButton from "../../../../ui/ProductButton";
-import ProductSelect from "../../../../ui/ProductSelect";
+import ProductLink from "../../../../ui/ProductLink";
 import ConsoleConfirm from "../../../console-ui/ConsoleConfirm";
 import ConsoleFeedback from "../../../console-ui/ConsoleFeedback";
 import { lowQuizContrast } from "../../../../../lib/quiz-answer";
-import { useScreensView } from "./use-screens";
 import { useAdvanceKeys } from "./use-advance-keys";
 import styles from "./programs.module.css";
 
@@ -75,7 +74,7 @@ function nextLabel(live: QuizLiveState, more: number): string {
   return isLastQuestion(live, more) ? "마지막 — 퀴즈 끝내기" : "다음 문제";
 }
 
-export default function QuizLivePanel({ eventId, quizzes, sets, live, config, responseCounts, locked, screenHref, send, reload }: {
+export default function QuizLivePanel({ eventId, quizzes, sets, live, config, responseCounts, locked, send, reload }: {
   eventId: string;
   quizzes: QuizModule[];
   sets: QuizSet[];
@@ -83,7 +82,6 @@ export default function QuizLivePanel({ eventId, quizzes, sets, live, config, re
   config: QuizConfig;
   responseCounts: Record<string, number>;
   locked: boolean;
-  screenHref: string | null;
   send: (command: string, payload: Record<string, unknown>) => Promise<Record<string, unknown>>;
   reload: () => Promise<unknown>;
 }) {
@@ -93,10 +91,6 @@ export default function QuizLivePanel({ eventId, quizzes, sets, live, config, re
   const [draft, setDraft] = useState<QuizConfig>(config);
   const [selected, setSelected] = useState<string[]>([]);
   const [setName, setSetName] = useState("");
-  const [runSetId, setRunSetId] = useState("");
-  // 보여 줄 화면: null = 손대지 않음(기본값을 쓴다).
-  const [pickMain, setPickMain] = useState<boolean | null>(null);
-  const [pickScreens, setPickScreens] = useState<string[] | null>(null);
   // End and delete are confirmed in place (ConsoleConfirm), never through a native dialog.
   const [confirming, setConfirming] = useState<"end" | "delete" | null>(null);
   const ordered = [...quizzes].sort((a, b) => (a.order || 1e9) - (b.order || 1e9));
@@ -108,17 +102,8 @@ export default function QuizLivePanel({ eventId, quizzes, sets, live, config, re
     ? quizzes.filter((quiz) => !quiz.revealed && !live.moduleIds.slice(0, live.index + 1).includes(quiz.id) && !live.moduleIds.includes(quiz.id)).length
     : 0;
   const disabled = locked || busy;
-  const screensRead = useScreensView(eventId, true, !active);
-  const liveScreens = screensRead.read === "ready" && screensRead.view ? screensRead.view.screens.filter((screen) => !screen.revokedAt) : [];
-  const defaultScreens = liveScreens.filter((screen) => screen.content.kind === "quiz").map((screen) => screen.id);
-  const chosenScreens = (pickScreens ?? defaultScreens).filter((id) => liveScreens.some((screen) => screen.id === id));
-  // 이미 「퀴즈 진행」을 보이는 스크린이 있으면 대형 화면은 기본으로 끈다. 아무것도 고르지 않았으면 대형 화면이 기본이다.
-  const chosenMain = pickMain ?? chosenScreens.length === 0;
-  const chosenSet = sets.find((set) => set.id === runSetId) ?? null;
-  // 목록에서 사라진 묶음(다른 창에서 삭제)을 고른 채로 두지 않는다.
-  const effectiveSetId = chosenSet ? chosenSet.id : "";
-  const liveCount = (set: QuizSet) => set.moduleIds.filter((id) => quizzes.some((quiz) => quiz.id === id)).length;
-  const startBlocked = chosenSet ? liveCount(chosenSet) === 0 : !ordered.length;
+  // 2026-12-22 owner: 퀴즈 시작(어느 화면에 띄울지 고르기)은 라이브 이벤트 현황의 실행 팝업 하나다. 여기서는 묶음을 만들고, 진행 중이면 넘기기·끝내기만 한다.
+  const boardHref = `/console/events/${encodeURIComponent(eventId)}/live-board`;
 
   // A persistent lock (receipt, retry, permission, archive) that appears while a confirm is open
   // closes it and says so: a modal held busy by a lock that never ends would trap the operator.
@@ -182,7 +167,6 @@ export default function QuizLivePanel({ eventId, quizzes, sets, live, config, re
               onClick={advance}>{nextLabel(live, more)}</ProductButton>
             <ProductButton type="button" variant="ghost" disabled={disabled}
               onClick={() => setConfirming("end")}>퀴즈 끝내기</ProductButton>
-            {screenHref ? <a className={styles.quizLink} href={screenHref} target="_blank" rel="noreferrer">전광판 열기</a> : null}
           </div>
           <p className={styles.detail}>→ · Space · 클리커로도 넘길 수 있습니다</p>
           {confirming === "end" ? <ConsoleConfirm
@@ -195,40 +179,16 @@ export default function QuizLivePanel({ eventId, quizzes, sets, live, config, re
         </div>
       ) : (
         <div className={styles.quizStatus}>
-          <p className={styles.detail}>버튼을 누를 때마다 질문, 정답, 다음 질문 순서로 넘어갑니다. 시작하면 고른 화면에 퀴즈 시작 화면이 나옵니다.</p>
-          <div className={styles.quizPick}>
-            <label htmlFor="quiz-run-set">진행할 문항</label>
-            <ProductSelect id="quiz-run-set" value={effectiveSetId} disabled={disabled} onChange={(event) => setRunSetId(event.target.value)}>
-              <option value="">전체 문항 · {ordered.length}개</option>
-              {sets.map((set) => <option key={set.id} value={set.id}>{set.title || "이름 없는 묶음"} · {liveCount(set) ? `${liveCount(set)}개` : "비어 있음"}</option>)}
-            </ProductSelect>
-            {chosenSet && liveCount(chosenSet) === 0 ? <p className={styles.fieldError} role="note">이 묶음은 문항이 없어 시작할 수 없습니다. 문항을 다시 담아 저장하세요.</p> : null}
-          </div>
-          {screensRead.read === "ready" ? (
-            <fieldset className={styles.quizScreens}>
-              <legend>보여 줄 화면</legend>
-              <label><input type="checkbox" checked={chosenMain} disabled={disabled} onChange={(event) => setPickMain(event.target.checked)} /><span>행사 대형 화면</span></label>
-              {liveScreens.map((screen) => (
-                <label key={screen.id}>
-                  <input type="checkbox" checked={chosenScreens.includes(screen.id)} disabled={disabled}
-                    onChange={(event) => setPickScreens(event.target.checked ? [...chosenScreens, screen.id] : chosenScreens.filter((id) => id !== screen.id))} />
-                  <span>{screen.name} · {screen.presence.connected ? "연결됨" : "연결 안 됨"}</span>
-                </label>
-              ))}
-              {!chosenMain && !chosenScreens.length ? <p className={styles.detail}>화면을 고르지 않으면 휴대폰에서만 진행됩니다.</p> : null}
-            </fieldset>
-          ) : null}
+          <p className={styles.detail}>퀴즈는 라이브 이벤트 현황에서 「전체 문항」이나 묶음 카드를 눌러 보여 줄 화면을 고르고 실행합니다. 시작하면 버튼을 누를 때마다 질문, 정답, 다음 질문 순서로 넘어갑니다.</p>
           <div className={styles.quizActions}>
-            <ProductButton type="button" variant="primary" disabled={disabled || startBlocked}
-              onClick={() => void run("quiz.live.start", { expectedRevision: revision, ...(chosenSet ? { setId: chosenSet.id } : {}), ...(screensRead.read === "ready" ? { screens: { main: chosenMain, screenIds: chosenScreens } } : {}) }, "퀴즈 진행을 시작했습니다.")}>퀴즈 진행 시작</ProductButton>
-            {screenHref ? <a className={styles.quizLink} href={screenHref} target="_blank" rel="noreferrer">전광판 열기</a> : null}
+            <ProductLink variant="secondary" href={boardHref}>라이브 이벤트 현황으로</ProductLink>
           </div>
         </div>
       )}
       {failure ? <ConsoleFeedback kind="error">{failure}</ConsoleFeedback> : null}
       {notice ? <p className={styles.detail} role="status">{notice}</p> : null}
 
-      <details className={styles.resultDisclosure}>
+      <details className={styles.resultDisclosure} open>
         <summary data-disclosure-indicator="">문항 순서·선택 삭제 · {ordered.length}개</summary>
         <ol className={styles.quizOrder}>
           {ordered.map((quiz, index) => (
@@ -266,7 +226,7 @@ export default function QuizLivePanel({ eventId, quizzes, sets, live, config, re
         /> : null}
       </details>
 
-      <details className={styles.resultDisclosure}>
+      <details className={styles.resultDisclosure} open>
         <summary data-disclosure-indicator="">퀴즈 묶음 · {sets.length}개</summary>
         {sets.length ? (
           <ul className={styles.quizSets}>
@@ -276,7 +236,7 @@ export default function QuizLivePanel({ eventId, quizzes, sets, live, config, re
         ) : <p className={styles.detail}>아직 묶음이 없습니다. 문항을 체크하고 이름을 붙여 저장하면 묶음이 만들어집니다.</p>}
       </details>
 
-      <details className={styles.resultDisclosure}>
+      <details className={styles.resultDisclosure} open>
         <summary data-disclosure-indicator="">퀴즈 화면 설정</summary>
         <div className={styles.quizConfig}>
           <label htmlFor="quiz-menu-title">참가자 메뉴 이름</label>

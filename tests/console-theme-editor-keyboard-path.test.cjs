@@ -33,11 +33,13 @@ test('settings are a short list whose rows open sub-panels in place, never a lon
   const panelAt = theme.indexOf('<div className={studio.panel} id="theme-edit" tabIndex={-1}>');
   assert.ok(panelAt >= 0, 'the edit region keeps its anchor');
   assert.doesNotMatch(theme, /ConsoleSectionNav|data-skip-to="theme-save-draft"|jumpToSaveActions|IntersectionObserver/u, 'no jump nav or skip link');
-  assert.match(theme, /const \[panel, setPanel\] = useState<null \| "banner" \| "text" \| "menus" \| "exposure">\(null\)/u);
+  assert.match(theme, /const \[panel, setPanel\] = useState<null \| "blocks" \| "banner" \| "text" \| "menus" \| "exposure">\(view === "design" \? null : "blocks"\)/u);
+  assert.match(theme, /setPanel\(view === "design" \? null : "blocks"\);\s*\}, \[view\]\);/u, 'the address decides the tab');
+  assert.doesNotMatch(theme, /replace\(`\?view=/u, 'an open panel never rewrites the address: the two used to undo each other and 화면 디자인 would not open');
   for (const row of ['"banner", "배너"', '"text", "제목과 문구"', '"menus", "홈 메뉴"', '"exposure", "소개와 공개 범위"']) {
     assert.ok(theme.includes(`studioRow(${row}`), `${row} is a settings row`);
   }
-  assert.match(theme, /<button type="button" className=\{studio\.crumb\} onClick=\{\(\) => setPanel\(null\)\}>/u, 'a crumb returns to the list');
+  assert.match(theme, /<button type="button" className=\{studio\.crumb\} onClick=\{\(\) => setPanel\(view === "compose" \? "blocks" : null\)\}>/u, 'a crumb returns to the list (페이지 구성 탭은 홈에 표시할 내용)');
   assert.match(theme, /document\.getElementById\("theme-panel-title"\)\?\.focus\(\)/u, 'opening a panel moves focus to its heading');
 });
 
@@ -58,7 +60,7 @@ test('save and publish live in the header; the region under the settings is a sl
   assert.match(header, /id="theme-save-draft" variant=\{dirty \? "secondary" : "ghost"\} type="button" onClick=\{\(\) => void saveDraft\(\)\} disabled=\{!canSave\}/u, 'save is secondary with unsaved changes and a quiet ghost, disabled, when nothing changed');
   // Local work (unsaved changes or an upload) always passes `own`, so the button's disabled reason is never "nothing to publish".
   assert.match(header, /<AttendeeScreenReview\s+primary\s+own=\{alreadyPublished && !dirty && !upload \? undefined : \{ onReview: requestPublishDraft, disabled: !canPublish/u, 'publish review is the one orange action');
-  assert.match(header, /<AttendeeScreenMenu\s+label="더 보기"\s+items=\{\[\.\.\.\(publicAvailable \? \[\{ key: "qr", label: "행사 안내 QR"[\s\S]*?\.\.\.revertItems\]\}/u, 'the 되돌리기 items and 행사 안내 QR sit in the one header 더 보기 menu');
+  assert.match(header, /<AttendeeScreenMenu\s+items=\{\[\.\.\.\(publicAvailable \? \[\{ key: "qr", label: "행사 안내 QR"[\s\S]*?\.\.\.revertItems\]\}/u, 'the 되돌리기 items and 행사 안내 QR are plain header buttons');
   assert.match(themeCss, /\.saveAnchor:focus \{/u, 'the programmatic focus target shows its outline');
   assert.doesNotMatch(cssBlock(themeCss, '.saveAnchor'), /#[0-9a-fA-F]{3,8}/u, 'landing target styles use tokens only');
 });

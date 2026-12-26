@@ -28,6 +28,11 @@ test('each archive prerequisite links to its own fix', () => {
   assert.match(read(REPORTS), /pending: state\.metrics\.pending/u, 'hub receives the current pending count, not a second copy');
   assert.match(workspace, /\/programs`/u, 'open programs jump to the program screen');
   assert.match(workspace, /\/draws`/u, 'draw-side opens jump to the draws screen');
+  // 2026-12-25: a finished step names its state only; its 「…에서 닫기」 shows while there is something to close.
+  assert.match(workspace, /\{inputs\.openModules\.length \? <ProductLink[^>]*>참여 프로그램에서 닫기/u);
+  assert.match(workspace, /\{openDrawWork \? <> 럭키드로우·투표·룰렛 진행 중 \{openDrawWork\}개 <ProductLink/u);
+  assert.match(workspace, /\{inputs\.registrationOpen \? <ProductLink[^>]*>참가 접수에서 닫기/u);
+  assert.match(read(REPORTS), /openDrawWork: readCloseSnapshot\(event, workspace\)\.openDrawWork/u, 'the same count the 마감 bar of the other screens warns with');
 });
 
 test('the open report survives a checklist round-trip in the hash', () => {
@@ -38,11 +43,8 @@ test('the open report survives a checklist round-trip in the hash', () => {
   assert.doesNotMatch(workspace, /행사 설정 · 진행 단계에서 확인·전환/u, 'the context-losing single link is gone; each item owns its link');
 });
 
-test('report print drops inner ids and cleans up past afterprint', () => {
+test('the report PDF is a separate slide tab: no cloned DOM, no leftover print cleanup', () => {
   const workspace = read(REPORTS);
-  assert.match(workspace, /clone\.id = "eventouch-report-print"/u, 'print clone keeps its stylesheet identity');
-  assert.match(workspace, /querySelectorAll\("\[id\]"\)\.forEach/u, 'clone descendants drop duplicate ids');
-  assert.match(workspace, /removeAttribute\("id"\)/u);
-  assert.match(workspace, /matchMedia\("print"\)/u, 'print-media change covers browsers without afterprint');
-  assert.match(workspace, /pagehide/u, 'mid-dialog navigation still cleans up');
+  assert.doesNotMatch(workspace, /eventouch-report-print|querySelectorAll\("\[id\]"\)|afterprint|pagehide/u);
+  assert.match(workspace, /window\.open\(url, "_blank", "noopener"\)/u, 'the slide view opens in its own tab');
 });

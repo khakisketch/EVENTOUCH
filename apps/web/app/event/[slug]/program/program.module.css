@@ -1,6 +1,6 @@
 /* The attendee 프로그램 screen. Phone first; the body never grows past a
    reading column, and every text container breaks Korean at word boundaries. */
-.page { min-height: 100svh; width: 100%; margin: 0 auto; }
+.page { min-height: var(--attendee-page-min, 100svh); width: 100%; margin: 0 auto; }
 .page > :first-child { width: min(100%, 640px); margin: 0 auto; }
 .body { display: grid; gap: var(--s4); width: min(100%, 640px); margin: 0 auto; padding: var(--s4) var(--s4) var(--s6); }
 
@@ -20,27 +20,8 @@
 }
 .cardTitle { margin: 0; font-size: var(--text-lg); line-height: var(--lh-tight); word-break: keep-all; }
 
-.timetableLink { display: grid; gap: var(--s2); color: inherit; text-decoration: none; }
-.timetableLink:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
-.timetableImage { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: var(--radius-medium, 10px); background: var(--paper); }
-.zoomHint { display: inline-flex; align-items: center; justify-self: start; min-height: 44px; padding: 0 var(--s3); border-radius: var(--r-ctl); background: var(--surface-muted); font-size: var(--text-sm); font-weight: var(--fw-strong); word-break: keep-all; }
-
-.places { display: grid; gap: var(--s3); margin: 0; }
-.place { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: var(--s3); align-items: start; }
-.place dt { margin: 0; font-weight: 800; word-break: keep-all; overflow-wrap: anywhere; }
-.place dd { margin: 0; min-width: 0; }
-.place ul { display: grid; gap: var(--s2); margin: 0; padding: 0; list-style: none; text-align: right; }
-.place li { word-break: keep-all; overflow-wrap: anywhere; }
-.place li { display: grid; gap: var(--s2); justify-items: end; }
-.sessionTitle { min-width: 0; }
-/* 일정 이미지: 칸 너비에 맞춰 줄이고, 누르면 원본이 새 탭에 열린다. 눌림 영역은 44px 이상이다. */
-.sessionImageLink { display: block; width: 100%; min-height: 44px; border-radius: var(--radius-medium, 10px); color: inherit; }
-.sessionImageLink:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
-.sessionImage { display: block; width: 100%; height: auto; max-height: 240px; object-fit: contain; border: 1px solid var(--line); border-radius: var(--radius-medium, 10px); background: var(--paper); }
+.events > li + li { border-top: 1px solid var(--line); }
 .empty { margin: 0; color: var(--muted); word-break: keep-all; }
-
-/* The one quiet way to the 행사 안내 page when the home opened this one (2026-12-16). */
-.guideLink { display: flex; justify-content: center; margin: 0; }
 
 .brand { display: grid; justify-items: center; gap: 2px; padding: var(--s5) 0 var(--s2); color: var(--muted); }
 .wordmark { font-family: var(--display-font); font-size: var(--text-base, 1rem); font-weight: 800; letter-spacing: -0.05em; color: var(--ink); }

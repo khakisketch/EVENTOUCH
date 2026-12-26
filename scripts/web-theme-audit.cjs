@@ -1,4 +1,5 @@
 'use strict';
+const { openPlayHub } = require('./attendee-play-hub.cjs');
 
 // Participant theme editor -> real API -> isolated PostgreSQL -> independent
 // public browsers. The gateway may lose committed responses, never invent data.
@@ -158,7 +159,7 @@ async function main() {
     await attendee.getByRole('heading', { name: '디자인 검증 행사 A', exact: true }).waitFor();
 
     phase = 'publish with lost committed response';
-    const publish = editor.getByRole('button', { name: /^(게시 검토|게시하기|변경사항 게시)$/ });
+    const publish = editor.getByRole('button', { name: /^(변경 사항 검토|게시하기|변경사항 게시)$/ });
     const publishCount = gateway.commands.filter((call) => call.command === 'attendee.page.publish-reviewed').length;
     await publish.click();
     assert.equal(gateway.commands.filter((call) => call.command === 'attendee.page.publish-reviewed').length, publishCount, 'opening review never publishes');
@@ -187,9 +188,9 @@ async function main() {
       await page.getByText('함께 만드는 특별한 하루', { exact: true }).waitFor();
       assert.equal(await page.getByRole('heading', { name: '우리의 새로운 행사', exact: true }).evaluate((element) => getComputedStyle(element).textAlign), 'left');
       assert.equal(await page.getByRole('main').evaluate((element) => getComputedStyle(element).backgroundColor), 'rgb(232, 239, 233)');
-      // 2026-12-16: the home's tiles carry no game; a game is a row under them, and the 참여하기 list is the last row.
+      // 2026-12-23: the home's four tiles carry no game; the 참여하기 list is still a screen (deep link).
       assert.equal(await page.getByRole('navigation', { name: '참가 메뉴' }).getByRole('button', { name: /^투표\/설문/u }).count(), 0);
-      await page.getByRole('button', { name: /^참여 프로그램 모두 보기/u }).click();
+      await openPlayHub(page);
       await page.getByRole('region', { name: '참여할 수 있는 것' }).waitFor();
       // This event has 추첨 and 투표 switched on and no team: the hub lists the lucky draw and the roulette, and no ranked vote.
       const hubRows = (await page.getByRole('region', { name: '참여할 수 있는 것' }).locator('button, a').allTextContents()).map((text) => text.replace(/\s+/g, ' ').trim());
@@ -207,9 +208,9 @@ async function main() {
     assert.equal(new URL(attendee.url()).searchParams.has('ticket'), false);
     assert.equal(await attendee.getByRole('main').evaluate((element) => getComputedStyle(element).backgroundColor), 'rgb(232, 239, 233)');
     // 2026-12-16 (AG1): 홈·티켓·신청 정보는 같은 홈 디자인이라 운영자가 고른 바탕색이 이어지고, 공지사항 같은 탭 화면은 흰 바탕이다.
-    // 바탕이 홈 안에서 이어지는지는 신청 정보 칸으로 확인하고, 공지 탭은 바탕이 섞이지 않는 흰 화면임을 따로 확인한다.
-    await attendee.getByRole('navigation', { name: '참가 메뉴' }).locator('[data-home-tile="application"]').click();
-    await attendee.getByRole('heading', { name: '신청 정보', exact: true, level: 1 }).waitFor();
+    // 바탕이 홈 안에서 이어지는지는 티켓 칸으로 확인하고(2026-12-23: 신청 정보 칸은 없고 티켓 안에 있다), 공지 탭은 바탕이 섞이지 않는 흰 화면임을 따로 확인한다.
+    await attendee.getByRole('navigation', { name: '참가 메뉴' }).locator('[data-home-tile="qr"]').click();
+    await attendee.getByRole('heading', { name: '모바일 티켓', exact: true, level: 1 }).waitFor();
     assert.equal(await attendee.getByRole('main').evaluate((element) => getComputedStyle(element).backgroundColor), 'rgb(232, 239, 233)');
     await attendee.getByRole('button', { name: '참가자 홈으로 돌아가기', exact: true }).click();
     await attendee.getByRole('heading', { name: '우리의 새로운 행사', exact: true }).waitFor();
@@ -244,7 +245,7 @@ async function main() {
     await openStudioPanel(editor, 'banner');
     await editor.getByRole('button', { name: '배너 이미지 제거', exact: true }).click();
     assert.equal((await readWorkspace()).pageExperience.draft.keyvisual.fileId, fileId, 'opening removal review must preserve the saved image');
-    await editor.getByRole('group', { name: '실행 확인', exact: true })
+    await editor.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]')
       .getByRole('button', { name: '연결 해제하기', exact: true }).click();
     await editor.getByRole('button', { name: '기본 이미지 사용 중', exact: true }).waitFor();
     await choose(editor, '글 위치', '가운데');
@@ -299,7 +300,7 @@ async function main() {
     await stale.getByRole('button', { name: '최신 초안 확인', exact: true }).click();
     await stale.getByRole('button', { name: /최신 초안.*불러오기/ }).click();
     assert.equal(await stale.locator('#home-hero-title').inputValue(), '이전 창에서 편집 중인 문구', 'opening replacement review keeps unsaved input');
-    await stale.getByRole('group', { name: '실행 확인', exact: true })
+    await stale.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]')
       .getByRole('button', { name: '최신 초안으로 바꾸기', exact: true }).click();
     await stale.getByRole('heading', { name: '다른 창에서 저장한 최신 초안', exact: true }).waitFor();
     assert.equal(await stale.locator('#home-hero-title').inputValue(), '다른 창에서 저장한 최신 초안');

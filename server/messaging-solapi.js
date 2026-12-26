@@ -20,6 +20,7 @@
 
 const crypto = require('node:crypto');
 const { findSmsTextIssue } = require('../apps/web/lib/sms-text-validation.cjs');
+const { buttonLinkText } = require('./alimtalk-buttons');
 
 const API_HOST = 'https://api.solapi.com';
 const SEND_PATH = '/messages/v4/send-many/detail';
@@ -29,6 +30,9 @@ const REQUEST_TIMEOUT_MS = 15000;
 // One group read pulls at most this many pages; with the default 500-entry
 // page that bounds a single campaign's id recovery to 10,000 entries.
 const MAX_GROUP_PAGES = 20;
+
+// Ids asked about in one result lookup. They travel in the address, and Solapi refuses one with 500 ids (414).
+const POLL_BATCH = 100;
 
 // Solapi's published limits: 90 bytes for SMS, 2000 for LMS. Korean characters
 // count as two bytes, which is why the SMS limit is often quoted as 45 chars.
@@ -177,7 +181,9 @@ function createSolapiProvider(config, { fetchImpl = globalThis.fetch, timeoutMs 
     }
     const url = new URL(host + path);
     for (const [key, value] of Object.entries(query || {})) {
-      if (value != null && value !== '') url.searchParams.set(key, String(value));
+      // A list is sent as one repeated key per value (messageIds=A&messageIds=B).
+      if (Array.isArray(value)) for (const item of value) url.searchParams.append(key, String(item));
+      else if (value != null && value !== '') url.searchParams.set(key, String(value));
     }
 
     const controller = new AbortController();
@@ -229,7 +235,7 @@ function createSolapiProvider(config, { fetchImpl = globalThis.fetch, timeoutMs 
   // Builds the body Solapi expects for one recipient: digits-only number,
   // explicit type, and kakaoOptions for alimtalk. Returns a rejection instead
   // of sending something that would be charged and then fail.
-  function buildMessage({ channel, to, text, subject, variables, sender, pfId, templateId, imageId, smsFallback }) {
+  function buildMessage({ channel, to, text, subject, variables, sender, pfId, templateId, imageId, smsFallback, buttons }) {
     const number = normalizePhone(to);
     if (!number) return { error: 'NO_RECIPIENT' };
 
@@ -272,7 +278,7 @@ function createSolapiProvider(config, { fetchImpl = globalThis.fetch, timeoutMs 
         disableSms: smsFallback === false,
       };
       message.text = rendered;
-      const mapped = templateVariables(text, variables);
+      const mapped = templateVariables(`${text}\n${buttonLinkText(buttons)}`, variables);
       if (Object.keys(mapped).length) message.kakaoOptions.variables = mapped;
     } else {
       message.text = rendered;
@@ -419,17 +425,17 @@ function createSolapiProvider(config, { fetchImpl = globalThis.fetch, timeoutMs 
     return groups.size === 1 ? { ok: true, groupId: [...groups][0], messages } : { ok: false };
   }
 
-  async function pollResults(messageIds, { limit = 500 } = {}) {
+  async function pollResults(messageIds) {
     if (!enabled) return { ok: false, reason: 'NOT_CONFIGURED' };
     const ids = [...new Set((messageIds || []).filter(Boolean))];
     if (!ids.length) return { ok: true, results: {} };
 
-    // The list endpoint caps a response at 500 entries, so ids are polled in
-    // batches rather than one call per message.
+    // One key per id: a JSON array or a comma list is answered with 200 and an empty list, which reads as
+    // "still sending" forever.
     const results = Object.create(null);
-    for (let offset = 0; offset < ids.length; offset += limit) {
-      const slice = ids.slice(offset, offset + limit);
-      const result = await call(LIST_PATH, { query: { messageIds: JSON.stringify(slice), limit } });
+    for (let offset = 0; offset < ids.length; offset += POLL_BATCH) {
+      const slice = ids.slice(offset, offset + POLL_BATCH);
+      const result = await call(LIST_PATH, { query: { messageIds: slice, limit: POLL_BATCH } });
       if (!result.ok) return { ok: false, ...result };
       const list = (result.payload && result.payload.messageList) || {};
       for (const id of slice) {
@@ -474,7 +480,37 @@ function createSolapiProvider(config, { fetchImpl = globalThis.fetch, timeoutMs 
     return { ok: true, imageId };
   }
 
-  return { sendBatch, pollResults, groupMessages, findSubmission, uploadImage, state: messagingStateFromConfig(config), buildMessage, call };
+  // Alimtalk templates (/kakao/v2/templates). Paths and fields follow the vendor SDK (solapi 6.1.0); the
+  // inspection request itself is not wrapped by the SDK, only its cancel counterpart.
+  async function findTemplate({ templateId, name }) {
+    if (!config.kakaoReady) return { ok: false, reason: 'NOT_CONFIGURED' };
+    if (templateId) {
+      const result = await call(`/kakao/v2/templates/${encodeURIComponent(templateId)}`);
+      if (result.ok) return { ok: true, template: result.payload };
+      return result.reason === 'NOT_FOUND' ? { ok: true, template: null } : result;
+    }
+    const seen = new Set(['']);
+    let startKey = '';
+    for (let page = 0; page < MAX_GROUP_PAGES; page += 1) {
+      const result = await call('/kakao/v2/templates', { query: { channelId: config.kakaoPfId, limit: 100, startKey } });
+      if (!result.ok) return result;
+      if (!Array.isArray(result.payload?.templateList)) return { ok: false, reason: 'UNCONFIRMED' };
+      const template = result.payload.templateList.find((item) => item && item.name === name);
+      if (template) return { ok: true, template };
+      const next = result.payload.nextKey;
+      if (!next) return { ok: true, template: null };
+      if (seen.has(next)) break;
+      seen.add(next);
+      startKey = next;
+    }
+    // Pages were left unread, so absence is not proven and nothing may be created from it.
+    return { ok: false, reason: 'UNCONFIRMED' };
+  }
+  const createTemplate = (body) => call('/kakao/v2/templates', { method: 'POST', body: { ...body, channelId: config.kakaoPfId } });
+  const updateTemplate = (templateId, body) => call(`/kakao/v2/templates/${encodeURIComponent(templateId)}`, { method: 'PUT', body });
+  const requestInspection = (templateId) => call(`/kakao/v2/templates/${encodeURIComponent(templateId)}/inspection`, { method: 'PUT', body: {} });
+
+  return { sendBatch, pollResults, groupMessages, findSubmission, uploadImage, findTemplate, createTemplate, updateTemplate, requestInspection, state: messagingStateFromConfig(config), buildMessage, call };
 }
 
 // Solapi reports an accepted message as PENDING/SENDING and only settles to

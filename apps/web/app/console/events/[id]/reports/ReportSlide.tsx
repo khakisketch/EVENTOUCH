@@ -1,0 +1,186 @@
+"use client";
+
+import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
+import {
+  ASSET_URLS, CANVAS, FONT_SIZE,
+  type ReportElement, type ReportSlide as SlideData,
+} from "../../../../../lib/report-slides.cjs";
+import { elementLabel, ordered, type Handle } from "../../../../../lib/report-slide-model.cjs";
+import type { SlideImageUrls } from "./use-slide-images";
+import styles from "./report-slide.module.css";
+
+// 2026-12-21 owner: 보고서 전체 자유 편집. One renderer for the editor canvas,
+// the thumbnails, the preview tab and the print view: a slide is a list of
+// positioned elements (percent of the slide), so what is edited is what prints.
+// Brand defaults (MAI logo, orange #E76D26, "Thanks for Leading") live in the
+// default elements of report-slide-layout.cjs, not here.
+
+export type SlideMode = "edit" | "view";
+
+export type ElementInteraction = {
+  selectedId: string | null;
+  onPointerDown: (event: PointerEvent<HTMLElement>, element: ReportElement, handle?: Handle) => void;
+  onKeyDown: (event: KeyboardEvent<HTMLElement>, element: ReportElement) => void;
+  onFocus: (element: ReportElement) => void;
+  onOpen: (element: ReportElement) => void;
+};
+
+export type ReportSlideProps = {
+  slide: SlideData;
+  pageNumber: number;
+  mode: SlideMode;
+  imageUrls: SlideImageUrls;
+  failedImages?: Record<string, true>;
+  /** Edit mode only: selection, drag and keyboard handlers of the editor. */
+  interaction?: ElementInteraction;
+  /** Template previews: show empty photo frames as placeholders (never in print). */
+  showEmptyFrames?: boolean;
+  /** 전광판 장면: 자동으로 채우는 요소(QR·시간·장소·로고)를 그린다. 없으면 그 요소는 그리지 않는다. */
+  renderLive?: (element: ReportElement) => ReactNode;
+  /** 사진 테두리를 그리지 않는다(전광판 장면은 인쇄물이 아니다). */
+  plain?: boolean;
+  /** 장면의 바탕색 기본값(보고서는 흰색). */
+  fallbackBackground?: string;
+};
+
+/** Scales the fixed logical canvas to the width of its container (print overrides --s in CSS). */
+export function SlideFrame({ ratio, children, className }: { ratio: string; children: ReactNode; className?: string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [scale, setScale] = useState(0.5);
+  const canvas = CANVAS[ratio] ?? CANVAS["16:9"];
+  useEffect(() => {
+    const node = ref.current;
+    if (!node) return;
+    const measure = () => { if (node.clientWidth > 0) setScale(node.clientWidth / canvas.width); };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [canvas.width]);
+  return (
+    <div ref={ref} className={`${styles.frame} ${className ?? ""}`} data-ratio={ratio} data-slide-frame
+      style={{ "--s": scale } as CSSProperties}>
+      <div className={styles.canvas}>{children}</div>
+    </div>
+  );
+}
+
+const HANDLES: Handle[] = ["nw", "ne", "sw", "se"];
+
+function boxStyle(element: ReportElement): CSSProperties {
+  const style = element.style ?? {};
+  const out: CSSProperties = {
+    left: `${element.x}%`, top: `${element.y}%`, width: `${element.w}%`, height: `${element.h}%`, zIndex: element.z + 1,
+  };
+  if (element.kind === "text" || element.kind === "live") {
+    out.fontSize = style.size ?? FONT_SIZE.default;
+    out.fontWeight = style.weight ?? 400;
+    out.color = style.color ?? "#262626";
+    out.textAlign = style.align ?? "left";
+    out.padding = style.pad ?? 0;
+    if (style.italic) out.fontStyle = "italic";
+  }
+  if (style.fill && style.fill !== "none") out.background = style.fill;
+  if (style.line && style.line !== "none" && (style.lineWidth ?? 1) > 0) out.border = `${style.lineWidth ?? 1}px solid ${style.line}`;
+  if (element.kind === "shape" && element.shape === "ellipse") out.borderRadius = "50%";
+  if (typeof style.opacity === "number") out.opacity = style.opacity;
+  return out;
+}
+
+// Edit view only: a text that does not fit its box is flagged (never printed).
+function useOverflow(active: boolean, deps: unknown[]) {
+  const outer = useRef<HTMLDivElement>(null);
+  const inner = useRef<HTMLDivElement>(null);
+  const [over, setOver] = useState(false);
+  useEffect(() => {
+    if (!active) { setOver(false); return; }
+    const box = outer.current;
+    const text = inner.current;
+    if (!box || !text) return;
+    const computed = getComputedStyle(box);
+    const room = box.clientHeight - parseFloat(computed.paddingTop) - parseFloat(computed.paddingBottom);
+    // The line's own leading (about 0.45 of the font size) may be clipped without hiding any glyph.
+    setOver(text.scrollHeight > room + parseFloat(computed.fontSize) * 0.45);
+    // deps stand for the text and the box geometry.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active, ...deps]);
+  return { outer, inner, over };
+}
+
+function ElementView({ element, pageNumber, mode, imageUrls, failedImages, interaction, showEmptyFrames, renderLive }: {
+  element: ReportElement; pageNumber: number; mode: SlideMode; imageUrls: SlideImageUrls;
+  failedImages?: Record<string, true>; interaction?: ElementInteraction; showEmptyFrames?: boolean;
+  renderLive?: (element: ReportElement) => ReactNode;
+}) {
+  const edit = mode === "edit" && Boolean(interaction);
+  const selected = edit && interaction?.selectedId === element.id;
+  const text = element.kind === "text" ? (element.text ?? "").split("{{page}}").join(String(pageNumber)) : "";
+  const { outer, inner, over } = useOverflow(edit && element.kind === "text" && text.length > 0, [text, element.w, element.h, element.style?.size, element.style?.pad]);
+  const ref = element.kind === "image" && !element.asset ? element.imageRef : null;
+  const url = element.asset ? ASSET_URLS[element.asset] : ref ? imageUrls[ref.fileId] : undefined;
+  const failed = ref ? failedImages?.[ref.fileId] : false;
+
+  // Print and preview skip what has nothing to show: an empty text, a photo frame without a photo.
+  if (!edit) {
+    if (element.kind === "text" && !text && !element.style?.fill && !element.style?.line) return null;
+    if (element.kind === "image" && !url && !ref && !showEmptyFrames) return null;
+  }
+
+  let body: ReactNode = null;
+  if (element.kind === "live") {
+    body = renderLive ? renderLive(element) : null;
+  } else if (element.kind === "text") {
+    body = <div ref={inner} className={styles.elText}>{text || (edit ? <span className={styles.hint}>글을 입력하세요</span> : null)}</div>;
+  } else if (element.kind === "image") {
+    body = url
+      // eslint-disable-next-line @next/next/no-img-element
+      ? <img src={url} alt={element.alt || element.label || ref?.name || (element.asset ? "MAI Partners" : "슬라이드 이미지")} data-fit={element.fit ?? "cover"} data-asset={element.asset ? 1 : undefined} draggable={false} />
+      : <div className={styles.placeholder}>{ref ? (failed ? "이미지를 불러오지 못했습니다" : "이미지를 불러오는 중") : (element.label ?? "사진 넣기")}</div>;
+  }
+
+  const common = {
+    className: styles.el,
+    style: boxStyle(element),
+    "data-kind": element.kind,
+    "data-valign": element.kind === "text" ? (element.style?.valign ?? "top") : undefined,
+    "data-el-id": element.id,
+  };
+  if (!edit || !interaction) {
+    return <div {...common}>{body}</div>;
+  }
+  return (
+    <div
+      {...common}
+      ref={outer}
+      role="button"
+      tabIndex={0}
+      aria-label={elementLabel(element)}
+      aria-pressed={selected}
+      data-edit="1"
+      data-selected={selected ? 1 : undefined}
+      onPointerDown={(event) => interaction.onPointerDown(event, element)}
+      onKeyDown={(event) => interaction.onKeyDown(event, element)}
+      onFocus={() => interaction.onFocus(element)}
+      onDoubleClick={() => interaction.onOpen(element)}
+    >
+      {body}
+      {over ? <span className={styles.overflowBadge}>글이 넘칩니다</span> : null}
+      {selected ? HANDLES.map((handle) => (
+        <span key={handle} className={styles.handle} data-handle={handle} aria-hidden="true"
+          onPointerDown={(event) => { event.stopPropagation(); interaction.onPointerDown(event, element, handle); }} />
+      )) : null}
+    </div>
+  );
+}
+
+export default function ReportSlide({ slide, pageNumber, mode, imageUrls, failedImages, interaction, showEmptyFrames, renderLive, plain, fallbackBackground = "#FFFFFF" }: ReportSlideProps) {
+  const elements = ordered(slide);
+  return (
+    <div className={styles.slide} data-mode={mode} data-kind={slide.kind} data-plain={plain ? "1" : undefined} style={{ background: slide.background ?? fallbackBackground }}>
+      {elements.map((element) => (
+        <ElementView key={element.id} element={element} pageNumber={pageNumber} mode={mode} imageUrls={imageUrls}
+          failedImages={failedImages} interaction={interaction} showEmptyFrames={showEmptyFrames} renderLive={renderLive} />
+      ))}
+    </div>
+  );
+}

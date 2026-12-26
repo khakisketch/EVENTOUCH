@@ -68,7 +68,9 @@ test('start with a setId runs only that set in its order; without it, all questi
   assert.equal(started.quizLive.setTitle, '입장 퀴즈');
   const pub = publicWorkspace(w.workspace, { features: ['quiz'] });
   assert.equal(pub.quizLive.setTitle, '입장 퀴즈');
+  assert.equal(pub.quizLive.setId, quizSet.id);
   assert.equal(pub.quizLive.total, 2);
+  assert.deepEqual(pub.modules, [], 'nothing is said about the questions still to come');
   // editing / deleting the running set is a 409; other sets are fine
   await w.rejects(w.run('quiz.set.save', { id: quizSet.id, title: 'x', moduleIds: [a.id] }), 409, 'QUIZ_SET_RUNNING');
   await w.rejects(w.run('quiz.set.delete', { id: quizSet.id }), 409, 'QUIZ_SET_RUNNING');
@@ -77,6 +79,45 @@ test('start with a setId runs only that set in its order; without it, all questi
   const all = await w.run('quiz.live.start', { expectedRevision: 2 });
   assert.deepEqual(all.quizLive.moduleIds, [a.id, b.id, c.id]);
   assert.equal(all.quizLive.setId, undefined);
+});
+
+test('a shown question says which quiz it belongs to; one kept in two quizzes belongs to the one being run', async () => {
+  const w = world();
+  const [a, b, c] = [await w.quiz('1'), await w.quiz('2'), await w.quiz('3')];
+  const first = (await w.run('quiz.set.save', { title: '입장 퀴즈', moduleIds: [a.id, b.id] })).quizSet;
+  const second = (await w.run('quiz.set.save', { title: '마무리 퀴즈', moduleIds: [a.id] })).quizSet;
+  const shown = () => publicWorkspace(w.workspace, { features: ['quiz'] }).modules.map((item) => [item.id, item.quizSet]);
+  await w.run('quiz.live.start', { expectedRevision: 0, setId: second.id });
+  assert.deepEqual(shown(), []);
+  await w.next();
+  assert.deepEqual(shown(), [[a.id, { id: second.id, title: '마무리 퀴즈' }]], 'only the question on screen, under the quiz being run');
+  await w.next(); await w.next();
+  assert.equal(w.workspace.quizLive.phase, 'END');
+  assert.deepEqual(shown(), [[a.id, { id: first.id, title: '입장 퀴즈' }]]);
+  await w.run('module.status', { id: c.id, status: 'OPEN' });
+  assert.equal(shown().find(([id]) => id === c.id)[1], undefined, 'a question outside any quiz says nothing');
+});
+
+test('the phone banner of a quiz goes with the quiz: the next one shows on phones only when it is sent there', async () => {
+  for (const finish of ['next', 'end']) {
+    const w = world();
+    await w.quiz('1');
+    await w.run('quiz.live.start', { expectedRevision: 0 });
+    await w.run('attendee.spotlight.set', { kind: 'quiz' });
+    await w.next(); await w.next();
+    assert.equal(w.workspace.attendeeSpotlight.kind, 'quiz', 'it stays through the questions');
+    if (finish === 'next') await w.next(); else await w.run('quiz.live.end', { expectedRevision: w.rev() });
+    assert.equal(w.workspace.quizLive.phase, 'END');
+    assert.equal(w.workspace.attendeeSpotlight, undefined, `${finish}: taken down with the quiz`);
+  }
+  const w = world();
+  await w.quiz('1');
+  const poll = (await w.run('module.save', { type: 'poll', title: 'p', options: ['x', 'y'] })).module;
+  await w.run('module.status', { id: poll.id, status: 'OPEN' });
+  await w.run('quiz.live.start', { expectedRevision: 0 });
+  await w.run('attendee.spotlight.set', { kind: 'module', moduleId: poll.id });
+  await w.next(); await w.next(); await w.next();
+  assert.equal(w.workspace.attendeeSpotlight.moduleId, poll.id, 'another event on the phones stays');
 });
 
 test('a quiz added during a run is reached in order; total grows; END only when nothing is left', async () => {

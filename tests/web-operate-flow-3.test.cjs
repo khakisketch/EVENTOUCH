@@ -19,7 +19,7 @@ const operations = read('apps/web/app/console/events/[id]/operations/OperationsW
 test('a revealed quiz offers no reopen in live mode or the programs list', () => {
   assert.match(live, /type === "quiz" && selected\.revealed \? \([\s\S]{0,200}정답을 공개한 퀴즈입니다\. 이어서 진행하려면 새 퀴즈를 만드세요\./u);
   assert.match(programs, /const revealedQuiz = module\.type === "quiz" && module\.revealed;/u);
-  assert.match(programs, /module\.status === "CLOSED" && !revealedQuiz \? \{ label: "다시 열기"/u);
+  assert.match(programs, /module\.status === "CLOSED" && !revealedQuiz && !entryDrawn \? \{ label: "다시 열기"/u);
 });
 
 test('the attendee sees their prizes on the roulette and stamp tabs with a concrete pickup step', () => {
@@ -34,7 +34,9 @@ test('a closed poll airs as its final tally, and the Q&A board follows the picke
   assert.match(board, /const pollClosed = module\.status === "CLOSED";/u);
   assert.match(board, /\{pollClosed \? "최종 결과" : "투표 진행 중"\}/u);
   assert.match(board, /function boardQuestions\([\s\S]{0,300}question\.moduleId === moduleId/u);
-  assert.match(board, /data\.display\.type === "qa" && boardQuestions\(data\)\.length/u);
+  // 2026-12-25: the Q&A board stays up while questions come in (joining instructions), not only once one is approved.
+  assert.match(board, /data\.display\.type === "qa"/u);
+  assert.match(board, /휴대폰으로 질문을 보내 주세요/u);
   assert.match(board, /moduleId: text\(question\.moduleId\),/u);
   // Live mode counts the selected program's approved questions, not every program's.
   assert.match(liveModel, /question\.approved === true && question\.moduleId === module\.id/u);
@@ -64,7 +66,7 @@ test('a booth row warns before its stock runs out', () => {
   assert.match(boothStockWarning(100, 91), /수량 9개 남음/u);
   assert.match(boothStockWarning(100, 100), /수량 소진/u);
   assert.match(boothStockWarning(5, 4), /수량 1개 남음/u, 'a small booth still warns at its last one');
-  assert.match(operations, /boothScheduleNeedsReview\(booth\.startsAt, booth\.endsAt\) \? "운영 시간 확인 필요[^"]*" : boothStockWarning\(booth\.capacity, booth\.used\)/u);
+  assert.match(operations, /needsReview \? "운영 시간 확인 필요[^"]*" : boothStockWarning\(booth\.capacity, booth\.used\)/u);
 });
 
 test('the close flow warns about open draw rounds and unfinished prize handoffs without blocking', () => {

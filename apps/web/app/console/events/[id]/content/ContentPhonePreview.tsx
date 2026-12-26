@@ -24,7 +24,7 @@ import PublicProgramSchedule, { type PublicProgramScheduleItem } from "../../../
 import AttendeeSurface from "../../../../event/[slug]/ui/AttendeeSurface";
 import AttendeeStateMessage from "../../../../event/[slug]/ui/AttendeeStateMessage";
 import { type HomeStyle } from "../../../../../lib/attendee-home";
-import type { ConfigurableHomeMenu, HomeMenus, HomeProgram } from "../../../../../lib/attendee-home-menus";
+import type { ConfigurableHomeMenu, HomeMenus } from "../../../../../lib/attendee-home-menus";
 import { homeSurfaceStyle } from "../../../../../lib/home-surface";
 import DeviceFrame, { deviceSize } from "../../../console-ui/DeviceFrame";
 import PreviewHead, { type PreviewAudience, type PreviewSource } from "../../../console-ui/PreviewHead";
@@ -45,12 +45,10 @@ export type PreviewDesign = {
   showAnnouncements: boolean;
   showPrograms: boolean;
   showVenue: boolean;
-  /** 추가 메뉴 (2026-12-16): the features that are off, the published modules and whether a place is entered, as the home reads them. */
+  /** The features that are off, and whether anything is published to take part in, as the home reads them. */
   unavailableMenus: ConfigurableHomeMenu[];
-  programs: HomeProgram[];
-  venueFilled: boolean;
+  hasPrograms: boolean;
   rankedVote: boolean;
-  hasTimetable: boolean;
 };
 
 export type PreviewNotice = { id: string; title: string; body: string; pinned: boolean; color?: string; textColor?: string; editing: boolean; unpublished: boolean };
@@ -97,11 +95,13 @@ type Props = {
   // "rail" sits beside the work; "stage" is the full view (the whole screen
   // on a phone) and fits the phone to the space it is given.
   mode?: "rail" | "stage";
+  /** Inside the 작성 popup: only the phone with the draft being written, no switches. */
+  draftOnly?: boolean;
   onExpand?: () => void;
   onClose?: () => void;
 };
 
-export default function ContentPhonePreview({ liveHref, liveNote, eventName, eventDate, screen, onScreen, editingScreen, onEditScreen, source, canCompare, onSource, audience, onAudience, design, notices, programs, venue, notPublished, designHref, imageSrc, mode = "rail", onExpand, onClose }: Props) {
+export default function ContentPhonePreview({ liveHref, liveNote, eventName, eventDate, screen, onScreen, editingScreen, onEditScreen, source, canCompare, onSource, audience, onAudience, design, notices, programs, venue, notPublished, designHref, imageSrc, mode = "rail", draftOnly = false, onExpand, onClose }: Props) {
   const stage = mode === "stage";
   // 직접 눌러 보기: 그림이 아니라 실제 참가자 화면. 홈의 칸을 누르고 공지를 열고 뒤로 가는 것까지 참가자와 같다.
   const [live, setLive] = useState(Boolean(liveHref));
@@ -166,12 +166,8 @@ export default function ContentPhonePreview({ liveHref, liveNote, eventName, eve
               accent={design.accent}
               homeMenus={design.homeMenus}
               unavailable={[...design.unavailableMenus, ...(design.showAnnouncements ? [] : ["notice" as const])]}
-              programs={design.programs}
-              venueInfo={design.venueFilled && design.showVenue}
-              programsOpen={design.showPrograms}
-              hasTimetable={design.hasTimetable}
               rankedVote={design.rankedVote}
-              hasPrograms={design.programs.length > 0}
+              hasPrograms={design.hasPrograms}
               preview
               shortViewport
             />
@@ -214,7 +210,7 @@ export default function ContentPhonePreview({ liveHref, liveNote, eventName, eve
                   </GuideSection>
                 ) : null}
                 {screen === "program" ? (
-                  <GuideSection title="일정">
+                  <GuideSection title="시간표">
                     {hidden(design.showPrograms)}
                     {programs.length ? (
                       <div className={publicStyles.card}>
@@ -327,6 +323,15 @@ export default function ContentPhonePreview({ liveHref, liveNote, eventName, eve
           {fit ? (fit.bare ? bareEl : phoneEl) : null}
         </div>
       </div>
+    );
+  }
+
+  if (draftOnly) {
+    return (
+      <aside className={styles.rail} aria-label="참가자 폰 미리보기">
+        <p className={styles.basis} data-preview-basis>작성 중인 내용 미리보기</p>
+        {phoneEl}
+      </aside>
     );
   }
 

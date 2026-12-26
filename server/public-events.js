@@ -10,7 +10,9 @@ const liveStyleRules = require('./live-style');
 const { publicDrawSpin } = require('./draw-spin');
 const { rouletteSchedule } = require('./roulette-schedule');
 const { quizAnswers, manualOrAuto } = require('./quiz-answer');
-const { ownQuizScore } = require('./quiz-score');
+const sceneRules = require('./screen-scenes');
+const { enteredTagline } = require('./page-intro');
+const { ownQuizScore, quizRanking } = require('./quiz-score');
 
 const PUBLIC_STAGES = new Set(['READY', 'LIVE', 'ENDED']);
 const TICKET_TOKEN = /^(?:[A-Za-z0-9_-]{32,128}|ET:[A-Za-z0-9_-]{1,80}:T-[A-Za-z0-9_-]{32,128})$/;
@@ -153,7 +155,8 @@ function publicPage(source, publicModuleIds = new Set()) {
   const accent = /^#[0-9a-f]{6}$/i.test(page.accent) ? page.accent.toUpperCase() : '#E76D26';
   const published = {
     accent,
-    intro: text(page.intro || branding.tagline || '참가에 필요한 안내와 내 티켓을 확인하세요.', 160),
+    // Nothing entered: the page shows no 행사 소개 at all.
+    intro: text(typeof page.intro === 'string' ? page.intro : enteredTagline(branding), 160),
     showAnnouncements: page.showAnnouncements !== false,
     showSchedule: page.showSchedule !== false,
     showVenue: page.showVenue !== false,
@@ -278,13 +281,27 @@ function publicQuizLive(source) {
         .filter((id) => typeof id === 'string').map((id) => text(id, 120)),
       moduleId: ['QUESTION', 'CLOSED', 'REVEAL'].includes(live.phase) ? text(ids[live.index], 120) : null,
       revision: Number.isSafeInteger(live.revision) ? live.revision : 0,
-      // The bundle name only ("입장 퀴즈"); never the member list.
+      // The quiz's own id and name only ("입장 퀴즈"); never the member list.
+      ...(typeof live.setId === 'string' && live.setId ? { setId: text(live.setId, 120) } : {}),
       ...(typeof live.setTitle === 'string' && live.setTitle ? { setTitle: text(live.setTitle, 40) } : {}),
     } : null,
   };
 }
 
-function publicModule(module, responses, attendeeId = null, nowMs = Date.now()) {
+// Which quiz a question belongs to, so a phone lists a quiz once and not one line per question. It is read only for questions
+// already shown (publicModule); a question kept in two quizzes belongs to the one being run, else to the first.
+function quizByQuestion(source) {
+  const live = object(source.quizLive);
+  const running = live.active === true ? live.setId : null;
+  const quizzes = new Map();
+  for (const set of array(source.quizSets)) {
+    if (!set || typeof set.id !== 'string' || !text(set.title, 40)) continue;
+    for (const id of array(set.moduleIds)) if (!quizzes.has(id) || set.id === running) quizzes.set(id, { id: text(set.id, 120), title: text(set.title, 40) });
+  }
+  return quizzes;
+}
+
+function publicModule(module, responses, attendeeId = null, nowMs = Date.now(), quizSet = null) {
   const source = object(module);
   const projected = {
     id: text(source.id, 120),
@@ -299,6 +316,7 @@ function publicModule(module, responses, attendeeId = null, nowMs = Date.now()) 
   if (Array.isArray(source.options)) projected.options = source.options.filter((option) => typeof option === 'string').map((option) => option.slice(0, 200));
   if (Array.isArray(source.questions)) projected.questions = source.questions.filter((question) => typeof question === 'string').map((question) => question.slice(0, 300));
   if (source.type === 'poll') {
+    if (source.pollStyle === 'ranking') projected.pollStyle = 'ranking';
     // Aggregate only: the poll board needs counts, never who voted. Responses
     // themselves stay out of the public projection.
     const answers = array(responses).filter((response) => response && response.moduleId === source.id);
@@ -314,10 +332,17 @@ function publicModule(module, responses, attendeeId = null, nowMs = Date.now()) 
     }
   }
   if (source.type === 'quiz') {
+    if (quizSet) projected.quizSet = quizSet;
     projected.revealed = source.revealed === true;
+    // 객관식: 보기(options)는 처음부터 공개이고, 정답은 아래처럼 공개한 뒤에만 싣는다. 보기별 응답 수도 공개한 뒤에만.
+    if (source.quizKind === 'choice') projected.quizKind = 'choice';
     if (projected.revealed) {
       projected.answer = text(source.answer, 1000);
       projected.answers = quizAnswers(source).map((item) => text(item, 200));
+      if (source.quizKind === 'choice') {
+        const given = array(responses).filter((response) => response && response.moduleId === source.id);
+        projected.counts = array(projected.options).map((option) => given.filter((response) => response.answer === option).length);
+      }
     }
     // Aggregate only, like the poll board: the venue screen's problem scene
     // shows how many responses arrived, never who. The answer stays private
@@ -325,6 +350,8 @@ function publicModule(module, responses, attendeeId = null, nowMs = Date.now()) 
     projected.count = array(responses).filter((response) => response && response.moduleId === source.id).length;
   }
   if (source.type === 'draw') {
+    // 응모 방식 여부만 공개한다. 누가 응모했는지는 본인 것만 workspace.enteredModuleIds로 나간다.
+    if (source.entryMode === 'ENTRY') projected.entryMode = 'ENTRY';
     projected.drawHistory = array(source.drawHistory).filter((result) => result && result.published === true).map((result) => ({
       id: text(result.id, 120),
       at: text(result.at, 64),
@@ -434,15 +461,49 @@ function publicPost(post, own = false) {
   };
 }
 
-function publicDisplay(value, modules) {
+// 대형 화면에 올린 장면 한 개의 공개 모양. 올리지 않은 장면은 어디에도 싣지 않는다.
+function publicScene(scene) {
+  const source = sceneRules.storedScene(scene);
+  if (!source) return null;
+  const image = publicImage(source.image);
+  return {
+    id: source.id,
+    template: source.template,
+    title: source.title,
+    body: source.body,
+    background: source.background,
+    ...(image && image.fileId ? { image } : {}),
+    show: source.show,
+    // 요소로 그리는 장면: 사진 요소는 공개해도 되는 이미지 정보만 싣는다(없거나 맞지 않으면 빈 사진 칸).
+    elements: source.elements.map((element) => {
+      if (element.kind !== 'image') return element;
+      const photo = publicImage(element.imageRef);
+      return { ...element, imageRef: photo && photo.fileId ? photo : null };
+    }),
+  };
+}
+
+function shownScenes(source, display) {
+  const shown = object(display);
+  if (shown.type !== 'scene' || typeof shown.sceneId !== 'string') return [];
+  const found = array(source.screenScenes).map((item) => publicScene(item)).find((item) => item && item.id === shown.sceneId);
+  return found ? [found] : [];
+}
+
+function publicDisplay(value, modules, scenes = []) {
   // The venue screen is public by nature, so the operator's selection is
   // public too — but only the selection. Internal fields never cross over.
   const source = object(value);
-  const type = ['notice', 'poll', 'draw', 'quiz', 'qa', 'photo'].includes(source.type)
+  const type = ['notice', 'poll', 'draw', 'quiz', 'qa', 'photo', 'scene', 'quizrank'].includes(source.type)
     ? source.type
     : 'idle';
   const mask = source.hidden === true ? { hidden: true } : {};
   if (type === 'idle') return { type: 'idle', moduleId: null, ...mask };
+  if (type === 'quizrank') return { type, moduleId: null, noticeId: null, ...(text(source.setId, 120) ? { setId: text(source.setId, 120) } : {}), ...mask };
+  if (type === 'scene') {
+    const sceneId = text(source.sceneId, 120);
+    return scenes.some((scene) => scene.id === sceneId) ? { type, moduleId: null, noticeId: null, sceneId, ...mask } : { type: 'idle', moduleId: null, ...mask };
+  }
   const moduleId = typeof source.moduleId === 'string' ? source.moduleId.slice(0, 120) : null;
   const drawId = type === 'draw' ? text(source.drawId, 120) : '';
   if (type === 'draw' && !drawId && source.ready === true && modules.some((module) => module.id === moduleId && module.type === 'draw')) {
@@ -462,15 +523,68 @@ function publicDisplay(value, modules) {
   };
 }
 
+// 참가자 휴대폰에 지금 띄운 것(owner 2026-12-22, 저장 규칙: server/commands/engagement.js setSpotlight).
+// 가리키는 것이 지금 참가자에게 공개된 것일 때만 나간다: 공개 모듈 목록에 있는 모듈(종류·이름·상태), 진행 중인 퀴즈(묶음 이름),
+// 운영 중인 룰렛, 받는 중이거나 결과를 공개한 팀 투표, 럭키번호(범위를 정했을 때). 그 밖이면 null이라 내린 뒤에는 보이지 않는다.
+function publicSpotlight(source, modules, allowedFeatures, rouletteView, voteConfig, teams) {
+  const value = object(source.attendeeSpotlight);
+  const at = text(value.at, 64);
+  const revision = Number.isSafeInteger(value.revision) ? value.revision : 0;
+  if (value.kind === 'module') {
+    const module = modules.find((item) => item.id === text(value.moduleId, 120));
+    return module ? { kind: 'module', moduleId: module.id, type: module.type, title: module.title, status: module.status, at, revision } : null;
+  }
+  if (value.kind === 'quiz') {
+    const live = object(source.quizLive);
+    if (!allowedFeatures.has('quiz') || live.active !== true) return null;
+    return { kind: 'quiz', title: typeof live.setTitle === 'string' ? text(live.setTitle, 40) : '', at, revision };
+  }
+  if (value.kind === 'roulette') {
+    return allowedFeatures.has('draw') && rouletteView && rouletteView.status === 'OPEN' ? { kind: 'roulette', at, revision } : null;
+  }
+  if (value.kind === 'vote') {
+    return allowedFeatures.has('poll') && teams.length > 0 && voteConfig && (voteConfig.status === 'OPEN' || voteConfig.resultsPublished)
+      ? { kind: 'vote', status: voteConfig.status, at, revision } : null;
+  }
+  if (value.kind === 'lucky') {
+    const config = object(source.luckyConfig);
+    return allowedFeatures.has('draw') && Number.isInteger(config.min) && Number.isInteger(config.max) ? { kind: 'lucky', at, revision } : null;
+  }
+  return null;
+}
+
+// 퀴즈 순위 장면(대형 화면 「퀴즈 순위 공개」): 서버의 하나뿐인 순위 규칙(server/quiz-score.js) 그대로 상위 10명.
+// 이름·소속은 럭키드로우 당첨자 공개와 같은 규칙(운영자가 띄운 뒤에만, 저장된 이름·소속 그대로, 지운·취소 참가자 제외)이고,
+// 순위·정답 수 밖의 것(참가자 id·응답 시각·연락처)은 싣지 않는다. 화면에 띄웠고 가리지 않았을 때만 만든다.
+// 퀴즈 하나의 실행 팝업에서 띄운 순위(display.setId)는 그 퀴즈의 문제만 세고 그 이름을 함께 싣는다.
+const QUIZ_RANK_SHOWN = 10;
+function publicQuizRank(source, display) {
+  if (object(display).type !== 'quizrank' || object(display).hidden === true) return null;
+  const setId = text(object(display).setId, 120);
+  const set = setId ? array(object(source).quizSets).find((item) => object(item).id === setId) : null;
+  if (setId && !set) return null;
+  const ranking = quizRanking(object(source), set ? array(set.moduleIds) : undefined);
+  const people = new Map(array(object(source).participants).filter((person) => person && typeof person === 'object').map((person) => [String(person.id), person]));
+  return {
+    ...(set ? { title: text(set.title, 40) } : {}),
+    quizCount: ranking.quizCount,
+    rows: ranking.rows.slice(0, QUIZ_RANK_SHOWN).map((row) => {
+      const company = text(object(people.get(String(row.participantId))).company, 160);
+      return { rank: row.rank, name: text(row.name, 120), ...(company ? { company } : {}), score: row.score };
+    }),
+  };
+}
+
 function publicWorkspace(value, event, participant = null) {
   const nowMs = Date.now();
   const source = object(value);
   const attendeeId = participant && participant.id;
   const fields = array(source.publishedFields).map(publicField).filter((field) => field.id && field.label);
   const allowedFeatures = new Set(array(event.features));
+  const quizzes = quizByQuestion(source);
   const modules = array(source.modules)
     .filter((module) => module && module.published === true && module.status !== 'DRAFT' && allowedFeatures.has(module.type))
-    .map((module) => publicModule(module, source.responses, attendeeId, nowMs));
+    .map((module) => publicModule(module, source.responses, attendeeId, nowMs, quizzes.get(module.id)));
   const qaModuleIds = new Set(modules.filter((module) => module.type === 'qa').map((module) => module.id));
   const questions = array(source.questions)
     .filter((question) => question && qaModuleIds.has(question.moduleId) && (
@@ -646,11 +760,14 @@ function publicWorkspace(value, event, participant = null) {
     const projected = pick(booth, [
       'id', 'name', 'zone', 'status', 'capacity', 'limit', 'used', 'startsAt', 'endsAt', 'ticketKind', 'ticketQty',
     ]);
+    const own = String(object(booth).authMode || '').toUpperCase();
+    if (own === 'SELF' || own === 'STAFF') projected.authMode = own;
     // Only the file id of a booth's stamp image is public, and only while stamps are on.
     const fileId = text(object(object(booth).stampImage).fileId, 160);
     return allowedFeatures.has('stamp') && /^[A-Za-z0-9_-]{1,160}$/.test(fileId) ? { ...projected, stampImage: { fileId } } : projected;
   });
-  const venueDisplay = publicDisplay(allowedFeatures.has('screen') ? source.display : null, modules);
+  const venueScenes = allowedFeatures.has('screen') ? shownScenes(source, source.display) : [];
+  const venueDisplay = publicDisplay(allowedFeatures.has('screen') ? source.display : null, modules, venueScenes);
   const workspace = {
     participants: projectedParticipant ? [projectedParticipant] : [],
     fields: [],
@@ -701,6 +818,8 @@ function publicWorkspace(value, event, participant = null) {
       })(),
       ...(item.ratings && typeof item.ratings === 'object' ? { ratings: publicValue(item.ratings) } : {}),
     })),
+    // 응모한 추첨 id: 본인 응모만. 다른 참가자의 응모는 어디에도 싣지 않는다.
+    enteredModuleIds: own(source.drawEntries).map((item) => text(item.moduleId, 120)),
     questions,
     photos,
     posts,
@@ -724,6 +843,10 @@ function publicWorkspace(value, event, participant = null) {
     audit: [],
     ...(allowedFeatures.has('quiz') ? publicQuizLive(source) : {}),
     display: venueDisplay,
+    scenes: venueScenes,
+    // 참가자 휴대폰에 지금 띄운 것(콘솔 「참가자 휴대폰」 실행): 참가자가 이미 볼 수 있는 것을 가리킬 때만, 종류·id·이름·시각만.
+    spotlight: publicSpotlight(source, modules, allowedFeatures, rouletteView, voteConfig, teams),
+    ...(allowedFeatures.has('quiz') && venueDisplay.type === 'quizrank' ? { quizRank: publicQuizRank(source, venueDisplay) } : {}),
     // The stage spin of the draw the board shows (RT-06): { programId, startedAt } on the server clock,
     // only while that draw scene is on air and not masked; null otherwise. Rules: server/draw-spin.js.
     ...(allowedFeatures.has('draw') ? { drawSpin: publicDrawSpin(source, venueDisplay, nowMs, allowedFeatures) } : {}),
@@ -881,4 +1004,4 @@ function createPublicEvents(database) {
   return { loadPublicEvent, loadTicket, loadParticipantTicket, loadSessionTicket };
 }
 
-module.exports = { createPublicEvents, publicEvent, publicWorkspace, publicDisplay, validParticipant };
+module.exports = { createPublicEvents, publicEvent, publicWorkspace, publicDisplay, publicQuizRank, validParticipant };

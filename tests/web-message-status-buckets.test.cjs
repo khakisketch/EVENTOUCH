@@ -39,6 +39,7 @@ const list = moduleAt(path.join(SHARED, 'message-list-model.ts'), (name) => {
 const model = moduleAt(path.join(SHARED, 'message-model.ts'), (name) => {
   if (name.includes('message-attention')) return attention;
   if (name.includes('sms-text-validation')) return { findSmsTextIssue: () => null };
+  if (name.includes('basic-templates')) return require('../apps/web/lib/basic-templates.cjs');
   throw new Error(`unexpected import ${name}`);
 });
 
@@ -170,7 +171,7 @@ test('auto notice comes only from an explicit marker, never from a guess', () =>
 });
 
 test('the list reports delivery exactly as the record says, like the shared labels', () => {
-  const statusToLabel = { SENDING: '발송 중', ACCEPTED: '공급사 접수 · 전달 미확인', SENT: '전달 확인', SIMULATED: '모의 발송 · 전달 없음' };
+  const statusToLabel = { SENDING: '발송 완료', ACCEPTED: '발송 완료', SENT: '도착 완료', SIMULATED: '연습 · 보내지 않음' };
   for (const [status, label] of Object.entries(statusToLabel)) {
     assert.equal(model.messageStatusLabel(status), label, `${status} reads as ${label}`);
     assert.equal(list.applyListFilter([base({ id: 'one', status })], { ...ALL_FILTER, bucket: 'sent' }, NOW).length, 1, `${status} stays in the sent bucket`);

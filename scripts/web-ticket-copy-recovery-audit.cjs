@@ -129,7 +129,7 @@ async function main() {
     assert.deepEqual(await page.evaluate(async () => (await window.axe.run(document)).violations.filter(v => ['serious', 'critical'].includes(v.impact))), []);
     assert.equal((await storage()).includes(attempts[0].commandId), true, 'the confirmation does not clear the recoverable request');
     await page.screenshot({ path: path.join(out, 'finish-confirmation-320.png'), fullPage: true });
-    await dialog.getByRole('group', { name: '실행 확인' }).getByRole('button', { name: '취소', exact: true }).click();
+    await dialog.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]').getByRole('button', { name: '취소', exact: true }).click();
     assert.equal((await storage()).includes(attempts[0].commandId), true, 'cancelling completion preserves recovery');
     await dialog.getByRole('button', { name: '링크 확인 완료', exact: true }).click();
     await dialog.getByRole('button', { name: '확인 완료', exact: true }).click();

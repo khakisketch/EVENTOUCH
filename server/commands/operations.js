@@ -19,6 +19,7 @@ const {
   resolveStoredFile,
 } = require('./shared.ts');
 const checkinImport = require('./checkin-import');
+const { boothAuthMode, parseAuthModeInput, ownMode } = require('../booth-modes');
 const {
   arrivalPersonByTicket, arrivalReview, claimPrint, closeArrivals, deskArrivalView, openArrivalFor, recordArrival,
   reportPrint, requireEntryDesk, requireOpenArrival,
@@ -38,6 +39,7 @@ const COMMANDS = new Set([
   'check.import-preview',
   'check.import-apply',
   'booth.save',
+  'booth.delete',
   'booth.mode',
   'booth.mode-reviewed',
   'booth.visit',
@@ -1141,6 +1143,16 @@ function updateBooth(workspace, event, input, stampImage) {
       activeVisits(workspace).some((visit) => String(visit.boothId) === String(old.id))) {
     throw failure(409, '인증 기록이 있는 부스는 이용권 유형과 수량을 바꿀 수 없습니다.', 'ticketKind', 'BOOTH_TICKET_LOCKED');
   }
+  // Per-booth 인증 방식: absent keeps the stored value, '' clears the override (follow the event default).
+  let authMode = ownMode(old);
+  if (Object.hasOwn(input, 'authMode')) {
+    const parsed = parseAuthModeInput(input.authMode);
+    if (parsed === null) throw failure(400, '부스 인증 방식을 선택하세요.', 'authMode');
+    authMode = parsed;
+  }
+  if (old && authMode !== ownMode(old) && activeVisits(workspace).some((visit) => String(visit.boothId) === String(old.id))) {
+    throw failure(409, '인증 기록이 있는 부스는 인증 방식을 바꿀 수 없습니다.', 'authMode', 'BOOTH_VISITS_EXIST');
+  }
   const used = Math.max(0, Number(old && old.used) || 0);
   if (capacity > 0 && capacity < used) throw failure(409, '이미 사용한 수량보다 적게 설정할 수 없습니다.');
   const booth = old || { id: nextId('booth') };
@@ -1157,6 +1169,8 @@ function updateBooth(workspace, event, input, stampImage) {
     ...(old && !Object.hasOwn(old, 'ticketKind') && ticketKind === 'NONE' && !Object.hasOwn(input, 'ticketKind')
       ? {} : { ticketKind, ticketQty }),
   });
+  if (authMode) booth.authMode = authMode;
+  else delete booth.authMode;
   if (stampImage === null) delete booth.stampImage;
   else if (stampImage) booth.stampImage = stampImage;
   if (!old) workspace.booths.push(booth);
@@ -1169,6 +1183,31 @@ function updateBooth(workspace, event, input, stampImage) {
     result.endsAt = operatorBoothTime(booth.endsAt);
   }
   return { status: old ? 200 : 201, body: { booth: result } };
+}
+
+// Removes the booth from the event: the attendee board, the booth map and staff duty lose it at once.
+// Visits already made stay (stamps earned, ticket balance and prizes are history), and the booth itself
+// moves to `removedBooths` so those visits can still be traced to a name.
+async function deleteBooth(client, event, workspace, input, now) {
+  const id = clean(input.id, 120);
+  const booth = list(workspace.booths).find((item) => item && String(item.id) === id);
+  if (!booth) throw failure(404, '부스를 찾을 수 없습니다. 이미 삭제됐을 수 있습니다.', 'id');
+  if (input.expectedName !== undefined && String(booth.name || '') !== String(input.expectedName)) {
+    throw failure(409, '부스 정보가 변경되었습니다. 최신 내용을 확인한 뒤 다시 삭제하세요.', undefined, 'BOOTH_CHANGED');
+  }
+  workspace.booths = workspace.booths.filter((item) => item !== booth);
+  workspace.removedBooths = [...list(workspace.removedBooths), { ...booth, deletedAt: now }];
+  // A saved map position of a missing booth would refuse the next publish.
+  for (const map of [object(workspace.boothMap).draft, object(workspace.boothMap).published]) {
+    if (map && Array.isArray(map.points)) map.points = map.points.filter((point) => !(point && String(point.boothId) === id));
+  }
+  await client.query(
+    `UPDATE staff_assignments SET active = false
+     WHERE event_id = $1 AND type = 'BOOTH' AND target_id = $2 AND active = true`,
+    [event.id, id]
+  );
+  workspace.assignments = list(workspace.assignments).filter((item) => !(item && item.type === 'BOOTH' && String(item.targetId) === id));
+  return { body: { deleted: id }, auditDetail: clean(`부스 삭제: ${booth.name || id}`, 300) };
 }
 
 function setBoothMode(workspace, input) {
@@ -1240,7 +1279,7 @@ function boothUnavailableMessage(booth, current) {
   return unavailable ? unavailable.message : null;
 }
 
-// Gacha tickets: a booth either leaves the balance alone (NONE, every booth
+// 이용권: a booth either leaves the balance alone (NONE, every booth
 // saved before this feature), grants `ticketQty` (INCREASE) or spends it
 // (DECREASE). The balance is derived, never stored: the event's starting
 // amount plus the signed `delta` snapshotted on each active visit, so it
@@ -1279,17 +1318,19 @@ function visitBooth(workspace, event, actor, input, assignment, now, commandId, 
   }
   let boothId;
   if (guestTicketToken) {
-    if (workspace.stampMode !== 'SELF') throw failure(409, '스태프가 티켓을 확인하는 방식입니다. 본인의 티켓을 제시하세요.', undefined, 'BOOTH_MODE_CHANGED');
     const prefix = `ET:BOOTH:${event.id}:`;
     const code = clean(input.code, 512);
     if (!code.startsWith(prefix)) throw failure(400, '이 행사의 부스 QR이 아닙니다.');
     boothId = code.slice(prefix.length);
   } else {
-    if (workspace.stampMode !== 'STAFF') throw failure(409, '참가자가 부스 QR을 스캔하는 방식입니다.', undefined, 'BOOTH_MODE_CHANGED');
     boothId = clean(input.boothId || input.targetId, 120);
   }
   const booth = list(workspace.booths).find((item) => item && String(item.id) === boothId);
   if (!booth) throw failure(404, '부스를 찾을 수 없습니다.', undefined, 'BOOTH_UNAVAILABLE');
+  // The booth's own 인증 방식 wins over the event default (booth.authMode), checked once the booth is known.
+  const modeOfBooth = boothAuthMode(workspace, booth);
+  if (guestTicketToken && modeOfBooth !== 'SELF') throw failure(409, '스태프가 티켓을 확인하는 방식입니다. 본인의 티켓을 제시하세요.', undefined, 'BOOTH_MODE_CHANGED');
+  if (!guestTicketToken && modeOfBooth !== 'STAFF') throw failure(409, '참가자가 부스 QR을 스캔하는 방식입니다.', undefined, 'BOOTH_MODE_CHANGED');
   if (assignment && (assignment.type !== 'BOOTH' || assignment.targetId !== boothId)) {
     throw failure(403, '배정된 부스만 처리할 수 있습니다.');
   }
@@ -1312,32 +1353,32 @@ function visitBooth(workspace, event, actor, input, assignment, now, commandId, 
   const ticketKind = boothTicketKind(booth);
   const ticketQty = boothTicketQty(booth);
   const balanceBefore = ticketBalanceOf(workspace, person.id);
-  // The balance is read after the event row lock, so two requests for the
-  // last ticket serialize and exactly one succeeds. A refusal writes nothing.
-  if (ticketKind === 'DECREASE' && balanceBefore < ticketQty) {
-    throw failure(409, '이용권이 부족합니다. 체험 부스에서 이용권을 받아 오세요.', undefined, 'TICKET_INSUFFICIENT');
-  }
   const visitsByBooth = new Map();
   for (const visit of activeVisits(workspace)) {
     if (!visit || String(visit.participantId) !== String(person.id)) continue;
     const id = String(visit.boothId);
     visitsByBooth.set(id, (visitsByBooth.get(id) || 0) + 1);
   }
-  // A gacha booth has no per-person count: the ticket balance is its limit.
-  if (ticketKind !== 'DECREASE' && (visitsByBooth.get(boothId) || 0) >= boothVisitLimit(booth)) {
+  // Every booth, also one that takes tickets, is used up to its own 1인 횟수 (owner 2026-12-23): one use is one stamp.
+  if ((visitsByBooth.get(boothId) || 0) >= boothVisitLimit(booth)) {
     if (!guestTicketToken) {
       throw failure(409, '이 참가자는 이 부스의 인증 횟수를 모두 사용했습니다.', undefined, 'BOOTH_LIMIT_REACHED');
     }
     const alternatives = list(workspace.booths).filter((item) =>
       item && item.id != null && String(item.id) !== '' && String(item.id) !== boothId &&
       !boothUnavailableMessage(item, current) &&
-      (boothTicketKind(item) === 'DECREASE' ? balanceBefore >= boothTicketQty(item)
-        : (visitsByBooth.get(String(item.id)) || 0) < boothVisitLimit(item))
+      (boothTicketKind(item) !== 'DECREASE' || balanceBefore >= boothTicketQty(item)) &&
+      (visitsByBooth.get(String(item.id)) || 0) < boothVisitLimit(item)
     ).length;
     const nextStep = alternatives
       ? `지금 인증할 수 있는 다른 부스는 ${alternatives}곳입니다.`
       : '지금 인증할 수 있는 다른 부스가 없습니다.';
     throw failure(409, `이 부스의 인증 횟수를 모두 사용했습니다. ${nextStep}`, undefined, 'BOOTH_LIMIT_REACHED');
+  }
+  // The balance is read after the event row lock, so two requests for the
+  // last ticket serialize and exactly one succeeds. A refusal writes nothing.
+  if (ticketKind === 'DECREASE' && balanceBefore < ticketQty) {
+    throw failure(409, '이용권이 부족합니다. 체험 부스에서 이용권을 받아 오세요.', undefined, 'TICKET_INSUFFICIENT');
   }
 
   booth.used = Math.max(0, Number(booth.used) || 0) + 1;
@@ -1350,7 +1391,7 @@ function visitBooth(workspace, event, actor, input, assignment, now, commandId, 
     name: String(person.name || ''),
     actor: String(actor.id),
     at: now,
-    mode: workspace.stampMode,
+    mode: modeOfBooth,
     ...ticketFields,
   };
   workspace.visits.unshift(row);
@@ -1787,6 +1828,9 @@ function createOperationsCommands(database) {
           result = { body: reconciled.body, reconciliationAudit: reconciled.audit };
           break;
         }
+        case 'booth.delete':
+          result = await deleteBooth(client, event, workspace, input, now);
+          break;
         case 'booth.save': {
           // Same file contract as the venue map: an uploaded file of this event, or null to remove.
           let stampImage;
@@ -2040,4 +2084,4 @@ async function appendSelfExit(client, workspace, event, { person, desk, id, now 
   await projectCheckinRecord(client, event.id, scanned.row);
 }
 
-module.exports = { createOperationsCommands, COMMANDS, appendSelfExit };
+module.exports = { createOperationsCommands, COMMANDS, appendSelfExit, boothHooksForTest: { updateBooth, visitBooth } };

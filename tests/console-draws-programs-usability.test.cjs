@@ -38,10 +38,10 @@ test("draw run buttons keep the premise line next to the buttons with a next act
   assert.match(draws, /결과를 공개하면/u);
   // Screen-reader wiring survives: both run buttons describe the blocker.
   assert.match(draws, /aria-describedby=\{runBlockers\.length \? runBlockerId : undefined\}/u);
-  assert.match(draws, /stageOnlyBlockers\.length \? stageBlockerId : null/u);
+  // 2026-12-22 owner (2차): 「대형 화면에 바로 띄우기」는 없다 — 무대 실행은 라이브 이벤트 현황에서; 무대 전제 줄은 남는다.
   assert.match(draws, /무대 터치 실행 전제: \{stageOnlyBlockers/u);
   // Still actually disabled until every premise holds.
-  assert.match(draws, /disabled=\{!canRun \|\| busy !== null \|\| writeLocked\}/u);
+  assert.match(draws, /disabled=\{!canRun \|\| busy !== null \|\| writeLocked( \|\| spinning)?\}/u);
 });
 
 test("disabled run buttons stay readable while clearly disabled, tokens only", () => {
@@ -60,11 +60,11 @@ test("disabled run buttons stay readable while clearly disabled, tokens only", (
 test("program list filters client-side with a count and a zero-result reset", () => {
   // Search + status filter, same grammar as the rewards/clients lists.
   // Reopened 2026-11-20 (참여 이벤트): modules and draw items share one list, so search, tabs and counts cover both.
-  assert.match(programs, /프로그램 이름·유형 검색/u);
+  assert.match(programs, /이벤트 이름·유형 검색/u);
   assert.match(programs, /type="search"/u);
   // Status views are ink-underline tabs with counts (no dropdown); the search and
   // tabs appear once the list is long or a filter is active.
-  assert.match(programs, /key: "OPEN", label: "진행 중"[^}]*\}[\s\S]*key: "DRAFT", label: "준비 중"[\s\S]*key: "CLOSED", label: "종료"/u);
+  assert.match(programs, /key: "OPEN", label: "진행 중"[^}]*\}[\s\S]*key: "DRAFT", label: "준비 중"[\s\S]*key: "CLOSED", label: "마감"/u);
   // Reopened 2026-11-20 (디자인 시스템 적용): the local StatusTabs is the shared CountTabs.
   assert.match(programs, /<CountTabs\s+ariaLabel="진행 상태별 보기"/u);
   // Reopened 2026-11-20 (shared gaps): the filter mode is still the aria-pressed group; the same component also has a tablist mode.
@@ -96,24 +96,26 @@ test("program list filters client-side with a count and a zero-result reset", ()
 
 test("draw surface stays stable and programs add response grading and question-edit decisions", () => {
   assert.deepEqual(commandsOf(draws), [
-    "display.set",
     "draw.program.cancel-winner",
     "draw.program.run",
     "draw.program.save",
-    "draw.spin.cancel",
-    "draw.spin.start",
     "lucky.config.save-reviewed",
     "lucky.preassign-range-reviewed",
+    "module.save", // 2026-12-22: 럭키드로우 만들기가 연결 추첨이 없으면 같은 이름으로 먼저 만든다
     "reward.assign",
     "roulette.config.save-reviewed",
     "team.save",
     "vote.config.save",
     "vote.tally",
   ]);
+  // 2026-12-22: 돌리기·멈추기 buttons (DrawRunControls) send the stage spin and the stop through the one live command writer.
+  const runControls = read("console/events/[id]/draws/DrawRunControls.tsx");
+  assert.deepEqual([...new Set([...runControls.matchAll(/command: "([^"]+)"/gu)].map((match) => match[1]))].sort(), ["display.set", "draw.program.run", "draw.spin.cancel", "draw.spin.start"]);
   assert.deepEqual(commandsOf(programs), [
     "display.set",
     "draw.publish",
     "draw.run",
+    "evidence.photo.import",
     "module.reveal",
     "module.save",
     "module.status",
@@ -122,6 +124,7 @@ test("draw surface stays stable and programs add response grading and question-e
     "question.edit.approve",
     "question.edit.reject",
     "question.manage",
+    "quiz.bulk.save", // 2026-12-22: 퀴즈 여러 문제 한 번에 만들기
     "response.grade",
   ]);
   // Risky/side-effectful behavior reads exactly as before.

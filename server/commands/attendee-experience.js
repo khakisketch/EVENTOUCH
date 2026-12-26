@@ -38,6 +38,7 @@ const reveal = require('../lucky-reveal');
 const liveStyle = require('../live-style');
 const liveRun = require('../live-run');
 const { contrastRatio } = require('../quiz-answer');
+const { eulParticle } = require('../../apps/web/lib/korean-particle.cjs');
 const { drawPool: sharedDrawPool } = require('../draw-eligibility');
 const { DRAW_SPIN_MAX_MS, storedDrawSpin, activeDrawSpin, displayShowsProgramDraw } = require('../draw-spin');
 
@@ -58,6 +59,7 @@ const COMMANDS = new Set([
   'draw.program.save',
   'draw.program.run',
   'draw.program.cancel-winner',
+  'draw.program.delete',
   'draw.style.save',
   'draw.spin.start',
   'draw.spin.cancel',
@@ -95,7 +97,7 @@ function clean(value, max = 500) {
 
 function requireText(ctx, value, label, max, field) {
   const text = ctx.clean(value, max);
-  if (!text) throw ctx.fail(400, `${label}을(를) 입력하세요`, field);
+  if (!text) throw ctx.fail(400, `${label}${eulParticle(label)} 입력하세요`, field);
   return text;
 }
 
@@ -537,7 +539,7 @@ function saveVoteConfig(ctx, input) {
     ? (old.pickCount ?? VOTE_PICK_DEFAULT)
     : Number(input.pickCount);
   if (!Number.isInteger(rawCount) || rawCount < VOTE_PICK_MIN || rawCount > VOTE_PICK_MAX) {
-    throw ctx.fail(400, `선택 수를 ${VOTE_PICK_MIN}~${VOTE_PICK_MAX}로 입력하세요`, 'pickCount');
+    throw ctx.fail(400, `선택 수를 ${VOTE_PICK_MIN}에서 ${VOTE_PICK_MAX} 사이로 입력하세요`, 'pickCount');
   }
   const status = clean(input.status, 16).toUpperCase() || old.status || 'CLOSED';
   if (!['OPEN', 'CLOSED'].includes(status)) {
@@ -817,7 +819,9 @@ function saveDrawProgram(ctx, input) {
         if (!Number.isInteger(count) || count < 1 || count > 10000) {
           throw ctx.fail(400, '상품 등급별 인원을 1~10000명으로 입력하세요', 'prizeTiers');
         }
-        return { name: tierName, count };
+        // 상품 이름은 선택(additive): 「1등」은 등급, 「노트북」은 상품. 예전 등급은 상품 이름 없이 그대로 읽힌다.
+        const prize = clean(source.prize, 80);
+        return prize ? { name: tierName, prize, count } : { name: tierName, count };
       });
       const tierTotal = prizeTiers.reduce((sum, tier) => sum + tier.count, 0);
       if (tierTotal !== quota) {
@@ -929,15 +933,23 @@ function drawPool(ctx, program, programs, { forCompanyDraw = false } = {}) {
   });
 }
 
+// 당첨 공개·경품 이름에 쓰는 한 줄: 「1등 노트북」(상품 이름이 없으면 등급만).
+function tierLabel(tier) {
+  if (!tier) return '';
+  const name = String(tier.name || '');
+  const prize = String(tier.prize || '');
+  return prize ? `${name} ${prize}`.slice(0, 80) : name;
+}
+
 function tierForWinner(program, winnerIndex) {
   const tiers = list(program.prizeTiers);
   if (!tiers.length) return null;
   let cursor = 0;
   for (const tier of tiers) {
     cursor += Number(tier.count) || 0;
-    if (winnerIndex < cursor) return String(tier.name || '');
+    if (winnerIndex < cursor) return tierLabel(tier);
   }
-  return String((tiers[tiers.length - 1] && tiers[tiers.length - 1].name) || '');
+  return tierLabel(tiers[tiers.length - 1]);
 }
 
 function mintDrawReward(ctx, program, person, tierName, winnerIndex) {
@@ -1449,7 +1461,7 @@ async function saveLiveStyle(ctx, input) {
       if (!Object.hasOwn(patch, key)) continue;
       if (patch[key] !== null && typeof patch[key] !== 'string') throw ctx.fail(400, '글자를 확인하세요', key);
       const text = patch[key] === null ? '' : patch[key].trim();
-      if (Array.from(text).length > max) throw ctx.fail(400, `${key === 'title' ? '제목' : '안내 문구'}은 ${max}자까지 쓸 수 있습니다`, key);
+      if (Array.from(text).length > max) throw ctx.fail(400, `${key === 'title' ? '제목은' : '안내 문구는'} ${max}자까지 쓸 수 있습니다`, key);
       next[key] = text;
     }
     for (const key of liveStyle.COLOR_FIELDS) {
@@ -1485,16 +1497,51 @@ async function saveLiveStyle(ctx, input) {
 
 // 라이브 진행: 순서·지금 항목·끝난 항목만 저장한다. 실제 진행(퀴즈·추첨·화면)은 기존 명령이 맡는다.
 // 보낸 칸(order/current/done)만 바꾸고, 키는 이 행사에 있는 항목만 받는다. expectedRevision이 다르면 거절한다.
+// 무대 럭키드로우 하나 삭제(owner 2026-12-22). 진행 중(OPEN)이거나 지금 대형 화면에 그 추첨이 올라 있으면 지우지 않는다:
+// 먼저 운영을 종료하고 화면에서 내린 뒤 지운다(module.remove와 같은 규칙). 함께 지우는 것은 이 프로그램의 당첨 기록
+// (프로그램의 winners와 연결 추첨에 남긴 결과)이다. 연결 추첨이 이 프로그램만을 위해 만든 것(다른 프로그램이 안 쓰고
+// 남은 기록·응모가 없음)이면 그 추첨도 함께 지운다. 이미 만든 경품 지급 기록과 확정한 보고서(스냅샷)는 그대로 남는다.
+function deleteDrawProgram(ctx, input) {
+  const id = clean(input.id, 120);
+  const program = id ? list(ctx.workspace.drawPrograms).find((item) => item && item.id === id) : null;
+  if (!program) throw ctx.fail(404, '럭키드로우를 찾을 수 없습니다', 'id', 'DRAW_PROGRAM_NOT_FOUND');
+  const moduleId = String(program.moduleId || '');
+  const display = ctx.workspace.display && typeof ctx.workspace.display === 'object' ? ctx.workspace.display : {};
+  const module = list(ctx.workspace.modules).find((item) => item && item.id === moduleId);
+  const resultIds = new Set(list(module && module.drawHistory).filter((row) => row && row.programId === id).map((row) => row.id));
+  // 2026-12-22 owner(뒤집음): 대형 화면에 띄운 것·진행 중(돌리는 중 포함)인 것도 지운다. 같은 명령 안에서 이 럭키드로우를
+  // 보이는 행사 대형 화면은 대기 화면, 고정한 독립 스크린은 환영 화면으로 내리고, 돌리는 중이면 회전을 멈춘 뒤 지운다.
+  const mainOnly = display.type === 'draw' && display.moduleId === moduleId && !display.drawId && !display.programId;
+  const lowered = engagement.lowerFromScreens(ctx, (shown) => shown.type === 'draw' && shown.moduleId === moduleId &&
+    (shown.programId === id || resultIds.has(shown.drawId) || (shown === display && mainOnly)));
+  const spin = ctx.workspace.drawSpin && typeof ctx.workspace.drawSpin === 'object' ? ctx.workspace.drawSpin : null;
+  const spinStopped = Boolean(spin && spin.programId === id);
+  if (spinStopped) delete ctx.workspace.drawSpin;
+  const wasOpen = program.status === 'OPEN';
+  const winners = list(program.winners).length;
+  ctx.workspace.drawPrograms = list(ctx.workspace.drawPrograms).filter((item) => !(item && item.id === id));
+  let moduleRemoved = false;
+  if (module) {
+    module.drawHistory = list(module.drawHistory).filter((row) => !(row && row.programId === id));
+    const shared = list(ctx.workspace.drawPrograms).some((item) => item && item.moduleId === moduleId);
+    const entries = list(ctx.workspace.drawEntries).some((row) => row && row.moduleId === moduleId);
+    const now = ctx.workspace.display && typeof ctx.workspace.display === 'object' ? ctx.workspace.display : {};
+    const shownModule = (now.type && now.type !== 'idle' && now.moduleId === moduleId);
+    if (!shared && !entries && !module.drawHistory.length && !shownModule) {
+      ctx.workspace.modules = list(ctx.workspace.modules).filter((item) => !(item && item.id === moduleId));
+      moduleRemoved = true;
+    }
+  }
+  liveRun.pruneLiveRun(ctx.workspace);
+  const ended = [lowered.main || lowered.screens ? '화면에서 내림' : '', wasOpen || spinStopped ? '진행 종료' : ''].filter(Boolean);
+  return {
+    body: { removed: { id, winners, moduleRemoved }, lowered: { ...lowered, spinStopped } },
+    auditDetail: `${String(program.name || '럭키드로우')} 삭제${ended.length ? ` (${ended.join('·')})` : ''}`,
+  };
+}
+
 function liveRunKeyExists(ctx, key) {
-  if (key === 'quizAll') return list(ctx.workspace.modules).some((item) => item && item.type === 'quiz');
-  const at = key.indexOf(':');
-  const kind = key.slice(0, at);
-  const id = key.slice(at + 1);
-  if (kind === 'quizSet') return list(ctx.workspace.quizSets).some((item) => item && item.id === id);
-  if (kind === 'draw') return list(ctx.workspace.drawPrograms).some((item) => item && item.id === id);
-  if (kind === 'poll') return list(ctx.workspace.modules).some((item) => item && item.id === id && item.type === 'poll');
-  if (kind === 'notice') return list(ctx.workspace.notices).some((item) => item && item.id === id);
-  return false;
+  return liveRun.liveRunKeyExists(ctx.workspace, key);
 }
 
 function saveLiveRun(ctx, input) {
@@ -1539,6 +1586,7 @@ async function apply(ctx) {
     case 'draw.program.save': return saveDrawProgram(ctx, ctx.input);
     case 'draw.program.run': return runDrawProgram(ctx, ctx.input);
     case 'draw.program.cancel-winner': return cancelDrawWinner(ctx, ctx.input);
+    case 'draw.program.delete': return deleteDrawProgram(ctx, ctx.input);
     case 'draw.style.save': return saveDrawStyle(ctx, ctx.input);
     case 'draw.spin.start': return startDrawSpin(ctx, ctx.input);
     case 'draw.spin.cancel': return cancelDrawSpin(ctx, ctx.input);

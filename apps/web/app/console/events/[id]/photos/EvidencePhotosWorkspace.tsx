@@ -731,7 +731,7 @@ export default function EvidencePhotosWorkspace({ eventId }: { eventId: string }
           kind="failed"
           message="현장 사진은 조직 소유자 또는 이 행사의 조직 구성원만 관리할 수 있습니다."
           reason="forbidden"
-          actions={<ProductLink variant="secondary" href={`/console/events/${encodeURIComponent(eventId)}`}>참가자 현황으로</ProductLink>}
+          actions={<ProductLink variant="secondary" href={`/console/events/${encodeURIComponent(eventId)}`}>행사 홈으로</ProductLink>}
         />
       </ConsolePage>
     );

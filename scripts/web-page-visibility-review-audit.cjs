@@ -57,7 +57,7 @@ async function main() {
     await venueFold.locator('summary[data-guide-where]').waitFor();
     if (!await venueFold.evaluate(element => element.open)) await venueFold.locator(':scope > summary').click();
     await attendee.waitForFunction(() => document.querySelector('details#public-venue')?.open === true);
-    const publicProgramDates = async () => attendee.getByRole('region', { name: '일정', exact: true }).locator('h3 time[datetime]').evaluateAll(elements => elements.map(element => element.getAttribute('datetime')));
+    const publicProgramDates = async () => attendee.getByRole('region', { name: '시간표', exact: true }).locator('h3 time[datetime]').evaluateAll(elements => elements.map(element => element.getAttribute('datetime')));
     assert.deepEqual(await publicProgramDates(), ['2027-01-16', '2027-01-17'], 'each program day exposes its actual date in datetime');
     await screen.goto(`${fixture.baseUrl}/screen/${fixture.slug}`, { waitUntil: 'networkidle' });
     await screen.getByText('합성 공지', { exact: true }).waitFor();
@@ -65,9 +65,8 @@ async function main() {
     // Reopened 2026-12-01: the caption under the phone is gone; the explanation survives as the preview stage's tooltip.
     assert.ok(await page.locator('[title*="미리보기 메뉴는 작동하지 않습니다"]').count(), 'read-only preview controls are explained');
     assert.equal(await page.getByRole('region', { name: '390×700 홈 디자인 미리보기' }).getByRole('button', { name: '모바일 티켓' }).isDisabled(), true);
-    // Polish 2026-12-02: the design header keeps 초안 저장 and the one primary; 행사 안내 QR sits in the 더 보기 menu at every width.
-    await page.getByRole('button', { name: '더 보기', exact: true }).click();
-    const guideQrItem = page.getByRole('menuitem', { name: '행사 안내 QR', exact: true });
+    // 2026-12-22 (owner): no hidden menus, so 행사 안내 QR is a visible header button at every width.
+    const guideQrItem = page.getByRole('button', { name: '행사 안내 QR', exact: true });
     assert.equal(await guideQrItem.count(), 1, 'public events offer an attendee guide QR from the page editor');
     await guideQrItem.click();
     const guideDialog = page.getByRole('dialog', { name: '행사 안내 QR', exact: true });
@@ -88,7 +87,7 @@ async function main() {
     await guideDialog.waitFor({ state: 'hidden' });
     await openStudioPanel(page, 'exposure');
     const dateToggle = page.getByRole('switch', { name: /^(일정 보기|행사 일시 보기)$/ });
-    const programToggle = page.getByRole('switch', { name: /^(프로그램 보기|프로그램 일정 보기)$/ });
+    const programToggle = page.getByRole('switch', { name: '시간표 보기', exact: true });
     const noticeToggle = page.getByRole('switch', { name: '공지 보기', exact: true });
     const venueToggle = page.getByRole('switch', { name: '장소 보기', exact: true });
     const save = async () => {
@@ -96,7 +95,7 @@ async function main() {
       await page.getByText('초안을 저장했습니다. 참가자 화면에는 게시 전까지 적용되지 않습니다.', { exact: true }).waitFor();
     };
     const review = async () => {
-      await page.getByRole('button', { name: '게시 검토', exact: true }).click();
+      await page.getByRole('button', { name: '변경 사항 검토', exact: true }).click();
       const dialog = page.getByRole('dialog', { name: '참가자 페이지 게시 검토', exact: true });
       await dialog.waitFor();
       return dialog;
@@ -121,7 +120,7 @@ async function main() {
     await dialog.screenshot({ path: path.join(out, 'schedule-review-1280.png') });
     const eventDetail = await destination(dialog, '행사 안내').innerText();
     assert.match(eventDetail, /숨길 안내:.*행사 일시/, 'review must identify the event date hidden by this setting');
-    assert.match(await dialog.innerText(), /프로그램 일정.*별도|별도.*프로그램 일정/, 'review must explain the separate program schedule');
+    assert.match(await dialog.innerText(), /시간표.*별도|별도.*시간표/, 'review must explain the separate program schedule');
     assert.match(await dialog.innerText(), /화면 열기는 현재 참가자 화면/, 'live destination links are distinguished from the pending draft');
     const splitDateWord = await destination(dialog, '행사 안내').locator('p').evaluate(element => {
       const node = element.firstChild;
@@ -206,7 +205,7 @@ async function main() {
     await save();
     dialog = await review();
     const hiddenDetail = await destination(dialog, '행사 안내').innerText();
-    for (const label of ['행사 일시', '공지', '프로그램 일정', '장소']) assert.ok(hiddenDetail.includes(label), `review names hidden ${label}`);
+    for (const label of ['행사 일시', '공지', '시간표', '장소']) assert.ok(hiddenDetail.includes(label), `review names hidden ${label}`);
     assert.match(await destination(dialog, '참가자 홈').innerText(), /공지/, 'home notice hiding is named');
     assert.match(await dialog.innerText(), /전광판.*별도/, 'screen notices are distinguished from participant page visibility');
     await dialog.screenshot({ path: path.join(out, 'all-hidden-review.png') });
@@ -258,9 +257,7 @@ async function main() {
     const unavailable = await attendee.goto(draftEventUrl, { waitUntil: 'networkidle' });
     assert.equal(unavailable.status(), 404, 'a planning-stage event has no public event page');
     await page.goto(`${fixture.baseUrl}/console/events/${draftId}/page`, { waitUntil: 'networkidle' });
-    await page.getByRole('button', { name: '더 보기', exact: true }).click();
-    assert.equal(await page.getByRole('menuitem', { name: '행사 안내 QR', exact: true }).count(), 0, 'private planning events do not offer a public guide QR');
-    await page.keyboard.press('Escape');
+    assert.equal(await page.getByRole('button', { name: '행사 안내 QR', exact: true }).count(), 0, 'private planning events do not offer a public guide QR');
     assert.ok(await page.locator('[title*="미리보기 메뉴는 작동하지 않습니다"]').count(), 'planning-stage preview controls are explained'); // 2026-12-01: 안내 문구는 미리보기 무대의 tooltip으로 남았다
     await openStudioPanel(page, 'exposure');
     await page.locator('#home-intro').fill('합성 기획 행사 안내');

@@ -12,16 +12,17 @@ const css = fs.readFileSync(path.join(root, 'event-overview.module.css'), 'utf8'
 test('operator reading order puts the stage board first, then work beside the schedule', () => {
   const render = source.slice(source.indexOf('<div className={overview.canManageEvent ?'));
   // V3.3 V17 (2026-12-02): on the board stages 지금 할 일 and the schedule are the two columns of one grid under the stage board.
-  const board = render.indexOf('{prepHero}');
+  // 2026-12-21 owner: 행사 홈을 codex 시안대로 — the home board (입장 카드 + 4칸) leads on every stage; the stage card and readiness sit below the work grid.
+  const board = render.indexOf('{homeBoard}');
   const grid = render.indexOf('<div className={board.workGrid}>');
   const queue = render.indexOf('{nowSection}', grid);
   const schedule = render.indexOf('<OverviewSchedule', grid);
-  assert.ok(board >= 0 && board < render.indexOf('{liveBoard}') && render.indexOf('{liveBoard}') < grid, 'the stage board leads');
+  assert.ok(board >= 0 && board < grid, 'the stage board leads');
   assert.ok(queue > grid && queue < schedule, '지금 할 일 is the first column, the schedule the second');
   assert.doesNotMatch(source, /preparing && nowItems\.length \? nowSection : null/u, 'no orange exception strip above the prep board (the overview keeps zero primary actions and no top task card)');
   // Ended stage: the queue still precedes the summary and the schedule.
   const endedQueue = render.indexOf('currentStage !== "ARCHIVED" ? nowSection : null');
-  assert.ok(endedQueue > grid && endedQueue < render.indexOf('headingId="event-metrics-heading"'), 'the ended queue precedes its summary');
+  assert.ok(endedQueue > grid && endedQueue < render.indexOf('headingId="event-summary-heading"'), 'the ended queue precedes its summary');
   assert.match(render, /\) : currentStage !== "ARCHIVED" \? nowSection : null/u, 'archived stage suppresses only the queue section');
   assert.match(css, /"queue metrics" "runbook runbook"/);
   assert.match(css, /"queue" "metrics" "runbook"/);
@@ -31,7 +32,7 @@ test('finished and preparation priorities precede the schedule without an archiv
   const render = source.slice(source.indexOf('<div className={overview.canManageEvent ?'));
   const status = render.indexOf('headingId="event-close-status-heading"');
   const queue = render.indexOf('currentStage !== "ARCHIVED" ? nowSection : null');
-  const metrics = render.indexOf('headingId="event-metrics-heading"');
+  const metrics = render.indexOf('headingId="event-summary-heading"');
   const schedule = render.lastIndexOf('headingId="event-runbook-heading"');
   assert.ok(status >= 0 && status < queue && queue < metrics && metrics < schedule);
   assert.match(render, /\) : currentStage !== "ARCHIVED" \? nowSection : null/u, 'archived events omit the active queue');
@@ -62,13 +63,13 @@ test('approved overview design stays locked', () => {
   const boardCss = fs.readFileSync(path.join(root, 'event-overview-board.module.css'), 'utf8');
   // Reopened 2026-11-27 (owner: 화살표가 너무 많고 아래 영역이 쓸모없다): the readiness card holds the stage
   // steps, ring, go-live action and checklist; the count card holds counts, capacity bar and 14-day trend.
-  assert.match(source, /\{prepHero\}\s*\{liveBoard\}/u);
+  assert.match(source, /\{homeBoard\}/u);
   assert.doesNotMatch(source, /prepCards/u, 'no separate readiness section under the board');
   // 2026-12-14 (owner): the steps moved out of the readiness card into the 「진행 단계」 card (StageProgress), shown in every stage.
-  assert.match(source, /\{stageCard\}\s*\{prepHero\}\s*\{liveBoard\}/u, 'stage reads as steps, not an arrow sentence');
+  assert.match(source, /\{stageCard\}\s*\{prepHero\}/u, 'stage reads as steps, not an arrow sentence');
   assert.match(fs.readFileSync(path.join(root, 'StageProgress.tsx'), 'utf8'), /<ol className=\{styles\.steps\}>/u);
   assert.doesNotMatch(source, /<span aria-hidden="true"> → <\/span>/u);
-  assert.match(source, /<Link className=\{board\.footAction\} variant="secondary" href=\{`\$\{base\}#event-stage`\}>\{goLiveReady \? "진행 중으로 전환"/u, 'one go-live action in the board');
+  assert.match(source, /<Link className=\{board\.footAction\} variant="secondary" href=\{`\$\{base\}#event-stage`\} onClick=\{\(\) => setStageRequest\(\(count\) => count \+ 1\)\}>\{goLiveReady \? "진행 중으로 전환"/u, 'one go-live action in the board');
   assert.doesNotMatch(source, /ArrowRightIcon/u, 'no arrow glyphs on the overview');
   assert.match(boardCss, /\.ring \{[^}]*conic-gradient\(var\(--brand\)/su, 'readiness reads as a ring');
   assert.match(boardCss, /\.liveDark \{[^}]*var\(--ink\)/su, 'the live card is ink');
@@ -86,7 +87,9 @@ test('approved overview design stays locked', () => {
   // header carries no stage chip, intake pill or D-day pill (the intake state is the 참가 접수 check, the D-day sits in the schedule's day heads).
   assert.doesNotMatch(css, /\.dDay\b/u, 'the countdown pill is gone');
   assert.doesNotMatch(source, /IntakeStatusPill|badges=\{|dDayLabel|stageBadges/u, 'no pill in the overview header');
-  assert.match(source, /title=\{overview\.name \|\| "이름 없는 행사"\} description=\{eventMeta\} eventLine=\{false\}/u, 'the h1 is the event name and the description is its date/time/place line');
+  // 2026-12-21 (A, codex 01): the h1 is the page's own title 「행사 홈」 (the shell's top bar names the event); the description line is still its date/time/place.
+  assert.match(source, /description=\{eventMeta\} eventLine=\{false\}/u, 'the description is the date/time/place line');
+  assert.doesNotMatch(source, /title=\{overview\.name/u, 'the h1 is no longer the event name');
   assert.match(source, /<CalendarIcon \/>\{eventDayLine\}/u, 'the date line carries the prototype calendar mark');
   assert.match(source, /<MapPinIcon \/>\{overview\.venue\}/u, 'the place carries the prototype pin mark');
   assert.match(source, /`일정 \$\{rangeDay\(firstDay\)\}–\$\{rangeDay\(lastDay\)\}`/u, 'published schedule on other days is told as a range after the saved date');
@@ -100,8 +103,12 @@ test('approved overview design stays locked', () => {
   for (const marker of ['styles.checkTime', 'styles.checkLine', '<ConsoleAvatar', '<StatusPill', '<ListRow']) assert.ok(source.includes(marker), marker);
   // Exactly one primary on live: the hero owns it, so the queue never adds another.
   // Reopened 2026-11-20: while live, the one orange action opens 현장 모드; before that it opens 출입 관리.
-  // Reopened 2026-12-01 (MVP 운영 단순화): the overview no longer links to 현장 모드; the one field link is 접수·입장, now 체크In/Out 펄스 (L3a: was 현장 관리).
-  assert.match(source, /<Link variant=\{live \? "primary" : "ghost"\} href=\{`\$\{base\}\/operations`\}>체크In\/Out 펄스 열기<\/Link>/u); // v1.2 (2026-12-17): the menu row is 체크In/Out 펄스
+  // Reopened 2026-12-01 (MVP 운영 단순화): the overview no longer links to 현장 모드; the one field link is 접수·입장, now 입장·퇴장 현황 (L3a: was 현장 관리).
+  assert.match(source, /<Link variant=\{live \? "primary" : "ghost"\} href=\{`\$\{base\}\/operations`\}>입장·퇴장 열기<\/Link>/u); // v1.2 (2026-12-17): the menu row is 입장·퇴장 현황
+  // 2026-12-25: an ended event's 입장·퇴장 screen only says 「끝난 행사입니다」, so the home leads to the report instead.
+  assert.match(source, /const fieldOperationsLink = finished \? null : \(/u);
+  assert.match(source, /const homeAction = finished\s*\? <Link className=\{board\.homeOpen\} href=\{`\$\{base\}\/reports`\}>결과 보고서 보기/u);
+  assert.equal((source.match(/\{homeAction\}/gu) || []).length, 2, 'both forms of the home card use the same action');
   assert.doesNotMatch(source, /\/live`|현장 모드 열기/u, 'the overview has no link to 현장 모드');
   assert.match(queue, /variant=\{index === 0 \? "primary" : "ghost"\}/u);
   // V3.3 V22 (2026-12-02): each readiness cell is one link (the whole cell) with a status icon, the name and its status text.
@@ -172,7 +179,7 @@ test('compact work rows and mobile page action retain readable names and control
   assert.doesNotMatch(source, /참가자 페이지 열기|참가자 페이지 링크 복사|copyParticipantLink|participantPageHref|linkCopied|ExternalLinkIcon|pageLink/u);
   // 2026-12-14: 「새 공지 올리기」 is a bar above the 진행 단계 card, not a header button; the header keeps the check time.
   assert.match(source, /const headerActions = overview\.canManageEvent \? \(\s*<>\s*<span className=\{`\$\{styles\.overviewUpdated\} console-header-updated`\}>/u, '확인 시각 묶음은 관리 권한이 있을 때만 머리에 둔다');
-  assert.match(source, /<ConsoleRefreshButton label="새로고침" hint=\{`\$\{updatedLabel\} \$\{updatedTime\}`\}/u, 'the check time is the refresh button tooltip, so phones can draw the icon alone');
+  assert.match(source, /<ConsoleRefreshButton label="새로고침" text=\{`\$\{updatedTime\} 기준 새로고침`\} hint=\{`\$\{updatedLabel\} \$\{updatedTime\}`\}/u, '2026-12-21: the check time reads on the one refresh button (and stays its tooltip)');
   assert.doesNotMatch(source, /console-header-group/u);
   assert.match(source, /href=\{eventCloseHref\(eventId\)\}/);
   assert.match(queueCss, /\.queue > li \{ display: grid; grid-template-columns: minmax\(0, 1fr\) auto;/);
@@ -215,10 +222,10 @@ test('live "지금 할 일" counts 경품 지급 대기 with the same definition
   // V3.3 V17 (2026-12-02): 지금 할 일 on the board stages is a titled column of icon rows; each row is one full-row link that tells its count once.
   assert.doesNotMatch(source, /nowWarnLine/u, 'the lone amber line is gone: 경품 지급 대기 is a normal row');
   assert.match(source, /title="지금 할 일"/u, 'the heading never carries a count');
-  assert.match(source, /action=\{!boardStage \? \(/u, 'the board stages show no total count or header action');
+  assert.match(source, /action=\{boardStage \? \(nowItems\.length \? <span className=\{styles\.queueCount\}>\{nowItems\.length\}건<\/span> : undefined\) : \(/u, '2026-12-21 (codex 01): the board stages show the count as 「N건」 only');
   assert.match(source, /"reward-waiting": \(\) => "수령 대기"/u);
   assert.match(source, /approval: \(\) => "확정 전 신청"/u);
-  assert.match(source, /empty=\{boardStage \? \(live \? "지금 확인할 항목 없음" : "지금 확인할 운영 항목이 없습니다\."\)/u, 'live empty is one short line');
+  assert.match(source, /empty=\{boardStage \? "지금 처리할 일이 없습니다\."/u, 'empty is one short line (2026-12-21 시안 words)');
   assert.match(source, /"지금 확인할 운영 항목이 없습니다\."/u, 'other stages keep their all-clear line');
   const queue = fs.readFileSync(path.join(__dirname, '..', 'apps/web/app/console/console-ui/ConsoleTaskQueue.tsx'), 'utf8');
   const queueCss = fs.readFileSync(path.join(__dirname, '..', 'apps/web/app/console/console-ui/console-task-queue.module.css'), 'utf8');
@@ -315,7 +322,7 @@ test('일정: date chips + a short list; 시간표 opens the bars for every day;
   assert.match(schedule, /aria-pressed=\{timetable\} aria-controls=\{bodyId\}/u);
   assert.match(schedule, /`\$\{rows\.length\}개 일정 모두 보기`/u);
   assert.match(schedule, /aria-expanded=\{showAll\}/u);
-  assert.match(schedule, /등록된 프로그램이 없습니다\. <Link href=\{contentHref\}>일정 추가<\/Link>/u, 'the empty hint and link stay');
+  assert.match(schedule, /등록된 일정이 없습니다\. <Link href=\{contentHref\}>타임테이블에서 일정 추가<\/Link>/u, 'the empty hint and link stay');
   assert.match(schedule, /minutes\(program\.start\) !== null/u);
   assert.match(source, /title=\{runbookIsToday \? "오늘의 일정" : "행사 일정"\} contentHref=\{`\$\{base\}\/content\/program`\}/u);
   assert.match(scheduleCss, /\.chip \{[^}]*min-height: var\(--control-min-size\)/su, 'chips keep the 44px target');

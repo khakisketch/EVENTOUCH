@@ -33,6 +33,7 @@ test("each screen that sends display.set reads the count and re-reads when a con
   const programs = read("programs/ProgramsWorkspace.tsx");
   assert.equal((programs.match(/useFollowScreenCount\(eventId\)/gu) ?? []).length, 1, "one read per workspace, not per row");
   assert.match(programs, /const askScreen = \(pending: [^)]*\) => \{ void followScreens\.refresh\(\); setScreenPending\(pending\); \};/u);
+  // 2026-12-22 owner (2차): 퀴즈 순위·무대 항목 띄우기는 라이브 이벤트 현황의 실행 팝업으로 옮겼다.
   assert.equal((programs.match(/askScreen\(\{/gu) ?? []).length, 3, "every way to open the screen confirm goes through askScreen");
   assert.equal((programs.match(/setScreenPending\(\{/gu) ?? []).length, 0);
   assert.match(programs, /\$\{followScreenSuffix\(followScreens\)\}`;/u, "the screen confirm carries it in its sentence");
@@ -46,11 +47,9 @@ test("each screen that sends display.set reads the count and re-reads when a con
   assert.match(content, /void followScreens\.refresh\(\);\s*setNoticeDisplayPending\(\{ id: item\.id, mode \}\);/u);
   assert.match(content, /\+ followScreenSuffix\(followScreens\)\}/u);
 
+  // 2026-12-22 owner (2차): 경품 추첨 화면은 더 이상 대형 화면에 띄우지 않는다(라이브 이벤트 현황의 실행 팝업 하나).
   const draws = read("draws/DrawsWorkspace.tsx");
-  assert.equal((draws.match(/useFollowScreenCount\(eventId\)/gu) ?? []).length, 1);
-  assert.match(draws, /const follow = await followScreens\.refresh\(\);\s*await postCommand\("display\.set"/u);
-  assert.match(draws, /canWriteEvent\(capabilities, "display\.set"\) \? <FollowScreenNote follow=\{followScreens\} \/> : null/u);
-  assert.match(draws, /followScreenSuffix\(follow\)/u, "the success line carries the fresh count");
+  assert.doesNotMatch(draws, /postCommand\("display\.set"|useFollowScreenCount/u);
 
   const live = read("live/LiveWorkspace.tsx");
   assert.equal((live.match(/useFollowScreenCount\(eventId\)/gu) ?? []).length, 1);

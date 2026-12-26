@@ -99,8 +99,8 @@ test('the way back is quiet; the next step is the one primary and the recheck is
   // the recheck is ghost. Without a QR the recheck is the primary.
   // Reopened 2026-11-20: the content link is alone in the BottomAction bar (a second button would make the bar taller
   // than the room under the QR on a 390x844 phone and cover its lower edge); the recheck is a ghost button in the page.
-  // Reopened 2026-12-08 (Y7): the next step is 참여하기 (the one hub): in the home it opens the hub in place, on its own address it links to /home?view=play.
-  assert.match(ticket, /<BottomAction label="다음 행동" primary=\{onOpenPlay \? \{ label: "참여하기", onClick: onOpenPlay \} : \{ label: "참여하기", href: `\/event\/\$\{encodeURIComponent\(slug\)\}\/home\?view=play` \}\} \/>/u);
+  // Reopened 2026-12-08 (Y7): the next step is 참여하기 (the one hub): in the home it opens the hub in place, on its own address it links to the 프로그램 screen (2026-12-25).
+  assert.match(ticket, /<BottomAction label="다음 행동" primary=\{onOpenPlay \? \{ label: "참여하기", onClick: onOpenPlay \} : \{ label: "참여하기", href: `\/event\/\$\{encodeURIComponent\(slug\)\}\/program` \}\} \/>/u);
   assert.doesNotMatch(ticket, /secondary=\{recheckAction\}/u, 'no second button in the bar over the QR');
   assert.match(ticket, /<EventBanner theme=\{theme\} title=\{state\.eventName\} kicker=\{embedded \? undefined : <h1>모바일 티켓<\/h1>\} compact \/>/u, 'the short strip keeps the whole QR above the bar');
 });

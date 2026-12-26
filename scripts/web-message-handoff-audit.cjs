@@ -12,7 +12,7 @@ const path = require('node:path');
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
-const { messageStep, openMessageMore, openRecipientList, confirmMessageSend } = require('./ui-journey-helpers.cjs');
+const { setSimulate, setMessageTitle, filterRecipients, messageStep, openMessageMore, openRecipientList, confirmMessageSend } = require('./ui-journey-helpers.cjs');
 
 async function main() {
   if (!process.env.EVENTOUCH_CAPTURE_ROOT) throw new Error('Set a private EVENTOUCH_CAPTURE_ROOT');
@@ -57,7 +57,7 @@ async function main() {
     phase = 'handoff';
     await page.locator('#roster-send-message').click();
     await page.locator('[data-mode="compose"]').waitFor();
-    await page.locator('#recipient-summary').filter({ hasText: '선택 2명' }).waitFor({ timeout: 15000 });
+    await page.locator('#campaign-submit-warning').filter({ hasText: /^2명/ }).waitFor({ timeout: 15000 });
     assert.match(await page.locator('#handoff-notice').textContent(), /2명을 인계받았습니다/);
     assert.deepEqual(await page.evaluate(() => new URL(location.href).searchParams.has('to')), false, 'the consumed ?to= leaves the address');
     assert.equal((await messages()).length, before, 'arriving on the compose screen sends nothing');
@@ -69,26 +69,25 @@ async function main() {
     assert.equal(await rows.count(), 2, 'the handed-over list shows exactly the two chosen people');
     const name = await rows.first().evaluate(e => e.closest('label')?.querySelector('span')?.textContent?.trim());
     await rows.first().click(); // the row leaves the selected-only list at once, so no state re-check
-    await page.locator('#recipient-summary').filter({ hasText: '선택 1명' }).waitFor();
+    await page.locator('#campaign-submit-warning').filter({ hasText: /^1명/ }).waitFor();
     await page.locator('#handoff-notice').waitFor({ state: 'detached', timeout: 5000 });
     await page.locator('#recipient-selected-only').uncheck();
-    await page.locator('#recipient-status-filter').selectOption('ALL');
+    await filterRecipients(page, '전체');
     await page.locator('#recipient-search').fill(name);
     await rows.first().check();
     await page.locator('#recipient-search').clear();
-    await page.locator('#recipient-summary').filter({ hasText: '선택 2명' }).waitFor();
+    await page.locator('#campaign-submit-warning').filter({ hasText: /^2명/ }).waitFor();
     assert.equal(await page.locator('#handoff-notice').count(), 0, 'restoring the same two does not bring the old notice back');
 
     phase = 'mock-only record';
     await messageStep(page, 2);
-    await openMessageMore(page);
-    await page.locator('#campaign-title').fill('합성 안내 제목');
     await page.locator('#campaign-body').fill('합성 안내 본문입니다. 실제 발송이 아닙니다.');
+    await setMessageTitle(page, '합성 안내 제목');
     await messageStep(page, 3);
-    await page.getByLabel('실제 전송 없이 모의 기록', { exact: false }).check();
+    await setSimulate(page, true);
     await page.locator('#campaign-submit').click();
     assert.equal((await messages()).length, before, 'the review dialog sends nothing by itself');
-    await confirmMessageSend(page, '모의 기록 남기기');
+    await confirmMessageSend(page, '연습 기록 남기기');
     await page.getByText('모의 발송을 기록했습니다', { exact: false }).first().waitFor();
     const after = await messages();
     assert.equal(after.length, before + 1);

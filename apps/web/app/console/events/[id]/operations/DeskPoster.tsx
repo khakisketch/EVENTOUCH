@@ -27,8 +27,8 @@ function PosterSheet({ eventName, deskName, url, nametag }: { eventName: string;
   );
 }
 
-function PosterDialog({ title, description, onClose, children, notes }: {
-  title: string; description: string; onClose: () => void; children: ReactNode; notes?: ReactNode;
+function PosterDialog({ title, description, onClose, children, notes, action }: {
+  title: string; description: string; onClose: () => void; children: ReactNode; notes?: ReactNode; action?: ReactNode;
 }) {
   const [error, setError] = useState("");
   function print() {
@@ -43,7 +43,7 @@ function PosterDialog({ title, description, onClose, children, notes }: {
     <>
       <ConsoleDialog title={title} description={description} presentation="drawer" stickyChrome
         onClose={onClose}
-        footer={<ProductButton type="button" variant="primary" onClick={print}>인쇄하기</ProductButton>}>
+        footer={<>{action}<ProductButton type="button" variant="primary" onClick={print}>인쇄하기</ProductButton></>}>
         <section className={styles.preview} aria-label="안내판 미리보기">{children}</section>
         {notes}
         {error ? <p role="alert">{error}</p> : null}
@@ -134,9 +134,9 @@ export function BoothPoster({ eventName, slug, boothId, boothName, zone, publicB
       {url ? (
         <PosterDialog title={`${boothName} QR 안내판`} description="부스에 붙일 안내판입니다. 인쇄 창에서 A4 세로를 선택하세요."
           onClose={() => setUrl("")}
+          action={<ProductButton type="button" variant="secondary" onClick={savePng}>PNG 저장</ProductButton>}
           notes={<>
             <p className={styles.printNote}>QR은 이 부스의 고정 링크입니다. 다시 인쇄해도 이전 안내판의 QR은 유효합니다. 필요 없는 안내판은 회수해 주세요. 링크를 열거나 미리보기·인쇄를 해도 부스 인증 기록은 남지 않습니다.</p>
-            <ProductButton type="button" variant="ghost" onClick={savePng}>PNG 저장</ProductButton>
             {error ? <p role="alert">{error}</p> : null}
           </>}>
           <p className={styles.desk}>부스 인증</p>
@@ -152,6 +152,61 @@ export function BoothPoster({ eventName, slug, boothId, boothName, zone, publicB
           </ol>
           <p className={styles.fine}>카메라가 열리지 않거나 인증이 안 되면 스태프에게 알려 주세요.</p>
         </PosterDialog>
+      ) : null}
+    </>
+  );
+}
+
+function BoothSheet({ eventName, boothName, zone, url }: { eventName: string; boothName: string; zone?: string | null; url: string }) {
+  return (
+    <>
+      <p className={styles.desk}>부스 인증</p>
+      <h1 className={styles.title} data-length={titleLength(boothName)}>{boothName}</h1>
+      <p className={styles.event}>{[eventName, zone].filter(Boolean).join(" · ")}</p>
+      <div className={`${styles.qr} ${styles.boothQr}`}>
+        <QRCode value={url} size={320} level="Q" bgColor="#ffffff" fgColor="#16181c" title={`${boothName} 인증 QR`} />
+      </div>
+      <ol className={styles.steps}>
+        <li>휴대폰 카메라로 QR 찍기</li>
+        <li>열린 화면에서 「인증하기」 누르기</li>
+        <li>인증 결과 확인하기</li>
+      </ol>
+      <p className={styles.fine}>카메라가 열리지 않거나 인증이 안 되면 스태프에게 알려 주세요.</p>
+    </>
+  );
+}
+
+/** 「인증용 QR 인쇄」: one sheet per booth that attendees scan themselves, printed together (the same fixed links as each booth's own 안내판). */
+export function BoothPostersAll({ eventName, slug, booths, publicBase = null }: {
+  eventName: string; slug: string; booths: Array<{ id: string; name: string; zone?: string | null }>; publicBase?: string | null;
+}) {
+  const [base, setBase] = useState<string | null>(null);
+  const [error, setError] = useState("");
+  const urlOf = (id: string) => new URL(`${base}/event/${encodeURIComponent(slug)}/home?view=stamp&booth=${encodeURIComponent(id)}`).href;
+  function print() {
+    setError("");
+    try { window.print(); } catch { setError("인쇄 창을 열지 못했습니다. 브라우저 인쇄 기능을 확인한 뒤 다시 시도해 주세요."); }
+  }
+  return (
+    <>
+      <ProductButton type="button" variant="ghost" disabled={!booths.length} onClick={() => setBase(publicBase ?? window.location.origin)}>인증용 QR 인쇄</ProductButton>
+      {base ? (
+        <>
+          <ConsoleDialog title="인증용 QR 인쇄" description={`참가자가 직접 스캔하는 부스 ${booths.length}곳의 안내판을 한 번에 인쇄합니다. 인쇄 창에서 A4 세로를 선택하세요.`}
+            presentation="drawer" stickyChrome onClose={() => setBase(null)}
+            footer={<ProductButton type="button" variant="primary" onClick={print}>인쇄하기</ProductButton>}>
+            <ul className={styles.allList}>
+              {booths.map((booth) => <li key={booth.id}><strong>{booth.name}</strong>{booth.zone ? <span>{booth.zone}</span> : null}</li>)}
+            </ul>
+            <p className={styles.printNote}>부스마다 한 장씩 인쇄됩니다. QR은 각 부스의 고정 링크이고, 인쇄해도 부스 인증 기록은 남지 않습니다.</p>
+            {error ? <p role="alert">{error}</p> : null}
+          </ConsoleDialog>
+          {createPortal(<>{booths.map((booth) => (
+            <article key={booth.id} className={styles.printSheet}>
+              <BoothSheet eventName={eventName} boothName={booth.name} zone={booth.zone} url={urlOf(booth.id)} />
+            </article>
+          ))}</>, document.body)}
+        </>
       ) : null}
     </>
   );

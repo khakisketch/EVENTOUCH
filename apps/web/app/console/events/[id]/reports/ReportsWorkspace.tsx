@@ -1,9 +1,11 @@
 "use client";
 
+import { eulParticle } from "../../../../../lib/korean-particle.cjs";
 import ProductButton from "../../../../ui/ProductButton";
 import ValidatedForm from "../../../../ui/ValidatedForm";
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import ProductLink from "../../../../ui/ProductLink";
 import { loginHrefForLocation } from "../../../../auth-redirect";
@@ -13,9 +15,10 @@ import { ReportViewSwitch } from "../../../console-ui/ConsoleViewSwitch";
 import ConsoleFeedback from "../../../console-ui/ConsoleFeedback";
 import ConsoleFormActions from "../../../console-ui/ConsoleFormActions";
 import ConsoleConfirm from "../../../console-ui/ConsoleConfirm";
+import ConsoleDialog from "../../../console-ui/ConsoleDialog";
 import ConsoleSectionNav, { requestConsoleTask } from "../../../console-ui/ConsoleSectionNav";
 import { nextCountTabKey } from "../../../console-ui/CountTabs";
-import { ArrowRightIcon, BackIcon, DocumentIcon, DownloadIcon, PencilIcon, PlusIcon, PrinterIcon } from "../../../console-ui/ConsoleIcons";
+import { ArrowRightIcon, BackIcon, DocumentIcon, DownloadIcon, PencilIcon, PlusIcon, PrinterIcon, XIcon } from "../../../console-ui/ConsoleIcons";
 import { formatConsoleEventMeta } from "../../../console-ui/ConsolePageHeader";
 import ConsoleSection from "../../../console-ui/ConsoleSection";
 import ConsoleRefreshButton from "../../../console-ui/ConsoleRefreshButton";
@@ -27,7 +30,9 @@ import { useConsoleDraftGuard } from "../../../console-draft-guard";
 import ui from "../../../console-ui/console-ui.module.css";
 import styles from "./reports.module.css";
 import EventCloseFlow from "./EventCloseFlow";
-import { RateRing, inkTone } from "./ReportVisuals";
+import { RateRing } from "./ReportVisuals";
+import ReportSlideEditor, { type EvidenceByKind } from "./ReportSlideEditor";
+import type { SlideImageRef } from "../../../../../lib/report-slides.cjs";
 import { consoleFetch } from "../../../../../lib/console-api";
 import { canWriteEvent } from "../../../../../lib/event-capabilities";
 import { attendanceNeedsReview } from "../../../../../lib/attendance-state.cjs";
@@ -35,6 +40,8 @@ import { cancellationNeedsReview } from "../../../../../lib/cancellation-state.c
 import { abandonOperatorAttempt, acknowledgeOperatorReceipt, confirmsReportCommand, isOrganizationContextBlock } from "../../../../../lib/operator-context";
 import { forgetOperatorReceipt, manageOperatorReceipt } from "../../../../../lib/operator-receipts";
 import { useEventReceipts } from "../../../../../lib/use-event-receipts";
+import { DEFAULT_ORDER, DEFAULT_RATIO, EVIDENCE_KEYS, RATIOS, REPORT_BRAND_COLOR, imageRef, type ReportSlide as SlideData } from "../../../../../lib/report-slides.cjs";
+import { buildDefaultSlides, ensureElements } from "../../../../../lib/report-slide-layout.cjs";
 
 type ReportSnapshot = {
   event?: { name?: unknown; date?: unknown; start?: unknown; end?: unknown; venue?: unknown; client?: unknown };
@@ -49,7 +56,8 @@ type ReportSnapshot = {
   revision?: unknown;
 };
 
-type ReportDraft = { id: string | null; title: string; subtitle: string; coverNote: string; summary: string; color: string; sections: string[]; dirty: boolean };
+type ReportDraft = { id: string | null; title: string; dirty: boolean };
+type SlideDraft = { id: string; slides: SlideData[]; ratio: string };
 
 type Report = {
   id: string;
@@ -59,6 +67,9 @@ type Report = {
   summary: string;
   sections: string[];
   color: string;
+  ratio: string;
+  /** Stored deck; null for a report saved before slides existed (the default deck is built from its snapshot). */
+  slides: SlideData[] | null;
   status: string;
   version: number;
   createdAt: string;
@@ -66,6 +77,16 @@ type Report = {
   familyId?: string;
   snapshot?: ReportSnapshot | null;
 };
+
+// The deck a report shows: stored slides, else the default deck from its frozen snapshot.
+// 2026-12-21 owner: 보고서 전체 자유 편집 — slides saved with fixed slots get their elements
+// here (lazy migration); the first edit saves them.
+function reportDeck(report: Report, eventName: string): SlideData[] {
+  const ratio = RATIOS.includes(report.ratio) ? report.ratio : DEFAULT_RATIO;
+  return report.slides?.length
+    ? ensureElements(report.slides, report.snapshot, { ratio })
+    : buildDefaultSlides(report.snapshot, { createdAt: report.createdAt, eventName, ratio });
+}
 
 const REPORT_SOURCE_LABELS = {
   venue: "행사 장소", participants: "참가자", checks: "입장 기록", responses: "응답",
@@ -90,6 +111,7 @@ type Ready = {
   registrationOpen: boolean;
   archiveAvailable: boolean;
   openModules: Array<{ name: string; type: string }>;
+  openDrawWork: number;
   features: string[];
   sources: ReportSources;
   cancellationReviewSupported: boolean;
@@ -100,6 +122,9 @@ type Ready = {
   surveys: Array<{ name: string; count: number; average: string | null; questions: Array<{ name: string; average: string | null; count: number }> }>;
   photoCount: number;
   photoCaptions: string[];
+  evidence: EvidenceByKind;
+  evidenceSources: Record<string, "UPLOAD" | "ATTENDEE_PHOTO">;
+  attendeePhotos: Array<{ id: string; fileId: string; caption: string; imported: boolean }>;
   reports: Report[];
   role: string;
   userId: string;
@@ -111,20 +136,7 @@ type ReportFailure = { message: string; field?: string; code?: string; attendanc
 type ReportAttendance = Pick<Ready["metrics"], "total" | "pending" | "approved" | "checked" | "inside" | "attendanceReview" | "cancellationReview">;
 type ReportAttempt = { eventId: string; command: string; payload: Record<string, unknown>; fingerprint: string; commandId: string; successMessage: string; fromDialog: boolean; uncertain: boolean };
 
-// Download names carry the event: "행사명_결과보고서_v2.pptx". Characters a file
-// system refuses (and runs of spaces) are dropped; an empty name falls back to the product.
-function reportFileName(eventName: string, version: number, extension: "pptx"): string {
-  const safe = (eventName || "").replace(/[\\/:*?"<>|\u0000-\u001f]/gu, " ").replace(/\s+/gu, " ").trim().slice(0, 60);
-  return `${safe || "EVENTOUCH"}_결과보고서_v${version}.${extension}`;
-}
-
-const SECTION_LABELS: Array<{ id: string; label: string }> = [
-  { id: "overview", label: "운영 요약" },
-  { id: "attendance", label: "참가·입장" },
-  { id: "programs", label: "프로그램·부스" },
-  { id: "survey", label: "만족도" },
-  { id: "photos", label: "승인 사진" },
-];
+const DEFAULT_SLIDE_COUNT = DEFAULT_ORDER.length;
 
 const MODULE_TYPE_LABELS: Record<string, string> = {
   poll: "투표",
@@ -151,45 +163,6 @@ function num(value: unknown): number {
   return Number.isFinite(n) ? n : 0;
 }
 
-// A frozen report may predate a field or contain an unreadable value.
-// Missing is not the same as a saved zero or an empty list.
-function snapshotRecords(value: unknown): { items: Record<string, unknown>[] | null; invalid: boolean } {
-  if (!Array.isArray(value)) return { items: null, invalid: false };
-  const items = value.filter((item): item is Record<string, unknown> =>
-    typeof item === "object" && item !== null && !Array.isArray(item));
-  return { items, invalid: items.length !== value.length };
-}
-
-// One line of what a program decided: a poll's leading options, a quiz's
-// correct count. Older snapshots without these fields read as nothing.
-function programOutcomeText(program: Record<string, unknown>): string {
-  if (Array.isArray(program.results)) {
-    const rows = program.results.flatMap((row) => {
-      const item = typeof row === "object" && row !== null ? row as Record<string, unknown> : null;
-      return item && typeof item.option === "string" && typeof item.count === "number" && Number.isSafeInteger(item.count) && item.count >= 0 ? [{ option: item.option, count: item.count }] : [];
-    }).sort((a, b) => b.count - a.count);
-    return rows.length ? rows.slice(0, 3).map((row) => `${row.option} ${row.count}표`).join(" · ") : "";
-  }
-  if (typeof program.correct === "number" && Number.isSafeInteger(program.correct) && program.correct >= 0) return `정답 ${program.correct}명`;
-  return "";
-}
-
-function snapshotValue(value: unknown, unit: string, maximum?: number): string {
-  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 && (maximum === undefined || value <= maximum)
-    ? `${value}${unit}` : "확인 불가";
-}
-
-function snapshotAverage(value: unknown): string {
-  if (value === null) return "없음";
-  const number = typeof value === "number" ? value : typeof value === "string" && /^\d+(?:\.\d+)?$/.test(value) ? Number(value) : NaN;
-  return Number.isFinite(number) && number >= 0 && number <= 5 ? `${value} / 5` : "확인 불가";
-}
-
-function questionAverage(value: unknown): number | null {
-  const number = typeof value === "number" ? value : typeof value === "string" && /^\d+(?:\.\d+)?$/.test(value) ? Number(value) : NaN;
-  return Number.isFinite(number) && number >= 0 && number <= 5 ? number : null;
-}
-
 function averageLabel(values: number[]): string | null {
   if (!values.length) return null;
   return (values.reduce((sum, value) => sum + value, 0) / values.length).toFixed(1);
@@ -204,6 +177,34 @@ const ATTENDANCE_LABELS = [
   ["attendanceReview", "출입 기록 확인 필요"],
   ["cancellationReview", "취소 기록 확인 필요"],
 ] as const;
+
+// What the saved figures cannot vouch for. The slides are the client's document, so the operator reads these beside them.
+function savedReportWarnings(snapshot: ReportSnapshot | null | undefined): string[] {
+  const damaged = (value: unknown) => !Array.isArray(value) || value.some((item) => typeof item !== "object" || item === null || Array.isArray(item));
+  const metrics = snapshot?.metrics;
+  const lines: string[] = [];
+  if (!metrics || typeof metrics !== "object" || Array.isArray(metrics)) lines.push("저장된 참가·입장 집계를 확인할 수 없습니다.");
+  else {
+    const count = (value: unknown) => typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : null;
+    const attendance = count(metrics.attendanceReview);
+    const cancellation = count(metrics.cancellationReview);
+    if (attendance === null) lines.push("저장 당시 출입 기록의 확인 필요 여부는 이 보고서에서 확인할 수 없습니다.");
+    else {
+      if (attendance > 0) lines.push(`출입 기록 확인 필요 ${attendance}명 · 입장 수와 입장률이 실제와 다를 수 있습니다.`);
+      if (metrics.attendanceReviewVersion !== 2) lines.push("저장 당시 최근 출입 이력과의 일치 여부는 확인할 수 없습니다.");
+    }
+    if (cancellation === null) lines.push("취소 기록과 신청 상태를 확인한 결과가 저장되지 않았습니다.");
+    else if (cancellation > 0) lines.push(`취소 기록과 신청 상태가 다른 ${cancellation}명이 등록 집계에 포함돼 있습니다.`);
+  }
+  const programs = damaged(snapshot?.programs);
+  const booths = damaged(snapshot?.booths);
+  if (programs && booths) lines.push("저장된 참여 프로그램과 부스 정보를 확인할 수 없습니다.");
+  else if (programs) lines.push("저장된 참여 프로그램 정보를 확인할 수 없습니다.");
+  else if (booths) lines.push("저장된 부스 정보를 확인할 수 없습니다.");
+  if (damaged(snapshot?.survey)) lines.push("저장된 만족도 정보를 확인할 수 없습니다.");
+  if (damaged(snapshot?.photos)) lines.push("저장된 승인 사진 정보를 확인할 수 없습니다.");
+  return lines;
+}
 
 function reportAttendance({ total, pending, approved, checked, inside, attendanceReview, cancellationReview }: Ready["metrics"]): ReportAttendance {
   return { total, pending, approved, checked, inside, attendanceReview, cancellationReview };
@@ -294,36 +295,9 @@ function reportFragment(id: string): string {
   return `report-${encodeURIComponent(id)}`;
 }
 
-// Client-only file read, used to inline an approved event photo into a PPTX
-// slide (pptxgenjs needs a data URL or raw bytes, not a same-origin <img src>).
-function blobToDataUrl(blob: Blob): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result));
-    reader.onerror = () => reject(reader.error ?? new Error("read failed"));
-    reader.readAsDataURL(blob);
-  });
-}
-
 // Registration groups are told apart by ink tone (darkest = first/largest),
 // not by hue: the report keeps one accent (its own theme color) and the
 // category chart stays neutral. Order follows the saved group order.
-
-// A chart segment is only ever drawn from fully verified counts: any
-// missing, non-integer, or negative count (or an empty/zero total) cancels
-// the whole chart, never a partially fabricated bar. The existing per-item
-// text line (snapshotValue) keeps showing "확인 불가" regardless.
-function reportGroupChart(items: Array<{ name?: unknown; count?: unknown }>): Array<{ name: string; count: number; color: string }> | null {
-  if (!items.length) return null;
-  const counts = items.map((item) => item.count);
-  if (counts.some((count) => typeof count !== "number" || !Number.isSafeInteger(count) || count < 0)) return null;
-  if ((counts as number[]).reduce((sum, count) => sum + count, 0) <= 0) return null;
-  return items.map((item, index) => ({
-    name: text(item.name) || "이름 확인 불가",
-    count: item.count as number,
-    color: inkTone(index),
-  }));
-}
 
 // Keeps both saved/current points inside a [12,88]% band so end labels never
 // clip, scaled per-row (each metric has its own range, not a shared domain).
@@ -331,30 +305,6 @@ function dumbbellPercents(saved: number, current: number): { a: number; b: numbe
   const max = Math.max(saved, current, 1);
   const span = 76;
   return { a: 12 + (saved / max) * span, b: 12 + (current / max) * span };
-}
-
-function programChartRows(items: Array<{ name?: unknown; responses?: unknown }>): Array<{ name: string; value: number }> {
-  return items.flatMap((item) => {
-    const value = item.responses;
-    return typeof value === "number" && Number.isSafeInteger(value) && value >= 0
-      ? [{ name: text(item.name) || "이름 확인 불가", value }]
-      : [];
-  });
-}
-
-// An aggregate satisfaction meter is only shown when every module's own
-// average is itself a verified number; otherwise it stays silent instead of
-// averaging over an unknown or "확인 불가" value.
-function overallSurveyAverage(items: Array<{ average?: unknown }>): number | null {
-  if (!items.length) return null;
-  const values = items.map((item) => {
-    const value = item.average;
-    if (typeof value === "number") return value;
-    if (typeof value === "string" && /^\d+(?:\.\d+)?$/.test(value)) return Number(value);
-    return NaN;
-  });
-  if (values.some((value) => !Number.isFinite(value) || value < 0 || value > 5)) return null;
-  return values.reduce((sum, value) => sum + value, 0) / values.length;
 }
 
 export default function ReportsWorkspace({ eventId }: { eventId: string }) {
@@ -370,9 +320,17 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
   const [editReport, setEditReport] = useState<Report | null>(null);
   const [detailId, setDetailId] = useState<string | null>(null);
   const [draftPreview, setDraftPreview] = useState<ReportDraft | null>(null);
+  const [slideDraft, setSlideDraft] = useState<SlideDraft | null>(null);
   const [activeSection, setActiveSection] = useState("reports-list");
   const [mobileReportView, setMobileReportView] = useState<"preview" | "settings">("preview");
   const inlineEdit = createOpen && editReport !== null;
+  const [saveSlot, setSaveSlot] = useState<HTMLElement | null>(null);
+  // Owner 2026-12-25: the report's name is changed in the row that shows it, not in a field at the foot of the page.
+  const [titleSlot, setTitleSlot] = useState<HTMLElement | null>(null);
+  // 2026-12-21 owner: 시안 09 — 콘솔 메뉴 없이 슬라이드만 보이는 전체 화면 편집. 같은 편집·저장·이동 가드 흐름을 그대로 쓴다.
+  const [focusEdit, setFocusEdit] = useState(false);
+  const [restoreSlotEl, setRestoreSlotEl] = useState<HTMLElement | null>(null);
+  const [activeSlide, setActiveSlide] = useState(0);
   const creatingReport = createOpen && editReport === null;
   const draftDirty = Boolean(createOpen && draftPreview?.id === (creatingReport ? null : detailId) && draftPreview.dirty);
   const inlineSelectionRef = useRef({ id: detailId, locked: false });
@@ -393,7 +351,6 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
   const activeEventRef = useRef(eventId);
   activeEventRef.current = eventId;
   const [checkingReport, setCheckingReport] = useState(false);
-  const [pptxBusy, setPptxBusy] = useState(false);
   const [abandonReportConfirm, setAbandonReportConfirm] = useState(false);
   const [recoveryError, setRecoveryError] = useState<string | null>(null);
   const otherReportReceipt = useEventReceipts(eventId).some((item) =>
@@ -583,6 +540,7 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
             // what the settings stage gate checks before 보관.
             registrationOpen: workspace.registrationOpen === true,
             archiveAvailable: readCloseSnapshot(event, workspace).archiveAvailable,
+            openDrawWork: readCloseSnapshot(event, workspace).openDrawWork,
             features: Array.isArray(event.features) ? event.features.filter((feature): feature is string => typeof feature === "string") : [],
             openModules: modules
               .filter((module) => text(module.status).toUpperCase() === "OPEN")
@@ -622,6 +580,19 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
             surveys,
             photoCount: photos.length,
             photoCaptions: photos.map((photo) => text(photo.caption)).filter(Boolean).slice(0, 20),
+            // Live evidence photos per section: the picker of the slide editor.
+            evidence: Object.fromEntries(EVIDENCE_KEYS.map((section) => [section,
+              asList(workspace.evidencePhotos).filter((photo) => photo.section === section)
+                .map((photo) => imageRef(photo)).filter((ref): ref is NonNullable<typeof ref> => ref !== null)])),
+            evidenceSources: Object.fromEntries(asList(workspace.evidencePhotos).flatMap((photo) => {
+              const ref = imageRef(photo);
+              return ref ? [[ref.fileId, photo.source === "ATTENDEE_PHOTO" ? "ATTENDEE_PHOTO" : "UPLOAD"]] : [];
+            })),
+            attendeePhotos: photos.flatMap((photo) => {
+              const ref = imageRef(photo);
+              if (typeof photo.id !== "string" || !ref) return [];
+              return [{ id: photo.id, fileId: ref.fileId, caption: text(photo.caption), imported: asList(workspace.evidencePhotos).some((record) => record.sourcePhotoId === photo.id) }];
+            }),
             reports: asList(workspace.reports).flatMap((item) =>
               typeof item.id === "string" && item.id
                 ? [{
@@ -633,7 +604,9 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
                     sections: Array.isArray(item.sections)
                       ? item.sections.filter((section): section is string => typeof section === "string")
                       : [],
-                    color: /^#[0-9a-f]{6}$/i.test(text(item.color)) ? text(item.color).toUpperCase() : "#E76D26",
+                    color: /^#[0-9a-f]{6}$/i.test(text(item.color)) ? text(item.color).toUpperCase() : REPORT_BRAND_COLOR,
+                    ratio: RATIOS.includes(text(item.ratio)) ? text(item.ratio) : DEFAULT_RATIO,
+                    slides: Array.isArray(item.slides) && item.slides.length ? (item.slides as SlideData[]) : null,
                     status: text(item.status) || "DRAFT",
                     version: Number(item.version) || 1,
                     createdAt: text(item.createdAt),
@@ -696,13 +669,7 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
       setCreateOpen(false); setEditReport(null); setDraftPreview(null);
     }
   }, [inlineEdit, editReport?.id, detailId, draftDirty, busy, pendingReport]);
-  const autoCreateEvent = useRef<string | null>(null);
-  useEffect(() => {
-    if (state.kind !== "ready" || state.reports.length || createOpen || writeLocked || activeSection !== "reports-list" || window.location.hash === "#event-close") return;
-    if (!Object.values(state.sources).every(Boolean) || !state.cancellationReviewSupported || autoCreateEvent.current === eventId) return;
-    autoCreateEvent.current = eventId;
-    setEditReport(null); setDraftPreview(null); setCreateOpen(true);
-  }, [state, createOpen, writeLocked, activeSection, eventId]);
+  useEffect(() => { if (!createOpen) setSlideDraft(null); }, [createOpen]);
   const autoEditVersion = useRef<string | null>(null);
   useEffect(() => {
     if (!detail || detail.status !== "DRAFT" || writeLocked || createOpen || refreshing || activeSection !== "reports-list") return;
@@ -722,6 +689,10 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
     detailFocusRef.current = false;
     document.getElementById(`report-tab-${next}`)?.focus();
   }
+
+  useEffect(() => {
+    if (focusEdit && !inlineEdit) setFocusEdit(false);
+  }, [focusEdit, inlineEdit]);
 
   function openReportEdit(report: Report) {
     if (createOpen || writeLocked) return;
@@ -824,6 +795,52 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
       // The address bar stays as-is; the open report still renders.
     }
   }, [detailId]);
+
+  // 「현장 사진」 판의 올리기: 올린 파일을 현장 사진(공간구성)으로 등록해 다음에도 목록에 남게 한다.
+  async function registerEvidencePhoto(ref: SlideImageRef): Promise<string | null> {
+    try {
+      const response = await consoleFetch(`/api/events/${encodeURIComponent(eventId)}/commands`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ commandId: randomCommandId(), command: "evidence.photo.add", payload: { section: "SPACE", image: ref } }),
+      });
+      if (!response.ok) {
+        const data = await response.json().catch(() => null) as { error?: unknown } | null;
+        return typeof data?.error === "string" ? data.error : "사진을 현장 사진으로 등록하지 못했습니다. 권한이나 행사 상태를 확인하세요.";
+      }
+      setState((current) => current.kind !== "ready" ? current : {
+        ...current,
+        evidence: { ...current.evidence, SPACE: [ref, ...(current.evidence.SPACE ?? []).filter((item) => item.fileId !== ref.fileId)] },
+        evidenceSources: { ...current.evidenceSources, [ref.fileId]: "UPLOAD" },
+      });
+      return null;
+    } catch {
+      return "연결하지 못했습니다. 다시 시도하세요.";
+    }
+  }
+
+  // 「참가자 사진 가져오기」: 승인한 참가자 사진을 사진 보고서 보관함(참가자부스)으로 복사한다. 서버가 승인·동의·중복을 다시 확인한다.
+  async function importAttendeePhotos(photoIds: string[]): Promise<string | null> {
+    try {
+      const response = await consoleFetch(`/api/events/${encodeURIComponent(eventId)}/commands`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ commandId: randomCommandId(), command: "evidence.photo.import", payload: { photoIds, consentConfirmed: true, section: "PARTICIPANT_BOOTH" } }),
+      });
+      const data = await response.json().catch(() => null) as { error?: unknown; photos?: Array<Record<string, unknown>> } | null;
+      if (!response.ok) return typeof data?.error === "string" ? data.error : "사진을 가져오지 못했습니다. 권한이나 행사 상태를 확인하세요.";
+      const created = (Array.isArray(data?.photos) ? data.photos : []).flatMap((record) => { const ref = imageRef(record); return ref ? [ref] : []; });
+      setState((current) => current.kind !== "ready" ? current : {
+        ...current,
+        evidence: { ...current.evidence, PARTICIPANT_BOOTH: [...created, ...(current.evidence.PARTICIPANT_BOOTH ?? [])] },
+        evidenceSources: { ...current.evidenceSources, ...Object.fromEntries(created.map((ref) => [ref.fileId, "ATTENDEE_PHOTO" as const])) },
+        attendeePhotos: current.attendeePhotos.map((photo) => photoIds.includes(photo.id) ? { ...photo, imported: true } : photo),
+      });
+      return null;
+    } catch {
+      return "연결하지 못했습니다. 다시 시도하세요.";
+    }
+  }
 
   async function runCommand(
     command: string,
@@ -1027,111 +1044,11 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
     </section>;
   }
 
-  const articleRef = useRef<HTMLElement>(null);
-  // Local view only: A4 portrait (default) or 16:9 presentation width for
-  // the selected frozen article. It changes on-screen measure only — never
-  // the stored report version, payload, snapshot, or live analysis — and
-  // adds no command, receipt, or template editing. Printing always prints
-  // the frozen article as-is with natural pagination; paper orientation
-  // follows the browser print dialog (see the note below the toggle).
-  const [printLayout, setPrintLayout] = useState<"a4" | "wide">("a4");
-
-  function cleanupReportPrint() {
-    if (typeof document === "undefined") return;
-    document.getElementById("eventouch-report-print")?.remove();
-    document.body.classList.remove("report-printing");
+  // 2026-12-21 owner: 사진 보고서를 codex 시안대로 — 「화면으로 열기」는 새 탭에서 한 장씩 넘기는 발표 모드(?present=1).
+  function openSlides(report: Report, print: boolean, present = false, file = false) {
+    const url = `/console/events/${encodeURIComponent(eventId)}/reports/${encodeURIComponent(report.id)}/slides${print ? "?print=1" : present ? "?present=1" : file ? "?file=1" : ""}${present && activeSlide > 0 ? `&slide=${activeSlide + 1}` : ""}`;
+    window.open(url, "_blank", "noopener");
   }
-
-  const printCleanupRef = useRef<(() => void) | null>(null);
-  const [printPreparation, setPrintPreparation] = useState<{ id: string; version: number; state: "preparing" | "failed" } | null>(null);
-  const printStatus = printPreparation?.id === detail?.id && printPreparation?.version === detail?.version
-    ? printPreparation?.state : undefined;
-
-  // Print the chosen saved snapshot. Prepare images in the hidden clone before
-  // entering print mode, where the live analysis and console stay hidden.
-  async function printReport(report: Report, omitPhotos = false) {
-    const source = articleRef.current;
-    if (draftDirty || !source || printCleanupRef.current) return;
-    cleanupReportPrint();
-    const clone = source.cloneNode(true) as HTMLElement;
-    clone.id = "eventouch-report-print";
-    clone.dataset.layout = printLayout;
-    clone.querySelectorAll("[id]").forEach((node) => node.removeAttribute("id"));
-    // On-screen guidance (an empty-summary prompt and its button) never belongs on paper.
-    clone.querySelectorAll("[data-print-omit]").forEach((node) => node.remove());
-    const photos = Array.from(clone.querySelectorAll("img"));
-    const retryKey = printStatus === "failed" ? String(Date.now()) : null;
-    for (const photo of photos) {
-      if (omitPhotos) {
-        photo.replaceWith(document.createTextNode("사진은 제외했습니다."));
-      } else {
-        photo.loading = "eager";
-        if (retryKey) {
-          const url = new URL(photo.src);
-          url.searchParams.set("printRetry", retryKey);
-          photo.src = url.href;
-        }
-      }
-    }
-
-    const media = window.matchMedia("print");
-    let timeout: number | undefined;
-    const finish = () => {
-      if (printCleanupRef.current !== finish) return;
-      printCleanupRef.current = null;
-      window.removeEventListener("afterprint", finish);
-      window.removeEventListener("pagehide", handlePageHide);
-      media.removeEventListener("change", handleMedia);
-      cleanupReportPrint();
-    };
-    const handleMedia = () => {
-      if (!media.matches) finish();
-    };
-    const handlePageHide = () => {
-      finish();
-      setPrintPreparation(null);
-    };
-    printCleanupRef.current = finish;
-    window.addEventListener("afterprint", finish);
-    window.addEventListener("pagehide", handlePageHide);
-    media.addEventListener("change", handleMedia);
-    document.body.appendChild(clone);
-
-    if (!omitPhotos && photos.length > 0) {
-      setPrintPreparation({ id: report.id, version: report.version, state: "preparing" });
-      try {
-        await Promise.race([
-          Promise.all(photos.map(photo => photo.decode())),
-          new Promise<never>((_, reject) => {
-            timeout = window.setTimeout(() => reject(new Error("Photo load timed out")), 8000);
-          }),
-        ]);
-      } catch {
-        if (printCleanupRef.current === finish) {
-          finish();
-          setPrintPreparation({ id: report.id, version: report.version, state: "failed" });
-        }
-        return;
-      } finally {
-        window.clearTimeout(timeout);
-      }
-    }
-    if (printCleanupRef.current !== finish) return;
-    if (!source.isConnected || source.closest("[hidden]")) {
-      finish();
-      setPrintPreparation(null);
-      return;
-    }
-
-    if (!omitPhotos) setPrintPreparation(null);
-    document.body.classList.add("report-printing");
-    window.print();
-  }
-
-  useEffect(() => {
-    setPrintPreparation(null);
-    return () => printCleanupRef.current?.();
-  }, [detail?.id, detail?.version]);
 
   function exportJson(report: Report) {
     const blob = new Blob(
@@ -1148,165 +1065,29 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
     URL.revokeObjectURL(url);
   }
 
-  // PPTX export is client-only, like the participant roster's xlsx export:
-  // no server route or command. pptxgenjs is dynamically imported so it never
-  // loads on the server bundle. This is a simple one-shot fill of a cover
-  // slide plus a few body slides from the already-frozen snapshot; decorating
-  // the result is explicitly left to PowerPoint/Keynote/Canva (see the export
-  // note beside the button). A photo that fails to load only drops that one
-  // photo — it never blocks the rest of the file.
-  async function exportPptx(report: Report) {
-    if (pptxBusy) return;
-    setPptxBusy(true);
-    setFailure(null);
-    setNotice(null);
-    try {
-      const PptxGenJS = (await import("pptxgenjs")).default;
-      const pres = new PptxGenJS();
-      pres.defineLayout({ name: "EVENTOUCH_16x9", width: 10, height: 5.63 });
-      pres.layout = "EVENTOUCH_16x9";
-      const FONT = "Pretendard";
-      const snapshot = report.snapshot;
-      const metricsRaw = snapshot?.metrics;
-      const metrics = typeof metricsRaw === "object" && metricsRaw !== null && !Array.isArray(metricsRaw)
-        ? metricsRaw as Record<string, unknown> : null;
-      const eventFacts = [text(snapshot?.event?.name), text(snapshot?.event?.date), text(snapshot?.event?.client), text(snapshot?.event?.venue)]
-        .filter(Boolean).join(" · ");
-
-      // Sections the report asked for that had nothing to draw are named afterwards,
-      // so a shorter deck does not look like a failed export.
-      let slideCount = 0;
-      const omitted: string[] = [];
-      const cover = pres.addSlide();
-      slideCount += 1;
-      cover.background = { color: "1E2026" };
-      cover.addText("EVENTOUCH · 결과 보고서", { x: 0.6, y: 0.9, w: 8.8, h: 0.5, fontSize: 14, bold: true, color: "EA552E", fontFace: FONT });
-      cover.addText(report.title || "결과 보고서", { x: 0.6, y: 1.5, w: 8.8, h: 1.4, fontSize: 36, bold: true, color: "FFFFFF", fontFace: FONT });
-      if (report.subtitle) cover.addText(report.subtitle, { x: 0.6, y: 2.9, w: 8.8, h: 0.6, fontSize: 18, color: "C9CDD3", fontFace: FONT });
-      if (eventFacts) cover.addText(eventFacts, { x: 0.6, y: 3.5, w: 8.8, h: 0.5, fontSize: 13, color: "A9AEB6", fontFace: FONT });
-      cover.addText(
-        `집계 기준 ${capturedLabel(snapshot?.capturedAt) || "확인 필요"} · 버전 ${report.version}`,
-        { x: 0.6, y: 4.9, w: 8.8, h: 0.4, fontSize: 11, color: "8A939F", fontFace: FONT }
-      );
-
-      const summarySlide = pres.addSlide();
-      slideCount += 1;
-      summarySlide.addText("핵심 숫자", { x: 0.5, y: 0.4, w: 9, h: 0.5, fontSize: 22, bold: true, color: "1E2026", fontFace: FONT });
-      if (report.summary) summarySlide.addText(report.summary, { x: 0.5, y: 1.0, w: 9, h: 0.7, fontSize: 13, color: "61656C", fontFace: FONT });
-      if (metrics) {
-        const cells: Array<[string, string]> = [
-          ["등록", snapshotValue(metrics.total, "명")],
-          ["누적 입장", snapshotValue(metrics.checked, "명")],
-          ["현재 입장", snapshotValue(metrics.inside, "명")],
-          ["입장률", snapshotValue(metrics.rate, "%", 100)],
-        ];
-        cells.forEach(([label, value], index) => {
-          const x = 0.5 + (index % 2) * 4.6;
-          const y = 2.0 + Math.floor(index / 2) * 1.3;
-          summarySlide.addText(value, { x, y, w: 4.2, h: 0.7, fontSize: 28, bold: true, color: "EA552E", fontFace: FONT });
-          summarySlide.addText(label, { x, y: y + 0.7, w: 4.2, h: 0.4, fontSize: 13, color: "61656C", fontFace: FONT });
-        });
-      } else {
-        summarySlide.addText("저장된 참가·입장 집계를 확인할 수 없습니다.", { x: 0.5, y: 2.0, w: 9, h: 0.5, fontSize: 14, color: "81520E", fontFace: FONT });
-      }
-
-      const programs = snapshotRecords(snapshot?.programs).items;
-      if (report.sections.includes("programs") && !programs?.length) omitted.push("프로그램·부스");
-      if (report.sections.includes("programs") && programs?.length) {
-        const slide = pres.addSlide();
-        slideCount += 1;
-        slide.addText("참여 프로그램", { x: 0.5, y: 0.4, w: 9, h: 0.5, fontSize: 22, bold: true, color: "1E2026", fontFace: FONT });
-        programs.slice(0, 8).forEach((program, index) => {
-          const y = 1.2 + index * 0.5;
-          slide.addText(
-            `${text(program.name) || "이름 확인 불가"} · ${snapshotValue(program.responses, "건")}${programOutcomeText(program) ? ` · ${programOutcomeText(program)}` : ""}`,
-            { x: 0.5, y, w: 9, h: 0.45, fontSize: 14, color: "1E2026", fontFace: FONT }
-          );
-        });
-      }
-
-      const surveys = snapshotRecords(snapshot?.survey).items;
-      if (report.sections.includes("survey") && !surveys?.length) omitted.push("만족도");
-      if (report.sections.includes("survey") && surveys?.length) {
-        const slide = pres.addSlide();
-        slideCount += 1;
-        slide.addText("행사 만족도", { x: 0.5, y: 0.4, w: 9, h: 0.5, fontSize: 22, bold: true, color: "1E2026", fontFace: FONT });
-        surveys.slice(0, 8).forEach((survey, index) => {
-          const y = 1.2 + index * 0.5;
-          slide.addText(
-            `${text(survey.name) || "이름 확인 불가"} · 평균 ${snapshotAverage(survey.average)} · 응답 ${snapshotValue(survey.count, "명")}`,
-            { x: 0.5, y, w: 9, h: 0.45, fontSize: 14, color: "1E2026", fontFace: FONT }
-          );
-        });
-      }
-
-      const photoRecords = report.sections.includes("photos") ? snapshotRecords(snapshot?.photos).items ?? [] : [];
-      const inlinedPhotos: Array<{ data: string; caption: string }> = [];
-      for (const photo of photoRecords.slice(0, 6)) {
-        const fileId = snapshotImageFileId(photo.image);
-        if (!fileId) continue;
-        try {
-          const response = await consoleFetch(`/api/events/${encodeURIComponent(eventId)}/files/${encodeURIComponent(fileId)}`, { cache: "no-store" });
-          if (!response.ok) continue;
-          const data = await blobToDataUrl(await response.blob());
-          inlinedPhotos.push({ data, caption: text(photo.caption) || "설명 없음" });
-        } catch {
-          // Skip only this photo; the rest of the export still proceeds.
-        }
-      }
-      if (report.sections.includes("photos") && !inlinedPhotos.length) omitted.push("승인 사진");
-      for (let i = 0; i < inlinedPhotos.length; i += 2) {
-        const slide = pres.addSlide();
-        slideCount += 1;
-        slide.addText("행사 사진", { x: 0.5, y: 0.4, w: 9, h: 0.5, fontSize: 22, bold: true, color: "1E2026", fontFace: FONT });
-        inlinedPhotos.slice(i, i + 2).forEach((entry, index) => {
-          const x = 0.5 + index * 4.6;
-          slide.addImage({ data: entry.data, x, y: 1.2, w: 4.2, h: 3.0, sizing: { type: "cover", w: 4.2, h: 3.0 } });
-          slide.addText(entry.caption, { x, y: 4.25, w: 4.2, h: 0.4, fontSize: 12, color: "61656C", fontFace: FONT });
-        });
-      }
-
-      const blob = (await pres.write({ outputType: "blob" })) as Blob;
-      const url = URL.createObjectURL(blob);
-      const anchor = document.createElement("a");
-      anchor.href = url;
-      anchor.download = reportFileName(text(snapshot?.event?.name), report.version, "pptx");
-      document.body.appendChild(anchor);
-      anchor.click();
-      anchor.remove();
-      URL.revokeObjectURL(url);
-      setNotice(`PPTX를 내려받았습니다 · ${slideCount}장${omitted.length ? ` · 내용이 없어 빠진 항목: ${omitted.join(", ")}` : ""}`);
-    } catch {
-      setFailure({ message: "PPTX 파일을 만들지 못했습니다. 다시 시도하거나 원본 데이터 파일로 내려받으세요." });
-    } finally {
-      setPptxBusy(false);
-    }
-  }
-
   if (state.kind === "loading") {
     return (
-      <ConsolePage pageId="reports" titleSwitch={<ReportViewSwitch eventId={eventId} current="reports" />} titleAddon={<span aria-hidden="true" />} eventId={eventId}>
+      <ConsolePage pageId="reports" titleSwitch={<ReportViewSwitch eventId={eventId} current="reports" lone />} titleAddon={<span aria-hidden="true" />} eventId={eventId}>
         <ConsoleStatePanel kind="loading" shape="overview" message="결과 데이터를 불러오고 있습니다." />
       </ConsolePage>
     );
   }
   if (state.kind === "failed") {
     return (
-      <ConsolePage pageId="reports" titleSwitch={<ReportViewSwitch eventId={eventId} current="reports" />} titleAddon={<span aria-hidden="true" />} eventId={eventId}>
+      <ConsolePage pageId="reports" titleSwitch={<ReportViewSwitch eventId={eventId} current="reports" lone />} titleAddon={<span aria-hidden="true" />} eventId={eventId}>
         {/* Shared panel dispatches eventouch:shell-reload before calling this page's retry. */}
         <ConsoleStatePanel kind="failed" message={state.message} reason={state.reason} onRetry={() => setReloadTick((tick) => tick + 1)} />
       </ConsolePage>
     );
   }
 
-  const sectionLabel = (id: string) =>
-    SECTION_LABELS.find((section) => section.id === id)?.label ?? "항목 확인 필요";
   const sources = state.sources;
   const attendanceAvailable = sources.participants && sources.checks;
   const reportSourcesAvailable = Object.values(sources).every(Boolean) && state.cancellationReviewSupported;
   const missingSources = (Object.keys(REPORT_SOURCE_LABELS) as ReportSource[])
     .filter((key) => !sources[key] && !(key === "survey" && (!sources.modules || !sources.responses)) && !(key === "draw" && !sources.modules))
     .map((key) => REPORT_SOURCE_LABELS[key]);
+  const detailWarnings = detail ? savedReportWarnings(detail.snapshot) : [];
   const missingSourceText = [...missingSources, ...(!state.cancellationReviewSupported ? ["취소 기록 검토"] : [])].join(" · ") || "행사";
   const closeReport = state.reports.find((report) => report.id === closeReportId);
   // One quiet line above the report switcher: where the close flow stands
@@ -1314,7 +1095,7 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
   const closeStatus = (() => {
     if (!(attendanceAvailable && sources.modules && state.archiveAvailable)) return null;
     const step = closePrerequisite({ stage: state.stage, pending: state.metrics.pending, registrationOpen: state.registrationOpen, openModules: state.openModules, features: state.features });
-    const frozenReport = closeReport?.status === "PUBLISHED";
+    const frozenReport = Boolean(closeReport);
     const position = step === "pending" ? 1 : step === "features" || step === "programs" ? 2 : step === "intake" ? 3 : step === "stage" ? 4 : step === "archived" ? 7 : frozenReport ? 6 : 5;
     const label = step === "pending" ? "승인 대기 처리하기"
       : step === "features" || step === "programs" ? "진행 프로그램 정리하기"
@@ -1322,41 +1103,10 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
           : step === "stage" ? "행사 종료 확인하기"
             : step === "archived" ? "보관 완료"
               : frozenReport ? "결과 안내 작성·확인하기"
-              : closeReport ? "보고서 검토·확정하기"
                 : state.reports.length ? "마감 보고서 선택·검토하기" : "마감 보고서 만들기";
     return { position, label, done: step === "archived" };
   })();
-  // Which button carries the page. A draft without a summary is waiting for the summary;
-  // once it is written the file to hand over (PPTX) leads and "공유 완료" is the follow-up.
-  // Inside the close flow the freeze itself is the step, so it keeps the lead there.
-  const preview = detail && inlineEdit && draftPreview?.id === detail.id ? { ...detail, ...draftPreview } : detail;
-  const summaryEmpty = Boolean(detail && !detail.summary.trim());
-  const previewSummaryEmpty = Boolean(preview && !preview.summary.trim());
   const detailAttendanceChanges = attendanceAvailable ? attendanceChanges(detail, state.metrics) : [];
-  const savedPrograms = snapshotRecords(detail?.snapshot?.programs);
-  const savedBooths = snapshotRecords(detail?.snapshot?.booths);
-  const savedSurveys = snapshotRecords(detail?.snapshot?.survey);
-  const savedPhotos = snapshotRecords(detail?.snapshot?.photos);
-  const savedGroups = snapshotRecords(detail?.snapshot?.groups);
-  // Visual layer only: every chart below is derived from the same saved*
-  // values above and renders nothing the existing text lines do not already
-  // say. A null/empty result silently omits the chart, never a fabricated one.
-  const groupChart = savedGroups.items ? reportGroupChart(savedGroups.items) : null;
-  const groupChartTotal = groupChart ? groupChart.reduce((sum, segment) => sum + segment.count, 0) : 0;
-  const programChart = [
-    ...(savedPrograms.items ? programChartRows(savedPrograms.items) : []),
-    ...(savedBooths.items ? programChartRows(savedBooths.items.map((booth) => ({ name: booth.name, responses: booth.used }))) : []),
-  ];
-  const programChartMax = programChart.length ? Math.max(...programChart.map((row) => row.value), 1) : 1;
-  const surveyOverall = savedSurveys.items ? overallSurveyAverage(savedSurveys.items) : null;
-  const savedMetrics = detail?.snapshot?.metrics;
-  const savedKpi = (() => {
-    if (!savedMetrics || typeof savedMetrics !== "object" || Array.isArray(savedMetrics)) return null;
-    const { total, checked, inside, rate } = savedMetrics;
-    const whole = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
-    if (!whole(total) || !whole(checked) || !whole(inside) || typeof rate !== "number" || !Number.isSafeInteger(rate) || rate < 0 || rate > 100) return null;
-    return { total, checked, inside, rate };
-  })();
   // Nobody has entered yet: the analysis card keeps its values but drops the oversized empty ring and tiles.
   const noEntryYet = attendanceAvailable && state.metrics.checked === 0 && state.metrics.inside === 0 && state.metrics.rate === 0;
   const boothCapacityRows = state.booths.filter((booth) => Number.isSafeInteger(booth.capacity) && booth.capacity > 0);
@@ -1367,21 +1117,22 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
   function openReportCreate() {
     if (writeLocked || !reportSourcesAvailable || draftDirty || busy) return;
     closeCreateRef.current = false;
+    // The popup opens over the report on screen; cancelling goes back to editing it.
+    autoEditVersion.current = null;
     setEditReport(null);
-    setDetailId(null);
     setDraftPreview(null);
     setFailure(null);
     dialogUnresolvedRef.current = false;
     setCreateOpen(true);
   }
 
-  const initialSections = ["overview", "attendance", ...(state.programs.length || state.booths.length ? ["programs"] : []), ...(state.surveys.length ? ["survey"] : []), ...(state.photoCount ? ["photos"] : [])];
-  const currentDraft = creatingReport && draftPreview?.id === null ? draftPreview : null;
   const editor = createOpen ? (
         <ReportEditor
           key={editReport?.id ?? "new"}
-          defaultSectionIds={initialSections}
           onPreview={setDraftPreview}
+          slideDraft={editReport && slideDraft?.id === editReport.id ? slideDraft : null}
+          baseDeck={editReport ? reportDeck(editReport, state.eventName) : null}
+          onSlideDraft={(next) => setSlideDraft(editReport && next ? { id: editReport.id, ...next } : null)}
           initial={editReport}
           latest={editReport ? state.reports.find((item) => item.id === editReport.id) ?? null : null}
           refreshing={refreshing}
@@ -1396,6 +1147,8 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
           participantChangesLocked={["ENDED", "ARCHIVED"].includes(state.stage)}
           eventId={eventId}
           eventName={state.eventName}
+          actionSlot={saveSlot}
+          titleSlot={editReport ? titleSlot : null}
           submitGateRef={sendingRef}
           unresolvedRef={dialogUnresolvedRef}
           locked={writeLocked || Boolean(publishIntent)}
@@ -1407,7 +1160,7 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
           onSubmit={async (payload) => {
             if (editReport) {
               const ok = await runCommand("report.update", { ...payload, id: editReport.id, expectedVersion: editReport.version }, "보고서를 수정했습니다.", true);
-              if (ok) { setCreateOpen(false); setDraftPreview(null); }
+              if (ok) { setCreateOpen(false); setDraftPreview(null); setSlideDraft(null); }
             } else {
               const ok = await runCommand("report.create", payload, "보고서 초안을 만들었습니다.", true);
               if (ok) { setCreateOpen(false); setDraftPreview(null); }
@@ -1426,15 +1179,10 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
          no second 보고서). A selected report still gets its own address via
          reportFragment/the #report-<id> hash handled below. */
       titleSwitch={
-        <ReportViewSwitch eventId={eventId} current="reports" tabs={
+        <ReportViewSwitch eventId={eventId} current="reports" lone={activeSection === "reports-list"} tabs={
           <ConsoleSectionNav mode="tabs" variant="switch" initialId="reports-list"
             label="결과 보고서 구역"
             onActivate={setActiveSection}
-            onNavigate={(id) => {
-              if (id === "reports-list" || printStatus !== "preparing") return;
-              printCleanupRef.current?.();
-              setPrintPreparation(null);
-            }}
             items={[
               { id: "event-close", label: "행사 마감", contextual: true },
               { id: "reports-list", label: "보고서", fragment: detail ? reportFragment(detail.id) : "reports-list" },
@@ -1445,12 +1193,6 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
       eventId={eventId}
       eventName={state.eventName}
       titleAddon={activeSection === "reports-list" && !state.archived && !draftDirty && !busy ? <ProductLink variant="ghost" href={eventCloseHref(eventId, closeReportId)} onNavigate={() => requestConsoleTask("event-close", true)}>행사 {state.stage === "ENDED" ? "보관 확인" : "마감 확인"}</ProductLink> : <span aria-hidden="true" />}
-      headerActions={activeSection === "reports-list" ? <>
-        {detail && !draftDirty && !publishIntent && !successorId ? <>
-          <ProductButton type="button" variant="primary" icon={<PrinterIcon />} disabled={busy || refreshing || printStatus === "preparing"} onClick={() => void printReport(detail)}>PDF 출력</ProductButton>
-          <ProductButton type="button" variant="secondary" icon={<DownloadIcon />} disabled={pptxBusy || busy || refreshing} onClick={() => void exportPptx(detail)}>{pptxBusy ? "PPTX 만드는 중" : "PPTX 다운로드"}</ProductButton>
-        </> : null}
-      </> : null}
       feedback={
         <>
           {failure && !createOpen && (failure.field !== "expectedVersion" || !detail) &&
@@ -1470,6 +1212,7 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
       {pendingReport && !(pendingReport.fromDialog && createOpen) ? reportRecovery() : null}
       {attendanceAvailable && sources.modules && state.archiveAvailable ? <EventCloseFlow eventId={eventId}
         inputs={{ stage: state.stage, pending: state.metrics.pending, registrationOpen: state.registrationOpen, openModules: state.openModules, features: state.features }}
+        openDrawWork={state.openDrawWork}
         loadedAt={loadedAt ? capturedLabel(loadedAt) : ""}
         report={closeReport ? {
           ...closeReport,
@@ -1480,7 +1223,7 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
         cancellationReview={state.metrics.cancellationReview}
         canCreate={!writeLocked && reportSourcesAvailable && !draftDirty && !busy}
         creationIssue={!reportSourcesAvailable ? missingSourceText : undefined}
-        onCreate={() => { if (writeLocked || !reportSourcesAvailable || draftDirty || busy) return; closeCreateRef.current = true; setEditReport(null); setDetailId(null); setDraftPreview(null); setFailure(null); dialogUnresolvedRef.current = false; setCreateOpen(true); window.history.replaceState(window.history.state, "", "#reports-list"); requestConsoleTask("reports-list", true); }}
+        onCreate={() => { if (writeLocked || !reportSourcesAvailable || draftDirty || busy) return; closeCreateRef.current = true; autoEditVersion.current = null; setEditReport(null); setDraftPreview(null); setFailure(null); dialogUnresolvedRef.current = false; setCreateOpen(true); window.history.replaceState(window.history.state, "", "#reports-list"); requestConsoleTask("reports-list", true); }}
         onReview={() => { if (closeReportId) { openReport(closeReportId); setReloadTick((tick) => tick + 1); } }}
         refreshing={refreshing} onRefresh={() => setReloadTick((tick) => tick + 1)} /> : (
         <ConsoleSection headingId="event-close" title="행사 마감" action={<ConsoleRefreshButton label="마감 상태 새로고침" busy={refreshing} onRefresh={() => setReloadTick((tick) => tick + 1)} />}>
@@ -1494,7 +1237,7 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
       >
         {/* The tab already says 보고서: the section title is for assistive tech only. One slim row holds the close
             status (only while the close is unfinished) and the create action; the creation rule is its tooltip. */}
-        <div className={styles.listBar} hidden={creatingReport || Boolean(state.reports.length && !closeReportId && reportSourcesAvailable)}>
+        <div className={styles.listBar} hidden={Boolean(state.reports.length && !closeReportId && reportSourcesAvailable)}>
           {closeStatus && !closeStatus.done && closeReportId ? (
             <div className={styles.statusLine}>
               <span className={styles.statusDot} aria-hidden="true" />
@@ -1507,7 +1250,7 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
           <div className={`${ui.recordActions} ${styles.listBarAction}`}>
             {!reportSourcesAvailable ? <ConsoleRefreshButton label="보고서 자료 다시 확인" busy={refreshing} onRefresh={() => setReloadTick((tick) => tick + 1)} /> : null}
             <ProductButton type="button" icon={<PlusIcon />} variant={state.reports.length ? "ghost" : "primary"} disabled={writeLocked || !reportSourcesAvailable || draftDirty || busy}
-              title="생성 시점의 집계로 고정됩니다. 파일을 전달한 뒤 공유 완료로 기록하세요."
+              title="생성 시점의 집계로 고정됩니다."
               onClick={openReportCreate}>
               보고서 만들기
             </ProductButton>
@@ -1518,220 +1261,66 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
             switcher (title + status dot/text), not a row list — picking a
             report and reading its content/analysis is now one always-visible
             view instead of three separately-reached sections. */}
-        {state.reports.length > 0 ? (
-          <details className={styles.reportHistory}><summary>보고서 이력 · {state.reports.length}개</summary><div className={styles.switchbar} role="tablist" aria-label="보고서 선택" tabIndex={creatingReport || draftDirty || busy || pendingReport ? 0 : undefined} onKeyDown={onReportTabKeyDown}>
-            {state.reports.map((report) => (
-              <button key={report.id} type="button" id={`report-tab-${report.id}`} role="tab" aria-selected={detail?.id === report.id}
-                aria-controls="report-panel" tabIndex={report.id === reportTabStop ? 0 : -1}
-                className={styles.reportTab} disabled={Boolean(creatingReport || draftDirty || busy || pendingReport)} onClick={() => openReport(report.id)}>
-                <span className={styles.reportSwatch} style={{ background: report.color }} aria-hidden="true" />
-                <span className={styles.reportTabTitle}>{report.title}</span>
-                <StatusPill tone={report.status === "PUBLISHED" ? "ok" : "wait"} size="sm" dot>
-                  {report.status === "PUBLISHED" ? "공유 완료" : "초안"}
-                </StatusPill>
-              </button>
-            ))}
-          </div><ProductButton type="button" variant="ghost" disabled={writeLocked || !reportSourcesAvailable || draftDirty || busy} onClick={openReportCreate}>보고서 추가</ProductButton></details>
-        ) : null}
-        {detail || creatingReport ? <div className={styles.mobileReportSwitch} role="group" aria-label="보고서 작업 화면">
-          <ProductButton type="button" variant="ghost" aria-pressed={mobileReportView === "preview"} onClick={() => setMobileReportView("preview")}>미리보기</ProductButton>
+        {detail ? <div className={styles.mobileReportSwitch} role="group" aria-label="보고서 작업 화면">
+          <ProductButton type="button" variant="ghost" aria-pressed={mobileReportView === "preview"} onClick={() => setMobileReportView("preview")}>슬라이드</ProductButton>
           <ProductButton type="button" variant="ghost" aria-pressed={mobileReportView === "settings"} onClick={() => setMobileReportView("settings")}>보고서 설정</ProductButton>
         </div> : null}
-        <div className={styles.content} data-mobile-view={detail || creatingReport ? mobileReportView : undefined} id="report-panel" role={detail && state.reports.length > 0 ? "tabpanel" : undefined} aria-labelledby={detail && state.reports.length > 0 ? `report-tab-${detail.id}` : undefined}>
+        <div className={`${styles.content} ${detail ? styles.contentWide : ""}`} data-mobile-view={detail ? mobileReportView : undefined} id="report-panel" role={detail && state.reports.length > 0 ? "tabpanel" : undefined} aria-labelledby={detail && state.reports.length > 0 ? `report-tab-${detail.id}` : undefined}>
           <div className={styles.deskColumn}>
             {detail ? (
               <>
-                <div className={styles.pageDesk}>
-                  <article ref={articleRef} id="report-detail"
-                    className={`${styles.reportDoc} ${printLayout === "wide" ? styles.reportDocWide : styles.reportDocA4}`} data-layout={printLayout}
-                    style={{ "--report-accent": preview!.color } as React.CSSProperties}>
-                    <div className={styles.cardBand} style={{ background: preview!.color }} aria-hidden="true" />
-                    <div className={styles.cardPad}>
-                    <header className={styles.reportCover}>
-                      <div className={styles.paperMasthead}><strong>EVENTOUCH</strong><span>행사 결과 보고서</span></div><p className={styles.paperKicker}>EVENT REPORT</p>
-                      <h3>{preview!.title}</h3>
-                      {preview!.subtitle ? <p className={styles.reportSubtitle}>{preview!.subtitle}</p> : null}
-                      {detail.snapshot?.event ? (
-                        <p className={styles.help}>
-                          {[text(detail.snapshot.event.name), text(detail.snapshot.event.date), text(detail.snapshot.event.client), text(detail.snapshot.event.venue)].filter(Boolean).join(" · ")}
-                        </p>
-                      ) : null}
-                      <div className={styles.coverMeta}>
-                        <p className={`${styles.help} ${styles.coverStatus}`} data-status={detail.status === "PUBLISHED" ? "published" : "draft"}>버전 {detail.version} · {detail.status === "PUBLISHED" ? `공유 완료 기록 · 편집 잠김${detail.publishedAt ? ` · ${capturedLabel(detail.publishedAt)}` : ""}` : "초안"}</p>
-                        {capturedLabel(detail.snapshot?.capturedAt) ? (
-                          <p className={`${styles.help} ${styles.coverStamp}`}>집계 기준 {capturedLabel(detail.snapshot?.capturedAt)}</p>
-                        ) : null}
-                      </div>
-                      {preview!.coverNote ? <p>{preview!.coverNote}</p> : null}
-                    </header>
-                    {preview!.sections.includes("overview") ? (
-                      previewSummaryEmpty ? (
-                        <section data-print-omit>
-                          <h3>운영 요약</h3>
-                          <div className={styles.summaryEmpty} role="note">
-                            <p>{detail.status === "DRAFT"
-                              ? "아직 운영 요약이 없습니다. 고객사에 전달하기 전에 행사 진행을 한두 문단으로 정리해 두세요."
-                              : "이 버전에는 운영 요약이 없습니다. 내용을 바꾸려면 새 버전을 만드세요."}</p>
-                            {detail.status === "DRAFT" ? (
-                              <ProductButton type="button" variant="ghost" icon={<PencilIcon />} disabled={writeLocked || inlineEdit} onClick={() => openReportEdit(detail)}>운영 요약 작성</ProductButton>
-                            ) : null}
-                          </div>
-                        </section>
-                      ) : <section><h3>운영 요약</h3><p>{preview!.summary}</p></section>
+                <div className={styles.slideDesk} id="report-detail" data-focus={focusEdit && inlineEdit ? "true" : undefined}
+                  role={focusEdit && inlineEdit ? "region" : undefined} aria-label={focusEdit && inlineEdit ? "슬라이드 편집 화면" : undefined}>
+                  {/* 2026-12-21 owner: 사진 보고서를 codex 시안대로 — 편집기 위 한 줄: 제목 · 버전/상태 칩 · 저장(편집 중)·설정. */}
+                  <div className={styles.reportBar} data-report-bar>
+                    {focusEdit && inlineEdit ? <span ref={setRestoreSlotEl} className={styles.restoreSlot} data-restore-slot /> : null}
+                    <h3 className={styles.reportBarTitle}>{inlineEdit && editReport?.id === detail.id ? <span ref={setTitleSlot} className={styles.titleSlot} data-report-title-slot /> : detail.title}</h3>
+                    {inlineEdit && editReport?.id === detail.id ? (
+                      <p className={`${styles.help} ${styles.coverStatus}`} data-status={draftDirty ? "draft" : "published"} role="status">{draftDirty ? "저장 전" : "✓ 저장됨"}</p>
                     ) : null}
-                    {preview!.sections.includes("attendance") ? (
-                      <section>
-                        <h3>참가·입장</h3>
-                        {detail.snapshot?.metrics && typeof detail.snapshot.metrics === "object" && !Array.isArray(detail.snapshot.metrics) ? <>
-                        {savedKpi ? (
-                          <div className={styles.kpiRow} aria-hidden="true">
-                            <div className={styles.kpiRing}>
-                              <RateRing value={savedKpi.rate} size={96} />
-                              <div><strong>{savedKpi.rate}<small>%</small></strong><span>입장률</span></div>
-                            </div>
-                            <div className={styles.kpiTiles}>
-                              <div><strong>{savedKpi.total}</strong><span>등록 (명)</span></div>
-                              <div><strong>{savedKpi.checked}</strong><span>누적 입장 (명)</span></div>
-                              <div><strong>{savedKpi.inside}</strong><span>현재 입장 (명)</span></div>
-                            </div>
-                          </div>
-                        ) : null}
-                        {groupChart ? (
-                          <>
-                            <div className={styles.stack} role="img" aria-label={groupChart.map((segment) => `${segment.name} ${segment.count}명`).join(", ")}>
-                              {groupChart.map((segment) => (
-                                <i key={segment.name} style={{ width: `${(segment.count / groupChartTotal) * 100}%`, background: segment.color }} />
-                              ))}
-                            </div>
-                            <div className={styles.legend}>
-                              {groupChart.filter((segment) => segment.count > 0).map((segment) => (
-                                <span key={segment.name}><em style={{ background: segment.color }} />{segment.name} · <b>{segment.count}명</b> <small>{Math.round((segment.count / groupChartTotal) * 100)}%</small></span>
-                              ))}
-                            </div>
-                          </>
-                        ) : null}
-                        <p className={savedKpi ? "sr-only" : undefined}>등록 {snapshotValue(detail.snapshot.metrics.total, "명")} · 누적 입장 {snapshotValue(detail.snapshot.metrics.checked, "명")} · 현재 입장 {snapshotValue(detail.snapshot.metrics.inside, "명")} · 입장률 {snapshotValue(detail.snapshot.metrics.rate, "%", 100)}</p>
-                        {Number(detail.snapshot.metrics.arrivedNotEntered) > 0 ? (
-                          <p>도착 접수만 하고 입장하지 않은 사람 {Number(detail.snapshot.metrics.arrivedNotEntered)}명</p>
-                        ) : null}
-                        {typeof detail.snapshot.metrics.attendanceReview !== "number" || !Number.isSafeInteger(detail.snapshot.metrics.attendanceReview) || detail.snapshot.metrics.attendanceReview < 0 ? (
-                          <p>저장 당시 출입 기록의 확인 필요 여부는 이 보고서에서 확인할 수 없습니다.</p>
-                        ) : detail.snapshot.metrics.attendanceReview > 0 ? (
-                          <p>출입 기록 확인 필요 {detail.snapshot.metrics.attendanceReview}명 · 입장 수와 입장률이 실제와 다를 수 있습니다.</p>
-                        ) : null}
-                        {typeof detail.snapshot.metrics.attendanceReview === "number" && detail.snapshot.metrics.attendanceReviewVersion !== 2 ? (
-                          <p>저장 당시 최근 출입 이력과의 일치 여부는 확인할 수 없습니다.</p>
-                        ) : null}
-                        {typeof detail.snapshot.metrics.cancellationReview !== "number" || !Number.isSafeInteger(detail.snapshot.metrics.cancellationReview) || detail.snapshot.metrics.cancellationReview < 0 ? (
-                          <p>취소 기록과 신청 상태를 확인한 결과가 저장되지 않았습니다.</p>
-                        ) : detail.snapshot.metrics.cancellationReview > 0 ? (
-                          <p>취소 기록과 신청 상태가 다른 {detail.snapshot.metrics.cancellationReview}명이 등록 집계에 포함돼 있습니다. 참가 여부는 확인이 필요하며 승인 상태·입장 집계에도 반영될 수 있습니다.</p>
-                        ) : null}
-                        {savedGroups.items?.length ? (
-                          <p className={groupChart ? "sr-only" : undefined}>{savedGroups.items.filter((group) => group.count !== 0).map((group) => `${text(group.name) || "이름 확인 불가"} ${snapshotValue(group.count, "명")}`).join(" · ")}</p>
-                        ) : null}
-                        {savedGroups.items === null || savedGroups.invalid ? <p className={styles.reportUnavailable}>저장된 참가자 분류 정보의 전부 또는 일부를 확인할 수 없습니다.</p> : null}
-                        </> : <p className={styles.reportUnavailable}>저장된 참가·입장 집계를 확인할 수 없습니다.</p>}
-                      </section>
+                    <p className={`${styles.help} ${styles.coverStatus}`} data-status={detail.status === "PUBLISHED" ? "published" : "draft"}>버전 {detail.version} · {detail.status === "PUBLISHED" ? `잠긴 버전${detail.publishedAt ? ` · ${capturedLabel(detail.publishedAt)}` : ""}` : "작성 중"}</p>
+                    {capturedLabel(detail.snapshot?.capturedAt) ? (
+                      <p className={`${styles.help} ${styles.coverStamp}`}>집계 기준 {capturedLabel(detail.snapshot?.capturedAt)}</p>
                     ) : null}
-                    {preview!.sections.includes("programs") ? (
-                      <section>
-                        <h3>참여 프로그램</h3>
-                        {savedPrograms.items === null && savedBooths.items === null ? <p className={styles.reportUnavailable}>저장된 참여 프로그램과 부스 정보를 확인할 수 없습니다.</p> : null}
-                        {savedPrograms.items && savedBooths.items && !savedPrograms.invalid && !savedBooths.invalid && !savedPrograms.items.length && !savedBooths.items.length ? <p className={styles.reportEmpty}>기록된 참여 프로그램과 부스가 없습니다.</p> : null}
-                        {savedPrograms.items === null && savedBooths.items !== null ? <p className={styles.reportUnavailable}>저장된 참여 프로그램 정보를 확인할 수 없습니다.</p> : null}
-                        {savedBooths.items === null && savedPrograms.items !== null ? <p className={styles.reportUnavailable}>저장된 부스 정보를 확인할 수 없습니다.</p> : null}
-                        {programChart.length ? (
-                          <div className={styles.barlist}>
-                            {programChart.map((row) => (
-                              <div key={row.name} className={styles.barlistRow} data-zero={row.value === 0 ? "true" : undefined}>
-                                <span className={styles.barlistKey}>{row.name}</span>
-                                <span className={styles.barlistTrack}><i style={{ width: `${(row.value / programChartMax) * 100}%` }} /></span>
-                                <span className={styles.barlistValue}>{row.value}건</span>
-                              </div>
-                            ))}
-                          </div>
-                        ) : null}
-                        {(savedPrograms.items ?? []).map((program, index) => (
-                          <p key={index} className={programChart.length ? "sr-only" : undefined}>{text(program.name) || "이름 확인 불가"} · {snapshotValue(program.responses, "건")}{programOutcomeText(program) ? ` · ${programOutcomeText(program)}` : ""}</p>
-                        ))}
-                        {/* Under the chart, the visible outcome lines; screen readers get the same text from the sr-only rows above. */}
-                        {programChart.length ? (savedPrograms.items ?? []).filter((program) => programOutcomeText(program)).map((program, index) => (
-                          <p key={`outcome-${index}`} className={styles.reportOutcome} aria-hidden="true">{text(program.name) || "이름 확인 불가"} · {programOutcomeText(program)}</p>
-                        )) : null}
-                        {(savedBooths.items ?? []).map((booth, index) => (
-                          <p key={`booth-${index}`} className={programChart.length ? "sr-only" : undefined}>{text(booth.name) || "이름 확인 불가"} · {snapshotValue(booth.used, "건")}</p>
-                        ))}
-                        {savedPrograms.invalid ? <p className={styles.reportUnavailable}>일부 참여 프로그램 정보를 확인할 수 없습니다.</p> : null}
-                        {savedBooths.invalid ? <p className={styles.reportUnavailable}>일부 부스 정보를 확인할 수 없습니다.</p> : null}
-                      </section>
-                    ) : null}
-                    {preview!.sections.includes("survey") ? (
-                      <section>
-                        <h3>만족도</h3>
-                        {savedSurveys.items === null ? <p className={styles.reportUnavailable}>저장된 만족도 정보를 확인할 수 없습니다.</p> : null}
-                        {savedSurveys.items && !savedSurveys.items.length && !savedSurveys.invalid ? <p className={styles.reportEmpty}>저장 시점에 만족도 조사가 없습니다.</p> : null}
-                        {surveyOverall !== null ? (
-                          <div className={styles.meter}>
-                            <div className={styles.scoreHead}>
-                              <b>{surveyOverall.toFixed(1)}</b><small>/ 5</small>
-                              <span>5점 만점 평균</span>
-                            </div>
-                            <div className={styles.scoreSegments} aria-hidden="true">
-                              {[1, 2, 3, 4, 5].map((step) => (
-                                <i key={step}><span style={{ width: `${Math.max(0, Math.min(1, surveyOverall - (step - 1))) * 100}%` }} /></i>
-                              ))}
-                            </div>
-                          </div>
-                        ) : null}
-                        {(savedSurveys.items ?? []).map((survey, index) => {
-                          const questions = snapshotRecords(survey.questions);
-                          return <div key={index}>
-                            <p className={styles.surveyTitle}><strong>{text(survey.name) || "이름 확인 불가"}</strong> · 응답 {snapshotValue(survey.count, "명")} · 평균 {snapshotAverage(survey.average)}</p>
-                            {(questions.items ?? []).map((question, questionIndex) => (
-                              <p key={questionIndex} className={styles.qrow}>
-                                <span>{text(question.name) || "항목 확인 불가"} · 평균 {snapshotAverage(question.average)} · {snapshotValue(question.count, "명")}</span>
-                                {questionAverage(question.average) !== null ? <i className={styles.qbar} aria-hidden="true"><span style={{ width: `${(questionAverage(question.average) as number) / 5 * 100}%` }} /></i> : null}
-                              </p>
-                            ))}
-                            {questions.items === null || questions.invalid ? <p className={styles.reportUnavailable}>만족도 항목의 전부 또는 일부를 확인할 수 없습니다.</p> : null}
-                          </div>;
-                        })}
-                        {savedSurveys.invalid ? <p className={styles.reportUnavailable}>일부 만족도 정보를 확인할 수 없습니다.</p> : null}
-                      </section>
-                    ) : null}
-                    {preview!.sections.includes("photos") ? (
-                      <section>
-                        <h3>행사 사진</h3>
-                        {savedPhotos.items === null || (savedPhotos.invalid && !savedPhotos.items.length) ? <p className={styles.reportUnavailable}>저장된 승인 사진 정보를 확인할 수 없습니다.</p> : <p>{savedPhotos.invalid ? "확인 가능한 사진 기록" : "승인 사진"} {savedPhotos.items.length}건</p>}
-                        {savedPhotos.invalid && savedPhotos.items?.length ? <p className={styles.reportUnavailable}>일부 승인 사진 정보를 확인할 수 없습니다.</p> : null}
-                        {savedPhotos.items?.length ? (
-                          <ul className={styles.snapshotPhotos}>
-                            {savedPhotos.items.map((photo, index) => {
-                              const fileId = snapshotImageFileId(photo.image);
-                              const caption = text(photo.caption);
-                              return (
-                                <li key={index}>
-                                  {fileId ? (
-                                    // eslint-disable-next-line @next/next/no-img-element
-                                    <img
-                                      src={`/api/events/${encodeURIComponent(eventId)}/files/${encodeURIComponent(fileId)}`}
-                                      alt={caption || "승인된 행사 사진"}
-                                      loading="lazy"
-                                      decoding="async"
-                                    />
-                                  ) : null}
-                                  <p>{caption || "설명 없음"}</p>
-                                  {!fileId ? <p>원본 파일을 확인할 수 없습니다.</p> : null}
-                                </li>
-                              );
-                            })}
-                          </ul>
-                        ) : null}
-                      </section>
-                    ) : null}
-                    </div>
-                  </article>
+                    <span className={styles.reportBarEnd}>
+                      {focusEdit && inlineEdit ? <>
+                        <ProductButton type="button" variant="ghost" icon={<DownloadIcon />} disabled={busy || draftDirty} title={draftDirty ? "저장한 뒤에 파일로 저장할 수 있습니다" : undefined} onClick={() => openSlides(detail, false, false, true)}>파일로 저장</ProductButton>
+                        <ProductButton type="button" variant="ghost" icon={<DocumentIcon />} disabled={busy || draftDirty} title={draftDirty ? "저장한 뒤에 화면으로 열 수 있습니다" : undefined} onClick={() => openSlides(detail, false, true)}>화면으로 열기</ProductButton>
+                      </> : <>
+                        {!publishIntent && !successorId ? <>
+                          <ProductButton type="button" variant="ghost" icon={<PrinterIcon />} disabled={busy || refreshing || draftDirty} title={draftDirty ? "저장한 뒤에 PDF로 저장할 수 있습니다" : undefined} onClick={() => openSlides(detail, true)}>PDF 저장</ProductButton>
+                          <ProductButton type="button" variant="ghost" icon={<DownloadIcon />} disabled={busy || refreshing || draftDirty} title={draftDirty ? "저장한 뒤에 파일로 저장할 수 있습니다" : undefined} onClick={() => openSlides(detail, false, false, true)}>파일로 저장</ProductButton>
+                          <ProductButton type="button" variant="ghost" icon={<DocumentIcon />} disabled={busy || refreshing || draftDirty} title={draftDirty ? "저장한 뒤에 화면으로 열 수 있습니다" : undefined} onClick={() => openSlides(detail, false, true)}>화면으로 열기</ProductButton>
+                          {detail.status === "DRAFT" && !inlineEdit && !draftDirty ? <ProductButton type="button" variant="primary" icon={<PencilIcon />} disabled={writeLocked} onClick={() => { openReportEdit(detail); setFocusEdit(true); }}>슬라이드 편집</ProductButton> : null}
+                        </> : null}
+                        <ProductButton type="button" variant="ghost" onClick={() => document.getElementById("report-settings")?.scrollIntoView({ behavior: "smooth", block: "start" })}>보고서 설정</ProductButton>
+                      </>}
+                      {inlineEdit && editReport?.id === detail.id ? <span ref={setSaveSlot} className={styles.saveSlot} data-report-save-slot /> : null}
+                      {focusEdit && inlineEdit ? <ProductButton type="button" variant="ghost" icon={<XIcon />} disabled={draftDirty || busy} title={draftDirty ? "저장하거나 취소한 뒤에 닫을 수 있습니다" : undefined} onClick={() => setFocusEdit(false)}>닫기</ProductButton> : null}
+                    </span>
+                  </div>
+                  {detailWarnings.length ? <ConsoleFeedback kind="warning">{detailWarnings.map((line) => <span key={line} className={styles.savedWarning}>{line}</span>)}</ConsoleFeedback> : null}
+                  <ReportSlideEditor
+                    key={detail.id}
+                    eventId={eventId}
+                    slides={slideDraft?.id === detail.id && inlineEdit ? slideDraft.slides : reportDeck(detail, state.eventName)}
+                    ratio={slideDraft?.id === detail.id && inlineEdit ? slideDraft.ratio : detail.ratio}
+                    snapshot={detail.snapshot}
+                    evidence={state.evidence}
+                    evidenceSources={state.evidenceSources}
+                    onRegisterPhoto={writeLocked ? undefined : registerEvidencePhoto}
+                    attendeePhotos={state.attendeePhotos}
+                    onImportAttendee={writeLocked ? undefined : importAttendeePhotos}
+                    readOnly={detail.status === "PUBLISHED" || !inlineEdit || editReport?.id !== detail.id}
+                    disabled={busy || writeLocked}
+                    createdAt={detail.createdAt}
+                    eventName={state.eventName}
+                    restoreSlot={focusEdit && inlineEdit ? restoreSlotEl : undefined}
+                    onActive={setActiveSlide}
+                    onAddRequest={detail.status === "DRAFT" && !writeLocked && !inlineEdit ? () => { openReportEdit(detail); setFocusEdit(true); } : undefined}
+                    onSlides={(slides) => setSlideDraft({ id: detail.id, slides, ratio: slideDraft?.id === detail.id ? slideDraft.ratio : detail.ratio })}
+                    onRatio={(ratio) => setSlideDraft({ id: detail.id, ratio, slides: slideDraft?.id === detail.id ? slideDraft.slides : reportDeck(detail, state.eventName) })}
+                  />
                 </div>
                 {!attendanceAvailable ? <ConsoleFeedback kind="warning">최근 참가·입장 집계를 확인할 수 없어 저장된 보고서와 비교할 수 없습니다. 아래 보고서는 생성 시점의 내용입니다.</ConsoleFeedback> : null}
                 {detailAttendanceChanges.length > 0 ? (
@@ -1766,22 +1355,23 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
                     <p className={styles.help}>
                       최근 집계 확인 {capturedLabel(loadedAt)}.{" "}
                       {!state.archived && canWriteReports ? "최신 집계를 담으려면 새 보고서를 만드세요. " : null}
-                      인쇄와 원본 저장은 아래 보고서의 수치를 사용합니다.
+                      PDF와 원본 저장에는 이 보고서의 수치가 들어갑니다.
                     </p>
+                    {!state.archived && canWriteReports ? (
+                      <ProductButton type="button" variant="ghost" icon={<PlusIcon />} disabled={writeLocked || !reportSourcesAvailable || draftDirty || busy}
+                        title={draftDirty ? "저장한 뒤에 새 보고서를 만들 수 있습니다" : undefined} onClick={openReportCreate}>보고서 만들기</ProductButton>
+                    ) : null}
                   </div>
                 ) : null}
                 {/* Only one checklist: the hub above owns current prerequisites.
-                    Keep this handoff outside the frozen article and print clone. */}
+                    Keep this handoff outside the slide desk and the PDF view. */}
                 <div className={styles.archiveCheck} role="note" aria-label="보관 조건 · 조회 시점">
-                  {closeReportId === detail.id ? <p className={styles.archiveLead} data-close-report-progress><strong>마감 5/7 · 보고서 검토·확정{detail.status === "PUBLISHED" ? " · 완료" : ""}</strong></p> : null}
+                  {closeReportId === detail.id ? <p className={styles.archiveLead} data-close-report-progress><strong>마감 5/7 · 보고서 검토</strong></p> : null}
                   <p className={styles.archiveLead}>
                     위 보고서는 생성 시점 그대로 유지됩니다. 단계·접수·승인 대기·진행 프로그램의 전체 조건은 ‘행사 마감’ 단계 안내에서 확인할 수 있습니다. 작업을 마치면 다음 단계로 바로 이어가세요.
                   </p>
-                  {closeReportId === detail.id && detail.status !== "PUBLISHED" ? <p className={styles.help}>이 버전의 공유 완료·잠금은 아직 기록하지 않았습니다. 내용 검토·확정 전에도 이동은 가능하며 자동으로 완료 처리하지 않습니다.</p> : null}
                 </div>
               </>
-            ) : creatingReport ? (
-              <CurrentReportPreview state={state} draft={currentDraft} sections={initialSections} loadedAt={loadedAt} />
             ) : (
               <ConsoleEmptyState
                 title={state.reports.length ? "보고서를 선택해 내용을 확인하세요." : "아직 보고서가 없습니다."}
@@ -1789,8 +1379,8 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
               />
             )}
           </div>
-          <aside className={styles.railSide}>
-            {creatingReport || (inlineEdit && editReport?.id === detail?.id) ? editor : null}
+          <aside className={styles.railSide} id="report-settings">
+            {inlineEdit && editReport?.id === detail?.id ? editor : null}
             {detail ? (
               <div className={styles.actionBox}>
                 <div className={styles.nextAction}>
@@ -1808,39 +1398,7 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
                 ) : null}
                 <div className={styles.primaryActions}>
                 <ConsoleFormActions>
-                  {detail.status === "DRAFT" ? (
-                    <>
-                      {publishIntent?.id === detail.id && publishIntent.version === detail.version ? (
-                        <>
-                          <span className={styles.help}>완료로 표시하면 이 버전은 편집할 수 없습니다. 고객사에 자동 전송되지는 않습니다.</span>
-                          <ProductButton
-                            type="button"
-                            variant="primary"
-                            disabled={busy || writeLocked || Boolean(draftDirty)}
-                            onClick={async () => {
-                              const ok = await runCommand("report.publish", { id: publishIntent.id, expectedVersion: publishIntent.version }, "공유 완료를 기록하고 이 버전을 잠갔습니다. 고객사에 자동 전송되지는 않습니다.");
-                              if (ok) { setPublishIntent(null); setDetailId(detail.id); setCreateOpen(false); setDraftPreview(null); }
-                            }}
-                          >
-                            {busy ? "기록 중입니다" : "공유 완료·잠금"}
-                          </ProductButton>
-                          <ProductButton type="button" variant="ghost" onClick={() => setPublishIntent(null)}>
-                            취소
-                          </ProductButton>
-                        </>
-                      ) : (
-                        <>
-                          {publishIntent?.id === detail.id ? <span className={styles.help} role="status">보고서가 변경됐습니다. 최신 내용을 검토한 뒤 공유 완료를 다시 확인하세요.</span> : null}
-                          {!summaryEmpty ? <p className={styles.help}>파일을 고객사에 전달한 뒤 공유 완료를 기록하세요. 고객사에 자동 전송되지는 않습니다.</p> : null}
-                          {summaryEmpty ? <span className={styles.help} id="report-share-reason">운영 요약을 작성하면 공유 완료로 표시할 수 있습니다.</span> : null}
-                          <ProductButton type="button" variant="ghost" aria-describedby={summaryEmpty ? "report-share-reason" : undefined} disabled={writeLocked || draftDirty || busy || summaryEmpty || refreshing || (failure?.field === "expectedVersion" && Boolean(refreshFailure))} onClick={() => { setFailure(null); setPublishIntent({ id: detail.id, version: detail.version }); }}>
-                            공유 완료로 표시
-                          </ProductButton>
-                        </>
-                      )}
-                      {!inlineEdit ? <ProductButton type="button" variant="secondary" icon={<PencilIcon />} disabled={writeLocked} onClick={() => openReportEdit(detail)}>내용 편집</ProductButton> : null}
-                    </>
-                  ) : (
+                  {detail.status === "DRAFT" ? null : (
                     <>
                       {successorId === detail.id ? (
                         <>
@@ -1915,57 +1473,12 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
 
                 </ConsoleFormActions>
                 </div>
-                {printStatus === "preparing" ? (
-                  <ConsoleFeedback kind="info" id="report-print-status">인쇄할 사진을 준비하고 있습니다.</ConsoleFeedback>
-                ) : printStatus === "failed" ? (
-                  <ConsoleFeedback kind="error" id="report-print-status">
-                    보고서 사진을 불러오지 못했습니다. 다시 시도하거나 사진을 제외하고 인쇄하세요.
-                  </ConsoleFeedback>
-                ) : null}
                 <div className={styles.exportGroup}>
                   <p className={styles.toolbarLabel}>내보내기</p>
-                  <p className={styles.help}>PPTX는 선택한 항목만 담습니다. PDF는 인쇄에서 저장할 수 있습니다.</p>
-                  <p className={styles.exportScope} id="report-export-scope-help">
-                    내려받는 <strong>원본 데이터 파일</strong>에는 선택하지 않은 항목도 들어갑니다. 전달하기 전에 내용을 확인하세요.
-                  </p>
+                  <p className={styles.help}>PDF 저장는 새 탭에서 슬라이드를 열고 브라우저 인쇄의 ‘PDF로 저장’을 사용합니다. 비율({detail.ratio})에 맞춰 한 쪽에 슬라이드 한 장씩 나옵니다.</p>
                   <ConsoleFormActions>
-                    <ProductButton type="button" variant="ghost" icon={<DocumentIcon />} disabled={Boolean(draftDirty)} aria-describedby="report-export-scope-help" onClick={() => exportJson(detail)}>원본 데이터 파일 저장</ProductButton>
-                    {printStatus === "failed" ? (
-                      <ProductButton type="button" variant="ghost" disabled={Boolean(draftDirty)} onClick={() => void printReport(detail, true)}>
-                        사진 제외하고 인쇄
-                      </ProductButton>
-                    ) : null}
+                    <ProductButton type="button" variant="ghost" icon={<DocumentIcon />} disabled={Boolean(draftDirty)} onClick={() => exportJson(detail)}>원본 데이터 파일 저장</ProductButton>
                   </ConsoleFormActions>
-                  <details className={styles.fold}>
-                    <summary>PPTX 내보내기 안내</summary>
-                  <p className={styles.exportNote}>PPTX는 저장된 집계 기준(표지의 일시)으로 한 번 채워 내려받습니다. 선택 해제한 항목은 제외되며, 참여 프로그램·만족도는 각 최대 8개, 사진은 최대 6개까지 담기고 불러오지 못한 사진은 건너뜁니다. 꾸미기는 파워포인트·키노트·캔바에서 이어가세요.</p>
-                  </details>
-                </div>
-                <div className={styles.viewGroup}>
-                  <p className={styles.toolbarLabel}>보기</p>
-                  <div className={styles.reportViewBar} role="group" aria-label="보고서 보기 방식">
-                    <span className="sr-only">보기: {printLayout === "wide" ? "발표용 16:9" : "A4 세로"}</span>
-                    <button
-                      type="button"
-                      className={styles.viewPill}
-                      aria-pressed={printLayout === "a4"}
-                      onClick={() => setPrintLayout("a4")}
-                    >
-                      A4 세로
-                    </button>
-                    <button
-                      type="button"
-                      className={styles.viewPill}
-                      aria-pressed={printLayout === "wide"}
-                      onClick={() => setPrintLayout("wide")}
-                    >
-                      발표용 16:9
-                    </button>
-                  </div>
-                  <details className={styles.fold}>
-                    <summary>보기와 인쇄 안내</summary>
-                  <p className={styles.help}>보기는 화면 표시만 바꿉니다. 저장된 보고서 내용·버전은 그대로이며, PPT를 만들거나 서식을 편집하지 않습니다. 인쇄·PDF는 아래 인쇄 버튼 뒤 브라우저 대화상자에서 용지 방향을 고르세요. 긴 내용은 페이지가 나뉘어 모두 인쇄됩니다.</p>
-                  </details>
                 </div>
                 <div className={styles.closeBack}>
                   <ProductLink variant="ghost" href={eventCloseHref(eventId, detail.id)}
@@ -1975,7 +1488,26 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
                 </div>
               </div>
             ) : null}
-            <details className={styles.analysisDisclosure} open={!detail && !creatingReport || undefined}><summary>최근 결과 집계 확인</summary><div className={styles.analysisBox} id="reports-analysis" data-workspace-section="reports-analysis" aria-label="결과 분석 (조회 기준)">
+            {state.reports.length > 0 ? (
+              <details className={styles.reportHistory} open><summary>보고서 이력 · {state.reports.length}개</summary><div className={styles.switchbar} role="tablist" aria-label="보고서 선택" tabIndex={creatingReport || draftDirty || busy || pendingReport ? 0 : undefined} onKeyDown={onReportTabKeyDown}>
+                {state.reports.map((report) => (
+                  <button key={report.id} type="button" id={`report-tab-${report.id}`} role="tab" aria-selected={detail?.id === report.id}
+                    aria-controls="report-panel" tabIndex={report.id === reportTabStop ? 0 : -1}
+                    className={styles.reportTab} disabled={Boolean(creatingReport || draftDirty || busy || pendingReport)} onClick={() => { openReport(report.id); setMobileReportView("preview"); }}>
+                    <span className={styles.reportSwatch} style={{ background: report.color }} aria-hidden="true" />
+                    <span className={styles.reportTabText}>
+                      <span className={styles.reportTabTitle}>{report.title}</span>
+                      {/* 기본 제목은 모두 같다: 언제 집계한 보고서인지로 고른다. */}
+                      {capturedLabel(report.snapshot?.capturedAt) ? <span className={styles.reportTabStamp}>집계 {capturedLabel(report.snapshot?.capturedAt)}</span> : null}
+                    </span>
+                    <StatusPill tone={report.status === "PUBLISHED" ? "ok" : "wait"} size="sm" dot>
+                      {report.status === "PUBLISHED" ? "잠긴 버전" : "작성 중"}
+                    </StatusPill>
+                  </button>
+                ))}
+              </div><ProductButton type="button" variant="ghost" disabled={writeLocked || !reportSourcesAvailable || draftDirty || busy} onClick={openReportCreate}>보고서 추가</ProductButton></details>
+            ) : null}
+            <details className={styles.analysisDisclosure} open={!detail || undefined}><summary>최근 결과 집계 확인</summary><div className={styles.analysisBox} id="reports-analysis" data-workspace-section="reports-analysis" aria-label="결과 분석 (조회 기준)">
               <div className={styles.analysisBoxHead}>
                 <h3 className={styles.analysisBoxTitle}>결과 분석</h3>
                 <span className={styles.analysisBoxTools}>
@@ -2123,34 +1655,16 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
           </aside>
         </div>
       </ConsoleSection>
-
+      {creatingReport ? editor : null}
     </ConsolePage>
   );
 }
 
-function CurrentReportPreview({ state, draft, sections, loadedAt }: { state: Ready; draft: ReportDraft | null; sections: string[]; loadedAt: string | null }) {
-  const selected = draft?.sections ?? sections;
-  return <div className={styles.deskColumn}>
-    <p className={styles.help}>저장 전 미리보기 · 조회한 집계입니다. 실제 보고서와 세부 결과는 저장할 때 확정됩니다.</p>
-    <div className={styles.pageDesk}>
-      <article className={`${styles.reportDoc} ${styles.reportDocA4}`} data-layout="a4" style={{ "--report-accent": draft?.color ?? "var(--brand)" } as React.CSSProperties}>
-        <div className={styles.cardBand} style={{ background: draft?.color ?? "var(--brand)" }} aria-hidden="true" />
-        <div className={styles.cardPad}>
-          <header className={styles.reportCover}><div className={styles.paperMasthead}><strong>EVENTOUCH</strong><span>행사 결과 보고서</span></div><p className={styles.paperKicker}>EVENT REPORT</p><h3>{draft?.title || `${state.eventName} 결과 보고서`}</h3>{draft?.subtitle ? <p>{draft.subtitle}</p> : null}<p className={styles.help}>{state.eventMeta}</p><p className={styles.help}>조회 기준 {capturedLabel(loadedAt)}</p>{draft?.coverNote ? <p>{draft.coverNote}</p> : null}</header>
-          {selected.includes("overview") && draft?.summary ? <section><h3>운영 요약</h3><p>{draft.summary}</p></section> : null}
-          {selected.includes("attendance") ? <section><h3>참가·입장</h3>{state.sources.participants && state.sources.checks ? <div className={styles.kpiTiles}><div><strong>{state.metrics.total}</strong><span>등록 (명)</span></div><div><strong>{state.metrics.checked}</strong><span>누적 입장 (명)</span></div><div><strong>{state.metrics.rate}%</strong><span>입장률 (등록 대비)</span></div></div> : <p>집계를 확인할 수 없습니다.</p>}</section> : null}
-          {selected.includes("programs") ? <section><h3>프로그램·부스</h3>{state.programs.map((item, index) => <p key={`program-${index}`}>{item.name} · {item.responses}건</p>)}{state.booths.map((item, index) => <p key={`booth-${index}`}>{item.name} · {item.used}건</p>)}</section> : null}
-          {selected.includes("survey") ? <section><h3>만족도</h3>{state.surveys.map((item, index) => <p key={index}>{item.name} · {item.average === null ? "평균 없음" : `${item.average}점`} · {item.count}건</p>)}</section> : null}
-          {selected.includes("photos") ? <section><h3>승인 사진</h3><p>승인 사진 {state.photoCount}건 · 저장하면 사진이 포함됩니다.</p></section> : null}
-        </div>
-      </article>
-    </div>
-  </div>;
-}
-
 function ReportEditor({
-  defaultSectionIds,
   onPreview,
+  slideDraft,
+  baseDeck,
+  onSlideDraft,
   initial,
   latest,
   refreshing,
@@ -2165,6 +1679,8 @@ function ReportEditor({
   participantChangesLocked,
   eventId,
   eventName,
+  actionSlot,
+  titleSlot,
   submitGateRef,
   unresolvedRef,
   locked,
@@ -2175,8 +1691,10 @@ function ReportEditor({
   onAcceptAttendance,
   onSubmit,
 }: {
-  defaultSectionIds: string[];
   onPreview: (draft: ReportDraft) => void;
+  slideDraft: { slides: SlideData[]; ratio: string } | null;
+  baseDeck: SlideData[] | null;
+  onSlideDraft: (next: { slides: SlideData[]; ratio: string } | null) => void;
   initial: Report | null;
   latest: Report | null;
   refreshing: boolean;
@@ -2191,6 +1709,10 @@ function ReportEditor({
   participantChangesLocked: boolean;
   eventId: string;
   eventName: string;
+  /** Top-bar slot (editing an existing report): the save/cancel buttons render there, tied to this form by id. */
+  actionSlot?: HTMLElement | null;
+  /** The report row's title cell: while an existing report is edited its name field renders there (same form, by id). */
+  titleSlot?: HTMLElement | null;
   submitGateRef: { current: boolean };
   unresolvedRef: { current: boolean };
   locked: boolean;
@@ -2204,37 +1726,27 @@ function ReportEditor({
   // A new report starts with a usable title; the operator only has to change it when they want to.
   const defaultTitle = eventName && eventName !== "이름 없는 행사" ? `${eventName} 결과 보고서`.slice(0, 100) : "";
   const [title, setTitle] = useState(initial?.title ?? defaultTitle);
-  const [subtitle, setSubtitle] = useState(initial?.subtitle ?? "");
-  const [coverNote, setCoverNote] = useState(initial?.coverNote ?? "");
-  const [summary, setSummary] = useState(initial?.summary ?? "");
-  const [color, setColor] = useState(
-    initial && /^#[0-9a-f]{6}$/i.test(initial.color) ? initial.color : "#E76D26"
-  );
-  const [sections, setSections] = useState<string[]>(
-    initial?.sections.length ? [...initial.sections] : defaultSectionIds
-  );
   const [formError, setFormError] = useState<string | null>(null);
   const [reviewedAttendance, setReviewedAttendance] = useState(() => reportAttendance(attendance));
   const titleRef = useRef<HTMLInputElement>(null);
-  const summaryRef = useRef<HTMLTextAreaElement>(null);
   const saveRef = useRef<HTMLButtonElement>(null);
 
-  // Cross-route guard: the dialog holds unsaved report input until it is
-  // submitted or explicitly closed. Compared against the opened baseline so
-  // a pristine dialog never blocks navigation.
-  const [defaultSections] = useState(() => [...defaultSectionIds]);
-  const sectionNames = (items: string[]) => (items.length ? items : defaultSections)
-    .map((id) => SECTION_LABELS.find((section) => section.id === id)?.label ?? id).join(" · ");
+  const deckText = (deck: SlideData[] | null, ratio: string | undefined) => JSON.stringify([deck, ratio]);
+  const slidesChanged = Boolean(initial && slideDraft && deckText(slideDraft.slides, slideDraft.ratio) !== deckText(baseDeck, initial.ratio));
+  const deckLabel = (deck: SlideData[] | null, ratio: string | undefined) => `슬라이드 ${deck?.length ?? 0}장 · ${ratio ?? DEFAULT_RATIO}`;
   const versionChanged = Boolean(initial && latest && (latest.version !== initial.version || latest.status !== initial.status));
   const needsReview = Boolean(initial && (!latest || versionChanged || failure?.field === "expectedVersion"));
   const attendanceNeedsReview = !initial && needsAttendanceReview(reviewedAttendance, attendance, failure);
+  // A newer save by someone else may still hold fixed slots: compare it as elements, like baseDeck.
+  const latestDeck = latest ? (latest.slides?.length ? ensureElements(latest.slides, latest.snapshot, { ratio: RATIOS.includes(latest.ratio) ? latest.ratio : DEFAULT_RATIO }) : baseDeck) : null;
   const changedFields = initial && latest && versionChanged ? [
     { label: "보고서 제목", base: initial.title, server: latest.title, mine: title, useServer: () => setTitle(latest.title) },
-    { label: "표지 부제목", base: initial.subtitle, server: latest.subtitle, mine: subtitle, useServer: () => setSubtitle(latest.subtitle) },
-    { label: "표지 문구", base: initial.coverNote, server: latest.coverNote, mine: coverNote, useServer: () => setCoverNote(latest.coverNote) },
-    { label: "운영 요약", base: initial.summary, server: latest.summary, mine: summary, useServer: () => setSummary(latest.summary) },
-    { label: "테마 색", base: initial.color.toUpperCase(), server: latest.color.toUpperCase(), mine: color.toUpperCase(), useServer: () => setColor(latest.color) },
-    { label: "포함할 항목", base: sectionNames(initial.sections), server: sectionNames(latest.sections), mine: sectionNames(sections), useServer: () => setSections(latest.sections.length ? [...latest.sections] : defaultSections) },
+    {
+      label: "슬라이드", base: deckText(baseDeck, initial.ratio), server: deckText(latestDeck, latest.ratio),
+      mine: deckText(slideDraft?.slides ?? baseDeck, slideDraft?.ratio ?? initial.ratio),
+      show: (value: string) => { const [deck, ratio] = JSON.parse(value) as [SlideData[] | null, string | undefined]; return deckLabel(deck, ratio); },
+      useServer: () => onSlideDraft(null),
+    },
   ].filter((field) => field.base !== field.server) : [];
   const overlaps = changedFields.filter((field) => field.mine !== field.base && field.mine !== field.server);
 
@@ -2248,24 +1760,12 @@ function ReportEditor({
   }
 
   const pristine = initial
-    ? title === initial.title &&
-      subtitle === initial.subtitle &&
-      coverNote === initial.coverNote &&
-      summary === initial.summary &&
-      color.toUpperCase() === initial.color.toUpperCase() &&
-      sections.length === initial.sections.length &&
-      sections.every((section) => initial.sections.includes(section))
-    : title === defaultTitle &&
-      subtitle === "" &&
-      coverNote === "" &&
-      summary === "" &&
-      color.toUpperCase() === "#E76D26" &&
-      sections.length === defaultSections.length &&
-      sections.every((section) => defaultSections.includes(section));
+    ? title === initial.title && !slidesChanged
+    : title === defaultTitle;
   useConsoleDraftGuard(!pristine, "작성 중인 보고서 내용이 있습니다.");
   useLayoutEffect(() => {
-    onPreview({ id: initial?.id ?? null, title, subtitle, coverNote, summary, color, sections, dirty: !pristine });
-  }, [initial, title, subtitle, coverNote, summary, color, sections, pristine, onPreview]);
+    onPreview({ id: initial?.id ?? null, title, dirty: !pristine });
+  }, [initial, title, pristine, onPreview]);
 
   // Shared dismissal gate for Escape, backdrop and Cancel, mirroring
   // CreateEventDialog: in-flight writes block on the sync ref, an
@@ -2280,10 +1780,6 @@ function ReportEditor({
     return window.confirm("작성 중인 보고서 내용이 있습니다. 닫을까요?");
   }
 
-  function toggleSection(id: string, checked: boolean) {
-    setSections((prev) => checked ? [...new Set([...prev, id])] : prev.filter((section) => section !== id));
-  }
-
   const formActions = (
           <ConsoleFormActions>
             <ProductButton
@@ -2294,7 +1790,7 @@ function ReportEditor({
             >
               취소
             </ProductButton>
-            <ProductButton type="submit" ref={saveRef} variant="primary" disabled={busy || locked || needsReview || attendanceNeedsReview || (Boolean(initial) && pristine) || (!initial && !sourcesAvailable)}>
+            <ProductButton type="submit" ref={saveRef} form={!initial ? "report-create-form" : actionSlot ? "report-edit-form" : undefined} variant="primary" disabled={busy || locked || needsReview || attendanceNeedsReview || (Boolean(initial) && pristine) || (!initial && !sourcesAvailable)}>
               {busy ? "저장 중입니다" : initial ? "수정 저장" : "보고서 만들기"}
             </ProductButton>
           </ConsoleFormActions>
@@ -2302,16 +1798,19 @@ function ReportEditor({
   const form = (
       <ValidatedForm
         className={styles.form}
+        id={initial ? "report-edit-form" : "report-create-form"}
         onSubmit={(event) => {
           event.preventDefault();
           if (busy || locked || needsReview || attendanceNeedsReview || (!initial && !sourcesAvailable)) return;
-          if (summary.length > 2000) { setFormError("기존 운영 요약이 2,000자를 넘습니다. 저장 전에 2,000자 이하로 줄여주세요."); summaryRef.current?.focus(); return; }
-          if (!sections.length) { setFormError("보고서 항목을 하나 이상 선택하세요."); return; }
           setFormError(null);
-          void onSubmit({ title, subtitle, coverNote, summary, color, sections, ...(!initial ? { expectedAttendance: reviewedAttendance } : {}) });
+          void onSubmit({
+            title,
+            ...(initial && slidesChanged && slideDraft ? { slides: slideDraft.slides, ratio: slideDraft.ratio } : {}),
+            ...(!initial ? { expectedAttendance: reviewedAttendance } : {}),
+          });
         }}
       >
-          {!initial || !pristine ? formActions : null}
+          {initial && !actionSlot && !pristine ? formActions : null}
           {!initial && !sourcesAvailable ? <div>
             <ConsoleFeedback kind="warning">{missingSourceText} 자료를 확인할 수 없어 현재 집계로 보고서를 만들 수 없습니다. 다시 확인해도 계속되면 조직 관리자에게 문의하세요.</ConsoleFeedback>
             <ProductButton type="button" variant="secondary" disabled={refreshing || busy} onClick={onRefresh}>{refreshing ? "자료 확인 중" : "자료 다시 확인"}</ProductButton>
@@ -2339,6 +1838,12 @@ function ReportEditor({
           ) : null}
           <fieldset className={styles.draftFields} disabled={locked || busy || latest?.status === "PUBLISHED"}>
           <legend className="sr-only">보고서 내용</legend>
+          {initial && titleSlot ? createPortal(
+            <input id="report-title" ref={titleRef} type="text" form="report-edit-form" className={styles.barTitleInput} aria-label="보고서 제목"
+              title="보고서 목록에 보이는 이름입니다. 고친 뒤 「수정 저장」을 누르세요." maxLength={100} value={title}
+              disabled={locked || busy || latest?.status === "PUBLISHED"} onChange={(event) => setTitle(event.target.value)}
+              aria-invalid={failure?.field === "title" || undefined} aria-describedby={failure?.field === "title" ? "report-dialog-error" : undefined} required />,
+            titleSlot) : (
           <div>
             <label htmlFor="report-title">보고서 제목 (필수)</label>
             <input
@@ -2352,80 +1857,23 @@ function ReportEditor({
               aria-describedby={failure?.field === "title" ? "report-dialog-error" : undefined}
               required
             />
+            <p className={styles.help}>보고서 목록에 보이는 이름입니다. 슬라이드 표지의 행사명은 슬라이드에서 고칩니다.</p>
           </div>
-          <div>
-            <label htmlFor="report-subtitle">표지 부제목</label>
-            <input
-              id="report-subtitle"
-              type="text"
-              maxLength={100}
-              value={subtitle}
-              onChange={(event) => setSubtitle(event.target.value)}
-            />
-          </div>
-          <div>
-            <label htmlFor="report-summary">운영 요약</label>
-            <textarea data-resize-none="true"
-              id="report-summary"
-              ref={summaryRef}
-              maxLength={2000}
-              value={summary}
-              onChange={(event) => setSummary(event.target.value)}
-            />
-          </div>
-          <details className={styles.optionalCover} >
-            <summary>표지 추가 설정</summary>
-          <div>
-            <label htmlFor="report-cover-note">표지 문구</label>
-            <textarea data-resize-none="true"
-              id="report-cover-note"
-              maxLength={500}
-              value={coverNote}
-              onChange={(event) => setCoverNote(event.target.value)}
-            />
-          </div>
-          <div>
-            <label htmlFor="report-color">보고서 테마 색</label>
-            <div className={styles.colorField}>
-              <input
-                id="report-color"
-                type="color"
-                value={color}
-                onChange={(event) => setColor(event.target.value)}
-                aria-describedby="report-color-chip"
-              />
-              <span className={styles.colorChip} id="report-color-chip">
-                <i style={{ background: color }} aria-hidden="true" />
-                표지 띠와 강조 색 · {color.toUpperCase()}
-              </span>
-            </div>
-          </div>
-          </details>
-          <fieldset>
-            <legend>화면·인쇄에 포함할 항목</legend>
-            <p className={styles.help}>내려받는 원본 데이터 파일에는 선택하지 않은 항목도 들어갑니다.</p>
-            {SECTION_LABELS.map((section) => (
-              <label key={section.id} className={styles.check}>
-                <input
-                  type="checkbox"
-                  checked={sections.includes(section.id)}
-                  onChange={(event) => toggleSection(section.id, event.target.checked)}
-                />
-                {section.label}
-              </label>
-            ))}
-          </fieldset>
+          )}
           </fieldset>
           {needsReview ? (
             <div className={`${styles.recovery} ${styles.reportVersionReview}`}>
-              {latest?.status === "PUBLISHED" ? <p role="status">다른 운영자가 이 버전을 공유 완료로 잠갔습니다. 작성한 내용은 이 화면에서 확인하고 복사할 수 있습니다.</p>
+              {latest?.status === "PUBLISHED" ? <p role="status">이 버전은 잠겨 있어 고칠 수 없습니다. 작성한 내용은 이 화면에서 확인하고 복사할 수 있습니다.</p>
                 : versionChanged && latest ? (
                   <>
-                    <p role="status">다른 운영자가 버전 {latest.version}을 저장했습니다. 따로 수정한 내용은 유지됩니다.</p>
+                    <p role="status">다른 운영자가 버전 {latest.version}{eulParticle(String(latest.version))} 저장했습니다. 따로 수정한 내용은 유지됩니다.</p>
                     {overlaps.length ? <dl className={styles.reportConflicts}>
-                      {overlaps.map(({ label, server, mine }) => <div key={label}>
-                        <dt>{label}</dt><dd>최근 저장 · {server || "비어 있음"}</dd><dd>내 입력 · {mine || "비어 있음"}</dd>
-                      </div>)}
+                      {overlaps.map(({ label, server, mine, ...field }) => {
+                        const show = "show" in field ? (field as { show: (value: string) => string }).show : (value: string) => value;
+                        return <div key={label}>
+                          <dt>{label}</dt><dd>최근 저장 · {show(server) || "비어 있음"}</dd><dd>내 입력 · {show(mine) || "비어 있음"}</dd>
+                        </div>;
+                      })}
                     </dl> : null}
                     <div className={styles.recoveryActions}>
                       <ProductButton type="button" variant="secondary" disabled={busy || locked || refreshing} onClick={() => applyLatest(false)}>
@@ -2449,9 +1897,17 @@ function ReportEditor({
           {recovery}
         </ValidatedForm>
   );
+  // Owner 2026-12-23: a new report is made in a centred popup; an existing one keeps its settings beside the slides.
+  if (!initial) return (
+    <ConsoleDialog stickyChrome title="보고서 만들기" busy={busy} canClose={confirmDialogClose} onClose={onClose} initialFocusRef={titleRef} footer={formActions}
+      description={`행사 정보와 현장 사진, 참가·만족도 집계로 채운 슬라이드 ${DEFAULT_SLIDE_COUNT}장이 만들어집니다. 집계는 만들 때 확정되고, 글과 사진은 만든 뒤 고칩니다.`}>
+      {form}
+    </ConsoleDialog>
+  );
   return <section className={styles.inlineEditor} aria-label="보고서 설정">
-    <header><h2>보고서 설정</h2><StatusPill tone="wait" dot>{!initial || !pristine ? "저장 전" : "작성 중"}</StatusPill></header>
-    <p className={styles.help}>{initial ? "미리보기에 반영됩니다. 저장해도 집계는 바뀌지 않습니다." : "저장할 때 집계가 확정됩니다."}</p>
+    {actionSlot ? createPortal(formActions, actionSlot) : null}
+    <header><h2>보고서 설정</h2><StatusPill tone="wait" dot>{!pristine ? "저장 전" : "작성 중"}</StatusPill></header>
+    <p className={styles.help}>슬라이드의 글과 사진은 왼쪽 슬라이드에서 고치고 저장합니다. 저장해도 집계는 바뀌지 않습니다.</p>
     {form}
   </section>;
 

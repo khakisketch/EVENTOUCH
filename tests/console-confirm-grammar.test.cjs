@@ -176,10 +176,11 @@ test("an unset tone renders the unchanged primary confirm", () => {
   const plain = renderToStaticMarkup(React.createElement(Confirm, { summary: "요약", confirmLabel: "확인", onConfirm() {}, onCancel() {} }));
   assert.match(plain, /class="button button-primary"/u);
   assert.doesNotMatch(plain, /data-variant/u);
-  assert.match(plain, /role="group"[^>]*aria-describedby="([^"]+)"[\s\S]*<p id="\1"/u);
+  assert.match(plain, /role="dialog"/u, "a popup is the default presentation (owner 2026-12-22)");
+  const inline = renderToStaticMarkup(React.createElement(Confirm, { summary: "요약", confirmLabel: "확인", presentation: "inline", onConfirm() {}, onCancel() {} }));
+  assert.match(inline, /role="group"[^>]*aria-describedby="([^"]+)"[\s\S]*<p id="\1"/u);
   const danger = renderToStaticMarkup(React.createElement(Confirm, { summary: "요약", confirmLabel: "삭제", tone: "danger", onConfirm() {}, onCancel() {} }));
   assert.match(danger, /data-variant="destructive"/u);
-  assert.match(danger, /role="group"/u, "inline stays the default presentation");
   const dialog = renderToStaticMarkup(React.createElement(Confirm, { summary: "요약", confirmLabel: "삭제", tone: "danger", presentation: "dialog", onConfirm() {}, onCancel() {} }));
   assert.match(dialog, /role="dialog" aria-label="삭제 확인"/u, "a delete confirm in dialog presentation is a titled modal");
   assert.doesNotMatch(dialog, /role="group"/u);
@@ -223,19 +224,19 @@ function confirmBlocks(source) {
 const DELETE_LABEL = /confirmLabel=\{?["`][^"`]*(삭제|제거|제외)/u;
 const DELETE_SUMMARY = /(삭제할까요|제거할까요|제외할까요)/u;
 
-test("every danger delete/remove/exclude confirm opens as a dialog and every other confirm stays inline", () => {
-  let dialogs = 0;
+// Owner 2026-12-22: every confirmation is a popup. "inline" is left only where the popup's whole content is already this confirmation.
+// MessagingWorkspace has two: 템플릿으로 바꿀까요 · 문구를 바꿀까요.
+const INLINE_IN_OWN_POPUP = ["TicketReissue.tsx", "MessagingWorkspace.tsx", "MessagingWorkspace.tsx"];
+test("every confirm opens as a popup; only a popup made of one confirmation keeps it inline", () => {
+  const inline = [];
+  let total = 0;
   for (const file of consoleFiles()) {
-    const source = fs.readFileSync(file, "utf8");
-    for (const block of confirmBlocks(source)) {
-      const where = `${path.relative(appRoot, file)}: ${block.slice(0, 90).replace(/\s+/g, " ")}`;
-      const dynamicDelete = /presentation=\{[^}]*"delete"[^}]*"dialog"/u.test(block) || /presentation=\{[^}]*kind === "delete"/u.test(block);
-      const isDialog = /presentation="dialog"/u.test(block) || dynamicDelete;
-      const danger = /tone="danger"/u.test(block) || /tone=\{[^}]*danger/u.test(block);
-      const wantsDialog = dynamicDelete || (danger && (DELETE_LABEL.test(block) || DELETE_SUMMARY.test(block)));
-      assert.equal(isDialog, wantsDialog, `${where}: ${wantsDialog ? "a delete confirm must use presentation=\"dialog\"" : "only delete confirms may use the dialog presentation"}`);
-      if (isDialog) dialogs += 1;
+    for (const block of confirmBlocks(fs.readFileSync(file, "utf8"))) {
+      total += 1;
+      if (/presentation="inline"|presentation=\{[^}]*"inline"/u.test(block)) inline.push(path.basename(file));
     }
   }
-  assert.ok(dialogs >= 8, `expected the known delete confirms, found ${dialogs}`);
+  assert.ok(total >= 40, `expected the known confirms, found ${total}`);
+  assert.deepEqual(inline.sort(), [...INLINE_IN_OWN_POPUP].sort());
+  assert.match(read("console/console-ui/ConsoleConfirm.tsx"), /presentation = "dialog"/u);
 });

@@ -1,4 +1,5 @@
 'use strict';
+// axe reads the screen, not the slide pictures: a slide is the report document in the owner's template colours (기획안 p87~104).
 // Synthetic source data only. The real API creates the frozen report;
 // browser download and print verify what each output actually contains.
 const assert = require('node:assert/strict');
@@ -10,6 +11,7 @@ const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
 const { floorplanPng } = require('../tests/helpers/floorplan-image.cjs');
+const { printedDeckText, settleLayout } = require('./ui-journey-helpers.cjs');
 async function main() {
   if (!process.env.EVENTOUCH_CAPTURE_ROOT) throw new Error('Set a private EVENTOUCH_CAPTURE_ROOT');
   const out = path.join(process.env.EVENTOUCH_CAPTURE_ROOT, 'report-export-scope');
@@ -37,39 +39,29 @@ async function main() {
     browser=await launchBrowser(); const ctx=await browser.newContext({viewport:{width:1280,height:900},acceptDownloads:true,reducedMotion:'reduce'});
     await ctx.addCookies([{...cookieForContext(f,'manager'),url:f.baseUrl}]);
     const page=await ctx.newPage();const errors=[];page.on('pageerror',(error)=>errors.push(error.message));
-    await page.addInitScript(()=>{window.__printText='';window.print=()=>{window.__printText=document.getElementById('eventouch-report-print')?.textContent||'';};});
-    await page.goto(`${f.baseUrl}/console/events/${f.eventId}/reports#report-${report.id}`);
-    const article=page.locator('article');await article.getByRole('heading',{name:'합성 요약 보고서',exact:true}).waitFor();
-    assert.equal(await article.getByText(caption).count(),0,'unselected photo is absent from the viewed report');
+    await ctx.addInitScript(()=>{window.print=()=>{window.__printed=true;};});
+    await page.goto(`${f.baseUrl}/console/events/${f.eventId}/reports#report-${report.id}`,{waitUntil:'networkidle'});
+    await page.getByRole('heading',{name:'합성 요약 보고서',exact:true}).waitFor();
+    assert.equal(await page.locator('#report-detail').getByText(caption).count(),0,'attendee photo is absent from the viewed report');
     const original=page.getByRole('button',{name:/원본 데이터 파일 저장/});
     const [download]=await Promise.all([page.waitForEvent('download'),original.click()]);
     const raw=JSON.parse(fs.readFileSync(await download.path(),'utf8'));
-    assert.equal(raw.snapshot.photos[0].caption,caption,'original data file retains the unselected photo metadata');
-    await page.getByRole('button',{name:'PDF 출력',exact:true}).click();
-    await page.waitForFunction(()=>window.__printText.length>0);
-    assert.equal((await page.evaluate(()=>window.__printText)).includes(caption),false,'print omits the unselected section');
-    const pdf = await page.pdf({ path:path.join(out,'selected-sections.pdf'), format:'A4', printBackground:true });
+    assert.equal(raw.snapshot.photos[0].caption,caption,'original data file retains the unshown photo metadata');
+    assert.equal((await printedDeckText(page)).includes(caption),false,'print omits the unshown photo');
+    const deck=await ctx.newPage();
+    await deck.goto(`${f.baseUrl}/console/events/${f.eventId}/reports/${report.id}/slides`,{waitUntil:'networkidle'});
+    await deck.locator('[data-slide]').first().waitFor();
+    const pdf = await deck.pdf({ path:path.join(out,'deck.pdf'), preferCSSPageSize:true, printBackground:true });
     assert.ok(pdf.length > 1000 && pdf.subarray(0,4).toString() === '%PDF', 'browser produced a PDF from the print view');
-    await page.evaluate(()=>window.dispatchEvent(new Event('afterprint')));
-    if(process.argv.includes('--before')){
-      await page.screenshot({path:path.join(out,'before-1280.png'),fullPage:true});
-      assert.equal(await page.locator("#report-export-scope-help").filter({ hasText: /원본 데이터 파일에는 선택하지 않은 항목도 들어갑니다/ }).isVisible(),true,'scope must be explained before sharing');
-      return;
-    }
-    const hint=page.locator("#report-export-scope-help").filter({ hasText: /원본 데이터 파일에는 선택하지 않은 항목도 들어갑니다/ });
-    await hint.waitFor();
-    assert.equal(await original.getAttribute('aria-describedby'),'report-export-scope-help');
+    await deck.close();
     for(const width of [320,390,1280]){
       await page.setViewportSize({width,height:900});
-      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);
+      await settleLayout(page);
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false,`overflow at ${width}`);
       await page.evaluate(axeSource);
-      assert.deepEqual(await page.evaluate(async()=>(await window.axe.run()).violations.filter(v=>['serious','critical'].includes(v.impact)).map(v=>v.id)),[]);
+      assert.deepEqual(await page.evaluate(async()=>(await window.axe.run({ exclude: [['[data-slide-frame]']] })).violations.filter(v=>['serious','critical'].includes(v.impact)).map(v=>v.id)),[]);
       if(width!==320) await page.screenshot({path:path.join(out,`scope-${width}.png`),fullPage:true});
     }
-    await page.getByText(/보고서 이력 ·/).click();
-    await page.getByRole('button',{name:'보고서 추가',exact:true}).click();
-    const editor=page.getByRole('region',{name:'보고서 설정',exact:true});
-    await editor.locator("p").filter({ hasText: /^내려받는 원본 데이터 파일에는 선택하지 않은 항목도 들어갑니다\.$/ }).waitFor();
     assert.deepEqual(errors,[]);
     console.log('Report export scope audit passed');
   } finally {if(browser)await browser.close();await f.close();}

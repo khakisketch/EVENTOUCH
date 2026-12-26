@@ -123,7 +123,7 @@ async function runSafe4Audit() {
       // 「더 보기」 is inside the closed 「추가 관리」 disclosure, which a role query cannot see: find the sheet by its name instead.
       const sheet = page.getByRole('dialog', { name: /^참가자 상세/ });
       await openSheetMoreMenu(sheet);
-      await sheet.getByRole('menuitem', { name: '이 정보로 새 참가자 등록', exact: true }).click();
+      await sheet.getByRole('button', { name: '이 정보로 새 참가자 등록', exact: true }).click();
     };
     await reuseFromRow();
     check('reuse opens the manual form, not a new route', await page.locator('#participant-add-form').count() === 1);
@@ -222,7 +222,7 @@ async function runSafe4Audit() {
     await page.goto(`${f.baseUrl}/console/events/${f.eventId}/reports`, { waitUntil: 'networkidle' });
     await startReportCreate(page);
     await page.locator('#report-title').fill('검증 보기 모드 보고서');
-    await reportEditor(page).getByRole('button', { name: '보고서 만들기', exact: true }).click(); // the editor is inline in the report screen, not a dialog
+    await reportEditor(page).getByRole('button', { name: '보고서 만들기', exact: true }).click();
     await page.getByText(/보고서 초안을 만들었습니다/, { exact: false }).first().waitFor();
     // Reports are tabs now: pick the new report's tab to read its document (there is no 내용 보기 step).
     await page.getByRole('tab', { name: /검증 보기 모드 보고서/ }).click();

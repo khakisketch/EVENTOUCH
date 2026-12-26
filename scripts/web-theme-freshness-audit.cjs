@@ -6,7 +6,7 @@ const path = require('node:path');
 const axeSource = require('axe-core').source;
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
-const { openStudioPanel, openGuideIntro } = require('./ui-journey-helpers.cjs');
+const { openStudioPanel, openGuideIntro, settleAnimations } = require('./ui-journey-helpers.cjs');
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 
 async function scenario(kind, out, choice = 'latest') {
@@ -62,7 +62,7 @@ async function scenario(kind, out, choice = 'latest') {
     const intro = page.locator('#home-intro');
     const save = page.getByRole('button', { name: '초안 저장', exact: true });
     const publish = async () => {
-      await page.getByRole('button', { name: '게시 검토', exact: true }).click();
+      await page.getByRole('button', { name: '변경 사항 검토', exact: true }).click();
       await page.getByRole('dialog', { name: '참가자 페이지 게시 검토' }).getByRole('button', { name: '게시하기', exact: true }).click();
     };
     await intro.fill('합성 첫 번째 안내');
@@ -126,11 +126,13 @@ async function scenario(kind, out, choice = 'latest') {
     }
     if (choice === 'keep') {
       await conflict.getByRole('button', { name: '현재 화면 내용 적용', exact: true }).click();
-      const review = page.getByRole('group', { name: '실행 확인' });
+      const review = page.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]');
       assert.match(await review.innerText(), /행사 소개.*합성 두 번째 최신 안내.*합성 첫 번째 안내/s);
       assert.match(await review.innerText(), /강조색.*#118855.*#E76D26/s);
       assert.match(await review.innerText(), /배너 제목.*합성 최신 배너 제목.*기본값/s);
       assert.equal(await page.evaluate(() => document.activeElement?.textContent?.trim()), '현재 화면 내용 적용하기', 'review moves keyboard focus to its action');
+      // Measure the opened review, not its fade-in: half-transparent text has no real contrast to judge.
+      await settleAnimations(page);
       assert.deepEqual(await page.evaluate(async () => (await window.axe.run(document)).violations.filter(item => ['serious', 'critical'].includes(item.impact)).map(item => item.id)), []);
       await review.screenshot({ path: path.join(out, `${kind}-apply-review-320.png`) });
       await review.getByRole('button', { name: '취소', exact: true }).click();
@@ -160,7 +162,7 @@ async function scenario(kind, out, choice = 'latest') {
       return;
     }
     await conflict.getByRole('button', { name: '최신 초안 불러오기' }).click();
-    await page.getByRole('group', { name: '실행 확인' }).getByRole('button', { name: '최신 초안으로 바꾸기' }).click();
+    await page.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]').getByRole('button', { name: '최신 초안으로 바꾸기' }).click();
     await page.waitForFunction(() => document.querySelector('#home-intro')?.value === '합성 두 번째 최신 안내');
     assert.equal(await page.getByRole('region', { name: '요청 후 페이지가 변경되었습니다' }).count(), 0);
     assert.deepEqual(errors, []);

@@ -58,7 +58,12 @@ test('the rail popover follows its card on outside scroll, closes once the card 
   assert.match(switcher, /aria-current=\{current \? "true" : undefined\} onClick=\{current \? close : undefined\}/, 'the current event closes and restores focus like Escape; another event keeps the list until the address changes (resetKey)');
 });
 
-test('the roster ⋯ menu trigger is named for everything in it', () => {
+// 2026-12-22 (owner): "제발 버튼 하나하나를 숨겨놓지 말고" - the ⋯ menu is gone and its actions stand in the toolbar.
+test('the roster toolbar shows refresh, export and import as buttons, not behind a ⋯ menu', () => {
   const roster = fs.readFileSync(path.join(app, 'console', 'events', '[id]', 'participants', 'ParticipantList.tsx'), 'utf8');
-  assert.match(roster, /<summary aria-label="새로고침·내보내기·가져오기">/);
+  assert.doesNotMatch(roster, /<summary aria-label="새로고침·내보내기·가져오기">/);
+  assert.match(roster, /<ConsoleRefreshButton label="새로고침"/);
+  assert.match(roster, /aria-label=\{`엑셀 내보내기 · 검색·필터 결과/);
+  assert.match(roster, /aria-label=\{`CSV 내보내기 · 검색·필터 결과/);
+  assert.match(roster, /\{canMutateStatus \? <ProductButton[^>]*onClick=\{\(\) => setImportOpen\(true\)\}[^>]*icon=\{<UploadIcon \/>\}>명단 가져오기<\/ProductButton> : null\}/, 'import stays behind the write permission');
 });

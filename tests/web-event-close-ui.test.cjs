@@ -45,11 +45,12 @@ test('one hub owns the complete checklist; detail is a handoff outside print', (
   const flow = read('events/[id]/reports/EventCloseFlow.tsx');
   assert.equal((reports.match(/<EventCloseFlow /g) || []).length, 1);
   assert.match(flow, /<details/);
-  assert.doesNotMatch(flow, /<details[^>]*\bopen[= >]/);
+  // 2026-12-25 (UF30): the checklist holds the link to every step, so it starts open instead of folded.
+  assert.match(flow, /<details className=\{styles\.closeDetails\} open>/);
   assert.match(flow, /다음 할 일/);
   assert.match(reports, /state\.reports\.find\(\(report\) => report\.id === closeReportId\)/);
   assert.doesNotMatch(reports, /setCloseReportId\(state\.reports\[0\]/);
-  assert.match(flow, /초안도 집계가 고정됩니다/);
+  assert.match(flow, /보고서의 집계는 만든 시점으로 고정됩니다/);
   assert.match(flow, /보관 후에는 메시지 작성·발송도 잠깁니다/);
   assert.match(flow, /발송 완료를 자동으로 판단하지 않습니다/);
   assert.doesNotMatch(flow, /fetch\(|report\.publish|event\.stage|message\.create/);
@@ -63,10 +64,10 @@ test('shared return handles six destinations (참가 접수 닫기 now lives on 
   const page = read('console-ui/ConsolePage.tsx');
   const back = read('console-ui/EventCloseReturn.tsx');
   // v1.2 (2026-12-17): the menu rows are thin addresses of the same screens, so the hub list names them too and closePageFor maps them back to the linear close's old screen names.
-  assert.match(page, /\["settings", "participants", "participantOnsite", "participantRegistration", "programs", "programsDraw", "programsPoll", "programsQuiz", "programsQa", "programsSurvey", "programsPhoto", "programsBoard", "draws", "drawsVote", "messages", "messageTemplates", "messageScheduled", "messageCompose"\]/, 'the compose route keeps the close hub during a handoff');
+  assert.match(page, /\["settings", "participants", "participantOnsite", "participantRegistration", "programs", "programsDraw", "programsPoll", "programsQuiz", "programsQa", "programsSurvey", "programsPhoto", "programsBoard", "draws", "drawsVote", "drawsRoulette", "drawsLucky", "messages", "messageTemplates", "messageScheduled", "messageCompose"\]/, 'the compose route keeps the close hub during a handoff');
   assert.match(page, /pageId=\{closePageFor\(pageId\)\}/, 'the intake screen is the registration step of the linear close');
   assert.match(page, /if \(pageId === "participantRegistration"\) return "registration";/);
-  assert.match(page, /if \(pageId === "drawsVote"\) return "draws";/);
+  assert.match(page, /if \(pageId === "drawsVote" \|\| pageId === "drawsRoulette" \|\| pageId === "drawsLucky"\) return "draws";/);
   assert.match(page, /pageId\.startsWith\("programs"\)\) return "programs";/);
   assert.match(page, /<Suspense fallback=\{null\}/);
   assert.match(back, /readCloseReturn/);
@@ -125,7 +126,17 @@ test('linear next warns about unfinished prerequisites without adding a new busi
   const compose = linearCloseProgress('e', 'messageCompose', { ...snapshot, stage: 'ENDED', registrationOpen: false, openModules: [] }, null, null, '');
   assert.equal(compose.position, 6);
   assert.equal(compose.label, '결과 안내');
-  assert.ok(message.warnings.some(w => w.includes('확정 미확인')));
+  assert.ok(message.warnings.some(w => w.includes('보고서를 고르지 않음')));
+  // 2026-12-25: no locked version is needed any more. The report chosen for the close clears the warning, a draft included,
+  // and an ended event with a chosen report goes on to the notice instead of asking for a report again.
+  const withReport = { ...snapshot, stage: 'ENDED', registrationOpen: false, openModules: [], reports: [{ id: 'r1', status: 'DRAFT' }] };
+  assert.ok(!linearCloseProgress('e', 'messages', withReport, 'r1', null, '').warnings.some(w => w.includes('보고서')));
+  assert.match(linearCloseProgress('e', 'registration', withReport, 'r1', 'intake', '').next.href, /\/messages/);
+  // Labels are words, never stage codes.
+  for (const page of ['participants', 'programs', 'registration', 'settings', 'messages']) {
+    const shown = linearCloseProgress('e', page, { ...snapshot, openModules: [], registrationOpen: false }, null, null, '');
+    assert.doesNotMatch(`${shown.label} ${shown.detail} ${shown.next?.label ?? ''}`, /[A-Z]{4,}/, page);
+  }
   assert.ok(message.warnings.some(w => w.includes('행사 종료 미확인')));
   const scheduled = linearCloseProgress('e', 'messages', snapshot, null, null, '', 'SCHEDULED');
   assert.match(scheduled.detail, /자동 발송되지 않습니다/);
@@ -199,8 +210,7 @@ test('inline close archive reuses the exact stage confirmation, permissions and 
   assert.match(message, /서버 재조회에서 보관된 행사임을 확인했습니다/);
   assert.match(message, /<StageTransitionConfirmation label="보관"/);
   assert.match(read('events/[id]/StageTransition.tsx'), /<StageTransitionConfirmation/);
-  assert.match(confirmation, /aria-label="단계 전환 확인"/);
-  assert.match(confirmation, /정말 전환합니다/);
+  assert.match(confirmation, /<ConsoleDialog title=\{`「\$\{label\}」 단계로 전환할까요\?`\} alert/);
   assert.match(confirmation, /같은 요청 다시 시도/);
   assert.match(confirmation, /취소/);
   assert.match(confirmation, /event\.repeat && \(event\.key === "Enter" \|\| event\.key === " "\)/, 'held activation keys cannot confirm the newly opened irreversible transition');

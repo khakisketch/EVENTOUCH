@@ -1,6 +1,6 @@
 'use strict';
 const assert = require('node:assert/strict');
-const { startReportCreate } = require('./ui-journey-helpers.cjs');
+const { startReportCreate, printedDeckText } = require('./ui-journey-helpers.cjs');
 const crypto = require('node:crypto');
 const path = require('node:path');
 const { source: axeSource } = require('axe-core');
@@ -42,8 +42,8 @@ async function main() {
       await page.screenshot({ path: path.join(out, 'roster-1280.png'), fullPage: true });
       console.log('Reproduced: overview count 1 but linked roster has no matching participants.');
     } else {
-      const board = page.getByRole('region', { name: '입장 진행', exact: true });
-      assert.match((await board.innerText()).replace(/\s+/g, ' '), /누적 입장 .*0명 \/ 참가 확정 1명/);
+      const board = page.getByRole('region', { name: '입장 현황과 참가자 집계', exact: true });
+      assert.match((await board.innerText()).replace(/\s+/g, ' '), /누적 입장 0명 .*참가 확정 1명 중 0명 입장/);
       assert.match(await board.innerText(), /일부 출입 기록이 명확하지 않아/);
       const reviewLink = page.getByRole('link', { name: '출입 기록 확인 필요 1명' });
       await reviewLink.waitFor();
@@ -83,11 +83,7 @@ async function main() {
       await page.goto(`${f.baseUrl}/console/events/${f.eventId}/reports`);
       // 저장된 보고서가 있으면 목록 머리의 「보고서 만들기」는 숨고 「보고서 이력」 접힘의 「보고서 추가」가 같은 창을 연다.
       await startReportCreate(page);
-      // 2026-12-16: 보고서 만들기는 창이 아니라 화면 오른쪽의 「보고서 설정」 칸(aside)이다.
-      const dialog = page.locator('aside').filter({ has: page.locator('#report-title') });
-      // 좁은 화면(390)에서는 「보고서 작업 화면」 전환 단추로 「보고서 설정」 칸을 열어야 설정 칸이 보인다.
-      const settingsPane = page.getByRole('group', { name: '보고서 작업 화면' }).getByRole('button', { name: '보고서 설정', exact: true });
-      if (await settingsPane.isVisible().catch(() => false)) await settingsPane.click();
+      const dialog = page.getByRole('dialog', { name: '보고서 만들기', exact: true });
       const reviewed = dialog.locator('[aria-label="보고서에 반영할 참가 집계"]');
       // 참가 집계 상세는 확인할 것이 없으면 접혀 있다. 접힌 칸은 innerText에 안 나와 연다.
       if (!await reviewed.locator('details').evaluate(el => el.open)) await reviewed.locator('summary').click();
@@ -103,22 +99,18 @@ async function main() {
       // The analysis tab is gone: the attendance notice sits on the reports page itself.
       await page.getByRole('link', { name: '출입 기록 확인 필요 1명' }).waitFor();
       await page.screenshot({ path: path.join(out, 'report-analysis-390.png'), fullPage: true });
-      await page.goto(`${f.baseUrl}/console/events/${f.eventId}/reports?closeReport=${created.json.report.id}#report-${created.json.report.id}`);
-      await page.getByText('출입 기록 확인 필요 1명 · 입장 수와 입장률이 실제와 다를 수 있습니다.').waitFor();
+      // 2026-12-23 (owner 시안): a saved report is a slide deck. Collect what the operator can read and print with each one open.
+      await context.addInitScript(() => { window.print = () => { window.__printed = true; }; });
+      const savedScreen = async report => {
+        await page.goto(`${f.baseUrl}/console/events/${f.eventId}/reports?closeReport=${report.id}#report-${report.id}`, { waitUntil: 'networkidle' });
+        await page.locator('#report-detail').waitFor();
+        const deckText = await printedDeckText(page);
+        return { deckText, screen: `${await page.locator('[data-workspace-section="reports-list"]').innerText()}\n${deckText}` };
+      };
+      const frozen = await savedScreen(created.json.report);
       await page.screenshot({ path: path.join(out, 'frozen-report-390.png'), fullPage: true });
-      await page.evaluate(() => {
-        window.__attendancePrinted = '';
-        window.print = () => { window.__attendancePrinted = document.getElementById('eventouch-report-print')?.textContent || ''; };
-      });
-      // 2026-12-16: 저장된 보고서의 인쇄 단추 이름은 「PDF 출력」이다(같은 printReport를 부른다). 인쇄 문서에 확인 필요 문구가 들어가는지 보는 단언은 그대로다.
-      await page.getByRole('button', { name: 'PDF 출력', exact: true }).click();
-      await page.waitForFunction(() => window.__attendancePrinted !== '');
-      assert.match(await page.evaluate(() => window.__attendancePrinted), /출입 기록 확인 필요 1명/);
-      await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
-      await page.goto(`${f.baseUrl}/console/events/${f.eventId}/reports?closeReport=${oldClient.json.report.id}#report-${oldClient.json.report.id}`);
-      await page.getByText('저장 당시 출입 기록의 확인 필요 여부는 이 보고서에서 확인할 수 없습니다.').waitFor();
-      await page.goto(`${f.baseUrl}/console/events/${f.eventId}/reports?closeReport=${priorVersion.json.report.id}#report-${priorVersion.json.report.id}`);
-      await page.getByText('저장 당시 최근 출입 이력과의 일치 여부는 확인할 수 없습니다.').waitFor();
+      const unrecorded = await savedScreen(oldClient.json.report);
+      const olderBasis = await savedScreen(priorVersion.json.report);
       const matrix = (await f.harness.database.query('SELECT payload FROM event_workspaces WHERE event_id=$1', [f.eventId])).rows[0].payload;
       const cases = [
         { status: 'APPROVED', inside: null, everIn: false },
@@ -156,6 +148,10 @@ async function main() {
       // The detail sheet states the mismatch in its 출입 상태 확인 block (the old standalone note is shown only when that block does not apply).
       await page.getByText('출입 기록과 현재 상태가 달라 확인이 필요합니다.').waitFor();
       await page.screenshot({ path: path.join(out, 'contradictory-record-390.png'), fullPage: true });
+      // 2026-12-23: the slides are the client's document; the operator reads the frozen warnings beside them.
+      assert.match(frozen.screen, /출입 기록 확인 필요 1명 · 입장 수와 입장률이 실제와 다를 수 있습니다\./);
+      assert.match(unrecorded.screen, /저장 당시 출입 기록의 확인 필요 여부는 이 보고서에서 확인할 수 없습니다\./);
+      assert.match(olderBasis.screen, /저장 당시 최근 출입 이력과의 일치 여부는 확인할 수 없습니다\./);
       console.log('Overview, roster, live and frozen reports, legacy snapshots and stale review guard passed.');
     }
     await context.close();

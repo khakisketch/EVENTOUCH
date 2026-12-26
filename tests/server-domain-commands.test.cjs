@@ -433,7 +433,7 @@ test('operator bootstrap projects missing groups and booth defaults without writ
       assert.equal(result.status, 200);
       const workspace = result.json.state.workspaces[event.id];
       assert.equal(workspace.participants[0].group, '일반');
-      assert.deepEqual(workspace.booths[0], { ...booth, zone: '', capacity: 0, limit: 1, used: 0, startsAt: '', endsAt: '' });
+      assert.deepEqual(workspace.booths[0], { ...booth, zone: '', capacity: 0, limit: 1, authMode: '', used: 0, startsAt: '', endsAt: '' });
     }
     const staff = await requestJson(harness.baseUrl, path, { cookie: cookies.staff });
     assert.equal(staff.status, 200);
@@ -797,7 +797,7 @@ test('capacity refusals carry CAPACITY_FULL so the console can point at the capa
 
 // The venue Q&A board follows the program picked in live mode, so putting a
 // Q&A on air needs an approved question of that program, not of any program.
-test('a Q&A goes on air only with an approved question of its own', async () => {
+test('a Q&A goes on air while it takes questions; once closed it needs an approved question of its own', async () => {
   const person = participant('pending', '질문자');
   const event = await createFixture({ stage: 'LIVE', features: ['qa', 'screen'], participants: [person] });
   const first = (await operator(event, 'module.save', { type: 'qa', title: '오전 세션 질문' })).json.module.id;
@@ -806,6 +806,10 @@ test('a Q&A goes on air only with an approved question of its own', async () => 
   assert.equal((await attendee(event, person.ticket, 'question.submit', { moduleId: first, text: '오전 발표 자료를 받을 수 있나요?' })).status, 201);
   const question = (await readWorkspace(event.id)).questions[0];
   assert.equal((await operator(event, 'question.manage', { id: question.id, answer: '메일로 보내드립니다.', approved: true })).status, 200);
+  // 2026-12-25: before the first approval the board asks for questions, with the join QR.
+  const waiting = await operator(event, 'display.set', { type: 'qa', moduleId: second });
+  assert.equal(waiting.status, 200, JSON.stringify(waiting.json));
+  assert.equal((await operator(event, 'module.status', { id: second, status: 'CLOSED' })).status, 200);
   const refused = await operator(event, 'display.set', { type: 'qa', moduleId: second });
   assert.equal(refused.status, 409, JSON.stringify(refused.json));
   assert.match(refused.json.error, /승인된 질문이 없습니다/u);
@@ -1236,7 +1240,9 @@ test('message-and-template-commands-record-simulation-or-unconnected-state-only'
   const templateWithoutApproval = await operator(event, 'template.save', {
     name: '승인 없는 알림톡', channel: 'ALIMTALK', body: '{{이름}}님 안내',
   });
-  assert.equal(templateWithoutApproval.status, 400);
+  // Saved as a draft for Kakao's review (server/alimtalk-review.js); it cannot be sent until it has an approved id.
+  assert.equal(templateWithoutApproval.status, 200, JSON.stringify(templateWithoutApproval.json));
+  assert.equal(templateWithoutApproval.json.template.solapiTemplateId, null);
 
   const alimtalkTemplate = await operator(event, 'template.save', {
     name: '승인된 알림톡', channel: 'ALIMTALK', body: '{{이름}}님 {{행사명}} 안내입니다.',

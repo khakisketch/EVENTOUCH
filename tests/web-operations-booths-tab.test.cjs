@@ -73,16 +73,22 @@ test('the 부스 routes render the one operations workspace in its booth view, w
   assert.match(staffPage, /import OperationsWorkspace from "\.\.\/\.\.\/operations\/OperationsWorkspace";/u);
   assert.match(staffPage, /<OperationsWorkspace eventId=\{id\} view="booths" modeHint="STAFF" \/>/u);
   assert.doesNotMatch(staffPage, /runCommand|consoleFetch|sendDeskCommand/u, 'the staff route holds no command code of its own');
+  // 2026-12-25: 완주 경품 and 지도 are menu rows of the same workspace, with no command code of their own.
+  for (const part of ['goal', 'map']) {
+    const partPage = read(`events/[id]/booths/${part}/page.tsx`);
+    assert.match(partPage, new RegExp(`<OperationsWorkspace eventId=\\{id\\} view="booths" part="${part}" />`, 'u'));
+    assert.doesNotMatch(partPage, /runCommand|consoleFetch|sendDeskCommand/u, `the ${part} route holds no command code of its own`);
+  }
   const ops = read('events/[id]/operations/OperationsWorkspace.tsx');
-  assert.match(ops, /const pageId = boothsView \? \(modeHint === "STAFF" \? "boothsStaff" : "booths"\) : "operations";/u);
+  assert.match(ops, /const pageId = boothsView \? \(part === "goal" \? "boothsGoal" : part === "map" \? "boothsMap" : modeHint === "STAFF" \? "boothsStaff" : "booths"\) : "operations";/u);
   // Every booth write still goes through the workspace's one runCommand (receipts, conflict and recovery live there).
   for (const command of ['booth.save', 'booth.mode-reviewed', 'stamp.goal.save', 'booth.map.unpublish', 'booth.visit-correct']) {
     assert.ok(ops.includes(`"${command}"`), `${command} keeps its single call site in the workspace`);
   }
   // The pending-operation panel is drawn above both views, so a recovery is reachable wherever the operator is.
   assert.match(ops, /\{pendingOperation && !\(\(deskOpen && pendingOperation\.command === "desk\.save"\)[\s\S]*?\? operationRecovery\(\) : null\}/u);
-  // The staff-mode path stays: STAFF booths are worked on the reception screen (체크In/Out 펄스); the view says so and links to it.
-  assert.match(ops, /stampMode !== "SELF" && booths\.length \? \([\s\S]*?\/operations`\}>체크In\/Out 펄스에서 처리/u);
+  // The staff-mode path stays: STAFF booths are worked on the reception screen (입장·퇴장 현황); the view says so and links to it.
+  assert.match(ops, /stampMode !== "SELF" && booths\.length \? \([\s\S]*?\/operations`\}>입장·퇴장에서 처리/u);
   const entry = read('events/[id]/operations/EntryHome.tsx');
   assert.match(entry, /const boothWork = snapshot\.staffBooths && snapshot\.canBooth;/u, 'H8: the reception screen still works a STAFF booth');
 });
@@ -102,13 +108,15 @@ test('old booth setup addresses land on the booth tab with their hash and querie
   // 경품 지급 leads to the tab, not to the reception setup.
   const rewards = read('events/[id]/rewards/RewardsWorkspace.tsx');
   assert.match(rewards, /\/booths`\}>부스 관리</u);
-  assert.match(rewards, /\/booths#ops-stamp-goal`/u);
+  assert.match(rewards, /\/booths\/goal`/u);
+  // An old #ops- address on the booth list is carried to the part's own page.
+  assert.match(ops, /part === "list" && \(anchor === "ops-stamp-goal" \|\| anchor === "ops-booth-map"\)\) \{(?:\s*\/\/[^\n]*\n)+\s*router\.replace\(consolePageHref\(anchor === "ops-stamp-goal" \? "boothsGoal" : "boothsMap", eventId\) \?\? ""\);/u);
 });
 
 test('review fixes: view-aware permission warnings, one stuck-state guard, honest labels and links (2026-12-08)', () => {
   const ops = read('events/[id]/operations/OperationsWorkspace.tsx');
   // The desk warning belongs to the desk view and points a booth-only operator to the 부스 tab; the booth warning to the booth view.
-  assert.match(ops, /\{!boothsView && canWriteBooth && !canWriteOnsite \? \([\s\S]*?데스크 변경은 현장 운영 권한이 없습니다\.[\s\S]*?\{stampEnabled \? <> 부스는 <ProductLink variant="ghost" href=\{`\/console\/events\/\$\{encodeURIComponent\(eventId\)\}\/booths`\}>부스 이용 인증형<\/ProductLink>에서 변경할 수 있습니다\.<\/> : null\}/u);
+  assert.match(ops, /\{!boothsView && canWriteBooth && !canWriteOnsite \? \([\s\S]*?데스크 변경은 현장 운영 권한이 없습니다\.[\s\S]*?\{stampEnabled \? <> 부스는 <ProductLink className=\{styles\.inlineLink\} href=\{`\/console\/events\/\$\{encodeURIComponent\(eventId\)\}\/booths`\}>부스 이용 인증형<\/ProductLink>에서 변경할 수 있습니다\.<\/> : null\}/u);
   assert.match(ops, /\{boothsView && canWriteOnsite && !canWriteBooth \? \([\s\S]*?부스·스탬프 지도 변경은 부스 권한이 없습니다\./u);
   assert.doesNotMatch(ops, /다른 구역은 그대로 변경할 수 있습니다/u, 'the untrue sentence is gone');
   assert.doesNotMatch(ops, /title="부스 \(선택\)"/u);
@@ -121,9 +129,9 @@ test('review fixes: view-aware permission warnings, one stuck-state guard, hones
   const rewards = read('events/[id]/rewards/RewardsWorkspace.tsx');
   assert.match(rewards, /stampOn: Array\.isArray\(event\.features\) && event\.features\.includes\("stamp"\),\s*role,/u);
   assert.match(rewards, /\{state\.stampOn \? <ProductLink variant="ghost" href=\{`[^`]*\/booths`\}>부스 관리<\/ProductLink> : null\}/u);
-  // The console-only embedded branch of the reception screen says what its link opens (desk setup), in both places; /staff is untouched.
+  // The console-only embedded branch of the reception screen says what its link opens (desk setup), once in the header; /staff is untouched.
   const staff = fs.readFileSync(path.join(root, 'apps/web/app/staff/StaffEventWork.tsx'), 'utf8');
-  assert.equal((staff.match(/<ProductLink variant="ghost" href=\{embedded\.setupHref\}>접수 설정<\/ProductLink>/gu) ?? []).length, 2);
+  assert.equal((staff.match(/<ProductLink variant="ghost" href=\{embedded\.setupHref\}>접수 설정<\/ProductLink>/gu) ?? []).length, 1);
   assert.doesNotMatch(staff, /여러 곳 · 부스 설정/u);
   assert.match(entry, /const setupHref = `\$\{base\}\/operations\?setup=1`;/u, 'the embedded link still opens the desk setup');
   // Stale audits no longer expect booth sections on the reception setup.
@@ -132,5 +140,20 @@ test('review fixes: view-aware permission warnings, one stuck-state guard, hones
     assert.ok(audit.includes(text), `${file} opens the booth tab directly`);
     assert.doesNotMatch(audit, /operations(\?setup=1)?#ops-booth|\/operations\?setup=1`, \{ waitUntil: 'networkidle' \}\);\s*\/\/ Reopened 2026-11-20: 부스/u, `${file} does not rely on the old address`);
   }
-  assert.match(fs.readFileSync(path.join(root, 'scripts/web-workbench-audit.cjs'), 'utf8'), /nodes\.length === 2 && nodes\.every\(e => !e\.open\)/u, 'the two presets are the booth tab\'s only disclosures');
+  // 2026-12-25: 부스 지도 has its own menu row, and neither preset is folded (UF30).
+  const workbench = fs.readFileSync(path.join(root, 'scripts/web-workbench-audit.cjs'), 'utf8');
+  for (const name of ['desktop presets are not folded', 'desktop map preset is not folded']) {
+    assert.match(workbench, new RegExp(`check\\('${name}',[^\\n]*locator\\('main details'\\)\\.count\\(\\) === 0`, 'u'), `${name} (owner: no hidden buttons)`);
+  }
+});
+
+// 2026-12-25 owner: a new booth picks its 인증 방식 on a step of its own; editing keeps one form.
+test('부스 추가 is two steps: 인증 방식 first, then the booth, with the choice restated', () => {
+  const ops = read('events/[id]/operations/OperationsWorkspace.tsx');
+  assert.match(ops, /useState<1 \| 2>\(initial \? 2 : 1\)/u, 'only a new booth starts on step 1');
+  assert.match(ops, /pickStep \? "부스 추가 · 1\/2 인증 방식" : "부스 추가 · 2\/2 부스 정보"/u);
+  assert.match(ops, /if \(pickStep\) return;/u, 'step 1 never saves');
+  assert.match(ops, /data-booth-step-summary=""/u);
+  assert.match(ops, /onClick=\{\(\) => setStep\(1\)\} disabled=\{busy\}>이전<\/ProductButton>/u);
+  assert.match(ops, /onClick=\{\(\) => \{ setStep\(2\);[^\n]*>다음<\/ProductButton>/u);
 });

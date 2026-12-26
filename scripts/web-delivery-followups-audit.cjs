@@ -49,7 +49,7 @@ async function main() {
       if (!await grading.evaluate(el => el.parentElement.open)) await grading.click();
     };
     const toAll = async () => {
-      await p.getByRole('tab', { name: '전체 프로그램', exact: true }).click();
+      await p.getByRole('tab', { name: '전체 이벤트', exact: true }).click();
       // Since 2026-12-09 (작업판) only the opened program's card is shown: choose its list row first.
       const pick = p.getByRole('button', { name: /주관식 채점 검수/ });
       if (await pick.count() && !await card.isVisible()) await pick.first().click();

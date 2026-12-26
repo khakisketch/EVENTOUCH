@@ -174,6 +174,7 @@ function renderNotice({ contextSnapshot, selectionSnapshot, uncertain = [] }) {
       if (name === './ui/ProductSelect') return { default: ({ children, ...props }) => RealReact.createElement('select', props, children) };
       if (name === './ui/ValidatedForm') return { default: ({ children, ...props }) => RealReact.createElement('form', props, children) };
       if (name === 'react/jsx-runtime') return require('../apps/web/node_modules/react/jsx-runtime');
+      if (name === '../lib/korean-particle.cjs') return require('../apps/web/lib/korean-particle.cjs');
       if (name === '../lib/use-operator-context') return { useOperatorContextSnapshot: () => contextSnapshot };
       if (name === '../lib/operator-context') return {
         ensureOperatorContext: async () => {},

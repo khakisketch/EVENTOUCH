@@ -162,8 +162,8 @@ test('shared section nav wraps to fully reachable rows on mobile', () => {
   assert.match(css, /\.sectionNavLink\[aria-current="location"\]\s*\{[^}]*color:\s*var\(--brand-text\)/su);
   assert.match(css, /\.sectionNavLink\[aria-current="location"\]\s*\{[^}]*border-bottom-color:\s*var\(--brand\)/su);
   const current = cssDeclarations(css, '.sectionNavLink[aria-current="location"]');
-  assert.equal(current['font-weight'], '650', 'current marker uses the shared medium emphasis, not an oversized 800 weight');
-  assert.ok(Number(current['font-weight']) > Number(cssDeclarations(css, '.sectionNavLink')['font-weight']), 'current state retains a non-color weight difference');
+  assert.equal(current['font-weight'], 'var(--fw-strong)', 'current marker uses the shared strong emphasis, not an oversized 800 weight');
+  assert.equal(cssDeclarations(css, '.sectionNavLink')['font-weight'], '400', 'current state retains a non-color weight difference');
   assert.match(css, /@media\s*\(max-width:\s*768px\)[\s\S]*?\.sectionNavLink\s*\{[^}]*text-align:\s*left/su);
   assert.match(css, /@media\s*\(max-width:\s*768px\)[\s\S]*?\.sectionNavLink\s*\{[^}]*width:\s*auto/su);
   assert.match(css, /\.sectionNavLink\s*\{[^}]*white-space:\s*normal/su);

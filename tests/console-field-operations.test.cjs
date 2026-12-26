@@ -27,7 +27,7 @@ test("the operations screen reads as one page: no sidebar nav, no staff-assignme
   // 2026-12-02 staff freeze (docs/design-decisions.md H2): the header carries no staff-assignment opener.
   assert.doesNotMatch(source, /id="ops-staff-assign"/u, "the staff-assignment header button is hidden");
   assert.doesNotMatch(source, /setAssignPreset\(null\); setAssignOpen\(true\)/u, "nothing on the page opens the generic assignment dialog");
-  assert.match(source, /window\.addEventListener\("hashchange", applyHash\)/u, "later fragments still unfold their preset");
+  assert.match(source, /window\.addEventListener\("hashchange", applyHash\)/u, "later fragments still land on their section");
 });
 
 test("same-day and before-the-day sections split through one summary slot", () => {
@@ -38,11 +38,11 @@ test("same-day and before-the-day sections split through one summary slot", () =
   assert.doesNotMatch(source, /<StepPill n=\{3\}/u, "there is no third step while the staff step is hidden");
   assert.doesNotMatch(source, /kpiStrip|kpiCard|현장 운영 요약/u, "no big-number strip on a work screen");
   assert.match(source, /description=\{boothSummary\}/u);
-  assert.match(source, /<summary[^>]*>인증 방식 · \{modeValueLabel\}<\/summary>/u);
-  assert.match(source, /<summary[^>]*>부스 지도 · \{mapStatusText\}<\/summary>/u);
+  assert.match(source, /title="부스 인증 방식" description=\{`지금: \$\{modeValueLabel\}`\}/u);
+  assert.match(source, /title="부스 지도" description=\{mapStatusText\}/u);
   assert.doesNotMatch(source, /ops-display|displaySummary|전광판 출력/u, "the display output moved to 현장 모드");
   assert.match(source, /`운영 \$\{boothOpenCount\} \/ 전체 \$\{booths\.length\}`/u);
-  assert.doesNotMatch(source, /modeSummary|mapSummary/u, "the folded summaries alone carry preset state");
+  assert.doesNotMatch(source, /modeSummary|mapSummary/u, "the section descriptions alone carry their state");
   for (const id of ["ops-desks", "ops-scan", "ops-booths", "ops-booth-mode", "ops-booth-map"]) {
     assert.match(source, new RegExp(`headingId="${id}"`), `the ${id} section keeps its anchor`);
   }
@@ -50,24 +50,22 @@ test("same-day and before-the-day sections split through one summary slot", () =
   assert.doesNotMatch(source, /console\/events\/\$\{[^}]*\}\/(?!(?:page|programs|operations|booths)\b)[a-z-]+`(?!\/)/u, "handoffs use only the existing page, participation, reception and booth-tab routes");
 });
 
-test("presets start folded with current values and anchor recovery", () => {
+test("인증 방식 and 부스 지도 never fold: the section says its state and shows everything (owner 2026-12-25)", () => {
   const source = ops();
-  // Reopened 2026-11-24 (owner: 진행 중 데스크 보드): the live-only setup fold is the third disclosure.
-  assert.equal(source.match(/<details/g)?.length ?? 0, 3, "only the two presets and the live setup fold fold");
-  assert.match(source, /<summary className=\{styles\.presetSummary\} data-disclosure-indicator="">인증 방식 · \{modeValueLabel\}<\/summary>/u);
-  assert.match(source, /<summary className=\{styles\.presetSummary\} data-disclosure-indicator="">부스 지도 · \{mapStatusText\}<\/summary>/u);
-  assert.match(source, /미게시/u, "an unposted map reads as 미게시 while folded");
-  assert.match(source, /참가자 셀프 스캔/u, "the folded mode summary names the live value");
-  assert.match(source, /useState\(\{ mode: false, map: false \}\)/u, "presets start folded on every viewport");
-  assert.match(source, /open=\{presetOpen\.mode \|\| modeNeedsAttention\}/u);
-  assert.match(source, /open=\{presetOpen\.map \|\| mapNeedsAttention \|\| mapUploadUncertain\}/u);
-  assert.match(source, /hashchange/u, "preset deep links reveal their target");
-  assert.match(source, /onToggle=\{\(event\) => setPresetOpen\(\(prev\)/u, "the operator can unfold either side by hand");
+  // Reopened 2026-11-24 (owner: 진행 중 데스크 보드): the live-only setup fold is the one disclosure left.
+  assert.equal(source.match(/<details/g)?.length ?? 0, 1, "only the live setup fold folds");
+  assert.doesNotMatch(source, /presetOpen|presetFold|presetSummary/u);
+  assert.equal(source.match(/<div className=\{styles\.presetCard\}>/g)?.length ?? 0, 2, "both are plain cards");
+  assert.match(source, /미게시/u, "an unposted map reads as 미게시");
+  assert.match(source, /게시 중 · 부스 \$\{boothMap\.published\.points\.length\}곳 표시/u, "a posted one says how many booths are on it, in plain words");
+  assert.match(source, /참가자 셀프 스캔/u, "the mode section names the live value");
+  assert.match(source, /hashchange/u, "deep links reveal their target");
   const desksBody = source.slice(source.indexOf('headingId="ops-desks"'), source.indexOf('headingId="ops-booths"'));
   assert.doesNotMatch(desksBody, /<details/u, "desk start/stop never folds");
   const style = css();
-  assert.match(style, /\.presetSummary \{[\s\S]*?min-height: 44px;/u, "folded summaries keep the 44px touch floor");
-  assert.match(style, /\.presetFold\[open\] \.presetSummary \{/u);
+  assert.match(style, /\.presetCard \{/u);
+  assert.match(style, /\.steps:empty \+ \.presetGrid \{ margin-top: 0; \}/u, "a page of its own starts right under its tabs");
+  assert.match(style, /\.presetGrid\[data-part="map"\] \{ grid-template-columns: minmax\(0, 56rem\); \}/u, "the map is wide enough to press a spot on");
 });
 
 test("danger-adjacent presets keep their in-place confirm grammar and copy", () => {
@@ -77,7 +75,7 @@ test("danger-adjacent presets keep their in-place confirm grammar and copy", () 
   assert.match(source, /게시된 부스 지도를 내릴까요\?/u);
   assert.match(source, /confirmLabel="게시 내리기"/u);
   assert.match(source, /초안이 아직 게시되지 않았습니다\./u);
-  assert.match(source, /인증 \$\{booth\.used\}회 · 잔여 제한 없음/u, "booth load copy is untouched");
+  assert.match(source, /잔여 제한 없음/u, "booth load copy is untouched");
   assert.equal(source.match(/window\.confirm/g)?.length ?? 0, 3, "only the dialog dismissal gates ask natively");
 });
 

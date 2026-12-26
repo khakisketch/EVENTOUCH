@@ -1,0 +1,14 @@
+/* 「전광판 장면」 탭: 설명 한 줄, 「장면 편집」 버튼, 장면 썸네일 줄. 390px에서는 썸네일이 가로로 밀려 넘어간다. */
+.page { display: grid; gap: var(--s4); min-width: 0; word-break: keep-all; }
+.notice { margin: 0; color: var(--muted); font-size: var(--text-sm); }
+.inlineLink { color: var(--ink); font-weight: var(--fw-strong); text-decoration: underline; text-underline-offset: 3px; }
+.studio { display: grid; gap: var(--s3); min-width: 0; word-break: keep-all; overflow-wrap: anywhere; }
+.lead { margin: 0; color: var(--muted); font-size: var(--text-sm); }
+.stripActions { display: flex; flex-wrap: wrap; gap: var(--s2); }
+.error { margin: 0; color: var(--danger); font-size: var(--text-sm); }
+.strip { display: flex; gap: var(--s3); margin: 0; padding: 0 2px var(--s1); list-style: none; overflow-x: auto; min-width: 0; }
+.card { flex: none; width: 200px; display: grid; align-content: start; gap: var(--s1); padding: var(--s2); border: 1px solid var(--line); border-radius: var(--radius); background: var(--paper); }
+.card[data-air="true"] { border-color: var(--ink); background: var(--brand-tint); }
+.cardThumb { display: block; overflow: hidden; border: 1px solid var(--line); border-radius: var(--r-ctl); pointer-events: none; }
+.cardTitle { font-size: var(--text-sm); font-weight: var(--fw-strong); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cardActions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1); }

@@ -89,7 +89,8 @@ async function main() {
     editor.setDefaultTimeout(15000);
 
     // 1) the studio: 인스타형 is a real choice, and the live phone shows the approved photos only.
-    await editor.goto(`${f.baseUrl}/console/events/${f.eventId}/page`, { waitUntil: 'networkidle' });
+    // 2026-12-23: 레이아웃은 「화면 디자인」 탭에 있다.
+    await editor.goto(`${f.baseUrl}/console/events/${f.eventId}/page?view=design`, { waitUntil: 'networkidle' });
     const layouts = editor.getByRole('radiogroup', { name: '홈 레이아웃', exact: true });
     const instagram = layouts.getByRole('radio', { name: /인스타형/ });
     await instagram.waitFor();

@@ -432,6 +432,7 @@ async function dispatchCampaignBatch(database, provider, dispatch, { now = new D
         variables: recipient.variables,
         ...(typeof dispatch.smsFallback === 'boolean' ? { smsFallback: dispatch.smsFallback } : {}),
         templateId: dispatch.templateId || null,
+        ...(dispatch.buttons ? { buttons: dispatch.buttons } : {}),
         ...(imageId ? { imageId } : {}),
       })), { submissionId: submission.id });
     } catch {

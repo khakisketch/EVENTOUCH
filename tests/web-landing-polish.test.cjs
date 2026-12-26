@@ -32,7 +32,7 @@ test('the console preview draws the real menu and an overview built around one e
   assert.doesNotMatch(preview, /참여 콘텐츠(?! 보기)|지금 할 일|행사 일정/u, '참여 콘텐츠 보기 is the attendee ticket button, the menu name is 참여 이벤트');
   // 운영 현황 is one big entry number with a list beside it (DESIGN.md, 운영 현황).
   assert.match(preview, /누적 입장/u);
-  assert.match(preview, /\{OPERATIONS_TITLE\} 열기/u, 'the open button names the 체크In/Out 펄스 row');
+  assert.match(preview, /\{OPERATIONS_TITLE\} 열기/u, 'the open button names the 입장·퇴장 현황 row');
   assert.doesNotMatch(preview, /현장 모드/u, '현장 모드 is on no menu');
   assert.match(preview, /styles\.entry\b/u);
   // The staff phone is the dark scan screen, not a form.
@@ -95,7 +95,7 @@ test('the landing states only numbers and features the product has', () => {
   assert.doesNotMatch(home, /평균 일주일|100명 이상|열 배|\d+% 단축/u, 'no invented figures');
   assert.doesNotMatch(compare, /실시간/u, 'the roster refreshes on its own schedule; do not call it real time');
   // The check-in block names the screens by their current menu names.
-  for (const label of ['현장 관리', '개요']) assert.ok(read('LandingPlay.tsx').includes(label), `${label} in the check-in block`);
+  for (const label of ['입장·퇴장', '행사 홈']) assert.ok(read('LandingPlay.tsx').includes(label), `${label} in the check-in block`);
   assert.doesNotMatch(home, /스태프 체크인, 부스 인증|결과 분석, 보고서/u);
 });
 

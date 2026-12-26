@@ -1,4 +1,5 @@
 'use strict';
+// axe reads the screen, not the slide pictures: a slide is the report document in the owner's template colours (기획안 p87~104).
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const path = require('node:path');
@@ -6,7 +7,7 @@ const axe = require('axe-core').source;
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
-const { openReportAnalysis, openEventClose, selectSavedReport, reportEditor } = require('./ui-journey-helpers.cjs');
+const { openReportAnalysis, openEventClose, selectSavedReport, reportEditor, settleLayout } = require('./ui-journey-helpers.cjs');
 
 async function main() {
   if (!process.env.EVENTOUCH_CAPTURE_ROOT) throw new Error('Set a private EVENTOUCH_CAPTURE_ROOT');
@@ -46,8 +47,9 @@ async function main() {
       await page.evaluate(axe);
       for (const width of [320, 390, 1280]) {
         await page.setViewportSize({ width, height: 900 });
-        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
-        assert.deepEqual(await page.evaluate(async () => (await window.axe.run()).violations.filter(v => ['serious','critical'].includes(v.impact)).map(v => v.id)), []);
+        await settleLayout(page);
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false, `horizontal overflow at ${width}px`);
+        assert.deepEqual(await page.evaluate(async () => (await window.axe.run({ exclude: [['[data-slide-frame]']] })).violations.filter(v => ['serious','critical'].includes(v.impact)).map(v => v.id)), []);
         if (width !== 320) await page.screenshot({ path: path.join(out, `report-list-${width}.png`) });
       }
       const writes = [];
@@ -79,8 +81,9 @@ async function main() {
     await page.evaluate(axe);
     for (const width of [320, 390, 1280]) {
       await page.setViewportSize({ width, height: 900 });
+      await settleLayout(page);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
-      assert.deepEqual(await page.evaluate(async () => (await window.axe.run()).violations.filter(v => ['serious','critical'].includes(v.impact)).map(v => v.id)), []);
+      assert.deepEqual(await page.evaluate(async () => (await window.axe.run({ exclude: [['[data-slide-frame]']] })).violations.filter(v => ['serious','critical'].includes(v.impact)).map(v => v.id)), []);
       if (width !== 320) await page.screenshot({ path: path.join(out, `after-analysis-${width}.png`), fullPage: true });
     }
     await page.setViewportSize({ width: 1280, height: 900 });
@@ -104,16 +107,18 @@ async function main() {
     let afterCopy = await read();
     const copy = afterCopy.reports.find(report => report.parentId === created.json.report.id);
     assert.deepEqual(copy.snapshot, created.json.report.snapshot, 'the existing frozen report remains reusable');
-    await selectSavedReport(page, /합성 공유 보고서.*초안/);
-    // An empty operations summary names the same button after what is missing.
-    // The empty-summary prompt now sits in the report page itself (left column), the 내용 편집 button in the right column.
-    // A draft may already be open in the inline editor; otherwise its button is enabled one of the two.
-    if (!await page.locator('#report-subtitle').isVisible()) await page.locator('button:not([disabled])').filter({ hasText: /^(내용 편집|운영 요약 작성)$/ }).first().click();
-    await page.locator('#report-subtitle').fill('합성 변경');
-    await reportEditor(page).getByRole('button', { name: '수정 저장', exact: true }).click();
-    await reportEditor(page).waitFor({ state: 'hidden' });
+    await selectSavedReport(page, /합성 공유 보고서.*작성 중/);
+    // 2026-12-23 (owner 시안): the report form keeps only the title; 「슬라이드 편집」 opens it and 「수정 저장」 sits in the report bar.
+    if (!await page.locator('#report-title').isVisible()) await page.getByRole('button', { name: '슬라이드 편집', exact: true }).first().click();
+    await page.locator('#report-title').fill('합성 변경');
+    // While saving the button reads 「저장 중입니다」, so its disappearance alone does not mean the save landed: wait for the answer.
+    const [savedTitle] = await Promise.all([
+      page.waitForResponse(response => response.url().endsWith(`/api/events/${f.eventId}/commands`) && response.request().postDataJSON()?.command === 'report.update'),
+      page.getByRole('button', { name: '수정 저장', exact: true }).click(),
+    ]);
+    assert.equal(savedTitle.status(), 200);
     afterCopy = await read();
-    assert.equal(afterCopy.reports.find(report => report.id === copy.id).subtitle, '합성 변경');
+    assert.equal(afterCopy.reports.find(report => report.id === copy.id).title, '합성 변경');
     assert.deepEqual(afterCopy.reports.find(report => report.id === copy.id).snapshot, copy.snapshot, 'editing a draft leaves its frozen snapshot untouched');
     const partlyRepaired = structuredClone(afterCopy);
     partlyRepaired.participants = original.participants; partlyRepaired.modules = original.modules;
@@ -146,7 +151,7 @@ async function main() {
     await page.waitForFunction(() => !document.body.textContent.includes('사진 자료를 확인할 수 없'));
     assert.match(await analysis.innerText(), /취소 제외 등록\s+\d+\s+명/);
     // With saved reports and every source available the list-bar 보고서 만들기 is hidden (87fc62eb); the same create action is
-    // 「보고서 추가」 in the folded 보고서 이력, which must be enabled again once the sources are back.
+    // 「보고서 추가」 in the 보고서 이력, which must be enabled again once the sources are back.
     const history = page.locator('details').filter({ has: page.locator('summary', { hasText: /^보고서 이력/ }) }).first();
     if (!await history.evaluate(el => el.open)) await history.locator('summary').click();
     assert.equal(await history.getByRole('button', { name: '보고서 추가', exact: true }).isEnabled(), true);

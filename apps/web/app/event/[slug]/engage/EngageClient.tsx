@@ -1,9 +1,11 @@
 "use client";
 
+import { roParticle } from "../../../../lib/korean-particle.cjs";
 import ValidatedForm from "../../../ui/ValidatedForm";
 
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useSearchParams } from "next/navigation";
 import ProductLink from "../../../ui/ProductLink";
 import ProductButton from "../../../ui/ProductButton";
 import { fetchWithDeadline, withRequestDeadline } from "../../../../lib/request-deadline";
@@ -25,11 +27,25 @@ import { confirmsGuestCommand, confirmsGuestPhotoUpload } from "../../../../lib/
 import { useUnsavedNavigationGuard } from "../../../../lib/use-unsaved-navigation-guard";
 import { consumeTicketIntake, fetchAttendeeTicket, forgetRefusedTicket, settleVerifiedTicket } from "../../../../lib/attendee-ticket-intake";
 import { fitImage } from "../../../../lib/image-fit";
+import ContactText from "../ui/ContactText";
 import { noTicketHereNote, organizerContactLine } from "../attendee-guidance";
 import { mayHaveTicket, signupAvailability, type SignupAvailability } from "../signup-availability";
 import { publicRecoveryContact } from "../../../../lib/public-recovery-contact";
 import { asRecord, text } from "../../../../lib/json-guards";
+import { rankRows } from "../../../../lib/poll-ranking";
 import { useScrollEdgeCue } from "../../../../lib/use-scroll-edge-cue";
+import { HOME_MENU_LABELS } from "../../../../lib/attendee-home-extras";
+
+// What the screen says when the home's row opened a kind that has nothing open yet (기획안 p107: a menu switched on is a row
+// at once). One line each, in the plan's name for the kind.
+const WAITING_KINDS: Record<string, { label: string; none: string }> = {
+  poll: { label: HOME_MENU_LABELS.vote, none: "아직 열린 투표·설문이 없어요." },
+  quiz: { label: HOME_MENU_LABELS.quiz, none: "아직 열린 퀴즈가 없어요." },
+  qa: { label: HOME_MENU_LABELS.qa, none: "아직 열린 Q&A가 없어요." },
+  survey: { label: HOME_MENU_LABELS.survey, none: "아직 열린 만족도 평가가 없어요." },
+  photo: { label: HOME_MENU_LABELS.photo, none: "아직 열린 포토 이벤트가 없어요." },
+  board: { label: HOME_MENU_LABELS.board, none: "아직 열린 행사 게시판이 없어요." },
+};
 
 // The upload limit of a shared photo; a larger phone photo is shrunk to fit (lib/image-fit).
 const PHOTO_UPLOAD_MAX_BYTES = 600000;
@@ -57,6 +73,12 @@ type PublicModule = {
   counts: number[];
   /** Poll set to reveal after close: no tally yet, only how many voted. */
   resultsHidden: boolean;
+  /** 객관식 퀴즈면 "choice": options are the choices to tap. */
+  quizKind: "choice" | "text";
+  /** 순위 투표: 마음에 드는 팀 하나를 고르고, 결과는 득표 순위로. */
+  pollStyle: "ranking" | "bar";
+  /** 간단 추첨 응모 방식: 참가자가 응모하고, 마감 뒤 운영자가 응모자 중에서 뽑는다. */
+  entry: boolean;
   voteCount: number;
   drawHistory: Array<{ id: string; at: string; winners: Array<{ name: string; company: string; mine?: boolean; pending?: boolean }> }>;
 };
@@ -216,6 +238,9 @@ function parseModule(value: unknown, responses: Array<{ moduleId: string }>): Pu
       ? item.counts.map((count) => (typeof count === "number" ? count : 0))
       : [],
     resultsHidden: item.resultsHidden === true,
+    quizKind: item.quizKind === "choice" ? "choice" : "text",
+    pollStyle: item.pollStyle === "ranking" ? "ranking" : "bar",
+    entry: item.type === "draw" && item.entryMode === "ENTRY",
     voteCount: typeof item.count === "number" ? item.count : 0,
     drawHistory,
   };
@@ -291,21 +316,29 @@ export default function EngageClient({ slug }: { slug: string }) {
   const refreshBlockedExceptQuizRef = useRef(false);
   const [requestedProgram, setRequestedProgram] = useState("");
   const [fromPlay, setFromPlay] = useState(false);
+  const [fromProgram, setFromProgram] = useState(false);
   const [activeType, setActiveType] = useState("");
+  // ?type= of the address: with ?program= it is the list this one was picked from (a quiz's questions).
+  const [listType, setListType] = useState("");
   // Which programs were already finished when the page first rendered them (folded below the ones to do).
   const foldedAtOpenRef = useRef<Set<string> | null>(null);
   const recoveryBlocked = isRecoveryBlocked(useVerificationMode());
   const organizerContact = usePublicOrganizerContact(slug, recoveryBlocked);
 
+  // 목록의 이벤트 줄은 같은 화면 안의 이동이라 마운트가 다시 일어나지 않는다: 주소의 ?program= 이 바뀔 때마다 다시 읽는다.
+  const searchKey = useSearchParams()?.toString() ?? "";
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const value = params.get("program") ?? "";
     setRequestedProgram(/^[A-Za-z0-9_-]{1,120}$/.test(value) ? value : "");
     setFromPlay(params.get("from") === "play");
-    // 홈의 추가 메뉴(2026-12-16)가 종류별 섹션으로 바로 들어온다: ?type=quiz 는 퀴즈 탭을 먼저 연다. 그 종류가 없으면 첫 탭이다.
+    setFromProgram(params.get("from") === "program");
+    // 프로그램 화면의 이벤트가 종류별 섹션으로 바로 들어온다: ?type=quiz 는 퀴즈 탭을 먼저 연다. 그 종류가 없으면 첫 탭이다.
     const type = params.get("type") ?? "";
-    if (["poll", "quiz", "survey", "qa", "photo", "board"].includes(type)) setActiveType(type);
-  }, [slug]);
+    const known = ["poll", "quiz", "survey", "qa", "photo", "board"].includes(type);
+    if (known) setActiveType(type);
+    setListType(known ? type : "");
+  }, [slug, searchKey]);
 
   // Whether the picked program is among the published ones right now. It is read again with every refresh: a program
   // that is unpublished while the screen is open is said so (below) instead of the page silently showing the whole list,
@@ -507,7 +540,7 @@ export default function EngageClient({ slug }: { slug: string }) {
         if (!live()) return;
         const eventName = text(publicData?.event?.name);
         if (!publicRes.ok || !publicData?.event) {
-          if (!cancelled) fail({ kind: "failed", message: "행사 정보를 불러오지 못했습니다.", eventName, hasTicket: Boolean(ticket) });
+          if (!cancelled) fail({ kind: "failed", message: publicRes.status === 404 ? "요청한 행사 주소를 확인하세요." : "행사 정보를 불러오지 못했습니다.", eventName, hasTicket: Boolean(ticket) });
           return;
         }
         const { res: ticketRes, data: ticketData } = await fetchAttendeeTicket<{
@@ -560,7 +593,9 @@ export default function EngageClient({ slug }: { slug: string }) {
               return item && typeof item.moduleId === "string" ? [{ moduleId: item.moduleId }] : [];
             })
           : [];
-        const submittedModuleIds = [...new Set(ownResponses.map((response) => response.moduleId))];
+        // 응모한 추첨도 "제출 완료"와 같은 자리(참가자 본인의 것만 서버가 내려 준다)로 센다.
+        const enteredModuleIds = Array.isArray(workspace.enteredModuleIds) ? workspace.enteredModuleIds.filter((id): id is string => typeof id === "string") : [];
+        const submittedModuleIds = [...new Set([...ownResponses.map((response) => response.moduleId), ...enteredModuleIds])];
         const modules: PublicModule[] = Array.isArray(workspace.modules)
           ? workspace.modules.flatMap((value) => {
               const parsed = parseModule(value, ownResponses);
@@ -1192,16 +1227,26 @@ export default function EngageClient({ slug }: { slug: string }) {
     </AttendeeSurface>
   );
 
-  // A screen reached from the 참여하기 hub goes back to it (W75); a direct address goes back to the home. Every state of
-  // this page (list, picked program, no ticket, failed) uses the same way back.
+  // A screen reached from the 프로그램 screen or the 참여하기 hub goes back to it (W75); a direct address goes back to the
+  // home. Every state of this page (list, picked program, no ticket, failed) uses the same way back.
   const hubHref = `/event/${encodeURIComponent(slug)}/home?view=play`;
-  const backHref = fromPlay ? hubHref : `/event/${encodeURIComponent(slug)}/home`;
-  const backLabel = fromPlay ? "참여하기로 돌아가기" : "참가자 홈으로 돌아가기";
+  const programHref = `/event/${encodeURIComponent(slug)}/program`;
+  const backHref = fromPlay ? hubHref : fromProgram ? programHref : `/event/${encodeURIComponent(slug)}/home`;
+  const backLabel = fromPlay ? "참여하기로 돌아가기" : fromProgram ? "프로그램으로 돌아가기" : "참가자 홈으로 돌아가기";
   // The quiet header every attendee detail screen shares: back arrow, the screen's one h1, the event name.
-  const detailHeader = (title: string, eventName: string, backHref: string, backLabel: string) => (
+  // 한 이벤트를 연 화면의 뒤로 가기는 그 이벤트를 고른 목록으로 간다: 프로그램 화면, 퀴즈의 문제 목록(?type=), 직접 연 주소는 「라이브 이벤트」 목록.
+  const listHref = fromProgram
+    ? listType ? `/event/${encodeURIComponent(slug)}/engage?type=${listType}&from=program` : programHref
+    : `/event/${encodeURIComponent(slug)}/engage${fromPlay ? "?from=play" : ""}`;
+  // The unsaved-input guard skips links on this same address, but the list drops an edited question that was not sent.
+  const keepQuestionEdit = (event: React.MouseEvent) => {
+    if (Object.values(editDirty).some(Boolean) && !window.confirm("고치던 질문을 아직 저장하지 않았습니다. 목록으로 가면 고친 내용이 사라집니다.\n\n이동할까요?")) event.preventDefault();
+  };
+  const detailHeader = (title: string, eventName: string, backHref: string, backLabel: string, backText?: string) => (
     <header className={styles.detailHeader}>
-      <ProductLink variant="ghost" className={styles.backArrow} href={backHref} aria-label={backLabel}>
+      <ProductLink variant="ghost" className={styles.backArrow} href={backHref} aria-label={backLabel} onClick={backText ? keepQuestionEdit : undefined}>
         <svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none"><path d="M19 12H5m7 7-7-7 7-7" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></svg>
+        {backText ? <span className={styles.backText}>{backText}</span> : null}
       </ProductLink>
       <h1 id="engage-screen-title" tabIndex={-1} className={styles.detailTitle}>{title}</h1>
       {eventName ? <span className={styles.detailEventName}>{eventName}</span> : null}
@@ -1228,7 +1273,7 @@ export default function EngageClient({ slug }: { slug: string }) {
           <h2>티켓이 확인되지 않습니다</h2>
           <AttendeeStateMessage kind="info" icon="ticket" title="참여 콘텐츠에는 본인 티켓이 필요합니다.">
             {recoveryBlocked
-              ? noTicketHereNote(contact)
+              ? <ContactText>{noTicketHereNote(contact)}</ContactText>
               : "이 브라우저에서 티켓을 찾지 못했습니다. 신청할 때 쓴 연락처를 인증해 티켓을 다시 연결하세요."}
           </AttendeeStateMessage>
           {state.signup && !signupOpen ? (
@@ -1276,6 +1321,13 @@ export default function EngageClient({ slug }: { slug: string }) {
   // A program picked in the catalog (?program=) opens as its own work screen: its title is the screen title and
   // nothing else of the list is rendered or commandable. The plain /engage address keeps the whole list.
   const focused = requestedProgram ? state.modules.find((module) => module.id === requestedProgram) ?? null : null;
+  // The home's row opened a kind (?type=) the event has no published program of: say 준비 중 instead of another kind's list.
+  // One name per kind for the header, the waiting line and the tab: the quiz carries the operator's own menu title when there is one.
+  const kindName = (type: string, fallback: string) => type === "quiz" ? state.quizConfig.menuTitle || HOME_MENU_LABELS.quiz : fallback;
+  const listName = !fromProgram ? "라이브 이벤트" : listType ? kindName(listType, typeLabel(listType)) : "프로그램";
+  const listLabel = fromProgram && !listType ? "프로그램으로 돌아가기" : `${listName} 목록으로 돌아가기`;
+  const homeKind = !focused && !requestedProgram && typeOrder.includes(activeType) && new URLSearchParams(typeof window === "undefined" ? "" : window.location.search).has("type") && WAITING_KINDS[activeType] ? { ...WAITING_KINDS[activeType], label: kindName(activeType, WAITING_KINDS[activeType].label) } : undefined;
+  const waitingKind = !focused && !requestedProgram && !typeOrder.includes(activeType) && WAITING_KINDS[activeType] ? { ...WAITING_KINDS[activeType], label: kindName(activeType, WAITING_KINDS[activeType].label) } : undefined;
   const currentType = typeOrder.includes(activeType) ? activeType : requestedType ?? (state.quizLive && typeOrder.includes("quiz") ? "quiz" : typeOrder[0]) ?? "";
   // During a live quiz the phone shows the current question only, never the whole list.
   const liveQuiz = state.quizLive;
@@ -1301,7 +1353,7 @@ export default function EngageClient({ slug }: { slug: string }) {
   const renderModule = (module: PublicModule, index: number, folded: boolean) => {
     // Published but not open yet (neither OPEN nor ended): say so instead of inviting to take part.
     const waiting = module.status !== "OPEN" && module.status !== "CLOSED";
-    const stateChip = <span data-state={hasPending(`${state.eventId}:${module.id}`) ? "check" : state.submittedModuleIds.includes(module.id) ? "done" : module.status === "CLOSED" || waiting ? "end" : "todo"}>{typeLabel(module.type)} · {hasPending(`${state.eventId}:${module.id}`) ? "제출 확인 필요" : state.submittedModuleIds.includes(module.id) ? "제출 완료" : module.status === "CLOSED" ? "종료" : waiting ? "준비 중" : "참여하기"}</span>;
+    const stateChip = <span data-state={hasPending(`${state.eventId}:${module.id}`) ? "check" : state.submittedModuleIds.includes(module.id) ? "done" : module.status === "CLOSED" || waiting ? "end" : "todo"}>{moduleTypeLabel(module)} · {hasPending(`${state.eventId}:${module.id}`) ? "제출 확인 필요" : state.submittedModuleIds.includes(module.id) ? (module.entry ? "응모 완료" : "제출 완료") : module.status === "CLOSED" ? (module.entry ? "응모 마감" : "종료") : waiting ? "준비 중" : module.entry ? "응모하기" : "참여하기"}</span>;
     const content = (() => {
           const formKey = `${state.eventId}:${module.id}`;
           const responseType = ["poll", "quiz", "survey"].includes(module.type);
@@ -1336,7 +1388,7 @@ export default function EngageClient({ slug }: { slug: string }) {
             {conflict.latest ? <>
               <p><strong>최신 제목:</strong> {conflict.latest.title}</p>
               {baseline && baseline.type !== conflict.latest.type ? <>
-                <p>참여 유형이 {typeLabel(baseline.type)}에서 {typeLabel(conflict.latest.type)}(으)로 바뀌어 {isQuestionDraft ? "이전 질문을 제출할 수 없습니다. 필요한 경우 질문을 복사한 뒤 최신 콘텐츠를 확인하세요." : "이전 답변을 제출할 수 없습니다. 필요한 경우 답변을 복사한 뒤 최신 콘텐츠를 확인하세요."}</p>
+                <p>참여 유형이 {typeLabel(baseline.type)}에서 {typeLabel(conflict.latest.type)}{roParticle(typeLabel(conflict.latest.type))} 바뀌어 {isQuestionDraft ? "이전 질문을 제출할 수 없습니다. 필요한 경우 질문을 복사한 뒤 최신 콘텐츠를 확인하세요." : "이전 답변을 제출할 수 없습니다. 필요한 경우 답변을 복사한 뒤 최신 콘텐츠를 확인하세요."}</p>
                 {responseDraftText(module.id, baseline.type) ? <PreviousResponseDraft value={responseDraftText(module.id, baseline.type)} question={isQuestionDraft} /> : null}
               </> : null}
               {conflict.latest.type === "poll" ? <><p>최신 선택지</p><ul>{conflict.latest.options.map((option, index) => <li key={`${option}-${index}`}>{option}</li>)}</ul></> : null}
@@ -1440,15 +1492,35 @@ export default function EngageClient({ slug }: { slug: string }) {
       </li>
     );
   };
+  // 목록의 한 줄 = 이벤트 하나. 누르면 그 이벤트만 한 화면으로 열린다(?program=).
+  const renderRow = (module: PublicModule) => {
+    const waiting = module.status !== "OPEN" && module.status !== "CLOSED";
+    const mine = state.submittedModuleIds.includes(module.id);
+    const status = hasPending(`${state.eventId}:${module.id}`) ? "제출 확인 필요" : mine ? (module.entry ? "응모 완료" : "제출 완료") : module.status === "CLOSED" ? (module.entry ? "응모 마감" : "종료") : waiting ? "준비 중" : module.type === "poll" ? "투표 진행 중" : module.entry ? "응모 중" : "진행 중";
+    const href = `/event/${encodeURIComponent(slug)}/engage?program=${encodeURIComponent(module.id)}${fromPlay ? "&from=play" : fromProgram ? `&type=${encodeURIComponent(module.type)}&from=program` : ""}`;
+    return (
+      <li key={module.id} className={styles.eventRow}>
+        <ProductLink variant="ghost" href={href} className={styles.eventRowLink} data-engage-row={module.id}>
+          <span className={styles.kindIcon} aria-hidden="true"><AttendeeIcon name={typeIcon(module.type)} size={22} /></span>
+          <span className={styles.eventRowText}><b>{module.title}</b><small>{moduleTypeLabel(module)}</small></span>
+          <span className={styles.eventRowState} data-state={mine ? "done" : module.status === "CLOSED" || waiting ? "end" : "todo"}>{status}</span>
+        </ProductLink>
+      </li>
+    );
+  };
   return surface(
     <>
-      {detailHeader(focused ? focused.title : "참여하기", state.eventName, backHref, backLabel)}
+      {detailHeader(focused ? focused.title : waitingKind ? waitingKind.label : homeKind ? homeKind.label : "라이브 이벤트", state.eventName, focused ? listHref : backHref, focused ? listLabel : backLabel, focused ? listName : undefined)}
       {receiptRecovery}{pendingRecovery}
 
       {notice ? <AttendeeStateMessage kind="info" icon="check" title={notice} /> : null}
       {requestedProgram && !focused ? <AttendeeStateMessage kind="info" icon="check" title="선택한 프로그램은 현재 표시할 수 없습니다. 이용 가능한 프로그램을 확인하세요." /> : null}
       {!state.approved ? (
         <AttendeeStateMessage kind="info" title="참가 확정 후 참여할 수 있습니다.">{focused ? "이 프로그램의 내용은 미리 확인할 수 있습니다." : "프로그램 목록은 미리 확인할 수 있습니다."}</AttendeeStateMessage>
+      ) : null}
+
+      {waitingKind ? (
+        <AttendeeStateMessage kind="empty" icon="clock" title={`${waitingKind.label} 준비 중`}>{waitingKind.none} 운영자가 열면 여기서 참여할 수 있어요.</AttendeeStateMessage>
       ) : null}
 
       {!focused && liveQuiz ? (
@@ -1461,7 +1533,7 @@ export default function EngageClient({ slug }: { slug: string }) {
         </section>
       ) : null}
 
-      {!focused && progressTotal > 0 && !liveQuiz ? (
+      {!focused && !waitingKind && progressTotal > 0 && !liveQuiz ? (
         <section className={styles.progress} aria-label="내 참여 현황">
           <span className={styles.progressIcon} data-done={progressDone === progressTotal || undefined}><AttendeeIcon name={progressDone === progressTotal ? "check" : "user"} size={22} /></span>
           <div className={styles.progressText}>
@@ -1473,7 +1545,7 @@ export default function EngageClient({ slug }: { slug: string }) {
         </section>
       ) : null}
 
-      {!focused && typeOrder.length > 1 ? (
+      {!focused && !waitingKind && typeOrder.length > 1 ? (
         <TypeTabs>
           {typeOrder.map((type) => {
             const todo = state.approved && state.modules.some((module) => module.type === type && ["poll", "quiz", "survey"].includes(module.type) && module.status !== "CLOSED" && !state.submittedModuleIds.includes(module.id));
@@ -1482,11 +1554,11 @@ export default function EngageClient({ slug }: { slug: string }) {
             const allDone = state.approved && answerableOfType.length > 0 && answerableOfType.every((module) => state.submittedModuleIds.includes(module.id));
             return <button key={type} type="button" className={styles.typeTab} aria-pressed={type === currentType} onClick={() => {
             setActiveType(type); setNotice(null);
-            // 홈의 추가 메뉴가 연 ?type=은 탭을 바꾸면 따라가, 새로고침해도 지금 보던 종류로 돌아온다.
+            // 주소의 ?type=은 탭을 바꾸면 따라가, 새로고침해도 지금 보던 종류로 돌아온다.
             const url = new URL(window.location.href);
             if (url.searchParams.has("type")) { url.searchParams.set("type", type); window.history.replaceState(window.history.state, "", url); }
           }}>
-              <AttendeeIcon name={typeIcon(type)} size={18} />{type === "quiz" && state.quizConfig.menuTitle ? state.quizConfig.menuTitle : typeLabel(type)}
+              <AttendeeIcon name={typeIcon(type)} size={18} />{kindName(type, typeLabel(type))}
               {todo ? <span className={styles.todoDot} role="img" aria-label="아직 참여하지 않은 프로그램이 있습니다" /> : null}
               {allDone ? <span className={styles.tabDone} role="img" aria-label="제출 완료"><AttendeeIcon name="check" size={16} /></span> : null}
             </button>;
@@ -1497,11 +1569,11 @@ export default function EngageClient({ slug }: { slug: string }) {
       {focused ? (
         <>
           <ul className={`${styles.moduleList} ${styles.focusedList}`}>{renderModule(focused, 0, false)}</ul>
-          <p className={styles.otherPrograms}><ProductLink variant="ghost" href={hubHref}>다른 참여 보기 <span aria-hidden="true">→</span></ProductLink></p>
+          <p className={styles.otherPrograms}><ProductLink variant="ghost" href={fromPlay ? hubHref : programHref}>다른 참여 보기 <span aria-hidden="true">→</span></ProductLink></p>
         </>
-      ) : state.modules.length ? (
+      ) : waitingKind ? null : state.modules.length ? (
         <ul className={styles.moduleList}>
-          {activeModules.map((module, index) => renderModule(module, index, false))}
+          {activeModules.map((module, index) => liveCurrent(module) ? renderModule(module, index, false) : renderRow(module))}
           {doneModules.length ? (
             <li className={styles.doneGroup}>
               {/* Finished programs fold away so the ones to do stay on top. With nothing left to do the list opens
@@ -1509,7 +1581,7 @@ export default function EngageClient({ slug }: { slug: string }) {
               <details open={activeModules.length === 0 || doneModules.some((module) => module.id === requestedProgram) || undefined}>
                 <summary data-disclosure-indicator="">완료한 참여 {doneModules.length}개</summary>
                 <ul className={styles.moduleList}>
-                  {doneModules.map((module, index) => renderModule(module, index, true))}
+                  {doneModules.map((module, index) => liveCurrent(module) ? renderModule(module, index, true) : renderRow(module))}
                 </ul>
               </details>
             </li>
@@ -1523,7 +1595,7 @@ export default function EngageClient({ slug }: { slug: string }) {
       {focused ? null : (
         <footer className={styles.pageFooter}>
           <AttendeeList label="다른 화면">
-            <AttendeeListRow icon="gift" title="게임·경품 포함 전체 참여 보기" href={hubHref} />
+            <AttendeeListRow icon="gift" title="게임·경품 포함 전체 참여 보기" href={fromPlay ? hubHref : programHref} />
             <AttendeeListRow icon="ticket" title="모바일 티켓" href={`/event/${encodeURIComponent(slug)}/home?view=qr`} />
             <AttendeeListRow icon="info" title="행사 안내로" href={`/event/${encodeURIComponent(slug)}`} />
           </AttendeeList>
@@ -1612,6 +1684,10 @@ function TypeTabs({ children }: { children: ReactNode }) {
       </nav>
     </div>
   );
+}
+
+function moduleTypeLabel(module: PublicModule): string {
+  return module.type === "draw" && module.entry ? "간단 추첨" : typeLabel(module.type);
 }
 
 function typeLabel(type: string): string {
@@ -1766,12 +1842,15 @@ function ModuleSection(props: {
               // The counts are already public on every poll; after voting they read as bars.
               const total = module.counts.reduce((sum, count) => sum + count, 0);
               return total > 0 ? <ul className={styles.results} aria-label="투표 결과">
-                {module.options.map((option, index) => {
+                {(module.pollStyle === "ranking"
+                  ? rankRows(module.options, module.counts).map((row) => ({ option: row.name, index: row.index, rank: row.rank }))
+                  : module.options.map((option, index) => ({ option, index, rank: 0 }))
+                ).map(({ option, index, rank }) => {
                   const count = module.counts[index] ?? 0;
                   const percent = Math.round((count / total) * 100);
                   return <li key={`${option}-${index}`} className={styles.resultRow} data-mine={props.pollChoice === option || undefined}>
                     <i style={{ width: `${percent}%` }} aria-hidden="true" />
-                    <span>{option}{props.pollChoice === option ? " · 내 선택" : ""}</span><span>{count}표 · {percent}%</span>
+                    <span>{rank ? `${rank}위 · ` : ""}{option}{props.pollChoice === option ? " · 내 선택" : ""}</span><span>{count}표 · {percent}%</span>
                   </li>;
                 })}
               </ul> : null;
@@ -1786,7 +1865,7 @@ function ModuleSection(props: {
             }}
           >
             <fieldset className={styles.fieldset} disabled={!props.canSubmit || busy || props.hasPending}>
-              <legend>투표 항목 선택</legend>
+              <legend>{module.pollStyle === "ranking" ? "마음에 드는 팀을 하나 골라 주세요" : "한 가지를 선택하세요."}</legend>
               {module.options.map((option, index) => (
                 <label key={`${option}-${index}`} className={styles.choiceRow}>
                   <input
@@ -1804,8 +1883,9 @@ function ModuleSection(props: {
             {props.pollChoice && !module.options.includes(props.pollChoice) ? <p className={styles.help} role="status">이전에 고른 ‘{props.pollChoice}’ 선택지가 없습니다. 최신 선택지에서 다시 골라 주세요.</p> : null}
             {props.generalMessage ? <AttendeeFieldError>{props.generalMessage}</AttendeeFieldError> : null}
             <ProductButton type="submit" className="button button-primary" disabled={!props.pollChoice || !module.options.includes(props.pollChoice) || !props.canSubmit || busy || props.hasPending}>
-              {props.submitting === props.formKey ? "제출 중…" : "투표하기"}
+              {props.submitting === props.formKey ? "제출 중…" : "투표 제출"}
             </ProductButton>
+            <p className={styles.submitHint}>제출 전에 선택한 항목을 확인하세요.</p>
           </ValidatedForm>
         )
       ) : null}
@@ -1822,9 +1902,23 @@ function ModuleSection(props: {
               onSubmit={(event) => {
                 event.preventDefault();
                 if (!props.quizAnswer.trim() || !props.canSubmit || busy || props.hasPending) return;
+                if (module.quizKind === "choice" && !module.options.includes(props.quizAnswer)) return;
                 props.onSubmit("response.submit", { moduleId: module.id, answer: props.quizAnswer.trim() }, "퀴즈 답안을 제출했습니다.");
               }}
             >
+              {module.quizKind === "choice" ? (
+                <fieldset className={styles.optionButtons} disabled={!props.canSubmit || busy || props.hasPending}>
+                  <legend>보기에서 하나를 누르세요</legend>
+                  {module.options.map((option, index) => (
+                    <label key={`${option}-${index}`} className={styles.optionButton}>
+                      <input type="radio" name={`quiz-${module.id}`} value={option} checked={props.quizAnswer === option} onChange={() => props.setQuizAnswer(option)} />
+                      <span className={styles.optionLetter} aria-hidden="true">{String.fromCharCode(65 + index)}</span>
+                      <span>{option}</span>
+                    </label>
+                  ))}
+                  {props.formMessage("answer") ? <AttendeeFieldError id={`quiz-${module.id}-error`}>{props.formMessage("answer")}</AttendeeFieldError> : null}
+                </fieldset>
+              ) : (
               <div>
                 <label htmlFor={`quiz-${module.id}`}>내 답안</label>
                 <input
@@ -1838,8 +1932,9 @@ function ModuleSection(props: {
                 />
                 {props.formMessage("answer") ? <AttendeeFieldError id={`quiz-${module.id}-error`}>{props.formMessage("answer")}</AttendeeFieldError> : null}
               </div>
+              )}
               {props.generalMessage ? <AttendeeFieldError>{props.generalMessage}</AttendeeFieldError> : null}
-              <ProductButton type="submit" className="button button-primary" disabled={!props.quizAnswer.trim() || !props.canSubmit || busy || props.hasPending}>
+              <ProductButton type="submit" className="button button-primary" disabled={!props.quizAnswer.trim() || (module.quizKind === "choice" && !module.options.includes(props.quizAnswer)) || !props.canSubmit || busy || props.hasPending}>
                 {props.submitting === props.formKey ? "제출 중…" : "답안 제출"}
               </ProductButton>
             </ValidatedForm>
@@ -2111,6 +2206,27 @@ function ModuleSection(props: {
         </>
       ) : null}
 
+      {module.type === "draw" && module.entry && !module.drawHistory.length ? (
+        props.submitted ? (
+          <p className={styles.submitted} role="status">응모를 마쳤습니다. 마감 뒤 운영자가 응모한 분 중에서 당첨자를 뽑습니다.</p>
+        ) : module.status === "OPEN" ? (
+          <ValidatedForm
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (!props.canInteractWithQuestions || busy || props.hasPending) return;
+              props.onSubmit("draw.enter", { moduleId: module.id }, "응모했습니다.");
+            }}
+          >
+            <p className={styles.help}>응모한 참가자 중에서 당첨자를 뽑습니다. 응모는 한 번만 할 수 있습니다.</p>
+            {props.generalMessage ? <AttendeeFieldError>{props.generalMessage}</AttendeeFieldError> : null}
+            <ProductButton type="submit" className="button button-primary" disabled={!props.canInteractWithQuestions || busy || props.hasPending}>
+              {props.submitting === props.formKey ? "응모 중…" : "응모하기"}
+            </ProductButton>
+          </ValidatedForm>
+        ) : module.status === "CLOSED" ? (
+          <p className={styles.help} role="status">응모가 마감되었습니다. 당첨 결과가 공개되면 여기에 표시됩니다.</p>
+        ) : null
+      ) : null}
       {module.type === "draw" ? (
         module.drawHistory.length ? (
           <>
@@ -2130,12 +2246,12 @@ function ModuleSection(props: {
               ))}
             </ul>
           </>
-        ) : (
+        ) : module.entry ? null : (
           <p className={styles.help}>아직 공개된 럭키드로우 결과가 없습니다.</p>
         )
       ) : null}
 
-      {!props.approved && ["poll", "quiz", "survey", "qa", "photo", "board"].includes(module.type) ? (
+      {!props.approved && (["poll", "quiz", "survey", "qa", "photo", "board"].includes(module.type) || (module.type === "draw" && module.entry)) ? (
         <p className={styles.help}>참가 확정 후 제출할 수 있습니다.</p>
       ) : null}
       {props.approved && !props.submitted && ["poll", "quiz", "survey"].includes(module.type) && module.status !== "OPEN" ? (

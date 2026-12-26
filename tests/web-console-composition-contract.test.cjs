@@ -169,7 +169,7 @@ test('all seventeen menus use the registry-owned page frame, not individual titl
     if (pageId === 'operations') {
       // The same workspace draws the reception setup view and the 부스 tab (X3, 2026-12-08): the frame takes its view's page id.
       // v1.2 (2026-12-17): the 부스 view is two rows (부스 이용 인증형 · 스탭 인증형), picked by the route's mode hint.
-      assert.match(source, /const pageId = boothsView \? \(modeHint === "STAFF" \? "boothsStaff" : "booths"\) : "operations";/u, `${target} names its view page once`);
+      assert.match(source, /const pageId = boothsView \? \(part === "goal" \? "boothsGoal" : part === "map" \? "boothsMap" : modeHint === "STAFF" \? "boothsStaff" : "booths"\) : "operations";/u, `${target} names its view page once`);
       assert.match(source, /<ConsolePage\b[^>]*pageId=\{pageId\}/su, `${target} identifies its real menu`);
     } else {
       const frame = pageId === "participantImport" ? "ImportFrame" : "ConsolePage";
@@ -183,8 +183,8 @@ test('all seventeen menus use the registry-owned page frame, not individual titl
     assert.match(source, /kind="loading"/u, `${target} uses the shared loading state`);
     assert.match(source, /kind="failed"/u, `${target} uses the shared failed state`);
     if (target.endsWith('/reports/ReportsWorkspace.tsx')) {
-      // Reopened 2026-12-06 (owner: W69 보고서 작업 공간): the printed/preview cover is a masthead + kicker, not the old eyebrow.
-      assert.match(source, /<div className=\{styles\.paperMasthead\}><strong>EVENTOUCH<\/strong><span>행사 결과 보고서<\/span><\/div><p className=\{styles\.paperKicker\}>EVENT REPORT<\/p>/u, 'printed report cover masthead remains product content');
+      // Reopened 2026-12-18: the report is a MAI Partners slide deck (cover slide in ReportSlide.tsx), so the workspace has no paper masthead.
+      assert.doesNotMatch(source, /paperMasthead|paperKicker/u, 'the paper cover is gone');
       assert.doesNotMatch(source, /className="eyebrow"/u, 'the old eyebrow literal is gone');
     } else {
       assert.doesNotMatch(source, /className="eyebrow"|className=\{[^}]*eyebrow/);
@@ -203,12 +203,11 @@ test('event identity is centralized while domain actions retain their meaning an
   const content = read(targets[3]);
   // Write affordances gate on the page/programs grants. The first notice is
   // primary; subsequent notices remain secondary. Reads never gate.
-  // The open tab's one orange add action rides the page header and hides
-  // while that tab's editor is open; the editor carries its own primary.
-  assert.match(content, /headerAdd = activeTab === "notice" && canWritePage && !noticeDialogOpen \? \(\s*<ProductButton[^>]*variant="primary"[^>]*onClick=\{openNoticeCreate\}[^>]*>공지 작성/su);
+  // The open tab's one orange add action rides the page header; the editor is a popup over it with its own primary.
+  assert.match(content, /headerAdd = activeTab === "notice" && canWritePage \? \(\s*<ProductButton[^>]*variant="primary"[^>]*onClick=\{openNoticeCreate\}[^>]*>공지 작성/su);
   // Reopened 2026-12-16 (owner 2026-12-14, 9b470c35): 「여러 개 한 번에 넣기」 opens a bulk panel with its own primary
   // (초안으로 저장), so the header's 일정 추가 also hides while that panel is open.
-  assert.match(content, /activeTab === "program" && canWritePrograms && !programDialogOpen && !bulkOpen \? \(\s*<ProductButton[^>]*variant="primary"[^>]*onClick=\{openProgramCreate\}[^>]*>일정 추가/su);
+  assert.match(content, /activeTab === "program" && canWritePrograms && !bulkOpen \? \(\s*<ProductButton[^>]*variant="primary"[^>]*onClick=\{openProgramCreate\}[^>]*>일정 추가/su);
   assert.match(content, /canWritePage = canWriteEvent\(capabilities, "notice\.save"\)/u);
   assert.match(content, /canWritePrograms = canWriteEvent\(capabilities, "program\.save"\)/u);
 
@@ -223,9 +222,7 @@ test('event identity is centralized while domain actions retain their meaning an
   // in-page steps; the review confirm lives in a modal with an explicit check, and the compose footer keeps
   // the target/mode safeguard beside the submit it describes. No sentence pills and no checklist remain.
   assert.match(messages, /pageId="messageCompose"/u, 'composing is its own page');
-  assert.match(messages, /title=\{campaignDraft\.scheduled \? "예약 전 확인" : "발송 전 확인"\}/u, 'the review modal names the send mode');
-  assert.match(messages, /id="campaign-review-ack"/u, 'the modal requires an explicit check before the final action');
-  assert.match(messages, /<div className=\{styles\.stepFooter\} data-compose="true">/u, 'the compose footer keeps the target/mode safeguard');
+  assert.match(messages, /<div className=\{look\.stepFooter\}/u, 'the compose footer keeps the target/mode safeguard');
   assert.doesNotMatch(messages, /data-step="recipients"|data-step="content"|data-step="review"/u, 'no in-page steps remain');
   assert.doesNotMatch(messages, /campaign-sentence|campaign-who-pill|aria-label="메시지 작성 항목"|composeChecklist/u, 'no sentence, pills or checklist remain');
   assert.equal((messages.match(/variant="primary"/gu) ?? []).length >= 1, true);
@@ -313,7 +310,7 @@ test('report tables remain complete and keyboard-scrollable on narrow screens', 
 test('evidence photos stay separate, section-scoped and retry-safe', () => {
   const photos = read('app/console/events/[id]/photos/EvidencePhotosWorkspace.tsx');
   const shell = read('app/console/ConsoleShell.tsx');
-  const programs = read('app/console/events/[id]/programs/ProgramsWorkspace.tsx');
+  const programs = read('app/console/events/[id]/programs/ProgramsWorkspace.tsx') + '\n' + read('app/console/events/[id]/programs/PhotoGrid.tsx');
 
   for (const key of ['SPACE', 'STAGE', 'PARTICIPANT_BOOTH', 'ONSITE_DIRECTION', 'PRE_SETUP', 'ARRIVAL_REGISTRATION', 'PROGRAM', 'AWARDS']) {
     assert.match(photos, new RegExp(`key: "${key}"`), `${key} section is available`);

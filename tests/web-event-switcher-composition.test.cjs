@@ -25,7 +25,8 @@ test("the event name row has no switcher; the rail card and the drawer card are 
   assert.doesNotMatch(page, /EventSwitcher/);
   assert.match(page, /page\.scope === "event" && eventId\?\.trim\(\)/);
   assert.match(shell, /import EventSwitcher from "\.\/console-ui\/EventSwitcher";/);
-  assert.match(shell, /<EventSwitcher eventId=\{eventId\} pageId=\{currentPageId \?\? "overview"\} variant="rail" pending=\{switcherPending\} resetKey=\{pathname\}>\s*\{renderEventCard\(\)\}/);
+  // 2026-12-21 owner: 메뉴를 codex 시안 8개로: the rail card moved into the top bar (variant "bar", the event name).
+  assert.match(shell, /<EventSwitcher eventId=\{eventId\} pageId=\{currentPageId \?\? "overview"\} variant="bar" pending=\{switcherPending\} resetKey=\{pathname\}>/);
   assert.match(shell, /<EventSwitcher eventId=\{eventId\} pageId=\{currentPageId \?\? "overview"\} variant="drawer" pending=\{switcherPending\} resetKey=\{globalMenuOpen \? pathname : "closed"\}>\s*\{renderEventCard\(\)\}/);
 });
 
@@ -71,7 +72,7 @@ test("the phone drawer folds its menu away while the event list is open and the 
   const css = fs.readFileSync(path.join(DIR, "..", "globals.css"), "utf8");
   assert.match(switcher, /data-variant=\{variant\} data-open=\{open \? "true" : "false"\}/, "the open state is on the root, so CSS :has() needs no lifted state");
   const drawerOpen = '\\.console-menu-event > \\[data-variant="drawer"\\]\\[data-open="true"\\]';
-  assert.match(css, new RegExp(`\\.console-global-menu:not\\(\\[hidden\\]\\):has\\(${drawerOpen}\\) \\.console-rail-foot,\\s*\\.console-global-menu:not\\(\\[hidden\\]\\):has\\(${drawerOpen}\\) \\.console-menu-more,\\s*\\.console-menu-event:has\\(> \\[data-variant="drawer"\\]\\[data-open="true"\\]\\) > \\.console-menu-body \\{\\s*display: none;`), "narrow selectors, and a closed (hidden) drawer is never folded");
+  assert.match(css, new RegExp(`\\.console-global-menu:not\\(\\[hidden\\]\\):has\\(${drawerOpen}\\) \\.console-menu-more,\\s*\\.console-menu-event:has\\(> \\[data-variant="drawer"\\]\\[data-open="true"\\]\\) > \\.console-menu-body \\{\\s*display: none;`), "narrow selectors, and a closed (hidden) drawer is never folded");
   assert.match(css, new RegExp(`\\.console-menu-scroll:has\\(${drawerOpen}\\) \\{\\s*display: flex;\\s*flex-direction: column;\\s*overflow: hidden;`));
   // M1/M3: the list closes with the drawer and on navigation, and opening puts focus on the card.
   assert.match(switcher, /resetKey\?: string;/);
@@ -140,11 +141,11 @@ test("the rail popover reads against a white page: stepped edge, raised shadow, 
 
 test("keyboard opening moves focus into the rail list; leaving past either end returns to the card, never a trap (P2-1)", () => {
   assert.match(switcher, /onClick=\{\(event\) => toggle\(event\.detail === 0\)\}/);
-  assert.match(switcher, /focusListOnReady\.current = next && byKeyboard && variant === "rail";/);
+  assert.match(switcher, /focusListOnReady\.current = next && byKeyboard && variant !== "drawer";/);
   assert.match(switcher, /const settled = open && \(load\.kind === "ready" \|\| load\.kind === "failed"\) \? load\.kind : null;/);
   assert.match(switcher, /if \(document\.activeElement !== trigger\.current\) return;\s*const panel = panelRef\.current;\s*\(settled === "failed" \? panel\?\.querySelector<HTMLElement>\("button"\) : panel\?\.querySelector<HTMLElement>\("input\[type=search\]"\) \?\? current \?\? panel\?\.querySelector<HTMLElement>\("a\[href\]"\)\)\?\.focus\(\);/, 'a first read that failed hands focus to 다시 시도');
   assert.match(switcher, /if \(event\.nativeEvent\.isComposing\) return;\s*if \(event\.key === "Escape" && open\)/, 'Escape during IME composition ends the composition, not the popover');
-  assert.match(switcher, /event\.key !== "Tab" \|\| !open \|\| variant !== "rail" \|\| !panelRef\.current\?\.contains\(document\.activeElement\)/);
+  assert.match(switcher, /event\.key !== "Tab" \|\| !open \|\| variant === "drawer" \|\| !panelRef\.current\?\.contains\(document\.activeElement\)/);
   assert.match(switcher, /event\.shiftKey \? document\.activeElement === stops\[0\] : document\.activeElement === stops\[stops\.length - 1\]\) \{ event\.preventDefault\(\); close\(\); \}/);
   assert.match(switcher, /event\.key === "Escape" && open\) \{ event\.preventDefault\(\); event\.stopPropagation\(\); close\(\); return; \}/);
 });

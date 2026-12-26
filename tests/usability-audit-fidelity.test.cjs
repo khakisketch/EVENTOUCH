@@ -30,9 +30,9 @@ test('roster approval observes the visible table row, not the hidden mobile list
   );
 });
 
-test('message history rows are scoped to the exact campaign table row', () => {
-  const hits = AUDIT.match(/tr\[data-history-row\]/g) || [];
-  assert.ok(hits.length >= 2, 'both message tasks must scope to tr[data-history-row]');
+test('message history rows are scoped to the exact campaign row', () => {
+  const hits = AUDIT.match(/\[data-history-row\]/g) || [];
+  assert.ok(hits.length >= 2, 'both message tasks must scope to a history row');
   assert.match(AUDIT, /historyItem\.getByText\(title, \{ exact: true \}\)/u);
   assert.doesNotMatch(
     AUDIT,

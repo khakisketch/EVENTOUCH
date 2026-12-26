@@ -13,14 +13,13 @@ import styles from "./console-ui.module.css";
 // reader, so the console no longer uses one for these.
 //
 // Two presentations share the same copy, buttons and focus rules:
-// - "inline" (default): a strip in place under the control that asked.
-//   Stage changes, publishing, discarding unsaved input and the like.
-// - "dialog": a modal dialog (ConsoleDialog: focus trap, Escape and
-//   backdrop cancel, focus back to the control that opened it). Every delete
-//   or permanent removal in the console uses this since the owner decision
-//   of 2026-12-17 (docs/design-decisions.md, DC1); it changes the earlier
-//   "confirm in place" rule for deletes only. While busy, both buttons are
+// - "dialog" (default): a modal dialog (ConsoleDialog: focus trap, Escape and
+//   backdrop cancel, focus back to the control that opened it). Every
+//   confirmation uses it since the owner decision of 2026-12-22 (before that,
+//   deletes only: docs/design-decisions.md, DC1). While busy, both buttons are
 //   disabled and the dialog cannot be dismissed.
+// - "inline": only for a popup whose whole content is this confirmation, so a
+//   second popup does not open on top of it.
 //
 // Dialog dismissal gates (discarding unsaved input) keep their own contract in
 // ConsoleDialog/canClose and are not routed through here.
@@ -60,7 +59,7 @@ export default function ConsoleConfirm({
   confirmClassName = "button button-primary",
   tone = "default",
   initialFocus,
-  presentation = "inline",
+  presentation = "dialog",
   dialogTitle,
   onConfirm,
   onCancel,
@@ -131,7 +130,7 @@ export default function ConsoleConfirm({
   if (asDialog) {
     return (
       <ConsoleDialog
-        title={dialogTitle ?? (tone === "danger" ? "삭제 확인" : "실행 확인")}
+        title={dialogTitle ?? (confirmLabel === "삭제" ? "삭제 확인" : confirmLabel)}
         alert
         description={<p className={styles.confirmSummary}>{summary}</p>}
         busy={busy}

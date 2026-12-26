@@ -28,7 +28,7 @@ test('event navigation badges count only operator follow-up and link pending app
   // The attention badge also covers manually-due sends; the deep link still
   // lands on the attention history, never a bare list.
   // v1.2 (2026-12-17): the manually-due badge moved from the messages row to its own row, 문자 발송 대기 목록 (messageScheduled).
-  assert.match(subnav, /pageId === "messageScheduled" && showManualDueBadge/u);
+  assert.match(subnav, /if \(pageId === "messages"\) \{\s*if \(showManualDueBadge\)/u);
   assert.match(subnav, /pageId === "messages"[\s\S]*showMessageAttentionBadge/u);
 
   // Badge counts come from the directory event summaries (server-counted
@@ -76,8 +76,6 @@ test('message badge opens the attention campaign history with a clear path back 
   assert.match(messages, /const listFilter: ListFilter = \{ bucket: historyBucket, attentionOnly, channel: historyChannel, query: historyQuery \}/u);
   assert.match(messages, /visibleCampaigns = sortListCampaigns\(\s*applyListFilter\(state\.campaigns, listFilter,/u);
   assert.match(messages, /history-heading[\s\S]*scrollIntoView/);
-  assert.match(messages, /발송 확인이 필요한 발송만 보고 있습니다/);
-  assert.match(messages, /전체 발송 보기/);
   // The attention toggle carries no custom accessible name: it reads from the visible label plus badge
   // (axe label-content-name-mismatch); the filter group names the purpose.
   assert.doesNotMatch(messages, /toggle=\{[^}]*ariaLabel/u);
@@ -89,7 +87,7 @@ test('the 개요 stage card owns forward-only stage confirmation and reuses the 
   const confirmation = read('apps/web/app/console/console-ui/StageTransitionConfirmation.tsx');
   assert.match(stage, /<StageTransitionConfirmation[^>]+label=\{label\}/);
   assert.match(stage, /retry=\{Boolean\(commandIdRef\.current && error\)\}/);
-  assert.match(confirmation, /정말 \{label\} 단계로 전환합니다\?/);
+  assert.match(confirmation, /<ConsoleDialog title=\{`「\$\{label\}」 단계로 전환할까요\?`\} alert/);
   assert.match(confirmation, /aria-label=\{`\$\{actionText\} · \$\{label\} 단계로`\}/, 'accessible name includes the complete visible action plus its stage target');
   assert.match(confirmation, /같은 요청 다시 시도/);
   assert.match(confirmation, />\s*취소\s*</);
@@ -154,4 +152,12 @@ test('W13: the other-events approval count is a small brand dot at the card corn
   assert.match(rule, /font-size: 0;/, 'the digit is not drawn');
   const trigger = read('apps/web/app/console/console-ui/event-switcher.module.css');
   assert.match(trigger, /\.root\[data-variant="rail"\] \.trigger,\s*\.root\[data-variant="drawer"\] \.trigger \{\s*position: relative;/, 'the dot is anchored to the card button');
+});
+
+test('2026-12-25 owner: the top bar shows the other-events approvals dot beside the event name', () => {
+  const fs = require('node:fs'), path = require('node:path');
+  const shellSource = fs.readFileSync(path.join(__dirname, '..', 'apps/web/app/console/ConsoleShell.tsx'), 'utf8');
+  const bar = fs.readFileSync(path.join(__dirname, '..', 'apps/web/app/console/console-ui/console-eventbar.module.css'), 'utf8');
+  assert.match(shellSource, /\{otherEventsPending > 0 \? <span className=\{barStyles\.pending\} role="img" aria-label=\{`다른 행사 승인 대기 \$\{otherEventsPending\}건`\}/u);
+  assert.match(bar, /\.pending \{[^}]*width: 9px;[^}]*background: var\(--brand\);[^}]*font-size: 0;/su);
 });

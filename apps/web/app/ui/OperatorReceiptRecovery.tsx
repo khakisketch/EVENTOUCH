@@ -56,9 +56,9 @@ function label(command: string): string {
   const labels: Record<string, string> = {
     "event.create": "행사 생성", "event.duplicate": "행사 복제", "event.update": "행사 정보 저장", "event.basics.save": "행사 정보 저장", "event.features": "사용 기능 저장", "event.stage": "행사 단계 전환", "form.publish": "참가 양식 게시", "form.close": "참가 접수 닫기", "field.save": "신청 항목 저장", "field.move": "신청 항목 순서 변경", "field.delete": "신청 항목 제외", "client.save": "고객사 저장",
     "member.assign": "행사 권한 저장", "org.permissions.save": "팀 권한 저장", "invitation.create": "구성원 초대", "account.password-reset": "비밀번호 재설정",
-    "message.create": "발송 요청", "message.create-reviewed": "발송 요청", "message.create-charset-reviewed": "발송 요청", "message.record-provider-check": "공급사 확인 기록", "message.retry": "발송 재시도", "message.retry-charset-reviewed": "발송 재시도", "message.cancel": "발송 취소", "message.sync": "발송 결과 조회", "template.save": "메시지 템플릿 저장", "template.archive": "메시지 템플릿 보관·복원",
+    "message.create": "발송 요청", "message.create-reviewed": "발송 요청", "message.create-charset-reviewed": "발송 요청", "message.record-provider-check": "공급사 확인 기록", "message.retry": "발송 재시도", "message.retry-charset-reviewed": "발송 재시도", "message.cancel": "발송 취소", "message.sync": "발송 결과 조회", "template.save": "메시지 템플릿 저장", "template.archive": "메시지 템플릿 보관·복원", "template.review-request": "알림톡 검수 요청", "template.review-check": "알림톡 승인 확인",
     "check.scan": "출입 처리", "check.correct": "출입 정정", "check.reviewed-exit": "확인 후 퇴장 기록", "check.reconcile": "출입 상태 복구", "booth.visit": "부스 방문 처리",
-    "desk.save": "데스크 저장", "desk.set-open": "데스크 가동 변경", "desk.delete": "데스크 삭제", "desk.duplicate": "데스크 복제", "booth.save": "부스 저장", "booth.mode": "부스 인증 방식 변경", "booth.mode-reviewed": "부스 인증 방식 변경",
+    "desk.save": "데스크 저장", "desk.set-open": "데스크 가동 변경", "desk.delete": "데스크 삭제", "desk.duplicate": "데스크 복제", "booth.delete": "부스 삭제", "booth.save": "부스 저장", "booth.mode": "부스 인증 방식 변경", "booth.mode-reviewed": "부스 인증 방식 변경",
     "booth.map.save": "부스 지도 저장", "booth.map.publish": "부스 지도 게시", "booth.map.unpublish": "부스 지도 게시 중단",
     "staff.assign": "스태프 배정", "staff.unassign": "스태프 배정 해제", "display.set": "전광판 출력 변경",
     "screen.create": "독립 스크린 추가", "screen.update": "독립 스크린 이름 변경", "screen.delete": "독립 스크린 삭제", "screen.reissue": "독립 스크린 주소 재발급", "screen.revoke": "독립 스크린 접근 해제", "screen.content.set": "독립 스크린 화면 변경", "screen.publicFields": "독립 스크린 공개 정보 변경",
@@ -73,7 +73,7 @@ function label(command: string): string {
     "vote.config.save": "투표 설정 저장", "vote.tally": "투표 집계", "lucky.config.save": "럭키번호 설정 저장", "lucky.config.save-reviewed": "럭키번호 설정 저장",
     "lucky.preassign": "럭키번호 배정", "lucky.preassign-reviewed": "럭키번호 배정", "lucky.preassign-range-reviewed": "럭키번호 배정", "roulette.config.save": "룰렛 설정 저장", "roulette.config.save-reviewed": "룰렛 설정 저장", "reward.assign": "경품 수령자 지정",
     "attendee.page.save": "참가자 페이지 저장", "attendee.page.publish": "참가자 페이지 게시", "attendee.page.publish-reviewed": "참가자 페이지 게시",
-    "module.save": "참여 프로그램 저장", "module.status": "참여 프로그램 상태 변경", "module.reveal": "퀴즈 정답 공개",
+    "module.save": "참여 프로그램 저장", "quiz.bulk.save": "퀴즈 여러 문제 만들기", "quiz.edit.save": "퀴즈 고치기", "module.status": "참여 프로그램 상태 변경", "module.reveal": "퀴즈 정답 공개",
     "draw.run": "간단 추첨", "draw.publish": "간단 추첨 공개", "photo.moderate": "참여 사진 검토", "post.moderate": "게시글 검토",
     "question.manage": "질문 답변·공개", "question.edit.approve": "질문 수정 승인", "question.edit.reject": "질문 수정 반려",
   };
@@ -160,8 +160,8 @@ export default function OperatorReceiptRecovery({ currentEventId, currentEventNa
           // APPLIED does not identify the original recipients, content, or
           // provider review. Do not dismiss or announce a matching outcome.
           say(["message.create-reviewed", "message.create-charset-reviewed"].includes(pointer.command)
-            ? "서버에 발송 요청 기록이 있습니다. 원래 작성 화면에서 같은 요청을 확인하거나 발송 내역의 대상과 내용을 확인하세요."
-            : "서버에 공급사 확인 기록이 있습니다. 원래 화면에서 같은 요청을 확인하거나 발송 내역의 수신자를 확인하세요.");
+            ? "서버에 발송 요청 기록이 있습니다. 원래 작성 화면에서 같은 요청을 확인하거나 보낸 내역의 대상과 내용을 확인하세요."
+            : "서버에 공급사 확인 기록이 있습니다. 원래 화면에서 같은 요청을 확인하거나 보낸 내역의 수신자를 확인하세요.");
           return;
         }
         if (pointer.command === "participant.resolve-cancellation-conflict") {

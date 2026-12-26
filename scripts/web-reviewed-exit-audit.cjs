@@ -40,7 +40,7 @@ async function main() {
     }
     if (before) {
       await openSheetMoreMenu(dialog, { optional: true });
-      assert.equal(await dialog.getByRole('menuitem', { name: '확인 후 퇴장 기록' }).count(), 0);
+      assert.equal(await dialog.getByRole('button', { name: '확인 후 퇴장 기록' }).count(), 0);
       console.log('Confirmed: no reviewed exit path for inconsistent attendee');
       return;
     }
@@ -58,7 +58,7 @@ async function main() {
     const limitedDialog = limited.getByRole('dialog', { name: person.name });
     await limitedDialog.waitFor();
     await openSheetMoreMenu(limitedDialog, { optional: true });
-    assert.equal(await limitedDialog.getByRole('menuitem', { name: '확인 후 퇴장 기록' }).count(), 0);
+    assert.equal(await limitedDialog.getByRole('button', { name: '확인 후 퇴장 기록' }).count(), 0);
     await limitedContext.close();
     const onsiteId = `onsite-${crypto.randomUUID()}`;
     await f.helpers.insertAccount(f.harness.database, { id: onsiteId, role: 'MANAGER', name: '합성 현장 담당', email: `${onsiteId}@example.test`, orgId: f.helpers.LEGACY_ORG });
@@ -72,7 +72,7 @@ async function main() {
     await onsitePage.getByRole('button', { name: `${person.name} 참가자 상세`, exact: true }).click();
     const onsiteDialog = onsitePage.getByRole('dialog', { name: person.name });
     await openSheetMoreMenu(onsiteDialog);
-    await onsiteDialog.getByRole('menuitem', { name: '확인 후 퇴장 기록', exact: true }).waitFor();
+    await onsiteDialog.getByRole('button', { name: '확인 후 퇴장 기록', exact: true }).waitFor();
     assert.equal(await onsiteDialog.getByLabel(`${person.name} 상태 변경`).count(), 0);
     await onsiteContext.close();
     await page.setViewportSize({ width: 1280, height: 900 });
@@ -83,7 +83,7 @@ async function main() {
       return route.continue();
     });
     await openSheetMoreMenu(dialog);
-    await dialog.getByRole('menuitem', { name: '확인 후 퇴장 기록', exact: true }).click();
+    await dialog.getByRole('button', { name: '확인 후 퇴장 기록', exact: true }).click();
     const review = page.getByRole('dialog', { name: '확인 후 퇴장 기록' });
     await page.waitForFunction(() => document.activeElement?.textContent?.trim() === '최신 기록 다시 확인');
     await review.getByRole('button', { name: '최신 기록 다시 확인' }).click();
@@ -174,7 +174,7 @@ async function main() {
     await page.getByRole('row').filter({ hasText: '승인 대기' }).getByRole('button', { name: `${person2.name} 참가자 상세`, exact: true }).click();
     const secondDialog = page.getByRole('dialog', { name: person2.name });
     await openSheetMoreMenu(secondDialog);
-    await secondDialog.getByRole('menuitem', { name: '확인 후 퇴장 기록', exact: true }).click();
+    await secondDialog.getByRole('button', { name: '확인 후 퇴장 기록', exact: true }).click();
     const secondReview = page.getByRole('dialog', { name: '확인 후 퇴장 기록' });
     await secondReview.getByText(/표시된 이름·소속·연락처가 같은 참가자가 있습니다/).waitFor();
     assert.equal(await secondReview.getByRole('button', { name: '퇴장 기록', exact: true }).isDisabled(), true);

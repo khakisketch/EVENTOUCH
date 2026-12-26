@@ -7,7 +7,7 @@ const { source: axeSource } = require('axe-core');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
-const { openSheetManage } = require('./ui-journey-helpers.cjs');
+const { confirmAction, openSheetManage } = require('./ui-journey-helpers.cjs');
 const before = process.argv.includes('--before');
 const unknownBefore = process.argv.includes('--unknown-before');
 async function main() {
@@ -44,6 +44,7 @@ async function main() {
     const enter = await command('check.scan', { deskId: f.deskId, ticket: person.ticket, expectedAction: 'IN' });
     assert.equal(enter.status, 200, JSON.stringify(enter.json));
     await dialog.getByLabel(`${person.name} 상태 변경`).selectOption('PENDING');
+    await confirmAction(page, '상태 바꾸기');
     if (before) {
       await page.waitForFunction(() => !document.querySelector('[aria-busy="true"]'));
       await page.waitForTimeout(300);
@@ -61,10 +62,11 @@ async function main() {
     await dialog.getByText('참가 확정', { exact: true }).first().waitFor();
     assert.equal(await dialog.getByRole('alert').count(), 1);
     assert.equal(await dialog.locator('#roster-inspector-status-error').count(), 1);
-    await dialog.getByRole('button', { name: '더 보기', exact: true }).focus();
+    // owner 2026-12-22: there is no 더 보기 menu; whatever visible control comes last in the sheet hands Tab straight to 닫기.
+    await dialog.getByRole('button', { name: '닫기', exact: true }).focus();
+    await page.keyboard.press('Shift+Tab');
+    assert.equal(await dialog.evaluate(el => el.contains(document.activeElement)), true, 'the control before 닫기 belongs to the sheet');
     await page.keyboard.press('Tab');
-    // Reopened 2026-11-24 (policy decision 4): the 개인정보 삭제 zone is the last control of the sheet, so it sits between the last manage control and 닫기 in Tab order.
-    if (await dialog.getByRole('button', { name: /^개인정보 삭제/ }).evaluate(el => el === document.activeElement).catch(() => false)) await page.keyboard.press('Tab');
     assert.equal(await dialog.getByRole('button', { name: '닫기', exact: true }).evaluate(el => el === document.activeElement), true);
     for (const width of [1280, 390, 320]) {
       await page.setViewportSize({ width, height: 900 });
@@ -93,7 +95,7 @@ async function main() {
     await dialog.getByLabel(`${person.name} 상태 변경`).selectOption('CANCELLED');
     const cancelResponse = page.waitForResponse(response => response.url().endsWith(`/api/events/${f.eventId}/commands`) &&
       response.request().method() === 'POST' && response.request().postDataJSON()?.payload?.status === 'CANCELLED');
-    await dialog.getByRole('group', { name: '실행 확인' }).getByRole('button', { name: '신청 취소하기', exact: true }).click();
+    await dialog.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]').getByRole('button', { name: '신청 취소하기', exact: true }).click();
     assert.equal((await cancelResponse).status(), 409);
     await dialog.getByRole('alert').getByText(/먼저 퇴장/).waitFor();
     assert.equal((await read()).participants.find(p => p.id === person.id).status, 'APPROVED');
@@ -103,6 +105,7 @@ async function main() {
     const statusResponse = page.waitForResponse(response => response.url().endsWith(`/api/events/${f.eventId}/commands`) &&
       response.request().method() === 'POST' && response.request().postDataJSON()?.command === 'participant.status');
     await dialog.getByLabel(`${person.name} 상태 변경`).selectOption('PENDING');
+    await confirmAction(page, '상태 바꾸기');
     assert.equal((await statusResponse).status(), 200);
     await dialog.getByLabel(`${person.name} 상태 변경`).waitFor();
     await page.waitForFunction(async (id) => {
@@ -132,10 +135,12 @@ async function main() {
     });
     await openSheetManage(otherDialog);
     await otherDialog.getByLabel(`${other.name} 상태 변경`).selectOption('PENDING');
+    await confirmAction(page, '상태 바꾸기');
     const retry = otherDialog.getByRole('button', { name: '같은 요청으로 다시 시도', exact: true });
     await retry.waitFor();
     await page.screenshot({ path: path.join(out, 'uncertain-1280.png'), fullPage: true });
     await retry.click();
+    await confirmAction(page, '상태 바꾸기');
     await retry.waitFor({ state: 'hidden' });
     assert.equal(ids.length, 2); assert.equal(ids[0], ids[1]);
     assert.equal((await read()).participants.find(p => p.id === other.id).status, 'PENDING');
@@ -158,7 +163,6 @@ async function main() {
     }
     await page.setViewportSize({ width: 1280, height: 900 });
     await otherDialog.getByRole('button', { name: '닫기', exact: true }).click();
-    await page.locator('summary[aria-label="새로고침·내보내기·가져오기"]').click();
     const csvDownload = page.waitForEvent('download');
     await page.getByRole('button', { name: /CSV 내보내기 · 검색·필터 결과 1명/ }).click();
     const csv = fs.readFileSync(await (await csvDownload).path(), 'utf8');

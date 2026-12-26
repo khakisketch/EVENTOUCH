@@ -1,3 +1,4 @@
+import { withBasicTemplates } from "../../../../../../lib/basic-templates.cjs";
 import { canWriteEvent } from "../../../../../../lib/event-capabilities";
 import { readCloseSnapshot } from "../../../../console-event-close";
 import {
@@ -106,12 +107,11 @@ export function parseMessagesBootstrap(input: { eventId: string; meOk: boolean; 
       integrations: scopedIntegrations,
       messageSchedule,
       participants,
-      templates: Array.isArray(workspace.templates)
-        ? workspace.templates.flatMap((value) => {
-            const parsed = parseTemplate(value);
-            return parsed ? [parsed] : [];
-          })
-        : [],
+      // The event's own templates, then the five basic messages every event has.
+      templates: withBasicTemplates(workspace.templates).flatMap((value) => {
+        const parsed = parseTemplate(value);
+        return parsed ? [parsed] : [];
+      }),
       campaigns: Array.isArray(workspace.messages)
         ? workspace.messages.flatMap((value) => {
             const parsed = parseCampaign(value);

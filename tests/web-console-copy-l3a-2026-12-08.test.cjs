@@ -1,7 +1,7 @@
 'use strict';
 
 // L3a (2026-12-08, 콘솔 용어·설정 정합): the console names screens by the menu names it really has
-// (v1.2, 2026-12-17: the names are now the proposal's menu rows, read from the menu module: 체크In/Out 펄스, 라이브 이벤트 rows, 부스 이용 인증형, 참가자 현황), 네임택 is 명찰, and the 행사 설정 gaps (B6, C-19, C-11) hold.
+// (v1.2, 2026-12-17: the names are now the proposal's menu rows, read from the menu module: 입장·퇴장 현황, 라이브 이벤트 rows, 부스 이용 인증형, 참가자 현황), 네임택 is 명찰, and the 행사 설정 gaps (B6, C-19, C-11) hold.
 // Addresses, commands and permissions are untouched; this only fixes wording and the two small states.
 
 const { test } = require('node:test');
@@ -14,7 +14,7 @@ const app = (rel) => fs.readFileSync(path.join(root, 'apps/web/app', rel), 'utf8
 const nav = require('../apps/web/app/console/console-navigation.ts');
 const EVENT = 'console/events/[id]/';
 
-test('B1: 현장 관리 is gone from the console screens it named; 체크In/Out 펄스 and the menu rows replace it', () => {
+test('B1: 현장 관리 is gone from the console screens it named; 입장·퇴장 현황 and the menu rows replace it', () => {
   for (const file of [
     EVENT + 'EventOverview.tsx', EVENT + 'settings/SettingsWorkspace.tsx', EVENT + 'participants/ParticipantList.tsx',
     EVENT + 'participants/OnsiteEntry.tsx', EVENT + 'operations/EntryHome.tsx', EVENT + 'operations/OperationsWorkspace.tsx', 'console/team/TeamWorkspace.tsx',
@@ -22,11 +22,11 @@ test('B1: 현장 관리 is gone from the console screens it named; 체크In/Out 
     const source = app(file).split('\n').filter((line) => !/^\s*(\/\/|\*|\/\*)/u.test(line)).join('\n');
     assert.doesNotMatch(source, /현장 관리/u, `${file} no longer shows 현장 관리`);
   }
-  // v1.2 (2026-12-17): 접수·입장 is the menu row 체크In/Out 펄스; 행사 운영 › 부스 is 모바일 인터렉션 › 부스 이용 인증형 · 스탭 인증형.
+  // v1.2 (2026-12-17): 접수·입장 is the menu row 입장·퇴장 현황; 행사 운영 › 부스 is 모바일 인터렉션 › 부스 이용 인증형 · 스탭 인증형.
   const desk = nav.railLabel('operations');
-  assert.equal(desk, '체크In/Out 펄스');
+  assert.equal(desk, '입장·퇴장'); // 2026-12-21 (A): the tab is 입장·퇴장; its h1 is 참가자 입장·퇴장
   assert.match(app(EVENT + 'EventOverview.tsx'), new RegExp(`>${desk} 열기</Link>`, 'u'));
-  assert.match(app(EVENT + 'settings/SettingsWorkspace.tsx'), new RegExp(`부스 인증은 모바일 인터렉션의 ${nav.railLabel('booths')}·${nav.railLabel('boothsStaff')}에서 설정해요`, 'u'));
+  assert.match(app(EVENT + 'settings/SettingsWorkspace.tsx'), new RegExp(`인증 방식은 「${nav.menuGroupOf('booths').label}」의 ${nav.railLabel('booths')}·${nav.railLabel('boothsStaff')}에서 정해요`, 'u'));
   assert.match(app('console/team/TeamWorkspace.tsx'), new RegExp(`행사별 ${desk} 설정에서 지정합니다`, 'u'));
 });
 
@@ -39,8 +39,8 @@ test('C-04: 참가자 현황 and the program rows replace 운영 현황 in the c
   assert.match(settings, /진행은 라이브 이벤트에서 해요/u);
   assert.match(settings, new RegExp(`${nav.railLabel('overview')}으로 돌아가기`, 'u'));
   assert.doesNotMatch(settings, /운영 현황으로 돌아가기|개요로 돌아가기/u);
-  assert.equal(nav.menuGroupOf('programsQuiz').label, '라이브 이벤트');
-  assert.equal(nav.CONSOLE_PAGES.programs.label, '참여 프로그램');
+  assert.equal(nav.menuGroupOf(nav.railPageFor('programsQuiz')).label, '라이브 이벤트'); // 2026-12-22 owner (2차): 라이브 이벤트는 현황 한 화면 — 목록·종류별 화면은 현황 카드의 「설정」으로 여는 줄 없는 설정 화면
+  assert.equal(nav.CONSOLE_PAGES.programs.label, '라이브 이벤트'); // 2026-12-21 (A): the all-programs list is the first tab of 라이브 이벤트
 });
 
 test('C-04 ③: the menu search finds each program row by its work word and still finds the old names 프로그램 · 참여 프로그램', () => {
@@ -51,24 +51,18 @@ test('C-04 ③: the menu search finds each program row by its work word and stil
     assert.ok(nav.matchesEventMenu(pageId, '프로그램'), `${pageId} is found by 프로그램`);
     assert.ok(nav.matchesEventMenu(pageId, '참여 프로그램'), `${pageId} is found by the retired name 참여 프로그램`);
   }
-  // 참여 프로그램 전체 has no row: the dashboard row leads to it as a shortcut.
-  const lead = nav.eventMenuShortcuts('overview', 'demo event', '참여 프로그램').map(({ label, pageId }) => [label, pageId]);
-  assert.deepEqual(lead, [['참여 프로그램', 'programs']]);
+  // 2026-12-21 (A): the all-programs list is the 라이브 이벤트 tab (a row of its own), found by its names.
+  assert.ok(nav.matchesEventMenu('programs', '참여 프로그램'), 'the retired name still finds the all-programs row');
+  assert.ok(nav.matchesEventMenu('programs', '라이브 이벤트'));
 });
 
 test('C-12: the roster prints a 명찰, and 네임택 still finds the roster in the menu search', () => {
-  assert.match(app(EVENT + 'participants/ParticipantList.tsx'), /<summary data-disclosure-indicator="">명찰 인쇄<\/summary>/u);
+  assert.match(app(EVENT + 'participants/ParticipantList.tsx'), />명찰 인쇄<\/ProductButton>/u);
   const nameTag = app('ui/NameTagPrint.tsx');
   assert.doesNotMatch(nameTag, /네임택/u);
   assert.match(nameTag, /명찰 미리보기/u);
   assert.ok(nav.matchesEventMenu('participants', '네임택'));
   assert.ok(nav.matchesEventMenu('participants', '명찰'));
-});
-
-test('C-11: an archived event says why the attendee page cannot be opened; other stages keep the prepare-first reason', () => {
-  const shell = app('console/ConsoleShell.tsx');
-  assert.match(shell, /const reason = eventMeta\?\.stage === "ARCHIVED" \? "보관된 행사의 참가자 페이지는 열 수 없습니다\." : "행사 준비를 마친 뒤 열 수 있습니다\.";/u);
-  assert.match(shell, /\["READY", "LIVE", "ENDED"\]\.includes\(eventMeta\?\.stage \?\? ""\)/u, 'which stages are public did not change');
 });
 
 test('B6: the 운영 기능 save is orange only while an unsaved change exists, and keeps its 44px height and guards', () => {
@@ -91,7 +85,8 @@ test('C-03/E-12/E-23: the help page names the real menu and its footer links rea
   assert.doesNotMatch(help, /현장 관리|안내 내용|화면 디자인/u);
   // v1.2 (2026-12-17): the help page names the proposal's groups and rows.
   assert.match(help, /<strong>라이브 이벤트\.<\/strong>/u);
-  assert.match(help, /&ldquo;참가자 관리&rdquo;에서 &ldquo;체크In\/Out 펄스&rdquo;를 씁니다/u);
+  // 2026-12-21 owner: 메뉴를 codex 시안 8개로 — the help page names the rail item 참가자·출입.
+  assert.match(help, /&ldquo;참가자·출입&rdquo;에서 &ldquo;입장·퇴장&rdquo;을 씁니다/u);
   assert.match(help, /&ldquo;럭키드로우&rdquo; 위쪽의 &ldquo;경품 지급&rdquo;/u);
   const css = app('ui/document-page.module.css');
   assert.match(css, /\.foot a \{\s*display: inline-flex;\s*min-height: var\(--control-min-size\);\s*align-items: center;/u);

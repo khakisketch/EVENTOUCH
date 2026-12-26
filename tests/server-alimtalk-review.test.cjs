@@ -1,0 +1,213 @@
+'use strict';
+// Kakao review of a template written in the product, against a local stand-in for Solapi. Nothing leaves the machine.
+const { test: nodeTest, before, after, beforeEach } = require('node:test');
+const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
+const http = require('node:http');
+const h = require('./helpers/postgres-api-server.cjs');
+const { createSolapiProvider, providerConfig } = require('../server/messaging-solapi');
+const { checkPendingReviews, runTemplateReview } = require('../server/alimtalk-review');
+const test = h.databaseUrl ? nodeTest : (name, fn) => nodeTest(name, { skip: 'isolated PostgreSQL required' }, fn);
+
+const suffix = crypto.randomUUID();
+const eventId = `review-event-${suffix}`, managerId = `review-manager-${suffix}`, readerId = `review-reader-${suffix}`;
+let api, fake, env, cookie, readerCookie, supplier, requests, fail;
+
+const run = (command, payload, id = crypto.randomUUID(), auth = cookie) =>
+  h.requestJson(api.baseUrl, `/api/events/${eventId}/commands`, { cookie: auth, method: 'POST', body: { commandId: id, command, payload } });
+const stored = async (id) => (await api.database.query('SELECT payload FROM event_workspaces WHERE event_id=$1', [eventId])).rows[0].payload.templates.find((t) => t.id === id);
+const draft = async (extra = {}) => {
+  const saved = await run('template.save', { name: '참가 확정 안내', channel: 'ALIMTALK', body: '[{{행사명}}] {{이름}}님, 참가가 확정되었습니다.', solapiTemplateId: '', category: '003001', ...extra });
+  assert.equal(saved.status, 200, JSON.stringify(saved.json));
+  return saved.json.template;
+};
+const request = (template, id) => run('template.review-request', { id: template.id, expectedVersion: template.version }, id);
+const writes = () => requests.filter((r) => r.method !== 'GET').map((r) => `${r.method} ${r.path.replace(/KA01TP\d+/, ':id')}`);
+
+before(async () => {
+  if (!h.databaseUrl) return;
+  fake = http.createServer((req, res) => {
+    let raw = ''; req.on('data', (chunk) => { raw += chunk; });
+    req.on('end', () => {
+      const url = new URL(req.url, 'http://x'), body = raw ? JSON.parse(raw) : null;
+      requests.push({ method: req.method, path: url.pathname, query: Object.fromEntries(url.searchParams), body });
+      const answer = (status, value) => { res.statusCode = status; res.setHeader('content-type', 'application/json'); res.end(JSON.stringify(value)); };
+      const refused = fail && fail(req.method, url.pathname);
+      if (refused && !refused.after) return answer(refused.status, refused.body || {});
+      const [, , , , id, action] = url.pathname.split('/');
+      let result;
+      if (req.method === 'GET' && !id) return answer(200, { templateList: supplier, nextKey: null });
+      if (req.method === 'POST') { result = { ...body, templateId: `KA01TP${supplier.length + 1}`, status: 'PENDING', comments: [] }; supplier.push(result); }
+      else {
+        result = supplier.find((t) => t.templateId === id);
+        if (!result) return answer(404, { errorCode: 'NotFound', errorMessage: '없음' });
+        if (action === 'inspection') result.status = 'INSPECTING';
+        else if (req.method === 'PUT') Object.assign(result, body);
+      }
+      return refused ? answer(refused.status, {}) : answer(200, result);
+    });
+  });
+  await new Promise((resolve) => fake.listen(0, '127.0.0.1', resolve));
+  env = { SOLAPI_API_KEY: 'synthetic', SOLAPI_API_SECRET: 'synthetic', SOLAPI_SENDER: '01011112222', SOLAPI_KAKAO_PFID: 'synthetic-channel', SOLAPI_API_HOST: `http://127.0.0.1:${fake.address().port}` };
+  api = await h.startApiHarness({ env });
+  for (const id of [managerId, readerId]) await h.insertAccount(api.database, { orgId: h.LEGACY_ORG, id, role: 'MANAGER', name: '합성 운영자', email: `${id}@example.test` });
+  await h.insertEvent(api.database, { orgId: h.LEGACY_ORG, id: eventId, slug: eventId, payload: { id: eventId, slug: eventId, name: '합성 행사', stage: 'LIVE', features: [] },
+    workspace: { participants: [{ id: 'person', name: '합성 참가자', phone: '01000000000', status: 'APPROVED', paymentStatus: 'FREE' }], templates: [], messages: [] } });
+  await h.insertMembership(api.database, managerId, eventId, ['messages']);
+  await h.insertMembership(api.database, readerId, eventId, []);
+  cookie = await h.sessionCookie(api, managerId); readerCookie = await h.sessionCookie(api, readerId);
+});
+beforeEach(() => { supplier = []; requests = []; fail = null; });
+after(async () => { if (api) await api.close(); if (fake) await new Promise((resolve) => fake.close(resolve)); });
+
+test('written here, reviewed by Kakao, then usable for sending', async () => {
+  const template = await draft();
+  assert.equal(template.solapiTemplateId, null);
+  assert.equal(requests.length, 0, 'saving alone tells the supplier nothing');
+  const message = { ids: ['person'], channel: 'ALIMTALK', templateId: template.id, title: '안내', body: template.body, smsFallback: true, simulate: true };
+  assert.equal((await run('message.create', message)).json.field, 'templateId', 'an unapproved template cannot be sent');
+
+  const sent = await request(template);
+  assert.equal(sent.status, 200, JSON.stringify(sent.json));
+  assert.equal(sent.json.template.review.status, 'INSPECTING');
+  assert.equal(sent.json.template.solapiTemplateId, null, 'under review is not approved');
+  assert.deepEqual(writes(), ['POST /kakao/v2/templates', 'PUT /kakao/v2/templates/:id/inspection']);
+  assert.equal(supplier[0].content, '[#{행사명}] #{이름}님, 참가가 확정되었습니다.');
+  assert.equal(supplier[0].categoryCode, '003001'); assert.equal(supplier[0].channelId, 'synthetic-channel');
+  assert.equal((await run('message.create', message)).json.field, 'templateId');
+
+  assert.equal((await run('template.review-check', { id: template.id })).json.template.review.status, 'INSPECTING');
+  supplier[0].status = 'APPROVED';
+  const approved = await run('template.review-check', { id: template.id });
+  assert.equal(approved.json.template.solapiTemplateId, 'KA01TP1');
+  assert.equal((await stored(template.id)).solapiTemplateId, 'KA01TP1');
+  assert.equal((await run('message.create', message)).status, 201);
+  assert.equal((await request(approved.json.template)).status, 409, 'approved once is enough');
+});
+
+test('the wording is held while Kakao reads it and after approval, and opens again after a rejection', async () => {
+  const template = await draft();
+  const { template: sent } = (await request(template)).json;
+  const edit = (current, body) => run('template.save', { ...current, expectedVersion: current.version, body });
+  assert.equal((await edit(sent, '바꾼 문구')).status, 409);
+  assert.equal((await run('template.save', { ...sent, expectedVersion: sent.version, channel: 'SMS' })).status, 409);
+  Object.assign(supplier[0], { status: 'REJECTED', comments: [{ isAdmin: true, content: '광고 문구가 있습니다', dateCreated: '2026-12-23T00:00:00Z' }, { isAdmin: true, content: '이전 의견', dateCreated: '2026-12-22T00:00:00Z' }] });
+  const rejected = (await run('template.review-check', { id: template.id })).json.template;
+  assert.deepEqual([rejected.review.status, rejected.review.reason, rejected.solapiTemplateId], ['REJECTED', '광고 문구가 있습니다', null]);
+  const fixed = await edit(rejected, '{{이름}}님 안내입니다.');
+  assert.equal(fixed.status, 200, JSON.stringify(fixed.json));
+  requests = [];
+  assert.equal((await request(fixed.json.template)).json.template.review.status, 'INSPECTING');
+  assert.equal(supplier.length, 1, 'the rejected one is corrected, not duplicated');
+  assert.equal(supplier[0].content, '#{이름}님 안내입니다.');
+  supplier[0].status = 'APPROVED';
+  const approved = (await run('template.review-check', { id: template.id })).json.template;
+  assert.equal((await edit(approved, '승인 뒤 바꾼 문구')).status, 409);
+});
+
+test('a lost answer never registers the template twice', async () => {
+  const template = await draft();
+  // The supplier stores the template but the answer is lost.
+  fail = (method, path) => (method === 'POST' && path.endsWith('/templates') ? { status: 502, after: true } : null);
+  const lost = (await request(template)).json.template;
+  assert.equal(lost.review.status, 'UNCONFIRMED'); assert.equal(supplier.length, 1);
+  assert.equal((await run('template.save', { ...lost, expectedVersion: lost.version, body: '바꾼 문구' })).status, 409);
+  fail = null;
+  const again = await request(lost);
+  assert.equal(again.json.template.review.status, 'INSPECTING');
+  assert.equal(supplier.length, 1);
+  // The same click delivered twice replays its receipt and calls nobody.
+  const other = await draft(), id = crypto.randomUUID();
+  await request(other, id); const before = requests.length;
+  assert.equal((await request(other, id)).status, 200);
+  assert.equal(requests.length, before); assert.equal(supplier.length, 2);
+});
+
+test('only a plain not-under-review answer reopens the wording', async () => {
+  const template = await draft(); await request(template);
+  supplier[0].status = 'SOMETHING_NEW';
+  assert.equal((await run('template.review-check', { id: template.id })).json.template.review.status, 'UNCONFIRMED');
+  supplier[0].status = 'PENDING';
+  assert.equal((await run('template.review-check', { id: template.id })).json.template.review.status, 'FAILED');
+});
+
+test('refusals are reported, and people without the messages permission cannot ask', async () => {
+  const template = await draft();
+  assert.equal((await run('template.review-request', { id: template.id, expectedVersion: template.version }, undefined, readerCookie)).status, 403);
+  assert.equal((await request({ ...template, version: template.version - 1 })).status, 409);
+  assert.equal((await run('template.review-check', { id: template.id })).status, 409, 'nothing was requested yet');
+  const text = await draft({ channel: 'SMS' });
+  assert.equal((await request(text)).status, 400);
+  const odd = await draft({ body: '{{모르는칸}} 안내' });
+  assert.equal((await request(odd)).json.field, 'body');
+  assert.equal(writes().length, 0);
+  fail = (method) => (method === 'POST' ? { status: 400, body: { errorCode: 'ValidationError', errorMessage: '이름이 너무 깁니다' } } : null);
+  const refused = (await request(template)).json.template;
+  assert.deepEqual([refused.review.status, refused.review.reason], ['FAILED', '이름이 너무 깁니다']);
+  assert.equal((await run('template.save', { ...refused, expectedVersion: refused.version, body: '고친 문구' })).status, 200);
+});
+
+test('the background check records an approval, and a stale answer is dropped', async () => {
+  const template = await draft(); await request(template);
+  supplier[0].status = 'APPROVED'; requests = [];
+  await api.database.query("UPDATE event_workspaces SET payload = replace(payload::text, '\"requestedAt\": \"2', '\"requestedAt\": \"1')::jsonb WHERE event_id=$1", [eventId]);
+  const provider = createSolapiProvider(providerConfig(env));
+  await checkPendingReviews(api.database, provider, { now: Date.now() + 3600000 });
+  assert.equal((await stored(template.id)).solapiTemplateId, supplier[0].templateId);
+  assert.equal(writes().length, 0, 'the background check only reads');
+  assert.equal(await checkPendingReviews(api.database, provider, { now: Date.now() + 3600000 }), 0, 'not more often than every ten minutes');
+
+  const other = await draft(); await request(other);
+  const slow = { ...provider, findTemplate: async (query) => {
+    const found = await provider.findTemplate(query);
+    const current = await stored(other.id);
+    await run('template.archive', { id: other.id, archived: true, expectedVersion: current.version });
+    return { ...found, template: { ...found.template, status: 'APPROVED' } };
+  } };
+  assert.equal(await runTemplateReview(api.database, slow, { eventId, templateId: other.id, submit: false }), null);
+  assert.equal((await stored(other.id)).solapiTemplateId, null);
+});
+
+test('link buttons are registered for review, held with the wording, and filled per person when sent', async () => {
+  const buttons = [{ name: '입장 QR코드', target: 'TICKET' }, { name: '행사 안내', target: 'GUIDE' }, { name: '홈페이지', target: 'URL', url: 'https://example.com/a?b=1' }];
+  for (const bad of [[{ name: '', target: 'TICKET' }], [{ name: '{{이름}}', target: 'TICKET' }], [{ name: '열다섯글자가넘는아주긴버튼이름', target: 'HOME' }], [{ name: '안내', target: 'ELSE' }],
+    [{ name: '안내', target: 'URL', url: 'http://example.com' }], [{ name: '안내', target: 'URL', url: 'javascript:alert(1)' }], Array(6).fill(buttons[0]), 'x']) {
+    assert.equal((await run('template.save', { name: '버튼', channel: 'ALIMTALK', body: '안내', buttons: bad })).json.field, 'buttons', JSON.stringify(bad));
+  }
+  const template = await draft({ buttons });
+  assert.deepEqual(template.buttons, buttons);
+  const { buttons: _omitted, ...withoutButtons } = template;
+  const kept = (await run('template.save', { ...withoutButtons, expectedVersion: template.version })).json.template;
+  assert.deepEqual(kept.buttons, buttons, 'an older screen that does not know buttons keeps them');
+  const sent = (await request(kept)).json.template;
+  assert.deepEqual(supplier[0].buttons, [
+    { buttonType: 'WL', buttonName: '입장 QR코드', linkMo: 'https://#{모바일티켓주소}', linkPc: 'https://#{모바일티켓주소}' },
+    { buttonType: 'WL', buttonName: '행사 안내', linkMo: 'https://#{행사안내주소}', linkPc: 'https://#{행사안내주소}' },
+    { buttonType: 'WL', buttonName: '홈페이지', linkMo: 'https://example.com/a?b=1', linkPc: 'https://example.com/a?b=1' },
+  ]);
+  assert.equal((await run('template.save', { ...sent, expectedVersion: sent.version, buttons: [] })).status, 409, 'buttons are part of what Kakao reads');
+  assert.equal((await run('template.save', { ...sent, expectedVersion: sent.version, name: '이름만 바꿈' })).status, 200, 'the same buttons read back from storage are not a change');
+
+  const { buildMessageDispatch, dueScheduleGuards } = require('../server/commands/content-results');
+  const { publicOrigin } = require('../server/public-origin');
+  const previous = process.env.EVENTOUCH_PUBLIC_URL;
+  const message = { id: 'm', channel: 'ALIMTALK', body: '{{이름}}님 {{행사일}} 안내', title: '안내', solapiTemplateId: 'KA01TP1', smsFallback: false, buttons,
+    recipientIds: ['p'], recipientSnapshot: [{ id: 'p', name: '가', phone: '01000000000' }], deliveries: [{ participantId: 'p' }] };
+  const event = { id: 'e', slug: 'spring', name: '행사', date: '2026-06-13' }, workspace = { participants: [{ id: 'p', name: '가', phone: '01000000000', status: 'APPROVED', ticket: 'tk+1' }] };
+  try {
+    for (const origin of ['', 'http://example.com']) {
+      process.env.EVENTOUCH_PUBLIC_URL = origin;
+      assert.throws(() => buildMessageDispatch(event, workspace, message), /https/);
+      assert.equal(dueScheduleGuards({ ...message, buttons: [buttons[1]] }, workspace, { event }).reason, 'NO_PUBLIC_ORIGIN');
+    }
+    process.env.EVENTOUCH_PUBLIC_URL = 'https://example.com:8443';
+    assert.equal(publicOrigin(), 'https://example.com:8443');
+    assert.equal(dueScheduleGuards(message, { participants: [{ ...workspace.participants[0], ticket: '' }] }, { event }).reason, 'TICKET_UNAVAILABLE', 'a ticket button needs a usable ticket');
+    const dispatch = buildMessageDispatch(event, workspace, message), person = dispatch.recipients[0];
+    const built = createSolapiProvider(providerConfig(env)).buildMessage({ channel: 'ALIMTALK', to: person.phone, text: dispatch.text, variables: person.variables, templateId: dispatch.templateId, smsFallback: false, buttons: dispatch.buttons });
+    assert.deepEqual(built.message.kakaoOptions.variables, { '#{이름}': '가', '#{행사일}': '2026년 6월 13일(토)',
+      '#{모바일티켓주소}': 'example.com:8443/event/spring/ticket?ticket=tk%2B1', '#{행사안내주소}': 'example.com:8443/event/spring' });
+    const text = buildMessageDispatch(event, workspace, { ...message, channel: 'SMS', buttons: undefined });
+    assert.equal(text.recipients[0].variables.행사일, '2026-06-13', 'a text message keeps the short date');
+  } finally { if (previous === undefined) delete process.env.EVENTOUCH_PUBLIC_URL; else process.env.EVENTOUCH_PUBLIC_URL = previous; }
+});

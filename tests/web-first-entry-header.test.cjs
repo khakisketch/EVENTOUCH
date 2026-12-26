@@ -24,10 +24,10 @@ test('the shell skeleton is the route skeleton, built from the real page header'
   assert.match(skeleton, /^"use client";/u, 'it uses the event-close hook, so it is a client component');
   // The overview and the entered screens draw what their own loading state draws.
   assert.match(skeleton, /eventLine=\{pageId === "overview" \? false : undefined\}/u);
-  assert.match(skeleton, /description=\{pageId === "overview" \? "\\u00a0" : pageId === "messageCompose" \? "발송 대상과 내용을 확인한 후 메시지를 보냅니다\." : undefined\}/u);
+  assert.match(skeleton, /description=\{pageId === "overview" \? "\\u00a0" : undefined\}/u);
   // v1.2 (2026-12-17): 무대 진행 is a tab of 럭키드로우 (and 순위 투표 of 투표/설문), no longer an entered screen, so only
   // participantImport and messageCompose keep a back link to their parents.
-  assert.match(skeleton, /ENTERED_PARENT[^=]*= \{[^}]*participantImport: "participants"[^}]*messageCompose: "messages"[^}]*\}/u, 'participantImport and messageCompose keep their parents');
+  assert.match(skeleton, /ENTERED_PARENT[^=]*= \{[^}]*participantImport: "participants"[^}]*\}/u, 'participantImport keeps its parent (2026-12-21: 작성 is a tab of 문자·알림톡, no back link)');
   assert.doesNotMatch(skeleton, /ENTERED_PARENT[^=]*= \{[^}]*draws:/u, 'the stage screens are tabs now, not entered screens');
   // The back link is drawn in place but inert.
   assert.match(skeleton, /label: CONSOLE_PAGES\[parent\]\.label, inert: true/u);
@@ -42,8 +42,10 @@ test('the tab row of a loading address is inert and cannot be pressed before the
   const sw = read('console-ui/ConsoleViewSwitch.tsx');
   assert.match(sw, /inert=\{inert\} aria-hidden=\{inert \? "true" : undefined\}/u, 'bundle switches take the inert flag');
   // v1.2 (2026-12-17): the switches are the ones the menu rows need (one row, more than one screen); pageViewSwitch hands each its inert flag.
-  for (const name of ['LuckyDrawViewSwitch', 'PollViewSwitch', 'FormViewSwitch', 'OverviewViewSwitch', 'ReportViewSwitch']) {
-    assert.match(sw, new RegExp(`<${name} eventId=\\{eventId\\} current=\\{pageId\\} inert=\\{inert\\} />`, 'u'), `${name} is drawn inert for its address`);
+  // 2026-12-22 owner (2차): 라이브 이벤트 설정 화면의 막대(LuckyDrawViewSwitch·PollViewSwitch)는 없다.
+  assert.doesNotMatch(sw, /LuckyDrawViewSwitch|PollViewSwitch/u);
+  for (const name of ['FormViewSwitch', 'OverviewViewSwitch', 'ReportViewSwitch']) {
+    assert.match(sw, new RegExp(`<${name} eventId=\\{eventId\\} current=\\{pageId\\} inert=\\{inert\\}( lone)? />`, 'u'), `${name} is drawn inert for its address`);
   }
   assert.match(sw, /const bundle = pageViewSwitch\(pageId, eventId, true\);/u, 'the skeleton asks for every switch inert');
   // The 행사 페이지 sidebar index (EventPageSwitch, W73) and the old bundle switches are gone with the old menu.
@@ -57,19 +59,19 @@ test('the tab row of a loading address is inert and cannot be pressed before the
 test('the work tabs drawn ahead of their workspace come from the same constants as the workspace', () => {
   const sw = read('console-ui/ConsoleViewSwitch.tsx');
   // The skeleton owns no tab text: it reads the shared definitions.
-  // v1.2 (2026-12-17): the in-screen tab rows left are 기본 설정 and 안내 문자 관리; the programs and the send history hold no tab row of their own.
-  assert.match(sw, /import \{ MESSAGE_TEMPLATE_WORK_TABS, SETTINGS_WORK_TABS, type WorkTabsSpec \} from "\.\/console-work-tabs";/u);
-  assert.match(sw, /PENDING_WORK_TABS[^=]*= \{\s*settings: SETTINGS_WORK_TABS,\s*messageTemplates: MESSAGE_TEMPLATE_WORK_TABS,\s*\};/u);
-  for (const label of ['기본 정보', '운영 기능', '진행 단계', '전체 프로그램', '응답·검토', '대형 화면 관리', '발송 내역', '예약 발송', '자동 안내', '템플릿']) {
+  // v1.2 (2026-12-17): the in-screen tab rows left are 기본 설정 only (문자·알림톡 has none since 2026-12-23); the programs and the send history hold no tab row of their own.
+  assert.match(sw, /import \{ SETTINGS_WORK_TABS, type WorkTabsSpec \} from "\.\/console-work-tabs";/u);
+  assert.match(sw, /PENDING_WORK_TABS[^=]*= \{\s*settings: SETTINGS_WORK_TABS,\s*\};/u);
+  for (const label of ['기본 정보', '운영 기능', '진행 단계', '전체 이벤트', '응답·검토', '대형 화면 관리', '발송 내역', '예약 발송', '자동 안내', '템플릿']) {
     assert.ok(!sw.includes(`"${label}"`), `ConsoleViewSwitch does not repeat the tab "${label}"`);
   }
   assert.match(sw, /work\.tabs\.map\(\(tab, index\) => \(\s*<span key=\{tab\.id\}[^>]*>\{tab\.label\}<\/span>/u, 'the skeleton draws the base label of every tab');
   // Each workspace draws its tab row from the same constants.
   const workspaces = {
     SETTINGS_WORK_TABS: 'events/[id]/settings/SettingsWorkspace.tsx',
-    PROGRAMS_WORK_TABS: 'events/[id]/programs/ProgramsWorkspace.tsx',
-    MESSAGE_TEMPLATE_WORK_TABS: 'events/[id]/messages/MessagingWorkspace.tsx',
+    tabSpec: 'events/[id]/programs/ProgramsWorkspace.tsx', // PROGRAMS_WORK_TABS, or PHOTO_WORK_TABS on the photo page
   };
+  assert.match(read(workspaces.tabSpec), /const tabSpec = photoFirst \? PHOTO_WORK_TABS : PROGRAMS_WORK_TABS;/u);
   for (const [name, file] of Object.entries(workspaces)) {
     const source = read(file);
     assert.ok(source.includes(`ariaLabel={${name}.ariaLabel}`), `${file}: the row is named from ${name}`);
@@ -81,8 +83,6 @@ test('the work tabs drawn ahead of their workspace come from the same constants 
   // The definitions: names, order, and what the skeleton cannot know yet (marked where it applies).
   assert.match(WORK_TABS, /SETTINGS_WORK_TABS: WorkTabsSpec = \{\s*ariaLabel: "행사 설정 화면",\s*navLabel: "행사 설정 업무",\s*tabs: \[SETTINGS_TABS\.basics, SETTINGS_TABS\.features\],\s*\};/u);
   assert.match(WORK_TABS, /PROGRAMS_WORK_TABS: WorkTabsSpec = \{\s*ariaLabel: "참여 프로그램 화면",\s*navLabel: "참여 프로그램 업무",\s*tabs: \[PROGRAMS_TABS\.all, PROGRAMS_TABS\.review\],\s*rowWhen: /u, 'the programs row is conditional and says so');
-  assert.match(WORK_TABS, /label: "템플릿", attentionLabel: "템플릿 · 확인 필요"/u, 'the templates tab marks its alternative label');
-  assert.match(WORK_TABS, /id: "history-heading", label: "발송 관리" \}/u, 'message tabs keep their own names');
   assert.match(read('events/[id]/programs/ReviewDrawer.tsx'), /REVIEW_TAB_ID = PROGRAMS_TABS\.review\.id;/u);
   assert.match(read('events/[id]/programs/ProgramsWorkspace.tsx'), /ALL_TAB_ID = PROGRAMS_TABS\.all\.id;/u);
   // The two known limits are written down where the decision lives.

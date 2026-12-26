@@ -61,8 +61,9 @@ test('unified-frame: primary actions live in toolbars or editing areas, feedback
   assert.match(programs, /headerActions=\{/, 'programs create/refresh ride the page header actions');
   // Reopened 2026-11-20: the create action opens the template chooser; the type tile then opens the existing create dialog.
   // Reopened 2026-12-02 (V3.3 V36): the header's one primary action is named 프로그램 만들기.
-  assert.match(programs, /variant="secondary" aria-haspopup="dialog" onClick=\{\(\) => setTemplateOpen\(true\)\}/, "programs create does not compete with the current execution action");
-  assert.match(programs, />\s*프로그램 추가\s*</, "programs keeps the standard create action");
+  // 2026-12-21 owner: 라이브 이벤트 화면을 codex 시안대로 - 「+ 이벤트 만들기」 is the list page's one orange primary at the page header (the opened program has its own).
+  assert.match(programs, /<ProductLink variant="primary" href=\{closeHref\(`\/console\/events\/\$\{encodeURIComponent\(eventId\)\}\/programs\?new=1`\)\} data-create-event/, "programs create is the list header's one primary and opens the 이벤트 만들기 page");
+  assert.match(programs, />\s*이벤트 만들기\s*</, "programs keeps the standard create action");
   const reports = read(REPORTS);
   // The task-first redesign puts create alongside its report list instead of
   // in a separate toolbar, while retaining its real permission gate.
@@ -96,7 +97,7 @@ test('unified-frame: domain sections keep their identities, duplicate menu title
   // (the rail analysis box, the frozen article) instead of a second heading.
   assert.match(reports, /headingId="reports-list"/, 'reports retains reports-list');
   assert.match(reports, /id="reports-analysis" data-workspace-section="reports-analysis"/, 'reports retains reports-analysis');
-  assert.match(reports, /<article ref=\{articleRef\} id="report-detail"/, 'reports retains report-detail');
+  assert.match(reports, /className=\{styles\.slideDesk\} id="report-detail"/, 'reports retains report-detail');
   const programs = read(PROGRAMS);
   assert.doesNotMatch(programs, /headingId="program-module-list"/, 'programs drops the menu-duplicate body title');
   assert.match(programs, /className=\{styles\.moduleList\}/, 'programs keeps the module collection body');
@@ -123,7 +124,7 @@ test('unified-frame: reports navigate through the shared nav, selected report st
   // published/draft state the old record row did.
   assert.match(reports, /role="tablist" aria-label="보고서 선택"/, 'reports pick a saved version through a tab switcher');
   assert.match(reports, /<StatusPill tone=\{report\.status === "PUBLISHED" \? "ok" : "wait"\}/, 'shared state stays visible on frozen records (StatusPill, 2026-11-20)');
-  assert.match(reports, /공유 완료" : "초안"/, 'draft state stays visible on frozen records');
+  assert.match(reports, /잠긴 버전" : "작성 중"/, 'draft state stays visible on frozen records');
 });
 
 test('unified-frame: dialogs use the shared shell with dismissal gates, not bespoke chrome', () => {
@@ -135,11 +136,11 @@ test('unified-frame: dialogs use the shared shell with dismissal gates, not besp
     assert.doesNotMatch(source, /document\.body\.style\.overflow/, `${file} owns no scroll lock`);
     assert.doesNotMatch(source, /addEventListener\("keydown"/, `${file} owns no key listener`);
   }
-  // Reopened 2026-12-06 (owner: W69 보고서 작업 공간): the report editor is docked inline, so it keeps the
-  // dismissal gates without mounting the dialog shell; bespoke chrome stays out either way.
+  // Reopened 2026-12-23 (owner: 가운데 팝업): a new report is made in the shared dialog, an existing one keeps its
+  // docked settings; both close through one gate and bespoke chrome stays out either way.
   {
     const source = read(REPORTS);
-    assert.doesNotMatch(source, /<ConsoleDialog/, 'the report editor is inline, not a dialog');
+    assert.match(source, /if \(!initial\) return \(\s*<ConsoleDialog/, 'only a new report opens the shared dialog');
     assert.match(source, /confirmDialogClose\(\)/, 'escape/backdrop/close still confirm through one gate');
     assert.match(source, /useConsoleDraftGuard\(!pristine/, 'the inline editor still guards unsaved work');
     assert.doesNotMatch(source, /document\.body\.style\.overflow/, 'the inline editor owns no scroll lock');
@@ -205,11 +206,11 @@ test('unified-frame: archived events lock writes while reads and exports stay av
   assert.match(theme, /archived: text\(event\.stage\)\.toUpperCase\(\) === "ARCHIVED"/, 'theme derives the lock from the server stage');
   assert.match(theme, /보관된 행사는 읽기 전용입니다/, 'theme explains the lock inline');
   // Reads and exports keep working: downloads, JSON snapshots, print, views.
-  assert.match(read(PROGRAMS), /attendee-photos\.zip/, 'program photo export stays available');
+  assert.match(read(PROGRAMS) + read('app/console/events/[id]/programs/PhotoGrid.tsx'), /attendee-photos\.zip/, 'program photo export stays available');
   assert.match(read(PHOTOS), /evidence-photos\.zip/, 'evidence archive export stays available');
   assert.match(read(PHOTOS), /원본 다운로드/, 'original downloads stay available');
   assert.match(read(REPORTS), /exportJson\(detail\)/, 'report JSON export stays available');
-  assert.match(read(REPORTS), /window\.print\(\)/, 'report printing stays available');
+  assert.match(read(REPORTS), /openSlides\(detail, true\)/, 'report PDF output stays available');
   assert.match(read(REPORTS), /내용 보기/, 'frozen record reading stays available');
 });
 
@@ -303,7 +304,7 @@ test('unified-frame: draws stay clean on pristine views and explain run readines
   assert.match(draws, /prize\.label\.trim\(\) !== "" \|\| prize\.quantity/, 'default empty prize rows are not edits');
   assert.match(draws, /className=\{styles\.picker\}/, 'the stage picker exists');
   assert.ok(
-    draws.indexOf('className={styles.runRow}') < draws.indexOf('<ConsoleDialog title={editingProgramId'),
+    draws.indexOf('className={styles.runRow}') < draws.indexOf('{programDialog}'),
     'run affordances precede the create/edit dialog'
   );
   assert.match(draws, /titleId="draws-program-dialog-title"/, 'program settings open in a dialog');
@@ -317,11 +318,11 @@ test('unified-frame: frozen reports render their own snapshot, never live data',
   const reports = read(REPORTS);
   assert.match(reports, /capturedLabel/, 'snapshot stamps render compactly');
   assert.match(reports, /집계 기준/, 'captured time reads as the basis, apart from share stamps');
-  assert.match(reports, /savedGroups = snapshotRecords\(detail\?\.snapshot\?\.groups\)/, 'groups come from the frozen report');
-  assert.match(reports, /snapshotValue\(group\.count, "명"\)/, 'saved counts remain visible without inventing zero for invalid data');
-  assert.match(reports, /snapshotPhotos/, 'frozen photos render as images');
-  assert.match(reports, /\/files\/\$\{encodeURIComponent\(fileId\)\}/, 'frozen photos reuse the existing file route');
-  assert.match(reports, /원본 파일을 확인할 수 없습니다/, 'missing frozen files read as unavailable');
+  assert.match(reports, /reportDeck\(/, 'the deck is built from the frozen report snapshot');
+  // 2026-12-21 owner: 보고서 전체 자유 편집 — the figures are written into default elements by the layout module.
+  const slideView = fs.readFileSync(path.join(__dirname, '../apps/web/lib/report-slide-layout.cjs'), 'utf8');
+  assert.match(slideView, /dataSlideFigures\(snapshot\)/, 'frozen counts come from the saved snapshot; a missing value reads "-", never an invented zero');
+  assert.match(read('app/console/events/[id]/reports/use-slide-images.ts'), /\/files\/\$\{encodeURIComponent\(/, 'frozen photos reuse the existing file route');
   assert.match(reports, /조회 기준 시각/, 'live analysis stamps its own basis');
   assert.match(reports, /setLoadedAt\(new Date\(\)\.toISOString\(\)\)/, 'every successful load restamps the analysis');
   // 2026-11-10: 동일한 새로고침 버튼의 접근 이름을 화면에 맞게 구체화했다(시각 변화 없음).
@@ -348,20 +349,13 @@ test('unified-frame: dialogs keep dirty and unresolved dismissal gates', () => {
   assert.match(reports, /if \(pristine\) return true;/);
 });
 
-test('unified-frame: printing emits only the chosen saved snapshot', () => {
+test('unified-frame: the PDF view renders only the chosen saved report', () => {
   const reports = read(REPORTS);
-  assert.match(reports, /articleRef = useRef<HTMLElement>\(null\)/);
-  assert.match(reports, /<article ref=\{articleRef\} id="report-detail"\s*\n\s*className=\{`\$\{styles\.reportDoc\}/);
-  assert.match(reports, /data-layout=\{printLayout\}/);
-  assert.match(reports, /cloneNode\(true\)/);
-  assert.match(reports, /clone\.id = "eventouch-report-print"/);
-  assert.match(reports, /classList\.add\("report-printing"\)/);
-  assert.match(reports, /addEventListener\("afterprint"/);
-  assert.match(reports, /removeEventListener\("afterprint"/);
-  assert.match(reports, /getElementById\("eventouch-report-print"\)\?\.remove\(\)/);
-  assert.match(reports, /classList\.remove\("report-printing"\)/);
-  assert.match(reports, /onClick=\{\(\) => void printReport\(detail\)\}/);
-  assert.doesNotMatch(reports, /onClick=\{\(\) => window\.print\(\)\}/);
+  assert.doesNotMatch(reports, /cloneNode\(true\)|eventouch-report-print|report-printing|printReport/);
+  assert.match(reports, /onClick=\{\(\) => openSlides\(detail, true\)\}/);
+  assert.match(reports, /window\.open\(url, "_blank", "noopener"\)/);
+  const view = read('app/console/events/[id]/reports/[reportId]/slides/SlidesView.tsx');
+  assert.match(view, /window\.print\(\)/);
 });
 
 test('unified-frame: engagement writes keep their command contracts', () => {
@@ -472,8 +466,8 @@ test('engagement-growth: creating a program reveals and focuses the new card', (
   assert.match(programs, /receipt = await postCommand\("module\.save"/, 'create reads the new id from the save receipt');
   assert.match(programs, /createdFocusRef\.current =/, 'create parks a focus request for the new module');
   assert.match(programs, /__latest__/, 'a receipt without an id still lands on the appended last module');
-  assert.match(programs, /id=\{`module-title-\$\{module\.id\}`\}/, 'card headings carry a stable focus target');
-  assert.match(programs, /<h3 className=\{styles\.moduleTitle\} id=\{`module-title-/, 'module headings sit under the group h2 without skipping a level; focus target stays');
+  assert.match(programs, /titleId=\{`module-title-\$\{module\.id\}`\}/, 'card headings carry a stable focus target');
+  assert.match(read('app/console/events/[id]/programs/ProgramDetailParts.tsx'), /<h3 className=\{styles\.title\} id=\{props\.titleId\}/, 'module headings sit under the group h2 without skipping a level; focus target stays');
   assert.match(programs, /scrollIntoView\(\{ block: "nearest" \}\)/, 'create scrolls the new card into view');
   assert.match(programs, /ordered\.slice\(0, moduleLimit\)/, 'rows read in running order (진행 중, 준비 중, 종료), stable inside each group, then windowed');
   assert.match(programs, /onEdit=\{\(\) => openEdit\(module\)\}/, 'edit behavior stays wired per card');

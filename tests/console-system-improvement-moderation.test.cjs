@@ -90,7 +90,9 @@ test('bounded moderation counts read honestly', () => {
     !/\{filtered\.length\}건 표시/.test(SOURCE),
     'must not claim the filtered total as the shown count while only the first page renders'
   );
-  const honest = SOURCE.match(/전체 조건 \{filtered\.length\}건 중 \{shown\.length\}건 표시/g) ?? [];
+  // The photo list moved to PhotoGrid.tsx (시안 05); it keeps the same total-vs-shown line.
+  const photoGrid = fs.readFileSync(path.join(ROOT, 'apps/web/app/console/events/[id]/programs/PhotoGrid.tsx'), 'utf8');
+  const honest = `${SOURCE}\n${photoGrid}`.match(/전체 조건 \{filtered\.length\}건 중 \{shown\.length\}건 표시/g) ?? [];
   assert.equal(honest.length, 3, 'Q&A, photo, and post lists must each show total-vs-shown counts');
 });
 
@@ -120,7 +122,7 @@ test('review line opens the 응답·검토 tab and the shortcut drives one backl
   assert.match(shortcut, /setQaFilter\("edits"\)/, 'edit shortcut must set the nested Q&A filter');
   assert.match(shortcut, /setPhotoFilter\("PENDING"\)/, 'photo shortcut must set the nested photo filter');
   assert.match(shortcut, /setPostFilter\("PENDING"\)/, 'post shortcut must set the nested post filter');
-  assert.match(SOURCE, /filter: "all" \| "unanswered" \| "pending" \| "edits";\s*\n\s*onFilterChange/, 'nested Q&A filter must be lifted, not list-local');
+  assert.match(SOURCE, /filter: "all" \| "unanswered" \| "pending" \| "approved" \| "edits";\s*\n\s*onFilterChange/, 'nested Q&A filter must be lifted, not list-local');
   const drawer = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'apps/web/app/console/events/[id]/programs/ReviewDrawer.tsx'), 'utf8');
   assert.match(drawer, /questionNeedsReview/, 'a question needing both an answer and an approval counts once');
   assert.ok(!/합계|총 \d+건/.test(drawer), 'the drawer shows no summed total across overlapping classes');

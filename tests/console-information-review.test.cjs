@@ -44,7 +44,7 @@ test("reward list keeps connection-only gifts in 확인 필요 with their own pi
 
 test("program draw box points at the quota draw screen and quiz grading names its rule", () => {
   const programs = read("console/events/[id]/programs/ProgramsWorkspace.tsx");
-  assert.match(programs, /쿼터·등급·업체 대상 무대 럭키드로우와 경품 연동은\{" "\}\s*<(?:Link|ProductLink) href=\{props\.closeHref\(`\/console\/events\/\$\{encodeURIComponent\(props\.eventId\)\}\/draws`\)\}>무대 진행<\/(?:Link|ProductLink)>\(럭키드로우\)과 순위 투표 화면에서 관리합니다/u); // Reopened 2026-11-26: the link uses the menu name 럭키드로우·투표.
+  assert.match(programs, /쿼터·등급·업체 대상 무대 럭키드로우와 경품 연동은\{" "\}\s*<(?:Link|ProductLink) href=\{props\.closeHref\(`\/console\/events\/\$\{encodeURIComponent\(props\.eventId\)\}\/draws`\)\}>무대 진행<\/(?:Link|ProductLink)>\(럭키드로우\)과 팀 투표 화면에서 관리합니다/u); // 2026-12-22: 팀 투표. Reopened 2026-11-26: the link uses the menu name 럭키드로우·투표.
   assert.match(programs, /자동 비교는 띄어쓰기와 대소문자, 전각·반각 차이를 무시한 일치 기준입니다/u);
 });
 
@@ -54,18 +54,18 @@ test("attendee home keeps six Korean task labels without exposing category keys"
   // One name per feature (2026-12-16): the screen headers read the plan's names from the one label table.
   for (const key of ["lucky", "roulette", "vote", "stamp"]) assert.ok(landing.includes(`label: HOME_MENU_LABELS.${key}`), key);
   assert.doesNotMatch(landing, />\{menu\.category\}</u);
-  // Reopened 2026-12-11: the home's own entries are the four tiles, in Korean words (no bottom capsule); 2026-12-16 the second is 신청 정보.
+  // Reopened 2026-12-11: the home's own entries are the four tiles, in Korean words (no bottom capsule); 2026-12-23 the second is 행사 안내.
   const tiles = read("event/[slug]/home/HomeTiles.tsx");
-  for (const label of ["모바일 티켓", "신청 정보", "공지사항", "프로그램"]) assert.ok(tiles.includes(`label="${label}"`), label);
+  for (const label of ["모바일 티켓", "행사 안내", "공지사항", "프로그램"]) assert.ok(tiles.includes(`label="${label}"`), label);
   // The extra menus under the tiles carry the plan's own names (기획안 p107).
   const extras = read("../lib/attendee-home-extras.ts");
-  for (const label of ["럭키드로우", "투표/설문", "주관식 퀴즈", "Q&A", "만족도 평가", "스탬프 투어", "포토 이벤트", "행사장 정보", "행사 게시판"]) assert.ok(extras.includes(`: "${label}",`), label);
+  for (const label of ["럭키드로우", "투표/설문", "퀴즈", "Q&A", "만족도 평가", "스탬프 투어", "포토 이벤트", "행사장 정보", "행사 게시판"]) assert.ok(extras.includes(`: "${label}",`), label);
 });
 
 test("operations names booth load, unpublished map drafts, and can edit a desk", () => {
   const ops = read("console/events/[id]/operations/OperationsWorkspace.tsx");
-  assert.match(ops, /인증 \$\{booth\.used\}회 · 잔여 \$\{Math\.max\(0, booth\.capacity - booth\.used\)\} \/ \$\{booth\.capacity\}/u);
-  assert.match(ops, /인증 \$\{booth\.used\}회 · 잔여 제한 없음/u);
+  assert.match(ops, /잔여 \$\{Math\.max\(0, booth\.capacity - booth\.used\)\} \/ \$\{booth\.capacity\}/u);
+  assert.match(ops, /잔여 제한 없음/u);
   assert.match(ops, /function mapMatchesPublished\(boothMap: BoothMapState\): boolean/u);
   assert.match(ops, /boothMap\.draft && !mapMatchesPublished\(boothMap\)/u);
   assert.match(ops, /초안이 아직 게시되지 않았습니다\./u);
@@ -116,7 +116,7 @@ test("participant home offers self-service booth stamping in the ticket tab", ()
   assert.match(home, /const CameraScan = dynamic\(\(\) => import\("\.\.\/\.\.\/\.\.\/CameraScan"\), \{\s*ssr: false,\s*\}\);/su);
   assert.doesNotMatch(home, /import CameraScan from/u, "the scanner is never in the home bundle");
   // Mockup ⑩ (2026-12-16): the board's QR button opens the full-screen scanner; a stamp result closes it for the modal.
-  assert.match(home, /if \(mode === "SELF" && cameraOpen && canVisit && !stampStatus\) \{/u);
+  assert.match(home, /if \(selfScan && cameraOpen && canVisit && !stampStatus\) \{/u);
   assert.match(home, /onDetected=\{\(scanned\) => \{ void submit\(scanned\); \}\}/u);
   assert.match(home, /manualHint="오른쪽 위 「코드 입력」으로 부스 코드를 넣으세요\."/u);
   assert.match(home, /function openStampDialog\(state: StampDialogState\) \{\s*closeScanner\(\);/su);
@@ -136,10 +136,10 @@ test("participant home offers self-service booth stamping in the ticket tab", ()
   assert.match(staff, /참가자 홈 &gt; 부스 인증에서 카메라로 바로 인증하도록 안내/u);
 });
 
-test("the rank vote is named 순위 투표, apart from the poll module", () => {
+test("the stage team vote is named 팀 투표, apart from the poll module (2026-12-22: 순위는 퀴즈 순위만)", () => {
   const draws = read("console/events/[id]/draws/DrawsWorkspace.tsx");
-  assert.match(draws, /key: "vote", type: "vote"[^}]*name: "순위 투표"/u);
-  assert.match(draws, /<h2 className=\{styles\.stageTitle\}>순위 투표<\/h2>/u);
+  assert.match(draws, /key: "vote", type: "vote"[^}]*name: "팀 투표"/u);
+  assert.match(draws, /<h2 className=\{styles\.stageTitle\}>팀 투표<\/h2>/u);
   assert.match(draws, /unit: "표"/u);
   assert.doesNotMatch(draws, /모바일 투표/u);
 });

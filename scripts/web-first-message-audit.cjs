@@ -1,5 +1,6 @@
 'use strict';
 const { ensureCaptureDir } = require('./capture-dir.cjs');
+const { closeRecipientList, openRecipientList, selectedRecipients } = require('./ui-journey-helpers.cjs');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
@@ -28,18 +29,17 @@ async function main() {
       await page.goto(base);await page.locator('#message-compose-open').click();
       await page.locator('#campaign-body').waitFor();
       assert.equal(await page.locator('.recipientDisclosure').count(),0,'CSS modules do not expose an unscoped class');
-      const list=page.locator('#campaign-recipients');await list.waitFor({state:'attached'});assert.equal(await list.isVisible(),false);
-      await page.locator('#recipient-preset-approved').click();assert.match(await page.locator('#recipient-summary').innerText(),/선택 8명/);
-      await page.getByText('명단에서 직접 선택 · 선택 대상 확인',{exact:true}).click();await list.waitFor();assert.equal(await list.locator('li input:checked').count(),8);
-      await page.getByText('명단에서 직접 선택 · 선택 대상 확인',{exact:true}).click();
+      const list=page.locator('#campaign-recipients');assert.equal(await list.count(),0,'the name list opens in its own popup');
+      await page.locator('#recipient-preset-approved').click();assert.equal(await selectedRecipients(page), 8);
+      await openRecipientList(page);assert.equal(await list.locator('li input:checked').count(),8);await closeRecipientList(page);
       await page.locator('#campaign-body').fill('내일 오전 9시에 입장해 주세요.');
       if(width===390){await page.locator('#campaign-schedule-choice input[value="DATE"]').check();await page.locator('#campaign-scheduled').fill('2027-01-15T09:00');}
       await capture('compose');
-      const preview=page.locator('#campaign-submit');assert.equal(await preview.innerText(),width===390?'예약 전 확인':'발송 전 확인');await preview.click();
-      const dialog=page.getByRole('dialog',{name:width===390?'예약 전 확인':'발송 전 확인',exact:true});await dialog.waitFor();
-      assert.equal(posts.length,0);assert.equal(await page.locator('#campaign-final').isEnabled(),false);
-      assert.match(await dialog.innerText(),/전달되지 않습니다/);await capture('review');
-      await page.locator('#campaign-review-ack').check();assert.equal(await page.locator('#campaign-final').innerText(),width===390?'모의 예약 확정':'모의 기록 남기기');
+      const preview=page.locator('#campaign-submit');assert.equal(await preview.innerText(),'연습 기록 남기기');await preview.click();
+      const dialog=page.getByRole('dialog',{name:'8명의 연습 기록을 남길까요?',exact:true});await dialog.waitFor();
+      assert.equal(posts.length,0,'opening the review sends nothing');assert.equal(await page.locator('#campaign-final').isEnabled(),true);
+      assert.match(await dialog.innerText(),/참가자에게는 가지 않/);await capture('review');
+      assert.equal(await page.locator('#campaign-final').innerText(),width===390?'연습 예약하기':'연습 기록 남기기');
       const [r]=await Promise.all([page.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/commands')),page.locator('#campaign-final').click()]);assert.equal(r.status(),201);
       await page.waitForURL(u=>u.pathname.endsWith('/messages'));await page.locator('[data-history-row]').first().waitFor();await capture('result');
       assert.equal(posts.length,1);assert.equal(posts[0].payload.ids.length,8);

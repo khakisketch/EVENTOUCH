@@ -25,6 +25,7 @@ function loadModel() {
     require: (name) => {
       if (String(name).includes('message-attention')) return attention;
       if (String(name).includes('sms-text-validation')) return { findSmsTextIssue: () => null };
+      if (String(name).includes('basic-templates')) return require('../apps/web/lib/basic-templates.cjs');
       throw new Error(`unexpected import ${name}`);
     },
     Map, Set, Date, Intl, JSON, console, URLSearchParams,

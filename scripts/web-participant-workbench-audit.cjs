@@ -12,7 +12,7 @@ const path = require('node:path');
 const { startAuditFixture } = require('./audit-fixture.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
 const axe = require('axe-core').source;
-const { openSheetManage, menuTitle } = require('./ui-journey-helpers.cjs');
+const { confirmAction, openSheetManage, menuTitle } = require('./ui-journey-helpers.cjs');
 const { rosterFilterPillName, rosterFilterBadge, rosterFilterValue, rosterFilterRadio, rosterFilterGroup, chooseRosterFilter } = require('./roster-filter-helpers.cjs');
 const before = process.argv.includes('--before');
 const OUT = path.join(process.env.EVENTOUCH_CAPTURE_ROOT || defaultCaptureDir(`participant-workbench-20261027-${runStamp()}`), before ? 'before' : 'after');
@@ -221,6 +221,7 @@ async function main() {
     await loaded();
     const approveRow = page.getByRole('row').filter({ has: page.getByRole('checkbox', { name: `${pending[0].name} 선택`, exact: true }) });
     await approveRow.getByRole('button', { name: '승인', exact: true }).click();
+    await confirmAction(page, '참가 승인');
     await f.gateway.waitForResponseLoss('participant.status');
     await page.getByRole('button', { name: '같은 요청으로 다시 시도', exact: true }).click();
     await page.getByText(`${pending[0].name} 상태를 ‘참가 확정’`, { exact: false }).first().waitFor();

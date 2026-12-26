@@ -142,7 +142,7 @@ test('contact is gated by its own settings permission, not by the intake permiss
 
 test('policy re-read is a per-field merge with an explicit choice for a real clash, and writes stay locked', () => {
   assert.match(registration, /mergePolicyDraft\(policyOf\(previous\.basics\), live\.policy, policyOf\(basics\)\)/);
-  assert.match(registration, /다른 화면에서 \$\{merge\.changedElsewhere\.map\(\(field\) => POLICY_FIELD_LABEL\[field\]\)\.join\("·"\)\}이\(가\) 바뀌어 최신 값을 반영했습니다/, 'the notice names the changed fields');
+  assert.match(registration, /다른 화면에서 \$\{merge\.changedElsewhere\.map\(\(field\) => POLICY_FIELD_LABEL\[field\]\)\.join\("·"\)\}\$\{iGaParticle\(POLICY_FIELD_LABEL\[merge\.changedElsewhere\[merge\.changedElsewhere\.length - 1\]\]\)\} 바뀌어 최신 값을 반영했습니다/, 'the notice names the changed fields');
   assert.match(registration, /내 입력으로 계속/); assert.match(registration, /최신 사용/);
   assert.match(registration, /const policyLocked = writes\.locked \|\| archived \|\| !canPolicy \|\| Boolean\(policyConflict\);/, 'no save while a clash is unresolved');
   assert.match(registration, /const savedCapacity = Number\(ready\.basics\.capacity\) \|\| 0;/, '자리 남음 reads the saved capacity');

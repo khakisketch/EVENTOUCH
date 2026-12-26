@@ -126,15 +126,27 @@
 .filterChips button::before { content: ""; position: absolute; inset: 8px; z-index: -1; border-radius: 50%; background: var(--surface-sunken); }
 .tierEditor { display: grid; gap: var(--s3); padding-top: var(--s3); border-top: 1px solid var(--line); }
 .tierHeading { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--s2); }
+.tierHead,
 .tierRow {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(110px, 0.45fr) auto;
+  grid-template-columns: minmax(64px, 0.35fr) minmax(0, 1.4fr) minmax(88px, 0.45fr) 152px;
   align-items: end;
   gap: var(--s3);
+  word-break: keep-all;
+}
+.tierHead { padding: 0; font-size: var(--text-sm); font-weight: var(--fw-strong); color: var(--muted); }
+.tierRow {
   padding: var(--s2) 0;
   border: 0;
   border-top: 1px solid var(--line);
   background: transparent;
+}
+.tierRow input { min-height: 44px; }
+.tierTools { display: flex; gap: var(--s1); }
+.tierTools button { min-width: 44px; min-height: 44px; }
+/* 데스크톱은 머리글 한 줄이 칸 이름을 대신하니 칸 라벨은 스크린리더용으로만 둔다. */
+@media (min-width: 769px) {
+  .tierRow .programField > label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 }
 .teamList { display: grid; margin: var(--s3) 0 0; padding: 0; list-style: none; border-top: 1px solid var(--line); }
 .teamItem {
@@ -460,8 +472,11 @@
 
 @media (max-width: 768px) {
   .configGrid, .filterGrid { grid-template-columns: 1fr; }
-  .tierRow { grid-template-columns: minmax(0, 1fr) minmax(88px, 0.45fr); }
-  .tierRow > button { grid-column: 1 / -1; width: 100%; }
+  .tierHead { display: none; }
+  .tierRow { grid-template-columns: minmax(72px, 0.5fr) minmax(0, 1fr); padding: var(--s3); border: 1px solid var(--line); border-radius: var(--r-card); }
+  .tierRow > .programField:nth-child(2) { grid-column: 1 / -1; order: 3; }
+  .tierRow > .programField:nth-child(3) { order: 2; }
+  .tierTools { grid-column: 1 / -1; order: 4; justify-content: flex-end; }
   .programActions > .product-action,
   .configForm > .product-action,
   .preassignBox > .product-action,
@@ -518,3 +533,44 @@
 .revealPreviewCell { display: grid; min-width: 44px; justify-items: center; padding: var(--s1) var(--s2); border: 1px solid var(--line); border-radius: var(--r-ctl); }
 .revealPreviewCell b { font-size: 1.125rem; font-weight: 800; word-break: keep-all; }
 .revealPreviewCell i { font-size: 0.75rem; font-style: normal; color: var(--muted); }
+
+/* 럭키드로우 만들기: 이름·인원만 보이고 나머지는 접어 둔다. 요약 줄은 44px 터치 대상. */
+.programAdvanced { border-top: 1px solid var(--line); padding-top: var(--s2); display: grid; gap: var(--s3); }
+.programAdvanced > summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-size: var(--text-sm); font-weight: var(--fw-strong); color: var(--ink); word-break: keep-all; }
+.programAdvanced[open] > summary { margin-bottom: var(--s2); }
+.programAdvanced > summary { gap: var(--s2); list-style: none; }
+.programAdvanced > summary::-webkit-details-marker { display: none; }
+.programAdvanced > summary::before { content: ""; inline-size: 8px; block-size: 8px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); transition: transform 0.15s; flex: none; }
+.programAdvanced[open] > summary::before { transform: rotate(45deg); }
+@media (prefers-reduced-motion: reduce) { .programAdvanced > summary::before { transition: none; } }
+
+/* 돌리기·멈추기 아래 접어 둔 예전 방식(화면 없이 바로 뽑기·바로 띄우기). */
+.otherWays { display: grid; gap: var(--s2); }
+.otherWays > summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; color: var(--muted); font-size: var(--text-sm); font-weight: var(--fw-strong); word-break: keep-all; }
+.otherWays[open] > .runRow { grid-template-columns: auto minmax(0, 1fr); }
+
+/* 경품 추첨 만들기: 상품 표 하나 + 인원 −/+ + 누구 중에서 뽑나요. */
+.tierEditor .tierHead, .tierEditor .tierRow { grid-template-columns: 90px minmax(0, 1fr) 200px auto; align-items: center; }
+.easyHeading { margin: var(--s3) 0 0; padding: 0; font-size: var(--text-lg); font-weight: var(--fw-heavy); }
+.required { color: var(--brand-hover); font-size: var(--text-sm); }
+.tierStepper { display: flex; align-items: center; gap: var(--s2); }
+.tierStepper button { flex: none; inline-size: 48px; block-size: 48px; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--paper); font-size: 1.25rem; cursor: pointer; }
+.tierStepper button:disabled { opacity: 0.4; cursor: default; }
+.tierEditor .tierStepper input { flex: 0 0 72px; width: 72px; padding-inline: 4px; inline-size: 72px; min-width: 0; text-align: center; font-weight: var(--fw-heavy); appearance: textfield; }
+.tierStepper input::-webkit-inner-spin-button { appearance: none; }
+.tierFoot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s3); }
+.tierTotal { margin: 0; font-weight: var(--fw-heavy); }
+.pool { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: var(--s3); margin: 0; padding: 0; border: 0; }
+.pool legend { margin-bottom: var(--s2); }
+.poolCard { display: flex; align-items: center; gap: var(--s3); min-height: 72px; padding: var(--s3) var(--s4); border: 1px solid var(--line); border-radius: var(--r-card); cursor: pointer; }
+.poolCard:has(input:checked) { border: 2px solid var(--ink); }
+.poolCard input { inline-size: 24px; block-size: 24px; accent-color: var(--ink); }
+.poolCard > span { display: grid; }
+.poolCard > span span { color: var(--muted); font-size: var(--text-sm); }
+@media (max-width: 900px) {
+  .tierEditor .tierHead { display: none; }
+  .tierEditor .tierRow { grid-template-columns: minmax(0, 1fr); padding: var(--s3); border: 1px solid var(--line); border-radius: var(--r-card); }
+  .tierEditor .tierRow > .programField { grid-column: auto; order: 0; }
+  .tierEditor .tierRow .programField > label { position: static; width: auto; height: auto; clip: auto; }
+  .tierEditor .tierTools { grid-column: auto; order: 1; flex-wrap: wrap; justify-content: flex-start; }
+}

@@ -4,8 +4,7 @@ import { consolePageHref } from "../../../console-navigation";
 import LegacyHashRedirect from "../../../LegacyHashRedirect";
 import MessagingWorkspace from "./MessagingWorkspace";
 
-// 문자(알림톡) 발송 (v1.2): the send list. The old template and auto-notice tabs of this screen moved to 안내 문자 관리 (`/messages/templates`),
-// so their `#templates-heading` and `#auto-notify-heading` addresses move there.
+// 보낸 내역(2026-12-23). 템플릿과 자동 안내는 `/messages/templates` 한 화면이라, 옛 `#templates-heading`·`#auto-notify-heading` 주소는 그리로 보낸다.
 export default async function ConsoleMessagesPage({
   params,
   searchParams,

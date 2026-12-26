@@ -68,8 +68,10 @@ test('navigation registry covers every menu page as metadata only', () => {
   // title and the links use one name per row. Pages that are not rows keep their own plain names, spelled here.
   const labels = {
     events: '행사', clients: '고객사', team: '팀·권한',
+    // 2026-12-22 owner (2차): 라이브 이벤트의 하위 화면은 줄이 없는 설정 화면이다(이름은 그대로).
+    programsScene: '전광판 장면', programsDraw: '럭키드로우', programsPoll: '투표/설문', programsQuiz: '퀴즈', programsQa: 'Q&A', programsSurvey: '만족도 평가', screensStatus: '실시간 화면 보기',
     participantRegistration: '참가 접수', participantImport: '명단 가져오기', messageCompose: '문자(알림톡) 발송',
-    live: '현장 모드', programs: '참여 프로그램', draws: '무대 진행', drawsVote: '순위 투표', rewards: '경품 지급', analysis: '기간 분석',
+    live: '현장 모드', programs: '라이브 이벤트', draws: '경품 추첨', drawsRoulette: '모바일 룰렛', drawsLucky: '럭키 번호', drawsVote: '팀 투표', rewards: '경품 지급', analysis: '기간 분석',
   };
   for (const pageId of menu.EVENT_RAIL_PAGE_IDS) labels[pageId] = menu.railLabel(pageId);
   for (const [id, label] of Object.entries(labels)) {
@@ -90,13 +92,15 @@ test('navigation exposes rail order, root ids and existing routes', () => {
   assert.match(nav, /export const EVENT_PAGE_IDS: readonly ConsolePageId\[\] = EVENT_RAIL_PAGE_IDS;/u, 'the rail list owns the order');
   assert.match(nav, /export const EVENT_RAIL_PAGE_IDS: readonly ConsolePageId\[\] = EVENT_MENU_GROUPS\.flatMap\(\(group\) => group\.items\);/u, 'the rows are the groups flattened');
   assert.doesNotMatch(nav, /EVENT_PINNED_PAGE_IDS/u, 'no pinned page any more');
-  assert.equal(menu.EVENT_MENU_GROUPS.length, 7);
-  assert.equal(menu.EVENT_RAIL_PAGE_IDS.length, 25);
+  assert.equal(menu.EVENT_MENU_GROUPS.length, 8); // 2026-12-21 owner: 메뉴를 codex 시안 8개로
+  assert.equal(menu.EVENT_RAIL_PAGE_IDS.length, 22); // 2026-12-25 owner: 스탬프 완주 경품·부스 지도 줄 (→ 22). 2026-12-22 owner (2차): 라이브 이벤트는 현황 한 줄, 하위 화면은 현황 카드의 「설정」
   assert.doesNotMatch(nav, /EVENT_HUBS|ConsoleHub|consoleHubForPage/u, 'the old hub groups are gone');
   // Pages that exist and resolve but have no menu row of their own: each lives under a row (railPageFor) or under none.
   assert.deepEqual(
     quotedList(nav.match(/RAIL_HIDDEN_PAGE_IDS: readonly ConsolePageId\[\] = \[([\s\S]*?)\];/u)[1]).sort(),
-    ['analysis', 'drawsVote', 'draws', 'live', 'messageCompose', 'participantImport', 'participantRegistration', 'programs', 'rewards'].sort(),
+    // 2026-12-22 owner (2차): 라이브 이벤트의 설정 화면(목록·종류별·장면·실시간 화면 보기)도 줄이 없다.
+    ['analysis', 'drawsVote', 'drawsRoulette', 'drawsLucky', 'draws', 'live', 'participantImport', 'participantRegistration', 'rewards',
+      'programs', 'programsDraw', 'programsPoll', 'programsQuiz', 'programsQa', 'programsSurvey', 'programsScene', 'screensStatus', 'messageScheduled'].sort(),
   );
 
   const mainIds = nav.match(/export const MAIN_PAGE_IDS: readonly ConsolePageId\[\] = \[([\s\S]*?)\];/u);
@@ -427,7 +431,7 @@ test('common header contract: entered screens, refresh hint, phone title row, ch
   assert.match(readUi('ConsolePageHeader.tsx'), /data-actions=\{actionsBelow \|\| entered \|\| back \? "below" : undefined\}/u);
   assert.match(readWeb('app/console/console-ui/use-phone-viewport.ts'), /\(max-width: 768px\)/u);
   const theme = readWeb('app/console/events/[id]/page/ThemeWorkspace.tsx');
-  assert.match(theme, /\{saveButton\}\s*<AttendeeScreenMenu label="더 보기" items=\{\[\.\.\.\(publicAvailable \? \[\{ key: "qr", label: "행사 안내 QR"[\s\S]*?\.\.\.revertItems\]\} \/>\s*\{review\}/u, 'every width: 초안 저장 + 더 보기 (QR, 되돌리기 항목) + the primary on one line');
+  assert.match(theme, /\{saveButton\}\s*<AttendeeScreenMenu items=\{\[\.\.\.\(publicAvailable \? \[\{ key: "qr", label: "행사 안내 QR"[\s\S]*?\.\.\.revertItems\]\} \/>\s*\{review\}/u, 'every width: 초안 저장 + QR·되돌리기 buttons in view + the primary');
   assert.doesNotMatch(theme, /if \(phone\) \{/u, 'no separate phone branch for the header actions');
   // The entered screens' title keeps the compact line on phones; every other screen's title is the 44px row (W10).
   assert.equal(cssDeclarations(css, '.pageIdentity h1', '(max-width: 768px)')['line-height'], 'var(--lh-tight)');
@@ -453,7 +457,6 @@ test('stand-alone action links share one shape: brand-text, no resting underline
   // underline it) and spaces its arrow with the one --s1 gap.
   for (const [file, selector] of [
     ['page/attendee-guide-qr.module.css', '.openLink'],
-    ['content/content.module.css', '.crumb'],
     ['event-overview-board.module.css', '.stepLink'],
     ['event-overview-board.module.css', '.trendLink'],
   ]) {

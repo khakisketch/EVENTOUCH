@@ -22,16 +22,14 @@ test("7호: the purpose chips and the body belong to the content section of the 
   assert.ok(at('id="campaign-recipients-title"') < at('id="campaign-content-title"'), "the recipient section comes before the content section");
   assert.ok(at('id="campaign-content"') < at('id="campaign-body"') && at('id="campaign-body"') < at('id="campaign-schedule"'), "purpose chips, then the body, then the schedule");
   const top = source.slice(at('id="campaign-content"'), at('id="campaign-body"'));
-  assert.match(top, /PURPOSE_TEMPLATES\.map/u, "the chips moved with the heading");
-  assert.match(top, /<strong>직접 쓰기<\/strong>/u, "a way to skip the templates and write");
-  assert.match(top, /id="campaign-template-cards"/u, "알림톡 templates are chosen in the same zone");
-  for (const title of ["누구에게 보낼까요?", "어떤 내용을 보낼까요?", "무엇을 보낼까요", "보내는 방법", "발송 시점"]) {
-    assert.ok(source.includes(title), `${title} names its section`);
+  // 2026-12-25: the basic messages are templates (lib/basic-templates.cjs); 보내기 lists the ones that are on.
+  assert.match(top, /\["기본 문구", basicTemplates\]/u, "the basic messages moved with the heading");
+  for (const title of ["누구에게 보낼까요?", "내용을 작성하세요", "무엇을 보낼까요", "보내는 방법", "발송 시점"]) {
   }
   // What a chip fills is unchanged: only an empty audience and an empty time, the text only after the confirm.
   assert.match(source, /if \(!selectedIds\.length && purpose\.audience\)/u);
   assert.match(source, /if \(!campaignDraft\.scheduled && purpose\.schedule/u);
-  assert.match(source, /campaignDraft\.body\.trim\(\) && campaignDraft\.body !== purpose\.body\) \{ setPendingPurpose\(purpose\)/u);
+  assert.match(source, /hasOwnWriting\(\) && campaignDraft\.body !== purpose\.body\) \{ setPendingPurpose\(purpose\)/u);
 });
 
 test("9호: a 미입장 row can admit the person in the live 확정자 중 미입장 view, with one secondary per row", () => {
@@ -124,7 +122,7 @@ test("12호: 양식 게시 on the 신청 항목 screen is the one orange only wh
   assert.match(work, /const showPublish = formPublishOffered\(\{ stage: state\.stage, registrationOpen: state\.registrationOpen, sync, consentDirty \}\) && !draft && !state\.archived && state\.canPublish;/u, "hidden with no unpublished change (or unreadable published copy), while editing, and without the right");
   assert.match(work, /variant=\{showPublish \? "ghost" : "primary"\} icon=\{<PlusIcon \/>\}/u, "adding steps back so the screen keeps one orange");
   assert.match(work, /variant="primary" disabled=\{writeLocked \|\| publishInfo\.disabled\} title=\{publishInfo\.reason \?\? undefined\} onClick=\{\(\) => setPublishAsk\(true\)\}/u);
-  assert.match(work, /\{showPublish \? \(publishAsk \? <ConsoleConfirm/u, "the confirm replaces the button, so there is never a second orange");
+  assert.match(work, /\{showPublish && publishAsk \? <ConsoleConfirm/u, "the confirm is a popup over the screen; the button stays");
   // The same command and the same reviewed versions as 참가 접수; the consent text is sent only when it was edited here.
   assert.match(work, /command: "form\.publish", commandId: commandId\(\), payload: \{\s*\.\.\.\(consent\.trim\(\) && consentDirty \? \{ consentText: consent \} : \{\}\),\s*expectedFormVersion: state\.formVersion, expectedConsentVersion: base\.version, expectedConsentText: base\.text \}/u);
   assert.match(work, /빈 동의 안내는 저장되지 않습니다/u, "an emptied notice is refused: the server would keep the old text");

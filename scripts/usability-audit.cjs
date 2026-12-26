@@ -1,6 +1,7 @@
 'use strict';
+const { openPlayHub } = require('./attendee-play-hub.cjs');
 const assert = require('node:assert/strict');
-const { messageStep, openStudioPanel, chooseScheduleDate, openMessagePanel, closeMessagePanel, openMessageMore, openRecipientList, confirmMessageSend } = require('./ui-journey-helpers.cjs');
+const { confirmAction, messageStep, openStudioPanel, chooseScheduleDate, openMessagePanel, closeMessagePanel, openMessageMore, openRecipientList, confirmMessageSend } = require('./ui-journey-helpers.cjs');
 
 
 // Usability audit: measures how many user operations it takes to finish real
@@ -484,8 +485,26 @@ async function probeKeyboard(page, task, locator, label) {
     if (!found || !found.usable) return null;
     try {
       await resetFocus(page);
-      const toHook = await sweepFor(KEYBOARD_CAP, 'usHook');
-      if (toHook === null) return null;
+      const viaTop = await sweepFor(KEYBOARD_CAP, 'usHook');
+      // 2026-12-21: 레일 메뉴가 한 줄 늘어도(라이브 진행) 실제 키보드 사용자는 「본문으로 건너뛰기」 → 본문 안 이동 수단으로 간다.
+      // 검증된 스킵 링크가 있으면 그 경로(Tab 1 + 본문 안 Tab)도 실제로 눌러 재고, 더 짧은 쪽을 쓴다(스킵 경로 집계와 같은 셈법).
+      let viaSkip = null;
+      if (task.skipLink === 'present') {
+        await resetFocus(page);
+        await page.keyboard.press('Tab');
+        if ((await activeInfo(page)).isSkip) {
+          await page.keyboard.press('Enter');
+          await page.waitForTimeout(300);
+          if ((await focusedMainId(page)) === 'main-content') {
+            const inMain = await sweepFor(KEYBOARD_CAP, 'usHook');
+            if (inMain !== null) viaSkip = 1 + inMain;
+          }
+        }
+      }
+      if (viaTop === null && viaSkip === null) return null;
+      const useSkip = viaSkip !== null && (viaTop === null || viaSkip < viaTop);
+      if (!useSkip) { await resetFocus(page); await sweepFor(KEYBOARD_CAP, 'usHook'); }
+      const toHook = useSkip ? viaSkip : viaTop;
       await page.keyboard.press('Enter');
       await page.waitForTimeout(300);
       const landed = await page.evaluate((id) => {
@@ -748,6 +767,8 @@ async function main() {
         await act(task, () => page.getByRole('checkbox', { name: `${seed.pendingName} 선택` }).check());
         await probeKeyboard(page, task, page.locator('#roster-approve-selected'), '선택 승인 버튼');
         await act(task, () => page.locator('#roster-approve-selected').click());
+        // 2026-12-22: every run is asked first in a popup; answering it is an operator step.
+        await act(task, () => confirmAction(page, '1명 승인'));
         await page.getByText(/명을 승인했습니다/).first().waitFor({ timeout: 15000 });
         const notice = await page.getByText(/명을 승인했습니다/).first().innerText().catch(() => '');
         // Scope the chip to the person's table row: the desktop roster
@@ -847,29 +868,29 @@ async function main() {
         await act(task, () => page.locator('ul[aria-label="참가자 선택"] input[type="checkbox"]').first().check());
         // 완료 closes the dialog (inside openMessageMore) before the next zone, the way an operator who is done choosing would.
         await act(task, () => closeMessagePanel(page, 'who'));
-        await act(task, () => openMessageMore(page));
-        await act(task, () => page.locator('#campaign-title').fill(title));
         await act(task, () => page.locator('#campaign-body').fill('{{이름}}님 사용성 감사 안내입니다.'));
         // V3.3 결정 2: 공급사 미연동 격리에서는 즉시 실제 발송이 막히므로(비활성+사유) 이 과제는 기본값인 모의 발송 기록 경로를 잰다.
-        assert.equal(await page.getByLabel('실제 전송 없이 모의 기록', { exact: false }).isChecked(), true, '미연동 기본값은 모의 발송');
         await messageStep(page, 3);
         await probeKeyboard(page, task, page.locator('#campaign-submit'), '발송 전 확인 버튼');
         await act(task, () => page.locator('#campaign-submit').click());
         await page.locator('#campaign-final').waitFor({ state: 'visible', timeout: 10000 });
-        await act(task, () => confirmMessageSend(page, '모의 기록 남기기'));
-        await page.getByText('모의 발송을 기록했습니다').first().waitFor({ timeout: 15000 });
+        assert.equal(await page.locator('#campaign-simulate').isChecked(), true, '미연동 기본값은 모의 발송');
+        await act(task, () => openMessageMore(page));
+        await act(task, () => page.locator('#campaign-title').fill(title));
+        await act(task, () => confirmMessageSend(page, '연습 기록 남기기'));
+        await page.getByText('연습 기록을 남겼습니다').first().waitFor({ timeout: 15000 });
         // Read the status off the new history table row itself: the page also
         // carries a static "모의 발송도 전달되지 않습니다" warning, so a
         // body-wide match would prove nothing about this campaign. History
-        // renders as <tr data-history-row> (deliveries are nested <li> inside
+        // renders one [data-history-row] per campaign (deliveries are nested inside
         // a collapsed detail), so the row — not a global <li> — is scoped by
         // the exact campaign title.
-        const historyItem = page.locator('tr[data-history-row]').filter({ hasText: title }).first();
+        const historyItem = page.locator('[data-history-row]').filter({ hasText: title }).first();
         const historyTitle = await settledVisible(historyItem);
         const titleExact = historyTitle ? await settledVisible(historyItem.getByText(title, { exact: true })) : false;
         const itemText = await historyItem.innerText().catch(() => '');
         const statusRead = itemText.includes('연결 필요') ? '연결 필요'
-          : ['모의 발송 · 전달 없음', '예약', '발송 요청', '전달'].find((word) => itemText.includes(word)) || ''; // the history pill reads 「모의 발송 · 전달 없음」 (exact text)
+          : ['연습 · 보내지 않음', '예약', '발송 요청', '전달'].find((word) => itemText.includes(word)) || ''; // the history pill reads 「연습 · 보내지 않음」 (exact text)
         const statusExact = historyTitle && statusRead ? await settledVisible(historyItem.getByText(statusRead, { exact: true })) : false;
         task.resultVisible = historyTitle && titleExact && statusRead !== '' && statusExact;
         task.resultNote = `발송 기록에 "${title}" 표시 + 상태 "${statusRead || '읽히지 않음'}"`;
@@ -914,6 +935,8 @@ async function main() {
         await verifySkipLink(page, task);
         await installScrollCounter(page);
         await act(task, () => page.getByRole('button', { name: '부스 추가', exact: true }).click());
+        // 2026-12-25 (owner): step 1 of the popup asks the 인증 방식 (행사 기본값 preselected); 「다음」 opens the booth's fields.
+        await act(task, () => page.getByRole('button', { name: '다음', exact: true }).click());
         await page.locator('#booth-name').waitFor({ state: 'visible', timeout: 10000 });
         await act(task, () => page.locator('#booth-name').fill(boothName));
         await act(task, () => page.locator('#booth-status').selectOption('OPEN'));
@@ -1065,7 +1088,7 @@ async function main() {
         await verifySkipLink(page, task);
         await installScrollCounter(page);
         // 2026-12-01: 게임·투표·부스 인증은 홈의 '참여하기' 허브 안으로 모였다(한 걸음이 늘어난다).
-        await act(task, () => page.getByRole('button', { name: /^참여 프로그램 모두 보기/ }).first().click());
+        await act(task, () => openPlayHub(page));
         await act(task, () => page.getByRole('button', { name: /스탬프 투어/ }).first().click());
         // 2026-12-16: 스탬프 투어 화면은 카메라 스캔이 기본이고, 코드 입력은 「QR을 읽을 수 없나요? 코드로 입력하기」 접힘 안에 있다(한 걸음 더).
         await act(task, () => page.locator('summary', { hasText: '코드로 입력하기' }).first().click());
@@ -1100,7 +1123,7 @@ async function main() {
 
     // ---- Task 9: submit a rank vote (attendee) ----
     {
-      const task = createTask('vote', '순위 투표 제출', 'attendee', ATTENDEE_STEP_CAP);
+      const task = createTask('vote', '팀 투표 제출', 'attendee', ATTENDEE_STEP_CAP);
       const started = Date.now();
       const { context, page } = await newAttendeePage();
       attachErrorListeners(page, task, baseUrl);
@@ -1111,7 +1134,7 @@ async function main() {
         await verifySkipLink(page, task);
         await installScrollCounter(page);
         // 2026-12-01: 게임·투표·부스 인증은 홈의 '참여하기' 허브 안으로 모였다(한 걸음이 늘어난다).
-        await act(task, () => page.getByRole('button', { name: /^참여 프로그램 모두 보기/ }).first().click());
+        await act(task, () => openPlayHub(page));
         await act(task, () => page.getByRole('button', { name: /^투표\/설문/ }).first().click());
         await page.locator('[aria-label="투표 대상 팀"]').waitFor({ state: 'visible', timeout: 15000 });
         await act(task, () => page.getByLabel(`${seed.teamName} 선택`, { exact: true }).click());
@@ -1249,26 +1272,26 @@ async function main() {
         // Reopened 2026-11-26: 직접 고르기 is a modal dialog (#recipient-direct-open); the old inline summary id is gone.
         await act(task, () => openRecipientList(page));
         await act(task, () => page.locator('ul[aria-label="참가자 선택"] input[type="checkbox"]').first().check());
-        await act(task, () => openMessageMore(page));
-        await act(task, () => page.locator('#campaign-title').fill(title));
         await act(task, () => page.locator('#campaign-body').fill('{{이름}}님 사용성 감사 예약 안내입니다.'));
         await messageStep(page, 3);
         // Reopened 2026-11-24 (시안 A): the 시점 pill opens its panel, then 날짜·시각 지정 is chosen (one operator step here).
         await act(task, () => chooseScheduleDate(page));
         await act(task, () => page.locator('#campaign-scheduled').fill(scheduled));
-        await page.getByLabel('실제 전송 없이 모의 기록', { exact: false }).uncheck(); // Reopened 2026-11-24: 미연동 기본값은 모의 발송
         await probeKeyboard(page, task, page.locator('#campaign-submit'), '예약 전 확인 버튼');
         await act(task, () => page.locator('#campaign-submit').click());
         await page.locator('#campaign-final').waitFor({ state: 'visible', timeout: 10000 });
-        await act(task, () => confirmMessageSend(page, '예약 확정'));
-        await page.getByText('예약 등록했습니다').first().waitFor({ timeout: 15000 });
-        const historyItem = page.locator('tr[data-history-row]').filter({ hasText: title }).first();
+        await page.locator('#campaign-simulate').setChecked(false); // Reopened 2026-11-24: 미연동 기본값은 모의 발송
+        await act(task, () => openMessageMore(page));
+        await act(task, () => page.locator('#campaign-title').fill(title));
+        await act(task, () => confirmMessageSend(page, '예약하기'));
+        await page.getByText('예약했습니다. 정한').first().waitFor({ timeout: 15000 });
+        const historyItem = page.locator('[data-history-row]').filter({ hasText: title }).first();
         const historyTitle = await settledVisible(historyItem);
         const titleExact = historyTitle ? await settledVisible(historyItem.getByText(title, { exact: true })) : false;
         const itemText = await historyItem.innerText().catch(() => '');
-        const statusExact = historyTitle ? await settledVisible(historyItem.getByText('예약', { exact: true })) : false;
+        const statusExact = historyTitle ? await settledVisible(historyItem.getByText('예약됨', { exact: true })) : false;
         task.resultVisible = historyTitle && titleExact && itemText.includes('예약') && statusExact;
-        task.resultNote = `발송 기록에 "${title}" + 상태 "예약" 표시`;
+        task.resultNote = `발송 기록에 "${title}" + 상태 "예약됨" 표시`;
         try {
           const state = await readBootstrap(helpers, baseUrl, fixture.manager.cookie);
           const campaign = state.workspaces[eventId].messages.find((item) => item.title === title);
@@ -1412,10 +1435,10 @@ async function main() {
       attachErrorListeners(page, task, baseUrl);
       try {
         await page.goto(`${baseUrl}/console/events/${encodeURIComponent(eventId)}/draws`, { waitUntil: 'networkidle', timeout: 30000 });
-        await page.getByRole('button', { name: '1명 추첨 실행', exact: true }).waitFor({ state: 'visible', timeout: 15000 });
+        await page.getByRole('button', { name: '화면 없이 1명 바로 뽑기', exact: true }).waitFor({ state: 'visible', timeout: 15000 });
         await verifySkipLink(page, task);
         await installScrollCounter(page);
-        const runButton = page.getByRole('button', { name: '1명 추첨 실행', exact: true });
+        const runButton = page.getByRole('button', { name: '화면 없이 1명 바로 뽑기', exact: true });
         await probeKeyboard(page, task, runButton, '추첨 실행 버튼');
         await act(task, () => runButton.click());
         await page.getByRole('button', { name: '추첨 실행', exact: true }).waitFor({ state: 'visible', timeout: 10000 });
@@ -1451,9 +1474,9 @@ async function main() {
       const { context, page } = await newOperatorPage();
       attachErrorListeners(page, task, baseUrl);
       try {
-        // v1.2: 순위 투표 is the second tab of the 투표/설문 row (/draws/vote); open it from the 투표/설문 screen's switch.
+        // v1.2: 팀 투표 is the second tab of the 투표/설문 row (/draws/vote); open it from the 투표/설문 screen's switch.
         await page.goto(`${baseUrl}/console/events/${encodeURIComponent(eventId)}/draws/vote`, { waitUntil: 'networkidle', timeout: 30000 });
-        const voteStage = page.getByRole('button', { name: /^순위 투표/ }).first();
+        const voteStage = page.getByRole('button', { name: /^팀 투표/ }).first();
         if (await voteStage.count() && await voteStage.getAttribute('aria-pressed') === 'false') await act(task, () => voteStage.click());
         const voteSetup = page.locator('summary').filter({ hasText: /^투표 설정/ }).first();
         if (!await voteSetup.evaluate((el) => el.parentElement.open)) await act(task, () => voteSetup.click());
@@ -1585,24 +1608,26 @@ async function main() {
       attachErrorListeners(page, task, baseUrl);
       try {
         await page.goto(`${baseUrl}/console/events/${encodeURIComponent(eventId)}/reports`, { waitUntil: 'networkidle', timeout: 30000 });
-        // 2026-12-16: 보고서가 하나도 없으면 화면이 처음부터 「보고서 설정」 칸을 열어 두고 그 안의 「보고서 만들기」가 제출 단추다. 이미 열려 있으면 여는 단계가 없다(옛 흐름은 목록 위 단추로 창을 열었다).
-        await page.locator('#report-title').waitFor({ state: 'visible', timeout: 15000 });
+        // 2026-12-23: 「보고서 만들기」 단추가 가운데 팝업을 연다.
+        const openCreate = page.getByRole('button', { name: '보고서 만들기', exact: true }).first();
+        await openCreate.waitFor({ state: 'visible', timeout: 15000 });
         await verifySkipLink(page, task);
         await installScrollCounter(page);
+        await act(task, () => openCreate.click());
         await page.locator('#report-title').waitFor({ state: 'visible', timeout: 10000 });
         await act(task, () => page.locator('#report-title').fill(reportTitle));
-        // 2026-12-16: 「보고서 만들기」는 창이 아니라 화면 오른쪽의 「보고서 설정」 칸(aside)을 연다. 목록 위 같은 이름의 단추와 구분해 칸 안의 제출 단추를 고른다.
-        const submit = page.locator('aside').filter({ has: page.locator('#report-title') }).getByRole('button', { name: '보고서 만들기', exact: true });
+        const submit = page.getByRole('dialog', { name: '보고서 만들기', exact: true }).getByRole('button', { name: '보고서 만들기', exact: true });
         await probeKeyboard(page, task, submit, '보고서 만들기 버튼');
         await act(task, () => submit.click());
         await page.getByText('보고서 초안을 만들었습니다').first().waitFor({ timeout: 15000 });
-        // 보고서 목록은 접힌 「보고서 이력」 안의 탭이다. 새 보고서가 거기 탭으로 보이는지 확인하려고 접힘을 열어 본다(확인 동작이며 과제 단계에는 세지 않는다).
+        // 새 보고서가 「보고서 이력」의 탭으로 보이는지 확인한다. 이력은 펼친 채로 시작하므로(2026-12-25) 접어 둔 때에만 연다(확인 동작이며 과제 단계에는 세지 않는다).
         const historyTab = page.getByRole('tablist', { name: '보고서 선택' }).getByRole('tab', { name: new RegExp(reportTitle) });
-        if (!await historyTab.isVisible()) await page.locator('summary').filter({ hasText: /^보고서 이력/ }).click().catch(() => {});
+        const history = page.locator('details').filter({ has: page.locator(':scope > summary', { hasText: /^보고서 이력/ }) }).first();
+        if (!await history.evaluate((element) => element.open).catch(() => true)) await history.locator(':scope > summary').click().catch(() => {});
         const inList = await settledVisible(historyTab);
         const bodyText = await page.evaluate(() => document.body.innerText).catch(() => '');
-        task.resultVisible = inList && bodyText.includes('초안');
-        task.resultNote = `목록에 "${reportTitle}" + 상태 "초안" 표시`;
+        task.resultVisible = inList && bodyText.includes('작성 중');
+        task.resultNote = `목록에 "${reportTitle}" + 상태 "작성 중" 표시`;
         try {
           const state = await readBootstrap(helpers, baseUrl, fixture.manager.cookie);
           const report = state.workspaces[eventId].reports.find((item) => item.title === reportTitle);
@@ -1715,7 +1740,7 @@ async function main() {
         await verifySkipLink(page, task);
         await installScrollCounter(page);
         // 2026-12-01: 게임·투표·부스 인증은 홈의 '참여하기' 허브 안으로 모였다(한 걸음이 늘어난다).
-        await act(task, () => page.getByRole('button', { name: /^참여 프로그램 모두 보기/ }).first().click());
+        await act(task, () => openPlayHub(page));
         await act(task, () => page.getByRole('button', { name: /^럭키드로우/ }).first().click());
         const issue = page.getByRole('button', { name: '럭키번호 발급', exact: true });
         const issuedNumber = page.getByText(/[0-9]+번/).first();
@@ -1768,7 +1793,7 @@ async function main() {
         await verifySkipLink(page, task);
         await installScrollCounter(page);
         // 2026-12-01: 게임·투표·부스 인증은 홈의 '참여하기' 허브 안으로 모였다(한 걸음이 늘어난다).
-        await act(task, () => page.getByRole('button', { name: /^참여 프로그램 모두 보기/ }).first().click());
+        await act(task, () => openPlayHub(page));
         await act(task, () => page.getByRole('button', { name: /룰렛 이벤트/ }).first().click());
         const start = page.getByRole('button', { name: 'START · 서버 추첨 시작', exact: true });
         await start.waitFor({ state: 'visible', timeout: 15000 });

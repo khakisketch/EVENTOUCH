@@ -6,7 +6,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { startStalledResponseProxy } = require('./stalled-response-fixture.cjs');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
-const { openStudioPanel, contentTab, settlePublished } = require('./ui-journey-helpers.cjs');
+const { openStudioPanel, contentTab, settlePublished, closeContentEditor } = require('./ui-journey-helpers.cjs');
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
 const axeSource = require('axe-core').source;
@@ -119,13 +119,13 @@ async function checkDisplayRecovery(page, baseUrl, slug, body, out, check) {
         await page.keyboard.press('Escape');
         await page.goto(`${f.baseUrl}/console/events/${f.eventId}/page`, { waitUntil: 'networkidle' });
         await page.getByRole('button', { name: '게시', exact: true }).click();
-        await page.getByRole('group', { name: '실행 확인', exact: true }).scrollIntoViewIfNeeded();
+        await page.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]').scrollIntoViewIfNeeded();
         await page.screenshot({ path: path.join(out, 'theme-review-before.png') });
       }
     } else {
-      const dialog = page.getByRole('dialog');
+      const dialog = page.getByRole('dialog').last(); // the review opens over the editor popup
       const rowNamed = title => page.locator('#content-panel li').filter({ hasText: title }).last();
-      const crumbBack = async () => { const crumb = page.locator('#content-panel').getByRole('button', { name: /^(공지|일정) 목록으로$/ }); if (await crumb.count()) await crumb.first().click(); };
+      const crumbBack = () => closeContentEditor(page);
       // Open an item's editor from the list (leaving any other open editor first).
       const openItem = async (title, kind = 'notice') => {
         const field = page.locator(kind === 'notice' ? '#content-notice-title' : '#content-program-title');
@@ -135,7 +135,7 @@ async function checkDisplayRecovery(page, baseUrl, slug, body, out, check) {
         await field.waitFor();
       };
       const openReview = async (title, kind = 'notice') => { await openItem(title, kind); await page.getByRole('button', { name: '게시 검토', exact: true }).click(); await dialog.getByRole('heading', { name: kind === 'notice' ? '공지 게시 검토' : '일정 게시 검토', exact: true }).waitFor(); };
-      const savedDraft = async kind => { await dialog.waitFor({ state: 'hidden' }).catch(() => {}); await page.getByText(kind === 'notice' ? '공지 초안을 저장했습니다.' : '일정 초안을 저장했습니다.', { exact: false }).first().waitFor(); };
+      const savedDraft = async kind => { await page.getByText(kind === 'notice' ? '공지 초안을 저장했습니다.' : '일정 초안을 저장했습니다.', { exact: false }).first().waitFor(); };
       publicContext = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: 'ko-KR' });
       screenPage = await publicContext.newPage();
       await screenPage.goto(`${f.baseUrl}/screen/${f.slug}`, { waitUntil: 'networkidle' });
@@ -179,7 +179,7 @@ async function checkDisplayRecovery(page, baseUrl, slug, body, out, check) {
       await page.getByRole('button', { name: '초안 저장', exact: true }).click(); await savedDraft('program');
       check('schedule draft leaves live program unchanged', (await publicRead()).program.some(p => p.title === '파트너 세션'));
       await page.getByRole('button', { name: '게시 검토', exact: true }).click();
-      await dialog.getByText('행사 안내 · 프로그램', { exact: true }).waitFor(); await capture('04-program-review-1280');
+      await dialog.getByText('행사 안내 · 시간표', { exact: true }).waitFor(); await capture('04-program-review-1280');
       await dialog.getByRole('button', { name: '게시하기', exact: true }).click(); await settlePublished(page);
       check('schedule review publishes only the saved revision', (await publicRead()).program.some(p => p.title === '파트너 협업 세션'));
       await contentTab(page, '장소 안내').click();
@@ -291,7 +291,11 @@ async function checkDisplayRecovery(page, baseUrl, slug, body, out, check) {
       await openItem('입장 장소 변경 안내');
       await page.getByRole('button', { name: '게시 내리기', exact: true }).click();
       await dialog.getByRole('heading', { name: '공지 게시 내리기', exact: true }).waitFor(); await capture('06-unpublish-review-1280');
-      await dialog.getByRole('button', { name: '게시 내리기', exact: true }).click(); await settlePublished(page);
+      await dialog.getByRole('button', { name: '게시 내리기', exact: true }).click();
+      // Unpublishing leaves the draft open for editing (publishing closes the editor popup).
+      await page.getByRole('dialog', { name: '게시 완료', exact: true }).getByRole('button', { name: '확인', exact: true }).click();
+      check('the editor stays open after unpublishing', await page.locator('#content-notice-title').inputValue() === '입장 장소 변경 안내');
+      await closeContentEditor(page);
       check('unpublish removes public content and keeps the editable draft', !(await publicRead()).notices.some(n => n.id === notice.id) && (await read()).notices.find(n => n.id === notice.id).draft.title === '입장 장소 변경 안내');
       await screenPage.reload({ waitUntil: 'networkidle' });
       check('unpublishing removes the notice from the selected screen', await screenPage.getByText('서문 데스크에서 QR 티켓을 보여 주세요.', { exact: true }).count() === 0);
@@ -305,7 +309,7 @@ async function checkDisplayRecovery(page, baseUrl, slug, body, out, check) {
       await page.getByRole('button', { name: '초안 저장', exact: true }).click();
       await page.getByText('초안을 저장했습니다. 참가자 화면에는 게시 전까지 적용되지 않습니다.', { exact: true }).waitFor();
       check('participant page draft stays private', (await publicRead()).pageExperience.published.intro === previousIntro);
-      await page.getByRole('button', { name: '게시 검토', exact: true }).click();
+      await page.getByRole('button', { name: '변경 사항 검토', exact: true }).click();
       await dialog.getByRole('heading', { name: '참가자 페이지 게시 검토', exact: true }).waitFor();
       check('page review compares saved design and names its two actual surfaces', await dialog.locator('dd').filter({ hasText: '파트너와 함께 만드는 새로운 연결' }).isVisible() && await dialog.getByText('참가자 홈', { exact: true }).isVisible() && await dialog.getByText('행사 안내', { exact: true }).isVisible());
       await capture('08-theme-review-1280'); await audit('participant page review');
@@ -316,7 +320,7 @@ async function checkDisplayRecovery(page, baseUrl, slug, body, out, check) {
       await page.keyboard.press('Escape'); await dialog.waitFor({ state: 'hidden' });
       check('escape exits page review without publishing', writes.length === beforeEscape);
       await page.setViewportSize({ width: 1280, height: 1000 });
-      await page.getByRole('button', { name: '게시 검토', exact: true }).click();
+      await page.getByRole('button', { name: '변경 사항 검토', exact: true }).click();
       await dialog.getByRole('button', { name: '게시하기', exact: true }).click();
       await page.getByText('게시했습니다. 이 행사를 보는 참가자에게 새 디자인이 적용되었습니다.', { exact: true }).waitFor();
       check('page review publishes the saved design and visibility settings', (await publicRead()).pageExperience.published.intro === '파트너와 함께 만드는 새로운 연결' && (await publicRead()).pageExperience.published.showAnnouncements === false);

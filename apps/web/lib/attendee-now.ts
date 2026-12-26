@@ -78,8 +78,8 @@ function minutesOf(time: string): number {
   return h * 60 + m;
 }
 
-/** The event's own day and hours as the public event carries them. */
-export type HomeEventTime = { date: string | null; start: string | null; end: string | null };
+/** The event's own day and hours as the public event carries them; `ended` once the operator has ended it, `live` while they run it. */
+export type HomeEventTime = { date: string | null; start: string | null; end: string | null; ended?: boolean; live?: boolean };
 
 /** The first and last day the event runs: its own date and every published session. */
 function eventDays(event: HomeEventTime, sessions: HomeSession[]): { first: string | null; last: string | null } {
@@ -158,12 +158,19 @@ export function eventRunning(clock: { date: string; time: string }, event: HomeE
 
 /** Before the event's first day, on its days, or after it ended (the last day's end passed). */
 export function eventPhase(clock: { date: string; time: string }, event: HomeEventTime, sessions: HomeSession[]): "before" | "during" | "after" | null {
+  // The operator ended the event: from then on the clock no longer decides (no D-day, no 「행사 진행 중」).
+  if (event.ended) return "after";
   const { first, last } = eventDays(event, sessions);
   if (!first || !last) return null;
   if (clock.date < first) return "before";
   const lastEnd = sessions.filter((session) => session.date === last).map((session) => session.end || session.start).sort().pop() ?? null;
   const end = event.end && TIME.test(event.end) ? event.end : lastEnd;
-  if (clock.date > last || (clock.date === last && end && clock.time >= end)) return "after";
+  if (clock.date > last || (clock.date === last && end && clock.time >= end)) {
+    // Events run late and the closing draw often comes after the planned end: while the console runs the event,
+    // the clock alone never ends it here. On a later day nothing is sure, so the plain date · place line stays.
+    if (event.live) return clock.date === last ? "during" : null;
+    return "after";
+  }
   return "during";
 }
 
@@ -180,7 +187,8 @@ function dayGap(from: string, to: string): number {
 /**
  * Short on purpose (owner 2026-12-10 「너무 글이 많아」): one bold word and at most one fact.
  * Before: 「D-3 12월 9일 (수)」, 「내일 09:00 시작」. On the day: 「오늘 09:00 시작」, 「지금 <세션>」,
- * 「14:50 <다음 세션>」. After: 「행사 종료」. Without a clock or a date the plain date · place line stays.
+ * 「14:50 <다음 세션>」. After: 「행사 종료」 (never while the console still runs the event). Without a clock or a
+ * date the plain date · place line stays.
  */
 export function homeGuideLine(clock: { date: string; time: string } | null, event: HomeEventTime, sessions: HomeSession[], venue: string): HomeGuideLine {
   const join = (...parts: string[]) => parts.map((part) => part.trim()).filter(Boolean).join(" · ");

@@ -104,9 +104,12 @@ const COMMAND_WRITE_SCOPE = {
   'program.delete': 'programs',
   'timetable.save': 'programs',
   'module.save': 'programs',
+  'quiz.bulk.save': 'programs',
+  'quiz.edit.save': 'programs',
   'module.status': 'programs',
   'module.reveal': 'programs',
   'module.delete': 'programs',
+  'module.remove': 'programs',
   'module.reorder': 'programs',
   'quiz.config.save': 'programs',
   'quiz.set.save': 'programs',
@@ -123,6 +126,7 @@ const COMMAND_WRITE_SCOPE = {
   'draw.run': 'programs',
   'draw.publish': 'programs',
   'display.set': 'programs',
+  'attendee.spotlight.set': 'programs',
   // 독립 스크린: 주소·내용 관리는 programs(display.set과 같은 열쇠), 공개 정보 정책은 개인정보 공개 범위라 settings.
   'screen.create': 'programs',
   'screen.update': 'programs',
@@ -144,6 +148,7 @@ const COMMAND_WRITE_SCOPE = {
   'draw.program.save': 'programs',
   'draw.program.run': 'programs',
   'draw.program.cancel-winner': 'programs',
+  'draw.program.delete': 'programs',
   'draw.style.save': 'programs',
   // 무대 회전(연출): 당첨을 정하지 않지만 행사 대형 화면에 나가므로 draw.program.run과 같은 열쇠.
   'draw.spin.start': 'programs',
@@ -155,6 +160,10 @@ const COMMAND_WRITE_SCOPE = {
   'live.style.save': 'programs',
   // 라이브 진행(순서·진행 위치 저장): 행사장 화면 진행을 따라가는 값이라 프로그램 열쇠.
   'live.run.save': 'programs',
+  // 전광판 장면 만들기·지우기: 행사 대형 화면에 올릴 화면이라 프로그램 열쇠.
+  'scene.save': 'programs',
+  'scene.delete': 'programs',
+  'scene.reorder': 'programs',
   // onsite: desk work
   'desk.save': 'onsite',
   'desk.set-open': 'onsite',
@@ -178,6 +187,7 @@ const COMMAND_WRITE_SCOPE = {
   'arrival.print-result': 'onsite',
   // booth: booths + stamp map
   'booth.save': 'booth',
+  'booth.delete': 'booth',
   'booth.mode': 'booth',
   'booth.mode-reviewed': 'booth',
   'booth.visit': 'booth',
@@ -198,6 +208,8 @@ const COMMAND_WRITE_SCOPE = {
   'autoNotify.save': 'messages',
   'template.save': 'messages',
   'template.archive': 'messages',
+  'template.review-request': 'messages',
+  'template.review-check': 'messages',
   'payment.simulate': 'messages',
   'payment.refund-request': 'messages',
   'payment.refund': 'messages',
@@ -214,6 +226,7 @@ const COMMAND_WRITE_SCOPE = {
   'evidence.photo.add': 'results',
   'evidence.photo.move': 'results',
   'evidence.photo.remove': 'results',
+  'evidence.photo.import': 'results',
   // Compatibility alias: the command dispatcher historically authorized the
   // whole participant executor as 'participants.write'. Callers that still
   // pass the alias get the participants scope; the executors always

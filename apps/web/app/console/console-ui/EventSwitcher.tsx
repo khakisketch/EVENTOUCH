@@ -68,8 +68,8 @@ export function groupEvents(events: SwitchEvent[], eventId: string, query: strin
 type Props = {
   eventId: string;
   pageId: ConsolePageId;
-  /** "rail": a popover beside the desktop rail. "drawer": opens inline inside the phone menu. */
-  variant: "rail" | "drawer";
+  /** "rail": a popover beside the desktop rail. "bar": the event name in the top bar (2026-12-21), a popover under it. "drawer": opens inline inside the phone menu. */
+  variant: "rail" | "drawer" | "bar";
   /** Approvals waiting per event, already limited by the shell to what this account may see. */
   pending?: Readonly<Record<string, number>>;
   /** The current-event card; it is the control itself. */
@@ -115,15 +115,16 @@ export default function EventSwitcher({ eventId, pageId, variant, pending, child
   const anchorFromCard = (): CSSProperties | undefined => {
     if (!trigger.current) return undefined;
     const rect = trigger.current.getBoundingClientRect();
+    if (variant === "bar") return { top: rect.bottom + 6, left: Math.max(8, rect.left), maxHeight: `calc(100vh - ${rect.bottom + 22}px)` };
     const rail = trigger.current.closest("aside")?.getBoundingClientRect();
     return { top: Math.max(8, rect.top), left: Math.max(rect.right, rail?.right ?? 0) + 8, maxHeight: `calc(100vh - ${Math.max(8, rect.top) + 16}px)` };
   };
 
   const toggle = (byKeyboard: boolean) => {
     const next = !open;
-    if (next && variant === "rail") setAnchor(anchorFromCard());
+    if (next && variant !== "drawer") setAnchor(anchorFromCard());
     // A keyboard opening moves focus into the list once it is ready (P2-1); a pointer opening leaves it on the card.
-    focusListOnReady.current = next && byKeyboard && variant === "rail";
+    focusListOnReady.current = next && byKeyboard && variant !== "drawer";
     setOpen(next);
     // A click does not focus a button in Safari and Firefox; without this, focus stays in the hidden menu search (or
     // falls to <body>) and Escape would close the whole drawer instead of this list.
@@ -166,7 +167,7 @@ export default function EventSwitcher({ eventId, pageId, variant, pending, child
       const target = event.target as Node;
       if (root.current && !root.current.contains(target) && !panelRef.current?.contains(target)) setOpen(false);
     };
-    const onViewport = () => { if (variant === "rail") setOpen(false); };
+    const onViewport = () => { if (variant !== "drawer") setOpen(false); };
     // The popover is anchored to the card, so a scroll outside the panel (the page, or the
     // rail itself) moves the card and the popover follows it; once the card has left the
     // screen there is nothing to anchor to and the popover closes. Following instead of
@@ -180,7 +181,7 @@ export default function EventSwitcher({ eventId, pageId, variant, pending, child
     };
     const onScroll = (event: Event) => {
       const target = event.target;
-      if (variant !== "rail" || (target instanceof Node && panelRef.current?.contains(target))) return;
+      if (variant === "drawer" || (target instanceof Node && panelRef.current?.contains(target))) return;
       if (!frame) frame = window.requestAnimationFrame(follow);
     };
     document.addEventListener("pointerdown", onPointer);
@@ -207,7 +208,7 @@ export default function EventSwitcher({ eventId, pageId, variant, pending, child
   const groups = groupEvents(events, eventId, searchable ? query : "");
 
   const panel = (
-        <nav ref={panelRef} id={`${id}-panel`} aria-label="행사 바꾸기" className={styles.panel} data-variant={variant} style={variant === "rail" ? anchor : undefined}>
+        <nav ref={panelRef} id={`${id}-panel`} aria-label="행사 바꾸기" className={styles.panel} data-variant={variant === "drawer" ? "drawer" : "rail"} style={variant !== "drawer" ? anchor : undefined}>
           {load.kind === "loading" || load.kind === "idle" ? (
             <p className={styles.note} role="status">행사 목록을 불러오는 중입니다.</p>
           ) : load.kind === "failed" ? (
@@ -268,7 +269,7 @@ export default function EventSwitcher({ eventId, pageId, variant, pending, child
         if (event.key === "Escape" && open) { event.preventDefault(); event.stopPropagation(); close(); return; }
         // Not a trap (P2-1): the popover is portalled out of the rail's tab order, so leaving it past either end hands
         // focus back to the card, where Tab goes on through the rail.
-        if (event.key !== "Tab" || !open || variant !== "rail" || !panelRef.current?.contains(document.activeElement)) return;
+        if (event.key !== "Tab" || !open || variant === "drawer" || !panelRef.current?.contains(document.activeElement)) return;
         const stops = [...panelRef.current.querySelectorAll<HTMLElement>("input, button, a[href]")];
         if (event.shiftKey ? document.activeElement === stops[0] : document.activeElement === stops[stops.length - 1]) { event.preventDefault(); close(); }
       }}>
@@ -277,7 +278,7 @@ export default function EventSwitcher({ eventId, pageId, variant, pending, child
         <span className="sr-only">행사 바꾸기</span>
         <span aria-hidden="true" className={styles.chevron} />
       </button>
-      {open ? (variant === "rail" && typeof document !== "undefined" ? createPortal(panel, document.body) : panel) : null}
+      {open ? (variant !== "drawer" && typeof document !== "undefined" ? createPortal(panel, document.body) : panel) : null}
     </div>
   );
 }

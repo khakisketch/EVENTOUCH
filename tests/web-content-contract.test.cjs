@@ -103,14 +103,13 @@ test('web-console-content-gates-on-the-same-management-membership', () => {
 
 test('web-console-content-editors-sit-beside-the-phone-and-wire-field-errors', () => {
   const workspace = read('app/console/events/[id]/content/ContentWorkspace.tsx');
-  // Editors are inline beside the always-on phone; only the phone sheet is a
-  // modal dialog. Workspace owns title ids and dismissal gates.
+  // Editors are centred popups with the phone preview inside. Workspace owns title ids and dismissal gates.
   assert.match(workspace, /<ContentPhonePreview/);
   assert.match(workspace, /<ConsoleDialog titleId="content-phone-title"/);
-  assert.match(workspace, /id="content-notice-dialog-title"/);
-  assert.match(workspace, /id="content-program-dialog-title"/);
-  assert.match(workspace, /if \(canCloseNoticeDialog\(\)\) setNoticeDialogOpen\(false\)/);
-  assert.match(workspace, /if \(canCloseProgramDialog\(\)\) setProgramDialogOpen\(false\)/);
+  assert.match(workspace, /titleId="content-notice-dialog-title"/);
+  assert.match(workspace, /titleId="content-program-dialog-title"/);
+  assert.match(workspace, /canClose=\{canCloseNoticeDialog\}/);
+  assert.match(workspace, /canClose=\{canCloseProgramDialog\}/);
   const dialog = read('app/console/console-ui/ConsoleDialog.tsx');
   assert.match(dialog, /role="dialog"/);
   assert.match(dialog, /aria-modal=\{docked \? undefined : true\}/);
@@ -150,6 +149,7 @@ test('web-console-shell-groups-content-before-field-programs-and-settings', () =
   assert.match(navigation, /content: "content",/);
   assert.match(navigation, /contentProgram: "content\/program",/);
   assert.match(navigation, /contentVenue: "content\/venue",/);
-  // Menu order: 행사 설정 (기본 설정, 참가자 양식 설정, then the content rows) sits before 리포트 (the oracle test pins the full order).
-  assert.match(navigation, /items: \["settings", "form", "content", "contentProgram", "contentVenue", "programsBoard", "attendeePage"\]/);
+  // 2026-12-21 owner: 메뉴를 codex 시안 8개로 — the content rows are the tabs of 행사 안내 페이지; 행사 설정 keeps 기본 설정 and 참가자 양식 설정 (the oracle test pins the full order).
+  assert.match(navigation, /items: \["attendeePage", "content", "contentProgram", "contentVenue", "programsBoard"\]/);
+  assert.match(navigation, /items: \["settings", "form"\]/);
 });

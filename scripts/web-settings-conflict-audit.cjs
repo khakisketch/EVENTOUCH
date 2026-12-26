@@ -211,7 +211,7 @@ const axeSource = require('axe-core').source;
     const publishName = /^(양식 게시|양식 게시·접수 열기|양식 다시 게시|변경 게시)$/;
     const publishConfirmed = async () => {
       await publishFromForm().click();
-      await page.getByRole('group', { name: '실행 확인' }).getByRole('button', { name: publishName }).click();
+      await page.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]').getByRole('button', { name: publishName }).click();
     };
     const raceConsent = async (text) => {
       const latest = await workspace();
@@ -319,7 +319,7 @@ const axeSource = require('axe-core').source;
       (async () => {
         // The intake is closed and the draft has unpublished changes, so 참가 접수 asks first; the reviewed versions are sent on the confirm.
         await fresh.getByRole('button', { name: '접수 열기', exact: true }).click();
-        await fresh.getByRole('group', { name: '실행 확인' }).getByRole('button', { name: '접수 열기', exact: true }).click();
+        await fresh.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]').getByRole('button', { name: '접수 열기', exact: true }).click();
       })(),
     ]);
     assert.equal(fieldConflict.status(), 409, 'opening intake publishes the draft that was reviewed, so a changed draft is refused');

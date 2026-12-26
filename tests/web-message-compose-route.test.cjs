@@ -24,14 +24,14 @@ test('the compose address resolves to its own page without rewriting the list ad
 });
 
 test('the compose page registers, links, lights the message rail item and stays off the menu', () => {
-  assert.equal(navigation.CONSOLE_PAGES.messageCompose.title, '메시지 작성');
+  assert.equal(navigation.CONSOLE_PAGES.messageCompose.title, '보내기');
   assert.equal(navigation.consolePageHref('messageCompose', 'e 1'), '/console/events/e%201/messages/compose');
   assert.equal(navigation.consolePageHref('messageCompose', ''), undefined, 'no id yields no link');
-  assert.equal(navigation.railPageFor('messageCompose'), 'messages', 'the rail lights 메시지');
-  assert.ok(navigation.RAIL_HIDDEN_PAGE_IDS.includes('messageCompose'), 'no rail row of its own');
-  assert.ok(!navigation.EVENT_RAIL_PAGE_IDS.includes('messageCompose'));
-  // The menu-search terms stay on the list destination (writing is not a menu item).
-  assert.deepEqual(navigation.consolePageDescription('messageCompose'), navigation.CONSOLE_PAGES.messages.description, 'the compose screen shares the message description line');
+  // 2026-12-21 (codex 03): 작성 is the first tab of 문자·알림톡 (the section opens on it); 발송 내역 is the second.
+  assert.equal(navigation.railPageFor('messageCompose'), 'messageCompose', 'compose lights its own tab');
+  assert.ok(!navigation.RAIL_HIDDEN_PAGE_IDS.includes('messageCompose'));
+  assert.equal(navigation.EVENT_RAIL_PAGE_IDS.filter((id) => id.startsWith('message'))[0], 'messageCompose', 'the section opens on the compose screen');
+  assert.equal(navigation.eventSwitchPageFor('messageCompose'), 'messages');
 });
 
 test('the rail card keeps the current menu page when switching events, except compose which falls back to the list', () => {
@@ -43,11 +43,11 @@ test('the rail card keeps the current menu page when switching events, except co
 
 test('the first-entry skeleton keeps the compose header and draws no tab row', () => {
   const skeleton = read('console-ui/ConsoleRouteSkeleton.tsx');
-  assert.match(skeleton, /ENTERED_PARENT[^=]*= \{[^}]*messageCompose: "messages"/u, 'the back link names 메시지');
+  assert.doesNotMatch(skeleton, /ENTERED_PARENT[^=]*= \{[^}]*messageCompose/u, 'compose is a tab now: no inert back link');
   const view = read('console-ui/ConsoleViewSwitch.tsx');
   assert.match(view, /if \(pageId === "messageCompose"\) return null;/u, 'no tab row is drawn ahead of the compose workspace');
   // v1.2 (2026-12-17): the held tab rows are 기본 설정 and 안내 문자 관리 (템플릿 | 자동 안내); the send list screens hold none.
-  assert.match(view, /PENDING_WORK_TABS[^=]*= \{\s*settings: SETTINGS_WORK_TABS,\s*messageTemplates: MESSAGE_TEMPLATE_WORK_TABS,\s*\};/u, 'the list skeleton holds the tabs of the screens that have them');
+  assert.match(view, /PENDING_WORK_TABS[^=]*= \{\s*settings: SETTINGS_WORK_TABS,\s*\};/u, 'the list skeleton holds the tabs of the screens that have them');
 });
 
 test('the close return carries the compose address and the drafts stay on the event', () => {

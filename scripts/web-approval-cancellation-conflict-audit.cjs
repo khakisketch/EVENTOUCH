@@ -1,5 +1,6 @@
 'use strict';
 const assert = require('node:assert/strict');
+const { confirmAction } = require('./ui-journey-helpers.cjs');
 const crypto = require('node:crypto');
 const path = require('node:path');
 const { source: axeSource } = require('axe-core');
@@ -50,7 +51,7 @@ const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
       assert.deepEqual(await page.evaluate(async () => (await window.axe.run(document)).violations.filter(v => ['serious', 'critical'].includes(v.impact))), []);
       await page.screenshot({ path: path.join(out, `selection-${width}.png`), fullPage: true });
     }
-    const [approval] = await Promise.all([page.waitForResponse(response => response.url().endsWith('/commands') && response.request().method() === 'POST'), page.locator('#roster-approve-selected').press('Enter')]);
+    const [approval] = await Promise.all([page.waitForResponse(response => response.url().endsWith('/commands') && response.request().method() === 'POST'), page.locator('#roster-approve-selected').press('Enter').then(() => confirmAction(page, '1명 승인'))]);
     assert.equal(approval.status(), 200, JSON.stringify(await approval.json()));
     await page.getByText(/1명을 승인했습니다/).first().waitFor();
     let after = await read();
@@ -77,6 +78,7 @@ const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
       return route.continue();
     });
     await page.locator('#roster-approve-selected').click();
+    await confirmAction(page, '1명 승인');
     if (lost) {
       await page.getByRole('button', { name: '같은 요청으로 다시 시도', exact: true }).click();
       assert.equal(attempts[0], attempts[1]);

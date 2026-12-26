@@ -55,13 +55,14 @@ const { messageStep, openCampaignDetail, closeCampaignDetail, campaignDrawer } =
     const generic = page.locator('[data-history-row]').filter({ hasText: '합성 일반 예약' });
     // W16: a history row carries one status pill (「확인 필요」 for a held reservation); actions and reasons live in the 메시지 상세 drawer.
     await row.getByText('확인 필요', { exact: true }).waitFor();
-    assert.equal(await generic.getByText('확인 필요', { exact: true }).count(), 1, 'the due generic reservation is flagged only as due, never as a recipient hold');
+    await generic.getByText('보내기를 기다림', { exact: true }).waitFor();
+    assert.equal(await generic.getByText('보내기를 기다림', { exact: true }).count(), 1, 'the due generic reservation is flagged only as due, never as a recipient hold');
     const genericDrawer = await openCampaignDetail(page, '합성 일반 예약');
-    assert.equal(await genericDrawer.getByRole('button', { name: '발송 실행' }).isEnabled(), true);
+    assert.equal(await genericDrawer.getByRole('button', { name: '지금 보내기' }).isEnabled(), true);
     assert.equal(await genericDrawer.getByText(/수신자의 이름·참가 상태·그룹·연락처가 달라졌거나/).count(), 0);
     await closeCampaignDetail(page);
     const detail = await openCampaignDetail(page, '합성 이름 예약');
-    assert.equal(await detail.getByRole('button', { name: '발송 실행' }).isDisabled(), true);
+    assert.equal(await detail.getByRole('button', { name: '지금 보내기' }).isDisabled(), true);
     await detail.getByText(`요청 당시: ${person.name}`, { exact: true }).waitFor();
     await detail.getByText('현재 이름: 합성 현재 이름', { exact: true }).waitFor();
     await detail.getByText('메시지에 삽입할 이름이 변경됐습니다.', { exact: true }).waitFor();
@@ -80,7 +81,7 @@ const { messageStep, openCampaignDetail, closeCampaignDetail, campaignDrawer } =
     await legacyDetail.getByText('변경된 수신자 상세를 확인할 수 없습니다. 참가자 명단을 다시 확인하세요.', { exact: true }).waitFor();
     await openCampaignDetail(page, '합성 이름 예약');
     await campaignDrawer(page).getByRole('button', { name: '예약 취소' }).click();
-    await page.getByRole('group', { name: '실행 확인' }).getByRole('button', { name: '예약 취소하기' }).click();
+    await page.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]').getByRole('button', { name: '예약 취소하기' }).click();
     await campaignDrawer(page).getByRole('button', { name: '내용·대상 불러오기' }).click();
     // Reloading a reservation whose recipients changed now leaves the recipients empty (summary says so) instead of carrying the old selection over.
     await page.locator('#campaign-reload-summary').getByText(/내용을 불러왔습니다 · 받는 사람은 비워 두었습니다/).waitFor();

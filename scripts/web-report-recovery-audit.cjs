@@ -1,4 +1,5 @@
 'use strict';
+// axe reads the screen, not the slide pictures: a slide is the report document in the owner's template colours (기획안 p87~104).
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
@@ -107,7 +108,7 @@ async function verifyPhotoPrint(fixture, browser, out, workspace) {
     for (const width of [320, 390, 768, 1280]) {
       await page.setViewportSize({ width, height: 844 });
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
-      assert.deepEqual(await page.evaluate(async () => (await window.axe.run()).violations
+      assert.deepEqual(await page.evaluate(async () => (await window.axe.run({ exclude: [['[data-slide-frame]']] })).violations
         .filter(issue => ['serious', 'critical'].includes(issue.impact)).map(issue => issue.id)), []);
     }
     await page.getByRole('button', { name: '사진 제외하고 인쇄', exact: true }).press('Enter');
@@ -261,7 +262,7 @@ async function main() {
     await page.screenshot({ path: path.join(out, 'unconfirmed-390.png'), fullPage: true });
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
     await page.evaluate(axeSource);
-    assert.deepEqual(await page.evaluate(async () => (await window.axe.run()).violations.filter((v) => ['serious', 'critical'].includes(v.impact)).map((v) => v.id)), []);
+    assert.deepEqual(await page.evaluate(async () => (await window.axe.run({ exclude: [['[data-slide-frame]']] })).violations.filter((v) => ['serious', 'critical'].includes(v.impact)).map((v) => v.id)), []);
     await page.setViewportSize({ width: 1280, height: 900 });
     await dialog.getByRole('button', { name: '같은 요청 다시 시도' }).click();
     await dialog.waitFor({ state: 'hidden' });
@@ -328,7 +329,7 @@ async function main() {
     await fixture.harness.database.query('UPDATE event_workspaces SET payload=$2::jsonb WHERE event_id=$1', [fixture.eventId, JSON.stringify(legacyWorkspace)]);
     await page.reload({ waitUntil: 'networkidle' });
     await page.getByRole('tab', { name: '합성 기존 보고서' }).click();
-    await page.getByRole('button', { name: '내용 편집' }).click();
+    await page.getByRole('button', { name: '슬라이드 편집' }).click();
     assert.equal((await page.locator('#report-summary').inputValue()).length, 2100);
     const beforeLegacySave = ids['report.update'].length;
     await dialog.getByRole('button', { name: '수정 저장' }).click();
@@ -352,7 +353,7 @@ async function main() {
     const readDraft = async () => (await workspace()).reports.find((item) => item.id === sharedDraft.id);
     await page.goto(`${fixture.baseUrl}/console/events/${fixture.eventId}/reports?closeReport=${sharedDraft.id}#report-${sharedDraft.id}`);
     await page.locator('article').getByText('공동 작업 보고서', { exact: true }).waitFor();
-    await page.getByRole('button', { name: '내용 편집', exact: true }).click();
+    await page.getByRole('button', { name: '슬라이드 편집', exact: true }).click();
     await page.locator('#report-title').fill('내가 작성한 제목');
     await page.locator('#report-summary').fill('내가 작성한 요약');
     await remote('report.update', { id: sharedDraft.id, title: '다른 탭 제목', subtitle: '다른 탭 부제', summary: '기본 요약' });
@@ -444,7 +445,7 @@ async function main() {
       await page.setViewportSize({ width, height: 844 });
       await source.scrollIntoViewIfNeeded();
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
-      assert.deepEqual(await page.evaluate(async () => (await window.axe.run()).violations
+      assert.deepEqual(await page.evaluate(async () => (await window.axe.run({ exclude: [['[data-slide-frame]']] })).violations
         .filter(item => ['serious', 'critical'].includes(item.impact)).map(item => item.id)), []);
       if ([390, 1280].includes(width)) await page.screenshot({ path: path.join(out, `attendance-review-${width}.png`) });
     }
