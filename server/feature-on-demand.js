@@ -57,6 +57,11 @@ function wanted(command, input, workspace) {
     const type = String((input && input.type) || '').trim().toLowerCase();
     return MODULE_TYPES.has(type) ? [type] : [];
   }
+  // 예전에 기능을 꺼 둔 행사에 남아 있는 사진·게시글도 승인하면 참가자에게 보인다.
+  if (command === 'photo.moderate' || command === 'post.moderate') {
+    if (String((input && input.status) || '').trim().toUpperCase() !== 'APPROVED') return [];
+    return [command === 'photo.moderate' ? 'photo' : 'board'];
+  }
   // 예전에 기능을 꺼 둔 행사의 이벤트도 다시 열거나 휴대폰에 띄우면 켜진다.
   if (command === 'module.status') return String((input && input.status) || '').trim().toUpperCase() === 'OPEN' ? moduleFeature(workspace, input.id) : [];
   if (command === 'attendee.spotlight.set') {

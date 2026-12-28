@@ -162,8 +162,9 @@
 .photoGrid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
-  gap: var(--s2);
-  margin: 0;
+  align-items: start; /* 설명은 사진 바로 아래에 붙는다(옆 사진이 더 길어도). */
+  gap: var(--s4) var(--s2);
+  margin: var(--s4) 0 0;
   padding: 0;
   list-style: none;
 }

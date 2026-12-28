@@ -6,9 +6,10 @@ import { useCallback, useMemo, useState } from "react";
 import { canWriteEvent } from "../../../../../lib/event-capabilities";
 import ConsoleNotice from "../../../console-ui/ConsoleNotice";
 import type { BoardData } from "../live-board/use-board-data";
+import { onScreen } from "../to-screen/to-screen-model";
 import type { Tvs } from "../to-screen/use-tvs";
 import NoticeFlow, { type NoticeFlowAt } from "./NoticeFlow";
-import { noticeShown, noticeWhere, onScreen, parseNotices, phoneStateOf } from "./notice-model";
+import { noticeShown, noticeWhere, parseNotices, phoneStateOf } from "./notice-model";
 
 export function useNotices(eventId: string, state: BoardData, tvs: Tvs, reload: () => void) {
   const [flow, setFlow] = useState<NoticeFlowAt | null>(null);

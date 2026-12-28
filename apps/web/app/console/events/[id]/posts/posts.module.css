@@ -1,0 +1,231 @@
+/* 사진·게시글(시안 11). 고르는 단추는 console-ui의 Seg·CountTabs, 창은 step-dialog가 갖는다. */
+.page {
+  display: grid;
+  gap: var(--s5);
+}
+
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s3) var(--s4);
+}
+
+/* ---- 사진 ---- */
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(max(208px, (100% - 3 * var(--s4)) / 4), 1fr));
+  gap: var(--s5) var(--s4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.thumb {
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  inline-size: 100%;
+  aspect-ratio: 16 / 10;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-card);
+  background: var(--chip-neutral);
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.thumb img {
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+}
+
+.thumb svg {
+  inline-size: 28px;
+  block-size: 28px;
+}
+
+.under {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  margin-block-start: var(--s2);
+}
+
+.who {
+  flex: 1 1 0;
+  min-inline-size: 0;
+  margin: 0;
+  line-height: 1.4;
+}
+
+.who b {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: var(--text-md);
+  font-weight: var(--fw-strong);
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.who small {
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.tools {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--s1);
+}
+
+.tools button {
+  white-space: nowrap;
+}
+
+/* ---- 게시글 ---- */
+.rows {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  border-block-start: 1px solid var(--line);
+  list-style: none;
+}
+
+.rows > li {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s4);
+  padding-block: var(--s4);
+  border-block-end: 1px solid var(--line);
+}
+
+.text {
+  display: grid;
+  flex: 1 1 0;
+  gap: var(--s1);
+  min-inline-size: 0;
+}
+
+.text .who {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--s2);
+}
+
+.words {
+  max-inline-size: 72ch;
+  margin: 0;
+  font-size: var(--text-md);
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: keep-all;
+}
+
+.more {
+  justify-self: center;
+}
+
+/* ---- 창 안에서 크게 보기 ---- */
+.big {
+  display: grid;
+  gap: var(--s3);
+  margin: 0;
+}
+
+.big img {
+  display: block;
+  inline-size: 100%;
+  max-block-size: min(52vh, 480px);
+  border-radius: var(--r-card);
+  background: var(--chip-neutral);
+  object-fit: contain;
+}
+
+.big > span {
+  display: grid;
+  place-items: center;
+  min-block-size: 200px;
+  border-radius: var(--r-card);
+  background: var(--chip-neutral);
+  color: var(--muted);
+}
+
+.big blockquote {
+  margin: 0;
+  padding: var(--s4);
+  border-radius: var(--r-card);
+  background: var(--chip-neutral);
+  font-size: var(--text-md);
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: keep-all;
+}
+
+.big figcaption {
+  display: grid;
+  gap: 2px;
+}
+
+.big figcaption b {
+  font-size: var(--text-md);
+  font-weight: var(--fw-strong);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: keep-all;
+}
+
+.big figcaption small {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+/* 휴대폰: 사진은 두 줄로, 버튼은 이름 아래에. */
+@media (max-width: 640px) {
+  .bar > [role="radiogroup"] {
+    inline-size: 100%;
+  }
+
+  .bar > [role="radiogroup"] > button {
+    flex: 1 1 0;
+    padding-inline: var(--s2);
+  }
+
+  .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--s5) var(--s3);
+  }
+
+  .under {
+    flex-wrap: wrap;
+  }
+
+  .under .who {
+    flex-basis: 100%;
+  }
+
+  .under .tools {
+    inline-size: 100%;
+  }
+
+  .under .tools > button:first-child:not([data-row-menu]) {
+    flex: 1 1 auto;
+  }
+
+  .rows > li {
+    display: grid;
+    gap: var(--s3);
+  }
+
+  .rows .tools {
+    gap: var(--s2);
+  }
+}

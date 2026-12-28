@@ -1179,34 +1179,6 @@ a.pill:hover {
   color: var(--brand-text);
 }
 
-.display-photo-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
-  gap: var(--s4);
-}
-
-.display-photo-grid figure {
-  margin: 0;
-  display: grid;
-  gap: var(--s2);
-}
-
-.display-photo-grid img {
-  width: 100%;
-  max-height: 46svh;
-  object-fit: cover;
-  border-radius: var(--radius);
-}
-
-.display-photo-grid figcaption {
-  display: -webkit-box;
-  overflow: hidden;
-  color: var(--muted);
-  font-size: var(--h3);
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-}
-
 .display-footer {
   display: flex;
   justify-content: space-between;

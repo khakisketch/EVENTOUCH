@@ -12,3 +12,8 @@ export default function Switch({ label, on, onChange, disabled = false, describe
     </button>
   );
 }
+
+/** 제목 줄의 「부스 사용」·「사진 받기」처럼 이름이 옆에 보이는 스위치. 글자를 눌러도 바뀐다. */
+export function NamedSwitch({ label, ...props }: { label: string; on: boolean; onChange: (on: boolean) => void; disabled?: boolean }) {
+  return <label className={styles.named}>{label}<Switch label={label} {...props} /></label>;
+}

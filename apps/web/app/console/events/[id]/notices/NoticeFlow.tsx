@@ -14,12 +14,12 @@ import { friendlyError, type Step, type Target } from "../live-board/live-board-
 import { useRunCommand } from "../live-board/use-run-command";
 import TvPreview, { screenSrc } from "../to-screen/TvPreview";
 import WhereStep from "../to-screen/WhereStep";
-import { MAIN_NAME, PHONES_NAME, displayTitle, placeWords, quotedObject, tvState } from "../to-screen/to-screen-model";
+import { MAIN_NAME, PHONES_NAME, displayTitle, onScreen, placeWords, quotedObject, tvState } from "../to-screen/to-screen-model";
 import { useSettling } from "../to-screen/use-settling";
 import { useStepRunner, type Tvs } from "../to-screen/use-tvs";
 import styles from "../to-screen/to-screen.module.css";
 import {
-  cutTvs, firstWords, lowerSentence, lowerSteps, noticeShown, onScreen, parseNotice, publishStep, saveStep, showSteps, shownTargetsOf,
+  cutTvs, firstWords, lowerSentence, lowerSteps, noticeShown, parseNotice, publishStep, saveStep, showSteps, shownTargetsOf,
   type Notice, type NoticeWords, type PhoneState,
 } from "./notice-model";
 

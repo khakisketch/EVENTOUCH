@@ -648,9 +648,25 @@ function toggleQuestionLike(ctx, input) {
     ...(guarded ? { confirmedQuestionText: questionText } : {}) } };
 }
 
+// 콘솔의 「사진 받기」·「게시글 받기」를 끄면 새로 올리는 것을 받지 않는다(올라온 것은 그대로 보인다).
+// 받는 프로그램을 만든 적이 없는 예전 행사는 지금처럼 기능만 켜져 있으면 받는다.
+function ensureReceiving(ctx, type) {
+  const made = list(ctx.workspace.modules).filter((module) => module && module.type === type);
+  if (!made.length || made.some((module) => module.published === true && module.status === 'OPEN')) return;
+  throw ctx.fail(409, `지금은 ${type === 'photo' ? '사진' : '게시글'}을 받지 않습니다`, undefined, type === 'photo' ? 'PHOTO_CLOSED' : 'BOARD_CLOSED');
+}
+
+// 콘솔은 화면에서 본 상태를 함께 보낸다: 그사이 다른 운영자가 처리했으면 그 결정을 뒤집지 않는다.
+function guardModeration(ctx, item, input) {
+  if (input.expectedStatus !== undefined && input.expectedStatus !== item.status) {
+    throw ctx.fail(409, '다른 운영자가 먼저 처리했습니다. 지금 상태를 확인하세요', undefined, 'MODERATION_CHANGED');
+  }
+}
+
 async function submitPhoto(ctx, input) {
   ensureAttendeeCanSubmit(ctx);
   featureEnabled(ctx, 'photo');
+  ensureReceiving(ctx, 'photo');
   const image = await ctx.resolveFile(input.image, {
     eventId: ctx.event.id,
     contentTypes: ['image/png', 'image/jpeg', 'image/webp'],
@@ -675,7 +691,9 @@ function moderatePhoto(ctx, input) {
   if (!photo || !['PENDING', 'APPROVED', 'HIDDEN'].includes(status)) {
     throw ctx.fail(400, '사진과 처리 상태를 확인하세요');
   }
-  featureEnabled(ctx, 'photo');
+  // 숨기는 것은 기능을 꺼 둔 행사에서도 된다.
+  if (status === 'APPROVED') featureEnabled(ctx, 'photo');
+  guardModeration(ctx, photo, input);
   photo.status = status;
   return { body: { photo: { ...photo } } };
 }
@@ -683,6 +701,7 @@ function moderatePhoto(ctx, input) {
 function submitPost(ctx, input) {
   ensureAttendeeCanSubmit(ctx);
   featureEnabled(ctx, 'board');
+  ensureReceiving(ctx, 'board');
   const post = {
     id: ctx.commandId,
     participantId: ctx.participant.id,
@@ -699,7 +718,8 @@ function moderatePost(ctx, input) {
   const post = list(ctx.workspace.posts).find((item) => item.id === ctx.clean(input.id, 120));
   const status = ctx.clean(input.status, 16).toUpperCase();
   if (!post || !['APPROVED', 'HIDDEN'].includes(status)) throw ctx.fail(400, '게시글과 처리 상태를 확인하세요');
-  featureEnabled(ctx, 'board');
+  if (status === 'APPROVED') featureEnabled(ctx, 'board');
+  guardModeration(ctx, post, input);
   post.status = status;
   return { body: { post: { ...post } } };
 }

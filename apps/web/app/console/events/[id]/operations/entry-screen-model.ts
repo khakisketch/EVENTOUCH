@@ -2,7 +2,7 @@
 
 import type { Step } from "../live-board/live-board-model";
 import type { ConsoleScreen, ScreensView } from "../programs/screens-model";
-import { backSentence, placeWords, tvState } from "../to-screen/to-screen-model";
+import { airLine, backSentence, placeWords, tvState, type AirLine } from "../to-screen/to-screen-model";
 
 export const ENTRY_TITLE = "입장·퇴장 고객";
 /** 모든 출입구를 한 TV에 보인다(서버의 screens.js ALL_DESKS). */
@@ -57,11 +57,8 @@ export function entryAir(tvs: ConsoleScreen[]): EntryAir {
 const names = (tvs: ConsoleScreen[]) => placeWords(tvs.map((tv) => tv.name));
 
 /** 제목 옆 한 줄: 「로비 TV에 나오는 중」. 아무 데도 없으면 null. */
-export function airWords({ on, covered }: EntryAir): { text: string; tone: "on" | "off" | "idle" } | null {
-  const lit = on.filter((tv) => tvState(tv) === "on");
-  if (lit.length) return { text: `${names(lit)}에 나오는 중`, tone: "on" };
-  if (on.length) return { text: `${names(on)} 연결 끊김`, tone: "off" };
-  return covered.length ? { text: `이벤트가 끝나면 ${names(covered)}에 나옵니다`, tone: "idle" } : null;
+export function airWords({ on, covered }: EntryAir): AirLine | null {
+  return airLine({ main: false, tvs: on }) ?? (covered.length ? { text: `이벤트가 끝나면 ${names(covered)}에 나옵니다`, tone: "idle" } : null);
 }
 
 /** 내리면 무엇이 나오는지. */

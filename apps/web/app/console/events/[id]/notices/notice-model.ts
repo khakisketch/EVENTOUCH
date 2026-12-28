@@ -5,7 +5,7 @@ import { normalizeHomeMenus } from "../../../../../lib/attendee-home-menus";
 import { noticeHex } from "../../../../../lib/notice-color";
 import type { Step, Target } from "../live-board/live-board-model";
 import type { ConsoleScreen } from "../programs/screens-model";
-import { MAIN_NAME, PHONES_NAME, backSentence, placeWords, tvState } from "../to-screen/to-screen-model";
+import { MAIN_NAME, PHONES_NAME, backSentence, placeWords, shownOn, tvState, type Shown } from "../to-screen/to-screen-model";
 
 type Loose = Record<string, unknown>;
 const record = (value: unknown): Loose | null => (typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Loose) : null);
@@ -49,13 +49,8 @@ export function noticeIdsOf(display: Loose | null | undefined): string[] {
 
 const idsOnTv = (tv: Pick<ConsoleScreen, "content">): string[] => (tv.content.kind === "program" ? noticeIdsOf(tv.content.display) : []);
 
-export type NoticeShown = { main: boolean; /** 이 공지를 띄운 TV와, 행사 대형 화면을 따라 보이는 TV. */ tvs: ConsoleScreen[] };
-export function noticeShown(id: string, display: Loose, tvs: ConsoleScreen[]): NoticeShown {
-  const main = noticeIdsOf(display).includes(id);
-  return { main, tvs: tvs.filter((tv) => tvState(tv) !== "cut" && (idsOnTv(tv).includes(id) || (main && tv.content.kind === "follow"))) };
-}
-export const onScreen = (shown: NoticeShown): boolean => shown.main || shown.tvs.length > 0;
-export function shownTargetsOf(notice: Notice, shown: NoticeShown): Target[] {
+export const noticeShown = (id: string, display: Loose, tvs: ConsoleScreen[]): Shown => shownOn((item) => noticeIdsOf(item).includes(id), display, tvs);
+export function shownTargetsOf(notice: Notice, shown: Shown): Target[] {
   return [...(notice.published ? [{ kind: "phones" as const }] : []), ...(shown.main ? [{ kind: "main" as const }] : []), ...shown.tvs.map((tv) => ({ kind: "screen" as const, id: tv.id }))];
 }
 
@@ -68,7 +63,7 @@ export function phoneStateOf(event: Loose, workspace: Loose): PhoneState {
 }
 
 /** 줄의 상태 말(「휴게실 TV와 참가자 휴대폰에 나오는 중」). hot = TV에 나오는 중. */
-export function noticeWhere(notice: Notice, shown: NoticeShown, phones: PhoneState): { note: string; hot: boolean } {
+export function noticeWhere(notice: Notice, shown: Shown, phones: PhoneState): { note: string; hot: boolean } {
   const lit = shown.tvs.filter((tv) => tvState(tv) === "on").map((tv) => tv.name);
   const places = [...(shown.main ? [MAIN_NAME] : []), ...lit, ...(notice.published && phones === "open" ? [PHONES_NAME] : [])];
   const extra = [...(notice.pinned ? ["맨 위에 고정"] : []), ...(notice.waiting ? ["고친 글은 아직 안 나옴"] : [])];
@@ -79,7 +74,7 @@ export function noticeWhere(notice: Notice, shown: NoticeShown, phones: PhoneSta
   return { note: [base, ...extra].join(" · "), hot };
 }
 
-export const cutTvs = (shown: NoticeShown): ConsoleScreen[] => shown.tvs.filter((tv) => tvState(tv) !== "on");
+export const cutTvs = (shown: Shown): ConsoleScreen[] => shown.tvs.filter((tv) => tvState(tv) !== "on");
 
 function noticeDisplay(ids: string[]): Loose { return { type: "notice", noticeId: ids[0], ...(ids.length > 1 ? { noticeIds: ids } : {}) }; }
 function tvStep(content: Loose, targets: string[]): Step { return { command: "screen.content.set", payload: { targets, expected: {}, content } }; }
@@ -112,7 +107,7 @@ export function lowerSteps(notice: Notice, display: Loose, tvs: ConsoleScreen[])
   ];
 }
 /** 내린 뒤에 무엇이 나오는지. */
-export function lowerSentence(notice: Notice, shown: NoticeShown, display: Loose): string {
+export function lowerSentence(notice: Notice, shown: Shown, display: Loose): string {
   const others = (ids: string[]) => ids.some((id) => id !== notice.id);
   const mainStays = shown.main && others(noticeIdsOf(display));
   const own = shown.tvs.filter((tv) => idsOnTv(tv).includes(notice.id));

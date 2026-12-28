@@ -4,6 +4,7 @@
 
 import { useState } from "react";
 import { eulParticle } from "../../../../../lib/korean-particle.cjs";
+import { whenWords } from "../../../../../lib/when-words";
 import StepDialog, { QUIT_EDITING, QUIT_MAKING, type StepAction } from "../../../console-ui/StepDialog";
 import { StepChips, StepChoice, StepInput, StepLine, StepNote, StepRow } from "../../../console-ui/StepParts";
 import EventAsk, { ReleaseKeeper } from "../EventAsk";
@@ -240,10 +241,8 @@ function Answers({ eventId, seed, booth, onClose, onChanged, onDone }: Shared & 
   );
 }
 
-const WHEN = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", month: "long", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
-const when = (at: string): string => { const time = Date.parse(at); return Number.isFinite(time) ? WHEN.format(time) : ""; };
 const visitNote = (visit: Visit): string => [
-  when(visit.at), visit.delta ? `이용권 ${visit.delta > 0 ? "+" : "−"}${Math.abs(visit.delta)}장${visit.balance === null ? "" : ` (합계 ${visit.balance}장)`}` : "", visit.undone && visit.reason ? `취소 이유: ${visit.reason}` : "",
+  whenWords(visit.at), visit.delta ? `이용권 ${visit.delta > 0 ? "+" : "−"}${Math.abs(visit.delta)}장${visit.balance === null ? "" : ` (합계 ${visit.balance}장)`}` : "", visit.undone && visit.reason ? `취소 이유: ${visit.reason}` : "",
 ].filter(Boolean).join(" · ");
 
 /** 최근 방문. 잘못 찍은 것은 이유를 적고 취소한다. 기록은 지워지지 않고 「취소함」으로 남는다. */

@@ -2105,38 +2105,40 @@ function ModuleSection(props: {
 
       {module.type === "photo" ? (
         <>
-          <ValidatedForm
-            onSubmit={(event) => {
-              event.preventDefault();
-              const file = (event.currentTarget.elements.namedItem(`photo-file-${module.id}`) as HTMLInputElement | null)?.files?.[0];
-              if (!file || !props.canSubmit || props.hasPending) return;
-              props.onPhoto(file);
-            }}
-          >
-            <div>
-              <span id={`photo-file-label-${module.id}`} className={styles.fieldLabel}>사진 선택</span>
-              <p className={styles.help}>큰 사진은 자동으로 줄여서 올립니다.</p>
-              <PhotoPicker id={`photo-file-${module.id}`} labelId={`photo-file-label-${module.id}`} disabled={!props.canSubmit || busy || props.hasPending} fileName={props.photoName} onChange={props.setPhotoName} />
-              {props.formMessage("image") ? <AttendeeFieldError>{props.formMessage("image")}</AttendeeFieldError> : null}
-            </div>
-            <div>
-              <label htmlFor={`photo-caption-${module.id}`}>사진 설명</label>
-              <input
-                id={`photo-caption-${module.id}`}
-                maxLength={300}
-                value={props.caption}
-                disabled={props.hasPending || busy}
-                aria-invalid={Boolean(props.formMessage("caption"))}
-                aria-describedby={props.formMessage("caption") ? `photo-caption-${module.id}-error` : undefined}
-                onChange={(event) => props.setCaption(event.target.value)}
-              />
-              {props.formMessage("caption") ? <AttendeeFieldError id={`photo-caption-${module.id}-error`}>{props.formMessage("caption")}</AttendeeFieldError> : null}
-            </div>
-            {props.generalMessage ? <AttendeeFieldError>{props.generalMessage}</AttendeeFieldError> : null}
-            <ProductButton type="submit" className="button button-primary" disabled={!props.canSubmit || busy || props.hasPending || !props.photoName}>
-              {props.submitting === props.formKey ? "제출 중…" : "사진 공유"}
-            </ProductButton>
-          </ValidatedForm>
+          {module.status === "OPEN" ? (
+            <ValidatedForm
+              onSubmit={(event) => {
+                event.preventDefault();
+                const file = (event.currentTarget.elements.namedItem(`photo-file-${module.id}`) as HTMLInputElement | null)?.files?.[0];
+                if (!file || !props.canSubmit || props.hasPending) return;
+                props.onPhoto(file);
+              }}
+            >
+              <div>
+                <span id={`photo-file-label-${module.id}`} className={styles.fieldLabel}>사진 선택</span>
+                <p className={styles.help}>큰 사진은 자동으로 줄여서 올립니다.</p>
+                <PhotoPicker id={`photo-file-${module.id}`} labelId={`photo-file-label-${module.id}`} disabled={!props.canSubmit || busy || props.hasPending} fileName={props.photoName} onChange={props.setPhotoName} />
+                {props.formMessage("image") ? <AttendeeFieldError>{props.formMessage("image")}</AttendeeFieldError> : null}
+              </div>
+              <div>
+                <label htmlFor={`photo-caption-${module.id}`}>사진 설명</label>
+                <input
+                  id={`photo-caption-${module.id}`}
+                  maxLength={300}
+                  value={props.caption}
+                  disabled={props.hasPending || busy}
+                  aria-invalid={Boolean(props.formMessage("caption"))}
+                  aria-describedby={props.formMessage("caption") ? `photo-caption-${module.id}-error` : undefined}
+                  onChange={(event) => props.setCaption(event.target.value)}
+                />
+                {props.formMessage("caption") ? <AttendeeFieldError id={`photo-caption-${module.id}-error`}>{props.formMessage("caption")}</AttendeeFieldError> : null}
+              </div>
+              {props.generalMessage ? <AttendeeFieldError>{props.generalMessage}</AttendeeFieldError> : null}
+              <ProductButton type="submit" className="button button-primary" disabled={!props.canSubmit || busy || props.hasPending || !props.photoName}>
+                {props.submitting === props.formKey ? "제출 중…" : "사진 공유"}
+              </ProductButton>
+            </ValidatedForm>
+          ) : <p className={styles.help} role="status">지금은 사진을 받지 않습니다.</p>}
           {props.photos.length ? (
             <ul className={styles.photoGrid}>
               {props.photos.map((photo) => (
@@ -2165,32 +2167,34 @@ function ModuleSection(props: {
 
       {module.type === "board" ? (
         <>
-          <ValidatedForm
-            onSubmit={(event) => {
-              event.preventDefault();
-              if (!props.postBody.trim() || !props.canSubmit || busy || props.hasPending) return;
-              props.onSubmit("post.submit", { body: props.postBody.trim() }, "게시글을 등록했습니다. 운영자 승인 후 공개됩니다.");
-            }}
-          >
-            <div>
-              <label htmlFor={`post-${module.id}`}>게시글 작성</label>
-              <textarea data-resize-none="true"
-                id={`post-${module.id}`}
-                rows={3}
-                maxLength={500}
-                value={props.postBody}
-                disabled={props.hasPending || busy}
-                aria-invalid={Boolean(props.formMessage("body"))}
-                aria-describedby={props.formMessage("body") ? `post-${module.id}-error` : undefined}
-                onChange={(event) => props.setPostBody(event.target.value)}
-              />
-              {props.formMessage("body") ? <AttendeeFieldError id={`post-${module.id}-error`}>{props.formMessage("body")}</AttendeeFieldError> : null}
-            </div>
-            {props.generalMessage ? <AttendeeFieldError>{props.generalMessage}</AttendeeFieldError> : null}
-            <ProductButton type="submit" className="button button-primary" disabled={!props.postBody.trim() || !props.canSubmit || busy || props.hasPending}>
-              {props.submitting === props.formKey ? "제출 중…" : "게시글 등록"}
-            </ProductButton>
-          </ValidatedForm>
+          {module.status === "OPEN" ? (
+            <ValidatedForm
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (!props.postBody.trim() || !props.canSubmit || busy || props.hasPending) return;
+                props.onSubmit("post.submit", { body: props.postBody.trim() }, "게시글을 등록했습니다. 운영자 승인 후 공개됩니다.");
+              }}
+            >
+              <div>
+                <label htmlFor={`post-${module.id}`}>게시글 작성</label>
+                <textarea data-resize-none="true"
+                  id={`post-${module.id}`}
+                  rows={3}
+                  maxLength={500}
+                  value={props.postBody}
+                  disabled={props.hasPending || busy}
+                  aria-invalid={Boolean(props.formMessage("body"))}
+                  aria-describedby={props.formMessage("body") ? `post-${module.id}-error` : undefined}
+                  onChange={(event) => props.setPostBody(event.target.value)}
+                />
+                {props.formMessage("body") ? <AttendeeFieldError id={`post-${module.id}-error`}>{props.formMessage("body")}</AttendeeFieldError> : null}
+              </div>
+              {props.generalMessage ? <AttendeeFieldError>{props.generalMessage}</AttendeeFieldError> : null}
+              <ProductButton type="submit" className="button button-primary" disabled={!props.postBody.trim() || !props.canSubmit || busy || props.hasPending}>
+                {props.submitting === props.formKey ? "제출 중…" : "게시글 등록"}
+              </ProductButton>
+            </ValidatedForm>
+          ) : <p className={styles.help} role="status">지금은 게시글을 받지 않습니다.</p>}
           {props.posts.length ? (
             <ul className={styles.entryList}>
               {props.posts.map((post) => (

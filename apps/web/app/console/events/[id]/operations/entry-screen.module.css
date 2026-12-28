@@ -37,38 +37,3 @@
   font-size: 4.4cqw;
   font-weight: var(--fw-strong);
 }
-
-/* 제목 옆 「로비 TV에 나오는 중」 */
-.air {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--s2);
-  min-block-size: 32px;
-  margin: 0;
-  padding-inline: var(--s3);
-  border-radius: var(--r-pill);
-  background: var(--brand-tint);
-  color: var(--brand-text);
-  font-size: var(--text-sm);
-  font-weight: var(--fw-strong);
-  word-break: keep-all;
-}
-
-.air::before {
-  flex: none;
-  inline-size: 8px;
-  block-size: 8px;
-  border-radius: 50%;
-  background: currentColor;
-  content: "";
-}
-
-.air[data-tone="off"] {
-  background: var(--danger-soft);
-  color: var(--danger);
-}
-
-.air[data-tone="idle"] {
-  background: var(--chip-neutral);
-  color: var(--ink);
-}

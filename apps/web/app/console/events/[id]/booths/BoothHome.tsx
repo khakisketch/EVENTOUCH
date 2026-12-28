@@ -9,7 +9,7 @@ import ConsoleEmptyState from "../../../console-ui/ConsoleEmptyState";
 import { PlusIcon } from "../../../console-ui/ConsoleIcons";
 import RowMenu, { type RowMenuItem } from "../../../console-ui/RowMenu";
 import StatusPill from "../../../console-ui/StatusPill";
-import Switch from "../../../console-ui/Switch";
+import { NamedSwitch } from "../../../console-ui/Switch";
 import { consolePageHref } from "../../../console-navigation";
 import { BoothPosters } from "../operations/DeskPoster";
 import { eventOver } from "../operations/gate-model";
@@ -72,7 +72,7 @@ function Booths({ page, frame, publicBase }: BoothPageProps & { publicBase: stri
         description: (facts.using && boothsLine(facts, now)) || undefined,
         actions: (
           <>
-            <span className={styles.use}><span id="booth-use">부스 사용</span><Switch label="부스 사용" on={facts.using} disabled={!can("event.features")} onChange={(on) => ask({ do: "use", on })} /></span>
+            <NamedSwitch label="부스 사용" on={facts.using} disabled={!can("event.features")} onChange={(on) => ask({ do: "use", on })} />
             {facts.using && canEdit && !over ? <ProductButton type="button" variant="primary" icon={<PlusIcon />} aria-haspopup="dialog" data-booth-add="" onClick={() => ask({ do: "add" })}>부스 추가</ProductButton> : null}
           </>
         ),

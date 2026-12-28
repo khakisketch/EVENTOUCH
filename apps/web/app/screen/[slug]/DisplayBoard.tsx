@@ -1172,6 +1172,8 @@ export default function DisplayBoard({
     lead?: React.ReactNode;
     quiz?: { scale: string; state: "open" | "closed" | "revealed" };
     poll?: { scale: "s" | "m" | "l"; rows: number; short: boolean };
+    /** 참가자 사진: 사진이 남은 높이를 채운다. */
+    photos?: boolean;
     notice?: boolean;
     /** A draw that has no result yet: drawn on the ordinary stage with the join QR, not on the winner stage. */
     waiting?: boolean;
@@ -1352,16 +1354,20 @@ export default function DisplayBoard({
   } else if (data.display.type === "photo" && data.photos.length) {
     // One photo event names the scene; with several (or none) the photos are the whole event's.
     const photoEvents = data.modules.filter((item) => item.type === "photo" && item.title);
+    const photos = data.photos.slice(0, 6);
     selected = {
       key: "photo",
       title: photoEvents.length === 1 ? photoEvents[0].title : "함께한 순간",
+      photos: true,
       body: (
-        <div className="display-photo-grid">
-          {data.photos.slice(0, 6).map((photo) => (
+        <div className={stageStyles.photos} data-photo-wall="" style={{ "--photo-cols": photos.length === 4 ? 2 : Math.min(3, photos.length) } as React.CSSProperties}>
+          {photos.map((photo) => (
             <figure key={photo.id}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img className={stageStyles.photoBack} src={photo.fileId || photo.data} alt="" aria-hidden="true" decoding="async" />
+              {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={photo.fileId || photo.data} alt={photo.caption} decoding="async" />
-              <figcaption>{photo.caption}</figcaption>
+              {photo.caption ? <figcaption><span>{photo.caption}</span></figcaption> : null}
             </figure>
           ))}
         </div>
@@ -1407,6 +1413,7 @@ export default function DisplayBoard({
           data-poll={selected.poll?.scale}
           data-poll-short={selected.poll?.short ? "true" : undefined}
           data-notice={selected.notice ? "true" : undefined}
+          data-photos={selected.photos ? "true" : undefined}
           style={selected.poll ? ({ "--poll-rows": selected.poll.rows } as React.CSSProperties) : undefined}
         >
           <h1>{data.name}{selected.poll ? <span data-board-kind="true"> / 실시간 투표</span> : null}</h1>

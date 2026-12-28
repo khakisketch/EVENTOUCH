@@ -39,6 +39,22 @@ export function tvState(screen: Pick<ConsoleScreen, "presence" | "revokedAt">): 
   return screen.presence.state === "connected" ? "on" : screen.presence.state === "lost" ? "lost" : "never";
 }
 
+/** 지금 그것이 나오는 화면: 행사 대형 화면, 그것을 띄운 TV와 대형 화면을 따라 보이는 TV. */
+export type Shown = { main: boolean; tvs: ConsoleScreen[] };
+export function shownOn(is: (display: Loose) => boolean, display: Loose, tvs: ConsoleScreen[]): Shown {
+  const main = is(display);
+  return { main, tvs: tvs.filter((tv) => tvState(tv) !== "cut" && ((tv.content.kind === "program" && is(tv.content.display)) || (main && tv.content.kind === "follow"))) };
+}
+export const onScreen = (shown: Shown): boolean => shown.main || shown.tvs.length > 0;
+
+/** 제목 옆 한 줄: 「로비 TV에 나오는 중」 · 「로비 TV 연결 끊김」. 아무 데도 없으면 null. */
+export type AirLine = { text: string; tone: "on" | "off" | "idle" };
+export function airLine({ main, tvs }: Shown): AirLine | null {
+  const lit = [...(main ? [MAIN_NAME] : []), ...tvs.filter((tv) => tvState(tv) === "on").map((tv) => tv.name)];
+  if (lit.length) return { text: `${placeWords(lit)}에 나오는 중`, tone: "on" };
+  return tvs.length ? { text: `${placeWords(tvs.map((tv) => tv.name))} 연결 끊김`, tone: "off" } : null;
+}
+
 /** 화면에 띄운 것의 이름. 이벤트·공지는 만든 사람이 적은 제목이다. */
 export function displayTitle(display: Loose, workspace: Loose | null): string {
   const type = text(display.type);

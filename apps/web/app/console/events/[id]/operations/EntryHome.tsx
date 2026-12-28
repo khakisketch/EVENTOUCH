@@ -12,13 +12,12 @@ import ProductLink from "../../../../ui/ProductLink";
 import { useConsoleLeaveConfirmation } from "../../../console-draft-guard";
 import { useLiveReload } from "../../../../../lib/live-changes";
 import ConsolePageHeader from "../../../console-ui/ConsolePageHeader";
-import { MonitorIcon } from "../../../console-ui/ConsoleIcons";
 import { CONSOLE_PAGES, consolePageHref } from "../../../console-navigation";
 import StageSteps, { GateSteps } from "../home/StageSteps";
+import AirControl from "../to-screen/AirControl";
 import { useTvs } from "../to-screen/use-tvs";
 import EntryScreenFlow, { type EntryScreenAt } from "./EntryScreenFlow";
 import { ALL_DESKS, airWords, entryAir } from "./entry-screen-model";
-import airStyles from "./entry-screen.module.css";
 import { canWriteEvent } from "../../../../../lib/event-capabilities";
 import styles from "./entry-home.module.css";
 
@@ -153,10 +152,7 @@ export default function EntryHome({ eventId, publicBase = null }: { eventId: str
     <div className={styles.head} data-entry-head="">
       <ConsolePageHeader title={CONSOLE_PAGES.operations.title} eventName={snapshot?.name || undefined} reserveEventLine
         actions={snapshot ? <>
-          {!canScreen || !tvs.view ? null : air ? <>
-            <p className={airStyles.air} data-tone={air.tone} role="status">{air.text}</p>
-            <ProductButton type="button" variant="secondary" onClick={() => setScreenAt({ at: "lower" })}>내리기</ProductButton>
-          </> : <ProductButton type="button" variant="secondary" icon={<MonitorIcon />} data-entry-screen="" onClick={() => setScreenAt(startScreen)}>화면에 띄우기</ProductButton>}
+          {canScreen && tvs.view ? <AirControl air={air} onShow={() => setScreenAt(startScreen)} onLower={() => setScreenAt({ at: "lower" })} /> : null}
           <span ref={setMenuSlot} className={styles.menuSlot} />
         </> : null} />
     </div>

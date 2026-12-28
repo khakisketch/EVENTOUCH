@@ -1,14 +1,4 @@
 /* 부스 설정(시안 13·14·15)에만 있는 것. 창의 틀과 버튼은 step-dialog가 갖는다. */
-.use {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--s2);
-  margin-inline-end: var(--s4);
-  font-size: var(--text-sm);
-  font-weight: var(--fw-strong);
-  white-space: nowrap;
-}
-
 .table {
   inline-size: 100%;
   border-collapse: collapse;
@@ -95,10 +85,6 @@
 
 /* 휴대폰: 줄마다 이름과 상태, 그 아래 인증 방식·방문 수, 오른쪽 아래에 버튼. */
 @media (max-width: 760px) {
-  .use {
-    margin-inline-end: var(--s2);
-  }
-
   .table,
   .table tbody {
     display: block;

@@ -44,3 +44,28 @@ export async function uploadPicture(eventId: string, file: File, options: { max?
   if ("error" in fitted) throw new Error(fitted.error);
   return uploadEventFile(eventId, fitted.file);
 }
+
+/** 브라우저가 파일로 받게 한다. */
+export function saveFile(url: string, name = ""): void {
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  document.body.append(link);
+  link.click();
+  link.remove();
+}
+
+/** 사진 묶음(ZIP) 내려받기. 만들 수 없으면(너무 많음, 원본 없음, 권한 없음) 화면을 벗어나지 않고 까닭을 돌려준다. 받기 시작하면 빈 글자. */
+export async function saveZip(url: string): Promise<string> {
+  try {
+    const response = await consoleFetch(url, { cache: "no-store" });
+    if (!response.ok) {
+      const data = (await response.json().catch(() => null)) as { error?: unknown } | null;
+      return typeof data?.error === "string" ? data.error : "사진 묶음을 만들지 못했습니다. 잠시 뒤 다시 눌러 주세요.";
+    }
+    // 만들 수 있다는 것만 확인하고 끊는다. 실제 파일은 브라우저가 아래에서 직접 받는다(큰 묶음을 메모리에 담지 않는다).
+    await response.body?.cancel();
+  } catch { return "사진 묶음을 만들지 못했습니다. 연결을 확인하고 다시 눌러 주세요."; }
+  saveFile(url);
+  return "";
+}
