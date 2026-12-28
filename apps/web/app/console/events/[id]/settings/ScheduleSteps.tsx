@@ -5,11 +5,10 @@
 
 import { useMemo, useRef, useState } from "react";
 import StepDialog, { QUIT_EDITING, QUIT_MAKING } from "../../../console-ui/StepDialog";
-import { StepChoice, StepInput, StepLine, StepList, StepNote, StepTextarea } from "../../../console-ui/StepParts";
+import { StepChoice, StepInput, StepLine, StepList, StepNote, StepTextarea, TimeRange } from "../../../console-ui/StepParts";
 import { eulParticle } from "../../../../../lib/korean-particle.cjs";
 import { friendlyError } from "../live-board/live-board-model";
 import type { RunOutcome } from "../live-board/use-run-command";
-import { TimeRange } from "./BasicsSteps";
 import PhotoPick from "./PhotoPick";
 import {
   addCall, byTime, clockWords, dayWords, editCall, parseBulk, rangeProblem, shortWords, timetableCall, usedPlaces,

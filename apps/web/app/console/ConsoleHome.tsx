@@ -974,7 +974,7 @@ export default function ConsoleHome() {
       {createOpen ? (
         <CreateEventDialog
           clients={clientOptions}
-          duplicateSources={state.events.map((event) => ({
+          sources={state.events.map((event) => ({
             id: event.id,
             name: event.name,
             slug: event.slug,
@@ -986,11 +986,6 @@ export default function ConsoleHome() {
             stage: event.stage,
           }))}
           onClose={() => { setCreateOpen(false); setReloadTick((tick) => tick + 1); }}
-          onConfirmedWithoutDetails={() => {
-            setCreateOpen(false);
-            setReloadTick((tick) => tick + 1);
-            setReceiptNotice("행사 생성이 서버에 반영된 것을 확인했습니다. 목록에서 행사를 확인하세요.");
-          }}
           onClientRegistered={(client) => setState((current) => current.kind === "ready"
             ? { ...current, clients: new Map(current.clients).set(client.id, client.name) }
             : current)}

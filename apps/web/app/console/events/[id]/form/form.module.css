@@ -1,0 +1,16 @@
+/* 양식 설정과 신청 받기 팝업에만 있는 것. 줄 목록은 big-rows, 팝업의 틀과 버튼은 step-dialog가 갖는다. */
+.qr {
+  display: grid;
+  place-items: center;
+  min-block-size: 216px;
+  padding: var(--s2);
+}
+
+.url {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  text-align: center;
+  overflow-wrap: anywhere;
+  user-select: all;
+}

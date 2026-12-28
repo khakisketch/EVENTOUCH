@@ -9,7 +9,7 @@ import { consoleFetch } from "../../../../../lib/console-api";
 import { readBasics, type Basics } from "../../../../../lib/event-basics-payload";
 import { eulParticle } from "../../../../../lib/korean-particle.cjs";
 import StepDialog, { QUIT_EDITING } from "../../../console-ui/StepDialog";
-import { StepChoice, StepInput, StepLine, StepList, StepNote, StepRow } from "../../../console-ui/StepParts";
+import { StepChoice, StepInput, StepLine, StepList, StepNote, TimeRange } from "../../../console-ui/StepParts";
 import { friendlyError } from "../live-board/live-board-model";
 import type { RunOutcome } from "../live-board/use-run-command";
 import { SLUG, basicsCall, clockWords, dateFollowLines, dayWords, rangeProblem, type BasicsKey } from "./setup-model";
@@ -158,15 +158,5 @@ export default function BasicsSteps({ eventId, event, workspace, agency, settlin
       <StepInput label="참가자 페이지 주소" value={draft.slug} maxLength={50} autoCapitalize="none" spellCheck={false} onValue={(slug) => put({ slug: slug.trim().toLowerCase() })} />
       <StepNote>{`참가자가 여는 주소: …/event/${draft.slug || "주소"}`}</StepNote>
     </StepDialog>
-  );
-}
-
-/** 「09:00 부터 18:00 까지」. 행사 시간과 일정 시간이 함께 쓴다. */
-export function TimeRange({ start, end, onValue }: { start: string; end: string; onValue: (next: { start?: string; end?: string }) => void }) {
-  return (
-    <>
-      <StepRow unit="부터"><StepInput label="시작 시간" type="time" look="row" value={start} onValue={(value) => onValue({ start: value })} /></StepRow>
-      <StepRow unit="까지"><StepInput label="끝나는 시간" type="time" look="row" value={end} onValue={(value) => onValue({ end: value })} /></StepRow>
-    </>
   );
 }

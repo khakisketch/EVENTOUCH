@@ -119,3 +119,13 @@ export function StepList({ items, label }: { label: string; items: readonly { ke
     </ol>
   );
 }
+
+/** 「09:00 부터 18:00 까지」. 행사 시간과 일정 시간이 함께 쓴다. */
+export function TimeRange({ start, end, onValue }: { start: string; end: string; onValue: (next: { start?: string; end?: string }) => void }) {
+  return (
+    <>
+      <StepRow unit="부터"><StepInput label="시작 시간" type="time" look="row" value={start} onValue={(value) => onValue({ start: value })} /></StepRow>
+      <StepRow unit="까지"><StepInput label="끝나는 시간" type="time" look="row" value={end} onValue={(value) => onValue({ end: value })} /></StepRow>
+    </>
+  );
+}
