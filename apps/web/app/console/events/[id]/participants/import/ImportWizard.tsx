@@ -27,6 +27,7 @@ import { acknowledgeOperatorReceipt, confirmsParticipantImport, isOrganizationCo
 import { forgetOperatorReceipt, manageOperatorReceipt } from "../../../../../../lib/operator-receipts";
 import { useEventReceipts } from "../../../../../../lib/use-event-receipts";
 import { suggestCompany } from "../../../../../../lib/contact-normalize.cjs";
+import { phoneWords } from "../../../../../../lib/phone-words";
 import { detectExtraColumns } from "../../../../../../lib/import-columns";
 
 type ImportMap = { name: string; phone: string; email: string; company: string };
@@ -175,11 +176,6 @@ function readAnswer(field: ExtraField, raw: string): { value: string | boolean }
   if (field.type === "select" && !field.options.includes(raw)) return { error: `${field.label}의 선택지에 없는 값입니다(${raw.slice(0, 20)})` };
   if (field.type === "email" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(raw)) return { error: `${field.label} 형식을 확인하세요` };
   return { value: raw };
-}
-
-// Display only: the stored value stays the digits.
-function formatPhone(digits: string): string {
-  return /^010\d{8}$/.test(digits) ? `${digits.slice(0, 3)}-${digits.slice(3, 7)}-${digits.slice(7)}` : digits;
 }
 
 function sampleOf(rows: ImportRow[], index: number): string {
@@ -1108,7 +1104,7 @@ export default function ImportWizard({ eventId, onDismiss, onCommitted, knownCom
                             <b>{row.name}</b>
                             {row.company || row.email ? <small>{[row.company, row.email].filter(Boolean).join(" · ")}</small> : null}
                           </span>
-                          <span className={styles.samplePhone}>{formatPhone(row.phone)}</span>
+                          <span className={styles.samplePhone}>{phoneWords(row.phone)}</span>
                         </li>
                       ))}
                       {preview.valid.length > 3 ? <li className={styles.sampleMore}>외 {preview.valid.length - 3}명</li> : null}
@@ -1123,13 +1119,13 @@ export default function ImportWizard({ eventId, onDismiss, onCommitted, knownCom
                         <h4>연락처 {preview.phoneReview.length}건은 앞자리 0을 붙여 등록합니다</h4>
                         <p>엑셀이 숫자 칸의 첫 0을 지운 번호입니다. 하이픈(-)이나 +82가 있어도 그대로 받아들입니다.</p>
                         <ul className={styles.chips} aria-label="앞자리 0을 붙인 연락처 목록">
-                          {preview.phoneReview.slice(0, 5).map((item) => <li key={item.row}>파일 {item.row}행 · {item.name} <small>{item.raw} → {formatPhone(item.phone)}</small></li>)}
+                          {preview.phoneReview.slice(0, 5).map((item) => <li key={item.row}>파일 {item.row}행 · {item.name} <small>{item.raw} → {phoneWords(item.phone)}</small></li>)}
                         </ul>
                         {preview.phoneReview.length > 5 ? (
                           <details className={styles.more}>
                             <summary>나머지 {preview.phoneReview.length - 5}건 보기</summary>
                             <ul className={styles.chips} aria-label="앞자리 0을 붙인 연락처 나머지 목록">
-                              {preview.phoneReview.slice(5).map((item) => <li key={item.row}>파일 {item.row}행 · {item.name} <small>{item.raw} → {formatPhone(item.phone)}</small></li>)}
+                              {preview.phoneReview.slice(5).map((item) => <li key={item.row}>파일 {item.row}행 · {item.name} <small>{item.raw} → {phoneWords(item.phone)}</small></li>)}
                             </ul>
                           </details>
                         ) : null}
@@ -1153,7 +1149,7 @@ export default function ImportWizard({ eventId, onDismiss, onCommitted, knownCom
                     <h4>연락처 {preview.phoneCheck.length}건은 휴대폰 번호 형식이 아닙니다</h4>
                     <p>숫자 자리가 모자라거나 휴대폰 번호(01로 시작하는 10~11자리)가 아닙니다. 참가자는 그대로 등록하니, 번호가 맞는지 확인하세요. 틀렸다면 등록 후 참가자 상세에서 고칠 수 있습니다.</p>
                     <ul className={styles.chips} aria-label="휴대폰 번호 형식이 아닌 연락처 목록">
-                      {preview.phoneCheck.slice(0, 5).map((item) => <li key={item.row}>파일 {item.row}행 · {item.name} <small>{formatPhone(item.phone)}</small></li>)}
+                      {preview.phoneCheck.slice(0, 5).map((item) => <li key={item.row}>파일 {item.row}행 · {item.name} <small>{phoneWords(item.phone)}</small></li>)}
                     </ul>
                     {preview.phoneCheck.length > 5 ? <p className={styles.moreNote}>외 {preview.phoneCheck.length - 5}건</p> : null}
                   </div>

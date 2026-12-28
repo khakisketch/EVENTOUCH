@@ -3,7 +3,7 @@
 .bar {
   position: fixed;
   inset-inline: 0;
-  bottom: 0;
+  bottom: var(--keyboard, 0px);
   z-index: 20;
   box-sizing: border-box;
   width: min(100%, 520px);
@@ -11,6 +11,11 @@
   padding: var(--s4) var(--s4) max(var(--s4), env(safe-area-inset-bottom, 0px));
   background: linear-gradient(transparent, var(--ev-ground, var(--paper)) 28%);
   pointer-events: none;
+}
+
+/* 자판 바로 위에 있을 때는 화면 끝을 피할 여백이 필요 없다(use-keyboard-inset). */
+:global(html[data-keyboard]) .bar {
+  padding-bottom: var(--s3);
 }
 
 /* 아래 메뉴(EventBottomTabs)가 있는 화면에서는 그 위에 놓인다: 메뉴가 둘째 버튼을 가리지 않는다. */

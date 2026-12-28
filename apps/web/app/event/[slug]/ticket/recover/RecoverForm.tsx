@@ -8,6 +8,7 @@ import ProductLink from "../../../../ui/ProductLink";
 import ProductButton from "../../../../ui/ProductButton";
 import { useRouter } from "next/navigation";
 import ticketStyles from "../ticket.module.css";
+import { useKeyboardInset } from "../../../../../lib/use-keyboard-inset";
 import { useUnsavedNavigationGuard } from "../../../../../lib/use-unsaved-navigation-guard";
 import { postAttendeeRequest } from "../../attendee-request";
 import { holdRecoveredTicket } from "../recovered-ticket";
@@ -21,6 +22,7 @@ const ERROR_ID = "recover-error";
 
 export default function RecoverForm({ slug, contact = "" }: { slug: string; contact?: string }) {
   const router = useRouter();
+  useKeyboardInset();
   const [phone, setPhone] = useState("");
   const [code, setCode] = useState("");
   const [sent, setSent] = useState(false);
