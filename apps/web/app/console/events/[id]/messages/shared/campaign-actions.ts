@@ -4,7 +4,7 @@ import type { Campaign } from "./message-model";
 
 export type CampaignActionInput = {
   nowMs: number;
-  blocked: { reason: string } | undefined;
+  blocked: { reason: string; missing: number } | undefined;
   busy: boolean;
   messagesLocked: boolean;
   otherHistoryReceipt: boolean;

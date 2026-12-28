@@ -994,7 +994,7 @@ function ConsoleShellFrame({ children }: { children: React.ReactNode }) {
     }
     if (pageId === "messages") {
       return showMessageAttentionBadge
-        ? `${eventBasePath}/messages?attention=1#history-heading`
+        ? `${eventBasePath}/messages?attention=1`
         : `${eventBasePath}/messages`;
     }
     return consolePageHref(pageId, eventId);

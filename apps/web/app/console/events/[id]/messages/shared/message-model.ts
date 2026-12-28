@@ -90,6 +90,12 @@ type Campaign = {
   providerKind: string;
   imageFileId: string;
   imageName: string;
+  /** 보낼 때 채운 칸(장소, 준비물 …). */
+  variables: Record<string, string>;
+  /** 알림톡 버튼(보내기로 한 때의 것). */
+  buttons: TemplateButton[];
+  /** 발송 업체에 실제로 넘긴 때. 예약은 예약한 때(at)와 다르다. */
+  sentAt: string;
   deliveries: Delivery[];
 };
 type ReadyState = {
@@ -625,6 +631,14 @@ function parseAutoNotify(value: unknown): AutoNotifyRules {
   };
   return { confirmed: rule("confirmed"), reminder: rule("reminder") };
 }
+function parseButtons(value: unknown): TemplateButton[] {
+  return Array.isArray(value) ? value.flatMap((entry): TemplateButton[] => {
+    const button = asRecord(entry);
+    const target = ALIMTALK_BUTTON_TARGETS.find((choice) => choice.value === button?.target)?.value;
+    return button && target ? [{ name: text(button.name), target, ...(target === "URL" ? { url: text(button.url) } : {}) }] : [];
+  }) : [];
+}
+
 function parseTemplate(value: unknown): Template | null {
   const item = asRecord(value);
   if (!item || typeof item.id !== "string") return null;
@@ -638,11 +652,7 @@ function parseTemplate(value: unknown): Template | null {
     archived: item.archived === true,
     version: Number.isSafeInteger(item.version) && Number(item.version) >= 0 ? Number(item.version) : 0,
     category: text(item.category, ALIMTALK_CATEGORIES[0].value),
-    buttons: Array.isArray(item.buttons) ? item.buttons.flatMap((value): TemplateButton[] => {
-      const button = asRecord(value);
-      const target = ALIMTALK_BUTTON_TARGETS.find((choice) => choice.value === button?.target)?.value;
-      return button && target ? [{ name: text(button.name), target, ...(target === "URL" ? { url: text(button.url) } : {}) }] : [];
-    }) : [],
+    buttons: parseButtons(item.buttons),
     review: asRecord(item.review) ? { status: text(asRecord(item.review)?.status), reason: text(asRecord(item.review)?.reason),
       requestedAt: text(asRecord(item.review)?.requestedAt), decidedAt: text(asRecord(item.review)?.decidedAt) || text(asRecord(item.review)?.checkedAt) } : null,
     replaces: text(item.replaces),
@@ -786,6 +796,9 @@ function parseCampaign(value: unknown): Campaign | null {
     templateId: text(item.templateId),
     imageFileId: text(asRecord(item.image)?.fileId) || text(item.imageFileId),
     imageName: text(asRecord(item.image)?.name) || text(item.imageName),
+    variables: Object.fromEntries(Object.entries(asRecord(item.campaignVariables) ?? {}).filter((entry): entry is [string, string] => typeof entry[1] === "string" && entry[1] !== "")),
+    buttons: parseButtons(item.buttons),
+    sentAt: text(item.dispatchedAt),
     deliveries,
   };
 }

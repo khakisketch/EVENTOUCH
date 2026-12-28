@@ -1,10 +1,3 @@
-.templateActions {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--s3);
-}
-
 .help {
   margin: 0;
   color: var(--muted);
@@ -41,12 +34,6 @@
   background: var(--surface-muted);
 }
 
-.deliveries ul {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
 .fieldError {
   margin: var(--s2) 0 0;
   color: var(--danger);
@@ -78,170 +65,9 @@
 .sendRecovery h2 { scroll-margin-top: 120px; }
 .sendRecoveryActions { display: flex; flex-wrap: wrap; gap: var(--s2); }
 
-.templateActions {
-  flex: none;
-  gap: var(--s2);
-}
-
-.campaignHint {
-  margin: 0;
-  color: var(--warning);
-  font-size: var(--text-sm);
-}
-
-.changedRecipients {
-  min-width: 0;
-  margin-block: var(--s3);
-}
-
-.changedRecipients h4 {
-  margin: 0 0 var(--s2);
-  font-size: var(--small);
-}
-
-.changedRecipients ul {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  border-top: 1px solid var(--line);
-}
-
-.changedRecipients li {
-  min-width: 0;
-  padding: var(--s3) 0;
-  border-bottom: 1px solid var(--line);
-  overflow-wrap: anywhere;
-}
-
-.changedRecipients li div {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s2);
-  align-items: baseline;
-}
-
-.changedRecipients li div span {
-  color: var(--muted);
-  font-size: var(--small);
-}
-
-.changedRecipients li p {
-  margin: var(--s1) 0 0;
-  font-size: var(--small);
-  line-height: 1.55;
-}
-
-.comparisonNote {
-  margin: var(--s2) 0 0;
-  color: var(--muted);
-  font-size: var(--small);
-  line-height: 1.5;
-}
-
-.providerCheck {
-  margin-top: var(--s3);
-  padding-top: var(--s3);
-  border-top: 1px solid var(--line);
-  color: var(--ink);
-}
-.providerCheck h4 { margin: 0 0 var(--s2); font-size: var(--body); }
-.providerCheck p { margin: 0 0 var(--s2); line-height: 1.5; }
-.providerCheck code { display: block; color: var(--muted); font-size: var(--small); overflow-wrap: anywhere; }
-.providerCheck fieldset { margin-bottom: var(--s2); }
-
-.deliveries {
-  border-top: 1px solid var(--line);
-}
-
-.deliveries summary {
-  display: flex;
-  min-height: 44px;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--s3);
-  color: var(--ink);
-  font-weight: var(--fw-strong);
-  cursor: pointer;
-}
-
-.deliveries summary span {
-  color: var(--muted);
-  font-size: var(--small);
-  font-weight: 400;
-}
-
-/* 사람이 많아도 아래 단추와 문구가 밀려나지 않게 명단만 안에서 넘긴다. */
-.deliveries ul {
-  max-height: 260px;
-  overflow-y: auto;
-  border-top: 1px solid var(--line);
-}
-
-.deliveries li {
-  display: grid;
-  min-height: 48px;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, auto);
-  align-items: center;
-  gap: var(--s3);
-  padding-block: var(--s2);
-  border-bottom: 1px solid var(--line);
-}
-
-.deliveryName {
-  min-width: 0;
-  font-weight: var(--fw-strong);
-  overflow-wrap: anywhere;
-}
-
-.deliveries time {
-  color: var(--muted);
-  font-size: var(--small);
-  font-variant-numeric: tabular-nums;
-  text-align: right;
-}
-
-.providerReference {
-  grid-column: 1 / -1;
-  min-width: 0;
-}
-
-.providerReference summary {
-  justify-content: flex-start;
-  color: var(--ink);
-  font-weight: var(--fw-strong);
-}
-
-.providerReference p {
-  margin: var(--s2) 0;
-  color: var(--muted);
-  font-size: var(--small);
-  line-height: 1.5;
-}
-
-.providerReference textarea {
-  display: block;
-  width: 100%;
-  min-height: 68px;
-  margin: var(--s1) 0 var(--s2);
-  color: var(--ink);
-  resize: vertical;
-}
-
-.providerReference [role="status"]:empty { margin: 0; }
-
 @media (max-width: 768px) {
   :global(#history-heading) {
     scroll-margin-top: 120px;
-  }
-
-  .deliveries li {
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: var(--s2);
-  }
-
-  .deliveries time {
-    grid-column: 1 / -1;
-    text-align: left;
   }
 }
 
@@ -276,21 +102,6 @@
 /* Approved B: history ledger first; the same mounted draft is revealed on
    request. Returning to history never clears input, recipients or receipts. */
 .workbenchPage { gap: var(--s3); }
-.historySection { min-width: 0; gap: var(--s2); }
-/* 탭 이름과 같은 제목은 화면에서 빼고 영역 이름으로만 남긴다(머리 줄은 자리를 차지하지 않는다). */
-.bareHead [data-console-section-head] {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  margin: -1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-.detailBody { display: grid; gap: var(--s3); min-width: 0; }
-.detailStatusRow { display: flex; flex-wrap: wrap; gap: var(--s1); margin: 0; }
-.detailTitle { margin: 0; font-family: var(--body-font); font-size: var(--h3); overflow-wrap: anywhere; word-break: keep-all; }
-.detailHeading { margin: var(--s3) 0 0; font-size: var(--small); }
 :global(#campaign-heading) { scroll-margin-top: 120px; }
 
 /* ---- Message workbench respace: browse the ledger first, compose in grouped zones ----
@@ -302,14 +113,6 @@
    ledger. Nothing unmounts and drafts, selections and receipts survive. */
 .workbenchPage {
   gap: var(--s5);
-}
-
-.historySection {
-  min-width: 0;
-}
-
-.workbenchPage:has([id="message-composer"]:not([hidden])) .historySection {
-  display: none;
 }
 
 /* ---- Grouped compose zones: recipients rail · content · send mode · review ----
@@ -327,20 +130,6 @@
 
 .guideAction { justify-content: flex-start; margin-top: var(--s1); padding-inline: var(--s2); color: var(--ink); }
 .guideAction svg { width: 16px; height: 16px; flex: none; }
-.finalBody { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 240px; overflow: auto; color: var(--ink); }
-.templateLibraryEmpty { display: grid; gap: var(--s2); padding: var(--s3) 0; align-content: start; }
-.templateLibraryEmpty > button { justify-self: start; }
-
-/* ---- 재설계 2026-11-19 ----
-   발송 기록은 필터 역할을 하는 요약 카드와 상태 알약 표로, 작성은 단계 알약과 칩으로 읽히게 한다.
-   주황은 단계당 하나의 주 동작에만 남는다. */
-
-/* Reopened 2026-11-24 (M10): variable chips under the template body insert at the caret. */
-.varChips { display: flex; flex-wrap: wrap; gap: var(--s2); margin-top: var(--s2); }
-.varChip { min-height: 44px; padding: 0 var(--s3); border: 1px solid var(--line-strong); border-radius: var(--radius-medium); background: var(--paper); color: var(--ink); font: inherit; font-size: var(--small); font-weight: var(--fw-strong); cursor: pointer; }
-.varChip:hover:not(:disabled) { background: var(--surface-muted); }
-.varChip:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-.varChip:disabled { cursor: not-allowed; opacity: .6; }
 
 /* ---- Reopened 2026-12-02 (owner: V3.3 반영, 결정 3): composing is three steps inside the page ----
    1 수신자 선택 → 2 내용 작성 → 3 검토. Same form, same state; a step is only what is shown. The work tabs live in the
@@ -349,23 +138,4 @@
    confirm checkbox. A chosen card or step is ink, never orange. Tokens only. */
 .stepNote, .stepReason { margin: 0; color: var(--muted); font-size: var(--text-sm); word-break: keep-all; }
 .stepReason { color: var(--warning); font-weight: var(--fw-strong); }
-
-/* Mobile ledger: keep complete dates and outcome text on readable lines. */
-
-/* W43: summary, recipients and content as three plain groups. */
-.detailFacts { display: grid; gap: var(--s2); margin: 0; padding: var(--s3) var(--s4); border: 1px solid var(--line); border-radius: var(--r-card); background: var(--paper); font-size: var(--small); }
-.detailFacts > div { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: var(--s2); }
-.detailFacts dt { color: var(--muted); }
-.detailFacts dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
-.detailSection { display: grid; gap: var(--s2); min-width: 0; padding: var(--s3) var(--s4); border: 1px solid var(--line); border-radius: var(--r-card); background: var(--paper); }
-.detailSection .detailHeading { margin: 0; }
-.detailSection .deliveries summary { font-size: var(--small); }
-.detailSection .finalBody { margin: 0; line-height: 1.6; }
-.detailClose { margin-inline-end: auto; }
-/* 2026-12-23 owner: 템플릿 만들기 팝업의 칸 간격. */
-.templateFields { display: grid; gap: var(--s4); }
 /* 휴대폰에서도 버튼을 한 줄에 두어 입력 칸을 가리지 않는다. */
-.templateActions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--s2); min-width: 0; }
-@media (max-width: 768px) {
-  .templateActions { width: 100%; }
-}

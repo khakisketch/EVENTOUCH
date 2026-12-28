@@ -18,12 +18,9 @@ import { useConsoleDraftGuard, UNCONFIRMED_WRITE_CLOSE_MESSAGE } from "../../../
 import ConsoleConfirm from "../../../console-ui/ConsoleConfirm";
 import ConsoleDialog from "../../../console-ui/ConsoleDialog";
 import ConsoleEmptyState from "../../../console-ui/ConsoleEmptyState";
-import StatusPill from "../../../console-ui/StatusPill";
 import ConsoleNotice from "../../../console-ui/ConsoleNotice";
 import ConsoleToast from "../../../console-ui/ConsoleToast";
 import ConsolePage from "../../../console-ui/ConsolePage";
-import ConsoleSection from "../../../console-ui/ConsoleSection";
-import ConsoleRefreshButton from "../../../console-ui/ConsoleRefreshButton";
 import { MessageIcon } from "../../../admin-icons";
 import ConsoleStatePanel from "../../../console-ui/ConsoleStatePanel";
 import { consoleFetch, subscribeConsoleFreshness } from "../../../../../lib/console-api";
@@ -34,8 +31,10 @@ import { abandonOperatorAttempt, acknowledgeOperatorReceipt, confirmsCharsetRevi
 import { forgetOperatorReceipt, manageOperatorReceipt } from "../../../../../lib/operator-receipts";
 import { useEventReceipts } from "../../../../../lib/use-event-receipts";
 import uiStyles from "../../../console-ui/console-ui.module.css";
-import { ArrowRightIcon, ChevronRightIcon, SearchIcon, UploadIcon } from "../../../console-ui/ConsoleIcons";
-import CampaignDetailDrawer from "./list/CampaignDetailDrawer";
+import { ArrowRightIcon, ChevronRightIcon, UploadIcon } from "../../../console-ui/ConsoleIcons";
+import PageNotices from "../PageNotices";
+import SentDetail, { type SentAsk } from "./list/SentDetail";
+import SentHistory from "./list/SentHistory";
 import OptionCards, { type OptionCard } from "./OptionCards";
 import { AlimtalkCard } from "./templates/AlimtalkParts";
 import TemplateSteps from "./templates/TemplateSteps";
@@ -65,14 +64,10 @@ import {
   type WorkspaceState,
   asRecord,
   matchesRecipientFilter,
-  messageStatusLabel,
   autoCampaignTitle,
   campaignCharsetIssue,
-  canReloadCampaign,
   eventRelativeSchedule,
-  familyLabel,
   formatDate,
-  formatSavedSchedule,
   formatScheduledInput,
   formatWhenShort,
   immediateRealSendBlocked,
@@ -81,7 +76,7 @@ import {
   keepTextFamily,
   koreaToday,
   maskPhone,
-  campaignStatusView,
+  parseCampaign,
   participantStatusLabel,
   previewMessageExample,
   campaignFieldsOf,
@@ -93,7 +88,6 @@ import {
   scheduleStatusWithTime,
   scheduledInstant,
   serverError,
-  statusTone,
   text,
   textFamilyChannel,
 } from "./shared/message-model";
@@ -103,20 +97,10 @@ import {
   confirmLines,
   retrySummary,
 } from "./shared/message-summary";
-import {
-  applyListFilter,
-  countListBuckets,
-  LIST_STATUS_BUCKETS,
-  listChannelGroup,
-  listFamily,
-  listNeedsAttention,
-  sortListCampaigns,
-  type ListChannelFilter,
-  type ListFamily,
-  type ListFilter,
-} from "./shared/message-list-model";
-import { clockLabel } from "./shared/clock-label";
-import { campaignActions } from "./shared/campaign-actions";
+import { LIST_STATUS_BUCKETS, listFamily } from "./shared/message-list-model";
+import type { CampaignActionInput } from "./shared/campaign-actions";
+import { clockLabel, formatDayTime } from "./shared/clock-label";
+import { sentAnswer, type SentPick, type SentView } from "./shared/sent-model";
 import { parseMessagesBootstrap } from "./shared/use-messages-data";
 import {
   CommandFailure,
@@ -160,20 +144,11 @@ function KakaoGlyph() {
 function UndoGlyph({ flip = false }: { flip?: boolean }) {
   return <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false" style={flip ? { transform: "scaleX(-1)" } : undefined}><path d="M8.5 5 4 9.500l4.5 4.500M4.500 9.500H14a5.500 5.500 0 0 1 0 11h-3" /></svg>;
 }
-/** 「템플릿 고르기」 목록에서 기본 문구를 저장한 템플릿 id와 구분하는 값의 앞부분. */
 /** 발신번호 표기만 바꾼다: 01000000000 → 010-0000-0000. 연동 값은 숫자 그대로 둔다. */
 function formatSender(sender: string): string {
   const digits = sender.replace(/\D/g, "");
   const parts = /^02/.test(digits) ? digits.match(/^(02)(\d{3,4})(\d{4})$/) : digits.match(/^(\d{3})(\d{3,4})(\d{4})$/) ?? digits.match(/^(\d{4})(\d{4})$/);
   return parts ? parts.slice(1).join("-") : sender;
-}
-/** "2026-12-15T18:00" → "12월 15일 오후 6:00"(올해가 아니면 앞에 해를 붙인다). */
-function formatDayTime(value: string): string {
-  const instant = hasValidScheduledInstant(value) ? value : scheduledInstant(value);
-  if (!instant) return value;
-  const at = new Date(instant);
-  const year = (date: Date) => date.toLocaleDateString("en-CA", { timeZone: "Asia/Seoul", year: "numeric" });
-  return at.toLocaleString("ko-KR", { timeZone: "Asia/Seoul", ...(year(at) === year(new Date()) ? {} : { year: "numeric" as const }), month: "long", day: "numeric", hour: "numeric", minute: "2-digit" });
 }
 
 // 이 파일은 「보내기」(mode="compose")와 「보낸 내역」(예약 포함) 두 화면이다. 「템플릿 설정」은 templates/TemplatesHome.tsx에 따로 있다.
@@ -181,17 +156,15 @@ export type MessagingWorkspaceMode = "list" | "compose";
 /** Which list address is open: `/messages`, or the older `/messages/scheduled`, which is 보낸 내역 on its 예약 chip. */
 export type MessagingWorkspaceView = MessageView;
 
+/** 응답을 받지 못한 요청: 같은 요청을 다시 보내면 서버가 앞의 것과 견주어 한 번만 처리한다. */
+const UNSURE_ANSWER = "처리됐는지 확인하지 못했습니다. 「같은 요청 다시 시도」를 눌러 주세요. 두 번 처리되지 않습니다.";
 const TEMPLATE_IS_OFF = "꺼 둔 템플릿입니다. 「템플릿 설정」에서 켠 뒤 쓸 수 있습니다.";
-
-// 작성 화면을 닫고 목록으로 돌아온 행사 id. 목록이 한 번 읽고 지운다(포커스를 「메시지 작성」 링크로 돌려주기 위함).
-let composeClosedEventId: string | null = null;
 
 export default function MessagingWorkspace({ eventId, mode = "list", view = "send" }: { eventId: string; mode?: MessagingWorkspaceMode; view?: MessagingWorkspaceView }) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const attentionParam = searchParams.get("attention");
   const [state, setState] = useState<WorkspaceState>({ kind: "loading" });
-  const [attentionOnly, setAttentionOnly] = useState(false);
   const [campaignDraft, setCampaignDraft] = useState<CampaignDraft>(EMPTY_CAMPAIGN);
   // Editor-style undo for the message body. Typing that runs straight on (one or two characters
   // within ~1s) is one step; a template, a placeholder or a paste starts a new step. Undo and redo
@@ -269,6 +242,8 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
     setCampaignFeedback(message ? { message, kind } : null);
   }
   const [busyAction, setBusyAction] = useState<string | null>(null);
+  /** 마지막으로 읽은 내용을 보고 있다(다시 읽기에 실패했다). */
+  const [stale, setStale] = useState(false);
   // Compose submit confirm (payload snapshot + summary) and one history-row
   // confirm at a time. Triggers stay; confirms render in place below them.
   const [sendPending, setSendPending] = useState<SendPending | null>(null);
@@ -356,12 +331,12 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
   }, [busyAction, recipientReviewRequired]);
   useEffect(() => { setPreviewIndex(0); setRecipientPicker(null); setPreviewOpen(false); setExecutingPending(null); scheduleModeTouchedRef.current = false; setTitleOpen(false); setPendingTemplateUse(null); setRecipientGroup(""); setCharsetCandidatesOnly(false); setScheduleChoice("NOW"); setEventOffset({ days: 1, time: "18:00" }); setLoadedPurpose(null); setPendingPurpose(null); setComposeNotice(null); }, [eventId]);
 
-  // 통합 목록 상태 (W16·W17): 예약 이동 탭을 없애고 발송 관리 하나의
-  // 목록으로 본다. 버킷·수량·정렬은 shared/message-list-model.ts의 순수
-  // 도우미가 정하고, 이 컴포넌트는 상태만 쥔다.
-  const [historyBucket, setHistoryBucket] = useState<ListFilter["bucket"]>(viewHistoryBucket(view));
-  const [historyChannel, setHistoryChannel] = useState<ListChannelFilter>("ALL");
-  const [historyQuery, setHistoryQuery] = useState("");
+  // 보낸 내역에서 보고 있는 것: 「알림톡 | 문자」, 상태, 찾는 말, 그린 줄 수. 무엇이 보이는지는 shared/sent-model.ts가 정한다.
+  // `?attention=1`(행사 홈의 할 일, 메뉴의 숫자)은 「확인 필요」, 옛 `/messages/scheduled` 주소는 「예약」을 연다.
+  const startPick = (): SentPick => (attentionParam === "1" ? "attention" : viewHistoryBucket(view));
+  const [sentView, setSentView] = useState<SentView>(() => ({ pick: startPick(), channel: "ALL", query: "", limit: 10 }));
+  const showSent = (next: Partial<SentView>) => setSentView((current) => ({ ...current, limit: 10, ...next }));
+  const showSentPick = (pick: SentPick) => showSent({ pick, channel: "ALL", query: "" });
   // FAILED reload overwrite guard: set when the composer already holds a
   // Reloaded-source summary: info (not success/sent) rendered immediately
   // before the composer title, so the source/counts stay visible where the
@@ -373,11 +348,10 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
   const [showSelectedOnly, setShowSelectedOnly] = useState(false);
   const [charsetCandidatesOnly, setCharsetCandidatesOnly] = useState(false);
   const [handoffNotice, setHandoffNotice] = useState<string | null>(null);
-  const [historyLimit, setHistoryLimit] = useState(10);
   const handoffAppliedRef = useRef<string | null>(null);
   const handoffIdsRef = useRef<string[] | null>(null);
-  const historyListRef = useRef<HTMLUListElement | null>(null);
-  // First newly revealed campaign to focus after 이전 발송 더 보기: rows
+  const historyListRef = useRef<HTMLTableSectionElement | null>(null);
+  // First newly revealed campaign to focus after 이전 내역 더 보기: rows
   // insert before the focused button, so without this the final reveal drops
   // focus when the button unmounts.
   const pendingHistoryFocusRef = useRef<number | null>(null);
@@ -610,6 +584,12 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
   async function refresh(silent = false, recheckRecipients = false, background = false) {
     const keepOnFailure = recheckRecipients || background;
     const requestEventId = eventId;
+    // 보낸 내역은 이미 읽은 목록을 지우지 않는다: 방금 한 일의 결과와 받은 목록을 함께 잃는다.
+    const fail = (message: string, reason?: "notFound") => {
+      if (mode === "list" && silent && loadedMessageEventRef.current === requestEventId) setStale(true);
+      else if (!keepOnFailure) setState({ kind: "failed", message, ...(reason ? { reason } : {}) });
+      return false;
+    };
     if (!silent) setState({ kind: "loading" });
     try {
       const [meResponse, bootstrapResponse] = await Promise.all([
@@ -629,16 +609,8 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
       if (activeMessageEventRef.current !== requestEventId) return false;
       const bootstrapReceivedAt = typeof performance !== "undefined" ? performance.now() : NaN;
       const parsed = parseMessagesBootstrap({ eventId, meOk: meResponse.ok, bootstrapOk: bootstrapResponse.ok, meData, bootstrapData });
-      if (parsed.kind === "invalid") {
-        if (keepOnFailure) return false;
-        setState({ kind: "failed", message: "메시지 정보를 불러오지 못했습니다." });
-        return false;
-      }
-      if (parsed.kind === "notFound") {
-        if (keepOnFailure) return false;
-        setState({ kind: "failed", message: "행사를 찾을 수 없습니다.", reason: "notFound" });
-        return false;
-      }
+      if (parsed.kind === "invalid") return fail("메시지 정보를 불러오지 못했습니다.");
+      if (parsed.kind === "notFound") return fail("행사를 찾을 수 없습니다.", "notFound");
       const { ready } = parsed;
       // New-org simulation lock: a fresh org never inherits the deployment
       // provider, so its composer defaults to (and stays) simulated. Only
@@ -674,12 +646,11 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
         setCampaignNotice(removed > 0 ? `최신 수신자를 불러왔습니다. 발송할 수 없는 ${removed}명을 선택에서 제외했습니다.` : "최신 수신자를 불러왔습니다. 상태와 그룹을 다시 확인하세요.");
       }
       setState(ready);
+      setStale(false);
       return true;
     } catch {
       if (activeMessageEventRef.current !== requestEventId) return false;
-      if (keepOnFailure) return false;
-      setState({ kind: "failed", message: "연결하지 못했습니다. 다시 시도하세요." });
-      return false;
+      return fail("연결하지 못했습니다. 다시 시도하세요.");
     }
   }
 
@@ -696,38 +667,24 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
     handoffAppliedRef.current = null;
     setHandoffNotice(null);
     setReloadSummary(null);
-    setHistoryLimit(10);
-    setHistoryQuery("");
-    setHistoryBucket(viewHistoryBucket(view));
-    setHistoryChannel("ALL");
+    showSentPick(startPick());
+    setStale(false);
     setDetailCampaignId(null);
     pendingHistoryFocusRef.current = null;
   }, [eventId]);
 
-  // `?attention=1` opens 발송 관리 on the 확인 필요 capsule (attention is an
-  // overlapping flag, not a second filter). A stale `#scheduled-heading`
-  // address from the removed 예약 발송 tab lands on the same list with the
-  // 발송 예정 capsule pressed (Q3: quiet redirect, W17). Runs after the
-  // attention state settles, on mount and on hash navigation, so a late
-  // back/forward or in-page anchor jump cannot leave the old hash applied
-  // twice or override the attention view.
+  // 같은 화면에서 주소만 바뀌어도(메뉴의 숫자, 뒤로 가기) 「확인 필요」를 따라간다.
   useEffect(() => {
-    setAttentionOnly(attentionParam === "1");
+    setSentView((current) => (attentionParam === "1" ? { ...current, pick: "attention", limit: 10 } : current.pick === "attention" ? { ...current, pick: viewHistoryBucket(view), limit: 10 } : current));
   }, [attentionParam]);
+  // 옛 예약 발송 탭의 주소(#scheduled-heading)는 「예약」을 연다.
   useEffect(() => {
     if (typeof window === "undefined" || attentionParam === "1") return;
     function absorbScheduledHash() {
-      let hash = "";
-      try { hash = decodeURIComponent(window.location.hash.slice(1)); } catch { return; }
-      if (hash !== "scheduled-heading") return;
-      setAttentionOnly(false);
-      setHistoryBucket("scheduled");
-      setHistoryChannel("ALL");
-      setHistoryQuery("");
-      setHistoryLimit(10);
-     
+      if (window.location.hash !== "#scheduled-heading") return;
+      showSentPick("scheduled");
       setDetailCampaignId(null);
-      window.history.replaceState(window.history.state, "", "#history-heading");
+      window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
     }
     absorbScheduledHash();
     window.addEventListener("hashchange", absorbScheduledHash);
@@ -759,45 +716,20 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
     strip();
     const campaign = state.campaigns.find((row) => row.id === id);
     if (!campaign) return;
-    // A compose-route send remounts the ledger, dropping the in-memory result
-    // notice: restore the banner from the created record.
-    const createdStatus = text(campaign.status);
-    const createdSimulate = campaign.simulate === true;
-    const createdManual = campaign.scheduleMode !== 'AUTO';
-    if (createdStatus === 'SCHEDULED' || createdStatus === 'SIMULATED') {
-      setCampaignNotice(
-        createdStatus === 'SIMULATED'
-          ? '연습 기록을 남겼습니다. 참가자에게는 가지 않았습니다.'
-          : createdSimulate || createdManual
-            ? '예약했습니다. 정한 시각이 지나면 여기서 「지금 보내기」를 눌러야 나갑니다.'
-            : '예약했습니다. 정한 시각에 자동으로 나갑니다.',
-      );
-    } else if (createdStatus === 'SENT' || createdStatus === 'ACCEPTED' || createdStatus === 'SENDING') {
-      setCampaignNotice('보냈습니다. 도착 결과는 아래 목록에서 확인하세요.');
-    }
+    // A compose-route send remounts the ledger, dropping the in-memory result: say it again from the created record.
+    const answer = sentAnswer(campaign);
+    setCampaignNotice(answer.text, answer.ok ? 'success' : 'warning');
     const bucket = (Object.entries(LIST_STATUS_BUCKETS) as [string, readonly string[]][]).find(([, statuses]) => statuses.includes(campaign.status))?.[0];
-    setHistoryBucket(bucket === 'scheduled' || bucket === 'sent' || bucket === 'failed' ? bucket : 'all');
-    setHistoryChannel(listFamily(campaign.channel));
-    setAttentionOnly(false);
-    setHistoryQuery('');
-    setHistoryLimit(10);
-   
+    showSent({ pick: bucket === 'scheduled' || bucket === 'sent' || bucket === 'failed' ? bucket : 'all', channel: listFamily(campaign.channel), query: '' });
     window.setTimeout(() => {
-      const next = document.querySelector<HTMLAnchorElement>('[data-close-linear-next]');
-      if (next) { next.focus({ preventScroll: true }); next.scrollIntoView({ block: 'center' }); return; }
       requestAnimationFrame(() => {
         const row = document.getElementById('campaign-' + id);
-        if (row) { row.focus({ preventScroll: true }); row.scrollIntoView({ block: 'center' }); return; }
-        document.getElementById('message-compose-open')?.focus({ preventScroll: true });
+        if (row) { row.focus({ preventScroll: true }); row.scrollIntoView({ block: 'center' }); }
       });
     }, 0);
   }, [mode, state, eventId]);
 
-  // 작성 화면이 열리면 첫 칸(발송 방법)의 제목으로 포커스를 옮기고(V3.3), 취소·뒤로가기로 목록이
-  // 다시 그려지면 「메시지 작성」 진입 링크로 돌려준다. 작성 화면은 별도 경로라 두 화면은 서로 다른
-  // 마운트다 — 닫힌 행사는 모듈 변수에 남겨 목록이 한 번만 읽는다. 발송 성공(?created=)은 목록이
-  // 새 기록 행으로 포커스를 보내므로 여기서 가로채지 않는다. 항목을 불러오는 진입(?copy/?edit/?template)은
-  // 이 효과 뒤에 본문으로 포커스를 옮긴다.
+  // 보내기 화면이 열리면 첫 칸(방법)의 제목으로 초점을 옮긴다. 항목을 불러오는 진입(?copy/?edit/?template)은 이 효과 뒤에 본문으로 옮긴다.
   const composeFocusedRef = useRef<string | null>(null);
   useEffect(() => {
     if (mode !== "compose" || state.kind !== "ready" || composeFocusedRef.current === eventId) return;
@@ -806,20 +738,8 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
     composeFocusedRef.current = eventId;
     title.focus({ preventScroll: true });
   }, [mode, state.kind, eventId]);
-  useEffect(() => {
-    if (mode !== "compose") return;
-    return () => { composeClosedEventId = eventId; };
-  }, [mode, eventId]);
-  useEffect(() => {
-    if (mode !== "list" || state.kind !== "ready" || composeClosedEventId !== eventId) return;
-    composeClosedEventId = null;
-    try { if (new URLSearchParams(window.location.search).get("created")) return; } catch { return; }
-    const frame = window.requestAnimationFrame(() => document.getElementById("message-compose-open")?.focus({ preventScroll: true }));
-    return () => window.cancelAnimationFrame(frame);
-  }, [mode, state.kind, eventId]);
-
   // Keyboard reveal: move focus to the first newly revealed campaign row
-  // after 이전 발송 더 보기, including the final reveal where the button
+  // after 이전 내역 더 보기, including the final reveal where the button
   // disappears. Counts and the attention anchor semantics stay untouched.
   useEffect(() => {
     const target = pendingHistoryFocusRef.current;
@@ -827,7 +747,7 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
     pendingHistoryFocusRef.current = null;
     const row = historyListRef.current?.querySelectorAll<HTMLElement>("[data-history-row]")[target];
     row?.focus?.();
-  }, [historyLimit]);
+  }, [sentView.limit]);
 
   // Keep history focus on the row chosen by the completed action.
   useEffect(() => {
@@ -970,21 +890,6 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
     setHandoffNotice(null);
   }, [selectedIds, handoffNotice]);
 
-  useEffect(() => {
-    if (!attentionOnly || state.kind !== "ready") return;
-   
-    let secondFrame = 0;
-    const firstFrame = window.requestAnimationFrame(() => {
-      secondFrame = window.requestAnimationFrame(() => {
-        document.getElementById("history-heading")?.scrollIntoView({ block: "start" });
-      });
-    });
-    return () => {
-      window.cancelAnimationFrame(firstFrame);
-      window.cancelAnimationFrame(secondFrame);
-    };
-  }, [attentionOnly, state.kind]);
-
   // Draft-guard dirty state, evaluated before every early return below. True
   // diffs against the empty compose/template baselines (or the opened saved
   // template when editing), plus pending ambiguous intent and in-flight
@@ -1075,22 +980,22 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
       if (activeMessageEventRef.current !== attempt.eventId) return;
       if (!confirmsProviderCheck(attempt.payload, result)) {
         setProviderCheck({ ...attempt, uncertain: true });
-        setProviderCheckError("기록 결과를 확인하지 못했습니다. 같은 요청을 다시 확인하세요.");
+        setProviderCheckError("적었는지 확인하지 못했습니다. 「같은 요청 다시 시도」를 눌러 주세요.");
         return;
       }
       acknowledgeOperatorReceipt(attempt.id); forgetOperatorReceipt(attempt.id);
       setProviderCheck(null); setProviderCheckChoice(""); setProviderCheckConfirm(false);
-      setCampaignNotice("공급사 확인 결과를 운영자 기록으로 저장했습니다. 실제 단말 전달을 확인한 것은 아닙니다.");
+      setCampaignNotice("업체에서 확인한 결과를 적었습니다. 휴대폰에 도착했다는 뜻은 아닙니다.");
       await refresh(true);
     } catch (error) {
       if (activeMessageEventRef.current !== attempt.eventId) return;
       const status = error instanceof CommandFailure ? (error as CommandFailure & { status?: number }).status : undefined;
       if (!attempt.uncertain && typeof status === "number" && !isAmbiguousStatus(status)) {
-        setProviderCheckError(error instanceof Error ? error.message : "공급사 확인 기록을 저장하지 못했습니다.");
+        setProviderCheckError(error instanceof Error ? error.message : "확인한 결과를 적지 못했습니다.");
         setProviderCheckConfirm(false);
       } else {
         setProviderCheck({ ...attempt, uncertain: true });
-        setProviderCheckError("기록 결과를 확인하지 못했습니다. 같은 요청을 다시 확인하세요.");
+        setProviderCheckError("적었는지 확인하지 못했습니다. 「같은 요청 다시 시도」를 눌러 주세요.");
       }
     } finally { endAction(); }
   }
@@ -1536,14 +1441,6 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
       setUncertainCreate(pending);
       setCampaignError("발송 요청 결과를 확인하지 못했습니다. 서버 처리 확인 또는 같은 요청 다시 시도를 선택하세요.");
     };
-    // The receipt only turns ambiguous once bytes actually leave: mark the
-    // staged slot attempted here, keyed on our own commandId identity, so a
-    // later FAILED reload blocks only on a real transmission. A same-fingerprint
-    // restage reuses the id and keeps the marker; a different payload stages
-    // a fresh unattempted id.
-    if (campaignCreateRef.current?.commandId === pending.id) {
-      campaignCreateRef.current.attempted = true;
-    }
     try {
       const result = await postCommand("message.create-charset-reviewed", pending.payload, pending.id);
       if (activeMessageEventRef.current !== pending.eventId) return;
@@ -1565,18 +1462,9 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
       setPreviewIndex(0);
       // Copy follows the returned record's status, not the draft flags:
       // scheduled+simulate comes back SCHEDULED, never SIMULATED.
-      const createdStatus = text(created.status);
-      setCampaignNotice(
-        createdStatus === "SCHEDULED"
-          ? pending.payload.simulate === true
-            ? "연습 예약을 남겼습니다. 참가자에게는 가지 않습니다."
-            : created.scheduleMode === "AUTO"
-              ? "예약했습니다. 정한 시각에 자동으로 나갑니다."
-              : "예약했습니다. 정한 시각이 지나면 여기서 「지금 보내기」를 눌러야 나갑니다."
-          : createdStatus === "SIMULATED"
-            ? "연습 기록을 남겼습니다. 참가자에게는 가지 않았습니다."
-            : "보냈습니다. 도착 결과는 아래 목록에서 확인하세요."
-      );
+      const made = parseCampaign(created);
+      const answer = made ? sentAnswer(made) : null;
+      if (answer) setCampaignNotice(answer.text, answer.ok ? "success" : "warning");
       // 보낸 뒤의 새 초안은 다시 연결 상태의 기본값에서 시작한다.
       simulateTouchedRef.current = false;
       setCampaignDraft(EMPTY_CAMPAIGN);
@@ -1590,53 +1478,9 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
       // linger above the next blank composer.
       setReloadSummary(null);
       setScheduleChoice("NOW"); setLoadedPurpose(null); setPendingPurpose(null); setComposeNotice(null);
-      // Proven send consumes the draft and returns to the ledger. In compose
-      // mode the ledger is a separate route, so replace to it with ?created:
-      // back never returns to a refilled compose screen. In list mode the
-      // composer just closes in place.
-      // Failures never reach here — the draft, selection and receipts stay.
-      if (mode === 'compose') {
-        router.replace(
-          '/console/events/' + encodeURIComponent(pending.eventId) + '/messages?created=' + encodeURIComponent(pending.id),
-        );
-        return;
-      }
-      setHistoryQuery("");
-      setHistoryBucket("all");
-      setHistoryChannel("ALL");
-      setAttentionOnly(false);
-      setHistoryLimit(10);
-      setDetailCampaignId(null);
-      await refresh(true);
-      // The composer closed above, so the ledger is visible again: unfold
-      // so the scroll below lands on the new row.
-     
-      window.setTimeout(() => {
-        const next = document.querySelector<HTMLAnchorElement>("[data-close-linear-next]");
-        if (next) {
-          next.focus({ preventScroll: true });
-          next.scrollIntoView({ block: "center" });
-          return;
-        }
-        // The confirmed submit unmounted with the composer, so land focus
-        // on the just-created ledger row (already tabIndex={-1}): keyboard
-        // and SR users arrive at the recorded result instead of body text.
-        // One frame lets the reopened ledger commit the row first.
-        requestAnimationFrame(() => {
-          const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-          const row = document.getElementById(`campaign-${pending.id}`);
-          if (row) {
-            row.focus({ preventScroll: true });
-            row.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "center" });
-            return;
-          }
-          // The row may be filtered out or not yet rendered — fall back to
-          // the visible create control rather than leaving focus hidden.
-          const open = document.getElementById("message-compose-open");
-          open?.scrollIntoView({ block: "center" });
-          open?.focus({ preventScroll: true });
-        });
-      }, 0);
+      // Proven send consumes the draft and returns to the ledger with ?created: back never returns to a refilled compose
+      // screen. Failures never reach here — the draft, selection and receipts stay.
+      router.replace("/console/events/" + encodeURIComponent(pending.eventId) + "/messages?created=" + encodeURIComponent(pending.id));
     } catch (error) {
       if (activeMessageEventRef.current !== pending.eventId) return;
       const status = (error as { status?: unknown }).status;
@@ -1695,11 +1539,6 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
   async function executeRetry(campaign: Campaign, label: "retry" | "execute") {
     if (inFlightRef.current || otherHistoryReceipt || ambiguousSyncIds.includes(campaign.id) || ambiguousCancelIds.includes(campaign.id)) return;
     const wasUnconfirmed = ambiguousRetryIds.includes(campaign.id);
-    // Stored mode, not the composer draft: a simulated reservation must
-    // never execute under real-delivery/cost/no-undo wording. Per server
-    // truth only SCHEDULED rows can carry simulate=true here (SIMULATED
-    // rows are terminal, NEEDS_CONNECTION implies simulate=false).
-    const storedSimulate = campaign.simulate === true;
     const payload = { id: campaign.id };
     const fingerprint = fingerprintFor("message.retry-charset-reviewed", payload);
     const id = takeMapCommandId(retryRefs, campaign.id, fingerprint);
@@ -1714,27 +1553,18 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
       // payload can't read as success.
       if (!message || message.id !== campaign.id || !status || result.messageCharsetPolicyVersion !== 1) {
         setAmbiguousRetryIds((current) => [...new Set([...current, campaign.id])]);
-        setCampaignError("응답을 확인하지 못했습니다. 내용을 바꾸지 않고 같은 요청으로 다시 시도하세요.");
+        setCampaignError(UNSURE_ANSWER);
         return;
       }
       retryRefs.current.delete(campaign.id);
       setAmbiguousRetryIds((current) => current.filter((item) => item !== campaign.id));
-      const submissionUnconfirmed = Boolean(asRecord(message.providerSubmission));
-      setCampaignNotice(
-        Number(message.recipientChangeCount) > 0
-          ? "수신자 정보가 변경되어 발송을 중단했습니다. 발송 기록에서 최신 대상을 다시 검토하세요."
-          : storedSimulate
-          ? "연습 기록을 남겼습니다. 참가자에게는 가지 않았습니다."
-          : submissionUnconfirmed
-            ? "공급사 접수 여부를 아직 확인하지 못했습니다. 발송 기록에서 결과를 다시 조회하세요."
-            : `재시도 결과: ${messageStatusLabel(status)}.`,
-        submissionUnconfirmed ? "warning" : "success"
-      );
+      const tried = parseCampaign(message);
+      const answer = tried ? sentAnswer(tried) : null;
+      if (answer) setCampaignNotice(answer.text, answer.ok ? "success" : "warning");
       // Next-logical focus: park the following history row before the
       // refresh so keyboard operators land on the next review target.
       if (Number(message.recipientChangeCount) > 0) {
         historyActionFocusRef.current = campaign.id;
-        
         setDetailCampaignId(campaign.id);
       } else if (state.kind === "ready") {
         const at = state.campaigns.findIndex((item) => item.id === campaign.id);
@@ -1756,82 +1586,73 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
         await refresh(true);
       } else if (wasUnconfirmed || typeof status === "number" && isAmbiguousStatus(status)) {
         setAmbiguousRetryIds((current) => [...new Set([...current, campaign.id])]);
-        setCampaignError("응답을 확인하지 못했습니다. 내용을 바꾸지 않고 같은 요청으로 다시 시도하세요.");
+        setCampaignError(UNSURE_ANSWER);
       } else if (error instanceof CommandFailure) {
         retryRefs.current.delete(campaign.id);
         setAmbiguousRetryIds((current) => current.filter((item) => item !== campaign.id));
-        const failure = error.message || "재시도하지 못했습니다.";
+        const failure = error.message || "보내지 못했습니다.";
         setCampaignError(failure);
       } else {
         setAmbiguousRetryIds((current) => [...new Set([...current, campaign.id])]);
-        setCampaignError("응답을 확인하지 못했습니다. 내용을 바꾸지 않고 같은 요청으로 다시 시도하세요.");
+        setCampaignError(UNSURE_ANSWER);
       }
     } finally {
       endAction();
     }
   }
 
-  async function syncCampaign(campaign: Campaign) {
+  /** 발송 업체에 도착 결과를 묻는다(메시지는 나가지 않는다). auto = 창을 열 때 저절로 묻는 것: 누른 사람이 없으므로 잘되든 안되든 말하지 않는다. */
+  async function syncCampaign(campaign: Campaign, auto = false) {
     if (inFlightRef.current || otherHistoryReceipt || ambiguousRetryIds.includes(campaign.id) || ambiguousCancelIds.includes(campaign.id)) return;
     const wasUnconfirmed = ambiguousSyncIds.includes(campaign.id);
     const payload = { id: campaign.id };
     const fingerprint = fingerprintFor("message.sync", payload);
     const id = takeMapCommandId(syncRefs, campaign.id, fingerprint);
     if (!beginAction(`sync:${campaign.id}`)) return;
-    setCampaignError(null);
-    setCampaignNotice(null);
+    if (!auto) { setCampaignError(null); setCampaignNotice(null); }
+    const forget = () => {
+      syncRefs.current.delete(campaign.id);
+      setAmbiguousSyncIds((current) => current.filter((item) => item !== campaign.id));
+      abandonOperatorAttempt(id);
+      forgetOperatorReceipt(id);
+    };
     try {
       const result = await postCommand("message.sync", payload, id);
       const message = asRecord(result.message);
       if (!message || message.id !== campaign.id || typeof message.status !== "string" || !message.status) {
+        if (auto) { forget(); return; }
         setAmbiguousSyncIds((current) => [...new Set([...current, campaign.id])]);
-        setCampaignError("응답을 확인하지 못했습니다. 내용을 바꾸지 않고 같은 요청으로 다시 시도하세요.");
+        setCampaignError(UNSURE_ANSWER);
         return;
       }
       syncRefs.current.delete(campaign.id);
       setAmbiguousSyncIds((current) => current.filter((item) => item !== campaign.id));
-      historyActionFocusRef.current = campaign.id;
-      if (typeof asRecord(result.sync)?.total !== "number") {
-        if (await refresh(true)) {
-          setCampaignNotice("발송 기록을 갱신했습니다. 선택한 발송 건의 최신 상태를 확인하세요.");
-        }
-        return;
+      if (!auto) {
+        historyActionFocusRef.current = campaign.id;
+        setCampaignNotice(asRecord(message.providerSubmission) ? "발송 업체가 받았는지 아직 확인하지 못했습니다. 잠시 뒤 다시 확인해 주세요."
+          : message.status === "SENDING" ? "확인했습니다. 아직 도착 소식이 오지 않은 사람이 있습니다. 잠시 뒤 다시 확인해 주세요." : "도착 결과를 새로 확인했습니다.",
+        asRecord(message.providerSubmission) ? "warning" : "success");
       }
-      const submissionUnconfirmed = Boolean(asRecord(message.providerSubmission));
-      const resultMatchUnconfirmed = Array.isArray(message.deliveries) &&
-        message.deliveries.some(delivery => asRecord(delivery)?.resultMatchUnconfirmed === true);
-      const awaitingDelivery = message.status === "SENDING";
-      setCampaignNotice(
-        submissionUnconfirmed
-          ? "공급사 접수 여부를 아직 확인하지 못했습니다. 잠시 후 다시 조회하세요."
-          : resultMatchUnconfirmed
-            ? "일부 수신자의 결과를 구분하지 못했습니다. 발송 상세에서 확인하세요."
-            : awaitingDelivery
-              ? "발송은 완료됐고 통신사 도착 확인이 남았습니다. 잠시 후 결과 새로고침으로 다시 확인하세요."
-              : `결과를 새로고침했습니다. 현재 상태: ${messageStatusLabel(text(message.status))}.`,
-        submissionUnconfirmed || resultMatchUnconfirmed || awaitingDelivery ? "warning" : "success"
-      );
-      await refresh(true);
+      await refresh(true, false, auto);
     } catch (error) {
       const status = (error as { status?: unknown }).status;
-      if (error instanceof CommandFailure && error.field === "id" && (status === 404 || status === 409)) {
-        syncRefs.current.delete(campaign.id);
-        setAmbiguousSyncIds((current) => current.filter((item) => item !== campaign.id));
-        abandonOperatorAttempt(id);
-        forgetOperatorReceipt(id);
+      if (auto) {
+        forget();
+      } else if (error instanceof CommandFailure && error.field === "id" && (status === 404 || status === 409)) {
+        forget();
         setCampaignError(error.message);
         await refresh(true);
       } else if (wasUnconfirmed || typeof status === "number" && isAmbiguousStatus(status)) {
         setAmbiguousSyncIds((current) => [...new Set([...current, campaign.id])]);
-        setCampaignError("응답을 확인하지 못했습니다. 내용을 바꾸지 않고 같은 요청으로 다시 시도하세요.");
+        setCampaignError(UNSURE_ANSWER);
       } else if (error instanceof CommandFailure) {
         syncRefs.current.delete(campaign.id);
         setAmbiguousSyncIds((current) => current.filter((item) => item !== campaign.id));
-        const failure = error.message || "발송 결과를 확인하지 못했습니다.";
+        const failure = error.message || "도착 결과를 확인하지 못했습니다.";
         setCampaignError(failure);
       } else {
         setAmbiguousSyncIds((current) => [...new Set([...current, campaign.id])]);
-        setCampaignError("응답을 확인하지 못했습니다. 내용을 바꾸지 않고 같은 요청으로 다시 시도하세요.");
+        setCampaignError(UNSURE_ANSWER);
       }
     } finally {
       endAction();
@@ -1856,7 +1677,7 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
       const message = asRecord(result.message);
       if (!message || message.id !== campaign.id || text(message?.status) !== "CANCELLED") {
         setAmbiguousCancelIds((current) => [...new Set([...current, campaign.id])]);
-        setCampaignError("응답을 확인하지 못했습니다. 내용을 바꾸지 않고 같은 요청으로 다시 시도하세요.");
+        setCampaignError(UNSURE_ANSWER);
         return;
       }
       cancelRefs.current.delete(campaign.id);
@@ -1872,28 +1693,18 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
       const editIntent = stagedConfirm?.kind === "cancel" && stagedConfirm.id === campaign.id && stagedConfirm.edit === true;
       if (editIntent && cancelled && canReloadReservationEdit({ ...cancelled, status: "CANCELLED", reservationReloadSafe: markerOk })) {
         setStagedConfirm(null);
-        setCampaignNotice("예약을 취소했습니다. 같은 내용으로 다시 작성합니다.");
         historyActionFocusRef.current = campaign.id;
         await refresh(true);
         router.push(`/console/events/${encodeURIComponent(eventId)}/messages/compose?edit=${encodeURIComponent(campaign.id)}`);
         return;
       }
-      if (editIntent) {
-        // Cancellation confirmed but the marker refuses the recipient
-        // shortcut: say so in the drawer and keep content-only copy as the
-        // next step — never a recipient-carrying edit.
-        setStagedConfirm(null);
-      }
       setCampaignNotice(
-        Number(message.recipientChangeCount) > 0
-          ? "기존 요청을 취소했습니다. 내용·대상 불러오기로 새 검토를 시작하세요."
-          : scheduled
-          ? "예약을 취소했습니다. 이 메시지는 나가지 않습니다."
-          : "발송 요청을 취소했습니다. 이후 재시도로 발송되지 않습니다."
+        Number(message.recipientChangeCount) > 0 ? "취소했습니다. 보내려면 「이 내용으로 새로 쓰기」를 눌러 받는 사람을 다시 골라 주세요."
+          : editIntent ? "예약을 취소했습니다. 「이 내용으로 새로 쓰기」를 누르면 내용을 가져와 고칠 수 있습니다. 받는 사람은 다시 골라 주세요."
+            : scheduled ? "예약을 취소했습니다. 이 메시지는 나가지 않습니다." : "보내기를 취소했습니다. 이 메시지는 나가지 않습니다."
       );
       if (Number(message.recipientChangeCount) > 0) {
-        setAttentionOnly(false);
-        
+        showSent({ pick: "all" });
         historyActionFocusRef.current = campaign.id;
         setDetailCampaignId(campaign.id);
       } else if (state.kind === "ready") {
@@ -1909,7 +1720,7 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
       const status = (error as { status?: unknown }).status;
       if (wasUnconfirmed || typeof status === "number" && isAmbiguousStatus(status)) {
         setAmbiguousCancelIds((current) => [...new Set([...current, campaign.id])]);
-        setCampaignError("응답을 확인하지 못했습니다. 내용을 바꾸지 않고 같은 요청으로 다시 시도하세요.");
+        setCampaignError(UNSURE_ANSWER);
       } else if (error instanceof CommandFailure) {
         cancelRefs.current.delete(campaign.id);
         setAmbiguousCancelIds((current) => current.filter((item) => item !== campaign.id));
@@ -1917,83 +1728,11 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
         setCampaignError(failure);
       } else {
         setAmbiguousCancelIds((current) => [...new Set([...current, campaign.id])]);
-        setCampaignError("응답을 확인하지 못했습니다. 내용을 바꾸지 않고 같은 요청으로 다시 시도하세요.");
+        setCampaignError(UNSURE_ANSWER);
       }
     } finally {
       endAction();
     }
-  }
-
-  function failedReloadBlocked(): boolean {
-    return (
-      // Create slot blocks only once actually transmitted: an unsent staged
-      // id (or a cancelled confirmation) is not an unconfirmed receipt.
-      // After a real post the marker stays until proven success or a
-      // settled 4xx clears the slot, so later attempts stay blocked even
-      // when no send confirm remains open.
-      campaignCreateRef.current?.attempted === true ||
-      retryRefs.current.size > 0 ||
-      syncRefs.current.size > 0 ||
-      cancelRefs.current.size > 0 ||
-      ambiguousRetryIds.length > 0 ||
-      ambiguousSyncIds.length > 0 ||
-      ambiguousCancelIds.length > 0 ||
-      otherCreateReceipt || otherHistoryReceipt || uncertainMmsUpload
-    );
-  }
-
-  // Blocked-reload recovery: the history button that reported the block is
-  // far from the composer, so the error text alone strands the operator
-  // with no visible reason or next action. Surface the existing
-  // campaignError copy, drop any overwrite confirm, then land on the real
-  // submit instantly (no auto-submit): the inline error renders immediately
-  // after the review bar, so reason and next action stay visible
-  // together. Instant only for this discrete error context transfer; the
-  // global jump/motion behavior is untouched.
-  function reportBlockedReload() {
-    if (uncertainMmsUpload) {
-      window.requestAnimationFrame(() => document.getElementById("mms-upload-recovery-heading")?.focus());
-      return;
-    }
-    setCampaignError("응답을 확인하지 못한 발송 요청이 있습니다. 결과를 먼저 확인한 뒤 내용을 불러오세요.");
-    if (uncertainCreateRef.current) {
-      // The original create owns a locked form. Land on its usable recovery
-      // controls instead of trying to focus the disabled submit button.
-      window.requestAnimationFrame(() => {
-        const heading = document.getElementById("message-recovery-heading");
-        heading?.scrollIntoView({ behavior: "instant" as ScrollBehavior, block: "start" });
-        heading?.focus({ preventScroll: true });
-      });
-      return;
-    }
-    window.setTimeout(() => {
-      const target = document.getElementById("campaign-submit") ?? document.getElementById("campaign-step-heading");
-      target?.scrollIntoView({ behavior: "instant" as ScrollBehavior, block: "center" });
-      target?.focus({ preventScroll: true });
-    }, 0);
-  }
-
-  // Proven-unsent reload (canReloadCampaign) confirmation target: the
-  // drawer confirm re-validates the live row, then routes to the dedicated
-  // compose screen (?copy=) like ordinary content copy. The compose screen
-  // applies content-only rules on arrival (loadComposeEntry); recipients,
-  // schedule and confirm state stay cleared there.
-  function applyFailedReload(campaign: Campaign) {
-    if (state.kind !== "ready") return;
-    if (!state.canManage || !state.canWriteMessages || state.stage === "ARCHIVED") return;
-    if (inFlightRef.current || uploadingImage) return;
-    if (failedReloadBlocked()) {
-      reportBlockedReload();
-      return;
-    }
-    const source = state.campaigns.find((item) => item.id === campaign.id);
-    if (!source || !canReloadCampaign(source)) {
-      setCampaignError("발송 기록이 바뀌었습니다. 상태를 새로고침한 뒤 다시 시도하세요.");
-      return;
-    }
-    setStagedConfirm(null);
-    setDetailCampaignId(null);
-    router.push(`/console/events/${encodeURIComponent(eventId)}/messages/compose?copy=${encodeURIComponent(source.id)}`);
   }
 
   // W20 compose entry (compose mode only): ?copy/?edit/?template read against
@@ -2153,27 +1892,6 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
     );
   }
 
-  function requestFailedReload(campaign: Campaign) {
-    if (inFlightRef.current || uploadingImage) return;
-    if (state.kind !== "ready" || !state.canManage || !state.canWriteMessages || state.stage === "ARCHIVED") return;
-    // An unconfirmed create/retry/sync/cancel receipt owns its command id
-    // for a same-request retry. Replacing the draft first would strand
-    // that recovery, so block until it resolves.
-    if (failedReloadBlocked()) {
-      reportBlockedReload();
-      return;
-    }
-    setCampaignError(null);
-    setCampaignFieldError(null);
-    setStagedConfirm(null);
-    // The list never composes in place: route ordinary reloads through the
-    // dedicated compose screen like every other copy path (plan b9/Q5 —
-    // recipients and schedule stay cleared, no confirm state carries over).
-    // loadComposeEntry performs the same live-row + guard checks on arrival.
-    setDetailCampaignId(null);
-    router.push(`/console/events/${encodeURIComponent(eventId)}/messages/compose?copy=${encodeURIComponent(campaign.id)}`);
-  }
-
   if (state.kind === "loading" || (state.kind === "ready" && loadedMessageEventRef.current !== eventId)) {
     // Compose mode owns its own loading header (messageCompose, no list tabs);
     // list keeps the existing work-tabs header.
@@ -2309,25 +2027,7 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
   const nowMs = messageNow();
   const newOrgSimOnly = state.kind === "ready" && isNewOrgSimOnly(state.integrations);
   const blockedById = new Map(state.messageSchedule?.blocked.map(item => [item.id, item]));
-  const overdueCampaigns = state.campaigns.filter((campaign) => isOverdue(campaign, nowMs));
   const autoReminderOn = state.autoNotify.reminder?.enabled === true;
-  // Reservations that only run when someone presses 발송 실행 (manual or simulated) and are already due.
-  const manualOverdueCampaigns = overdueCampaigns.filter((campaign) => campaign.simulate || campaign.scheduleMode !== "AUTO");
-  // 발송 관리: 하나의 목록에 상태 버킷(발송 예정·완료·실패취소) + 확인 필요
-  // 겹침 플래그. W17 고정: 옛 상태 9종 select는 채널 select로 바뀐다.
-  // 2026-12-28 owner: 「알림톡 | 문자」로 나누고 그 안에서 상태를 고른다. Until one is picked, the tab holding the first record of the current view opens.
-  const historySort = historyBucket === "sent" || (historyBucket === "all" && !attentionOnly) ? "recent-first" : "scheduled-first";
-  const firstInView = historyChannel === "ALL" ? sortListCampaigns(applyListFilter(state.campaigns, { bucket: historyBucket, attentionOnly, channel: "ALL", query: "" }, nowMs, blockedById), historySort)[0] ?? state.campaigns[0] : undefined;
-  const historyTab: ListFamily = historyChannel === "ALL" ? listFamily(firstInView?.channel ?? "ALIMTALK") : historyChannel;
-  const listFilter: ListFilter = { bucket: historyBucket, attentionOnly, channel: historyTab, query: historyQuery };
-  const familyCampaigns = (family: ListFamily) => state.campaigns.filter((campaign) => listFamily(campaign.channel) === family);
-  const tabCampaigns = familyCampaigns(historyTab);
-  const bucketCounts = countListBuckets(tabCampaigns, nowMs, blockedById);
-  const visibleCampaigns = sortListCampaigns(applyListFilter(state.campaigns, listFilter, nowMs, blockedById), historySort);
-  // Long history reveals incrementally: first 10, then 10 per click. Filters,
-  // refresh, retry/sync/cancel and the attention deep link keep their semantics.
-  const shownCampaigns = visibleCampaigns.slice(0, historyLimit);
-  const remainingCampaigns = visibleCampaigns.length - shownCampaigns.length;
   const scheduledDraft = Boolean(campaignDraft.scheduled);
   // 발송 연결이 없으면 지금 보내기는 연습 기록으로만 남는다(예약은 연결한 뒤 직접 보낼 수 있다).
   const simulateForced = state.integrations.connected !== true && !scheduledDraft && !scheduleBadInput;
@@ -3094,210 +2794,83 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
     );
   }
 
-  // 보낸 내역: 하나의 목록. 줄마다 할 수 있는 일(지금 보내기·예약 취소·자세히)을 단추로 바로 보인다.
-  // 실행·취소는 상세 팝업과 같은 조건·같은 확인 팝업(stagedConfirm)을 거친다.
-  const historyFiltered = Boolean(historyQuery) || historyBucket !== "all" || attentionOnly;
-  const showHistory = (bucket: ListFilter["bucket"], attention = false, channel: ListChannelFilter = historyTab) => {
-    setAttentionOnly(attention); setHistoryBucket(bucket); setHistoryChannel(channel); setHistoryLimit(10); setDetailCampaignId(null);
-  };
-  const historyChips: { key: string; label: string; count: number; pressed: boolean; onPick: () => void }[] = [
-    { key: "all", label: "전체", count: tabCampaigns.length, pressed: historyBucket === "all" && !attentionOnly, onPick: () => showHistory("all") },
-    { key: "scheduled", label: "예약", count: bucketCounts.scheduled, pressed: historyBucket === "scheduled" && !attentionOnly, onPick: () => showHistory("scheduled") },
-    { key: "sent", label: "완료", count: bucketCounts.sent, pressed: historyBucket === "sent" && !attentionOnly, onPick: () => showHistory("sent") },
-    { key: "failed", label: "실패·취소", count: bucketCounts.failed, pressed: historyBucket === "failed" && !attentionOnly, onPick: () => showHistory("failed") },
-    ...(bucketCounts.attention > 0 || attentionOnly ? [{ key: "attention", label: "확인 필요", count: bucketCounts.attention, pressed: attentionOnly, onPick: () => showHistory("all", true) }] : []),
-  ];
-  const historyTabs = ([["ALIMTALK", "알림톡"], ["TEXT", "문자"]] as const).map(([family, label]) => {
-    const campaigns = familyCampaigns(family);
-    return { family, label, count: campaigns.length, attention: countListBuckets(campaigns, nowMs, blockedById).attention };
+  // 보낸 내역의 줄과 「자세히」 창은 같은 조건으로 버튼을 연다(shared/campaign-actions.ts).
+  const actionInput = (campaign: Campaign): CampaignActionInput => ({
+    nowMs, blocked: blockedById.get(campaign.id), busy: busyAction !== null, messagesLocked, otherHistoryReceipt,
+    retryAmbiguous: ambiguousRetryIds.includes(campaign.id), syncAmbiguous: ambiguousSyncIds.includes(campaign.id), cancelAmbiguous: ambiguousCancelIds.includes(campaign.id),
   });
+  const detailCampaign = detailCampaignId ? state.campaigns.find((item) => item.id === detailCampaignId) : undefined;
+  /** 앞 메시지의 결과가 다른 메시지의 창에 따라 나오지 않게, 창을 열고 닫을 때마다 지운다. */
+  const showDetail = (id: string | null) => { setStagedConfirm(null); setCampaignError(null); setCampaignNotice(null); setDetailCampaignId(id); };
+  /** 되돌릴 수 없는 일은 먼저 묻는다. fromRow: 목록의 줄에서 바로 눌렀으면 끝나고 목록으로 돌아온다. */
+  const stage = (id: string, kind: "retry" | "execute" | "cancel", more: { edit?: true; fromRow?: true } = {}) => { setCampaignError(null); setCampaignNotice(null); setDetailCampaignId(id); setStagedConfirm({ id, kind, ...more }); };
+  const stagedAsk = (): SentAsk | null => {
+    const target = stagedConfirm ? state.campaigns.find((item) => item.id === stagedConfirm.id) : undefined;
+    if (!stagedConfirm || !target) return null;
+    const busy = busyAction === `retry:${target.id}` || busyAction === `cancel:${target.id}`;
+    if (stagedConfirm.kind === "cancel") {
+      if (stagedConfirm.edit) return { title: "예약을 고칠까요?", summary: confirmLines(`〈${target.title}〉 예약을 취소하고 같은 내용과 받는 사람으로 다시 씁니다.\n다시 쓰다가 그만두면 예약은 취소된 채로 남습니다.`), confirmLabel: "취소하고 고치기", cancelLabel: "그대로 두기", busy };
+      const scheduled = target.status === "SCHEDULED";
+      return { title: scheduled ? "예약을 취소할까요?" : "보내기를 취소할까요?", summary: confirmLines(cancelSummary(target)), confirmLabel: scheduled ? "예약 취소" : "보내기 취소", cancelLabel: "그대로 두기", danger: true, busy };
+    }
+    return {
+      title: stagedConfirm.kind === "execute" ? "지금 보낼까요?" : "다시 보낼까요?", confirmLabel: stagedConfirm.kind === "execute" ? "지금 보내기" : "다시 보내기", busy,
+      summary: confirmLines(ambiguousRetryIds.includes(target.id) ? `〈${target.title}〉 앞서 누른 것이 처리되지 않았다면 이번에 나갑니다. 받는 사람과 내용은 처음 그대로이고, 두 번 나가지 않습니다.` : retrySummary(target, stagedConfirm.kind)),
+    };
+  };
+  const closeProviderCheck = () => {
+    if (!providerCheck) { setProviderCheckConfirm(false); return; }
+    const triggerId = `provider-check-trigger-${providerCheck.payload.id}-${providerCheck.payload.participantId}`;
+    setProviderCheck(null); setProviderCheckChoice(""); setProviderCheckError(null); setProviderCheckConfirm(false);
+    window.requestAnimationFrame(() => document.getElementById(triggerId)?.focus());
+  };
   const renderHistory = () => (
-          <ConsoleSection
-            headingId="history-heading"
-            title="보낸 내역"
-            className={`${styles.historySection} ${styles.bareHead}`}
-          >
-            {archived && campaignNotice ? <p className={styles.help} role="status">{campaignNotice.message}</p> : null}
-            {state.campaigns.length === 0 && !attentionOnly ? (
-              <ConsoleEmptyState title="아직 보낸 메시지가 없습니다." description={messagesLocked ? undefined : "「메시지 보내기」에서 첫 안내를 보내 보세요."} />
-            ) : (<>
-            <div className={look.channelTabs} role="group" aria-label="알림톡과 문자 나눠 보기">
-              {historyTabs.map((tab) => <button key={tab.family} type="button" id={`history-tab-${tab.family.toLowerCase()}`} className={look.channelTab} aria-pressed={historyTab === tab.family} onClick={() => showHistory("all", false, tab.family)}>
-                {tab.label} {tab.count}{historyTab !== tab.family && tab.attention > 0 ? <small>확인 필요 {tab.attention}</small> : null}
-              </button>)}
-            </div>
-            <div className={look.listTools}>
-              <div className={look.chips} role="group" aria-label="발송 상태로 좁혀 보기">
-                {historyChips.map((chip) => <button key={chip.key} type="button" id={`history-chip-${chip.key}`} className={look.chip} data-tone={chip.key === "attention" ? "wait" : undefined} aria-pressed={chip.pressed} onClick={chip.onPick}>{chip.label} {chip.count}</button>)}
-              </div>
-              <label className={look.search}><span className="sr-only">제목으로 찾기</span><SearchIcon /><input id="message-history-search" type="search" placeholder="제목 찾기" value={historyQuery} onChange={(event) => { setHistoryQuery(event.target.value); setHistoryLimit(10); }} /></label>
-              <span className="sr-only" role="status">{visibleCampaigns.length}건</span>
-            </div>
-            {manualOverdueCampaigns.length && !attentionOnly ? (
-              <ConsoleNotice tone="warning" role="status" roleOn="body" id="message-overdue-alert"
-                action={{ label: "확인하기", onClick: () => { setHistoryQuery(""); showHistory("all", true, listFamily(manualOverdueCampaigns[0].channel)); } }}>
-                예약 시각이 지났지만 아직 보내지 않은 메시지가 {manualOverdueCampaigns.length}건 있습니다. 「지금 보내기」를 눌러야 나갑니다.
-              </ConsoleNotice>
-            ) : null}
-            {visibleCampaigns.length ? (
-              <>
-              <ul className={look.rows} ref={historyListRef} aria-label="보낸 메시지">
-                {shownCampaigns.map((campaign) => {
-                  const actions = campaignActions(campaign, { nowMs, blocked: blockedById.get(campaign.id), busy: busyAction !== null, messagesLocked, otherHistoryReceipt,
-                    retryAmbiguous: ambiguousRetryIds.includes(campaign.id), syncAmbiguous: ambiguousSyncIds.includes(campaign.id), cancelAmbiguous: ambiguousCancelIds.includes(campaign.id) });
-                  const resultMatchUnconfirmed = campaign.deliveries.some(delivery => delivery.resultMatchUnconfirmed);
-                  const needsCheck = listNeedsAttention(campaign, nowMs, blockedById.has(campaign.id));
-                  const failed = campaign.status === "FAILED" || campaign.status === "PARTIAL";
-                  const waiting = campaign.status === "SCHEDULED";
-                  const view = campaignStatusView(campaign.status);
-                  const manualDue = actions.canExecute && (campaign.simulate || campaign.scheduleMode !== "AUTO");
-                  const stageFromRow = (kind: "execute" | "cancel") => { setCampaignError(null); setDetailCampaignId(campaign.id); setStagedConfirm({ id: campaign.id, kind, fromRow: true }); };
-                  return (
-                    <li key={campaign.id} id={`campaign-${campaign.id}`} tabIndex={-1} className={look.row} data-history-row>
-                      <div className={look.rowText}>
-                        <h3>{campaign.title}</h3>
-                        {campaign.body ? <p>{previewMessageExample(campaign.body.split("\n").find((line) => line.trim()) ?? "", state.eventName, state.eventDate, "이름")}</p> : null}
-                      </div>
-                      <span className={look.rowChannel} data-history-channel>{listChannelGroup(campaign.channel) === "MMS" ? "사진 문자" : familyLabel(campaign.channel)}</span>
-                      <span className={look.rowCount} data-history-count>{campaign.recipientIds.length}명</span>
-                      <span className={look.rowTime} data-history-time>
-                        {waiting ? <time dateTime={campaign.scheduled || undefined}>{hasValidScheduledInstant(campaign.scheduled) ? `${formatDayTime(campaign.scheduled)} 예정` : formatSavedSchedule(campaign.scheduled)}</time> : <time dateTime={campaign.at || undefined}>{hasValidScheduledInstant(campaign.at) ? formatDayTime(campaign.at) : formatDate(campaign.at)}</time>}
-                      </span>
-                      <span className={look.rowStatus} data-history-status>
-                        <StatusPill tone={resultMatchUnconfirmed || (needsCheck && !failed) ? "wait" : waiting ? "info" : statusTone(campaign.status)}>
-                          {campaign.submissionUnconfirmed ? "접수 확인 필요" : resultMatchUnconfirmed ? "결과 확인 필요" : campaign.status === "SENT" && campaign.providerKind !== "solapi" ? "전달 근거 미확인" : manualDue ? (blockedById.has(campaign.id) ? "확인 필요" : "보내기를 기다림") : waiting && campaign.simulate ? "연습 예약" : waiting && needsCheck ? "예약 · 확인 필요" : view.label}
-                        </StatusPill>
-                        {actions.ambiguous ? <StatusPill tone="wait">이전 작업 확인 필요</StatusPill> : !campaign.submissionUnconfirmed && !resultMatchUnconfirmed && view.sub ? <small>{view.sub}</small> : null}
-                      </span>
-                      <div className={look.rowActions}>
-                        {manualDue ? <ProductButton type="button" variant="secondary" disabled={actions.executeDisabled} title={messagesLocked ? messagesLockReason : undefined} aria-label={`${campaign.title} 지금 보내기`} onClick={() => stageFromRow("execute")}>지금 보내기</ProductButton> : null}
-                        {waiting ? <ProductButton type="button" variant="secondary" disabled={actions.cancelDisabled} title={messagesLocked ? messagesLockReason : undefined} aria-label={`${campaign.title} 예약 취소`} onClick={() => stageFromRow("cancel")}>예약 취소</ProductButton> : null}
-                        <ProductButton type="button" variant="secondary" aria-haspopup="dialog" aria-label={`${campaign.title} ${failed ? "이유 보기" : "자세히"}`} onClick={() => { setStagedConfirm(null); setDetailCampaignId(campaign.id); }}>{failed ? "이유 보기" : "자세히"}</ProductButton>
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
-              {remainingCampaigns > 0 ? (
-                <ProductButton
-                  id="campaign-history-more"
-                  type="button"
-                  variant="secondary"
-                  onClick={() => {
-                    pendingHistoryFocusRef.current = shownCampaigns.length;
-                    setHistoryLimit((current) => current + 10);
-                  }}
-                >
-                  {`이전 내역 더 보기 (${remainingCampaigns})`}
-                </ProductButton>
-              ) : null}
-              </>
-            ) : (
-              <ConsoleEmptyState kind={historyFiltered ? "filtered" : "empty"} title={tabCampaigns.length === 0 ? (historyTab === "ALIMTALK" ? "보낸 알림톡이 없습니다." : "보낸 문자가 없습니다.") : attentionOnly && !historyQuery ? "확인이 필요한 메시지가 없습니다." : "조건에 맞는 메시지가 없습니다."}
-                action={tabCampaigns.length === 0 ? undefined : <ProductButton id="message-history-reset" type="button" variant="secondary" onClick={() => { setHistoryQuery(""); showHistory("all"); }}>전체 보기</ProductButton>} />
-            )}
-            </>)}
-            {detailCampaignId && state.kind === "ready" ? <CampaignDetailDrawer
-              campaign={state.campaigns.find((item) => item.id === detailCampaignId)}
-              eventId={eventId}
-              eventName={state.eventName}
-              nowMs={nowMs}
-              observedAt={state.messageSchedule?.observedAt ?? ""}
-              blockedById={blockedById}
-              messagesLocked={messagesLocked}
-              messagesLockReason={messagesLockReason}
-              busyAction={busyAction}
-              otherHistoryReceipt={otherHistoryReceipt}
-              ambiguousRetryIds={ambiguousRetryIds}
-              ambiguousSyncIds={ambiguousSyncIds}
-              ambiguousCancelIds={ambiguousCancelIds}
-              providerCheck={providerCheck}
-              providerCheckChoice={providerCheckChoice}
-              providerCheckConfirm={providerCheckConfirm}
-              providerCheckError={providerCheckError}
-              notice={campaignNotice}
-              actionError={campaignError}
-              confirm={stagedConfirm && state.kind === "ready" ? (() => {
-                const target = state.campaigns.find((item) => item.id === stagedConfirm.id) ?? null;
-                const kind = stagedConfirm.kind;
-                if (!target) return null;
-                const retryAmbiguous = ambiguousRetryIds.includes(target.id);
-                return {
-                  kind,
-                  title: kind === "cancel" ? (target.status === "SCHEDULED" ? "예약을 취소할까요?" : "발송을 취소할까요?") : kind === "execute" ? "지금 보낼까요?" : "다시 보낼까요?",
-                  summary: confirmLines(
-                    kind === "cancel"
-                      ? stagedConfirm.edit === true
-                        ? `〈${target.title}〉 예약을 취소하고 같은 내용으로 다시 씁니다. 다시 쓰다가 그만두면 예약은 취소된 채로 남습니다.`
-                        : cancelSummary(target)
-                      : retryAmbiguous ? "앞서 보낸 요청이 처리되지 않았다면 이번에 발송이 시작됩니다. 받는 사람과 내용은 처음 그대로입니다."
-                        : retrySummary(target, kind)
-                  ),
-                  confirmLabel: kind === "cancel"
-                    ? target.status === "SCHEDULED" ? "예약 취소하기" : "발송 요청 취소하기"
-                    : kind === "execute" ? "지금 보내기" : "다시 보내기",
-                  cancelLabel: kind === "cancel" ? "그대로 두기" : undefined,
-                  busy: busyAction === `retry:${target.id}` || busyAction === `cancel:${target.id}`,
-                };
-              })() : null}
-              onClose={() => { setStagedConfirm(null); setDetailCampaignId(null); }}
-              onStageHistory={(kind) => {
-                const target = state.kind === "ready" ? state.campaigns.find((item) => item.id === detailCampaignId) ?? null : null;
-                if (!target) return;
-                // Q1: an ordinary cancel never carries the edit intent — only
-                // the explicit 예약 수정 entry (onEditReservation) stages
-                // edit:true, so a plain 예약 취소 can never chain to compose?edit.
-                setStagedConfirm({ id: target.id, kind });
-              }}
-              onConfirmHistory={() => {
-                const staged = stagedConfirm;
-                setStagedConfirm(null);
-                if (!staged) return;
-                // 줄에서 바로 누른 일은 끝나고 목록으로 돌아온다(상세 팝업을 열지 않는다).
-                if (staged.fromRow) setDetailCampaignId(null);
-                const target = state.kind === "ready" ? state.campaigns.find((item) => item.id === staged.id) ?? null : null;
-                if (!target) { setCampaignError("발송 기록이 바뀌었습니다. 상태를 새로고침한 뒤 다시 시도하세요."); return; }
-                if (staged.kind === "cancel") void executeCancel(target);
-                else void executeRetry(target, staged.kind);
-              }}
-              onCancelConfirm={() => { if (stagedConfirm?.fromRow) setDetailCampaignId(null); setStagedConfirm(null); }}
-              onSync={(campaign) => void syncCampaign(campaign)}
-              onCopy={(campaign) => {
-                if (state.kind !== "ready") return;
-                const target = state.campaigns.find((item) => item.id === campaign.id) ?? null;
-                if (!target) { setCampaignError("발송 기록이 바뀌었습니다. 상태를 새로고침한 뒤 다시 시도하세요."); return; }
-                // Proven-unsent reload (canReloadCampaign) also routes through
-                // compose?copy like ordinary content copy: the drawer closes,
-                // recipients/schedule/confirm state stay cleared, and the
-                // compose screen re-validates the live row on arrival. Receipt
-                // and capability gates live in loadComposeEntry + apply guards.
-                setDetailCampaignId(null);
-                router.push(`/console/events/${encodeURIComponent(eventId)}/messages/compose?copy=${encodeURIComponent(target.id)}`);
-              }}
-              onEditReservation={(campaign) => {
-                // Q1: the list never edits in place. Confirm the cancel first
-                // (existing same-id command), verify the response, and let
-                // executeCancel open compose?edit= only then.
-                setDetailCampaignId(campaign.id);
-                setStagedConfirm({ id: campaign.id, kind: "cancel", edit: true });
-              }}
-              onRefresh={() => void refresh(true)}
-              onOpenProviderCheck={(campaign, participantId, name) => {
-                setProviderCheck({ eventId, id: commandId(), name, uncertain: false, payload: { id: campaign.id, participantId, outcome: "ACCEPTED", expectedSubmissionId: campaign.submissionId } });
-                setProviderCheckChoice(""); setProviderCheckError(null); setProviderCheckConfirm(false);
-                window.requestAnimationFrame(() => document.getElementById("provider-check-heading")?.focus());
-              }}
-              onChooseProviderCheck={(choice) => setProviderCheckChoice(choice)}
-              onConfirmProviderCheck={() => setProviderCheckConfirm(true)}
-              onDeferProviderCheck={() => {
-                if (!providerCheck) { setProviderCheckConfirm(false); return; }
-                const triggerId = `provider-check-trigger-${providerCheck.payload.id}-${providerCheck.payload.participantId}`;
-                setProviderCheck(null); setProviderCheckChoice(""); setProviderCheckError(null); setProviderCheckConfirm(false);
-                window.requestAnimationFrame(() => document.getElementById(triggerId)?.focus());
-              }}
-              onRetryProviderCheck={(attempt) => void submitProviderCheck(attempt)}
-            /> : null}
-          </ConsoleSection>
+    <>
+      <PageNotices
+        done={!detailCampaign && campaignNotice?.kind === "success" ? campaignNotice.message : undefined}
+        problem={!detailCampaign && campaignError ? campaignError : undefined}
+        news={!detailCampaign && campaignNotice?.kind === "warning" ? <ConsoleNotice tone="warning" role="status" action={{ label: "닫기", onClick: () => setCampaignNotice(null) }}>{campaignNotice.message}</ConsoleNotice> : undefined}
+        onClear={() => { setCampaignNotice(null); setCampaignError(null); }}
+        stale={stale} onReload={() => void refresh(true)} archived={archived} locked={!state.canWriteMessages && "메시지를 보내려면"} />
+      {otherCreateReceipt || otherHistoryReceipt ? <ConsoleNotice tone="warning" role="status">앞서 누른 일이 처리됐는지 먼저 확인해 주세요. 화면 위의 「처리 결과 확인」에서 메시지를 다시 보내지 않고 확인할 수 있습니다.</ConsoleNotice> : null}
+      <SentHistory campaigns={state.campaigns} event={{ name: state.eventName, date: state.eventDate }} view={sentView} onView={(next) => {
+        // 「더 보기」 뒤에는 새로 나온 첫 줄로 초점을 옮긴다.
+        if (next.limit && next.limit > sentView.limit) pendingHistoryFocusRef.current = sentView.limit;
+        setSentView((current) => ({ ...current, ...next }));
+      }} nowMs={nowMs} blocked={blockedById} inputOf={actionInput} canWrite={!messagesLocked} lockReason={messagesLocked ? messagesLockReason : undefined} listRef={historyListRef}
+        late={messagesLocked ? [] : state.campaigns.filter((campaign) => isOverdue(campaign, nowMs) && (campaign.simulate || campaign.scheduleMode !== "AUTO"))}
+        onOpen={showDetail} onStage={(id, kind) => stage(id, kind, { fromRow: true })} />
+      {detailCampaign ? (
+        <SentDetail key={detailCampaign.id} campaign={detailCampaign} eventId={eventId} event={{ name: state.eventName, date: state.eventDate, ...state.eventMeta }} input={actionInput(detailCampaign)} busyAction={busyAction}
+          autoReady={serverCanAuto} observedAt={state.messageSchedule?.observedAt ?? ""} notice={campaignNotice} problem={campaignError} ask={stagedAsk()}
+          check={{
+            attempt: providerCheck, choice: providerCheckChoice, asking: providerCheckConfirm, error: providerCheckError,
+            onOpen: (campaign, participantId, name) => {
+              setProviderCheck({ eventId, id: commandId(), name, uncertain: false, payload: { id: campaign.id, participantId, outcome: "ACCEPTED", expectedSubmissionId: campaign.submissionId } });
+              setProviderCheckChoice(""); setProviderCheckError(null); setProviderCheckConfirm(false);
+              window.requestAnimationFrame(() => document.getElementById("provider-check-heading")?.focus());
+            },
+            onChoose: setProviderCheckChoice, onAsk: () => setProviderCheckConfirm(true), onLater: closeProviderCheck, onRun: (attempt) => void submitProviderCheck(attempt),
+          }}
+          onClose={() => showDetail(null)}
+          onStage={(kind) => stage(detailCampaign.id, kind)}
+          onEdit={(campaign) => stage(campaign.id, "cancel", { edit: true })}
+          onConfirm={() => {
+            const staged = stagedConfirm;
+            setStagedConfirm(null);
+            if (!staged) return;
+            if (staged.fromRow) setDetailCampaignId(null);
+            const target = state.campaigns.find((item) => item.id === staged.id);
+            if (!target) return;
+            if (staged.kind === "cancel") void executeCancel(target);
+            else void executeRetry(target, staged.kind);
+          }}
+          onCancelAsk={() => { if (stagedConfirm?.fromRow) setDetailCampaignId(null); setStagedConfirm(null); }}
+          onSync={(campaign, auto) => void syncCampaign(campaign, auto)}
+          onCopy={(campaign) => { showDetail(null); router.push(`/console/events/${encodeURIComponent(eventId)}/messages/compose?copy=${encodeURIComponent(campaign.id)}`); }}
+          onRefresh={() => void refresh(true)} />
+      ) : null}
+    </>
   );
 
   // 「새 템플릿」은 「템플릿 설정」과 같은 창이다. 알림톡을 고른 채 열면 보내는 방법은 묻지 않는다.
@@ -3312,95 +2885,15 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
     <ConsolePage
       pageId={mode === "compose" ? "messageCompose" : "messages"}
       className={styles.workbenchPage}
-      headerActions={mode === "compose" ? (
-        state.integrations.connected && state.integrations.sender ? <p className={look.sender} id="message-sender">보내는 번호 {formatSender(state.integrations.sender)}</p> : undefined
-      ) : state.canManage ? (
-        <>
-          <ConsoleRefreshButton label="상태 새로고침" disabled={busyAction !== null} onRefresh={() => refresh(true)} />
-          {messagesLocked ? <ProductButton variant="primary" type="button" disabled title={messagesLockReason}>메시지 보내기</ProductButton> : <ProductLink
-            id="message-compose-open"
-            variant="primary"
-            href={`/console/events/${encodeURIComponent(eventId)}/messages/compose`}
-          >
-            메시지 보내기
-          </ProductLink>}
-        </>
-      ) : undefined}
+      headerActions={mode === "compose" && state.integrations.connected && state.integrations.sender ? <p className={look.sender} id="message-sender">보내는 번호 {formatSender(state.integrations.sender)}</p> : undefined}
       eventId={eventId}
       feedback={mode === "compose" ? (
         <>
           {campaignNotice ? <ConsoleNotice tone={campaignNotice.kind} role="status">{campaignNotice.message}</ConsoleNotice> : null}
           {handoffNotice && !messagesLocked ? <ConsoleNotice tone="info" role="status" id="handoff-notice">{handoffNotice}</ConsoleNotice> : null}
         </>
-      ) : (
-        <>
-          {archived ? (
-            <ConsoleNotice tone="info" role="status">
-              보관된 행사는 읽기 전용입니다. 발송 기록은 볼 수 있지만 새로 발송·예약·취소할 수 없습니다.
-            </ConsoleNotice>
-          ) : null}
-          {state.canManage && !state.canWriteMessages && !archived ? (
-            <ConsoleNotice tone="warning" role="status">
-              이 행사에 대한 메시지 쓰기 권한이 없습니다. 새로 작성·발송·취소할 수 없습니다. 발송 기록과 템플릿 내용은 확인할 수 있습니다.
-            </ConsoleNotice>
-          ) : null}
-          {handoffNotice ? <ConsoleNotice tone="info" role="status" id="handoff-notice">{handoffNotice}</ConsoleNotice> : null}
-          {campaignNotice && !archived ? <ConsoleNotice tone={campaignNotice.kind} role="status">{campaignNotice.message}</ConsoleNotice> : null}
-          {campaignError && !uncertainCreate ? <ConsoleNotice tone="danger" role="alert">{campaignError}</ConsoleNotice> : null}
-        </>
-      )}
+      ) : undefined}
     >
-          {mode === "compose" ? null : uncertainCreate ? (
-            <section className={styles.sendRecovery} aria-labelledby="message-recovery-heading">
-              <h2 id="message-recovery-heading" tabIndex={-1}>발송 요청 확인 필요</h2>
-              <p>이미 요청이 기록됐을 수 있습니다. 서버 확인은 메시지를 다시 보내지 않습니다. 같은 요청 재시도는 아직 처리되지 않은 경우 발송을 진행할 수 있습니다.</p>
-              {campaignError ? <p className={styles.fieldError} role="alert">{campaignError}</p> : null}
-              <div className={styles.sendRecoveryActions}>
-                <ProductButton type="button" variant="secondary" disabled={busyAction !== null || checkingCreate || abandonCreateConfirm} onClick={() => void checkCampaignCreate()}>{checkingCreate ? "확인 중…" : "서버 처리 확인"}</ProductButton>
-                <ProductButton type="button" variant="secondary" disabled={busyAction !== null || checkingCreate || abandonCreateConfirm || messagesLocked} onClick={() => void executeCampaignCreate(uncertainCreate)}>같은 요청 다시 시도</ProductButton>
-                <ProductButton type="button" variant="secondary" disabled={busyAction !== null || checkingCreate || abandonCreateConfirm} onClick={() => setAbandonCreateConfirm(true)}>확인 전 그만두기</ProductButton>
-              </div>
-              {abandonCreateConfirm ? <ConsoleConfirm
-                summary="확인을 그만둘까요? 이미 발송됐을 수 있고, 그만둬도 발송은 취소되지 않습니다. 「보낸 내역」을 보기 전에는 같은 안내를 다시 보내지 마세요."
-                confirmLabel="확인 그만두기"
-                onConfirm={() => {
-                  const attempt = uncertainCreateRef.current;
-                  if (!attempt) return;
-                  abandonOperatorAttempt(attempt.id);
-                  forgetOperatorReceipt(attempt.id);
-                  campaignCreateRef.current = null;
-                  uncertainCreateRef.current = null;
-                  setUncertainCreate(null);
-                  setAbandonCreateConfirm(false);
-                  setCampaignError("이전 요청이 발송됐을 수 있습니다. 발송 기록을 확인한 뒤 다시 진행하세요.");
-                }}
-                onCancel={() => setAbandonCreateConfirm(false)}
-              /> : null}
-            </section>
-          ) : otherCreateReceipt ? (
-            <ConsoleNotice tone="warning" role="status">이전에 요청한 발송의 처리 결과를 먼저 확인하세요. 화면 위의 처리 결과 확인에서 서버에 다시 보내지 않고 조회할 수 있습니다.</ConsoleNotice>
-          ) : null}
-          {otherHistoryReceipt ? <ConsoleNotice tone="warning" role="status">이전 발송 기록 작업의 처리 결과를 먼저 확인하세요. 화면 위의 처리 결과 확인에서 서버에 다시 보내지 않고 조회할 수 있습니다.</ConsoleNotice> : null}
-
-      {mode === "compose" ? null : uncertainMmsUpload ? <section className={styles.sendRecovery} aria-labelledby="mms-upload-recovery-heading">
-        <h2 id="mms-upload-recovery-heading" tabIndex={-1}>MMS 사진 확인 필요</h2>
-        <p>사진이 이미 올라갔을 수 있습니다. 같은 사진 요청을 다시 시도해 확인하세요. 이 동작은 메시지를 발송하지 않습니다. 선택한 사진은 이 화면에만 유지됩니다.</p>
-        {mmsUploadError ? <p className={styles.fieldError} role="alert">{mmsUploadError}</p> : null}
-        {mmsRecoveryActions}
-        {abandonMmsUploadConfirm ? <ConsoleConfirm
-          summary="확인을 그만둬도 이미 업로드된 사진이 서버에 남을 수 있습니다. 발송할 사진을 다시 선택해야 합니다. 그만둘까요?"
-          confirmLabel="확인 그만두기"
-          onConfirm={() => {
-            mmsUploadRef.current = null;
-            setUncertainMmsUpload(false);
-            setMmsUploadError(null);
-            setAbandonMmsUploadConfirm(false);
-            setCampaignDraft((current) => ({ ...current, imageFileId: "", imageName: "" }));
-            setCampaignFieldError({ field: "imageFileId", message: "발송할 사진을 다시 선택하세요." });
-          }}
-          onCancel={() => setAbandonMmsUploadConfirm(false)}
-        /> : null}
-      </section> : null}
       {!state.canManage ? (
         <ConsoleNotice tone="danger" role="alert">메시지 발송을 관리할 운영 권한이 없습니다.</ConsoleNotice>
       ) : mode === "compose" ? (

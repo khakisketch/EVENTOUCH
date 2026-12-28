@@ -101,8 +101,15 @@ function scheduledTime(campaign: Campaign): number | null {
   return Number.isFinite(at) ? at : null;
 }
 
+/** 「보낸 때」 칸의 시각: 예약(취소한 예약도)은 보내기로 한 시각, 보낸 것은 실제로 나간 시각. */
+export function shownInstant(campaign: Pick<Campaign, "status" | "scheduled" | "at" | "sentAt">): string {
+  return campaign.scheduled && ["SCHEDULED", "CANCELLED"].includes(campaign.status) ? campaign.scheduled : campaign.sentAt || campaign.at;
+}
+
+// The list reads downwards in the time each row shows (picture 08); a broken time falls back to when the record was made.
 function recentTime(campaign: Campaign): number {
-  const at = Date.parse(campaign.at);
+  const shown = shownInstant(campaign);
+  const at = Date.parse(hasValidScheduledInstant(shown) ? shown : campaign.at);
   return Number.isFinite(at) ? at : 0;
 }
 

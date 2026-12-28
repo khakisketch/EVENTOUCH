@@ -1,0 +1,469 @@
+/* 보낸 내역(시안 08). 찾는 칸은 FindField, 상태 버튼은 CountTabs, 「알림톡 | 문자」는 Seg가 갖는다. */
+.page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s4);
+}
+
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s3) var(--s4);
+}
+
+.bar > * {
+  min-inline-size: 0;
+}
+
+.bar > [role="radiogroup"] {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  inline-size: min(100%, 420px);
+}
+
+.bar > label {
+  inline-size: min(100%, 320px);
+}
+
+.more {
+  justify-self: center;
+}
+
+.table {
+  inline-size: 100%;
+  border-collapse: collapse;
+  word-break: keep-all;
+}
+
+.table th,
+.table td {
+  padding: var(--s2) var(--s4) var(--s2) 0;
+  border-block-end: 1px solid var(--line);
+  text-align: start;
+  vertical-align: middle;
+}
+
+.table thead th {
+  block-size: 42px;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-weight: var(--fw-strong);
+}
+
+.table tbody tr {
+  block-size: 68px;
+}
+
+.table tbody tr:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.table small {
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-weight: var(--fw-regular);
+}
+
+.name {
+  inline-size: 34%;
+  min-inline-size: 200px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.name b,
+.name small {
+  display: block;
+}
+
+.name b {
+  font-weight: var(--fw-strong);
+}
+
+.people,
+.when {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.state > * {
+  margin-inline-end: var(--s2);
+}
+
+.state small {
+  white-space: nowrap;
+}
+
+.actions {
+  inline-size: 1%;
+}
+
+.table .actions {
+  padding-inline-end: 0;
+}
+
+.actions > div {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--s1);
+}
+
+.actions button {
+  white-space: nowrap;
+}
+
+/* 휴대폰: 제목, 상태, 보낸 때·받는 사람이 차례로 서고 버튼은 오른쪽 아래에 있다. */
+@media (max-width: 760px) {
+  .bar > [role="radiogroup"],
+  .bar > label {
+    inline-size: 100%;
+  }
+
+  .bar > [role="radiogroup"] > button {
+    min-inline-size: 0;
+    min-block-size: var(--control-min-size);
+    padding-inline: var(--s2);
+  }
+
+  .more {
+    justify-self: stretch;
+  }
+
+  .table,
+  .table tbody {
+    display: block;
+  }
+
+  .table thead {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .table tbody tr {
+    display: grid;
+    grid-template: "name name name" auto "state state actions" auto "when people actions" auto / auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0 var(--s2);
+    block-size: auto;
+    padding-block: var(--s3);
+    border-block-end: 1px solid var(--line);
+  }
+
+  .table tbody th,
+  .table tbody td {
+    inline-size: auto;
+    min-inline-size: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  .table .name {
+    grid-area: name;
+  }
+
+  .table .state {
+    grid-area: state;
+    padding-block: var(--s2);
+  }
+
+  .table .when,
+  .table .people {
+    color: var(--muted);
+    font-size: var(--text-sm);
+    white-space: normal;
+  }
+
+  .table .when {
+    grid-area: when;
+  }
+
+  .table .people {
+    grid-area: people;
+  }
+
+  .people::before {
+    content: "· ";
+  }
+
+  .table .actions {
+    grid-area: actions;
+  }
+}
+
+/* 「자세히」 창: 왼쪽에 어떻게 됐는지와 받는 사람, 오른쪽에 보낸 모습. */
+.detail {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 340px);
+  align-items: start;
+  gap: 0 var(--s6);
+  word-break: keep-all;
+}
+
+.told {
+  display: grid;
+  grid-column: 1 / -1;
+  gap: var(--s2);
+}
+
+.told:not(:empty) {
+  margin-block-end: var(--s4);
+}
+
+.facts {
+  display: grid;
+  gap: var(--s4);
+  min-inline-size: 0;
+}
+
+.story {
+  display: grid;
+  justify-items: start;
+  gap: var(--s2);
+}
+
+.story p {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: var(--fw-strong);
+  line-height: 1.5;
+}
+
+.notes {
+  display: grid;
+  gap: var(--s2);
+  margin: 0;
+  padding: 0;
+  font-size: var(--text-sm);
+  line-height: 1.6;
+  list-style: none;
+}
+
+.link {
+  color: inherit;
+  font-weight: var(--fw-strong);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.list {
+  display: grid;
+  gap: var(--s2);
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
+
+.list > div {
+  display: grid;
+  grid-template-columns: 88px minmax(0, 1fr);
+  gap: var(--s3);
+}
+
+.list dt {
+  color: var(--muted);
+}
+
+.list dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.quiet {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
+
+.receivers {
+  display: grid;
+  gap: var(--s2);
+  min-inline-size: 0;
+}
+
+.receivers h3,
+.changed h3 {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: var(--fw-strong);
+}
+
+.receivers > ul,
+.changed ul {
+  margin: 0;
+  padding: 0;
+  border-block-start: 1px solid var(--line);
+  list-style: none;
+}
+
+.receivers > ul > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--s1) var(--s3);
+  min-block-size: 48px;
+  padding-block: var(--s2);
+  border-block-end: 1px solid var(--line);
+}
+
+.receivers li > div {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.receivers li b {
+  font-weight: var(--fw-regular);
+}
+
+.receivers li small {
+  display: block;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
+
+.receivers time {
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* 예약처럼 사람마다의 결과가 아직 없으면 이름만 있다. */
+.receivers li > div:only-child {
+  grid-column: 1 / -1;
+}
+
+.receivers li > button {
+  grid-column: 1 / -1;
+  justify-self: start;
+}
+
+.receivers > button,
+.changed > button {
+  justify-self: start;
+}
+
+.changed {
+  display: grid;
+  gap: var(--s2);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
+
+.changed p {
+  margin: 0;
+  font-size: inherit;
+}
+
+.changed li {
+  padding-block: var(--s2);
+  border-block-end: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+
+.changed li small {
+  color: var(--muted);
+  font-size: inherit;
+}
+
+/* 발송 업체에서 직접 확인한 결과(일반 HTTP 연결에서만). */
+.checked {
+  display: grid;
+  gap: var(--s2);
+  padding-block-start: var(--s3);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
+
+.checked h4,
+.checked p {
+  margin: 0;
+}
+
+.checked h4 {
+  font-size: var(--text-md);
+}
+
+.checked code {
+  overflow-wrap: anywhere;
+}
+
+.checked > div:last-of-type {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--s2);
+}
+
+.reference {
+  grid-column: 1 / -1;
+  min-inline-size: 0;
+  font-size: var(--text-sm);
+}
+
+.reference p {
+  margin: var(--s1) 0;
+}
+
+.reference textarea {
+  inline-size: 100%;
+}
+
+.look {
+  display: grid;
+  gap: var(--s2);
+  margin: 0;
+  padding: var(--s4);
+  border-radius: var(--r-card);
+  background: var(--surface-muted);
+}
+
+.look[data-kakao] {
+  background: var(--message-kakao-phone);
+}
+
+.look figcaption {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+.look[data-kakao] figcaption,
+.look[data-kakao] .quiet {
+  color: var(--ink);
+}
+
+.look img {
+  display: block;
+  inline-size: 100%;
+  border-radius: var(--r-ctl);
+}
+
+.look mark {
+  padding-inline: var(--s1);
+  border-radius: var(--s1);
+  background: var(--brand-tint);
+  color: inherit;
+}
+
+@media (max-width: 760px) {
+  .detail {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--s5) 0;
+  }
+
+  .told:not(:empty) {
+    margin-block-end: 0;
+  }
+
+  .told:empty {
+    display: none;
+  }
+}

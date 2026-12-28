@@ -21,7 +21,8 @@ import { useRunCommand } from "../../live-board/use-run-command";
 import { asRecord, parseOrgIntegrations, parseTemplate, type Template } from "../shared/message-model";
 import AutoNotify, { AutoSteps, type AutoAt } from "./AutoNotify";
 import { autoFactsOf } from "./auto-model";
-import { firstLine, reviewAnswer, settledReviews, templateFactsOf, templateRows, type TemplateRow } from "./template-model";
+import { firstLine } from "../shared/slot-words";
+import { reviewAnswer, settledReviews, templateFactsOf, templateRows, type TemplateRow } from "./template-model";
 import TemplateSteps, { type TemplateAt, type Told } from "./TemplateSteps";
 import styles from "./templates.module.css";
 

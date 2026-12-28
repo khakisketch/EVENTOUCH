@@ -13,7 +13,8 @@ import messageLook from "../MessageScreens.module.css";
 import { clockLabel } from "../shared/clock-label";
 import { previewMessageExample, type AutoNotifyRule } from "../shared/message-model";
 import { AUTO_KINDS, AUTO_NAMES, DAY_CHOICES, autoCalls, autoFactsOf, dayWord, issueWord, turnOnWords, whenText, type AutoFacts, type AutoKind } from "./auto-model";
-import { BODY_MAX, bodyProblem, firstLine, slotWord } from "./template-model";
+import { firstLine, slotWord } from "../shared/slot-words";
+import { BODY_MAX, bodyProblem } from "./template-model";
 import type { Told } from "./TemplateSteps";
 import styles from "./templates.module.css";
 

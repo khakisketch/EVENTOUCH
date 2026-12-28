@@ -13,10 +13,11 @@ import type { Call } from "../../operations/gate-model";
 import { useEventSteps } from "../../use-event-steps";
 import messageLook from "../MessageScreens.module.css";
 import { ALIMTALK_BUTTON_LIMIT, ALIMTALK_BUTTON_TARGETS, ALIMTALK_CATEGORIES, ALIMTALK_STARTERS, TEMPLATE_VARIABLE_NAMES, alimtalkReviewView, openRevisionOf, parseTemplate, type AlimtalkStarter, type Template, type TemplateButton } from "../shared/message-model";
+import { firstLine, slotWord } from "../shared/slot-words";
 import { AlimtalkCard } from "./AlimtalkParts";
 import {
-  BODY_MAX, BUTTON_NAME_MAX, NAME_MAX, NOTE_MAX, SLOT_MAX, addressProblem, approvedHere, approvedOutside, askCall, beingRead, bodyProblem, canAsk, categoryWord, firstLine, isKakao, lookOf, newWords, removeCall, removeNotes,
-  reviewAnswer, saveCalls, slotName, slotWord, switchCall, targetWord, templateFactsOf, wayWord, wordsOf, type TemplateFacts, type TemplateWords,
+  BODY_MAX, BUTTON_NAME_MAX, NAME_MAX, NOTE_MAX, SLOT_MAX, addressProblem, approvedHere, approvedOutside, askCall, beingRead, bodyProblem, canAsk, categoryWord, isKakao, lookOf, newWords, removeCall, removeNotes,
+  reviewAnswer, saveCalls, slotName, switchCall, targetWord, templateFactsOf, wayWord, wordsOf, type TemplateFacts, type TemplateWords,
 } from "./template-model";
 import styles from "./templates.module.css";
 

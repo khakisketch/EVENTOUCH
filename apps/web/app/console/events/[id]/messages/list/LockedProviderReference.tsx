@@ -1,10 +1,11 @@
+"use client";
+
 import { useState } from "react";
 import ProductButton from "../../../../../ui/ProductButton";
-import styles from "../MessagingWorkspace.module.css";
+import styles from "./sent-history.module.css";
 
-// This is only a lookup aid. The reference is neither proof of provider
-// acceptance nor authority to unlock or resend an unresolved submission.
-function LockedProviderReference({ name, phone, reference }: { name: string; phone: string; reference: string | null }) {
+// 결과를 알려 주지 않는 발송 연결에서, 끝났는지 모르는 보내기를 업체에 물어볼 때 쓰는 번호. 이 번호가 있다고 업체가 받았다는 뜻은 아니고, 다시 보내도 된다는 뜻도 아니다.
+export default function LockedProviderReference({ name, phone, reference }: { name: string; phone: string; reference: string | null }) {
   const [copied, setCopied] = useState<"" | "success" | "failed">("");
   async function copyReference() {
     if (!reference) return;
@@ -16,19 +17,19 @@ function LockedProviderReference({ name, phone, reference }: { name: string; pho
       setCopied("failed");
     }
   }
-  return <details className={styles.providerReference}>
-    <summary data-disclosure-indicator="">공급사 대조 정보</summary>
-    <div>
-      <p>발송 당시 연락처 · {phone || "확인할 수 없음"}</p>
-      {reference ? <>
-        <p>공급사 요청에 사용되는 대조 ID</p>
-        <textarea aria-label={`${name} ${phone || "연락처 확인 불가"} 대조 ID`} readOnly rows={2} value={reference} onFocus={(event) => event.currentTarget.select()} />
-        <ProductButton type="button" variant="secondary" aria-label={`${name} ${phone || "연락처 확인 불가"} 대조 ID 복사`} onClick={() => void copyReference()}>대조 ID 복사</ProductButton>
-        <p role="status">{copied === "success" ? "대조 ID를 복사했습니다." : copied === "failed" ? "복사하지 못했습니다. 위 대조 ID를 직접 선택해 복사하세요." : ""}</p>
-        <p>이 값은 요청에 사용되는 대조 ID이며, 전송이나 접수의 증거가 아닙니다. 발송 종료와 접수 여부를 각각 확인하세요.</p>
-      </> : <p>이전 발송의 참조 정보를 확인할 수 없습니다. 운영 담당자에게 문의하세요.</p>}
-    </div>
-  </details>;
+  const who = `${name} ${phone || "연락처 확인 불가"}`;
+  return (
+    <details className={styles.reference}>
+      <summary data-disclosure-indicator="">업체에 물어볼 때 쓸 번호</summary>
+      {reference ? (
+        <>
+          <p>보낼 때의 연락처: {phone || "확인할 수 없음"}</p>
+          <textarea aria-label={`${who} 업체에 물어볼 번호`} readOnly rows={2} value={reference} onFocus={(event) => event.currentTarget.select()} />
+          <ProductButton type="button" variant="secondary" aria-label={`${who} 번호 복사`} onClick={() => void copyReference()}>번호 복사</ProductButton>
+          <p role="status">{copied === "success" ? "번호를 복사했습니다." : copied === "failed" ? "복사하지 못했습니다. 위 번호를 직접 골라 복사해 주세요." : ""}</p>
+          <p>업체가 받았다는 증거는 아닙니다. 업체 화면에서 이 번호로 찾아 확인해 주세요.</p>
+        </>
+      ) : <p>이 보내기의 번호가 남아 있지 않습니다. 서버 관리자에게 물어봐 주세요.</p>}
+    </details>
+  );
 }
-
-export default LockedProviderReference;

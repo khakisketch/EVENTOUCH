@@ -9,6 +9,7 @@ import {
   ALIMTALK_BUTTON_TARGETS, ALIMTALK_CATEGORIES, alimtalkDate, alimtalkReviewView, asRecord, eventVariables, openRevisionOf, parseTemplate, previewMessageExample, text,
   type Template, type TemplateButton,
 } from "../shared/message-model";
+import { KNOWN_SLOTS, readable } from "../shared/slot-words";
 
 type Loose = Record<string, unknown>;
 
@@ -49,14 +50,6 @@ export const approvedOutside = (template: { channel: string; solapiTemplateId: s
 export const canAsk = (template: Template): boolean => isKakao(template) && !template.archived && alimtalkReviewView(template).canRequest;
 /** 승인을 기다리는, 다른 문구의 고친 문구. */
 const waitingChange = (template: Template): boolean => template.replaces !== "" && !template.solapiTemplateId && !template.archived;
-
-/** 문구 속 자리({{티켓링크}})를 사람 말로. */
-export const slotWord = (name: string): string => (name === "티켓링크" ? "티켓 링크" : name);
-/** 저절로 채워지거나 보내기 화면이 늘 묻는 자리(server AUTO_VARIABLES, CAMPAIGN_VARIABLES). */
-const KNOWN_SLOTS = ["이름", "행사명", "행사일", "티켓링크", "럭키번호", "프로그램이름", "시간", "장소"];
-/** 보낼 때 직접 채울 칸은 괄호로 둔다: 「준비물은 [준비물]입니다」. */
-export const readable = (body: string): string => body.replace(/\{\{([^{}]+)\}\}/g, (_whole, name: string) => (KNOWN_SLOTS.includes(name) ? slotWord(name) : `[${name}]`));
-export const firstLine = (body: string): string => readable(body).split("\n").find((line) => line.trim())?.trim() ?? "";
 
 export type TemplateRow = {
   template: Template;
