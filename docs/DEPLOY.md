@@ -59,6 +59,7 @@ scripts/deploy/deploy.sh test --dry-run                          # 실행할 명
 
 - PostgreSQL and uploaded files are one user-data set. Keep both persistent across restart and upgrade. Do not run `docker compose down -v`, reset a volume, overwrite an existing storage directory, or use a database reset to resolve a migration or permission error.
 - Apply additive migrations and verify them against a separate test or restore target before production. Do not treat the transitional JSON store as a reason to discard existing files or records.
+- The Solapi connection may be typed in at 「팀·권한 › 연동·활동」 instead of the environment file. It is stored encrypted in PostgreSQL, and its key is the file `.eventouch-secret-key` in the storage directory. Back up and restore the two together; if the key file is lost, type the API key in again.
 - Keep database credentials, admin passwords, provider credentials, backups, and populated acceptance records outside Git. Restrict backup access because it contains attendee data.
 - Use the real HTTPS origin and trusted proxy configuration before enabling secure cookies or exposing the service. A local build or readiness check is not production acceptance.
 

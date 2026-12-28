@@ -15,7 +15,7 @@ const CSS = require('./helpers/message-sources.cjs').readMessageStyles();
 
 test('list uses shared bucket helpers for filter, counts and sort', () => {
   assert.match(WS, /applyListFilter\(state\.campaigns, listFilter, nowMs, blockedById\)/u);
-  assert.match(WS, /countListBuckets\(state\.campaigns, nowMs, blockedById\)/u);
+  assert.match(WS, /countListBuckets\(tabCampaigns, nowMs, blockedById\)/u);
   assert.match(WS, /sortListCampaigns\(/u);
   assert.match(WS, /import \{\s*applyListFilter,/u);
 });

@@ -401,6 +401,7 @@ function stampGoalProjection(value) {
   const goal = object(value);
   const count = Number(goal.count);
   const prize = text(goal.prize, 80);
+  if (goal.enabled === false) return null;
   return Number.isSafeInteger(count) && count >= 1 && count <= 100 && prize ? { count, prize } : null;
 }
 

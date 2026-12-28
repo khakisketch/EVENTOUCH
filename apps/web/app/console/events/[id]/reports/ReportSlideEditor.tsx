@@ -14,13 +14,14 @@ import {
   type ReportElement, type ReportSlide as SlideData, type SlideImageRef,
 } from "../../../../../lib/report-slides.cjs";
 import {
-  addBlankSlide, addElement, addTemplateSlide, clamp, commit, createHistory, duplicateElement, fillSitePhotos, duplicateSlide, elementLabel, moveElement, moveSlide,
+  addBlankSlide, addElement, addTemplateSlide, clamp, commit, createHistory, duplicateElement, duplicateSlide, elementLabel, moveElement, moveSlide,
   redo, removeElement, removeSlide, resetSlideLayout, resizeElement, setBackground, undo, updateElement,
   type Handle, type History,
 } from "../../../../../lib/report-slide-model.cjs";
 import { buildDefaultSlide, buildDefaultSlides } from "../../../../../lib/report-slide-layout.cjs";
 import ReportSlide, { SlideFrame, type ElementInteraction } from "./ReportSlide";
 import SlideElementFields, { Swatches } from "./SlideElementFields";
+import { placeSitePhotos, putPhotos, sectionOf } from "../../../../../lib/report-site-photos.cjs";
 import { slideFileIds, useSlideImages } from "./use-slide-images";
 import { beginElementDrag, useNarrow } from "./slide-interaction";
 import {
@@ -47,10 +48,12 @@ type Props = {
   /** fileId → 출처(직접 올림/참가자 사진 가져옴): 「현장 사진」 판의 출처 표시. */
   evidenceSources?: Record<string, PhotoSource>;
   /** 올린 사진을 현장 사진으로 등록한다(없으면 슬라이드에만 넣는다). 실패하면 문장을 돌려준다. */
-  onRegisterPhoto?: (ref: SlideImageRef) => Promise<string | null>;
+  onRegisterPhoto?: (ref: SlideImageRef, section: string) => Promise<string | (() => void)>;
   /** 승인한 참가자 사진과 그 가져오기(「참가자 사진 가져오기」). */
   attendeePhotos?: AttendeePhoto[];
-  onImportAttendee?: (photoIds: string[]) => Promise<string | null>;
+  onImportAttendee?: (photoIds: string[], section: string) => Promise<string | { refs: SlideImageRef[]; added: () => void }>;
+  /** Site photos that found no room in the deck (60 slides). */
+  unplacedPhotos?: number;
   readOnly: boolean;
   disabled?: boolean;
   /** Report creation time and event name: the cover text of a reset slide. */
@@ -78,7 +81,7 @@ function contentTypeOf(file: File): string {
 type Picker = { mode: "new" } | { mode: "replace"; id: string } | null;
 
 export default function ReportSlideEditor({
-  eventId, slides, ratio, snapshot, evidence, evidenceSources = {}, onRegisterPhoto, attendeePhotos, onImportAttendee, readOnly, disabled = false, createdAt = "", eventName = "", onSlides, onRatio, onAddRequest, onActive, restoreSlot,
+  eventId, slides, ratio, snapshot, evidence, evidenceSources = {}, onRegisterPhoto, attendeePhotos, onImportAttendee, unplacedPhotos = 0, readOnly, disabled = false, createdAt = "", eventName = "", onSlides, onRatio, onAddRequest, onActive, restoreSlot,
 }: Props) {
   const narrow = useNarrow();
   const [active, setActive] = useState(0);
@@ -117,8 +120,6 @@ export default function ReportSlideEditor({
     return [...merged.values()];
   }, [evidence, snapshot]);
   const usedIds = useMemo(() => new Set(slideFileIds(slides)), [slides]);
-  // 보고서를 만든 뒤 올린 현장 사진: 같은 구역 슬라이드의 빈 사진 칸에 넣을 수 있는 장수.
-  const freshPhotos = useMemo(() => fillSitePhotos(slides, evidence, KINDS).added, [slides, evidence]);
   const { urls, failed } = useSlideImages(eventId, slideFileIds(slides), narrow ? [] : trayPhotos.map((photo) => photo.fileId));
 
   // 「슬라이드 추가」 창의 틀 미리보기: 창을 열었을 때만 만든다.
@@ -146,11 +147,25 @@ export default function ReportSlideEditor({
     apply(slidesRef.current.map((item, i) => (i === index ? next : item)), key);
   }
 
-  function fillFreshPhotos() {
-    const result = fillSitePhotos(slidesRef.current, evidence, KINDS);
-    if (!result.added) return;
-    apply(result.slides);
-    setNotice(`현장 사진 ${result.added}장을 빈 사진 칸에 넣었습니다. 저장해야 보고서에 반영됩니다.`);
+  // Photos onto the open slide when it belongs to a site-photo section: its photo grid makes room for them.
+  function placeOnSlide(refs: SlideImageRef[]): boolean {
+    const current = slidesRef.current[index];
+    if (!current) return false;
+    const used = new Set(slideFileIds(slidesRef.current));
+    const result = putPhotos(current, refs.filter((ref) => !used.has(ref.fileId)));
+    if (result.slide === current) return false;
+    change(result.slide);
+    setNotice("사진을 이 슬라이드에 넣었습니다. 저장해야 보고서에 반영됩니다.");
+    return true;
+  }
+
+  async function importPhotos(photoIds: string[]): Promise<string | null> {
+    if (!onImportAttendee) return null;
+    const result = await onImportAttendee(photoIds, sectionOf(slide?.kind ?? "") ?? "PARTICIPANT_BOOTH");
+    if (typeof result === "string") return result;
+    if (sectionOf(slide?.kind ?? "")) placeOnSlide(result.refs);
+    result.added();
+    return null;
   }
 
   function undoStep() {
@@ -250,7 +265,7 @@ export default function ReportSlideEditor({
   // 「예시 복원」: 덱 전체를 처음 틀(기본 16장)로. 저장하기 전에는 서버에 반영되지 않고 Ctrl+Z로 되돌릴 수 있다.
   function restoreDeck() {
     setRestoring(false);
-    apply(buildDefaultSlides(snapshot, { createdAt, eventName, ratio }) as SlideData[]);
+    apply(placeSitePhotos(buildDefaultSlides(snapshot, { createdAt, eventName, ratio }) as SlideData[], evidence, {}, { snapshot, ratio }).slides);
     setActive(0);
     setSelectedId(null);
     setNotice("처음 16장으로 복원했습니다. 저장하기 전에는 서버에 반영되지 않습니다.");
@@ -258,7 +273,10 @@ export default function ReportSlideEditor({
 
   function resetSlide() {
     setResetting(false);
-    apply(resetSlideLayout(slides, index, snapshot, { ratio, createdAt, eventName }));
+    const reset = resetSlideLayout(slides, index, snapshot, { ratio, createdAt, eventName });
+    const used = new Set(slideFileIds(reset));
+    const own = (evidence[sectionOf(reset[index].kind) ?? ""] ?? []).filter((ref) => !used.has(ref.fileId));
+    apply(reset.map((item, i) => (i === index ? putPhotos(item, own).slide : item)));
     setSelectedId(null);
     setNotice("기본 배치로 되돌렸습니다.");
   }
@@ -303,7 +321,7 @@ export default function ReportSlideEditor({
     const target: Picker = picker ?? (selected?.kind === "image" ? { mode: "replace", id: selected.id } : { mode: "new" });
     if (target.mode === "replace") {
       if (slide) change(updateElement(slide, target.id, { imageRef: ref, asset: undefined }));
-    } else {
+    } else if (picker || !placeOnSlide([ref])) {
       // A new photo is placed 60% of the slide tall, at its own proportions.
       const canvas = ratio === "4:3" ? { w: 1280, h: 960 } : { w: 1280, h: 720 };
       const aspect = ref.width && ref.height ? ref.width / ref.height : 4 / 3;
@@ -333,11 +351,11 @@ export default function ReportSlideEditor({
       }
       const ref: SlideImageRef = { fileId: info.fileId, name: typeof info.name === "string" ? info.name : file.name };
       if (typeof info.width === "number" && typeof info.height === "number") { ref.width = info.width; ref.height = info.height; }
-      if (onRegisterPhoto) {
-        const registered = await onRegisterPhoto(ref);
-        if (registered) { setUploadError(registered); return; }
-      }
+      // 메인 무대 슬라이드에서 올린 사진은 메인 무대 사진으로 남는다.
+      const registered = onRegisterPhoto ? await onRegisterPhoto(ref, sectionOf(slide?.kind ?? "") ?? "SPACE") : null;
+      if (typeof registered === "string") { setUploadError(registered); return; }
       pickPhoto(ref);
+      registered?.();
     } catch {
       setUploadError("연결하지 못했습니다. 다시 시도하세요.");
     } finally {
@@ -475,10 +493,7 @@ export default function ReportSlideEditor({
       <p className={styles.srOnly} role="status" aria-live="polite">{notice}</p>
       {readOnly ? <p className={styles.note} role="note">잠긴 버전이거나 편집 중이 아닙니다. 고치려면 「슬라이드 편집」을 누르세요.</p> : null}
 
-      {editing && freshPhotos > 0 ? <p className={`${styles.note} ${styles.fresh}`} role="status" data-site-photo-fill="">
-        <span>보고서를 만든 뒤 올린 현장 사진 {freshPhotos}장이 아직 슬라이드에 없습니다.</span>
-        <ProductButton type="button" variant="secondary" disabled={disabled} onClick={fillFreshPhotos}>빈 사진 칸에 넣기</ProductButton>
-      </p> : null}
+      {editing && unplacedPhotos > 0 ? <p className={styles.note} role="status">슬라이드가 {MAX_SLIDES}장이라 현장 사진 {unplacedPhotos}장은 넣지 못했습니다.</p> : null}
 
       <input ref={fileInput} type="file" accept="image/png,image/jpeg,image/webp" hidden
         onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; if (file) void upload(file); }} />
@@ -553,7 +568,7 @@ export default function ReportSlideEditor({
         {editing ? (
           <aside className={styles.panel} aria-label={selected ? `${elementLabel(selected)} 속성` : "슬라이드 속성"}>
             <SitePhotoPanel photos={trayPhotos} sources={evidenceSources} urls={urls} failed={failed} usedIds={usedIds}
-              attendeePhotos={attendeePhotos} onImportAttendee={onImportAttendee} eventId={eventId}
+              attendeePhotos={attendeePhotos} onImportAttendee={onImportAttendee ? importPhotos : undefined} eventId={eventId}
               onInsert={pickPhoto} insertLabel={selected?.kind === "image" ? "이 칸에 넣기" : "슬라이드에 넣기"}
               onUpload={() => { setUploadError(null); fileInput.current?.click(); }} uploading={uploading} uploadError={uploadError}
               importHref={`/console/events/${encodeURIComponent(eventId)}/programs/photo`} />

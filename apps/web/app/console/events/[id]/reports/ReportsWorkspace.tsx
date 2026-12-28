@@ -40,7 +40,8 @@ import { cancellationNeedsReview } from "../../../../../lib/cancellation-state.c
 import { abandonOperatorAttempt, acknowledgeOperatorReceipt, confirmsReportCommand, isOrganizationContextBlock } from "../../../../../lib/operator-context";
 import { forgetOperatorReceipt, manageOperatorReceipt } from "../../../../../lib/operator-receipts";
 import { useEventReceipts } from "../../../../../lib/use-event-receipts";
-import { DEFAULT_ORDER, DEFAULT_RATIO, EVIDENCE_KEYS, RATIOS, REPORT_BRAND_COLOR, imageRef, type ReportSlide as SlideData } from "../../../../../lib/report-slides.cjs";
+import { groupSitePhotos, placeSitePhotos, placedSitePhotos, rememberSitePhotos, sitePhotoMap } from "../../../../../lib/report-site-photos.cjs";
+import { DEFAULT_ORDER, DEFAULT_RATIO, RATIOS, REPORT_BRAND_COLOR, imageRef, type ReportSlide as SlideData } from "../../../../../lib/report-slides.cjs";
 import { buildDefaultSlides, ensureElements } from "../../../../../lib/report-slide-layout.cjs";
 
 type ReportSnapshot = {
@@ -57,7 +58,8 @@ type ReportSnapshot = {
 };
 
 type ReportDraft = { id: string | null; title: string; dirty: boolean };
-type SlideDraft = { id: string; slides: SlideData[]; ratio: string };
+/** `placed`: site photos this draft already dealt with, so one taken off a slide stays off after saving. */
+type SlideDraft = { id: string; slides: SlideData[]; ratio: string; placed: Record<string, string> };
 
 type Report = {
   id: string;
@@ -70,6 +72,7 @@ type Report = {
   ratio: string;
   /** Stored deck; null for a report saved before slides existed (the default deck is built from its snapshot). */
   slides: SlideData[] | null;
+  sitePhotos?: unknown;
   status: string;
   version: number;
   createdAt: string;
@@ -81,11 +84,13 @@ type Report = {
 // The deck a report shows: stored slides, else the default deck from its frozen snapshot.
 // 2026-12-21 owner: 보고서 전체 자유 편집 — slides saved with fixed slots get their elements
 // here (lazy migration); the first edit saves them.
-function reportDeck(report: Report, eventName: string): SlideData[] {
+// 2026-12-28 owner: 현장 사진은 자기 구역 슬라이드에 기본으로 올라간다 — a draft shows every site photo, also later ones.
+function reportDeck(report: Report, eventName: string, evidence: EvidenceByKind): { slides: SlideData[]; left: number } {
   const ratio = RATIOS.includes(report.ratio) ? report.ratio : DEFAULT_RATIO;
-  return report.slides?.length
+  const slides = report.slides?.length
     ? ensureElements(report.slides, report.snapshot, { ratio })
     : buildDefaultSlides(report.snapshot, { createdAt: report.createdAt, eventName, ratio });
+  return report.status === "DRAFT" ? placeSitePhotos(slides, evidence, placedSitePhotos(report), { snapshot: report.snapshot, ratio }) : { slides, left: 0 };
 }
 
 const REPORT_SOURCE_LABELS = {
@@ -581,9 +586,7 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
             photoCount: photos.length,
             photoCaptions: photos.map((photo) => text(photo.caption)).filter(Boolean).slice(0, 20),
             // Live evidence photos per section: the picker of the slide editor.
-            evidence: Object.fromEntries(EVIDENCE_KEYS.map((section) => [section,
-              asList(workspace.evidencePhotos).filter((photo) => photo.section === section)
-                .map((photo) => imageRef(photo)).filter((ref): ref is NonNullable<typeof ref> => ref !== null)])),
+            evidence: groupSitePhotos(workspace.evidencePhotos),
             evidenceSources: Object.fromEntries(asList(workspace.evidencePhotos).flatMap((photo) => {
               const ref = imageRef(photo);
               return ref ? [[ref.fileId, photo.source === "ATTENDEE_PHOTO" ? "ATTENDEE_PHOTO" : "UPLOAD"]] : [];
@@ -607,6 +610,7 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
                     color: /^#[0-9a-f]{6}$/i.test(text(item.color)) ? text(item.color).toUpperCase() : REPORT_BRAND_COLOR,
                     ratio: RATIOS.includes(text(item.ratio)) ? text(item.ratio) : DEFAULT_RATIO,
                     slides: Array.isArray(item.slides) && item.slides.length ? (item.slides as SlideData[]) : null,
+                    sitePhotos: item.sitePhotos,
                     status: text(item.status) || "DRAFT",
                     version: Number(item.version) || 1,
                     createdAt: text(item.createdAt),
@@ -796,47 +800,55 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
     }
   }, [detailId]);
 
-  // 「현장 사진」 판의 올리기: 올린 파일을 현장 사진(공간구성)으로 등록해 다음에도 목록에 남게 한다.
-  async function registerEvidencePhoto(ref: SlideImageRef): Promise<string | null> {
+  // New site photos of one section: the list grows, and an open draft remembers them (one it does not hold was taken off).
+  function addSitePhotos(section: string, refs: SlideImageRef[], source: "UPLOAD" | "ATTENDEE_PHOTO") {
+    const ids = new Set(refs.map((ref) => ref.fileId));
+    setState((current) => current.kind !== "ready" ? current : {
+      ...current,
+      evidence: { ...current.evidence, [section]: [...refs, ...(current.evidence[section] ?? []).filter((item) => !ids.has(item.fileId))] },
+      evidenceSources: { ...current.evidenceSources, ...Object.fromEntries(refs.map((ref) => [ref.fileId, source])) },
+    });
+    setSlideDraft((current) => current ? { ...current, placed: rememberSitePhotos(current.slides, { [section]: refs }, current.placed) } : current);
+  }
+
+  // 「현장 사진」 판의 올리기: 올린 파일을 보고 있는 슬라이드의 구역으로 등록한다. 성공하면 목록에 더하는 함수를 돌려준다.
+  async function registerEvidencePhoto(ref: SlideImageRef, section: string): Promise<string | (() => void)> {
     try {
       const response = await consoleFetch(`/api/events/${encodeURIComponent(eventId)}/commands`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ commandId: randomCommandId(), command: "evidence.photo.add", payload: { section: "SPACE", image: ref } }),
+        body: JSON.stringify({ commandId: randomCommandId(), command: "evidence.photo.add", payload: { section, image: ref } }),
       });
       if (!response.ok) {
         const data = await response.json().catch(() => null) as { error?: unknown } | null;
         return typeof data?.error === "string" ? data.error : "사진을 현장 사진으로 등록하지 못했습니다. 권한이나 행사 상태를 확인하세요.";
       }
-      setState((current) => current.kind !== "ready" ? current : {
-        ...current,
-        evidence: { ...current.evidence, SPACE: [ref, ...(current.evidence.SPACE ?? []).filter((item) => item.fileId !== ref.fileId)] },
-        evidenceSources: { ...current.evidenceSources, [ref.fileId]: "UPLOAD" },
-      });
-      return null;
+      return () => addSitePhotos(section, [ref], "UPLOAD");
     } catch {
       return "연결하지 못했습니다. 다시 시도하세요.";
     }
   }
 
-  // 「참가자 사진 가져오기」: 승인한 참가자 사진을 사진 보고서 보관함(참가자부스)으로 복사한다. 서버가 승인·동의·중복을 다시 확인한다.
-  async function importAttendeePhotos(photoIds: string[]): Promise<string | null> {
+  // 「참가자 사진 가져오기」: 승인한 참가자 사진을 보고 있는 슬라이드의 구역으로 복사한다. 서버가 승인·동의·중복을 다시 확인한다.
+  async function importAttendeePhotos(photoIds: string[], section: string): Promise<string | { refs: SlideImageRef[]; added: () => void }> {
     try {
       const response = await consoleFetch(`/api/events/${encodeURIComponent(eventId)}/commands`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ commandId: randomCommandId(), command: "evidence.photo.import", payload: { photoIds, consentConfirmed: true, section: "PARTICIPANT_BOOTH" } }),
+        body: JSON.stringify({ commandId: randomCommandId(), command: "evidence.photo.import", payload: { photoIds, consentConfirmed: true, section } }),
       });
       const data = await response.json().catch(() => null) as { error?: unknown; photos?: Array<Record<string, unknown>> } | null;
       if (!response.ok) return typeof data?.error === "string" ? data.error : "사진을 가져오지 못했습니다. 권한이나 행사 상태를 확인하세요.";
       const created = (Array.isArray(data?.photos) ? data.photos : []).flatMap((record) => { const ref = imageRef(record); return ref ? [ref] : []; });
-      setState((current) => current.kind !== "ready" ? current : {
-        ...current,
-        evidence: { ...current.evidence, PARTICIPANT_BOOTH: [...created, ...(current.evidence.PARTICIPANT_BOOTH ?? [])] },
-        evidenceSources: { ...current.evidenceSources, ...Object.fromEntries(created.map((ref) => [ref.fileId, "ATTENDEE_PHOTO" as const])) },
-        attendeePhotos: current.attendeePhotos.map((photo) => photoIds.includes(photo.id) ? { ...photo, imported: true } : photo),
-      });
-      return null;
+      return {
+        refs: created,
+        added: () => {
+          addSitePhotos(section, created, "ATTENDEE_PHOTO");
+          setState((current) => current.kind !== "ready" ? current : {
+            ...current, attendeePhotos: current.attendeePhotos.map((photo) => photoIds.includes(photo.id) ? { ...photo, imported: true } : photo),
+          });
+        },
+      };
     } catch {
       return "연결하지 못했습니다. 다시 시도하세요.";
     }
@@ -1126,13 +1138,26 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
     setCreateOpen(true);
   }
 
+  // Every change of the open deck. The first one starts the draft from the deck on screen.
+  function draftSlides(report: Report, patch: { slides?: SlideData[]; ratio?: string }) {
+    if (state.kind !== "ready") return;
+    const evidence = state.evidence;
+    const shown = reportDeck(report, state.eventName, evidence).slides;
+    setSlideDraft((current) => {
+      const own = current?.id === report.id ? current : { id: report.id, slides: shown, ratio: report.ratio, placed: rememberSitePhotos(shown, evidence, placedSitePhotos(report)) };
+      const next = { ...own, ...patch };
+      return { ...next, placed: rememberSitePhotos(next.slides, evidence, own.placed) };
+    });
+  }
+
   const editor = createOpen ? (
         <ReportEditor
           key={editReport?.id ?? "new"}
           onPreview={setDraftPreview}
           slideDraft={editReport && slideDraft?.id === editReport.id ? slideDraft : null}
-          baseDeck={editReport ? reportDeck(editReport, state.eventName) : null}
-          onSlideDraft={(next) => setSlideDraft(editReport && next ? { id: editReport.id, ...next } : null)}
+          baseDeck={editReport ? reportDeck(editReport, state.eventName, state.evidence).slides : null}
+          onSlideDraft={() => setSlideDraft(null)}
+          latestDeckOf={(report) => reportDeck(report, state.eventName, state.evidence).slides}
           initial={editReport}
           latest={editReport ? state.reports.find((item) => item.id === editReport.id) ?? null : null}
           refreshing={refreshing}
@@ -1159,7 +1184,11 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
           onAcceptAttendance={() => setFailure(null)}
           onSubmit={async (payload) => {
             if (editReport) {
-              const ok = await runCommand("report.update", { ...payload, id: editReport.id, expectedVersion: editReport.version }, "보고서를 수정했습니다.", true);
+              const ok = await runCommand("report.update", {
+                ...payload,
+                ...(payload.slides && slideDraft?.id === editReport.id ? { sitePhotos: rememberSitePhotos(slideDraft.slides, state.evidence, slideDraft.placed) } : {}),
+                id: editReport.id, expectedVersion: editReport.version,
+              }, "보고서를 수정했습니다.", true);
               if (ok) { setCreateOpen(false); setDraftPreview(null); setSlideDraft(null); }
             } else {
               const ok = await runCommand("report.create", payload, "보고서 초안을 만들었습니다.", true);
@@ -1303,7 +1332,8 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
                   <ReportSlideEditor
                     key={detail.id}
                     eventId={eventId}
-                    slides={slideDraft?.id === detail.id && inlineEdit ? slideDraft.slides : reportDeck(detail, state.eventName)}
+                    slides={slideDraft?.id === detail.id && inlineEdit ? slideDraft.slides : reportDeck(detail, state.eventName, state.evidence).slides}
+                    unplacedPhotos={reportDeck(detail, state.eventName, state.evidence).left}
                     ratio={slideDraft?.id === detail.id && inlineEdit ? slideDraft.ratio : detail.ratio}
                     snapshot={detail.snapshot}
                     evidence={state.evidence}
@@ -1318,8 +1348,8 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
                     restoreSlot={focusEdit && inlineEdit ? restoreSlotEl : undefined}
                     onActive={setActiveSlide}
                     onAddRequest={detail.status === "DRAFT" && !writeLocked && !inlineEdit ? () => { openReportEdit(detail); setFocusEdit(true); } : undefined}
-                    onSlides={(slides) => setSlideDraft({ id: detail.id, slides, ratio: slideDraft?.id === detail.id ? slideDraft.ratio : detail.ratio })}
-                    onRatio={(ratio) => setSlideDraft({ id: detail.id, ratio, slides: slideDraft?.id === detail.id ? slideDraft.slides : reportDeck(detail, state.eventName) })}
+                    onSlides={(slides) => draftSlides(detail, { slides })}
+                    onRatio={(ratio) => draftSlides(detail, { ratio })}
                   />
                 </div>
                 {!attendanceAvailable ? <ConsoleFeedback kind="warning">최근 참가·입장 집계를 확인할 수 없어 저장된 보고서와 비교할 수 없습니다. 아래 보고서는 생성 시점의 내용입니다.</ConsoleFeedback> : null}
@@ -1665,6 +1695,7 @@ function ReportEditor({
   slideDraft,
   baseDeck,
   onSlideDraft,
+  latestDeckOf,
   initial,
   latest,
   refreshing,
@@ -1694,7 +1725,8 @@ function ReportEditor({
   onPreview: (draft: ReportDraft) => void;
   slideDraft: { slides: SlideData[]; ratio: string } | null;
   baseDeck: SlideData[] | null;
-  onSlideDraft: (next: { slides: SlideData[]; ratio: string } | null) => void;
+  onSlideDraft: () => void;
+  latestDeckOf: (report: Report) => SlideData[];
   initial: Report | null;
   latest: Report | null;
   refreshing: boolean;
@@ -1738,14 +1770,14 @@ function ReportEditor({
   const needsReview = Boolean(initial && (!latest || versionChanged || failure?.field === "expectedVersion"));
   const attendanceNeedsReview = !initial && needsAttendanceReview(reviewedAttendance, attendance, failure);
   // A newer save by someone else may still hold fixed slots: compare it as elements, like baseDeck.
-  const latestDeck = latest ? (latest.slides?.length ? ensureElements(latest.slides, latest.snapshot, { ratio: RATIOS.includes(latest.ratio) ? latest.ratio : DEFAULT_RATIO }) : baseDeck) : null;
+  const latestDeck = latest ? latestDeckOf(latest) : null;
   const changedFields = initial && latest && versionChanged ? [
     { label: "보고서 제목", base: initial.title, server: latest.title, mine: title, useServer: () => setTitle(latest.title) },
     {
       label: "슬라이드", base: deckText(baseDeck, initial.ratio), server: deckText(latestDeck, latest.ratio),
       mine: deckText(slideDraft?.slides ?? baseDeck, slideDraft?.ratio ?? initial.ratio),
       show: (value: string) => { const [deck, ratio] = JSON.parse(value) as [SlideData[] | null, string | undefined]; return deckLabel(deck, ratio); },
-      useServer: () => onSlideDraft(null),
+      useServer: () => onSlideDraft(),
     },
   ].filter((field) => field.base !== field.server) : [];
   const overlaps = changedFields.filter((field) => field.mine !== field.base && field.mine !== field.server);

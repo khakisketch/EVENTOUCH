@@ -1241,7 +1241,7 @@ export function confirmsOperationsCommand(command: string, payload: unknown, val
     const prize = typeof input.prize === "string" ? input.prize.trim() : "";
     if (!prize) return result.stampGoal === null;
     const goal = asRecord(result.stampGoal);
-    return Boolean(goal && goal.prize === prize.slice(0, 80) && goal.count === Number(input.count));
+    return Boolean(goal && goal.prize === prize.slice(0, 80) && goal.count === Number(input.count) && (goal.enabled === false) === (input.enabled === false));
   }
   if (command === "booth.visit-correct") return typeof input.visitId === "string" && result.visitId === input.visitId;
   if (command === "booth.mode-reviewed") return result.stampMode === input.mode && result.previousMode === input.expectedMode && input.acknowledge === true;

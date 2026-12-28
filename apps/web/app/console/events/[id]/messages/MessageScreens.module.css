@@ -122,6 +122,9 @@
 .alimFieldRow input, .alimFieldRow select { width: 100%; min-height: 44px; margin: 0; }
 .alimFieldUrl { grid-column: 1 / -1; }
 .alimFieldAdd { justify-self: start; }
+.ownField { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--s2); align-items: center; }
+.ownField input { width: 100%; min-height: 44px; margin: 0; }
+.ownFieldHelp { margin: 0; color: var(--muted); font-size: var(--text-sm); word-break: keep-all; }
 .alimFieldsError { margin: 0; color: var(--danger); font-size: var(--text-sm); font-weight: var(--fw-strong); }
 .bubbleEmpty { color: var(--muted); }
 .bubbleVar { background: transparent; color: inherit; }
@@ -150,6 +153,12 @@
 .recipientFilters:has(select) { grid-template-columns: minmax(0, 1fr) minmax(0, 160px); }
 .recipientFilters label { margin: 0; }
 .recipientFilters :is(input, select) { width: 100%; min-height: 44px; margin: 0; }
+.channelTabs { display: flex; min-width: 0; margin-bottom: var(--s3); border-bottom: 1px solid var(--line); }
+.channelTab { display: inline-flex; align-items: center; justify-content: center; gap: var(--s2); min-width: 8rem; min-height: 48px; padding: 0 var(--s4); border: 0; border-bottom: 3px solid transparent; background: transparent; color: var(--muted); font: inherit; font-size: var(--text-md); font-weight: var(--fw-strong); font-variant-numeric: tabular-nums; white-space: nowrap; cursor: pointer; }
+.channelTab[aria-pressed="true"] { border-bottom-color: var(--ink); color: var(--ink); }
+.channelTab small { color: var(--warning); font-size: var(--text-xs); }
+.channelTab:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+@media (max-width: 640px) { .channelTab { flex: 1 1 0; min-width: 0; padding: 0 var(--s2); } }
 .recipientChips, .chips { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); min-width: 0; }
 .chip { min-height: 36px; padding: 0 var(--s4); border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--paper); color: var(--ink); font: inherit; font-size: var(--text-sm); font-weight: var(--fw-strong); font-variant-numeric: tabular-nums; white-space: nowrap; cursor: pointer; }
 .chip:hover:not(:disabled) { border-color: var(--line-strong); }

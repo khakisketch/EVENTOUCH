@@ -1,0 +1,10 @@
+/* 솔라피 연결 (팀 › 연동 상태) */
+.box { display: grid; gap: var(--s3); min-width: 0; margin-top: var(--s4); padding: var(--s4); border: 1px solid var(--line); border-radius: var(--radius); background: var(--paper); word-break: keep-all; overflow-wrap: anywhere; }
+.now { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s3) var(--s5); min-width: 0; }
+.copy { display: grid; flex: 1 1 18rem; gap: var(--s1); min-width: 0; }
+.copy span { color: var(--muted); font-size: var(--text-sm); }
+.actions { display: flex; flex-wrap: wrap; gap: var(--s2); }
+.form { display: grid; gap: var(--s4); min-width: 0; }
+.form small { color: var(--muted); font-size: var(--text-sm); }
+.fetch { justify-self: start; }
+@media (max-width: 640px) { .actions { width: 100%; } .actions > * { flex: 1 1 0; } }

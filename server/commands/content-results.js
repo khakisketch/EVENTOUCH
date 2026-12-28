@@ -16,6 +16,7 @@ const { isQuizResponseCorrect } = require('../quiz-score');
 const { normalizeScheduleAnchor, anchorInstant } = require('../message-schedule-anchor');
 const slideCatalogue = require('../../apps/web/lib/report-slides.cjs');
 const slideLayout = require('../../apps/web/lib/report-slide-layout.cjs');
+const sitePhotos = require('../../apps/web/lib/report-site-photos.cjs');
 const { requireOperatorFile } = require('./event-evidence');
 const alimtalkReview = require('../alimtalk-review');
 const alimtalkButtons = require('../alimtalk-buttons');
@@ -52,10 +53,17 @@ const COMMANDS = new Set([
 // the dispatcher classifies after substitutions; MMS still requires the
 // stored photo up front and Alimtalk requires its approved template id.
 const MESSAGE_CHANNELS = new Set(['SMS', 'LMS', 'MMS', 'ALIMTALK']);
-const TEMPLATE_VARIABLES = new Set(['이름', '행사명', '행사일', '티켓링크', '럭키번호', '프로그램이름', '시간', '장소']);
+const AUTO_VARIABLES = new Set(['이름', '행사명', '행사일', '티켓링크', '럭키번호']);
 // 캠페인마다 운영자가 채우는 변수(알림톡 승인 템플릿의 「프로그램 이름·시간·장소」 칸). 받는 사람과 무관한 한 가지 값이며
 // 발송 기록(message.campaignVariables)에 저장돼 예약·재시도에서도 같은 값으로 치환된다.
 const CAMPAIGN_VARIABLES = ['프로그램이름', '시간', '장소'];
+// 알림톡은 승인된 문구를 바꿀 수 없으므로, 보낼 때마다 달라지는 내용은 운영자가 이름을 정한 칸으로 넣는다(예: {{준비물}}).
+const FIELD_NAME = /^[가-힣A-Za-z0-9]{1,12}$/;
+const FIELD_LIMIT = 10;
+function campaignFields(body) {
+  const names = [...String(body || '').matchAll(/\{\{([^{}]*)\}\}/g)].map((match) => match[1]);
+  return [...new Set(names)].filter((name) => !AUTO_VARIABLES.has(name));
+}
 const CAMPAIGN_VARIABLE_MAX = 100;
 
 function normalizeCampaignVariables(ctx, input, body) {
@@ -64,7 +72,9 @@ function normalizeCampaignVariables(ctx, input, body) {
     throw ctx.fail(400, '템플릿 입력 칸을 확인하세요', 'campaignVariables');
   }
   const values = {};
-  for (const name of CAMPAIGN_VARIABLES) {
+  const fields = campaignFields(body);
+  const allowed = [...new Set([...CAMPAIGN_VARIABLES, ...fields])];
+  for (const name of allowed) {
     const value = raw && Object.hasOwn(raw, name) ? raw[name] : '';
     if (typeof value !== 'string') throw ctx.fail(400, '템플릿 입력 칸을 확인하세요', 'campaignVariables');
     const cleaned = ctx.clean(value, CAMPAIGN_VARIABLE_MAX + 1).trim();
@@ -72,11 +82,11 @@ function normalizeCampaignVariables(ctx, input, body) {
     if (/\{\{|\}\}/.test(cleaned)) throw ctx.fail(400, '템플릿 입력에는 중괄호를 쓸 수 없습니다', 'campaignVariables');
     if (cleaned) values[name] = cleaned;
   }
-  if (raw && typeof raw === 'object' && Object.keys(raw).some((name) => !CAMPAIGN_VARIABLES.includes(name))) {
+  if (raw && typeof raw === 'object' && Object.keys(raw).some((name) => !allowed.includes(name))) {
     throw ctx.fail(400, '지원하지 않는 템플릿 입력 칸이 있습니다', 'campaignVariables');
   }
   // 문구가 쓰는 칸은 비워 둘 수 없다: 빈 값으로 나가면 받는 사람에게 빈칸 문구가 간다.
-  const missing = CAMPAIGN_VARIABLES.filter((name) => String(body).includes(`{{${name}}}`) && !values[name]);
+  const missing = fields.filter((name) => !values[name]);
   if (missing.length) throw ctx.fail(400, `${missing.join('·')} 칸을 채워 주세요`, 'campaignVariables');
   return Object.keys(values).length ? values : null;
 }
@@ -155,12 +165,27 @@ function saveTemplate(ctx, input) {
       (channel !== old.channel || template.body !== old.body || template.solapiTemplateId !== old.solapiTemplateId ||
         JSON.stringify(alimtalkButtons.supplierButtons(template.buttons)) !== JSON.stringify(alimtalkButtons.supplierButtons(old.buttons)))) {
     throw ctx.fail(409, old.review.status === 'APPROVED'
-      ? '승인된 문구는 바꿀 수 없습니다. 새 템플릿을 만들어 다시 검수를 요청하세요'
-      : '카카오가 검수하고 있어 문구를 바꿀 수 없습니다', 'body');
+      ? '승인된 문구는 그대로 바꿀 수 없습니다. 「고치기」로 고친 문구를 따로 저장해 승인을 받으세요'
+      : '카카오가 확인하고 있어 지금은 문구를 바꿀 수 없습니다', 'body');
   }
+  // A changed version of an approved wording: Kakao reads it as a new one, and the approved one stays in use until then
+  // (server/alimtalk-review.js switches them over on approval).
+  if (channel === 'ALIMTALK' && !stored && input.replaces) {
+    const original = ctx.workspace.templates.find((item) => item.id === ctx.clean(input.replaces, 120));
+    if (!original || original.channel !== 'ALIMTALK' || !original.solapiTemplateId || original.archived === true) {
+      throw ctx.fail(409, '고칠 템플릿이 바뀌었습니다. 목록을 새로고침한 뒤 다시 확인하세요', 'id');
+    }
+    if (ctx.workspace.templates.some((item) => item.replaces === original.id && !item.solapiTemplateId && item.archived !== true)) {
+      throw ctx.fail(409, '이미 고쳐 둔 문구가 있습니다. 목록에서 그 문구를 여세요', 'id');
+    }
+    if (alimtalkReview.sameWording(template, original)) throw ctx.fail(400, '승인된 문구와 똑같습니다. 바꿀 내용을 고친 뒤 저장하세요', 'body');
+    template.replaces = original.id;
+  }
+  if (stored && channel !== 'ALIMTALK') delete stored.replaces;
   if (stored) Object.assign(stored, template);
   else ctx.workspace.templates.push(template);
-  return { body: { template } };
+  // The whole stored record: the editor goes on from the answer and needs its review state.
+  return { body: { template: structuredClone(stored || template) } };
 }
 
 // Old workspace records have no version or archived flag. Additive metadata
@@ -221,10 +246,12 @@ function messageVariables(ctx, liveParticipant, snapshot, workspace, prepared = 
     ? prepared.luckyById.get(liveParticipant.id)
     : numbers.find((item) => item && item.participantId === liveParticipant.id));
   base.럭키번호 = own && Number.isInteger(own.number) ? String(own.number) : '';
-  // 캠페인 변수: 받는 사람과 무관한 값. 기본 변수를 덮어쓰지 못하게 마지막 세 칸만 허용한다.
+  // 캠페인 변수: 받는 사람과 무관한 값. 받는 사람·버튼 주소 변수는 덮어쓰지 못한다.
   const campaign = prepared.campaignVariables;
   if (campaign && typeof campaign === 'object') {
-    for (const name of CAMPAIGN_VARIABLES) if (typeof campaign[name] === 'string') base[name] = campaign[name];
+    for (const [name, value] of Object.entries(campaign)) {
+      if (typeof value === 'string' && FIELD_NAME.test(name) && !AUTO_VARIABLES.has(name) && !alimtalkButtons.LINK_VARIABLES.has(name)) base[name] = value;
+    }
   }
   return base;
 }
@@ -246,11 +273,14 @@ function participantLookup(workspace) {
   return participants;
 }
 
-function validateTemplateVariables(ctx, body) {
-  const tokens = String(body).match(/\{\{[^{}]*\}\}/g) || [];
-  if (tokens.some((token) => !TEMPLATE_VARIABLES.has(token.slice(2, -2)))) {
-    throw ctx.fail(400, '지원하지 않는 메시지 변수가 있습니다', 'body');
+// Only an alimtalk may name its own fields: a text message is written fresh each time, so an unknown name there is a typo.
+function validateTemplateVariables(ctx, body, { ownFields = false } = {}) {
+  const own = campaignFields(body).filter((name) => !CAMPAIGN_VARIABLES.includes(name));
+  if (!ownFields && own.length) throw ctx.fail(400, '지원하지 않는 메시지 변수가 있습니다', 'body');
+  if (own.some((name) => !FIELD_NAME.test(name) || alimtalkButtons.LINK_VARIABLES.has(name))) {
+    throw ctx.fail(400, '직접 채울 칸의 이름은 띄어쓰기 없이 한글·영문·숫자 12자까지 쓸 수 있습니다', 'body');
   }
+  if (own.length > FIELD_LIMIT) throw ctx.fail(400, `직접 채울 칸은 ${FIELD_LIMIT}개까지 만들 수 있습니다`, 'body');
 }
 
 async function requireMmsImage(ctx, fileId) {
@@ -482,7 +512,7 @@ async function createMessage(ctx, input) {
   }
   const title = requireText(ctx, input.title, '캠페인 제목', 100, 'title');
   const body = requireText(ctx, input.body, '내용', 2000, 'body');
-  validateTemplateVariables(ctx, body);
+  validateTemplateVariables(ctx, body, { ownFields: channel === 'ALIMTALK' });
   const campaignVariables = normalizeCampaignVariables(ctx, input, body);
   // The buttons belong to the approved template; the campaign keeps the ones it was reviewed with.
   const buttons = channel === 'ALIMTALK' ? list(boundTemplate.buttons) : [];
@@ -1290,6 +1320,10 @@ async function normalizeSlides(ctx, value, snapshot, ratio) {
     throw ctx.fail(400, `슬라이드는 1장 이상 ${MAX_SLIDES}장 이하로 구성하세요`, 'slides');
   }
   const frozen = slideCatalogue.snapshotEvidenceRefs(snapshot);
+  // Registered site photos (also the attendee photos imported with consent) may be used without another upload check.
+  for (const refs of Object.values(sitePhotos.groupSitePhotos(ctx.workspace.evidencePhotos))) {
+    for (const ref of refs) if (!frozen.has(ref.fileId)) frozen.set(ref.fileId, ref);
+  }
   const resolved = new Map();
   const ids = new Set();
   const out = [];
@@ -1368,6 +1402,24 @@ function reportRatio(ctx, value, fallback) {
   return value;
 }
 
+// { fileId: section } the browser had on screen when it saved.
+function readSitePhotos(ctx, value) {
+  const entries = value && typeof value === 'object' && !Array.isArray(value) ? Object.entries(value) : null;
+  if (!entries || entries.length > 2000 || entries.some(([fileId, section]) => !fileId || fileId.length > 160 || !slideCatalogue.EVIDENCE_KEYS.includes(section))) {
+    throw ctx.fail(400, '현장 사진 정보를 확인하세요', 'sitePhotos');
+  }
+  return Object.fromEntries(entries);
+}
+
+// Puts the site photos of each section on its slide (2026-12-28 owner): when a report is made, and once more when it is shared.
+function withSitePhotos(ctx, report) {
+  const evidence = sitePhotos.groupSitePhotos(ctx.workspace.evidencePhotos);
+  const placed = sitePhotos.placedSitePhotos(report);
+  const deck = slideLayout.ensureElements(report.slides, report.snapshot, { ratio: report.ratio });
+  report.slides = sitePhotos.placeSitePhotos(deck, evidence, placed, { snapshot: report.snapshot, ratio: report.ratio }).slides;
+  report.sitePhotos = sitePhotos.rememberSitePhotos(report.slides, evidence, placed);
+}
+
 async function createReport(ctx, input) {
   const report = {
     id: ctx.commandId,
@@ -1389,6 +1441,7 @@ async function createReport(ctx, input) {
   // The default deck is built only from the frozen snapshot: auto text and
   // the first evidence photos of each kind's section.
   report.slides = slideLayout.buildDefaultSlides(report.snapshot, { createdAt: ctx.now, eventName: String(ctx.event.name || ''), ratio: report.ratio });
+  withSitePhotos(ctx, report);
   ctx.workspace.reports.unshift(report);
   return { status: 201, body: { report: { ...report } } };
 }
@@ -1418,12 +1471,14 @@ async function updateReport(ctx, input) {
   // request leaves it unchanged.
   const ratio = reportRatio(ctx, input.ratio, report.ratio || slideCatalogue.DEFAULT_RATIO);
   const slides = input.slides === undefined ? undefined : await normalizeSlides(ctx, input.slides, report.snapshot, ratio);
+  const seenPhotos = slides && input.sitePhotos !== undefined ? readSitePhotos(ctx, input.sitePhotos) : null;
   report.title = title;
   if (input.subtitle !== undefined) report.subtitle = ctx.clean(input.subtitle, 100);
   if (input.coverNote !== undefined) report.coverNote = ctx.clean(input.coverNote, 500);
   if (input.summary !== undefined) report.summary = ctx.clean(input.summary, 2000);
   report.ratio = ratio;
   if (slides) report.slides = slides;
+  if (seenPhotos) report.sitePhotos = seenPhotos;
   report.sections = reportSections(ctx, input.sections === undefined ? report.sections : input.sections);
   if (input.color !== undefined) {
     if (!/^#[0-9a-f]{6}$/i.test(String(input.color))) throw ctx.fail(400, '보고서 색상을 확인하세요', 'color');
@@ -1437,6 +1492,7 @@ function publishReport(ctx, input) {
   const report = findReport(ctx, input.id);
   guardReportVersion(ctx, input, report);
   if (report.status !== 'DRAFT') throw ctx.fail(409, '초안 보고서만 공개할 수 있습니다');
+  if (list(report.slides).length) withSitePhotos(ctx, report);
   report.status = 'PUBLISHED';
   report.publishedAt = ctx.now;
   return { body: { report: { ...report } } };
@@ -1476,13 +1532,14 @@ async function createSuccessor(ctx, input) {
     createdAt: ctx.now,
     publishedAt: null,
   };
+  if (list(source.slides).length) report.sitePhotos = { ...sitePhotos.placedSitePhotos(source) };
   ctx.workspace.reports.unshift(report);
   return { status: 201, body: { report: { ...report } } };
 }
 
 async function apply(ctx) {
   // A template approved in another event of the organization is stored here the first time it is used or switched.
-  if (['template.save', 'template.archive'].includes(ctx.command)) await adoptApprovedTemplate(ctx, ctx.input.id);
+  if (['template.save', 'template.archive'].includes(ctx.command)) await adoptApprovedTemplate(ctx, ctx.input.replaces || ctx.input.id);
   else if (ctx.command.startsWith('message.create')) await adoptApprovedTemplate(ctx, ctx.input.templateId);
   switch (ctx.command) {
     case 'autoNotify.save': return require('../auto-notify').saveAutoNotify(ctx, ctx.input);

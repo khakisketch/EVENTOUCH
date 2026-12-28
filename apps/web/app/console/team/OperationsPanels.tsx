@@ -6,6 +6,7 @@ import ConsoleSection from "../console-ui/ConsoleSection";
 import consoleUiStyles from "../console-ui/console-ui.module.css";
 import teamStyles from "./team.module.css";
 import { getActivityLabel, isKnownActivityType } from "./activity-labels";
+import MessagingConnection from "./MessagingConnection";
 import { consoleFetch } from "../../../lib/console-api";
 
 // Operations visibility for the team screen: integration status, recent
@@ -103,6 +104,7 @@ export default function OperationsPanels() {
   const [outbox, setOutbox] = useState<OrgOutbox | null>(null);
   const [audit, setAudit] = useState<AuditEntry[] | null>(null);
   const [visibleActivityCount, setVisibleActivityCount] = useState(ACTIVITY_INITIAL_ROWS);
+  const [reload, setReload] = useState(0);
   const activityListRef = useRef<HTMLUListElement | null>(null);
   // First newly revealed row to focus after 더 보기: rows render before the
   // button, so without this the focused button disappears (final page) or
@@ -289,7 +291,7 @@ export default function OperationsPanels() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [reload]);
 
   // Keyboard reveal: rows insert before the focused 더 보기, so after each
   // reveal move focus to the first newly revealed row. Runs on the final
@@ -335,7 +337,9 @@ export default function OperationsPanels() {
             </div>
           </dl>
         )}
-        <p className="landing-note">자격증명·발신번호·승인 템플릿은 서비스 관리자가 서버에 설정하며 이 화면에서는 입력하지 않습니다.</p>
+        {directory?.role === "AGENCY" && !directory.orgIsolated
+          ? <MessagingConnection onChanged={() => setReload((value) => value + 1)} />
+          : directory ? <p className="landing-note">문자·알림톡 연결은 서비스 운영 조직의 소유자가 이 화면에서 바꿉니다.</p> : null}
       </ConsoleSection>
       <ConsoleSection headingId="operations-activity" title="최근 활동" surface="plain" width="full">
         {!audit ? (

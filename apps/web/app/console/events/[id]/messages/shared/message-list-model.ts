@@ -20,7 +20,9 @@ export const LIST_STATUS_BUCKETS = {
 } as const;
 
 export type ListStatusBucket = keyof typeof LIST_STATUS_BUCKETS;
-export type ListChannelFilter = "ALL" | "SMS" | "MMS" | "ALIMTALK";
+// 2026-12-28 owner: 보낸 내역은 「알림톡 | 문자」로 나눈다. Everything that is not 알림톡 (also an unknown channel) is 문자.
+export type ListFamily = "ALIMTALK" | "TEXT";
+export type ListChannelFilter = "ALL" | ListFamily;
 export type ListSortMode = "scheduled-first" | "recent-first";
 
 export type ListFilter = {
@@ -58,11 +60,12 @@ export function listChannelGroup(channel: string): "SMS" | "MMS" | "ALIMTALK" | 
   return "OTHER";
 }
 
+export function listFamily(channel: string): ListFamily {
+  return channel === "ALIMTALK" ? "ALIMTALK" : "TEXT";
+}
+
 function matchesChannel(campaign: Campaign, channel: ListChannelFilter): boolean {
-  if (channel === "ALL") return true;
-  if (channel === "SMS") return listChannelGroup(campaign.channel) === "SMS";
-  if (channel === "MMS") return listChannelGroup(campaign.channel) === "MMS";
-  return listChannelGroup(campaign.channel) === "ALIMTALK";
+  return channel === "ALL" || listFamily(campaign.channel) === channel;
 }
 
 function matchesQuery(campaign: Campaign, query: string): boolean {

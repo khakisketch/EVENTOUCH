@@ -65,7 +65,7 @@ test('the desk holds the slide editor for the selected report; a locked or publi
   assert.match(workspace, /className=\{styles\.slideDesk\} id="report-detail"/u);
   assert.match(workspace, /<ReportSlideEditor\s+key=\{detail\.id\}/u);
   assert.match(workspace, /readOnly=\{detail\.status === "PUBLISHED" \|\| !inlineEdit \|\| editReport\?\.id !== detail\.id\}/u, 'only an open draft edit is editable');
-  assert.match(workspace, /slides=\{slideDraft\?\.id === detail\.id && inlineEdit \? slideDraft\.slides : reportDeck\(detail, state\.eventName\)\}/u, 'a report saved before slides shows the default deck built from its frozen snapshot');
+  assert.match(workspace, /slides=\{slideDraft\?\.id === detail\.id && inlineEdit \? slideDraft\.slides : reportDeck\(detail, state\.eventName, state\.evidence\)\.slides\}/u, 'a report saved before slides shows the default deck built from its frozen snapshot');
   assert.doesNotMatch(workspace, /<article ref=|reportDocA4|reportDocWide|cardBand/u, 'the paper-style document card is gone');
   assert.match(css, /^\.slideDesk \{/mu);
 });
@@ -233,7 +233,7 @@ test('no raw hex or rgb() in the stylesheet outside the one validated series-col
     assert.match(workspace, new RegExp(`disabled=\\{busy \\|\\| refreshing \\|\\| draftDirty\\} title=\\{draftDirty \\? "[^"]+" : undefined\\} onClick=\\{\\(\\) => openSlides\\([^\\n]*>${label}</ProductButton>`), label);
   }
   assert.match(workspace, /detail\.status === "DRAFT" && !inlineEdit && !draftDirty \?/, '슬라이드 편집 stays hidden while unsaved');
-  assert.match(workspace, /runCommand\("report\.update", \{ \.\.\.payload, id: editReport\.id, expectedVersion: editReport\.version \}/);
+  assert.match(workspace, /runCommand\("report\.update", \{\s*\.\.\.payload,[\s\S]{0,260}id: editReport\.id, expectedVersion: editReport\.version,\s*\}/);
   assert.match(workspace, /useConsoleDraftGuard\(!pristine/);
   // 2026-12-25: the list of reports and 「보고서 추가」 are never folded away, and a report that is behind offers the next one right there.
   assert.match(workspace, /state\.reports\.length > 0 \? \(\s*<details className=\{styles\.reportHistory\} open>/);

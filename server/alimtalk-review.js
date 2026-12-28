@@ -21,7 +21,7 @@ const CATEGORIES = new Map([
 ]);
 const DEFAULT_CATEGORY = '004001';
 const BODY_MAX = 1000;
-const CHECK_INTERVAL_MS = 10 * 60 * 1000;
+const CHECK_INTERVAL_MS = 2 * 60 * 1000;
 
 // States that hold the wording still: what Kakao reads must stay what the product will send.
 const LOCKED = new Set(['REQUESTING', 'UNCONFIRMED', 'INSPECTING', 'APPROVED']);
@@ -34,12 +34,18 @@ function supplierText(body) {
   return String(body).replace(/\{\{([^{}]*)\}\}/g, '#{$1}');
 }
 
+// What Kakao reads: the text, the buttons and the kind of notice.
+function sameWording(left, right) {
+  return left.body === right.body && category(left.category) === category(right.category) &&
+    JSON.stringify(supplierButtons(left.buttons)) === JSON.stringify(supplierButtons(right.buttons));
+}
+
 function findTemplate(ctx, input) {
   const templates = Array.isArray(ctx.workspace.templates) ? ctx.workspace.templates : [];
   const template = templates.find((item) => item && item.id === ctx.clean(input.id, 120));
   if (!template) throw ctx.fail(404, '템플릿을 찾을 수 없습니다', 'id');
   if (template.archived === true) throw ctx.fail(409, '꺼 둔 템플릿은 켠 뒤 진행하세요', 'id');
-  if (template.channel !== 'ALIMTALK') throw ctx.fail(400, '알림톡 템플릿만 검수를 요청할 수 있습니다', 'channel');
+  if (template.channel !== 'ALIMTALK') throw ctx.fail(400, '알림톡 템플릿만 승인을 요청할 수 있습니다', 'channel');
   if (!ctx.messaging.alimtalkReady) throw ctx.fail(409, '알림톡 채널이 연결되지 않았습니다', 'channel');
   return template;
 }
@@ -50,8 +56,8 @@ function requestReview(ctx, input) {
   if (input.expectedVersion !== version) throw ctx.fail(409, '템플릿이 변경됐습니다. 목록을 새로고침한 뒤 다시 확인하세요', 'expectedVersion');
   if (template.solapiTemplateId) throw ctx.fail(409, '이미 승인된 템플릿입니다', 'id');
   const old = template.review || null;
-  if (old && old.status === 'INSPECTING') throw ctx.fail(409, '이미 검수 중입니다. 승인 확인을 눌러 결과를 보세요', 'id');
-  require('./commands/content-results').validateTemplateVariables(ctx, template.body);
+  if (old && old.status === 'INSPECTING') throw ctx.fail(409, '이미 승인을 요청했습니다. 결과가 나오면 저절로 표시됩니다', 'id');
+  require('./commands/content-results').validateTemplateVariables(ctx, template.body, { ownFields: true });
   const content = supplierText(template.body);
   if (content.length > BODY_MAX) throw ctx.fail(400, '알림톡은 1,000자까지 쓸 수 있습니다', 'body');
   template.version = version + 1;
@@ -71,7 +77,7 @@ function requestReview(ctx, input) {
 
 function checkReview(ctx, input) {
   const template = findTemplate(ctx, input);
-  if (!template.review?.supplierName) throw ctx.fail(409, '검수를 요청한 템플릿이 아닙니다', 'id');
+  if (!template.review?.supplierName) throw ctx.fail(409, '승인을 요청한 템플릿이 아닙니다', 'id');
   return { body: { template: structuredClone(template) }, templateReview: { templateId: template.id, submit: false } };
 }
 
@@ -87,7 +93,7 @@ function supplierState(found) {
   // PENDING at the supplier means registered but not under review. Any other value is not understood, so it
   // must not unlock the wording.
   return status === 'PENDING'
-    ? { status: 'FAILED', supplierTemplateId: found.templateId, reason: '검수 요청이 접수되지 않았습니다. 다시 요청하세요.' }
+    ? { status: 'FAILED', supplierTemplateId: found.templateId, reason: '승인 요청이 접수되지 않았습니다. 다시 요청하세요.' }
     : { status: 'UNCONFIRMED', supplierTemplateId: found.templateId, reason: '카카오 접수 결과를 확인하지 못했습니다. 승인 확인을 눌러 주세요.' };
 }
 
@@ -143,18 +149,24 @@ async function runTemplateReview(database, provider, { eventId, templateId, subm
   return database.transaction(async (client) => {
     const locked = await client.query('SELECT payload FROM event_workspaces WHERE event_id = $1 FOR UPDATE', [String(eventId)]);
     const templates = locked.rows[0]?.payload?.templates || [];
-    const index = templates.findIndex((item) => item && item.id === templateId);
-    const current = templates[index];
+    const current = templates.find((item) => item && item.id === templateId);
     // A newer request, an edit or an archive happened while the supplier was answering: this answer is stale.
     if (!current?.review || current.review.requestId !== template.review.requestId || current.version !== template.version) return null;
     const changed = current.review.status !== outcome.status;
     current.review = { ...current.review, ...outcome, supplierTemplateId: outcome.supplierTemplateId || current.review.supplierTemplateId, checkedAt: new Date().toISOString() };
-    if (outcome.status === 'APPROVED') current.solapiTemplateId = current.review.supplierTemplateId;
+    if (changed && ['APPROVED', 'REJECTED'].includes(outcome.status)) current.review.decidedAt = current.review.checkedAt;
+    if (outcome.status === 'APPROVED') {
+      // The approved change takes the place of the wording it was made from; that one is only switched off, so past
+      // campaigns and reservations keep it.
+      const replaced = current.solapiTemplateId ? null : templates.find((item) => item && item.id === current.replaces && item.archived !== true);
+      if (replaced) { replaced.archived = true; replaced.version = (Number.isSafeInteger(replaced.version) ? replaced.version : 0) + 1; }
+      current.solapiTemplateId = current.review.supplierTemplateId;
+    }
     if (changed) current.version += 1;
     await client.query(
-      `UPDATE event_workspaces SET payload = jsonb_set(payload, ARRAY['templates', $2::text], $3::jsonb),
+      `UPDATE event_workspaces SET payload = jsonb_set(payload, '{templates}', $2::jsonb),
               revision = revision + 1, updated_at = now() WHERE event_id = $1`,
-      [String(eventId), String(index), JSON.stringify(current)]
+      [String(eventId), JSON.stringify(templates)]
     );
     return current;
   });
@@ -179,4 +191,4 @@ async function checkPendingReviews(database, provider, { now = Date.now(), limit
   return rows.rows.length;
 }
 
-module.exports = { CATEGORIES, DEFAULT_CATEGORY, LOCKED, category, requestReview, checkReview, runTemplateReview, checkPendingReviews };
+module.exports = { sameWording, CATEGORIES, DEFAULT_CATEGORY, LOCKED, category, requestReview, checkReview, runTemplateReview, checkPendingReviews };

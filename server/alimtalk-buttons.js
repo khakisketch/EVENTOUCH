@@ -8,6 +8,7 @@ const BUTTON_MAX = 5;
 const NAME_MAX = 14;
 const URL_MAX = 500;
 const TARGET_VARIABLES = { TICKET: '모바일티켓주소', HOME: '참가자홈주소', GUIDE: '행사안내주소' };
+const LINK_VARIABLES = new Set(Object.values(TARGET_VARIABLES));
 const TICKET_TARGETS = new Set(['TICKET', 'HOME']);
 
 function list(value) {
@@ -73,4 +74,4 @@ function buttonVariables({ origin, slug, ticket }) {
   };
 }
 
-module.exports = { normalizeButtons, buttonLinkText, supplierButtons, buttonsUseTicket, buttonsUseOrigin, buttonVariables };
+module.exports = { LINK_VARIABLES, normalizeButtons, buttonLinkText, supplierButtons, buttonsUseTicket, buttonsUseOrigin, buttonVariables };

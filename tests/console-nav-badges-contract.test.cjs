@@ -73,7 +73,7 @@ test('message badge opens the attention campaign history with a clear path back 
   assert.match(messages, /const ATTENTION_STATUSES = \["FAILED", "PARTIAL", "NEEDS_CONNECTION"\]/);
   assert.match(messages, /setAttentionOnly\(attentionParam === "1"\)/);
   // Reopened 2026-12-06 (owner: W17 작업 탭 정리): 발송 관리는 상태 버킷(발송 예정·완료·실패취소) + 확인 필요 겹침 플래그의 단일 목록이다.
-  assert.match(messages, /const listFilter: ListFilter = \{ bucket: historyBucket, attentionOnly, channel: historyChannel, query: historyQuery \}/u);
+  assert.match(messages, /const listFilter: ListFilter = \{ bucket: historyBucket, attentionOnly, channel: historyTab, query: historyQuery \}/u);
   assert.match(messages, /visibleCampaigns = sortListCampaigns\(\s*applyListFilter\(state\.campaigns, listFilter,/u);
   assert.match(messages, /history-heading[\s\S]*scrollIntoView/);
   // The attention toggle carries no custom accessible name: it reads from the visible label plus badge

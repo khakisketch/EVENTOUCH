@@ -31,9 +31,11 @@ async function approvedElsewhere(db, eventId, stored) {
   );
   const ids = new Set(rowsOf(stored).map((item) => item?.id));
   const approved = new Set(rowsOf(stored).map((item) => item?.solapiTemplateId).filter(Boolean));
+  // A wording that an approved change took the place of is no longer offered to other events.
+  const replaced = new Set(result.rows.map(({ template }) => template.replaces).filter(Boolean));
   const shared = [];
   for (const { template } of result.rows) {
-    if (ids.has(template.id) || approved.has(template.solapiTemplateId)) continue;
+    if (replaced.has(template.id) || ids.has(template.id) || approved.has(template.solapiTemplateId)) continue;
     ids.add(template.id);
     approved.add(template.solapiTemplateId);
     shared.push(sharedRecord(template));

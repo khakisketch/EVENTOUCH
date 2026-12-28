@@ -78,7 +78,7 @@ test('health stays a process-shared liveness signal, not an org truth', () => {
   assert.match(health, /getMessaging: \(\) =>/, 'messaging health is an injected process value');
   assert.match(health, /getVerificationMode: \(\) =>/, 'verification health is an injected process value');
   const server = read('server/server.js');
-  assert.match(server, /getMessaging: \(\) => \(\{\s*\n?\s*connected: messagingStatus\.connected/, 'health wires the legacy deployment status');
+  assert.match(server, /getMessaging: \(\) => \(\{\s*\n?\s*connected: messagingStatus\(\)\.connected/, 'health wires the legacy deployment status');
 });
 
 test('team panel sources messaging display from the current-org directory', () => {
@@ -90,7 +90,8 @@ test('team panel sources messaging display from the current-org directory', () =
   assert.doesNotMatch(PANELS, /health\.messaging \? `연결됨/, 'legacy health state never renders as the org connection');
   assert.match(PANELS, /참가자 인증번호 발송 \(모든 조직 공통\)/, 'verification row names its global scope');
   assert.match(PANELS, /consoleFetch\("\/api\/bootstrap"/, 'organization-wide audit context read is kept');
-  assert.match(PANELS, /자격증명·발신번호·승인 템플릿은 서비스 관리자가 서버에 설정하며 이 화면에서는 입력하지 않습니다/, 'credential note is kept');
+  // 2026-12-28 owner: 솔라피 API 키를 화면에서 입력한다 — only for the owner of the service organization.
+  assert.match(PANELS, /directory\?\.role === "AGENCY" && !directory\.orgIsolated\s*\? <MessagingConnection/, 'the connection is typed in here');
   assert.doesNotMatch(PANELS, /method: "POST"/, 'panels stay read-only: no org settings writes');
 });
 

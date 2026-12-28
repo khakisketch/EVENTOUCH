@@ -542,7 +542,9 @@ test('the-bootstrap-projection-and-the-health-probe-agree', () => {
   const state = fs.readFileSync(path.join(__dirname, '..', 'server/state.js'), 'utf8');
   const server = fs.readFileSync(path.join(__dirname, '..', 'server/server.js'), 'utf8');
   assert.match(state, /activeMessagingState\(env\)/, 'state.js must use the request server environment');
-  assert.match(server, /activeMessagingState\(env\)/, 'server.js must use the request server environment');
+  // 2026-12-28: both read the environment with the connection typed in the console on top (server/messaging-connection.js).
+  assert.match(server, /createState\(database, \{ env: messagingEnv \}\)/, 'state.js is given the live connection');
+  assert.match(server, /activeMessagingState\(messagingEnv\)/, 'server.js must use the same live connection');
 });
 
 test('state-js-never-calls-the-generic-state-directly', () => {

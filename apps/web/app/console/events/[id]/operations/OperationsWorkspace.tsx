@@ -119,7 +119,7 @@ type State =
       /** Photo participation card: new (pending) photos and whether the photo program is taking photos. */
       photoCard: { pending: number; total: number; open: boolean; coverFileId: string } | null;
       // Per-event stamp-tour prize (null: no goal, the default) and recent stamps for correction.
-      stampGoal: { count: number; prize: string } | null;
+      stampGoal: { count: number; prize: string; enabled: boolean } | null;
       rewardEnabled: boolean;
       visits: BoothVisitRow[];
       /** Gacha tickets every attendee starts with (event setting, default 0). */
@@ -699,7 +699,7 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
           stampGoal: (() => {
             const goal = typeof workspace.stampGoal === "object" && workspace.stampGoal !== null ? workspace.stampGoal as Record<string, unknown> : null;
             const count = Number(goal?.count);
-            return goal && Number.isSafeInteger(count) && count >= 1 && typeof goal.prize === "string" && goal.prize.trim() ? { count, prize: goal.prize } : null;
+            return goal && Number.isSafeInteger(count) && count >= 1 && typeof goal.prize === "string" && goal.prize.trim() ? { count, prize: goal.prize, enabled: goal.enabled !== false } : null;
           })(),
           rewardEnabled: features.includes("reward"),
           visits: Array.isArray(workspace.visits) ? workspace.visits.flatMap((item: unknown) => {
@@ -1905,7 +1905,7 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
             busy={busy}
             blocked={boothBlocked}
             reason={boothBlocked ? boothNoWriteReason : undefined}
-            onSave={(count, prize) => runCommand("stamp.goal.save", { count, prize }, (result) => !prize ? "완주 경품을 껐습니다."
+            onSave={(count, prize, enabled) => runCommand("stamp.goal.save", { count, prize, enabled }, (result) => !enabled ? "완주 경품을 껐습니다. 기준과 경품 이름은 남아 있어 언제든 다시 켤 수 있습니다."
               : `완주 경품을 저장했습니다. 부스 ${count}곳을 인증하면 「${prize}」가 지급 대기로 등록됩니다.${Number(result.minted) > 0 ? ` 이미 기준을 채운 ${Number(result.minted)}명에게 지금 등록했습니다.` : ""}`)}
           />
           {state.rewardEnabled ? <p className={styles.hint}>완주 경품의 지급 처리는 <ProductLink className={styles.inlineLink} href={consolePageHref("rewards", eventId) ?? "#"}>{CONSOLE_PAGES.rewards.title}</ProductLink>에서 합니다.</p> : null}
@@ -2321,46 +2321,62 @@ function LocationDialog({ title, sub, kind, staff, busy, blocked, reason, releas
   );
 }
 
-// Default: no goal. Typing a prize turns it on, with every booth as the goal;
-// the event team can lower the count (e.g. 5 of 8 booths) or clear the prize.
+// Default: off. 2026-12-28 owner: 켜기·끄기 스위치로 정한다 — off keeps the count and the prize name. The default count is every booth;
+// the event team can lower it (e.g. 5 of 8 booths).
 function StampGoalForm({ goal, boothCount, rewardEnabled, busy, blocked, reason, onSave }: {
-  goal: { count: number; prize: string } | null;
+  goal: { count: number; prize: string; enabled: boolean } | null;
   boothCount: number;
   rewardEnabled: boolean;
   busy: boolean;
   blocked: boolean;
   reason?: string;
-  onSave: (count: number, prize: string) => Promise<boolean>;
+  onSave: (count: number, prize: string, enabled: boolean) => Promise<boolean>;
 }) {
+  const enabled = goal?.enabled === true;
+  // Switched on for the first time: there is no prize name to save yet, so the boxes open and 저장 turns it on.
+  const [starting, setStarting] = useState(false);
+  const on = enabled || starting;
   const [prize, setPrize] = useState(goal?.prize ?? "");
   const [count, setCount] = useState(String(goal?.count ?? Math.max(1, boothCount)));
   // Reset only when the saved goal changes, never on a booth-list reload mid-typing.
-  useEffect(() => { setPrize(goal?.prize ?? ""); setCount(String(goal?.count ?? Math.max(1, boothCount))); }, [goal?.prize, goal?.count]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setPrize(goal?.prize ?? ""); setCount(String(goal?.count ?? Math.max(1, boothCount))); setStarting(false); }, [goal?.prize, goal?.count, goal?.enabled]); // eslint-disable-line react-hooks/exhaustive-deps
   const countValue = Number(count);
   const confirmAction = useActionConfirm();
   const countValid = Number.isSafeInteger(countValue) && countValue >= 1 && countValue <= 100;
-  const changed = prize.trim() !== (goal?.prize ?? "") || (prize.trim() !== "" && countValue !== goal?.count);
+  const changed = starting || prize.trim() !== (goal?.prize ?? "") || (prize.trim() !== "" && countValue !== goal?.count);
+  function toggle() {
+    if (starting) { setStarting(false); return; }
+    if (!goal) { setStarting(true); window.requestAnimationFrame(() => document.getElementById("stamp-goal-prize")?.focus()); return; }
+    if (enabled) {
+      confirmAction.ask({ summary: "완주 경품을 끌까요? 앞으로 완주해도 경품이 등록되지 않습니다. 이미 등록된 경품은 남습니다.", confirmLabel: "완주 경품 끄기", danger: true, run: () => { void onSave(goal.count, goal.prize, false); } });
+    } else {
+      confirmAction.ask({ summary: `완주 경품을 켤까요? 부스 ${goal.count}곳을 인증한 참가자에게 「${goal.prize}」가 지급 대기로 등록됩니다. 이미 기준을 채운 참가자도 지금 등록됩니다.`, confirmLabel: "완주 경품 켜기", run: () => { void onSave(goal.count, goal.prize, true); } });
+    }
+  }
   return (
     <div className={styles.stampGoal}>
       {confirmAction.dialog}
-      <p className={styles.hint}>
-        {goal ? `지금: 부스 ${goal.count}곳을 인증하면 「${goal.prize}」를 1인 1회 지급 대기로 등록합니다.` : "지금은 꺼져 있습니다. 경품 이름을 넣으면 켜집니다. 기본 기준은 전체 부스 수입니다."}
-      </p>
-      {!rewardEnabled ? <ConsoleFeedback kind="warning">경품 지급 기능이 꺼져 있어 완주해도 경품이 등록되지 않습니다. 행사 설정에서 경품 지급을 켜세요.</ConsoleFeedback> : null}
-      {goal && goal.count > boothCount ? <ConsoleFeedback kind="warning">완주 기준({goal.count}곳)이 등록된 부스 수({boothCount}곳)보다 많습니다. 기준을 낮추세요.</ConsoleFeedback> : null}
-      <ValidatedForm className={styles.stampGoalForm} onSubmit={(event) => { event.preventDefault(); if (!busy && !blocked && countValid && changed) void onSave(countValue, prize.trim()); }}>
+      <div className={styles.goalSwitch}>
+        <p className={styles.hint} id="stamp-goal-now">
+          {enabled && goal ? `부스 ${goal.count}곳을 인증하면 「${goal.prize}」를 1인 1회 지급 대기로 등록합니다.` : starting ? "완주 기준과 경품 이름을 넣고 저장하면 켜집니다." : "꺼져 있으면 부스를 모두 인증해도 완주 경품이 등록되지 않고, 참가자 화면에도 보이지 않습니다."}
+        </p>
+        <span className={styles.goalState}>{enabled ? "켜짐" : "꺼짐"}</span>
+        <button type="button" role="switch" className={styles.switch} aria-checked={on} aria-label="스탬프 완주 경품 사용" aria-describedby="stamp-goal-now" disabled={busy || blocked} title={reason} onClick={toggle}><i /></button>
+      </div>
+      {on && !rewardEnabled ? <ConsoleFeedback kind="warning">경품 지급 기능이 꺼져 있어 완주해도 경품이 등록되지 않습니다. 행사 설정에서 경품 지급을 켜세요.</ConsoleFeedback> : null}
+      {enabled && goal && goal.count > boothCount ? <ConsoleFeedback kind="warning">완주 기준({goal.count}곳)이 등록된 부스 수({boothCount}곳)보다 많습니다. 기준을 낮추세요.</ConsoleFeedback> : null}
+      <ValidatedForm className={styles.stampGoalForm} onSubmit={(event) => { event.preventDefault(); if (on && !busy && !blocked && countValid && changed && prize.trim()) void onSave(countValue, prize.trim(), true); }}>
         <div className="form-field">
           <label htmlFor="stamp-goal-count">완주 기준 (부스 수)</label>
-          <input id="stamp-goal-count" type="number" inputMode="numeric" min={1} max={100} value={count} disabled={busy || blocked} aria-invalid={!countValid || undefined} onChange={(event) => setCount(event.target.value)} />
+          <input id="stamp-goal-count" type="number" inputMode="numeric" min={1} max={100} value={count} disabled={busy || blocked || !on} aria-invalid={!countValid || undefined} onChange={(event) => setCount(event.target.value)} />
         </div>
         <div className="form-field">
           <label htmlFor="stamp-goal-prize">완주 경품</label>
-          <input id="stamp-goal-prize" type="text" maxLength={80} value={prize} placeholder="예) 브랜드 텀블러" disabled={busy || blocked} onChange={(event) => setPrize(event.target.value)} />
+          <input id="stamp-goal-prize" type="text" maxLength={80} value={prize} placeholder="예) 브랜드 텀블러" disabled={busy || blocked || !on} onChange={(event) => setPrize(event.target.value)} />
         </div>
         <ConsoleFormActions>
-          {goal ? <ProductButton type="button" variant="ghost" disabled={busy || blocked} title={reason} onClick={() => confirmAction.ask({ summary: "완주 경품을 끌까요? 앞으로 완주해도 경품이 등록되지 않습니다. 이미 등록된 경품은 남습니다.", confirmLabel: "완주 경품 끄기", danger: true, run: () => { void onSave(goal.count, ""); } })}>완주 경품 끄기</ProductButton> : null}
           {/* The one commit of this form; disabled until something changed. */}
-          <ProductButton type="submit" variant="primary" disabled={busy || blocked || !countValid || !changed || !prize.trim()} title={reason}>저장</ProductButton>
+          <ProductButton type="submit" variant="primary" disabled={busy || blocked || !on || !countValid || !changed || !prize.trim()} title={reason}>저장</ProductButton>
         </ConsoleFormActions>
       </ValidatedForm>
     </div>

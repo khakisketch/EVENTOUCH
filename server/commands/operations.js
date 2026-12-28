@@ -1409,8 +1409,10 @@ function activeVisits(workspace) {
 
 // Per-event stamp-tour goal: collect stamps at `count` different booths and
 // earn one on-site prize. Absent or malformed means no goal (the default).
+// `enabled: false` (2026-12-28 owner: 켜기·끄기) keeps the count and prize but acts as no goal.
 function stampGoalOf(workspace) {
   const goal = object(workspace.stampGoal);
+  if (goal.enabled === false) return null;
   const count = Number(goal.count);
   const prize = clean(goal.prize, 80);
   return Number.isSafeInteger(count) && count >= 1 && count <= 100 && prize ? { count, prize } : null;
@@ -1470,14 +1472,16 @@ function saveStampGoal(workspace, event, input) {
   }
   // The starting amount is independent of the goal: it is echoed whenever it was part of the request.
   const echoInitial = Object.hasOwn(input, 'ticketInitial') ? { ticketInitial: workspace.ticketInitial } : {};
+  if (input.enabled !== undefined && typeof input.enabled !== 'boolean') throw failure(400, '완주 경품 켜기·끄기를 확인하세요.', 'enabled');
   const prize = clean(input.prize, 80);
+  if (!prize && input.enabled === true) throw failure(400, '완주 경품 이름을 입력하세요.', 'prize');
   if (!prize) {
     delete workspace.stampGoal;
     return { body: { stampGoal: null, ...echoInitial } };
   }
   const count = Number(input.count);
   if (!Number.isSafeInteger(count) || count < 1 || count > 100) throw failure(400, '완주 기준은 1~100곳으로 입력하세요.', 'count');
-  workspace.stampGoal = { count, prize };
+  workspace.stampGoal = { count, prize, ...(input.enabled === false ? { enabled: false } : {}) };
   // A goal set or lowered mid-event pays out to everyone who already meets it,
   // in this same transaction: their phones would otherwise say 완주 with no prize.
   let minted = 0;

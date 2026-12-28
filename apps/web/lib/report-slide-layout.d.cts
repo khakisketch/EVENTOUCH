@@ -9,4 +9,6 @@ export function buildDefaultSlide(kind: string, snapshot: unknown, options?: { i
 export function newBlankSlide(id?: string): ReportSlide;
 export function hasElements(slide: unknown): boolean;
 export function gridCells(count: number, area: number[], options?: { square?: boolean; wide?: boolean }): number[][];
+export function photoCells(kind: string, count: number, ratio?: string, full?: boolean): Array<{ photo: number[]; caption: number[] | null }>;
+export function photoSlide(kind: string, id: string, options?: { snapshot?: unknown; ratio?: string }): ReportSlide;
 export type { SlideImageRef };

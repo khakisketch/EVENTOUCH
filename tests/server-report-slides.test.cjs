@@ -139,10 +139,10 @@ test('creating a report builds the default 16-slide deck as free elements from t
     assert.ok(slide.elements.length <= slides.MAX_ELEMENTS);
   }
   const byKind = byKindOf(report);
-  // Auto images: first N evidence photos of the mapped section, capped by the old slot count.
+  // 2026-12-28 owner: every site photo of the section is on its slide (it used to stop at the old slot count).
   const spaceFiles = imagesOf(byKind.space).map((image) => image.fileId);
-  assert.equal(spaceFiles.length, 3);
-  assert.deepEqual(spaceFiles, report.snapshot.evidence.SPACE.slice(0, 3).map((ref) => ref.fileId));
+  assert.equal(spaceFiles.length, 5);
+  assert.deepEqual(spaceFiles, report.snapshot.evidence.SPACE.map((ref) => ref.fileId));
   assert.ok(spaceFiles.every((id) => spaceIds.includes(id)));
   assert.equal(report.snapshot.evidence.SPACE.length, 5, 'every photo is frozen as a ref');
   assert.deepEqual(imagesOf(byKind.stage).map((image) => image.fileId), [stageIds[0]]);
@@ -402,9 +402,10 @@ test('lazy migration: a deck saved with fixed slots becomes the same elements th
   // Client side: reading converts without touching the stored report.
   const layout = require('../apps/web/lib/report-slide-layout.cjs');
   const migrated = layout.ensureElements(legacy, report.snapshot, { ratio: '16:9' });
+  const built = layout.buildDefaultSlides(report.snapshot, { createdAt: report.createdAt, eventName: '슬라이드 검증 행사', ratio: '16:9' });
   assert.deepEqual(migrated.map(({ id, kind, background, elements }) => ({ id, kind, background, elements })),
-    report.slides.map(({ id, kind, background, elements }) => ({ id, kind, background, elements })),
-    'the converted deck equals the default deck of a new report');
+    built.map(({ id, kind, background, elements }) => ({ id, kind, background, elements })),
+    'the converted deck equals the template deck');
 
   // Server side: the first save of the legacy shape stores elements.
   const edited = structuredClone(legacy);
@@ -416,7 +417,7 @@ test('lazy migration: a deck saved with fixed slots becomes the same elements th
   assert.ok(textOf(stage).includes('[무대]\n- 옛 슬롯에서 고침'));
   // Everything else is the template's arrangement.
   const rest = (list) => list.filter((slide) => slide.kind !== 'stage').map((slide) => slide.elements);
-  assert.deepEqual(rest(updated.json.report.slides), rest(report.slides));
+  assert.deepEqual(rest(updated.json.report.slides), rest(built));
 });
 
 test('a slide image may be one of the report frozen evidence refs', async () => {
@@ -428,4 +429,42 @@ test('a slide image may be one of the report frozen evidence refs', async () => 
   const updated = await send('report.update', { id: report.id, title: '증빙 슬라이드', slides: next });
   assert.equal(updated.status, 200, JSON.stringify(updated.json));
   assert.equal(updated.json.report.slides.find((slide) => slide.kind === 'awards').elements.find((element) => element.id === 'ev-1').imageRef.fileId, fileId);
+});
+
+// 2026-12-28 owner: 현장 사진은 자기 구역 슬라이드에 기본으로 올라간다.
+const stagePhotos = (report) => report.slides.filter((slide) => slide.kind === 'stage')
+  .flatMap((slide) => slide.elements.filter((el) => el.kind === 'image' && el.imageRef).map((el) => el.imageRef.fileId));
+
+test('site photos: every 메인 무대 photo is on the 메인 무대 slides at creation, later ones when it is shared, removed ones stay off', async () => {
+  const before = await addEvidence('STAGE', 5);
+  const report = (await send('report.create', { title: '현장 사진 보고서' })).json.report;
+  const first = stagePhotos(report);
+  assert.ok(first.length >= 5 && before.every((id) => first.includes(id)));
+  for (const id of first) assert.equal(report.sitePhotos[id], 'STAGE');
+
+  const slidesWithout = report.slides.map((slide) => ({ ...slide, elements: slide.elements.filter((el) => el.imageRef?.fileId !== before[0]) }));
+  for (const bad of [[], { x: 'NOWHERE' }, 'x']) {
+    const refused = await send('report.update', { id: report.id, title: report.title, slides: slidesWithout, sitePhotos: bad });
+    assert.equal(refused.status, 400); assert.equal(refused.json.field, 'sitePhotos');
+  }
+  const saved = await send('report.update', { id: report.id, title: report.title, slides: slidesWithout, sitePhotos: report.sitePhotos });
+  assert.equal(saved.status, 200, JSON.stringify(saved.json));
+  const [later] = await addEvidence('STAGE', 1);
+  const shared = await send('report.publish', { id: report.id });
+  assert.equal(shared.status, 200, JSON.stringify(shared.json));
+  assert.ok(stagePhotos(shared.json.report).includes(later));
+  assert.equal(stagePhotos(shared.json.report).includes(before[0]), false);
+
+  const next = (await send('report.successor', { id: report.id })).json.report;
+  assert.equal(next.sitePhotos[before[0]], 'STAGE', 'the new version still knows which photo was taken off');
+});
+
+test('site photos: an attendee photo filed under 현장 사진 may be used on a slide', async () => {
+  const fileId = await addFile(EVENT, { createdBy: null });
+  const next = await workspace();
+  next.evidencePhotos.unshift({ id: 'imported-1', section: 'AWARDS', image: { fileId, name: 'guest.png' }, source: 'ATTENDEE_PHOTO', sourcePhotoId: 'wall-1' });
+  const report = (await send('report.create', { title: '가져온 사진' })).json.report;
+  await setWorkspace({ ...(await workspace()), evidencePhotos: next.evidencePhotos });
+  const slides = report.slides.map((slide) => (slide.kind !== 'awards' ? slide : { ...slide, elements: slide.elements.map((el) => (el.kind === 'image' && !el.asset ? { ...el, imageRef: { fileId, name: '' } } : el)) }));
+  assert.equal((await send('report.update', { id: report.id, title: report.title, slides })).status, 200);
 });

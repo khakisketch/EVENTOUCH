@@ -140,7 +140,7 @@ test('템플릿·자동 안내 is one page: rows with a switch that asks first, 
   const toggle = AUTO.slice(AUTO.indexOf('function toggle('), AUTO.indexOf('function whenText('));
   assert.match(toggle, /switchConfirm\.ask\(/u);
   assert.match(toggle, /if \(draft\.dirty \|\| \(next && rules\[kind\]\?\.issue\)\) \{ setOpen\(kind\); return; \}/u, 'unsaved text is never saved by the switch');
-  for (const label of ['이걸로 보내기', '고치기', '검수 요청', '승인 확인']) assert.ok(LIST.includes(label), label);
+  for (const label of ['이걸로 보내기', '고치기', '승인 요청', '승인 확인']) assert.ok(LIST.includes(label), label);
   // 2026-12-25 owner: a template is switched on or off for 「보내기」 on its card; no 삭제·되살리기 and no second list.
   assert.match(LIST, /role="switch"[^>]*aria-checked=\{on\} aria-label=\{`\$\{template\.name\} 보내기에서 사용`\} disabled=\{locked\} onClick=\{\(\) => onArchiveToggle\(template\)\}/u);
   assert.doesNotMatch(LIST, />삭제<|>되살리기<|template-scope/u);

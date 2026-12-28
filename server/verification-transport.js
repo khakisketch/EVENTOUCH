@@ -43,10 +43,11 @@ function maskPhone(phone) {
 
 function createVerificationTransport({ fetchImpl, env = process.env } = {}) {
   const mock = mockEnabled(env);
-  const solapiConfig = solapi.providerConfig(env);
-  const solapiProvider = solapi.createSolapiProvider(solapiConfig, fetchImpl ? { fetchImpl } : {});
+  // Read each time: the supplier connection can be changed in the console while the server runs.
+  const config = () => solapi.providerConfig(env);
 
   function state() {
+    const solapiConfig = config();
     if (solapiConfig.configured) {
       return { mode: 'solapi', connected: true, sender: solapiConfig.sender };
     }
@@ -59,9 +60,10 @@ function createVerificationTransport({ fetchImpl, env = process.env } = {}) {
   async function sendCode({ to, code, eventName }) {
     const number = solapi.normalizePhone(to);
     if (!number) return { sent: false, reason: 'NO_RECIPIENT' };
+    const solapiConfig = config();
     const text = `[EVENTOUCH] 인증번호 ${code} (${String(eventName || '행사').slice(0, 20)})`;
     if (solapiConfig.configured) {
-      const result = await solapiProvider.sendBatch([{
+      const result = await solapi.createSolapiProvider(solapiConfig, fetchImpl ? { fetchImpl } : {}).sendBatch([{
         to: number,
         text,
         channel: 'SMS',

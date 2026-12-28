@@ -27,7 +27,9 @@ test('new commands carry the same write scope on the server and in the console',
 });
 
 test('the stamp goal is off by default, defaults to every booth, and warns when it cannot pay out', () => {
-  assert.match(operations, /지금은 꺼져 있습니다\. 경품 이름을 넣으면 켜집니다\. 기본 기준은 전체 부스 수입니다\./u);
+  // 2026-12-28 owner: a switch turns the prize on and off.
+  assert.match(operations, /const enabled = goal\?\.enabled === true;/u);
+  assert.match(operations, /role="switch"/u);
   assert.match(operations, /useState\(String\(goal\?\.count \?\? Math\.max\(1, boothCount\)\)\)/u);
   assert.match(operations, /경품 지급 기능이 꺼져 있어 완주해도 경품이 등록되지 않습니다/u);
   assert.match(operations, /완주 기준\(\{goal\.count\}곳\)이 등록된 부스 수\(\{boothCount\}곳\)보다 많습니다/u);

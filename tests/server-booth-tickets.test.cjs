@@ -536,6 +536,26 @@ test('stamp-goal prize is minted, cancelled by a refund correction and minted ag
   assert.equal((await readWorkspace(event.id)).rewards.filter((r) => r.id === `stampgoal-${person.id}`).length, 1);
 });
 
+test('the stamp-goal prize is switched off and on without losing its count and name (2026-12-28 owner)', async () => {
+  const { event, person } = await setup(1, { features: ['stamp', 'reward'] });
+  const booth = await addBooth(event, { name: 'A', ticketKind: 'INCREASE', ticketQty: 1 });
+  assert.equal((await operatorCommand(event.id, 'stamp.goal.save', { count: 1, prize: '텀블러', enabled: true })).status, 200);
+  const off = await operatorCommand(event.id, 'stamp.goal.save', { count: 1, prize: '텀블러', enabled: false });
+  assert.deepEqual(off.json.stampGoal, { count: 1, prize: '텀블러', enabled: false });
+  const reached = await visit(event, person, booth.id);
+  assert.equal(reached.status, 201, JSON.stringify(reached.json));
+  assert.equal(reached.json.stampGoal, undefined);
+  const prizes = async () => ((await readWorkspace(event.id)).rewards || []).filter((r) => r.id === `stampgoal-${person.id}`);
+  assert.equal((await prizes()).length, 0, 'nobody gets the prize while it is off');
+  const on = await operatorCommand(event.id, 'stamp.goal.save', { count: 1, prize: '텀블러', enabled: true });
+  assert.deepEqual(on.json.stampGoal, { count: 1, prize: '텀블러' });
+  assert.equal(on.json.minted, 1, 'people who already finished get it when it is switched on');
+  assert.equal((await prizes())[0].status, 'READY');
+  for (const bad of [{ count: 1, prize: '', enabled: true }, { count: 1, prize: '텀블러', enabled: 'no' }]) {
+    assert.equal((await operatorCommand(event.id, 'stamp.goal.save', bad)).status, 400);
+  }
+});
+
 test('starting tickets are independent of the goal and always echoed', async () => {
   const { event } = await setup(0);
   const res = await operatorCommand(event.id, 'stamp.goal.save', { ticketInitial: 4, prize: '', count: 1 });

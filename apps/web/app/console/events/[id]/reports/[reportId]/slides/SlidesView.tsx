@@ -8,6 +8,7 @@ import { consoleFetch } from "../../../../../../../lib/console-api";
 import { DEFAULT_RATIO, PAGE_SIZE, RATIOS, type ReportSlide as SlideData } from "../../../../../../../lib/report-slides.cjs";
 import { buildDefaultSlides, ensureElements } from "../../../../../../../lib/report-slide-layout.cjs";
 import ReportSlide, { SlideFrame } from "../../ReportSlide";
+import { groupSitePhotos, placeSitePhotos, placedSitePhotos } from "../../../../../../../lib/report-site-photos.cjs";
 import { slideFileIds, useSlideImages } from "../../use-slide-images";
 import { ASSET_URLS } from "../../../../../../../lib/report-slides.cjs";
 import { blobToDataUrl, buildReportHtml } from "../../../../../../../lib/report-html-export";
@@ -66,13 +67,17 @@ export default function SlidesView({ eventId, reportId }: { eventId: string; rep
         const ratio = typeof report.ratio === "string" && RATIOS.includes(report.ratio) ? report.ratio : DEFAULT_RATIO;
         // A report saved before slides existed shows the default deck built from its frozen snapshot;
         // one saved with fixed slots (before 2026-12-21) is converted to elements on read.
-        const slides = Array.isArray(report.slides) && report.slides.length
+        const deck = Array.isArray(report.slides) && report.slides.length
           ? ensureElements(report.slides, report.snapshot, { ratio })
           : buildDefaultSlides(report.snapshot, {
             createdAt: typeof report.createdAt === "string" ? report.createdAt : "",
             eventName: isRecord(event) && typeof event.name === "string" ? event.name : "",
             ratio,
           });
+        // A draft shows every site photo on the slide of its section, as the editor does.
+        const slides = report.status === "DRAFT"
+          ? placeSitePhotos(deck, groupSitePhotos(isRecord(workspace) ? workspace.evidencePhotos : []), placedSitePhotos(report), { snapshot: report.snapshot, ratio }).slides
+          : deck;
         setState({ kind: "ready", report: { title: typeof report.title === "string" ? report.title : "결과 보고서", ratio, slides, snapshot: report.snapshot ?? null } });
       } catch {
         if (!cancelled) setState({ kind: "failed", message: "연결하지 못했습니다. 다시 시도하세요." });

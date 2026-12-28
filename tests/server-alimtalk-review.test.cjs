@@ -138,7 +138,7 @@ test('refusals are reported, and people without the messages permission cannot a
   assert.equal((await run('template.review-check', { id: template.id })).status, 409, 'nothing was requested yet');
   const text = await draft({ channel: 'SMS' });
   assert.equal((await request(text)).status, 400);
-  const odd = await draft({ body: '{{모르는칸}} 안내' });
+  const odd = await draft({ body: '{{모르는 칸}} 안내' });
   assert.equal((await request(odd)).json.field, 'body');
   assert.equal(writes().length, 0);
   fail = (method) => (method === 'POST' ? { status: 400, body: { errorCode: 'ValidationError', errorMessage: '이름이 너무 깁니다' } } : null);
@@ -155,7 +155,7 @@ test('the background check records an approval, and a stale answer is dropped', 
   await checkPendingReviews(api.database, provider, { now: Date.now() + 3600000 });
   assert.equal((await stored(template.id)).solapiTemplateId, supplier[0].templateId);
   assert.equal(writes().length, 0, 'the background check only reads');
-  assert.equal(await checkPendingReviews(api.database, provider, { now: Date.now() + 3600000 }), 0, 'not more often than every ten minutes');
+  assert.equal(await checkPendingReviews(api.database, provider, { now: Date.now() + 3600000 }), 0, 'not more often than every two minutes');
 
   const other = await draft(); await request(other);
   const slow = { ...provider, findTemplate: async (query) => {
@@ -166,6 +166,56 @@ test('the background check records an approval, and a stale answer is dropped', 
   } };
   assert.equal(await runTemplateReview(api.database, slow, { eventId, templateId: other.id, submit: false }), null);
   assert.equal((await stored(other.id)).solapiTemplateId, null);
+});
+
+test('an approved wording is changed through a second one that takes its place once approved', async () => {
+  const original = await draft(); await request(original); supplier[0].status = 'APPROVED';
+  const approved = (await run('template.review-check', { id: original.id })).json.template;
+  assert.ok(approved.review.decidedAt);
+  const change = { name: approved.name, channel: 'ALIMTALK', category: approved.category, body: '{{이름}}님, {{준비물}}을 챙겨 주세요.', replaces: approved.id };
+  assert.equal((await run('template.save', { ...change, body: approved.body })).json.field, 'body', 'the same wording needs no second review');
+  assert.equal((await run('template.save', { ...change, replaces: 'nobody' })).status, 409);
+  const renamed = (await run('template.save', { ...approved, name: '이름만 바꿈', expectedVersion: approved.version })).json.template;
+  assert.equal(renamed.review.status, 'APPROVED', 'the answer to a save carries the review state');
+  approved.version = renamed.version;
+  const revision = (await run('template.save', change)).json.template;
+  assert.deepEqual([revision.replaces, revision.solapiTemplateId], [approved.id, null]);
+  assert.equal((await run('template.save', change)).status, 409, 'one change at a time');
+  const sent = (await request(revision)).json.template;
+  assert.equal(sent.review.status, 'INSPECTING');
+  assert.equal(supplier.length, 2, 'the approved one at Kakao is left alone');
+  assert.equal(supplier[1].content, '#{이름}님, #{준비물}을 챙겨 주세요.');
+  assert.equal((await stored(approved.id)).archived, false, 'the approved wording stays in use meanwhile');
+  supplier[1].status = 'REJECTED';
+  await run('template.review-check', { id: revision.id });
+  assert.equal((await stored(approved.id)).archived, false, 'a refusal changes nothing');
+  const again = await stored(revision.id);
+  await request(again); supplier[1].status = 'APPROVED';
+  const done = (await run('template.review-check', { id: revision.id })).json.template;
+  assert.equal(done.solapiTemplateId, supplier[1].templateId);
+  const old = await stored(approved.id);
+  assert.deepEqual([old.archived, old.version, old.solapiTemplateId], [true, approved.version + 1, approved.solapiTemplateId], 'switched off, not deleted');
+  assert.equal((await run('template.archive', { id: old.id, archived: false, expectedVersion: old.version })).status, 200, 'and can be switched on again');
+  await run('template.review-check', { id: revision.id });
+  assert.equal((await stored(approved.id)).archived, false, 'a later look does not switch it off a second time');
+});
+
+test('a field the operator names is asked for on every send and cannot stand for a person or a link', async () => {
+  const template = await draft({ body: '{{이름}}님, 준비물: {{준비물}} / 주차: {{주차안내}}' });
+  await request(template); supplier[0].status = 'APPROVED'; await run('template.review-check', { id: template.id });
+  const message = { ids: ['person'], channel: 'ALIMTALK', templateId: template.id, title: '안내', body: template.body, smsFallback: false, simulate: true };
+  const missing = await run('message.create', { ...message, campaignVariables: { 준비물: '신분증' } });
+  assert.deepEqual([missing.status, missing.json.field], [400, 'campaignVariables']); assert.match(missing.json.error, /주차안내/u);
+  assert.equal((await run('message.create', { ...message, campaignVariables: { 준비물: '신분증', 주차안내: 'B1', 다른칸: 'x' } })).json.field, 'campaignVariables');
+  const sent = await run('message.create', { ...message, campaignVariables: { 준비물: '신분증', 주차안내: 'B1' } });
+  assert.deepEqual(sent.json.message.campaignVariables, { 준비물: '신분증', 주차안내: 'B1' });
+  const { buildMessageDispatch } = require('../server/commands/content-results');
+  const { payload } = (await api.database.query('SELECT payload FROM event_workspaces WHERE event_id=$1', [eventId])).rows[0];
+  const values = { ...sent.json.message.campaignVariables, 이름: '바꿔치기', 모바일티켓주소: 'evil.example' };
+  const { variables } = buildMessageDispatch({ id: eventId, name: '합성 행사', slug: eventId }, payload, { ...sent.json.message, campaignVariables: values }).recipients[0];
+  assert.deepEqual([variables.준비물, variables.주차안내, variables.이름, variables.모바일티켓주소], ['신분증', 'B1', '합성 참가자', undefined]);
+  for (const body of ['{{모바일티켓주소}} 안내', '{{열두글자를넘는아주긴칸이름}} 안내', Array.from({ length: 11 }, (_, i) => `{{칸${i}}}`).join(' ')]) assert.equal((await request(await draft({ body }))).json.field, 'body', body);
+  assert.equal((await run('message.create', { ...message, channel: 'SMS', templateId: null, body: '{{준비물}} 안내' })).json.field, 'body', 'a text message keeps the known names');
 });
 
 test('link buttons are registered for review, held with the wording, and filled per person when sent', async () => {

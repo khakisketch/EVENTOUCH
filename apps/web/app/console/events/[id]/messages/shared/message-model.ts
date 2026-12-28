@@ -37,7 +37,9 @@ type Template = {
   category: string;
   buttons: TemplateButton[];
   /** Kakao review of an alimtalk template written here; null when none was requested. */
-  review: { status: string; reason: string } | null;
+  review: { status: string; reason: string; requestedAt: string; decidedAt: string } | null;
+  /** The approved template this one is a changed version of; it takes that one's place once Kakao approves it. */
+  replaces: string;
 };
 // notEntered: a confirmed-known "never came in" state from the bootstrap's
 // attendance fields (inside/everIn). Unknown or under-review presence is not
@@ -124,6 +126,7 @@ type TemplateDraft = {
   category?: string;
   buttons?: TemplateButton[];
   version?: number;
+  replaces?: string;
 };
 type TemplateCommand = "template.save" | "template.archive" | "template.review-request" | "template.review-check";
 type TemplateAttempt = { eventId: string; id: string; command: TemplateCommand; fingerprint: string; payload: Record<string, unknown>; draft: TemplateDraft; target?: Template };
@@ -232,7 +235,7 @@ function previewMessageExample(body: string, eventName: string, eventDate: strin
     티켓링크: "[개별 티켓 링크]",
     럭키번호: "[배정된 번호]",
   };
-  return body.replace(/\{\{(이름|행사명|행사일|티켓링크|럭키번호|프로그램이름|시간|장소)\}\}/g, (_match, key: string) => values[key]);
+  return body.replace(/\{\{([^{}\s]+)\}\}/g, (_match, key: string) => Object.hasOwn(values, key) ? values[key] : extra[key] || `[${key}]`);
 }
 
 // Reopened 2026-11-23 (owner decision): one-screen checklist composer.
@@ -663,7 +666,9 @@ function parseTemplate(value: unknown): Template | null {
       const target = ALIMTALK_BUTTON_TARGETS.find((choice) => choice.value === button?.target)?.value;
       return button && target ? [{ name: text(button.name), target, ...(target === "URL" ? { url: text(button.url) } : {}) }] : [];
     }) : [],
-    review: asRecord(item.review) ? { status: text(asRecord(item.review)?.status), reason: text(asRecord(item.review)?.reason) } : null,
+    review: asRecord(item.review) ? { status: text(asRecord(item.review)?.status), reason: text(asRecord(item.review)?.reason),
+      requestedAt: text(asRecord(item.review)?.requestedAt), decidedAt: text(asRecord(item.review)?.decidedAt) || text(asRecord(item.review)?.checkedAt) } : null,
+    replaces: text(item.replaces),
   };
 }
 
@@ -680,13 +685,25 @@ type AlimtalkReview = { label: string; tone: "neutral" | "info" | "success" | "d
 function alimtalkReviewView(template: Pick<Template, "solapiTemplateId" | "review">): AlimtalkReview {
   if (template.solapiTemplateId) return { label: "승인됨", tone: "success", canRequest: false, canCheck: false, locked: template.review !== null };
   switch (template.review?.status) {
-    case "INSPECTING": return { label: "카카오 검수 중", tone: "info", canRequest: false, canCheck: true, locked: true };
+    case "INSPECTING": return { label: "승인 받는 중", tone: "info", canRequest: false, canCheck: true, locked: true };
     case "REQUESTING":
-    case "UNCONFIRMED": return { label: "검수 접수 확인 필요", tone: "info", canRequest: false, canCheck: true, locked: true };
-    case "REJECTED": return { label: "반려됨", tone: "danger", canRequest: true, canCheck: false, locked: false };
-    case "FAILED": return { label: "검수 접수 안 됨", tone: "danger", canRequest: true, canCheck: false, locked: false };
-    default: return { label: "검수 요청 전", tone: "neutral", canRequest: true, canCheck: false, locked: false };
+    case "UNCONFIRMED": return { label: "승인 요청 확인 중", tone: "info", canRequest: false, canCheck: true, locked: true };
+    case "REJECTED": return { label: "승인 거절됨", tone: "danger", canRequest: true, canCheck: false, locked: false };
+    case "FAILED": return { label: "승인 요청 안 됨", tone: "danger", canRequest: true, canCheck: false, locked: false };
+    default: return { label: "승인 요청 전", tone: "neutral", canRequest: true, canCheck: false, locked: false };
   }
+}
+
+// An approved wording is never changed in place: 「고치기」 starts a changed version of it that Kakao reads again.
+function templateDraftOf(template: Template): TemplateDraft {
+  const { id, name, channel, body, solapiTemplateId, description, category, buttons, version, replaces } = template;
+  return channel === "ALIMTALK" && solapiTemplateId && template.review
+    ? { id: "", name, channel, body, solapiTemplateId: "", description, category, buttons, replaces: id }
+    : { id, name, channel, body, solapiTemplateId, description, category, buttons, version, replaces };
+}
+/** The changed version of an approved template that is not approved yet, if there is one. */
+function openRevisionOf(templates: readonly Template[], template: Template): Template | undefined {
+  return templates.find((item) => item.replaces === template.id && !item.solapiTemplateId && !item.archived);
 }
 
 function parseParticipant(value: unknown, reviewVersions: Record<string, unknown> | null): Participant | null {
@@ -805,6 +822,18 @@ function parseCampaign(value: unknown): Campaign | null {
 
 
 const TEMPLATE_VARIABLE_NAMES = ["이름", "행사명", "행사일", "시간", "장소", "티켓링크", "럭키번호"] as const;
+const AUTO_VARIABLE_NAMES = ["이름", "행사명", "행사일", "티켓링크", "럭키번호"];
+const FIELD_HINTS: Record<string, { label: string; placeholder: string }> = {
+  프로그램이름: { label: "프로그램 이름", placeholder: "예: 디자이너 토크" },
+  시간: { label: "시간", placeholder: "예: 14:00 – 15:30" },
+  장소: { label: "장소", placeholder: "예: 코엑스 A홀 메인홀" },
+};
+// 보낼 때 운영자가 채우는 칸. 문구에서 읽어 내므로 알림톡에 새 칸을 넣으면 보내기 화면에도 그 칸이 생긴다(서버 campaignFields와 같은 규칙).
+function campaignFieldsOf(body: string): { name: string; label: string; placeholder: string }[] {
+  const names = [...body.matchAll(/\{\{([^{}\s]+)\}\}/g)].map((match) => match[1]);
+  return [...new Set(names)].filter((name) => !AUTO_VARIABLE_NAMES.includes(name))
+    .map((name) => ({ name, ...(Object.hasOwn(FIELD_HINTS, name) ? FIELD_HINTS[name] : { label: name, placeholder: "" }) }));
+}
 
 // Reload terminal records as a new draft. In-flight and partially delivered
 // records cannot use this path because some recipients may already have it.
@@ -850,5 +879,5 @@ function readComposeEntryParams(search: string): { kind: "copy" | "edit" | "temp
   return null;
 }
 
-export { purposeOf, ALIMTALK_BUTTON_LIMIT, ALIMTALK_BUTTON_TARGETS, ALIMTALK_STARTERS, alimtalkDate, eventVariables, ALIMTALK_CATEGORIES, alimtalkReviewView, MMS_IMAGE_MAX_BYTES, ALIMTALK_CARD_LIMIT, recipientEligible, recipientVersionsMatch, EMPTY_TEMPLATE, EMPTY_CAMPAIGN, previewMessageExample, PURPOSE_TEMPLATES, EVENT_OFFSET_CHOICES, koreaToday, FIELD_LABELS, ATTENTION_STATUSES, isOverdue, needsAttention, RECIPIENT_STATUS_OPTIONS, asRecord, text, IMMEDIATE_SEND_NEEDS_CONNECTION, ALIMTALK_FALLBACK_NOTICE, ALIMTALK_NO_FALLBACK_NOTICE, campaignCharsetIssue, MESSAGE_CHANNEL_CHOICES, TEMPLATE_CHANNEL_CHOICES, textFamilyChannel, familyLabel, authoringTypeLabel, channelLabel, scheduleModeNotice, scheduleServerStatus, scheduleCheckedAt, scheduleStatusWithTime, participantStatusLabel, maskPhone, parseRecipientChanges, messageStatusLabel, deliveryStatusLabel, campaignStatusView, deliveryStatusView, failureReasonLabel, statusTone, hasExplicitTimeZone, scheduledInstant, formatHumanInstant, formatDate, formatScheduledInput, formatWhenShort, formatSavedSchedule, serverError, parseAutoNotify, parseTemplate, parseParticipant, parseDelivery, parseCampaign, TEMPLATE_VARIABLE_NAMES, canReloadCampaign, canReloadReservationEdit, readComposeEntryParams };
+export { campaignFieldsOf, templateDraftOf, openRevisionOf, purposeOf, ALIMTALK_BUTTON_LIMIT, ALIMTALK_BUTTON_TARGETS, ALIMTALK_STARTERS, alimtalkDate, eventVariables, ALIMTALK_CATEGORIES, alimtalkReviewView, MMS_IMAGE_MAX_BYTES, ALIMTALK_CARD_LIMIT, recipientEligible, recipientVersionsMatch, EMPTY_TEMPLATE, EMPTY_CAMPAIGN, previewMessageExample, PURPOSE_TEMPLATES, EVENT_OFFSET_CHOICES, koreaToday, FIELD_LABELS, ATTENTION_STATUSES, isOverdue, needsAttention, RECIPIENT_STATUS_OPTIONS, asRecord, text, IMMEDIATE_SEND_NEEDS_CONNECTION, ALIMTALK_FALLBACK_NOTICE, ALIMTALK_NO_FALLBACK_NOTICE, campaignCharsetIssue, MESSAGE_CHANNEL_CHOICES, TEMPLATE_CHANNEL_CHOICES, textFamilyChannel, familyLabel, authoringTypeLabel, channelLabel, scheduleModeNotice, scheduleServerStatus, scheduleCheckedAt, scheduleStatusWithTime, participantStatusLabel, maskPhone, parseRecipientChanges, messageStatusLabel, deliveryStatusLabel, campaignStatusView, deliveryStatusView, failureReasonLabel, statusTone, hasExplicitTimeZone, scheduledInstant, formatHumanInstant, formatDate, formatScheduledInput, formatWhenShort, formatSavedSchedule, serverError, parseAutoNotify, parseTemplate, parseParticipant, parseDelivery, parseCampaign, TEMPLATE_VARIABLE_NAMES, canReloadCampaign, canReloadReservationEdit, readComposeEntryParams };
 export type { AlimtalkStarter, TemplateButton, StatusView, Template, Participant, Delivery, Campaign, ReadyState, RecipientChange, ChangeDetails, MessageSchedule, WorkspaceState, TemplateDraft, TemplateAttempt, CampaignDraft, CommandResult, ServerError, CampaignFieldError, SendPending, ProviderCheckAttempt, AudiencePreset, EventOffset, PurposeTemplate };

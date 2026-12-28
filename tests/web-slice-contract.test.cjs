@@ -589,7 +589,11 @@ test('web-invite-accept-and-team-reset-cover-invitation-only-accounts', () => {
   assert.match(ops, /최근 활동/);
   assert.match(ops, /로그인 보호 상태/);
   assert.match(ops, /성공한 로그인은 기록하지 않으므로/);
-  assert.match(ops, /이 화면에서는 입력하지 않습니다/);
+  // 2026-12-28 owner: the supplier key is typed in here; the secret is never stored in the browser nor shown again.
+  assert.match(ops, /<MessagingConnection/);
+  const connection = read('app/console/team/MessagingConnection.tsx');
+  assert.match(connection, /id="connection-api-secret" type="password"/);
+  assert.doesNotMatch(connection, /localStorage|sessionStorage/);
   assert.doesNotMatch(ops, /localStorage/);
   assert.doesNotMatch(ops, /sessionStorage/);
   const shell = read('app/console/ConsoleShell.tsx');

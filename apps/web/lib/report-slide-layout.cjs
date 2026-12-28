@@ -168,6 +168,32 @@ function opsAndImages(b, def, slide, top) {
   imageArea(b, def, slide, [MARGIN, top + textH + 16, 1152, bottom - (top + textH + 16)], { wide: true });
 }
 
+// Where the photos (and their captions) of a site-photo slide sit, in percent: the template's own grid for
+// `count` photos, or `full` for a slide that holds photos only. Same rectangles as imageArea draws.
+function photoCells(kind, count, ratio = DEFAULT_RATIO, full = false) {
+  const def = KINDS[kind];
+  if (!def || !def.images.evidence || count < 1) return [];
+  const H = (CANVAS[ratio] || CANVAS[DEFAULT_RATIO]).height;
+  const bottom = H - 80;
+  const share = full || kind === 'space' ? null : kind === 'prepSetup' ? 0.57 : 0.34;
+  const top = share === null ? 146 : 146 + Math.round((bottom - 146) * share) + 16;
+  const grid = share === null ? { square: kind === 'space' && count <= 3, wide: count > 5 } : { wide: true };
+  const capH = def.images.captions ? 28 : 0;
+  const rect = ([x, y, w, h]) => [pct(x, W), pct(y, H), pct(w, W), pct(h, H)];
+  return gridCells(count, [MARGIN, top, 1152, bottom - top], grid).map(([x, y, w, h]) => ({
+    photo: rect([x, y, w, Math.max(h - capH, 20)]),
+    caption: capH ? rect([x, y + h - capH + 2, w, capH - 2]) : null,
+  }));
+}
+
+// A following slide of a section that holds photos only (heading and footer of its kind).
+function photoSlide(kind, id, { snapshot = null, ratio = DEFAULT_RATIO } = {}) {
+  const b = createBuilder(ratio);
+  chrome(b, KINDS[kind]);
+  footer(b, snapshot);
+  return { id, kind, background: PAPER, elements: b.elements };
+}
+
 function cover(b, slide) {
   const y0 = Math.round(b.H / 2 - 200);
   const logo = (slide.images || [])[0] || null;
@@ -410,6 +436,6 @@ function newBlankSlide(id) {
 }
 
 module.exports = {
-  layoutElements, toElementSlide, ensureElements, buildDefaultSlides, buildDefaultSlide, newBlankSlide, hasElements, gridCells,
+  layoutElements, toElementSlide, ensureElements, buildDefaultSlides, buildDefaultSlide, newBlankSlide, hasElements, gridCells, photoCells, photoSlide,
   DEFAULT_ORDER, PROGRAM_GROUP,
 };

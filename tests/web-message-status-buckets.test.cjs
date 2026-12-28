@@ -129,8 +129,8 @@ test('channel groups keep SMS/LMS together and never drop an unknown channel', (
     base({ id: 'alim', channel: 'ALIMTALK' }),
     base({ id: 'mystery', channel: 'PIGEON' }),
   ];
-  assert.deepEqual(list.applyListFilter(rows, { ...ALL_FILTER, channel: 'SMS' }, NOW).map((row) => row.id), ['sms', 'lms']);
-  assert.deepEqual(list.applyListFilter(rows, { ...ALL_FILTER, channel: 'MMS' }, NOW).map((row) => row.id), ['mms']);
+  // 2026-12-28 owner: 보낸 내역은 「알림톡 | 문자」 둘로 나눈다. An unknown channel stays visible under 문자.
+  assert.deepEqual(list.applyListFilter(rows, { ...ALL_FILTER, channel: 'TEXT' }, NOW).map((row) => row.id), ['sms', 'lms', 'mms', 'mystery']);
   assert.deepEqual(list.applyListFilter(rows, { ...ALL_FILTER, channel: 'ALIMTALK' }, NOW).map((row) => row.id), ['alim']);
   assert.deepEqual(list.applyListFilter(rows, ALL_FILTER, NOW).map((row) => row.id), ['sms', 'lms', 'mms', 'alim', 'mystery']);
 });
