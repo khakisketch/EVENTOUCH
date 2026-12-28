@@ -16,7 +16,7 @@ function load() {
   let now = 0;
   let sequence = 0;
   const timers = new Map();
-  const env = { version: '1.1', status: 200, asked: 0, invalidated: 0, popup: false, visible: 'visible', offline: false };
+  const env = { version: '1.1', status: 200, asked: 0, invalidated: 0, popup: false, visible: 'visible', offline: false, delay: 0 };
   const events = new Map();
   const window = {
     setTimeout: (fn, ms) => { timers.set(++sequence, { fn, at: now + ms }); return sequence; },
@@ -36,6 +36,7 @@ function load() {
     './operator-context': { operatorFetch: async (url) => {
       env.asked += 1; env.url = url;
       if (env.offline) throw new Error('offline');
+      if (env.delay) await new Promise((done) => window.setTimeout(done, env.delay));
       return { ok: env.status === 200, status: env.status, json: async () => ({ version: env.version }) };
     } },
   };
@@ -118,6 +119,25 @@ test('a busy entrance does not reload without pause, and the last change is alwa
   await live.pass(3000);
   assert.ok(seen.length >= 4 && seen.length <= 7, `${seen.length} reloads in 10 seconds`);
   assert.equal(seen.at(-1), '1.29');
+});
+
+test('a slow server gets fewer reloads, a slow network does not, and the pace returns when the server recovers', async () => {
+  const run = async (live, count, ms) => { const before = count(); for (let i = 0; i < ms / 500; i += 1) { live.env.version = `${Number(live.env.version) + 1}`; await live.pass(500); } return count() - before; };
+  const live = load();
+  let reloads = 0;
+  live.env.version = '1';
+  live.env.delay = 150; // 처음부터 느린 행사장 와이파이
+  live.mount('e', () => { reloads += 1; }, { gapMs: 1000 });
+  await live.pass(1500);
+  const steady = await run(live, () => reloads, 20000);
+  assert.ok(steady >= 14, `${steady} reloads in 20 seconds on a slow network`);
+  live.env.delay = 700;
+  await run(live, () => reloads, 10000);
+  const busy = await run(live, () => reloads, 30000);
+  assert.ok(busy >= 2 && busy <= 4, `${busy} reloads in 30 seconds while the server is slow`);
+  live.env.delay = 150;
+  await run(live, () => reloads, 25000);
+  assert.ok(await run(live, () => reloads, 20000) >= 14, 'the pace returns');
 });
 
 test('a failed reload is tried again, a few times only', async () => {
