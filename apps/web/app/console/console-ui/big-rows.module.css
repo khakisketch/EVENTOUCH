@@ -1,0 +1,87 @@
+/* 큰 줄 목록: 카드 상자를 두지 않고 가는 줄로만 나눈다. */
+.rows {
+  margin: 0;
+  padding: 0;
+  border-block-start: 1px solid var(--line);
+  list-style: none;
+  word-break: keep-all;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--s4);
+  min-block-size: 80px;
+  padding-block: var(--s4);
+  border-block-end: 1px solid var(--line);
+}
+
+.rows[data-tall] .row {
+  min-block-size: 98px;
+}
+
+.lead {
+  display: grid;
+  flex: none;
+  place-items: center;
+}
+
+.text {
+  display: grid;
+  flex: 1;
+  gap: var(--s1);
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.title {
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--text-lg);
+  font-weight: var(--fw-strong);
+  line-height: 1.4;
+}
+
+.note {
+  max-inline-size: none;
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+.note[data-tone="hot"] {
+  color: var(--brand-hover);
+  font-weight: var(--fw-strong);
+}
+
+.note[data-tone="bad"] {
+  color: var(--danger);
+  font-weight: var(--fw-strong);
+}
+
+.actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--s2);
+}
+
+/* 링크로 만든 버튼도 옆 줄 버튼과 글자 크기가 같다. */
+.actions a {
+  font-size: var(--text-sm);
+}
+
+@media (max-width: 640px) {
+  /* 버튼이 하나면 글 옆에 그대로 있고, 글이 좁아지면 아래 줄 오른쪽으로 내려온다. */
+  .row {
+    flex-wrap: wrap;
+  }
+
+  .text {
+    flex-basis: 200px;
+  }
+
+  .actions {
+    margin-inline-start: auto;
+  }
+}

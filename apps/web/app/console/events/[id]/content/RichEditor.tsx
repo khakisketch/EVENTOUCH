@@ -31,6 +31,8 @@ type Props = {
   value: string;
   onChange: (markdown: string) => void;
   disabled?: boolean;
+  /** 이 칸이 화면의 전부일 때: 열리면 바로 쓸 수 있다. */
+  autoFocus?: boolean;
   /** Resolves an uploaded file id to a URL this operator can fetch. */
   imageSrc: (fileId: string) => string;
   /** Uploads a picture and returns its stored file id; throws a user-facing Error. */
@@ -53,7 +55,7 @@ function ToolIcon({ name }: { name: "bold" | "italic" | "bullets" | "numbers" | 
   );
 }
 
-export default function RichEditor({ id, labelledBy, describedBy, invalid, value, onChange, disabled = false, imageSrc, uploadImage }: Props) {
+export default function RichEditor({ id, labelledBy, describedBy, invalid, value, onChange, disabled = false, autoFocus = false, imageSrc, uploadImage }: Props) {
   const [uploading, setUploading] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [linkOpen, setLinkOpen] = useState(false);
@@ -100,6 +102,8 @@ export default function RichEditor({ id, labelledBy, describedBy, invalid, value
 
   const editor = useEditor({
     immediatelyRender: false,
+    // 글 상자는 화면보다 조금 늦게 만들어진다: 만들어지는 때에 글 끝에 커서를 둔다.
+    autofocus: autoFocus ? "end" : false,
     editable: !disabled,
     extensions: [
       StarterKit.configure({

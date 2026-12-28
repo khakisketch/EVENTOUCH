@@ -65,7 +65,7 @@ function randomId(prefix: string): string {
 }
 
 // What the preview board reads: the same public shape the server projects (images read through the operator route).
-function previewPayload(eventName: string, scene: string, module: StyleModule | null, stored: LiveStyleStored, scope: string, draft: LiveStyleDraft) {
+function previewPayload(eventName: string, eventDate: string, scene: string, module: StyleModule | null, stored: LiveStyleStored, scope: string, draft: LiveStyleDraft) {
   const image = (value: LiveStyleImage) => (value ? { fileId: value.fileId, name: value.name ?? "", type: "image/png", size: 0 } : undefined);
   const pub = (style: LiveStyleDraft) => ({
     ...(style.title ? { title: style.title } : {}), ...(style.guide ? { guide: style.guide } : {}), ...(style.textColor ? { textColor: style.textColor } : {}),
@@ -79,16 +79,33 @@ function previewPayload(eventName: string, scene: string, module: StyleModule | 
   const moduleId = module?.id ?? `preview-${scene}`;
   const type = scene === "draw" ? "draw" : scene === "quiz" ? "quiz" : scene === "poll" ? "poll" : "idle";
   return {
-    event: { id: "preview", name: eventName || "행사 이름", date: "2026-01-01", features: ["screen", "draw", "quiz", "poll"] },
+    event: { id: "preview", name: eventName || "행사 이름", date: eventDate || "2026-01-01", features: ["screen", "draw", "quiz", "poll"] },
     workspace: {
       venue: { name: "" }, notices: [{ id: "n1", title: "공지 미리보기", body: "행사장 안내 문구가 이렇게 보입니다." }], program: [],
-      modules: scene === "idle" ? [] : [{ id: moduleId, type, title: module?.title ?? (scene === "poll" ? "가장 좋았던 순서는?" : scene === "quiz" ? "정답은 무엇일까요?" : "럭키드로우"), status: "OPEN", published: true,
-        options: scene === "poll" ? ["첫 번째", "두 번째", "세 번째"] : [], counts: scene === "poll" ? [8, 5, 3] : [], drawHistory: [] }],
+      modules: scene === "idle" ? [] : [{ id: moduleId, type, title: module?.title ?? (scene === "poll" ? "가장 좋았던 순서는?" : scene === "quiz" ? "이 행사가 처음 열린 해는?" : "럭키드로우"), status: "OPEN", published: true,
+        ...(scene === "quiz" ? { quizKind: "choice" } : {}),
+        options: scene === "poll" ? ["첫 번째", "두 번째", "세 번째"] : scene === "quiz" ? ["2019년", "2021년", "2023년", "2025년"] : [], counts: scene === "poll" ? [8, 5, 3] : [], drawHistory: [] }],
       display: scene === "idle" ? { type: "idle", moduleId: null } : { type, moduleId, ready: scene === "draw", programId: "" },
       liveStyle: { default: pub(base), programs },
       drawPrograms: [], luckyDigits: 3, quizConfig: { menuTitle: "퀴즈", textColor: "", bgColor: "" }, branding: { logo: null },
     },
   };
+}
+
+/** 저장 전 모습 그대로의 행사장 화면 한 장. 행사 설정의 「화면 꾸미기」도 같은 그림을 쓴다. */
+export function LiveStylePreview({ eventId, eventName, eventDate = "", eventSlug, scene, module = null, stored, scope = "default", draft, maxDisplayWidth, caption }: {
+  eventId: string; eventName: string; eventDate?: string; eventSlug: string; scene: string; module?: StyleModule | null; stored: LiveStyleStored; scope?: string; draft: LiveStyleDraft; maxDisplayWidth: number; caption: string;
+}) {
+  const feed = useMemo(() => ({
+    payload: previewPayload(eventName, eventDate, scene, module, stored, scope, draft), key: JSON.stringify([scene, scope, draft]), stale: false, offsetMs: 0, lastGoodMs: 0,
+  }), [eventName, eventDate, scene, module, stored, scope, draft]);
+  return (
+    <DeviceFrame variant="screen" fixed maxDisplayWidth={maxDisplayWidth} caption={caption}>
+      <div className={styles.previewStage} aria-label="꾸미기 미리보기">
+        <DisplayBoard slug={eventSlug} external={feed} readOnly previewFileBase={`/api/events/${encodeURIComponent(eventId)}/files`} />
+      </div>
+    </DeviceFrame>
+  );
 }
 
 export default function LiveStyleEditor({ eventId, eventName, eventSlug, modules, stored, initialScope, disabled, legacyNote, onSaved, onClose }: {
@@ -110,7 +127,6 @@ export default function LiveStyleEditor({ eventId, eventName, eventSlug, modules
   const scene = module ? (["draw", "quiz", "poll"].includes(module.type) ? module.type : "idle") : sceneChoice;
   const dirty = !sameDraft(draft, current);
   const lowContrast = lowQuizContrast(draft.textColor, draft.bgColor);
-  const fileBase = `/api/events/${encodeURIComponent(eventId)}/files`;
 
   function chooseScope(next: string) {
     if (busy) return;
@@ -177,10 +193,6 @@ export default function LiveStyleEditor({ eventId, eventName, eventSlug, modules
       "원래 화면으로 되돌렸습니다.");
   }
 
-  const feed = useMemo(() => ({
-    payload: previewPayload(eventName, scene, module, saved, scope, draft), key: JSON.stringify([scene, scope, draft]), stale: false, offsetMs: 0, lastGoodMs: 0,
-  }), [eventName, scene, module, saved, scope, draft]);
-
   const colorField = (id: string, label: string, key: "textColor" | "bgColor" | "accentColor") => (
     <div className={styles.field}>
       <label htmlFor={id}>{label}</label>
@@ -218,11 +230,7 @@ export default function LiveStyleEditor({ eventId, eventName, eventSlug, modules
             <option value="draw">럭키드로우 장면</option><option value="poll">투표 장면</option><option value="quiz">퀴즈 장면</option><option value="idle">안내 장면</option>
           </ProductSelect>
         ) : null}
-        <DeviceFrame variant="screen" fixed maxDisplayWidth={520} caption="행사장 화면 미리보기 (저장 전 모습)">
-          <div className={styles.previewStage} aria-label="꾸미기 미리보기">
-            <DisplayBoard slug={eventSlug} external={feed} readOnly previewFileBase={fileBase} />
-          </div>
-        </DeviceFrame>
+        <LiveStylePreview eventId={eventId} eventName={eventName} eventSlug={eventSlug} scene={scene} module={module} stored={saved} scope={scope} draft={draft} maxDisplayWidth={520} caption="행사장 화면 미리보기 (저장 전 모습)" />
       </div>
 
       <div className={styles.field}>

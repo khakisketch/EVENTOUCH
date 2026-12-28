@@ -1,7 +1,7 @@
-import { AttendeeScreenProvider } from "../AttendeeScreenHub";
-import ContentWorkspace from "./ContentWorkspace";
+import NoticesWorkspace from "../notices/NoticesWorkspace";
 
-export default async function ConsoleContentPage({
+// 공지사항: 메뉴에는 없고 행사 설정의 「공지 보기」로 들어온다(owner 2026-12-28).
+export default async function ConsoleNoticesPage({
   params,
 }: {
   params: Promise<{ id: string }>;
@@ -9,9 +9,7 @@ export default async function ConsoleContentPage({
   const { id } = await params;
   return (
     <section className="console-page content-page">
-      <AttendeeScreenProvider eventId={id} active="content">
-        <ContentWorkspace eventId={id} />
-      </AttendeeScreenProvider>
+      <NoticesWorkspace eventId={id} />
     </section>
   );
 }
