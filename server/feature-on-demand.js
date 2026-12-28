@@ -38,11 +38,17 @@ const BY_COMMAND = {
   'venue.publish-reviewed': ['venue'],
 };
 
-const SPOTLIGHT_FEATURE = { quiz: 'quiz', roulette: 'draw', lucky: 'draw', vote: 'poll' };
+const list = (value) => (Array.isArray(value) ? value : []);
+// 휴대폰에 띄우는 것이 실제로 만들어져 있을 때만 그 기능을 켠다(없는 룰렛을 띄우려는 요청은 지금처럼 거절된다).
+const SPOTLIGHT = {
+  quiz: ['quiz', (workspace) => list(workspace.modules).some((item) => item && item.type === 'quiz')],
+  roulette: ['draw', (workspace) => list(workspace.rouletteConfig && workspace.rouletteConfig.prizes).length > 0],
+  lucky: ['draw', (workspace) => list(workspace.luckyNumbers).length > 0],
+  vote: ['poll', (workspace) => list(workspace.teams).length > 0],
+};
 
 function moduleFeature(workspace, id) {
-  const modules = workspace && Array.isArray(workspace.modules) ? workspace.modules : [];
-  const found = modules.find((item) => item && item.id === String(id || '').trim());
+  const found = list(workspace && workspace.modules).find((item) => item && item.id === String(id || '').trim());
   return found && MODULE_TYPES.has(found.type) ? [found.type] : [];
 }
 
@@ -56,7 +62,9 @@ function wanted(command, input, workspace) {
   if (command === 'attendee.spotlight.set') {
     const kind = String((input && input.kind) || '').trim();
     if (kind === 'module') return moduleFeature(workspace, input.moduleId);
-    return Object.hasOwn(SPOTLIGHT_FEATURE, kind) ? [SPOTLIGHT_FEATURE[kind]] : [];
+    if (!Object.hasOwn(SPOTLIGHT, kind)) return [];
+    const [feature, made] = SPOTLIGHT[kind];
+    return made(workspace || {}) ? [feature] : [];
   }
   // 완주 경품은 켤 때만: 지급에 경품 기능이 필요하다(끄거나 지우는 저장은 그대로 둔다).
   if (command === 'stamp.goal.save') return input && input.prize && input.enabled !== false ? ['reward'] : [];

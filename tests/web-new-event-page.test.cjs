@@ -36,7 +36,8 @@ test('기존 만들기 창(TemplateChooser)은 그대로 남아 있다', () => {
 test('투표 대형 화면: 표 수 옆 굵은 %, 총 N표 · 1인 1표, QR 안내', () => {
   const board = read('screen', '[slug]', 'DisplayBoard.tsx');
   assert.match(board, /className="poll-pct">\{ratio\}%/u);
-  assert.match(board, /총 \{total\}표 · 1인 1표/u);
+  // 2026-12-28: 여러 개 고르는 투표는 고를 수 있는 개수를 말한다(1인 2표).
+  assert.match(board, /총 \{total\}표 · 1인 \{data\.voteBoard && module === data\.voteBoard \? data\.voteBoard\.picks : 1\}표/u);
   assert.match(board, /module\.resultsHidden \? null : <p className="poll-total"/u, 'a hidden tally shows no total');
   const join = read('screen', '[slug]', 'JoinCard.tsx');
   assert.match(join, /또는 홈에서 「프로그램」 선택/u);

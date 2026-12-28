@@ -11,7 +11,9 @@ export const CHECKIN_SECONDS_DEFAULT = 10;
 export type ScreenContent =
   | { kind: "follow" | "rotation" | "welcome" | "timetable" | "attendance" | "quiz" }
   | { kind: "program"; display: Record<string, unknown> }
-  | { kind: "checkins"; deskId: string; showSeconds: number };
+  | { kind: "checkins"; deskId: string; showSeconds: number }
+  /** 내리기: 화면마다 늘 나오던 내용(baseContent)으로 돌아간다. 보내기만 하고 읽을 때는 나오지 않는다. */
+  | { kind: "base" };
 
 export type ScreenPresenceState = "connected" | "lost" | "never" | "revoked";
 
@@ -19,6 +21,8 @@ export type ConsoleScreen = {
   id: string;
   name: string;
   content: ScreenContent;
+  /** 띄운 것을 내리면 다시 나올 내용. */
+  baseContent: ScreenContent;
   revision: number;
   generation: number;
   revokedAt: string | null;
@@ -37,6 +41,10 @@ export type ScreenPublicPolicy = {
 export type ScreensView = {
   screens: ConsoleScreen[];
   screenPublic: ScreenPublicPolicy;
+  /** 행사 대형 화면(예전에 주소로 연 화면)이 지금 어디선가 열려 있는지. */
+  main: { connected: boolean; lastSeenAt: string | null };
+  /** 정해 둔 서비스 주소. 정하지 않았으면 null이고 지금 보고 있는 주소를 쓴다. */
+  publicBase: string | null;
 };
 
 export type ScreenDesk = { id: string; name: string; action: "IN" | "OUT" };
@@ -74,6 +82,7 @@ export function parseScreensView(value: unknown): ScreensView | null {
       id: item.id,
       name: text(item.name),
       content: parseContent(item.content),
+      baseContent: parseContent(item.baseContent ?? item.content),
       revision: Number(item.revision),
       generation: Number(item.generation),
       revokedAt: typeof item.revokedAt === "string" ? item.revokedAt : null,
@@ -88,8 +97,11 @@ export function parseScreensView(value: unknown): ScreensView | null {
   }
   const policy = record(root.screenPublic);
   const name = text(policy?.name);
+  const main = record(root.main);
   return {
     screens,
+    main: { connected: main?.connected === true, lastSeenAt: typeof main?.lastSeenAt === "string" ? main.lastSeenAt : null },
+    publicBase: typeof root.publicBase === "string" && root.publicBase ? root.publicBase.replace(/\/+$/, "") : null,
     screenPublic: {
       name: name === "masked" || name === "full" ? name : "none",
       company: policy?.company === true,
@@ -253,10 +265,10 @@ export function expectedRevisions(screens: ConsoleScreen[], ids: string[]): Reco
 }
 
 export type ScreenWrite =
-  | { command: "screen.create"; payload: { name: string } }
+  | { command: "screen.create"; payload: { name: string; /** TV에 나온 6자리 번호 */ pairCode?: string } }
   | { command: "screen.update"; payload: { id: string; name: string; expectedRevision: number } }
   | { command: "screen.delete"; payload: { ids: string[]; expected: Record<string, number> } }
-  | { command: "screen.reissue"; payload: { id: string; expectedGeneration: number } }
+  | { command: "screen.reissue"; payload: { id: string; expectedGeneration: number; pairCode?: string } }
   | { command: "screen.revoke"; payload: { id: string; expectedGeneration: number } }
   | { command: "screen.content.set"; payload: { targets: string[] | "all"; expected: Record<string, number>; content: ScreenContent } }
   | { command: "screen.publicFields"; payload: { name: string; company: boolean; noticeConfirmed: boolean; expectedRevision: number } };

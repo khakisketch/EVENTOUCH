@@ -682,7 +682,7 @@ async function main() {
           await viewerC.page.locator('.display-board').first().waitFor({ timeout: 30000 });
           await row.getByRole('button', { name: `${names.c} 관리` }).click();
           await row.getByRole('button', { name: '삭제', exact: true }).click();
-          assert.match(await deleteConfirmOf(drawer).innerText(), new RegExp(`‘${names.c}’을\\(를\\) 삭제할까요\\? 주소도 함께 끊기고`));
+          assert.match(await deleteConfirmOf(drawer).innerText(), new RegExp(`‘${names.c}’[을를] 삭제할까요\\? 주소도 함께 끊기고`));
           await deleteConfirmOf(drawer).getByRole('button', { name: '삭제', exact: true }).click();
           await status(drawer, '스크린을 삭제했습니다').waitFor();
           await viewerC.page.locator('[data-state="revoked"]').waitFor({ timeout: 10000 });
@@ -703,23 +703,18 @@ async function main() {
           await drawer.getByRole('radio', { name: /^독립 스크린/ }).click();
         });
 
-        // 기획서 6.3: 띄우기는 라이브 이벤트 현황의 실행 팝업 하나다(2026-12-22). 그 팝업이 따라가는 독립 스크린 수를 알린다.
-        await step(`[${tag}] 실행 팝업이 대형 화면을 따라가는 독립 스크린 수를 알리고, 대형 화면을 고르지 않으면 알리지 않는다`, async () => {
+        // 띄우기는 이벤트 진행의 「어느 화면에 띄울까요?」 하나다(2026-12-28). 행사 대형 화면 줄이 따라가는 TV 수를 알린다.
+        await step(`[${tag}] 화면 고르기가 행사 대형 화면을 따라가는 TV 수를 알린다`, async () => {
           const extra = await call('screen.create', { name: `후발 ${tag}`, content: { kind: 'follow' } });
           assert.equal(extra.status, 201);
           const second = await open({ ...cookieForContext(f, 'manager'), url: f.baseUrl }, { width, height });
           try {
             await second.page.goto(`${base}/live-board`);
-            await second.page.locator('[data-board-card][data-reach="screen"][data-state="ready"] > button[aria-haspopup="dialog"]').first().click();
-            const popup = second.page.getByRole('dialog', { name: /어느 화면에 띄울까요\?$/ });
-            const main = popup.locator('[data-launch-target="hdmi"] input, [data-launch-target="main"] input').first();
-            await main.waitFor({ timeout: 25000 });
-            if (!(await main.isChecked())) await main.check();
-            await popup.locator('[data-launch-follow]').getByText('대형 화면을 따라가는 독립 스크린 2대도 함께 바뀝니다.').waitFor({ timeout: 25000 });
+            await second.page.locator('[data-board-card][data-state="ready"] [data-board-press]').first().click();
+            const popup = second.page.getByRole('dialog', { name: '어느 화면에 띄울까요?', exact: true });
+            await popup.locator('[data-choice="main"]').getByText(/따라 나오는 TV 2대도 함께 바뀝니다$/).waitFor({ timeout: 25000 });
             assert.ok(await pageOverflow(second.page) <= 1, 'no horizontal overflow');
             await shot(second.page, `29-launch-follow-note-${tag}`);
-            for (const box of await popup.locator('[data-launch-target="hdmi"] input, [data-launch-target="main"] input').all()) if (await box.isChecked()) await box.uncheck();
-            assert.equal(await popup.locator('[data-launch-follow]').count(), 0, 'no note while the main screen is not picked');
           } finally {
             const found = (await listScreens()).json.screens.find((item) => item.id === extra.json.screen.id);
             if (found) await call('screen.delete', { ids: [found.id], expected: { [found.id]: found.revision } });

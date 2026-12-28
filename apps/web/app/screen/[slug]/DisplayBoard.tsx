@@ -155,6 +155,8 @@ type DisplaySelection = {
   type: string;
   moduleId: string | null;
   noticeId: string | null;
+  /** 이 화면에 띄운 공지 모두(띄운 차례). 둘 이상이면 차례로 나온다. */
+  noticeIds: string[];
   drawId: string;
   /** A draw program's scene before any result: the board waits for the first draw. */
   ready: boolean;
@@ -381,6 +383,7 @@ function toBoard(
     type: text(selection.type) || "idle",
     moduleId: typeof selection.moduleId === "string" ? selection.moduleId : null,
     noticeId: typeof selection.noticeId === "string" ? selection.noticeId : null,
+    noticeIds: (Array.isArray(selection.noticeIds) ? selection.noticeIds : [selection.noticeId]).filter((id): id is string => typeof id === "string" && id !== ""),
     drawId: text(selection.drawId),
     ready: selection.ready === true && !text(selection.drawId),
     programId: text(selection.programId),
@@ -403,7 +406,7 @@ function toBoard(
         if (typeof item !== "object" || item === null) return [];
         const program = item as Record<string, unknown>;
         if (typeof program.id !== "string" || typeof program.moduleId !== "string") return [];
-        return [{ id: program.id, moduleId: program.moduleId, status: text(program.status), quota: Number(program.quota) || 0, winnerCount: Number(program.winnerCount) || 0, name: text(program.name) }];
+        return [{ id: program.id, moduleId: program.moduleId, status: text(program.status), quota: Number(program.quota) || 0, winnerCount: Number(program.winnerCount) || 0, name: text(program.name), numbered: program.numbered === true }];
       })
     : [];
   const spinSource = typeof workspace.drawSpin === "object" && workspace.drawSpin !== null
@@ -596,6 +599,7 @@ function DrawReveal({
   animate,
   onRevealComplete,
   digits,
+  numbered,
   spinning,
   clock,
 }: {
@@ -604,6 +608,8 @@ function DrawReveal({
   animate: boolean;
   onRevealComplete: (id: string) => void;
   digits: number;
+  /** 번호를 쓰는 추첨인가: 아니면 도는 동안 숫자를 굴리지 않고 바퀴를 돌린다. */
+  numbered: boolean;
   spinning: boolean;
   /** Server-clock milliseconds (this screen's clock plus its measured offset). */
   clock: () => number;
@@ -649,7 +655,15 @@ function DrawReveal({
     : null;
   const luckyDigits = luckyNumber === null ? [] : padLucky(luckyNumber, digits).split("");
 
-  if (spinning) return <SpinningNumber digits={Math.max(1, digits)} reduceMotion={reduceMotion} clock={clock} />;
+  if (spinning && !numbered) {
+    return (
+      <div className={drawStyles.awaitingResult} role="status" aria-live="polite">
+        <NeutralRouletteWheel className={drawStyles.waitingWheel} spinning={!reduceMotion} />
+        <strong>당첨자를 뽑고 있습니다</strong>
+      </div>
+    );
+  }
+  if (spinning) return <SpinningNumber digits={digits} reduceMotion={reduceMotion} clock={clock} />;
 
   if (!outcome) {
     return (
@@ -1164,8 +1178,8 @@ export default function DisplayBoard({
   } | null = null;
   const poll = data.display.type === "vote" ? data.voteBoard : data.display.type === "poll" && module?.type === "poll" ? module : null;
   if (data.display.type === "notice") {
-    const notice = data.notices.find((item) => item.id === data.display.noticeId)
-      ?? (data.notices.length === 1 ? data.notices[0] : undefined);
+    const chosen = data.display.noticeIds.flatMap((id) => data.notices.filter((item) => item.id === id));
+    const notice = chosen.length ? chosen[frame % chosen.length] : data.notices.length === 1 ? data.notices[0] : undefined;
     if (notice) {
       // The board shows words only: formatting and pictures stay on phones.
       const words = richPlainText(notice.body);
@@ -1293,6 +1307,7 @@ export default function DisplayBoard({
     // that program, as its result will.
     const spinProgramId = serverSpin?.programId ?? (drawKeys.phase !== "idle" ? keyProgram?.id ?? "" : "");
     const spinName = spinProgramId ? data.drawPrograms.find((program) => program.id === spinProgramId)?.name ?? "" : "";
+    const numbered = data.drawPrograms.find((program) => program.id === (spinProgramId || outcome?.programId))?.numbered === true;
     selected = {
       key: `draw-${module.id}`,
       title: outcome?.programName || spinName || module.title || "럭키드로우",
@@ -1303,6 +1318,7 @@ export default function DisplayBoard({
           animate={Boolean(outcome && revealId === outcome.id && outcome.id !== drawKeys.drawnId)}
           onRevealComplete={onRevealComplete}
           digits={data.luckyDigits}
+          numbered={numbered}
           spinning={drawKeys.phase !== "idle" || serverSpin !== null || Boolean(outcome && landing?.id === outcome.id)}
           clock={serverClock}
         />

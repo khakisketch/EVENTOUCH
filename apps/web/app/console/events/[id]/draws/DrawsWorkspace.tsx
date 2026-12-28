@@ -1089,7 +1089,7 @@ export default function DrawsWorkspace({ eventId, focus = "draw", embed }: { eve
     }
   }
 
-  // 무대 회전(돌리기·멈추기)은 라이브 이벤트 현황의 실행 팝업(DrawRunControls)이 보낸다.
+  // 무대 회전(돌리기·멈추기)은 이벤트 진행의 진행 창(live-board/RunStep)이 보낸다.
 
   async function setProgramPublished(program: DrawProgram, published: boolean) {
     if (writeLocked) return;

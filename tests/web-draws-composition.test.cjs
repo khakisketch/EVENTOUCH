@@ -26,11 +26,12 @@ test('approved draws design stays locked: preview-first stage card over a flat p
   for (const key of ['"vote"', '"roulette"', '"lucky"']) assert.ok(workspace.includes(`key: ${key}`), `${key} is a picker row`);
   assert.match(workspace, /aria-pressed=\{activeKey === row\.key\}/u, 'the picker is a pressed-state group of buttons');
   assert.ok((workspace.slice(0, workspace.indexOf('function NameFilter')).match(/variant="primary"/gu) || []).length >= 1);
-  // 2026-12-22: the run action is DrawRunControls — one big 돌리기, then one big 멈추기 — and (owner 2차) it lives only in the
-  // 라이브 이벤트 현황 launch popup; this setting page links there with the card key.
-  assert.doesNotMatch(workspace, /<DrawRunControls /u);
+  // 2026-12-28: 돌리기·멈추기는 이벤트 진행의 한 창에만 있다(버튼 하나가 돌리기 → 멈추기로 바뀐다). 이 화면은 카드 키로 그리 보낸다.
+  assert.doesNotMatch(workspace, /command: "draw\.spin\.start"/u);
   assert.match(workspace, /live-board\?item=\$\{encodeURIComponent\(`draw:\$\{program\.id\}`\)\}/u, 'the run lives in 현황');
-  assert.match(read('DrawRunControls.tsx'), /data-draw-start=""[\s\S]*data-draw-stop=""|data-draw-stop=""[\s\S]*data-draw-start=""/u);
+  const run = read('../live-board/run-view.ts');
+  assert.match(run, /label: spin \? "돌리기" : "화면 없이 뽑기"/u);
+  assert.match(run, /label: "멈추기"/u);
 });
 
 test('the preview is decorative, loads nothing, and names the scene in text', () => {

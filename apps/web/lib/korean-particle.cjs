@@ -42,4 +42,9 @@ function eunParticle(word) {
   return finalIndex(word) === 0 ? '는' : '은';
 }
 
-module.exports = { roParticle, eulParticle, iGaParticle, eunParticle };
+/** "와" after a vowel, "과" after a final consonant. */
+function waParticle(word) {
+  return finalIndex(word) === 0 ? '와' : '과';
+}
+
+module.exports = { roParticle, eulParticle, iGaParticle, eunParticle, waParticle };

@@ -36,25 +36,25 @@ test('scene parsing keeps only known templates, colors and toggles; ink follows 
   assert.equal(scenes.SCENES_MAX, 30);
 });
 
-const poll = (id, title, ranking) => ({ id, type: 'poll', title, status: 'CLOSED', published: true, entry: false, entries: 0, lastDraw: null, approved: 0, ranking });
+const poll = (id, title, ranking) => ({ id, type: 'poll', title, status: 'CLOSED', published: true, entry: false, entries: 0, lastDraw: null, options: ['가', '나'], questions: [], received: 0, afterClose: true, version: 1, ranking });
 const source = (extra = {}) => ({
-  features: ['screen', 'poll'], quizSets: [], quizzes: [], drawPrograms: [], quizRankCount: 0,
+  quizSets: [], quizzes: [], drawPrograms: [], quizRankCount: 0, questions: [], responses: [], roulette: null, vote: null, lucky: { min: 1, max: 900, given: 0 }, inside: 0,
   modules: [poll('m1', '최고의 팀', true), poll('m2', '일반 투표', false)],
-  scenes: [{ id: 's1', title: '환영합니다' }], sceneRaw: [], logoFileId: '', venueName: '', drawModuleOf: {}, closedModules: [], stageItems: [],
+  scenes: [{ id: 's1', title: '환영합니다' }], sceneRaw: [], logoFileId: '', venueName: '', closedModules: [],
   display: { type: 'idle', moduleId: '', noticeId: '', drawId: '', programId: '', sceneId: '', at: '', hidden: false },
-  quizLive: null,
+  quizLive: null, spotlight: null,
   ...extra,
 });
 
 // 2026-12-22 owner: 라이브 진행 → 라이브 이벤트 현황. 득표순 투표와 장면은 현황의 카드로 실행한다.
-test('live board: a ranking poll card says 득표순 보기, a scene card shows on the big screen and turns 화면에 띄움', () => {
+test('live board: a closed poll opens its result, a scene card goes up on the big screen and reads as on air', () => {
   const cards = boardModel.boardCards(source());
-  assert.deepEqual(cards.map((item) => item.key), ['poll:m1', 'poll:m2', 'scene:s1']);
-  assert.equal(cards[0].detail, '득표순 보기');
-  assert.deepEqual(boardModel.controls(cards[0], source(), [{ kind: 'main' }])[0].steps, [{ show: { type: 'poll', moduleId: 'm1' } }], '결과 보이기 shows the ranking board');
-  assert.deepEqual(boardModel.launchSteps(cards[2], source(), [{ kind: 'hdmi' }]), [{ show: { type: 'scene', sceneId: 's1' } }]);
+  assert.deepEqual(cards.map((item) => item.key).sort(), ['poll:m1', 'poll:m2', 'scene:s1']);
+  const cardOf = (key, from = cards) => from.find((item) => item.key === key);
+  assert.equal(cardOf('poll:m1').state, 'done', 'a closed poll is finished: its card opens the result');
+  assert.deepEqual(boardModel.launchSteps(cardOf('scene:s1'), source(), [{ kind: 'main' }]), [{ show: { type: 'scene', sceneId: 's1' } }]);
   const shown = source({ display: { type: 'scene', moduleId: '', noticeId: '', drawId: '', programId: '', sceneId: 's1', at: '', hidden: false } });
-  assert.equal(boardModel.boardCards(shown)[2].state, 'onAir');
+  assert.equal(cardOf('scene:s1', boardModel.boardCards(shown)).state, 'onAir');
 });
 
 test('display model: a scene is a screen choice, its payload and on-air label', () => {
@@ -80,7 +80,9 @@ test('scene studio: a thumbnail strip and 「장면 편집」; the full-window d
   const deck = read('app/console/events/[id]/scenes/SceneDeck.tsx');
   const editor = read('app/console/events/[id]/scenes/SceneSlideEditor.tsx');
   // 2026-12-22 owner: 장면은 PPT처럼 — 전광판 장면 탭에는 썸네일 줄과 「장면 편집」만, 편집은 창 전체 화면(SceneDeck).
-  assert.equal((deck.match(/variant="primary"/g) ?? []).length, 1);
+  // 2026-12-28: 저장하고 나면 같은 자리가 「화면에 띄우기」로 바뀐다. 두 버튼은 한 번에 하나만 보인다.
+  assert.match(deck, /\{onShow && current && !dirty\s*\? <ProductButton type="button" variant="primary"[^\n]*>화면에 띄우기<\/ProductButton>\s*: <ProductButton type="button" variant="primary"[^\n]*>저장<\/ProductButton>\}/);
+  assert.equal((deck.match(/variant="primary"/g) ?? []).length, 2);
   assert.equal((studio.match(/variant="primary"/g) ?? []).length + (editor.match(/variant="primary"/g) ?? []).length, 0);
   assert.equal([studio, deck, editor].map((text) => (text.match(/variant="secondary"/g) ?? []).length).reduce((a, b) => a + b, 0), 0);
   assert.match(deck, /presentation="dialog"/);

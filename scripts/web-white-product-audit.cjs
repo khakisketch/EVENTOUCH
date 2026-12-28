@@ -147,6 +147,7 @@ async function main() {
       ['ticket', `/event/${f.slug}/ticket?ticket=${encodeURIComponent(ticket)}`, '[class*="ticketQr"] svg'],
       ['engage', `/event/${f.slug}/engage?ticket=${encodeURIComponent(ticket)}`, 'main h1'],
       ['screen', `/screen/${f.slug}`, '.display-board'],
+      ['tv', '/tv', '[data-tv-code]'],
       ['display', `/display/${displayScreen.access.token}`, '[data-scene="welcome"]'],
       ['invite', `/invite/${invitation.json.token}`, 'input[type="password"]'],
     ];

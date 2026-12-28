@@ -1,6 +1,7 @@
 'use strict';
 
 const { normalizeHomeMenus } = require('./attendee-home-menus');
+const { dropNotice, noticeIdsOf } = require('./notice-display');
 
 // The top-level fields remain the live projection for old readers. New
 // editors explicitly opt into draft saves; old writers retain immediate
@@ -82,6 +83,8 @@ async function publishContent(ctx, kind, input) {
     value.publishedAt = ctx.now;
   }
   if (kind !== 'venue') value.published = input.published;
+  // 참가자에게 보이지 않는 공지는 TV에도 나올 수 없다.
+  if (kind === 'notice' && !input.published) dropNotice(ctx.workspace, value.id, ctx.now);
   value.version = revision(value) + 1;
   if (kind === 'program') ctx.workspace.program.sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
   return { body: { [kind]: value } };
@@ -101,7 +104,7 @@ function publicationDestinations(ctx, kind, id) {
       slug: ctx.event.slug,
       public: visible,
       home: visible && !normalizeHomeMenus(published.homeMenus).hidden.includes('notice'),
-      screen: !screenEnabled ? 'off' : display?.type === 'notice' && display.noticeId === id ? 'selected' : 'available',
+      screen: !screenEnabled ? 'off' : noticeIdsOf(display).includes(id) ? 'selected' : 'available',
     };
   }
   if (kind === 'program') return { slug: ctx.event.slug, public: published.showPrograms !== false };

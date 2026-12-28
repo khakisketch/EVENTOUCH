@@ -1,0 +1,29 @@
+.trigger {
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: 44px;
+  block-size: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-ctl);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.trigger:hover,
+.trigger[aria-expanded="true"] {
+  background: var(--chip-neutral);
+  color: var(--ink);
+}
+
+.trigger svg {
+  inline-size: 22px;
+  block-size: 22px;
+}
+
+/* 메뉴 줄도 손가락으로 누른다: 최소 44px. */
+.menu [role="menuitem"] {
+  min-block-size: 44px;
+}

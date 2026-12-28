@@ -3,7 +3,7 @@
 import { useLayoutEffect, useRef } from "react";
 import type { InputHTMLAttributes, ReactNode } from "react";
 import ProductInput from "../../ui/ProductInput";
-import { CheckIcon, ChevronRightIcon, PlusIcon } from "./ConsoleIcons";
+import { CheckIcon, ChevronRightIcon, PlusIcon, XIcon } from "./ConsoleIcons";
 import styles from "./step-dialog.module.css";
 
 // 「하나씩 묻기」 팝업 안에 놓는 부품: 누르면 넘어가는 보기, 여러 개 고르는 보기, 밑줄 입력 칸, 추가 버튼.
@@ -59,7 +59,7 @@ type StepInputProps = Omit<InputHTMLAttributes<HTMLInputElement>, "onChange" | "
   value: string;
   onValue: (value: string) => void;
   numeric?: boolean;
-  look?: "name" | "row" | "count" | "code";
+  look?: "name" | "row" | "count" | "code" | "box";
 };
 
 export function StepInput({ label, value, onValue, numeric, look = "name", className, maxLength = 100, ...props }: StepInputProps) {
@@ -82,9 +82,14 @@ export function StepTextarea({ label, value, onValue, placeholder, maxLength = 2
   return <textarea ref={ref} className={`product-native-field ${styles.textarea}`} aria-label={label} value={value} placeholder={placeholder} maxLength={maxLength} rows={rows} disabled={disabled} onChange={(event) => onValue(event.target.value)} />;
 }
 
-/** 번호·칸·단위를 한 줄에: 1등 [상품] [1] 명. */
-export function StepRow({ lead, children, unit }: { lead?: ReactNode; children: ReactNode; unit?: ReactNode }) {
-  return <div className={styles.row}>{lead ? <b>{lead}</b> : null}{children}{unit ? <small>{unit}</small> : null}</div>;
+/** 번호·칸·단위를 한 줄에: 1등 [상품] [1] 명. drop을 주면 줄 끝에 이 줄을 지우는 ×가 붙는다. */
+export function StepRow({ lead, children, unit, drop }: { lead?: ReactNode; children: ReactNode; unit?: ReactNode; drop?: { label: string; onPress: () => void } | null }) {
+  return (
+    <div className={styles.row}>
+      {lead ? <b>{lead}</b> : null}{children}{unit ? <small>{unit}</small> : null}
+      {drop ? <button type="button" className={styles.drop} aria-label={drop.label} onClick={drop.onPress}><XIcon /></button> : null}
+    </div>
+  );
 }
 
 export function StepAdd({ children, onPress, disabled }: { children: ReactNode; onPress: () => void; disabled?: boolean }) {

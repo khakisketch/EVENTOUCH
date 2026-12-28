@@ -21,6 +21,7 @@ const { ensureConsentNotice } = require('../consent-notices');
 const { parseNoticeColor, contrastRatio, MIN_CONTRAST } = require('../notice-color');
 const { followEventDate } = require('../message-schedule-anchor');
 const { bodyImageIds, MAX_BODY_IMAGES } = require('../rich-text');
+const { dropNotice } = require('../notice-display');
 
 const COMMANDS = new Set([
   'event.update',
@@ -573,6 +574,7 @@ async function saveNotice(ctx, input) {
   const old = ctx.workspace.notices.find((item) => item.id === id);
   const saved = saveContent(ctx, 'notice', input, old, notice);
   if (!old) ctx.workspace.notices.unshift(saved);
+  if (saved.published !== true) dropNotice(ctx.workspace, id, ctx.now);
   return { status: old ? 200 : 201, body: { notice: saved } };
 }
 
@@ -580,10 +582,7 @@ function deleteNotice(ctx, input) {
   const index = ctx.workspace.notices.findIndex((item) => item.id === ctx.clean(input.id, 120));
   if (index < 0) throw ctx.fail(404, '공지를 찾을 수 없습니다');
   const [notice] = ctx.workspace.notices.splice(index, 1);
-  if (ctx.workspace.display.noticeId === notice.id) {
-    // 가림은 「화면 복원」으로만 풀린다: 고정한 공지를 지워도 유지한다.
-    ctx.workspace.display = { type: 'idle', moduleId: null, at: ctx.now, ...(ctx.workspace.display.hidden === true ? { hidden: true } : {}) };
-  }
+  dropNotice(ctx.workspace, notice.id, ctx.now);
   // 삭제 요청에는 id 만 있어 활동 기록이 어떤 공지인지 남기지 못했다. 지운 항목의 제목을 기록 상세로 넘긴다.
   return { body: { ok: true }, auditDetail: notice.title };
 }
@@ -830,6 +829,10 @@ async function saveAttendeePage(ctx, input) {
   // 홈에 표시할 내용(homeMenus.blocks): a client that sends homeMenus without it keeps the stored blocks.
   if (Object.hasOwn(input, 'homeMenus') && input.homeMenus && typeof input.homeMenus === 'object' && !Object.hasOwn(input.homeMenus, 'blocks')) {
     draft.homeMenus = { ...draft.homeMenus, blocks: current.draft.homeMenus.blocks };
+  }
+  // 메뉴 칸 순서(homeMenus.tiles)도 같다: 보내지 않은 화면은 저장된 순서를 그대로 둔다.
+  if (Object.hasOwn(input, 'homeMenus') && input.homeMenus && typeof input.homeMenus === 'object' && !Object.hasOwn(input.homeMenus, 'tiles') && current.draft.homeMenus.tiles) {
+    draft.homeMenus = { ...draft.homeMenus, tiles: current.draft.homeMenus.tiles };
   }
   const draftVersion = current.draftVersion + 1;
   ctx.workspace.pageExperience = { ...current, draft, draftVersion };

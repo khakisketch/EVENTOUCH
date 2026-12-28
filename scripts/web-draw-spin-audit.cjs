@@ -111,16 +111,21 @@ async function main() {
     const consoleContext = await operatorContext({ width: 1440, height: 900 });
     const desk = await consoleContext.newPage();
     desk.on('pageerror', (error) => pageErrors.push(`console: ${error.message}`));
-    await desk.goto(`${fixture.baseUrl}/console/events/${eventId}/draws`, { waitUntil: 'networkidle' });
-    await desk.waitForSelector('[data-eligible-count]', { timeout: 15000 });
-    // 돌리기·멈추기(DrawRunControls): 대형 화면에 아직 안 띄웠어도 「돌리기」가 주 버튼이다(누르면 띄우고 돌린다). 화면 없이 뽑기는 접어 둔다.
-    assert.equal(await desk.locator('[data-draw-ready-board]').first().count(), 1, 'the ready-on-board control stays');
-    await desk.locator('[data-draw-ready-board]').first().click();
-    await desk.waitForSelector('text=전광판에 럭키드로우 준비 화면을 띄웠습니다', { timeout: 8000 });
-    const start = desk.locator('[data-draw-start]');
+    // 돌리기·멈추기는 이벤트 진행의 한 창에 있다(2026-12-28). 무대 TV에는 이미 나오고 있어, 행사 대형 화면에도 함께 띄운 뒤 돌린다.
+    await desk.goto(`${fixture.baseUrl}/console/events/${eventId}/live-board`, { waitUntil: 'networkidle' });
+    await desk.getByRole('button', { name: `${program.name} 더 보기`, exact: true }).click();
+    await desk.getByRole('menuitem', { name: '다른 화면에도 띄우기', exact: true }).click();
+    const where = desk.locator('[data-step-dialog]');
+    await where.locator('[data-choice="main"]').waitFor({ timeout: 15000 });
+    if (await where.locator('[data-choice="main"]').getAttribute('aria-pressed') !== 'true') await where.locator('[data-choice="main"]').click();
+    await where.getByRole('button', { name: '1곳에 띄우기', exact: true }).click();
+    const startOf = (page) => page.locator('[data-step-dialog]').getByRole('button', { name: /^(돌리기|.+ 더 뽑기)$/ });
+    const stopOf = (page) => page.locator('[data-step-dialog]').getByRole('button', { name: '멈추기', exact: true });
+    const cancelOf = (page) => page.locator('[data-step-dialog]').getByRole('button', { name: '돌리기 취소', exact: true });
+    const openRun = (page) => page.goto(`${fixture.baseUrl}/console/events/${eventId}/live-board?item=${encodeURIComponent(`draw:${program.id}`)}`, { waitUntil: 'networkidle' });
+    const start = startOf(desk);
     await start.waitFor({ timeout: 10000 });
     assert.equal((await start.innerText()).trim(), '돌리기');
-    assert.equal(await desk.locator('[data-draw-other-ways] button').count(), 4, 'the direct paths stay, folded');
     await shot(desk, 'console-1440-on-board');
 
     const landscape = await openScreen(follow, LANDSCAPE, 'follow-1920');
@@ -132,7 +137,7 @@ async function main() {
     // 「추첨 시작」: no confirmation (it decides nothing); every screen on that draw spins.
     const spinClick = Date.now();
     await start.click();
-    await desk.locator('[data-draw-stop]').waitFor({ timeout: 8000 });
+    await stopOf(desk).waitFor({ timeout: 8000 });
     for (const screen of [landscape, portrait]) {
       const mark = await waitState(screen, 'spin', 5000);
       measured[`${screen.name} spin after click`] = mark.at - spinClick;
@@ -147,26 +152,26 @@ async function main() {
     measured['same moment digits'] = `${await spinDigits(landscape.page)} / ${await spinDigits(portrait.page)}`;
     await shot(landscape.page, 'screen-1920-spinning');
     await shot(portrait.page, 'screen-1080x1920-spinning');
-    const stop = desk.locator('[data-draw-stop]');
+    const stop = stopOf(desk);
     await stop.waitFor({ timeout: 8000 });
     assert.equal((await stop.innerText()).trim(), '멈추기');
-    assert.equal((await desk.locator('[data-draw-cancel]').innerText()).trim(), '돌리기 취소');
-    assert.equal(await desk.locator('[data-draw-other-ways] button:not([disabled])').filter({ hasText: '바로' }).count(), 0, 'while spinning the direct paths are off: the stop is the one way to draw');
+    await cancelOf(desk).waitFor();
+    assert.equal(await startOf(desk).count(), 0, 'while spinning the stop is the one way to draw');
     await shot(desk, 'console-1440-spinning');
 
     // Mobile console: the same card at 390px.
     const phoneContext = await operatorContext({ width: 390, height: 844 });
     const phone = await phoneContext.newPage();
-    await phone.goto(`${fixture.baseUrl}/console/events/${eventId}/draws`, { waitUntil: 'networkidle' });
-    await phone.locator('[data-draw-stop]').waitFor({ timeout: 15000 });
-    for (const selector of ['[data-draw-stop]', '[data-draw-cancel]']) {
-      const box = await phone.locator(selector).boundingBox();
-      measured[`390 ${selector} size`] = `${Math.round(box.width)}x${Math.round(box.height)}`;
-      assert.ok(box.height >= 36, `${selector} is tappable at 390px (${box.height}px)`);
+    await openRun(phone);
+    await stopOf(phone).waitFor({ timeout: 15000 });
+    for (const [name, button] of [['멈추기', stopOf(phone)], ['돌리기 취소', cancelOf(phone)]]) {
+      const box = await button.boundingBox();
+      measured[`390 ${name} size`] = `${Math.round(box.width)}x${Math.round(box.height)}`;
+      assert.ok(box.height >= 44, `${name} is tappable at 390px (${box.height}px)`);
     }
     const phoneOverflow = await phone.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     assert.ok(phoneOverflow <= 1, `390 console overflow ${phoneOverflow}px`);
-    await phone.locator('[data-draw-stop]').scrollIntoViewIfNeeded();
+    await stopOf(phone).scrollIntoViewIfNeeded();
     await phone.screenshot({ path: path.join(out, 'console-390-spinning.png') });
     await phone.screenshot({ path: path.join(out, 'console-390-spinning-full.png'), fullPage: true });
     await phoneContext.close();
@@ -220,13 +225,13 @@ async function main() {
     await shot(landscape.page, 'screen-1920-reloaded-static');
 
     // Spin again over the shown result, then 「회전 취소」: every screen stops and shows the last result again.
-    await desk.waitForSelector('[data-draw-start]', { timeout: 10000 });
-    await desk.locator('[data-draw-start]').click();
+    await startOf(desk).waitFor({ timeout: 10000 });
+    await startOf(desk).click();
     for (const screen of [landscape, portrait]) await waitState(screen, 'spin', 5000);
-    await desk.locator('[data-draw-cancel]').waitFor({ timeout: 8000 });
+    await cancelOf(desk).waitFor({ timeout: 8000 });
     const cancelClick = Date.now();
-    await desk.locator('[data-draw-cancel]').click();
-    await desk.waitForSelector('text=회전을 멈췄습니다', { timeout: 8000 });
+    await cancelOf(desk).click();
+    await startOf(desk).waitFor({ timeout: 8000 });
     for (const screen of [landscape, portrait]) {
       const mark = await waitState(screen, 'identity', 5000);
       measured[`${screen.name} stop after cancel`] = mark.at - cancelClick;
@@ -285,10 +290,10 @@ async function main() {
 
     // Two operators stop the same spin together: the console confirms 「멈추고 추첨」 while the MC presses Space on
     // the HDMI board. One spin gives one result; the other stop is refused (DRAW_SPIN_ENDED) and says so.
-    await desk.reload({ waitUntil: 'networkidle' });
-    await desk.locator('[data-draw-start]').waitFor({ timeout: 15000 });
-    await desk.locator('[data-draw-start]').click();
-    await desk.locator('[data-draw-stop]').waitFor({ timeout: 8000 });
+    await openRun(desk);
+    await startOf(desk).waitFor({ timeout: 15000 });
+    await startOf(desk).click();
+    await stopOf(desk).waitFor({ timeout: 8000 });
     for (const screen of [landscape, portrait]) await waitState(screen, 'spin', 6000);
     const boardSpinSeen = Date.now();
     while ((await board.evaluate(() => window.__drawMarks.slice())).pop()?.state !== 'spin') {
@@ -300,7 +305,7 @@ async function main() {
     const consoleRun = desk.waitForResponse(isRun, { timeout: 20000 });
     const boardRun = board.waitForResponse(isRun, { timeout: 20000 });
     await Promise.all([
-      desk.locator('[data-draw-stop]').click(),
+      stopOf(desk).click(),
       board.keyboard.press('Space'),
     ]);
     const [consoleAnswer, boardAnswer] = await Promise.all([consoleRun, boardRun]);
@@ -315,7 +320,7 @@ async function main() {
     assert.equal((await loser.json()).code, 'DRAW_SPIN_ENDED');
     assert.equal((await workspace()).drawPrograms[0].winners.length, 3, 'exactly one new winner for one spin');
     if (statuses[0] === 409) {
-      await desk.waitForSelector('text=회전이 그사이 끝나 추첨하지 않았습니다', { timeout: 8000 });
+      await desk.waitForSelector('text=다른 곳에서 먼저 멈췄거나 시간이 지나 끝났습니다', { timeout: 8000 });
       measured['race notice'] = 'console';
     } else {
       await board.waitForSelector('text=회전이 그사이 끝나 추첨하지 않았습니다', { timeout: 8000 });

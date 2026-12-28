@@ -167,6 +167,16 @@ export function DownloadIcon({ className }: IconProps) {
   );
 }
 
+export function ImageIcon({ className }: IconProps) {
+  return (
+    <svg className={baseClass(className)} aria-hidden="true" focusable="false" viewBox="0 0 24 24">
+      <rect x="3" y="4.5" width="18" height="15" rx="2.5" />
+      <circle cx="8.5" cy="10" r="1.6" />
+      <path d="m4 17.5 5-4.5 3.5 3 3-2.5 4.5 4" />
+    </svg>
+  );
+}
+
 export function UploadIcon({ className }: IconProps) {
   return (
     <svg className={baseClass(className)} aria-hidden="true" focusable="false" viewBox="0 0 24 24">
@@ -377,6 +387,45 @@ export function HistoryIcon({ className }: IconProps) {
     <svg className={baseClass(className)} aria-hidden="true" focusable="false" viewBox="0 0 24 24">
       <path d="M4 12a8 8 0 1 0 2.600-5.900M4 4.500V9h4.500" />
       <path d="M12 8v4.200l2.800 1.800" />
+    </svg>
+  );
+}
+
+export function PinwheelIcon({ className }: IconProps) {
+  return (
+    <svg className={baseClass(className)} aria-hidden="true" focusable="false" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="9.5" />
+      <path d="M21.5 12a4.75 4.75 0 0 1-9.5 0 4.75 4.75 0 0 0-9.5 0" />
+      <path d="M12 2.5a4.75 4.75 0 0 1 0 9.5 4.75 4.75 0 0 0 0 9.5" />
+    </svg>
+  );
+}
+
+export function ChartIcon({ className }: IconProps) {
+  return (
+    <svg className={baseClass(className)} aria-hidden="true" focusable="false" viewBox="0 0 24 24">
+      <path d="M3.5 3.5v15a2 2 0 0 0 2 2h15" />
+      <path d="M8.5 16.5v-3" />
+      <path d="M13 16.5v-11" />
+      <path d="M17.5 16.5v-7" />
+    </svg>
+  );
+}
+
+export function StarIcon({ className }: IconProps) {
+  return (
+    <svg className={baseClass(className)} aria-hidden="true" focusable="false" viewBox="0 0 24 24">
+      <path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-2.9-5.6 2.9 1.1-6.2L3 9.6l6.2-.9z" />
+    </svg>
+  );
+}
+
+export function SlideIcon({ className }: IconProps) {
+  return (
+    <svg className={baseClass(className)} aria-hidden="true" focusable="false" viewBox="0 0 24 24">
+      <path d="M2.5 3.5h19" />
+      <path d="M20.5 3.5v10.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2V3.5" />
+      <path d="m7.5 20.5 4.5-4.5 4.5 4.5" />
     </svg>
   );
 }

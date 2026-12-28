@@ -57,15 +57,13 @@ type StepDialogProps = {
   wide?: boolean;
   /** 안에 다른 폼이 있으면 false. Enter로 넘어가지 않고 버튼만 쓴다. */
   form?: boolean;
-  /** 질문 대신 처음 초점을 둘 곳을 찾는 선택자. */
-  focusSelector?: string;
 };
 
 const FIRST_FIELD = "input:not([type=hidden]):not([type=file]):not(:disabled), textarea:not(:disabled), select:not(:disabled)";
 
 export default function StepDialog({
   stepKey, question, sub, children, progress, onBack, onClose, quit = null, busy = false, error = "",
-  primary, secondary, link, small = false, wide = false, form = true, focusSelector,
+  primary, secondary, link, small = false, wide = false, form = true,
 }: StepDialogProps) {
   const id = useId();
   const headingId = `step-${id}`;
@@ -82,9 +80,9 @@ export default function StepDialog({
     const body = bodyRef.current;
     if (!body) return;
     body.scrollTop = 0;
-    const first = quitting ? null : body.querySelector<HTMLElement>(focusSelector ?? FIRST_FIELD);
+    const first = quitting ? null : body.querySelector<HTMLElement>(FIRST_FIELD);
     (first ?? headingRef.current)?.focus({ preventScroll: true });
-  }, [stepKey, quitting, focusSelector]);
+  }, [stepKey, quitting]);
 
   function canClose(): boolean {
     if (!quit) return true;
@@ -103,7 +101,7 @@ export default function StepDialog({
 
   const shownSecondary: StepAction | undefined = quitting ? { label: quit.stay, onPress: () => setAsking(false) } : secondary;
   const foot = quitting || primary || secondary || link;
-  const frame = { className: styles.frame, "data-small": small || quitting || undefined, "data-step": stepKey, "data-step-dialog": "" };
+  const frame = { className: styles.frame, "data-small": small || quitting || undefined, "data-wide": (wide && !quitting) || undefined, "data-step": stepKey, "data-step-dialog": "" };
   const inside = (
     <>
       <div className={styles.head}>

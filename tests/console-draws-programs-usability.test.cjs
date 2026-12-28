@@ -108,9 +108,9 @@ test("draw surface stays stable and programs add response grading and question-e
     "vote.config.save",
     "vote.tally",
   ]);
-  // 2026-12-22: 돌리기·멈추기 buttons (DrawRunControls) send the stage spin and the stop through the one live command writer.
-  const runControls = read("console/events/[id]/draws/DrawRunControls.tsx");
-  assert.deepEqual([...new Set([...runControls.matchAll(/command: "([^"]+)"/gu)].map((match) => match[1]))].sort(), ["display.set", "draw.program.run", "draw.spin.cancel", "draw.spin.start"]);
+  // 2026-12-28: 돌리기·멈추기는 이벤트 진행의 한 창(RunStep)이 같은 명령 길(useRunCommand)로 보낸다. 자리에 없는 당첨자의 취소도 그 창에 있다.
+  const runStep = read("console/events/[id]/live-board/RunStep.tsx");
+  assert.deepEqual([...new Set([...runStep.matchAll(/command: "([^"]+)"/gu)].map((match) => match[1]))].sort(), ["display.set", "draw.program.cancel-winner", "draw.program.run", "draw.spin.cancel", "draw.spin.start", "module.status"]);
   assert.deepEqual(commandsOf(programs), [
     "display.set",
     "draw.publish",

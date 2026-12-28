@@ -186,6 +186,43 @@
   opacity: 0.5;
 }
 
+/* 넓은 팝업(화면 꾸미기)은 한 줄에: 링크는 왼쪽, 버튼은 오른쪽. */
+@media (min-width: 641px) {
+  .frame[data-wide] .foot {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--s2);
+  }
+
+  .frame[data-wide] .actions {
+    display: flex;
+  }
+
+  .frame[data-wide] .actions .main,
+  .frame[data-wide] .plain {
+    inline-size: auto;
+    min-inline-size: 88px;
+    min-block-size: 48px;
+    font-size: var(--text-md);
+  }
+
+  .frame[data-wide] .plain {
+    background: transparent;
+  }
+
+  .frame[data-wide] .plain:hover:not(:disabled) {
+    background: var(--chip-neutral);
+  }
+
+  .frame[data-wide] .link {
+    order: -1;
+    inline-size: auto;
+    margin-block: 0;
+    margin-inline-end: auto;
+  }
+}
+
 /* ---- 보기 ---- */
 .choice {
   display: flex;
@@ -379,6 +416,25 @@
   text-align: end;
 }
 
+/* 질문이 여럿인 넓은 창에서 쓰는 네모 칸. */
+.frame .content input.input[data-look="box"] {
+  padding-inline: var(--s3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-ctl);
+  font-size: var(--text-md);
+  letter-spacing: normal;
+}
+
+.frame .content input.input[data-look="box"]:focus {
+  border-color: var(--ink);
+}
+
+@media (max-width: 640px) {
+  .frame .content input.input[data-look="box"] {
+    font-size: var(--text-lg);
+  }
+}
+
 .frame .content input.input[data-look="code"] {
   font-size: var(--text-num);
   font-variant-numeric: tabular-nums;
@@ -410,6 +466,28 @@
   flex: none;
   color: var(--muted);
   font-size: var(--text-md);
+}
+
+.drop {
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: 44px;
+  block-size: 44px;
+  margin-inline: calc(var(--s3) * -1) calc(var(--s3) * -1);
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.drop:hover {
+  color: var(--ink);
+}
+
+.drop svg {
+  inline-size: 18px;
+  block-size: 18px;
 }
 
 .add {

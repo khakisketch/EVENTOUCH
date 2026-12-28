@@ -154,7 +154,12 @@ test('전광판 장면: 저장·수정·삭제 규칙, 영수증, 화면에 띄�
 
   assert.equal((await save(welcome, 'staff')).status, 403);
   assert.equal((await save(welcome, 'settings')).status, 403, 'needs the programs key');
-  assert.equal((await save(welcome, 'manager', undefined, noScreen)).status, 409, 'screen feature off');
+  // 2026-12-28: 화면을 만들면 화면 기능이 같이 켜진다(콘솔에는 기능 목록이 없다). 잘못된 내용이면 아무것도 켜지지 않는다.
+  const featuresOf = async (target) => (await harness.database.query('SELECT payload FROM events WHERE id = $1', [target.id])).rows[0].payload.features;
+  assert.equal((await save({ ...welcome, title: '' }, 'manager', undefined, noScreen)).status, 400);
+  assert.deepEqual(await featuresOf(noScreen), ['quiz'], 'a refused save switches nothing on');
+  assert.equal((await save(welcome, 'manager', undefined, noScreen)).status, 201);
+  assert.deepEqual(await featuresOf(noScreen), ['quiz', 'screen']);
   assert.equal((await save({ ...welcome, template: 'x' })).status, 400);
   assert.equal((await save({ ...welcome, title: '' })).status, 400, 'title required');
   assert.equal((await save({ ...welcome, title: '가'.repeat(61) })).status, 400);
@@ -198,9 +203,10 @@ test('전광판 장면: 저장·수정·삭제 규칙, 영수증, 화면에 띄�
   const stalePin = await world.run('manager', event, 'display.set', { type: 'idle', expectedDisplay: { type: 'idle', moduleId: '', noticeId: '', drawId: '', at: '', hidden: false } });
   assert.equal(stalePin.status, 409, 'the stale snapshot guard still compares the scene');
 
-  // 독립 스크린에는 장면을 따로 고정하지 않는다(대형 화면을 따르는 스크린은 그대로 본다).
+  // 2026-12-28: 만든 자리에서 TV를 골라 띄우므로 장면도 TV 한 대에 따로 띄울 수 있다. 없는 장면은 거절한다.
   const pinned = await world.run('manager', event, 'screen.create', { name: '로비', content: { kind: 'program', display: { type: 'scene', sceneId: scene.id } } });
-  assert.equal(pinned.status, 400, JSON.stringify(pinned.json));
+  assert.equal(pinned.status, 201, JSON.stringify(pinned.json));
+  assert.equal((await world.run('manager', event, 'screen.create', { name: '무대', content: { kind: 'program', display: { type: 'scene', sceneId: 'scene-none' } } })).status, 404, 'an unknown scene is refused');
 
   // 삭제: 확인한 revision, 화면에서 내려가고, 진행 순서에서도 빠진다.
   const run = await world.run('manager', event, 'live.run.save', { expectedRevision: 0, order: [`scene:${scene.id}`, `scene:${second.json.scene.id}`], current: `scene:${scene.id}` });
@@ -266,7 +272,7 @@ test('전광판 장면 요소: 저장 검증, 하위 호환, 다른 행사 이�
 
   assert.equal((await save({ elements: [el('a')] }, 'staff')).status, 403, 'staff cannot edit scenes');
   assert.equal((await save({ elements: [el('a')] }, 'settings')).status, 403, 'needs the programs key');
-  assert.equal((await save({ elements: [el('a')] }, 'manager', noScreen)).status, 409, 'screen feature off');
+  assert.equal((await save({ elements: [el('a')] }, 'manager', noScreen)).status, 201, 'making a screen switches the screen feature on');
   assert.equal((await save({ elements: [el('a')] }, 'other')).status, 403, 'an account without a grant is refused');
 
   await bad({ elements: 'x' }, 'elements must be a list');

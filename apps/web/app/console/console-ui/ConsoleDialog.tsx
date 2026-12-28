@@ -2,7 +2,7 @@
 
 import ProductButton from "../../ui/ProductButton";
 
-import { useEffect, useId, useLayoutEffect, useRef, useSyncExternalStore } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { ReactNode, RefObject } from "react";
 import styles from "./console-ui.module.css";
 
@@ -103,6 +103,8 @@ type ModalStackEntry = {
 // `.dialog-backdrop` in globals.css.
 const BACKDROP_Z_INDEX = 60;
 const modalDialogStack: ModalStackEntry[] = [];
+/** 열려 있는 「하나씩 묻기」 창의 수. 다음 질문이 다른 컴포넌트여도 같은 창이 이어지는 것처럼 보이게 한다. */
+let openStepDialogs = 0;
 
 function isModalStackTop(entry: ModalStackEntry): boolean {
   return modalDialogStack.length > 0 && modalDialogStack[modalDialogStack.length - 1] === entry;
@@ -145,6 +147,13 @@ export default function ConsoleDialog({
   const drawer = presentation === "drawer";
   const stage = presentation === "stage";
   const steps = presentation === "steps";
+  // 앞 질문의 창이 아직 떠 있을 때 그려지면 새로 뜨는 움직임을 다시 보이지 않는다(질문마다 배경이 깜박이지 않게).
+  const [continued] = useState(() => steps && openStepDialogs > 0);
+  useLayoutEffect(() => {
+    if (!steps) return;
+    openStepDialogs += 1;
+    return () => { openStepDialogs -= 1; };
+  }, [steps]);
   const fallbackId = useId();
   const headingId = titleId ?? `console-dialog-${fallbackId}`;
   const descriptionElementId = descriptionId ?? `${headingId}-description`;
@@ -315,6 +324,7 @@ export default function ConsoleDialog({
   return (
     <div
       className={docked ? styles.inspectorHost : drawer ? `dialog-backdrop ${styles.drawerBackdrop}` : stage ? `dialog-backdrop ${styles.stageBackdrop}` : steps ? `dialog-backdrop ${styles.stepsBackdrop}` : "dialog-backdrop"}
+      data-continued={continued || undefined}
       onClick={(event) => {
         if (!docked && event.target === event.currentTarget) requestClose();
       }}

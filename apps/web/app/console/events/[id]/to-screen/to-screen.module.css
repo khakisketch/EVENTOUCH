@@ -1,0 +1,146 @@
+/* 화면에 띄우기: TV 그림, TV 연결 주소, 「…에 나오는 중」. 팝업의 틀과 버튼은 console-ui의 step-dialog가 갖는다. */
+.tv {
+  inline-size: 100%;
+  max-inline-size: 420px;
+  margin-inline: auto;
+}
+
+.tv[data-small] {
+  max-inline-size: 260px;
+}
+
+.tvFrame {
+  overflow: hidden;
+  padding: 1.1%;
+  border-radius: var(--radius-small);
+  background: var(--ink);
+}
+
+.tvScreen {
+  position: relative;
+  overflow: hidden;
+  container-type: inline-size;
+  aspect-ratio: 16 / 9;
+  background: var(--cobalt);
+  color: var(--paper);
+}
+
+.tvScreen iframe {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  inline-size: 1280px;
+  block-size: 720px;
+  border: 0;
+  transform-origin: 0 0;
+  pointer-events: none;
+}
+
+/* 연결이 끊긴 TV: 마지막에 나오던 것을 흐리게 둔다. */
+.tv[data-off] .tvScreen {
+  filter: grayscale(1) brightness(0.62);
+}
+
+.tvNeck,
+.tvFoot {
+  display: block;
+  margin-inline: auto;
+}
+
+.tvNeck {
+  inline-size: 11%;
+  aspect-ratio: 3.2;
+  background: var(--stage-line);
+  clip-path: polygon(12% 0, 88% 0, 100% 100%, 0 100%);
+}
+
+.tvFoot {
+  inline-size: 27%;
+  block-size: 4px;
+  border-radius: var(--r-pill);
+  background: var(--ink);
+}
+
+.code {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  align-content: center;
+  padding: 7cqw;
+}
+
+.code span {
+  font-size: 5.4cqw;
+  font-weight: var(--fw-strong);
+}
+
+.code b {
+  font-size: 19cqw;
+  font-weight: var(--fw-heavy);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+  line-height: 1.15;
+}
+
+.address {
+  margin: 0;
+  padding: var(--s5) var(--s4);
+  border-radius: var(--radius-medium);
+  background: var(--chip-neutral);
+  font-size: var(--text-xl);
+  font-weight: var(--fw-heavy);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+/* 「무대 TV와 참가자 휴대폰에 나오는 중」 */
+.air {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  margin: 0;
+  color: var(--brand-hover);
+  font-weight: var(--fw-strong);
+  overflow-wrap: anywhere;
+}
+
+.air::before {
+  flex: none;
+  inline-size: 8px;
+  block-size: 8px;
+  border-radius: 50%;
+  background: currentColor;
+  content: "";
+}
+
+.air[data-off] {
+  color: var(--danger);
+}
+
+.air[data-idle] {
+  color: var(--muted);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  column-gap: var(--s4);
+}
+
+.quiet {
+  min-block-size: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--text-md);
+  font-weight: var(--fw-strong);
+  cursor: pointer;
+}
+
+.quiet:hover:not(:disabled) {
+  color: var(--ink);
+}

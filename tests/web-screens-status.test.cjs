@@ -56,7 +56,7 @@ test('the preview route reads the operator endpoint with the screen\'s own reduc
   assert.match(frame, /ScreenStage/u);
   const display = read('display', '[token]', 'ScreenDisplay.tsx');
   assert.match(display, /export function ScreenStage/u, 'one drawing for the screen and the preview');
-  assert.match(display, /<ScreenStage view=\{selectView\(state\)\}/u);
+  assert.match(display, /const view = selectView\(useScreenFeed\(token\)\);[\s\S]*<ScreenStage view=\{view\}/u);
 });
 
 test('the 대형 화면 drawer links to the page with a ghost link', () => {

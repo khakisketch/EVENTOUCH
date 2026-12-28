@@ -1,6 +1,6 @@
 "use client";
 
-// 라이브 이벤트 현황과 전광판 장면 화면이 함께 쓰는 읽기: 로그인한 계정과 행사 bootstrap을 읽어 콘솔 모델과 현황 모델로 바꾼다.
+// 이벤트 진행과 직접 꾸민 화면이 함께 쓰는 읽기: 로그인한 계정과 행사 bootstrap을 읽어 콘솔 모델과 현황 모델로 바꾼다.
 // 화면이 보일 때 몇 초마다 다시 읽고(다른 운영자·참가자 응답 반영), 콘솔 공통 새로 고침 신호에도 다시 읽는다.
 // 읽기에 실패해도 마지막으로 읽은 화면은 지우지 않는다.
 
@@ -10,14 +10,13 @@ import { loginHrefForLocation } from "../../../../auth-redirect";
 import { consoleFetch, subscribeConsoleFreshness } from "../../../../../lib/console-api";
 import { useLiveReload } from "../../../../../lib/live-changes";
 import type { ConsoleStateReason } from "../../../console-ui/ConsoleStatePanel";
-import { drawEventsSnapshot } from "../../../../../lib/participation-events";
 import { parseLiveModel, type LiveModel } from "../live/live-model";
-import { parseBoardSource, stageItemsOf, type BoardSource } from "./live-board-model";
+import { parseBoardSource, type BoardSource } from "./live-board-model";
 
 export type BoardData =
   | { kind: "loading" }
   | { kind: "failed"; message: string; reason?: ConsoleStateReason }
-  | { kind: "ready"; model: LiveModel; source: BoardSource; /** 설정 팝업이 폼을 채우는 서버 값 그대로. */ workspace: Record<string, unknown> };
+  | { kind: "ready"; model: LiveModel; source: BoardSource; /** 설정 팝업이 폼을 채우는 서버 값 그대로. */ workspace: Record<string, unknown>; /** 행사 행 그대로(이름·날짜·주소·단계). */ event: Record<string, unknown> };
 
 const READ_TIMEOUT_MS = 8000;
 
@@ -52,10 +51,10 @@ export function useBoardData(eventId: string, failedMessage: string, pollMs: num
         if (!bootRes.ok || !data?.state || !user) throw new Error("read failed");
         const model = parseLiveModel(data.state, eventId, { role: typeof user.role === "string" ? user.role : "", userId: typeof user.id === "string" ? user.id : "" });
         const workspace = (data.state.workspaces as Record<string, unknown> | undefined)?.[eventId];
-        const stageItems = workspace && typeof workspace === "object" ? stageItemsOf(drawEventsSnapshot(workspace as Record<string, unknown>, model?.features).events) : [];
-        const source = model ? parseBoardSource(data.state, eventId, { features: model.features, drawPrograms: model.drawPrograms, stageItems }) : null;
+        const source = parseBoardSource(data.state, eventId);
         if (!model || !source) { setState({ kind: "failed", message: "행사를 찾을 수 없습니다.", reason: "notFound" }); return; }
-        setState({ kind: "ready", model, source, workspace: workspace as Record<string, unknown> });
+        const event = (Array.isArray(data.state.events) ? (data.state.events as Array<Record<string, unknown> | null>) : []).find((item) => item?.id === eventId) ?? {};
+        setState({ kind: "ready", model, source, workspace: workspace as Record<string, unknown>, event });
       } catch {
         if (cancelled) return;
         setState((current) => (current.kind === "ready" ? current : { kind: "failed", message: failedMessage }));

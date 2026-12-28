@@ -43,7 +43,8 @@ function matchesCommand(response, command) {
   try { return response.request().postDataJSON().command === command; } catch { return false; }
 }
 
-async function clickCommand(page, button, command) {
+// `settle: false`: the run popup keeps a live TV preview open, so the page never goes network-idle.
+async function clickCommand(page, button, command, { settle = true } = {}) {
   const pending = page.waitForResponse((response) => matchesCommand(response, command), { timeout: 15000 });
   pending.catch(() => {}); // Keep an actionability failure from masking its own error during teardown.
   await button.click();
@@ -52,7 +53,7 @@ async function clickCommand(page, button, command) {
   // exact status check into a protocol error, so read it best-effort and keep the status assertion.
   const data = await response.json().catch(() => null);
   assert.ok(response.ok(), `${command}: ${response.status()} ${JSON.stringify(data)}`);
-  await page.waitForLoadState('networkidle');
+  if (settle) await page.waitForLoadState('networkidle');
   return data;
 }
 
@@ -490,29 +491,41 @@ async function main() {
       const data = await response.json(); return data.workspace?.display?.moduleId === personModule.id && data.workspace?.modules?.some((module) => module.id === personModule.id && module.drawHistory?.length);
     }).then(() => Date.now());
     stageUpdated.catch(() => {});
-    // 2026-12-23 (owner): a draw runs on 라이브 이벤트 현황 with 「돌리기」 then 「멈추기」; the server picks at 「멈추기」.
+    // 2026-12-28 (owner): one popup carries a draw from 「어느 화면에 띄울까요?」 to 「돌리기」 and 「멈추기」; the server picks at 「멈추기」.
+    const spinButton = (step) => step.getByRole('button', { name: /^(돌리기|.+ 더 뽑기)$/ });
+    const stopButton = (step) => step.getByRole('button', { name: '멈추기', exact: true });
     const openRunPopup = async (program) => {
       await operator.goto(`${gateway.baseUrl}/console/events/${eventId}/live-board?item=${encodeURIComponent(`draw:${program.id}`)}`, { waitUntil: 'networkidle' });
-      const controls = operator.locator('[data-draw-run-controls]');
-      await controls.waitFor();
-      return controls;
+      const step = operator.locator('[data-step-dialog]');
+      const main = step.locator('[data-choice="main"]');
+      await main.waitFor();
+      if (await main.getAttribute('aria-pressed') !== 'true') await main.click();
+      const phones = step.locator('[data-choice="phones"]');
+      if (await phones.count() && await phones.getAttribute('aria-pressed') === 'true') await phones.click();
+      await clickCommand(operator, step.getByRole('button', { name: '1곳에 띄우기', exact: true }), 'display.set', { settle: false });
+      await spinButton(step).waitFor();
+      return step;
     };
     const personControls = await openRunPopup(personRun.program);
-    await clickCommand(operator, personControls.locator('[data-draw-start]'), 'draw.spin.start');
+    await clickCommand(operator, spinButton(personControls), 'draw.spin.start', { settle: false });
     const touchAt = Date.now();
-    await personControls.locator('[data-draw-stop]').click();
+    await stopButton(personControls).click();
     await gateway.waitForResponseLoss('draw.program.run');
-    const recovery = operator.getByRole('group', { name: '처리 확인', exact: true });
-    await recovery.getByRole('alert').filter({ hasText: /반영됐을 수 있습니다/ }).waitFor();
     const firstStageDelayMs = (await stageUpdated) - touchAt;
     assert.ok(firstStageDelayMs < 2500, `first MC touch reached public stage too late: ${firstStageDelayMs}ms`);
     await operator.screenshot({ path: path.join(captures, 'stage-retry-1440.png'), fullPage: true });
     workspace = await read(); assert.equal(workspace.drawPrograms[0].winners.length, 1); assert.equal(workspace.display.moduleId, personModule.id);
-    for (const button of await personControls.locator('[data-draw-start], [data-draw-stop]').all()) assert.equal(await button.isDisabled(), true, 'a new stage draw is blocked while the original outcome is unknown');
-    await clickCommand(operator, recovery.getByRole('button', { name: '같은 요청 다시 시도', exact: true }), 'draw.program.run');
-    const drawCalls = gateway.commands.filter((item) => item.command === 'draw.program.run');
-    assert.equal(drawCalls[0].commandId, drawCalls[1].commandId);
-    workspace = await read();
+    // The popup asks once more with the same commandId, so the receipt answers: it shows the winner that was drawn and offers no second spin.
+    await personControls.getByText(`당첨 ${people[0].name}`, { exact: true }).waitFor();
+    assert.equal(await personControls.getByRole('alert').count(), 0, 'the unsure note goes away once the outcome is known');
+    assert.equal(await spinButton(personControls).count() + await stopButton(personControls).count(), 0, 'nothing left to spin');
+    // The board re-reads itself, so the winner can show before the resend (1.2 s after the lost answer) has gone out.
+    const sends = () => gateway.commands.filter((item) => item.command === 'draw.program.run');
+    for (let waited = 0; sends().length < 2 && waited < 6000; waited += 100) await new Promise((resolve) => setTimeout(resolve, 100));
+    const drawSends = sends();
+    assert.deepEqual(drawSends.map((item) => item.responseLost), [true, false], 'one automatic resend after the lost answer');
+    assert.equal(new Set(drawSends.map((item) => item.commandId)).size, 1, 'the resend is the same request');
+    assert.equal(await operator.getByText('처리 결과 확인', { exact: true }).count(), 0, 'nothing is left for the operator to check');
     assert.equal(workspace.drawPrograms[0].winners.length, 1); assert.equal(workspace.drawPrograms[0].winners[0].id, people[0].id);
     const calledNumber = workspace.luckyNumbers.find((entry) => entry.participantId === people[0].id).number;
     await stage.getByRole('img', { name: `럭키번호 ${calledNumber}`, exact: true }).waitFor();
@@ -524,8 +537,8 @@ async function main() {
     const companyRun = await createProgram('업체 검증 추첨', companyModule, 'COMPANY', 4, '업체 검증상');
     const companyControls = await openRunPopup(companyRun.program);
     for (let index = 0; index < 4; index += 1) {
-      await clickCommand(operator, companyControls.locator('[data-draw-start]'), 'draw.spin.start');
-      await clickCommand(operator, companyControls.locator('[data-draw-stop]'), 'draw.program.run');
+      await clickCommand(operator, spinButton(companyControls), 'draw.spin.start', { settle: false });
+      await clickCommand(operator, stopButton(companyControls), 'draw.program.run', { settle: false });
       const current = (await read()).drawPrograms.find((item) => item.id === companyRun.program.id);
       assert.equal(current.winners.length, index + 1);
     }

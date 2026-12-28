@@ -1,6 +1,8 @@
 "use client";
 
+import { Fragment } from "react";
 import type { ReactNode } from "react";
+import { tileOrder, type HomeTile } from "../../../../lib/attendee-home-menus";
 import { useNoticeViewer, useStorySeen, type HomeStory } from "./HomeStories";
 import T from "./home-tiles.module.css";
 
@@ -10,8 +12,10 @@ import T from "./home-tiles.module.css";
 
 export type HomeEntryState = { state: "in" | "out" | "before" | "other"; label: string };
 
-export default function HomeTiles({ slug, eventName = "", avatar = null, stories, entry, application, hasTicket, canApply = true, recoveryBlocked = false, running = 0, guideQuery = "", preview = false, onOpen, buttonRef }: {
+export default function HomeTiles({ slug, eventName = "", avatar = null, stories, entry, application, hasTicket, canApply = true, recoveryBlocked = false, running = 0, guideQuery = "", preview = false, order, onOpen, buttonRef }: {
   slug: string;
+  /** 행사 설정 「메뉴 칸 순서」. 없으면 모바일 티켓 · 행사 안내 · 공지사항 · 프로그램. */
+  order?: HomeTile[];
   /** The event as the stories' account: its name and keyvisual. */
   eventName?: string;
   avatar?: string | null;
@@ -60,23 +64,29 @@ export default function HomeTiles({ slug, eventName = "", avatar = null, stories
     : hasTicket ? (application && application !== "참가 확정" ? application : "입장 QR")
       : canApply ? "신청하기" : recoveryBlocked ? "신청 확인" : "내 티켓 찾기";
 
+  const tiles: Record<HomeTile, ReactNode> = {
+    qr: (
+      <Tile
+        id="qr"
+        label="모바일 티켓"
+        icon={<TicketIcon />}
+        note={ticketNote}
+        strong={!hasTicket && canApply}
+        disabled={!live}
+        onClick={() => onOpen?.("qr")}
+        buttonRef={(node) => buttonRef?.("qr", node)}
+      />
+    ),
+    // Both are public pages, so neither needs a ticket.
+    guide: <Tile id="guide" label="행사 안내" icon={<CalendarIcon />} note="일정 · 장소" disabled={!live} href={live && slug ? `${base}${guideQuery}` : undefined} />,
+    notice: noticeTile,
+    program: <Tile id="program" label="프로그램" icon={<ProgramIcon />} note={running ? `${running}개 진행 중` : "라이브 이벤트"} fresh={running > 0} disabled={!live} href={live && slug ? `${base}/program` : undefined} />,
+  };
+
   return (
     <>
       <nav className={T.grid} aria-label="참가 메뉴">
-        <Tile
-          id="qr"
-          label="모바일 티켓"
-          icon={<TicketIcon />}
-          note={ticketNote}
-          strong={!hasTicket && canApply}
-          disabled={!live}
-          onClick={() => onOpen?.("qr")}
-          buttonRef={(node) => buttonRef?.("qr", node)}
-        />
-        {/* Both are public pages, so neither needs a ticket. */}
-        <Tile id="guide" label="행사 안내" icon={<CalendarIcon />} note="일정 · 장소" disabled={!live} href={live && slug ? `${base}${guideQuery}` : undefined} />
-        {noticeTile}
-        <Tile id="program" label="프로그램" icon={<ProgramIcon />} note={running ? `${running}개 진행 중` : "라이브 이벤트"} fresh={running > 0} disabled={!live} href={live && slug ? `${base}/program` : undefined} />
+        {tileOrder(order).map((key) => <Fragment key={key}>{tiles[key]}</Fragment>)}
       </nav>
       {viewer}
     </>

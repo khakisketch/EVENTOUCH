@@ -147,8 +147,13 @@ test('live.style.save: permission, validation, default + per-program override, r
   const after = (await requestJson(harness.baseUrl, `/api/public/events/${event.slug}`)).json.workspace;
   assert.equal(after.liveStyle, null, 'reset: the original screen');
 
+  // 2026-12-28: 콘솔에 기능 목록이 없다. 화면을 꾸미면 화면 기능이 같이 켜지고, 권한이 없는 계정은 아무것도 켜지 못한다.
   const noScreen = await world.event({ features: ['draw'] });
-  assert.equal((await world.run('manager', noScreen, 'live.style.save', { scope: 'default', style: { title: 'x' } })).status, 409);
+  const features = async () => (await harness.database.query('SELECT payload FROM events WHERE id = $1', [noScreen.id])).rows[0].payload.features;
+  assert.equal((await world.run('staff', noScreen, 'live.style.save', { scope: 'default', style: { title: 'x' } })).status, 403);
+  assert.deepEqual(await features(), ['draw'], 'a refused command switches nothing on');
+  assert.equal((await world.run('manager', noScreen, 'live.style.save', { scope: 'default', style: { title: 'x' } })).status, 200);
+  assert.deepEqual(await features(), ['draw', 'screen']);
 });
 
 test('old stored LD-03 draw style and quizConfig keep projecting untouched next to the new style', async () => {

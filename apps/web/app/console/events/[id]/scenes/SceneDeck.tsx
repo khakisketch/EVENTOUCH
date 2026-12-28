@@ -22,7 +22,7 @@ import styles from "./scene-deck.module.css";
 
 const CONFLICT = "다른 곳에서 먼저 바뀌었습니다. 최신 내용으로 다시 불러왔으니 확인한 뒤 다시 시도하세요.";
 
-export default function SceneDeck({ eventId, scenes, startId, context, onAirId, canShow, send, onChanged, onNotice, onClose }: {
+export default function SceneDeck({ eventId, scenes, startId, context, onAirId, canShow, send, onChanged, onNotice, onShow, onClose }: {
   eventId: string;
   scenes: SceneRecord[];
   /** 처음 열 장면. 없으면 새 장면을 만든다(시작 틀 창). */
@@ -33,6 +33,8 @@ export default function SceneDeck({ eventId, scenes, startId, context, onAirId, 
   send: (command: string, payload: Record<string, unknown>) => Promise<RunOutcome>;
   onChanged: () => void;
   onNotice: (text: string) => void;
+  /** 저장한 장면을 보고 있으면 「저장」 자리가 「화면에 띄우기」가 된다: 만들고 띄우는 일이 한 줄로 이어진다. */
+  onShow?: (sceneId: string, title: string) => void;
   onClose: () => void;
 }) {
   const first = startId ? scenes.find((scene) => scene.id === startId) : null;
@@ -185,7 +187,7 @@ export default function SceneDeck({ eventId, scenes, startId, context, onAirId, 
   return (
     <div className={styles.deck} role="dialog" aria-modal="true" aria-labelledby="scene-deck-title" data-scene-deck>
       <header className={styles.bar}>
-        <h2 id="scene-deck-title" className={styles.title}>전광판 장면{draft ? <span className={styles.name}> · {draft.name.trim() || (current ? nameOf(current) : "새 장면")}</span> : null}</h2>
+        <h2 id="scene-deck-title" className={styles.title}>직접 꾸민 화면{draft ? <span className={styles.name}> · {draft.name.trim() || (current ? nameOf(current) : "새 장면")}</span> : null}</h2>
         {chip}
         <span className={styles.spacer} />
         {canShow ? (
@@ -196,7 +198,9 @@ export default function SceneDeck({ eventId, scenes, startId, context, onAirId, 
               onClick={() => current && confirmAction.ask({ summary: `‘${nameOf(current)}’ 장면을 대형 화면에 띄울까요? 지금 나가던 화면이 바뀝니다.`, confirmLabel: "대형 화면에 띄우기", run: () => { void show(current); } })}>{current && onAirId === current.id ? "지금 화면에 나가는 중" : "대형 화면에 띄우기"}</ProductButton>
           </>
         ) : null}
-        <ProductButton type="button" variant="primary" busy={busy} disabled={busy || !draft || Boolean(saveHint) || !dirty} onClick={() => void save()}>저장</ProductButton>
+        {onShow && current && !dirty
+          ? <ProductButton type="button" variant="primary" disabled={busy} onClick={() => onShow(current.id, nameOf(current))}>화면에 띄우기</ProductButton>
+          : <ProductButton type="button" variant="primary" busy={busy} disabled={busy || !draft || Boolean(saveHint) || !dirty} onClick={() => void save()}>저장</ProductButton>}
         <ProductButton type="button" variant="ghost" disabled={busy} onClick={close}>{dirty ? "저장하지 않고 닫기" : "닫기"}</ProductButton>
       </header>
       {presenting && current ? (

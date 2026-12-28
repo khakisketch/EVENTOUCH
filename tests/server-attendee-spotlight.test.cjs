@@ -80,9 +80,9 @@ test('attendee.spotlight.set: programs key only, own event only, public modules 
   assert.equal(await publicSpotlight(event), null, 'no live quiz: nothing to show');
 });
 
-test('attendee.spotlight.set: a feature that is off is refused, and switching it off hides the pointer', async () => {
+test('attendee.spotlight.set: nothing made is refused, and switching the feature off hides the pointer', async () => {
   const event = await world.event({ features: ['screen', 'poll'] });
-  assert.equal((await world.run('manager', event, 'attendee.spotlight.set', { kind: 'roulette' })).status, 409, 'draw is off');
+  assert.equal((await world.run('manager', event, 'attendee.spotlight.set', { kind: 'roulette' })).status, 409, 'no roulette was made, so nothing is switched on');
   const poll = (await world.run('manager', event, 'module.save', { type: 'poll', title: '투표', options: ['가', '나'] })).json.module;
   assert.equal((await world.run('manager', event, 'module.status', { id: poll.id, status: 'OPEN' })).status, 200);
   assert.equal((await world.run('manager', event, 'attendee.spotlight.set', { kind: 'module', moduleId: poll.id })).status, 200);

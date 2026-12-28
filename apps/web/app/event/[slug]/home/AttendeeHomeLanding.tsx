@@ -142,7 +142,8 @@ export default function AttendeeHomeLanding({
   const layout = homeStyle.layout === "instagram" && !photos.length && !preview ? "tile" : homeStyle.layout;
   const drawn = homeEntries(homeMenus, unavailable, hasPrograms, rankedVote);
   // 홈에 표시할 내용(시안 06): the blocks in the operator's order; a hidden one is skipped (the info block keeps the four tiles).
-  const blocks = normalizeHomeMenus(homeMenus).blocks;
+  const menus = normalizeHomeMenus(homeMenus);
+  const blocks = menus.blocks;
   const order = blocks.order.filter((key) => key === "info" || !blocks.hidden.includes(key));
   const feedPhotos = photos.slice(0, HOME_FEED_LIMIT);
   const rootStyle = { "--lay-ink": readableInk(homeStyle.backgroundColor) } as CSSProperties;
@@ -216,6 +217,7 @@ export default function AttendeeHomeLanding({
                   slug={slug ?? ""}
                   eventName={eventName}
                   avatar={keyvisual}
+                  order={menus.tiles}
                   stories={drawn.notice ? stories : []}
                   entry={entry}
                   application={application}

@@ -8,6 +8,7 @@ const sceneRules = require('../screen-scenes');
 const sceneElementRules = require('../../apps/web/lib/scene-elements.cjs');
 const liveRun = require('../live-run');
 const { quizRanking } = require('../quiz-score');
+const { NOTICES_ON_SCREEN_MAX, noticeIdsOf, noticeTarget } = require('../notice-display');
 const { eulParticle, eunParticle } = require('../../apps/web/lib/korean-particle.cjs');
 
 const COMMANDS = new Set([
@@ -780,9 +781,11 @@ function resolveDisplayTarget(ctx, input) {
   const type = displayTypeOf(ctx, input);
   const target = { type, moduleId: null, noticeId: null };
   if (type === 'notice') {
-    const notice = list(ctx.workspace.notices).find((item) => item.id === ctx.clean(input.noticeId, 120) && item.published === true);
-    if (!notice) throw ctx.fail(404, '게시한 공지를 선택하세요');
-    target.noticeId = notice.id;
+    const ids = input.noticeIds === undefined ? [input.noticeId] : input.noticeIds;
+    if (!Array.isArray(ids) || !ids.length || ids.length > NOTICES_ON_SCREEN_MAX) throw ctx.fail(400, `한 화면에는 공지를 ${NOTICES_ON_SCREEN_MAX}개까지 띄울 수 있습니다`, 'noticeIds');
+    const chosen = [...new Set(ids.map((id) => ctx.clean(id, 120)))].map((id) => list(ctx.workspace.notices).find((item) => item.id === id && item.published === true));
+    if (chosen.some((notice) => !notice)) throw ctx.fail(404, '게시한 공지를 선택하세요');
+    Object.assign(target, noticeTarget(chosen.map((notice) => notice.id)));
   } else if (type === 'scene') {
     const scene = sceneRules.storedScenes(ctx.workspace.screenScenes).find((item) => item.id === ctx.clean(input.sceneId, 120));
     if (!scene) throw ctx.fail(404, '띄울 장면을 찾을 수 없습니다', 'sceneId');
@@ -882,7 +885,7 @@ function setDisplay(ctx, input) {
       !Array.isArray(ctx.workspace.display) ? ctx.workspace.display : {};
     const text = (value) => (typeof value === 'string' ? value : '');
     const display = { type: typeof previous.type === 'string' ? previous.type : 'idle', moduleId: null, noticeId: null, at: ctx.now };
-    if (display.type === 'notice') display.noticeId = text(previous.noticeId) || null;
+    if (display.type === 'notice') Object.assign(display, noticeTarget(noticeIdsOf(previous)));
     if (display.type === 'scene') display.sceneId = text(previous.sceneId);
     if (display.type === 'quizrank' && text(previous.setId)) display.setId = text(previous.setId);
     if (['poll', 'draw', 'quiz', 'qa', 'survey'].includes(display.type)) display.moduleId = text(previous.moduleId) || null;

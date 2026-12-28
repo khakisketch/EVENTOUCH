@@ -30,7 +30,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 // stop that did draw is on screen by then, so dropping it never loses a result,
 // and an old stop is never replayed over a later scene.
 
-export type DrawKeyProgram = { id: string; moduleId: string; status: string; quota: number; winnerCount: number; name?: string };
+export type DrawKeyProgram = { id: string; moduleId: string; status: string; quota: number; winnerCount: number; name?: string; /** 번호를 쓰는 추첨: 도는 동안 숫자를 굴린다. */ numbered?: boolean };
 export type DrawKeyPhase = "idle" | "spinning" | "drawing";
 /** A server spin as the public board reads it (drawSpin), and as a stop names it. */
 export type DrawKeySpin = { programId: string; startedAt: string };

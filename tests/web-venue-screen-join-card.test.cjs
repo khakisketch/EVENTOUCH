@@ -16,7 +16,8 @@ const page = fs.readFileSync(path.join(dir, 'page.tsx'), 'utf8');
 const css = fs.readFileSync(path.join(dir, 'board-stage.module.css'), 'utf8');
 
 function branch(type) {
-  const start = board.indexOf(`data.display.type === "${type}"`);
+  // 2026-12-28: 보통 투표와 여러 개 고르는 투표가 한 장면이라 `else if (poll)` 한 곳에서 그린다.
+  const start = type === 'poll' ? board.indexOf('} else if (poll) {') : board.indexOf(`data.display.type === "${type}"`);
   assert.ok(start > 0, `${type} branch exists`);
   return board.slice(start, start + 700);
 }
@@ -30,7 +31,8 @@ test('only the poll, quiz and Q&A scenes ask for the card', () => {
   assert.doesNotMatch(branch('draw'), /join: true/u, 'the draw keeps its violet and gold stage without a card');
   // The quiz is one stage (answering, then revealed) and carries the card while taking answers;
   // once revealed the card only opens the event page.
-  assert.equal((board.match(/join: true/gu) ?? []).length, 1);
+  // 2026-12-28: 만족도 평가와 룰렛도 휴대폰에서 하는 일이라 TV에는 참여 QR이 함께 나온다(Q&A와 합쳐 두 곳).
+  assert.equal((board.match(/join: true/gu) ?? []).length, 2);
   assert.match(board, /key: `quiz-\$\{module\.id\}`/u);
   assert.match(board, /selected\.join && !drawSelected \? <JoinCard slug=\{slug\} publicBase=\{publicBase\} purpose=\{selected\.joinPurpose\} \/> : null/u);
   assert.match(board, /data-join=\{selected\.join && !drawSelected \? "true" : undefined\}/u);

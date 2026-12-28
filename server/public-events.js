@@ -13,6 +13,7 @@ const { quizAnswers, manualOrAuto } = require('./quiz-answer');
 const sceneRules = require('./screen-scenes');
 const { enteredTagline } = require('./page-intro');
 const { ownQuizScore, quizRanking } = require('./quiz-score');
+const { noticeIdsOf } = require('./notice-display');
 
 const PUBLIC_STAGES = new Set(['READY', 'LIVE', 'ENDED']);
 const TICKET_TOKEN = /^(?:[A-Za-z0-9_-]{32,128}|ET:[A-Za-z0-9_-]{1,80}:T-[A-Za-z0-9_-]{32,128})$/;
@@ -515,10 +516,12 @@ function publicDisplay(value, modules, scenes = []) {
       module.drawHistory.some((result) => result.id === drawId))) {
     return { type: 'idle', moduleId: null, ...mask };
   }
+  const noticeIds = noticeIdsOf(source).map((id) => id.slice(0, 120));
   return {
     type,
     moduleId,
     noticeId: typeof source.noticeId === 'string' ? source.noticeId.slice(0, 120) : null,
+    ...(noticeIds.length > 1 ? { noticeIds } : {}),
     ...(drawId ? { drawId } : {}),
     // The board renders the mask; the mask carries no private fields.
     ...mask,
@@ -727,11 +730,14 @@ function publicWorkspace(value, event, participant = null) {
     };
   })();
   const pendingReveals = pendingRevealOutcomes(source);
+  // 화면이 도는 동안 숫자를 굴릴지 정하는 값: 번호를 받은 사람이 있거나 번호로 뽑는 추첨이다(번호 자체는 나가지 않는다).
+  const luckyIssued = array(source.luckyNumbers).some((item) => item && Number.isInteger(item.number));
   const drawPrograms = array(source.drawPrograms)
     .filter((item) => allowedFeatures.has('draw') && item && typeof item.id === 'string' && item.published === true)
     .map((item) => ({
       ...pick(item, ['id', 'name', 'quota', 'moduleId', 'status', 'published', 'drawnAt']),
       ...(item.requireEntry === true ? { requireEntry: true } : {}),
+      ...(item.eligibility !== 'COMPANY' && (luckyIssued || item.requireLuckyNumber === true) ? { numbered: true } : {}),
       winnerCount: array(item.winners).filter((winner) => winner && !winner.cancelled).length,
       winners: array(item.winners)
         .filter((winner) => winner && !winner.cancelled && (typeof winner.name === 'string' || typeof winner.company === 'string'))
