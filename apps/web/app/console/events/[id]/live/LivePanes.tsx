@@ -324,15 +324,11 @@ export function LiveStagePane(props: {
     const current = pinned && module ? quizPin(module, model.display, screenOn, props.canDisplay) : null;
     const guard = pinned && current ? quizGuard(pinned, current, props.reread) : "ok";
     const note = guard === "ok" ? null : <p className={styles.guardNote} role="status">{GUARD_NOTE[guard]}</p>;
+    const detail = guard !== "changed" && next.kind === "reveal" && module ? revealDetail(next, module) : null;
     return (
       <ConsoleConfirm
         summary={summary(next)}
-        detail={(
-          <>
-            {note}
-            {guard !== "changed" && next.kind === "reveal" && module ? revealDetail(next, module) : null}
-          </>
-        )}
+        detail={note || detail ? <>{note}{detail}</> : undefined}
         confirmLabel={guard === "changed" ? "바뀐 내용으로 다시 확인" : guard === "failed" ? "다시 시도" : confirmLabel(next)}
         busy={props.busy || guard === "reading"}
         onConfirm={() => {

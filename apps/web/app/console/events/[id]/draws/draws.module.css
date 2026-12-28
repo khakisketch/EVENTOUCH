@@ -23,7 +23,7 @@
 .drawRecoveryActions { display: flex; flex-wrap: wrap; gap: var(--s2); }
 .luckyProgress { display: grid; gap: var(--s2); margin-block: var(--s4); padding-block: var(--s3); border-bottom: 1px solid var(--line); }
 .luckyProgress p { margin: 0; font-size: var(--text-sm); line-height: var(--lh-body); }
-.luckyProgress progress { width: 100%; height: 8px; accent-color: var(--brand-text); }
+.luckyProgress progress { width: 100%; height: 8px; accent-color: var(--ink); }
 .luckyProgress :is([data-product-action], [data-action-variant]) { justify-self: start; }
 
 .featureOff,

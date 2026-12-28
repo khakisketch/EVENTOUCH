@@ -2725,11 +2725,10 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
   const templateUseDialogNode = (
     <>
                     {pendingTemplateUse ? (
-                      <ConsoleDialog title="템플릿으로 바꿀까요?" onClose={() => setPendingTemplateUse(null)} busy={busyAction !== null || uncertainMmsUpload || Boolean(uncertainCreate)}>
-                        <div className={styles.modalConfirm}>
-                        <ConsoleConfirm presentation="inline"
-                        summary={`〈${pendingTemplateUse.name}〉 문구로 바꿉니다. 받는 사람과 사진은 그대로 두며, 발송되지 않습니다.`}
-                        confirmLabel="템플릿으로 바꾸기" cancelLabel="현재 내용 유지"
+                        <ConsoleConfirm
+                        question={`〈${pendingTemplateUse.name}〉 문구로 바꿀까요?`}
+                        summary="쓰던 문구는 사라집니다. 받는 사람과 사진은 그대로이고, 아직 보내지 않습니다."
+                        confirmLabel="문구 바꾸기" cancelLabel="그대로 두기"
                         busy={busyAction !== null || uncertainMmsUpload || Boolean(uncertainCreate)}
                         onConfirm={() => {
                           const latest = state.templates.find(item => item.id === pendingTemplateUse.id);
@@ -2738,8 +2737,6 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
                           }
                           applyTemplate(pendingTemplateUse);
                         }} onCancel={() => setPendingTemplateUse(null)} />
-                        </div>
-                      </ConsoleDialog>
                     ) : null}
     </>
   );
@@ -2903,18 +2900,15 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
       </ValidatedForm>
       {templateUseDialogNode}
       {pendingPurpose ? (
-        <ConsoleDialog title="문구를 바꿀까요?" onClose={() => setPendingPurpose(null)} busy={busyAction !== null || uncertainMmsUpload || Boolean(uncertainCreate)}>
-          <div className={styles.modalConfirm}>
-            <ConsoleConfirm presentation="inline"
-              summary={`〈${pendingPurpose.label}〉 문구로 바꿉니다. 받는 사람과 예약은 그대로 두며, 발송되지 않습니다.`}
-              confirmLabel="문구 바꾸기" cancelLabel="현재 내용 유지"
-              busy={busyAction !== null || uncertainMmsUpload || Boolean(uncertainCreate)}
-              onConfirm={() => applyPurpose(pendingPurpose)} onCancel={() => setPendingPurpose(null)} />
-          </div>
-        </ConsoleDialog>
+        <ConsoleConfirm
+          question={`〈${pendingPurpose.label}〉 문구로 바꿀까요?`}
+          summary="쓰던 문구는 사라집니다. 받는 사람과 예약은 그대로이고, 아직 보내지 않습니다."
+          confirmLabel="문구 바꾸기" cancelLabel="그대로 두기"
+          busy={busyAction !== null || uncertainMmsUpload || Boolean(uncertainCreate)}
+          onConfirm={() => applyPurpose(pendingPurpose)} onCancel={() => setPendingPurpose(null)} />
       ) : null}
       {previewOpen ? (
-        <ConsoleDialog title="받는 사람 화면" onClose={() => setPreviewOpen(false)} footer={<ProductButton type="button" variant="secondary" onClick={() => setPreviewOpen(false)}>닫기</ProductButton>}>
+        <ConsoleDialog title="받는 사람 화면" onClose={() => setPreviewOpen(false)}>
           {renderPreview(campaignDraft, selectedTemplateId, selectedPeople)}
         </ConsoleDialog>
       ) : null}
@@ -3023,7 +3017,7 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
                 <ProductButton type="button" variant="secondary" disabled={busyAction !== null || checkingCreate || abandonCreateConfirm} onClick={() => setAbandonCreateConfirm(true)}>확인 전 그만두기</ProductButton>
               </div>
               {abandonCreateConfirm ? <ConsoleConfirm
-                summary="이전 요청이 이미 발송됐을 수 있습니다. 확인을 그만둬도 요청은 취소되지 않습니다. 발송 기록을 확인하기 전 같은 안내를 다시 보내지 마세요."
+                summary="확인을 그만둘까요? 이미 발송됐을 수 있고, 그만둬도 발송은 취소되지 않습니다. 「보낸 내역」을 보기 전에는 같은 안내를 다시 보내지 마세요."
                 confirmLabel="확인 그만두기"
                 onConfirm={() => {
                   const attempt = uncertainCreateRef.current;
@@ -3568,9 +3562,9 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
                   summary: confirmLines(
                     kind === "cancel"
                       ? stagedConfirm.edit === true
-                        ? `〈${target.title}〉 예약을 취소하고 같은 내용으로 다시 작성합니다.\n\n서버에 예약 수정 기능이 없어 취소 후 다시 작성합니다. 취소를 확인한 뒤에만 작성 화면으로 이동합니다. 작성을 그만두면 예약은 취소된 채로 남습니다.`
+                        ? `〈${target.title}〉 예약을 취소하고 같은 내용으로 다시 씁니다. 다시 쓰다가 그만두면 예약은 취소된 채로 남습니다.`
                         : cancelSummary(target)
-                      : retryAmbiguous ? "이전과 같은 요청을 다시 확인할까요?\n\n원래 요청이 처리되지 않았다면 발송이 시작될 수 있습니다. 이전 요청의 식별자와 대상을 그대로 사용합니다."
+                      : retryAmbiguous ? "앞서 보낸 요청이 처리되지 않았다면 이번에 발송이 시작됩니다. 받는 사람과 내용은 처음 그대로입니다."
                         : retrySummary(target, kind)
                   ),
                   confirmLabel: kind === "cancel"
@@ -3714,7 +3708,6 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
         </>
       ) : undefined}
       eventId={eventId}
-      eventName={state.eventName}
       feedback={mode === "compose" ? (
         <>
           {campaignNotice ? <ConsoleNotice tone={campaignNotice.kind} role="status">{campaignNotice.message}</ConsoleNotice> : null}
@@ -3749,7 +3742,7 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
                 <ProductButton type="button" variant="secondary" disabled={busyAction !== null || checkingCreate || abandonCreateConfirm} onClick={() => setAbandonCreateConfirm(true)}>확인 전 그만두기</ProductButton>
               </div>
               {abandonCreateConfirm ? <ConsoleConfirm
-                summary="이전 요청이 이미 발송됐을 수 있습니다. 확인을 그만둬도 요청은 취소되지 않습니다. 발송 기록을 확인하기 전 같은 안내를 다시 보내지 마세요."
+                summary="확인을 그만둘까요? 이미 발송됐을 수 있고, 그만둬도 발송은 취소되지 않습니다. 「보낸 내역」을 보기 전에는 같은 안내를 다시 보내지 마세요."
                 confirmLabel="확인 그만두기"
                 onConfirm={() => {
                   const attempt = uncertainCreateRef.current;
@@ -3848,8 +3841,8 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
                 onUseTemplate={useTemplate}
                 onRequestEdit={requestTemplateEdit}
                 onArchiveToggle={(template) => confirmAction.ask(template.archived
-                  ? { title: "템플릿을 켤까요?", summary: `〈${template.name}〉 템플릿을 「보내기」에서 다시 고를 수 있게 합니다.`, confirmLabel: "켜기", run: () => { void changeTemplateArchive(template, false); } }
-                  : { title: "템플릿을 끌까요?", summary: `〈${template.name}〉 템플릿이 「보내기」의 템플릿 목록에 나오지 않습니다. 보낸 내역과 이미 해 둔 예약은 그대로 남고, 언제든 다시 켤 수 있습니다.`, confirmLabel: "끄기", run: () => { void changeTemplateArchive(template, true); } })}
+                  ? { question: "템플릿을 켤까요?", summary: `〈${template.name}〉 템플릿을 「보내기」에서 다시 고를 수 있게 합니다.`, confirmLabel: "켜기", run: () => { void changeTemplateArchive(template, false); } }
+                  : { question: "템플릿을 끌까요?", summary: `〈${template.name}〉 템플릿이 「보내기」의 템플릿 목록에 나오지 않습니다. 보낸 내역과 이미 해 둔 예약은 그대로 남고, 언제든 다시 켤 수 있습니다.`, confirmLabel: "끄기", run: () => { void changeTemplateArchive(template, true); } })}
                 onReviewRequest={askTemplateReview}
                 onReviewCheck={(template) => { void runTemplateReview(template, "template.review-check"); }}
               />

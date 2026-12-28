@@ -38,7 +38,7 @@ function Ready({ eventId, data, stale, reload }: { eventId: string; data: Extrac
   const facts = useMemo(() => statFactsOf(event, workspace), [event, workspace]);
   const operator = model.role === "AGENCY" || model.role === "MANAGER";
   return (
-    <ConsolePage pageId="analysis" eventId={eventId} eventName={model.eventName}>
+    <ConsolePage pageId="analysis" eventId={eventId}>
       <PageNotices stale={stale} onReload={reload} archived={false} />
       {!operator ? <ConsoleNotice tone="info">통계는 행사 운영자만 볼 수 있습니다.</ConsoleNotice>
         : !facts ? <ConsoleNotice tone="warning">참가자나 출입 기록을 다 읽지 못해 숫자를 보여 줄 수 없습니다. 새로고침해도 그대로면 조직 관리자에게 알려 주세요.</ConsoleNotice>

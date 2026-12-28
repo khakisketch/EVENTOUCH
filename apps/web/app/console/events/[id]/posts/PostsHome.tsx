@@ -137,7 +137,7 @@ function Ready({ eventId, data, stale, reload }: { eventId: string; data: Extrac
   };
 
   return (
-    <ConsolePage pageId="programsPhoto" eventId={eventId} eventName={model.eventName || undefined} headerActions={actions}>
+    <ConsolePage pageId="programsPhoto" eventId={eventId} headerActions={actions}>
       <PageNotices done={done} problem={problem} onClear={() => { setDone(""); setProblem(""); }} stale={stale} onReload={reload} archived={archived} locked={!canEdit && "승인하거나 숨기려면"} />
       <div className={styles.page} data-posts={kind}>
         <div className={styles.bar}>

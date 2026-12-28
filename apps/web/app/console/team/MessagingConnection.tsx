@@ -143,7 +143,7 @@ export default function MessagingConnection({ onChanged }: { onChanged: () => vo
       {notice ? <ConsoleFeedback kind="success">{notice}</ConsoleFeedback> : null}
       {failure && !open ? <ConsoleFeedback kind="error">{failure.message}</ConsoleFeedback> : null}
       {open ? (
-        <ConsoleDialog title="솔라피 연결" stickyChrome busy={busy !== ""} onClose={() => { if (!busyRef.current) setOpen(false); }}
+        <ConsoleDialog title="솔라피 연결" busy={busy !== ""} onClose={() => { if (!busyRef.current) setOpen(false); }}
           description="솔라피 홈페이지에서 만든 API Key를 붙여 넣으세요. API Key를 만들 때 메시지 보내기와 카카오 권한을 켜야 합니다."
           footer={<>
             <ProductButton type="button" variant="ghost" disabled={busy !== ""} onClick={() => setOpen(false)}>취소</ProductButton>

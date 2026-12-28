@@ -46,7 +46,7 @@ function Ready({ eventId, pageId, render, data, stale, reload }: FrameProps & { 
   const names = new Map((Array.isArray(boot.accounts) ? (boot.accounts as Array<{ id?: unknown; name?: unknown } | null>) : []).flatMap((item) => (typeof item?.id === "string" && typeof item.name === "string" ? [[item.id, item.name] as const] : [])));
   const page: BoothPage = { eventId, facts, eventName: model.eventName, slug: model.eventSlug, names, can, canEdit: can("booth.save"), reload, tell: setDone };
   const frame = ({ description, actions, children }: FrameParts) => (
-    <ConsolePage pageId={pageId} eventId={eventId} eventName={model.eventName || undefined} description={description} headerActions={actions}>
+    <ConsolePage pageId={pageId} eventId={eventId} description={description} headerActions={actions}>
       <PageNotices done={done} onClear={() => setDone("")} stale={stale} onReload={reload} archived={archived} locked={!page.canEdit && "부스를 바꾸려면"} />
       {facts.using ? children : pageId === "booths" ? (
         <ConsoleEmptyState title="부스를 쓰지 않는 행사입니다" description={facts.booths.length ? `만들어 둔 부스 ${facts.booths.length}곳과 방문 기록은 그대로 있습니다. ${turnOn} 참가자 화면에 다시 나옵니다.` : `${turnOn} 참가자가 부스를 돌며 스탬프를 모을 수 있습니다.`} />

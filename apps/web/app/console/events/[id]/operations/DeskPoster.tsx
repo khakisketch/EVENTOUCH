@@ -25,7 +25,7 @@ function PosterDialog({ title, description, onClose, children, sheets, notes, ac
   }
   return (
     <>
-      <ConsoleDialog title={title} description={description} presentation="popup" stickyChrome onClose={onClose}
+      <ConsoleDialog title={title} description={description} onClose={onClose}
         footer={<>{action}<ProductButton type="button" variant="primary" onClick={print}>인쇄하기</ProductButton></>}>
         {children}
         {notes}

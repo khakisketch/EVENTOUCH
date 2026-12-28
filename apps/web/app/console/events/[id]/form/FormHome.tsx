@@ -70,7 +70,7 @@ function Board({ eventId, data, stale, reload }: { eventId: string; data: Extrac
     </>
   ) : canOpen ? <ProductButton type="button" variant="primary" aria-haspopup="dialog" data-intake="open" onClick={() => take("count")}>접수 열기</ProductButton> : undefined;
   return (
-    <ConsolePage pageId="form" eventId={eventId} eventName={model.eventName || undefined}>
+    <ConsolePage pageId="form" eventId={eventId}>
       <PageNotices done={done} problem={error} onClear={() => { setError(""); setDone(""); }} stale={stale} onReload={reload} archived={archived} locked={!canEdit && "양식을 바꾸려면"} />
       {now.behind && !busy && !question ? (
         <ConsoleNotice tone="warning" action={can("form.publish") ? { label: "신청 화면에 보이기", onClick: () => ask({ do: "show" }) } : undefined}>고친 항목이 신청 화면에 아직 보이지 않습니다.</ConsoleNotice>

@@ -5,7 +5,7 @@
 .card[data-selected] .frame { outline: 3px solid var(--info); outline-offset: 2px; border-radius: var(--r-ctl); }
 .frame { position: relative; }
 .check { position: absolute; top: var(--s2); left: var(--s2); display: inline-grid; place-items: center; width: 44px; height: 44px; cursor: pointer; }
-.check input { width: 28px; height: 28px; margin: 0; accent-color: var(--info); cursor: pointer; }
+.check input { width: 28px; height: 28px; margin: 0; accent-color: var(--ink); cursor: pointer; }
 .meta { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s2); }
 .zoom { display: inline-grid; place-items: center; flex: none; width: 44px; height: 44px; border: 0; border-radius: var(--r-ctl); background: none; color: var(--muted); cursor: pointer; }
 .zoom:hover { background: var(--surface-sunken); color: var(--ink); }
@@ -17,5 +17,5 @@
 .note svg { flex: none; margin-top: 2px; }
 .imported { margin: var(--s3) 0; color: var(--success); font-weight: var(--fw-strong); }
 .consent { display: flex; align-items: center; gap: var(--s3); min-height: 44px; font-weight: var(--fw-strong); word-break: keep-all; }
-.consent input { width: 24px; height: 24px; accent-color: var(--info); }
+.consent input { width: 24px; height: 24px; accent-color: var(--ink); }
 .error { color: var(--danger); }

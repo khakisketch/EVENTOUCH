@@ -32,7 +32,7 @@
     gap: var(--s2);
     padding: var(--s2) var(--s4);
     border: 1px solid var(--line-strong);
-    border-radius: var(--radius-medium);
+    border-radius: var(--r-ctl);
     background: var(--paper);
     color: var(--ink);
     font-size: var(--body-work);
@@ -78,7 +78,7 @@
   .product-link[data-action-variant="primary"]:hover { background: var(--brand-pressed); border-color: var(--brand-pressed); color: var(--paper); }
   .product-link[data-action-variant="destructive"]:hover { background: var(--danger); color: var(--paper); }
   .product-native-field {
-    accent-color: var(--brand-text);
+    accent-color: var(--ink);
     caret-color: var(--brand-text);
   }
   @media (prefers-reduced-motion: reduce) {

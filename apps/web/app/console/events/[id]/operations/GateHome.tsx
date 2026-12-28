@@ -105,7 +105,7 @@ function Board({ data, stale, reload, ...props }: Props & { data: Extract<BoardD
   if (canEdit && gates.length > 1) more.push({ key: "many", label: "여러 개 지우기", danger: true, onSelect: () => ask({ do: "many" }) });
 
   return (
-    <ConsolePage {...frame(props)} eventName={model.eventName || undefined} headerActions={canEdit ? (
+    <ConsolePage {...frame(props)} headerActions={canEdit ? (
       <>
         <ProductButton type="button" variant="primary" icon={<PlusIcon />} aria-haspopup="dialog" data-gate-add="" onClick={() => ask({ do: "add" })}>출입구 추가</ProductButton>
         <RowMenu name="출입구 설정" items={more} />

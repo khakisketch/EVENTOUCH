@@ -70,7 +70,7 @@ export default function EventHome({ eventId }: { eventId: string }) {
   }
   const { event, workspace, boot, model } = ready;
   const base = `/console/events/${encodeURIComponent(eventId)}`;
-  const frame = { pageId: "overview" as const, eventId, eventName: model.eventName || undefined, description: homeLine(event, workspace) };
+  const frame = { pageId: "overview" as const, eventId, description: homeLine(event, workspace) };
   // 스태프 계정은 배정된 출입구만 다룬다: 행사 전체의 숫자 대신 일하는 자리로 보낸다.
   if (model.role === "STAFF") {
     return (

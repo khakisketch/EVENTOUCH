@@ -143,7 +143,7 @@
 .plain {
   inline-size: 100%;
   min-block-size: 56px;
-  border-radius: var(--radius-medium);
+  border-radius: var(--r-ctl);
   font-size: var(--text-lg);
   font-weight: var(--fw-strong);
 }
@@ -232,7 +232,7 @@
   min-block-size: 58px;
   padding: var(--s2) var(--s4);
   border: 1.5px solid var(--line);
-  border-radius: var(--radius-medium);
+  border-radius: var(--r-ctl);
   background: var(--paper);
   color: var(--ink);
   font: inherit;
@@ -574,7 +574,7 @@
   margin-inline: calc(var(--s3) * -1);
   padding-inline: var(--s3);
   border-block-end-color: transparent;
-  border-radius: var(--radius-medium);
+  border-radius: var(--r-ctl);
   background: var(--success-soft);
 }
 
@@ -599,7 +599,7 @@
 
 @media (max-width: 640px) {
   .frame,
-  .frame[data-small] {
+  .frame[data-small="quit"] {
     min-block-size: 100%;
   }
 

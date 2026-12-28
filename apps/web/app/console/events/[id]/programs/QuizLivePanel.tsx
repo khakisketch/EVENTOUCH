@@ -219,7 +219,6 @@ export default function QuizLivePanel({ eventId, quizzes, sets, live, config, re
           summary={`선택한 문항 ${selected.length}개를 삭제할까요? 삭제한 문항은 되돌릴 수 없습니다.`}
           confirmLabel={`${selected.length}개 삭제`}
           tone="danger"
-          presentation="dialog"
           busy={busy}
           onConfirm={() => { setConfirming(null); void run("module.delete", { ids: selected }, "선택한 문항을 삭제했습니다.").then(() => setSelected([])); }}
           onCancel={() => setConfirming(null)}
@@ -314,7 +313,6 @@ function QuizSetRow({ set, quizzes, running, disabled, run }: {
         summary={`‘${set.title || "이름 없는 묶음"}’ 묶음을 삭제할까요? 문항은 그대로 남습니다.`}
         confirmLabel="묶음 삭제"
         tone="danger"
-        presentation="dialog"
         busy={disabled}
         onConfirm={() => { setRemoving(false); void run("quiz.set.delete", { id: set.id }, "묶음을 삭제했습니다."); }}
         onCancel={() => setRemoving(false)}

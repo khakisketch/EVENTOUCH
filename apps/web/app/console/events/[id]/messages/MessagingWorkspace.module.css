@@ -328,7 +328,6 @@
 .guideAction { justify-content: flex-start; margin-top: var(--s1); padding-inline: var(--s2); color: var(--ink); }
 .guideAction svg { width: 16px; height: 16px; flex: none; }
 .finalBody { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 240px; overflow: auto; color: var(--ink); }
-.modalConfirm [role="group"] { padding: 0; border: 0; background: transparent; }
 .templateLibraryEmpty { display: grid; gap: var(--s2); padding: var(--s3) 0; align-content: start; }
 .templateLibraryEmpty > button { justify-self: start; }
 

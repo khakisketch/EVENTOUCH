@@ -33,6 +33,13 @@ export const QUIT_EDITING: StepQuit = {
   stay: "계속 고치기",
   leave: "그만 고치기",
 };
+/** 보낸 요청이 저장됐는지 모르는 채 닫으려 할 때 묻는 말. */
+export const QUIT_UNSURE: StepQuit = {
+  question: "확인하지 않고 닫을까요?",
+  sub: "이미 저장됐을 수 있습니다. 닫아도 서버의 처리는 취소되지 않습니다.",
+  stay: "계속 확인하기",
+  leave: "닫기",
+};
 
 type StepDialogProps = {
   /** 질문이 바뀌면 달라지는 값. 바뀔 때 맨 위로 올리고 첫 칸(없으면 질문)에 초점을 준다. */
@@ -57,13 +64,15 @@ type StepDialogProps = {
   wide?: boolean;
   /** 안에 다른 폼이 있으면 false. Enter로 넘어가지 않고 버튼만 쓴다. */
   form?: boolean;
+  /** 하던 일을 멈추고 먼저 묻는 창(ConsoleConfirm). 보조 기술에 alertdialog로 알린다. */
+  alert?: boolean;
 };
 
 const FIRST_FIELD = "input:not([type=hidden]):not([type=file]):not(:disabled), textarea:not(:disabled), select:not(:disabled)";
 
 export default function StepDialog({
   stepKey, question, sub, children, progress, onBack, onClose, quit = null, busy = false, error = "",
-  primary, secondary, link, small = false, wide = false, form = true,
+  primary, secondary, link, small = false, wide = false, form = true, alert = false,
 }: StepDialogProps) {
   const id = useId();
   const headingId = `step-${id}`;
@@ -101,7 +110,7 @@ export default function StepDialog({
 
   const shownSecondary: StepAction | undefined = quitting ? { label: quit.stay, onPress: () => setAsking(false) } : secondary;
   const foot = quitting || primary || secondary || link;
-  const frame = { className: styles.frame, "data-small": small || quitting || undefined, "data-wide": (wide && !quitting) || undefined, "data-step": stepKey, "data-step-dialog": "" };
+  const frame = { className: styles.frame, "data-small": small ? "ask" : quitting ? "quit" : undefined, "data-wide": (wide && !quitting) || undefined, "data-step": stepKey, "data-step-dialog": "" };
   const inside = (
     <>
       <div className={styles.head}>
@@ -142,7 +151,7 @@ export default function StepDialog({
 
   return (
     <ConsoleDialog presentation="steps" title={question} titleId={headingId} descriptionId={sub || quitting ? subId : undefined}
-      onClose={onClose} busy={busy} canClose={canClose} initialFocusRef={headingRef} wide={wide && !quitting}>
+      onClose={onClose} busy={busy} canClose={canClose} initialFocusRef={headingRef} wide={wide && !quitting} alert={alert}>
       {form ? <form {...frame} onSubmit={submit} noValidate>{inside}</form> : <div {...frame}>{inside}</div>}
     </ConsoleDialog>
   );

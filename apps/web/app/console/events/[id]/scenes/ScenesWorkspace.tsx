@@ -41,7 +41,7 @@ export default function ScenesWorkspace({ eventId }: { eventId: string }) {
   const base = `/console/events/${encodeURIComponent(eventId)}`;
   if (!model.features.includes("screen")) {
     return (
-      <ConsolePage pageId="programsScene" eventId={eventId} eventName={model.eventName || undefined}>
+      <ConsolePage pageId="programsScene" eventId={eventId}>
         <ConsoleEmptyState kind="empty" title="대형 화면 기능이 꺼져 있습니다" description="기능을 켜면 대형 화면에 띄울 장면을 만들 수 있습니다."
           action={<ProductLink variant="ghost" href={`${base}/settings#settings-features`}>기본 설정에서 켜기</ProductLink>} />
       </ConsolePage>
@@ -49,7 +49,7 @@ export default function ScenesWorkspace({ eventId }: { eventId: string }) {
   }
   const canEdit = canWriteEvent({ role: model.role, userId: model.userId, memberships: model.memberships, eventId }, "scene.save");
   return (
-    <ConsolePage pageId="programsScene" eventId={eventId} eventName={model.eventName || undefined}>
+    <ConsolePage pageId="programsScene" eventId={eventId}>
       <div className={styles.page} data-scenes-page="">
         {notice ? <p className={styles.notice} role="status">{notice}</p> : null}
         <SceneStudio

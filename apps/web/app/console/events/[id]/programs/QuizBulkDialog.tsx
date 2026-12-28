@@ -182,7 +182,7 @@ export default function QuizBulkDialog({ locked, setsFull, onSubmit, onClose, bo
 
   return (
     <>
-    <ConsoleDialog title={board?.heading ?? "퀴즈 만들기"} titleId="quiz-bulk-title" wide stickyChrome onClose={onClose} busy={busy} canClose={canClose} initialFocusRef={firstFocusRef}
+    <ConsoleDialog title={board?.heading ?? "퀴즈 만들기"} titleId="quiz-bulk-title" wide onClose={onClose} busy={busy} canClose={canClose} initialFocusRef={firstFocusRef}
       description={board ? undefined : "문제를 여러 개 쓰고 한 번에 저장합니다. 저장하면 「준비 중」 퀴즈로 생기고, 라이브 이벤트에서 시작합니다."}
       footer={<>
         <span className={styles.count} aria-live="polite">문제 {cards.filter((card) => !cardIsBlank(card)).length}개</span>

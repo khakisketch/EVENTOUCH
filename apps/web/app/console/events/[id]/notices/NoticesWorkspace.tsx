@@ -48,7 +48,7 @@ export default function NoticesWorkspace({ eventId }: { eventId: string }) {
   }
   const write = <ProductButton type="button" variant="primary" icon={<PlusIcon />} aria-haspopup="dialog" data-notice-write="" onClick={() => open({ at: "write" })}>새 공지</ProductButton>;
   return (
-    <ConsolePage pageId="content" eventId={eventId} eventName={state.model.eventName || undefined} headerActions={canWrite && rows.length ? write : undefined}>
+    <ConsolePage pageId="content" eventId={eventId} headerActions={canWrite && rows.length ? write : undefined}>
       {!canWrite ? <ConsoleNotice tone="info" role="status">이 계정은 볼 수만 있습니다. 공지를 쓰려면 담당 운영자에게 권한을 요청하세요.</ConsoleNotice> : null}
       <div aria-live="polite" aria-atomic="true">{line}</div>
       {rows.length ? (

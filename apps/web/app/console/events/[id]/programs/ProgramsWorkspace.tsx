@@ -16,7 +16,6 @@ import ConsoleDialog from "../../../console-ui/ConsoleDialog";
 import ConsoleConfirm from "../../../console-ui/ConsoleConfirm";
 import { useActionConfirm } from "../../../console-ui/useActionConfirm";
 import ConsoleFormActions from "../../../console-ui/ConsoleFormActions";
-import { formatConsoleEventMeta } from "../../../console-ui/ConsolePageHeader";
 import ConsoleStatePanel, { type ConsoleStateReason } from "../../../console-ui/ConsoleStatePanel";
 import { useConsoleDraftGuard } from "../../../console-draft-guard";
 import { consoleFetch, subscribeConsoleFreshness } from "../../../../../lib/console-api";
@@ -173,7 +172,6 @@ type WorkspaceState =
       kind: "ready";
       eventName: string;
       eventId: string;
-      eventMeta?: string;
       archived: boolean;
       stage: string;
       features: string[];
@@ -1028,12 +1026,6 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
         setState({ kind: "failed", message: "행사를 찾을 수 없습니다.", reason: "notFound" });
         return false;
       }
-      const clientName = Array.isArray(bootstrap.clients)
-        ? bootstrap.clients
-            .map(asRecord)
-            .find((client) => client?.id === event.clientId)?.name
-        : "";
-      const venue = asRecord(workspace.venue);
       const modules = Array.isArray(workspace.modules)
         ? workspace.modules.flatMap((value) => {
             const parsed = parseModule(value);
@@ -1107,13 +1099,6 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
         kind: "ready",
         eventId: requestEventId,
         eventName: text(event.name, eventId),
-        eventMeta: formatConsoleEventMeta({
-          clientName: text(clientName),
-          date: text(event.date),
-          start: text(event.start),
-          end: text(event.end),
-          venue: text(venue?.name),
-        }),
         archived: text(event.stage).toUpperCase() === "ARCHIVED",
         stage: text(event.stage).toUpperCase(),
         features: Array.isArray(event.features)
@@ -2491,7 +2476,6 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
     <ConsolePage
       pageId={listPageId}
       eventId={eventId}
-      eventName={state.eventName}
       titleAddon={<AttendeeScreenStatus />}
       titleSwitch={kindSwitch}
       headerActions={
@@ -2914,8 +2898,8 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
       ) : null}
 
       {confirmAction.dialog}
-      {removePending ? <ConsoleConfirm presentation="dialog" tone="danger" dialogTitle="삭제 확인" summary={removePending.summary} confirmLabel="삭제" busy={busy !== null} onConfirm={() => void confirmRemove()} onCancel={() => setRemovePending(null)} /> : null}
-      {screenPending ? <ConsoleConfirm dialogTitle="대형 화면 확인" summary={screenConfirmSummary} confirmLabel="확인" busy={busy !== null} onCancel={() => setScreenPending(null)} onConfirm={() => { const pending = screenPending; setScreenPending(null); if (sameScreenOutput(pending.seen, state.screen)) void changeScreen(pending.target, { seen: pending.seen, hidden: pending.hidden, focusStatus: true }); else setFailure("대형 화면이 그사이 바뀌었습니다. 확인한 뒤 다시 선택하세요."); }} /> : null}
+      {removePending ? <ConsoleConfirm tone="danger" summary={removePending.summary} confirmLabel="삭제" busy={busy !== null} onConfirm={() => void confirmRemove()} onCancel={() => setRemovePending(null)} /> : null}
+      {screenPending ? <ConsoleConfirm summary={screenConfirmSummary} confirmLabel="확인" busy={busy !== null} onCancel={() => setScreenPending(null)} onConfirm={() => { const pending = screenPending; setScreenPending(null); if (sameScreenOutput(pending.seen, state.screen)) void changeScreen(pending.target, { seen: pending.seen, hidden: pending.hidden, focusStatus: true }); else setFailure("대형 화면이 그사이 바뀌었습니다. 확인한 뒤 다시 선택하세요."); }} /> : null}
 
       {templateOpen && state.kind === "ready" && state.canManage ? (
         <TemplateChooser
@@ -3375,8 +3359,8 @@ function ModuleCard(props: {
           confirmLabel={statusConfirm.label}
           tone={props.statusPending.status === "CLOSED" ? "danger" : "default"}
           busy={props.busy !== null}
-          secondary={props.statusPending.screen ? <ProductButton type="button" variant="ghost" disabled={actionsDisabled} onClick={() => props.onConfirmStatus(false)}>대형 화면 없이 시작</ProductButton>
-            : props.statusPending.onAir ? <ProductButton type="button" variant="ghost" disabled={actionsDisabled} onClick={() => props.onConfirmStatus(false, true)}>마감하고 화면 내리기</ProductButton> : undefined}
+          other={props.statusPending.screen ? { label: "대형 화면 없이 시작", onPress: () => props.onConfirmStatus(false) }
+            : props.statusPending.onAir ? { label: "마감하고 화면 내리기", onPress: () => props.onConfirmStatus(false, true) } : undefined}
           onConfirm={() => props.onConfirmStatus(props.statusPending?.screen === true)}
           onCancel={props.onCancelStatus}
         />

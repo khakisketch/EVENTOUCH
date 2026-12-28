@@ -37,7 +37,6 @@ import {
   scheduleModeNotice,
   statusTone,
 } from "../shared/message-model";
-import { confirmLines } from "../shared/message-summary";
 import styles from "../MessagingWorkspace.module.css";
 import { campaignActions } from "../shared/campaign-actions";
 
@@ -130,21 +129,18 @@ export default function CampaignDetailDrawer({
   }, [autoSyncId]);
   const staged = campaign && confirm ? { campaign, confirm } : null;
   if (staged) {
-    // W20 irreversible-action modal: the drawer steps down while the confirm
-    // is up, so only one dialog traps focus. Closing the modal returns the
-    // operator to the drawer row.
+    // W20: the detail window steps down while the question is up, so only one
+    // dialog traps focus. Closing the question returns the operator to it.
     return (
-      <ConsoleDialog title={staged.confirm.title} onClose={onCancelConfirm} busy={staged.confirm.busy}>
-        <ConsoleConfirm
-          dialogTitle={staged.confirm.title}
-          summary={staged.confirm.summary}
-          confirmLabel={staged.confirm.confirmLabel}
-          cancelLabel={staged.confirm.cancelLabel}
-          busy={staged.confirm.busy}
-          onConfirm={onConfirmHistory}
-          onCancel={onCancelConfirm}
-        />
-      </ConsoleDialog>
+      <ConsoleConfirm
+        question={staged.confirm.title}
+        summary={staged.confirm.summary}
+        confirmLabel={staged.confirm.confirmLabel}
+        cancelLabel={staged.confirm.cancelLabel}
+        busy={staged.confirm.busy}
+        onConfirm={onConfirmHistory}
+        onCancel={onCancelConfirm}
+      />
     );
   }
   if (!campaign) return null;
@@ -166,7 +162,7 @@ export default function CampaignDetailDrawer({
   });
 
   return (
-    <ConsoleDialog wide stickyChrome title="메시지 자세히" titleId={`campaign-detail-${campaign.id}`}
+    <ConsoleDialog wide title="메시지 자세히" titleId={`campaign-detail-${campaign.id}`}
       busy={busyAction !== null} onClose={onClose}
       footer={<>
         <span className={styles.detailClose}><ProductButton type="button" variant="ghost" disabled={busyAction !== null} onClick={onClose}>닫기</ProductButton></span>
@@ -319,7 +315,7 @@ export default function CampaignDetailDrawer({
           {providerCheck.uncertain ? <ProductButton type="button" variant="ghost" disabled={busyAction !== null} onClick={() => onRetryProviderCheck(providerCheck)}>같은 요청 다시 확인</ProductButton> : <>
             <ProductButton type="button" variant="secondary" disabled={!providerCheckChoice || busyAction !== null} onClick={onConfirmProviderCheck}>기록 내용 확인</ProductButton>{" "}
             <ProductButton type="button" variant="ghost" disabled={busyAction !== null} onClick={onDeferProviderCheck}>나중에 확인</ProductButton>
-            {providerCheckConfirm && providerCheckChoice ? <ConsoleConfirm summary={confirmLines(`${providerCheck.name}님의 공급사 ${providerCheckChoice === "ACCEPTED" ? "접수" : "미접수"}를 직접 확인했나요?\n\n이 결과는 운영자 확인 기록이며 실제 단말 전달을 뜻하지 않습니다. 이 동작은 메시지를 다시 보내지 않습니다.`)} confirmLabel="확인 결과 기록" busy={busyAction !== null} onCancel={() => onDeferProviderCheck()} onConfirm={() => onRetryProviderCheck({ ...providerCheck, payload: { ...providerCheck.payload, outcome: providerCheckChoice } })} /> : null}
+            {providerCheckConfirm && providerCheckChoice ? <ConsoleConfirm summary={`${providerCheck.name}님의 공급사 ${providerCheckChoice === "ACCEPTED" ? "접수" : "미접수"}를 직접 확인했나요? 운영자가 확인했다는 기록이며 실제로 휴대폰에 도착했다는 뜻은 아닙니다. 메시지는 다시 보내지 않습니다.`} confirmLabel="확인 결과 기록" busy={busyAction !== null} onCancel={() => onDeferProviderCheck()} onConfirm={() => onRetryProviderCheck({ ...providerCheck, payload: { ...providerCheck.payload, outcome: providerCheckChoice } })} /> : null}
           </>}
         </section> : null}
         </section>

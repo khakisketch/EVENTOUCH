@@ -14,7 +14,6 @@ import ConsoleFeedback from "../../../console-ui/ConsoleFeedback";
 import ConsoleFormActions from "../../../console-ui/ConsoleFormActions";
 import ConsoleDialog from "../../../console-ui/ConsoleDialog";
 import ConsoleConfirm from "../../../console-ui/ConsoleConfirm";
-import { formatConsoleEventMeta } from "../../../console-ui/ConsolePageHeader";
 import { MinusIcon, PlusIcon } from "../../../console-ui/ConsoleIcons";
 import { Switch } from "@astryxdesign/core/Switch";
 import ProgramTypeIcon from "../programs/ProgramIcons";
@@ -106,7 +105,6 @@ type WorkspaceState =
       kind: "ready";
       eventName: string;
       screen: ProgramScreen;
-      eventMeta?: string;
       archived: boolean;
       features: string[];
       role: string;
@@ -541,12 +539,6 @@ export default function DrawsWorkspace({ eventId, focus = "draw", embed }: { eve
         setState({ kind: "failed", message: "행사를 찾을 수 없습니다.", reason: "notFound" });
         return;
       }
-      const clientName = Array.isArray(bootstrap.clients)
-        ? bootstrap.clients
-            .map(asRecord)
-            .find((client) => client?.id === event.clientId)?.name
-        : "";
-      const venue = asRecord(workspace.venue);
       const teams: Team[] = Array.isArray(workspace.teams)
         ? workspace.teams.flatMap((item) => {
             const team = asRecord(item);
@@ -752,13 +744,6 @@ export default function DrawsWorkspace({ eventId, focus = "draw", embed }: { eve
         kind: "ready",
         eventName: text(event.name, eventId),
         screen: parseProgramScreen(event, workspace),
-        eventMeta: formatConsoleEventMeta({
-          clientName: text(clientName),
-          date: text(event.date),
-          start: text(event.start),
-          end: text(event.end),
-          venue: text(venue?.name),
-        }),
         archived: text(event.stage).toUpperCase() === "ARCHIVED",
         features,
         role,
@@ -1997,7 +1982,6 @@ export default function DrawsWorkspace({ eventId, focus = "draw", embed }: { eve
       pageId={stagePageId}
       titleSwitch={stageSwitch}
       eventId={eventId}
-      eventName={state.eventName}
       feedback={
         <>
           {notice ? <ConsoleFeedback kind="success">{notice}</ConsoleFeedback> : null}

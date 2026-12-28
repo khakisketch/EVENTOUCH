@@ -4,14 +4,6 @@ import Link from "../../ui/ProductLink";
 import styles from "./console-ui.module.css";
 import { BackIcon } from "./ConsoleIcons";
 
-export type ConsoleEventMeta = {
-  clientName?: string;
-  date?: string;
-  start?: string;
-  end?: string;
-  venue?: string;
-};
-
 export type ConsolePageBack = {
   href: string;
   /** The parent menu name; mobile uses it as the back link accessible name. */
@@ -23,12 +15,6 @@ export type ConsolePageBack = {
 type ConsolePageHeaderProps = {
   title: string;
   back?: ConsolePageBack;
-  /** Plain event name above the title on phones only (the rail names the event on wide screens). */
-  eventName?: string;
-  /** Draw the event-name line (empty) even before the name is known. */
-  reserveEventLine?: boolean;
-  /** False when the title already is the event name (the overview): phones draw no event-name line above it. */
-  eventLine?: boolean;
   /** The one muted description line under the title (per menu parent, V3.3). */
   description?: ReactNode;
   badges?: ReactNode;
@@ -48,30 +34,9 @@ type ConsolePageHeaderProps = {
   className?: string;
 };
 
-function formatDate(value: string): string {
-  const date = value.trim();
-  if (!date) return "";
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
-  return match ? `${match[1]}.${match[2]}.${match[3]}` : date;
-}
-
-export function formatConsoleEventMeta(meta: ConsoleEventMeta): string | undefined {
-  const time = [meta.start?.trim(), meta.end?.trim()].filter(Boolean).join("–");
-  const values = [
-    meta.clientName?.trim(),
-    formatDate(meta.date ?? ""),
-    time,
-    meta.venue?.trim(),
-  ].filter((value): value is string => Boolean(value));
-  return values.length ? values.join(" · ") : undefined;
-}
-
 export default function ConsolePageHeader({
   title,
   back,
-  eventName,
-  reserveEventLine,
-  eventLine,
   description,
   badges,
   actions,
@@ -84,17 +49,12 @@ export default function ConsolePageHeader({
   const classNames = [styles.pageHeader, className].filter(Boolean).join(" ");
 
   return (
-    <header className={classNames} data-entered={entered ? "true" : undefined} data-actions={actionsBelow || entered ? "below" : undefined} data-event-line={eventLine === false ? "off" : undefined}>
+    <header className={classNames} data-entered={entered ? "true" : undefined} data-actions={actionsBelow || entered ? "below" : undefined}>
       <div className={styles.pageIdentity}>
         {back ? (
           <nav className={styles.pageBreadcrumb} aria-label="현재 위치">
             <Link className={styles.backLink} href={back.href} inert={back.inert} aria-hidden={back.inert ? "true" : undefined} tabIndex={back.inert ? -1 : undefined}><BackIcon />{back.label}</Link>
           </nav>
-        ) : null}
-        {eventName || reserveEventLine ? (
-          <div className={styles.pageSubline}>
-            <p className={styles.pageMeta} aria-hidden={eventName ? undefined : "true"}>{eventName || "\u00a0"}</p>
-          </div>
         ) : null}
         <div className={styles.pageTitleRow}>
           {back || titleAddon ? (

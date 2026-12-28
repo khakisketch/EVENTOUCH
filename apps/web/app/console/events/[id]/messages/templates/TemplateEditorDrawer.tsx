@@ -139,7 +139,7 @@ export default function TemplateEditorDrawer({
   // The buttons sit in the popup footer, outside the locked fieldset, so they carry the same lock themselves.
   const actionsLocked = busyAction !== null || messagesLocked || templateRecoveryLocked || editingArchived;
   return (
-    <ConsoleDialog wide stickyChrome title={templateDraft.id || revision ? "템플릿 고치기" : "새 템플릿"} titleId="template-editor-heading"
+    <ConsoleDialog wide title={templateDraft.id || revision ? "템플릿 고치기" : "새 템플릿"} titleId="template-editor-heading"
       busy={busyAction !== null} canClose={() => !closeLocked} onClose={onClose}
       footer={(
         <ConsoleFormActions>

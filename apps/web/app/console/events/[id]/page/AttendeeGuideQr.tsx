@@ -66,8 +66,6 @@ export default function AttendeeGuideQr({ eventName, slug, publicBase = null, op
           title="행사 안내 QR"
           titleId="attendee-guide-qr-title"
           description="입구에 안내판을 붙이면 참가자가 휴대폰으로 행사 안내를 열 수 있습니다."
-          presentation="popup"
-          stickyChrome
           onClose={() => { setOrigin(""); onClose?.(); }}
           footer={(
             <div className={styles.actions}>

@@ -85,7 +85,7 @@ export function TemplateGroups({ eventId, settingsHref, isTypeEnabled, isDrawEna
 
 export default function TemplateChooser(props: Props & { onClose: () => void }) {
   return (
-    <ConsoleDialog title="이벤트 만들기" titleId="template-dialog-title" wide stickyChrome onClose={props.onClose}
+    <ConsoleDialog title="이벤트 만들기" titleId="template-dialog-title" wide onClose={props.onClose}
       description="어떻게 참여할지 선택하세요. 다음 단계에서 제목과 내용을 정합니다.">
       <TemplateGroups {...props} />
     </ConsoleDialog>

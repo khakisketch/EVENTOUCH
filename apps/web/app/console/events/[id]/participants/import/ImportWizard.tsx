@@ -13,13 +13,9 @@ import ConsoleFormActions from "../../../../console-ui/ConsoleFormActions";
 import ConsoleConfirm from "../../../../console-ui/ConsoleConfirm";
 import ConsoleAvatar from "../../../../console-ui/ConsoleAvatar";
 import { CheckIcon, DocumentIcon, DownloadIcon, UploadIcon } from "../../../../console-ui/ConsoleIcons";
-import {
-  type ConsoleEventMeta,
-} from "../../../../console-ui/ConsolePageHeader";
 import ConsoleSection from "../../../../console-ui/ConsoleSection";
 import ConsoleStatePanel from "../../../../console-ui/ConsoleStatePanel";
 import { useConsoleDraftGuard } from "../../../../console-draft-guard";
-import consoleUiStyles from "../../../../console-ui/console-ui.module.css";
 import styles from "./import.module.css";
 import { consoleFetch } from "../../../../../../lib/console-api";
 import { canWriteEvent } from "../../../../../../lib/event-capabilities";
@@ -50,7 +46,7 @@ type ImportPreview = { valid: ValidRow[]; errors: RowError[]; phoneReview: Phone
 type GateState =
   | { kind: "loading" }
   | { kind: "failed"; message: string }
-  | { kind: "ready"; eventName: string; eventMeta: ConsoleEventMeta; eventStage: string; role: string; userId: string; memberships: Array<{ accountId: string; eventId: string; write?: unknown }>; extraFields: ExtraField[]; publishedLabels: Record<string, string> };
+  | { kind: "ready"; eventStage: string; role: string; userId: string; memberships: Array<{ accountId: string; eventId: string; write?: unknown }>; extraFields: ExtraField[]; publishedLabels: Record<string, string> };
 
 const MAX_BYTES = 1048576;
 const MAX_ROWS = 1000;
@@ -419,7 +415,7 @@ function downloadCsv(filename: string, rows: string[][]) {
 type ImportFrameProps = ComponentProps<typeof ConsolePage> & { onDismiss?: () => void; busy?: boolean; canClose?: () => boolean; footer?: ReactNode };
 function ImportFrame({ onDismiss, busy, canClose, footer, ...page }: ImportFrameProps) {
   if (!onDismiss) return <ConsolePage {...page} />;
-  return <ConsoleDialog title="명단 가져오기" wide stickyChrome busy={busy} canClose={canClose} onClose={onDismiss} footer={footer}>
+  return <ConsoleDialog title="명단 가져오기" wide busy={busy} canClose={canClose} onClose={onDismiss} footer={footer}>
     <div className={styles.modalContent}>{page.feedback}{page.children}</div>
   </ConsoleDialog>;
 }
@@ -560,31 +556,9 @@ export default function ImportWizard({ eventId, onDismiss, onCommitted, knownCom
             )
           : undefined;
         const workspace = bootstrap.workspaces?.[eventId] ?? {};
-        const client = Array.isArray(bootstrap.clients)
-          ? bootstrap.clients.find(
-              (item): item is Record<string, unknown> =>
-                typeof item === "object" && item !== null && item.id === event?.clientId
-            )
-          : undefined;
-        const venue = typeof workspace.venue === "object" && workspace.venue !== null
-          ? workspace.venue as Record<string, unknown>
-          : null;
         if (!cancelled) {
           setGate({
             kind: "ready",
-            eventName:
-              event && typeof event.name === "string" ? event.name : eventId,
-            eventMeta: {
-              clientName: typeof client?.name === "string" ? client.name : "",
-              date: typeof event?.date === "string" ? event.date : "",
-              start: typeof event?.start === "string" ? event.start : "",
-              end: typeof event?.end === "string" ? event.end : "",
-              venue: typeof venue?.name === "string"
-                ? venue.name
-                : typeof event?.venue === "string"
-                  ? event.venue
-                  : "",
-            },
             // participant.import stops at ENDED/ARCHIVED on the server; the
             // commit control below mirrors that while preview reads stay.
             eventStage: typeof event?.stage === "string" ? event.stage : "",
@@ -948,7 +922,6 @@ export default function ImportWizard({ eventId, onDismiss, onCommitted, knownCom
       pageId="participantImport"
       back={importBack}
       eventId={eventId}
-      eventName={gate.eventName}
       footer={actions}
       feedback={
         <>
@@ -1266,8 +1239,9 @@ export default function ImportWizard({ eventId, onDismiss, onCommitted, knownCom
         </>
       ) : null}
       {onDismiss && dismissConfirm ? <ConsoleConfirm
-        summary={importUncertain ? "명단이 이미 반영되었을 수 있습니다. 닫아도 서버 처리는 취소되지 않습니다. 처리 결과 확인에서 이어갈 수 있습니다." : "가져오기 위해 정리한 명단이 사라집니다. 닫을까요?"}
-        confirmLabel="가져오기 닫기" cancelLabel="계속 작성하기"
+        question={importUncertain ? "확인하지 않고 닫을까요?" : "가져오기를 그만둘까요?"}
+        summary={importUncertain ? "명단이 이미 저장됐을 수 있습니다. 닫은 뒤 화면의 「처리 결과 확인」에서 볼 수 있습니다." : "정리한 명단은 저장되지 않습니다."}
+        confirmLabel={importUncertain ? "닫기" : "그만두기"} cancelLabel="계속하기"
         onConfirm={onDismiss} onCancel={() => setDismissConfirm(false)}
       /> : null}
       {onDismiss ? null : <>

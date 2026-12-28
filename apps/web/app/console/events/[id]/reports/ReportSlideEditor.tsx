@@ -533,16 +533,16 @@ export default function ReportSlideEditor({
 
         <section className={styles.stage} aria-label={`${index + 1}쪽 ${kindLabel}`}>
           {deleting ? (
-            <ConsoleConfirm tone="danger" summary={`${index + 1}쪽 ${kindLabel} 슬라이드를 삭제합니다. 저장하기 전에는 Ctrl+Z로 되돌릴 수 있습니다.`}
-              confirmLabel="슬라이드 삭제" onConfirm={dropSlide} onCancel={() => setDeleting(false)} />
+            <ConsoleConfirm tone="danger" summary={`${index + 1}쪽 ${kindLabel} 슬라이드를 지울까요? 저장하기 전에는 Ctrl+Z로 되돌릴 수 있습니다.`}
+              confirmLabel="지우기" onConfirm={dropSlide} onCancel={() => setDeleting(false)} />
           ) : null}
           {restoring ? (
-            <ConsoleConfirm tone="danger" summary="슬라이드 전체를 처음 16장으로 되돌립니다. 지금까지 고친 글·사진·순서가 사라집니다. 저장하기 전에는 서버에 반영되지 않고 Ctrl+Z로 되돌릴 수 있습니다."
-              confirmLabel="예시로 복원" onConfirm={restoreDeck} onCancel={() => setRestoring(false)} />
+            <ConsoleConfirm tone="danger" summary="슬라이드를 처음 16장으로 되돌릴까요? 지금까지 고친 글과 사진, 순서가 사라집니다. 저장하기 전에는 Ctrl+Z로 되돌릴 수 있습니다."
+              confirmLabel="처음으로 되돌리기" onConfirm={restoreDeck} onCancel={() => setRestoring(false)} />
           ) : null}
           {resetting ? (
-            <ConsoleConfirm tone="danger" summary={`${index + 1}쪽을 처음 배치로 되돌립니다. 이 슬라이드에서 고친 글·사진·위치가 기본값으로 바뀝니다. 저장하기 전에는 Ctrl+Z로 되돌릴 수 있습니다.`}
-              confirmLabel="기본 배치로 되돌리기" onConfirm={resetSlide} onCancel={() => setResetting(false)} />
+            <ConsoleConfirm tone="danger" summary={`${index + 1}쪽을 처음 배치로 되돌릴까요? 이 슬라이드에서 고친 글과 사진, 위치가 사라집니다. 저장하기 전에는 Ctrl+Z로 되돌릴 수 있습니다.`}
+              confirmLabel="처음으로 되돌리기" onConfirm={resetSlide} onCancel={() => setResetting(false)} />
           ) : null}
           <div className={styles.canvasWrap} ref={canvasRef} tabIndex={-1}
             onPointerDown={(event) => { if (editing && event.target === event.currentTarget) setSelectedId(null); }}>
@@ -598,7 +598,7 @@ export default function ReportSlideEditor({
       {restoreSlot ? createPortal(restoreButton, restoreSlot) : null}
       {/* Outside the editor box: its container query would otherwise become the dialog's containing block. */}
       {adding ? (
-        <ConsoleDialog title="슬라이드 추가" titleId="report-add-slide-title" presentation="modal" wide onClose={() => setAdding(false)}
+        <ConsoleDialog title="슬라이드 추가" titleId="report-add-slide-title" wide onClose={() => setAdding(false)}
           description="틀을 고르면 지금 쪽 다음에 들어갑니다. 넣은 뒤 글과 사진을 고칩니다.">
           <div className={styles.addTop}>
             <div className={styles.ratioSwitch} role="radiogroup" aria-label="문서 비율">

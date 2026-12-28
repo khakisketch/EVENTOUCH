@@ -4,9 +4,10 @@ import { useState, type ReactNode } from "react";
 import ConsoleConfirm from "./ConsoleConfirm";
 
 export type ActionAsk = {
+  /** 묻는 말. 없으면 summary에서 물음표로 끝나는 문장이 묻는 말이 된다. */
+  question?: string;
   summary: ReactNode;
   confirmLabel: string;
-  title?: string;
   danger?: boolean;
   /** Called once, after the operator confirms. */
   run: () => void;
@@ -20,8 +21,7 @@ export function useActionConfirm(): { ask: (next: ActionAsk) => void; dialog: Re
     ask: setPending,
     dialog: pending ? (
       <ConsoleConfirm
-        presentation="dialog"
-        dialogTitle={pending.title ?? pending.confirmLabel}
+        question={pending.question}
         summary={pending.summary}
         confirmLabel={pending.confirmLabel}
         tone={pending.danger ? "danger" : "default"}

@@ -150,7 +150,7 @@ export default function EntryHome({ eventId, publicBase = null }: { eventId: str
   const startScreen: EntryScreenAt = snapshot?.canNames ? { at: "name" } : places.length > 1 ? { at: "desk", choice: null } : { at: "where", choice: null, deskId: ALL_DESKS };
   const head = (
     <div className={styles.head} data-entry-head="">
-      <ConsolePageHeader title={CONSOLE_PAGES.operations.title} eventName={snapshot?.name || undefined} reserveEventLine
+      <ConsolePageHeader title={CONSOLE_PAGES.operations.title}
         actions={snapshot ? <>
           {canScreen && tvs.view ? <AirControl air={air} onShow={() => setScreenAt(startScreen)} onLower={() => setScreenAt({ at: "lower" })} /> : null}
           <span ref={setMenuSlot} className={styles.menuSlot} />

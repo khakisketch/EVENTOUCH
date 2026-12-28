@@ -1,7 +1,6 @@
 import { findSmsTextIssue } from "../../../../../../lib/sms-text-validation.cjs";
 import { BASIC_TEMPLATES } from "../../../../../../lib/basic-templates.cjs";
 import { hasValidScheduledInstant, isOverdueManualMessage, messageNeedsAttention } from "../../../../../../lib/message-attention";
-import type { ConsoleEventMeta } from "../../../../console-ui/ConsolePageHeader";
 import type { ConsoleStateReason } from "../../../../console-ui/ConsoleStatePanel";
 import type { StatusPillTone } from "../../../../console-ui/StatusPill";
 import type { AutoNotifyRules } from "../AutoNotifyPanel";
@@ -98,8 +97,9 @@ type ReadyState = {
   kind: "ready";
   eventName: string;
   eventDate: string;
+  /** 문구의 「시간」「장소」 자리에 미리 채우는 것. */
+  eventMeta: { start: string; end: string; venue: string };
   stage: string;
-  eventMeta: ConsoleEventMeta;
   canManage: boolean;
   canWriteMessages: boolean;
   integrations: { connected: boolean; sender: string; provider: string; orgIsolated: boolean };

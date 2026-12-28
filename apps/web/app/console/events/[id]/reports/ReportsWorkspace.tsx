@@ -876,7 +876,6 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
     <ConsolePage
       pageId="reports"
       eventId={eventId}
-      eventName={state.eventName}
       feedback={
         <>
           {failure && !popup && (!editing || failure.field === "expectedVersion") && (failure.field !== "expectedVersion" || !detail) ? <ConsoleFeedback kind="error">{failure.message}</ConsoleFeedback> : null}

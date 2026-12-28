@@ -1,7 +1,7 @@
 "use client";
 
 import type { RosterAddAnswers, RosterAddField } from "../../../../../lib/roster-add-form";
-import styles from "./participants.module.css";
+import FieldLabel from "../../../console-ui/FieldLabel";
 
 // The published application's own questions inside 참가자 추가, in the order the
 // form asks them. Every question is on screen (owner 2026-12-25: no fold for the
@@ -19,18 +19,18 @@ export default function RosterAddAnswers({ fields, answers, errorField, onChange
     if (field.type === "checkbox") {
       return (
         <div key={field.id}>
-          <label htmlFor={id}>
+          <FieldLabel htmlFor={id} required={field.required}>
             <input id={id} type="checkbox" checked={value === true} aria-invalid={invalid} required={field.required}
               onChange={(event) => onChange(field.id, event.target.checked)} />
-            {" "}{field.label}{field.required ? "" : " (선택)"}
-          </label>
+            {" "}{field.label}
+          </FieldLabel>
         </div>
       );
     }
     const text = typeof value === "string" ? value : "";
     return (
       <div key={field.id}>
-        <label htmlFor={id}>{field.label}{field.required ? "" : " (선택)"}</label>
+        <FieldLabel htmlFor={id} required={field.required}>{field.label}</FieldLabel>
         {field.type === "select" ? (
           <select id={id} value={field.options.includes(text) ? text : ""} aria-invalid={invalid} required={field.required}
             onChange={(event) => onChange(field.id, event.target.value)}>

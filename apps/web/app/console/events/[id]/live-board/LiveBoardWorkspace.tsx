@@ -75,7 +75,7 @@ export default function LiveBoardWorkspace({ eventId }: { eventId: string }) {
   const lead = cards.find((card) => card.state === "onAir");
   const make = <ProductButton type="button" variant={cards.length ? "secondary" : "primary"} icon={<PlusIcon />} aria-haspopup="dialog" onClick={() => open({ at: "make" })} data-live-board-create="">이벤트 만들기</ProductButton>;
   return (
-    <ConsolePage pageId="liveBoard" eventId={eventId} eventName={model.eventName || undefined} headerActions={canManage && cards.length ? make : undefined}>
+    <ConsolePage pageId="liveBoard" eventId={eventId} headerActions={canManage && cards.length ? make : undefined}>
       <div className={styles.board} data-live-board="">
         {!canRun ? <ConsoleNotice tone="info" role="status">이 계정은 볼 수만 있습니다. 진행하려면 담당 운영자에게 권한을 요청하세요.</ConsoleNotice> : null}
         <div aria-live="polite" aria-atomic="true">{notice ? <ConsoleNotice tone="success" role="status" action={{ label: "닫기", onClick: () => setNotice("") }}>{notice}</ConsoleNotice> : null}</div>

@@ -11,14 +11,15 @@ type ConsoleDialogProps = {
   title: ReactNode;
   /**
    * Every window is a centred popup (owner 2026-12-28: no side panels).
-   * "popup": long content (details, lists, forms) whose title and buttons
-   * stay while the body scrolls.
+   * Without this the window is the ordinary one: title, ✕ and buttons stay
+   * while the body scrolls, in one width (`wide` for a preview or a table
+   * beside the form).
    * "stage": a full-view modal on a dark scrim for previews (the whole screen
    * on phones). "steps": the one-question popup (StepDialog), which draws its
    * own heading with `titleId` and keeps one size while its questions change;
    * the whole screen on phones.
    */
-  presentation?: "modal" | "popup" | "stage" | "steps";
+  presentation?: "stage" | "steps";
   /** A confirmation that interrupts to ask before a destructive command (ConsoleConfirm) is an alertdialog. */
   alert?: boolean;
   titleId?: string;
@@ -41,16 +42,6 @@ type ConsoleDialogProps = {
   children: ReactNode;
   footer?: ReactNode;
   wide?: boolean;
-  /**
-   * Opt-in sticky chrome for long forms (event create/duplicate). When true
-   * the title row (with an explicit header close using the same
-   * busy/canClose gate as Escape/backdrop) sticks to the top and the footer
-   * sticks to the bottom of the shared `.dialog` scroller via inline token
-   * styles. Default false keeps every existing caller byte-identical.
-   */
-  stickyChrome?: boolean;
-  /** Visible header-close label; defaults to "닫기". */
-  closeLabel?: string;
 };
 
 const FOCUSABLE_SELECTOR =
@@ -120,7 +111,7 @@ function isModalStackTop(entry: ModalStackEntry): boolean {
  */
 export default function ConsoleDialog({
   title,
-  presentation = "modal",
+  presentation,
   alert = false,
   titleId,
   description,
@@ -132,12 +123,11 @@ export default function ConsoleDialog({
   children,
   footer,
   wide = false,
-  stickyChrome = false,
-  closeLabel = "닫기",
 }: ConsoleDialogProps) {
-  const popup = presentation === "popup";
   const stage = presentation === "stage";
   const steps = presentation === "steps";
+  /** 제목 줄(오른쪽 위 ✕)과 아래 단추 줄이 늘 보이는 보통 창. */
+  const framed = !stage && !steps;
   // 앞 질문의 창이 아직 떠 있을 때 그려지면 새로 뜨는 움직임을 다시 보이지 않는다(질문마다 배경이 깜박이지 않게).
   const [continued] = useState(() => steps && openStepDialogs > 0);
   useLayoutEffect(() => {
@@ -192,7 +182,8 @@ export default function ConsoleDialog({
         !requested.matches(":disabled")
           ? requested
           : null;
-      const initialTarget = usableRequested ?? (dialog ? tabStops(dialog)[0] ?? dialog : null);
+      const stops = dialog ? tabStops(dialog) : [];
+      const initialTarget = usableRequested ?? stops.find((item) => !item.hasAttribute("data-dialog-close")) ?? stops[0] ?? dialog;
       if (initialTarget && isVisible(initialTarget)) {
         initialTarget.focus();
       } else {
@@ -301,58 +292,22 @@ export default function ConsoleDialog({
     >
       <div
         ref={dialogRef}
-        className={popup ? `dialog ${styles.popupPanel}` : stage ? `dialog ${styles.stagePanel}` : steps ? `dialog ${styles.stepsPanel}${wide ? ` ${styles.stepsWide}` : ""}` : wide ? `dialog ${styles.dialogWide}` : "dialog"}
-        data-framed={popup && !stickyChrome ? true : undefined}
+        className={["dialog", stage ? styles.stagePanel : steps ? styles.stepsPanel : styles.framedPanel, steps && wide ? styles.stepsWide : "", framed && wide ? styles.dialogWide : ""].filter(Boolean).join(" ")}
         role="dialog"
         aria-modal={true}
         aria-labelledby={headingId}
         aria-describedby={description || (steps && descriptionId) ? descriptionElementId : undefined}
         tabIndex={-1}
       >
-        {steps ? null : stickyChrome ? (
-          <div
-            style={{
-              position: "sticky",
-              top: "calc(var(--s5) * -1)",
-              zIndex: 2,
-              margin: "calc(var(--s5) * -1) calc(var(--s5) * -1) 0",
-              padding: "var(--s5) clamp(var(--s3), 4vw, var(--s5)) var(--s3)",
-              background: "var(--paper)",
-              borderBottom: "1px solid var(--line)",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              gap: "var(--s3)",
-            }}
-          >
-            <h2 id={headingId} style={{ margin: 0, fontSize: "var(--h3)" }}>{title}</h2>
-            <button type="button" className={styles.dialogClose} aria-label={closeLabel} onClick={() => requestClose()} disabled={busy}><XIcon /></button>
+        {framed ? (
+          <div className={styles.dialogTop}>
+            <h2 id={headingId}>{title}</h2>
+            <button type="button" className={styles.dialogClose} aria-label="닫기" data-dialog-close="" onClick={() => requestClose()} disabled={busy}><XIcon /></button>
           </div>
-        ) : (
-          <h2 id={headingId}>{title}</h2>
-        )}
+        ) : steps ? null : <h2 id={headingId}>{title}</h2>}
         {description ? <div className={styles.dialogDescription} id={descriptionElementId}>{description}</div> : null}
         {children}
-        {footer ? (
-          stickyChrome ? (
-            <div
-              className="dialog-actions"
-              style={{
-                position: "sticky",
-                bottom: "calc(var(--s5) * -1)",
-                zIndex: 2,
-                margin: "0 calc(var(--s5) * -1) calc(var(--s5) * -1)",
-                padding: "var(--s3) clamp(var(--s3), 4vw, var(--s5)) var(--s5)",
-                background: "var(--paper)",
-                borderTop: "1px solid var(--line)",
-              }}
-            >
-              {footer}
-            </div>
-          ) : (
-            <div className="dialog-actions">{footer}</div>
-          )
-        ) : null}
+        {footer ? <div className="dialog-actions">{footer}</div> : null}
       </div>
     </div>
   );

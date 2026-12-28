@@ -11,10 +11,7 @@ type ConsolePageProps = {
   title?: string;
   /** Replaces the menu-parent description line (the overview reads the event's date, time and place there). */
   description?: ReactNode;
-  /** False when the title is the event name itself (the overview): phones draw no separate event-name line above it. */
-  eventLine?: boolean;
   eventId?: string;
-  eventName?: string;
   /** "Entered" screens (명단 가져오기 · 추첨·투표) name the screen they came from with one link above the title. */
   back?: ConsolePageBack;
   /** Shared header state; pass-through to the header badges slot. */
@@ -55,7 +52,7 @@ export const ACTIONS_BELOW_PAGE_IDS: readonly ConsolePageId[] = [
  * Reopened 2026-12-02 (owner: V3.3 반영): every screen draws its title (h1), one muted description line per
  * menu parent, the right-side actions and the underline tabs. Ordinary menu pages omit breadcrumbs.
  * W21: entered subtasks show a desktop breadcrumb or a phone back control beside the title.
- * Phones keep the plain event name above the title (no date line anywhere).
+ * The event's name stands in the bar above on every width, so the header never repeats it (owner 2026-12-28).
  *
  * Hook-free: title and href resolution are pure registry lookups.
  */
@@ -65,9 +62,7 @@ export default function ConsolePage({
   pageId,
   title,
   description: descriptionOverride,
-  eventLine,
   eventId,
-  eventName,
   back: backProp,
   badges,
   headerActions,
@@ -90,7 +85,6 @@ export default function ConsolePage({
   const headingTitle = entered ? page.title : CONSOLE_PAGES[railPageFor(pageId)].title;
   // A nested task naming its own page (title) or an entered screen (back link) has no menu-parent description.
   const description = entered || title ? undefined : consolePageDescription(pageId);
-  const trimmedName = page.scope === "event" && eventId?.trim() ? eventName?.trim() || undefined : undefined;
 
   const classNames = [styles.page, className].filter(Boolean).join(" ");
 
@@ -98,11 +92,7 @@ export default function ConsolePage({
     <VStack gap={5} className={classNames} data-console-page={pageId}>
       <ConsolePageHeader
         title={title ?? headingTitle}
-        eventName={trimmedName}
-        // Phones: an event screen keeps the event-name line while the name is still loading, so the title and tabs do not jump.
-        reserveEventLine={page.scope === "event" && Boolean(eventId?.trim())}
         description={descriptionOverride ?? description}
-        eventLine={eventLine}
         back={back}
         badges={badges}
         // 「참가자 화면 보기」「대형 화면 보기」는 없앴다(2026-12-24): 머리 오른쪽에는 그 화면의 주 동작만 둔다.

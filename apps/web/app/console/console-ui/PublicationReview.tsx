@@ -32,7 +32,7 @@ export default function PublicationReview({ title, description, changes, destina
     <dd><span className={styles.mobileLabel}>반영할 내용</span>{change.after ? change.afterView ?? change.after : "없음"}</dd>
   </div>;
   return (
-    <ConsoleDialog title={title} description={description ? <span className={styles.description}>{description}</span> : undefined} onClose={onClose} busy={busy} wide stickyChrome
+    <ConsoleDialog title={title} description={description ? <span className={styles.description}>{description}</span> : undefined} onClose={onClose} busy={busy} wide
       footer={<div className={styles.actions}>
         {error ? <p role="alert" className={styles.actionError}>{error}</p> : null}
         <ProductButton type="button" className="button button-secondary" disabled={busy} onClick={onClose}>돌아가기</ProductButton>

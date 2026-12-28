@@ -27,7 +27,7 @@ function clockOf(value: string): string {
 }
 
 function PersonPopup({ eventId, deskId, assignmentId, participantId, fallbackName, actions, onClose }: {
-  eventId: string; deskId: string; assignmentId: string; participantId: string; fallbackName: string; actions?: ReactNode; onClose: () => void;
+  eventId: string; deskId: string; assignmentId: string; participantId: string; fallbackName: string; /** 이 사람에게 할 수 있는 일. 없으면 아래 단추 줄도 없다. */ actions?: ReactNode; onClose: () => void;
 }) {
   const state = useDeskParticipant({ eventId, deskId, assignmentId, participantId });
   const detail = state.status === "ready" ? state.detail : null;
@@ -41,8 +41,7 @@ function PersonPopup({ eventId, deskId, assignmentId, participantId, fallbackNam
     ...detail.extras,
   ] : [];
   return (
-    <ConsoleDialog title="참가자 정보" presentation="popup" onClose={onClose}
-      footer={<>{actions}<ProductButton type="button" variant="primary" onClick={onClose}>확인</ProductButton></>}>
+    <ConsoleDialog title="참가자 정보" onClose={onClose} footer={actions ?? undefined}>
       {error ? <p role="alert" className={styles.note}>{error}</p>
         : !detail ? <p role="status" className={styles.note}>{fallbackName} 정보를 불러오는 중입니다.</p>
         : (
@@ -73,13 +72,15 @@ export default function DeskRecentPanel({ eventId, deskId, assignmentId, eventNa
   const [printFor, setPrintFor] = useState<StaffCheckRow | null>(null);
   const shown = checks.slice(0, limit);
   const count = (value: number | null) => (value === null ? "-" : String(value));
+  const canCorrect = look === "plain" && infoFor !== null && infoFor.id === correctId && onCorrect !== undefined;
+  const canReprint = look === "plain" && infoFor !== null && canPrint && infoFor.action === "IN" && !infoFor.corrected;
   const popups = (
     <>
       {infoFor ? (
         <PersonPopup eventId={eventId} deskId={deskId} assignmentId={assignmentId} participantId={infoFor.participantId} fallbackName={infoFor.name} onClose={() => setInfoFor(null)}
-          actions={look !== "plain" ? null : <>
-            {infoFor.id === correctId && onCorrect ? <ProductButton type="button" variant="destructive" disabled={busy} onClick={() => { setInfoFor(null); onCorrect(); }}>잘못 처리했어요</ProductButton> : null}
-            {canPrint && infoFor.action === "IN" && !infoFor.corrected ? <ProductButton type="button" variant="secondary" disabled={busy} onClick={() => { setPrintFor(infoFor); setInfoFor(null); }}>네임택 인쇄</ProductButton> : null}
+          actions={!canCorrect && !canReprint ? null : <>
+            {canCorrect ? <ProductButton type="button" variant="destructive" disabled={busy} onClick={() => { setInfoFor(null); onCorrect?.(); }}>잘못 처리했어요</ProductButton> : null}
+            {canReprint ? <ProductButton type="button" variant="secondary" disabled={busy} onClick={() => { setPrintFor(infoFor); setInfoFor(null); }}>네임택 인쇄</ProductButton> : null}
           </>} />
       ) : null}
       {printFor ? (

@@ -1,11 +1,8 @@
 "use client";
-import ProductButton from "../../../../ui/ProductButton";
 
 import { useEffect, useRef, useState } from "react";
-import ConsoleDialog from "../../../console-ui/ConsoleDialog";
-import ConsoleFeedback from "../../../console-ui/ConsoleFeedback";
-import ConsoleConfirm from "../../../console-ui/ConsoleConfirm";
-import ConsoleFormActions from "../../../console-ui/ConsoleFormActions";
+import StepDialog, { QUIT_UNSURE } from "../../../console-ui/StepDialog";
+import { StepList, StepNote } from "../../../console-ui/StepParts";
 import { useConsoleDraftGuard } from "../../../console-draft-guard";
 import { consoleFetch } from "../../../../../lib/console-api";
 import { canWriteEvent } from "../../../../../lib/event-capabilities";
@@ -13,7 +10,6 @@ import { cancellationProofMatches } from "../../../../../lib/bulk-cancel-proof";
 import { abandonOperatorAttempt, acknowledgeOperatorReceipt, isOrganizationContextBlock } from "../../../../../lib/operator-context";
 import { forgetOperatorReceipt, manageOperatorReceipt } from "../../../../../lib/operator-receipts";
 import { useOperatorContextSnapshot } from "../../../../../lib/use-operator-context";
-import styles from "./participants.module.css";
 
 type Target = { id: string; name: string; status: string; inside: boolean; company: string; phone: string };
 type ReviewedTarget = Target & { paidPaymentIds: string[] };
@@ -56,7 +52,6 @@ export default function BulkCancelDialog({ eventId, targets, onClose, onRefresh,
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
   const [error, setError] = useState("");
-  const [dismiss, setDismiss] = useState(false);
   const active = useRef(true);
   const operator = useOperatorContextSnapshot();
   useConsoleDraftGuard(Boolean(pending) || busy, "선택한 참가자의 취소 처리 결과가 아직 확인되지 않았습니다.");
@@ -67,7 +62,6 @@ export default function BulkCancelDialog({ eventId, targets, onClose, onRefresh,
   }, [eventId]);
   useEffect(() => pending ? manageOperatorReceipt(pending.commandId) : undefined, [pending]);
 
-  function canClose() { if (busyRef.current) return false; if (pendingRef.current) { setDismiss(true); return false; } return true; }
   async function readReview(first = false) {
     if (readRef.current || busyRef.current || operator.changed) return;
     const controller = new AbortController(); readRef.current = controller; setReading(true); setError("");
@@ -114,7 +108,7 @@ export default function BulkCancelDialog({ eventId, targets, onClose, onRefresh,
         setConflict({ before, latest });
       }
     } catch {
-      if (active.current && readRef.current === controller) setError("최신 참가자와 결제 내역을 확인하지 못했습니다. 연결과 행사 접근 권한을 확인한 뒤 다시 시도하세요.");
+      if (active.current && readRef.current === controller) setError("명단과 결제 내역을 확인하지 못했습니다. 연결을 확인한 뒤 다시 눌러 주세요.");
     } finally {
       window.clearTimeout(timeout);
       if (readRef.current === controller) { readRef.current = null; if (active.current) setReading(false); }
@@ -126,7 +120,7 @@ export default function BulkCancelDialog({ eventId, targets, onClose, onRefresh,
     try { refreshed = await Promise.race([onRefresh(), new Promise<false>((resolve) => { timer = window.setTimeout(() => resolve(false), 12000); })]); }
     finally { window.clearTimeout(timer); }
     if (!refreshed || !active.current) {
-      if (active.current) { pendingRef.current = attempt; setPending(attempt); setError("처리는 확인됐지만 목록을 갱신하지 못했습니다. 다시 확인하세요."); }
+      if (active.current) { pendingRef.current = attempt; setPending(attempt); setError("취소는 됐지만 명단을 다시 불러오지 못했습니다. 「다시 보내기」를 눌러 주세요."); }
       return;
     }
     acknowledgeOperatorReceipt(attempt.commandId); forgetOperatorReceipt(attempt.commandId);
@@ -137,7 +131,7 @@ export default function BulkCancelDialog({ eventId, targets, onClose, onRefresh,
     const attempt = retry ? pendingRef.current : reviewed ? { commandId: id(), targets: reviewed.map((target) => ({ ...target, paidPaymentIds: [...target.paidPaymentIds] })) } : null;
     if (!attempt || !attempt.targets.length || (!retry && attempt.targets.some((target) => target.inside || target.status === "CANCELLED"))) return;
     const uncertainBefore = retry && pendingRef.current?.commandId === attempt.commandId;
-    const mark = () => { pendingRef.current = attempt; setPending(attempt); setError("처리 결과를 확인하지 못했습니다. 서버 확인 또는 같은 요청 다시 시도를 선택하세요."); };
+    const mark = () => { pendingRef.current = attempt; setPending(attempt); setError(""); };
     busyRef.current = true; setBusy(true); setError("");
     try {
       const payload = { ids: attempt.targets.map((target) => target.id), status: "CANCELLED", expectedCancellations: expectedTargets(attempt.targets), requireRosterRefresh: true };
@@ -149,7 +143,7 @@ export default function BulkCancelDialog({ eventId, targets, onClose, onRefresh,
           abandonOperatorAttempt(attempt.commandId); forgetOperatorReceipt(attempt.commandId);
           pendingRef.current = null; setPending(null); setReviewed(null);
           setConflict({ before: attempt.targets, latest: null });
-          setError(""); window.requestAnimationFrame(() => document.getElementById("cancel-conflict-heading")?.focus());
+          setError("");
           return;
         }
         if (uncertainBefore || response.status >= 500 || [408, 425, 429].includes(response.status)) { mark(); return; }
@@ -169,49 +163,64 @@ export default function BulkCancelDialog({ eventId, targets, onClose, onRefresh,
     try {
       const { response, body } = await boundedJson(`/api/events/${encodeURIComponent(eventId)}/command-receipts/${encodeURIComponent(attempt.commandId)}`, { cache: "no-store" });
       if (!active.current) return;
-      if (response.ok && body?.status === "APPLIED" && body.command === "participant.bulk-cancel") setError("서버에 취소 요청 기록이 있습니다. 같은 요청을 다시 시도해 원래 대상의 처리 결과를 확인하세요.");
-      else setError(response.ok && body?.status === "UNCONFIRMED" ? "아직 처리 여부를 확인할 수 없습니다. 잠시 후 다시 확인하세요." : "서버 처리 결과를 확인하지 못했습니다. 접근 권한과 연결을 확인하세요.");
-    } catch { if (active.current) setError("서버에 연결하지 못했습니다. 요청은 다시 보내지 않았습니다."); }
+      if (response.ok && body?.status === "APPLIED" && body.command === "participant.bulk-cancel") setError("서버에 기록이 있습니다. 「다시 보내기」를 눌러 결과를 확인해 주세요.");
+      else setError(response.ok && body?.status === "UNCONFIRMED" ? "아직 알 수 없습니다. 잠시 뒤 다시 확인해 주세요." : "확인하지 못했습니다. 연결을 확인한 뒤 다시 눌러 주세요.");
+    } catch { if (active.current) setError("서버에 연결하지 못했습니다. 다시 눌러 주세요."); }
     finally { busyRef.current = false; if (active.current) setBusy(false); }
   }
-  const show = conflict?.latest ?? reviewed;
-  const canProceed = Boolean(reviewed && !conflict && !reading && !pending && !error && reviewed.every((target) => target.status !== "CANCELLED" && !target.inside));
-  const paidCount = show?.reduce((count, target) => count + target.paidPaymentIds.length, 0) ?? 0;
-  const paidPeople = show?.filter((target) => target.paidPaymentIds.length > 0).length ?? 0;
-  const entries = (list: ReviewedTarget[]) => list.map((target) => <li key={target.id}><strong>{target.name}</strong>{target.company ? ` · ${target.company}` : ""} · {target.phone} · {statusLabel(target.status)}{target.inside ? " · 입장 중" : ""}{target.paidPaymentIds.length ? ` · 환불 요청 ${target.paidPaymentIds.length}건` : ""}</li>);
-  return <ConsoleDialog title="선택한 신청 취소" description={`현재 필터에서 선택한 ${targets.length}명의 신청을 취소합니다.`} onClose={onClose} busy={busy} canClose={canClose} footer={<ConsoleFormActions>
-    <ProductButton type="button" variant="ghost" disabled={busy} onClick={() => { if (canClose()) onClose(); }}>닫기</ProductButton>
-    {!pending ? <ProductButton type="button" variant="destructive" disabled={busy || operator.changed || !canProceed} onClick={() => void execute(false)}>신청 취소</ProductButton> : null}
-  </ConsoleFormActions>}>
-    {reading ? <p role="status">선택한 참가자와 결제 내역을 확인하고 있습니다.</p> : null}
-    {conflict ? <section className={styles.editRecovery} aria-labelledby="cancel-conflict-heading"><h3 id="cancel-conflict-heading" tabIndex={-1}>선택한 참가자 정보가 변경됐습니다</h3>
-      <p>아직 취소하지 않았습니다. 선택한 {targets.length}명을 유지하며 최신 상태를 확인하세요.</p>
-      {conflict.latest ? <>
-        <ul>{conflict.latest.filter((target, index) => {
-          const before = conflict.before[index]; return before.status !== target.status || before.inside !== target.inside ||
-            (before.paidPaymentIds !== null && JSON.stringify([...before.paidPaymentIds].sort()) !== JSON.stringify(target.paidPaymentIds));
-        }).map((target) => { const before = conflict.before.find((item) => item.id === target.id)!; return <li key={target.id}><strong>{target.name}</strong> · {statusLabel(before.status)} → {statusLabel(target.status)}{before.inside !== target.inside ? ` · ${before.inside ? "입장 중" : "입장 중 아님"} → ${target.inside ? "입장 중" : "입장 중 아님"}` : ""}{before.paidPaymentIds !== null && JSON.stringify([...before.paidPaymentIds].sort()) !== JSON.stringify(target.paidPaymentIds) ? ` · 환불 요청 대상 ${before.paidPaymentIds.length}건 → ${target.paidPaymentIds.length}건` : ""}</li>; })}</ul>
-        <p>확인만으로 취소하지 않습니다.</p>
-        {conflict.latest.some((target) => target.status === "CANCELLED") ? <p>이미 취소된 참가자가 있습니다. 명단으로 돌아가 대상을 다시 선택하세요.</p> :
-          <ProductButton type="button" className="button button-secondary" disabled={busy || reading} onClick={() => { setReviewed(conflict.latest); setConflict(null); setError(""); }}>최신 상태로 다시 검토</ProductButton>}
-      </> : <ProductButton type="button" className="button button-secondary" disabled={reading || busy} onClick={() => void readReview()}>{reading ? "최신 명단 확인 중…" : "최신 명단 확인"}</ProductButton>}
-    </section> : null}
-    {show ? <>
-      <p><strong>취소 대상 {show.length}명</strong> · 환불 요청으로 바뀔 결제 {paidCount}건 ({paidPeople}명)</p>
-      <ul>{entries(show.slice(0, 5))}</ul>
-      {show.length > 5 ? <details><summary>나머지 {show.length - 5}명 보기</summary><ul>{entries(show.slice(5))}</ul></details> : null}
-      {show.some((target) => target.inside) ? <div role="note"><p>입장 중인 참가자가 있습니다. 먼저 퇴장 처리한 뒤 최신 명단을 다시 확인하세요.</p>{!conflict ? <ProductButton type="button" className="button button-secondary" disabled={busy || reading} onClick={() => void readReview()}>최신 명단 확인</ProductButton> : null}</div> : null}
-    </> : null}
-    <p>발급된 티켓은 무효화되며 결제 완료 건은 환불 요청 상태로 바뀝니다.</p>
-    {error && !pending ? <ConsoleFeedback kind="error">{error}</ConsoleFeedback> : null}
-    {error && !pending && !conflict && !reading ? <ProductButton type="button" className="button button-secondary" onClick={() => void readReview(true)}>대상 다시 확인</ProductButton> : null}
-    {conflict?.latest?.some((target) => target.status === "CANCELLED") ? <ProductButton type="button" className="button button-secondary" disabled={busy} onClick={() => { void onRefresh().then((ok) => { if (ok && active.current) onClose(); else if (active.current) setError("최신 명단을 불러오지 못했습니다. 다시 시도하세요."); }); }}>명단에서 다시 선택</ProductButton> : null}
-    {pending ? <section className={styles.editRecovery} aria-labelledby="bulk-cancel-recovery"><h3 id="bulk-cancel-recovery">신청 취소 처리 확인 필요</h3>
-      <p>원래 선택한 {pending.targets.length}명의 요청이 반영됐을 수 있습니다. 서버 확인은 요청을 다시 보내지 않습니다.</p>
-      {error ? <p role="alert">{error}</p> : null}
-      <div className={styles.editActions}><ProductButton type="button" className="button button-secondary" disabled={busy || operator.changed} onClick={() => void check()}>서버 처리 확인</ProductButton>
-      <ProductButton type="button" className="button button-secondary" disabled={busy || operator.changed} onClick={() => void execute(true)}>같은 요청 다시 시도</ProductButton></div>
-    </section> : null}
-    {dismiss ? <ConsoleConfirm summary="신청 취소가 이미 반영됐을 수 있습니다. 닫은 뒤 화면의 처리 결과 확인에서 확인하세요." confirmLabel="닫기" onConfirm={onClose} onCancel={() => setDismiss(false)} /> : null}
-  </ConsoleDialog>;
+  const inside = reviewed?.some((target) => target.inside) ?? false;
+  const canProceed = Boolean(reviewed && !conflict && !reading && !pending && !error && !inside && reviewed.every((target) => target.status !== "CANCELLED"));
+  const paidCount = reviewed?.reduce((count, target) => count + target.paidPaymentIds.length, 0) ?? 0;
+  /** 이미 취소된 사람이 섞이면 이 창에서는 이어갈 수 없다: 명단에서 다시 고른다. */
+  const pickAgain = conflict?.latest?.some((target) => target.status === "CANCELLED") ?? false;
+  const frozen = busy || reading || operator.changed;
+  function backToRoster() {
+    void onRefresh().then((ok) => {
+      if (ok && active.current) onClose();
+      else if (active.current) setError("최신 명단을 불러오지 못했습니다. 다시 눌러 주세요.");
+    });
+  }
+  const view = pending ? {
+    key: "unsure", question: "취소됐는지 확인하지 못했습니다", sub: `고른 ${pending.targets.length}명이 이미 취소됐을 수 있습니다. 다시 보내도 두 번 처리되지 않습니다.`,
+    secondary: { label: "처리됐는지 확인", disabled: frozen, onPress: () => void check() },
+    primary: { label: "다시 보내기", disabled: frozen, onPress: () => void execute(true) },
+  } : conflict ? {
+    key: "changed", question: "고른 사람의 정보가 그사이 바뀌었습니다",
+    sub: pickAgain ? "이미 취소된 사람이 있어 명단에서 다시 골라야 합니다. 아직 취소하지 않았습니다." : "아직 취소하지 않았습니다. 바뀐 내용을 보고 다시 정해 주세요.",
+    secondary: { label: "그대로 두기", onPress: onClose },
+    primary: pickAgain ? { label: "명단으로 가기", disabled: frozen, onPress: backToRoster }
+      : conflict.latest ? { label: "이어서 하기", disabled: frozen, onPress: () => { setReviewed(conflict.latest); setConflict(null); setError(""); } }
+        : { label: "바뀐 내용 보기", disabled: frozen, onPress: () => void readReview() },
+  } : {
+    key: "ask", question: `${targets.length}명의 신청을 취소할까요?`,
+    sub: `받은 티켓은 쓸 수 없게 됩니다.${paidCount ? ` 결제한 ${paidCount}건은 환불 요청으로 바뀝니다.` : ""}`,
+    secondary: { label: "그대로 두기", onPress: onClose },
+    primary: error || inside ? { label: "다시 확인하기", disabled: frozen, onPress: () => void readReview(!inside) }
+      : { label: "신청 취소", danger: true, disabled: frozen || !canProceed, onPress: () => void execute(false) },
+  };
+  const changes = conflict?.latest ? conflict.latest.flatMap((target) => {
+    const before = conflict.before.find((item) => item.id === target.id)!;
+    const paidBefore = before.paidPaymentIds === null ? null : before.paidPaymentIds.length;
+    const words = [
+      before.status !== target.status ? `${statusLabel(before.status)} → ${statusLabel(target.status)}` : "",
+      before.inside !== target.inside ? (target.inside ? "입장했습니다" : "퇴장했습니다") : "",
+      paidBefore !== null && JSON.stringify([...before.paidPaymentIds!].sort()) !== JSON.stringify(target.paidPaymentIds) ? `결제 ${paidBefore}건 → ${target.paidPaymentIds.length}건` : "",
+    ].filter(Boolean);
+    return words.length ? [{ key: target.id, title: target.name, note: words.join(" · ") }] : [];
+  }) : null;
+  const people = conflict ? null : (reviewed ?? targets.map((target) => ({ ...target, paidPaymentIds: [] as string[] })));
+  return (
+    <StepDialog stepKey={view.key} small alert form={false} question={view.question} sub={view.sub} busy={busy} error={error}
+      quit={pending ? QUIT_UNSURE : null} onClose={onClose} secondary={view.secondary} primary={view.primary}>
+      {reading ? <StepNote>명단과 결제 내역을 확인하고 있습니다.</StepNote> : null}
+      {inside && !conflict && !pending ? <StepNote>안에 있는 사람이 있습니다. 먼저 퇴장 처리한 뒤 다시 확인해 주세요.</StepNote> : null}
+      {changes ? <StepList label="바뀐 내용" items={changes} /> : null}
+      {people && !pending ? (
+        <StepList label="취소할 사람" items={people.map((target) => ({
+          key: target.id, title: target.name, note: [target.company, target.phone, target.paidPaymentIds.length ? `환불 요청 ${target.paidPaymentIds.length}건` : ""].filter(Boolean).join(" · "),
+          end: <small>{target.inside ? "안에 있음" : statusLabel(target.status)}</small>,
+        }))} />
+      ) : null}
+    </StepDialog>
+  );
 }

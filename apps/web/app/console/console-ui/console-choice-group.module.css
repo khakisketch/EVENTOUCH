@@ -34,12 +34,10 @@
   margin: 0;
   padding: 0;
   border: 0;
-  accent-color: var(--brand-text);
+  accent-color: var(--ink);
   cursor: inherit;
 }
 .choiceLabel { word-break: keep-all; overflow-wrap: anywhere; }
-.choiceOption:hover .choiceLabel,
-.choiceOption:has(:checked) .choiceLabel { color: var(--brand-text); }
 .choiceGroup:disabled .choiceOption,
 .choiceOption:has(:disabled) { cursor: not-allowed; opacity: 0.65; }
 .choiceHint { margin: var(--s1) 0 0; color: var(--muted); font-size: var(--small); word-break: keep-all; }

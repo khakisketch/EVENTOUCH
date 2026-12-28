@@ -194,8 +194,8 @@ export default function SceneDeck({ eventId, scenes, startId, context, onAirId, 
           <>
             <ProductButton type="button" variant="ghost" disabled={busy || dirty || !current} title={dirty ? "저장한 뒤에 열 수 있습니다" : "저장한 장면을 목록 순서대로 ←/→ 로 넘깁니다"}
               onClick={() => current && void present(current)}>화면으로 열기</ProductButton>
-            <ProductButton type="button" variant="ghost" disabled={busy || dirty || !current || onAirId === current.id} title={dirty ? "저장한 뒤에 띄울 수 있습니다" : undefined}
-              onClick={() => current && confirmAction.ask({ summary: `‘${nameOf(current)}’ 장면을 대형 화면에 띄울까요? 지금 나가던 화면이 바뀝니다.`, confirmLabel: "대형 화면에 띄우기", run: () => { void show(current); } })}>{current && onAirId === current.id ? "지금 화면에 나가는 중" : "대형 화면에 띄우기"}</ProductButton>
+            {onShow ? null : <ProductButton type="button" variant="ghost" disabled={busy || dirty || !current || onAirId === current.id} title={dirty ? "저장한 뒤에 띄울 수 있습니다" : undefined}
+              onClick={() => current && confirmAction.ask({ summary: `‘${nameOf(current)}’ 장면을 대형 화면에 띄울까요? 지금 나가던 화면이 바뀝니다.`, confirmLabel: "대형 화면에 띄우기", run: () => { void show(current); } })}>{current && onAirId === current.id ? "지금 화면에 나가는 중" : "대형 화면에 띄우기"}</ProductButton>}
           </>
         ) : null}
         {onShow && current && !dirty
@@ -257,7 +257,7 @@ export default function SceneDeck({ eventId, scenes, startId, context, onAirId, 
               <ProductButton type="button" variant="ghost" disabled={busy || !current || scenes.length >= SCENES_MAX} onClick={() => current && copy(current)}>복제</ProductButton>
               <ProductButton type="button" variant="destructive" disabled={busy || !current} onClick={() => current && setDeleting(current)}>삭제</ProductButton>
             </div>
-            <p className={styles.help}>끌어서 순서를 바꾸거나 ▲▼ 를 누르세요. 이 순서가 라이브 이벤트 현황에서 장면을 ←/→ 로 넘기는 순서입니다.</p>
+            <p className={styles.help}>끌어서 순서를 바꾸거나 ▲▼ 를 누르세요.{canShow ? " 「화면으로 열기」에서 ←/→ 로 넘기는 순서입니다." : ""}</p>
           </div>
         </nav>
         <main className={styles.main}>
@@ -272,7 +272,7 @@ export default function SceneDeck({ eventId, scenes, startId, context, onAirId, 
       </div>
 
       {choosing ? (
-        <ConsoleDialog title="새 장면: 시작 틀을 고르세요" titleId="scene-frame-title" presentation="modal" wide onClose={() => setChoosing(false)}
+        <ConsoleDialog title="새 장면: 시작 틀을 고르세요" titleId="scene-frame-title" wide onClose={() => setChoosing(false)}
           description="고르면 그 모양의 글·QR·시간이 놓인 장면이 만들어집니다. 만든 뒤 마음대로 고칩니다.">
           <ul className={styles.frames}>
             {[...START_FRAMES, "blank" as const].map((frame) => {
@@ -298,11 +298,11 @@ export default function SceneDeck({ eventId, scenes, startId, context, onAirId, 
       {confirmAction.dialog}
       {deleting ? (
         <ConsoleConfirm summary={`‘${nameOf(deleting)}’ 장면을 삭제할까요? 대형 화면에 나가고 있으면 기본 안내로 돌아가고, 오늘 순서에서도 빠집니다.`}
-          confirmLabel="삭제" tone="danger" presentation="dialog" dialogTitle="장면 삭제" busy={busy}
+          confirmLabel="삭제" tone="danger" busy={busy}
           onConfirm={() => void remove(deleting)} onCancel={() => setDeleting(null)} />
       ) : null}
       {guard ? (
-        <ConsoleConfirm summary="저장하지 않은 변경이 있습니다. 버리고 계속할까요?" confirmLabel="버리고 계속" tone="danger" presentation="dialog" dialogTitle="저장하지 않은 변경"
+        <ConsoleConfirm summary="저장하지 않은 변경이 있습니다. 버리고 계속할까요?" confirmLabel="버리고 계속" tone="danger"
           onConfirm={() => { const next = guard; setGuard(null); next(); }} onCancel={() => setGuard(null)} />
       ) : null}
     </div>

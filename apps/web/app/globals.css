@@ -119,7 +119,7 @@ textarea {
   min-height: 44px;
   padding: var(--s2) var(--s3);
   border: 1px solid var(--line-strong);
-  border-radius: var(--radius-medium);
+  border-radius: var(--r-ctl);
   background: var(--paper);
   color: var(--ink);
   caret-color: var(--brand-text);
@@ -130,12 +130,17 @@ input::placeholder {
   opacity: 1;
 }
 
+/* What is chosen is drawn in ink; orange is only for the one thing to press (owner 2026-12-28). */
+input[type="checkbox"],
+input[type="radio"] {
+  accent-color: var(--ink);
+}
+
 input[type="checkbox"] {
   width: 20px;
   height: 20px;
   min-height: 20px;
   flex: none;
-  accent-color: var(--brand-text);
 }
 
 label {
@@ -271,7 +276,7 @@ select[aria-invalid="true"] {
   gap: var(--s2);
   padding: var(--s2) var(--s4);
   border: 1px solid var(--line-strong);
-  border-radius: var(--radius-medium);
+  border-radius: var(--r-ctl);
   background: var(--paper);
   color: var(--ink);
   font-weight: 600;
@@ -846,7 +851,7 @@ a.pill:hover {
   margin-right: 0;
   padding-inline: var(--s2);
   border: 1px solid transparent;
-  border-radius: var(--radius-medium);
+  border-radius: var(--r-ctl);
   color: var(--ink);
   font-weight: 600;
   text-decoration: none;
@@ -1921,7 +1926,7 @@ svg.console-brand-mark {
   min-height: 44px;
   padding: var(--s2) var(--s3);
   border: 1px solid var(--line-strong);
-  border-radius: var(--radius-small);
+  border-radius: var(--r-ctl);
   font: inherit;
 }
 
@@ -2089,7 +2094,7 @@ svg.console-brand-mark {
   align-items: center;
   padding: var(--s2) var(--s4);
   border: 1px solid var(--line-strong);
-  border-radius: var(--radius-medium);
+  border-radius: var(--r-ctl);
   background: var(--paper);
   color: var(--ink);
   font: inherit;

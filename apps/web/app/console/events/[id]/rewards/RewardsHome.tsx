@@ -95,7 +95,7 @@ function Ready({ eventId, data, stale, reload }: { eventId: string; data: Extrac
   };
 
   return (
-    <ConsolePage pageId="rewards" eventId={eventId} eventName={model.eventName || undefined}>
+    <ConsolePage pageId="rewards" eventId={eventId}>
       <PageNotices done={done} onClear={() => setDone("")} stale={stale} onReload={reload} archived={archived} locked={!canEdit && "수령 처리를 하려면"} />
       <div className={styles.page} data-rewards="">
         {facts.prizes.length ? (

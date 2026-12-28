@@ -53,8 +53,6 @@ export function parseMessagesBootstrap(input: { eventId: string; meOk: boolean; 
   const workspaces = asRecord(bootstrap.workspaces);
   const workspace = asRecord(workspaces?.[eventId]);
   if (!event || !workspace) return { kind: "notFound" };
-  const clients = Array.isArray(bootstrap.clients) ? bootstrap.clients : [];
-  const client = clients.map(asRecord).find((item) => item?.id === event.clientId);
   const venue = asRecord(workspace.venue);
   const scopedIntegrations = parseOrgIntegrations(bootstrap.integrations);
   const schedule = asRecord(bootstrap.messageSchedule);
@@ -81,13 +79,7 @@ export function parseMessagesBootstrap(input: { eventId: string; meOk: boolean; 
       eventName: text(event.name, eventId),
       eventDate: text(event.date),
       stage: text(event.stage).toUpperCase(),
-      eventMeta: {
-        clientName: text(client?.name),
-        date: text(event.date),
-        start: text(event.start),
-        end: text(event.end),
-        venue: text(venue?.name) || text(event.venue),
-      },
+      eventMeta: { start: text(event.start), end: text(event.end), venue: text(venue?.name) || text(event.venue) },
       canManage,
       canWriteMessages,
       // Display authority for the send path below: the current org's

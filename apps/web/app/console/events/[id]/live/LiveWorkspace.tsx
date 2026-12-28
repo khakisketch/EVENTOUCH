@@ -223,7 +223,7 @@ export default function LiveWorkspace({ eventId }: { eventId: string }) {
   // Before 진행 중 nothing here can run, so say how to get there.
   if (model.stage === "DRAFT" || model.stage === "READY") {
     return (
-      <ConsolePage pageId="live" eventId={eventId} eventName={model.eventName || undefined}>
+      <ConsolePage pageId="live" eventId={eventId}>
         <section className={styles.gate} aria-labelledby="live-gate-heading" data-live-gate="before">
           <h2 id="live-gate-heading">행사를 진행 중 단계로 바꾸면 사용할 수 있습니다</h2>
           <p>현장 모드는 행사 당일에 무대 옆에서 켜 두는 진행 화면입니다. 지금은 {model.stage === "DRAFT" ? "준비 중" : "운영 준비"} 단계입니다.</p>
@@ -403,7 +403,7 @@ export default function LiveWorkspace({ eventId }: { eventId: string }) {
   );
 
   return (
-    <ConsolePage pageId="live" eventId={eventId} eventName={model.eventName || undefined}>
+    <ConsolePage pageId="live" eventId={eventId}>
       <div className={styles.room} data-live-room data-stage={model.stage}>
         <header className={styles.top}>
           <div className={styles.topMain}>
@@ -510,7 +510,7 @@ export default function LiveWorkspace({ eventId }: { eventId: string }) {
         </div>
       </div>
       {styleScope !== null && can.style ? (
-        <ConsoleDialog title="화면 꾸미기" presentation="popup" onClose={() => setStyleScope(null)} description="행사장 대형 화면과 독립 스크린의 모든 라이브 장면에 적용됩니다. 비워 두면 원래 화면입니다.">
+        <ConsoleDialog title="화면 꾸미기" onClose={() => setStyleScope(null)} description="행사장 대형 화면과 독립 스크린의 모든 라이브 장면에 적용됩니다. 비워 두면 원래 화면입니다.">
           <LiveStyleEditor
             eventId={eventId} eventName={model.eventName} eventSlug={model.eventSlug}
             modules={model.modules.map((module) => ({ id: module.id, title: module.title, type: module.type }))}

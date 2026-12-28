@@ -1,14 +1,14 @@
 /* Reopened 2026-12-02 (owner: V3.3 반영, docs/design-decisions.md V1·V5·V6): every screen draws the title (h1), one muted
    description line per menu parent, the right-side actions and the underline tabs; the tabs' own hairline closes the header.
-   Phones read event name, title, description, actions, tabs (top ascending). Entered screens keep one hairline under
+   Phones read title, description, actions, tabs (top ascending). Entered screens keep one hairline under
    their back link and title. */
 .pageHeader {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-areas: "back back" "meta meta" "title actions" "desc desc" "switch switch" "badges badges";
+  grid-template-areas: "back back" "title actions" "desc desc" "switch switch" "badges badges";
   /* The title row is exactly one control high whatever sits in it (a 45px button or chip must not push the tabs under it
      down by a pixel on one screen of a bundle and not on the next): taller content overflows it, centred. */
-  grid-template-rows: auto auto var(--control-min-size) auto auto auto;
+  grid-template-rows: auto var(--control-min-size) auto auto auto;
   align-items: center;
   column-gap: var(--s5);
   row-gap: 0;
@@ -16,7 +16,7 @@
 }
 .pageHeader:not(:has(.pageActions)) {
   grid-template-columns: minmax(0, 1fr);
-  grid-template-areas: "back" "meta" "title" "desc" "switch" "badges";
+  grid-template-areas: "back" "title" "desc" "switch" "badges";
 }
 .pageHeader[data-entered] {
   padding-bottom: var(--s5);
@@ -102,23 +102,6 @@
   text-underline-offset: 3px;
 }
 .backLink svg { width: 16px; height: 16px; margin-inline-start: -4px; }
-.pageSubline {
-  grid-area: meta;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--s1) var(--s3);
-  min-width: 0;
-}
-.pageMeta {
-  margin: 0;
-  color: var(--muted);
-  font-size: var(--small);
-  line-height: 1.5;
-  font-variant-numeric: tabular-nums;
-  word-break: keep-all;
-  overflow-wrap: anywhere;
-}
 .pageBadges {
   grid-area: badges;
   display: flex;
@@ -354,33 +337,6 @@
   min-width: 0;
   /* Beyond the cap the page sits in the middle of the work surface instead of leaving a one-sided gap. */
   margin-inline: auto;
-}
-
-/* Phones collapse the rail, so the plain event name sits above the title there (no date line);
-   wide screens already read the event in the rail. */
-.pageSubline .pageMeta {
-  margin: 0;
-  min-width: 0;
-}
-@media (min-width: 769px) {
-  .pageSubline { display: none; }
-}
-/* The overview's title is the event name, so it draws no event-name line above it on phones either. */
-.pageHeader[data-event-line="off"] .pageSubline { display: none; }
-/* A long event name takes up to two lines instead of being cut (the overview only; every other title stays one line). */
-.pageHeader[data-event-line="off"] .pageIdentity h1 {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  white-space: normal;
-  /* Korean names break between words (「개발자 / 컨퍼런스」, not 「개발 / 자」); one overlong word still wraps. */
-  word-break: keep-all;
-  overflow-wrap: anywhere;
-  line-height: 1.2;
-  padding-block: var(--s1);
-}
-@media (min-width: 769px) {
-  .pageHeader[data-event-line="off"] { grid-template-rows: auto auto minmax(var(--control-min-size), auto) auto auto auto; }
 }
 
 /* ------------------------------------------------------------------
@@ -783,24 +739,26 @@
    while busy, scroll lock and focus restore live in ConsoleDialog.
    ------------------------------------------------------------------ */
 
-:global(.dialog).dialogWide {
-  width: min(100%, 960px);
+/* 창의 틀은 하나다(owner 2026-12-28: 창마다 모양이 달라 뒤죽박죽): 폭 600px, 제목과 오른쪽 위 ✕, 아래 단추 줄은 제자리에 있고 내용만 움직인다. */
+:global(.dialog).framedPanel { display: flex; flex-direction: column; gap: var(--s3); width: min(100%, 600px); padding-block: 0; }
+.framedPanel > * { flex: none; }
+:global(.dialog).framedPanel.dialogWide { width: min(100%, 960px); }
+.dialogTop {
+  position: sticky; top: 0; z-index: 2; display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s3);
+  margin-inline: calc(-1 * var(--s5)); padding: var(--s5) var(--s5) var(--s2); background: var(--paper);
 }
-
-/* Popup: details, lists and forms in the middle of the page (owner 2026-12-28: no side panels, no bottom sheets). */
-:global(.dialog).popupPanel {
-  align-content: start;
-  width: min(100%, 560px);
-  border: 0;
-  border-radius: var(--radius-card);
+.dialogTop > h2 { min-width: 0; font-size: var(--text-xl); font-weight: var(--fw-heavy); letter-spacing: var(--ls-heading); line-height: 30px; }
+.framedPanel > :global(.dialog-actions) {
+  position: sticky; bottom: 0; z-index: 2; align-items: center;
+  margin: auto calc(-1 * var(--s5)) 0; padding: var(--s3) var(--s5) var(--s5); background: var(--paper);
 }
+.framedPanel:not(:has(> :global(.dialog-actions))) { padding-bottom: var(--s5); }
+/* 휴대폰에서도 창의 단추는 오른쪽에 한 줄로 선다: 창마다 가로·세로가 달라지지 않는다. */
+.framedPanel .formActionsButtons { width: auto; }
+.framedPanel .formActionsButtons > :global(.button), .framedPanel .formActionsButtons :global(.astryx-button) { flex: 0 1 auto; }
 
-:global(.dialog).popupPanel > h2 {
-  font-size: var(--h3);
-}
-
-/* 팝업의 닫기는 어디서나 오른쪽 위 ✕ 하나다(owner 2026-12-28: 창마다 모양이 달라 뒤죽박죽). 「하나씩 묻기」 창과 같은 모양. */
-.dialogClose { display: grid; flex: none; width: 44px; height: 44px; margin: -6px -10px -6px 0; place-items: center; border: 0; border-radius: var(--r-ctl); background: transparent; color: var(--muted); cursor: pointer; }
+/* 「하나씩 묻기」 창과 같은 ✕. */
+.dialogClose { display: grid; flex: none; width: 44px; height: 44px; margin: -7px -10px -7px 0; place-items: center; border: 0; border-radius: var(--r-ctl); background: transparent; color: var(--muted); cursor: pointer; }
 .dialogClose:hover:not(:disabled) { background: var(--chip-neutral); color: var(--ink); }
 .dialogClose:disabled { cursor: default; opacity: 0.5; }
 .dialogClose svg { width: 24px; height: 24px; }
@@ -881,6 +839,18 @@
     max-height: none;
     border-radius: 0;
   }
+
+  /* 예·아니요만 묻는 작은 창은 휴대폰에서도 화면을 덮지 않고 가운데에 뜬다. */
+  :global(.dialog-backdrop).stepsBackdrop:has([data-small="ask"]) {
+    place-items: center;
+    padding: var(--s4);
+  }
+
+  :global(.dialog).stepsPanel:has([data-small="ask"]) {
+    height: auto;
+    max-height: calc(100svh - var(--s4) * 2);
+    border-radius: var(--radius-card);
+  }
 }
 
 .dialogDescription {
@@ -910,6 +880,14 @@
 
 .formGrid > * {
   min-width: 0;
+}
+
+/* 칸 이름 옆의 「필수」「선택」(FieldLabel). */
+.fieldLabel > small {
+  margin-inline-start: var(--s2);
+  color: var(--muted);
+  font-size: var(--text-xs);
+  font-weight: var(--fw-regular);
 }
 
 @media (max-width: 768px) {
@@ -1051,37 +1029,6 @@
 }
 
 /* ------------------------------------------------------------------
-   In-place confirmation for commands that cannot be undone. The screen
-   states the concrete effect, then the operator confirms here. One
-   grammar everywhere, so a risky action never hides in a native
-   browser dialog.
-   ------------------------------------------------------------------ */
-
-.confirmRegion {
-  display: grid;
-  gap: var(--s2);
-  margin: var(--s2) 0;
-  padding: var(--s3);
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-medium);
-  background: var(--surface-muted);
-}
-
-.confirmSummary {
-  margin: 0;
-  color: var(--ink);
-  font-size: var(--small);
-  word-break: keep-all;
-  overflow-wrap: anywhere;
-}
-
-.confirmActions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s2);
-}
-
-/* ------------------------------------------------------------------
    Print: hide editing and navigation chrome, keep article content.
    Toolbars (filters/actions/selection), the section jump nav, form
    action rows, the header action slot and per-record buttons
@@ -1096,22 +1043,19 @@
  .pageHeader { column-gap: var(--s3); }
  .pageHeader[data-entered] { padding-bottom: var(--s4); }
  .pageIdentity h1 { font-size: 26px; line-height: var(--lh-tight); }
- /* Phone order (W10, 2026-12-02, owner: "참가자 추가가 따로 밑에 있어 어색해 옆으로"): event name, then the TITLE ROW (title left,
+ /* Phone order (W10, 2026-12-02, owner: "참가자 추가가 따로 밑에 있어 어색해 옆으로"): the TITLE ROW (title left,
     the page's one action right, always one 44px row), description, tabs. The row is 44px with or without an action, so a
     bundle's tabs keep one y on every screen and nothing moves while a screen loads (V6, V12, W2). */
  .pageHeader:not([data-actions="below"]) {
   grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-areas: "back back" "meta meta" "title actions" "desc desc" "switch switch" "badges badges";
-  grid-template-rows: auto auto var(--control-min-size) auto auto auto;
+  grid-template-areas: "back back" "title actions" "desc desc" "switch switch" "badges badges";
+  grid-template-rows: auto var(--control-min-size) auto auto auto;
  }
  .pageHeader:not([data-actions="below"]):not(:has(.pageActions)) {
   grid-template-columns: minmax(0, 1fr);
-  grid-template-areas: "back" "meta" "title" "desc" "switch" "badges";
+  grid-template-areas: "back" "title" "desc" "switch" "badges";
  }
- .pageHeader:not([data-actions="below"]):not([data-event-line="off"]) .pageIdentity h1 { line-height: var(--control-min-size); }
- /* The overview's title is the event name (up to two lines): its row grows with it, never below one control. */
- .pageHeader[data-event-line="off"]:not([data-actions="below"]) { grid-template-rows: auto auto minmax(var(--control-min-size), auto) auto auto auto; }
- .pageHeader[data-event-line="off"]:not([data-actions="below"]):not(:has(.pageActions)) { grid-template-rows: auto auto minmax(var(--control-min-size), auto) auto auto auto; }
+ .pageHeader:not([data-actions="below"]) .pageIdentity h1 { line-height: var(--control-min-size); }
  .pageHeader:not([data-actions="below"]) .pageActions { justify-content: flex-end; flex-wrap: nowrap; min-height: 0; margin-top: 0; }
  .pageHeader:not([data-actions="below"]) .pageActions > * { flex-shrink: 0; }
  .pageActions > :global(.console-header-group) { flex-wrap: wrap; }
@@ -1121,14 +1065,14 @@
     (V3.3 V6); it is exactly one line and never wraps (see use-phone-viewport.ts for the 더 보기 menu that keeps it so). */
  .pageHeader[data-actions="below"] {
   grid-template-columns: minmax(0, 1fr);
-  grid-template-areas: "back" "meta" "title" "desc" "actions" "switch" "badges";
+  grid-template-areas: "back" "title" "desc" "actions" "switch" "badges";
   grid-template-rows: none;
  }
  /* A header with a state chip beside the title keeps the 44px row of the chip's touch target, whether the chip has arrived yet or not. */
  .pageHeader[data-actions="below"]:has(.pageTitleGroup) .pageIdentity h1 { line-height: var(--control-min-size); }
  .pageHeader[data-actions="below"] .pageActions { justify-content: flex-start; min-height: var(--control-min-size); margin-top: var(--s3); }
- .pageHeader[data-actions="below"]:has(.pageSwitch:not(:empty)) { grid-template-rows: auto auto auto auto calc(var(--control-min-size) + var(--s3)) auto auto; }
- .pageHeader[data-actions="below"]:has(.pageTitleGroup):has(.pageSwitch:not(:empty)) { grid-template-rows: auto auto var(--control-min-size) auto calc(var(--control-min-size) + var(--s3)) auto auto; }
+ .pageHeader[data-actions="below"]:has(.pageSwitch:not(:empty)) { grid-template-rows: auto auto auto calc(var(--control-min-size) + var(--s3)) auto auto; }
+ .pageHeader[data-actions="below"]:has(.pageTitleGroup):has(.pageSwitch:not(:empty)) { grid-template-rows: auto var(--control-min-size) auto calc(var(--control-min-size) + var(--s3)) auto auto; }
  .pageHeader[data-actions="below"]:has(.pageSwitch:not(:empty)) .pageTitleGroup { flex-wrap: nowrap; }
  .pageHeader[data-actions="below"]:has(.pageSwitch:not(:empty)) .pageActions { align-self: start; flex-wrap: nowrap; height: var(--control-min-size); min-height: 0; margin-top: var(--s3); }
  .pageHeader[data-actions="below"]:has(.pageSwitch:not(:empty)) .pageActions > * { flex-shrink: 0; }
@@ -1232,21 +1176,6 @@
   .mobileBack:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 }
 
-/* W42: the popup keeps its title and its action row in place; only the body scrolls. */
-:global(.dialog).popupPanel[data-framed] { display: flex; flex-direction: column; gap: var(--s3); padding-block: 0; }
-.popupPanel[data-framed] > * { flex: none; }
-:global(.dialog).popupPanel[data-framed] > h2 {
-  position: sticky; top: 0; z-index: 2;
-  margin: 0 calc(-1 * var(--s5)); padding: var(--s4) var(--s5);
-  border-bottom: 1px solid var(--line); background: var(--paper);
-}
-.popupPanel[data-framed] > :global(.dialog-actions) {
-  position: sticky; bottom: 0; z-index: 2; align-items: center;
-  margin: auto calc(-1 * var(--s5)) 0; padding: var(--s3) var(--s5);
-  border-top: 1px solid var(--line); background: var(--paper);
-}
-.popupPanel[data-framed]:not(:has(> :global(.dialog-actions))) { padding-bottom: var(--s5); }
-
 /* W49: on the event page tabs the save/publish buttons stay at the bottom, in the same place on every tab. */
 :global([data-console-page="attendeePage"]) .pageActions,
 :global([data-console-page="form"]) .pageActions {
@@ -1277,7 +1206,7 @@
 
 /* 2026-12-23: 페이지 꾸미기 shows all its buttons, so on a narrower window they take their own line and the title stays. */
 @media (min-width: 769px) and (max-width: 1279px) {
-  :global([data-console-page="attendeePage"]) .pageHeader:has(.pageActions) { grid-template-columns: minmax(0, 1fr); grid-template-areas: "back" "meta" "title" "desc" "actions" "switch" "badges"; grid-template-rows: auto auto var(--control-min-size) auto auto auto auto; }
+  :global([data-console-page="attendeePage"]) .pageHeader:has(.pageActions) { grid-template-columns: minmax(0, 1fr); grid-template-areas: "back" "title" "desc" "actions" "switch" "badges"; grid-template-rows: auto var(--control-min-size) auto auto auto auto; }
   :global([data-console-page="attendeePage"]) .pageHeader .pageActions { justify-content: flex-start; margin-top: var(--s3); }
 }
 
@@ -1287,7 +1216,7 @@
 
 /* W66: the event operations task controls share the navigation row. */
 @media (min-width: 769px) {
-  :global(:is([data-console-page="programs"], [data-console-page="operations"], [data-console-page="rewards"], [data-entry-head])) .pageHeader:has(.pageActions):has(.pageSwitch:not(:empty)) { grid-template-areas: "back back" "meta meta" "title title" "desc desc" "switch actions" "badges badges"; grid-template-rows: auto auto var(--control-min-size) auto auto auto; border-bottom: 1px solid var(--line); }
+  :global(:is([data-console-page="programs"], [data-console-page="operations"], [data-console-page="rewards"], [data-entry-head])) .pageHeader:has(.pageActions):has(.pageSwitch:not(:empty)) { grid-template-areas: "back back" "title title" "desc desc" "switch actions" "badges badges"; grid-template-rows: auto var(--control-min-size) auto auto auto; border-bottom: 1px solid var(--line); }
   :global(:is([data-console-page="programs"], [data-console-page="operations"], [data-console-page="rewards"], [data-entry-head])) .pageHeader .pageActions { align-self: end; margin-bottom: var(--s1); }
   /* The header already draws the full-width 1px line; the tab strip's own line stacked on it, so only the span under the tabs read as 2px. */
   :global(:is([data-console-page="programs"], [data-console-page="operations"], [data-console-page="rewards"], [data-entry-head])) .pageHeader:has(.pageActions):has(.pageSwitch:not(:empty)) .pageSwitch > * { border-bottom-color: transparent; }
@@ -1295,15 +1224,15 @@
 
 /* W69: preserve the report title and keep its exports beside or below the work tabs. */
 @media (min-width: 769px) {
-  :global([data-console-page="reports"]) .pageHeader:has(.pageActions):has(.pageSwitch:not(:empty)) { grid-template-areas: "back back" "meta meta" "title title" "desc desc" "switch actions" "badges badges"; grid-template-rows: auto auto var(--control-min-size) auto auto auto; border-bottom: 1px solid var(--line); }
+  :global([data-console-page="reports"]) .pageHeader:has(.pageActions):has(.pageSwitch:not(:empty)) { grid-template-areas: "back back" "title title" "desc desc" "switch actions" "badges badges"; grid-template-rows: auto var(--control-min-size) auto auto auto; border-bottom: 1px solid var(--line); }
   :global([data-console-page="reports"]) .pageHeader .pageActions { align-self: end; margin-bottom: var(--s1); }
 }
 @media (max-width: 768px) {
-  :global([data-console-page="reports"]) .pageHeader[data-actions="below"] { grid-template-areas: "back" "meta" "title" "desc" "switch" "actions" "badges"; grid-template-rows: none; }
+  :global([data-console-page="reports"]) .pageHeader[data-actions="below"] { grid-template-areas: "back" "title" "desc" "switch" "actions" "badges"; grid-template-rows: none; }
   /* The row template of a title chip + tabs header (above) is written for the order actions-then-tabs: its fifth row is 56px.
      Here the tabs come fifth, and a 60px tab strip (16px margin + 44px) centred in a 56px row sat 2px higher than on the 사진 and
      기간 분석 screens of the same bundle. The title row keeps one control height; the rest sizes to its content. */
-  :global([data-console-page="reports"]) .pageHeader[data-actions="below"]:has(.pageTitleGroup):has(.pageSwitch:not(:empty)) { grid-template-rows: auto auto var(--control-min-size) auto auto auto auto; }
+  :global([data-console-page="reports"]) .pageHeader[data-actions="below"]:has(.pageTitleGroup):has(.pageSwitch:not(:empty)) { grid-template-rows: auto var(--control-min-size) auto auto auto auto; }
   :global([data-console-page="reports"]) .pageHeader[data-actions="below"] .pageActions.pageActions { flex-wrap: wrap; height: auto; margin: 0; gap: var(--s2); }
   :global([data-console-page="reports"]) .pageActions.pageActions > * { flex: 1 1 auto; padding-inline: var(--s2); }
   :global([data-console-page="reports"]) .pageTitleGroup { justify-content: space-between; }

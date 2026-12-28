@@ -57,7 +57,7 @@ const record = (value: unknown): Record<string, unknown> | null => value && type
 const text = (value: unknown) => typeof value === "string" ? value : "";
 
 function deskLabel(desk: Record<string, unknown>): string {
-  return text(desk.name).trim() || "입장 데스크";
+  return text(desk.name).trim() || "출입구";
 }
 
 // Desks an operator can scan people in at: open, and set to 입장 (IN). A desk
@@ -75,7 +75,7 @@ export function readEntryDesks(workspace: Record<string, unknown>): EntryDesk[] 
   return desks;
 }
 
-// "입장함 · 시각 · 데스크": the newest uncorrected entry per participant.
+// "입장함 · 시각 · 출입구": the newest uncorrected entry per participant.
 export function readEntryRecords(workspace: Record<string, unknown>): EntryRecords | null {
   if (!Array.isArray(workspace.checks) || workspace.checksAvailable === false) return null;
   const names = new Map<string, string>();
@@ -109,10 +109,6 @@ export function formatEntryTime(value: string, now = new Date()): string {
     : { month: "numeric", day: "numeric", hour: "numeric", minute: "2-digit" }).format(date);
 }
 
-export function deskPhrase(name: string): string {
-  return /데스크$/.test(name) ? name : `${name} 데스크`;
-}
-
 // What the sheet (and the post-registration notice) may offer for one person.
 // Mirrors the server rules only to explain them in advance; the server stays
 // the authority and re-checks every one of them.
@@ -130,7 +126,7 @@ export function entryState(person: EntryPerson, context: EntryContext): EntrySta
   if (person.presenceUnknown || person.attendanceReview) return { kind: "reason", text: "출입 기록을 확인한 뒤 입장 처리할 수 있습니다.", deskLink: false };
   if (["expired", "revoked", "cancelled"].includes(person.ticketReview)) return { kind: "reason", text: "티켓 상태를 확인한 뒤 입장 처리할 수 있습니다.", deskLink: false };
   if (!["FREE", "PAID"].includes(person.paymentStatus.toUpperCase())) return { kind: "reason", text: "결제가 완료된 뒤 입장 처리할 수 있습니다.", deskLink: false };
-  if (context.desks === null) return { kind: "reason", text: "입장 데스크를 확인할 수 없습니다. 목록을 새로고침한 뒤 다시 시도해 주세요.", deskLink: false };
+  if (context.desks === null) return { kind: "reason", text: "출입구를 확인할 수 없어 지금은 입장 처리할 수 없습니다. 잠시 뒤 다시 확인해 주세요.", deskLink: false };
   if (!context.desks.length) return { kind: "reason", text: "입장 받을 준비가 안 됐습니다 — 「입장·퇴장」에서 다시 받기를 누르세요.", deskLink: true };
   return { kind: "ready", desks: context.desks };
 }
@@ -150,8 +146,8 @@ export type EntryDone = { participantId: string; name: string; deskName: string 
 // The server rejects with a sentence the operator can read; add what to do next.
 const NEXT_STEP: Record<string, string> = {
   ALREADY_CHECKED_IN: "명단에서 입장 상태를 확인하세요.",
-  DESK_CLOSED: "다른 데스크를 선택하거나 「입장·퇴장」에서 다시 받기를 누르세요.",
-  DESK_ACTION_CHANGED: "데스크 목록을 새로 불러왔습니다. 입장 데스크를 다시 선택하세요.",
+  DESK_CLOSED: "다른 출입구를 고르거나 「입장·퇴장」에서 「다시 받기」를 누르세요.",
+  DESK_ACTION_CHANGED: "출입구가 바뀌어 새로 불러왔습니다. 출입구를 다시 골라 주세요.",
   CHECK_ATTENDANCE_REVIEW_REQUIRED: "참가자 상세의 출입 상태 확인에서 먼저 정리하세요.",
   CHECK_SOURCE_UNAVAILABLE: "목록을 새로고침한 뒤 다시 시도하세요. 계속되면 조직 관리자에게 문의하세요.",
   TICKET_STATUS_CONFLICT: "신청 상태와 취소 기록을 먼저 확인하세요.",
@@ -313,7 +309,7 @@ export function useOnsiteEntry({ eventId, gate, onRefresh, onDone }: {
 
   function begin(target: { id: string; name: string }, desk: EntryDesk | null) {
     if (!desk || busy || attemptRef.current) return;
-    void execute({ commandId: newCommandId(), participantId: target.id, name: target.name, deskId: desk.id, deskName: deskPhrase(desk.name) }, false);
+    void execute({ commandId: newCommandId(), participantId: target.id, name: target.name, deskId: desk.id, deskName: desk.name }, false);
   }
   function retry() {
     const attempt = attemptRef.current;
@@ -353,33 +349,18 @@ export function EntrySheetBlock({ person, state, entry, eventId, locked }: {
       return <>
         <ProductButton type="button" variant="primary" className={styles.entryAction} aria-label={`${person.name} 입장 처리`}
           disabled={locked || entry.busy || entry.blocked || otherPending || !desk || Boolean(entry.pending)}
-          onClick={() => confirmAction.ask({ summary: `${person.name}님을 ${deskPhrase(desk?.name ?? "")}에서 입장 처리할까요?`, confirmLabel: "입장 처리", run: () => entry.begin({ id: person.id, name: person.name }, desk) })}>
+          onClick={() => confirmAction.ask({ summary: `${person.name}님을 ‘${desk?.name ?? ""}’에서 입장 처리할까요?`, confirmLabel: "입장 처리", run: () => entry.begin({ id: person.id, name: person.name }, desk) })}>
           {entry.busy ? "입장 처리 중…" : "입장 처리"}
         </ProductButton>
         {state.desks.length > 1 ? <label className={styles.entryDeskPick}>
-          <span>입장 데스크</span>
+          <span>어느 출입구로 들어왔나요?</span>
           <select value={desk?.id ?? ""} disabled={entry.busy || Boolean(entry.pending)} onChange={(event) => entry.chooseDesk(event.target.value)}>
             {state.desks.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
           </select>
-        </label> : desk ? <p className={styles.entryDeskNote}>{deskPhrase(desk.name)}에서 처리</p> : null}
+        </label> : desk ? <p className={styles.entryDeskNote}>‘{desk.name}’에서 처리합니다.</p> : null}
         {otherPending ? <p className={styles.entryReason}>다른 참가자의 입장 처리 결과를 먼저 확인해 주세요.</p> : null}
       </>;
     })() : null}
     <EntryOutcome entry={entry} participantId={person.id} />
   </div>;
-}
-
-// Inside the "등록했습니다" notice: the same entry for the person just added.
-export function EntryNoticeButton({ person, state, entry, locked }: {
-  person: EntryPerson; state: EntryState; entry: OnsiteEntryApi; locked: boolean;
-}) {
-  const confirmAction = useActionConfirm();
-  if (state.kind !== "ready") return null;
-  const desk = entry.pickDesk(state.desks);
-  if (!desk) return null;
-  return <>{" "}<ProductButton type="button" variant="secondary" className={styles.entryNoticeAction} aria-label={`${person.name} 바로 입장 처리`}
-    disabled={locked || entry.busy || entry.blocked || Boolean(entry.pending)}
-    onClick={() => confirmAction.ask({ summary: `${person.name}님을 ${deskPhrase(desk?.name ?? "")}에서 입장 처리할까요?`, confirmLabel: "입장 처리", run: () => entry.begin({ id: person.id, name: person.name }, desk) })}>
-    {entry.busy ? "입장 처리 중…" : "바로 입장 처리"}
-  </ProductButton><small className={styles.entryNoticeDesk}> {deskPhrase(desk.name)}에서 처리</small>{confirmAction.dialog}</>;
 }

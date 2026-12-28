@@ -39,7 +39,6 @@ import LayoutPicker from "./LayoutPicker";
 import AttendeeGuideQr from "./AttendeeGuideQr";
 import { ChoiceCards, Seg } from "./StudioControls";
 import studio from "./studio.module.css";
-import { formatConsoleEventMeta } from "../../../console-ui/ConsolePageHeader";
 import ConsoleStatePanel, { type ConsoleStateReason } from "../../../console-ui/ConsoleStatePanel";
 import { useConsoleDraftGuard } from "../../../console-draft-guard";
 import styles from "./page.module.css";
@@ -79,7 +78,6 @@ type Snapshot = {
   slug: string;
   eventStage: string;
   defaultHomeBanner: "legacy" | "neutral";
-  eventMeta?: string;
   archived: boolean;
   pageFields: PageFields;
   publishedPageFields: PageFields;
@@ -247,12 +245,6 @@ function parseSnapshot(
   };
   const venue = record(workspace.venue);
   const eventName = text(event.name) || "행사";
-  const eventMeta = formatConsoleEventMeta({
-    date: text(event.date),
-    start: text(event.start),
-    end: text(event.end),
-    venue: text(venue?.name),
-  });
   const form: DesignForm = {
     homeStyle: normalizeHomeStyle(draft.homeStyle),
     keyvisual: normalizeHomeImage(Object.hasOwn(draft, "keyvisual") ? draft.keyvisual : branding.keyvisual),
@@ -283,9 +275,6 @@ function parseSnapshot(
     slug: text(event.slug),
     eventStage,
     defaultHomeBanner: workspace.defaultHomeBanner === "neutral" ? "neutral" : "legacy",
-    // Compact fact-only line for the shared frame: the frame already shows
-    // `행사 / {eventName}` above the H1, so the name is not repeated here.
-    eventMeta,
     archived: text(event.stage).toUpperCase() === "ARCHIVED",
     pageFields,
     publishedPageFields,
@@ -1554,7 +1543,6 @@ export default function ThemeWorkspace({ eventId, publicBase = null }: { eventId
     <ConsolePage
       pageId="attendeePage"
       eventId={eventId}
-      eventName={state.eventName}
       titleAddon={<AttendeeScreenStatus note={state.publishedAt ? `최근 게시 ${formatPublishedAt(state.publishedAt)}` : undefined} />}
       headerActions={(() => {
         const revertItems = [
@@ -1662,16 +1650,17 @@ export default function ThemeWorkspace({ eventId, publicBase = null }: { eventId
           ) : null}
           {mergePending ? (
             <ConsoleConfirm
+              question={conflict.afterWrite ? "현재 화면의 값으로 바꿀까요?" : "내 변경을 유지할까요?"}
               summary={conflict.afterWrite ? (
                 <>
-                  최신 초안의 아래 항목을 현재 화면의 값으로 바꿉니다. 확인 후에도 저장·게시는 별도로 해야 합니다.
+                  최신 초안의 아래 항목이 바뀝니다. 바꾼 뒤에도 저장과 게시는 따로 해야 합니다.
                   {currentScreenChanges.map((row) => (
                     <span key={row.label}><br /><br /><strong>{row.label}</strong>: {row.before} → {row.after}</span>
                   ))}
                 </>
               ) : (
                 <>
-                  최신 초안을 기준으로 삼고 내 변경을 유지할까요?
+                  최신 초안을 기준으로 합칩니다.
                   <br />
                   <br />
                   {mergePending.kept.length ? `유지할 내 변경: ${mergePending.kept.join(", ")}.` : "바꾼 항목이 없어 최신 초안을 그대로 불러옵니다."}

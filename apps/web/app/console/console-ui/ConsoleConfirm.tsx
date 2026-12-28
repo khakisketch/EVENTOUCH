@@ -1,153 +1,51 @@
 "use client";
 
-import ProductButton from "../../ui/ProductButton";
-import ConsoleDialog from "./ConsoleDialog";
+import type { ReactNode } from "react";
+import { splitAsk } from "./split-ask";
+import StepDialog from "./StepDialog";
 
-import { useEffect, useId, useRef } from "react";
-import type { KeyboardEvent, ReactNode } from "react";
-import styles from "./console-ui.module.css";
-
-// One grammar for the commands that cannot be undone or that leave the
-// product: the screen states what will happen, and the operator confirms.
-// A native browser dialog loses that context on a phone and on a screen
-// reader, so the console no longer uses one for these.
-//
-// Two presentations share the same copy, buttons and focus rules:
-// - "dialog" (default): a modal dialog (ConsoleDialog: focus trap, Escape and
-//   backdrop cancel, focus back to the control that opened it). Every
-//   confirmation uses it since the owner decision of 2026-12-22 (before that,
-//   deletes only: docs/design-decisions.md, DC1). While busy, both buttons are
-//   disabled and the dialog cannot be dismissed.
-// - "inline": only for a popup whose whole content is this confirmation, so a
-//   second popup does not open on top of it.
-//
-// Dialog dismissal gates (discarding unsaved input) keep their own contract in
-// ConsoleDialog/canClose and are not routed through here.
+// 실행하기 전에 한 번 묻는 창(owner 2026-12-22: 모든 실행은 먼저 묻는다). 예·아니요를 묻는 창은 「하나씩 묻기」의
+// 작은 창 하나뿐이라 어느 화면에서 물어도 모양이 같다(owner 2026-12-28). 브라우저 기본 확인 창은 쓰지 않는다.
 type ConsoleConfirmProps = {
+  /** 묻는 말. 없으면 summary에서 물음표로 끝나는 문장이 묻는 말이 된다. */
+  question?: string;
+  /** 알아 둘 것. 「지울까요? 되돌릴 수 없습니다.」처럼 묻는 말까지 한 줄로 적어도 된다. */
   summary: ReactNode;
-  // Optional extra control for the one decision the command carries (for
-  // example "행사장 화면에도 표시"). It belongs between the summary and the
-  // buttons so the operator decides it before confirming, not after.
+  /** 실행하기 전에 함께 정할 것 하나(예: 「행사장 화면에도 표시」). */
   detail?: ReactNode;
   confirmLabel: string;
-  // Another way to carry out the same decision, kept in the button row after the confirm.
-  secondary?: ReactNode;
   cancelLabel?: string;
+  /** 같은 일을 다르게 하는 길. 두 단추 아래에 글자로 놓인다. */
+  other?: { label: string; onPress: () => void };
   busy?: boolean;
-  // Visual tone of the confirming button only. The default keeps the filled
-  // primary; a workspace may pass its own tokenized outline (e.g. a danger
-  // outline for deletes) without changing copy, order, handlers or focus.
-  confirmClassName?: string;
-  // "danger" draws the confirming button as destructive and, unless
-  // initialFocus says otherwise, starts on the safe choice.
+  /** 실행하지 못한 까닭. 창을 연 채 다시 누를 수 있을 때만 준다. */
+  error?: string | null;
+  /** 되돌리기 어려운 일은 붉은 단추다. */
   tone?: "default" | "danger";
-  initialFocus?: "confirm" | "cancel";
-  presentation?: "inline" | "dialog";
-  // Heading of the dialog presentation (ignored inline).
-  dialogTitle?: string;
   onConfirm: () => void;
   onCancel: () => void;
 };
 
 export default function ConsoleConfirm({
-  summary,
-  detail = null,
-  confirmLabel,
-  secondary = null,
-  cancelLabel = "취소",
-  busy = false,
-  confirmClassName = "button button-primary",
-  tone = "default",
-  initialFocus,
-  presentation = "dialog",
-  dialogTitle,
-  onConfirm,
-  onCancel,
+  question, summary, detail, confirmLabel, cancelLabel = "취소", other, busy = false, error, tone = "default", onConfirm, onCancel,
 }: ConsoleConfirmProps) {
-  const confirmRef = useRef<HTMLButtonElement | null>(null);
-  const cancelRef = useRef<HTMLButtonElement | null>(null);
-  const returnFocusRef = useRef<HTMLElement | null>(null);
-  const summaryId = useId();
-  const focusTarget = initialFocus ?? (tone === "danger" ? "cancel" : "confirm");
-
-  const asDialog = presentation === "dialog";
-
-  useEffect(() => {
-    // The dialog presentation hands focus and its return to ConsoleDialog.
-    if (asDialog) return;
-    const active = document.activeElement;
-    returnFocusRef.current = active instanceof HTMLElement && active !== document.body ? active : null;
-    // Most reviews focus the confirming action. Discard prompts can instead
-    // start on the safe choice while retaining the same return-focus behavior.
-    if (focusTarget === "cancel") cancelRef.current?.focus();
-    else confirmRef.current?.focus();
-  }, [focusTarget, asDialog]);
-
-  // Opening review moves focus to one of the two buttons. A held activation
-  // key must not confirm or dismiss the new operation without a separate press.
-  function swallowRepeat(event: KeyboardEvent<HTMLButtonElement>) {
-    if (event.repeat && (event.key === "Enter" || event.key === " ")) {
-      event.preventDefault();
-      event.stopPropagation();
-    }
-  }
-
-  function cancel() {
-    const trigger = returnFocusRef.current;
-    onCancel();
-    // An inline confirmation may disappear along with its focused cancel
-    // button. Restore the initiating control only when nothing else has
-    // deliberately received focus and the original control still exists.
-    window.requestAnimationFrame(() => {
-      if (document.activeElement === document.body && trigger?.isConnected && trigger.getClientRects().length && !trigger.matches(":disabled")) {
-        trigger.focus({ preventScroll: true });
-      }
-    });
-  }
-
-  const confirmButton = (
-      <ProductButton
-        ref={confirmRef}
-        type="button"
-        variant={tone === "danger" ? "destructive" : undefined}
-        className={confirmClassName}
-        onClick={onConfirm}
-        onKeyDown={swallowRepeat}
-        disabled={busy}
-      >
-        {busy ? "처리 중…" : confirmLabel}
-      </ProductButton>
-  );
-  const cancelButton = (
-      <ProductButton ref={cancelRef} type="button" className="button button-secondary" onClick={asDialog ? onCancel : cancel} onKeyDown={swallowRepeat} disabled={busy}>
-        {cancelLabel}
-      </ProductButton>
-  );
-  // The other console dialogs put the way out first and the command last (BulkCancelDialog);
-  // the inline strip keeps its order.
-  const buttons = asDialog ? <>{cancelButton}{secondary}{confirmButton}</> : <>{confirmButton}{secondary}{cancelButton}</>;
-
-  if (asDialog) {
-    return (
-      <ConsoleDialog
-        title={dialogTitle ?? (confirmLabel === "삭제" ? "삭제 확인" : confirmLabel)}
-        alert
-        description={<p className={styles.confirmSummary}>{summary}</p>}
-        busy={busy}
-        initialFocusRef={focusTarget === "cancel" ? cancelRef : confirmRef}
-        onClose={onCancel}
-        footer={buttons}
-      >
-        {detail}
-      </ConsoleDialog>
-    );
-  }
-
+  const split = question === undefined && typeof summary === "string" ? splitAsk(summary) : { question: "", rest: summary };
   return (
-    <div className={styles.confirmRegion} role="group" aria-label="실행 확인" aria-describedby={summaryId}>
-      <p id={summaryId} className={styles.confirmSummary}>{summary}</p>
-      {detail}
-      <div className={styles.confirmActions}>{buttons}</div>
-    </div>
+    <StepDialog
+      stepKey="confirm"
+      small
+      alert
+      form={false}
+      question={question ?? (split.question || confirmLabel)}
+      sub={split.rest || undefined}
+      busy={busy}
+      error={error ?? undefined}
+      onClose={onCancel}
+      secondary={{ label: cancelLabel, onPress: onCancel }}
+      primary={{ label: confirmLabel, danger: tone === "danger", onPress: onConfirm }}
+      link={other}
+    >
+      {detail || undefined}
+    </StepDialog>
   );
 }

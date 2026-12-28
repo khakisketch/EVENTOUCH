@@ -3599,12 +3599,12 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
         onSend={resendScan} /> : null}
 
       {sheet === "code" ? (
-        <ConsoleDialog title="티켓 코드 입력" presentation="popup" stickyChrome onClose={() => setSheet(null)} busy={submitting}>
+        <ConsoleDialog title="티켓 코드 입력" onClose={() => setSheet(null)} busy={submitting}>
           {codeForm}
         </ConsoleDialog>
       ) : null}
       {entryMode === "roster" && activeTask === "desk" ? (
-        <ConsoleDialog title="명단에서 찾기" presentation="popup" stickyChrome onClose={() => { setEntryMode("scan"); }} busy={submitting}>
+        <ConsoleDialog title="명단에서 찾기" onClose={() => { setEntryMode("scan"); }} busy={submitting}>
         <section className={prizeStyles.manualSearch} aria-label="참가자 명단 찾기">
           <div className={prizeStyles.manualSearchBody}>
             <div className={prizeStyles.manualSearchHeading}>
@@ -3687,8 +3687,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
         </ConsoleDialog>
       ) : null}
       {sheet === "more" && embedded ? (
-        <ConsoleDialog title="받기 설정" presentation="popup" onClose={() => setSheet(null)} description="이 기기에만 적용됩니다."
-          footer={<ProductButton type="button" variant="ghost" onClick={() => setSheet(null)}>닫기</ProductButton>}>
+        <ConsoleDialog title="받기 설정" onClose={() => setSheet(null)} description="이 기기에만 적용됩니다.">
           <div className={prizeStyles.setRows}>
             {activeTask === "desk" && activeScope.desks.length > 1 ? (
               <label className={prizeStyles.setRow}>
@@ -3731,19 +3730,19 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
         </ConsoleDialog>
       ) : null}
       {sheet === "kiosk" && embedded ? (
-        <ConsoleDialog title="인쇄 창 없이 바로 뽑기" presentation="popup" onClose={() => setSheet(null)}
-          footer={<><ProductButton type="button" variant="ghost" onClick={() => setSheet("more")}>받기 설정으로</ProductButton><ProductButton type="button" variant="ghost" onClick={() => setSheet(null)}>닫기</ProductButton></>}>
+        <ConsoleDialog title="인쇄 창 없이 바로 뽑기" onClose={() => setSheet(null)}
+          footer={<ProductButton type="button" variant="secondary" onClick={() => setSheet("more")}>받기 설정으로</ProductButton>}>
           <ol className={prizeStyles.setSteps}>{KIOSK_PRINT_STEPS.map((step) => <li key={step}>{step}</li>)}</ol>
         </ConsoleDialog>
       ) : null}
       {sheet === "arrivals" && arrivalsOn ? (
-        <ConsoleDialog title="기다리는 사람" presentation="popup" stickyChrome onClose={() => setSheet(null)}>
+        <ConsoleDialog title="기다리는 사람" onClose={() => setSheet(null)}>
           <ArrivalList view={arrivals.view} error={arrivals.error} selected={waiting?.id ?? ""} titled={false}
             onSelect={(id) => { if (deskHold) { refuseHeld(); return; } setSelectedArrival(id); setArrivalMessage(""); setHanded(""); setSheet(null); if (result.kind !== "idle") prepareNextParticipant(); }} />
         </ConsoleDialog>
       ) : null}
       {sheet === "recent" ? (
-        <ConsoleDialog title="최근 처리" presentation="popup" stickyChrome onClose={() => setSheet(null)}>
+        <ConsoleDialog title="최근 처리" onClose={() => setSheet(null)}>
           <section className={prizeStyles.workSection} aria-label="최근 처리 기록">
             {correctableCheck && correctTarget ? (
               <div className={prizeStyles.lastScan}>
@@ -3789,7 +3788,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
         </ConsoleDialog>
       ) : null}
       {sheet === "correct" && (correctableCheck || correctUnknown) ? (
-        <ConsoleDialog title="입장·퇴장 기록 정정" presentation="popup" stickyChrome onClose={() => setSheet(null)} busy={correcting} canClose={() => !correcting}>
+        <ConsoleDialog title="입장·퇴장 기록 정정" onClose={() => setSheet(null)} busy={correcting} canClose={() => !correcting}>
           <section className={prizeStyles.workSection} aria-label="기록 정정">
             {correctTarget ? <p className={prizeStyles.nextStep}><strong>{correctTarget.name}</strong> · {correctTarget.action === "IN" ? "입장" : correctTarget.action === "OUT" ? "퇴장" : "처리"} 기록을 정정합니다.</p> : null}
             <div className={prizeStyles.reasonChips} role="group" aria-label="정정 사유 예시">
@@ -3802,7 +3801,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
         </ConsoleDialog>
       ) : null}
       {sheet === "rewards" && rewardEnabled && isExitDesk && assignment ? (
-        <ConsoleDialog title="경품 확인·수령" presentation="popup" stickyChrome onClose={() => setSheet(null)} busy={rewardLookupLoading || rewardCollectingId !== null}>
+        <ConsoleDialog title="경품 확인·수령" onClose={() => setSheet(null)} busy={rewardLookupLoading || rewardCollectingId !== null}>
           {rewardPanel}
         </ConsoleDialog>
       ) : null}

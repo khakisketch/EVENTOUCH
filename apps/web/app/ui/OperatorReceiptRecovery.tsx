@@ -7,7 +7,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { acknowledgeOperatorReceipt, getOperatorContextSnapshot, operatorFetch } from "../../lib/operator-context";
 import { useOperatorContextSnapshot } from "../../lib/use-operator-context";
 import { forgetOperatorReceipt, operatorReceiptSharingAvailable, operatorReceiptStorageAvailable, subscribeOperatorReceipts, visibleOperatorReceipts, type OperatorReceiptPointer } from "../../lib/operator-receipts";
-import ConsoleDialog from "../console/console-ui/ConsoleDialog";
+import ConsoleConfirm from "../console/console-ui/ConsoleConfirm";
 import TicketReissue from "../console/events/[id]/participants/TicketReissue";
 import styles from "./operator-receipts.module.css";
 
@@ -299,17 +299,19 @@ export default function OperatorReceiptRecovery({ currentEventId, currentEventNa
         } catch { return false; }
       }}
     /> : null}
-    {removeCandidate && context?.userId === removeCandidate.userId && context.organizationId === removeCandidate.organizationId ? <ConsoleDialog
-      title="처리 결과 확인에서 지우기"
-      description={`${label(removeCandidate.command)} 요청은 다른 창에서 처리 중이거나 이미 반영됐을 수 있습니다. 목록에서 지워도 서버 처리는 취소되지 않습니다. 원래 업무의 내역을 확인했나요?`}
-      onClose={() => setRemoveCandidate(null)}
-      footer={<><ProductButton type="button" className="button button-secondary" onClick={() => setRemoveCandidate(null)}>계속 확인</ProductButton><ProductButton type="button" className="button button-primary" onClick={() => {
+    {removeCandidate && context?.userId === removeCandidate.userId && context.organizationId === removeCandidate.organizationId ? <ConsoleConfirm
+      question="확인할 목록에서 지울까요?"
+      summary={`${label(removeCandidate.command)} 요청은 이미 처리됐을 수 있고, 지워도 취소되지 않습니다. 화면에서 결과를 먼저 확인해 주세요.`}
+      confirmLabel="지우기"
+      cancelLabel="계속 확인"
+      onCancel={() => setRemoveCandidate(null)}
+      onConfirm={() => {
         const removed = forgetOperatorReceipt(removeCandidate.commandId, removeCandidate);
         setMessage({ userId: removeCandidate.userId, organizationId: removeCandidate.organizationId, text: removed
           ? operatorReceiptSharingAvailable() ? "목록에서 지웠습니다. 서버 처리는 취소되지 않았습니다." : "현재 창의 목록에서만 지웠습니다. 다른 창의 내역은 확인해 주세요. 서버 처리는 취소되지 않았습니다."
           : "목록에서 지우지 못했습니다. 브라우저 저장 상태와 현재 계정, 처리 내역을 다시 확인하세요." });
         setRemoveCandidate(null);
-      }}>목록에서 지우기</ProductButton></>}
-    ><p>다른 창에서 아직 요청을 처리 중이라면, 결과가 확인되지 않았을 때 이 항목이 다시 나타날 수 있습니다.</p></ConsoleDialog> : null}
+      }}
+    /> : null}
   </section>;
 }

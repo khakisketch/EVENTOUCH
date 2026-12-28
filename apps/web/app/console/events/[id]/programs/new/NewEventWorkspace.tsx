@@ -84,7 +84,7 @@ export default function NewEventWorkspace({ eventId, kind }: { eventId: string; 
   }
 
   return (
-    <ConsolePage pageId="programs" title="이벤트 만들기" eventId={eventId} eventName={ready?.eventName}
+    <ConsolePage pageId="programs" title="이벤트 만들기" eventId={eventId}
       description="어떻게 참여할지 선택하세요. 다음 단계에서 제목과 내용을 정합니다."
       back={{ href: listHref, label: backLabel }}
       titleAddon={<span className={styles.step} data-new-event-step="">1 / 2 단계</span>}>

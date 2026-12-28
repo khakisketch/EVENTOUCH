@@ -3,7 +3,6 @@
 import { CONSOLE_PAGES, consolePageHref, pageBackOf, type ConsolePageId } from "../console-navigation";
 import ConsolePage, { ACTIONS_BELOW_PAGE_IDS } from "./ConsolePage";
 import ConsoleSkeleton, { ConsolePageSkeleton, type ConsoleSkeletonShape } from "./ConsoleSkeleton";
-import participantStyles from "../events/[id]/participants/participants.module.css";
 import styles from "./console-skeleton.module.css";
 
 /**
@@ -19,7 +18,6 @@ import styles from "./console-skeleton.module.css";
  */
 // The screens with a publish-state chip are the ones whose header keeps its buttons under the description: one list (ConsolePage).
 const CHIP_PAGE_IDS: readonly ConsolePageId[] = ACTIONS_BELOW_PAGE_IDS;
-const PAGE_CLASS: Partial<Record<ConsolePageId, string>> = { participants: participantStyles.workbenchPage };
 /** The screen an entered address goes back to: the import wizard's roster, and the pages under 행사 설정 and 이벤트 진행. */
 function enteredParent(pageId: ConsolePageId): ConsolePageId | undefined {
   return pageId === "participantImport" ? "participants" : pageBackOf(pageId);
@@ -91,9 +89,7 @@ export default function ConsoleRouteSkeleton({ pageId, eventId }: { pageId?: Con
         pageId={pageId}
         eventId={id}
         titleAddon={CHIP_PAGE_IDS.includes(pageId) ? <span aria-hidden="true" /> : undefined}
-        className={PAGE_CLASS[pageId]}
         back={parent && parentHref ? { href: parentHref, label: CONSOLE_PAGES[parent].label, inert: true } : undefined}
-        eventLine={pageId === "overview" ? false : undefined}
         description={pageId === "overview" ? "\u00a0" : undefined}
       >
         <ConsoleSkeleton shape={ROUTE_SKELETON_SHAPES[pageId]} />

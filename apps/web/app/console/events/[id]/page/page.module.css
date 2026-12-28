@@ -189,7 +189,7 @@ details[open] > .advancedSummary::before { content: "−"; }
 .check input {
   width: auto;
   min-height: auto;
-  accent-color: var(--brand-text);
+  accent-color: var(--ink);
 }
 
 .uploadError {

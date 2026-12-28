@@ -78,7 +78,7 @@ function Ready({ eventId, data, stale, reload }: { eventId: string; data: Extrac
   ];
 
   return (
-    <ConsolePage pageId="photos" eventId={eventId} eventName={model.eventName || undefined} description={fieldWords(facts)}
+    <ConsolePage pageId="photos" eventId={eventId} description={fieldWords(facts)}
       headerActions={canEdit ? <ProductButton type="button" variant="primary" icon={<UploadIcon />} aria-haspopup="dialog" onClick={() => start({ section: null, files: [] })} data-photo-upload="">사진 올리기</ProductButton> : undefined}>
       <PageNotices done={done} problem={problem} onClear={clear} stale={stale} onReload={reload} archived={archived} locked={!canEdit && "사진을 올리거나 옮기려면"} />
       <div className={styles.page}>

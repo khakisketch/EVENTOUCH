@@ -179,10 +179,8 @@ function RuleCard({ kind, rule, canWrite, active, serverNote, preview, scheduled
       {error ? <ConsoleFeedback kind="error">{error}</ConsoleFeedback> : null}
       {confirming ? (
         <ConsoleConfirm
-          summary={<>
-            <strong>‘{info.title}’{objectParticle(info.title)} 켭니다.</strong>
-            <span> {kind === "confirmed" ? "켠 뒤에 확정되는 사람에게 자동으로 문자를 보냅니다. 이미 확정된 사람에게는 보내지 않습니다." : `${DAY_CHOICES.find((choice) => choice.days === days)?.label || ""} ${time}에 참가 확정자 전원에게 자동으로 문자를 보냅니다.`} 보낸 문자는 되돌릴 수 없습니다.</span>
-          </>}
+          question={`‘${info.title}’${objectParticle(info.title)} 켤까요?`}
+          summary={`${kind === "confirmed" ? "켠 뒤에 확정되는 사람에게 자동으로 문자를 보냅니다. 이미 확정된 사람에게는 보내지 않습니다." : `${DAY_CHOICES.find((choice) => choice.days === days)?.label || ""} ${time}에 참가 확정자 전원에게 자동으로 문자를 보냅니다.`} 보낸 문자는 취소할 수 없습니다.`}
           confirmLabel="켜기"
           busy={busy}
           onConfirm={() => void save()}
@@ -241,7 +239,7 @@ export default function AutoNotifyPanel({ confirmedCount, eventDate, eventId, ru
     if (draft.dirty || (next && rules[kind]?.issue)) { setOpen(kind); return; }
     const title = DEFAULTS[kind].title;
     switchConfirm.ask({
-      title: next ? "자동 안내를 켤까요?" : "자동 안내를 끌까요?",
+      question: next ? "자동 안내를 켤까요?" : "자동 안내를 끌까요?",
       summary: next
         ? <>{kind === "confirmed" ? "지금부터 참가가 확정되는 사람에게 바로 문자를 보냅니다. 이미 확정된 사람에게는 보내지 않습니다." : `${whenText(kind)}에 참가 확정자 전원(지금 ${confirmedCount}명)에게 문자를 보냅니다.`} 보낸 문자는 취소할 수 없습니다.
           {kind === "reminder" && scheduledReminders > 0 ? ` 직접 예약한 전날 안내가 ${scheduledReminders}건 있어 같은 문자가 두 번 갈 수 있습니다.` : null}
@@ -293,7 +291,6 @@ export default function AutoNotifyPanel({ confirmedCount, eventDate, eventId, ru
         <ConsoleDialog
           title={DEFAULTS[open].title}
           titleId={`auto-notify-${open}-settings-title`}
-          stickyChrome
           onClose={dismissPopup}
           busy={drafts[open].busy}
           canClose={canClosePopup}

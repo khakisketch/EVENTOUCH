@@ -8,7 +8,7 @@ import { acknowledgeOperatorReceipt, isOrganizationContextBlock } from "../../..
 import { forgetOperatorReceipt, manageOperatorReceipt, waitForOperatorReceiptIdle } from "../../../../../lib/operator-receipts";
 import { useOperatorContextSnapshot } from "../../../../../lib/use-operator-context";
 import { useConsoleDraftGuard } from "../../../console-draft-guard";
-import ConsoleConfirm from "../../../console-ui/ConsoleConfirm";
+import LeaveConfirm from "../../../console-ui/LeaveConfirm";
 import ConsoleDialog from "../../../console-ui/ConsoleDialog";
 import ConsoleFeedback from "../../../console-ui/ConsoleFeedback";
 import ConsoleFormActions from "../../../console-ui/ConsoleFormActions";
@@ -128,9 +128,9 @@ export default function PersonErase({ eventId, person, onRefresh, onClose, onDon
   }
 
   return <ConsoleDialog title="개인정보 삭제" description={person.name} onClose={onClose} canClose={canClose} busy={busy}
-    footer={<ConsoleFormActions>
-      <ProductButton type="button" variant="ghost" disabled={busy} onClick={() => { if (canClose()) onClose(); }}>닫기</ProductButton>
-      {!pending ? <ProductButton type="button" variant="destructive" disabled={!matches || busy || dismiss || operator.changed} onClick={() => void execute()}>{busy ? "삭제 중…" : "개인정보 삭제"}</ProductButton> : null}
+    footer={pending ? undefined : <ConsoleFormActions>
+      <ProductButton type="button" variant="ghost" disabled={busy} onClick={() => { if (canClose()) onClose(); }}>취소</ProductButton>
+      <ProductButton type="button" variant="destructive" disabled={!matches || busy || dismiss || operator.changed} onClick={() => void execute()}>{busy ? "삭제 중…" : "개인정보 삭제"}</ProductButton>
     </ConsoleFormActions>}>
     <div className={`${uiStyles.formStack} ${styles.reviewBody}`}>
       <p>참가자가 삭제를 요청했을 때 처리합니다. <strong>되돌릴 수 없습니다.</strong></p>
@@ -153,8 +153,7 @@ export default function PersonErase({ eventId, person, onRefresh, onClose, onDon
         <ProductButton ref={recoveryRef} type="button" variant="ghost" disabled={busy || dismiss || operator.changed} onClick={() => void execute(true)}>서버 처리 확인</ProductButton>{" "}
         <ProductButton type="button" variant="ghost" disabled={busy || dismiss || operator.changed} onClick={() => void execute()}>같은 요청 다시 시도</ProductButton>
       </section>}
-      {dismiss ? <ConsoleConfirm summary={pending ? "삭제 결과를 아직 확인하지 못했습니다. 닫은 뒤 처리 결과 확인에서 확인해야 합니다." : "입력한 삭제 확인이 사라집니다."}
-        confirmLabel="확인 후 닫기" cancelLabel="계속 작업" onConfirm={onClose} onCancel={() => setDismiss(false)} /> : null}
+      {dismiss ? <LeaveConfirm unsure={Boolean(pending)} onLeave={onClose} onStay={() => setDismiss(false)} /> : null}
     </div>
   </ConsoleDialog>;
 }
