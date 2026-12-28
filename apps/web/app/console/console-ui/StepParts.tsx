@@ -129,3 +129,13 @@ export function TimeRange({ start, end, onValue }: { start: string; end: string;
     </>
   );
 }
+
+/** 「12월 16일부터 12월 23일까지」. 볼 기간을 고른다. */
+export function DateRange({ start, end, onValue }: { start: string; end: string; onValue: (next: { start?: string; end?: string }) => void }) {
+  return (
+    <>
+      <StepRow unit="부터"><StepInput label="시작하는 날" type="date" look="row" value={start} onValue={(value) => onValue({ start: value })} /></StepRow>
+      <StepRow unit="까지"><StepInput label="끝나는 날" type="date" look="row" value={end} onValue={(value) => onValue({ end: value })} /></StepRow>
+    </>
+  );
+}

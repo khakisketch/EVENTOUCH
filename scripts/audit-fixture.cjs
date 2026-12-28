@@ -264,7 +264,7 @@ async function verifyOwnedNextRendersFixture(owned, fixture, { timeoutMs = 20000
         + 'the owned Next server is not bound to the isolated API',
       );
     }
-    if (!body.includes('registration-form')) {
+    if (!body.includes('data-ask=')) {
       const hint = body.includes('신청할 수 없는 행사입니다')
         ? 'the register page rendered not-found (SSR is not reading the isolated fixture)'
         : 'the register page did not render its form (possible error boundary)';

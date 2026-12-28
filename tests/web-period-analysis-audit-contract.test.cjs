@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const read = file => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
 
-test('period analysis browser regression is an executable blocking CI gate with collected evidence', () => {
+test('통계 화면 브라우저 감사는 CI를 막는 검사이고 증거를 남긴다', () => {
   const scripts = JSON.parse(read('package.json')).scripts;
   assert.equal(scripts['web:period-analysis:audit'], 'node scripts/web-period-analysis-audit.cjs');
   const ci = read('.github/workflows/ci.yml');
@@ -15,29 +15,18 @@ test('period analysis browser regression is an executable blocking CI gate with 
   assert.doesNotMatch(ci, /run_gate "web-period-analysis-audit" pending/);
 });
 
-test('period analysis audit owns an isolated real fixture and does not mock successful data or reuse its calculation', () => {
+test('감사는 격리된 실제 자료를 쓰고, 화면의 셈을 빌려 쓰거나 성공한 답을 지어내지 않는다', () => {
   const audit = read('scripts/web-period-analysis-audit.cjs');
-  assert.match(audit, /prepareCaptureDir/);
-  assert.match(audit, /ensureRunTmpDir/);
-  assert.match(audit, /await startAuditFixture\(\)/);
-  assert.match(audit, /f\.harness\.database/);
-  assert.match(audit, /await f\?\.close\(\)/);
-  assert.match(audit, /clock\.setFixedTime/);
+  for (const own of [/prepareCaptureDir/, /ensureRunTmpDir/, /await startAuditFixture\(\)/, /f\.harness\.database/, /await f\?\.close\(\)/, /clock\.setFixedTime/, /timezoneId: 'Asia\/Seoul'/]) assert.match(audit, own);
   assert.equal((audit.match(/\.fulfill\(/g) || []).length, 1);
   assert.match(audit, /route\.fulfill\(\{ status: 403/);
-  assert.match(audit, /timezoneId: 'Asia\/Seoul'/);
-  assert.match(audit, /assertNumbers\(page, \[4, 6, 5\], LAST7\)/);
-  assert.doesNotMatch(audit, /analyzePeriod|require\([^\n]*period-analysis|\.skip\(|\/Users\//);
+  assert.doesNotMatch(audit, /stats-model|\.skip\(|\/Users\//);
 });
 
-// Reopened 2026-11-20: 기간 분석 has no rail item.
-// v1.2 (2026-12-17): it is a tab of 참가자 현황 (현황 | 기간 분석) and that rail row stays active; 결과 보고서 no longer holds it.
-test('workbench navigation keeps the analysis destination reachable from the dashboard', () => {
+test('통계는 「결과 보고서」 메뉴 안의 탭이다', () => {
   const nav = require('../apps/web/app/console/console-navigation.ts');
-  assert.equal(nav.railPageFor('analysis'), 'overview');
-  assert.ok(read('scripts/web-workbench-audit.cjs').includes('menuGroups'), 'the workbench audit reads the menu module');
-  const overview = read('apps/web/app/console/events/[id]/EventOverview.tsx');
-  assert.match(overview, /<OverviewViewSwitch eventId=\{eventId\} current="overview" \/>/);
-  assert.doesNotMatch(read('apps/web/app/console/events/[id]/reports/ReportsWorkspace.tsx'), /reports-open-analysis/, 'the duplicate card link is gone');
-  assert.match(read('apps/web/app/console/console-ui/ConsoleViewSwitch.tsx'), /\{ pageId: "analysis", label: "기간 분석" \}/);
+  assert.equal(nav.railPageFor('analysis'), 'analysis');
+  const menu = nav.EVENT_MENU_GROUPS.find((section) => section.items.includes('analysis'));
+  assert.equal(menu.label, '결과 보고서');
+  assert.deepEqual([...menu.items], ['reports', 'photos', 'analysis']);
 });

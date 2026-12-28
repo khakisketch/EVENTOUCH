@@ -5,6 +5,7 @@
 import { consoleFetch } from "../../../../lib/console-api";
 import { randomCommandId } from "../../../../lib/command-id";
 import { fitImage } from "../../../../lib/image-fit";
+import { csvText } from "../../../../lib/participant-export";
 
 export type EventFile = { fileId: string; name: string };
 
@@ -53,6 +54,25 @@ export function saveFile(url: string, name = ""): void {
   document.body.append(link);
   link.click();
   link.remove();
+}
+
+/** 표를 엑셀이나 CSV 파일로 받는다. 모든 칸을 글자로 넣어 「=」로 시작하는 값도 수식이 되지 않는다. */
+export async function saveTable(rows: string[][], name: string, sheet: string, kind: "xlsx" | "csv"): Promise<void> {
+  let file: Blob;
+  if (kind === "csv") file = new Blob([csvText(rows)], { type: "text/csv;charset=utf-8" });
+  else {
+    const XLSX = await import("xlsx");
+    const table = XLSX.utils.aoa_to_sheet(rows);
+    table["!cols"] = rows[0].map((head) => ({ wch: Math.max(14, Math.min(28, head.length * 2 + 4)) }));
+    const book = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(book, table, sheet);
+    const bytes: ArrayBuffer = XLSX.write(book, { bookType: "xlsx", type: "array" });
+    file = new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+  }
+  const url = URL.createObjectURL(file);
+  saveFile(url, name);
+  // 받기가 시작된 뒤에 놓아준다. 바로 놓으면 받지 못하는 브라우저가 있다.
+  window.setTimeout(() => URL.revokeObjectURL(url), 30000);
 }
 
 /** 사진 묶음(ZIP) 내려받기. 만들 수 없으면(너무 많음, 원본 없음, 권한 없음) 화면을 벗어나지 않고 까닭을 돌려준다. 받기 시작하면 빈 글자. */
