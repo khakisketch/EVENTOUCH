@@ -84,13 +84,11 @@ export default function ConsolePageHeader({
   const classNames = [styles.pageHeader, className].filter(Boolean).join(" ");
 
   return (
-    <header className={classNames} data-entered={entered || back ? "true" : undefined} data-actions={actionsBelow || entered || back ? "below" : undefined} data-event-line={eventLine === false ? "off" : undefined}>
+    <header className={classNames} data-entered={entered ? "true" : undefined} data-actions={actionsBelow || entered ? "below" : undefined} data-event-line={eventLine === false ? "off" : undefined}>
       <div className={styles.pageIdentity}>
         {back ? (
           <nav className={styles.pageBreadcrumb} aria-label="현재 위치">
-            {eventName ? <><span className={styles.breadcrumbEvent}>{eventName}</span><span aria-hidden="true">/</span></> : null}
-            <Link className={styles.backLink} href={back.href} inert={back.inert} aria-hidden={back.inert ? "true" : undefined} tabIndex={back.inert ? -1 : undefined}>{back.label}</Link>
-            <span aria-hidden="true">/</span><span aria-current="page">{title}</span>
+            <Link className={styles.backLink} href={back.href} inert={back.inert} aria-hidden={back.inert ? "true" : undefined} tabIndex={back.inert ? -1 : undefined}><BackIcon />{back.label}</Link>
           </nav>
         ) : null}
         {eventName || reserveEventLine ? (

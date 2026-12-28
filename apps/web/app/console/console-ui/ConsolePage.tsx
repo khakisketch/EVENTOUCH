@@ -1,6 +1,6 @@
 import { VStack } from "@astryxdesign/core/VStack";
 import { Suspense, type ReactNode } from "react";
-import { CONSOLE_PAGES, LIVE_BOARD_SETTING_PAGE_IDS, MENU_USE_FEATURE, consolePageDescription, railPageFor, type ConsolePageId } from "../console-navigation";
+import { CONSOLE_PAGES, MENU_USE_FEATURE, consolePageDescription, consolePageHref, pageBackOf, railPageFor, type ConsolePageId } from "../console-navigation";
 import ConsolePageHeader, { type ConsolePageBack } from "./ConsolePageHeader";
 import styles from "./console-ui.module.css";
 import EventCloseReturn from "./EventCloseReturn";
@@ -61,7 +61,7 @@ function closePageFor(pageId: ConsolePageId): string {
  * its siblings; the same ids get the room for the publish-state chip while loading (ConsoleRouteSkeleton imports this list).
  */
 export const ACTIONS_BELOW_PAGE_IDS: readonly ConsolePageId[] = [
-  "content", "contentProgram", "contentVenue", "attendeePage", "form", "reports",
+  "attendeePage", "form", "reports",
   "programs", "programsDraw", "programsPoll", "programsQuiz", "programsQa", "programsSurvey", "programsPhoto", "programsBoard", "screensStatus",
 ];
 
@@ -102,12 +102,12 @@ export default function ConsolePage({
   closeArchiveOpen,
 }: ConsolePageProps) {
   const page = CONSOLE_PAGES[pageId];
-  // 라이브 이벤트 현황의 설정 화면(2026-12-22)은 현황에서 들어오는 화면이다: 위에 「라이브 이벤트 현황」 돌아가기.
-  const boardHref = !backProp && LIVE_BOARD_SETTING_PAGE_IDS.includes(pageId) && eventId ? `/console/events/${encodeURIComponent(eventId)}/live-board` : undefined;
-  const back = boardHref ? { href: boardHref, label: CONSOLE_PAGES.liveBoard.label } : backProp;
+  // 메뉴에 없는 화면(공지사항·일정·행사장 정보·화면 꾸미기는 행사 설정, 옛 종류별 화면은 이벤트 진행)은 들어온 곳으로 돌아가는 링크를 위에 둔다.
+  const parent = backProp ? undefined : pageBackOf(pageId);
+  const parentHref = parent ? consolePageHref(parent, eventId) : undefined;
+  const back = parent && parentHref ? { href: parentHref, label: CONSOLE_PAGES[parent].label } : backProp;
   const entered = ENTERED_PAGE_IDS.includes(pageId) || Boolean(back);
-  // A bundle shows one title on every screen of it: the name of the menu row that holds the screen (경품 → 행사 운영,
-  // 현장 사진·기간 분석 → 결과 보고서). Entered screens name themselves.
+  // The title is the name of the tab that holds the screen (참가 접수 → 양식 설정). Entered screens name themselves.
   const headingTitle = entered ? page.title : CONSOLE_PAGES[railPageFor(pageId)].title;
   // A nested task naming its own page (title) or an entered screen (back link) has no menu-parent description.
   const description = entered || title ? undefined : consolePageDescription(pageId);
@@ -130,7 +130,7 @@ export default function ConsolePage({
         actions={headerActions}
         titleAddon={titleAddon}
         titleSwitch={titleSwitch}
-        entered={entered}
+        entered={ENTERED_PAGE_IDS.includes(pageId)}
         actionsBelow={ACTIONS_BELOW_PAGE_IDS.includes(pageId)}
       />
       {page.scope === "event" && eventId?.trim() ? <SectionTabsSlot /> : null}

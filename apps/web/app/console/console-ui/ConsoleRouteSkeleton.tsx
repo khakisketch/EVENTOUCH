@@ -1,6 +1,6 @@
 "use client";
 
-import { CONSOLE_PAGES, LIVE_BOARD_SETTING_PAGE_IDS, consolePageHref, type ConsolePageId } from "../console-navigation";
+import { CONSOLE_PAGES, consolePageHref, pageBackOf, type ConsolePageId } from "../console-navigation";
 import ConsolePage, { ACTIONS_BELOW_PAGE_IDS } from "./ConsolePage";
 import ConsoleSkeleton, { ConsolePageSkeleton, type ConsoleSkeletonShape } from "./ConsoleSkeleton";
 import { ConsoleRouteTabs } from "./ConsoleViewSwitch";
@@ -22,11 +22,10 @@ import styles from "./console-skeleton.module.css";
 // The screens with a publish-state chip are the ones whose header keeps its buttons under the description: one list (ConsolePage).
 const CHIP_PAGE_IDS: readonly ConsolePageId[] = ACTIONS_BELOW_PAGE_IDS;
 const PAGE_CLASS: Partial<Record<ConsolePageId, string>> = { participants: participantStyles.workbenchPage };
-const ENTERED_PARENT: Partial<Record<ConsolePageId, ConsolePageId>> = {
-  participantImport: "participants",
-  // 라이브 이벤트 현황의 설정 화면들(2026-12-22)
-  ...Object.fromEntries(LIVE_BOARD_SETTING_PAGE_IDS.map((pageId) => [pageId, "liveBoard"])),
-};
+/** The screen an entered address goes back to: the import wizard's roster, and the pages under 행사 설정 and 이벤트 진행. */
+function enteredParent(pageId: ConsolePageId): ConsolePageId | undefined {
+  return pageId === "participantImport" ? "participants" : pageBackOf(pageId);
+}
 
 /**
  * The body shape each screen draws for itself while its data loads (its own `ConsoleStatePanel kind="loading" shape=...`), by registry
@@ -68,13 +67,13 @@ export const ROUTE_SKELETON_SHAPES: Record<ConsolePageId, ConsoleSkeletonShape> 
   drawsRoulette: "list",
   drawsLucky: "list",
   photos: "cards",
-  content: "split",
-  contentProgram: "split",
-  contentVenue: "split",
+  content: "list",
+  contentProgram: "list",
+  contentVenue: "list",
   attendeePage: "split",
   form: "form",
   rewards: "list",
-  settings: "form",
+  settings: "list",
   reports: "overview",
   analysis: "overview",
 };
@@ -83,7 +82,7 @@ export default function ConsoleRouteSkeleton({ pageId, eventId }: { pageId?: Con
   const id = eventId?.trim() || undefined;
   // An address the registry does not know, or an event screen without its event id, has no header to hold.
   if (!pageId || (CONSOLE_PAGES[pageId].scope === "event" && !id)) return <ConsolePageSkeleton shape="list" />;
-  const parent = ENTERED_PARENT[pageId];
+  const parent = enteredParent(pageId);
   const parentPath = parent ? consolePageHref(parent, id) : undefined;
   // ImportWizard's back link is the plain roster address.
   const parentHref = parentPath;

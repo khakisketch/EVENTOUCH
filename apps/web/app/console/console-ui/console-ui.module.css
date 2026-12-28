@@ -88,19 +88,20 @@
   background: var(--surface-muted);
 }
 
-/* W21: the parent link is a plain text link within the desktop breadcrumb. */
+/* 윗화면으로 돌아가는 링크: 제목 위에 「‹ 행사 설정」 한 줄(owner 2026-12-28). */
 .backLink {
   display: inline-flex;
   min-height: 44px;
   align-items: center;
   gap: var(--s1);
   justify-self: start;
-  color: var(--brand-text);
-  font-size: var(--small);
-  font-weight: 600;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-weight: var(--fw-strong);
   text-decoration: none;
   text-underline-offset: 3px;
 }
+.backLink svg { width: 16px; height: 16px; margin-inline-start: -4px; }
 .pageSubline {
   grid-area: meta;
   display: flex;
@@ -876,6 +877,12 @@
   width: min(100%, 900px);
 }
 
+/* The next question of the same flow: the popup is already there, so nothing fades or rises again. */
+:global(.dialog-backdrop).stepsBackdrop[data-continued],
+:global(.dialog-backdrop).stepsBackdrop[data-continued] > .stepsPanel {
+  animation: none;
+}
+
 @media (max-width: 640px) {
   :global(.dialog-backdrop).stepsBackdrop {
     place-items: stretch;
@@ -1264,7 +1271,7 @@
   }
 }
 
-/* W21: one breadcrumb row on wide screens; one title-adjacent back control on phones. */
+/* One back link above the title on wide screens; one title-adjacent back control on phones. */
 .pageBreadcrumb {
   grid-area: back;
   display: flex;
@@ -1272,12 +1279,7 @@
   gap: var(--s2);
   min-width: 0;
   min-height: var(--control-min-size);
-  color: var(--muted);
-  font-size: var(--small);
 }
-.breadcrumbEvent { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.pageBreadcrumb > :not(.breadcrumbEvent) { flex-shrink: 0; }
-.pageBreadcrumb .backLink { margin: 0; }
 .mobileBack { display: none; }
 @media (max-width: 768px) {
   .pageBreadcrumb { display: none; }
@@ -1312,7 +1314,6 @@
 }
 
 /* W49: on the event page tabs the save/publish buttons stay at the bottom, in the same place on every tab. */
-:global([data-console-page="content"]) .pageActions,
 :global([data-console-page="attendeePage"]) .pageActions,
 :global([data-console-page="form"]) .pageActions {
   position: fixed; bottom: 0; left: var(--rail-width, 0px); right: 360px; z-index: 40;
@@ -1320,29 +1321,24 @@
   padding: var(--s3) var(--s5); border-top: 1px solid var(--line); background: var(--paper);
 }
 @media (max-width: 1100px) {
-  :global([data-console-page="content"]) .pageActions, :global([data-console-page="attendeePage"]) .pageActions, :global([data-console-page="form"]) .pageActions { right: 0; }
+  :global([data-console-page="attendeePage"]) .pageActions, :global([data-console-page="form"]) .pageActions { right: 0; }
 }
 @media (max-width: 900px) {
-  :global([data-console-page="content"]) .pageActions, :global([data-console-page="attendeePage"]) .pageActions, :global([data-console-page="form"]) .pageActions { left: 0; padding-inline: var(--s4); }
+  :global([data-console-page="attendeePage"]) .pageActions, :global([data-console-page="form"]) .pageActions { left: 0; padding-inline: var(--s4); }
 }
 @media (min-width: 1101px) { :global([data-console-page="attendeePage"]) .pageActions { right: 392px; } }
-@media (max-width: 900px) {
-  :global(:is([data-console-page="content"], [data-console-page="contentProgram"])) .formActions .formActionsButtons { display: flex; flex-direction: row; flex-wrap: wrap; gap: var(--s2); }
-  /* W57: each button keeps its whole label; the row wraps rather than cut one. */
-  :global(:is([data-console-page="content"], [data-console-page="contentProgram"])) .formActions .formActionsButtons > * { flex: 1 1 auto; width: auto; margin: 0; padding-inline: var(--s2); }
-}
 /* W57: a reason for a button takes its own line on the docked bar, above the buttons. */
 :global([data-console-page="attendeePage"]) .pageHeader .pageActions.pageActions:has(> [data-bar-help]) { flex-wrap: wrap; height: auto; }
 :global([data-console-page="attendeePage"]) .pageActions > [data-bar-help] { flex: 1 0 100%; max-inline-size: none; margin: 0; text-align: end; }
 /* 아래에 붙은 막대 뒤로 초점·스크롤 대상이 숨지 않게 한다(WCAG 2.4.11). */
-:global(:root:has(:is([data-console-page="content"], [data-console-page="attendeePage"], [data-console-page="form"]))) { scroll-padding-block-end: calc(var(--control-min-size) + var(--s3) * 2 + var(--s4)); }
+:global(:root:has(:is([data-console-page="attendeePage"], [data-console-page="form"]))) { scroll-padding-block-end: calc(var(--control-min-size) + var(--s3) * 2 + var(--s4)); }
 /* The taller bar must not cover the end of the page. */
 :global([data-console-page="attendeePage"]):has([data-bar-help]) { padding-block-end: calc(var(--s6) * 2); }
 /* W53: on the phone the header no longer reserves a row for the buttons that moved to the bottom bar. */
 @media (max-width: 768px) {
-  :global(:is([data-console-page="content"], [data-console-page="attendeePage"], [data-console-page="form"])) .pageHeader[data-actions="below"]:has(.pageSwitch:not(:empty)),
-  :global(:is([data-console-page="content"], [data-console-page="attendeePage"], [data-console-page="form"])) .pageHeader[data-actions="below"]:has(.pageTitleGroup):has(.pageSwitch:not(:empty)) { grid-template-rows: none; }
-  :global(:is([data-console-page="content"], [data-console-page="attendeePage"], [data-console-page="form"])) .pageHeader[data-actions="below"] .pageActions.pageActions { height: auto; min-height: 0; margin: 0; }
+  :global(:is([data-console-page="attendeePage"], [data-console-page="form"])) .pageHeader[data-actions="below"]:has(.pageSwitch:not(:empty)),
+  :global(:is([data-console-page="attendeePage"], [data-console-page="form"])) .pageHeader[data-actions="below"]:has(.pageTitleGroup):has(.pageSwitch:not(:empty)) { grid-template-rows: none; }
+  :global(:is([data-console-page="attendeePage"], [data-console-page="form"])) .pageHeader[data-actions="below"] .pageActions.pageActions { height: auto; min-height: 0; margin: 0; }
 }
 
 /* 2026-12-23: 페이지 꾸미기 shows all its buttons, so on a narrower window they take their own line and the title stays. */
@@ -1380,11 +1376,9 @@
 }
 
 /* W73: same index width and body position on every attendee editor route. */
-:global([data-console-page="content"]) .pageWithIndex,
 :global([data-console-page="attendeePage"]) .pageWithIndex,
 :global([data-console-page="form"]) .pageWithIndex { grid-template-columns: minmax(0, 1fr); gap: var(--s4); }
 @media (min-width: 1200px) {
-  :global([data-console-page="content"]) .pageWithIndex,
   :global([data-console-page="attendeePage"]) .pageWithIndex,
   :global([data-console-page="form"]) .pageWithIndex { grid-template-columns: 158px minmax(0, 1fr); gap: var(--s5); }
 }

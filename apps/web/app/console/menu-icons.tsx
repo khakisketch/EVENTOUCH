@@ -45,6 +45,8 @@ export const MENU_ICONS: Partial<Record<ConsolePageId, MenuIcon>> = {
   attendeePage: icon(<><rect x="7" y="3.750" width="10" height="16.5" rx="2" /><path d="M10.5 17.500h3" /></>),
   photos: icon(<><rect x="3.750" y="5" width="16.5" height="14" rx="2" /><circle cx="9" cy="10" r="1.5" /><path d="m4 17 5-4.5 3.5 3 2.5-2L20 16.5" /></>),
   reports: icon(<path d="M3 3v18h18M8 16v-5m5 5V6m5 10v-8" />),
+  rewards: icon(<><rect x="4" y="9" width="16" height="11" rx="1" /><path d="M12 9v11M3 9h18M12 9c-2-4-6-3-5 0M12 9c2-4 6-3 5 0" /></>),
+  analysis: icon(<path d="M3.500 17.500 9 11.500l4 3.500 7.500-8.500M15.500 6.500h5v5" />),
 };
 
 /**
@@ -55,9 +57,10 @@ export const SECTION_ICONS: Record<string, MenuIcon> = {
   home: icon(<path d="M4 11.250 12 4.500l8 6.750V20H14.500v-5.500h-5V20H4z" />),
   participants: icon(<><circle cx="9" cy="8" r="3" /><path d="M3 20.250c0-3.150 2.700-5.250 6-5.250s6 2.100 6 5.250M16 5.500a3 3 0 0 1 0 5.800M18 20.250c0-2.400-1-4.200-3-5" /></>),
   messages: icon(<path d="M4.500 5.500h11v8h-6l-3.500 3v-3h-1.500zM18 9.500h1.500v9.500l-3-2.500H10" />),
+  // 문으로 들어가는 화살표: 입장·퇴장은 2026-12-28부터 따로 있는 메뉴다.
+  entry: icon(<path d="M13.500 4.500H19v15h-5.500M4.500 12H14M10.500 8.500 14 12l-3.500 3.500" />),
   live: icon(<><circle cx="12" cy="12" r="1.800" /><path d="M8.300 8.300a5.200 5.200 0 0 0 0 7.400M15.700 8.300a5.200 5.200 0 0 1 0 7.400M5.500 5.500a9 9 0 0 0 0 13M18.500 5.500a9 9 0 0 1 0 13" /></>),
   booths: icon(<path d="M4 9.500 5.500 4.500h13L20 9.500M4 9.500v1.500a2.700 2.700 0 0 0 5.300 0 2.700 2.700 0 0 0 5.400 0 2.700 2.700 0 0 0 5.300 0V9.500M5.500 13.500V20h13v-6.500M10 20v-4.500h4V20" />),
-  guide: icon(<><rect x="4" y="4.500" width="16" height="15" rx="2" /><path d="M4 9.500h16M9.500 9.500v10" /></>),
   report: icon(<><rect x="3.750" y="5" width="16.500" height="14" rx="2" /><circle cx="9" cy="10" r="1.500" /><path d="m4 17 5-4.500 3.500 3 2.500-2L20 16.500" /></>),
   settings: icon(<><circle cx="12" cy="12" r="3" /><path d="M12 3.500v2.200M12 18.300v2.200M3.500 12h2.200M18.300 12h2.200M6 6l1.600 1.600M16.400 16.400 18 18M6 18l1.600-1.600M16.400 7.600 18 6" /></>),
 };

@@ -1,15 +1,7 @@
-import ScreensStatusWorkspace from "./ScreensStatusWorkspace";
+import { redirect } from "next/navigation";
 
-// 실시간 화면 보기: 행사 대형 화면과 독립 스크린이 지금 보여 주는 장면을 한 곳에서 본다(읽기 전용).
-export default async function ConsoleScreensStatusPage({
-  params,
-}: {
-  params: Promise<{ id: string }>;
-}) {
+// 예전 「대형 화면」 주소. 화면은 이제 만든 자리에서 띄우고 내린다(owner 2026-12-28): 이벤트는 이벤트 진행, 공지는 공지사항, 출입은 입장·퇴장.
+export default async function OldScreensPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  return (
-    <section className="console-page" aria-label="실시간 화면 보기">
-      <ScreensStatusWorkspace key={id} eventId={id} />
-    </section>
-  );
+  redirect(`/console/events/${encodeURIComponent(id)}/live-board`);
 }

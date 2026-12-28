@@ -3545,15 +3545,11 @@ textarea[data-resize-none] { resize: none; min-height: 96px; max-width: 100%; }
   transition: transform var(--exit) var(--ease-out);
 }
 
-/* v1.2 (2026-12-17): 24 menu rows in 7 groups. With a mouse the rail rows are 40px so the groups and the foot fit a laptop screen;
-   a coarse pointer keeps the 44px touch target. */
+/* With a mouse the plain rail rows (search results, organization rows) are 40px; a coarse pointer keeps the 44px touch target. */
 @media (hover: hover) and (pointer: fine) {
   .desktop-side-nav .console-nav-item { min-height: 40px; padding-block: var(--s1); }
 }
 
-/* 2026-12-21 (owner: 메뉴를 codex 시안 8개로): the rail is 8 flat sections, 행사 설정 after one divider; the event name, 도움말 and
-   참가자 페이지 열기 live in the event top bar, so the rail drops its own copy of 참가자 페이지 열기 on wide screens, and the
-   top bar's collapse button replaces the edge handle. */
 .console-nav-divider {
   margin: var(--s3) var(--s2);
   border-top: 1px solid var(--side-line);
@@ -3570,23 +3566,24 @@ textarea[data-resize-none] { resize: none; min-height: 96px; max-width: 100%; }
   }
 }
 
-/* 2026-12-21 owner: 메뉴에 모든 기능을 여닫기로. Sections with 2+ pages are disclosures (rail and phone menu); a closed list is [hidden]. */
-.console-section { display: grid; min-width: 0; }
-.console-section-pages[hidden] { display: none; }
-.console-section-pages { display: grid; min-width: 0; }
-.console-section-toggle { width: 100%; border: 0; background: transparent; font-family: inherit; text-align: left; cursor: pointer; }
-.console-section-toggle > .console-nav-label, .console-section-toggle > span { flex: 1 1 auto; min-width: 0; }
-.console-section-chevron { width: 16px; height: 16px; flex: none; margin-left: auto; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.8; transition: transform 0.15s ease; }
-.console-section-toggle[aria-expanded="true"] .console-section-chevron { transform: rotate(180deg); }
-.console-section[data-section-current="true"] > .console-section-toggle { font-weight: var(--fw-strong); }
-.console-section[data-section-current="true"] > .console-section-toggle svg:first-child { color: var(--brand); }
-.console-section-toggle .nav-badge { margin-left: auto; }
-.console-section-toggle .nav-badge + .console-section-chevron { margin-left: var(--s1); }
-.console-section-toggle:focus-visible, .console-section-page:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
-.console-section-page { min-height: 44px; word-break: keep-all; overflow-wrap: anywhere; line-height: 1.35; }
-.console-sidebar .side-nav .console-nav-item.console-section-page,
-.console-nav-item.console-section-page { padding-left: calc(var(--s3) + 22px + var(--s3)); font-size: var(--text-sm); }
-.console-global-menu .console-menu-subitem.console-section-page { padding-left: calc(var(--s3) + 20px + var(--s3)); font-size: var(--text-sm); min-height: 44px; }
-.console-section-page .nav-badge { margin-left: auto; }
-.console-section-page[aria-current="page"] { font-weight: var(--fw-strong); }
-@media (prefers-reduced-motion: reduce) { .console-section-chevron { transition: none; } }
+/* 행사 메뉴 (owner 2026-12-28, 시안 1-메뉴): 큰 주제 여덟 개. 이름 아래 작은 글자로 안에 든 화면이 늘 보이고 여닫지 않는다.
+   지금 메뉴는 바탕을 채우고 아이콘만 주황색이다. 접은 메뉴에는 아이콘만 남는다. */
+.console-sidebar .side-nav .console-nav-item.console-section,
+.console-global-menu .console-menu-subitem.console-section { align-items: flex-start; min-height: 56px; padding: var(--s2) var(--s3); }
+.console-section-text { display: grid; flex: 1 1 auto; min-width: 0; gap: 2px; word-break: keep-all; overflow-wrap: anywhere; }
+.console-sidebar .console-section-text .console-nav-label { overflow: visible; white-space: normal; line-height: 22px; }
+.console-section-row { display: grid; min-width: 0; }
+.console-section-row > * { grid-area: 1 / 1; min-width: 0; }
+.console-section-hint { padding: 32px var(--s3) var(--s2) 46px; color: var(--side-muted); font-size: var(--label); font-weight: 400; line-height: 18px; word-break: keep-all; pointer-events: none; }
+.console-nav-item.console-section.active + .console-section-hint { color: var(--side-item); }
+/* 휴대폰 메뉴는 흰 바탕이다. */
+.console-global-menu .console-section-hint { padding-left: 44px; color: var(--muted); }
+/* 넓은 화면에서는 작은 글자가 한 줄에 들어간다(시안 1-메뉴의 264px). */
+@media (min-width: 1200px) { .console-shell { --rail-width: 264px; } }
+.console-section-badge { flex: none; margin-inline-start: auto; }
+.console-section[aria-current="page"] > svg { color: var(--brand); }
+@media (min-width: 769px) {
+  .console-shell[data-rail="collapsed"] .console-sidebar .side-nav .console-nav-item.console-section { align-items: center; min-height: 44px; padding: 0; }
+  .console-shell[data-rail="collapsed"] .console-section-text { flex: none; width: 0; height: 0; overflow: hidden; }
+  .console-shell[data-rail="collapsed"] .console-section-hint { display: none; }
+}
