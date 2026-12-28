@@ -128,4 +128,12 @@ async function closeSheet(page) {
   if (await dialog.count()) await dialog.getByRole('button', { name: '닫기', exact: true }).first().click();
 }
 
-module.exports = { dismissResult, confirmInitialStaffDesk, confirmDeskDirection, startButton, withoutCamera, holdResults, holdResend, turnCameraOff, openCamera, codeField, typeTicket, readCode, openRecent, closeSheet };
+// 경품을 건넸다고 기록하기 전에 가운데 창으로 한 번 묻는다. 같은 요청을 다시 확인할 때는 묻지 않는다.
+async function collect(page, button) {
+  await button.click();
+  const ask = page.getByRole('alertdialog');
+  await ask.getByText('받았다고 기록할까요?', { exact: false }).waitFor();
+  await ask.getByRole('button', { name: '수령 확인', exact: true }).click();
+}
+
+module.exports = { collect, dismissResult, confirmInitialStaffDesk, confirmDeskDirection, startButton, withoutCamera, holdResults, holdResend, turnCameraOff, openCamera, codeField, typeTicket, readCode, openRecent, closeSheet };

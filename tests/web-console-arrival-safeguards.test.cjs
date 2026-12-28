@@ -121,8 +121,8 @@ test("print jobs revalidate the latest scope on the late claim and report exactl
     assert.doesNotMatch(arrivals(), new RegExp(banned, "u"), `no hardware promise in DeskArrivals: ${banned}`);
   }
   assert.doesNotMatch(work(), /명찰을 인쇄로 보냈습니다/u, "no hardware promise in StaffEventWork");
-  assert.match(arrivals(), /출력 보고됨/u, "a printed tag is reported as a report, not a physical fact");
-  assert.match(arrivals(), /종이 명찰이 나왔는지 확인하세요|명찰 출력 보고됨/u);
+  assert.match(arrivals(), /프린터로 보냄/u, "the screen says what it did, never that a paper came out");
+  assert.match(arrivals(), /종이 명찰이 나왔는지 확인하세요|명찰을 프린터로 보냄/u);
   assert.match(work(), /인쇄 창에 출력을 보냈습니다\. 종이 명찰이 나왔는지 확인하세요\./u,
     "the scan print state names the dialog handoff and asks for a paper check");
 });

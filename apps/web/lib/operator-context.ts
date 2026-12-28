@@ -1535,7 +1535,8 @@ function confirmsReceiptBody(pointer: OperatorReceiptPointer, body: BodyInit | n
   if (pointer.command === "reward.collect" || pointer.command === "reward.lookup") {
     if (typeof body !== "string") return false;
     try {
-      const input = asRecord(asRecord(JSON.parse(body))?.payload);
+      const envelope = asRecord(JSON.parse(body));
+      const input = asRecord(envelope?.payload);
       if (!input) return false;
       if (pointer.command === "reward.collect") {
         const reward = asRecord(result.reward);
@@ -1544,7 +1545,10 @@ function confirmsReceiptBody(pointer: OperatorReceiptPointer, body: BodyInit | n
       }
       const participant = asRecord(result.participant);
       const seen = new Set<string>();
-      return result.rewardRequestVersion === 1 && result.rewardVerificationId === pointer.commandId &&
+      // The server stamps a verification id only on a staff assignment's lookup. An operator works the
+      // desk without one (`operator:<desk>`), and their answer carries none.
+      const operatorLookup = typeof envelope?.assignmentId === "string" && envelope.assignmentId.startsWith("operator:") && result.rewardVerificationId === undefined;
+      return result.rewardRequestVersion === 1 && (result.rewardVerificationId === pointer.commandId || operatorLookup) &&
         typeof participant?.id === "string" && Boolean(participant.id) && typeof participant.name === "string" && Boolean(participant.name) && Array.isArray(result.rewards) &&
         result.rewards.every((value: unknown) => { const row = asRecord(value); if (typeof row?.id !== "string" || !row.id || seen.has(row.id) || typeof row.name !== "string" || !row.name || typeof row.status !== "string" || typeof row.method !== "string") return false; seen.add(row.id); return true; }) &&
         (typeof input.participantId !== "string" || participant.id === input.participantId);

@@ -107,7 +107,8 @@ export function useDeskArrivals(eventId: string, deskId: string, assignmentId: s
         return;
       }
       const read = data.now ? Date.parse(data.now) : NaN;
-      setView({ ...data, skew: Number.isFinite(read) ? read - Date.now() : 0 });
+      // 어느 행사, 어느 담당으로 읽은 목록인지는 이 요청이 안다. 이 표시가 없으면 입장 단추와 자동 출력이 잠긴 채로 남는다.
+      setView({ ...data, eventId, assignmentId, skew: Number.isFinite(read) ? read - Date.now() : 0 });
       setError("");
     } catch {
       if (request.current === mine) setError("도착 목록을 불러오지 못했습니다. 연결을 확인하세요.");
@@ -138,7 +139,7 @@ function stateOf(arrival: DeskArrival, now: number, nametag: boolean): { tone: s
   if (arrival.printFailedAt) return { tone: "bad", label: "출력 실패" };
   if (stale(arrival, now)) return { tone: "old", label: "30분 지남" };
   if (!nametag) return { tone: "good", label: "도착" };
-  if (arrival.printedAt) return { tone: "good", label: "출력 보고됨" };
+  if (arrival.printedAt) return { tone: "good", label: "프린터로 보냄" };
   return { tone: "info", label: arrival.printClaim ? "출력 중" : "출력 대기" };
 }
 
@@ -197,7 +198,7 @@ export function ArrivalNow({ view, arrival, replaced, busy: working, message, ke
   const kicker = review ? `${REVIEW_TEXT[review]} · 명찰 출력 안 함`
     : arrival.printFailedAt ? "도착 · 명찰 출력 실패"
       : stale(arrival, now) ? "도착한 지 30분이 지났습니다"
-        : !nametag ? "도착" : arrival.printedAt ? "도착 · 명찰 출력 보고됨" : "도착 · 명찰 출력 전";
+        : !nametag ? "도착" : arrival.printedAt ? "도착 · 명찰을 프린터로 보냄" : "도착 · 명찰 출력 전";
   return (
     <section className={styles.now} data-tone={review || arrival.printFailedAt ? "wait" : "good"} aria-label="지금 처리할 참가자">
       <p className={styles.kicker}>{kicker}</p>

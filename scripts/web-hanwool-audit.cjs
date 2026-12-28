@@ -30,7 +30,7 @@ const { emptyWorkspace } = require('../server/state');
 const { buildMessageDispatch } = require('../server/commands/content-results');
 const { startApiHarness, insertAccount, insertEvent, insertMembership, insertAssignment, sessionCookie, requestJson, LEGACY_ORG } = require('../tests/helpers/postgres-api-server.cjs');
 const { startWebApiGateway } = require('../tests/helpers/web-api-gateway.cjs');
-const { typeTicket } = require('./audit-staff-direction.cjs');
+const { typeTicket, collect } = require('./audit-staff-direction.cjs');
 
 const captures = process.env.EVENTOUCH_CAPTURE_ROOT
   ? path.join(process.env.EVENTOUCH_CAPTURE_ROOT, 'hanwool-real')
@@ -567,12 +567,15 @@ async function main() {
     const ownRewards = workspace.rewards.filter((reward) => reward.participantId === people[0].id);
     assert.equal(ownRewards.length, 3); assert.ok(ownRewards.every((reward) => reward.status === 'READY'));
     const prizePanel = staff.getByRole('region', { name: '경품 확인 및 수령', exact: true });
-    await prizePanel.getByRole('button', { name: '수령 확인', exact: true }).first().click();
+    await collect(staff, prizePanel.getByRole('button', { name: '수령 확인', exact: true }).first());
     await gateway.waitForResponseLoss('reward.collect');
     await prizePanel.getByRole('alert').waitFor();
     await staff.screenshot({ path: path.join(captures, 'staff-claim-retry-390.png'), fullPage: true });
     await clickCommand(staff, prizePanel.getByRole('button', { name: '같은 요청으로 다시 확인', exact: true }), 'reward.collect');
-    while (await prizePanel.getByRole('button', { name: '수령 확인', exact: true }).count()) await clickCommand(staff, prizePanel.getByRole('button', { name: '수령 확인', exact: true }).first(), 'reward.collect');
+    while (await prizePanel.getByRole('button', { name: '수령 확인', exact: true }).count()) {
+      await prizePanel.getByRole('button', { name: '수령 확인', exact: true }).first().click();
+      await clickCommand(staff, staff.getByRole('alertdialog').getByRole('button', { name: '수령 확인', exact: true }), 'reward.collect');
+    }
     const collectedCalls = gateway.commands.filter((item) => item.command === 'reward.collect');
     assert.equal(collectedCalls[0].commandId, collectedCalls[1].commandId);
     workspace = await read(); assert.ok(workspace.rewards.filter((reward) => reward.participantId === people[0].id).every((reward) => reward.status === 'RECEIVED'));

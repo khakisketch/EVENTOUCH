@@ -94,6 +94,6 @@ test("HD8: the quiet read is event-scoped, at most once per 15 s, and skips the 
 
 test("HD8: a press that matches the fresh screen says so without implying a change", () => {
   const body = slice("async function switchDirection(", "// Every desk command shares");
-  assert.match(body, /이미 \$\{next === "IN" \? "입장" : "퇴장"\} 업무입니다\./);
+  assert.match(body, /이미 \$\{next === "IN" \? "입장" : "퇴장"\} 받는 화면입니다\./);
   assert.doesNotMatch(body, /최신 상태로 맞췄습니다/);
 });

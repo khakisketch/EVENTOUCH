@@ -55,13 +55,14 @@ function PersonPopup({ eventId, deskId, assignmentId, participantId, fallbackNam
   );
 }
 
-export default function DeskRecentPanel({ eventId, deskId, assignmentId, eventName, checks, placeName, counts, canPrint, busy, refreshing, onRefresh, resolvePrint, limit = 6, look = "card", correctId = "", onCorrect }: {
+export default function DeskRecentPanel({ eventId, deskId, assignmentId, eventName, checks, placeName, counts, canPrint, busy, refreshing, onRefresh, resolvePrint, limit = 6, look = "card", emptyNote, correctId = "", onCorrect }: {
   eventId: string; deskId: string; assignmentId: string; eventName: string;
   checks: StaffCheckRow[];
   placeName: (check: StaffCheckRow) => string;
   counts: { inside: number | null; everIn: number | null; handled: number | null };
   canPrint: boolean; busy: boolean; refreshing: boolean; onRefresh: () => void;
   resolvePrint: (check: StaffCheckRow, signal: AbortSignal) => Promise<NameTagIdentity>;
+  /** 아직 처리한 사람이 없을 때 할 말. 노트북 여러 대가 같은 계정을 쓰면 이 기기 것만 보인다. */ emptyNote: string;
   // bare: inside the desk side card, whose header already shows 현재 입장 (never a second number for it).
   // plain: the console's 입장·퇴장 screen, where the page shows the number and a row opens the person.
   limit?: number; look?: "card" | "bare" | "plain";
@@ -105,7 +106,7 @@ export default function DeskRecentPanel({ eventId, deskId, assignmentId, eventNa
               </li>
             ))}
           </ul>
-        ) : <p className={styles.note}>아직 처리한 사람이 없습니다.</p>}
+        ) : <p className={styles.note}>{emptyNote}</p>}
         {popups}
       </section>
     );
@@ -139,7 +140,7 @@ export default function DeskRecentPanel({ eventId, deskId, assignmentId, eventNa
             </li>
           ))}
         </ul>
-      ) : <p className={styles.note}>아직 처리한 기록이 없습니다.</p>}
+      ) : <p className={styles.note}>{emptyNote}</p>}
       {popups}
     </section>
   );

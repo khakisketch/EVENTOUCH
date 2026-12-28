@@ -61,6 +61,7 @@ import prizeStyles from "./staff-event-work.module.css";
 import cameraStyles from "../camera-scan.module.css";
 import ConsoleDialog from "../console/console-ui/ConsoleDialog";
 import ConsoleEmptyState from "../console/console-ui/ConsoleEmptyState";
+import { useActionConfirm } from "../console/console-ui/useActionConfirm";
 import { playScanFeedback, primeScanFeedback, type ScanTone } from "./scan-feedback";
 import { resendableStatus, scanAnswerMs, scanResendDelay } from "./scan-resend";
 
@@ -693,6 +694,9 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
   // Desk mode only: no request at all on kiosk and tablet. Called here, above the loading and error returns, so the hook order never changes between renders.
   const deskInfo = useDeskParticipant(deskMode === "desk" && result.kind === "ok" && result.action !== "STAMP" && !historicalScan && !result.correctionChanged && deskId && arrivalAssignment
     ? { eventId: targetEventId, deskId, assignmentId: arrivalAssignment, participantId: result.participantId } : null);
+  // 경품을 건넸다고 기록하기 전에 묻는 창. 누르는 순간의 화면 상태로 실행하도록 최신 함수를 부른다.
+  const rewardAsk = useActionConfirm();
+  const collectRewardRef = useRef<(reward: DeskReward, personId: string) => void>(() => {});
   // A desk without name tags may be a phone: someone there still has to confirm each arrival.
   const arrivalsOn = (wide || arrivalDesk?.nametag === false) && task === "desk" && scope?.stage === "LIVE" &&
     arrivalDesk?.action === "IN" && arrivalDesk.open !== false;
@@ -2074,11 +2078,17 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
       : { participantId: rewardTarget.id, verificationId: rewardTarget.verificationId }, true);
   }
 
-  async function collectReward(reward: DeskReward) {
+  function askCollect(reward: DeskReward, retrying: boolean) {
+    if (!rewardTarget) return;
+    const { id, name } = rewardTarget;
+    if (retrying) { void collectReward(reward, id); return; }
+    rewardAsk.ask({ question: `${name}님이 「${reward.name}」 경품을 받았다고 기록할까요?`, summary: "「수령 완료」로 바뀐 것을 보고 경품을 건네세요.", confirmLabel: "수령 확인", run: () => collectRewardRef.current(reward, id) });
+  }
+  async function collectReward(reward: DeskReward, personId: string) {
+    if (rewardTarget?.id !== personId) return;
     if (rewardRequestRef.current || scanBusyRef.current || pendingScanRef.current || pendingCorrectRef.current || receiptRefreshRef.current || receiptLock) return;
     if (pendingCollection && pendingCollection.payload.id !== reward.id) return;
     if (!rewardTarget?.verificationId || !assignment || !ready || !rewardDataLoaded || !canHandOutReward(reward) || reward.status !== "READY") return;
-    if (!window.confirm(`${rewardTarget.name}님의 “${reward.name}” 수령을 기록할까요? 이번 요청의 수령 완료를 확인한 뒤 경품을 전달하세요.`)) return;
     const request = Symbol("reward-collect");
     rewardRequestRef.current = request;
     setRewardCollectingId(reward.id);
@@ -2416,7 +2426,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
     }
     if (desk.action === next || now === next) {
       // Already there, or the desk itself was changed meanwhile: a changed direction opens the review.
-      if (now === next && !deskDirectionReviewsRef.current[desk.id]) setSwitchError(`이미 ${next === "IN" ? "입장" : "퇴장"} 업무입니다.`);
+      if (now === next && !deskDirectionReviewsRef.current[desk.id]) setSwitchError(`이미 ${next === "IN" ? "입장" : "퇴장"} 받는 화면입니다.`);
       setSwitching(false);
       return;
     }
@@ -2504,7 +2514,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
   const deskPlaceName = (check: { deskId: string }) => activeScope.desks.find((desk) => desk.id === check.deskId)?.name ?? "";
   const renderDeskPanel = (look: "card" | "bare" | "plain") => activeTask === "desk" && selectedDesk && assignment && activeScope.checksAvailable ? (
     <DeskRecentPanel look={look} correctId={correctableCheck?.id ?? ""} onCorrect={() => setSheet("correct")} eventId={targetEventId} deskId={selectedDesk.id} assignmentId={assignment.id} eventName={activeScope.eventName}
-      checks={taskChecks} placeName={deskPlaceName}
+      checks={taskChecks} placeName={deskPlaceName} emptyNote={activeScope.operator ? "이 기기에서 처리한 사람이 아직 없습니다." : "아직 처리한 사람이 없습니다."}
       counts={{
         inside: activeScope.participantsAvailable ? counted.inside : null,
         everIn: activeScope.participantsAvailable ? counted.everIn : null,
@@ -2599,22 +2609,19 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
             )}
     </div>
   ) : null;
+  collectRewardRef.current = (reward, personId) => { void collectReward(reward, personId); };
+  // 퇴장을 찍은 결과 아래에도, 「경품 조회」 창에도 나온다. 창에는 이미 제목이 있다.
   const rewardPanel = rewardEnabled && isExitDesk && assignment ? (
     <section className={`${prizeStyles.workSection} ${prizeStyles.prizeWorkspace}`} aria-label="경품 확인 및 수령">
-          <div className={prizeStyles.prizeHeader}>
-            <div>
-              <h2>경품 확인·수령</h2>
-              <p>퇴장 처리 응답 또는 티켓 조회로 해당 참가자의 경품만 확인합니다.</p>
-            </div>
-          </div>
+          {sheet === "rewards" ? null : <div className={prizeStyles.prizeHeader}><h2>경품 확인·수령</h2></div>}
           <ValidatedForm className={prizeStyles.lookupForm} onSubmit={lookupRewardsByTicket}>
             <div className="form-field">
-              <label htmlFor="reward-lookup-ticket">경품 대상 티켓</label>
+              <label htmlFor="reward-lookup-ticket">티켓 코드</label>
               <input
                 id="reward-lookup-ticket"
                 type="text"
                 autoComplete="off"
-                placeholder="퇴장 스캔 응답을 놓쳤다면 티켓 코드를 입력하세요"
+                placeholder="티켓을 찍거나 코드를 입력하세요"
                 value={rewardLookupTicket}
                 disabled={scanUnknown || rewardLookupLoading || rewardCollectUncertain || receiptLock || receiptRefreshing || rewardCollectingId !== null}
                 onChange={(event) => {
@@ -2639,7 +2646,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
             ) : null}
           </ValidatedForm>
           {pendingLookup ? <StaffNote tone="warn" role="status">
-            <p>이전 경품 조회의 결과를 확인하지 못했습니다. 같은 요청으로 다시 확인하거나 조회 확인을 중단할 수 있습니다.</p>
+            <p>앞서 조회한 결과를 받지 못했습니다. 같은 티켓으로 다시 조회하거나 확인을 그만둘 수 있습니다.</p>
             <ProductButton type="button" className="button button-secondary" disabled={rewardLookupLoading || rewardCollectingId !== null} onClick={() => {
               const entry = [...pendingRewardCommandsRef.current.entries()].find(([, item]) => item.command === "reward.lookup" && item.uncertain);
               if (!entry) return;
@@ -2701,7 +2708,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
                           {reward.issue && rewardSnapshotCurrent ? <StaffNote tone="danger" role="alert">{reward.issue}</StaffNote> : null}
                         </div>
                         {readyReward ? (
-                          <ProductButton type="button" className="button button-primary" disabled={!ready || !rewardSnapshotCurrent || scanUnknown || orgChanged || assignmentStale || receiptLock || receiptRefreshing || (rewardCollectUncertain && pendingCollection?.payload.id !== reward.id) || rewardCollectingId !== null} onClick={() => collectReward(reward)}>
+                          <ProductButton type="button" className="button button-primary" disabled={!ready || !rewardSnapshotCurrent || scanUnknown || orgChanged || assignmentStale || receiptLock || receiptRefreshing || (rewardCollectUncertain && pendingCollection?.payload.id !== reward.id) || rewardCollectingId !== null} onClick={() => askCollect(reward, retrying)}>
                             {rewardCollectingId === reward.id ? "수령 확인 중" : retrying ? "같은 요청으로 다시 확인" : "수령 확인"}
                           </ProductButton>
                         ) : null}
@@ -2716,13 +2723,11 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
             </div>
           ) : rewardError || rewardDeskError ? null : result.kind === "ok" && result.action === "OUT" && !historicalScan ? (
             <ConsoleEmptyState kind="empty" title="퇴장 스캔 결과의 경품을 불러오지 못했습니다. 티켓으로 다시 조회하세요." />
-          ) : (
-            <ConsoleEmptyState kind="empty" title="경품 확인은 티켓 스캔 또는 퇴장 처리 후 시작할 수 있습니다." />
-          )}
+          ) : null}
           {signedOutLine}
           {rewardNotice ? <StaffNote tone="ok" role="status">{rewardNotice}</StaffNote> : null}
           {rewardError && rewardTarget && rewardDataLoaded ? <StaffNote tone="danger" role="alert">{rewardError}</StaffNote> : null}
-          <p className={prizeStyles.prizeNote}>이번 요청의 수령 완료 안내를 확인한 뒤 경품을 전달하세요.</p>
+          {rewardTarget && targetRewards.some((reward) => canHandOutReward(reward) && reward.status === "READY") ? <p className={prizeStyles.prizeNote}>「수령 확인」을 누르고 「수령 완료」로 바뀐 뒤에 경품을 건네세요.</p> : null}
         </section>
   ) : null;
   const codeForm = (
@@ -3753,7 +3758,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
               </div>
             ) : null}
       <h2 className="sr-only">최근 처리 · {activeTask === "booth" ? "부스" : "출입구"}</h2>
-      <p className={prizeStyles.nextStep}>{activeTask === "booth" ? "저장된 부스 인증을 최근 순서로 확인할 수 있습니다." : "처리한 내역을 최근 순서로 확인할 수 있습니다. 같은 티켓을 다시 스캔하면 같은 결과가 나옵니다."}</p>
+      <p className={prizeStyles.nextStep}>{activeTask === "booth" ? "이 부스에서 인증한 기록입니다. 방금 한 것이 맨 위에 있습니다." : activeScope.operator ? "이 기기에서 처리한 사람입니다. 방금 처리한 사람이 맨 위에 있습니다." : "이 출입구에서 처리한 사람입니다. 방금 처리한 사람이 맨 위에 있습니다."}</p>
       {boothVisits.length ? (
         <ul className="activity-list">
           {boothVisits.map((visit) => (
@@ -3807,6 +3812,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
           {rewardPanel}
         </ConsoleDialog>
       ) : null}
+      {rewardAsk.dialog}
     </section>
     {/* Below the scanner screen, never inside it: the first paint of the scanner, its hint and the bar stay as they were. */}
     {!wide && activeTask === "desk" && (consoleStatus ?? deskPanel) ? <div className={prizeStyles.deskBelow}>{consoleStatus ?? deskPanel}</div> : null}

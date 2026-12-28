@@ -10,7 +10,7 @@ const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
 const { startStalledResponseProxy } = require('./stalled-response-fixture.cjs');
-const { typeTicket, holdResults, closeSheet, codeField, readCode, confirmDeskDirection, holdResend } = require('./audit-staff-direction.cjs');
+const { typeTicket, holdResults, closeSheet, codeField, readCode, confirmDeskDirection, holdResend, collect } = require('./audit-staff-direction.cjs');
 let stage = 'setup';
 
 async function confirmInitialDesk(page) {
@@ -90,7 +90,7 @@ async function checkRewardBodyTimeout(browser, fixture, out) {
     await page.getByRole('button',{name:'퇴장 처리',exact:true}).click();
     const section = page.getByRole('region',{name:'경품 확인 및 수령',exact:true});
     const row = section.locator('li').filter({has:page.getByText('합성 응답 지연 경품',{exact:true})});
-    await row.getByRole('button',{name:'수령 확인',exact:true}).click();
+    await collect(page, row.getByRole('button', { name: '수령 확인', exact: true }));
     await section.getByRole('alert').filter({hasText:'경품 응답을 확인하지 못했습니다'}).waitFor({timeout:22000});
     assert.equal(proxy.opened(),true,'committed response headers and partial body reached the browser');
     assert.equal((await read()).rewards.find(item=>item.id===rewardId).status,'RECEIVED');
@@ -564,7 +564,7 @@ async function main() {
       return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
     });
     assert.ok(hoverContrast >= 4.5, `primary action hover contrast is ${hoverContrast.toFixed(2)}:1`);
-    await collectButton.click();
+    await collect(page, collectButton);
     await rewardSection.getByRole('alert').filter({ hasText: '수령 결과를 확인하지 못했습니다' }).waitFor();
     assert.equal(await page.locator('#staff-desk').isDisabled(), true);
     assert.equal(await page.getByRole('button', { name: '다음 참가자', exact: true }).isDisabled(), true);
@@ -580,7 +580,7 @@ async function main() {
     assert.equal(rewards[0], rewards[1]); assert.equal(rewards[1], rewards[2]);
     stage = 'status-only reward check retains the original handout until its target is confirmed';
     rewardMode = 'lost-new';
-    await secondReward.getByRole('button', { name: '수령 확인', exact: true }).click();
+    await collect(page, secondReward.getByRole('button', { name: '수령 확인', exact: true }));
     await page.getByText('경품 수령 결과를 확인할 때까지 다른 현장 업무를 잠급니다.', { exact: false }).waitFor();
     await rewardSection.getByText('같은 요청을 다시 확인하거나 위에서 서버 처리를 확인하세요.', { exact: false }).waitFor();
     await page.screenshot({ path: path.join(out, 'reward-uncertain-390.png'), fullPage: true });
@@ -612,18 +612,17 @@ async function main() {
     const otherRow = rewardRow(otherDeskReward.name);
     await otherRow.getByText('수령 대기', { exact: true }).waitFor();
     const priorHandout = (await managerCommand('reward.fulfill', { id: otherDeskReward.id })).reward;
-    await otherRow.getByRole('button', { name: '수령 확인', exact: true }).click();
+    await collect(page, otherRow.getByRole('button', { name: '수령 확인', exact: true }));
     await otherRow.getByRole('alert').filter({ hasText: '이미 수령 완료된 경품입니다.' }).waitFor();
     await otherRow.getByText('수령 완료', { exact: true }).waitFor();
     assert.equal(await otherRow.getByRole('button', { name: '수령 확인', exact: true }).count(), 0);
     await otherRow.scrollIntoViewIfNeeded();
     await page.screenshot({ path: path.join(out, 'reward-other-desk-390.png'), mask: [page.locator('#reward-lookup-ticket')], maskColor: '#E6E8EC' });
     assert.deepEqual((await readWorkspace()).rewards.find(item => item.id === otherDeskReward.id).claim, priorHandout.claim);
-    assert.ok(dialogMessages.some(message => message.includes('수령 완료를 확인한 뒤 경품을 전달하세요')));
     const cancelledRow = rewardRow(cancelledReward.name);
     await cancelledRow.getByText('수령 대기', { exact: true }).waitFor();
     await managerCommand('reward.cancel', { id: cancelledReward.id });
-    await cancelledRow.getByRole('button', { name: '수령 확인', exact: true }).click();
+    await collect(page, cancelledRow.getByRole('button', { name: '수령 확인', exact: true }));
     await cancelledRow.getByText('취소', { exact: true }).waitFor();
     await cancelledRow.getByRole('alert').filter({ hasText: '취소된 경품입니다.' }).waitFor();
     assert.equal(await cancelledRow.getByRole('button', { name: '수령 확인', exact: true }).count(), 0);
@@ -731,7 +730,7 @@ async function main() {
     stage = 'a wrong-person handout response retains the same request';
     const wrongPersonRow = rewardRow(wrongPersonReward.name);
     rewardMode = 'wrong-person';
-    await wrongPersonRow.getByRole('button', { name: '수령 확인', exact: true }).click();
+    await collect(page, wrongPersonRow.getByRole('button', { name: '수령 확인', exact: true }));
     await rewardSection.getByRole('alert').filter({ hasText: '수령 결과를 확인하지 못했습니다' }).waitFor();
     assert.equal((await readWorkspace()).rewards.find(item => item.id === wrongPersonReward.id).status, 'RECEIVED');
     await page.waitForFunction(() => JSON.parse(sessionStorage.getItem('eventouch.receipts.operator') || '[]').some(item => item.command === 'reward.collect'));
@@ -744,7 +743,7 @@ async function main() {
     stage = 'stopping unresolved handout requires an explicit warning and leaves status stale';
     const abandonedRow = rewardRow(abandonedReward.name);
     rewardMode = 'wrong-person';
-    await abandonedRow.getByRole('button', { name: '수령 확인', exact: true }).click();
+    await collect(page, abandonedRow.getByRole('button', { name: '수령 확인', exact: true }));
     await rewardSection.getByRole('alert').filter({ hasText: '수령 결과를 확인하지 못했습니다' }).waitFor();
     const stop = page.getByRole('button', { name: '확인 중단하고 내역 확인', exact: true });
     acceptDialogs = false;
@@ -783,7 +782,7 @@ async function main() {
       new MutationObserver(() => trace.push(snapshot('state'))).observe(input.closest('fieldset') || input.parentElement, { attributes: true, childList: true, subtree: true, attributeFilter: ['disabled', 'aria-disabled'] });
       trace.push(snapshot('initial'));
     });
-    await identityCollect.click();
+    await collect(page, identityCollect);
     const ticketChanged = rewardSection.getByRole('alert').filter({ hasText: '현재 티켓으로 경품을 다시 확인하세요' });
     await ticketChanged.waitFor();
     try {
@@ -819,7 +818,7 @@ async function main() {
     await page.route('**/api/events/*/commands', holdIdentityRejection);
     const otherTask = page.getByRole('link', { name: '내 업무', exact: true });
     try {
-      await identityCollect.click();
+      await collect(page, identityCollect);
       await identityHeld;
       assert.equal(await rewardTicket.isDisabled(), true, 'identity rejection remains locked until the real response arrives');
       assert.equal(await identityRow.getByRole('button', { name: '수령 확인 중', exact: true }).isDisabled(), true);
@@ -839,13 +838,13 @@ async function main() {
     await lookupTicket();
     await identityCollect.waitFor();
     await managerCommand('desk.set-open', { id: fixture.deskId, open: false });
-    await identityCollect.click();
+    await collect(page, identityCollect);
     await page.getByRole('alert').filter({ hasText: '가동 중인 퇴장 데스크에서만 경품을 처리할 수 있습니다' }).waitFor();
     assert.equal((await readWorkspace()).rewards.find(item => item.id === identityReward.id).status, 'READY');
     await managerCommand('desk.set-open', { id: fixture.deskId, open: true });
     await page.getByRole('button', { name: '데스크 상태 다시 확인', exact: true }).click();
     await lookupTicket();
-    await identityCollect.click();
+    await collect(page, identityCollect);
     await identityRow.getByText('수령 완료', { exact: true }).waitFor();
     assert.equal((await readWorkspace()).rewards.find(item => item.id === identityReward.id).status, 'RECEIVED');
     stage = 'status-only scan check reconciles and reload locks new scans';
