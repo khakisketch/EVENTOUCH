@@ -302,15 +302,15 @@ test('dialog owns chrome only, with safe focus handling and busy gating', () => 
   assert.match(dialog, /if \(busyRef\.current\) return;/u, 'Escape and backdrop wait while busy');
   assert.match(dialog, /if \(canCloseRef\.current && !canCloseRef\.current\(\)\) return;/u, 'synchronous dismissal gate');
   assert.match(dialog, /requestCloseRef\.current\(\);/u, 'Escape uses the guarded path');
-  assert.match(dialog, /if \(!docked && event\.target === event\.currentTarget\) requestClose\(\);/u, 'backdrop uses the guarded path');
+  assert.match(dialog, /if \(event\.target === event\.currentTarget\) requestClose\(\);/u, 'backdrop uses the guarded path');
   assert.match(dialog, /!requested\.matches\(":disabled"\)/u, 'initial focus skips disabled controls');
   assert.match(dialog, /document\.body\.style\.overflow = "hidden";/u);
   assert.match(dialog, /document\.body\.style\.overflow = previousOverflow;/u);
   assert.match(dialog, /previouslyFocused && previouslyFocused\.isConnected/u, 'focus restores only when connected');
-  assert.match(dialog, /className=\{docked \? styles\.inspectorPanel : drawer \? `dialog \$\{styles\.drawerPanel\}` : stage \? `dialog \$\{styles\.stagePanel\}` : steps \? `dialog \$\{styles\.stepsPanel\}\$\{wide \? ` \$\{styles\.stepsWide\}` : ""\}` : wide \? `dialog \$\{styles\.dialogWide\}` : "dialog"\}/u);
-  assert.match(dialog, /presentation\?: "modal" \| "inspector" \| "drawer" \| "stage" \| "steps";/u, 'drawer, stage and steps are modal presentations: same trap, Escape and scroll lock');
+  assert.match(dialog, /className=\{popup \? `dialog \$\{styles\.popupPanel\}` : stage \? `dialog \$\{styles\.stagePanel\}` : steps \? `dialog \$\{styles\.stepsPanel\}\$\{wide \? ` \$\{styles\.stepsWide\}` : ""\}` : wide \? `dialog \$\{styles\.dialogWide\}` : "dialog"\}/u);
+  assert.match(dialog, /presentation\?: "modal" \| "popup" \| "stage" \| "steps";/u, 'every presentation is a centred modal: same trap, Escape and scroll lock (2026-12-28 owner: no side panels)');
+  assert.doesNotMatch(dialog, /docked|inspector/u, 'nothing opens beside the page any more');
   assert.match(dialog, /<div className="dialog-actions">\{footer\}<\/div>/u);
-  assert.match(dialog, /useSyncExternalStore\(subscribeWideViewport/u, 'responsive presentation uses the current viewport snapshot');
   assert.doesNotMatch(dialog, /commandId/i, 'no idempotency ownership');
 });
 

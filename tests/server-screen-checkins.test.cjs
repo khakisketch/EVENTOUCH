@@ -77,6 +77,28 @@ test('HT07: scans at desk 1 show on screen 1 only; screen 2 gets no event and no
   }
 });
 
+test('모든 출입구: 들어온 사람과 나간 사람이 한 TV에 함께 나오고, 내리면 그 전에 나오던 화면이다', async () => {
+  const event = await world.event({ people: people() });
+  const [p1, p2] = event.participants;
+  const lobby = await world.screen(event, '로비 TV', { kind: 'checkins', deskId: 'all', showSeconds: 30 });
+  const waiting = (await getScreen(harness, lobby.token)).json.checkins;
+  assert.deepEqual(waiting, { desk: { name: '', action: 'ALL' }, items: [] });
+  await world.scan(event, 'in1', p1);
+  await world.scan(event, 'in2', p2);
+  await world.scan(event, 'out', p1);
+  const shown = (await getScreen(harness, lobby.token)).json.checkins.items;
+  assert.deepEqual(shown.map((item) => item.action), ['OUT', 'IN', 'IN'], 'newest first, both directions, both entrances');
+  assert.equal(shown.some((item) => 'name' in item), false, 'default policy: no name');
+  const revision = (await world.readScreens(event)).json.screens[0].revision;
+  const drop = (expected, content) => world.run('manager', event, 'screen.content.set', { targets: [lobby.screen.id], expected: { [lobby.screen.id]: expected }, content });
+  assert.equal((await drop(revision, { kind: 'base', of: 'welcome' })).status, 400);
+  const lowered = await drop(revision, { kind: 'base', of: 'checkins' });
+  assert.equal(lowered.status, 200, JSON.stringify(lowered.json));
+  assert.equal((await getScreen(harness, lobby.token)).json.screen.kind, 'welcome');
+  const again = await drop(lowered.json.results[0].revision, { kind: 'base', of: 'checkins' });
+  assert.deepEqual(again.json.results, [{ id: lobby.screen.id, applied: true, revision: lowered.json.results[0].revision }], 'nothing left to take down is not an error and changes nothing');
+});
+
 test('RT-05: up to three items, newest first, re-entry marked; OUT shows on the exit desk only', async () => {
   const event = await world.event({ people: people() });
   const [p1, p2, p3, p4] = event.participants;

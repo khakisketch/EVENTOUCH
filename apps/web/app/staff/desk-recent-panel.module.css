@@ -23,6 +23,18 @@
 .who strong { font-weight: var(--fw-strong); overflow-wrap: anywhere; }
 .who span { color: var(--muted); font-size: var(--text-sm); }
 .actions { display: flex; flex-wrap: wrap; gap: var(--s1); }
+/* 콘솔 입장·퇴장의 최근 처리: 이름, 입장·퇴장, 시각 한 줄. 누르면 그 사람의 정보가 열린다. */
+.plain { display: grid; gap: var(--s2); min-width: 0; color: var(--ink); word-break: keep-all; }
+.plain h2 { margin: 0; font-size: var(--text-lg); font-weight: var(--fw-heavy); }
+.plain ul { display: grid; margin: 0; padding: 0; border-top: 1px solid var(--line); list-style: none; }
+.plain li { border-bottom: 1px solid var(--line); }
+.person { display: flex; width: 100%; min-height: 56px; align-items: center; gap: var(--s3); padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.person strong { flex: 1 1 auto; min-width: 0; font-weight: var(--fw-strong); overflow-wrap: anywhere; }
+.person time { flex: none; color: var(--muted); font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
+.person .result { flex: none; gap: var(--s2); }
+.person .result[data-recent-result]::before { inline-size: 6px; block-size: 6px; border-radius: 50%; background: currentColor; content: ""; }
+.person:hover strong { text-decoration: underline; text-underline-offset: 4px; }
+.person:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; border-radius: var(--r-ctl); }
 .note { margin: 0; color: var(--muted); font-size: var(--text-sm); }
 .detail { display: grid; gap: 0; margin: 0; }
 .detail div { display: grid; grid-template-columns: minmax(5rem, 1fr) minmax(0, 2fr); gap: var(--s2); padding: var(--s2) 0; border-top: 1px solid var(--line); }

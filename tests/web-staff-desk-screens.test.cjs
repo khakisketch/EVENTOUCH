@@ -33,7 +33,7 @@ test('the recent list is always on screen, with a detail drawer and manual print
   assert.match(panel, /다시 확인/);
   assert.match(panel, /참가자 정보/);
   assert.match(panel, /네임택 인쇄/);
-  assert.match(panel, /presentation="drawer"/);
+  assert.match(panel, /presentation="popup"/);
   for (const tag of panel.match(/<ProductButton\b[^>]*>/g) ?? []) {
     assert.match(tag, /variant="(ghost|primary)"/, 'every new button has an explicit role');
   }

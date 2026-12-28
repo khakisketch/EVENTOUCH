@@ -44,7 +44,7 @@ test('one workbench page: event card on top, two panels below, no tabs', () => {
   assert.doesNotMatch(workspace, /id="panel-settings-intake"/u);
   assert.match(workspace, /id="panel-settings-features"/u);
   // Basics editing lives in a drawer; the card mirrors its dirty state.
-  assert.match(workspace, /<ConsoleDialog[\s\S]{0,300}title="기본 정보"[\s\S]{0,300}presentation="drawer"/u);
+  assert.match(workspace, /<ConsoleDialog[\s\S]{0,300}title="기본 정보"[\s\S]{0,300}presentation="popup"/u);
   assert.match(workspace, /titleId="settings-basics-dialog"/u);
   // A hash deep link scrolls to its section; basics opens the drawer.
   assert.match(workspace, /sectionFromHash\(window\.location\.hash\)/u);

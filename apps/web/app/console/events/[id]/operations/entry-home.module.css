@@ -11,3 +11,6 @@
 .head { margin: 0 0 var(--s3); }
 /* No tabs (경품 off): the header is the title row alone, so the panel gets its 60px back. */
 .head:not(:has([data-console-view-switch])) + .panel { min-height: max(420px, calc(100svh - 208px)); }
+/* ⋯가 들어갈 자리. 접수 화면이 아직 없으면 비어 있고 폭도 없다. */
+.menuSlot { display: inline-flex; }
+.menuSlot:empty { display: none; }

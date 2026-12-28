@@ -130,14 +130,14 @@ function Stack({ first, second }) {
     first.open
       ? React.createElement(
         ConsoleDialog,
-        { title: '첫 번째', titleId: 'first-dialog', presentation: 'drawer', onClose: first.onClose, busy: first.busy, canClose: first.canClose },
+        { title: '첫 번째', titleId: 'first-dialog', presentation: 'popup', onClose: first.onClose, busy: first.busy, canClose: first.canClose },
         React.createElement('button', { id: 'first-action', type: 'button' }, '첫 번째 동작'),
       )
       : null,
     second.open
       ? React.createElement(
         ConsoleDialog,
-        { title: '두 번째', titleId: 'second-dialog', presentation: 'drawer', onClose: second.onClose, busy: second.busy, canClose: second.canClose },
+        { title: '두 번째', titleId: 'second-dialog', presentation: 'popup', onClose: second.onClose, busy: second.busy, canClose: second.canClose },
         React.createElement('button', { id: 'second-action', type: 'button' }, '두 번째 동작'),
       )
       : null,

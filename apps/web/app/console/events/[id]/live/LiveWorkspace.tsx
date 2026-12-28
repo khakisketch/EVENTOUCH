@@ -510,7 +510,7 @@ export default function LiveWorkspace({ eventId }: { eventId: string }) {
         </div>
       </div>
       {styleScope !== null && can.style ? (
-        <ConsoleDialog title="화면 꾸미기" presentation="drawer" onClose={() => setStyleScope(null)} description="행사장 대형 화면과 독립 스크린의 모든 라이브 장면에 적용됩니다. 비워 두면 원래 화면입니다.">
+        <ConsoleDialog title="화면 꾸미기" presentation="popup" onClose={() => setStyleScope(null)} description="행사장 대형 화면과 독립 스크린의 모든 라이브 장면에 적용됩니다. 비워 두면 원래 화면입니다.">
           <LiveStyleEditor
             eventId={eventId} eventName={model.eventName} eventSlug={model.eventSlug}
             modules={model.modules.map((module) => ({ id: module.id, title: module.title, type: module.type }))}

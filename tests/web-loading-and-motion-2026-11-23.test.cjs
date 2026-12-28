@@ -239,7 +239,7 @@ test('motion curves and skeleton colours are tokens', () => {
   }
 });
 
-test('dialogs, drawers, menus and popovers ease in; buttons settle on press', () => {
+test('dialogs, menus and popovers ease in; buttons settle on press', () => {
   const globals = read('globals.css');
   assert.match(globals, /@keyframes surface-rise/u);
   assert.match(globals, /\.dialog\s*\{\s*animation:\s*surface-rise var\(--enter\) var\(--ease-out\) backwards/u);
@@ -247,8 +247,7 @@ test('dialogs, drawers, menus and popovers ease in; buttons settle on press', ()
   assert.match(globals, /\.operator-menu,\s*\.console-global-menu\s*\{\s*animation:\s*surface-drop/u);
   assert.match(globals, /\.console-nav-item:active[\s\S]*?background:\s*var\(--nav-active\)/u, 'tap highlight is off, so pressed state is drawn');
   const ui = read('console/console-ui/console-ui.module.css');
-  assert.match(ui, /:global\(\.dialog\)\.drawerPanel\s*\{\s*animation:\s*drawer-in-right/u);
-  assert.match(ui, /animation-name:\s*drawer-in-bottom/u, 'phones get a bottom sheet entrance');
+  assert.doesNotMatch(ui, /drawer|translateX/u, 'no side panel, no bottom sheet: every window rises in the middle (owner 2026-12-28)');
   assert.match(read('console/console-ui/event-switcher.module.css'), /animation:\s*panel-in var\(--enter\) var\(--ease-out\)/u);
   assert.match(read('console/console-ui/event-switcher.module.css'), /\.chevron\s*\{[^}]*transition:\s*transform var\(--exit\)/su);
   assert.match(read('console/console-ui/list-row.module.css'), /\.summary \.chevron\s*\{\s*transition:\s*transform var\(--exit\)/u);

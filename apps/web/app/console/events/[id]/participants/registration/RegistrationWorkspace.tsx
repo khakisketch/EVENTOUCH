@@ -458,7 +458,7 @@ export default function RegistrationWorkspace({ eventId }: { eventId: string }) 
 
       {drawer === "policy" ? <ConsoleDialog
         title="접수 설정 변경"
-        presentation="drawer"
+        presentation="popup"
         onClose={() => setDrawer(null)}
         busy={writes.busy}
         footer={<ConsoleFormActions>
@@ -522,7 +522,7 @@ export default function RegistrationWorkspace({ eventId }: { eventId: string }) 
 
       {drawer === "contact" ? <ConsoleDialog
         title="참가자 문의처"
-        presentation="drawer"
+        presentation="popup"
         onClose={() => setDrawer(null)}
         busy={writes.busy}
         footer={<ConsoleFormActions>

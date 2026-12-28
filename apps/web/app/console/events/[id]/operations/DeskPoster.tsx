@@ -41,7 +41,7 @@ function PosterDialog({ title, description, onClose, children, notes, action }: 
   }
   return (
     <>
-      <ConsoleDialog title={title} description={description} presentation="drawer" stickyChrome
+      <ConsoleDialog title={title} description={description} presentation="popup" stickyChrome
         onClose={onClose}
         footer={<>{action}<ProductButton type="button" variant="primary" onClick={print}>인쇄하기</ProductButton></>}>
         <section className={styles.preview} aria-label="안내판 미리보기">{children}</section>
@@ -193,7 +193,7 @@ export function BoothPostersAll({ eventName, slug, booths, publicBase = null }: 
       {base ? (
         <>
           <ConsoleDialog title="인증용 QR 인쇄" description={`참가자가 직접 스캔하는 부스 ${booths.length}곳의 안내판을 한 번에 인쇄합니다. 인쇄 창에서 A4 세로를 선택하세요.`}
-            presentation="drawer" stickyChrome onClose={() => setBase(null)}
+            presentation="popup" stickyChrome onClose={() => setBase(null)}
             footer={<ProductButton type="button" variant="primary" onClick={print}>인쇄하기</ProductButton>}>
             <ul className={styles.allList}>
               {booths.map((booth) => <li key={booth.id}><strong>{booth.name}</strong>{booth.zone ? <span>{booth.zone}</span> : null}</li>)}

@@ -296,9 +296,11 @@ function createEventView(row, now) {
 
   function checkinsScene(content) {
     const deskId = String(content.deskId || '');
-    const desk = array(raw.desks).find((item) => item && typeof item === 'object' && String(item.id) === deskId && !item.deletedAt);
-    const action = desk ? String(desk.action || '').toUpperCase() : '';
-    if (!desk || (action !== 'IN' && action !== 'OUT')) return { standby: 'desk-missing' };
+    // 'all' = 모든 출입구: 입장과 퇴장을 한 TV에 함께 보인다. 데스크를 거치지 않은 기록(명단에서 고친 출입)은 문 앞의 손님이 아니다.
+    const every = deskId === 'all';
+    const desk = every ? { name: '' } : array(raw.desks).find((item) => item && typeof item === 'object' && String(item.id) === deskId && !item.deletedAt);
+    const action = every ? 'ALL' : desk ? String(desk.action || '').toUpperCase() : '';
+    if (!every && action !== 'IN' && action !== 'OUT') return { standby: 'desk-missing' };
     const seconds = Number.isInteger(content.showSeconds) && content.showSeconds >= CHECKIN_SECONDS_MIN &&
       content.showSeconds <= CHECKIN_SECONDS_MAX ? content.showSeconds : CHECKIN_SECONDS_DEFAULT;
     const oldest = now - seconds * 1000;
@@ -310,7 +312,7 @@ function createEventView(row, now) {
       const at = Date.parse(check.at);
       if (!Number.isFinite(at)) continue;
       if (at < oldest) break;
-      if (String(check.deskId) !== deskId || check.corrected === true || check.source) continue;
+      if ((every ? !check.deskId : String(check.deskId) !== deskId) || check.corrected === true || check.source) continue;
       if (check.action !== 'IN' && check.action !== 'OUT') continue;
       const person = people.get(String(check.participantId));
       if (!person || isCancelledPerson(person)) continue;

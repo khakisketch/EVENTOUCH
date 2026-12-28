@@ -703,7 +703,7 @@ export default function ClientsList() {
       {viewing && !state.canManage ? (
         <ConsoleDialog
           title={viewing.name}
-          presentation="drawer"
+          presentation="popup"
           onClose={() => setViewing(null)}
           footer={
             <ConsoleFormActions>
@@ -728,7 +728,7 @@ export default function ClientsList() {
       {draft && state.canManage ? (
         <ConsoleDialog
           title={draft.id ? "고객사 정보 수정" : "고객사 등록"}
-          presentation="drawer"
+          presentation="popup"
           onClose={closeDraft}
           busy={saving || checkingClient}
           canClose={canCloseClientDialog}

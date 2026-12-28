@@ -338,7 +338,7 @@ test('evidence photos stay separate, section-scoped and retry-safe', () => {
   assert.match(photos, /onDrop=\{/u, 'files can be dropped onto the upload area');
   assert.match(photos, /onClick=\{uploadSelectedJobs\}/u, 'uploads start only after explicit confirmation');
   assert.match(photos, /<details className=\{styles\.jobDisclosure\}/u, 'successful upload history is disclosed on demand');
-  assert.match(photos, /presentation="drawer"/u, 'per-photo maintenance actions live in the viewer drawer');
+  assert.match(photos, /presentation="popup"/u, 'per-photo maintenance actions live in the viewer drawer');
   assert.match(photos, /보관함 참조만 제거합니다\. 원본 파일은 삭제되지 않고 기존 행사 파일 읽기 권한은 그대로 적용됩니다/u);
   assert.match(photos, /evidence-photos\.zip\?\$\{params\.toString\(\)\}/u);
   assert.match(programs, /status\s*===\s*"APPROVED"/u);

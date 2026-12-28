@@ -264,8 +264,6 @@ export default function TeamWorkspace() {
   const [memberId, setMemberId] = useState<string | null>(null);
   const [inviteViewId, setInviteViewId] = useState<string | null>(null);
   const roleEditorRef = useRef<RoleEditorHandle>(null);
-  // Which tab is showing: the docked member drawer hides with its tab instead of unmounting, so a draft or a frozen request survives a tab switch.
-  const [activeTab, setActiveTab] = useState("team-members");
   const [peopleFilter, setPeopleFilter] = useState<PeopleFilter>("all");
   // Account actions (disable/reactivate) and invitation revoke report here; a
   // frozen request keeps its drawer open, an unknown one asks before closing.
@@ -295,8 +293,7 @@ export default function TeamWorkspace() {
     else finishCloseMember();
   }
 
-  // The drawer is docked beside the list on wide screens, so another row can be
-  // chosen while it is open: that goes through the same role-panel gate.
+  // Choosing another member while one is open goes through the same role-panel gate.
   function requestSwitchMember(nextId: string): void {
     if (nextId === memberId) return;
     if (memberId === null) { setMemberId(nextId); return; }
@@ -532,7 +529,7 @@ export default function TeamWorkspace() {
   return (
     <ConsolePage
       pageId="team"
-      titleSwitch={<ConsoleWorkTabs ariaLabel="팀·권한 화면"><ConsoleSectionNav mode="tabs" variant="switch" label="팀·권한 작업" items={tabItems} initialId="team-members" onNavigate={setActiveTab} /></ConsoleWorkTabs>}
+      titleSwitch={<ConsoleWorkTabs ariaLabel="팀·권한 화면"><ConsoleSectionNav mode="tabs" variant="switch" label="팀·권한 작업" items={tabItems} initialId="team-members" /></ConsoleWorkTabs>}
       headerActions={
         state.isOwner ? (
           <ProductButton
@@ -609,7 +606,6 @@ export default function TeamWorkspace() {
       ) : null}
       <fieldset className={teamStyles.teamFields} disabled={refreshState !== "idle"}>
       <div className={teamStyles.teamFieldsContent}>
-      <div className={teamStyles.memberLayout} data-open={memberRow && state.canManageTeam ? "" : undefined}>
       <ConsoleSection headingId="team-members" title="구성원" surface="plain" width="full" className={teamStyles.hiddenHead}>
         {showPeopleTabs ? (
           <CountTabs
@@ -728,10 +724,9 @@ export default function TeamWorkspace() {
         )}
       </ConsoleSection>
       {memberRow && state.canManageTeam ? (
-        <div className={teamStyles.dockSlot} hidden={activeTab !== "team-members"}>
         <ConsoleDialog
           title={memberRow.name}
-          presentation="inspector"
+          presentation="popup"
           description={<SafeContact value={memberRow.email} />}
           onClose={() => setMemberId(null)}
           canClose={() => { requestCloseMember(); return false; }}
@@ -819,9 +814,7 @@ export default function TeamWorkspace() {
             </section>
           </div>
         </ConsoleDialog>
-        </div>
       ) : null}
-      </div>
       {state.isOwner ? (
         <EventPermissionEditor
           events={state.events}
@@ -839,7 +832,7 @@ export default function TeamWorkspace() {
       {inviteRow && state.isOwner ? (
         <ConsoleDialog
           title={inviteRow.name}
-          presentation="drawer"
+          presentation="popup"
           description={<SafeContact value={inviteRow.email} />}
           onClose={() => setInviteViewId(null)}
           canClose={requestCloseInvite}
@@ -1267,7 +1260,7 @@ function EventPermissionEditor({
       {editingAccount && chosen ? (
         <ConsoleDialog
           title={`${editingAccount.name} · 쓰기 권한`}
-          presentation="drawer"
+          presentation="popup"
           description={chosen.name}
           onClose={closeEditor}
           busy={busy}

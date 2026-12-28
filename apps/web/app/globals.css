@@ -1925,14 +1925,15 @@ svg.console-brand-mark {
   max-height: calc(100svh - var(--s5) * 2);
   overflow-y: auto;
   padding: var(--s5);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
+  border: 0;
+  border-radius: var(--radius-card);
   background: var(--paper);
 }
 
+/* Every popup has one title size and one corner (owner 2026-12-28). */
 .dialog h2 {
   margin: 0;
-  font-size: var(--h2);
+  font-size: var(--h3);
   word-break: keep-all;
 }
 

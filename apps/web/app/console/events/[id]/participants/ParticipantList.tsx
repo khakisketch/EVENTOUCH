@@ -2897,7 +2897,7 @@ export default function ParticipantList({ eventId, register = false }: { eventId
           </ul>
           </div>
           {sheetOpen && selectedPerson && sheetView ? (
-            <ConsoleDialog presentation="drawer" title={<>참가자 상세<span className="sr-only"> · {selectedPerson.name}</span></>} titleId={`participant-details-${selectedPerson.id}`}
+            <ConsoleDialog presentation="popup" title={<>참가자 상세<span className="sr-only"> · {selectedPerson.name}</span></>} titleId={`participant-details-${selectedPerson.id}`}
               initialFocusRef={sheetNavFocusRef.current ? sheetNavFocusRef : inspectorHeadingRef} busy={savingId === selectedPerson.id || entry.busy} onClose={closeInspector}
               footer={<ProductButton type="button" className="button button-secondary" disabled={savingId === selectedPerson.id || entry.busy} onClick={closeInspector}>닫기</ProductButton>}>
               <div className={styles.rosterSheet} onKeyDown={sheetArrowKeys}>

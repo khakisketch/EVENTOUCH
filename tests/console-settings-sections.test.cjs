@@ -116,7 +116,7 @@ test("settings is one workbench page; only the folded 행사 단계 line disclos
   }
   // Basics editing lives in a drawer; the card opens it.
   assert.match(source, /<ConsoleDialog/u);
-  assert.match(source, /presentation="drawer"/u);
+  assert.match(source, /presentation="popup"/u);
   assert.match(source, /title="기본 정보"/u);
   // 2026-12-14 (owner): the stage moved to the 개요. Its executor lives in StageTransition, the steps in StageProgress.
   const stageDir = path.join(__dirname, '..', 'apps/web/app/console/events/[id]');

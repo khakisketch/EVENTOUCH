@@ -12,8 +12,8 @@ export type ScreenContent =
   | { kind: "follow" | "rotation" | "welcome" | "timetable" | "attendance" | "quiz" }
   | { kind: "program"; display: Record<string, unknown> }
   | { kind: "checkins"; deskId: string; showSeconds: number }
-  /** 내리기: 화면마다 늘 나오던 내용(baseContent)으로 돌아간다. 보내기만 하고 읽을 때는 나오지 않는다. */
-  | { kind: "base" };
+  /** 내리기: 화면마다 늘 나오던 내용(baseContent)으로 돌아간다. of는 입장·퇴장 고객만 내린다. 보내기만 하고 읽을 때는 나오지 않는다. */
+  | { kind: "base"; of?: "checkins" };
 
 export type ScreenPresenceState = "connected" | "lost" | "never" | "revoked";
 
@@ -23,6 +23,8 @@ export type ConsoleScreen = {
   content: ScreenContent;
   /** 띄운 것을 내리면 다시 나올 내용. */
   baseContent: ScreenContent;
+  /** 입장·퇴장 고객을 내리면 나올 내용. */
+  usualContent: ScreenContent;
   revision: number;
   generation: number;
   revokedAt: string | null;
@@ -83,6 +85,7 @@ export function parseScreensView(value: unknown): ScreensView | null {
       name: text(item.name),
       content: parseContent(item.content),
       baseContent: parseContent(item.baseContent ?? item.content),
+      usualContent: parseContent(item.usualContent),
       revision: Number(item.revision),
       generation: Number(item.generation),
       revokedAt: typeof item.revokedAt === "string" ? item.revokedAt : null,

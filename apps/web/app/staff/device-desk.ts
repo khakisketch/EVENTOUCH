@@ -33,6 +33,20 @@ export function deskForDirection<T extends DeskLike>(desks: T[], as: Direction, 
   return running.find((desk) => desk.id === remembered) ?? running[0];
 }
 
+// 받기 설정(owner 2026-12-28 시안 6-2: 이 기기에만 적용된다). sound = 찍을 때 소리, auto = 노트북 데스크에서도 결과를 스스로 넘긴다.
+// auto를 켜지 않으면 데스크의 결과는 「다음 참가자」를 누를 때까지 남는다(HD1).
+export type DevicePreferences = { sound: boolean; auto: boolean };
+const PREFERENCES_KEY = "eventouch:device-receiving";
+
+export function readDevicePreferences(): DevicePreferences {
+  const raw = read(PREFERENCES_KEY) as Partial<DevicePreferences> | null;
+  return { sound: raw?.sound !== false, auto: raw?.auto === true };
+}
+
+export function saveDevicePreferences(next: Partial<DevicePreferences>) {
+  write(PREFERENCES_KEY, { ...readDevicePreferences(), ...next });
+}
+
 export function readDeviceChecks(eventId: string): string[] {
   const raw = read(checksKey(eventId));
   return Array.isArray(raw) ? raw.filter((item): item is string => typeof item === "string") : [];

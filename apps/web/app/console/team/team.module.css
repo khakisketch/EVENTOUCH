@@ -430,14 +430,3 @@
   .permRow > .gauge { grid-column: 1 / -1; grid-row: 2; }
   .permRow > .rowArrow { grid-column: 2; grid-row: 1; }
 }
-
-/* People list with the docked member drawer: side by side on wide screens
-   (where ConsoleDialog docks it, nonmodal), stacked or a sheet elsewhere. The
-   drawer flows with the page and never scrolls on its own. */
-.memberLayout { display: grid; gap: var(--s5); min-width: 0; }
-.dockSlot { min-width: 0; align-self: start; }
-.dockSlot[hidden] { display: none; }
-.dockSlot [role="dialog"] { max-height: none; overflow: visible; }
-@media (min-width: 1200px) {
-  .memberLayout[data-open] { grid-template-columns: minmax(0, 1fr) minmax(360px, 400px); }
-}

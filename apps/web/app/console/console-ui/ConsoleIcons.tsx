@@ -281,6 +281,16 @@ export function UsersIcon({ className }: IconProps) {
   );
 }
 
+export function UserPlusIcon({ className }: IconProps) {
+  return (
+    <svg className={baseClass(className)} aria-hidden="true" focusable="false" viewBox="0 0 24 24">
+      <circle cx="10" cy="8" r="3.4" />
+      <path d="M4 19.5c.5-3.500 3-5.500 6-5.500s5.500 2 6 5.500" />
+      <path d="M18.5 7v5M16 9.5h5" />
+    </svg>
+  );
+}
+
 export function MessageIcon({ className }: IconProps) {
   return (
     <svg className={baseClass(className)} aria-hidden="true" focusable="false" viewBox="0 0 24 24">

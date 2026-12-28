@@ -63,7 +63,7 @@ test('approved roster design stays locked', () => {
   // overlay sheet over the full-width table, never a grid column. It steps through the
   // filtered, sorted roster with 이전/다음 and Up/Down, and keeps one primary approval.
   // V3.3 (2026-12-02): the dialog's own heading is 「참가자 상세」; the person's name stays in the accessible name (visually hidden).
-  assert.match(list, /<ConsoleDialog presentation="drawer" title=\{<>참가자 상세<span className="sr-only"> · \{selectedPerson\.name\}<\/span><\/>\} titleId=\{`participant-details-\$\{selectedPerson\.id\}`\}/u, 'details use the modal drawer');
+  assert.match(list, /<ConsoleDialog presentation="popup" title=\{<>참가자 상세<span className="sr-only"> · \{selectedPerson\.name\}<\/span><\/>\} titleId=\{`participant-details-\$\{selectedPerson\.id\}`\}/u, 'details use the modal drawer');
   assert.doesNotMatch(list, /presentation="inspector"/u, 'no docked inspector');
   assert.doesNotMatch(css, /rosterWorkbench:has\(/u, 'the table never reflows when details open');
   assert.match(list, /aria-label="이전 참가자"/u);

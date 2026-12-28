@@ -13,7 +13,12 @@ import { useConsoleLeaveConfirmation } from "../../../console-draft-guard";
 import { useLiveReload } from "../../../../../lib/live-changes";
 import ConsoleConfirm from "../../../console-ui/ConsoleConfirm";
 import ConsolePageHeader from "../../../console-ui/ConsolePageHeader";
-import { CONSOLE_PAGES } from "../../../console-navigation";
+import { MonitorIcon } from "../../../console-ui/ConsoleIcons";
+import { CONSOLE_PAGES, consolePageHref } from "../../../console-navigation";
+import { useTvs } from "../to-screen/use-tvs";
+import EntryScreenFlow, { type EntryScreenAt } from "./EntryScreenFlow";
+import { ALL_DESKS, airWords, entryAir } from "./entry-screen-model";
+import airStyles from "./entry-screen.module.css";
 import { canWriteEvent } from "../../../../../lib/event-capabilities";
 import styles from "./entry-home.module.css";
 
@@ -27,6 +32,8 @@ type Snapshot = {
   /** 스태프 계정(배정된 데스크만 다룬다). 프로그램·경품 등 다른 화면 탭은 이 계정이 쓰는 곳이 아니라서 보이지 않는다. */
   staff: boolean;
   canRun: boolean; canStart: boolean; canPrepare: boolean; canRegister: boolean;
+  /** TV에 띄울 수 있는지, 이름 보이는 방식을 바꿀 수 있는지(행사 설정 권한). */
+  canScreen: boolean; canNames: boolean;
   /** Booths certified by ticket check (STAFF mode) are run from this screen too: 2026-12-02 freeze H0·H8. */
   staffBooths: boolean; canBooth: boolean;
 };
@@ -58,6 +65,7 @@ async function readSnapshot(eventId: string, signal: AbortSignal): Promise<Snaps
   return {
     stage: text(event.stage), name: text(event.name), slug: text(event.slug), desks, staff: staffViewer,
     canRun: staffViewer ? desks.some((desk) => desk.open && (desk.action === "IN" || desk.action === "OUT")) : may("check.scan"), canStart: may("event.stage"), canPrepare: may("desk.save"), canRegister: may("participant.create"),
+    canScreen: !staffViewer && may("screen.content.set"), canNames: may("screen.publicFields"),
     // Same reading as staff-scope: a workspace without a stored mode is STAFF.
     staffBooths: stampOn && boothCount > 0 && workspace.stampMode !== "SELF", canBooth: may("booth.visit"),
   };
@@ -118,6 +126,9 @@ export default function EntryHome({ eventId, publicBase = null }: { eventId: str
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  // 「화면에 띄우기」에서 지금 묻는 것, 그리고 제목 줄의 ⋯ 자리(내용은 접수 화면이 넣는다).
+  const [screenAt, setScreenAt] = useState<EntryScreenAt | null>(null);
+  const [menuSlot, setMenuSlot] = useState<HTMLElement | null>(null);
   // An ambiguous command outcome (lost response, 408/425/429, 5xx): the
   // effect may already exist, so this screen locks work until it re-reads
   // the scoped snapshot and either confirms the effect or resumes from it.
@@ -179,6 +190,10 @@ export default function EntryHome({ eventId, publicBase = null }: { eventId: str
   }, { held: busy || checkingUnconfirmed || unconfirmed !== null || snapshot === null });
 
   const desk = snapshot ? entryDesk(snapshot.desks) : null;
+  // 행사 전날 TV를 미리 걸어 둘 수 있게 시작 전에도 띄울 수 있다. 끝난 행사에는 더 나올 사람이 없다.
+  const canScreen = setup === false && snapshot?.canScreen === true && (snapshot.stage === "LIVE" || snapshot.stage === "READY");
+  const tvs = useTvs(eventId, canScreen);
+  const air = airWords(entryAir(tvs.list));
 
   const checkUnconfirmed = useCallback(async () => {
     if (checkingUnconfirmed || unconfirmed === null) return;
@@ -291,14 +306,24 @@ export default function EntryHome({ eventId, publicBase = null }: { eventId: str
     return { ok: false, message: staged.message };
   });
 
-  // The header of the 입장·퇴장 현황 row (v1.2): visible title, no description, no tab row (the other 현장 screens are menu rows of their own,
-  // so a staff account never sees a tab that leads past its desk, HD5); one h1.
+  // 제목 오른쪽에는 「화면에 띄우기」와 ⋯만 있다(owner 2026-12-28). 띄운 뒤에는 어느 TV에 나오는지와 「내리기」가 그 자리에 보인다.
+  const places = (snapshot?.desks ?? []).filter((item) => item.open && item.action === "IN").map((item) => ({ id: item.id, name: item.name || "입장" }));
+  const startScreen: EntryScreenAt = snapshot?.canNames ? { at: "name" } : places.length > 1 ? { at: "desk", choice: null } : { at: "where", choice: null, deskId: ALL_DESKS };
   const head = (
     <div className={styles.head} data-entry-head="">
       <ConsolePageHeader title={CONSOLE_PAGES.operations.title} eventName={snapshot?.name || undefined} reserveEventLine
-        actions={snapshot ? <>{snapshot.canPrepare ? <ProductLink variant="ghost" href={setupHref}>접수 설정</ProductLink> : null}{snapshot.canRegister && snapshot.stage === "LIVE" ? <ProductLink variant="secondary" href={`${base}/participants?onsite=1`}>현장 등록</ProductLink> : null}</> : undefined} />
+        actions={snapshot ? <>
+          {!canScreen || !tvs.view ? null : air ? <>
+            <p className={airStyles.air} data-tone={air.tone} role="status">{air.text}</p>
+            <ProductButton type="button" variant="secondary" onClick={() => setScreenAt({ at: "lower" })}>내리기</ProductButton>
+          </> : <ProductButton type="button" variant="secondary" icon={<MonitorIcon />} data-entry-screen="" onClick={() => setScreenAt(startScreen)}>화면에 띄우기</ProductButton>}
+          <span ref={setMenuSlot} className={styles.menuSlot} />
+        </> : null} />
     </div>
   );
+  const screenFlow = screenAt && snapshot && canScreen ? (
+    <EntryScreenFlow eventId={eventId} slug={snapshot.slug} desks={places} canNames={snapshot.canNames} tvs={tvs} flow={screenAt} setFlow={setScreenAt} />
+  ) : null;
   if (setup === null) return <>{head}<p className={styles.loading} role="status">{CONSOLE_PAGES.operations.label} 화면을 불러오고 있습니다.</p></>;
   if (setup) {
     return <OperationsWorkspace eventId={eventId} publicBase={publicBase} receiveHref={`${base}/operations`} />;
@@ -322,7 +347,15 @@ export default function EntryHome({ eventId, publicBase = null }: { eventId: str
     return (
       <>
         {head}
-        <StaffEventWork eventId={eventId} embedded={{ slug: snapshot.slug, publicBase, setupHref }} />
+        <StaffEventWork eventId={eventId} embedded={{
+          slug: snapshot.slug, publicBase, setupHref, menuSlot,
+          onsiteHref: snapshot.canRegister ? consolePageHref("participantOnsite", eventId) ?? null : null,
+          menuItems: [
+            ...(air ? [{ key: "tv", label: "TV 보기·바꾸기", onSelect: () => setScreenAt({ at: "on", menu: true }) }] : []),
+            ...(snapshot.canPrepare ? [{ key: "setup", label: "출입구·담당자", onSelect: () => { if (confirmLeave()) router.push(setupHref); } }] : []),
+          ],
+        }} />
+        {screenFlow}
       </>
     );
   }
@@ -378,10 +411,11 @@ export default function EntryHome({ eventId, publicBase = null }: { eventId: str
             ) : snapshot.canPrepare ? (
               <ProductButton type="button" variant="ghost" disabled={entryLocked} onClick={() => void attempt("prepare", prepareDesk)}>안내판 준비</ProductButton>
             ) : null}
-            <ProductLink variant="ghost" href={setupHref}>접수 설정</ProductLink>
+            {snapshot.canPrepare ? <ProductLink variant="ghost" href={setupHref}>출입구·담당자</ProductLink> : null}
           </div>
         ) : null}
       </section>
+      {screenFlow}
     </>
   );
 }

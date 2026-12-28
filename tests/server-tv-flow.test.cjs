@@ -9,7 +9,7 @@ const { testDatabaseUrl } = require('./helpers/postgres-test.cjs');
 const { requestJson } = require('./helpers/postgres-api-server.cjs');
 const { startScreenHarness, createWorld, getScreen, person } = require('./helpers/screen-harness.cjs');
 const { createTvPairing, tvPairing, CODE_TTL_MS } = require('../server/tv-pairing');
-const { baseContentOf, putScreenContent, returnToBase } = require('../server/screen-content');
+const { baseContentOf, usualContentOf, putScreenContent, returnToBase, dropCheckins } = require('../server/screen-content');
 
 const databaseUrl = testDatabaseUrl();
 const test = databaseUrl ? nodeTest : (name, fn) => nodeTest(name, { skip: 'set EVENTOUCH_TEST_DATABASE_URL to an isolated PostgreSQL test database' }, fn);
@@ -67,6 +67,31 @@ nodeTest('a TV goes back to what it always shows, however many things went over 
   assert.equal(screen.baseContent, undefined);
   assert.equal(screen.revision, 4);
   assert.deepEqual(baseContentOf({ content: { kind: 'quiz' }, contentBeforeQuiz: { kind: 'program' } }), { kind: 'welcome' });
+});
+
+nodeTest('입장·퇴장 고객 stays under an event, and taking it down gives back what was there before it', () => {
+  const guests = { kind: 'checkins', deskId: 'all', showSeconds: 10 };
+  const event = { kind: 'program', display: { type: 'notice', noticeId: 'n1' } };
+  const screen = { content: { kind: 'rotation' }, revision: 1 };
+  putScreenContent(screen, guests, 't1');
+  assert.deepEqual(usualContentOf(screen), { kind: 'rotation' });
+  putScreenContent(screen, event, 't2');
+  assert.deepEqual(baseContentOf(screen), guests, 'the event goes over it');
+  returnToBase(screen, 't3');
+  assert.deepEqual(screen.content, guests, 'and comes back to it');
+  dropCheckins(screen, 't4');
+  assert.deepEqual(screen.content, { kind: 'rotation' });
+  assert.equal(screen.usualContent, undefined);
+  // 이벤트가 떠 있는 동안 내리면 이벤트는 그대로 두고, 이벤트를 내린 뒤에 나올 것만 바뀐다.
+  putScreenContent(screen, guests, 't5');
+  putScreenContent(screen, event, 't6');
+  const before = screen.revision;
+  dropCheckins(screen, 't7');
+  assert.deepEqual(screen.content, event);
+  assert.equal(screen.contentAt, 't6', 'the event itself was not touched');
+  assert.equal(screen.revision, before + 1);
+  assert.deepEqual(baseContentOf(screen), { kind: 'rotation' });
+  assert.deepEqual(usualContentOf({ content: guests }), { kind: 'welcome' }, 'a TV set up before this rule goes back to 환영 화면');
 });
 
 test('TV 연결: 번호를 넣으면 그 TV가 가진 주소가 이 행사 화면이 되고, 콘솔에는 주소가 나오지 않는다', async () => {

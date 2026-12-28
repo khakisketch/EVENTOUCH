@@ -62,7 +62,7 @@ test("reopened 2026-11-20 (디자인 시스템 적용): count tabs with the quie
 });
 
 test("info and files are managed in one drawer with the write gates intact", () => {
-  assert.match(list, /presentation="drawer"/u);
+  assert.match(list, /presentation="popup"/u);
   assert.match(list, /title=\{draft\.id \? "고객사 정보 수정" : "고객사 등록"\}/u);
   // Files wait for a saved form: unsaved fields would go with the drawer that
   // closes to show the recovery panel.

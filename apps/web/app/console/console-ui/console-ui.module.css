@@ -769,56 +769,23 @@
   width: min(100%, 960px);
 }
 
-/* Drawer: the page dims and the panel owns focus. Right edge on wide
-   screens, bottom sheet with a grab handle on phones. */
-.drawerBackdrop {
-  place-items: stretch end;
-  padding: 0;
-}
-
-:global(.dialog).drawerPanel {
-  position: relative;
+/* Popup: details, lists and forms in the middle of the page (owner 2026-12-28: no side panels, no bottom sheets). */
+:global(.dialog).popupPanel {
   align-content: start;
-  gap: var(--s2);
-  width: min(100%, 440px);
-  max-height: none;
-  height: 100svh;
-  padding: var(--s5) var(--s4) var(--s4);
+  width: min(100%, 560px);
   border: 0;
-  border-radius: 0;
-  background: color-mix(in srgb, var(--ink) 4%, var(--paper));
-  box-shadow: var(--shadow-raised);
+  border-radius: var(--radius-card);
 }
 
-:global(.dialog).drawerPanel > h2 {
-  padding: 0 var(--s2);
+:global(.dialog).popupPanel > h2 {
   font-size: var(--h3);
 }
 
-@media (max-width: 768px) {
-  .drawerBackdrop {
-    place-items: end stretch;
-  }
-
-  :global(.dialog).drawerPanel {
-    width: 100%;
-    height: auto;
-    max-height: 82svh;
-    padding-top: var(--s5);
-    border-radius: var(--radius-card) var(--radius-card) 0 0;
-  }
-
-  :global(.dialog).drawerPanel::before {
-    content: "";
-    position: absolute;
-    top: var(--s2);
-    left: calc(50% - var(--s6) / 2);
-    width: var(--s6);
-    height: var(--s1);
-    border-radius: 2px;
-    background: var(--line-strong);
-  }
-}
+/* 팝업의 닫기는 어디서나 오른쪽 위 ✕ 하나다(owner 2026-12-28: 창마다 모양이 달라 뒤죽박죽). 「하나씩 묻기」 창과 같은 모양. */
+.dialogClose { display: grid; flex: none; width: 44px; height: 44px; margin: -6px -10px -6px 0; place-items: center; border: 0; border-radius: var(--r-ctl); background: transparent; color: var(--muted); cursor: pointer; }
+.dialogClose:hover:not(:disabled) { background: var(--chip-neutral); color: var(--ink); }
+.dialogClose:disabled { cursor: default; opacity: 0.5; }
+.dialogClose svg { width: 24px; height: 24px; }
 
 /* Stage: a full-view modal on a dark scrim for previews. The title row is
    visually hidden by the caller's own header; content fills the viewport. */
@@ -1237,38 +1204,10 @@
     background: var(--brand-tint);
   }
 }
-.inspectorHost { min-width: 0; align-self: start; position: sticky; top: var(--s4); }
-.inspectorPanel {
-  min-width: 0; max-height: calc(100svh - 100px); overflow: auto;
-  padding: var(--s5); border-left: 1px solid var(--line); background: var(--paper);
-}
-.inspectorPanel > h2 { margin: 0 0 var(--s2); font-size: var(--h3); }
 
-/* Entrances (2026-11-23). The drawer slides in from its own edge, the stage
-   only fades (its content brings its own motion). Backward fill leaves no
-   transform behind once the panel has arrived. */
-@keyframes drawer-in-right {
-  from { opacity: 0; transform: translateX(var(--s5)); }
-  to { opacity: 1; transform: none; }
-}
-
-@keyframes drawer-in-bottom {
-  from { opacity: 0; transform: translateY(var(--s5)); }
-  to { opacity: 1; transform: none; }
-}
-
-:global(.dialog).drawerPanel {
-  animation: drawer-in-right var(--enter) var(--ease-out) backwards;
-}
-
+/* Entrances (2026-11-23). The stage only fades (its content brings its own motion). */
 :global(.dialog).stagePanel {
   animation: surface-fade var(--enter) var(--ease-out) backwards;
-}
-
-@media (max-width: 768px) {
-  :global(.dialog).drawerPanel {
-    animation-name: drawer-in-bottom;
-  }
 }
 
 /* One back link above the title on wide screens; one title-adjacent back control on phones. */
@@ -1299,19 +1238,20 @@
   .mobileBack:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 }
 
-/* W42: the drawer keeps its title and its action row in place; only the body scrolls. */
-:global(.dialog).drawerPanel[data-framed] { display: flex; flex-direction: column; gap: var(--s3); padding-block: 0; }
-.drawerPanel[data-framed] > * { flex: none; }
-:global(.dialog).drawerPanel[data-framed] > h2 {
+/* W42: the popup keeps its title and its action row in place; only the body scrolls. */
+:global(.dialog).popupPanel[data-framed] { display: flex; flex-direction: column; gap: var(--s3); padding-block: 0; }
+.popupPanel[data-framed] > * { flex: none; }
+:global(.dialog).popupPanel[data-framed] > h2 {
   position: sticky; top: 0; z-index: 2;
-  margin: 0 calc(-1 * var(--s4)); padding: var(--s4);
+  margin: 0 calc(-1 * var(--s5)); padding: var(--s4) var(--s5);
   border-bottom: 1px solid var(--line); background: var(--paper);
 }
-.drawerPanel[data-framed] > :global(.dialog-actions) {
+.popupPanel[data-framed] > :global(.dialog-actions) {
   position: sticky; bottom: 0; z-index: 2; align-items: center;
-  margin: auto calc(-1 * var(--s4)) 0; padding: var(--s3) var(--s4);
+  margin: auto calc(-1 * var(--s5)) 0; padding: var(--s3) var(--s5);
   border-top: 1px solid var(--line); background: var(--paper);
 }
+.popupPanel[data-framed]:not(:has(> :global(.dialog-actions))) { padding-bottom: var(--s5); }
 
 /* W49: on the event page tabs the save/publish buttons stay at the bottom, in the same place on every tab. */
 :global([data-console-page="attendeePage"]) .pageActions,

@@ -7,7 +7,7 @@
 const crypto = require('node:crypto');
 const { resolveDisplayTarget } = require('./engagement');
 const { evaluateScreen, screenPresence, PRESENCE_CONNECTED_MS, CHECKIN_SECONDS_MIN, CHECKIN_SECONDS_MAX, CHECKIN_SECONDS_DEFAULT } = require('../screen-projection');
-const { baseContentOf, putScreenContent } = require('../screen-content');
+const { baseContentOf, usualContentOf, putScreenContent, dropCheckins } = require('../screen-content');
 const { mainScreenPresence } = require('../main-screen-presence');
 const { tvPairing } = require('../tv-pairing');
 const { publicOrigin } = require('../public-origin');
@@ -24,6 +24,8 @@ const COMMANDS = new Set([
 ]);
 
 const MAX_LIVE_SCREENS = 50;
+/** 모든 출입구를 한 TV에 보이는 checkins 내용의 deskId. 데스크 id로는 쓰이지 않는다. */
+const ALL_DESKS = 'all';
 const NAME_MAX = 40;
 const KINDS = new Set(['follow', 'rotation', 'welcome', 'timetable', 'attendance', 'program', 'checkins', 'quiz', 'base']);
 const NAME_POLICIES = new Set(['none', 'masked', 'full']);
@@ -34,7 +36,7 @@ const KIND_LABELS = {
   rotation: '자동 순환',
   timetable: '타임테이블',
   attendance: '입장 현황',
-  checkins: '데스크 체크인 결과',
+  checkins: '입장·퇴장 고객',
   program: '프로그램 화면',
   quiz: '퀴즈 진행',
   base: '내림',
@@ -92,8 +94,9 @@ function normalizeContent(ctx, value) {
   }
   if (kind === 'checkins') {
     const deskId = ctx.clean(source.deskId, 120);
+    // 'all' = 모든 출입구. 입장과 퇴장을 한 TV에 함께 보인다(owner 2026-12-28).
     const desk = deskId ? list(ctx.workspace.desks).find((item) => item && String(item.id) === deskId && !item.deletedAt) : null;
-    if (!desk || !['IN', 'OUT'].includes(String(desk.action || '').toUpperCase())) {
+    if (deskId !== ALL_DESKS && (!desk || !['IN', 'OUT'].includes(String(desk.action || '').toUpperCase()))) {
       throw ctx.fail(404, '체크인 결과를 보일 데스크를 찾을 수 없습니다', 'deskId');
     }
     let showSeconds = CHECKIN_SECONDS_DEFAULT;
@@ -103,7 +106,11 @@ function normalizeContent(ctx, value) {
       }
       showSeconds = source.showSeconds;
     }
-    return { kind, deskId: String(desk.id), showSeconds };
+    return { kind, deskId, showSeconds };
+  }
+  if (kind === 'base' && source.of !== undefined) {
+    if (source.of !== 'checkins') throw ctx.fail(400, '내릴 내용을 다시 선택하세요', 'content');
+    return { kind, of: 'checkins' };
   }
   return { kind };
 }
@@ -270,8 +277,11 @@ function setContent(ctx) {
     const screen = live.find((item) => item.id === id);
     if (!screen) { results.push({ id, applied: false, code: 'GONE' }); continue; }
     if (requireRevision(ctx, expected[id], 'expected') !== screen.revision) { results.push({ id, applied: false, code: 'CHANGED' }); continue; }
-    // base = 내리기: 화면마다 그 전에 늘 나오던 것으로 돌아간다(server/screen-content.js).
-    putScreenContent(screen, content.kind === 'base' ? baseContentOf(screen) : content, ctx.now);
+    // base = 내리기: 화면마다 그 전에 늘 나오던 것으로 돌아간다. of: 'checkins'는 입장·퇴장 고객만 내린다(server/screen-content.js).
+    if (content.kind === 'base' && content.of === 'checkins') {
+      if (baseContentOf(screen).kind !== 'checkins') { results.push({ id, applied: true, revision: screen.revision }); continue; }
+      dropCheckins(screen, ctx.now);
+    } else putScreenContent(screen, content.kind === 'base' ? baseContentOf(screen) : content, ctx.now);
     results.push({ id, applied: true, revision: screen.revision });
   }
   const applied = results.filter((item) => item.applied).length;
@@ -367,6 +377,7 @@ function createScreenReads(database) {
           ...screenBody(screen),
           // 내리면 돌아갈 화면: 콘솔이 「무대 TV에는 환영 화면이 다시 나옵니다」라고 미리 말한다.
           baseContent: baseContentOf(screen),
+          usualContent: usualContentOf(screen),
           presence: {
             state,
             connected: state === 'connected',

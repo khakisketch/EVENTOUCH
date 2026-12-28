@@ -241,7 +241,7 @@ test('scan-320-fallback-peeks-without-a-fixed-overlay', () => {
   const cameraOrder = work.indexOf('카메라 켜기');
   const codeOrder = work.indexOf('코드 입력');
   assert.ok(stageOrder !== -1 && barOrder !== -1 && cameraOrder !== -1 && codeOrder !== -1 && stageOrder < barOrder && barOrder < cameraOrder && cameraOrder < codeOrder, 'stage, then the camera action, then the code sheet button');
-  assert.match(work, /<ConsoleDialog title="티켓 코드 입력" presentation="drawer"/);
+  assert.match(work, /<ConsoleDialog title="티켓 코드 입력" presentation="popup"/);
 });
 
 test('scan-result-binds-request-location-not-current-selection', () => {

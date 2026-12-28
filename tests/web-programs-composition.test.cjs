@@ -136,7 +136,7 @@ test('응답·검토 tab: one doorway, an inline panel of the second tab, same h
   assert.match(workspace, /items=\{tabSpec\.tabs\}/u, 'the workspace draws the shared tabs');
   assert.match(workspace, /data-workspace-section=\{REVIEW_TAB_ID\}/u, 'the review panel is registered with the tab strip');
   assert.doesNotMatch(drawer, /presentation="drawer"|<ConsoleDialog/u, 'the review is no longer a dialog');
-  assert.match(dialog, /presentation\?: "modal" \| "inspector" \| "drawer"/u);
+  assert.match(dialog, /presentation\?: "modal" \| "popup"/u);
   assert.match(drawer, /onManage\(question, true\)/u, 'answer-and-publish reuses manageQuestion');
   assert.match(drawer, /onManage\(question, false\)/u, '답변만 저장 reuses manageQuestion');
   assert.match(drawer, /onRequestPhoto\(photo, "APPROVED"\)/u);

@@ -1,24 +1,24 @@
 "use client";
 
-import ProductButton from "../../ui/ProductButton";
 
-import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { ReactNode, RefObject } from "react";
+import { XIcon } from "./ConsoleIcons";
 import styles from "./console-ui.module.css";
 
 type ConsoleDialogProps = {
-  /** A node is allowed so a short heading can carry a visually hidden qualifier (the drawer's person name). */
+  /** A node is allowed so a short heading can carry a visually hidden qualifier (the participant's name). */
   title: ReactNode;
   /**
-   * "inspector": a nonmodal side panel on wide screens; the same content is
-   * modal on phones. "drawer": always modal (focus trap, scrim), a right-edge
-   * panel on wide screens and a bottom sheet on phones. "stage": a full-view
-   * modal on a dark scrim for previews (the whole screen on phones). "steps":
-   * the one-question popup (StepDialog), which draws its own heading with
-   * `titleId` and keeps one size while its questions change; the whole screen
-   * on phones.
+   * Every window is a centred popup (owner 2026-12-28: no side panels).
+   * "popup": long content (details, lists, forms) whose title and buttons
+   * stay while the body scrolls.
+   * "stage": a full-view modal on a dark scrim for previews (the whole screen
+   * on phones). "steps": the one-question popup (StepDialog), which draws its
+   * own heading with `titleId` and keeps one size while its questions change;
+   * the whole screen on phones.
    */
-  presentation?: "modal" | "inspector" | "drawer" | "stage" | "steps";
+  presentation?: "modal" | "popup" | "stage" | "steps";
   /** A confirmation that interrupts to ask before a destructive command (ConsoleConfirm) is an alertdialog. */
   alert?: boolean;
   titleId?: string;
@@ -72,17 +72,10 @@ function tabStops(dialog: HTMLElement): HTMLElement[] {
     .filter((item) => item.tabIndex >= 0 && !item.matches(":disabled") && !item.closest("[inert]") && isVisible(item));
 }
 
-function subscribeWideViewport(onChange: () => void) {
-  const media = window.matchMedia("(min-width: 1200px)");
-  media.addEventListener("change", onChange);
-  return () => media.removeEventListener("change", onChange);
-}
-function wideViewportSnapshot() { return window.matchMedia("(min-width: 1200px)").matches; }
-
 /**
  * Module-level modal stack: every mounted modal dialog registers here and
  * only the topmost entry owns the shared Escape/Tab listener and the body
- * scroll lock. Docked inspector panels are nonmodal and never join.
+ * scroll lock.
  */
 type ModalStackEntry = {
   dialog: HTMLDivElement | null;
@@ -142,9 +135,7 @@ export default function ConsoleDialog({
   stickyChrome = false,
   closeLabel = "닫기",
 }: ConsoleDialogProps) {
-  const wideViewport = useSyncExternalStore(subscribeWideViewport, wideViewportSnapshot, () => false);
-  const docked = presentation === "inspector" && wideViewport;
-  const drawer = presentation === "drawer";
+  const popup = presentation === "popup";
   const stage = presentation === "stage";
   const steps = presentation === "steps";
   // 앞 질문의 창이 아직 떠 있을 때 그려지면 새로 뜨는 움직임을 다시 보이지 않는다(질문마다 배경이 깜박이지 않게).
@@ -167,9 +158,7 @@ export default function ConsoleDialog({
   const initialFocusRefHolder = useRef(initialFocusRef);
   initialFocusRefHolder.current = initialFocusRef;
 
-  // Stack registration for the modal presentations: only the topmost modal
-  // dialog answers Escape, Tab and backdrop. Docked inspectors are nonmodal
-  // and never join, so their ref stays null and the gate below passes.
+  // Stack registration: only the topmost dialog answers Escape, Tab and backdrop.
   const stackEntryRef = useRef<ModalStackEntry | null>(null);
 
   function requestClose() {
@@ -210,25 +199,6 @@ export default function ConsoleDialog({
         dialog?.focus();
       }
     };
-
-    if (docked) {
-      // A docked inspector is nonmodal: no scroll lock, no stack entry, no Tab trap.
-      // It takes focus when it opens and answers Escape only while focus is inside it.
-      stackEntryRef.current = null;
-      focusInitial();
-      const onDockedKeyDown = (event: KeyboardEvent) => {
-        if (event.key !== "Escape" || modalDialogStack.length > 0 || !dialog?.contains(document.activeElement)) return;
-        event.preventDefault();
-        requestCloseRef.current();
-      };
-      document.addEventListener("keydown", onDockedKeyDown);
-      return () => {
-        document.removeEventListener("keydown", onDockedKeyDown);
-        if (previouslyFocused && previouslyFocused.isConnected && (dialog?.contains(document.activeElement) || document.activeElement === document.body)) {
-          previouslyFocused.focus();
-        }
-      };
-    }
 
     // Register on the modal stack before locking: only the topmost dialog
     // owns the shared Escape/Tab listener, and the body stays locked while
@@ -319,22 +289,22 @@ export default function ConsoleDialog({
         if (target && target.isConnected) target.focus();
       }
     };
-  }, [docked]);
+  }, []);
 
   return (
     <div
-      className={docked ? styles.inspectorHost : drawer ? `dialog-backdrop ${styles.drawerBackdrop}` : stage ? `dialog-backdrop ${styles.stageBackdrop}` : steps ? `dialog-backdrop ${styles.stepsBackdrop}` : "dialog-backdrop"}
+      className={stage ? `dialog-backdrop ${styles.stageBackdrop}` : steps ? `dialog-backdrop ${styles.stepsBackdrop}` : "dialog-backdrop"}
       data-continued={continued || undefined}
       onClick={(event) => {
-        if (!docked && event.target === event.currentTarget) requestClose();
+        if (event.target === event.currentTarget) requestClose();
       }}
     >
       <div
         ref={dialogRef}
-        className={docked ? styles.inspectorPanel : drawer ? `dialog ${styles.drawerPanel}` : stage ? `dialog ${styles.stagePanel}` : steps ? `dialog ${styles.stepsPanel}${wide ? ` ${styles.stepsWide}` : ""}` : wide ? `dialog ${styles.dialogWide}` : "dialog"}
-        data-framed={drawer && !stickyChrome ? true : undefined}
+        className={popup ? `dialog ${styles.popupPanel}` : stage ? `dialog ${styles.stagePanel}` : steps ? `dialog ${styles.stepsPanel}${wide ? ` ${styles.stepsWide}` : ""}` : wide ? `dialog ${styles.dialogWide}` : "dialog"}
+        data-framed={popup && !stickyChrome ? true : undefined}
         role="dialog"
-        aria-modal={docked ? undefined : true}
+        aria-modal={true}
         aria-labelledby={headingId}
         aria-describedby={description || (steps && descriptionId) ? descriptionElementId : undefined}
         tabIndex={-1}
@@ -355,16 +325,8 @@ export default function ConsoleDialog({
               gap: "var(--s3)",
             }}
           >
-            <h2 id={headingId} style={{ margin: 0 }}>{title}</h2>
-            <ProductButton
-              type="button"
-              className="button button-secondary"
-              style={{ flex: "none" }}
-              onClick={() => requestClose()}
-              disabled={busy}
-            >
-              {closeLabel}
-            </ProductButton>
+            <h2 id={headingId} style={{ margin: 0, fontSize: "var(--h3)" }}>{title}</h2>
+            <button type="button" className={styles.dialogClose} aria-label={closeLabel} onClick={() => requestClose()} disabled={busy}><XIcon /></button>
           </div>
         ) : (
           <h2 id={headingId}>{title}</h2>

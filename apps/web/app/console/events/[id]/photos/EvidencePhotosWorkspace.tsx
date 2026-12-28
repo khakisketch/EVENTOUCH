@@ -1031,7 +1031,7 @@ export default function EvidencePhotosWorkspace({ eventId }: { eventId: string }
       </div>
 
       {viewerPhoto ? (
-        <ConsoleDialog title={`${sectionLabel(viewerPhoto.section)} · ${viewerIndex + 1} / ${selectedPhotos.length}`} titleId="evidence-photo-viewer-title" presentation="drawer" stickyChrome busy={busyPhotoId !== null} onClose={() => setViewerId(null)}>
+        <ConsoleDialog title={`${sectionLabel(viewerPhoto.section)} · ${viewerIndex + 1} / ${selectedPhotos.length}`} titleId="evidence-photo-viewer-title" presentation="popup" stickyChrome busy={busyPhotoId !== null} onClose={() => setViewerId(null)}>
           <div className={styles.viewer} onKeyDown={(event) => {
             const target = event.target as HTMLElement;
             if (target.closest("select, input, textarea")) return;

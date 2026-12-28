@@ -351,8 +351,7 @@
 .companyHint b { color: var(--ink); }
 .companyHint :global(.astryx-button) { min-height: 44px; padding-inline: var(--s2); color: var(--brand-text); font-weight: var(--fw-strong); }
 
-/* Details sheet: an overlay over the page (the shared drawer: scrim, focus
-   trap, right edge on desktop, bottom sheet on phones). The table behind it
+/* Details: a centred popup over the page (the shared popup: scrim, focus trap). The table behind it
    never changes width. V3.3 (2026-12-02): the dialog's own title is the header 「참가자 상세」 with the close
    icon beside it, then the prev/next row, then one scrolling body, then the 닫기 footer on the bottom edge. */
 :global(.dialog)[role="dialog"][data-framed]:has(> .rosterSheet) {
@@ -362,11 +361,9 @@
   column-gap: var(--s2);
   row-gap: 0;
   align-content: stretch;
-  width: min(100%, 460px);
+  height: min(760px, calc(100svh - var(--s5) * 2));
   padding: 0 var(--s4);
   overflow: hidden;
-  background: var(--paper);
-  animation: sheetIn .22s ease-out;
 }
 :global(.dialog)[role="dialog"][data-framed]:has(> .rosterSheet) > h2 {
   grid-area: 1 / 1;
@@ -451,17 +448,6 @@
 .sheetManageBody > p, .sheetManageBody > .consentRecord, .sheetManageBody > .rowConfirm { margin: 0; }
 .sheetSection > .consentRecord { margin-top: var(--s2); }
 
-@keyframes sheetIn { from { transform: translateX(32px); } to { transform: none; } }
-@keyframes sheetUp { from { transform: translateY(24px); } to { transform: none; } }
-@media (max-width: 768px) {
-  :global(.dialog)[role="dialog"][data-framed]:has(> .rosterSheet) {
-    width: 100%;
-    max-height: 90svh;
-    padding-top: 0;
-    animation-name: sheetUp;
-  }
-}
-@media (prefers-reduced-motion: reduce) { :global(.dialog)[role="dialog"][data-framed]:has(> .rosterSheet) { animation: none; } }
 
 /* Phones: search and 필터 share one row; 내보내기 and 명단 가져오기 stay in view on the next one
    (owner 2026-12-22: no action hides behind a ⋯ menu; replaces 시안 A of 2026-11-21). */

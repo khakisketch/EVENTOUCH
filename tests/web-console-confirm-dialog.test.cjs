@@ -151,7 +151,7 @@ test('busy disables both buttons and Escape does not cancel', async () => {
 // Shape of ClientsList: a drawer holding a delete confirm; confirming closes both in one commit.
 function Drawer({ outer, inner }) {
   return outer
-    ? React.createElement(ConsoleDialog, { title: '고객사 정보 수정', titleId: 'outer', presentation: 'drawer', onClose() {} },
+    ? React.createElement(ConsoleDialog, { title: '고객사 정보 수정', titleId: 'outer', presentation: 'popup', onClose() {} },
       React.createElement('button', { id: 'remove-file', type: 'button' }, '제거'),
       inner ? React.createElement(Confirm) : null)
     : null;
