@@ -83,7 +83,7 @@ test('submitTicket takes a row person only while the roster still shows them as 
       setEntryMode: () => {}, setSheet: () => {}, setLastScan: () => {},
       setTicket: () => {}, load: async () => {}, rewardEnabled: false, directory: {}, setManualQuery: () => {},
       setPrintJob: () => {}, setScannerNotice: () => {}, autoPrintRef: { current: false },
-      printedParticipantsRef: { current: new Set() }, setHanded: () => {},
+      printedParticipantsRef: { current: new Set() }, setHanded: () => {}, setDeviceChecks: () => {}, addDeviceCheck: () => [],
       abandonOperatorAttempt: () => {}, forgetOperatorReceipt: () => {},
       operatorFetch: async (url, options) => {
         calls.push(JSON.parse(options.body));

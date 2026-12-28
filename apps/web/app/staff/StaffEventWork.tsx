@@ -5,6 +5,7 @@ import ProductButton from "../ui/ProductButton";
 import ValidatedForm from "../ui/ValidatedForm";
 import NameTagPrint, { NAMETAG_PAPERS, readNameTagPreferences, saveNameTagPreference, type NameTagIdentity, type NameTagPaper } from "../ui/NameTagPrint";
 import { SUFFIX_GAP_MS, createScanBuffer, fieldScanAction, type ScanMeta } from "./scanner-input";
+import { addDeviceCheck, deskForDirection, readDeviceChecks, readDeviceDesk, rememberDeviceDesk } from "./device-desk";
 import { DESK_HOLD_REFUSED_NOTICE, deskHoldActive, deskHoldNote, deskHoldStep } from "./desk-hold";
 import { useDeskShortcuts, type DeskKeyName } from "./desk-shortcuts";
 import DeskRecentPanel from "./DeskRecentPanel";
@@ -314,8 +315,12 @@ function forgetConfirmedDirection(id: string) {
 }
 
 // The console's 출입 관리 opens straight onto one desk: the first running entry desk, else the
-// first running one. Nothing is kept on the device; the address carries the choice on reload.
+// first running one. A computer that already worked here goes back to its own desk (HD9); on
+// reload the address carries the choice.
 function mainDesk(scope: StaffScope) {
+  const own = readDeviceDesk(scope.eventId);
+  const ownDesk = own.as ? scope.desks.find((desk) => desk.id === own[own.as as "IN" | "OUT"] && desk.open !== false && desk.action === own.as) : undefined;
+  if (ownDesk) return ownDesk;
   const running = scope.desks.filter((desk) => desk.open !== false);
   return running.find((desk) => desk.action === "IN") ?? running[0] ?? scope.desks[0];
 }
@@ -510,6 +515,8 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
   const lastLoadedScopeRef = useRef<StaffScope | null>(null);
   const directionConfirmRef = useRef(false);
   const [task, setTask] = useState<"desk" | "booth">("desk");
+  // The checks this computer made (HD9): 최근 처리 lists these, not what another laptop scanned.
+  const [deviceChecks, setDeviceChecks] = useState<string[]>([]);
   const [deskId, setDeskId] = useState("");
   // 주소(?desk=)의 데스크를 찾지 못했다(삭제·배정 밖). 데스크를 직접 고르면 사라진다.
   const [missingDeskId, setMissingDeskId] = useState("");
@@ -1044,6 +1051,8 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
       }
       const start = silent ? undefined : initialDesk(next);
       noteDeskDirections(next, !silent, start);
+      const startDirection = deskDirection(start?.action);
+      if (start && startDirection && next.operator) rememberDeviceDesk(next.eventId, start.id, startDirection);
       setScope(next);
       // 행사 단위 조용한 읽기(HD8) 응답에는 서버 시각이 없다. 시각을 모르는 읽기로 앞서 맞춘 부스 시계를 지우지 않는다.
       if (clock || !quiet) setServerClock(clock);
@@ -1123,6 +1132,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
   }
 
   useEffect(() => {
+    setDeviceChecks(readDeviceChecks(targetEventId));
     confirmedDeskDirectionsRef.current.clear();
     deskDirectionReviewsRef.current = {};
     setDeskDirectionReviews({});
@@ -1468,7 +1478,12 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
   const boothAvailable = activeScope.stampAvailable && !boothStatusStale && !loadError;
   const scanInputHasWork = activeTask === "desk" ||
     (boothMode !== "SELF" && boothAvailable && !boothLimitReached && (!boothStatus || boothCanAttempt(boothStatus) || Boolean(ticket.trim())));
-  const taskChecks = activeTask === "desk" ? activeScope.checks.filter((check) => check.action !== "STAMP") : [];
+  const deskChecks = activeTask === "desk" ? activeScope.checks.filter((check) => check.action !== "STAMP") : [];
+  // Several laptops share the operator login, so their lists are told apart by the checks each computer made.
+  // Someone who left by scanning this desk's exit poster belongs to no laptop and stays on the desk's list.
+  const taskChecks = activeScope.operator
+    ? deskChecks.filter((check) => deviceChecks.includes(check.id) || (check.deskId === deskId && check.actor === check.participantId))
+    : deskChecks;
   const deskSourcesAvailable = activeScope.participantsAvailable && activeScope.checksAvailable;
   const boothVisits = activeTask === "booth"
     ? activeScope.boothVisits.filter((visit) => !selectedBooth || visit.boothId === selectedBooth.id).slice(0, 10)
@@ -1620,6 +1635,8 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
     const requestTicket = "ticket" in pending.payload ? pending.payload.ticket : "";
     pendingScanRef.current = pending;
     pendingScanIdRef.current.set(attempt, commandId);
+    // Noted before the answer, so a scan whose reply was lost still shows here once it is recorded.
+    if (isDesk) setDeviceChecks(addDeviceCheck(pending.eventId, commandId));
     // Bound the temporary editing lock even when the network stops responding.
     // An abort never proves failure: the retained command ID is used to retry.
     const controller = new AbortController();
@@ -2212,6 +2229,8 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
     setCameraOpen(false);
     setResult({ kind: "idle" });
     clearRewardPanel();
+    const direction = deskDirection(activeScope.desks.find((desk) => desk.id === id)?.action);
+    if (direction && activeScope.operator) rememberDeviceDesk(targetEventId, id, direction);
   }
   const scanSuspended = submitting || (result.kind !== "idle" && !successBand) || writeLocked || sheet !== null || entryMode === "roster";
   // On a laptop desk, or while a waiting person is on the card, the camera is one fallback among
@@ -2303,37 +2322,47 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
   }
   // IO-D02: a desk scan admits at once, name tag or not. The phone line scan (sending the ticket to a laptop to wait
   // for a handover) is gone; the arrival list (poster arrivals) stays its own path.
+  // HD9: the switch moves this screen to a desk of the other direction. It never turns the shared desk around,
+  // so another laptop at the same desk keeps receiving.
   async function switchDirection(next: "IN" | "OUT") {
     const desk = selectedDesk;
-    // 스태프 계정은 배정된 데스크의 방향을 바꾸지 못한다(desk.save는 현장 운영 권한). 서버가 막기 전에 화면이 먼저 꺼 둔다.
+    // 스태프 계정은 배정된 데스크만 다룬다. 서버가 막기 전에 화면이 먼저 꺼 둔다.
     if (!desk || switching || writeLocked || !operatorViewer) return;
     setSwitching(true);
     setSwitchError("");
-    if (desk.action === next) {
-      // The screen already shows this direction, yet the person pressed it: this screen may be stale
-      // (another screen switched the desk). Read the real state; a changed direction opens the review.
-      const fresh = await load(true);
-      const now = lastLoadedScopeRef.current?.desks.find((item) => item.id === desk.id);
-      if (!fresh) setSwitchError("데스크 상태를 다시 읽지 못했습니다. 연결을 확인하고 다시 눌러 주세요.");
-      else if (deskDirection(now?.action) === next && !deskDirectionReviewsRef.current[desk.id]) setSwitchError(`이미 ${next === "IN" ? "입장" : "퇴장"} 업무입니다.`);
+    // This screen may be stale (a desk was edited in 접수 설정): choose from the real state.
+    const fresh = await load(true);
+    const desks = lastLoadedScopeRef.current?.desks ?? [];
+    const now = deskDirection(desks.find((item) => item.id === desk.id)?.action);
+    if (!fresh) {
+      setSwitchError("데스크 상태를 다시 읽지 못했습니다. 연결을 확인하고 다시 눌러 주세요.");
+      setSwitching(false);
+      return;
+    }
+    if (desk.action === next || now === next) {
+      // Already there, or the desk itself was changed meanwhile: a changed direction opens the review.
+      if (now === next && !deskDirectionReviewsRef.current[desk.id]) setSwitchError(`이미 ${next === "IN" ? "입장" : "퇴장"} 업무입니다.`);
       setSwitching(false);
       return;
     }
     const mode = desk.mode || "desk";
-    const sent = await sendDesk("desk.save", "", {
-      id: desk.id, name: desk.name, action: next, mode, open: true, nametag: desk.nametag !== false,
-      confirmDirectionChange: true, keepOpen: true,
-      expectedDesk: { name: desk.name, action: desk.action, mode, open: desk.open !== false },
-    });
-    if (!sent.ok) {
-      // Another screen changed the desk first (409): show the real state and say why nothing changed.
-      if (sent.status === 409 || sent.code === "DESK_CHANGED") await load(true);
-      setSwitchError(sent.message || "방향을 바꾸지 못했습니다. 다시 시도해 주세요.");
-      setSwitching(false);
-      return;
+    let targetId = deskForDirection(desks, next, readDeviceDesk(targetEventId)[next], mode)?.id ?? "";
+    if (!targetId) {
+      // No desk works in that direction yet: add one instead of turning this one around.
+      const sent = await sendDesk("desk.save", "", {
+        name: next === "IN" ? "입장 데스크" : "퇴장 데스크", action: next, mode, open: true, nametag: desk.nametag !== false,
+      });
+      const created = sent.ok ? (sent.data.desk as { id?: unknown } | undefined)?.id : undefined;
+      if (typeof created !== "string" || !created) {
+        setSwitchError((!sent.ok && sent.message) || "방향을 바꾸지 못했습니다. 다시 시도해 주세요.");
+        setSwitching(false);
+        return;
+      }
+      targetId = created;
     }
     // This screen chose the direction itself, so it starts confirmed in the new one.
-    rememberDeskInAddress(desk.id, next);
+    rememberDeviceDesk(targetEventId, targetId, next);
+    rememberDeskInAddress(targetId, next);
     window.location.reload();
   }
   // Every desk command shares the login check; the request ids live with sendDeskCommand.
@@ -2362,6 +2391,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
     if (!atEntry || arrivals.view?.desk.id !== deskId) return { ok: false as const, message: "데스크 상태를 다시 확인한 뒤 진행해 주세요." };
     const sent = await sendDesk("arrival.handover", arrivalAssignment, { deskId: atDesk.id, arrivalId: arrival.id, ...(reentryReason ? { reentryReason } : {}) });
     if (!sent.ok) return sent;
+    if (typeof sent.data.checkId === "string") setDeviceChecks(addDeviceCheck(targetEventId, sent.data.checkId));
     setSelectedArrival("");
     setHanded(arrival.name);
     primeScanFeedback();
@@ -2403,7 +2433,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
       counts={{
         inside: activeScope.participantsAvailable ? counted.inside : null,
         everIn: activeScope.participantsAvailable ? counted.everIn : null,
-        handled: taskChecks.filter((check) => check.deskId === selectedDesk.id && !check.corrected).length,
+        handled: deskChecks.filter((check) => check.deskId === selectedDesk.id && !check.corrected).length,
       }}
       canPrint={selectedDesk.nametag !== false} busy={writeLocked || scanControlsLocked} refreshing={refreshing}
       onRefresh={() => { void refreshDeskStatus(); void arrivals.refresh(); }}

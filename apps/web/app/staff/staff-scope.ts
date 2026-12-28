@@ -22,6 +22,8 @@ export type StaffCheckRow = {
   deskId: string;
   at: string;
   corrected: boolean;
+  // The account that scanned, or the participant themselves at an exit poster.
+  actor?: string;
 };
 type StaffBoothVisit = { id: string; boothId: string; at: string; corrected?: boolean };
 export type StaffScope = {
