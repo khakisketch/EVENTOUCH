@@ -103,47 +103,49 @@ export default function StepDialog({
 
   const shownSecondary: StepAction | undefined = quitting ? { label: quit.stay, onPress: () => setAsking(false) } : secondary;
   const foot = quitting || primary || secondary || link;
-  const Frame = form ? "form" : "div";
+  const frame = { className: styles.frame, "data-small": small || quitting || undefined, "data-step": stepKey, "data-step-dialog": "" };
+  const inside = (
+    <>
+      <div className={styles.head}>
+        {onBack && !quitting ? (
+          <button type="button" className={styles.iconButton} onClick={onBack} disabled={busy} aria-label="이전 질문"><BackIcon /></button>
+        ) : <span aria-hidden="true" />}
+        <button type="button" className={styles.iconButton} onClick={() => { if (canClose()) onClose(); }} disabled={busy} aria-label="닫기"><XIcon /></button>
+      </div>
+      {progress !== undefined && !quitting ? (
+        <div className={styles.progress} role="progressbar" aria-label="진행" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress * 100)}>
+          <span style={{ inlineSize: `${Math.round(Math.min(1, Math.max(0, progress)) * 100)}%` }} />
+        </div>
+      ) : null}
+      <div className={styles.body} ref={bodyRef}>
+        <h2 id={headingId} ref={headingRef} tabIndex={-1} className={styles.question}>{quitting ? quit.question : question}</h2>
+        {quitting || sub ? <div id={subId} className={styles.sub}>{quitting ? quit.sub : sub}</div> : null}
+        {children ? <div className={styles.content} hidden={quitting}>{children}</div> : null}
+        {error && !quitting ? <p className={styles.error} role="alert">{error}</p> : null}
+      </div>
+      {foot ? (
+        <div className={styles.foot}>
+          <div className={styles.actions} data-two={Boolean(shownSecondary && (quitting || primary)) || undefined}>
+            {shownSecondary ? (
+              <button type="button" className={styles.plain} onClick={shownSecondary.onPress} disabled={busy || shownSecondary.disabled}>{shownSecondary.label}</button>
+            ) : null}
+            {quitting ? (
+              <ProductButton type="button" variant="primary" size="lg" className={styles.main} onClick={onClose}>{quit.leave}</ProductButton>
+            ) : primary ? (
+              <ProductButton type={form ? "submit" : "button"} variant={primary.danger ? "destructive" : "primary"} size="lg" className={styles.main}
+                icon={primary.icon} busy={busy} disabled={primary.disabled} onClick={form ? undefined : primary.onPress}>{primary.label}</ProductButton>
+            ) : null}
+          </div>
+          {link && !quitting ? <button type="button" className={styles.link} onClick={link.onPress} disabled={busy || link.disabled}>{link.label}</button> : null}
+        </div>
+      ) : null}
+    </>
+  );
 
   return (
     <ConsoleDialog presentation="steps" title={question} titleId={headingId} descriptionId={sub || quitting ? subId : undefined}
       onClose={onClose} busy={busy} canClose={canClose} initialFocusRef={headingRef} wide={wide && !quitting}>
-      <Frame className={styles.frame} data-small={small || quitting || undefined} data-step={stepKey} data-step-dialog=""
-        {...(form ? { onSubmit: submit, noValidate: true } : {})}>
-        <div className={styles.head}>
-          {onBack && !quitting ? (
-            <button type="button" className={styles.iconButton} onClick={onBack} disabled={busy} aria-label="이전 질문"><BackIcon /></button>
-          ) : <span aria-hidden="true" />}
-          <button type="button" className={styles.iconButton} onClick={() => { if (canClose()) onClose(); }} disabled={busy} aria-label="닫기"><XIcon /></button>
-        </div>
-        {progress !== undefined && !quitting ? (
-          <div className={styles.progress} role="progressbar" aria-label="진행" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress * 100)}>
-            <span style={{ inlineSize: `${Math.round(Math.min(1, Math.max(0, progress)) * 100)}%` }} />
-          </div>
-        ) : null}
-        <div className={styles.body} ref={bodyRef}>
-          <h2 id={headingId} ref={headingRef} tabIndex={-1} className={styles.question}>{quitting ? quit.question : question}</h2>
-          {quitting || sub ? <div id={subId} className={styles.sub}>{quitting ? quit.sub : sub}</div> : null}
-          {children ? <div className={styles.content} hidden={quitting}>{children}</div> : null}
-          {error && !quitting ? <p className={styles.error} role="alert">{error}</p> : null}
-        </div>
-        {foot ? (
-          <div className={styles.foot}>
-            <div className={styles.actions} data-two={Boolean(shownSecondary && (quitting || primary)) || undefined}>
-              {shownSecondary ? (
-                <button type="button" className={styles.plain} onClick={shownSecondary.onPress} disabled={busy || shownSecondary.disabled}>{shownSecondary.label}</button>
-              ) : null}
-              {quitting ? (
-                <ProductButton type="button" variant="primary" size="lg" className={styles.main} onClick={onClose}>{quit.leave}</ProductButton>
-              ) : primary ? (
-                <ProductButton type={form ? "submit" : "button"} variant={primary.danger ? "destructive" : "primary"} size="lg" className={styles.main}
-                  icon={primary.icon} busy={busy} disabled={primary.disabled} onClick={form ? undefined : primary.onPress}>{primary.label}</ProductButton>
-              ) : null}
-            </div>
-            {link && !quitting ? <button type="button" className={styles.link} onClick={link.onPress} disabled={busy || link.disabled}>{link.label}</button> : null}
-          </div>
-        ) : null}
-      </Frame>
+      {form ? <form {...frame} onSubmit={submit} noValidate>{inside}</form> : <div {...frame}>{inside}</div>}
     </ConsoleDialog>
   );
 }
