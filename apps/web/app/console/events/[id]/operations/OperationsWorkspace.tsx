@@ -40,6 +40,7 @@ import { deskAccessEligible } from "./desk-access";
 import CheckinImportDialog from "./CheckinImportDialog";
 import { ChevronRightIcon } from "../../../console-ui/ConsoleIcons";
 import { consoleFetch } from "../../../../../lib/console-api";
+import { useLiveReload } from "../../../../../lib/live-changes";
 import { fitImage } from "../../../../../lib/image-fit";
 import { canWriteEvent } from "../../../../../lib/event-capabilities";
 import { abandonOperatorAttempt, acknowledgeOperatorReceipt, confirmsOperationsCommand, isOrganizationContextBlock } from "../../../../../lib/operator-context";
@@ -432,9 +433,15 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
   // Synchronous in-flight gate: `busy` flips only after rerender, so
   // same-turn double submits (including dialog saves) would overlap.
   const commandBusyRef = useRef(false);
+  // A read asked for by a change on another device never replaces a working screen with an error.
+  const liveReadRef = useRef(false);
+  useLiveReload(eventId, () => { liveReadRef.current = true; setReloadTick((tick) => tick + 1); }, { gapMs: 3000, held: () => state.kind !== "ready" || busy || commandBusyRef.current
+    || pendingOperationRef.current !== null || otherOperationReceipt || deskConflictRef.current !== null || boothConflictRef.current !== null || mapPlacing !== "" });
 
   useEffect(() => {
     let cancelled = false;
+    const live = liveReadRef.current;
+    liveReadRef.current = false;
     async function load() {
       try {
         // The actor comes from the session (/api/auth/me), concurrent with
@@ -500,6 +507,7 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
         } | null;
         const bootstrap = data?.state;
         if (!res.ok || !meUser || !bootstrap) {
+          if (live) return;
           setState({ kind: "failed", message: "현장 운영 정보를 불러오지 못했습니다." });
           return;
         }
@@ -718,7 +726,7 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
           deskStats,
         });
       } catch {
-        if (!cancelled) {
+        if (!cancelled && !live) {
           setState({ kind: "failed", message: "연결하지 못했습니다. 다시 시도하세요." });
         }
       }

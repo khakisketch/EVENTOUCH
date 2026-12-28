@@ -46,6 +46,7 @@ import { BackIcon, BangIcon, CheckIcon, ClockIcon, CopyIcon, GiftIcon, InfoIcon,
 import { CameraIcon } from "./StaffIcons";
 import { StaffNote, StaffPill, type StaffPillTone } from "./StaffStatus";
 import { useOperatorContextSnapshot } from "./use-operator-context";
+import { useLiveReload } from "../../lib/live-changes";
 import { STAFF_OFFLINE_MESSAGE, STAFF_SLOW_MESSAGE, useStaffConnection } from "./use-staff-connection";
 import { useEventReceipts } from "../../lib/use-event-receipts";
 import { forgetOperatorReceipt } from "../../lib/operator-receipts";
@@ -1197,6 +1198,14 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
       document.removeEventListener("visibilitychange", onVisible);
     };
   }, []);
+
+  // HD10 (owner 2026-12-28): what another laptop or phone did shows here within a second or two, never after an F5. The same
+  // quiet read as above, asked for by the change itself; it waits while this screen is in the middle of something.
+  useLiveReload(targetEventId, () => load(true, undefined, true).then((ok) => { if (ok) lastQuietLoadOkRef.current = Date.now(); return ok; }), {
+    always: true, gapMs: 1000,
+    held: () => loading || refreshing || switching || submitting || correcting || confirmingDirection || !scope || entryMode === "roster"
+      || arrivalBusy || rewardCollectingId !== null || quietBlocked(),
+  });
 
   // A reload keeps only a scoped pointer. Do not start a new staff task until
   // its status is checked or explicitly dismissed and the assignment and

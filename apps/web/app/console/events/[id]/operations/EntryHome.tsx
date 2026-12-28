@@ -10,6 +10,7 @@ import { sendDeskCommand } from "../../../../staff/DeskArrivals";
 import ProductButton from "../../../../ui/ProductButton";
 import ProductLink from "../../../../ui/ProductLink";
 import { useConsoleLeaveConfirmation } from "../../../console-draft-guard";
+import { useLiveReload } from "../../../../../lib/live-changes";
 import ConsoleConfirm from "../../../console-ui/ConsoleConfirm";
 import ConsolePageHeader from "../../../console-ui/ConsolePageHeader";
 import { CONSOLE_PAGES } from "../../../console-navigation";
@@ -168,6 +169,14 @@ export default function EntryHome({ eventId, publicBase = null }: { eventId: str
     void load(controller.signal);
     return () => controller.abort();
   }, [setup, load]);
+
+  // Another device may start the event or make the desk; a working screen is only replaced by a good read.
+  useLiveReload(setup === false ? eventId : null, async () => {
+    const next = await readSnapshot(eventId, new AbortController().signal);
+    if (typeof next === "string") return false;
+    setSnapshot(next);
+    return true;
+  }, { held: busy || checkingUnconfirmed || unconfirmed !== null || snapshot === null });
 
   const desk = snapshot ? entryDesk(snapshot.desks) : null;
 

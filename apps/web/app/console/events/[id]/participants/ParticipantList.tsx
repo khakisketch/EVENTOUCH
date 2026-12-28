@@ -9,6 +9,7 @@ import { useRouter } from "next/navigation";
 import ProductLink from "../../../../ui/ProductLink";
 import { loginHrefForLocation } from "../../../../auth-redirect";
 import { consoleFetch, subscribeConsoleFreshness } from "../../../../../lib/console-api";
+import { useLiveReload } from "../../../../../lib/live-changes";
 import { abandonOperatorAttempt } from "../../../../../lib/operator-context";
 import { forgetOperatorReceipt } from "../../../../../lib/operator-receipts";
 import { canWriteEvent } from "../../../../../lib/event-capabilities";
@@ -1275,6 +1276,8 @@ export default function ParticipantList({ eventId, register = false }: { eventId
     refreshIfIdleRef.current = refreshIfIdle;
     return subscribeConsoleFreshness(() => refreshIfIdle(false));
   });
+  // Someone admitted, approved or edited on another device shows here within a second or two, under the same guard.
+  useLiveReload(eventId, () => refreshIfIdleRef.current(true), { held: refreshing });
   // 진행 중 명단 자동 갱신 (UX 개선 10호, owner 2026-11-29): while the event is live and this tab is visible, the roster
   // re-reads every 15 seconds under the same guard, so someone admitted on another device leaves 미입장 by itself.
   const rosterLive = state.kind === "ready" && state.eventStage.toUpperCase() === "LIVE";

@@ -40,13 +40,14 @@ async function main() {
       pages.push(page);
       page.setDefaultTimeout(15000);
       page.on('pageerror', (error) => errors.push(error.message));
-      // 조회를 끈 화면: 15초 주기와 focus/visibility 알림을 없애 "오래된 화면"을 만든다.
+      // 조회를 끈 화면: 바뀐 판 확인(HD10)과 15초 주기와 focus/visibility 알림을 없애 "오래된 화면"을 만든다.
       if (!poll) await page.addInitScript(() => {
         const native = window.setInterval.bind(window);
         window.setInterval = (fn, ms, ...rest) => (ms === 15000 ? 0 : native(fn, ms, ...rest));
         const add = window.addEventListener.bind(window);
         window.addEventListener = (type, ...rest) => (type === 'focus' ? undefined : add(type, ...rest));
       });
+      if (!poll) await page.route('**/api/events/*/version', (route) => route.abort());
       await page.setViewportSize({ width, height: 800 });
       await page.goto(address, { waitUntil: 'networkidle' });
       return page;

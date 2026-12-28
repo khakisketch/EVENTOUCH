@@ -59,6 +59,8 @@ async function inject(app, method, url, headers = {}) {
 nodeTest('scoped-reads-path-owns-only-the-two-additive-get-routes', () => {
   assert.equal(scopedReadsPath('/api/console/directory', 'GET'), true);
   assert.equal(scopedReadsPath('/api/events/event-1/bootstrap', 'GET'), true);
+  assert.equal(scopedReadsPath('/api/events/event-1/version', 'GET'), true);
+  assert.equal(scopedReadsPath('/api/events/event-1/version', 'POST'), false);
   assert.equal(scopedReadsPath('/api/console/directory', 'POST'), false);
   assert.equal(scopedReadsPath('/api/events/event-1/bootstrap', 'POST'), false);
   assert.equal(scopedReadsPath('/api/bootstrap', 'GET'), false);
@@ -91,9 +93,21 @@ nodeTest('scoped-reads-event-bootstrap-answers-the-stub-state-with-no-store', as
   assert.equal(response.headers['cache-control'], 'no-store');
 });
 
+nodeTest('scoped-reads-event-version-answers-only-the-edition-through-the-same-checks', async () => {
+  const seen = [];
+  const app = buildScopedReadsApp(stubDeps({
+    loadEventBootstrap: async (account, eventId, ...rest) => { seen.push([eventId, ...rest]); return { changed: true, refreshVersion: '3.41', messageReadObservedAt: 'x' }; },
+  }));
+  const response = await inject(app, 'GET', '/api/events/event-9/version', { cookie: 'etko_session=x' });
+  assert.equal(response.status, 200);
+  assert.deepEqual(response.json, { version: '3.41' });
+  assert.equal(response.headers['cache-control'], 'no-store');
+  assert.deepEqual(seen, [['event-9', undefined, false, true, true]], 'the authorized version-only read, never the event data');
+});
+
 nodeTest('scoped-reads-anonymous-callers-get-401-without-echoing-internals', async () => {
   const app = buildScopedReadsApp(stubDeps({ sessionFromCookie: async () => null }));
-  for (const url of ['/api/console/directory', '/api/events/event-1/bootstrap']) {
+  for (const url of ['/api/console/directory', '/api/events/event-1/bootstrap', '/api/events/event-1/version']) {
     const response = await inject(app, 'GET', url);
     assert.equal(response.status, 401, url);
     assert.deepEqual(response.json, { error: '로그인이 필요합니다' }, url);

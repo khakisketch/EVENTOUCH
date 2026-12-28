@@ -6,6 +6,7 @@ import ProductLink from "../ui/ProductLink";
 import ConsoleDialog from "./console-ui/ConsoleDialog";
 import ConsoleNotice from "./console-ui/ConsoleNotice";
 import { consoleFetch, subscribeConsoleFreshness } from "../../lib/console-api";
+import { useLiveReload } from "../../lib/live-changes";
 import { randomCommandId } from "../../lib/command-id";
 import { abandonOperatorAttempt, acknowledgeOperatorReceipt, confirmsOperationsCommand } from "../../lib/operator-context";
 import { forgetOperatorReceipt, waitForOperatorReceiptIdle } from "../../lib/operator-receipts";
@@ -71,6 +72,7 @@ export default function EventScreenControl({eventId, canDisplay, canScreenPolicy
     return () => { active.current = false; ++reading.current; unsubscribe(); window.removeEventListener("eventouch:open-screen-control", openFor); };
   }, [eventId, refresh]);
   useEffect(() => { if (open) void refresh(); }, [open, refresh]);
+  useLiveReload(eventId, refresh, { always: true });
   // 독립 스크린 탭이 열려 있는 동안은 가끔 다시 읽는다: 추첨 준비 장면이 결과를 따라간 것(「결과 표시 중」)처럼 데스크·프로그램 쪽에서 바뀐 이름표를 따라가려는 것이다.
   useEffect(() => {
     if (!open || tab !== "screens") return;

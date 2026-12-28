@@ -27,6 +27,7 @@ import StatusPill, { type StatusPillTone } from "../../../console-ui/StatusPill"
 import uiStyles from "../../../console-ui/console-ui.module.css";
 import styles from "./content.module.css";
 import { consoleFetch } from "../../../../../lib/console-api";
+import { useLiveReload } from "../../../../../lib/live-changes";
 import { noticeColorProblem, noticeHex, noticeInk } from "../../../../../lib/notice-color";
 import NoticeColorPicker from "../NoticeColorPicker";
 import { abandonOperatorAttempt, acknowledgeOperatorReceipt, confirmsContentCommand, isOrganizationContextBlock } from "../../../../../lib/operator-context";
@@ -854,6 +855,8 @@ export default function ContentWorkspace({ eventId, initialTab = "notice" }: { e
       ? "저장 또는 업로드가 이미 처리됐을 수 있습니다. 화면을 떠나면 원래 입력과 파일은 복원되지 않습니다."
       : "작성 중인 콘텐츠나 저장하지 않은 장소 안내·타임테이블이 있습니다. 페이지를 떠나면 사라집니다."
   );
+
+  useLiveReload(eventId, () => load(true), { held: () => state.kind !== "ready" || busy !== null || commandBusyRef.current || pendingContentRef.current !== null || otherContentReceipt || publication !== null });
 
   // A clean open editor follows the saved record: a publish or a refresh
   // moves the item's version, and the next save must carry the new one. A

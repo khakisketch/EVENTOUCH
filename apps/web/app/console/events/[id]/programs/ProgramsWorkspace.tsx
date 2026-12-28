@@ -21,6 +21,7 @@ import { formatConsoleEventMeta } from "../../../console-ui/ConsolePageHeader";
 import ConsoleStatePanel, { type ConsoleStateReason } from "../../../console-ui/ConsoleStatePanel";
 import { useConsoleDraftGuard } from "../../../console-draft-guard";
 import { consoleFetch, subscribeConsoleFreshness } from "../../../../../lib/console-api";
+import { useLiveReload } from "../../../../../lib/live-changes";
 import { canWriteEvent } from "../../../../../lib/event-capabilities";
 import { PARTICIPATION_TYPES, participationTypeLabel, readParticipationHandoff, type ParticipationReview } from "../../../../../lib/participation-work";
 import { drawEventProgramKind, drawEventsSnapshot, eventPill, lifecycleSegments, lifecycleSteps, type DrawEvent, type DrawEventsSnapshot, type EventFacts } from "../../../../../lib/participation-events";
@@ -1224,6 +1225,7 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
     || screenPending !== null || drawPending !== null || publishPending !== null || photoPending !== null || postPending !== null
     || dialogDirty || answerDirty || rejectDirty || pendingRetry || questionConflict !== null
     || pendingOperation !== null || otherOperationReceipt || refreshingOperation;
+  useLiveReload(eventId, () => load(true, true), { held: () => liveHoldRef.current || sendingRef.current });
   useEffect(() => {
     if (state.kind !== "ready" || selectedProgram !== null || programQuery || programStatusFilter) return;
     const fromAddress = readProgramParam();

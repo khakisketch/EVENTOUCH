@@ -27,6 +27,7 @@ import ProductButton from "../../../ui/ProductButton";
 import ProductLink from "../../../ui/ProductLink";
 import StatusMenuPill from "../../console-ui/StatusMenuPill";
 import { consoleFetch, subscribeConsoleFreshness } from "../../../../lib/console-api";
+import { useLiveReload } from "../../../../lib/live-changes";
 import { drawEventsSnapshot } from "../../../../lib/participation-events";
 import { attendeeScreenStatuses, firstPendingTab, type ContentSource, type ScreenStatus, type ScreenTab } from "../../../../lib/attendee-screen-status";
 import { consolePageHref, type ConsolePageId } from "../../console-navigation";
@@ -100,6 +101,8 @@ export function AttendeeScreenProvider({ eventId, active, children }: { eventId:
       unsubscribe();
     };
   }, [refresh]);
+
+  useLiveReload(eventId, () => refresh(), { always: true });
 
   const value = useMemo(() => ({ eventId, active, summary }), [eventId, active, summary]);
   return <HubContext.Provider value={value}>{children}</HubContext.Provider>;

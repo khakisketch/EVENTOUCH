@@ -26,6 +26,7 @@ import { eventCloseHref, readCloseSnapshot } from "../../console-event-close";
 import styles from "./event-overview.module.css";
 import board from "./event-overview-board.module.css";
 import { consoleFetch, subscribeConsoleFreshness } from "../../../../lib/console-api";
+import { useLiveReload } from "../../../../lib/live-changes";
 import { hasValidScheduledInstant, messageNeedsAttention } from "../../../../lib/message-attention";
 import { attendanceNeedsReview, attendanceNotEntered } from "../../../../lib/attendance-state.cjs";
 import { cancellationNeedsReview } from "../../../../lib/cancellation-state.cjs";
@@ -414,6 +415,8 @@ export default function EventOverview({ eventId }: { eventId: string }) {
   useEffect(() => subscribeConsoleFreshness(() => {
     setReloadRequest(({ sequence }) => ({ sequence: sequence + 1, automatic: false }));
   }), []);
+
+  useLiveReload(eventId, () => setReloadRequest(({ sequence }) => ({ sequence: sequence + 1, automatic: true })), { held: refreshing, always: true });
 
   useEffect(() => {
     if (!monitoring || refreshing) return;

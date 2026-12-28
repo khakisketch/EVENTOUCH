@@ -6,6 +6,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { consoleFetch, subscribeConsoleFreshness } from "../../../../../lib/console-api";
+import { useLiveReload } from "../../../../../lib/live-changes";
 import { randomCommandId } from "../../../../../lib/command-id";
 import { abandonOperatorAttempt, acknowledgeOperatorReceipt, confirmsOperationsCommand } from "../../../../../lib/operator-context";
 import { forgetOperatorReceipt, waitForOperatorReceiptIdle } from "../../../../../lib/operator-receipts";
@@ -47,6 +48,7 @@ export function useScreensView(eventId: string, open: boolean, polling: boolean)
     void reload();
     return subscribeConsoleFreshness(() => { void reload(); });
   }, [open, reload]);
+  useLiveReload(open ? eventId : null, async () => { await reload(); }, { always: true });
   useEffect(() => {
     if (!open || !polling) return;
     const timer = window.setInterval(() => { void reload(); }, SCREENS_POLL_MS);

@@ -22,6 +22,7 @@ import ConsoleRouteSkeleton from "./console-ui/ConsoleRouteSkeleton";
 import NavLinkPending, { NAV_STATUS_ID } from "./NavLinkPending";
 import { takeConsoleAutoEntry } from "./console-auto-entry";
 import { useConsoleLeaveConfirmation, useConsoleLeaving } from "./console-draft-guard";
+import { unsavedInputOpen, useLiveReload } from "../../lib/live-changes";
 import { consoleFetch, invalidateConsoleReads, SESSION_EXPIRED_EVENT, subscribeConsoleFreshness, warmConsoleRead } from "../../lib/console-api";
 import ConsoleNotice from "./console-ui/ConsoleNotice";
 import freshnessStyles from "./console-ui/freshness.module.css";
@@ -505,8 +506,12 @@ function ConsoleShellFrame({ children }: { children: React.ReactNode }) {
 
   useEffect(() => subscribeConsoleFreshness(({ source }) => {
     setShellTick((tick) => tick + 1);
-    if (source !== "write") setUpdateAvailable(true);
-  }), []);
+    // An event screen follows other devices by itself (live-changes); only unsaved input still needs the operator's own press.
+    if (source !== "write" && (!eventId || unsavedInputOpen())) setUpdateAvailable(true);
+  }), [eventId]);
+  // Menu counts and the event's name and stage follow every device too.
+  useLiveReload(shellData?.scopedEventId === eventId && shellData?.canAccessCurrentEvent ? eventId : null,
+    () => setShellTick((tick) => tick + 1), { always: true, gapMs: 5000 });
 
   useEffect(() => setUpdateAvailable(false), [pathname]);
 

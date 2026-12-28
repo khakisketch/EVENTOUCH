@@ -45,6 +45,7 @@ import { useConsoleDraftGuard } from "../../../console-draft-guard";
 import styles from "./page.module.css";
 import { AttendeeScreenMenu, AttendeeScreenReview, AttendeeScreenStatus, GuideShareActions, HUB_REVIEW_EVENT, type HubReviewDetail } from "../AttendeeScreenHub";
 import { consoleFetch } from "../../../../../lib/console-api";
+import { useLiveReload } from "../../../../../lib/live-changes";
 import { publicRecoveryContact } from "../../../../../lib/public-recovery-contact";
 import { bannerAppearance } from "../../../../../lib/banner-appearance";
 import { fitImage } from "../../../../../lib/image-fit";
@@ -550,6 +551,10 @@ export default function ThemeWorkspace({ eventId, publicBase = null }: { eventId
     "참가자 페이지에 저장하지 않은 변경이 있습니다."
   );
 
+  // The design saved on another device appears here while nothing is being edited; a failed read keeps the screen.
+  useLiveReload(eventId, () => setReloadTick((tick) => tick + 1), { gapMs: 3000, held: () => state.kind !== "ready" || commandBusy !== null || publishPending || conflict !== null || upload !== null
+    || pendingSaveRef.current !== null || pendingPublishRef.current !== null || formIsDirty(state.form, state.savedForm) || pageFieldsAreDirty(state) });
+
   useEffect(() => {
     let cancelled = false;
     async function load() {
@@ -561,14 +566,16 @@ export default function ThemeWorkspace({ eventId, publicBase = null }: { eventId
           return;
         }
         loadedThemeEventRef.current = eventId;
-        setState({ ...snapshot, kind: "ready", savedForm: snapshot.form, savedPageFields: { ...snapshot.pageFields } });
+        // An edit begun while this read was in the air stays.
+        setState((current) => current.kind === "ready" && (formIsDirty(current.form, current.savedForm) || pageFieldsAreDirty(current)) ? current
+          : { ...snapshot, kind: "ready", savedForm: snapshot.form, savedPageFields: { ...snapshot.pageFields } });
       } catch (error) {
         if (cancelled || activeThemeEventRef.current !== eventId) return;
         if (record(error)?.status === 401) {
           router.replace(loginHrefForLocation(window.location.pathname, window.location.search));
           return;
         }
-        setState({
+        setState((current) => current.kind === "ready" ? current : {
           kind: "failed",
           message: error instanceof Error ? error.message : "연결하지 못했습니다.",
           reason: record(error)?.status === 404 ? "notFound" : undefined,

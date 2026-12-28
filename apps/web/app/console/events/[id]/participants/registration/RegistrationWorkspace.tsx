@@ -27,6 +27,7 @@ import { readCloseSnapshot, type CloseSnapshot } from "../../../../console-event
 import { useEventCloseHandoff } from "../../../../use-event-close-handoff";
 import { parsePublishedRegisterFields, type PublishedField } from "../../../../../event/[slug]/register/register-data";
 import { consoleFetch } from "../../../../../../lib/console-api";
+import { useLiveReload } from "../../../../../../lib/live-changes";
 import { canWriteEvent } from "../../../../../../lib/event-capabilities";
 import { CAPACITY_MESSAGE, intakePolicySavePayload, carryPolicyConflicts, mergePolicyDraft, policyOf, POLICY_FIELD_LABEL, readBasics, type Basics, type IntakePolicy, type PolicyField } from "../../../../../../lib/event-basics-payload";
 import { canOpenIntake, formPublishSuccessMessage, formSummaryLink, formSyncState, intakeStatusLabel } from "../../../../../../lib/form-publish-label";
@@ -224,6 +225,8 @@ export default function RegistrationWorkspace({ eventId }: { eventId: string }) 
     writes.pending || writes.otherReceipt ? "응답을 확인하지 못한 요청이 있습니다. 페이지를 떠나기 전에 처리 결과를 확인하세요."
       : "저장하지 않은 접수 정책 변경이 있습니다. 페이지를 떠나면 사라집니다.",
   );
+
+  useLiveReload(eventId, () => load(true), { held: !readyState || writes.locked });
 
   // An unconfirmed request or a policy clash is answered on the page, so no drawer may cover it.
   const needsPageAttention = Boolean(writes.pending) || Boolean(policyConflict) || Boolean(writes.conflict);

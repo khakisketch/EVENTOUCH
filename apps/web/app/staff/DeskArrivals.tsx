@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import ProductButton from "../ui/ProductButton";
 import NameTagPrint from "../ui/NameTagPrint";
 import { abandonOperatorAttempt, operatorFetch } from "../../lib/operator-context";
+import { useLiveReload } from "../../lib/live-changes";
 import { forgetOperatorReceipt } from "../../lib/operator-receipts";
 import { randomCommandId } from "../../lib/command-id";
 import { useDeskShortcuts } from "./desk-shortcuts";
@@ -121,6 +122,7 @@ export function useDeskArrivals(eventId: string, deskId: string, assignmentId: s
     const timer = window.setInterval(() => { if (document.visibilityState === "visible") void refresh(); }, POLL_MS);
     return () => { window.clearInterval(timer); request.current = null; };
   }, [key, enabled, deskId, refresh]);
+  useLiveReload(enabled && deskId ? eventId : null, refresh, { always: true, gapMs: 1000 });
   return { view: view && view.desk.id === deskId ? view : null, error, expired, refresh };
 }
 

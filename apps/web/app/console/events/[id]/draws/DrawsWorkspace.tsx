@@ -31,6 +31,7 @@ import StatusPill, { type StatusPillTone } from "../../../console-ui/StatusPill"
 import { useConsoleDraftGuard } from "../../../console-draft-guard";
 import styles from "./draws.module.css";
 import { consoleFetch } from "../../../../../lib/console-api";
+import { useLiveReload } from "../../../../../lib/live-changes";
 import { abandonOperatorAttempt, acknowledgeOperatorReceipt, confirmsDrawOperation, confirmsDrawRun, isOrganizationContextBlock } from "../../../../../lib/operator-context";
 import { forgetOperatorReceipt, manageOperatorReceipt, subscribeOperatorReceipts, visibleOperatorReceipts, type OperatorReceiptPointer } from "../../../../../lib/operator-receipts";
 import { useEventReceipts } from "../../../../../lib/use-event-receipts";
@@ -843,6 +844,9 @@ export default function DrawsWorkspace({ eventId, focus = "draw", embed }: { eve
     // Refresh the server state while preserving locally edited controls.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [otherOperationReceipt, pendingOperation]);
+
+  useLiveReload(eventId, () => load(true, true), { held: () => state.kind !== "ready" || drawsDirty || busy !== null || pendingDraw !== null || pendingConfirm !== null
+    || operationInFlightRef.current !== null || pendingOperationRef.current !== null || otherOperationReceipt || rouletteConflict !== null });
 
   // Deep links (#draws-vote, #draw-program-<id>) select that item.
   useEffect(() => {

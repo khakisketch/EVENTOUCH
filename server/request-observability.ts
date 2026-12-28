@@ -19,7 +19,7 @@ const routes: [RegExp, string][] = [
   [/^\/api\/public\/events\/[^/]+(?:\/(ticket|session|verification|recover))?$/, "/api/public/events/:slug/$1"],
   [/^\/api\/public\/events\/[^/]+\/.+$/, "/api/public/events/:slug/:operation"],
   [/^\/api\/events\/[^/]+\/files(?:\/[^/]+)?$/, "/api/events/:eventId/files/:fileId"],
-  [/^\/api\/events\/[^/]+\/(commands|signup|members|bootstrap|checkin-stats|checkin-history|screens|evidence-photos\.zip|attendee-photos\.zip)$/, "/api/events/:eventId/$1"],
+  [/^\/api\/events\/[^/]+\/(commands|signup|members|bootstrap|version|checkin-stats|checkin-history|screens|evidence-photos\.zip|attendee-photos\.zip)$/, "/api/events/:eventId/$1"],
   [/^\/api\/events\/[^/]+\/duplicate$/, "/api/events/:eventId/duplicate"],
   [/^\/api\/events\/[^/]+\/desks\/[^/]+\/arrivals$/, "/api/events/:eventId/desks/:deskId/arrivals"],
   [/^\/api\/events\/[^/]+\/desks\/[^/]+\/participants\/[^/]+$/, "/api/events/:eventId/desks/:deskId/participants/:participantId"],
@@ -40,6 +40,8 @@ export function requestRoute(url: string | undefined): string {
   }
   return "/unmatched";
 }
+
+const VERSION_ROUTE = "/api/events/:eventId/version";
 
 type Failures = { requestId: string; route: string; write: (line: string) => unknown; reported: boolean };
 const failures = new WeakMap<IncomingMessage, Failures>();
@@ -114,7 +116,8 @@ export function createRequestObservability({ env = process.env, write = writeStd
         previous.durationMs += durationMs;
         previous.maxDurationMs = Math.max(previous.maxDurationMs, durationMs);
         metrics.set(key, previous);
-        if (logging) {
+        // Open screens ask for the edition every second: counted above, but an answered check gets no log line of its own.
+        if (logging && !(route === VERSION_ROUTE && status < 400)) {
           try { write(`${JSON.stringify({ type: "http", requestId, method, route, status, durationMs })}\n`); } catch { /* logging cannot change a committed outcome */ }
         }
       };

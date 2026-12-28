@@ -34,6 +34,7 @@ import { RateRing } from "./ReportVisuals";
 import ReportSlideEditor, { type EvidenceByKind } from "./ReportSlideEditor";
 import type { SlideImageRef } from "../../../../../lib/report-slides.cjs";
 import { consoleFetch } from "../../../../../lib/console-api";
+import { useLiveReload } from "../../../../../lib/live-changes";
 import { canWriteEvent } from "../../../../../lib/event-capabilities";
 import { attendanceNeedsReview } from "../../../../../lib/attendance-state.cjs";
 import { cancellationNeedsReview } from "../../../../../lib/cancellation-state.cjs";
@@ -397,6 +398,8 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
     if (hadOtherReportReceipt.current && !otherReportReceipt && !pendingReportRef.current) setReloadTick((tick) => tick + 1);
     hadOtherReportReceipt.current = otherReportReceipt && !sendingRef.current;
   }, [eventId, otherReportReceipt]);
+  useLiveReload(eventId, () => setReloadTick((tick) => tick + 1), { gapMs: 3000, held: () => state.kind !== "ready" || refreshing || busy || createOpen || publishIntent !== null || successorId !== null
+    || sendingRef.current || pendingReportRef.current !== null || otherReportReceipt });
 
   useEffect(() => {
     let cancelled = false;

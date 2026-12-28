@@ -16,6 +16,7 @@ import ProductButton from "../../../../ui/ProductButton";
 import ProductLink from "../../../../ui/ProductLink";
 import { loginHrefForLocation } from "../../../../auth-redirect";
 import { consoleFetch, subscribeConsoleFreshness } from "../../../../../lib/console-api";
+import { useLiveReload } from "../../../../../lib/live-changes";
 import { canWriteEvent } from "../../../../../lib/event-capabilities";
 import { useConsoleDraftGuard } from "../../../console-draft-guard";
 import ConsolePage from "../../../console-ui/ConsolePage";
@@ -153,6 +154,8 @@ export default function LiveWorkspace({ eventId }: { eventId: string }) {
     void load();
     return () => { cancelled = true; controller.abort(); window.clearTimeout(timeout); };
   }, [eventId, router, reloadTick]);
+
+  useLiveReload(eventId, () => setReloadTick((tick) => tick + 1), { held: refreshing, always: true });
 
   // Visibility-aware polling: nothing runs in a hidden tab, and coming back to
   // the tab reads at once instead of waiting out the interval.

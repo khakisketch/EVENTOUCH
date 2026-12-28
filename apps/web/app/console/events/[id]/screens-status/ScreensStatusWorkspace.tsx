@@ -14,6 +14,7 @@ import ConsoleStatePanel from "../../../console-ui/ConsoleStatePanel";
 import DeviceFrame from "../../../console-ui/DeviceFrame";
 import StatusPill, { type StatusPillTone } from "../../../console-ui/StatusPill";
 import { consoleFetch, subscribeConsoleFreshness } from "../../../../../lib/console-api";
+import { useLiveReload } from "../../../../../lib/live-changes";
 import { readLoaded } from "../../../console-ui/FeatureUseSwitch";
 import { canWriteEvent } from "../../../../../lib/event-capabilities";
 import { readScreenContext } from "../content/notice-screen";
@@ -120,6 +121,8 @@ export default function ScreensStatusWorkspace({ eventId }: { eventId: string })
     const clock = window.setInterval(() => setNowMs(Date.now()), CLOCK_MS);
     return () => { active.current = false; ++reading.current; unsubscribe(); window.clearInterval(timer); window.clearInterval(clock); };
   }, [refreshContext]);
+
+  useLiveReload(eventId, refreshContext, { always: true });
 
   const options = context?.screen.options ?? NO_OPTIONS;
   const desks = useMemo(() => liveDesks(context?.workspace ?? null), [context]);

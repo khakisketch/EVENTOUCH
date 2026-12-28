@@ -21,6 +21,7 @@ import ConsoleSection from "../../../console-ui/ConsoleSection";
 import ListRow from "../../../console-ui/ListRow";
 import StatusPill from "../../../console-ui/StatusPill";
 import { consoleFetch } from "../../../../../lib/console-api";
+import { useLiveReload } from "../../../../../lib/live-changes";
 import { canWriteEvent } from "../../../../../lib/event-capabilities";
 import { abandonOperatorAttempt, acknowledgeOperatorReceipt, isOrganizationContextBlock } from "../../../../../lib/operator-context";
 import { forgetOperatorReceipt, manageOperatorReceipt } from "../../../../../lib/operator-receipts";
@@ -425,6 +426,8 @@ export default function RewardsWorkspace({ eventId }: { eventId: string }) {
     // The request is restarted only when the event or explicit retry changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [eventId, reloadTick, router]);
+
+  useLiveReload(eventId, () => load(true), { held: () => state.kind !== "ready" || writeLocked || checking || busyGateRef.current || rewardPending !== null });
 
   function keepAttempt(attempt: RewardAttempt | null) {
     pendingRewardActionRef.current = attempt;

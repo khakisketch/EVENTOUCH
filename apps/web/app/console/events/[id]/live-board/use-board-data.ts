@@ -8,6 +8,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { loginHrefForLocation } from "../../../../auth-redirect";
 import { consoleFetch, subscribeConsoleFreshness } from "../../../../../lib/console-api";
+import { useLiveReload } from "../../../../../lib/live-changes";
 import type { ConsoleStateReason } from "../../../console-ui/ConsoleStatePanel";
 import { drawEventsSnapshot } from "../../../../../lib/participation-events";
 import { parseLiveModel, type LiveModel } from "../live/live-model";
@@ -26,6 +27,7 @@ export function useBoardData(eventId: string, failedMessage: string, pollMs: num
   const [tick, setTick] = useState(0);
   const reload = useCallback(() => setTick((value) => value + 1), []);
   useEffect(() => subscribeConsoleFreshness(reload), [reload]);
+  useLiveReload(eventId, reload, { always: true });
 
   useEffect(() => {
     let cancelled = false;

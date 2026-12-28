@@ -12,6 +12,7 @@ import ProductButton from "../../../../ui/ProductButton";
 import { loginHrefForLocation } from "../../../../auth-redirect";
 import ConsoleConfirm from "../../../console-ui/ConsoleConfirm";
 import { consoleFetch } from "../../../../../lib/console-api";
+import { useLiveReload } from "../../../../../lib/live-changes";
 import { canWriteEvent } from "../../../../../lib/event-capabilities";
 import { parseLiveModel, type LiveDrawProgram, type LiveModel } from "../live/live-model";
 import { boardShowsProgram, programSpinning, spinTarget } from "../live/live-schedule";
@@ -103,6 +104,7 @@ export default function DrawRunControls({ eventId, programId, onDone }: { eventI
     return () => { cancelled = true; controller.abort(); };
   }, [eventId, programId, tick, router]);
 
+  useLiveReload(eventId, () => setTick((value) => value + 1), { always: true });
   // 보이는 동안만 다시 읽는다(다른 운영자가 돌리거나 멈춘 것을 따라가려고).
   useEffect(() => {
     if (state.kind !== "ready") return;

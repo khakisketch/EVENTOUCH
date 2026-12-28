@@ -82,6 +82,23 @@ before(async () => {
 });
 after(async () => { if (harness) await harness.close(); });
 
+test('an answered version check is counted but not logged; a refused one still is', async () => {
+  const lines = [];
+  const observations = createRequestObservability({ env: { EVENTOUCH_REQUEST_LOGS: '1' }, write: line => lines.push(line) });
+  let status = 200;
+  const server = createServer((req, res) => { observations.attach(req, res); res.statusCode = status; res.end('{}'); });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  try {
+    const url = `http://127.0.0.1:${server.address().port}/api/events/private-id/version`;
+    await (await fetch(url)).text();
+    assert.equal(lines.length, 0);
+    status = 403;
+    await (await fetch(url)).text();
+    assert.deepEqual(lines.map(line => [JSON.parse(line).route, JSON.parse(line).status]), [['/api/events/:eventId/version', 403]]);
+    assert.equal(observations.snapshot().routes[0].requests, 2);
+  } finally { await new Promise(resolve => server.close(resolve)); }
+});
+
 test('signup admission survives HTTP restart and does not count a response-loss retry twice', { skip: !databaseUrl }, async () => {
   const send = (key, name, phone) => requestJson(harness.baseUrl, '/api/events/runtime-event/signup', { method: 'POST', body: { commandId: key, name, phone, formVersion: 1, consent: true } });
   const first = await send('runtime-signup-0001', '합성1', '01010000001');

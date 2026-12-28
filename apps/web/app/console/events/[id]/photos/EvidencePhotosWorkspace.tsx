@@ -19,6 +19,7 @@ import StatusPill from "../../../console-ui/StatusPill";
 import { useConsoleDraftGuard } from "../../../console-draft-guard";
 import styles from "./evidence-photos.module.css";
 import { consoleFetch } from "../../../../../lib/console-api";
+import { useLiveReload } from "../../../../../lib/live-changes";
 import { canWriteEvent } from "../../../../../lib/event-capabilities";
 import { acknowledgeOperatorReceipt, confirmsEvidenceCommand } from "../../../../../lib/operator-context";
 import { forgetOperatorReceipt, manageOperatorReceipt } from "../../../../../lib/operator-receipts";
@@ -340,7 +341,8 @@ export default function EvidencePhotosWorkspace({ eventId }: { eventId: string }
     return created;
   }
 
-  async function load(silent = false) {
+  // `live` reads follow another device: a failed one keeps the photos on screen.
+  async function load(silent = false, live = false) {
     const requestId = ++loadSequenceRef.current;
     if (!silent) setState({ kind: "loading" });
     try {
@@ -360,7 +362,7 @@ export default function EvidencePhotosWorkspace({ eventId }: { eventId: string }
       const user = asRecord(asRecord(meData)?.user);
       const bootstrap = asRecord(asRecord(bootstrapData)?.state);
       if (!meResponse.ok || !bootstrapResponse.ok || !user || !bootstrap) {
-        if (requestId === loadSequenceRef.current) {
+        if (requestId === loadSequenceRef.current && !live) {
           setState({ kind: "failed", message: "현장 사진 정보를 불러오지 못했습니다." });
         }
         return;
@@ -443,11 +445,13 @@ export default function EvidencePhotosWorkspace({ eventId }: { eventId: string }
         photos,
       });
     } catch {
-      if (requestId === loadSequenceRef.current) {
+      if (requestId === loadSequenceRef.current && !live) {
         setState({ kind: "failed", message: "연결하지 못했습니다. 다시 시도하세요." });
       }
     }
   }
+
+  useLiveReload(eventId, () => load(true, true), { held: state.kind !== "ready" || queueBusy || busyPhotoId !== null || movePending !== null || removePending !== null });
 
   useEffect(() => {
     void load();

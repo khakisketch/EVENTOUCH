@@ -26,6 +26,7 @@ import ConsoleStatePanel, { type ConsoleStateReason } from "../../../console-ui/
 import StatusPill from "../../../console-ui/StatusPill";
 import styles from "./settings.module.css";
 import { consoleFetch } from "../../../../../lib/console-api";
+import { useLiveReload } from "../../../../../lib/live-changes";
 import { canWriteEvent } from "../../../../../lib/event-capabilities";
 import { abandonOperatorAttempt, acknowledgeOperatorReceipt, confirmsSettingsCommand, isOrganizationContextBlock } from "../../../../../lib/operator-context";
 import { forgetOperatorReceipt, manageOperatorReceipt } from "../../../../../lib/operator-receipts";
@@ -670,6 +671,7 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
   const pendingIntent =
     pendingSettings !== null || otherSettingsReceipt || commandIdCache.current.size > 0;
   const unresolvedConflict = Boolean(basicsConflict || featuresConflict);
+  useLiveReload(eventId, () => setReloadTick((tick) => tick + 1), { gapMs: 3000, held: state.kind !== "ready" || busy || checkingSettings || sectionsDirty || pendingIntent || unresolvedConflict });
   // The existing draft-guard passage, improved to name the sections that
   // still hold unsaved edits so the operator knows where to go back to.
   const dirtySectionNames: string[] = [

@@ -29,6 +29,7 @@ import ConsoleRefreshButton from "../../../console-ui/ConsoleRefreshButton";
 import { MessageIcon } from "../../../admin-icons";
 import ConsoleStatePanel from "../../../console-ui/ConsoleStatePanel";
 import { consoleFetch, subscribeConsoleFreshness } from "../../../../../lib/console-api";
+import { useLiveReload } from "../../../../../lib/live-changes";
 import { hasValidScheduledInstant } from "../../../../../lib/message-attention";
 import { fitImage, formatImageBytes } from "../../../../../lib/image-fit";
 import { abandonOperatorAttempt, acknowledgeOperatorReceipt, confirmsCharsetReviewedMessageCreate, confirmsProviderCheck, confirmsTemplateSave, confirmsTemplateArchive, isOrganizationContextBlock } from "../../../../../lib/operator-context";
@@ -1173,6 +1174,7 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
       void refresh(true);
     });
   }, [eventId, historyGuardDirty, busyAction, uploadingImage]);
+  useLiveReload(eventId, () => refresh(true, false, true), { held: () => historyGuardDirty || busyAction !== null || Boolean(inFlightRef.current) || Boolean(uploadingImage) });
 
   // While Kakao is reading a wording, the screen asks our server for the answer once a minute and says what changed.
   const reviewWaiting = (view === "templates" || mode === "compose") && state.kind === "ready" && state.templates.some((template) =>

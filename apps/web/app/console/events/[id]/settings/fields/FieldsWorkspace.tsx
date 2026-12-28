@@ -18,6 +18,7 @@ import ListRow, { ListRowOpen } from "../../../../console-ui/ListRow";
 import StatusPill from "../../../../console-ui/StatusPill";
 import { useConsoleDraftGuard } from "../../../../console-draft-guard";
 import { consoleFetch } from "../../../../../../lib/console-api";
+import { useLiveReload } from "../../../../../../lib/live-changes";
 import { canWriteEvent } from "../../../../../../lib/event-capabilities";
 import { classifyRejection, SETTINGS_RECEIPT_COMMANDS } from "../../../../../../lib/command-outcome";
 import { formPublishLabel, formPublishOffered, formPublishSuccessMessage, formSyncPill, formSyncState, intakePolicyLine, intakeStatusLabel } from "../../../../../../lib/form-publish-label";
@@ -172,6 +173,7 @@ export default function FieldsWorkspace({ eventId }: { eventId: string }) {
       return false;
     }
   }
+  useLiveReload(eventId, () => load(true), { held: state.kind !== "ready" || writeLocked || draft !== null || consentDraft !== null || deleteId !== null || publishAsk || templateAsk });
   useEffect(() => { setConsentDraft(null); setConsentBase(null); setConsentError(null); setTemplateAsk(false); pendingRef.current = null; setPending(null); setDraft(null); setError(null); setNotice(null); setDeleteId(null); setPublishAsk(false); setRefreshingOther(false); setNeedsRefresh(false); setConflict(false); hadOtherRef.current = false; loadedIdRef.current = null; sentIdRef.current = null; inFlightRef.current = null; setBusy(false); void load(); }, [eventId]);
   useEffect(() => {
     if (hadOtherRef.current && !otherReceipt && !pending) {
