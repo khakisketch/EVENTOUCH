@@ -13,11 +13,12 @@ type Call = { command: string; payload: Loose };
 
 const UNREAD = "행사 정보를 불러오지 못했습니다. 연결을 확인한 뒤 다시 눌러 주세요.";
 
-/** parse는 화면 밖에 둔 함수여야 한다(그릴 때마다 새로 만들면 계속 다시 읽는다). */
-export function useEventSteps<T>(eventId: string, parse: (event: Loose, workspace: Loose) => T, onChanged?: () => void) {
+/** parse는 화면 밖에 둔 함수여야 한다(그릴 때마다 새로 만들면 계속 다시 읽는다). seed = 뒤의 화면이 이미 읽어 둔 행사: 주면 기다리지 않고 열린다(보내기 전에는 늘 새로 읽는다). */
+export function useEventSteps<T>(eventId: string, parse: (event: Loose, workspace: Loose) => T, onChanged?: () => void, seed: T | null = null) {
   const send = useRunCommand(eventId);
-  const [first, setFirst] = useState<T | null>(null);
-  const [facts, setFacts] = useState<T | null>(null);
+  const seeded = useRef(seed !== null);
+  const [first, setFirst] = useState<T | null>(seed);
+  const [facts, setFacts] = useState<T | null>(seed);
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -36,7 +37,7 @@ export function useEventSteps<T>(eventId: string, parse: (event: Loose, workspac
     setFacts(latest);
     setFirst((current) => current ?? latest);
   }, [read]);
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => { if (!seeded.current) void load(); }, [load]);
 
   /** 최신 행사에 맞는 명령을 차례로 보낸다. callsOf가 문장을 주면 보내지 않고 그 말을 보인다. 다 되면 마지막 응답과 새로 읽은 행사를 준다. */
   async function run(callsOf: (latest: T) => Call[] | string): Promise<{ data: Loose; facts: T } | null> {

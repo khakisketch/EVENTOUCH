@@ -802,13 +802,15 @@ export default function ParticipantList({ eventId, register = false }: { eventId
   useEffect(() => {
     if (state.kind !== "ready" || unconfirmedAdd || addOpen) return;
     const url = new URL(window.location.href);
-    const handoff = state.eventStage === "LIVE" && url.searchParams.get("onsite") === "1";
+    // ?onsite=1 은 입장·퇴장에서, ?add=1 은 「양식 설정 › 한 명씩 추가」에서 온다.
+    const handoff = (state.eventStage === "LIVE" && url.searchParams.get("onsite") === "1") || url.searchParams.get("add") === "1";
     // The register address opens the form once per visit; a form closed afterwards stays closed.
     if (!handoff && !(register && !registerOpenedRef.current)) return;
     const trigger = document.querySelector<HTMLButtonElement>('button[aria-label="참가자 추가"]');
     if (!trigger || trigger.disabled) return;
     if (handoff) {
       url.searchParams.delete("onsite");
+      url.searchParams.delete("add");
       window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
     }
     registerOpenedRef.current = true;

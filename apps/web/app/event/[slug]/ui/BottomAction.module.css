@@ -24,6 +24,14 @@
   padding-bottom: var(--s3);
 }
 
+/* 콘솔의 휴대폰 미리보기: 화면이 아니라 그림 속에서 넘기는 칸의 아래에 붙는다. */
+.bar[data-placement="inside"] {
+  position: sticky;
+  bottom: 0;
+  width: 100%;
+  margin-block-start: auto;
+}
+
 .inner {
   display: grid;
   gap: var(--s2);

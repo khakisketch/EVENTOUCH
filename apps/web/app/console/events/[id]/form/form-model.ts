@@ -1,6 +1,7 @@
 // 양식 설정과 새 행사 만들기가 함께 쓰는 순수 모델: 저장된 행사에서 받을 항목과 신청 상태를 읽고, 하나씩 묻는 창이 서버에 보낼 것을 만든다.
 // 신청이 열리는 데 필요한 것(받는 방식 저장, 준비 단계, 신청서 공개)을 운영자가 알 필요는 없다: 빠진 것만 골라 차례로 보낸다.
 
+import { randomCommandId } from "../../../../../lib/command-id";
 import { basicsSavePayload, readBasics, type Basics } from "../../../../../lib/event-basics-payload";
 import { consentTemplate } from "../../../../../lib/consent-template";
 import { formSyncState } from "../../../../../lib/form-publish-label";
@@ -20,6 +21,53 @@ export function questionsOf(value: unknown): Question[] {
     id: text(item.id), label: text(item.label), type: text(item.type), required: item.required === true, showAtDesk: item.showAtDesk === true,
     options: Array.isArray(item.options) ? item.options.filter((option): option is string => typeof option === "string") : [],
   }] : []));
+}
+
+/** 답하는 방법. name = 목록에 적는 짧은 이름, title·note = 고를 때 보이는 말. */
+export const ANSWER_WAYS: ReadonlyArray<{ type: string; name: string; title: string; note: string }> = [
+  { type: "text", name: "짧은 답변", title: "짧게 적기", note: "한 줄로 적습니다" },
+  { type: "select", name: "하나 고르기", title: "보기에서 하나 고르기", note: "보기는 바로 다음에 적습니다" },
+  { type: "checkbox", name: "네·아니요", title: "네·아니요로 답하기", note: "주의 사항 확인이나 추가 동의에 씁니다" },
+  { type: "email", name: "이메일 주소", title: "이메일 적기", note: "이메일 주소 모양이 맞는지 확인합니다" },
+];
+export const wayWords = (type: string): string => ANSWER_WAYS.find((way) => way.type === type)?.name ?? "지원하지 않는 형식";
+/** 이름과 연락처는 늘 받는다: 지우거나 다르게 받을 수 없다. */
+export const alwaysAsked = (id: string): boolean => id === "name" || id === "phone";
+/** 답하는 방법을 바꿀 수 없는 항목(소속과 이메일은 참가자마다 정해진 칸이 있어 명단·명찰·내려받기가 함께 쓴다). */
+export const fixedWay = (id: string): boolean => alwaysAsked(id) || id === "company" || id === "email";
+export function questionNote(item: Question): string {
+  return [wayWords(item.type), item.type === "select" ? `보기 ${item.options.length}개` : "", alwaysAsked(item.id) ? "늘 받는 항목" : "", item.showAtDesk ? "입장 화면에 보임" : ""].filter(Boolean).join(" · ");
+}
+export const newQuestion = (): Question => ({ id: `field-${randomCommandId()}`, label: "", type: "text", required: false, options: [], showAtDesk: false });
+/** 이름만 적으면 답하는 방법까지 아는 항목. 소속과 이메일은 참가자마다 정해진 칸에 담는다. */
+export const KNOWN_QUESTIONS: Readonly<Record<string, Partial<Question>>> = { 소속: { id: "company", type: "text" }, 직함: { type: "text" }, 이메일: { id: "email", type: "email" } };
+export const LABEL_MAX = 60;
+export const OPTION_MAX = 200;
+export const OPTIONS_MAX = 30;
+export const tidyOptions = (options: readonly string[]): string[] => options.map((option) => option.trim()).filter(Boolean);
+export function optionsProblem(options: readonly string[]): string {
+  const written = tidyOptions(options);
+  return written.length < 2 ? "보기를 두 개 이상 적어 주세요." : new Set(written).size !== written.length ? "같은 보기가 두 번 있습니다." : "";
+}
+export const questionCall = (now: Intake, item: Question): Call => ({
+  command: "field.save",
+  payload: {
+    id: item.id, label: item.label.trim(), type: item.type, required: alwaysAsked(item.id) || item.required, options: item.type === "select" ? tidyOptions(item.options) : [], showAtDesk: item.showAtDesk,
+    expectedFormVersion: now.formVersion, protectExistingAnswers: true,
+  },
+});
+/** 한 칸 옮기기. 갈 곳이 없거나 이미 없는 항목이면 보내지 않는다. */
+export function moveCalls(now: Intake, id: string, delta: 1 | -1): Call[] {
+  const order = now.questions.map((item) => item.id);
+  const from = order.indexOf(id);
+  const to = from + delta;
+  if (from < 0 || to < 0 || to >= order.length) return [];
+  [order[from], order[to]] = [order[to], order[from]];
+  return [{ command: "field.move", payload: { id, delta, expectedOrder: order, expectedFormVersion: now.formVersion } }];
+}
+export function removeCalls(now: Intake, id: string): Call[] {
+  const order = now.questions.map((item) => item.id);
+  return order.includes(id) ? [{ command: "field.delete", payload: { id, expectedOrder: order.filter((item) => item !== id), expectedFormVersion: now.formVersion } }] : [];
 }
 
 // ---- 신청 받기 ----
@@ -74,6 +122,9 @@ export const publishCall = (now: Intake, consent = now.consentText): Call => ({
   payload: { ...(consent.trim() && consent !== now.consentText ? { consentText: consent } : {}), expectedFormVersion: now.formVersion, expectedConsentVersion: now.consentVersion, expectedConsentText: now.consentText },
 });
 
+/** 신청을 받는 중이면 고친 항목을 신청 화면에도 올린다. */
+export const catchUpCalls = (now: Intake): Call[] => (now.behind ? [publishCall(now)] : []);
+
 /** 받는 방식 가운데 저장된 것과 다른 것만 보낸다. 동의 글은 신청서와 함께 올라가므로 여기 없다. */
 export function ruleCalls(now: Intake, rule: IntakeRule): Call[] {
   const { basics } = now;
@@ -95,6 +146,14 @@ export function openCalls(now: Intake, rule: IntakeRule): Call[] {
     ...(now.taking && !now.behind && !("consentText" in publish.payload) ? [] : [publish]),
   ];
 }
+
+/** 신청을 받는 중인 행사가 지금 어떤지 한 줄로. 정원이 차면 승인 방식에 따라 마감되거나 대기로 받는다(event/[slug]/signup-availability와 같은 규칙). */
+export function takingWords(now: Intake): string {
+  const capacity = Number(now.basics.capacity) || 0;
+  const count = `신청 ${now.people.active.toLocaleString("ko-KR")}명${capacity ? ` / 정원 ${capacity.toLocaleString("ko-KR")}명` : ""}`;
+  return `${!isFull(now) ? "신청을 받고 있습니다" : now.basics.approvalRequired ? "정원이 차서 대기로 받고 있습니다" : "정원이 차서 더 받지 않습니다"} · ${count}`;
+}
+export const isFull = (now: Intake): boolean => Number(now.basics.capacity) > 0 && now.people.active >= Number(now.basics.capacity);
 
 /** 신청을 열 수 없는 행사면 그 까닭. */
 export function closedForGood(stage: string): string {

@@ -21,7 +21,7 @@ import { placeWords } from "../to-screen/to-screen-model";
 import { useTvs } from "../to-screen/use-tvs";
 import StageSteps from "./StageSteps";
 import { DAY_STATE, dayOf, homeLine, homeTasks, isStage, peopleOf, readableOf, type HomeTask } from "./home-model";
-import { STEPS, nextStageOf, reached, stageOf, type NextStage } from "./stage-model";
+import { STEPS, nextStageOf, reached, stageFactsOf, stageOf, type NextStage } from "./stage-model";
 import styles from "./home.module.css";
 
 const POLL_MS = 60000;
@@ -199,7 +199,7 @@ export default function EventHome({ eventId }: { eventId: string }) {
         </div>
       </div>
       {notices.dialog}
-      {move ? <StageSteps eventId={eventId} to={move} can={can} onClose={() => setMove(null)} onChanged={reload} onDone={setDone} /> : null}
+      {move ? <StageSteps eventId={eventId} to={move} seed={stageFactsOf(event, workspace)} can={can} onClose={() => setMove(null)} onChanged={reload} onDone={setDone} /> : null}
     </ConsolePage>
   );
 }

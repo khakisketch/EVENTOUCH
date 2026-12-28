@@ -1,4 +1,8 @@
 import type { ReactNode, Ref } from "react";
+import ProductLink from "../../../ui/ProductLink";
+import ContactText from "../ui/ContactText";
+import { roParticle } from "../../../../lib/korean-particle.cjs";
+import { organizerContactLine } from "../attendee-guidance";
 import { answerProblem, askWords, maxLengthOf, type Answer } from "./apply-model";
 import type { PublishedField } from "./register-data";
 import styles from "./apply.module.css";
@@ -112,6 +116,66 @@ export function FieldAsk({ field, value, error = "", busy = false, sub, idPrefix
         />
         {problem}
         {children}
+      </div>
+    </>
+  );
+}
+
+/** 문자로 온 번호를 적는 화면. */
+export function CodeAsk({ number, uncertain = false, value, error = "", busy = false, contact, idPrefix = "", headingRef, onValue, onAgain }: {
+  /** 번호를 보낸 전화번호(보기 좋게 끊은 것). */ number: string; /** 보냈는지 확인하지 못했다. */ uncertain?: boolean;
+  value: string; error?: string; busy?: boolean; contact: string; idPrefix?: string; headingRef?: Ref<HTMLHeadingElement>; onValue: (value: string) => void; onAgain: () => void;
+}) {
+  const id = `${idPrefix}verify-code`;
+  return (
+    <>
+      <AskHead answerId={id} headingRef={headingRef} sub={<p role="status">{uncertain
+        ? `${number} 번호로 문자를 보냈는지 확인하지 못했습니다. 문자가 오면 가장 최근 번호를 적어 주세요.`
+        : `${number}${roParticle(number)} 6자리 번호를 보냈습니다. 10분 안에 적어 주세요.`}</p>}>문자로 온 번호를 적어 주세요</AskHead>
+      <div className={styles.answer}>
+        <input id={id} className={styles.input} data-look="code" type="text" inputMode="numeric" autoComplete="one-time-code" enterKeyHint="done"
+          value={value} readOnly={busy} onChange={(event) => onValue(event.target.value)}
+          aria-invalid={error ? true : undefined} aria-describedby={error ? `${id}-error` : undefined} />
+        {error ? <p id={`${id}-error`} role="alert" className={styles.error}>{error}</p> : null}
+        <button type="button" className={styles.quiet} disabled={busy} onClick={onAgain}>인증번호 다시 받기</button>
+        <p className={styles.note}>다시 받으면 앞에 받은 번호는 쓸 수 없습니다. 문자가 계속 오지 않으면 번호가 맞는지 보고, {organizerContactLine(contact)}</p>
+      </div>
+    </>
+  );
+}
+
+/** 맨 끝 화면: 누구로 신청하는지와 정보 수집 동의. */
+export function SendAsk({ consentText, consentVersion, contact, applyAs = "", agreed, error = "", busy = false, idPrefix = "", headingRef, onAgree, children }: {
+  consentText: string; consentVersion: number; contact: string; applyAs?: string; agreed: boolean; /** 동의하지 않고 눌렀을 때의 말. */ error?: string;
+  busy?: boolean; idPrefix?: string; headingRef?: Ref<HTMLHeadingElement>; onAgree: (agreed: boolean) => void; /** 신청이 막힌 까닭. */ children?: ReactNode;
+}) {
+  const id = `${idPrefix}consent`;
+  return (
+    <>
+      <AskHead headingRef={headingRef} sub={applyAs ? <p>{applyAs}</p> : null}>{consentText ? "정보 수집에 동의해 주세요" : "이대로 신청할까요?"}</AskHead>
+      <div className={styles.answer}>
+        {/* The notice stays whole and readable; the box only caps its height on a phone. It scrolls by touch and keyboard. */}
+        {consentText ? (
+          <>
+            <div className={styles.notice} role="region" aria-label="정보 수집 안내 전문" tabIndex={0}><p>{consentText}</p></div>
+            <label className={styles.agree} htmlFor={id}>
+              <input id={id} type="checkbox" checked={agreed} disabled={busy} onChange={(event) => onAgree(event.target.checked)}
+                aria-invalid={error ? true : undefined} aria-describedby={error ? `${id}-error` : undefined} required />
+              정보 수집 안내에 동의합니다 (필수)
+            </label>
+            {error ? <p id={`${id}-error`} role="alert" className={styles.error}>{error}</p> : null}
+          </>
+        ) : null}
+        {children}
+        {consentText ? (
+          <div className={styles.meta}>
+            <p>동의 버전 {consentVersion} · 동의 시각과 함께 기록됩니다.</p>
+            {/* No period is invented here: the notice above is the organizer's own text, and the service deletes only when the organizer asks (docs/ARCHITECTURE.md, 개인정보처리방침 "보관과 삭제"). */}
+            <p>{consentText.includes("보유 기간") ? "보관 기간은 위 안내의 ‘보유 기간’에 적힌 대로입니다." : "보관 기간은 주최 측이 정합니다."}</p>
+            <p>삭제 요청·보관 기간 문의: <strong><ContactText>{contact || "행사 주최 측"}</ContactText></strong></p>
+            <ProductLink className={styles.quiet} href="/privacy" target="_blank" rel="noopener noreferrer">개인정보처리방침 (새 탭)</ProductLink>
+          </div>
+        ) : null}
       </div>
     </>
   );

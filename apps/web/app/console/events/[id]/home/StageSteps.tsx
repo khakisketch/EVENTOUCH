@@ -10,19 +10,19 @@ import { useEventSteps } from "../use-event-steps";
 import { localDay } from "./home-model";
 import { gateCalls, publishCalls, reached, stageFactsOf, startCalls, startNotes, type NextStage, type StageFacts } from "./stage-model";
 
-export default function StageSteps({ eventId, to, can, onClose, onChanged, onDone }: {
-  eventId: string; to: NextStage; /** 이 계정이 보낼 수 있는 명령인지. */ can: (command: string) => boolean; onClose: () => void;
+export default function StageSteps({ eventId, to, seed = null, can, onClose, onChanged, onDone }: {
+  eventId: string; to: NextStage; /** 뒤의 화면이 이미 읽어 둔 행사. */ seed?: StageFacts | null; /** 이 계정이 보낼 수 있는 명령인지. */ can: (command: string) => boolean; onClose: () => void;
   /** 저장된 것이 바뀌었다. */ onChanged?: () => void; /** 단계를 넘겼다: 화면에 한 줄로 알린다. */ onDone?: (text: string) => void;
 }) {
   const changed = () => { onChanged?.(); window.dispatchEvent(new CustomEvent("eventouch:shell-reload")); };
   return to === "ENDED" ? <CloseSteps eventId={eventId} can={can} onClose={onClose} onChanged={changed} />
-    : <MoveOn eventId={eventId} to={to} can={can} onClose={onClose} onChanged={changed} onDone={onDone} />;
+    : <MoveOn eventId={eventId} to={to} seed={seed} can={can} onClose={onClose} onChanged={changed} onDone={onDone} />;
 }
 
-function MoveOn({ eventId, to, can, onClose, onChanged, onDone }: {
-  eventId: string; to: "READY" | "LIVE"; can: (command: string) => boolean; onClose: () => void; onChanged: () => void; onDone?: (text: string) => void;
+function MoveOn({ eventId, to, seed, can, onClose, onChanged, onDone }: {
+  eventId: string; to: "READY" | "LIVE"; seed: StageFacts | null; can: (command: string) => boolean; onClose: () => void; onChanged: () => void; onDone?: (text: string) => void;
 }) {
-  const steps = useEventSteps(eventId, stageFactsOf, onChanged);
+  const steps = useEventSteps(eventId, stageFactsOf, onChanged, seed);
   const { facts, first, busy, error, run } = steps;
   if (!facts || !first) return <Reading failed={steps.failed} load={steps.load} onClose={onClose} />;
   const starting = to === "LIVE";

@@ -16,8 +16,13 @@
   border-block-end: 1px solid var(--line);
 }
 
-.rows[data-tall] .row {
+.rows[data-size="tall"] .row {
   min-block-size: 98px;
+}
+
+.rows[data-size="dense"] .row {
+  min-block-size: 64px;
+  padding-block: var(--s2);
 }
 
 .lead {
@@ -40,6 +45,10 @@
   font-size: var(--text-lg);
   font-weight: var(--fw-strong);
   line-height: 1.4;
+}
+
+.rows[data-size="dense"] .title {
+  font-size: var(--text-md);
 }
 
 .note {
@@ -79,6 +88,10 @@
 
   .text {
     flex-basis: 200px;
+  }
+
+  .rows[data-size="dense"] .text {
+    flex-basis: 160px;
   }
 
   .actions {

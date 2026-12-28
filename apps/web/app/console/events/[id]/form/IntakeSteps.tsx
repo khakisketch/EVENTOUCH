@@ -18,21 +18,23 @@ import {
 } from "./form-model";
 import styles from "./form.module.css";
 
-/** ask = 새 행사를 만든 바로 뒤, count = 양식 설정의 「접수 열기」, rules = 받는 방식 바꾸기, link = 링크와 QR. */
-export type IntakeStart = "ask" | "count" | "rules" | "link";
+/** ask = 새 행사를 만든 바로 뒤, count = 양식 설정의 「접수 열기」, rules = 받는 방식 바꾸기, link = 링크와 QR, stop = 신청 그만 받기. */
+export type IntakeStart = "ask" | "count" | "rules" | "link" | "stop";
 type At = IntakeStart | "review" | Exclude<RuleKey, "capacity">;
 
 const QUIT_OPENING: StepQuit = { question: "그만둘까요?", sub: "아직 신청을 받지 않습니다. 「양식 설정」에서 언제든 열 수 있습니다.", stay: "계속하기", leave: "그만두기" };
 
-export default function IntakeSteps({ eventId, start, can = () => true, onClose, onChanged }: {
-  eventId: string; start: IntakeStart; /** 이 계정이 보낼 수 있는 명령인지. */ can?: (command: string) => boolean; onClose: () => void; /** 저장된 것이 바뀌었다. */ onChanged?: () => void;
+export default function IntakeSteps({ eventId, start, seed = null, can = () => true, onClose, onChanged }: {
+  eventId: string; start: IntakeStart; /** 뒤의 화면이 이미 읽어 둔 신청 상태. */ seed?: Intake | null; /** 이 계정이 보낼 수 있는 명령인지. */ can?: (command: string) => boolean; onClose: () => void; /** 저장된 것이 바뀌었다. */ onChanged?: () => void;
 }) {
   const verification = useVerificationMode();
-  const { facts: now, failed, load, busy, error, setError, run: runSteps } = useEventSteps(eventId, intakeOf, onChanged);
-  const [rule, setRule] = useState<IntakeRule | null>(null);
-  const [at, setAt] = useState<At>(start);
+  const { facts: now, failed, load, busy, error, setError, run: runSteps } = useEventSteps(eventId, intakeOf, onChanged, seed);
+  const [rule, setRule] = useState<IntakeRule | null>(seed ? ruleOf(seed) : null);
+  // 받는 방식을 바꿀 권한이 없으면 묻지 않고 지금 방식 그대로 연다.
+  const canRule = can("event.basics.save");
+  const [at, setAt] = useState<At>(start === "count" && !canRule ? "review" : start);
   // 정원·문의처·동의 안내를 적는 칸. 「다음」이나 「바꾸기」를 눌러야 답이 된다.
-  const [typed, setTyped] = useState("");
+  const [typed, setTyped] = useState(seed ? String(Number(seed.basics.capacity) || "") : "");
   const [copied, setCopied] = useState(false);
   // 줄 하나만 고치는 중이면 다 고친 뒤 그 목록으로 돌아간다.
   const [home, setHome] = useState<"" | "review" | "rules">(start === "rules" ? "rules" : "");
@@ -147,6 +149,13 @@ export default function IntakeSteps({ eventId, start, can = () => true, onClose,
       </StepDialog>
     );
   }
+  if (at === "stop") {
+    return (
+      <StepDialog stepKey="stop" small question="신청을 그만 받을까요?" sub="새 신청을 받지 않습니다. 이미 신청한 사람과 티켓은 그대로 있습니다." busy={busy} error={error} onClose={onClose}
+        secondary={{ label: "계속 받기", onPress: onClose }}
+        primary={{ label: "그만 받기", onPress: () => void runSteps((latest) => (latest.open ? [{ command: "form.close", payload: {} }] : [])).then((done) => { if (done) onClose(); }) }} />
+    );
+  }
   if (at === "link") {
     const url = now ? registerUrl(window.location.origin, now.slug) : "";
     if (now && !now.taking) {
@@ -181,7 +190,7 @@ export default function IntakeSteps({ eventId, start, can = () => true, onClose,
   }
   return (
     <StepDialog {...common} stepKey="review" progress={1} question="이대로 신청을 받을까요?" sub={asked ? `신청서에서 ${asked}${eulParticle(asked)} 받습니다.` : undefined}
-      onBack={() => { setHome(""); go("approvalRequired"); }} primary={{ label: "신청 받기", disabled: unread, onPress: () => void open() }}>
+      onBack={canRule ? () => { setHome(""); go("approvalRequired"); } : undefined} primary={{ label: "신청 받기", disabled: unread, onPress: () => void open() }}>
       {lines}
       {now?.stage === "DRAFT" ? <StepNote>링크를 아는 사람은 누구나 참가자 페이지를 볼 수 있게 됩니다.</StepNote> : null}
     </StepDialog>
