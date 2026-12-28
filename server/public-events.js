@@ -711,6 +711,7 @@ function publicWorkspace(value, event, participant = null) {
     .filter((item) => allowedFeatures.has('draw') && item && typeof item.id === 'string' && item.published === true)
     .map((item) => ({
       ...pick(item, ['id', 'name', 'quota', 'moduleId', 'status', 'published', 'drawnAt']),
+      ...(item.requireEntry === true ? { requireEntry: true } : {}),
       winnerCount: array(item.winners).filter((winner) => winner && !winner.cancelled).length,
       winners: array(item.winners)
         .filter((winner) => winner && !winner.cancelled && (typeof winner.name === 'string' || typeof winner.company === 'string'))
@@ -1005,4 +1006,4 @@ function createPublicEvents(database) {
   return { loadPublicEvent, loadTicket, loadParticipantTicket, loadSessionTicket };
 }
 
-module.exports = { createPublicEvents, publicEvent, publicWorkspace, publicDisplay, publicQuizRank, validParticipant };
+module.exports = { createPublicEvents, publicEvent, publicWorkspace, publicDisplay, publicQuizRank, shownScenes, validParticipant };

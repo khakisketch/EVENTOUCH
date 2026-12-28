@@ -40,7 +40,7 @@ const liveRun = require('../live-run');
 const { contrastRatio } = require('../quiz-answer');
 const { eulParticle } = require('../../apps/web/lib/korean-particle.cjs');
 const { drawPool: sharedDrawPool } = require('../draw-eligibility');
-const { DRAW_SPIN_MAX_MS, storedDrawSpin, activeDrawSpin, displayShowsProgramDraw } = require('../draw-spin');
+const { DRAW_SPIN_MAX_MS, storedDrawSpin, activeDrawSpin, displayShowsProgramDraw, programDrawOnAir } = require('../draw-spin');
 
 const COMMANDS = new Set([
   'lucky.assign',
@@ -727,7 +727,14 @@ function activeDrawWinners(program) {
   return list(program && program.winners).filter((winner) => winner && !winner.cancelled);
 }
 
-function saveDrawProgram(ctx, input) {
+// 새 추첨이 쓸 무대 하나를 같은 트랜잭션에서 만든다(하나씩 묻기 팝업: 이름·대상·상품을 답하면 저장 한 번에 끝난다).
+// 응모한 사람 중에서 뽑는 추첨은 응모를 따로 받아야 하므로 자기만의 응모 프로그램을 갖는다.
+async function createDrawModule(ctx, title, entry) {
+  const made = await engagement.apply({ ...ctx, command: 'module.save', input: { type: 'draw', title, ...(entry ? { entryMode: 'ENTRY' } : {}) } });
+  return made.body.module.id;
+}
+
+async function saveDrawProgram(ctx, input) {
   requireFeature(ctx, 'draw');
   const id = clean(input.id || ctx.makeId('drawprog'), 120);
   if (!id) throw ctx.fail(400, '럭키드로우 프로그램을 확인하세요', 'id');
@@ -768,7 +775,9 @@ function saveDrawProgram(ctx, input) {
     if (started && value !== old.quota) throw ctx.fail(409, '추첨이 시작되어 설정을 변경할 수 없습니다');
     return value;
   })();
-  const moduleId = clean(input.moduleId, 120) || (old ? old.moduleId : '');
+  const moduleId = !old && input.newModule === true
+    ? await createDrawModule(ctx, name, input.requireEntry === true)
+    : clean(input.moduleId, 120) || (old ? old.moduleId : '');
   if (!moduleId) throw ctx.fail(400, '럭키드로우 프로그램을 선택하세요', 'moduleId');
   if (started && moduleId !== old.moduleId) throw ctx.fail(409, '추첨이 시작되어 설정을 변경할 수 없습니다');
   const module = findModule(ctx, moduleId);
@@ -848,11 +857,20 @@ function saveDrawProgram(ctx, input) {
   const luckyOn = list(ctx.event.features).includes('draw') && ctx.workspace.luckyConfig !== null &&
     typeof ctx.workspace.luckyConfig === 'object' && !Array.isArray(ctx.workspace.luckyConfig);
   const requireLuckyNumber = input.requireLuckyNumber === undefined
-    ? (old ? old.requireLuckyNumber === true : luckyOn)
+    ? (old ? old.requireLuckyNumber === true : luckyOn && input.requireEntry !== true)
     : input.requireLuckyNumber === true;
   if (started && requireLuckyNumber !== Boolean(old && old.requireLuckyNumber === true)) {
     throw ctx.fail(409, '추첨이 시작되어 설정을 변경할 수 없습니다');
   }
+  // 응모한 사람 중에서: 이 추첨만의 응모 프로그램(entryMode ENTRY)에서 「응모」를 누른 사람만 나온다.
+  const requireEntry = input.requireEntry === undefined ? Boolean(old && old.requireEntry === true) : input.requireEntry === true;
+  if (started && requireEntry !== Boolean(old && old.requireEntry === true)) {
+    throw ctx.fail(409, '추첨이 시작되어 설정을 변경할 수 없습니다');
+  }
+  if (requireEntry && requireLuckyNumber) {
+    throw ctx.fail(400, '응모한 사람과 럭키번호를 받은 사람 가운데 하나만 고르세요', 'requireEntry');
+  }
+  if (requireEntry && module.entryMode !== 'ENTRY') throw ctx.fail(400, '응모를 받는 추첨이 아닙니다', 'requireEntry');
   // 한 칸씩 공개(이름/번호 + 3/4칸). revealBy가 없으면 예전처럼 결과가 한 번에 보인다.
   // 시작한 뒤에는 칸 설정도 잠긴다.
   let revealBy = old && reveal.REVEAL_BY.includes(old.revealBy) ? old.revealBy : null;
@@ -901,6 +919,7 @@ function saveDrawProgram(ctx, input) {
     eligibleGroups,
     eligibleCompanies,
     ...(requireLuckyNumber ? { requireLuckyNumber: true } : {}),
+    ...(requireEntry ? { requireEntry: true } : {}),
     ...(revealBy ? { revealBy } : {}),
     ...(revealBy && revealCells ? { revealCells } : {}),
     overlap,
@@ -910,6 +929,8 @@ function saveDrawProgram(ctx, input) {
   };
   if (old) {
     Object.assign(old, next);
+    if (!requireLuckyNumber) delete old.requireLuckyNumber;
+    if (!requireEntry) delete old.requireEntry;
     if (!revealBy) delete old.revealBy;
     if (!revealBy || !revealCells) delete old.revealCells;
   } else programs.push(next);
@@ -941,13 +962,22 @@ function tierLabel(tier) {
   return prize ? `${name} ${prize}`.slice(0, 80) : name;
 }
 
-function tierForWinner(program, winnerIndex) {
+// 다음 당첨자의 등수: 앞에서부터 보아 아직 자리가 남은 첫 등수. 자리에 없어 취소한 당첨은 자리를 돌려주므로 다시 뽑은 사람이
+// 같은 등수를 받는다(당첨 순번으로 세면 취소한 줄까지 세어 다음 등수로 밀린다).
+function tierForWinner(program, drawn = []) {
   const tiers = list(program.prizeTiers);
   if (!tiers.length) return null;
-  let cursor = 0;
+  const taken = new Map();
+  for (const winner of [...activeDrawWinners(program), ...drawn]) {
+    taken.set(winner.tier, (taken.get(winner.tier) || 0) + 1);
+  }
   for (const tier of tiers) {
-    cursor += Number(tier.count) || 0;
-    if (winnerIndex < cursor) return tierLabel(tier);
+    const label = tierLabel(tier);
+    const count = Number(tier.count) || 0;
+    const have = taken.get(label) || 0;
+    if (have < count) return label;
+    // 이름이 같은 등수가 둘이면 앞의 것부터 채운다.
+    taken.set(label, have - count);
   }
   return tierLabel(tiers[tiers.length - 1]);
 }
@@ -1001,6 +1031,10 @@ function runnableDrawProgram(ctx, rawId, expectedRevision, field = 'id') {
   if (module.type !== 'draw') throw ctx.fail(400, '럭키드로우 프로그램을 확인하세요');
   if (activeDrawWinners(program).length >= program.quota) {
     throw ctx.fail(409, '이미 추첨이 완료된 프로그램입니다');
+  }
+  // 응모를 받는 동안 뽑으면 늦게 응모한 사람이 빠진다. 마감한 뒤에만 뽑는다(간단 추첨 draw.run과 같은 규칙).
+  if (program.requireEntry === true && module.status !== 'CLOSED') {
+    throw ctx.fail(409, '응모를 마감한 뒤 추첨하세요', field, 'DRAW_ENTRY_OPEN');
   }
   return { programs, program, module, revision, remaining: program.quota - activeDrawWinners(program).length };
 }
@@ -1088,7 +1122,7 @@ async function runDrawProgram(ctx, input) {
       // collect for it — so no representative is invented. The entitlement
       // stays pending until the operator assigns an explicit recipient
       // (reward.assign); until then it is not fulfillable by anyone.
-      const tierName = tierForWinner(program, winners.length + drawn.length);
+      const tierName = tierForWinner(program, drawn);
       const winnerIndex = winners.length + drawn.length;
       if (!Array.isArray(ctx.workspace.rewards)) ctx.workspace.rewards = [];
       const rewardId = `drawreward-${program.id}-c${winnerIndex}`;
@@ -1122,7 +1156,7 @@ async function runDrawProgram(ctx, input) {
   } else {
     const pool = candidates.pool;
     poolSize = pool.length;
-    if (pool.length < count) throw ctx.fail(409, '미당첨 입장 참가자가 부족합니다');
+    if (pool.length < count) throw ctx.fail(409, program.requireEntry === true ? '미당첨 응모 참가자가 부족합니다' : '미당첨 입장 참가자가 부족합니다');
     const luckyByPerson = new Map(
       getLuckyNumbers(ctx.workspace)
         .filter((item) => item && Number.isInteger(item.number))
@@ -1132,7 +1166,7 @@ async function runDrawProgram(ctx, input) {
       const index = crypto.randomInt(pool.length);
       const [person] = pool.splice(index, 1);
       const winnerIndex = winners.length + drawn.length;
-      const tierName = tierForWinner(program, winnerIndex);
+      const tierName = tierForWinner(program, drawn);
       mintDrawReward(ctx, program, person, tierName, winnerIndex);
       drawn.push({
         id: person.id,
@@ -1246,18 +1280,19 @@ function startDrawSpin(ctx, input) {
   }
   const display = ctx.workspace.display;
   const screenOn = list(ctx.event.features).includes('screen') && module.published === true && module.status !== 'DRAFT';
-  if (!screenOn || !displayShowsProgramDraw(display, program, ctx.workspace.modules)) {
+  if (!screenOn || !programDrawOnAir(ctx.workspace, program)) {
     const masked = screenOn && object(display).hidden === true &&
       displayShowsProgramDraw({ ...object(display), hidden: false }, program, ctx.workspace.modules);
     throw ctx.fail(409, masked
       ? '전광판이 가려져 있어 회전을 시작하지 않았습니다. 화면 가리기를 풀고 다시 시작하세요'
-      : '전광판에 이 럭키드로우 화면이 떠 있을 때만 회전을 시작할 수 있습니다. 먼저 전광판에 띄우세요', 'programId', 'DRAW_NOT_ON_BOARD');
+      : '이 추첨이 화면에 나오고 있을 때만 돌릴 수 있습니다. 먼저 화면에 띄우세요', 'programId', 'DRAW_NOT_ON_BOARD');
   }
   // Never spin a stage the stop cannot draw from: the same pool the run uses.
   if (drawCandidates(ctx, program, programs).units < 1) {
     throw ctx.fail(409, (program.eligibility || 'PERSON') === 'COMPANY'
       ? '지금 추첨할 수 있는 업체가 없습니다'
-      : '지금 추첨할 수 있는 현재 입장 참가자가 없습니다', 'programId', 'DRAW_POOL_EMPTY');
+      : program.requireEntry === true ? '응모한 사람 가운데 지금 추첨할 수 있는 사람이 없습니다'
+        : '지금 추첨할 수 있는 현재 입장 참가자가 없습니다', 'programId', 'DRAW_POOL_EMPTY');
   }
   // One spin per event: a new start replaces the previous one (it holds no result).
   ctx.workspace.drawSpin = { programId: program.id, moduleId: module.id, startedAt: ctx.now, by: String(ctx.actor.id) };

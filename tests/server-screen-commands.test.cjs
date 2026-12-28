@@ -239,14 +239,18 @@ test('reissue gives a new address and cuts the old one; revoke keeps the setting
   assert.equal((await harness.database.query('SELECT 1 FROM display_screen_tokens WHERE event_id = $1 AND revoked_at IS NULL', [event.id])).rowCount, 0);
 });
 
-test('feature off blocks create, reissue and content.set, but delete and revoke still work', async () => {
+test('a TV switches the screen feature on by itself; reissue still refuses while it is off, and delete and revoke always work', async () => {
   const event = await world.event({});
   const { screen } = await world.screen(event, '끄기 전');
   const off = await world.run('manager', event, 'event.features', { features: [] });
   assert.equal(off.status, 200);
-  assert.equal((await world.run('manager', event, 'screen.create', { name: '새 화면' })).status, 409);
+  const features = async () => (await harness.database.query('SELECT payload FROM events WHERE id = $1', [event.id])).rows[0].payload.features;
   assert.equal((await world.run('manager', event, 'screen.reissue', { id: screen.id, expectedGeneration: 1 })).status, 409);
-  assert.equal((await world.run('manager', event, 'screen.content.set', { targets: [screen.id], expected: { [screen.id]: 1 }, content: { kind: 'attendance' } })).status, 409);
+  assert.deepEqual(await features(), [], 'a refused command switches nothing on');
+  assert.equal((await world.run('manager', event, 'screen.create', { name: '' })).status, 400);
+  assert.deepEqual(await features(), [], 'neither does a rejected one');
+  assert.equal((await world.run('manager', event, 'screen.create', { name: '새 화면' })).status, 201);
+  assert.deepEqual(await features(), ['screen']);
   assert.equal((await world.run('manager', event, 'screen.revoke', { id: screen.id, expectedGeneration: 1 })).status, 200);
   const deleted = await world.run('manager', event, 'screen.delete', { ids: [screen.id], expected: { [screen.id]: 2 } });
   assert.equal(deleted.status, 200);

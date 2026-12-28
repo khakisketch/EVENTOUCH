@@ -3,10 +3,11 @@
 //   GET /api/public/screens/:token          current snapshot (envelope contract in server/screen-projection.js)
 //   GET /api/public/screens/:token/stream   SSE: `state` on connect and on change, `ping`, `gone`, `bye`
 //   GET /api/public/screens/:token/alive    204, presence only (no body, no version header). 404/410 still tell a long-lived SSE client its screen is gone
+//   POST /api/public/tv                     a TV asks for its number: { code, token, expiresInMs } (server/tv-pairing.js). Nothing is stored in the database
 //
 // The token is a bearer secret: it is never logged (request-observability.ts maps these paths to a template),
 // never echoed, and an invalid, unknown, revoked or deleted token always answers the same 404. A screen whose
-// event ended or was archived answers 410. There is no write route under this prefix. Every response is
+// event ended or was archived answers 410. There is no event write route here: a number only waits in memory until an operator types it. Every response is
 // no-store. server.js dispatches these paths before the generic /api/public branch.
 //
 // Like the other server TypeScript modules this runs without a build step (Node 24 type stripping) and is
@@ -37,12 +38,16 @@ export type ScreenReadsDeps = {
     loadScreenVersion: (database: unknown, tokenHash: string) => Promise<{ eventId: string; screenId: string; stage: string; v: string; screen: unknown } | null>;
     evaluateScreen: (row: Row, now?: number) => { kind: "ok" | "gone" | "closed"; envelope?: unknown };
   };
+  /** The waiting list of TVs that show a number (server/tv-pairing.js). */
+  pairing?: { issue: (address: string) => { code: string; token: string; expiresInMs: number } | null };
+  clientAddress?: (req: IncomingMessage) => string;
 };
 
 const NOT_FOUND = "스크린 주소를 확인할 수 없습니다";
 const CLOSED = "행사가 종료되어 이 스크린을 더 이상 쓸 수 없습니다";
 const TOO_FAST = "요청이 너무 잦습니다. 잠시 뒤 다시 시도하세요";
 const STREAM_LIMIT = "지금은 스크린 연결을 더 받을 수 없습니다. 잠시 뒤 다시 시도하세요";
+const TV_BUSY = "지금은 번호를 만들 수 없습니다. 잠시 뒤 다시 시도하세요";
 const NO_DATABASE = "데이터베이스를 사용할 수 없습니다";
 const GENERIC_FAILURE = "요청을 처리하지 못했습니다";
 
@@ -135,10 +140,16 @@ export function buildScreenReadsApp(deps: ScreenReadsDeps): FastifyInstance {
   });
 
   app.get("/api/public/screens/*", async (request, reply) => screenRead(deps, request, reply));
+  app.post("/api/public/tv", async (request, reply) => {
+    if (!deps.database || !deps.pairing) return reply.code(503).send({ error: NO_DATABASE });
+    const issued = deps.pairing.issue(deps.clientAddress ? deps.clientAddress(request.raw) : "");
+    if (!issued) return reply.code(429).header("retry-after", "5").send({ error: TV_BUSY, code: "TV_CODE_BUSY" });
+    return reply.send(issued);
+  });
   return app;
 }
 
 /** Which requests this boundary owns; server.js dispatches exactly these before the generic public branch. */
 export function screenReadsPath(urlPath: string, method: string): boolean {
-  return method === "GET" && urlPath.startsWith("/api/public/screens/");
+  return (method === "GET" && urlPath.startsWith("/api/public/screens/")) || (method === "POST" && urlPath === "/api/public/tv");
 }

@@ -279,6 +279,27 @@ async function handleApi(req, res, store, urlPath, security = {}) {
     }
   }
 
+  // TV에 나온 번호가 맞는지 먼저 본다(이름을 묻기 전에). 연결은 screen.create·screen.reissue의 pairCode가 한다.
+  if (parts[1] === 'events' && parts.length === 5 && parts[3] === 'screens' && parts[4] === 'tv-code' && req.method === 'POST' && database && state) {
+    res.setHeader('cache-control', 'no-store');
+    try {
+      const account = await requireUser(auth, req);
+      const eventId = decodedSegment(parts[2]);
+      if (!eventId) return err(res, 404, '요청한 행사를 찾을 수 없습니다');
+      await access.authorize({ account, eventId, command: 'screen.create', forWrite: true });
+      const body = await readJsonBody(req);
+      const code = String((body && body.code) || '');
+      const verdict = /^\d{6}$/.test(code) ? require('./tv-pairing').tvPairing.check(code, String(account.id)) : { ok: false, reason: 'UNKNOWN' };
+      stampOrg(res, account);
+      if (verdict.ok) return sendJson(res, 200, { ok: true });
+      return verdict.reason === 'TOO_MANY'
+        ? err(res, 429, '번호를 여러 번 틀렸습니다. 10분 뒤 다시 해 주세요')
+        : err(res, 404, '이 번호를 쓰는 TV가 없습니다. TV에 지금 나온 번호를 확인하세요');
+    } catch (error) {
+      return failed(req, res, error, failureMessage(error, '번호를 확인하지 못했습니다'), error.field, error.code);
+    }
+  }
+
   // 한 스크린이 지금 받는 화면(봉투)을 운영자가 본다. 토큰 없이 같은 권한 검사(screen.read + 운영자)를 쓴다.
   if (parts[1] === 'events' && parts.length === 6 && parts[3] === 'screens' && parts[5] === 'view' && req.method === 'GET' && database && state) {
     res.setHeader('cache-control', 'no-store');

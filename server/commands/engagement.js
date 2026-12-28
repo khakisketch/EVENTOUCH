@@ -1,7 +1,8 @@
 'use strict';
 
 const crypto = require('node:crypto');
-const { presentDrawCandidates, legacyWinnerIds } = require('../draw-eligibility');
+const { presentDrawCandidates, entryDrawCandidates, legacyWinnerIds } = require('../draw-eligibility');
+const { baseContentOf, putScreenContent, returnToBase } = require('../screen-content');
 const { parseQuizAnswers, gradeQuizAnswer, quizAnswers, manualOrAuto, contrastRatio, normalizeQuizAnswer } = require('../quiz-answer');
 const sceneRules = require('../screen-scenes');
 const sceneElementRules = require('../../apps/web/lib/scene-elements.cjs');
@@ -714,14 +715,6 @@ function enterDraw(ctx, input) {
   return { status: 201, body: { entry: { ...entry } } };
 }
 
-// 응모 추첨의 후보: 이 추첨에 응모했고 지금도 유효한(확정·삭제/취소 아님) 참가자. 입장 여부는 보지 않는다.
-function entryCandidates(ctx, module) {
-  const ids = new Set(list(ctx.workspace.drawEntries).filter((entry) => entry && entry.moduleId === module.id).map((entry) => entry.participantId));
-  return list(ctx.workspace.participants).filter((person) => person && ids.has(person.id) &&
-    String(person.status || '').toUpperCase() === 'APPROVED' && person.erased !== true &&
-    !(person.revoked != null && person.revoked !== false) && !(person.cancelled != null && person.cancelled !== false));
-}
-
 function draw(ctx, input) {
   featureEnabled(ctx, 'draw');
   const module = findModule(ctx, input.id);
@@ -733,7 +726,7 @@ function draw(ctx, input) {
   if (!Number.isInteger(count) || count < 1 || count > 20) throw ctx.fail(400, '당첨 인원은 1~20명으로 입력하세요', 'count');
   if (!Array.isArray(module.drawHistory)) module.drawHistory = [];
   const previous = legacyWinnerIds(module);
-  const pool = (entryDraw ? entryCandidates(ctx, module) : presentDrawCandidates(ctx.workspace)).filter((person) => !previous.has(person.id));
+  const pool = (entryDraw ? entryDrawCandidates(ctx.workspace, module.id) : presentDrawCandidates(ctx.workspace)).filter((person) => !previous.has(person.id));
   const poolCount = pool.length;
   if (poolCount < count) throw ctx.fail(409, entryDraw ? '미당첨 응모 참가자가 부족합니다' : '미당첨 입장 참가자가 부족합니다');
   const winners = [];
@@ -808,7 +801,9 @@ function resolveDisplayTarget(ctx, input) {
         const program = programId ? list(ctx.workspace.drawPrograms).find((item) => item && item.id === programId) : null;
         if (!program || program.moduleId !== module.id) throw ctx.fail(404, '럭키드로우 프로그램을 찾을 수 없습니다', 'programId');
         const active = list(program.winners).filter((winner) => winner && !winner.cancelled).length;
-        if (module.status !== 'OPEN' || program.status !== 'OPEN' || active >= program.quota) {
+        // 응모한 사람 중에서 뽑는 추첨은 응모를 마감한 뒤에도(CLOSED) 이 화면에서 뽑기를 기다린다.
+        const waiting = module.status === 'OPEN' || (program.requireEntry === true && module.status === 'CLOSED');
+        if (!waiting || program.status !== 'OPEN' || active >= program.quota) {
           throw ctx.fail(409, '진행 중인 럭키드로우 프로그램을 선택하세요', 'programId');
         }
         target.ready = true;
@@ -1016,10 +1011,7 @@ function deleteScene(ctx, input) {
   if (input.expectedRevision !== scene.revision) throw ctx.fail(409, '장면이 다른 곳에서 바뀌었습니다. 최신 내용을 확인한 뒤 다시 지우세요', 'expectedRevision', 'SCENE_CHANGED');
   ctx.workspace.screenScenes = all.filter((item) => item.id !== id);
   // 지금 화면에 올라 있으면 기본 안내로, 라이브 진행 순서에 있으면 함께 뺀다(남기면 없는 항목을 가리킨다).
-  const shown = ctx.workspace.display;
-  if (shown && typeof shown === 'object' && shown.type === 'scene' && shown.sceneId === id) {
-    ctx.workspace.display = idleDisplay(shown);
-  }
+  lowerFromScreens(ctx, (shown) => shown.type === 'scene' && shown.sceneId === id);
   if (ctx.workspace.liveRun) {
     const key = `scene:${id}`;
     const run = liveRun.storedLiveRun(ctx.workspace.liveRun);
@@ -1091,11 +1083,11 @@ function deleteModules(ctx, input) {
 // 모든 종류(투표·퀴즈·Q&A·만족도·간단 추첨·사진·게시판)를 하나씩 지운다. 함께 지우는 것은 그 프로그램의 응답·응모·질문과
 // 추첨 기록이다. 이미 만든 경품 지급 기록과 확정한 보고서(스냅샷)는 그대로 남는다. 라이브 진행 순서에서도 뺀다.
 // 2026-12-22 owner(뒤집음): 대형 화면에 띄운 것·진행 중인 것도 지울 수 있다. 같은 명령(한 트랜잭션) 안에서 화면에서 내리고
-// (행사 대형 화면은 대기 화면, 이것을 고정한 독립 스크린은 환영 화면), 진행 중인 퀴즈는 끝낸 뒤 지운다.
+// (행사 대형 화면은 대기 화면, TV는 그 전에 늘 나오던 화면), 진행 중인 퀴즈는 끝낸 뒤 지운다.
 const MODULE_TYPE_NAMES = { poll: '투표', quiz: '퀴즈', qa: 'Q&A', draw: '추첨', survey: '만족도 평가', photo: '사진', board: '게시판' };
 
-// 삭제할 대상이 화면에 떠 있으면 같은 트랜잭션에서 내린다: 행사 대형 화면은 대기 화면(가림은 그대로), 그것을 고정한
-// 독립 스크린은 환영 화면으로 돌리고 개정 번호를 올린다(스크린 콘솔의 낡은 요청이 409로 멈추게).
+// 삭제할 대상이 화면에 떠 있으면 같은 트랜잭션에서 내린다: 행사 대형 화면은 대기 화면(가림은 그대로), TV(독립 스크린)는
+// 그 전에 늘 나오던 화면으로 돌린다(server/screen-content.js, 개정 번호도 올라 낡은 요청이 409로 멈춘다).
 function lowerFromScreens(ctx, matches) {
   let main = false;
   const shown = ctx.workspace.display;
@@ -1108,10 +1100,7 @@ function lowerFromScreens(ctx, matches) {
     if (!screen || typeof screen !== 'object' || screen.deletedAt || screen.revokedAt) continue;
     const content = screen.content;
     if (!content || content.kind !== 'program' || !content.display || !matches(content.display)) continue;
-    screen.content = { kind: 'welcome' };
-    screen.contentAt = ctx.now;
-    screen.revision = (Number.isSafeInteger(screen.revision) ? screen.revision : 0) + 1;
-    screen.updatedAt = ctx.now;
+    returnToBase(screen, ctx.now);
     screens += 1;
   }
   return { main, screens };
@@ -1378,39 +1367,26 @@ function startQuizLive(ctx, input) {
     ...(set ? { setId: set.id, setTitle: set.title } : {}),
     ...(target ? { showOnMain: target.main } : {}) };
   ctx.workspace.quizLive = live;
-  // 보여 줄 화면을 고른 시작이면, 고르지 않은 퀴즈 진행 스크린은 퀴즈 전의 내용(모르면 환영 화면)으로 돌려놓는다.
+  // 보여 줄 화면을 고른 시작이면, 고르지 않은 퀴즈 진행 스크린은 늘 나오던 화면으로 돌려놓는다.
   // 그대로 두면 이번 진행과 상관없이 퀴즈 장면을 계속 보이기 때문이다.
   if (target) {
     const chosen = new Set(target.screens.map((item) => item.id));
     for (const screen of list(ctx.workspace.screens)) {
       if (!screen || typeof screen !== 'object' || screen.deletedAt || screen.revokedAt || chosen.has(screen.id)) continue;
       if (!screen.content || screen.content.kind !== 'quiz') continue;
-      const before = screen.contentBeforeQuiz && typeof screen.contentBeforeQuiz === 'object' && screen.contentBeforeQuiz.kind !== 'quiz'
-        ? screen.contentBeforeQuiz : { kind: 'welcome' };
-      screen.content = before;
-      delete screen.contentBeforeQuiz;
-      screen.contentAt = ctx.now;
-      screen.revision = (Number.isSafeInteger(screen.revision) ? screen.revision : 0) + 1;
-      screen.updatedAt = ctx.now;
+      returnToBase(screen, ctx.now);
     }
     // 대형 화면을 퀴즈에서 뺀 진행은 지난 퀴즈 출력이 남아 있으면 비운다(진행 중 퀴즈를 자동으로 고르기 때문).
     const shown = ctx.workspace.display;
     if (target.main === false && shown && shown.type === 'quiz') ctx.workspace.display = idleDisplay(shown);
   }
-  for (const screen of target ? target.screens : []) {
-    if (screen.content && screen.content.kind !== 'quiz') screen.contentBeforeQuiz = screen.content;
-    screen.content = { kind: 'quiz' };
-    screen.contentAt = ctx.now;
-    screen.revision = (Number.isSafeInteger(screen.revision) ? screen.revision : 0) + 1;
-    screen.updatedAt = ctx.now;
-  }
+  for (const screen of target ? target.screens : []) putScreenContent(screen, { kind: 'quiz' }, ctx.now);
   showQuizOnScreen(ctx, null);
   return { body: liveBody(live) };
 }
 
 // 진행이 끝나면 이 진행이 차지한 화면을 돌려준다: 대형 화면(quiz 표시)은 idle로(가림은 유지),
-// 진행이 퀴즈로 바꿔 둔 독립 스크린은 바꾸기 전 내용으로(screen.content.set처럼 revision을 올린다).
-// 진행 전부터 퀴즈였던 스크린은 contentBeforeQuiz가 없어 그대로 둔다. 참가자 휴대폰의 퀴즈 알림도 이 진행의 것이라 함께 내린다
+// 퀴즈를 보이던 TV는 그 전에 늘 나오던 화면으로(screen.content.set처럼 revision을 올린다). 참가자 휴대폰의 퀴즈 알림도 이 진행의 것이라 함께 내린다
 // (남기면 휴대폰을 고르지 않고 시작한 다음 퀴즈가 휴대폰에 뜬다).
 function releaseQuizScreens(ctx, live) {
   const spotlight = currentSpotlight(ctx.workspace);
@@ -1418,14 +1394,8 @@ function releaseQuizScreens(ctx, live) {
   const shown = ctx.workspace.display;
   if (live.showOnMain !== false && shown && shown.type === 'quiz') ctx.workspace.display = idleDisplay(shown);
   for (const screen of list(ctx.workspace.screens)) {
-    if (!screen || typeof screen !== 'object' || !screen.contentBeforeQuiz) continue;
-    if (screen.content && screen.content.kind === 'quiz' && !screen.deletedAt && !screen.revokedAt) {
-      screen.content = screen.contentBeforeQuiz.kind === 'quiz' ? { kind: 'welcome' } : screen.contentBeforeQuiz;
-      screen.contentAt = ctx.now;
-      screen.revision = (Number.isSafeInteger(screen.revision) ? screen.revision : 0) + 1;
-      screen.updatedAt = ctx.now;
-    }
-    delete screen.contentBeforeQuiz;
+    if (!screen || typeof screen !== 'object' || screen.deletedAt || screen.revokedAt) continue;
+    if (screen.content && screen.content.kind === 'quiz') returnToBase(screen, ctx.now);
   }
 }
 

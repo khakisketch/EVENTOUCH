@@ -858,6 +858,39 @@
   }
 }
 
+/* Steps: the one-question popup (StepDialog). One fixed width for every question, no inner padding
+   (head, body and foot own theirs), and only the body scrolls. The whole screen on phones. */
+:global(.dialog).stepsPanel {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  width: min(100%, 460px);
+  max-height: calc(100svh - var(--s5) * 2);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-card);
+  overflow: hidden;
+}
+
+:global(.dialog).stepsPanel.stepsWide {
+  width: min(100%, 900px);
+}
+
+@media (max-width: 640px) {
+  :global(.dialog-backdrop).stepsBackdrop {
+    place-items: stretch;
+    padding: 0;
+  }
+
+  :global(.dialog).stepsPanel,
+  :global(.dialog).stepsPanel.stepsWide {
+    width: 100%;
+    height: 100svh;
+    max-height: none;
+    border-radius: 0;
+  }
+}
+
 .dialogDescription {
   margin: 0;
   color: var(--muted);

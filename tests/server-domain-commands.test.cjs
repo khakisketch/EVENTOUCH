@@ -595,9 +595,8 @@ test('module-and-response-commands-enforce-feature-status-ticket-identity-and-on
   const event = await createFixture({
     stage: 'LIVE', features: ['poll', 'survey'], participants: [eligible, secondEligible, pending],
   });
-  const disabled = await operator(event, 'module.save', {
-    type: 'quiz', title: '기능 꺼진 퀴즈', answer: '정답',
-  });
+  // Making something switches its feature on (server/feature-on-demand.js); using what was never made is still refused.
+  const disabled = await operator(event, 'quiz.set.delete', { id: 'nope' });
   assert.equal(disabled.status, 409);
   const module = await operator(event, 'module.save', {
     type: 'poll', title: '기대되는 세션', options: '환영\n네트워킹',

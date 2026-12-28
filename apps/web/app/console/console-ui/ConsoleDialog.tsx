@@ -13,9 +13,12 @@ type ConsoleDialogProps = {
    * "inspector": a nonmodal side panel on wide screens; the same content is
    * modal on phones. "drawer": always modal (focus trap, scrim), a right-edge
    * panel on wide screens and a bottom sheet on phones. "stage": a full-view
-   * modal on a dark scrim for previews (the whole screen on phones).
+   * modal on a dark scrim for previews (the whole screen on phones). "steps":
+   * the one-question popup (StepDialog), which draws its own heading with
+   * `titleId` and keeps one size while its questions change; the whole screen
+   * on phones.
    */
-  presentation?: "modal" | "inspector" | "drawer" | "stage";
+  presentation?: "modal" | "inspector" | "drawer" | "stage" | "steps";
   /** A confirmation that interrupts to ask before a destructive command (ConsoleConfirm) is an alertdialog. */
   alert?: boolean;
   titleId?: string;
@@ -141,6 +144,7 @@ export default function ConsoleDialog({
   const docked = presentation === "inspector" && wideViewport;
   const drawer = presentation === "drawer";
   const stage = presentation === "stage";
+  const steps = presentation === "steps";
   const fallbackId = useId();
   const headingId = titleId ?? `console-dialog-${fallbackId}`;
   const descriptionElementId = descriptionId ?? `${headingId}-description`;
@@ -310,22 +314,22 @@ export default function ConsoleDialog({
 
   return (
     <div
-      className={docked ? styles.inspectorHost : drawer ? `dialog-backdrop ${styles.drawerBackdrop}` : stage ? `dialog-backdrop ${styles.stageBackdrop}` : "dialog-backdrop"}
+      className={docked ? styles.inspectorHost : drawer ? `dialog-backdrop ${styles.drawerBackdrop}` : stage ? `dialog-backdrop ${styles.stageBackdrop}` : steps ? `dialog-backdrop ${styles.stepsBackdrop}` : "dialog-backdrop"}
       onClick={(event) => {
         if (!docked && event.target === event.currentTarget) requestClose();
       }}
     >
       <div
         ref={dialogRef}
-        className={docked ? styles.inspectorPanel : drawer ? `dialog ${styles.drawerPanel}` : stage ? `dialog ${styles.stagePanel}` : wide ? `dialog ${styles.dialogWide}` : "dialog"}
+        className={docked ? styles.inspectorPanel : drawer ? `dialog ${styles.drawerPanel}` : stage ? `dialog ${styles.stagePanel}` : steps ? `dialog ${styles.stepsPanel}${wide ? ` ${styles.stepsWide}` : ""}` : wide ? `dialog ${styles.dialogWide}` : "dialog"}
         data-framed={drawer && !stickyChrome ? true : undefined}
         role="dialog"
         aria-modal={docked ? undefined : true}
         aria-labelledby={headingId}
-        aria-describedby={description ? descriptionElementId : undefined}
+        aria-describedby={description || (steps && descriptionId) ? descriptionElementId : undefined}
         tabIndex={-1}
       >
-        {stickyChrome ? (
+        {steps ? null : stickyChrome ? (
           <div
             style={{
               position: "sticky",

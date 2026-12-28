@@ -1,0 +1,116 @@
+"use client";
+
+import { useLayoutEffect, useRef } from "react";
+import type { InputHTMLAttributes, ReactNode } from "react";
+import ProductInput from "../../ui/ProductInput";
+import { CheckIcon, ChevronRightIcon, PlusIcon } from "./ConsoleIcons";
+import styles from "./step-dialog.module.css";
+
+// 「하나씩 묻기」 팝업 안에 놓는 부품: 누르면 넘어가는 보기, 여러 개 고르는 보기, 밑줄 입력 칸, 추가 버튼.
+
+type StepChoiceProps = {
+  title: ReactNode;
+  note?: ReactNode;
+  icon?: ReactNode;
+  tone?: "brand" | "info" | "plain";
+  /** 오른쪽 끝의 짧은 말(방금 연결함, 연결 끊김). */
+  tag?: ReactNode;
+  tagTone?: "ok" | "bad";
+  /** 하나만 고르는 보기에서 지금 고른 것. */
+  selected?: boolean;
+  /** 여러 개 고르는 보기. 값이 있으면 체크 칸을 그린다. */
+  checked?: boolean;
+  /** 다음 화면으로 넘어가는 보기에 붙는 화살표. */
+  go?: boolean;
+  /** 테두리 없는 줄. */
+  flat?: boolean;
+  disabled?: boolean;
+  onPress: () => void;
+  "data-choice"?: string;
+};
+
+export function StepChoice({ title, note, icon, tone = "brand", tag, tagTone = "ok", selected, checked, go, flat, disabled, onPress, "data-choice": choice }: StepChoiceProps) {
+  const on = checked ?? selected ?? false;
+  return (
+    <button type="button" className={styles.choice} data-on={on || undefined} data-flat={flat || undefined} data-choice={choice}
+      aria-pressed={checked !== undefined || selected !== undefined ? on : undefined} disabled={disabled} onClick={onPress}>
+      {checked !== undefined ? <span className={styles.check} aria-hidden="true"><CheckIcon /></span> : null}
+      {icon ? <span className={styles.icon} data-tone={tone} aria-hidden="true">{icon}</span> : null}
+      <span className={styles.choiceText}><b>{title}</b>{note ? <small>{note}</small> : null}</span>
+      {tag ? <span className={styles.tag} data-tone={tagTone}>{tag}</span> : null}
+      {go ? <span className={styles.chevron} aria-hidden="true"><ChevronRightIcon /></span> : null}
+    </button>
+  );
+}
+
+/** 「바꿀 것을 누르세요」 목록의 한 줄: 작은 이름 + 지금 값. */
+export function StepLine({ label, value, changed, disabled, onPress }: { label: ReactNode; value: ReactNode; changed?: boolean; disabled?: boolean; onPress: () => void }) {
+  return (
+    <button type="button" className={styles.choice} data-flat="" data-hot={changed || undefined} disabled={disabled} onClick={onPress}>
+      <span className={styles.choiceText}><small>{label}</small><b>{value}</b></span>
+      <span className={styles.chevron} aria-hidden="true"><ChevronRightIcon /></span>
+    </button>
+  );
+}
+
+type StepInputProps = Omit<InputHTMLAttributes<HTMLInputElement>, "onChange" | "value" | "size"> & {
+  /** 화면에는 질문이 이름을 대신하므로 보조 기술에만 읽힌다. */
+  label: string;
+  value: string;
+  onValue: (value: string) => void;
+  numeric?: boolean;
+  look?: "name" | "row" | "count" | "code";
+};
+
+export function StepInput({ label, value, onValue, numeric, look = "name", className, maxLength = 100, ...props }: StepInputProps) {
+  return (
+    <ProductInput {...props} aria-label={label} value={value} maxLength={maxLength} autoComplete={props.autoComplete ?? "off"} enterKeyHint="next"
+      inputMode={numeric ? "numeric" : props.inputMode} className={[styles.input, className].filter(Boolean).join(" ")} data-look={look}
+      onChange={(event) => onValue(numeric ? event.target.value.replace(/[^0-9]/g, "") : event.target.value)} />
+  );
+}
+
+/** 글이 길어지면 스스로 늘어나는 여러 줄 칸. Enter는 줄을 바꾼다. */
+export function StepTextarea({ label, value, onValue, placeholder, maxLength = 2000, rows = 4, disabled }: { label: string; value: string; onValue: (value: string) => void; placeholder?: string; maxLength?: number; rows?: number; disabled?: boolean }) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => {
+    const field = ref.current;
+    if (!field) return;
+    field.style.blockSize = "auto";
+    field.style.blockSize = `${field.scrollHeight + 2}px`;
+  }, [value]);
+  return <textarea ref={ref} className={`product-native-field ${styles.textarea}`} aria-label={label} value={value} placeholder={placeholder} maxLength={maxLength} rows={rows} disabled={disabled} onChange={(event) => onValue(event.target.value)} />;
+}
+
+/** 번호·칸·단위를 한 줄에: 1등 [상품] [1] 명. */
+export function StepRow({ lead, children, unit }: { lead?: ReactNode; children: ReactNode; unit?: ReactNode }) {
+  return <div className={styles.row}>{lead ? <b>{lead}</b> : null}{children}{unit ? <small>{unit}</small> : null}</div>;
+}
+
+export function StepAdd({ children, onPress, disabled }: { children: ReactNode; onPress: () => void; disabled?: boolean }) {
+  return <button type="button" className={styles.add} onClick={onPress} disabled={disabled}><PlusIcon />{children}</button>;
+}
+
+/** 자주 쓰는 말을 눌러 칸을 채운다. */
+export function StepChips({ label, items, onPick }: { label: string; items: readonly string[]; onPick: (value: string) => void }) {
+  return <div className={styles.chips} role="group" aria-label={label}>{items.map((item) => <button key={item} type="button" onClick={() => onPick(item)}>{item}</button>)}</div>;
+}
+
+export function StepNote({ children, align = "start" }: { children: ReactNode; align?: "start" | "center" }) {
+  return <p className={styles.note} data-align={align}>{children}</p>;
+}
+
+/** 이미 넣은 것 목록(문제·일정·상품 결과). */
+export function StepList({ items, label }: { label: string; items: readonly { key: string; lead?: ReactNode; title: ReactNode; note?: ReactNode; end?: ReactNode; hot?: boolean }[] }) {
+  return (
+    <ol className={styles.list} aria-label={label}>
+      {items.map((item) => (
+        <li key={item.key} data-hot={item.hot || undefined}>
+          {item.lead ? <b>{item.lead}</b> : null}
+          <span>{item.title}{item.note ? <small>{item.note}</small> : null}</span>
+          {item.end ?? null}
+        </li>
+      ))}
+    </ol>
+  );
+}

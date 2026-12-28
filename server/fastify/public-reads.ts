@@ -44,6 +44,8 @@ export type PublicReadsDeps = {
   readPublicFile: ((input: { slug: string | null; fileId: string | null }) => Promise<PublicFile>) | null;
   /** Same message rule as server/http.js: only explicit failures echo. */
   failureMessage: (error: unknown, fallback: string) => string;
+  /** The event's own big-screen page read its content just now (server/main-screen-presence.js). */
+  boardRead?: (slug: string) => void;
 };
 
 const NOT_FOUND_API = "요청한 API를 찾을 수 없습니다";
@@ -125,6 +127,8 @@ async function publicRead(deps: PublicReadsDeps, request: FastifyRequest, reply:
     if (parts.length === 4) {
       const projection = await events.loadPublicEvent(slug);
       if (!projection) return reply.code(404).send({ error: NOT_FOUND_EVENT });
+      // 행사 대형 화면(/screen/<slug>)만 view=board를 붙인다: 지금 열려 있는지 콘솔이 알 수 있게 시각만 적는다.
+      if (deps.boardRead && /[?&]view=board(?:&|$)/.test(String(request.raw.url || ""))) deps.boardRead(slug);
       return reply.send(projection);
     }
     const ticket = await events.loadTicket(slug, bearerToken(request.headers.authorization));

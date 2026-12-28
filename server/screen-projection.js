@@ -52,7 +52,7 @@
 //   회전은 당첨을 정하지 않는다(server/draw-spin.js). 회전이 시작·취소되거나 결과로 바뀌면 h가 바뀌어 곧바로 밀려 나간다.
 
 const crypto = require('node:crypto');
-const { publicEvent, publicWorkspace, publicDisplay, publicQuizRank } = require('./public-events');
+const { publicEvent, publicWorkspace, publicDisplay, publicQuizRank, shownScenes } = require('./public-events');
 const { exposedDrawSpin } = require('./draw-spin');
 const { checkinStats } = require('../apps/web/lib/checkin-stats.cjs');
 
@@ -264,11 +264,18 @@ function createEventView(row, now) {
     const projection = base();
     let display = projection.display;
     if (content.kind === 'rotation') display = publicDisplay({ type: 'idle', moduleId: null }, projection.modules);
-    if (content.kind === 'program') display = publicDisplay(object(content.display), projection.modules);
+    // 직접 꾸민 화면: 대형 화면에 올라간 장면이 아니라 이 TV에 올린 장면을 공개 모양으로 싣는다.
+    let scenes = projection.scenes;
+    if (content.kind === 'program') {
+      const chosen = object(content.display);
+      scenes = chosen.type === 'scene' ? shownScenes(raw, chosen) : [];
+      display = publicDisplay(chosen, projection.modules, scenes);
+    }
     // 퀴즈 진행 스크린은 대형 화면의 선택과 상관없이 진행 중인 퀴즈 장면을 그린다(같은 공개 투영, 정답은 공개 뒤에만).
     if (content.kind === 'quiz') display = publicDisplay({ type: 'quiz', moduleId: null, noticeId: null }, projection.modules);
     const workspace = {};
     for (const key of BOARD_KEYS) if (Object.hasOwn(projection, key)) workspace[key] = projection[key];
+    if (Object.hasOwn(projection, 'scenes')) workspace.scenes = scenes;
     // 퀴즈 순위 장면은 이 스크린이 그리는 장면 기준으로 만든다(프로그램 스크린은 대형 화면과 장면이 다를 수 있다).
     delete workspace.quizRank;
     if (display.type === 'quizrank' && features.includes('quiz')) workspace.quizRank = publicQuizRank(raw, display);

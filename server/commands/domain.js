@@ -21,6 +21,7 @@ const eventEvidence = require('./event-evidence');
 const attendeeExperience = require('./attendee-experience');
 const screens = require('./screens');
 const { settleDrawSpin } = require('../draw-spin');
+const { switchOnFeatures } = require('../feature-on-demand');
 const { publicOrigin } = require('../public-origin');
 const { createMessagingProvider } = require('../messaging');
 const { sendQueuedCampaign, settleDispatch } = require('../message-outbox');
@@ -271,6 +272,8 @@ function createDomainCommands(database, options = {}) {
       if (String(event.stage).toUpperCase() === 'ARCHIVED') {
         throw failure(409, '보관된 행사는 변경할 수 없습니다');
       }
+      // 만들거나 띄우는 명령은 필요한 기능을 같은 트랜잭션에서 켠다(콘솔에는 기능 목록이 없다: server/feature-on-demand.js).
+      const switchedOn = !guest && switchOnFeatures(event, command, input);
       const result = boothMap.COMMANDS.has(command)
         ? await boothMap.apply(ctx)
         : preparation.COMMANDS.has(command)
@@ -296,7 +299,7 @@ function createDomainCommands(database, options = {}) {
          WHERE event_id = $1`,
         [event.id, JSON.stringify(workspaceChangesForSave(row.workspace_payload, workspaceBefore, workspace))]
       );
-      if (result.eventChanged) {
+      if (result.eventChanged || switchedOn) {
         try {
           await client.query(
             `UPDATE events

@@ -160,13 +160,15 @@ function createHttpServer(store, auth, access, database, { storageDir, fileStora
     resolveSession: attendeeAccess ? (cookie) => attendeeAccess.resolveSession(cookie) : null,
     readPublicFile: files ? (input) => files.readPublic(input) : null,
     failureMessage,
+    boardRead: require('./main-screen-presence').touchMainScreen,
   });
   const publicReadsReady = publicReadsApp.ready();
   // 독립 스크린: 읽기 전용 주소(/api/public/screens/:token)와 SSE. 허브는 LISTEN 연결 하나로 행사 변경을 받아
   // 열린 스트림에 밀어 준다. 데이터베이스 모드에서만 만든다.
   const { buildScreenReadsApp, screenReadsPath } = require('./fastify/screen-reads.ts');
   const screenHub = database ? createScreenHub({ database, env, options: screenHubOptions }) : null;
-  const screenReadsApp = buildScreenReadsApp({ database, hub: screenHub, projection: screenProjection });
+  const screenReadsApp = buildScreenReadsApp({ database, hub: screenHub, projection: screenProjection,
+    pairing: require('./tv-pairing').tvPairing, clientAddress: createClientAddressResolver(env) });
   const screenReadsReady = screenReadsApp.ready();
   // Third Fastify increment: organization-scope REST (events, clients,
   // permissions, members). Database mode only — without a database those

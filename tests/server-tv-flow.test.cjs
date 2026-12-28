@@ -1,0 +1,212 @@
+'use strict';
+
+// 하나씩 묻기 흐름의 서버 쪽(owner 2026-12-28): 추첨을 만들어 TV에 띄우고, 뽑고, 자리에 없는 사람을 다시 뽑고, 내린다.
+// 모든 상태 변화는 실제 명령으로 일으킨다.
+
+const { test: nodeTest, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+const { testDatabaseUrl } = require('./helpers/postgres-test.cjs');
+const { requestJson } = require('./helpers/postgres-api-server.cjs');
+const { startScreenHarness, createWorld, getScreen, person } = require('./helpers/screen-harness.cjs');
+const { createTvPairing, tvPairing, CODE_TTL_MS } = require('../server/tv-pairing');
+const { baseContentOf, putScreenContent, returnToBase } = require('../server/screen-content');
+
+const databaseUrl = testDatabaseUrl();
+const test = databaseUrl ? nodeTest : (name, fn) => nodeTest(name, { skip: 'set EVENTOUCH_TEST_DATABASE_URL to an isolated PostgreSQL test database' }, fn);
+const NAMES = ['홍길동', '김철', '이영희', '박민수', '최지우', '정다은'];
+const people = () => NAMES.map((name) => (id) => person(id, name));
+
+let harness;
+let world;
+before(async () => {
+  if (!databaseUrl) return;
+  harness = await startScreenHarness();
+  world = createWorld(harness);
+  await world.init();
+});
+after(async () => { if (harness) await harness.close(); });
+
+const ok = (response) => { assert.ok(response.status >= 200 && response.status < 300, `${response.status} ${JSON.stringify(response.json)}`); return response.json; };
+const features = async (event) => (await harness.database.query('SELECT payload FROM events WHERE id = $1', [event.id])).rows[0].payload.features;
+const screenOf = async (event, id) => (await world.workspace(event)).screens.find((item) => item.id === id);
+const put = async (event, id, content) => ok(await world.run('manager', event, 'screen.content.set', {
+  targets: [id], expected: { [id]: (await screenOf(event, id)).revision }, content,
+}));
+
+nodeTest('a TV number: one TV, one use, ten minutes, and ten wrong guesses per account', () => {
+  let at = 1000;
+  const codes = ['111111', '222222'];
+  const pairing = createTvPairing({ now: () => at, randomCode: () => codes.shift() ?? '333333' });
+  const tv = pairing.issue('10.0.0.1');
+  assert.equal(tv.code, '111111');
+  assert.match(tv.token, /^[A-Za-z0-9_-]{43}$/);
+  assert.equal(tv.expiresInMs, CODE_TTL_MS);
+  assert.deepEqual(pairing.check('111111', 'a'), { ok: true });
+  assert.deepEqual(pairing.check('999999', 'a'), { ok: false, reason: 'UNKNOWN' });
+  const claimed = pairing.claim('111111', 'a', 'cmd-1');
+  assert.match(claimed.tokenHash, /^[0-9a-f]{64}$/);
+  assert.notEqual(claimed.tokenHash, tv.token, 'only the hash is kept');
+  assert.deepEqual(pairing.claim('111111', 'a', 'cmd-1'), claimed, 'a retry of the same command gets the same TV');
+  assert.equal(pairing.claim('111111', 'b', 'cmd-2').reason, 'UNKNOWN', 'nobody else can take it');
+  const second = pairing.issue('10.0.0.1');
+  at += CODE_TTL_MS;
+  assert.equal(pairing.claim(second.code, 'c', 'cmd-3').reason, 'UNKNOWN', 'expired');
+  for (let i = 0; i < 9; i += 1) pairing.claim('000000', 'c', `cmd-w${i}`);
+  assert.equal(pairing.claim('000000', 'c', 'cmd-x').reason, 'TOO_MANY');
+  const flood = Array.from({ length: 40 }, () => pairing.issue('10.0.0.9'));
+  assert.ok(flood.some((item) => item === null), 'one address cannot fill the list');
+});
+
+nodeTest('a TV goes back to what it always shows, however many things went over it', () => {
+  const screen = { content: { kind: 'checkins', deskId: 'd1', showSeconds: 10 }, revision: 1 };
+  putScreenContent(screen, { kind: 'program', display: { type: 'notice', noticeId: 'n1' } }, 't1');
+  putScreenContent(screen, { kind: 'quiz' }, 't2');
+  assert.deepEqual(baseContentOf(screen), { kind: 'checkins', deskId: 'd1', showSeconds: 10 });
+  returnToBase(screen, 't3');
+  assert.deepEqual(screen.content, { kind: 'checkins', deskId: 'd1', showSeconds: 10 });
+  assert.equal(screen.baseContent, undefined);
+  assert.equal(screen.revision, 4);
+  assert.deepEqual(baseContentOf({ content: { kind: 'quiz' }, contentBeforeQuiz: { kind: 'program' } }), { kind: 'welcome' });
+});
+
+test('TV 연결: 번호를 넣으면 그 TV가 가진 주소가 이 행사 화면이 되고, 콘솔에는 주소가 나오지 않는다', async () => {
+  const event = await world.event({ features: [] });
+  const tv = await requestJson(harness.baseUrl, '/api/public/tv', { method: 'POST', body: {} });
+  assert.equal(tv.status, 200, JSON.stringify(tv.json));
+  assert.match(tv.json.code, /^\d{6}$/);
+  assert.equal((await getScreen(harness, tv.json.token)).status, 404, 'not connected yet');
+  const ask = (code, actor = 'manager') => requestJson(harness.baseUrl, `/api/events/${event.id}/screens/tv-code`, { method: 'POST', cookie: world.cookies[actor], body: { code } });
+  assert.equal((await ask(tv.json.code)).status, 200);
+  assert.equal((await ask(tv.json.code, 'other')).status, 403, 'an outsider cannot even ask');
+  const wrongCode = tv.json.code === '000000' ? '000001' : '000000';
+  const wrong = await ask(wrongCode);
+  assert.equal(wrong.status, 404);
+  assert.match(wrong.json.error, /TV에 지금 나온 번호/u);
+  const created = await world.run('manager', event, 'screen.create', { name: '강의실 TV', pairCode: tv.json.code });
+  const body = ok(created);
+  assert.equal(body.access, undefined, 'the console never sees the address');
+  assert.equal(JSON.stringify(body).includes(tv.json.token), false);
+  const shown = await getScreen(harness, tv.json.token);
+  assert.equal(shown.status, 200);
+  assert.equal(shown.json.screen.name, '강의실 TV');
+  assert.equal(shown.json.screen.kind, 'welcome');
+  assert.deepEqual(await features(event), ['screen'], '화면을 쓰면 화면 기능이 저절로 켜진다');
+  const again = await world.run('manager', event, 'screen.create', { name: '식당 TV', pairCode: tv.json.code });
+  assert.equal(again.status, 404);
+  assert.equal(again.json.code, 'TV_CODE_UNKNOWN');
+  const stored = JSON.stringify((await harness.database.query('SELECT result FROM command_receipts WHERE event_id = $1', [event.id])).rows);
+  assert.equal(stored.includes(tv.json.token), false);
+  // 끊긴 TV를 다시 연결: 이름과 내용은 그대로, 예전 주소는 끊긴다.
+  const back = (await requestJson(harness.baseUrl, '/api/public/tv', { method: 'POST', body: {} })).json;
+  const again2 = ok(await world.run('manager', event, 'screen.reissue', { id: body.screen.id, expectedGeneration: 1, pairCode: back.code }));
+  assert.equal(again2.access, undefined);
+  assert.equal((await getScreen(harness, tv.json.token)).status, 404);
+  assert.equal((await getScreen(harness, back.token)).json.screen.name, '강의실 TV');
+  assert.ok(tvPairing.size() >= 0);
+});
+
+test('추첨: 한 번에 만들고, TV에서만 돌리고, 자리에 없는 사람을 다시 뽑아도 등수가 밀리지 않고, 내리면 늘 나오던 화면이다', async () => {
+  const event = await world.event({ features: [], people: people() });
+  for (const who of event.participants) await world.scan(event, 'in1', who);
+  const { screen, token } = await world.screen(event, '무대 TV', { kind: 'timetable' });
+  const made = ok(await world.run('manager', event, 'draw.program.save', {
+    name: '경품 추첨', quota: 3, newModule: true, status: 'OPEN', published: true, requireLuckyNumber: false, overlap: 'EVENT',
+    // 화면에는 1등부터 적지만 무대에서는 2등부터 뽑는다: 저장 순서가 뽑는 순서다.
+    prizeTiers: [{ name: '2등', prize: '텀블러', count: 2 }, { name: '1등', prize: '무선 이어폰', count: 1 }],
+  }));
+  const program = made.program;
+  assert.deepEqual(await features(event), ['screen', 'draw', 'reward'], '추첨을 만들면 추첨과 경품 지급이 켜진다');
+  ok(await world.run('manager', event, 'module.status', { id: program.moduleId, status: 'OPEN' }));
+  const display = { type: 'draw', moduleId: program.moduleId, ready: true, programId: program.id };
+  const early = await world.run('manager', event, 'draw.spin.start', { programId: program.id });
+  assert.equal(early.json.code, 'DRAW_NOT_ON_BOARD');
+  await put(event, screen.id, { kind: 'program', display });
+  assert.deepEqual((await screenOf(event, screen.id)).baseContent, { kind: 'timetable' });
+  const run = async (count = 1) => {
+    const spin = ok(await world.run('manager', event, 'draw.spin.start', { programId: program.id })).spin;
+    const turning = (await getScreen(harness, token)).json;
+    assert.deepEqual(turning.board.workspace.drawSpin, { programId: program.id, startedAt: spin.startedAt }, 'the TV itself spins');
+    return ok(await world.run('manager', event, 'draw.program.run', { id: program.id, count, expectedSpin: { programId: program.id, startedAt: spin.startedAt } }));
+  };
+  const first = await run();
+  assert.equal(first.winners[0].tier, '2등 텀블러');
+  const after = (await getScreen(harness, token)).json.board.workspace;
+  assert.equal(after.display.drawId, after.modules.find((item) => item.id === program.moduleId).drawHistory[0].id, 'the TV follows the result by itself');
+  const second = await run();
+  assert.equal(second.winners[0].tier, '2등 텀블러');
+  // 방금 뽑힌 사람이 자리에 없다.
+  ok(await world.run('manager', event, 'draw.program.cancel-winner', { id: program.id, winnerIndex: 1 }));
+  const redraw = await run();
+  assert.equal(redraw.winners[0].tier, '2등 텀블러', 'the empty seat is a 2등 seat, not the next prize');
+  const last = await run();
+  assert.equal(last.winners[0].tier, '1등 무선 이어폰');
+  assert.equal(last.remaining, 0);
+  const rewards = (await world.workspace(event)).rewards.filter((item) => item.status === 'READY').map((item) => item.name).sort();
+  assert.deepEqual(rewards, ['1등 무선 이어폰', '2등 텀블러', '2등 텀블러']);
+  await put(event, screen.id, { kind: 'base' });
+  assert.equal((await getScreen(harness, token)).json.screen.kind, 'timetable');
+});
+
+test('응모한 사람 중에서: 응모를 받는 동안은 뽑지 않고, 마감한 뒤 응모한 사람만 나온다', async () => {
+  const event = await world.event({ features: [], people: people() });
+  const { screen, token } = await world.screen(event, '무대 TV');
+  const program = ok(await world.run('manager', event, 'draw.program.save', {
+    name: '응모 추첨', quota: 2, newModule: true, requireEntry: true, status: 'OPEN', published: true, overlap: 'PROGRAM',
+    prizeTiers: [{ name: '1등', prize: '머그컵', count: 2 }],
+  })).program;
+  assert.equal(program.requireEntry, true);
+  const both = await world.run('manager', event, 'draw.program.save', { id: program.id, requireLuckyNumber: true });
+  assert.equal(both.status, 400);
+  ok(await world.run('manager', event, 'module.status', { id: program.moduleId, status: 'OPEN' }));
+  await put(event, screen.id, { kind: 'program', display: { type: 'draw', moduleId: program.moduleId, ready: true, programId: program.id } });
+  const chosen = event.participants.slice(0, 2);
+  for (const who of chosen) {
+    const entered = await requestJson(harness.baseUrl, `/api/events/${event.id}/commands`, {
+      method: 'POST', headers: { authorization: `Bearer ${who.ticket}` },
+      body: { commandId: `enter-${who.id}`, command: 'draw.enter', payload: { moduleId: program.moduleId } },
+    });
+    ok(entered);
+  }
+  const open = await world.run('manager', event, 'draw.program.run', { id: program.id, count: 1 });
+  assert.equal(open.status, 409);
+  assert.equal(open.json.code, 'DRAW_ENTRY_OPEN');
+  ok(await world.run('manager', event, 'module.status', { id: program.moduleId, status: 'CLOSED' }));
+  assert.equal((await getScreen(harness, token)).json.board.workspace.display.programId, program.id, 'the TV keeps waiting after the close');
+  const state = (await requestJson(harness.baseUrl, `/api/events/${event.id}/bootstrap`, { cookie: world.cookies.manager })).json.state;
+  assert.equal(state.workspaces[event.id].drawPrograms[0].eligibleCount, 2, 'nobody is inside; the two who entered count');
+  const drawn = ok(await world.run('manager', event, 'draw.program.run', { id: program.id, count: 2 }));
+  assert.deepEqual(drawn.winners.map((item) => item.id).sort(), chosen.map((item) => item.id).sort());
+});
+
+test('직접 꾸민 화면도 TV 한 대에 따로 띄우고, 지우면 늘 나오던 화면으로 돌아간다', async () => {
+  const event = await world.event({ features: [] });
+  const { screen, token } = await world.screen(event, '로비 TV', { kind: 'attendance' });
+  const scene = ok(await world.run('manager', event, 'scene.save', { template: 'notice', title: '점심 식사 시간' })).scene;
+  await put(event, screen.id, { kind: 'program', display: { type: 'scene', sceneId: scene.id } });
+  const shown = (await getScreen(harness, token)).json;
+  assert.equal(shown.board.workspace.display.sceneId, scene.id);
+  assert.deepEqual(shown.board.workspace.scenes.map((item) => item.id), [scene.id]);
+  const main = (await requestJson(harness.baseUrl, `/api/public/events/${event.slug}`)).json.workspace;
+  assert.deepEqual(main.scenes, [], 'the event page never carries what one TV shows');
+  ok(await world.run('manager', event, 'scene.delete', { id: scene.id, expectedRevision: 1 }));
+  assert.equal((await getScreen(harness, token)).json.screen.kind, 'attendance');
+});
+
+test('만들면 그 기능이 저절로 켜지고, 이미 켜진 것은 그대로 두며, 실패한 저장은 켜지 않는다', async () => {
+  const event = await world.event({ features: ['venue'], desks: false });
+  assert.equal((await world.run('manager', event, 'module.save', { type: 'quiz', title: '' })).status, 400);
+  assert.deepEqual(await features(event), ['venue']);
+  ok(await world.run('manager', event, 'module.save', { type: 'qa', title: '무엇이든 물어보세요' }));
+  assert.deepEqual(await features(event), ['venue', 'qa']);
+  ok(await world.run('manager', event, 'module.save', { type: 'qa', title: '두 번째 Q&A' }));
+  assert.deepEqual(await features(event), ['venue', 'qa']);
+});
+
+test('예전 방식으로 연 행사 대형 화면은 열려 있을 때만 콘솔에 보인다', async () => {
+  const event = await world.event({});
+  assert.deepEqual((await world.readScreens(event)).json.main, { lastSeenAt: null, connected: false });
+  assert.equal((await requestJson(harness.baseUrl, `/api/public/events/${event.slug}`)).status, 200);
+  assert.equal((await world.readScreens(event)).json.main.connected, false, 'a phone reading the event page is not a screen');
+  assert.equal((await requestJson(harness.baseUrl, `/api/public/events/${event.slug}?view=board`)).status, 200);
+  assert.equal((await world.readScreens(event)).json.main.connected, true);
+});

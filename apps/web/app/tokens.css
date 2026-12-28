@@ -150,6 +150,7 @@
                         --text-md 15 working body and list titles
                         --text-lg 18 section titles
                         --text-xl 22 sheet and panel titles
+                        --text-ask 25 the one question of a step popup
                         --text-2xl 28 page title
                         --text-num 34 big numbers, only where the number is the job
      Leading/tracking   --lh-tight for titles and numbers, --lh-body for prose;
@@ -173,6 +174,7 @@
   --text-md: 15px;
   --text-lg: 18px;
   --text-xl: 22px;
+  --text-ask: 25px;
   --text-2xl: 28px;
   --text-num: 34px;
   --lh-tight: 1.2;
