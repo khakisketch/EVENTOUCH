@@ -9,7 +9,7 @@ const path = require('node:path');
 const axe = require('axe-core').source;
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
-const { confirmInitialStaffDesk } = require('./audit-staff-direction.cjs');
+const { confirmInitialStaffDesk, holdResend } = require('./audit-staff-direction.cjs');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
 
 async function main() {
@@ -162,6 +162,7 @@ async function main() {
     for (const [index, mode] of ['lost-before', 'lost-after'].entries()) {
       const person = originals[index];
       const retryPage = await context.newPage(); retryPage.setDefaultTimeout(12000);
+      await holdResend(retryPage);
       let intercept = true;
       const requests = [];
       await retryPage.route('**/api/events/*/commands', async route => {

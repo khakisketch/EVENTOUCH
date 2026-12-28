@@ -10,7 +10,7 @@ const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
 const { startStalledResponseProxy } = require('./stalled-response-fixture.cjs');
-const { typeTicket, holdResults, closeSheet, codeField, readCode, confirmDeskDirection } = require('./audit-staff-direction.cjs');
+const { typeTicket, holdResults, closeSheet, codeField, readCode, confirmDeskDirection, holdResend } = require('./audit-staff-direction.cjs');
 let stage = 'setup';
 
 async function confirmInitialDesk(page) {
@@ -325,6 +325,7 @@ async function checkUncertainDeskConflict(browser, fixture, people, readWorkspac
     try {
       await context.addCookies([{ ...cookieForContext(fixture, 'staff'), url: fixture.baseUrl }]);
       const page = await context.newPage();
+      await holdResend(page);
       const commandUrl = `${fixture.baseUrl}/api/events/${fixture.eventId}/commands`;
       const scans = [];
       await page.route(commandUrl, async (route) => {
@@ -424,6 +425,7 @@ async function main() {
     const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
     await context.addCookies([{ ...cookieForContext(fixture, 'staff'), url: fixture.baseUrl }]);
     page = await context.newPage();
+    await holdResend(page);
     const errors = []; page.on('pageerror', error => errors.push(error.message));
     let scanMode = 'lost', correctionMode = 'malformed', rewardMode = 'malformed';
     const scans = [], corrections = [], rewards = [];

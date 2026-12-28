@@ -30,7 +30,7 @@ const axe = require('axe-core').source;
 const jsQR = require('../apps/web/node_modules/jsqr');
 const fixtureLib = require('./audit-fixture.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
-const { confirmInitialStaffDesk, typeTicket, readCode, holdResults, codeField } = require('./audit-staff-direction.cjs');
+const { confirmInitialStaffDesk, typeTicket, readCode, holdResults, codeField, holdResend } = require('./audit-staff-direction.cjs');
 
 const captureRoot = process.env.EVENTOUCH_CAPTURE_ROOT
   || defaultCaptureDir(`lifecycle-${crypto.randomUUID()}`);
@@ -465,6 +465,7 @@ async function main() {
     await staffLogin.waitForURL(/\/staff/, { timeout: 20000 });
     check('staff login lands on the staff hub', true);
     const staffWork = await st.newPage();
+    await holdResend(staffWork);
     staffWork.on('pageerror', (error) => errors.push(`staff: ${error.message}`));
     await staffWork.goto(`${baseUrl}/staff/events/${encodeURIComponent(eventId)}`);
     await staffWork.getByText(/업무 배정이 없습니다/).waitFor({ timeout: 15000 });
@@ -524,7 +525,7 @@ async function main() {
     await typeTicket(staffWork, decodedA);
     await geometry(staffWork, 'staff submit 390', 'button:has-text("입장 처리")', true);
     await staffWork.getByRole('button', { name: '입장 처리', exact: true }).click();
-    await staffWork.getByText(/확인하지 못했습니다|다시 시도/).first().waitFor({ timeout: 15000 });
+    await staffWork.getByText('연결이 끊겨 다시 보내고 있습니다').first().waitFor({ timeout: 15000 });
     check('lost scan response stays uncertain, not failed', true);
     await maskTicketInput(staffWork);
     await staffWork.screenshot({ path: path.join(OUT, '21-scan-uncertain-390.png') });

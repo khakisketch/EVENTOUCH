@@ -5,7 +5,7 @@ const { source: axeSource } = require('axe-core');
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
-const { typeTicket, holdResults, confirmDeskDirection } = require('./audit-staff-direction.cjs');
+const { typeTicket, holdResults, confirmDeskDirection, holdResend } = require('./audit-staff-direction.cjs');
 const { openSheetMoreMenu, openSheetManage } = require('./ui-journey-helpers.cjs');
 (async () => {
   if (!process.env.EVENTOUCH_CAPTURE_ROOT) throw new Error('Set a private EVENTOUCH_CAPTURE_ROOT');
@@ -22,6 +22,7 @@ const { openSheetMoreMenu, openSheetManage } = require('./ui-journey-helpers.cjs
     const staffContext = await browser.newContext({ viewport: { width: 390, height: 900 }, locale: 'ko-KR', reducedMotion: 'reduce' });
     await staffContext.addCookies([{ ...cookieForContext(f, 'staff'), url: f.baseUrl }]);
     const page = await staffContext.newPage(), errors = [], attempts = [];
+    await holdResend(page);
     page.on('pageerror', error => errors.push(error.message));
     await page.route('**/api/events/*/commands', async route => {
       const body = route.request().postDataJSON();

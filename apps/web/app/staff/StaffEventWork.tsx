@@ -59,6 +59,7 @@ import cameraStyles from "../camera-scan.module.css";
 import ConsoleDialog from "../console/console-ui/ConsoleDialog";
 import ConsoleEmptyState from "../console/console-ui/ConsoleEmptyState";
 import { playScanFeedback, primeScanFeedback, type ScanTone } from "./scan-feedback";
+import { resendableStatus, scanAnswerMs, scanResendDelay } from "./scan-resend";
 
 // The scanner (and its decoder) loads only when the operator opens it: the
 // field screen never pays for jsQR until the first scan.
@@ -214,6 +215,8 @@ type PendingScan = {
   place: ScanPlace;
   targetLabel?: string;
   uncertain: boolean;
+  firstSentAt: number;
+  sends: number;
 };
 
 const SCAN_HISTORY_NOTICES = {
@@ -227,7 +230,7 @@ type ScanRecordStatus = keyof typeof SCAN_HISTORY_NOTICES;
 type ScanResult =
   | { kind: "idle" }
   | { kind: "ok"; participantId: string; name: string; action: string; reentry: boolean; booth?: string; place: ScanPlace; checkId?: string; correctionChanged?: true; recordStatus?: ScanRecordStatus; stampGoalPrize?: string }
-  | { kind: "failed"; message: string; uncertain: boolean; place: ScanPlace; requestTicket: string; requestTarget?: string; deskRefreshRequired?: boolean; sourceRefreshRequired?: boolean; manualRefreshRequired?: boolean; boothLimitReached?: boolean; alreadyIn?: boolean; alreadyOut?: boolean; alreadyName?: string; alreadyAt?: string; attendanceReviewRequired?: boolean; eligibilityReviewRequired?: boolean; admissionHold?: { waiting: boolean; canApprove?: boolean; name?: string; company?: string; code?: string }; signedOut?: boolean };
+  | { kind: "failed"; message: string; uncertain: boolean; place: ScanPlace; requestTicket: string; requestTarget?: string; resendIn?: number | null; resent?: boolean; deskRefreshRequired?: boolean; sourceRefreshRequired?: boolean; manualRefreshRequired?: boolean; boothLimitReached?: boolean; alreadyIn?: boolean; alreadyOut?: boolean; alreadyName?: string; alreadyAt?: string; attendanceReviewRequired?: boolean; eligibilityReviewRequired?: boolean; admissionHold?: { waiting: boolean; canApprove?: boolean; name?: string; company?: string; code?: string }; signedOut?: boolean };
 
 function parseRewardList(value: unknown): DeskReward[] | null {
   if (!Array.isArray(value)) return null;
@@ -294,6 +297,7 @@ function admissionHoldDetails(value: unknown, code = ""): { waiting: boolean; ca
 
 // How often an idle, visible desk screen re-reads its staff scope (HD8).
 const DESK_POLL_MS = 15000;
+const SCAN_RESENDING_MESSAGE = "연결되면 저절로 이어집니다.";
 
 function deskFromAddress(): { id: string; direction: DeskDirection | null } {
   const query = new URLSearchParams(window.location.search);
@@ -487,6 +491,20 @@ function HoldFocus({ stepKey, result, target, onRelease }: { stepKey: string; re
 
 function ScanFeedback({ tone, enabled }: { tone: ScanTone; enabled: boolean }) {
   useEffect(() => { playScanFeedback(tone, enabled); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  return null;
+}
+
+// Sends an unanswered scan again by itself (see scan-resend.ts): after its wait, or at once when the device comes back
+// online. A small component, so no hook is added after the early returns.
+function ScanResend({ wait, paused, onSend }: { wait: number; paused: boolean; onSend: () => void }) {
+  const sendRef = useRef(onSend); sendRef.current = onSend;
+  useEffect(() => {
+    if (paused) return;
+    const send = () => sendRef.current();
+    const timer = window.setTimeout(send, wait);
+    window.addEventListener("online", send);
+    return () => { window.clearTimeout(timer); window.removeEventListener("online", send); };
+  }, [wait, paused]);
   return null;
 }
 
@@ -1571,6 +1589,8 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
   const rewardSnapshotCurrent = rewardDataLoaded && !rewardLookupLoading;
   const writeLocked = correctionLocked || orgChanged || assignmentStale || rewardCollectUncertain || receiptLock || receiptRefreshing || rewardLookupLoading || rewardCollectingId !== null;
   const scanUnknown = result.kind === "failed" && result.uncertain && pendingScanRef.current !== null;
+  // The unanswered scan is being sent again by itself: the screen says so instead of asking for a press.
+  const scanResendWait = scanUnknown && result.kind === "failed" ? result.resendIn ?? null : null;
   const manualRefreshRequired = result.kind === "failed" && result.manualRefreshRequired === true;
   const scanControlsLocked = writeLocked || scanUnknown || confirmingDirection;
   const manualSearchTerm = manualQuery.trim().toLocaleLowerCase();
@@ -1599,7 +1619,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
     return groups;
   }, new Map<string, ManualHandoffCandidate>()).values()];
 
-  async function submitTicket(code: string, retrySame = false, person?: DeskParticipant) {
+  async function submitTicket(code: string, retrySame = false, person?: DeskParticipant, resent = false) {
     const activeAssignment = assignment;
     // The row button hands over a person from the loaded roster. Only an approved person whose name and
     // company are still unique in that roster goes through; anything else needs the 책임자 check.
@@ -1638,11 +1658,12 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
     const commandId = retrySame ? pendingScanRef.current!.commandId : pendingScanIdRef.current.get(attempt) ?? randomCommandId();
     const pending: PendingScan = retrySame ? pendingScanRef.current! : {
       eventId: activeScope.eventId, assignmentId: activeAssignment!.id,
-      command: isDesk ? "check.scan" : "booth.visit", payload, commandId, attempt, place: requestPlace, uncertain: false,
+      command: isDesk ? "check.scan" : "booth.visit", payload, commandId, attempt, place: requestPlace, uncertain: false, firstSentAt: Date.now(), sends: 0,
       targetLabel: manualPerson ? `${manualPerson.name} · ${manualPerson.company || "소속 미입력"}` : undefined,
     };
     const requestTicket = "ticket" in pending.payload ? pending.payload.ticket : "";
     pendingScanRef.current = pending;
+    pending.sends += 1;
     pendingScanIdRef.current.set(attempt, commandId);
     // Noted before the answer, so a scan whose reply was lost still shows here once it is recorded.
     if (isDesk) setDeviceChecks(addDeviceCheck(pending.eventId, commandId));
@@ -1650,6 +1671,8 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
     // An abort never proves failure: the retained command ID is used to retry.
     const controller = new AbortController();
     const timeout = window.setTimeout(() => controller.abort(), 15000);
+    // The answer itself is given up sooner than the refresh after it: the same request goes out again by itself.
+    const answerTimeout = window.setTimeout(() => controller.abort(), scanAnswerMs(pending.sends));
     try {
       const res = await operatorFetch(`/api/events/${encodeURIComponent(pending.eventId)}/commands`, {
         method: "POST",
@@ -1680,6 +1703,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
         rewardVerificationId?: unknown;
         details?: unknown;
       } | null;
+      window.clearTimeout(answerTimeout);
       if (!res.ok) {
         if (res.status === 401) setSessionExpired(true);
         // These verdicts are produced only after the server has locked the
@@ -1694,12 +1718,13 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
         const admissionHold = isDesk && res.status === 409 && typeof data?.code === "string" && ADMISSION_HOLD_CODES.includes(data.code);
         const eligibilityReviewRequired = isDesk && res.status === 409 && typeof data?.code === "string" && (["TICKET_STATUS_CONFLICT", "CHECK_OUT_REVIEW_REQUIRED"].includes(data.code) || admissionHold);
         const alreadyOut = isDesk && res.status === 409 && data?.code === "ALREADY_CHECKED_OUT";
-        const uncertain = !deskChanged && !manualChanged && !attendanceReviewRequired && !eligibilityReviewRequired && !sourceUnavailable && (pending.uncertain || res.status >= 500 || [408, 425, 429].includes(res.status));
+        const alreadyIn = isDesk && res.status === 409 && data?.code === "ALREADY_CHECKED_IN";
+        const uncertain = !alreadyIn && !alreadyOut && !deskChanged && !manualChanged && !attendanceReviewRequired && !eligibilityReviewRequired && !sourceUnavailable && (pending.uncertain || res.status >= 500 || [408, 425, 429].includes(res.status));
         if (uncertain) pending.uncertain = true;
         if (!uncertain) {
           pendingScanIdRef.current.delete(attempt);
           pendingScanRef.current = null;
-          if (deskChanged || manualChanged || attendanceReviewRequired || eligibilityReviewRequired || sourceUnavailable) { abandonOperatorAttempt(pending.commandId); forgetOperatorReceipt(pending.commandId); }
+          if (alreadyIn || alreadyOut || deskChanged || manualChanged || attendanceReviewRequired || eligibilityReviewRequired || sourceUnavailable) { abandonOperatorAttempt(pending.commandId); forgetOperatorReceipt(pending.commandId); }
         }
         if (!isDesk && !uncertain && isBoothContextChanged(data?.code)) setBoothStatusStale(true);
         const boothLimitReached = !isDesk && !uncertain && data?.code === "BOOTH_LIMIT_REACHED";
@@ -1709,6 +1734,9 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
           uncertain,
           boothLimitReached,
           alreadyIn: isDesk && res.status === 409 && data?.code === "ALREADY_CHECKED_IN",
+          // Only an answer that never came is sent again; a real refusal waits for the operator.
+          resendIn: uncertain && resendableStatus(res.status) ? scanResendDelay(pending.sends, Date.now() - pending.firstSentAt) : null,
+          resent,
           ...(isDesk && res.status === 409 && data?.code === "ALREADY_CHECKED_IN" ? alreadyInDetails(data?.details) : {}),
           alreadyOut,
           ...(alreadyOut ? alreadyOutDetails(data?.details) : {}),
@@ -1791,12 +1819,21 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
       setManualQuery("");
     } catch {
       pending.uncertain = true;
-      setResult({ kind: "failed", uncertain: true, place: requestPlace, requestTicket, requestTarget: pending.targetLabel, message: pending.targetLabel ? "연결하지 못했습니다. 같은 참가자 요청을 다시 확인하세요." : "연결하지 못했습니다. 같은 업무·티켓으로 다시 시도하세요." });
+      setResult({ kind: "failed", uncertain: true, resendIn: scanResendDelay(pending.sends, Date.now() - pending.firstSentAt), resent, place: requestPlace, requestTicket, requestTarget: pending.targetLabel, message: pending.targetLabel ? "연결하지 못했습니다. 같은 참가자 요청을 다시 확인하세요." : "연결하지 못했습니다. 같은 업무·티켓으로 다시 시도하세요." });
     } finally {
       window.clearTimeout(timeout);
+      window.clearTimeout(answerTimeout);
       scanBusyRef.current = false;
       setSubmitting(false);
     }
+  }
+
+  function resendScan() {
+    const pending = pendingScanRef.current;
+    if (!pending || result.kind !== "failed") return;
+    // A laptop that slept past the limit must not admit someone late: the operator decides from here.
+    if (scanResendDelay(pending.sends, Date.now() - pending.firstSentAt) === null) { setResult({ ...result, resendIn: null }); return; }
+    void submitTicket(result.requestTicket, true, undefined, true);
   }
 
   async function onScan(event: React.FormEvent) {
@@ -2258,7 +2295,9 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
     if (held || writeLocked || submitting || scanBusyRef.current || pendingScanRef.current || receiptRefreshRef.current || rewardRequestRef.current || printPending || sheet === "correct" || sheet === "rewards" || rewardHold) {
       // 한 명씩 처리 중이면 같은 거절 자리(주 동작 위 패널)·소리·재안내를 쓴다(자동 출력 대기, 정정·경품 창, 경품 보류).
       if (deskHold) refuseHeld();
-      else setScannerNotice("방금 찍은 티켓은 처리하지 않았습니다. 화면의 안내를 먼저 끝낸 뒤 다시 찍어 주세요.");
+      else setScannerNotice(scanResendWait !== null
+        ? "방금 찍은 티켓은 처리하지 않았습니다. 앞 사람 처리가 끝나면 다시 찍어 주세요."
+        : "방금 찍은 티켓은 처리하지 않았습니다. 화면의 안내를 먼저 끝낸 뒤 다시 찍어 주세요.");
       return true;
     }
     // H03: 지금 참가자를 「다음 참가자」로 넘기기 전의 스캔은 줄 세우지 않고 돌려보낸다(자격 문자열을 메모리에 쌓지 않고, 다른 사람에게 늦게 입장이 찍히지 않게).
@@ -2468,7 +2507,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
     <div className={prizeStyles.nextActions}>
             {relogin}
             {result.uncertain ? (
-              <ProductButton type="button" ref={retryFailedRef} className="button button-primary" disabled={writeLocked || submitting || scanStatusChecking} onClick={() => { void submitTicket(result.requestTicket, true); }}>
+              <ProductButton type="button" ref={retryFailedRef} className={scanResendWait !== null ? "button button-secondary" : "button button-primary"} disabled={writeLocked || submitting || scanStatusChecking} onClick={() => { void submitTicket(result.requestTicket, true); }}>
                 같은 요청 재확인
               </ProductButton>
             ) : null}
@@ -3293,13 +3332,13 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
             {infoAuto ? <button type="button" className={prizeStyles.overlayTap} aria-label="다음 참가자" onClick={prepareNextParticipant} /> : null}
             <div className={prizeStyles.overlayBody}>
               <span className={prizeStyles.badge} data-tone={stageTone} aria-hidden="true">{stageTone === "info" ? <InfoIcon /> : stageTone === "bad" ? <XIcon /> : <BangIcon />}</span>
-              <h2 className={prizeStyles.kicker}>{failKicker}</h2>
+              <h2 className={prizeStyles.kicker}>{scanResendWait !== null ? "연결이 끊겨 다시 보내고 있습니다" : failKicker}</h2>
               {alreadyDone && result.alreadyName ? <p className={prizeStyles.bigName}>{result.alreadyName}</p> : null}
               {result.kind === "failed" && result.admissionHold?.name ? <p className={prizeStyles.bigName}>{result.admissionHold.name}</p> : null}
               {result.kind === "failed" && result.admissionHold?.name ? (
                 <p className={prizeStyles.subLine}>{result.admissionHold.company || "소속 미입력"}</p>
               ) : null}
-              <p className={`${boothLimitReached || alreadyDone ? "scan-result notice" : "scan-result scan-failure"} ${alreadyDone && result.alreadyName ? prizeStyles.quietMessage : prizeStyles.bigMessage}`} role={boothLimitReached || alreadyDone ? "status" : "alert"}>{approverHoldMessage ?? result.message}</p>
+              <p className={`${boothLimitReached || alreadyDone ? "scan-result notice" : "scan-result scan-failure"} ${alreadyDone && result.alreadyName ? prizeStyles.quietMessage : prizeStyles.bigMessage}`} role={boothLimitReached || alreadyDone ? "status" : "alert"}>{scanResendWait !== null ? SCAN_RESENDING_MESSAGE : approverHoldMessage ?? result.message}</p>
               {alreadyDone && (result.alreadyName || result.alreadyAt) ? (
                 <p className={prizeStyles.subLine}>{[affiliationOf(alreadyPerson), result.alreadyAt ? result.alreadyOut ? `${formatCheckTime(result.alreadyAt)} 퇴장` : `${formatCheckTime(result.alreadyAt)} 입장` : ""].filter(Boolean).join(" · ")}</p>
               ) : null}
@@ -3308,7 +3347,9 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
               ) : null}
               {result.requestTarget ? <p className={prizeStyles.subLine}>확인한 참가자: {result.requestTarget}</p> : null}
               <p id="staff-scan-retry-hint" className={prizeStyles.reason}>
-            {result.signedOut
+            {scanResendWait !== null
+              ? "누르지 않아도 됩니다. 같은 사람이 두 번 처리되지 않습니다. 끝날 때까지 다음 티켓은 찍지 마세요."
+              : result.signedOut
               ? result.uncertain
                 ? "새 탭에서 다시 로그인한 뒤 돌아와 같은 요청 재확인을 누르세요. 그때까지 다른 스캔과 업무 전환은 잠깁니다."
                 : "새 탭에서 다시 로그인한 뒤 돌아와 확인을 누르고 다시 처리하세요. 입력한 내용은 남아 있습니다."
@@ -3544,7 +3585,9 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
       }} />
       <HoldFocus stepKey={holdStepKey} result={result} target={nextParticipantRef} onRelease={() => setScannerNotice((current) => (current === DESK_HOLD_REFUSED_NOTICE ? "" : current))} />
       {refusalSeq > 0 && scannerNotice === DESK_HOLD_REFUSED_NOTICE ? <ScanFeedback key={`refused-${refusalSeq}`} tone="bad" enabled={soundOn} /> : null}
-      {result.kind !== "idle" ? <ScanFeedback key={`tone-${resultSeq}`} tone={result.kind === "ok" ? "ok" : infoFailure ? "info" : "bad"} enabled={soundOn} /> : null}
+      {result.kind !== "idle" ? <ScanFeedback key={`tone-${resultSeq}`} tone={result.kind === "ok" ? "ok" : infoFailure ? "info" : "bad"} enabled={soundOn && !(scanResendWait !== null && result.kind === "failed" && result.resent)} /> : null}
+      {scanResendWait !== null && result.kind === "failed" ? <ScanResend key={`resend-${resultSeq}`} wait={scanResendWait} paused={writeLocked || submitting || scanStatusChecking}
+        onSend={resendScan} /> : null}
 
       {sheet === "code" ? (
         <ConsoleDialog title="티켓 코드 입력" presentation="drawer" stickyChrome onClose={() => setSheet(null)} busy={submitting}>

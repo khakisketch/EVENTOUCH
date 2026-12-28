@@ -1388,6 +1388,9 @@
   .eventWorkPage .fieldApp[data-wide="true"] > * { grid-column: 1; min-width: 0; }
   .eventWorkPage .fieldApp[data-wide="true"] > .eventContext { grid-column: 1 / -1; }
   .eventWorkPage .fieldApp[data-wide="true"] > .deskSide { grid-column: 2; grid-row: 2 / span 20; }
+  /* 연결 끊김·느림 띠가 맨 위 한 줄을 차지하면 옆 칸도 한 줄 내려간다: 안 그러면 가운데 결과가 옆 칸 아래, 화면 밖으로 밀린다(HD11). */
+  .eventWorkPage .fieldApp[data-wide="true"] > :global([data-staff-note]):first-child { grid-column: 1 / -1; }
+  .eventWorkPage .fieldApp[data-wide="true"]:has(> :global([data-staff-note]):first-child) > .deskSide { grid-row: 3 / span 20; }
   .eventWorkPage .fieldApp[data-wide="true"] > .fieldStage { min-height: max(400px, calc(100svh - 270px)); border-radius: var(--r-card); }
   /* One row under the stage, so the whole desk fits a laptop screen without scrolling. */
   .eventWorkPage .fieldApp[data-wide="true"] > .fieldBar { margin-top: var(--s3); padding: var(--s3); border-radius: var(--r-card); box-shadow: none; }

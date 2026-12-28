@@ -70,6 +70,7 @@ test('submitTicket takes a row person only while the roster still shows them as 
   const run = async (target, roster) => {
     const calls = [];
     const sandbox = {
+      scanAnswerMs: () => 6000, scanResendDelay: () => null, resendableStatus: () => false,
       assignment: { id: 'assignment' }, activeScope: { eventId: 'event' }, activeTask: 'desk', deskId: 'desk',
       boothId: '', selectedDesk: { name: '본관', action: 'IN' }, selectedBooth: null, deskParticipants: roster,
       scanBusyRef: { current: false }, pendingScanRef: { current: null }, pendingScanIdRef: { current: new Map() },

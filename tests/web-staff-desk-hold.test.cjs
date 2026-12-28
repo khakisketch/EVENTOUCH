@@ -239,7 +239,7 @@ test("HD4: a human's quick Tab,Tab or Tab,Enter is never swallowed; only a suffi
 });
 
 test("HD3: every refusal during a hold uses the panel notice, and a stale one is cleared when the hold ends another way", () => {
-  assert.match(work, /if \(deskHold\) refuseHeld\(\);\s*else setScannerNotice\("방금 찍은 티켓은 처리하지 않았습니다\. 화면의 안내를 먼저 끝낸 뒤 다시 찍어 주세요\."\);/u);
+  assert.match(work, /if \(deskHold\) refuseHeld\(\);\s*else setScannerNotice\(scanResendWait !== null\s*\? "방금 찍은 티켓은 처리하지 않았습니다\. 앞 사람 처리가 끝나면 다시 찍어 주세요\."\s*: "방금 찍은 티켓은 처리하지 않았습니다\. 화면의 안내를 먼저 끝낸 뒤 다시 찍어 주세요\."\);/u);
   assert.match(work, /useEffect\(\(\) => \{ if \(!stepKey\) onRelease\(\); \}, \[stepKey\]\);/u);
   assert.match(work, /variant=\{deskHold \? "ghost" : "primary"\}\s*className=\{prizeStyles\.scanPrimary\}/u, "the phone camera button is not a second primary while held");
 });

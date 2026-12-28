@@ -9,7 +9,7 @@ const path = require('node:path');
 const axe = require('axe-core').source;
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
-const { confirmInitialStaffDesk, typeTicket } = require('./audit-staff-direction.cjs');
+const { confirmInitialStaffDesk, typeTicket, holdResend } = require('./audit-staff-direction.cjs');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
 let stage = 'setup';
 async function main() {
@@ -108,6 +108,7 @@ async function main() {
     await staff.addCookies([{ ...cookieForContext(f, 'staff'), url: f.baseUrl }]);
     await staff.addInitScript(() => Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia: async () => { throw new DOMException('denied', 'NotAllowedError'); } } }));
     page = await staff.newPage();
+    await holdResend(page);
     page.on('dialog', dialog => dialog.accept());
     const errors = []; page.on('pageerror', error => errors.push(error.message));
     const requests = [];

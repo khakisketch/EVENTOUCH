@@ -7,7 +7,7 @@ const axeSource = require('axe-core').source;
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
-const { typeTicket, codeField, closeSheet, holdResults, withoutCamera } = require('./audit-staff-direction.cjs');
+const { typeTicket, codeField, closeSheet, holdResults, withoutCamera, holdResend } = require('./audit-staff-direction.cjs');
 (async () => {
   if (!process.env.EVENTOUCH_CAPTURE_ROOT) throw new Error('Set a private capture root');
   const out = path.join(process.env.EVENTOUCH_CAPTURE_ROOT, 'staff-direction-review');
@@ -37,6 +37,7 @@ const { typeTicket, codeField, closeSheet, holdResults, withoutCamera } = requir
     await withoutCamera(context);
     await context.addCookies([{ ...cookieForContext(fixture, 'staff'), url: fixture.baseUrl }]);
     const page = await context.newPage(); page.setDefaultTimeout(12000);
+    await holdResend(page);
     const errors = []; const scans = [];
     page.on('pageerror', error => errors.push(error.message));
     page.on('request', request => { if (request.method() === 'POST' && request.url().endsWith('/commands') && request.postDataJSON()?.command === 'check.scan') scans.push(request.postDataJSON()); });

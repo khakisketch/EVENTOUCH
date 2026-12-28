@@ -8,7 +8,7 @@ const path = require('node:path');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
 const { defaultCaptureDir, prepareCaptureDir, ensureRunTmpDir, runStamp } = require('./capture-dir.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
-const { confirmInitialStaffDesk, typeTicket } = require('./audit-staff-direction.cjs');
+const { confirmInitialStaffDesk, typeTicket, holdResend } = require('./audit-staff-direction.cjs');
 
 async function main() {
   const out = process.env.EVENTOUCH_CAPTURE_ROOT
@@ -34,6 +34,7 @@ async function main() {
     const context = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'ko-KR' });
     await context.addCookies([{ ...cookieForContext(fixture, 'staff'), url: fixture.baseUrl }]);
     page = await context.newPage();
+    await holdResend(page);
     page.setDefaultTimeout(12000);
     await page.addInitScript(() => { window.print = () => { window.__printCalls = (window.__printCalls || 0) + 1; }; });
     await page.goto(`${fixture.baseUrl}/staff/events/${fixture.eventId}`, { waitUntil: 'networkidle' });

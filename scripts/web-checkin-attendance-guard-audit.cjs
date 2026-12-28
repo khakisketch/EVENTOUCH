@@ -6,7 +6,7 @@ const { source: axeSource } = require('axe-core');
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
-const { typeTicket, holdResults, codeField, closeSheet, confirmDeskDirection } = require('./audit-staff-direction.cjs');
+const { typeTicket, holdResults, codeField, closeSheet, confirmDeskDirection, holdResend } = require('./audit-staff-direction.cjs');
 const { openSheetManage, openSheetMoreMenu } = require('./ui-journey-helpers.cjs');
 
 async function main() {
@@ -26,6 +26,7 @@ async function main() {
     const staffContext = await browser.newContext({ viewport: { width: 390, height: 900 }, locale: 'ko-KR', reducedMotion: 'reduce' });
     await staffContext.addCookies([{ ...cookieForContext(f, 'staff'), url: f.baseUrl }]);
     const staff = await staffContext.newPage();
+    await holdResend(staff);
     const attempts = []; let fault = 'denial';
     await staff.route('**/api/events/*/commands', async route => {
       const body = route.request().postDataJSON();

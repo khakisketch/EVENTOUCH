@@ -1,4 +1,6 @@
 'use strict';
+const fs = require('node:fs');
+const path = require('node:path');
 // Shared helpers for audits that drive the staff field screen
 // (apps/web/app/staff/StaffEventWork.tsx). The scan screen carries only the
 // camera and three buttons; the typed code, the name search, the recent list
@@ -66,6 +68,17 @@ async function turnCameraOff(page) {
   });
 }
 
+// An unanswered scan is sent again by itself. An audit that reads the unconfirmed screen or presses
+// 「같은 요청 재확인」 itself holds those timers (call before the page loads); the automatic path has its own audit.
+async function holdResend(target) {
+  const source = fs.readFileSync(path.join(__dirname, '../apps/web/app/staff/scan-resend.ts'), 'utf8');
+  const waits = /SCAN_RESEND_WAITS_MS = \[([\d, ]+)\]/.exec(source)[1].split(',').map(Number);
+  await target.addInitScript((held) => {
+    const real = window.setTimeout.bind(window);
+    window.setTimeout = (work, wait, ...rest) => real(work, held.includes(wait) ? 2 ** 31 - 1 : wait, ...rest);
+  }, waits);
+}
+
 async function openCamera(page) {
   await page.getByRole('button', { name: '카메라 켜기', exact: true }).click();
 }
@@ -115,4 +128,4 @@ async function closeSheet(page) {
   if (await dialog.count()) await dialog.getByRole('button', { name: '닫기', exact: true }).first().click();
 }
 
-module.exports = { dismissResult, confirmInitialStaffDesk, confirmDeskDirection, startButton, withoutCamera, holdResults, turnCameraOff, openCamera, codeField, typeTicket, readCode, openRecent, closeSheet };
+module.exports = { dismissResult, confirmInitialStaffDesk, confirmDeskDirection, startButton, withoutCamera, holdResults, holdResend, turnCameraOff, openCamera, codeField, typeTicket, readCode, openRecent, closeSheet };

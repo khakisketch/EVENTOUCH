@@ -5,7 +5,7 @@ const path = require('node:path');
 const { source: axeSource } = require('axe-core');
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
-const { confirmInitialStaffDesk, typeTicket, holdResults } = require('./audit-staff-direction.cjs');
+const { confirmInitialStaffDesk, typeTicket, holdResults, holdResend } = require('./audit-staff-direction.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
 (async () => {
   if (!process.env.EVENTOUCH_CAPTURE_ROOT) throw new Error('Set a private EVENTOUCH_CAPTURE_ROOT');
@@ -33,6 +33,7 @@ const { launchBrowser } = require('./audit-browser.cjs');
     const context = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'ko-KR', reducedMotion: 'reduce' });
     await context.addCookies([{ ...cookieForContext(f, 'staff'), url: f.baseUrl }]);
     const page = await context.newPage(), attempts = [], errors = [];
+    await holdResend(page);
     page.on('pageerror', error => errors.push(error.message));
     const name = booth ? 'booth.visit' : 'check.scan';
     await page.route('**/api/events/*/commands', async route => {

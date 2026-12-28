@@ -9,7 +9,7 @@ const { source: axeSource } = require('axe-core');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
-const { holdResults, typeTicket } = require('./audit-staff-direction.cjs');
+const { holdResults, typeTicket, holdResend } = require('./audit-staff-direction.cjs');
 let stage = 'setup';
 
 async function main() {
@@ -39,6 +39,7 @@ async function main() {
     const staffContext=await browser.newContext({viewport:{width:390,height:844},reducedMotion:'reduce'});
     await staffContext.addCookies([{...cookieForContext(fixture,'staff'),url:fixture.baseUrl}]);
     const staff=await staffContext.newPage();
+    await holdResend(staff);
     const requestUrl=`${fixture.baseUrl}/api/events/${fixture.eventId}/commands`;
     const requests=[];
     staff.on('request',(request)=>{ if(request.url()===requestUrl && request.method()==='POST') { const body=request.postDataJSON(); if(body.command==='booth.visit') requests.push(body); } });

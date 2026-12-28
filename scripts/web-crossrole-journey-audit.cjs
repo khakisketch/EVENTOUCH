@@ -23,7 +23,7 @@ const path = require('node:path');
 const axe = require('axe-core').source;
 const { startAuditFixture } = require('./audit-fixture.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
-const { confirmInitialStaffDesk, typeTicket, readCode, holdResults, codeField } = require('./audit-staff-direction.cjs');
+const { confirmInitialStaffDesk, typeTicket, readCode, holdResults, codeField, holdResend } = require('./audit-staff-direction.cjs');
 const { confirmAction, openSheetManage } = require('./ui-journey-helpers.cjs');
 
 // Each default run gets its own evidence directory. Do not overwrite earlier
@@ -301,6 +301,7 @@ async function main() {
     // ---- Staff @390: hub → assigned work → intercepted-loss retry → check-in ----
     const st = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
     await st.addCookies([{ name: 'etko_session', value: decodeURIComponent(fixture.staff.cookie.slice('etko_session='.length)), url: fixture.baseUrl }]);
+    await holdResend(st);
     const hub = await st.newPage();
     hub.on('pageerror', (error) => errors.push(`staff: ${error.message}`));
     await hub.goto(`${fixture.baseUrl}/staff`);
@@ -400,8 +401,8 @@ async function main() {
       releaseCommitted();
       if (committedStarted) await bounded(committedDone, 'committed scan cleanup');
     }
-    await work.getByText(/확인하지 못했습니다|다시 시도/).first().waitFor({ timeout: 15000 });
-    const uncertainAlert = work.getByRole('alert').filter({ hasText: '처리 응답을 확인하지 못했습니다.' });
+    await work.getByText('연결이 끊겨 다시 보내고 있습니다').first().waitFor({ timeout: 15000 });
+    const uncertainAlert = work.getByRole('alert').filter({ hasText: '연결되면 저절로 이어집니다.' });
     await uncertainAlert.waitFor({ timeout: 15000 });
     await work.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     await maskTicketInput(work);
@@ -420,10 +421,10 @@ async function main() {
       };
       return { heading: heading?.textContent?.trim(), alert: probe(alert), retry: probe(retry), retryFocused: retry === document.activeElement };
     });
-    if (uncertainView.heading !== '처리 결과를 확인하지 못했습니다' || !uncertainView.alert?.inViewport || !uncertainView.retry?.inViewport || !uncertainView.retry?.unobscured || !uncertainView.retryFocused) {
+    if (uncertainView.heading !== '연결이 끊겨 다시 보내고 있습니다' || !uncertainView.alert?.inViewport || !uncertainView.retry?.inViewport || !uncertainView.retry?.unobscured || !uncertainView.retryFocused) {
       console.error('[crossrole-journey] uncertain scan presentation', uncertainView);
     }
-    check('lost scan response stays uncertain, not failed', uncertainView.heading === '처리 결과를 확인하지 못했습니다');
+    check('lost scan response stays uncertain, not failed', uncertainView.heading === '연결이 끊겨 다시 보내고 있습니다');
     check('uncertain scan explanation and retry are visible, reachable and focused', Boolean(uncertainView.alert?.inViewport && uncertainView.alert?.unobscured && uncertainView.retry?.inViewport && uncertainView.retry?.unobscured && uncertainView.retryFocused));
     check('uncertain scan cannot be overwritten by another ticket or desk',
       await work.locator('#staff-ticket').count() === 0 && await work.locator('#staff-desk').isDisabled()
@@ -437,12 +438,12 @@ async function main() {
     const uncertainPlace = await work.locator('[role="region"][aria-label="스캔 결과 미확인"]').getByText(/처리 위치:/).first().innerText().catch(() => '');
     check('uncertain 390 binds the request desk, not the live selection', /처리 위치:\s*감사 입장 데스크\s*·\s*입장/.test(uncertainPlace));
     // Word wrap (390 uncertain): the warning must wrap by word (eojeol),
-    // never split mid-syllable like 티/켓. Computed style plus a Range
-    // boundary probe on 티켓으로 proves the rendered lines.
+    // never split mid-syllable like 저/절. Computed style plus a Range
+    // boundary probe on 저절로 proves the rendered lines.
     const uncertainWrap = await uncertainAlert.evaluate((alert) => {
       const style = getComputedStyle(alert);
       const text = alert.textContent || '';
-      const probe = '티켓으로';
+      const probe = '저절로';
       const node = Array.from(alert.childNodes).find((n) => n.nodeType === 3 && (n.textContent || '').includes(probe));
       let split = null;
       if (node) {
@@ -495,6 +496,7 @@ async function main() {
     const st320 = await browser.newContext({ viewport: { width: 320, height: 568 }, reducedMotion: 'reduce' });
     await st320.addCookies([{ name: 'etko_session', value: decodeURIComponent(fixture.staff.cookie.slice('etko_session='.length)), url: fixture.baseUrl }]);
     const work320 = await st320.newPage();
+    await holdResend(work320);
     work320.on('pageerror', (error) => errors.push(`staff320: ${error.message}`));
     await work320.goto(`${fixture.baseUrl}/staff/events/${fixture.eventId}`);
     await work320.locator('#staff-desk').waitFor({ timeout: 15000 });
