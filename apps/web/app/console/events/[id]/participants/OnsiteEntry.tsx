@@ -149,7 +149,7 @@ const NEXT_STEP: Record<string, string> = {
   DESK_CLOSED: "다른 출입구를 고르거나 「입장·퇴장」에서 「다시 받기」를 누르세요.",
   DESK_ACTION_CHANGED: "출입구가 바뀌어 새로 불러왔습니다. 출입구를 다시 골라 주세요.",
   CHECK_ATTENDANCE_REVIEW_REQUIRED: "참가자 상세의 출입 상태 확인에서 먼저 정리하세요.",
-  CHECK_SOURCE_UNAVAILABLE: "목록을 새로고침한 뒤 다시 시도하세요. 계속되면 조직 관리자에게 문의하세요.",
+  CHECK_SOURCE_UNAVAILABLE: "출입 기록을 읽지 못해 처리하지 않았습니다. 잠시 뒤 다시 눌러 주세요. 계속되면 조직 관리자에게 알려 주세요.",
   TICKET_STATUS_CONFLICT: "신청 상태와 취소 기록을 먼저 확인하세요.",
 };
 const RECORD_STATUS_NOTICE: Record<string, string> = {

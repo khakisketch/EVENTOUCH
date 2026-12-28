@@ -553,8 +553,8 @@ export function LiveScreenBlock(props: {
               />
             ) : (
               <div className={styles.tvOff}>
-                <strong>행사장 화면 기능이 꺼져 있습니다</strong>
-                <span>행사 설정의 기능에서 켜면 이곳에 송출 화면이 보입니다.</span>
+                <strong>아직 화면에 띄운 것이 없습니다</strong>
+                <span>「이벤트 진행」에서 무언가를 띄우면 이곳에 그 화면이 보입니다.</span>
               </div>
             )}
           </DeviceFrame>

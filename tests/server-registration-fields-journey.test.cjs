@@ -56,11 +56,16 @@ after(async () => {
 
 test('REG-02 reserved or malformed item ids are rejected, normal ones accepted', async () => {
   const long = `field-${'a'.repeat(95)}`;
-  for (const id of ['__proto__', 'constructor', 'prototype', 'email', 'Email', 'GROUP', 'ID', 'Status', 'answers', 'has space', 'a/b', '가나다', 'meal',
+  for (const id of ['__proto__', 'constructor', 'prototype', 'Email', 'GROUP', 'ID', 'Status', 'answers', 'has space', 'a/b', '가나다', 'meal',
     'commandId', 'formVersion', 'consent', 'verificationGrant', 'deskId', 'COMMANDID', 'field-', 'field-가', long]) {
     const response = await cmd(eventB, 'field.save', { id, label: '나쁜 항목', type: 'text' });
     assert.equal(response.status, 400, `${id}: ${JSON.stringify(response.json)}`);
   }
+  // 이메일은 참가자 정보에 제 칸이 있어 제 이름으로 더하고 지울 수 있다. 이메일이 아닌 형식은 될 수 없다.
+  for (const type of ['checkbox', 'select', 'text']) assert.equal((await cmd(eventB, 'field.save', { id: 'email', label: '이메일', type, options: ['가', '나'] })).status, 400, type);
+  assert.equal((await cmd(eventB, 'field.save', { id: 'email', label: '이메일', type: 'email' })).status, 200);
+  assert.equal((await cmd(eventB, 'field.save', { id: 'email', label: '직급', type: 'text' })).status, 400, '다른 답이 이메일 칸에 들어가지 않는다');
+  assert.equal((await cmd(eventB, 'field.delete', { id: 'email' })).status, 200);
   const ok = await cmd(eventB, 'field.save', { id: 'field-ok', label: '정상', type: 'text' });
   assert.equal(ok.status, 200, JSON.stringify(ok.json));
   const ws = await stored(eventB);
@@ -215,13 +220,13 @@ test('REG-03 the roster source carries extra items, clamps long values and keeps
   const list = read('app/console/events/[id]/participants/ParticipantList.tsx');
   assert.match(list, /listFields\.map\(\(field\) => <th/);
   const css = read('app/console/events/[id]/participants/participants.module.css');
-  assert.match(css, /\.extraValue \{[^}]*-webkit-line-clamp: 2/);
-  assert.match(css, /\.participantExtra \{[^}]*-webkit-line-clamp: 3/);
-  assert.match(css, /\.rosterTable \.actionColumn \{ position: sticky; right: 0/);
+  assert.match(css, /\.answerColumn > span \{[^}]*-webkit-line-clamp: 2/);
+  assert.match(css, /\.cardMore \{[^}]*-webkit-line-clamp: 2/, 'a phone card keeps long answers to two lines');
+  assert.match(css, /\.table \.actionColumn \{[^}]*position: sticky;[^}]*inset-inline-end: 0/);
 });
 
 test('REG-02 the public signup request sets its envelope keys after the answers', () => {
-  const form = fs.readFileSync(path.join(__dirname, '../apps/web/app/event/[slug]/register/RegisterForm.tsx'), 'utf8');
+  const form = fs.readFileSync(path.join(__dirname, '../apps/web/app/event/[slug]/register/use-application.ts'), 'utf8');
   const loop = form.indexOf('body[field.id] = value === true');
   const envelope = form.indexOf('body.commandId = randomCommandId()');
   assert.ok(loop > 0 && envelope > loop, 'an answer can never overwrite commandId/formVersion/consent');

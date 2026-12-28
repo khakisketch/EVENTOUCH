@@ -60,7 +60,7 @@ async function publishContent(ctx, kind, input) {
   const value = kind === 'venue' ? ctx.workspace.venue
     : ctx.workspace[kind === 'notice' ? 'notices' : 'program'].find(item => item.id === ctx.clean(input.id, 120));
   if (!value) throw ctx.fail(404, '콘텐츠를 찾을 수 없습니다');
-  if (kind === 'venue' && !ctx.event.features.includes('venue')) throw ctx.fail(409, '행사 설정에서 장소 안내 기능을 먼저 켜세요');
+  if (kind === 'venue' && !ctx.event.features.includes('venue')) throw ctx.fail(409, '이 행사에서는 쓰지 않는 기능입니다');
   guardContentRevision(ctx, input, value, true);
   if (kind !== 'venue' && typeof input.published !== 'boolean') throw ctx.fail(400, '게시 상태를 확인하세요', 'published');
   if (kind === 'venue' || input.published) {

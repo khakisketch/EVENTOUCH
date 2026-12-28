@@ -42,8 +42,8 @@ export default function ScenesWorkspace({ eventId }: { eventId: string }) {
   if (!model.features.includes("screen")) {
     return (
       <ConsolePage pageId="programsScene" eventId={eventId}>
-        <ConsoleEmptyState kind="empty" title="대형 화면 기능이 꺼져 있습니다" description="기능을 켜면 대형 화면에 띄울 장면을 만들 수 있습니다."
-          action={<ProductLink variant="ghost" href={`${base}/settings#settings-features`}>기본 설정에서 켜기</ProductLink>} />
+        <ConsoleEmptyState kind="empty" title="아직 만든 화면이 없습니다" description="이벤트 진행에서 「직접 꾸민 화면」을 만들 수 있습니다."
+          action={<ProductLink variant="ghost" href={`${base}/live-board`}>이벤트 진행 열기</ProductLink>} />
       </ConsolePage>
     );
   }

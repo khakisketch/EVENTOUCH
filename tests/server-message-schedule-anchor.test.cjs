@@ -3,6 +3,7 @@
 // 보관하고, 행사 날짜가 바뀌면 제공자에게 넘어간 적 없는 예약만 규칙대로 다시 계산한다.
 const { test: nodeTest } = require('node:test');
 const { readMessageWorkspaceSource } = require('./helpers/message-sources.cjs');
+const { EVENT, loadWebModule } = require('./helpers/web-module.cjs');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const { anchorInstant, followEventDate, normalizeScheduleAnchor } = require('../server/message-schedule-anchor');
@@ -103,11 +104,10 @@ dbTest('campaign stores its rule, rejects a stale one, and event date changes ca
 });
 
 nodeTest('composer sends the rule only for event-relative choices and settings reports what moved', () => {
-  const fs = require('node:fs');
   const messages = readMessageWorkspaceSource();
-  const settings = fs.readFileSync('apps/web/app/console/events/[id]/settings/SettingsWorkspace.tsx', 'utf8');
   assert.match(messages, /scheduled && effectiveScheduleChoice === "EVENT"\) payload\.scheduleAnchor/u);
-  assert.match(messages, /campaign\.scheduleFollow === "CANCELLED_PAST" && campaign\.status === "CANCELLED"/u);
-  assert.match(settings, /response\?\.scheduleFollow/u);
-  assert.match(settings, /행사 기준 메시지 예약:/u);
+  assert.match(messages, /campaign\.scheduleFollow === "CANCELLED_PAST" \? "행사 날짜가 바뀌면서 보낼 시각이 이미 지나, 보내지 않고 취소했습니다/u, 'a reservation the date change cancelled says why');
+  const { dateFollowLines } = loadWebModule(`${EVENT}/settings/setup-model.ts`);
+  assert.deepEqual(dateFollowLines({ scheduleFollow: { moved: 2, cancelled: 1 } }), ['문자·알림톡 예약 2건을 새 날짜에 맞춰 옮겼습니다.', '예약 1건은 새 시각이 이미 지나서 취소했습니다.']);
+  assert.deepEqual(dateFollowLines({ scheduleFollow: { moved: 0, cancelled: 0 } }), []);
 });

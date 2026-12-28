@@ -122,7 +122,7 @@ export default function ProductPreview({ variant }: { variant: Variant }) {
       <div className={styles.report} role="img" aria-label="결과 보고서 구성 예시. 보고서 목록과 PDF 저장, 입장률 분석">
         <div className={styles.reportPage}>
           <p className={styles.crumb}>행사 / 파트너 컨퍼런스</p>
-          <p className={styles.titleRow}><span className={styles.title}>결과 보고서</span><span>기간 분석</span></p>
+          <p className={styles.titleRow}><span className={styles.title}>결과 보고서</span><span>통계</span></p>
           <p className={styles.tabRow}><span>행사 마감</span><b>보고서</b></p>
           <div className={styles.reportBody}>
             <div className={styles.docs}>
@@ -203,12 +203,12 @@ export default function ProductPreview({ variant }: { variant: Variant }) {
   }
 
   return (
-    <div className={`${styles.phone} ${styles.staff}`} role="img" aria-label="스태프 현장 화면 구성 예시. 입장 데스크 선택, 카메라 스캔, 코드 입력·명단 찾기·최근 처리">
+    <div className={`${styles.phone} ${styles.staff}`} role="img" aria-label="스태프 현장 화면 구성 예시. 출입구 선택, 카메라 스캔, 코드 입력·명단 찾기·최근 처리">
       <div className={styles.staffTop}>
         <LandingIcon name="back" size={18} /><span>파트너 컨퍼런스</span><LandingIcon name="more" size={18} />
       </div>
-      <p className={styles.station}><b>입장 데스크 A</b><LandingIcon name="down" size={16} /></p>
-      <p className={styles.modeSwitch}><b>데스크 체크인</b><span>부스 인증</span></p>
+      <p className={styles.station}><b>정문 · 입장</b><LandingIcon name="down" size={16} /></p>
+      <p className={styles.modeSwitch}><b>출입구</b><span>부스</span></p>
       <div className={styles.viewfinder}>
         <i /><i /><i /><i />
         <span className={styles.scanLine} />

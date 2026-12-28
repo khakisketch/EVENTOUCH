@@ -531,7 +531,7 @@ export default function TeamWorkspace() {
           />
         ) : null}
         {showPeopleTabs && peopleFilter === "all" && otherRoleCount > 0 ? (
-          <p className={teamStyles.peopleTabsNote} data-people-total-note>전체 {state.accounts.length}명에는 위 역할 칩에 없는 계정 {otherRoleCount}명이 포함돼 있습니다.</p>
+          <p className={teamStyles.peopleTabsNote} data-people-total-note>전체 {state.accounts.length}명에는 현장 스태프 {otherRoleCount}명이 들어 있습니다.</p>
         ) : null}
         {showInvites && state.invitations.length ? (
           <ConsoleSection headingId="pending-invites" title="대기 중인 초대" surface="plain" width="full">

@@ -215,7 +215,7 @@ function createSolapiProvider(config, { fetchImpl = globalThis.fetch, timeoutMs 
           reason: absent ? 'NOT_FOUND' : response.status === 429 ? 'RATE_LIMITED' : 'PROVIDER_REJECTED',
           status: response.status,
           retryAfterSeconds: Number(response.headers && response.headers.get && response.headers.get('x-retry-after')) || null,
-          error: (payload && (payload.message || payload.errorCode)) || `공급사가 요청을 거부했습니다 (${response.status})`,
+          error: (payload && (payload.message || payload.errorCode)) || `발송 업체가 요청을 거절했습니다 (${response.status})`,
           payload,
         };
       }
@@ -225,7 +225,7 @@ function createSolapiProvider(config, { fetchImpl = globalThis.fetch, timeoutMs 
       return {
         ok: false,
         reason: aborted ? 'TIMEOUT' : 'TRANSPORT',
-        error: aborted ? '공급사 응답이 지연되어 접수 여부를 확인하지 못했습니다' : '공급사에 연결하지 못했습니다',
+        error: aborted ? '발송 업체의 답이 늦어 받았는지 확인하지 못했습니다' : '발송 업체에 연결하지 못했습니다',
       };
     } finally {
       clearTimeout(timer);
@@ -335,7 +335,7 @@ function createSolapiProvider(config, { fetchImpl = globalThis.fetch, timeoutMs 
           participantId: entry.participantId,
           accepted: false,
           reason: 'PROVIDER_REJECTED',
-          error: failure.statusMessage || '공급사가 접수를 거부했습니다',
+          error: failure.statusMessage || '발송 업체가 받지 않았습니다',
           statusCode: failure.statusCode || null,
         });
         continue;
@@ -453,7 +453,7 @@ function createSolapiProvider(config, { fetchImpl = globalThis.fetch, timeoutMs 
   // because the documented MMS contract is JPG — a PNG would be accepted
   // here and then fail provider-side with a worse error.
   async function uploadImage({ bytes, name }) {
-    if (!enabled) return { ok: false, reason: 'NOT_CONFIGURED', error: '메시지 공급사가 연결되지 않았습니다' };
+    if (!enabled) return { ok: false, reason: 'NOT_CONFIGURED', error: '발송 업체가 연결되지 않았습니다' };
     const buffer = Buffer.isBuffer(bytes) ? bytes : null;
     if (!buffer || !buffer.length) return { ok: false, reason: 'NO_IMAGE', error: 'MMS 이미지를 확인하세요' };
     if (buffer.length > MMS_IMAGE_MAX_BYTES) {
@@ -475,7 +475,7 @@ function createSolapiProvider(config, { fetchImpl = globalThis.fetch, timeoutMs 
     const nested = payload.file && typeof payload.file === 'object' ? payload.file : {};
     const imageId = payload.fileId || payload.imageId || payload.id || nested.fileId || nested.imageId || null;
     if (!imageId) {
-      return { ok: false, reason: 'UPLOAD_UNEXPECTED', error: '공급사가 이미지 접수 결과를 확인하지 못했습니다', payload };
+      return { ok: false, reason: 'UPLOAD_UNEXPECTED', error: '발송 업체가 사진을 받았는지 확인하지 못했습니다', payload };
     }
     return { ok: true, imageId };
   }

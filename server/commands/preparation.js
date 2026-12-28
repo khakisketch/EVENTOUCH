@@ -110,7 +110,7 @@ async function transitionStage(ctx, nextStage) {
   }
   if (stage === 'LIVE' && current !== 'LIVE') {
     if (!hasOpenEntryDesk(ctx.workspace)) {
-      throw ctx.fail(409, '입장 데스크를 하나 이상 가동하세요');
+      throw ctx.fail(409, '입장을 받는 출입구를 하나 이상 여세요');
     }
   }
   if (stage === 'ARCHIVED') {
@@ -304,12 +304,12 @@ async function updateFeatures(ctx, input) {
   // Legacy clients may omit this guard; receipt replay has already run.
   if (input.expectedFeatures !== undefined) {
     if (!Array.isArray(input.expectedFeatures) || input.expectedFeatures.some((feature) => typeof feature !== 'string')) {
-      throw ctx.fail(400, '확인한 운영 기능 목록이 올바르지 않습니다', 'expectedFeatures');
+      throw ctx.fail(400, '확인한 기능 목록이 올바르지 않습니다', 'expectedFeatures');
     }
     const expected = new Set(input.expectedFeatures);
     const current = new Set(ctx.event.features);
     if (expected.size !== current.size || [...expected].some((feature) => !current.has(feature))) {
-      throw ctx.fail(409, '운영 기능이 변경되었습니다. 최신 내용을 확인한 뒤 다시 저장하세요', 'expectedFeatures', 'EVENT_FEATURES_CHANGED');
+      throw ctx.fail(409, '켜진 기능이 그사이 바뀌었습니다. 최신 내용을 확인한 뒤 다시 저장하세요', 'expectedFeatures', 'EVENT_FEATURES_CHANGED');
     }
   }
   if (input.features !== undefined && !Array.isArray(input.features)) {
@@ -374,7 +374,7 @@ function saveField(ctx, input) {
     options: type === 'select' ? choices : [],
   };
   if (input.showAtDesk !== undefined && typeof input.showAtDesk !== 'boolean') {
-    throw ctx.fail(400, '현장 데스크 표시 여부를 확인하세요', 'showAtDesk');
+    throw ctx.fail(400, '입장할 때 보일지 확인하세요', 'showAtDesk');
   }
   // Items saved before this flag existed stay hidden at the desk; a client that
   // omits it on an existing item keeps the stored value.
@@ -384,8 +384,9 @@ function saveField(ctx, input) {
   if (['name', 'phone', 'company'].includes(id) && type !== 'text') {
     throw ctx.fail(400, '기본 항목은 짧은 답변 형식을 유지하세요', 'type');
   }
-  // The roster reads this id as the person's address, so it is never a choice or a checkbox.
-  if (id === 'email' && !['text', 'email'].includes(type)) {
+  // The roster reads this id as the person's address. Another kind of answer would be stored as their
+  // address, so only an older event that already keeps it as a short answer may leave it that way.
+  if (id === 'email' && type !== 'email' && !(type === 'text' && existing?.type === 'text')) {
     throw ctx.fail(400, '이메일 항목은 이메일 형식을 유지하세요', 'type');
   }
   if (input.protectExistingAnswers === true) {
@@ -664,32 +665,32 @@ async function saveTimetable(ctx, input) {
   const expected = input.expected;
   if (!expected || typeof expected !== 'object' || Array.isArray(expected) ||
       typeof expected.fileId !== 'string' || typeof expected.alt !== 'string') {
-    throw ctx.fail(400, '이전 타임테이블 상태를 확인하세요', 'expected');
+    throw ctx.fail(400, '이전 시간표 사진 상태를 확인하세요', 'expected');
   }
   const currentFile = current && current.image && typeof current.image.fileId === 'string' ? current.image.fileId : '';
   const currentAlt = current && typeof current.alt === 'string' ? current.alt : '';
   if (currentFile !== expected.fileId || currentAlt !== expected.alt) {
-    throw ctx.fail(409, '다른 운영자가 타임테이블을 변경했습니다. 최신 내용을 확인한 뒤 다시 저장하세요', 'expected');
+    throw ctx.fail(409, '다른 운영자가 시간표 사진을 바꿨습니다. 최신 내용을 확인한 뒤 다시 저장하세요', 'expected');
   }
-  if (!Object.hasOwn(input, 'timetable')) throw ctx.fail(400, '타임테이블 내용을 확인하세요', 'timetable');
+  if (!Object.hasOwn(input, 'timetable')) throw ctx.fail(400, '시간표 사진을 확인하세요', 'timetable');
   if (input.timetable === null) {
     delete ctx.workspace.timetable;
-    return { body: { timetable: null }, auditDetail: '타임테이블 제거' };
+    return { body: { timetable: null }, auditDetail: '시간표 사진 지움' };
   }
   const value = input.timetable;
   if (!value || typeof value !== 'object' || Array.isArray(value) ||
       typeof value.alt !== 'string' || !value.alt.trim() || value.alt.length > 240) {
-    throw ctx.fail(400, '타임테이블 이미지에 대한 설명을 입력하세요', 'timetableAlt');
+    throw ctx.fail(400, '시간표 사진에 대한 설명을 입력하세요', 'timetableAlt');
   }
   const image = await ctx.resolveFile(value.image, {
     eventId: ctx.event.id, contentTypes: ['image/png', 'image/jpeg'], maxBytes: 499999,
   });
   ctx.workspace.timetable = { image, alt: value.alt.trim() };
-  return { body: { timetable: ctx.workspace.timetable }, auditDetail: image.name || '타임테이블 이미지' };
+  return { body: { timetable: ctx.workspace.timetable }, auditDetail: image.name || '시간표 사진' };
 }
 
 async function saveVenue(ctx, input) {
-  if (!ctx.event.features.includes('venue')) throw ctx.fail(409, '행사 설정에서 장소 안내 기능을 먼저 켜세요');
+  if (!ctx.event.features.includes('venue')) throw ctx.fail(409, '이 행사에서는 쓰지 않는 기능입니다');
   // Omission by an older client preserves the existing map. Removing it is
   // an explicit null; any replacement must belong to this event.
   let map = (input.mode === 'draft' ? contentDraft('venue', ctx.workspace.venue).map : ctx.workspace.venue?.map) || null;
@@ -788,7 +789,7 @@ function checkDraftVersion(ctx, input, current) {
   const expected = input.expectedDraftVersion;
   if (expected === undefined || expected === null) return;
   if (expected !== current) {
-    throw ctx.fail(409, '최신 초안을 새로고침한 뒤 다시 시도하세요', 'expectedDraftVersion');
+    throw ctx.fail(409, '그사이 초안이 바뀌었습니다. 바뀐 내용을 보고 다시 저장하세요', 'expectedDraftVersion');
   }
 }
 

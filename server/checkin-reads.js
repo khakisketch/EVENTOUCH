@@ -16,13 +16,13 @@ const CODE_BY_MESSAGE = [
   [/티켓을 찾을 수 없습니다/, 'TICKET_NOT_FOUND'],
   [/참가자를 찾을 수 없습니다/, 'PARTICIPANT_NOT_FOUND'],
   [/티켓 코드를 입력/, 'TICKET_REQUIRED'],
-  [/등록 데스크를 선택/, 'DESK_REQUIRED'],
-  [/배정된 데스크에서만/, 'DESK_NOT_ASSIGNED'],
+  [/출입구를 고르세요/, 'DESK_REQUIRED'],
+  [/배정된 출입구에서만/, 'DESK_NOT_ASSIGNED'],
   [/입장 가능한 티켓이 아닙니다/, 'NOT_ADMITTABLE'],
   [/만료/, 'TICKET_EXPIRED'],
   [/결제/, 'PAYMENT_INCOMPLETE'],
   [/현재 입장 상태가 아닙니다/, 'NOT_INSIDE'],
-  [/데스크 작업을 확인/, 'DESK_CONFIG'],
+  [/출입구가 입장인지 퇴장인지 확인/, 'DESK_CONFIG'],
   [/진행 중에/, 'EVENT_NOT_LIVE'],
 ];
 
@@ -192,7 +192,7 @@ function createCheckinReads(database) {
       for (const row of attempts) if (row.desk_name && !deskNames.has(row.desk_id)) deskNames.set(row.desk_id, row.desk_name);
       const checks = list(workspace.checks).filter(Boolean);
       for (const check of checks) if (check.deskName && !deskNames.has(String(check.deskId))) deskNames.set(String(check.deskId), String(check.deskName));
-      const deskLabel = (id) => deskNames.get(id) || (id ? '삭제된 데스크' : '데스크 없음(관리자 확인)');
+      const deskLabel = (id) => deskNames.get(id) || (id ? '지운 출입구' : '출입구 없음(관리자 확인)');
 
       const fields = [];
       const seen = new Set(['name', 'company', 'phone', 'email', 'group']);

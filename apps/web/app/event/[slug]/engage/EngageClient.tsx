@@ -1398,7 +1398,7 @@ export default function EngageClient({ slug }: { slug: string }) {
               </> : null}
               {conflict.latest.type === "poll" ? <><p>최신 선택지</p><ul>{conflict.latest.options.map((option, index) => <li key={`${option}-${index}`}>{option}</li>)}</ul></> : null}
               {conflict.latest.type === "survey" ? <><p>최신 설문 항목</p><ul>{conflict.latest.questions.map((question, index) => <li key={`${question}-${index}`}>{question}</li>)}</ul></> : null}
-              {conflict.latest.status !== "OPEN" ? <p>{isQuestionDraft ? "현재 참여가 종료되어 질문을 제출할 수 없습니다." : "현재 참여가 종료되어 답변을 제출할 수 없습니다."}</p> : null}
+              {conflict.latest.status !== "OPEN" ? <p>{isQuestionDraft ? "마감되어 질문을 보낼 수 없습니다." : "마감되어 답을 제출할 수 없습니다."}</p> : null}
               {conflict.latestSubmitted ? <p>이 참가자는 이미 답변을 제출했습니다.</p> : null}
               <ProductButton type="button" className="button button-secondary" disabled={submitting !== null} onClick={() => acceptLatestContent(formKey, conflict.latest ?? undefined)}>{baseline && baseline.type !== conflict.latest.type ? "최신 콘텐츠 보기" : isQuestionDraft ? "최신 내용으로 질문 검토" : "최신 내용으로 답변 검토"}</ProductButton>
               <p>확인만으로 제출되지 않습니다.</p>
@@ -1533,7 +1533,7 @@ export default function EngageClient({ slug }: { slug: string }) {
           style={{ ...(state.quizConfig.textColor ? { "--quiz-text": state.quizConfig.textColor } : {}), ...(state.quizConfig.bgColor ? { "--quiz-bg": state.quizConfig.bgColor } : {}) } as React.CSSProperties}>
           <div className={styles.progressText}>
             <p className={styles.progressTitle}>{liveQuiz.setTitle || state.quizConfig.menuTitle || "퀴즈"} 진행 중</p>
-            <p className={styles.progressSub}>{liveQuiz.phase === "INTRO" ? "곧 첫 문항이 열립니다. 이 화면을 그대로 두세요." : `${liveQuiz.index + 1}/${liveQuiz.total}번 문항 · ${liveQuiz.phase === "QUESTION" ? "답안을 제출하세요" : liveQuiz.phase === "CLOSED" ? "접수 마감" : "정답 공개"}`}</p>
+            <p className={styles.progressSub}>{liveQuiz.phase === "INTRO" ? "곧 첫 문제가 나옵니다. 이 화면을 그대로 두세요." : `${liveQuiz.index + 1}/${liveQuiz.total}번 문제 · ${liveQuiz.phase === "QUESTION" ? "답을 제출하세요" : liveQuiz.phase === "CLOSED" ? "접수 마감" : "정답 공개"}`}</p>
           </div>
         </section>
       ) : null}
@@ -1897,7 +1897,7 @@ function ModuleSection(props: {
 
       {module.type === "quiz" ? (
         <>
-          {module.revealed && module.answer ? <p className={styles.revealed}>공개된 정답: {(module.answers.length ? module.answers : [module.answer]).join(" · ")}</p> : null}
+          {module.revealed && module.answer ? <p className={styles.revealed}>정답: {(module.answers.length ? module.answers : [module.answer]).join(" · ")}</p> : null}
           {module.revealed && props.quizResult ? <p className={styles.submitted} role="status">내 결과: {props.quizResult === "CORRECT" ? "정답입니다" : "오답입니다"}</p> : null}
           {module.status === "CLOSED" && !module.revealed ? <p className={styles.help} role="status">접수가 마감되었습니다. 정답 공개를 기다려 주세요.</p> : null}
           {props.submitted ? (
@@ -1908,7 +1908,7 @@ function ModuleSection(props: {
                 event.preventDefault();
                 if (!props.quizAnswer.trim() || !props.canSubmit || busy || props.hasPending) return;
                 if (module.quizKind === "choice" && !module.options.includes(props.quizAnswer)) return;
-                props.onSubmit("response.submit", { moduleId: module.id, answer: props.quizAnswer.trim() }, "퀴즈 답안을 제출했습니다.");
+                props.onSubmit("response.submit", { moduleId: module.id, answer: props.quizAnswer.trim() }, "답을 제출했습니다.");
               }}
             >
               {module.quizKind === "choice" ? (
@@ -1925,7 +1925,7 @@ function ModuleSection(props: {
                 </fieldset>
               ) : (
               <div>
-                <label htmlFor={`quiz-${module.id}`}>내 답안</label>
+                <label htmlFor={`quiz-${module.id}`}>내 답</label>
                 <input
                   id={`quiz-${module.id}`}
                   maxLength={200}
@@ -1940,7 +1940,7 @@ function ModuleSection(props: {
               )}
               {props.generalMessage ? <AttendeeFieldError>{props.generalMessage}</AttendeeFieldError> : null}
               <ProductButton type="submit" className="button button-primary" disabled={!props.quizAnswer.trim() || (module.quizKind === "choice" && !module.options.includes(props.quizAnswer)) || !props.canSubmit || busy || props.hasPending}>
-                {props.submitting === props.formKey ? "제출 중…" : "답안 제출"}
+                {props.submitting === props.formKey ? "제출 중…" : "답 제출"}
               </ProductButton>
             </ValidatedForm>
           )}
@@ -2264,7 +2264,7 @@ function ModuleSection(props: {
         <p className={styles.help}>참가 확정 후 제출할 수 있습니다.</p>
       ) : null}
       {props.approved && !props.submitted && ["poll", "quiz", "survey"].includes(module.type) && module.status !== "OPEN" ? (
-        <p className={styles.help}>현재 참여가 종료되어 답변을 제출할 수 없습니다.</p>
+        <p className={styles.help}>마감되어 답을 제출할 수 없습니다.</p>
       ) : null}
     </div>
   );

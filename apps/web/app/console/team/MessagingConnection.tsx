@@ -64,7 +64,7 @@ export default function MessagingConnection({ onChanged }: { onChanged: () => vo
             summary: connection.serverFallback ? "서버 설정 파일의 값으로 돌아갑니다." : "새로 연결할 때까지 문자와 알림톡, 참가자 인증번호가 나가지 않습니다.",
             confirmLabel: "연결 끊기", danger: true, run: () => { void remove(); },
           })}>연결 끊기</ProductButton> : null}
-          <ProductButton type="button" variant="primary" aria-haspopup="dialog" disabled={removing} onClick={() => { setError(""); setNotice(""); setOpen(true); }}>{connection.connected ? "연결 바꾸기" : "솔라피 연결하기"}</ProductButton>
+          <ProductButton type="button" variant="secondary" aria-haspopup="dialog" disabled={removing} onClick={() => { setError(""); setNotice(""); setOpen(true); }}>{connection.connected ? "연결 바꾸기" : "솔라피 연결하기"}</ProductButton>
         </div>
       </div>
       {notice ? <ConsoleFeedback kind="success">{notice}</ConsoleFeedback> : null}

@@ -31,7 +31,7 @@ export default function NewEventWorkspace({ eventId, kind }: { eventId: string; 
   const listHref = `/console/events/${encodeURIComponent(eventId)}/programs${kind ? `/${encodeURIComponent(kind)}` : ""}`;
   const templates = EVENT_TEMPLATES.filter((template) => !kind || templateProgramKind(template) === kind);
   const backLabel = kind ? CONSOLE_PAGES[programKindPage(kind)].label : "라이브 이벤트";
-  const settingsHref = `/console/events/${encodeURIComponent(eventId)}/settings#settings-features`;
+  const settingsHref = `/console/events/${encodeURIComponent(eventId)}/live-board`;
 
   useEffect(() => {
     let live = true;
@@ -88,7 +88,7 @@ export default function NewEventWorkspace({ eventId, kind }: { eventId: string; 
       description="어떻게 참여할지 선택하세요. 다음 단계에서 제목과 내용을 정합니다."
       back={{ href: listHref, label: backLabel }}
       titleAddon={<span className={styles.step} data-new-event-step="">1 / 2 단계</span>}>
-      {access.kind === "failed" ? <ConsoleFeedback kind="error">이벤트 종류를 불러오지 못했습니다. 새로고침한 뒤 다시 시도하세요.</ConsoleFeedback> : null}
+      {access.kind === "failed" ? <ConsoleFeedback kind="error">이벤트 종류를 불러오지 못했습니다. 화면을 다시 열어 주세요.</ConsoleFeedback> : null}
       {ready && !ready.canManage ? <ConsoleFeedback kind="error">참여 프로그램을 관리할 운영 권한이 없습니다.</ConsoleFeedback> : null}
       {ready && ready.canManage && ready.archived ? <ConsoleFeedback kind="warning">보관된 행사는 읽기 전용입니다. 이벤트를 만들 수 없습니다.</ConsoleFeedback> : null}
       {ready && ready.canManage && !ready.archived && !ready.canWrite ? <ConsoleFeedback kind="warning">이 행사에 대한 콘텐츠 쓰기 권한이 없습니다. 이벤트를 만들 수 없습니다.</ConsoleFeedback> : null}
@@ -107,11 +107,11 @@ export default function NewEventWorkspace({ eventId, kind }: { eventId: string; 
                       <ProgramTypeIcon type={template.icon} />
                       <span className={styles.text}>
                         <b>{template.label}</b>
-                        <span>{off ? "행사 설정에서 이 기능을 켜면 만들 수 있습니다." : template.description}</span>
+                        <span>{off ? "이벤트 진행에서 만들 수 있습니다." : template.description}</span>
                       </span>
                       {selected ? <span className={styles.check} aria-hidden="true">✓</span> : null}
                     </button>
-                    {off && !locked ? <ProductLink variant="ghost" className={styles.enable} href={settingsHref}>{template.label} 기능 켜기</ProductLink> : null}
+                    {off && !locked ? <ProductLink variant="ghost" className={styles.enable} href={settingsHref}>이벤트 진행 열기</ProductLink> : null}
                   </li>
                 );
               })}

@@ -80,7 +80,7 @@ export default function DeskRecentPanel({ eventId, deskId, assignmentId, eventNa
         <PersonPopup eventId={eventId} deskId={deskId} assignmentId={assignmentId} participantId={infoFor.participantId} fallbackName={infoFor.name} onClose={() => setInfoFor(null)}
           actions={!canCorrect && !canReprint ? null : <>
             {canCorrect ? <ProductButton type="button" variant="destructive" disabled={busy} onClick={() => { setInfoFor(null); onCorrect?.(); }}>잘못 처리했어요</ProductButton> : null}
-            {canReprint ? <ProductButton type="button" variant="secondary" disabled={busy} onClick={() => { setPrintFor(infoFor); setInfoFor(null); }}>네임택 인쇄</ProductButton> : null}
+            {canReprint ? <ProductButton type="button" variant="secondary" disabled={busy} onClick={() => { setPrintFor(infoFor); setInfoFor(null); }}>명찰 인쇄</ProductButton> : null}
           </>} />
       ) : null}
       {printFor ? (
@@ -111,11 +111,11 @@ export default function DeskRecentPanel({ eventId, deskId, assignmentId, eventNa
     );
   }
   return (
-    <section className={`${styles.panel}${bare ? ` ${styles.bare}` : ""}`} aria-label="데스크 현황">
+    <section className={`${styles.panel}${bare ? ` ${styles.bare}` : ""}`} aria-label="출입구 현황">
       <div className={styles.counts} data-two={bare ? "true" : undefined} role="group" aria-label="실시간 집계">
         {bare ? null : <p><strong>{count(counts.inside)}</strong><span>현재 입장</span></p>}
         <p><strong>{count(counts.everIn)}</strong><span>누적 입장</span></p>
-        <p><strong>{count(counts.handled)}</strong><span>이 데스크 처리</span></p>
+        <p><strong>{count(counts.handled)}</strong><span>이 출입구 처리</span></p>
       </div>
       <div className={styles.head}>
         <h2>최근 처리</h2>
@@ -133,7 +133,7 @@ export default function DeskRecentPanel({ eventId, deskId, assignmentId, eventNa
               <span className={styles.actions}>
                 <ProductButton type="button" variant="ghost" aria-label={`${check.name} 참가자 정보`} onClick={() => setInfoFor(check)}>정보</ProductButton>
                 {canPrint && check.action === "IN" && !check.corrected ? (
-                  <ProductButton type="button" variant="ghost" aria-label={`${check.name} 네임택 인쇄`} disabled={busy} onClick={() => setPrintFor(check)}>네임택 인쇄</ProductButton>
+                  <ProductButton type="button" variant="ghost" aria-label={`${check.name} 명찰 인쇄`} disabled={busy} onClick={() => setPrintFor(check)}>명찰 인쇄</ProductButton>
                 ) : null}
               </span>
             </li>

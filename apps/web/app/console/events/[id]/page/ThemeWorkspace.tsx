@@ -1999,7 +1999,7 @@ export default function ThemeWorkspace({ eventId, publicBase = null }: { eventId
                   </div>
                   <div className={studio.group}>
                     <p className={studio.groupTitle}>참가자에게 보여줄 곳</p>
-                    <p className={styles.help}>공지 설정은 참가자 홈에도 적용됩니다. 행사 일시·장소를 숨겨도 티켓의 행사일, 시간표의 일시·장소, 부스 지도와 전광판은 별도로 표시될 수 있습니다.</p>
+                    <p className={styles.help}>공지 설정은 참가자 홈에도 적용됩니다. 행사 일시·장소를 숨겨도 티켓의 행사일, 시간표의 일시·장소, 부스 지도와 TV에는 따로 나올 수 있습니다.</p>
                     <div className={studio.switches}>
                       <Switch label="공지 보기" value={state.pageFields.showAnnouncements} onChange={(checked) => updatePageField("showAnnouncements", checked)} isDisabled={editsLocked} />
                       <Switch label="행사 일시 보기" value={state.pageFields.showSchedule} onChange={(checked) => updatePageField("showSchedule", checked)} isDisabled={editsLocked} />

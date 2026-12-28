@@ -229,7 +229,7 @@ function createDomainCommands(database, options = {}) {
         const input = object(payload);
         if (command === 'message.sync' && Object.hasOwn(input, 'id') &&
           object(response.message).id !== clean(input.id, 120)) {
-          throw failure(409, '이전 조회 대상이 다릅니다. 발송 기록에서 다시 확인하세요.', 'id');
+          throw failure(409, '앞에서 확인하던 메시지와 다릅니다. 보낸 내역에서 다시 확인하세요.', 'id');
         }
         return { status: 200, body: structuredClone(response), replayed: true };
       }

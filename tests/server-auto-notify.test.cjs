@@ -2,7 +2,6 @@
 // 자동 안내(2026-11-24 결정): 기본 꺼짐, 규칙별 옵트인, 켜기 전 확정자에게 소급 발송 금지, 한 번만 안내,
 // 리마인드는 예정 시각 뒤 30분 안에서만 만든다. 이 모듈은 발송하지 않고 기존 AUTO 예약 경로가 맡는다.
 const { test: nodeTest } = require('node:test');
-const { readMessageWorkspaceSource } = require('./helpers/message-sources.cjs');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const { materializeForEvent, materializeAutoNotices, eligibleRecipient } = require('../server/auto-notify');
@@ -156,15 +155,11 @@ nodeTest('automatic notices are wired as an opt-in maintenance step and a sectio
   assert.doesNotMatch(maintenance.slice(maintenance.indexOf('} else {')), /materializeAutoNotices\(/u);
   assert.match(fs.readFileSync('server/event-permissions.js', 'utf8'), /'autoNotify\.save': 'messages'/u);
   assert.match(fs.readFileSync('apps/web/lib/event-capabilities.ts', 'utf8'), /"autoNotify\.save": "messages"/u);
-  const messages = readMessageWorkspaceSource();
-  // 2026-12-23 (owner 시안): 자동 안내 sits under the templates on one screen; the old tab address still lands on it.
-  assert.match(messages, /<AutoNotifyPanel/u, 'the workspace draws the panel');
+  // 자동 안내는 템플릿 설정에서 켜져 있을 때만 보인다(owner 2026-12-25). 옛 탭 주소도 그 자리로 간다.
+  const templates = 'apps/web/app/console/events/[id]/messages/templates/';
+  assert.match(fs.readFileSync(`${templates}TemplatesHome.tsx`, 'utf8'), /auto\.rules\.confirmed\.enabled \|\| auto\.rules\.reminder\.enabled \? <AutoNotify /u);
   assert.match(fs.readFileSync('apps/web/app/console/events/[id]/messages/page.tsx', 'utf8'), /"#auto-notify-heading": `\$\{templates\}#auto-notify-heading`/u, 'the old address is forwarded');
-  assert.match(messages, /active=\{state\.integrations\.connected && state\.messageSchedule\?\.autoConfigured === true\}/u);
-  const panel = fs.readFileSync('apps/web/app/console/events/[id]/messages/AutoNotifyPanel.tsx', 'utf8');
-  assert.match(panel, /command: "autoNotify\.save"/u);
-  assert.match(panel, /headingId="auto-notify-heading" title="자동 안내"/u);
-  assert.match(panel, /switchConfirm\.ask\(\{\s*title: next \? "자동 안내를 켤까요\?" : "자동 안내를 끌까요\?"/u, 'the row switch asks before it changes anything');
-  assert.match(panel, /turningOn \? setConfirming\(true\)/u, 'turning a rule on always passes through a confirmation');
-  assert.match(panel, /켜 두면|켠 뒤에 확정되는 사람/u);
+  const panel = fs.readFileSync(`${templates}AutoNotify.tsx`, 'utf8');
+  assert.match(panel, /<h2 id="auto-notify-heading">자동 안내<\/h2>/u);
+  assert.match(panel, /<EventAsk [\s\S]{0,300}?yes=\{on \? "켜기" : "끄기"\}/u, 'the row switch asks before it changes anything');
 });

@@ -122,7 +122,7 @@ export function SceneBoard({ scene, slug, publicBase, logoUrl, venueName, stale,
   useEffect(() => { setOrigin(publicBase ?? window.location.origin); }, [publicBase]);
   const imageUrls = useMemo(() => sceneImageUrls(scene.elements, scene.fileBase), [scene.elements, scene.fileBase]);
   const context = useMemo(() => ({ logoUrl, venueName, pageUrl: attendeePageUrl(origin, slug) }), [logoUrl, venueName, origin, slug]);
-  const label = scene.title || "전광판 장면";
+  const label = scene.title || "직접 꾸민 화면";
   return (
     <section className={styles.boardRoot} aria-live="off" aria-label={label} data-surface={readOnly ? "display" : undefined} data-scene-board>
       {stale ? <div className={styles.stale}>{stale}</div> : null}

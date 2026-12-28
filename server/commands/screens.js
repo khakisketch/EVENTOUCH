@@ -34,7 +34,7 @@ const KIND_LABELS = {
   follow: '행사 대형 화면과 같게',
   welcome: '환영·대기',
   rotation: '자동 순환',
-  timetable: '타임테이블',
+  timetable: '일정표',
   attendance: '입장 현황',
   checkins: '입장·퇴장 고객',
   program: '프로그램 화면',
@@ -44,7 +44,7 @@ const KIND_LABELS = {
 const NAME_POLICY_LABELS = { none: '이름 표시 안 함', masked: '가린 이름', full: '전체 이름' };
 
 function featureEnabled(ctx) {
-  if (!list(ctx.event.features).includes('screen')) throw ctx.fail(409, '행사 설정에서 이 기능을 먼저 켜세요');
+  if (!list(ctx.event.features).includes('screen')) throw ctx.fail(409, '이 행사에서는 쓰지 않는 기능입니다');
 }
 
 // 종료된 행사의 주소는 곧바로 410이라 새로 만들거나 다시 발급해도 쓸 수 없다. 해제·삭제는 막지 않는다.
@@ -97,7 +97,7 @@ function normalizeContent(ctx, value) {
     // 'all' = 모든 출입구. 입장과 퇴장을 한 TV에 함께 보인다(owner 2026-12-28).
     const desk = deskId ? list(ctx.workspace.desks).find((item) => item && String(item.id) === deskId && !item.deletedAt) : null;
     if (deskId !== ALL_DESKS && (!desk || !['IN', 'OUT'].includes(String(desk.action || '').toUpperCase()))) {
-      throw ctx.fail(404, '체크인 결과를 보일 데스크를 찾을 수 없습니다', 'deskId');
+      throw ctx.fail(404, '보여 줄 출입구를 찾을 수 없습니다', 'deskId');
     }
     let showSeconds = CHECKIN_SECONDS_DEFAULT;
     if (source.showSeconds !== undefined) {

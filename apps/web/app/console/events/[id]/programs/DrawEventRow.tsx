@@ -90,8 +90,8 @@ export default function DrawEventRow({ event, eventId, featureOn, canRun, screen
           <EventStepper steps={lifecycleSteps(facts)} rewardsHref={rewardsHref} rewardCount={event.rewardCount} />
           {!featureOn ? (
             <p className={styles.featureOff} role="note">
-              이 유형이 꺼져 있습니다.{" "}
-              <ProductLink href={`${base}/settings#settings-features`}>행사 설정</ProductLink>에서 기능을 먼저 켜세요.
+              참가자에게 보이지 않는 이벤트입니다.{" "}
+              <ProductLink href={`${base}/live-board`}>이벤트 진행</ProductLink>에서 다시 시작하면 보입니다.
             </p>
           ) : null}
           <ul className={styles.factList} aria-label={`${event.title} 현황`}>

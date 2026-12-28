@@ -78,8 +78,8 @@ async function main() {
     const cardColors = await phonePage.locator('li[data-quiz-live]').first().evaluate((el) => { const c = getComputedStyle(el); return [c.backgroundColor, c.color]; });
     assert.deepEqual(cardColors, ['rgb(29, 53, 87)', 'rgb(255, 255, 255)'], 'operator colors reach the current question card');
     await phonePage.screenshot({ path: path.join(SHOTS, 'phone-question-390.png'), fullPage: true });
-    await phonePage.getByLabel('내 답안').fill(' se oul ');
-    await phonePage.getByRole('button', { name: '답안 제출' }).click();
+    await phonePage.getByLabel('내 답').fill(' se oul ');
+    await phonePage.getByRole('button', { name: '답 제출' }).click();
     await phonePage.getByText('제출을 마쳤습니다').waitFor();
     assert.equal((await workspace()).responses.at(-1).autoGrade, true);
 

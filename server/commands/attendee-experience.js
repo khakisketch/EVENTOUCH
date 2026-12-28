@@ -102,7 +102,7 @@ function requireText(ctx, value, label, max, field) {
 }
 
 function requireFeature(ctx, feature) {
-  if (!list(ctx.event.features).includes(feature)) throw ctx.fail(409, '행사 설정에서 이 기능을 먼저 켜세요', feature);
+  if (!list(ctx.event.features).includes(feature)) throw ctx.fail(409, '이 행사에서는 쓰지 않는 기능입니다', feature);
 }
 
 function ensureAttendee(ctx) {
@@ -1083,7 +1083,7 @@ function guardExpectedSpin(ctx, input) {
   }
   const spin = activeDrawSpin(ctx.workspace, Date.parse(ctx.now));
   if (!spin || spin.programId !== programId || spin.startedAt !== startedAt) {
-    throw ctx.fail(409, '전광판 회전이 그사이 끝나 추첨하지 않았습니다. 다른 곳에서 먼저 추첨했거나 회전이 취소·만료되었습니다. 최신 결과를 확인하세요',
+    throw ctx.fail(409, '화면의 회전이 그사이 끝나 추첨하지 않았습니다. 다른 곳에서 먼저 추첨했거나 회전이 취소됐습니다. 최신 결과를 확인하세요',
       'expectedSpin', 'DRAW_SPIN_ENDED');
   }
 }
@@ -1296,7 +1296,7 @@ function startDrawSpin(ctx, input) {
     const masked = screenOn && object(display).hidden === true &&
       displayShowsProgramDraw({ ...object(display), hidden: false }, program, ctx.workspace.modules);
     throw ctx.fail(409, masked
-      ? '전광판이 가려져 있어 회전을 시작하지 않았습니다. 화면 가리기를 풀고 다시 시작하세요'
+      ? '화면이 가려져 있어 회전을 시작하지 않았습니다. 화면을 다시 보이게 한 뒤 돌리세요'
       : '이 추첨이 화면에 나오고 있을 때만 돌릴 수 있습니다. 먼저 화면에 띄우세요', 'programId', 'DRAW_NOT_ON_BOARD');
   }
   // Never spin a stage the stop cannot draw from: the same pool the run uses.

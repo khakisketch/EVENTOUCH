@@ -210,7 +210,7 @@ function normalizeWorkspace(value) {
 // defaults over unrelated malformed or missing legacy data. Reject a write
 // that would itself replace a malformed collection; never silently repair it.
 function workspaceChangesForSave(raw, before, after) {
-  const names = { participants: '참가자 명단을', notices: '공지를', desks: '현장 데스크를', audit: '행사 활동 기록을', venue: '행사 장소를' };
+  const names = { participants: '참가자 명단을', notices: '공지를', desks: '출입구를', audit: '행사 활동 기록을', venue: '행사 장소를' };
   const invalid = (field) => Object.assign(
     new Error(`${names[field] || '행사 기록을'} 확인할 수 없어 저장하지 못했습니다. 화면을 새로 고친 뒤에도 같으면 조직 관리자에게 문의하세요.`),
     { status: 409, code: 'WORKSPACE_DATA_UNAVAILABLE', field },

@@ -643,7 +643,7 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
           setRecipientQuery("");
         }
         const removed = selectedIds.length - retained.length;
-        setCampaignNotice(removed > 0 ? `최신 수신자를 불러왔습니다. 발송할 수 없는 ${removed}명을 선택에서 제외했습니다.` : "최신 수신자를 불러왔습니다. 상태와 그룹을 다시 확인하세요.");
+        setCampaignNotice(removed > 0 ? `최신 명단을 불러왔습니다. 보낼 수 없는 ${removed}명은 뺐습니다.` : "최신 명단을 불러왔습니다. 받는 사람을 다시 확인하세요.");
       }
       setState(ready);
       setStale(false);
@@ -1265,7 +1265,7 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
     }
     const reviewedPeople = new Map(state.kind === "ready" ? state.participants.map(person => [person.id, person]) : []);
     if (selectedIds.some(id => { const person = reviewedPeople.get(id); return !person || !recipientEligible(person); })) {
-      requireRecipientReview("발송할 수 없는 수신자가 있습니다. 최신 목록을 불러와 대상을 다시 확인하세요.");
+      requireRecipientReview("보낼 수 없는 사람이 있습니다. 최신 명단을 불러와 받는 사람을 다시 확인하세요.");
       return false;
     }
     const invalidTickets = draft.body.includes("{{티켓링크}}")
@@ -1276,7 +1276,7 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
     }
     const expectedRecipientVersions = selectedIds.map(id => reviewedPeople.get(id)?.reviewVersion ?? "");
     if (expectedRecipientVersions.some(version => !/^[a-f0-9]{64}$/.test(version))) {
-      requireRecipientReview("발송 대상의 최신 정보가 필요합니다. 수신자 목록을 다시 불러오세요.");
+      requireRecipientReview("받는 사람의 정보가 그사이 바뀌었을 수 있습니다. 최신 명단을 다시 불러오세요.");
       return false;
     }
     if (!draft.body.trim()) {
@@ -1420,7 +1420,7 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
       const refreshed = await refresh(true, true);
       if (activeMessageEventRef.current !== eventId) return;
       if (!refreshed) {
-        setCampaignFieldError({ field: "ids", message: "최신 수신자를 불러오지 못했습니다. 연결을 확인한 뒤 다시 시도하세요." });
+        setCampaignFieldError({ field: "ids", message: "최신 명단을 불러오지 못했습니다. 연결을 확인한 뒤 다시 시도하세요." });
         return;
       }
       setRecipientReviewRequired(false);
@@ -1439,7 +1439,7 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
     const markUnconfirmed = () => {
       uncertainCreateRef.current = pending;
       setUncertainCreate(pending);
-      setCampaignError("발송 요청 결과를 확인하지 못했습니다. 서버 처리 확인 또는 같은 요청 다시 시도를 선택하세요.");
+      setCampaignError("보냈는지 확인하지 못했습니다. 아래에서 처리됐는지 확인하거나 같은 메시지를 다시 보내세요. 두 번 나가지 않습니다.");
     };
     try {
       const result = await postCommand("message.create-charset-reviewed", pending.payload, pending.id);
@@ -1773,13 +1773,13 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
     const campaign = source as Campaign | null;
     strip();
     if (!campaign) {
-      setCampaignError("발송 기록이 바뀌었습니다. 상태를 새로고침한 뒤 다시 시도하세요.");
+      setCampaignError("보낸 내역에서 이 메시지를 찾지 못했습니다. 보낸 내역을 다시 열어 확인하세요.");
       return;
     }
     // 사진 문자였는데 보관된 사진이 없으면 일반 문자로 불러온다. 조용히 바꾸지 않고 알린다(59a83895에서 빠졌던 문장).
     const legacyPhotoLine = campaign.channel === "MMS" && !campaign.imageFileId ? " 기존 사진이 없어 일반 문자로 불러왔습니다. 사진 문자가 필요하면 사진을 다시 첨부하세요." : "";
     // 알림톡은 지금 승인 상태와 맞는 템플릿이 아니면 템플릿을 비운 채 불러오므로, 다시 고르라고 알린다(역시 59a83895에서 빠졌던 문장).
-    const reselectLine = (channel: string, templateUsable: boolean) => (channel === "ALIMTALK" && !templateUsable ? " 승인된 알림톡 템플릿을 다시 선택하세요." : "");
+    const reselectLine = (channel: string, templateUsable: boolean) => (channel === "ALIMTALK" && !templateUsable ? " 알림톡 템플릿도 다시 고르세요." : "");
     if (entry.kind === "copy") {
       // Q5 ordinary copy: content only, recipients cleared, schedule cleared.
       const allowedChannels = ["SMS", "LMS", "MMS", "ALIMTALK"];
@@ -1825,7 +1825,7 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
       if (campaign.status === "CANCELLED") {
         setCampaignError("예약 취소는 확인됐지만 안전하게 불러올 수 없습니다. 내용만 복사합니다. 받는 사람은 새로 고르세요.");
       } else {
-        setCampaignError("취소가 확인되지 않았습니다. 발송 기록에서 취소를 먼저 확인하세요.");
+        setCampaignError("예약이 취소됐는지 확인하지 못했습니다. 보낸 내역에서 먼저 확인하세요.");
         return;
       }
       const allowedChannels = ["SMS", "LMS", "MMS", "ALIMTALK"];
@@ -1850,7 +1850,7 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
       setShowSelectedOnly(false);
       setSendPending(null);
       setCampaignFieldError(null);
-      setReloadSummary(`〈${campaign.title}〉 내용을 불러왔습니다 · 받는 사람은 비워 두었습니다. 새로 고르세요. 예약 시각은 다시 지정하세요.${legacyPhotoLine}${reselectLine(channel, false)}`);
+      setReloadSummary(`〈${campaign.title}〉 내용을 불러왔습니다. 받는 사람과 보낼 시각은 새로 정하세요.${legacyPhotoLine}${reselectLine(channel, false)}`);
       return;
     }
     if (state.kind !== "ready") return;
@@ -1887,8 +1887,8 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
     setCampaignError(null);
     setReloadSummary(
       eligible.length === 0
-        ? `〈${campaign.title}〉 예약을 불러왔습니다 · 선택 가능한 대상이 없습니다 · 제외 ${excluded}명(취소·삭제). 수신자를 새로 선택하세요. 예약 시각은 다시 지정하세요.${legacyPhotoLine}${reselectLine(channel, false)}`
-        : `〈${campaign.title}〉 예약을 불러왔습니다 · 선택 ${eligible.length}명${excluded ? ` · 제외 ${excluded}명(취소·삭제)` : ""}. 새 발송 전 내용·대상을 확인하세요. 예약 시각은 다시 지정하세요.${legacyPhotoLine}${reselectLine(channel, false)}`
+        ? `〈${campaign.title}〉 예약을 불러왔습니다. 신청이 취소되거나 지워진 ${excluded}명을 빼니 받는 사람이 없습니다. 받는 사람과 보낼 시각을 다시 정하세요.${legacyPhotoLine}${reselectLine(channel, false)}`
+        : `〈${campaign.title}〉 예약을 불러왔습니다. 받는 사람은 ${eligible.length}명입니다${excluded ? `(신청이 취소되거나 지워진 ${excluded}명은 뺐습니다)` : ""}. 내용을 확인하고 보낼 시각을 다시 정하세요.${legacyPhotoLine}${reselectLine(channel, false)}`
     );
   }
 
@@ -2196,7 +2196,7 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
       ) : null}
       <ValidatedForm onSubmit={composeRequestReview}>
         <fieldset className={styles.composeLock} disabled={messagesLocked || compositionPending}>
-          <legend className="sr-only">발송 내용과 수신자</legend>
+          <legend className="sr-only">보낼 내용과 받는 사람</legend>
         {/* 2026-12-23 owner 시안: 방법·받는 사람·내용·보낼 때가 한 화면에 모두 보이고, 명단 고르기와 보내기 전 확인은 팝업이다. */}
         <div className={look.sendLayout}>
           <div className={look.sendRows}>
@@ -2394,7 +2394,7 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
                   uncertainCreateRef.current = null;
                   setUncertainCreate(null);
                   setAbandonCreateConfirm(false);
-                  setCampaignError("이전 요청이 발송됐을 수 있습니다. 발송 기록을 확인한 뒤 다시 진행하세요.");
+                  setCampaignError("앞의 메시지가 이미 나갔을 수 있습니다. 보낸 내역을 확인한 뒤 다시 보내세요.");
                 }}
                 onCancel={() => setAbandonCreateConfirm(false)} /> : null}
             </section>
@@ -2633,7 +2633,7 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
         {charsetIssue && !campaignFieldError ? <p className={styles.fieldError} role="status">{charsetIssue.message}</p> : null}
         {eventNameCharsetIssue ? <p className={styles.fieldError} role="note">행사명에 문자로 보낼 수 없는 글자가 있습니다. 행사 설정에서 이름을 바꾸거나 여기서 행사명을 지워 주세요.</p> : null}
         {charsetCandidateIds.size ? <p className={styles.fieldError} role="note">이름에 문자로 보낼 수 없는 글자가 있는 사람이 {charsetCandidateIds.size}명 있습니다. {" "}<ProductButton type="button" className={styles.textButton} variant="ghost" onClick={() => openRecipientPicker({ charset: true })}>누구인지 보기</ProductButton></p> : null}
-        {campaignDraft.body.includes("{{럭키번호}}") ? <p className={styles.help}>럭키번호는 럭키드로우에서 먼저 나눠 줘야 합니다. <ProductLink className={styles.guideAction} variant="ghost" href={`/console/events/${encodeURIComponent(eventId)}/draws`}>럭키드로우 열기 <ArrowRightIcon /></ProductLink></p> : null}
+        {campaignDraft.body.includes("{{럭키번호}}") ? <p className={styles.help}>럭키번호는 이벤트 진행의 럭키드로우에서 먼저 나눠 줘야 합니다. <ProductLink className={styles.guideAction} variant="ghost" href={`/console/events/${encodeURIComponent(eventId)}/live-board`}>이벤트 진행 열기 <ArrowRightIcon /></ProductLink></p> : null}
         {campaignFieldsOf(campaignDraft.body).length ? (
           <div className={look.variableFields} role="group" aria-label="템플릿 칸 입력">
             {campaignFieldsOf(campaignDraft.body).map((field) => (

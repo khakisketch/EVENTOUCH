@@ -155,7 +155,7 @@ test('an-unresolvable-recipient-in-the-provider-response-is-failed-not-ignored',
   const result = await dispatchCampaign(db, provider, dispatchFor(workspace));
 
   assert.equal(result.message.deliveries[0].status, 'FAILED');
-  assert.match(result.message.deliveries[0].error, /확인하지 못했습니다/);
+  assert.match(result.message.deliveries[0].error, /이 사람의 결과를 찾지 못했습니다/);
 });
 
 // --- delivery resolution ---------------------------------------------------
@@ -499,7 +499,7 @@ test('an-mms-provider-without-upload-support-fails-honestly', async () => {
 
     assert.equal(result.accepted, false);
     assert.equal(result.message.status, 'FAILED');
-    assert.match(result.message.deliveries[0].error, /MMS를 지원하지 않는 공급사/);
+    assert.match(result.message.deliveries[0].error, /이 발송 업체로는 사진 문자를 보낼 수 없습니다/);
   } finally {
     if (previous === undefined) delete process.env.STORAGE_DIR;
     else process.env.STORAGE_DIR = previous;

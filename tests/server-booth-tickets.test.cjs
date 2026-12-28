@@ -446,7 +446,7 @@ test('booth-link-survives-ticket-recovery-and-poster-uses-home-route', () => {
   assert.match(recover, /next\.startsWith\(`\/event\/\$\{encodeURIComponent\(slug\)\}\/home\?view=stamp&booth=`\)/);
   assert.match(recover, /router\.push\(next\)/);
   const poster = fs.readFileSync(path.join(__dirname, '../apps/web/app/console/events/[id]/operations/DeskPoster.tsx'), 'utf8');
-  assert.match(poster, /\/home\?view=stamp&booth=/);
+  assert.match(poster, /`home\?view=stamp&booth=\$\{encodeURIComponent\(booth\.id\)\}`/);
 });
 
 test('staff-mode-gacha-spends-and-refuses-through-the-staff-path', async () => {

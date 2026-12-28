@@ -92,13 +92,13 @@ function createMessagingProvider(config, { fetchImpl = globalThis.fetch, timeout
 
       if (!response.ok) {
         if (response.status === 408 || response.status === 429 || response.status >= 500) {
-          return { delivered: false, reason: 'UNCONFIRMED', status: response.status, error: '공급사의 접수 여부를 확인하지 못했습니다' };
+          return { delivered: false, reason: 'UNCONFIRMED', status: response.status, error: '발송 업체가 받았는지 확인하지 못했습니다' };
         }
         return {
           delivered: false,
           reason: 'PROVIDER_REJECTED',
           status: response.status,
-          error: (payload && payload.error) || `공급사가 요청을 거부했습니다 (${response.status})`,
+          error: (payload && payload.error) || `발송 업체가 요청을 거절했습니다 (${response.status})`,
         };
       }
       if (payload && payload.ok === false) {
@@ -106,11 +106,11 @@ function createMessagingProvider(config, { fetchImpl = globalThis.fetch, timeout
           delivered: false,
           reason: 'PROVIDER_REJECTED',
           status: response.status,
-          error: payload.error || '공급사가 발송을 거부했습니다',
+          error: payload.error || '발송 업체가 발송을 거절했습니다',
         };
       }
       if (!payload || typeof payload !== 'object' || Array.isArray(payload) || payload.ok !== true) {
-        return { delivered: false, reason: 'UNCONFIRMED', status: response.status, error: '공급사의 접수 여부를 확인하지 못했습니다' };
+        return { delivered: false, reason: 'UNCONFIRMED', status: response.status, error: '발송 업체가 받았는지 확인하지 못했습니다' };
       }
       return {
         delivered: true,
@@ -122,7 +122,7 @@ function createMessagingProvider(config, { fetchImpl = globalThis.fetch, timeout
       return {
         delivered: false,
         reason: aborted ? 'TIMEOUT' : 'TRANSPORT',
-        error: aborted ? '공급사 응답이 지연되어 발송을 확인하지 못했습니다' : '공급사에 연결하지 못했습니다',
+        error: aborted ? '발송 업체의 답이 늦어 보냈는지 확인하지 못했습니다' : '발송 업체에 연결하지 못했습니다',
       };
     } finally {
       clearTimeout(timer);
@@ -271,7 +271,7 @@ async function dispatchCampaign(database, provider, dispatch, { now = new Date()
           reference: `${dispatch.messageId}:${recipient.participantId}`,
         });
       }
-    } catch { outcome = { delivered: false, reason: 'TRANSPORT', error: '공급사의 접수 여부를 확인하지 못했습니다' }; }
+    } catch { outcome = { delivered: false, reason: 'TRANSPORT', error: '발송 업체가 받았는지 확인하지 못했습니다' }; }
     results.push({ ...recipient, ...outcome });
   }
 
@@ -314,7 +314,7 @@ async function dispatchCampaign(database, provider, dispatch, { now = new Date()
         unknown += 1;
         delivery.status = 'SENDING';
         delivery.genericProviderResult = 'UNKNOWN';
-        delivery.error = '공급사 접수 여부를 확인하지 못했습니다';
+        delivery.error = '발송 업체가 받았는지 확인하지 못했습니다';
       } else {
         delivery.status = 'FAILED';
         delivery.genericProviderResult = 'NOT_ACCEPTED';
@@ -331,7 +331,7 @@ async function dispatchCampaign(database, provider, dispatch, { now = new Date()
         if (completed.has(delivery.participantId) || attemptedRecipients.has(delivery.participantId)) continue;
         delivery.status = 'FAILED';
         delivery.genericProviderResult = 'NOT_ACCEPTED';
-        delivery.error = '발송 조건이 변경되어 공급사에 제출하지 않았습니다';
+        delivery.error = '보내는 조건이 바뀌어 보내지 않았습니다';
         delivery.at = now;
       }
     }
@@ -403,7 +403,7 @@ async function dispatchCampaignBatch(database, provider, dispatch, { now = new D
     if (!image.ok) {
       batchResult = failAllRecipients(dispatch, image.reason, image.error);
     } else if (!provider || typeof provider.uploadImage !== 'function') {
-      batchResult = failAllRecipients(dispatch, 'MMS_UNSUPPORTED', 'MMS를 지원하지 않는 공급사입니다');
+      batchResult = failAllRecipients(dispatch, 'MMS_UNSUPPORTED', '이 발송 업체로는 사진 문자를 보낼 수 없습니다');
     } else {
       let uploaded;
       try {
@@ -482,7 +482,7 @@ async function dispatchCampaignBatch(database, provider, dispatch, { now = new D
       const outcome = byParticipant.get(delivery.participantId);
       if (!outcome) {
         delivery.status = 'FAILED';
-        delivery.error = (batchResult && batchResult.error) || '공급사 응답에서 이 수신자를 확인하지 못했습니다';
+        delivery.error = (batchResult && batchResult.error) || '발송 업체의 답에서 이 사람의 결과를 찾지 못했습니다';
         delivery.at = now;
         continue;
       }

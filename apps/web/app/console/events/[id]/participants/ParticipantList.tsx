@@ -169,14 +169,14 @@ async function readRosterNameTagIdentity(eventId: string, participantId: string,
     if (!["DRAFT", "READY", "LIVE", "ENDED", "ARCHIVED"].includes(stage)) throw new Error(unavailable);
     if (!["DRAFT", "READY", "LIVE"].includes(stage) ||
         !(canWriteEvent(capabilities, "participant.status") || canWriteEvent(capabilities, "participant.update"))) {
-      throw new Error("행사 상태나 업무 권한이 바뀌었습니다. 명단을 새로고침해 확인해 주세요.");
+      throw new Error("행사 상태나 업무 권한이 바뀌었습니다. 창을 닫고 다시 확인해 주세요.");
     }
     const matches = workspace.participants.filter((item): item is Record<string, unknown> =>
       typeof item === "object" && item !== null && !Array.isArray(item) && (item as Record<string, unknown>).id === participantId);
     const person = matches[0];
     if (matches.length !== 1 || typeof person.name !== "string" || !person.name.trim() ||
         typeof person.company !== "string" || typeof person.status !== "string") throw new Error(unavailable);
-    if (person.status !== "APPROVED") throw new Error("참가 확정 상태가 바뀌었습니다. 명단을 새로고침해 확인해 주세요.");
+    if (person.status !== "APPROVED") throw new Error("참가 확정 상태가 바뀌었습니다. 창을 닫고 명단을 확인해 주세요.");
     return { name: person.name, company: person.company, eventName: event.name };
   } catch (failure) {
     if (signal.aborted) throw failure;
@@ -921,7 +921,7 @@ export default function ParticipantList({ eventId, register = false }: { eventId
       const bootstrap = boot?.state;
       if (!meRes.ok || !bootRes.ok || !me?.user || !bootstrap) {
         if (keepReady) {
-          setRefreshError("최신 목록을 불러오지 못했습니다. 내려받기는 최신 목록 확인 후 이용할 수 있습니다. 연결을 확인하고 새로고침하세요.");
+          setRefreshError("최신 명단을 불러오지 못해 조금 전 명단을 보여 주고 있습니다. 내려받기는 다시 불러온 뒤에 할 수 있습니다.");
           return false;
         }
         // A scoped 403/404 means the event is outside this identity's
@@ -1085,7 +1085,7 @@ export default function ParticipantList({ eventId, register = false }: { eventId
     } catch {
       if (!isCurrent()) return false;
       if (keepReady) {
-        setRefreshError("최신 목록을 불러오지 못했습니다. 내려받기는 최신 목록 확인 후 이용할 수 있습니다. 연결을 확인하고 새로고침하세요.");
+        setRefreshError("최신 명단을 불러오지 못해 조금 전 명단을 보여 주고 있습니다. 내려받기는 다시 불러온 뒤에 할 수 있습니다.");
         return false;
       }
       setState({ kind: "failed", message: "연결하지 못했습니다. 다시 시도하세요." });
@@ -1380,7 +1380,7 @@ export default function ParticipantList({ eventId, register = false }: { eventId
         setAddUnconfirmed(true);
         setAddError({ message: "연결하지 못했습니다. 같은 내용으로 다시 시도하세요.", field: null });
       } else {
-        setFailure("참가자는 등록됐지만 목록을 갱신하지 못했습니다. 새로고침해 확인하세요.");
+        setFailure("참가자는 등록됐습니다. 명단에는 잠시 뒤 나타납니다.");
       }
     } finally {
       writeBusyRef.current = false;

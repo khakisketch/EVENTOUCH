@@ -127,7 +127,7 @@ async function streamPhotoArchive(req, res, security, { account, eventId, refs, 
     } catch (error) {
       if (error && error.status === 404) {
         throw Object.assign(
-          new Error('사진 원본 일부를 찾을 수 없어 ZIP을 만들지 못했습니다. 목록을 새로고침하거나 원본 상태를 확인하세요.'),
+          new Error('사진 원본 일부를 찾을 수 없어 한꺼번에 내려받지 못했습니다. 사진을 하나씩 내려받아 주세요.'),
           { status: 409 }
         );
       }

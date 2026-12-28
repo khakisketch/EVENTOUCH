@@ -55,8 +55,8 @@ export function TemplateGroups({ eventId, settingsHref, isTypeEnabled, isDrawEna
                   <ProgramTypeIcon type={template.icon} />
                   <span className={styles.templateText}>
                     <b>{template.label}</b>
-                    <span>{off ? "행사 설정에서 이 기능을 켜면 만들 수 있습니다." : template.description}</span>
-                    {off ? <ProductLink variant="ghost" className={styles.templateEnable} href={settingsHref}>기능 켜기</ProductLink> : null}
+                    <span>{off ? "이벤트 진행에서 만들 수 있습니다." : template.description}</span>
+                    {off ? <ProductLink variant="ghost" className={styles.templateEnable} href={settingsHref}>이벤트 진행 열기</ProductLink> : null}
                   </span>
                 </>
               );

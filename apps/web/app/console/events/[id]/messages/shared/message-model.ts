@@ -272,7 +272,7 @@ const FIELD_LABELS: Record<string, string> = {
   name: "템플릿 이름",
   channel: "메시지 채널",
   body: "메시지 내용",
-  solapiTemplateId: "공급사 승인 ID",
+  solapiTemplateId: "알림톡 승인 번호",
   title: "발송 제목",
   templateId: "승인된 알림톡 템플릿",
   imageFileId: "첨부 이미지",
@@ -479,13 +479,13 @@ function parseRecipientChanges(value: unknown, count: number): ChangeDetails | n
 // 통신사 도착 확인 = 「도착 완료」, 실패 = 「실패 · 사유」, 확인 불가 = 「확인 필요」.
 type StatusView = { label: string; sub: string; tone: StatusPillTone };
 
-// 공급사(솔라피) 실패 코드·사유를 운영자가 읽는 말로 바꾼다. 모르는 코드는 공급사 사유를 그대로 보여 준다.
+// 발송 업체(솔라피) 실패 코드·사유를 운영자가 읽는 말로 바꾼다. 모르는 코드는 업체가 준 사유를 그대로 보여 준다.
 function failureReasonLabel(statusCode: string, providerReason: string): string {
   if (statusCode === "3113") return "번호도용문자차단서비스";
   if (statusCode === "1061" || /발신\s*번호/.test(providerReason)) return "발신번호 미등록";
   const reason = providerReason.trim();
   if (reason) return reason;
-  return statusCode ? `공급사 코드 ${statusCode}` : "사유 미확인";
+  return statusCode ? `발송 업체 코드 ${statusCode}` : "사유 미확인";
 }
 
 function campaignStatusView(status: string): StatusView {

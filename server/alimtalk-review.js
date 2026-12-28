@@ -54,7 +54,7 @@ function findTemplate(ctx, input) {
 function requestReview(ctx, input) {
   const template = findTemplate(ctx, input);
   const version = Number.isSafeInteger(template.version) && template.version >= 0 ? template.version : 0;
-  if (input.expectedVersion !== version) throw ctx.fail(409, '템플릿이 변경됐습니다. 목록을 새로고침한 뒤 다시 확인하세요', 'expectedVersion');
+  if (input.expectedVersion !== version) throw ctx.fail(409, '그사이 템플릿이 바뀌었습니다. 바뀐 내용을 보고 다시 눌러 주세요', 'expectedVersion');
   if (template.solapiTemplateId) throw ctx.fail(409, '이미 승인된 템플릿입니다', 'id');
   const old = template.review || null;
   if (old && old.status === 'INSPECTING') throw ctx.fail(409, '이미 승인을 요청했습니다. 결과가 나오면 저절로 표시됩니다', 'id');

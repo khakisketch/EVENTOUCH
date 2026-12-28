@@ -63,7 +63,7 @@ function requireText(ctx, value, label, max, field) {
 }
 
 function featureEnabled(ctx, feature) {
-  if (!list(ctx.event.features).includes(feature)) throw ctx.fail(409, '행사 설정에서 이 기능을 먼저 켜세요');
+  if (!list(ctx.event.features).includes(feature)) throw ctx.fail(409, '이 행사에서는 쓰지 않는 기능입니다');
 }
 
 function ensureAttendeeCanSubmit(ctx) {
@@ -556,12 +556,12 @@ function manageQuestion(ctx, input) {
     }
     if (expected.text !== String(question.text || '') || expected.answer !== String(question.answer || '') ||
         expected.approved !== (question.approved === true)) {
-      throw ctx.fail(409, '질문 또는 답변 상태가 변경되었습니다. 최신 내용을 확인한 뒤 다시 검토하세요',
+      throw ctx.fail(409, '그사이 질문이 바뀌었습니다. 바뀐 내용을 보고 다시 눌러 주세요',
         'expectedQuestion', 'QUESTION_MANAGEMENT_CHANGED');
     }
   }
   if (question.edited === true && input.expectedText !== question.text) {
-    throw ctx.fail(409, '질문이 변경되었습니다. 새로고침한 뒤 다시 검토하세요');
+    throw ctx.fail(409, '그사이 질문이 바뀌었습니다. 바뀐 내용을 보고 다시 눌러 주세요');
   }
   const answer = ctx.clean(input.answer, 500);
   // An answer is optional: the speaker often answers on stage, so a question
@@ -578,7 +578,7 @@ function editQuestion(ctx, input) {
   requireModule(ctx, question.moduleId, 'qa');
   const pendingId = question.pendingEdit && question.pendingEdit.id || '';
   if (input.expectedText !== question.text || input.expectedPendingId !== pendingId || input.expectedApproved !== (question.approved === true)) {
-    throw ctx.fail(409, '질문이 변경되었습니다. 새로고침한 뒤 다시 확인하세요');
+    throw ctx.fail(409, '그사이 질문이 바뀌었습니다. 바뀐 내용을 보고 다시 고쳐 주세요');
   }
   const text = requireText(ctx, input.text, '질문', 500, 'text');
   // A new submission supersedes the previous private decision.
@@ -600,7 +600,7 @@ function approveQuestionEdit(ctx, input) {
   if (module.type !== 'qa') throw ctx.fail(409, 'Q&A 프로그램과 연결된 질문이 아닙니다');
   if (question.approved !== true || !question.pendingEdit || question.pendingEdit.id !== input.expectedEditId ||
       question.text !== input.expectedText || question.answer !== input.expectedAnswer) {
-    throw ctx.fail(409, '질문 또는 수정안이 변경되었습니다. 새로고침한 뒤 다시 검토하세요');
+    throw ctx.fail(409, '그사이 질문이 바뀌었습니다. 바뀐 내용을 보고 다시 눌러 주세요');
   }
   question.text = question.pendingEdit.text;
   question.edited = true;
@@ -617,7 +617,7 @@ function rejectQuestionEdit(ctx, input) {
   if (module.type !== 'qa') throw ctx.fail(409, 'Q&A 프로그램과 연결된 질문이 아닙니다');
   if (question.approved !== true || !question.pendingEdit || question.pendingEdit.id !== input.expectedEditId ||
       question.pendingEdit.text !== input.expectedNewText || question.text !== input.expectedText || question.answer !== input.expectedAnswer) {
-    throw ctx.fail(409, '질문 또는 수정안이 변경되었습니다. 새로고침한 뒤 다시 검토하세요');
+    throw ctx.fail(409, '그사이 질문이 바뀌었습니다. 바뀐 내용을 보고 다시 눌러 주세요');
   }
   if (typeof input.reason !== 'string' || !input.reason.trim() || input.reason.trim().length > 300) {
     throw ctx.fail(400, '반려 사유를 300자 이내로 입력하세요', 'reason');
@@ -1395,7 +1395,7 @@ function parseQuizScreens(ctx, value) {
   if (!Array.isArray(ids) || ids.length > 50) throw ctx.fail(400, '보여 줄 화면을 확인하세요', 'screens');
   const wanted = [...new Set(ids.map((id) => ctx.clean(id, 120)).filter(Boolean))];
   const known = list(ctx.workspace.screens).filter((item) => item && typeof item === 'object' && !item.deletedAt && !item.revokedAt);
-  if (wanted.length && !list(ctx.event.features).includes('screen')) throw ctx.fail(409, '행사 설정에서 스크린 기능을 먼저 켜세요', 'screens');
+  if (wanted.length && !list(ctx.event.features).includes('screen')) throw ctx.fail(409, '이 행사에서는 쓰지 않는 기능입니다', 'screens');
   const screens = wanted.map((id) => {
     const found = known.find((item) => item.id === id);
     if (!found) throw ctx.fail(404, '스크린을 찾을 수 없거나 접근이 해제되었습니다', 'screens');

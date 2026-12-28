@@ -348,7 +348,7 @@ export default async function EventPage({
                 <a className={styles.timetableLink} href={timetable.src} target="_blank" rel="noopener noreferrer">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img className={styles.timetableImage} src={timetable.src} alt={timetable.alt} loading="lazy" decoding="async" />
-                  <span className={styles.zoomHint}>타임테이블 크게 보기</span>
+                  <span className={styles.zoomHint}>시간표 크게 보기</span>
                 </a>
               ) : null}
               {!program.length && !timetable ? <p className={styles.timetableEmpty}>아직 등록된 시간표가 없습니다.</p> : null}

@@ -109,7 +109,7 @@ export default function PersonErase({ eventId, person, onRefresh, onClose, onDon
         forgetOperatorReceipt(attempt.commandId);
         attemptRef.current = null; setPending(null);
         const code = text(body?.code);
-        setError(code === "PARTICIPANT_ALREADY_ERASED" ? "이미 개인정보가 삭제된 참가자입니다. 명단을 새로고침해 확인하세요."
+        setError(code === "PARTICIPANT_ALREADY_ERASED" ? "이미 개인정보가 삭제된 참가자입니다."
           : code === "PARTICIPANT_CHANGED" ? "참가자 정보가 바뀌었습니다. 닫고 최신 명단을 확인한 뒤 다시 시도하세요."
           : text(body?.error) || "개인정보를 삭제하지 못했습니다.");
         return;

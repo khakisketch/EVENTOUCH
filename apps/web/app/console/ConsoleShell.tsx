@@ -1028,9 +1028,9 @@ function ConsoleShellFrame({ children }: { children: React.ReactNode }) {
     if (pageId === "messages") {
       if (showManualDueBadge) return <span className="nav-badge" role="img" aria-label="보내기를 기다리는 예약이 있습니다" title="보내기를 기다리는 예약이 있습니다.">확인</span>;
       return showMessageAttentionBadge ? (
-        <span className="nav-badge" role="img" aria-label="발송 기록에 확인할 항목이 있습니다" title="확인할 발송 기록이 있습니다.">확인</span>
+        <span className="nav-badge" role="img" aria-label="보낸 내역에 확인할 것이 있습니다" title="보낸 내역에 확인할 것이 있습니다.">확인</span>
       ) : showMessageSummaryUnknown ? (
-        <span className="nav-badge" role="img" aria-label="예약 발송 상태를 확인하지 못했습니다" title="예약 발송 상태를 확인하지 못했습니다. 발송 기록에서 확인해 주세요.">상태 확인</span>
+        <span className="nav-badge" role="img" aria-label="예약 발송 상태를 확인하지 못했습니다" title="예약 발송 상태를 확인하지 못했습니다. 보낸 내역에서 확인해 주세요.">상태 확인</span>
       ) : null;
     }
     return null;

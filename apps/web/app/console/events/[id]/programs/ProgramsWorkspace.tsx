@@ -1517,7 +1517,7 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
     // Pre-block instead of sending for a predictable 409: the server only
     // saves module types whose feature flag is on.
     if (!isTypeEnabled(draft.type)) {
-      setDialogFieldError({ field: "type", message: "꺼져 있는 기능의 콘텐츠는 저장할 수 없습니다. 행사 설정에서 기능을 먼저 켜세요." });
+      setDialogFieldError({ field: "type", message: "이 행사에서 아직 쓰지 않는 종류라 여기서는 저장할 수 없습니다. 「이벤트 진행」에서 만들어 주세요." });
       return;
     }
     const wasCreate = !draft.id;
@@ -2320,7 +2320,7 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
     );
   }
 
-  const settingsHref = `/console/events/${encodeURIComponent(eventId)}/settings#settings-features`;
+  const settingsHref = `/console/events/${encodeURIComponent(eventId)}/live-board`;
 
   // A row's 띄우기 / 내리기: shown only to an account that can write display.set, for a row whose
   // output the 현장 모드 picker would offer (or that is on air now, to take it off).
@@ -2442,7 +2442,7 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
     !state.screen.screenOn ? (
       <p className={styles.screenOff} data-screen-line="off">
         <StatusPill tone="wait" size="sm">대형 화면 꺼짐</StatusPill>
-        <ProductLink variant="ghost" href={settingsHref}>행사 설정에서 켜기</ProductLink>
+        <ProductLink variant="ghost" href={settingsHref}>이벤트 진행에서 띄우기</ProductLink>
       </p>
     ) : (
       <div className={styles.screenStage}>
@@ -3162,7 +3162,7 @@ function ModuleCard(props: {
   const pill = eventPill(facts, props.reviewCount);
   // ---- 시안 14·17·18·19: 상세 화면의 칸들 ----
   const total = props.moduleResponses.length;
-  const stageNote = props.screenMode === "off" ? "대형 화면이 꺼져 있습니다. 행사 설정에서 켜면 띄울 수 있습니다."
+  const stageNote = props.screenMode === "off" ? "아직 화면에 띄운 것이 없습니다. 「이벤트 진행」에서 띄울 수 있습니다."
     : props.screenMode === "other" ? `지금 대형 화면에는 다른 프로그램(${props.otherName})이 나가고 있습니다. 띄우면 그 화면이 이 화면으로 바뀝니다.`
     : props.screenMode === "idle" ? (module.type === "poll" ? "투표 결과를 띄우면 행사 기본 안내가 이 화면으로 바뀝니다." : module.type === "quiz" ? "문제를 띄우면 행사 기본 안내가 이 화면으로 바뀝니다." : "승인한 질문을 띄우면 행사 기본 안내가 이 화면으로 바뀝니다.")
     : null;
@@ -3370,9 +3370,8 @@ function ModuleCard(props: {
           {module.type === "draw" ? drawTarget : null}
           {!props.featureOn ? (
             <p className={styles.featureOff} role="note">
-              이 유형이 꺼져 있습니다.{" "}
-              <ProductLink href={`/console/events/${encodeURIComponent(props.eventId)}/settings#settings-features`}>행사 설정</ProductLink>에서
-              기능을 먼저 켜세요.
+              참가자에게 보이지 않는 이벤트입니다.{" "}
+              <ProductLink href={`/console/events/${encodeURIComponent(props.eventId)}/live-board`}>이벤트 진행</ProductLink>에서 다시 시작하면 보입니다.
             </p>
           ) : null}
 
@@ -3922,7 +3921,7 @@ function ModuleDialog(props: {
               {MODULE_TYPES.map((type) => {
                 // A type that is off in 행사 설정 cannot be created; the one being edited stays choosable.
                 const off = !isTypeEnabled(type.id) && type.id !== draft.type;
-                return <option key={type.id} value={type.id} disabled={off}>{off ? `${type.label} (행사 설정에서 꺼져 있음)` : type.label}</option>;
+                return <option key={type.id} value={type.id} disabled={off}>{off ? `${type.label} (이벤트 진행에서 만들기)` : type.label}</option>;
               })}
             </select>
             {fieldMessage("type") ? <p className={styles.fieldError} id="program-type-error" role="alert">{fieldMessage("type")}</p> : null}
@@ -3933,7 +3932,7 @@ function ModuleDialog(props: {
           </>)}
           {!typeEnabled ? (
             <p className={styles.fieldError} role="note">
-              이 유형은 행사 설정에서 꺼져 있어 만들 수 없습니다. <ProductLink href={settingsHref}>기능 켜기</ProductLink>
+              이 종류는 이벤트 진행에서 만들 수 있습니다. <ProductLink href={settingsHref}>이벤트 진행 열기</ProductLink>
             </p>
           ) : null}
         </div>

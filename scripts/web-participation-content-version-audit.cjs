@@ -121,7 +121,7 @@ async function main() {
     await editPoll(pollId, '합성 변경 질문');
     const quizSection = (await programSection(page, '합성 별도 퀴즈'));
     const quizDetails = quizSection.locator('details').first(); if (!(await quizDetails.evaluate((node) => node.open))) await quizDetails.locator('summary').click();
-    await quizSection.getByLabel('내 답안').fill('정답'); await quizSection.getByRole('button', { name: '답안 제출' }).click();
+    await quizSection.getByLabel('내 답').fill('정답'); await quizSection.getByRole('button', { name: '답 제출' }).click();
     await programSection(page, '합성 변경 질문');
     await page.getByRole('heading', { name: '합성 변경 질문', exact: true }).waitFor();
     const changedSection = (await programSection(page, '합성 변경 질문'));
@@ -225,7 +225,7 @@ async function main() {
     const existingQuiz = (await programSection(page, '합성 별도 퀴즈'));
     const existingQuizDetails = existingQuiz.locator('details').first();
     if (!(await existingQuizDetails.evaluate((node) => node.open))) await existingQuizDetails.locator('summary').click();
-    await existingQuiz.getByLabel('내 답안').fill('정답'); await existingQuiz.getByRole('button', { name: '답안 제출' }).click();
+    await existingQuiz.getByLabel('내 답').fill('정답'); await existingQuiz.getByRole('button', { name: '답 제출' }).click();
     await programSection(page, '합성 자동 갱신 새 유형');
     await page.getByRole('heading', { name: '합성 자동 갱신 새 유형', exact: true }).waitFor();
     section = (await programSection(page, '합성 자동 갱신 새 유형'));

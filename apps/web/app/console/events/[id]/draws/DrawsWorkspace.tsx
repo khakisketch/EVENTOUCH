@@ -2698,7 +2698,7 @@ export default function DrawsWorkspace({ eventId, focus = "draw", embed }: { eve
           <>
         {!screenEnabled && canWriteDraws ? (
           <p className={styles.stagePrerequisite} id="stage-screen-prerequisite">
-            무대 터치 실행은 당첨 결과와 경품을 저장하고 이번 결과를 전광판에 올립니다. 사용 전 <ProductLink href={`/console/events/${encodeURIComponent(eventId)}/settings#settings-features`}>행사 설정에서 행사장 출력을 켜세요.</ProductLink>
+            무대 터치 실행은 당첨 결과와 경품을 저장하고 이번 결과를 TV에 올립니다. 먼저 <ProductLink href={`/console/events/${encodeURIComponent(eventId)}/live-board`}>이벤트 진행에서 화면에 띄우세요.</ProductLink>
           </p>
         ) : null}
 

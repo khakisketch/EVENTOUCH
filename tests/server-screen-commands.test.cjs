@@ -341,7 +341,7 @@ test('HT19: another event\'s screen ids and tokens never reach this event, and i
 test('the team activity text uses the console Korean labels, never a raw kind or name-policy code, and keeps the token out', async () => {
   const event = await world.event({});
   const made = await world.screen(event, '로비');
-  const kindLabels = { follow: '행사 대형 화면과 같게', welcome: '환영·대기', rotation: '자동 순환', timetable: '타임테이블', attendance: '입장 현황', checkins: '데스크 체크인 결과' };
+  const kindLabels = { follow: '행사 대형 화면과 같게', welcome: '환영·대기', rotation: '자동 순환', timetable: '일정표', attendance: '입장 현황', checkins: '입장·퇴장 고객' };
   let revision = made.screen.revision;
   for (const [kind, label] of Object.entries(kindLabels)) {
     const set = await world.run('manager', event, 'screen.content.set', { targets: [made.screen.id], expected: { [made.screen.id]: revision }, content: { kind, ...(kind === 'checkins' ? { deskId: event.desks.in1 } : {}) } });

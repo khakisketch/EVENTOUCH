@@ -158,7 +158,7 @@ export function buildStaffScopes(
 
 export function staffScopeSummary(scope: StaffScope): string {
   const parts: string[] = [];
-  if (scope.desks.length) parts.push(`데스크 ${scope.desks.length}`);
+  if (scope.desks.length) parts.push(`출입구 ${scope.desks.length}`);
   if (scope.booths.length) parts.push(`부스 ${scope.booths.length}`);
   const names = [...scope.desks.map((desk) => desk.name), ...scope.booths.map((booth) => booth.name)]
     .filter(Boolean)
@@ -180,7 +180,7 @@ export function resolveStaffScopeId(raw: string): string {
 // many places. Names stay on the work screen, where the desk is chosen.
 export function staffScopeLine(scope: StaffScope): string {
   const parts: string[] = [];
-  if (scope.desks.length) parts.push(`데스크 ${scope.desks.length}곳`);
+  if (scope.desks.length) parts.push(`출입구 ${scope.desks.length}곳`);
   if (scope.booths.length) parts.push(`부스 ${scope.booths.length}곳`);
   return parts.join(" · ") || "배정 업무";
 }

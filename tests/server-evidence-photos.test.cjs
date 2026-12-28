@@ -439,7 +439,7 @@ test('archives fail closed instead of silently omitting stale photo references',
     assert.equal(response.status, 409, `${url} should not return a partial ZIP`);
     assert.equal(response.headers.has('content-disposition'), false);
     const body = JSON.parse(response.bytes.toString('utf8'));
-    assert.match(body.error, /사진 원본 일부를 찾을 수 없어 ZIP을 만들지 못했습니다/u);
+    assert.match(body.error, /사진 원본 일부를 찾을 수 없어 한꺼번에 내려받지 못했습니다/u);
   }
 });
 

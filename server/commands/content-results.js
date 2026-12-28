@@ -104,7 +104,7 @@ function requireText(ctx, value, label, max, field) {
 }
 
 function requireFeature(ctx, feature) {
-  if (!list(ctx.event.features).includes(feature)) throw ctx.fail(409, '행사 설정에서 이 기능을 먼저 켜세요');
+  if (!list(ctx.event.features).includes(feature)) throw ctx.fail(409, '이 행사에서는 쓰지 않는 기능입니다');
 }
 
 // Reservations must identify an instant on every server, including after a
@@ -141,7 +141,7 @@ function saveTemplate(ctx, input) {
   if (old && old.archived === true) throw ctx.fail(409, '꺼 둔 템플릿은 켠 뒤 고치세요', 'id');
   if (input.expectedVersion !== undefined) {
     if (!Number.isSafeInteger(input.expectedVersion) || input.expectedVersion < 0) throw ctx.fail(400, '템플릿 버전을 확인하세요', 'expectedVersion');
-    if (!old || templateVersion(old) !== input.expectedVersion) throw ctx.fail(409, '템플릿이 변경됐습니다. 목록을 새로고침한 뒤 다시 확인하세요', 'expectedVersion');
+    if (!old || templateVersion(old) !== input.expectedVersion) throw ctx.fail(409, '그사이 템플릿이 바뀌었습니다. 바뀐 내용을 보고 다시 눌러 주세요', 'expectedVersion');
   }
   const channel = ctx.clean(input.channel, 16).toUpperCase();
   if (!MESSAGE_CHANNELS.has(channel)) throw ctx.fail(400, '메시지 채널을 선택하세요', 'channel');
@@ -175,7 +175,7 @@ function saveTemplate(ctx, input) {
   if (channel === 'ALIMTALK' && !stored && input.replaces) {
     const original = ctx.workspace.templates.find((item) => item.id === ctx.clean(input.replaces, 120));
     if (!original || original.channel !== 'ALIMTALK' || !original.solapiTemplateId || original.archived === true) {
-      throw ctx.fail(409, '고칠 템플릿이 바뀌었습니다. 목록을 새로고침한 뒤 다시 확인하세요', 'id');
+      throw ctx.fail(409, '그사이 고치던 템플릿이 바뀌었습니다. 바뀐 내용을 보고 다시 고치세요', 'id');
     }
     if (ctx.workspace.templates.some((item) => item.replaces === original.id && !item.solapiTemplateId && item.archived !== true)) {
       throw ctx.fail(409, '이미 고쳐 둔 문구가 있습니다. 목록에서 그 문구를 여세요', 'id');
@@ -206,7 +206,7 @@ function archiveTemplate(ctx, input) {
   if (!template) throw ctx.fail(404, '템플릿을 찾을 수 없습니다', 'id');
   if (template.deleted === true) throw ctx.fail(409, '지운 템플릿은 다시 켤 수 없습니다', 'id');
   const version = templateVersion(template);
-  if (version !== input.expectedVersion) throw ctx.fail(409, '템플릿이 변경됐습니다. 목록을 새로고침한 뒤 다시 확인하세요', 'expectedVersion');
+  if (version !== input.expectedVersion) throw ctx.fail(409, '그사이 템플릿이 바뀌었습니다. 바뀐 내용을 보고 다시 눌러 주세요', 'expectedVersion');
   template.archived = input.archived;
   template.version = version + 1;
   if (!stored) ctx.workspace.templates = [...list(ctx.workspace.templates), template];
@@ -225,7 +225,7 @@ function deleteTemplate(ctx, input) {
   if (!template) throw ctx.fail(404, '템플릿을 찾을 수 없습니다', 'id');
   if (template.deleted === true) throw ctx.fail(409, '이미 지운 템플릿입니다', 'id');
   const version = templateVersion(template);
-  if (version !== input.expectedVersion) throw ctx.fail(409, '템플릿이 변경됐습니다. 목록을 새로고침한 뒤 다시 확인하세요', 'expectedVersion');
+  if (version !== input.expectedVersion) throw ctx.fail(409, '그사이 템플릿이 바뀌었습니다. 바뀐 내용을 보고 다시 눌러 주세요', 'expectedVersion');
   Object.assign(template, { deleted: true, archived: true, version: version + 1 });
   if (!stored) ctx.workspace.templates = [...list(ctx.workspace.templates), template];
   return { body: { template: { id, deleted: true, version: template.version } } };
@@ -504,15 +504,15 @@ async function createMessage(ctx, input) {
   const recipients = ids.map(id => participantsById.get(id));
   const expected = input.expectedRecipientVersions;
   if (['message.create-reviewed', 'message.create-charset-reviewed'].includes(ctx.command) && expected === undefined) {
-    throw ctx.fail(400, '수신자 검토 정보를 다시 확인하세요', 'expectedRecipientVersions');
+    throw ctx.fail(400, '받는 사람을 다시 확인하세요', 'expectedRecipientVersions');
   }
   if (expected !== undefined && (!Array.isArray(expected) || expected.length !== ids.length ||
     expected.some(version => typeof version !== 'string' || !/^[a-f0-9]{64}$/.test(version)))) {
-    throw ctx.fail(400, '수신자 검토 정보를 다시 확인하세요', 'expectedRecipientVersions');
+    throw ctx.fail(400, '받는 사람을 다시 확인하세요', 'expectedRecipientVersions');
   }
   if (recipients.some((person, index) => !person || String(person.status || '').toUpperCase() === 'CANCELLED' || person.cancelled === true ||
     (expected !== undefined && recipientReviewVersion(person) !== expected[index]))) {
-    throw ctx.fail(409, '검토 후 수신자 정보가 변경되었습니다. 최신 대상을 다시 확인하세요',
+    throw ctx.fail(409, '확인하는 사이 받는 사람의 정보가 바뀌었습니다. 최신 명단으로 다시 확인하세요',
       expected === undefined ? undefined : 'expectedRecipientVersions');
   }
   const channel = ctx.clean(input.channel, 16).toUpperCase();
@@ -712,7 +712,7 @@ function syncMessage(ctx, input) {
   const message = targeted
     ? messages.find((item) => item.id === targetId)
     : messages.find((item) => item.status === 'SENDING');
-  if (!message && targeted) throw ctx.fail(404, '선택한 발송 건을 찾을 수 없습니다. 발송 기록을 다시 확인하세요.', 'id');
+  if (!message && targeted) throw ctx.fail(404, '이 메시지를 찾을 수 없습니다. 보낸 내역을 다시 확인하세요.', 'id');
   if (!message) throw ctx.fail(409, '확인할 발송 건이 없습니다');
   return { body: { message, pending: true }, resolvePending: true, resolveCampaignId: targeted ? message.id : null };
 }
@@ -723,27 +723,27 @@ function recordProviderCheck(ctx, input) {
   const message = list(ctx.workspace.messages).find(item => item && item.id === ctx.clean(input.id, 120));
   if (!message || message.status !== 'SENDING' ||
       !(message.genericTransport === true || message.providerSubmission?.kind === 'HTTP' || message.genericSubmissionUnconfirmed === true)) {
-    throw ctx.fail(409, '이 발송은 공급사 확인 기록 대상이 아닙니다. 발송 내역을 다시 확인하세요', 'id', 'PROVIDER_CHECK_CHANGED');
+    throw ctx.fail(409, '이 메시지에는 발송 업체 확인 결과를 적을 수 없습니다. 보낸 내역을 다시 확인하세요', 'id', 'PROVIDER_CHECK_CHANGED');
   }
   if (message.genericAttemptActive !== false) {
-    throw ctx.fail(409, '이전 발송의 종료 여부를 확인할 수 없습니다. 공급사 내역과 운영 상태를 확인하세요', 'id', 'PROVIDER_ATTEMPT_ACTIVE');
+    throw ctx.fail(409, '앞의 발송이 끝났는지 확인할 수 없습니다. 발송 업체의 내역을 먼저 확인하세요', 'id', 'PROVIDER_ATTEMPT_ACTIVE');
   }
   const expected = input.expectedSubmissionId;
   const submissionId = message.providerSubmission?.id || null;
   if (!(expected === null || (typeof expected === 'string' && expected.length > 0 && expected.length <= 160)) || expected !== submissionId ||
       typeof input.participantId !== 'string' || !input.participantId ||
       !['ACCEPTED', 'NOT_ACCEPTED'].includes(input.outcome)) {
-    throw ctx.fail(409, '발송 상태가 변경되었습니다. 내역을 다시 확인하세요', 'id', 'PROVIDER_CHECK_CHANGED');
+    throw ctx.fail(409, '그사이 발송 결과가 바뀌었습니다. 보낸 내역을 다시 확인하세요', 'id', 'PROVIDER_CHECK_CHANGED');
   }
   const matches = list(message.deliveries).filter(item => item && item.participantId === input.participantId);
   if (matches.length !== 1 || matches[0].status !== 'SENDING' || matches[0].genericProviderResult === 'ACCEPTED' || matches[0].manualProviderReview) {
-    throw ctx.fail(409, '수신자의 확인 상태가 변경되었습니다. 내역을 다시 확인하세요', 'id', 'PROVIDER_CHECK_CHANGED');
+    throw ctx.fail(409, '그사이 이 사람의 결과가 바뀌었습니다. 보낸 내역을 다시 확인하세요', 'id', 'PROVIDER_CHECK_CHANGED');
   }
   const delivery = matches[0];
   delivery.manualProviderReview = { outcome: input.outcome, actorId: String(ctx.actor.id), at: ctx.now };
   delivery.genericProviderResult = input.outcome;
   delivery.status = input.outcome === 'ACCEPTED' ? 'ACCEPTED' : 'FAILED';
-  delivery.error = input.outcome === 'ACCEPTED' ? null : '운영자가 공급사 미접수를 확인해 기록했습니다';
+  delivery.error = input.outcome === 'ACCEPTED' ? null : '발송 업체가 받지 않은 것을 확인해 적었습니다';
   delivery.at = ctx.now;
   message.genericTransport = true;
   const unresolved = list(message.deliveries).some(item => item?.status === 'SENDING');
@@ -805,22 +805,22 @@ function assertDispatchGuard(ctx, guard) {
   if (guard.reason === 'NOT_DUE') throw ctx.fail(409, '예약 시각 전입니다');
   if (guard.reason === 'INVALID_SCHEDULE') throw ctx.fail(409, '예약 시각을 확인할 수 없습니다. 예약을 취소하고 다시 등록하세요');
   if (guard.reason === 'RECIPIENT_CHANGED') {
-    throw ctx.fail(409, '수신자의 이름·참가 상태·그룹·연락처가 달라졌거나 확인할 수 없습니다. 기존 요청을 취소하고 대상을 다시 확인하세요', 'recipientChange');
+    throw ctx.fail(409, '받는 사람의 이름·참가 상태·그룹·연락처가 달라졌거나 확인할 수 없습니다. 이 예약을 취소하고 받는 사람을 다시 고르세요', 'recipientChange');
   }
   if (guard.reason === 'NO_PUBLIC_ORIGIN') {
     throw ctx.fail(409, '참가자 초대 링크를 만들 공개 주소가 설정되지 않았습니다. EVENTOUCH_PUBLIC_URL을 http(s) 주소로 설정하세요');
   }
   if (guard.reason === 'TICKET_UNAVAILABLE') {
-    throw ctx.fail(409, `티켓을 사용할 수 없는 수신자가 ${guard.missing}명입니다. 참가자 명단에서 티켓을 확인하고 다시 시도하세요`, 'ids', 'TICKET_UNAVAILABLE');
+    throw ctx.fail(409, `티켓을 쓸 수 없는 사람이 ${guard.missing}명 있습니다. 참가자 명단에서 티켓을 확인하고 다시 시도하세요`, 'ids', 'TICKET_UNAVAILABLE');
   }
   if (guard.reason === 'TICKET_RECIPIENTS_UNAVAILABLE') {
-    throw ctx.fail(409, '수신자와 티켓 상태를 확인할 수 없습니다. 기존 요청을 취소하고 대상을 다시 선택하세요', 'ids', 'TICKET_RECIPIENTS_UNAVAILABLE');
+    throw ctx.fail(409, '받는 사람과 티켓 상태를 확인할 수 없습니다. 받는 사람을 다시 고르세요', 'ids', 'TICKET_RECIPIENTS_UNAVAILABLE');
   }
   if (guard.reason === 'SMS_CHARSET_UNSUPPORTED') {
-    throw ctx.fail(409, `문자로 보낼 수 없는 글자가 ${guard.missing}명의 내용에 있습니다. 문구와 수신자 정보를 확인하세요`, guard.field || 'body', 'SMS_CHARSET_UNSUPPORTED');
+    throw ctx.fail(409, `문자로 보낼 수 없는 글자가 ${guard.missing}명의 내용에 있습니다. 문구와 받는 사람의 정보를 확인하세요`, guard.field || 'body', 'SMS_CHARSET_UNSUPPORTED');
   }
   if (guard.reason === 'SMS_CHARSET_REVIEW_UNAVAILABLE') {
-    throw ctx.fail(409, '문자 수신자를 확인할 수 없습니다. 기존 요청을 취소하고 대상을 다시 선택하세요', 'ids', 'SMS_CHARSET_REVIEW_UNAVAILABLE');
+    throw ctx.fail(409, '문자를 받을 사람을 확인할 수 없습니다. 받는 사람을 다시 고르세요', 'ids', 'SMS_CHARSET_REVIEW_UNAVAILABLE');
   }
   throw ctx.fail(409, `럭키번호가 배정되지 않은 대상이 ${guard.missing}명 있습니다. 먼저 럭키번호를 배정하세요`, 'ids');
 }

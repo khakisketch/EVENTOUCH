@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import ConsoleSection from "../console-ui/ConsoleSection";
 import consoleUiStyles from "../console-ui/console-ui.module.css";
 import teamStyles from "./team.module.css";
-import { getActivityLabel, isKnownActivityType } from "./activity-labels";
+import { commandName } from "../../../lib/command-names";
 import MessagingConnection from "./MessagingConnection";
 import { consoleFetch } from "../../../lib/console-api";
 
@@ -74,13 +74,13 @@ function verificationLabel(mode: string): string {
 }
 
 // Raw command keys are operator-hostile on their own: every known audit
-// type resolves through the single shared activity-labels map (the full
+// type resolves through the single shared map (lib/command-names, the full
 // server command universe, read-only), so a new server command can only
 // change one place. Unknown keys keep the raw key at the data level so no
 // activity ever goes blank; rows render "기록된 작업" with the raw key
 // inside an on-demand details block instead.
 function activityActionLabel(type: string): string {
-  const mapped = getActivityLabel(type);
+  const mapped = commandName(type);
   if (mapped !== null) return mapped;
   if (type.startsWith("participant.")) return "참가자 변경";
   return type;
@@ -356,8 +356,8 @@ export default function OperationsPanels() {
               // disclosure away whenever the key is unmapped — including
               // unmapped participant.* keys — so evidence is never lost to
               // a grouped reading.
-              const known = isKnownActivityType(entry.type);
-              const unmapped = getActivityLabel(entry.type) === null;
+              const unmapped = commandName(entry.type) === null;
+              const known = !unmapped || entry.type.startsWith("participant.");
               return (
               <li className={consoleUiStyles.recordRow} key={entry.id || `${entry.eventId}-${index}`} tabIndex={-1} data-activity-row={index}>
                 <div className={consoleUiStyles.recordMain}>

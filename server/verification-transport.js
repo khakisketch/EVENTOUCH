@@ -74,7 +74,7 @@ function createVerificationTransport({ fetchImpl, env = process.env } = {}) {
         return {
           sent: false,
           reason: result.reason || 'PROVIDER_REJECTED',
-          error: (first && first.error) || result.error || '공급사가 접수를 거부했습니다',
+          error: (first && first.error) || result.error || '발송 업체가 받지 않았습니다',
         };
       }
       return { sent: true, mode: 'solapi' };

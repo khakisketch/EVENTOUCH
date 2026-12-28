@@ -14,8 +14,8 @@ const FAILURE_LABEL: Record<string, string> = {
   ALREADY_CHECKED_IN: "이미 입장", ALREADY_CHECKED_OUT: "이미 퇴장", NOT_CHECKED_IN: "입장 기록 없음", TICKET_NOT_FOUND: "티켓 없음",
   PARTICIPANT_NOT_FOUND: "참가자 없음", NOT_ADMITTABLE: "입장 불가 티켓", TICKET_EXPIRED: "티켓 만료", PAYMENT_INCOMPLETE: "결제 미완료",
   TICKET_PAYMENT_REQUIRED: "결제 필요", TICKET_APPROVAL_PENDING: "승인 대기", TICKET_WAITLISTED: "대기 명단", NOT_INSIDE: "입장 상태 아님",
-  DESK_CLOSED: "데스크 닫힘", DESK_DELETED: "삭제된 데스크", DESK_ACTION_CHANGED: "데스크 방향 변경", DESK_NOT_ASSIGNED: "배정 데스크 아님",
-  DESK_REQUIRED: "데스크 미선택", DESK_CONFIG: "데스크 설정 확인", TICKET_REQUIRED: "티켓 코드 없음", REENTRY_NOT_ALLOWED: "재입장 불가",
+  DESK_CLOSED: "받지 않는 출입구", DESK_DELETED: "지운 출입구", DESK_ACTION_CHANGED: "출입구 방향 바뀜", DESK_NOT_ASSIGNED: "배정된 출입구 아님",
+  DESK_REQUIRED: "출입구 고르지 않음", DESK_CONFIG: "출입구 설정 확인", TICKET_REQUIRED: "티켓 코드 없음", REENTRY_NOT_ALLOWED: "재입장 불가",
   CHECK_OUT_REVIEW_REQUIRED: "퇴장 확인 필요", CHECK_ATTENDANCE_REVIEW_REQUIRED: "출입 기록 확인 필요", MANUAL_IDENTITY_CHANGED: "참가자 정보 변경",
   TICKET_STATUS_CONFLICT: "티켓 상태 불일치", EVENT_NOT_LIVE: "행사 진행 중 아님", CHECK_SOURCE_UNAVAILABLE: "출입 기록 확인 불가",
 };
@@ -32,7 +32,7 @@ export function failureLabel(code: string): string {
 const KST = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Seoul", dateStyle: "short", timeStyle: "medium" });
 
 export function checkinHistoryRows(history: CheckinHistory): string[][] {
-  const head = ["시각", "구분", "결과", "데스크", "처리자", "이름", "연락처", "소속", "그룹", "등록 유형", "출처", "정정 여부"];
+  const head = ["시각", "구분", "결과", "출입구", "처리자", "이름", "연락처", "소속", "그룹", "등록 유형", "출처", "정정 여부"];
   const used = new Set(head);
   const labels = history.fields.map((field) => {
     let label = used.has(field.label) ? `${field.label} (${field.id})` : field.label;
