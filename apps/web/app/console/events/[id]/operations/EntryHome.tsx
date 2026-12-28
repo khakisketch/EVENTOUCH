@@ -1,11 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import OperationsWorkspace from "./OperationsWorkspace";
-import DeskPoster from "./DeskPoster";
+import { GatePoster } from "./DeskPoster";
+import GateHome from "./GateHome";
 import StaffEventWork from "../../../../staff/StaffEventWork";
 import { readStaffBootstrap, staffReadErrorMessage } from "../../../../staff/staff-bootstrap";
+import { boothModeOf } from "../../../../staff/staff-scope";
 import ProductButton from "../../../../ui/ProductButton";
 import ProductLink from "../../../../ui/ProductLink";
 import { useConsoleLeaveConfirmation } from "../../../console-draft-guard";
@@ -22,8 +23,8 @@ import { canWriteEvent } from "../../../../../lib/event-capabilities";
 import styles from "./entry-home.module.css";
 
 // 현장 관리, formerly 출입 관리 (owner decision 2026-11-25): the menu opens straight onto the screen people are
-// received on. Before the event it holds one next step; desks and booths are
-// a separate setup view (`?setup=1`, any `#ops-` link, or a 팀·권한 assignment handoff).
+// received on. Before the event it holds one next step; the gates themselves are a separate
+// view, 출입구 설정 (`?setup=1`, an old `#ops-` link or an old 팀·권한 `?assignAccount=` address).
 
 type Desk = { id: string; name: string; action: string; open: boolean; nametag: boolean; mode: string };
 type Snapshot = {
@@ -44,7 +45,10 @@ async function readSnapshot(eventId: string, signal: AbortSignal): Promise<Snaps
   const { status, state } = await readStaffBootstrap(new AbortController(), signal);
   if (status === 401) return "로그인이 필요합니다. 다시 로그인해 주세요.";
   const event = (Array.isArray(state?.events) ? state.events : []).find((item) => item?.id === eventId) as Record<string, unknown> | undefined;
-  if (!state || !event) return "행사 정보를 불러오지 못했습니다.";
+  if (!state || !event) {
+    // 맡은 곳이 없는 스태프 계정에는 서버가 행사를 보내지 않는다.
+    return (state?.viewer as { role?: unknown } | undefined)?.role === "STAFF" ? "맡은 출입구가 없습니다. 담당 운영자에게 확인해 주세요." : "행사 정보를 불러오지 못했습니다.";
+  }
   const viewer = (state.viewer ?? {}) as { id?: unknown; role?: unknown };
   const may = (command: string) => canWriteEvent({ role: viewer.role, userId: viewer.id, memberships: state.memberships, eventId }, command);
   const raw = state.workspaces?.[eventId]?.desks;
@@ -61,22 +65,20 @@ async function readSnapshot(eventId: string, signal: AbortSignal): Promise<Snaps
   }));
   const workspace = (state.workspaces?.[eventId] ?? {}) as Record<string, unknown>;
   const stampOn = !Array.isArray(event.features) || (event.features as unknown[]).includes("stamp");
-  const boothCount = Array.isArray(workspace.booths) ? (workspace.booths as unknown[]).length : 0;
+  const booths = (Array.isArray(workspace.booths) ? (workspace.booths as Array<Record<string, unknown> | null>) : []).filter((booth) => booth !== null);
   return {
     stage: text(event.stage), name: text(event.name), slug: text(event.slug), desks, staff: staffViewer, can: may,
     canRun: staffViewer ? desks.some((desk) => desk.open && (desk.action === "IN" || desk.action === "OUT")) : may("check.scan"), canStart: may("event.stage"), canPrepare: may("desk.save"), canRegister: may("participant.create"),
     canScreen: !staffViewer && may("screen.content.set"), canNames: may("screen.publicFields"),
-    // Same reading as staff-scope: a workspace without a stored mode is STAFF.
-    staffBooths: stampOn && boothCount > 0 && workspace.stampMode !== "SELF", canBooth: may("booth.visit"),
+    staffBooths: stampOn && booths.some((booth) => boothModeOf(booth, workspace.stampMode) === "STAFF"), canBooth: may("booth.visit"),
   };
 }
 
 const wantsSetup = (query: URLSearchParams, hash: string) =>
   query.has("setup") || query.has("assignAccount") || hash.startsWith("#ops-");
 
-// The booth sections moved to the 부스 tab (X3, 2026-12-08). Old setup addresses that name one of them (X5) are carried there
-// with their hash and every other query (handoffs); only `setup` is dropped.
-const BOOTH_ANCHORS = new Set(["#ops-booths", "#ops-booth-mode", "#ops-stamp-goal", "#ops-booth-map"]);
+// 부스 일은 「부스 설정」으로 옮겼다(X3, 2026-12-08). 옛 주소가 부스 구역을 가리키면 그 화면으로 보낸다.
+const BOOTH_ANCHORS: Record<string, string> = { "#ops-booths": "booths", "#ops-booth-mode": "booths", "#ops-stamp-goal": "booths/goal", "#ops-booth-map": "booths/map" };
 
 const entryDesk = (desks: Snapshot["desks"]) =>
   desks.find((item) => item.action === "IN" && item.open) ?? desks.find((item) => item.action === "IN") ?? null;
@@ -90,35 +92,25 @@ export default function EntryHome({ eventId, publicBase = null }: { eventId: str
   const [error, setError] = useState("");
   // 지금 묻는 창: 행사 시작, 멈춘 입장 다시 받기, 안내판을 인쇄할 출입구 만들기.
   const [asking, setAsking] = useState<"" | "start" | "resume" | "poster">("");
+  const [poster, setPoster] = useState(false);
   // 「화면에 띄우기」에서 지금 묻는 것, 그리고 제목 줄의 ⋯ 자리(내용은 접수 화면이 넣는다).
   const [screenAt, setScreenAt] = useState<EntryScreenAt | null>(null);
   const [menuSlot, setMenuSlot] = useState<HTMLElement | null>(null);
   const base = `/console/events/${encodeURIComponent(eventId)}`;
   const setupHref = `${base}/operations?setup=1`;
 
-  // The address decides which view shows. The setup view removes a 팀·권한 handoff from the
-  // address once it has read it; that removal alone must not close the view.
-  const handoff = useRef(false);
+  // The address decides which view shows.
   useEffect(() => {
     const apply = () => {
       const now = new URLSearchParams(window.location.search);
-      if (BOOTH_ANCHORS.has(window.location.hash)) {
-        // Leaving the setup view this way asks the draft guard like any other leave: a pending desk or booth edit is never dropped silently.
-        // A declined leave on the first read keeps the setup view (never the endless loading line).
-        if (!confirmLeave()) { setSetup((current) => current ?? true); return; }
-        now.delete("setup");
-        const rest = now.toString();
-        router.replace(`${base}/booths${rest ? `?${rest}` : ""}${window.location.hash}`);
-        return;
-      }
-      const consumed = handoff.current && !now.has("assignAccount");
-      handoff.current = now.has("assignAccount");
-      setSetup((current) => wantsSetup(now, window.location.hash) || (current === true && consumed));
+      const booth = BOOTH_ANCHORS[window.location.hash];
+      if (booth) { router.replace(`${base}/${booth}`); return; }
+      setSetup(wantsSetup(now, window.location.hash));
     };
     apply();
     window.addEventListener("hashchange", apply);
     return () => window.removeEventListener("hashchange", apply);
-  }, [query, base, router, confirmLeave]);
+  }, [query, base, router]);
 
   const load = useCallback(async (signal?: AbortSignal) => {
     setError("");
@@ -173,9 +165,7 @@ export default function EntryHome({ eventId, publicBase = null }: { eventId: str
     <EntryScreenFlow eventId={eventId} slug={snapshot.slug} desks={places} canNames={snapshot.canNames} tvs={tvs} flow={screenAt} setFlow={setScreenAt} />
   ) : null;
   if (setup === null) return <>{head}<p className={styles.loading} role="status">{CONSOLE_PAGES.operations.label} 화면을 불러오고 있습니다.</p></>;
-  if (setup) {
-    return <OperationsWorkspace eventId={eventId} publicBase={publicBase} receiveHref={`${base}/operations`} />;
-  }
+  if (setup) return <GateHome eventId={eventId} publicBase={publicBase} />;
   if (!snapshot) {
     return <>{head}{error ? (
       <section className={styles.panel}>
@@ -186,9 +176,9 @@ export default function EntryHome({ eventId, publicBase = null }: { eventId: str
   }
 
   const over = snapshot.stage === "ENDED" || snapshot.stage === "ARCHIVED";
-  // Without field permission there is nothing to receive with: show the read-only setup view.
+  // Without field permission there is nothing to receive with: show the gates, read-only. A staff account without a gate has nothing here at all.
   const boothWork = snapshot.staffBooths && snapshot.canBooth;
-  if (!snapshot.canRun && !boothWork && !over) return <OperationsWorkspace eventId={eventId} publicBase={publicBase} />;
+  if (!snapshot.canRun && !boothWork && !over && !snapshot.staff) return <GateHome eventId={eventId} publicBase={publicBase} home />;
   // A STAFF-mode booth is worked here even with no desk running (booth-only events, desks paused).
   const running = (snapshot.canRun && snapshot.desks.some((item) => item.open && (item.action === "IN" || item.action === "OUT"))) || boothWork;
   if (snapshot.stage === "LIVE" && running) {
@@ -200,7 +190,7 @@ export default function EntryHome({ eventId, publicBase = null }: { eventId: str
           onsiteHref: snapshot.canRegister ? consolePageHref("participantOnsite", eventId) ?? null : null,
           menuItems: [
             ...(air ? [{ key: "tv", label: "TV 보기·바꾸기", onSelect: () => setScreenAt({ at: "on", menu: true }) }] : []),
-            ...(snapshot.canPrepare ? [{ key: "setup", label: "출입구·담당자", onSelect: () => { if (confirmLeave()) router.push(setupHref); } }] : []),
+            ...(snapshot.canPrepare ? [{ key: "setup", label: "출입구 설정", onSelect: () => { if (confirmLeave()) router.push(setupHref); } }] : []),
           ],
         }} />
         {screenFlow}
@@ -210,8 +200,11 @@ export default function EntryHome({ eventId, publicBase = null }: { eventId: str
 
   const paused = snapshot.stage === "LIVE";
   const ready = snapshot.stage === "READY";
-  const title = over ? "끝난 행사입니다" : paused ? "입장을 받지 않고 있습니다" : ready ? "아직 행사 시작 전입니다" : "행사 준비를 먼저 마쳐 주세요";
-  const lead = over ? "출입 기록은 결과 보고서에서 확인합니다." : paused ? "다시 받으면 이 화면에서 바로 처리합니다." : ready ? "시작하면 이 화면에서 바로 입장을 받습니다." : "남은 준비를 마치면 이 화면에서 행사를 시작할 수 있습니다.";
+  // 맡은 출입구가 하나도 없는 스태프 계정.
+  const idle = snapshot.staff && !snapshot.desks.length && !boothWork && !over;
+  const title = over ? "끝난 행사입니다" : idle ? "맡은 출입구가 없습니다" : paused ? "입장을 받지 않고 있습니다" : ready ? "아직 행사 시작 전입니다" : "행사 준비를 먼저 마쳐 주세요";
+  const lead = over ? "출입 기록은 결과 보고서에서 확인합니다." : idle ? "담당 운영자에게 확인해 주세요."
+    : paused ? (snapshot.canPrepare ? "다시 받으면 이 화면에서 바로 처리합니다." : "담당 운영자가 다시 받기를 누르면 이 화면에서 처리합니다.") : ready ? "시작하면 이 화면에서 바로 입장을 받습니다." : "남은 준비를 마치면 이 화면에서 행사를 시작할 수 있습니다.";
   return (
     <>
       {head}
@@ -221,8 +214,8 @@ export default function EntryHome({ eventId, publicBase = null }: { eventId: str
         {error ? <p className={styles.error} role="alert">{error}</p> : null}
         {over ? (
           <ProductLink variant="primary" href={`${base}/reports`}>결과 보고서 보기</ProductLink>
-        ) : paused ? (
-          <ProductButton type="button" variant="primary" className={styles.cta} aria-haspopup="dialog" disabled={!snapshot.canPrepare} onClick={() => setAsking("resume")}>다시 받기</ProductButton>
+        ) : idle || (paused && !snapshot.canPrepare) ? null : paused ? (
+          <ProductButton type="button" variant="primary" className={styles.cta} aria-haspopup="dialog" onClick={() => setAsking("resume")}>다시 받기</ProductButton>
         ) : ready ? (
           snapshot.canStart ? (
             <ProductButton type="button" variant="primary" className={styles.cta} aria-haspopup="dialog" onClick={() => setAsking("start")}>행사 시작</ProductButton>
@@ -233,16 +226,16 @@ export default function EntryHome({ eventId, publicBase = null }: { eventId: str
         {!over ? (
           <div className={styles.quiet}>
             {desk ? (
-              <DeskPoster eventName={snapshot.name} slug={snapshot.slug} deskId={desk.id} deskName={desk.name || "입장"} nametag={desk.nametag} publicBase={publicBase}
-                trigger={(open) => <ProductButton type="button" variant="ghost" onClick={open}>안내판 인쇄</ProductButton>} />
+              <ProductButton type="button" variant="ghost" aria-haspopup="dialog" onClick={() => setPoster(true)}>안내판 인쇄</ProductButton>
             ) : snapshot.canPrepare ? (
               <ProductButton type="button" variant="ghost" aria-haspopup="dialog" onClick={() => setAsking("poster")}>안내판 준비</ProductButton>
             ) : null}
-            {snapshot.canPrepare ? <ProductLink variant="ghost" href={setupHref}>출입구·담당자</ProductLink> : null}
+            {snapshot.canPrepare ? <ProductLink variant="ghost" href={setupHref}>출입구 설정</ProductLink> : null}
           </div>
         ) : null}
       </section>
       {screenFlow}
+      {poster && desk ? <GatePoster eventName={snapshot.name} slug={snapshot.slug} gateId={desk.id} gateName={desk.name || "입장"} nametag={desk.nametag} publicBase={publicBase} onClose={() => setPoster(false)} /> : null}
       {asking === "start" ? <StageSteps eventId={eventId} to="LIVE" can={snapshot.can} onClose={() => setAsking("")} onChanged={() => void load()} />
         : asking ? <GateSteps eventId={eventId} why={asking} onClose={() => setAsking("")} onChanged={() => void load()} /> : null}
     </>

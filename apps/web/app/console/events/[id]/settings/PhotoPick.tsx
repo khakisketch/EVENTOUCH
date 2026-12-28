@@ -10,8 +10,8 @@ import styles from "./setup.module.css";
 
 const PDF_MAX = 600000;
 
-export default function PhotoPick({ eventId, name, value, pdf = false, disabled, onValue, onBusy, onError }: {
-  eventId: string; /** 무엇의 사진인지(안내도, 일정 사진). */ name: string; value: EventFile | null; /** 사진 대신 PDF 파일. */ pdf?: boolean; disabled?: boolean;
+export default function PhotoPick({ eventId, name, value, pdf = false, limit, disabled, onValue, onBusy, onError }: {
+  eventId: string; /** 무엇의 사진인지(안내도, 일정 사진). */ name: string; value: EventFile | null; /** 사진 대신 PDF 파일. */ pdf?: boolean; /** 서버가 더 크게 받는 사진(배치도). */ limit?: { max?: number; webp?: boolean }; disabled?: boolean;
   onValue: (file: EventFile | null) => void; onBusy?: (busy: boolean) => void; onError: (message: string) => void;
 }) {
   const id = useId();
@@ -24,7 +24,7 @@ export default function PhotoPick({ eventId, name, value, pdf = false, disabled,
     if (pdf && file.type !== "application/pdf") { onError("PDF 파일만 올릴 수 있습니다."); return; }
     if (pdf && file.size > PDF_MAX) { onError("파일은 600KB보다 작아야 합니다."); return; }
     work(true);
-    try { onValue(pdf ? await uploadEventFile(eventId, file) : await uploadPicture(eventId, file)); } catch (error) { onError(error instanceof Error ? error.message : "올리지 못했습니다. 다시 골라 주세요."); } finally { work(false); }
+    try { onValue(pdf ? await uploadEventFile(eventId, file) : await uploadPicture(eventId, file, limit)); } catch (error) { onError(error instanceof Error ? error.message : "올리지 못했습니다. 다시 골라 주세요."); } finally { work(false); }
   }
   const kind = pdf ? "파일" : "사진";
   return (

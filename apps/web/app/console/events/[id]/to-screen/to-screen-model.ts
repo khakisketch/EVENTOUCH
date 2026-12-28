@@ -65,7 +65,7 @@ export function displayTitle(display: Loose, workspace: Loose | null): string {
 }
 
 const STANDING: Record<Exclude<ScreenContent["kind"], "program" | "base">, string> = {
-  welcome: "환영 화면", rotation: "번갈아 나오는 화면", timetable: "일정표", attendance: "입장 현황", checkins: "입장·퇴장 확인 화면", follow: "행사 대형 화면과 같은 화면", quiz: "퀴즈",
+  welcome: "환영 화면", rotation: "번갈아 나오는 화면", timetable: "일정표", attendance: "입장 현황", checkins: "입장·퇴장 고객", follow: "행사 대형 화면과 같은 화면", quiz: "퀴즈",
 };
 /** 아무것도 띄우지 않을 때 나올 화면으로 고를 수 있는 것. */
 export const STANDING_CHOICES = [

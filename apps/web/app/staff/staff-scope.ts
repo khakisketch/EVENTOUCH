@@ -47,6 +47,17 @@ export type StaffScope = {
   operator: boolean;
 };
 
+/** The booth's own 인증 방식 wins; a booth without one follows the event's. */
+export function boothModeOf(booth: { authMode?: unknown }, eventMode: unknown): "SELF" | "STAFF" {
+  return booth.authMode === "SELF" || booth.authMode === "STAFF" ? booth.authMode : eventMode === "SELF" ? "SELF" : "STAFF";
+}
+
+/** 콘솔의 입장·퇴장 화면이 다루는 일: 출입구와, 스탭이 티켓을 확인하는 부스. 참가자가 스스로 찍는 부스는 여기서 할 일이 없다. */
+export function consoleScope(scope: StaffScope): StaffScope {
+  const booths = scope.booths.filter((booth) => boothModeOf(booth, scope.stampMode) === "STAFF");
+  return { ...scope, booths, boothAssignments: scope.boothAssignments.filter((item) => booths.some((booth) => booth.id === item.targetId)) };
+}
+
 // Who is looking, as the bootstrap names them.
 export type StaffAccess = { viewer?: unknown; memberships?: unknown };
 

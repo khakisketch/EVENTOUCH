@@ -6,6 +6,7 @@
 import StepDialog from "../../../console-ui/StepDialog";
 import { StepChoice, StepList, StepNote } from "../../../console-ui/StepParts";
 import CloseSteps from "../close/CloseSteps";
+import { gateName } from "../operations/gate-model";
 import { useEventSteps } from "../use-event-steps";
 import { localDay } from "./home-model";
 import { gateCalls, publishCalls, reached, stageFactsOf, startCalls, startNotes, type NextStage, type StageFacts } from "./stage-model";
@@ -71,7 +72,7 @@ export function GateSteps({ eventId, why, onClose, onChanged }: { eventId: strin
   if (why === "resume" && stopped.length > 1) {
     return (
       <StepDialog stepKey="gates" question="어디에서 다시 받을까요?" sub="누르면 바로 입장을 받습니다." busy={busy} error={error} onClose={onClose}>
-        {stopped.map((gate) => <StepChoice key={gate.id} title={gate.name} go disabled={busy} onPress={() => void open(gate.id)} />)}
+        {stopped.map((gate) => <StepChoice key={gate.id} title={gateName(gate)} go disabled={busy} onPress={() => void open(gate.id)} />)}
       </StepDialog>
     );
   }
@@ -79,7 +80,7 @@ export function GateSteps({ eventId, why, onClose, onChanged }: { eventId: strin
   return (
     <StepDialog stepKey="gate" small busy={busy} error={error} onClose={onClose} secondary={{ label: "그만두기", onPress: onClose }}
       question={why === "poster" ? "안내판을 준비할까요?" : "입장을 다시 받을까요?"}
-      sub={make ? `입장을 받을 출입구 「입장」을 만듭니다.${why === "poster" ? " 만들면 참가자가 찍을 QR 안내판을 인쇄할 수 있습니다." : ""}` : `「${stopped[0].name}」에서 다시 받습니다.`}
+      sub={make ? `입장을 받을 출입구 「입장」을 만듭니다.${why === "poster" ? " 만들면 참가자가 찍을 QR 안내판을 인쇄할 수 있습니다." : ""}` : `「${gateName(stopped[0])}」에서 다시 받습니다.`}
       primary={{ label: why === "poster" ? "만들기" : "다시 받기", onPress: () => void open() }} />
   );
 }

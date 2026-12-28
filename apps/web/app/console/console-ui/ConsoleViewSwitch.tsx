@@ -6,7 +6,6 @@
  * proposal's sidebar (EVENT_MENU_GROUPS), so a switch exists only where a row holds more than one screen, in the header's switch
  * slot (ConsolePage titleSwitch), first in the top row and before the state chip, also while the screen loads or fails:
  *   참가자 현황          현황 | 기간 분석                         (/, /analysis)
- *   참가자 양식 설정      신청 양식 | 참가 접수                    (/form, /participants/registration)
  *   결과 보고서          행사 마감 | 보고서 (보고서 화면 안의 탭)    (/reports)
  * 결과 보고서의 두 칸은 보고서 화면 안의 탭이라 `tabs`로 받는 한 줄이다 (ConsoleSectionNav variant="switch", 방향키·aria-selected·주소
  * 조각은 그쪽이 맡는다). 보고서 화면이 아직 불러오는 중이거나 실패했을 때는 두 칸이 링크로 남는다.
@@ -91,17 +90,6 @@ export function ConsoleWorkTabs({ ariaLabel, children }: { ariaLabel: string; ch
   );
 }
 
-/**
- * 참가자 양식 설정 (v1.2): 신청 양식 | 참가 접수. The two screens are one menu row; 참가 접수 (접수 열기·닫기, 확정 방식, 정원)
- * has no row of its own in the proposal's sidebar, so it is this row's second tab.
- */
-export function FormViewSwitch({ eventId, current, inert }: { eventId: string; current: "form" | "participantRegistration"; inert?: boolean }) {
-  return (
-    <ConsoleViewSwitch eventId={eventId} current={current} ariaLabel="참가자 양식 설정 화면" inert={inert}
-      items={[{ pageId: "form", label: "신청 양식" }, { pageId: "participantRegistration", label: "참가 접수" }]} />
-  );
-}
-
 /** 참가자 현황 (v1.2): 현황 | 기간 분석. 기간 분석 has no row in the proposal's sidebar, so it is the dashboard's second tab. */
 export function OverviewViewSwitch({ eventId, current, inert }: { eventId: string; current: "overview" | "analysis"; inert?: boolean }) {
   return (
@@ -117,9 +105,6 @@ export function OverviewViewSwitch({ eventId, current, inert }: { eventId: strin
  */
 export function pageViewSwitch(pageId: ConsolePageId, eventId: string, inert?: boolean): ReactNode {
   switch (pageId) {
-    case "form":
-    case "participantRegistration":
-      return <FormViewSwitch eventId={eventId} current={pageId} inert={inert} />;
     case "overview":
     case "analysis":
       return <OverviewViewSwitch eventId={eventId} current={pageId} inert={inert} />;

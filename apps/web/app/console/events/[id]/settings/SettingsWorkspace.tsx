@@ -36,7 +36,7 @@ const NO_TVS = { reload: async () => null };
 function oldAddress(url: URL): { go: string } | { open: Part } | null {
   const base = url.pathname.replace(/\/settings\/?$/, "");
   if (url.hash === "#settings-stage") return { go: `${base}#event-stage` };
-  if (url.hash === "#settings-intake") return { go: `${base}/participants/registration${url.search}` };
+  if (url.hash === "#settings-intake") return { go: `${base}/form` };
   if (url.hash === "#settings-basics") return { open: "basics" };
   const open = url.searchParams.get("open");
   // 일정 화면의 옛 주소는 program이었다.

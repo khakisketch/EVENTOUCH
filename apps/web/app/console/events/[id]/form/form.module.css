@@ -1,4 +1,4 @@
-/* 양식 설정(시안 03)과 신청 받기 팝업에만 있는 것. 줄 목록은 big-rows, 팝업의 틀과 버튼은 step-dialog가 갖는다. */
+/* 양식 설정(시안 03)에만 있는 것. 줄 목록은 big-rows, 팝업의 틀과 버튼은 step-dialog가 갖는다. */
 .split {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 300px;
@@ -95,21 +95,4 @@
   .preview > [data-device="phone"] {
     inline-size: 100%;
   }
-}
-
-/* 신청 받기 팝업의 마지막 화면 */
-.qr {
-  display: grid;
-  place-items: center;
-  min-block-size: 216px;
-  padding: var(--s2);
-}
-
-.url {
-  margin: 0;
-  color: var(--muted);
-  font-size: var(--text-sm);
-  text-align: center;
-  overflow-wrap: anywhere;
-  user-select: all;
 }

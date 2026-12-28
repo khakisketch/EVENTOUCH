@@ -12,7 +12,7 @@ import DeskRecentPanel from "./DeskRecentPanel";
 import { maskPhone, registrationTypeLabel, useDeskParticipant } from "./use-desk-participant";
 import { deskCounts } from "./desk-counts";
 import { ArrivalList, ArrivalNow, ArrivalPrinter, sendDeskCommand, useCurrentArrival, useDeskArrivals, type DeskArrival } from "./DeskArrivals";
-import DeskPoster from "../console/events/[id]/operations/DeskPoster";
+import { GatePoster } from "../console/events/[id]/operations/DeskPoster";
 import { useConsoleDraftGuard } from "../console/console-draft-guard";
 
 
@@ -23,7 +23,7 @@ import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import QRCode from "react-qr-code";
 import { loginHrefForLocation } from "../auth-redirect";
-import { buildStaffScopes, resolveStaffScopeId, type StaffScope } from "./staff-scope";
+import { boothModeOf, buildStaffScopes, consoleScope, resolveStaffScopeId, type StaffScope } from "./staff-scope";
 import { readStaffBootstrap, staffReadErrorMessage } from "./staff-bootstrap";
 import {
   buildCorrectionPending,
@@ -680,6 +680,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
   // Tags this tab already printed from the list: scanning that person's pass must not print again.
   const printedParticipantsRef = useRef(new Set<string>());
   const [phoneLinkOpen, setPhoneLinkOpen] = useState(false);
+  const [posterOpen, setPosterOpen] = useState(false);
   // 입장/퇴장 switch (owner decision 2026-11-25): one desk, and the switch decides what every scan means.
   const [switching, setSwitching] = useState(false);
   const [switchError, setSwitchError] = useState("");
@@ -1064,7 +1065,8 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
       );
       const viewerRole = (state.viewer as { role?: unknown } | undefined)?.role;
       setOperatorViewer(viewerRole === "AGENCY" || viewerRole === "MANAGER");
-      const next = scopes.find((item) => item.eventId === targetEventId) ?? null;
+      const found = scopes.find((item) => item.eventId === targetEventId) ?? null;
+      const next = found && embedded ? consoleScope(found) : found;
       if (!next) {
         lastLoadedScopeRef.current = null;
         // Assignment revoked, wrong event, or signed in as an operator
@@ -1139,10 +1141,13 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
         // The console's "이 기기에서 열기" link (and a reload of this tab) names the desk.
         setDeskId(start?.id ?? "");
         setMissingDeskId(start ? "" : addressDeskMissing(next));
-        setBoothId("");
-        // Console (H0·H8): with no desk running, a STAFF-mode booth is the work this screen was opened for.
-        const consoleBoothFirst = Boolean(embedded) && next.stampMode === "STAFF" && next.booths.length > 0 && !next.desks.some((desk) => desk.open !== false);
-        setTask(next.desks.length && !consoleBoothFirst ? "desk" : "booth");
+        // 부스 설정의 「티켓 찍기」는 주소로 부스를 정해서 연다.
+        const addressBooth = embedded ? new URLSearchParams(window.location.search).get("booth") : null;
+        const openBooth = next.booths.find((booth) => booth.id === addressBooth)?.id ?? "";
+        setBoothId(openBooth);
+        // Console (H0·H8): with no desk running, a booth confirmed by staff is the work this screen was opened for.
+        const consoleBoothFirst = Boolean(embedded) && next.booths.length > 0 && !next.desks.some((desk) => desk.open !== false);
+        setTask(!openBooth && next.desks.length && !consoleBoothFirst ? "desk" : "booth");
         setResult({ kind: "idle" });
         setManualQuery("");
         setRewardTarget(null);
@@ -1388,7 +1393,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
   // (mode switched to SELF, booths gone), the desk work returns so exits and arrivals keep following `task`.
   useEffect(() => {
     if (!embedded || task !== "booth" || !scope || !scope.desks.length) return;
-    if (scope.stampMode !== "STAFF" || !scope.booths.length) setTask("desk");
+    if (!scope.booths.length) setTask("desk");
   }, [embedded, task, scope]);
 
   // After a successful scan the next step is the "다음 참가자" button in the
@@ -1432,7 +1437,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
       <section className={prizeStyles.consoleState}>
         <p role="alert">{loadError ?? "이 행사의 접수 화면을 열 수 없습니다. 현장 운영 권한을 확인하세요."}</p>
         <ProductButton type="button" variant="primary" onClick={() => load()}>다시 불러오기</ProductButton>
-        <ProductLink variant="ghost" href={embedded.setupHref}>접수 설정</ProductLink>
+        <ProductLink variant="ghost" href={embedded.setupHref}>출입구 설정</ProductLink>
       </section>
     );
   }
@@ -1493,7 +1498,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
   const hasBoothWork = activeScope.booths.length > 0;
   // The console's 현장 관리 receiving screen is the entry desk. Only when booths are confirmed by staff
   // (2026-12-02 H8: staff entry frozen, so the operator does that work here) can the operator pick 부스 too.
-  const embeddedBoothChoice = Boolean(embedded) && hasDeskWork && hasBoothWork && activeScope.stampMode === "STAFF";
+  const embeddedBoothChoice = Boolean(embedded) && hasDeskWork && hasBoothWork;
   const activeTask: "desk" | "booth" = embedded && hasDeskWork && !(embeddedBoothChoice && task === "booth") ? "desk" :
     task === "booth" && hasBoothWork ? "booth" : hasDeskWork ? "desk" : "booth";
   const assignment = activeTask === "desk"
@@ -1511,7 +1516,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
     ? activeScope.booths.find((booth) => booth.id === boothId) ?? null
     : null;
   // The selected booth's own 인증 방식 wins over the event's.
-  const boothMode = selectedBooth?.authMode === "SELF" || selectedBooth?.authMode === "STAFF" ? selectedBooth.authMode : activeScope.stampMode;
+  const boothMode = boothModeOf(selectedBooth ?? {}, activeScope.stampMode);
   const isExitDesk = activeTask === "desk" && selectedDesk?.action === "OUT";
   const deskClosed = activeTask === "desk" && selectedDesk?.open === false;
   const deskRefreshRequired = activeTask === "desk" && (Boolean(rewardDeskError) || result.kind === "failed" && (result.deskRefreshRequired || result.sourceRefreshRequired));
@@ -2372,7 +2377,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
   }
   const waiting = arrivalCard.arrival;
   // 노트북 데스크 단축키 (UX 개선 11호): a laptop at a desk, nothing open on top of it. Enter lives on the arrival card.
-  const deskKeys = laptop && activeTask === "desk" && !sheet && !phoneLinkOpen && !deskHold;
+  const deskKeys = laptop && activeTask === "desk" && !sheet && !phoneLinkOpen && !posterOpen && !deskHold;
   const canSwitchDirection = Boolean(selectedDesk && !directionReview && (embedded || operatorViewer) && !switching && !scanControlsLocked && !submitting && !writeLocked);
   // Whether the explicit switched-card confirm applies at all: the embedded console receiving
   // screen only. On /staff the same operator already owns the scan task, so a fast next person
@@ -2517,10 +2522,10 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
     </>
   ) : null;
   const waitingCount = arrivalsOn ? arrivals.view?.arrivals.length ?? 0 : 0;
-  const menuItems = (openPoster?: () => void): RowMenuItem[] => [
+  const menuItems: RowMenuItem[] = [
     ...(embedded?.menuItems ?? []).filter((item) => item.key === "tv"),
     { key: "settings", label: "받기 설정", onSelect: () => setSheet("more") },
-    ...(openPoster ? [{ key: "poster", label: "안내판 인쇄", onSelect: openPoster }] : []),
+    ...(activeTask === "desk" && selectedDesk ? [{ key: "poster", label: "안내판 인쇄", onSelect: () => setPosterOpen(true) }] : []),
     // The staff screen of this desk in its own window (second monitor, kiosk, tablet). The same login and assignment apply; the direction in the address is only what the window asks to confirm.
     ...(selectedDesk ? [{ key: "window", label: "새 창으로 열기", onSelect: () => { window.open(`/staff/events/${encodeURIComponent(targetEventId)}?desk=${encodeURIComponent(selectedDesk.id)}&as=${selectedDesk.action === "OUT" ? "OUT" : "IN"}`, "_blank", "noopener"); } }] : []),
     ...(fullscreenAvailable ? [{ key: "fullscreen", label: fullscreen ? "전체 화면 끝내기" : "전체 화면", onSelect: () => void toggleFullscreen() }] : []),
@@ -3557,10 +3562,10 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
           ) : null}
         </div>
       ) : null}
-      {embedded?.menuSlot ? createPortal(activeTask === "desk" && selectedDesk ? (
-        <DeskPoster eventName={activeScope.eventName} slug={embedded.slug} deskId={selectedDesk.id} deskName={selectedDesk.name || "입장"}
-          nametag={selectedDesk.nametag !== false} publicBase={embedded.publicBase} trigger={(open) => <RowMenu name="입장·퇴장" items={menuItems(open)} />} />
-      ) : <RowMenu name="입장·퇴장" items={menuItems()} />, embedded.menuSlot) : null}
+      {embedded?.menuSlot ? createPortal(<RowMenu name="입장·퇴장" items={menuItems} />, embedded.menuSlot) : null}
+      {embedded && posterOpen && selectedDesk ? (
+        <GatePoster eventName={activeScope.eventName} slug={embedded.slug} gateId={selectedDesk.id} gateName={selectedDesk.name || "입장"} nametag={selectedDesk.nametag !== false} publicBase={embedded.publicBase} onClose={() => setPosterOpen(false)} />
+      ) : null}
       {arrivalsOn ? (
         <ArrivalPrinter eventId={targetEventId} assignmentId={arrivalAssignment} deskId={deskId}
           action={arrivalDesk?.action ?? ""} open={arrivalDesk?.open !== false}

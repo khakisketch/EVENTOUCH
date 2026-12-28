@@ -16,7 +16,6 @@ export type ConsolePageId =
   | "overview"
   | "participants"
   | "participantOnsite"
-  | "participantRegistration"
   | "participantImport"
   | "messages"
   | "messageTemplates"
@@ -35,7 +34,6 @@ export type ConsolePageId =
   | "programsPhoto"
   | "programsBoard"
   | "booths"
-  | "boothsStaff"
   | "boothsGoal"
   | "boothsMap"
   | "draws"
@@ -82,7 +80,6 @@ export const CONSOLE_PAGES: Record<ConsolePageId, ConsolePageMeta> = {
   form: { label: "양식 설정", title: "양식 설정", description: "답변을 받은 항목은 형식을 바꿀 수 없으니, 먼저 확인하고 참가자를 받으세요.", scope: "event", layout: "workspace" },
   participants: { label: "참가자 명단", title: "참가자 명단", description: "참가자를 확인하고 정보를 고칩니다.", scope: "event", layout: "workspace" },
   participantOnsite: { label: "현장 등록", title: "현장 등록", description: "현장에 온 참가자를 바로 등록합니다.", scope: "event", layout: "workspace" },
-  participantRegistration: { label: "참가 접수", title: "참가 접수", scope: "event", layout: "workspace" },
   participantImport: { label: "명단 가져오기", title: "명단 가져오기", scope: "event", layout: "workspace" },
   messageCompose: { label: "보내기", title: "보내기", scope: "event", layout: "workspace" },
   messages: { label: "보낸 내역", title: "보낸 내역", scope: "event", layout: "workspace" },
@@ -94,7 +91,6 @@ export const CONSOLE_PAGES: Record<ConsolePageId, ConsolePageMeta> = {
   programsBoard: { label: "게시글", title: "사진·게시글", scope: "event", layout: "workspace" },
   rewards: { label: "경품 지급", title: "경품 지급", description: "당첨자가 경품을 받아 가면 「수령 처리」를 누릅니다.", scope: "event", layout: "workspace" },
   booths: { label: "부스", title: "부스", description: "참가자가 부스를 돌며 인증을 받습니다. 인증 방식은 부스마다 정합니다.", scope: "event", layout: "workspace" },
-  boothsStaff: { label: "부스", title: "부스", scope: "event", layout: "workspace" },
   // Owner 2026-12-25: 완주 경품 and 부스 지도 sat under the booth list where nobody found them; each is its own tab.
   boothsMap: { label: "부스 지도", title: "부스 지도", description: "배치도를 올리고 부스 위치를 찍어 참가자 화면에 보입니다.", scope: "event", layout: "workspace" },
   boothsGoal: { label: "완주 경품", title: "완주 경품", description: "부스를 몇 곳 돌면 어떤 경품을 줄지 정합니다.", scope: "event", layout: "workspace" },
@@ -164,12 +160,10 @@ export const EVENT_RAIL_PAGE_IDS: readonly ConsolePageId[] = EVENT_MENU_GROUPS.f
 
 /** The menu page a screen belongs to: itself, or the page it hangs under. Its section lights in the menu and its tab is the current one. */
 const RAIL_PARENT: Partial<Record<ConsolePageId, ConsolePageId>> = {
-  participantRegistration: "form",
   participantImport: "participants",
   // 예약은 「보낸 내역」의 「예약」에서 본다(2026-12-23): 옛 대기 목록 주소는 그 칸이 눌린 같은 목록이다.
   messageScheduled: "messages",
   programsBoard: "programsPhoto",
-  boothsStaff: "booths",
   ...Object.fromEntries(SETTINGS_SUBPAGE_IDS.map((pageId) => [pageId, "settings" as const])),
   ...Object.fromEntries(LIVE_BOARD_SETTING_PAGE_IDS.map((pageId) => [pageId, "liveBoard" as const])),
 };
@@ -203,12 +197,6 @@ export function programKindOf(pageId: ConsolePageId): ProgramKind | null {
 export function isProgramKind(value: string): value is ProgramKind {
   return (PROGRAM_KINDS as readonly string[]).includes(value);
 }
-
-/**
- * 켜고 끄는 스위치가 있는 화면은 부스뿐이다(「부스 사용」). 나머지 기능은 만들거나 띄우면 저절로 켜진다(server/feature-on-demand.js):
- * 콘솔에 기능 목록을 두지 않는다(owner 2026-12-28: 이미 이벤트를 만들었는데 사용할 기능이 왜 필요한가).
- */
-export const MENU_USE_FEATURE: Partial<Record<ConsolePageId, string>> = { booths: "stamp" };
 
 /** 메뉴를 가리는 것은 계정 권한 하나다(현장 사진은 증빙 사진을 다룰 수 있는 계정만). 서버가 읽기와 쓰기를 따로 판단한다. */
 export type MenuVisibilityContext = { canManageEvidencePhotos: boolean };
@@ -257,15 +245,14 @@ export function consolePageDescription(pageId: ConsolePageId): string | undefine
 const EVENT_MENU_TERMS: Partial<Record<ConsolePageId, string>> = {
   // 진행 단계는 2026-12-14부터 행사 홈의 「진행 단계」 카드에서 바꾼다(owner).
   overview: "개요 대시보드 운영 현황 오늘 할 일 입장률 진행 단계 행사 단계 단계 전환",
-  form: "참가 신청 신청 항목 신청 양식 항목 편집 필수 항목 등록 질문 필드 동의 문구 정보 수집 동의 양식 게시 참가 접수 접수 열기 접수 닫기 접수 정책 확정 방식 자동 확정 운영자 승인 정원 재입장 연락처 인증 문의처",
+  form: "참가 신청 신청 항목 신청 양식 항목 편집 필수 항목 등록 질문 필드 동의 문구 정보 수집 동의 양식 게시 참가 접수 접수 열기 접수 닫기 접수 정책 확정 방식 자동 확정 운영자 승인 정원 연락처 인증 문의처",
   participants: "참가자 리스트 참가자 명단 명단 승인 대기 참석자 검색 명찰 네임택 티켓 등록자 엑셀 CSV 명단 가져오기 업로드",
   participantOnsite: "현장 등록 현장 접수 참가자 추가 신규 등록 바로 등록",
-  participantRegistration: "참가 접수 신청 및 접수 접수 정책 접수 열기 접수 닫기 접수 마감 양식 게시 참가 확정 방식 정원 재입장 연락처 인증 문의처",
   participantImport: "명단 가져오기 업로드 엑셀 CSV 등록",
   messageCompose: "메시지 문자 발송 작성 쓰기 보내기 SMS LMS MMS 사진 문자 알림톡 카카오",
   messages: "메시지 문자 발송 SMS LMS MMS 알림톡 예약 예약 발송 대기 예약 취소 발송 관리 발송 기록 발송 내역 보낸 내역 실패",
   messageTemplates: "메시지 템플릿 문구 안내 문자 관리 자동 안내 자동 발송 알림 문구 카카오 검수 승인",
-  operations: "참가자 출입 행사 운영 입장·퇴장 현황 접수·입장 접수 입장 출입 관리 체크인 체크아웃 입장 퇴장 데스크 현장 운영 QR 스캔 이름 찾기 명찰 인쇄",
+  operations: "참가자 출입 행사 운영 입장·퇴장 현황 접수·입장 접수 입장 출입 관리 체크인 체크아웃 입장 퇴장 데스크 현장 운영 출입구 재입장 안내판 QR 스캔 이름 찾기 명찰 인쇄",
   liveBoard: "라이브 이벤트 라이브 이벤트 현황 라이브 진행 실행 지금 화면 발표 화면 대형 화면 전광판 TV 티비 띄우기 내리기 화면 연결 참여 프로그램 퀴즈 추첨 투표 설문 Q&A 질문 만족도 룰렛 럭키드로우 럭키번호 경품 추첨 팀 투표 순위 장면 직접 꾸민 화면 이벤트 만들기",
   programsPhoto: "사진 참여 사진 승인 포토 이벤트 참가자 사진 게시글 게시판 참여 게시판 행사 게시판 응원 후기 글",
   rewards: "경품 수령 지급 당첨자 수령 처리",
@@ -295,7 +282,6 @@ export function matchesEventMenu(pageId: ConsolePageId, query: string): boolean 
 
 /** Screens without a menu row of their own: a menu search for their name or work words leads to them from the page that holds them. */
 const MENU_SUBPAGE_SHORTCUTS: ReadonlyArray<{ parent: ConsolePageId; pageId: ConsolePageId }> = [
-  { parent: "form", pageId: "participantRegistration" },
   { parent: "participants", pageId: "participantImport" },
   ...SETTINGS_SUBPAGE_IDS.map((pageId) => ({ parent: "settings" as ConsolePageId, pageId })),
 ];
@@ -324,7 +310,6 @@ export const EVENT_PAGE_PATHS: Record<Exclude<ConsolePageId, "events" | "clients
   overview: "",
   participants: "participants",
   participantOnsite: "participants/register",
-  participantRegistration: "participants/registration",
   participantImport: "participants/import",
   messages: "messages",
   messageTemplates: "messages/templates",
@@ -343,7 +328,6 @@ export const EVENT_PAGE_PATHS: Record<Exclude<ConsolePageId, "events" | "clients
   programsPhoto: "programs/photo",
   programsBoard: "programs/board",
   booths: "booths",
-  boothsStaff: "booths/staff",
   boothsGoal: "booths/goal",
   boothsMap: "booths/map",
   draws: "draws",

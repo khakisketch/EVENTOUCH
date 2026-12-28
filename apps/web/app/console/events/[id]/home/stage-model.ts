@@ -1,6 +1,7 @@
 // 행사 단계의 순수 모델: 다음에 넘어갈 단계, 넘어가기 전에 알릴 것, 서버에 보낼 것. 서버·화면을 부르지 않는다.
 // 단계는 스스로 바뀌지 않고 되돌릴 수 없다(server/commands/preparation.js transitionStage).
 
+import { gateName, gatesOf, reopenCalls, saveGateCall, newGate, type Gate } from "../operations/gate-model";
 import { dayWords } from "../settings/setup-model";
 
 type Loose = Record<string, unknown>;
@@ -27,16 +28,15 @@ export type StageFacts = {
   stage: Stage | null; date: string;
   /** 신청서를 올려 두어 공개하면 바로 신청을 받는다. */ taking: boolean;
   approved: number; pending: number;
-  /** 입장을 받는 출입구가 있는지. */ gateOpen: boolean; /** 멈춰 둔 입장 출입구. */ stopped: Array<{ id: string; name: string; action: string; mode: string }>;
+  /** 입장을 받는 출입구가 있는지. */ gateOpen: boolean; /** 멈춰 둔 입장 출입구. */ stopped: Gate[];
 };
 export function stageFactsOf(event: Loose, workspace: Loose): StageFacts {
   const people = rows(workspace.participants).filter((person) => person.cancelled !== true);
-  const gates = rows(workspace.desks).filter((desk) => text(desk.id) && !desk.deletedAt && text(desk.action).toUpperCase() === "IN");
+  const gates = gatesOf(workspace).filter((gate) => gate.action === "IN");
   return {
     stage: stageOf(event.stage), date: text(event.date), taking: workspace.registrationOpen === true,
     approved: people.filter((person) => person.status === "APPROVED").length, pending: people.filter((person) => person.status === "PENDING").length,
-    gateOpen: gates.some((desk) => desk.open !== false),
-    stopped: gates.filter((desk) => desk.open === false).map((desk) => ({ id: text(desk.id), name: text(desk.name) || "입장", action: text(desk.action), mode: text(desk.mode) || "desk" })),
+    gateOpen: gates.some((gate) => gate.open), stopped: gates.filter((gate) => !gate.open),
   };
 }
 
@@ -46,7 +46,7 @@ export function startNotes(facts: StageFacts, today: string): string[] {
     facts.date && facts.date !== today ? `행사일은 ${dayWords(facts.date)}입니다. 오늘이 아닙니다.` : "",
     !facts.approved ? "아직 참가 확정된 사람이 없습니다." : "",
     facts.pending ? `승인 대기 ${facts.pending}명은 확정해야 입장할 수 있습니다.` : "",
-    facts.gateOpen ? "" : facts.stopped.length ? `멈춰 둔 「${facts.stopped[0].name}」에서 입장을 다시 받습니다.` : "입장을 받을 출입구 「입장」을 함께 만듭니다.",
+    facts.gateOpen ? "" : facts.stopped.length ? `멈춰 둔 「${gateName(facts.stopped[0])}」에서 입장을 다시 받습니다.` : "입장을 받을 출입구 「입장」을 함께 만듭니다.",
   ].filter(Boolean);
 }
 
@@ -55,9 +55,7 @@ export type Call = { command: string; payload: Loose };
 export function gateCalls(facts: StageFacts, id = ""): Call[] {
   if (facts.gateOpen) return [];
   const gate = facts.stopped.find((desk) => desk.id === id) ?? facts.stopped[0];
-  return [gate
-    ? { command: "desk.set-open", payload: { id: gate.id, open: true, expectedOpen: false, expectedDesk: { name: gate.name, action: gate.action, mode: gate.mode, open: false } } }
-    : { command: "desk.save", payload: { name: "입장", action: "IN", mode: "desk", open: true, nametag: true } }];
+  return gate ? reopenCalls(gate) : [saveGateCall(null, { ...newGate(), name: "입장", action: "IN" })];
 }
 export const startCalls = (facts: StageFacts): Call[] => (reached(facts.stage, "LIVE") ? [] : [...gateCalls(facts), { command: "event.stage", payload: { stage: "LIVE" } }]);
 export const publishCalls = (facts: StageFacts): Call[] => (reached(facts.stage, "READY") ? [] : [{ command: "event.stage", payload: { stage: "READY" } }]);

@@ -1,9 +1,8 @@
 import { VStack } from "@astryxdesign/core/VStack";
 import type { ReactNode } from "react";
-import { CONSOLE_PAGES, MENU_USE_FEATURE, consolePageDescription, consolePageHref, pageBackOf, railPageFor, type ConsolePageId } from "../console-navigation";
+import { CONSOLE_PAGES, consolePageDescription, consolePageHref, pageBackOf, railPageFor, type ConsolePageId } from "../console-navigation";
 import ConsolePageHeader, { type ConsolePageBack } from "./ConsolePageHeader";
 import styles from "./console-ui.module.css";
-import FeatureUseSwitch from "./FeatureUseSwitch";
 import { SectionTabsSlot } from "./SectionTabs";
 
 type ConsolePageProps = {
@@ -114,7 +113,6 @@ export default function ConsolePage({
         actionsBelow={ACTIONS_BELOW_PAGE_IDS.includes(pageId)}
       />
       {page.scope === "event" && eventId?.trim() ? <SectionTabsSlot /> : null}
-      {eventId && !title && MENU_USE_FEATURE[pageId] ? <FeatureUseSwitch eventId={eventId} pageId={pageId} /> : null}
       {toolbar ?? null}
       {feedback ?? null}
       {sectionLayout === "sidebar" ? (

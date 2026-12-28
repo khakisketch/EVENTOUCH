@@ -4,19 +4,17 @@
 // 행사 단계를 준비로 바꾸고 신청서를 올리는 일은 「신청 받기」 한 번에 함께 한다(owner 2026-12-28: 신청을 열려고 다른 화면에 다녀오지 않는다).
 
 import { useEffect, useState } from "react";
-import QRCode from "react-qr-code";
 import { consentTemplate } from "../../../../../lib/consent-template";
-import { copyText } from "../../../../../lib/copy-text";
 import { eulParticle } from "../../../../../lib/korean-particle.cjs";
 import { useVerificationMode } from "../../../../../lib/use-verification-mode";
 import StepDialog, { QUIT_EDITING, type StepQuit } from "../../../console-ui/StepDialog";
+import { StepLink, useCopyAction } from "../../../console-ui/StepLink";
 import { StepChips, StepChoice, StepInput, StepLine, StepNote, StepRow, StepTextarea } from "../../../console-ui/StepParts";
 import { useEventSteps } from "../use-event-steps";
 import {
   CONSENT_MAX, CONTACT_MAX, COUNT_CHIPS, approvalWords, capacityWords, closedForGood, consentWords, countProblem, intakeOf, openCalls, publishCall, registerUrl, ruleCalls, ruleOf, tidyContact, verificationWords,
   type Call, type Intake, type IntakeRule, type RuleKey,
 } from "./form-model";
-import styles from "./form.module.css";
 
 /** ask = 새 행사를 만든 바로 뒤, count = 양식 설정의 「접수 열기」, rules = 받는 방식 바꾸기, link = 링크와 QR, stop = 신청 그만 받기. */
 export type IntakeStart = "ask" | "count" | "rules" | "link" | "stop";
@@ -35,7 +33,6 @@ export default function IntakeSteps({ eventId, start, seed = null, can = () => t
   const [at, setAt] = useState<At>(start === "count" && !canRule ? "review" : start);
   // 정원·문의처·동의 안내를 적는 칸. 「다음」이나 「바꾸기」를 눌러야 답이 된다.
   const [typed, setTyped] = useState(seed ? String(Number(seed.basics.capacity) || "") : "");
-  const [copied, setCopied] = useState(false);
   // 줄 하나만 고치는 중이면 다 고친 뒤 그 목록으로 돌아간다.
   const [home, setHome] = useState<"" | "review" | "rules">(start === "rules" ? "rules" : "");
   // 처음 읽은 값으로 답을 채운다. 그 뒤에는 고른 답을 지키고, 저장할 때만 새로 읽은 값으로 바꾼다.
@@ -44,11 +41,9 @@ export default function IntakeSteps({ eventId, start, seed = null, can = () => t
     setRule((current) => current ?? ruleOf(now));
     setTyped((current) => current || String(Number(now.basics.capacity) || ""));
   }, [now]);
-  useEffect(() => {
-    if (!copied) return;
-    const timer = window.setTimeout(() => setCopied(false), 2500);
-    return () => window.clearTimeout(timer);
-  }, [copied]);
+
+  const url = now ? registerUrl(window.location.origin, now.slug) : "";
+  const copy = useCopyAction(url, "링크 복사", setError);
 
   const go = (next: At) => { setError(""); setAt(next); };
 
@@ -157,17 +152,15 @@ export default function IntakeSteps({ eventId, start, seed = null, can = () => t
     );
   }
   if (at === "link") {
-    const url = now ? registerUrl(window.location.origin, now.slug) : "";
     if (now && !now.taking) {
       return <StepDialog stepKey="closed" small question="지금은 신청을 받지 않습니다" sub={closedForGood(now.stage) || "그사이 다른 곳에서 신청을 닫았습니다."} onClose={onClose} primary={{ label: "확인", onPress: onClose }} />;
     }
     return (
       <StepDialog stepKey="link" question="신청을 받고 있습니다" sub="링크나 QR을 참가자에게 보내 주세요." error={error} onClose={onClose}
         secondary={{ label: "확인", onPress: onClose }}
-        primary={{ label: copied ? "복사했습니다" : "링크 복사", disabled: !url, onPress: () => void copyText(url).then((done) => { setCopied(done); setError(done ? "" : "복사하지 못했습니다. 주소를 직접 골라 복사해 주세요."); }) }}
+        primary={copy}
         link={{ label: "신청 화면 열어 보기", disabled: !url, onPress: () => { window.open(url, "_blank", "noopener"); } }}>
-        <div className={styles.qr}>{url ? <QRCode value={url} size={200} level="M" bgColor="#ffffff" fgColor="#16181c" title="참가 신청 QR" /> : null}</div>
-        <p className={styles.url}>{url || "주소를 불러오고 있습니다."}</p>
+        <StepLink url={url} title="참가 신청 QR" />
       </StepDialog>
     );
   }
