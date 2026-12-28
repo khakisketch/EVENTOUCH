@@ -1,0 +1,136 @@
+'use strict';
+
+// 템플릿 설정(시안 9)의 규칙을 실제 모듈로 돌려 본다: 줄에 보일 말과 할 일 하나, 저장할 명령, 삭제하기 전의 말, 자동 안내, 응답 확인.
+
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { loadWebModule, EVENT } = require('./helpers/web-module.cjs');
+
+const model = loadWebModule(`${EVENT}/messages/templates/template-model.ts`);
+const auto = loadWebModule(`${EVENT}/messages/templates/auto-model.ts`);
+const plain = (value) => JSON.parse(JSON.stringify(value));
+
+const review = (status, more = {}) => ({ status, reason: '', requestedAt: '2026-12-20T01:00:00.000Z', decidedAt: '', ...more });
+const kakao = (id, more = {}) => ({ id, name: id, channel: 'ALIMTALK', body: '{{이름}}님 안내입니다', category: '004001', version: 3, ...more });
+const facts = (templates, event = {}) => model.templateFactsOf({ stage: 'live', name: '데브콘', date: '2026-12-29', ...event }, { templates });
+const own = (templates) => facts(templates).templates.filter((template) => !template.id.startsWith('basic-'));
+
+const APPROVED = kakao('approved', { solapiTemplateId: 'KA-1', review: review('APPROVED', { decidedAt: '2026-12-21T01:00:00.000Z' }) });
+const CHANGE = kakao('change', { name: '고친 것', replaces: 'approved', review: review('INSPECTING') });
+const REFUSED = kakao('refused', { review: review('REJECTED', { reason: '광고 문구가 있습니다.' }) });
+const NEW = kakao('new');
+const OUTSIDE = kakao('outside', { solapiTemplateId: 'KA-9' });
+const SMS = { id: 'sms', name: '주차 안내', channel: 'SMS', body: '\n첫 줄 {{티켓링크}}\n둘째 줄', description: '공사 때만', version: 1 };
+const OFF = { id: 'off', name: '작년 안내', channel: 'SMS', body: '지난 안내', archived: true, version: 4 };
+
+test('켜 둔 것이 먼저, 고친 문구는 바뀔 문구 바로 앞, 삭제한 것은 없다', () => {
+  const templates = own([OFF, APPROVED, SMS, CHANGE, { id: 'gone', name: '지운 것', channel: 'SMS', body: 'x', deleted: true, archived: true }]);
+  assert.deepEqual(plain(model.templateRows(templates).map((row) => row.template.id)), ['change', 'approved', 'sms', 'off']);
+  assert.deepEqual(plain(model.templateRows(templates, ' 공사 ').map((row) => row.template.id)), ['sms'], '메모로도 찾는다');
+  assert.deepEqual(plain(model.templateRows(templates, '티켓 링크').map((row) => row.template.id)), ['sms'], '화면에 보이는 말로 찾는다');
+});
+
+test('줄마다 상태 하나와 할 일 하나', () => {
+  const row = (template) => model.templateRows(own([APPROVED, template])).find((item) => item.template.id === template.id);
+  const brief = (template) => { const { pill, main, way, readOnly } = row(template); return [way, pill && pill.label, main, readOnly]; };
+  assert.deepEqual(brief(APPROVED), ['카카오 알림톡', '승인됨', 'send', false]);
+  assert.deepEqual(brief(OUTSIDE), ['카카오 알림톡', '승인됨', 'send', false]);
+  assert.deepEqual(brief(SMS), ['문자', '사용 가능', 'send', false]);
+  assert.deepEqual([brief(CHANGE)[2], brief(REFUSED)[2], brief(NEW)[2]], ['check', 'ask', 'ask']);
+  assert.deepEqual(brief(OFF), ['문자', null, null, true], '꺼 둔 것은 스위치가 말하고, 내용만 볼 수 있다');
+  assert.deepEqual(plain(row(REFUSED).notes), [{ text: '광고 문구가 있습니다.', bad: true }]);
+  assert.match(row(CHANGE).notes[0].text, /〈approved〉의 고친 문구입니다/);
+  assert.match(row(CHANGE).notes[1].text, /에 요청했습니다/);
+  assert.equal(model.firstLine(SMS.body), '첫 줄 티켓 링크');
+  assert.equal(model.firstLine('준비물은 {{준비물}}, {{이름}}님'), '준비물은 [준비물], 이름님', '직접 채울 칸은 괄호로 둔다');
+});
+
+test('바뀐 것이 없으면 저장하지 않고, 승인된 문구를 바꾸면 고친 문구를 따로 저장한다', () => {
+  const [approved, sms, outside] = own([APPROVED, SMS, OUTSIDE]);
+  const words = model.wordsOf(approved);
+  assert.deepEqual(plain(model.saveCalls(approved, words)), []);
+  const [renamed] = model.saveCalls(approved, { ...words, name: ' 새 이름 ' });
+  assert.deepEqual([renamed.payload.id, renamed.payload.expectedVersion, renamed.payload.name, renamed.payload.solapiTemplateId], ['approved', 3, '새 이름', 'KA-1'], '이름은 카카오가 읽지 않는다');
+  for (const patch of [{ body: '바꾼 문구' }, { category: '004002' }, { buttons: [{ name: '내 티켓', target: 'TICKET' }] }]) {
+    const [call] = model.saveCalls(approved, { ...words, ...patch });
+    assert.equal(call.command, 'template.save');
+    assert.deepEqual([call.payload.replaces, call.payload.id, call.payload.expectedVersion, call.payload.solapiTemplateId], ['approved', undefined, undefined, '']);
+  }
+  const [text] = model.saveCalls(sms, { ...model.wordsOf(sms), body: '바꾼 문구' });
+  assert.deepEqual([text.payload.id, 'category' in text.payload, 'buttons' in text.payload], ['sms', false, false]);
+  const [other] = model.saveCalls(outside, { ...model.wordsOf(outside), body: '그쪽에서 바꾼 문구', buttons: [{ name: 'x', target: 'HOME' }] });
+  assert.deepEqual([other.payload.id, other.payload.solapiTemplateId, plain(other.payload.buttons)], ['outside', 'KA-9', []], '밖에서 승인받은 문구의 버튼은 그쪽에 있다');
+  const [made] = model.saveCalls(null, { ...model.newWords('ALIMTALK'), name: '새 것', body: '문구' });
+  assert.deepEqual([made.payload.id, made.payload.replaces, made.payload.category], [undefined, undefined, '004001']);
+});
+
+test('켜기·끄기, 승인 요청, 삭제는 본 판을 함께 보낸다', () => {
+  const [approved] = own([APPROVED]);
+  assert.deepEqual(plain(model.switchCall(approved, false)), { command: 'template.archive', payload: { id: 'approved', archived: true, expectedVersion: 3 } });
+  assert.deepEqual(plain(model.askCall(approved)), { command: 'template.review-request', payload: { id: 'approved', expectedVersion: 3 } });
+  assert.deepEqual(plain(model.removeCall(approved)), { command: 'template.delete', payload: { id: 'approved', expectedVersion: 3 } });
+});
+
+test('삭제하기 전에 남는 것을 말한다', () => {
+  const templates = own([APPROVED, CHANGE, SMS]);
+  const notes = (id) => model.removeNotes(templates, templates.find((template) => template.id === id));
+  assert.deepEqual(plain(notes('sms')), []);
+  assert.deepEqual(plain(notes('approved')), ['승인을 기다리는 고친 문구는 따로 남습니다.', '이 행사의 목록에서만 사라집니다. 카카오 승인은 그대로라 다른 행사에서는 계속 쓸 수 있습니다.']);
+  assert.deepEqual(plain(notes('change')), ['고친 문구만 삭제합니다. 지금 쓰는 〈approved〉 문구는 그대로 남습니다.', '카카오에 보낸 승인 요청은 취소되지 않습니다.']);
+});
+
+test('카카오의 답은 한 줄로 말하고, 기다리던 문구의 결과만 알린다', () => {
+  const [approved, change, refused] = own([APPROVED, CHANGE, REFUSED]);
+  assert.equal(model.reviewAnswer(change, true).text, '카카오에 승인을 요청했습니다. 결과가 나오면 저절로 표시됩니다.');
+  assert.deepEqual([model.reviewAnswer(approved, false).ok, model.reviewAnswer(refused, false).ok, model.reviewAnswer(null, true).ok], [true, false, false]);
+  assert.match(model.reviewAnswer(refused, false).text, /광고 문구가 있습니다\.$/);
+  const first = model.settledReviews([], [approved, change, refused]);
+  assert.deepEqual(plain(first), { waiting: ['change'], good: '', bad: '' }, '처음 열 때는 알릴 것이 없다');
+  const done = own([{ ...CHANGE, solapiTemplateId: 'KA-2', review: review('APPROVED') }]);
+  assert.match(model.settledReviews(first.waiting, done).good, /〈고친 것〉 문구가 승인됐습니다/);
+  assert.match(model.settledReviews(['refused'], [refused]).bad, /^〈refused〉/);
+});
+
+test('보낼 수 없는 문구는 저장하기 전에 말한다', () => {
+  assert.equal(model.bodyProblem('SMS', '{{이름}}님 {{행사명}} {{티켓링크}}'), '');
+  assert.match(model.bodyProblem('SMS', '{{준비물}}'), /문자에 넣을 수 없습니다/);
+  assert.equal(model.bodyProblem('ALIMTALK', '{{준비물}}'), '');
+  assert.match(model.bodyProblem('ALIMTALK', '{{준비 물}}'), /띄어쓰기 없이/);
+  assert.match(model.bodyProblem('ALIMTALK', Array.from({ length: 11 }, (_, i) => `{{칸${i}}}`).join('')), /10개까지/);
+  // 카카오에는 {{이름}}이 #{이름}으로 간다: 한 자 짧다.
+  assert.equal(model.bodyProblem('ALIMTALK', `{{이름}}${'가'.repeat(995)}`), '');
+  assert.match(model.bodyProblem('ALIMTALK', `{{이름}}${'가'.repeat(996)}`), /1,000자까지.*1,001자/);
+  assert.equal(model.slotName(' 준비 물!'), '준비물');
+  assert.equal(model.addressProblem('https://example.com/a'), '');
+  for (const bad of ['http://example.com', 'https://localhost', 'https://a.b/{{x}}', 'example.com', 'https://id:pw@example.com']) assert.notEqual(model.addressProblem(bad), '', bad);
+});
+
+test('자동 안내: 언제 보내는지, 바뀐 것만 저장, 켜기 전에 하는 말', () => {
+  const people = [{ id: 'a', name: '가', status: 'APPROVED' }, { id: 'b', name: '나', status: 'PENDING' }];
+  const messages = [{ status: 'SCHEDULED', title: '전날 안내' }, { status: 'SCHEDULED', title: '전날 안내 (자동)' }, { status: 'SENT', title: '전날 안내' }];
+  const read = auto.autoFactsOf({ name: '데브콘', date: '2027-01-01' }, { participants: people, messages, autoNotify: { rules: { reminder: { enabled: true, body: '내일 만나요', days: 1, time: '18:00', issue: '' } } } });
+  assert.deepEqual([read.people, read.booked, read.rules.confirmed.enabled, read.rules.reminder.body], [1, 1, false, '내일 만나요']);
+  assert.equal(auto.whenText('reminder', read.rules.reminder, '2027-01-01'), '행사 하루 전 오후 6:00 (12월 31일)', '해가 바뀌어도 달력 날짜다');
+  assert.equal(auto.whenText('confirmed', read.rules.confirmed, '2027-01-01'), '참가가 확정되면 바로');
+  assert.deepEqual(plain(auto.autoCalls('reminder', read.rules.reminder, { days: 1 })), []);
+  assert.deepEqual(plain(auto.autoCalls('reminder', read.rules.reminder, { days: 3 })), [{ command: 'autoNotify.save', payload: { rule: 'reminder', enabled: true, body: '내일 만나요', days: 3, time: '18:00' } }]);
+  assert.equal('days' in auto.autoCalls('confirmed', read.rules.confirmed, { enabled: true })[0].payload, false, '참가 확정 안내에는 날이 없다');
+  const words = auto.turnOnWords('reminder', { ...read, rules: { ...read.rules, reminder: { ...read.rules.reminder, enabled: false, issue: 'SMS_CHARSET_UNSUPPORTED' } } }, true);
+  assert.match(words.sub, /참가 확정자 모두에게 문자를 보냅니다\. 지금은 1명입니다/);
+  assert.equal(words.notes.length, 3);
+  assert.match(auto.turnOnWords('confirmed', read, false).notes.join(), /켜 두어도 나가지 않습니다/);
+});
+
+test('켜기·끄기·삭제·승인 요청의 응답은 이 요청의 것일 때만 끝난 일이다', () => {
+  const { confirmsTemplateCommand: confirms } = loadWebModule('lib/operator-context.ts');
+  const answer = (template) => ({ template: { id: 't', version: 4, ...template } });
+  assert.equal(confirms('template.archive', { id: 't', archived: true, expectedVersion: 3 }, answer({ archived: true })), true);
+  assert.equal(confirms('template.archive', { id: 't', archived: true, expectedVersion: 3 }, answer({ archived: false })), false);
+  assert.equal(confirms('template.archive', { id: 't', archived: true, expectedVersion: 2 }, answer({ archived: true })), false);
+  assert.equal(confirms('template.delete', { id: 't', expectedVersion: 3 }, answer({ deleted: true })), true);
+  assert.equal(confirms('template.delete', { id: 't', expectedVersion: 3 }, answer({})), false);
+  assert.equal(confirms('template.delete', { id: 'other', expectedVersion: 3 }, answer({ deleted: true })), false);
+  assert.equal(confirms('template.review-request', { id: 't', expectedVersion: 3 }, answer({ review: { status: 'INSPECTING' } })), true);
+  assert.equal(confirms('template.review-check', { id: 't' }, answer({})), false);
+  assert.equal(confirms('template.review-check', { id: 't' }, null), false);
+});

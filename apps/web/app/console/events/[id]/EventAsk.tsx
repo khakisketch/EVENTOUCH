@@ -12,14 +12,14 @@ import { useEventSteps } from "./use-event-steps";
 type Loose = Record<string, unknown>;
 export type AskShared<T> = {
   eventId: string; /** 행사에서 이 창이 볼 것을 읽는 함수(화면 밖에 둔 것). */ parse: (event: Loose, workspace: Loose) => T; /** 뒤의 화면이 이미 읽어 둔 값. */ seed: T;
-  onClose: () => void; onChanged: () => void; /** 끝난 일 한 줄. */ onDone: (text: string) => void;
+  onClose: () => void; onChanged: () => void; /** 끝난 일 한 줄. */ onDone: (text: string) => void; /** readEvent의 것(템플릿 설정). */ review?: boolean;
 };
 
-export default function EventAsk<T>({ eventId, parse, seed, onClose, onChanged, onDone, question, sub, notes = [], yes, no = "그만두기", danger = false, calls, done, onBack }: AskShared<T> & {
+export default function EventAsk<T>({ eventId, parse, seed, onClose, onChanged, onDone, question, sub, notes = [], yes, no = "취소", danger = false, calls, done, onBack, review }: AskShared<T> & {
   question: string; sub: string; notes?: string[]; yes: string; no?: string; danger?: boolean; calls: (latest: T) => Call[] | string;
   /** 끝난 뒤에 할 말. 서버 응답에 따라 달라지면 함수로 준다. */ done: string | ((data: Loose) => string); onBack?: () => void;
 }) {
-  const { busy, error, run } = useEventSteps(eventId, parse, onChanged, seed);
+  const { busy, error, run } = useEventSteps(eventId, parse, onChanged, seed, review);
   const go = async () => {
     const result = await run(calls);
     if (result) { onDone(typeof done === "string" ? done : done(result.data)); onClose(); }

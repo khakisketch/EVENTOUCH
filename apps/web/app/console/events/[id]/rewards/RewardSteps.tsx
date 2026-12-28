@@ -44,7 +44,7 @@ export default function RewardSteps({ eventId, facts, at, setAt, onChanged, onDo
   if (at.do === "undo") return <Undo {...shared} prize={prize} />;
   if (at.do === "cancel") {
     return (
-      <EventAsk {...shared} danger yes="경품 취소" question={`${prize.owner}의 경품을 취소할까요?`} sub={`${named(prize)} 받을 수 없게 됩니다. 되돌릴 수 없습니다.`}
+      <EventAsk {...shared} danger yes="경품 취소" no="그대로 두기" question={`${prize.owner}의 경품을 취소할까요?`} sub={`${named(prize)} 받을 수 없게 됩니다. 되돌릴 수 없습니다.`}
         notes={prize.kind === "draw" ? ["추첨 결과에는 당첨자로 남습니다. 다른 사람을 뽑으려면 「이벤트 진행」에서 이 추첨을 여세요."] : []} done={`${prize.owner}의 ${named(prize)} 취소했습니다.`}
         calls={(latest) => {
           const now = latestOf(latest);
@@ -98,7 +98,7 @@ function Pick({ eventId, prize, seed, onClose, onChanged, onDone, onPicked }: As
   };
   return (
     <StepDialog stepKey="sure" question={`${person.name}님으로 정할까요?`} sub="정한 뒤에는 다른 사람으로 바꿀 수 없습니다." busy={busy} error={error} onClose={onClose} onBack={() => { setError(""); setPerson(null); }}
-      secondary={{ label: "그만두기", onPress: onClose }} primary={{ label: "정하기", onPress: () => void go() }} />
+      secondary={{ label: "취소", onPress: onClose }} primary={{ label: "정하기", onPress: () => void go() }} />
   );
 }
 
@@ -124,7 +124,7 @@ function Undo({ eventId, prize, seed, onClose, onChanged, onDone }: AskShared<Pr
   return (
     <StepDialog stepKey="undo" question="수령 처리를 왜 취소하나요?" busy={busy} error={error} onClose={onClose}
       sub={prize.broken ? `${prize.owner}의 「${prize.prize}」 경품이 취소됩니다. 부스 완주가 취소되어 다시 줄 수 없습니다.` : `${prize.owner}의 「${prize.prize}」 경품이 지급 대기로 돌아갑니다.`}
-      secondary={{ label: "그만두기", onPress: onClose }} primary={{ label: "수령 취소", danger: true, disabled: !reason, onPress: () => void go() }}>
+      secondary={{ label: "그대로 두기", onPress: onClose }} primary={{ label: "수령 취소", danger: true, disabled: !reason, onPress: () => void go() }}>
       <StepInput label="취소하는 이유" value={why} maxLength={REASON_MAX} placeholder="이유를 적거나 아래에서 고르세요" onValue={write} />
       <StepChips label="자주 쓰는 이유" items={REASONS} onPick={write} />
     </StepDialog>

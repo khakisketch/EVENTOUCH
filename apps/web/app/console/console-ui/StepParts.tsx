@@ -1,7 +1,7 @@
 "use client";
 
 import { useLayoutEffect, useRef } from "react";
-import type { InputHTMLAttributes, ReactNode } from "react";
+import type { InputHTMLAttributes, ReactNode, RefObject } from "react";
 import ProductInput from "../../ui/ProductInput";
 import { CheckIcon, ChevronRightIcon, PlusIcon, XIcon } from "./ConsoleIcons";
 import styles from "./step-dialog.module.css";
@@ -71,14 +71,15 @@ export function StepInput({ label, value, onValue, numeric, look = "name", class
 }
 
 /** 글이 길어지면 스스로 늘어나는 여러 줄 칸. Enter는 줄을 바꾼다. */
-export function StepTextarea({ label, value, onValue, placeholder, maxLength = 2000, rows = 4, disabled }: { label: string; value: string; onValue: (value: string) => void; placeholder?: string; maxLength?: number; rows?: number; disabled?: boolean }) {
-  const ref = useRef<HTMLTextAreaElement>(null);
+export function StepTextarea({ label, value, onValue, placeholder, maxLength = 2000, rows = 4, disabled, field }: { label: string; value: string; onValue: (value: string) => void; placeholder?: string; maxLength?: number; rows?: number; disabled?: boolean; /** 커서 자리에 글을 끼워 넣을 때만. */ field?: RefObject<HTMLTextAreaElement | null> }) {
+  const own = useRef<HTMLTextAreaElement>(null);
+  const ref = field ?? own;
   useLayoutEffect(() => {
-    const field = ref.current;
-    if (!field) return;
-    field.style.blockSize = "auto";
-    field.style.blockSize = `${field.scrollHeight + 2}px`;
-  }, [value]);
+    const box = ref.current;
+    if (!box) return;
+    box.style.blockSize = "auto";
+    box.style.blockSize = `${box.scrollHeight + 2}px`;
+  }, [value, ref]);
   return <textarea ref={ref} className={`product-native-field ${styles.textarea}`} aria-label={label} value={value} placeholder={placeholder} maxLength={maxLength} rows={rows} disabled={disabled} onChange={(event) => onValue(event.target.value)} />;
 }
 

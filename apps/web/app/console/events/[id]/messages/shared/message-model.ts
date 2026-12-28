@@ -3,7 +3,6 @@ import { BASIC_TEMPLATES } from "../../../../../../lib/basic-templates.cjs";
 import { hasValidScheduledInstant, isOverdueManualMessage, messageNeedsAttention } from "../../../../../../lib/message-attention";
 import type { ConsoleStateReason } from "../../../../console-ui/ConsoleStatePanel";
 import type { StatusPillTone } from "../../../../console-ui/StatusPill";
-import type { AutoNotifyRules } from "../AutoNotifyPanel";
 
 // Provider MMS photo limit (JPEG). Photos above it are shrunk in the browser first.
 const MMS_IMAGE_MAX_BYTES = 200000;
@@ -110,23 +109,12 @@ type ReadyState = {
   autoNotify: AutoNotifyRules;
 };
 type RecipientChange = { id: string; name: string; currentName: string | null; identityPhone: string; reasons: string[]; beforeStatus: string | null; afterStatus: string | null; beforeGroup: string | null; afterGroup: string | null; beforePhone: string | null; afterPhone: string | null };
+/** 자동 안내 규칙 하나. issue = 보낼 수 없어 서버가 끈 까닭. */
+type AutoNotifyRule = { enabled: boolean; body: string; days: number; time: string; issue: string };
+type AutoNotifyRules = { confirmed: AutoNotifyRule | null; reminder: AutoNotifyRule | null };
 type ChangeDetails = { available: boolean; changes: RecipientChange[] };
 type MessageSchedule = { observedAt: string; autoConfigured: boolean; eligibleForAuto: boolean; workerStarted: boolean; lastAttemptAt: string; lastResult: string; blocked: Array<{ id: string; reason: string; missing: number }> };
 type WorkspaceState = { kind: "loading" } | { kind: "failed"; message: string; reason?: ConsoleStateReason } | ReadyState;
-type TemplateDraft = {
-  id: string;
-  name: string;
-  channel: string;
-  body: string;
-  solapiTemplateId: string;
-  description: string;
-  category?: string;
-  buttons?: TemplateButton[];
-  version?: number;
-  replaces?: string;
-};
-type TemplateCommand = "template.save" | "template.archive" | "template.review-request" | "template.review-check";
-type TemplateAttempt = { eventId: string; id: string; command: TemplateCommand; fingerprint: string; payload: Record<string, unknown>; draft: TemplateDraft; target?: Template };
 type CampaignDraft = {
   title: string;
   channel: string;
@@ -172,14 +160,6 @@ function recipientVersionsMatch(pending: SendPending, people: Participant[]): bo
   return Array.isArray(versions) && pending.reviewedIds.every((id, index) => current.get(id) === versions[index]);
 }
 
-const EMPTY_TEMPLATE: TemplateDraft = {
-  id: "",
-  name: "",
-  channel: "SMS",
-  body: "",
-  solapiTemplateId: "",
-  description: "",
-};
 const EMPTY_CAMPAIGN: CampaignDraft = {
   title: "",
   channel: "SMS",
@@ -691,13 +671,6 @@ function alimtalkReviewView(template: Pick<Template, "solapiTemplateId" | "revie
   }
 }
 
-// An approved wording is never changed in place: 「고치기」 starts a changed version of it that Kakao reads again.
-function templateDraftOf(template: Template): TemplateDraft {
-  const { id, name, channel, body, solapiTemplateId, description, category, buttons, version, replaces } = template;
-  return channel === "ALIMTALK" && solapiTemplateId && template.review
-    ? { id: "", name, channel, body, solapiTemplateId: "", description, category, buttons, replaces: id }
-    : { id, name, channel, body, solapiTemplateId, description, category, buttons, version, replaces };
-}
 /** The changed version of an approved template that is not approved yet, if there is one. */
 function openRevisionOf(templates: readonly Template[], template: Template): Template | undefined {
   return templates.find((item) => item.replaces === template.id && !item.solapiTemplateId && !item.archived);
@@ -876,5 +849,5 @@ function readComposeEntryParams(search: string): { kind: "copy" | "edit" | "temp
   return null;
 }
 
-export { campaignFieldsOf, templateDraftOf, openRevisionOf, purposeOf, ALIMTALK_BUTTON_LIMIT, ALIMTALK_BUTTON_TARGETS, ALIMTALK_STARTERS, alimtalkDate, eventVariables, ALIMTALK_CATEGORIES, alimtalkReviewView, MMS_IMAGE_MAX_BYTES, ALIMTALK_CARD_LIMIT, recipientEligible, recipientVersionsMatch, EMPTY_TEMPLATE, EMPTY_CAMPAIGN, previewMessageExample, PURPOSE_TEMPLATES, EVENT_OFFSET_CHOICES, koreaToday, FIELD_LABELS, ATTENTION_STATUSES, isOverdue, needsAttention, RECIPIENT_STATUS_OPTIONS, asRecord, text, IMMEDIATE_SEND_NEEDS_CONNECTION, ALIMTALK_FALLBACK_NOTICE, ALIMTALK_NO_FALLBACK_NOTICE, campaignCharsetIssue, MESSAGE_CHANNEL_CHOICES, TEMPLATE_CHANNEL_CHOICES, textFamilyChannel, familyLabel, authoringTypeLabel, channelLabel, scheduleModeNotice, scheduleServerStatus, scheduleCheckedAt, scheduleStatusWithTime, participantStatusLabel, maskPhone, parseRecipientChanges, messageStatusLabel, deliveryStatusLabel, campaignStatusView, deliveryStatusView, failureReasonLabel, statusTone, hasExplicitTimeZone, scheduledInstant, formatHumanInstant, formatDate, formatScheduledInput, formatWhenShort, formatSavedSchedule, serverError, parseAutoNotify, parseTemplate, parseParticipant, parseDelivery, parseCampaign, TEMPLATE_VARIABLE_NAMES, canReloadCampaign, canReloadReservationEdit, readComposeEntryParams };
-export type { AlimtalkStarter, TemplateButton, StatusView, Template, Participant, Delivery, Campaign, ReadyState, RecipientChange, ChangeDetails, MessageSchedule, WorkspaceState, TemplateDraft, TemplateAttempt, CampaignDraft, CommandResult, ServerError, CampaignFieldError, SendPending, ProviderCheckAttempt, AudiencePreset, EventOffset, PurposeTemplate };
+export { campaignFieldsOf, openRevisionOf, purposeOf, ALIMTALK_BUTTON_LIMIT, ALIMTALK_BUTTON_TARGETS, ALIMTALK_STARTERS, alimtalkDate, eventVariables, ALIMTALK_CATEGORIES, alimtalkReviewView, MMS_IMAGE_MAX_BYTES, ALIMTALK_CARD_LIMIT, recipientEligible, recipientVersionsMatch, EMPTY_CAMPAIGN, previewMessageExample, PURPOSE_TEMPLATES, EVENT_OFFSET_CHOICES, koreaToday, FIELD_LABELS, ATTENTION_STATUSES, isOverdue, needsAttention, RECIPIENT_STATUS_OPTIONS, asRecord, text, IMMEDIATE_SEND_NEEDS_CONNECTION, ALIMTALK_FALLBACK_NOTICE, ALIMTALK_NO_FALLBACK_NOTICE, campaignCharsetIssue, MESSAGE_CHANNEL_CHOICES, TEMPLATE_CHANNEL_CHOICES, textFamilyChannel, familyLabel, authoringTypeLabel, channelLabel, scheduleModeNotice, scheduleServerStatus, scheduleCheckedAt, scheduleStatusWithTime, participantStatusLabel, maskPhone, parseRecipientChanges, messageStatusLabel, deliveryStatusLabel, campaignStatusView, deliveryStatusView, failureReasonLabel, statusTone, hasExplicitTimeZone, scheduledInstant, formatHumanInstant, formatDate, formatScheduledInput, formatWhenShort, formatSavedSchedule, serverError, parseAutoNotify, parseTemplate, parseParticipant, parseDelivery, parseCampaign, TEMPLATE_VARIABLE_NAMES, canReloadCampaign, canReloadReservationEdit, readComposeEntryParams };
+export type { AutoNotifyRule, AutoNotifyRules, AlimtalkStarter, TemplateButton, StatusView, Template, Participant, Delivery, Campaign, ReadyState, RecipientChange, ChangeDetails, MessageSchedule, WorkspaceState, CampaignDraft, CommandResult, ServerError, CampaignFieldError, SendPending, ProviderCheckAttempt, AudiencePreset, EventOffset, PurposeTemplate };

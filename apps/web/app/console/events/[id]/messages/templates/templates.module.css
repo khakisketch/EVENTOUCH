@@ -1,0 +1,169 @@
+/* 템플릿 설정(시안 9). 찾는 칸은 console-ui의 FindField, 스위치는 Switch가 갖는다. 줄의 배치는 화면이 아니라 목록의 폭을 따른다. */
+.page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s6);
+  container-type: inline-size;
+}
+
+.list,
+.auto {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s4);
+}
+
+.auto h2 {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: var(--fw-heavy);
+}
+
+.auto {
+  gap: var(--s2);
+}
+
+.list > label {
+  inline-size: min(100%, 320px);
+}
+
+.rows {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  border-block-start: 1px solid var(--line);
+  list-style: none;
+}
+
+.rows > li {
+  display: grid;
+  grid-template: "words way state main turn menu" auto / minmax(0, 1fr) 112px 128px 136px 104px 44px;
+  align-items: center;
+  gap: 0 var(--s4);
+  min-block-size: 80px;
+  padding-block: var(--s2);
+  border-block-end: 1px solid var(--line);
+}
+
+.words {
+  grid-area: words;
+  min-inline-size: 0;
+  line-height: 1.5;
+}
+
+.words > * {
+  margin: 0;
+  overflow-wrap: anywhere;
+  word-break: keep-all;
+}
+
+.words h3 {
+  font-size: var(--text-md);
+  font-weight: var(--fw-strong);
+}
+
+.words small {
+  margin-inline-start: var(--s2);
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-weight: var(--fw-regular);
+}
+
+.words p {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+.words p[data-bad] {
+  color: var(--danger);
+}
+
+.way {
+  grid-area: way;
+  font-size: var(--text-sm);
+}
+
+.state {
+  grid-area: state;
+}
+
+.main {
+  grid-area: main;
+}
+
+.main > * {
+  white-space: nowrap;
+}
+
+.turn {
+  grid-area: turn;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--s3);
+  font-size: var(--text-sm);
+  font-weight: var(--fw-strong);
+}
+
+.menu {
+  grid-area: menu;
+}
+
+/* 꺼 둔 템플릿은 「보내기」에 나오지 않으므로 옅게 둔다. */
+.rows > li[data-template-on="false"] h3 {
+  color: var(--muted);
+}
+
+/* 자동 안내 줄에는 보내는 방법과 상태 칸이 없다. */
+.auto .rows > li {
+  grid-template: "words main turn" auto / minmax(0, 1fr) auto 104px;
+}
+
+/* 좁으면 문구 아래에 상태를, 그 아래에 단추와 스위치를 놓는다. */
+@container (max-width: 860px) {
+  .rows > li {
+    grid-template: "words words words menu" auto "way state state state" auto "main main turn turn" auto / auto minmax(0, 1fr) 48px 44px;
+    gap: var(--s2) var(--s3);
+    padding-block: var(--s3);
+  }
+
+  .auto .rows > li {
+    grid-template: "words words" auto "main turn" auto / auto minmax(0, 1fr);
+  }
+
+  .menu {
+    align-self: start;
+  }
+}
+
+@container (max-width: 640px) {
+  .list > label {
+    inline-size: 100%;
+  }
+}
+
+/* 문구에 넣는 자리 버튼은 적는 칸 위에 둔다. */
+.slots > * {
+  margin-block-start: 0;
+}
+
+/* 받는 사람에게 보이는 모습 */
+.look {
+  margin: var(--s4) 0 0;
+}
+
+.look figcaption {
+  margin-block-end: var(--s2);
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+.look[data-kakao] {
+  padding: var(--s4);
+  border-radius: var(--r-card);
+  background: var(--message-kakao-phone);
+}
+
+.look[data-kakao] figcaption {
+  color: var(--ink);
+}

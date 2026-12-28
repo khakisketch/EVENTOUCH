@@ -496,15 +496,16 @@ export function confirmsTemplateSave(payload: unknown, value: unknown): boolean 
   return typeof input.id === "string" && Boolean(input.id) || template.solapiTemplateId === null;
 }
 
-export function confirmsTemplateArchive(payload: unknown, value: unknown, expected: unknown): boolean {
+/** 템플릿 켜기·끄기, 삭제, 카카오 승인 요청·확인의 응답이 이 요청의 것인지. 저장은 confirmsTemplateSave가 본다. */
+export function confirmsTemplateCommand(command: string, payload: unknown, value: unknown): boolean {
   const input = asRecord(payload);
   const template = asRecord(asRecord(value)?.template);
-  const source = asRecord(expected);
-  return Boolean(input && template && source && typeof input.archived === "boolean" &&
-    Number.isSafeInteger(input.expectedVersion) && template.id === input.id && template.id === source.id &&
-    template.archived === input.archived && template.version === Number(input.expectedVersion) + 1 &&
-    template.name === source.name && template.body === source.body && (typeof template.channel === "string" ? template.channel : "SMS") === source.channel &&
-    (template.solapiTemplateId || "") === (source.solapiTemplateId || ""));
+  if (!input || !template || typeof input.id !== "string" || !input.id || template.id !== input.id) return false;
+  const next = Number.isSafeInteger(input.expectedVersion) && template.version === Number(input.expectedVersion) + 1;
+  if (command === "template.archive") return next && typeof input.archived === "boolean" && template.archived === input.archived;
+  if (command === "template.delete") return next && template.deleted === true;
+  // The answer of a review also carries what Kakao said meanwhile, which moves the version further.
+  return (command === "template.review-request" || command === "template.review-check") && asRecord(template.review) !== null;
 }
 
 function displaySnapshot(value: unknown): { type: string; moduleId: string; noticeId: string; drawId: string; sceneId?: string; at: string; hidden: boolean } {
@@ -1424,8 +1425,8 @@ function confirmsReceiptBody(pointer: OperatorReceiptPointer, body: BodyInit | n
     if (typeof body !== "string") return false;
     try { return confirmsTemplateSave(asRecord(JSON.parse(body))?.payload, result); } catch { return false; }
   }
-  // The library owns archive/restore recovery until its list is refreshed.
-  if (pointer.command === "template.archive" || pointer.command === "template.review-request" || pointer.command === "template.review-check") return false;
+  // The template screen compares these answers itself (confirmsTemplateCommand).
+  if (["template.archive", "template.delete", "template.review-request", "template.review-check"].includes(pointer.command)) return false;
   if (pointer.command === "ticket.reissue-reviewed") {
     if (typeof body !== "string" || !pointer.eventId) return false;
     try {

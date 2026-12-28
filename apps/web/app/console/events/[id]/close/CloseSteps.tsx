@@ -57,7 +57,7 @@ export default function CloseSteps({ eventId, can = ANYONE, onClose, onChanged, 
   if (at === "early") {
     return (
       <StepDialog {...common} stepKey="early" question="아직 시작하지 않은 행사입니다. 마감할까요?" sub="마감한 행사는 다시 시작할 수 없습니다."
-        secondary={{ label: "그만두기", onPress: onClose }} primary={{ label: "마감하기", onPress: () => next("early") }} />
+        secondary={{ label: "취소", onPress: onClose }} primary={{ label: "마감하기", onPress: () => next("early") }} />
     );
   }
   if (at === "pending") {
@@ -103,7 +103,7 @@ export default function CloseSteps({ eventId, can = ANYONE, onClose, onChanged, 
   if (at === "end") {
     return (
       <StepDialog {...common} stepKey="end" question="행사를 종료할까요?" sub="종료하면 되돌릴 수 없습니다. 문자 보내기와 보고서는 계속 쓸 수 있습니다."
-        secondary={{ label: "그만두기", onPress: onClose }} primary={{ label: "행사 종료하기", onPress: () => void run(endCalls) }}>
+        secondary={{ label: "취소", onPress: onClose }} primary={{ label: "행사 종료하기", onPress: () => void run(endCalls) }}>
         <StepList label="종료하면 달라지는 것" items={endWords(facts).map((line) => ({ key: line, title: line }))} />
         {leftWords(facts) ? <StepNote>{leftWords(facts)}</StepNote> : null}
         {facts.unreadable ? <StepNote>{UNSURE}</StepNote> : null}
@@ -129,7 +129,7 @@ export default function CloseSteps({ eventId, can = ANYONE, onClose, onChanged, 
   if (at === "archive") {
     return (
       <StepDialog {...common} stepKey="archive" question="행사를 보관할까요?" sub="보관하면 되돌릴 수 없습니다."
-        secondary={{ label: "그만두기", onPress: onClose }} primary={{ label: "보관하기", onPress: () => void run(archiveCalls) }}>
+        secondary={{ label: "취소", onPress: onClose }} primary={{ label: "보관하기", onPress: () => void run(archiveCalls) }}>
         <StepList label="보관하면 달라지는 것" items={archiveWords(facts).map((line) => ({ key: line, title: line }))} />
       </StepDialog>
     );

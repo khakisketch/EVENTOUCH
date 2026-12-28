@@ -1,6 +1,6 @@
 "use client";
 
-import { viewHistoryBucket } from "./history-bucket";
+import { viewHistoryBucket, type MessageView } from "./history-bucket";
 import { isBasicTemplate } from "../../../../../lib/basic-templates.cjs";
 import { measureMessage, messageContentIssue } from "../../../../../lib/message-composition";
 import { findSmsTextIssue } from "../../../../../lib/sms-text-validation.cjs";
@@ -16,7 +16,6 @@ import { loginHrefForLocation } from "../../../../auth-redirect";
 import { readRecipientStatusHandoff } from "../../../console-handoff";
 import { useConsoleDraftGuard, UNCONFIRMED_WRITE_CLOSE_MESSAGE } from "../../../console-draft-guard";
 import ConsoleConfirm from "../../../console-ui/ConsoleConfirm";
-import { useActionConfirm } from "../../../console-ui/useActionConfirm";
 import ConsoleDialog from "../../../console-ui/ConsoleDialog";
 import ConsoleEmptyState from "../../../console-ui/ConsoleEmptyState";
 import StatusPill from "../../../console-ui/StatusPill";
@@ -31,17 +30,15 @@ import { consoleFetch, subscribeConsoleFreshness } from "../../../../../lib/cons
 import { useLiveReload } from "../../../../../lib/live-changes";
 import { hasValidScheduledInstant } from "../../../../../lib/message-attention";
 import { fitImage, formatImageBytes } from "../../../../../lib/image-fit";
-import { abandonOperatorAttempt, acknowledgeOperatorReceipt, confirmsCharsetReviewedMessageCreate, confirmsProviderCheck, confirmsTemplateSave, confirmsTemplateArchive, isOrganizationContextBlock } from "../../../../../lib/operator-context";
+import { abandonOperatorAttempt, acknowledgeOperatorReceipt, confirmsCharsetReviewedMessageCreate, confirmsProviderCheck, isOrganizationContextBlock } from "../../../../../lib/operator-context";
 import { forgetOperatorReceipt, manageOperatorReceipt } from "../../../../../lib/operator-receipts";
 import { useEventReceipts } from "../../../../../lib/use-event-receipts";
 import uiStyles from "../../../console-ui/console-ui.module.css";
-import { ArrowRightIcon, ChevronRightIcon, PlusIcon, SearchIcon, UploadIcon } from "../../../console-ui/ConsoleIcons";
-import AutoNotifyPanel from "./AutoNotifyPanel";
+import { ArrowRightIcon, ChevronRightIcon, SearchIcon, UploadIcon } from "../../../console-ui/ConsoleIcons";
 import CampaignDetailDrawer from "./list/CampaignDetailDrawer";
 import OptionCards, { type OptionCard } from "./OptionCards";
-import TemplateLibraryList from "./templates/TemplateLibraryList";
-import TemplateEditorDrawer from "./templates/TemplateEditorDrawer";
 import { AlimtalkCard } from "./templates/AlimtalkParts";
+import TemplateSteps from "./templates/TemplateSteps";
 import styles from "./MessagingWorkspace.module.css";
 import look from "./MessageScreens.module.css";
 import {
@@ -50,12 +47,9 @@ import {
   type CampaignDraft,
   type CampaignFieldError,
   canReloadReservationEdit,
-  type ChangeDetails,
   type CommandResult,
   EMPTY_CAMPAIGN,
-  ALIMTALK_CATEGORIES,
   alimtalkReviewView,
-  EMPTY_TEMPLATE,
   EVENT_OFFSET_CHOICES,
   type EventOffset,
   IMMEDIATE_SEND_NEEDS_CONNECTION,
@@ -68,8 +62,6 @@ import {
   RECIPIENT_STATUS_OPTIONS,
   type SendPending,
   type Template,
-  type TemplateAttempt,
-  type TemplateDraft,
   type WorkspaceState,
   asRecord,
   matchesRecipientFilter,
@@ -90,13 +82,9 @@ import {
   koreaToday,
   maskPhone,
   campaignStatusView,
-  parseRecipientChanges,
-  parseTemplate,
   participantStatusLabel,
   previewMessageExample,
   campaignFieldsOf,
-  templateDraftOf,
-  openRevisionOf,
   alimtalkDate,
   eventVariables,
   recipientEligible,
@@ -188,28 +176,22 @@ function formatDayTime(value: string): string {
   return at.toLocaleString("ko-KR", { timeZone: "Asia/Seoul", ...(year(at) === year(new Date()) ? {} : { year: "numeric" as const }), month: "long", day: "numeric", hour: "numeric", minute: "2-digit" });
 }
 
-// 2026-12-23 owner 시안: 문자·알림톡은 세 줄이다. 보내기(mode="compose") · 보낸 내역(예약 포함, 이 목록) · 템플릿·자동 안내(view="templates", 탭 없이 한 화면).
-function MessageWorkbench({ history, templates, autoNotify }: { history: ReactNode; templates: ReactNode; autoNotify: ReactNode }) {
-  return <div className={look.workbench}>{history}{autoNotify}{templates}</div>;
-}
-
+// 이 파일은 「보내기」(mode="compose")와 「보낸 내역」(예약 포함) 두 화면이다. 「템플릿 설정」은 templates/TemplatesHome.tsx에 따로 있다.
 export type MessagingWorkspaceMode = "list" | "compose";
-/** Which list address is open: `/messages`, `/messages/templates`, or the older `/messages/scheduled`, which is 보낸 내역 on its 예약 chip. */
-export type MessagingWorkspaceView = "send" | "templates" | "scheduled";
-const VIEW_PAGE: Record<MessagingWorkspaceView, "messages" | "messageTemplates"> = { send: "messages", templates: "messageTemplates", scheduled: "messages" };
+/** Which list address is open: `/messages`, or the older `/messages/scheduled`, which is 보낸 내역 on its 예약 chip. */
+export type MessagingWorkspaceView = MessageView;
+
+const TEMPLATE_IS_OFF = "꺼 둔 템플릿입니다. 「템플릿 설정」에서 켠 뒤 쓸 수 있습니다.";
 
 // 작성 화면을 닫고 목록으로 돌아온 행사 id. 목록이 한 번 읽고 지운다(포커스를 「메시지 작성」 링크로 돌려주기 위함).
 let composeClosedEventId: string | null = null;
 
 export default function MessagingWorkspace({ eventId, mode = "list", view = "send" }: { eventId: string; mode?: MessagingWorkspaceMode; view?: MessagingWorkspaceView }) {
-  const listPageId = VIEW_PAGE[view];
   const router = useRouter();
-  const confirmAction = useActionConfirm();
   const searchParams = useSearchParams();
   const attentionParam = searchParams.get("attention");
   const [state, setState] = useState<WorkspaceState>({ kind: "loading" });
   const [attentionOnly, setAttentionOnly] = useState(false);
-  const [templateDraft, setTemplateDraft] = useState<TemplateDraft>(EMPTY_TEMPLATE);
   const [campaignDraft, setCampaignDraft] = useState<CampaignDraft>(EMPTY_CAMPAIGN);
   // Editor-style undo for the message body. Typing that runs straight on (one or two characters
   // within ~1s) is one step; a template, a placeholder or a paste starts a new step. Undo and redo
@@ -245,21 +227,13 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
   const simulateTouchedRef = useRef(false);
   const [selectedTemplateId, setSelectedTemplateId] = useState("");
   const [pendingTemplateUse, setPendingTemplateUse] = useState<Template | null>(null);
-  const [templateQuery, setTemplateQuery] = useState("");
-  const [templateScope, setTemplateScope] = useState("ACTIVE");
-  const [templateResetConfirm, setTemplateResetConfirm] = useState(false);
-  const [templateEditConfirm, setTemplateEditConfirm] = useState<Template | null>(null);
-  // W17 list-flat/editor-drawer: the drawer mounts only while explicitly
-  // opened (편집/내용 보기/새로 작성); the editor state itself stays at page
-  // level so an unresolved receipt survives dismiss/reopen (K19/K21).
-  const [templateEditorOpen, setTemplateEditorOpen] = useState(false);
+  // 「새 템플릿」 창: 쓰던 글 위에 열리므로 초안과 고른 사람이 그대로 남는다.
+  const [templateMaking, setTemplateMaking] = useState(false);
   const [imagePreviewFailed, setImagePreviewFailed] = useState(false);
   const [imagePreviewRevision, setImagePreviewRevision] = useState(0);
   useEffect(() => { setImagePreviewFailed(false); setImagePreviewRevision(0); }, [campaignDraft.imageFileId]);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
-  const [templateError, setTemplateError] = useState<string | null>(null);
   const [campaignError, setCampaignError] = useState<string | null>(null);
-  const [templateFieldError, setTemplateFieldError] = useState<{ field: string; message: string } | null>(null);
   const [campaignFieldError, setCampaignFieldError] = useState<CampaignFieldError | null>(null);
   const campaignBodyRef = useRef<HTMLTextAreaElement>(null);
   const bodyMarksRef = useRef<HTMLDivElement>(null);
@@ -267,7 +241,6 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
   const [recipientPicker, setRecipientPicker] = useState<{ ids: string[]; preset: AudiencePreset | null } | null>(null);
   // 휴대폰에서만 쓰는 미리보기 팝업(넓은 화면에는 옆에 늘 보인다).
   const [previewOpen, setPreviewOpen] = useState(false);
-  const templateBodyRef = useRef<HTMLTextAreaElement | null>(null);
   const scheduleInputRef = useRef<HTMLInputElement>(null);
   const [scheduleBadInput, setScheduleBadInput] = useState(false);
   // 보낼 때: 지금 / 행사 기준 / 날짜·시각. Only the choice lives here; the
@@ -291,12 +264,6 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
     setScheduleChoice(current => current === "EVENT" ? current : "DATE");
     requestAnimationFrame(() => document.getElementById(scheduleChoice === "EVENT" ? "campaign-event-offset" : "campaign-scheduled")?.focus());
   }, [campaignFieldError]);
-  const [templateNotice, setTemplateNotice] = useState<string | null>(null);
-  // 저장·승인 요청 결과는 템플릿 팝업 맨 위에 나온다. 아래쪽을 보고 있어도 보이도록 그 자리로 올려 준다(고정된 제목 줄에 가리지 않게 가운데 기준).
-  useEffect(() => {
-    if (!templateNotice && !templateError) return;
-    document.getElementById(templateError ? "template-editor-error" : "template-editor-notice")?.scrollIntoView({ block: "center" });
-  }, [templateNotice, templateError]);
   const [campaignNotice, setCampaignFeedback] = useState<{ message: string; kind: "success" | "warning" } | null>(null);
   function setCampaignNotice(message: string | null, kind: "success" | "warning" = "success") {
     setCampaignFeedback(message ? { message, kind } : null);
@@ -315,12 +282,6 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
   const uncertainCreateRef = useRef<SendPending | null>(null);
   const [checkingCreate, setCheckingCreate] = useState(false);
   const [abandonCreateConfirm, setAbandonCreateConfirm] = useState(false);
-  const [pendingTemplate, setPendingTemplate] = useState<TemplateAttempt | null>(null);
-  const pendingTemplateRef = useRef<TemplateAttempt | null>(null);
-  const [checkingTemplate, setCheckingTemplate] = useState(false);
-  const [refreshingOtherTemplate, setRefreshingOtherTemplate] = useState(false);
-  const [abandonTemplateConfirm, setAbandonTemplateConfirm] = useState(false);
-  const templateFocusOriginRef = useRef<Element | null>(null);
   const eventReceipts = useEventReceipts(eventId);
   const otherCreateReceipt = eventReceipts.some((entry) => ["message.create", "message.create-reviewed", "message.create-charset-reviewed"].includes(entry.command) && entry.commandId !== uncertainCreate?.id);
   const activeMessageEventRef = useRef(eventId);
@@ -334,18 +295,6 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
   }
   activeMessageEventRef.current = eventId;
   useEffect(() => uncertainCreate && state.kind === "ready" ? manageOperatorReceipt(uncertainCreate.id) : undefined, [uncertainCreate, state.kind]);
-  useEffect(() => pendingTemplate && state.kind === "ready" ? manageOperatorReceipt(pendingTemplate.id) : undefined, [pendingTemplate, state.kind]);
-  useEffect(() => {
-    if (!pendingTemplate) return;
-    const frame = window.requestAnimationFrame(() => {
-      const active = document.activeElement;
-      if (active && active !== document.body && active !== templateFocusOriginRef.current && active.isConnected) return;
-      const heading = document.getElementById("template-recovery-heading");
-      heading?.scrollIntoView({ block: "center", behavior: "instant" as ScrollBehavior });
-      heading?.focus({ preventScroll: true });
-    });
-    return () => window.cancelAnimationFrame(frame);
-  }, [pendingTemplate?.id]);
   const [recipientReviewRequired, setRecipientReviewRequired] = useState(false);
   // Dedicated compose mode (W14): standalone route screen with its own header.
   // Top-level hooks (above the loading/failed early returns) so hook order
@@ -480,14 +429,6 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
   // unconfirmed" (failedReloadBlocked) key on attempted, never on mere
   // slot presence.
   const campaignCreateRef = useRef<{ fingerprint: string; commandId: string; attempted: boolean } | null>(null);
-  const reviewSeenRef = useRef<{ eventId: string; waiting: string[] }>({ eventId: "", waiting: [] });
-  const templateSaveRef = useRef<{ fingerprint: string; commandId: string } | null>(null);
-  useEffect(() => {
-    const id = templateSaveRef.current?.commandId;
-    return busyAction === "template" && id ? manageOperatorReceipt(id) : undefined;
-  }, [busyAction]);
-  const otherTemplateReceipt = eventReceipts.some((entry) => ["template.save", "template.archive", "template.review-request", "template.review-check"].includes(entry.command) &&
-    entry.commandId !== pendingTemplate?.id && entry.commandId !== templateSaveRef.current?.commandId);
   const retryRefs = useRef(new Map<string, { fingerprint: string; commandId: string }>());
   const syncRefs = useRef(new Map<string, { fingerprint: string; commandId: string }>());
   const cancelRefs = useRef(new Map<string, { fingerprint: string; commandId: string }>());
@@ -498,19 +439,11 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
     return slot !== null && ![...slot.values()].some((item) => item.commandId === entry.commandId);
   });
   const previousMessageEventRef = useRef(eventId);
-  const hadOtherTemplateReceiptRef = useRef(false);
-  const templateRecoveryLocked = Boolean(pendingTemplate || otherTemplateReceipt || refreshingOtherTemplate || (hadOtherTemplateReceiptRef.current && !otherTemplateReceipt));
   useEffect(() => {
     if (previousMessageEventRef.current === eventId) return;
     previousMessageEventRef.current = eventId;
     loadedMessageEventRef.current = null;
-    hadOtherTemplateReceiptRef.current = false;
-    setRefreshingOtherTemplate(false);
-    pendingTemplateRef.current = null;
-    setPendingTemplate(null); setCheckingTemplate(false); setAbandonTemplateConfirm(false);
-    templateSaveRef.current = null; setTemplateDraft(EMPTY_TEMPLATE); setTemplateError(null);
-    setTemplateFieldError(null); setTemplateNotice(null);
-    setTemplateQuery(""); setTemplateScope("ACTIVE"); setTemplateResetConfirm(false); setTemplateEditConfirm(null);
+    setTemplateMaking(false);
     simulateTouchedRef.current = false;
     setCampaignDraft(EMPTY_CAMPAIGN); setSelectedIds([]); setSelectedTemplateId("");
     setRecipientReviewRequired(false);
@@ -534,15 +467,6 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
     setMmsUploadError(null);
     setAbandonMmsUploadConfirm(false);
   }, [eventId]);
-  useEffect(() => {
-    if (hadOtherTemplateReceiptRef.current && !otherTemplateReceipt && !pendingTemplate) {
-      setRefreshingOtherTemplate(true);
-      const previousEvent = eventId;
-      void refresh(true).finally(() => { if (activeMessageEventRef.current === previousEvent) setRefreshingOtherTemplate(false); });
-    }
-    hadOtherTemplateReceiptRef.current = otherTemplateReceipt;
-    // A shared, status-only confirmation after reload never repeats the save.
-  }, [otherTemplateReceipt, pendingTemplate]);
   useEffect(() => {
     const present = new Set(eventReceipts.map((entry) => entry.commandId));
     for (const entry of eventReceipts) {
@@ -695,10 +619,6 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
       if (activeMessageEventRef.current !== requestEventId) return false;
       if (meResponse.status === 401 || bootstrapResponse.status === 401) {
         if (keepOnFailure) return false;
-        if (silent && pendingTemplateRef.current) {
-          setTemplateError("서버의 최신 템플릿을 불러오지 못했습니다. 현재 계정과 행사 권한을 확인하세요.");
-          return false;
-        }
         router.push(
           loginHrefForLocation(window.location.pathname, window.location.search)
         );
@@ -711,13 +631,11 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
       const parsed = parseMessagesBootstrap({ eventId, meOk: meResponse.ok, bootstrapOk: bootstrapResponse.ok, meData, bootstrapData });
       if (parsed.kind === "invalid") {
         if (keepOnFailure) return false;
-        if (silent && pendingTemplateRef.current) { setTemplateError("최신 템플릿을 불러오지 못했습니다. 잠시 후 다시 확인하세요."); return false; }
         setState({ kind: "failed", message: "메시지 정보를 불러오지 못했습니다." });
         return false;
       }
       if (parsed.kind === "notFound") {
         if (keepOnFailure) return false;
-        if (silent && pendingTemplateRef.current) { setTemplateError("최신 템플릿을 불러오지 못했습니다. 행사 접근 권한을 확인하세요."); return false; }
         setState({ kind: "failed", message: "행사를 찾을 수 없습니다.", reason: "notFound" });
         return false;
       }
@@ -760,7 +678,6 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
     } catch {
       if (activeMessageEventRef.current !== requestEventId) return false;
       if (keepOnFailure) return false;
-      if (silent && pendingTemplateRef.current) { setTemplateError("최신 템플릿을 불러오지 못했습니다. 연결을 확인한 뒤 다시 시도하세요."); return false; }
       setState({ kind: "failed", message: "연결하지 못했습니다. 다시 시도하세요." });
       return false;
     }
@@ -1073,23 +990,6 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
   // template when editing), plus pending ambiguous intent and in-flight
   // uploads. Read filters (search/status/selected-only) never count, and a
   // clean post-save screen navigates without a confirm.
-  const editingTemplate = state.kind === "ready" && templateDraft.id
-    ? state.templates.find((item) => item.id === templateDraft.id)
-    : undefined;
-  // A changed version of an approved template that is not saved yet is compared with the one it starts from.
-  const revisedTemplate = state.kind === "ready" && !templateDraft.id && templateDraft.replaces
-    ? state.templates.find((item) => item.id === templateDraft.replaces) : undefined;
-  const wordingChanged = (saved: Template) => templateDraft.body !== saved.body ||
-    (templateDraft.channel === "ALIMTALK" && ((templateDraft.category ?? saved.category) !== saved.category ||
-      JSON.stringify(templateDraft.buttons ?? []) !== JSON.stringify(saved.buttons)));
-  const templateDirty = editingTemplate
-    ? templateDraft.name !== editingTemplate.name ||
-      templateDraft.channel !== editingTemplate.channel ||
-      templateDraft.solapiTemplateId !== editingTemplate.solapiTemplateId ||
-      wordingChanged(editingTemplate)
-    : revisedTemplate ? templateDraft.name !== revisedTemplate.name || wordingChanged(revisedTemplate)
-    // Reopened 2026-11-24 (M10): only typed values count as work in progress. Picking the 알림톡 radio alone does not.
-    : templateDraft.name !== EMPTY_TEMPLATE.name || templateDraft.body !== EMPTY_TEMPLATE.body || templateDraft.solapiTemplateId !== EMPTY_TEMPLATE.solapiTemplateId;
   const composeDirty =
     campaignDraft.title !== "" ||
     campaignDraft.body !== "" ||
@@ -1103,7 +1003,6 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
     uploadingImage ||
     uncertainMmsUpload ||
     campaignCreateRef.current !== null ||
-    templateSaveRef.current !== null ||
     retryRefs.current.size > 0 ||
     syncRefs.current.size > 0 ||
     cancelRefs.current.size > 0 ||
@@ -1111,7 +1010,7 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
     ambiguousSyncIds.length > 0 ||
     ambiguousCancelIds.length > 0;
   useConsoleDraftGuard(
-    composeDirty || templateDirty || pendingIntent,
+    composeDirty || pendingIntent,
     uncertainMmsUpload
       ? "MMS 사진이 이미 올라갔을 수 있습니다. 화면을 떠나면 같은 사진 요청을 다시 시도할 수 없습니다."
       : "작성 중인 발송 내용이나 응답을 확인하지 못한 발송 요청이 있습니다. 페이지를 떠나면 사라집니다."
@@ -1120,7 +1019,7 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
   // Shared freshness: history-only silent refresh. Drafts, selections and
   // unconfirmed receipts must never be blindly reloaded.
   const historyGuardDirty =
-    composeDirty || templateDirty || pendingIntent || sendPending !== null || stagedConfirm !== null;
+    composeDirty || pendingIntent || sendPending !== null || stagedConfirm !== null;
   useEffect(() => {
     return subscribeConsoleFreshness(() => {
       if (historyGuardDirty || busyAction !== null || inFlightRef.current || uploadingImage) return;
@@ -1128,31 +1027,6 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
     });
   }, [eventId, historyGuardDirty, busyAction, uploadingImage]);
   useLiveReload(eventId, () => refresh(true, false, true), { held: () => historyGuardDirty || busyAction !== null || Boolean(inFlightRef.current) || Boolean(uploadingImage) });
-
-  // While Kakao is reading a wording, the screen asks our server for the answer once a minute and says what changed.
-  const reviewWaiting = (view === "templates" || mode === "compose") && state.kind === "ready" && state.templates.some((template) =>
-    template.channel === "ALIMTALK" && !template.archived && alimtalkReviewView(template).canCheck);
-  useEffect(() => {
-    if (!reviewWaiting) return;
-    const timer = window.setInterval(() => {
-      if (document.visibilityState === "hidden" || historyGuardDirty || busyAction !== null || inFlightRef.current || uploadingImage) return;
-      void refresh(true, false, true);
-    }, 60_000);
-    return () => { window.clearInterval(timer); };
-  }, [eventId, reviewWaiting, historyGuardDirty, busyAction, uploadingImage]);
-  useEffect(() => {
-    if (state.kind !== "ready") return;
-    const before = reviewSeenRef.current.eventId === eventId ? reviewSeenRef.current.waiting : [];
-    const views = state.templates.filter((template) => template.channel === "ALIMTALK").map((template) => ({ template, view: alimtalkReviewView(template) }));
-    reviewSeenRef.current = { eventId, waiting: views.filter((item) => item.view.canCheck).map((item) => item.template.id) };
-    // The operator's own press reports its answer itself.
-    if (inFlightRef.current) return;
-    const settled = views.filter((item) => before.includes(item.template.id) && !item.view.canCheck);
-    const approvedNow = settled.filter((item) => item.template.solapiTemplateId).map((item) => `〈${item.template.name}〉`);
-    const refused = settled.find((item) => item.view.tone === "danger");
-    if (approvedNow.length) setTemplateNotice(`${approvedNow.join(", ")} 문구가 승인됐습니다. 이제 알림톡으로 보낼 수 있습니다.`);
-    if (refused) setTemplateError(`〈${refused.template.name}〉 ${refused.view.label}. ${refused.template.review?.reason ?? ""}`.trim());
-  }, [state, eventId]);
 
   const hasFutureScheduled = state.kind === "ready" && state.campaigns.some((campaign) =>
     campaign.status === "SCHEDULED" &&
@@ -1221,153 +1095,16 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
     } finally { endAction(); }
   }
 
-  function handleCommandError(error: unknown, kind: "template" | "campaign") {
+  function handleCommandError(error: unknown) {
     const message = error instanceof Error ? error.message : "연결하지 못했습니다. 다시 시도하세요.";
     const field = error instanceof CommandFailure ? error.field : null;
-    if (kind === "template") {
-      setTemplateFieldError(field ? { field, message } : null);
-      setTemplateError(field ? null : message);
-    } else {
-      setCampaignFieldError(field ? { field, message } : null);
-      setCampaignError(field ? null : message);
-    }
-  }
-
-  async function saveTemplate(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (inFlightRef.current || pendingTemplateRef.current || templateRecoveryLocked || state.kind !== "ready" || !state.canWriteMessages || state.stage === "ARCHIVED") return;
-    setTemplateError(null);
-    setTemplateFieldError(null);
-    setTemplateNotice(null);
-    // Snapshot: a background refresh must not mutate this pending payload.
-    // Only the name or note of an approved template changed: Kakao never reads those, so the approved one is saved itself.
-    const renamed = revisedTemplate && !wordingChanged(revisedTemplate) ? revisedTemplate : null;
-    const payload: Record<string, unknown> = {
-      name: templateDraft.name,
-      channel: templateDraft.channel,
-      body: templateDraft.body,
-      solapiTemplateId: renamed ? renamed.solapiTemplateId : templateDraft.solapiTemplateId,
-      description: templateDraft.description,
-      ...(templateDraft.channel === "ALIMTALK" ? { category: templateDraft.category ?? ALIMTALK_CATEGORIES[0].value,
-        // An approval id typed by hand belongs to a template made elsewhere; its buttons live there.
-        buttons: templateDraft.solapiTemplateId.trim() && !editingTemplate?.review ? [] : templateDraft.buttons ?? [] } : {}),
-    };
-    if (renamed) { payload.id = renamed.id; payload.expectedVersion = renamed.version; }
-    else if (templateDraft.id) { payload.id = templateDraft.id; payload.expectedVersion = templateDraft.version ?? 0; }
-    else if (templateDraft.replaces) payload.replaces = templateDraft.replaces;
-    const fingerprint = fingerprintFor("template.save", payload);
-    const id = takeCommandId(templateSaveRef, fingerprint);
-    const attempt: TemplateAttempt = { eventId, id, command: "template.save", fingerprint, payload, draft: { ...templateDraft } };
-    templateFocusOriginRef.current = document.activeElement;
-    await executeTemplateSave(attempt, false);
-  }
-
-  async function executeTemplateSave(attempt: TemplateAttempt, retry: boolean) {
-    if (attempt.eventId !== activeMessageEventRef.current || otherTemplateReceipt || refreshingOtherTemplate ||
-        (pendingTemplateRef.current && pendingTemplateRef.current.id !== attempt.id) ||
-        state.kind !== "ready" || !state.canWriteMessages || state.stage === "ARCHIVED" || !beginAction("template")) return;
-    const wasUnconfirmed = retry && pendingTemplateRef.current?.id === attempt.id;
-    // A freshness read may finish before the write response. Keep its frozen
-    // owner now so a failed background read cannot replace the workspace.
-    pendingTemplateRef.current = attempt;
-    const focusOrigin = document.activeElement;
-    const markUnconfirmed = () => {
-      pendingTemplateRef.current = attempt;
-      setPendingTemplate(attempt);
-      setTemplateError("결과를 확인하지 못했습니다. 서버에서 확인하거나 원래 요청을 다시 시도하세요.");
-      if (wasUnconfirmed) window.requestAnimationFrame(() => {
-        const active = document.activeElement;
-        if (active && active !== document.body && active !== focusOrigin && active.isConnected) return;
-        const heading = document.getElementById("template-recovery-heading");
-        heading?.scrollIntoView({ block: "center", behavior: "instant" as ScrollBehavior });
-        heading?.focus({ preventScroll: true });
-      });
-    };
-    try {
-      const result = await postCommand(attempt.command, attempt.payload, attempt.id);
-      if (activeMessageEventRef.current !== attempt.eventId) return;
-      const saved = parseTemplate(result.template);
-      if (!saved || !(attempt.command === "template.archive" ? confirmsTemplateArchive(attempt.payload, result, attempt.target) : attempt.command === "template.save" ? confirmsTemplateSave(attempt.payload, result) : saved.id === attempt.payload.id && saved.review !== null)) {
-        markUnconfirmed();
-        return;
-      }
-      // Keep the original attempt until the refreshed list is available.
-      pendingTemplateRef.current = attempt;
-      const refreshed = await refresh(true);
-      if (activeMessageEventRef.current !== attempt.eventId) return;
-      if (!refreshed) { setPendingTemplate(attempt); return; }
-      acknowledgeOperatorReceipt(attempt.id); forgetOperatorReceipt(attempt.id);
-      templateSaveRef.current = null;
-      pendingTemplateRef.current = null; setPendingTemplate(null); setTemplateError(null);
-      if (attempt.command !== "template.archive") setTemplateDraft((current) => JSON.stringify(current) === JSON.stringify(attempt.draft) && (attempt.command === "template.save" || current.id === saved.id) ? templateDraftOf(saved) : current);
-      if (attempt.command === "template.review-request" || attempt.command === "template.review-check") {
-        const view = alimtalkReviewView(saved);
-        if (view.tone === "danger") setTemplateError(`〈${saved.name}〉 ${view.label}. ${saved.review?.reason ?? ""}`.trim());
-        else setTemplateNotice(saved.solapiTemplateId ? "승인됐습니다. 이제 이 템플릿으로 알림톡을 보낼 수 있습니다." : saved.review?.status === "INSPECTING" ? attempt.command === "template.review-request" ? "카카오에 승인을 요청했습니다. 결과가 나오면 저절로 표시됩니다." : "아직 카카오가 확인하고 있습니다." : "카카오 접수 결과를 아직 확인하지 못했습니다. 잠시 뒤 승인 확인을 눌러 주세요.");
-      } else setTemplateNotice(attempt.command === "template.save" ? saved.channel === "ALIMTALK" && !saved.solapiTemplateId ? "템플릿을 저장했습니다. 이어서 「승인 요청」을 누르세요." : "템플릿을 저장했습니다." : saved.archived ? "템플릿을 껐습니다. 「보내기」에 나오지 않습니다." : "템플릿을 켰습니다. 「보내기」에서 고를 수 있습니다.");
-    } catch (error) {
-      if (activeMessageEventRef.current !== attempt.eventId) return;
-      const status = (error as { status?: unknown }).status;
-      if (wasUnconfirmed || typeof status === "number" && isAmbiguousStatus(status)) {
-        markUnconfirmed();
-      } else if (isOrganizationContextBlock(error)) {
-        templateSaveRef.current = null;
-        pendingTemplateRef.current = null;
-        setTemplateError("현재 조직을 확인한 뒤 다시 시도하세요. 요청은 보내지 않았습니다.");
-      } else if (error instanceof CommandFailure) {
-        templateSaveRef.current = null;
-        pendingTemplateRef.current = null;
-        // Only the editor has fields to mark; a refused switch or 승인 요청 says its reason on the list.
-        if (attempt.command === "template.save") handleCommandError(error, "template");
-        else setTemplateError(error.message);
-      } else {
-        markUnconfirmed();
-      }
-    } finally {
-      endAction();
-    }
-  }
-
-  async function checkTemplateSave() {
-    const attempt = pendingTemplateRef.current;
-    if (!attempt || attempt.eventId !== activeMessageEventRef.current || checkingTemplate || !beginAction("template-check")) return;
-    setCheckingTemplate(true); setTemplateError(null);
-    try {
-      const response = await consoleFetch(`/api/events/${encodeURIComponent(attempt.eventId)}/command-receipts/${encodeURIComponent(attempt.id)}`, { cache: "no-store" });
-      const result = asRecord(await response.json().catch(() => null));
-      if (activeMessageEventRef.current !== attempt.eventId) return;
-      if (response.ok && result?.status === "APPLIED" && result.command === attempt.command) {
-        if (!await refresh(true) || activeMessageEventRef.current !== attempt.eventId) return;
-        acknowledgeOperatorReceipt(attempt.id); forgetOperatorReceipt(attempt.id);
-        templateSaveRef.current = null; pendingTemplateRef.current = null; setPendingTemplate(null);
-        const settled = attempt.draft.id ? {
-          ...attempt.draft, name: attempt.draft.name.trim(), body: attempt.draft.body.trim(),
-          solapiTemplateId: attempt.draft.solapiTemplateId.trim(), description: attempt.draft.description.trim(),
-          version: typeof attempt.payload.expectedVersion === "number" ? attempt.payload.expectedVersion + 1 : attempt.draft.version,
-        } : EMPTY_TEMPLATE;
-        if (attempt.command === "template.save") setTemplateDraft((current) => JSON.stringify(current) === JSON.stringify(attempt.draft) ? settled : current);
-        setTemplateNotice("서버에 반영된 것을 확인했습니다. 최신 템플릿 목록을 확인하세요.");
-      } else setTemplateError(response.ok && result?.status === "UNCONFIRMED"
-        ? "아직 처리 여부를 확인할 수 없습니다. 요청이 처리 중이거나 도착하지 않았을 수 있습니다."
-        : "결과를 확인하지 못했습니다. 연결과 현재 행사 접근 권한을 확인하세요.");
-    } catch {
-      if (activeMessageEventRef.current === attempt.eventId) setTemplateError("서버에 연결하지 못했습니다. 저장 요청은 다시 보내지 않았습니다.");
-    } finally {
-      if (activeMessageEventRef.current === attempt.eventId) setCheckingTemplate(false);
-      endAction();
-    }
+    setCampaignFieldError(field ? { field, message } : null);
+    setCampaignError(field ? null : message);
   }
 
   function applyTemplate(template: Template) {
     setReloadSummary(null);
-    if (template.archived) { setTemplateError("꺼 둔 템플릿입니다. 「템플릿 설정」에서 켠 뒤 쓸 수 있습니다."); return; }
-    if (mode === "list") {
-      // Q-template: the list never composes in place. Open the dedicated
-      // compose route with the fresh template id; compose mode applies it
-      // against the freshly loaded bootstrap via loadComposeEntry.
-      router.push(`/console/events/${encodeURIComponent(eventId)}/messages/compose?template=${encodeURIComponent(template.id)}`);
-      return;
-    }
+    if (template.archived) { setCampaignError(TEMPLATE_IS_OFF); return; }
     const purpose = purposeOf(template);
     if (purpose) { applyPurpose(purpose); return; }
     setSelectedTemplateId(template.id); setLoadedPurpose(null);
@@ -1378,14 +1115,7 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
   }
   function useTemplate(template: Template) {
     if (inFlightRef.current || uncertainCreateRef.current || uncertainMmsUpload) return;
-    if (template.archived) { setTemplateError("꺼 둔 템플릿입니다. 「템플릿 설정」에서 켠 뒤 쓸 수 있습니다."); return; }
-    if (mode === "list") {
-      // Same route as applyTemplate: a typed draft on the list screen must
-      // not be silently replaced in place. Compose mode owns ?template=;
-      // the list only navigates there (loadComposeEntry re-validates).
-      router.push(`/console/events/${encodeURIComponent(eventId)}/messages/compose?template=${encodeURIComponent(template.id)}`);
-      return;
-    }
+    if (template.archived) { setCampaignError(TEMPLATE_IS_OFF); return; }
     const purpose = purposeOf(template);
     if (purpose) { requestPurpose(purpose); return; }
     if (hasOwnWriting() && campaignDraft.body !== template.body) {
@@ -1546,73 +1276,11 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
     if (state.kind === "ready") setCampaignDraft(current => ({ ...current, scheduled: eventRelativeSchedule(state.eventDate, next) }));
     setCampaignFieldError(current => current?.field === "scheduled" ? null : current);
   }
-  // Inserts {{name}} at the caret of the template body (end of text when nothing is focused).
-  function insertTemplateVariable(name: string) {
-    const area = (document.getElementById("template-body") ?? templateBodyRef.current) as HTMLTextAreaElement | null;
-    const token = `{{${name}}}`;
-    const start = area ? area.selectionStart : templateDraft.body.length;
-    const end = area ? area.selectionEnd : templateDraft.body.length;
-    const next = `${templateDraft.body.slice(0, start)}${token}${templateDraft.body.slice(end)}`;
-    if (next.length > 2000) return;
-    setTemplateDraft({ ...templateDraft, body: next });
-    window.requestAnimationFrame(() => { area?.focus(); area?.setSelectionRange(start + token.length, start + token.length); });
-  }
-
-  // 보내기 화면의 「새 템플릿」: 쓰던 메시지 위에 팝업으로 열어 초안·선택이 그대로 남는다.
-  function openTemplateManager() {
-    if (inFlightRef.current || uploadingImage) return;
-    requestNewTemplate();
-  }
-
-  async function changeTemplateArchive(template: Template, archived: boolean) {
-    if (inFlightRef.current || templateRecoveryLocked || state.kind !== "ready" || !state.canWriteMessages || state.stage === "ARCHIVED") return;
-    const current = state.templates.find(item => item.id === template.id);
-    setTemplateError(null); setTemplateFieldError(null); setTemplateNotice(null);
-    if (!current || current.version !== template.version) {
-      setTemplateError("템플릿이 변경됐습니다. 목록을 새로고침한 뒤 다시 확인하세요."); return;
-    }
-    const payload = { id: template.id, archived, expectedVersion: template.version };
-    const fingerprint = fingerprintFor("template.archive", payload);
-    const id = takeCommandId(templateSaveRef, fingerprint);
-    templateFocusOriginRef.current = document.activeElement;
-    await executeTemplateSave({ eventId, id, command: "template.archive", fingerprint, payload, draft: { ...templateDraft }, target: { ...template } }, false);
-  }
-
-  async function runTemplateReview(template: Template, command: "template.review-request" | "template.review-check") {
-    if (inFlightRef.current || templateRecoveryLocked || state.kind !== "ready" || !state.canWriteMessages || state.stage === "ARCHIVED") return;
-    setTemplateError(null); setTemplateFieldError(null); setTemplateNotice(null);
-    const payload = command === "template.review-request" ? { id: template.id, expectedVersion: template.version } : { id: template.id };
-    const fingerprint = fingerprintFor(command, payload);
-    const id = takeCommandId(templateSaveRef, fingerprint);
-    templateFocusOriginRef.current = document.activeElement;
-    await executeTemplateSave({ eventId, id, command, fingerprint, payload, draft: { ...templateDraft } }, false);
-  }
-  function askTemplateReview(template: Template) {
-    confirmAction.ask({
-      summary: `〈${template.name}〉 문구를 카카오에 보내 승인을 요청할까요? 결과가 나올 때까지 이 문구는 바꿀 수 없습니다. ${template.replaces ? "승인되면 지금 쓰는 문구 대신 이 문구를 씁니다. " : ""}참가자에게는 아무것도 보내지 않습니다.`,
-      confirmLabel: "승인 요청", run: () => { void runTemplateReview(template, "template.review-request"); },
-    });
-  }
-
-  function clearTemplateDraft() {
-    // 보내기에서 알림톡을 고른 채 여는 새 템플릿은 알림톡으로 시작한다(같은 것을 다시 고르게 하지 않는다).
-    setTemplateDraft(view !== "templates" && campaignDraft.channel === "ALIMTALK" ? { ...EMPTY_TEMPLATE, channel: "ALIMTALK" } : EMPTY_TEMPLATE); setTemplateError(null); setTemplateFieldError(null); setTemplateNotice(null); setTemplateResetConfirm(false); setTemplateEditConfirm(null);
-  }
-  function requestNewTemplate() {
-    if (inFlightRef.current || templateRecoveryLocked) return;
-    setTemplateEditConfirm(null);
-    if (templateDirty) { setTemplateResetConfirm(true); setTemplateEditorOpen(true); } else { clearTemplateDraft(); setTemplateEditorOpen(true); }
-  }
-  function openTemplateEditor(template: Template) {
-    const revision = messagesLocked || state.kind !== "ready" ? undefined : openRevisionOf(state.templates, template);
-    setTemplateDraft(messagesLocked ? { ...template } : templateDraftOf(revision ?? template)); setTemplateError(null); setTemplateFieldError(null); setTemplateNotice(null); setTemplateEditConfirm(null);
-    setTemplateEditorOpen(true);
-  }
-  function requestTemplateEdit(template: Template) {
-    if (inFlightRef.current || templateRecoveryLocked || template.archived) return;
-    setTemplateResetConfirm(false);
-    // The confirm lives inside the editor drawer, so the drawer must be open to show it (same as requestNewTemplate with a dirty draft).
-    if (templateDirty) { setTemplateEditConfirm({ ...template }); setTemplateEditorOpen(true); } else openTemplateEditor(template);
+  /** 방금 만든 템플릿: 쓰던 글이 없으면 바로 쓴다. 승인 전인 알림톡 문구는 아직 쓸 수 없다. */
+  function useMadeTemplate(template: Template) {
+    if (hasOwnWriting() || (template.channel === "ALIMTALK") !== (campaignDraft.channel === "ALIMTALK")) return;
+    if (template.channel !== "ALIMTALK") useTemplate(template);
+    else if (template.solapiTemplateId) pickAlimtalkTemplate(template);
   }
 
   function insertPersonalization(name: string) {
@@ -1990,7 +1658,7 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
       } else if (!wasUnconfirmed && error instanceof CommandFailure && typeof status === "number" && !isAmbiguousStatus(status)) {
         // A definitive first response cannot resolve an earlier lost one.
         campaignCreateRef.current = null;
-        handleCommandError(error, "campaign");
+        handleCommandError(error);
       } else {
         markUnconfirmed();
       }
@@ -2345,11 +2013,11 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
       const template = source as Template | null;
       strip();
       if (!template || template.archived) {
-        setTemplateError("꺼 둔 템플릿입니다. 「템플릿 설정」에서 켠 뒤 쓸 수 있습니다.");
+        setCampaignError(TEMPLATE_IS_OFF);
         return;
       }
       if (template.channel === "ALIMTALK" && !template.solapiTemplateId) {
-        setTemplateError("승인된 알림톡 템플릿을 선택하세요.");
+        setCampaignError("아직 카카오가 승인하지 않은 템플릿입니다. 승인된 템플릿을 골라 주세요.");
         return;
       }
       // Empty compose draft by construction (W14 ?template lands on a fresh
@@ -2520,7 +2188,7 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
       );
     }
     return (
-      <ConsolePage pageId={listPageId} eventId={eventId}>
+      <ConsolePage pageId="messages" eventId={eventId}>
         <ConsoleStatePanel
           kind="loading" shape="list"
           message="메시지 정보를 불러오고 있습니다."
@@ -2544,7 +2212,7 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
       );
     }
     return (
-      <ConsolePage pageId={listPageId} eventId={eventId}>
+      <ConsolePage pageId="messages" eventId={eventId}>
         {/* ConsoleStatePanel dispatches eventouch:shell-reload and renders 다시 불러오기. */}
         <ConsoleStatePanel
           kind="failed"
@@ -2642,10 +2310,8 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
   const newOrgSimOnly = state.kind === "ready" && isNewOrgSimOnly(state.integrations);
   const blockedById = new Map(state.messageSchedule?.blocked.map(item => [item.id, item]));
   const overdueCampaigns = state.campaigns.filter((campaign) => isOverdue(campaign, nowMs));
-  // Reservations that only run when someone presses 발송 실행 (manual or simulated) and are already due.
-  // A reminder the operator scheduled by hand (title carries the purpose label; automatic ones end with "(자동)").
-  const scheduledManualReminders = state.campaigns.filter((campaign) => campaign.status === "SCHEDULED" && /리마인드|전날 안내/.test(campaign.title) && !campaign.title.includes("(자동)")).length;
   const autoReminderOn = state.autoNotify.reminder?.enabled === true;
+  // Reservations that only run when someone presses 발송 실행 (manual or simulated) and are already due.
   const manualOverdueCampaigns = overdueCampaigns.filter((campaign) => campaign.simulate || campaign.scheduleMode !== "AUTO");
   // 발송 관리: 하나의 목록에 상태 버킷(발송 예정·완료·실패취소) + 확인 필요
   // 겹침 플래그. W17 고정: 옛 상태 9종 select는 채널 select로 바뀐다.
@@ -3195,7 +2861,7 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
               {rows.map((template) => <option value={template.id} key={template.id}>{template.name}{template.archived ? " · 꺼 둠, 다시 고르세요" : ""}</option>)}
             </optgroup> : null)}
           </select>
-          <ProductButton type="button" variant="secondary" disabled={busyAction !== null || uploadingImage} onClick={openTemplateManager}>새 템플릿</ProductButton>
+          <ProductButton type="button" variant="secondary" disabled={busyAction !== null || uploadingImage} aria-haspopup="dialog" onClick={() => { if (!inFlightRef.current) setTemplateMaking(true); }}>새 템플릿</ProductButton>
         </div>
         {campaignFieldError?.field === "templateId" ? <p className={styles.fieldError} id="campaign-template-error" role="alert">{campaignFieldError.message}</p> : null}
         {alimtalk && approvedAlimtalkTemplates.length === 0 ? <p className={styles.help} id="campaign-template-empty" role="note" tabIndex={-1}>{reviewingAlimtalk
@@ -3634,71 +3300,24 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
           </ConsoleSection>
   );
 
-  // The editor drawer is shared: 템플릿 관리 on the compose page opens it over the draft, and the 템플릿 tab opens it from the library list.
-  const templateEditorDrawerNode = templateEditorOpen && state.kind === "ready" ? (
-    <TemplateEditorDrawer
-      pendingTemplate={pendingTemplate}
-      templateDraft={templateDraft}
-      previewText={previewMessageExample(templateDraft.body, state.eventName, alimtalkDate(state.eventDate), "홍길동", eventVariables(templateDraft.body, state.eventMeta))}
-      editingArchived={Boolean(editingTemplate?.archived)}
-      reviewLocked={editingTemplate?.channel === "ALIMTALK" && alimtalkReviewView(editingTemplate).locked}
-      canRequestReview={editingTemplate?.channel === "ALIMTALK" && !editingTemplate.archived && !templateDirty && !templateRecoveryLocked && alimtalkReviewView(editingTemplate).canRequest}
-      onRequestReview={() => { if (editingTemplate) askTemplateReview(editingTemplate); }}
-      templateError={templateError}
-      templateFieldError={templateFieldError}
-      templateNotice={templateNotice}
-      otherTemplateReceipt={otherTemplateReceipt}
-      refreshingOtherTemplate={refreshingOtherTemplate}
-      checkingTemplate={checkingTemplate}
-      abandonTemplateConfirm={abandonTemplateConfirm}
-      templateEditConfirm={templateEditConfirm}
-      templateResetConfirm={templateResetConfirm}
-      messagesLocked={messagesLocked}
-      messagesLockReason={messagesLockReason}
-      busyAction={busyAction}
-      templateRecoveryLocked={templateRecoveryLocked}
-      bodyRef={templateBodyRef}
-      onClose={() => { if (pendingTemplate === null) setTemplateEditorOpen(false); }}
-      onDraftChange={(next) => setTemplateDraft(next)}
-      onInsertVariable={insertTemplateVariable}
-      onSave={saveTemplate}
-      onCheckSave={() => void checkTemplateSave()}
-      onRetryPending={() => void executeTemplateSave(pendingTemplate as TemplateAttempt, true)}
-      onAbandonRequest={() => setAbandonTemplateConfirm(true)}
-      onConfirmAbandon={() => {
-        const attempt = pendingTemplateRef.current;
-        if (!attempt) return;
-        abandonOperatorAttempt(attempt.id); forgetOperatorReceipt(attempt.id);
-        templateSaveRef.current = null; pendingTemplateRef.current = null; setPendingTemplate(null);
-        setAbandonTemplateConfirm(false); setTemplateError("이전 변경이 반영됐을 수 있습니다. 목록을 확인한 뒤 다시 진행하세요.");
-        setRefreshingOtherTemplate(true);
-        void refresh(true).finally(() => { if (activeMessageEventRef.current === attempt.eventId) setRefreshingOtherTemplate(false); });
-      }}
-      onCancelAbandon={() => setAbandonTemplateConfirm(false)}
-      onConfirmEdit={() => {
-        const latest = state.templates.find(item => item.id === templateEditConfirm?.id);
-        if (!latest || latest.archived || !templateEditConfirm || latest.version !== templateEditConfirm.version) { setTemplateEditConfirm(null); setTemplateError("템플릿이 변경됐습니다. 목록을 새로고침한 뒤 다시 선택하세요."); return; }
-        openTemplateEditor(latest);
-      }}
-      onCancelEditConfirm={() => setTemplateEditConfirm(null)}
-      onRequestNew={requestNewTemplate}
-      onClearDraft={clearTemplateDraft}
-      onCancelResetConfirm={() => setTemplateResetConfirm(false)}
-    />
+  // 「새 템플릿」은 「템플릿 설정」과 같은 창이다. 알림톡을 고른 채 열면 보내는 방법은 묻지 않는다.
+  const templateStepsNode = templateMaking ? (
+    <TemplateSteps eventId={eventId} seed={{ stage: state.stage, templates: state.templates, event: { name: state.eventName, date: state.eventDate, ...state.eventMeta } }}
+      at={{ do: "make", way: campaignDraft.channel === "ALIMTALK" ? "ALIMTALK" : undefined }}
+      onClose={() => setTemplateMaking(false)} onChanged={() => void refresh(true, false, true)} onMade={useMadeTemplate}
+      onTold={(told) => { if (told.ok) setComposeNotice(told.text); else setCampaignError(told.text); }} />
   ) : null;
 
   return (
     <ConsolePage
-      pageId={mode === "compose" ? "messageCompose" : listPageId}
+      pageId={mode === "compose" ? "messageCompose" : "messages"}
       className={styles.workbenchPage}
       headerActions={mode === "compose" ? (
         state.integrations.connected && state.integrations.sender ? <p className={look.sender} id="message-sender">보내는 번호 {formatSender(state.integrations.sender)}</p> : undefined
       ) : state.canManage ? (
         <>
-          <ConsoleRefreshButton label="상태 새로고침" disabled={busyAction !== null || refreshingOtherTemplate} onRefresh={() => refresh(true)} />
-          {view === "templates" ? (
-            <ProductButton id="template-new-open" variant="primary" type="button" icon={<PlusIcon />} disabled={messagesLocked || templateRecoveryLocked || busyAction !== null} title={messagesLocked ? messagesLockReason : undefined} onClick={requestNewTemplate}>새 템플릿</ProductButton>
-          ) : messagesLocked ? <ProductButton variant="primary" type="button" disabled title={messagesLockReason}>메시지 보내기</ProductButton> : <ProductLink
+          <ConsoleRefreshButton label="상태 새로고침" disabled={busyAction !== null} onRefresh={() => refresh(true)} />
+          {messagesLocked ? <ProductButton variant="primary" type="button" disabled title={messagesLockReason}>메시지 보내기</ProductButton> : <ProductLink
             id="message-compose-open"
             variant="primary"
             href={`/console/events/${encodeURIComponent(eventId)}/messages/compose`}
@@ -3796,75 +3415,11 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
             {newOrgSimOnly ? "발송 연결이 없어 연습 기록만 남습니다. 참가자에게는 가지 않습니다." : "발송 연결을 확인할 수 없습니다. 지금은 연습 기록이나 예약만 할 수 있습니다."}
           </ConsoleNotice> : null}
           {renderComposeSections()}
-          {templateEditorDrawerNode}
+          {templateStepsNode}
         </>
       ) : (
-        <>
-
-          <MessageWorkbench history={view === "templates" ? null : renderHistory()} templates={view !== "templates" ? null : (
-            <ConsoleSection
-              headingId="templates-heading"
-              title={`템플릿 ${state.templates.length}`}
-            >
-              <ConsoleToast message={templateNotice ?? ""} />
-              {templateError && !pendingTemplate ? <ConsoleNotice tone="danger" role="alert">{templateError}</ConsoleNotice> : null}
-              {pendingTemplate ? <section className={styles.sendRecovery} aria-labelledby="template-recovery-heading">
-                <h2 id="template-recovery-heading" tabIndex={-1}>{pendingTemplate.command === "template.save" ? "템플릿 저장 확인 필요" : pendingTemplate.command !== "template.archive" ? "승인 요청 확인 필요" : pendingTemplate.payload.archived ? "템플릿 끄기 확인 필요" : "템플릿 켜기 확인 필요"}</h2>
-                <p>변경이 이미 반영됐을 수 있습니다. 서버 처리 확인은 변경 요청을 다시 보내지 않습니다.</p>
-                {templateError ? <p role="alert">{templateError}</p> : null}
-                <div className={styles.sendRecoveryActions}>
-                  <ProductButton type="button" variant="secondary" disabled={busyAction !== null || checkingTemplate || abandonTemplateConfirm} onClick={() => void checkTemplateSave()}>{checkingTemplate ? "확인 중…" : "서버 처리 확인"}</ProductButton>
-                  <ProductButton type="button" variant="secondary" disabled={busyAction !== null || checkingTemplate || abandonTemplateConfirm || messagesLocked} onClick={() => void executeTemplateSave(pendingTemplate, true)}>같은 요청 다시 시도</ProductButton>
-                  <ProductButton type="button" variant="secondary" disabled={busyAction !== null || checkingTemplate || abandonTemplateConfirm} onClick={() => setAbandonTemplateConfirm(true)}>확인 전 그만두기</ProductButton>
-                </div>
-                {abandonTemplateConfirm ? <ConsoleConfirm summary="이미 반영된 변경은 취소되지 않습니다. 확인을 그만두고 목록을 확인할까요?" confirmLabel="확인 그만두기" onConfirm={() => {
-                  const attempt = pendingTemplateRef.current;
-                  if (!attempt) return;
-                  abandonOperatorAttempt(attempt.id); forgetOperatorReceipt(attempt.id);
-                  templateSaveRef.current = null; pendingTemplateRef.current = null; setPendingTemplate(null);
-                  setAbandonTemplateConfirm(false); setTemplateError("이전 변경이 반영됐을 수 있습니다. 목록을 확인한 뒤 다시 진행하세요.");
-                  setRefreshingOtherTemplate(true);
-                  void refresh(true).finally(() => { if (activeMessageEventRef.current === attempt.eventId) setRefreshingOtherTemplate(false); });
-                }} onCancel={() => setAbandonTemplateConfirm(false)} /> : null}
-              </section> : otherTemplateReceipt ? <ConsoleNotice tone="warning" role="status">이전 템플릿 변경 결과를 화면 위의 ‘처리 결과 확인’에서 먼저 확인하세요.</ConsoleNotice> : null}
-              {refreshingOtherTemplate ? <ConsoleNotice tone="info" role="status">최신 템플릿 목록을 불러오고 있습니다.</ConsoleNotice> : null}
-              <TemplateLibraryList
-                templates={state.templates}
-                templateQuery={templateQuery}
-                templateScope={templateScope}
-                messagesLocked={messagesLocked}
-                busyAction={busyAction}
-                templateRecoveryLocked={templateRecoveryLocked}
-                onQueryChange={setTemplateQuery}
-                onScopeChange={setTemplateScope}
-                onResetFilters={() => { setTemplateQuery(""); setTemplateScope("ACTIVE"); }}
-                onUseTemplate={useTemplate}
-                onRequestEdit={requestTemplateEdit}
-                onArchiveToggle={(template) => confirmAction.ask(template.archived
-                  ? { question: "템플릿을 켤까요?", summary: `〈${template.name}〉 템플릿을 「보내기」에서 다시 고를 수 있게 합니다.`, confirmLabel: "켜기", run: () => { void changeTemplateArchive(template, false); } }
-                  : { question: "템플릿을 끌까요?", summary: `〈${template.name}〉 템플릿이 「보내기」의 템플릿 목록에 나오지 않습니다. 보낸 내역과 이미 해 둔 예약은 그대로 남고, 언제든 다시 켤 수 있습니다.`, confirmLabel: "끄기", run: () => { void changeTemplateArchive(template, true); } })}
-                onReviewRequest={askTemplateReview}
-                onReviewCheck={(template) => { void runTemplateReview(template, "template.review-check"); }}
-              />
-              {templateEditorDrawerNode}
-            </ConsoleSection>
-            )} autoNotify={view !== "templates" || !Object.values(state.autoNotify).some((rule) => rule?.enabled === true) ? null : (
-              <AutoNotifyPanel
-                eventId={eventId}
-                rules={state.autoNotify}
-                eventDate={state.eventDate}
-                confirmedCount={state.participants.filter((person) => person.status.toUpperCase() === "APPROVED" && recipientEligible(person)).length}
-                canWrite={state.canWriteMessages && !messagesLocked && busyAction === null}
-                active={state.integrations.connected && state.messageSchedule?.autoConfigured === true}
-                serverNote={`${state.integrations.connected ? "" : "발송 연결이 없어 지금은 보내지 않습니다. "}${scheduleStatusWithTime(state.messageSchedule)} 켜 두면 보내기 전에 연락처·문자 글자·티켓 링크를 확인한 뒤 보냅니다.`}
-                preview={(body) => previewMessageParts(body, state.eventName, state.eventDate)}
-                scheduledReminders={scheduledManualReminders}
-                onSaved={() => void refresh(true)}
-              />
-            )} />
-        </>
+        renderHistory()
       )}
-      {confirmAction.dialog}
     </ConsolePage>
   );
 }

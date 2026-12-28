@@ -30,12 +30,13 @@ function basicTemplateRecord(id) {
 }
 
 // Every template of one event: its own first, then the basic five (the stored version where one was changed).
+// One the operator deleted stays stored as a marked row and is never listed.
 function withBasicTemplates(stored) {
   const rows = Array.isArray(stored) ? stored : [];
   return [
     ...rows.filter((item) => !isBasicTemplate(item?.id)),
     ...BASIC_TEMPLATES.map((basic) => rows.find((item) => item?.id === basic.id) ?? basicTemplateRecord(basic.id)),
-  ];
+  ].filter((item) => item?.deleted !== true);
 }
 
 module.exports = { BASIC_TEMPLATES, isBasicTemplate, basicTemplateRecord, withBasicTemplates };

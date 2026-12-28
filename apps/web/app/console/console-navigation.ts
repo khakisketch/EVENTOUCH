@@ -83,7 +83,7 @@ export const CONSOLE_PAGES: Record<ConsolePageId, ConsolePageMeta> = {
   participantImport: { label: "명단 가져오기", title: "명단 가져오기", scope: "event", layout: "workspace" },
   messageCompose: { label: "보내기", title: "보내기", scope: "event", layout: "workspace" },
   messages: { label: "보낸 내역", title: "보낸 내역", scope: "event", layout: "workspace" },
-  messageTemplates: { label: "템플릿 설정", title: "템플릿 설정", scope: "event", layout: "workspace" },
+  messageTemplates: { label: "템플릿 설정", title: "템플릿 설정", description: "켜 둔 템플릿만 「보내기」에서 고를 수 있습니다.", scope: "event", layout: "workspace" },
   messageScheduled: { label: "보낸 내역", title: "보낸 내역", scope: "event", layout: "workspace" },
   operations: { label: "입장·퇴장", title: "입장·퇴장", scope: "event", layout: "workspace" },
   liveBoard: { label: "이벤트 진행", title: "이벤트 진행", scope: "event", layout: "workspace" },

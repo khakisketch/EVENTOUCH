@@ -13,8 +13,8 @@ type Call = { command: string; payload: Loose };
 
 const UNREAD = "행사 정보를 불러오지 못했습니다. 연결을 확인한 뒤 다시 눌러 주세요.";
 
-/** parse는 화면 밖에 둔 함수여야 한다(그릴 때마다 새로 만들면 계속 다시 읽는다). seed = 뒤의 화면이 이미 읽어 둔 행사: 주면 기다리지 않고 열린다(보내기 전에는 늘 새로 읽는다). */
-export function useEventSteps<T>(eventId: string, parse: (event: Loose, workspace: Loose) => T, onChanged?: () => void, seed: T | null = null) {
+/** parse는 화면 밖에 둔 함수여야 한다(그릴 때마다 새로 만들면 계속 다시 읽는다). seed = 뒤의 화면이 이미 읽어 둔 행사: 주면 기다리지 않고 열린다(보내기 전에는 늘 새로 읽는다). review = readEvent의 것. */
+export function useEventSteps<T>(eventId: string, parse: (event: Loose, workspace: Loose) => T, onChanged?: () => void, seed: T | null = null, review = false) {
   const send = useRunCommand(eventId);
   const seeded = useRef(seed !== null);
   const [first, setFirst] = useState<T | null>(seed);
@@ -26,9 +26,9 @@ export function useEventSteps<T>(eventId: string, parse: (event: Loose, workspac
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
 
   const read = useCallback(async (): Promise<T | null> => {
-    const latest = await readEvent(eventId);
+    const latest = await readEvent(eventId, review);
     return latest ? parse(latest.event, latest.workspace) : null;
-  }, [eventId, parse]);
+  }, [eventId, parse, review]);
   const load = useCallback(async () => {
     setFailed(false);
     const latest = await read();

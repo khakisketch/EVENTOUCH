@@ -107,6 +107,49 @@ test('a basic message is stored only once it is changed, and turns off and on li
   assert.equal((await run('template.save', { id: 'basic-entry', name: '입장 안내', channel: 'SMS', body: '늦은 수정', expectedVersion: 0 })).status, 409);
   assert.equal((await workspace()).templates.filter(t => t.id === 'basic-entry').length, 1);
 });
+test('deleting takes a template out of the list for good, and only with permission, the seen version and once (2026-12-28)', async () => {
+  const template = await create(); const id = `receipt-${crypto.randomUUID()}`;
+  const payload = { id: template.id, expectedVersion: template.version };
+  const kept = async () => (await workspace()).templates.find(item => item.id === template.id);
+  assert.equal((await run('template.delete', payload, undefined, readerCookie)).status, 403);
+  assert.equal((await run('template.delete', { ...payload, id: 'other-event-template' })).status, 404);
+  for (const expectedVersion of [undefined, -1, '1']) assert.equal((await run('template.delete', { ...payload, expectedVersion })).status, 400);
+  assert.equal((await run('template.delete', { ...payload, expectedVersion: template.version + 1 })).status, 409, 'someone changed it meanwhile');
+  assert.equal((await kept()).deleted, undefined, 'a refused delete changes nothing');
+  const first = await run('template.delete', payload, id);
+  assert.equal(first.status, 200, JSON.stringify(first.json));
+  assert.deepEqual(first.json.template, { id: template.id, deleted: true, version: template.version + 1 }, 'the answer carries no wording');
+  assert.deepEqual((await run('template.delete', payload, id)).json, first.json, 'the same request answers the same');
+  assert.deepEqual([(await kept()).archived, (await kept()).version], [true, template.version + 1]);
+  assert.ok(!withBasicTemplates((await workspace()).templates).some(item => item.id === template.id), 'it is not listed any more');
+  const now = { id: template.id, expectedVersion: template.version + 1 };
+  const use = { ids: ['synthetic-person'], title: '지운 문구', channel: 'ALIMTALK', body: template.body, templateId: template.id, simulate: true };
+  const { version, ...wording } = template;
+  for (const [command, input] of [['template.delete', now], ['template.archive', { ...now, archived: false }], ['template.save', { ...wording, ...now }], ['message.create', use]]) {
+    const refused = await run(command, input);
+    assert.equal(refused.status, 409, `${command}: ${JSON.stringify(refused.json)}`);
+    assert.match(refused.json.error, /지운 템플릿/, command);
+  }
+});
+test('deleting a template leaves a booked message as it was, and it still goes out (2026-12-28)', async () => {
+  const template = await create();
+  const message = (await run('message.create', { ids: ['synthetic-person'], title: '합성 예약', channel: 'ALIMTALK', body: template.body, templateId: template.id, simulate: true, scheduled: new Date(Date.now() + 3600000).toISOString() })).json.message;
+  assert.equal((await run('template.delete', { id: template.id, expectedVersion: template.version })).status, 200);
+  assert.deepEqual((await workspace()).messages.find(item => item.id === message.id), message);
+  await api.database.query("UPDATE event_workspaces SET payload=jsonb_set(payload,'{messages}',(SELECT jsonb_agg(CASE WHEN m->>'id'=$2 THEN jsonb_set(m,'{scheduled}',to_jsonb($3::text)) ELSE m END) FROM jsonb_array_elements(payload->'messages') m)) WHERE event_id=$1", [eventId, message.id, new Date(Date.now() - 1000).toISOString()]);
+  const executed = await run('message.retry', { id: message.id });
+  assert.equal(executed.status, 200, JSON.stringify(executed.json));
+  assert.deepEqual([executed.json.message.status, executed.json.message.body, executed.json.message.solapiTemplateId], ['SIMULATED', template.body, template.solapiTemplateId]);
+});
+test('a deleted basic message does not come back into the list (2026-12-28)', async () => {
+  const names = async () => withBasicTemplates((await workspace()).templates).map(item => item.id);
+  assert.ok((await names()).includes('basic-winner'));
+  const removed = await run('template.delete', { id: 'basic-winner', expectedVersion: 0 });
+  assert.equal(removed.status, 200, JSON.stringify(removed.json));
+  assert.ok(!(await names()).includes('basic-winner'));
+  assert.ok((await names()).includes('basic-change'), 'the others stay');
+  assert.equal((await run('template.save', { id: 'basic-winner', name: '당첨 안내', channel: 'SMS', body: '다시 저장' })).status, 409);
+});
 nodeTest('every event lists its own templates first, then the five basic ones, each once', () => {
   const ids = BASIC_TEMPLATES.map(item => item.id);
   assert.deepEqual(withBasicTemplates(undefined).map(item => item.id), ids);
@@ -154,6 +197,17 @@ test('wording Kakao approved in one event is usable in the organization\'s other
   for (const name of ['foreign', 'waiting', 'typed-id']) {
     assert.equal((await run('template.archive', { id: `${name}-${suffix}`, archived: true, expectedVersion: 0 })).status, 404, name);
   }
+  // 「삭제」 is each event's own choice too: gone here, still offered elsewhere, also when the event it came from deletes it.
+  const removed = await run('template.delete', { id, expectedVersion: 1 });
+  assert.equal(removed.status, 200, JSON.stringify(removed.json));
+  assert.equal((await run('template.delete', { id: `off-there-${suffix}`, expectedVersion: 0 })).status, 200, 'one this event never stored');
+  assert.deepEqual(await listed().then(items => items.filter(item => item.deleted !== true)), [], 'neither comes back');
+  const { approvedElsewhere } = require('../server/approved-templates');
+  const others = async () => (await approvedElsewhere(api.database, `third-${suffix}`, [])).map(item => item.name).sort();
+  await add(h.LEGACY_ORG, 'third', []);
+  assert.deepEqual(await others(), ['off-there', 'shared']);
+  await api.database.query("UPDATE event_workspaces SET payload=jsonb_set(payload,'{templates,0}',(payload->'templates'->0) || '{\"deleted\":true,\"archived\":true}'::jsonb) WHERE event_id=$1", [`source-${suffix}`]);
+  assert.deepEqual(await others(), ['off-there', 'shared']);
 });
 test('archived events reject template lifecycle changes', async () => {
   const template = await create();

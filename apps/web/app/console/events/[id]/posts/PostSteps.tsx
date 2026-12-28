@@ -99,7 +99,7 @@ function Review({ eventId, kind, facts, setAt, onChanged, onDone, start }: Share
 
 const DECIDE: Record<"hide" | "reopen", { to: Exclude<PostState, "wait">; yes: string; keep: string }> = {
   hide: { to: "hidden", yes: "숨기기", keep: "그대로 두기" },
-  reopen: { to: "open", yes: "다시 공개하기", keep: "그만두기" },
+  reopen: { to: "open", yes: "다시 공개하기", keep: "취소" },
 };
 
 /** 크게 보기, 그리고 숨기기·다시 공개. */
@@ -174,7 +174,7 @@ function Receiving({ eventId, kind, facts: seed, setAt, onChanged, onDone, what 
   return (
     <StepDialog stepKey="start" question={`참가자 ${noun}을 받을까요?`} busy={busy} error={error} onClose={close}
       sub={`${early ? "행사를 공개하면 참가자 휴대폰의 「프로그램」에 나옵니다." : "참가자 휴대폰의 「프로그램」에 바로 나옵니다."} 올라온 ${noun}은 여기서 승인해야 공개됩니다.`}
-      secondary={{ label: "그만두기", onPress: close }}
+      secondary={{ label: "취소", onPress: close }}
       primary={{ label: "받기", onPress: () => void go((latest) => startCalls(latest, kind, title), receiving(seed, kind) ? `이미 ${noun}을 받고 있습니다.` : `이제 참가자 ${noun}을 받습니다.`) }}>
       <StepLine label="참가자에게 보일 이름" value={title} disabled={busy} onPress={() => { setTyped(title); setNaming(true); }} />
     </StepDialog>

@@ -25,6 +25,7 @@ const COMMANDS = new Set([
   'autoNotify.save',
   'template.save',
   'template.archive',
+  'template.delete',
   'template.review-request',
   'template.review-check',
   'message.create',
@@ -136,6 +137,7 @@ function saveTemplate(ctx, input) {
   // A basic message is stored the first time it is changed; until then its version is 0.
   const stored = ctx.workspace.templates.find((item) => item.id === id);
   const old = stored || basicTemplateRecord(id);
+  if (old?.deleted === true) throw ctx.fail(409, '지운 템플릿입니다. 새 템플릿으로 저장하세요', 'id');
   if (old && old.archived === true) throw ctx.fail(409, '꺼 둔 템플릿은 켠 뒤 고치세요', 'id');
   if (input.expectedVersion !== undefined) {
     if (!Number.isSafeInteger(input.expectedVersion) || input.expectedVersion < 0) throw ctx.fail(400, '템플릿 버전을 확인하세요', 'expectedVersion');
@@ -202,12 +204,31 @@ function archiveTemplate(ctx, input) {
   const stored = list(ctx.workspace.templates).find(item => item.id === id);
   const template = stored || basicTemplateRecord(id);
   if (!template) throw ctx.fail(404, '템플릿을 찾을 수 없습니다', 'id');
+  if (template.deleted === true) throw ctx.fail(409, '지운 템플릿은 다시 켤 수 없습니다', 'id');
   const version = templateVersion(template);
   if (version !== input.expectedVersion) throw ctx.fail(409, '템플릿이 변경됐습니다. 목록을 새로고침한 뒤 다시 확인하세요', 'expectedVersion');
   template.archived = input.archived;
   template.version = version + 1;
   if (!stored) ctx.workspace.templates = [...list(ctx.workspace.templates), template];
   return { body: { template } };
+}
+
+// Owner 2026-12-28: 「삭제」 takes a template out of this event's list for good. The whole record stays as a marked row:
+// without it a basic message, or wording approved in another event of the organization, would come back into the list,
+// and other events that use this approved wording read it from here. Sent and reserved messages keep their own text,
+// buttons and approval id (createMessage), so nothing that was sent or booked changes.
+function deleteTemplate(ctx, input) {
+  if (!Number.isSafeInteger(input.expectedVersion) || input.expectedVersion < 0) throw ctx.fail(400, '템플릿 버전을 확인하세요', 'expectedVersion');
+  const id = ctx.clean(input.id, 120);
+  const stored = list(ctx.workspace.templates).find(item => item.id === id);
+  const template = stored || basicTemplateRecord(id);
+  if (!template) throw ctx.fail(404, '템플릿을 찾을 수 없습니다', 'id');
+  if (template.deleted === true) throw ctx.fail(409, '이미 지운 템플릿입니다', 'id');
+  const version = templateVersion(template);
+  if (version !== input.expectedVersion) throw ctx.fail(409, '템플릿이 변경됐습니다. 목록을 새로고침한 뒤 다시 확인하세요', 'expectedVersion');
+  Object.assign(template, { deleted: true, archived: true, version: version + 1 });
+  if (!stored) ctx.workspace.templates = [...list(ctx.workspace.templates), template];
+  return { body: { template: { id, deleted: true, version: template.version } } };
 }
 
 // "2026-06-13" → "2026년 6월 13일(토)". Alimtalk only: a text is billed by length, so it keeps the short form.
@@ -506,6 +527,7 @@ async function createMessage(ctx, input) {
   const boundTemplate = templateId
     ? list(ctx.workspace.templates).find((item) => item.id === templateId)
     : null;
+  if (boundTemplate?.deleted === true) throw ctx.fail(409, '지운 템플릿입니다. 다른 템플릿을 선택하세요', 'templateId');
   if (boundTemplate?.archived === true) throw ctx.fail(409, '꺼 둔 템플릿입니다. 켜거나 다른 템플릿을 선택하세요', 'templateId');
   if (channel === 'ALIMTALK' && !(boundTemplate && boundTemplate.channel === 'ALIMTALK' && boundTemplate.solapiTemplateId)) {
     throw ctx.fail(400, '알림톡은 Solapi 승인 템플릿을 선택해야 발송할 수 있습니다', 'templateId');
@@ -1542,12 +1564,13 @@ async function createSuccessor(ctx, input) {
 
 async function apply(ctx) {
   // A template approved in another event of the organization is stored here the first time it is used or switched.
-  if (['template.save', 'template.archive'].includes(ctx.command)) await adoptApprovedTemplate(ctx, ctx.input.replaces || ctx.input.id);
+  if (['template.save', 'template.archive', 'template.delete'].includes(ctx.command)) await adoptApprovedTemplate(ctx, ctx.input.replaces || ctx.input.id);
   else if (ctx.command.startsWith('message.create')) await adoptApprovedTemplate(ctx, ctx.input.templateId);
   switch (ctx.command) {
     case 'autoNotify.save': return require('../auto-notify').saveAutoNotify(ctx, ctx.input);
     case 'template.save': return saveTemplate(ctx, ctx.input);
     case 'template.archive': return archiveTemplate(ctx, ctx.input);
+    case 'template.delete': return deleteTemplate(ctx, ctx.input);
     case 'template.review-request': return alimtalkReview.requestReview(ctx, ctx.input);
     case 'template.review-check': return alimtalkReview.checkReview(ctx, ctx.input);
     case 'message.create': return createMessage(ctx, ctx.input);

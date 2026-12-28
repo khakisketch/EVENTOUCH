@@ -36,7 +36,7 @@ function MoveOn({ eventId, to, seed, can, onClose, onChanged, onDone }: {
     onDone?.(starting ? "행사를 시작했습니다. 이제 입장·퇴장을 받을 수 있습니다." : "준비 단계로 넘어갔습니다. 참가자가 행사 페이지를 볼 수 있습니다.");
     onClose();
   };
-  const keep = { label: "그만두기", onPress: onClose };
+  const keep = { label: "취소", onPress: onClose };
   if (!starting) {
     return (
       <StepDialog stepKey="ready" question="준비 단계로 넘어갈까요?" sub="기획 단계로 되돌릴 수 없습니다." busy={busy} error={error} onClose={onClose} secondary={keep} primary={{ label: "준비로 넘어가기", onPress: () => void move() }}>
@@ -78,7 +78,7 @@ export function GateSteps({ eventId, why, onClose, onChanged }: { eventId: strin
   }
   const make = !stopped.length;
   return (
-    <StepDialog stepKey="gate" small busy={busy} error={error} onClose={onClose} secondary={{ label: "그만두기", onPress: onClose }}
+    <StepDialog stepKey="gate" small busy={busy} error={error} onClose={onClose} secondary={{ label: "취소", onPress: onClose }}
       question={why === "poster" ? "안내판을 준비할까요?" : "입장을 다시 받을까요?"}
       sub={make ? `입장을 받을 출입구 「입장」을 만듭니다.${why === "poster" ? " 만들면 참가자가 찍을 QR 안내판을 인쇄할 수 있습니다." : ""}` : `「${gateName(stopped[0])}」에서 다시 받습니다.`}
       primary={{ label: why === "poster" ? "만들기" : "다시 받기", onPress: () => void open() }} />
