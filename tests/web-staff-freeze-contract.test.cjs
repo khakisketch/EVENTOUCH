@@ -190,7 +190,7 @@ test('H11: the view switch keeps its 44px (roomy) option and DESIGN.md says a ro
   assert.match(read(`${APP}/console/console-ui/ConsoleViewSwitch.tsx`), /data-roomy=\{roomy \? "true" : undefined\}/u);
   assert.doesNotMatch(read(`${APP}/console/console-ui/ConsoleViewSwitch.tsx`), /OnsiteViewSwitch/u, 'the desk switch is not drawn any more');
   assert.match(read(`${APP}/console/console-ui/console-view-switch.module.css`), /\.switch:not\(\[data-roomy="true"\]\) \.segment \{ min-height: 36px;/u);
-  assert.match(read('DESIGN.md'), /현장 관리 switch \(입퇴장·데스크 \| 경품 지급\) is the one exception to the 36px segment/u);
+  assert.match(read('docs/design-decisions.md'), /현장 관리 switch \(입퇴장·데스크 \| 경품 지급\) is the one exception to the 36px segment/u);
 });
 
 test('H0/H8: a STAFF-mode booth opens the receiving screen without a running desk, starting on 부스 인증', () => {

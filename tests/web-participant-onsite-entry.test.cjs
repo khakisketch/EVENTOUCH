@@ -113,7 +113,7 @@ test('scope: no exit, bulk or staff-screen change; roster list composition untou
   assert.doesNotMatch(entry.slice(entry.indexOf('export function EntryNoticeButton')), /variant="primary"/);
 });
 
-test('DESIGN.md records the reopening', () => {
-  const design = fs.readFileSync(path.join(__dirname, '..', 'DESIGN.md'), 'utf8');
+test('the design decision record keeps the reopening', () => {
+  const design = fs.readFileSync(path.join(__dirname, '..', 'docs', 'design-decisions.md'), 'utf8');
   assert.match(design, /Reopened 2026-11-24 \(owner: 현장 등록 직후 입장 처리\)/);
 });

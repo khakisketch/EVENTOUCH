@@ -187,8 +187,8 @@ test("the programs screen is named 참여 프로그램 and no longer points at �
   assert.match(row, /const stageHref = closeHref\(event\.kind === "vote" \? `\$\{base\}\/draws\/vote` : `\$\{base\}\/draws\$\{event\.hash\}`\);/u, "the way to the draws stage is unchanged, except the ranked vote, which has its own address (v1.2)");
 });
 
-test("the programs section of DESIGN.md records the 2026-12-01 reopening", () => {
-  const design = fs.readFileSync(path.join(__dirname, "..", "DESIGN.md"), "utf8");
+test("the programs section of the design decision record keeps the 2026-12-01 reopening", () => {
+  const design = fs.readFileSync(path.join(__dirname, "..", "docs", "design-decisions.md"), "utf8");
   const programs = design.slice(design.indexOf("## 참여 콘텐츠 확정 구성"));
   assert.match(programs, /Reopened 2026-12-01 \(owner: 별도 현장 모드 보류, 대형 화면 송출은 참여 프로그램에서\)/u);
 });
