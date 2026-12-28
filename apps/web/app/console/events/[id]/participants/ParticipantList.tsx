@@ -2554,7 +2554,7 @@ export default function ParticipantList({ eventId, register = false }: { eventId
                 ) : null}
               </section>
             ) : null}
-            {canMutateStatus || sheetView.showReconcileRow || sheetView.showReissue || moreItems.length || sheetView.showStatusSelect || sheetView.showErase ? <section className={styles.sheetSection} key={`manage-${selectedPerson.id}`} aria-labelledby={`sheet-manage-${selectedPerson.id}`}
+            {sheetView.showReconcileRow || sheetView.showReissue || moreItems.length || sheetView.showStatusSelect || sheetView.showErase ? <section className={styles.sheetSection} key={`manage-${selectedPerson.id}`} aria-labelledby={`sheet-manage-${selectedPerson.id}`}
               ref={(element) => { if (element) sheetReturnRef.current = null; }}>
               <h3 id={`sheet-manage-${selectedPerson.id}`}>더 할 수 있는 일</h3>
               <div className={styles.sheetActions}>

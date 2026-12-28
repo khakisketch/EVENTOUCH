@@ -40,32 +40,31 @@ test('the review answers with a number, a distribution bar, a sample and tinted 
   assert.doesNotMatch(css, /#[0-9a-fA-F]{3,8}\b/u, 'import carries no literal colors');
 });
 
-test('error rows unfold in place and stay reachable by keyboard', () => {
-  assert.match(wizard, /aria-expanded=\{errorsOpen\}/u);
-  assert.match(wizard, /aria-controls="participant-import-errors"/u);
+test('the first five error rows are shown at once and one button shows the rest', () => {
+  assert.doesNotMatch(wizard, /<details|<summary/u, 'nothing in the import is folded away');
+  assert.match(wizard, /preview\.errors\.slice\(0, errorsOpen \? 50 : 5\)/u);
+  assert.match(wizard, /나머지 \{preview\.errors\.length - 5\}행 보기/u);
   assert.match(wizard, /aria-label="가져오기 오류 목록"/u);
   assert.match(wizard, /파일 \{item\.row\}행/u, 'each row names its file row so the original can be fixed');
-  assert.match(wizard, /preview\.errors\.slice\(0, 50\)/u);
 });
 
 test('the contact check, consent facts and commit gate keep their rules', () => {
   // 2026-11-19: a spreadsheet-dropped leading 0 is restored and listed (not a gate);
   // a malformed email registers the person and is flagged in the roster.
   assert.match(wizard, /앞자리 0을 붙여 등록합니다/u);
-  assert.match(wizard, /\{item\.raw\} → \{formatPhone\(item\.phone\)\}/u, 'the restored number shows before and after');
+  assert.match(wizard, /\{item\.raw\} → \{phoneWords\(item\.phone\)\}/u, 'the restored number shows before and after');
   assert.match(wizard, /이메일 \{preview\.emailReview\.length\}건은 형식이 맞지 않습니다/u);
   assert.doesNotMatch(wizard, /errors\.push\(\{ row: line, reason: "이메일 형식을 확인하세요" \}\)/u, 'a malformed email no longer drops the row');
   assert.match(wizard, /비슷한 소속 \{companySuggestions\.length\}건이 있습니다/u);
   assert.match(wizard, /companyFixes\[row\.company\]/u, 'similar 소속 is only unified when the operator ticks it');
-  assert.match(wizard, /가져온 유효 행은 승인 검토 없이 참가 확정으로 등록됩니다\. 동의 기록은 가져오기만으로 생성하지 않습니다\. 열 제목이 행사의 신청 항목 이름과 같으면 그 응답도 함께 가져옵니다\./u);
+  assert.match(wizard, /등록하면 바로 「참가 확정」이 됩니다\. 개인정보 동의 기록은 생기지 않습니다\. 열 제목이 신청 질문과 같으면 그 답도 가져옵니다\./u);
   assert.doesNotMatch(wizard, /preview\.phoneReview\.length > 0 && !phoneReviewed/u, 'restored phones do not block the commit');
   assert.match(wizard, /같은 요청 다시 시도/u);
   assert.match(wizard, /서버 처리 확인/u);
 });
 
 test('TXT guidance names the empty-email-column form', () => {
-  assert.match(wizard, /이메일이 없으면 쉼표·탭으로 구분하고 이메일 칸을 비우세요/u);
-  assert.match(wizard, /띄어쓰기만으로는 소속을 구분할 수 없습니다/u);
+  assert.match(wizard, /쉼표나 탭으로 나눠 적습니다\. 없는 칸은 비워 둡니다\(예: 홍길동,01012345678,,회사명\)/u);
 });
 
 test('the column match is chips that change in place; a missing required column is asked first', () => {
@@ -301,7 +300,7 @@ test('the 그룹 column is found by header, carried on the row, and capped at th
 // C-07 (2026-12-08): the review never reads the roster and never drops or reshapes the batch; it only tells the operator
 // that the server's final check can refuse the whole batch when a number is already registered.
 test('the review warns that an already-registered number makes the server refuse the whole batch', () => {
-  assert.match(wizard, /기존 명단과 연락처가 겹치면 등록할 때 서버의 최종 검사에서 전체 등록이 거절될 수 있습니다\./u);
+  assert.match(wizard, /이미 명단에 있는 연락처가 섞여 있으면 한 명도 등록되지 않습니다\./u);
   assert.doesNotMatch(wizard, /existingPhone|onRoster/u, 'no roster-based exclusion in the preview');
   const dup = plain(extras.validateRows(rows(['김하늘', '01012345678'], ['이서준', '01099998888']), BASE));
   assert.equal(dup.valid.length, 2, 'rows are validated from the file alone');

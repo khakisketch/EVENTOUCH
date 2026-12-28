@@ -19,8 +19,8 @@ export default function LockedProviderReference({ name, phone, reference }: { na
   }
   const who = `${name} ${phone || "연락처 확인 불가"}`;
   return (
-    <details className={styles.reference}>
-      <summary data-disclosure-indicator="">업체에 물어볼 때 쓸 번호</summary>
+    <div className={styles.reference}>
+      <b>업체에 물어볼 때 쓸 번호</b>
       {reference ? (
         <>
           <p>보낼 때의 연락처: {phone || "확인할 수 없음"}</p>
@@ -30,6 +30,6 @@ export default function LockedProviderReference({ name, phone, reference }: { na
           <p>업체가 받았다는 증거는 아닙니다. 업체 화면에서 이 번호로 찾아 확인해 주세요.</p>
         </>
       ) : <p>이 보내기의 번호가 남아 있지 않습니다. 서버 관리자에게 물어봐 주세요.</p>}
-    </details>
+    </div>
   );
 }

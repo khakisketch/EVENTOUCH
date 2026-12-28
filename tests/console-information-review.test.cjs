@@ -24,7 +24,7 @@ test("import review names immediate confirmation and the untouched consent recor
   const wizard = read("console/events/[id]/participants/import/ImportWizard.tsx");
   assert.match(
     wizard,
-    /가져온 유효 행은 승인 검토 없이 참가 확정으로 등록됩니다\. 동의 기록은 가져오기만으로 생성하지 않습니다\./u
+    /등록하면 바로 「참가 확정」이 됩니다\. 개인정보 동의 기록은 생기지 않습니다\./u
   );
 });
 

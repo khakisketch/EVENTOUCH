@@ -450,7 +450,9 @@ export default function ImportWizard({ eventId, onDismiss, onCommitted, knownCom
   const [committing, setCommitting] = useState(false);
   const [importUncertain, setImportUncertain] = useState(false);
   const [checkingImport, setCheckingImport] = useState(false);
+  // 처음 다섯 줄은 늘 보이고, 나머지는 단추로 더 보인다(접어 두지 않는다).
   const [errorsOpen, setErrorsOpen] = useState(false);
+  const [fixesOpen, setFixesOpen] = useState(false);
   useEffect(() => { if (committed !== null) committedCallback.current?.(); }, [committed]);
   function canDismiss() {
     if (submittingRef.current || committing || checkingImport) return false;
@@ -492,6 +494,7 @@ export default function ImportWizard({ eventId, onDismiss, onCommitted, knownCom
     setPreview(null);
     setPhoneReviewed(false);
     setErrorsOpen(false);
+    setFixesOpen(false);
     setFileError(null);
     setCommitError(null);
     setCommitted(null);
@@ -671,6 +674,7 @@ export default function ImportWizard({ eventId, onDismiss, onCommitted, knownCom
   function previewFor(rows: ImportRow[], nextMap: ImportMap, nextExtra: ExtraMap, nextGroup: string) {
     setPhoneReviewed(false);
     setErrorsOpen(false);
+    setFixesOpen(false);
     if (nextMap.name === nextMap.phone && nextMap.name !== "") {
       setPreview(null);
       setFileError("이름과 연락처는 서로 다른 열을 선택하세요.");
@@ -908,7 +912,7 @@ export default function ImportWizard({ eventId, onDismiss, onCommitted, knownCom
 
   const listHref = `/console/events/${encodeURIComponent(eventId)}/participants`;
   const actions = canWriteImport && headers ? (
-    <div className={styles.actions}><ConsoleFormActions note="가져온 유효 행은 승인 검토 없이 참가 확정으로 등록됩니다. 동의 기록은 가져오기만으로 생성하지 않습니다. 열 제목이 행사의 신청 항목 이름과 같으면 그 응답도 함께 가져옵니다.">
+    <div className={styles.actions}><ConsoleFormActions note="등록하면 바로 「참가 확정」이 됩니다. 개인정보 동의 기록은 생기지 않습니다. 열 제목이 신청 질문과 같으면 그 답도 가져옵니다.">
       {importUncertain ? <ProductButton type="button" variant="secondary" disabled={committing || checkingImport} onClick={() => void checkImportResult()}>{checkingImport ? "확인 중입니다" : "서버 처리 확인"}</ProductButton> : null}
       {reviewing ? <ProductButton type="button" variant="primary" disabled={commitDisabled} onClick={() => void commit()}>
         {committing ? "등록 중입니다" : importUncertain ? "같은 요청 다시 시도" : `${preview?.valid.length ?? 0}명 등록`}
@@ -996,10 +1000,7 @@ export default function ImportWizard({ eventId, onDismiss, onCommitted, knownCom
                 <div className={styles.fileMeta}>
                   <div>
                     엑셀(XLS·XLSX)과 CSV 파일을 읽습니다. 최대 1MB, 1,000행이고 첫 행은 제목 줄로 읽습니다. 이름·연락처·이메일·소속·그룹 열은 제목으로 찾아 연결합니다.
-                    <details className={styles.txtRules}>
-                      <summary>TXT 파일로 가져오려면</summary>
-                      TXT는 한 줄에 한 명: 이름, 연락처, 이메일(선택), 소속(선택). 이메일이 없으면 쉼표·탭으로 구분하고 이메일 칸을 비우세요(예: 홍길동,01012345678,,회사명). 띄어쓰기만으로는 소속을 구분할 수 없습니다.
-                    </details>
+                    <p>TXT는 한 줄에 한 명씩 이름, 연락처, 이메일, 소속을 쉼표나 탭으로 나눠 적습니다. 없는 칸은 비워 둡니다(예: 홍길동,01012345678,,회사명).</p>
                   </div>
                   <ProductButton
                     type="button"
@@ -1062,7 +1063,7 @@ export default function ImportWizard({ eventId, onDismiss, onCommitted, knownCom
                     <span data-kind="skip">제외<b>{preview.errors.length}</b></span>
                   </p>
                 </div>
-                {preview.valid.length ? <p className={styles.moreNote}>기존 명단과 연락처가 겹치면 등록할 때 서버의 최종 검사에서 전체 등록이 거절될 수 있습니다.</p> : null}
+                {preview.valid.length ? <p className={styles.moreNote}>이미 명단에 있는 연락처가 섞여 있으면 한 명도 등록되지 않습니다.</p> : null}
 
                 {preview.valid.length ? (
                   <div className={styles.sample}>
@@ -1084,24 +1085,16 @@ export default function ImportWizard({ eventId, onDismiss, onCommitted, knownCom
                 ) : null}
 
                 {preview.phoneReview.length ? (
-                  <details className={styles.autoFix}>
-                    <summary>자동으로 맞춘 항목 {preview.phoneReview.length}건<small>연락처 앞자리 0 복원</small></summary>
-                      <div className={styles.notice} data-tone="info">
-                        <h4>연락처 {preview.phoneReview.length}건은 앞자리 0을 붙여 등록합니다</h4>
-                        <p>엑셀이 숫자 칸의 첫 0을 지운 번호입니다. 하이픈(-)이나 +82가 있어도 그대로 받아들입니다.</p>
-                        <ul className={styles.chips} aria-label="앞자리 0을 붙인 연락처 목록">
-                          {preview.phoneReview.slice(0, 5).map((item) => <li key={item.row}>파일 {item.row}행 · {item.name} <small>{item.raw} → {phoneWords(item.phone)}</small></li>)}
-                        </ul>
-                        {preview.phoneReview.length > 5 ? (
-                          <details className={styles.more}>
-                            <summary>나머지 {preview.phoneReview.length - 5}건 보기</summary>
-                            <ul className={styles.chips} aria-label="앞자리 0을 붙인 연락처 나머지 목록">
-                              {preview.phoneReview.slice(5).map((item) => <li key={item.row}>파일 {item.row}행 · {item.name} <small>{item.raw} → {phoneWords(item.phone)}</small></li>)}
-                            </ul>
-                          </details>
-                        ) : null}
-                      </div>
-                  </details>
+                  <div className={styles.notice} data-tone="info">
+                    <h4>연락처 {preview.phoneReview.length}건은 앞자리 0을 붙여 등록합니다</h4>
+                    <p>엑셀이 숫자 칸의 첫 0을 지운 번호입니다. 하이픈(-)이나 +82가 있어도 그대로 받아들입니다.</p>
+                    <ul className={styles.chips} aria-label="앞자리 0을 붙인 연락처 목록">
+                      {(fixesOpen ? preview.phoneReview : preview.phoneReview.slice(0, 5)).map((item) => <li key={item.row}>파일 {item.row}행 · {item.name} <small>{item.raw} → {phoneWords(item.phone)}</small></li>)}
+                    </ul>
+                    {!fixesOpen && preview.phoneReview.length > 5 ? (
+                      <ProductButton type="button" variant="ghost" onClick={() => setFixesOpen(true)}>나머지 {preview.phoneReview.length - 5}건 보기</ProductButton>
+                    ) : null}
+                  </div>
                 ) : null}
 
                 {preview.emailReview.length ? (
@@ -1147,21 +1140,19 @@ export default function ImportWizard({ eventId, onDismiss, onCommitted, knownCom
                 {preview.errors.length ? (
                   <div className={styles.notice} data-tone="skip">
                     <h4>{preview.errors.length}행은 등록하지 않습니다</h4>
-                    <p>오류 행은 제외되며 원본 파일에서 수정 후 다시 가져올 수 있습니다. 행 번호는 파일의 줄 번호입니다{fileKind === "txt" ? "." : "(제목 줄 포함)."}</p>
-                    <ProductButton type="button" variant="ghost" aria-expanded={errorsOpen} aria-controls="participant-import-errors" onClick={() => setErrorsOpen((open) => !open)}>
-                      {errorsOpen ? "오류 행 접기" : `오류 ${preview.errors.length}행 보기`}
-                    </ProductButton>
+                    <p>원본 파일에서 고친 뒤 다시 가져오세요. 행 번호는 파일의 줄 번호입니다{fileKind === "txt" ? "." : "(제목 줄 포함)."}</p>
+                    <ul className={styles.errorList} aria-label="가져오기 오류 목록">
+                      {preview.errors.slice(0, errorsOpen ? 50 : 5).map((item) => (
+                        <li key={item.row}><b>파일 {item.row}행</b><span>{item.reason}</span></li>
+                      ))}
+                      {errorsOpen && preview.errors.length > 50 ? <li className={styles.errorMore}>외 {preview.errors.length - 50}행</li> : null}
+                    </ul>
+                    {!errorsOpen && preview.errors.length > 5 ? (
+                      <ProductButton type="button" variant="ghost" onClick={() => setErrorsOpen(true)}>나머지 {preview.errors.length - 5}행 보기</ProductButton>
+                    ) : null}
                     <ProductButton type="button" variant="ghost" icon={<DownloadIcon />} onClick={() => downloadExcludedRows()}>
                       제외된 행 CSV로 받기
                     </ProductButton>
-                    {errorsOpen ? (
-                      <ul id="participant-import-errors" className={styles.errorList} aria-label="가져오기 오류 목록">
-                        {preview.errors.slice(0, 50).map((item) => (
-                          <li key={item.row}><b>파일 {item.row}행</b><span>{item.reason}</span></li>
-                        ))}
-                        {preview.errors.length > 50 ? <li className={styles.errorMore}>외 {preview.errors.length - 50}행</li> : null}
-                      </ul>
-                    ) : null}
                   </div>
                 ) : null}
               </>

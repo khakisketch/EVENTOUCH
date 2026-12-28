@@ -1567,11 +1567,6 @@ async function main() {
       // expected, so the pass criterion exempts serverState (recorded here).
       task.serverExempt = true;
       task.serverNote = '검토 단계가 목표라 서버 반영 없음이 정상(반영 미수행)';
-      // "오류 N행" and the "오류 행은…" help sentence are the review
-      // screen's static success-state copy; without this the generic
-      // failure-word scan would false-positive on them. Documented,
-      // narrow, no loosening: alerts, pageerrors and bad HTTP still fail.
-      task.failureIgnore = [/오류 \d+행/g, /오류 행은 제외되며 원본 파일에서 수정 후 다시 가져올 수 있습니다\./];
       const { context, page } = await newOperatorPage();
       attachErrorListeners(page, task, baseUrl);
       try {

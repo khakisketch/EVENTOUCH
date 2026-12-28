@@ -913,16 +913,7 @@
 .ticketFullCodeLabel { color: var(--muted); }
 .ticketFullCode code { overflow-wrap: anywhere; }
 
-.codeFallback summary {
-  display: list-item;
-  min-height: var(--control-min-size);
-  padding: var(--s3) 0;
-  color: var(--muted);
-  cursor: pointer;
-}
-
-.codeFallback summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
-.codeFallback code { overflow-wrap: anywhere; }
+.boothCode code { overflow-wrap: anywhere; }
 
 /* Roster sheet */
 .manualSearch { margin: 0; padding-top: var(--s2); }
@@ -1418,8 +1409,6 @@
 .sideToggle input { width: 22px; height: 22px; accent-color: var(--ink); }
 .sidePaper { display: grid; gap: var(--s1); color: var(--muted); font-size: var(--text-sm); }
 .sidePaper select { width: 100%; min-height: var(--control-min-size); color: var(--ink); }
-.sideHelp summary { min-height: var(--control-min-size); align-content: center; font-size: var(--text-sm); font-weight: var(--fw-strong); cursor: pointer; }
-.sideHelp p { margin: 0; color: var(--muted); font-size: var(--text-sm); line-height: var(--lh-body); word-break: keep-all; }
 
 /* Arrivals (2026-11-25): the brief confirmation after a handover, the line-scan badge and
    result on a staff phone, and the connect-a-phone dialog. */

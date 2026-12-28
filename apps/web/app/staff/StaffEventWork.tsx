@@ -3181,10 +3181,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
             </ProductButton>
           </p>
           {boothCopyNotice ? <p role="status">{boothCopyNotice}</p> : null}
-          <details className={prizeStyles.codeFallback}>
-            <summary>코드 직접 복사</summary>
-            <p><code>{`ET:BOOTH:${activeScope.eventId}:${boothId}`}</code></p>
-          </details>
+          <p className={prizeStyles.boothCode}><code>{`ET:BOOTH:${activeScope.eventId}:${boothId}`}</code></p>
         </div>
       ) : null}
           </div>
@@ -3471,10 +3468,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
                   {Object.entries(NAMETAG_PAPERS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                 </select>
               </label>
-              <details className={prizeStyles.sideHelp}>
-                <summary>인쇄 창 없이 바로 뽑기</summary>
-                <p>이 컴퓨터의 기본 프린터를 명찰 프린터로 정합니다. Chrome을 모두 닫은 뒤, 바로가기 실행 옵션에 <code>--kiosk-printing</code>을 붙여 다시 여세요. 행사 전에 실제 프린터로 확인하세요.</p>
-              </details>
+              <ProductButton type="button" variant="ghost" onClick={() => setSheet("kiosk")}>인쇄 창 없이 바로 뽑기</ProductButton>
             </div>
           ) : null}
         </aside>
@@ -3736,9 +3730,9 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
           </div>
         </ConsoleDialog>
       ) : null}
-      {sheet === "kiosk" && embedded ? (
+      {sheet === "kiosk" ? (
         <ConsoleDialog title="인쇄 창 없이 바로 뽑기" onClose={() => setSheet(null)}
-          footer={<ProductButton type="button" variant="secondary" onClick={() => setSheet("more")}>받기 설정으로</ProductButton>}>
+          footer={embedded ? <ProductButton type="button" variant="secondary" onClick={() => setSheet("more")}>받기 설정으로</ProductButton> : undefined}>
           <ol className={prizeStyles.setSteps}>{KIOSK_PRINT_STEPS.map((step) => <li key={step}>{step}</li>)}</ol>
         </ConsoleDialog>
       ) : null}
