@@ -3,12 +3,13 @@
 // 공지 하나의 흐름: 제목 → 내용 → 어느 화면에 띄울까요? → 나오고 있습니다 → 내리기. 고치기·고정·지우기도 같은 창에서 끝난다.
 // 공지사항 화면과 행사 홈의 「새 공지 올리기」가 똑같이 이 순서로 묻는다(owner 2026-12-28).
 
+import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { noticeColorProblem } from "../../../../../lib/notice-color";
 import StepDialog, { QUIT_EDITING, type StepQuit } from "../../../console-ui/StepDialog";
 import { StepInput, StepLine, StepList } from "../../../console-ui/StepParts";
 import NoticeColorPicker from "../NoticeColorPicker";
-import RichEditor from "../content/RichEditor";
+import editorStyles from "../content/rich-editor.module.css";
 import { eventFileUrl, uploadPicture } from "../event-files";
 import { friendlyError, type Step, type Target } from "../live-board/live-board-model";
 import { useRunCommand } from "../live-board/use-run-command";
@@ -19,9 +20,16 @@ import { useSettling } from "../to-screen/use-settling";
 import { useStepRunner, type Tvs } from "../to-screen/use-tvs";
 import styles from "../to-screen/to-screen.module.css";
 import {
-  cutTvs, firstWords, lowerSentence, lowerSteps, noticeShown, parseNotice, publishStep, saveStep, showSteps, shownTargetsOf,
+  bodyProblem, cutTvs, firstWords, lowerSentence, lowerSteps, noticeShown, parseNotice, publishStep, saveStep, showSteps, shownTargetsOf,
   type Notice, type NoticeWords, type PhoneState,
 } from "./notice-model";
+
+// 글 쓰는 칸(Tiptap)은 무거워서 공지를 쓸 때만 읽는다. 제목을 적는 동안 미리 읽어 두고, 그래도 늦으면 같은 크기의 빈칸이 자리를 잡는다.
+const loadEditor = () => import("../content/RichEditor");
+const RichEditor = dynamic(loadEditor, {
+  ssr: false,
+  loading: () => <div className={`${editorStyles.shell} ${editorStyles.wait}`} role="status"><span className="sr-only">글 쓰는 칸을 여는 중입니다.</span></div>,
+});
 
 export type NoticeFlowAt =
   | { at: "write" }
@@ -32,10 +40,10 @@ export type NoticeFlowAt =
 const QUIT_WRITING: StepQuit = { question: "그만 쓸까요?", sub: "적은 내용은 저장되지 않습니다.", stay: "계속 쓰기", leave: "그만 쓰기" };
 const EMPTY: NoticeWords = { title: "", body: "", pinned: false, color: "", textColor: "" };
 
-export default function NoticeFlow({ eventId, slug, flow, setFlow, notices, display, source, workspace, tvs, mainOn, phones, canScreen, reload, onDone }: {
+export default function NoticeFlow({ eventId, slug, flow, setFlow, notices, display, source, workspace, tvs, mainOn, phones, ended, canScreen, reload, onDone }: {
   eventId: string; slug: string; flow: NoticeFlowAt; setFlow: (flow: NoticeFlowAt | null) => void;
   notices: Notice[]; display: Record<string, unknown>; /** 다시 읽을 때마다 새로 만들어지는 값. */ source: object; workspace: Record<string, unknown>;
-  tvs: Tvs; mainOn: boolean; phones: PhoneState; /** TV에 띄울 권한이 있는지. */ canScreen: boolean; reload: () => void; /** 끝난 일을 화면에 한 줄로 알린다. */ onDone: (text: string) => void;
+  tvs: Tvs; mainOn: boolean; phones: PhoneState; ended: boolean; /** TV에 띄울 권한이 있는지. */ canScreen: boolean; reload: () => void; /** 끝난 일을 화면에 한 줄로 알린다. */ onDone: (text: string) => void;
 }) {
   const send = useRunCommand(eventId);
   const run = useStepRunner(eventId, tvs);
@@ -85,7 +93,7 @@ export default function NoticeFlow({ eventId, slug, flow, setFlow, notices, disp
     const known = notices.some((item) => item.id === notice.id);
     return (
       <WhereStep eventId={eventId} title={notice.title} fresh={Boolean(flow.fresh)} progress={flow.fresh ? 1 : undefined}
-        phoneNote={phones === "early" ? "공지사항에 올라갑니다. 행사를 공개하면 보입니다" : "공지사항에 올라갑니다"} phoneFixed tv={canScreen} mainOn={mainOn} mainNow={displayTitle(display, workspace)} tvs={tvs} workspace={workspace}
+        phoneNote={phones === "early" ? "공지사항에 올라갑니다. 행사를 공개하면 보입니다" : "공지사항에 올라갑니다"} phoneFixed tv={canScreen} ended={ended} mainOn={mainOn} mainNow={displayTitle(display, workspace)} tvs={tvs} workspace={workspace}
         already={shownTargetsOf(notice, shown)} busy={busy || (settling && known)} error={error} canEditTvs={canScreen} startAt={flow.tvId}
         onLaunch={(targets: Target[]) => void act(showSteps(notice, targets, display, tvs.list), { at: "on", id: notice.id })}
         onLater={flow.fresh ? close : undefined} onBack={flow.from ? () => go({ at: "on", id: notice.id }) : undefined} onClose={close} />
@@ -164,7 +172,7 @@ function WriteNotice({ eventId, onSave, onClose }: { eventId: string; onSave: (w
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState("");
   const alive = useRef(true);
-  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+  useEffect(() => { void loadEditor().catch(() => undefined); alive.current = true; return () => { alive.current = false; }; }, []);
   const quit = words.title.trim() || words.body.trim() ? QUIT_WRITING : null;
   if (step === "title") {
     return (
@@ -173,9 +181,10 @@ function WriteNotice({ eventId, onSave, onClose }: { eventId: string; onSave: (w
       </StepDialog>
     );
   }
+  const long = bodyProblem(words.body);
   return (
-    <StepDialog stepKey="notice-body" question="내용을 적어 주세요" sub={words.title.trim()} progress={0.66} quit={quit} busy={busy} error={error} form={false} onBack={() => { setError(""); setStep("title"); }} onClose={onClose}
-      primary={{ label: "다음", disabled: !words.body.trim() || uploading, onPress: () => void (async () => {
+    <StepDialog stepKey="notice-body" question="내용을 적어 주세요" sub={words.title.trim()} progress={0.66} quit={quit} busy={busy} error={error || long} form={false} onBack={() => { setError(""); setStep("title"); }} onClose={onClose}
+      primary={{ label: "다음", disabled: !words.body.trim() || uploading || Boolean(long), onPress: () => void (async () => {
         setBusy(true);
         setError("");
         const problem = await onSave(words);
@@ -210,7 +219,7 @@ function EditNotice({ eventId, notice, settling, onSave, onClose }: { eventId: s
   const { key, words } = work;
   const put = (next: Partial<NoticeWords>) => { setError(""); setWork((old) => (old ? { ...old, words: { ...old.words, ...next } } : old)); };
   const same = JSON.stringify(words) === JSON.stringify({ title: now.title, body: now.body, pinned: now.pinned, color: now.color, textColor: now.textColor });
-  const problem = key === "color" ? noticeColorProblem(words.color, words.textColor) ?? "" : "";
+  const problem = key === "color" ? noticeColorProblem(words.color, words.textColor) ?? "" : key === "body" ? bodyProblem(words.body) : "";
   const empty = key === "title" ? !words.title.trim() : key === "body" ? !words.body.trim() : false;
   return (
     <StepDialog stepKey={`edit-${key}`} question={key === "title" ? "공지 제목을 적어 주세요" : key === "body" ? "내용을 적어 주세요" : "공지 색을 골라 주세요"} form={key !== "body"}

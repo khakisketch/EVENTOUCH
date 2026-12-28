@@ -12,7 +12,7 @@ import StepDialog, { QUIT_EDITING } from "../../../console-ui/StepDialog";
 import { StepChoice, StepInput, StepLine, StepList, StepNote, TimeRange } from "../../../console-ui/StepParts";
 import { friendlyError } from "../live-board/live-board-model";
 import type { RunOutcome } from "../live-board/use-run-command";
-import { SLUG, basicsCall, clockWords, dateFollowLines, dayWords, rangeProblem, type BasicsKey } from "./setup-model";
+import { SLUG, basicsCall, clockWords, dateFollowLines, dayWords, rangeProblem, slugProblem, type BasicsKey } from "./setup-model";
 
 type Client = { id: string; name: string };
 type At = { at: "list" } | { at: BasicsKey; draft: Basics } | { at: "moved"; lines: string[] } | { at: "slugConfirm"; draft: Basics } | { at: "delete"; typed: string } | { at: "deleteConfirm"; typed: string };
@@ -151,9 +151,8 @@ export default function BasicsSteps({ eventId, event, workspace, agency, settlin
       {clients.map((item) => <StepChoice key={item.id} title={item.name} selected={item.id === draft.clientId} disabled={busy || settling} onPress={() => void save({ ...draft, clientId: item.id }, "client")} />)}
     </StepDialog>;
   }
-  const bad = draft.slug !== "" && !SLUG.test(draft.slug);
   return (
-    <StepDialog {...common} question="참가자 페이지 주소를 적어 주세요" sub="영문 소문자와 숫자, 줄표(-)만 쓸 수 있습니다." error={error || (bad ? "영문 소문자와 숫자, 줄표(-)로만 적어 주세요." : "")}
+    <StepDialog {...common} question="참가자 페이지 주소를 적어 주세요" sub="영문 소문자와 숫자, 줄표(-)만 쓸 수 있습니다." error={error || slugProblem(draft.slug)}
       primary={{ label: "바꾸기", disabled: !SLUG.test(draft.slug), onPress: () => { if (draft.slug === now.slug) list(); else if (opened) go({ at: "slugConfirm", draft }); else void save(draft, "slug"); } }}>
       <StepInput label="참가자 페이지 주소" value={draft.slug} maxLength={50} autoCapitalize="none" spellCheck={false} onValue={(slug) => put({ slug: slug.trim().toLowerCase() })} />
       <StepNote>{`참가자가 여는 주소: …/event/${draft.slug || "주소"}`}</StepNote>

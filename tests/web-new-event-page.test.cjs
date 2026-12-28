@@ -19,7 +19,6 @@ test('이벤트 만들기는 전용 페이지이고 카드는 선택만 한다',
   assert.match(view, /내용 작성/u);
   assert.match(view, /programs\?create=\$\{encodeURIComponent\(chosen\.moduleType\)\}/u);
   assert.match(view, /templateDrawPath\(chosen, eventId\)/u);
-  assert.match(view, /기능 켜기/u, 'a type switched off keeps its enable link');
   assert.match(view, /canManage/u);
   assert.match(view, /archived/u);
   const tile = view.slice(view.indexOf('<button type="button" className={styles.tile}'));

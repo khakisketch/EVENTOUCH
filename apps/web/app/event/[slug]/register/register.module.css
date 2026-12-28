@@ -3,7 +3,8 @@
 .page:global(.registration-page) {
   width: 100%;
   max-width: 520px;
-  padding: var(--s4) var(--s4) max(var(--s7), env(safe-area-inset-bottom, 0px));
+  --gutter: var(--s4);
+  padding: var(--s4) var(--gutter) max(var(--s7), env(safe-area-inset-bottom, 0px));
   background: var(--ev-ground, var(--home-background-color));
   color: var(--ev-ground-ink, var(--home-background-ink, var(--ink)));
   /* On a wide screen the column sits on the event's color, not a white page. */
@@ -105,7 +106,7 @@
 
 @media (max-width: 480px) {
   .page:global(.registration-page) {
-    padding-inline: var(--s3);
+    --gutter: var(--s3);
   }
 
   .sheetBody {
@@ -127,7 +128,9 @@
 .compactHeading + .sheetBody { padding-top: var(--s3); gap: var(--s4); }
 
 /* The fixed submit bar: a solid strip in the page's ground with a hairline, not a fade, so it does not smear over the sheet's rounded edges. */
+/* 버튼은 답 칸(.apply의 안쪽 여백까지)과 폭이 같다. */
 .page :global([data-bottom-action]) {
+  padding-inline: calc(var(--gutter) + var(--s2));
   background: var(--ev-ground, var(--home-background-color));
   border-top: 1px solid color-mix(in srgb, var(--ev-ground-ink, var(--ink)) 16%, transparent);
   pointer-events: auto;

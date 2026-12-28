@@ -79,6 +79,7 @@
 }
 
 .phone > [data-bottom-action] {
+  padding-inline: calc(var(--s3) + var(--s2));
   border-block-start: 1px solid color-mix(in srgb, var(--ink) 16%, transparent);
   background: var(--paper);
 }

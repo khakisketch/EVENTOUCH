@@ -26,6 +26,8 @@ test('잘못되거나 찾을 수 없는 handoff도 돌아갈 링크를 남긴다
 });
 
 test('사진을 올릴 수 없을 때 형식과 용량 한도를 화면에 직접 말한다', () => {
-  const src = read('photos/EvidencePhotosWorkspace.tsx');
-  assert.match(src, /올릴 수 있는 파일이 없습니다\. PNG·JPG·WebP, 장당 8MB 이하만 올릴 수 있습니다\./u);
+  assert.match(read('photos/UploadSteps.tsx'), /JPG·PNG·WebP 사진을 한 장에 8MB까지 올릴 수 있습니다\./u);
+  const model = read('photos/photo-model.ts');
+  assert.match(model, /"JPG·PNG·WebP 사진만 올릴 수 있습니다"/u);
+  assert.match(model, /`8MB까지 올릴 수 있습니다 \(이 사진은 /u, 'a picture that is too big says how big it is');
 });

@@ -31,11 +31,6 @@
       "radius": 0,
       "hex": 0
     },
-    "console/console-ui/console-task-queue.module.css": {
-      "fontSizePx": 0,
-      "radius": 0,
-      "hex": 0
-    },
     "console/console-ui/console-ui.module.css": {
       "fontSizePx": 4,
       "radius": 1,
@@ -61,37 +56,7 @@
       "radius": 0,
       "hex": 0
     },
-    "console/console-ui/list-row.module.css": {
-      "fontSizePx": 0,
-      "radius": 0,
-      "hex": 0
-    },
-    "console/console-ui/publication-review.module.css": {
-      "fontSizePx": 0,
-      "radius": 0,
-      "hex": 0
-    },
-    "console/console-ui/stat-card.module.css": {
-      "fontSizePx": 0,
-      "radius": 0,
-      "hex": 0
-    },
     "console/console-ui/status-pill.module.css": {
-      "fontSizePx": 0,
-      "radius": 0,
-      "hex": 0
-    },
-    "console/events/[id]/analysis/analysis.module.css": {
-      "fontSizePx": 0,
-      "radius": 0,
-      "hex": 0
-    },
-    "console/events/[id]/content/content-preview.module.css": {
-      "fontSizePx": 0,
-      "radius": 0,
-      "hex": 0
-    },
-    "console/events/[id]/content/content.module.css": {
       "fontSizePx": 0,
       "radius": 0,
       "hex": 0
@@ -106,27 +71,12 @@
       "radius": 0,
       "hex": 0
     },
-    "console/events/[id]/event-overview-board.module.css": {
-      "fontSizePx": 0,
-      "radius": 0,
-      "hex": 0
-    },
-    "console/events/[id]/event-overview.module.css": {
-      "fontSizePx": 0,
-      "radius": 0,
-      "hex": 0
-    },
     "console/events/[id]/live/live.module.css": {
       "fontSizePx": 0,
       "radius": 0,
       "hex": 0
     },
     "console/events/[id]/messages/MessagingWorkspace.module.css": {
-      "fontSizePx": 0,
-      "radius": 0,
-      "hex": 0
-    },
-    "console/events/[id]/operations/operations.module.css": {
       "fontSizePx": 0,
       "radius": 0,
       "hex": 0
@@ -171,11 +121,6 @@
       "radius": 0,
       "hex": 0
     },
-    "console/events/[id]/photos/evidence-photos.module.css": {
-      "fontSizePx": 0,
-      "radius": 0,
-      "hex": 0
-    },
     "console/events/[id]/programs/programs.module.css": {
       "fontSizePx": 0,
       "radius": 0,
@@ -187,16 +132,6 @@
       "hex": 0
     },
     "console/events/[id]/rewards/rewards.module.css": {
-      "fontSizePx": 0,
-      "radius": 0,
-      "hex": 0
-    },
-    "console/events/[id]/settings/fields/fields.module.css": {
-      "fontSizePx": 0,
-      "radius": 0,
-      "hex": 0
-    },
-    "console/events/[id]/settings/settings.module.css": {
       "fontSizePx": 0,
       "radius": 0,
       "hex": 0

@@ -35,5 +35,4 @@ test('PDF output uses the slide view with one slide per page and no new receipts
     assert.ok(reports.includes(`"${command}"`), `${command} stays the only report surface`);
   }
   assert.doesNotMatch(reports, /report\.print|report\.export|report\.layout/, 'no new report command, endpoint, or receipt');
-  assert.match(reports, /Keep this handoff outside the slide desk/, 'live handoff stays out of the PDF');
 });

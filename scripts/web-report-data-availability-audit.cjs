@@ -130,10 +130,10 @@ async function main() {
     assert.doesNotMatch(mixedDeck, /기록된 부스가 없습니다/, 'damaged stored booths must not print as "no booths"');
     await open(legacy);
     const screen = await page.locator('body').innerText();
-    for (const fact of [/저장된 참가·입장 집계를 확인할 수 없/, /저장된 참여 프로그램과 부스 정보를 확인할 수 없/, /저장된 만족도 정보를 확인할 수 없/, /저장된 승인 사진 정보를 확인할 수 없/]) assert.match(screen, fact);
+    for (const fact of [/저장된 참가·입장 집계를 확인할 수 없/, /저장된 이벤트와 부스 정보를 확인할 수 없/, /저장된 만족도 정보를 확인할 수 없/, /저장된 승인 사진 정보를 확인할 수 없/]) assert.match(screen, fact);
     await open(mixed);
     const mixedScreen = await page.locator('body').innerText();
-    for (const fact of [/취소 기록과 신청 상태를 확인한 결과가 저장되지 않았/, /저장된 참여 프로그램과 부스 정보를 확인할 수 없/, /저장된 승인 사진 정보를 확인할 수 없/]) assert.match(mixedScreen, fact);
+    for (const fact of [/취소 기록과 신청 상태를 확인한 결과가 저장되지 않았/, /저장된 이벤트와 부스 정보를 확인할 수 없/, /저장된 승인 사진 정보를 확인할 수 없/]) assert.match(mixedScreen, fact);
     await open(empty);
     assert.doesNotMatch(await page.locator('body').innerText(), /저장된 .*확인할 수 없|저장되지 않았/, 'an intact report carries no warning');
     console.log('PASS: empty versus unavailable snapshots, frozen data, print and damaged source recovery');

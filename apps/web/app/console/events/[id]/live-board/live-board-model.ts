@@ -5,11 +5,6 @@
 export type CardKind = "draw" | "pick" | "poll" | "quiz" | "rank" | "qa" | "survey" | "scene" | "roulette" | "lucky" | "teamVote";
 /** 아직 안 띄움 · 진행 중(화면에는 없음) · 화면에 나오는 중 · 끝남 */
 export type CardState = "ready" | "live" | "onAir" | "done";
-export const CARD_KIND_LABEL: Record<CardKind, string> = {
-  draw: "추첨", pick: "추첨", poll: "투표", quiz: "퀴즈", rank: "퀴즈 순위", qa: "Q&A", survey: "만족도 평가",
-  scene: "직접 꾸민 화면", roulette: "룰렛", lucky: "럭키번호", teamVote: "투표",
-};
-
 /** 카드 키: 무대 추첨 `draw:<id>`, 퀴즈 `quizSet:<id>`, 모듈 `poll:<id>` …, 행사에 하나뿐인 것은 고정 키(roulette · teamVote · lucky · quizRank). */
 export type BoardCard = {
   key: string; kind: CardKind; title: string;
@@ -548,15 +543,6 @@ export function parseTargetKeys(value: string | null): Target[] {
   return (value ?? "").split(",").flatMap((item) => { const target = parseTargetKey(item.trim()); return target ? [target] : []; });
 }
 export function targetKeys(targets: Target[]): string { return targets.map(targetKey).join(","); }
-
-/** 이 카드를 띄울 수 있는 화면. mainOn = 행사 대형 화면을 실제로 쓰고 있을 때만 고를 수 있다. */
-export function allowedTargets(card: Pick<BoardCard, "tv" | "phones">, mainOn: boolean, screens: Array<Pick<BoardScreen, "id">>): Target[] {
-  return [
-    ...(card.phones ? [{ kind: "phones" as const }] : []),
-    ...(card.tv && mainOn ? [{ kind: "main" as const }] : []),
-    ...(card.tv ? screens.map((screen) => ({ kind: "screen" as const, id: screen.id })) : []),
-  ];
-}
 
 /** 처음 골라 둘 화면: 휴대폰(되는 이벤트면) + 지난번에 고른 TV, 지난번 것이 없으면 하나뿐인 TV. */
 export function defaultTargets(remembered: Target[], allowed: Target[]): Target[] {

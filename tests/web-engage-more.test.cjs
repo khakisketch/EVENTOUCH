@@ -68,7 +68,7 @@ test('display model: a scene is a screen choice, its payload and on-air label', 
 test('scenes are made on their 전광판 장면 setting page of 라이브 이벤트 and shown from 현황', () => {
   // 2026-12-22 owner (2차): 라이브 이벤트는 현황 한 화면 — 전광판 장면은 현황의 「설정」·「＋ 만들기」로 여는 설정 화면이다.
   const group = nav.EVENT_MENU_GROUPS.find((item) => item.id === 'live');
-  assert.deepEqual(group.items, ['liveBoard']);
+  assert.deepEqual(group.items, ['liveBoard', 'programsPhoto', 'rewards']);
   assert.ok(nav.LIVE_BOARD_SETTING_PAGE_IDS.includes('programsScene'));
   const tab = read('app/console/events/[id]/scenes/ScenesWorkspace.tsx');
   assert.match(tab, /<SceneStudio/);
@@ -85,7 +85,6 @@ test('scene studio: a thumbnail strip and 「장면 편집」; the full-window d
   assert.equal((deck.match(/variant="primary"/g) ?? []).length, 2);
   assert.equal((studio.match(/variant="primary"/g) ?? []).length + (editor.match(/variant="primary"/g) ?? []).length, 0);
   assert.equal([studio, deck, editor].map((text) => (text.match(/variant="secondary"/g) ?? []).length).reduce((a, b) => a + b, 0), 0);
-  assert.match(deck, /presentation="dialog"/);
   assert.match(studio, /아직 만든 장면이 없습니다/);
   assert.match(studio, /canEdit \? \(/, 'editing buttons only render for an account that may write');
   assert.match(studio, /장면 편집/);

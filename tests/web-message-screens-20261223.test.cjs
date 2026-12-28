@@ -14,9 +14,6 @@ const { MESSAGES_DIR, readMessageStyles } = require('./helpers/message-sources.c
 const ROOT = path.join(__dirname, '..');
 const read = (file) => fs.readFileSync(path.join(MESSAGES_DIR, file), 'utf8').replace(/\r\n/gu, '\n');
 const WS = read('MessagingWorkspace.tsx');
-const DETAIL = read('list/CampaignDetailDrawer.tsx');
-const LIST = read('templates/TemplateLibraryList.tsx');
-const AUTO = read('AutoNotifyPanel.tsx');
 const CSS = readMessageStyles().replace(/\r\n/gu, '\n');
 
 const loaded = new Map();
@@ -56,7 +53,7 @@ test('지금 보내기 and 예약 취소 follow one rule for the row and the det
   assert.equal(campaignActions(past, { ...input, retryAmbiguous: true }).cancelDisabled, true);
   assert.equal(campaignActions(past, { ...input, blocked: { reason: 'AUDIT_UNAVAILABLE' } }).cancelDisabled, true);
   assert.equal(campaignActions(past, { ...input, blocked: { reason: 'OTHER' } }).executeDisabled, true);
-  for (const [file, source] of [['row', WS], ['detail', DETAIL]]) assert.match(source, /campaignActions\(campaign, \{/u, `${file} asks the shared rule`);
+  for (const file of ['shared/sent-model.ts', 'list/SentDetail.tsx']) assert.match(read(file), /campaignActions\(campaign, input\)/u, `${file} asks the shared rule`);
 });
 
 test('the confirm popup says only what its table does not, and never hides that a send is final', () => {
@@ -123,29 +120,3 @@ test('nothing is sent without the confirm popup, and a refused send leaves no em
   assert.equal((WS.match(/immediateRealSendBlocked\(/gu) ?? []).length, 2, 'the staging and the final press both refuse an unconnected real send');
 });
 
-test('보낸 내역 keeps its buttons on the row and every popup is centred', () => {
-  const row = WS.slice(WS.indexOf('data-history-row'), WS.indexOf('{detailCampaignId && state.kind === "ready" ? <CampaignDetailDrawer'));
-  for (const label of ['지금 보내기', '예약 취소', '자세히']) assert.ok(row.includes(label), label);
-  for (const mark of ['접수 확인 필요', '결과 확인 필요', '이전 작업 확인 필요', '전달 근거 미확인']) assert.ok(row.includes(mark), `${mark} stays on the row`);
-  assert.match(WS, /fromRow/u);
-  for (const [name, source] of [['workspace', WS], ['detail', DETAIL], ['auto', AUTO], ['editor', read('templates/TemplateEditorDrawer.tsx')]]) assert.doesNotMatch(source, /presentation="drawer"/u, name);
-  assert.doesNotMatch(DETAIL, /<details className/u, 'the detail opens with nothing folded away');
-});
-
-test('템플릿·자동 안내 is one page: rows with a switch that asks first, then cards with their buttons', () => {
-  assert.match(WS, /<div className=\{look\.workbench\}>\{history\}\{autoNotify\}\{templates\}<\/div>/u);
-  for (const id of ['templates-heading', 'auto-notify-heading']) assert.ok((WS + AUTO).includes(`headingId="${id}"`), `${id} still lands`);
-  assert.match(AUTO, /role="switch"[^>]*aria-checked=\{on\}/u);
-  assert.match(AUTO, /onClick=\{\(\) => toggle\(kind, !on\)\}/u);
-  const toggle = AUTO.slice(AUTO.indexOf('function toggle('), AUTO.indexOf('function whenText('));
-  assert.match(toggle, /switchConfirm\.ask\(/u);
-  assert.match(toggle, /if \(draft\.dirty \|\| \(next && rules\[kind\]\?\.issue\)\) \{ setOpen\(kind\); return; \}/u, 'unsaved text is never saved by the switch');
-  for (const label of ['이걸로 보내기', '고치기', '승인 요청', '승인 확인']) assert.ok(LIST.includes(label), label);
-  // 2026-12-25 owner: a template is switched on or off for 「보내기」 on its card; no 삭제·되살리기 and no second list.
-  assert.match(LIST, /role="switch"[^>]*aria-checked=\{on\} aria-label=\{`\$\{template\.name\} 보내기에서 사용`\} disabled=\{locked\} onClick=\{\(\) => onArchiveToggle\(template\)\}/u);
-  assert.doesNotMatch(LIST, />삭제<|>되살리기<|template-scope/u);
-  assert.match(WS, /title: "템플릿을 켤까요\?"[\s\S]{0,200}confirmLabel: "켜기"/u);
-  assert.match(WS, /title: "템플릿을 끌까요\?"[\s\S]{0,260}confirmLabel: "끄기"/u);
-  // Switching a template off is undone by switching it on again: it asks first, but is not a danger action (2026-12-25).
-  assert.match(WS, /title: "템플릿을 끌까요\?"[\s\S]{0,260}confirmLabel: "끄기"/u);
-});

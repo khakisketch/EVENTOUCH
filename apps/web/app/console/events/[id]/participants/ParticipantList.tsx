@@ -43,6 +43,7 @@ import CompanyField from "./CompanyField";
 import GroupSteps from "./GroupSteps";
 import { FilterDialog, RosterPager, SelectionBar, type FilterGroup, type SelectionAction } from "./roster-parts";
 import RosterAddAnswers from "./RosterAddAnswers";
+import { registerUrl } from "../form/form-model";
 import { rosterAddFormAhead, readRosterAddForm, reconcileRosterAddAnswers, rosterAddAnswerPayload, rosterAddHasAnswers, rosterAddMissing, type RosterAddAnswers as AddAnswers, type RosterAddForm } from "../../../../../lib/roster-add-form";
 import { emailLooksValid } from "../../../../../lib/contact-normalize.cjs";
 import BulkCancelDialog from "./BulkCancelDialog";
@@ -460,7 +461,7 @@ function participantRecordMatches(value: unknown, id: string, status?: string): 
 
 // v1.2 (owner, 2026-12-17): 참가자 등록(현장 등록) is its own menu row. `/participants/register` is this same roster screen; it opens the
 // 「참가자 추가」 form as soon as the roster is ready (the old `?onsite=1` handoff did the same, for a live event only).
-export default function ParticipantList({ eventId, register = false }: { eventId: string; register?: boolean }) {
+export default function ParticipantList({ eventId, publicBase = null, register = false }: { eventId: string; /** 참가자에게 알리는 주소. */ publicBase?: string | null; register?: boolean }) {
   const listPageId = register ? "participantOnsite" : "participants";
   const [importOpen, setImportOpen] = useState(false);
   const router = useRouter();
@@ -1390,7 +1391,7 @@ export default function ParticipantList({ eventId, register = false }: { eventId
 
   function copyRegistrationLink() {
     if (state.kind !== "ready" || !state.eventSlug) return;
-    const link = `${window.location.origin}/event/${encodeURIComponent(state.eventSlug)}`;
+    const link = registerUrl(publicBase ?? window.location.origin, state.eventSlug);
     const copyFailed = () => { setNotice(null); setFailure("링크를 복사하지 못했습니다. 주소창에서 직접 복사해 주세요."); };
     // No clipboard API (plain-http venue LAN, older tablets): say so instead of staying silent.
     if (typeof navigator.clipboard?.writeText !== "function") { copyFailed(); return; }

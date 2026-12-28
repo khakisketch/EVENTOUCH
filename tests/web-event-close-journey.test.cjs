@@ -118,11 +118,11 @@ test('linear measured phases use direct next controls: intake on 참가 접수, 
 test('approve phase clicks the current filter-scope roster select-all, not retired copy', () => {
   const source = read();
   assert.doesNotMatch(source, /검색·필터 결과 \\d/, 'the retired roster select-all label is gone from the audit');
-  assert.match(source, /\/\^전체 \\d\+명 선택\$\//, 'phase 1 anchors to the exact filter-scope label');
+  assert.match(source, /\/\^\\d\+명 모두 고르기\$\//, 'phase 1 anchors to the exact filter-scope label');
   const list = fs.readFileSync(path.join(
     __dirname, '..', 'apps', 'web', 'app', 'console', 'events', '[id]', 'participants', 'ParticipantList.tsx',
   ), 'utf8');
-  assert.match(list, /전체 \{visiblePeople\.length\}명 선택/, 'the product still renders the filter-scope select-all the audit clicks');
+  assert.match(list, /label: `\$\{visiblePeople\.length\}명 모두 고르기`, onPress: selectVisible/, 'the product still renders the filter-scope select-all the audit clicks');
   assert.match(list, /function selectVisible\(\) \{\s*\n?.*visiblePeople\.map/, 'that label selects the whole filter scope, not just the page');
 });
 

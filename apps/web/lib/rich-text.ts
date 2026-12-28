@@ -122,10 +122,6 @@ export function richPlainText(source: string): string {
   }).filter(Boolean).join("\n\n");
 }
 
-export function richSummary(source: string): string {
-  return richPlainText(source).replace(/\s+/g, " ").trim();
-}
-
 export function richImageIds(source: string): string[] {
   const ids: string[] = [];
   const walk = (nodes: Inline[]) => nodes.forEach((node) => {

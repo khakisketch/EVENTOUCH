@@ -18,12 +18,6 @@ test('current design tokens preserve the product white/orange reference', () => 
   assert.match(css, /--body-font: 'Pretendard Variable'/u);
 });
 
-test('workbench and overview backgrounds cannot accidentally inherit stage black', () => {
-  for (const file of ['console/events/[id]/participants/participants.module.css', 'console/events/[id]/messages/MessageScreens.module.css', 'console/events/[id]/event-overview.module.css']) {
-    assert.doesNotMatch(read(file), /background:\s*var\(--stage(?:-2)?\)/u, file);
-  }
-});
-
 // Reopened 2026-11-24 (owner: 시안 A): the preview is now a side/bottom-sheet pane with a phone
 // frame (aside.previewPane) and substituted example values are marked by previewMessageParts,
 // which splits the body into React text nodes plus <mark> elements (escaped by React).
@@ -212,4 +206,10 @@ test('attendee icon geometry measures visible text instead of an obsolete CSS cl
   assert.match(audit, /labelRight: label\?\.right/);
   assert.match(audit, /item\.labelRight <= item\.buttonRight \+ 1/);
   assert.match(audit, /item\.iconBottom <= item\.labelTop \+ 1/);
+});
+
+test('workbench and event-home backgrounds cannot accidentally inherit stage black', () => {
+  for (const file of ['console/events/[id]/participants/participants.module.css', 'console/events/[id]/messages/MessageScreens.module.css', 'console/events/[id]/home/home.module.css']) {
+    assert.doesNotMatch(read(file), /background:\s*var\(--stage(?:-2)?\)/u, file);
+  }
 });

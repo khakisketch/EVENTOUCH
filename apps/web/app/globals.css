@@ -3551,7 +3551,7 @@ textarea[data-resize-none] { resize: none; min-height: 96px; max-width: 100%; }
    지금 메뉴는 바탕을 채우고 아이콘만 주황색이다. 접은 메뉴에는 아이콘만 남는다. */
 .console-sidebar .side-nav .console-nav-item.console-section,
 .console-global-menu .console-menu-subitem.console-section { align-items: flex-start; min-height: 56px; padding: var(--s2) var(--s3); }
-.console-section-text { display: grid; flex: 1 1 auto; min-width: 0; gap: 2px; word-break: keep-all; overflow-wrap: anywhere; }
+.console-section-text { display: grid; flex: 1 1 auto; min-width: 0; word-break: keep-all; overflow-wrap: anywhere; }
 .console-sidebar .console-section-text .console-nav-label { overflow: visible; white-space: normal; line-height: 22px; }
 .console-section-row { display: grid; min-width: 0; }
 .console-section-row > * { grid-area: 1 / 1; min-width: 0; }

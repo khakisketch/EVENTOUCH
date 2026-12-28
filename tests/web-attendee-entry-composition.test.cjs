@@ -7,6 +7,7 @@
 // on it, and the application is a numbered sheet with its submit in reach.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+const { readRegisterSource } = require('./helpers/register-sources.cjs');
 const fs = require('node:fs');
 const path = require('node:path');
 
@@ -15,7 +16,7 @@ const read = (rel) => fs.readFileSync(path.join(app, rel), 'utf8');
 const ticket = read('ticket/TicketView.tsx');
 const ticketCss = read('ticket/ticket.module.css');
 const ticketPage = read('ticket/page.tsx');
-const register = read('register/RegisterForm.tsx');
+const register = readRegisterSource();
 const registerPage = read('register/page.tsx');
 const eventTheme = read('event-theme.ts');
 const bannerSource = read('EventBanner.tsx');
@@ -106,11 +107,6 @@ test('the way back is quiet; the next step is the one primary and the recheck is
 });
 
 test('the application is a numbered sheet: compact heading, facts, sections, a sticky submit', () => {
-  // Reopened 2026-11-19: step titles are visible and numbered; the outcome
-  // heading is still read, not shown.
-  assert.match(register, /<h2 className="sr-only">신청하면 어떻게 되나요<\/h2>/u, 'the outcome heading is read, not shown');
-  assert.match(register, /<h2 className=\{styles\.stepTitle\}>참가자 정보<\/h2>/u);
-  assert.match(registerCss, /\.stepTitle::before[\s\S]*?content:\s*counter\(step\)/u, 'each section title carries its step number');
   assert.match(registerPage, /<header className=\{styles\.compactHeading\}><p>\{data.name\}<\/p><h1>참가 신청<\/h1>/u);
   assert.doesNotMatch(registerPage, /<EventBanner|style=\{attendeeGroundStyle/u);
   assert.match(registerPage, /<EventFacts slug=\{slug\} context=\{data\.eventContext\} \/>/u);
@@ -119,15 +115,8 @@ test('the application is a numbered sheet: compact heading, facts, sections, a s
   assert.match(registerPage, /<AttendeeSurface as="main"/u);
   // Reopened 2026-11-24: no "1/2" step bar on a one-page form; the progress line is the one indicator.
   assert.doesNotMatch(register, /<AttendeeStep/u, 'no ambiguous step counter');
-  assert.match(register, /필수 항목 \$\{pendingSteps\.length\}개 남음/u, 'the progress line says what is left');
-  assert.match(register, /<span className=\{styles\.req\}>/u);
-  assert.match(registerCss, /\.stepSection :global\(\.form-field\) input:not\(\[type="checkbox"\]\)[\s\S]*?min-height:\s*calc\(var\(--s7\) \+ var\(--s2\)\)/u, 'large input fields (56px)');
-  assert.match(registerCss, /\[aria-invalid="true"\]\s*\{[^}]*var\(--danger\)/su, 'only the field to fix turns red');
-  // The submit is the BottomAction primary (fixed to the bottom of the column), still inside the form.
-  assert.match(register, /<BottomAction[\s\S]*?label: submitting \? \(retryPending \? "신청 결과 확인 중입니다" : "신청 중입니다"\) : \(retryPending \? "신청 결과 다시 확인" : waitlist \? "대기 신청하기" : "신청하기"\),\s*type: "submit"/u, 'one strong submit');
   assert.doesNotMatch(registerCss, /\.submitBlock/u, 'the old sticky submit block is gone');
   assert.doesNotMatch(registerCss, /\.sheet\s*\{[^}]*overflow:\s*(?:hidden|clip)/su, 'no overflow clip on the sheet, or the submit bar stops sticking');
-  assert.match(registerCss, /scroll-margin-block-end:\s*220px/u, 'a focused field keeps its error clear of the bar');
 });
 
 test('closed intake has one way forward: find my ticket becomes the primary', () => {

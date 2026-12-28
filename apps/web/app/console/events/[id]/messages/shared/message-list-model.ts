@@ -50,16 +50,6 @@ export function listNeedsAttention(campaign: Campaign, now: number, blocked = fa
   return messageNeedsAttention(campaign as unknown, now, blocked);
 }
 
-// A channel group, not the composed type label: SMS/LMS share one billing
-// family ("문자"), a photo text is MMS, and 알림톡 is its own channel.
-// Unknown channels never vanish from the unfiltered list.
-export function listChannelGroup(channel: string): "SMS" | "MMS" | "ALIMTALK" | "OTHER" {
-  if (channel === "ALIMTALK") return "ALIMTALK";
-  if (channel === "MMS") return "MMS";
-  if (channel === "SMS" || channel === "LMS") return "SMS";
-  return "OTHER";
-}
-
 export function listFamily(channel: string): ListFamily {
   return channel === "ALIMTALK" ? "ALIMTALK" : "TEXT";
 }

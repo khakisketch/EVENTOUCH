@@ -21,16 +21,17 @@ import { phoneDesign } from "../settings/SetupPhone";
 import FormPreview from "./FormPreview";
 import IntakeSteps, { type IntakeStart } from "./IntakeSteps";
 import QuestionSteps, { type QuestionAt } from "./QuestionSteps";
-import { alwaysAsked, closedForGood, intakeOf, isFull, moveCalls, questionNote, registerUrl, takingWords } from "./form-model";
+import { alwaysAsked, closedForGood, intakeOf, intakeWarnings, isFull, moveCalls, questionNote, registerUrl, takingWords } from "./form-model";
 import { useFormWrites } from "./use-form-writes";
 import styles from "./form.module.css";
 
 const POLL_MS = 60000;
 const FAILED = "양식 설정을 불러오지 못했습니다.";
 
-export default function FormHome({ eventId }: { eventId: string }) {
+/** publicBase = 참가자에게 알리는 주소. 콘솔을 다른 주소로 열어도 신청 링크와 QR은 이 주소를 쓴다. */
+export default function FormHome({ eventId, publicBase = null }: { eventId: string; publicBase?: string | null }) {
   const { state, reload, stale } = useBoardData(eventId, FAILED, POLL_MS);
-  if (state.kind === "ready") return <Board key={eventId} eventId={eventId} data={state} stale={stale} reload={reload} />;
+  if (state.kind === "ready") return <Board key={eventId} eventId={eventId} publicBase={publicBase} data={state} stale={stale} reload={reload} />;
   return (
     <ConsolePage pageId="form" eventId={eventId}>
       {state.kind === "loading" ? <ConsoleStatePanel kind="loading" shape="split" message="양식 설정을 불러오고 있습니다." />
@@ -39,7 +40,7 @@ export default function FormHome({ eventId }: { eventId: string }) {
   );
 }
 
-function Board({ eventId, data, stale, reload }: { eventId: string; data: Extract<BoardData, { kind: "ready" }>; stale: boolean; reload: () => void }) {
+function Board({ eventId, publicBase, data, stale, reload }: { eventId: string; publicBase: string | null; data: Extract<BoardData, { kind: "ready" }>; stale: boolean; reload: () => void }) {
   const { model, event, workspace } = data;
   const now = intakeOf(event, workspace);
   const { busy, error, setError, save } = useFormWrites(eventId, now, reload);
@@ -63,12 +64,12 @@ function Board({ eventId, data, stale, reload }: { eventId: string; data: Extrac
       {can("form.publish") ? (
         <RowMenu name="신청 링크로 받기" items={[
           { key: "rules", label: "신청 받는 방식 바꾸기", onSelect: () => take("rules") },
-          { key: "look", label: "신청 화면 열어 보기", onSelect: () => { window.open(registerUrl(window.location.origin, now.slug), "_blank", "noopener"); } },
+          { key: "look", label: "신청 화면 열어 보기", onSelect: () => { window.open(registerUrl(publicBase ?? window.location.origin, now.slug), "_blank", "noopener"); } },
           { key: "stop", label: "신청 그만 받기", onSelect: () => take("stop") },
         ]} />
       ) : null}
     </>
-  ) : canOpen ? <ProductButton type="button" variant="primary" aria-haspopup="dialog" data-intake="open" onClick={() => take("count")}>접수 열기</ProductButton> : undefined;
+  ) : canOpen ? <ProductButton type="button" variant="primary" aria-haspopup="dialog" data-intake="open" onClick={() => take("count")}>신청 열기</ProductButton> : undefined;
   return (
     <ConsolePage pageId="form" eventId={eventId}>
       <PageNotices done={done} problem={error} onClear={() => { setError(""); setDone(""); }} stale={stale} onReload={reload} archived={archived} locked={!canEdit && "양식을 바꾸려면"} />
@@ -103,7 +104,7 @@ function Board({ eventId, data, stale, reload }: { eventId: string; data: Extrac
           <section aria-labelledby="form-people">
             <div className={styles.heading}><h2 id="form-people"><i aria-hidden="true">2</i>참가자 받기</h2></div>
             <BigRows label="참가자 받기" dense>
-              <BigRow data-row="link" heading="h3" lead={<Lead><LinkIcon /></Lead>} title="신청 링크로 받기" actions={taking} tone={now.taking && !isFull(now) ? "hot" : undefined}
+              <BigRow data-row="link" heading="h3" lead={<Lead><LinkIcon /></Lead>} title="신청 링크로 받기" actions={taking} alert={now.taking ? intakeWarnings(now)[0] : undefined} tone={now.taking && !isFull(now) ? "hot" : undefined}
                 note={over || (now.taking ? takingWords(now) : "참가자가 휴대폰에서 직접 신청합니다. 정원과 승인 방식도 여기서 정합니다.")} />
               {over ? null : (
                 <>
@@ -121,7 +122,7 @@ function Board({ eventId, data, stale, reload }: { eventId: string; data: Extrac
           verify={now.basics.verificationRequired} consentText={now.consentText} consentVersion={now.consentVersion} contact={now.contact || now.venueContact} focus={focus} />
       </div>
       {question ? <QuestionSteps eventId={eventId} at={question} seed={now} onClose={() => setQuestion(null)} onChanged={reload} onDone={(text, id) => { setDone(text); if (id) setFocus({ id }); }} /> : null}
-      {intake ? <IntakeSteps eventId={eventId} start={intake} seed={now} can={can} onClose={() => setIntake(null)} onChanged={reload} /> : null}
+      {intake ? <IntakeSteps eventId={eventId} publicBase={publicBase} start={intake} seed={now} can={can} onClose={() => setIntake(null)} onChanged={reload} /> : null}
     </ConsolePage>
   );
 }

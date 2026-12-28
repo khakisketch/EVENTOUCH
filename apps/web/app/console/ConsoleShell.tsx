@@ -15,7 +15,6 @@ import { MENU_ICONS, SECTION_ICONS } from "./menu-icons";
 import SectionTabs, { SectionTabsContext } from "./console-ui/SectionTabs";
 import barStyles from "./console-ui/console-eventbar.module.css";
 import { BackIcon, BarsIcon, BrandMarkIcon, BroadcastIcon, HelpCircleIcon, SearchIcon, SidePanelIcon } from "./console-ui/ConsoleIcons";
-import { ConsoleViewContext } from "./console-ui/ConsoleViewSwitch";
 import EventMenuSearch from "./console-ui/EventMenuSearch";
 import EventSwitcher from "./console-ui/EventSwitcher";
 import ConsoleRouteSkeleton from "./console-ui/ConsoleRouteSkeleton";
@@ -47,7 +46,8 @@ type ShellData = {
   canManageEvidencePhotos: boolean;
   canDisplay: boolean;
   scopedEventId: string | null;
-  currentEventFeatures: string[];
+  /** 이 행사가 대형 화면을 쓰고 있는지. */
+  currentEventScreen: boolean;
   currentEventName: string | null;
   canAccessCurrentEvent: boolean;
   currentEventMeta: {
@@ -65,9 +65,6 @@ type ShellData = {
   /** Approvals waiting per event; ended and archived queues are left out. */
   pendingByEvent: Record<string, number>;
 };
-
-/** The features of an event not read yet: one array, so the context built from it stays the same object. */
-const NO_EVENT_FEATURES: string[] = [];
 
 function stageLabel(stage: string): string {
   switch (stage) {
@@ -371,9 +368,7 @@ function ConsoleShellFrame({ children }: { children: React.ReactNode }) {
             canDisplay: canWriteEvent({role, userId, memberships, eventId}, "display.set"),
             canManageEvidencePhotos: role === "AGENCY" || (role === "MANAGER" && hasCurrentMembership),
             scopedEventId: eventId,
-            currentEventFeatures: Array.isArray(currentEvent?.features)
-              ? currentEvent.features.filter((value): value is string => typeof value === "string")
-              : [],
+            currentEventScreen: Array.isArray(currentEvent?.features) && currentEvent.features.includes("screen"),
             currentEventName: currentEvent ? text(currentEvent.name).trim() || "선택한 행사" : null,
             canAccessCurrentEvent,
             currentEventMeta,
@@ -530,7 +525,6 @@ function ConsoleShellFrame({ children }: { children: React.ReactNode }) {
     shellData && ["AGENCY", "MANAGER"].includes(shellData.role)
   );
   const eventMeta = shellData?.currentEventMeta ?? null;
-  const eventFeatures = shellData?.currentEventFeatures ?? NO_EVENT_FEATURES;
   const showPendingApprovalBadge = Boolean(
     showOperatorNavBadges && eventMeta && eventMeta.pending > 0 && isApprovalQueueRelevant(eventMeta.stage)
   );
@@ -539,22 +533,12 @@ function ConsoleShellFrame({ children }: { children: React.ReactNode }) {
   );
   const showManualDueBadge = Boolean(showOperatorNavBadges && eventMeta && (eventMeta.manualDue > 0 || (messageSummary?.eventId === eventId && messageSummary.due)));
   const showMessageSummaryUnknown = Boolean(showOperatorNavBadges && messageSummary?.eventId === eventId && messageSummary.status === "unknown");
-  // One object per change, not per render: every screen under the shell reads it, and most renders of the shell change none of these.
-  const scopedHere = shellData?.scopedEventId === eventId;
-  const canManageEvidencePhotos = shellData?.canManageEvidencePhotos ?? null;
+  const canManageEvidencePhotos = shellData?.canManageEvidencePhotos ?? false;
   // What decides which menu pages are drawn: the account's permission, never a feature switch (a feature turns on by being used).
-  const menuContext = useMemo(() => ({ canManageEvidencePhotos: Boolean(canManageEvidencePhotos) }), [canManageEvidencePhotos]);
+  const menuContext = useMemo(() => ({ canManageEvidencePhotos }), [canManageEvidencePhotos]);
   const railPageId = currentPageId ? railPageFor(currentPageId) : undefined;
   // The page lights the menu that holds it, and that menu's pages are the tab row.
   const currentSection = currentPageId ? sectionOf(currentPageId) : undefined;
-  const staffViewer = shellData ? shellData.role === "STAFF" : null;
-  const shellEventName = showCurrentEvent ? shellData?.currentEventName ?? null : null;
-  const viewContext = useMemo(
-    () => ({ eventFeatures: scopedHere ? eventFeatures : null, canManageEvidencePhotos, eventName: shellEventName, staffViewer,
-      eventSlug: scopedHere ? shellData?.currentEventMeta?.slug ?? null : null,
-      eventPublic: scopedHere && eventMeta ? ["READY", "LIVE", "ENDED"].includes(eventMeta.stage ?? "") : null }),
-    [scopedHere, eventFeatures, canManageEvidencePhotos, shellEventName, staffViewer, shellData?.currentEventMeta?.slug, eventMeta],
-  );
   const switcherPending = showOperatorNavBadges ? shellData?.pendingByEvent : undefined;
   const otherEventsPending = Object.entries(switcherPending ?? {})
     .reduce((sum, [id, count]) => (id === eventId ? sum : sum + count), 0);
@@ -1563,10 +1547,10 @@ function ConsoleShellFrame({ children }: { children: React.ReactNode }) {
           ) : null}
           <fieldset disabled={organization.changed} className={freshnessStyles.contextLock}>
             <legend className="sr-only">{organization.context.organizationName} 작업 화면{organization.changed ? " · 작업 중인 조직이 바뀌어 잠김" : ""}</legend>
-            <ConsoleViewContext.Provider value={viewContext}><SectionTabsContext.Provider value={renderSectionTabs()}>
-              {showCurrentEvent && eventId && eventFeatures.includes("screen") && !organization.changed ? <EventScreenControl key={`${organization.context.organizationId}:${eventId}`} eventId={eventId} canDisplay={Boolean(shellData?.canDisplay && eventMeta?.stage !== "ARCHIVED")} /> : null}
+            <SectionTabsContext.Provider value={renderSectionTabs()}>
+              {showCurrentEvent && eventId && shellData?.currentEventScreen && !organization.changed ? <EventScreenControl key={`${organization.context.organizationId}:${eventId}`} eventId={eventId} canDisplay={Boolean(shellData?.canDisplay && eventMeta?.stage !== "ARCHIVED")} /> : null}
               <div key={`${eventId ?? "organization"}:${pageRevision}`} className="console-route-content" inert={leaving} aria-busy={leaving || undefined}>{children}</div>
-            </SectionTabsContext.Provider></ConsoleViewContext.Provider>
+            </SectionTabsContext.Provider>
           </fieldset>
           </>}
         </main>

@@ -19,18 +19,14 @@ test('answer-save-preserves-publication-while-unpublish-is-explicit', () => {
 
 test('report-sharing-record-does-not-imply-customer-delivery-and-errors-stay-in-dialog', () => {
   const source = read('console/events/[id]/reports/ReportsWorkspace.tsx');
-  // Owner 2026-12-25: the 공유 완료 record was removed. The close flow still says a report is never sent for the operator.
+  // Owner 2026-12-25: the 공유 완료 record was removed.
   assert.doesNotMatch(source, /공유 완료/);
-  assert.match(read('console/events/[id]/reports/EventCloseFlow.tsx'), /보고서는 고객사나 참가자에게 자동으로 전송되지 않습니다/);
   assert.doesNotMatch(source, />\s*고객사 공유\s*</);
-  assert.match(source, /failure=\{failure\}/);
+  assert.match(source, /failure=\{popup \? null : failure\}/, 'a failure is said once: in the open window, or in the editor');
   assert.match(source, /id="report-dialog-error" role="alert"/);
-  // Reopened 2026-12-23 (owner: 가운데 팝업): a new report uses the shared dialog, which owns Tab trapping and
-  // focus return; the dismissal gate stays on the editor itself.
-  assert.match(source, /<ConsoleDialog stickyChrome title="보고서 만들기"/);
   assert.match(source, /ref=\{saveRef\}/);
   assert.match(source, /saveRef\.current\?\.focus\(\)/);
-  assert.match(source, /confirmDialogClose\(\)/);
+  assert.match(source, /primary=\{\{ label: "보고서 만들기", disabled: cannotMake, onPress: \(\) => void make\("report\.create"/);
   const dialog = read('console/console-ui/ConsoleDialog.tsx');
   assert.match(dialog, /event\.key !== "Tab"/);
   assert.match(dialog, /previouslyFocused/);
@@ -39,13 +35,13 @@ test('report-sharing-record-does-not-imply-customer-delivery-and-errors-stay-in-
 
 test('staff-ready-gate-is-explained-and-copy-feedback-is-local-to-booth-qr', () => {
   const source = read('staff/StaffEventWork.tsx');
-  assert.match(source, /데스크를 먼저 선택하세요/);
+  assert.match(source, /출입구를 먼저 선택하세요/);
   assert.match(source, /운영 중인 부스를 먼저 선택하세요/);
   assert.match(source, /aria-describedby="staff-scan-hint"/);
   assert.match(source, /isExitDesk \? "퇴장 처리" : "입장 처리"/);
   assert.match(source, /setBoothCopyNotice\("부스 코드를 복사했습니다/);
   assert.doesNotMatch(source, /setCorrectNotice\("부스 코드를 복사/);
-  assert.match(source, /<details className=\{prizeStyles\.codeFallback\}>/);
+  assert.match(source, /<p className=\{prizeStyles\.boothCode\}><code>/, 'the code is readable without unfolding anything');
 });
 
 test('public-event-error-recovery-never-renders-raw-framework-errors', () => {

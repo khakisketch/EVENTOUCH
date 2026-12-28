@@ -194,7 +194,7 @@ test("AA9: a screen change confirmation names what goes up and what the screen w
   const workspace = read("ProgramsWorkspace.tsx");
   assert.match(workspace, /const seenLine = screenPending \? screenLine\(screenPending\.seen\) : null;/u, "the before phrase is the reviewed read's line, not the live one");
   assert.match(workspace, /`\$\{screenPending\.target \? `‘\$\{screenPending\.target\.title\}’ 화면으로 바꿀까요\?` : "기본 안내로 전환할까요\?"\} \$\{seenLine\.was\}\. 진행 중인 프로그램은 종료되지 않습니다\.\$\{screenPending\.seen\.hidden \? " 화면 가림은 유지됩니다\." : ""\}\$\{followScreenSuffix\(followScreens\)\}`/u);
-  assert.match(workspace, /<ConsoleConfirm dialogTitle="대형 화면 확인" summary=\{screenConfirmSummary\} confirmLabel="확인"/u);
+  assert.match(workspace, /<ConsoleConfirm summary=\{screenConfirmSummary\} confirmLabel="확인"/u);
   assert.doesNotMatch(workspace, /screenNowLabel\(screenPending/u, "no second label next to the line");
   assert.match(workspace, /if \(sameScreenOutput\(pending\.seen, state\.screen\)\) void changeScreen\(pending\.target, \{ seen: pending\.seen, hidden: pending\.hidden, focusStatus: true \}\);/u, "the confirmed request still carries the reviewed output and the focus return");
 });
@@ -202,7 +202,7 @@ test("AA9: a screen change confirmation names what goes up and what the screen w
 test("AA7: screen-off and the edit lock are a chip and short helper text, not boxed sentences", () => {
   const workspace = read("ProgramsWorkspace.tsx");
   const css = read("programs.module.css");
-  assert.match(workspace, /<StatusPill tone="wait" size="sm">대형 화면 꺼짐<\/StatusPill>\s*<ProductLink variant="ghost" href=\{settingsHref\}>행사 설정에서 켜기/u);
+  assert.match(workspace, /<StatusPill tone="wait" size="sm">대형 화면 꺼짐<\/StatusPill>\s*<ProductLink variant="ghost" href=\{settingsHref\}>이벤트 진행에서 띄우기/u);
   assert.doesNotMatch(workspace, /styles\.lockNote/u);
   assert.match(workspace, /접수된 질문이 있어 설정을 바꿀 수 없습니다\. 질문과 답변은 아래에서 관리하세요\./u);
   assert.match(workspace, /럭키드로우 기록이 있어 설정을 바꿀 수 없습니다\. 새 콘텐츠로 만드세요\./u);

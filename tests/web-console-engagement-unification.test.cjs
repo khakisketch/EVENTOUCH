@@ -24,57 +24,13 @@ function read(rel) {
 
 const PROGRAMS = 'app/console/events/[id]/programs/ProgramsWorkspace.tsx';
 const DRAWS = 'app/console/events/[id]/draws/DrawsWorkspace.tsx';
-const PHOTOS = 'app/console/events/[id]/photos/EvidencePhotosWorkspace.tsx';
 const REPORTS = 'app/console/events/[id]/reports/ReportsWorkspace.tsx';
 const THEME = 'app/console/events/[id]/page/ThemeWorkspace.tsx';
-
-const ALL = [PROGRAMS, DRAWS, PHOTOS, REPORTS, THEME];
-
-test('unified-frame: every engagement page renders the shared frame, not a bespoke header', () => {
-  const pageIds = {
-    [PROGRAMS]: 'programs',
-    [DRAWS]: 'draws',
-    [PHOTOS]: 'photos',
-    [REPORTS]: 'reports',
-    [THEME]: 'attendeePage',
-  };
-  for (const file of ALL) {
-    const source = read(file);
-    // v1.2 (2026-12-17): the programs screen is one row per kind, so its frame takes the page id picked per route (listPageId, from the kind).
-    // 무대 진행 and 순위 투표 are two tabs of one screen, so the draws frame takes stagePageId.
-    const framePageId = file === PROGRAMS ? '\\{listPageId\\}' : file === DRAWS ? '\\{stagePageId\\}' : `"${pageIds[file]}"`;
-    assert.match(source, new RegExp(`<ConsolePage pageId=${framePageId}`), `${file} uses the shared frame`);
-    assert.match(source, /eventName=\{state\.eventName\}/, `${file} passes the event name`);
-    // Reopened 2026-12-01 (공통 부분 일관성): no screen header draws the event date line, so none passes it.
-    assert.doesNotMatch(source, /meta=\{(?:state\.eventMeta|headerMeta)\}|headerMeta/, `${file} passes no date meta line to the frame`);
-    assert.match(source, /kind="loading"/, `${file} keeps the shared loading state`);
-    assert.match(source, /kind="failed"/, `${file} keeps the shared failed state`);
-    // The unification removes the repeated giant event H1 and back row: the
-    // frame owns the compact context link and the rail owns navigation.
-    assert.doesNotMatch(source, /label:\s*"← 운영 현황"/, `${file} has no legacy back row`);
-    assert.doesNotMatch(source, /<ConsolePageHeader\b/, `${file} does not render a bespoke header`);
-  }
-});
 
 test('unified-frame: primary actions live in toolbars or editing areas, feedback is shared', () => {
   const programs = read(PROGRAMS);
   assert.match(programs, /headerActions=\{/, 'programs create/refresh ride the page header actions');
-  // Reopened 2026-11-20: the create action opens the template chooser; the type tile then opens the existing create dialog.
-  // Reopened 2026-12-02 (V3.3 V36): the header's one primary action is named 프로그램 만들기.
-  // 2026-12-21 owner: 라이브 이벤트 화면을 codex 시안대로 - 「+ 이벤트 만들기」 is the list page's one orange primary at the page header (the opened program has its own).
-  assert.match(programs, /<ProductLink variant="primary" href=\{closeHref\(`\/console\/events\/\$\{encodeURIComponent\(eventId\)\}\/programs\?new=1`\)\} data-create-event/, "programs create is the list header's one primary and opens the 이벤트 만들기 page");
   assert.match(programs, />\s*이벤트 만들기\s*</, "programs keeps the standard create action");
-  const reports = read(REPORTS);
-  // The task-first redesign puts create alongside its report list instead of
-  // in a separate toolbar, while retaining its real permission gate.
-  const reportList = reports.slice(reports.indexOf('headingId="reports-list"'), reports.indexOf('</ConsoleSection>', reports.indexOf('headingId="reports-list"')));
-  assert.match(reportList, /className=\{styles\.listBar\}/, 'reports create rides the one slim row of the report tab');
-  assert.match(reportList, /disabled=\{writeLocked \|\| !reportSourcesAvailable \|\| draftDirty \|\| busy\}/, 'reports create keeps the write gate and requires available sources');
-  assert.match(reportList, /onClick=\{openReportCreate\}/, 'reports create opens the existing form');
-  assert.match(reportList, />\s*보고서 만들기\s*</, 'reports keeps the standard create action');
-  for (const file of ALL) {
-    assert.match(read(file), /<ConsoleFeedback kind=/, `${file} reports through shared feedback`);
-  }
   const theme = read(THEME);
   assert.match(theme, /<ConsoleFeedback kind="error">\{failure\.message\}<\/ConsoleFeedback>/, 'theme surfaces failures in the frame');
   assert.match(theme, /<ConsoleFeedback kind="success">\{notice\}<\/ConsoleFeedback>/, 'theme surfaces notices in the frame');
@@ -86,17 +42,7 @@ test('unified-frame: domain sections keep their identities, duplicate menu title
     assert.match(draws, new RegExp(`\`draws-\\$\\{kind\\}\``), `draws retains the ${key} anchor`);
   }
   assert.match(draws, /`draw-program-\$\{program\.id\}`/, 'every draw program keeps its anchor');
-  const photos = read(PHOTOS);
-  for (const id of ['evidence-photo-sections', 'evidence-photo-archive']) {
-    assert.match(photos, new RegExp(`id="${id}"`), `photos retains ${id}`);
-  }
   const reports = read(REPORTS);
-  // 2026-11-15 redesign: 결과 분석·보고서 내용 are no longer their own
-  // ConsoleSection/tab — both render inside the always-visible 보고서 panel
-  // (headingId="reports-list"), so their identity now lives on a plain id
-  // (the rail analysis box, the frozen article) instead of a second heading.
-  assert.match(reports, /headingId="reports-list"/, 'reports retains reports-list');
-  assert.match(reports, /id="reports-analysis" data-workspace-section="reports-analysis"/, 'reports retains reports-analysis');
   assert.match(reports, /className=\{styles\.slideDesk\} id="report-detail"/, 'reports retains report-detail');
   const programs = read(PROGRAMS);
   assert.doesNotMatch(programs, /headingId="program-module-list"/, 'programs drops the menu-duplicate body title');
@@ -112,19 +58,7 @@ test('unified-frame: domain sections keep their identities, duplicate menu title
 
 test('unified-frame: reports navigate through the shared nav, selected report stays addressable', () => {
   const reports = read(REPORTS);
-  assert.match(reports, /<ConsoleSectionNav/, 'reports use the shared section nav');
-  // 2026-11-15 redesign: 결과 분석 and 보고서 내용 are no longer separate
-  // tabs an operator must click through — both render inside the one
-  // always-visible 보고서 panel, so the shared nav keeps only the two real
-  // destinations. The selected report keeps its own address via
-  // reportFragment/#report-<id> (pinned by web-reports-archive-checklist).
-  assert.match(reports, /items=\{\[\s*\{ id: "event-close", label: "행사 마감", contextual: true \},\s*\{ id: "reports-list", label: "보고서", fragment: detail \? reportFragment\(detail\.id\) : "reports-list" \},\s*\]\}/, 'section nav keeps exactly the two destinations, the open report still addressable through the 보고서 tab fragment');
   assert.match(reports, /reportFragment\(id\)/, 'a selected report still gets its own fragment');
-  // The saved-report switcher (ink-underline tabs) carries the same shared
-  // published/draft state the old record row did.
-  assert.match(reports, /role="tablist" aria-label="보고서 선택"/, 'reports pick a saved version through a tab switcher');
-  assert.match(reports, /<StatusPill tone=\{report\.status === "PUBLISHED" \? "ok" : "wait"\}/, 'shared state stays visible on frozen records (StatusPill, 2026-11-20)');
-  assert.match(reports, /잠긴 버전" : "작성 중"/, 'draft state stays visible on frozen records');
 });
 
 test('unified-frame: dialogs use the shared shell with dismissal gates, not bespoke chrome', () => {
@@ -140,8 +74,8 @@ test('unified-frame: dialogs use the shared shell with dismissal gates, not besp
   // docked settings; both close through one gate and bespoke chrome stays out either way.
   {
     const source = read(REPORTS);
-    assert.match(source, /if \(!initial\) return \(\s*<ConsoleDialog/, 'only a new report opens the shared dialog');
-    assert.match(source, /confirmDialogClose\(\)/, 'escape/backdrop/close still confirm through one gate');
+    assert.match(source, /<StepDialog stepKey="make" question="결과 보고서를 만들까요\?"/, 'a new report is asked in the shared step popup');
+    assert.match(source, /if \(mayCancel\(\)\) onClose\(\);/, 'dropping edits still goes through one gate');
     assert.match(source, /useConsoleDraftGuard\(!pristine/, 'the inline editor still guards unsaved work');
     assert.doesNotMatch(source, /document\.body\.style\.overflow/, 'the inline editor owns no scroll lock');
     assert.doesNotMatch(source, /addEventListener\("keydown"/, 'the inline editor owns no key listener');
@@ -168,15 +102,6 @@ test('unified-frame: preview landing keeps one h1 per page', () => {
 });
 
 test('unified-frame: unsaved work is reported to the cross-route guard before early returns', () => {
-  for (const file of ALL) {
-    const source = read(file);
-    assert.match(
-      source,
-      /import \{ useConsoleDraftGuard \} from "\.\.\/\.\.\/\.\.\/console-draft-guard";/,
-      `${file} imports the guard from its specified home`
-    );
-    assert.match(source, /useConsoleDraftGuard\(/, `${file} wires the guard`);
-  }
   const programs = read(PROGRAMS);
   assert.match(programs, /dialogDirty/, 'programs watch the create/edit draft');
   assert.match(programs, /answerDirty/, 'programs watch per-question answer drafts');
@@ -186,8 +111,6 @@ test('unified-frame: unsaved work is reported to the cross-route guard before ea
   assert.match(draws, /drawsDirty/, 'draws watch every editing draft');
   assert.match(draws, /normalizedPrizes/, 'draws compare server-trimmed prize labels');
   assert.match(draws, /pendingCommands\.current\.size > 0/, 'draws watch retained idempotent keys');
-  const photos = read(PHOTOS);
-  assert.match(photos, /job\.status !== "recorded"/, 'photos watch unsettled upload jobs');
   const reports = read(REPORTS);
   assert.match(reports, /!pristine/, 'reports watch the create/edit dialog against its baseline');
   const theme = read(THEME);
@@ -196,19 +119,11 @@ test('unified-frame: unsaved work is reported to the cross-route guard before ea
 });
 
 test('unified-frame: archived events lock writes while reads and exports stay available', () => {
-  for (const file of [PROGRAMS, DRAWS, PHOTOS, REPORTS]) {
-    const source = read(file);
-    assert.match(source, /archived: text\(event\.stage\)\.toUpperCase\(\) === "ARCHIVED"/, `${file} derives the lock from the server stage`);
-    assert.match(source, /writeLocked/, `${file} gates write affordances`);
-    assert.match(source, /읽기 전용입니다/, `${file} explains the lock inline`);
-  }
   const theme = read(THEME);
   assert.match(theme, /archived: text\(event\.stage\)\.toUpperCase\(\) === "ARCHIVED"/, 'theme derives the lock from the server stage');
   assert.match(theme, /보관된 행사는 읽기 전용입니다/, 'theme explains the lock inline');
   // Reads and exports keep working: downloads, JSON snapshots, print, views.
   assert.match(read(PROGRAMS) + read('app/console/events/[id]/programs/PhotoGrid.tsx'), /attendee-photos\.zip/, 'program photo export stays available');
-  assert.match(read(PHOTOS), /evidence-photos\.zip/, 'evidence archive export stays available');
-  assert.match(read(PHOTOS), /원본 다운로드/, 'original downloads stay available');
   assert.match(read(REPORTS), /exportJson\(detail\)/, 'report JSON export stays available');
   assert.match(read(REPORTS), /openSlides\(detail, true\)/, 'report PDF output stays available');
   assert.match(read(REPORTS), /내용 보기/, 'frozen record reading stays available');
@@ -254,8 +169,8 @@ test('unified-frame: draws jumps its four long sections through the shared nav',
 test('unified-frame: theme publish state is the hub chip beside the title; save and publish live in the header', () => {
   const theme = read(THEME);
   // Reopened 2026-12-01 (option A): no version-summary pill and no badges slot; the one chip is the hub's.
-  assert.match(theme, /titleAddon=\{<AttendeeScreenStatus \/>\}/, 'the one state chip rides the shared titleAddon slot');
-  assert.doesNotMatch(theme, /badges=\{|styles\.versionSummary|<StatusPill/, 'no second state display');
+  assert.match(theme, /titleAddon=\{<StatusPill tone=\{designState\.tone\} dot data-design-state="">/, 'the one state chip rides the shared titleAddon slot');
+  assert.equal((theme.match(/<StatusPill/g) || []).length, 1, 'no second state display');
   assert.doesNotMatch(theme, /styles\.statePill/, 'the bespoke state pill is gone');
   assert.doesNotMatch(theme, /<ConsoleSectionNav/, 'the studio left the section nav for settings rows');
   assert.match(theme, /id="theme-edit"/, 'editing anchor wraps the controls column');
@@ -263,8 +178,8 @@ test('unified-frame: theme publish state is the hub chip beside the title; save 
   assert.doesNotMatch(theme, /<ConsoleFormActions>/, 'save/publish moved to the page header actions');
   assert.match(theme, /onClick=\{\(\) => void saveDraft\(\)\}/, 'save selector and handler unchanged');
   assert.match(theme, /setPublishPending\(true\)/, 'publish asks before it runs');
-  assert.match(theme, /<PublicationReview/, 'publish uses the shared explicit review');
-  assert.match(theme, /onConfirm=\{\(\) => void confirmPublishDraft\(\)\}/, 'confirmation keeps the guarded publish handler');
+  assert.match(theme, /<StepDialog stepKey="publish" question="이대로 게시할까요\?"/, 'publish asks in the shared step popup and lists what changes');
+  assert.match(theme, /primary=\{\{ label: "게시하기", disabled: !canPublish, onPress: \(\) => void confirmPublishDraft\(\) \}\}/, 'confirmation keeps the guarded publish handler');
   assert.match(theme, /초안 저장/, 'save label unchanged');
   assert.doesNotMatch(theme, /styles\.actionRow/, 'bespoke top action row is gone');
   assert.doesNotMatch(theme, /styles\.actions[^A-Z]/, 'bespoke top action chrome is gone');
@@ -283,8 +198,7 @@ test('unified-frame: theme keeps only locally changed leaves on newer drafts', (
   assert.match(theme, /유지할 내 변경/, 'confirm names the kept leaves');
   assert.match(theme, /둘 다 바꾼 항목/, 'confirm and notice name same-leaf conflicts');
   assert.match(theme, /홈 디자인 미리보기/, 'preview names only what it shows');
-  assert.match(theme, /행사 안내의 소개·강조색·일정·장소·프로그램은 안내 화면에서 확인하세요/, 'preview names the event-page fields it does not render');
-  assert.match(theme, /showingPublished \? state\.publishedPageFields\.showAnnouncements : state\.pageFields\.showAnnouncements/, 'preview uses selected draft or published announcement visibility');
+  assert.match(theme, /const drawn = showingPublished\s*\? \{ design: state\.publishedDesign, fields: state\.publishedPageFields, image: publishedImageUrl \}\s*: \{ design: state\.form, fields: state\.pageFields, image: imageUrl \};/, 'preview draws either the published page or the draft, never a mix');
 });
 
 test('unified-frame: programs pre-block writes for switched-off types', () => {
@@ -292,10 +206,6 @@ test('unified-frame: programs pre-block writes for switched-off types', () => {
   assert.match(programs, /isTypeEnabled/, 'type gate mirrors the server 409');
   assert.match(programs, /!props\.featureOn/, 'card writes disable with the type off');
   assert.match(programs, /typeEnabled=\{isTypeEnabled\(draft\.type\)\}/, 'dialog tracks the selected type');
-  assert.match(programs, /꺼져 있는 기능의 콘텐츠는 저장할 수 없습니다/, 'dialog submit rejects without a round trip');
-  // Reopened 2026-11-24 (H3): the reason says what to do and the link is "기능 켜기"; off types are disabled in the dropdown.
-  assert.match(programs, /이 유형은 행사 설정에서 꺼져 있어 만들 수 없습니다\. <ProductLink href=\{settingsHref\}>기능 켜기<\/ProductLink>/, 'dialog names the reason with a settings link');
-  assert.match(programs, /disabled=\{off\}>\{off \? `\$\{type\.label\} \(행사 설정에서 꺼져 있음\)`/, 'a switched-off type is disabled in the 유형 dropdown with its reason');
   assert.match(programs, /disabled=\{busy \|\| locked \|\| !typeEnabled\}/, 'dialog submit affordance locks with the type off');
 });
 
@@ -323,10 +233,6 @@ test('unified-frame: frozen reports render their own snapshot, never live data',
   const slideView = fs.readFileSync(path.join(__dirname, '../apps/web/lib/report-slide-layout.cjs'), 'utf8');
   assert.match(slideView, /dataSlideFigures\(snapshot\)/, 'frozen counts come from the saved snapshot; a missing value reads "-", never an invented zero');
   assert.match(read('app/console/events/[id]/reports/use-slide-images.ts'), /\/files\/\$\{encodeURIComponent\(/, 'frozen photos reuse the existing file route');
-  assert.match(reports, /조회 기준 시각/, 'live analysis stamps its own basis');
-  assert.match(reports, /setLoadedAt\(new Date\(\)\.toISOString\(\)\)/, 'every successful load restamps the analysis');
-  // 2026-11-10: 동일한 새로고침 버튼의 접근 이름을 화면에 맞게 구체화했다(시각 변화 없음).
-  assert.match(reports, /<ConsoleRefreshButton label="결과 분석 새로고침"/, 'analysis offers an explicit refresh');
 });
 
 test('unified-frame: dialogs keep dirty and unresolved dismissal gates', () => {
@@ -346,7 +252,7 @@ test('unified-frame: dialogs keep dirty and unresolved dismissal gates', () => {
   assert.match(reports, /이미 저장되었을 수 있습니다\. 결과를 확인하지 않고 닫을까요\?/);
   assert.match(reports, /submitGateRef=\{sendingRef\}/);
   assert.match(reports, /unresolvedRef=\{dialogUnresolvedRef\}/);
-  assert.match(reports, /if \(pristine\) return true;/);
+  assert.match(reports, /\{!pristine \? <ProductButton[^\n]*if \(mayCancel\(\)\) onClose\(\);/, 'there is nothing to cancel while nothing changed');
 });
 
 test('unified-frame: the PDF view renders only the chosen saved report', () => {
@@ -369,10 +275,6 @@ test('unified-frame: engagement writes keep their command contracts', () => {
   const draws = read(DRAWS);
   for (const command of ['team.save', 'draw.program.save', 'draw.program.run', 'vote.config.save', 'roulette.config.save', 'lucky.preassign', 'reward.assign']) {
     assert.match(draws, new RegExp(command.replace('.', '\\.')), `draws keep ${command}`);
-  }
-  const photos = read(PHOTOS);
-  for (const command of ['evidence.photo.add', 'evidence.photo.move', 'evidence.photo.remove']) {
-    assert.match(photos, new RegExp(command.replace('.', '\\.')), `photos keep ${command}`);
   }
   const reports = read(REPORTS);
   for (const command of ['report.create', 'report.update', 'report.publish', 'report.successor']) {
@@ -418,7 +320,7 @@ test('engagement-growth: attendee preview switches between draft and published r
   assert.match(theme, /390×700/, 'existing viewport sizes stay');
   assert.match(theme, /\n\s+preview\n/, 'landing stays in preview mode with menus disabled');
   assert.match(theme, /onClick=\{\(\) => void saveDraft\(\)\}/, 'save semantics stay');
-  assert.match(theme, /onConfirm=\{\(\) => void confirmPublishDraft\(\)\}/, 'publish semantics stay');
+  assert.match(theme, /onPress: \(\) => void confirmPublishDraft\(\)/, 'publish semantics stay');
   assert.match(theme, /expectedDraftVersion/, 'conflict semantics stay');
 });
 
@@ -430,14 +332,7 @@ test('engagement-growth: long program and photo lists page incrementally', () =>
   // filtered), so the button never promises rows that are not there.
   assert.match(programs, /더 보기 \(\{visibleModules\.length - moduleLimit\}\)/, 'programs grow with a remainder count');
   assert.match(programs, /첫 프로그램을 만들어 보세요/, "programs empty state stays (template tiles inline)");
-  const photos = read(PHOTOS);
-  assert.match(photos, /PHOTO_PAGE_SIZE = 12/, 'photos reveal the first 12 of the section');
-  assert.match(photos, /slice\(0, photoLimit\)/, 'photos window the current-section grid');
-  assert.match(photos, /더 보기 \(\{selectedPhotos\.length - photoLimit\}\)/, 'photos grow with a remainder count');
-  assert.match(photos, /이 구간에는 아직 등록된 사진이 없습니다/, 'photos empty state stays');
-  assert.match(photos, /evidenceZipHref\(eventId, selectedSection\)/, 'section ZIP semantics stay');
   assert.doesNotMatch(programs, /virtual/, 'no virtualization library in programs');
-  assert.doesNotMatch(photos, /virtual/, 'no virtualization library in photos');
 });
 
 test('engagement-growth: quiz results grade free-text answers against the stored answer', () => {
@@ -479,14 +374,22 @@ test('engagement-growth: reveal buttons move focus to the first newly revealed r
   assert.match(programs, /programRevealRef\.current = moduleLimit/, 'programs park the first newly revealed index before growing');
   assert.match(programs, /limit \+ MODULE_PAGE_SIZE/, 'programs keep the 12-row reveal count');
   assert.match(programs, /document\.getElementById\(`module-title-\$\{target\.id\}`\)/, 'programs focus the first newly revealed card heading');
-  const photos = read(PHOTOS);
-  assert.match(photos, /revealMorePhotos/, 'photos reveal through a named handler');
-  assert.match(photos, /photoRevealRef\.current = photoLimit/, 'photos park the first newly revealed index before growing');
-  assert.match(photos, /limit \+ PHOTO_PAGE_SIZE/, 'photos keep the 12-row reveal count');
-  const gallery = read(PHOTOS.replace('EvidencePhotosWorkspace.tsx', 'EvidenceGallery.tsx'));
-  assert.match(gallery, /id=\{`evidence-photo-\$\{cell\.id\}`\} tabIndex=\{-1\}/, 'photo cells are focusable targets themselves');
-  assert.match(photos, /document\.getElementById\(`evidence-photo-\$\{target\.id\}`\)/, 'photos focus the first newly revealed row');
-  for (const [file, source] of [[PROGRAMS, programs], [PHOTOS, photos]]) {
-    assert.match(source, /\.focus\(\{ preventScroll: true \}\)/, `${file} focuses after scrolling without an extra announcement`);
+});
+
+test('unified-frame: the pages that run as one workspace keep the frame, the loading and failed states, the draft guard and the archive lock', () => {
+  const frameIds = { [PROGRAMS]: '\\{listPageId\\}', [DRAWS]: '\\{stagePageId\\}', [REPORTS]: '"reports"', [THEME]: '"attendeePage"' };
+  for (const [file, id] of Object.entries(frameIds)) {
+    const source = read(file);
+    assert.match(source, new RegExp(`<ConsolePage pageId=${id}`), `${file} uses the shared frame`);
+    assert.doesNotMatch(source, /<ConsolePageHeader\b/, `${file} does not render a bespoke header`);
+    assert.match(source, /kind="loading"/, `${file} keeps the shared loading state`);
+    assert.match(source, /kind="failed"/, `${file} keeps the shared failed state`);
+    assert.match(source, /<ConsoleFeedback kind=/, `${file} reports through shared feedback`);
+    assert.match(source, /useConsoleDraftGuard\(/, `${file} wires the guard`);
+    assert.match(source, /archived: text\(event\.stage\)\.toUpperCase\(\) === "ARCHIVED"/, `${file} derives the lock from the server stage`);
+  }
+  for (const file of [PROGRAMS, DRAWS, REPORTS]) {
+    assert.match(read(file), /writeLocked/, `${file} gates write affordances`);
+    assert.match(read(file), /읽기 전용입니다/, `${file} explains the lock inline`);
   }
 });

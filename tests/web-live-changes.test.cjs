@@ -190,10 +190,13 @@ test('refused checks slow down instead of asking every second', async () => {
 
 test('every event screen that shows shared data follows other devices', () => {
   const screens = ['app/staff/StaffEventWork.tsx', 'app/staff/DeskArrivals.tsx', 'app/console/ConsoleShell.tsx', 'app/console/EventScreenControl.tsx',
-    ...['AttendeeScreenHub.tsx', 'EventOverview.tsx', 'content/ContentWorkspace.tsx', 'draws/DrawsWorkspace.tsx', 'live/LiveWorkspace.tsx', 'live-board/use-board-data.ts',
-      'messages/MessagingWorkspace.tsx', 'operations/EntryHome.tsx', 'operations/OperationsWorkspace.tsx', 'page/ThemeWorkspace.tsx', 'participants/ParticipantList.tsx',
-      'participants/registration/RegistrationWorkspace.tsx', 'photos/EvidencePhotosWorkspace.tsx', 'programs/ProgramsWorkspace.tsx', 'programs/use-screens.ts', 'reports/ReportsWorkspace.tsx',
-      'rewards/RewardsWorkspace.tsx', 'screens-status/ScreensStatusWorkspace.tsx', 'settings/SettingsWorkspace.tsx', 'settings/fields/FieldsWorkspace.tsx'].map((file) => `app/console/events/[id]/${file}`)];
+    ...['AttendeeScreenHub.tsx', 'draws/DrawsWorkspace.tsx', 'live/LiveWorkspace.tsx', 'live-board/use-board-data.ts', 'messages/MessagingWorkspace.tsx', 'operations/EntryHome.tsx',
+      'page/ThemeWorkspace.tsx', 'participants/ParticipantList.tsx', 'programs/ProgramsWorkspace.tsx', 'programs/use-screens.ts', 'reports/ReportsWorkspace.tsx'].map((file) => `app/console/events/[id]/${file}`)];
   for (const file of screens) assert.match(read(file), /\n {2}useLiveReload\(/u, file);
+  // 새 화면은 읽는 길 하나(use-board-data)를 함께 쓴다. 그 길이 다른 기기의 변경을 따라간다.
+  for (const file of ['home/EventHome.tsx', 'live-board/LiveBoardWorkspace.tsx', 'notices/NoticesWorkspace.tsx', 'settings/SettingsWorkspace.tsx', 'form/FormHome.tsx', 'operations/GateHome.tsx', 'booths/BoothFrame.tsx',
+    'posts/PostsHome.tsx', 'photos/PhotosHome.tsx', 'rewards/RewardsHome.tsx', 'analysis/StatsHome.tsx', 'messages/templates/TemplatesHome.tsx']) {
+    assert.match(read(`app/console/events/[id]/${file}`), /useBoardData(?:<[^>]*>)?\(|useEventSteps\(/u, file);
+  }
   assert.match(read('app/console/ConsoleShell.tsx'), /if \(source !== "write" && \(!eventId \|\| unsavedInputOpen\(\)\)\) setUpdateAvailable\(true\);/u, 'an event screen asks for a press only over unsaved input');
 });

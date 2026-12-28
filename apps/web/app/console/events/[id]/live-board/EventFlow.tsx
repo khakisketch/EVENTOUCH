@@ -28,10 +28,10 @@ export type Flow =
   | { at: "lower"; key: string; from?: "run" | "result" }
   | { at: "scene"; startId: string | null };
 
-export default function EventFlow({ eventId, flow, setFlow, model, source, workspace, cards, tvs, mainOn, people, canRun, canSpin, canManage, reload, onNotice }: {
+export default function EventFlow({ eventId, flow, setFlow, model, source, workspace, cards, tvs, mainOn, people, ended, canRun, canSpin, canManage, reload, onNotice }: {
   eventId: string; flow: Flow; setFlow: (flow: Flow | null) => void;
   model: LiveModel; source: BoardSource; workspace: Record<string, unknown>; cards: BoardCard[]; tvs: Tvs; mainOn: boolean; people: number;
-  canRun: boolean; canSpin: boolean; canManage: boolean; reload: () => void; onNotice: (text: string) => void;
+  ended: boolean; canRun: boolean; canSpin: boolean; canManage: boolean; reload: () => void; onNotice: (text: string) => void;
 }) {
   const router = useRouter();
   const send = useRunCommand(eventId);
@@ -82,7 +82,7 @@ export default function EventFlow({ eventId, flow, setFlow, model, source, works
       } finally { setBusy(false); }
     };
     return (
-      <WhereStep eventId={eventId} title={title} fresh={Boolean(flow.fresh)} progress={flow.fresh?.progress} phoneNote={card?.phones ? PHONE_NOTE[kind] : undefined} tv={card ? card.tv : true} mainOn={mainOn} mainNow={displayTitle(source.display, workspace)}
+      <WhereStep eventId={eventId} title={title} fresh={Boolean(flow.fresh)} progress={flow.fresh?.progress} phoneNote={card?.phones ? PHONE_NOTE[kind] : undefined} tv={card ? card.tv : true} ended={ended} mainOn={mainOn} mainNow={displayTitle(source.display, workspace)}
         tvs={tvs} workspace={workspace} already={already} busy={busy || settling || !card} error={error || other} canEditTvs={canManage} startAt={flow.tvId} onLaunch={(targets) => void launch(targets)}
         onLater={flow.fresh ? close : undefined} onBack={flow.from === "run" ? () => go({ at: "run", key }) : undefined} onClose={close} />
     );

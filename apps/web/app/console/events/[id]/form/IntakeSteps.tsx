@@ -12,18 +12,19 @@ import { StepLink, useCopyAction } from "../../../console-ui/StepLink";
 import { StepChips, StepChoice, StepInput, StepLine, StepNote, StepRow, StepTextarea } from "../../../console-ui/StepParts";
 import { useEventSteps } from "../use-event-steps";
 import {
-  CONSENT_MAX, CONTACT_MAX, COUNT_CHIPS, approvalWords, capacityWords, closedForGood, consentWords, countProblem, intakeOf, openCalls, publishCall, registerUrl, ruleCalls, ruleOf, tidyContact, verificationWords,
+  CONSENT_MAX, CONTACT_MAX, COUNT_CHIPS, approvalWords, capacityWords, closedForGood, consentWords, countProblem, intakeOf, intakeWarnings, isDraftConsent, movedRule, openCalls, publishCall, registerUrl, ruleCalls, ruleOf, tidyContact, verificationWords,
   type Call, type Intake, type IntakeRule, type RuleKey,
 } from "./form-model";
 
-/** ask = 새 행사를 만든 바로 뒤, count = 양식 설정의 「접수 열기」, rules = 받는 방식 바꾸기, link = 링크와 QR, stop = 신청 그만 받기. */
+/** ask = 새 행사를 만든 바로 뒤, count = 양식 설정의 「신청 열기」, rules = 받는 방식 바꾸기, link = 링크와 QR, stop = 신청 그만 받기. */
 export type IntakeStart = "ask" | "count" | "rules" | "link" | "stop";
 type At = IntakeStart | "review" | Exclude<RuleKey, "capacity">;
 
+const MOVED = "그사이 다른 곳에서 받는 방식이 바뀌었습니다. 바뀐 대로 적어 두었으니 다시 확인해 주세요.";
 const QUIT_OPENING: StepQuit = { question: "그만둘까요?", sub: "아직 신청을 받지 않습니다. 「양식 설정」에서 언제든 열 수 있습니다.", stay: "계속하기", leave: "그만두기" };
 
-export default function IntakeSteps({ eventId, start, seed = null, can = () => true, onClose, onChanged }: {
-  eventId: string; start: IntakeStart; /** 뒤의 화면이 이미 읽어 둔 신청 상태. */ seed?: Intake | null; /** 이 계정이 보낼 수 있는 명령인지. */ can?: (command: string) => boolean; onClose: () => void; /** 저장된 것이 바뀌었다. */ onChanged?: () => void;
+export default function IntakeSteps({ eventId, publicBase, start, seed = null, can = () => true, onClose, onChanged }: {
+  eventId: string; /** 참가자에게 알리는 주소. */ publicBase: string | null; start: IntakeStart; /** 뒤의 화면이 이미 읽어 둔 신청 상태. */ seed?: Intake | null; /** 이 계정이 보낼 수 있는 명령인지. */ can?: (command: string) => boolean; onClose: () => void; /** 저장된 것이 바뀌었다. */ onChanged?: () => void;
 }) {
   const verification = useVerificationMode();
   const { facts: now, failed, load, busy, error, setError, run: runSteps } = useEventSteps(eventId, intakeOf, onChanged, seed);
@@ -42,20 +43,27 @@ export default function IntakeSteps({ eventId, start, seed = null, can = () => t
     setTyped((current) => current || String(Number(now.basics.capacity) || ""));
   }, [now]);
 
-  const url = now ? registerUrl(window.location.origin, now.slug) : "";
+  const url = now ? registerUrl(publicBase ?? window.location.origin, now.slug) : "";
   const copy = useCopyAction(url, "링크 복사", setError);
 
   const go = (next: At) => { setError(""); setAt(next); };
 
   /** 다 되면 true. 정원을 정하는 일이면 그 정원이 지금 신청한 사람보다 적지 않은지 먼저 본다. */
-  async function run(callsOf: (latest: Intake) => Call[], capacity?: number): Promise<boolean> {
+  async function run(callsOf: (latest: Intake) => Call[] | string, capacity?: number): Promise<boolean> {
     const done = await runSteps((latest) => closedForGood(latest.stage) || (capacity === undefined ? "" : countProblem(String(capacity), latest.people.active)) || callsOf(latest));
     if (done) setRule(ruleOf(done.facts));
     return done !== null;
   }
   async function open() {
-    if (busy || !rule) return;
-    if (await run((latest) => openCalls(latest, rule), rule.capacity)) go("link");
+    if (busy || !rule || !now) return;
+    const before = ruleOf(now);
+    const opened = await run((latest) => {
+      const moved = movedRule(before, rule, ruleOf(latest));
+      if (!moved) return openCalls(latest, rule);
+      setRule(moved);
+      return MOVED;
+    }, rule.capacity);
+    if (opened) go("link");
   }
   /** 한 가지를 답했다. 여는 중이면 다음 질문으로, 받는 방식을 고치는 중이면 바로 저장한다. */
   async function answer(patch: Partial<IntakeRule>, next: At = "review") {
@@ -140,6 +148,7 @@ export default function IntakeSteps({ eventId, start, seed = null, can = () => t
         primary={{ label: home === "rules" ? "바꾸기" : "다음", disabled: unread || !typed.trim(), onPress: () => void answer({ consent: typed }) }}
         link={{ label: "기본 문구로 채우기", disabled: unread, onPress: () => type(consentTemplate(now?.name, rule?.contact)) }}>
         <StepTextarea label="개인정보 동의 안내" value={typed} maxLength={CONSENT_MAX} rows={8} onValue={type} />
+        {isDraftConsent(typed) ? <StepNote>기본 문구는 법률 검토를 받기 전의 초안입니다. 보관 기간이 실제와 맞는지 확인해 주세요. 6개월이 지나도 저절로 지워지지 않습니다.</StepNote> : null}
         {home === "rules" ? <StepNote>바꾼 뒤에 신청하는 사람부터 새 글에 동의합니다. 이미 신청한 사람의 동의는 그대로 남습니다.</StepNote> : null}
       </StepDialog>
     );
@@ -176,6 +185,7 @@ export default function IntakeSteps({ eventId, start, seed = null, can = () => t
       <StepLine label="휴대폰 인증" value={verificationWords(rule.verificationRequired)} disabled={locked || !can("event.basics.save")} onPress={() => edit("verificationRequired", from)} />
       <StepLine label="문의처" value={tidyContact(rule.contact) || (now.venueContact ? `행사장 연락처 ${now.venueContact}` : "없음")} disabled={locked || !can("contact.save")} onPress={() => edit("contact", from)} />
       <StepLine label="개인정보 동의 안내" value={consentWords(now, rule.consent)} disabled={locked || !can("form.publish")} onPress={() => edit("consent", from)} />
+      {intakeWarnings(now, rule).map((warning) => <StepNote key={warning}>{warning}</StepNote>)}
     </>
   ) : <StepNote>불러오고 있습니다.</StepNote>;
   if (at === "rules") {
@@ -185,6 +195,7 @@ export default function IntakeSteps({ eventId, start, seed = null, can = () => t
     <StepDialog {...common} stepKey="review" progress={1} question="이대로 신청을 받을까요?" sub={asked ? `신청서에서 ${asked}${eulParticle(asked)} 받습니다.` : undefined}
       onBack={canRule ? () => { setHome(""); go("approvalRequired"); } : undefined} primary={{ label: "신청 받기", disabled: unread, onPress: () => void open() }}>
       {lines}
+      {rule && isDraftConsent(rule.consent) ? <StepNote>개인정보 동의 안내는 법률 검토를 받기 전의 초안입니다. 눌러서 읽어 보고 실제와 맞게 고쳐 주세요.</StepNote> : null}
       {now?.stage === "DRAFT" ? <StepNote>링크를 아는 사람은 누구나 참가자 페이지를 볼 수 있게 됩니다.</StepNote> : null}
     </StepDialog>
   );

@@ -53,14 +53,16 @@ test('save and publish live in the header; the region under the settings is a sl
   const headerAt = theme.indexOf('headerActions={');
   const headerEnd = theme.indexOf('feedback={', headerAt);
   const header = theme.slice(headerAt, headerEnd);
-  const saveAt = header.indexOf('초안 저장');
-  const reviewAt = header.indexOf('<AttendeeScreenReview');
-  assert.ok(saveAt >= 0 && reviewAt > saveAt, 'publish still follows save');
+  const saveAt = header.indexOf('id="theme-save-draft"');
+  const reviewAt = header.indexOf('id="theme-publish-review"');
+  const menuAt = header.indexOf('<RowMenu name="화면 꾸미기"');
+  assert.ok(saveAt >= 0 && reviewAt > saveAt && menuAt > reviewAt, 'save, then publish, then ⋯');
   // 2026-12-01 review fix: unsaved changes lift 초안 저장 to secondary (never orange), clean it stays a quiet disabled ghost.
   assert.match(header, /id="theme-save-draft" variant=\{dirty \? "secondary" : "ghost"\} type="button" onClick=\{\(\) => void saveDraft\(\)\} disabled=\{!canSave\}/u, 'save is secondary with unsaved changes and a quiet ghost, disabled, when nothing changed');
-  // Local work (unsaved changes or an upload) always passes `own`, so the button's disabled reason is never "nothing to publish".
-  assert.match(header, /<AttendeeScreenReview\s+primary\s+own=\{alreadyPublished && !dirty && !upload \? undefined : \{ onReview: requestPublishDraft, disabled: !canPublish/u, 'publish review is the one orange action');
-  assert.match(header, /<AttendeeScreenMenu\s+items=\{\[\.\.\.\(publicAvailable \? \[\{ key: "qr", label: "행사 안내 QR"[\s\S]*?\.\.\.revertItems\]\}/u, 'the 되돌리기 items and 행사 안내 QR are plain header buttons');
+  assert.match(header, /id="theme-publish-review" type="button" variant="primary"[^>]*disabled=\{!canPublish\}/u, 'publish review is the one orange action');
+  assert.equal((header.match(/variant="primary"/gu) ?? []).length, 1);
+  // 가끔 쓰는 것은 ⋯ 안에 있다(owner 2026-12-28).
+  for (const label of ['행사 안내 링크와 QR', '게시된 디자인 불러오기', '기본 디자인으로 바꾸기', '저장 전 변경 취소']) assert.ok(header.includes(`label: "${label}"`), label);
   assert.match(themeCss, /\.saveAnchor:focus \{/u, 'the programmatic focus target shows its outline');
   assert.doesNotMatch(cssBlock(themeCss, '.saveAnchor'), /#[0-9a-fA-F]{3,8}/u, 'landing target styles use tokens only');
 });
@@ -70,7 +72,7 @@ test('editor controls remain discoverable and publication uses the reviewed comm
   for (const name of ['배너', '제목과 문구', '메뉴 표시와 순서', '소개와 공개 범위']) {
     assert.match(theme, new RegExp(`<legend className="sr-only">${name}</legend>`, 'u'), `${name} remains a fieldset legend`);
   }
-  for (const copy of ['되돌리기', '초안 저장', '게시하기']) {
+  for (const copy of ['초안 저장', '변경 사항 검토', '게시하기']) {
     assert.ok(theme.includes(copy), `existing copy survives: ${copy}`);
   }
   // The only editor commands are draft save and guarded reviewed publication.

@@ -117,8 +117,13 @@
   min-inline-size: 0;
 }
 
+/* 내용이 길어 스크롤이 생겨도 못 가는 까닭은 버튼 바로 위에 늘 보인다. */
 .error {
-  margin: var(--s3) 0 0;
+  position: sticky;
+  inset-block-end: calc(var(--s3) * -1);
+  margin: var(--s1) calc(var(--s1) * -1) calc(var(--s3) * -1);
+  padding: var(--s2) var(--s1) var(--s3);
+  background: var(--paper);
   color: var(--danger);
   font-size: var(--text-md);
   font-weight: var(--fw-strong);

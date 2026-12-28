@@ -79,9 +79,9 @@ test("an approve without a following entry is a reported partial success, not a 
 test("handover and cancel bind to the desk the last fresh read named", () => {
   const source = work();
   assert.match(source, /const atDesk = arrivalDesk\?\.id === deskId \? arrivalDesk : null;/u);
-  assert.match(source, /if \(!atEntry \|\| arrivals\.view\?\.desk\.id !== deskId\) return \{ ok: false as const, message: "데스크 상태를 다시 확인한 뒤 진행해 주세요\." \};/u,
+  assert.match(source, /if \(!atEntry \|\| arrivals\.view\?\.desk\.id !== deskId\) return \{ ok: false as const, message: "출입구 상태를 다시 확인한 뒤 진행해 주세요\." \};/u,
     "handover refuses a desk switch or refresh that happened meanwhile");
-  assert.match(source, /if \(!arrivalsOn \|\| !atDesk \|\| arrivals\.view\?\.desk\.id !== deskId\) return \{ ok: false as const, message: "데스크 상태를 다시 확인한 뒤 진행해 주세요\." \};/u,
+  assert.match(source, /if \(!arrivalsOn \|\| !atDesk \|\| arrivals\.view\?\.desk\.id !== deskId\) return \{ ok: false as const, message: "출입구 상태를 다시 확인한 뒤 진행해 주세요\." \};/u,
     "cancel refuses the same stale-desk case");
 });
 

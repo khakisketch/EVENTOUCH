@@ -521,7 +521,7 @@ async function main() {
           await touchOk(mobileScopes, '여러 명 선택');
           await act('click', () => mobileScopes.click());
         }
-        const selectVisible = page.getByRole('button', { name: before ? /^전체 \d+명 선택$/ : /^(?:필터 결과 )?전체 \d+명 선택$/ });
+        const selectVisible = page.getByRole('button', { name: before ? /^\d+명 모두 고르기$/ : /^(?:필터 결과 )?전체 \d+명 선택$/ });
         if (!before) assert.equal(await selectVisible.getAttribute('aria-describedby'), 'roster-select-all-help', 'selection still describes the full filter scope');
         await touchOk(selectVisible, '전체 선택 (필터 범위)');
         await act('click', () => selectVisible.click());

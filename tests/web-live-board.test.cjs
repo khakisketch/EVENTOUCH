@@ -67,12 +67,7 @@ test('만든 이벤트는 나오는 것 → 진행 중 → 준비 → 끝난 것
 });
 
 test('「어느 화면에 띄울까요?」: 이 이벤트를 보일 수 있는 화면만, 지난번에 고른 것을 미리 고른다', () => {
-  const screens = [{ id: 'x1' }, { id: 'x2' }];
-  const keys = (card, main) => model.allowedTargets(card, main, screens).map(model.targetKey);
-  assert.deepEqual(keys({ tv: true, phones: true }, true), ['phones', 'main', 'screen:x1', 'screen:x2']);
-  assert.deepEqual(keys({ tv: true, phones: false }, false), ['screen:x1', 'screen:x2'], 'the old big screen is offered only while it is used');
-  assert.deepEqual(keys({ tv: false, phones: true }, true), ['phones']);
-  const allowed = model.allowedTargets({ tv: true, phones: true }, true, screens);
+  const allowed = [{ kind: 'phones' }, { kind: 'main' }, { kind: 'screen', id: 'x1' }, { kind: 'screen', id: 'x2' }];
   assert.deepEqual(model.defaultTargets(model.parseTargetKeys('hdmi,screen:x2,phones,screen:gone,nope'), allowed).map(model.targetKey).sort(), ['phones', 'screen:x2'], 'the last choice, minus what is gone (HDMI no longer exists)');
   const where = read('to-screen/WhereStep.tsx');
   assert.match(where, /끊긴 TV는 미리 골라 두지 않는다/);

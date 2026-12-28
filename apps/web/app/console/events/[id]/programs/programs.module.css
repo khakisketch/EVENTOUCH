@@ -336,39 +336,11 @@
   .moduleCard[data-screen-action] .rowActions { position: static; justify-content: flex-start; margin: calc(var(--s1) * -1) 0 var(--s2) calc(48px + var(--s4) + var(--s3)); }
 }
 
-/* The dot on the screen-management rows. */
-.screenDot { display: inline-block; flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--line-strong); }
-.screenDot[data-state="live"] { background: var(--success); }
-
 /* The order of use, shown only while nothing runs (W58). */
 .screenSteps { flex-basis: 100%; max-width: none; margin: 0; color: var(--muted); font-size: var(--text-sm); word-break: keep-all; }
-
-/* ---- 대형 화면 window (W58): what can be shown, one row each ---- */
-.screenManage { display: grid; gap: var(--s4); min-width: 0; max-width: 1120px; }
-.screenManageTitle {
-  margin: 0;
-  font-size: var(--text-lg);
-  font-weight: var(--fw-heavy);
-  letter-spacing: var(--ls-heading);
-}
-.screenManageTitle:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
-.screenManageLead { margin: 0; color: var(--muted); font-size: var(--text-sm); word-break: keep-all; }
-.screenManageLead b { color: var(--ink); font-weight: var(--fw-strong); }
 .screenManageNote { margin: 0; color: var(--muted); font-size: var(--text-sm); word-break: keep-all; }
 .screenManageNote b { color: var(--ink); font-weight: var(--fw-strong); }
-.screenManageGrid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s5); align-items: start; }
-.screenNow, .screenNext { display: grid; gap: var(--s3); min-width: 0; align-content: start; }
-.screenSectionTitle { margin: 0; font-size: var(--text-md); font-weight: var(--fw-strong); }
 .screenPreview { display: block; width: 1280px; height: 720px; border: 0; background: var(--stage); pointer-events: none; }
-.screenList { display: grid; margin: 0; padding: 0; list-style: none; }
-.screenList > li { display: grid; gap: var(--s2); padding: var(--s2) 0; border-top: 1px solid var(--line); }
-.screenRow { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); min-height: 44px; }
-.screenRow > span:first-child { min-width: 0; font-size: var(--text-sm); overflow-wrap: anywhere; word-break: keep-all; }
-.screenRow > button { flex: none; }
-.screenOnAir { display: inline-flex; flex: none; align-items: center; gap: var(--s2); color: var(--ink); font-size: var(--text-sm); font-weight: var(--fw-strong); }
-@media (max-width: 1100px) {
-  .screenManageGrid { grid-template-columns: minmax(0, 1fr); }
-}
 
 /* 4-segment life cycle: 준비 · 진행 · 결과 · 경품 */
 .lifeMeter { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s1); margin: 0; padding: 0; list-style: none; }
@@ -1163,10 +1135,6 @@ button.drawerItemMain { cursor: pointer; min-height: 44px; align-content: center
   gap: var(--s2);
   align-items: center;
 }
-
-.quizScreens { display: grid; gap: var(--s1); margin: 0; padding: var(--s2) var(--s3); border: 1px solid var(--line); border-radius: var(--r-ctl); max-width: 28rem; }
-.quizScreens legend { padding-inline: var(--s1); font-size: var(--text-sm); font-weight: var(--fw-strong); }
-.quizScreens label { display: flex; gap: var(--s2); align-items: center; min-height: 44px; word-break: keep-all; }
 .quizNow { display: grid; gap: var(--s1); padding: var(--s3); border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--surface-sunken); }
 .quizNowCount { margin: 0; color: var(--muted); font-size: var(--text-sm); font-weight: var(--fw-strong); }
 .quizNowTitle { margin: 0; font-size: var(--text-lg, 1.125rem); font-weight: var(--fw-strong); }

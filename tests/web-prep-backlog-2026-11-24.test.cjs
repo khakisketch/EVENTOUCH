@@ -14,11 +14,11 @@ const ROOT = path.join(__dirname, '..');
 const read = (file) => fs.readFileSync(path.join(ROOT, file), 'utf8');
 const LIST = read('apps/web/app/console/events/[id]/participants/ParticipantList.tsx');
 const HOME = read('apps/web/app/console/ConsoleHome.tsx');
-const DIALOG = read('apps/web/app/console/CreateEventDialog.tsx');
 const LOGIN = read('apps/web/app/login/LoginForm.tsx');
 const REDIRECT = read('apps/web/app/auth-redirect.ts');
 const PANEL = read('apps/web/app/console/console-ui/ConsoleStatePanel.tsx');
 const TEAM = read('apps/web/app/console/team/TeamWorkspace.tsx');
+const INVITE = read('apps/web/app/console/team/InviteSteps.tsx');
 
 function pick(source, names) {
   const tree = ts.createSourceFile('x.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
@@ -53,19 +53,18 @@ test('P11: a phone typed with hyphens or spaces finds the person; names still ma
 
 test('P8: the empty roster leads with import, then a single add, and hides the intake link until intake is open', () => {
   assert.match(LIST, /intakeOpen: workspace\.registrationOpen === true && \["READY", "LIVE"\]/u);
-  const empty = LIST.slice(LIST.indexOf('title="아직 등록된 참가자가 없습니다."'));
-  assert.ok(empty.indexOf('명단 가져오기') < empty.indexOf('한 명 추가') && empty.indexOf('한 명 추가') < empty.indexOf('참가 신청 링크 복사'));
-  assert.match(empty, /<ProductButton type="button" variant="secondary" onClick=\{\(\) => setImportOpen\(true\)\}/u);
-  assert.match(empty, /state\.intakeOpen\s*\?\s*<ProductButton type="button" variant="ghost" onClick=\{copyRegistrationLink\}/u);
-  assert.match(LIST, /접수를 열면 참가 신청 링크를 쓸 수 있습니다\./u);
+  const empty = LIST.slice(LIST.indexOf('"아직 참가자가 없습니다"'));
+  assert.ok(empty.indexOf('>명단 가져오기<') > 0 && empty.indexOf('>명단 가져오기<') < empty.indexOf('>신청 링크 복사<'));
+  assert.match(empty, /<ProductButton type="button" variant="secondary" onClick=\{\(\) => setImportOpen\(true\)\} icon=\{<UploadIcon \/>\}>명단 가져오기/u);
+  assert.match(empty, /\{state\.intakeOpen \? <ProductButton type="button" variant="ghost" onClick=\{copyRegistrationLink\}/u);
+  assert.match(LIST, /직접 신청하게 하려면 「양식 설정」에서 신청을 여세요\./u);
 });
 
 test('P14: 사전 등록 is the default before the event is live and a disabled 등록 says why; a duplicate contact names its holder', () => {
   assert.match(LIST, /const addDefaultType = state\.kind === "ready" && state\.eventStage\.toUpperCase\(\) !== "LIVE" \? "PRE" : "ONSITE"/u);
   assert.match(LIST, /registrationType !== addDefaultType/u);
-  assert.match(LIST, /이름을 입력하면 등록할 수 있습니다\./u);
   assert.match(LIST, /existingForAdd/u);
-  assert.match(LIST, /이미 등록된 사람은 \{existingForAdd\.name\}/u);
+  assert.match(LIST, /이미 등록된 연락처입니다\. <span className=\{styles\.oneLine\}>\{`\$\{existingForAdd\.name\}님\(\$\{maskPhone\(existingForAdd\.phone\)\}\)`\}<\/span>이 쓰고 있습니다\./u);
 });
 
 test('P10: the cancelled-person sentence, the cancel review buttons and the status notice grammar', () => {
@@ -74,8 +73,6 @@ test('P10: the cancelled-person sentence, the cancel review buttons and the stat
   assert.equal(presenceSentence({ ...base, status: 'CANCELLED' }), '신청이 취소되어 출입 대상이 아닙니다.');
   assert.equal(presenceSentence({ ...base, status: 'PENDING' }), '참가 확정 전이라 출입 대상이 아닙니다.');
   assert.equal(presenceSentence({ ...base, status: 'APPROVED' }), '아직 입장한 기록이 없습니다.');
-  assert.match(LIST, /confirmLabel="신청 취소하기"\s*tone="danger"\s*cancelLabel="돌아가기"/u);
-  assert.match(LIST, /id="roster-cancel-confirm"/u);
   assert.doesNotMatch(LIST, /\(으\)로 바꿨습니다|\(으\)로 지정했습니다/u);
   assert.doesNotMatch(TEAM, /\(으\)로 바꿨습니다|\(으\)로 바꿉니다/u);
   const { roParticle, eulParticle, iGaParticle, eunParticle } = require('../apps/web/lib/korean-particle.cjs');
@@ -104,9 +101,6 @@ test('P4: a non-owner sees who can create events, and a failure with no field is
   // V3.3 review M2: the viewer is read in parallel with the directory; unknown keeps the header action disabled with its reason.
   assert.match(HOME, /async function loadViewer\(\)/u);
   assert.match(HOME, /disabled=\{state\.kind !== "ready" \|\| canCreate !== true\}/u);
-  assert.match(DIALOG, /<p role="alert" ref=\{formFailureRef\} tabIndex=\{-1\}>\{failure\.message\}<\/p>/u);
-  assert.match(DIALOG, /note\.scrollIntoView\(\{ block: "nearest" \}\)/u);
-  assert.ok(DIALOG.indexOf('ref={formFailureRef}') < DIALOG.indexOf('id="create-name"'), 'the failure sits above the fields');
 });
 
 test('P15: the login stops empty fields before sending and says when the session ended', () => {
@@ -142,11 +136,11 @@ test('P16: a missing or forbidden event offers the event list, not a retry', () 
 });
 
 test('P17: the invite dialog says what each role can do and that no email is sent; the permission tab opens on the nearest event', () => {
-  assert.match(TEAM, /이메일은 발송되지 않으니 링크를 직접 전달하세요/u);
-  assert.match(TEAM, /조직 구성원은 지정된 행사의 명단·콘텐츠·메시지 등을 운영합니다/u);
+  assert.match(INVITE, /이 링크를 직접 보내 주세요\. 초대 이메일은 가지 않고/u);
+  assert.match(INVITE, /\{ role: "MANAGER", title: "조직 구성원", note: "맡은 행사를 운영합니다" \}/u);
   assert.doesNotMatch(TEAM, /현장 스태프는 배정된 행사의 입장 확인 화면만 사용합니다/u, '현장 스태프 is no longer offered when inviting (2026-12-02 freeze)');
   assert.doesNotMatch(TEAM, /<option value="STAFF">/u, 'the invite role list has no 현장 스태프 option');
-  assert.match(TEAM, /sortTeamEventsForAssign\(events\)\.map\(\(item\) => \(\s*<option key=\{item\.id\} value=\{item\.id\}>\{teamEventOptionLabel\(item\)\}/u, 'closed events show their stage in the invite list');
+  assert.match(INVITE, /teamEventOptionLabel\(item\)/u, 'closed events show their stage in the invite list');
   const fn = pick(TEAM, ['closestEventId']);
   const code = ts.transpileModule(fn, { compilerOptions: { target: 'ES2020' } }).outputText;
   const box = {};
@@ -169,32 +163,13 @@ test('P17: the invite dialog says what each role can do and that no email is sen
 
 test('P5/P6/P7/P9: planning-stage intake wording, safe address codes, venue pointer and the basics drawer', () => {
   const SETTINGS = read('apps/web/app/console/events/[id]/settings/SettingsWorkspace.tsx');
-  const CSS = read('apps/web/app/console/events/[id]/settings/settings.module.css');
-  // V3.3 (2026-12-02): the intake band and the policy moved to 참가자 › 참가 접수.
-  const REGISTRATION = read('apps/web/app/console/events/[id]/participants/registration/RegistrationWorkspace.tsx');
-  assert.match(REGISTRATION, /const waiting = ready\.stage === "DRAFT" && ready\.registrationOpen;/u);
-  assert.match(SETTINGS, /장소가 아직 없습니다\. 행사 안내의 장소 안내에서 입력하세요\./u);
-  assert.match(SETTINGS, /장소를 입력하려면 장소 안내 기능이 켜져 있어야 합니다\./u);
-  // 이 자리에서 바로 켠다: 운영 기능 저장과 같은 event.features 명령을 쓰고, 저장 안 된 기능 변경이 있으면 막는다.
-  assert.match(SETTINGS, /runCommand\("event\.features", \{ features: \[\.\.\.state\.features, "venue"\], expectedFeatures: state\.features \}/u);
-  assert.match(SETTINGS, /disabled=\{settingsLocked \|\| Boolean\(featuresConflict\) \|\| archived \|\| featuresDirty\}/u);
   assert.doesNotMatch(SETTINGS, /운영 기능에서 켜기/u);
-  assert.match(REGISTRATION, /placeholder="제한 없음"\s+value=\{draftPolicy\.capacity === "0" \? "" : draftPolicy\.capacity\}/u);
   assert.doesNotMatch(SETTINGS, /set-capacity/u, 'the capacity has one editor');
   assert.doesNotMatch(SETTINGS, /정원 \(0=제한 없음\)/u);
-  assert.match(REGISTRATION, /정원 \(0 = 제한 없음\)/u);
-  assert.match(CSS, /div\.scheduleFields \{ grid-template-columns: minmax\(0, 1fr\); \}/u);
-  assert.match(CSS, /\.scheduleFields \.twoCols \{\s*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);/u);
-  // The verification note sits inside the policy list, right after its checkbox.
-  const policy = REGISTRATION.slice(REGISTRATION.indexOf('<label className={styles.check}>'));
-  assert.ok(policy.indexOf('참가 신청 전 연락처 인증 필요') < policy.indexOf('인증번호는 신청자의 휴대전화로 발송됩니다') && policy.indexOf('인증번호는 신청자의 휴대전화로 발송됩니다') < policy.indexOf('</fieldset>'));
 });
 
 test('P18/P19: logos shrink instead of being refused, client chips say their state, and the fields screen drops version jargon', () => {
   const CLIENTS = read('apps/web/app/console/clients/ClientsList.tsx');
   assert.match(CLIENTS, /const fitted = await fitImage\(file\);/u);
   assert.match(CLIENTS, /로고 \{client\.logoFileId \? "등록됨" : "없음"\}/u);
-  const FIELDS = read('apps/web/app/console/events/[id]/settings/fields/FieldsWorkspace.tsx');
-  assert.doesNotMatch(FIELDS, /초안 버전/u);
-  assert.doesNotMatch(read('apps/web/app/console/events/[id]/settings/fields/FieldsPhonePreview.tsx'), /게시 \$\{publishedVersion\}차|초안 버전/u);
 });

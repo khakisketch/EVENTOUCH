@@ -27,7 +27,7 @@ export default function NoticesWorkspace({ eventId }: { eventId: string }) {
   const router = useRouter();
   const { state, reload } = useBoardData(eventId, FAILED, POLL_MS);
   const tvs = useTvs(eventId);
-  const { rows, canWrite, canScreen, open, dialog, line } = useNotices(eventId, state, tvs, reload);
+  const { rows, archived, canWrite, canScreen, open, dialog, line } = useNotices(eventId, state, tvs, reload);
   // `?notice=new`로 오면 바로 쓰기를 연다. 예전 주소(#content-program, #content-venue)는 행사 설정으로 보낸다.
   useEffect(() => {
     const url = new URL(window.location.href);
@@ -49,7 +49,8 @@ export default function NoticesWorkspace({ eventId }: { eventId: string }) {
   const write = <ProductButton type="button" variant="primary" icon={<PlusIcon />} aria-haspopup="dialog" data-notice-write="" onClick={() => open({ at: "write" })}>새 공지</ProductButton>;
   return (
     <ConsolePage pageId="content" eventId={eventId} headerActions={canWrite && rows.length ? write : undefined}>
-      {!canWrite ? <ConsoleNotice tone="info" role="status">이 계정은 볼 수만 있습니다. 공지를 쓰려면 담당 운영자에게 권한을 요청하세요.</ConsoleNotice> : null}
+      {archived ? <ConsoleNotice tone="info" role="status">보관한 행사라 볼 수만 있습니다.</ConsoleNotice>
+        : !canWrite ? <ConsoleNotice tone="info" role="status">이 계정은 볼 수만 있습니다. 공지를 쓰려면 담당 운영자에게 권한을 요청하세요.</ConsoleNotice> : null}
       <div aria-live="polite" aria-atomic="true">{line}</div>
       {rows.length ? (
         <BigRows label="공지사항">

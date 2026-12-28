@@ -2,8 +2,7 @@ import type { JSX } from "react";
 import type { ConsolePageId } from "./console-navigation";
 
 /**
- * One outline icon per event page (v1.2, the proposal's 24 rows): beside the name on the wide rail and the phone menu,
- * and alone on the collapsed rail. 24x24 line icons that take their colour from the row (stroke: currentColor in globals.css).
+ * One outline icon per event page: beside its name in the menu search, where a page is listed on its own. 24x24 line icons that take their colour from the row (stroke: currentColor in globals.css).
  */
 type MenuIcon = (props: { className?: string }) => JSX.Element;
 
@@ -49,8 +48,7 @@ export const MENU_ICONS: Partial<Record<ConsolePageId, MenuIcon>> = {
 };
 
 /**
- * One icon per rail section (2026-12-21, owner: 메뉴를 codex 시안 8개로), keyed by EVENT_MENU_GROUPS id. The page icons above
- * still serve the search results, where a page is listed on its own.
+ * One icon per menu section, keyed by EVENT_MENU_GROUPS id: beside the name on the wide rail and the phone menu, and alone on the collapsed rail.
  */
 export const SECTION_ICONS: Record<string, MenuIcon> = {
   home: icon(<path d="M4 11.250 12 4.500l8 6.750V20H14.500v-5.500h-5V20H4z" />),

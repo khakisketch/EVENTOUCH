@@ -24,9 +24,6 @@ type ConsolePageProps = {
   titleSwitch?: ReactNode;
   toolbar?: ReactNode;
   feedback?: ReactNode;
-  sectionNav?: ReactNode;
-  /** Optional local task index beside the page body on wide screens. */
-  sectionLayout?: "stack" | "sidebar";
   children: ReactNode;
   className?: string;
 };
@@ -70,8 +67,6 @@ export default function ConsolePage({
   titleSwitch,
   toolbar,
   feedback,
-  sectionNav,
-  sectionLayout = "stack",
   children,
   className,
 }: ConsolePageProps) {
@@ -105,17 +100,7 @@ export default function ConsolePage({
       {page.scope === "event" && eventId?.trim() ? <SectionTabsSlot /> : null}
       {toolbar ?? null}
       {feedback ?? null}
-      {sectionLayout === "sidebar" ? (
-        <div className={styles.pageWithIndex}>
-          {sectionNav ?? null}
-          <div className={styles.pageFlow}>{children}</div>
-        </div>
-      ) : (
-        <>
-          {sectionNav ?? null}
-          <div className={styles.pageFlow}>{children}</div>
-        </>
-      )}
+      <div className={styles.pageFlow}>{children}</div>
     </VStack>
   );
 }

@@ -14,8 +14,6 @@ const read = (...parts) => fs.readFileSync(path.join(DIR, ...parts), "utf8");
 const page = read("console-ui", "ConsolePage.tsx");
 const switcher = read("console-ui", "EventSwitcher.tsx");
 const switcherCss = read("console-ui", "event-switcher.module.css");
-const dialog = read("CreateEventDialog.tsx");
-const homeCss = read("console-home.module.css");
 
 // Reopened 2026-11-21 (owner: 행사 바꾸기를 메뉴로): the switcher left the event name row;
 // the current-event card of the rail and of the phone drawer is the control.
@@ -110,22 +108,6 @@ test("the current-event card is a box: name up to two lines, one stage-and-date 
   assert.match(switcherCss, /\.root\[data-variant="drawer"\] \.chevron \{\s*width: 10px;\s*height: 10px;/);
   assert.match(switcherCss, /\.root\[data-variant="rail"\] \.trigger:hover \.chevron,/);
   assert.match(switcherCss, /\.console-shell\[data-rail="collapsed"\]\) \.root\[data-variant="rail"\] \.trigger \{[^}]*width: 44px;\s*min-height: 44px;/, "the collapsed rail keeps its 44px dot");
-});
-
-test("new event dialog shows a summary column only on wide screens and keeps the form first", () => {
-  assert.match(dialog, /wide=\{!isClientCreate\}/);
-  assert.match(dialog, /<aside className=\{styles\.createSummary\} aria-label="만들어질 행사">/);
-  const form = dialog.slice(dialog.indexOf('<ValidatedForm id={eventFormId}'));
-  assert.ok(form.indexOf("styles.createMain") < form.indexOf("styles.createSummary"), "fields come before the summary");
-  assert.match(dialog, /저장하면 기획 상태의 행사가 생깁니다\./);
-});
-
-test("summary CSS is hidden by default and only shown from 900px", () => {
-  const base = homeCss.slice(homeCss.indexOf(".createSummary {"));
-  assert.match(base.slice(0, 60), /display: none;/);
-  const wide = homeCss.slice(homeCss.indexOf("@media (min-width: 900px)"));
-  assert.match(wide, /\.createForm:has\(> \.createSummary\)/);
-  assert.match(wide, /grid-template-columns: minmax\(0, 1fr\) 260px;/);
 });
 
 test("the rail popover reads against a white page: stepped edge, raised shadow, a hairline above the directory link (P1, 2026-12-08)", () => {

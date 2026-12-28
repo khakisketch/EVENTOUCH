@@ -3,7 +3,7 @@
 .bar {
   position: fixed;
   inset-inline: 0;
-  bottom: var(--keyboard, 0px);
+  bottom: var(--ev-keyboard, 0px);
   z-index: 20;
   box-sizing: border-box;
   width: min(100%, 520px);

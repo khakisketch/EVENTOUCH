@@ -418,4 +418,3 @@ export function useApplication(initial: ApplicationStart) {
   };
 }
 
-export type Application = ReturnType<typeof useApplication>;

@@ -15,7 +15,7 @@ import {
   DATE_CHIPS, TIME_CHOICES, awayWords, chipDate, copyName, copySlug, nextSlug, randomSlug, sameName, sourceList, suggestedSlug, type EventSource,
 } from "./create-event-model";
 import IntakeSteps from "./events/[id]/form/IntakeSteps";
-import { SLUG, clockWords, dayWords, rangeProblem } from "./events/[id]/settings/setup-model";
+import { SLUG, clockWords, dayWords, rangeProblem, slugProblem } from "./events/[id]/settings/setup-model";
 
 type Client = { id: string; name: string };
 type Draft = { name: string; date: string; start: string; end: string; clientId: string; /** 비어 있으면 이름에서 만든 주소를 쓴다. */ slug: string };
@@ -29,8 +29,8 @@ const QUIT_UNSURE: Record<"event" | "client", StepQuit> = {
   client: { question: "확인하지 않고 닫을까요?", sub: "고객사가 이미 등록됐을 수 있습니다. 닫은 뒤에 고객사 화면에서 확인해 주세요.", stay: "돌아가기", leave: "닫기" },
 };
 
-export default function CreateEventDialog({ clients, sources = [], onClose, onCreated, onClientRegistered }: {
-  clients: Client[]; /** 복사할 수 있는 행사. */ sources?: EventSource[]; onClose: () => void;
+export default function CreateEventDialog({ publicBase, clients, sources = [], onClose, onCreated, onClientRegistered }: {
+  /** 참가자에게 알리는 주소. */ publicBase: string | null; clients: Client[]; /** 복사할 수 있는 행사. */ sources?: EventSource[]; onClose: () => void;
   /** 다 끝나고 창을 닫을 때 만든 행사로 간다. */ onCreated: (eventId: string) => void; onClientRegistered?: (client: Client) => void;
 }) {
   const { post, sent } = useSafePost();
@@ -56,7 +56,7 @@ export default function CreateEventDialog({ clients, sources = [], onClose, onCr
     [clients, added],
   );
 
-  if (made) return <IntakeSteps eventId={made} start="ask" onClose={() => onCreated(made)} />;
+  if (made) return <IntakeSteps eventId={made} publicBase={publicBase} start="ask" onClose={() => onCreated(made)} />;
 
   const slug = draft.slug || suggestedSlug(draft.name, fallback);
   const order: At[] = source ? ["source", "name", "date", "review"] : ["name", "date", "time", ...(allClients.length ? ["client" as const] : []), "review"];
@@ -187,10 +187,9 @@ export default function CreateEventDialog({ clients, sources = [], onClose, onCr
     );
   }
   if (at === "slug") {
-    const bad = draft.slug !== "" && !SLUG.test(draft.slug);
     return (
-      <StepDialog {...common} stepKey="slug" error={error || (bad ? "영문 소문자와 숫자, 줄표(-)로 적어 주세요." : "")} question="참가자 페이지 주소를 적어 주세요" sub="영문 소문자와 숫자, 줄표(-)만 쓸 수 있습니다." onBack={back("slug")}
-        primary={{ label: "바꾸기", disabled: !/^[a-z0-9]/.test(draft.slug) || bad, onPress: () => next("slug") }}>
+      <StepDialog {...common} stepKey="slug" error={error || slugProblem(draft.slug)} question="참가자 페이지 주소를 적어 주세요" sub="영문 소문자와 숫자, 줄표(-)만 쓸 수 있습니다." onBack={back("slug")}
+        primary={{ label: "바꾸기", disabled: !SLUG.test(draft.slug), onPress: () => next("slug") }}>
         <StepInput label="참가자 페이지 주소" value={draft.slug} maxLength={50} autoCapitalize="none" spellCheck={false} onValue={(value) => put({ slug: value.trim().toLowerCase() })} />
         <StepNote>{`참가자가 여는 주소: …/event/${draft.slug || "주소"}`}</StepNote>
       </StepDialog>

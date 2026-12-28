@@ -3,6 +3,7 @@
 "use strict";
 
 const assert = require("node:assert/strict");
+const { readRegisterSource } = require("./helpers/register-sources.cjs");
 const fs = require("node:fs");
 const path = require("node:path");
 const test = require("node:test");
@@ -11,7 +12,7 @@ const root = path.resolve(__dirname, "..");
 const read = (relative) => fs.readFileSync(path.join(root, relative), "utf8");
 const ticket = read("apps/web/app/event/[slug]/ticket/TicketView.tsx");
 const recover = read("apps/web/app/event/[slug]/ticket/recover/RecoverForm.tsx");
-const register = read("apps/web/app/event/[slug]/register/RegisterForm.tsx");
+const register = readRegisterSource();
 
 test("the ticket screen points at what the attendee has to do", () => {
   assert.match(ticket, /입장할 때 이 QR을 보여 주세요/u);

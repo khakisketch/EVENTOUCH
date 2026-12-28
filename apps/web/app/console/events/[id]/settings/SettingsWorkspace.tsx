@@ -22,7 +22,7 @@ import LookDialog from "./LookDialog";
 import ScheduleSteps from "./ScheduleSteps";
 import SetupPhone, { phoneDesign } from "./SetupPhone";
 import VenueSteps from "./VenueSteps";
-import { basicsNote, parseSchedule, scheduleNote, timetableOf, venueNote, venueOf } from "./setup-model";
+import { basicsNote, hiddenOnPhone, parseSchedule, scheduleNote, timetableOf, venueNote, venueOf } from "./setup-model";
 import styles from "./setup.module.css";
 
 type Part = "basics" | "look" | "schedule" | "venue";
@@ -68,6 +68,7 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
   const parts = useMemo(() => (ready ? {
     schedule: parseSchedule(ready.workspace), venue: venueOf(ready.workspace), timetable: timetableOf(ready.workspace),
     notices: parseNotices(ready.workspace).filter((item) => item.published), design: phoneDesign(eventId, ready.event, ready.workspace, "published"), phones: phoneStateOf(ready.event, ready.workspace),
+    hidden: hiddenOnPhone(ready.workspace),
   } : null), [ready, eventId]);
 
   if (!ready || !parts) {
@@ -86,13 +87,13 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
   const allowed: Record<Part, boolean> = { basics: can("event.basics.save"), look: can("attendee.page.save") || can("live.style.save"), schedule: can("program.save"), venue: can("venue.save") };
   const eventName = model.eventName || text("name");
   const base = `/console/events/${encodeURIComponent(eventId)}`;
-  const { schedule, venue, notices } = parts;
-  const noticeNote = notices.length ? parts.phones === "open" ? `${notices.length}개 나오는 중 · 행사 날에는 행사 홈에서 바로 올립니다.` : `${notices.length}개 · ${parts.phones === "early" ? "행사를 공개하면 나옵니다." : "참가자 휴대폰에서 숨겨 두었습니다."}` : "아직 없습니다 · 행사 날에는 행사 홈에서 바로 올립니다.";
+  const { schedule, venue, notices, hidden } = parts;
+  const noticeNote = notices.length ? parts.phones === "open" ? `${notices.length}개 나오는 중 · 행사 날에는 행사 홈에서 바로 올립니다.` : `${notices.length}개 · ${parts.phones === "early" ? "행사를 공개하면 나옵니다." : parts.phones === "closed" ? "보관한 행사라 지금은 나오지 않습니다." : "참가자 휴대폰에서 숨겨 두었습니다."}` : "아직 없습니다 · 행사 날에는 행사 홈에서 바로 올립니다.";
   const rows: { part: Part; title: string; note: string }[] = [
-    { part: "basics", title: "행사 이름·날짜", note: basicsNote(event) },
+    { part: "basics", title: "행사 이름·날짜", note: `${basicsNote(event)}${hidden.date ? " · 날짜는 행사 안내에서 숨겨 두었습니다" : ""}` },
     { part: "look", title: "화면 꾸미기", note: "휴대폰 배너와 배경색, TV 로고와 배경색" },
-    { part: "schedule", title: "일정", note: scheduleNote(schedule) },
-    { part: "venue", title: "행사장 정보", note: venueNote(venue) },
+    { part: "schedule", title: "일정", note: `${scheduleNote(schedule)}${hidden.schedule ? " · 행사 안내에서 숨겨 두었습니다" : ""}` },
+    { part: "venue", title: "행사장 정보", note: `${venueNote(venue)}${hidden.venue ? " · 행사 안내에서 숨겨 두었습니다" : ""}` },
   ];
   const saved = () => changed();
   const close = () => setPart(null);

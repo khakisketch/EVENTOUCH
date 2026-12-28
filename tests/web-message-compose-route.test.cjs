@@ -13,7 +13,6 @@ const navigation = require('../apps/web/app/console/console-navigation.ts');
 
 const APP = path.join(__dirname, '..', 'apps/web/app/console');
 const read = (rel) => fs.readFileSync(path.join(APP, rel), 'utf8');
-const navSrc = fs.readFileSync(path.join(APP, 'console-navigation.ts'), 'utf8');
 
 test('the compose address resolves to its own page without rewriting the list address', () => {
   assert.deepEqual(navigation.resolveConsolePage('/console/events/e%201/messages/compose'), { pageId: 'messageCompose', eventId: 'e 1' });
@@ -29,7 +28,6 @@ test('the compose page registers, links, lights the message rail item and stays 
   assert.equal(navigation.consolePageHref('messageCompose', ''), undefined, 'no id yields no link');
   // 2026-12-21 (codex 03): 작성 is the first tab of 문자·알림톡 (the section opens on it); 발송 내역 is the second.
   assert.equal(navigation.railPageFor('messageCompose'), 'messageCompose', 'compose lights its own tab');
-  assert.ok(!navigation.RAIL_HIDDEN_PAGE_IDS.includes('messageCompose'));
   assert.equal(navigation.EVENT_RAIL_PAGE_IDS.filter((id) => id.startsWith('message'))[0], 'messageCompose', 'the section opens on the compose screen');
   assert.equal(navigation.eventSwitchPageFor('messageCompose'), 'messages');
 });
@@ -39,25 +37,6 @@ test('the rail card keeps the current menu page when switching events, except co
   assert.match(switcher, /eventSwitchPageFor\(pageId\)/u);
   assert.equal(navigation.eventSwitchPageFor('messageCompose'), 'messages', 'a draft never crosses to another event');
   for (const pageId of ['overview', 'messages', 'participants', 'operations']) assert.equal(navigation.eventSwitchPageFor(pageId), pageId, `${pageId} switches to itself`);
-});
-
-test('the first-entry skeleton keeps the compose header and draws no tab row', () => {
-  const skeleton = read('console-ui/ConsoleRouteSkeleton.tsx');
-  assert.doesNotMatch(skeleton, /ENTERED_PARENT[^=]*= \{[^}]*messageCompose/u, 'compose is a tab now: no inert back link');
-  const view = read('console-ui/ConsoleViewSwitch.tsx');
-  assert.match(view, /if \(pageId === "messageCompose"\) return null;/u, 'no tab row is drawn ahead of the compose workspace');
-  // v1.2 (2026-12-17): the held tab rows are 기본 설정 and 안내 문자 관리 (템플릿 | 자동 안내); the send list screens hold none.
-  assert.match(view, /PENDING_WORK_TABS[^=]*= \{\s*settings: SETTINGS_WORK_TABS,\s*\};/u, 'the list skeleton holds the tabs of the screens that have them');
-});
-
-test('the close return carries the compose address and the drafts stay on the event', () => {
-  const { closeHandoffHref } = require('../apps/web/app/console/console-event-close.ts');
-  const href = closeHandoffHref('/console/events/e/messages/compose', 'e', 'r');
-  const parsed = new URL(href, 'https://eventouch.invalid');
-  assert.equal(parsed.pathname, '/console/events/e/messages/compose');
-  assert.ok(parsed.searchParams.get('closeReturn'), 'the return intent survives');
-  assert.throws(() => closeHandoffHref('/console/events/e/messages/compose/extra', 'e'), 'deeper compose descendants are rejected');
-  assert.throws(() => closeHandoffHref('/console/events/other/messages/compose', 'e'), 'the event id stays bound');
 });
 
 test('the compose route delegates to the shared workspace in compose mode', () => {
@@ -71,8 +50,6 @@ test('the compose route delegates to the shared workspace in compose mode', () =
 });
 
 test('S1: the foundation changes no server, command or receipt surface', () => {
-  const close = read('console-event-close.ts');
   const commands = [...read('events/[id]/messages/compose/ComposeWorkspace.tsx').matchAll(/"(message|template|autoNotify|event)\.[a-z.-]+"/gu)].map((m) => m[0]);
   assert.deepEqual(commands, [], 'the compose foundation names no command');
-  assert.match(close, /"messages\/compose"/u, 'only the close-return allowlist names the new address');
 });

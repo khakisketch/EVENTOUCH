@@ -69,15 +69,19 @@ export default function LiveBoardWorkspace({ eventId }: { eventId: string }) {
 
   const { model, source, workspace } = ready;
   const who = { role: model.role, userId: model.userId, memberships: model.memberships, eventId };
-  const canRun = canWriteEvent(who, "module.status") && canWriteEvent(who, "display.set");
-  const canManage = canWriteEvent(who, "module.save");
+  const stage = String(ready.event.stage ?? "").toUpperCase();
+  const archived = stage === "ARCHIVED";
+  const canRun = !archived && canWriteEvent(who, "module.status") && canWriteEvent(who, "display.set");
+  const canManage = !archived && canWriteEvent(who, "module.save");
   const mainOn = Boolean(tvs.view?.main.connected) || source.display.type !== "idle" || tvs.screens.some((screen) => screen.follow);
   const lead = cards.find((card) => card.state === "onAir");
   const make = <ProductButton type="button" variant={cards.length ? "secondary" : "primary"} icon={<PlusIcon />} aria-haspopup="dialog" onClick={() => open({ at: "make" })} data-live-board-create="">이벤트 만들기</ProductButton>;
   return (
     <ConsolePage pageId="liveBoard" eventId={eventId} headerActions={canManage && cards.length ? make : undefined}>
       <div className={styles.board} data-live-board="">
-        {!canRun ? <ConsoleNotice tone="info" role="status">이 계정은 볼 수만 있습니다. 진행하려면 담당 운영자에게 권한을 요청하세요.</ConsoleNotice> : null}
+        {archived ? <ConsoleNotice tone="info" role="status">보관한 행사라 볼 수만 있습니다.</ConsoleNotice>
+          : !canRun ? <ConsoleNotice tone="info" role="status">이 계정은 볼 수만 있습니다. 진행하려면 담당 운영자에게 권한을 요청하세요.</ConsoleNotice>
+            : stage === "ENDED" ? <ConsoleNotice tone="info" role="status">끝난 행사라 TV에는 띄울 수 없습니다. 결과는 계속 볼 수 있습니다.</ConsoleNotice> : null}
         <div aria-live="polite" aria-atomic="true">{notice ? <ConsoleNotice tone="success" role="status" action={{ label: "닫기", onClick: () => setNotice("") }}>{notice}</ConsoleNotice> : null}</div>
         {cards.length === 0 ? (
           <ConsoleEmptyState kind="empty" title="아직 만든 이벤트가 없습니다" description="추첨, 퀴즈, 투표를 만들면 TV와 참가자 휴대폰에 바로 띄울 수 있습니다." action={canManage ? make : undefined} />
@@ -89,7 +93,7 @@ export default function LiveBoardWorkspace({ eventId }: { eventId: string }) {
       </div>
       {flow ? (
         <EventFlow eventId={eventId} flow={flow} setFlow={setFlow} model={model} source={source} workspace={workspace} cards={cards} tvs={tvs} mainOn={mainOn} people={confirmedPeople(workspace)}
-          canRun={canRun} canSpin={canWriteEvent(who, "draw.spin.start")} canManage={canManage} reload={reload} onNotice={setNotice} />
+          ended={stage === "ENDED"} canRun={canRun} canSpin={!archived && canWriteEvent(who, "draw.spin.start")} canManage={canManage} reload={reload} onNotice={setNotice} />
       ) : null}
     </ConsolePage>
   );

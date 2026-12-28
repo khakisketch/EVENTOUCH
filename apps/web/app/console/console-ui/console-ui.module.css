@@ -121,8 +121,6 @@
 }
 .pageActions > * { flex: 0 1 auto; max-width: 100%; }
 /* 「참가자 화면 보기」·「대형 화면 보기」: 놓인 줄의 버튼과 같은 줄에 선다. 휴대폰에서는 메뉴(☰) 맨 아래 두 줄이 같은 일을 한다. */
-.viewLinks { display: contents; }
-@media (max-width: 768px) { .viewLinks { display: none; } }
 
 .pageFlow {
   display: grid;
@@ -146,20 +144,6 @@
 @media (max-width: 768px) {
   .pageFlow > [aria-live]:not(:empty) {
     inset-block-start: calc(57px + var(--s2));
-  }
-}
-
-.pageWithIndex {
-  display: grid;
-  gap: var(--s5);
-  min-width: 0;
-  align-items: start;
-}
-
-@media (min-width: 1024px) {
-  .pageWithIndex {
-    grid-template-columns: 200px minmax(0, 1fr);
-    gap: var(--s6);
   }
 }
 
@@ -594,48 +578,6 @@
 }
 
 /* ------------------------------------------------------------------
-   Feedback strips reuse the product feedback tokens. Errors assert
-   (alert); success, warning and info persist politely (status).
-   Field help and quiet notes stay plain text, not alerts.
-   ------------------------------------------------------------------ */
-
-.feedback {
-  min-width: 0;
-  margin: 0;
-  padding: var(--s3) var(--s4);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-medium);
-  font-size: var(--small);
-  line-height: 1.5;
-  word-break: keep-all;
-  overflow-wrap: anywhere;
-}
-
-.feedbackSuccess {
-  border-color: var(--success-line);
-  background: var(--success-soft);
-  color: var(--success);
-}
-
-.feedbackError {
-  border-color: var(--danger-line);
-  background: var(--danger-soft);
-  color: var(--danger);
-}
-
-.feedbackWarning {
-  border-color: var(--warning-line);
-  background: var(--warning-soft);
-  color: var(--warning);
-}
-
-.feedbackInfo {
-  border-color: var(--info-line);
-  background: var(--info-soft);
-  color: var(--info);
-}
-
-/* ------------------------------------------------------------------
    Section jump nav: native anchors to existing heading ids, not app
    navigation. Renders nothing when there are no items.
    ------------------------------------------------------------------ */
@@ -906,21 +848,6 @@
   margin-bottom: 0;
 }
 
-.checkRow {
-  display: flex;
-  min-height: 44px;
-  align-items: center;
-  gap: var(--s2);
-  min-width: 0;
-}
-
-.checkRow > label {
-  flex: 1;
-  min-width: 0;
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-
 .collection {
   display: grid;
   gap: 0;
@@ -961,71 +888,12 @@
   overflow-wrap: anywhere;
 }
 
-.recordActions {
-  display: flex;
-  flex: none;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--s2);
-}
-
 @media (max-width: 768px) {
   .recordRow {
     flex-direction: column;
     align-items: stretch;
     padding: var(--s3) 0;
   }
-
-  .recordActions {
-    justify-content: flex-start;
-  }
-
-  .recordActions > :global(.button) {
-    flex: 1 1 140px;
-  }
-}
-
-.empty {
-  display: grid;
-  justify-items: center;
-  gap: var(--s2);
-  min-width: 0;
-  padding: var(--s5) var(--s4);
-  border: 1px dashed var(--line);
-  border-radius: var(--radius-large);
-  background: var(--surface-muted);
-  color: var(--muted);
-  text-align: center;
-}
-
-.empty h3,
-.empty .emptyTitle {
-  margin: 0;
-  color: var(--ink);
-  font-size: var(--h3);
-  overflow-wrap: anywhere;
-}
-
-.empty .emptyTitle {
-  line-height: inherit;
-  letter-spacing: inherit;
-}
-
-.empty p {
-  margin: 0;
-  max-width: 60ch;
-}
-
-.tableWrap {
-  min-width: 0;
-  overflow-x: auto;
-  border-block: 1px solid var(--line);
-  background: var(--paper);
-}
-
-.tableWrap:focus-visible {
-  outline: 3px solid var(--focus);
-  outline-offset: 2px;
 }
 
 /* ------------------------------------------------------------------
@@ -1085,7 +953,6 @@
   .formActions,
   .pageActions,
   .sectionAction,
-  .recordActions,
   :global(.dialog-backdrop) {
     display: none;
   }

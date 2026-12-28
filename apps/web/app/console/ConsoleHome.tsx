@@ -409,7 +409,7 @@ function AgendaItem({ entry, clientName }: { entry: CalendarEntry; clientName: s
   );
 }
 
-export default function ConsoleHome() {
+export default function ConsoleHome({ publicBase = null }: { /** 참가자에게 알리는 주소. */ publicBase?: string | null }) {
   const router = useRouter();
   // The created event's screen is on its way (the list stays up meanwhile); said once, under the header, until the address changes.
   const [opening, startOpening] = useTransition();
@@ -973,6 +973,7 @@ export default function ConsoleHome() {
 
       {createOpen ? (
         <CreateEventDialog
+          publicBase={publicBase}
           clients={clientOptions}
           sources={state.events.map((event) => ({
             id: event.id,

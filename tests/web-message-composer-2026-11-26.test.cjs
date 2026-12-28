@@ -99,12 +99,11 @@ test('알림톡 chooses an approved template in the top zone and shows its note,
   // Rendered once at the composer level (compose screen + 템플릿 tab share it).
   assert.equal((SOURCE.match(/\{templateUseDialogNode\}/gu) ?? []).length, 1, 'one shared template-use dialog');
   // Server and form: the note is optional, 80 characters, and not sent to recipients.
-  // The editor lives in the 템플릿 tab drawer (shared split), not in the
-  // workspace source: assert on the drawer file directly.
-  const DRAWER = fs.readFileSync(path.join(DIR, 'templates/TemplateEditorDrawer.tsx'), 'utf8');
-  assert.match(DRAWER, /id="template-description"[\s\S]{0,200}maxLength=\{80\}/u);
-  assert.match(DRAWER, /받는 사람에게는 나가지 않습니다/u, 'the note never reaches recipients');
-  assert.match(SOURCE, /description: templateDraft\.description,/u);
+  // 템플릿을 고치는 일은 「템플릿 설정」의 창이 맡는다.
+  const steps = fs.readFileSync(path.join(DIR, 'templates/TemplateSteps.tsx'), 'utf8');
+  assert.match(steps, /<StepInput label="메모" value=\{typed\} maxLength=\{NOTE_MAX\}/u);
+  assert.match(fs.readFileSync(path.join(DIR, 'templates/template-model.ts'), 'utf8'), /export const NOTE_MAX = 80;/u, 'the server keeps 80 letters');
+  assert.match(steps, /받는 사람에게는 나가지 않습니다|받는 사람에게는 보이지 않습니다/u, 'the note never reaches recipients');
 });
 
 test('the choice cards are native radios inside a named group', () => {

@@ -162,7 +162,7 @@ test("rows carry a quiet 띄우기 / 내리기, the head line names what is on a
   // The code in use is the selected row's board in ProgramsWorkspace.
   assert.match(workspace, /<strong>\{line\.name\}<\/strong>/u);
   assert.doesNotMatch(workspace, />대형 화면 열기<\/ProductLink>/u, "2026-12-22 owner (2차): the screen opens from 라이브 이벤트 현황's 「화면 연결」 box");
-  assert.match(workspace, /대형 화면 꺼짐<\/StatusPill>\s*<ProductLink variant="ghost" href=\{settingsHref\}>행사 설정에서 켜기/u);
+  assert.match(workspace, /대형 화면 꺼짐<\/StatusPill>\s*<ProductLink variant="ghost" href=\{settingsHref\}>이벤트 진행에서 띄우기/u);
   // 통합 작업판 (AA7): the old separate 대형 화면 column is gone; its preview and label sit in the selected row.
   assert.doesNotMatch(workspace, /aria-label="지금 대형 화면"|styles\.studioScreen/u);
   assert.doesNotMatch(css, /\.studioScreen/u);
@@ -184,7 +184,7 @@ test("the programs screen is named 참여 프로그램 and no longer points at �
   const row = read("programs", "DrawEventRow.tsx");
   assert.doesNotMatch(row, /당일 무대 열기/u);
   assert.match(row, /RUN_LABEL: Record<DrawEvent\["kind"\], string> = \{ stage: "추첨 실행", lucky: "추첨 실행", vote: "투표 진행", roulette: "룰렛 진행" \}/u);
-  assert.match(row, /const stageHref = closeHref\(event\.kind === "vote" \? `\$\{base\}\/draws\/vote` : `\$\{base\}\/draws\$\{event\.hash\}`\);/u, "the way to the draws stage is unchanged, except the ranked vote, which has its own address (v1.2)");
+  assert.match(row, /const stageHref = event\.kind === "vote" \? `\$\{base\}\/draws\/vote` : `\$\{base\}\/draws\$\{event\.hash\}`;/u, "the way to the draws stage is unchanged, except the ranked vote, which has its own address (v1.2)");
 });
 
 test("the programs section of the design decision record keeps the 2026-12-01 reopening", () => {
@@ -252,8 +252,4 @@ test("W27: no venue-screen tab lives on this page; the doorway dispatches the gl
   assert.doesNotMatch(workspace, /송출 설정/u);
   assert.match(css, /\.screenSteps \{ flex-basis: 100%;/u, "the order of use sits on its own line");
   assert.match(workspace, /기본 안내로 전환/u);
-  const panel = read("programs", "ScreenManagementPanel.tsx");
-  assert.equal(panel.split("onSend(").length - 1, 1, "one send, from the confirmation");
-  assert.match(panel, /onClick=\{\(\) => \{ setWithdrawn\(false\); setAsked\(\{[^}]*\}\); \}\}>보여주기/u, "보여주기 only asks");
-  assert.match(panel, /<ConsoleConfirm[\s\S]*?onConfirm=\{[\s\S]*?onSend\(target, asked\.expected\);[\s\S]*?onCancel=/u);
 });

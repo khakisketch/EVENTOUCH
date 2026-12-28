@@ -116,12 +116,7 @@ test('manual overdue follows the same rule as the existing needsAttention', () =
   assert.equal(model.needsAttention(due, NOW), true, 'helper and record rule agree on a due manual reservation');
 });
 
-test('channel groups keep SMS/LMS together and never drop an unknown channel', () => {
-  assert.equal(list.listChannelGroup('SMS'), 'SMS');
-  assert.equal(list.listChannelGroup('LMS'), 'SMS');
-  assert.equal(list.listChannelGroup('MMS'), 'MMS');
-  assert.equal(list.listChannelGroup('ALIMTALK'), 'ALIMTALK');
-  assert.equal(list.listChannelGroup('PIGEON'), 'OTHER');
+test('the two kinds keep every text together and never drop an unknown channel', () => {
   const rows = [
     base({ id: 'sms', channel: 'SMS' }),
     base({ id: 'lms', channel: 'LMS' }),

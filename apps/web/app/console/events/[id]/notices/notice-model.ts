@@ -17,6 +17,13 @@ export type Notice = NoticeWords & {
   /** 예전 화면에서 고쳐 두기만 하고 참가자에게 아직 보이지 않은 글이 있다. */ waiting: boolean;
 };
 
+/** 서버가 받는 공지 내용의 길이. 넘는 글은 뒷부분이 말없이 잘리므로(server/commands/preparation.js) 저장하기 전에 알린다. */
+export const BODY_MAX = 3000;
+export function bodyProblem(body: string): string {
+  const over = body.trim().length - BODY_MAX;
+  return over > 0 ? `내용이 너무 깁니다. ${over.toLocaleString("ko-KR")}자를 줄여 주세요. 굵은 글씨, 링크, 사진도 글자 수에 들어갑니다.` : "";
+}
+
 function words(source: Loose): NoticeWords {
   return { title: text(source.title), body: text(source.body), pinned: source.pinned === true, color: noticeHex(source.color), textColor: noticeHex(source.textColor) };
 }
@@ -54,12 +61,14 @@ export function shownTargetsOf(notice: Notice, shown: Shown): Target[] {
   return [...(notice.published ? [{ kind: "phones" as const }] : []), ...(shown.main ? [{ kind: "main" as const }] : []), ...shown.tvs.map((tv) => ({ kind: "screen" as const, id: tv.id }))];
 }
 
-/** 참가자 휴대폰에서 공지사항이 보이는지: open 보임 · early 아직 행사를 공개하지 않음 · off 화면 꾸미기에서 숨겨 둠 */
-export type PhoneState = "open" | "early" | "off";
+/** 참가자 휴대폰에서 공지사항이 보이는지: open 보임 · early 아직 행사를 공개하지 않음 · off 화면 꾸미기에서 숨겨 둠 · closed 보관해서 참가자 화면을 닫음 */
+export type PhoneState = "open" | "early" | "off" | "closed";
 export function phoneStateOf(event: Loose, workspace: Loose): PhoneState {
+  const stage = text(event.stage).toUpperCase();
+  if (stage === "ARCHIVED") return "closed";
   const page = record(record(workspace.pageExperience)?.published);
   if (page?.showAnnouncements === false || normalizeHomeMenus(page?.homeMenus).hidden.includes("notice")) return "off";
-  return ["READY", "LIVE", "ENDED"].includes(text(event.stage).toUpperCase()) ? "open" : "early";
+  return ["READY", "LIVE", "ENDED"].includes(stage) ? "open" : "early";
 }
 
 /** 줄의 상태 말(「휴게실 TV와 참가자 휴대폰에 나오는 중」). hot = TV에 나오는 중. */
@@ -70,7 +79,7 @@ export function noticeWhere(notice: Notice, shown: Shown, phones: PhoneState): {
   const hot = shown.main || lit.length > 0;
   const base = places.length ? `${placeWords(places)}에 나오는 중`
     : !notice.published ? "아직 띄우지 않음"
-      : phones === "early" ? "행사를 공개하면 참가자 휴대폰에 나옵니다" : "참가자 휴대폰에서 공지사항을 숨겨 두었습니다";
+      : phones === "early" ? "행사를 공개하면 참가자 휴대폰에 나옵니다" : phones === "closed" ? "지금은 참가자 휴대폰에 나오지 않습니다" : "참가자 휴대폰에서 공지사항을 숨겨 두었습니다";
   return { note: [base, ...extra].join(" · "), hot };
 }
 

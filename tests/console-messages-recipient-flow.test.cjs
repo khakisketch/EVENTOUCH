@@ -8,10 +8,7 @@
 const { test } = require('node:test');
 const { readMessageWorkspaceSource } = require('./helpers/message-sources.cjs');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
 
-const ROOT = path.join(__dirname, '..');
 const SOURCE = readMessageWorkspaceSource();
 const CSS = require('./helpers/message-sources.cjs').readMessageStyles();
 
@@ -68,7 +65,6 @@ test('API surface is unchanged and styling uses tokens only', () => {
   assert.match(SOURCE, /message\.retry/u);
   assert.match(SOURCE, /message\.sync/u);
   assert.match(SOURCE, /message\.cancel/u);
-  assert.match(SOURCE, /template\.save/u);
   assert.match(CSS, /scroll-margin-top/u);
   assert.match(CSS, /var\(--surface-muted\)/u);
   assert.doesNotMatch(CSS, /#[0-9a-fA-F]{3,8}\b/u);

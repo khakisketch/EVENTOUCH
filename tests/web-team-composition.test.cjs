@@ -73,7 +73,7 @@ test("reopened 2026-11-20 (디자인 시스템 적용): count tabs that also nar
 
 // Reopened 2026-12-28 (owner: 모두 가운데 팝업): the member detail was docked beside the list; it is a centred popup like every other window.
 test("member detail is a centred popup, owner-only, and keeps the role and account write contracts", () => {
-  assert.match(team, /title=\{memberRow\.name\}\s+presentation="popup"/u, "a centred popup, never a side panel");
+  assert.match(team, /<ConsoleDialog\s+title=\{memberRow\.name\}/u, "a centred popup, never a side panel");
   assert.match(team, /memberRow && state\.canManageTeam/u, "no popup for members without team permission");
   assert.doesNotMatch(team + css, /memberLayout|dockSlot|presentation="inspector"/u, "nothing sits beside the list");
   assert.match(team, /canClose=\{\(\) => \{ requestCloseMember\(\); return false; \}\}/u, "every dismissal goes through the role panel");
@@ -105,7 +105,7 @@ test("event permissions read as a three-bar gauge with four named levels", () =>
   assert.match(team, /draft\.includes\("all"\) \? \["all"\] : \[\.\.\.new Set\(draft\)\]/u);
   assert.match(team, /\/api\/events\/\$\{encodeURIComponent\(chosen\.id\)\}\/members/u);
   // Drawer: levels first, the eight scopes only on request, one orange save.
-  assert.match(team, /title=\{`\$\{editingAccount\.name\} · 쓰기 권한`\}\s+presentation="popup"/u);
+  assert.match(team, /title=\{`\$\{editingAccount\.name\} · 쓰기 권한`\}/u);
   assert.match(team, /직접 선택/u);
   assert.match(team, /\{customOpen \? \(\s*<div role="group"/u, "the eight scopes stay folded until asked for");
   assert.match(team, /<em>추천<\/em>/u);

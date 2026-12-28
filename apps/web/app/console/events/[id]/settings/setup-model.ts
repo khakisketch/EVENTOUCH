@@ -31,7 +31,13 @@ export function rangeProblem(start: string, end: string): string {
 
 // ---- 행사 이름·날짜 ----
 export type BasicsKey = "name" | "date" | "time" | "client" | "slug";
-export const SLUG = /^[a-z0-9-]{1,50}$/;
+/** 줄표로 시작하는 주소는 서버가 참가자에게 열어 주지 않는다(server/public-events.js). */
+export const SLUG = /^[a-z0-9][a-z0-9-]{0,49}$/;
+/** 지금 적은 주소가 왜 안 되는지. 비어 있거나 괜찮으면 빈 말. */
+export function slugProblem(slug: string): string {
+  if (!slug || SLUG.test(slug)) return "";
+  return slug.startsWith("-") ? "첫 글자는 영문 소문자나 숫자로 적어 주세요." : "영문 소문자와 숫자, 줄표(-)로만 적어 주세요.";
+}
 export function basicsCall(next: Basics, saved: Basics): Call {
   return { command: "event.basics.save", payload: basicsSavePayload(next, saved, Number(saved.capacity) || 0) };
 }
@@ -155,6 +161,11 @@ export function scheduleNote(items: readonly ScheduleItem[]): string {
   return first ? `${items.length}개 · 첫 일정 ${first.start} ${first.title}` : "아직 없습니다";
 }
 export const venueNote = (venue: VenueFields): string => venue.name.trim() || venue.address.trim() || "아직 없습니다";
+/** 화면 꾸미기의 「자세한 설정」에서 휴대폰에 안 보이게 해 둔 것. 고쳐도 휴대폰에 안 나오는 까닭을 그 줄에 적는다. */
+export function hiddenOnPhone(workspace: Loose): { date: boolean; schedule: boolean; venue: boolean } {
+  const page = record(record(workspace.pageExperience)?.published);
+  return { date: page?.showSchedule === false, schedule: page?.showPrograms === false, venue: page?.showVenue === false };
+}
 /** 줄에 다 보이지 않는 글의 앞부분. */
 export function shortWords(value: string, max = 40): string {
   const plain = value.replace(/\s+/g, " ").trim();

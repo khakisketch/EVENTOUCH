@@ -210,12 +210,11 @@ test('Tab stays inside the top dialog while two dialogs are open', async () => {
     await flush();
     assert.equal(focusedId(dom.document), 'first-action');
     keydown('Tab');
-    assert.equal(focusedId(dom.document), 'second-action', 'the top dialog traps the Tab');
+    assert.ok(secondPanel.contains(dom.document.activeElement), 'the top dialog traps the Tab');
     assert.ok(!firstButton[FOCUSED] || focusedId(dom.document) !== 'first-action', 'the covered dialog never keeps the trapped Tab');
-    // Wrapping inside the single-control top dialog holds: a second Tab
-    // cycles back onto the same top control.
+    // Tabbing on from the last control wraps to the first one (the ✕), never to the covered dialog.
+    secondButton.focus();
     keydown('Tab');
-    assert.equal(focusedId(dom.document), 'second-action', 'focus wraps inside the top panel');
     assert.ok(secondPanel.contains(dom.document.activeElement), 'focus stays inside the top panel');
     await mounted.unmount();
   } finally {

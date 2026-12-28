@@ -397,12 +397,7 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
   // new fingerprint and therefore a fresh id. Entries clear only on proven
   // success or a settled non-retryable 4xx; network errors, >=500, 408 and
   // malformed success payloads keep the entry for a same-request retry.
-  // The create slot additionally tracks attempted: false at confirm staging
-  // (no bytes sent yet), true once executeCampaignCreate actually posts.
-  // Guards that must distinguish "staged but unsent" from "transmitted but
-  // unconfirmed" (failedReloadBlocked) key on attempted, never on mere
-  // slot presence.
-  const campaignCreateRef = useRef<{ fingerprint: string; commandId: string; attempted: boolean } | null>(null);
+  const campaignCreateRef = useRef<{ fingerprint: string; commandId: string } | null>(null);
   const retryRefs = useRef(new Map<string, { fingerprint: string; commandId: string }>());
   const syncRefs = useRef(new Map<string, { fingerprint: string; commandId: string }>());
   const cancelRefs = useRef(new Map<string, { fingerprint: string; commandId: string }>());
@@ -2141,8 +2136,7 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
     // Definite failure closure: dismissing the review discards the staged
     // confirmation, its tick, and the staged slot. Clearing the slot forces
     // the next review to stage a fresh commandId, so returning with an
-    // unchanged draft still reopens; nothing was transmitted (attempted stays
-    // false until executeCampaignCreate posts), so no ambiguity is created.
+    // unchanged draft still reopens; nothing was transmitted, so no ambiguity is created.
     campaignCreateRef.current = null;
     setSendPending(null);
     setComposeDialogOpen(false);

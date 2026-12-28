@@ -239,7 +239,8 @@ async function updateEvent(ctx, input) {
   const end = requireText(ctx, input.end, '종료 시간', 5, 'end');
   const capacity = toCapacityNumber(input.capacity);
   const price = Number(input.price === undefined ? workspace.price : input.price);
-  if (!/^[a-z0-9-]+$/.test(slug)) throw ctx.fail(400, '행사 주소 코드를 확인하세요', 'slug');
+  // 줄표로 시작하는 주소는 참가자 페이지가 열리지 않는다(server/public-events.js). 예전에 그렇게 저장된 행사의 다른 값은 그대로 고칠 수 있다.
+  if (!(slug === event.slug ? /^[a-z0-9-]+$/ : /^[a-z0-9][a-z0-9-]*$/).test(slug)) throw ctx.fail(400, '행사 주소 코드를 확인하세요', 'slug');
   if (slug !== event.slug) {
     const duplicate = await ctx.client.query('SELECT 1 FROM events WHERE slug = $1 AND id <> $2 LIMIT 1', [slug, event.id]);
     if (duplicate.rowCount) throw ctx.fail(409, '이미 사용 중인 행사 주소 코드입니다', 'slug');

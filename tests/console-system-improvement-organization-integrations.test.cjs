@@ -133,7 +133,7 @@ test('new orgs compose simulation-only; a disconnected provider blocks an immedi
   assert.match(MESSAGES, /발송 연결이 없어 연습 기록만 남습니다/, 'new-org mock-only copy is explicit');
   assert.doesNotMatch(MESSAGES, /요청은 ‘연결 필요’ 상태로 기록만 남습니다/, 'the composer no longer promises a 연결 필요 record for an immediate send');
   const retry = MESSAGES.slice(MESSAGES.indexOf('async function executeRetry'), MESSAGES.indexOf('async function syncCampaign'));
-  assert.match(retry, /storedSimulate = campaign\.simulate/, 'retries key off the stored campaign mode');
+  assert.match(retry, /const payload = \{ id: campaign\.id \};/, 'a retry names only the stored campaign; the server keeps its mode');
   assert.doesNotMatch(retry, /campaignDraft\.simulate/, 'retries never read the composer override');
   const simOnly = loadIsNewOrgSimOnly();
   assert.equal(simOnly({ orgIsolated: true, connected: false }), true, 'fresh disconnected org is simulation-only');

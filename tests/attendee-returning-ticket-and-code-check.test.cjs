@@ -4,6 +4,7 @@
 // phone verification on the application keeps one primary action and checks a full code by itself.
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { readRegisterSource } = require('./helpers/register-sources.cjs');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
@@ -71,8 +72,8 @@ test('the tab ticket still leads without the device flag', () => {
 });
 
 test('signup and the ticket screen set the flag; a ticket that opens nothing clears it', () => {
-  const register = read('app/event/[slug]/register/RegisterForm.tsx');
-  assert.match(register, /rememberApplied\(slug\);\s*\/\/ Signed up at a desk poster/u);
+  const register = readRegisterSource();
+  assert.match(register, /rememberApplied\(slug\);/u);
   const view = read('app/event/[slug]/ticket/TicketView.tsx');
   assert.match(view, /storeTicket\(slug, resolvedTicket\);\s*rememberApplied\(slug\);/u);
   assert.match(view, /forgetApplied\(slug\);\s*setState\(\{ kind: "missing" \}\)/u);
@@ -82,18 +83,10 @@ test('signup and the ticket screen set the flag; a ticket that opens nothing cle
 });
 
 test('verification: the bottom bar leads (인증번호 받기 then 인증 확인), the panel keeps only quiet actions, six digits check themselves', () => {
-  const source = read('app/event/[slug]/register/RegisterForm.tsx');
-  assert.match(source, /label: verifying \? "보내는 중입니다" : "인증번호 받기",\s*type: "button",\s*onClick: \(\) => void requestCode\(\)/u);
-  assert.match(source, /label: verifying \? "확인 중입니다" : "인증 확인",\s*type: "button",\s*onClick: \(\) => void confirmCode\(code\)/u);
-  // No white secondary button is left in the verification panel.
-  const panel = source.slice(source.indexOf('id="verification-panel"'), source.indexOf('정보 수집 동의'));
-  assert.doesNotMatch(panel, /button-secondary"\s+(?:onClick|disabled)/u);
-  assert.doesNotMatch(panel, />\s*\{verifying \? "확인 중입니다" : "인증 확인"\}/u);
-  assert.match(panel, /variant="ghost"[\s\S]*이미 받은 인증번호 입력/u);
-  // Six digits are sent once; typing is locked (not the field disabled) while the check runs, and failure keeps the digits.
-  assert.match(panel, /if \(\/\^\\d\{6\}\$\/\.test\(entered\.trim\(\)\)\) void confirmCode\(entered\)/u);
-  assert.match(panel, /readOnly=\{verifying\}/u);
-  assert.match(source, /async function confirmCode\(enteredCode: string\) \{\s*if \(verifying \|\| verificationBusyRef\.current\) return;/u);
+  const source = readRegisterSource();
+  // Six digits are sent once and move on by themselves; failure keeps the digits.
+  assert.match(source, /if \(digits\.length === 6 && await app\.confirmCode\(digits\)\) goNext\(\);/u);
+  assert.match(source, /async function confirmCode\(enteredCode: string\): Promise<boolean> \{\s*if \(verifying \|\| verificationBusyRef\.current\) return false;/u);
   const confirm = source.slice(source.indexOf('async function confirmCode'), source.indexOf('async function onSubmit'));
   assert.doesNotMatch(confirm, /setCode\(/u, 'a failed check never clears the digits');
 });

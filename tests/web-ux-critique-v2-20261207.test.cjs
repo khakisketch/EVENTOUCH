@@ -28,22 +28,13 @@ test('V2-2 (AA7): choosing a program on a phone opens it on its own view at the 
   assert.match(css, /\.studioGrid\[data-view="detail"\] > \.studioList \{ display: none; \}/u);
 });
 
-test('V2-3: the report names the denominator of its entry rate', () => {
-  const tsx = read('events', '[id]', 'reports', 'ReportsWorkspace.tsx');
-  assert.match(tsx, /data-rate-basis>\{state\.metrics\.cancellationReview > 0 \? "신청 상태 기준 등록" : "취소 제외 등록"\} \{state\.metrics\.total\}명 대비/u);
-  assert.match(tsx, /<span>누적 입장률<\/span>/u);
-});
-
-test('V2-4: the header review names the screen it opens, and the phone preview says where to publish', () => {
-  const hub = read('events', '[id]', 'AttendeeScreenHub.tsx');
-  const preview = read('events', '[id]', 'content', 'ContentPhonePreview.tsx');
-  assert.match(hub, /변경 사항 검토<span className=\{styles\.reviewTarget\} aria-hidden="true"> · \{target\?\.label\}<\/span>/u);
-  assert.match(preview, /항목을 열어 「게시 검토」로 게시하면 참가자에게 보입니다\./u);
+test('V2-3: the entry count names what it is out of', () => {
+  const tsx = read('events', '[id]', 'analysis', 'StatsHome.tsx');
+  assert.match(tsx, /<dt>입장한 사람<\/dt><dd><b>\{count\(entered\)\}<\/b>명\{whole \? \(facts\.people\.approved \? ` · 참가 확정 /u);
 });
 
 test('V2-6: the team screen explains the gap between 전체 and the role chips without reviving the staff filter', () => {
   const tsx = read('team', 'TeamWorkspace.tsx');
-  assert.match(tsx, /data-people-total-note>전체 \{state\.accounts\.length\}명에는 위 역할 칩에 없는 계정 \{otherRoleCount\}명이 포함돼 있습니다\./u);
-  assert.doesNotMatch(tsx, /data-people-total-note>[^<]*현장 스태프/u);
+  assert.match(tsx, /data-people-total-note>전체 \{state\.accounts\.length\}명에는 현장 스태프 \{otherRoleCount\}명이 들어 있습니다\./u);
   assert.match(tsx, /\(\["AGENCY", "MANAGER"\] as const\)\.map\(\(role\) => \{/u);
 });

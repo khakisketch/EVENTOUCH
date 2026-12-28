@@ -114,7 +114,7 @@ test('the console names the event list by the screen it is on and notes a kind t
   assert.match(theme, /\{ label: "프로그램 화면의 이벤트 \(표시·순서\)", keys: \["lucky", "roulette", "vote", "quiz", "qa", "survey", "stamp", "photo", "board"\] \}/u);
   assert.match(theme, /const MENU_LABELS = HOME_MENU_LABELS;/u);
   assert.doesNotMatch(theme, /moduleOptions|moveHomeProgram|개별 프로그램|추가 메뉴/u);
-  assert.match(read('app/console/events/[id]/content/ContentWorkspace.tsx'), /unavailableMenus: featureUnavailableMenus\(new Set\(features\)\)/u);
+  assert.match(read('app/console/events/[id]/settings/SetupPhone.tsx'), /unavailable: \[\.\.\.featureUnavailableMenus\(features\)/u, 'the phone beside 행사 설정 leaves the same kinds out');
   assert.deepEqual(plain(extras.homeRowState({ rouletteConfig: { status: 'CLOSED', prizes: [{}] }, booths: [{}], venue: { name: ' ', map: null } })), { roulette: { status: 'CLOSED', hasPrizes: true }, boothCount: 1, venueFilled: false });
   assert.deepEqual(plain(extras.emptyExtraMenus([], MODULES, true, { roulette: null, boothCount: 0, venueFilled: false })).slice(0, 2), ['roulette', 'stamp']);
 });

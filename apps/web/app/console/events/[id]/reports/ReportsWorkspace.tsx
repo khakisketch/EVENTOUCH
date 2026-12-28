@@ -87,7 +87,7 @@ function reportDeck(report: Report, eventName: string, evidence: EvidenceByKind)
 
 const REPORT_SOURCE_LABELS = {
   venue: "행사 장소", participants: "참가자", checks: "입장 기록", responses: "응답",
-  modules: "참여 프로그램", groups: "참가자 그룹", booths: "부스", questions: "질문",
+  modules: "이벤트", groups: "참가자 그룹", booths: "부스", questions: "질문",
   photos: "사진", survey: "설문 응답", draw: "럭키드로우",
 } as const;
 type ReportSource = keyof typeof REPORT_SOURCE_LABELS;
@@ -159,8 +159,8 @@ function savedReportWarnings(snapshot: ReportSnapshot | null | undefined): strin
   }
   const programs = damaged(snapshot?.programs);
   const booths = damaged(snapshot?.booths);
-  if (programs && booths) lines.push("저장된 참여 프로그램과 부스 정보를 확인할 수 없습니다.");
-  else if (programs) lines.push("저장된 참여 프로그램 정보를 확인할 수 없습니다.");
+  if (programs && booths) lines.push("저장된 이벤트와 부스 정보를 확인할 수 없습니다.");
+  else if (programs) lines.push("저장된 이벤트 정보를 확인할 수 없습니다.");
   else if (booths) lines.push("저장된 부스 정보를 확인할 수 없습니다.");
   if (damaged(snapshot?.survey)) lines.push("저장된 만족도 정보를 확인할 수 없습니다.");
   if (damaged(snapshot?.photos)) lines.push("저장된 승인 사진 정보를 확인할 수 없습니다.");

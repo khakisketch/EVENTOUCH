@@ -37,26 +37,22 @@ test('저장 → 공개 → 참가자 카드까지 색이 이어지고 같은 3:
   assert.match(web, /NOTICE_MIN_CONTRAST = 3/);
 });
 
-test('행사 페이지 공지 작성 화면이 색 고르기를 쓴다', () => {
-  const content = read('apps', 'web', 'app', 'console', 'events', '[id]', 'content', 'ContentWorkspace.tsx');
-  assert.match(content, /<NoticeColorPicker /);
-  assert.match(content, /color: noticeDraft\.color,\s*textColor: noticeDraft\.textColor/);
-  assert.match(content, /label: "카드 색"/);
+test('공지 쓰기의 「카드 색」 단계가 색 고르기를 쓰고, 읽기 어려운 짝은 저장하지 못한다', () => {
+  const flow = read('apps', 'web', 'app', 'console', 'events', '[id]', 'notices', 'NoticeFlow.tsx');
+  assert.match(flow, /<NoticeColorPicker color=\{words\.color\} textColor=\{words\.textColor\}/);
+  assert.match(flow, /noticeColorProblem\(words\.color, words\.textColor\)/);
 });
 
-test('참가자의 공지 목록(메뉴)과 콘솔 미리보기도 같은 색을 그린다 — 스토리 카드만이 아니다', () => {
+test('참가자의 공지 목록(메뉴)도 같은 색을 그린다 — 스토리 카드만이 아니다', () => {
   const list = read('apps', 'web', 'app', 'event', '[slug]', 'GuideNoticeList.tsx');
   assert.match(list, /noticeInk\(color, textColor\)/);
   assert.match(list, /data-colored=/);
   assert.match(read('apps', 'web', 'app', 'event', '[slug]', 'public-event.module.css'), /\.noticeList li\[data-colored\] h2/);
-  assert.match(read('apps', 'web', 'app', 'console', 'events', '[id]', 'content', 'ContentPhonePreview.tsx'), /color: item\.color,\s*textColor: item\.textColor/);
 });
 
-test('공지 색 고르기는 한 칸으로 접혀 있고 이름 붙은 조합을 고른다 (owner 2026-12-14: 너무 어렵다)', () => {
+test('공지 색 고르기는 접지 않고 다 보이며 이름 붙은 조합을 고른다 (owner 2026-12-14: 너무 어렵다 · 2026-12-28: 접힘 금지)', () => {
   const picker = read('apps', 'web', 'app', 'console', 'events', '[id]', 'NoticeColorPicker.tsx');
-  assert.match(picker, /<details className=\{styles\.picker\}/);
-  assert.doesNotMatch(picker, /<details className=\{styles\.picker\}[^>]*\bopen\b/, 'closed by default');
+  assert.doesNotMatch(picker, /<details/);
   for (const name of ['기본', '파랑', '초록', '빨강', '노랑', '검정']) assert.match(picker, new RegExp(`name: "${name}"`));
   assert.match(picker, /직접 고르기/);
-  assert.match(picker, /noticeColorProblem\(color, textColor\)/);
 });

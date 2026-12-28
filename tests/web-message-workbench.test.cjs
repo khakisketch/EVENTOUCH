@@ -16,10 +16,9 @@ const css = require('./helpers/message-sources.cjs').readMessageStyles();
 // an inline composer anymore. Blocked reloads land on the real submit.
 test('handoff, template use and failed-reload recovery route to the compose screen', () => {
   assert.match(source, /messages\/compose\?copy=/u, 'reload routes through the compose route');
-  assert.match(source, /messages\/compose\?template=/u, 'template use routes through the compose route');
+  assert.match(fs.readFileSync(path.join(__dirname, '../apps/web/app/console/events/[id]/messages/templates/TemplatesHome.tsx'), 'utf8'), /\/messages\/compose\?template=/u, 'template use routes through the compose route');
   assert.match(source, /messages\/compose\?edit=/u, 'reservation edit routes through the compose route');
   assert.match(source, /readRecipientStatusHandoff\(window\.location\.search\)/u, 'the roster handoff applies on the list');
-  assert.match(source, /function reportBlockedReload\(\)/u);
   assert.match(source, /document\.getElementById\("campaign-submit"\)/u, 'the blocked recovery lands on the submit');
   assert.match(source, /id="message-history-search"/u);
   // Writing column plus the preview as the narrow side column.

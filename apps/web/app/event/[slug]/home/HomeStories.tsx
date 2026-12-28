@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from "react";
 import RichText from "../../../ui/RichText";
 import { richImageIds } from "../../../../lib/rich-text";
 import { noticeHex, noticeInk } from "../../../../lib/notice-color";
@@ -342,41 +342,6 @@ function StoryViewer({ stories, account, index, onIndex, onShow, onClose }: {
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
           </button>
         </div>
-      </div>
-    </div>
-  );
-}
-
-/** The story viewer as a still picture, for the console phone preview: the same bars, account line and card the
- * attendee gets on opening 공지사항, showing `index`, drawn in place (no backdrop, timer or gestures). */
-export function StoryStill({ stories, index, account, height, footer }: {
-  stories: HomeStory[];
-  index: number;
-  account: StoryAccount;
-  height: number;
-  footer?: ReactNode;
-}) {
-  const at = Math.min(Math.max(index, 0), stories.length - 1);
-  const story = stories[at];
-  if (!story) return null;
-  return (
-    <div className={S.viewer} style={{ width: "100%", height }} data-story-still="">
-      <div className={S.bars} aria-hidden="true">
-        {stories.map((item, i) => <i key={item.id} data-state={i <= at ? "done" : undefined} />)}
-      </div>
-      <div className={S.top}>
-        <span className={S.avatar} aria-hidden="true">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          {account.avatar ? <img src={account.avatar} alt="" decoding="async" /> : <NoticeIcon pinned={false} />}
-        </span>
-        <span className={S.kind}><b>{account.name}</b>{storyTime(story.at) ? <time dateTime={story.at}>{storyTime(story.at)}</time> : null}</span>
-        {story.pinned ? <span className={S.pin}>고정</span> : null}
-      </div>
-      <div className={S.stage} style={{ cursor: "default" }}>
-        <div className={S.slide} data-active="">
-          <StorySlide story={story} imageSrc={account.imageSrc} />
-        </div>
-        {footer}
       </div>
     </div>
   );

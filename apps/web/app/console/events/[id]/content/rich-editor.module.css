@@ -18,6 +18,11 @@
   border-color: var(--danger);
 }
 
+/* 편집기를 읽는 동안: 도구 줄과 글 칸을 합친 높이를 미리 잡아 둔다. */
+.wait {
+  min-height: 274px;
+}
+
 .toolbar {
   display: flex;
   flex-wrap: wrap;

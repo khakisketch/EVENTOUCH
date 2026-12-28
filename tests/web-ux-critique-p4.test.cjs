@@ -12,7 +12,6 @@ const programs = read(eventDir, "programs/ProgramsWorkspace.tsx");
 const programsCss = read(eventDir, "programs/programs.module.css");
 const draws = read(eventDir, "draws/DrawsWorkspace.tsx");
 const drawsCss = read(eventDir, "draws/draws.module.css");
-const rewardsCss = read(eventDir, "rewards/rewards.module.css");
 const staffCss = read(__dirname, "../apps/web/app/staff/staff-event-work.module.css");
 
 test("U1: 종료 is the destructive role and still asks first", () => {
@@ -41,13 +40,8 @@ test("U1: the draws tally refresh is a real disabled control, not a lookalike", 
   assert.match(draws, /onClick=\{refreshVoteTally\} disabled=\{tallyLoading \|\| writeLocked \|\| state\.teams\.length === 0\}/u);
 });
 
-test("U1: a reward row keeps one meta line on desktop, the code gets its own line on phones", () => {
-  assert.match(rewardsCss, /@media \(min-width: 769px\)\s*\{[^}]*\.rowLine\s*\{\s*flex-wrap:\s*nowrap/su);
-  assert.match(rewardsCss, /\.rowLine > \.codeLine\s*\{\s*flex-basis:\s*100%/u);
-});
-
 test("U7: the badge auto-print toggle and its hint are hidden at phone width", () => {
-  assert.match(staffCss, /@media \(max-width: 768px\)\s*\{\s*\.barToggle,\s*\.barHint\s*\{\s*display:\s*none/u);
+  assert.match(staffCss, /@media \(max-width: 768px\)\s*\{\s*\.barToggle\s*\{\s*display:\s*none/u);
 });
 
 test("U7: a saved auto-print preference does not keep printing from the console bar at phone width", () => {
@@ -58,13 +52,6 @@ test("U7: a saved auto-print preference does not keep printing from the console 
 
 test("U1: the program detail's only footer action, 편집, reads as a button (secondary), not plain text", () => {
   assert.match(programs, /variant="secondary"\s+disabled=\{lockReason !== null \|\| props\.locked \|\| !props\.featureOn\}\s+aria-describedby=\{lockReason \? `module-lock-\$\{module\.id\}` : undefined\}\s+onClick=\{props\.onEdit\}\s*>\s*편집/u);
-});
-
-// 2026-12-08 console behavior pass (L3b): defects found by the full-screen audit.
-test("C-17: with no photo anywhere the section tiles carry no 비어 있음 chip and one sentence says so", () => {
-  const photos = read(eventDir, "photos/EvidencePhotosWorkspace.tsx");
-  assert.match(photos, /section\.count > 0 \? `\$\{section\.count\}장` : state\.photos\.length \? <StatusPill tone="wait" size="sm">비어 있음<\/StatusPill> : null/u, "the chip only tells the empty sections apart once some section has photos");
-  assert.match(photos, /title=\{state\.photos\.length \? "이 구간에는 아직 등록된 사진이 없습니다\." : "아직 등록된 사진이 없습니다\."\}/u);
 });
 
 test("B4: a switched-off program type keeps its 「기능 켜기」 link at full opacity (the disabled rule must not win)", () => {

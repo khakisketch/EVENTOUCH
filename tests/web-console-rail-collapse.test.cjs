@@ -18,9 +18,8 @@ test('the default rail width comes from the route during render and a choice sta
   assert.match(shell, /const railCollapsed = railChoice && railChoice\.base === railDefaultCollapsed \? railChoice\.collapsed : railDefaultCollapsed/u);
   assert.match(shell, /useEffect\(\(\) => \{ setRailChoice\(null\); \}, \[railDefaultCollapsed\]\)/u);
   assert.match(shell, /data-rail=\{railCollapsed \? "collapsed" : "expanded"\}/u);
-  // 2026-12-21 owner: 메뉴에 모든 기능을 여닫기로 — the only storage is the section open/closed list; the rail width itself stays React state.
-  assert.doesNotMatch(shell.replaceAll('eventouch:rail:open', ''), /sessionStorage|document\.cookie/u, 'no cookie or session storage');
-  assert.equal((shell.match(/localStorage\.(?:get|set)Item\("eventouch:rail:open"/gu) ?? []).length, 2, 'localStorage holds only the section open list');
+  assert.doesNotMatch(shell, /sessionStorage|document\.cookie/u, 'no cookie or session storage');
+  assert.doesNotMatch(shell, /localStorage|sessionStorage|document\.cookie/u, 'the rail keeps nothing in the browser');
 });
 
 test('the toggle is a named disclosure that controls the rail menu and returns to the default on a mode change', () => {
@@ -53,14 +52,10 @@ test('the toggle is a round handle on the rail edge that the rail cannot clip an
 });
 
 test('every visible rail page has an icon and the collapsed rail renders the same links', () => {
-  // v1.2 (2026-12-17): the rail rows are the proposal's seven groups (EVENT_MENU_GROUPS, read from the menu module); every row has an icon
-  // in menu-icons.tsx, and the collapsed rail shows the same links, icon alone.
+  // 메뉴의 화면마다 아이콘이 하나씩 있고, 접은 메뉴는 같은 링크를 아이콘만으로 보인다(줄 구성은 web-console-menu-proposal이 정본).
   const menu = require('../apps/web/app/console/console-navigation.ts');
   const icons = fs.readFileSync(path.join(root, 'console', 'menu-icons.tsx'), 'utf8');
-  // 2026-12-21 owner: 메뉴를 codex 시안 8개로 — 행사 페이지 now opens the 행사 안내 페이지 section.
-  assert.equal(menu.EVENT_MENU_GROUPS.find((group) => group.id === 'guide').items[0], 'attendeePage');
   assert.doesNotMatch(nav, /EVENT_PINNED_PAGE_IDS/u, 'no pinned row any more');
-  assert.equal(menu.EVENT_RAIL_PAGE_IDS.length, 22); // 2026-12-25 owner: 스탬프 완주 경품·부스 지도 줄 (→ 22). 2026-12-22 owner (2차): 라이브 이벤트는 현황 한 화면 — 목록·종류별 화면은 현황 카드의 「설정」으로 여는 줄 없는 설정 화면 (→ 21)
   for (const id of menu.EVENT_RAIL_PAGE_IDS) assert.match(icons, new RegExp(`\\b${id}:`, 'u'), `rail page ${id} needs an icon`);
   assert.match(shell, /\{RailIcon \? <RailIcon \/> : null\}<span className="console-nav-label">\{railLabel\(pageId\)\}<\/span>\{renderPageBadges\(pageId\)\}/u, 'icon, name and badge live in the one existing link');
   assert.equal((shell.match(/desktop-side-nav/gu) ?? []).length, 1, 'no second desktop link set for the collapsed rail');

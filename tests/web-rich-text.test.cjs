@@ -38,7 +38,7 @@ const lib = load('lib/rich-text.ts');
 const plain = (value) => JSON.parse(JSON.stringify(value));
 const parseRichText = (source) => plain(lib.parseRichText(source));
 const richImageIds = (source) => plain(lib.richImageIds(source));
-const { richPlainText, richSummary, safeHref } = lib;
+const { richPlainText, safeHref } = lib;
 const serverText = require('../server/rich-text.js');
 
 test('a plain-text notice from before the editor reads the same: single breaks stay breaks, blank lines split paragraphs', () => {
@@ -59,7 +59,6 @@ test('marks, lists and escapes parse; an editor empty paragraph is only a blank 
   assert.equal(lists[0].items.length, 2);
   assert.equal(parseRichText('앞\n\n&nbsp;\n\n뒤').length, 2);
   assert.equal(richPlainText('- 하나\n- 둘'), '• 하나\n• 둘');
-  assert.equal(richSummary('**굵게**\n\n- 항목'), '굵게 • 항목');
 });
 
 test('links are limited to http(s), mail and phone; pictures are only event files', () => {

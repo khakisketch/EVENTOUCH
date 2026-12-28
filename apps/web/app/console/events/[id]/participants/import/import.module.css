@@ -208,15 +208,6 @@
   font-variant-numeric: tabular-nums;
 }
 .chips small { color: var(--muted); font-weight: var(--fw-strong); font-size: var(--small); }
-.phoneConfirm {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--s2);
-  min-height: 44px;
-  padding: var(--s1) 0;
-  font-weight: var(--fw-strong);
-  line-height: 1.5;
-}
 .errorList { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--danger-line); }
 .errorList li {
   display: grid;

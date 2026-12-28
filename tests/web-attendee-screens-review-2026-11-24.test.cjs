@@ -184,7 +184,7 @@ test('an existing ticket is offered first on the application, as a button', () =
 test('staff: the direction notice says "바뀐" only when the direction changed, one voice, and 3:14 not 03:14', () => {
   const work = read('app/staff/StaffEventWork.tsx');
   assert.match(work, /const directionChanged = Boolean\(directionReview && directionReview\.from !== null && directionReview\.from !== directionReview\.to\);/);
-  assert.match(work, /directionChanged \? "바뀐 데스크 방향을 확인한 뒤 진행하세요\." : "데스크 업무 방향을 확인한 뒤 진행하세요\."/);
+  assert.match(work, /directionChanged \? "바뀐 출입구 방향을 확인한 뒤 진행하세요\." : "출입구 방향을 확인한 뒤 진행하세요\."/);
   assert.match(work, /result\.alreadyIn \? "이미 입장했습니다"/);
   assert.doesNotMatch(work, /이미 입장했어요/);
   assert.match(work, /\{ hour: "numeric", minute: "2-digit" \}\)\.format\(date\)/);

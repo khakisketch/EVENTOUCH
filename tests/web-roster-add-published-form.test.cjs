@@ -124,10 +124,10 @@ test('every question is on screen in form order, required ones marked (owner 202
   const ready = form.readRosterAddForm(workspace());
   const doc = render({ fields: ready.fields });
   const direct = [...doc.body.children].filter((node) => node.tagName === 'DIV').map((node) => node.querySelector('label').textContent.trim());
-  assert.deepEqual(direct, ['식사 선택', '안내 수신', '요청 사항 (선택)', '담당자 메일 (선택)']);
+  assert.deepEqual(direct, ['식사 선택필수', '안내 수신필수', '요청 사항선택', '담당자 메일선택']);
   assert.ok(doc.querySelector('#participant-add-answer-meal').hasAttribute('required'));
   assert.ok(doc.querySelector('#participant-add-answer-agree').hasAttribute('required'));
-  assert.equal(doc.querySelector('label[for="participant-add-answer-meal"]').textContent.trim(), '식사 선택');
+  assert.equal(doc.querySelector('label[for="participant-add-answer-meal"]').textContent.trim(), '식사 선택필수', 'the mark is a word, never a colour or a star alone');
   const options = [...doc.querySelectorAll('#participant-add-answer-meal option')].map((node) => node.textContent);
   assert.deepEqual(options, ['선택하세요', '일반식', '채식']);
   assert.equal(doc.querySelector('details'), null, 'nothing is folded away');
@@ -190,8 +190,8 @@ test('the approved on-site handoff stays a button: no automatic entry or printin
 });
 
 test('the dialog keeps one primary and adds no new button', () => {
-  const dialog = listSource.slice(listSource.indexOf('title="참가자 추가"'), listSource.indexOf('title="그룹 지정"'));
-  assert.equal((dialog.match(/button-primary/g) || []).length, 1);
+  const dialog = listSource.slice(listSource.indexOf('title="참가자 추가"'), listSource.indexOf('<GroupSteps'));
+  assert.equal((dialog.match(/variant="primary"/g) || []).length, 1);
   const answers = fs.readFileSync(path.join(webRoot, 'app/console/events/[id]/participants/RosterAddAnswers.tsx'), 'utf8');
   assert.doesNotMatch(answers, /<button|ProductButton|button-secondary/);
   assert.match(dialog, /<RosterAddAnswers /);
@@ -204,9 +204,9 @@ test('the dialog says so when the saved form is newer than the published one, an
   assert.equal(rosterAddFormAhead({ publishedVersion: 5 }), false);
   assert.equal(rosterAddFormAhead({ formVersion: "7", publishedVersion: 5 }), false);
   assert.equal(rosterAddFormAhead({ formVersion: 3, publishedVersion: 0 }), false);
-  const dialog = listSource.slice(listSource.indexOf('title="참가자 추가"'), listSource.indexOf('title="그룹 지정"'));
+  const dialog = listSource.slice(listSource.indexOf('title="참가자 추가"'), listSource.indexOf('<GroupSteps'));
   assert.match(dialog, /state\.addFormAhead/);
-  assert.match(dialog, /신청 양식에 게시하지 않은 변경이 있습니다\. 신청 양식에서 게시하면 여기에도 반영됩니다\./);
+  assert.match(dialog, /양식 설정에서 바꾼 항목은 신청을 열면 여기에도 나옵니다\./);
   assert.match(dialog, /\/form`/);
 });
 
@@ -214,6 +214,6 @@ test('등록 방식 comes after the published questions, followed by the unpubli
   const list = fs.readFileSync(path.join(webRoot, 'app/console/events/[id]/participants/ParticipantList.tsx'), 'utf8');
   const answers = list.indexOf('<RosterAddAnswers fields=');
   const type = list.indexOf('<ConsoleChoiceGroup id="participant-add-type"');
-  const notice = list.indexOf('신청 양식에 게시하지 않은 변경이 있습니다');
+  const notice = list.indexOf('양식 설정에서 바꾼 항목은 신청을 열면 여기에도 나옵니다');
   assert.ok(answers > 0 && answers < type && type < notice);
 });

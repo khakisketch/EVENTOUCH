@@ -62,8 +62,7 @@ test("reopened 2026-11-20 (디자인 시스템 적용): count tabs with the quie
 });
 
 test("info and files are managed in one drawer with the write gates intact", () => {
-  assert.match(list, /presentation="popup"/u);
-  assert.match(list, /title=\{draft\.id \? "고객사 정보 수정" : "고객사 등록"\}/u);
+  assert.match(list, /title="고객사 정보 고치기"/u);
   // Files wait for a saved form: unsaved fields would go with the drawer that
   // closes to show the recovery panel.
   assert.match(list, /const filesLocked = writeLocked \|\| draftDiffers \|\| clientUncertain \|\| saving \|\| checkingClient \|\| uploading !== null;/u);
@@ -72,7 +71,7 @@ test("info and files are managed in one drawer with the write gates intact", () 
   assert.match(start, /void uploadAttachment\(client, kind, file\);[\s\S]*setDraft\(null\);/u, "upload recovery is visible on the page, not behind the scrim");
   // Removal stays behind the in-place confirm that names the client.
   assert.match(list, /removeSummary\(draftClient, removePending\.kind\)/u);
-  assert.match(list, /confirmLabel="제거한다"/u);
+  assert.match(list, /confirmLabel="지우기"/u);
   // Members without write permission see the same rows and a read-only drawer.
   assert.match(list, /else setViewing\(client\)/u);
   assert.match(list, /viewing && !state\.canManage/u);

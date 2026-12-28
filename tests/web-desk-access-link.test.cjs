@@ -19,9 +19,10 @@ function load(file) {
   return sandbox.exports;
 }
 const access = load(`${dir}/desk-access.ts`);
-const link = read(`${dir}/DeskAccessLink.tsx`);
-const css = read(`${dir}/desk-access-link.module.css`);
-const ops = read(`${dir}/OperationsWorkspace.tsx`);
+const flow = read(`${dir}/GateFlow.tsx`);
+const home = read(`${dir}/GateHome.tsx`);
+const link = flow.slice(flow.indexOf("function OtherDevice("), flow.indexOf("type Step ="));
+const qr = read("apps/web/app/console/console-ui/StepLink.tsx");
 
 test("HD5: the address is the console operations page with ?desk= and the confirmed direction", () => {
   assert.equal(access.deskAccessUrl("https://app.example.test", "ev-1", { id: "desk-9", action: "IN" }),
@@ -48,32 +49,25 @@ test("HD5: only a running IN or OUT desk offers the address", () => {
   assert.equal(eligible({ id: "d", action: "STAMP", open: true }), false);
 });
 
-test("HD5: the QR dialog says it is operators only and is framed unlike the attendee QRs", () => {
+test("HD5: the window says it is operators only, so it is not mistaken for the attendee poster", () => {
   assert.equal(access.DESK_ACCESS_BANNER, "운영자 전용 · 로그인 필요 · 참가자 티켓 아님");
-  assert.match(link, /DESK_ACCESS_BANNER/u);
-  assert.match(link, /주소 복사/u);
-  assert.match(link, />접속 QR</u);
-  assert.match(css, /\.frame\s*\{[^}]*border:\s*2px dashed/su, "a dashed frame, unlike the solid attendee poster");
-  assert.match(css, /\.banner\s*\{[^}]*border:\s*1px dashed/su);
-  assert.match(css, /word-break:\s*keep-all/u);
-  // 색은 토큰만. QR 바탕도 색상 코드 대신 흰 종이 토큰(--paper)을 쓴다(web-design-tokens-guard).
-  const hex = [...css.matchAll(/#[0-9a-fA-F]{3,8}\b/gu)].map((match) => match[0].toLowerCase());
-  assert.deepEqual(hex, []);
-  assert.match(css, /\.qr\s*\{[^}]*background:\s*var\(--paper\)/su, "the QR sits on the white paper token so a phone camera can read it");
+  assert.match(link, /\{DESK_ACCESS_BANNER\}/u);
+  assert.match(link, /이 주소를 열고 로그인하면/u);
+  assert.match(link, /useCopyAction\(url, "주소 복사", setError\)/u);
+  assert.match(link, /운영자 접속 QR/u);
+  assert.match(qr, /<QRCode value=\{url\}[^>]*bgColor="#ffffff"/u, "the QR sits on white so a phone camera can read it");
 });
 
 test("DESK-01/H2: the setup screen links the desk only through the console path (staff freeze stays)", () => {
-  // v1.2 (2026-12-17): /booths/staff (스탭 인증형) is a console route that this workspace names in comments; the frozen /staff screen is what stays unlinked, so comments are not code.
+  // v1.2 (2026-12-17): /booths/staff is a console route that comments may name; the frozen /staff screen is what stays unlinked, so comments are not code.
   const code = (source) => source.split("\n").filter((line) => !/^\s*(\/\/|\*|\/\*)/u.test(line)).join("\n");
-  for (const [name, source] of [["DeskAccessLink", link], ["desk-access", read(`${dir}/desk-access.ts`)], ["OperationsWorkspace", ops]]) {
+  for (const [name, source] of [["GateFlow", flow], ["desk-access", read(`${dir}/desk-access.ts`)], ["GateHome", home]]) {
     assert.doesNotMatch(code(source), /\/staff[`"/]/u, `${name} has no /staff link`);
     assert.doesNotMatch(source, /enterHref=/u, `${name} has no enterHref`);
     assert.doesNotMatch(source, /로그인 주소/u, `${name} has no login address copy`);
   }
-  // 슬롯은 가동 중인 입장·퇴장 데스크에만 채워진다.
-  assert.match(ops, /access=\{desk && \(state\.stage === "READY" \|\| state\.stage === "LIVE"\) && deskAccessEligible\(desk\) && \(desk\.action === "IN" \|\| desk\.action === "OUT"\) \? \(/u);
-  assert.match(ops, /<DeskAccessLink eventId=\{eventId\} deskId=\{desk\.id\}/u);
-  assert.match(ops, /\{poster\}\s*\{access\}/u, "it sits right under the attendee poster, in its own box");
+  // 받는 중인 출입구에서, 행사 준비·진행 중에만, 받을 권한이 있는 사람에게만 보인다.
+  assert.match(home, /add\(can\("check\.scan"\) && !problem && \(facts\.stage === "READY" \|\| facts\.stage === "LIVE"\) && deskAccessEligible\(gate\), "device", "다른 기기에서 열기"/u);
   // 참가자 안내판과 달리 인쇄하지 않는다: 접속 주소는 종이로 붙이는 물건이 아니다.
   assert.doesNotMatch(link, /window\.print|createPortal/u);
 });
@@ -93,17 +87,15 @@ test("DESK-03: a STAFF viewer runs the embedded desk only for desks assigned to 
   assert.match(entry, /canStart: may\("event\.stage"\), canPrepare: may\("desk\.save"\), canRegister: may\("participant\.create"\)/u);
   const work = read("apps/web/app/staff/StaffEventWork.tsx");
   assert.match(work, /if \(!desk \|\| switching \|\| writeLocked \|\| !operatorViewer\) return;/u);
-  assert.match(work, /!operatorViewer \? \(\s*\/\/[^\n]*\n\s*<span \/>\s*\) : \(/u, "one direction line only: the staff hint sentence");
+  assert.match(work, /\{activeTask === "desk" && selectedDesk && !directionReview && operatorViewer \? \(\s*<div className=\{prizeStyles\.modeSwitch\}/u, "only an operator account is offered the direction switch");
   // v1.2 (2026-12-17): the 현장 관리 tab row (OnsiteViewSwitch and its placeholder, HD5) is gone: the other 현장 screens are menu rows of their own, so the
   // 입장·퇴장 현황 header draws no tab row for any role and a staff account never sees a tab that leads past its desk.
   assert.doesNotMatch(entry, /OnsiteViewSwitch|titleSwitch=/u, "the desk header has no tab row");
   assert.doesNotMatch(read("apps/web/app/console/console-ui/ConsoleViewSwitch.tsx"), /OnsiteViewSwitch/u);
-  assert.match(read("apps/web/app/console/ConsoleShell.tsx"), /const staffViewer = shellData \? shellData\.role === "STAFF" : null;/u);
   assert.doesNotMatch(entry, /enterHref|href=[{"`]\/staff/u, "the console path never links the frozen /staff screen");
 });
 
-test("DESK-03: the access link keeps its copy fallback inside the QR drawer and names who can sign in", () => {
-  assert.match(link, /\{manual && !qrOpen \? manualField :/u);
-  assert.match(link, /\{manual \? manualField : null\}/u, "the selectable address also shows inside the drawer");
-  assert.match(link, /현장 운영 권한이 있는 운영자 계정이나 이 데스크에 배정된 스태프 계정/u);
+test("DESK-03: when copying fails the address stays on screen and the window says to pick it by hand", () => {
+  assert.match(qr, /<p className=\{styles\.url\}>\{url \|\|/u);
+  assert.match(qr, /복사하지 못했습니다\. 주소를 직접 골라 복사해 주세요\./u);
 });

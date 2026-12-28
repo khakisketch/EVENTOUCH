@@ -78,7 +78,7 @@ test('submit button id and labelling are preserved', () => {
 test('existing send, mock and cancel wording plus API surface are intact', () => {
   assert.match(SOURCE, /발송 요청/u);
   assert.match(SOURCE, /연습 기록/u);
-  assert.match(SOURCE, /발송을 취소할까요/u);
+  assert.match(SOURCE, /예약을 취소할까요/u);
   assert.match(SOURCE, /이미 발송이 시작된 메시지는 취소할 수 없습니다/u);
   assert.match(SOURCE, /postCommand\("message\.create-charset-reviewed", pending\.payload, pending\.id\)/u);
   assert.match(SOURCE, /confirmsCharsetReviewedMessageCreate\(pending\.id, pending\.payload, result\)/u);

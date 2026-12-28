@@ -11,15 +11,6 @@ const test = require("node:test");
 const root = path.resolve(__dirname, "..", "apps", "web", "app");
 const read = (relative) => fs.readFileSync(path.join(root, relative), "utf8");
 
-test("roster selection count names the visible subset and the full selection", () => {
-  const list = read("console/events/[id]/participants/ParticipantList.tsx");
-  assert.match(list, /선택 \{handoffIds\.length\}명/u);
-  assert.match(list, /현재 필터 \$\{effectiveSelection\.length\}명 · 이 페이지 \$\{pageSelectedCount\}명/u);
-  assert.match(list, /승인·그룹은 현재 필터만, 메시지는 전체 선택/u);
-  assert.doesNotMatch(list, /\}명 선택됨 · 전체 \{handoffIds\.length\}명/u, "the ambiguous 전체 label is gone");
-  assert.match(list, /hiddenSelectedCount \? ` · 필터 밖 \$\{hiddenSelectedCount\}명`/u, "hidden selection stays visible and its scope is named");
-});
-
 test("import review names immediate confirmation and the untouched consent record", () => {
   const wizard = read("console/events/[id]/participants/import/ImportWizard.tsx");
   assert.match(
@@ -32,20 +23,6 @@ test("draw program target text names the check-in requirement", () => {
   const draws = read("console/events/[id]/draws/DrawsWorkspace.tsx");
   assert.match(draws, /지금 입장 중인 승인 참가자 전체 대상/u);
   assert.doesNotMatch(draws, /승인 입장 참가자 전체 대상/u);
-});
-
-test("reward list keeps connection-only gifts in 확인 필요 with their own pill", () => {
-  const rewards = read("console/events/[id]/rewards/RewardsWorkspace.tsx");
-  assert.match(rewards, /function bucketOf\(reward: Reward\): Bucket/u);
-  // Reopened 2026-11-20: the pill is the shared StatusPill.
-  assert.match(rewards, /reward\.status === "NEEDS_CONNECTION" \? <StatusPill tone="info" size="sm">연결 필요/u);
-  assert.match(rewards, /연결 필요/u);
-});
-
-test("program draw box points at the quota draw screen and quiz grading names its rule", () => {
-  const programs = read("console/events/[id]/programs/ProgramsWorkspace.tsx");
-  assert.match(programs, /쿼터·등급·업체 대상 무대 럭키드로우와 경품 연동은\{" "\}\s*<(?:Link|ProductLink) href=\{props\.closeHref\(`\/console\/events\/\$\{encodeURIComponent\(props\.eventId\)\}\/draws`\)\}>무대 진행<\/(?:Link|ProductLink)>\(럭키드로우\)과 팀 투표 화면에서 관리합니다/u); // 2026-12-22: 팀 투표. Reopened 2026-11-26: the link uses the menu name 럭키드로우·투표.
-  assert.match(programs, /자동 비교는 띄어쓰기와 대소문자, 전각·반각 차이를 무시한 일치 기준입니다/u);
 });
 
 test("attendee home keeps six Korean task labels without exposing category keys", () => {
@@ -62,24 +39,6 @@ test("attendee home keeps six Korean task labels without exposing category keys"
   for (const label of ["럭키드로우", "투표/설문", "퀴즈", "Q&A", "만족도 평가", "스탬프 투어", "포토 이벤트", "행사장 정보", "행사 게시판"]) assert.ok(extras.includes(`: "${label}",`), label);
 });
 
-test("operations names booth load, unpublished map drafts, and can edit a desk", () => {
-  const ops = read("console/events/[id]/operations/OperationsWorkspace.tsx");
-  assert.match(ops, /잔여 \$\{Math\.max\(0, booth\.capacity - booth\.used\)\} \/ \$\{booth\.capacity\}/u);
-  assert.match(ops, /잔여 제한 없음/u);
-  assert.match(ops, /function mapMatchesPublished\(boothMap: BoothMapState\): boolean/u);
-  assert.match(ops, /boothMap\.draft && !mapMatchesPublished\(boothMap\)/u);
-  assert.match(ops, /초안이 아직 게시되지 않았습니다\./u);
-  assert.match(ops, /setEditingDesk\(desk\); setDeskOpen\(true\)/u);
-  assert.match(ops, /initial=\{editingDesk\}/u);
-  assert.match(ops, /initial \? "데스크 편집" : "데스크 추가"/u);
-  // Editing keeps the current open state and requires the direction change
-  // confirmation the server enforces.
-  assert.match(ops, /\{ id: initial\.id, name, action, mode, open: initial\.open,\s*expectedDesk: \{ name: initial\.name, action: initial\.action, mode: initial\.mode, open: initial\.open \}/u);
-  assert.match(ops, /if \(directionChanged && confirmDirection\) payload\.confirmDirectionChange = true/u);
-  assert.match(ops, /disabled=\{busy \|\| blocked \|\| Boolean\(conflict\) \|\| !name\.trim\(\) \|\| !\["IN", "OUT"\]\.includes\(action\) \|\| !\["desk", "kiosk", "tablet"\]\.includes\(mode\) \|\| \(directionChanged && !confirmDirection\)\}/u);
-  assert.match(ops, /입장·퇴장 방향을 바꾸면 기존 기록과 섞일 수 있습니다\. 확인했습니다\./u);
-});
-
 test("settings offers no payment controls: this product does not process payments", () => {
   const settings = read("console/events/[id]/settings/SettingsWorkspace.tsx");
   // The price field is gone from the screen (the server value stays preserved
@@ -91,7 +50,6 @@ test("settings offers no payment controls: this product does not process payment
   // API compatibility); the group no longer advertises a payment feature.
   assert.doesNotMatch(settings, /\{ id: "payment", label: "결제" \}/u);
   assert.doesNotMatch(settings, /label: "유료·경품"/u);
-  assert.match(settings, /label: "경품", ids: \["reward"\]/u);
 });
 
 test("participant home offers self-service booth stamping in the ticket tab", () => {

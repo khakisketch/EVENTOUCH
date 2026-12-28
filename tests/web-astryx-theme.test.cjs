@@ -1,6 +1,7 @@
 'use strict';
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
+const { readRegisterSource } = require('./helpers/register-sources.cjs');
 const fs=require('node:fs');
 const path=require('node:path');
 const web=path.join(__dirname,'../apps/web');
@@ -32,9 +33,9 @@ test('installed Astryx packages remain aligned to the verified release',()=>{
 test('registration exposes its primary submit intent through the attendee BottomAction',()=>{
   // Reopened 2026-11-20: the submit is the one primary of the BottomAction bar (inside the form, type submit),
   // not a ProductButton; the bar's primary is the strong event-color fill (BottomAction.module.css .primary).
-  const source=fs.readFileSync(path.join(web,'app/event/[slug]/register/RegisterForm.tsx'),'utf8');
+  const source= readRegisterSource();
   // Until the phone is verified (verifyStep) the same bar's primary is the verification step; the submit follows it.
-  assert.match(source,/<BottomAction[\s\S]*?primary=\{verifyStep \?[\s\S]*?\) : \{[\s\S]*?type: "submit"/u);
+  assert.match(source,/<BottomAction[\s\S]*?primary=\{action\}/u);
   assert.doesNotMatch(source,/<ProductButton[^>]*type="submit"/u);
   const css=fs.readFileSync(path.join(web,'app/event/[slug]/ui/BottomAction.module.css'),'utf8');
   assert.match(css,/\.primary\s*\{[^}]*background:\s*var\(--ev-accent/su);

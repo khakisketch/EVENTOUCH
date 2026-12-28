@@ -35,10 +35,19 @@ test('the console reads the configured public address by the server rule', () =>
   assert.equal(configuredPublicBase({ EVENTOUCH_PUBLIC_URL: 'https://events.example.com/app/' }), 'https://events.example.com/app');
 });
 
-test('the guide QR uses the configured public address before the console address', () => {
-  const qr = fs.readFileSync(path.join(web, 'app/console/events/[id]/page/AttendeeGuideQr.tsx'), 'utf8');
-  assert.match(qr, /setOrigin\(publicBase \?\? window\.location\.origin\)/u);
-  assert.match(qr, /new URL\(`\$\{origin\}\/event\/\$\{encodeURIComponent\(slug\)\}`\)/u, 'a path in the public address is kept');
-  const page = fs.readFileSync(path.join(web, 'app/console/events/[id]/page/page.tsx'), 'utf8');
-  assert.match(page, /publicBase=\{configuredPublicBase\(\)\}/u);
+test('every address handed to participants uses the configured public address before the console address', () => {
+  const event = (file) => fs.readFileSync(path.join(web, 'app/console/events/[id]', file), 'utf8');
+  assert.match(event('page/AttendeeGuideQr.tsx'), /new URL\(`\$\{publicBase \?\? window\.location\.origin\}\/event\/\$\{encodeURIComponent\(slug\)\}`\)/u, 'a path in the public address is kept');
+  assert.match(event('operations/DeskPoster.tsx'), /new URL\(`\$\{publicBase \?\? window\.location\.origin\}\/event/u);
+  for (const file of ['form/IntakeSteps.tsx', 'form/FormHome.tsx', 'participants/ParticipantList.tsx']) {
+    assert.match(event(file), /registerUrl\(publicBase \?\? window\.location\.origin, /u, `${file}: the application link`);
+    assert.doesNotMatch(event(file), /registerUrl\(window\.location\.origin/u);
+  }
+  // 「새 행사」 끝에서도 같은 창이 신청 링크를 준다.
+  const consoleFile = (file) => fs.readFileSync(path.join(web, 'app/console', file), 'utf8');
+  assert.match(consoleFile('page.tsx'), /<ConsoleHome publicBase=\{configuredPublicBase\(\)\} \/>/u);
+  assert.match(consoleFile('CreateEventDialog.tsx'), /<IntakeSteps eventId=\{made\} publicBase=\{publicBase\}/u);
+  for (const page of ['page/page.tsx', 'operations/page.tsx', 'booths/page.tsx', 'form/page.tsx', 'participants/page.tsx', 'participants/register/page.tsx']) {
+    assert.match(event(page), /publicBase=\{configuredPublicBase\(\)\}/u, page);
+  }
 });

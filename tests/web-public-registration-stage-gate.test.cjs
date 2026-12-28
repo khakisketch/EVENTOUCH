@@ -14,6 +14,7 @@
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+const { readRegisterSource } = require('./helpers/register-sources.cjs');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
@@ -114,9 +115,9 @@ test('public register closes on ENDED even with the intake flag on', () => {
 });
 
 test('a full event is named before the form, and the in-form refresh agrees', () => {
-  const form = read('event/[slug]/register/RegisterForm.tsx');
+  const form = readRegisterSource();
   const page = read('event/[slug]/register/page.tsx');
-  assert.match(page, /availability\.waitlist \? <AttendeeStateMessage kind="info" title=\{availability\.title\}/);
+  assert.match(form, /sub=\{trail\.depth === 0[\s\S]{0,200}?\$\{outcomeWords\(form\)\}/, 'the first question already says it goes to the waiting list');
   assert.match(page, /waitlist=\{availability\.waitlist\}/);
   assert.match(form, /signupAvailability\(\{ stage: next\.stage, registrationOpen: next\.registrationOpen, full: next\.full, approvalRequired: next\.approvalRequired \}\)/);
 });

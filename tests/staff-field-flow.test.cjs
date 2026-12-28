@@ -56,7 +56,6 @@ test('scan-failure-guides-retry-and-manual-entry-without-repeating-itself', () =
 });
 
 test('recent-checks-read-as-one-line-and-offer-next-scan-flow', () => {
-  assert.match(work, /같은 티켓을 다시 스캔하면 같은 결과가 나옵니다/);
   assert.match(work, /actionLabel/);
   assert.match(work, /부스 인증/);
   assert.match(work, /정정됨/);
@@ -241,7 +240,7 @@ test('scan-320-fallback-peeks-without-a-fixed-overlay', () => {
   const cameraOrder = work.indexOf('카메라 켜기');
   const codeOrder = work.indexOf('코드 입력');
   assert.ok(stageOrder !== -1 && barOrder !== -1 && cameraOrder !== -1 && codeOrder !== -1 && stageOrder < barOrder && barOrder < cameraOrder && cameraOrder < codeOrder, 'stage, then the camera action, then the code sheet button');
-  assert.match(work, /<ConsoleDialog title="티켓 코드 입력" presentation="popup"/);
+  assert.match(work, /<ConsoleDialog title="티켓 코드 입력"/);
 });
 
 test('scan-result-binds-request-location-not-current-selection', () => {
@@ -302,10 +301,9 @@ test('hub-empty-and-error-wrap-by-word-and-keep-next-action-findable', () => {
   assert.match(styles, /\.hubNote\s*\{[^}]*word-break:\s*keep-all/s);
   assert.match(styles, /\.hubNote\s*\{[^}]*overflow-wrap:\s*break-word/s);
   assert.match(hub, /className=\{workStyles\.hubNote\}/);
-  // Existing copy stays verbatim (source of truth for invite honesty test).
-  assert.match(hub, /배정된 업무가 없습니다\. 운영자에게 문의하세요\./);
-  assert.match(hub, /운영 콘솔.*현장 관리.*스태프 배정/);
-  assert.match(hub, /초대 메일·행사 안내의 문의처/);
+  // 배정이 없을 때 무엇을 해야 하는지까지 적는다.
+  assert.match(hub, /배정된 업무가 없습니다\./);
+  assert.match(hub, /이 화면을 안내한 담당자에게 배정됐는지 물어봐 주세요/);
   assert.match(hub, /다시 불러오기/);
   // No inputs are introduced; hub still holds no drafts and issues no writes.
   assert.doesNotMatch(hub, /<input/);

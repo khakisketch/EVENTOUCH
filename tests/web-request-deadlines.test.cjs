@@ -172,6 +172,8 @@ function engageReadWorld(fetch) {
     state: { kind: 'loading' },
     // The page reads the event's home color for its ground; the deadline tests do not care which.
     normalizeHomeStyle: () => ({ backgroundColor: '#B9DEF0' }),
+    // 휴대폰 퀴즈가 TV의 색을 쓴다(lib/phone-look): 이 시험들은 색을 보지 않는다.
+    phoneLook: () => null, parseLiveStyle: () => null,
     // Reopened 2026-11-19: the header also wears the published banner.
     readAttendeeTheme: () => ({}),
     questionTexts: { module: 'keep my unsent draft' },

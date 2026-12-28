@@ -41,8 +41,9 @@ test('줄마다 상태 하나와 할 일 하나', () => {
   assert.deepEqual(plain(row(REFUSED).notes), [{ text: '광고 문구가 있습니다.', bad: true }]);
   assert.match(row(CHANGE).notes[0].text, /〈approved〉의 고친 문구입니다/);
   assert.match(row(CHANGE).notes[1].text, /에 요청했습니다/);
-  assert.equal(model.firstLine(SMS.body), '첫 줄 티켓 링크');
-  assert.equal(model.firstLine('준비물은 {{준비물}}, {{이름}}님'), '준비물은 [준비물], 이름님', '직접 채울 칸은 괄호로 둔다');
+  const { firstLine } = loadWebModule(`${EVENT}/messages/shared/slot-words.ts`);
+  assert.equal(firstLine(SMS.body), '첫 줄 티켓 링크');
+  assert.equal(firstLine('준비물은 {{준비물}}, {{이름}}님'), '준비물은 [준비물], 이름님', '직접 채울 칸은 괄호로 둔다');
 });
 
 test('바뀐 것이 없으면 저장하지 않고, 승인된 문구를 바꾸면 고친 문구를 따로 저장한다', () => {

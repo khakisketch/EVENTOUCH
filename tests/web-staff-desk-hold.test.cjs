@@ -55,7 +55,7 @@ test("HD2: IN with a name tag starts at 네임택 인쇄; OUT, reentry and tag-l
 test("HD2: the wording leaves the paper check to the operator", () => {
   const note = (input) => hold.deskHoldNote({ action: "IN", nametag: true, printed: false, reentry: false, ...input });
   assert.equal(note({ printed: true }), "명찰이 나왔는지 확인하고 전달한 뒤 「다음 참가자」를 누르세요.");
-  assert.match(note({}), /「네임택 인쇄」/u);
+  assert.match(note({}), /「명찰 인쇄」/u);
   assert.match(note({}), /「인쇄 없이 다음」/u);
   assert.doesNotMatch(note({ action: "OUT" }), /명찰/u, "an exit has no name tag wording");
   assert.doesNotMatch(note({ nametag: false }), /명찰/u);
@@ -70,7 +70,7 @@ test("HD2: the wording leaves the paper check to the operator", () => {
 test("HD1: StaffEventWork turns off plainSuccess while held and adds no timer or advance path", () => {
   const plain = work.slice(work.indexOf("const plainSuccess ="), work.indexOf("const infoFailure"));
   assert.match(plain, /&& !deskHold;/u);
-  assert.match(work, /const deskHold = deskHoldActive\(\{/u);
+  assert.match(work, /const deskHold = !deskAuto && deskHoldActive\(\{/u);
   // 같은 autoMs 식과 같은 AutoAdvance: 한 명씩 처리 때는 plainSuccess가 false라 0이 된다.
   assert.match(work, /const autoMs = autoNext \? \(plainSuccess \? \(showDeskInfo \? 5000 : successBand \? 3000 : 1500\) : infoAuto \? 3000 : 0\) : 0/u);
   assert.equal((work.match(/<AutoAdvance /gu) ?? []).length, 1, "no second timer");
@@ -85,13 +85,13 @@ test("HD3: a scan during the hold is refused with the notice, never queued; Ente
   assert.match(handler, /if \(deskHold\) \{\s*refuseHeld\(\);\s*return true;\s*\}/u);
   assert.ok(handler.indexOf("if (scanRefused()) return;") < handler.indexOf("void submitTicket(code)", handler.indexOf("function onScannerCode")), "the refusal comes before the submit");
   assert.doesNotMatch(handler, /queue|pending.*push|setTimeout/iu, "nothing is kept for later");
-  assert.match(work, /const deskKeys = laptop && activeTask === "desk" && !sheet && !phoneLinkOpen && !deskHold;/u);
+  assert.match(work, /const deskKeys = laptop && activeTask === "desk" && !sheet && !phoneLinkOpen && !posterOpen && !deskHold;/u);
   assert.match(work, /function arrivalActionable\(\): boolean \{\s*\/\/[^\n]*\r?\n\s*if \(deskHold\) return false;/u, "the arrival card cannot act during the hold");
 });
 
 test("HD2: the print step has one primary and a ghost, the done step keeps 다음 참가자 as the primary", () => {
   const panel = work.slice(work.indexOf("{holdPrint ? ("), work.indexOf("{rewardHold ? rewardPanel : null}"));
-  assert.match(panel, /variant="primary" disabled=\{printPending\}[^>]*onClick=\{\(\) => setNametagResult\(result\)\}>\s*네임택 인쇄/u);
+  assert.match(panel, /variant="primary" disabled=\{printPending\}[^>]*onClick=\{\(\) => setNametagResult\(result\)\}>\s*명찰 인쇄/u);
   assert.match(panel, /variant="ghost"[^>]*onClick=\{prepareNextParticipant\}>인쇄 없이 다음/u);
   assert.match(panel, /variant="primary" disabled=\{writeLocked \|\| Boolean\(directionReview\) \|\| confirmingDirection\} onClick=\{prepareNextParticipant\}>\s*다음 참가자/u);
   assert.equal((panel.match(/variant="primary"/gu) ?? []).length, 2, "two branches, one rendered at a time");
@@ -155,7 +155,7 @@ test("HD4: a non-ticket burst of four or more characters is reported so its Ente
 test("DESK-04: an address naming a missing desk shows the notice and never picks another desk", () => {
   const initial = work.slice(work.indexOf("function initialDesk"), work.indexOf("function identityKey"));
   assert.match(initial, /if \(address\.id && !scope\.desks\.some\(\(desk\) => desk\.id === address\.id\)\) return undefined;/u);
-  assert.match(work, /주소의 데스크를 찾을 수 없습니다\. 데스크를 선택하세요\./u);
+  assert.match(work, /주소의 출입구를 찾을 수 없습니다\. 출입구를 선택하세요\./u);
   assert.match(work, /\{missingDeskId && !deskId \? <StaffNote tone="warn" role="alert">/u);
   assert.doesNotMatch(work, /sessionStorage|localStorage/u, "the field screen keeps nothing in device storage");
 });

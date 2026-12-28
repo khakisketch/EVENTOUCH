@@ -5,7 +5,7 @@
 
 import { useEffect, useState } from "react";
 import StepDialog from "../../../console-ui/StepDialog";
-import { StepAdd, StepChoice, StepInput, StepLine } from "../../../console-ui/StepParts";
+import { StepAdd, StepChoice, StepInput, StepLine, StepNote } from "../../../console-ui/StepParts";
 import { defaultTargets, parseTargetKeys, targetKey, targetKeys, type Target } from "../live-board/live-board-model";
 import type { ConsoleScreen, ScreenContent } from "../programs/screens-model";
 import { UNCERTAIN_NOTE, useScreenWriter } from "../programs/use-screens";
@@ -25,18 +25,19 @@ export function rememberTargets(eventId: string, targets: Target[]) {
   try { window.localStorage.setItem(storageKey(eventId), targetKeys(targets)); } catch { /* 저장소를 쓸 수 없으면 기억하지 않는다. */ }
 }
 
-export default function WhereStep({ eventId, title, fresh = false, progress, phoneNote, phoneFixed = false, tv = true, mainOn = false, mainNow = "기본 화면", tvs, workspace, already = [], busy = false, error = "", canEditTvs = true, startAt, onLaunch, onLater, onBack, onClose }: {
+export default function WhereStep({ eventId, title, fresh = false, progress, phoneNote, phoneFixed = false, tv: wanted = true, ended = false, mainOn = false, mainNow = "기본 화면", tvs, workspace, already = [], busy = false, error = "", canEditTvs = true, startAt, onLaunch, onLater, onBack, onClose }: {
   eventId: string; title: string;
   /** 방금 만들어 저장했으면 「저장했습니다」라고 말하고 「나중에 띄우기」를 준다. */ fresh?: boolean; progress?: number;
   /** 참가자 휴대폰에도 띄울 수 있을 때 그 줄의 설명. */ phoneNote?: string; /** 휴대폰에는 늘 올라간다(공지사항). */ phoneFixed?: boolean;
-  tv?: boolean; mainOn?: boolean; mainNow?: string;
+  tv?: boolean; /** 끝난 행사: TV에는 「행사가 종료되었습니다」만 나온다. */ ended?: boolean; mainOn?: boolean; mainNow?: string;
   tvs: Tvs; workspace: Record<string, unknown> | null;
   /** 이미 나오고 있는 화면. 다시 고를 필요가 없다. */ already?: Target[];
   busy?: boolean; error?: string; canEditTvs?: boolean;
   /** 끊긴 TV를 고치러 왔으면 그 TV. */ startAt?: string;
   onLaunch: (targets: Target[]) => void; onLater?: () => void; onBack?: () => void; onClose: () => void;
 }) {
-  const [stage, setStage] = useState<Stage>(startAt ? { at: "swap", id: startAt, from: "where" } : { at: "where" });
+  const tv = wanted && !ended;
+  const [stage, setStage] = useState<Stage>(startAt && !ended ? { at: "swap", id: startAt, from: "where" } : { at: "where" });
   const [picked, setPicked] = useState<Target[] | null>(null);
   const [fresher, setFresher] = useState<string[]>([]);
   const [name, setName] = useState("");
@@ -181,6 +182,9 @@ export default function WhereStep({ eventId, title, fresh = false, progress, pho
     );
   }
 
+  if (ended && !phoneNote) {
+    return <StepDialog stepKey="where" question="끝난 행사라 TV에 띄울 수 없습니다" sub={fresh ? `${quotedObject(title)} 저장했습니다.` : "TV에는 「행사가 종료되었습니다」가 나옵니다."} progress={progress} onBack={onBack} onClose={onClose} />;
+  }
   const reading = tv && tvs.read === "loading" && !tvs.view;
   const all = allowed.length > 0 && !open.length;
   return (
@@ -211,6 +215,7 @@ export default function WhereStep({ eventId, title, fresh = false, progress, pho
             onPress={() => { if (state === "on" || has(target)) toggle(target); else setStage({ at: "lost", id: screen.id, from: "where" }); }} />
         );
       }) : null}
+      {ended && wanted ? <StepNote>끝난 행사라 TV에는 띄울 수 없습니다.</StepNote> : null}
       {tv && canEditTvs ? (
         <div className={styles.actions}>
           <StepAdd disabled={busy || reading} onPress={() => setStage({ at: "connect" })}>TV 연결</StepAdd>

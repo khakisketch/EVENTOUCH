@@ -1,13 +1,14 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { readRegisterSource } = require('./helpers/register-sources.cjs');
 const fs = require('node:fs');
 const path = require('node:path');
 
 const app = path.join(__dirname, '..', 'apps', 'web', 'app');
 const read = (...parts) => fs.readFileSync(path.join(app, ...parts), 'utf8');
 const eventPage = read('event', '[slug]', 'page.tsx');
-const register = read('event', '[slug]', 'register', 'RegisterForm.tsx');
-const registerCss = read('event', '[slug]', 'register', 'register.module.css');
+const register = readRegisterSource();
+const registerCss = read('event', '[slug]', 'register', 'apply.module.css');
 const engage = read('event', '[slug]', 'engage', 'EngageClient.tsx');
 const ticketCss = read('event', '[slug]', 'ticket', 'ticket.module.css');
 const landingCss = read('landing.module.css');
@@ -23,11 +24,9 @@ test('U5b: the guide puts date, place and the one signup entry before the sectio
 });
 
 test('U5c: the consent notice is kept whole in a capped, keyboard-scrollable box; the required checkbox and progress line stay', () => {
-  assert.match(register, /<div className=\{styles\.consentText\} role="region" aria-label="정보 수집 안내 전문" tabIndex=\{0\}>\s*<p className="preserve-lines">\{consentText\}<\/p>/u);
-  assert.match(register, /id="consent"[\s\S]*?required/u);
-  assert.match(register, /필수 항목 \$\{pendingSteps\.length\}개 남음/u);
-  assert.match(registerCss, /\.consentText \{[^}]*max-height:\s*11rem;[^}]*overflow-y:\s*auto/su);
-  assert.match(registerCss, /\.page :global\(\[data-bottom-action\]\) \{[^}]*background:\s*var\(--ev-ground[^}]*border-top:/su, 'the submit bar is a solid strip, not a fade over the sheet');
+  assert.match(register, /<div className=\{styles\.notice\} role="region" aria-label="정보 수집 안내 전문" tabIndex=\{0\}><p>\{consentText\}<\/p>/u);
+  assert.match(register, /checked=\{agreed\}[\s\S]*?required/u);
+  assert.match(registerCss, /\.notice \{[^}]*overflow-y:\s*auto/su);
 });
 
 test('U6/U9: engage kind tabs carry the edge cue and the summary names the kinds it counts', () => {

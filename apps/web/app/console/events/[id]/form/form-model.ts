@@ -3,7 +3,7 @@
 
 import { randomCommandId } from "../../../../../lib/command-id";
 import { basicsSavePayload, readBasics, type Basics } from "../../../../../lib/event-basics-payload";
-import { consentTemplate } from "../../../../../lib/consent-template";
+import { consentTemplate, LEGACY_DEFAULT_CONSENT_TEXT } from "../../../../../lib/consent-template";
 import { formSyncState } from "../../../../../lib/form-publish-label";
 import { participantContactOf, publicRecoveryContact } from "../../../../../lib/public-recovery-contact";
 
@@ -111,6 +111,12 @@ export type RuleKey = keyof IntakeRule;
 export const ruleOf = (now: Intake): IntakeRule => ({
   capacity: Number(now.basics.capacity) || 0, approvalRequired: now.basics.approvalRequired, verificationRequired: now.basics.verificationRequired, contact: now.contact, consent: now.consentText,
 });
+/** 창을 열어 둔 사이 다른 곳에서 받는 방식이 바뀌었으면, 바뀐 것에 내가 고친 답만 얹은 것. 그대로면 null. */
+export function movedRule(before: IntakeRule, mine: IntakeRule, latest: IntakeRule): IntakeRule | null {
+  const keys = Object.keys(before) as RuleKey[];
+  const next: IntakeRule = { ...latest, ...Object.fromEntries(keys.filter((key) => mine[key] !== before[key]).map((key) => [key, mine[key]])) };
+  return keys.some((key) => next[key] !== mine[key]) ? next : null;
+}
 export const CONTACT_MAX = 200;
 export const CONSENT_MAX = 3000;
 /** 서버가 저장하는 모양(공백 한 칸, 앞뒤 공백 없음). */
@@ -178,6 +184,18 @@ export function consentWords(now: Intake, consent: string): string {
   if ([consentTemplate("", ""), consentTemplate(now.name, ""), consentTemplate(now.name, now.contact)].includes(consent)) return "기본 문구";
   const words = consent.replace(/\s+/g, " ").trim();
   return words.length > 40 ? `${words.slice(0, 40)}…` : words;
+}
+
+/** 기본 문구의 보관 기간을 그대로 쓰는지. 그 줄은 법률 검토를 받기 전의 초안이고, 적힌 기간이 지나도 시스템이 지우지 않는다. */
+const RETENTION = consentTemplate("", "").split("\n").find((line) => line.startsWith("보유 기간")) ?? "";
+export const isDraftConsent = (consent: string): boolean => RETENTION !== "" && consent.includes(RETENTION);
+
+/** 신청을 막지는 않지만 그대로 두면 곤란한 것. 여는 확인 화면, 「신청 받는 방식」, 신청을 받는 중인 줄이 같은 말을 쓴다. */
+export function intakeWarnings(now: Intake, rule: Pick<IntakeRule, "contact" | "consent"> = ruleOf(now)): string[] {
+  return [
+    ...(tidyContact(rule.contact) || now.venueContact ? [] : ["문의처가 없습니다. 티켓을 잃은 참가자가 연락할 곳이 없습니다."]),
+    ...(rule.consent.trim() === LEGACY_DEFAULT_CONSENT_TEXT ? ["개인정보 동의 안내가 한 줄짜리 옛 문구입니다. 「기본 문구로 채우기」로 바꿔 주세요."] : []),
+  ];
 }
 
 /** 참가 신청 페이지의 전체 주소. */

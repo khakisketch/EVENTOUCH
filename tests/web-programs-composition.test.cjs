@@ -115,12 +115,10 @@ test('reopened 2026-11-20: 프로그램 만들기 is a template chooser over the
   assert.match(chooser, /TEMPLATE_GROUPS\.filter\(.*\)\.map/u);
   assert.match(chooser, /templateProgramKind\(template\) === kind/u, 'a kind screen offers only its own templates');
   // v1.2 (2026-12-17): the ranked vote tile opens its own address (/draws/vote); the other draw tiles keep the draws screen.
-  assert.match(chooser, /closeHref\(template\.id === "vote" \? `\/console\/events\/\$\{encodeURIComponent\(eventId\)\}\/draws\/vote` : `\/console\/events\/\$\{encodeURIComponent\(eventId\)\}\/draws/u, 'draw tiles open the draws screen settings (룰렛·럭키번호·무대 추첨) and 순위 투표 its own screen');
+  assert.match(chooser, /href=\{template\.id === "vote" \? `\/console\/events\/\$\{encodeURIComponent\(eventId\)\}\/draws\/vote` : `\/console\/events\/\$\{encodeURIComponent\(eventId\)\}\/draws/u, 'draw tiles open the draws screen settings (룰렛·럭키번호·무대 추첨) and 순위 투표 its own screen');
   // Reopened 2026-11-24 (H3): the dashed non-button box became a plain line; a switched-off tile links to the setting; the dialog has a visible close.
   assert.match(chooser, /새 템플릿이 준비되면 이 목록에 추가됩니다/u);
   assert.doesNotMatch(chooser, /기획안/u);
-  assert.match(chooser, /기능 켜기/u);
-  assert.match(chooser, /<ConsoleDialog [^>]*stickyChrome/u);
   assert.doesNotMatch(chooser, /스탬프|빙고/u, 'unbuilt game types get no tile');
   assert.match(css, /\.templateGroup ul\s*\{[^}]*grid-template-columns/su);
 });
@@ -136,7 +134,7 @@ test('응답·검토 tab: one doorway, an inline panel of the second tab, same h
   assert.match(workspace, /items=\{tabSpec\.tabs\}/u, 'the workspace draws the shared tabs');
   assert.match(workspace, /data-workspace-section=\{REVIEW_TAB_ID\}/u, 'the review panel is registered with the tab strip');
   assert.doesNotMatch(drawer, /presentation="drawer"|<ConsoleDialog/u, 'the review is no longer a dialog');
-  assert.match(dialog, /presentation\?: "modal" \| "popup"/u);
+  assert.match(dialog, /presentation\?: "stage" \| "steps"/u, 'no side panel is offered any more');
   assert.match(drawer, /onManage\(question, true\)/u, 'answer-and-publish reuses manageQuestion');
   assert.match(drawer, /onManage\(question, false\)/u, '답변만 저장 reuses manageQuestion');
   assert.match(drawer, /onRequestPhoto\(photo, "APPROVED"\)/u);
@@ -211,7 +209,6 @@ test('참여 프로그램 tabs (V3.3 V36, W27): 전체 프로그램 | 응답·�
   assert.doesNotMatch(workspace, /drawerOpen && state\.canManage/u, 'no conditional drawer mount any more');
   // The header keeps one primary; the optional way back is a plain button on phones. ScreenControls stay.
   assert.match(workspace, /프로그램 만들기/u);
-  assert.match(workspace, /handoffReturn && phone \? <AttendeeScreenMenu items=/u);
   assert.match(workspace, /<DeviceFrame variant="screen"/u);
   assert.match(css, /\.tabPanel\[hidden\] \{ display: none; \}/u);
 });

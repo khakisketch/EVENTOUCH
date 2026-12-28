@@ -23,7 +23,8 @@ test('every console screen that shows the loading panel names the shape of its s
     const source = fs.readFileSync(file, 'utf8');
     for (const match of source.matchAll(/<ConsoleStatePanel\b[^>]*kind="loading"[^>]*>/gu)) {
       seen += 1;
-      assert.match(match[0], /shape="(overview|list|form|cards|split)"/u, `${path.relative(APP, file)} gives the skeleton a shape`);
+      // BoothFrame은 세 화면이 함께 써서 모양을 받아 그대로 넘긴다.
+      assert.match(match[0], /shape=(?:"(overview|list|form|cards|split)"|\{shape\})/u, `${path.relative(APP, file)} gives the skeleton a shape`);
     }
   }
   assert.ok(seen >= 19, `expected the 19 loading panels to stay on the shared state, saw ${seen}`);
@@ -57,47 +58,44 @@ test('route changes keep the previous screen: no generic route-level fallback fi
 
 test('the first-paint skeleton body is the shape each screen draws for itself, by registry id', () => {
   // Every registry page names the screen file that draws its loading panel and the shape it draws there.
+  const at = (name) => `console/events/[id]/${name}`;
   const SCREENS = {
     events: ['console/ConsoleHome.tsx', 'cards'],
     clients: ['console/clients/ClientsList.tsx', 'list'],
     team: ['console/team/TeamWorkspace.tsx', 'list'],
-    overview: ['console/events/[id]/EventOverview.tsx', 'overview'],
-    participants: ['console/events/[id]/participants/ParticipantList.tsx', 'list'],
-    // v1.2 (2026-12-17): the thin menu routes reuse the work screen of their parent, so they name that screen and its loading shape.
-    participantOnsite: ['console/events/[id]/participants/ParticipantList.tsx', 'list'],
-    participantRegistration: ['console/events/[id]/participants/registration/RegistrationWorkspace.tsx', 'form'],
-    participantImport: ['console/events/[id]/participants/import/ImportWizard.tsx', 'form'],
-    messages: ['console/events/[id]/messages/MessagingWorkspace.tsx', 'list', '{listPageId}'], // v1.2: the list header's page id follows the row (messages, templates, scheduled)
-    messageCompose: ['console/events/[id]/messages/MessagingWorkspace.tsx', 'form', 'messageCompose'],
-    messageTemplates: ['console/events/[id]/messages/MessagingWorkspace.tsx', 'list'],
-    messageScheduled: ['console/events/[id]/messages/MessagingWorkspace.tsx', 'list'],
-    operations: ['console/events/[id]/operations/OperationsWorkspace.tsx', 'list'],
-    live: ['console/events/[id]/live/LiveWorkspace.tsx', 'cards'],
-    programs: ['console/events/[id]/programs/ProgramsWorkspace.tsx', 'list'],
-    ...Object.fromEntries(['programsDraw', 'programsPoll', 'programsQuiz', 'programsQa', 'programsSurvey', 'programsPhoto', 'programsBoard'].map((id) => [id, ['console/events/[id]/programs/ProgramsWorkspace.tsx', 'list']])),
-    booths: ['console/events/[id]/operations/OperationsWorkspace.tsx', 'list'],
-    boothsStaff: ['console/events/[id]/operations/OperationsWorkspace.tsx', 'list'],
-    // 2026-12-25 owner: 완주 경품과 지도는 같은 화면의 각자 메뉴 줄
-    boothsGoal: ['console/events/[id]/operations/OperationsWorkspace.tsx', 'list'],
-    boothsMap: ['console/events/[id]/operations/OperationsWorkspace.tsx', 'list'],
-    draws: ['console/events/[id]/draws/DrawsWorkspace.tsx', 'list'],
-    drawsVote: ['console/events/[id]/draws/DrawsWorkspace.tsx', 'list'],
-    drawsRoulette: ['console/events/[id]/draws/DrawsWorkspace.tsx', 'list'],
-    drawsLucky: ['console/events/[id]/draws/DrawsWorkspace.tsx', 'list'],
-    photos: ['console/events/[id]/photos/EvidencePhotosWorkspace.tsx', 'cards'],
-    content: ['console/events/[id]/content/ContentWorkspace.tsx', 'split'],
-    contentProgram: ['console/events/[id]/content/ContentWorkspace.tsx', 'split'],
-    contentVenue: ['console/events/[id]/content/ContentWorkspace.tsx', 'split'],
-    attendeePage: ['console/events/[id]/page/ThemeWorkspace.tsx', 'split'],
-    form: ['console/events/[id]/settings/fields/FieldsWorkspace.tsx', 'form'],
-    rewards: ['console/events/[id]/rewards/RewardsWorkspace.tsx', 'list'],
-    settings: ['console/events/[id]/settings/SettingsWorkspace.tsx', 'form'],
-    reports: ['console/events/[id]/reports/ReportsWorkspace.tsx', 'overview'],
-    analysis: ['console/events/[id]/analysis/PeriodAnalysisWorkspace.tsx', 'overview'],
-    screensStatus: ['console/events/[id]/screens-status/ScreensStatusWorkspace.tsx', 'cards'],
-    // 2026-12-22 owner: 라이브 진행 → 라이브 이벤트 현황, 전광판 장면 탭
-    liveBoard: ['console/events/[id]/live-board/LiveBoardWorkspace.tsx', 'cards'],
-    programsScene: ['console/events/[id]/scenes/ScenesWorkspace.tsx', 'cards'],
+    overview: [at('home/EventHome.tsx'), 'overview'],
+    form: [at('form/FormHome.tsx'), 'split'],
+    participants: [at('participants/ParticipantList.tsx'), 'list'],
+    participantOnsite: [at('participants/ParticipantList.tsx'), 'list'],
+    participantImport: [at('participants/import/ImportWizard.tsx'), 'form'],
+    messages: [at('messages/MessagingWorkspace.tsx'), 'list'],
+    messageScheduled: [at('messages/MessagingWorkspace.tsx'), 'list'],
+    messageCompose: [at('messages/MessagingWorkspace.tsx'), 'form', 'messageCompose'],
+    messageTemplates: [at('messages/templates/TemplatesHome.tsx'), 'list'],
+    operations: [at('operations/GateHome.tsx'), 'list'],
+    liveBoard: [at('live-board/LiveBoardWorkspace.tsx'), 'cards'],
+    // 예전 「대형 화면」 주소는 이벤트 진행으로 보낸다.
+    screensStatus: [at('live-board/LiveBoardWorkspace.tsx'), 'cards'],
+    programsPhoto: [at('posts/PostsHome.tsx'), 'cards'],
+    programsBoard: [at('posts/PostsHome.tsx'), 'cards'],
+    rewards: [at('rewards/RewardsHome.tsx'), 'list'],
+    booths: [at('booths/BoothHome.tsx'), 'list'],
+    boothsGoal: [at('booths/GoalHome.tsx'), 'form'],
+    boothsMap: [at('booths/BoothMap.tsx'), 'split'],
+    reports: [at('reports/ReportsWorkspace.tsx'), 'overview'],
+    photos: [at('photos/PhotosHome.tsx'), 'cards'],
+    analysis: [at('analysis/StatsHome.tsx'), 'overview'],
+    settings: [at('settings/SettingsWorkspace.tsx'), 'list'],
+    content: [at('notices/NoticesWorkspace.tsx'), 'list'],
+    // 예전 주소는 행사 설정의 팝업으로 보낸다.
+    contentProgram: [at('settings/SettingsWorkspace.tsx'), 'list'],
+    contentVenue: [at('settings/SettingsWorkspace.tsx'), 'list'],
+    attendeePage: [at('page/ThemeWorkspace.tsx'), 'split'],
+    // 메뉴에는 없지만 주소로 열리는 예전 화면.
+    live: [at('live/LiveWorkspace.tsx'), 'cards'],
+    programsScene: [at('scenes/ScenesWorkspace.tsx'), 'cards'],
+    ...Object.fromEntries(['programs', 'programsDraw', 'programsPoll', 'programsQuiz', 'programsQa', 'programsSurvey'].map((id) => [id, [at('programs/ProgramsWorkspace.tsx'), 'list']])),
+    ...Object.fromEntries(['draws', 'drawsVote', 'drawsRoulette', 'drawsLucky'].map((id) => [id, [at('draws/DrawsWorkspace.tsx'), 'list']])),
   };
   const navigation = read('console/console-navigation.ts');
   const union = navigation.slice(navigation.indexOf('export type ConsolePageId'), navigation.indexOf('export type ConsolePageScope'));
@@ -109,7 +107,7 @@ test('the first-paint skeleton body is the shape each screen draws for itself, b
   assert.deepEqual(mapped, Object.fromEntries(Object.entries(SCREENS).map(([id, [, shape]]) => [id, shape])));
   for (const [id, [file, shape, header]] of Object.entries(SCREENS)) {
     const source = read(file);
-    assert.match(source, new RegExp(`kind="loading"\\s+shape="${shape}"`, 'u'), `${id}: ${file} draws its loading panel as "${shape}"`);
+    assert.match(source, new RegExp(`(?:kind="loading"\\s+|<BoothFrame [^>]*)shape="${shape}"`, 'u'), `${id}: ${file} draws its loading panel as "${shape}"`);
     if (header) assert.match(source, new RegExp(`pageId=${header.startsWith('{') ? header.replace(/[{}]/g, '\\$&') : `"${header}"`}[\\s\\S]{0,400}?kind="loading"\\s+shape="${shape}"`, 'u'), `${id}: that panel sits under its own header`);
   }
 });
@@ -161,13 +159,9 @@ test('a pressed console link shows a small, quiet, accessible pending cue', () =
   const shell = read('console/ConsoleShell.tsx');
   assert.match(shell, /<div id=\{NAV_STATUS_ID\} className="sr-only" role="status" \/>/u, 'one live region, always rendered');
   // Menu links (행사/전체 행사, 고객사, 팀·권한, shortcuts, rail pages, phone menu pages), the brand link and the account menu's three links.
-  assert.equal((shell.match(/<NavLinkPending\b/gu) ?? []).length, 12); // 2026-12-21 owner: 메뉴를 codex 시안 8개로 (section links in the rail and the phone menu)
-  // The links that are not menu rows carry it too: tab segments, event switcher items, task rows.
-  // v1.2 (2026-12-17): the event-page index (EventPageSwitch) is gone with the old menu, so the tab segments are the one switch link.
-  const view = read('console/console-ui/ConsoleViewSwitch.tsx');
-  assert.equal((view.match(/<NavLinkPending edge \/>/gu) ?? []).length, 1, 'segments (the event-page index is gone)');
-  assert.match(view, /\{inert \? null : <NavLinkPending edge \/>\}/u, 'the held tab row of a skeleton has no cue');
-  assert.equal((read('console/console-ui/ConsoleTaskQueue.tsx').match(/<NavLinkPending edge \/>/gu) ?? []).length, 2, 'both task layouts');
+  assert.equal((shell.match(/<NavLinkPending\b/gu) ?? []).length, 11);
+  // The links that are not menu rows carry it too: the tab row of a menu and the event switcher items.
+  assert.match(read('console/console-ui/SectionTabs.tsx'), /<NavLinkPending \/>/u, 'the tabs of one menu');
   assert.equal((read('console/console-ui/EventSwitcher.tsx').match(/<NavLinkPending edge \/>/gu) ?? []).length, 2, 'event items and 전체 행사 목록');
   const globals = read('globals.css');
   assert.match(globals, /\.nav-link-pending\s*\{[^}]*position:\s*absolute[^}]*opacity:\s*0;/su, 'fixed size, hidden until pending: no layout shift');
@@ -184,22 +178,6 @@ test('moving the active menu item never lights two rows at once', () => {
   const base = globals.match(/\n\.console-nav-item \{[^}]*\}/u)[0];
   assert.match(base, /transition: none;/u, 'the base rule says so outright (Astryx\'s link sets its own), so the old item turns off at once');
   assert.match(globals, /\.console-nav-item:hover \{[^}]*transition: background var\(--enter\) ease-out/su, 'hover still eases in');
-});
-
-test('the overview loading header already carries the shell\'s name for this event', () => {
-  const view = read('console/console-ui/ConsoleViewSwitch.tsx');
-  assert.match(view, /eventName: string \| null;/u);
-  assert.match(view, /createContext<ConsoleViewContextValue & Partial<ConsoleEventView>>\(\{ eventFeatures: null, canManageEvidencePhotos: null, eventName: null, staffViewer: null, eventSlug: null, eventPublic: null \}\)/u);
-  const shell = read('console/ConsoleShell.tsx');
-  // Only the name of the event this address names, and only when the viewer may open it (the rail's own gate).
-  assert.match(shell, /const shellEventName = showCurrentEvent \? shellData\?\.currentEventName \?\? null : null;/u);
-  assert.match(shell, /const viewContext = useMemo\(\s*\(\) => \(\{ eventFeatures: scopedHere \? eventFeatures : null, canManageEvidencePhotos, eventName: shellEventName, staffViewer,[\s\S]*?eventSlug: scopedHere[\s\S]*?eventPublic: scopedHere[\s\S]*?\}\),\s*\[scopedHere, eventFeatures, canManageEvidencePhotos, shellEventName, staffViewer, shellData\?\.currentEventMeta\?\.slug, eventMeta\],/u, 'one context object per change');
-  assert.match(shell, /<ConsoleViewContext\.Provider value=\{viewContext\}>/u);
-  assert.match(shell, /const NO_EVENT_FEATURES: string\[\] = \[\];[\s\S]*shellData\?\.currentEventFeatures \?\? NO_EVENT_FEATURES/u, 'the fallback is one array, or the memo would never hold');
-  assert.match(shell, /const showCurrentEvent = Boolean\(\s*isEventPath && shellData\?\.scopedEventId === eventId && shellData\?\.canAccessCurrentEvent && shellData\.currentEventName/u);
-  const overview = read('console/events/[id]/EventOverview.tsx');
-  // 2026-12-21 (A, codex 01): the overview's h1 is 「행사 홈」, so the loading header needs no event name; the shell's top bar carries it.
-  assert.match(overview, /<ConsolePage pageId="overview" eventId=\{eventId\} titleSwitch=\{<OverviewViewSwitch eventId=\{eventId\} current="overview" \/>\} eventLine=\{false\} description=\{"\\u00a0"\}>\s*<ConsoleStatePanel\s*kind="loading" shape="overview"/u);
 });
 
 test('the most-used Pretendard subsets are fetched early, bounded, with the same font', () => {
@@ -250,7 +228,6 @@ test('dialogs, menus and popovers ease in; buttons settle on press', () => {
   assert.doesNotMatch(ui, /drawer|translateX/u, 'no side panel, no bottom sheet: every window rises in the middle (owner 2026-12-28)');
   assert.match(read('console/console-ui/event-switcher.module.css'), /animation:\s*panel-in var\(--enter\) var\(--ease-out\)/u);
   assert.match(read('console/console-ui/event-switcher.module.css'), /\.chevron\s*\{[^}]*transition:\s*transform var\(--exit\)/su);
-  assert.match(read('console/console-ui/list-row.module.css'), /\.summary \.chevron\s*\{\s*transition:\s*transform var\(--exit\)/u);
   const product = read('product-ui.css');
   assert.match(product, /transition:\s*transform var\(--exit\) var\(--ease-out\)/u);
   assert.match(product, /:active\s*\{\s*transform:\s*translateY\(1px\)/u);
@@ -277,9 +254,10 @@ test('home keeps quiet tabs fresh on a slow beat and keeps what is on screen if 
 });
 
 test('the notice editor loads on demand with a placeholder', () => {
-  const content = read('console/events/[id]/content/ContentWorkspace.tsx');
-  assert.match(content, /dynamic\(\(\) => import\("\.\/RichEditor"\), \{\s*ssr: false/u);
-  assert.doesNotMatch(content, /import RichEditor from/u);
+  const flow = read('console/events/[id]/notices/NoticeFlow.tsx');
+  assert.match(flow, /const loadEditor = \(\) => import\("\.\.\/content\/RichEditor"\);\s*const RichEditor = dynamic\(loadEditor, \{\s*ssr: false/u);
+  assert.match(flow, /useEffect\(\(\) => \{ void loadEditor\(\)/u, 'the title step already fetches it');
+  for (const file of walk(path.join(APP, 'console')).filter((f) => /\.tsx$/.test(f))) assert.doesNotMatch(fs.readFileSync(file, 'utf8'), /import RichEditor from/u, file);
   assert.match(read('event/[slug]/home/HomeHero.tsx'), /decoding="async" fetchPriority="high"/u);
 });
 
@@ -288,7 +266,5 @@ test('shell does not show the choose-an-organization gate while the context is s
   assert.match(shell, /!organization\.context && organization\.loading && !organization\.error\s*\?\s*\(/u);
   // W2 (2026-12-02): the same loading branch draws the address's own header (ConsoleRouteSkeleton falls back to the generic list skeleton).
   assert.match(shell, /<ConsoleRouteSkeleton pageId=\{currentPage\?\.pageId\} eventId=\{eventId\} \/>(?:<\/>)?\s*\)\s*:\s*!organization\.context \?/u);
-  // 2026-12-23: the 라이브 이벤트 screens also keep the place of the 「현재 송출」 strip meanwhile, in both loading steps.
-  assert.equal(shell.match(/\{broadcastBarWaiting \? <BroadcastBarPlaceholder \/> : null\}/gu)?.length, 2);
   assert.match(read('../lib/use-operator-context.ts'), /loading: true/u, 'the snapshot starts as loading, so the first paint is never the gate');
 });

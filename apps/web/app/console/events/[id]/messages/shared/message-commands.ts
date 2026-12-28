@@ -36,14 +36,11 @@ class CommandFailure extends Error {
 }
 
 function takeCommandId(
-  slot: { current: { fingerprint: string; commandId: string; attempted?: boolean } | null },
+  slot: { current: { fingerprint: string; commandId: string } | null },
   fingerprint: string
 ): string {
   if (slot.current && slot.current.fingerprint === fingerprint) return slot.current.commandId;
-  // A freshly staged id has not been transmitted: attempts stay false
-  // until the executor actually posts (see executeCampaignCreate), so an
-  // unsent or cancelled confirmation never reads as ambiguous.
-  const next = { fingerprint, commandId: commandId(), attempted: false };
+  const next = { fingerprint, commandId: commandId() };
   slot.current = next;
   return next.commandId;
 }

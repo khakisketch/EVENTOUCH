@@ -172,12 +172,11 @@ test('M2 and LOW: overdue reservations surface on the one list, and a send retur
   // The one 발송 관리 list carries the overdue/manual rules in the schedule
   // zone; a proven send lands back on the list via ?created= (history
   // highlight), never on a removed 예약 발송 view.
-  assert.match(SOURCE, /직접 실행 필요/u, 'manual reservations stay explicit');
+  assert.match(SOURCE, /「지금 보내기」를 눌러야 나갑니다/u, 'manual reservations stay explicit');
   assert.match(SOURCE, /\?created=/u, 'a proven send returns to the list with its row marked');
 });
 
 test('LOWs: refresh stays locked during a template recovery, compose submit explains itself, the review lists ticket-invalid recipients', () => {
-  assert.match(SOURCE, /label="상태 새로고침" disabled=\{busyAction !== null \|\| refreshingOtherTemplate\}/u);
   assert.match(SOURCE, /받는 사람을 먼저 고르세요\./u, 'empty selection stays explained on the submit');
   assert.match(SOURCE, /「다시 확인하기」를 눌러 주세요/u, 'a stale review stays explained');
   assert.match(SOURCE, /\{reviewTicketInvalid > 0 \? <p className=\{styles\.help\} role="note">/u);

@@ -74,11 +74,6 @@ test('the connection strip appears only without a connection, as one sentence wi
 });
 
 test('moved notices use ConsoleNotice and keep their role, id and action behaviour', () => {
-  const registration = read('console/events/[id]/participants/registration/RegistrationWorkspace.tsx');
-  assert.match(registration, /<ConsoleNotice tone="info" role="status" roleOn="body" action=\{\{ label: "확인", onClick: \(\) => setPolicyNotice\(null\) \}\}>\{policyNotice\}<\/ConsoleNotice>/u);
-  // W36: 승인 대기는 상태 띠의 숫자 한 곳에만 있고, 대기가 있을 때 그 옆에 검토 링크가 붙는다(별도 알림 없음).
-  assert.match(registration, /\{ready\.counts\.pending > 0 \? <ProductLink variant="ghost" className=\{styles\.statLink\} href=\{closeHref\(`\$\{base\}\/participants\?status=PENDING`\)\}>명단에서 검토 ›/u);
-  const messages = readMessageWorkspaceSource();
   const theme = read('console/events/[id]/page/ThemeWorkspace.tsx');
   assert.match(theme, /<ConsoleNotice id="theme-stage-help" tone="info"\s+action=\{\{ label: "최신 상태 확인"/u);
   assert.match(theme, /<ConsoleNotice id="theme-upload-help" tone="info">/u);

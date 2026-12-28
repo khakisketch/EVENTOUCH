@@ -52,46 +52,6 @@
   outline-offset: 2px;
 }
 
-/* A real keyboard disclosure: 44px target, persistent plus/minus marker so it
-   reads as a collapsed control, never as a disabled field. */
-.advancedSummary {
-  display: flex;
-  align-items: center;
-  gap: var(--s2);
-  min-height: 44px;
-  padding: var(--s2) 0;
-  color: var(--ink);
-  font-size: var(--text-sm);
-  font-weight: var(--fw-strong);
-  cursor: pointer;
-  list-style: none;
-}
-
-.advancedSummary::-webkit-details-marker { display: none; }
-
-.advancedSummary::before {
-  content: "+";
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  width: var(--s5);
-  height: var(--s5);
-  border-radius: var(--r-pill);
-  background: var(--surface-sunken);
-  box-shadow: inset 0 0 0 1px var(--line-strong);
-  color: var(--brand-text);
-  font-size: var(--text-sm);
-  font-weight: var(--fw-heavy);
-}
-
-details[open] > .advancedSummary::before { content: "−"; }
-
-.advancedSummary:focus-visible {
-  outline: 3px solid var(--focus);
-  outline-offset: 2px;
-}
-
 .help {
   max-width: 68ch;
   margin: 0;

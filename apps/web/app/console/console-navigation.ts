@@ -245,7 +245,7 @@ export function consolePageDescription(pageId: ConsolePageId): string | undefine
 const EVENT_MENU_TERMS: Partial<Record<ConsolePageId, string>> = {
   // 진행 단계는 2026-12-14부터 행사 홈의 「진행 단계」 카드에서 바꾼다(owner).
   overview: "개요 대시보드 운영 현황 오늘 할 일 입장률 진행 단계 행사 단계 단계 전환",
-  form: "참가 신청 신청 항목 신청 양식 항목 편집 필수 항목 등록 질문 필드 동의 문구 정보 수집 동의 양식 게시 참가 접수 접수 열기 접수 닫기 접수 정책 확정 방식 자동 확정 운영자 승인 정원 연락처 인증 문의처",
+  form: "참가 신청 신청 항목 신청 양식 항목 편집 필수 항목 등록 질문 필드 동의 문구 정보 수집 동의 양식 게시 참가 접수 접수 열기 접수 닫기 접수 마감 신청 열기 신청 마감 접수 정책 확정 방식 자동 확정 운영자 승인 정원 연락처 인증 문의처",
   participants: "참가자 리스트 참가자 명단 명단 승인 대기 참석자 검색 명찰 네임택 티켓 등록자 엑셀 CSV 명단 가져오기 업로드",
   participantOnsite: "현장 등록 현장 접수 참가자 추가 신규 등록 바로 등록",
   participantImport: "명단 가져오기 업로드 엑셀 CSV 등록",
@@ -253,13 +253,13 @@ const EVENT_MENU_TERMS: Partial<Record<ConsolePageId, string>> = {
   messages: "메시지 문자 발송 SMS LMS MMS 알림톡 예약 예약 발송 대기 예약 취소 발송 관리 발송 기록 발송 내역 보낸 내역 실패",
   messageTemplates: "메시지 템플릿 문구 안내 문자 관리 자동 안내 자동 발송 알림 문구 카카오 검수 승인",
   operations: "참가자 출입 행사 운영 입장·퇴장 현황 접수·입장 접수 입장 출입 관리 체크인 체크아웃 입장 퇴장 데스크 현장 운영 출입구 재입장 안내판 QR 스캔 이름 찾기 명찰 인쇄",
-  liveBoard: "라이브 이벤트 라이브 이벤트 현황 라이브 진행 실행 지금 화면 발표 화면 대형 화면 전광판 TV 티비 띄우기 내리기 화면 연결 참여 프로그램 퀴즈 추첨 투표 설문 Q&A 질문 만족도 룰렛 럭키드로우 럭키번호 경품 추첨 팀 투표 순위 장면 직접 꾸민 화면 이벤트 만들기",
+  liveBoard: "라이브 이벤트 라이브 이벤트 현황 라이브 진행 실행 지금 화면 발표 화면 대형 화면 독립 스크린 전광판 TV 티비 띄우기 내리기 화면 연결 참여 프로그램 퀴즈 추첨 투표 설문 Q&A 질문 만족도 룰렛 럭키드로우 럭키번호 경품 추첨 팀 투표 순위 장면 직접 꾸민 화면 이벤트 만들기",
   programsPhoto: "사진 참여 사진 승인 포토 이벤트 참가자 사진 게시글 게시판 참여 게시판 행사 게시판 응원 후기 글",
   rewards: "경품 수령 지급 당첨자 수령 처리",
   booths: "부스 스탬프 스탬프 투어 부스 이용 인증 스탭 인증 스태프 인증 방식 부스 QR 운영 시간 수량",
   boothsMap: "부스 지도 배치도 부스 위치 지도 게시",
   boothsGoal: "스탬프 완주 완주 경품 경품 이용권 시작 이용권",
-  reports: "사진 보고서 결과 보고서 보고서 PDF 인쇄 마감 행사 마감 리포트",
+  reports: "사진 보고서 결과 보고서 보고서 PDF 인쇄 마감 행사 마감 행사 종료 행사 보관 리포트",
   photos: "현장 사진 올리기 사진 묶음 내려받기 구역 무대 부스 시상식 증빙",
   analysis: "기간 분석 통계 기간별 날짜별 시간대별 신청 입장 출입 기록 엑셀 내려받기",
   settings: "기본 설정 기본 정보 행사 이름 일시 날짜 장소 행사 안내 페이지 참가자 화면 참가자 페이지",
@@ -383,9 +383,7 @@ const PAGE_BY_EVENT_PATH: ReadonlyMap<string, ConsolePageId> = new Map(
  * Resolves a console pathname to its page. Query strings and hashes are
  * ignored. Only exact known routes classify: unknown descendants resolve to
  * `null` so arbitrary subpaths never masquerade as menu pages. The known
- * children are the entries of EVENT_PAGE_PATHS (`participants/import|registration|register`,
- * `messages/compose|templates|scheduled`, `programs/{kind}`, `booths/staff`, `draws/vote|roulette|lucky`, `content/program|venue`) and the
- * old `settings/fields` address. Only the event id segment is decoded, inside a guard; undecodable segments resolve to `null`.
+ * children are the entries of EVENT_PAGE_PATHS and the old `settings/fields` address. Only the event id segment is decoded, inside a guard; undecodable segments resolve to `null`.
  *
  * No parent is returned: callers needing rail state derive the active
  * row themselves (participantImport → participants).

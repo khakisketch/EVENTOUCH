@@ -6,19 +6,14 @@
 
 const { test } = require('node:test');
 const { readMessageWorkspaceSource } = require('./helpers/message-sources.cjs');
-const { WORK_TABS } = require('./helpers/work-tabs.cjs');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
 
-const ROOT = path.join(__dirname, '..');
 const SOURCE = readMessageWorkspaceSource();
 const CSS = require('./helpers/message-sources.cjs').readMessageStyles();
 
 test('message commands reuse one id per command+payload fingerprint', () => {
   assert.match(SOURCE, /fingerprintFor\(/u);
   assert.match(SOURCE, /campaignCreateRef/u);
-  assert.match(SOURCE, /templateSaveRef/u);
   assert.match(SOURCE, /retryRefs/u);
   assert.match(SOURCE, /syncRefs/u);
   assert.match(SOURCE, /fingerprint: string; commandId: string/u);
@@ -27,7 +22,7 @@ test('message commands reuse one id per command+payload fingerprint', () => {
   assert.match(SOURCE, /endAction\(\)/u);
   assert.match(SOURCE, /isAmbiguousStatus/u);
   assert.match(SOURCE, /status >= 500 \|\| \[408, 425, 429\]\.includes\(status\)/u);
-  assert.match(SOURCE, /내용을 바꾸지 않고 같은 요청으로 다시 시도하세요/u);
+  assert.match(SOURCE, /처리됐는지 확인하지 못했습니다\. 「같은 요청 다시 시도」를 눌러 주세요\. 두 번 처리되지 않습니다\./u);
   assert.doesNotMatch(SOURCE, /중복 발송되지 않습니다/u);
   assert.doesNotMatch(SOURCE, /중복 저장되지 않습니다/u);
   assert.match(SOURCE, /created\.id !== pending\.id/u);
@@ -65,18 +60,17 @@ test('scheduling names the chosen execution mode and a separate simulated path',
   assert.match(SOURCE, /연습 기록/u);
   assert.match(SOURCE, /연습 예약/u);
   assert.match(SOURCE, /참가자에게는 가지 않습니다/u);
-  assert.match(SOURCE, /createdStatus/u);
   // V3.3 결정 2: no known connection means no immediate real send; mock records and real reservations stay possible.
   assert.match(SOURCE, /발송 연결을 확인할 수 없습니다. 지금은 연습 기록이나 예약만 할 수 있습니다/u);
   assert.match(SOURCE, /그 전에 발송 연결을 해 두세요/u);
-  assert.match(SOURCE, /공급사 승인 ID/u);
+  assert.match(SOURCE, /템플릿이 카카오 승인을 기다리고 있습니다/u);
 });
 
 test('scheduled and blocked sends can be cancelled, accepted sends cannot', () => {
   assert.match(SOURCE, /message\.cancel/u);
   assert.match(SOURCE, /cancelRefs/u);
   assert.match(SOURCE, /예약 취소/u);
-  assert.match(SOURCE, /발송 취소/u);
+  assert.match(SOURCE, /waiting \? "예약 취소" : "보내기 취소"/u);
   assert.match(SOURCE, /이미 발송이 시작된 메시지는 취소할 수 없습니다/u);
   assert.match(SOURCE, /!message \|\| message\.id !== campaign\.id \|\| text\(message\?\.status\) !== "CANCELLED"/u);
   assert.match(SOURCE, /hasFutureScheduled/u);
@@ -86,7 +80,7 @@ test('scheduled and blocked sends can be cancelled, accepted sends cannot', () =
 
 test('stored simulate mode drives history and retry copy', () => {
   assert.match(SOURCE, /simulate: item\.simulate === true/u);
-  assert.match(SOURCE, /연습 예약입니다\. 참가자에게는 가지 않습니다/u);
+  assert.match(SOURCE, /연습 예약을 남겼습니다\. 참가자에게는 가지 않습니다/u);
   assert.match(SOURCE, /storedSimulate/u);
   assert.match(SOURCE, /연습 기록으로 남고 참가자에게는 가지 않습니다/u);
   assert.match(SOURCE, /연습 기록을 남겼습니다/u);
@@ -94,15 +88,14 @@ test('stored simulate mode drives history and retry copy', () => {
 });
 
 test('user-facing copy reads 발송 while command and anchor names stay internal', () => {
-  assert.match(SOURCE, /발송 관리/u, 'the one list names its work');
   assert.match(SOURCE, /확인 필요/u, 'the attention capsule keeps its name');
   assert.match(SOURCE, /message\.create/u);
   assert.match(SOURCE, /message\.retry/u);
   assert.match(SOURCE, /message\.sync/u);
-  assert.match(SOURCE, /template\.save/u);
-  assert.match(SOURCE, /`campaign-\$\{pending\.id\}/u);
+  assert.match(SOURCE, /message\.cancel/u);
+  assert.match(SOURCE, /messages\?created=" \+ encodeURIComponent\(pending\.id\)/u, 'after sending, the list opens on the new record');
   assert.match(SOURCE, /attentionParam === "1"/u);
-  assert.match(SOURCE, /id=\{`campaign-\$\{campaign\.id\}`\}/u);
+  assert.match(SOURCE, /id=\{`campaign-\$\{item\.id\}`\}/u);
 });
 
 test('approved messages design stays locked', () => {
@@ -113,8 +106,6 @@ test('approved messages design stays locked', () => {
   assert.match(SOURCE, /id="campaign-delivery-title"/u, 'delivery closes the sections');
   assert.match(SOURCE, /data-compose="true"/u, 'compose owns the one bottom bar');
   assert.doesNotMatch(SOURCE, /openPanel|togglePanel|closePanel/u, 'no folded panels remain');
-  // History status is the shared StatusPill (always a visible label, never colour alone).
-  assert.match(SOURCE, /<StatusPill tone=\{resultMatchUnconfirmed \? "wait" : statusTone\(campaign\.status\)\}>/u, 'history status is a StatusPill');
   assert.doesNotMatch(SOURCE, /styles\.status\b/u, 'the local status pill classes are gone');
   // The history filters are count capsules: 전체 · 발송 예정 · 발송 완료 ·
   // 실패·취소, plus the overlapping 확인 필요 toggle. Buckets partition,
