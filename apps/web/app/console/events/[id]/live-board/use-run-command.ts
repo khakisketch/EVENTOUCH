@@ -5,13 +5,15 @@
 import { useCallback } from "react";
 import { acknowledgeOperatorReceipt, confirmsAttendeePageCommand, confirmsFieldCommand } from "../../../../../lib/operator-context";
 import { forgetOperatorReceipt, waitForOperatorReceiptIdle } from "../../../../../lib/operator-receipts";
+import { confirmsRewardCommand } from "../../../../../lib/reward-status";
 import { useSafePost, type RunOutcome } from "../../../../../lib/use-safe-post";
 
 export type { RunOutcome };
 
-/** 참가자 페이지 게시와 신청 항목은 보낸 쪽이 응답을 맞춰 보고 직접 확인 처리한다(operator-context confirmsReceiptBody). 안 하면 「처리 결과 확인」에 남는다. */
+/** 참가자 페이지 게시, 신청 항목, 경품 수령·취소는 보낸 쪽이 응답을 맞춰 보고 직접 확인 처리한다(operator-context confirmsReceiptBody). 안 하면 「처리 결과 확인」에 남는다. */
 const confirmedHere = (command: string, payload: Record<string, unknown>, data: unknown): boolean =>
-  command === "attendee.page.publish" ? confirmsAttendeePageCommand(command, payload, data) : confirmsFieldCommand(command, payload, data);
+  command === "attendee.page.publish" ? confirmsAttendeePageCommand(command, payload, data)
+    : command.startsWith("reward.") ? confirmsRewardCommand(command, payload, data) : confirmsFieldCommand(command, payload, data);
 
 export function useRunCommand(eventId: string) {
   const { post } = useSafePost();

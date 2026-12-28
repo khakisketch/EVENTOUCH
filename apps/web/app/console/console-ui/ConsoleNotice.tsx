@@ -54,7 +54,7 @@ export default function ConsoleNotice({
       <span className={styles.lead} data-lead={lead ? "custom" : "icon"}>{lead ?? <ToneIcon tone={tone} />}</span>
       <div className={styles.body} role={roleOn === "body" ? role : undefined}>{children}</div>
       {action ? (
-        <div className={styles.action}>
+        <div className={styles.action} data-brief={action.label.length <= 2 || undefined}>
           {action.href !== undefined
             ? <ProductLink variant="ghost" href={action.href} aria-expanded={action["aria-expanded"]} aria-controls={action["aria-controls"]}>{action.label}</ProductLink>
             : <ProductButton type="button" variant="ghost" disabled={action.disabled} aria-expanded={action["aria-expanded"]} aria-controls={action["aria-controls"]} onClick={action.onClick}>{action.label}</ProductButton>}

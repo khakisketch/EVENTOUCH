@@ -1,6 +1,7 @@
 /* 사진·게시글(시안 11). 고르는 단추는 console-ui의 Seg·CountTabs, 창은 step-dialog가 갖는다. */
 .page {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--s5);
 }
 
@@ -10,6 +11,11 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--s3) var(--s4);
+}
+
+/* 상태 버튼이 많으면 화면을 밀지 않고 그 줄 안에서 옆으로 넘긴다. */
+.bar > * {
+  min-inline-size: 0;
 }
 
 /* ---- 사진 ---- */

@@ -33,6 +33,7 @@ const BY_COMMAND = {
   'reward.create': ['reward'],
   'reward.assign': ['reward'],
   'reward.fulfill': ['reward'],
+  'reward.unreceive': ['reward'],
   'venue.save': ['venue'],
   'venue.publish': ['venue'],
   'venue.publish-reviewed': ['venue'],

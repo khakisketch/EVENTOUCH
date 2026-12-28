@@ -10,7 +10,6 @@ import { canWriteEvent } from "../../../../../lib/event-capabilities";
 import { whenWords } from "../../../../../lib/when-words";
 import ConsoleEmptyState from "../../../console-ui/ConsoleEmptyState";
 import { ImageIcon, MessageIcon } from "../../../console-ui/ConsoleIcons";
-import ConsoleNotice from "../../../console-ui/ConsoleNotice";
 import ConsolePage from "../../../console-ui/ConsolePage";
 import ConsoleStatePanel from "../../../console-ui/ConsoleStatePanel";
 import CountTabs from "../../../console-ui/CountTabs";
@@ -18,6 +17,7 @@ import RowMenu, { type RowMenuItem } from "../../../console-ui/RowMenu";
 import { Seg } from "../../../console-ui/Seg";
 import { NamedSwitch } from "../../../console-ui/Switch";
 import { consolePageHref } from "../../../console-navigation";
+import PageNotices from "../PageNotices";
 import { eventFileUrl, saveFile, saveZip } from "../event-files";
 import { useBoardData, type BoardData } from "../live-board/use-board-data";
 import AirControl from "../to-screen/AirControl";
@@ -137,13 +137,7 @@ function Ready({ eventId, data, stale, reload }: { eventId: string; data: Extrac
 
   return (
     <ConsolePage pageId="programsPhoto" eventId={eventId} eventName={model.eventName || undefined} headerActions={actions}>
-      <div aria-live="polite" aria-atomic="true">
-        {done ? <ConsoleNotice tone="success" role="status" action={{ label: "닫기", onClick: () => setDone("") }}>{done}</ConsoleNotice> : null}
-        {problem ? <ConsoleNotice tone="danger" role="status" action={{ label: "닫기", onClick: () => setProblem("") }}>{problem}</ConsoleNotice> : null}
-      </div>
-      {stale ? <ConsoleNotice tone="warning" role="status" action={{ label: "다시 불러오기", onClick: reload }}>최신 내용을 불러오지 못했습니다. 아래는 마지막으로 읽은 내용입니다.</ConsoleNotice> : null}
-      {archived ? <ConsoleNotice tone="info">보관한 행사라 볼 수만 있습니다.</ConsoleNotice>
-        : !canEdit ? <ConsoleNotice tone="info">이 계정은 볼 수만 있습니다. 승인하거나 숨기려면 담당 운영자에게 권한을 요청하세요.</ConsoleNotice> : null}
+      <PageNotices done={done} problem={problem} onClear={() => { setDone(""); setProblem(""); }} stale={stale} onReload={reload} archived={archived} locked={!canEdit && "승인하거나 숨기려면"} />
       <div className={styles.page} data-posts={kind}>
         <div className={styles.bar}>
           <Seg label="무엇을 볼지" value={kind} onChange={turn} options={(["photo", "board"] as const).map((value) => ({ value, name: `${KIND_WORDS[value].tab} ${facts.posts[value].length.toLocaleString("ko-KR")}` }))} />

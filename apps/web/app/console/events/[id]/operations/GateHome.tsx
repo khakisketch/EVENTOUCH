@@ -17,6 +17,7 @@ import StatusPill from "../../../console-ui/StatusPill";
 import Switch from "../../../console-ui/Switch";
 import { readAssignAccountParam } from "../../../console-handoff";
 import { CONSOLE_PAGES } from "../../../console-navigation";
+import PageNotices from "../PageNotices";
 import { useBoardData, type BoardData } from "../live-board/use-board-data";
 import CheckinImportSteps from "./CheckinImportSteps";
 import { GatePoster } from "./DeskPoster";
@@ -110,12 +111,9 @@ function Board({ data, stale, reload, ...props }: Props & { data: Extract<BoardD
         <RowMenu name="출입구 설정" items={more} />
       </>
     ) : undefined}>
-      <div aria-live="polite" aria-atomic="true">{done ? <ConsoleNotice tone="success" role="status" action={{ label: "닫기", onClick: () => setDone("") }}>{done}</ConsoleNotice> : null}</div>
+      <PageNotices done={done} onClear={() => setDone("")} stale={stale} onReload={reload} archived={archived} locked={!home && !canEdit && "출입구를 바꾸려면"} />
+      {home && !archived ? <ConsoleNotice tone="info">이 계정은 입장·퇴장을 처리할 수 없습니다. 맡은 일이 있으면 담당 운영자에게 권한을 요청하세요.</ConsoleNotice> : null}
       {noAssign ? <ConsoleNotice tone="info" role="status" action={{ label: "닫기", onClick: () => setNoAssign(false) }}>지금은 현장 스태프 배정을 제공하지 않습니다.</ConsoleNotice> : null}
-      {stale ? <ConsoleNotice tone="warning" role="status" action={{ label: "다시 불러오기", onClick: reload }}>최신 내용을 불러오지 못했습니다. 아래는 마지막으로 읽은 내용입니다.</ConsoleNotice> : null}
-      {archived ? <ConsoleNotice tone="info">보관한 행사라 볼 수만 있습니다.</ConsoleNotice>
-        : home ? <ConsoleNotice tone="info">이 계정은 입장·퇴장을 처리할 수 없습니다. 맡은 일이 있으면 담당 운영자에게 권한을 요청하세요.</ConsoleNotice>
-          : !canEdit ? <ConsoleNotice tone="info">이 계정은 볼 수만 있습니다. 출입구를 바꾸려면 담당 운영자에게 권한을 요청하세요.</ConsoleNotice> : null}
       <div data-gate-home="">
         {gates.length ? <BigRows label="출입구">{gates.map(row)}</BigRows>
           : <ConsoleEmptyState title="아직 출입구가 없습니다" description={canEdit ? "「출입구 추가」를 눌러 입장을 받을 곳을 만드세요." : "담당 운영자가 만들면 여기에 보입니다."} />}

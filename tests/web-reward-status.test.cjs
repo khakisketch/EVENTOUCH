@@ -19,7 +19,7 @@ function loadModule() {
   return sandbox.exports;
 }
 
-const { rewardParticipantIssue, rewardBucket, countRewardAttention } = loadModule();
+const { rewardParticipantIssue, rewardBucket, countRewardAttention, confirmsRewardCommand } = loadModule();
 
 const person = (overrides = {}) => ({ id: 'p1', status: 'APPROVED', ...overrides });
 
@@ -75,9 +75,21 @@ test('countRewardAttention says nothing rather than a false zero when the list i
 });
 
 test('the console screen delegates to the same rule instead of keeping a copy', () => {
-  const screen = fs.readFileSync(path.join(root, 'apps/web/app/console/events/[id]/rewards/RewardsWorkspace.tsx'), 'utf8');
-  assert.match(screen, /import \{ rewardBucket, rewardParticipantIssue \} from "\.\.\/\.\.\/\.\.\/\.\.\/\.\.\/lib\/reward-status";/);
-  assert.match(screen, /return rewardBucket\(reward\.status, reward\.participantIssue\);/);
-  assert.match(screen, /rewardParticipantIssue\(matches\)/);
-  assert.doesNotMatch(screen, /participantStatus !== "APPROVED"/, 'the participant rule lives only in lib/reward-status.ts');
+  const model = fs.readFileSync(path.join(root, 'apps/web/app/console/events/[id]/rewards/reward-model.ts'), 'utf8');
+  assert.match(model, /import \{ rewardBucket, rewardParticipantIssue, type RewardIssue \} from "[^"]*lib\/reward-status"/u);
+  assert.match(model, /rewardBucket\(status, issue\)/u);
+  assert.doesNotMatch(model, /"unapproved" :|ticketReview/u, 'no second copy of the participant rule');
+});
+
+test('a handout, an undo and a cancel are confirmed only by an answer about the same prize in the state they lead to', () => {
+  const answer = (status, id = 'r1') => ({ reward: { id, status } });
+  assert.equal(confirmsRewardCommand('reward.fulfill', { id: 'r1' }, answer('RECEIVED')), true);
+  assert.equal(confirmsRewardCommand('reward.fulfill', { id: 'r1' }, answer('NEEDS_CONNECTION')), true, 'a gift coupon answers with its own state');
+  assert.equal(confirmsRewardCommand('reward.fulfill', { id: 'r1' }, answer('READY')), false);
+  assert.equal(confirmsRewardCommand('reward.fulfill', { id: 'r1' }, answer('RECEIVED', 'r2')), false, 'another prize');
+  assert.equal(confirmsRewardCommand('reward.unreceive', { id: 'r1' }, answer('READY')), true);
+  assert.equal(confirmsRewardCommand('reward.unreceive', { id: 'r1' }, answer('CANCELLED')), true, 'a broken booth goal cannot be handed out again');
+  assert.equal(confirmsRewardCommand('reward.cancel', { id: 'r1' }, answer('CANCELLED')), true);
+  assert.equal(confirmsRewardCommand('reward.cancel', { id: 'r1' }, {}), false);
+  assert.equal(confirmsRewardCommand('reward.create', { id: 'r1' }, answer('READY')), false, 'the shared receipt guard confirms the others');
 });

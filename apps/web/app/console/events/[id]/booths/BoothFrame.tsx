@@ -6,10 +6,10 @@ import { useState, type ReactNode } from "react";
 import ProductLink from "../../../../ui/ProductLink";
 import { canWriteEvent } from "../../../../../lib/event-capabilities";
 import ConsoleEmptyState from "../../../console-ui/ConsoleEmptyState";
-import ConsoleNotice from "../../../console-ui/ConsoleNotice";
 import ConsolePage from "../../../console-ui/ConsolePage";
 import ConsoleStatePanel from "../../../console-ui/ConsoleStatePanel";
 import { consolePageHref } from "../../../console-navigation";
+import PageNotices from "../PageNotices";
 import { useBoardData, type BoardData } from "../live-board/use-board-data";
 import { boothFactsOf, type BoothFacts } from "./booth-model";
 
@@ -47,12 +47,7 @@ function Ready({ eventId, pageId, render, data, stale, reload }: FrameProps & { 
   const page: BoothPage = { eventId, facts, eventName: model.eventName, slug: model.eventSlug, names, can, canEdit: can("booth.save"), reload, tell: setDone };
   const frame = ({ description, actions, children }: FrameParts) => (
     <ConsolePage pageId={pageId} eventId={eventId} eventName={model.eventName || undefined} description={description} headerActions={actions}>
-      <div aria-live="polite" aria-atomic="true">
-        {done ? <ConsoleNotice tone="success" role="status" action={{ label: "닫기", onClick: () => setDone("") }}>{done}</ConsoleNotice> : null}
-      </div>
-      {stale ? <ConsoleNotice tone="warning" role="status" action={{ label: "다시 불러오기", onClick: reload }}>최신 내용을 불러오지 못했습니다. 아래는 마지막으로 읽은 내용입니다.</ConsoleNotice> : null}
-      {archived ? <ConsoleNotice tone="info">보관한 행사라 볼 수만 있습니다.</ConsoleNotice>
-        : !page.canEdit ? <ConsoleNotice tone="info">이 계정은 볼 수만 있습니다. 부스를 바꾸려면 담당 운영자에게 권한을 요청하세요.</ConsoleNotice> : null}
+      <PageNotices done={done} onClear={() => setDone("")} stale={stale} onReload={reload} archived={archived} locked={!page.canEdit && "부스를 바꾸려면"} />
       {facts.using ? children : pageId === "booths" ? (
         <ConsoleEmptyState title="부스를 쓰지 않는 행사입니다" description={facts.booths.length ? `만들어 둔 부스 ${facts.booths.length}곳과 방문 기록은 그대로 있습니다. ${turnOn} 참가자 화면에 다시 나옵니다.` : `${turnOn} 참가자가 부스를 돌며 스탬프를 모을 수 있습니다.`} />
       ) : (

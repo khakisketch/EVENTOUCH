@@ -999,6 +999,9 @@ function assignReward(ctx, input) {
 function fulfillReward(ctx, input) {
   requireFeature(ctx, 'reward');
   const reward = list(ctx.workspace.rewards).find((item) => item.id === ctx.clean(input.id, 120));
+  // Two desks can press at once: the second is told the prize is already gone, not asked to pick another row.
+  if (reward && reward.status === 'RECEIVED') throw ctx.fail(409, '이미 수령 완료된 경품입니다.', undefined, 'REWARD_ALREADY_RECEIVED');
+  if (reward && reward.status === 'CANCELLED') throw ctx.fail(409, '취소된 경품입니다.', undefined, 'REWARD_CANCELLED');
   if (!reward || !['READY', 'FAILED'].includes(reward.status)) throw ctx.fail(409, '지급 대기 경품을 선택하세요');
   const participantId = typeof reward.participantId === 'string' || Number.isSafeInteger(reward.participantId) ? String(reward.participantId) : '';
   const recipients = participantId ? list(ctx.workspace.participants).filter((person) => person &&
@@ -1028,8 +1031,8 @@ function unreceiveReward(ctx, input) {
   return { body: { reward: { ...reward } } };
 }
 
+// Winding down never needs the feature: an old event that switched 경품 off can still cancel what is left.
 function cancelReward(ctx, input) {
-  requireFeature(ctx, 'reward');
   const reward = list(ctx.workspace.rewards).find((item) => item.id === ctx.clean(input.id, 120));
   if (!reward || reward.status === 'RECEIVED') throw ctx.fail(409, '이미 수령한 경품은 취소할 수 없습니다');
   reward.status = 'CANCELLED';

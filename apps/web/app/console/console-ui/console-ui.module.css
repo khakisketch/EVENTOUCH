@@ -153,6 +153,19 @@
   position: absolute;
 }
 
+/* 긴 목록의 아래쪽에서 눌러도 무엇이 되었는지 보이도록, 끝난 일 한 줄은 스크롤을 따라 위에 붙는다(휴대폰은 57px 위쪽 띠 아래). */
+.pageFlow > [aria-live]:not(:empty) {
+  position: sticky;
+  inset-block-start: var(--s3);
+  z-index: 4;
+}
+
+@media (max-width: 768px) {
+  .pageFlow > [aria-live]:not(:empty) {
+    inset-block-start: calc(57px + var(--s2));
+  }
+}
+
 .pageWithIndex {
   display: grid;
   gap: var(--s5);

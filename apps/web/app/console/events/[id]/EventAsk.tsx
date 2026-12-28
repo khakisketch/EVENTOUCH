@@ -15,8 +15,8 @@ export type AskShared<T> = {
   onClose: () => void; onChanged: () => void; /** 끝난 일 한 줄. */ onDone: (text: string) => void;
 };
 
-export default function EventAsk<T>({ eventId, parse, seed, onClose, onChanged, onDone, question, sub, notes = [], yes, danger = false, calls, done, onBack }: AskShared<T> & {
-  question: string; sub: string; notes?: string[]; yes: string; danger?: boolean; calls: (latest: T) => Call[] | string;
+export default function EventAsk<T>({ eventId, parse, seed, onClose, onChanged, onDone, question, sub, notes = [], yes, no = "그만두기", danger = false, calls, done, onBack }: AskShared<T> & {
+  question: string; sub: string; notes?: string[]; yes: string; no?: string; danger?: boolean; calls: (latest: T) => Call[] | string;
   /** 끝난 뒤에 할 말. 서버 응답에 따라 달라지면 함수로 준다. */ done: string | ((data: Loose) => string); onBack?: () => void;
 }) {
   const { busy, error, run } = useEventSteps(eventId, parse, onChanged, seed);
@@ -26,7 +26,7 @@ export default function EventAsk<T>({ eventId, parse, seed, onClose, onChanged, 
   };
   return (
     <StepDialog stepKey="ask" small question={question} sub={sub} busy={busy} error={error} onClose={onClose} onBack={onBack}
-      secondary={{ label: "그만두기", onPress: onClose }} primary={{ label: yes, danger, onPress: () => void go() }}>
+      secondary={{ label: no, onPress: onClose }} primary={{ label: yes, danger, onPress: () => void go() }}>
       {notes.map((note) => <StepNote key={note}>{note}</StepNote>)}
     </StepDialog>
   );

@@ -15,6 +15,7 @@ import ConsolePage from "../../../console-ui/ConsolePage";
 import ConsoleStatePanel from "../../../console-ui/ConsoleStatePanel";
 import RowMenu from "../../../console-ui/RowMenu";
 import StatusPill from "../../../console-ui/StatusPill";
+import PageNotices from "../PageNotices";
 import { useBoardData, type BoardData } from "../live-board/use-board-data";
 import { phoneDesign } from "../settings/SetupPhone";
 import FormPreview from "./FormPreview";
@@ -70,13 +71,7 @@ function Board({ eventId, data, stale, reload }: { eventId: string; data: Extrac
   ) : canOpen ? <ProductButton type="button" variant="primary" aria-haspopup="dialog" data-intake="open" onClick={() => take("count")}>접수 열기</ProductButton> : undefined;
   return (
     <ConsolePage pageId="form" eventId={eventId} eventName={model.eventName || undefined}>
-      <div aria-live="polite" aria-atomic="true">
-        {error ? <ConsoleNotice tone="danger" role="alert" action={{ label: "닫기", onClick: () => setError("") }}>{error}</ConsoleNotice>
-          : done ? <ConsoleNotice tone="success" role="status" action={{ label: "닫기", onClick: () => setDone("") }}>{done}</ConsoleNotice> : null}
-      </div>
-      {stale ? <ConsoleNotice tone="warning" role="status" action={{ label: "다시 불러오기", onClick: reload }}>최신 내용을 불러오지 못했습니다. 아래는 마지막으로 읽은 내용입니다.</ConsoleNotice> : null}
-      {archived ? <ConsoleNotice tone="info">보관한 행사라 볼 수만 있습니다.</ConsoleNotice>
-        : !canEdit ? <ConsoleNotice tone="info">이 계정은 볼 수만 있습니다. 양식을 바꾸려면 담당 운영자에게 권한을 요청하세요.</ConsoleNotice> : null}
+      <PageNotices done={done} problem={error} onClear={() => { setError(""); setDone(""); }} stale={stale} onReload={reload} archived={archived} locked={!canEdit && "양식을 바꾸려면"} />
       {now.behind && !busy && !question ? (
         <ConsoleNotice tone="warning" action={can("form.publish") ? { label: "신청 화면에 보이기", onClick: () => ask({ do: "show" }) } : undefined}>고친 항목이 신청 화면에 아직 보이지 않습니다.</ConsoleNotice>
       ) : null}

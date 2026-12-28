@@ -10,9 +10,9 @@ import ProductLink from "../../../../ui/ProductLink";
 import { canWriteEvent } from "../../../../../lib/event-capabilities";
 import ConsoleEmptyState from "../../../console-ui/ConsoleEmptyState";
 import { BangIcon, CheckIcon, ChevronRightIcon, DocumentIcon, GiftIcon, ImageIcon, ListIcon, MegaphoneIcon, MessageIcon, PencilIcon, QuestionIcon, UserPlusIcon, UsersIcon } from "../../../console-ui/ConsoleIcons";
-import ConsoleNotice from "../../../console-ui/ConsoleNotice";
 import ConsolePage from "../../../console-ui/ConsolePage";
 import ConsoleStatePanel from "../../../console-ui/ConsoleStatePanel";
+import PageNotices from "../PageNotices";
 import { useBoardData } from "../live-board/use-board-data";
 import { cutTvs } from "../notices/notice-model";
 import { useNotices } from "../notices/use-notices";
@@ -100,9 +100,7 @@ export default function EventHome({ eventId }: { eventId: string }) {
   const openStage = (to: NextStage) => { setDone(""); setMove(to); };
   return (
     <ConsolePage {...frame}>
-      <div aria-live="polite" aria-atomic="true">{done ? <ConsoleNotice tone="success" role="status" action={{ label: "닫기", onClick: () => setDone("") }}>{done}</ConsoleNotice> : notices.line}</div>
-      {stale ? <ConsoleNotice tone="warning" role="status" action={{ label: "다시 불러오기", onClick: reload }}>최신 내용을 불러오지 못했습니다. 아래는 마지막으로 읽은 내용입니다.</ConsoleNotice> : null}
-      {stage === "ARCHIVED" ? <ConsoleNotice tone="info">보관한 행사라 볼 수만 있습니다.</ConsoleNotice> : null}
+      <PageNotices done={done} onClear={() => setDone("")} news={notices.line} stale={stale} onReload={reload} archived={stage === "ARCHIVED"} />
       <div className={styles.home} data-event-home="">
         {notices.canWrite && stage !== "ARCHIVED" ? (
           <ProductButton type="button" variant="secondary" className={styles.write} icon={<MegaphoneIcon />} aria-haspopup="dialog" data-notice-write="" onClick={() => { setDone(""); notices.open({ at: "write" }); }}>새 공지 올리기</ProductButton>

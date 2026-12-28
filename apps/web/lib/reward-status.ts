@@ -32,6 +32,16 @@ export function rewardBucket(status: string, issue: RewardIssue): RewardBucket {
   return "attention";
 }
 
+// What the server answers when a handout, an undo or a cancel took effect. The sender checks its own answer with
+// this before the receipt is put away (the shared receipt guard leaves these three to the caller).
+const ANSWERED: Record<string, readonly string[]> = {
+  "reward.fulfill": ["RECEIVED", "NEEDS_CONNECTION"], "reward.unreceive": ["READY", "CANCELLED"], "reward.cancel": ["CANCELLED"],
+};
+export function confirmsRewardCommand(command: string, payload: Record<string, unknown>, data: unknown): boolean {
+  const reward = record(record(data)?.reward);
+  return Boolean(reward && Object.hasOwn(ANSWERED, command) && reward.id === payload.id && typeof reward.status === "string" && ANSWERED[command].includes(reward.status));
+}
+
 export type RewardCounts = { attention: number; waiting: number };
 
 // Counts straight from a workspace bootstrap payload. Returns null when the
