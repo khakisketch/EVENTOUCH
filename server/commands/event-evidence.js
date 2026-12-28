@@ -1,6 +1,6 @@
 'use strict';
 
-// Event evidence photos (행사 증빙 사진 보관함).
+// Event field photos (현장 사진).
 //
 // A separate collection from attendee photo-wall posts (`workspace.photos`,
 // PENDING/APPROVED/HIDDEN with participant identity and public visibility).
@@ -22,12 +22,12 @@ const COMMANDS = new Set([
 const IMPORT_MAX = 50;
 
 const EVIDENCE_SECTIONS = Object.freeze({
-  SPACE: '공간구성',
-  STAGE: '무대연출',
-  PARTICIPANT_BOOTH: '참가자부스',
-  ONSITE_DIRECTION: '현장연출',
-  PRE_SETUP: '사전세팅',
-  ARRIVAL_REGISTRATION: '도착/등록',
+  SPACE: '공간 구성',
+  STAGE: '무대 연출',
+  PARTICIPANT_BOOTH: '참가자 부스',
+  ONSITE_DIRECTION: '현장 연출',
+  PRE_SETUP: '사전 세팅',
+  ARRIVAL_REGISTRATION: '도착·등록',
   PROGRAM: '프로그램',
   AWARDS: '시상식',
 });
@@ -47,7 +47,7 @@ function evidencePhotos(workspace) {
 function requireSection(ctx, value) {
   const section = ctx.clean(value, 40);
   if (!Object.hasOwn(EVIDENCE_SECTIONS, section)) {
-    throw ctx.fail(400, '증빙 사진 분류를 확인하세요', 'section');
+    throw ctx.fail(400, '사진 구역을 확인하세요', 'section');
   }
   return section;
 }
@@ -56,7 +56,7 @@ function findRecord(ctx, id) {
   const record = list(ctx.workspace.evidencePhotos).find(
     (item) => item && item.id === ctx.clean(id, 120)
   );
-  if (!record) throw ctx.fail(404, '증빙 사진을 찾을 수 없습니다');
+  if (!record) throw ctx.fail(404, '사진을 찾을 수 없습니다. 이미 지웠을 수 있습니다');
   return record;
 }
 
@@ -149,7 +149,7 @@ function movePhoto(ctx, input) {
 function removePhoto(ctx, input) {
   const records = evidencePhotos(ctx.workspace);
   const index = records.findIndex((item) => item && item.id === ctx.clean(input.id, 120));
-  if (index < 0) throw ctx.fail(404, '증빙 사진을 찾을 수 없습니다');
+  if (index < 0) throw ctx.fail(404, '사진을 찾을 수 없습니다. 이미 지웠을 수 있습니다');
   const [removed] = records.splice(index, 1);
   // Metadata only: the shared stored_files bytes stay untouched so other
   // references (attendee posts, branding, program attachments) keep working.
@@ -162,7 +162,7 @@ async function apply(ctx) {
     case 'evidence.photo.move': return movePhoto(ctx, ctx.input);
     case 'evidence.photo.remove': return removePhoto(ctx, ctx.input);
     case 'evidence.photo.import': return importPhotos(ctx, ctx.input);
-    default: throw ctx.fail(400, '지원하지 않는 증빙 사진 작업입니다', 'command');
+    default: throw ctx.fail(400, '지원하지 않는 현장 사진 작업입니다', 'command');
   }
 }
 

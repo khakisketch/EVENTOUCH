@@ -69,7 +69,7 @@ const SECTIONS: readonly DocumentSection[] = [
         <ul>
           <li><strong>보고서.</strong> 입장률과 참여 결과를 모은 슬라이드 보고서를 만들고, 글과 사진을 고친 뒤 PDF로 저장합니다. 숫자는 만든 시점 그대로 남습니다.</li>
           <li><strong>경품 지급.</strong> &ldquo;럭키드로우&rdquo; 위쪽의 &ldquo;경품 지급&rdquo;에서 당첨된 경품의 지급 상태를 확인하고 처리합니다.</li>
-          <li><strong>현장 사진.</strong> 행사 증빙 사진을 구간별로 모아 두고 ZIP으로 받을 수 있습니다.</li>
+          <li><strong>현장 사진.</strong> 우리가 찍은 사진을 구역별로 올립니다. 작성 중인 보고서의 그 구역 슬라이드에도 들어갑니다.</li>
           <li><strong>기간 분석.</strong> 기간을 골라 신청과 입장 흐름을 봅니다.</li>
         </ul>
         <Note>

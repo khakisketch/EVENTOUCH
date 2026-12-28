@@ -243,7 +243,7 @@ function uncertainCommandLabel(command: string | null, path: string): string {
     case "form.publish": return "접수 게시";
     case "form.close": return "접수 마감";
     case "field.save": return "입력 항목 저장";
-    case "evidence.photo.add": return "증빙 사진 등록";
+    case "evidence.photo.add": return "현장 사진 올리기";
     case "report.create": return "보고서 만들기";
     case "report.publish": return "보고서 게시";
     case "reward.create": return "경품 등록";

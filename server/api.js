@@ -529,7 +529,7 @@ async function handleApi(req, res, store, urlPath, security = {}) {
       }
       const section = new URL(req.url, 'http://localhost').searchParams.get('section') || '';
       if (!Object.hasOwn(EVIDENCE_SECTIONS, section)) {
-        return err(res, 400, '증빙 사진 분류를 확인하세요', 'section');
+        return err(res, 400, '사진 구역을 확인하세요', 'section');
       }
       const refs = (Array.isArray(workspace.evidencePhotos) ? workspace.evidencePhotos : [])
         .filter((photo) => photo && photo.section === section &&

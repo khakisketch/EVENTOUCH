@@ -125,10 +125,9 @@ test('boundaries helper asserts focus on every expansion, including detachment',
 
 test('boundaries helper pins stable workspace markers, not styling', () => {
   for (const marker of [
-    '#evidence-photo-sections',
-    '현장 사진 구간 선택',
-    '공간구성',
-    'evidence-photo-',
+    '[data-section="SPACE"]',
+    '공간 구성',
+    '[data-photo]',
     '#history-heading',
     'campaign-history-more',
     'data-history-row',

@@ -1,14 +1,6 @@
-import EvidencePhotosWorkspace from "./EvidencePhotosWorkspace";
+import PhotosHome from "./PhotosHome";
 
-export default async function ConsoleEvidencePhotosPage({
-  params,
-}: {
-  params: Promise<{ id: string }>;
-}) {
+export default async function ConsoleEvidencePhotosPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  return (
-    <section className="console-page" aria-label="현장 사진 관리">
-      <EvidencePhotosWorkspace key={id} eventId={id} />
-    </section>
-  );
+  return <section className="console-page"><PhotosHome key={id} eventId={id} /></section>;
 }

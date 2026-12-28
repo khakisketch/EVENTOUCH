@@ -111,9 +111,9 @@ export const ACTIVITY_LABELS: Record<string, string> = {
   "booth.map.publish": "부스 지도 게시",
   "booth.map.unpublish": "부스 지도 게시 내림",
   // Evidence photos.
-  "evidence.photo.add": "증빙 사진 등록",
-  "evidence.photo.move": "증빙 사진 구간 변경",
-  "evidence.photo.remove": "증빙 사진 보관함 제외",
+  "evidence.photo.add": "현장 사진 올리기",
+  "evidence.photo.move": "현장 사진 옮기기",
+  "evidence.photo.remove": "현장 사진 지우기",
   // Attendee experience (draws, roulette, ranked votes).
   "lucky.assign": "럭키번호 부여",
   "lucky.config.save": "럭키번호 설정 저장",

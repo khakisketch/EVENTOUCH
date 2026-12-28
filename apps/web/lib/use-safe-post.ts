@@ -18,7 +18,7 @@ const RESEND_AFTER_MS = 1200;
 
 export type SafePost = {
   /** body는 commandId를 받아 보낼 내용을 만든다. confirms는 2xx 응답이 정말 이 요청의 결과인지 본다. */
-  post: (url: string, body: (commandId: string) => Record<string, unknown>, confirms?: (data: Record<string, unknown>) => boolean) => Promise<RunOutcome>;
+  post: (url: string, body: (commandId: string) => Record<string, unknown>, confirms?: (data: Record<string, unknown>, commandId: string) => boolean) => Promise<RunOutcome>;
   /** 이 화면이 보낸 요청인지(남아 있는 다른 요청과 가른다). */
   sent: (commandId: string) => boolean;
 };
@@ -36,7 +36,7 @@ export function useSafePost(): SafePost {
       try {
         const response = await consoleFetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body(commandId)) });
         const data = (await response.json().catch(() => null)) as Record<string, unknown> | null;
-        if (response.ok && data && !Array.isArray(data) && (!confirms || confirms(data))) return { ok: true, data, commandId };
+        if (response.ok && data && !Array.isArray(data) && (!confirms || confirms(data, commandId))) return { ok: true, data, commandId };
         const unsure = response.ok || response.status >= 500 || [408, 425, 429].includes(response.status);
         return {
           ok: false, status: response.status, code: typeof data?.code === "string" ? data.code : "", uncertain: unsure, ...(typeof data?.field === "string" ? { field: data.field } : {}),

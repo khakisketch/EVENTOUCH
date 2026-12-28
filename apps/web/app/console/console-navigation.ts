@@ -95,7 +95,7 @@ export const CONSOLE_PAGES: Record<ConsolePageId, ConsolePageMeta> = {
   boothsMap: { label: "부스 지도", title: "부스 지도", description: "배치도를 올리고 부스 위치를 찍어 참가자 화면에 보입니다.", scope: "event", layout: "workspace" },
   boothsGoal: { label: "완주 경품", title: "완주 경품", description: "부스를 몇 곳 돌면 어떤 경품을 줄지 정합니다.", scope: "event", layout: "workspace" },
   reports: { label: "보고서", title: "보고서", description: "행사 통계와 현장 기록을 정리해 결과 보고서를 만듭니다.", scope: "event", layout: "workspace" },
-  photos: { label: "현장 사진", title: "현장 사진", description: "현장 사진을 모아 두고, 결과 보고서에 쓸 사진을 고릅니다.", scope: "event", layout: "workspace" },
+  photos: { label: "현장 사진", title: "현장 사진", description: "우리가 찍은 사진을 구역별로 올립니다. 보고서의 그 구역 슬라이드에도 들어갑니다.", scope: "event", layout: "workspace" },
   analysis: { label: "통계", title: "통계", description: "기간을 골라 신청과 입장 숫자를 봅니다. 막대를 누르면 그날을 시간대별로 봅니다.", scope: "event", layout: "workspace" },
   settings: { label: "행사 설정", title: "행사 설정", description: "여기서 고친 내용이 참가자 휴대폰과 TV에 나옵니다.", scope: "event", layout: "workspace" },
   attendeePage: { label: "화면 꾸미기", title: "화면 꾸미기", description: "참가자가 휴대폰에서 보는 행사 화면을 꾸밉니다.", scope: "event", layout: "workspace" },
@@ -198,7 +198,7 @@ export function isProgramKind(value: string): value is ProgramKind {
   return (PROGRAM_KINDS as readonly string[]).includes(value);
 }
 
-/** 메뉴를 가리는 것은 계정 권한 하나다(현장 사진은 증빙 사진을 다룰 수 있는 계정만). 서버가 읽기와 쓰기를 따로 판단한다. */
+/** 메뉴를 가리는 것은 계정 권한 하나다(현장 사진은 결과를 다룰 수 있는 계정만). 서버가 읽기와 쓰기를 따로 판단한다. */
 export type MenuVisibilityContext = { canManageEvidencePhotos: boolean };
 
 export function isMenuPageVisible(pageId: ConsolePageId, context: MenuVisibilityContext): boolean {
@@ -260,7 +260,7 @@ const EVENT_MENU_TERMS: Partial<Record<ConsolePageId, string>> = {
   boothsMap: "부스 지도 배치도 부스 위치 지도 게시",
   boothsGoal: "스탬프 완주 완주 경품 경품 이용권 시작 이용권",
   reports: "사진 보고서 결과 보고서 보고서 PDF 인쇄 마감 행사 마감 리포트",
-  photos: "현장 사진 관리 현장 사진 증빙 보관함 사진 ZIP",
+  photos: "현장 사진 올리기 사진 묶음 내려받기 구역 무대 부스 시상식 증빙",
   analysis: "기간 분석 통계 기간별 날짜별 시간대별 신청 입장 출입 기록 엑셀 내려받기",
   settings: "기본 설정 기본 정보 행사 이름 일시 날짜 장소 행사 안내 페이지 참가자 화면 참가자 페이지",
   attendeePage: "페이지 꾸미기 행사 페이지 홈 화면 디자인 홈 모양 키비주얼 배너 색 홈 메뉴 안내 QR 안내판 인쇄 참가자 화면 참가자 페이지",

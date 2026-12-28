@@ -17,9 +17,9 @@ export function eventFileUrl(eventId: string, fileId: string): string {
   return `/api/events/${encodeURIComponent(eventId)}/files/${encodeURIComponent(fileId)}`;
 }
 
-/** 올리지 못하면 사람이 읽을 말로 된 Error를 던진다. */
-export async function uploadEventFile(eventId: string, file: File): Promise<EventFile> {
-  const url = `/api/events/${encodeURIComponent(eventId)}/files?name=${encodeURIComponent(file.name)}&commandId=${encodeURIComponent(randomCommandId())}`;
+/** 올리지 못하면 사람이 읽을 말로 된 Error를 던진다. 나중에 다시 올릴 수 있는 화면은 같은 commandId를 넘긴다: 처음 것이 올라갔으면 그 파일을 돌려받는다. */
+export async function uploadEventFile(eventId: string, file: File, commandId = randomCommandId()): Promise<EventFile> {
+  const url = `/api/events/${encodeURIComponent(eventId)}/files?name=${encodeURIComponent(file.name)}&commandId=${encodeURIComponent(commandId)}`;
   for (let left = 1; ; left -= 1) {
     let status = 0;
     try {

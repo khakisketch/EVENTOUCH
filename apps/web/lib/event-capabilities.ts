@@ -73,7 +73,7 @@ export const EVENT_WRITE_SCOPES: EventWriteScope[] = [
   {
     scope: "results",
     label: "결과·경품",
-    description: "보고서 작성·게시, 경품 등록·지정·수령·취소, 증빙 사진",
+    description: "보고서 작성·게시, 경품 등록·지정·수령·취소, 현장 사진",
   },
   {
     scope: "settings",

@@ -67,7 +67,7 @@ function label(command: string): string {
     "notice.publish": "공지 게시", "notice.publish-reviewed": "공지 게시", "program.publish": "일정 게시", "program.publish-reviewed": "일정 게시", "venue.publish": "장소 안내 게시", "venue.publish-reviewed": "장소 안내 게시", "venue.save": "장소 안내 저장", "contact.save": "참가자 문의처 저장", "participant.erase": "참가자 개인정보 삭제",
     "notice.save": "공지 저장", "program.save": "일정 저장", "timetable.save": "타임테이블 저장",
     "report.create": "보고서 만들기", "report.update": "보고서 수정", "report.publish": "보고서 공유 기록", "report.successor": "보고서 새 버전",
-    "evidence.photo.add": "현장 사진 등록", "evidence.photo.move": "현장 사진 이동", "evidence.photo.remove": "현장 사진 제외",
+    "evidence.photo.add": "현장 사진 올리기", "evidence.photo.move": "현장 사진 옮기기", "evidence.photo.remove": "현장 사진 지우기",
     "draw.program.run": "추첨 실행", "draw.program.save": "럭키드로우 저장", "team.save": "투표 팀 저장",
     "draw.spin.start": "추첨 회전 시작", "draw.spin.cancel": "추첨 회전 취소", "draw.reveal.next": "다음 칸 공개", "draw.reveal.all": "모두 공개", "live.style.save": "화면 꾸미기 저장", "live.run.save": "라이브 진행 저장",
     "vote.config.save": "투표 설정 저장", "vote.tally": "투표 집계", "lucky.config.save": "럭키번호 설정 저장", "lucky.config.save-reviewed": "럭키번호 설정 저장",

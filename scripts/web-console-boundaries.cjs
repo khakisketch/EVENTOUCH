@@ -258,58 +258,34 @@ async function photosPhase({ fixture, ownerCookie, baseUrl, eventId, ownerSessio
       ownerSession,
       url: `${baseUrl}${eventPath(eventId, '/photos')}`,
     }));
-    await page.locator('#evidence-photo-sections').first().waitFor({ state: 'visible', timeout: UI_TIMEOUT });
-    await page.waitForTimeout(800);
-    // Desktop drives the category buttons, NOT the mobile-only
-    // #evidence-photo-section select (hidden on desktop: driving it would
-    // only time out or force a hidden element). Fresh loads default to SPACE;
-    // prove it via the pressed button's accessible name, which also carries
-    // the rendered section count ("공간구성 25장").
-    const spaceButton = page.getByRole('button', { name: /공간구성\s*25장/ });
-    await spaceButton.first().waitFor({ state: 'visible', timeout: UI_TIMEOUT });
-    if ((await spaceButton.first().getAttribute('aria-pressed')) !== 'true') {
-      await spaceButton.first().click();
-      await page.waitForFunction(
-        () => {
-          const pressed = document.querySelector('button[aria-pressed="true"]');
-          return Boolean(pressed) && /공간구성/.test(pressed.textContent || '');
-        },
-        null,
-        { timeout: UI_TIMEOUT },
-      );
-    }
+    // Fresh loads open the first section that holds photos; its tile also carries the rendered count.
+    const space = page.locator('[data-section="SPACE"]');
+    await space.filter({ hasText: /공간 구성\s*25장/ }).waitFor({ state: 'visible', timeout: UI_TIMEOUT });
+    if ((await space.getAttribute('aria-pressed')) !== 'true') throw new Error('photos: the only filled section is not the open one');
 
-    // The justified gallery (EvidenceGallery) draws each photo as a focusable `li` cell with id evidence-photo-<id>.
-    const rowSelector = 'li[id^="evidence-photo-"][tabindex="-1"]';
-    let ids = await page.evaluate((selector) => [...document.querySelectorAll(selector)].map((node) => node.id), rowSelector);
+    const rowSelector = '[data-photo]';
+    const shownIds = () => page.evaluate((selector) => [...document.querySelectorAll(selector)].map((node) => node.dataset.photo), rowSelector);
+    let ids = await shownIds();
     if (ids.length === 0) {
       throw new Error('photos: empty list rendered; refusing to claim more-expansion verified');
     }
-    if (ids.length !== 12) {
-      throw new Error(`photos: initial window shows ${ids.length} rows, expected 12 (server ${serverCount})`);
+    if (ids.length !== 24) {
+      throw new Error(`photos: initial window shows ${ids.length} rows, expected 24 (server ${serverCount})`);
     }
-    const more = page.getByRole('button', { name: /^더 보기/ });
+    const more = page.getByRole('button', { name: /장 더 보기$/ });
     if ((await more.count()) !== 1) throw new Error('photos: more button missing on the first page');
-    const firstRemaining = remainingCount(await more.first().innerText(), 'photos');
+    const firstRemaining = Number.parseInt(await more.first().innerText(), 10);
     if (ids.length + firstRemaining !== serverCount) {
       throw new Error(`photos: ${ids.length} shown + ${firstRemaining} remaining != server ${serverCount}`);
     }
 
-    // First expansion: 12 -> 24. Focus must land on the first NEW row.
-    await keyboardExpand(page, more.first());
-    await waitForCount(page, rowSelector, 24);
-    ids = await page.evaluate((selector) => [...document.querySelectorAll(selector)].map((node) => node.id), rowSelector);
-    await confirmFocus(page, ids[12], 'photos/first-expansion');
-    if (remainingCount(await more.first().innerText(), 'photos') !== 1) {
-      throw new Error('photos: intermediate more button does not report exactly 1 remaining');
-    }
-
-    // Final expansion: 24 -> 25. The button detaches; focus must still land
-    // on the first NEW row (the regression this phase exists for).
+    // The only expansion: 24 -> 25. The button detaches; focus must still land
+    // on the first NEW photo (the regression this phase exists for).
     await keyboardExpand(page, more.first());
     await waitForCount(page, rowSelector, 25);
-    ids = await page.evaluate((selector) => [...document.querySelectorAll(selector)].map((node) => node.id), rowSelector);
-    await confirmFocus(page, ids[24], 'photos/final-expansion');
+    ids = await shownIds();
+    await page.waitForFunction((id) => document.activeElement?.closest('[data-photo]')?.dataset.photo === id, ids[24], { timeout: UI_TIMEOUT })
+      .catch(() => { throw new Error('photos/final-expansion: focus not confirmed on the first new photo'); });
     if ((await more.count()) !== 0) {
       throw new Error('photos: more button still present after the final reveal');
     }

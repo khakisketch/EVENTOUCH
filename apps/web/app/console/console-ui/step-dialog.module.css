@@ -361,6 +361,10 @@
   color: var(--danger);
 }
 
+.tag[data-tone="plain"] {
+  color: var(--muted);
+}
+
 .chevron {
   display: grid;
   flex: none;

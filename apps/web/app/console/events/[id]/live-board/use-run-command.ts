@@ -3,7 +3,7 @@
 // 이벤트·공지사항·입장·퇴장·설정의 팝업이 행사 명령을 보내는 한 길. 다시 보내기와 응답 확인은 lib/use-safe-post.ts가 맡는다.
 
 import { useCallback } from "react";
-import { acknowledgeOperatorReceipt, confirmsAttendeePageCommand, confirmsFieldCommand } from "../../../../../lib/operator-context";
+import { acknowledgeOperatorReceipt, confirmsAttendeePageCommand, confirmsEvidenceCommand, confirmsFieldCommand } from "../../../../../lib/operator-context";
 import { forgetOperatorReceipt, waitForOperatorReceiptIdle } from "../../../../../lib/operator-receipts";
 import { confirmsRewardCommand } from "../../../../../lib/reward-status";
 import { useSafePost, type RunOutcome } from "../../../../../lib/use-safe-post";
@@ -18,7 +18,9 @@ const confirmedHere = (command: string, payload: Record<string, unknown>, data: 
 export function useRunCommand(eventId: string) {
   const { post } = useSafePost();
   return useCallback(async (command: string, payload: Record<string, unknown>): Promise<RunOutcome> => {
-    const outcome = await post(`/api/events/${encodeURIComponent(eventId)}/commands`, (commandId) => ({ commandId, command, payload }));
+    // 현장 사진은 한 번에 여러 장을 올린다: 다른 사진의 답을 이 사진의 것으로 알지 않게 답을 맞춰 본다.
+    const confirms = command.startsWith("evidence.photo.") ? (data: Record<string, unknown>, commandId: string) => confirmsEvidenceCommand(command, commandId, payload, data) : undefined;
+    const outcome = await post(`/api/events/${encodeURIComponent(eventId)}/commands`, (commandId) => ({ commandId, command, payload }), confirms);
     if (outcome.ok && confirmedHere(command, payload, outcome.data)) {
       await waitForOperatorReceiptIdle(outcome.commandId);
       acknowledgeOperatorReceipt(outcome.commandId);

@@ -1,5 +1,6 @@
 'use strict';
-// axe reads the screen, not the slide pictures: a slide is the report document in the owner's template colours (기획안 p87~104).
+
+// 현장 사진: 실제 API·격리 DB로 올리기, 응답이 깨지거나 끊겼을 때의 복구(같은 사진을 두 번 올리지 않는다), 새로고침 뒤 확인, 옮기기와 지우기를 본다.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -7,131 +8,161 @@ const axeSource = require('axe-core').source;
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
-const before = process.argv.includes('--before');
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
-let phase = 'setup';
 
 async function main() {
   if (!process.env.EVENTOUCH_CAPTURE_ROOT) throw new Error('Set a private EVENTOUCH_CAPTURE_ROOT');
-  const out = path.join(process.env.EVENTOUCH_CAPTURE_ROOT, before ? 'evidence-recovery-before' : 'evidence-recovery');
-  prepareCaptureDir(out);
+  const out = prepareCaptureDir(path.join(process.env.EVENTOUCH_CAPTURE_ROOT, 'evidence-recovery'));
   process.env.TMPDIR = ensureRunTmpDir(out);
-  const fixture = await startAuditFixture();
-  let browser, page;
+  const checks = [], errors = [];
+  const flow = async (name, run) => { await run(); checks.push(name); console.log(`PASS: ${name}`); };
+  let fixture, browser, page;
   try {
+    fixture = await startAuditFixture();
     browser = await launchBrowser();
-    const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: 'ko-KR', reducedMotion: 'reduce' });
     await context.addCookies([{ ...cookieForContext(fixture, 'manager'), url: fixture.baseUrl }]);
     page = await context.newPage();
-    const errors = [];
     page.on('pageerror', (error) => errors.push(error.message));
     page.on('dialog', (dialog) => dialog.accept());
-    await page.goto(`${fixture.baseUrl}/console/events/${fixture.eventId}/photos`, { waitUntil: 'networkidle' });
-    let mode = 'malformed';
+
+    // 기록 요청의 답을 바꾼다: 서버는 이미 처리했다. faults = 앞으로 바꿀 답의 순서.
+    let faults = [], uploads = 0;
     const ids = { 'evidence.photo.add': [], 'evidence.photo.move': [], 'evidence.photo.remove': [] };
-    let uploads = 0;
-    await page.route(/\/api\/events\/[^/]+\/files\?/, async (route) => {
-      if (route.request().method() === 'POST') uploads++;
-      return route.continue();
-    });
+    await page.route(/\/api\/events\/[^/]+\/files\?/, (route) => { if (route.request().method() === 'POST') uploads += 1; return route.continue(); });
     await page.route('**/api/events/*/commands', async (route) => {
-      if (route.request().method() !== 'POST') return route.continue();
-      const body = route.request().postDataJSON();
-      if (!Object.hasOwn(ids, body.command)) return route.continue();
+      const body = route.request().method() === 'POST' ? route.request().postDataJSON() : null;
+      if (!body || !Object.hasOwn(ids, body.command)) return route.continue();
       ids[body.command].push(body.commandId);
-      if (mode === 'lost' || mode === 'malformed') {
-        const response = await route.fetch();
-        assert.ok(response.status() >= 200 && response.status() < 300, 'photo command committed before response fault');
-        if (mode === 'lost') { mode = 'pass'; return route.abort('failed'); }
-        mode = 'pass';
-        return route.fulfill({ status: 200, contentType: 'application/json', body: '{"photo":{"id":"wrong"}}' });
-      }
-      return route.continue();
+      const fault = faults.shift();
+      if (!fault) return route.continue();
+      const response = await route.fetch();
+      assert.ok(response.ok(), 'the command is committed before its answer is spoiled');
+      return fault === 'lost' ? route.abort('failed') : route.fulfill({ status: 200, contentType: 'application/json', body: '{"photo":{"id":"wrong"}}' });
     });
-    const workspace = async () => (await fixture.harness.database.query('SELECT payload FROM event_workspaces WHERE event_id=$1', [fixture.eventId])).rows[0].payload;
-    const select = async (name) => {
-      const [chooser] = await Promise.all([
-        page.waitForEvent('filechooser'),
-        page.getByRole('button', { name: before ? '파일 찾아보기' : '사진 선택', exact: true }).click(),
-      ]);
-      await chooser.setFiles({ name, mimeType: 'image/png', buffer: png });
-      await page.getByRole('button', { name: '1장 올리기', exact: true }).click();
+    const photos = async () => (await fixture.harness.database.query('SELECT payload FROM event_workspaces WHERE event_id=$1', [fixture.eventId])).rows[0].payload.evidencePhotos ?? [];
+    const named = async (name) => (await photos()).filter((photo) => photo.image.name === name);
+    const popup = page.locator('[data-step-dialog]');
+    const press = (name) => popup.getByRole('button', { name, exact: true }).click();
+    const done = (words) => page.locator('main').getByText(words, { exact: true }).waitFor();
+    const open = async () => { await page.goto(`${fixture.baseUrl}/console/events/${fixture.eventId}/photos`, { waitUntil: 'networkidle' }); await page.locator('[data-photo-upload]').waitFor(); };
+    const choose = async (section, files) => {
+      await page.locator('[data-photo-upload]').click();
+      const [chooser] = await Promise.all([page.waitForEvent('filechooser'), popup.locator(`[data-choice="${section}"]`).click()]);
+      await chooser.setFiles(files.map((name) => ({ name, mimeType: 'image/png', buffer: png })));
+      await popup.getByRole('heading', { name: new RegExp(`${files.length}장을 올릴까요\\?$`, 'u') }).waitFor();
     };
-    phase = 'malformed record response';
-    await select('synthetic-evidence-one.png');
-    if (before) {
-      await page.locator('summary').filter({ hasText: /사진 \d+장/ }).click();
-      await page.getByText('보관함에 등록됨', { exact: true }).waitFor();
-      await page.screenshot({ path: path.join(out, 'before-uncertain-1280.png'), fullPage: true });
-      console.log('Evidence recovery before capture passed'); return;
-    }
-    await page.getByText('파일 업로드 완료 · 보관 기록 확인 필요').waitFor();
-    await page.getByText(/이미 등록됐거나 파일만 남아 있을 수 있습니다/).waitFor();
-    assert.equal(await page.getByRole('region', { name: '처리 결과 확인' }).count(), 0, 'local job owns its recovery');
-    await page.screenshot({ path: path.join(out, 'uncertain-1280.png'), fullPage: true });
-    await page.setViewportSize({ width: 390, height: 844 });
-    await page.screenshot({ path: path.join(out, 'uncertain-390.png'), fullPage: true });
-    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
-    await page.evaluate(axeSource);
-    assert.deepEqual(await page.evaluate(async () => (await window.axe.run({ exclude: [['[data-slide-frame]']] })).violations.filter((v) => ['serious', 'critical'].includes(v.impact)).map((v) => v.id)), []);
-    await page.setViewportSize({ width: 1280, height: 900 });
-    await page.getByRole('button', { name: '기록 등록 재시도' }).click();
-    await page.getByText('공간구성에 사진을 등록했습니다.', { exact: true }).waitFor();
-    assert.equal(ids['evidence.photo.add'][0], ids['evidence.photo.add'][1]);
-    assert.equal(uploads, 1, 'record retry must not upload the file again');
-    assert.equal((await workspace()).evidencePhotos.filter((item) => item.image.name === 'synthetic-evidence-one.png').length, 1);
+    const menu = async (id, item) => { await page.locator(`[data-photo="${id}"] [data-row-menu]`).click(); await page.getByRole('menuitem', { name: item, exact: true }).click(); };
+    const look = async (name) => {
+      for (const [width, height] of [[1280, 900], [390, 844]]) {
+        await page.setViewportSize({ width, height });
+        await page.screenshot({ path: path.join(out, `${name}-${width}.png`) });
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${name}: no sideways scroll at ${width}`);
+        await page.evaluate(axeSource);
+        assert.deepEqual(await page.evaluate(async () => (await window.axe.run(document, { rules: { 'label-content-name-mismatch': { enabled: true } } })).violations.filter((v) => ['serious', 'critical'].includes(v.impact)).map((v) => `${v.id}: ${v.nodes[0].html.slice(0, 160)}`)), [], `${name}: accessibility at ${width}`);
+      }
+      await page.setViewportSize({ width: 1280, height: 900 });
+    };
 
-    phase = 'reload keeps only record identifier';
-    mode = 'lost';
-    await select('synthetic-evidence-two.png');
-    await page.getByText('파일 업로드 완료 · 보관 기록 확인 필요').waitFor();
-    const stored = await page.evaluate(() => sessionStorage.getItem('eventouch.receipts.operator') || '');
-    assert.ok(stored.includes('evidence.photo.add') && !stored.includes('synthetic-evidence-two.png'));
-    await page.reload({ waitUntil: 'networkidle' });
-    const shared = page.getByRole('region', { name: '처리 결과 확인' });
-    await shared.waitFor();
-    assert.equal(await page.locator('#evidence-photo-files').isDisabled(), true);
-    assert.equal(await page.getByRole('button', { name: '사진 선택', exact: true }).count(), 0);
-    const beforeCheck = ids['evidence.photo.add'].length;
-    await shared.getByRole('button', { name: '서버 처리 확인' }).click();
-    await page.getByRole('button', { name: '사진 선택', exact: true }).waitFor();
-    assert.equal(await page.locator('#evidence-photo-files').isEnabled(), true);
-    assert.equal(ids['evidence.photo.add'].length, beforeCheck);
-    assert.equal((await workspace()).evidencePhotos.filter((item) => item.image.name === 'synthetic-evidence-two.png').length, 1);
+    await open();
+    await flow('구역을 누르면 바로 사진을 고르고, 고른 사진을 본 뒤에만 올라간다', async () => {
+      await choose('SPACE', ['현장-하나.png', '현장-둘.png']);
+      assert.equal(uploads, 0, 'choosing alone uploads nothing');
+      await look('check');
+      await press('올리기');
+      await done('「공간 구성」에 사진 2장을 올렸습니다.');
+      assert.equal(uploads, 2);
+      assert.deepEqual((await photos()).map((photo) => [photo.section, photo.image.name]), [['SPACE', '현장-둘.png'], ['SPACE', '현장-하나.png']]);
+      assert.match(await page.locator('[data-section="SPACE"]').innerText(), /공간 구성\s+2장/u);
+      await look('saved');
+    });
 
-    phase = 'move status and fresh later action';
-    const photo = (await workspace()).evidencePhotos.find((item) => item.image.name === 'synthetic-evidence-one.png');
-    const row = page.locator(`#evidence-photo-${photo.id}`);
-    const viewer = page.getByRole('dialog', { name: /^(공간구성|무대연출) ·/ });
-    await row.getByRole('button', { name: /크게 보기$/ }).click();
-    await viewer.getByRole('button', { name: '닫기', exact: true }).waitFor();
-    await viewer.getByLabel('보관 구간 변경').selectOption('STAGE');
-    await viewer.getByRole('button', { name: '구간 변경', exact: true }).click();
-    mode = 'malformed';
-    await viewer.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]').getByRole('button', { name: '구간 변경하기' }).click();
-    await viewer.waitFor({ state: 'hidden' });
-    await shared.waitFor();
-    await shared.getByRole('button', { name: '서버 처리 확인' }).click();
-    await page.getByRole('button', { name: '사진 선택', exact: true }).waitFor();
-    assert.equal(await page.locator('#evidence-photo-files').isEnabled(), true);
-    assert.equal((await workspace()).evidencePhotos.find((item) => item.id === photo.id).section, 'STAGE');
-    await page.getByRole('group', { name: '촬영 구간' }).getByRole('button', { name: /무대연출/ }).click();
-    await row.getByRole('button', { name: /크게 보기$/ }).click();
-    await viewer.getByLabel('보관 구간 변경').selectOption('SPACE');
-    await viewer.getByRole('button', { name: '구간 변경', exact: true }).click();
-    await viewer.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]').getByRole('button', { name: '구간 변경하기' }).click();
-    await row.waitFor({ state: 'hidden' });
-    assert.equal((await workspace()).evidencePhotos.find((item) => item.id === photo.id).section, 'SPACE');
-    assert.notEqual(ids['evidence.photo.move'][0], ids['evidence.photo.move'][1]);
+    await flow('깨진 답은 같은 번호로 다시 물어, 파일도 기록도 하나만 남는다', async () => {
+      ids['evidence.photo.add'].length = 0; uploads = 0; faults = ['wrong'];
+      await choose('STAGE', ['현장-깨진답.png']);
+      await press('올리기');
+      await done('「무대 연출」에 사진 1장을 올렸습니다.');
+      assert.equal(ids['evidence.photo.add'].length, 2);
+      assert.equal(new Set(ids['evidence.photo.add']).size, 1);
+      assert.equal(uploads, 1);
+      assert.equal((await named('현장-깨진답.png')).length, 1);
+    });
+
+    await flow('답이 끊기면 못 올린 사진만 보여 주고, 다시 올려도 하나만 남는다', async () => {
+      ids['evidence.photo.add'].length = 0; uploads = 0; faults = ['lost', 'lost'];
+      await choose('STAGE', ['현장-끊김.png', '현장-다음.png']);
+      await press('올리기');
+      await popup.getByRole('heading', { name: '1장을 올리지 못했습니다' }).waitFor();
+      assert.match(await popup.innerText(), /1장은 올렸습니다[\s\S]*현장-끊김\.png[\s\S]*올라갔는지 확인하지 못했습니다/u);
+      await look('failed');
+      await press('다시 올리기');
+      await done('「무대 연출」에 사진 2장을 올렸습니다.');
+      assert.equal(uploads, 2, 'the file itself is not sent again');
+      assert.equal(new Set(ids['evidence.photo.add']).size, 2, 'one number for each photo');
+      assert.deepEqual([(await named('현장-끊김.png')).length, (await named('현장-다음.png')).length], [1, 1]);
+    });
+
+    await flow('확인하지 못한 채 새로고침하면 번호만 남아 있고, 서버에 물어 끝낸다', async () => {
+      faults = ['lost', 'lost'];
+      await choose('PROGRAM', ['현장-새로고침.png']);
+      await press('올리기');
+      await popup.getByRole('heading', { name: '1장을 올리지 못했습니다' }).waitFor();
+      const kept = await page.evaluate(() => sessionStorage.getItem('eventouch.receipts.operator') || '');
+      assert.ok(kept.includes('evidence.photo.add') && !kept.includes('현장-새로고침.png'), 'only the request number is kept');
+      const sent = ids['evidence.photo.add'].length;
+      await page.reload({ waitUntil: 'networkidle' });
+      const box = page.getByRole('region', { name: '처리 결과 확인' });
+      await box.getByRole('button', { name: '서버 처리 확인' }).click();
+      await box.getByText('서버에 반영된 것을 확인했습니다. 화면의 최신 내용을 확인하세요.').waitFor();
+      assert.equal(ids['evidence.photo.add'].length, sent, 'checking sends no new record');
+      assert.equal((await named('현장-새로고침.png')).length, 1);
+      await page.locator('[data-section="PROGRAM"]').filter({ hasText: '1장' }).waitFor();
+    });
+
+    const [{ id }] = await named('현장-하나.png');
+    await flow('옮기기는 구역을 누르면 바로 되고, 되돌리면 새 일로 처리한다', async () => {
+      await page.locator('[data-section="SPACE"]').click();
+      faults = ['wrong'];
+      await menu(id, '다른 구역으로 옮기기');
+      assert.equal(await popup.locator('[data-choice]').count(), 7, 'the section it is in is not offered');
+      await popup.locator('[data-choice="AWARDS"]').click();
+      await done('사진을 「시상식」으로 옮겼습니다.');
+      assert.equal((await photos()).find((photo) => photo.id === id).section, 'AWARDS');
+      await page.locator(`[data-photo="${id}"]`).waitFor({ state: 'detached' });
+      await page.locator('[data-section="AWARDS"]').click();
+      await menu(id, '다른 구역으로 옮기기');
+      await popup.locator('[data-choice="SPACE"]').click();
+      await done('사진을 「공간 구성」으로 옮겼습니다.');
+      assert.equal((await photos()).find((photo) => photo.id === id).section, 'SPACE');
+      const [first, again, back] = ids['evidence.photo.move'];
+      assert.equal(first, again);
+      assert.notEqual(first, back);
+    });
+
+    await flow('크게 넘겨 보고, 물어본 뒤에만 지운다', async () => {
+      await page.locator('[data-section="SPACE"]').click();
+      await page.locator('[data-photo] button').first().click();
+      await popup.getByText(/^2장 중 1번째/u).waitFor();
+      await page.keyboard.press('ArrowRight');
+      await popup.getByText(/^2장 중 2번째/u).waitFor();
+      await look('large');
+      await press('확인');
+      await menu(id, '지우기');
+      assert.ok((await photos()).some((photo) => photo.id === id));
+      await press('지우기');
+      await done('사진을 지웠습니다.');
+      assert.ok(!(await photos()).some((photo) => photo.id === id));
+    });
+
     assert.deepEqual(errors, []);
-    fs.writeFileSync(path.join(out, 'verification.json'), JSON.stringify({ outcome: 'passed', isolated: true, malformedRecordRetried: true, fileNotReuploaded: true, statusOnlyAfterReload: true, moveVerified: true }, null, 2), { mode: 0o600 });
-    console.log('Evidence: uncertain record, reload status and later move passed');
+    fs.writeFileSync(path.join(out, 'verification.json'), JSON.stringify({ outcome: 'passed', isolated: true, checks }, null, 2), { mode: 0o600 });
+    console.log(`Evidence recovery audit passed: ${checks.length} flows`);
   } catch (error) {
-    if (page) await page.screenshot({ path: path.join(out, 'failure.png'), fullPage: true }).catch(() => {});
+    if (page) await page.screenshot({ path: path.join(out, 'failure.png') }).catch(() => {});
     throw error;
   } finally {
     if (browser) await browser.close();
-    await fixture.close();
+    if (fixture) await fixture.close();
   }
 }
-main().catch((error) => { console.error(`Failed phase: ${phase}`, error); process.exitCode = 1; });
+main().catch((error) => { console.error(error); process.exitCode = 1; });

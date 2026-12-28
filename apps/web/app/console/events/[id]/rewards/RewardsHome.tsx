@@ -18,6 +18,7 @@ import RowMenu, { type RowMenuItem } from "../../../console-ui/RowMenu";
 import StatusPill from "../../../console-ui/StatusPill";
 import PageNotices from "../PageNotices";
 import { useBoardData, type BoardData } from "../live-board/use-board-data";
+import { useMore } from "../use-more";
 import { blockWords, findPrizes, prizeFactsOf, prizeWords, type Prize, type PrizeGroup } from "./reward-model";
 import RewardSteps, { type RewardAt } from "./RewardSteps";
 import styles from "./rewards.module.css";
@@ -46,7 +47,7 @@ function Ready({ eventId, data, stale, reload }: { eventId: string; data: Extrac
   const facts = prizeFactsOf(event, workspace);
   const [picked, setPicked] = useState<Show>("all");
   const [find, setFind] = useState("");
-  const [limit, setLimit] = useState(PAGE);
+  const shown = useMore(PAGE);
   const [at, setAt] = useState<RewardAt | null>(null);
   const [done, setDone] = useState("");
 
@@ -59,7 +60,7 @@ function Ready({ eventId, data, stale, reload }: { eventId: string; data: Extrac
   const list = show === "all" ? found : found.filter((prize) => prize.group === show);
 
   const ask = (what: RewardAt["do"], prize: Prize) => { setDone(""); setAt({ do: what, id: prize.id }); };
-  const pick = (next: Show) => { setPicked(next); setLimit(PAGE); };
+  const pick = (next: Show) => { setPicked(next); shown.reset(); };
 
   /** 줄 오른쪽: 지금 할 일 하나(없으면 상태)와 나머지 ⋯. */
   const tools = (prize: Prize) => {
@@ -101,12 +102,12 @@ function Ready({ eventId, data, stale, reload }: { eventId: string; data: Extrac
           <div className={styles.bar}>
             <CountTabs ariaLabel="경품 상태" value={show} onChange={(key) => pick(key as Show)}
               items={[{ key: "all", label: "전체", count: facts.prizes.length }, ...groups.map((group) => ({ key: group.key, label: group.label, count: count(group.key) }))]} />
-            <FindField label="참가자·소속·경품으로 찾기" placeholder="참가자·소속·경품 찾기" value={find} onValue={(value) => { setFind(value); setLimit(PAGE); }} />
+            <FindField label="참가자·소속·경품으로 찾기" placeholder="참가자·소속·경품 찾기" value={find} onValue={(value) => { setFind(value); shown.reset(); }} />
           </div>
         ) : null}
         {list.length ? (
-          <ul className={styles.rows} aria-label="경품 받을 사람">
-            {list.slice(0, limit).map((prize) => {
+          <ul ref={shown.list} className={styles.rows} aria-label="경품 받을 사람">
+            {list.slice(0, shown.limit).map((prize) => {
               const block = blockWords(prize);
               return (
                 <li key={prize.id} data-reward={prize.id} data-state={prize.state}>
@@ -122,7 +123,7 @@ function Ready({ eventId, data, stale, reload }: { eventId: string; data: Extrac
             })}
           </ul>
         ) : empty()}
-        {list.length > limit ? <ProductButton type="button" variant="secondary" className={styles.more} onClick={() => setLimit(limit + PAGE)}>{`${(list.length - limit).toLocaleString("ko-KR")}건 더 보기`}</ProductButton> : null}
+        {list.length > shown.limit ? <ProductButton type="button" variant="secondary" className={styles.more} onClick={shown.more}>{`${(list.length - shown.limit).toLocaleString("ko-KR")}건 더 보기`}</ProductButton> : null}
       </div>
       {at ? <RewardSteps key={at.id} eventId={eventId} facts={facts} at={at} setAt={setAt} onChanged={reload} onDone={setDone} /> : null}
     </ConsolePage>

@@ -23,6 +23,7 @@ import { useBoardData, type BoardData } from "../live-board/use-board-data";
 import AirControl from "../to-screen/AirControl";
 import { airLine } from "../to-screen/to-screen-model";
 import { useTvs } from "../to-screen/use-tvs";
+import { useMore } from "../use-more";
 import PhotoScreenFlow, { photosOn, type PhotoScreenAt } from "./PhotoScreenFlow";
 import PostSteps, { type PostAt } from "./PostSteps";
 import { KIND_WORDS, STATE_WORDS, postFactsOf, programOf, receiving, type Post, type PostFacts, type PostKind, type PostState } from "./post-model";
@@ -52,7 +53,7 @@ function Ready({ eventId, data, stale, reload }: { eventId: string; data: Extrac
   const kind: PostKind = usePathname()?.endsWith("/board") ? "board" : "photo";
   const facts: PostFacts = postFactsOf(event, workspace);
   const [show, setShow] = useState<PostState>(() => firstState(facts.posts[kind]));
-  const [limit, setLimit] = useState(PAGE);
+  const shown = useMore(PAGE);
   const [at, setAt] = useState<PostAt | null>(null);
   const [screenAt, setScreenAt] = useState<PhotoScreenAt | null>(null);
   const [done, setDone] = useState("");
@@ -73,7 +74,7 @@ function Ready({ eventId, data, stale, reload }: { eventId: string; data: Extrac
   const air = airLine(photosOn(source.display, tvs));
 
   const ask = (next: PostAt) => { setDone(""); setProblem(""); setAt(next); };
-  const pick = (next: PostState) => { setShow(next); setLimit(PAGE); };
+  const pick = (next: PostState) => { setShow(next); shown.reset(); };
   const turn = (next: PostKind) => {
     // null을 넘겨야 Next가 주소가 바뀐 것을 안다(usePathname). 화면은 다시 만들지 않는다.
     window.history.replaceState(null, "", consolePageHref(next === "photo" ? "programsPhoto" : "programsBoard", eventId));
@@ -144,8 +145,8 @@ function Ready({ eventId, data, stale, reload }: { eventId: string; data: Extrac
           {posts.length ? <CountTabs ariaLabel={`${noun} 상태`} value={show} onChange={(key) => pick(key as PostState)} items={STATES.map((state) => ({ key: state, label: STATE_WORDS[state], count: inState(posts, state).length }))} /> : null}
         </div>
         {!list.length ? empty() : kind === "photo" ? (
-          <ul className={styles.grid} aria-label={`${STATE_WORDS[show]} 사진`}>
-            {list.slice(0, limit).map((post) => (
+          <ul ref={shown.list} className={styles.grid} aria-label={`${STATE_WORDS[show]} 사진`}>
+            {list.slice(0, shown.limit).map((post) => (
               <li key={post.id} data-post={post.id}>
                 <button type="button" className={styles.thumb} aria-haspopup="dialog" aria-label={`${post.name}님의 사진 크게 보기`} onClick={() => look(post)}>
                   {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -156,8 +157,8 @@ function Ready({ eventId, data, stale, reload }: { eventId: string; data: Extrac
             ))}
           </ul>
         ) : (
-          <ul className={styles.rows} aria-label={`${STATE_WORDS[show]} 게시글`}>
-            {list.slice(0, limit).map((post) => (
+          <ul ref={shown.list} className={styles.rows} aria-label={`${STATE_WORDS[show]} 게시글`}>
+            {list.slice(0, shown.limit).map((post) => (
               <li key={post.id} data-post={post.id}>
                 <div className={styles.text}>{who(post)}<p className={styles.words}>{post.words || "적은 내용이 없습니다."}</p></div>
                 <div className={styles.tools}>{tools(post)}</div>
@@ -165,7 +166,7 @@ function Ready({ eventId, data, stale, reload }: { eventId: string; data: Extrac
             ))}
           </ul>
         )}
-        {list.length > limit ? <ProductButton type="button" variant="secondary" className={styles.more} onClick={() => setLimit(limit + PAGE)}>{`${(list.length - limit).toLocaleString("ko-KR")}${unit} 더 보기`}</ProductButton> : null}
+        {list.length > shown.limit ? <ProductButton type="button" variant="secondary" className={styles.more} onClick={shown.more}>{`${(list.length - shown.limit).toLocaleString("ko-KR")}${unit} 더 보기`}</ProductButton> : null}
       </div>
       {at ? <PostSteps key={at.do === "review" ? "review" : "one"} eventId={eventId} kind={kind} facts={facts} canEdit={canEdit} at={at} setAt={setAt} onChanged={reload} onDone={setDone} /> : null}
       {screenAt && canScreen ? <PhotoScreenFlow eventId={eventId} board={data} reload={reload} tvs={tvs} at={screenAt} setAt={setScreenAt} /> : null}
