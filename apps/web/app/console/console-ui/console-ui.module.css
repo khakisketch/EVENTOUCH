@@ -148,6 +148,11 @@
   align-content: start;
 }
 
+/* 아직 알릴 말이 없는 자리는 줄 간격을 차지하지 않는다(화면 낭독기에는 그대로 남는다). */
+.pageFlow > [aria-live]:empty {
+  position: absolute;
+}
+
 .pageWithIndex {
   display: grid;
   gap: var(--s5);

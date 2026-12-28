@@ -1221,10 +1221,11 @@ function ConsoleShellFrame({ children }: { children: React.ReactNode }) {
     ) : null;
   }
 
-  /** The human stage word of the top bar chip: 준비 중 / 진행 중 / 종료 (never the raw code). */
+  /** The human stage word of the top bar chip: 기획 중 / 준비 중 / 진행 중 / 종료 (never the raw code), the same four steps 행사 홈 draws. */
   function barStage(stage: string): { label: string; tone: string } {
     if (stage === "LIVE") return { label: "진행 중", tone: "live" };
-    if (stage === "DRAFT" || stage === "READY") return { label: "준비 중", tone: "planned" };
+    if (stage === "DRAFT") return { label: "기획 중", tone: "planned" };
+    if (stage === "READY") return { label: "준비 중", tone: "planned" };
     if (stage === "ENDED") return { label: "종료", tone: "ended" };
     if (stage === "ARCHIVED") return { label: "보관", tone: "ended" };
     return { label: "단계 미정", tone: "unknown" };

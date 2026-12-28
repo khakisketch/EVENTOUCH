@@ -3,7 +3,7 @@
 // 신청 받기: 몇 명까지 → 바로 확정할까요 → 이대로 신청을 받을까요 → 링크와 QR. 새 행사를 만든 바로 뒤와 「양식 설정」이 똑같이 이 순서로 묻는다.
 // 행사 단계를 준비로 바꾸고 신청서를 올리는 일은 「신청 받기」 한 번에 함께 한다(owner 2026-12-28: 신청을 열려고 다른 화면에 다녀오지 않는다).
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import QRCode from "react-qr-code";
 import { consentTemplate } from "../../../../../lib/consent-template";
 import { copyText } from "../../../../../lib/copy-text";
@@ -11,9 +11,7 @@ import { eulParticle } from "../../../../../lib/korean-particle.cjs";
 import { useVerificationMode } from "../../../../../lib/use-verification-mode";
 import StepDialog, { QUIT_EDITING, type StepQuit } from "../../../console-ui/StepDialog";
 import { StepChips, StepChoice, StepInput, StepLine, StepNote, StepRow, StepTextarea } from "../../../console-ui/StepParts";
-import { friendlyError } from "../live-board/live-board-model";
-import { useRunCommand } from "../live-board/use-run-command";
-import { readEvent } from "../read-event";
+import { useEventSteps } from "../use-event-steps";
 import {
   CONSENT_MAX, CONTACT_MAX, COUNT_CHIPS, approvalWords, capacityWords, closedForGood, consentWords, countProblem, intakeOf, openCalls, publishCall, registerUrl, ruleCalls, ruleOf, tidyContact, verificationWords,
   type Call, type Intake, type IntakeRule, type RuleKey,
@@ -25,41 +23,25 @@ export type IntakeStart = "ask" | "count" | "rules" | "link";
 type At = IntakeStart | "review" | Exclude<RuleKey, "capacity">;
 
 const QUIT_OPENING: StepQuit = { question: "그만둘까요?", sub: "아직 신청을 받지 않습니다. 「양식 설정」에서 언제든 열 수 있습니다.", stay: "계속하기", leave: "그만두기" };
-const UNREAD = "행사 정보를 불러오지 못했습니다. 연결을 확인한 뒤 다시 눌러 주세요.";
 
 export default function IntakeSteps({ eventId, start, can = () => true, onClose, onChanged }: {
   eventId: string; start: IntakeStart; /** 이 계정이 보낼 수 있는 명령인지. */ can?: (command: string) => boolean; onClose: () => void; /** 저장된 것이 바뀌었다. */ onChanged?: () => void;
 }) {
-  const send = useRunCommand(eventId);
   const verification = useVerificationMode();
-  const [now, setNow] = useState<Intake | null>(null);
+  const { facts: now, failed, load, busy, error, setError, run: runSteps } = useEventSteps(eventId, intakeOf, onChanged);
   const [rule, setRule] = useState<IntakeRule | null>(null);
-  const [failed, setFailed] = useState(false);
   const [at, setAt] = useState<At>(start);
   // 정원·문의처·동의 안내를 적는 칸. 「다음」이나 「바꾸기」를 눌러야 답이 된다.
   const [typed, setTyped] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
   // 줄 하나만 고치는 중이면 다 고친 뒤 그 목록으로 돌아간다.
   const [home, setHome] = useState<"" | "review" | "rules">(start === "rules" ? "rules" : "");
-  const alive = useRef(true);
-  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
-
-  const read = useCallback(async (): Promise<Intake | null> => {
-    const latest = await readEvent(eventId);
-    return latest ? intakeOf(latest.event, latest.workspace) : null;
-  }, [eventId]);
-  const load = useCallback(async () => {
-    setFailed(false);
-    const latest = await read();
-    if (!alive.current) return;
-    if (!latest) { setFailed(true); return; }
-    setNow(latest);
-    setRule((current) => current ?? ruleOf(latest));
-    setTyped((current) => current || String(Number(latest.basics.capacity) || ""));
-  }, [read]);
-  useEffect(() => { void load(); }, [load]);
+  // 처음 읽은 값으로 답을 채운다. 그 뒤에는 고른 답을 지키고, 저장할 때만 새로 읽은 값으로 바꾼다.
+  useEffect(() => {
+    if (!now) return;
+    setRule((current) => current ?? ruleOf(now));
+    setTyped((current) => current || String(Number(now.basics.capacity) || ""));
+  }, [now]);
   useEffect(() => {
     if (!copied) return;
     const timer = window.setTimeout(() => setCopied(false), 2500);
@@ -68,24 +50,11 @@ export default function IntakeSteps({ eventId, start, can = () => true, onClose,
 
   const go = (next: At) => { setError(""); setAt(next); };
 
-  /** 최신 상태를 읽고, 거기에 맞는 명령을 차례로 보낸다. 다 되면 true. 정원을 정하는 일이면 그 정원이 지금 신청한 사람보다 적지 않은지 먼저 본다. */
+  /** 다 되면 true. 정원을 정하는 일이면 그 정원이 지금 신청한 사람보다 적지 않은지 먼저 본다. */
   async function run(callsOf: (latest: Intake) => Call[], capacity?: number): Promise<boolean> {
-    setBusy(true);
-    setError("");
-    try {
-      const latest = await read();
-      if (!latest) { setError(UNREAD); return false; }
-      const stop = closedForGood(latest.stage) || (capacity === undefined ? "" : countProblem(String(capacity), latest.people.active));
-      if (stop) { setNow(latest); setError(stop); return false; }
-      for (const call of callsOf(latest)) {
-        const outcome = await send(call.command, call.payload);
-        if (!outcome.ok) { setError(friendlyError(outcome.status, outcome.code, outcome.message)); return false; }
-      }
-      const fresh = await read();
-      if (fresh) { setNow(fresh); setRule(ruleOf(fresh)); }
-      onChanged?.();
-      return true;
-    } finally { if (alive.current) setBusy(false); }
+    const done = await runSteps((latest) => closedForGood(latest.stage) || (capacity === undefined ? "" : countProblem(String(capacity), latest.people.active)) || callsOf(latest));
+    if (done) setRule(ruleOf(done.facts));
+    return done !== null;
   }
   async function open() {
     if (busy || !rule) return;

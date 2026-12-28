@@ -1,6 +1,6 @@
 "use client";
 
-// 이벤트 진행과 직접 꾸민 화면이 함께 쓰는 읽기: 로그인한 계정과 행사 bootstrap을 읽어 콘솔 모델과 현황 모델로 바꾼다.
+// 행사 홈·이벤트 진행·공지사항·행사 설정이 함께 쓰는 읽기: 로그인한 계정과 행사 bootstrap을 읽어 콘솔 모델과 현황 모델로 바꾼다.
 // 화면이 보일 때 몇 초마다 다시 읽고(다른 운영자·참가자 응답 반영), 콘솔 공통 새로 고침 신호에도 다시 읽는다.
 // 읽기에 실패해도 마지막으로 읽은 화면은 지우지 않는다.
 
@@ -16,14 +16,16 @@ import { parseBoardSource, type BoardSource } from "./live-board-model";
 export type BoardData =
   | { kind: "loading" }
   | { kind: "failed"; message: string; reason?: ConsoleStateReason }
-  | { kind: "ready"; model: LiveModel; source: BoardSource; /** 설정 팝업이 폼을 채우는 서버 값 그대로. */ workspace: Record<string, unknown>; /** 행사 행 그대로(이름·날짜·주소·단계). */ event: Record<string, unknown> };
+  | { kind: "ready"; model: LiveModel; source: BoardSource; /** 설정 팝업이 폼을 채우는 서버 값 그대로. */ workspace: Record<string, unknown>; /** 행사 행 그대로(이름·날짜·주소·단계). */ event: Record<string, unknown>; /** 읽은 것 전부(문자 예약처럼 행사 밖에 있는 것). */ boot: Record<string, unknown> };
 
 const READ_TIMEOUT_MS = 8000;
 
-export function useBoardData(eventId: string, failedMessage: string, pollMs: number) {
+/** review: 문자 예약과 받는 사람이 바뀌었는지까지 함께 읽는다(행사 홈). */
+export function useBoardData(eventId: string, failedMessage: string, pollMs: number, review = false) {
   const router = useRouter();
   const [state, setState] = useState<BoardData>({ kind: "loading" });
   const [tick, setTick] = useState(0);
+  const [stale, setStale] = useState(false);
   const reload = useCallback(() => setTick((value) => value + 1), []);
   useEffect(() => subscribeConsoleFreshness(reload), [reload]);
   useLiveReload(eventId, reload, { always: true });
@@ -36,7 +38,7 @@ export function useBoardData(eventId: string, failedMessage: string, pollMs: num
       try {
         const [meRes, bootRes] = await Promise.all([
           consoleFetch("/api/auth/me", { cache: "no-store" }),
-          consoleFetch(`/api/events/${encodeURIComponent(eventId)}/bootstrap`, { cache: "no-store", signal: controller.signal }),
+          consoleFetch(`/api/events/${encodeURIComponent(eventId)}/bootstrap${review ? "?messageRecipientReview=1" : ""}`, { cache: "no-store", signal: controller.signal }),
         ]);
         if (cancelled) return;
         if (meRes.status === 401 || bootRes.status === 401) { router.push(loginHrefForLocation(window.location.pathname, window.location.search)); return; }
@@ -54,15 +56,17 @@ export function useBoardData(eventId: string, failedMessage: string, pollMs: num
         const source = parseBoardSource(data.state, eventId);
         if (!model || !source) { setState({ kind: "failed", message: "행사를 찾을 수 없습니다.", reason: "notFound" }); return; }
         const event = (Array.isArray(data.state.events) ? (data.state.events as Array<Record<string, unknown> | null>) : []).find((item) => item?.id === eventId) ?? {};
-        setState({ kind: "ready", model, source, workspace: workspace as Record<string, unknown>, event });
+        setState({ kind: "ready", model, source, workspace: workspace as Record<string, unknown>, event, boot: data.state });
+        setStale(false);
       } catch {
         if (cancelled) return;
         setState((current) => (current.kind === "ready" ? current : { kind: "failed", message: failedMessage }));
+        setStale(true);
       } finally { window.clearTimeout(timeout); }
     }
     void load();
     return () => { cancelled = true; controller.abort(); window.clearTimeout(timeout); };
-  }, [eventId, router, tick, failedMessage]);
+  }, [eventId, router, tick, failedMessage, review]);
 
   useEffect(() => {
     if (state.kind !== "ready" || pollMs <= 0) return;
@@ -70,5 +74,5 @@ export function useBoardData(eventId: string, failedMessage: string, pollMs: num
     return () => window.clearTimeout(timer);
   }, [state, reload, pollMs]);
 
-  return { state, reload };
+  return { state, reload, /** 마지막 읽기에 실패해 보이는 내용이 옛것일 수 있다. */ stale };
 }

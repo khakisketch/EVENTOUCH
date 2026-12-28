@@ -1,16 +1,11 @@
-import EventOverview from "./EventOverview";
+import EventHome from "./home/EventHome";
 
-// Per-event operating snapshot. Event stage writes stay in EventOverview and
-// use the single idempotent event command path.
-export default async function ConsoleEventPage({
-  params,
-}: {
-  params: Promise<{ id: string }>;
-}) {
+// 행사 홈. 단계 바꾸기와 공지 띄우기는 이 화면의 팝업에서 끝난다.
+export default async function ConsoleEventPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   return (
     <section className="console-page" aria-label="행사 운영 현황">
-      <EventOverview eventId={id} />
+      <EventHome eventId={id} />
     </section>
   );
 }

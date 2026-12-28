@@ -3,58 +3,34 @@
 // 행사 마감: 승인 대기 → 열린 이벤트 → 만족도 평가 → 종료 → 보고서를 한 팝업에서 하나씩 묻고 끝낸다(owner 2026-12-28: 버튼마다 다른 화면에 나갔다 오지 않는다).
 // 물어볼 것이 없는 질문은 건너뛴다. 종료한 행사에서 열면 보관만 묻는다. 결과 보고서의 ⋯와 행사 홈의 진행 단계가 같은 창을 연다.
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import StepDialog from "../../../console-ui/StepDialog";
 import { StepChoice, StepList, StepNote } from "../../../console-ui/StepParts";
 import { DocumentIcon, MessageIcon } from "../../../console-ui/ConsoleIcons";
-import { friendlyError } from "../live-board/live-board-model";
-import { useRunCommand } from "../live-board/use-run-command";
-import { readEvent } from "../read-event";
+import { useEventSteps } from "../use-event-steps";
 import { reportAttendanceOf, type ReportAttendance } from "../../../../../lib/report-attendance";
 import {
-  archiveCalls, archiveWords, asksOf, closeFactsOf, closing, endCalls, endWords, leftWords, pendingCalls, reportTitle, type Call, type Can, type CloseAsk, type CloseFacts,
+  archiveCalls, archiveWords, asksOf, closeFactsOf, closing, endCalls, endWords, leftWords, pendingCalls, reportTitle, type Can, type CloseAsk, type CloseFacts,
 } from "./close-model";
 
-const UNREAD = "행사 정보를 불러오지 못했습니다. 연결을 확인한 뒤 다시 눌러 주세요.";
 const UNSURE = "참가자나 이벤트 기록 가운데 읽지 못한 것이 있어, 남은 일을 다 확인하지 못했습니다.";
 type PendingPick = "approve" | "cancel" | "leave";
 type Facts = CloseFacts & { attendance: ReportAttendance };
 const ANYONE: Can = () => true;
+const factsOf = (event: Record<string, unknown>, workspace: Record<string, unknown>): Facts => ({ ...closeFactsOf(event, workspace), attendance: reportAttendanceOf(workspace.participants) });
 
 export default function CloseSteps({ eventId, can = ANYONE, onClose, onChanged, onReport }: {
   eventId: string; /** 이 계정이 보낼 수 있는 명령인지. */ can?: Can; onClose: () => void; /** 저장된 것이 바뀌었다. */ onChanged?: () => void;
   /** 보고서 화면에서 열었으면 만든 보고서를 그 자리에서 보인다. */ onReport?: (reportId: string) => void;
 }) {
   const router = useRouter();
-  const send = useRunCommand(eventId);
   // 권한은 창을 열 때의 것으로 끝까지 간다: 묻는 차례가 도중에 바뀌지 않는다.
   const [may] = useState(() => can);
-  const [facts, setFacts] = useState<Facts | null>(null);
-  const [failed, setFailed] = useState(false);
-  // 창을 열 때의 단계와 그때 물어볼 것의 수(진행 줄).
-  const [began, setBegan] = useState({ stage: "", asks: 1 });
+  const { facts, first, failed, load, busy, error, setError, run } = useEventSteps(eventId, factsOf, onChanged);
   const [answered, setAnswered] = useState<CloseAsk[]>([]);
   const [pick, setPick] = useState<PendingPick | null>(null);
   const [made, setMade] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const alive = useRef(true);
-  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
-
-  const read = useCallback(async (): Promise<Facts | null> => {
-    const latest = await readEvent(eventId);
-    return latest ? { ...closeFactsOf(latest.event, latest.workspace), attendance: reportAttendanceOf(latest.workspace.participants) } : null;
-  }, [eventId]);
-  const load = useCallback(async () => {
-    setFailed(false);
-    const latest = await read();
-    if (!alive.current) return;
-    if (!latest) { setFailed(true); return; }
-    setFacts(latest);
-    setBegan({ stage: latest.stage, asks: asksOf(latest, latest.stage, may).length });
-  }, [read, may]);
-  useEffect(() => { void load(); }, [load]);
 
   if (!facts) {
     return failed
@@ -62,34 +38,18 @@ export default function CloseSteps({ eventId, can = ANYONE, onClose, onChanged, 
       : <StepDialog stepKey="loading" small question="행사를 살펴보고 있습니다" onClose={onClose} />;
   }
 
+  // 창을 열 때의 단계와 그때 물어볼 것의 수(진행 줄).
+  const began = first ?? facts;
+  const total = asksOf(began, began.stage, may).length;
   const asks = asksOf(facts, began.stage, may);
   const at = asks.find((ask) => !answered.includes(ask)) ?? asks[asks.length - 1];
   const left = asks.filter((ask) => !answered.includes(ask)).length;
-  const progress = began.asks > 1 && at !== "report" && at !== "done" ? Math.max(0, (began.asks - left + 1) / began.asks) : undefined;
+  const progress = total > 1 && at !== "report" && at !== "done" ? Math.max(0, (total - left + 1) / total) : undefined;
   // 답만 하고 아무것도 보내지 않은 질문으로만 돌아간다.
   const last = [...answered].reverse().find((ask) => asks.includes(ask));
   const onBack = last && at !== "report" && at !== "done" ? () => { setError(""); setAnswered((current) => current.filter((ask) => ask !== last)); } : undefined;
   const next = (ask: CloseAsk) => { setError(""); setAnswered((current) => (current.includes(ask) ? current : [...current, ask])); };
 
-  /** 최신 행사를 읽고 거기에 맞는 명령을 차례로 보낸다. 다 되면 마지막 응답을 준다. */
-  async function run(callsOf: (latest: Facts) => Call[]): Promise<{ data: Record<string, unknown> } | null> {
-    setBusy(true);
-    setError("");
-    let data: Record<string, unknown> = {};
-    try {
-      const latest = await read();
-      if (!latest) { setError(UNREAD); return null; }
-      for (const call of callsOf(latest)) {
-        const outcome = await send(call.command, call.payload);
-        if (!outcome.ok) { setError(friendlyError(outcome.status, outcome.code, outcome.message)); return null; }
-        data = outcome.data;
-      }
-      const fresh = await read();
-      if (fresh && alive.current) setFacts(fresh);
-      onChanged?.();
-      return { data };
-    } finally { if (alive.current) setBusy(false); }
-  }
   const base = `/console/events/${encodeURIComponent(eventId)}`;
   const go = (page: string) => { onClose(); router.push(page); };
   const common = { busy, error, onClose, onBack, progress };
