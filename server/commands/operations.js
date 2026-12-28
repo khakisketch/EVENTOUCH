@@ -1,6 +1,7 @@
 'use strict';
 
 const { normalizeEvent, normalizeWorkspace, workspaceChangesForSave, operatorDeskProjection, operatorBoothTime } = require('../state');
+const { switchOnFeatures } = require('../feature-on-demand');
 const { managerWriteAllowed } = require('../event-permissions');
 const { attendanceNeedsReview, indexLatestChecks } = require('../../apps/web/lib/attendance-state.cjs');
 const { reconciliationIndex, ownValue } = require('../attendance-reconciliation');
@@ -1872,6 +1873,13 @@ function createOperationsCommands(database) {
             ticketHash: ticketHash(guest ? ticketToken : ticketCode(input.ticket)), mode: guest ? 'SELF' : 'STAFF' };
           break;
         case 'stamp.goal.save':
+          // 완주 경품을 켜면 지급에 필요한 경품 기능도 같은 트랜잭션에서 켠다(server/feature-on-demand.js).
+          if (switchOnFeatures(event, command, input, workspace)) {
+            await client.query(
+              `UPDATE events SET payload = jsonb_set(payload, '{features}', $2::jsonb), revision = revision + 1, updated_at = now() WHERE id = $1`,
+              [event.id, JSON.stringify(event.features)]
+            );
+          }
           result = saveStampGoal(workspace, event, input);
           break;
         case 'booth.visit-correct':

@@ -884,6 +884,10 @@ async function saveDrawProgram(ctx, input) {
     revealCells = input.revealCells;
   }
   if (!revealBy) revealCells = null;
+  // 한 등수의 남은 사람을 한 번에 뽑는다(없으면 누를 때마다 한 명씩). 칸으로 공개하는 방식은 한 명씩만 된다.
+  const atOnce = input.atOnce === undefined ? Boolean(old && old.atOnce === true) : input.atOnce === true;
+  if (atOnce && revealBy) throw ctx.fail(400, '한 글자씩 공개하는 추첨은 한 명씩 뽑습니다', 'atOnce');
+  if (started && atOnce !== Boolean(old && old.atOnce === true)) throw ctx.fail(409, '추첨이 시작되어 설정을 변경할 수 없습니다');
   // 시작한 프로그램은 칸 설정이 그대로면 다시 검증하지 않는다(번호 범위가 나중에 넓어져도 닫기·공개 저장이 막히지 않게).
   const revealChanged = revealBy !== (old && old.revealBy || null) || revealCells !== (old && old.revealCells || null);
   if (revealBy && (!started || revealChanged)) {
@@ -922,6 +926,7 @@ async function saveDrawProgram(ctx, input) {
     ...(requireEntry ? { requireEntry: true } : {}),
     ...(revealBy ? { revealBy } : {}),
     ...(revealBy && revealCells ? { revealCells } : {}),
+    ...(atOnce ? { atOnce: true } : {}),
     overlap,
     prizeTiers,
     winners: old && Array.isArray(old.winners) ? old.winners : [],
@@ -933,6 +938,7 @@ async function saveDrawProgram(ctx, input) {
     if (!requireEntry) delete old.requireEntry;
     if (!revealBy) delete old.revealBy;
     if (!revealBy || !revealCells) delete old.revealCells;
+    if (!atOnce) delete old.atOnce;
   } else programs.push(next);
   ctx.workspace.drawPrograms = programs;
   if (old) {

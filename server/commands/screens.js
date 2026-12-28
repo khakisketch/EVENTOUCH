@@ -10,6 +10,7 @@ const { evaluateScreen, screenPresence, PRESENCE_CONNECTED_MS, CHECKIN_SECONDS_M
 const { baseContentOf, putScreenContent } = require('../screen-content');
 const { mainScreenPresence } = require('../main-screen-presence');
 const { tvPairing } = require('../tv-pairing');
+const { publicOrigin } = require('../public-origin');
 const { failure, list } = require('./shared.ts');
 
 const COMMANDS = new Set([
@@ -364,6 +365,8 @@ function createScreenReads(database) {
         const state = screen.revokedAt ? 'revoked' : screenPresence(lastSeenAt, nowMs);
         return {
           ...screenBody(screen),
+          // 내리면 돌아갈 화면: 콘솔이 「무대 TV에는 환영 화면이 다시 나옵니다」라고 미리 말한다.
+          baseContent: baseContentOf(screen),
           presence: {
             state,
             connected: state === 'connected',
@@ -374,7 +377,11 @@ function createScreenReads(database) {
       });
       const stored = workspace.screenPublic && typeof workspace.screenPublic === 'object' && !Array.isArray(workspace.screenPublic) ? workspace.screenPublic : {};
       const screenPublic = { name: 'none', company: false, confirmedAt: null, confirmedBy: null, revision: 0, ...stored };
-      return { screens, screenPublic, main: mainScreenPresence(row.slug), serverTimeMs: nowMs, connectedWithinMs: PRESENCE_CONNECTED_MS };
+      return {
+        screens, screenPublic, main: mainScreenPresence(row.slug), serverTimeMs: nowMs, connectedWithinMs: PRESENCE_CONNECTED_MS,
+        // TV에서 여는 주소. 공개 주소를 정하지 않은 서버면 null이고, 콘솔은 지금 열린 주소를 쓴다.
+        publicBase: publicOrigin(),
+      };
     });
   }
   // 운영자가 한 스크린이 지금 받는 봉투를 그대로 본다. 토큰이 없고 해시도 읽지 않으며, 장면은 공개 투영(createEventView)을 그대로 쓴다.

@@ -273,7 +273,7 @@ function createDomainCommands(database, options = {}) {
         throw failure(409, '보관된 행사는 변경할 수 없습니다');
       }
       // 만들거나 띄우는 명령은 필요한 기능을 같은 트랜잭션에서 켠다(콘솔에는 기능 목록이 없다: server/feature-on-demand.js).
-      const switchedOn = !guest && switchOnFeatures(event, command, input);
+      const switchedOn = !guest && switchOnFeatures(event, command, input, workspace);
       const result = boothMap.COMMANDS.has(command)
         ? await boothMap.apply(ctx)
         : preparation.COMMANDS.has(command)

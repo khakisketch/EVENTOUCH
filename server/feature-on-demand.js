@@ -3,7 +3,8 @@
 // 만들거나 띄우면 그 기능이 저절로 켜진다(owner 2026-12-28: 「이미 이벤트를 만들었는데 사용할 기능이 왜 필요한가」).
 // 콘솔에는 기능 목록이 없다. 참가자 휴대폰·TV는 지금처럼 켜진 기능만 보여 주므로, 만드는 명령이 같은 트랜잭션에서 켠다.
 // 끄는 길은 두 가지다: 만든 것을 지우거나 비공개로 돌리기, 그리고 부스 설정의 「부스 사용」 스위치(event.features).
-// 부스(stamp)·장소 안내(venue)는 그 화면이 스스로 켜고 끄므로 여기서 켜지 않는다.
+// 부스(stamp)는 「부스 사용」 스위치가 켜고 끄므로 여기서 켜지 않는다.
+// 결제(payment)는 참가비를 정하는 화면이 맡는다.
 
 const MODULE_TYPES = new Set(['poll', 'quiz', 'qa', 'draw', 'survey', 'photo', 'board']);
 
@@ -32,20 +33,40 @@ const BY_COMMAND = {
   'reward.create': ['reward'],
   'reward.assign': ['reward'],
   'reward.fulfill': ['reward'],
+  'venue.save': ['venue'],
+  'venue.publish': ['venue'],
+  'venue.publish-reviewed': ['venue'],
 };
 
-function wanted(command, input) {
+const SPOTLIGHT_FEATURE = { quiz: 'quiz', roulette: 'draw', lucky: 'draw', vote: 'poll' };
+
+function moduleFeature(workspace, id) {
+  const modules = workspace && Array.isArray(workspace.modules) ? workspace.modules : [];
+  const found = modules.find((item) => item && item.id === String(id || '').trim());
+  return found && MODULE_TYPES.has(found.type) ? [found.type] : [];
+}
+
+function wanted(command, input, workspace) {
   if (command === 'module.save') {
     const type = String((input && input.type) || '').trim().toLowerCase();
     return MODULE_TYPES.has(type) ? [type] : [];
   }
+  // 예전에 기능을 꺼 둔 행사의 이벤트도 다시 열거나 휴대폰에 띄우면 켜진다.
+  if (command === 'module.status') return String((input && input.status) || '').trim().toUpperCase() === 'OPEN' ? moduleFeature(workspace, input.id) : [];
+  if (command === 'attendee.spotlight.set') {
+    const kind = String((input && input.kind) || '').trim();
+    if (kind === 'module') return moduleFeature(workspace, input.moduleId);
+    return Object.hasOwn(SPOTLIGHT_FEATURE, kind) ? [SPOTLIGHT_FEATURE[kind]] : [];
+  }
+  // 완주 경품은 켤 때만: 지급에 경품 기능이 필요하다(끄거나 지우는 저장은 그대로 둔다).
+  if (command === 'stamp.goal.save') return input && input.prize && input.enabled !== false ? ['reward'] : [];
   return BY_COMMAND[command] || [];
 }
 
 /** 켜야 하면 event.features를 늘리고 true를 돌려준다(부르는 쪽이 행사 행도 저장한다). */
-function switchOnFeatures(event, command, input) {
+function switchOnFeatures(event, command, input, workspace) {
   const current = Array.isArray(event.features) ? event.features : [];
-  const missing = wanted(command, input).filter((feature) => !current.includes(feature));
+  const missing = wanted(command, input, workspace).filter((feature) => !current.includes(feature));
   if (!missing.length) return false;
   event.features = [...current, ...missing];
   return true;

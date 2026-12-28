@@ -202,6 +202,48 @@ test('만들면 그 기능이 저절로 켜지고, 이미 켜진 것은 그대�
   assert.deepEqual(await features(event), ['venue', 'qa']);
 });
 
+test('기능을 꺼 둔 예전 행사도 다시 열거나 휴대폰에 띄우거나 행사장 정보·완주 경품을 저장하면 켜진다', async () => {
+  const event = await world.event({ features: [], desks: false });
+  const poll = ok(await world.run('manager', event, 'module.save', { type: 'poll', title: '점심 메뉴', options: ['한식', '양식'] })).module;
+  const off = async (from) => { ok(await world.run('manager', event, 'event.features', { features: [], expectedFeatures: from })); assert.deepEqual(await features(event), []); };
+  await off(['poll']);
+  ok(await world.run('manager', event, 'module.status', { id: poll.id, status: 'OPEN' }));
+  assert.deepEqual(await features(event), ['poll']);
+  await off(['poll']);
+  ok(await world.run('manager', event, 'attendee.spotlight.set', { kind: 'module', moduleId: poll.id }));
+  assert.deepEqual(await features(event), ['poll']);
+  ok(await world.run('manager', event, 'venue.save', { name: '1층 대강당', address: '서울시 중구', directions: '', contact: '', description: '', mode: 'draft' }));
+  assert.deepEqual(await features(event), ['poll', 'venue']);
+  // 부스 사용은 부스 설정의 스위치가 켠다. 완주 경품을 켜면 지급에 필요한 경품만 저절로 켜진다.
+  ok(await world.run('manager', event, 'event.features', { features: ['poll', 'venue', 'stamp'], expectedFeatures: ['poll', 'venue'] }));
+  ok(await world.run('manager', event, 'stamp.goal.save', { prize: '머그컵', count: 3, enabled: false }));
+  assert.deepEqual(await features(event), ['poll', 'venue', 'stamp']);
+  const goal = ok(await world.run('manager', event, 'stamp.goal.save', { prize: '머그컵', count: 3 }));
+  assert.equal(goal.rewardEnabled, true);
+  assert.deepEqual(await features(event), ['poll', 'venue', 'stamp', 'reward']);
+});
+
+test('콘솔은 TV마다 내리면 돌아갈 화면을 알고, 추첨은 「한꺼번에」를 기억한다', async () => {
+  const event = await world.event({ features: [] });
+  const { screen } = await world.screen(event, '로비 TV', { kind: 'timetable' });
+  const made = ok(await world.run('manager', event, 'draw.program.save', {
+    name: '경품 추첨', quota: 2, newModule: true, status: 'OPEN', published: true, requireLuckyNumber: false, atOnce: true,
+    prizeTiers: [{ name: '1등', prize: '텀블러', count: 2 }],
+  })).program;
+  assert.equal(made.atOnce, true);
+  ok(await world.run('manager', event, 'module.status', { id: made.moduleId, status: 'OPEN' }));
+  await put(event, screen.id, { kind: 'program', display: { type: 'draw', moduleId: made.moduleId, ready: true, programId: made.id } });
+  const seen = (await world.readScreens(event)).json;
+  assert.deepEqual(seen.screens.find((item) => item.id === screen.id).baseContent, { kind: 'timetable' });
+  assert.ok(Object.hasOwn(seen, 'publicBase'));
+  // 한 글자씩 공개하는 방식은 한 명씩만 뽑는다.
+  const both = await world.run('manager', event, 'draw.program.save', { id: made.id, revealBy: 'name' });
+  assert.equal(both.status, 400);
+  const letters = ok(await world.run('manager', event, 'draw.program.save', { id: made.id, revealBy: 'name', atOnce: false })).program;
+  assert.equal(letters.atOnce, undefined);
+  assert.equal(letters.revealBy, 'name');
+});
+
 test('예전 방식으로 연 행사 대형 화면은 열려 있을 때만 콘솔에 보인다', async () => {
   const event = await world.event({});
   assert.deepEqual((await world.readScreens(event)).json.main, { lastSeenAt: null, connected: false });
