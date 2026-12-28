@@ -9,14 +9,15 @@ import { programSpinning, spinTarget, type StageDraw } from "../live/live-schedu
 import TvPreview, { screenSrc } from "../to-screen/TvPreview";
 import { targetNames, placeWords, tvState } from "../to-screen/to-screen-model";
 import type { RunResult, Tvs } from "../to-screen/use-tvs";
+import AnswersStep from "./AnswersStep";
 import QuestionsStep from "./QuestionsStep";
 import { idOf, isOver, nextTier, quizIdsOf, shownTargets, type BoardCard, type BoardPick, type BoardSource, type Step, type Target } from "./live-board-model";
 import { runView, type RunAct, type RunButton } from "./run-view";
+import { useAdvanceKeys } from "./use-advance-keys";
 import screen from "../to-screen/to-screen.module.css";
 import styles from "./live-board.module.css";
 
 type Ask = Extract<RunAct, { do: "ask" }>;
-const FREE_KEYS = "input, textarea, select, button, a, [contenteditable]";
 
 export default function RunStep({ eventId, slug, card, source, stageDraw, tvs, canSpin, settling, run, onChanged, onFollow, onLower, onWhere, onRewards, onClose }: {
   eventId: string; slug: string; card: BoardCard; source: BoardSource; stageDraw: StageDraw; tvs: Tvs; canSpin: boolean;
@@ -33,6 +34,7 @@ export default function RunStep({ eventId, slug, card, source, stageDraw, tvs, c
   const [asking, setAsking] = useState<Ask | null>(null);
   const [absent, setAbsent] = useState<{ picks: BoardPick[]; chosen: BoardPick | null } | null>(null);
   const [picking, setPicking] = useState(false);
+  const [reading, setReading] = useState("");
   const [armedAt, setArmedAt] = useState<number | null>(null);
   const [localSpin, setLocalSpin] = useState<{ startedAt: string; endsMs: number; /** 돌리기 시작할 때 이미 뽑혀 있던 사람 수. */ winners: number } | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -86,6 +88,7 @@ export default function RunStep({ eventId, slug, card, source, stageDraw, tvs, c
     if (act.do === "arm") { const at = program?.winners ?? 0; const result = act.steps.length ? await send(act.steps) : null; if (!act.steps.length || result?.ok) setArmedAt(at); return; }
     if (act.do === "absent") { setError(""); setAbsent({ picks: act.picks, chosen: act.picks.length === 1 ? act.picks[0] : null }); return; }
     if (act.do === "questions") { setPicking(true); return; }
+    if (act.do === "answers") { setReading(act.quizId); return; }
     if (act.do === "lower") { onLower(); return; }
     if (act.do === "where") { onWhere(); return; }
     if (act.do === "rewards") { onRewards(); return; }
@@ -117,30 +120,20 @@ export default function RunStep({ eventId, slug, card, source, stageDraw, tvs, c
     if (result?.ok) { setAbsent(null); setArmedAt(program.winners - 1); }
   }
 
-  // 무대 앞에서 키보드만으로: 스페이스로 돌리고 멈춘다.
-  const primary = useRef<() => void>(() => undefined);
-  const spinKey = !asking && !absent && !picking && (view.primary?.act.do === "spin" || view.primary?.act.do === "stop");
-  primary.current = () => void press(view.primary);
-  useEffect(() => {
-    if (!spinKey) return;
-    const down = (event: KeyboardEvent) => {
-      if (event.code !== "Space" || event.repeat || event.altKey || event.ctrlKey || event.metaKey || (event.target instanceof Element && event.target.closest(FREE_KEYS))) return;
-      event.preventDefault();
-      primary.current();
-    };
-    window.addEventListener("keydown", down);
-    return () => window.removeEventListener("keydown", down);
-  }, [spinKey]);
+  // 무대 앞에서 키보드나 발표용 리모컨만으로: 돌리고 멈추고, 문제를 넘긴다.
+  useAdvanceKeys(Boolean(view.keys) && !asking && !absent && !picking && !reading, () => void press(view.primary), true);
 
   if (picking) {
     const module = source.modules.find((item) => item.id === idOf(card.key));
     const back = () => { setError(""); setPicking(false); };
     return (
-      <QuestionsStep questions={source.questions.filter((question) => question.moduleId === module?.id)} open={module?.status === "OPEN"} busy={waiting} error={error} onBack={back} onClose={onClose}
+      <QuestionsStep questions={source.questions.filter((question) => question.moduleId === module?.id)} open={module?.status === "OPEN"} shown={shown.length > 0} busy={waiting} error={error} onBack={back} onClose={onClose}
         act={async (steps) => Boolean((await send(steps))?.ok)}
         onStop={() => { back(); setAsking({ do: "ask", question: "질문을 그만 받을까요?", sub: "그만 받으면 더 보낼 수 없습니다. 고른 질문은 그대로 나옵니다.", stay: "계속 받기", go: "그만 받기", steps: [{ command: "module.status", payload: { id: module?.id, status: "CLOSED" } }] }); }} />
     );
   }
+  const read = reading ? source.quizzes.find((item) => item.id === reading) : undefined;
+  if (read) return <AnswersStep quiz={read} canGrade settling={settling} act={send} onBack={() => { setError(""); setReading(""); }} onClose={onClose} />;
   if (asking) {
     return (
       <StepDialog stepKey={`ask-${asking.question}`} small question={asking.question} sub={asking.sub} busy={busy} error={error} onClose={onClose}

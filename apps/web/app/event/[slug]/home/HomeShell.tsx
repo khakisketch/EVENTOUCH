@@ -39,6 +39,8 @@ import ContactText from "../ui/ContactText";
 import { noTicketHereNote } from "../attendee-guidance";
 import { signupAvailability, type SignupAvailability } from "../signup-availability";
 import { asRecord, text } from "../../../../lib/json-guards";
+import { parseLiveStyle } from "../../../../lib/live-style";
+import { phoneLook } from "../../../../lib/phone-look";
 import { noticeHex } from "../../../../lib/notice-color";
 
 // The scanner (and its decoder) loads only when the attendee opens it: the
@@ -783,9 +785,9 @@ export default function HomeShell({ slug }: { slug: string }) {
         const lookRaw = asRecord(asRecord(workspace)?.drawStyle);
         const lookColor = (value: unknown) => (typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value) ? value : "");
         const lookFile = text(asRecord(lookRaw?.bgImage)?.fileId);
-        const drawLook = lookRaw
-          ? { textColor: lookColor(lookRaw.textColor), bgColor: lookColor(lookRaw.bgColor), bgImage: /^[A-Za-z0-9_-]{1,160}$/.test(lookFile) ? `/api/public/events/${encodeURIComponent(slug)}/files/${encodeURIComponent(lookFile)}` : "" }
-          : null;
+        const drawLook = phoneLook(parseLiveStyle(slug, asRecord(workspace)?.liveStyle), { kind: "draw", moduleId: null }, lookRaw
+          ? { draw: { textColor: lookColor(lookRaw.textColor), bgColor: lookColor(lookRaw.bgColor), bgImage: /^[A-Za-z0-9_-]{1,160}$/.test(lookFile) ? `/api/public/events/${encodeURIComponent(slug)}/files/${encodeURIComponent(lookFile)}` : "" } }
+          : {});
         const rouletteRaw = asRecord(workspace.roulette);
         const roulette = rouletteRaw && typeof rouletteRaw.tier === "number"
           ? { tier: rouletteRaw.tier, label: text(rouletteRaw.label), at: text(rouletteRaw.at), ...(rouletteRaw.noReward === true ? { noReward: true as const } : {}) }
@@ -927,7 +929,7 @@ export default function HomeShell({ slug }: { slug: string }) {
             ownPicks,
             lucky,
             luckyDigits,
-            drawLook: drawLook && (drawLook.textColor || drawLook.bgColor || drawLook.bgImage) ? drawLook : null,
+            drawLook,
             roulette,
             rouletteConfig,
             rewards,

@@ -54,7 +54,7 @@ export default function LookDialog({ eventId, eventName, eventSlug, event, works
   }), [base, baseImage, eventName]);
   const [side, setSide] = useState<Side>(canPhone ? "phone" : "tv");
   const [phone, setPhone] = useState(start);
-  const [stored, setStored] = useState(() => parseStoredLiveStyle(opened.workspace.liveStyle));
+  const [stored, setStored] = useState(() => withOldColors(parseStoredLiveStyle(opened.workspace.liveStyle), opened.workspace));
   const [tv, setTv] = useState<LiveStyleDraft>(stored.default);
   const [detail, setDetail] = useState<"" | "ask" | "tv">("");
   const [busy, setBusy] = useState(false);
@@ -102,6 +102,10 @@ export default function LookDialog({ eventId, eventName, eventSlug, event, works
       style: { title: tv.title || null, guide: tv.guide || null, textColor: tv.textColor || null, bgColor: tv.bgColor || null, accentColor: tv.accentColor || null, cellShape: tv.cellShape || null, logo: file(tv.logo), bgImage: file(tv.bgImage) },
     });
     if (!outcome.ok) return outcome.code === "LIVE_STYLE_CHANGED" ? "그사이 다른 곳에서 바뀌었습니다. 닫았다가 다시 열어 주세요." : friendlyError(outcome.status, outcome.code, outcome.message);
+    // 예전에 추첨이나 퀴즈에만 정해 둔 색은 이제 정하는 곳이 없다. 여기서 저장한 모습이 그대로 나오도록 함께 지운다.
+    const { draw, quiz } = oldColors(opened.workspace);
+    if (draw) await send("draw.style.save", { textColor: "", bgColor: "", bgImage: null });
+    if (quiz) await send("quiz.config.save", { menuTitle: record(opened.workspace.quizConfig).menuTitle ?? "", textColor: "", bgColor: "" });
     const next = parseStoredLiveStyle(outcome.data.liveStyle);
     setStored(next);
     setTv(next.default);
@@ -192,11 +196,25 @@ export default function LookDialog({ eventId, eventName, eventSlug, event, works
             <Field label="강조색"><Swatches label="TV 강조색" items={[ORIGINAL, ...ACCENTS]} value={tv.accentColor.toUpperCase()} onPick={(accentColor) => paint({ accentColor: accentColor.toLowerCase() })} /></Field>
             {warn ? <p className={styles.hint} role="status">글자색과 배경색이 비슷해 멀리서 읽기 어렵습니다.</p> : null}
           </div>
-          <div className={styles.lookPreview}><LiveStylePreview eventId={eventId} eventName={eventName} eventDate={typeof event.date === "string" ? event.date : ""} eventSlug={eventSlug} scene="quiz" stored={stored} draft={tv} maxDisplayWidth={360} caption="퀴즈, 추첨, 투표에 모두 쓰입니다." /></div>
+          <div className={styles.lookPreview}><LiveStylePreview eventId={eventId} eventName={eventName} eventDate={typeof event.date === "string" ? event.date : ""} eventSlug={eventSlug} scene="quiz" stored={stored} draft={tv} maxDisplayWidth={360} caption="퀴즈, 추첨, 투표에 모두 쓰입니다. 휴대폰의 퀴즈와 럭키번호도 같은 배경색이 됩니다." /></div>
         </div>
       )}
     </StepDialog>
   );
+}
+
+/** 화면 꾸미기가 생기기 전에 추첨·퀴즈에 따로 정해 둔 색. */
+function oldColors(workspace: Loose): { draw: Loose | null; quiz: Loose | null } {
+  const draw = record(workspace.drawStyle);
+  const quiz = record(workspace.quizConfig);
+  return { draw: draw.textColor || draw.bgColor || draw.bgImage ? draw : null, quiz: quiz.textColor || quiz.bgColor ? quiz : null };
+}
+
+/** 비어 있는 칸은 지금 TV에 나오는 예전 색에서 시작한다: 그림이 실제 화면과 다르지 않게. */
+function withOldColors(stored: ReturnType<typeof parseStoredLiveStyle>, workspace: Loose): ReturnType<typeof parseStoredLiveStyle> {
+  const { draw, quiz } = oldColors(workspace);
+  const color = (key: "textColor" | "bgColor") => stored.default[key] || [quiz?.[key], draw?.[key]].map(String).find((value) => /^#[0-9a-f]{6}$/i.test(value))?.toLowerCase() || "";
+  return { ...stored, default: { ...stored.default, textColor: color("textColor"), bgColor: color("bgColor") } };
 }
 
 /** 바뀐 값만 휴대폰 꾸미기에 얹는다: 자세한 설정에서 정한 다른 값(그라데이션, 글자 자리 …)은 그대로 둔다. */

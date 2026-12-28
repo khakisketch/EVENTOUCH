@@ -1365,7 +1365,12 @@ function confirmsReceiptBody(pointer: OperatorReceiptPointer, body: BodyInit | n
       const input = asRecord(asRecord(JSON.parse(body))?.payload);
       if (!input) return false;
       if (pointer.command === "question.manage") return confirmsQuestionManagement(input, result);
-      if (pointer.command === "response.grade") return result.responseId === input.responseId && Number.isSafeInteger(result.gradeVersion) && Number(result.gradeVersion) > Number(input.expectedGradeVersion);
+      if (pointer.command === "response.grade") {
+        const graded = (answer: unknown, wanted: unknown) => { const done = asRecord(answer), asked = asRecord(wanted); return Boolean(done && asked && done.responseId === asked.responseId && Number.isSafeInteger(done.gradeVersion) && Number(done.gradeVersion) > Number(asked.expectedGradeVersion)); };
+        if (!Array.isArray(input.responses)) return graded(result, input);
+        const answers = Array.isArray(result.responses) ? result.responses : [];
+        return result.moduleId === input.moduleId && answers.length === input.responses.length && input.responses.every((wanted, index) => graded(answers[index], wanted));
+      }
       const question = asRecord(result.question);
       if (!question || question.id !== input.id || question.approved !== true || question.pendingEdit) return false;
       if (pointer.command === "question.edit.approve") return question.text === input.expectedNewText;

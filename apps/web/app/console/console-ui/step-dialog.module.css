@@ -357,6 +357,10 @@
   font-weight: var(--fw-strong);
 }
 
+.tag[data-tone="wait"] {
+  color: var(--warning);
+}
+
 .tag[data-tone="bad"] {
   color: var(--danger);
 }

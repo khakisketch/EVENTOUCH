@@ -184,6 +184,31 @@
   border-block-end: 1px solid var(--line);
 }
 
+/* 누르면 적은 답이 나오는 문제: 줄 전체가 버튼이다. */
+.rows button {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--s3);
+  min-inline-size: 0;
+  min-block-size: 44px;
+  margin-block: calc(var(--s2) * -1);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.rows button svg {
+  flex: none;
+  inline-size: 18px;
+  block-size: 18px;
+  color: var(--muted);
+}
+
 .rows b {
   flex: none;
   min-inline-size: 24px;

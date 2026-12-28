@@ -92,12 +92,13 @@ function messageWork(workspace: Loose, boot: Loose, at: Date): { count: number; 
   return { count: messages.filter((message) => messageNeedsAttention(message, clock, blocked.has(text(message.id)))).length, unsure: booked && (!Array.isArray(schedule?.blocked) || !record(boot.recipientReviewVersions)) };
 }
 /** 아직 보지 않은 질문(답도 없고 화면에 고르지도 않음)과 참가자가 고쳐 보낸 질문. */
-function questionWork(workspace: Loose): { count: number; to: string } {
+function questionWork(workspace: Loose): { count: number; note: string; to: string } {
   const open = new Set(rows(workspace.modules).filter((module) => module.type === "qa" && module.status === "OPEN").map((module) => text(module.id)));
   const all = new Set(rows(workspace.modules).filter((module) => module.type === "qa").map((module) => text(module.id)));
-  const waiting = rows(workspace.questions).filter((item) => (record(item.pendingEdit) ? all.has(text(item.moduleId)) : open.has(text(item.moduleId)) && item.approved !== true && !text(item.answer).trim()));
+  const waiting = rows(workspace.questions).filter((item) => (item.approved === true && record(item.pendingEdit) ? all.has(text(item.moduleId)) : open.has(text(item.moduleId)) && item.approved !== true && !text(item.answer).trim()));
   const from = [...new Set(waiting.map((item) => text(item.moduleId)))];
-  return { count: waiting.length, to: from.length === 1 ? `/live-board?item=${encodeURIComponent(`qa:${from[0]}`)}` : "/live-board" };
+  const edited = waiting.filter((item) => item.approved === true).length;
+  return { count: waiting.length, note: !edited ? "아직 답하지 않은 질문" : edited === waiting.length ? "참가자가 고친 질문" : "답하지 않았거나 참가자가 고친 질문", to: from.length === 1 ? `/live-board?item=${encodeURIComponent(`qa:${from[0]}`)}` : "/live-board" };
 }
 /** 마지막 행사일의 끝나는 시각. 정하지 않았으면 null. */
 function endsAt(event: Loose, items: readonly ScheduleItem[]): { day: string; at: Date } | null {
@@ -135,7 +136,7 @@ export function homeTasks({ event, workspace, boot, items, people, at, canMove }
       key: "message", title: "문자 확인", note: message.unsure ? "예약한 문자의 상태를 다 읽지 못했습니다" : "보내지 못했거나 시간이 지난 문자", ...(message.count ? { count: `${message.count}건` } : {}),
       to: message.unsure ? "/messages" : "/messages?attention=1",
     },
-    question.count > 0 && { key: "question", title: "Q&A 확인", note: "아직 답하지 않은 질문", count: `${question.count}개`, to: question.to },
+    question.count > 0 && { key: "question", title: "Q&A 확인", note: question.note, count: `${question.count}개`, to: question.to },
     photos > 0 && { key: "photo", title: "참가자 사진 확인", note: "공개하기 전", count: `${photos}장`, to: "/programs/photo" },
     posts > 0 && { key: "post", title: "게시글 확인", note: "공개하기 전", count: `${posts}개`, to: "/programs/board" },
     live && reward !== null && reward.waiting > 0 && { key: "reward", title: "경품 지급 대기", note: "수령 대기", count: `${reward.waiting}건`, to: "/rewards" },

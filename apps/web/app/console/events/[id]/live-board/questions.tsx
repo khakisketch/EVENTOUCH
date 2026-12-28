@@ -5,11 +5,14 @@
 
 import { useState, type ReactNode } from "react";
 import { randomCommandId } from "../../../../../lib/command-id";
+import FindField from "../../../console-ui/FindField";
 import StepDialog, { type StepAction, type StepQuit } from "../../../console-ui/StepDialog";
 import { StepAdd, StepChoice, StepInput, StepList, StepNote, StepRow } from "../../../console-ui/StepParts";
 import type { BoardSource, Pool } from "./live-board-model";
 import { issueOf, keepQuiz, quizAnswer, type Draft, type Facts, type StepId } from "./make-model";
 
+/** 한 번에 늘어놓을 이름 수. 더 많으면 찾아서 고른다. */
+const SHOWN = 60;
 const NTH = ["첫 번째", "두 번째", "세 번째", "네 번째", "다섯 번째", "여섯 번째", "일곱 번째", "여덟 번째", "아홉 번째", "열 번째"];
 const nth = (index: number) => NTH[index] ?? `${index + 1}번째`;
 const swap = <T,>(items: T[], at: number, next: T) => items.map((item, index) => (index === at ? next : item));
@@ -28,6 +31,7 @@ export type QuestionProps = {
 
 export default function Question({ step, draft, onDraft, onAnswer, source, facts, editing = false, started = false, progress, busy = false, error = "", onBack, onClose, quit, onFinish, onMany, extra }: QuestionProps) {
   const [issue, setIssue] = useState("");
+  const [find, setFind] = useState("");
   const set = (patch: Partial<Draft>) => { setIssue(""); onDraft({ ...draft, ...patch }); };
   const cur = draft.cur;
   const setCur = (patch: Partial<Draft["cur"]>) => set({ cur: { ...cur, ...patch } });
@@ -158,6 +162,23 @@ export default function Question({ step, draft, onDraft, onAnswer, source, facts
     case "qmore":
       return frame("문제를 더 넣을까요?", <StepList label="넣은 문제" items={draft.quizzes.map((quiz, index) => ({ key: String(index), lead: index + 1, title: quiz.text, note: `정답 ${quizAnswer(quiz)}` }))} />,
         { secondary: { label: "이대로 끝내기", onPress: () => onFinish?.() }, primary: draft.quizzes.length < 30 ? { label: "하나 더 넣기", onPress: () => onAnswer(draft) } : null });
+    case "groups":
+    case "firms": {
+      const [all, unit, names, chosen] = step === "groups" ? ["모든 그룹", "그룹", source.groups, draft.groups] as const : ["모든 업체", "업체", source.companies, draft.firms] as const;
+      const take = (next: string[]) => set(step === "groups" ? { groups: next } : { firms: next });
+      // 이제 아무도 없는 그룹·업체라도 골라 둔 것이면 보인다(풀 수 있어야 하므로).
+      const rows = [...names, ...chosen.filter((name) => !names.includes(name))];
+      const words = find.trim().toLowerCase();
+      const found = words ? rows.filter((name) => name.toLowerCase().includes(words)) : rows;
+      return frame(`어느 ${unit}에서 뽑을까요?`, (
+        <>
+          {rows.length > 8 ? <FindField label={`${unit} 찾기`} placeholder={`${unit} 이름`} value={find} onValue={setFind} /> : null}
+          {words ? null : <StepChoice title={all} checked={!chosen.length} disabled={busy} data-choice="all" onPress={() => take([])} />}
+          {found.slice(0, SHOWN).map((name) => <StepChoice key={name} title={name} checked={chosen.includes(name)} disabled={busy} data-choice={name} onPress={() => take(chosen.includes(name) ? chosen.filter((item) => item !== name) : [...chosen, name])} />)}
+          {found.length > SHOWN ? <StepNote>{`${found.length - SHOWN}개가 더 있습니다. 이름으로 찾아 주세요.`}</StepNote> : words && !found.length ? <StepNote>찾는 이름이 없습니다.</StepNote> : null}
+        </>
+      ), { sub: "여러 개를 고를 수 있습니다." });
+    }
     case "company":
       return pick("업체별로 뽑을까요?", [{ value: false, title: "안 함", note: "모두 섞어서 뽑습니다" }, { value: true, title: "업체마다 뽑기", note: "같은 업체에서 한 곳만 당첨됩니다" }], draft.company, (company) => ({ ...draft, company }));
     case "repeat": {

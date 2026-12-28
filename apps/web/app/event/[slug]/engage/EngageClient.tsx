@@ -32,6 +32,8 @@ import { noTicketHereNote, organizerContactLine } from "../attendee-guidance";
 import { mayHaveTicket, signupAvailability, type SignupAvailability } from "../signup-availability";
 import { publicRecoveryContact } from "../../../../lib/public-recovery-contact";
 import { asRecord, text } from "../../../../lib/json-guards";
+import { parseLiveStyle } from "../../../../lib/live-style";
+import { phoneLook } from "../../../../lib/phone-look";
 import { rankRows } from "../../../../lib/poll-ranking";
 import { useScrollEdgeCue } from "../../../../lib/use-scroll-edge-cue";
 import { HOME_MENU_LABELS } from "../../../../lib/attendee-home-extras";
@@ -684,7 +686,10 @@ export default function EngageClient({ slug }: { slug: string }) {
             quizConfig: (() => {
               const config = asRecord(workspace.quizConfig);
               const color = (value: unknown) => typeof value === "string" && /^#[0-9a-fA-F]{6}$/.test(value) ? value : "";
-              return { menuTitle: text(config?.menuTitle), textColor: color(config?.textColor), bgColor: color(config?.bgColor) };
+              const asked = asRecord(workspace.quizLive)?.moduleId;
+              const look = phoneLook(parseLiveStyle(slug, publicData.workspace?.liveStyle), { kind: "quiz", moduleId: typeof asked === "string" ? asked : null },
+                { quiz: { menuTitle: "", textColor: color(config?.textColor), bgColor: color(config?.bgColor) } });
+              return { menuTitle: text(config?.menuTitle), textColor: look?.textColor ?? "", bgColor: look?.bgColor ?? "" };
             })(),
             quizResults: Object.fromEntries((Array.isArray(workspace.responses) ? workspace.responses : []).flatMap((value) => {
               const item = asRecord(value);

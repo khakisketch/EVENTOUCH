@@ -15,6 +15,8 @@ export type RunAct =
   | { do: "arm"; steps: Step[] }
   /** 자리에 없는 사람 고르기 → 당첨 취소 → 다시 뽑기 */
   | { do: "absent"; picks: BoardPick[] }
+  /** 주관식 문제에 적은 답 보기 */
+  | { do: "answers"; quizId: string }
   | { do: "questions" | "lower" | "where" | "rewards" | "close" };
 export type RunButton = { label: string; act: RunAct; disabled?: boolean };
 export type RunView = {
@@ -24,6 +26,8 @@ export type RunView = {
   /** 안내와 주 버튼 사이의 넓은 버튼(「자리에 없어요 · 다시 뽑기」). */ aside?: RunButton;
   /** 주 버튼 왼쪽의 회색 버튼. */ second?: RunButton;
   link?: RunButton;
+  /** 스페이스 키나 발표용 리모컨으로도 주 버튼을 누를 수 있다: 무대에서 이어 넘기는 단계뿐이고, 마감·뽑기·내리기는 아니다(기획서 QZ-05 · LD-07). */
+  keys?: true;
 };
 
 export type RunFacts = {
@@ -41,14 +45,16 @@ const RUN_MAX = 20;
 
 function drawView(program: BoardProgram, facts: RunFacts): RunView {
   const away: RunButton = facts.shown ? LOWER : { label: "화면에 띄우기", act: { do: "where" } };
-  const who = program.company ? "입장한 업체" : { in: "입장한 사람", lucky: "번호를 받은 사람", enter: "응모한 사람" }[program.pool];
+  const spin = facts.onTv && facts.canSpin;
+  const who = `${program.limit}${program.company ? "입장한 업체" : { in: "입장한 사람", lucky: "번호를 받은 사람", enter: "응모한 사람" }[program.pool]}`;
   const unit = program.company ? "곳" : "명";
   if (program.reveal) {
     const { by, revealed, values, outcomeId } = program.reveal;
     const cell = by === "name" ? "글자" : "칸";
     return {
       title: by === "name" ? "이름을 한 글자씩 보이고 있습니다" : "번호를 한 칸씩 보이고 있습니다", note: `${values.length}${cell} 가운데 ${revealed}${cell}${by === "name" ? "가" : "이"} 나왔습니다.`,
-      primary: { label: revealed + 1 >= values.length ? `마지막 ${cell} 보이기` : `다음 ${cell} 보이기`, act: { do: "steps", steps: [{ command: "draw.reveal.next", payload: { id: program.id, outcomeId, expectedRevealed: revealed } }] } }, link: away,
+      primary: { label: revealed + 1 >= values.length ? `마지막 ${cell} 보이기` : `다음 ${cell} 보이기`, act: { do: "steps", steps: [{ command: "draw.reveal.next", payload: { id: program.id, outcomeId, expectedRevealed: revealed } }] } }, link: away, keys: true,
+      aside: values.length - revealed > 1 ? { label: `남은 ${cell} 모두 보이기`, act: { do: "steps", steps: [{ command: "draw.reveal.all", payload: { id: program.id, outcomeId, expectedRevealed: revealed } }] } } : undefined,
     };
   }
   if (program.entryOpen) {
@@ -57,7 +63,7 @@ function drawView(program: BoardProgram, facts: RunFacts): RunView {
       primary: { label: "응모 마감", act: { do: "ask", question: "응모를 마감할까요?", sub: "마감하면 더 응모할 수 없고, 당첨자를 뽑을 수 있습니다.", stay: "계속 받기", go: "마감하기", steps: [{ command: "module.status", payload: { id: program.moduleId, status: "CLOSED" } }] } },
     };
   }
-  if (facts.spinning) return { title: "돌아가고 있습니다", note: "무대에서 신호를 주면 멈추세요.", primary: { label: "멈추기", act: { do: "stop", count: countOf(program, facts) } }, link: { label: "돌리기 취소", act: { do: "cancelSpin" } } };
+  if (facts.spinning) return { title: "돌아가고 있습니다", note: "무대에서 신호를 주면 멈추세요.", keys: true, primary: { label: "멈추기", act: { do: "stop", count: countOf(program, facts) } }, link: { label: "돌리기 취소", act: { do: "cancelSpin" } } };
 
   const valid = program.picks.filter((pick) => !pick.cancelled);
   const last = valid[valid.length - 1];
@@ -72,21 +78,21 @@ function drawView(program: BoardProgram, facts: RunFacts): RunView {
     const names = same.map((pick) => pick.name).reverse();
     const hint = `당첨 ${names.length > 3 ? `${names.slice(-3).join(", ")} 외 ${names.length - 3}${unit}` : names.join(", ")}`;
     if (facts.over) return { title, note: "추첨이 모두 끝났습니다.", hint, aside: absent, primary: facts.shown ? LOWER : { label: "닫기", act: { do: "close" } }, link: { label: "경품 지급하러 가기", act: { do: "rewards" } } };
-    const go = (label: string): RunButton => ({ label, act: facts.onTv && facts.canSpin ? { do: "spin" } : { do: "draw", count: countOf(program, facts) } });
+    const go = (label: string): RunButton => ({ label, act: spin ? { do: "spin" } : { do: "draw", count: countOf(program, facts) } });
     if (again || !tier) {
-      return { title, note: `${name ? `${name}은 ` : ""}${left}${unit} 더 뽑습니다.`, hint, aside: absent, primary: go(program.atOnce && left > 1 ? `${left}${unit} 더 뽑기` : `${name ? `${name} ` : ""}한 ${program.company ? "곳" : "명"} 더 뽑기`), link: away };
+      return { title, note: `${name ? `${name}은 ` : ""}${left}${unit} 더 뽑습니다.`, hint, aside: absent, primary: go(program.atOnce && left > 1 ? `${left}${unit} 더 뽑기` : `${name ? `${name} ` : ""}한 ${program.company ? "곳" : "명"} 더 뽑기`), link: away, ...(spin ? { keys: true } : {}) };
     }
     return {
-      title, note: `다음은 ${tier.name}입니다.`, hint, aside: absent, link: away,
+      title, note: `다음은 ${tier.name}입니다.`, hint, aside: absent, link: away, keys: true,
       primary: { label: `${tier.name} 뽑기`, act: { do: "arm", steps: facts.onTv ? [{ show: { type: "draw", moduleId: program.moduleId, ready: true, programId: program.id } }] : [] } },
     };
   }
   const none = program.eligible === 0;
   const people = program.eligible === null ? `${who} 중에서` : `${who} ${program.eligible}${unit} 중에서`;
-  const spin = facts.onTv && facts.canSpin;
   return {
     title: tier ? `${tier.name}을 뽑을 차례입니다` : "당첨자를 뽑을 차례입니다",
-    note: none ? `지금 뽑을 수 있는 ${program.company ? "업체가" : "사람이"} 없습니다.` : `${people} ${left}${unit}을 ${left > 1 && !program.atOnce ? (program.company ? "하나씩 " : "한 명씩 ") : ""}뽑습니다.`,
+    note: none ? `지금 뽑을 수 있는 ${program.company ? "업체가" : "사람이"} 없습니다.` : `${people} ${left}${unit}을 ${left > 1 && !program.atOnce ? (program.company ? "하나씩 " : "한 명씩 ") : ""}뽑습니다.${spin && !program.winners ? " 스페이스 키로도 돌리고 멈출 수 있습니다." : ""}`,
+    ...(spin && !none ? { keys: true } : {}),
     primary: { label: spin ? "돌리기" : "화면 없이 뽑기", disabled: none, act: spin ? { do: "spin" } : { do: "draw", count: countOf(program, facts) } }, link: away,
   };
 }
@@ -102,19 +108,20 @@ function quizView(card: BoardCard, source: BoardSource, facts: RunFacts): RunVie
   if (facts.over || !live?.active) return { title: "순위가 나오고 있습니다", note: "퀴즈가 모두 끝났습니다.", primary: LOWER };
   const next: Step = { command: "quiz.live.next", payload: { expectedRevision: live.revision } };
   const quiz = source.quizzes.find((item) => item.id === live.moduleIds[live.index]);
-  if (live.phase === "INTRO") return { title: "곧 시작한다고 나오고 있습니다", note: `모두 ${live.moduleIds.length}문제입니다.`, primary: { label: "첫 번째 문제 내기", act: { do: "steps", steps: [next] } }, link: away };
+  if (live.phase === "INTRO") return { title: "곧 시작한다고 나오고 있습니다", note: `모두 ${live.moduleIds.length}문제입니다. 스페이스 키나 발표용 리모컨으로도 넘길 수 있습니다.`, primary: { label: "첫 번째 문제 내기", act: { do: "steps", steps: [next] } }, link: away, keys: true };
   if (live.phase === "QUESTION" || live.phase === "CLOSED") {
-    return { title: `${live.index + 1}번 문제가 나오고 있습니다`, note: `${quiz?.answered ?? 0}명이 답했습니다.`, hint: quiz?.answers.length ? `정답은 「${quiz.answers[0]}」입니다.` : undefined, primary: { label: "정답 공개", act: { do: "steps", steps: [next] } }, link: away };
+    return { title: `${live.index + 1}번 문제가 나오고 있습니다`, note: `${quiz?.answered ?? 0}명이 답했습니다.`, hint: quiz?.answers.length ? `정답은 「${quiz.answers[0]}」입니다.` : undefined, primary: { label: "정답 공개", act: { do: "steps", steps: [next] } }, link: away, keys: true };
   }
   // 묶지 않은 문제를 모두 진행할 때는 시작한 뒤 더한 문제가 대기열 끝에 붙는다.
   const more = live.setId ? 0 : source.quizzes.filter((item) => !item.revealed && !live.moduleIds.includes(item.id)).length;
   const note = quiz?.answered ? `${quiz.answered}명 가운데 ${quiz.correct}명이 맞혔습니다.` : "답한 사람이 없습니다.";
-  if (live.index + 1 < live.moduleIds.length || more > 0) return { title: "정답이 나오고 있습니다", note, primary: { label: "다음 문제", act: { do: "steps", steps: [next] } }, link: away };
+  const aside: RunButton | undefined = quiz?.written.length ? { label: "적은 답 보기", act: { do: "answers", quizId: quiz.id } } : undefined;
+  if (live.index + 1 < live.moduleIds.length || more > 0) return { title: "정답이 나오고 있습니다", note, primary: { label: "다음 문제", act: { do: "steps", steps: [next] } }, link: away, aside, keys: true };
   // 마지막 문제: 순위를 띄우고 진행을 끝낸다. 답한 사람이 없으면 띄울 순위가 없으므로 끝내기만 한다.
   const answered = facts.quizIds.some((id) => (source.quizzes.find((item) => item.id === id)?.answered ?? 0) > 0) && source.quizRankCount > 0;
   const setId = card.key.startsWith("quizSet:") ? card.key.slice(8) : "";
   return {
-    title: "정답이 나오고 있습니다", note, link: away,
+    title: "정답이 나오고 있습니다", note, link: away, aside, ...(answered && facts.onTv ? { keys: true } : {}),
     primary: answered && facts.onTv
       ? { label: "순위 보기", act: { do: "steps", steps: [{ show: { type: "quizrank", ...(setId ? { setId } : {}) } }, next] } }
       : { label: "퀴즈 끝내기", act: { do: "ask", question: "퀴즈를 끝낼까요?", sub: "끝내면 이 퀴즈는 다시 진행할 수 없습니다.", stay: "계속하기", go: "끝내기", steps: [next] } },
@@ -145,10 +152,11 @@ export function runView(card: BoardCard, source: BoardSource, facts: RunFacts): 
   if (card.kind === "qa" && module) {
     const mine = source.questions.filter((question) => question.moduleId === id);
     const picked = mine.filter((question) => question.approved).length;
+    const edited = mine.filter((question) => question.edit).length;
     const open = module.status === "OPEN";
     return {
-      title: picked ? "고른 질문이 나오고 있습니다" : "질문을 받고 있습니다",
-      note: `질문 ${mine.length}개가 들어왔습니다.${picked ? ` 그중 ${picked}개를 골랐습니다.` : ""}${open ? "" : " 질문은 더 받지 않습니다."}`,
+      title: picked ? (facts.shown ? "고른 질문이 나오고 있습니다" : "보여 줄 질문을 골랐습니다") : open ? "질문을 받고 있습니다" : "질문을 그만 받았습니다",
+      note: `질문 ${mine.length}개가 들어왔습니다.${picked ? ` 그중 ${picked}개를 골랐습니다.` : ""}${open || !picked ? "" : " 질문은 더 받지 않습니다."}${edited ? ` 참가자가 고친 질문 ${edited}개를 확인해 주세요.` : ""}`,
       primary: { label: picked ? "다른 질문 고르기" : "질문 고르기", act: { do: "questions" } }, link: away,
     };
   }
@@ -201,7 +209,7 @@ function pickView(id: string, module: BoardSource["modules"][number], facts: Run
 
 // ---- 끝난 이벤트의 결과 ----------------------------------------------------------------------------
 
-export type ResultRow = { key: string; lead?: string; title: string; end?: string; /** 0~1 막대 길이 */ bar?: number };
+export type ResultRow = { key: string; lead?: string; title: string; end?: string; /** 0~1 막대 길이 */ bar?: number; /** 누르면 볼 수 있는 적은 답의 문제(주관식) */ quizId?: string };
 
 /** 「이렇게 끝났습니다」에 보일 줄. */
 export function resultRows(card: Pick<BoardCard, "key" | "kind">, source: BoardSource, quizIds: string[]): ResultRow[] {
@@ -232,7 +240,7 @@ export function resultRows(card: Pick<BoardCard, "key" | "kind">, source: BoardS
     });
   }
   if (card.kind === "quiz") {
-    return quizIds.flatMap((quizId, index) => { const quiz = source.quizzes.find((item) => item.id === quizId); return quiz ? [{ key: quizId, lead: `${index + 1}`, title: quiz.title, end: quiz.answered ? `${quiz.answered}명 중 ${quiz.correct}명 맞힘` : "답 없음" }] : []; });
+    return quizIds.flatMap((quizId, index) => { const quiz = source.quizzes.find((item) => item.id === quizId); return quiz ? [{ key: quizId, lead: `${index + 1}`, title: quiz.title, end: quiz.answered ? `${quiz.answered}명 중 ${quiz.correct}명 맞힘` : "답 없음", ...(quiz.written.length ? { quizId } : {}) }] : []; });
   }
   if (card.kind === "qa") return source.questions.filter((question) => question.moduleId === id).map((question) => ({ key: question.id, title: question.text, end: question.approved ? "보여 줌" : undefined }));
   if (card.kind === "roulette" && source.roulette) return source.roulette.prizes.map((prize) => ({ key: prize.id, title: prize.label, end: `${prize.won}명${prize.quantity === null ? "" : ` / ${prize.quantity}개`}` }));

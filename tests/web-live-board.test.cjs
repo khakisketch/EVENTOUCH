@@ -18,40 +18,29 @@ const make = require('../apps/web/app/console/events/[id]/live-board/make-model.
 const { runView, resultRows } = require('../apps/web/app/console/events/[id]/live-board/run-view.ts');
 const screen = require('../apps/web/app/console/events/[id]/to-screen/to-screen-model.ts');
 
-test('라이브 이벤트 is one screen (현황); its setting pages have no row or tab, light the 현황 row and keep their addresses', () => {
+test('「이벤트」는 탭 셋이고, 종류별로 나뉘어 있던 옛 화면은 메뉴에 없이 주소와 돌아가기만 남는다', () => {
   const group = nav.EVENT_MENU_GROUPS.find((item) => item.id === 'live');
-  assert.deepEqual(group.items, ['liveBoard'], 'one menu item, so no tab row');
+  assert.deepEqual([group.label, ...group.items.map(nav.railLabel)], ['이벤트', '이벤트 진행', '사진·게시글', '경품 지급']);
   for (const pageId of nav.LIVE_BOARD_SETTING_PAGE_IDS) {
-    assert.ok(nav.RAIL_HIDDEN_PAGE_IDS.includes(pageId) || !nav.EVENT_RAIL_PAGE_IDS.includes(pageId), `${pageId} has no row`);
-    assert.equal(nav.railPageFor(pageId), 'liveBoard', `${pageId} lights 라이브 이벤트 현황`);
-    assert.equal(nav.sectionOf(pageId, { features: ['draw', 'poll', 'quiz', 'qa', 'survey', 'screen', 'reward'], canManageEvidencePhotos: false }).id, 'live');
+    assert.equal(nav.EVENT_RAIL_PAGE_IDS.includes(pageId), false, `${pageId} has no row or tab`);
+    assert.deepEqual([nav.railPageFor(pageId), nav.pageBackOf(pageId)], ['liveBoard', 'liveBoard'], `${pageId} goes back to 이벤트 진행`);
     assert.ok(nav.consolePageHref(pageId, 'e1'), `${pageId} keeps its address`);
   }
-  assert.equal(nav.consolePageDescription('programsPoll'), nav.CONSOLE_PAGES.programsPoll.description, 'a setting page keeps its own line');
-  const shortcuts = nav.eventMenuShortcuts('liveBoard', 'e1', '룰렛', { features: ['draw'], canManageEvidencePhotos: false });
-  assert.ok(shortcuts.some((item) => item.pageId === 'drawsRoulette'), 'menu search still finds a setting page under the 현황 row');
-  const page = fs.readFileSync(path.join(root, 'apps/web/app/console/console-ui/ConsolePage.tsx'), 'utf8');
-  assert.match(page, /LIVE_BOARD_SETTING_PAGE_IDS\.includes\(pageId\) && eventId \? `\/console\/events\/\$\{encodeURIComponent\(eventId\)\}\/live-board`/, 'a setting page links back to 현황');
-  assert.equal(nav.railLabel('liveBoard'), '라이브 이벤트 현황');
-  assert.equal(nav.railLabel('programsScene'), '전광판 장면');
   assert.equal(nav.consolePageHref('liveBoard', 'e1'), '/console/events/e1/live-board');
   assert.deepEqual(nav.resolveConsolePage('/console/events/e1/live-board'), { pageId: 'liveBoard', eventId: 'e1' });
-  assert.equal(nav.consolePageHref('programsScene', 'e1'), '/console/events/e1/scenes');
-  assert.equal(nav.isMenuPageVisible('liveBoard', { features: [], canManageEvidencePhotos: false }), true);
-  assert.equal(nav.isMenuPageVisible('programsScene', { features: ['poll'], canManageEvidencePhotos: false }), false, 'scenes need the screen feature');
-  assert.equal('liveRun' in nav.CONSOLE_PAGES, false);
+  assert.equal(nav.isMenuPageVisible('liveBoard', { canManageEvidencePhotos: false }), true);
   const redirect = read('run/page.tsx');
   assert.match(redirect, /redirect\(`\/console\/events\/\$\{encodeURIComponent\(id\)\}\/live-board\$\{item\}`\)/);
   assert.deepEqual(fs.readdirSync(path.join(events, 'run')), ['page.tsx'], 'only the redirect is left of 라이브 진행');
 });
 
-const program = (extra = {}) => ({ id: 'p1', name: '경품', quota: 3, winners: 0, status: 'DRAFT', revision: 3, reveal: null, moduleId: 'dm1', pool: 'in', eligible: 8, company: false, atOnce: false, revealBy: null, overlap: 'EVENT',
+const program = (extra = {}) => ({ id: 'p1', name: '경품', quota: 3, winners: 0, status: 'DRAFT', revision: 3, reveal: null, moduleId: 'dm1', pool: 'in', eligible: 8, company: false, atOnce: false, revealBy: null, overlap: 'EVENT', groups: [], firms: [], limit: '',
   tiers: [{ name: '2등', prize: '커피', count: 2 }, { name: '1등', prize: '이어폰', count: 1 }], picks: [], entryOpen: false, entries: 0, lastDrawId: '', ...extra });
 const mod = (extra) => ({ id: 'm1', type: 'poll', title: '점심', status: 'DRAFT', published: false, entry: false, entries: 0, lastDraw: null, options: ['밥', '면'], questions: [], received: 0, ranking: false, afterClose: true, version: 1, ...extra });
-const quiz = (id, extra = {}) => ({ id, title: `${id} 문제`, revealed: false, status: 'DRAFT', kind: 'choice', options: ['가', '나'], answers: ['가'], answered: 0, correct: 0, version: 2, ...extra });
+const quiz = (id, extra = {}) => ({ id, title: `${id} 문제`, revealed: false, status: 'DRAFT', kind: 'choice', options: ['가', '나'], answers: ['가'], answered: 0, correct: 0, version: 2, written: [], ...extra });
 const idle = { type: 'idle', moduleId: '', noticeId: '', drawId: '', programId: '', sceneId: '', at: '', hidden: false };
 const source = (extra = {}) => ({
-  drawPrograms: [], modules: [], quizSets: [], quizzes: [], quizRankCount: 0, questions: [], responses: [], scenes: [], roulette: null, vote: null, lucky: { min: 1, max: 900, given: 0 }, inside: 8,
+  drawPrograms: [], modules: [], quizSets: [], quizzes: [], quizRankCount: 0, questions: [], responses: [], scenes: [], roulette: null, vote: null, lucky: { min: 1, max: 900, given: 0 }, inside: 8, groups: ['일반'], companies: [],
   sceneRaw: [], logoFileId: '', venueName: '', closedModules: [], display: idle, quizLive: null, spotlight: null, ...extra,
 });
 const tv = (id, extra = {}) => ({ id, name: `${id} TV`, revision: 1, display: null, quiz: false, follow: false, ...extra });
@@ -119,7 +108,8 @@ test('추첨 진행: 낮은 등수부터, 버튼은 늘 하나이고, 자리에 
   const view = (extra, more) => { const s = source({ drawPrograms: [program({ status: 'OPEN', ...extra })] }); return runView(cardOf(s, 'draw:p1'), s, facts(more)); };
   const first = view({});
   assert.equal(first.title, '2등을 뽑을 차례입니다');
-  assert.equal(first.note, '입장한 사람 8명 중에서 2명을 한 명씩 뽑습니다.');
+  assert.equal(first.note, '입장한 사람 8명 중에서 2명을 한 명씩 뽑습니다. 스페이스 키로도 돌리고 멈출 수 있습니다.');
+  assert.match(view({ winners: 0, limit: '「VIP」 그룹에서 ' }).note, /^「VIP」 그룹에서 입장한 사람 8명 중에서/u, 'a narrowed draw says so before it runs');
   assert.deepEqual([first.primary.label, first.primary.act.do, first.link.label], ['돌리기', 'spin', '내리기']);
   assert.deepEqual([view({}, { spinning: true }).primary.label, view({}, { spinning: true }).primary.act], ['멈추기', { do: 'stop', count: 1 }]);
   assert.equal(view({}, { onTv: false }).primary.label, '화면 없이 뽑기');
@@ -154,7 +144,7 @@ test('퀴즈·투표·Q&A 진행: 지금 상태 한 문장과 다음 할 일 하
   const voting = runView(cardOf(poll, 'poll:m1'), poll, facts());
   assert.deepEqual([voting.title, voting.note, voting.primary.label, voting.primary.act.do], ['투표를 받고 있습니다', '6명이 투표했습니다.', '투표 마감', 'ask']);
   assert.deepEqual(voting.primary.act.steps, [{ command: 'module.status', payload: { id: 'm1', status: 'CLOSED' } }]);
-  const qa = source({ modules: [mod({ id: 'q1', type: 'qa', status: 'OPEN', published: true, received: 3 })], questions: [{ id: 'n1', moduleId: 'q1', text: '언제', name: '강', answer: '', approved: false, likes: 0 }] });
+  const qa = source({ modules: [mod({ id: 'q1', type: 'qa', status: 'OPEN', published: true, received: 3 })], questions: [{ id: 'n1', moduleId: 'q1', text: '언제', name: '강', answer: '', approved: false, likes: 0, edit: null }] });
   assert.equal(runView(cardOf(qa, 'qa:q1'), qa, facts()).primary.act.do, 'questions');
 });
 
@@ -223,6 +213,11 @@ test('고치기: 바꿀 것을 누르면 그 질문만 묻고, 이미 진행한 
   const before = make.draftOf(draw, s, () => 'id');
   assert.deepEqual(before.gifts.map((gift) => gift.prize), ['이어폰', '커피'], '1등 is shown first');
   assert.deepEqual(make.editLines(draw, before).map((line) => line.label), ['이름', '누구 중에서', '상품', '업체별로 뽑기', '한 사람이 두 번 당첨', '당첨자 공개']);
+  const wide = make.editLines(draw, before, { groups: ['일반', 'VIP'], companies: ['가', '나'] });
+  assert.deepEqual(wide.filter((line) => line.step === 'groups' || line.step === 'firms').map((line) => [line.label, line.value]), [['뽑을 그룹', '모든 그룹'], ['뽑을 업체', '모든 업체']]);
+  assert.equal(make.editLines(draw, { ...before, firms: ['가', '나', '다', '라', '마'] })[2].value, '가, 나, 다 외 2곳', 'a limit set earlier is shown even when there is nothing left to choose');
+  assert.deepEqual(make.editCalls(draw, 'groups', { ...before, groups: ['VIP'] }, before, s, { people: 1, missing: [] }), [{ command: 'draw.program.save', payload: { id: 'p1', eligibleGroups: ['VIP'] } }]);
+  assert.deepEqual(make.editCalls(draw, 'firms', { ...before, firms: [] }, before, s, { people: 1, missing: [] })[0].payload, { id: 'p1', eligibleCompanies: [] });
   assert.deepEqual(make.editCalls(draw, 'name', { ...before, name: '새 이름' }, before, s, { people: 1, missing: [] }), [{ command: 'draw.program.save', payload: { id: 'p1', name: '새 이름' } }]);
   assert.deepEqual(make.editCalls(draw, 'pool', { ...before, pool: 'enter' }, before, s, { people: 1, missing: [] }).map((call) => call.command), ['module.save', 'draw.program.save'], 'the stage takes entries before the draw asks for them');
   assert.equal(make.editLock(draw, s).why, '');
@@ -255,7 +250,9 @@ test('화면 코드: 창 하나에 질문 하나, 카드에는 주된 버튼 하
   assert.match(flow, /if \(!result\.ok\) \{ setError\(result\.message\); return; \}\s+go\(\{ at: "run", key: card\.key \}\);/, 'and showing it leads to running it');
   assert.match(page, /<RowMenu name=\{card\.title\}/);
   assert.match(page, /searchParams\.get\("item"\)/);
-  assert.match(run, /event\.code !== "Space" \|\| event\.repeat/, '돌리기 and 멈추기 also answer the space bar');
+  assert.match(run, /useAdvanceKeys\(/, '돌리기 and 멈추기 also answer the space bar and a clicker');
+  const edit = read('live-board/EditSteps.tsx');
+  assert.match(edit, /question=\{picked\.length === 1 \? `\$\{quotedObject\(now\.quizzes\[picked\[0\]\]\.text\)\} 지울까요\?` : `문제 \$\{picked\.length\}개를 지울까요\?`\}/, 'questions are erased only after a yes (QZ-02 선택 삭제)');
   assert.match(run, /expectedSpin/, 'a stop draws only while that very spin still turns');
   for (const gone of ['HDMI', '발표 화면', '「설정」']) for (const file of ['LiveBoardWorkspace', 'EventFlow', 'RunStep', 'MakeSteps', 'EditSteps']) assert.equal(read(`live-board/${file}.tsx`).includes(gone), false, `${file}: ${gone}`);
   for (const file of ['LaunchDialog.tsx', 'EventEditor.tsx', 'ScreenConnection.tsx', 'ScreenPreview.tsx']) assert.equal(fs.existsSync(path.join(events, 'live-board', file)), false, `${file} is replaced`);

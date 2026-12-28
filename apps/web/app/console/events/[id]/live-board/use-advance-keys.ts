@@ -22,9 +22,10 @@ function openDialog(): boolean {
 /**
  * Keyboard / presenter-clicker advance (Right arrow, Space, Page Down, Enter) shared by the quiz run and the
  * lucky-number reveal. Ignores key auto-repeat, modified keys, text fields and open dialogs; the caller
- * guards against double sends. `advance` may change on every render.
+ * guards against double sends. `advance` may change on every render. `inDialog`: the caller is itself the open
+ * popup (이벤트 진행), so an open dialog is no reason to stay silent.
  */
-export function useAdvanceKeys(active: boolean, advance: () => void) {
+export function useAdvanceKeys(active: boolean, advance: () => void, inDialog = false) {
   const advanceRef = useRef(advance);
   advanceRef.current = advance;
   useEffect(() => {
@@ -32,11 +33,11 @@ export function useAdvanceKeys(active: boolean, advance: () => void) {
     const onKey = (event: KeyboardEvent) => {
       if (event.repeat || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
       if (!ADVANCE_KEYS.includes(event.key)) return;
-      if (typingTarget(event.target, event.key) || openDialog()) return;
+      if (typingTarget(event.target, event.key) || (!inDialog && openDialog())) return;
       event.preventDefault();
       advanceRef.current();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [active]);
+  }, [active, inDialog]);
 }

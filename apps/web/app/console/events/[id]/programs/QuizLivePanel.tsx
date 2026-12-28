@@ -6,7 +6,7 @@ import ProductLink from "../../../../ui/ProductLink";
 import ConsoleConfirm from "../../../console-ui/ConsoleConfirm";
 import ConsoleFeedback from "../../../console-ui/ConsoleFeedback";
 import { lowQuizContrast } from "../../../../../lib/quiz-answer";
-import { useAdvanceKeys } from "./use-advance-keys";
+import { useAdvanceKeys } from "../live-board/use-advance-keys";
 import styles from "./programs.module.css";
 
 export type QuizLiveState = {

@@ -114,7 +114,7 @@ export default function EventFlow({ eventId, flow, setFlow, model, source, works
     );
   }
   if (flow.at === "result") {
-    return <ResultStep card={card} source={source} eventName={model.eventName} canRun={canRun} onWhere={() => go({ at: "where", key: card.key })} onLower={() => go({ at: "lower", key: card.key, from: "result" })} onRewards={rewards} onClose={close} />;
+    return <ResultStep card={card} source={source} eventName={model.eventName} canRun={canRun} settling={settling} act={async (steps) => { const result = await run(steps); changed(); return result; }} onWhere={() => go({ at: "where", key: card.key })} onLower={() => go({ at: "lower", key: card.key, from: "result" })} onRewards={rewards} onClose={close} />;
   }
   if (flow.at === "edit") {
     return <EditSteps key={card.key} card={card} source={source} workspace={workspace} people={people} settling={settling} send={send} onSaved={changed} onClose={close} />;

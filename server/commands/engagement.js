@@ -434,20 +434,36 @@ function revealQuiz(ctx, input) {
   return { body: { moduleId: module.id, revealed: true, ...(display ? { display } : {}) } };
 }
 
+const GRADE_MAX = 1000;
+
 function gradeResponse(ctx, input) {
   const module = findModule(ctx, input.moduleId);
   if (module.type !== 'quiz') throw ctx.fail(400, '퀴즈 응답만 채점할 수 있습니다');
   featureEnabled(ctx, 'quiz');
-  const response = list(ctx.workspace.responses).find(row => row.id === input.responseId && row.moduleId === module.id);
-  if (!response) throw ctx.fail(404, '채점할 응답을 찾을 수 없습니다');
   if (!['CORRECT', 'INCORRECT', 'AUTO'].includes(input.grade)) throw ctx.fail(400, '채점 결과를 선택하세요', 'grade');
-  const version = Number.isSafeInteger(response.gradeVersion) ? response.gradeVersion : 0;
-  if (!Number.isSafeInteger(input.expectedGradeVersion) || input.expectedGradeVersion !== version) throw ctx.fail(409, '채점 결과가 바뀌었습니다. 다시 불러온 뒤 확인하세요');
-  response.manualGrade = input.grade === 'AUTO' ? null : input.grade;
-  response.gradeVersion = version + 1;
-  response.gradedAt = ctx.now;
-  response.gradedBy = ctx.actor.id;
-  return { body: { responseId: response.id, manualGrade: response.manualGrade, gradeVersion: response.gradeVersion } };
+  // One answer, or every person who wrote the same answer: all of them change or none does.
+  const several = Object.hasOwn(input, 'responses');
+  const wanted = several ? input.responses : [{ responseId: input.responseId, expectedGradeVersion: input.expectedGradeVersion }];
+  if (!Array.isArray(wanted) || !wanted.length || wanted.length > GRADE_MAX || wanted.some((item) => !item || typeof item !== 'object') ||
+      new Set(wanted.map((item) => item.responseId)).size !== wanted.length) {
+    throw ctx.fail(400, '채점할 답을 확인하세요', 'responses');
+  }
+  const own = new Map(list(ctx.workspace.responses).filter((row) => row && row.moduleId === module.id).map((row) => [row.id, row]));
+  const graded = wanted.map((item) => {
+    const response = own.get(item.responseId);
+    if (!response) throw ctx.fail(404, '채점할 응답을 찾을 수 없습니다');
+    const version = Number.isSafeInteger(response.gradeVersion) ? response.gradeVersion : 0;
+    if (!Number.isSafeInteger(item.expectedGradeVersion) || item.expectedGradeVersion !== version) throw ctx.fail(409, '채점 결과가 바뀌었습니다. 다시 불러온 뒤 확인하세요', undefined, 'GRADE_CHANGED');
+    return response;
+  });
+  const results = graded.map((response) => {
+    response.manualGrade = input.grade === 'AUTO' ? null : input.grade;
+    response.gradeVersion = (Number.isSafeInteger(response.gradeVersion) ? response.gradeVersion : 0) + 1;
+    response.gradedAt = ctx.now;
+    response.gradedBy = ctx.actor.id;
+    return { responseId: response.id, manualGrade: response.manualGrade, gradeVersion: response.gradeVersion };
+  });
+  return { body: several ? { moduleId: module.id, responses: results } : results[0] };
 }
 
 function submitResponse(ctx, input) {

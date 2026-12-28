@@ -34,6 +34,8 @@ export type BoardProgram = {
   quota: number; /** 취소하지 않은 당첨 수. */ winners: number;
   pool: Pool; /** 업체마다 뽑는 추첨. */ company: boolean;
   overlap: "EVENT" | "PROGRAM" | "NONE"; atOnce: boolean;
+  /** 이 그룹·이 업체에서만 뽑는다. 비어 있으면 모두. */ groups: string[]; firms: string[];
+  /** 좁혀 둔 추첨이면 「입장한 사람」 앞에 붙는 말(「VIP」 그룹에서 ). */ limit: string;
   revealBy: "name" | "number" | null; revealCells: number | null;
   /** 뽑는 차례대로(먼저 뽑는 등수가 앞). 등수를 쓰지 않는 추첨은 빈 목록. */
   tiers: BoardTier[]; picks: BoardPick[];
@@ -61,8 +63,11 @@ export type BoardQuiz = {
   id: string; title: string; status: string; revealed: boolean; version: number;
   kind: "choice" | "text"; options: string[]; answers: string[];
   /** 받은 답 수와 그중 맞은 수. */ answered: number; correct: number;
+  /** 주관식: 사람들이 적은 답을 같은 것끼리 묶어 많은 순서로. */ written: WrittenAnswer[];
 };
-export type BoardQuestion = { id: string; moduleId: string; text: string; name: string; answer: string; approved: boolean; likes: number };
+/** 똑같이 적고 똑같이 채점된 답. byHand = 운영자가 맞고 틀림을 바꾼 것. auto = 낼 때의 자동 채점. */
+export type WrittenAnswer = { key: string; text: string; right: boolean; byHand: boolean; auto: boolean; responses: { responseId: string; expectedGradeVersion: number }[] };
+export type BoardQuestion = { id: string; moduleId: string; text: string; name: string; answer: string; approved: boolean; likes: number; /** 참가자가 고쳐 보내 확인을 기다리는 내용. */ edit: { id: string; text: string } | null };
 export type QuizLive = { active: boolean; moduleIds: string[]; index: number; phase: string; revision: number; setId?: string };
 /** 지금 행사 대형 화면 모습(서버 display와 같은 칸). */
 export type BoardDisplay = { type: string; moduleId: string; noticeId: string; /** 둘 이상 띄운 때만. */ noticeIds?: string[]; drawId: string; programId: string; sceneId: string; at: string; hidden: boolean; /** 퀴즈 하나의 순위를 띄운 때만. */ setId?: string };
@@ -97,6 +102,7 @@ export type BoardSource = {
   lucky: { min: number; max: number; given: number };
   /** 지금 행사장에 있는 확정 참가자 수(「누구 중에서 뽑을까요?」의 지금 n명). */
   inside: number;
+  /** 추첨 대상을 좁힐 때 고를 그룹과 업체. */ groups: string[]; companies: string[];
   /** 장면 만들기 화면이 쓰는 전체 값. */
   sceneRaw: unknown;
   logoFileId: string;
@@ -151,6 +157,12 @@ function countBy(items: Record<string, unknown>[]): Record<string, number> {
   return counts;
 }
 
+function limitWords(groups: string[], firms: string[]): string {
+  if (groups.length && firms.length) return "고른 그룹과 업체에서 ";
+  if (groups.length) return groups.length === 1 ? `「${groups[0]}」 그룹에서 ` : `고른 그룹 ${groups.length}개에서 `;
+  return firms.length === 1 ? `「${firms[0]}」에서 ` : firms.length ? `고른 업체 ${firms.length}곳에서 ` : "";
+}
+
 function programsOf(workspace: Record<string, unknown>, modules: Record<string, unknown>[], entries: Record<string, number>): BoardProgram[] {
   return rows(workspace.drawPrograms).flatMap((item): BoardProgram[] => {
     const id = text(item.id);
@@ -170,7 +182,7 @@ function programsOf(workspace: Record<string, unknown>, modules: Record<string, 
       pool: item.requireEntry === true ? "enter" : item.requireLuckyNumber === true ? "lucky" : "in",
       company: item.eligibility === "COMPANY",
       overlap: item.overlap === "PROGRAM" || item.overlap === "NONE" ? item.overlap : "EVENT",
-      atOnce: item.atOnce === true,
+      atOnce: item.atOnce === true, groups: keys(item.eligibleGroups), firms: keys(item.eligibleCompanies), limit: limitWords(keys(item.eligibleGroups), keys(item.eligibleCompanies)),
       revealBy: item.revealBy === "name" || item.revealBy === "number" ? item.revealBy : null,
       revealCells: Number.isSafeInteger(item.revealCells) ? Number(item.revealCells) : null,
       tiers: rows(item.prizeTiers).map((tier) => ({ name: text(tier.name), prize: text(tier.prize), count: whole(tier.count) })),
@@ -241,6 +253,29 @@ function rightAnswer(response: Record<string, unknown>, answers: string[]): bool
   return answers.includes(text(response.answer));
 }
 
+/** 주관식 답을 같은 글자끼리 묶는다. 자동 채점과 다르게 바꾼 것은 따로 둔다: 한 번 누르면 묶음 전체가 바뀐다. */
+function writtenAnswers(responses: Record<string, unknown>[], answers: string[]): WrittenAnswer[] {
+  const groups = new Map<string, WrittenAnswer>();
+  for (const response of responses) {
+    const words = text(response.answer).trim();
+    const right = rightAnswer(response, answers);
+    const byHand = response.manualGrade === "CORRECT" || response.manualGrade === "INCORRECT";
+    const auto = rightAnswer({ ...response, manualGrade: null }, answers);
+    const key = JSON.stringify([words, right, byHand, auto]);
+    const group = groups.get(key) ?? { key, text: words, right, byHand, auto, responses: [] };
+    group.responses.push({ responseId: text(response.id), expectedGradeVersion: whole(response.gradeVersion) });
+    groups.set(key, group);
+  }
+  return [...groups.values()].sort((a, b) => b.responses.length - a.responses.length || a.text.localeCompare(b.text, "ko"));
+}
+const GRADE_MAX = 1000;
+/** 그 답을 적은 사람 모두를 맞음(틀림)으로 바꾼다. 자동 채점과 같아지면 직접 바꾼 표시를 지운다. */
+export function gradeSteps(quizId: string, written: WrittenAnswer): Step[] {
+  const right = !written.right;
+  const parts = Array.from({ length: Math.ceil(written.responses.length / GRADE_MAX) }, (_, index) => written.responses.slice(index * GRADE_MAX, (index + 1) * GRADE_MAX));
+  return parts.map((responses) => ({ command: "response.grade", payload: { moduleId: quizId, grade: right === written.auto ? "AUTO" : right ? "CORRECT" : "INCORRECT", responses } }));
+}
+
 export function parseBoardSource(bootstrap: Record<string, unknown>, eventId: string): BoardSource | null {
   const workspace = record(record(bootstrap.workspaces)?.[eventId]);
   if (!workspace) return null;
@@ -261,16 +296,19 @@ export function parseBoardSource(bootstrap: Record<string, unknown>, eventId: st
         id, title: text(item.title), status: text(item.status) || "DRAFT", revealed: item.revealed === true, version: whole(item.contentVersion),
         kind: item.quizKind === "choice" ? "choice" : "text", options: item.quizKind === "choice" ? keys(item.options) : [], answers,
         answered: responseCounts[id] ?? 0, correct: responses.filter((response) => response.moduleId === id && rightAnswer(response, answers)).length,
+        written: item.quizKind === "choice" ? [] : writtenAnswers(responses.filter((response) => response.moduleId === id && text(response.id)), answers),
       };
     }),
     quizRankCount: Array.isArray(ranking) ? ranking.length : 0,
-    questions: rows(workspace.questions).flatMap((item) => (text(item.id) ? [{ id: text(item.id), moduleId: text(item.moduleId), text: text(item.text), name: text(item.name), answer: text(item.answer), approved: item.approved === true, likes: Array.isArray(item.likes) ? item.likes.length : 0 }] : [])),
+    questions: rows(workspace.questions).flatMap((item) => (text(item.id) ? [{ id: text(item.id), moduleId: text(item.moduleId), text: text(item.text), name: text(item.name), answer: text(item.answer), approved: item.approved === true, likes: Array.isArray(item.likes) ? item.likes.length : 0, edit: item.approved === true && text(record(item.pendingEdit)?.id) ? { id: text(record(item.pendingEdit)?.id), text: text(record(item.pendingEdit)?.text) } : null }] : [])),
     responses: responses.map((item) => ({ moduleId: text(item.moduleId), answer: text(item.answer), ratings: record(item.ratings) ?? {} })),
     scenes: rows(workspace.screenScenes).flatMap((item) => (text(item.id) ? [{ id: text(item.id), title: text(item.title), revision: whole(item.revision) }] : [])),
     roulette: rouletteOf(workspace),
     vote: voteOf(workspace),
     lucky: { min: whole(lucky?.min) || 1, max: whole(lucky?.max) || 900, given: rows(workspace.luckyNumbers).filter((item) => text(item.participantId) && Number.isSafeInteger(item.number)).length },
     inside: rows(workspace.participants).filter((person) => person.inside === true && person.erased !== true && person.revoked !== true && person.cancelled !== true && text(person.status).toUpperCase() === "APPROVED").length,
+    groups: [...new Set([...keys(workspace.groups), ...rows(workspace.participants).map((person) => text(person.group)).filter(Boolean)])],
+    companies: [...new Set(rows(workspace.participants).filter((person) => text(person.status).toUpperCase() === "APPROVED").map((person) => text(person.company)).filter(Boolean))].sort((a, b) => a.localeCompare(b, "ko")),
     sceneRaw: workspace.screenScenes,
     logoFileId: text(record(record(workspace.branding)?.logo)?.fileId),
     venueName: text(record(workspace.venue)?.name),
@@ -397,7 +435,7 @@ function programCard(program: BoardProgram): Draft {
     key: `draw:${program.id}`, kind: "draw", title: program.name || "이름 없는 추첨", tv: !over || Boolean(program.lastDrawId),
     // 추첨은 무대에서 뽑는다. 응모를 받을 때만 휴대폰에도 띄운다.
     phones: program.pool === "enter" && !over && (program.entryOpen || program.winners === 0),
-    detail: over ? `끝남 · ${program.winners}명 뽑음` : program.company ? `입장한 업체 중 ${program.quota}곳` : `${POOL_SHORT[program.pool]} 중 ${program.quota}명`,
+    detail: over ? `끝남 · ${program.winners}명 뽑음` : `${program.limit}${program.company ? `입장한 업체 중 ${program.quota}곳` : `${POOL_SHORT[program.pool]} 중 ${program.quota}명`}`,
     now: program.entryOpen ? `${program.entries}명 응모` : tier && program.winners > 0 ? `${tier.name} 차례` : "", base,
   };
 }

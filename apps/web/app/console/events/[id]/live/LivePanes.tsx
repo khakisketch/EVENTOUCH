@@ -20,7 +20,7 @@ import {
 } from "./live-schedule";
 import type { LiveDrawProgram, LiveModel, LiveModule, LiveReveal, LiveReward } from "./live-model";
 import { FollowScreenNote } from "../programs/follow-screens";
-import { useAdvanceKeys } from "../programs/use-advance-keys";
+import { useAdvanceKeys } from "../live-board/use-advance-keys";
 import styles from "./live.module.css";
 
 // `pin` is what a quiz confirmation was opened against (see quizPin in live-schedule.ts).

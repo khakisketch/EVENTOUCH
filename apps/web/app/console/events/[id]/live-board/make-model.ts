@@ -5,7 +5,7 @@
 import type { BoardCard, BoardProgram, BoardSource, Pool } from "./live-board-model";
 
 export type MakeKind = "draw" | "wheel" | "quiz" | "vote" | "qna" | "rate";
-export type StepId = "name" | "pool" | "range" | "gifts" | "prizes" | "q1" | "q2" | "q3" | "q3s" | "qmore" | "ask" | "opts" | "many" | "stars" | "company" | "repeat" | "show" | "time" | "order" | "when" | "who";
+export type StepId = "name" | "pool" | "range" | "gifts" | "prizes" | "q1" | "q2" | "q3" | "q3s" | "qmore" | "ask" | "opts" | "many" | "stars" | "groups" | "firms" | "company" | "repeat" | "show" | "time" | "order" | "when" | "who";
 
 export type QuizDraft = {
   /** 이미 저장된 문제. */ id?: string;
@@ -21,6 +21,7 @@ export type Draft = {
   pool: Pool;
   /** 럭키번호의 시작과 끝. */ range: [string, string];
   /** 1등부터. */ gifts: Array<{ name: string; prize: string; count: string }>;
+  /** 이 그룹·이 업체에서만 뽑는다. 비어 있으면 모두. */ groups: string[]; firms: string[];
   company: boolean;
   repeat: "EVENT" | "PROGRAM" | "NONE";
   /** 한 명씩 · 한꺼번에 · 한 글자(칸)씩. */ show: "one" | "all" | "letters";
@@ -46,7 +47,7 @@ export function blankDraft(kind: MakeKind, source: Pick<BoardSource, "lucky"> | 
     kind,
     name: kind === "qna" ? "연사에게 질문하기" : kind === "rate" ? "행사 만족도 조사" : "",
     pool: "in", range: [String(source?.lucky.min ?? 1), String(source?.lucky.max ?? 900)],
-    gifts: [{ name: "", prize: "", count: "1" }], company: false, repeat: "EVENT", show: "one",
+    gifts: [{ name: "", prize: "", count: "1" }], groups: [], firms: [], company: false, repeat: "EVENT", show: "one",
     prizes: [{ id: id(), label: "", count: "", endless: false, weight: null, empty: false }], miss: "다음 기회에", missId: id(), missWeight: null, from: "", to: "",
     ask: "", options: [{ text: "" }, { text: "" }], picks: 1, ranking: false, afterClose: true,
     stars: ["전반적인 만족도", "콘텐츠 구성", "현장 운영", "행사장 편의성", "재참석 의향"],
@@ -272,7 +273,7 @@ export function draftOf(card: Pick<BoardCard, "key" | "kind">, source: BoardSour
   if (card.kind === "draw") {
     const program = source.drawPrograms.find((item) => item.id === target);
     if (!program) return null;
-    return { ...base("draw"), name: program.name, pool: program.pool, gifts: giftsOf(program), company: program.company, repeat: program.overlap, show: program.revealBy ? "letters" : program.atOnce ? "all" : "one" };
+    return { ...base("draw"), name: program.name, pool: program.pool, gifts: giftsOf(program), groups: program.groups, firms: program.firms, company: program.company, repeat: program.overlap, show: program.revealBy ? "letters" : program.atOnce ? "all" : "one" };
   }
   if (card.kind === "roulette" && source.roulette) {
     const miss = source.roulette.prizes.find((prize) => prize.noReward && prize.quantity === null);
@@ -305,13 +306,17 @@ export const POOL_WORDS: Record<Pool, string> = { in: "입장한 사람", lucky:
 const REPEAT_WORDS: Record<Draft["repeat"], string> = { EVENT: "안 됩니다", PROGRAM: "다른 추첨에서는 됩니다", NONE: "됩니다" };
 const SHOW_WORDS: Record<Draft["show"], string> = { one: "한 명씩", all: "한꺼번에", letters: "한 글자씩" };
 
-/** 「바꿀 것을 누르세요.」에 보일 줄. */
-export function editLines(card: Pick<BoardCard, "key" | "kind">, draft: Draft): EditLine[] {
+const someOf = (names: string[], all: string, unit: string) => (names.length > 3 ? `${names.slice(0, 3).join(", ")} 외 ${names.length - 3}${unit}` : names.join(", ") || all);
+
+/** 「바꿀 것을 누르세요.」에 보일 줄. 뽑을 그룹·업체는 고를 것이 둘 이상이거나 이미 좁혀 둔 때만 나온다. */
+export function editLines(card: Pick<BoardCard, "key" | "kind">, draft: Draft, choices: Partial<Pick<BoardSource, "groups" | "companies">> = {}): EditLine[] {
   const gifts = draft.gifts.map((gift, index) => `${gift.prize || gift.name || `${index + 1}등`} ${gift.count}명`).join(", ");
   if (card.kind === "draw") {
     return [
-      { step: "name", label: "이름", value: draft.name }, { step: "pool", label: "누구 중에서", value: POOL_WORDS[draft.pool] }, { step: "gifts", label: "상품", value: gifts },
-      { step: "company", label: "업체별로 뽑기", value: draft.company ? "업체마다 뽑기" : "안 함" }, { step: "repeat", label: "한 사람이 두 번 당첨", value: REPEAT_WORDS[draft.repeat] },
+      { step: "name", label: "이름", value: draft.name }, { step: "pool", label: "누구 중에서", value: POOL_WORDS[draft.pool] },
+      ...((choices.groups?.length ?? 0) > 1 || draft.groups.length ? [{ step: "groups" as const, label: "뽑을 그룹", value: someOf(draft.groups, "모든 그룹", "개") }] : []),
+      ...((choices.companies?.length ?? 0) > 1 || draft.firms.length ? [{ step: "firms" as const, label: "뽑을 업체", value: someOf(draft.firms, "모든 업체", "곳") }] : []),
+      { step: "gifts", label: "상품", value: gifts }, { step: "company", label: "업체별로 뽑기", value: draft.company ? "업체마다 뽑기" : "안 함" }, { step: "repeat", label: "한 사람이 두 번 당첨", value: REPEAT_WORDS[draft.repeat] },
       { step: "show", label: "당첨자 공개", value: SHOW_WORDS[draft.show] },
     ];
   }
@@ -358,6 +363,8 @@ export function editCalls(card: Pick<BoardCard, "key" | "kind">, step: StepId, d
     const save = (payload: Record<string, unknown>): SaveCall => ({ command: "draw.program.save", payload: { id: target, ...payload } });
     if (step === "name") return [save({ name: draft.name.trim() })];
     if (step === "gifts") return [save(tiersOf(draft))];
+    if (step === "groups") return [save({ eligibleGroups: draft.groups })];
+    if (step === "firms") return [save({ eligibleCompanies: draft.firms })];
     if (step === "company") return [save({ eligibility: draft.company ? "COMPANY" : "PERSON", ...(draft.company ? { revealBy: null } : {}) })];
     if (step === "repeat") return [save({ overlap: draft.repeat })];
     if (step === "show") return [save(draft.show === "letters" ? { atOnce: false, revealBy: draft.pool === "lucky" ? "number" : "name", revealCells: null } : { atOnce: draft.show === "all", revealBy: null })];

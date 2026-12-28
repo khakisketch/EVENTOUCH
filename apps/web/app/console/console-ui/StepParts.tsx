@@ -15,7 +15,7 @@ type StepChoiceProps = {
   tone?: "brand" | "info" | "plain";
   /** 오른쪽 끝의 짧은 말(방금 연결함, 연결 끊김). */
   tag?: ReactNode;
-  tagTone?: "ok" | "bad" | "plain";
+  tagTone?: "ok" | "wait" | "bad" | "plain";
   /** 하나만 고르는 보기에서 지금 고른 것. */
   selected?: boolean;
   /** 여러 개 고르는 보기. 값이 있으면 체크 칸을 그린다. */

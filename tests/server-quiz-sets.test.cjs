@@ -340,7 +340,7 @@ test('실제 점검: quiz.live.end도 대형 화면을 비우고 퀴즈가 나�
 });
 
 test('실제 점검: 숨은 role=dialog는 키 진행을 막지 않는다(구조)', () => {
-  const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'apps/web/app/console/events/[id]/programs/use-advance-keys.ts'), 'utf8');
+  const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'apps/web/app/console/events/[id]/live-board/use-advance-keys.ts'), 'utf8');
   assert.match(src, /\[role=dialog\]:not\(\[hidden\]\)/);
   assert.doesNotMatch(src, /querySelector\("dialog\[open\], \[role=dialog\]"\)/);
   assert.match(src, /getClientRects\(\)\.length > 0/);
