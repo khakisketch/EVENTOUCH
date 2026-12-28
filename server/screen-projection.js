@@ -52,7 +52,7 @@
 //   회전은 당첨을 정하지 않는다(server/draw-spin.js). 회전이 시작·취소되거나 결과로 바뀌면 h가 바뀌어 곧바로 밀려 나간다.
 
 const crypto = require('node:crypto');
-const { publicEvent, publicWorkspace, publicDisplay, publicQuizRank, shownScenes } = require('./public-events');
+const { publicEvent, publicWorkspace, publicDisplay, publicQuizRank, publicVoteBoard, shownScenes } = require('./public-events');
 const { exposedDrawSpin } = require('./draw-spin');
 const { checkinStats } = require('../apps/web/lib/checkin-stats.cjs');
 
@@ -279,6 +279,7 @@ function createEventView(row, now) {
     // 퀴즈 순위 장면은 이 스크린이 그리는 장면 기준으로 만든다(프로그램 스크린은 대형 화면과 장면이 다를 수 있다).
     delete workspace.quizRank;
     if (display.type === 'quizrank' && features.includes('quiz')) workspace.quizRank = publicQuizRank(raw, display);
+    if (display.type === 'vote' && features.includes('poll')) workspace.voteBoard = publicVoteBoard(raw, display);
     let nextEdgeAt = revealEdge();
     // 회전은 이 스크린이 그리는 장면 기준으로 다시 정한다(program·rotation은 대형 화면과 장면이 다르다).
     if (Object.hasOwn(projection, 'drawSpin')) {

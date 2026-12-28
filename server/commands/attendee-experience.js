@@ -420,6 +420,8 @@ function saveRouletteConfig(ctx, input) {
   }
   ctx.workspace.rouletteConfig = { prizes, status, startsAt, endsAt };
   ctx.workspace.rouletteConfigVersion = version + 1;
+  // 닫은 룰렛의 참여 안내는 TV에 남기지 않는다.
+  if (status !== 'OPEN') engagement.lowerFromScreens(ctx, (shown) => shown.type === 'roulette');
   const remaining = rouletteRemaining(ctx.workspace.rouletteConfig, results).map(({ prize, remaining: left }) => ({
     prizeId: prize.id,
     label: prize.label,
@@ -549,7 +551,11 @@ function saveVoteConfig(ctx, input) {
     throw ctx.fail(409, '투표가 시작되어 선택 수를 변경할 수 없습니다');
   }
   const resultsPublished = input.resultsPublished === undefined ? (old.resultsPublished === true) : input.resultsPublished === true;
-  ctx.workspace.voteConfig = { pickCount: rawCount, status, resultsPublished };
+  // 무엇을 묻는 투표인지(선택). 정하지 않은 예전 투표는 「팀 투표」로 보인다.
+  const title = input.title === undefined ? clean(old.title, 80) : clean(input.title, 80);
+  ctx.workspace.voteConfig = { pickCount: rawCount, status, resultsPublished, ...(title ? { title } : {}) };
+  // 결과를 공개하지 않고 닫으면 TV에 보일 것이 없으므로 내린다.
+  if (status !== 'OPEN' && !resultsPublished) engagement.lowerFromScreens(ctx, (shown) => shown.type === 'vote');
   return { body: { voteConfig: { ...ctx.workspace.voteConfig } } };
 }
 

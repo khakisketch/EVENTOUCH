@@ -188,6 +188,8 @@ type BoardData = {
   quizConfig: { menuTitle: string; textColor: string; bgColor: string };
   /** 퀴즈 순위 공개 장면: 띄웠을 때만 서버가 상위 10명을 보낸다(server/public-events.js publicQuizRank). */
   quizRank: QuizRankView | null;
+  /** 여러 개 고르는 투표(서버 voteBoard): 투표 하나와 같은 모양으로 읽어 같은 장면으로 그린다. picks = 한 사람이 고르는 수. */
+  voteBoard: (BoardModule & { picks: number }) | null;
 };
 
 type BoardState =
@@ -412,6 +414,7 @@ function toBoard(
   const quizRank = parseQuizRank(workspace.quizRank);
   return {
     quizRank,
+    voteBoard: parseVoteBoard((workspace as Record<string, unknown>).voteBoard),
     luckyDigits: Number.isInteger(workspace.luckyDigits) && Number(workspace.luckyDigits) >= 1 && Number(workspace.luckyDigits) <= 9 ? Number(workspace.luckyDigits) : 2,
     drawLook: drawLook && (drawLook.textColor || drawLook.bgColor || drawLook.bgImage) ? drawLook : null,
     liveStyle: parseLiveStyle(slug, workspace.liveStyle, fileBase),
@@ -431,6 +434,18 @@ function toBoard(
     display,
     scenes,
     ...quizBoardFields(slug, data.event.id, workspace),
+  };
+}
+
+function parseVoteBoard(value: unknown): BoardData["voteBoard"] {
+  if (typeof value !== "object" || value === null) return null;
+  const vote = value as Record<string, unknown>;
+  if (!Array.isArray(vote.options)) return null;
+  const options = vote.options.flatMap((item) => (typeof item === "object" && item !== null && typeof (item as Record<string, unknown>).name === "string" ? [item as Record<string, unknown>] : []));
+  return {
+    id: "vote", type: "poll", title: text(vote.title) || "투표", options: options.map((item) => text(item.name)), counts: options.map((item) => Number(item.count) || 0),
+    resultsHidden: vote.resultsPublished !== true, revealed: false, answer: "", answers: [], quizKind: "text", pollStyle: "bar", entry: false,
+    status: text(vote.status), responseCount: Number(vote.voters) || 0, drawHistory: [], picks: Number(vote.pickCount) || 1,
   };
 }
 
@@ -993,6 +1008,10 @@ export default function DisplayBoard({
     let timer: number | null = null;
     let inFlight: AbortController | null = null;
     let backoff = false;
+    // 콘솔은 이 화면이 실제로 열려 있을 때만 「어느 화면에 띄울까요?」에 보여 준다. 콘솔 안 미리보기(iframe)는 열린 화면이 아니다.
+    let framed = true;
+    try { framed = window.self !== window.top; } catch { framed = true; }
+    const headers: Record<string, string> = framed ? {} : { "x-eventouch-view": "board" };
     function markUnavailable() {
       setState((prev) => prev.kind === "ready" || prev.kind === "disabled"
         ? { ...prev, stale: true }
@@ -1021,7 +1040,7 @@ export default function DisplayBoard({
       try {
         const res = await fetch(
           `/api/public/events/${encodeURIComponent(slug)}`,
-          { cache: "no-store", signal: controller.signal }
+          { cache: "no-store", signal: controller.signal, headers }
         );
         if (stopped) return;
         if (res.status === 404) {
@@ -1143,6 +1162,7 @@ export default function DisplayBoard({
     /** A draw that has no result yet: drawn on the ordinary stage with the join QR, not on the winner stage. */
     waiting?: boolean;
   } | null = null;
+  const poll = data.display.type === "vote" ? data.voteBoard : data.display.type === "poll" && module?.type === "poll" ? module : null;
   if (data.display.type === "notice") {
     const notice = data.notices.find((item) => item.id === data.display.noticeId)
       ?? (data.notices.length === 1 ? data.notices[0] : undefined);
@@ -1156,7 +1176,19 @@ export default function DisplayBoard({
         body: <NoticeBody text={words} />,
       };
     }
-  } else if (data.display.type === "poll" && module && module.type === "poll") {
+  } else if ((data.display.type === "survey" && module?.type === "survey") || data.display.type === "roulette") {
+    // 휴대폰에서 하는 일이라 TV에는 참여 QR과 할 일 한 줄만 나온다.
+    const survey = data.display.type === "survey";
+    selected = {
+      key: survey && module ? `survey-${module.id}` : "roulette",
+      title: (survey && module?.title) || (survey ? "만족도 평가" : "룰렛"),
+      join: true,
+      waiting: true,
+      lead: <span className="display-live">{survey ? "의견 받는 중" : "참여하는 중"}</span>,
+      body: <WaitingLine>{survey ? "휴대폰에서 별점을 남겨 주세요" : "휴대폰에서 룰렛을 돌려 보세요"}</WaitingLine>,
+    };
+  } else if (poll) {
+    const module = poll;
     const total = module.counts.reduce((sum, count) => sum + count, 0);
     const shownOptions = module.options.slice(0, 8);
     // A closed poll's board is its final tally: no join QR, no "진행 중".
@@ -1206,7 +1238,7 @@ export default function DisplayBoard({
                 );
               })}
           </div>
-          {module.resultsHidden ? null : <p className="poll-total" data-poll-total="">총 {total}표 · 1인 1표</p>}
+          {module.resultsHidden ? null : <p className="poll-total" data-poll-total="">총 {total}표 · 1인 {data.voteBoard && module === data.voteBoard ? data.voteBoard.picks : 1}표</p>}
         </div>
       ),
     };
@@ -1241,9 +1273,11 @@ export default function DisplayBoard({
         </div>
       ),
     };
-  } else if (data.display.type === "draw" && module && module.type === "draw" && !data.display.ready && !data.display.drawId && !module.drawHistory.length
-    && !data.drawPrograms.some((program) => program.moduleId === module.id)) {
+  } else if (data.display.type === "draw" && module && module.type === "draw" && !data.display.drawId
+    && (data.display.ready ? module.entry && module.status === "OPEN"
+      : !module.drawHistory.length && !data.drawPrograms.some((program) => program.moduleId === module.id))) {
     // 간단 추첨은 결과를 공개하기 전에도 화면에 뜬다: 응모를 받는 동안은 참여 QR과 함께, 마감하면 곧 뽑는다고 알린다.
+    // 「응모한 사람 중에서」 뽑는 무대 추첨도 응모를 받는 동안은 같은 안내이고, 마감하면 돌리기를 기다리는 장면이 된다.
     const taking = module.entry && module.status === "OPEN";
     selected = {
       key: `draw-waiting-${module.id}`,

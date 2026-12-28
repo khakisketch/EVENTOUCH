@@ -495,11 +495,12 @@ function publicDisplay(value, modules, scenes = []) {
   // The venue screen is public by nature, so the operator's selection is
   // public too — but only the selection. Internal fields never cross over.
   const source = object(value);
-  const type = ['notice', 'poll', 'draw', 'quiz', 'qa', 'photo', 'scene', 'quizrank'].includes(source.type)
+  const type = ['notice', 'poll', 'draw', 'quiz', 'qa', 'survey', 'roulette', 'vote', 'photo', 'scene', 'quizrank'].includes(source.type)
     ? source.type
     : 'idle';
   const mask = source.hidden === true ? { hidden: true } : {};
   if (type === 'idle') return { type: 'idle', moduleId: null, ...mask };
+  if (type === 'roulette' || type === 'vote') return { type, moduleId: null, noticeId: null, ...mask };
   if (type === 'quizrank') return { type, moduleId: null, noticeId: null, ...(text(source.setId, 120) ? { setId: text(source.setId, 120) } : {}), ...mask };
   if (type === 'scene') {
     const sceneId = text(source.sceneId, 120);
@@ -545,7 +546,7 @@ function publicSpotlight(source, modules, allowedFeatures, rouletteView, voteCon
   }
   if (value.kind === 'vote') {
     return allowedFeatures.has('poll') && teams.length > 0 && voteConfig && (voteConfig.status === 'OPEN' || voteConfig.resultsPublished)
-      ? { kind: 'vote', status: voteConfig.status, at, revision } : null;
+      ? { kind: 'vote', status: voteConfig.status, at, revision, ...(voteConfig.title ? { title: voteConfig.title } : {}) } : null;
   }
   if (value.kind === 'lucky') {
     const config = object(source.luckyConfig);
@@ -573,6 +574,24 @@ function publicQuizRank(source, display) {
       const company = text(object(people.get(String(row.participantId))).company, 160);
       return { rank: row.rank, name: text(row.name, 120), ...(company ? { company } : {}), score: row.score };
     }),
+  };
+}
+
+// 여러 개 고르는 투표를 TV에 띄웠을 때만: 보기 이름과 참여한 사람 수, 결과를 공개했으면 보기마다의 표 수. 누가 골랐는지는 싣지 않는다.
+function publicVoteBoard(source, display) {
+  if (object(display).type !== 'vote' || object(display).hidden === true) return null;
+  const config = object(object(source).voteConfig);
+  const published = config.resultsPublished === true;
+  const votes = array(object(source).votes).filter((vote) => vote && Array.isArray(vote.picks));
+  return {
+    title: text(config.title, 80),
+    status: config.status === 'OPEN' ? 'OPEN' : 'CLOSED',
+    pickCount: Number.isInteger(config.pickCount) ? config.pickCount : 5,
+    resultsPublished: published,
+    voters: votes.length,
+    options: array(object(source).teams).filter((team) => team && typeof team.id === 'string' && typeof team.name === 'string')
+      .sort((a, b) => (Number(a.order) || 0) - (Number(b.order) || 0))
+      .map((team) => ({ name: text(team.name, 80), ...(published ? { count: votes.filter((vote) => vote.picks.some((pick) => pick && pick.teamId === team.id)).length } : {}) })),
   };
 }
 
@@ -623,6 +642,7 @@ function publicWorkspace(value, event, participant = null) {
       pickCount: Number.isInteger(voteConfigSource.pickCount) ? voteConfigSource.pickCount : 5,
       status: voteConfigSource.status === 'OPEN' ? 'OPEN' : 'CLOSED',
       resultsPublished: voteConfigSource.resultsPublished === true,
+      ...(text(voteConfigSource.title, 80) ? { title: text(voteConfigSource.title, 80) } : {}),
     }
     : null;
   // Interim counts stay hidden while the operator has a vote config but has
@@ -849,6 +869,7 @@ function publicWorkspace(value, event, participant = null) {
     // 참가자 휴대폰에 지금 띄운 것(콘솔 「참가자 휴대폰」 실행): 참가자가 이미 볼 수 있는 것을 가리킬 때만, 종류·id·이름·시각만.
     spotlight: publicSpotlight(source, modules, allowedFeatures, rouletteView, voteConfig, teams),
     ...(allowedFeatures.has('quiz') && venueDisplay.type === 'quizrank' ? { quizRank: publicQuizRank(source, venueDisplay) } : {}),
+    ...(allowedFeatures.has('poll') && venueDisplay.type === 'vote' ? { voteBoard: publicVoteBoard(source, venueDisplay) } : {}),
     // The stage spin of the draw the board shows (RT-06): { programId, startedAt } on the server clock,
     // only while that draw scene is on air and not masked; null otherwise. Rules: server/draw-spin.js.
     ...(allowedFeatures.has('draw') ? { drawSpin: publicDrawSpin(source, venueDisplay, nowMs, allowedFeatures) } : {}),
@@ -1006,4 +1027,4 @@ function createPublicEvents(database) {
   return { loadPublicEvent, loadTicket, loadParticipantTicket, loadSessionTicket };
 }
 
-module.exports = { createPublicEvents, publicEvent, publicWorkspace, publicDisplay, publicQuizRank, shownScenes, validParticipant };
+module.exports = { createPublicEvents, publicEvent, publicWorkspace, publicDisplay, publicQuizRank, publicVoteBoard, shownScenes, validParticipant };

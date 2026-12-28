@@ -6,9 +6,11 @@ import stageStyles from "../../screen/[slug]/board-stage.module.css";
 import { useScreenWakeLock } from "../../../lib/use-screen-wake-lock";
 import { selectView, useScreenFeed, type Envelope, type ScreenView } from "./screen-feed";
 import { AttendanceScene, CheckinScene, QuizWaitScene, TimetableScene, WelcomeScene } from "./ScreenScenes";
+import TvReturn from "../../tv/TvReturn";
 
 // 독립 스크린(/display/[token]): 주소가 곧 읽기 전용 권한이다. 서버가 허용 목록으로 만든 공개 봉투만 받아 그린다.
 // 조작·입력·저장이 없다(로컬·세션 저장소를 쓰지 않는다). 상태 전달은 screen-feed.ts가 맡고, 이 파일은 그리기만 한다.
+// 번호로 연결한 TV(/tv)의 화면이 지워지면 새 번호를 받으러 돌아가는 일은 app/tv/TvReturn.tsx가 맡는다.
 
 // 기존 전광판은 payload만 받는 읽기 전용 보드로 쓴다(폴링은 피드가 맡는다).
 const Board = memo(DisplayBoard);
@@ -42,7 +44,8 @@ function StandbyStage({ view }: { view: Exclude<ScreenView, { kind: "scene" }> }
     return view.reason === "revoked" ? (
       <section className={stageStyles.stateStage} data-state="revoked" aria-labelledby="screen-state-heading">
         <StateTile tone="danger" />
-        <h1 id="screen-state-heading">이 화면 주소는 해제되었습니다. 관리자에게 새 주소를 받으세요.</h1>
+        <h1 id="screen-state-heading">이 화면의 연결이 끝났습니다</h1>
+        <p>주소 끝을 /tv로 바꿔 열면 다시 연결할 수 있습니다.</p>
       </section>
     ) : (
       <section className={stageStyles.stateStage} data-state="ended" aria-labelledby="screen-state-heading">
@@ -103,6 +106,11 @@ export function ScreenStage({ view, publicBase = null }: { view: ScreenView; pub
 export default function ScreenDisplay({ token, publicBase = null }: { token: string; publicBase?: string | null }) {
   // A venue screen stays lit for the whole event.
   useScreenWakeLock(true);
-  const state = useScreenFeed(token);
-  return <ScreenStage view={selectView(state)} publicBase={publicBase} />;
+  const view = selectView(useScreenFeed(token));
+  return (
+    <>
+      <ScreenStage view={view} publicBase={publicBase} />
+      {view.kind === "terminal" && view.reason === "revoked" ? <TvReturn token={token} /> : null}
+    </>
+  );
 }

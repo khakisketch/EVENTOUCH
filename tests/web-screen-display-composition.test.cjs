@@ -129,7 +129,7 @@ test("an external board never polls; the shared apply path and the poll loop kee
 
 test("revoked, ended and the standby stages say what the spec says and keep no last frame", () => {
   const display = sources["ScreenDisplay.tsx"];
-  assert.ok(display.includes("이 화면 주소는 해제되었습니다. 관리자에게 새 주소를 받으세요."));
+  assert.ok(display.includes("이 화면의 연결이 끝났습니다"));
   assert.ok(display.includes("행사가 종료되었습니다"));
   for (const key of ['"not-ready"', '"feature-off"', '"desk-missing"']) assert.ok(display.includes(key), `${key} has its own words`);
   assert.match(display, /useScreenWakeLock\(true\)/u);

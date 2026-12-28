@@ -389,6 +389,8 @@ function updateModuleStatus(ctx, input) {
   }
   module.status = status;
   module.published = status !== 'DRAFT';
+  // 받기를 그친 만족도 평가의 참여 안내는 TV에 남기지 않는다(늘 나오던 화면으로 돌아간다).
+  if (module.type === 'survey' && status !== 'OPEN') lowerFromScreens(ctx, (shown) => shown.type === 'survey' && shown.moduleId === module.id);
   // Atomic start+display: the same confirmation opens the program and puts
   // it on the venue screen in one transaction and receipt, validated by the
   // display.set path verbatim. Without the flag the output is untouched.
@@ -760,7 +762,7 @@ function publishDraw(ctx, input) {
 
 function displayTypeOf(ctx, input) {
   const type = ctx.clean(input.type, 20).toLowerCase();
-  if (!['idle', 'notice', 'poll', 'draw', 'quiz', 'qa', 'photo', 'scene', 'quizrank'].includes(type)) {
+  if (!['idle', 'notice', 'poll', 'draw', 'quiz', 'qa', 'survey', 'roulette', 'vote', 'photo', 'scene', 'quizrank'].includes(type)) {
     throw ctx.fail(400, '출력 종류를 선택하세요', 'type');
   }
   // `ready` only describes a draw program's pre-result scene.
@@ -785,7 +787,7 @@ function resolveDisplayTarget(ctx, input) {
     const scene = sceneRules.storedScenes(ctx.workspace.screenScenes).find((item) => item.id === ctx.clean(input.sceneId, 120));
     if (!scene) throw ctx.fail(404, '띄울 장면을 찾을 수 없습니다', 'sceneId');
     target.sceneId = scene.id;
-  } else if (['poll', 'draw', 'quiz', 'qa'].includes(type)) {
+  } else if (['poll', 'draw', 'quiz', 'qa', 'survey'].includes(type)) {
     const module = findModule(ctx, input.moduleId);
     if (module.type !== type || module.published !== true || !list(ctx.event.features).includes(type)) {
       throw ctx.fail(409, '공개된 프로그램을 선택하세요');
@@ -833,7 +835,18 @@ function resolveDisplayTarget(ctx, input) {
     if (type === 'qa' && module.status !== 'OPEN' && !list(ctx.workspace.questions).some((question) => question && question.approved === true && question.moduleId === module.id)) {
       throw ctx.fail(409, '공개 승인된 질문이 없습니다');
     }
+    // 만족도 평가는 받는 동안만 참여 QR과 함께 띄운다. 결과는 TV에 나오지 않는다.
+    if (type === 'survey' && module.status !== 'OPEN') throw ctx.fail(409, '받고 있는 만족도 평가만 띄울 수 있습니다');
     target.moduleId = module.id;
+  } else if (type === 'roulette') {
+    // 룰렛은 참가자가 휴대폰에서 돌린다. TV에는 참여 QR과 안내만 나온다.
+    featureEnabled(ctx, 'draw');
+    if (!ctx.workspace.rouletteConfig || ctx.workspace.rouletteConfig.status !== 'OPEN') throw ctx.fail(409, '룰렛을 연 뒤에 띄울 수 있습니다');
+  } else if (type === 'vote') {
+    // 여러 개 고르는 투표: 받는 동안은 참여 안내, 결과를 공개한 뒤에는 득표가 나온다.
+    featureEnabled(ctx, 'poll');
+    const vote = ctx.workspace.voteConfig;
+    if (!vote || !list(ctx.workspace.teams).length || (vote.status !== 'OPEN' && vote.resultsPublished !== true)) throw ctx.fail(409, '투표를 연 뒤에 띄울 수 있습니다');
   } else if (type === 'quizrank') {
     // 퀴즈 순위 공개: 서버 순위 규칙(server/quiz-score.js)으로 한 명이라도 줄 세워질 때만 띄운다. setId를 주면 그 퀴즈의 문제만 센다.
     featureEnabled(ctx, 'quiz');
@@ -872,7 +885,7 @@ function setDisplay(ctx, input) {
     if (display.type === 'notice') display.noticeId = text(previous.noticeId) || null;
     if (display.type === 'scene') display.sceneId = text(previous.sceneId);
     if (display.type === 'quizrank' && text(previous.setId)) display.setId = text(previous.setId);
-    if (['poll', 'draw', 'quiz', 'qa'].includes(display.type)) display.moduleId = text(previous.moduleId) || null;
+    if (['poll', 'draw', 'quiz', 'qa', 'survey'].includes(display.type)) display.moduleId = text(previous.moduleId) || null;
     if (display.type === 'draw') display.drawId = text(previous.drawId) || null;
     // A ready scene (no result yet) keeps its program through hide/restore.
     if (display.type === 'draw' && previous.ready === true && !display.drawId) {

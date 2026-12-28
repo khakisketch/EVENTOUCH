@@ -244,11 +244,43 @@ test('콘솔은 TV마다 내리면 돌아갈 화면을 알고, 추첨은 「한�
   assert.equal(letters.revealBy, 'name');
 });
 
+test('만족도·룰렛·여러 개 고르는 투표도 TV에 참여 안내로 나오고, 닫으면 늘 나오던 화면이다', async () => {
+  const event = await world.event({ features: [], people: people() });
+  const { screen, token } = await world.screen(event, '무대 TV', { kind: 'timetable' });
+  const shown = async () => (await getScreen(harness, token)).json;
+  const survey = ok(await world.run('manager', event, 'module.save', { type: 'survey', title: '행사 만족도', questions: ['전체 만족도'] })).module;
+  const early = await world.run('manager', event, 'screen.content.set', { targets: [screen.id], expected: { [screen.id]: 1 }, content: { kind: 'program', display: { type: 'survey', moduleId: survey.id } } });
+  assert.equal(early.status, 409, '받기 전에는 띄우지 않는다');
+  ok(await world.run('manager', event, 'module.status', { id: survey.id, status: 'OPEN' }));
+  await put(event, screen.id, { kind: 'program', display: { type: 'survey', moduleId: survey.id } });
+  assert.deepEqual((await shown()).board.workspace.display, { type: 'survey', moduleId: survey.id, noticeId: null });
+  ok(await world.run('manager', event, 'module.status', { id: survey.id, status: 'CLOSED' }));
+  assert.equal((await shown()).screen.kind, 'timetable');
+
+  ok(await world.run('manager', event, 'roulette.config.save-reviewed', { expectedVersion: 0, status: 'OPEN', prizes: [{ id: 'p1', label: '커피', quantity: 3 }] }));
+  await put(event, screen.id, { kind: 'program', display: { type: 'roulette' } });
+  assert.equal((await shown()).board.workspace.display.type, 'roulette');
+  ok(await world.run('manager', event, 'roulette.config.save-reviewed', { expectedVersion: 1, status: 'CLOSED' }));
+  assert.equal((await shown()).screen.kind, 'timetable');
+
+  for (const [index, name] of ['가 팀', '나 팀', '다 팀'].entries()) ok(await world.run('manager', event, 'team.save', { name, order: index + 1 }));
+  ok(await world.run('manager', event, 'vote.config.save', { title: '가장 좋았던 팀', pickCount: 2, status: 'OPEN', resultsPublished: false }));
+  await put(event, screen.id, { kind: 'program', display: { type: 'vote' } });
+  const taking = (await shown()).board.workspace.voteBoard;
+  assert.deepEqual(taking, { title: '가장 좋았던 팀', status: 'OPEN', pickCount: 2, resultsPublished: false, voters: 0, options: [{ name: '가 팀' }, { name: '나 팀' }, { name: '다 팀' }] });
+  ok(await world.run('manager', event, 'vote.config.save', { status: 'CLOSED', resultsPublished: true }));
+  const result = (await shown()).board.workspace.voteBoard;
+  assert.equal(result.status, 'CLOSED');
+  assert.deepEqual(result.options[0], { name: '가 팀', count: 0 });
+  ok(await world.run('manager', event, 'vote.config.save', { resultsPublished: false }));
+  assert.equal((await shown()).screen.kind, 'timetable', '결과를 다시 숨기면 내려간다');
+});
+
 test('예전 방식으로 연 행사 대형 화면은 열려 있을 때만 콘솔에 보인다', async () => {
   const event = await world.event({});
   assert.deepEqual((await world.readScreens(event)).json.main, { lastSeenAt: null, connected: false });
   assert.equal((await requestJson(harness.baseUrl, `/api/public/events/${event.slug}`)).status, 200);
   assert.equal((await world.readScreens(event)).json.main.connected, false, 'a phone reading the event page is not a screen');
-  assert.equal((await requestJson(harness.baseUrl, `/api/public/events/${event.slug}?view=board`)).status, 200);
+  assert.equal((await requestJson(harness.baseUrl, `/api/public/events/${event.slug}`, { headers: { 'x-eventouch-view': 'board' } })).status, 200);
   assert.equal((await world.readScreens(event)).json.main.connected, true);
 });

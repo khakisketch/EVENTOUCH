@@ -127,8 +127,8 @@ async function publicRead(deps: PublicReadsDeps, request: FastifyRequest, reply:
     if (parts.length === 4) {
       const projection = await events.loadPublicEvent(slug);
       if (!projection) return reply.code(404).send({ error: NOT_FOUND_EVENT });
-      // 행사 대형 화면(/screen/<slug>)만 view=board를 붙인다: 지금 열려 있는지 콘솔이 알 수 있게 시각만 적는다.
-      if (deps.boardRead && /[?&]view=board(?:&|$)/.test(String(request.raw.url || ""))) deps.boardRead(slug);
+      // 행사 대형 화면(/screen/<slug>)만 이 머리글을 붙인다: 지금 열려 있는지 콘솔이 알 수 있게 시각만 적는다.
+      if (deps.boardRead && request.headers["x-eventouch-view"] === "board") deps.boardRead(slug);
       return reply.send(projection);
     }
     const ticket = await events.loadTicket(slug, bearerToken(request.headers.authorization));
