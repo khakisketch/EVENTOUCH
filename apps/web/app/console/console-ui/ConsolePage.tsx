@@ -32,7 +32,7 @@ type ConsolePageProps = {
 };
 
 /** "Entered" screens (no menu row, no tab) keep a hairline under their back link and title; 현장 모드 as before. 무대 진행 and 순위 투표 are tabs since v1.2. */
-const ENTERED_PAGE_IDS: readonly ConsolePageId[] = ["participantImport", "live"];
+const ENTERED_PAGE_IDS: readonly ConsolePageId[] = ["live"];
 
 /**
  * Phones draw a header's one action on the title row's right (W10, 2026-12-02). These screens carry several header buttons

@@ -111,6 +111,9 @@ textarea:focus-visible {
   outline-offset: 3px;
 }
 
+/* 제목은 읽기 도구가 거기서부터 읽도록 초점만 받는다. 누르는 것이 아니라서 테두리를 그리지 않는다. */
+:where(h1, h2, h3, h4)[tabindex="-1"]:focus { outline: none; }
+
 input,
 select,
 textarea {

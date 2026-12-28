@@ -241,7 +241,7 @@ export default function NameTagPrint({ identity, onClose, resolveIdentity, onAut
       <p className={styles.help}>인쇄 창에서 같은 용지 규격과 100% 배율을 확인하세요.</p>
       {!fits ? <p className={styles.warning} role="status">문구가 라벨에 모두 들어가지 않습니다. 큰 라벨이나 A4를 선택하세요.</p> : null}
       {error ? <p className={styles.warning} role="alert">{error}</p> : null}
-      <div className={styles.actions}>
+      <div className={styles.actions} data-end={onClose ? undefined : ""}>
         {resolveIdentity && !verified && !checking ? <ProductButton type="button" className="button button-secondary" onClick={() => void verify(false)}>최신 정보 다시 확인</ProductButton> : null}
         <ProductButton type="button" className="button button-primary" disabled={!verified || !fits || printing || checking} onClick={print}>인쇄하기</ProductButton>
         {onClose ? <ProductButton type="button" className="button button-secondary" onClick={onClose}>닫기</ProductButton> : null}

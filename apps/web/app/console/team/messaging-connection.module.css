@@ -4,7 +4,4 @@
 .copy { display: grid; flex: 1 1 18rem; gap: var(--s1); min-width: 0; }
 .copy span { color: var(--muted); font-size: var(--text-sm); }
 .actions { display: flex; flex-wrap: wrap; gap: var(--s2); }
-.form { display: grid; gap: var(--s4); min-width: 0; }
-.form small { color: var(--muted); font-size: var(--text-sm); }
-.fetch { justify-self: start; }
 @media (max-width: 640px) { .actions { width: 100%; } .actions > * { flex: 1 1 0; } }

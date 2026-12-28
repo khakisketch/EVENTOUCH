@@ -100,6 +100,8 @@ test('휴대폰의 퀴즈와 럭키번호는 TV에서 고른 바탕색을 쓰고
   const photo = phoneLook(view({ bgImage: { fileId: 'f1' } }), { kind: 'draw', moduleId: null });
   assert.equal(photo.textColor, '#ffffff');
   assert.match(photo.bgImage, /\/files\/f1$/u);
+  assert.equal(phoneLook(view({ bgImage: { fileId: 'f1' } }), quiz), null, '퀴즈 카드에는 사진이 깔리지 않으므로 흰 글자로 바꾸지 않는다');
+  assert.deepEqual(phoneLook(view({ bgImage: { fileId: 'f1' }, bgColor: '#0e4b3a' }), quiz), { textColor: '#ffffff', bgColor: '#0e4b3a', bgImage: '' });
   const old = phoneLook(null, { kind: 'draw', moduleId: null }, { draw: { textColor: '', bgColor: '#5a1e7a', bgImage: '' } });
   assert.deepEqual(old, { textColor: '#ffffff', bgColor: '#5a1e7a', bgImage: '' }, '예전에 정한 추첨 색도 이어진다');
 });

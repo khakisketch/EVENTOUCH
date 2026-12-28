@@ -1547,7 +1547,7 @@
 
 
 /* Standing desk status below the bar on a phone, tablet or kiosk (a wide screen keeps it in the side column). */
-.deskBelow { width: 100%; padding: var(--s3) var(--s3) var(--s5); }
+.deskBelow { display: grid; width: 100%; gap: var(--s5); padding: var(--s4) var(--s3) var(--s5); }
 @media (max-width: 768px) { :global(.operations-page) .deskBelow { padding-inline: 0; } }
 
 /* Kiosk screens (16:9, 4:3, 9:16, 3:4): the column grows with the screen, nothing scrolls sideways. */

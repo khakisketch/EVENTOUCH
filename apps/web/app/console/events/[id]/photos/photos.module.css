@@ -309,12 +309,12 @@
     aspect-ratio: 4 / 3;
   }
 
+  /* 작은 사진에서는 누르는 자리(44px)는 그대로 두고 흰 바탕만 32px로 보인다. */
   .page .more {
     inset-block-start: 0;
     inset-inline-end: 0;
-    border-end-start-radius: var(--r-ctl);
-    border-start-end-radius: var(--r-card);
-    border-start-start-radius: 0;
-    border-end-end-radius: 0;
+    padding: 6px;
+    border-radius: var(--r-card);
+    background-clip: content-box;
   }
 }

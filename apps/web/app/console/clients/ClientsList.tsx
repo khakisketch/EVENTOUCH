@@ -27,6 +27,7 @@ import ConsoleStatePanel from "../console-ui/ConsoleStatePanel";
 import CountTabs from "../console-ui/CountTabs";
 import { UNCONFIRMED_WRITE_CLOSE_MESSAGE, useConsoleDraftGuard } from "../console-draft-guard";
 import consoleUiStyles from "../console-ui/console-ui.module.css";
+import AddClient from "./AddClient";
 import styles from "./clients.module.css";
 import { fitImage } from "../../../lib/image-fit";
 
@@ -51,8 +52,6 @@ type AttachmentAttempt = {
   // The logo was shrunk in the browser before upload.
   shrunk?: boolean;
 };
-
-const EMPTY_DRAFT: Draft = { id: "", name: "", contact: "", email: "" };
 
 function randomCommandId(): string {
   if (typeof crypto.randomUUID === "function") return crypto.randomUUID();
@@ -83,6 +82,7 @@ export default function ClientsList() {
   const router = useRouter();
   const [state, setState] = useState<ClientsState>({ kind: "loading" });
   const [reloadTick, setReloadTick] = useState(0);
+  const [adding, setAdding] = useState(false);
   const [draft, setDraft] = useState<Draft | null>(null);
   // Read-only members open the same row into a viewing drawer.
   const [viewing, setViewing] = useState<Client | null>(null);
@@ -240,7 +240,7 @@ export default function ClientsList() {
     // A possibly committed write must be resolved with its original inputs
     // and id before another version of the record can be submitted.
     const payload = {
-      ...(draft.id ? { id: draft.id } : {}),
+      id: draft.id,
       name: draft.name,
       contact: draft.contact,
       email: draft.email,
@@ -252,7 +252,7 @@ export default function ClientsList() {
     if (pendingClientRef.current?.uncertain && pendingClientRef.current.fingerprint !== fingerprint) {
       clientWriteRef.current = false;
       setSaving(false);
-      setFormError({ field: null, message: "이전 등록 결과를 확인한 뒤 내용을 바꾸세요." });
+      setFormError({ field: null, message: "앞서 저장한 결과를 확인한 뒤 내용을 바꾸세요." });
       return;
     }
     pendingClientRef.current = attempt;
@@ -294,7 +294,7 @@ export default function ClientsList() {
       }
       pendingClientRef.current = null;
       setClientUncertain(false);
-      setNotice(draft.id ? "고객사 정보를 수정했습니다." : "고객사를 등록했습니다.");
+      setNotice("고객사 정보를 고쳤습니다.");
       setDraft(null);
       draftBaselineRef.current = null;
       await load();
@@ -575,7 +575,7 @@ export default function ClientsList() {
       }
       headerActions={
         state.canManage ? (
-          <ProductButton type="button" className="button button-primary" disabled={writeLocked} onClick={() => openDraft({ ...EMPTY_DRAFT })} icon={<PlusIcon />}>
+          <ProductButton type="button" className="button button-primary" disabled={writeLocked} onClick={() => { setNotice(null); setFormError(null); setAdding(true); }} icon={<PlusIcon />}>
             고객사 추가
           </ProductButton>
         ) : undefined
@@ -713,9 +713,12 @@ export default function ClientsList() {
           </dl>
         </ConsoleDialog>
       ) : null}
+      {adding && state.canManage ? (
+        <AddClient onClose={() => setAdding(false)} onAdded={(name) => { setAdding(false); setNotice(`${name} 고객사를 추가했습니다.`); void load(true); }} />
+      ) : null}
       {draft && state.canManage ? (
         <ConsoleDialog
-          title={draft.id ? "고객사 정보 고치기" : "고객사 추가"}
+          title="고객사 정보 고치기"
           onClose={closeDraft}
           busy={saving || checkingClient}
           canClose={canCloseClientDialog}

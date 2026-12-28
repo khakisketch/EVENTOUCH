@@ -18,6 +18,9 @@ import {
   type HomePhoto,
   type HomeStyle,
 } from "../../../../../lib/attendee-home";
+import { homeChromeColor, homeSurfaceStyle } from "../../../../../lib/home-surface";
+import { homeLook } from "../../../../../lib/attendee-look";
+import StatusPill, { type StatusPillTone } from "../../../console-ui/StatusPill";
 import { HOME_BLOCK_BODY_MAX, HOME_BLOCK_LABELS, HOME_BLOCK_MAX_CUSTOM, HOME_BLOCK_TITLE_MAX, isCustomKey, newCustomId, type FixedHomeBlock, type HomeBlockKey, type HomeBlocks } from "../../../../../lib/attendee-home-blocks";
 import { normalizeHomeMenus, type ConfigurableHomeMenu, type HomeMenus, type HomeProgram } from "../../../../../lib/attendee-home-menus";
 import { HOME_MENU_LABELS, emptyExtraMenus, featureUnavailableMenus, homeRowState, type HomeRowState, publishedPrograms, venueHasInfo } from "../../../../../lib/attendee-home-extras";
@@ -27,7 +30,9 @@ import ConsolePage from "../../../console-ui/ConsolePage";
 import ProductLink from "../../../../ui/ProductLink";
 import ProductButton from "../../../../ui/ProductButton";
 import ConsoleConfirm from "../../../console-ui/ConsoleConfirm";
-import PublicationReview from "../../../console-ui/PublicationReview";
+import { XIcon } from "../../../console-ui/ConsoleIcons";
+import StepDialog from "../../../console-ui/StepDialog";
+import { StepList, StepNote } from "../../../console-ui/StepParts";
 import ConsoleFeedback from "../../../console-ui/ConsoleFeedback";
 import ConsoleNotice from "../../../console-ui/ConsoleNotice";
 import ConsoleDialog from "../../../console-ui/ConsoleDialog";
@@ -42,7 +47,7 @@ import studio from "./studio.module.css";
 import ConsoleStatePanel, { type ConsoleStateReason } from "../../../console-ui/ConsoleStatePanel";
 import { useConsoleDraftGuard } from "../../../console-draft-guard";
 import styles from "./page.module.css";
-import { AttendeeScreenMenu, AttendeeScreenReview, AttendeeScreenStatus, GuideShareActions, HUB_REVIEW_EVENT, type HubReviewDetail } from "../AttendeeScreenHub";
+import RowMenu, { type RowMenuItem } from "../../../console-ui/RowMenu";
 import { consoleFetch } from "../../../../../lib/console-api";
 import { useLiveReload } from "../../../../../lib/live-changes";
 import { publicRecoveryContact } from "../../../../../lib/public-recovery-contact";
@@ -390,7 +395,11 @@ function comparisonRows(fromForm: DesignForm, fromFields: PageFields, toForm: De
     ? [{ label, before: display(fromForm.homeStyle[key]), after: display(toForm.homeStyle[key]) }] : []);
   if (!sameHomeImage(fromForm.keyvisual, toForm.keyvisual)) rows.push({ label: "배너 이미지", before: homeImageLabel(fromForm.keyvisual), after: homeImageLabel(toForm.keyvisual) });
   if (JSON.stringify(fromForm.homeMenus.blocks) !== JSON.stringify(toForm.homeMenus.blocks)) {
-    const blockSummary = (value: HomeBlocks) => `${value.order.map((key) => isCustomKey(key) ? (value.custom.find((item) => `custom:${item.id}` === key)?.title ?? "추가 항목") : HOME_BLOCK_LABELS[key as FixedHomeBlock].title).join(" → ")} · 숨김 ${value.hidden.map((key) => isCustomKey(key) ? (value.custom.find((item) => `custom:${item.id}` === key)?.title ?? "추가 항목") : HOME_BLOCK_LABELS[key as FixedHomeBlock].title).join("·") || "없음"}`;
+    const blockSummary = (value: HomeBlocks) => {
+      const named = (keys: HomeBlocks["order"]) => keys.map((key) => isCustomKey(key) ? (value.custom.find((item) => `custom:${item.id}` === key)?.title ?? "추가 항목") : HOME_BLOCK_LABELS[key as FixedHomeBlock].title).join(", ");
+      const hidden = value.order.filter((key) => value.hidden.includes(key));
+      return [named(value.order.filter((key) => !hidden.includes(key))) || "보이는 것 없음", hidden.length ? `숨김: ${named(hidden)}` : ""].filter(Boolean).join(" · ");
+    };
     rows.push({ label: "홈에 표시할 내용", before: blockSummary(fromForm.homeMenus.blocks), after: blockSummary(toForm.homeMenus.blocks) });
   }
   if (menusOnlyChanged(fromForm.homeMenus, toForm.homeMenus)) {
@@ -405,18 +414,6 @@ function comparisonRows(fromForm: DesignForm, fromFields: PageFields, toForm: De
   return rows;
 }
 
-function homeBackgroundInk(color: string): string {
-  const rgb = color.slice(1).match(/.{2}/g)?.map((channel) => parseInt(channel, 16) / 255) ?? [0, 0, 0];
-  const [r, g, b] = rgb.map((channel) => channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4);
-  const background = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-  const dark = "#17252B";
-  const darkRgb = dark.slice(1).match(/.{2}/g)?.map((channel) => parseInt(channel, 16) / 255) ?? [0, 0, 0];
-  const darkLinear = darkRgb.map((channel) => channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4);
-  const darkLuminance = 0.2126 * darkLinear[0] + 0.7152 * darkLinear[1] + 0.0722 * darkLinear[2];
-  const contrastDark = (background + 0.05) / (darkLuminance + 0.05);
-  const contrastLight = 1.05 / (background + 0.05);
-  return contrastDark >= contrastLight ? dark : "#FFFFFF";
-}
 
 async function loadSnapshot(eventId: string, afterWrite = false): Promise<Snapshot | { denied: string }> {
   // A signal bypasses shared in-flight reads: a receipt replay must be
@@ -646,20 +643,6 @@ export default function ThemeWorkspace({ eventId, publicBase = null }: { eventId
     }
   }
 
-  // A review link of the hub on this very screen changes no address, so it asks the screen to
-  // bring the header's 게시 검토 into view and focus it instead (reopened 2026-11-24, 2026-12-01).
-  useEffect(() => {
-    const onHubReview = (event: Event) => {
-      if ((event as CustomEvent<HubReviewDetail>).detail?.tab !== "design") return;
-      // A disabled button refuses focus, so the save region (focusable by script) is the fallback.
-      const review = document.getElementById("theme-publish-review");
-      const action = review && !review.matches(":disabled") ? review : document.getElementById("theme-save");
-      action?.scrollIntoView({ block: "center", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
-      action?.focus({ preventScroll: true });
-    };
-    window.addEventListener(HUB_REVIEW_EVENT, onHubReview);
-    return () => window.removeEventListener(HUB_REVIEW_EVENT, onHubReview);
-  }, []);
   const fittingImageRef = useRef(false);
   async function selectImage(event: ChangeEvent<HTMLInputElement>) {
     const file = event.currentTarget.files?.[0];
@@ -1314,21 +1297,21 @@ export default function ThemeWorkspace({ eventId, publicBase = null }: { eventId
 
   if (state.kind === "loading" || (state.kind === "ready" && loadedThemeEventRef.current !== eventId)) {
     return (
-      <ConsolePage pageId="attendeePage" titleAddon={<AttendeeScreenStatus />} eventId={eventId}>
+      <ConsolePage pageId="attendeePage" eventId={eventId}>
         <ConsoleStatePanel kind="loading" shape="split" message="참가자 페이지 설정을 불러오고 있습니다." />
       </ConsolePage>
     );
   }
   if (state.kind === "failed") {
     return (
-      <ConsolePage pageId="attendeePage" titleAddon={<AttendeeScreenStatus />} eventId={eventId}>
+      <ConsolePage pageId="attendeePage" eventId={eventId}>
         <ConsoleStatePanel kind="failed" message={state.message} reason={state.reason} onRetry={() => setReloadTick((tick) => tick + 1)} />
       </ConsolePage>
     );
   }
   if (state.kind === "denied") {
     return (
-      <ConsolePage pageId="attendeePage" titleAddon={<AttendeeScreenStatus />} eventId={eventId} feedback={<ConsoleFeedback kind="error">{state.message}</ConsoleFeedback>}>
+      <ConsolePage pageId="attendeePage" eventId={eventId} feedback={<ConsoleFeedback kind="error">{state.message}</ConsoleFeedback>}>
         <p className={styles.help}>담당 행사로 지정되고 화면 쓰기 권한이 있어야 열 수 있습니다. 필요하면 조직 소유자나 담당 운영자에게 요청하세요.</p>
         <ProductLink variant="secondary" href="/console">행사 목록으로</ProductLink>
       </ConsolePage>
@@ -1338,6 +1321,9 @@ export default function ThemeWorkspace({ eventId, publicBase = null }: { eventId
   const dirty = formIsDirty(state.form, state.savedForm) || pageFieldsAreDirty(state);
   const uploadBlocked = upload?.status === "uploading" || upload?.status === "failed";
   const alreadyPublished = Boolean(state.publishedAt) && state.publishedVersion === state.draftVersion;
+  const designState: { tone: StatusPillTone; words: string } = alreadyPublished ? { tone: "ok", words: "게시됨" }
+    : state.publishedAt ? { tone: "wait", words: "게시 전 변경 있음" }
+      : state.draftVersion > 0 ? { tone: "wait", words: "게시 전" } : { tone: "neutral", words: "기본 디자인" };
   const statusNeedsReview = Boolean(conflict || pendingSaveRef.current?.uncertain || pendingPublishRef.current?.uncertain);
   const publicAvailable = isPublicEventStage(state.eventStage) && Boolean(state.slug);
   const stageUnknown = !isKnownEventStage(state.eventStage) || !state.slug;
@@ -1375,26 +1361,6 @@ export default function ThemeWorkspace({ eventId, publicBase = null }: { eventId
   const publishedImageUrl = state.publishedDesign.keyvisual?.fileId
     ? `/api/events/${encodeURIComponent(eventId)}/files/${encodeURIComponent(state.publishedDesign.keyvisual.fileId)}`
     : state.publishedDesign.keyvisual?.data || null;
-  const previewStyle = {
-    "--home-viewport-height": `${previewSize.height}px`,
-    "--home-background-color": state.form.homeStyle.backgroundColor,
-    ...(state.form.homeStyle.backgroundColor === DEFAULT_HOME_STYLE.backgroundColor
-      ? {}
-      : {
-          "--home-background-ink": homeBackgroundInk(state.form.homeStyle.backgroundColor),
-          "--home-background-copy": homeBackgroundInk(state.form.homeStyle.backgroundColor),
-        }),
-  } as CSSProperties;
-  const publishedPreviewStyle = {
-    "--home-viewport-height": `${previewSize.height}px`,
-    "--home-background-color": state.publishedDesign.homeStyle.backgroundColor,
-    ...(state.publishedDesign.homeStyle.backgroundColor === DEFAULT_HOME_STYLE.backgroundColor
-      ? {}
-      : {
-          "--home-background-ink": homeBackgroundInk(state.publishedDesign.homeStyle.backgroundColor),
-          "--home-background-copy": homeBackgroundInk(state.publishedDesign.homeStyle.backgroundColor),
-        }),
-  } as CSSProperties;
   // The switch is offered only while something the phone draws differs from the published page (W56).
   const drawnMenus = (menus: HomeMenus, fields: PageFields) => JSON.stringify(homeEntries(menus,
     [...state.unavailableMenus, ...(fields.showAnnouncements ? [] : ["notice" as const])], state.availablePrograms.length > 0, state.rankedVote));
@@ -1405,7 +1371,37 @@ export default function ThemeWorkspace({ eventId, publicBase = null }: { eventId
     state.pageFields.accent !== state.publishedPageFields.accent);
   if (!canCompare && previewSource !== "draft") setPreviewSource("draft");
   const showingPublished = canCompare && previewSource === "published";
-  const previewBackground = (showingPublished ? state.publishedDesign.homeStyle : state.form.homeStyle).backgroundColor;
+  const drawn = showingPublished
+    ? { design: state.publishedDesign, fields: state.publishedPageFields, image: publishedImageUrl }
+    : { design: state.form, fields: state.pageFields, image: imageUrl };
+  /** 실제 참가자 홈과 같은 부품·같은 바탕으로 그린다: 옆에 늘 있는 것과 「크게 보기」가 같다. */
+  const homePreview = (maxDisplayWidth: number, name: string) => (
+    <div className={styles.phoneStage} title="미리보기의 단추는 작동하지 않습니다.">
+      <DeviceFrame variant="phone" width={previewSize.width} viewportHeight={previewSize.height} maxDisplayWidth={maxDisplayWidth} chromeColor={homeChromeColor(drawn.design.homeStyle)}
+        scrollLabel={`${previewSize.width}×${previewSize.height} ${name}`}>
+        <div className={`${styles.previewHome} ${attendeeHomeStyles.homePage}`} data-attendee-mode={homeLook(drawn.design.homeStyle, drawn.fields.accent).mode} data-home-view="home"
+          style={{ ...homeSurfaceStyle(drawn.design.homeStyle), "--home-viewport-height": `${previewSize.height}px` } as CSSProperties}>
+          <AttendeeHomeLanding
+            eventName={state.eventName}
+            hasTicket={previewHasTicket}
+            keyvisual={drawn.image}
+            defaultHomeBanner={state.defaultHomeBanner}
+            homeStyle={drawn.design.homeStyle}
+            accent={drawn.fields.accent}
+            homeMenus={drawn.design.homeMenus}
+            intro={drawn.fields.intro}
+            photos={state.previewPhotos}
+            {...state.previewInfo}
+            hasPrograms={state.availablePrograms.length > 0}
+            rankedVote={state.rankedVote}
+            unavailable={[...state.unavailableMenus, ...(drawn.fields.showAnnouncements ? [] : ["notice" as const])]}
+            preview
+            shortViewport={previewSize.height <= 820}
+          />
+        </div>
+      </DeviceFrame>
+    </div>
+  );
   // Per-group unsaved markers derive from the same saved baselines the
   // save guard compares: no new data, only a group-level reading of the
   // existing dirty state so a long form shows where the changes sit.
@@ -1430,10 +1426,7 @@ export default function ThemeWorkspace({ eventId, publicBase = null }: { eventId
     !state.savedPageFields.showPrograms ? "시간표" : null,
     !state.savedPageFields.showVenue ? "장소" : null,
   ].filter((item): item is string => item !== null);
-  const hiddenHomeMenus = [...new Set([
-    ...state.savedForm.homeMenus.hidden,
-    ...(!state.savedPageFields.showAnnouncements ? ["notice" as const] : []),
-  ])];
+  const publishRows = publishPending ? comparisonRows(state.publishedDesign, state.publishedPageFields, state.savedForm, state.savedPageFields) : [];
   const publishedChanges = [
     ...describeChangedDesign(state.publishedDesign, state.savedForm),
     ...describeChangedPageFields(state.publishedPageFields, state.savedPageFields),
@@ -1543,35 +1536,30 @@ export default function ThemeWorkspace({ eventId, publicBase = null }: { eventId
     <ConsolePage
       pageId="attendeePage"
       eventId={eventId}
-      titleAddon={<AttendeeScreenStatus note={state.publishedAt ? `최근 게시 ${formatPublishedAt(state.publishedAt)}` : undefined} />}
+      titleAddon={<StatusPill tone={designState.tone} dot data-design-state="">{designState.words}</StatusPill>}
+      description={state.publishedAt ? `최근 게시 ${formatPublishedAt(state.publishedAt)}` : undefined}
       headerActions={(() => {
-        const revertItems = [
-          { key: "published", label: "게시된 디자인 불러오기", disabled: Boolean(commandBusy || conflict || state.archived || upload?.status === "uploading"), onSelect: requestLoadPublishedDesign },
-          { key: "defaults", label: "기본 디자인으로", disabled: Boolean(commandBusy || conflict || state.archived || upload?.status === "uploading"), onSelect: requestResetDesignDefaults },
-          ...(dirty ? [{ key: "discard", label: "저장 전 변경 취소", disabled: Boolean(commandBusy || state.archived || upload?.status === "uploading"), onSelect: requestDiscardChanges }] : []),
+        // 보이는 것은 「초안 저장」과 「변경 사항 검토」 둘이고, 가끔 쓰는 것은 ⋯ 안에 있다(owner 2026-12-28).
+        const revertLocked = Boolean(commandBusy || conflict || state.archived || upload?.status === "uploading");
+        const moreItems: RowMenuItem[] = [
+          ...(publicAvailable ? [{ key: "qr", label: "행사 안내 링크와 QR", onSelect: () => setQrOpen(true) }] : []),
+          { key: "published", label: "게시된 디자인 불러오기", disabled: revertLocked, onSelect: requestLoadPublishedDesign },
+          { key: "defaults", label: "기본 디자인으로 바꾸기", disabled: revertLocked, onSelect: requestResetDesignDefaults },
+          ...(dirty ? [{ key: "discard", label: "저장 전 변경 취소", danger: true, disabled: Boolean(commandBusy || state.archived || upload?.status === "uploading"), onSelect: requestDiscardChanges }] : []),
         ];
-        const saveButton = (
-          <ProductButton id="theme-save-draft" variant={dirty ? "secondary" : "ghost"} type="button" onClick={() => void saveDraft()} disabled={!canSave} aria-describedby={saveDescribedBy} title={canSave ? undefined : saveReason ?? undefined}>
-            {commandBusy === "save" ? "초안 저장 중…" : "초안 저장"}
-          </ProductButton>
-        );
-        const review = (
-          <AttendeeScreenReview
-            primary
-            own={alreadyPublished && !dirty && !upload ? undefined : { onReview: requestPublishDraft, disabled: !canPublish, busy: commandBusy === "publish", describedBy: publishDescribedBy, reason: publishReason ?? (publishNeedsSave ? "초안을 저장하면 게시 검토를 할 수 있습니다." : null) }}
-          />
-        );
-        // V3.3 lighter header (all widths): 초안 저장 and the one primary stay; the rest (행사 안내 QR, 되돌리기 항목) is one 더 보기 menu,
-        // so a phone's single buttons row and the wide header read the same.
         return (
           <>
             {/* W57: the reason sits with the buttons it explains, on the docked bar. */}
             {publishNeeds ? <p id={publishNeeds.id} className={styles.help} data-bar-help>{publishNeeds.text}</p> : null}
-            <GuideShareActions slug={state.slug} publicBase={publicBase} available={publicAvailable} />
-            {saveButton}
-            <AttendeeScreenMenu items={[...(publicAvailable ? [{ key: "qr", label: "행사 안내 QR", onSelect: () => setQrOpen(true) }] : []), ...revertItems]} />
-            {review}
-            {publicAvailable ? <AttendeeGuideQr eventName={state.eventName} slug={state.slug} publicBase={publicBase} open={qrOpen} onClose={() => setQrOpen(false)} /> : null}
+            <ProductButton id="theme-save-draft" variant={dirty ? "secondary" : "ghost"} type="button" onClick={() => void saveDraft()} disabled={!canSave} aria-describedby={saveDescribedBy} title={canSave ? undefined : saveReason ?? undefined}>
+              {commandBusy === "save" ? "초안 저장 중…" : "초안 저장"}
+            </ProductButton>
+            <ProductButton id="theme-publish-review" type="button" variant="primary" busy={commandBusy === "publish"} disabled={!canPublish} aria-describedby={publishDescribedBy}
+              title={canPublish ? undefined : publishReason ?? (publishNeedsSave ? "초안을 저장하면 게시 검토를 할 수 있습니다." : undefined)} onClick={requestPublishDraft}>
+              {commandBusy === "publish" ? "게시 중…" : "변경 사항 검토"}
+            </ProductButton>
+            <RowMenu name="화면 꾸미기" items={moreItems} />
+            {qrOpen && publicAvailable ? <AttendeeGuideQr eventName={state.eventName} slug={state.slug} publicBase={publicBase} onClose={() => setQrOpen(false)} /> : null}
           </>
         );
       })()}
@@ -1696,39 +1684,7 @@ export default function ThemeWorkspace({ eventId, publicBase = null }: { eventId
           </div>
           <div className={studio.phoneSlot} style={{ "--phone-ratio": deviceSize("phone", previewSize.width, previewSize.height).width / deviceSize("phone", previewSize.width, previewSize.height).height } as CSSProperties}>
             <h2 id="home-preview-heading" tabIndex={-1} className="sr-only">홈 디자인 미리보기</h2>
-          <div className={styles.phoneStage} title="미리보기 메뉴는 작동하지 않습니다. 행사 안내의 소개·강조색·일정·장소·프로그램은 안내 화면에서 확인하세요.">
-            <DeviceFrame
-              variant="phone"
-              width={previewSize.width}
-              viewportHeight={previewSize.height}
-              maxDisplayWidth={320}
-              chromeColor={previewBackground}
-              scrollLabel={`${previewSize.width}×${previewSize.height} 홈 디자인 미리보기`}
-            >
-              <div className={`${styles.previewHome} ${attendeeHomeStyles.homePage}`} style={showingPublished ? publishedPreviewStyle : previewStyle}>
-                <AttendeeHomeLanding
-                  eventName={state.eventName}
-                  hasTicket={previewHasTicket}
-                  keyvisual={showingPublished ? publishedImageUrl : imageUrl}
-                  defaultHomeBanner={state.defaultHomeBanner}
-                  homeStyle={showingPublished ? state.publishedDesign.homeStyle : state.form.homeStyle}
-                  accent={showingPublished ? state.publishedPageFields.accent : state.pageFields.accent}
-                  homeMenus={showingPublished ? state.publishedDesign.homeMenus : state.form.homeMenus}
-                  intro={showingPublished ? state.publishedPageFields.intro : state.pageFields.intro}
-                  photos={state.previewPhotos}
-                  {...state.previewInfo}
-                  hasPrograms={state.availablePrograms.length > 0}
-                  rankedVote={state.rankedVote}
-                  unavailable={[
-                    ...state.unavailableMenus,
-                    ...(!(showingPublished ? state.publishedPageFields.showAnnouncements : state.pageFields.showAnnouncements) ? ["notice" as const] : []),
-                  ]}
-                  preview
-                  shortViewport={previewSize.height <= 820}
-                />
-              </div>
-            </DeviceFrame>
-          </div>
+          {homePreview(320, "홈 디자인 미리보기")}
           </div>
           <div className={studio.phoneOptions}>
             <label>
@@ -2070,24 +2026,14 @@ export default function ThemeWorkspace({ eventId, publicBase = null }: { eventId
               </ConsoleNotice>
             ) : null}
             {publishPending ? (
-              <PublicationReview
-                title="참가자 페이지 게시 검토"
-                description={publicAvailable
-                  ? `“${state.eventName}”의 저장된 페이지 설정을 게시합니다. 화면 열기는 현재 참가자 화면입니다. 게시할 변경은 아래에서 확인하세요.`
-                  : `“${state.eventName}”의 페이지 설정을 게시해도 행사가 기획 단계라 참가자에게 공개되지 않습니다. 행사 설정에서 운영 준비로 전환한 뒤 공개됩니다.`}
-                changes={comparisonRows(state.publishedDesign, state.publishedPageFields, state.savedForm, state.savedPageFields)}
-                destinations={[
-                  { label: "참가자 홈", detail: `배너·제목·색상·메뉴 구성이 반영됩니다.${hiddenHomeMenus.length ? ` 숨길 메뉴: ${hiddenHomeMenus.map(key => MENU_LABELS[key]).join(" · ")}.` : ""}${!state.savedPageFields.showAnnouncements ? " 전광판 공지는 별도입니다." : ""}`, href: publicAvailable ? `/event/${encodeURIComponent(state.slug)}/home` : undefined },
-                  { label: "행사 안내", detail: `행사 소개·강조색과 각 안내의 표시 설정이 반영됩니다.${hiddenEventSections.length ? ` 숨길 안내: ${hiddenEventSections.join(" · ")}.` : ""}${!state.savedPageFields.showSchedule ? " 티켓의 행사일·시간표·전광판 행사일은 별도입니다." : ""}${!state.savedPageFields.showVenue ? " 프로그램의 장소·부스 지도·전광판 장소는 별도입니다." : ""}`, href: publicAvailable ? `/event/${encodeURIComponent(state.slug)}` : undefined },
-                ]}
-                busy={commandBusy === "publish"}
-                disabled={!canPublish}
-                onConfirm={() => void confirmPublishDraft()}
-                onClose={() => setPublishPending(false)}
-              >
-                {!publishedChanges.length ? <p className={styles.help}>{state.publishedAt ? "게시본과 디자인이 같습니다. 저장된 초안의 버전을 게시 상태로 확정합니다." : "현재 기본 참가자 디자인을 처음 게시합니다."}</p> : null}
-                <p className={styles.help}>행사 일시는 행사 설정에서, 공지·시간표·장소 내용은 콘텐츠에서 관리합니다. 실제 표시는 게시된 내용과 행사 기능에 따라 달라질 수 있습니다.</p>
-              </PublicationReview>
+              <StepDialog stepKey="publish" question="이대로 게시할까요?" busy={commandBusy === "publish"} onClose={() => setPublishPending(false)}
+                sub={publicAvailable ? "게시하면 참가자 휴대폰에 바로 보입니다." : "아직 기획 단계라 게시해도 참가자에게는 보이지 않습니다. 행사 홈에서 「준비」로 바꾸면 보입니다."}
+                secondary={{ label: "취소", onPress: () => setPublishPending(false) }}
+                primary={{ label: "게시하기", disabled: !canPublish, onPress: () => void confirmPublishDraft() }}>
+                {publishRows.length
+                  ? <StepList label="바뀌는 것" items={publishRows.map((row) => ({ key: row.label, title: row.label, note: <>지금: {row.before}<br />게시하면: {row.after}</> }))} />
+                  : <StepNote>{state.publishedAt ? "참가자가 지금 보는 화면과 같습니다." : "지금 보이는 기본 디자인을 그대로 게시합니다."}</StepNote>}
+              </StepDialog>
             ) : null}
           </div>
           <div className="sr-only">
@@ -2106,41 +2052,9 @@ export default function ThemeWorkspace({ eventId, publicBase = null }: { eventId
                 source={showingPublished ? "published" : "draft"} onSource={setPreviewSource} canCompare={canCompare}
                 audience={previewHasTicket ? "registered" : "first"} onAudience={(next) => setPreviewHasTicket(next === "registered")}
               />
-              <ProductButton type="button" variant="ghost" className={studio.stageClose} onClick={() => setStageOpen(false)}>닫기</ProductButton>
+              <button type="button" className={studio.stageClose} aria-label="닫기" data-dialog-close="" onClick={() => setStageOpen(false)}><XIcon /></button>
             </div>
-            <div className={studio.stageDialogBody}>          <div className={styles.phoneStage}>
-            <DeviceFrame
-              variant="phone"
-              width={previewSize.width}
-              viewportHeight={previewSize.height}
-              maxDisplayWidth={400}
-              chromeColor={previewBackground}
-              scrollLabel={`${previewSize.width}×${previewSize.height} 홈 디자인 큰 미리보기`}
-            >
-              <div className={`${styles.previewHome} ${attendeeHomeStyles.homePage}`} style={showingPublished ? publishedPreviewStyle : previewStyle}>
-                <AttendeeHomeLanding
-                  eventName={state.eventName}
-                  hasTicket={previewHasTicket}
-                  keyvisual={showingPublished ? publishedImageUrl : imageUrl}
-                  defaultHomeBanner={state.defaultHomeBanner}
-                  homeStyle={showingPublished ? state.publishedDesign.homeStyle : state.form.homeStyle}
-                  accent={showingPublished ? state.publishedPageFields.accent : state.pageFields.accent}
-                  homeMenus={showingPublished ? state.publishedDesign.homeMenus : state.form.homeMenus}
-                  intro={showingPublished ? state.publishedPageFields.intro : state.pageFields.intro}
-                  photos={state.previewPhotos}
-                  {...state.previewInfo}
-                  hasPrograms={state.availablePrograms.length > 0}
-                  rankedVote={state.rankedVote}
-                  unavailable={[
-                    ...state.unavailableMenus,
-                    ...(!(showingPublished ? state.publishedPageFields.showAnnouncements : state.pageFields.showAnnouncements) ? ["notice" as const] : []),
-                  ]}
-                  preview
-                  shortViewport={previewSize.height <= 820}
-                />
-              </div>
-            </DeviceFrame>
-          </div></div>
+            <div className={studio.stageDialogBody}>{homePreview(400, "홈 디자인 큰 미리보기")}</div>
           </div>
         </ConsoleDialog>
       ) : null}

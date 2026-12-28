@@ -792,7 +792,7 @@ export default function ImportWizard({ eventId, onDismiss, onCommitted, knownCom
     finally { setCheckingImport(false); }
   }
 
-  const importBack = { href: `/console/events/${encodeURIComponent(eventId)}/participants`, label: "참가자" };
+  const importBack = { href: `/console/events/${encodeURIComponent(eventId)}/participants`, label: "참가자 명단" };
   if (gate.kind === "loading") {
     return (
       <ImportFrame pageId="participantImport" back={importBack} eventId={eventId} onDismiss={onDismiss} busy={committing || checkingImport} canClose={canDismiss}>
@@ -909,7 +909,6 @@ export default function ImportWizard({ eventId, onDismiss, onCommitted, knownCom
   const listHref = `/console/events/${encodeURIComponent(eventId)}/participants`;
   const actions = canWriteImport && headers ? (
     <div className={styles.actions}><ConsoleFormActions note="가져온 유효 행은 승인 검토 없이 참가 확정으로 등록됩니다. 동의 기록은 가져오기만으로 생성하지 않습니다. 열 제목이 행사의 신청 항목 이름과 같으면 그 응답도 함께 가져옵니다.">
-      {onDismiss ? null : <ProductLink className={`button button-ghost ${styles.outlinedAction}`} variant="ghost" href={listHref}>참가자 명단으로</ProductLink>}
       {importUncertain ? <ProductButton type="button" variant="secondary" disabled={committing || checkingImport} onClick={() => void checkImportResult()}>{checkingImport ? "확인 중입니다" : "서버 처리 확인"}</ProductButton> : null}
       {reviewing ? <ProductButton type="button" variant="primary" disabled={commitDisabled} onClick={() => void commit()}>
         {committing ? "등록 중입니다" : importUncertain ? "같은 요청 다시 시도" : `${preview?.valid.length ?? 0}명 등록`}
@@ -1004,8 +1003,7 @@ export default function ImportWizard({ eventId, onDismiss, onCommitted, knownCom
                   </div>
                   <ProductButton
                     type="button"
-                    variant="ghost"
-                    className={styles.outlinedAction}
+                    variant="secondary"
                     icon={<DownloadIcon />}
                     onClick={() =>
                       downloadCsv("EVENTOUCH_import_template.csv", [
@@ -1244,10 +1242,7 @@ export default function ImportWizard({ eventId, onDismiss, onCommitted, knownCom
         confirmLabel={importUncertain ? "닫기" : "그만두기"} cancelLabel="계속하기"
         onConfirm={onDismiss} onCancel={() => setDismissConfirm(false)}
       /> : null}
-      {onDismiss ? null : <>
-        {actions}
-        {!headers && committed === null ? <p><ProductLink className={`button button-ghost ${styles.outlinedAction}`} variant="ghost" href={listHref}>참가자 명단으로</ProductLink></p> : null}
-      </>}
+      {onDismiss ? null : actions}
     </ImportFrame>
   );
 }

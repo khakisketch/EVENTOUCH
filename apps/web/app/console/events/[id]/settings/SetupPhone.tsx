@@ -9,7 +9,7 @@ import { normalizeHomeImage, normalizeHomeStyle, type HomeStyle } from "../../..
 import { featureUnavailableMenus, publishedPrograms } from "../../../../../lib/attendee-home-extras";
 import { normalizeHomeMenus, type ConfigurableHomeMenu, type HomeMenus } from "../../../../../lib/attendee-home-menus";
 import { homeLook } from "../../../../../lib/attendee-look";
-import { homeSurfaceStyle } from "../../../../../lib/home-surface";
+import { homeChromeColor, homeSurfaceStyle } from "../../../../../lib/home-surface";
 import DeviceFrame from "../../../console-ui/DeviceFrame";
 import { eventFileUrl } from "../event-files";
 import styles from "./setup.module.css";
@@ -79,7 +79,7 @@ export default function SetupPhone({ design, eventName, event, workspace, venue,
   const notices = Array.isArray(workspace.notices) ? workspace.notices.map(record).filter((item) => item.published === true) : [];
   const ground = { ...homeSurfaceStyle(design.homeStyle), "--home-viewport-height": `${HEIGHT}px` } as CSSProperties;
   return (
-    <DeviceFrame variant="phone" viewportHeight={HEIGHT} maxDisplayWidth={width} chromeColor={design.homeStyle.backgroundColor === "#B9DEF0" ? "#FFFFFF" : design.homeStyle.backgroundColor} scrollLabel={label} contentStyle={ground}>
+    <DeviceFrame variant="phone" viewportHeight={HEIGHT} maxDisplayWidth={width} chromeColor={homeChromeColor(design.homeStyle)} scrollLabel={label} contentStyle={ground}>
       <div ref={ref} className={styles.phoneRoot}>
         <div className={home.homePage} data-attendee-mode={homeLook(design.homeStyle, design.accent).mode} data-home-view="home">
           <AttendeeHomeLanding eventName={eventName} hasTicket keyvisual={design.image} defaultHomeBanner={design.neutral ? "neutral" : "legacy"} homeStyle={design.homeStyle} accent={design.accent} homeMenus={design.homeMenus}

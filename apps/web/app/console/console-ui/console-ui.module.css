@@ -1176,43 +1176,18 @@
   .mobileBack:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 }
 
-/* W49: on the event page tabs the save/publish buttons stay at the bottom, in the same place on every tab. */
-:global([data-console-page="attendeePage"]) .pageActions,
-:global([data-console-page="form"]) .pageActions {
-  position: fixed; bottom: 0; left: var(--rail-width, 0px); right: 360px; z-index: 40;
-  display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: var(--s2); margin: 0;
-  padding: var(--s3) var(--s5); border-top: 1px solid var(--line); background: var(--paper);
-}
-@media (max-width: 1100px) {
-  :global([data-console-page="attendeePage"]) .pageActions, :global([data-console-page="form"]) .pageActions { right: 0; }
-}
-@media (max-width: 900px) {
-  :global([data-console-page="attendeePage"]) .pageActions, :global([data-console-page="form"]) .pageActions { left: 0; padding-inline: var(--s4); }
-}
-@media (min-width: 1101px) { :global([data-console-page="attendeePage"]) .pageActions { right: 392px; } }
-/* W57: a reason for a button takes its own line on the docked bar, above the buttons. */
-:global([data-console-page="attendeePage"]) .pageHeader .pageActions.pageActions:has(> [data-bar-help]) { flex-wrap: wrap; height: auto; }
+/* 화면 꾸미기 「자세한 설정」: 넓은 화면의 단추는 제목 줄 오른쪽에, 휴대폰에서는 화면 아래 막대에 선다. 단추를 못 누르는 까닭은 단추 바로 위 한 줄이다. */
+:global([data-console-page="attendeePage"]) .pageActions:has(> [data-bar-help]) { flex-wrap: wrap; }
 :global([data-console-page="attendeePage"]) .pageActions > [data-bar-help] { flex: 1 0 100%; max-inline-size: none; margin: 0; text-align: end; }
-/* 아래에 붙은 막대 뒤로 초점·스크롤 대상이 숨지 않게 한다(WCAG 2.4.11). */
-:global(:root:has(:is([data-console-page="attendeePage"], [data-console-page="form"]))) { scroll-padding-block-end: calc(var(--control-min-size) + var(--s3) * 2 + var(--s4)); }
-/* The taller bar must not cover the end of the page. */
-:global([data-console-page="attendeePage"]):has([data-bar-help]) { padding-block-end: calc(var(--s6) * 2); }
-/* W53: on the phone the header no longer reserves a row for the buttons that moved to the bottom bar. */
 @media (max-width: 768px) {
-  :global(:is([data-console-page="attendeePage"], [data-console-page="form"])) .pageHeader[data-actions="below"]:has(.pageSwitch:not(:empty)),
-  :global(:is([data-console-page="attendeePage"], [data-console-page="form"])) .pageHeader[data-actions="below"]:has(.pageTitleGroup):has(.pageSwitch:not(:empty)) { grid-template-rows: none; }
-  :global(:is([data-console-page="attendeePage"], [data-console-page="form"])) .pageHeader[data-actions="below"] .pageActions.pageActions { height: auto; min-height: 0; margin: 0; }
+  :global([data-console-page="attendeePage"]) .pageHeader[data-actions="below"] .pageActions.pageActions {
+    position: fixed; inset-inline: 0; bottom: 0; z-index: 40; justify-content: flex-end; height: auto; min-height: 0; margin: 0;
+    padding: var(--s3) var(--s4); border-top: 1px solid var(--line); background: var(--paper);
+  }
+  /* 막대 뒤로 초점과 마지막 줄이 숨지 않게 한다(WCAG 2.4.11). */
+  :global([data-console-page="attendeePage"]):global([data-console-page="attendeePage"]) { padding-block-end: calc(var(--control-min-size) + var(--s7)); }
+  :global(:root:has([data-console-page="attendeePage"])) { scroll-padding-block-end: calc(var(--control-min-size) + var(--s3) * 2 + var(--s4)); }
 }
-
-/* 2026-12-23: 페이지 꾸미기 shows all its buttons, so on a narrower window they take their own line and the title stays. */
-@media (min-width: 769px) and (max-width: 1279px) {
-  :global([data-console-page="attendeePage"]) .pageHeader:has(.pageActions) { grid-template-columns: minmax(0, 1fr); grid-template-areas: "back" "title" "desc" "actions" "switch" "badges"; grid-template-rows: auto var(--control-min-size) auto auto auto auto; }
-  :global([data-console-page="attendeePage"]) .pageHeader .pageActions { justify-content: flex-start; margin-top: var(--s3); }
-}
-
-/* 2026-12-23: the docked bar shows every button, so on a phone it is up to four rows tall; the last row of the page scrolls clear of it. */
-@media (max-width: 768px) { :global([data-console-page="attendeePage"]):global([data-console-page="attendeePage"]) { padding-block-end: 180px; } }
-@media (max-width: 599px) { :global([data-console-page="attendeePage"]):global([data-console-page="attendeePage"]) { padding-block-end: 240px; } }
 
 /* W66: the event operations task controls share the navigation row. */
 @media (min-width: 769px) {
@@ -1238,27 +1213,6 @@
   :global([data-console-page="reports"]) .pageTitleGroup { justify-content: space-between; }
 }
 
-/* W73: same index width and body position on every attendee editor route. */
-:global([data-console-page="attendeePage"]) .pageWithIndex,
-:global([data-console-page="form"]) .pageWithIndex { grid-template-columns: minmax(0, 1fr); gap: var(--s4); }
-@media (min-width: 1200px) {
-  :global([data-console-page="attendeePage"]) .pageWithIndex,
-  :global([data-console-page="form"]) .pageWithIndex { grid-template-columns: 158px minmax(0, 1fr); gap: var(--s5); }
-}
-
-@media (min-width: 1200px) {
-  :global([data-console-page="attendeePage"]) .pageActions { left: calc(var(--rail-width, 0px) + 158px + var(--s5)); right: 352px; }
-}
-
 /* 텍스트가 붙은 새로고침(01 행사 홈 머리): 아이콘 + 「11:42 기준 새로고침」, 44px 이상. */
 .refreshText { display: inline-flex; align-items: center; gap: var(--s2); min-height: 44px; padding: 0 var(--s3); color: var(--ink); font-weight: var(--fw-strong); white-space: nowrap; word-break: keep-all; }
 
-/* 페이지 꾸미기(시안 06): 넓은 화면에서는 동작 줄이 아래 막대가 아니라 제목 줄 오른쪽에 선다. 휴대폰(768px 이하)만 아래 막대를 유지한다. */
-@media (min-width: 769px) {
-  :global([data-console-page="attendeePage"]) .pageActions {
-    position: static; z-index: auto; left: auto; right: auto; bottom: auto;
-    padding: 0; border-top: 0; background: transparent; justify-content: flex-end;
-  }
-  :global([data-console-page="attendeePage"]) .pageHeader:has(.pageActions) { grid-template-rows: auto auto minmax(var(--control-min-size), auto) auto auto auto; row-gap: var(--s1); }
-  :global([data-console-page="attendeePage"]):has([data-bar-help]) { padding-block-end: 0; }
-}

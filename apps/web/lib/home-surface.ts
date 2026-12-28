@@ -17,3 +17,8 @@ export function homeSurfaceStyle(homeStyle: HomeStyle): CSSProperties {
     "--home-background-copy": ink,
   } as CSSProperties;
 }
+
+/** 휴대폰 틀 위아래 띠의 색. 바탕색을 고르지 않은 행사의 홈은 저장된 기본값(하늘색)이 아니라 옅은 회색 바탕이다(home.module.css). */
+export function homeChromeColor(homeStyle: HomeStyle): string {
+  return homeStyle.backgroundColor === DEFAULT_HOME_STYLE.backgroundColor ? "#F6F6F6" : homeStyle.backgroundColor;
+}

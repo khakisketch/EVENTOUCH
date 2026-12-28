@@ -29,7 +29,7 @@ import { useEventReceipts } from "../../../../../lib/use-event-receipts";
 import { useOperatorContextSnapshot } from "../../../../../lib/use-operator-context";
 import styles from "./programs.module.css";
 import PhotoList from "./PhotoGrid";
-import { AttendeeScreenMenu, AttendeeScreenStatus } from "../AttendeeScreenHub";
+import { AttendeeScreenStatus } from "../AttendeeScreenHub";
 import ConsoleSectionNav, { requestConsoleTask } from "../../../console-ui/ConsoleSectionNav";
 import { ConsoleWorkTabs } from "../../../console-ui/ConsoleViewSwitch";
 import { CONSOLE_PAGES, programKindPage, type ProgramKind } from "../../../console-navigation";
@@ -2481,9 +2481,7 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
       headerActions={
         <div className={`${styles.headerActions} console-header-group`}>
           {state.canManage ? <ConsoleRefreshButton label="새로고침" disabled={busy !== null} onRefresh={() => load(true)} /> : null}
-          {/* Phones: the header's buttons are one line (V3.3), so the optional way back moves into the one 더 보기 menu. */}
-          {handoffReturn && !phone ? <ProductLink variant="ghost" href={handoffReturn.href}>{handoffReturn.label}</ProductLink> : null}
-          {handoffReturn && phone ? <AttendeeScreenMenu items={[{ key: "return", label: handoffReturn.label, onSelect: () => router.push(handoffReturn.href) }]} /> : null}
+          {handoffReturn ? <ProductLink variant="ghost" href={handoffReturn.href}>{handoffReturn.label}</ProductLink> : null}
           {state.canManage && quickCreate ? (
             <>
               {/* 종류 화면: 종류 고르기를 건너뛰고 기본값이 채워진 만들기 창을 바로 연다. 다른 방식은 종류 고르기 화면(이 종류만)으로. */}

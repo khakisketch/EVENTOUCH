@@ -11,8 +11,8 @@ const INK = "#17252b";
 
 export function phoneLook(view: LiveStyleView | null, scene: { kind: "draw" | "quiz"; moduleId: string | null }, legacy: LegacyLook = {}): PhoneLook | null {
   const { textColor, bgColor, bgImage } = resolveLiveStyle(view, scene, legacy);
-  // 사진 위에는 어두운 막을 한 겹 깔아 보이므로 흰 글자가 기본이다.
-  if (bgImage) return { textColor: textColor || WHITE, bgColor, bgImage };
+  // 배경 사진은 럭키번호 티켓만 깐다(어두운 막을 한 겹 덮으므로 흰 글자가 기본이다). 퀴즈 카드에는 사진이 없으니 글자색도 바꾸지 않는다.
+  if (bgImage && scene.kind === "draw") return { textColor: textColor || WHITE, bgColor, bgImage };
   if (!bgColor) return null;
   const readable = textColor && !lowQuizContrast(textColor, bgColor);
   return { textColor: readable ? textColor : lowQuizContrast(WHITE, bgColor) ? INK : WHITE, bgColor, bgImage: "" };

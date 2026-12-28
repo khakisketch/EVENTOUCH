@@ -11,7 +11,7 @@ import { isOrganizationContextBlock } from "./operator-context";
 
 export type RunOutcome =
   | { ok: true; data: Record<string, unknown>; commandId: string }
-  | { ok: false; status: number; code: string; message: string; uncertain: boolean; field?: string };
+  | { ok: false; status: number; code: string; message: string; uncertain: boolean; field?: string; commandId?: string };
 
 const UNSURE = "응답을 확인하지 못했습니다. 같은 버튼을 다시 누르면 같은 요청을 다시 보냅니다.";
 const RESEND_AFTER_MS = 1200;
@@ -39,7 +39,7 @@ export function useSafePost(): SafePost {
         if (response.ok && data && !Array.isArray(data) && (!confirms || confirms(data, commandId))) return { ok: true, data, commandId };
         const unsure = response.ok || response.status >= 500 || [408, 425, 429].includes(response.status);
         return {
-          ok: false, status: response.status, code: typeof data?.code === "string" ? data.code : "", uncertain: unsure, ...(typeof data?.field === "string" ? { field: data.field } : {}),
+          ok: false, commandId, status: response.status, code: typeof data?.code === "string" ? data.code : "", uncertain: unsure, ...(typeof data?.field === "string" ? { field: data.field } : {}),
           message: unsure ? UNSURE : typeof data?.error === "string" ? data.error : "처리하지 못했습니다.",
         };
       } catch (error) {
