@@ -1,7 +1,6 @@
 import { findSmsTextIssue } from "../../../../../../lib/sms-text-validation.cjs";
 import { BASIC_TEMPLATES } from "../../../../../../lib/basic-templates.cjs";
 import { hasValidScheduledInstant, isOverdueManualMessage, messageNeedsAttention } from "../../../../../../lib/message-attention";
-import type { CloseSnapshot } from "../../../../console-event-close";
 import type { ConsoleEventMeta } from "../../../../console-ui/ConsolePageHeader";
 import type { ConsoleStateReason } from "../../../../console-ui/ConsoleStatePanel";
 import type { StatusPillTone } from "../../../../console-ui/StatusPill";
@@ -97,14 +96,12 @@ type Campaign = {
 };
 type ReadyState = {
   kind: "ready";
-  closeSnapshot: CloseSnapshot;
   eventName: string;
   eventDate: string;
   stage: string;
   eventMeta: ConsoleEventMeta;
   canManage: boolean;
   canWriteMessages: boolean;
-  canArchive: boolean;
   integrations: { connected: boolean; sender: string; provider: string; orgIsolated: boolean };
   messageSchedule: MessageSchedule | null;
   participants: Participant[];

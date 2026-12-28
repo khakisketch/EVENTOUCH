@@ -37,8 +37,6 @@ import { forgetOperatorReceipt, manageOperatorReceipt, subscribeOperatorReceipts
 import { useEventReceipts } from "../../../../../lib/use-event-receipts";
 import { useOperatorContextSnapshot } from "../../../../../lib/use-operator-context";
 import { canWriteEvent } from "../../../../../lib/event-capabilities";
-import { useEventCloseHandoff } from "../../../use-event-close-handoff";
-import { readCloseSnapshot, type CloseSnapshot } from "../../../console-event-close";
 import { boothScheduleTime } from "../../../../../lib/booth-availability";
 
 // Operator screen for the event-plan draw bundle: voting teams + ranked vote
@@ -107,7 +105,6 @@ type WorkspaceState =
   | { kind: "failed"; message: string; reason?: ConsoleStateReason }
   | {
       kind: "ready";
-      closeSnapshot: CloseSnapshot;
       eventName: string;
       screen: ProgramScreen;
       eventMeta?: string;
@@ -259,7 +256,6 @@ export default function DrawsWorkspace({ eventId, focus = "draw", embed }: { eve
   const stagePageId = FOCUS_PAGE[focus];
   // 2026-12-22 owner: 화면 사이를 오가는 막대(럭키드로우 목록|경품 추첨|모바일 룰렛|럭키 번호|경품 지급)는 없다. 들어오고 나가는 길은 라이브 이벤트 현황이다.
   const stageSwitch = undefined;
-  const closeHref = useEventCloseHandoff(eventId);
   const router = useRouter();
   const [state, setState] = useState<WorkspaceState>({ kind: "loading" });
   // The stage card shows one item at a time: a draw program, the ranked vote,
@@ -762,7 +758,6 @@ export default function DrawsWorkspace({ eventId, focus = "draw", embed }: { eve
       loadedDrawEventRef.current = requestEventId;
       setState({
         kind: "ready",
-        closeSnapshot: readCloseSnapshot(event, workspace),
         eventName: text(event.name, eventId),
         screen: parseProgramScreen(event, workspace),
         eventMeta: formatConsoleEventMeta({
@@ -1035,7 +1030,7 @@ export default function DrawsWorkspace({ eventId, focus = "draw", embed }: { eve
       if (goLive && savedProgram && typeof savedProgram.id === "string") {
         // 라이브 이벤트 현황이 이 추첨의 실행 팝업을 바로 연다(준비 중이면 「실행」이 먼저 연다).
         setProgramFormOpen(false);
-        router.push(closeHref(`/console/events/${encodeURIComponent(eventId)}/live-board?item=${encodeURIComponent(`draw:${savedProgram.id}`)}`));
+        router.push(`/console/events/${encodeURIComponent(eventId)}/live-board?item=${encodeURIComponent(`draw:${savedProgram.id}`)}`);
         return;
       }
       setProgramName("");
@@ -2009,7 +2004,6 @@ export default function DrawsWorkspace({ eventId, focus = "draw", embed }: { eve
     <ConsolePage
       pageId={stagePageId}
       titleSwitch={stageSwitch}
-      closeSnapshot={state.closeSnapshot}
       eventId={eventId}
       eventName={state.eventName}
       feedback={
@@ -2400,8 +2394,8 @@ export default function DrawsWorkspace({ eventId, focus = "draw", embed }: { eve
                   {moduleNeedsPublishing ? (
                   <p className={styles.stagePrerequisite} id={`stage-module-prerequisite-${program.id}`}>
                     {!linkedModule
-                      ? <>연결된 추첨용 무대 프로그램이 없습니다. <ProductLink href={closeHref(`/console/events/${encodeURIComponent(eventId)}/programs`)}>프로그램에서 추첨 무대를 만들고 연결하세요.</ProductLink></>
-                      : <>연결된 무대 프로그램이 비공개입니다. 기존 결과는 자동 공개되지 않습니다. <ProductLink href={closeHref(`/console/events/${encodeURIComponent(eventId)}/programs`)}>프로그램에서 해당 무대의 운영을 시작해 공개하세요.</ProductLink></>}
+                      ? <>연결된 추첨용 무대 프로그램이 없습니다. <ProductLink href={`/console/events/${encodeURIComponent(eventId)}/programs`}>프로그램에서 추첨 무대를 만들고 연결하세요.</ProductLink></>
+                      : <>연결된 무대 프로그램이 비공개입니다. 기존 결과는 자동 공개되지 않습니다. <ProductLink href={`/console/events/${encodeURIComponent(eventId)}/programs`}>프로그램에서 해당 무대의 운영을 시작해 공개하세요.</ProductLink></>}
                   </p>
                   ) : null}
                   </>
@@ -2725,7 +2719,7 @@ export default function DrawsWorkspace({ eventId, focus = "draw", embed }: { eve
           : kind === "lucky" && !state.drawEnabled ? "이 행사에서 럭키번호 기능이 꺼져 있습니다."
           : kind === "none" && !state.drawEnabled ? "이 행사에서 럭키드로우 기능이 꺼져 있습니다." : null;
 
-        const programsHref = closeHref(`/console/events/${encodeURIComponent(eventId)}/programs`);
+        const programsHref = `/console/events/${encodeURIComponent(eventId)}/programs`;
         // Stage draws are made and published under 참여 이벤트 only; this screen runs them.
         // Shown only when every stage card is still an empty tool; with any card that has content, "no stage yet" would be false.
         const noStages = focus === "draw" && canWriteDraws && state.drawEnabled && !state.drawPrograms.length && !state.drawModules.length && rows.every((row) => row.empty);
@@ -2745,7 +2739,7 @@ export default function DrawsWorkspace({ eventId, focus = "draw", embed }: { eve
           <>
         {!screenEnabled && canWriteDraws ? (
           <p className={styles.stagePrerequisite} id="stage-screen-prerequisite">
-            무대 터치 실행은 당첨 결과와 경품을 저장하고 이번 결과를 전광판에 올립니다. 사용 전 <ProductLink href={closeHref(`/console/events/${encodeURIComponent(eventId)}/settings#settings-features`)}>행사 설정에서 행사장 출력을 켜세요.</ProductLink>
+            무대 터치 실행은 당첨 결과와 경품을 저장하고 이번 결과를 전광판에 올립니다. 사용 전 <ProductLink href={`/console/events/${encodeURIComponent(eventId)}/settings#settings-features`}>행사 설정에서 행사장 출력을 켜세요.</ProductLink>
           </p>
         ) : null}
 

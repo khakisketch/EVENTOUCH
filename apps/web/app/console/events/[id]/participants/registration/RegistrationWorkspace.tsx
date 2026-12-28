@@ -23,8 +23,6 @@ import ConsoleToast from "../../../../console-ui/ConsoleToast";
 import { FormViewSwitch } from "../../../../console-ui/ConsoleViewSwitch";
 import StatusPill from "../../../../console-ui/StatusPill";
 import { useConsoleDraftGuard } from "../../../../console-draft-guard";
-import { readCloseSnapshot, type CloseSnapshot } from "../../../../console-event-close";
-import { useEventCloseHandoff } from "../../../../use-event-close-handoff";
 import { parsePublishedRegisterFields, type PublishedField } from "../../../../../event/[slug]/register/register-data";
 import { consoleFetch } from "../../../../../../lib/console-api";
 import { useLiveReload } from "../../../../../../lib/live-changes";
@@ -42,7 +40,6 @@ type Ready = {
   name: string;
   slug: string;
   stage: string;
-  closeSnapshot: CloseSnapshot;
   role: string;
   userId: string;
   memberships: Array<{ accountId: string; eventId: string; write?: unknown }>;
@@ -87,7 +84,6 @@ const ARCHIVED_REASON = "보관된 행사는 읽기 전용입니다";
 export default function RegistrationWorkspace({ eventId }: { eventId: string }) {
   const router = useRouter();
   const verificationMode = useVerificationMode();
-  const closeHref = useEventCloseHandoff(eventId);
   const [state, setState] = useState<State>({ kind: "loading" });
   const loadedEventRef = useRef<string | null>(null);
   const activeEventRef = useRef(eventId);
@@ -164,7 +160,6 @@ export default function RegistrationWorkspace({ eventId }: { eventId: string }) 
         name: str(event.name) || eventId,
         slug: str(event.slug),
         stage: str(event.stage).toUpperCase(),
-        closeSnapshot: readCloseSnapshot(event, workspace),
         role: str(me.role), userId: str(me.id), memberships, basics,
         registrationOpen: workspace.registrationOpen === true,
         formVersion: Number(workspace.formVersion) || 0,
@@ -332,7 +327,6 @@ export default function RegistrationWorkspace({ eventId }: { eventId: string }) 
       titleSwitch={tabs}
       eventId={eventId}
       eventName={ready.name}
-      closeSnapshot={ready.closeSnapshot}
       feedback={<>
         {archived ? <ConsoleFeedback kind="warning">보관된 행사는 읽기 전용입니다. 접수 정책을 볼 수 있지만 저장·게시·닫기는 할 수 없습니다.</ConsoleFeedback> : null}
         {writes.failure ? <ConsoleFeedback kind="error" id="registration-error">{writes.failure.message}</ConsoleFeedback> : null}
@@ -363,8 +357,8 @@ export default function RegistrationWorkspace({ eventId }: { eventId: string }) 
           <p className={styles.help} role="status">{bandLine}</p>
           {changeLine ? <p className={styles.changeNote}>{changeLine}</p> : null}
           {!canIntake ? <p className={styles.help} role="note">{INTAKE_NO_WRITE_REASON}</p> : null}
-          {ready.stage === "DRAFT" && !ready.registrationOpen ? <p className={styles.help} role="note">공개 접수: 닫힘 — 기획 단계에서는 공개 페이지가 열리지 않습니다. 접수를 열려면 양식을 게시하고, <ProductLink variant="ghost" href={closeHref(`${base}#event-stage`)}>진행 단계에서 운영 준비 단계로 전환</ProductLink>하세요.</p> : null}
-          {ready.stage === "DRAFT" && ready.registrationOpen ? <p className={styles.help} role="note">공개 접수: 닫힘 — 기획 단계에서는 공개 페이지가 열리지 않아 참가 신청을 받을 수 없습니다. <ProductLink variant="ghost" href={closeHref(`${base}#event-stage`)}>진행 단계에서 운영 준비 단계로 전환</ProductLink>하면 게시된 양식대로 접수가 열립니다.</p> : null}
+          {ready.stage === "DRAFT" && !ready.registrationOpen ? <p className={styles.help} role="note">공개 접수: 닫힘 — 기획 단계에서는 공개 페이지가 열리지 않습니다. 접수를 열려면 양식을 게시하고, <ProductLink variant="ghost" href={`${base}#event-stage`}>진행 단계에서 운영 준비 단계로 전환</ProductLink>하세요.</p> : null}
+          {ready.stage === "DRAFT" && ready.registrationOpen ? <p className={styles.help} role="note">공개 접수: 닫힘 — 기획 단계에서는 공개 페이지가 열리지 않아 참가 신청을 받을 수 없습니다. <ProductLink variant="ghost" href={`${base}#event-stage`}>진행 단계에서 운영 준비 단계로 전환</ProductLink>하면 게시된 양식대로 접수가 열립니다.</p> : null}
           {ready.stage === "ENDED" && ready.registrationOpen ? <p className={styles.help} role="note">공개 접수: 닫힘 — 종료된 행사에서는 신청을 받을 수 없습니다. 공개 신청 화면은 닫혀 있습니다. 보관하려면 접수를 닫으세요.</p> : null}
         </div>
         <dl className={styles.stats}>
@@ -372,7 +366,7 @@ export default function RegistrationWorkspace({ eventId }: { eventId: string }) 
           {seatsLeft !== null ? <div><dt>남은 자리</dt><dd>{seatsLeft}자리</dd></div> : null}
           <div>
             <dt>승인 대기</dt>
-            <dd>{ready.counts.pending}명{ready.counts.pending > 0 ? <ProductLink variant="ghost" className={styles.statLink} href={closeHref(`${base}/participants?status=PENDING`)}>명단에서 검토 ›</ProductLink> : null}</dd>
+            <dd>{ready.counts.pending}명{ready.counts.pending > 0 ? <ProductLink variant="ghost" className={styles.statLink} href={`${base}/participants?status=PENDING`}>명단에서 검토 ›</ProductLink> : null}</dd>
           </div>
           {ready.counts.waitlist > 0 ? <div><dt>대기 명단</dt><dd>{ready.counts.waitlist}명</dd></div> : null}
         </dl>

@@ -63,8 +63,6 @@ import { type GradePayload, type GradeResult } from "./QuizGrading";
 import { rankRows } from "../../../../../lib/poll-ranking";
 import QuizBulkDialog, { type QuizBulkPayload, type QuizBulkResult } from "./QuizBulkDialog";
 import QuizRanking, { parseQuizRanking, type QuizRankingData } from "./QuizRanking";
-import { useEventCloseHandoff } from "../../../use-event-close-handoff";
-import { readCloseSnapshot, type CloseSnapshot } from "../../../console-event-close";
 
 const PHOTO_APPROVED_NOTICE = "사진을 승인했습니다.";
 // 통합 작업판: the chosen program lives in the address (?program=), so reload, back and a shared link land on it. Desktop keeps the
@@ -174,7 +172,6 @@ type WorkspaceState =
   | { kind: "failed"; message: string; reason?: ConsoleStateReason }
   | {
       kind: "ready";
-      closeSnapshot: CloseSnapshot;
       eventName: string;
       eventId: string;
       eventMeta?: string;
@@ -481,10 +478,9 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
   const kindSwitch = undefined;
   const reviewable = !kind || REVIEWABLE_KINDS.includes(kind);
   const kindName = kind ? CONSOLE_PAGES[listPageId].label : "참여 프로그램";
-  const closeHref = useEventCloseHandoff(eventId);
   // 라이브 이벤트 종류 화면의 머리 주 버튼: 그 종류를 바로 만든다(럭키드로우는 무대 럭키드로우 만들기 창으로).
   const quickCreate: { label: string; type: string; href?: string } | null = kind === "draw"
-    ? { label: "럭키드로우 만들기", type: "draw", href: closeHref(`/console/events/${encodeURIComponent(eventId)}/draws?new=program`) }
+    ? { label: "럭키드로우 만들기", type: "draw", href: `/console/events/${encodeURIComponent(eventId)}/draws?new=program` }
     : kind === "poll" ? { label: "투표 만들기", type: "poll" }
     : kind === "quiz" ? { label: "퀴즈 만들기", type: "quiz" }
     : kind === "qa" ? { label: "Q&A 만들기", type: "qa" }
@@ -1111,7 +1107,6 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
       const next: WorkspaceState = {
         kind: "ready",
         eventId: requestEventId,
-        closeSnapshot: readCloseSnapshot(event, workspace),
         eventName: text(event.name, eventId),
         eventMeta: formatConsoleEventMeta({
           clientName: text(clientName),
@@ -1596,7 +1591,7 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
       if (wasCreate && request.after === "live" && createdId && state.kind === "ready") {
         // 라이브 이벤트 현황이 이 카드의 「어느 화면에 띄울까요?」 팝업을 바로 연다(닫혀 있으면 「실행」이 먼저 연다).
         const item = payload.type === "quiz" ? "quizAll" : payload.type === "draw" ? `pick:${createdId}` : payload.type === "poll" ? `poll:${createdId}` : `${String(payload.type)}:${createdId}`;
-        router.push(closeHref(`/console/events/${encodeURIComponent(eventId)}/live-board?item=${encodeURIComponent(item)}`));
+        router.push(`/console/events/${encodeURIComponent(eventId)}/live-board?item=${encodeURIComponent(item)}`);
         return;
       }
       if (wasCreate && request.after === "start" && createdId) {
@@ -2348,7 +2343,7 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
     );
   }
 
-  const settingsHref = closeHref(`/console/events/${encodeURIComponent(eventId)}/settings#settings-features`);
+  const settingsHref = `/console/events/${encodeURIComponent(eventId)}/settings#settings-features`;
 
   // A row's 띄우기 / 내리기: shown only to an account that can write display.set, for a row whose
   // output the 현장 모드 picker would offer (or that is on air now, to take it off).
@@ -2503,7 +2498,6 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
   return (
     <ConsolePage
       pageId={listPageId}
-      closeSnapshot={state.closeSnapshot}
       eventId={eventId}
       eventName={state.eventName}
       titleAddon={<AttendeeScreenStatus />}
@@ -2517,7 +2511,7 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
           {state.canManage && quickCreate ? (
             <>
               {/* 종류 화면: 종류 고르기를 건너뛰고 기본값이 채워진 만들기 창을 바로 연다. 다른 방식은 종류 고르기 화면(이 종류만)으로. */}
-              {!phone && (kind === "draw" || kind === "poll") ? <ProductLink variant="ghost" href={closeHref(`/console/events/${encodeURIComponent(eventId)}/programs?new=1&kind=${encodeURIComponent(kind)}`)} data-create-other="">{kind === "draw" ? "다른 추첨 방식" : "다른 투표 방식"}</ProductLink> : null}
+              {!phone && (kind === "draw" || kind === "poll") ? <ProductLink variant="ghost" href={`/console/events/${encodeURIComponent(eventId)}/programs?new=1&kind=${encodeURIComponent(kind)}`} data-create-other="">{kind === "draw" ? "다른 추첨 방식" : "다른 투표 방식"}</ProductLink> : null}
               {writeLocked || Boolean(moduleSaveRetry) || otherModuleReceipt
                 ? <ProductButton type="button" variant="primary" icon={<PlusIcon />} disabled>{quickCreate.label}</ProductButton>
                 : quickCreate.href
@@ -2527,7 +2521,7 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
           ) : state.canManage ? (
             writeLocked || Boolean(moduleSaveRetry) || otherModuleReceipt
               ? <ProductButton type="button" variant="primary" icon={<PlusIcon />} disabled>이벤트 만들기</ProductButton>
-              : <ProductLink variant="primary" href={closeHref(`/console/events/${encodeURIComponent(eventId)}/programs?new=1`)} data-create-event=""><PlusIcon />이벤트 만들기</ProductLink>
+              : <ProductLink variant="primary" href={`/console/events/${encodeURIComponent(eventId)}/programs?new=1`} data-create-event=""><PlusIcon />이벤트 만들기</ProductLink>
           ) : null}
         </div>
       }
@@ -2777,7 +2771,6 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
                           postFilter={postFilter}
                           onPostFilter={setPostFilter}
                           onEdit={() => openEdit(module)}
-                          closeHref={closeHref}
                           returnLink={handoffReturn?.moduleId === module.id ? handoffReturn : undefined}
                           statusPending={statusPending?.id === module.id ? statusPending : null}
                           onRequestStatus={status => requestStatusChange(module, status)}
@@ -2840,7 +2833,6 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
                           featureOn={state.features.includes(event.featureKey)}
                           canRun={state.canRunDraws}
                           screenAction={null}
-                          closeHref={closeHref}
                           previewSlot={selectedId === event.key ? screenPreviewSlot : null}
                           screenControls={selectedId === event.key ? screenExtraControls : null}
                           {...(state.canManage && event.kind === "stage" ? { onRemove: () => askRemove(event.key), removeDisabled: busy !== null || writeLocked } : {})}
@@ -2881,7 +2873,7 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
               ? `참가자가 올린 사진 ${state.photos.length}장이 있습니다. 「응답·검토」에서 승인하세요`
               : kind ? `아직 만든 ${kindName}${hasFinalConsonant(kindName) ? "이" : "가"} 없습니다. 첫 항목을 만들어 보세요` : "첫 프로그램을 만들어 보세요"}</h2>
             <p>종류를 고르면 해당 설정이 열립니다.</p>
-            <TemplateGroups kind={kind} eventId={eventId} closeHref={closeHref} settingsHref={settingsHref} isTypeEnabled={isTypeEnabled} isDrawEnabled={(key) => state.features.includes(key)}
+            <TemplateGroups kind={kind} eventId={eventId} settingsHref={settingsHref} isTypeEnabled={isTypeEnabled} isDrawEnabled={(key) => state.features.includes(key)}
               disabled={writeLocked || Boolean(moduleSaveRetry) || otherModuleReceipt} onPickModule={openCreateOfType} />
           </section>
         )
@@ -2937,7 +2929,6 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
         <TemplateChooser
           kind={kind}
           eventId={eventId}
-          closeHref={closeHref}
           settingsHref={settingsHref}
           isTypeEnabled={isTypeEnabled}
           isDrawEnabled={(key) => state.features.includes(key)}
@@ -3065,7 +3056,6 @@ function ModuleCard(props: {
   reviewCount: number;
   rewardsHref: string;
   returnLink?: { label: string; href: string };
-  closeHref: (target: string) => string;
   module: Module;
   featureOn: boolean;
   /** 대형 화면에 띄우기 / 내리기 for this row; null when the account or the row cannot. */
@@ -3346,7 +3336,7 @@ function ModuleCard(props: {
       {props.drawFailure ? <p className={styles.fieldError} id={`draw-count-${module.id}-error`} role="alert">{props.drawFailure.message}</p> : null}
       <p className={styles.help}>
         간단 추첨은 응답자 중에서 바로 뽑습니다. 쿼터·등급·업체 대상 무대 럭키드로우와 경품 연동은{" "}
-        <ProductLink href={props.closeHref(`/console/events/${encodeURIComponent(props.eventId)}/draws`)}>무대 진행</ProductLink>(럭키드로우)과 팀 투표 화면에서 관리합니다.
+        <ProductLink href={`/console/events/${encodeURIComponent(props.eventId)}/draws`}>무대 진행</ProductLink>(럭키드로우)과 팀 투표 화면에서 관리합니다.
       </p>
     </section>
   ) : null;
@@ -3407,7 +3397,7 @@ function ModuleCard(props: {
           {!props.featureOn ? (
             <p className={styles.featureOff} role="note">
               이 유형이 꺼져 있습니다.{" "}
-              <ProductLink href={props.closeHref(`/console/events/${encodeURIComponent(props.eventId)}/settings#settings-features`)}>행사 설정</ProductLink>에서
+              <ProductLink href={`/console/events/${encodeURIComponent(props.eventId)}/settings#settings-features`}>행사 설정</ProductLink>에서
               기능을 먼저 켜세요.
             </p>
           ) : null}

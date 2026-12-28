@@ -273,15 +273,6 @@
   outline-offset: 2px;
 }
 
-/* Phone: the checklist closes the form in normal flow. A sticky bar here
-   covered the recipient fields at first paint and left no scroll padding,
-   so the operator could not see who they were sending to. */
-.closeArchive {
-  flex-basis: 100%;
-  display: grid;
-  gap: var(--s2);
-}
-
 /* Approved B: history ledger first; the same mounted draft is revealed on
    request. Returning to history never clears input, recipients or receipts. */
 .workbenchPage { gap: var(--s3); }

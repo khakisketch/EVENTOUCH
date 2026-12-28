@@ -14,8 +14,7 @@ import ProductLink from "../../../../ui/ProductLink";
 import { useRouter, useSearchParams } from "next/navigation";
 import { loginHrefForLocation } from "../../../../auth-redirect";
 import { readRecipientStatusHandoff } from "../../../console-handoff";
-import { useConsoleDraftGuard, useConsoleLeaveConfirmation, UNCONFIRMED_WRITE_CLOSE_MESSAGE } from "../../../console-draft-guard";
-import StageTransitionConfirmation from "../../../console-ui/StageTransitionConfirmation";
+import { useConsoleDraftGuard, UNCONFIRMED_WRITE_CLOSE_MESSAGE } from "../../../console-draft-guard";
 import ConsoleConfirm from "../../../console-ui/ConsoleConfirm";
 import { useActionConfirm } from "../../../console-ui/useActionConfirm";
 import ConsoleDialog from "../../../console-ui/ConsoleDialog";
@@ -302,14 +301,6 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
   function setCampaignNotice(message: string | null, kind: "success" | "warning" = "success") {
     setCampaignFeedback(message ? { message, kind } : null);
   }
-  const [closeNoticeStatus, setCloseNoticeStatus] = useState<string | undefined>(undefined);
-  const [archiveConfirm, setArchiveConfirm] = useState(false);
-  const [archiveError, setArchiveError] = useState<string | null>(null);
-  const [archiveNotice, setArchiveNotice] = useState<string | null>(null);
-  const [archiveUnresolved, setArchiveUnresolved] = useState(false);
-  const archiveCommandRef = useRef<string | null>(null);
-  const confirmLeaveForArchive = useConsoleLeaveConfirmation();
-  useConsoleDraftGuard(archiveUnresolved, UNCONFIRMED_WRITE_CLOSE_MESSAGE);
   const [busyAction, setBusyAction] = useState<string | null>(null);
   // Compose submit confirm (payload snapshot + summary) and one history-row
   // confirm at a time. Triggers stay; confirms render in place below them.
@@ -594,21 +585,6 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
   // (double-click, Enter key repeat) would both pass a `busyAction !== null`
   // check and overlap. This ref flips synchronously instead.
   const inFlightRef = useRef(false);
-  const seenArchiveReceiptRef = useRef<{ eventId: string; commandId: string } | null>(null);
-  useEffect(() => {
-    const id = archiveCommandRef.current;
-    if (!archiveUnresolved || !id) { seenArchiveReceiptRef.current = null; return; }
-    if (eventReceipts.some((entry) => entry.command === "event.stage" && entry.commandId === id)) {
-      seenArchiveReceiptRef.current = { eventId, commandId: id };
-      return;
-    }
-    if (seenArchiveReceiptRef.current?.eventId === eventId && seenArchiveReceiptRef.current.commandId === id && busyAction === null) {
-      seenArchiveReceiptRef.current = null;
-      // A shared status check does not resend the request. Refresh the
-      // authoritative event state before clearing the local archive guard.
-      void refresh(true);
-    }
-  }, [archiveUnresolved, eventReceipts, busyAction, eventId]);
 
   function beginAction(label: string): boolean {
     if (inFlightRef.current) return false;
@@ -762,17 +738,6 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
         const simulateByDefault = scopedIntegrations.connected !== true;
         setCampaignDraft((current) => current.simulate === simulateByDefault ? current : { ...current, simulate: simulateByDefault, scheduleMode: simulateByDefault ? "MANUAL" : current.scheduleMode });
       }
-      // A deliberate refresh may prove the intended terminal state even
-      // when the original receipt response was lost. Resolve only from the
-      // authoritative same-event bootstrap, not from closing the panel.
-      if (ready.stage === "ARCHIVED" && archiveCommandRef.current) {
-        archiveCommandRef.current = null;
-        setArchiveUnresolved(false);
-        setArchiveConfirm(false);
-        setArchiveError(null);
-        setArchiveNotice("서버 재조회에서 보관된 행사임을 확인했습니다.");
-        window.dispatchEvent(new Event("eventouch:shell-reload"));
-      }
       loadedMessageEventRef.current = requestEventId;
       if (recheckRecipients && !parsed.hasRecipientReviewVersions) return false;
       const participants = ready.participants;
@@ -803,12 +768,6 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
 
   useEffect(() => {
     void refresh();
-    setCloseNoticeStatus(undefined);
-    setArchiveConfirm(false);
-    setArchiveError(null);
-    setArchiveNotice(null);
-    setArchiveUnresolved(false);
-    archiveCommandRef.current = null;
     // Bootstrap is scoped by this event; the session cookie is same-origin.
   }, [eventId]);
 
@@ -884,8 +843,7 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
     const campaign = state.campaigns.find((row) => row.id === id);
     if (!campaign) return;
     // A compose-route send remounts the ledger, dropping the in-memory result
-    // notice. Restore both the banner and, on a close handoff (?closeReturn=),
-    // the hub basis from the created record.
+    // notice: restore the banner from the created record.
     const createdStatus = text(campaign.status);
     const createdSimulate = campaign.simulate === true;
     const createdManual = campaign.scheduleMode !== 'AUTO';
@@ -900,11 +858,6 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
     } else if (createdStatus === 'SENT' || createdStatus === 'ACCEPTED' || createdStatus === 'SENDING') {
       setCampaignNotice('보냈습니다. 도착 결과는 아래 목록에서 확인하세요.');
     }
-    try {
-      if (new URLSearchParams(window.location.search).get('closeReturn')) {
-        setCloseNoticeStatus(createdStatus || undefined);
-      }
-    } catch { /* the ledger still lands on the new row */ }
     const bucket = (Object.entries(LIST_STATUS_BUCKETS) as [string, readonly string[]][]).find(([, statuses]) => statuses.includes(campaign.status))?.[0];
     setHistoryBucket(bucket === 'scheduled' || bucket === 'sent' || bucket === 'failed' ? bucket : 'all');
     setHistoryChannel(listFamily(campaign.channel));
@@ -1268,42 +1221,6 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
     } finally { endAction(); }
   }
 
-  async function archiveFromCloseFlow() {
-    if (state.kind !== "ready" || !state.canManage || state.stage !== "ENDED" || !state.closeSnapshot.archiveAvailable || state.closeSnapshot.registrationOpen || state.closeSnapshot.openModules.length || !archiveConfirm || !beginAction("archive")) return;
-    const wasUnresolved = archiveUnresolved && archiveCommandRef.current !== null;
-    const id = archiveCommandRef.current ?? commandId();
-    archiveCommandRef.current = id;
-    setArchiveUnresolved(true);
-    setArchiveError(null);
-    try {
-      const result = await postCommand("event.stage", { stage: "ARCHIVED" }, id);
-      const event = asRecord(result.event);
-      if (!event || event.id !== eventId || text(event.stage).toUpperCase() !== "ARCHIVED") {
-        setArchiveError("보관 응답을 확인하지 못했습니다. 이미 보관됐을 수 있습니다. 같은 요청으로 다시 확인하세요.");
-        return;
-      }
-      archiveCommandRef.current = null;
-      setArchiveUnresolved(false);
-      setArchiveNotice("행사를 보관했습니다.");
-      await refresh(true);
-      setArchiveConfirm(false);
-      window.dispatchEvent(new Event("eventouch:shell-reload"));
-    } catch (error) {
-      const status = (error as { status?: number }).status;
-      if (!wasUnresolved && typeof status === "number" && !isAmbiguousStatus(status)) {
-        archiveCommandRef.current = null;
-        setArchiveUnresolved(false);
-        setArchiveConfirm(false);
-        setArchiveError(error instanceof Error ? error.message : "보관하지 못했습니다.");
-        await refresh(true);
-      } else {
-        setArchiveError("보관 응답을 확인하지 못했습니다. 이미 보관됐을 수 있습니다. 같은 요청으로 다시 확인하세요.");
-      }
-    } finally {
-      endAction();
-    }
-  }
-
   function handleCommandError(error: unknown, kind: "template" | "campaign") {
     const message = error instanceof Error ? error.message : "연결하지 못했습니다. 다시 시도하세요.";
     const field = error instanceof CommandFailure ? error.field : null;
@@ -1448,7 +1365,7 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
       // Q-template: the list never composes in place. Open the dedicated
       // compose route with the fresh template id; compose mode applies it
       // against the freshly loaded bootstrap via loadComposeEntry.
-      router.push(`/console/events/${encodeURIComponent(eventId)}/messages/compose?template=${encodeURIComponent(template.id)}${searchParams.get("closeReturn") ? `&closeReturn=${encodeURIComponent(searchParams.get("closeReturn") ?? "")}` : ""}`);
+      router.push(`/console/events/${encodeURIComponent(eventId)}/messages/compose?template=${encodeURIComponent(template.id)}`);
       return;
     }
     const purpose = purposeOf(template);
@@ -1466,7 +1383,7 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
       // Same route as applyTemplate: a typed draft on the list screen must
       // not be silently replaced in place. Compose mode owns ?template=;
       // the list only navigates there (loadComposeEntry re-validates).
-      router.push(`/console/events/${encodeURIComponent(eventId)}/messages/compose?template=${encodeURIComponent(template.id)}${searchParams.get("closeReturn") ? `&closeReturn=${encodeURIComponent(searchParams.get("closeReturn") ?? "")}` : ""}`);
+      router.push(`/console/events/${encodeURIComponent(eventId)}/messages/compose?template=${encodeURIComponent(template.id)}`);
       return;
     }
     const purpose = purposeOf(template);
@@ -1981,7 +1898,6 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
       // Copy follows the returned record's status, not the draft flags:
       // scheduled+simulate comes back SCHEDULED, never SIMULATED.
       const createdStatus = text(created.status);
-      setCloseNoticeStatus(createdStatus);
       setCampaignNotice(
         createdStatus === "SCHEDULED"
           ? pending.payload.simulate === true
@@ -2008,13 +1924,12 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
       setScheduleChoice("NOW"); setLoadedPurpose(null); setPendingPurpose(null); setComposeNotice(null);
       // Proven send consumes the draft and returns to the ledger. In compose
       // mode the ledger is a separate route, so replace to it with ?created:
-      // back never returns to a refilled compose screen, and closeReturn
-      // survives the hop. In list mode the composer just closes in place.
+      // back never returns to a refilled compose screen. In list mode the
+      // composer just closes in place.
       // Failures never reach here — the draft, selection and receipts stay.
       if (mode === 'compose') {
-        const closeValue = searchParams.get('closeReturn');
         router.replace(
-          '/console/events/' + encodeURIComponent(pending.eventId) + '/messages?created=' + encodeURIComponent(pending.id) + (closeValue ? '&closeReturn=' + encodeURIComponent(closeValue) : ''),
+          '/console/events/' + encodeURIComponent(pending.eventId) + '/messages?created=' + encodeURIComponent(pending.id),
         );
         return;
       }
@@ -2292,7 +2207,7 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
         setCampaignNotice("예약을 취소했습니다. 같은 내용으로 다시 작성합니다.");
         historyActionFocusRef.current = campaign.id;
         await refresh(true);
-        router.push(`/console/events/${encodeURIComponent(eventId)}/messages/compose?edit=${encodeURIComponent(campaign.id)}${searchParams.get("closeReturn") ? `&closeReturn=${encodeURIComponent(searchParams.get("closeReturn") ?? "")}` : ""}`);
+        router.push(`/console/events/${encodeURIComponent(eventId)}/messages/compose?edit=${encodeURIComponent(campaign.id)}`);
         return;
       }
       if (editIntent) {
@@ -2410,8 +2325,7 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
     }
     setStagedConfirm(null);
     setDetailCampaignId(null);
-    const closeValue = searchParams.get("closeReturn");
-    router.push(`/console/events/${encodeURIComponent(eventId)}/messages/compose?copy=${encodeURIComponent(source.id)}${closeValue ? `&closeReturn=${encodeURIComponent(closeValue)}` : ""}`);
+    router.push(`/console/events/${encodeURIComponent(eventId)}/messages/compose?copy=${encodeURIComponent(source.id)}`);
   }
 
   // W20 compose entry (compose mode only): ?copy/?edit/?template read against
@@ -2589,8 +2503,7 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
     // recipients and schedule stay cleared, no confirm state carries over).
     // loadComposeEntry performs the same live-row + guard checks on arrival.
     setDetailCampaignId(null);
-    const closeValue = searchParams.get("closeReturn");
-    router.push(`/console/events/${encodeURIComponent(eventId)}/messages/compose?copy=${encodeURIComponent(campaign.id)}${closeValue ? `&closeReturn=${encodeURIComponent(closeValue)}` : ""}`);
+    router.push(`/console/events/${encodeURIComponent(eventId)}/messages/compose?copy=${encodeURIComponent(campaign.id)}`);
   }
 
   if (state.kind === "loading" || (state.kind === "ready" && loadedMessageEventRef.current !== eventId)) {
@@ -3699,8 +3612,7 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
                 // compose screen re-validates the live row on arrival. Receipt
                 // and capability gates live in loadComposeEntry + apply guards.
                 setDetailCampaignId(null);
-                const closeValue = searchParams.get("closeReturn");
-                router.push(`/console/events/${encodeURIComponent(eventId)}/messages/compose?copy=${encodeURIComponent(target.id)}${closeValue ? `&closeReturn=${encodeURIComponent(closeValue)}` : ""}`);
+                router.push(`/console/events/${encodeURIComponent(eventId)}/messages/compose?copy=${encodeURIComponent(target.id)}`);
               }}
               onEditReservation={(campaign) => {
                 // Q1: the list never edits in place. Confirm the cancel first
@@ -3795,34 +3707,11 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
           ) : messagesLocked ? <ProductButton variant="primary" type="button" disabled title={messagesLockReason}>메시지 보내기</ProductButton> : <ProductLink
             id="message-compose-open"
             variant="primary"
-            href={`/console/events/${encodeURIComponent(eventId)}/messages/compose${searchParams.get("closeReturn") ? `?closeReturn=${encodeURIComponent(searchParams.get("closeReturn") ?? "")}` : ""}`}
+            href={`/console/events/${encodeURIComponent(eventId)}/messages/compose`}
           >
             메시지 보내기
           </ProductLink>}
         </>
-      ) : undefined}
-      closeSnapshot={state.closeSnapshot}
-      closeNoticeStatus={closeNoticeStatus}
-      closeArchiveOpen={archiveConfirm}
-      closeArchiveControl={state.canManage && state.canArchive && state.stage === "ENDED" && state.closeSnapshot.archiveAvailable && !state.closeSnapshot.registrationOpen && state.closeSnapshot.openModules.length === 0 ? (
-        <div className={styles.closeArchive}>
-          {archiveConfirm ? <StageTransitionConfirmation label="보관" busy={busyAction === "archive"} disabled={busyAction !== null} cancelDisabled={busyAction !== null} retry={archiveUnresolved}
-            onConfirm={() => void archiveFromCloseFlow()}
-            onCancel={() => {
-              if (inFlightRef.current || archiveUnresolved && !confirmLeaveForArchive()) return;
-              setArchiveConfirm(false);
-              requestAnimationFrame(() => document.querySelector<HTMLButtonElement>("[data-close-inline-archive]")?.focus());
-            }}>
-            {archiveError ? <p role="alert">{archiveError}</p> : null}
-            <p>보관 후에는 메시지를 포함한 모든 쓰기가 잠깁니다. 작성 중이거나 예약·연결 대기인 안내도 더 실행할 수 없으므로 대상·내용·발송 결과를 먼저 확인하세요.</p>
-          </StageTransitionConfirmation> : <ProductButton type="button" variant="secondary" data-close-inline-archive data-close-linear-next
-            disabled={busyAction !== null}
-            onClick={() => {
-              if (inFlightRef.current || !confirmLeaveForArchive()) return;
-              setArchiveError(null);
-              setArchiveConfirm(true);
-            }}>다음: 보관</ProductButton>}
-        </div>
       ) : undefined}
       eventId={eventId}
       eventName={state.eventName}
@@ -3830,27 +3719,17 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
         <>
           {campaignNotice ? <ConsoleNotice tone={campaignNotice.kind} role="status">{campaignNotice.message}</ConsoleNotice> : null}
           {handoffNotice && !messagesLocked ? <ConsoleNotice tone="info" role="status" id="handoff-notice">{handoffNotice}</ConsoleNotice> : null}
-          {/* The close hub lives on the writing screen during a handoff, so its archive result surfaces here too. */}
-          {archiveError ? <ConsoleNotice tone="danger" role="alert">{archiveError}</ConsoleNotice> : null}
-          {archiveNotice && !archived ? <ConsoleNotice tone="success" role="status">{archiveNotice}</ConsoleNotice> : null}
         </>
       ) : (
         <>
-          {archiveError ? <ConsoleNotice tone="danger" role="alert">{archiveError}</ConsoleNotice> : null}
-          {archiveNotice && !archived ? <ConsoleNotice tone="success" role="status">{archiveNotice}</ConsoleNotice> : null}
           {archived ? (
-            <ConsoleNotice tone={archiveNotice ? "success" : "info"} role="status">
-              {archiveNotice ? `${archiveNotice} ` : ""}보관된 행사는 읽기 전용입니다. 발송 기록은 볼 수 있지만 새로 발송·예약·취소할 수 없습니다.
+            <ConsoleNotice tone="info" role="status">
+              보관된 행사는 읽기 전용입니다. 발송 기록은 볼 수 있지만 새로 발송·예약·취소할 수 없습니다.
             </ConsoleNotice>
           ) : null}
           {state.canManage && !state.canWriteMessages && !archived ? (
             <ConsoleNotice tone="warning" role="status">
               이 행사에 대한 메시지 쓰기 권한이 없습니다. 새로 작성·발송·취소할 수 없습니다. 발송 기록과 템플릿 내용은 확인할 수 있습니다.
-            </ConsoleNotice>
-          ) : null}
-          {state.canManage && !state.canArchive && !archived && state.stage === "ENDED" ? (
-            <ConsoleNotice tone="warning" role="status">
-              보관(행사 단계 변경) 권한이 없습니다. 마감 보관은 설정 쓰기 권한이 있는 운영자에게 요청하세요.
             </ConsoleNotice>
           ) : null}
           {handoffNotice ? <ConsoleNotice tone="info" role="status" id="handoff-notice">{handoffNotice}</ConsoleNotice> : null}

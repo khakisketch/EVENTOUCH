@@ -13,7 +13,6 @@ import BigRows, { BigRow } from "../../../console-ui/BigRows";
 import ConsoleNotice from "../../../console-ui/ConsoleNotice";
 import ConsolePage from "../../../console-ui/ConsolePage";
 import ConsoleStatePanel from "../../../console-ui/ConsoleStatePanel";
-import { readCloseSnapshot } from "../../../console-event-close";
 import { useBoardData } from "../live-board/use-board-data";
 import { useRunCommand } from "../live-board/use-run-command";
 import { parseNotices, phoneStateOf } from "../notices/notice-model";
@@ -33,11 +32,10 @@ const FAILED = "행사 설정을 불러오지 못했습니다.";
 // 이 화면에는 TV 상태가 없다: 다시 읽을 것은 행사 하나뿐이다.
 const NO_TVS = { reload: async () => null };
 
-/** 예전 주소가 가리키던 것: 저장해 둔 링크와 마감 안내가 그대로 맞는 자리로 간다. */
+/** 예전 주소가 가리키던 것: 저장해 둔 링크가 맞는 자리로 간다. */
 function oldAddress(url: URL): { go: string } | { open: Part } | null {
   const base = url.pathname.replace(/\/settings\/?$/, "");
-  const step = url.searchParams.get("closeStep");
-  if (url.hash === "#settings-stage" || step === "end" || step === "archive") return { go: `${base}${step ? `?closeStep=${step}` : ""}#event-stage` };
+  if (url.hash === "#settings-stage") return { go: `${base}#event-stage` };
   if (url.hash === "#settings-intake") return { go: `${base}/participants/registration${url.search}` };
   if (url.hash === "#settings-basics") return { open: "basics" };
   const open = url.searchParams.get("open");
@@ -100,7 +98,7 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
   const close = () => setPart(null);
   const shared = { eventId, settling, send, onSaved: saved, onClose: close };
   return (
-    <ConsolePage pageId="settings" eventId={eventId} eventName={eventName || undefined} closeSnapshot={readCloseSnapshot(event, workspace)}>
+    <ConsolePage pageId="settings" eventId={eventId} eventName={eventName || undefined}>
       {archived ? <ConsoleNotice tone="info" role="status">보관한 행사라 고칠 수 없습니다.</ConsoleNotice>
         : !Object.values(allowed).some(Boolean) ? <ConsoleNotice tone="info" role="status">이 계정은 볼 수만 있습니다. 고치려면 담당 운영자에게 권한을 요청하세요.</ConsoleNotice> : null}
       <div aria-live="polite" aria-atomic="true">{done ? <ConsoleNotice tone="success" role="status" action={{ label: "닫기", onClick: () => setDone("") }}>{done}</ConsoleNotice> : null}</div>

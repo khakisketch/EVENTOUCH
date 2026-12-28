@@ -22,7 +22,6 @@ import ListRow from "../../console-ui/ListRow";
 import StatusPill from "../../console-ui/StatusPill";
 import { CheckIcon, ChevronRightIcon, MegaphoneIcon, PlusIcon, RefreshIcon } from "../../console-ui/ConsoleIcons";
 import { CalendarIcon, MapPinIcon } from "../../admin-icons";
-import { eventCloseHref, readCloseSnapshot } from "../../console-event-close";
 import styles from "./event-overview.module.css";
 import board from "./event-overview-board.module.css";
 import { consoleFetch, subscribeConsoleFreshness } from "../../../../lib/console-api";
@@ -522,14 +521,14 @@ export default function EventOverview({ eventId }: { eventId: string }) {
         const canManageEvent = accounts.some((account) =>
           ["AGENCY", "MANAGER"].includes(text(account.role))
         );
-        const closeSnapshot = readCloseSnapshot(event, workspace);
+        const archiveProof = asRecord(workspace.archivePreconditions);
         const clients = records(bootstrap.clients);
         const client = clients.find((item) => item.id === event.clientId);
         const sourceAvailability = asRecord(workspace.reportSourceAvailability);
         const completeRecords = (value: unknown) => Array.isArray(value) && records(value).length === value.length;
         const participantsAvailable = (canManageEvent ? sourceAvailability?.participants === true : workspace.participantsAvailable === true) && completeRecords(workspace.participants);
         const checksAvailable = (canManageEvent ? sourceAvailability?.checks === true : workspace.checksAvailable === true) && completeRecords(workspace.checks);
-        const modulesAvailable = closeSnapshot.modulesAvailable;
+        const modulesAvailable = archiveProof?.modulesAvailable === true;
         const participantRows = records(workspace.participants).filter(
           (person) => String(person.status || "").toUpperCase() !== "CANCELLED"
         );
@@ -707,8 +706,8 @@ export default function EventOverview({ eventId }: { eventId: string }) {
             recent: checks,
             registrationOpen: workspace.registrationOpen === true,
             openEntryDeskCount,
-            archiveUnavailable: [!closeSnapshot.participantsAvailable ? "참가자" : "", !closeSnapshot.registrationAvailable ? "접수" : "", !closeSnapshot.modulesAvailable ? "참여 프로그램" : ""].filter(Boolean),
-            openModules: closeSnapshot.openModules.length,
+            archiveUnavailable: [archiveProof?.participantsAvailable !== true ? "참가자" : "", archiveProof?.registrationAvailable !== true ? "접수" : "", !modulesAvailable ? "참여 프로그램" : ""].filter(Boolean),
+            openModules: number(archiveProof?.openModules),
             formVersion: number(workspace.publishedVersion),
             pagePublished: Boolean(text(pageExperience?.publishedAt)),
             pageDraftDiffers: number(pageExperience?.draftVersion) !== number(pageExperience?.publishedVersion),
@@ -1126,7 +1125,7 @@ export default function EventOverview({ eventId }: { eventId: string }) {
     { id: "ENDED", label: eventStageLabel("ENDED"), items: [
       { key: "intake-closed", label: "참가 접수", state: overview.registrationOpen ? "warn" : "done", text: overview.registrationOpen ? "접수 설정이 아직 열려 있어요" : "접수가 닫혀 있어요",
         action: overview.registrationOpen ? "접수 설정" : undefined, href: overview.registrationOpen ? `${base}/participants/registration` : undefined },
-      { key: "report", label: "결과 보고서", state: "info", text: `보고서 ${getReportStatus(overview)}`, action: "행사 마감", href: eventCloseHref(eventId) },
+      { key: "report", label: "결과 보고서", state: "info", text: `보고서 ${getReportStatus(overview)}`, action: "행사 마감", href: `${base}/reports` },
     ] },
     { id: "ARCHIVED", label: eventStageLabel("ARCHIVED"), items: [] },
   ];
@@ -1134,7 +1133,7 @@ export default function EventOverview({ eventId }: { eventId: string }) {
   // 행사 설정에서 옮겨 온 전환과 같은 사전 확인: 보관 전제를 읽지 못했거나 열린 참여 프로그램이 있으면 확인 단계 전에 막는다(서버가 다시 확인).
   const stageGuard = stageTransitionGuard({ next: nextStageId, openEntryDeskCount: overview.openEntryDeskCount, archiveDataUnavailable: overview.archiveUnavailable.length > 0, registrationOpen: overview.registrationOpen, openModules: overview.openModules });
   const stageBlockedBy = stageGuard === "NO_ENTRY_DESK" ? { text: "입장 데스크를 하나 이상 가동하세요.", action: "입장 데스크 열기", href: `${base}/operations` }
-    : stageGuard === "ARCHIVE_DATA_UNAVAILABLE" ? { text: `${overview.archiveUnavailable.join(" · ")} 상태를 확인할 수 없어 보관할 수 없어요. 새로고침해도 계속되면 조직 관리자에게 문의하세요.`, action: "마감 조건 확인", href: eventCloseHref(eventId) }
+    : stageGuard === "ARCHIVE_DATA_UNAVAILABLE" ? { text: `${overview.archiveUnavailable.join(" · ")} 상태를 확인할 수 없어 보관할 수 없어요. 새로고침해도 계속되면 조직 관리자에게 문의하세요.`, action: "마감 조건 확인", href: `${base}/reports` }
     : stageGuard === "ARCHIVE_OPEN_WORK" ? { text: "접수를 닫고, 진행 중인 참여 프로그램도 모두 닫아야 해요.", ...(overview.registrationOpen ? { action: "접수 설정", href: `${base}/participants/registration` } : { action: "참여 프로그램 닫기", href: `${base}/programs` }) } : null;
   const stageCard = stageIndex >= 0 ? (
     <StageProgress key={currentStage} stages={stageEntries} currentId={currentStage} nextBlocked={stageBlockedBy} eventId={eventId}
@@ -1394,7 +1393,7 @@ export default function EventOverview({ eventId }: { eventId: string }) {
             <ConsoleSection headingId="event-close-status-heading" title={currentStage === "ARCHIVED" ? "보관된 행사 마감 확인" : "행사 마감"} description="자동으로 단계를 바꾸지 않습니다." className={styles.regionStatus}>
               <div className={styles.closeStatus}>
                 <p>공개 접수 종료{overview.registrationOpen ? " · 접수 설정 열림" : ""} · 보고서 {getReportStatus(overview)} · {stageText}</p>
-                <Link className="button button-secondary" href={eventCloseHref(eventId)}>{currentStage === "ARCHIVED" ? "행사 마감 확인" : "행사 마감 시작"}</Link>
+                <Link className="button button-secondary" href={`${base}/reports`}>결과 보고서 보기</Link>
               </div>
             </ConsoleSection>
           ) : null}

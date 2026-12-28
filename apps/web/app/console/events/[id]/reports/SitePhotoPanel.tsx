@@ -105,19 +105,19 @@ export default function SitePhotoPanel({ photos, sources, urls, failed, usedIds,
           })}
         </ul>
       ) : (
-        <p className={styles.empty}>{filter === "used" ? "슬라이드에 넣은 사진이 없습니다." : "올라온 현장 사진이 없습니다. 「올리기」로 사진을 올리거나 포토 참여에서 가져오세요."}</p>
+        <p className={styles.empty}>{filter === "used" ? "슬라이드에 넣은 사진이 없습니다." : "올라온 현장 사진이 없습니다. 「올리기」로 올리거나 참가자 사진을 가져오세요."}</p>
       )}
       {canImport ? (
-        <ProductButton type="button" variant="secondary" disabled={!candidates.length} title={candidates.length ? undefined : "가져올 수 있는 승인 사진이 없습니다. 포토 참여에서 사진을 승인하세요."}
+        <ProductButton type="button" variant="secondary" disabled={!candidates.length} title={candidates.length ? undefined : "가져올 수 있는 사진이 없습니다. 「사진·게시글」에서 먼저 승인하세요."}
           onClick={() => { setImportError(""); setImportDone(""); setImportOpen(true); }}>
           참가자 사진 가져오기{candidates.length ? ` (${candidates.length})` : ""}
         </ProductButton>
       ) : null}
       {importDone ? <p className={styles.empty} role="status">{importDone}</p> : null}
-      <ProductLink variant="ghost" href={importHref}>포토 참여 보기</ProductLink>
+      <ProductLink variant="ghost" href={importHref}>사진·게시글 열기</ProductLink>
       {importOpen ? (
         <ConsoleDialog title="참가자 사진 가져오기" busy={importing} onClose={() => { if (!importing) setImportOpen(false); }}
-          description="포토 참여에서 승인한 사진 중 보고서에 쓸 사진을 고르세요."
+          description="「사진·게시글」에서 승인한 사진 가운데 보고서에 쓸 것을 고르세요."
           footer={(
             <>
               <ProductButton type="button" variant="ghost" disabled={importing} onClick={() => setImportOpen(false)}>취소</ProductButton>

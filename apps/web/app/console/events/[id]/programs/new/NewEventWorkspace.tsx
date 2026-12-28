@@ -14,7 +14,6 @@ import { canWriteEvent } from "../../../../../../lib/event-capabilities";
 import { loginHrefForLocation } from "../../../../../auth-redirect";
 import { EVENT_TEMPLATES, TEMPLATE_GROUPS, templateProgramKind, type EventTemplate } from "../../../../../../lib/participation-events";
 import { CONSOLE_PAGES, programKindPage, type ProgramKind } from "../../../../console-navigation";
-import { useEventCloseHandoff } from "../../../../use-event-close-handoff";
 import ProgramTypeIcon from "../ProgramIcons";
 import { templateDrawPath, templateFeatureKey } from "../TemplateChooser";
 import styles from "./new-event.module.css";
@@ -27,13 +26,12 @@ function rec(value: unknown): Record<string, unknown> | null {
 
 export default function NewEventWorkspace({ eventId, kind }: { eventId: string; kind?: ProgramKind }) {
   const router = useRouter();
-  const closeHref = useEventCloseHandoff(eventId);
   const [access, setAccess] = useState<Access>({ kind: "loading" });
   const [picked, setPicked] = useState<string | null>(null);
-  const listHref = closeHref(`/console/events/${encodeURIComponent(eventId)}/programs${kind ? `/${encodeURIComponent(kind)}` : ""}`);
+  const listHref = `/console/events/${encodeURIComponent(eventId)}/programs${kind ? `/${encodeURIComponent(kind)}` : ""}`;
   const templates = EVENT_TEMPLATES.filter((template) => !kind || templateProgramKind(template) === kind);
   const backLabel = kind ? CONSOLE_PAGES[programKindPage(kind)].label : "라이브 이벤트";
-  const settingsHref = closeHref(`/console/events/${encodeURIComponent(eventId)}/settings#settings-features`);
+  const settingsHref = `/console/events/${encodeURIComponent(eventId)}/settings#settings-features`;
 
   useEffect(() => {
     let live = true;
@@ -81,8 +79,8 @@ export default function NewEventWorkspace({ eventId, kind }: { eventId: string; 
   function next() {
     if (!chosen || locked || isOff(chosen)) return;
     router.push(chosen.action === "module"
-      ? closeHref(`/console/events/${encodeURIComponent(eventId)}/programs?create=${encodeURIComponent(chosen.moduleType)}`)
-      : closeHref(templateDrawPath(chosen, eventId)));
+      ? `/console/events/${encodeURIComponent(eventId)}/programs?create=${encodeURIComponent(chosen.moduleType)}`
+      : templateDrawPath(chosen, eventId));
   }
 
   return (

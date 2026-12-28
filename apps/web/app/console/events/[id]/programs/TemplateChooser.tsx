@@ -13,7 +13,6 @@ import styles from "./programs.module.css";
 
 type Props = {
   eventId: string;
-  closeHref: (target: string) => string;
   /** 행사 설정 > 사용 기능, where a switched-off type is turned on. */
   settingsHref: string;
   /** Types switched off in 행사 설정; their module tiles are disabled with the reason. */
@@ -41,7 +40,7 @@ export function templateFeatureKey(template: EventTemplate): "draw" | "poll" {
   return drawFeatureKey(template);
 }
 
-export function TemplateGroups({ eventId, closeHref, settingsHref, isTypeEnabled, isDrawEnabled, disabled, onPickModule, kind }: Props) {
+export function TemplateGroups({ eventId, settingsHref, isTypeEnabled, isDrawEnabled, disabled, onPickModule, kind }: Props) {
   const templates = EVENT_TEMPLATES.filter((template) => !kind || templateProgramKind(template) === kind);
   return (
     <div className={styles.templateGroups}>
@@ -71,7 +70,7 @@ export function TemplateGroups({ eventId, closeHref, settingsHref, isTypeEnabled
                     <span className={`${styles.templateTile} ${styles.templateTileOff}`} aria-disabled="true" data-template={template.id}>{body}</span>
                   ) : (
                     <ProductLink className={styles.templateTile} data-template={template.id}
-                      href={closeHref(template.id === "vote" ? `/console/events/${encodeURIComponent(eventId)}/draws/vote` : `/console/events/${encodeURIComponent(eventId)}/draws${template.query ? `?${template.query}` : ""}${template.hash}`)}>{body}</ProductLink>
+                      href={template.id === "vote" ? `/console/events/${encodeURIComponent(eventId)}/draws/vote` : `/console/events/${encodeURIComponent(eventId)}/draws${template.query ? `?${template.query}` : ""}${template.hash}`}>{body}</ProductLink>
                   )}
                 </li>
               );

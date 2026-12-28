@@ -38,8 +38,6 @@ import uiStyles from "../../../console-ui/console-ui.module.css";
 import { CheckIcon, ChevronRightIcon, CopyIcon, DownloadIcon, FilterIcon, MessageIcon, MoreIcon, PlusIcon, RefreshIcon, SearchIcon, UploadIcon, UsersIcon, XIcon } from "../../../console-ui/ConsoleIcons";
 import { UNCONFIRMED_WRITE_CLOSE_MESSAGE, useConsoleDraftGuard } from "../../../console-draft-guard";
 import { buildApprovedMessageHandoffHref, buildMessageHandoffHref } from "../../../console-handoff";
-import { useEventCloseHandoff } from "../../../use-event-close-handoff";
-import { readCloseSnapshot, type CloseSnapshot } from "../../../console-event-close";
 import styles from "./participants.module.css";
 import ParticipantEditor from "./ParticipantEditor";
 import ImportWizard from "./import/ImportWizard";
@@ -117,7 +115,6 @@ type ListState =
   | { kind: "failed"; message: string; reason?: ConsoleStateReason }
   | {
       kind: "ready";
-      closeSnapshot: CloseSnapshot;
       eventName: string;
       eventMeta: ConsoleEventMeta;
       eventStage: string;
@@ -511,7 +508,6 @@ function participantRecordMatches(value: unknown, id: string, status?: string): 
 export default function ParticipantList({ eventId, register = false }: { eventId: string; register?: boolean }) {
   const listPageId = register ? "participantOnsite" : "participants";
   const [importOpen, setImportOpen] = useState(false);
-  const closeHref = useEventCloseHandoff(eventId);
   const router = useRouter();
   const confirmAction = useActionConfirm();
   const activeEventRef = useRef(eventId);
@@ -1196,7 +1192,6 @@ export default function ParticipantList({ eventId, register = false }: { eventId
       }
       setState({
         kind: "ready",
-        closeSnapshot: readCloseSnapshot(event, workspace),
         eventName:
           event && typeof event.name === "string" ? event.name : eventId,
         eventMeta: {
@@ -2361,7 +2356,6 @@ export default function ParticipantList({ eventId, register = false }: { eventId
   return (
     <ConsolePage
       pageId={listPageId}
-      closeSnapshot={state.closeSnapshot}
       eventId={eventId}
       eventName={state.eventName}
       className={styles.workbenchPage}
@@ -2505,7 +2499,7 @@ export default function ParticipantList({ eventId, register = false }: { eventId
                   <ProductLink
                     id="roster-approved-message"
                     className="button button-secondary"
-                    href={closeHref(buildApprovedMessageHandoffHref(eventId, approvedHandoffIds))}
+                    href={buildApprovedMessageHandoffHref(eventId, approvedHandoffIds)}
                   >
                     승인자 메시지 작성
                   </ProductLink>
@@ -2728,7 +2722,7 @@ export default function ParticipantList({ eventId, register = false }: { eventId
                     id="roster-send-message"
                     className={`button button-secondary ${styles.selectionButton}`}
                     aria-describedby="roster-message-scope"
-                    href={closeHref(handoffHref)}
+                    href={handoffHref}
                   >
                     <MessageIcon /> 메시지 작성 <span>{hiddenSelectedCount ? `· 전체 ${handoffIds.length}명` : ""}</span>
                   </ProductLink>
@@ -2981,7 +2975,7 @@ export default function ParticipantList({ eventId, register = false }: { eventId
                           <dt>연락처</dt>
                           <dd className={styles.sheetContact}>
                             <span>{maskPhone(selectedPerson.phone)}</span>
-                            {sheetView.showMessage ? <ProductLink variant="secondary" className={styles.sheetMessage} href={closeHref(buildMessageHandoffHref(eventId, [selectedPerson.id], selectedPerson.status))}>
+                            {sheetView.showMessage ? <ProductLink variant="secondary" className={styles.sheetMessage} href={buildMessageHandoffHref(eventId, [selectedPerson.id], selectedPerson.status)}>
                               <MessageIcon />메시지 작성</ProductLink> : null}
                           </dd>
                         </div>
@@ -3002,7 +2996,7 @@ export default function ParticipantList({ eventId, register = false }: { eventId
                   <section className={styles.sheetSection} aria-labelledby={`sheet-onsite-${selectedPerson.id}`}>
                     <div className={styles.sheetSectionHead}>
                       <h3 id={`sheet-onsite-${selectedPerson.id}`}>현장 기록</h3>
-                      <ProductLink variant="ghost" className={styles.sheetLink} href={closeHref(`/console/events/${encodeURIComponent(eventId)}/operations`)}>입장·퇴장<ChevronRightIcon /></ProductLink>
+                      <ProductLink variant="ghost" className={styles.sheetLink} href={`/console/events/${encodeURIComponent(eventId)}/operations`}>입장·퇴장<ChevronRightIcon /></ProductLink>
                     </div>
                     <p className={styles.sheetPresence}>{presenceSentence(selectedPerson)}</p>
                     {selectedPerson.status === "APPROVED" && (canMutateStatus || (canEditParticipant && !participantsLocked)) ? (

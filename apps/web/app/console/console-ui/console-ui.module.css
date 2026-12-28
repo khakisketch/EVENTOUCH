@@ -1128,25 +1128,6 @@
     display: none;
   }
 }
-.closeReturn {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: var(--s3);
-}
-
-/* Archive swap guard: positions 6/7 exchange the "next" link for the confirm
-   group in place, so reserve the tallest copy height and the confirm control
-   below never moves. Longer copy still grows; older engines keep the px line. */
-.closeLeadStable {
-  min-height: calc(var(--s1) + 96px);
-  min-height: calc(var(--s1) + 4lh);
-}
-
-.closeReturn p {
-  margin: var(--s1) 0 0;
-}
 .sectionTitle[tabindex="-1"] {
   scroll-margin-block-start: var(--s5);
 }
@@ -1154,11 +1135,6 @@
 .sectionTitle[tabindex="-1"]:focus {
   outline: 3px solid var(--focus);
   outline-offset: 3px;
-}
-.closeOptional {
-  flex-basis: 100%;
-  color: var(--muted);
-  font-size: var(--small);
 }
 
 /* Persistent task panels retain drafts and command receipts while hidden. */

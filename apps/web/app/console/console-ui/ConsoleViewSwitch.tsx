@@ -111,22 +111,7 @@ export function OverviewViewSwitch({ eventId, current, inert }: { eventId: strin
 }
 
 /**
- * 결과 보고서: 행사 마감 | 보고서. On the report screen the two are its own in-page tabs (`tabs`, ConsoleSectionNav
- * variant="switch": arrow keys, aria-selected and the address fragment are theirs). While the report loads or fails, the same two
- * segments stand as links so the row keeps its place. 현장 사진 관리 is its own menu row and 기간 분석 a tab of 참가자 현황.
- */
-export function ReportViewSwitch({ eventId, current, tabs, inert, lone }: { eventId: string; current: "reports"; tabs?: ReactNode; inert?: boolean; lone?: boolean }) {
-  return (
-    <ConsoleViewSwitch eventId={eventId} current={current} ariaLabel="결과 보고서 화면" tabs={tabs} inert={inert} lone={lone}
-      items={tabs ? [] : [
-        { pageId: "reports", label: "행사 마감", href: `${consolePageHref("reports", eventId) ?? ""}#event-close` },
-        { pageId: "reports", label: "보고서" },
-      ]} />
-  );
-}
-
-/**
- * The tab row of the screen a menu row lights, by page: 참가자 양식 설정, 참가자 현황 and 결과 보고서 hold more than (the 럭키드로우·투표/설문
+ * The tab row of the screen a menu row lights, by page: 참가자 양식 설정 and 참가자 현황 hold more than (the 럭키드로우·투표/설문
  * switches are gone since 2026-12-22: their screens are entered from 라이브 이벤트 현황)
  * one screen, so each draws its switch in the header's one `titleSwitch` slot, loading and failed states included.
  */
@@ -138,9 +123,6 @@ export function pageViewSwitch(pageId: ConsolePageId, eventId: string, inert?: b
     case "overview":
     case "analysis":
       return <OverviewViewSwitch eventId={eventId} current={pageId} inert={inert} />;
-    case "reports":
-      // lone: the screen opens on 보고서 alone, so the loading row draws nothing either and the header does not jump.
-      return <ReportViewSwitch eventId={eventId} current={pageId} inert={inert} lone />;
     default:
       return null;
   }

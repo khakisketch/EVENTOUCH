@@ -5,7 +5,6 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import QRCode from "react-qr-code";
-import { consoleFetch } from "../../../../../lib/console-api";
 import { consentTemplate } from "../../../../../lib/consent-template";
 import { copyText } from "../../../../../lib/copy-text";
 import { eulParticle } from "../../../../../lib/korean-particle.cjs";
@@ -14,6 +13,7 @@ import StepDialog, { QUIT_EDITING, type StepQuit } from "../../../console-ui/Ste
 import { StepChips, StepChoice, StepInput, StepLine, StepNote, StepRow, StepTextarea } from "../../../console-ui/StepParts";
 import { friendlyError } from "../live-board/live-board-model";
 import { useRunCommand } from "../live-board/use-run-command";
+import { readEvent } from "../read-event";
 import {
   CONSENT_MAX, CONTACT_MAX, COUNT_CHIPS, approvalWords, capacityWords, closedForGood, consentWords, countProblem, intakeOf, openCalls, publishCall, registerUrl, ruleCalls, ruleOf, tidyContact, verificationWords,
   type Call, type Intake, type IntakeRule, type RuleKey,
@@ -47,13 +47,8 @@ export default function IntakeSteps({ eventId, start, can = () => true, onClose,
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
 
   const read = useCallback(async (): Promise<Intake | null> => {
-    try {
-      const response = await consoleFetch(`/api/events/${encodeURIComponent(eventId)}/bootstrap`, { cache: "no-store" });
-      const state = response.ok ? ((await response.json()) as { state?: { events?: Array<Record<string, unknown> | null>; workspaces?: Record<string, Record<string, unknown> | undefined> } }).state : null;
-      const event = state?.events?.find((item) => item?.id === eventId);
-      const workspace = state?.workspaces?.[eventId];
-      return event && workspace ? intakeOf(event, workspace) : null;
-    } catch { return null; }
+    const latest = await readEvent(eventId);
+    return latest ? intakeOf(latest.event, latest.workspace) : null;
   }, [eventId]);
   const load = useCallback(async () => {
     setFailed(false);

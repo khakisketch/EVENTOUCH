@@ -75,7 +75,7 @@ const wantsSetup = (query: URLSearchParams, hash: string) =>
   query.has("setup") || query.has("assignAccount") || hash.startsWith("#ops-");
 
 // The booth sections moved to the 부스 tab (X3, 2026-12-08). Old setup addresses that name one of them (X5) are carried there
-// with their hash and every other query (closeReturn, handoffs); only `setup` is dropped.
+// with their hash and every other query (handoffs); only `setup` is dropped.
 const BOOTH_ANCHORS = new Set(["#ops-booths", "#ops-booth-mode", "#ops-stamp-goal", "#ops-booth-map"]);
 
 type StepOutcome = { ok: true } | { ok: false; message?: string; unconfirmed?: "prepare" | "stage" };

@@ -30,7 +30,7 @@ function stageButton(event: DrawEvent, runnable: boolean): { label: string; prim
   return { label: `무대에서 ${RUN_LABEL[event.kind]}`, primary: true };
 }
 
-export default function DrawEventRow({ event, eventId, featureOn, canRun, screenAction, closeHref, selected = true, previewSlot = null, screenControls = null, onRemove, removeDisabled = false }: {
+export default function DrawEventRow({ event, eventId, featureOn, canRun, screenAction, selected = true, previewSlot = null, screenControls = null, onRemove, removeDisabled = false }: {
   /** 무대 럭키드로우 삭제(owner 2026-12-22). */
   onRemove?: () => void;
   removeDisabled?: boolean;
@@ -44,7 +44,6 @@ export default function DrawEventRow({ event, eventId, featureOn, canRun, screen
   canRun: boolean;
   /** 대형 화면에 띄우기 / 내리기; null when this item or account cannot. */
   screenAction: ScreenActionProps | null;
-  closeHref: (target: string) => string;
 }) {
   const facts: EventFacts = { status: event.status, configured: event.configured, hasResult: event.hasResult, rewardCount: event.rewardCount };
   let pill = eventPill(facts);
@@ -53,8 +52,7 @@ export default function DrawEventRow({ event, eventId, featureOn, canRun, screen
   const state = event.status === "OPEN" ? "live" : event.status === "CLOSED" ? "done" : "prep";
   const base = `/console/events/${encodeURIComponent(eventId)}`;
   // The ranked vote has its own address (순위 투표, v1.2); the other stage items stay on 무대 진행.
-  const stageHref = closeHref(event.kind === "vote" ? `${base}/draws/vote` : `${base}/draws${event.hash}`);
-  // 경품 지급 is not an event-close destination, so the link is plain (closeHref would throw while a close handoff is active).
+  const stageHref = event.kind === "vote" ? `${base}/draws/vote` : `${base}/draws${event.hash}`;
   const rewardsHref = `${base}/rewards`;
   const button = stageButton(event, canRun && featureOn);
   // One orange per row: the stage link owns it while it has something to run; otherwise the named screen button does, and comes first.
@@ -93,7 +91,7 @@ export default function DrawEventRow({ event, eventId, featureOn, canRun, screen
           {!featureOn ? (
             <p className={styles.featureOff} role="note">
               이 유형이 꺼져 있습니다.{" "}
-              <ProductLink href={closeHref(`${base}/settings#settings-features`)}>행사 설정</ProductLink>에서 기능을 먼저 켜세요.
+              <ProductLink href={`${base}/settings#settings-features`}>행사 설정</ProductLink>에서 기능을 먼저 켜세요.
             </p>
           ) : null}
           <ul className={styles.factList} aria-label={`${event.title} 현황`}>

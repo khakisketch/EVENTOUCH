@@ -1,12 +1,10 @@
 import { VStack } from "@astryxdesign/core/VStack";
-import { Suspense, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { CONSOLE_PAGES, MENU_USE_FEATURE, consolePageDescription, consolePageHref, pageBackOf, railPageFor, type ConsolePageId } from "../console-navigation";
 import ConsolePageHeader, { type ConsolePageBack } from "./ConsolePageHeader";
 import styles from "./console-ui.module.css";
-import EventCloseReturn from "./EventCloseReturn";
 import FeatureUseSwitch from "./FeatureUseSwitch";
 import { SectionTabsSlot } from "./SectionTabs";
-import type { CloseSnapshot } from "../console-event-close";
 
 type ConsolePageProps = {
   pageId: ConsolePageId;
@@ -35,24 +33,10 @@ type ConsolePageProps = {
   sectionLayout?: "stack" | "sidebar";
   children: ReactNode;
   className?: string;
-  closeSnapshot?: CloseSnapshot;
-  closeNoticeStatus?: string;
-  closeArchiveControl?: ReactNode;
-  closeArchiveOpen?: boolean;
 };
 
 /** "Entered" screens (no menu row, no tab) keep a hairline under their back link and title; 현장 모드 as before. 무대 진행 and 순위 투표 are tabs since v1.2. */
 const ENTERED_PAGE_IDS: readonly ConsolePageId[] = ["participantImport", "live"];
-
-/** The event-close linear flow knows the screens by their old names: the v1.2 menu rows are those screens at thin addresses. */
-function closePageFor(pageId: ConsolePageId): string {
-  if (pageId === "participantRegistration") return "registration";
-  if (pageId === "participantOnsite") return "participants";
-  if (pageId === "drawsVote" || pageId === "drawsRoulette" || pageId === "drawsLucky") return "draws";
-  if (pageId === "messageTemplates" || pageId === "messageScheduled") return "messages";
-  if (pageId.startsWith("programs")) return "programs";
-  return pageId;
-}
 
 /**
  * Phones draw a header's one action on the title row's right (W10, 2026-12-02). These screens carry several header buttons
@@ -96,10 +80,6 @@ export default function ConsolePage({
   sectionLayout = "stack",
   children,
   className,
-  closeSnapshot,
-  closeNoticeStatus,
-  closeArchiveControl,
-  closeArchiveOpen,
 }: ConsolePageProps) {
   const page = CONSOLE_PAGES[pageId];
   // 메뉴에 없는 화면(공지사항·일정·행사장 정보·화면 꾸미기는 행사 설정, 옛 종류별 화면은 이벤트 진행)은 들어온 곳으로 돌아가는 링크를 위에 둔다.
@@ -134,9 +114,6 @@ export default function ConsolePage({
         actionsBelow={ACTIONS_BELOW_PAGE_IDS.includes(pageId)}
       />
       {page.scope === "event" && eventId?.trim() ? <SectionTabsSlot /> : null}
-      {eventId && ["settings", "participants", "participantOnsite", "participantRegistration", "programs", "programsDraw", "programsPoll", "programsQuiz", "programsQa", "programsSurvey", "programsPhoto", "programsBoard", "draws", "drawsVote", "drawsRoulette", "drawsLucky", "messages", "messageTemplates", "messageScheduled", "messageCompose"].includes(pageId) ? (
-        <Suspense fallback={null}><EventCloseReturn eventId={eventId} pageId={closePageFor(pageId)} snapshot={closeSnapshot} noticeStatus={closeNoticeStatus} archiveControl={closeArchiveControl} archiveOpen={closeArchiveOpen} /></Suspense>
-      ) : null}
       {eventId && !title && MENU_USE_FEATURE[pageId] ? <FeatureUseSwitch eventId={eventId} pageId={pageId} /> : null}
       {toolbar ?? null}
       {feedback ?? null}

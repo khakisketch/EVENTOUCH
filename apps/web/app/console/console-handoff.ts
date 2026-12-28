@@ -103,9 +103,7 @@ export function legacyMessageComposeHref(eventId: string, query: Record<string, 
   const to = first("to");
   if (!to || !to.split(",").some((part) => part.trim())) return null;
   const next = new URLSearchParams({ to });
-  for (const key of ["status", "closeReturn"]) {
-    const value = first(key);
-    if (value !== undefined) next.set(key, value);
-  }
+  const status = first("status");
+  if (status !== undefined) next.set("status", status);
   return `/console/events/${encodeURIComponent(eventId)}/messages/compose?${next.toString()}`;
 }

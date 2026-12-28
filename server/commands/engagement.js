@@ -376,7 +376,8 @@ function updateModuleStatus(ctx, input) {
     throw ctx.fail(400, '화면에 띄우기는 여는 투표·퀴즈에서만 함께 보낼 수 있습니다', 'showOnScreen');
   }
   if (stageStart) guardExpectedDisplay(ctx, input);
-  featureEnabled(ctx, module.type);
+  // 닫거나 비공개로 돌리는 것은 기능을 꺼 둔 행사에서도 된다: 막으면 열린 채로 남아 행사를 보관할 수 없다.
+  if (status === 'OPEN') featureEnabled(ctx, module.type);
   rejectDuringQuizLive(ctx, module);
   // A revealed quiz's answer is already public (phones and the venue screen
   // read `revealed`). Reopening or unpublishing it would accept answers while
