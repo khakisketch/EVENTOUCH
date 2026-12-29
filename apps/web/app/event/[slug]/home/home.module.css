@@ -112,14 +112,6 @@
   text-transform: uppercase;
 }
 
-.eticketTitle {
-  margin: 0;
-  font-family: var(--display-font);
-  font-size: var(--h2);
-  font-weight: 800;
-  letter-spacing: -0.01em;
-}
-
 .eticketSub {
   margin: 0;
   font-size: var(--small);
