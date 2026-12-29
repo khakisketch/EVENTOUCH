@@ -50,7 +50,7 @@ test('recipient picker filters by status, searches contact fields, and reports s
 test('scheduling names the chosen execution mode and a separate simulated path', () => {
   assert.match(SOURCE, /예약 실행 방식/u);
   assert.match(SOURCE, /「지금 보내기」를 눌러야 나갑니다/u);
-  assert.match(SOURCE, /나중에 설정을 켜면 발송될 수 있습니다/u);
+  assert.match(SOURCE, /한 시간 안에 켜지지 않으면 저절로 나가지 않습니다/u);
   assert.match(SOURCE, /연습 예약입니다\. 시각이 되어 「보낸 내역」에서 눌러도 참가자에게는 가지 않습니다/u);
   assert.doesNotMatch(SOURCE, /자동 발송은 지원하지 않습니다/u);
   assert.match(SOURCE, /발송 실행/u);

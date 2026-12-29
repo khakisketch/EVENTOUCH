@@ -8,7 +8,9 @@ const assert = require('node:assert/strict');
 const { testDatabaseUrl } = require('./helpers/postgres-test.cjs');
 const { requestJson } = require('./helpers/postgres-api-server.cjs');
 const { startScreenHarness, createWorld, getScreen, person } = require('./helpers/screen-harness.cjs');
+const crypto = require('node:crypto');
 const { createTvPairing, tvPairing, CODE_TTL_MS } = require('../server/tv-pairing');
+const { createDomainCommands } = require('../server/commands/domain');
 const { baseContentOf, usualContentOf, putScreenContent, returnToBase, dropCheckins } = require('../server/screen-content');
 
 const databaseUrl = testDatabaseUrl();
@@ -57,6 +59,19 @@ nodeTest('a TV number: one TV, one use, ten minutes, and ten wrong guesses per a
   assert.ok(flood.some((item) => item === null), 'one address cannot fill the list');
 });
 
+nodeTest('a full waiting list never turns a new TV away: the address that holds the most gives up its oldest number', () => {
+  let next = 100000;
+  const pairing = createTvPairing({ now: () => 1000, randomCode: () => String(next += 1), maxWaiting: 5 });
+  const venue = pairing.issue('10.0.0.1');
+  const hoard = Array.from({ length: 4 }, () => pairing.issue('10.0.0.9'));
+  const late = pairing.issue('10.0.0.2');
+  assert.match(late.code, /^\d{6}$/);
+  assert.equal(pairing.size(), 5);
+  assert.deepEqual(pairing.check(venue.code, 'a'), { ok: true }, 'a TV that was waiting before keeps its number');
+  assert.deepEqual(pairing.check(hoard[0].code, 'a'), { ok: false, reason: 'UNKNOWN' });
+  assert.deepEqual(pairing.check(hoard[1].code, 'a'), { ok: true });
+});
+
 nodeTest('a TV goes back to what it always shows, however many things went over it', () => {
   const screen = { content: { kind: 'checkins', deskId: 'd1', showSeconds: 10 }, revision: 1 };
   putScreenContent(screen, { kind: 'program', display: { type: 'notice', noticeId: 'n1' } }, 't1');
@@ -92,6 +107,24 @@ nodeTest('입장·퇴장 고객 stays under an event, and taking it down gives b
   assert.equal(screen.revision, before + 1);
   assert.deepEqual(baseContentOf(screen), { kind: 'rotation' });
   assert.deepEqual(usualContentOf({ content: guests }), { kind: 'welcome' }, 'a TV set up before this rule goes back to 환영 화면');
+});
+
+test('TV 연결이 저장되지 않으면 번호를 돌려놓아, 같은 번호로 다시 할 수 있다', async () => {
+  const event = await world.event({ features: ['screen'] });
+  const tv = tvPairing.issue('10.0.0.77');
+  const account = (await harness.database.query('SELECT * FROM accounts WHERE id = $1', [world.ids.manager])).rows[0];
+  const failing = createDomainCommands({
+    ...harness.database,
+    transaction: (work) => harness.database.transaction(async (client) => { await work(client); throw new Error('synthetic commit failure'); }),
+  }, { env: {} });
+  await assert.rejects(failing.execute({
+    eventId: event.id, commandId: `cmd-${crypto.randomUUID()}`, command: 'screen.create', payload: { name: '강의실 TV', pairCode: tv.code },
+    account: { ...account, orgId: account.org_id },
+  }), /synthetic commit failure/);
+  assert.equal(((await world.workspace(event)).screens || []).length, 0);
+  const again = await world.run('manager', event, 'screen.create', { name: '강의실 TV', pairCode: tv.code });
+  ok(again);
+  assert.equal((await getScreen(harness, tv.token)).json.screen.name, '강의실 TV');
 });
 
 test('TV 연결: 번호를 넣으면 그 TV가 가진 주소가 이 행사 화면이 되고, 콘솔에는 주소가 나오지 않는다', async () => {

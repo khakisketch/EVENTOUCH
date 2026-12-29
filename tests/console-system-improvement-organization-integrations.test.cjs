@@ -111,7 +111,7 @@ test('message composer reads the scoped org integrations, never health', () => {
   assert.doesNotMatch(MESSAGES, /fetch\("\/api\/health"|consoleFetch\("\/api\/health"/, 'no health read in the composer');
   assert.match(MESSAGES, /const scopedIntegrations = parseOrgIntegrations\(bootstrap\.integrations\)/, 'scoped integrations land in state');
   assert.match(MESSAGES, /state\.integrations\.connected/, 'send-path display keys off scoped state');
-  assert.match(MESSAGES, /나중에 설정을 켜면 발송될 수 있습니다/, 'explicit automatic reservation explains later activation');
+  assert.match(MESSAGES, /한 시간 안에 켜지지 않으면 저절로 나가지 않습니다/, 'explicit automatic reservation explains later activation');
   assert.match(MESSAGES, /「지금 보내기」를 눌러야 나갑니다/, 'manual reservations stay manual');
   const simLockStart = MESSAGES.indexOf('if (isNewOrgSimOnly(scopedIntegrations))');
   const simLock = MESSAGES.slice(simLockStart, MESSAGES.indexOf('      }', simLockStart));

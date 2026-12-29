@@ -49,6 +49,7 @@ import {
   type CommandResult,
   EMPTY_CAMPAIGN,
   alimtalkReviewView,
+  AUTO_OFF_NOTICE,
   EVENT_OFFSET_CHOICES,
   type EventOffset,
   IMMEDIATE_SEND_NEEDS_CONNECTION,
@@ -2712,7 +2713,7 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
               {campaignDraft.scheduleMode === "AUTO"
                 ? serverCanAuto
                   ? `${formatScheduledInput(campaignDraft.scheduled)}에 자동으로 나갑니다.${effectiveScheduleChoice === "EVENT" ? " 행사 날짜를 바꾸면 함께 옮겨집니다." : ""}`
-                  : `${formatScheduledInput(campaignDraft.scheduled)} 예약. 지금은 서버의 자동 발송이 꺼져 있어, 켜지기 전에는 나가지 않습니다.`
+                  : `${formatScheduledInput(campaignDraft.scheduled)} 예약. ${AUTO_OFF_NOTICE}`
                 : `${formatScheduledInput(campaignDraft.scheduled)}가 지나면 「보낸 내역」에서 「지금 보내기」를 눌러야 나갑니다.`}
             </p>
             {campaignDraft.scheduleMode !== "AUTO" && !(state.kind === "ready" && state.integrations.connected) ? (

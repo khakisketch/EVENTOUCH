@@ -82,10 +82,10 @@ nodeTest('a failing guard turns the rule off with a reason instead of creating a
   assert.equal(workspace.messages.length, 0);
 });
 
-nodeTest('archived events never create automatic notices', () => {
+nodeTest('ended and archived events never create automatic notices', () => {
   const workspace = { ...emptyWorkspace(), participants: [person('a')] };
   workspace.autoNotify = { rules: { confirmed: { enabled: true, body: '안내', enabledAt: '2030-11-01T00:00:00.000Z' } }, notified: { confirmed: [] }, reminderSlots: [] };
-  assert.deepEqual(materializeForEvent(workspace, { id: 'e', date: '2030-11-13', stage: 'ARCHIVED' }, { now: '2030-11-02T03:00:00.000Z' }).created, []);
+  for (const stage of ['ENDED', 'ARCHIVED']) assert.deepEqual(materializeForEvent(workspace, { id: 'e', date: '2030-11-13', stage }, { now: '2030-11-02T03:00:00.000Z' }).created, [], stage);
 });
 
 dbTest('saving a rule baselines current confirmations; the maintenance pass creates and queues exactly one send', async () => {

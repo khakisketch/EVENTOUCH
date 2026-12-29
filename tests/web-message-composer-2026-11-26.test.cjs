@@ -48,7 +48,7 @@ test('a reservation is automatic only where this server can really run it', () =
 test('the execution line states what will really happen and offers the other mode', () => {
   const zone = SOURCE.slice(SOURCE.indexOf('id="campaign-schedule"'), SOURCE.indexOf('className={styles.recordName}'));
   assert.match(zone, /에 자동으로 나갑니다/u);
-  assert.match(zone, /지금은 서버의 자동 발송이 꺼져 있어, 켜지기 전에는 나가지 않습니다/u, 'AUTO on a server that cannot run it says so instead of promising');
+  assert.match(zone, /AUTO_OFF_NOTICE/u, 'AUTO on a server that cannot run it says so instead of promising');
   assert.match(zone, /「보낸 내역」에서 「지금 보내기」를 눌러야 나갑니다/u, 'MANUAL names what to press');
   assert.match(zone, /serverCanAuto/u, 'the promise follows the server state');
   assert.match(zone, /직접 보내기로 바꾸기/u);

@@ -143,6 +143,8 @@ function pairedHashFor(ctx, value) {
   const claimed = tvPairing.claim(code, String(ctx.actor.id), ctx.commandId);
   if (claimed.reason === 'TOO_MANY') throw ctx.fail(429, '번호를 여러 번 틀렸습니다. 10분 뒤 다시 해 주세요', 'pairCode', 'TV_CODE_LIMITED');
   if (!claimed.tokenHash) throw ctx.fail(404, '이 번호를 쓰는 TV가 없습니다. TV에 지금 나온 번호를 확인하세요', 'pairCode', 'TV_CODE_UNKNOWN');
+  // 저장이 되지 않으면 번호를 돌려놓는다. 돌려놓지 않으면 TV에 나온 번호가 10분 동안 「없는 번호」가 된다.
+  ctx.onFailure(() => tvPairing.release(code, ctx.commandId));
   return claimed.tokenHash;
 }
 

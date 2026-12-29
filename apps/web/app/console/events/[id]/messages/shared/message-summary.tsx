@@ -1,6 +1,6 @@
 import { eulParticle } from "../../../../../../lib/korean-particle.cjs";
 import type { ReactNode } from "react";
-import { ALIMTALK_FALLBACK_NOTICE, ALIMTALK_NO_FALLBACK_NOTICE, type Campaign } from "./message-model";
+import { ALIMTALK_FALLBACK_NOTICE, ALIMTALK_NO_FALLBACK_NOTICE, AUTO_OFF_NOTICE, type Campaign } from "./message-model";
 
 // Effect-command summaries, moved verbatim from the previous native
 // confirms (counts, channel, cost, no-undo and schedule notices). Newlines
@@ -30,7 +30,7 @@ function campaignCreateSummary(args: {
   if (args.riskLine) lines.push(args.riskLine);
   if (args.scheduled) {
     if (args.simulate) lines.push("연습 예약입니다. 시각이 되어 「보낸 내역」에서 눌러도 참가자에게는 가지 않습니다.");
-    else if (args.scheduleMode === "AUTO") lines.push(args.serverCanAuto ? "정한 시각에 자동으로 나갑니다." : `지금은 자동 발송이 꺼져 있어 켜지기 전에는 나가지 않습니다. ${args.scheduleStatus}`);
+    else if (args.scheduleMode === "AUTO") lines.push(args.serverCanAuto ? "정한 시각에 자동으로 나갑니다." : `${AUTO_OFF_NOTICE} ${args.scheduleStatus}`);
     else lines.push(`정한 시각이 지나면 「보낸 내역」에서 「지금 보내기」를 눌러야 나갑니다.${args.connected ? "" : " 그 전에 발송 연결을 해 두세요."}`);
     if (args.followsEventDate) lines.push("행사 날짜를 바꾸면 보낼 때도 함께 옮겨지고, 옮긴 시각이 이미 지났으면 예약이 취소됩니다.");
   } else if (args.simulate) lines.push("참가자에게는 가지 않고 「보낸 내역」에 연습으로 남습니다.");

@@ -135,6 +135,31 @@ test('draw.program.delete: lowers an open, on-screen draw in the same command, r
   assert.equal(boot.status, 200, 'the console still reads the event');
 });
 
+test('draw.program.delete: a draw that takes entries goes with its entries and stops asking for them', async () => {
+  const guest = (id) => person(id, '참가자');
+  const event = await world.event({ features: ['draw'], people: [guest, guest] });
+  const saved = await world.run('manager', event, 'draw.program.save', {
+    name: '커피 추첨', quota: 1, newModule: true, status: 'DRAFT', published: false, eligibility: 'PERSON', overlap: 'EVENT', requireEntry: true, requireLuckyNumber: false,
+  });
+  assert.ok(saved.status < 300, JSON.stringify(saved.json));
+  const program = saved.json.program;
+  assert.equal((await world.run('manager', event, 'module.status', { id: program.moduleId, status: 'OPEN' })).status, 200);
+  const enter = (who) => requestJson(harness.baseUrl, `/api/events/${event.id}/commands`, {
+    method: 'POST', bearer: event.participants[who].ticket, body: { commandId: crypto.randomUUID(), command: 'draw.enter', payload: { moduleId: program.moduleId } },
+  });
+  assert.equal((await enter(0)).status, 201);
+  assert.equal((await world.run('manager', event, 'attendee.spotlight.set', { kind: 'module', moduleId: program.moduleId })).status, 200);
+
+  const done = await world.run('manager', event, 'draw.program.delete', { id: program.id });
+  assert.equal(done.status, 200, JSON.stringify(done.json));
+  assert.deepEqual(done.json.removed, { id: program.id, winners: 0, entries: 1, moduleRemoved: true });
+  const stored = await world.workspace(event);
+  assert.deepEqual(stored.modules, [], 'nothing is left that still takes entries');
+  assert.deepEqual(stored.drawEntries, []);
+  assert.equal(stored.attendeeSpotlight, undefined, 'the phones no longer point at it');
+  assert.equal((await enter(1)).status, 404);
+});
+
 test('module.remove: a question of the running quiz ends the quiz and takes it off the board', async () => {
   const event = await world.event({ features: ['screen', 'quiz'] });
   const other = await world.event({ features: ['screen', 'quiz'] });

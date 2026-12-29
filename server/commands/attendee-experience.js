@@ -1547,7 +1547,8 @@ async function saveLiveStyle(ctx, input) {
 // 무대 럭키드로우 하나 삭제(owner 2026-12-22). 진행 중(OPEN)이거나 지금 대형 화면에 그 추첨이 올라 있으면 지우지 않는다:
 // 먼저 운영을 종료하고 화면에서 내린 뒤 지운다(module.remove와 같은 규칙). 함께 지우는 것은 이 프로그램의 당첨 기록
 // (프로그램의 winners와 연결 추첨에 남긴 결과)이다. 연결 추첨이 이 프로그램만을 위해 만든 것(다른 프로그램이 안 쓰고
-// 남은 기록·응모가 없음)이면 그 추첨도 함께 지운다. 이미 만든 경품 지급 기록과 확정한 보고서(스냅샷)는 그대로 남는다.
+// 남은 기록·응모가 없음)이면 그 추첨도 함께 지운다. 「응모한 사람 중에서」 뽑는 추첨은 그 응모가 이 추첨에 낸 것이라 함께
+// 지운다(2026-12-29: 남겨 두면 지운 추첨이 휴대폰에서 계속 응모를 받았다). 이미 만든 경품 지급 기록과 확정한 보고서(스냅샷)는 그대로 남는다.
 function deleteDrawProgram(ctx, input) {
   const id = clean(input.id, 120);
   const program = id ? list(ctx.workspace.drawPrograms).find((item) => item && item.id === id) : null;
@@ -1568,21 +1569,27 @@ function deleteDrawProgram(ctx, input) {
   const winners = list(program.winners).length;
   ctx.workspace.drawPrograms = list(ctx.workspace.drawPrograms).filter((item) => !(item && item.id === id));
   let moduleRemoved = false;
+  let entries = 0;
   if (module) {
     module.drawHistory = list(module.drawHistory).filter((row) => !(row && row.programId === id));
     const shared = list(ctx.workspace.drawPrograms).some((item) => item && item.moduleId === moduleId);
-    const entries = list(ctx.workspace.drawEntries).some((row) => row && row.moduleId === moduleId);
+    const entered = (row) => Boolean(row) && row.moduleId === moduleId;
+    const keepEntries = program.requireEntry !== true && list(ctx.workspace.drawEntries).some(entered);
     const now = ctx.workspace.display && typeof ctx.workspace.display === 'object' ? ctx.workspace.display : {};
     const shownModule = (now.type && now.type !== 'idle' && now.moduleId === moduleId);
-    if (!shared && !entries && !module.drawHistory.length && !shownModule) {
+    if (!shared && !keepEntries && !module.drawHistory.length && !shownModule) {
       ctx.workspace.modules = list(ctx.workspace.modules).filter((item) => !(item && item.id === moduleId));
+      entries = list(ctx.workspace.drawEntries).filter(entered).length;
+      if (entries) ctx.workspace.drawEntries = list(ctx.workspace.drawEntries).filter((row) => !entered(row));
+      const spotlight = engagement.currentSpotlight(ctx.workspace);
+      if (spotlight && spotlight.kind === 'module' && spotlight.moduleId === moduleId) delete ctx.workspace.attendeeSpotlight;
       moduleRemoved = true;
     }
   }
   liveRun.pruneLiveRun(ctx.workspace);
   const ended = [lowered.main || lowered.screens ? '화면에서 내림' : '', wasOpen || spinStopped ? '진행 종료' : ''].filter(Boolean);
   return {
-    body: { removed: { id, winners, moduleRemoved }, lowered: { ...lowered, spinStopped } },
+    body: { removed: { id, winners, entries, moduleRemoved }, lowered: { ...lowered, spinStopped } },
     auditDetail: `${String(program.name || '럭키드로우')} 삭제${ended.length ? ` (${ended.join('·')})` : ''}`,
   };
 }

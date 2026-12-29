@@ -6,7 +6,7 @@ import type { StatusPillTone } from "../../../../console-ui/StatusPill";
 import { campaignActions, type CampaignActionInput } from "./campaign-actions";
 import { clockLabel, formatDayTime } from "./clock-label";
 import { applyListFilter, countListBuckets, listFamily, listNeedsAttention, shownInstant, sortListCampaigns, type ListChannelFilter, type ListFamily, type ListStatusBucket } from "./message-list-model";
-import { alimtalkDate, campaignStatusView, deliveryStatusView, eventOffsetLabel, failureReasonLabel, formatDate, type Campaign, type Delivery } from "./message-model";
+import { AUTO_OFF_NOTICE, alimtalkDate, campaignStatusView, deliveryStatusView, eventOffsetLabel, failureReasonLabel, formatDate, type Campaign, type Delivery } from "./message-model";
 import { firstLine } from "./slot-words";
 
 export type SentPill = { tone: StatusPillTone; label: string };
@@ -164,7 +164,7 @@ export function sentStory(campaign: Campaign, input: { nowMs: number; blocked: B
       if (campaign.simulate) return due ? "연습 예약의 시각이 지났습니다. 「지금 보내기」를 누르면 연습 기록으로 남고, 참가자에게는 가지 않습니다." : "연습 예약입니다. 시각이 되어도 참가자에게는 가지 않습니다.";
       if (campaign.scheduleMode !== "AUTO") return due ? "예약 시각이 지났습니다. 「지금 보내기」를 눌러야 나갑니다." : "예약 시각이 지나면 「지금 보내기」를 눌러야 나갑니다.";
       if (due) return "예약 시각이 지났는데 아직 나가지 않았습니다. 「지금 보내기」를 누르면 바로 나갑니다.";
-      return input.autoReady ? "정한 시각에 자동으로 나갑니다." : "지금은 서버의 자동 발송이 꺼져 있어, 켜지기 전에는 나가지 않습니다.";
+      return input.autoReady ? "정한 시각에 자동으로 나갑니다." : AUTO_OFF_NOTICE;
     }
     case "SIMULATED": return "연습 기록입니다. 참가자에게는 가지 않았습니다.";
     case "NEEDS_CONNECTION": return brokenTime(campaign) ? "예약 시각을 읽을 수 없습니다. 보내기를 취소하고 다시 예약해 주세요."

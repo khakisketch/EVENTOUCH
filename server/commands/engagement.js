@@ -665,10 +665,10 @@ function toggleQuestionLike(ctx, input) {
 }
 
 // 콘솔의 「사진 받기」·「게시글 받기」를 끄면 새로 올리는 것을 받지 않는다(올라온 것은 그대로 보인다).
-// 받는 프로그램을 만든 적이 없는 예전 행사는 지금처럼 기능만 켜져 있으면 받는다.
+// 받는 프로그램을 만든 적이 없는 예전 행사는 지금처럼 기능만 켜져 있으면 받는다. 만들었다가 지운 행사는 다시 만들 때까지 받지 않는다.
 function ensureReceiving(ctx, type) {
   const made = list(ctx.workspace.modules).filter((module) => module && module.type === type);
-  if (!made.length || made.some((module) => module.published === true && module.status === 'OPEN')) return;
+  if (made.length ? made.some((module) => module.published === true && module.status === 'OPEN') : !list(ctx.workspace.intakeRemoved).includes(type)) return;
   throw ctx.fail(409, `지금은 ${type === 'photo' ? '사진' : '게시글'}을 받지 않습니다`, undefined, type === 'photo' ? 'PHOTO_CLOSED' : 'BOARD_CLOSED');
 }
 
@@ -1191,6 +1191,8 @@ function removeModule(ctx, input) {
     draws: list(module.drawHistory).length,
   };
   ctx.workspace.modules = list(ctx.workspace.modules).filter((item) => !(item && item.id === id));
+  // 지웠다는 표시가 없으면 「만든 적 없는 행사」로 읽혀 닫아 둔 접수가 다시 열린다(ensureReceiving).
+  if (['photo', 'board'].includes(module.type)) ctx.workspace.intakeRemoved = [...new Set([...list(ctx.workspace.intakeRemoved), module.type])];
   if (Array.isArray(ctx.workspace.responses)) ctx.workspace.responses = ctx.workspace.responses.filter((row) => !mine(row));
   if (Array.isArray(ctx.workspace.drawEntries)) ctx.workspace.drawEntries = ctx.workspace.drawEntries.filter((row) => !mine(row));
   if (Array.isArray(ctx.workspace.questions)) ctx.workspace.questions = ctx.workspace.questions.filter((row) => !mine(row));

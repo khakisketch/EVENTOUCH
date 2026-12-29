@@ -64,6 +64,20 @@ test('사진 받기: 닫혀 있으면 사진 파일을 보기 전에 거절한�
   assert.notEqual(open.json.code, 'PHOTO_CLOSED', '열려 있으면 파일 확인으로 넘어간다');
 });
 
+test('닫아 둔 「사진 받기」를 지워도 다시 받지 않고, 새로 만들어 열면 받는다', async () => {
+  const event = await world.event({ features: ['photo'], people: [guest] });
+  const answer = async () => (await send(event, 'photo.submit', { image: { fileId: 'none' }, caption: '입구' })).json.code;
+  assert.notEqual(await answer(), 'PHOTO_CLOSED', '만든 적 없는 예전 행사는 지금처럼 받는다');
+  const make = async () => (await world.run('programs', event, 'module.save', { type: 'photo', title: '행사 사진' })).json.module.id;
+  const first = await make();
+  assert.equal(await answer(), 'PHOTO_CLOSED');
+  assert.equal((await world.run('programs', event, 'module.remove', { id: first })).status, 200);
+  assert.equal(await answer(), 'PHOTO_CLOSED', '지운 뒤에도 닫힌 그대로다');
+  const second = await make();
+  assert.equal((await world.run('programs', event, 'module.status', { id: second, status: 'OPEN' })).status, 200);
+  assert.notEqual(await answer(), 'PHOTO_CLOSED');
+});
+
 test('승인·숨기기: 본 상태와 다르면 바꾸지 않고, 상태를 안 보내면 예전처럼 바꾼다', async () => {
   const event = await world.event({ features: ['board', 'photo'], people: [guest], extraWorkspace: { posts: [waiting('post-1')], photos: [waiting('photo-1')] } });
   for (const [command, id, kind] of [['post.moderate', 'post-1', 'posts'], ['photo.moderate', 'photo-1', 'photos']]) {

@@ -556,6 +556,22 @@ test('the stamp-goal prize is switched off and on without losing its count and n
   }
 });
 
+test('a wrong stamp corrected while the prize is switched off still takes the waiting prize back', async () => {
+  const { event, person } = await setup(1, { features: ['stamp', 'reward'] });
+  const booth = await addBooth(event, { name: 'A', ticketKind: 'INCREASE', ticketQty: 1 });
+  const goal = (enabled) => operatorCommand(event.id, 'stamp.goal.save', { count: 1, prize: '텀블러', enabled });
+  assert.equal((await goal(true)).status, 200);
+  const id = commandId();
+  assert.equal((await visit(event, person, booth.id, id)).status, 201);
+  const prize = async () => (await readWorkspace(event.id)).rewards.find((r) => r.id === `stampgoal-${person.id}`);
+  assert.equal((await prize()).status, 'READY');
+  assert.equal((await goal(false)).status, 200);
+  const fix = await operatorCommand(event.id, 'booth.visit-correct', { visitId: id, reason: '오인증' });
+  assert.equal(fix.status, 200, JSON.stringify(fix.json));
+  assert.equal(fix.json.rewardCancelled, true);
+  assert.equal((await prize()).status, 'CANCELLED', 'nobody hands out a prize for a stamp that never was');
+});
+
 test('starting tickets are independent of the goal and always echoed', async () => {
   const { event } = await setup(0);
   const res = await operatorCommand(event.id, 'stamp.goal.save', { ticketInitial: 4, prize: '', count: 1 });

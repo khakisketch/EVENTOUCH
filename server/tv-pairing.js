@@ -6,17 +6,18 @@
 //   (연결이 끝난 토큰만 display_screen_tokens에 해시로 남는다). 서버가 다시 뜨면 TV가 새 번호를 받는다.
 // - 콘솔은 번호로 TV를 고를 뿐 토큰을 받지 않는다. 그래서 주소가 콘솔 화면·영수증·감사 어디에도 남지 않는다.
 // - 남의 행사 TV를 번호로 맞혀 가져가지 못하게, 틀린 번호는 계정마다 10분에 10번까지만 받는다.
+// - 이 요청은 로그인 없이 온다. 목록이 차면 새 TV를 돌려보내지 않고, 번호를 가장 많이 받아 간 주소의 가장 오래된 번호를 비운다.
 
 const crypto = require('node:crypto');
 
 const CODE_TTL_MS = 10 * 60 * 1000;
-const MAX_WAITING = 500;
+const MAX_WAITING = 5000;
 const WRONG_LIMIT = 10;
 const ISSUE_BURST = 20;
 const ISSUE_REFILL_MS = 6000;
 
-function createTvPairing({ now = () => Date.now(), randomCode } = {}) {
-  const waiting = new Map(); // code -> { tokenHash, expiresMs, claimedBy }
+function createTvPairing({ now = () => Date.now(), randomCode, maxWaiting = MAX_WAITING } = {}) {
+  const waiting = new Map(); // code -> { tokenHash, expiresMs, claimedBy, address }
   const wrong = new Map(); // accountId -> { count, since }
   const issued = new Map(); // address -> { tokens, at }
   const pick = randomCode || (() => String(crypto.randomInt(1000000)).padStart(6, '0'));
@@ -35,17 +36,27 @@ function createTvPairing({ now = () => Date.now(), randomCode } = {}) {
     return blocked;
   }
 
+  // Map은 넣은 차례를 지키므로 처음 만나는 것이 그 주소의 가장 오래된 번호다.
+  function makeRoom() {
+    const held = new Map();
+    for (const entry of waiting.values()) held.set(entry.address, (held.get(entry.address) || 0) + 1);
+    let busiest = null;
+    for (const [address, count] of held) if (busiest === null || count > held.get(busiest)) busiest = address;
+    for (const [code, entry] of waiting) if (entry.address === busiest) { waiting.delete(code); return; }
+  }
+
   /** TV가 부른다. null이면 잠시 뒤 다시 받아야 한다. */
   function issue(address = '') {
     const at = now();
     sweep(at);
-    if (limited(String(address), at) || waiting.size >= MAX_WAITING) return null;
+    if (limited(String(address), at)) return null;
+    if (waiting.size >= maxWaiting) makeRoom();
     let code = pick();
     for (let tries = 0; waiting.has(code) && tries < 50; tries += 1) code = pick();
     if (waiting.has(code)) return null;
     const token = crypto.randomBytes(32).toString('base64url');
     waiting.set(code, {
-      tokenHash: crypto.createHash('sha256').update(token).digest('hex'), expiresMs: at + CODE_TTL_MS, claimedBy: null,
+      tokenHash: crypto.createHash('sha256').update(token).digest('hex'), expiresMs: at + CODE_TTL_MS, claimedBy: null, address: String(address),
     });
     return { code, token, expiresInMs: CODE_TTL_MS };
   }

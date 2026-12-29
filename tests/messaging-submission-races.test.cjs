@@ -61,7 +61,7 @@ async function fixture({ channel = 'SMS', body = 'Hello', stage = 'READY', statu
   const message = { id: messageId, channel, body, title: 'Invitation', status, attempts: 1,
     recipientIds: ['p1'], recipientSnapshot: [{ id: 'p1', name: participant.name, phone: participant.phone }],
     deliveries: [{ participantId: 'p1', name: participant.name, status: status === 'SCHEDULED' ? 'WAITING' : 'SENDING' }],
-    ...(status === 'SCHEDULED' ? { scheduled: '2026-01-01T00:00:00Z', scheduleMode: 'AUTO', autoScheduleIntent: 'confirmed-v1' } : {}) };
+    ...(status === 'SCHEDULED' ? { scheduled: '2026-11-09T23:30:00Z', scheduleMode: 'AUTO', autoScheduleIntent: 'confirmed-v1' } : {}) };
   if (channel === 'MMS') {
     const fileId = `image-${randomUUID()}`;
     message.image = { fileId };

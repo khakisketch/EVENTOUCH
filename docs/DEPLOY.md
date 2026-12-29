@@ -59,7 +59,7 @@ scripts/deploy/deploy.sh test --dry-run                          # 실행할 명
 
 - PostgreSQL and uploaded files are one user-data set. Keep both persistent across restart and upgrade. Do not run `docker compose down -v`, reset a volume, overwrite an existing storage directory, or use a database reset to resolve a migration or permission error.
 - Apply additive migrations and verify them against a separate test or restore target before production. Do not treat the transitional JSON store as a reason to discard existing files or records.
-- The Solapi connection may be typed in at 「팀·권한 › 연동·활동」 instead of the environment file. It is stored encrypted in PostgreSQL, and its key is the file `.eventouch-secret-key` in the storage directory. Back up and restore the two together; if the key file is lost, type the API key in again.
+- The Solapi connection may be typed in at 「팀·권한 › 연동·활동」 instead of the environment file. It is stored encrypted in PostgreSQL, and its key is the file `.eventouch-secret-key` in the storage directory. Back up and restore the two together; if the key file is lost, type the API key in again. Until then nothing is sent: a saved connection that cannot be opened never falls back to the environment values, which belong to another account and apply again only after 「연결 끊기」.
 - Keep database credentials, admin passwords, provider credentials, backups, and populated acceptance records outside Git. Restrict backup access because it contains attendee data.
 - Use the real HTTPS origin and trusted proxy configuration before enabling secure cookies or exposing the service. A local build or readiness check is not production acceptance.
 
@@ -174,9 +174,9 @@ A release record requires explicit policy review and actual operator-journey, iO
 | 현장 신청 동시 150명 | 실패 없음, 95%가 9초 안, 마지막 9.6초 |
 | 현장 신청 동시 300명 | 실패 없음, 95%가 21초 안. 화면 대기 한도 12초를 넘으면 참가자에게 다시 누르라고 안내하며 같은 신청으로 확인됩니다 |
 
-행사 데이터가 한 덩어리로 저장되므로 참가자·기록이 늘면 쓰기가 느려집니다. API 프로세스는 하나를 전제합니다(대기 줄과 접수 시도 제한이 메모리에 있습니다). 계정 하나에 대형 행사가 많이 쌓이면 데스크가 다시 읽는 전체 데이터가 커져 응답이 느려지므로, 행사 전에 실제 데이터 규모로 확인하세요.
+행사 데이터가 한 덩어리로 저장되므로 참가자·기록이 늘면 쓰기가 느려집니다. API 프로세스는 하나를 전제합니다(대기 줄, 접수 시도 제한, TV 연결 번호가 메모리에 있습니다). 계정 하나에 대형 행사가 많이 쌓이면 데스크가 다시 읽는 전체 데이터가 커져 응답이 느려지므로, 행사 전에 실제 데이터 규모로 확인하세요.
 
-접수의 틀린 입력 제한은 접속 주소별로도 셉니다. HTTPS 입구(터널·리버스 프록시) 뒤에서 `EVENTOUCH_WEB_TRUSTED_PROXIES`를 설정하지 않으면 모든 참가자가 한 주소로 보여, 한 사람의 반복 입력이 다른 사람의 이름·번호 접수를 10분간 막을 수 있습니다. 입구의 실제 주소를 확인해 그 주소만 신뢰하도록 설정하고, 서로 다른 회선 두 곳에서 구분되는지 확인하세요.
+접수의 틀린 입력 제한은 접속 주소별로도 셉니다. HTTPS 입구(터널·리버스 프록시) 뒤에서 `EVENTOUCH_WEB_TRUSTED_PROXIES`를 설정하지 않으면 모든 참가자가 한 주소로 보여, 한 사람의 반복 입력이 다른 사람의 이름·번호 접수를 10분간 막을 수 있습니다. TV 연결 번호를 내주는 횟수도 주소별로 세므로, 누군가의 반복 요청이 다른 TV가 번호를 받는 것을 막을 수 있습니다. 입구의 실제 주소를 확인해 그 주소만 신뢰하도록 설정하고, 서로 다른 회선 두 곳에서 구분되는지 확인하세요.
 
 ## Retention and deletion
 

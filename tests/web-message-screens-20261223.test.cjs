@@ -68,7 +68,7 @@ test('the confirm popup says only what its table does not, and never hides that 
   assert.match(manual, /그 전에 발송 연결을 해 두세요/u);
   assert.match(manual, /옮긴 시각이 이미 지났으면 예약이 취소됩니다/u);
   assert.match(campaignCreateSummary({ ...base, scheduled: true, scheduleMode: 'AUTO' }), /자동으로 나갑니다/u);
-  assert.match(campaignCreateSummary({ ...base, scheduled: true, scheduleMode: 'AUTO', serverCanAuto: false }), /켜지기 전에는 나가지 않습니다/u, 'never promises an automatic send the server cannot make');
+  assert.match(campaignCreateSummary({ ...base, scheduled: true, scheduleMode: 'AUTO', serverCanAuto: false }), /한 시간 안에 켜지지 않으면 저절로 나가지 않습니다/u, 'never promises an automatic send the server cannot make');
   assert.doesNotMatch(campaignCreateSummary({ ...base, channel: 'ALIMTALK', smsFallback: true, simulate: true }), /문자로/u);
 });
 

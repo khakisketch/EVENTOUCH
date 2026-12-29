@@ -21,6 +21,14 @@ let api, fake, env, storageDir, cookies, requests, numbers, channels;
 const call = (method, body, { cookie = cookies.owner, path: tail = '', headers } = {}) =>
   h.requestJson(api.baseUrl, `/api/messaging-connection${tail}`, { method, cookie, body, headers });
 const input = (extra = {}) => ({ apiKey: KEY, apiSecret: SECRET, sender: '010-1111-2222', kakaoPfId: 'PFchannel1', ...extra });
+// What the screen gets from a connection that is not behind the test server.
+const answerOf = async (connection) => {
+  const sent = {};
+  const res = { setHeader() {}, writeHead(status) { sent.status = status; return res; }, end(body) { sent.body = String(body); }, set statusCode(value) { sent.status = value; } };
+  const account = (await api.database.query('SELECT * FROM accounts WHERE id = $1', [ids.owner])).rows[0];
+  await connection.handle({ method: 'GET', headers: {} }, res, '/api/messaging-connection', { ...account, orgId: account.org_id });
+  return JSON.parse(sent.body);
+};
 const directory = async () => (await h.requestJson(api.baseUrl, '/api/console/directory', { cookie: cookies.owner })).json.directory.integrations;
 
 before(async () => {
@@ -116,10 +124,35 @@ test('typed in, checked, kept encrypted and used at once; a restart reads it aga
   assert.equal(typeof restarted.provider.sendBatch, 'function');
   assert.equal((await restarted.provider.call('/messages/v4/list')).ok, true);
 
-  // Without the key file the saved values cannot be opened: the server's own values apply, and the screen asks again.
-  const lost = createMessagingConnection(api.database, { env, storageDir: path.join(storageDir, 'elsewhere') });
+  // Without the key file the saved connection cannot be opened. Nothing is connected then: the server's own values are
+  // another account's, and messages must never go out through it unasked.
+  const own = { ...env, SOLAPI_API_KEY: 'ENVKEY', SOLAPI_API_SECRET: 'ENVSECRET', SOLAPI_SENDER: '0299999999',
+    EVENTOUCH_MESSAGING_ENDPOINT: 'http://127.0.0.1:1/send', EVENTOUCH_MESSAGING_TOKEN: 'ENVTOKEN' };
+  const lost = createMessagingConnection(api.database, { env: own, storageDir: path.join(storageDir, 'elsewhere') });
   await lost.load();
   assert.equal(lost.provider.state.connected, false);
+  assert.deepEqual([lost.env.SOLAPI_API_KEY, lost.env.SOLAPI_SENDER, lost.env.EVENTOUCH_MESSAGING_TOKEN], ['', '', '']);
+  assert.equal(lost.env.SOLAPI_API_HOST, env.SOLAPI_API_HOST, 'only the account is held back');
+  const asked = await answerOf(lost);
+  assert.equal(asked.connection.source, 'UNREADABLE');
+  assert.equal(asked.connection.connected, false, 'the screen asks for the key again');
+  assert.equal(asked.connection.serverFallback, true, 'and going back to the server file is a choice of its own');
+
+  // A running server keeps the connection it already opened while the key file is out of reach, but not for a changed one.
+  const keyFile = path.join(storageDir, KEY_FILE);
+  fs.renameSync(keyFile, `${keyFile}.away`);
+  try {
+    await restarted.load();
+    assert.equal(restarted.provider.state.sender, '0212345678');
+    await api.database.query(`UPDATE service_settings SET value = value || '{"v":2}'::jsonb`);
+    await restarted.load();
+    assert.equal(restarted.provider.state.connected, false, 'changed meanwhile and not readable: nothing is connected');
+    assert.equal(restarted.env.SOLAPI_API_KEY, '');
+  } finally {
+    fs.renameSync(`${keyFile}.away`, keyFile);
+  }
+  await restarted.load();
+  assert.equal(restarted.provider.state.sender, '0212345678', 'readable again: back in use');
 
   const gone = await call('DELETE');
   assert.equal(gone.json.connection.source, 'NONE');

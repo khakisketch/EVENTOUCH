@@ -303,6 +303,23 @@ test('future-schedules-are-not-due', async () => {
   assert.equal(provider.calls.sendBatch, 0);
 });
 
+test('a-reservation-more-than-an-hour-late-waits-for-the-operator', async () => {
+  // The connection was taken away (or the server was down) at the set time and is back days later.
+  const at = (minutes) => new Date(BASE_NOW - minutes * 60 * 1000).toISOString();
+  const db = makeMemoryDb({ 'e-1': workspaceWith([campaign({ scheduled: at(3 * 24 * 60) })]) });
+  const provider = batchProvider(db);
+  const result = await runMessageMaintenance(db, provider, { enabled: true, autoSendDue: true, now: NOW_ISO });
+  assert.equal(result.enqueued, 0);
+  assert.equal(result.duePending, 1);
+  assert.deepEqual(result.skippedDue, [{ messageId: 'msg-1', reason: 'TOO_LATE' }]);
+  assert.equal(provider.calls.sendBatch, 0);
+  assert.equal(db.message().status, 'SCHEDULED', 'still there, for 「지금 보내기」 or 「예약 취소」');
+  assert.equal(db.state.writes, 0);
+  // A short stop does not lose the message.
+  const soon = makeMemoryDb({ 'e-1': workspaceWith([campaign({ scheduled: at(59) })]) });
+  assert.equal((await runMessageMaintenance(soon, batchProvider(soon), { enabled: true, autoSendDue: true, now: NOW_ISO })).enqueued, 1);
+});
+
 // --- full auto-send loop ---------------------------------------------------------
 
 test('auto-send-enqueues-then-drains-then-resolves-in-one-pass', async () => {

@@ -168,6 +168,10 @@ test('지우기는 함께 사라지는 것을 말하고, 다른 퀴즈가 쓰는
   const s = source({ modules: [mod({ received: 6 })], drawPrograms: [program({ winners: 1 })], scenes: [{ id: 'sc1', title: '환영', revision: 3 }], quizzes: [quiz('z1', { answered: 2 }), quiz('z2')], quizSets: [{ id: 'a', title: 'OX', moduleIds: ['z1', 'z2'] }, { id: 'b', title: '둘', moduleIds: ['z2'] }] });
   assert.deepEqual(model.removeSpec({ key: 'poll:m1', kind: 'poll' }, s), { steps: [{ command: 'module.remove', payload: { id: 'm1' } }], loses: '받은 답 6개도 지워집니다.' });
   assert.match(model.removeSpec({ key: 'draw:p1', kind: 'draw' }, s).loses, /당첨 기록 1건도 지워집니다/u);
+  const losesOf = (extra) => model.removeSpec({ key: 'draw:p1', kind: 'draw' }, source({ drawPrograms: [program(extra)] })).loses;
+  assert.equal(losesOf({ pool: 'enter', entries: 12 }), '응모 12건도 지워집니다.');
+  assert.equal(losesOf({ pool: 'enter', entries: 12, winners: 2 }), '응모 12건과 당첨 기록 2건도 지워집니다. 이미 만든 경품 지급 기록은 남습니다.');
+  assert.equal(losesOf({ entries: 12 }), '', 'entries of a simple draw it only borrows stay');
   assert.deepEqual(model.removeSpec({ key: 'quizSet:a', kind: 'quiz' }, s).steps.map((step) => [step.command, step.payload.id]), [['module.remove', 'z1'], ['quiz.set.delete', 'a']]);
   assert.deepEqual(model.removeSpec({ key: 'scene:sc1', kind: 'scene' }, s).steps, [{ command: 'scene.delete', payload: { id: 'sc1', expectedRevision: 3 } }]);
   assert.equal(model.removeSpec({ key: 'roulette', kind: 'roulette' }, s), null, 'the event has one roulette: it is changed, not deleted');

@@ -25,6 +25,10 @@
 //  - Auto-enqueue mirrors message.retry's pre-send guards (due time passed,
 //    ticket-link origin present, lucky numbers preassigned). A campaign that
 //    the operator's own retry would refuse is left SCHEDULED with a reason.
+//  - A reservation belongs to its moment. One that is more than an hour late
+//    (the connection was taken away, the server was down) is not sent by
+//    itself any more: it stays SCHEDULED, the console shows it as waiting
+//    and the operator decides (「지금 보내기」 or 「예약 취소」).
 //  - Cancelled campaigns are never touched: only SCHEDULED rows observed
 //    under the event row lock are transitioned.
 //  - Sends still happen after commit only: enqueue flips state and queues
@@ -51,6 +55,7 @@ const { materializeAutoNotices } = require('./auto-notify');
 const { dueScheduleGuards, explicitScheduleInstant } = require('./commands/content-results');
 
 const DEFAULT_BATCH_LIMIT = 50;
+const LATE_LIMIT_MS = 60 * 60 * 1000;
 
 function flagOn(value) {
   return String(value == null ? '' : value).trim() === '1';
@@ -157,6 +162,7 @@ async function enqueueDueScheduled(database, { now, limit, eventIds, cursor, pro
         const event = typeof locked.rows[0].event_payload === 'string' ? JSON.parse(locked.rows[0].event_payload) : locked.rows[0].event_payload;
         let guard = dueScheduleGuards(message, workspace, { now: Date.parse(now), event, providerKind });
         if (guard && guard.reason === 'NOT_DUE') continue;
+        if (!guard && Date.parse(now) - explicitScheduleInstant(message.scheduled) > LATE_LIMIT_MS) guard = { reason: 'TOO_LATE' };
         if (String(event?.stage || '').toUpperCase() === 'ARCHIVED') guard = { reason: 'EVENT_ARCHIVED' };
         pending += 1;
         if (message.simulate === true) {

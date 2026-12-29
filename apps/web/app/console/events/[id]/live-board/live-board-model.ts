@@ -669,7 +669,10 @@ export function lowerSteps(card: CardRef, source: BoardSource, screens: BoardScr
 export function removeSpec(card: CardRef, source: BoardSource): { steps: Step[]; loses: string } | null {
   const id = idOf(card.key);
   const program = programOf(card, source);
-  if (program) return { steps: [{ command: "draw.program.delete", payload: { id } }], loses: program.winners ? `당첨 기록 ${program.winners}건도 지워집니다. 이미 만든 경품 지급 기록은 남습니다.` : "" };
+  if (program) {
+    const gone = [program.pool === "enter" && program.entries ? `응모 ${program.entries}건` : "", program.winners ? `당첨 기록 ${program.winners}건` : ""].filter(Boolean).join("과 ");
+    return { steps: [{ command: "draw.program.delete", payload: { id } }], loses: gone ? `${gone}도 지워집니다.${program.winners ? " 이미 만든 경품 지급 기록은 남습니다." : ""}` : "" };
+  }
   const module = source.modules.find((item) => item.id === id);
   if (module && (card.kind === "poll" || card.kind === "qa" || card.kind === "survey" || card.kind === "pick")) {
     const count = card.kind === "pick" ? Math.max(module.entries, module.lastDraw ? 1 : 0) : module.received;

@@ -1411,9 +1411,9 @@ function activeVisits(workspace) {
 // Per-event stamp-tour goal: collect stamps at `count` different booths and
 // earn one on-site prize. Absent or malformed means no goal (the default).
 // `enabled: false` (2026-12-28 owner: 켜기·끄기) keeps the count and prize but acts as no goal.
-function stampGoalOf(workspace) {
+function stampGoalOf(workspace, { evenOff = false } = {}) {
   const goal = object(workspace.stampGoal);
-  if (goal.enabled === false) return null;
+  if (goal.enabled === false && !evenOff) return null;
   const count = Number(goal.count);
   const prize = clean(goal.prize, 80);
   return Number.isSafeInteger(count) && count >= 1 && count <= 100 && prize ? { count, prize } : null;
@@ -1514,7 +1514,8 @@ function correctVisit(workspace, event, actor, input, now) {
   const booth = list(workspace.booths).find((item) => item && String(item.id) === String(visit.boothId));
   if (booth) booth.used = Math.max(0, (Number(booth.used) || 0) - 1);
   const body = { visitId: String(visit.id), boothId: String(visit.boothId), participantId: String(visit.participantId) };
-  const goal = stampGoalOf(workspace);
+  // A prize already waiting is taken back by the count it was given for, also while the goal is switched off.
+  const goal = stampGoalOf(workspace, { evenOff: true });
   const reward = list(workspace.rewards).find((item) => item && item.id === `stampgoal-${visit.participantId}`);
   if (goal && reward && stampedBooths(workspace, visit.participantId) < goal.count) {
     if (reward.status === 'READY') {

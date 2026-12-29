@@ -159,6 +159,8 @@ function createDomainCommands(database, options = {}) {
     if (guest && !ticketToken) throw failure(401, '티켓 링크를 확인하세요');
     if (!guest && (!account || !account.id)) throw failure(401, '로그인이 필요합니다');
 
+    // Steps a command took outside the database (a TV number held in memory): taken back when nothing was saved.
+    const undo = [];
     const outcome = await database.transaction(async (client) => {
       await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [id]);
       const row = await lockEvent(client, eventId);
@@ -267,6 +269,7 @@ function createDomainCommands(database, options = {}) {
           provider: provider?.state?.provider === 'solapi' && String(event.orgId || '') === String(require('../tenancy').LEGACY_ORG_ID) ? 'solapi' : null },
         makeId: nextId,
         resolveFile: (file, rules) => resolveStoredFile(client, file, rules),
+        onFailure: (step) => { undo.push(step); },
       };
 
       if (String(event.stage).toUpperCase() === 'ARCHIVED') {
@@ -343,6 +346,9 @@ function createDomainCommands(database, options = {}) {
         // 한 번만 돌려주는 비밀(스크린 주소 토큰). 영수증·감사에는 body만 들어가고 이것은 들어가지 않는다.
         secret: result.secret || null,
       };
+    }).catch((error) => {
+      for (const step of undo) step();
+      throw error;
     });
 
     // 비밀은 처음 처리된 응답에만 붙인다. 같은 commandId의 재전송(replayed)에는 없다.

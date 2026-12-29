@@ -88,7 +88,7 @@ test('시각은 예약이면 보낼 때, 보낸 것은 실제로 나간 때다',
 test('지금 어떻게 됐는지 한 문장으로 말한다', () => {
   assert.equal(story(DUE), '예약 시각이 지났습니다. 「지금 보내기」를 눌러야 나갑니다.');
   assert.equal(story(AUTO), '정한 시각에 자동으로 나갑니다.');
-  assert.match(story(AUTO, { autoReady: false }), /자동 발송이 꺼져 있어/);
+  assert.match(story(AUTO, { autoReady: false }), /자동 발송이 꺼져 있습니다/);
   assert.equal(story(DONE), '3명 모두에게 도착했습니다.');
   assert.equal(story(HALF), '3명 중 1명 도착, 1명 실패, 1명 확인 중. 까닭은 아래 이름마다 적혀 있습니다.');
   assert.match(story(record('x', 'SENDING', { submissionUnconfirmed: true })), /다시 보내지 말고 「도착 결과 확인」/);

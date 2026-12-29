@@ -112,7 +112,8 @@ function buildCampaign({ kind, workspace, recipients, now, slot }) {
 function materializeForEvent(workspace, event, { now, providerKind } = {}) {
   const { smsCharacterGuard, ticketLinkGuard } = require('./commands/content-results');
   const result = { created: [], issues: [], changed: false };
-  if (!isRecord(workspace) || !isRecord(event) || String(event.stage || '').toUpperCase() === 'ARCHIVED') return result;
+  // 마감했거나 보관한 행사에는 보내지 않는다(일찍 마감한 행사의 「내일 만나요」, 마감 뒤 명단을 고치다 나가는 「참가 확정」).
+  if (!isRecord(workspace) || !isRecord(event) || ['ENDED', 'ARCHIVED'].includes(String(event.stage || '').toUpperCase())) return result;
   if (!Array.isArray(workspace.messages)) return result;
   if (Object.hasOwn(workspace, 'audit') && !Array.isArray(workspace.audit)) return result;
   const state = stored(workspace);

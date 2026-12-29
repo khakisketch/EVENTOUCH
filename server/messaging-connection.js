@@ -4,6 +4,9 @@
 // encrypted in service_settings and win over the server's own SOLAPI_* values; without a saved connection those
 // environment values apply as before. A change takes effect at once, without a restart.
 //
+// A saved connection that cannot be opened is not the same as none (2026-12-29): nothing is connected then. The server's own
+// values belong to another account, so they take over only when the owner takes the saved connection away.
+//
 // Rules: the secret never leaves the server again (not in an answer, a log or an error); only the owner of the service
 // organization may read or change the connection, because other organizations do not send through it; nothing is saved
 // before the supplier accepted the key.
@@ -18,23 +21,32 @@ const { sendJson, readJsonBody, failureMessage } = require('./http');
 
 const SETTING = 'messaging';
 const KEY_FILE = '.eventouch-secret-key';
+// The other supplier the server can be set up with (messaging.js); it must not step in for an unreadable connection either.
+const OTHER_SUPPLIER = ['EVENTOUCH_MESSAGING_ENDPOINT', 'EVENTOUCH_MESSAGING_TOKEN', 'EVENTOUCH_MESSAGING_SENDER'];
 const FIELDS = { SOLAPI_API_KEY: 'apiKey', SOLAPI_API_SECRET: 'apiSecret', SOLAPI_SENDER: 'sender', SOLAPI_KAKAO_PFID: 'kakaoPfId' };
 
 const fail = (status, message, field) => Object.assign(new Error(message), { status, ...(field ? { field } : {}) });
 
 function createMessagingConnection(database, { env = process.env, storageDir } = {}) {
   let saved = null;
+  let sealed = ''; // the stored value `saved` was opened from
   let savedAt = null;
   let savedBy = '';
-  let problem = null;
+  let unreadable = false;
   let cached = null;
 
   // The server's environment with the saved connection on top: every reader of SOLAPI_* sees one and the same connection.
   const liveEnv = new Proxy(env, {
-    get(target, key) { return saved && typeof key === 'string' && Object.hasOwn(FIELDS, key) ? saved[FIELDS[key]] : target[key]; },
+    get(target, key) {
+      const field = typeof key === 'string' && Object.hasOwn(FIELDS, key) ? FIELDS[key] : null;
+      if (saved && field) return saved[field];
+      return unreadable && (field || OTHER_SUPPLIER.includes(key)) ? '' : target[key];
+    },
   });
   const active = () => {
-    if (!cached || cached.saved !== saved) cached = { saved, provider: messaging.activeProvider(liveEnv) };
+    if (!cached || cached.saved !== saved || cached.unreadable !== unreadable) {
+      cached = { saved, unreadable, provider: messaging.activeProvider(liveEnv) };
+    }
     return cached.provider;
   };
   // Handed out once at start-up; it always speaks through the connection of this moment.
@@ -66,17 +78,31 @@ function createMessagingConnection(database, { env = process.env, storageDir } =
     return JSON.parse(Buffer.concat([decipher.update(Buffer.from(box.data, 'base64')), decipher.final()]).toString('utf8'));
   }
 
-  // Reads the saved connection (at start-up, and now and then for a change made through another server).
-  async function load() {
+  // Reads the saved connection (at start-up, and now and then for a change made through another server). One read at a
+  // time: a slow one that began before a change must not bring the old connection back.
+  let reading = Promise.resolve();
+  function load() {
+    reading = reading.catch(() => undefined).then(read);
+    return reading;
+  }
+  async function read() {
     const row = (await database.query(
       `SELECT s.value, s.updated_at, a.name FROM service_settings s LEFT JOIN accounts a ON a.id = s.updated_by WHERE s.key = $1`, [SETTING]
     )).rows[0];
+    const stored = row ? JSON.stringify(row.value) : '';
     let next = null;
-    problem = null;
+    let failed = false;
     if (row) {
-      try { next = open(await secretKey(), row.value); } catch { problem = 'UNREADABLE'; }
+      try {
+        next = open(await secretKey(), row.value);
+      } catch {
+        // The key file is out of reach for a moment: the connection in use is still the stored one, so it stays.
+        if (saved && stored === sealed) next = saved; else failed = true;
+      }
     }
     if (JSON.stringify(next) !== JSON.stringify(saved)) saved = next;
+    sealed = next ? stored : '';
+    unreadable = failed;
     savedAt = row ? new Date(row.updated_at).toISOString() : null;
     savedBy = row ? String(row.name || '') : '';
   }
@@ -84,7 +110,7 @@ function createMessagingConnection(database, { env = process.env, storageDir } =
   function describe() {
     const config = solapi.providerConfig(liveEnv);
     return {
-      source: saved ? 'SAVED' : problem ? 'UNREADABLE' : config.configured ? 'SERVER' : 'NONE',
+      source: saved ? 'SAVED' : unreadable ? 'UNREADABLE' : config.configured ? 'SERVER' : 'NONE',
       connected: config.configured,
       alimtalkReady: config.kakaoReady,
       apiKeyEnd: config.apiKey ? config.apiKey.slice(-4) : '',
