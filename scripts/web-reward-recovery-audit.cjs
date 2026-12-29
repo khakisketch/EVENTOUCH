@@ -8,7 +8,7 @@ const axeSource = require('axe-core').source;
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
-const { atStep, closeStep, commandName, pickMenu, settleAnimations } = require('./ui-journey-helpers.cjs');
+const { atStep, commandName, pickMenu, settleAnimations } = require('./ui-journey-helpers.cjs');
 let stage = 'setup';
 async function main() {
   if (!process.env.EVENTOUCH_CAPTURE_ROOT) throw new Error('Set a private EVENTOUCH_CAPTURE_ROOT');
@@ -147,7 +147,12 @@ async function main() {
     step = await receive(6);
     await yes(step);
     await problem(step, /응답을 확인하지 못했습니다/);
-    await closeStep(page);
+    // 모르는 채 닫으려 하면 한 번 묻는다. 그래도 닫으면 확인할 길이 화면에 남는다.
+    await step.getByRole('button', { name: '닫기', exact: true }).first().click();
+    const unsure = page.locator('[data-step-dialog]').filter({ hasText: '확인하지 않고 닫을까요?' });
+    assert.match(await unsure.innerText(), /이미 저장됐을 수 있습니다/, 'closing without knowing does not claim that nothing happened');
+    await unsure.getByRole('button', { name: '닫기', exact: true }).last().click();
+    await page.locator('[data-step-dialog]').waitFor({ state: 'detached' });
     await page.getByRole('region', { name: '처리 결과 확인' }).getByText(commandName('reward.fulfill'), { exact: true }).waitFor();
     await shown(6, 'received');
     assert.equal(await row(6).locator('[data-reward-press="receive"]').count(), 0, 'the list says it was handed over, so it cannot be handed over again');

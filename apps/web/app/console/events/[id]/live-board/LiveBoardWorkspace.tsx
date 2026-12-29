@@ -85,7 +85,7 @@ export default function LiveBoardWorkspace({ eventId }: { eventId: string }) {
         <PageNotices done={notice} onClear={() => setNotice("")} stale={stale} onReload={reload} archived={archived} locked={!canRun && "진행하려면"} />
         {stage === "ENDED" && canRun ? <ConsoleNotice tone="info">끝난 행사라 TV에는 띄울 수 없습니다. 결과는 계속 볼 수 있습니다.</ConsoleNotice> : null}
         {cards.length === 0 ? (
-          <ConsoleEmptyState kind="empty" title="아직 만든 이벤트가 없습니다" description="추첨, 퀴즈, 투표를 만들면 TV와 참가자 휴대폰에 바로 띄울 수 있습니다." action={canManage ? make : undefined} />
+          <ConsoleEmptyState kind="empty" title="아직 만든 이벤트가 없습니다" description={archived || stage === "ENDED" ? undefined : "추첨, 퀴즈, 투표를 만들면 TV와 참가자 휴대폰에 바로 띄울 수 있습니다."} action={canManage ? make : undefined} />
         ) : (
           <ul className={styles.grid} aria-label="이벤트">
             {cards.map((card) => <EventCard key={card.key} card={card} source={source} tvs={tvs} lead={card === lead} archived={archived} canRun={canRun} canManage={canManage} open={open} />)}

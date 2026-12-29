@@ -184,6 +184,8 @@ function formatPublishedAt(value: string | null): string {
   return value ? formatDayTime(value) : "";
 }
 
+const VIEW_ONLY = "이 계정은 볼 수만 있습니다. 화면을 꾸미려면 담당 운영자에게 권한을 요청하세요.";
+
 function parseSnapshot(
   bootstrapValue: unknown,
   meValue: unknown,
@@ -215,7 +217,7 @@ function parseSnapshot(
   if (!isOwner && !canWritePage) {
     const isMember = memberships.some((item) => item.accountId === userId && item.eventId === eventId);
     if (isMember && role === "MANAGER") {
-      return { denied: "참가자 화면 쓰기 권한이 없습니다. 화면 구성 변경이 필요하면 담당 행사 운영자에게 요청하세요." };
+      return { denied: VIEW_ONLY };
     }
     return { denied: "이 행사의 참가자 화면을 관리할 권한이 없습니다." };
   }
@@ -1312,10 +1314,11 @@ export default function ThemeWorkspace({ eventId, publicBase = null }: { eventId
     );
   }
   if (state.kind === "denied") {
+    // 볼 수만 있는 계정이 주소로 들어온 것은 고장이 아니다: 다른 화면과 같은 한 줄로 말한다.
+    if (state.message === VIEW_ONLY) return <ConsolePage pageId="attendeePage" eventId={eventId}><ConsoleNotice tone="info">{VIEW_ONLY}</ConsoleNotice></ConsolePage>;
     return (
       <ConsolePage pageId="attendeePage" eventId={eventId} feedback={<ConsoleFeedback kind="error">{state.message}</ConsoleFeedback>}>
-        <p className={styles.help}>담당 행사로 지정되고 화면 쓰기 권한이 있어야 열 수 있습니다. 필요하면 조직 소유자나 담당 운영자에게 요청하세요.</p>
-        <ProductLink variant="secondary" href="/console">행사 목록으로</ProductLink>
+        <div><ProductLink variant="secondary" href="/console">행사 목록으로</ProductLink></div>
       </ConsolePage>
     );
   }

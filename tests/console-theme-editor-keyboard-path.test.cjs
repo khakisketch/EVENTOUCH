@@ -93,9 +93,9 @@ test('editor controls remain discoverable and publication uses the reviewed comm
     '/api/events/${encodeURIComponent(eventId)}/commands',
   ]);
   assert.doesNotMatch(theme, /postCommand\(/u, 'no new command plumbing added');
-  // Page-scoped denial names its own grant; the generic denial stays for
-  // non-members.
-  assert.match(theme, /참가자 화면 쓰기 권한이 없습니다/u);
+  // A view-only account gets the same quiet line as on the other pages; the
+  // generic denial stays for non-members.
+  assert.match(theme, /이 계정은 볼 수만 있습니다\. 화면을 꾸미려면 담당 운영자에게 권한을 요청하세요/u);
   assert.match(theme, /이 행사의 참가자 화면을 관리할 권한이 없습니다/u);
 });
 

@@ -948,7 +948,7 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
       ) : !state.reports.length ? (
         <ConsoleEmptyState
           title="아직 보고서가 없습니다"
-          description="행사 정보와 현장 사진, 신청·입장·만족도 숫자로 채운 슬라이드를 한 번에 만듭니다."
+          description={canWriteReports && !state.archived ? "행사 정보와 현장 사진, 신청·입장·만족도 숫자로 채운 슬라이드를 한 번에 만듭니다." : undefined}
           action={
             <>
               {canWriteReports && !state.archived ? <ProductButton type="button" variant="primary" icon={<PlusIcon />} disabled={cannotMake} onClick={() => openPopup("make")}>보고서 만들기</ProductButton> : null}

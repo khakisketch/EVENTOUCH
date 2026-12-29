@@ -479,8 +479,12 @@ export default function ParticipantList({ eventId, publicBase = null, register =
   const [cancellationConflictTarget, setCancellationConflictTarget] = useState<string | null>(null);
   const [statusFeedbackId, setStatusFeedbackId] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
+  /** 누른 내보내기. 명단을 다시 읽는 사이에 누르면 그 읽기가 끝난 뒤의 명단으로 만든다. */
+  const [wantedExport, setWantedExport] = useState<"xlsx" | "csv" | null>(null);
+  /** 다시 읽지 못해 지금 명단이 최신인지 모른다. 읽는 동안에는 켜지지 않는다: 입장이 이어지는 행사에서 내보내기가 깜박였다. */
   const [rosterUnavailable, setRosterUnavailable] = useState(false);
   const rosterUnavailableRef = useRef(false);
+  const rosterReadingRef = useRef(false);
   const rosterGenerationRef = useRef(0);
   const rosterReadIdRef = useRef(0);
   const exportGateRef = useRef(false);
@@ -790,7 +794,9 @@ export default function ParticipantList({ eventId, publicBase = null, register =
     setFailure(null);
     setRefreshError(null);
     setRosterUnavailable(false);
+    setWantedExport(null);
     rosterUnavailableRef.current = false;
+    rosterReadingRef.current = false;
     rosterGenerationRef.current += 1;
     setRefreshing(false);
     setApprovedHandoffIds(null);
@@ -889,13 +895,13 @@ export default function ParticipantList({ eventId, publicBase = null, register =
     const readId = ++rosterReadIdRef.current;
     const isCurrent = () => activeEventRef.current === selectedEvent && rosterReadIdRef.current === readId;
     const keepReady = silent && state.kind === "ready";
-    if (!silent) { setState({ kind: "loading" }); setRefreshing(false); }
+    if (!silent) { setState({ kind: "loading" }); setRefreshing(false); rosterReadingRef.current = false; }
     if (keepReady) {
       setRefreshing(true);
-      // An export started during a refresh must not use the previous read.
+      // An export started during a refresh must not use the previous read: it waits for this one (wantedExport).
       rosterGenerationRef.current += 1;
       rosterUnavailableRef.current = true;
-      setRosterUnavailable(true);
+      rosterReadingRef.current = true;
     }
     try {
       const [meRes, bootRes] = await Promise.all([
@@ -924,6 +930,7 @@ export default function ParticipantList({ eventId, publicBase = null, register =
       const bootstrap = boot?.state;
       if (!meRes.ok || !bootRes.ok || !me?.user || !bootstrap) {
         if (keepReady) {
+          setRosterUnavailable(true);
           setRefreshError("최신 명단을 불러오지 못해 조금 전 명단을 보여 주고 있습니다. 내려받기는 다시 불러온 뒤에 할 수 있습니다.");
           return false;
         }
@@ -1088,13 +1095,14 @@ export default function ParticipantList({ eventId, publicBase = null, register =
     } catch {
       if (!isCurrent()) return false;
       if (keepReady) {
+        setRosterUnavailable(true);
         setRefreshError("최신 명단을 불러오지 못해 조금 전 명단을 보여 주고 있습니다. 내려받기는 다시 불러온 뒤에 할 수 있습니다.");
         return false;
       }
       setState({ kind: "failed", message: "연결하지 못했습니다. 다시 시도하세요." });
       return false;
     } finally {
-      if (isCurrent()) setRefreshing(false);
+      if (isCurrent()) { rosterReadingRef.current = false; setRefreshing(false); }
     }
   }
 
@@ -1124,6 +1132,13 @@ export default function ParticipantList({ eventId, publicBase = null, register =
   });
   // Someone admitted, approved or edited on another device shows here within a second or two, under the same guard.
   useLiveReload(eventId, () => refreshIfIdleRef.current(true), { held: refreshing });
+  // 누른 내보내기를 최신 명단으로 만든다. 다시 읽는 중이면 끝난 뒤에 다시 온다(읽기가 끝나면 화면이 새로 그려진다).
+  useEffect(() => {
+    if (!wantedExport || exporting || rosterReadingRef.current) return;
+    setWantedExport(null);
+    if (wantedExport === "csv") exportCsv();
+    else void exportXlsx();
+  });
   // 진행 중 명단 자동 갱신 (UX 개선 10호, owner 2026-11-29): while the event is live and this tab is visible, the roster
   // re-reads every 15 seconds under the same guard, so someone admitted on another device leaves 미입장 by itself.
   const rosterLive = state.kind === "ready" && state.eventStage.toUpperCase() === "LIVE";
@@ -1957,7 +1972,7 @@ export default function ParticipantList({ eventId, publicBase = null, register =
       const rows = participantExportRows(orderedPeople, state.publishedFields, statusLabel);
       const XLSX = await import("xlsx");
       if (rosterUnavailableRef.current || rosterGenerationRef.current !== exportGeneration || activeEventRef.current !== exportEventId) {
-        if (activeEventRef.current === exportEventId) setFailure("명단이 바뀌거나 확인되지 않아 내려받기를 취소했습니다. 최신 목록에서 다시 시도하세요.");
+        if (activeEventRef.current === exportEventId) setWantedExport("xlsx");
         return;
       }
       // Every cell is a string, including numbers, phone numbers and text
@@ -2290,8 +2305,8 @@ export default function ParticipantList({ eventId, publicBase = null, register =
                 {canMutateStatus && !phoneView ? <ProductButton id="roster-import-open" type="button" variant="secondary" icon={<UploadIcon />} onClick={() => setImportOpen(true)}>명단 가져오기</ProductButton> : null}
                 <RowMenu name="명단" items={[
                   ...(canMutateStatus && phoneView ? [{ key: "import", label: "명단 가져오기", onSelect: () => setImportOpen(true) }] : []),
-                  { key: "xlsx", label: exporting ? "엑셀 만드는 중…" : `엑셀 내보내기 · ${many(visiblePeople.length, "명")}`, disabled: exporting || rosterUnavailable || Boolean(state.exportIssue), onSelect: () => void exportXlsx() },
-                  { key: "csv", label: `CSV 내보내기 · ${many(visiblePeople.length, "명")}`, disabled: rosterUnavailable || Boolean(state.exportIssue), onSelect: exportCsv },
+                  { key: "xlsx", label: exporting ? "엑셀 만드는 중…" : `엑셀 내보내기 · ${many(visiblePeople.length, "명")}`, disabled: exporting || rosterUnavailable || Boolean(state.exportIssue), onSelect: () => setWantedExport("xlsx") },
+                  { key: "csv", label: `CSV 내보내기 · ${many(visiblePeople.length, "명")}`, disabled: rosterUnavailable || Boolean(state.exportIssue), onSelect: () => setWantedExport("csv") },
                 ]} />
               </span>
             </div>

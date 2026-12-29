@@ -44,9 +44,10 @@ async function main() {
       const response = await route.fetch();
       if (!response.ok()) return route.fulfill({ response });
       const json = await response.json(), workspace = json.state?.workspaces?.[f.eventId];
-      const hold = mode === 'race-old';
-      if (hold) mode = 'race-new';
+      const held = mode === 'held', hold = held || mode === 'race-old';
+      if (hold) mode = held ? 'ok' : 'race-new';
       if (workspace) {
+        if (held) workspace.participants[0].company = '방금 바뀐 소속';
         if (mode === 'missing-fields' || (!hold && mode === 'race-new')) delete workspace.publishedFields;
         if (mode === 'old-server') delete workspace.rosterExportFieldsAvailable;
         if (mode === 'missing-field-count') delete workspace.rosterExportFieldCount;
@@ -136,9 +137,21 @@ async function main() {
       await page.getByText(/최신 명단을 불러오지 못해|참가자 명단을 확인할 수 없어/).first().waitFor({ state: 'hidden' });
       await checkExport();
     }
+    // 다시 읽는 사이에도 버튼은 꺼지지 않는다. 누르면 옛 명단이 아니라, 그 읽기가 끝난 뒤의 명단이 나온다.
+    const files = []; page.on('download', download => files.push(download));
+    mode = 'held'; await again();
+    await page.waitForFunction(() => window.__rosterHoldSeen === true);
+    assert.deepEqual(await exportsOpen(), [true, true], 'a refresh does not switch the export off');
+    await rosterMenu(page, /^CSV 내보내기/); await page.waitForTimeout(400);
+    assert.equal(files.length, 0, 'nothing is downloaded while the list is being read again');
+    const fresh = page.waitForEvent('download');
+    await page.evaluate(() => window.__releaseRosterHold());
+    assert.match(fs.readFileSync(await (await fresh).path(), 'utf8'), /방금 바뀐 소속/, 'the export holds the list that was just read');
+    // 두 번 겹쳐 읽는 사이에 누르고, 새로 읽은 것이 온전하지 않으면 아무것도 나오지 않는다.
+    await page.evaluate(() => { window.__rosterHoldSeen = false; window.__rosterHoldReleased = false; });
     mode = 'race-old'; await again();
     await page.waitForFunction(() => window.__rosterHoldSeen === true);
-    assert.deepEqual(await exportsOpen(), [false, false], 'a pending refresh must lock exporting the earlier list');
+    await rosterMenu(page, /^CSV 내보내기/);
     await page.evaluate(() => { const channel = new BroadcastChannel('eventouch-console-freshness'); channel.postMessage({ changed: true }); channel.close(); });
     const raceWarning = page.locator('#roster-export-unavailable');
     await raceWarning.getByText('신청 양식을 읽을 수 없어', { exact: false }).waitFor();
@@ -146,6 +159,7 @@ async function main() {
     await page.waitForFunction(() => window.__rosterHoldReleased === true);
     await page.waitForTimeout(300);
     assert.equal(await raceWarning.isVisible(), true, 'an older successful read must not overwrite the newer incomplete read');
+    assert.equal(files.length, 1, 'an export pressed before an incomplete read never comes out');
     assert.deepEqual(await exportsOpen(), [false, false]);
     mode = 'ok'; await raceWarning.getByRole('button', { name: '다시 확인', exact: true }).click();
     await raceWarning.waitFor({ state: 'hidden' }); await checkExport();

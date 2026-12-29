@@ -20,6 +20,7 @@ export function useNotices(eventId: string, state: BoardData, tvs: Tvs, reload: 
   const phones = ready ? phoneStateOf(ready.event, ready.workspace) : "early";
   const stage = String(ready?.event.stage ?? "").toUpperCase();
   const archived = stage === "ARCHIVED";
+  const ended = stage === "ENDED";
   const may = (command: string) => ready !== null && !archived && canWriteEvent({ role: ready.model.role, userId: ready.model.userId, memberships: ready.model.memberships, eventId }, command);
   const canScreen = may("display.set");
   // TV에 나오는 공지를 맨 위에 둔다: 내릴 것을 먼저 찾게.
@@ -29,10 +30,10 @@ export function useNotices(eventId: string, state: BoardData, tvs: Tvs, reload: 
   });
   const dialog = flow && ready ? (
     <NoticeFlow eventId={eventId} slug={ready.model.eventSlug} flow={flow} setFlow={setFlow} notices={notices} display={ready.source.display} source={ready.source} workspace={ready.workspace} tvs={tvs}
-      mainOn={Boolean(tvs.view?.main.connected) || ready.source.display.type !== "idle" || tvs.screens.some((screen) => screen.follow)} phones={phones} ended={stage === "ENDED"} canScreen={canScreen} reload={reload} onDone={setDone} />
+      mainOn={Boolean(tvs.view?.main.connected) || ready.source.display.type !== "idle" || tvs.screens.some((screen) => screen.follow)} phones={phones} ended={ended} canScreen={canScreen} reload={reload} onDone={setDone} />
   ) : null;
   return {
-    rows: [...rows.filter((row) => row.live), ...rows.filter((row) => !row.live)], archived, canWrite: may("notice.save"), canScreen, open, dialog,
+    rows: [...rows.filter((row) => row.live), ...rows.filter((row) => !row.live)], archived, ended, canWrite: may("notice.save"), canScreen, open, dialog,
     /** 끝난 일을 알리는 한 줄. */ line: done ? <ConsoleNotice tone="success" role="status" action={{ label: "닫기", onClick: () => setDone("") }}>{done}</ConsoleNotice> : null,
   };
 }
