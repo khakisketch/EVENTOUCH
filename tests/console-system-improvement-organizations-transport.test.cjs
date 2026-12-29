@@ -1983,6 +1983,10 @@ test('draw and voting receipts match each submitted operation and reject incompl
     ['roulette.config.save-reviewed', { expectedVersion: 2, status: 'DRAFT', startsAt: '', endsAt: '', prizes: [{ id: 'prize-1', label: '합성 상품', quantity: 3 }] },
       { rouletteConfigVersion: 3, rouletteConfig: { status: 'DRAFT', startsAt: null, endsAt: null, prizes: [{ id: 'prize-1', label: '합성 상품', quantity: 3, weight: null }] } },
       { rouletteConfigVersion: 2, rouletteConfig: { status: 'DRAFT', startsAt: null, endsAt: null, prizes: [{ id: 'prize-1', label: '합성 상품', quantity: 3, weight: null }] } }],
+    // 룰렛이 여러 개다: 만들었으면 새 id가, 고쳤으면 고친 룰렛의 id와 이름이 돌아와야 한다.
+    ['roulette.config.save-reviewed', { create: true, expectedVersion: 0, name: ' 합성 룰렛 ', status: 'DRAFT', prizes: [] }, { rouletteId: 'w-1', rouletteConfigVersion: 1, rouletteConfig: { name: '합성 룰렛', status: 'DRAFT', prizes: [] } }, { rouletteConfigVersion: 1, rouletteConfig: { name: '합성 룰렛', status: 'DRAFT', prizes: [] } }],
+    ['roulette.config.save-reviewed', { id: 'w-1', expectedVersion: 1, name: '합성 이름' }, { rouletteId: 'w-1', rouletteConfigVersion: 2, rouletteConfig: { name: '합성 이름', status: 'DRAFT', prizes: [] } }, { rouletteId: 'w-1', rouletteConfigVersion: 2, rouletteConfig: { name: '합성 룰렛', status: 'DRAFT', prizes: [] } }],
+    ['roulette.config.save-reviewed', { id: 'w-1', expectedVersion: 1, status: 'OPEN' }, { rouletteId: 'w-1', rouletteConfigVersion: 2, rouletteConfig: { status: 'OPEN', prizes: [] } }, { rouletteConfigVersion: 2, rouletteConfig: { status: 'OPEN', prizes: [] } }],
     ['reward.assign', { id: 'reward-1', participantId: 'p-1' }, { reward: { id: 'reward-1', participantId: 'p-1', status: 'READY' } }, { reward: { id: 'reward-1', participantId: 'p-2', status: 'READY' } }],
     ['vote.tally', {}, { results: [{ teamId: 'team-1', name: '팀', selections: 0, rank: 1, tied: false }], totalVotes: 0, published: false }, { results: [{ teamId: 'team-1' }], totalVotes: 0, published: false }],
   ];

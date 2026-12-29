@@ -75,6 +75,7 @@ export const COMMAND_NAMES: Record<string, string> = {
   "roulette.spin": "룰렛 돌리기",
   "roulette.config.save": "룰렛 설정 저장",
   "roulette.config.save-reviewed": "룰렛 설정 저장",
+  "roulette.delete": "룰렛 지우기",
   "vote.ranked": "팀 투표 참여",
   "vote.config.save": "팀 투표 설정 저장",
   "vote.tally": "팀 투표 집계 확인",

@@ -38,7 +38,7 @@ test('scene parsing keeps only known templates, colors and toggles; ink follows 
 
 const poll = (id, title, ranking) => ({ id, type: 'poll', title, status: 'CLOSED', published: true, entry: false, entries: 0, lastDraw: null, options: ['가', '나'], questions: [], received: 0, afterClose: true, version: 1, ranking });
 const source = (extra = {}) => ({
-  quizSets: [], quizzes: [], drawPrograms: [], quizRankCount: 0, questions: [], responses: [], roulette: null, vote: null, lucky: { min: 1, max: 900, given: 0 }, inside: 0,
+  quizSets: [], quizzes: [], drawPrograms: [], quizRankCount: 0, questions: [], responses: [], roulettes: [], vote: null, lucky: { min: 1, max: 900, given: 0 }, inside: 0,
   modules: [poll('m1', '최고의 팀', true), poll('m2', '일반 투표', false)],
   scenes: [{ id: 's1', title: '환영합니다' }], sceneRaw: [], logoFileId: '', venueName: '', closedModules: [],
   display: { type: 'idle', moduleId: '', noticeId: '', drawId: '', programId: '', sceneId: '', at: '', hidden: false },

@@ -9,6 +9,7 @@ const luckyReveal = require('./lucky-reveal');
 const liveStyleRules = require('./live-style');
 const { publicDrawSpin } = require('./draw-spin');
 const { rouletteSchedule } = require('./roulette-schedule');
+const { wheelsOf, wheelOf, wheelResults } = require('./roulette-wheels');
 const { quizAnswers, manualOrAuto } = require('./quiz-answer');
 const sceneRules = require('./screen-scenes');
 const { enteredTagline } = require('./page-intro');
@@ -492,7 +493,7 @@ function shownScenes(source, display) {
   return found ? [found] : [];
 }
 
-function publicDisplay(value, modules, scenes = []) {
+function publicDisplay(value, modules, scenes = [], workspace = null) {
   // The venue screen is public by nature, so the operator's selection is
   // public too — but only the selection. Internal fields never cross over.
   const source = object(value);
@@ -501,7 +502,12 @@ function publicDisplay(value, modules, scenes = []) {
     : 'idle';
   const mask = source.hidden === true ? { hidden: true } : {};
   if (type === 'idle') return { type: 'idle', moduleId: null, ...mask };
-  if (type === 'roulette' || type === 'vote') return { type, moduleId: null, noticeId: null, ...mask };
+  if (type === 'roulette') {
+    // 룰렛이 여러 개면 어느 것인지와 그 이름을 함께 싣는다. 이름은 연 룰렛이라 이미 참가자에게 보인다.
+    const wheel = wheelOf(workspace, source.rouletteId);
+    return { type, moduleId: null, noticeId: null, ...(wheel && wheel.id ? { rouletteId: text(wheel.id, 120) } : {}), ...(wheel && wheel.name ? { name: text(wheel.name, 80) } : {}), ...mask };
+  }
+  if (type === 'vote') return { type, moduleId: null, noticeId: null, ...mask };
   if (type === 'quizrank') return { type, moduleId: null, noticeId: null, ...(text(source.setId, 120) ? { setId: text(source.setId, 120) } : {}), ...mask };
   if (type === 'scene') {
     const sceneId = text(source.sceneId, 120);
@@ -531,7 +537,7 @@ function publicDisplay(value, modules, scenes = []) {
 // 참가자 휴대폰에 지금 띄운 것(owner 2026-12-22, 저장 규칙: server/commands/engagement.js setSpotlight).
 // 가리키는 것이 지금 참가자에게 공개된 것일 때만 나간다: 공개 모듈 목록에 있는 모듈(종류·이름·상태), 진행 중인 퀴즈(묶음 이름),
 // 운영 중인 룰렛, 받는 중이거나 결과를 공개한 팀 투표, 럭키번호(범위를 정했을 때). 그 밖이면 null이라 내린 뒤에는 보이지 않는다.
-function publicSpotlight(source, modules, allowedFeatures, rouletteView, voteConfig, teams) {
+function publicSpotlight(source, modules, allowedFeatures, voteConfig, teams) {
   const value = object(source.attendeeSpotlight);
   const at = text(value.at, 64);
   const revision = Number.isSafeInteger(value.revision) ? value.revision : 0;
@@ -545,7 +551,9 @@ function publicSpotlight(source, modules, allowedFeatures, rouletteView, voteCon
     return { kind: 'quiz', title: typeof live.setTitle === 'string' ? text(live.setTitle, 40) : '', at, revision };
   }
   if (value.kind === 'roulette') {
-    return allowedFeatures.has('draw') && rouletteView && rouletteView.status === 'OPEN' ? { kind: 'roulette', at, revision } : null;
+    const wheel = wheelOf(source, value.rouletteId);
+    return allowedFeatures.has('draw') && wheel && wheel.config.status === 'OPEN'
+      ? { kind: 'roulette', at, revision, ...(wheel.id ? { rouletteId: text(wheel.id, 120) } : {}), ...(wheel.name ? { title: text(wheel.name, 80) } : {}) } : null;
   }
   if (value.kind === 'vote') {
     return allowedFeatures.has('poll') && teams.length > 0 && voteConfig && (voteConfig.status === 'OPEN' || voteConfig.resultsPublished)
@@ -595,6 +603,62 @@ function publicVoteBoard(source, display) {
     options: array(object(source).teams).filter((team) => team && typeof team.id === 'string' && typeof team.name === 'string')
       .sort((a, b) => (Number(a.order) || 0) - (Number(b.order) || 0))
       .map((team) => ({ name: text(team.name, 80), ...(published ? { count: votes.filter((vote) => vote.picks.some((pick) => pick && pick.teamId === team.id)).length } : {}) })),
+  };
+}
+
+// Safe mobile roulette view for the attendee client: the wheel needs prize
+// identity and whether spinning is possible right now. `open` is computed
+// server-side from status, schedule, and remaining inventory. Quantities,
+// weights, and anyone's results never cross over.
+function publicWheel(wheel, results, nowMs) {
+  const { config } = wheel;
+  const prizes = array(config.prizes)
+    .filter((prize) => prize && typeof prize.id === 'string' && typeof prize.label === 'string')
+    .map((prize, index) => ({
+      id: text(prize.id, 120),
+      tier: index + 1,
+      label: text(prize.label, 80),
+      ...(prize.noReward === true ? { noReward: true } : {}),
+    }));
+  const used = new Map();
+  for (const item of results) {
+    if (typeof item.prizeId !== 'string') continue;
+    used.set(item.prizeId, (used.get(item.prizeId) || 0) + 1);
+  }
+  const schedule = rouletteSchedule(config);
+  const inSchedule = schedule.valid && (schedule.start === null || nowMs >= schedule.start) &&
+    (schedule.end === null || nowMs <= schedule.end);
+  // Same selectability rule as the spin path (see rouletteEffectiveWeight
+  // in server/commands/attendee-experience.js): finite prizes need
+  // remaining stock (explicit weight replaces the remaining-count weight,
+  // 0 pauses), unlimited prizes need their explicit positive weight.
+  // Anything else reads as not open rather than as a false sold-out.
+  const open = array(config.prizes).some((prize) => {
+    if (!prize || typeof prize.id !== 'string') return false;
+    const usedCount = used.get(prize.id) || 0;
+    if (prize.quantity === null || prize.quantity === undefined) {
+      return Number.isInteger(prize.weight) && prize.weight > 0;
+    }
+    const remaining = Number(prize.quantity) - usedCount;
+    if (!Number.isFinite(remaining) || remaining <= 0) return false;
+    if (prize.weight === null || prize.weight === undefined) return true;
+    return Number.isInteger(prize.weight) && prize.weight > 0;
+  });
+  const status = config.status === 'OPEN' ? 'OPEN' : config.status === 'DRAFT' ? 'DRAFT' : 'CLOSED';
+  // Over for attendees: closed after somebody spun, every prize gone, or past its end. A wheel that was made but never opened
+  // (stored CLOSED by older saves) is not over; the console calls it ready, so nothing says it is there yet.
+  const stockGone = prizes.length > 0 && array(config.prizes).every((prize) => prize && prize.quantity !== null &&
+    prize.quantity !== undefined && !(Number(prize.quantity) - (used.get(prize.id) || 0) > 0));
+  const past = schedule.valid && schedule.end !== null && nowMs > schedule.end;
+  return {
+    ...(wheel.name ? { name: text(wheel.name, 80) } : {}),
+    status,
+    ended: status === 'CLOSED' ? used.size > 0 : status === 'OPEN' && (stockGone || past),
+    startsAt: typeof config.startsAt === 'string' ? config.startsAt.slice(0, 64) : null,
+    endsAt: typeof config.endsAt === 'string' ? config.endsAt.slice(0, 64) : null,
+    scheduleNeedsReview: !schedule.valid,
+    open: config.status === 'OPEN' && inSchedule && open,
+    prizes,
   };
 }
 
@@ -671,71 +735,22 @@ function publicWorkspace(value, event, participant = null) {
   const ownLucky = attendeeId
     ? array(source.luckyNumbers).find((item) => item && item.participantId === attendeeId) || null
     : null;
-  const ownRoulette = attendeeId
-    ? array(source.rouletteResults).find((item) => item && item.participantId === attendeeId) || null
-    : null;
-  // Safe mobile roulette view for the attendee client: the wheel needs prize
-  // identity and whether spinning is possible right now. `open` is computed
-  // server-side from status, schedule, and remaining inventory.Quantities,
-  // weights, and anyone's results never cross over; the caller's own
-  // persisted result stays under `roulette` above. Null when the draw
-  // feature is off or no operator config exists (legacy rows).
-  const rouletteConfigSource = allowedFeatures.has('draw') &&
-    source.rouletteConfig && typeof source.rouletteConfig === 'object' && !Array.isArray(source.rouletteConfig)
-    ? source.rouletteConfig
-    : null;
-  const rouletteView = (() => {
-    if (!rouletteConfigSource) return null;
-    const prizes = array(rouletteConfigSource.prizes)
-      .filter((prize) => prize && typeof prize.id === 'string' && typeof prize.label === 'string')
-      .map((prize, index) => ({
-        id: text(prize.id, 120),
-        tier: index + 1,
-        label: text(prize.label, 80),
-        ...(prize.noReward === true ? { noReward: true } : {}),
-      }));
-    const used = new Map();
-    for (const item of array(source.rouletteResults)) {
-      if (!item || typeof item.prizeId !== 'string') continue;
-      used.set(item.prizeId, (used.get(item.prizeId) || 0) + 1);
-    }
-    const nowMs = Date.now();
-    const schedule = rouletteSchedule(rouletteConfigSource);
-    const inSchedule = schedule.valid && (schedule.start === null || nowMs >= schedule.start) &&
-      (schedule.end === null || nowMs <= schedule.end);
-    // Same selectability rule as the spin path (see rouletteEffectiveWeight
-    // in server/commands/attendee-experience.js): finite prizes need
-    // remaining stock (explicit weight replaces the remaining-count weight,
-    // 0 pauses), unlimited prizes need their explicit positive weight.
-    // Anything else reads as not open rather than as a false sold-out.
-    const open = array(rouletteConfigSource.prizes).some((prize) => {
-      if (!prize || typeof prize.id !== 'string') return false;
-      const usedCount = used.get(prize.id) || 0;
-      if (prize.quantity === null || prize.quantity === undefined) {
-        return Number.isInteger(prize.weight) && prize.weight > 0;
-      }
-      const remaining = Number(prize.quantity) - usedCount;
-      if (!Number.isFinite(remaining) || remaining <= 0) return false;
-      if (prize.weight === null || prize.weight === undefined) return true;
-      return Number.isInteger(prize.weight) && prize.weight > 0;
-    });
-    const status = rouletteConfigSource.status === 'OPEN' ? 'OPEN'
-      : rouletteConfigSource.status === 'DRAFT' ? 'DRAFT' : 'CLOSED';
-    // Over for attendees: closed after somebody spun, every prize gone, or past its end. A wheel that was made but never opened
-    // (stored CLOSED by older saves) is not over; the console calls it ready, so nothing says it is there yet.
-    const stockGone = prizes.length > 0 && array(rouletteConfigSource.prizes).every((prize) => prize && prize.quantity !== null &&
-      prize.quantity !== undefined && !(Number(prize.quantity) - (used.get(prize.id) || 0) > 0));
-    const past = schedule.valid && schedule.end !== null && nowMs > schedule.end;
-    return {
-      status,
-      ended: status === 'CLOSED' ? used.size > 0 : status === 'OPEN' && (stockGone || past),
-      startsAt: typeof rouletteConfigSource.startsAt === 'string' ? rouletteConfigSource.startsAt.slice(0, 64) : null,
-      endsAt: typeof rouletteConfigSource.endsAt === 'string' ? rouletteConfigSource.endsAt.slice(0, 64) : null,
-      scheduleNeedsReview: !schedule.valid,
-      open: rouletteConfigSource.status === 'OPEN' && inSchedule && open,
-      prizes,
-    };
-  })();
+  const ownSpin = (id) => {
+    const mine = attendeeId ? wheelResults(source, id).find((item) => item.participantId === attendeeId) : null;
+    return mine ? pick(mine, ['tier', 'label', 'at', 'rewardId', 'noReward']) : null;
+  };
+  // The event's original roulette. Null when the draw feature is off or no
+  // operator config exists (legacy rows); the caller's own persisted result
+  // stays under `roulette`.
+  const firstWheel = allowedFeatures.has('draw') ? wheelOf(source, '') : null;
+  const rouletteView = firstWheel ? publicWheel(firstWheel, wheelResults(source, ''), nowMs) : null;
+  // The ones made after it, each with its own name and the caller's result.
+  // One that is made but was never opened is not there yet, name included.
+  const roulettes = (allowedFeatures.has('draw') ? wheelsOf(source) : []).flatMap((wheel) => {
+    if (!wheel.id) return [];
+    const view = publicWheel(wheel, wheelResults(source, wheel.id), nowMs);
+    return view.status === 'OPEN' || view.ended ? [{ id: text(wheel.id, 120), ...view, result: ownSpin(wheel.id) }] : [];
+  });
   const pendingReveals = pendingRevealOutcomes(source);
   // 화면이 도는 동안 숫자를 굴릴지 정하는 값: 번호를 받은 사람이 있거나 번호로 뽑는 추첨이다(번호 자체는 나가지 않는다).
   const luckyIssued = array(source.luckyNumbers).some((item) => item && Number.isInteger(item.number));
@@ -802,7 +817,7 @@ function publicWorkspace(value, event, participant = null) {
     return allowedFeatures.has('stamp') && /^[A-Za-z0-9_-]{1,160}$/.test(fileId) ? { ...projected, stampImage: { fileId } } : projected;
   });
   const venueScenes = allowedFeatures.has('screen') ? shownScenes(source, source.display) : [];
-  const venueDisplay = publicDisplay(allowedFeatures.has('screen') ? source.display : null, modules, venueScenes);
+  const venueDisplay = publicDisplay(allowedFeatures.has('screen') ? source.display : null, modules, venueScenes, source);
   const workspace = {
     participants: projectedParticipant ? [projectedParticipant] : [],
     fields: [],
@@ -872,15 +887,16 @@ function publicWorkspace(value, event, participant = null) {
     liveStyle: allowedFeatures.has('screen') ? publicLiveStyle(source.liveStyle, new Set(modules.map((module) => module.id))) : null,
     drawStyle: allowedFeatures.has('draw') ? publicDrawStyle(source.drawStyle) : null,
     lucky: ownLucky ? pick(ownLucky, ['number', 'at']) : null,
-    roulette: ownRoulette ? pick(ownRoulette, ['tier', 'label', 'at', 'rewardId', 'noReward']) : null,
+    roulette: ownSpin(''),
     rouletteView,
+    roulettes,
     drawPrograms,
     audit: [],
     ...(allowedFeatures.has('quiz') ? publicQuizLive(source) : {}),
     display: venueDisplay,
     scenes: venueScenes,
     // 참가자 휴대폰에 지금 띄운 것(콘솔 「참가자 휴대폰」 실행): 참가자가 이미 볼 수 있는 것을 가리킬 때만, 종류·id·이름·시각만.
-    spotlight: publicSpotlight(source, modules, allowedFeatures, rouletteView, voteConfig, teams),
+    spotlight: publicSpotlight(source, modules, allowedFeatures, voteConfig, teams),
     ...(allowedFeatures.has('quiz') && venueDisplay.type === 'quizrank' ? { quizRank: publicQuizRank(source, venueDisplay) } : {}),
     ...(allowedFeatures.has('poll') && venueDisplay.type === 'vote' ? { voteBoard: publicVoteBoard(source, venueDisplay) } : {}),
     // The stage spin of the draw the board shows (RT-06): { programId, startedAt } on the server clock,

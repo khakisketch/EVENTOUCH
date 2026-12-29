@@ -26,7 +26,8 @@ function load(file, mocks = {}) {
   return module.exports;
 }
 const menus = load('lib/attendee-home-menus.ts');
-const extras = load('lib/attendee-home-extras.ts', { './attendee-home-menus': menus });
+const wheels = load('lib/attendee-wheels.ts');
+const extras = load('lib/attendee-home-extras.ts', { './attendee-home-menus': menus, './attendee-wheels': wheels });
 const plain = (value) => JSON.parse(JSON.stringify(value));
 
 const HOME_STYLE = { heroTitle: '', heroSubtitle: '', heroLayout: 'centered', textAlign: 'center', textTone: 'light', overlay: 'none', titleScale: 'normal', imageFocus: 'center' };
@@ -57,7 +58,7 @@ test('the home shows the four tiles and none of the lists that moved: no event r
 });
 
 test('the 프로그램 screen lists the events by their own title, each to its existing screen', () => {
-  const rows = running({ programs: MODULES, roulette: 'open', teamVote: 'open', boothCount: 2 });
+  const rows = running({ programs: MODULES, roulettes: [{ id: '', name: '', state: 'open' }], teamVote: 'open', boothCount: 2 });
   // The lucky number waits until a draw of the event is open; the others are open and come first.
   assert.deepEqual(rows.map((row) => row.title), ['룰렛 이벤트', '투표 하나', '투표/설문', '퀴즈 하나', '질문 하나', '만족도 하나', '스탬프 투어', '사진 하나', '게시판 하나', '럭키드로우']);
   const href = (title) => rows.find((row) => row.title === title).href;
@@ -98,6 +99,17 @@ test('a roulette keeps its line after it ends, and one that was never opened is 
   assert.deepEqual(wheel({ status: 'OPEN', open: true }), [['roulette', 'open']]);
   assert.deepEqual(wheel({ status: 'OPEN' }), [['roulette', 'waiting']], 'its time has not come yet');
   assert.deepEqual(wheel({ status: 'CLOSED', ended: true }), [['roulette', 'ended']], 'the person who won still finds the result');
+  // Several roulettes (owner 2026-12-29): a line each under its own name, each opening its own page.
+  const many = (first, ...more) => plain(extras.publicEventRows('demo', ['draw'], { rouletteView: { prizes, ...first }, roulettes: more.map((view, index) => ({ id: `w${index + 1}`, prizes, ...view })) }))
+    .filter((row) => row.key.startsWith('roulette')).map((row) => [row.key, row.title, row.state, row.href.replace('/event/demo/home', '')]);
+  assert.deepEqual(many({ status: 'CLOSED', ended: true }, { name: '점심 룰렛', status: 'OPEN', open: true }, { name: '저녁 룰렛', status: 'OPEN' }), [
+    ['roulette:w1', '점심 룰렛', 'open', '?view=roulette&wheel=w1&from=program'], ['roulette:w2', '저녁 룰렛', 'waiting', '?view=roulette&wheel=w2&from=program'], ['roulette', '룰렛 이벤트', 'ended', '?view=roulette&wheel=&from=program'],
+  ], 'the first one is named in its address too, or the page would open the one that can be spun');
+  assert.deepEqual(many({ status: 'DRAFT' }, { name: '점심 룰렛', status: 'OPEN', open: true }).map((row) => row[0]), ['roulette:w1']);
+  const list = plain(wheels.attendeeWheels({ rouletteView: { status: 'OPEN', open: false, ended: true, prizes }, roulette: { tier: 1, label: '쿠폰', at: 't' }, roulettes: [{ id: 'w1', name: '점심', status: 'OPEN', open: true, prizes, result: null }, { name: 'id 없음' }, null] }));
+  assert.deepEqual(list.map((wheel) => [wheel.id, wheel.name, wheel.result?.label ?? null]), [['', '', '쿠폰'], ['w1', '점심', null]]);
+  const shown = (id) => wheels.wheelToShow(list, id)?.id ?? null;
+  assert.deepEqual([shown(null), shown(''), shown('w1'), shown('지운 룰렛')], ['w1', '', 'w1', null], 'an address without a roulette opens the one that can be spun; one that is gone is not replaced by another');
   const vote = (voteConfig) => rows({ voteConfig, teams: [{ id: 't' }] });
   assert.deepEqual([vote({ status: 'OPEN' }), vote({ status: 'CLOSED', resultsPublished: true }), vote({ status: 'CLOSED' })], [[['vote', 'open']], [['vote', 'ended']], []]);
 });
@@ -128,6 +140,8 @@ test('the console names the event list by the screen it is on and notes a kind t
   assert.doesNotMatch(theme, /moduleOptions|moveHomeProgram|개별 프로그램|추가 메뉴/u);
   assert.match(read('app/console/events/[id]/settings/SetupPhone.tsx'), /unavailable: \[\.\.\.featureUnavailableMenus\(features\)/u, 'the phone beside 행사 설정 leaves the same kinds out');
   assert.deepEqual(plain(extras.homeRowState({ rouletteConfig: { status: 'CLOSED', prizes: [{}] }, booths: [{}], venue: { name: ' ', map: null } })), { roulette: { status: 'CLOSED', hasPrizes: true }, boothCount: 1, venueFilled: false });
+  const ready = { status: 'DRAFT', prizes: [{}] };
+  assert.equal(extras.homeRowState({ rouletteConfig: ready, roulettes: [ready, { status: 'OPEN', prizes: [{}] }] }).roulette.status, 'OPEN', 'one open roulette is enough for the row to show');
   assert.deepEqual(plain(extras.emptyExtraMenus([], MODULES, true, { roulette: null, boothCount: 0, venueFilled: false })).slice(0, 2), ['roulette', 'stamp']);
 });
 

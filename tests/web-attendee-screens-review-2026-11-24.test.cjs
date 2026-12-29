@@ -226,5 +226,5 @@ test('a closed roulette no longer also says its prizes are not ready, and there 
   assert.doesNotMatch(shell, /E-Ticket|E-TICKET/);
   // 2026-12-08: the roulette card is headed "룰렛" (it used to say "럭키 티켓", which is the lucky number's card).
   assert.equal((shell.match(/럭키 티켓/g) ?? []).length, 1);
-  assert.match(shell, /<p className=\{styles\.eticketHead\}>룰렛<\/p>\s*<h2 className=\{styles\.eticketTitle\}>룰렛 이벤트<\/h2>/);
+  assert.match(shell, /<p className=\{styles\.eticketHead\}>룰렛<\/p>\s*<h2 className=\{styles\.eticketTitle\}>\{wheel\?\.name \|\| "룰렛 이벤트"\}<\/h2>/);
 });

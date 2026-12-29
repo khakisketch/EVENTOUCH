@@ -145,6 +145,7 @@ const COMMAND_WRITE_SCOPE = {
   'lucky.preassign-range-reviewed': 'programs',
   'roulette.config.save': 'programs',
   'roulette.config.save-reviewed': 'programs',
+  'roulette.delete': 'programs',
   'draw.program.save': 'programs',
   'draw.program.run': 'programs',
   'draw.program.cancel-winner': 'programs',

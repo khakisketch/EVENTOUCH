@@ -13,13 +13,12 @@ import { backStep, blankDraft, createCalls, draftTitle, issueOf, madeKey, nextSt
 import Question from "./questions";
 import type { RunOutcome } from "./use-run-command";
 
-export default function MakeSteps({ source, workspace, people, send, onMade, onScene, onExisting, onClose }: {
+export default function MakeSteps({ source, workspace, people, send, onMade, onScene, onClose }: {
   source: BoardSource; workspace: Record<string, unknown>;
   /** 참가가 확정된 사람 수(룰렛에서 꽝이 나오는 정도). */ people: number;
   send: (command: string, payload: Record<string, unknown>) => Promise<RunOutcome>;
   onMade: (made: { key: string; title: string; progress: number }) => void;
   onScene: () => void;
-  /** 행사에 하나뿐인 것(룰렛)이 이미 있으면 그것을 고친다. */ onExisting: (key: string) => void;
   onClose: () => void;
 }) {
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -57,7 +56,6 @@ export default function MakeSteps({ source, workspace, people, send, onMade, onS
           <StepChoice key={choice.id} title={choice.title} note={choice.note} icon={KIND_LOOK[choice.look].icon} tone={KIND_LOOK[choice.look].tone} go flat data-choice={choice.id}
             onPress={() => {
               if (choice.id === "scene") { onScene(); return; }
-              if (choice.id === "wheel" && source.roulette) { onExisting("roulette"); return; }
               const fresh = blankDraft(choice.id, source, randomCommandId);
               setDraft(fresh);
               setStep(nextStepAfterKind(fresh));
@@ -85,5 +83,5 @@ export default function MakeSteps({ source, workspace, people, send, onMade, onS
 }
 
 function nextStepAfterKind(draft: Draft): StepId {
-  return draft.kind === "wheel" ? "prizes" : draft.kind === "vote" ? "ask" : "name";
+  return draft.kind === "vote" ? "ask" : "name";
 }

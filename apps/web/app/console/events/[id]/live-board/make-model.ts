@@ -57,7 +57,7 @@ export function blankDraft(kind: MakeKind, source: Pick<BoardSource, "lucky"> | 
 
 /** 만들 때 묻는 차례. 답에 따라 끼어드는 질문(번호 범위, 직접 쓰는 정답, 몇 개까지)은 바로 앞 질문과 같은 자리로 친다. */
 export const PATHS: Record<MakeKind, StepId[]> = {
-  draw: ["name", "pool", "gifts"], wheel: ["prizes"], quiz: ["name", "q1", "q2", "q3", "qmore"], vote: ["ask", "opts"], qna: ["name"], rate: ["name", "stars"],
+  draw: ["name", "pool", "gifts"], wheel: ["name", "prizes"], quiz: ["name", "q1", "q2", "q3", "qmore"], vote: ["ask", "opts"], qna: ["name"], rate: ["name", "stars"],
 };
 const BESIDE: Partial<Record<StepId, StepId>> = { range: "pool", q3s: "q3", many: "opts" };
 
@@ -109,7 +109,7 @@ export type Facts = { /** 번호를 이미 받은 사람 */ given: number; /** �
 
 /** 이 질문에서 다음으로 넘어갈 수 없는 까닭. 넘어가도 되면 빈 문자열. */
 export function issueOf(draft: Draft, step: StepId, facts: Facts = { given: 0, missing: 0 }): string {
-  if (step === "name" && !draft.name.trim()) return draft.kind === "draw" || draft.kind === "quiz" ? "이름을 적어 주세요." : "제목을 적어 주세요.";
+  if (step === "name" && !draft.name.trim()) return draft.kind === "draw" || draft.kind === "quiz" || draft.kind === "wheel" ? "이름을 적어 주세요." : "제목을 적어 주세요.";
   if (step === "range") {
     const [from, to] = draft.range.map(digits);
     if (!(from >= 1) || !(to >= from) || to > 999999) return "시작 번호는 1보다 크고, 끝 번호는 시작 번호보다 커야 합니다.";
@@ -227,7 +227,8 @@ export function createCalls(draft: Draft, source: BoardSource, facts: { people: 
       },
     ];
   }
-  if (draft.kind === "wheel") return [{ command: "roulette.config.save-reviewed", payload: { expectedVersion: source.roulette?.version ?? 0, /** 만들기만 한 것은 「준비」다: 띄우기가 연다. */ status: "DRAFT", prizes: prizeRows(draft, facts.people) } }];
+  // 만들기만 한 룰렛은 「준비」다: 띄우기가 연다. 아직 없는 것이라 본 버전은 0이다.
+  if (draft.kind === "wheel") return [{ command: "roulette.config.save-reviewed", payload: { create: true, expectedVersion: 0, name: draft.name.trim(), status: "DRAFT", prizes: prizeRows(draft, facts.people) } }];
   if (draft.kind === "quiz") return [{ command: "quiz.bulk.save", payload: { questions: draft.quizzes.map(quizRow), setTitle: draft.name.trim() } }];
   if (draft.kind === "vote") {
     const options = trimmed(draft.options.map((option) => option.text));
@@ -247,12 +248,12 @@ export function createCalls(draft: Draft, source: BoardSource, facts: { people: 
 export function madeKey(draft: Draft, data: Record<string, unknown>): string {
   const id = (value: unknown) => (typeof value === "object" && value !== null && typeof (value as { id?: unknown }).id === "string" ? (value as { id: string }).id : "");
   if (draft.kind === "draw") return `draw:${id(data.program)}`;
-  if (draft.kind === "wheel") return "roulette";
+  if (draft.kind === "wheel") return `roulette:${typeof data.rouletteId === "string" ? data.rouletteId : ""}`;
   if (draft.kind === "quiz") return `quizSet:${id(data.quizSet)}`;
   if (draft.kind === "vote" && draft.picks > 1) return "teamVote";
   return `${draft.kind === "vote" ? "poll" : draft.kind === "qna" ? "qa" : "survey"}:${id(data.module)}`;
 }
-export function draftTitle(draft: Draft): string { return (draft.kind === "vote" ? draft.ask : draft.kind === "wheel" ? "룰렛" : draft.name).trim(); }
+export function draftTitle(draft: Draft): string { return (draft.kind === "vote" ? draft.ask : draft.name).trim(); }
 
 // ---- 고치기 --------------------------------------------------------------------------------------
 
@@ -275,11 +276,12 @@ export function draftOf(card: Pick<BoardCard, "key" | "kind">, source: BoardSour
     if (!program) return null;
     return { ...base("draw"), name: program.name, pool: program.pool, gifts: giftsOf(program), groups: program.groups, firms: program.firms, company: program.company, repeat: program.overlap, show: program.revealBy ? "letters" : program.atOnce ? "all" : "one" };
   }
-  if (card.kind === "roulette" && source.roulette) {
-    const miss = source.roulette.prizes.find((prize) => prize.noReward && prize.quantity === null);
+  const wheel = source.roulettes.find((item) => item.key === card.key);
+  if (wheel) {
+    const miss = wheel.prizes.find((prize) => prize.noReward && prize.quantity === null);
     return {
-      ...base("wheel"), from: source.roulette.startsAt ? local(source.roulette.startsAt) : "", to: source.roulette.endsAt ? local(source.roulette.endsAt) : "",
-      prizes: source.roulette.prizes.filter((prize) => prize !== miss).map((prize) => ({ id: prize.id, label: prize.label, count: prize.quantity === null ? "" : String(prize.quantity), endless: prize.quantity === null, weight: prize.weight, empty: prize.noReward })),
+      ...base("wheel"), name: wheel.name || "룰렛", from: wheel.startsAt ? local(wheel.startsAt) : "", to: wheel.endsAt ? local(wheel.endsAt) : "",
+      prizes: wheel.prizes.filter((prize) => prize !== miss).map((prize) => ({ id: prize.id, label: prize.label, count: prize.quantity === null ? "" : String(prize.quantity), endless: prize.quantity === null, weight: prize.weight, empty: prize.noReward })),
       miss: miss?.label ?? "", missId: miss?.id ?? id(), missWeight: miss?.weight ?? null,
     };
   }
@@ -323,7 +325,7 @@ export function editLines(card: Pick<BoardCard, "key" | "kind">, draft: Draft, c
   if (card.kind === "roulette") {
     const words = [...draft.prizes.map((prize) => `${prize.label}${prize.endless ? "" : ` ${prize.count}개`}`), ...(draft.miss ? [`꽝 「${draft.miss}」`] : [])];
     const time = (value: string) => { const [, month, day, clock] = /^\d{4}-(\d{2})-(\d{2})T(\d{2}:\d{2})/.exec(value) ?? []; return `${Number(month)}월 ${Number(day)}일 ${clock}`; };
-    return [{ step: "prizes", label: "경품", value: words.join(", ") }, { step: "time", label: "돌릴 수 있는 시간", value: draft.from || draft.to ? `${draft.from ? `${time(draft.from)}부터` : ""} ${draft.to ? `${time(draft.to)}까지` : ""}`.trim() : "룰렛을 열어 둔 동안" }];
+    return [{ step: "name", label: "이름", value: draft.name }, { step: "prizes", label: "경품", value: words.join(", ") }, { step: "time", label: "돌릴 수 있는 시간", value: draft.from || draft.to ? `${draft.from ? `${time(draft.from)}부터` : ""} ${draft.to ? `${time(draft.to)}까지` : ""}`.trim() : "룰렛을 열어 둔 동안" }];
   }
   if (card.kind === "quiz") {
     return [
@@ -349,7 +351,7 @@ export function editLock(card: Pick<BoardCard, "key" | "kind">, source: BoardSou
   if (card.kind === "draw") return shut(source.drawPrograms.find((item) => item.id === target)?.picks.length ? "이미 당첨자를 뽑아서 바꿀 수 없습니다." : "");
   if (card.kind === "quiz") return shut(source.quizLive?.active && (source.quizLive.setId ? `quizSet:${source.quizLive.setId}` : "quizAll") === card.key ? "지금 진행하고 있어서 바꿀 수 없습니다. 내린 뒤에 바꿔 주세요." : "");
   if (card.kind === "teamVote") return shut(source.vote?.voters ? "이미 투표한 사람이 있어서 질문만 바꿀 수 있습니다." : "", ["ask"]);
-  if (card.kind === "roulette") return shut(source.roulette?.spins ? "이미 돌린 사람이 있어서 개수와 시간만 바꿀 수 있습니다." : "", ["prizes", "time"]);
+  if (card.kind === "roulette") return shut(source.roulettes.find((item) => item.key === card.key)?.spins ? "이미 돌린 사람이 있어서 이름, 개수, 시간만 바꿀 수 있습니다." : "", ["name", "prizes", "time"]);
   const module = source.modules.find((item) => item.id === target);
   if (module?.received) return shut(card.kind === "qa" ? "이미 받은 질문이 있어서 바꿀 수 없습니다." : "이미 받은 답이 있어서 바꿀 수 없습니다.");
   return shut(card.kind === "pick" && module?.lastDraw ? "이미 당첨자를 뽑아서 바꿀 수 없습니다." : "");
@@ -379,9 +381,10 @@ export function editCalls(card: Pick<BoardCard, "key" | "kind">, step: StepId, d
     return [];
   }
   if (card.kind === "roulette") {
-    const expectedVersion = source.roulette?.version ?? 0;
-    if (step === "time") return [{ command: "roulette.config.save-reviewed", payload: { expectedVersion, startsAt: draft.from ? iso(draft.from) : "", endsAt: draft.to ? iso(draft.to) : "" } }];
-    return [{ command: "roulette.config.save-reviewed", payload: { expectedVersion, prizes: prizeRows(draft, facts.people) } }];
+    const wheel = source.roulettes.find((item) => item.key === card.key);
+    if (!wheel) return [];
+    const change = step === "name" ? { name: draft.name.trim() } : step === "time" ? { startsAt: draft.from ? iso(draft.from) : "", endsAt: draft.to ? iso(draft.to) : "" } : { prizes: prizeRows(draft, facts.people) };
+    return [{ command: "roulette.config.save-reviewed", payload: { ...wheel.target, ...change } }];
   }
   if (card.kind === "teamVote") {
     if (step !== "opts") return [{ command: "vote.config.save", payload: step === "many" ? { pickCount: draft.picks } : { title: draft.ask.trim().slice(0, 80) } }];

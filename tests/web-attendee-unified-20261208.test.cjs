@@ -143,7 +143,7 @@ test('Y7 hub: one list, open rows first, locked games below one explanation, no 
 });
 
 test('Y7 hub: the lucky card and the roulette card are headed correctly', () => {
-  assert.match(home, /<p className=\{styles\.eticketHead\}>룰렛<\/p>\s*<h2 className=\{styles\.eticketTitle\}>룰렛 이벤트<\/h2>/u);
+  assert.match(home, /<p className=\{styles\.eticketHead\}>룰렛<\/p>\s*<h2 className=\{styles\.eticketTitle\}>\{wheel\?\.name \|\| "룰렛 이벤트"\}<\/h2>/u);
   assert.match(home, /<p className=\{styles\.eticketHead\}>럭키 티켓<\/p>\s*<p className=\{styles\.eticketSub\}>럭키드로우 번호<\/p>/u);
 });
 

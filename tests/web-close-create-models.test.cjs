@@ -48,6 +48,9 @@ test('뽑기만 하는 추첨은 묻지 않고 보관할 때 함께 닫는다', 
   const now = facts({ modules: [open('d1', 'draw'), open('d2', 'draw', { entryMode: 'ENTRY' })], voteConfig: { status: 'OPEN', title: '순위 투표' }, votes: [{}, {}], rouletteConfig: { status: 'OPEN' }, rouletteConfigVersion: 4 });
   assert.deepEqual(now.events.map((item) => item.title), ['d2', '순위 투표', '룰렛']);
   assert.deepEqual(plain(now.events[2].calls), [{ command: 'roulette.config.save-reviewed', payload: { expectedVersion: 4, status: 'CLOSED' } }]);
+  // 룰렛이 여러 개면 열려 있는 것마다 한 줄이고, 닫는 명령도 그 룰렛 것이다.
+  const wheels = facts({ rouletteConfig: { status: 'CLOSED' }, roulettes: [{ id: 'a', name: '점심 룰렛', version: 2, status: 'OPEN' }, { id: 'b', name: '저녁 룰렛', version: 1, status: 'DRAFT' }], rouletteResults: [{ rouletteId: 'a' }, {}] });
+  assert.deepEqual(plain(wheels.events.map((item) => [item.key, item.title, item.received, item.calls])), [['roulette:a', '점심 룰렛', 1, [{ command: 'roulette.config.save-reviewed', payload: { id: 'a', expectedVersion: 2, status: 'CLOSED' } }]]]);
   const ended = { ...now, stage: 'ENDED' };
   assert.deepEqual(close.archiveCalls(ended).map((call) => [call.command, call.payload.id ?? call.payload.stage ?? '']), [['form.close', ''], ['module.status', 'd1'], ['event.stage', 'ARCHIVED']]);
 });

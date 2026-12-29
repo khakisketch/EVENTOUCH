@@ -6,6 +6,7 @@
 //   lucky.preassign   operator batch pre-assignment before invitation messaging
 //   roulette.spin     spin the mobile roulette for the ticket holder
 //   roulette.config.save operator-managed named prize inventory + open/close/schedule
+//   roulette.delete   remove one roulette with its spins (an event may have several; server/roulette-wheels.js)
 //   vote.ranked       submit a selection vote (legacy: up to 5 teams, ranks optional)
 //   vote.config.save  operator-managed exact pick count + open/close + results gate
 //   vote.tally        operator-visible top-3 aggregation with explicit ties
@@ -20,7 +21,7 @@
 //   live.run.save     the 라이브 진행 screen's order, current item and done items (console-only; server/live-run.js)
 //
 // State lives in the event workspace JSONB (luckyNumbers, rouletteResults,
-// teams, votes, voteConfig, rouletteConfig, luckyConfig, drawPrograms) so no
+// teams, votes, voteConfig, rouletteConfig, roulettes, luckyConfig, drawPrograms) so no
 // schema migration is required. Existing draw.run/publish/display.set continue
 // to own the big-screen draw output.
 //
@@ -32,6 +33,7 @@ const crypto = require('node:crypto');
 const engagement = require('./engagement');
 const { guardExpectedDisplay, rejectForgedDisplayCombo } = engagement;
 const { scheduleInstant, rouletteSchedule } = require('../roulette-schedule');
+const { WHEELS_MAX, wheelIdOf, wheelOf, wheelResults, madeWheels } = require('../roulette-wheels');
 const { drawUniqueNumbers } = require('../lucky-number-draw');
 const { getLuckyNumbers, luckyRange, luckyDigits } = require('../lucky-numbers');
 const reveal = require('../lucky-reveal');
@@ -52,6 +54,7 @@ const COMMANDS = new Set([
   'roulette.spin',
   'roulette.config.save',
   'roulette.config.save-reviewed',
+  'roulette.delete',
   'vote.ranked',
   'vote.config.save',
   'vote.tally',
@@ -242,18 +245,8 @@ function assignLuckyNumber(ctx) {
 // Roulette (mobile, independent of stage draw programs)
 // ---------------------------------------------------------------------------
 
-function getRouletteResults(workspace) {
-  return Array.isArray(workspace.rouletteResults) ? workspace.rouletteResults : [];
-}
-
 function rouletteStatus() {
   return '룰렛은 특정 시간에 운영됩니다. 시작 안내를 확인하세요';
-}
-
-function getRouletteConfig(workspace) {
-  const config = workspace.rouletteConfig;
-  if (!config || typeof config !== 'object' || Array.isArray(config)) return null;
-  return config;
 }
 
 function rouletteUsedCounts(results) {
@@ -290,21 +283,44 @@ function rouletteEffectiveWeight(prize, usedCount) {
   return Number.isInteger(prize.weight) && prize.weight >= 0 ? prize.weight : 0;
 }
 
-function saveRouletteConfig(ctx, input) {
-  requireFeature(ctx, 'draw');
-  const old = getRouletteConfig(ctx.workspace) || {};
-  const version = ctx.workspace.rouletteConfigVersion === undefined ? 0 : ctx.workspace.rouletteConfigVersion;
+// Which roulette a write is about: `id` names one made since several are
+// allowed, no id is the event's original one, `create` starts a new one.
+// `stored` is the raw row, `version` guards against a concurrent change.
+function rouletteTarget(ctx, input, creating) {
+  const id = creating ? clean(ctx.makeId('roulette'), 120) : clean(input.id, 120);
+  const wheel = creating ? null : wheelOf(ctx.workspace, id);
+  if (id && !creating && !wheel) throw ctx.fail(404, '룰렛을 찾을 수 없습니다. 화면을 새로 고쳐 확인하세요', 'id', 'ROULETTE_NOT_FOUND');
+  const stored = wheel ? wheel.config : {};
+  const kept = id ? stored.version : ctx.workspace.rouletteConfigVersion;
+  const version = kept === undefined ? 0 : kept;
   if (!Number.isSafeInteger(version) || version < 0 || version >= Number.MAX_SAFE_INTEGER) {
     throw ctx.fail(409, '룰렛 설정 버전을 확인할 수 없습니다. 운영자에게 문의하세요', 'expectedVersion', 'ROULETTE_VERSION_INVALID');
   }
-  if (ctx.command === 'roulette.config.save-reviewed') {
-    if (!Number.isSafeInteger(input.expectedVersion) || input.expectedVersion < 0) {
-      throw ctx.fail(400, '확인한 룰렛 설정을 다시 불러오세요', 'expectedVersion');
-    }
-    if (input.expectedVersion !== version) {
-      throw ctx.fail(409, '다른 작업에서 룰렛 설정이 변경되었습니다. 최신 설정을 확인하세요', 'expectedVersion', 'ROULETTE_CONFIG_CHANGED');
-    }
+  return { id, stored, version };
+}
+
+function guardRouletteVersion(ctx, input, version) {
+  if (!Number.isSafeInteger(input.expectedVersion) || input.expectedVersion < 0) {
+    throw ctx.fail(400, '확인한 룰렛 설정을 다시 불러오세요', 'expectedVersion');
   }
+  if (input.expectedVersion !== version) {
+    throw ctx.fail(409, '다른 작업에서 룰렛 설정이 변경되었습니다. 최신 설정을 확인하세요', 'expectedVersion', 'ROULETTE_CONFIG_CHANGED');
+  }
+}
+
+const showsRoulette = (id) => (shown) => shown.type === 'roulette' && wheelIdOf(shown.rouletteId) === id;
+
+function saveRouletteConfig(ctx, input) {
+  requireFeature(ctx, 'draw');
+  const creating = input.create === true;
+  if (creating && clean(input.id, 120)) throw ctx.fail(400, '새 룰렛인지 고칠 룰렛인지 확인하세요', 'id');
+  if (creating && madeWheels(ctx.workspace).length >= WHEELS_MAX) {
+    throw ctx.fail(409, `룰렛은 한 행사에 ${WHEELS_MAX}개까지 만들 수 있습니다. 쓰지 않는 룰렛을 지운 뒤 다시 만드세요`, 'create', 'ROULETTE_LIMIT');
+  }
+  const { id: wheelId, stored: old, version } = rouletteTarget(ctx, input, creating);
+  if (ctx.command === 'roulette.config.save-reviewed') guardRouletteVersion(ctx, input, version);
+  // The original roulette may have no name (it was the only one); every one made since has its own.
+  const name = input.name === undefined && !creating ? clean(old.name, 80) : requireText(ctx, input.name, '룰렛 이름', 80, 'name');
   const rawPrizes = input.prizes === undefined ? old.prizes : input.prizes;
   const oldById = new Map(list(old.prizes).map((prize) => [String(prize && prize.id), prize]));
   if (!Array.isArray(rawPrizes) || !rawPrizes.length || rawPrizes.length > 20) {
@@ -369,7 +385,7 @@ function saveRouletteConfig(ctx, input) {
   if (startsAt && endsAt && scheduleInstant(startsAt) >= scheduleInstant(endsAt)) {
     throw ctx.fail(400, '종료 시간은 시작 이후여야 합니다', 'endsAt');
   }
-  const results = getRouletteResults(ctx.workspace);
+  const results = wheelResults(ctx.workspace, wheelId);
   const oldPrizes = list(old.prizes);
   if (oldPrizes.length && results.length) {
     // Issued spins pin prize identity: result rows and reward entitlements
@@ -418,17 +434,51 @@ function saveRouletteConfig(ctx, input) {
       throw ctx.fail(409, `이미 나온 결과(${usedCount}건)보다 적게 줄일 수 없습니다: ${prize.label}`);
     }
   }
-  ctx.workspace.rouletteConfig = { prizes, status, startsAt, endsAt };
-  ctx.workspace.rouletteConfigVersion = version + 1;
-  // 닫은 룰렛의 참여 안내는 TV에 남기지 않는다.
-  if (status !== 'OPEN') engagement.lowerFromScreens(ctx, (shown) => shown.type === 'roulette');
-  const remaining = rouletteRemaining(ctx.workspace.rouletteConfig, results).map(({ prize, remaining: left }) => ({
+  const config = { ...(name ? { name } : {}), prizes, status, startsAt, endsAt };
+  if (wheelId) {
+    const row = { id: wheelId, version: version + 1, ...config };
+    const rows = list(ctx.workspace.roulettes);
+    ctx.workspace.roulettes = creating ? [...rows, row] : rows.map((item) => (item === old ? row : item));
+  } else {
+    ctx.workspace.rouletteConfig = config;
+    ctx.workspace.rouletteConfigVersion = version + 1;
+  }
+  // 닫은 룰렛의 참여 안내는 TV에 남기지 않는다. 다른 룰렛을 띄운 TV는 그대로 둔다.
+  if (status !== 'OPEN') engagement.lowerFromScreens(ctx, showsRoulette(wheelId));
+  const remaining = rouletteRemaining(config, results).map(({ prize, remaining: left }) => ({
     prizeId: prize.id,
     label: prize.label,
     quantity: prize.quantity,
     remaining: left,
   }));
-  return { body: { rouletteConfig: { ...ctx.workspace.rouletteConfig }, rouletteConfigVersion: version + 1, remaining } };
+  return {
+    body: { ...(wheelId ? { rouletteId: wheelId } : {}), rouletteConfig: { ...config }, rouletteConfigVersion: version + 1, remaining },
+    ...(name ? { auditDetail: name } : {}),
+  };
+}
+
+// 룰렛 하나를 지운다. 돌린 기록도 함께 사라지고, 이미 만든 경품 지급 기록은 남는다(럭키드로우를 지울 때와 같은 규칙).
+// 화면에 띄워 둔 것·열려 있는 것도 지울 수 있다: 같은 명령 안에서 화면과 참가자 휴대폰에서 내린다.
+function deleteRoulette(ctx, input) {
+  const { id, stored, version } = rouletteTarget(ctx, input, false);
+  if (!madeWheels(ctx.workspace).some((wheel) => wheel.id === id)) throw ctx.fail(404, '룰렛을 찾을 수 없습니다. 화면을 새로 고쳐 확인하세요', 'id', 'ROULETTE_NOT_FOUND');
+  guardRouletteVersion(ctx, input, version);
+  const name = clean(stored.name, 80) || '룰렛';
+  const wasOpen = stored.status === 'OPEN';
+  const spins = wheelResults(ctx.workspace, id).length;
+  const lowered = engagement.lowerFromScreens(ctx, showsRoulette(id));
+  const spotlight = engagement.currentSpotlight(ctx.workspace);
+  if (spotlight && spotlight.kind === 'roulette' && wheelIdOf(spotlight.rouletteId) === id) delete ctx.workspace.attendeeSpotlight;
+  ctx.workspace.rouletteResults = list(ctx.workspace.rouletteResults).filter((item) => !(item && wheelIdOf(item.rouletteId) === id));
+  if (id) {
+    ctx.workspace.roulettes = list(ctx.workspace.roulettes).filter((item) => item !== stored);
+  } else {
+    // The original one leaves an empty seat; its version keeps rising so an older screen cannot bring it back.
+    ctx.workspace.rouletteConfig = { prizes: [], status: 'CLOSED', startsAt: null, endsAt: null };
+    ctx.workspace.rouletteConfigVersion = version + 1;
+  }
+  const ended = [lowered.main || lowered.screens ? '화면에서 내림' : '', wasOpen ? '진행 종료' : ''].filter(Boolean);
+  return { body: { removed: { id, spins }, lowered }, auditDetail: `${name} 삭제${ended.length ? ` (${ended.join('·')})` : ''}` };
 }
 
 function pickPrizeByRemaining(entries) {
@@ -448,7 +498,12 @@ function pickPrizeByRemaining(entries) {
 function spinRoulette(ctx) {
   requireFeature(ctx, 'draw');
   const person = ensureAttendee(ctx);
-  const results = getRouletteResults(ctx.workspace);
+  // Each roulette is spun once by a person: the results, the stock and the
+  // rules below are those of the one the request names (none = the original).
+  const wheelId = clean(object(ctx.input).rouletteId, 120);
+  const wheel = wheelOf(ctx.workspace, wheelId);
+  if (wheelId && !wheel) throw ctx.fail(404, '룰렛을 찾을 수 없습니다. 프로그램 화면에서 다시 확인해 주세요', 'rouletteId', 'ROULETTE_NOT_FOUND');
+  const results = wheelResults(ctx.workspace, wheelId);
   // A persisted result is replayed even after closing: closing stops new
   // spins, it never voids a result the participant already saw.
   const previous = results.find((item) => item && item.participantId === person.id);
@@ -461,13 +516,13 @@ function spinRoulette(ctx) {
           at: previous.at,
           ...(previous.rewardId ? { rewardId: previous.rewardId } : {}),
           ...(previous.noReward === true ? { noReward: true } : {}),
+          ...(wheelId ? { rouletteId: wheelId } : {}),
         },
       },
     };
   }
-  const config = getRouletteConfig(ctx.workspace);
-  if (!config) throw ctx.fail(409, rouletteStatus());
-  if (config.status !== 'OPEN') throw ctx.fail(409, rouletteStatus());
+  if (!wheel || wheel.config.status !== 'OPEN') throw ctx.fail(409, rouletteStatus());
+  const { config } = wheel;
   const schedule = rouletteSchedule(config);
   if (!schedule.valid) throw ctx.fail(409, '룰렛 운영 시간을 확인하고 있습니다. 현장 운영자에게 문의하세요');
   const nowMs = Date.parse(ctx.now);
@@ -503,7 +558,7 @@ function spinRoulette(ctx) {
         at: ctx.now,
         code: '',
         claim: null,
-        source: { kind: 'roulette', prizeId: picked.prize.id },
+        source: { kind: 'roulette', prizeId: picked.prize.id, ...(wheelId ? { rouletteId: wheelId } : {}) },
       });
     }
   }
@@ -514,10 +569,17 @@ function spinRoulette(ctx) {
     label: picked.prize.label,
     at: ctx.now,
     ...(isNoReward ? { noReward: true } : { rewardId }),
+    ...(wheelId ? { rouletteId: wheelId } : {}),
   };
-  results.push(result);
-  ctx.workspace.rouletteResults = results;
-  return { body: { roulette: { tier: result.tier, label: result.label, at: result.at, ...(isNoReward ? { noReward: true } : { rewardId }) } } };
+  ctx.workspace.rouletteResults = [...list(ctx.workspace.rouletteResults), result];
+  return {
+    body: {
+      roulette: {
+        tier: result.tier, label: result.label, at: result.at,
+        ...(isNoReward ? { noReward: true } : { rewardId }), ...(wheelId ? { rouletteId: wheelId } : {}),
+      },
+    },
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -1633,6 +1695,7 @@ async function apply(ctx) {
     case 'roulette.spin': return spinRoulette(ctx);
     case 'roulette.config.save': return saveRouletteConfig(ctx, ctx.input);
     case 'roulette.config.save-reviewed': return saveRouletteConfig(ctx, ctx.input);
+    case 'roulette.delete': return deleteRoulette(ctx, ctx.input);
     case 'vote.ranked': return submitRankedVote(ctx, ctx.input);
     case 'vote.config.save': return saveVoteConfig(ctx, ctx.input);
     case 'vote.tally': return tallyVoteResults(ctx);

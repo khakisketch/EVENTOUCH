@@ -67,7 +67,10 @@ export function displayTitle(display: Loose, workspace: Loose | null): string {
   if (type === "poll" || type === "qa" || type === "survey") return moduleTitle() || "이벤트";
   if (type === "quiz") return "퀴즈";
   if (type === "quizrank") return "퀴즈 순위";
-  if (type === "roulette") return "룰렛";
+  if (type === "roulette") {
+    const wheel = text(display.rouletteId) ? by("roulettes", display.rouletteId) : workspace?.rouletteConfig;
+    return text(typeof wheel === "object" && wheel !== null ? (wheel as Loose).name : "") || "룰렛";
+  }
   if (type === "vote") { const vote = workspace?.voteConfig; return text(typeof vote === "object" && vote !== null ? (vote as Loose).title : "") || "팀 투표"; }
   if (type === "notice") {
     // 한 TV에 공지를 여러 개 띄우면 차례로 나온다: 「점심 식사 안내 외 1개」.

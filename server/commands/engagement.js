@@ -9,6 +9,7 @@ const sceneElementRules = require('../../apps/web/lib/scene-elements.cjs');
 const liveRun = require('../live-run');
 const { quizRanking } = require('../quiz-score');
 const { NOTICES_ON_SCREEN_MAX, noticeIdsOf, noticeTarget } = require('../notice-display');
+const { wheelIdOf, wheelOf } = require('../roulette-wheels');
 const { eulParticle, eunParticle } = require('../../apps/web/lib/korean-particle.cjs');
 
 const COMMANDS = new Set([
@@ -879,9 +880,13 @@ function resolveDisplayTarget(ctx, input) {
     if (type === 'survey' && module.status !== 'OPEN') throw ctx.fail(409, '받고 있는 만족도 평가만 띄울 수 있습니다');
     target.moduleId = module.id;
   } else if (type === 'roulette') {
-    // 룰렛은 참가자가 휴대폰에서 돌린다. TV에는 참여 QR과 안내만 나온다.
+    // 룰렛은 참가자가 휴대폰에서 돌린다. TV에는 참여 QR과 안내만 나온다. 여러 개면 어느 룰렛인지 rouletteId로 받는다.
     featureEnabled(ctx, 'draw');
-    if (!ctx.workspace.rouletteConfig || ctx.workspace.rouletteConfig.status !== 'OPEN') throw ctx.fail(409, '룰렛을 연 뒤에 띄울 수 있습니다');
+    const wheelId = ctx.clean(input.rouletteId, 120);
+    const wheel = wheelOf(ctx.workspace, wheelId);
+    if (wheelId && !wheel) throw ctx.fail(404, '띄울 룰렛을 찾을 수 없습니다', 'rouletteId');
+    if (!wheel || wheel.config.status !== 'OPEN') throw ctx.fail(409, '룰렛을 연 뒤에 띄울 수 있습니다');
+    if (wheel.id) target.rouletteId = wheel.id;
   } else if (type === 'vote') {
     // 여러 개 고르는 투표: 받는 동안은 참여 안내, 결과를 공개한 뒤에는 득표가 나온다.
     featureEnabled(ctx, 'poll');
@@ -925,6 +930,7 @@ function setDisplay(ctx, input) {
     if (display.type === 'notice') Object.assign(display, noticeTarget(noticeIdsOf(previous)));
     if (display.type === 'scene') display.sceneId = text(previous.sceneId);
     if (display.type === 'quizrank' && text(previous.setId)) display.setId = text(previous.setId);
+    if (display.type === 'roulette' && text(previous.rouletteId)) display.rouletteId = text(previous.rouletteId);
     if (['poll', 'draw', 'quiz', 'qa', 'survey'].includes(display.type)) display.moduleId = text(previous.moduleId) || null;
     if (display.type === 'draw') display.drawId = text(previous.drawId) || null;
     // A ready scene (no result yet) keeps its program through hide/restore.
@@ -1213,8 +1219,8 @@ function removeModule(ctx, input) {
 // ---- 참가자 휴대폰에 지금 보여 줄 것(owner 2026-12-22) ------------------------------------------
 // 라이브 이벤트 현황의 실행 팝업에서 「참가자 휴대폰」을 고르면 참가자 화면이 그 이벤트를 바로 띄운다. 저장하는 것은 가리키는 값
 // (종류·모듈 id·시각·개정 번호)뿐이고, 참가자에게 나가는 모양은 공개 읽기(server/public-events.js publicSpotlight)가 정한다:
-// 공개한 모듈·진행 중인 퀴즈·운영 중인 룰렛·팀 투표처럼 참가자가 이미 볼 수 있는 것만. kind 'none'은 내린다(ifKind/ifModuleId를
-// 주면 지금 가리키는 것이 그것일 때만 내려, 다른 운영자가 새로 띄운 것을 지우지 않는다).
+// 공개한 모듈·진행 중인 퀴즈·운영 중인 룰렛·팀 투표처럼 참가자가 이미 볼 수 있는 것만. kind 'none'은 내린다(ifKind/ifModuleId/
+// ifRouletteId를 주면 지금 가리키는 것이 그것일 때만 내려, 다른 운영자가 새로 띄운 것을 지우지 않는다).
 const SPOTLIGHT_FEATURE = { quiz: 'quiz', roulette: 'draw', lucky: 'draw', vote: 'poll' };
 const SPOTLIGHT_MODULE_TYPES = new Set(['poll', 'quiz', 'qa', 'draw', 'survey', 'photo', 'board']);
 const SPOTLIGHT_NAMES = { quiz: '퀴즈', roulette: '모바일 룰렛', lucky: '럭키번호', vote: '팀 투표' };
@@ -1230,7 +1236,9 @@ function setSpotlight(ctx, input) {
   if (kind === 'none') {
     const ifKind = ctx.clean(input.ifKind, 16);
     const ifModuleId = ctx.clean(input.ifModuleId, 120);
-    const matches = Boolean(previous) && (!ifKind || previous.kind === ifKind) && (!ifModuleId || previous.moduleId === ifModuleId);
+    // 룰렛은 여러 개라 빈 글자도 하나를 가리킨다(server/roulette-wheels.js): 보냈으면 언제나 견준다.
+    const sameWheel = input.ifRouletteId === undefined || wheelIdOf(previous && previous.rouletteId) === ctx.clean(input.ifRouletteId, 120);
+    const matches = Boolean(previous) && (!ifKind || previous.kind === ifKind) && (!ifModuleId || previous.moduleId === ifModuleId) && sameWheel;
     if (!matches) return { body: { spotlight: previous ? { ...previous } : null, cleared: false }, auditDetail: '참가자 휴대폰 · 내릴 것 없음' };
     delete ctx.workspace.attendeeSpotlight;
     return { body: { spotlight: null, cleared: true }, auditDetail: '참가자 휴대폰에서 내림' };
@@ -1250,6 +1258,13 @@ function setSpotlight(ctx, input) {
     featureEnabled(ctx, SPOTLIGHT_FEATURE[kind]);
     spotlight = { kind };
     name = SPOTLIGHT_NAMES[kind];
+    if (kind === 'roulette') {
+      const wheelId = ctx.clean(input.rouletteId, 120);
+      const wheel = wheelOf(ctx.workspace, wheelId);
+      if (wheelId && !wheel) throw ctx.fail(404, '띄울 룰렛을 찾을 수 없습니다', 'rouletteId');
+      if (wheel && wheel.id) spotlight.rouletteId = wheel.id;
+      if (wheel && wheel.name) name = wheel.name;
+    }
   } else {
     throw ctx.fail(400, '참가자 휴대폰에 띄울 것을 선택하세요', 'kind');
   }

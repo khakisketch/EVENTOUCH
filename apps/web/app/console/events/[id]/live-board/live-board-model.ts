@@ -5,7 +5,7 @@
 export type CardKind = "draw" | "pick" | "poll" | "quiz" | "rank" | "qa" | "survey" | "scene" | "roulette" | "lucky" | "teamVote";
 /** 아직 안 띄움 · 진행 중(화면에는 없음) · 화면에 나오는 중 · 끝남 */
 export type CardState = "ready" | "live" | "onAir" | "done";
-/** 카드 키: 무대 추첨 `draw:<id>`, 퀴즈 `quizSet:<id>`, 모듈 `poll:<id>` …, 행사에 하나뿐인 것은 고정 키(roulette · teamVote · lucky · quizRank). */
+/** 카드 키: 무대 추첨 `draw:<id>`, 퀴즈 `quizSet:<id>`, 룰렛 `roulette:<id>`(예전부터 있던 하나는 `roulette`), 모듈 `poll:<id>` …, 행사에 하나뿐인 것은 고정 키(teamVote · lucky · quizRank). */
 export type BoardCard = {
   key: string; kind: CardKind; title: string;
   /** 제목 아래 한 줄(「입장한 사람 중 3명」 「투표 · 보기 4개」). 끝난 것은 「끝남 · …」. */
@@ -65,13 +65,16 @@ export type WrittenAnswer = { key: string; text: string; right: boolean; byHand:
 export type BoardQuestion = { id: string; moduleId: string; text: string; name: string; answer: string; approved: boolean; likes: number; /** 참가자가 고쳐 보내 확인을 기다리는 내용. */ edit: { id: string; text: string } | null };
 export type QuizLive = { active: boolean; moduleIds: string[]; index: number; phase: string; revision: number; setId?: string };
 /** 지금 행사 대형 화면 모습(서버 display와 같은 칸). */
-export type BoardDisplay = { type: string; moduleId: string; noticeId: string; /** 둘 이상 띄운 때만. */ noticeIds?: string[]; drawId: string; programId: string; sceneId: string; at: string; hidden: boolean; /** 퀴즈 하나의 순위를 띄운 때만. */ setId?: string };
+export type BoardDisplay = { type: string; moduleId: string; noticeId: string; /** 둘 이상 띄운 때만. */ noticeIds?: string[]; drawId: string; programId: string; sceneId: string; at: string; hidden: boolean; /** 퀴즈 하나의 순위를 띄운 때만. */ setId?: string; /** 더 만든 룰렛을 띄운 때만. */ rouletteId?: string };
 /** TV 한 대에서 이 모델이 보는 것. display = 띄운 이벤트, quiz = 퀴즈 진행을 따라 보이는 중, follow = 행사 대형 화면과 같은 화면. */
 export type BoardScreen = { id: string; name: string; revision: number; display: Record<string, unknown> | null; quiz: boolean; follow: boolean };
 /** 참가자 휴대폰에 지금 띄운 것(서버 attendeeSpotlight). */
-export type BoardSpotlight = { kind: string; moduleId: string };
+export type BoardSpotlight = { kind: string; moduleId: string; rouletteId: string };
 export type BoardRoulette = {
-  status: "DRAFT" | "OPEN" | "CLOSED"; version: number; spins: number;
+  /** 카드 키: 예전부터 있던 하나는 `roulette`, 더 만든 것은 `roulette:<id>`(server/roulette-wheels.js). */ key: string;
+  /** TV·휴대폰이 이 룰렛을 가리키는 값. 예전부터 있던 것은 빈 글자다. */ id: string; name: string;
+  /** 이 룰렛을 바꾸는 명령에 늘 함께 보낼 것: 어느 룰렛인지와 본 버전. */ target: { id?: string; expectedVersion: number };
+  status: "DRAFT" | "OPEN" | "CLOSED"; spins: number;
   prizes: Array<{ id: string; label: string; quantity: number | null; weight: number | null; noReward: boolean; won: number }>;
   startsAt: string; endsAt: string;
 };
@@ -92,7 +95,7 @@ export type BoardSource = {
   /** 응답 내려받기(신원 없이 내용만). */
   responses: Array<{ moduleId: string; answer: string; ratings: Record<string, unknown> }>;
   scenes: Array<{ id: string; title: string; revision: number }>;
-  roulette: BoardRoulette | null;
+  /** 만든 룰렛 전부. */ roulettes: BoardRoulette[];
   vote: BoardVote | null;
   lucky: { min: number; max: number; given: number };
   /** 지금 행사장에 있는 확정 참가자 수(「누구 중에서 뽑을까요?」의 지금 n명). */
@@ -137,13 +140,13 @@ export function parseDisplay(value: unknown): BoardDisplay {
   return {
     type: text(display?.type) || "idle", moduleId: text(display?.moduleId), noticeId: text(display?.noticeId), drawId: text(display?.drawId),
     programId: text(display?.programId), sceneId: text(display?.sceneId), at: text(display?.at), hidden: display?.hidden === true,
-    ...(text(display?.setId) ? { setId: text(display?.setId) } : {}), ...(Array.isArray(display?.noticeIds) ? { noticeIds: keys(display.noticeIds) } : {}),
+    ...(text(display?.setId) ? { setId: text(display?.setId) } : {}), ...(text(display?.rouletteId) ? { rouletteId: text(display?.rouletteId) } : {}), ...(Array.isArray(display?.noticeIds) ? { noticeIds: keys(display.noticeIds) } : {}),
   };
 }
 
 export function parseSpotlight(value: unknown): BoardSpotlight | null {
   const item = record(value);
-  return item && typeof item.kind === "string" && item.kind ? { kind: item.kind, moduleId: text(item.moduleId) } : null;
+  return item && typeof item.kind === "string" && item.kind ? { kind: item.kind, moduleId: text(item.moduleId), rouletteId: text(item.rouletteId) } : null;
 }
 
 function countBy(items: Record<string, unknown>[]): Record<string, number> {
@@ -210,22 +213,30 @@ function modulesOf(workspace: Record<string, unknown>, modules: Record<string, u
   });
 }
 
-function rouletteOf(workspace: Record<string, unknown>): BoardRoulette | null {
-  const config = record(workspace.rouletteConfig);
-  const results = rows(workspace.rouletteResults);
-  const prizes = rows(config?.prizes);
-  if (!prizes.length && !results.length) return null;
-  return {
-    // 룰렛은 처음 열기 전에도 CLOSED로 저장돼 있을 수 있다: 아무도 돌리지 않았으면 아직 준비 중이다.
-    status: config?.status === "OPEN" ? "OPEN" : config?.status === "CLOSED" && results.length ? "CLOSED" : "DRAFT",
-    version: whole(workspace.rouletteConfigVersion), spins: results.length,
-    prizes: prizes.map((prize) => ({
-      id: text(prize.id), label: text(prize.label), quantity: Number.isSafeInteger(prize.quantity) ? Number(prize.quantity) : null,
-      weight: Number.isSafeInteger(prize.weight) ? Number(prize.weight) : null, noReward: prize.noReward === true,
-      won: results.filter((result) => result.prizeId === prize.id).length,
-    })),
-    startsAt: text(config?.startsAt), endsAt: text(config?.endsAt),
-  };
+const wheelKey = (id: string) => (id ? `roulette:${id}` : "roulette");
+/** 예전부터 있던 룰렛(rouletteConfig)과 더 만든 룰렛(roulettes). 나온 결과는 한 곳에 모여 있고 rouletteId로 가른다(server/roulette-wheels.js). */
+function roulettesOf(workspace: Record<string, unknown>): BoardRoulette[] {
+  const first = record(workspace.rouletteConfig);
+  const spun = rows(workspace.rouletteResults);
+  return [
+    ...(first ? [{ id: "", version: whole(workspace.rouletteConfigVersion), config: first }] : []),
+    ...rows(workspace.roulettes).filter((item) => text(item.id)).map((item) => ({ id: text(item.id), version: whole(item.version), config: item })),
+  ].flatMap(({ id, version, config }): BoardRoulette[] => {
+    const results = spun.filter((result) => text(result.rouletteId) === id);
+    const prizes = rows(config.prizes);
+    if (!prizes.length && !results.length) return [];
+    return [{
+      key: wheelKey(id), id, name: text(config.name), target: { ...(id ? { id } : {}), expectedVersion: version }, spins: results.length,
+      // 룰렛은 처음 열기 전에도 CLOSED로 저장돼 있을 수 있다: 아무도 돌리지 않았으면 아직 준비 중이다.
+      status: config.status === "OPEN" ? "OPEN" : config.status === "CLOSED" && results.length ? "CLOSED" : "DRAFT",
+      prizes: prizes.map((prize) => ({
+        id: text(prize.id), label: text(prize.label), quantity: Number.isSafeInteger(prize.quantity) ? Number(prize.quantity) : null,
+        weight: Number.isSafeInteger(prize.weight) ? Number(prize.weight) : null, noReward: prize.noReward === true,
+        won: results.filter((result) => result.prizeId === prize.id).length,
+      })),
+      startsAt: text(config.startsAt), endsAt: text(config.endsAt),
+    }];
+  });
 }
 
 function voteOf(workspace: Record<string, unknown>): BoardVote | null {
@@ -298,7 +309,7 @@ export function parseBoardSource(bootstrap: Record<string, unknown>, eventId: st
     questions: rows(workspace.questions).flatMap((item) => (text(item.id) ? [{ id: text(item.id), moduleId: text(item.moduleId), text: text(item.text), name: text(item.name), answer: text(item.answer), approved: item.approved === true, likes: Array.isArray(item.likes) ? item.likes.length : 0, edit: item.approved === true && text(record(item.pendingEdit)?.id) ? { id: text(record(item.pendingEdit)?.id), text: text(record(item.pendingEdit)?.text) } : null }] : [])),
     responses: responses.map((item) => ({ moduleId: text(item.moduleId), answer: text(item.answer), ratings: record(item.ratings) ?? {} })),
     scenes: rows(workspace.screenScenes).flatMap((item) => (text(item.id) ? [{ id: text(item.id), title: text(item.title), revision: whole(item.revision) }] : [])),
-    roulette: rouletteOf(workspace),
+    roulettes: roulettesOf(workspace),
     vote: voteOf(workspace),
     lucky: { min: whole(lucky?.min) || 1, max: whole(lucky?.max) || 900, given: rows(workspace.luckyNumbers).filter((item) => text(item.participantId) && Number.isSafeInteger(item.number)).length },
     inside: rows(workspace.participants).filter((person) => person.inside === true && person.erased !== true && person.revoked !== true && person.cancelled !== true && text(person.status).toUpperCase() === "APPROVED").length,
@@ -318,6 +329,10 @@ export function parseBoardSource(bootstrap: Record<string, unknown>, eventId: st
 
 export function idOf(key: string): string { return key.slice(key.indexOf(":") + 1); }
 type CardRef = Pick<BoardCard, "key" | "kind">;
+/** 이 카드의 룰렛. 룰렛 카드가 아니면 null. */
+export function wheelOf(card: CardRef, source: Pick<BoardSource, "roulettes">): BoardRoulette | null {
+  return source.roulettes.find((wheel) => wheel.key === card.key) ?? null;
+}
 function programOf(card: CardRef, source: BoardSource): BoardProgram | null {
   return card.kind === "draw" ? source.drawPrograms.find((item) => item.id === idOf(card.key)) ?? null : null;
 }
@@ -332,7 +347,7 @@ export function displayShows(card: CardRef, display: Record<string, unknown> | B
   if (card.kind === "rank") return type === "quizrank" && !text(display.setId);
   if (card.kind === "quiz") return type === "quizrank" && card.key === `quizSet:${text(display.setId)}`;
   if (card.kind === "poll" || card.kind === "qa" || card.kind === "survey") return type === card.kind && text(display.moduleId) === id;
-  if (card.kind === "roulette") return type === "roulette";
+  if (card.kind === "roulette") return type === "roulette" && wheelKey(text(display.rouletteId)) === card.key;
   if (card.kind === "teamVote") return type === "vote";
   if (card.kind === "pick") return type === "draw" && text(display.moduleId) === id;
   if (card.kind === "draw") {
@@ -372,7 +387,7 @@ export function spotlightOf(card: CardRef, source: BoardSource): Record<string, 
   if (card.kind === "poll" || card.kind === "qa" || card.kind === "survey" || card.kind === "pick") return { kind: "module", moduleId: id };
   if (card.kind === "quiz") return { kind: "quiz" };
   if (card.kind === "draw") { const program = programOf(card, source); return program?.moduleId ? { kind: "module", moduleId: program.moduleId } : null; }
-  if (card.kind === "roulette") return { kind: "roulette" };
+  if (card.kind === "roulette") { const wheel = wheelOf(card, source); return wheel ? { kind: "roulette", ...(wheel.id ? { rouletteId: wheel.id } : {}) } : null; }
   if (card.kind === "teamVote") return { kind: "vote" };
   if (card.kind === "lucky") return { kind: "lucky" };
   return null;
@@ -386,7 +401,7 @@ export function phonesShow(card: CardRef, source: BoardSource): boolean {
   // 휴대폰의 퀴즈 알림은 지금 진행 중인 퀴즈의 것이다(다른 퀴즈 카드나 끝난 퀴즈의 것이 아니다).
   if (card.kind === "quiz") return quizKeyOf(source.quizLive) === card.key;
   // 끝낸 룰렛과 결과 없이 마감한 투표는 서버가 휴대폰에 싣지 않는다(server/public-events.js publicSpotlight와 같은 조건).
-  if (card.kind === "roulette") return source.roulette?.status === "OPEN";
+  if (card.kind === "roulette") return spot.rouletteId === text(mine.rouletteId) && wheelOf(card, source)?.status === "OPEN";
   if (card.kind === "teamVote") return source.vote?.status === "OPEN" || source.vote?.resultsPublished === true;
   return mine.kind !== "module" || spot.moduleId === mine.moduleId;
 }
@@ -496,10 +511,9 @@ export function boardCards(source: BoardSource, screens: BoardScreen[] = []): Bo
     const base = moduleState(module);
     cards.push({ key: `survey:${module.id}`, kind: "survey", title: module.title || "이름 없는 만족도 평가", tv: base !== "done", phones: base !== "done", base, detail: base === "done" ? `끝남 · ${module.received}명 응답` : `만족도 평가 · 질문 ${module.questions.length}개`, now: base === "live" ? `${module.received}명 응답` : "" });
   }
-  if (source.roulette) {
-    const roulette = source.roulette;
+  for (const roulette of source.roulettes) {
     const base: CardState = roulette.status === "OPEN" ? "live" : roulette.status === "CLOSED" ? "done" : "ready";
-    cards.push({ key: "roulette", kind: "roulette", title: "룰렛", tv: true, phones: true, base, detail: base === "done" ? `끝남 · ${roulette.spins}명 돌림` : `룰렛 · 경품 ${roulette.prizes.filter((prize) => !prize.noReward).length}가지`, now: base === "live" ? `${roulette.spins}명 돌림` : "" });
+    cards.push({ key: roulette.key, kind: "roulette", title: roulette.name || "룰렛", tv: true, phones: true, base, detail: base === "done" ? `끝남 · ${roulette.spins}명 돌림` : `룰렛 · 경품 ${roulette.prizes.filter((prize) => !prize.noReward).length}가지`, now: base === "live" ? `${roulette.spins}명 돌림` : "" });
   }
   // 럭키번호는 추첨에서 「누구 중에서」로 고른다. 휴대폰에 번호만 띄워 둔 예전 상태일 때만 내릴 수 있게 카드로 보인다.
   if (source.spotlight?.kind === "lucky") cards.push({ key: "lucky", kind: "lucky", title: "럭키번호", tv: false, phones: true, base: "ready", detail: `번호 받은 사람 ${source.lucky.given}명`, now: "" });
@@ -518,7 +532,7 @@ export function isOver(card: CardRef, source: BoardSource): boolean {
     return ids.length > 0 && ids.every((id) => source.quizzes.find((quiz) => quiz.id === id)?.revealed);
   }
   if (card.kind === "teamVote") return Boolean(source.vote && source.vote.status === "CLOSED" && source.vote.resultsPublished);
-  if (card.kind === "roulette") return source.roulette?.status === "CLOSED";
+  if (card.kind === "roulette") return wheelOf(card, source)?.status === "CLOSED";
   const module = source.modules.find((item) => item.id === idOf(card.key));
   return Boolean(module && moduleState(module) === "done");
 }
@@ -637,9 +651,10 @@ export function launchSteps(card: CardRef, source: BoardSource, targets: Target[
       ...show(drawScene(program)), ...push,
     ];
   }
-  if (card.kind === "roulette" && source.roulette) {
-    const opening: Step[] = source.roulette.status === "OPEN" ? [] : [{ command: "roulette.config.save-reviewed", payload: { expectedVersion: source.roulette.version, status: "OPEN" } }];
-    return [...opening, ...show({ type: "roulette" }), ...push];
+  if (card.kind === "roulette") {
+    const wheel = wheelOf(card, source);
+    if (!wheel) return [];
+    return [...(wheel.status === "OPEN" ? [] : [{ command: "roulette.config.save-reviewed", payload: { ...wheel.target, status: "OPEN" } }]), ...show({ type: "roulette", ...(wheel.id ? { rouletteId: wheel.id } : {}) }), ...push];
   }
   if (card.kind === "teamVote" && source.vote) {
     const opening: Step[] = voteReady(source.vote) ? [{ command: "vote.config.save", payload: { status: "OPEN" } }] : [];
@@ -662,13 +677,13 @@ export function lowerSteps(card: CardRef, source: BoardSource, screens: BoardScr
     ...(live ? [{ command: "quiz.live.end", payload: { expectedRevision: live.revision } }] : []),
     ...((live ? displayShows(card, source.display, source) : mainShows(card, source)) ? [{ command: "display.set", payload: { type: "idle" } }] : []),
     ...screenStep({ kind: "base" }, pinned, screens),
-    ...(spot && phonesShow(card, source) && !live ? [{ command: "attendee.spotlight.set", payload: { kind: "none", ifKind: spot.kind, ...(typeof spot.moduleId === "string" ? { ifModuleId: spot.moduleId } : {}) } }] : []),
+    ...(spot && phonesShow(card, source) && !live ? [{ command: "attendee.spotlight.set", payload: { kind: "none", ifKind: spot.kind, ...(typeof spot.moduleId === "string" ? { ifModuleId: spot.moduleId } : {}), ...(card.kind === "roulette" ? { ifRouletteId: text(spot.rouletteId) } : {}) } }] : []),
   ];
 }
 
 // ---- 지우기 ------------------------------------------------------------------------------------
 
-/** ⋯ 「지우기」가 보낼 명령과 함께 사라지는 것. 지울 수 없는 카드(룰렛·여러 개 고르는 투표·순위)는 null. */
+/** ⋯ 「지우기」가 보낼 명령과 함께 사라지는 것. 지울 수 없는 카드(여러 개 고르는 투표·순위)는 null. */
 export function removeSpec(card: CardRef, source: BoardSource): { steps: Step[]; loses: string } | null {
   const id = idOf(card.key);
   const program = programOf(card, source);
@@ -693,6 +708,13 @@ export function removeSpec(card: CardRef, source: BoardSource): { steps: Step[];
     return {
       steps: [...end, ...mine.map((quizId): Step => ({ command: "module.remove", payload: { id: quizId } })), ...(set ? [set] : source.quizSets).map((item): Step => ({ command: "quiz.set.delete", payload: { id: item.id } }))],
       loses: answers ? `받은 답 ${answers}개도 지워집니다.` : "",
+    };
+  }
+  const wheel = wheelOf(card, source);
+  if (wheel) {
+    return {
+      steps: [{ command: "roulette.delete", payload: wheel.target }],
+      loses: wheel.spins ? `돌린 기록 ${wheel.spins}건도 지워집니다. 이미 만든 경품 지급 기록은 남습니다.` : "",
     };
   }
   if (card.kind === "scene") {

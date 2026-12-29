@@ -7,7 +7,7 @@ import { randomCommandId } from "../../../../../lib/command-id";
 import { isoFromLocalDateTime, localDateTime } from "../../../../../lib/seoul-input-time";
 import StepDialog, { QUIT_EDITING } from "../../../console-ui/StepDialog";
 import { StepAdd, StepChips, StepChoice, StepLine } from "../../../console-ui/StepParts";
-import { friendlyError, type BoardCard, type BoardSource } from "./live-board-model";
+import { friendlyError, wheelOf, type BoardCard, type BoardSource } from "./live-board-model";
 import { mergeDraft } from "./merge-draft";
 import { blankQuiz, draftOf, editCalls, editLines, editLock, nextStep, withoutNumber, type Draft, type EditLine, type StepId } from "./make-model";
 import Question from "./questions";
@@ -76,7 +76,7 @@ export default function EditSteps({ card, source, workspace, people, settling, s
       ...(draft.at > 0 ? ["앞으로 옮기기"] : []), ...(draft.at < seen.quizzes.length - 1 ? ["뒤로 옮기기"] : []),
     ] : [];
     return (
-      <Question key={`${step}:${draft.at}`} step={step} draft={draft} source={source} facts={{ given: source.lucky.given, missing: missing.length }} editing started={card.kind === "roulette" && Boolean(source.roulette?.spins)} busy={busy || settling} error={error}
+      <Question key={`${step}:${draft.at}`} step={step} draft={draft} source={source} facts={{ given: source.lucky.given, missing: missing.length }} editing started={Boolean(wheelOf(card, source)?.spins)} busy={busy || settling} error={error}
         quit={JSON.stringify(draft) === JSON.stringify({ ...seen, cur: draft.cur, at: draft.at }) && (!quiz || step === "q1") ? null : QUIT_EDITING}
         onDraft={(value) => { setError(""); turn({ draft: value }); }}
         onBack={() => { if (quiz && step !== "q1") { turn({ step: step === "q2" ? "q1" : "q2" }); return; } if (step === "range") { turn({ step: "pool" }); return; } close(); }}

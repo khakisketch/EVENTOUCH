@@ -13,7 +13,7 @@ import styles from "./attendee-spotlight.module.css";
 
 const POLL_MS = 5000;
 
-type Spotlight = { kind: string; moduleId: string; type: string; title: string; status: string; revision: number };
+type Spotlight = { kind: string; moduleId: string; rouletteId: string; type: string; title: string; status: string; revision: number };
 
 const TYPE_LABEL: Record<string, string> = { poll: "투표", quiz: "퀴즈", qa: "Q&A", survey: "만족도 조사", draw: "추첨", photo: "포토 이벤트", board: "게시판" };
 
@@ -22,7 +22,7 @@ function parse(value: unknown): Spotlight | null {
   const item = value as Record<string, unknown>;
   const text = (key: string) => (typeof item[key] === "string" ? (item[key] as string) : "");
   if (!text("kind")) return null;
-  return { kind: text("kind"), moduleId: text("moduleId"), type: text("type"), title: text("title"), status: text("status"), revision: Number.isSafeInteger(item.revision) ? Number(item.revision) : 0 };
+  return { kind: text("kind"), moduleId: text("moduleId"), rouletteId: text("rouletteId"), type: text("type"), title: text("title"), status: text("status"), revision: Number.isSafeInteger(item.revision) ? Number(item.revision) : 0 };
 }
 
 /** 알림 한 장의 이름·안내·행동과 가는 곳. */
@@ -33,7 +33,7 @@ export function spotlightView(spot: Spotlight, base: string): { kind: string; ti
     return { kind, title: spot.title || kind, action: open ? (spot.type === "qa" ? "질문하기" : "참여하기") : "결과 보기", href: `${base}/engage?program=${encodeURIComponent(spot.moduleId)}&${FROM_PROGRAM}`, view: `program:${spot.moduleId}` };
   }
   if (spot.kind === "quiz") return { kind: "퀴즈", title: spot.title || "퀴즈가 시작되었습니다", action: "퀴즈 풀기", href: `${base}/engage?type=quiz&${FROM_PROGRAM}`, view: "type:quiz" };
-  if (spot.kind === "roulette") return { kind: "모바일 룰렛", title: "룰렛을 돌려 경품을 받으세요", action: "룰렛 돌리기", href: `${base}/home?view=roulette&${FROM_PROGRAM}`, view: "view:roulette" };
+  if (spot.kind === "roulette") return { kind: "모바일 룰렛", title: spot.title || "룰렛을 돌려 경품을 받으세요", action: "룰렛 돌리기", href: `${base}/home?view=roulette&wheel=${encodeURIComponent(spot.rouletteId)}&${FROM_PROGRAM}`, view: `view:roulette:${spot.rouletteId}` };
   if (spot.kind === "lucky") return { kind: "럭키번호", title: "내 럭키번호를 확인하세요", action: "내 번호 보기", href: `${base}/home?view=lucky&${FROM_PROGRAM}`, view: "view:lucky" };
   if (spot.kind === "vote") return { kind: "팀 투표", title: spot.status === "OPEN" ? "응원하는 팀에 투표하세요" : "팀 투표 결과", action: spot.status === "OPEN" ? "투표하기" : "결과 보기", href: `${base}/home?view=vote&${FROM_PROGRAM}`, view: "view:vote" };
   return { kind: "이벤트", title: spot.title, action: "보기", href: `${base}/engage`, view: "" };
@@ -77,7 +77,7 @@ function Banner({ slug }: { slug: string }) {
   const view = spotlightView(spot, base);
   // 이미 그 이벤트를 연 화면이면 알림을 그리지 않는다.
   const here = rest === "/engage" ? (params?.get("program") ? `program:${params.get("program")}` : params?.get("type") ? `type:${params.get("type")}` : "")
-    : rest === "/home" && params?.get("view") ? `view:${params.get("view")}` : "";
+    : rest === "/home" && params?.get("view") ? `view:${params.get("view")}${params.get("view") === "roulette" ? `:${params.get("wheel") ?? ""}` : ""}` : "";
   if (view.view && here === view.view) return null;
   const key = `${spot.kind}:${spot.moduleId}:${spot.revision}`;
   const isFolded = folded === key;

@@ -67,10 +67,13 @@ export function closeFactsOf(event: Loose, workspace: Loose): CloseFacts {
   if (text(vote?.status).toUpperCase() === "OPEN") {
     events.push({ key: "vote", title: text(vote?.title) || "투표", kind: KIND.poll, survey: false, running: false, received: rows(workspace.votes).length, calls: [{ command: "vote.config.save", payload: { status: "CLOSED" } }] });
   }
-  if (text(record(workspace.rouletteConfig)?.status).toUpperCase() === "OPEN") {
+  // 룰렛은 여러 개일 수 있다. 예전부터 있던 하나는 id가 없다(server/roulette-wheels.js).
+  const wheels = [{ id: "", version: workspace.rouletteConfigVersion, config: record(workspace.rouletteConfig) }, ...rows(workspace.roulettes).filter((item) => text(item.id)).map((item) => ({ id: text(item.id), version: item.version, config: item }))];
+  for (const { id, version, config } of wheels) {
+    if (text(config?.status).toUpperCase() !== "OPEN") continue;
     events.push({
-      key: "roulette", title: "룰렛", kind: "룰렛", survey: false, running: false, received: rows(workspace.rouletteResults).length,
-      calls: [{ command: "roulette.config.save-reviewed", payload: { expectedVersion: Number(workspace.rouletteConfigVersion) || 0, status: "CLOSED" } }],
+      key: id ? `roulette:${id}` : "roulette", title: text(config?.name) || "룰렛", kind: "룰렛", survey: false, running: false, received: rows(workspace.rouletteResults).filter((item) => text(item.rouletteId) === id).length,
+      calls: [{ command: "roulette.config.save-reviewed", payload: { ...(id ? { id } : {}), expectedVersion: Number(version) || 0, status: "CLOSED" } }],
     });
   }
 

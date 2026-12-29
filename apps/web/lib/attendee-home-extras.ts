@@ -1,4 +1,5 @@
 import { normalizeHomeMenus, type ConfigurableHomeMenu, type HomeMenus, type HomeProgram } from "./attendee-home-menus";
+import { attendeeWheels, wheelState } from "./attendee-wheels";
 
 // 행사 이벤트의 이름과 순서, 그리고 참가자 「프로그램」 화면의 「라이브 이벤트」 목록.
 // 2026-12-23 (소유자): 행사에서 쓰는 이벤트는 홈에 늘어놓지 않고 프로그램 화면 한 곳에 모은다. 지금 열린 것이 먼저, 준비 중·종료가 그다음이다. Nothing here is data of its own: what shows is read from what the operator already controls
@@ -118,15 +119,19 @@ export function venueHasInfo(enabled: ReadonlySet<string>, _venue?: unknown): bo
 }
 
 /**
- * What the roulette row needs of the roulette's config: its status and whether any prize is entered. `null` is a roulette the
+ * What the roulette row needs of the roulettes' configs: a status and whether any prize is entered. `null` is a roulette the
  * operator never set up; `undefined` (not passed) is a caller that does not know, which keeps the row's usual line.
  */
 export type RouletteRowState = { status: "DRAFT" | "OPEN" | "CLOSED"; hasPrizes: boolean } | null;
-export function rouletteRowState(config: unknown): RouletteRowState {
-  const value = config && typeof config === "object" && !Array.isArray(config) ? config as Record<string, unknown> : null;
-  if (!value) return null;
-  const status = value.status === "OPEN" ? "OPEN" : value.status === "DRAFT" ? "DRAFT" : "CLOSED";
-  return { status, hasPrizes: Array.isArray(value.prizes) && value.prizes.length > 0 };
+export function rouletteRowState(configs: readonly unknown[]): RouletteRowState {
+  const states = configs.flatMap((config): Array<NonNullable<RouletteRowState>> => {
+    const value = config && typeof config === "object" && !Array.isArray(config) ? config as Record<string, unknown> : null;
+    if (!value) return [];
+    const status = value.status === "OPEN" ? "OPEN" : value.status === "DRAFT" ? "DRAFT" : "CLOSED";
+    return [{ status, hasPrizes: Array.isArray(value.prizes) && value.prizes.length > 0 }];
+  });
+  // With several roulettes the row speaks for the one that is furthest along.
+  return states.find((state) => state.status === "OPEN") ?? states.find((state) => state.status === "CLOSED" && state.hasPrizes) ?? states[0] ?? null;
 }
 
 /** A place is entered: some venue text or a map. (The row itself follows the 장소 안내 feature, see venueHasInfo.) */
@@ -139,7 +144,7 @@ export function venueEntered(venue: unknown): boolean {
 /** The facts the console's notes read (roulette, booths, place), taken from a workspace the way the console carries them. */
 export type HomeRowState = { roulette?: RouletteRowState; boothCount?: number; venueFilled?: boolean };
 export function homeRowState(workspace: Record<string, unknown>): HomeRowState {
-  return { roulette: rouletteRowState(workspace.rouletteConfig), boothCount: Array.isArray(workspace.booths) ? workspace.booths.length : 0, venueFilled: venueEntered(workspace.venue) };
+  return { roulette: rouletteRowState([workspace.rouletteConfig, ...(Array.isArray(workspace.roulettes) ? workspace.roulettes : [])]), boothCount: Array.isArray(workspace.booths) ? workspace.booths.length : 0, venueFilled: venueEntered(workspace.venue) };
 }
 
 /**
@@ -167,16 +172,17 @@ export type LiveQuiz = { title: string; setId?: string };
 
 /**
  * The events of this event, for the 프로그램 screen: every published program by its own title, a quiz once, and the games
- * (the lucky number, the roulette, the team vote, booth stamps). Open ones first, then the waiting and the ended, each in
+ * (the lucky number, each roulette by its own name, the team vote, booth stamps). Open ones first, then the waiting and the ended, each in
  * the operator's order (homeMenus.order). Something hidden, unpublished, not opened yet or switched off is absent.
  */
-export function eventRows({ slug, homeMenus, unavailable = [], programs = [], roulette = null, teamVote = null, liveQuiz = null, quizName = "", boothCount = 0 }: {
+export function eventRows({ slug, homeMenus, unavailable = [], programs = [], roulettes = [], teamVote = null, liveQuiz = null, quizName = "", boothCount = 0 }: {
   slug: string;
   homeMenus?: HomeMenus;
   unavailable?: readonly string[];
   programs?: readonly EventProgram[];
-  /** What the roulette and the team vote are doing (see rouletteState, teamVoteState); null = nothing was opened yet. */
-  roulette?: ProgramState | null;
+  /** The roulettes that were opened (see wheelState); the event's first one may have no name and has the id "". */
+  roulettes?: ReadonlyArray<{ id: string; name: string; state: ProgramState }>;
+  /** What the team vote is doing (see teamVoteState); null = nothing was opened yet. */
   teamVote?: ProgramState | null;
   /** The quiz being run now, by its own name (the quiz's name, else the operator's quiz menu name, else the kind). */
   liveQuiz?: LiveQuiz | null;
@@ -196,7 +202,11 @@ export function eventRows({ slug, homeMenus, unavailable = [], programs = [], ro
       meta: HOME_MENU_LABELS[key], href: `${base}/engage?program=${encodeURIComponent(program.id)}&${FROM_PROGRAM}`,
     }));
     if (key === "lucky") rows.push(game("lucky", luckyState));
-    if (key === "roulette" && roulette) rows.push(game("roulette", roulette));
+    if (key === "roulette") rows.push(...roulettes.map((wheel): EventRow => ({
+      ...game("roulette", wheel.state), key: wheel.id ? `roulette:${wheel.id}` : "roulette", title: wheel.name || PLAY_ROWS.roulette.title,
+      // An address without a wheel means "the roulette of this event": with several, the first one has to be named too.
+      href: `${base}/home?view=roulette${wheel.id || roulettes.length > 1 ? `&wheel=${encodeURIComponent(wheel.id)}` : ""}&${FROM_PROGRAM}`,
+    })));
     if (key === "vote" && teamVote) rows.push(game("vote", teamVote));
     if (key === "stamp" && boothCount > 0) rows.push(game("stamp", "open"));
     return rows;
@@ -234,14 +244,9 @@ function quizRows(base: string, programs: readonly EventProgram[], liveQuiz: Liv
 }
 
 /**
- * The roulette and the team vote follow the console's own words (2026-12-29): 진행 중 → open, 끝남 → ended. One that is made but not
- * opened yet is 준비 there and has no row here, like every other kind; an open roulette whose time has not come waits.
+ * The team vote follows the console's own words, like a roulette (wheelState): 진행 중 → open, 끝남 → ended. One that is made but not
+ * opened yet is 준비 there and has no row here, like every other kind.
  */
-function rouletteState(view: Record<string, unknown> | null): ProgramState | null {
-  if (view?.open === true) return "open";
-  if (view?.ended === true) return "ended";
-  return view?.status === "OPEN" && Array.isArray(view.prizes) && view.prizes.length > 0 ? "waiting" : null;
-}
 function teamVoteState(config: Record<string, unknown> | null, teams: unknown): ProgramState | null {
   if (!config || !Array.isArray(teams) || !teams.length) return null;
   return config.status === "OPEN" ? "open" : config.resultsPublished === true ? "ended" : null;
@@ -266,7 +271,7 @@ export function publicEventRows(slug: string, features: unknown, workspace: Reco
     homeMenus: normalizeHomeMenus(published?.homeMenus),
     unavailable: featureUnavailableMenus(new Set(Array.isArray(features) ? features.filter((value): value is string => typeof value === "string") : [])),
     programs,
-    roulette: rouletteState(record(workspace.rouletteView)),
+    roulettes: attendeeWheels(workspace).flatMap((wheel) => { const state = wheelState(wheel); return state ? [{ id: wheel.id, name: wheel.name, state }] : []; }),
     teamVote: teamVoteState(record(workspace.voteConfig), workspace.teams),
     liveQuiz: quizLive ? { title: named(quizLive.setTitle) || quizName, ...(named(quizLive.setId) ? { setId: named(quizLive.setId) } : {}) } : null,
     quizName,

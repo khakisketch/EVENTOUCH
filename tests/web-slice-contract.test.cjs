@@ -197,7 +197,8 @@ test('web-attendee-verification-precedes-signup-and-recovery-without-accounts', 
   // Detail behavior consumes real independent operator settings, not a
   // hardcoded wheel or stage-program gate. Visual fidelity is rendered QA,
   // not a pin on an English title or implementation-specific CSS class.
-  assert.match(shell, /rouletteView/);
+  assert.match(shell, /attendeeWheels\(/);
+  assert.match(read('lib/attendee-wheels.ts'), /rouletteView/);
   assert.match(shell, /voteConfig/);
   assert.match(shell, /pickCount/);
   assert.match(shell, /prizes/);

@@ -269,7 +269,7 @@ function createEventView(row, now) {
     if (content.kind === 'program') {
       const chosen = object(content.display);
       scenes = chosen.type === 'scene' ? shownScenes(raw, chosen) : [];
-      display = publicDisplay(chosen, projection.modules, scenes);
+      display = publicDisplay(chosen, projection.modules, scenes, raw);
     }
     // 퀴즈 진행 스크린은 대형 화면의 선택과 상관없이 진행 중인 퀴즈 장면을 그린다(같은 공개 투영, 정답은 공개 뒤에만).
     if (content.kind === 'quiz') display = publicDisplay({ type: 'quiz', moduleId: null, noticeId: null }, projection.modules);

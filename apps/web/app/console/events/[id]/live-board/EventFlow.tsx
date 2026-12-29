@@ -53,7 +53,7 @@ export default function EventFlow({ eventId, flow, setFlow, model, source, works
 
   if (flow.at === "make") {
     return (
-      <MakeSteps source={source} workspace={workspace} people={people} send={send} onClose={close} onScene={() => go({ at: "scene", startId: null })} onExisting={(existing) => go({ at: "edit", key: existing })}
+      <MakeSteps source={source} workspace={workspace} people={people} send={send} onClose={close} onScene={() => go({ at: "scene", startId: null })}
         onMade={({ key: made, title, progress }) => { changed(); go({ at: "where", key: made, fresh: { title, progress } }); }} />
     );
   }

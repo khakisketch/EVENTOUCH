@@ -6,6 +6,8 @@
 // 부스(stamp)는 「부스 사용」 스위치가 켜고 끄므로 여기서 켜지 않는다.
 // 결제(payment)는 참가비를 정하는 화면이 맡는다.
 
+const { madeWheels } = require('./roulette-wheels');
+
 const MODULE_TYPES = new Set(['poll', 'quiz', 'qa', 'draw', 'survey', 'photo', 'board']);
 
 const BY_COMMAND = {
@@ -43,7 +45,7 @@ const list = (value) => (Array.isArray(value) ? value : []);
 // 휴대폰에 띄우는 것이 실제로 만들어져 있을 때만 그 기능을 켠다(없는 룰렛을 띄우려는 요청은 지금처럼 거절된다).
 const SPOTLIGHT = {
   quiz: ['quiz', (workspace) => list(workspace.modules).some((item) => item && item.type === 'quiz')],
-  roulette: ['draw', (workspace) => list(workspace.rouletteConfig && workspace.rouletteConfig.prizes).length > 0],
+  roulette: ['draw', (workspace) => madeWheels(workspace).length > 0],
   lucky: ['draw', (workspace) => list(workspace.luckyNumbers).length > 0],
   vote: ['poll', (workspace) => list(workspace.teams).length > 0],
 };

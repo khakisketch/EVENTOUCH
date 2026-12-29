@@ -16,6 +16,7 @@ import { StampBoard, StampDialog, type StampDialogState } from "./StampBoard";
 import { buildStampBoard, stampAlertFor, stampChipFor, stampUnavailableMessage } from "../../../../lib/stamp-board";
 import AttendeeHomeLanding, { HOME_MENUS, PLAY_KEYS, playMenuKeys, type HomeMenuKey, type HomeOff } from "./AttendeeHomeLanding";
 import { PLAY_ROWS, PROGRAM_KINDS, PROGRAM_STATE_WORD, featureUnavailableMenus, programState, publicEventRows } from "../../../../lib/attendee-home-extras";
+import { attendeeWheels, wheelResult, wheelState, wheelToShow, type AttendeeWheel, type WheelPrize as RoulettePrize, type WheelResult as RouletteResult } from "../../../../lib/attendee-wheels";
 import { koreaClock, parseHomeSessions, type HomeEventTime, type HomeSession } from "../../../../lib/attendee-now";
 import { parseHomePhotos, type HomePhoto, type HomeStyle } from "../../../../lib/attendee-home";
 import { homeSurfaceStyle } from "../../../../lib/home-surface";
@@ -95,16 +96,6 @@ function homeStatusLabel(participant: Record<string, unknown>): string | null {
 type Team = { id: string; name: string; order: number };
 type VoteCount = { count: number; ranks: { 1: number; 2: number; 3: number } };
 type VoteConfig = { pickCount: number; status: "OPEN" | "CLOSED"; resultsPublished: boolean };
-type RoulettePrize = { id: string; tier: number; label: string; noReward?: boolean };
-type RouletteResult = { tier: number; label: string; at: string; noReward?: boolean };
-type RouletteConfig = {
-  status: "DRAFT" | "OPEN" | "CLOSED";
-  open: boolean;
-  startsAt: string | null;
-  endsAt: string | null;
-  scheduleNeedsReview: boolean;
-  prizes: RoulettePrize[];
-};
 type RewardEntitlement = { id: string; name: string; status: string; at: string };
 type DrawProgram = {
   id: string;
@@ -130,9 +121,6 @@ type TicketWorkspace = {
   voteSubmitted?: unknown;
   ownVote?: unknown;
   lucky?: unknown;
-  roulette?: unknown;
-  rouletteConfig?: unknown;
-  rouletteView?: unknown;
   rewards?: unknown;
   voteConfig?: unknown;
   drawPrograms?: unknown;
@@ -228,8 +216,8 @@ type LoadState =
       lucky: { number: number; at: string } | null;
       luckyDigits: number;
       drawLook: { textColor: string; bgColor: string; bgImage: string } | null;
-      roulette: RouletteResult | null;
-      rouletteConfig: RouletteConfig | null;
+      /** Every roulette of the event the attendee can know of, with the attendee's own result on each. */
+      wheels: AttendeeWheel[];
       rewards: RewardEntitlement[];
       drawPrograms: DrawProgram[];
       stampMode: StampMode;
@@ -404,6 +392,8 @@ export default function HomeShell({ slug }: { slug: string }) {
   const router = useRouter();
   const [state, setState] = useState<LoadState>({ kind: "loading" });
   const [activeTab, setActiveTab] = useState<Tab | null>(null);
+  // Which roulette the address names (?wheel=); null = it only says "the roulette". The event's first one has the id "".
+  const [wheelId, setWheelId] = useState<string | null>(null);
   const [reloadTick, setReloadTick] = useState(0);
   const recoveryBlocked = isRecoveryBlocked(useVerificationMode());
   // With a ticket in hand nothing here says "ask the organizer", so the contact is not requested.
@@ -447,6 +437,9 @@ export default function HomeShell({ slug }: { slug: string }) {
     stamp: null,
   });
   const previousTabRef = useRef<Tab | null>(null);
+  // The rows of the 참여하기 list that open a roulette, and the one that was open last: leaving it returns to its own row.
+  const wheelRowRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const lastWheelRef = useRef("");
 
   function tabFromLocation(): Tab | null {
     const value = new URLSearchParams(window.location.search).get("view");
@@ -454,7 +447,10 @@ export default function HomeShell({ slug }: { slug: string }) {
   }
 
   useEffect(() => {
-    const syncFromHistory = () => setActiveTab(tabFromLocation());
+    const syncFromHistory = () => {
+      setActiveTab(tabFromLocation());
+      setWheelId(new URLSearchParams(window.location.search).get("wheel"));
+    };
     syncFromHistory();
     window.addEventListener("popstate", syncFromHistory);
     return () => window.removeEventListener("popstate", syncFromHistory);
@@ -468,7 +464,7 @@ export default function HomeShell({ slug }: { slug: string }) {
       // 행이 없으면(운영자가 그 사이 게임을 끈 경우) 뒤로가기 버튼으로 둔다.
       const row = previous!;
       window.requestAnimationFrame(() => {
-        const node = menuButtonRefs.current[row as Tab];
+        const node = (row === "roulette" ? wheelRowRefs.current[lastWheelRef.current] : null) ?? menuButtonRefs.current[row as Tab];
         if (node) node.focus(); else detailBackRef.current?.focus();
       });
     }
@@ -478,6 +474,15 @@ export default function HomeShell({ slug }: { slug: string }) {
     else if (!activeTab && previous) (menuButtonRefs.current[previous] ?? (wasGame ? menuButtonRefs.current.play : null) ?? menuButtonRefs.current.qr)?.focus();
     previousTabRef.current = activeTab;
   }, [activeTab, state.kind]);
+
+  // An address that names no roulette keeps the one it opened with: when that one runs out, the page does not jump to another.
+  const wheels = state.kind === "ready" ? state.wheels : null;
+  useEffect(() => {
+    if (activeTab !== "roulette") return;
+    if (wheelId !== null) { lastWheelRef.current = wheelId; return; }
+    const shown = wheels ? wheelToShow(wheels, null) : null;
+    if (shown && wheelState(shown) !== null) setWheelId(shown.id);
+  }, [activeTab, wheelId, wheels]);
 
   function updatePendingCommand(key: string, pending: PendingGuestCommand | null) {
     const next = { ...pendingCommandsRef.current };
@@ -697,8 +702,7 @@ export default function HomeShell({ slug }: { slug: string }) {
               lucky: null,
               luckyDigits: 2,
               drawLook: null,
-              roulette: null,
-              rouletteConfig: null,
+              wheels: [],
               rewards: [],
               drawPrograms: [],
               stampMode: "STAFF",
@@ -788,43 +792,12 @@ export default function HomeShell({ slug }: { slug: string }) {
         const drawLook = phoneLook(parseLiveStyle(slug, asRecord(workspace)?.liveStyle), { kind: "draw", moduleId: null }, lookRaw
           ? { draw: { textColor: lookColor(lookRaw.textColor), bgColor: lookColor(lookRaw.bgColor), bgImage: /^[A-Za-z0-9_-]{1,160}$/.test(lookFile) ? `/api/public/events/${encodeURIComponent(slug)}/files/${encodeURIComponent(lookFile)}` : "" } }
           : {});
-        const rouletteRaw = asRecord(workspace.roulette);
-        const roulette = rouletteRaw && typeof rouletteRaw.tier === "number"
-          ? { tier: rouletteRaw.tier, label: text(rouletteRaw.label), at: text(rouletteRaw.at), ...(rouletteRaw.noReward === true ? { noReward: true as const } : {}) }
-          : null;
         const voteConfigRaw = asRecord(workspace.voteConfig);
         const voteConfig = voteConfigRaw && Number.isInteger(voteConfigRaw.pickCount)
           ? {
               pickCount: Math.max(1, Math.min(20, Number(voteConfigRaw.pickCount))),
               status: voteConfigRaw.status === "OPEN" ? "OPEN" as const : "CLOSED" as const,
               resultsPublished: voteConfigRaw.resultsPublished === true,
-            }
-          : null;
-        // The safe public projection is named `rouletteView`; `rouletteConfig`
-        // is accepted only for older in-flight server builds during deployment.
-        const rouletteConfigRaw =
-          asRecord(workspace.rouletteView) ?? asRecord(workspace.rouletteConfig);
-        const rouletteConfig: RouletteConfig | null = rouletteConfigRaw
-          ? {
-              status: rouletteConfigRaw.status === "OPEN"
-                ? "OPEN"
-                : rouletteConfigRaw.status === "DRAFT" ? "DRAFT" : "CLOSED",
-              open: rouletteConfigRaw.open === true,
-              startsAt: typeof rouletteConfigRaw.startsAt === "string" ? rouletteConfigRaw.startsAt : null,
-              endsAt: typeof rouletteConfigRaw.endsAt === "string" ? rouletteConfigRaw.endsAt : null,
-              scheduleNeedsReview: rouletteConfigRaw.scheduleNeedsReview === true,
-              prizes: Array.isArray(rouletteConfigRaw.prizes)
-                ? rouletteConfigRaw.prizes.flatMap((item) => {
-                    const prize = asRecord(item);
-                    if (!prize || typeof prize.id !== "string" || typeof prize.label !== "string") return [];
-                    return [{
-                      id: prize.id,
-                      tier: typeof prize.tier === "number" ? prize.tier : 0,
-                      label: prize.label,
-                      ...(prize.noReward === true ? { noReward: true as const } : {}),
-                    }];
-                  })
-                : [],
             }
           : null;
         const rewards: RewardEntitlement[] = Array.isArray(workspace.rewards)
@@ -930,8 +903,7 @@ export default function HomeShell({ slug }: { slug: string }) {
             lucky,
             luckyDigits,
             drawLook,
-            roulette,
-            rouletteConfig,
+            wheels: attendeeWheels(asRecord(workspace) ?? {}),
             rewards,
             drawPrograms,
             stampMode: workspace.stampMode === "SELF" ? "SELF" : "STAFF",
@@ -1065,10 +1037,9 @@ export default function HomeShell({ slug }: { slug: string }) {
               : current;
           }
           if (pending.command === "roulette.spin") {
-            const roulette = asRecord(data.roulette);
-            return typeof roulette?.tier === "number"
-              ? { ...current, roulette: { tier: roulette.tier, label: text(roulette.label), at: text(roulette.at), ...(roulette.noReward === true ? { noReward: true as const } : {}) } }
-              : current;
+            const result = wheelResult(data.roulette);
+            const spun = text(pending.payload.rouletteId);
+            return result ? { ...current, wheels: current.wheels.map((wheel) => (wheel.id === spun ? { ...wheel, result } : wheel)) } : current;
           }
           if (pending.command === "vote.ranked") {
             const vote = asRecord(data.vote);
@@ -1172,13 +1143,15 @@ export default function HomeShell({ slug }: { slug: string }) {
     setReloadTick((tick) => tick + 1);
   }
 
-  function openTab(tab: Tab) {
+  function openTab(tab: Tab, wheel?: string) {
     const url = new URL(window.location.href);
     url.searchParams.set("view", tab);
+    if (wheel === undefined) url.searchParams.delete("wheel"); else url.searchParams.set("wheel", wheel);
     // Remember which screen opened this one, so the arrow is named after the screen it really goes back to.
     const from = activeTab === "play" ? "play" : activeTab === "qr" || activeTab === "application" ? "ticket" : null;
     window.history.pushState({ eventouchAttendeeDetail: true, eventouchFrom: from }, "", `${url.pathname}${url.search}${url.hash}`);
     setActiveTab(tab);
+    setWheelId(wheel ?? null);
   }
 
   // 허브에서 연 게임은 참여하기로, 프로그램 화면에서 연 게임은 프로그램으로, 모바일 티켓에서 연 참여하기는 모바일 티켓으로 돌아간다. 딥링크로 바로 연 화면이나 다른 화면은 홈으로 간다.
@@ -1207,6 +1180,7 @@ export default function HomeShell({ slug }: { slug: string }) {
     }
     const url = new URL(window.location.href);
     url.searchParams.delete("view");
+    url.searchParams.delete("wheel");
     window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
     setActiveTab(null);
   }
@@ -1289,6 +1263,8 @@ export default function HomeShell({ slug }: { slug: string }) {
   // 홈의 네 칸이 메뉴다.
 
 
+  const shownWheel = activeTab === "roulette" ? wheelToShow(state.wheels, wheelId) : null;
+  const wheelForm = shownWheel?.id ? `roulette:${shownWheel.id}` : "roulette";
   const activeMenu = activeTab === "application" ? { label: "신청 정보" } : activeTab ? HOME_MENUS.find((menu) => menu.key === activeTab) ?? null : null;
 
   // a1 white ground unless the agency picked a ground color (a2); the same look as the landing.
@@ -1376,8 +1352,10 @@ export default function HomeShell({ slug }: { slug: string }) {
             organizerContact={organizerContact}
             keys={playMenuKeys(state.homeMenus, state.unavailable, state.rankedVote)}
             programs={state.programs}
+            wheels={state.wheels}
             onOpen={openTab}
             buttonRef={(key, node) => { menuButtonRefs.current[key] = node; }}
+            wheelRef={(id, node) => { wheelRowRefs.current[id] = node; }}
           />
         )}
         {activeTab === "lucky" && !state.unavailable.includes(activeTab) && (
@@ -1402,20 +1380,19 @@ export default function HomeShell({ slug }: { slug: string }) {
         )}
         {activeTab === "roulette" && !state.unavailable.includes(activeTab) && (
           <RouletteTab
+            key={wheelForm}
             slug={slug}
             hasTicket={state.hasTicket}
-            roulette={state.roulette}
-            config={state.rouletteConfig}
+            wheel={shownWheel}
+            gone={!shownWheel && wheelId !== null}
             serverClock={state.serverClock}
-            pending={Boolean(pendingCommands[`${slug}:roulette`])}
+            pending={Boolean(pendingCommands[`${slug}:${wheelForm}`])}
             onSpin={async () => {
-              const data = await postGuestCommand(state.eventId, "roulette", "roulette.spin", {});
-              const entry = asRecord(data.roulette);
-              if (!entry || typeof entry.tier !== "number") {
-                throw { message: "룰렛 돌리기에 실패했습니다.", field: null };
-              }
+              const data = await postGuestCommand(state.eventId, wheelForm, "roulette.spin", shownWheel?.id ? { rouletteId: shownWheel.id } : {});
+              const result = wheelResult(data.roulette);
+              if (!result) throw { message: "룰렛 돌리기에 실패했습니다.", field: null };
               refresh();
-              return { tier: entry.tier, label: text(entry.label), at: text(entry.at), ...(entry.noReward === true ? { noReward: true as const } : {}) };
+              return result;
             }}
           />
         )}
@@ -1475,7 +1452,7 @@ export default function HomeShell({ slug }: { slug: string }) {
 // 여기서 한눈에 보고 고른다. 새 게임이 생겨도 홈의 메뉴 수는 그대로다. 행의 이름·아이콘·진행 상태 말은
 // lib/attendee-home-extras 한 곳에서 읽는다(프로그램 화면·콘솔과 같은 이름).
 function PlayHub({
-  slug, hasTicket, recoveryBlocked, organizerContact, keys, programs, onOpen, buttonRef,
+  slug, hasTicket, recoveryBlocked, organizerContact, keys, programs, wheels, onOpen, buttonRef, wheelRef,
 }: {
   slug: string;
   hasTicket: boolean;
@@ -1483,14 +1460,20 @@ function PlayHub({
   organizerContact: string;
   keys: HomeMenuKey[];
   programs: HomeProgram[];
-  onOpen: (tab: Tab) => void;
+  wheels: AttendeeWheel[];
+  onOpen: (tab: Tab, wheel?: string) => void;
   buttonRef: (key: HomeMenuKey, node: HTMLButtonElement | null) => void;
+  wheelRef: (id: string, node: HTMLButtonElement | null) => void;
 }) {
   const base = `/event/${encodeURIComponent(slug)}`;
   const games = keys.flatMap((key) => (key in PLAY_ROWS ? [{ key, row: PLAY_ROWS[key as keyof typeof PLAY_ROWS] }] : []));
   // One list of what the attendee can really do: what is open now comes first, what waits for a ticket gathers below.
   // The programs are listed by their own titles. Games and programs alike need the ticket: without one the rows are disabled.
-  const gameRow = ({ key, row }: (typeof games)[number]) => (
+  const opened = wheels.filter((wheel) => wheelState(wheel) !== null);
+  const gameRow = ({ key, row }: (typeof games)[number]) => key === "roulette" && opened.length ? opened.map((wheel) => (
+    <AttendeeListRow key={`roulette:${wheel.id}`} ref={(node) => wheelRef(wheel.id, node)} icon={row.icon} title={wheel.name || row.title}
+      meta={row.meta} onClick={() => onOpen("roulette", wheel.id)} disabled={!hasTicket} trailing={hasTicket ? undefined : "티켓 필요"} />
+  )) : (
     <AttendeeListRow key={key} ref={(node) => buttonRef(key, node)} icon={row.icon} title={row.title}
       meta={row.meta} onClick={() => onOpen(key)} disabled={!hasTicket} trailing={hasTicket ? undefined : "티켓 필요"} />
   );
@@ -1721,16 +1704,17 @@ function LuckyTab({
 function RouletteTab({
   slug,
   hasTicket,
-  roulette,
-  config,
+  wheel,
+  gone,
   serverClock,
   pending,
   onSpin,
 }: {
   slug: string;
   hasTicket: boolean;
-  roulette: RouletteResult | null;
-  config: RouletteConfig | null;
+  wheel: AttendeeWheel | null;
+  /** The address names a roulette that is not there: it was removed, or closed before anybody spun it. */
+  gone: boolean;
   serverClock: ServerClock | null;
   pending: boolean;
   onSpin: () => Promise<RouletteResult>;
@@ -1780,7 +1764,7 @@ function RouletteTab({
       } catch {
         reduceMotion = false;
       }
-      const prizeIndex = roulettePrizeIndex(config?.prizes ?? [], result);
+      const prizeIndex = roulettePrizeIndex(wheel?.prizes ?? [], result);
       if (reduceMotion || prizeIndex < 0) {
         setRevealed(result);
         setSettlingResult(null);
@@ -1812,17 +1796,17 @@ function RouletteTab({
 
   if (!hasTicket) return <NeedTicket slug={slug} />;
 
-  const result = revealed ?? (spinning ? null : roulette);
-  const open = config?.open === true;
-  const prizes = config?.prizes ?? [];
+  const result = revealed ?? (spinning ? null : wheel?.result ?? null);
+  const open = wheel?.open === true;
+  const prizes = wheel?.prizes ?? [];
   const matchedPrizeIndex = result ? roulettePrizeIndex(prizes, result) : -1;
 
   return (
     <section className={styles.roulettePanel}>
       <div className={styles.eticket}>
         <p className={styles.eticketHead}>룰렛</p>
-        <h2 className={styles.eticketTitle}>룰렛 이벤트</h2>
-        {config?.prizes.length ? (
+        <h2 className={styles.eticketTitle}>{wheel?.name || "룰렛 이벤트"}</h2>
+        {prizes.length ? (
           <>
             <div className={styles.wheelStage}>
               <RouletteWheel
@@ -1880,7 +1864,7 @@ function RouletteTab({
           <p className={styles.eticketNote}>START를 누르면 서버가 경품을 추첨합니다. 기회는 한 번입니다.</p>
         ) : (
           <p className={styles.rouletteWaiting} role="status">
-            {rouletteWaitingMessage(config, serverClock)}
+            {gone ? "이 룰렛은 끝났거나 아직 열리지 않았습니다." : rouletteWaitingMessage(wheel, serverClock)}
           </p>
         )}
         {error && !result ? <AttendeeStateMessage kind="error" title={error} className={styles.stateInline} /> : null}
@@ -2073,7 +2057,7 @@ function RouletteWheel({
   );
 }
 
-function rouletteWaitingMessage(config: RouletteConfig | null, serverClock: ServerClock | null): string {
+function rouletteWaitingMessage(config: AttendeeWheel | null, serverClock: ServerClock | null): string {
   // A roulette the operator never set up (no prizes) is 준비 중, not 종료: 2026-12-17 its row shows as soon as 추첨 is on.
   if (!config || config.status === "DRAFT" || (config.status === "CLOSED" && !config.prizes.length)) return "룰렛은 아직 준비 중입니다. 운영자가 경품과 시간을 설정하면 이 화면에서 확인할 수 있습니다.";
   if (config.status === "CLOSED") return "룰렛 운영이 종료되었습니다. 이미 참여했다면 당첨 결과는 계속 확인할 수 있습니다.";

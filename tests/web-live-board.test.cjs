@@ -40,9 +40,11 @@ const mod = (extra) => ({ id: 'm1', type: 'poll', title: '점심', status: 'DRAF
 const quiz = (id, extra = {}) => ({ id, title: `${id} 문제`, revealed: false, status: 'DRAFT', kind: 'choice', options: ['가', '나'], answers: ['가'], answered: 0, correct: 0, version: 2, written: [], ...extra });
 const idle = { type: 'idle', moduleId: '', noticeId: '', drawId: '', programId: '', sceneId: '', at: '', hidden: false };
 const source = (extra = {}) => ({
-  drawPrograms: [], modules: [], quizSets: [], quizzes: [], quizRankCount: 0, questions: [], responses: [], scenes: [], roulette: null, vote: null, lucky: { min: 1, max: 900, given: 0 }, inside: 8, groups: ['일반'], companies: [],
+  drawPrograms: [], modules: [], quizSets: [], quizzes: [], quizRankCount: 0, questions: [], responses: [], scenes: [], roulettes: [], vote: null, lucky: { min: 1, max: 900, given: 0 }, inside: 8, groups: ['일반'], companies: [],
   sceneRaw: [], logoFileId: '', venueName: '', closedModules: [], display: idle, quizLive: null, spotlight: null, ...extra,
 });
+/** 룰렛 한 개. id가 없으면 예전부터 있던 룰렛이고 카드 키가 `roulette`다. */
+const wheel = ({ id = '', version = 4, ...extra } = {}) => ({ key: id ? `roulette:${id}` : 'roulette', id, name: '', target: { ...(id ? { id } : {}), expectedVersion: version }, status: 'DRAFT', spins: 0, startsAt: '', endsAt: '', prizes: [], ...extra });
 const tv = (id, extra = {}) => ({ id, name: `${id} TV`, revision: 1, display: null, quiz: false, follow: false, ...extra });
 const cardOf = (s, key, screens = []) => { const card = model.boardCards(s, screens).find((item) => item.key === key); assert.ok(card, `${key} card`); return card; };
 const facts = (extra = {}) => ({ shown: true, onTv: true, canSpin: true, spinning: false, armedAt: null, next: model.nextTier, over: false, quizIds: [], ...extra });
@@ -93,10 +95,46 @@ test('띄우기는 열기 → 화면 → 휴대폰을 한 번에 보내고, 휴�
   assert.deepEqual(model.launchSteps(cardOf(q, 'quizSet:a'), q, [{ kind: 'main' }, { kind: 'screen', id: 'x1' }]), [
     { command: 'quiz.live.start', payload: { expectedRevision: 0, setId: 'a', screens: { main: true, screenIds: ['x1'] } } },
   ]);
-  const wheel = source({ roulette: { status: 'DRAFT', version: 4, prizes: [], spins: 0, startsAt: '', endsAt: '' } });
-  assert.deepEqual(model.launchSteps(cardOf(wheel, 'roulette'), wheel, [{ kind: 'phones' }]), [
+  const spin = source({ roulettes: [wheel()] });
+  assert.deepEqual(model.launchSteps(cardOf(spin, 'roulette'), spin, [{ kind: 'phones' }]), [
     { command: 'roulette.config.save-reviewed', payload: { expectedVersion: 4, status: 'OPEN' } }, { command: 'attendee.spotlight.set', payload: { kind: 'roulette' } },
   ]);
+});
+
+test('룰렛은 몇 개든 만든다: 룰렛마다 카드 한 장이고, 띄우기·끝내기·내리기·지우기는 그 룰렛에만 닿는다', () => {
+  // 소유자 2026-12-29 「룰렛을 많이 만들어도 된다」. 저장된 모양 그대로 읽는다: 예전부터 있던 하나와 새로 만든 둘.
+  const prize = (id, label, quantity) => ({ id, label, quantity });
+  const workspace = {
+    rouletteConfig: { status: 'CLOSED', prizes: [prize('p', '커피', 3)] }, rouletteConfigVersion: 6,
+    roulettes: [{ id: 'a', name: '점심 룰렛', version: 2, status: 'OPEN', prizes: [prize('p', '쿠폰', 5)] }, { id: 'b', name: '저녁 룰렛', version: 1, status: 'DRAFT', prizes: [prize('p', '우산', 1)] }, { name: 'id 없음', prizes: [prize('p', '-', 1)] }],
+    rouletteResults: [{ participantId: '1', prizeId: 'p' }, { participantId: '1', prizeId: 'p', rouletteId: 'a' }, { participantId: '2', prizeId: 'p', rouletteId: 'a' }],
+    display: { type: 'roulette', rouletteId: 'a' }, attendeeSpotlight: { kind: 'roulette', rouletteId: 'a' },
+  };
+  const s = model.parseBoardSource({ workspaces: { e1: workspace } }, 'e1');
+  assert.deepEqual(s.roulettes.map((item) => [item.key, item.name, item.status, item.spins, item.prizes[0].won, item.target]), [
+    ['roulette', '', 'CLOSED', 1, 1, { expectedVersion: 6 }], ['roulette:a', '점심 룰렛', 'OPEN', 2, 2, { id: 'a', expectedVersion: 2 }], ['roulette:b', '저녁 룰렛', 'DRAFT', 0, 0, { id: 'b', expectedVersion: 1 }],
+  ]);
+  assert.deepEqual(model.boardCards(s).map((card) => [card.key, card.title, card.state]), [['roulette:a', '점심 룰렛', 'onAir'], ['roulette:b', '저녁 룰렛', 'ready'], ['roulette', '룰렛', 'done']]);
+  const b = cardOf(s, 'roulette:b');
+  assert.deepEqual(model.launchSteps(b, s, [{ kind: 'screen', id: 'x1' }, { kind: 'phones' }]), [
+    { command: 'roulette.config.save-reviewed', payload: { id: 'b', expectedVersion: 1, status: 'OPEN' } },
+    { show: { type: 'roulette', rouletteId: 'b' } }, { command: 'attendee.spotlight.set', payload: { kind: 'roulette', rouletteId: 'b' } },
+  ]);
+  const screens = [tv('x1', { revision: 7, display: { type: 'roulette', rouletteId: 'a' } }), tv('x2', { revision: 3, display: { type: 'roulette' } })];
+  assert.deepEqual(model.lowerSteps(cardOf(s, 'roulette:a', screens), s, screens), [
+    { command: 'display.set', payload: { type: 'idle' } }, { command: 'screen.content.set', payload: { targets: ['x1'], expected: { x1: 7 }, content: { kind: 'base' } } },
+    { command: 'attendee.spotlight.set', payload: { kind: 'none', ifKind: 'roulette', ifRouletteId: 'a' } },
+  ], 'the TV with the other roulette keeps it');
+  assert.deepEqual(model.lowerSteps(b, s, screens), []);
+  const view = runView(cardOf(s, 'roulette:a'), s, facts());
+  assert.equal(view.note, '2명이 돌렸습니다. 경품이 3개 남았습니다.', 'its own prizes and spins');
+  assert.deepEqual(view.second.act.steps, [{ command: 'roulette.config.save-reviewed', payload: { id: 'a', expectedVersion: 2, status: 'CLOSED' } }]);
+  assert.deepEqual(resultRows(cardOf(s, 'roulette:a'), s, []).map((row) => row.title), ['쿠폰']);
+  assert.deepEqual(model.removeSpec(cardOf(s, 'roulette:a'), s), { steps: [{ command: 'roulette.delete', payload: { id: 'a', expectedVersion: 2 } }], loses: '돌린 기록 2건도 지워집니다. 이미 만든 경품 지급 기록은 남습니다.' });
+  assert.deepEqual(model.removeSpec(b, s), { steps: [{ command: 'roulette.delete', payload: { id: 'b', expectedVersion: 1 } }], loses: '' });
+  assert.deepEqual(model.removeSpec(cardOf(s, 'roulette'), s).steps, [{ command: 'roulette.delete', payload: { expectedVersion: 6 } }], 'the first one can go too');
+  // 화면에 띄운 것의 이름도 그 룰렛의 이름이다.
+  assert.deepEqual([{ type: 'roulette', rouletteId: 'a' }, { type: 'roulette' }].map((display) => screen.displayTitle(display, workspace)), ['점심 룰렛', '룰렛']);
 });
 
 test('추첨 진행: 낮은 등수부터, 버튼은 늘 하나이고, 자리에 없으면 그 자리를 다시 뽑는다', () => {
@@ -129,9 +167,9 @@ test('추첨 진행: 낮은 등수부터, 버튼은 늘 하나이고, 자리에 
 
 test('받기만 하는 이벤트: 큰 버튼은 창만 닫고, 끝내기는 그 옆에서 먼저 묻는다', () => {
   // 소유자 2026-12-29: 띄운 룰렛의 큰 버튼이 「룰렛 닫기」라서 창을 닫는 줄 알고 눌렀고, 룰렛이 7초 만에 끝나 휴대폰에서 사라졌다.
-  const wheel = (extra) => source({ roulette: { status: 'OPEN', version: 4, spins: 3, startsAt: '', endsAt: '', prizes: [
-    { id: 'a', label: '쿠폰', quantity: 5, weight: null, noReward: false, won: 2 }, { id: 'b', label: '다음 기회에', quantity: null, weight: 9, noReward: true, won: 1 }], ...extra } });
-  const run = (extra, more) => { const s = wheel(extra); return runView(cardOf(s, 'roulette'), s, facts(more)); };
+  const spun = (extra) => source({ roulettes: [wheel({ status: 'OPEN', spins: 3, prizes: [
+    { id: 'a', label: '쿠폰', quantity: 5, weight: null, noReward: false, won: 2 }, { id: 'b', label: '다음 기회에', quantity: null, weight: 9, noReward: true, won: 1 }], ...extra })] });
+  const run = (extra, more) => { const s = spun(extra); return runView(cardOf(s, 'roulette'), s, facts(more)); };
   const open = run();
   assert.deepEqual([open.title, open.note, open.primary.label, open.primary.act.do], ['룰렛이 열려 있습니다', '3명이 돌렸습니다. 경품이 3개 남았습니다.', '확인', 'close']);
   assert.match(open.hint, /휴대폰의 「프로그램」/u, 'where it is played is said');
@@ -192,7 +230,7 @@ test('지우기는 함께 사라지는 것을 말하고, 다른 퀴즈가 쓰는
   assert.equal(losesOf({ entries: 12 }), '', 'entries of a simple draw it only borrows stay');
   assert.deepEqual(model.removeSpec({ key: 'quizSet:a', kind: 'quiz' }, s).steps.map((step) => [step.command, step.payload.id]), [['module.remove', 'z1'], ['quiz.set.delete', 'a']]);
   assert.deepEqual(model.removeSpec({ key: 'scene:sc1', kind: 'scene' }, s).steps, [{ command: 'scene.delete', payload: { id: 'sc1', expectedRevision: 3 } }]);
-  assert.equal(model.removeSpec({ key: 'roulette', kind: 'roulette' }, s), null, 'the event has one roulette: it is changed, not deleted');
+  assert.equal(model.removeSpec({ key: 'teamVote', kind: 'vote' }, s), null, 'the event has one team vote: it is changed, not deleted');
 });
 
 test('만들기: 한 화면에 하나씩 묻고, 답에 따라 필요한 질문만 끼어든다', () => {
@@ -201,6 +239,7 @@ test('만들기: 한 화면에 하나씩 묻고, 답에 따라 필요한 질문�
   const path = (draft, from) => { const list = []; for (let step = from; step !== 'save' && list.length < 20; step = make.nextStep(draft, step)) list.push(step); return list; };
   assert.deepEqual(path(blank('draw'), 'name'), ['name', 'pool', 'gifts']);
   assert.deepEqual(path({ ...blank('draw'), pool: 'lucky' }, 'name'), ['name', 'pool', 'range', 'gifts'], 'numbers are asked only when the draw uses them');
+  assert.deepEqual(path(blank('wheel'), 'name'), ['name', 'prizes'], 'every roulette has a name of its own');
   assert.deepEqual(path(blank('vote'), 'ask'), ['ask', 'opts']);
   assert.deepEqual(path({ ...blank('vote'), picks: 2 }, 'ask'), ['ask', 'opts', 'many']);
   assert.deepEqual(path({ ...blank('quiz'), cur: { ...make.blankQuiz(), kind: 'text' } }, 'q1'), ['q1', 'q2', 'q3s', 'qmore']);
@@ -223,9 +262,10 @@ test('만들기 저장: 띄우기 전에는 참가자에게 보이지 않고, 1�
   const lucky = make.createCalls({ ...draft, pool: 'lucky', range: ['1', '50'] }, source(), { people: 10, missing: ['a', 'b'] });
   assert.deepEqual(lucky.map((call) => call.command), ['lucky.config.save-reviewed', 'lucky.preassign-range-reviewed', 'draw.program.save']);
   assert.equal(lucky[2].payload.requireLuckyNumber, true);
-  const wheel = { ...make.blankDraft('wheel', source(), () => 'w'), prizes: [{ id: 'a', label: '쿠폰', count: '10', endless: false, weight: null, empty: false }] };
-  assert.equal(make.createCalls(wheel, source(), { people: 100, missing: [] })[0].payload.status, 'DRAFT', 'a wheel that is only made is ready, not over');
-  const rows = make.createCalls(wheel, source(), { people: 100, missing: [] })[0].payload.prizes;
+  const spin = { ...make.blankDraft('wheel', source(), () => 'w'), name: ' 점심 룰렛 ', prizes: [{ id: 'a', label: '쿠폰', count: '10', endless: false, weight: null, empty: false }] };
+  const { prizes: rows, ...made } = make.createCalls(spin, source({ roulettes: [wheel()] }), { people: 100, missing: [] })[0].payload;
+  assert.deepEqual(made, { create: true, expectedVersion: 0, name: '점심 룰렛', status: 'DRAFT' }, 'a new roulette beside the ones there are; only made, it is ready, not over');
+  assert.equal(make.madeKey(spin, { rouletteId: 'w9' }), 'roulette:w9');
   assert.deepEqual(rows.map((row) => [row.label, row.quantity, row.noReward, row.weight]), [['쿠폰', 10, false, undefined], ['다음 기회에', null, true, 90]], '100 people and 10 prizes: about one in ten wins');
   const vote = { ...make.blankDraft('vote', source(), () => 'v'), ask: '점심', options: [{ text: '밥' }, { text: '' }, { text: '면' }] };
   assert.deepEqual(make.createCalls(vote, source(), { people: 1, missing: [] })[0].payload.options, ['밥', '면']);
@@ -253,6 +293,15 @@ test('고치기: 바꿀 것을 누르면 그 질문만 묻고, 이미 진행한 
   assert.deepEqual(edit.payload.expected, { title: 'OX', modules: [{ id: 'z1', contentVersion: 2 }, { id: 'z2', contentVersion: 2 }] }, "another operator's edit is not overwritten");
   assert.deepEqual(edit.payload.questions, [{ id: 'z1', keep: true }, { id: 'z2', keep: true }]);
   assert.equal(make.editLines(set, old)[1].disabled, true, 'an answered question is kept as it is');
+  // 룰렛: 고친 답 하나만, 그 룰렛에만 보낸다. 돌린 사람이 있어도 이름은 바꾼다.
+  const two = source({ roulettes: [wheel(), wheel({ id: 'a', version: 2, name: '점심 룰렛', status: 'OPEN', spins: 1, prizes: [{ id: 'p', label: '쿠폰', quantity: 5, weight: null, noReward: false, won: 1 }] })] });
+  const lunch = { key: 'roulette:a', kind: 'roulette' };
+  const was = make.draftOf(lunch, two, () => 'id');
+  assert.deepEqual(make.editLines(lunch, was).map((line) => [line.label, line.value]).slice(0, 1), [['이름', '점심 룰렛']]);
+  assert.deepEqual(make.editLock(lunch, two), { why: '이미 돌린 사람이 있어서 이름, 개수, 시간만 바꿀 수 있습니다.', open: ['name', 'prizes', 'time'] });
+  assert.deepEqual(make.editCalls(lunch, 'name', { ...was, name: ' 오후 룰렛 ' }, was, two, { people: 1, missing: [] }), [{ command: 'roulette.config.save-reviewed', payload: { id: 'a', expectedVersion: 2, name: '오후 룰렛' } }]);
+  assert.equal(make.editCalls(lunch, 'prizes', was, was, two, { people: 1, missing: [] })[0].payload.id, 'a');
+  assert.equal(make.draftOf({ key: 'roulette', kind: 'roulette' }, two, () => 'id').name, '룰렛', 'the first one had no name');
 });
 
 test('결과 보기와 TV 이름·상태의 말', () => {

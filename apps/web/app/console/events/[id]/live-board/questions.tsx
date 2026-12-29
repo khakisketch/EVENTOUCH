@@ -53,8 +53,8 @@ export default function Question({ step, draft, onDraft, onAnswer, source, facts
 
   switch (step) {
     case "name":
-      return frame(`${draft.kind === "draw" ? "추첨 이름을" : draft.kind === "quiz" ? "퀴즈 이름을" : "제목을"} 적어 주세요`,
-        <StepInput label="이름" value={draft.name} maxLength={draft.kind === "draw" ? 80 : 100} placeholder={draft.kind === "draw" ? "예: 커피 쿠폰 추첨" : "이름"} onValue={(name) => set({ name })} />);
+      return frame(`${draft.kind === "draw" ? "추첨 이름을" : draft.kind === "quiz" ? "퀴즈 이름을" : draft.kind === "wheel" ? "룰렛 이름을" : "제목을"} 적어 주세요`,
+        <StepInput label="이름" value={draft.name} maxLength={draft.kind === "draw" || draft.kind === "wheel" ? 80 : 100} placeholder={draft.kind === "draw" ? "예: 커피 쿠폰 추첨" : draft.kind === "wheel" ? "예: 점심 룰렛" : "이름"} onValue={(name) => set({ name })} />);
     case "pool": {
       const items: Array<{ value: Pool; title: string; note: string }> = [
         { value: "in", title: "입장한 사람", note: `지금 ${source.inside}명` },

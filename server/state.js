@@ -31,7 +31,7 @@ const ARRAY_FIELDS = [
   'participants', 'fields', 'publishedFields', 'notices', 'program', 'groups', 'desks', 'booths',
   'assignments', 'checks', 'arrivals', 'visits', 'modules', 'responses', 'questions', 'photos', 'posts',
   'messages', 'reports', 'payments', 'rewards', 'audit', 'evidencePhotos',
-  'luckyNumbers', 'rouletteResults', 'teams', 'votes', 'drawPrograms', 'screens',
+  'luckyNumbers', 'rouletteResults', 'roulettes', 'teams', 'votes', 'drawPrograms', 'screens',
 ];
 function object(value) {
   return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
@@ -108,6 +108,8 @@ function emptyWorkspace() {
     // as before — see normalizeWorkspace, which maps absent keys to null.
     voteConfig: { pickCount: 5, status: 'CLOSED', resultsPublished: false },
     rouletteConfig: { prizes: [], status: 'CLOSED', startsAt: null, endsAt: null },
+    // 더 만든 룰렛(server/roulette-wheels.js). 새 행사에 복제하지 않는다.
+    roulettes: [],
     luckyConfig: { min: 1, max: 900 },
     drawPrograms: [],
     display: { type: 'idle', moduleId: null },

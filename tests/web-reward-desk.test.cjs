@@ -61,6 +61,12 @@ test('줄의 말: 경품과 받은 곳을 적고, 같은 이름이면 한 번만
   assert.equal(prize('ghost').known, false);
 });
 
+test('룰렛 경품에는 어느 룰렛에서 나왔는지 적는다(룰렛을 여러 개 만든다, 2026-12-29)', () => {
+  const from = (extra, source) => prizeFactsOf({}, { ...extra, participants: [], rewards: [{ id: 'r', participantId: 'p1', name: '우산', status: 'READY', source: { kind: 'roulette', ...source } }] }).prizes[0].from;
+  const two = { rouletteConfig: { prizes: [] }, roulettes: [{ id: 'w1', name: '점심 룰렛' }] };
+  assert.deepEqual([from(two, { rouletteId: 'w1' }), from(two, {}), from({ ...two, rouletteConfig: { name: '아침 룰렛' } }, {}), from(two, { rouletteId: '지운 룰렛' })], ['점심 룰렛', '룰렛', '아침 룰렛', '룰렛']);
+});
+
 test('찾기: 이름·소속·경품·추첨 이름을 띄어쓰기와 상관없이 찾는다', () => {
   const ids = (words) => findPrizes(facts.prizes, words).map((item) => item.id).sort();
   assert.deepEqual(ids('무선이어폰'), ['absent', 'ready']);

@@ -161,6 +161,9 @@ type DisplaySelection = {
   /** A draw program's scene before any result: the board waits for the first draw. */
   ready: boolean;
   programId: string;
+  /** 띄운 룰렛과 그 이름. 예전부터 있던 룰렛은 둘 다 비어 있을 수 있다. */
+  rouletteId: string;
+  name: string;
 };
 type DrawLook = { textColor: string; bgColor: string; bgImage: string };
 /** The stage spin the server holds for the draw this board shows (RT-06); startedAt names it, startedMs is on the server clock. */
@@ -387,6 +390,8 @@ function toBoard(
     drawId: text(selection.drawId),
     ready: selection.ready === true && !text(selection.drawId),
     programId: text(selection.programId),
+    rouletteId: text(selection.rouletteId),
+    name: text(selection.name),
   };
   const venue =
     typeof workspace.venue === "object" && workspace.venue !== null
@@ -1196,8 +1201,8 @@ export default function DisplayBoard({
     // 휴대폰에서 하는 일이라 TV에는 참여 QR과 할 일 한 줄만 나온다.
     const survey = data.display.type === "survey";
     selected = {
-      key: survey && module ? `survey-${module.id}` : "roulette",
-      title: (survey && module?.title) || (survey ? "만족도 평가" : "룰렛"),
+      key: survey && module ? `survey-${module.id}` : `roulette-${data.display.rouletteId}`,
+      title: survey ? module?.title || "만족도 평가" : data.display.name || "룰렛",
       join: true,
       waiting: true,
       lead: <span className="display-live">{survey ? "의견 받는 중" : "참여하는 중"}</span>,

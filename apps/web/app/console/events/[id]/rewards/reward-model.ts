@@ -39,6 +39,8 @@ export function prizeFactsOf(event: Loose, workspace: Loose): PrizeFacts {
     if (id) people.set(id, [...(people.get(id) ?? []), person]);
   }
   const draws = new Map(rows(workspace.drawPrograms).map((program) => [text(program.id), program]));
+  // 룰렛의 이름. 예전부터 있던 하나는 id가 없다(server/roulette-wheels.js).
+  const wheels = new Map([["", text(row(workspace.rouletteConfig)?.name)], ...rows(workspace.roulettes).map((wheel): [string, string] => [text(wheel.id), text(wheel.name)])]);
   const prizes = rows(workspace.rewards).flatMap((item): Prize[] => {
     const id = text(item.id);
     if (!id) return [];
@@ -62,7 +64,7 @@ export function prizeFactsOf(event: Loose, workspace: Loose): PrizeFacts {
         : item.method === "GIFT" ? "gift" : status === "READY" || status === "FAILED" ? "hand" : "odd",
       group: bucket === "done" ? (status === "RECEIVED" ? "received" : "cancelled") : bucket,
       who, owner: name ? `${name}님` : who, known: found.length > 0, company: company || text(found[0]?.company).trim(),
-      prize: text(item.name).trim() || "이름 없는 경품", kind, from: kind === "draw" ? text(draw?.name).trim() || "추첨" : kind === "roulette" ? "룰렛" : kind === "stamp" ? "부스 완주" : "직접 등록",
+      prize: text(item.name).trim() || "이름 없는 경품", kind, from: kind === "draw" ? text(draw?.name).trim() || "추첨" : kind === "roulette" ? wheels.get(text(source?.rouletteId)) || "룰렛" : kind === "stamp" ? "부스 완주" : "직접 등록",
       at: text(item.at), claimAt: text(row(item.claim)?.at), assignedAt: text(item.assignedAt), absentAt: text(row(row(winners[Number(source?.winnerIndex)])?.cancelled)?.at),
       undone: rows(item.history).filter((entry) => entry.kind === "unreceive").map((entry) => ({ at: text(entry.at), reason: text(entry.reason), claimAt: text(row(entry.claim)?.at) })),
       broken: item.goalInvalidated === true, failed: status === "FAILED",

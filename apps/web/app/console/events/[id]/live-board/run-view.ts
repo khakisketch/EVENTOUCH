@@ -184,14 +184,15 @@ export function runView(card: BoardCard, source: BoardSource, facts: RunFacts): 
       second: { label: "그만 받기", act: { do: "ask", question: "별점을 그만 받을까요?", sub: "그만 받으면 더 남길 수 없고, 화면에서도 내려갑니다.", stay: "계속 받기", go: "그만 받기", steps: status("CLOSED") } },
     };
   }
-  if (card.kind === "roulette" && source.roulette) {
-    const left = source.roulette.prizes.filter((prize) => !prize.noReward && prize.quantity !== null).reduce((sum, prize) => sum + Math.max(0, Number(prize.quantity) - prize.won), 0);
-    const endless = source.roulette.prizes.some((prize) => !prize.noReward && prize.quantity === null);
-    const spun = source.roulette.spins ? `${source.roulette.spins}명이 돌렸습니다.` : "아직 아무도 돌리지 않았습니다.";
-    if (source.roulette.status !== "OPEN") return { title: "룰렛을 끝냈습니다", note: source.roulette.spins ? spun : "아무도 돌리지 않았습니다.", primary: CLOSE, link: { label: "룰렛 다시 열기", act: { do: "where" } } };
+  const wheel = source.roulettes.find((item) => item.key === card.key);
+  if (wheel) {
+    const left = wheel.prizes.filter((prize) => !prize.noReward && prize.quantity !== null).reduce((sum, prize) => sum + Math.max(0, Number(prize.quantity) - prize.won), 0);
+    const endless = wheel.prizes.some((prize) => !prize.noReward && prize.quantity === null);
+    const spun = wheel.spins ? `${wheel.spins}명이 돌렸습니다.` : "아직 아무도 돌리지 않았습니다.";
+    if (wheel.status !== "OPEN") return { title: "룰렛을 끝냈습니다", note: wheel.spins ? spun : "아무도 돌리지 않았습니다.", primary: CLOSE, link: { label: "룰렛 다시 열기", act: { do: "where" } } };
     return {
       title: "룰렛이 열려 있습니다", note: `${spun}${endless ? "" : left ? ` 경품이 ${left}개 남았습니다.` : " 경품이 모두 나갔습니다."}`, hint: "참가자는 휴대폰의 「프로그램」에서 룰렛을 돌립니다.", link: away, primary: DONE,
-      second: { label: "룰렛 끝내기", act: { do: "ask", question: "룰렛을 끝낼까요?", sub: "끝내면 참가자가 더 돌릴 수 없고, 화면에서도 내려갑니다.", stay: "계속 열어 두기", go: "끝내기", steps: [{ command: "roulette.config.save-reviewed", payload: { expectedVersion: source.roulette.version, status: "CLOSED" } }] } },
+      second: { label: "룰렛 끝내기", act: { do: "ask", question: "룰렛을 끝낼까요?", sub: "끝내면 참가자가 더 돌릴 수 없고, 화면에서도 내려갑니다.", stay: "계속 열어 두기", go: "끝내기", steps: [{ command: "roulette.config.save-reviewed", payload: { ...wheel.target, status: "CLOSED" } }] } },
     };
   }
   if (card.kind === "scene") {
@@ -263,6 +264,6 @@ export function resultRows(card: Pick<BoardCard, "key" | "kind">, source: BoardS
     return quizIds.flatMap((quizId, index) => { const quiz = source.quizzes.find((item) => item.id === quizId); return quiz ? [{ key: quizId, lead: `${index + 1}`, title: quiz.title, end: quiz.answered ? `${quiz.answered}명 중 ${quiz.correct}명 맞힘` : "답 없음", ...(quiz.written.length ? { quizId } : {}) }] : []; });
   }
   if (card.kind === "qa") return source.questions.filter((question) => question.moduleId === id).map((question) => ({ key: question.id, title: question.text, end: question.approved ? "보여 줌" : undefined }));
-  if (card.kind === "roulette" && source.roulette) return source.roulette.prizes.map((prize) => ({ key: prize.id, title: prize.label, end: `${prize.won}명${prize.quantity === null ? "" : ` / ${prize.quantity}개`}` }));
+  if (card.kind === "roulette") return (source.roulettes.find((item) => item.key === card.key)?.prizes ?? []).map((prize) => ({ key: prize.id, title: prize.label, end: `${prize.won}명${prize.quantity === null ? "" : ` / ${prize.quantity}개`}` }));
   return [];
 }
