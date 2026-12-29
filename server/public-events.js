@@ -15,6 +15,7 @@ const sceneRules = require('./screen-scenes');
 const { enteredTagline } = require('./page-intro');
 const { ownQuizScore, quizRanking } = require('./quiz-score');
 const { noticeIdsOf } = require('./notice-display');
+const { tierParts } = require('./prize-tiers');
 
 const PUBLIC_STAGES = new Set(['READY', 'LIVE', 'ENDED']);
 const TICKET_TOKEN = /^(?:[A-Za-z0-9_-]{32,128}|ET:[A-Za-z0-9_-]{1,80}:T-[A-Za-z0-9_-]{32,128})$/;
@@ -260,6 +261,19 @@ function drawRewardHidden(workspace, reward, nowMs, pending = pendingRevealOutco
   if (winner && typeof winner.outcomeId === 'string' && pending.has(winner.outcomeId)) return true;
   const revealAt = winner ? Date.parse(winner.identityRevealAt) : NaN;
   return Number.isFinite(revealAt) && nowMs < revealAt;
+}
+
+// 본인이 뽑힌 추첨 경품을 휴대폰의 축하 창에 나누어 적을 말: 어느 추첨, 몇 등, 무슨 상품, 언제 이 사람 것이 되었는지(업체 추첨은 운영자가
+// 받을 사람을 정한 때). 이름이 공개되어 본인에게 이미 보이는 경품에만 붙고, 추첨 이름은 참가자에게 공개한 추첨의 것만 나간다.
+function drawWin(workspace, reward) {
+  const origin = object(reward.source);
+  if (origin.kind !== 'draw') return {};
+  const program = object(array(workspace.drawPrograms).find((item) => item && item.id === origin.programId));
+  const { place, prize } = tierParts(program.prizeTiers, text(origin.tier, 80));
+  return { draw: {
+    name: program.published === true ? text(program.name, 80) : '', place: text(place, 80), prize: text(prize, 80),
+    at: text(reward.assignedAt, 64) || text(reward.at, 64),
+  } };
 }
 
 // Live quiz progress for phones and the venue board: phase, position and the
@@ -897,7 +911,9 @@ function publicWorkspace(value, event, participant = null) {
     reports: [],
     payments: own(source.payments).map((item) => pick(item, ['id', 'participantId', 'amount', 'status', 'at'])),
     // A draw reward stays unseen until its winner's identity is revealed.
-    rewards: own(source.rewards).filter((item) => !drawRewardHidden(source, item, nowMs, pendingReveals)).map((item) => pick(item, ['id', 'participantId', 'name', 'status', 'at'])),
+    rewards: own(source.rewards).filter((item) => !drawRewardHidden(source, item, nowMs, pendingReveals)).map((item) => ({
+      ...pick(item, ['id', 'participantId', 'name', 'status', 'at']), ...drawWin(source, item),
+    })),
     teams,
     voteCounts,
     voteConfig,

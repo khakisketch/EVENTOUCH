@@ -42,6 +42,7 @@ const liveRun = require('../live-run');
 const { contrastRatio } = require('../quiz-answer');
 const { eulParticle } = require('../../apps/web/lib/korean-particle.cjs');
 const { drawPool: sharedDrawPool } = require('../draw-eligibility');
+const { tierLabel } = require('../prize-tiers');
 const { DRAW_SPIN_MAX_MS, storedDrawSpin, activeDrawSpin, displayShowsProgramDraw, programDrawOnAir } = require('../draw-spin');
 
 const COMMANDS = new Set([
@@ -1027,14 +1028,6 @@ function drawPool(ctx, program, programs, { forCompanyDraw = false } = {}) {
     forCompanyDraw,
     requireLuckyNumber: program.requireLuckyNumber === true,
   });
-}
-
-// 당첨 공개·경품 이름에 쓰는 한 줄: 「1등 노트북」(상품 이름이 없으면 등급만).
-function tierLabel(tier) {
-  if (!tier) return '';
-  const name = String(tier.name || '');
-  const prize = String(tier.prize || '');
-  return prize ? `${name} ${prize}`.slice(0, 80) : name;
 }
 
 // 다음 당첨자의 등수: 앞에서부터 보아 아직 자리가 남은 첫 등수. 자리에 없어 취소한 당첨은 자리를 돌려주므로 다시 뽑은 사람이

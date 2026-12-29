@@ -26,6 +26,7 @@ import AttendeeStateMessage from "../ui/AttendeeStateMessage";
 import AttendeeTopBar from "../ui/AttendeeTopBar";
 import AttendeeListRow, { AttendeeList } from "../ui/AttendeeListRow";
 import BottomAction from "../ui/BottomAction";
+import ResultWindow from "../ui/ResultWindow";
 import { homeLook } from "../../../../lib/attendee-look";
 import { readAttendeeTheme } from "../event-theme";
 import { normalizeHomeMenus, type HomeMenus, type HomeProgram } from "../../../../lib/attendee-home-menus";
@@ -1384,6 +1385,7 @@ export default function HomeShell({ slug }: { slug: string }) {
           <RouletteTab
             key={wheelForm}
             slug={slug}
+            title={screenTitle ?? ""}
             hasTicket={state.hasTicket}
             wheel={shownWheel}
             look={shownWheelLook}
@@ -1708,6 +1710,7 @@ function LuckyTab({
 
 function RouletteTab({
   slug,
+  title,
   hasTicket,
   wheel,
   look,
@@ -1719,6 +1722,7 @@ function RouletteTab({
   onSpin,
 }: {
   slug: string;
+  title: string;
   hasTicket: boolean;
   wheel: AttendeeWheel | null;
   look: WheelLook | null;
@@ -1734,6 +1738,8 @@ function RouletteTab({
   const [error, setError] = useState<string | null>(null);
   const [revealed, setRevealed] = useState<RouletteResult | null>(null);
   const [settlingResult, setSettlingResult] = useState<RouletteResult | null>(null);
+  /** The spin that has just stopped, told in a window; a result read again later is only the line under the wheel. */
+  const [told, setTold] = useState<RouletteResult | null>(null);
   const spinTimer = useRef<number | null>(null);
   const spinInFlightRef = useRef(false);
   const mountedRef = useRef(true);
@@ -1753,6 +1759,7 @@ function RouletteTab({
       spinTimer.current = null;
     }
     setRevealed(result);
+    setTold(result);
     setSettlingResult(null);
     setSpinning(false);
     spinInFlightRef.current = false;
@@ -1777,10 +1784,7 @@ function RouletteTab({
       }
       const prizeIndex = roulettePrizeIndex(wheel?.prizes ?? [], result);
       if (reduceMotion || prizeIndex < 0) {
-        setRevealed(result);
-        setSettlingResult(null);
-        setSpinning(false);
-        spinInFlightRef.current = false;
+        finishSpin(result);
       } else {
         setSettlingResult(result);
         spinTimer.current = window.setTimeout(() => {
@@ -1814,10 +1818,13 @@ function RouletteTab({
   if (!wheel?.prizes.length && !result) return <div className={styles.statePanel}><AttendeeStateMessage kind="empty" title={waiting} />{others}</div>;
 
   return (
-    <RouletteCard prizes={wheel?.prizes ?? []} look={look} result={result} resultNote={result?.noReward ? "참여해 주셔서 고맙습니다." : rewardNote(rewards.find((reward) => reward.id === result?.rewardId)?.status ?? "READY")}
-      settlingResult={settlingResult} spinning={spinning} open={wheel?.open === true} pending={pending} waiting={waiting} error={error} onSpin={() => void spin()} onSettled={() => { if (settlingResult) finishSpin(settlingResult); }}>
-      {others}
-    </RouletteCard>
+    <>
+      <RouletteCard prizes={wheel?.prizes ?? []} look={look} result={result} resultNote={result?.noReward ? "참여해 주셔서 고맙습니다." : rewardNote(rewards.find((reward) => reward.id === result?.rewardId)?.status ?? "READY")}
+        settlingResult={settlingResult} spinning={spinning} open={wheel?.open === true} pending={pending} waiting={waiting} error={error} onSpin={() => void spin()} onSettled={() => { if (settlingResult) finishSpin(settlingResult); }}>
+        {others}
+      </RouletteCard>
+      {told ? <ResultWindow result={told.noReward ? null : { from: title, prize: told.label }} ticketHref={`/event/${encodeURIComponent(slug)}/home?view=qr`} onClose={() => setTold(null)} /> : null}
+    </>
   );
 }
 

@@ -1,0 +1,69 @@
+/* 결과를 알리는 가운데 창(ResultWindow). 어느 화면 위에서도 같은 모양이라 행사 색이 아니라 제품의 색을 쓴다. */
+.window {
+  position: fixed;
+  inset: 0;
+  box-sizing: border-box;
+  width: min(100% - 2 * var(--s5), 400px);
+  max-width: none;
+  max-height: calc(100dvh - 2 * var(--s4));
+  margin: auto;
+  padding: calc(var(--s7) - var(--s1)) var(--s5) var(--s4);
+  overflow: auto;
+  border: 0;
+  border-radius: calc(var(--r-card) + var(--s3));
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--body-font);
+  text-align: center;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.window:focus { outline: none; }
+.window::backdrop { background: color-mix(in srgb, var(--stage) 56%, transparent); }
+:global(html):has(.window[open]) { overflow: hidden; }
+
+.window h2 { position: relative; margin: 0; font-size: var(--text-2xl); font-weight: var(--fw-heavy); line-height: 1.3; }
+.window h2.miss { font-size: var(--text-ask); }
+.window p { position: relative; margin: 0; text-wrap: balance; }
+.window p.from { margin-top: var(--s1); color: var(--muted); font-size: var(--body); line-height: 1.5; }
+.window p.prize { font-size: var(--text-ask); font-weight: var(--fw-heavy); line-height: 1.35; }
+.window p.prize[data-long] { font-size: var(--text-lg); line-height: 1.45; }
+.window p.how { margin: calc(var(--s2) + 2px) 0 calc(var(--s5) + 2px); font-size: var(--body); line-height: 1.55; }
+
+.gift { position: relative; display: grid; place-items: center; box-sizing: border-box; width: 148px; height: 148px; margin: calc(var(--s5) + 2px) auto var(--s4); border-radius: 50%; background: var(--brand-tint); }
+.gift svg { width: 88px; height: 88px; }
+.box { fill: var(--brand); }
+.lid { fill: var(--brand-hover); }
+.ribbon { fill: color-mix(in srgb, var(--ref-yellow) 45%, var(--soft)); }
+.bow { fill: none; stroke: color-mix(in srgb, var(--ref-yellow) 45%, var(--brand)); stroke-width: 6; }
+
+.main, .plain { position: relative; display: grid; place-items: center; box-sizing: border-box; width: 100%; margin: 0; padding: 0 var(--s4); border: 0; font: inherit; font-weight: var(--fw-heavy); text-align: center; text-decoration: none; cursor: pointer; }
+.main { min-height: calc(var(--s7) + var(--s2)); border-radius: var(--r-card); background: var(--action-primary); color: var(--action-primary-ink); font-size: var(--text-lg); }
+.main:active { background: var(--action-primary-pressed); }
+.plain { min-height: var(--s7); margin-top: var(--s1); border-radius: var(--r-ctl); background: transparent; color: var(--muted); font-size: var(--body); font-weight: var(--fw-strong); }
+.main:focus-visible, .plain:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+
+/* 색종이: 글 뒤로 떨어진다. 움직임을 줄인 휴대폰에서는 멈춘 채 놓여 있다. */
+.confetti { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.confetti i { position: absolute; top: var(--y); left: var(--side); width: 9px; height: 14px; border-radius: calc(var(--s1) / 2); background: var(--brand); transform: rotate(var(--turn)); }
+.confetti i:nth-child(4n + 2) { background: var(--ref-yellow); }
+.confetti i:nth-child(4n + 3) { background: var(--success); }
+.confetti i:nth-child(4n) { background: var(--cobalt); }
+
+/* 낮은 화면: 그림을 줄여 버튼까지 한눈에 보이게 한다. */
+@media (max-height: 640px) {
+  .window { padding-top: var(--s5); }
+  .gift { width: 104px; height: 104px; margin-block: var(--s4) var(--s3); }
+  .gift svg { width: 64px; height: 64px; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* settle은 뒤에 남기지 않는다(both·forwards 금지): 남으면 창이 끝내 눌리지 않는다. */
+  .window[open] { animation: rise 260ms var(--ease-out) backwards, settle 500ms; }
+  .window[open]::backdrop { animation: dim 260ms ease-out both; }
+  .confetti i { top: calc(-1 * var(--s5)); left: var(--x); animation: fall 2.6s ease-in var(--delay) both; }
+}
+@keyframes rise { from { opacity: 0; transform: translateY(var(--s4)) scale(0.96); } }
+@keyframes settle { from, to { pointer-events: none; } }
+@keyframes dim { from { opacity: 0; } }
+@keyframes fall { to { transform: translateY(420px) rotate(320deg); opacity: 0; } }

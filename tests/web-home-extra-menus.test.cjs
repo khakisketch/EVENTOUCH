@@ -82,9 +82,30 @@ test('under each event stands what can be done there now, and nothing else (owne
   assert.equal(lines({ unavailable: ['lucky'], programs: [{ id: 'x', type: 'poll', title: '끝난 투표', status: 'CLOSED' }] })['끝난 투표'], '종료');
   const counted = plain(extras.publicEventRows('demo', ['photo'], { modules: [{ id: 'f', type: 'photo', title: '사진', status: 'OPEN' }], photos: [{ status: 'APPROVED' }, { status: 'PENDING' }, null] }));
   assert.equal(counted.find((row) => row.key === 'f').meta, '사진 1장', 'a photo still waiting for the operator is not counted');
-  const page = read('app/event/[slug]/program/page.tsx');
-  assert.match(page, /<AttendeeListRow key=\{event\.key\} large icon=\{event\.icon\} title=\{event\.title\} meta=\{event\.meta\} href=\{event\.href\} active=\{event\.state === "open"\} \/>/u);
-  assert.doesNotMatch(page, /EventBanner|<h2\b|trailing=/u, 'the top is ← 프로그램 alone and the state stands under the name');
+  const page = read('app/event/[slug]/program/page.tsx'), list = read('app/event/[slug]/program/ProgramRows.tsx');
+  assert.match(page, /events\.length \? <ProgramRows slug=\{slug\} events=\{events\} \/>/u);
+  assert.match(list, /<AttendeeListRow key=\{event\.key\} large icon=\{event\.icon\} title=\{event\.title\} meta=\{mine \|\| event\.meta\} href=\{event\.href\} active=\{event\.state === "open" && !mine\} \/>/u);
+  assert.doesNotMatch(page + list, /EventBanner|<h2\b|trailing=/u, 'the top is ← 프로그램 alone and the state stands under the name');
+});
+
+test('a person who has already turned the wheel, voted or answered is told so on that line, and only they are (owner 2026-12-29)', () => {
+  const prizes = [{ id: 'a', tier: 1, label: '쿠폰' }], features = ['draw', 'poll', 'quiz', 'qa', 'survey', 'photo', 'board'];
+  const shared = { rouletteView: { status: 'OPEN', open: true, prizes }, voteConfig: { status: 'OPEN' }, teams: [{ id: 't' }], modules: MODULES };
+  const wheel = (result) => [{ id: 'w1', name: '점심 룰렛', status: 'OPEN', open: true, prizes, result }];
+  const said = (workspace) => {
+    const done = plain(extras.doneRowKeys(workspace));
+    return Object.fromEntries(plain(extras.publicEventRows('demo', features, workspace)).flatMap((row) => (done.includes(row.key) && extras.doneWord(row) ? [[row.title, extras.doneWord(row)]] : [])));
+  };
+  assert.deepEqual(said({ ...shared, roulettes: wheel({ tier: 1, label: '쿠폰', at: 't' }), voteSubmitted: true, responses: [{ moduleId: 'p' }, { moduleId: 'q' }, { moduleId: 's' }, { moduleId: 'a' }, null, {}] }),
+    { '점심 룰렛': '돌렸습니다', '투표 하나': '투표했습니다', '투표/설문': '투표했습니다', '퀴즈 하나': '풀었습니다', '만족도 하나': '답했습니다' }, 'a question can be asked again, and the wheel not turned yet still can be');
+  assert.deepEqual(said({ ...shared, roulettes: wheel(null), voteSubmitted: false, responses: [] }), {});
+  assert.deepEqual(said({ ...shared, roulette: { tier: 1, label: '쿠폰', at: 't' } }), { '룰렛 이벤트': '돌렸습니다' }, 'the first wheel, which may have no name');
+  assert.deepEqual(plain(extras.doneRowKeys({ responses: 'broken' })), []);
+  assert.deepEqual([extras.doneWord({ icon: 'wheel', state: 'ended' }), extras.doneWord({ icon: 'wheel', state: 'waiting' })], ['', ''], 'an ended event says 종료 to everyone');
+  for (const icon of ['qa', 'photo', 'board', 'check', 'gift', 'draw']) assert.equal(extras.doneWord({ icon, state: 'open' }), '', `${icon} can be done again`);
+  const list = read('app/event/[slug]/program/ProgramRows.tsx');
+  assert.match(list, /events\.some\(\(event\) => doneWord\(event\)\) \? tabTicket\(slug\) : "";\s*if \(!ticket\) return;/u, 'without a ticket, or with nothing that could change, nothing is read');
+  assert.doesNotMatch(list, /setInterval|setTimeout/u, 'read once, not watched');
 });
 
 test('open events come first, then the waiting and the ended; nothing hidden or switched off is listed; the operator order wins', () => {

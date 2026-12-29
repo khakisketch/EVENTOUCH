@@ -4,17 +4,22 @@
 // 운영자가 라이브 이벤트 현황에서 「참가자 휴대폰」에 실행하면(attendee.spotlight.set) 참가자 화면 아래쪽에 한 줄이 뜨고, 누르면 그 이벤트
 // 화면으로 간다. 공개 읽기(/api/public/events/:slug)의 spotlight만 몇 초마다 읽는다(참가자에게 이미 공개된 것만, 내리면 null).
 // 프로그램 화면은 첫 줄이 이미 그 이벤트를 말하고, 신청·도착·티켓 찾기는 하던 일이 있어 그리지 않는다. 티켓 화면에도 뜨지 않는다: 입장할 때
-// 보여 주는 QR을 가리면 안 된다.
+// 보여 주는 QR을 가리면 안 된다. 같은 읽기에서 추첨이 바뀐 것을 보고 당첨된 사람에게 축하 창을 띄운다(DrawWin). 그 창은 티켓 화면에도 뜬다.
 
 import { Suspense, useEffect, useState } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { FROM_PROGRAM } from "../../../lib/attendee-home-extras";
+import { tabTicket } from "../../../lib/attendee-ticket-intake";
+import { drawMark } from "../../../lib/attendee-wins";
 import { iGaParticle } from "../../../lib/korean-particle.cjs";
+import DrawWin, { type DrawPulse } from "./DrawWin";
 import styles from "./attendee-spotlight.module.css";
 
 const POLL_MS = 5000;
 /** 알림이 뜨는 화면: 행사 안내, 홈과 그 안의 화면, 참여. */
 const SCREENS = ["", "/home", "/engage"];
+/** 축하 창이 뜨는 화면. 신청·도착처럼 하던 일이 있는 화면에서는 그 일이 끝난 뒤에 뜬다. */
+const WIN_SCREENS = [...SCREENS, "/program", "/ticket"];
 /** 홈 안에서 티켓이 열리는 자리(신청 정보도 티켓 안에 있다). */
 const TICKET_VIEWS = ["qr", "application"];
 
@@ -58,6 +63,7 @@ function Line({ slug }: { slug: string }) {
   const path = usePathname() ?? "";
   const params = useSearchParams();
   const [spot, setSpot] = useState<Spotlight | null>(null);
+  const [draws, setDraws] = useState<DrawPulse | null>(null);
   /** 이 탭에서 이미 열어 본 알림. */
   const [opened, setOpened] = useState<string | null>(null);
   const base = `/event/${encodeURIComponent(slug)}`;
@@ -71,19 +77,26 @@ function Line({ slug }: { slug: string }) {
     let cancelled = false;
     let timer = 0;
     const controller = new AbortController();
-    async function load() {
+    /** again: 화면을 다시 켰다. 추첨이 그대로여도 내 티켓을 한 번 더 읽는다(업체 추첨은 운영자가 나중에 받을 사람을 정한다). */
+    async function load(again = false) {
       window.clearTimeout(timer);
       if (document.visibilityState === "visible") {
         try {
           const response = await fetch(`/api/public/events/${encodeURIComponent(slug)}`, { cache: "no-store", signal: controller.signal });
-          const data = (await response.json().catch(() => null)) as { workspace?: { spotlight?: unknown } } | null;
-          if (!cancelled && response.ok) setSpot(parse(data?.workspace?.spotlight));
+          const data = (await response.json().catch(() => null)) as { workspace?: { spotlight?: unknown; drawPrograms?: unknown } } | null;
+          if (!cancelled && response.ok) {
+            setSpot(parse(data?.workspace?.spotlight));
+            const ticket = tabTicket(slug);
+            const mark = drawMark(data?.workspace?.drawPrograms);
+            const now = Date.parse(response.headers.get("date") ?? "") || Date.now();
+            setDraws((last) => (last && !again && last.ticket === ticket && last.mark === mark ? last : { ticket, mark, now }));
+          }
         } catch { /* 다음 차례에 다시 읽는다 */ }
       }
       if (!cancelled) timer = window.setTimeout(() => void load(), POLL_MS);
     }
     void load();
-    const onVisible = () => { if (document.visibilityState === "visible") void load(); };
+    const onVisible = () => { if (document.visibilityState === "visible") void load(true); };
     document.addEventListener("visibilitychange", onVisible);
     return () => { cancelled = true; controller.abort(); window.clearTimeout(timer); document.removeEventListener("visibilitychange", onVisible); };
   }, [slug]);
@@ -102,19 +115,23 @@ function Line({ slug }: { slug: string }) {
     try { window.sessionStorage.setItem(openedKey, key); } catch { /* 이번 화면에서만 기억한다 */ }
   }, [done, key, openedKey]);
 
-  const onTicket = rest === "/home" && TICKET_VIEWS.includes(params?.get("view") ?? "");
+  const homeView = rest === "/home" ? params?.get("view") ?? "" : "";
+  const onTicket = TICKET_VIEWS.includes(homeView);
   const shown = view && !onIt && !onTicket && opened !== key && rest !== null && SCREENS.includes(rest) ? view : null;
   // 틀은 늘 있어야 뒤늦게 뜬 알림을 화면 낭독기가 읽는다.
   return (
-    <div role="status">
-      {shown ? (
-        <a className={styles.line} href={shown.href} data-attendee-spotlight="">
-          <span className={styles.dot} aria-hidden="true" />
-          <span className={styles.title}>{shown.title}</span>
-          <span className={styles.go} data-attendee-spotlight-go="">{shown.action}<span aria-hidden="true"> ›</span></span>
-        </a>
-      ) : null}
-    </div>
+    <>
+      <div role="status">
+        {shown ? (
+          <a className={styles.line} href={shown.href} data-attendee-spotlight="">
+            <span className={styles.dot} aria-hidden="true" />
+            <span className={styles.title}>{shown.title}</span>
+            <span className={styles.go} data-attendee-spotlight-go="">{shown.action}<span aria-hidden="true"> ›</span></span>
+          </a>
+        ) : null}
+      </div>
+      <DrawWin slug={slug} pulse={draws} shown={rest !== null && WIN_SCREENS.includes(rest)} ticketHref={rest === "/ticket" || homeView === "qr" ? null : `${base}/home?view=qr`} />
+    </>
   );
 }
 

@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { publicEventRows } from "../../../../lib/attendee-home-extras";
-import AttendeeListRow, { AttendeeList } from "../ui/AttendeeListRow";
 import AttendeeSurface from "../ui/AttendeeSurface";
 import AttendeeTopBar from "../ui/AttendeeTopBar";
 import GuideAutoRefresh from "../GuideAutoRefresh";
 import { readAttendeeTheme } from "../event-theme";
+import ProgramRows from "./ProgramRows";
 import styles from "./program.module.css";
 
 // The attendee 프로그램 screen (2026-12-23, owner): the events this event runs — open ones first, then the waiting and the ended —
@@ -48,11 +48,7 @@ export default async function ProgramPage({ params }: { params: Promise<{ slug: 
       <GuideAutoRefresh slug={slug} renderedAt={Date.now()} />
       <div className={styles.body}>
         <AttendeeTopBar title="프로그램" href={`/event/${encodeURIComponent(slug)}/home`} backLabel="참가자 홈으로 돌아가기" />
-        {events.length ? (
-          <AttendeeList label="프로그램">
-            {events.map((event) => <AttendeeListRow key={event.key} large icon={event.icon} title={event.title} meta={event.meta} href={event.href} active={event.state === "open"} />)}
-          </AttendeeList>
-        ) : <p className={styles.empty}>아직 열린 이벤트가 없습니다.</p>}
+        {events.length ? <ProgramRows slug={slug} events={events} /> : <p className={styles.empty}>아직 열린 이벤트가 없습니다.</p>}
 
         <footer className={styles.brand}>
           <span className={styles.wordmark}>EVENTOUCH</span>

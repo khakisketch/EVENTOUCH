@@ -376,6 +376,17 @@ async function main() {
     const resultPanel = mobile.getByRole('status').filter({ hasText: '내 결과 ·' });
     await resultPanel.waitFor();
     assert.ok((await resultPanel.innerText()).includes(spin.label));
+    // Owner 2026-12-29: when the wheel stops, a window says what was won and how to collect it. Closed, the line under the wheel stays.
+    const winWindow = (page) => page.locator('[data-result-window="win"]');
+    const closeWin = async (page) => { await page.getByRole('button', { name: '닫기', exact: true }).click(); await winWindow(page).waitFor({ state: 'detached' }); };
+    const winSays = async (page, ...lines) => {
+      await winWindow(page).waitFor({ timeout: 15000 });
+      const said = await winWindow(page).innerText();
+      for (const line of ['축하합니다!', ...lines, '경품 지급 데스크에서 티켓 QR을 보여 주세요.']) assert.ok(said.includes(line), `the window says ${line}: ${said}`);
+    };
+    await winSays(mobile, spin.label);
+    await mobile.screenshot({ path: path.join(captures, 'roulette-win-390.png') });
+    await closeWin(mobile);
     const rotor = mobile.getByRole('img', { name: '경품 룰렛: 검증 기념품 A, 검증 기념품 B', exact: true }).locator('[data-wheel-rotor]');
     const rotation = await rotor.evaluate((element) => element.style.transform);
     const angle = Number(rotation.match(/rotate\((-?[\d.]+)deg\)/)?.[1]);
@@ -391,6 +402,11 @@ async function main() {
     await clickCommand(reduced, reduced.getByRole('button', { name: '돌리기', exact: true }), 'roulette.spin');
     await reduced.getByRole('status').filter({ hasText: '내 결과 ·' }).waitFor();
     assert.ok(Date.now() - reducedAt < 2000, 'reduced motion must not wait for the 3.4-second wheel reveal');
+    await winSays(reduced); await closeWin(reduced);
+    // 「프로그램」 tells this person the wheel is done; to anybody else it can still be turned.
+    await reduced.goto(`${gateway.baseUrl}/event/${slug}/program`, { waitUntil: 'networkidle' });
+    await reduced.locator('main a', { hasText: '룰렛' }).filter({ hasText: '돌렸습니다' }).waitFor();
+    assert.match(await (await fetch(`${gateway.baseUrl}/event/${slug}/program`)).text(), /지금 돌릴 수 있습니다/u);
     workspace = await read(); assert.equal(workspace.rouletteResults.length, 2);
     await openRouletteSettings(operator);
     await operator.locator('#roulette-status').selectOption('CLOSED');
@@ -398,6 +414,7 @@ async function main() {
     await mobile.reload({ waitUntil: 'networkidle' }); await mobile.getByText(spin.label, { exact: true }).first().waitFor();
     assert.equal(await spinControl.count(), 0);
     assert.equal(await rotor.evaluate((element) => element.style.transform), rotation, 'reload must restore the same stopped sector without a new spin');
+    assert.equal(await winWindow(mobile).count(), 0, 'a reload does not celebrate the same spin again');
     await mobile.screenshot({ path: path.join(captures, 'roulette-result-390.png'), fullPage: true });
     await assertEojeolWrap(mobile, /경품 지급 데스크에서 티켓 QR을/, 'roulette-result-390');
     await assertNoHorizontalOverflow(mobile, 'roulette-result-390');
@@ -505,6 +522,10 @@ async function main() {
       await spinButton(step).waitFor();
       return step;
     };
+    const stranger = await newPage(await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }));
+    const strangerTicketReads = [];
+    stranger.on('request', (request) => { if (request.url().endsWith(`/api/public/events/${slug}/ticket`)) strangerTicketReads.push(request.method()); });
+    await stranger.goto(`${gateway.baseUrl}/event/${slug}`, { waitUntil: 'networkidle' });
     const personControls = await openRunPopup(personRun.program);
     await clickCommand(operator, spinButton(personControls), 'draw.spin.start', { settle: false });
     const touchAt = Date.now();
@@ -531,6 +552,29 @@ async function main() {
     await stage.getByText(people[0].name, { exact: true }).first().waitFor();
     await stage.screenshot({ path: path.join(captures, 'person-stage-1920.png'), fullPage: true });
 
+    phase = 'the winner is congratulated on their own phones, after the screen has said the name';
+    const nameOutAt = Date.parse(workspace.drawPrograms[0].winners[0].identityRevealAt);
+    await winSays(mobile, '개인 검증 추첨 · 1등', '개인 검증상');
+    assert.ok(Date.now() >= nameOutAt + 1500, 'the phone waits for the venue screen');
+    await mobile.screenshot({ path: path.join(captures, 'draw-win-390.png') });
+    // The same person's second phone (320 wide, still open here for the accessibility pass) is told too; nobody else is.
+    await winSays(narrow, '개인 검증 추첨 · 1등', '개인 검증상');
+    await narrow.screenshot({ path: path.join(captures, 'draw-win-320.png') });
+    await assertEojeolWrap(narrow, /경품 지급 데스크에서 티켓 QR을/, 'draw-win-320');
+    await stranger.waitForResponse((response) => response.url().endsWith(`/api/public/events/${slug}`) && response.ok(), { timeout: 10000 });
+    await stranger.waitForTimeout(2500);
+    assert.equal(await winWindow(reduced).count(), 0, 'another attendee is told nothing');
+    assert.equal(await winWindow(stranger).count(), 0, 'a phone without a ticket is told nothing');
+    assert.deepEqual(strangerTicketReads, [], 'and asks for nothing');
+    await stranger.context().close();
+    // Its button opens the ticket this prize is collected with; a prize closed once does not come back.
+    await mobile.getByRole('link', { name: '내 티켓 QR 보기', exact: true }).click();
+    await mobile.waitForURL((url) => url.searchParams.get('view') === 'qr');
+    assert.equal(await decodeRenderedTicket(mobile), people[0].ticket);
+    await mobile.waitForResponse((response) => response.url().endsWith(`/api/public/events/${slug}`) && response.ok(), { timeout: 10000 });
+    await mobile.waitForTimeout(2500);
+    assert.equal(await winWindow(mobile).count(), 0, 'the same prize is celebrated once');
+
     phase = 'four sequential company touches and explicit recipients';
     for (const person of people.slice(1)) await command('check.scan', { deskId: inDesk.id, ticket: person.ticket }, { cookie: staffCookie, assignmentId: inAssignment });
     const companyRun = await createProgram('업체 검증 추첨', companyModule, 'COMPANY', 4, '업체 검증상');
@@ -555,6 +599,11 @@ async function main() {
       await select.selectOption(recipient.id);
       await clickCommand(operator, select.locator('..').getByRole('button', { name: '수령자 지정', exact: true }), 'reward.assign');
     }
+    // A company's prize becomes somebody's only now, so their phone says it when it is opened again.
+    await mobile.reload({ waitUntil: 'networkidle' });
+    await winSays(mobile, '업체 검증 추첨 · 1등', '업체 검증상');
+    await mobile.getByRole('button', { name: '내 티켓 QR 보기', exact: true }).click(); // on the ticket already: it only closes
+    await winWindow(mobile).waitFor({ state: 'detached' });
     await stage.getByText(companyProgram.winners[3].company, { exact: true }).first().waitFor();
     await stage.screenshot({ path: path.join(captures, 'company-stage-1920.png'), fullPage: true });
 

@@ -63,6 +63,10 @@ const OPEN_WORDS: Record<string, string> = {
   poll: "지금 투표할 수 있습니다", quiz: "지금 풀 수 있습니다", survey: "지금 답할 수 있습니다", qa: "지금 질문할 수 있습니다", board: "지금 글을 남길 수 있습니다", draw: "진행 중",
 };
 const stateLine = (kind: string, state: ProgramState): string => (state === "open" ? OPEN_WORDS[kind] ?? "진행 중" : PROGRAM_STATE_WORD[state]);
+/** 한 번 하면 끝나는 것을 마친 사람에게 적는 말. 나머지(질문, 글, 도장, 번호)는 언제든 다시 할 수 있다. */
+const DONE_WORDS: Partial<Record<HomeExtraIcon, string>> = { wheel: "돌렸습니다", vote: "투표했습니다", poll: "투표했습니다", survey: "답했습니다", quiz: "풀었습니다" };
+/** 끝난 것은 마쳤더라도 「종료」 그대로다. */
+export const doneWord = (row: Pick<EventRow, "icon" | "state">): string => (row.state === "open" ? DONE_WORDS[row.icon] ?? "" : "");
 
 /**
  * The modules of a workspace as the console reads them: each with whether the attendee's home would list it (published,
@@ -168,6 +172,13 @@ export function playMenuKeys(homeMenus: HomeMenus | undefined, unavailable: read
   return visibleMenuKeys(homeMenus, [...unavailable, ...(rankedVote ? [] : ["vote"])], PLAY_KEYS);
 }
 
+const wheelKey = (id: string) => (id ? `roulette:${id}` : "roulette");
+/** 내가 이미 마친 줄(EventRow의 key). 내 티켓 읽기의 workspace에는 본인의 답과 투표, 룰렛 결과만 들어 있다. */
+export function doneRowKeys(workspace: Record<string, unknown>): string[] {
+  const answered = Array.isArray(workspace.responses) ? workspace.responses.flatMap((value: { moduleId?: unknown } | null) => (typeof value?.moduleId === "string" ? [value.moduleId] : [])) : [];
+  return [...answered, ...attendeeWheels(workspace).flatMap((wheel) => (wheel.result ? [wheelKey(wheel.id)] : [])), ...(workspace.voteSubmitted === true ? ["vote"] : [])];
+}
+
 export type EventRow = { key: string; icon: HomeExtraIcon; title: string; /** 이름 아래 한마디: 지금 할 수 있는 것, 준비 중, 종료. */ meta: string; href: string; state: ProgramState };
 const EVENT_KEYS = HOME_EXTRA_KEYS.filter((key) => key !== "venue");
 const STATE_ORDER: Record<ProgramState, number> = { open: 0, waiting: 1, ended: 2 };
@@ -213,7 +224,7 @@ export function eventRows({ slug, homeMenus, unavailable = [], programs = [], ro
     }));
     if (key === "lucky") rows.push(game("lucky", luckyState));
     if (key === "roulette") rows.push(...roulettes.map((wheel): EventRow => ({
-      ...game("roulette", wheel.state), key: wheel.id ? `roulette:${wheel.id}` : "roulette", title: wheel.name || PLAY_ROWS.roulette.title,
+      ...game("roulette", wheel.state), key: wheelKey(wheel.id), title: wheel.name || PLAY_ROWS.roulette.title,
       // An address without a wheel means "the roulette of this event": with several, the first one has to be named too.
       href: `${base}/home?view=roulette${wheel.id || roulettes.length > 1 ? `&wheel=${encodeURIComponent(wheel.id)}` : ""}&${FROM_PROGRAM}`,
     })));

@@ -17,6 +17,9 @@
   color: var(--lay-text);
 }
 
+/* 진행 중 알림이 뜨면 그 자리(attendee-spotlight)가 아래쪽 여백을 대신한다. */
+:global(body:has([data-attendee-spotlight])) .root { padding-bottom: 0; }
+
 /* ---- 맨 위 그림(또는 색) ---- */
 .hero {
   position: relative;
