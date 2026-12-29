@@ -10,6 +10,7 @@ import { eulParticle, eunParticle, waParticle } from "../../../../../lib/korean-
 import BigRows, { BigRow } from "../../../console-ui/BigRows";
 import ConsoleEmptyState from "../../../console-ui/ConsoleEmptyState";
 import { UploadIcon } from "../../../console-ui/ConsoleIcons";
+import RowMenu from "../../../console-ui/RowMenu";
 import StepDialog, { QUIT_EDITING } from "../../../console-ui/StepDialog";
 import { StepInput, StepRow } from "../../../console-ui/StepParts";
 import { consolePageHref } from "../../../console-navigation";
@@ -48,11 +49,19 @@ function MapPage({ page, frame }: BoothPageProps) {
     <>
       {frame({
         description: facts.using ? line : undefined,
-        actions: !facts.using || !canEdit ? null : !draft ? button("picture", "배치도 올리기", "primary", <UploadIcon />) : (
+        actions: !facts.using || !canEdit ? null : !draft ? button("picture", "배치도 올리기", "primary", <UploadIcon />) : published && !out ? (
+          // 셋을 나란히 두면 휴대폰에서 제목이 밀린다. 지금 할 일인 「게시」만 밖에 둔다.
+          <>
+            {button("publish", "게시", "primary")}
+            <RowMenu name="부스 지도" items={[
+              { key: "picture", label: "배치도 바꾸기", onSelect: () => ask({ do: "picture" }) },
+              { key: "unpublish", label: "게시 내리기", onSelect: () => ask({ do: "unpublish" }) },
+            ]} />
+          </>
+        ) : (
           <>
             {button("picture", "배치도 바꾸기", "secondary", <UploadIcon />)}
-            {published ? button("unpublish", "게시 내리기", "secondary") : null}
-            {out ? null : button("publish", "게시", "primary")}
+            {out ? button("unpublish", "게시 내리기", "secondary") : button("publish", "게시", "primary")}
           </>
         ),
         children: !draft ? (

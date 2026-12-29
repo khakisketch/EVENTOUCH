@@ -121,7 +121,7 @@ test('unified-frame: unsaved work is reported to the cross-route guard before ea
 test('unified-frame: archived events lock writes while reads and exports stay available', () => {
   const theme = read(THEME);
   assert.match(theme, /archived: text\(event\.stage\)\.toUpperCase\(\) === "ARCHIVED"/, 'theme derives the lock from the server stage');
-  assert.match(theme, /보관된 행사는 읽기 전용입니다/, 'theme explains the lock inline');
+  assert.match(theme, /보관한 행사라 볼 수만 있습니다/, 'theme explains the lock inline');
   // Reads and exports keep working: downloads, JSON snapshots, print, views.
   assert.match(read(PROGRAMS) + read('app/console/events/[id]/programs/PhotoGrid.tsx'), /attendee-photos\.zip/, 'program photo export stays available');
   assert.match(read(REPORTS), /exportJson\(detail\)/, 'report JSON export stays available');

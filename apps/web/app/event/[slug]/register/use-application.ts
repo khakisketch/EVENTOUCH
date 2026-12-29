@@ -8,7 +8,7 @@ import { randomCommandId } from "../../../../lib/command-id";
 import { useUnsavedNavigationGuard } from "../../../../lib/use-unsaved-navigation-guard";
 import { postAttendeeRequest } from "../attendee-request";
 import { signupAvailability } from "../signup-availability";
-import { askIdOf, asksOf, digitsOf, firstOpenAsk, type Answer, type Answers } from "./apply-model";
+import { askIdOf, asksOf, carryAnswers, digitsOf, firstOpenAsk, type Answer, type Answers } from "./apply-model";
 import { parseRegisterData } from "./register-data";
 import type { PublishedField } from "./register-data";
 
@@ -217,8 +217,8 @@ export function useApplication(initial: ApplicationStart) {
     }
   }
 
-  /** 최신 양식을 다시 읽는다. 맞는 답은 그대로 두고, 다시 봐야 하는 첫 질문을 돌려준다. */
-  async function refreshForm(): Promise<string | null> {
+  /** 최신 양식을 다시 읽는다. 맞는 답은 그대로 두고, 멈출 첫 질문과 한 번 더 보여 줄 항목을 돌려준다. */
+  async function refreshForm(): Promise<{ first: string; again: ReadonlySet<string> } | null> {
     // Never replace the body of an unconfirmed signup. A later click may
     // cancel a slow refresh and try again without losing the current inputs.
     if (protectAttemptRef.current || retryPending || submitting) return null;
@@ -246,13 +246,7 @@ export function useApplication(initial: ApplicationStart) {
         return null;
       }
       const nextFields = next.fields;
-      const oldTypes = new Map(fields.map((field) => [field.id, field.type]));
-      const nextValues: Answers = Object.fromEntries(nextFields.flatMap((field) => {
-        const value = values[field.id];
-        if (oldTypes.get(field.id) !== field.type || value === undefined ||
-            (field.type === "select" && typeof value === "string" && value !== "" && !field.options.includes(value))) return [];
-        return [[field.id, value]];
-      }));
+      const { answers: nextValues, again } = carryAnswers(fields, nextFields, values);
       setValues(nextValues);
       const keepsGrant = verificationRequired === next.verificationRequired && Boolean(grant);
       if (verificationRequired !== next.verificationRequired) { forgetVerification(); setVerifyFailure(null); }
@@ -263,7 +257,7 @@ export function useApplication(initial: ApplicationStart) {
       setFormClosed(false);
       setFailure(null);
       setFormUpdated(true);
-      return firstOpenAsk(asksOf(nextFields, next.verificationRequired && !recoveryBlocked), nextValues, keepsGrant, new Set(oldTypes.keys()));
+      return { first: firstOpenAsk(asksOf(nextFields, next.verificationRequired && !recoveryBlocked), nextValues, keepsGrant, again), again };
     } catch {
       if (current()) setFormRefreshError("최신 양식을 불러오지 못했습니다. 연결을 확인한 뒤 다시 시도하세요.");
       return null;

@@ -265,6 +265,6 @@ test('shell does not show the choose-an-organization gate while the context is s
   const shell = read('console/ConsoleShell.tsx');
   assert.match(shell, /!organization\.context && organization\.loading && !organization\.error\s*\?\s*\(/u);
   // W2 (2026-12-02): the same loading branch draws the address's own header (ConsoleRouteSkeleton falls back to the generic list skeleton).
-  assert.match(shell, /<ConsoleRouteSkeleton pageId=\{currentPage\?\.pageId\} eventId=\{eventId\} \/>(?:<\/>)?\s*\)\s*:\s*!organization\.context \?/u);
+  assert.match(shell, /<SectionTabsContext\.Provider value=\{renderSectionTabs\(\)\}><ConsoleRouteSkeleton pageId=\{currentPage\?\.pageId\} eventId=\{eventId\} \/><\/SectionTabsContext\.Provider>\s*\)\s*:\s*!organization\.context \?/u);
   assert.match(read('../lib/use-operator-context.ts'), /loading: true/u, 'the snapshot starts as loading, so the first paint is never the gate');
 });

@@ -38,8 +38,8 @@ const ENTERED_PAGE_IDS: readonly ConsolePageId[] = ["live"];
  * its siblings; the same ids get the room for the publish-state chip while loading (ConsoleRouteSkeleton imports this list).
  */
 export const ACTIONS_BELOW_PAGE_IDS: readonly ConsolePageId[] = [
-  "attendeePage", "form", "reports",
-  "programs", "programsDraw", "programsPoll", "programsQuiz", "programsQa", "programsSurvey", "programsPhoto", "programsBoard", "screensStatus",
+  "attendeePage",
+  "programs", "programsDraw", "programsPoll", "programsQuiz", "programsQa", "programsSurvey", "screensStatus",
 ];
 
 /**
@@ -94,10 +94,10 @@ export default function ConsolePage({
         actions={headerActions}
         titleAddon={titleAddon}
         titleSwitch={titleSwitch}
+        sections={page.scope === "event" && eventId?.trim() ? <SectionTabsSlot /> : undefined}
         entered={ENTERED_PAGE_IDS.includes(pageId)}
         actionsBelow={ACTIONS_BELOW_PAGE_IDS.includes(pageId)}
       />
-      {page.scope === "event" && eventId?.trim() ? <SectionTabsSlot /> : null}
       {toolbar ?? null}
       {feedback ?? null}
       <div className={styles.pageFlow}>{children}</div>

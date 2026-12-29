@@ -133,7 +133,18 @@ test('아직 답하지 않은 첫 질문으로 간다: 인증이 풀리면 연�
   assert.equal(apply.firstOpenAsk(asks, {}, false), 'field:name');
   assert.equal(apply.firstOpenAsk(asks, answers, false), 'field:phone');
   assert.equal(apply.firstOpenAsk(asks, answers, true), 'send');
-  assert.equal(apply.firstOpenAsk(asks, answers, true, new Set(['name', 'phone'])), 'field:memo', '보지 못한 선택 질문은 한 번 보인다');
+  assert.equal(apply.firstOpenAsk(asks, answers, true, new Set(['memo'])), 'field:memo', '다시 보여 줄 항목은 선택 질문이라도 멈춘다');
+});
+
+test('양식이 바뀌면 맞는 답만 옮기고, 새로 생긴 항목과 답을 쓸 수 없게 된 항목은 다시 보여 준다', () => {
+  const before = [field({ id: 'name', required: true }), field({ id: 'meal', type: 'select', options: ['한식', '양식'] }), field({ id: 'bus', type: 'select', options: ['탄다'] }), field({ id: 'memo' }), field({ id: 'extra' })];
+  const after = [field({ id: 'name', required: true }), field({ id: 'meal', type: 'select', options: ['양식', '채식'] }), field({ id: 'bus', type: 'select', options: ['안 탄다'] }), field({ id: 'memo', type: 'email' }), field({ id: 'room' })];
+  const { answers, again } = apply.carryAnswers(before, after, { name: '강수아', meal: '한식', memo: '메모', extra: '지운 항목의 답' });
+  assert.deepEqual(plain(answers), { name: '강수아' }, '지운 항목의 답과 쓸 수 없는 답은 남지 않는다');
+  assert.deepEqual([...again], ['meal', 'memo', 'room'], '답하지 않고 넘어간 항목(bus)은 보기가 바뀌어도 다시 묻지 않는다');
+  assert.equal(apply.firstOpenAsk(apply.asksOf(after, false), answers, false, again), 'field:meal', '안 해도 되는 항목이라도 지워진 답은 말없이 넘기지 않는다');
+  const same = apply.carryAnswers(before, before, { name: '강수아', meal: '한식', bus: '' });
+  assert.deepEqual([plain(same.answers), same.again.size], [{ name: '강수아', meal: '한식', bus: '' }, 0]);
 });
 
 test('묻는 말은 이미 문장이면 그대로, 이름이면 문장으로 만든다', () => {

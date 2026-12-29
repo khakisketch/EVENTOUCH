@@ -141,6 +141,8 @@
 .chip[data-tone="wait"]:not([aria-pressed="true"]) { border-color: var(--warning-line); background: var(--warning-soft); color: var(--warning); }
 .chip:disabled { cursor: not-allowed; color: var(--muted); }
 .chip:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+/* 손가락으로 누르는 넓은 화면(가로로 둔 태블릿)도 44px. */
+@media (pointer: coarse) { .chip { min-height: 44px; } }
 .recipientList { display: grid; margin: 0; padding: 0; max-height: min(44dvh, 420px); overflow-y: auto; border: 1px solid var(--line); border-radius: var(--r-card); list-style: none; }
 .recipientList > li + li { border-top: 1px solid var(--line); }
 .recipientRow.recipientRow { display: flex; align-items: center; gap: var(--s3); min-height: 52px; margin: 0; padding: var(--s2) var(--s4); font-weight: var(--fw-regular); cursor: pointer; }

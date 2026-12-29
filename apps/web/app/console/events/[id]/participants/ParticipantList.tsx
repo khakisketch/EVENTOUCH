@@ -2226,7 +2226,6 @@ export default function ParticipantList({ eventId, publicBase = null, register =
     <ConsolePage
       pageId={listPageId}
       eventId={eventId}
-      description=""
       headerActions={canMutateStatus ? (
         <ProductButton type="button" variant="primary" aria-label="참가자 추가" disabled={unconfirmedAdd} onClick={openAdd} icon={<PlusIcon />}>참가자 추가</ProductButton>
       ) : undefined}

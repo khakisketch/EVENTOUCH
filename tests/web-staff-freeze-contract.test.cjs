@@ -90,7 +90,7 @@ test('H5: menu search words, help text and the design contracts carry the freeze
   const help = read(`${APP}/help/page.tsx`);
   assert.doesNotMatch(help, /스태프/u, 'help names no staff entry');
   for (const doc of ['DESIGN.md', 'UX-CONTRACT.md']) {
-    assert.match(read(doc), /2026-12-02 보류: 스태프 전용 입구는 MVP 밖, 입퇴장은 콘솔 현장 관리로/u, `${doc} carries the deferral paragraph`);
+    assert.match(read(doc), /2026-12-02 보류: 스태프 전용 입구는 MVP 밖, 입장·퇴장은 콘솔 「입장·퇴장」으로/u, `${doc} carries the deferral paragraph`);
   }
   assert.doesNotMatch(read('UX-CONTRACT.md'), /휴대폰 스태프를 따로 둘 때만 배정/u);
 });

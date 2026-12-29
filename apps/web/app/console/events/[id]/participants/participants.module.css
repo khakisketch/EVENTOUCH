@@ -126,6 +126,14 @@
   font-weight: var(--fw-strong);
 }
 
+/* 손가락으로 누르는 넓은 화면(가로로 둔 태블릿)에서는 이름의 누르는 자리만 44px로 넓힌다. 줄 높이와 글 자리는 그대로다. */
+@media (pointer: coarse) {
+  .who button {
+    margin-block: -10px;
+    padding-block: 10px;
+  }
+}
+
 .who button:hover strong {
   text-decoration: underline;
   text-underline-offset: 3px;

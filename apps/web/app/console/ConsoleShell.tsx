@@ -521,6 +521,9 @@ function ConsoleShellFrame({ children }: { children: React.ReactNode }) {
   const showCurrentEvent = Boolean(
     isEventPath && shellData?.scopedEventId === eventId && shellData?.canAccessCurrentEvent && shellData.currentEventName
   );
+  // The address names the event, but its name and this account's place in it are still on their way: the first paint, or another event was opened.
+  // The top bar and the tab row hold their places meanwhile, so the page never jumps down.
+  const awaitingEvent = isEventPath && !shellError && shellData?.scopedEventId !== eventId;
   // This is a display gate only; server reads and command authorization remain authoritative.
   const showOperatorNavBadges = Boolean(
     shellData && ["AGENCY", "MANAGER"].includes(shellData.role)
@@ -1218,8 +1221,7 @@ function ConsoleShellFrame({ children }: { children: React.ReactNode }) {
 
   /** Top bar of every event page (2026-12-21, codex mockup): collapse button, event name with its switcher, stage chip, 도움말. 2026-12-24 owner: no 대형 화면 / 참가자 페이지 buttons here or in the menu foot. */
   function renderEventBar() {
-    // While the event's name is on its way the bar keeps its place, so the page does not jump down when it arrives.
-    if (isEventPath && !shellData && !shellError) return <div className={barStyles.bar} aria-hidden="true" />;
+    if (awaitingEvent) return <div className={barStyles.bar} aria-hidden="true" />;
     if (!showCurrentEvent || !eventId) return null;
     const stage = barStage(eventMeta?.stage ?? "");
     return (
@@ -1244,12 +1246,12 @@ function ConsoleShellFrame({ children }: { children: React.ReactNode }) {
 
   /** The tab row of the menu the page belongs to: its pages, in menu order. A menu with one page draws no row. */
   function renderSectionTabs() {
-    if (!showCurrentEvent || !eventId || !currentSection) return null;
-    const tabs = visibleSectionPages(currentSection, menuContext).flatMap((pageId) => {
+    if ((!showCurrentEvent && !awaitingEvent) || !eventId || !currentSection) return null;
+    const tabs = (awaitingEvent ? currentSection.items : visibleSectionPages(currentSection, menuContext)).flatMap((pageId) => {
       const href = pageHref(pageId);
-      return href ? [{ pageId, label: railLabel(pageId), href, badge: renderPageBadges(pageId) }] : [];
+      return href ? [{ pageId, label: railLabel(pageId), href, badge: awaitingEvent ? undefined : renderPageBadges(pageId) }] : [];
     });
-    return <SectionTabs label={`${currentSection.label} 화면`} tabs={tabs} currentPageId={railPageId} />;
+    return <SectionTabs label={`${currentSection.label} 화면`} tabs={tabs} currentPageId={railPageId} waiting={awaitingEvent} />;
   }
 
   const organizationPermissionSummary = shellData
@@ -1523,7 +1525,7 @@ function ConsoleShellFrame({ children }: { children: React.ReactNode }) {
             // (2026-11-23). The address already names the screen, so its title,
             // description and tab row are drawn at their final place meanwhile
             // (W2, 2026-12-02): nothing moves when the role arrives.
-            <ConsoleRouteSkeleton pageId={currentPage?.pageId} eventId={eventId} />
+            <SectionTabsContext.Provider value={renderSectionTabs()}><ConsoleRouteSkeleton pageId={currentPage?.pageId} eventId={eventId} /></SectionTabsContext.Provider>
           ) : !organization.context ? <section className={freshnessStyles.selectionRequired}>
             <h1>작업할 조직을 선택하세요</h1>
             <p>소속 조직과 그곳에서 맡은 역할을 확인한 뒤 이동합니다.</p>

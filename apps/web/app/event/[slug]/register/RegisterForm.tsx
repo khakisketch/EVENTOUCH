@@ -34,8 +34,8 @@ export default function RegisterForm({ eventName, facts, ticketChoice, ...start 
   const trail = useStepTrail(asks[0].id);
   const index = Math.max(0, asks.findIndex((item) => item.id === trail.at));
   const ask = asks[index];
-  // 마지막 화면에서 답 하나를 고치러 왔으면, 고친 뒤 남은 질문을 다시 지나지 않고 마지막 화면으로 간다.
-  const [fixing, setFixing] = useState(false);
+  // 마지막 화면에서 답을 고치러 왔으면, 고친 뒤 남은 질문을 다시 지나지 않고 마지막 화면으로 간다. 양식이 바뀌어 한 번 더 보여 줄 항목(여기 담긴 것)에서만 멈춘다.
+  const [fixing, setFixing] = useState<ReadonlySet<string> | null>(null);
   const busy = submitting || Boolean(verifying);
   const locked = retryPending || signupSuperseded;
   const outdated = failure?.field === "formVersion";
@@ -59,14 +59,14 @@ export default function RegisterForm({ eventName, facts, ticketChoice, ...start 
 
   function goNext() {
     const rest = asks.slice(index + 1).filter((item) => item.kind !== "code" || !app.verified);
-    const next = fixing ? rest.find((item) => item.kind === "send" || (item.kind === "field" && answerProblem(item.field, values[item.field.id]))) : rest[0];
+    const next = fixing ? rest.find((item) => item.kind === "send" || (item.kind === "field" && (fixing.has(item.field.id) || answerProblem(item.field, values[item.field.id])))) : rest[0];
     const id = (next ?? rest[0]).id;
-    if (id === SEND_ASK) setFixing(false);
+    if (id === SEND_ASK) setFixing(null);
     if (ask.kind === "code") trail.replace(id); else trail.forward(id);
   }
-  function fix(id: string | null) {
+  function fix(id: string | null, again: ReadonlySet<string> = new Set()) {
     if (!id) return;
-    setFixing(id !== SEND_ASK);
+    setFixing(id === SEND_ASK ? null : again);
     trail.jump(id);
   }
 
@@ -85,7 +85,7 @@ export default function RegisterForm({ eventName, facts, ticketChoice, ...start 
       return;
     }
     if (ask.kind === "code") { if (await app.confirmCode(app.code)) goNext(); return; }
-    if (outdated) { fix(await app.refreshForm()); return; }
+    if (outdated) { const found = await app.refreshForm(); if (found) fix(found.first, found.again); return; }
     fix(await app.submit());
   }
   function onSubmit(event: FormEvent) { event.preventDefault(); void next(); }

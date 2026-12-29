@@ -24,6 +24,8 @@ type ConsolePageHeaderProps = {
   titleAddon?: ReactNode;
   /** The screen's underline tabs: their own row under the description, with the hairline below them. */
   titleSwitch?: ReactNode;
+  /** The tab row of the menu the page belongs to (SectionTabs). It never moves between the pages of one menu. */
+  sections?: ReactNode;
   /** "Entered" screens (a back link and a title) keep one hairline under the header. */
   entered?: boolean;
   /**
@@ -42,6 +44,7 @@ export default function ConsolePageHeader({
   actions,
   titleAddon,
   titleSwitch,
+  sections,
   entered,
   actionsBelow,
   className,
@@ -68,6 +71,7 @@ export default function ConsolePageHeader({
         </div>
         {description ? <p className={styles.pageDescription}>{description}</p> : null}
         {titleSwitch ? <div className={styles.pageSwitch}>{titleSwitch}</div> : null}
+        {sections ? <div className={styles.pageSections}>{sections}</div> : null}
         {badges ? <div className={styles.pageBadges}>{badges}</div> : null}
       </div>
     </header>

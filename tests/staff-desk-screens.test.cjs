@@ -353,6 +353,32 @@ test('staff can read a participant only when this desk handled them, in a live e
   assert.equal((await read(handled, mine)).status, 404, 'ended event');
 });
 
+test('staff can read a participant who is waiting at this desk, and only while they wait', async () => {
+  const waiting = makeParticipant('x', '기다리는 참가자');
+  const elsewhere = makeParticipant('x', '다른 줄에 선 참가자');
+  const never = makeParticipant('x', '오지 않은 참가자');
+  const event = await createFixture({ participants: [waiting, elsewhere, never] });
+  const mine = await seedAssignment(event);
+  const second = await operatorCommand(event.id, 'desk.save', { name: '둘째 입장', action: 'IN', mode: 'desk', open: true });
+  assert.equal(second.status, 201, JSON.stringify(second.json));
+  const read = (person) => requestJson(harness.baseUrl, deskParticipantUrl(event, event.deskIn, person.id, mine.id), { cookie: cookies.staff });
+  assert.equal((await read(waiting)).status, 404, 'before arriving');
+  const arrived = await operatorCommand(event.id, 'arrival.record', { deskId: event.deskIn, ticket: waiting.ticket }, { actor: 'staff', assignmentId: mine.id });
+  assert.ok([200, 201].includes(arrived.status), JSON.stringify(arrived.json));
+  const other = await operatorCommand(event.id, 'arrival.record', { deskId: second.json.desk.id, ticket: elsewhere.ticket });
+  assert.ok([200, 201].includes(other.status), JSON.stringify(other.json));
+  // nobody has been scanned yet: only the waiting list says who stands here
+  const seen = await read(waiting);
+  assert.equal(seen.status, 200, JSON.stringify(seen.json));
+  assert.equal(seen.json.participant.phone, waiting.phone);
+  assert.equal((await read(elsewhere)).status, 404, 'waiting at another desk');
+  assert.equal((await read(never)).status, 404, 'never arrived');
+  const open = (await readWorkspace(event.id)).arrivals.find((item) => item.participantId === waiting.id);
+  const left = await operatorCommand(event.id, 'arrival.cancel', { arrivalId: open.id, deskId: event.deskIn }, { actor: 'staff', assignmentId: mine.id });
+  assert.equal(left.status, 200, JSON.stringify(left.json));
+  assert.equal((await read(waiting)).status, 404, 'no longer waiting');
+});
+
 test('a desk-screen participant detail is refused to unassigned staff, other desks, other events and attendees', async () => {
   const person = makeParticipant('x', '비공개 참가자');
   const event = await createFixture({ participants: [person] });

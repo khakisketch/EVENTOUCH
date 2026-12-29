@@ -1068,20 +1068,21 @@
   :global(:is([data-console-page="programs"], [data-console-page="operations"], [data-console-page="rewards"], [data-entry-head])) .pageHeader:has(.pageActions):has(.pageSwitch:not(:empty)) .pageSwitch > * { border-bottom-color: transparent; }
 }
 
-/* W69: preserve the report title and keep its exports beside or below the work tabs. */
-@media (min-width: 769px) {
-  :global([data-console-page="reports"]) .pageHeader:has(.pageActions):has(.pageSwitch:not(:empty)) { grid-template-areas: "back back" "title title" "desc desc" "switch actions" "badges badges"; grid-template-rows: auto var(--control-min-size) auto auto auto; border-bottom: 1px solid var(--line); }
-  :global([data-console-page="reports"]) .pageHeader .pageActions { align-self: end; margin-bottom: var(--s1); }
+/* 메뉴의 화면 탭(SectionTabs)이 있는 머리. 같은 메뉴 안에서 탭을 바꿔도 탭 줄은 움직이지 않는다(design-decisions V6): 제목 줄은 늘 한 칸이고, 넓은 화면은
+   설명이 없는 화면도 설명 한 줄의 자리를 비워 두며, 설명이 두 줄이 될 수 있는 좁은 화면은 설명을 탭 아래에 둔다. */
+.pageSections { grid-area: sections; min-width: 0; margin-top: var(--s5); }
+.pageSections:empty { display: none; }
+.pageHeader:has(.pageSections:not(:empty)) {
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "title actions" "desc desc" "sections sections" "badges badges";
+  grid-template-rows: var(--control-min-size) minmax(calc(var(--text-sm) * 1.35), auto) auto auto;
 }
-@media (max-width: 768px) {
-  :global([data-console-page="reports"]) .pageHeader[data-actions="below"] { grid-template-areas: "back" "title" "desc" "switch" "actions" "badges"; grid-template-rows: none; }
-  /* The row template of a title chip + tabs header (above) is written for the order actions-then-tabs: its fifth row is 56px.
-     Here the tabs come fifth, and a 60px tab strip (16px margin + 44px) centred in a 56px row sat 2px higher than on the 사진 and
-     기간 분석 screens of the same bundle. The title row keeps one control height; the rest sizes to its content. */
-  :global([data-console-page="reports"]) .pageHeader[data-actions="below"]:has(.pageTitleGroup):has(.pageSwitch:not(:empty)) { grid-template-rows: auto var(--control-min-size) auto auto auto auto; }
-  :global([data-console-page="reports"]) .pageHeader[data-actions="below"] .pageActions.pageActions { flex-wrap: wrap; height: auto; margin: 0; gap: var(--s2); }
-  :global([data-console-page="reports"]) .pageActions.pageActions > * { flex: 1 1 auto; padding-inline: var(--s2); }
-  :global([data-console-page="reports"]) .pageTitleGroup { justify-content: space-between; }
+@media (max-width: 900px) {
+  .pageSections { margin-top: var(--s4); }
+  .pageHeader:has(.pageSections:not(:empty)) {
+    grid-template-areas: "title actions" "sections sections" "desc desc" "badges badges";
+    grid-template-rows: var(--control-min-size) auto auto auto;
+  }
 }
 
 /* 텍스트가 붙은 새로고침(01 행사 홈 머리): 아이콘 + 「11:42 기준 새로고침」, 44px 이상. */

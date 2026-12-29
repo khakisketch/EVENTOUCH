@@ -1570,7 +1570,7 @@ export default function ThemeWorkspace({ eventId, publicBase = null }: { eventId
           {failure ? <div id="theme-error" tabIndex={-1}><ConsoleFeedback kind="error">{failure.message}</ConsoleFeedback></div> : null}
           {notice ? <ConsoleFeedback kind="success">{notice}</ConsoleFeedback> : null}
           {state.archived ? (
-            <ConsoleFeedback kind="warning">보관된 행사는 읽기 전용입니다. 디자인과 소개를 볼 수 있지만 저장·게시는 할 수 없습니다.</ConsoleFeedback>
+            <ConsoleFeedback kind="info">보관한 행사라 볼 수만 있습니다.</ConsoleFeedback>
           ) : null}
         </>
       }

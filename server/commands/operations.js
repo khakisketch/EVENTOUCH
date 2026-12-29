@@ -22,7 +22,7 @@ const {
 const checkinImport = require('./checkin-import');
 const { boothAuthMode, parseAuthModeInput, ownMode } = require('../booth-modes');
 const {
-  arrivalPersonByTicket, arrivalReview, claimPrint, closeArrivals, deskArrivalView, openArrivalFor, recordArrival,
+  arrivalPersonByTicket, arrivalReview, claimPrint, closeArrivals, deskArrivalView, isOpenArrival, openArrivalFor, recordArrival,
   reportPrint, requireEntryDesk, requireOpenArrival,
 } = require('../arrivals');
 

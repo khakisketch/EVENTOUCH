@@ -100,7 +100,7 @@ test('console layout primitives expose stable, hook-free composition', () => {
   };
   // Actions belong beside the title; description and the tabs follow (V3.3 2026-12-02). The event name stands in the bar above, never here (2026-12-28).
   assert.deepEqual(renderedChildren(region('pageIdentity')).map((node) => classExpression(node, tree)), [
-    'styles.pageBreadcrumb', 'styles.pageTitleRow', 'styles.pageDescription', 'styles.pageSwitch', 'styles.pageBadges',
+    'styles.pageBreadcrumb', 'styles.pageTitleRow', 'styles.pageDescription', 'styles.pageSwitch', 'styles.pageSections', 'styles.pageBadges',
   ]);
   const titleRow = renderedChildren(region('pageTitleRow'));
   // 2026-12-01: an optional titleAddon (the 참가자 화면 publish chip) rides in a group with the heading,

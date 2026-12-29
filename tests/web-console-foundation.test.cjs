@@ -362,6 +362,21 @@ test('common header contract: entered screens, refresh hint, phone title row, ch
   assert.equal(cssDeclarations(css, tabsHeader, '(max-width: 768px)')['grid-template-rows'], 'auto auto auto calc(var(--control-min-size) + var(--s3)) auto auto', 'the buttons row is a fixed track, with or without buttons');
   assert.equal(cssDeclarations(css, '.pageHeader[data-actions="below"]:has(.pageTitleGroup):has(.pageSwitch:not(:empty))', '(max-width: 768px)')['grid-template-rows'], 'auto var(--control-min-size) auto calc(var(--control-min-size) + var(--s3)) auto auto', 'with a chip beside the title the title row is the chip\'s 44px target, arrived or not');
   assert.equal(cssDeclarations(css, '.pageHeader[data-actions="below"]:has(.pageTitleGroup) .pageIdentity h1', '(max-width: 768px)')['line-height'], 'var(--control-min-size)');
+  // The tabs between the pages of one menu (2026-12-29) stand in the header, under rows of a fixed height, so they keep one y on every
+  // page of the menu: wide screens keep the title row and one description line above them; narrow screens put the description, which may
+  // take two lines, below them.
+  assert.match(readUi('ConsolePageHeader.tsx'), /\{sections \? <div className=\{styles\.pageSections\}>\{sections\}<\/div> : null\}/u);
+  assert.match(readUi('ConsolePage.tsx'), /sections=\{page\.scope === "event" && eventId\?\.trim\(\) \? <SectionTabsSlot \/> : undefined\}/u);
+  // Until the account and the event's name arrive (first paint, or another event opened) the bar and the tab row already stand at their places.
+  const shell = readWeb('app/console/ConsoleShell.tsx');
+  assert.match(shell, /const awaitingEvent = isEventPath && !shellError && shellData\?\.scopedEventId !== eventId;/u);
+  assert.match(shell, /if \(awaitingEvent\) return <div className=\{barStyles\.bar\} aria-hidden="true" \/>;/u);
+  assert.match(shell, /if \(\(!showCurrentEvent && !awaitingEvent\) \|\| !eventId \|\| !currentSection\) return null;/u);
+  assert.match(readUi('SectionTabs.tsx'), /data-section-tabs="" inert=\{waiting\}/u, 'the waiting row cannot be pressed');
+  const sectionsHeader = '.pageHeader:has(.pageSections:not(:empty))';
+  assert.equal(cssDeclarations(css, sectionsHeader)['grid-template-areas'], '"title actions" "desc desc" "sections sections" "badges badges"');
+  assert.equal(cssDeclarations(css, sectionsHeader)['grid-template-rows'], 'var(--control-min-size) minmax(calc(var(--text-sm) * 1.35), auto) auto auto', 'the description line keeps its room when a page has none');
+  assert.equal(cssDeclarations(css, sectionsHeader, '(max-width: 900px)')['grid-template-areas'], '"title actions" "sections sections" "desc desc" "badges badges"');
   // The phone buttons row is exactly one line starting at one y: it never wraps (a screen that cannot fit moves buttons into a menu).
   const phoneActions = cssDeclarations(css, `${tabsHeader} .pageActions`, '(max-width: 768px)');
   assert.equal(phoneActions['align-self'], 'start');

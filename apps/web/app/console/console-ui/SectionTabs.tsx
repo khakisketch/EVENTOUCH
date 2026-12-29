@@ -13,10 +13,14 @@ import styles from "./section-tabs.module.css";
 
 export type SectionTab = { pageId: string; label: string; href: string; badge?: ReactNode };
 
-export default function SectionTabs({ label, tabs, currentPageId }: { label: string; tabs: readonly SectionTab[]; currentPageId: string | undefined }) {
+export default function SectionTabs({ label, tabs, currentPageId, waiting = false }: {
+  label: string; tabs: readonly SectionTab[]; currentPageId: string | undefined;
+  /** The account is still on its way: the row stands at its final place and cannot be pressed yet, so the page does not jump down when it arrives. */
+  waiting?: boolean;
+}) {
   if (tabs.length < 2) return null;
   return (
-    <nav className={styles.nav} aria-label={label} data-section-tabs="">
+    <nav className={styles.nav} aria-label={label} data-section-tabs="" inert={waiting}>
       <ul className={styles.track}>
         {tabs.map((tab) => {
           const current = tab.pageId === currentPageId;
@@ -34,8 +38,8 @@ export default function SectionTabs({ label, tabs, currentPageId }: { label: str
 }
 
 /**
- * The shell owns the tab row's data, the page header owns its place: the row sits under the title and its one description line.
- * The shell puts the finished row in this context; ConsolePage draws it right below the header.
+ * The shell owns the tab row's data, the page header owns its place (ConsolePageHeader `sections`): under the title and its one description
+ * line, and on narrow screens right under the title. The shell puts the finished row in this context; ConsolePage hands it to the header.
  */
 export const SectionTabsContext = createContext<ReactNode>(null);
 

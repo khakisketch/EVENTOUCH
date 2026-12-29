@@ -48,10 +48,25 @@ export function answerProblem(field: PublishedField, value: Answer): string {
   return "";
 }
 
-/** 아직 답하지 않았거나 고쳐야 하는 첫 질문. 양식이 바뀌어 새로 생긴 항목(seen에 없는 것)은 꼭 답하지 않아도 되는 것이라도 한 번 보여 준다. */
-export function firstOpenAsk(asks: Ask[], answers: Answers, verified: boolean, seen?: ReadonlySet<string>): string {
+/** 양식이 바뀌면 아직 맞는 답만 옮긴다. again은 한 번 더 보여 줄 항목이다: 새로 생겼거나, 답했는데 그 답을 이제 쓸 수 없는 것. */
+export function carryAnswers(before: PublishedField[], after: PublishedField[], answers: Answers): { answers: Answers; again: Set<string> } {
+  const types = new Map(before.map((field) => [field.id, field.type]));
+  const kept: Answers = {};
+  const again = new Set<string>();
+  for (const field of after) {
+    const value = answers[field.id];
+    const answered = value !== undefined && value !== "";
+    const usable = types.get(field.id) === field.type && !(field.type === "select" && answered && !field.options.includes(String(value)));
+    if (value !== undefined && usable) kept[field.id] = value;
+    if (!types.has(field.id) || (answered && !usable)) again.add(field.id);
+  }
+  return { answers: kept, again };
+}
+
+/** 아직 답하지 않았거나 고쳐야 하는 첫 질문. again에 든 항목은 꼭 답하지 않아도 되는 것이라도 멈춘다. */
+export function firstOpenAsk(asks: Ask[], answers: Answers, verified: boolean, again?: ReadonlySet<string>): string {
   for (const ask of asks) {
-    if (ask.kind === "field" && (answerProblem(ask.field, answers[ask.field.id]) || (seen && !seen.has(ask.field.id)))) return ask.id;
+    if (ask.kind === "field" && (answerProblem(ask.field, answers[ask.field.id]) || again?.has(ask.field.id))) return ask.id;
     if (ask.kind === "code" && !verified) return askIdOf("phone");
   }
   return SEND_ASK;
