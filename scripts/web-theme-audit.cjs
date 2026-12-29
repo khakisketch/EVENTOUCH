@@ -9,7 +9,7 @@ const fs = require('node:fs');
 const { prepareCaptureDir, ensureCaptureDir, defaultCaptureDir, runStamp, ensureRunTmpDir } = require('./capture-dir.cjs');
 const path = require('node:path');
 const { startOwnedNext, ensureAuditDatabaseEnv } = require('./audit-fixture.cjs');
-const { openStudioPanel } = require('./ui-journey-helpers.cjs');
+const { atStep, openStudioList, openStudioPanel } = require('./ui-journey-helpers.cjs');
 ensureAuditDatabaseEnv();
 const { chromium } = require('playwright');
 const axeSource = require('axe-core').source;
@@ -29,8 +29,7 @@ async function commandClick(page, button, name) {
   pending.catch(() => {});
   await button.click();
   if (name === 'attendee.page.publish-reviewed') {
-    await page.getByRole('dialog', { name: '참가자 페이지 게시 검토', exact: true })
-      .getByRole('button', { name: '게시하기', exact: true }).click();
+    await (await atStep(page, 'publish')).getByRole('button', { name: '게시하기', exact: true }).click();
   }
   const response = await pending;
   // Best-effort body for the failure message only; the status check stays exact (see web-hanwool-audit).
@@ -129,7 +128,7 @@ async function main() {
     await choose(editor, '글 정렬', '왼쪽');
     await choose(editor, '제목 크기', '크게');
     // The page background sits on the studio's top list, above the rows.
-    await editor.locator('#theme-edit').getByRole('button', { name: '설정', exact: true }).click();
+    await openStudioList(editor);
     await editor.getByRole('radiogroup', { name: '배경색', exact: true }).getByRole('button', { name: '직접 고르기' }).click();
     await editor.getByLabel('배경색 색 코드', { exact: true }).fill('#E8EFE9');
     await editor.getByRole('heading', { name: '우리의 새로운 행사', exact: true }).waitFor();
@@ -163,8 +162,7 @@ async function main() {
     const publishCount = gateway.commands.filter((call) => call.command === 'attendee.page.publish-reviewed').length;
     await publish.click();
     assert.equal(gateway.commands.filter((call) => call.command === 'attendee.page.publish-reviewed').length, publishCount, 'opening review never publishes');
-    await editor.getByRole('dialog', { name: '참가자 페이지 게시 검토', exact: true })
-      .getByRole('button', { name: '게시하기', exact: true }).click();
+    await (await atStep(editor, 'publish')).getByRole('button', { name: '게시하기', exact: true }).click();
     await gateway.waitForResponseLoss('attendee.page.publish-reviewed');
     await editor.getByRole('alert').filter({ hasText: /응답|연결|게시/ }).waitFor();
     await commandClick(editor, publish, 'attendee.page.publish-reviewed');

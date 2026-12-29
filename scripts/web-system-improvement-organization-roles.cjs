@@ -35,6 +35,7 @@ const crypto = require('node:crypto');
 const assert = require('node:assert/strict');
 const { startAuditFixture } = require('./audit-fixture.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
+const { atStep, inviteMember } = require('./ui-journey-helpers.cjs');
 
 const { testDatabaseUrl } = require('../tests/helpers/postgres-test.cjs');
 
@@ -204,6 +205,9 @@ async function runOrganizationRoleAudit() {
       await page.locator(`#member-open-${accountId}`).click();
       await page.locator(`#org-role-panel-${accountId}`).waitFor();
     };
+    // 역할 창의 버튼을 누르면 같은 이름의 버튼이 있는 묻는 창이 뜬다.
+    const roleButton = page.locator('[id^="org-role-panel-"]').getByRole('button', { name: '역할 바꾸기', exact: true }).first();
+    const roleYes = page.getByRole('alertdialog').getByRole('button', { name: '역할 바꾸기', exact: true });
     const accountMenuButton = page.locator('button[aria-haspopup="dialog"]:visible').first();
     const openAccountMenu = async () => {
       await accountMenuButton.click();
@@ -233,29 +237,19 @@ async function runOrganizationRoleAudit() {
     await page.setViewportSize({ width: 1280, height: 900 });
 
     // Owner invite: AGENCY stages an in-place org-wide confirm; only the staged send POSTs.
-    await page.getByRole('button', { name: '팀원 초대', exact: true }).click();
-    await page.locator('#invite-form').waitFor();
-    const inviteRole = page.locator('#invite-role');
-    const agencyOffered = await inviteRole.locator('option[value="AGENCY"]').count();
-    check('owner invite offers the AGENCY role option', agencyOffered > 0, { agencyOffered });
-    await page.locator('#invite-name').fill('검증 소유자 초대');
-    await page.locator('#invite-email').fill(invitedEmail);
-    await inviteRole.selectOption('AGENCY');
-    check('AGENCY invite carries no event scope', await page.locator('#invite-event').count() === 0);
-    await page.getByRole('button', { name: '초대 링크 발급', exact: true }).click();
+    const ownerReview = await inviteMember(page, { name: '검증 소유자 초대', email: invitedEmail, role: 'AGENCY' });
+    check('AGENCY invite carries no event scope', !/맡을 행사/.test(await ownerReview.innerText()));
     await page.waitForTimeout(800);
     check('AGENCY invite stages confirmation before any send', invitePosts().length === 0, invitePosts());
-    const ownerReview = page.getByRole('dialog', { name: '구성원 초대', exact: true }).locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]');
-    await ownerReview.waitFor();
     const dialogText = await ownerReview.innerText();
-    check('AGENCY invite confirmation names the target and org-wide scope', dialogText.includes(invitedEmail) && /모든 행사|조직 전체/.test(dialogText), dialogText.slice(0, 400));
+    check('AGENCY invite confirmation names the target and org-wide scope', dialogText.includes(invitedEmail) && /모든 행사/.test(dialogText), dialogText.slice(0, 400));
     await capture('owner-invite-agency-confirm-1280');
     await page.setViewportSize({ width: 390, height: 844 });
     await capture('owner-invite-agency-confirm-390');
     await inspect('owner-invite-agency-confirm-390');
     await page.setViewportSize({ width: 1280, height: 900 });
-    await ownerReview.getByRole('button', { name: '초대한다', exact: true }).click();
-    await page.getByText(/발급된 초대 링크|초대 링크는 지금 한 번만/, { exact: false }).first().waitFor();
+    await ownerReview.getByRole('button', { name: '초대하기', exact: true }).click();
+    check('the link is shown once with the way to hand it over', /링크는 지금 한 번만 보입니다/.test(await (await atStep(page, 'link')).innerText()));
     check('staged AGENCY invite POSTs once with the org-wide role',
       invitePosts().length === 1 && invitePosts()[0].body.role === 'AGENCY' && typeof invitePosts()[0].body.commandId === 'string',
       invitePosts().map((p) => p.body));
@@ -282,7 +276,11 @@ async function runOrganizationRoleAudit() {
     await issuedRow.getByRole('button').first().click();
     const revokeDrawer = page.getByRole('dialog');
     await revokeDrawer.getByRole('button', { name: '초대 철회', exact: true }).click();
-    const revokeRetry = revokeDrawer.getByRole('button', { name: /같은 요청/ });
+    const revokeAsk = page.getByRole('alertdialog');
+    await revokeAsk.waitFor();
+    check('revoking an invitation asks before sending', revokeBodies.length === 0 && /초대를 철회할까요/.test(await revokeAsk.innerText()));
+    await revokeAsk.getByRole('button', { name: '초대 철회', exact: true }).click();
+    const revokeRetry = revokeAsk.getByRole('button', { name: /같은 요청/ });
     await revokeRetry.waitFor();
     await capture('owner-invite-revoke-unknown-1280');
     await revokeRetry.click();
@@ -307,15 +305,15 @@ async function runOrganizationRoleAudit() {
     await page.keyboard.press('ArrowRight');
     check('native radio keyboard selection chooses 조직 소유자', await workerGroup.getByRole('radio', { name: /조직 소유자/ }).isChecked());
     const rolePostsBefore = memberPosts().length;
-    await page.getByRole('button', { name: '변경 확인', exact: true }).focus();
+    await roleButton.focus();
     await page.keyboard.down('Enter');
-    await page.getByRole('button', { name: '역할을 바꾼다', exact: true }).waitFor();
+    await roleYes.waitFor();
     await page.keyboard.down('Enter');
     await page.keyboard.up('Enter');
     check('held activation does not confirm the newly focused role operation', memberPosts().length === rolePostsBefore);
     check('role change confirms the target and the org-only scope before sending',
       await page.getByText(/조직 역할을/, { exact: false }).first().count() > 0);
-    await page.getByRole('button', { name: '역할을 바꾼다', exact: true }).press('Enter');
+    await roleYes.press('Enter');
     await page.getByText(/조직 역할을.*바꿨습니다/, { exact: false }).first().waitFor();
     check('role write sends one scoped request with a command id',
       memberPosts().length === rolePostsBefore + 1 && typeof memberPosts()[memberPosts().length - 1].body.commandId === 'string'
@@ -344,9 +342,9 @@ async function runOrganizationRoleAudit() {
     // so the later owner-only and last-owner checks never see the worker as an extra org owner.
     await openEditor(workerId);
     await page.getByRole('group', { name: '검증 운영 구성원 조직 역할 선택' }).getByRole('radio', { name: /조직 구성원/ }).check();
-    await page.getByRole('button', { name: '변경 확인', exact: true }).click();
-    await page.getByRole('button', { name: '역할을 바꾼다', exact: true }).click();
-    await page.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]').getByRole('button', { name: '같은 요청으로 다시 시도', exact: true }).waitFor();
+    await roleButton.click();
+    await roleYes.click();
+    await page.getByRole('alertdialog').getByRole('button', { name: '같은 요청으로 다시 시도', exact: true }).waitFor();
     check('unknown role outcome surfaces the frozen retry in editor and confirm without minting', await page.getByRole('button', { name: '같은 요청으로 다시 시도', exact: true }).count() === 2);
     check('unknown role outcome freezes other changes until the same retry', await page.locator(`#org-role-panel-${workerId} input[type="radio"]`).first().isDisabled());
     await capture('team-role-502-frozen-1280');
@@ -372,11 +370,21 @@ async function runOrganizationRoleAudit() {
     await capture('context-recovery-notice-390');
     await inspect('context-recovery-notice-390');
     await page.setViewportSize({ width: 1280, height: 900 });
+    // 잠긴 창은 안내와 되돌리는 버튼을 덮지 않도록 비켜서고, 고르던 것은 그대로 남는다.
     check('recovery stays on the original Team workspace locked',
       new URL(page.url()).pathname === '/console/team'
-      && await page.locator(`#org-role-panel-${workerId}`).isVisible()
-      && await page.locator(`#org-role-panel-${workerId} input[type="radio"]`).first().isDisabled(),
+      && await page.locator(`#org-role-panel-${workerId}`).count() === 1
+      && !await page.locator(`#org-role-panel-${workerId}`).isVisible()
+      && await page.locator(`#org-role-panel-${workerId} input[type="radio"]`).first().isDisabled()
+      && await page.getByRole('group', { name: '검증 운영 구성원 조직 역할 선택' }).getByRole('radio', { name: /조직 구성원/, includeHidden: true }).isChecked()
+        .catch(() => page.locator(`#org-role-panel-${workerId} input[type="radio"]`).nth(1).isChecked()),
       { url: page.url() });
+    check('the page behind a held window scrolls and takes the keyboard again', await page.evaluate(() => {
+      const notice = document.querySelector('[role="region"][aria-label="작업 중인 조직 변경"]');
+      const button = [...notice.querySelectorAll('button')].find((item) => !item.disabled);
+      button.focus();
+      return document.body.style.overflow !== 'hidden' && document.activeElement === button;
+    }));
     // New intents stay blocked while locked: org creation is gated and no
     // member or org write POSTs while the uncertainty stands.
     const lockedMemberPosts = memberPosts().length;
@@ -473,8 +481,8 @@ async function runOrganizationRoleAudit() {
     await openEditor(dormantId);
     check('inactive editor states no auto-activation', await page.locator(`#org-role-panel-${dormantId}`).getByText(/그대로 유지됩니다|자동으로 활성화되지 않습니다/, { exact: false }).count() > 0);
     await page.getByRole('group', { name: '검증 휴면 스태프 조직 역할 선택' }).getByRole('radio', { name: /조직 구성원/ }).check();
-    await page.getByRole('button', { name: '변경 확인', exact: true }).click();
-    await page.getByRole('button', { name: '역할을 바꾼다', exact: true }).click();
+    await roleButton.click();
+    await roleYes.click();
     await page.getByText(/조직 역할을.*바꿨습니다/, { exact: false }).first().waitFor();
     row = await membershipRow(orgId, dormantId);
     check('role-only change on an inactive membership preserves inactive', row.role === 'MANAGER' && row.active === false, row);
@@ -484,13 +492,13 @@ async function runOrganizationRoleAudit() {
     // Reactivation is an account action in the member drawer.
     await openEditor(dormantId);
     const dormantDrawer = page.getByRole('dialog');
-    const reactivate = dormantDrawer.getByRole('button', { name: /사용 재개|다시 사용|소속 다시 사용|활성화|중지 해제/ });
+    const reactivate = dormantDrawer.getByRole('button', { name: '이 조직 소속 다시 활성화', exact: true });
     check('inactive membership offers a real reactivation control', await reactivate.count() > 0, { drawer: (await dormantDrawer.innerText().catch(() => '')).slice(0, 300) });
     await reactivate.first().click();
     await page.waitForTimeout(600);
     row = await membershipRow(orgId, dormantId);
     if (!row.active) {
-      const reactivateConfirm = dormantDrawer.getByRole('button', { name: /재개한다|다시 사용한다|다시 활성화한다|사용한다/ });
+      const reactivateConfirm = dormantDrawer.getByRole('alertdialog').getByRole('button', { name: '다시 활성화', exact: true });
       check('reactivation stages a confirm before applying', await reactivateConfirm.count() > 0);
       await reactivateConfirm.first().click();
       await page.waitForTimeout(1000);
@@ -514,8 +522,8 @@ async function runOrganizationRoleAudit() {
     await headingReady();
     await openEditor(ownerId);
     await page.locator(`#org-role-panel-${ownerId}`).getByRole('radio', { name: /조직 구성원/ }).check();
-    await page.getByRole('button', { name: '변경 확인', exact: true }).click();
-    await page.getByRole('button', { name: '역할을 바꾼다', exact: true }).click();
+    await roleButton.click();
+    await roleYes.click();
     await page.getByText(/마지막 조직 소유자/, { exact: false }).first().waitFor();
     check('real UI surfaces the last-owner refusal without navigating away', new URL(page.url()).pathname === '/console/team'
       && (await membershipRow(orgId, ownerId)).role === 'AGENCY');
@@ -561,11 +569,15 @@ async function runOrganizationRoleAudit() {
     const selfPostsBefore = memberPosts().length;
     await page.locator(`#org-role-panel-${ownerId}`).getByRole('radio', { name: /조직 구성원/ }).check();
     check('self editor warns about the permission change once a different role is staged', await page.locator(`#org-role-panel-${ownerId}`).getByText(/본인 계정입니다/, { exact: false }).count() > 0);
-    await page.getByRole('button', { name: '변경 확인', exact: true }).click();
-    await page.getByRole('button', { name: '역할을 바꾼다', exact: true }).click();
+    await roleButton.click();
+    await roleYes.click();
     await page.locator(`#org-role-panel-${ownerId}`).getByText(/진행 중이거나 결과 미확인/, { exact: false }).first().waitFor();
     check('unrelated pending work blocks a self demotion with zero role POSTs', memberPosts().length === selfPostsBefore, memberPosts().slice(selfPostsBefore));
     await capture('self-blocked-pending-1280');
+    // The role window is a popup over the whole page: leave it (nothing was saved) before opening the account menu.
+    await page.keyboard.press('Escape');
+    await page.getByRole('alertdialog').getByRole('button', { name: '저장하지 않고 닫기', exact: true }).click();
+    await page.locator(`#org-role-panel-${ownerId}`).waitFor({ state: 'hidden' });
     // Reopen the popup: the frozen form retries the SAME create request and resolves the uncertainty.
     await accountMenuButton.click();
     await menu.waitFor();
@@ -595,8 +607,8 @@ async function runOrganizationRoleAudit() {
     const selfWriteBefore = memberPosts().length;
     await openEditor(ownerId);
     await page.locator(`#org-role-panel-${ownerId}`).getByRole('radio', { name: /조직 구성원/ }).check();
-    await page.getByRole('button', { name: '변경 확인', exact: true }).click();
-    await page.getByRole('button', { name: '역할을 바꾼다', exact: true }).click();
+    await roleButton.click();
+    await roleYes.click();
     const getRetry = page.getByRole('button', { name: '현재 역할 다시 확인', exact: true });
     await getRetry.waitFor();
     await getRetry.click();

@@ -8,6 +8,7 @@ const { source: axeSource } = require('axe-core');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
 const { defaultCaptureDir, prepareCaptureDir, ensureRunTmpDir, runStamp } = require('./capture-dir.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
+const { personButton } = require('./roster-filter-helpers.cjs');
 
 async function main() {
   const out = process.env.EVENTOUCH_CAPTURE_ROOT
@@ -34,7 +35,7 @@ async function main() {
     await page.addInitScript(() => { window.print = () => { window.__printCount = (window.__printCount || 0) + 1; }; });
     await page.goto(`${f.baseUrl}/console/events/${f.eventId}/participants`);
     await page.locator('#roster-search').fill(person.name);
-    await page.getByRole('button', { name: `${person.name} 참가자 상세`, exact: true }).click();
+    await personButton(page, person.name).click();
     const sheet = page.getByRole('dialog', { name: person.name });
     // 2026-12-23 (owner 시안): 명찰 인쇄 opens a popup over the participant sheet.
     const dialog = page.getByRole('dialog', { name: `${person.name}님 명찰 인쇄` });

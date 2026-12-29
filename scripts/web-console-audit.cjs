@@ -2629,7 +2629,7 @@ async function main() {
         await pendingBoxes.nth(1).check();
         if (!(await page.locator('#roster-approve-selected').innerText()).includes('신청 승인 2')) throw new Error('bulk action does not show the pending target count');
         await page.locator('#roster-approve-selected').click();
-        await confirmAction(page, '2명 승인');
+        await confirmAction(page, '승인');
         await page.getByText(/명을 승인했습니다/).first().waitFor({ timeout: 15000 });
         const after = await readBootstrap(helpers, baseUrl, extended.ownerCookie);
         const waiting = after.workspaces[eventId].participants.filter((person) => person.status === 'PENDING');

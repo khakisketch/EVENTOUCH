@@ -203,8 +203,8 @@ async function main() {
     await shared.getByText(/원래 화면에서 같은 요청을 다시 확인/).waitFor();
     await checkBasicsLock(true);
     await shared.getByRole('button', { name: '목록에서 지우기' }).click();
-    const dismiss = page.getByRole('dialog', { name: '처리 결과 확인에서 지우기' });
-    await dismiss.getByRole('button', { name: '목록에서 지우기' }).click();
+    const dismiss = page.getByRole('alertdialog', { name: '확인할 목록에서 지울까요?' });
+    await dismiss.getByRole('button', { name: '지우기', exact: true }).click();
     await dismiss.waitFor({ state: 'hidden' });
     await shared.getByRole('status').filter({ hasText: /목록에서 지웠습니다/ }).waitFor();
     assert.equal(await shared.getByRole('button', { name: '서버 처리 확인' }).count(), 0);

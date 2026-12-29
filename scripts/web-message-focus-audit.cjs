@@ -20,8 +20,7 @@ async function main() {
     // Reopened 2026-12-02 (V3.3 결정 3): the composer is three steps. Recipients are chosen inline in step 1; the record title lives
     // under 바꾸기 in step 2 (optional, auto-filled), so each helper shows the step it touches.
     const open = async () => {
-      await page.goto(`${f.baseUrl}/console/events/${f.eventId}/messages`);
-      await page.locator('#message-compose-open').click();
+      await page.goto(`${f.baseUrl}/console/events/${f.eventId}/messages/compose`);
       await openRecipientList(page);
       await page.getByRole('checkbox', { name: /보이는 \d+명 모두 고르기/ }).check();
       await messageStep(page, 2); // the next step opens once someone is chosen

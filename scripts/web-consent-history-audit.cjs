@@ -11,6 +11,7 @@ const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { openSheetManage } = require('./ui-journey-helpers.cjs');
+const { personButton } = require('./roster-filter-helpers.cjs');
 
 async function main() {
   const out = prepareCaptureDir(process.env.EVENTOUCH_CAPTURE_ROOT);
@@ -59,7 +60,7 @@ async function main() {
         const page = await context.newPage();
         await page.goto(`${fixture.baseUrl}/console/events/${fixture.eventId}/participants`);
         for (const [name, label] of [['감사 참가자 1', 'none'], ['감사 참가자 2', 'legacy'], ['합성 원문 참가자', 'known']]) {
-          await page.getByRole('button', { name: `${name} 참가자 상세` }).first().click();
+          await personButton(page, name).click();
           const dialog = page.getByRole('dialog');
           await dialog.waitFor();
           await openSheetManage(dialog);

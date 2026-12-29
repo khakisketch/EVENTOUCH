@@ -1,6 +1,4 @@
 'use strict';
-const { roParticle } = require('../apps/web/lib/korean-particle.cjs');
-
 // User-visible transitions for the persistent task and program panels.
 // Programs sit under kind tabs on the attendee screen: switch to the tab that
 // holds the program before looking for it.
@@ -45,122 +43,147 @@ async function openCreateSettings(page) {
   await details.waitFor({ state: 'visible' });
   if (!await details.evaluate(element => element.open)) await details.locator(':scope > summary').click();
 }
-// Settings basics editing lives in a drawer: open it before touching the
-// basics form. Idempotent when the drawer is already open.
-async function openSettingsBasics(page, timeout = 15000) {
-  // Reopened 2026-12-02 (V3.3 V35): the 수정 button sits on the 「기본 정보」 tab of 행사 설정.
-  if (!await page.locator('#set-name:visible').count()) {
-    await page.getByRole('tab', { name: /^기본 정보/ }).click({ timeout });
-    await page.getByRole('button', { name: '수정', exact: true }).click();
-  }
-  await page.locator('#set-name').waitFor({ state: 'visible', timeout });
+// ---- 하나씩 묻는 창 (StepDialog) ----
+// 창은 언제나 하나다. 예·아니요 창은 alertdialog, 나머지는 dialog라서 aria-modal로 찾는다.
+function topWindow(page) { return page.locator('[aria-modal="true"]').last(); }
+/** 지금 묻는 것이 key인 창(StepDialog의 stepKey)을 기다려 돌려준다. */
+async function atStep(page, key, timeout = 15000) {
+  const step = page.locator(`[data-step-dialog][data-step="${key}"]`).last();
+  await step.waitFor({ state: 'visible', timeout });
+  return step;
 }
-// Reopened 2026-12-02 (V3.3 V35): the 사용 기능 section is the 「운영 기능」 tab of 행사 설정; choosing it also opens the fold.
-async function openSettingsFeatures(page, timeout = 15000) {
-  await page.getByRole('tab', { name: /^운영 기능/ }).click({ timeout });
-  await page.locator('#settings-features').waitFor({ state: 'visible', timeout });
+/** 창 안의 버튼을 누른다. 넘어가는 중(aria-disabled)에는 기다린다. */
+async function pressStep(page, key, name, timeout = 15000) {
+  const step = await atStep(page, key, timeout);
+  await step.getByRole('button', { name, exact: typeof name === 'string' }).click({ timeout });
 }
-// Reopened 2026-11-20: 기본 정보 드로어는 뒤쪽 화면을 막는 모달이다. 작성 중인 값은 닫아도 남고('저장 안 됨'), 같은 드로어를 다시 열어 저장한다.
-// 뒤쪽 구역(참가 접수·사용 기능)을 조작하려면 먼저 닫아야 한다.
-async function closeSettingsBasics(page, timeout = 15000) {
-  await page.getByRole('dialog', { name: '기본 정보', exact: true }).getByRole('button', { name: '닫기', exact: true }).click();
-  await page.locator('#set-name').waitFor({ state: 'hidden', timeout });
+async function closeStep(page, timeout = 15000) {
+  const step = page.locator('[data-step-dialog]').last();
+  if (!await step.count()) return;
+  await step.getByRole('button', { name: '닫기', exact: true }).first().click({ timeout });
+  await page.locator('[data-step-dialog]').waitFor({ state: 'detached', timeout });
 }
-// 진행 단계 (owner 2026-12-14, AF6): 행사 설정의 「진행 단계」 탭은 없어졌고, 단계 전환은 개요 맨 위 「진행 단계」 카드
-// (section#event-stage)에서 한다. 예전 주소(#settings-stage)는 개요의 #event-stage로 넘어간다. 이 헬퍼는 지금 보는 행사의
-// 개요 #event-stage 로 가서(이미 거기면 그대로) 다음 단계 항목 패널이 열린 카드를 돌려준다 — 전환 버튼 「「X」로 바꾸기」와
-// 막힌 이유 안내(role=note)가 그 패널 안에 있다. 이름은 예전 호출처를 그대로 두려고 openStageFold 로 남긴다.
-async function openStageFold(page, timeout = 15000) {
+/** 줄·카드·제목 줄의 ⋯에서 하나를 고른다. */
+async function pickMenu(scope, name, timeout = 15000) {
+  await scope.locator('[data-row-menu]').first().click({ timeout });
+  const page = typeof scope.page === 'function' ? scope.page() : scope;
+  await page.getByRole('menuitem', { name, exact: typeof name === 'string' }).click({ timeout });
+}
+function eventAddress(page) {
   const match = /^(https?:\/\/[^/]+\/console\/events\/[^/?#]+)/.exec(page.url());
-  if (!match) throw new Error(`openStageFold needs a console event page, got ${page.url()}`);
-  const target = new URL(`${match[1]}#event-stage`);
+  if (!match) throw new Error(`needs a console event page, got ${page.url()}`);
+  return match[1];
+}
+// 행사 설정은 한 화면이다(owner 2026-12-28). 「행사 이름·날짜」 줄을 누르면 바꿀 것을 고르는 창이 열리고, 고른 것 하나만 묻는다.
+const BASICS_ROW = { name: '행사 이름', date: '날짜', time: '시간', client: '고객사', slug: '참가자 페이지 주소' };
+/** 「행사 이름·날짜」 창을 열고, key(name·date·time·client·slug)를 주면 그 질문까지 간다. 질문 창을 돌려준다. */
+async function openSettingsBasics(page, key, timeout = 15000) {
+  let list = page.locator('[data-step-dialog][data-step="basics"]');
+  if (!await list.isVisible().catch(() => false)) {
+    if (!/\/settings(?:[?#]|$)/.test(page.url())) await page.goto(`${eventAddress(page)}/settings`, { waitUntil: 'networkidle' });
+    await page.locator('[data-row="basics"]').getByRole('button', { name: /고치기/ }).first().click({ timeout });
+    list = await atStep(page, 'basics', timeout);
+  }
+  if (!key) return list;
+  await list.getByRole('button', { name: new RegExp(`^${BASICS_ROW[key]}`) }).click({ timeout });
+  return atStep(page, `basics-${key}`, timeout);
+}
+// 진행 단계는 행사 홈의 줄(기획 → 준비 → 진행 → 종료)이다. 다음 단계만 버튼이고, 누르면 가운데 창이 묻는다. 보관은 결과 보고서의 ⋯에서 한다.
+const STAGE_OF = { 기획: 'DRAFT', '운영 준비': 'READY', 준비: 'READY', '진행 중': 'LIVE', 진행: 'LIVE', 종료: 'ENDED', 보관: 'ARCHIVED' };
+const STAGE_DONE = { READY: '준비 단계로 넘어갔습니다. 참가자가 행사 페이지를 볼 수 있습니다.', LIVE: '행사를 시작했습니다. 이제 입장·퇴장을 받을 수 있습니다.' };
+async function openEventHome(page, timeout = 15000) {
+  const target = new URL(eventAddress(page));
   const here = new URL(page.url());
-  if (here.pathname !== target.pathname || here.hash !== '#event-stage') await page.goto(target.href, { waitUntil: 'networkidle' });
-  const card = page.locator('section#event-stage');
-  await card.waitFor({ state: 'visible', timeout });
-  const panel = card.locator('[role="region"][aria-label$=" 단계"]');
-  // The hash opens the next stage on arrival, one render later; a press on an already open step would close it.
-  if (!await panel.first().waitFor({ state: 'visible', timeout: Math.min(timeout, 4000) }).then(() => true, () => false)) {
-    // A plain visit leaves the bar closed.
-    await card.locator('li[data-state="next"] button').first().click({ timeout });
+  if (here.pathname !== target.pathname) await page.goto(target.href, { waitUntil: 'networkidle' });
+  const home = page.locator('[data-event-home]');
+  await home.waitFor({ state: 'visible', timeout });
+  return home;
+}
+/**
+ * 단계 넘기기를 시작해 마지막으로 묻는 창까지 간다: { step, confirm }. 확인은 finishStageTransition이 누른다(그 사이에 화면을 찍거나 요청을 가로챌 수 있게).
+ * 종료는 그 앞에 물어볼 것(승인 대기 · 열린 이벤트 · 만족도 평가)이 있으면 answers대로 답하고 지나간다.
+ */
+async function startStageTransition(page, stageLabel, { pending = 'leave', events = 'close', survey = 'keep', timeout = 15000 } = {}) {
+  const to = STAGE_OF[stageLabel] ?? stageLabel;
+  if (to === 'ARCHIVED') {
+    await openEventClose(page, timeout);
+    if (await waitForStep(page, ['events', 'archive'], timeout) === 'events') await pressStep(page, 'events', /(?:이벤트|모두) 닫기$/, timeout);
+    const step = await atStep(page, 'archive', timeout);
+    return { to, step, confirm: step.getByRole('button', { name: '보관하기', exact: true }) };
   }
-  await panel.first().waitFor({ state: 'visible', timeout });
-  return card;
-}
-// 결과 분석 (보고서 화면): 저장된 보고서를 열어 둔 동안 「최근 결과 집계 확인」 접힘 안에 있다(보고서가 없거나 만드는 중이면 열려 있다).
-// 이미 보이면 그대로 두고, 접혀 있으면 그 접힘을 펼친 뒤 분석 영역을 돌려준다.
-async function openReportAnalysis(page, timeout = 15000) {
-  const analysis = page.locator('[data-workspace-section="reports-analysis"]');
-  await analysis.waitFor({ state: 'attached', timeout });
-  const summary = page.locator('summary').filter({ hasText: '최근 결과 집계 확인' });
-  // On a phone, with a report open, the live analysis sits on the 「보고서 설정」 pane of the 보고서 작업 화면 switch.
-  if (!await analysis.isVisible() && !await summary.isVisible()) {
-    const settingsPane = page.getByRole('group', { name: '보고서 작업 화면' }).getByRole('button', { name: '보고서 설정', exact: true });
-    if (await settingsPane.isVisible()) await settingsPane.click({ timeout });
+  const home = await openEventHome(page, timeout);
+  await home.locator(`[data-stage-next="${to}"]`).click({ timeout });
+  if (to !== 'ENDED') {
+    const step = await atStep(page, to === 'READY' ? 'ready' : 'live', timeout);
+    return { to, step, confirm: step.getByRole('button', { name: to === 'READY' ? '준비로 넘어가기' : '행사 시작', exact: true }) };
   }
-  if (!await analysis.isVisible()) await summary.click({ timeout });
-  await analysis.waitFor({ state: 'visible', timeout });
-  return analysis;
+  const step = await walkToEnd(page, { pending, events, survey, timeout });
+  return { to, step, confirm: step.getByRole('button', { name: '행사 종료하기', exact: true }) };
 }
-// 개요 「진행 단계」 카드에서 다음 단계 전환을 시작한다: 「「X」로 바꾸기」를 눌러 2단계 확인(「전환 · X 단계로」)을 띄운다.
-// 확인 버튼을 누르는 쪽은 finishStageTransition 이다(그 사이에 스크린샷·요청 가로채기를 끼울 수 있게 둘로 나눴다).
-async function startStageTransition(page, stageLabel, timeout = 15000) {
-  const card = await openStageFold(page, timeout);
-  await card.getByRole('button', { name: `「${stageLabel}」${roParticle(stageLabel)} 바꾸기`, exact: true }).click({ timeout });
-  // The confirmation is a popup in the middle of the screen (owner 2026-12-22), not a second step inside the card.
-  const confirm = page.getByRole('alertdialog').getByRole('button', { name: `전환 · ${stageLabel} 단계로`, exact: true });
-  await confirm.waitFor({ state: 'visible', timeout });
-  return { card, confirm };
+async function waitForStep(page, keys, timeout = 15000) {
+  const found = page.locator(keys.map((key) => `[data-step-dialog][data-step="${key}"]`).join(', ')).last();
+  await found.waitFor({ state: 'visible', timeout });
+  return found.getAttribute('data-step');
 }
-// 확인을 누르고, 카드가 새 단계(「지금 · X」)로 다시 그려질 때까지 기다린다. 전환 성공은 응답이 아니라 서버 상태로 증명된다
-// (개요는 전환 뒤 다시 읽으므로, 호출한 감사가 DB·API의 stage 도 따로 확인한다).
-async function finishStageTransition(card, confirm, stageLabel, timeout = 15000) {
+/** 행사 마감 창에서 「행사를 종료할까요?」까지 답하며 간다. */
+async function walkToEnd(page, { pending = 'leave', events = 'close', survey = 'keep', timeout = 15000 } = {}) {
+  let before = '';
+  for (let turn = 0; turn < 8; turn += 1) {
+    if (before) await page.waitForFunction((key) => ![...document.querySelectorAll('[data-step-dialog]')].some((step) => step.dataset.step === key), before, { timeout });
+    const key = await waitForStep(page, ['early', 'pending', 'events', 'survey', 'end'], timeout);
+    const step = await atStep(page, key, timeout);
+    if (key === 'end') return step;
+    if (key === 'early') await step.getByRole('button', { name: '마감하기', exact: true }).click({ timeout });
+    else if (key === 'pending') {
+      await step.locator(`[data-choice="${pending}"]`).click({ timeout });
+      await step.getByRole('button', { name: pending === 'leave' ? '다음' : /명 (승인|신청 취소)하기$/, exact: pending === 'leave' }).click({ timeout });
+    } else if (key === 'events') await step.getByRole('button', { name: events === 'close' ? /(?:이벤트|모두) 닫기$/ : '그대로 두기' }).click({ timeout });
+    else await step.locator(`[data-choice="${survey}"]`).click({ timeout });
+    before = key;
+  }
+  throw new Error('the closing window never asked whether to end the event');
+}
+/** 확인을 누르고, 화면이 새 단계로 바뀔 때까지 기다린다. 서버에 정말 저장됐는지는 부른 쪽이 따로 확인한다. */
+async function finishStageTransition(page, { to, confirm }, timeout = 20000) {
   await confirm.click({ timeout });
-  await card.getByText(`지금 · ${stageLabel}`, { exact: true }).waitFor({ state: 'visible', timeout });
+  if (to === 'ENDED') {
+    if (await waitForStep(page, ['report', 'done'], timeout) === 'report') await pressStep(page, 'report', /^(나중에 만들기|만들어 둔 보고서 쓰기)$/, timeout);
+    await pressStep(page, 'done', '확인', timeout);
+  } else if (to === 'ARCHIVED') await pressStep(page, 'archived', '확인', timeout);
+  else await page.getByText(STAGE_DONE[to], { exact: true }).first().waitFor({ state: 'visible', timeout });
+  await page.locator('[data-step-dialog]').waitFor({ state: 'detached', timeout });
 }
-// 저장된 보고서 고르기: 보고서 탭은 「보고서 이력 · N개」 안에 있다(2026-12-25부터 펼친 채로 시작). 접어 두었으면 펼치고 탭을 눌러 보고서 문서를 연다.
-// 2026-12-25: 이력은 편집기 아래(「보고서 설정」 칸)로 옮겨 갔다. 휴대폰에서 보고서가 열려 있으면 그 칸을 먼저 고르고, 고른 뒤에는 「슬라이드」로 돌아온다.
-async function showReportHistory(page, history, timeout) {
-  await history.waitFor({ state: 'attached', timeout });
-  if (await history.locator(':scope > summary').isVisible()) return false;
-  const pane = page.getByRole('group', { name: '보고서 작업 화면' }).getByRole('button', { name: '보고서 설정', exact: true });
-  const switched = await pane.isVisible();
-  if (switched) await pane.click({ timeout });
-  await history.waitFor({ state: 'visible', timeout });
-  return switched;
-}
-function reportHistory(page) {
-  return page.locator('details').filter({ has: page.locator(':scope > summary', { hasText: /^보고서 이력/ }) }).first();
-}
+// 결과 보고서는 보고서 하나를 바로 편다. 다른 보고서 고르기·새로 만들기·행사 마감은 제목 줄의 ⋯ 안에 있다(owner 2026-12-28: 접어 둔 이력 없음).
+function reportBar(page) { return page.locator('[data-report-bar]'); }
+/** ⋯ → 보고서 설정에서 저장된 보고서를 고른다. 보고서가 하나뿐이면 이미 펴져 있다. */
 async function selectSavedReport(page, name, timeout = 15000) {
-  const tab = page.getByRole('tab', { name });
-  // A closed <details> is not in the accessibility tree, so the tab cannot be waited for until the fold is open.
-  const history = reportHistory(page);
-  const switched = await showReportHistory(page, history, timeout);
-  if (!await history.evaluate((element) => element.open)) await history.locator(':scope > summary').click({ timeout });
-  await tab.first().click({ timeout });
-  if (switched) await page.getByRole('group', { name: '보고서 작업 화면' }).getByRole('button', { name: '슬라이드', exact: true }).click({ timeout });
+  await reportBar(page).waitFor({ state: 'visible', timeout });
+  await pickMenu(reportBar(page), '보고서 설정', timeout);
+  const step = await atStep(page, 'settings', timeout);
+  const choice = step.locator('[data-choice]').filter({ hasText: name }).first();
+  if (await choice.count() && await choice.getAttribute('aria-pressed') !== 'true') await choice.click({ timeout });
+  else await step.getByRole('button', { name: '닫기', exact: true }).click({ timeout });
+  await page.locator('[data-step-dialog]').waitFor({ state: 'detached', timeout });
 }
-// 보고서 만들기 대화상자를 연다. 저장된 보고서가 없거나 자료를 읽을 수 없으면 목록 머리의 「보고서 만들기」가 보이고,
-// 저장된 보고서가 있으면 그 줄이 숨겨지므로 「보고서 이력」 접힘의 「보고서 추가」로 연다.
+/** 「결과 보고서를 만들까요?」 창을 연다: 보고서가 없으면 빈 화면의 버튼, 있으면 ⋯ → 보고서 설정 → 지금 숫자로 새로 만들기. */
 async function startReportCreate(page, timeout = 15000) {
   const direct = page.getByRole('button', { name: '보고서 만들기', exact: true }).first();
-  if (await direct.isVisible()) { await direct.click({ timeout }); return; }
-  const history = reportHistory(page);
-  const add = page.getByRole('button', { name: '보고서 추가', exact: true });
-  if (!await add.isVisible()) {
-    await showReportHistory(page, history, timeout);
-    if (!await history.evaluate((element) => element.open)) await history.locator(':scope > summary').click({ timeout });
+  await direct.or(reportBar(page)).first().waitFor({ state: 'visible', timeout });
+  if (await direct.isVisible()) await direct.click({ timeout });
+  else {
+    await pickMenu(reportBar(page), '보고서 설정', timeout);
+    await pressStep(page, 'settings', '지금 숫자로 새로 만들기', timeout);
   }
-  await add.click({ timeout });
+  return atStep(page, 'make', timeout);
 }
-// 행사 마감 구역으로 간다. 보고서 화면에서 「행사 마감」 탭은 선택됐을 때만 그려지고, 보고서 칸에서는 제목 옆 「행사 마감 확인」
-// (종료 뒤에는 「행사 보관 확인」) 링크가 그리로 보낸다.
+/** 행사 마감 창을 연다(종료한 행사에서는 「행사 보관」). 보고서가 있으면 제목 줄의 ⋯, 없으면 빈 화면의 버튼이다. */
 async function openEventClose(page, timeout = 15000) {
-  const tab = page.getByRole('tab', { name: '행사 마감', exact: true });
-  if (await tab.count()) await tab.click({ timeout });
-  else await page.getByRole('link', { name: /^행사 (마감|보관) 확인$/ }).click({ timeout });
-  await page.locator('#event-close').waitFor({ state: 'visible', timeout });
+  if (!/\/reports(?:[?#]|$)/.test(page.url())) await page.goto(`${eventAddress(page)}/reports`, { waitUntil: 'networkidle' });
+  const direct = page.getByRole('button', { name: /^행사 (마감|보관)$/ }).first();
+  await direct.or(reportBar(page)).first().waitFor({ state: 'visible', timeout });
+  if (await direct.isVisible()) await direct.click({ timeout });
+  else await pickMenu(reportBar(page), /^행사 (마감|보관)$/, timeout);
+  await page.locator('[data-step-dialog]:not([data-step="loading"])').last().waitFor({ state: 'visible', timeout });
 }
 // 행사 안내(/event/<slug>)의 「행사 소개」는 접혀 있다(AD1). 닫혀 있으면 펼쳐서 소개 글이 보이게 한다.
 async function openGuideIntro(page, timeout = 15000) {
@@ -169,33 +192,44 @@ async function openGuideIntro(page, timeout = 15000) {
   if (!await fold.evaluate((element) => element.open)) await fold.locator(':scope > summary').click({ timeout });
   return fold;
 }
-// 발송 기록 상세 (메시지 화면): 행의 「자세히」(실패한 줄은 「이유 보기」)를 누르면 「메시지 자세히」 팝업이 열린다. 한 번에 하나만 열리고 뒤 화면을 막으므로
-// 다른 행을 열기 전에 닫아야 한다. 행에는 대표 상태 알약 하나만 있고, 발송 실행·예약 취소·내용·대상 불러오기 같은 동작과
-// 막힘 사유·수신자별 상태는 모두 이 서랍 안에 있다.
-function campaignDrawer(page) { return page.getByRole('dialog', { name: '메시지 자세히', exact: true }); }
+// 보낸 내역의 자세히: 줄의 버튼(「자세히」, 못 보낸 줄은 「이유 보기」, 때가 된 예약은 ⋯ 안의 「자세히」)을 누르면 가운데 창이 열린다.
+// 예약 취소·예약 고치기·이 내용으로 새로 쓰기·결과 다시 확인과 받는 사람별 상태는 모두 이 창 안에 있다. 목록은 「알림톡 | 문자」로 나뉜다(owner 2026-12-28).
+function campaignDrawer(page) { return page.locator('[aria-modal="true"]').filter({ has: page.locator('[data-sent-detail]') }); }
 async function closeCampaignDetail(page, timeout = 15000) {
-  const drawer = campaignDrawer(page);
-  if (!await drawer.count()) return;
-  // 2026-12-23: the popup has a header 닫기 and a footer 닫기; either closes it.
-  await drawer.getByRole('button', { name: '닫기', exact: true }).last().click({ timeout });
-  await drawer.waitFor({ state: 'hidden', timeout });
+  const detail = campaignDrawer(page);
+  if (!await detail.count()) return;
+  await detail.locator('[data-dialog-close]').click({ timeout });
+  await detail.waitFor({ state: 'detached', timeout });
+}
+/** 제목이 title인 줄을 찾는다. 지금 보는 쪽에 없으면 다른 쪽(알림톡 ↔ 문자)으로 바꾼다. */
+async function sentRow(page, title, timeout = 15000) {
+  await page.locator('[data-sent-history]').waitFor({ state: 'visible', timeout });
+  const row = page.locator('[data-history-row]').filter({ hasText: title }).first();
+  if (!await row.count()) {
+    const other = await page.locator('[data-sent-history]').getAttribute('data-sent-history') === 'ALIMTALK' ? 'TEXT' : 'ALIMTALK';
+    await page.locator(`[data-seg="${other}"]`).click({ timeout });
+  }
+  await row.waitFor({ state: 'visible', timeout });
+  return row;
 }
 async function openCampaignDetail(page, title, timeout = 15000) {
   await closeCampaignDetail(page, timeout);
-  const row = page.locator('[data-history-row]').filter({ hasText: title }).first();
-  await row.getByRole('button', { name: /(자세히|이유 보기)$/ }).click({ timeout });
-  const drawer = campaignDrawer(page);
-  await drawer.getByRole('heading', { name: title, exact: true }).waitFor({ state: 'visible', timeout });
-  return drawer;
+  const row = await sentRow(page, title, timeout);
+  const open = row.getByRole('button', { name: /(자세히|이유 보기)$/ });
+  if (await open.count()) await open.click({ timeout });
+  else await pickMenu(row, '자세히', timeout);
+  const detail = campaignDrawer(page);
+  await detail.waitFor({ state: 'visible', timeout });
+  return detail;
 }
 // 콘솔 첫 진입 (AF1, owner 2026-12-14): 진행 중인 행사가 딱 하나면 탭에서 처음 /console 에 들어올 때 그 행사의 개요로 바로 열리고,
 // 그 표시는 탭(sessionStorage)에 남아 다음부터는 목록(#console-event-directory)이 보인다. 이 헬퍼는 그 첫 진입을 실제로 한 번 거친다:
-// /console 로 가서 개요(#event-metrics-heading 이나 진행 단계 카드) 또는 목록 중 먼저 나타나는 쪽을 기다리고 어느 쪽인지 돌려준다.
+// /console 로 가서 행사 홈([data-event-home]) 또는 목록 중 먼저 나타나는 쪽을 기다리고 어느 쪽인지 돌려준다.
 // 호출 뒤 /console 에 다시 가면 목록이 보인다.
 async function settleConsoleLanding(page, baseUrl, timeout = 20000) {
   await page.goto(`${baseUrl}/console`, { waitUntil: 'networkidle', timeout });
   const directory = page.locator('#console-event-directory');
-  const overview = page.locator('section#event-stage');
+  const overview = page.locator('[data-event-home]');
   await directory.or(overview).first().waitFor({ state: 'visible', timeout });
   return (await overview.isVisible()) ? 'overview' : 'directory';
 }
@@ -208,11 +242,8 @@ async function printedDeckText(page, timeout = 15000) {
   await deck.close();
   return text;
 }
-// 보고서 편집기: 새 보고서는 가운데 팝업(2026-12-23), 이미 있는 보고서는 오른쪽 칸(aside)이다. 있는 보고서의 제목 입력(#report-title)은
-// 2026-12-25 보고서 줄로 옮겨 갔고(form 속성으로 같은 폼), 편집기에는 폼(#report-edit-form)이 남는다.
-function reportEditor(page) {
-  return page.locator('aside, [role="dialog"]').filter({ has: page.locator('#report-title, #report-edit-form') });
-}
+// 펴 둔 보고서: 제목 칸(#report-title)은 제목 줄에, 저장 폼(#report-edit-form)과 슬라이드는 그 아래에 있다. 새로 만들기는 startReportCreate가 여는 창이다.
+function reportEditor(page) { return page.locator('#report-detail'); }
 // 공지·일정 작성 팝업(2026-12-23): 목록 위에 뜨는 가운데 팝업이다.
 function contentEditor(page) {
   return page.getByRole('dialog').filter({ has: page.locator('#content-notice-form, #content-program-form') });
@@ -223,8 +254,7 @@ async function closeContentEditor(page) {
   await editor.getByRole('button', { name: '닫기', exact: true }).click();
   await editor.waitFor({ state: 'detached' });
 }
-// A created report's draft editor opens in the same place at once, so "the editor is gone" is only a passing moment:
-// the lasting result is the edit form of the new report.
+// 만든 보고서는 같은 자리에서 바로 고칠 수 있게 열린다: 제목 칸이 그 제목이 되면 만들어진 것이다.
 async function reportCreated(page, title, timeout = 30000) {
   await page.waitForFunction((want) => { const input = document.getElementById('report-title'); return input?.form?.id === 'report-edit-form' && input.value === want; }, title, { timeout });
 }
@@ -304,24 +334,30 @@ async function confirmAction(page, name) {
   await button.click();
   await page.waitForFunction((element) => !element.isConnected, handle);
 }
-// 왼쪽 메뉴의 묶음(문자·알림톡 …)은 여닫는 줄이다. 닫혀 있으면 펼치고, 그 안의 화면 링크를 돌려준다.
+// 왼쪽 메뉴는 큰 주제 여덟 줄이다(owner 2026-12-28: 펼치는 줄 없음). pageId가 든 주제의 줄을 돌려준다. 누르면 그 주제의 첫 화면이 열린다.
 async function openMenuPage(page, pageId) {
-  const group = consoleNav.EVENT_MENU_GROUPS.find((item) => item.items.includes(pageId));
-  const toggle = page.locator(`[data-section-toggle="${group.id}"]:visible`).first();
-  await toggle.waitFor();
-  if (await toggle.getAttribute('aria-expanded') !== 'true') await toggle.click();
-  const link = page.locator(`[data-section-page="${pageId}"]:visible`).first();
+  const link = page.locator(`[data-menu-section="${consoleNav.sectionOf(pageId).id}"]:visible`).first();
   await link.waitFor();
   return link;
 }
-// 참가자 상세 시트의 작업은 모두 보이는 버튼이다(owner 2026-12-22: 메뉴·접힘 없음). 예전 이름의 두 함수는 그 구역이 그려졌는지만 기다린다.
+/** 제목 아래 탭 하나. 확인할 것이 있으면 이름 뒤에 표시가 붙으므로 보이는 이름으로 찾는다. */
+function menuTab(page, pageId) {
+  return page.locator('[data-section-tabs] a').filter({ has: page.getByText(consoleNav.CONSOLE_PAGES[pageId].label, { exact: true }) });
+}
+/** 주제의 줄을 누르고, 첫 화면이 아니면 제목 아래 탭까지 눌러 pageId 화면으로 간다. */
+async function goMenuPage(page, pageId, options = {}) {
+  await (await openMenuPage(page, pageId)).click(options);
+  const group = consoleNav.sectionOf(pageId);
+  if (group.items[0] !== pageId) await menuTab(page, pageId).click(options);
+}
+// 참가자 자세히 창의 할 일은 「더 할 수 있는 일」에 모두 보이는 버튼이다(메뉴·접힘 없음). 두 함수는 그 구역이 그려졌는지만 기다린다.
 async function openSheetMoreMenu(scope) {
   await openSheetManage(scope);
   return true;
 }
 
 async function openSheetManage(scope) {
-  await scope.getByRole('heading', { name: '추가 관리', exact: true }).first().waitFor();
+  await scope.getByRole('heading', { name: '더 할 수 있는 일', exact: true }).first().waitFor();
 }
 
 // 기록 이름은 보내기 전 확인 팝업 안에서 바꾼다(「바꾸기」). 팝업이 닫혀 있으면 연다.
@@ -422,27 +458,36 @@ async function waitForDialogExitFocus(page, trigger, timeout = 5000) {
   await page.getByRole('dialog').waitFor({ state: 'hidden', timeout });
   await page.waitForFunction(element => element === document.activeElement, await trigger.elementHandle(), { polling: 'raf', timeout });
 }
-// 페이지 꾸미기 has two tabs (시안 06): 「페이지 구성」 (?view=compose, 홈에 표시할 내용) and 「화면 디자인」 (?view=design), whose rows open one
-// panel each. A field's id only exists once its panel is open. Moves to 「화면 디자인」 in the app (drafts stay), then opens the panel.
+// 화면 꾸미기의 「자세한 설정」(/page)은 한 목록이다: 레이아웃·배경은 목록에 바로 있고, 나머지는 줄을 누르면 같은 자리에서 열린다.
+// 칸의 id는 그 구역을 열어야 생긴다. 다른 구역이 열려 있으면 목록으로 돌아가서 연다(적던 값은 남는다).
 const STUDIO_PANEL = {
   banner: { row: /^배너/u, title: '배너' },
   text: { row: /^제목과 문구/u, title: '제목과 문구' },
+  blocks: { row: /^홈에 표시할 내용/u, title: '홈에 표시할 내용' },
   menus: { row: /^홈 메뉴/u, title: '홈 메뉴' },
   exposure: { row: /^소개와 공개 범위/u, title: '소개와 공개 범위' },
 };
+/** 레이아웃과 배경이 있는 목록으로 돌아간다. `until`이 지금 열린 구역이면 거기서 멈춘다. */
+async function openStudioList(page, until) {
+  const heading = page.locator('#theme-panel-title');
+  const list = page.locator('#theme-list-title');
+  await heading.or(list).first().waitFor();
+  while (!await list.isVisible()) {
+    const now = (await heading.innerText()).trim();
+    if (now === until) return false;
+    await page.locator('#theme-edit section[aria-labelledby="theme-panel-title"] > button').first().click();
+    await page.waitForFunction((was) => document.getElementById('theme-panel-title')?.textContent?.trim() !== was, now);
+  }
+  return true;
+}
+/** 「변경 사항 검토」를 눌러 여는 「이대로 게시할까요?」 창. 여기서 「게시하기」를 눌러야 게시한다. */
+async function studioReview(page) {
+  await page.getByRole('button', { name: '변경 사항 검토', exact: true }).click();
+  return atStep(page, 'publish');
+}
 async function openStudioPanel(page, key) {
   const { row, title } = STUDIO_PANEL[key];
-  const heading = page.locator('#theme-panel-title');
-  if (await heading.isVisible().catch(() => false)) {
-    if ((await heading.innerText()).trim() === title) return;
-  }
-  if (new URL(page.url()).searchParams.get('view') !== 'design') {
-    await page.getByRole('navigation', { name: '행사 안내 페이지 화면' }).getByRole('link', { name: '화면 디자인', exact: true }).click();
-    await page.waitForURL((url) => url.searchParams.get('view') === 'design');
-  }
-  const back = page.locator('#theme-edit').getByRole('button', { name: '설정', exact: true });
-  await page.locator('#theme-edit').getByRole('button', { name: row }).or(back).first().waitFor();
-  if (await back.isVisible()) await back.click();
+  if (!await openStudioList(page, title)) return;
   await page.locator('#theme-edit').getByRole('button', { name: row }).click();
   await page.locator('#theme-panel-title', { hasText: title }).waitFor();
 }
@@ -519,6 +564,56 @@ function contentTab(page, word) {
     async waitFor() { await page.locator('#content-panel').waitFor({ state: 'attached' }); },
   };
 }
+// ---- 공지사항 · 일정 · 행사장 정보 (행사 설정) ----
+// 공지는 제목 → 내용 → 「어느 화면에 띄울까요?」 차례로 묻고, 내용까지 답하면 저장된다(아직 아무 데도 안 나온다).
+// 일정과 행사장 정보는 줄을 누르면 그것 하나만 묻고 바로 저장한다(owner 2026-12-28).
+async function openNotices(page, timeout = 15000) {
+  await page.goto(`${eventAddress(page)}/content`, { waitUntil: 'networkidle' });
+  await page.getByRole('heading', { name: pageTitle('content'), exact: true, level: 1 }).waitFor({ state: 'visible', timeout });
+}
+/** 공지사항 목록의 한 줄. */
+function noticeRow(page, title) { return page.locator('li[data-row]').filter({ has: page.getByRole('heading', { name: title, exact: true }) }); }
+/** 새 공지의 제목과 내용을 적고 화면을 고르는 창까지 간다. body가 함수면 글 쓰는 칸을 받아 직접 적는다. */
+async function writeNotice(page, title, body, timeout = 15000) {
+  await page.locator('[data-notice-write]').first().click({ timeout });
+  await (await atStep(page, 'notice-title', timeout)).getByLabel('공지 제목', { exact: true }).fill(title);
+  await pressStep(page, 'notice-title', '다음', timeout);
+  const step = await atStep(page, 'notice-body', timeout);
+  const editor = step.locator('#notice-body');
+  await editor.waitFor({ state: 'visible', timeout });
+  if (typeof body === 'function') await body(editor, step);
+  else { await editor.click({ timeout }); await page.keyboard.type(body); }
+  await pressStep(page, 'notice-body', '다음', timeout);
+  return atStep(page, 'where', timeout);
+}
+/** 「어느 화면에 띄울까요?」에서 places만 고른다('main' 또는 TV id). 참가자 휴대폰에는 늘 함께 올라간다. 띄우기 버튼을 돌려준다. */
+async function pickPlaces(page, places = [], timeout = 15000) {
+  const where = await atStep(page, 'where', timeout);
+  const choices = where.locator('button[data-choice]:not([data-choice="phones"])');
+  for (let index = 0; index < await choices.count(); index += 1) {
+    const choice = choices.nth(index);
+    const key = (await choice.getAttribute('data-choice')).replace(/^screen:/, '');
+    if (await choice.isEnabled() && (await choice.getAttribute('aria-pressed') === 'true') !== places.includes(key)) await choice.click({ timeout });
+  }
+  return where.getByRole('button', { name: /곳에 띄우기$/ });
+}
+/** 고른 화면에 띄우고 「공지가 나오고 있습니다」까지 확인하고 닫는다. */
+async function showNotice(page, places = [], timeout = 15000) {
+  await (await pickPlaces(page, places, timeout)).click({ timeout });
+  await pressStep(page, 'on', '확인', timeout);
+  await page.locator('[data-step-dialog]').waitFor({ state: 'detached', timeout });
+}
+/** 「바꿀 것을 누르세요」 창에서 줄 하나를 눌러 그 질문으로 간다. 줄의 이름은 작은 글자로 적힌 것이다. */
+async function openLine(page, list, label, step, timeout = 15000) {
+  await (await atStep(page, list, timeout)).locator('button').filter({ has: page.locator('small').getByText(label, { exact: true }) }).click({ timeout });
+  return atStep(page, step, timeout);
+}
+/** 행사 설정의 한 줄(basics · schedule · venue …)을 연다. 이미 그 화면이면 다시 읽지 않는다. */
+async function openPart(page, part, timeout = 15000) {
+  if (!/\/settings(?:[?#]|$)/.test(page.url())) await page.goto(`${eventAddress(page)}/settings`, { waitUntil: 'networkidle' });
+  await page.locator(`[data-row="${part}"]`).getByRole('button').click({ timeout });
+  return atStep(page, part, timeout);
+}
 // 2026-12-16: 게시·게시 내리기가 성공하면 검토 창이 닫히고 「게시 완료」 알림창이 뜬다. 이전 감사의 「창이 사라짐」은
 // 이제 「완료 알림이 뜨고 확인으로 닫히면 창이 하나도 없음」이다. optional은 응답 유실 복구처럼 같은 영수증을 되받는 길용이다.
 async function settlePublished(page, { optional = false } = {}) {
@@ -531,6 +626,23 @@ async function settlePublished(page, { optional = false } = {}) {
 // v1.2 menu: audits read row names, groups and routes from the menu module (the proposal's p21 sidebar) instead of spelling them.
 // tests/web-console-menu-proposal.test.cjs is the one place that spells the proposal's words.
 const consoleNav = require('../apps/web/app/console/console-navigation.ts');
+/** 팀원 초대: 이름 → 이메일 → 역할 → 맡을 행사까지 답하고, 「초대하기」를 누르기 전의 요약 창을 돌려준다. event: 행사 id 또는 '' (나중에 정하기). */
+async function inviteMember(page, { name, email, role = 'MANAGER', event = '' }) {
+  await page.getByRole('button', { name: '팀원 초대', exact: true }).first().click();
+  await (await atStep(page, 'name')).locator('#invite-name').fill(name);
+  await pressStep(page, 'name', '다음');
+  await (await atStep(page, 'email')).locator('#invite-email').fill(email);
+  await pressStep(page, 'email', '다음');
+  await (await atStep(page, 'role')).locator(`[data-choice="${role}"]`).click();
+  const next = await waitForStep(page, ['event', 'review']);
+  if (next === 'event') {
+    if (event) await (await atStep(page, 'event')).locator(`[data-choice="${event}"]`).click();
+    else await pressStep(page, 'event', '나중에 정하기');
+  }
+  return atStep(page, 'review');
+}
+/** 처리 결과 확인·활동 기록에 나오는 명령의 이름. 제품과 같은 표에서 읽는다. */
+const commandName = (command) => require('../apps/web/lib/command-names.ts').COMMAND_NAMES[command];
 /** The h1 of a page id (a tab page shows its row's title; since 2026-12-21 a tab label may differ from the title: 입장·퇴장 / 참가자 입장·퇴장). */
 function menuTitle(pageId) { return consoleNav.CONSOLE_PAGES[consoleNav.railPageFor(pageId)].title; }
 /** The title a page id carries on its own (a tab keeps its tab name): pageTitle('analysis') === '기간 분석'. */
@@ -540,4 +652,12 @@ function menuGroups() { return consoleNav.EVENT_MENU_GROUPS.map((group) => ({ id
 /** The route of a page id for an event, e.g. menuPath('programsQuiz', id) === `/console/events/${id}/programs/quiz`. */
 function menuPath(pageId, eventId) { return consoleNav.consolePageHref(pageId, eventId); }
 
-module.exports = { settleAnimations, reportCreated, printedDeckText, openMenuPage, selectedRecipients, filterRecipients, openSendReview, setMessageTitle, setSimulate, confirmAction, menuTitle, pageTitle, menuGroups, menuPath, consoleNav, settlePublished, contentTab, settleConsoleLanding, selectSavedReport, startStageTransition, finishStageTransition, openReportAnalysis, reportEditor, contentEditor, closeContentEditor, openGuideIntro, startReportCreate, campaignDrawer, closeCampaignDetail, openCampaignDetail, openEventClose, openSettingsFeatures, messageGoStep, confirmMessageSend, openStageFold, openSheetManage, openSheetMoreMenu, closeRecipientList, closeSettingsBasics, openLocationEditor, openSetupFold, settleLayout, openStudioPanel, selectDrawStage, openTemplatesPage, openProgram, programSection, selectTask, openCreateSettings, openSettingsBasics, chooseRadio, messageStep, openMessagePanel, closeMessagePanel, openMessageMore, openMessagePreview, closeMessagePreview, openTemplatePicker, chooseScheduleDate, openRecipientList, waitForDialogExitFocus };
+/** 적던 창을 닫으려 할 때 묻는 창(LeaveConfirm)에 답한다. unsure: 보낸 요청이 저장됐는지 아직 모를 때의 물음. */
+async function answerLeave(page, answer, { unsure = false, timeout = 15000 } = {}) {
+  const ask = page.getByRole('alertdialog').filter({ hasText: unsure ? '확인하지 않고 닫을까요?' : '저장하지 않고 닫을까요?' });
+  await ask.waitFor({ state: 'visible', timeout });
+  await ask.getByRole('button', { name: answer, exact: true }).click({ timeout });
+  await ask.waitFor({ state: 'detached', timeout });
+}
+
+module.exports = { answerLeave, openNotices, noticeRow, writeNotice, pickPlaces, showNotice, openLine, openPart, inviteMember, commandName, openStudioList, studioReview, topWindow, atStep, waitForStep, pressStep, closeStep, pickMenu, eventAddress, openEventHome, walkToEnd, reportBar, sentRow, menuTab, goMenuPage, settleAnimations, reportCreated, printedDeckText, openMenuPage, selectedRecipients, filterRecipients, openSendReview, setMessageTitle, setSimulate, confirmAction, menuTitle, pageTitle, menuGroups, menuPath, consoleNav, settlePublished, contentTab, settleConsoleLanding, selectSavedReport, startStageTransition, finishStageTransition, reportEditor, contentEditor, closeContentEditor, openGuideIntro, startReportCreate, campaignDrawer, closeCampaignDetail, openCampaignDetail, openEventClose, messageGoStep, confirmMessageSend, openSheetManage, openSheetMoreMenu, closeRecipientList, openLocationEditor, openSetupFold, settleLayout, openStudioPanel, selectDrawStage, openTemplatesPage, openProgram, programSection, selectTask, openCreateSettings, openSettingsBasics, chooseRadio, messageStep, openMessagePanel, closeMessagePanel, openMessageMore, openMessagePreview, closeMessagePreview, openTemplatePicker, chooseScheduleDate, openRecipientList, waitForDialogExitFocus };

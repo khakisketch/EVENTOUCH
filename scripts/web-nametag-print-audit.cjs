@@ -8,6 +8,7 @@ const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
 const { defaultCaptureDir, prepareCaptureDir, ensureRunTmpDir, runStamp } = require('./capture-dir.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
 const { confirmInitialStaffDesk, typeTicket } = require('./audit-staff-direction.cjs');
+const { personButton } = require('./roster-filter-helpers.cjs');
 
 async function main() {
   const out = process.env.EVENTOUCH_CAPTURE_ROOT
@@ -102,7 +103,7 @@ async function main() {
     await page.goto(`${fixture.baseUrl}/console/events/${fixture.eventId}/participants`, { waitUntil: 'networkidle' });
     async function openRosterTag(identity) {
       await page.locator('#roster-search').fill(identity.name);
-      await page.getByRole('button', { name: `${identity.name} 참가자 상세`, exact: true }).click();
+      await personButton(page, identity.name).click();
       await page.getByRole('dialog').getByRole('button', { name: '명찰 인쇄', exact: true }).click();
       await preview().waitFor();
     }
@@ -211,7 +212,7 @@ async function main() {
     await typeTicket(page, person.ticket);
     await page.getByRole('button', { name: '입장 처리', exact: true }).click();
     const result = page.getByRole('region', { name: '스캔 결과 상세', exact: true });
-    await result.getByRole('button', { name: '네임택 인쇄', exact: true }).click();
+    await result.getByRole('button', { name: '명찰 인쇄', exact: true }).click();
     await preview().waitFor();
     // The staff name and company are now shown after the authoritative
     // post-scan identity read completes, not immediately on opening.

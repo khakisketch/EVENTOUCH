@@ -161,7 +161,7 @@ async function main() {
     await shared.getByText('서버에 발송 요청 기록이 있습니다.', { exact: false }).waitFor();
     assert.equal(await page.locator('#campaign-submit').isDisabled(), true, 'status alone cannot prove the original audience');
     await shared.getByRole('button', { name: '목록에서 지우기' }).click();
-    await page.getByRole('dialog', { name: '처리 결과 확인에서 지우기' }).getByRole('button', { name: '목록에서 지우기' }).click();
+    await page.getByRole('alertdialog', { name: '확인할 목록에서 지울까요?' }).getByRole('button', { name: '지우기', exact: true }).click();
     await page.waitForFunction(() => !document.querySelector('#campaign-submit')?.disabled);
     assert.equal(requests.get(third).length, beforeReloadCheck);
     assert.equal((await readWorkspace()).messages.filter((item) => item.title === third).length, 1);

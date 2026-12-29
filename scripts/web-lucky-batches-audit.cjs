@@ -1,7 +1,7 @@
 'use strict';
 // Synthetic 5001-person fixture; each request uses the actual command path.
 const assert=require('node:assert/strict');
-const { selectDrawStage, settleLayout } = require('./ui-journey-helpers.cjs');
+const { selectDrawStage, settleLayout, commandName } = require('./ui-journey-helpers.cjs');
 const crypto=require('node:crypto');
 const fs=require('node:fs');
 const path=require('node:path');
@@ -102,7 +102,7 @@ async function main(){
   await reset();await open();requests=[];let firstLoss=true;
   const reloadLoss=async r=>{const body=r.request().postDataJSON();if(body?.command!=='lucky.preassign-range-reviewed')return r.continue();requests.push({id:body.commandId,size:body.payload.participantIds.length});if(firstLoss){firstLoss=false;await r.fetch();return r.abort('failed')}return r.continue();};
   await page.route('**/commands',reloadLoss);await begin();recovery=page.getByRole('region',{name:'럭키드로우·투표 처리 확인 필요'});await recovery.waitFor();assert.equal((await read()).luckyNumbers.length,5000);
-  await page.reload();await selectDrawStage(page, '럭키번호');const shared=page.getByRole('region',{name:'처리 결과 확인'});await shared.getByText('럭키번호 배정',{exact:true}).waitFor();
+  await page.reload();await selectDrawStage(page, '럭키번호');const shared=page.getByRole('region',{name:'처리 결과 확인'});await shared.getByText(commandName('lucky.preassign-range-reviewed'),{exact:true}).waitFor();
   await shared.getByRole('button',{name:'서버 처리 확인'}).click();
   await page.getByRole('checkbox',{name:/승인 참가자 전체 5001명 선택/}).check();await page.getByRole('button',{name:'1명 번호 일괄 배정',exact:true}).click();await page.getByRole('button',{name:'번호 배정',exact:true}).click();
   await page.getByText('1명의 번호 배정을 확인했습니다. 기존 번호는 유지됩니다.').waitFor();

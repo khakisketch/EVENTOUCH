@@ -18,6 +18,7 @@ const crypto = require('node:crypto');
 const axe = require('axe-core').source;
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
+const { personButton } = require('./roster-filter-helpers.cjs');
 const { mockOutbox } = require('../server/email-transport');
 
 const OUT = process.env.EVENTOUCH_CAPTURE_ROOT
@@ -469,12 +470,12 @@ async function main() {
       await page.getByRole('heading', { name: '조건에 맞는 참가자가 없습니다.', exact: true }).waitFor();
       await render(page, 'roster-no-results', width);
       await page.getByRole('button', { name: '검색·필터 초기화', exact: true }).click();
-      await page.getByRole('button', { name: '김서연 참가자 상세', exact: true }).click();
+      await personButton(page, '김서연').click();
       await page.getByRole('dialog').waitFor();
       await render(page, 'participant-detail', width);
       await page.keyboard.press('Escape');
-      await waitForDialogExitFocus(page, page.getByRole('button', { name: '김서연 참가자 상세', exact: true }));
-      check(`detail@${width}: keyboard exit returns focus`, await page.getByRole('button', { name: '김서연 참가자 상세', exact: true }).evaluate(el => el === document.activeElement));
+      await waitForDialogExitFocus(page, personButton(page, '김서연'));
+      check(`detail@${width}: keyboard exit returns focus`, await personButton(page, '김서연').evaluate(el => el === document.activeElement));
       await page.goto(`${f.baseUrl}/console/events/${secondId}/participants`, { waitUntil: 'networkidle' });
       await page.getByRole('heading', { name: '아직 등록된 참가자가 없습니다.', exact: true }).waitFor();
       await render(page, 'roster-first-use', width);

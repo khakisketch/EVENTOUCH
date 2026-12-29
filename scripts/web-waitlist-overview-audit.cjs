@@ -30,24 +30,15 @@ async function main() {
     await context.addCookies([{ ...cookieForContext(f, 'manager'), url: f.baseUrl }]);
     const page = await context.newPage(); page.setDefaultTimeout(12000);
     await page.goto(`${f.baseUrl}/console/events/${f.eventId}`);
-    await page.getByRole('heading', { name: '지금 할 일' }).waitFor();
-    assert.equal(await page.locator('[data-task="waitlist-review"]').count(), 0, 'a full event has no claim of a vacant seat');
+    const work = page.getByRole('heading', { name: '지금 할 일', exact: true });
+    await work.waitFor();
+    const task = page.locator('[data-task="waiting"]');
+    const link = task.getByRole('link');
+    assert.equal(await task.count(), 0, 'a full event has no claim of a vacant seat');
     assert.equal((await command('participant.status', { id: people[0].id, status: 'CANCELLED', expectedStatus: 'APPROVED' })).status, 200);
-    await Promise.all([
-      page.waitForResponse(response => response.url().includes('/bootstrap') && response.ok()),
-      page.getByRole('button', { name: /새로고침$/ }).click(),
-    ]);
-    if (process.argv.includes('--before')) {
-      assert.equal(await page.locator('[data-task="waitlist-review"]').count(), 0);
-      assert.doesNotMatch(await page.locator('[aria-labelledby="event-now-heading"]').innerText(), /대기 명단|대기 명단/);
-      await page.screenshot({ path: path.join(out, 'before-live-1280.png'), fullPage: true });
-      console.log('REPRODUCED: a vacancy and waiting participants produce no overview task');
-      return;
-    }
-    const task = page.locator('[data-task="waitlist-review"]');
+    // 새로고침하지 않아도 스스로 다시 읽는다.
     await task.getByText('2명', { exact: true }).waitFor();
-    assert.match(await task.innerText(), /확정 2명 기준 1자리/);
-    assert.match(await task.innerText(), /자동 확정되지 않습니다/);
+    assert.match(await task.innerText(), /자리가 1개 남았습니다/);
     await page.addScriptTag({ content: axe });
     for (const width of [320, 390, 1280]) {
       await page.setViewportSize({ width, height: 900 });
@@ -56,9 +47,9 @@ async function main() {
       if (width !== 320) await page.screenshot({ path: path.join(out, `vacancy-${width}.png`), fullPage: true });
     }
     await page.setViewportSize({ width: 1280, height: 900 });
-    await task.getByRole('link', { name: /^대기 명단 확인/u }).click();
+    await link.click();
     await page.waitForURL(/participants\?status=WAITLIST/);
-    const firstRow = page.getByRole('row').filter({ has: page.getByRole('checkbox', { name: `${people[3].name} 선택`, exact: true }) });
+    const firstRow = page.getByRole('row').filter({ has: page.getByRole('checkbox', { name: `${people[3].name} 고르기`, exact: true }) });
     const [confirmed] = await Promise.all([
       page.waitForResponse(response => response.request().method() === 'POST' && response.request().postDataJSON()?.command === 'participant.status'),
       firstRow.getByRole('button', { name: '확정', exact: true }).click().then(() => confirmAction(page, '참가 확정')),
@@ -70,40 +61,33 @@ async function main() {
     assert.equal(await task.count(), 0, 'the offer disappears when the final place is used');
     const changed = await readEvent(); changed.capacity = 0; await writeEvent(changed);
     await page.reload(); await task.getByText('1명', { exact: true }).waitFor();
-    assert.match(await task.innerText(), /정원 제한 없음/);
+    assert.match(await task.innerText(), /정원 제한이 없어 확정할 수 있습니다/);
     changed.stage = 'READY'; await writeEvent(changed);
     await page.reload(); await task.getByText('1명', { exact: true }).waitFor();
-    assert.match(await task.innerText(), /정원 제한 없음/);
-    // Reopened 2026-11-27: the waitlist is its own count tile in the board and links to the roster.
-    assert.equal(await page.getByRole('region', { name: '준비 현황과 주요 지표', exact: true }).getByRole('link', { name: /^1\s*대기 명단$/ }).getAttribute('href'), `/console/events/${encodeURIComponent(f.eventId)}/participants?status=WAITLIST`, 'unlimited capacity keeps a direct roster link');
+    assert.match(await task.innerText(), /정원 제한이 없어 확정할 수 있습니다/);
+    assert.equal(await link.getAttribute('href'), `/console/events/${encodeURIComponent(f.eventId)}/participants?status=WAITLIST`);
     changed.capacity = 'unavailable'; await writeEvent(changed);
-    await page.reload(); await task.getByText('1명 이상', { exact: true }).waitFor();
-    assert.match(await task.innerText(), /정원 또는 참가 상태를 확인/);
-    assert.doesNotMatch(await task.innerText(), /자리|정원 제한 없음/);
-    await page.getByText('정원을 확인할 수 없습니다.', { exact: false }).waitFor();
-    assert.doesNotMatch(await page.locator('[aria-labelledby="event-metrics-heading"]').innerText(), /정원 제한 없음/);
+    await page.reload(); await task.getByText('1명', { exact: true }).waitFor();
+    assert.match(await task.innerText(), /남은 자리를 확인할 수 없습니다/, 'an unreadable capacity is neither seats nor no limit');
     changed.stage = 'LIVE'; changed.capacity = 10; await writeEvent(changed);
     const uncertain = await read(); uncertain.participants[5].status = 'UNKNOWN'; await write(uncertain);
-    await page.reload(); await task.getByText('1명 이상', { exact: true }).waitFor();
-    assert.match(await task.innerText(), /정원 또는 참가 상태를 확인/);
-    assert.doesNotMatch(await task.innerText(), /자리/);
+    await page.reload(); await task.getByText('1명', { exact: true }).waitFor();
+    assert.match(await task.innerText(), /남은 자리를 확인할 수 없습니다/, 'someone whose status is unreadable may hold a seat');
     uncertain.participants[5].status = 'CANCELLED';
     const unidentified = uncertain.participants.find(person => person.id === people[4].id);
     delete unidentified.id; await write(uncertain);
-    await page.reload(); await task.getByText(/정원 또는 참가 상태를 확인/).waitFor();
-    assert.doesNotMatch(await task.innerText(), /\d+명|자리/, 'an unidentifiable waitlist record is not counted as a person');
+    await page.reload(); await work.waitFor();
+    assert.equal(await task.count(), 0, 'an unidentifiable waitlist record is not counted as a person');
     unidentified.id = people[4].id; await write(uncertain);
     changed.capacity = 3; await writeEvent(changed);
-    await page.reload(); await page.getByRole('heading', { name: '지금 할 일' }).waitFor();
+    await page.reload(); await work.waitFor();
     assert.equal(await task.count(), 0);
-    const autoRead = page.waitForResponse(response => response.url().includes('/bootstrap?ifVersion=') && response.ok(), { timeout: 25000 });
     assert.equal((await command('participant.status', { id: people[1].id, status: 'CANCELLED', expectedStatus: 'APPROVED' })).status, 200);
-    await autoRead; await task.getByText('1명', { exact: true }).waitFor({ timeout: 6000 });
-    assert.match(await task.innerText(), /확정 2명 기준 1자리/);
+    await task.getByText('1명', { exact: true }).waitFor({ timeout: 25000 });
+    assert.match(await task.innerText(), /자리가 1개 남았습니다/);
     const pending = await read(); pending.participants[6].status = 'PENDING'; await write(pending);
     await page.reload(); await task.getByText('1명', { exact: true }).waitFor();
-    assert.match(await task.innerText(), /승인 대기는 별도입니다/);
-    assert.equal(await page.locator('[data-task="approval"]').count(), 1, 'pending applications remain a separate task');
+    assert.equal(await page.locator('[data-task="pending"]').count(), 1, 'pending applications remain a separate task');
     const readerId = `waitlist-reader-${crypto.randomUUID()}`;
     await f.helpers.insertAccount(f.harness.database, { id: readerId, role: 'MANAGER', name: '합성 읽기 담당자', email: `${readerId}@example.test`, orgId: f.helpers.LEGACY_ORG });
     await f.helpers.insertMembership(f.harness.database, readerId, f.eventId, ['onsite']);
@@ -112,7 +96,7 @@ async function main() {
     await readerContext.addCookies([{ name: 'etko_session', value: decodeURIComponent(readerCookie.slice('etko_session='.length)), url: f.baseUrl }]);
     const reader = await readerContext.newPage();
     await reader.goto(`${f.baseUrl}/console/events/${f.eventId}`);
-    await reader.locator('[data-task="waitlist-review"]').getByRole('link', { name: /^대기 명단 확인/u }).click();
+    await reader.locator('[data-task="waiting"]').getByRole('link').click();
     await reader.waitForURL(/participants\?status=WAITLIST/);
     assert.equal(await reader.getByRole('button', { name: '확정', exact: true }).count(), 0, 'read-only managers can inspect the list without a write action');
     const denied = await f.helpers.requestJson(f.harness.baseUrl, `/api/events/${f.eventId}/commands`, {
@@ -125,20 +109,21 @@ async function main() {
     const mixed = await read(); const excluded = mixed.participants.find(person => person.id === people[3].id);
     excluded.status = 'WAITLIST'; excluded.cancelled = true; await write(mixed);
     await page.reload(); await task.getByText('1명', { exact: true }).waitFor();
-    assert.match(await task.innerText(), /취소 기록 확인 1명은 제외했습니다/, 'actionable count explains the excluded waitlisted person');
+    assert.match(await page.locator('[data-task="mixed"]').innerText(), /취소 기록 확인[\s\S]*1명/, 'the excluded waitlisted person is a task of its own');
     excluded.status = 'APPROVED'; excluded.cancelled = false; await write(mixed);
     const conflict = await read(); conflict.participants.find(person => person.id === people[2].id).cancelled = true; await write(conflict);
     await page.reload(); await task.getByText('1명', { exact: true }).waitFor();
-    assert.match(await task.innerText(), /승인 상태 2명 기준 1자리/, 'a conflicting approved record is not presented as an undisputed confirmation');
-    assert.equal(await page.locator('[data-task="cancellation-review"]').count(), 1);
+    assert.match(await task.innerText(), /자리가 1개 남았습니다/, 'a conflicting approved record still holds its seat');
+    assert.equal(await page.locator('[data-task="mixed"]').count(), 1);
     conflict.participants.find(person => person.id === people[2].id).cancelled = false;
     conflict.participants.find(person => person.id === people[4].id).cancelled = true; await write(conflict);
     await page.reload(); await page.getByRole('heading', { name: '지금 할 일' }).waitFor();
     assert.equal(await task.count(), 0, 'a waitlist person with a cancellation conflict is not presented as actionable');
-    assert.equal(await page.locator('[data-task="cancellation-review"]').count(), 1);
+    assert.equal(await page.locator('[data-task="mixed"]').count(), 1);
     conflict.participants.find(person => person.id === people[4].id).cancelled = false; await write(conflict);
     const damaged = structuredClone(conflict); damaged.participants = { original: '합성 명단 원본' }; await write(damaged);
-    await page.reload(); await page.getByText(/참가자 자료를 확인할 수 없어/).waitFor();
+    await page.reload(); await page.getByText(/^읽지 못한 자료가 있어 할 일이/).waitFor();
+    assert.equal(await page.getByText('지금 할 일이 없습니다.', { exact: true }).count(), 0, 'missing data never reads as an all-clear');
     assert.equal(await task.count(), 0, 'unavailable roster is not treated as an actionable empty roster');
     await write(conflict);
     changed.stage = 'UNKNOWN'; await writeEvent(changed);

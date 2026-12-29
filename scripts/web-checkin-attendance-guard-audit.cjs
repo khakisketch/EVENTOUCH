@@ -8,6 +8,7 @@ const { launchBrowser } = require('./audit-browser.cjs');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
 const { typeTicket, holdResults, codeField, closeSheet, confirmDeskDirection, holdResend } = require('./audit-staff-direction.cjs');
 const { openSheetManage, openSheetMoreMenu } = require('./ui-journey-helpers.cjs');
+const { openPerson, personButton } = require('./roster-filter-helpers.cjs');
 
 async function main() {
   if (!process.env.EVENTOUCH_CAPTURE_ROOT) throw new Error('Set a private EVENTOUCH_CAPTURE_ROOT');
@@ -86,15 +87,13 @@ async function main() {
     await managerContext.addCookies([{ ...cookieForContext(f, 'manager'), url: f.baseUrl }]);
     const manager = await managerContext.newPage();
     await manager.goto(`${f.baseUrl}/console/events/${f.eventId}`);
-    await manager.getByRole('link', { name: '출입 기록 확인 필요 2명' }).click();
-    await manager.getByRole('button', { name: `${state.participants[1].name} 참가자 상세`, exact: true }).waitFor();
+    const task = manager.locator('[data-task="unclear"]');
+    await task.getByText('2명', { exact: true }).waitFor();
+    await task.getByRole('link').click();
+    await personButton(manager, state.participants[1].name).waitFor();
     await manager.screenshot({ path: path.join(out, 'manager-review-roster-1280.png'), fullPage: true });
-    await manager.getByRole('button', { name: `${person.name} 참가자 상세`, exact: true }).click();
-    const personDialog = manager.getByRole('dialog', { name: person.name });
-    // V3.3 U4 (2026-12-02): header 「참가자 상세」, one primary chosen by participant-sheet-action (출입 상태 확인 + its reason),
-    // no entry button, and the exception actions grouped under the 「추가 관리」 disclosure (the same review is not listed a second time).
-    assert.equal(await personDialog.getByRole('heading', { level: 2 }).innerText().then((text) => text.includes('참가자 상세')), true);
-    await personDialog.getByRole('heading', { name: '추가 관리', exact: true }).waitFor();
+    // 상세 창은 할 일 하나(출입 상태 확인)와 그 까닭을 먼저 보이고, 나머지는 「더 할 수 있는 일」에 있다.
+    const personDialog = await openPerson(manager, person.name);
     await openSheetManage(personDialog);
     assert.equal(await personDialog.getByRole('button', { name: '출입 상태 확인', exact: true }).count(), 1, 'the review is the primary, not also a row');
     await personDialog.getByText(/출입 기록과 현재 상태가 달라 확인이 필요합니다\.|출입 기록을 확인할 수 없어 상태 확인이 필요합니다\./).first().waitFor();

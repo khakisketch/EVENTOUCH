@@ -44,7 +44,7 @@ async function main() {
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     const base = `${f.baseUrl}/console/events/${f.eventId}`;
-    const box = name => page.getByRole('checkbox', { name: `${name} 선택`, exact: true });
+    const box = name => page.getByRole('checkbox', { name: `${name} 고르기`, exact: true });
 
     phase = 'roster selection';
     await page.goto(`${base}/participants`);

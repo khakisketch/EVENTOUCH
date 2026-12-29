@@ -5,7 +5,7 @@ const crypto = require('node:crypto');
 const path = require('node:path');
 const axeSource = require('axe-core').source;
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
-const { openStudioPanel } = require('./ui-journey-helpers.cjs');
+const { openStudioPanel, studioReview, atStep, closeStep, pickMenu } = require('./ui-journey-helpers.cjs');
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
 
@@ -47,10 +47,14 @@ async function main() {
       await page.getByRole('button', { name: '초안 저장', exact: true }).click();
       await page.getByText('초안을 저장했습니다. 참가자 화면에는 게시 전까지 적용되지 않습니다.', { exact: true }).waitFor();
     };
-    const review = async () => {
-      await page.getByRole('button', { name: '변경 사항 검토', exact: true }).click();
-      const dialog = page.getByRole('dialog', { name: '참가자 페이지 게시 검토', exact: true });
-      await dialog.waitFor(); return dialog;
+    const review = () => studioReview(page);
+    // 게시를 묻는 창은 참가자에게 바로 보이는지를 말한다. 어디에 보이는지는 「행사 안내 링크와 QR」의 주소다.
+    const PUBLIC = /참가자 휴대폰에 바로 보입니다/, PRIVATE = /기획 단계.*참가자에게는 보이지 않습니다/s;
+    const guideAddress = async () => {
+      await pickMenu(page, '행사 안내 링크와 QR');
+      const text = await (await atStep(page, 'guide-link')).innerText();
+      await closeStep(page);
+      return new URL(text.match(/https?:\/\/\S+/)[0]).pathname;
     };
     const confirm = async dialog => dialog.getByRole('button', { name: '게시하기', exact: true }).click();
     const refreshAfterConflict = async () => {
@@ -87,8 +91,7 @@ async function main() {
       await editor(id);
       let dialog = await review();
       if (mode !== 'slug') {
-        assert.match(await dialog.innerText(), /기획 단계.*참가자.*공개되지/s);
-        assert.equal(await dialog.getByRole('link', { name: /화면 열기/ }).count(), 0);
+        assert.match(await dialog.innerText(), PRIVATE);
       }
       if (mode === 'old-server') {
         await confirm(dialog);
@@ -154,11 +157,11 @@ async function main() {
         await page.setViewportSize({ width: 1280, height: 900 });
         await refreshAfterConflict();
         dialog = await review();
-        assert.equal(await dialog.getByRole('link', { name: /화면 열기/ }).count(), 2);
-        assert.equal(await dialog.getByRole('link', { name: /화면 열기/ }).last().getAttribute('href'), `/event/${slug}`);
+        assert.match(await dialog.innerText(), PUBLIC, 'the refreshed review knows the event is public now');
         await confirm(dialog);
         await page.getByText('게시했습니다. 이 행사를 보는 참가자에게 새 디자인이 적용되었습니다.', { exact: true }).waitFor();
         assert.equal((await read(id)).pageExperience.published.intro, '합성 검토된 페이지');
+        assert.equal(await guideAddress(), `/event/${slug}`, 'the page now hands out the current address');
       }
       if (mode === 'lost-before' || mode === 'lost-after') {
         const pointerRemains = await page.evaluate(commandId => {
@@ -206,7 +209,7 @@ async function main() {
     await page.getByRole('button', { name: '초안 저장', exact: true }).click();
     await page.getByText('초안을 저장했습니다. 참가자 화면에는 게시 전까지 적용되지 않습니다.', { exact: true }).waitFor();
     const recoveredReview = await review();
-    assert.equal(await recoveredReview.getByRole('link', { name: /화면 열기/ }).count(), 2);
+    assert.match(await recoveredReview.innerText(), PUBLIC);
     await confirm(recoveredReview);
     await page.getByText('게시했습니다. 이 행사를 보는 참가자에게 새 디자인이 적용되었습니다.', { exact: true }).waitFor();
     assert.equal((await read(partialId)).pageExperience.published.intro, '합성 보존할 입력');
@@ -215,7 +218,7 @@ async function main() {
     const endedId = await seed('ENDED');
     await editor(endedId);
     const endedReview = await review();
-    assert.equal(await endedReview.getByRole('link', { name: /화면 열기/ }).count(), 2);
+    assert.match(await endedReview.innerText(), PUBLIC);
     await confirm(endedReview);
     await page.getByText('게시했습니다. 이 행사를 보는 참가자에게 새 디자인이 적용되었습니다.', { exact: true }).waitFor();
     assert.equal((await f.helpers.requestJson(f.harness.baseUrl, `/api/public/events/${endedId}`)).status, 200);

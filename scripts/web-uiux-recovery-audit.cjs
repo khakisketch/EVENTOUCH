@@ -11,6 +11,7 @@ const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
 const { confirmInitialStaffDesk, typeTicket, holdResend } = require('./audit-staff-direction.cjs');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
+const { fillApplication, readyToApply } = require('./audit-apply.cjs');
 let stage = 'setup';
 async function main() {
   if (!process.env.EVENTOUCH_CAPTURE_ROOT) throw new Error('Set a private EVENTOUCH_CAPTURE_ROOT');
@@ -55,9 +56,10 @@ async function main() {
     // Reopened 2026-11-24: 문의처가 없으면 '행사 초대 안내' 대신 같은 브라우저 안내와 주최 측 문의 문장을 보인다.
     await newTab.getByRole('note').filter({ hasText: '이 행사는 문자로 티켓을 다시 연결할 수 없습니다. 행사 주최 측에 문의하세요.' }).waitFor();
     await newTab.getByRole('link', { name: '참가 신청하기' }).click();
+    await readyToApply(newTab);
     await newTab.locator('#field-name').fill('합성 신청자');
     newTab.on('dialog', dialog => dialog.dismiss());
-    await newTab.getByRole('link', { name: '← 행사 안내', exact: true }).click();
+    await newTab.getByRole('link', { name: '행사 안내로', exact: true }).click();
     assert.equal(await newTab.locator('#field-name').inputValue(), '합성 신청자');
     assert.match(newTab.url(), /\/register$/);
     await newTab.close();
@@ -71,8 +73,10 @@ async function main() {
     // 2026-12-10: a contact that already says 문의 is shown as written, without a second 「문의:」 prefix.
     await contactTab.getByText('합성 문의 010-0000-0000', { exact: false }).first().waitFor();
     await contactTab.goto(`${f.baseUrl}/event/${f.slug}/register`);
-    // Reopened 2026-11-24 (티켓 안내를 한 곳에서): 열린 신청서의 상시 '문자 복구 불가 · 문의' 줄은 없어졌고,
-    // 신청서에서 주최 측 문의처는 정보 수집 동의의 삭제·보관 기간 문의 줄에 보인다.
+    // 신청서에서 주최 측 문의처는 마지막 화면(정보 수집 동의)의 삭제·보관 기간 문의 줄에 보인다.
+    const lastAsk = () => fillApplication(contactTab, { name: '합성 신청자', phone: '01000009999', company: '합성 기관' }, { agree: false });
+    contactTab.on('dialog', dialog => dialog.accept());
+    await lastAsk();
     await contactTab.getByText('삭제 요청·보관 기간 문의: 합성 문의 010-0000-0000', { exact: false }).waitFor();
     const hidden = await read();
     hidden.pageExperience ||= {};
@@ -82,6 +86,10 @@ async function main() {
     for (const route of ['', '/ticket/recover', '/register']) {
       await contactTab.goto(`${f.baseUrl}/event/${f.slug}${route}`);
       await contactTab.locator('main').waitFor();
+      if (route === '/register') {
+        await lastAsk();
+        await contactTab.getByText('삭제 요청·보관 기간 문의: 행사 주최 측', { exact: false }).waitFor();
+      }
       assert.equal(await contactTab.getByText('합성 문의 010-0000-0000', { exact: false }).count(), 0, 'hidden contact is not surfaced by recovery');
     }
     await guest.close();

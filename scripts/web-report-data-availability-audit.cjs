@@ -10,7 +10,7 @@ const axe = require('axe-core').source;
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
-const { startReportCreate, reportEditor, printedDeckText, settleLayout } = require('./ui-journey-helpers.cjs');
+const { startReportCreate, pickMenu, reportBar, atStep, closeStep, printedDeckText, settleLayout } = require('./ui-journey-helpers.cjs');
 
 async function main() {
   if (!process.env.EVENTOUCH_CAPTURE_ROOT) throw new Error('Set a private EVENTOUCH_CAPTURE_ROOT');
@@ -57,7 +57,8 @@ async function main() {
     await context.addInitScript(() => { window.print = () => { window.__printed = true; }; });
     const open = async report => {
       await page.goto(`${f.baseUrl}/console/events/${f.eventId}/reports#report-${report.id}`, { waitUntil: 'networkidle' });
-      await page.getByRole('heading', { name: report.title, exact: true }).waitFor();
+      // 펴 둔 보고서의 제목은 바로 고칠 수 있는 칸이다.
+      await page.waitForFunction((title) => document.getElementById('report-title')?.value === title, report.title);
     };
     const noOverflowAndAxe = async () => {
       await page.evaluate(axe);
@@ -88,18 +89,17 @@ async function main() {
     const savedPhotos = damaged.photos;
     damaged.photos = { original: '복구할 사진 자료' };
     await page.goto(`${f.baseUrl}/console/events/${f.eventId}/reports`, { waitUntil: 'networkidle' });
-    await startReportCreate(page);
-    const dialog = reportEditor(page); // a new report is made in a centred popup
-    await page.locator('#report-title').fill('합성 자료 확인 보고서');
+    const step = await startReportCreate(page); // 새 보고서는 가운데 창에서 숫자를 보고 만든다
+    const count = async () => (await read()).reports.length;
+    const before = await count();
     // Corrupt after the dialog was opened: the authoritative write guard must
     // still catch a change newer than the client-side availability projection.
     await save(damaged);
-    await dialog.getByRole('button', { name: '보고서 만들기', exact: true }).click();
-    const failure = dialog.getByRole('alert').filter({ hasText: '사진 자료를 확인할 수 없어 보고서를 만들 수 없습니다' });
-    await failure.waitFor();
-    assert.equal(await page.locator('#report-title').inputValue(), '합성 자료 확인 보고서');
+    await step.getByRole('button', { name: '보고서 만들기', exact: true }).click();
+    const failure = step.getByRole('alert').filter({ hasText: '사진 자료를 확인할 수 없어 보고서를 만들 수 없습니다' });
+    await failure.waitFor(); // 창은 열린 채로 까닭을 말한다
     assert.deepEqual((await read()).photos, damaged.photos, 'the unavailable source remains untouched');
-    assert.equal((await read()).reports.some(report => report.title === '합성 자료 확인 보고서'), false);
+    assert.equal(await count(), before, 'a refused report is not saved');
     await page.evaluate(axe);
     for (const width of [320, 390, 1280]) {
       await page.setViewportSize({ width, height: 900 });
@@ -111,17 +111,22 @@ async function main() {
         await page.screenshot({ path: path.join(out, `source-unavailable-${width}.png`) });
       }
     }
-    await dialog.getByRole('button', { name: '자료 다시 확인', exact: true }).click();
-    await dialog.getByText(/사진 자료를 확인할 수 없어 현재 집계로 보고서를 만들 수 없습니다/).waitFor();
-    assert.equal(await page.locator('#report-title').inputValue(), '합성 자료 확인 보고서');
-    assert.equal(await dialog.getByRole('button', { name: '보고서 만들기', exact: true }).isDisabled(), true);
+    await closeStep(page);
+    await page.setViewportSize({ width: 1280, height: 900 });
+    // 다시 읽으면 화면이 무엇을 못 읽었는지 말하고, 만들기를 막는다.
+    await page.reload({ waitUntil: 'networkidle' });
+    const warning = page.getByText(/^사진 자료를 확인할 수 없어 새 보고서를 만들 수 없습니다/);
+    await warning.waitFor();
+    await pickMenu(reportBar(page), '보고서 설정');
+    assert.equal(await (await atStep(page, 'settings')).getByRole('button', { name: '지금 숫자로 새로 만들기', exact: true }).isDisabled(), true);
+    await closeStep(page);
     const repaired = await read(); repaired.photos = savedPhotos; await save(repaired);
-    await dialog.getByRole('button', { name: '자료 다시 확인', exact: true }).click();
-    await page.waitForFunction(() => [...document.querySelectorAll('[role="dialog"] button')].some(button => button.textContent.trim() === '보고서 만들기' && !button.disabled));
-    await dialog.getByRole('button', { name: '보고서 만들기', exact: true }).click();
-    // The inline editor's column stays mounted after saving, so wait for the stored report rather than for the column to hide.
-    for (let attempt = 0; attempt < 60 && (await read()).reports.filter(report => report.title === '합성 자료 확인 보고서').length === 0; attempt++) await page.waitForTimeout(250);
-    assert.equal((await read()).reports.filter(report => report.title === '합성 자료 확인 보고서').length, 1);
+    await page.getByRole('button', { name: '보고서 자료 다시 확인', exact: true }).click();
+    await warning.waitFor({ state: 'detached' });
+    await (await startReportCreate(page)).getByRole('button', { name: '보고서 만들기', exact: true }).click();
+    await page.locator('[data-step-dialog]').waitFor({ state: 'detached' });
+    assert.equal(await count(), before + 1, 'one new report after the source is back');
+    assert.deepEqual((await read()).reports.at(-1).snapshot.photos.length > 0, savedPhotos.some(photo => photo.status === 'APPROVED'), 'the new report holds the repaired photos');
     assert.deepEqual(errors, []);
     // 2026-12-23: an unreadable stored value is never shown as "none"; the operator reads which ones beside the slides.
     await page.unrouteAll();

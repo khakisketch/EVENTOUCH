@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 const { source: axeSource } = require('axe-core');
-const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
+const { startAuditFixture } = require('./audit-fixture.cjs');
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
 
@@ -32,14 +32,6 @@ async function main() {
     await run('display.set', { type: 'idle' });
 
     browser = await launchBrowser();
-    const operatorContext = await browser.newContext({ viewport: { width: 1280, height: 900 } });
-    await operatorContext.addCookies([{ ...cookieForContext(fixture, 'manager'), url: baseUrl }]);
-    const operator = await operatorContext.newPage();
-    await operator.goto(`${baseUrl}/console/events/${eventId}/settings#settings-features`);
-    const screenFeature = operator.getByRole('checkbox', { name: '행사장 출력', exact: true });
-    await screenFeature.waitFor();
-    assert.equal(await screenFeature.isChecked(), true);
-
     const publicContext = await browser.newContext({ viewport: { width: 1280, height: 900 }, reducedMotion: 'reduce' });
     const screen = await publicContext.newPage();
     const heading = screen.locator('.display-frame h2');
@@ -71,20 +63,13 @@ async function main() {
 
     await run('display.set', { type: 'notice', noticeId: first.id });
     await screen.getByRole('heading', { name: first.title, exact: true }).waitFor();
-    const save = operator.getByRole('button', { name: '운영 기능 저장', exact: true });
-    const setEnabled = async enabled => {
-      // 2026-12-01 사용 기능 체크리스트: 행 전체의 이름 줄(label)이 눌림 대상이고 하단 고정 저장 줄이 아래 행을 덮을 수 있어, 가운데로 스크롤한 뒤 이름을 눌러 바꾼다.
-      await screenFeature.evaluate(element => element.scrollIntoView({ block: 'center' }));
-      if (await screenFeature.isChecked() !== enabled) await operator.locator('label[for="feature-screen"]').click();
-      assert.equal(await screenFeature.isChecked(), enabled);
-      const [response] = await Promise.all([
-        operator.waitForResponse(item => new URL(item.url()).pathname === endpoint && item.request().method() === 'POST'),
-        save.click(),
-      ]);
-      assert.equal(response.status(), 200);
-      await save.waitFor();
+    // 화면 출력을 끄고 켜는 스위치는 콘솔에 없다(owner 2026-12-28). 예전에 꺼 둔 행사는 그대로 꺼져 있고, 무엇이든 띄우면 서버가 켠다.
+    const switchOff = async () => {
+      const { event } = await (await screen.request.get(publicUrl)).json();
+      const kept = ['draw', 'poll', 'reward', 'venue'];
+      await run('event.features', { features: kept, ...(Array.isArray(event.features) ? { expectedFeatures: event.features } : {}) });
     };
-    await setEnabled(false);
+    await switchOff();
     await screen.bringToFront();
     const disabledProjection = await screen.request.get(publicUrl);
     const disabledSelection = (await disabledProjection.json()).workspace.display.type;
@@ -111,7 +96,7 @@ async function main() {
     assert.equal(await heading.count(), 0, 'an unavailable read must keep disabled output off');
     await screen.getByRole('status').filter({ hasText: '마지막으로 확인한 상태입니다' }).waitFor({ state: 'hidden' });
     assert.equal(await inactive.isVisible(), true);
-    await setEnabled(true);
+    await run('display.set', { type: 'notice', noticeId: first.id });
     await screen.bringToFront();
     await screen.getByRole('heading', { name: first.title, exact: true }).waitFor();
     await screen.screenshot({ path: path.join(out, 'output-restored-1280.png') });
@@ -124,7 +109,7 @@ async function main() {
     await run('event.stage', { stage: 'ARCHIVED' });
     await screen.getByRole('heading', { name: '행사를 찾을 수 없습니다', exact: true }).waitFor();
     assert.equal(await heading.count(), 0);
-    console.log('Fast draw reads keep the normal frame, disabled output stops and resumes in place, and archive removes the frame.');
+    console.log('Fast draw reads keep the normal frame, switched-off output stays off until something is shown again, and archive removes the frame.');
   } finally {
     await browser?.close();
     await fixture.close();

@@ -7,6 +7,7 @@ const { source: axe } = require('axe-core');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
+const { rosterMenu } = require('./roster-filter-helpers.cjs');
 
 async function main() {
   if (!process.env.EVENTOUCH_CAPTURE_ROOT) throw new Error('Set a private capture root');
@@ -64,29 +65,35 @@ async function main() {
     });
     await page.goto(`${f.baseUrl}/console/events/${f.eventId}/participants`);
     const search = page.locator('#roster-search'); await search.fill('합성 원본 참가자');
-    const chosen = page.getByRole('checkbox', { name: '합성 원본 참가자 선택', exact: true });
+    const chosen = page.getByRole('checkbox', { name: '합성 원본 참가자 고르기', exact: true });
     await chosen.check();
-    const csv = page.getByRole('button', { name: /CSV 내보내기/ });
-    const xlsx = page.getByRole('button', { name: /엑셀 내보내기/ });
-    const refresh = page.getByRole('button', { name: '새로고침', exact: true });
+    // 내보내기는 명단의 ⋯ 안에 있고, 명단은 스스로 다시 읽는다(다른 탭의 변경 알림으로 그 순간을 만든다).
+    const again = () => page.evaluate(() => { const channel = new BroadcastChannel('eventouch-console-freshness'); channel.postMessage({ changed: true }); channel.close(); });
+    const listMenu = page.getByRole('button', { name: '명단 더 보기', exact: true });
+    const exportsOpen = async () => {
+      await listMenu.click();
+      const states = [];
+      for (const name of [/^CSV 내보내기/, /^엑셀 내보내기/]) states.push(await page.getByRole('menuitem', { name }).isEnabled());
+      await page.keyboard.press('Escape');
+      return states;
+    };
     const checkExport = async () => {
-      assert.equal(await csv.isDisabled(), false); assert.equal(await xlsx.isDisabled(), false);
-      const pending = page.waitForEvent('download'); await csv.click(); const download = await pending;
+      assert.deepEqual(await exportsOpen(), [true, true]);
+      const pending = page.waitForEvent('download'); await rosterMenu(page, /^CSV 내보내기/); const download = await pending;
       const text = fs.readFileSync(await download.path(), 'utf8');
       assert.match(text, /합성 사번/); assert.match(text, /000123/);
       assert.equal((text.match(/합성 원본 참가자/g) || []).length, 1, 'filtered download contains the selected person exactly once');
     };
     await checkExport();
     const verifyBlocked = async (nextMode, phrase) => {
-      mode = nextMode; await refresh.click();
+      mode = nextMode; await again();
       const alert = page.locator('#roster-export-unavailable');
       await alert.getByText(phrase, { exact: false }).waitFor();
-      assert.equal(await csv.isDisabled(), true, nextMode); assert.equal(await xlsx.isDisabled(), true, nextMode);
-      assert.equal(await csv.getAttribute('aria-describedby'), 'roster-export-unavailable');
+      assert.deepEqual(await exportsOpen(), [false, false], nextMode);
       assert.equal(await search.inputValue(), '합성 원본 참가자'); assert.equal(await chosen.isChecked(), true);
       return alert;
     };
-    const first = await verifyBlocked('missing-fields', '게시된 신청 항목을 확인할 수 없어');
+    const first = await verifyBlocked('missing-fields', '신청 양식을 읽을 수 없어');
     await page.evaluate(axe);
     for (const width of [320, 390, 1280]) {
       await page.setViewportSize({ width, height: 900 });
@@ -100,46 +107,46 @@ async function main() {
     assert.equal(await search.inputValue(), '합성 원본 참가자'); assert.equal(await chosen.isChecked(), true);
     await checkExport();
     for (const [fault, phrase] of [
-      ['old-server', '게시된 신청 항목을 확인할 수 없어'], ['invalid-field', '게시된 신청 항목을 확인할 수 없어'],
-      ['one-field', '게시된 신청 항목을 확인할 수 없어'], ['missing-field-count', '게시된 신청 항목을 확인할 수 없어'],
-      ['missing-answers', '일부 참가자의 신청 정보를 확인할 수 없어'], ['missing-phone', '일부 참가자의 신청 정보를 확인할 수 없어'],
-      ['one-answer', '일부 참가자의 신청 정보를 확인할 수 없어'], ['missing-answer-proof', '일부 참가자의 신청 정보를 확인할 수 없어'],
-      ['missing-participant-count', '참가자 명단의 전체 범위를 확인할 수 없어'],
+      ['old-server', '신청 양식을 읽을 수 없어'], ['invalid-field', '신청 양식을 읽을 수 없어'],
+      ['one-field', '신청 양식을 읽을 수 없어'], ['missing-field-count', '신청 양식을 읽을 수 없어'],
+      ['missing-answers', '일부 참가자의 답을 읽을 수 없어'], ['missing-phone', '일부 참가자의 답을 읽을 수 없어'],
+      ['one-answer', '일부 참가자의 답을 읽을 수 없어'], ['missing-answer-proof', '일부 참가자의 답을 읽을 수 없어'],
+      ['missing-participant-count', '명단 전체를 읽을 수 없어'],
     ]) {
       const warning = await verifyBlocked(fault, phrase); mode = 'ok';
       await warning.getByRole('button', { name: '다시 확인', exact: true }).click(); await warning.waitFor({ state: 'hidden' });
     }
     let corrupt = await read(); corrupt.publishedFields = { invalid: true }; await write(corrupt);
-    mode = 'ok'; await refresh.click();
-    let warning = page.locator('#roster-export-unavailable'); await warning.getByText('게시된 신청 항목을 확인할 수 없어', { exact: false }).waitFor();
-    assert.equal(await csv.isDisabled(), true); assert.deepEqual((await read()).publishedFields, { invalid: true });
+    mode = 'ok'; await again();
+    let warning = page.locator('#roster-export-unavailable'); await warning.getByText('신청 양식을 읽을 수 없어', { exact: false }).waitFor();
+    assert.deepEqual(await exportsOpen(), [false, false]); assert.deepEqual((await read()).publishedFields, { invalid: true });
     corrupt.publishedFields = original.publishedFields; corrupt.participants[0].answers = null; await write(corrupt);
     await warning.getByRole('button', { name: '다시 확인', exact: true }).click();
-    await warning.getByText('일부 참가자의 신청 정보를 확인할 수 없어', { exact: false }).waitFor();
+    await warning.getByText('일부 참가자의 답을 읽을 수 없어', { exact: false }).waitFor();
     assert.equal((await read()).participants[0].answers, null);
     corrupt.participants[0].answers = { employee: '000123' }; await write(corrupt);
     await warning.getByRole('button', { name: '다시 확인', exact: true }).click(); await warning.waitFor({ state: 'hidden' });
     await checkExport();
     for (const fault of ['missing-id', 'duplicate-id', 'one-row', 'failure']) {
-      mode = fault; await refresh.click();
-      await page.getByText(/최신 목록을 불러오지 못했습니다|참가자 명단을 확인할 수 없어/).first().waitFor();
-      assert.equal(await csv.isDisabled(), true, `${fault} cannot export the previous snapshot`);
+      mode = fault; await again();
+      await page.getByText(/최신 명단을 불러오지 못해|참가자 명단을 확인할 수 없어/).first().waitFor();
+      assert.deepEqual(await exportsOpen(), [false, false], `${fault} cannot export the previous snapshot`);
       assert.equal(await search.inputValue(), '합성 원본 참가자'); assert.equal(await chosen.isChecked(), true);
-      mode = 'ok'; await refresh.click();
-      await page.getByText(/최신 목록을 불러오지 못했습니다|참가자 명단을 확인할 수 없어/).first().waitFor({ state: 'hidden' });
+      mode = 'ok'; await again();
+      await page.getByText(/최신 명단을 불러오지 못해|참가자 명단을 확인할 수 없어/).first().waitFor({ state: 'hidden' });
       await checkExport();
     }
-    mode = 'race-old'; await refresh.click();
+    mode = 'race-old'; await again();
     await page.waitForFunction(() => window.__rosterHoldSeen === true);
-    assert.equal(await csv.isDisabled(), true, 'a pending refresh must lock exporting the earlier list');
+    assert.deepEqual(await exportsOpen(), [false, false], 'a pending refresh must lock exporting the earlier list');
     await page.evaluate(() => { const channel = new BroadcastChannel('eventouch-console-freshness'); channel.postMessage({ changed: true }); channel.close(); });
     const raceWarning = page.locator('#roster-export-unavailable');
-    await raceWarning.getByText('게시된 신청 항목을 확인할 수 없어', { exact: false }).waitFor();
+    await raceWarning.getByText('신청 양식을 읽을 수 없어', { exact: false }).waitFor();
     await page.evaluate(() => window.__releaseRosterHold());
     await page.waitForFunction(() => window.__rosterHoldReleased === true);
     await page.waitForTimeout(300);
     assert.equal(await raceWarning.isVisible(), true, 'an older successful read must not overwrite the newer incomplete read');
-    assert.equal(await csv.isDisabled(), true);
+    assert.deepEqual(await exportsOpen(), [false, false]);
     mode = 'ok'; await raceWarning.getByRole('button', { name: '다시 확인', exact: true }).click();
     await raceWarning.waitFor({ state: 'hidden' }); await checkExport();
     // On initial load an unidentified person must not disappear as a valid row.
@@ -149,6 +156,6 @@ async function main() {
     assert.equal(await another.locator('#roster-search').count(), 0);
     fs.writeFileSync(path.join(out, 'verification.json'), JSON.stringify({ synthetic: true, realDownloads: true, missingAndMalformedFieldsBlocked: true, partialFieldAnswerAndRowBlocked: true, legacyServerSimulated: true, truncatedAnswersAndBaseBlocked: true, missingAndDuplicateIdsBlocked: true, refreshFailureBlocksStaleExport: true, supersededReadCannotOverwrite: true, dataAndSelectionPreserved: true, viewportWidths: [320, 390, 1280], physicalDevices: false }, null, 2));
     console.log('명단 내보내기: 부분 응답·저장 오류·식별자·실제 파일 및 복구 확인');
-  } finally { await browser?.close(); await f.close(); }
+  } finally { for (const context of browser?.contexts() ?? []) await context.unrouteAll({ behavior: 'ignoreErrors' }).catch(() => {}); await browser?.close(); await f.close(); }
 }
 main().catch(error => { console.error(String(error?.stack || error).replace(/https?:\/\/[^\s]+/g, '[url redacted]')); process.exitCode = 1; });

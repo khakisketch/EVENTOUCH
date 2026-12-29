@@ -286,7 +286,7 @@ async function checkCorrectionConflict(browser, fixture, participant, readWorksp
     await verdict.waitFor();
     await entry.waitForFunction(() => document.activeElement?.textContent?.includes('이 요청은 중단했습니다'));
     assert.equal(await entry.getByRole('region', { name: '기록 정정', exact: true }).count(), 0);
-    assert.equal(await entry.getByRole('button', { name: '네임택 인쇄', exact: true }).count(), 0);
+    assert.equal(await entry.getByRole('button', { name: '명찰 인쇄', exact: true }).count(), 0);
     assert.deepEqual((await readWorkspace()).checks.filter(check => check.participantId === participant.id), before);
     await entry.evaluate(axeSource);
     for (const width of [320, 390, 1280]) {

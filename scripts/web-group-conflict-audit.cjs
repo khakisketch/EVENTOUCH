@@ -39,7 +39,7 @@ async function main() {
     page.on('dialog', (dialog) => dialog.accept());
     await page.goto(`${fixture.baseUrl}/console/events/${fixture.eventId}/participants?group=${encodeURIComponent('일반')}`, { waitUntil: 'networkidle' });
     await page.locator('#roster-search').fill('그룹 검증');
-    const checkbox = (person) => page.getByRole('checkbox', { name: `${person.name} 선택`, exact: true });
+    const checkbox = (person) => page.getByRole('checkbox', { name: `${person.name} 고르기`, exact: true });
     await checkbox(people[0]).check(); await checkbox(people[1]).check();
     await page.getByRole('button', { name: '그룹 변경', exact: true }).click();
     let dialog = page.getByRole('dialog', { name: '그룹 지정' });

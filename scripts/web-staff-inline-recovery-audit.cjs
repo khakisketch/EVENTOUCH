@@ -48,7 +48,7 @@ const { launchBrowser } = require('./audit-browser.cjs');
     await page.goto(`${f.baseUrl}/staff/events/${f.eventId}`);
     await holdResults(page);
     if (booth) {
-      await page.getByRole('group', { name: '업무 종류' }).getByRole('button', { name: '부스 인증', exact: true }).click();
+      await page.getByRole('group', { name: '업무 종류' }).getByRole('button', { name: '부스', exact: true }).click();
       await page.locator('#staff-booth').selectOption(boothId);
     } else await confirmInitialStaffDesk(page);
     await typeTicket(page, person.ticket);

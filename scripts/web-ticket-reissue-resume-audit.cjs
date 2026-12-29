@@ -5,7 +5,8 @@ const { source: axeSource } = require('axe-core');
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
-const { openSheetManage } = require('./ui-journey-helpers.cjs');
+const { openSheetManage, atStep, pressStep } = require('./ui-journey-helpers.cjs');
+const { personButton } = require('./roster-filter-helpers.cjs');
 
 async function main() {
   if (!process.env.EVENTOUCH_CAPTURE_ROOT) throw new Error('Set a private EVENTOUCH_CAPTURE_ROOT');
@@ -34,12 +35,11 @@ async function main() {
       return route.continue();
     });
     await page.goto(`${f.baseUrl}/console/events/${f.eventId}/participants`);
-    await page.getByRole('button', { name: `${person.name} 참가자 상세`, exact: true }).first().click();
+    await personButton(page, person.name).click();
     await openSheetManage(page);
     await page.getByRole('button', { name: '티켓 재발급', exact: true }).click();
-    const first = page.getByRole('dialog', { name: '티켓 재발급' });
-    await first.getByRole('button', { name: '기존 티켓 무효화 및 재발급' }).click();
-    await first.getByText(/재발급 결과를 확인하지 못했습니다/).waitFor();
+    await pressStep(page, 'confirm', '새 티켓 발급');
+    await atStep(page, 'pending'); // 「발급됐는지 확인하지 못했습니다」: 다시 받아도 두 번 발급되지 않는다고 말한다
     const afterCommit = await read();
     if (mode !== 'unconfirmed') assert.equal(afterCommit.payload.participants.find(p => p.id === person.id).ticketRevision, initialRevision + 1);
     else assert.equal(afterCommit.payload.participants.find(p => p.id === person.id).ticket, person.ticket);
@@ -80,24 +80,24 @@ async function main() {
     if (mode === 'denied') await f.harness.database.query("UPDATE memberships SET write_permissions='[]'::jsonb WHERE account_id=$1 AND event_id=$2", [f.manager.id, f.eventId]);
     const open = panel.getByRole('button', { name: '발급된 링크 확인', exact: true });
     await open.focus(); await page.keyboard.press('Enter');
-    const resumed = page.getByRole('dialog', { name: '티켓 재발급' });
-    await resumed.getByRole('button', { name: '같은 요청으로 링크 받기', exact: true }).click();
+    await pressStep(page, 'applied', '링크 받기');
+    const linkButton = page.locator('[data-step-dialog]').getByRole('button', { name: '링크 복사', exact: true });
     if (mode === 'superseded') {
-      await resumed.getByText(/이 요청으로 발급한 티켓이 바뀌었거나 만료됐습니다/).waitFor();
-      assert.equal(await resumed.getByRole('button', { name: '새 티켓 링크 복사' }).count(), 0);
+      assert.match(await (await atStep(page, 'superseded')).innerText(), /새로 발급하지 않았습니다/);
+      assert.equal(await linkButton.count(), 0);
       assert.equal((await read()).payload.participants.find(p => p.id === person.id).ticketRevision, initialRevision + 1);
       return;
     }
     if (mode === 'denied') {
-      await resumed.getByText(/현재 권한으로 링크를 확인할 수 없습니다/).waitFor();
-      assert.equal(await resumed.getByRole('button', { name: '새 티켓 링크 복사' }).count(), 0);
+      await (await atStep(page, 'pending')).getByText(/지금 권한으로는 링크를 볼 수 없습니다/).waitFor();
+      assert.equal(await linkButton.count(), 0);
       assert.equal(await page.evaluate(id => [localStorage, sessionStorage].some(store => {
         for (let i = 0; i < store.length; i++) if ((store.getItem(store.key(i)) || '').includes(id)) return true;
         return false;
       }), attempts[0].commandId), true, 'revoked permission must not erase the unresolved pointer');
       return;
     }
-    await resumed.getByRole('button', { name: '새 티켓 링크 복사', exact: true }).waitFor();
+    await atStep(page, 'issued'); await linkButton.waitFor();
     assert.equal(attempts.length, 2);
     assert.deepEqual(attempts[1], attempts[0], 'restored action repeats the original request exactly');
     const afterReplay = await read();

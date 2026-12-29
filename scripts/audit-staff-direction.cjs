@@ -12,7 +12,7 @@ const path = require('node:path');
 // reads a result turns that off (hold: true, the default) so it stays put.
 async function confirmInitialStaffDesk(page, { hold = true } = {}) {
   await page.locator('#staff-desk').waitFor();
-  const confirmed = (await page.getByRole('region', { name: '데스크 업무 방향을 확인해 주세요' }).isVisible()) || (await startButton(page).isVisible());
+  const confirmed = (await page.getByRole('region', { name: '출입구 방향을 확인해 주세요' }).isVisible()) || (await startButton(page).isVisible());
   if (confirmed) await confirmDeskDirection(page);
   if (hold && await page.getByLabel('계정·조직·키오스크').isVisible()) await holdResults(page);
   return confirmed;
@@ -27,7 +27,7 @@ function startButton(page, direction = '(?:입장|퇴장)') {
 // region (no camera, laptop or console desk), or the start button. The audits drive typed codes and the
 // name search, so a camera the start button opened is turned off again.
 async function confirmDeskDirection(page, direction = '(?:입장|퇴장)') {
-  const review = page.getByRole('region', { name: '데스크 업무 방향을 확인해 주세요' });
+  const review = page.getByRole('region', { name: '출입구 방향을 확인해 주세요' });
   const confirm = review.getByRole('button', { name: new RegExp(`^${direction} 업무 확인$`) }).or(startButton(page, direction)).first();
   // The start button also opens the camera; that happens a moment after the button hides, so wait for 「카메라 끄기」
   // before turning it off again (an immediate click found nothing and left the camera running).

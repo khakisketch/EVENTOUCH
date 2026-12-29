@@ -49,7 +49,7 @@ async function main() {
     page.on('request', request => { if (isVisit(request)) visits.push(request.postDataJSON()); });
     await page.goto(`${fixture.baseUrl}/staff/events/${fixture.eventId}`);
     await holdResults(page);
-    await page.getByRole('group', { name: '업무 종류' }).getByRole('button', { name: '부스 인증', exact: true }).click();
+    await page.getByRole('group', { name: '업무 종류' }).getByRole('button', { name: '부스', exact: true }).click();
     const selectedBooth = page.locator('#staff-booth');
     await selectedBooth.selectOption(booth.id);
     const ticket = page.getByLabel('티켓 코드', { exact: true });

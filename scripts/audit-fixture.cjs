@@ -418,7 +418,7 @@ function routeReadiness(name) {
       return { expect: ['nav[aria-label="참가 메뉴"]'], forbidText: ['행사를 불러올 수 없습니다'] };
     case 'register':
       return {
-        expect: ['form.registration-form', '#field-name', 'form.registration-form button[type="submit"]'],
+        expect: ['form[data-ask]', '#field-name', 'form[data-ask] button[type="submit"]'],
         forbidText: ['신청할 수 없는 행사입니다', '현재 신청을 받지 않습니다.'],
       };
     case 'screen':
@@ -427,7 +427,7 @@ function routeReadiness(name) {
       return { expect: ['#staff-desk'], forbidText: ['이 행사에 대한 업무 배정이 없습니다'] };
     case 'console-participants':
       return {
-        expect: ['input[aria-labelledby="roster-search-label"]'],
+        expect: ['#roster-search', '#participants-list-heading'],
         forbidText: ['참가자 목록을 불러오지 못했습니다.'],
       };
     default:

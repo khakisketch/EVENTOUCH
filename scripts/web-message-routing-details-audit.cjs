@@ -92,22 +92,22 @@ const { openCampaignDetail, closeCampaignDetail, campaignDrawer, openRecipientLi
     const statusRow = page.locator('[data-history-row]').filter({ hasText: '합성 참가 상태 예약' });
     const groupRow = page.locator('[data-history-row]').filter({ hasText: '합성 그룹 예약' });
     const oldRow = page.locator('[data-history-row]').filter({ hasText: '합성 이전 예약' });
-    // W16: a history row carries one status pill (「확인 필요」 for a held reservation); the hold reason, the actions and the change list live
-    // in the 메시지 상세 drawer, which holds one campaign at a time (and is modal: close it before touching the list again).
+    // 줄에는 상태 하나(「확인 필요」)만 있다. 멈춘 까닭과 바뀐 사람은 줄의 「이유 보기」 창에 있다. 멈춘 예약에는 「지금 보내기」가 없다.
     await statusRow.getByText('확인 필요', { exact: true }).waitFor(); await groupRow.getByText('확인 필요', { exact: true }).waitFor();
     assert.equal(detailRequests, 0, 'recipient details load only for an opened campaign');
     const detail = await openCampaignDetail(page, '합성 참가 상태 예약');
-    await detail.getByText(/참가 상태·그룹·연락처가 달라졌거나 확인할 수 없습니다/).waitFor();
+    await detail.getByText(/그사이 받는 사람의 이름·상태·그룹·연락처가 바뀌었거나 확인할 수 없습니다/).waitFor();
     for (let index = 0; index < 2; index++) {
-      await detail.getByText('변경 내역을 확인하지 못했습니다. 발송은 계속 보류됩니다.').waitFor();
-      assert.equal(await detail.getByRole('button', { name: '지금 보내기' }).isDisabled(), true);
-      const retry = await detail.getByRole('button', { name: '변경 내역 다시 확인' }).elementHandle();
+      await detail.getByText('누가 바뀌었는지 불러오지 못했습니다. 그래도 메시지는 나가지 않습니다.').waitFor();
+      assert.equal(await detail.getByRole('button', { name: '지금 보내기' }).count(), 0, 'a held reservation cannot be sent');
+      const retry = await detail.getByRole('button', { name: '다시 불러오기', exact: true }).elementHandle();
       await retry.click();
       await retry.waitForElementState('hidden');
     }
-    await detail.getByRole('list', { name: '변경된 수신자 목록' }).getByText(`요청 당시: ${people[0].name}`, { exact: true }).waitFor();
-    await detail.getByText('현재 이름: 합성 변경 이름', { exact: true }).waitFor();
-    await detail.getByText('참가 상태: 참가 확정 → 대기 명단', { exact: true }).waitFor();
+    const changed = detail.getByRole('region', { name: '바뀐 사람' });
+    await changed.getByText(people[0].name, { exact: true }).waitFor();
+    await changed.getByText('지금 이름은 합성 변경 이름입니다.', { exact: true }).waitFor();
+    await changed.getByText('상태가 바뀌었습니다: 참가 확정 → 대기 명단', { exact: true }).waitFor();
     await page.evaluate(axe);
     for (const width of [320, 390, 1280]) {
       await page.setViewportSize({ width, height: 900 });
@@ -119,40 +119,39 @@ const { openCampaignDetail, closeCampaignDetail, campaignDrawer, openRecipientLi
     }
     await page.setViewportSize({ width: 1280, height: 900 });
     const groupDetail = await openCampaignDetail(page, '합성 그룹 예약');
-    await groupDetail.getByText(`그룹: ${people[1].group || '일반'} → ${group}`, { exact: true }).waitFor();
+    await groupDetail.getByText(`그룹이 바뀌었습니다: ${people[1].group || '일반'} → ${group}`, { exact: true }).waitFor();
     const hashRow = page.locator('[data-history-row]').filter({ hasText: '합성 이전 비교 기록' });
     const hashDetail = await openCampaignDetail(page, '합성 이전 비교 기록');
-    await hashDetail.getByRole('list', { name: '변경된 수신자 목록' }).getByText(people[1].name, { exact: true }).waitFor();
-    await hashDetail.getByText('참가 상태 또는 그룹이 변경됐습니다. 이전 값은 확인할 수 없습니다.', { exact: true }).waitFor();
+    await hashDetail.getByRole('region', { name: '바뀐 사람' }).getByText(people[1].name, { exact: true }).waitFor();
+    await hashDetail.getByText('상태나 그룹이 바뀌었습니다. 전에 무엇이었는지는 확인할 수 없습니다.', { exact: true }).waitFor();
     const batchRow = page.locator('[data-history-row]').filter({ hasText: '합성 다수 예약' });
     const batchDetail = await openCampaignDetail(page, '합성 다수 예약');
-    const list = batchDetail.getByRole('list', { name: '변경된 수신자 목록' });
+    const list = batchDetail.getByRole('region', { name: '바뀐 사람' });
     await list.waitFor();
     assert.equal(await list.getByRole('listitem').count(), 10);
-    await batchDetail.getByRole('button', { name: '수신자 더 보기 · 2명 남음' }).click();
+    await batchDetail.getByRole('button', { name: '2명 더 보기', exact: true }).first().click();
     assert.equal(await list.getByRole('listitem').count(), 12, 'all changed people remain reachable');
     const oldDetail = await openCampaignDetail(page, '합성 이전 예약');
-    await oldDetail.getByText(/이전 발송 요청은 예약 당시의 참가 상태와 그룹을 확인할 수 없어/).waitFor();
-    // 자동 실행 예약의 이전 기록은 비교 없이 자동 발송될 수 있다는 경고가 서랍에 다시 있다(원래 문구로 복원).
-    await oldDetail.getByText(/자동 실행 시에도 이 비교 없이 발송될 수 있으므로/).waitFor();
+    await oldDetail.getByText(/예전에 만든 것이라 그사이 받는 사람이 바뀌었는지 확인할 수 없습니다. 정한 시각에 그대로 나가니 그 전에 명단을 확인해 주세요/).waitFor();
     assert.match(await oldDetail.getByRole('link', { name: '참가자 명단 보기' }).getAttribute('href'), /\/participants$/);
     assert.equal((await command('participant.status', { ids: [people[0].id], status: 'APPROVED' })).status, 200);
     const reopened = await openCampaignDetail(page, '합성 참가 상태 예약');
-    await reopened.getByText(/최신 명단에서는 변경된 수신자가 없습니다/).waitFor();
-    await reopened.getByRole('button', { name: '발송 기록 새로고침' }).click();
+    await reopened.getByText(/지금 명단에서는 바뀐 사람이 없습니다/).waitFor();
+    await reopened.getByRole('button', { name: '새로 확인하기', exact: true }).click();
     // The row pill 「확인 필요」 also covers an overdue reservation, so the lifted hold is read from the drawer: the hold note goes away.
-    await reopened.getByText(/수신자의 이름·참가 상태·그룹·연락처가 달라졌거나 확인할 수 없습니다/).waitFor({ state: 'hidden' });
+    await reopened.getByText(/그사이 받는 사람의 이름·상태·그룹·연락처가 바뀌었거나 확인할 수 없습니다/).waitFor({ state: 'hidden' });
     await closeCampaignDetail(page);
     assert.equal((await command('participant.status', { ids: [people[0].id], status: 'WAITLIST' })).status, 200);
-    await page.getByRole('button', { name: '상태 새로고침' }).click();
+    // 명단이 바뀌면 목록이 스스로 따라온다: 누를 것이 없다.
+    await statusRow.getByText('확인 필요', { exact: true }).waitFor();
     const held = await openCampaignDetail(page, '합성 참가 상태 예약');
-    await held.getByText(/수신자의 이름·참가 상태·그룹·연락처가 달라졌거나 확인할 수 없습니다/).waitFor();
-    assert.equal(await held.getByRole('button', { name: '지금 보내기' }).isDisabled(), true);
+    await held.getByText(/그사이 받는 사람의 이름·상태·그룹·연락처가 바뀌었거나 확인할 수 없습니다/).waitFor();
+    assert.equal(await held.getByRole('button', { name: '지금 보내기' }).count(), 0, 'the hold is back');
     await campaignDrawer(page).getByRole('button', { name: '예약 취소' }).click();
     const confirm = page.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]');
-    await confirm.getByRole('button', { name: '예약 취소하기' }).click();
-    await campaignDrawer(page).getByRole('button', { name: '내용·대상 불러오기' }).waitFor();
-    await campaignDrawer(page).getByRole('button', { name: '내용·대상 불러오기' }).click();
+    await confirm.getByRole('button', { name: '예약 취소', exact: true }).click();
+    await campaignDrawer(page).getByRole('button', { name: '이 내용으로 새로 쓰기' }).waitFor();
+    await campaignDrawer(page).getByRole('button', { name: '이 내용으로 새로 쓰기' }).click();
     // Reloading a reservation whose recipients changed now leaves the recipients empty (summary says so) instead of carrying the old selection over.
     await page.locator('#campaign-reload-summary').getByText(/내용을 불러왔습니다 · 받는 사람은 비워 두었습니다/).waitFor();
     // The compose route folds the checkbox list behind 「명단에서 직접 선택」; the reload summary above is always on screen, and the list opens for review.

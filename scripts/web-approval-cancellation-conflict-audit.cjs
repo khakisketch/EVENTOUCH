@@ -7,6 +7,7 @@ const { source: axeSource } = require('axe-core');
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
+const { personButton } = require('./roster-filter-helpers.cjs');
 (async () => {
   if (!process.env.EVENTOUCH_CAPTURE_ROOT) throw new Error('Set a private EVENTOUCH_CAPTURE_ROOT');
   const lost = process.argv.includes('--lost');
@@ -28,7 +29,7 @@ const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
     page.on('pageerror', error => errors.push(error.message));
     await page.goto(`${f.baseUrl}/console/events/${f.eventId}/participants`);
     await page.locator('#roster-search').waitFor();
-    const row = name => page.getByRole('row').filter({ has: page.getByRole('checkbox', { name: `${name} 선택`, exact: true }) });
+    const row = name => page.getByRole('row').filter({ has: page.getByRole('checkbox', { name: `${name} 고르기`, exact: true }) });
     if (before) {
       await row('합성 충돌').getByRole('checkbox').check();
       await row('합성 정상').getByRole('checkbox').check();
@@ -38,12 +39,12 @@ const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
       console.log('reconstructed previous approval screen captured');
       return;
     }
-    await row('합성 충돌').getByText('취소 상태 확인 필요').waitFor();
+    await row('합성 충돌').getByText('취소 기록 확인 필요').waitFor();
     assert.equal(await row('합성 충돌').getByRole('button', { name: '승인', exact: true }).count(), 0);
     await row('합성 충돌').getByRole('checkbox').check();
     await row('합성 정상').getByRole('checkbox').check();
-    await page.getByText('취소 기록 확인이 필요한 1명은 승인·확정에서 제외됩니다.', { exact: false }).waitFor();
-    assert.equal(await page.locator('#roster-approve-selected').innerText(), '신청 승인 1');
+    await page.getByText('취소 기록을 확인해야 하는 1명은 승인에서 빠집니다.', { exact: false }).waitFor();
+    assert.equal(await page.locator('#roster-approve-selected').innerText(), '승인 1명');
     for (const width of [320, 390, 1280]) {
       await page.setViewportSize({ width, height: 900 });
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
@@ -51,17 +52,18 @@ const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
       assert.deepEqual(await page.evaluate(async () => (await window.axe.run(document)).violations.filter(v => ['serious', 'critical'].includes(v.impact))), []);
       await page.screenshot({ path: path.join(out, `selection-${width}.png`), fullPage: true });
     }
-    const [approval] = await Promise.all([page.waitForResponse(response => response.url().endsWith('/commands') && response.request().method() === 'POST'), page.locator('#roster-approve-selected').press('Enter').then(() => confirmAction(page, '1명 승인'))]);
+    const [approval] = await Promise.all([page.waitForResponse(response => response.url().endsWith('/commands') && response.request().method() === 'POST'), page.locator('#roster-approve-selected').press('Enter').then(() => confirmAction(page, '승인'))]);
     assert.equal(approval.status(), 200, JSON.stringify(await approval.json()));
-    await page.getByText(/1명을 승인했습니다/).first().waitFor();
+    await page.getByText(/1명의 참가를 승인했습니다/).first().waitFor();
     let after = await read();
     assert.equal(after.participants.find(p => p.id === 'normal').status, 'APPROVED');
     assert.equal(after.participants.find(p => p.id === 'conflict').status, 'PENDING');
-    await page.getByRole('button', { name: '합성 충돌 참가자 상세', exact: true }).first().click();
+    await personButton(page, '합성 충돌').click();
     const detail = page.getByRole('dialog', { name: '합성 충돌' });
-    await detail.getByText(/신청 상태와 취소 기록이 일치하지 않습니다/).waitFor();
-    assert.equal(await detail.getByRole('option', { name: '참가 확정' }).isDisabled(), true);
-    assert.equal(await detail.getByRole('option', { name: '신청 취소' }).isDisabled(), false);
+    await detail.getByText(/신청 상태와 취소 기록이 서로 다릅니다/).waitFor();
+    // The select sits inside its label, so isDisabled() would answer for the select: ask the option itself.
+    assert.equal(await detail.getByRole('option', { name: '참가 확정' }).evaluate((option) => option.disabled), true);
+    assert.equal(await detail.getByRole('option', { name: '신청 취소' }).evaluate((option) => option.disabled), false);
     await page.screenshot({ path: path.join(out, 'detail-1280.png'), fullPage: true });
     await page.keyboard.press('Escape');
     await row('합성 충돌').getByRole('checkbox').uncheck();
@@ -78,14 +80,14 @@ const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
       return route.continue();
     });
     await page.locator('#roster-approve-selected').click();
-    await confirmAction(page, '1명 승인');
+    await confirmAction(page, '승인');
     if (lost) {
-      await page.getByRole('button', { name: '같은 요청으로 다시 시도', exact: true }).click();
+      await page.locator('#roster-bulk-retry-message').getByRole('button', { name: '다시 확인하기', exact: true }).click();
       assert.equal(attempts[0], attempts[1]);
     }
     await page.getByText(/신청 상태와 취소 기록을 확인한 뒤 상태를 변경하세요/).first().waitFor();
-    await row('합성 변경').getByText('취소 상태 확인 필요').waitFor();
-    assert.equal(await page.getByRole('button', { name: '같은 요청으로 다시 시도', exact: true }).count(), 0);
+    await row('합성 변경').getByText('취소 기록 확인 필요').waitFor();
+    assert.equal(await page.locator('#roster-bulk-retry-message').count(), 0);
     after = await read(); assert.equal(after.participants.find(p => p.id === 'race').status, 'PENDING');
     assert.deepEqual(errors, []);
     console.log('approval cancellation conflict: passed');

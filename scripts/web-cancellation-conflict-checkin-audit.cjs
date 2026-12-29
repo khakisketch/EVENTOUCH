@@ -7,6 +7,7 @@ const { launchBrowser } = require('./audit-browser.cjs');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
 const { typeTicket, holdResults, confirmDeskDirection, holdResend } = require('./audit-staff-direction.cjs');
 const { openSheetMoreMenu, openSheetManage } = require('./ui-journey-helpers.cjs');
+const { personButton } = require('./roster-filter-helpers.cjs');
 (async () => {
   if (!process.env.EVENTOUCH_CAPTURE_ROOT) throw new Error('Set a private EVENTOUCH_CAPTURE_ROOT');
   const lost = process.argv.includes('--lost');
@@ -74,14 +75,14 @@ const { openSheetMoreMenu, openSheetManage } = require('./ui-journey-helpers.cjs
     await managerContext.addCookies([{ ...cookieForContext(f, 'manager'), url: f.baseUrl }]);
     const manager = await managerContext.newPage();
     await manager.goto(`${f.baseUrl}/console/events/${f.eventId}/participants?ticket=review`);
-    await manager.getByRole('button', { name: `${conflict.name} 참가자 상세`, exact: true }).first().click();
+    await personButton(manager, conflict.name).click();
     const detail = manager.getByRole('dialog', { name: conflict.name });
-    await detail.getByText(/신청 상태와 취소 기록이 일치하지 않습니다/).waitFor();
+    await detail.getByText(/신청 상태와 취소 기록이 서로 다릅니다/).waitFor();
     await openSheetManage(detail); // a role query skips a closed disclosure, so open it before asserting absence
     assert.equal(await detail.getByRole('button', { name: '티켓 재발급', exact: true }).count(), 0, 'the server refuses a conflicted ticket, so the drawer does not offer it');
     await manager.screenshot({ path: path.join(out, 'manager-1280.png'), fullPage: true });
     await manager.keyboard.press('Escape');
-    await manager.getByRole('button', { name: `${valid.name} 참가자 상세`, exact: true }).first().click();
+    await personButton(manager, valid.name).click();
     const validDialog = manager.getByRole('dialog', { name: valid.name });
     await openSheetMoreMenu(validDialog);
     await validDialog.getByRole('button', { name: '확인 후 퇴장 기록', exact: true }).click();

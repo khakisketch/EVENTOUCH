@@ -1,18 +1,20 @@
 'use strict';
 
 // Real-browser proof of the notice picture journey (plan v1.1 section 8, T16):
-// an operator writes a notice, drops real JPEG/PNG files between paragraphs of
-// the body (a large JPEG is compressed in the browser first), saves a draft,
-// reloads, publishes, and an attendee on a 390px phone sees every picture at
-// the position it was placed, inside the screen width. Negative cases cover
-// unpublished files, another event's file, and the six-picture limit.
+// an operator writes a notice (title, then body), drops real JPEG/PNG files
+// between paragraphs of the body (a large JPEG is compressed in the browser
+// first), leaves it for later, reloads, opens it again, puts it on phones, and
+// an attendee on a 390px phone sees every picture at the position it was
+// placed, inside the screen width. Negative cases cover moving on while a
+// picture is still being uploaded, unpublished files, another event's file,
+// and the six-picture limit.
 //
 // Environment (same rules as the other browser audits): an isolated PostgreSQL
 // database in EVENTOUCH_TEST_DATABASE_URL, a production Next build in apps/web/.next,
 // and EVENTOUCH_CAPTURE_ROOT for the screenshots.
 
 const assert = require('node:assert/strict');
-const { settlePublished } = require('./ui-journey-helpers.cjs');
+const { atStep, closeStep, noticeRow, openLine, openNotices, pickMenu, pressStep, settleAnimations, showNotice, writeNotice } = require('./ui-journey-helpers.cjs');
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
@@ -84,6 +86,7 @@ async function makeImage(page, { width, height, type, label, hue, noise }) {
     page.on('dialog', dialog => dialog.accept());
     const capture = async (name, target = page, fullPage = true) => {
       await target.evaluate(() => document.fonts.ready);
+      await settleAnimations(target);
       await target.screenshot({ path: path.join(out, name + '.png'), fullPage });
     };
     const readNotices = async () => (await f.harness.database.query('SELECT payload FROM event_workspaces WHERE event_id=$1', [f.eventId])).rows[0].payload.notices;
@@ -102,37 +105,46 @@ async function makeImage(page, { width, height, type, label, hue, noise }) {
     note(`original JPEG ${bigJpeg.length} bytes, PNG ${png.length} bytes`);
 
     phase = 'compose notice with pictures';
+    const title = '입장 안내와 현장 사진';
     await page.goto(`${f.baseUrl}/console/events/${f.eventId}/content`, { waitUntil: 'networkidle' });
-    await page.getByRole('button', { name: '공지 작성', exact: true }).click();
-    await page.locator('#content-notice-title').waitFor();
-    await page.locator('#content-notice-title').fill('입장 안내와 현장 사진');
-    const editor = page.locator('#content-notice-body');
-    await editor.waitFor();
-    const fileInput = page.locator('input[type="file"][accept^="image/png"]');
+    await openNotices(page);
+    const editor = page.locator('#notice-body');
+    const fileInput = page.locator('[data-step-dialog] input[type="file"][accept^="image/png"]');
     const imageCount = () => editor.locator('img').count();
     const addPicture = async file => {
       const before = await imageCount();
       await fileInput.setInputFiles(file);
-      await page.waitForFunction(([selector, count]) => document.querySelectorAll(selector).length > count, ['#content-notice-body img', before]);
+      await page.waitForFunction(([selector, count]) => document.querySelectorAll(selector).length > count, ['#notice-body img', before]);
     };
-    await editor.click();
-    await page.keyboard.type('첫째 문단: 동문에서 QR 티켓을 보여 주세요.');
-    await page.keyboard.press('Enter');
-    await addPicture(bigPath);
-    await page.keyboard.type('둘째 문단: 사진 속 입구로 들어오시면 됩니다.');
-    await page.keyboard.press('Enter');
-    await addPicture(pngPath);
-    await page.keyboard.type('셋째 문단: 문의는 현장 데스크로 오세요.');
-    check('three paragraphs and two pictures are in the editor', await imageCount() === 2);
-    await capture('01-editor-1440');
-
-    await page.getByRole('button', { name: '초안 저장', exact: true }).click();
-    await page.getByText('공지 초안을 저장했습니다.', { exact: false }).first().waitFor();
-    const saved = (await readNotices()).find(item => (item.draft || item).title === '입장 안내와 현장 사진');
-    assert.ok(saved, 'the saved draft exists');
+    await writeNotice(page, title, async (field, step) => {
+      await field.click();
+      await page.keyboard.type('첫째 문단: 동문에서 QR 티켓을 보여 주세요.');
+      await page.keyboard.press('Enter');
+      // 사진이 다 올라가기 전에는 다음으로 넘어갈 수 없다: 넘어가면 사진이 빠진 글이 저장된다.
+      let release;
+      const held = new Promise(resolve => { release = resolve; });
+      const slow = async route => { await held; await route.continue(); };
+      await page.route(/\/files\?/, slow);
+      await fileInput.setInputFiles(bigPath);
+      await step.getByText('이미지를 올리고 있습니다.', { exact: true }).waitFor();
+      check('the window waits for the picture before it moves on', await step.getByRole('button', { name: '다음', exact: true }).isDisabled());
+      release();
+      await page.waitForFunction(() => document.querySelectorAll('#notice-body img').length === 1);
+      await page.unroute(/\/files\?/, slow);
+      await page.keyboard.type('둘째 문단: 사진 속 입구로 들어오시면 됩니다.');
+      await page.keyboard.press('Enter');
+      await addPicture(pngPath);
+      await page.keyboard.type('셋째 문단: 문의는 현장 데스크로 오세요.');
+      check('three paragraphs and two pictures are in the editor', await imageCount() === 2);
+      await capture('01-editor-1440');
+    });
+    await pressStep(page, 'where', '나중에 띄우기');
+    await page.locator('[data-step-dialog]').waitFor({ state: 'detached' });
+    const saved = (await readNotices()).find(item => (item.draft || item).title === title);
+    assert.ok(saved, 'the notice is stored');
     const savedBody = (saved.draft || saved).body;
     const ids = refs(savedBody);
-    check('the draft stores two picture references in the typed order', ids.length === 2
+    check('the notice stores two picture references in the typed order', ids.length === 2
       && /첫째 문단[\s\S]*!\[[^\]]*\]\(file:[^)]+\)[\s\S]*둘째 문단[\s\S]*!\[[^\]]*\]\(file:[^)]+\)[\s\S]*셋째 문단/.test(savedBody));
 
     phase = 'uploaded files are compressed and typed';
@@ -145,10 +157,10 @@ async function makeImage(page, { width, height, type, label, hue, noise }) {
     check('the PNG is stored as an image the operator can read', pngFile.status === 200 && /image\/(png|jpeg)/.test(pngFile.headers.get('content-type') || ''));
 
     phase = 'reload and reopen';
-    await page.goto(`${f.baseUrl}/console/events/${f.eventId}/content`, { waitUntil: 'networkidle' });
-    await page.locator('#content-panel li').filter({ hasText: '입장 안내와 현장 사진' }).last().getByRole('button').first().click();
-    await page.locator('#content-notice-title').waitFor();
-    await page.waitForFunction(() => document.querySelectorAll('#content-notice-body img').length === 2);
+    await openNotices(page);
+    await pickMenu(noticeRow(page, title), '고치기');
+    await openLine(page, 'edit', '내용', 'edit-body');
+    await page.waitForFunction(() => document.querySelectorAll('#notice-body img').length === 2);
     const editorOrder = await editor.evaluate(root => {
       const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
       const seq = [];
@@ -159,9 +171,15 @@ async function makeImage(page, { width, height, type, label, hue, noise }) {
       return seq.join('|');
     });
     check('after reload the pictures reopen between the same paragraphs', editorOrder === '첫째 |IMG|둘째 |IMG|셋째 ', editorOrder);
-    await page.waitForFunction(() => [...document.querySelectorAll('#content-notice-body img')].every(img => img.complete), null, { timeout: 15000 });
+    await page.waitForFunction(() => [...document.querySelectorAll('#notice-body img')].every(img => img.complete), null, { timeout: 15000 });
     check('reopened editor pictures actually load', await editor.locator('img').evaluateAll(images => images.every(img => img.complete && img.naturalWidth > 0)));
     await capture('02-reopened-1440');
+    await page.setViewportSize({ width: 390, height: 844 });
+    await capture('02-reopened-390', page, false);
+    check('the pictures stay inside the window on a phone', await editor.locator('img').evaluateAll(images => images.every(img => img.getBoundingClientRect().right <= innerWidth)));
+    await page.setViewportSize({ width: 1440, height: 900 });
+    // 아무것도 바꾸지 않았으면 묻지 않고 닫힌다.
+    await closeStep(page);
 
     phase = 'unpublished files stay private';
     const anonymous = id => fetch(`${f.harness.baseUrl}/api/public/events/${f.slug}/files/${id}`);
@@ -170,13 +188,10 @@ async function makeImage(page, { width, height, type, label, hue, noise }) {
     note(`pre-publish public file status ${beforeJpeg.status}/${beforePng.status}`);
 
     phase = 'publish';
-    await page.getByRole('button', { name: '게시 검토', exact: true }).click();
-    const dialog = page.getByRole('dialog').last(); // the review opens over the editor popup
-    await dialog.getByRole('heading', { name: '공지 게시 검토', exact: true }).waitFor();
-    await capture('03-review-1440', page, false);
-    await dialog.getByRole('button', { name: '게시하기', exact: true }).click();
-    // 2026-12-16: 게시가 끝나면 검토 창이 닫히고 「게시 완료」 알림창이 뜬다. 확인으로 닫으면 창이 없다.
-    await settlePublished(page);
+    await noticeRow(page, title).getByRole('button', { name: `${title} 화면에 띄우기`, exact: true }).click();
+    await atStep(page, 'where');
+    await capture('03-where-1440', page, false);
+    await showNotice(page);
     const afterJpeg = await anonymous(ids[0]); const afterPng = await anonymous(ids[1]);
     check('after publishing the same files are served to attendees', afterJpeg.status === 200 && afterPng.status === 200);
 
@@ -265,27 +280,27 @@ async function makeImage(page, { width, height, type, label, hue, noise }) {
     note(`seventh picture API -> ${seven.status} ${JSON.stringify(seven.json)}`);
 
     // The editor refuses a seventh picture before uploading it; the server 400 above stays the backstop.
-    await page.goto(`${f.baseUrl}/console/events/${f.eventId}/content`, { waitUntil: 'networkidle' });
-    await page.getByRole('button', { name: '공지 작성', exact: true }).click();
-    await page.locator('#content-notice-title').fill('일곱 장 시도');
-    await editor.click();
-    await page.keyboard.type('여섯 장을 넘겨 봅니다.');
-    for (let i = 0; i < 6; i += 1) {
-      await page.keyboard.press('Enter');
-      await addPicture(smallPaths[i]);
-    }
-    check('six pictures fit in the editor', await imageCount() === 6);
     let uploads = 0;
-    page.on('request', request => { if (request.method() === 'POST' && /\/files\?/.test(request.url())) uploads += 1; });
-    await page.keyboard.press('Enter');
-    await fileInput.setInputFiles(smallPaths[6]);
-    await page.getByText('공지 이미지는 6장까지 넣을 수 있습니다').first().waitFor();
-    check('the seventh picture is not inserted', await imageCount() === 6);
-    check('the seventh picture is never uploaded', uploads === 0);
-    await capture('07-seventh-picture-1440');
-    await page.getByRole('button', { name: '초안 저장', exact: true }).click();
-    await page.getByText('공지 초안을 저장했습니다.', { exact: false }).first().waitFor();
-    check('the notice with six pictures still saves', refs((await readNotices()).find(item => (item.draft || item).title === '일곱 장 시도').draft?.body ?? '').length === 6);
+    await openNotices(page);
+    await writeNotice(page, '일곱 장 시도', async (field, step) => {
+      await field.click();
+      await page.keyboard.type('여섯 장을 넘겨 봅니다.');
+      for (let i = 0; i < 6; i += 1) {
+        await page.keyboard.press('Enter');
+        await addPicture(smallPaths[i]);
+      }
+      check('six pictures fit in the editor', await imageCount() === 6);
+      page.on('request', request => { if (request.method() === 'POST' && /\/files\?/.test(request.url())) uploads += 1; });
+      await page.keyboard.press('Enter');
+      await fileInput.setInputFiles(smallPaths[6]);
+      await step.getByText('공지 이미지는 6장까지 넣을 수 있습니다').first().waitFor();
+      check('the seventh picture is not inserted', await imageCount() === 6);
+      check('the seventh picture is never uploaded', uploads === 0);
+      await capture('07-seventh-picture-1440');
+    });
+    await pressStep(page, 'where', '나중에 띄우기');
+    const stored = (await readNotices()).find(item => (item.draft || item).title === '일곱 장 시도');
+    check('the notice with six pictures still saves', refs((stored?.draft || stored)?.body ?? '').length === 6);
     note('seventh picture in the UI: blocked at insert time, no upload, six pictures save');
 
     assert.deepEqual(errors, []);

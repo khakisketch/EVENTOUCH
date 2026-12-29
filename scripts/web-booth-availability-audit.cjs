@@ -55,7 +55,7 @@ async function main() {
     const staffContext = await browser.newContext(mobile);
     await staffContext.addCookies([{ ...cookieForContext(fixture, 'staff'), url: fixture.baseUrl }]);
     const staff = await staffContext.newPage();
-    const boothTask = staff.getByRole('group', { name: '업무 종류' }).getByRole('button', { name: '부스 인증', exact: true });
+    const boothTask = staff.getByRole('group', { name: '업무 종류' }).getByRole('button', { name: '부스', exact: true });
     const boothSelect = staff.locator('#staff-booth');
     const scan = staff.locator('button[type="submit"]').and(staff.getByRole('button', { name: '부스 인증', exact: true }));
     const refresh = staff.getByRole('button', { name: '부스 상태 다시 확인', exact: true });

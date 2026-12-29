@@ -2,7 +2,7 @@
 
 // 데스크 접속 주소와 한 명씩 처리 (현장 장비 기획서 H02·H03, HT01·HT03·HT04; docs/design-decisions.md HD1~HD6).
 // 실제 빌드·API·브라우저로 본다: 로그인 화면을 거쳐 데스크 주소로 들어오고, 키보드 입력(스캐너처럼 한 번에 + Enter)으로
-// A를 처리한 뒤 B를 찍으면 안내와 함께 거절되고, 네임택 인쇄(가짜 인쇄 창) 뒤 「다음 참가자」를 눌러야 B가 처리된다.
+// A를 처리한 뒤 B를 찍으면 안내와 함께 거절되고, 명찰 인쇄(가짜 인쇄 창) 뒤 「다음 참가자」를 눌러야 B가 처리된다.
 // 퇴장은 명찰 없이 끝나고, 두 데스크는 각자 한 명씩 잡고 있고, 읽다 만 바코드는 단계를 넘기지 않는다.
 // 접속 주소 복사와 접속 QR 대화상자(운영자 전용 띠)도 본다. 실제 프린터·스캐너는 쓰지 않는다(scripts/device-checklist.md).
 const assert = require('node:assert/strict');
@@ -95,19 +95,19 @@ async function main() {
     await ready(laptop);
     pass('the desk address goes through the login screen and returns to the same desk and direction');
 
-    // 2) A를 처리하면 결과가 남는다: 주 동작은 「네임택 인쇄」, 보조는 「인쇄 없이 다음」, 「다음 참가자」는 아직 없다.
+    // 2) A를 처리하면 결과가 남는다: 주 동작은 「명찰 인쇄」, 보조는 「인쇄 없이 다음」, 「다음 참가자」는 아직 없다.
     await scan(laptop, a.ticket);
     await waitForResult(laptop, a);
     await laptop.waitForTimeout(2500); // 예전 자동 넘김(1.5초·5초)보다 길게 기다려도 그대로다.
     await waitForResult(laptop, a);
     const printStep = await buttonNames(laptop);
-    assert.ok(printStep.includes('네임택 인쇄') && printStep.includes('인쇄 없이 다음'), `print step buttons: ${printStep}`);
+    assert.ok(printStep.includes('명찰 인쇄') && printStep.includes('인쇄 없이 다음'), `print step buttons: ${printStep}`);
     assert.ok(!printStep.includes('다음 참가자'), 'no 다음 참가자 before the name tag is dealt with');
     assert.equal((await checksOf(a)).length, 1, 'the entry is already committed (IO-D02)');
     await noOverflow(laptop, 'print step 1280');
     assert.deepEqual(await smallTargets(laptop, '[aria-label="스캔 결과"]'), [], 'result buttons are at least 44px tall');
     await shot(laptop, '01-print-step-1280');
-    pass('IN with a name tag holds at 네임택 인쇄 / 인쇄 없이 다음 and the entry is already committed');
+    pass('IN with a name tag holds at 명찰 인쇄 / 인쇄 없이 다음 and the entry is already committed');
 
     // 3) 보류 중 B를 찍으면 줄 세우지 않고 안내와 함께 거절한다.
     await scan(laptop, b.ticket);
@@ -121,25 +121,25 @@ async function main() {
 
     // 4) 읽다 만 바코드(티켓 모양이 아닌 긴 입력)의 Enter는 포커스된 버튼을 누르지 못한다.
     const printAttempts = await printed(laptop);
-    await laptop.evaluate(() => [...document.querySelectorAll('[aria-label="스캔 결과"] button')].find((node) => node.textContent.trim() === '네임택 인쇄')?.focus());
+    await laptop.evaluate(() => [...document.querySelectorAll('[aria-label="스캔 결과"] button')].find((node) => node.textContent.trim() === '명찰 인쇄')?.focus());
     await laptop.keyboard.type('978020137962');
     await laptop.keyboard.press('Enter');
     await laptop.waitForTimeout(500);
     await waitForResult(laptop, a);
-    assert.equal(await laptop.getByRole('region', { name: '명찰 미리보기' }).count(), 0, 'the misread Enter did not press 네임택 인쇄');
+    assert.equal(await laptop.getByRole('region', { name: '명찰 미리보기' }).count(), 0, 'the misread Enter did not press 명찰 인쇄');
     assert.equal(await printed(laptop), printAttempts);
     assert.deepEqual((await buttonNames(laptop)).includes('다음 참가자'), false);
     pass('a non-ticket burst never presses the focused button or advances the hold');
 
     // 4b) 스캐너 접미사(Enter 두 번)와 1~3자 오독: 거절된 스캔 바로 뒤의 Enter가 포커스된 버튼을 누르거나 안내를 지우지 못한다(리뷰 6).
-    const focusPrimary = () => laptop.evaluate(() => [...document.querySelectorAll('[aria-label="스캔 결과"] button')].find((node) => node.textContent.trim() === '네임택 인쇄')?.focus());
+    const focusPrimary = () => laptop.evaluate(() => [...document.querySelectorAll('[aria-label="스캔 결과"] button')].find((node) => node.textContent.trim() === '명찰 인쇄')?.focus());
     await focusPrimary();
     await laptop.keyboard.type(b.ticket);
     await laptop.keyboard.press('Enter');
     await laptop.keyboard.press('Enter'); // CR+LF 접미사처럼 곧바로 한 번 더
     await laptop.keyboard.press('Tab');
     await laptop.waitForTimeout(500);
-    assert.equal(await laptop.getByRole('region', { name: '명찰 미리보기' }).count(), 0, 'the scanner suffix did not press 네임택 인쇄');
+    assert.equal(await laptop.getByRole('region', { name: '명찰 미리보기' }).count(), 0, 'the scanner suffix did not press 명찰 인쇄');
     assert.equal(await printed(laptop), printAttempts);
     await laptop.getByText(REFUSED, { exact: true }).waitFor();
     assert.equal((await checksOf(b)).length, 0);
@@ -147,7 +147,7 @@ async function main() {
     await laptop.keyboard.type('77'); // 스캐너 속도로 들어온 1~3자 오독
     await laptop.keyboard.press('Enter');
     await laptop.waitForTimeout(400);
-    assert.equal(await laptop.getByRole('region', { name: '명찰 미리보기' }).count(), 0, 'a fast two-character misread did not press 네임택 인쇄');
+    assert.equal(await laptop.getByRole('region', { name: '명찰 미리보기' }).count(), 0, 'a fast two-character misread did not press 명찰 인쇄');
     pass('a scanner suffix and a fast short misread never press the focused button or clear the refusal');
 
     // 4c) 같은 거절이 되풀이되면 안내가 새로 읽히고(요소가 다시 만들어진다) 소리 경로가 다시 탄다.
@@ -173,8 +173,8 @@ async function main() {
     assert.equal((await checksOf(b)).length, 0);
     pass('name search, code entry and the camera are off during the hold; no second entry starts');
 
-    // 5) 네임택 인쇄 → 인쇄 창(가짜) → 닫기 → 「다음 참가자」가 주 동작이 된다. 종이가 나왔다고 말하지 않고 확인을 맡긴다.
-    await result(laptop).getByRole('button', { name: '네임택 인쇄', exact: true }).click();
+    // 5) 명찰 인쇄 → 인쇄 창(가짜) → 닫기 → 「다음 참가자」가 주 동작이 된다. 종이가 나왔다고 말하지 않고 확인을 맡긴다.
+    await result(laptop).getByRole('button', { name: '명찰 인쇄', exact: true }).click();
     const preview = laptop.getByRole('region', { name: '명찰 미리보기' });
     await preview.waitFor();
     await preview.getByRole('button', { name: '인쇄하기', exact: true }).click();
@@ -200,7 +200,7 @@ async function main() {
     // 인쇄 없이 넘어가기: 명찰이 필요 없는 사람도 있다. 처리 기록은 그대로 남는다.
     // 키보드로: Tab 다음 120ms 뒤 Enter. 스캔 직후가 아니면 사람의 빠른 Tab·Enter는 막히지 않는다(리뷰 P1-2).
     await laptop.waitForTimeout(600);
-    await laptop.evaluate(() => [...document.querySelectorAll('[aria-label="스캔 결과"] button')].find((node) => node.textContent.trim() === '네임택 인쇄')?.focus());
+    await laptop.evaluate(() => [...document.querySelectorAll('[aria-label="스캔 결과"] button')].find((node) => node.textContent.trim() === '명찰 인쇄')?.focus());
     await laptop.keyboard.press('Tab');
     await laptop.waitForTimeout(120);
     assert.equal(await laptop.evaluate(() => document.activeElement?.textContent?.trim()), '인쇄 없이 다음', 'Tab moved to the secondary button');
@@ -219,7 +219,7 @@ async function main() {
     await waitForResult(exit, a, '퇴장 처리됨');
     await exit.waitForTimeout(2000);
     const exitButtons = await buttonNames(exit);
-    assert.deepEqual(exitButtons.filter((name) => ['다음 참가자', '네임택 인쇄', '인쇄 없이 다음'].includes(name)), ['다음 참가자'], `exit buttons: ${exitButtons}`);
+    assert.deepEqual(exitButtons.filter((name) => ['다음 참가자', '명찰 인쇄', '인쇄 없이 다음'].includes(name)), ['다음 참가자'], `exit buttons: ${exitButtons}`);
     assert.equal(await result(exit).getByText(/명찰/).count(), 0, 'the exit result has no name tag wording');
     await noOverflow(exit, 'exit 1280');
     await shot(exit, '04-out-complete-1280');
@@ -308,7 +308,7 @@ async function main() {
     await result(autoPage).getByRole('button', { name: '다음 참가자', exact: true }).click();
     pass('with automatic printing the primary takes focus once the print went out, and the paper-check line is not doubled');
     // 11b-2) 재입장은 자동 인쇄를 건너뛴다: 퇴장한 사람(a)을 이 탭(뽑은 기억 없음)에서 다시 입장시키면 인쇄 창을 열지 않는다.
-    // 처음 입장 때 받은 명찰이 있다. 잃어버린 경우에만 보조 「네임택 인쇄」로 직접 뽑는다.
+    // 처음 입장 때 받은 명찰이 있다. 잃어버린 경우에만 보조 「명찰 인쇄」로 직접 뽑는다.
     const printedBefore = await printed(autoPage);
     await scan(autoPage, a.ticket);
     await waitForResult(autoPage, a, '재입장 처리됨');
@@ -375,7 +375,7 @@ async function main() {
     const skip = await result(phone).getByRole('button', { name: '인쇄 없이 다음', exact: true }).boundingBox();
     assert.ok(skip && skip.y >= 0 && skip.y + skip.height <= 844, `인쇄 없이 다음 stays reachable at 390: ${JSON.stringify(skip)}`);
     await shot(phone, '08-refused-notice-390');
-    await result(phone).getByRole('button', { name: '네임택 인쇄', exact: true }).click();
+    await result(phone).getByRole('button', { name: '명찰 인쇄', exact: true }).click();
     const phonePreview = phone.getByRole('region', { name: '명찰 미리보기' });
     await phonePreview.getByRole('button', { name: '인쇄하기', exact: true }).click();
     await phone.waitForFunction(() => window.__printed >= 1);

@@ -268,8 +268,7 @@ async function main() {
     assert.ok(workspace.luckyNumbers.every((item) => item.number >= 1 && item.number <= 900));
 
     phase = 'UI simulated invitation and real personalized entry';
-    await operator.goto(`${gateway.baseUrl}/console/events/${eventId}/messages`, { waitUntil: 'networkidle' });
-    await operator.locator('#message-compose-open').click();
+    await operator.goto(`${gateway.baseUrl}/console/events/${eventId}/messages/compose`, { waitUntil: 'networkidle' });
     // Reopened 2026-11-24 (시안 A): the list is folded inside the 받는 사람 panel and the optional title sits under 더 보기.
     await openRecipientList(operator);
     await operator.getByRole('checkbox', { name: /보이는 \d+명 모두 고르기/ }).check();

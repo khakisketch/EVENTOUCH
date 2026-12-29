@@ -1,5 +1,5 @@
 'use strict';
-const { setSimulate, setMessageTitle, messageStep, chooseScheduleDate, openMessageMore, confirmMessageSend, openProgram, confirmAction } = require('./ui-journey-helpers.cjs');
+const { setSimulate, setMessageTitle, messageStep, chooseScheduleDate, openMessageMore, openCampaignDetail, confirmMessageSend, openProgram, confirmAction } = require('./ui-journey-helpers.cjs');
 
 
 // Browser -> real API -> isolated PostgreSQL. Fixture records and captures are synthetic.
@@ -68,13 +68,6 @@ const snapshot = async (page, name) => {
     await managerContext.addCookies([{ name: 'etko_session', value: decodeURIComponent(f.manager.cookie.split('=')[1]), domain: '127.0.0.1', path: '/' }]);
     const manager = await managerContext.newPage();
     await manager.goto(`${f.baseUrl}/console/events/${f.eventId}`, { waitUntil: 'networkidle' });
-    // Reopened 2026-11-20: 운영 현황의 준비 확인이 한 줄 문구('안내 발송 · 선택 사항')에서 제목 + 상태 알약('선택') + 설명 줄로 나뉘었다. 같은 사실을 한 행 안에서 확인한다.
-    // 상태 설명('미연결 · 실제 발송 불가')은 제목 줄 안의 small로 들어가 있어 제목 글자는 앞부분으로 찾는다.
-    const messageRow = manager.getByRole('listitem').filter({ has: manager.getByText(/^안내 발송/) });
-    // Reopened 2026-11-27: the 선택 state is a hollow dot named "선택"; the whole row links to 발송 확인.
-    await messageRow.getByRole('img', { name: '선택', exact: true }).waitFor();
-    await messageRow.getByText('미연결 · 실제 발송 불가', { exact: true }).waitFor();
-    assert.equal(await messageRow.getByRole('link', { name: /안내 발송/ }).count(), 1); // V3.3 개요: the whole row is the link to 메시지
     await manager.goto(`${f.baseUrl}/console/events/${f.eventId}/programs`, { waitUntil: 'networkidle' });
     // The 질문 검증 heading is gone (2026-12-09 작업판): the moderation doorway is the 검토할 것 button, which opens the 응답·검토 drawer.
     await manager.getByRole('button', { name: /^(검토할 것|질문 \d+개 검토)/ }).waitFor();
@@ -322,14 +315,10 @@ const snapshot = async (page, name) => {
     // The waiting scheduled message itself is listed on the 보낸 내역 screen, which says it must be sent by hand.
     await manager.goto(`${f.baseUrl}/console/events/${f.eventId}/messages`, { waitUntil: 'networkidle' });
     await manager.locator('#message-overdue-alert').getByText(/「지금 보내기」를 눌러야 나갑니다/).waitFor();
-    await manager.locator('#campaign-qa-audit-schedule').getByRole('button', { name: /(자세히|이유 보기)$/ }).click(); // opens the 메시지 자세히 popup
-    // 2026-12-16: 서랍은 열리지만 「럭키번호가 배정되지 않았습니다」 막힘 문구는 이 예약에 더 나오지 않는다(럭키번호는 서버가 자동 배정). 서랍이 열리고
-    // 막힘 안내가 있다면 그 이유를 함께 기록하며, 아래 「수동 실행」 단언은 그대로 둔다.
-    await manager.getByRole('dialog', { name: '메시지 자세히' }).waitFor();
-    console.log('NOTE waiting scheduled message drawer note:', JSON.stringify(await manager.getByRole('dialog', { name: '메시지 자세히' }).locator('#campaign-blocked-qa-audit-schedule').allInnerTexts()));
+    const waiting = await openCampaignDetail(manager, '예약 점검');
     await snapshot(manager, 'schedule-after');
-    assert.ok((await manager.getByRole('dialog', { name: '메시지 자세히' }).innerText()).includes('지금 보내기'));
-    await manager.goto(`${f.baseUrl}/console/events/${f.eventId}/messages?to=${encodeURIComponent(owner.id)}`, { waitUntil: 'networkidle' });
+    await waiting.getByRole('button', { name: '지금 보내기', exact: true }).waitFor();
+    await manager.goto(`${f.baseUrl}/console/events/${f.eventId}/messages/compose?to=${encodeURIComponent(owner.id)}`, { waitUntil: 'networkidle' });
     await manager.locator('#campaign-body').fill('합성 안내');
     await setMessageTitle(manager, '새 자동 예약 검증');
     await messageStep(manager, 3);

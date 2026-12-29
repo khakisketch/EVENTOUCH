@@ -52,7 +52,7 @@ async function runScenario(mode) {
       });
     }
     await page.goto(`${fixture.baseUrl}/console/events/${eventId}/participants`);
-    const checkbox = person => page.getByRole('checkbox', { name: `${person.name} 선택`, exact: true });
+    const checkbox = person => page.getByRole('checkbox', { name: `${person.name} 고르기`, exact: true });
     await checkbox(people[0]).check();
     await checkbox(people[1]).check();
     await page.locator('#roster-approve-selected').click();

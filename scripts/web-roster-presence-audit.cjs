@@ -8,6 +8,7 @@ const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
 const { confirmAction, openSheetManage } = require('./ui-journey-helpers.cjs');
+const { personButton, rosterMenu } = require('./roster-filter-helpers.cjs');
 const before = process.argv.includes('--before');
 const unknownBefore = process.argv.includes('--unknown-before');
 async function main() {
@@ -19,6 +20,7 @@ async function main() {
   const command = async (command, payload) => f.helpers.requestJson(f.harness.baseUrl, `/api/events/${f.eventId}/commands`, {
     method: 'POST', cookie: f.manager.cookie, body: { commandId: crypto.randomUUID(), command, payload },
   });
+  const statusSelect = sheet => sheet.getByRole('combobox', { name: /^신청 상태/ });
   try {
     const person = (await read()).participants[0];
     if (unknownBefore) {
@@ -32,10 +34,10 @@ async function main() {
     const errors = []; page.on('pageerror', error => errors.push(error.message));
     await page.goto(`${f.baseUrl}/console/events/${f.eventId}/participants`);
     await page.locator('#roster-search').fill(person.name);
-    await page.getByRole('button', { name: `${person.name} 참가자 상세`, exact: true }).click();
+    await personButton(page, person.name).click();
     const dialog = page.getByRole('dialog', { name: person.name });
     await openSheetManage(dialog);
-    await dialog.getByLabel(`${person.name} 상태 변경`).waitFor();
+    await statusSelect(dialog).waitFor();
     if (unknownBefore) {
       await dialog.getByText('미입장', { exact: true }).waitFor();
       await page.screenshot({ path: path.join(out, 'unknown-shown-as-absent-1280.png'), fullPage: true });
@@ -43,8 +45,8 @@ async function main() {
     }
     const enter = await command('check.scan', { deskId: f.deskId, ticket: person.ticket, expectedAction: 'IN' });
     assert.equal(enter.status, 200, JSON.stringify(enter.json));
-    await dialog.getByLabel(`${person.name} 상태 변경`).selectOption('PENDING');
-    await confirmAction(page, '상태 바꾸기');
+    await statusSelect(dialog).selectOption('PENDING');
+    await confirmAction(page, '되돌리기');
     if (before) {
       await page.waitForFunction(() => !document.querySelector('[aria-busy="true"]'));
       await page.waitForTimeout(300);
@@ -57,8 +59,8 @@ async function main() {
     assert.equal((await read()).participants.find(p => p.id === person.id).status, 'APPROVED');
     // V25: once the refreshed sheet knows the person is inside, the status select is hidden (the server would refuse it), so the guard shows as the alert and an unchanged status.
     // The refreshed sheet is a separate read after the guard alert, so the select leaves a beat later: wait for it, then keep the exact assertion.
-    await dialog.getByLabel(`${person.name} 상태 변경`).waitFor({ state: 'detached', timeout: 10000 });
-    assert.equal(await dialog.getByLabel(`${person.name} 상태 변경`).count(), 0);
+    await statusSelect(dialog).waitFor({ state: 'detached', timeout: 10000 });
+    assert.equal(await statusSelect(dialog).count(), 0);
     await dialog.getByText('참가 확정', { exact: true }).first().waitFor();
     assert.equal(await dialog.getByRole('alert').count(), 1);
     assert.equal(await dialog.locator('#roster-inspector-status-error').count(), 1);
@@ -85,17 +87,17 @@ async function main() {
     const reopenPerson = async () => {
       await page.goto(`${f.baseUrl}/console/events/${f.eventId}/participants`);
       await page.locator('#roster-search').fill(person.name);
-      await page.getByRole('button', { name: `${person.name} 참가자 상세`, exact: true }).click();
+      await personButton(page, person.name).click();
       await openSheetManage(dialog);
-      await dialog.getByLabel(`${person.name} 상태 변경`).waitFor();
+      await statusSelect(dialog).waitFor();
     };
     await reopenPerson();
     const reenter = await command('check.scan', { deskId: f.deskId, ticket: person.ticket, expectedAction: 'IN' });
     assert.equal(reenter.status, 200, JSON.stringify(reenter.json));
-    await dialog.getByLabel(`${person.name} 상태 변경`).selectOption('CANCELLED');
+    await statusSelect(dialog).selectOption('CANCELLED');
     const cancelResponse = page.waitForResponse(response => response.url().endsWith(`/api/events/${f.eventId}/commands`) &&
       response.request().method() === 'POST' && response.request().postDataJSON()?.payload?.status === 'CANCELLED');
-    await dialog.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]').getByRole('button', { name: '신청 취소하기', exact: true }).click();
+    await page.getByRole('alertdialog').getByRole('button', { name: '신청 취소', exact: true }).click();
     assert.equal((await cancelResponse).status(), 409);
     await dialog.getByRole('alert').getByText(/먼저 퇴장/).waitFor();
     assert.equal((await read()).participants.find(p => p.id === person.id).status, 'APPROVED');
@@ -104,14 +106,11 @@ async function main() {
     await reopenPerson();
     const statusResponse = page.waitForResponse(response => response.url().endsWith(`/api/events/${f.eventId}/commands`) &&
       response.request().method() === 'POST' && response.request().postDataJSON()?.command === 'participant.status');
-    await dialog.getByLabel(`${person.name} 상태 변경`).selectOption('PENDING');
-    await confirmAction(page, '상태 바꾸기');
+    await statusSelect(dialog).selectOption('PENDING');
+    await confirmAction(page, '되돌리기');
     assert.equal((await statusResponse).status(), 200);
-    await dialog.getByLabel(`${person.name} 상태 변경`).waitFor();
-    await page.waitForFunction(async (id) => {
-      const select = document.querySelector(`select[aria-label="${id} 상태 변경"]`);
-      return select && select.value === 'PENDING';
-    }, person.name);
+    await statusSelect(dialog).waitFor();
+    await page.waitForFunction(() => document.querySelector('[data-sheet-body] select')?.value === 'PENDING');
     const afterExit = (await read()).participants.find(p => p.id === person.id);
     assert.equal(afterExit.status, 'PENDING'); assert.equal(afterExit.inside, false);
 
@@ -120,7 +119,7 @@ async function main() {
     const other = (await read()).participants[1];
     await dialog.getByRole('button', { name: '닫기', exact: true }).click();
     await page.locator('#roster-search').fill(other.name);
-    await page.getByRole('button', { name: `${other.name} 참가자 상세`, exact: true }).click();
+    await personButton(page, other.name).click();
     const otherDialog = page.getByRole('dialog', { name: other.name });
     const ids = []; let drop = true;
     await page.route('**/api/events/*/commands', async route => {
@@ -134,13 +133,12 @@ async function main() {
       return route.abort('failed');
     });
     await openSheetManage(otherDialog);
-    await otherDialog.getByLabel(`${other.name} 상태 변경`).selectOption('PENDING');
-    await confirmAction(page, '상태 바꾸기');
-    const retry = otherDialog.getByRole('button', { name: '같은 요청으로 다시 시도', exact: true });
+    await statusSelect(otherDialog).selectOption('PENDING');
+    await confirmAction(page, '되돌리기');
+    const retry = otherDialog.getByRole('button', { name: '다시 시도', exact: true });
     await retry.waitFor();
     await page.screenshot({ path: path.join(out, 'uncertain-1280.png'), fullPage: true });
     await retry.click();
-    await confirmAction(page, '상태 바꾸기');
     await retry.waitFor({ state: 'hidden' });
     assert.equal(ids.length, 2); assert.equal(ids[0], ids[1]);
     assert.equal((await read()).participants.find(p => p.id === other.id).status, 'PENDING');
@@ -149,13 +147,13 @@ async function main() {
     await f.harness.database.query('UPDATE event_workspaces SET payload=$2::jsonb WHERE event_id=$1', [f.eventId, JSON.stringify(damaged)]);
     await page.goto(`${f.baseUrl}/console/events/${f.eventId}/participants`);
     await page.locator('#roster-search').fill(other.name);
-    await page.getByRole('button', { name: `${other.name} 참가자 상세`, exact: true }).click();
+    await personButton(page, other.name).click();
     await otherDialog.getByText('확인 필요', { exact: true }).waitFor();
-    await otherDialog.getByText(/출입 기록을 확인할 수 없습니다/).waitFor();
+    await otherDialog.getByText(/출입 기록을 읽지 못했습니다/).waitFor();
     await page.screenshot({ path: path.join(out, 'unknown-presence-1280.png'), fullPage: true });
     for (const width of [390, 320]) {
       await page.setViewportSize({ width, height: 900 });
-      await otherDialog.getByText(/출입 기록을 확인할 수 없습니다/).scrollIntoViewIfNeeded();
+      await otherDialog.getByText(/출입 기록을 읽지 못했습니다/).scrollIntoViewIfNeeded();
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth), false);
       await page.evaluate(axeSource);
       assert.deepEqual(await page.evaluate(async () => (await window.axe.run()).violations.filter(v => ['serious', 'critical'].includes(v.impact)).map(v => v.id)), []);
@@ -164,13 +162,13 @@ async function main() {
     await page.setViewportSize({ width: 1280, height: 900 });
     await otherDialog.getByRole('button', { name: '닫기', exact: true }).click();
     const csvDownload = page.waitForEvent('download');
-    await page.getByRole('button', { name: /CSV 내보내기 · 검색·필터 결과 1명/ }).click();
+    await rosterMenu(page, 'CSV 내보내기 · 1명');
     const csv = fs.readFileSync(await (await csvDownload).path(), 'utf8');
     assert.match(csv, /확인 필요/);
-    await page.goto(`${f.baseUrl}/console/events/${f.eventId}/participants?attendance=NOT_ENTERED&q=${encodeURIComponent(other.name)}`);
+    await page.goto(`${f.baseUrl}/console/events/${f.eventId}/participants?attendance=NOT_ENTERED&query=${encodeURIComponent(other.name)}`);
     await page.locator('#roster-search').waitFor();
-    await page.getByRole('heading', { name: '조건에 맞는 참가자가 없습니다.', exact: true }).waitFor();
-    assert.equal(await page.getByRole('button', { name: `${other.name} 참가자 상세`, exact: true }).count(), 0, 'unknown is excluded from the not-entered filter');
+    await page.getByText('조건에 맞는 참가자가 없습니다', { exact: true }).waitFor();
+    assert.equal(await personButton(page, other.name).count(), 0, 'unknown is excluded from the not-entered filter');
     assert.deepEqual(errors, []);
     console.log('Presence guard, recovery, retry, unknown presence and export passed');
   } finally { if (browser) await browser.close(); await f.close(); }

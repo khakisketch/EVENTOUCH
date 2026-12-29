@@ -5,12 +5,11 @@ const { source: axeSource } = require('axe-core');
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
-const { menuTitle } = require('./ui-journey-helpers.cjs');
+const { atStep, menuTitle } = require('./ui-journey-helpers.cjs');
 (async () => {
   if (!process.env.EVENTOUCH_CAPTURE_ROOT) throw new Error('Set a private EVENTOUCH_CAPTURE_ROOT');
-  const before = process.argv.includes('--before');
   const lost = process.argv.includes('--lost');
-  const out = prepareCaptureDir(path.join(process.env.EVENTOUCH_CAPTURE_ROOT, before ? 'reward-conflict-before' : lost ? 'reward-conflict-lost' : 'reward-conflict-after'));
+  const out = prepareCaptureDir(path.join(process.env.EVENTOUCH_CAPTURE_ROOT, lost ? 'reward-conflict-lost' : 'reward-conflict-after'));
   process.env.TMPDIR = ensureRunTmpDir(out);
   const f = await startAuditFixture(); let browser;
   const read = async () => (await f.harness.database.query('SELECT payload FROM event_workspaces WHERE event_id=$1', [f.eventId])).rows[0].payload;
@@ -22,40 +21,36 @@ const { menuTitle } = require('./ui-journey-helpers.cjs');
     browser = await launchBrowser();
     const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: 'ko-KR', reducedMotion: 'reduce' });
     await context.addCookies([{ ...cookieForContext(f, 'manager'), url: f.baseUrl }]);
-    const page = await context.newPage(), errors = [], attempts = [];
+    const page = await context.newPage(), errors = [], attempts = [], refusals = [];
     page.on('pageerror', error => errors.push(error.message));
     await page.route('**/api/events/*/commands', async route => {
       const body = route.request().postDataJSON();
       if (body.command !== 'reward.fulfill' || body.payload?.id !== 'reward-race') return route.continue();
       attempts.push(body.commandId);
-      if (lost && attempts.length === 1) {
-        const response = await route.fetch(); assert.equal(response.status(), 409);
-        return route.abort('failed');
+      if (attempts.length === 1) {
+        // 누른 뒤, 서버에 닿기 바로 앞에서 받을 사람의 신청이 취소된다.
+        const latest = await read(); latest.participants[2].cancelled = true;
+        await f.harness.database.query('UPDATE event_workspaces SET payload=$2::jsonb, revision=revision+1 WHERE event_id=$1', [f.eventId, JSON.stringify(latest)]);
       }
-      return route.continue();
+      const response = await route.fetch();
+      refusals.push([response.status(), (await response.json()).code]);
+      return lost && attempts.length === 1 ? route.abort('failed') : route.fulfill({ response });
     });
     await page.goto(`${f.baseUrl}/console/events/${f.eventId}/rewards`, { waitUntil: 'networkidle' });
-    const row = name => page.getByRole('listitem').filter({ hasText: `합성 경품 ${name}` });
-    // The reason sentence sits in the row's fold; 수령 처리 itself is only offered when nothing blocks it.
-    const reason = async (name, pattern) => {
-      const toggle = row(name).getByRole('button', { name: /상세$/ });
-      if (await toggle.getAttribute('aria-expanded') !== 'true') await toggle.click();
-      await row(name).getByText(pattern).waitFor();
-    };
-    const offersFulfil = async name => await row(name).getByRole('button', { name: '수령 처리' }).count() > 0;
+    const row = name => page.locator(`[data-reward="reward-${name}"]`);
+    // 바로 건넬 수 없는 까닭은 줄에 그대로 적혀 있고, 그때는 「수령 처리」가 없다.
+    const reason = (name, pattern) => row(name).getByText(pattern).waitFor();
+    const offersFulfil = async name => await row(name).locator('[data-reward-press="receive"]').count() > 0;
     await row('conflict').waitFor();
-    if (before) {
-      assert.equal(await row('conflict').getByRole('button', { name: '수령 처리' }).isEnabled(), true);
-      await page.screenshot({ path: path.join(out, 'before-1280.png'), fullPage: true });
-      return;
-    }
-    await reason('conflict', /신청 상태와 취소 기록이 일치하지 않습니다/);
+    await reason('conflict', /신청 상태와 취소 기록이 서로 다릅니다/);
+    await reason('cancelled', /참가를 취소한 사람입니다/);
+    await reason('missing', /참가자 명단에서 찾을 수 없습니다/);
+    await reason('unapproved', /아직 참가 확정되지 않았습니다/);
     for (const name of ['conflict', 'cancelled', 'missing', 'unapproved']) assert.equal(await offersFulfil(name), false, `${name}: a blocked prize never offers 수령 처리`);
-    await reason('unapproved', /참가 확정 후 수령을 처리할 수 있습니다/);
-    assert.equal(await row('numeric').getByRole('button', { name: '수령 처리' }).isEnabled(), true, 'one legacy numeric participant remains actionable');
-    await row('numeric').getByText(ws.participants[6].name, { exact: false }).waitFor();
-    assert.equal(await row('valid').getByRole('button', { name: '수령 처리' }).isEnabled(), true);
-    assert.equal(await row('conflict').getByRole('link', { name: /^참가자 명단에서 확인/ }).getAttribute('href'), `/console/events/${encodeURIComponent(f.eventId)}/participants?ticket=review`);
+    assert.equal(await row('numeric').locator('[data-reward-press="receive"]').isEnabled(), true, 'one legacy numeric participant remains actionable');
+    await row('numeric').getByText(ws.participants[6].name, { exact: false }).first().waitFor();
+    assert.equal(await row('valid').locator('[data-reward-press="receive"]').isEnabled(), true);
+    assert.equal(await row('conflict').getByRole('link', { name: /참가자 보기$/ }).getAttribute('href'), `/console/events/${encodeURIComponent(f.eventId)}/participants?query=${encodeURIComponent(ws.participants[0].name)}`);
     for (const width of [320, 390, 1280]) {
       await page.setViewportSize({ width, height: 900 });
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
@@ -65,39 +60,38 @@ const { menuTitle } = require('./ui-journey-helpers.cjs');
     }
     const reviewPage = await context.newPage();
     await reviewPage.goto(`${f.baseUrl}/console/events/${f.eventId}/rewards`, { waitUntil: 'networkidle' });
-    const reviewLink = reviewPage.getByRole('listitem').filter({ hasText: '합성 경품 conflict' }).getByRole('link', { name: /^참가자 명단에서 확인/ });
+    const reviewLink = reviewPage.locator('[data-reward="reward-conflict"]').getByRole('link', { name: /참가자 보기$/ });
     await reviewLink.focus(); await reviewPage.keyboard.press('Enter');
     await reviewPage.getByRole('heading', { level: 1, name: menuTitle('participants'), exact: true }).waitFor();
-    // This fixture deliberately holds one participant with a numeric id, which the roster now refuses to
-    // list as complete; the link's job here is to land on the ticket-review roster, not to render rows.
-    assert.equal(new URL(reviewPage.url()).searchParams.get('ticket'), 'review', 'the link opens the ticket-review roster');
-    await row('race').getByRole('button', { name: '수령 처리' }).click();
-    const confirm = row('race').locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]').getByRole('button', { name: '처리하기' });
-    await confirm.waitFor();
-    const latest = await read(); latest.participants[2].cancelled = true;
-    await f.harness.database.query('UPDATE event_workspaces SET payload=$2::jsonb WHERE event_id=$1', [f.eventId, JSON.stringify(latest)]);
-    if (lost) {
-      await confirm.click();
-      await page.getByRole('region', { name: '경품 처리 확인 필요' }).getByRole('button', { name: '같은 요청 다시 시도' }).waitFor();
-    }
-    const [response] = await Promise.all([page.waitForResponse(r => r.url().endsWith('/commands') && r.request().method() === 'POST'), lost
-      ? page.getByRole('region', { name: '경품 처리 확인 필요' }).getByRole('button', { name: '같은 요청 다시 시도' }).click()
-      : confirm.click()]);
-    assert.equal(response.status(), 409); assert.equal((await response.json()).code, 'REWARD_PARTICIPANT_CHANGED');
-    if (lost) { assert.equal(attempts.length, 2); assert.equal(attempts[0], attempts[1]); }
-    await page.getByText(/수령자의 참가 상태를 확인한 뒤 다시 처리하세요/).waitFor();
+    // This fixture deliberately holds one participant with a numeric id, which the roster refuses to
+    // list as complete; the link's job here is to land on that person's search, not to render rows.
+    assert.equal(new URL(reviewPage.url()).searchParams.get('query'), ws.participants[0].name, 'the link opens the roster at that person');
+
+    await row('race').locator('[data-reward-press="receive"]').click();
+    const ask = await atStep(page, 'ask');
+    const yes = ask.getByRole('button', { name: '수령 처리', exact: true });
+    await yes.click();
+    await ask.getByRole('alert').filter({ hasText: /그사이 다른 곳에서 바뀌었습니다/ }).waitFor();
+    assert.deepEqual(refusals, Array(lost ? 2 : 1).fill([409, 'REWARD_PARTICIPANT_CHANGED']), 'the server itself refuses the stale handover');
+    assert.equal(new Set(attempts).size, 1, 'a lost refusal is asked again with the same request');
     assert.equal((await read()).rewards.find(reward => reward.id === 'reward-race').status, 'READY');
-    await page.getByRole('button', { name: '경품 목록 다시 확인' }).click();
-    await reason('race', /신청 상태와 취소 기록이 일치하지 않습니다/);
+    // 다시 누르면 새로 읽은 상태를 보고, 이번에는 보내지 않고 까닭을 말한다.
+    const sentSoFar = attempts.length;
+    await yes.click();
+    await ask.getByRole('alert').filter({ hasText: /신청 상태와 취소 기록이 서로 다릅니다/ }).waitFor();
+    assert.equal(attempts.length, sentSoFar);
+    await ask.getByRole('button', { name: '취소', exact: true }).click();
+    await reason('race', /신청 상태와 취소 기록이 서로 다릅니다/);
     assert.equal(await offersFulfil('race'), false);
-    await row('valid').getByRole('button', { name: '수령 처리' }).click();
+
+    await row('valid').locator('[data-reward-press="receive"]').click();
+    const handover = await atStep(page, 'ask');
     const [completed] = await Promise.all([
       page.waitForResponse(r => r.url().endsWith('/commands') && r.request().method() === 'POST'),
-      row('valid').locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]').getByRole('button', { name: '처리하기' }).click(),
+      handover.getByRole('button', { name: '수령 처리', exact: true }).click(),
     ]);
     assert.equal(completed.status(), 200);
-    // 2026-11-20: a received prize moves into the folded 완료·취소 group; open it to see the row.
-    await page.locator('[data-reward-group="done"] summary').click();
+    await handover.waitFor({ state: 'detached' });
     await row('valid').getByText('수령 완료', { exact: true }).waitFor();
     assert.equal((await read()).rewards.find(reward => reward.id === 'reward-valid').status, 'RECEIVED');
     assert.deepEqual(errors, []);

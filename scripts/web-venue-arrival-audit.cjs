@@ -10,6 +10,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
+const { fillApplication } = require('./audit-apply.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 
@@ -118,8 +119,7 @@ async function main() {
     const newcomer = await context({ width: 390, height: 844 });
     await newcomer.goto(poster, { waitUntil: 'networkidle' });
     await newcomer.getByRole('link', { name: '신청하지 않았다면 현장 신청하기' }).click();
-    await newcomer.locator('#field-name').fill('현장 방문객');
-    await newcomer.locator('#field-phone').fill('01055550001');
+    await fillApplication(newcomer, { name: '현장 방문객', phone: '01055550001' });
     const consent = newcomer.locator('#consent');
     if (await consent.count()) await consent.check();
     await newcomer.getByRole('button', { name: /신청/ }).last().click();

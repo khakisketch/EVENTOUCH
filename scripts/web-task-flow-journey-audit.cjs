@@ -477,11 +477,11 @@ async function main() {
     // ---- Task 9: staff booth certification in STAFF mode ----
     await measure('booth-visit', '스태프 부스 인증 (STAFF 모드, 티켓)', async (act, task) => {
       task.screens = [`/staff/events/${fixture.eventId} (staff, 부스 인증)`];
-      task.fields = ['group 업무 종류 button 부스 인증', '#staff-booth', '#staff-ticket', 'submit 부스 인증'];
+      task.fields = ['group 업무 종류 button 부스', '#staff-booth', '#staff-ticket', 'submit 부스 인증'];
       // Fresh page load is setup (go resets state, no stale result to clear
       // inside the counted flow).
       await go(`/staff/events/${fixture.eventId}`, '#staff-desk');
-      await act(() => page.getByRole('group', { name: '업무 종류' }).getByRole('button', { name: '부스 인증', exact: true }).click());
+      await act(() => page.getByRole('group', { name: '업무 종류' }).getByRole('button', { name: '부스', exact: true }).click());
       await page.locator('#staff-booth').waitFor({ state: 'visible', timeout: 10000 });
       assert.equal(await page.locator('#staff-booth').inputValue(), '', 'booth must not be preselected (StaffEventWork defaults boothId "")');
       await act(() => page.locator('#staff-booth').selectOption(journeyBooth.id));

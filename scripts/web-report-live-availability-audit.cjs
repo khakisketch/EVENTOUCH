@@ -7,7 +7,7 @@ const axe = require('axe-core').source;
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
-const { openReportAnalysis, openEventClose, selectSavedReport, reportEditor, settleLayout } = require('./ui-journey-helpers.cjs');
+const { openEventClose, atStep, closeStep, pickMenu, pressStep, reportBar, selectSavedReport, settleLayout } = require('./ui-journey-helpers.cjs');
 
 async function main() {
   if (!process.env.EVENTOUCH_CAPTURE_ROOT) throw new Error('Set a private EVENTOUCH_CAPTURE_ROOT');
@@ -33,85 +33,58 @@ async function main() {
     await context.addCookies([{ ...cookieForContext(f, 'manager'), url: f.baseUrl }]);
     const page = await context.newPage(); const errors = [];
     page.on('pageerror', error => errors.push(error.message));
-    const url = `${f.baseUrl}/console/events/${f.eventId}/reports`;
-    await page.goto(url, { waitUntil: 'networkidle' });
-    // 2026-11-15 redesign: 결과 분석 is no longer a separate tab reached
-    // through a handoff button — it is always visible in the rail beside
-    // the report desk, inside the one 보고서 panel (reports-list).
-    if (!process.argv.includes('--baseline')) {
-      const reportList = page.locator('[data-workspace-section="reports-list"]');
-      assert.equal(await reportList.getByRole('button', { name: '조회된 집계 보기', exact: true }).count(), 0, 'the handoff button is gone now that analysis is always visible');
-      // With saved reports the analysis sits in the 「최근 결과 집계 확인」 fold under the report; open it like an operator does.
-      const analysisPre = await openReportAnalysis(page);
-      assert.match(await analysisPre.innerText(), /참가·입장 자료를 확인할 수 없어 집계를 표시할 수 없습니다/);
+    const writes = [];
+    page.on('request', request => { if (request.method() === 'POST' && request.url().includes('/commands')) writes.push(request.postDataJSON()?.command); });
+    const base = `${f.baseUrl}/console/events/${f.eventId}`;
+    const inspect = async name => {
       await page.evaluate(axe);
       for (const width of [320, 390, 1280]) {
         await page.setViewportSize({ width, height: 900 });
         await settleLayout(page);
-        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false, `horizontal overflow at ${width}px`);
-        assert.deepEqual(await page.evaluate(async () => (await window.axe.run({ exclude: [['[data-slide-frame]']] })).violations.filter(v => ['serious','critical'].includes(v.impact)).map(v => v.id)), []);
-        if (width !== 320) await page.screenshot({ path: path.join(out, `report-list-${width}.png`) });
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false, `${name}: horizontal overflow at ${width}px`);
+        assert.deepEqual(await page.evaluate(async () => (await window.axe.run({ exclude: [['[data-slide-frame]']] })).violations.filter(v => ['serious','critical'].includes(v.impact)).map(v => v.id)), [], `${name} at ${width}px`);
+        if (width !== 320) await page.screenshot({ path: path.join(out, `${name}-${width}.png`), fullPage: true });
       }
-      const writes = [];
-      page.on('request', request => { if (request.method() === 'POST' && request.url().includes('/commands')) writes.push(request.url()); });
-      await page.reload({ waitUntil: 'networkidle' });
-      assert.match(await (await openReportAnalysis(page)).innerText(), /참가·입장 자료를 확인할 수 없어 집계를 표시할 수 없습니다/, 'analysis is one fold away after reload, with no tab selection to lose');
-      assert.equal(writes.length, 0, 'viewing analysis never writes or changes a frozen report');
-    }
-    const analysis = await openReportAnalysis(page);
-    if (process.argv.includes('--baseline')) {
-      await page.screenshot({ path: path.join(out, 'before-analysis-1280.png'), fullPage: true });
-      assert.match(await analysis.innerText(), /취소 제외 등록\s+\d+\s+명/);
-      assert.match(await analysis.innerText(), /누적 입장률/);
-      assert.doesNotMatch(await analysis.innerText(), /확인할 수 없/);
-      await openEventClose(page);
-      assert.match(await page.innerText('body'), /승인 대기\s*0명/);
-      await page.screenshot({ path: path.join(out, 'before-close-1280.png'), fullPage: true });
-      console.log('REPRODUCED: malformed sources become zero in live analysis and event close');
-      return;
-    }
-    assert.match(await analysis.innerText(), /참가.*확인할 수 없/);
-    assert.doesNotMatch(await analysis.innerText(), /누적 입장률 \(%\)/);
-    await analysis.locator('summary').filter({ hasText: '그룹·부스·프로그램별 상세 집계' }).click();
-    const text = await analysis.innerText();
-    assert.match(text, /부스.*확인할 수 없/);
-    assert.match(text, /참여 프로그램.*확인할 수 없/);
-    assert.match(text, /사진.*확인할 수 없/);
-    assert.doesNotMatch(text, /승인 사진 0건|부스 데이터가 없습니다|참여 기록이 없습니다/);
-    await page.evaluate(axe);
-    for (const width of [320, 390, 1280]) {
-      await page.setViewportSize({ width, height: 900 });
-      await settleLayout(page);
-      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
-      assert.deepEqual(await page.evaluate(async () => (await window.axe.run({ exclude: [['[data-slide-frame]']] })).violations.filter(v => ['serious','critical'].includes(v.impact)).map(v => v.id)), []);
-      if (width !== 320) await page.screenshot({ path: path.join(out, `after-analysis-${width}.png`), fullPage: true });
-    }
-    await page.setViewportSize({ width: 1280, height: 900 });
-    // 「행사 마감」 tab is drawn only while selected; the title's 「행사 마감 확인」 link is the way in.
+      await page.setViewportSize({ width: 1280, height: 900 });
+    };
+
+    // 1. 통계: 읽지 못한 자료를 0으로 보이지 않는다.
+    const unread = page.getByText('참가자나 출입 기록을 다 읽지 못해 숫자를 보여 줄 수 없습니다.', { exact: false });
+    await page.goto(`${base}/analysis`, { waitUntil: 'networkidle' });
+    await unread.waitFor();
+    assert.equal(await page.locator('[data-stat]').count(), 0, 'malformed sources never become zero on 통계');
+    await inspect('stats-unreadable');
+
+    // 2. 보고서: 무엇을 못 읽었는지 이름을 말하고 새로 만들기를 막는다. 저장된 보고서는 그대로 열린다.
+    await page.goto(`${base}/reports`, { waitUntil: 'networkidle' });
+    const warning = page.getByText(/자료를 확인할 수 없어 새 보고서를 만들 수 없습니다/).first();
+    await warning.waitFor();
+    for (const source of ['참가', '사진', '부스']) assert.match(await warning.innerText(), new RegExp(source), `${source} is named`);
+    await inspect('report-unreadable');
+    await pickMenu(reportBar(page), '보고서 설정');
+    assert.equal(await (await atStep(page, 'settings')).getByRole('button', { name: '지금 숫자로 새로 만들기', exact: true }).isDisabled(), true);
+    await closeStep(page);
+
+    // 3. 행사 마감: 남은 일을 다 안다고 말하지 않는다.
     await openEventClose(page);
-    assert.match(await page.innerText('body'), /마감.*확인할 수 없/);
-    assert.doesNotMatch(await page.innerText('body'), /승인 대기\s*0명/);
-    await page.screenshot({ path: path.join(out, 'after-close-1280.png'), fullPage: true });
-    await page.getByRole('tab', { name: '보고서', exact: true }).click();
-    assert.equal(await page.getByRole('button', { name: '보고서 만들기', exact: true }).first().isDisabled(), true);
-    assert.match(await page.innerText('body'), /보고서를 만들 수 없/);
+    const end = await atStep(page, 'end');
+    assert.match(await end.innerText(), /읽지 못한 것이 있어, 남은 일을 다 확인하지 못했습니다/);
+    await page.screenshot({ path: path.join(out, 'close-unreadable-1280.png') });
+    await end.getByRole('button', { name: '취소', exact: true }).click();
+    assert.deepEqual(writes, [], 'looking never writes');
     assert.deepEqual(await read(), damaged, 'read and blocked actions preserve source data');
-    // Saved reports are picked through the ink-underline switcher now, not a row list.
-    await selectSavedReport(page, '합성 공유 보고서');
-    assert.match(await page.innerText('body'), /최근 참가·입장 집계를 확인할 수 없어 저장된 보고서와 비교할 수 없습니다/);
-    await page.getByRole('button', { name: '새 버전 만들기', exact: true }).click();
-    assert.equal(await page.getByRole('radio', { name: '현재 집계를 새로 반영' }).isDisabled(), true);
-    assert.equal(await page.getByRole('radio', { name: '이 보고서의 집계 유지' }).isChecked(), true);
-    await page.getByRole('button', { name: '새 버전 만들기', exact: true }).click();
-    await page.waitForFunction(() => document.body.textContent.includes('새 보고서 버전을 만들었습니다'));
+
+    // 4. 잠긴 보고서는 제 숫자 그대로 옮겨 새로 고칠 수 있다. 지금 숫자는 읽지 못했으므로 고를 수 없다.
+    await reportBar(page).getByRole('button', { name: '새로 만들어 고치기', exact: true }).click();
+    const again = await atStep(page, 'again');
+    assert.equal(await again.locator('[data-choice="current"]').isDisabled(), true);
+    await again.locator('[data-choice="snapshot"]').click();
+    await page.getByText('보고서를 만들었습니다.', { exact: true }).waitFor();
     let afterCopy = await read();
     const copy = afterCopy.reports.find(report => report.parentId === created.json.report.id);
     assert.deepEqual(copy.snapshot, created.json.report.snapshot, 'the existing frozen report remains reusable');
-    await selectSavedReport(page, /합성 공유 보고서.*작성 중/);
-    // 2026-12-23 (owner 시안): the report form keeps only the title; 「슬라이드 편집」 opens it and 「수정 저장」 sits in the report bar.
-    if (!await page.locator('#report-title').isVisible()) await page.getByRole('button', { name: '슬라이드 편집', exact: true }).first().click();
     await page.locator('#report-title').fill('합성 변경');
-    // While saving the button reads 「저장 중입니다」, so its disappearance alone does not mean the save landed: wait for the answer.
+    // While saving the button is busy, so its disappearance alone does not mean the save landed: wait for the answer.
     const [savedTitle] = await Promise.all([
       page.waitForResponse(response => response.url().endsWith(`/api/events/${f.eventId}/commands`) && response.request().postDataJSON()?.command === 'report.update'),
       page.getByRole('button', { name: '수정 저장', exact: true }).click(),
@@ -120,53 +93,52 @@ async function main() {
     afterCopy = await read();
     assert.equal(afterCopy.reports.find(report => report.id === copy.id).title, '합성 변경');
     assert.deepEqual(afterCopy.reports.find(report => report.id === copy.id).snapshot, copy.snapshot, 'editing a draft leaves its frozen snapshot untouched');
+    await selectSavedReport(page, '합성 공유 보고서');
+    await page.getByRole('heading', { name: '합성 공유 보고서', exact: true }).waitFor();
+    await selectSavedReport(page, '합성 변경');
+    await page.waitForFunction(() => document.getElementById('report-title')?.value === '합성 변경');
+
+    // 5. 일부만 돌아왔을 때: 읽은 숫자는 보이고, 못 읽은 것만 이름을 말하며 만들기를 막는다.
     const partlyRepaired = structuredClone(afterCopy);
     partlyRepaired.participants = original.participants; partlyRepaired.modules = original.modules;
     partlyRepaired.booths = original.booths; partlyRepaired.photos = { original: '사진 원본' };
     await save(partlyRepaired);
-    await page.reload({ waitUntil: 'networkidle' });
-    // 결과 분석 is one fold away (최근 결과 집계 확인) while a saved report is open; no tab click is needed to reach it.
-    await openReportAnalysis(page);
-    assert.match(await analysis.innerText(), /취소 제외 등록\s+\d+\s+명/, 'available attendance remains visible');
-    assert.match(await analysis.innerText(), /사진 자료를 확인할 수 없습니다/, 'partial availability is visible without expanding details');
-    await analysis.locator('summary').filter({ hasText: '그룹·부스·프로그램별 상세 집계' }).click();
-    assert.match(await analysis.innerText(), /사진.*확인할 수 없/);
-    await page.screenshot({ path: path.join(out, 'after-partial-1280.png'), fullPage: true });
-    assert.equal(await page.getByRole('button', { name: '보고서 만들기', exact: true }).first().isDisabled(), true);
-    // Partial availability is visible in 결과 분석's own warning (attendance
-    // stays shown; only the still-unavailable source says so), distinct from
-    // the full-unavailability warning asserted below once nothing refreshes.
-    assert.match(await analysis.innerText(), /다른 집계는 확인 가능한 자료를 표시합니다/, 'partial unavailability is distinguished from total unavailability');
-    const reportList = page.locator('[data-workspace-section="reports-list"]');
-    const bootstrapUrl = `**/api/events/${f.eventId}/bootstrap`;
-    await page.route(bootstrapUrl, route => route.fulfill({ status: 503, body: 'unavailable' }));
-    await page.getByRole('button', { name: '보고서 자료 다시 확인', exact: true }).click();
-    // Opening a draft opens its inline editor (87fc62eb), which owns the refresh failure and says the typed input is kept; with the
-    // editor closed the page-level message says the last read is shown. Either way the failed re-read is reported, not hidden.
-    await page.getByText(/마지막으로 확인한 내용을 표시합니다|작성한 입력은 유지됩니다/).first().waitFor();
-    await page.unroute(bootstrapUrl);
+    await page.goto(`${base}/analysis`, { waitUntil: 'networkidle' });
+    await page.locator('[data-stat="entered"]').waitFor();
+    assert.equal(await unread.count(), 0, 'available attendance remains visible');
+    await page.goto(`${base}/reports`, { waitUntil: 'networkidle' });
+    await warning.waitFor();
+    assert.match(await warning.innerText(), /^사진 자료를 확인할 수 없어/, 'only the source that is still broken is named');
+    await page.screenshot({ path: path.join(out, 'report-partial-1280.png'), fullPage: true });
+
+    // 6. 다시 읽기에 실패하면 실패했다고 말하고, 마지막으로 읽은 것을 남긴다.
+    const bootstrap = `**/api/events/${f.eventId}/bootstrap`;
+    const refresh = page.getByRole('button', { name: '보고서 자료 다시 확인', exact: true });
+    await page.route(bootstrap, route => route.fulfill({ status: 503, body: 'unavailable' }));
+    await refresh.click();
+    await page.getByText(/마지막으로 확인한 내용을 보이고 있습니다/).first().waitFor();
+    assert.equal(await page.locator('#report-title').inputValue(), '합성 변경', 'the open report stays');
+    await page.unroute(bootstrap);
     const restored = await read(); restored.photos = original.photos; await save(restored);
-    await page.getByRole('button', { name: '보고서 자료 다시 확인', exact: true }).click();
-    await page.waitForFunction(() => [...document.querySelectorAll('button')].some(button => button.textContent.trim() === '보고서 만들기' && !button.disabled));
-    await page.waitForFunction(() => !document.body.textContent.includes('사진 자료를 확인할 수 없'));
-    assert.match(await analysis.innerText(), /취소 제외 등록\s+\d+\s+명/);
-    // With saved reports and every source available the list-bar 보고서 만들기 is hidden (87fc62eb); the same create action is
-    // 「보고서 추가」 in the 보고서 이력, which must be enabled again once the sources are back.
-    const history = page.locator('details').filter({ has: page.locator('summary', { hasText: /^보고서 이력/ }) }).first();
-    if (!await history.evaluate(el => el.open)) await history.locator('summary').click();
-    assert.equal(await history.getByRole('button', { name: '보고서 추가', exact: true }).isEnabled(), true);
-    assert.doesNotMatch(await reportList.innerText(), /자료를 확인할 수 없어 현재 집계로 보고서를 만들 수 없습니다/);
+    await refresh.click();
+    await warning.waitFor({ state: 'detached' });
+    await pickMenu(reportBar(page), '보고서 설정');
+    await pressStep(page, 'settings', '지금 숫자로 새로 만들기');
+    assert.equal(await (await atStep(page, 'make')).getByRole('button', { name: '보고서 만들기', exact: true }).isEnabled(), true, 'creation is back once every source is');
+    await closeStep(page);
+
+    // 7. 옛 서버가 필요한 값을 주지 않아도 0으로 보이지 않는다.
     for (const missing of ['participants', 'reportSourceAvailability']) {
-      const bootstrap = `**/api/events/${f.eventId}/bootstrap`;
       await page.route(bootstrap, async route => {
         const response = await route.fetch(); const data = await response.json();
         delete data.state.workspaces[f.eventId][missing];
         await route.fulfill({ response, json: data });
       });
-      await page.reload({ waitUntil: 'networkidle' });
-      await openReportAnalysis(page);
-      assert.match(await analysis.innerText(), /참가.*확인할 수 없/, `${missing} must not become zero`);
-      assert.equal(await page.getByRole('button', { name: '보고서 만들기', exact: true }).first().isDisabled(), true);
+      await page.goto(`${base}/analysis`, { waitUntil: 'networkidle' });
+      await unread.waitFor();
+      assert.equal(await page.locator('[data-stat]').count(), 0, `${missing} must not become zero`);
+      await page.goto(`${base}/reports`, { waitUntil: 'networkidle' });
+      await warning.waitFor();
       await page.unroute(bootstrap);
     }
     assert.deepEqual(errors, []);

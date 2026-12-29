@@ -6,7 +6,8 @@ const { source: axeSource } = require('axe-core');
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
-const { openSheetMoreMenu, openSheetManage } = require('./ui-journey-helpers.cjs');
+const { openSheetMoreMenu, openSheetManage, atStep, pressStep } = require('./ui-journey-helpers.cjs');
+const { personButton } = require('./roster-filter-helpers.cjs');
 (async () => {
   if (!process.env.EVENTOUCH_CAPTURE_ROOT) throw new Error('Set a private EVENTOUCH_CAPTURE_ROOT');
   const oldLost = process.argv.includes('--old-lost'), old = process.argv.includes('--old') || oldLost, pending = process.argv.includes('--pending'), reload = process.argv.includes('--reload'), lost = process.argv.includes('--lost') || reload || oldLost, stale = process.argv.includes('--stale');
@@ -33,9 +34,9 @@ const { openSheetMoreMenu, openSheetManage } = require('./ui-journey-helpers.cjs
       return route.continue();
     });
     await page.goto(`${f.baseUrl}/console/events/${f.eventId}/participants?ticket=review`);
-    await page.getByRole('button', { name: `${person.name} 참가자 상세`, exact: true }).first().click();
+    await personButton(page, person.name).click();
     const detail = page.getByRole('dialog', { name: person.name });
-    await detail.getByText(/신청 상태와 취소 기록이 일치하지 않습니다/).waitFor();
+    await detail.getByText(/신청 상태와 취소 기록이 서로 다릅니다/).waitFor();
     await page.screenshot({ path: path.join(out, 'detail-1280.png'), fullPage: true });
     await openSheetMoreMenu(detail);
     await detail.getByRole('button', { name: '신청 취소 기록 확인', exact: true }).click();
@@ -98,11 +99,11 @@ const { openSheetMoreMenu, openSheetManage } = require('./ui-journey-helpers.cjs
         await page.screenshot({ path: path.join(out, 'recovery-1280.png'), fullPage: true });
         await recovery.getByRole('button', { name: '확인 완료', exact: true }).click();
         await recovery.getByText(/확인 내용을 정리했습니다/).waitFor();
-        await page.getByRole('button', { name: `${person.name} 참가자 상세`, exact: true }).first().click();
+        await personButton(page, person.name).click();
       } else {
         if (lost) { await review.getByRole('button', { name: '같은 요청 다시 확인' }).click(); assert.equal(attempts[0], attempts[1]); }
         await review.waitFor({ state: 'hidden' });
-        await page.getByText(/신청 취소 기록 확인을 저장했습니다/).first().waitFor();
+        await page.getByText(/신청 취소 기록을 확인했습니다/).first().waitFor();
       }
       let after = await read(); assert.equal(after.participants[0].cancelled, false); assert.equal(after.participants[0].revoked, true);
       assert.equal(after.audit.filter(item => item.type === 'participant.resolve-cancellation-conflict').length, 1);
@@ -110,21 +111,20 @@ const { openSheetMoreMenu, openSheetManage } = require('./ui-journey-helpers.cjs
       const newDetail = page.getByRole('dialog', { name: person.name });
       if (pending) {
         await page.keyboard.press('Escape');
-        await page.getByRole('row').filter({ has: page.getByRole('checkbox', { name: `${person.name} 선택`, exact: true }) }).getByRole('checkbox').check();
-        await page.getByText('선택한 승인·확정 대상 중 1명은 처리 후에도 새 티켓을 별도로 발급해야 합니다.').waitFor();
-        await page.screenshot({ path: path.join(out, 'approval-review-1280.png'), fullPage: true });
+        await page.getByRole('row').filter({ has: page.getByRole('checkbox', { name: `${person.name} 고르기`, exact: true }) }).getByRole('checkbox').check();
         await page.locator('#roster-approve-selected').click();
-        await confirmAction(page, '1명 승인');
-        await page.getByText(/기존 티켓은 무효 상태입니다/).first().waitFor();
+        await page.getByRole('alertdialog').getByText(/이 가운데 1명은 그 뒤에 새 티켓을 따로 발급해야 합니다/).waitFor();
+        await page.screenshot({ path: path.join(out, 'approval-review-1280.png'), fullPage: true });
+        await confirmAction(page, '승인');
+        await page.getByText(/예전 티켓을 쓸 수 없으니 새 티켓을 발급해 전달해 주세요/).first().waitFor();
         after = await read(); assert.equal(after.participants[0].status, 'APPROVED'); assert.equal(after.participants[0].revoked, true);
         assert.equal(after.participants[0].ticket, oldTicket);
-        await page.getByRole('button', { name: `${person.name} 참가자 상세`, exact: true }).first().click();
+        await personButton(page, person.name).click();
       }
       await openSheetManage(newDetail);
       await newDetail.getByRole('button', { name: '티켓 재발급', exact: true }).click();
-      const ticket = page.getByRole('dialog', { name: '티켓 재발급' });
-      await ticket.getByRole('button', { name: '기존 티켓 무효화 및 재발급' }).click();
-      await ticket.getByText(/새 티켓을 발급했습니다/).waitFor();
+      await pressStep(page, 'confirm', '새 티켓 발급');
+      await atStep(page, 'issued');
       after = await read(); assert.notEqual(after.participants[0].ticket, oldTicket); assert.equal(after.participants[0].revoked, false);
       const fresh = await page.request.get(`${f.baseUrl}/api/public/events/${f.eventId}/ticket`, { headers: { Authorization: `Bearer ${after.participants[0].ticket}` } }); assert.equal(fresh.status(), 200);
       if (!lost && !pending) {

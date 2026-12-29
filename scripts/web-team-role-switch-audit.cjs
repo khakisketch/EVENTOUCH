@@ -44,34 +44,34 @@ async function main() {
     // another row asks about the unsaved role pick first.
     await closeDrawer();
     let review = panel.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]');
-    await review.getByText(/저장하지 않은 역할 선택이 사라집니다/).waitFor();
-    assert.equal(await review.getByRole('button', { name: '계속 편집' }).evaluate((button) => document.activeElement === button), true, 'safe action gets focus');
+    await review.getByText(/고른 역할은 저장되지 않습니다/).waitFor();
+    assert.equal(await page.evaluate(() => document.activeElement?.closest('[role="alertdialog"]') && document.activeElement.tagName !== 'BUTTON'), true, 'the question takes the focus, so Enter does not discard the choice');
     await page.screenshot({ path: path.join(out, 'role-discard-review-1280.png'), fullPage: true });
-    await review.getByRole('button', { name: '계속 편집' }).click();
+    await review.getByRole('button', { name: '계속 고치기' }).click();
     assert.equal(await staff.isChecked(), true, 'cancel preserves selected role');
-    await panel.getByRole('button', { name: '변경 확인' }).click();
-    await panel.getByRole('button', { name: '역할을 바꾼다' }).waitFor();
+    await panel.getByRole('button', { name: '역할 바꾸기', exact: true }).first().click();
+    await panel.getByRole('alertdialog').getByRole('button', { name: '역할 바꾸기', exact: true }).waitFor();
     // 2026-12-23 (owner 시안): the role confirmation is a popup over the drawer (itself a centre popup), so it is left first and
     // neither 닫기 nor another row can be reached behind it.
     await panel.getByRole('alertdialog').getByRole('button', { name: '취소', exact: true }).click();
-    assert.equal(await panel.getByRole('button', { name: '역할을 바꾼다' }).count(), 0, 'cancel closes the role confirmation');
+    assert.equal(await panel.getByRole('alertdialog').count(), 0, 'cancel closes the role confirmation');
     await closeDrawer();
-    await review.getByRole('button', { name: '계속 편집' }).click();
+    await review.getByRole('button', { name: '계속 고치기' }).click();
     assert.equal(await staff.isChecked(), true, 'close cancellation preserves selected role');
     assert.equal(await page.locator(`#org-role-panel-${other}`).count(), 0);
     for (const width of [320, 390, 1280]) {
       await page.setViewportSize({ width, height: 900 });
       await closeDrawer();
-      await review.getByText(/저장하지 않은 역할 선택이 사라집니다/).waitFor();
+      await review.getByText(/고른 역할은 저장되지 않습니다/).waitFor();
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false, `overflow ${width}`);
       await settleLayout(page);
       await page.evaluate(axeSource);
       assert.deepEqual(await page.evaluate(async () => (await window.axe.run()).violations.filter((v) => ['serious', 'critical'].includes(v.impact)).map((v) => `${v.id} ${JSON.stringify(v.nodes.slice(0, 3).map((n) => [n.target, n.failureSummary]))}`)), []);
       if (width === 390) await page.screenshot({ path: path.join(out, 'role-discard-review-390.png'), fullPage: true });
-      await review.getByRole('button', { name: '계속 편집' }).click();
+      await review.getByRole('button', { name: '계속 고치기' }).click();
     }
     await closeDrawer();
-    await review.getByRole('button', { name: '선택을 버리고 닫기' }).click();
+    await review.getByRole('button', { name: '저장하지 않고 닫기' }).click();
     await otherToggle.click();
     await page.locator(`#org-role-panel-${other}`).waitFor();
     assert.equal(await panel.count(), 0);
@@ -94,8 +94,8 @@ async function main() {
       }
       return route.continue();
     });
-    await panel.getByRole('button', { name: '변경 확인' }).click();
-    await panel.getByRole('button', { name: '역할을 바꾼다' }).click();
+    await panel.getByRole('button', { name: '역할 바꾸기', exact: true }).first().click();
+    await panel.getByRole('alertdialog').getByRole('button', { name: '역할 바꾸기', exact: true }).click();
     await committed;
     await page.keyboard.press('Escape');
     assert.equal(await panel.isVisible(), true, 'in-flight attempt cannot be discarded');

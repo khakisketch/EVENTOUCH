@@ -9,6 +9,7 @@ const jsQR = require('../apps/web/node_modules/jsqr');
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
 const { startAuditFixture } = require('./audit-fixture.cjs');
+const { fillApplication } = require('./audit-apply.cjs');
 
 async function decodedTicket(page) {
   const pixels = await page.getByRole('img', { name: /행사 입장 및 퇴장용 QR/ }).locator('svg').evaluate(async svg => {
@@ -66,9 +67,7 @@ async function main() {
     page.on('dialog', dialog => dialog.accept());
     const signup = async (tab, slug, name, phone) => {
       await tab.goto(`${fixture.baseUrl}/event/${slug}/register`);
-      await tab.locator('#field-name').fill(name);
-      await tab.locator('#field-phone').fill(phone);
-      if (await tab.locator('#consent').count()) await tab.locator('#consent').check();
+      await fillApplication(tab, { name: name, phone: phone });
       await tab.getByRole('button', { name: '신청하기', exact: true }).click();
       await tab.getByRole('img', { name: /님의 행사 입장 및 퇴장용 QR/ }).waitFor();
     };

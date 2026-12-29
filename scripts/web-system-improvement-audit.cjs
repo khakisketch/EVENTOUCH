@@ -1,5 +1,5 @@
 'use strict';
-const { campaignDrawer, confirmAction, settleAnimations } = require('./ui-journey-helpers.cjs');
+const { atStep, openCampaignDetail, pickMenu, settleAnimations } = require('./ui-journey-helpers.cjs');
 
 // Task-owned synthetic runtime. Never connects to the deployed UI or its DB.
 for (const key of ['SOLAPI_API_KEY', 'SOLAPI_API_SECRET', 'SOLAPI_SENDER', 'SOLAPI_KAKAO_PFID']) delete process.env[key];
@@ -69,7 +69,7 @@ async function main() {
     }));
     const posts = Array.from({ length: 13 }, (_, index) => ({ id: `ux-post-${index + 1}`, participantId: person.id, name: `참가자 ${index + 1}`, body: `현장 후기 ${index + 1}`, status: 'PENDING', at: new Date().toISOString() }));
     const messages = [{ id: 'ux-overdue', title: '수동 예약 행사 안내', channel: 'SMS', body: '합성 검증 안내', scheduled: '2026-01-01T00:00:00Z', status: 'SCHEDULED', simulate: true, recipientIds: [person.id], at: new Date().toISOString(), count: 1, logs: [] }];
-    await f.harness.database.query(`UPDATE event_workspaces SET payload = payload || $2::jsonb WHERE event_id=$1`, [f.eventId, JSON.stringify({ questions, posts, messages })]);
+    await f.harness.database.query(`UPDATE event_workspaces SET payload = payload || $2::jsonb, revision = revision + 1 WHERE event_id=$1`, [f.eventId, JSON.stringify({ questions, posts, messages })]);
     browser = await loadPlaywright().chromium.launch({
       executablePath: process.env.CHROMIUM_EXECUTABLE || undefined,
       args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'],
@@ -89,8 +89,9 @@ async function main() {
     for (const width of [1280, 390]) {
       await page.setViewportSize({ width, height: 900 });
       for (const [name, route, marker] of [
-        ['overview', '', '#event-metrics-heading'], ['roster', '/participants', '#roster-search'],
-        ['moderation', '/programs', '#moderation-status'], ['manual-reservation', '/messages?attention=1', '#history-heading'],
+        ['overview', '', '[data-event-home]'], ['roster', '/participants', '#roster-search'],
+        ['events', '/live-board', '[data-board-card="qa:ux-qa"]'], ['moderation', '/programs/board', '[data-posts="board"] [data-post="ux-post-1"]'],
+        ['manual-reservation', '/messages?attention=1', '#campaign-ux-overdue'],
       ]) {
         await page.goto(base + route);
         await page.locator(marker).waitFor();
@@ -100,11 +101,11 @@ async function main() {
         if (name === 'roster' && width === 390) {
           // The pager only exists once the roster spans more than one page (25 rows, 2026-12-01),
           // so the 8-person fixture has none: add enough synthetic people for a second page first.
-          check('a one-page roster draws no pager', await page.getByRole('navigation', { name: '참가자 목록 페이지' }).count() === 0);
+          check('a one-page roster draws no pager', await page.getByRole('navigation', { name: '참가자 목록 쪽' }).count() === 0);
           await command('participant.import', { rows: Array.from({ length: 20 }, (_, index) => ({ name: `감사 추가 ${index + 1}`, phone: `0109${String(index + 1).padStart(6, '0')}`, company: '감사 업체 5' })) });
           await page.reload();
           await page.locator('#roster-search').waitFor();
-          check('mobile pager stays in flow rather than covering roster cards', await page.getByRole('navigation', { name: '참가자 목록 페이지' }).evaluate((element) => getComputedStyle(element).position === 'static'));
+          check('mobile pager stays in flow rather than covering roster cards', await page.getByRole('navigation', { name: '참가자 목록 쪽' }).evaluate((element) => getComputedStyle(element).position === 'static'));
         }
       }
     }
@@ -115,39 +116,36 @@ async function main() {
     await page.getByRole('img', { name: '보내기를 기다리는 예약이 있습니다', exact: true }).first().waitFor();
     check('overdue reservation exposes a compact marker on the 문자·알림톡 menu', await page.getByRole('img', { name: '보내기를 기다리는 예약이 있습니다', exact: true }).count() > 0);
     await page.keyboard.press('Escape');
-    // 2026-12-23: the history row shows its actions; 자세히 opens the 메시지 자세히 popup.
-    await page.locator('#campaign-ux-overdue').getByRole('button', { name: /자세히$/ }).click();
-    const overdueDetail = campaignDrawer(page);
-    await overdueDetail.waitFor();
-    check('overdue reservation is discoverable through attention deep link', await overdueDetail.getByText('실행 시점 지남·수동 실행 필요', { exact: true }).isVisible());
+    const overdueDetail = await openCampaignDetail(page, '수동 예약 행사 안내');
+    check('overdue reservation is discoverable through attention deep link', /시각이 지났습니다\. 「지금 보내기」를 누르면/u.test(await overdueDetail.innerText()));
     await overdueDetail.getByRole('button', { name: '지금 보내기', exact: true }).click();
     check('opening manual execution review does not send', (await bootstrap()).workspaces[f.eventId].messages[0].status === 'SCHEDULED');
     // The send asks once in its own popup; 취소 there leaves the reservation untouched.
-    await page.getByRole('alertdialog', { name: '지금 보낼까요?' }).getByRole('button', { name: '취소', exact: true }).click();
+    await page.getByRole('alertdialog').filter({ hasText: '지금 보낼까요?' }).getByRole('button', { name: '취소', exact: true }).click();
     assert.equal((await bootstrap()).workspaces[f.eventId].messages[0].status, 'SCHEDULED');
     await page.setViewportSize({ width: 1280, height: 900 });
-    await page.goto(base + '/programs');
-    await page.locator('#moderation-status').waitFor();
-    // The one doorway opens the 응답·검토 tab (V3.3 V36, no longer a drawer); its page holds thirty items, so all 13 fit.
-    await page.getByRole('button', { name: /^검토할 것/ }).click();
-    await page.locator('#review-question-ux-question-1').waitFor();
-    check('review doorway lists the unanswered queue and its first item is reachable', await page.locator('#review-question-ux-question-1').isVisible());
-    check('all thirteen unanswered questions render in the review panel', await page.locator('[id^="review-question-"]').count() === 13);
-    await page.locator('#review-question-ux-question-1').getByRole('button').first().click();
-    await page.locator('#review-answer-ux-question-1').fill('안내 데스크에서 확인해 주세요.');
-    await page.getByRole('region', { name: /^검토할 것/ }).getByRole('button', { name: '접기', exact: true }).click();
-    await page.locator('#review-question-ux-question-1').getByRole('button').first().click();
-    check('folding an item retains the typed answer', await page.locator('#review-answer-ux-question-1').inputValue() === '안내 데스크에서 확인해 주세요.');
-    await page.locator('#review-question-ux-question-1').getByRole('button', { name: '답변하고 공개', exact: true }).click();
-    await confirmAction(page, '질문 승인'); // 2026-12-22: 실행 전에 한 번 묻는다
-    await page.waitForFunction(() => !document.getElementById('review-question-ux-question-1'));
+    // Thirteen waiting questions are all in reach in one window; choosing one saves only that one.
+    await page.goto(base + '/live-board?item=qa:ux-qa');
+    const run = await atStep(page, 'run-qa:ux-qa');
+    await run.getByRole('button', { name: '질문 고르기', exact: true }).click();
+    let choosing = await atStep(page, 'questions');
+    check('all thirteen unanswered questions can be chosen', await choosing.locator('button[aria-pressed="false"]').count() === 13);
+    const last = choosing.locator('button[aria-pressed]').last();
+    await last.scrollIntoViewIfNeeded();
+    check('the last question is reachable by scrolling inside the window', await last.evaluate((element) => { const box = element.getBoundingClientRect(); const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2); return element === hit || element.contains(hit); }));
+    const firstQuestion = choosing.getByRole('button', { name: /^행사 진행 질문 1(?!\d)/u });
+    await firstQuestion.focus();
+    await page.keyboard.press('Enter');
+    await run.getByRole('button', { name: '다른 질문 고르기', exact: true }).waitFor();
     state = await bootstrap();
-    check('question approval saved through actual command', state.workspaces[f.eventId].questions[0].approved === true);
-    check('the remaining twelve stay in the review panel', await page.locator('[id^="review-question-"]').count() === 12);
+    check('question approval saved through actual command', state.workspaces[f.eventId].questions.filter((row) => row.approved).map((row) => row.id).join() === 'ux-question-1');
+    await run.getByRole('button', { name: '다른 질문 고르기', exact: true }).click();
+    choosing = await atStep(page, 'questions');
+    check('the remaining twelve can still be chosen', await choosing.locator('button[aria-pressed="false"]').count() === 12 && await choosing.locator('button[aria-pressed="true"]').count() === 1);
     await capture('moderation-processed-keyboard-1280');
 
     await page.goto(base + '/participants');
-    const selected = page.getByRole('checkbox', { name: `${person.name} 선택`, exact: true });
+    const selected = page.getByRole('checkbox', { name: `${person.name} 고르기`, exact: true });
     await selected.check();
     await command('participant.status', { ids: [person.id], status: 'PENDING' });
     await page.evaluate(() => { const original = Date.now; Date.now = () => original() + 16000; window.dispatchEvent(new Event('focus')); });
@@ -161,24 +159,27 @@ async function main() {
     await page.locator('#roster-search').waitFor();
     const addReadOnly = page.getByRole('button', { name: '참가자 추가', exact: true });
     check('read-only roster has no enabled add action', await addReadOnly.count() === 0 || await addReadOnly.isDisabled());
-    const csvRead = page.getByRole('button', { name: /CSV 내보내기/ });
+    await page.getByRole('button', { name: '명단 더 보기', exact: true }).click();
+    const csvRead = page.getByRole('menuitem', { name: /^CSV 내보내기/u });
     check('read-only roster retains CSV read', await csvRead.isVisible() && await csvRead.isEnabled());
-    check('read-only roster offers no dead-end page selection', await page.getByRole('button', { name: /이 페이지 .*명 선택/ }).count() === 0);
+    await page.keyboard.press('Escape');
+    check('read-only roster offers no dead-end selection', await page.getByRole('checkbox', { name: /고르기$/u }).count() === 0);
     await capture('roster-read-only-1280');
     await f.harness.database.query(`UPDATE memberships SET write_permissions=$3::jsonb WHERE account_id=$1 AND event_id=$2`, [f.manager.id, f.eventId, '["participants"]']);
     await page.goto(base + '/participants');
     await page.locator('#roster-search').waitFor();
     check('participant scope restores roster add action', await page.getByRole('button', { name: '참가자 추가', exact: true }).isEnabled());
     await page.goto(base + '/messages');
-    // W14: the entry is a link to the compose route; a scope without message write gets a disabled 메시지 작성 button instead
-    // (no #message-compose-open link at all), so it cannot open a draft.
-    const composeEntry = page.getByRole('button', { name: '메시지 보내기', exact: true });
-    await composeEntry.waitFor();
-    check('participant-only scope cannot open a new message draft', await composeEntry.isDisabled() && await page.locator('#message-compose-open').count() === 0);
-    // V3.3 U6: the send button lives only in the 3rd (review) step, which a scope that cannot open a draft never reaches.
+    await page.locator('[data-sent-history]').first().waitFor();
+    check('participant-only scope is told who can give the message permission', await page.getByText('이 계정은 볼 수만 있습니다. 메시지를 보내려면 담당 운영자에게 권한을 요청하세요.', { exact: true }).isVisible());
+    check('read-only messaging retains history access', await page.getByRole('heading', { name: '보낸 내역', exact: true, level: 1 }).isVisible() && await page.getByText('수동 예약 행사 안내', { exact: true }).first().isVisible());
+    const heldRow = await openCampaignDetail(page, '수동 예약 행사 안내');
+    check('participant-only scope cannot run a reservation', await heldRow.getByRole('button', { name: '지금 보내기', exact: true }).evaluateAll((buttons) => buttons.every((button) => button.disabled || button.getAttribute('aria-disabled') === 'true')));
+    await page.goto(base + '/messages/compose');
+    await page.getByRole('heading', { level: 1 }).first().waitFor();
+    await settleVisualState(page);
     const sendButton = page.locator('#campaign-submit');
     check('participant scope cannot send messages', await sendButton.count() === 0 || await sendButton.isDisabled());
-    check('read-only messaging retains history access', await page.getByRole('heading', { name: '보낸 내역', exact: true, level: 1 }).isVisible());
     await page.setViewportSize({ width: 390, height: 844 });
     await capture('messages-no-write-390');
 
@@ -211,10 +212,10 @@ async function main() {
       await checkAccessibility(ownerPage, `team-permissions-${width}`);
     }
     await permissions.getByText('직접 선택', { exact: false }).first().click();
-    await permissions.getByRole('checkbox', { name: /참가자·명단/ }).uncheck();
+    await permissions.getByRole('checkbox', { name: /^참가자 등록/u }).uncheck();
     await permissions.getByRole('button', { name: '권한 저장', exact: true }).click();
     await permissions.getByRole('button', { name: '같은 요청으로 다시 시도', exact: true }).waitFor();
-    check('unknown permission write freezes event and scopes', await ownerPage.getByRole('combobox', { name: '권한을 바꿀 행사 선택' }).isDisabled() && await permissions.getByRole('checkbox', { name: /참가자·명단/ }).isDisabled());
+    check('unknown permission write freezes event and scopes', await ownerPage.getByRole('combobox', { name: '권한을 바꿀 행사 선택' }).isDisabled() && await permissions.getByRole('checkbox', { name: /^참가자 등록/u }).isDisabled());
     await ownerPage.screenshot({ path: `${OUT}/team-permission-unknown-390.png`, fullPage: true });
     await ownerPage.screenshot({ path: `${OUT}/team-permission-unknown-viewport-390.png`, fullPage: false });
     await permissions.getByRole('button', { name: '같은 요청으로 다시 시도', exact: true }).click();

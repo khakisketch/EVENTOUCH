@@ -46,7 +46,7 @@ async function main() {
     stage='staff initial';
     await staff.goto(`${fixture.baseUrl}/staff/events/${fixture.eventId}`,{waitUntil:'networkidle'});
     await holdResults(staff);
-    await staff.getByRole('group',{name:'업무 종류'}).getByRole('button',{name:'부스 인증',exact:true}).click();
+    await staff.getByRole('group',{name:'업무 종류'}).getByRole('button',{name:'부스',exact:true}).click();
     await staff.locator('#staff-booth').selectOption('audit-booth-a');
     const ticket=staff.getByLabel('티켓 코드',{exact:true});
     await typeTicket(staff, staffPerson.ticket);
@@ -109,7 +109,7 @@ async function main() {
     assert.equal(await reloadedPanel.getByRole('button',{name:'서버 처리 확인',exact:true}).count(),1);
     staff.once('dialog',(dialog)=>dialog.accept());
     await reloadedPanel.getByRole('button',{name:'목록에서 지우기',exact:true}).click();
-    await staff.getByRole('dialog',{name:'처리 결과 확인에서 지우기'}).getByRole('button',{name:'목록에서 지우기',exact:true}).click();
+    await staff.getByRole('alertdialog', { name: '확인할 목록에서 지울까요?' }).getByRole('button', { name: '지우기', exact: true }).click();
     await reloadedPanel.getByText('목록에서 지웠습니다. 서버 처리는 취소되지 않았습니다.').waitFor();
     await staffContext.close();
 

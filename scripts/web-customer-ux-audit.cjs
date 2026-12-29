@@ -87,14 +87,14 @@ async function main() {
       if (width > 768) {
         check(`participants@${width}: masked contact visible before approval`, await firstRow.locator('td[class*="rosterContact"]').evaluateAll(elements => elements.some(el => el.getClientRects().length > 0 && /010-\*{4}-\d{4}/.test(el.textContent))));
       } else {
-        await firstRow.getByRole('button', { name: /참가자 상세/ }).click();
+        await firstRow.locator('button[data-roster-detail]').click();
         const detail = page.getByRole('dialog');
         await detail.waitFor();
         check(`participants@${width}: masked contact visible before approval`, /010-\*{4}-\d{4}/.test(await detail.innerText()));
         await page.keyboard.press('Escape');
         await detail.waitFor({ state: 'hidden' });
       }
-      check(`participants@${width}: approval and details remain available together`, await firstRow.getByRole('button', { name: '승인', exact: true }).isVisible() && await firstRow.getByRole('button', { name: /참가자 상세/ }).isVisible());
+      check(`participants@${width}: approval and details remain available together`, await firstRow.getByRole('button', { name: '승인', exact: true }).isVisible() && await firstRow.locator('button[data-roster-detail]').isVisible());
       await capture('participants', width);
 
       await page.goto(`${base}/messages`);
@@ -159,7 +159,7 @@ async function main() {
 
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto(`${base}/participants`);
-    const pendingRow = page.getByRole('row').filter({ has: page.getByRole('checkbox', { name: `${people[0].name} 선택`, exact: true }) });
+    const pendingRow = page.getByRole('row').filter({ has: page.getByRole('checkbox', { name: `${people[0].name} 고르기`, exact: true }) });
     await pendingRow.getByRole('button', { name: '승인', exact: true }).click();
     await confirmAction(page, '참가 승인');
     // Reopened 2026-11-24: 상태 안내는 값을 ‘참가 확정’처럼 따옴표로 묶는다.
@@ -167,7 +167,7 @@ async function main() {
     check('participants: explicit approval persisted', (await bootstrap()).workspaces[f.eventId].participants.find(p => p.id === people[0].id).status === 'APPROVED');
     await page.reload();
     await page.locator('#roster-search').waitFor();
-    check('participants: approval survives re-entry', !await page.getByRole('row').filter({ has: page.getByRole('checkbox', { name: `${people[0].name} 선택`, exact: true }) }).getByRole('button', { name: '승인', exact: true }).count());
+    check('participants: approval survives re-entry', !await page.getByRole('row').filter({ has: page.getByRole('checkbox', { name: `${people[0].name} 고르기`, exact: true }) }).getByRole('button', { name: '승인', exact: true }).count());
 
     // An actual save, reload and re-entry, not a local optimistic label.
     await page.goto(`${base}/settings`);

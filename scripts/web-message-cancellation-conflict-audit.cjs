@@ -77,7 +77,7 @@ const { setSimulate, setMessageTitle, messageStep, openRecipientList, menuTitle 
     await reviewPage.keyboard.press('Enter');
     await reviewPage.getByRole('heading', { level: 1, name: menuTitle('participants'), exact: true }).waitFor();
     await reviewPage.getByText(conflict.name, { exact: true }).first().waitFor();
-    await reviewPage.getByText('취소 상태 확인 필요', { exact: true }).first().waitFor();
+    await reviewPage.getByText('취소 기록 확인 필요', { exact: true }).first().waitFor();
     await messageStep(page, 2);
     await page.locator('#campaign-body').fill('작성한 내용은 보존됩니다.');
     await setMessageTitle(page, '합성 안내');
@@ -97,7 +97,7 @@ const { setSimulate, setMessageTitle, messageStep, openRecipientList, menuTitle 
     await page.getByRole('dialog').waitFor({ state: 'hidden' });
     await page.waitForFunction(() => document.activeElement?.id === 'recipient-review-refresh');
     await page.getByRole('button', { name: '최신 명단 불러오기', exact: true }).click();
-    await page.getByText(/최신 수신자를 불러왔습니다/).waitFor();
+    await page.getByText(/최신 명단을 불러왔습니다/).first().waitFor();
     // The one chosen person is now cancelled, so the reload left nobody selected: choose someone to read the kept draft.
     await openRecipientList(page);
     await page.getByText(/신청 상태와 취소 기록이 일치하지 않는 2명/).waitFor();

@@ -6,6 +6,7 @@ const axeSource = require('axe-core').source;
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
 const { startAuditFixture } = require('./audit-fixture.cjs');
+const { atStep, closeStep, inviteMember } = require('./ui-journey-helpers.cjs');
 
 async function main() {
   if (!process.env.EVENTOUCH_CAPTURE_ROOT) throw new Error('Set a private EVENTOUCH_CAPTURE_ROOT');
@@ -17,7 +18,7 @@ async function main() {
   try {
     const cookie = await f.helpers.sessionCookie(f.harness, `audit-owner-${f.suffix}`);
     browser = await launchBrowser();
-    const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, permissions: ['clipboard-read', 'clipboard-write'] });
     await context.addCookies([{ name: 'etko_session', value: decodeURIComponent(cookie.slice('etko_session='.length)), url: f.baseUrl, httpOnly: true, sameSite: 'Lax' }]);
     const page = await context.newPage();
     await page.addInitScript(() => {
@@ -43,10 +44,7 @@ async function main() {
     const rowButton = page.locator(`#member-open-${id}`);
     const drawer = page.getByRole('dialog');
     const invite = async (name, email) => {
-      await page.getByRole('button', { name: '팀원 초대', exact: true }).click();
-      await page.locator('#invite-name').fill(name);
-      await page.locator('#invite-email').fill(email);
-      await page.getByRole('dialog').getByRole('button', { name: '초대 링크 발급', exact: true }).click();
+      await (await inviteMember(page, { name, email })).getByRole('button', { name: '초대하기', exact: true }).click();
     };
     let directoryMode = 'failure';
     await page.route('**/api/console/directory', async (route) => {
@@ -58,17 +56,17 @@ async function main() {
       return route.continue();
     });
     await invite('합성 초대', 'refresh-first@example.invalid');
+    // 목록을 다시 읽지 못해도 링크 창은 남는다: 링크는 지금 한 번만 볼 수 있다.
+    const link = await atStep(page, 'link');
+    await link.getByText('링크는 지금 한 번만 보입니다', { exact: false }).waitFor();
+    assert.equal(await link.getByRole('button', { name: '링크 복사' }).isEnabled(), true);
+    const linkText = (await link.innerText()).match(/https?:\/\/\S+\/invite\/\S+/)?.[0];
+    assert.ok(linkText, 'the link window shows the address');
     const warning = page.getByText(/팀 정보를 다시 불러오지 못했습니다/);
     await warning.waitFor();
-    await page.getByText('대기 중인 초대를 확인할 수 없습니다.').waitFor();
     assert.equal(await page.getByText('대기 중인 초대가 없습니다.').count(), 0);
-    const link = page.getByText('초대 링크는 지금 한 번만 표시됩니다. 복사해서 전달하세요.');
-    await link.waitFor();
-    assert.equal(await page.getByRole('button', { name: '링크 복사' }).isEnabled(), true);
     assert.equal(await rowButton.isDisabled(), true, 'stale data locks the member rows');
-    assert.equal(await page.getByRole('button', { name: '팀원 초대', exact: true }).isDisabled(), true);
-    const linkText = await page.locator('code').first().innerText();
-    assert.ok(linkText.includes('/invite/'));
+    assert.equal(await page.getByRole('button', { name: '팀원 초대', exact: true, includeHidden: true }).first().isDisabled(), true);
     for (const width of [320, 390, 1280]) {
       await page.setViewportSize({ width, height: 900 });
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false, `overflow ${width}`);
@@ -86,17 +84,20 @@ async function main() {
         await page.screenshot({ path: path.join(out, `refresh-failed-${width}.png`), fullPage: true });
       }
     }
+    // 링크를 복사하고 닫는다. 복사했으므로 다시 묻지 않는다.
+    assert.equal((await link.innerText()).includes(linkText), true, 'the link stays while the list cannot be read');
+    await link.getByRole('button', { name: '링크 복사' }).click();
+    await link.getByRole('button', { name: '복사했습니다' }).waitFor();
+    await closeStep(page);
     directoryMode = 'partial';
     await page.getByRole('button', { name: '팀 정보 다시 불러오기' }).click();
     await warning.waitFor();
     assert.equal(await rowButton.isDisabled(), true, 'partial response must not unlock stale data');
-    assert.equal(await page.locator('code').first().innerText(), linkText);
     directoryMode = 'pass';
     await page.getByRole('button', { name: '팀 정보 다시 불러오기' }).click();
     await warning.waitFor({ state: 'hidden' });
     await page.getByText('refresh-first@example.invalid').first().waitFor();
     assert.equal(await rowButton.isEnabled(), true);
-    assert.equal(await page.locator('code').first().innerText(), linkText);
     assert.equal((await f.harness.database.query('SELECT count(*)::int AS n FROM invitations WHERE email=$1', ['refresh-first@example.invalid'])).rows[0].n, 1);
 
     // A role request may commit while its response is lost. The drawer keeps the original idempotent retry.
@@ -114,8 +115,8 @@ async function main() {
     await rowButton.click();
     await panel.waitFor();
     await staff.check();
-    await panel.getByRole('button', { name: '변경 확인' }).click();
-    await panel.getByRole('button', { name: '역할을 바꾼다' }).click();
+    await panel.getByRole('button', { name: '역할 바꾸기', exact: true }).first().click();
+    await panel.getByRole('alertdialog').getByRole('button', { name: '역할 바꾸기', exact: true }).click();
     await panel.getByText(/같은 요청으로 다시 시도하세요/).waitFor();
     // 2026-12-23 (owner 시안): the drawer and its retry popup are modal, so nothing behind them can refresh the directory now
     // (the old second invite is unreachable). Leaving the popup keeps the retry, and the drawer cannot be dismissed with it.

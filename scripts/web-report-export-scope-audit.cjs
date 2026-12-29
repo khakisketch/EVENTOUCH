@@ -11,7 +11,7 @@ const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
 const { floorplanPng } = require('../tests/helpers/floorplan-image.cjs');
-const { printedDeckText, settleLayout } = require('./ui-journey-helpers.cjs');
+const { atStep, closeStep, pickMenu, printedDeckText, reportBar, settleLayout } = require('./ui-journey-helpers.cjs');
 async function main() {
   if (!process.env.EVENTOUCH_CAPTURE_ROOT) throw new Error('Set a private EVENTOUCH_CAPTURE_ROOT');
   const out = path.join(process.env.EVENTOUCH_CAPTURE_ROOT, 'report-export-scope');
@@ -41,10 +41,14 @@ async function main() {
     const page=await ctx.newPage();const errors=[];page.on('pageerror',(error)=>errors.push(error.message));
     await ctx.addInitScript(()=>{window.print=()=>{window.__printed=true;};});
     await page.goto(`${f.baseUrl}/console/events/${f.eventId}/reports#report-${report.id}`,{waitUntil:'networkidle'});
-    await page.getByRole('heading',{name:'합성 요약 보고서',exact:true}).waitFor();
+    await page.locator('#report-detail').waitFor();
+    assert.equal(await page.locator('#report-title').inputValue(),'합성 요약 보고서');
     assert.equal(await page.locator('#report-detail').getByText(caption).count(),0,'attendee photo is absent from the viewed report');
-    const original=page.getByRole('button',{name:/원본 데이터 파일 저장/});
-    const [download]=await Promise.all([page.waitForEvent('download'),original.click()]);
+    // 원본 데이터는 ⋯ 안의 「보고서 설정」에 있다.
+    await pickMenu(reportBar(page),'보고서 설정');
+    const settings=await atStep(page,'settings');
+    const [download]=await Promise.all([page.waitForEvent('download'),settings.getByRole('button',{name:'원본 데이터 저장',exact:true}).click()]);
+    await closeStep(page);
     const raw=JSON.parse(fs.readFileSync(await download.path(),'utf8'));
     assert.equal(raw.snapshot.photos[0].caption,caption,'original data file retains the unshown photo metadata');
     assert.equal((await printedDeckText(page)).includes(caption),false,'print omits the unshown photo');

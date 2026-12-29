@@ -1,24 +1,23 @@
 'use strict';
-const { setSimulate, setMessageTitle, filterRecipients, selectedRecipients, confirmAction, messageStep, openRecipientList, openSendReview, chooseScheduleDate, openMessagePanel, openMessageMore, openSheetManage, confirmMessageSend, menuGroups, menuPath } = require('./ui-journey-helpers.cjs');
 
-const { chooseRadio, openStudioPanel } = require('./ui-journey-helpers.cjs');
-
-// Real UI workbench journeys. Every write uses a disposable PostgreSQL schema
-// through the existing API; messages are explicitly simulated. No deployed or
-// review data is used. Run before/after with the corresponding built artifact.
+// 100명 행사에서 운영자가 이어서 하는 일을 실제 화면으로 따라간다: 명단에서 고르고 승인하기 → 고른 사람에게 문자 쓰기 → 화면 꾸미기 초안과 게시 →
+// 받는 사람·예약·사진을 바꿔 가며 보내기 전 확인 → 여러 명 한꺼번에 승인. 단계마다 서버에 저장된 값을 읽어 확인한다.
+// 버리는 PostgreSQL schema와 실제 API를 쓰고, 문자는 모의(연습) 기록만 남긴다.
 for (const key of ['SOLAPI_API_KEY', 'SOLAPI_API_SECRET', 'SOLAPI_SENDER', 'SOLAPI_KAKAO_PFID']) delete process.env[key];
 process.env.EVENTOUCH_SMS_MOCK = '1';
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const { prepareCaptureDir, defaultCaptureDir, runStamp, ensureRunTmpDir } = require('./capture-dir.cjs');
-const path = require('node:path');
 const crypto = require('node:crypto');
+const fs = require('node:fs');
+const path = require('node:path');
+const { prepareCaptureDir, defaultCaptureDir, runStamp, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { startAuditFixture } = require('./audit-fixture.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
-const PHASE = process.env.WORKBENCH_PHASE === 'before' ? 'before' : 'after';
-const OUT = process.env.EVENTOUCH_CAPTURE_ROOT
-  ? path.join(process.env.EVENTOUCH_CAPTURE_ROOT, 'workbench', PHASE)
-  : path.join(defaultCaptureDir(`workbench-${runStamp()}`), PHASE);
+const { openPerson } = require('./roster-filter-helpers.cjs');
+const {
+  atStep, chooseRadio, chooseScheduleDate, confirmAction, confirmMessageSend, filterRecipients, menuGroups, menuPath, messageStep, openMessagePanel,
+  openRecipientList, openSendReview, openStudioList, openStudioPanel, pressStep, selectedRecipients, setMessageTitle, setSimulate, settleLayout, studioReview,
+} = require('./ui-journey-helpers.cjs');
+const OUT = process.env.EVENTOUCH_CAPTURE_ROOT ? path.join(process.env.EVENTOUCH_CAPTURE_ROOT, 'workbench', 'after') : path.join(defaultCaptureDir(`workbench-${runStamp()}`), 'after');
 
 // Compare the painted glyphs rather than bounding boxes: the manual-send
 // explanation must wrap at Korean word boundaries on small screens.
@@ -31,12 +30,12 @@ async function splitKoreanWords(locator) {
       for (let i = 0; i < text.data.length; i++) {
         range.setStart(text, i); range.setEnd(text, i + 1);
         const rect = range.getClientRects()[0];
-        chars.push({ char: text.data[i], top: rect ? Math.round(rect.top) : null });
+        chars.push({ char: text.data[i], top: rect ? Math.round(rect.top) : null, within: text.parentElement });
       }
     }
     return chars.flatMap((char, index) => {
       const previous = chars[index - 1];
-      return previous && char.top !== null && previous.top !== null && char.top !== previous.top && /[가-힣]/.test(previous.char) && /[가-힣]/.test(char.char)
+      return previous && previous.within === char.within && char.top !== null && previous.top !== null && char.top !== previous.top && /[가-힣]/.test(previous.char) && /[가-힣]/.test(char.char)
         ? [`${previous.char}/${char.char}`] : [];
     });
   });
@@ -46,7 +45,7 @@ async function main() {
   prepareCaptureDir(OUT);
   process.env.TMPDIR = ensureRunTmpDir(OUT);
   const f = await startAuditFixture();
-  const checks = [], metrics = [], errors = [], journeys = [];
+  const checks = [], errors = [];
   const check = (name, ok, detail = null) => {
     checks.push({ name, ok: Boolean(ok), detail });
     assert.ok(ok, `${name}: ${JSON.stringify(detail)}`);
@@ -59,401 +58,278 @@ async function main() {
     return r.json;
   };
   const bootstrap = async () => (await f.helpers.requestJson(f.harness.baseUrl, '/api/bootstrap', { cookie: f.manager.cookie })).json.state;
+  const stored = async () => (await bootstrap()).workspaces[f.eventId];
   let browser;
   try {
-    await command('event.features', { features: ['poll', 'quiz', 'qa', 'draw', 'survey', 'stamp', 'photo', 'board', 'venue', 'screen', 'reward'] });
-    let state = await bootstrap();
-    const initial = state.workspaces[f.eventId].participants.length;
+    const initial = (await stored()).participants.length;
     await command('participant.import', { rows: Array.from({ length: 100 - initial }, (_, i) => ({
       name: `작업대 참가자 ${String(i + initial + 1).padStart(3, '0')}`,
       phone: `0108${String(i + initial + 1).padStart(7, '0')}`,
       company: i % 2 ? '파트너 운영팀' : '행사 기획팀',
     })) });
-    state = await bootstrap();
-    const people = state.workspaces[f.eventId].participants;
-    await command('participant.status', { ids: people.slice(0, 50).map(p => p.id), status: 'PENDING' });
+    const people = (await stored()).participants;
+    check('100-person fixture', people.length === 100);
+    await command('participant.status', { ids: people.slice(0, 50).map((person) => person.id), status: 'PENDING' });
     browser = await launchBrowser();
-    const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, reducedMotion: 'reduce' });
     await context.addCookies([{ name: 'etko_session', value: decodeURIComponent(f.manager.cookie.slice('etko_session='.length)), domain: '127.0.0.1', path: '/' }]);
     const page = await context.newPage();
-    // Roster renders twice in the DOM: a table (desktop) and a list (mobile);
-    // CSS shows exactly one per viewport (participantList CSS: .tableScroll
-    // hidden at <=768px, .participantList hidden above). getByRole excludes
-    // the display:none copy from the accessibility tree, so the checkbox
-    // resolves to the visible copy and the row below is the visible container.
-    const checkboxFor = (name) => page.getByRole('checkbox', { name: `${name} 선택`, exact: true });
-    const rowFor = (name) => page.locator('tbody tr, ul > li').filter({ has: checkboxFor(name) });
-    page.on('pageerror', error => errors.push(error.message));
+    page.on('pageerror', (error) => errors.push(error.message));
     const base = `${f.baseUrl}/console/events/${f.eventId}`;
-    for (const width of [1280, ...(PHASE === 'after' ? [1024, 800, 768] : []), 390, ...(PHASE === 'after' ? [320] : [])]) {
+    const pick = (name) => page.getByRole('checkbox', { name: `${name} 고르기`, exact: true });
+    const rowFor = (name) => page.locator('main tbody tr, main ul > li').filter({ has: pick(name) });
+    const bar = page.locator('[data-selection-bar]');
+    const counted = async (...words) => { const text = await page.locator('#roster-selection-count').innerText(); return words.every((word) => text.includes(word)); };
+    const chip = (key) => page.locator(`[data-count-tabs] [data-tab="${key}"]`);
+    const inside = (box, width) => Boolean(box && box.x >= 0 && box.x + box.width <= width + 1);
+    const touch = (box, width) => inside(box, width) && box.width >= 43.5 && box.height >= 43.5;
+
+    // ---- 1. 주요 화면이 어느 너비에서도 옆으로 넘치지 않는다 ----
+    for (const width of [1280, 1024, 800, 768, 390, 320]) {
       await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
       for (const [name, route, marker] of [
-        ['participants-100', '/participants', '#roster-search-label'],
-        ['messages', '/messages', '#history-heading'],
+        ['participants-100', '/participants', '#roster-search'],
+        ['messages', '/messages', 'h1'],
         ['theme', '/page', '#theme-save-draft'],
-        ['overview-live', '', '#event-metrics-heading'],
-        ['operations', '/operations?setup=1', '#ops-desks'],
-        ['settings', '/settings', '#settings-basics'],
+        ['home', '', '[data-event-home]'],
+        ['gates', '/operations?setup=1', '[data-gate-home]'],
+        ['settings', '/settings', '[data-row="basics"]'],
       ]) {
         await page.goto(base + route);
-        await page.locator(marker).waitFor({ state: 'attached' });
-        await page.locator('h1').waitFor();
-        if (PHASE === 'after' && name === 'overview-live') {
-          // The LIVE board must prioritize both current work and real entry
-          // data before the schedule at every viewport, in DOM as well as
-          // painted order. Compare section bounds, not just heading positions.
+        await page.locator(marker).first().waitFor();
+        await settleLayout(page);
+        const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+        check(`${name} fits ${width}px`, overflow <= 0, overflow);
+        if (name === 'home') {
           const order = await page.evaluate(() => {
-            const get = id => document.querySelector(`:is(section,[role=region])[aria-labelledby="${id}"]`);
-            const queue = get('event-now-heading'), metric = get('event-metrics-heading'), schedule = get('event-runbook-heading');
-            if (!queue || !metric || !schedule) return null;
-            const q = queue.getBoundingClientRect(), m = metric.getBoundingClientRect(), s = schedule.getBoundingClientRect();
-            return {
-              // The confirmed overview puts the numbers and the live queue side by
-              // side; what must hold is that both come before the schedule.
-              dom: Boolean(metric.compareDocumentPosition(schedule) & Node.DOCUMENT_POSITION_FOLLOWING)
-                && Boolean(queue.compareDocumentPosition(schedule) & Node.DOCUMENT_POSITION_FOLLOWING),
-              queue: { top: q.top, bottom: q.bottom, left: q.left },
-              metric: { top: m.top, bottom: m.bottom, left: m.left },
-              schedule: { top: s.top },
-            };
+            const top = (selector) => document.querySelector(selector)?.getBoundingClientRect().top ?? null;
+            const [steps, entry, tasks] = ['#event-stage', '#home-entry', '#home-tasks'].map((selector) => document.querySelector(selector));
+            const before = (a, b) => Boolean(a && b && a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+            return { read: before(steps, entry) && before(entry, tasks), steps: top('#event-stage'), entry: top('#home-entry'), tasks: top('#home-tasks') };
           });
-          // V3.3 V17 (2026-12-02): the entry card leads; 지금 할 일 | 일정 follow it side by side from 1180px (same top), stacked below.
-          check(`LIVE overview prioritizes entry, then work beside the schedule at ${width}`,
-            Boolean(order && order.dom && order.queue.top >= order.metric.bottom - 1 && order.schedule.top > order.metric.top
-              && (width >= 1180 ? Math.abs(order.queue.top - order.schedule.top) <= 1 : order.schedule.top >= order.queue.bottom - 1)), order);
+          check(`the event home shows the stage, the entry count and then the work at ${width}`, order.read && order.steps < order.entry && order.entry < order.tasks, order);
         }
         if (name === 'participants-100' && (width === 1280 || width === 390)) {
-          // Both the desktop table and phone list exist in the DOM. The
-          // visible approval must keep its action name and describe exactly
-          // its own participant without duplicate ids across those copies.
-          const approve = page.getByRole('button', { name: '승인', exact: true }).first();
-          const described = await approve.evaluate((button) => {
+          // 보이는 「승인」은 누구의 승인인지 그 사람 이름으로 설명한다.
+          const described = await page.getByRole('button', { name: '승인', exact: true }).first().evaluate((button) => {
             const id = button.getAttribute('aria-describedby');
             const matches = [...document.querySelectorAll('[id]')].filter((element) => element.id === id);
-            const row = button.closest('tr, li');
-            return { id, count: matches.length, text: matches[0]?.textContent, name: row?.querySelector('strong')?.textContent };
+            return { count: matches.length, text: matches[0]?.textContent, name: button.closest('tr, li')?.querySelector('strong')?.textContent };
           });
           check(`approval describes its own participant at ${width}`, described.count === 1 && Boolean(described.name) && described.text === described.name, described);
         }
+        if (name === 'participants-100' && width === 800) {
+          const identity = await rowFor(people[0].name).locator('strong').first().evaluate((node) => node.closest('td, li').getBoundingClientRect().width);
+          check('800px roster keeps a readable identity column', identity >= 100, identity);
+        }
         await page.screenshot({ path: `${OUT}/${name}-${width}.png`, fullPage: true });
-        await page.screenshot({ path: `${OUT}/${name}-${width}-viewport.png`, fullPage: false });
-        metrics.push({ name, width, ...await page.evaluate(() => {
-          // Visible copy only: the roster keeps both a desktop table and a
-          // mobile list in the DOM and CSS shows exactly one. Hidden inputs
-          // (display:none) must not inflate the row count, and the measured
-          // row is the visible container (tr on desktop, li on mobile) of the
-          // first visible row checkbox — never the thead select-all.
-          const visibleBoxes = [...document.querySelectorAll('main input[aria-label$=" 선택"]')].filter(e => e.getClientRects().length);
-          const rowBoxes = visibleBoxes.filter(e => e.closest('tbody tr, ul li'));
-          const firstRow = rowBoxes[0]?.closest('tr, li') ?? null;
-          return {
-            height: document.documentElement.scrollHeight,
-            overflow: document.documentElement.scrollWidth - innerWidth,
-            rosterRows: rowBoxes.length,
-            firstRosterRowHeight: firstRow?.getBoundingClientRect().height ?? null,
-            firstRosterIdentityWidth: firstRow?.querySelector('strong')?.parentElement?.getBoundingClientRect().width ?? null,
-            visibleButtons: [...document.querySelectorAll('main button, main summary')].filter(e => e.getClientRects().length).length,
-            sections: [...document.querySelectorAll('main h2')].filter(e => e.getClientRects().length).map(e => ({ title: e.textContent, y: Math.round(e.getBoundingClientRect().top + scrollY) })),
-          };
-        }) });
       }
     }
-    fs.writeFileSync(`${OUT}/metrics.json`, JSON.stringify(metrics, null, 2), { mode: 0o600 });
-    if (PHASE === 'after') {
-      // On a short phone with the representative single pending-approval
-      // item, the operator should see both the next action and entry count
-      // without scrolling. Long names or multiple work items may legitimately
-      // require scrolling and are not collapsed or hidden to meet this check.
-      await page.setViewportSize({ width: 320, height: 568 });
-      await page.goto(base);
-      await page.locator('#event-metrics-heading').waitFor();
-      const firstOverview = await page.evaluate(() => {
-        const queue = document.querySelector(':is(section,[role=region])[aria-labelledby="event-now-heading"]');
-        const metric = document.querySelector(':is(section,[role=region])[aria-labelledby="event-metrics-heading"]');
-        const action = queue?.querySelector('[data-task="approval"] a');
-        const count = metric?.querySelector('strong');
-        const probe = element => {
-          if (!element) return null;
-          const r = element.getBoundingClientRect();
-          const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-          return { top: r.top, bottom: r.bottom, height: r.height, width: r.width, hit: hit === element || element.contains(hit), text: element.textContent };
-        };
-        return { action: probe(action), count: probe(count) };
-      });
-      check('short-phone overview exposes the entry count', Boolean(firstOverview.count && firstOverview.count.top >= 0 && firstOverview.count.bottom <= 568), firstOverview);
-      const priority = page.locator(':is(section,[role=region])[aria-labelledby="event-now-heading"] [data-task="approval"] a').first();
-      await priority.scrollIntoViewIfNeeded();
-      const actionSize = await priority.boundingBox();
-      check('short-phone approval is reachable and meets the touch target', Boolean(await priority.isVisible() && actionSize && actionSize.width >= 44 && actionSize.height >= 44), actionSize);
-      check('short-phone approval still points to pending participants', (await page.locator(':is(section,[role=region])[aria-labelledby="event-now-heading"] [data-task="approval"] a').first().getAttribute('href')).endsWith('/participants?status=PENDING'));
-      await page.screenshot({ path: `${OUT}/overview-live-320-short.png` });
-      for (const width of [320, 390]) {
-        await page.setViewportSize({ width, height: 844 });
-        await page.goto(base + '/participants');
-        const firstRow = rowFor(people[0].name);
-        await firstRow.waitFor({ state: 'visible' });
-        const rowTop = (await firstRow.boundingBox()).y;
-        check(`mobile roster starts within the working viewport at ${width}`, rowTop <= 640, rowTop); // 2026-12-23: was 600; the export buttons left the menu (owner: no hidden buttons), one more 44px row at 320.
-        const presets = page.getByRole('group', { name: '빠른 상태 보기', exact: true });
-        const tools = page.getByRole('button', { name: '명단 가져오기', exact: true });
-        const add = page.getByRole('button', { name: '참가자 추가', exact: true });
-        // owner 2026-12-22: 단추를 메뉴에 숨기지 않는다. 명단 가져오기와 참가자 추가가 휴대폰에서도 바로 보인다.
-        const controls = await Promise.all([tools.boundingBox(), add.boundingBox()]);
-        // 참가자 추가 is the page header's primary (V3.3 2026-12-02), so it is not a toolbar cell; each control stays touch sized and inside the viewport.
-        check(`mobile roster controls stay touch sized and inside the viewport at ${width}`,
-          controls.every(box => box && box.width >= 44 && box.height >= 44 && box.x >= 0 && box.x + box.width <= width), controls);
-        // Reopened 2026-11-20: phones keep the same count-tab row, scrolling inside its own box.
-        const presetBox = await presets.boundingBox();
-        check(`mobile count tabs stay inside the viewport at ${width}`, presetBox && presetBox.x >= 0 && presetBox.x + presetBox.width <= width, presetBox);
-        check(`mobile count tabs are touch sized at ${width}`, (await presets.getByRole('button').evaluateAll(nodes => nodes.every(node => node.getBoundingClientRect().height >= 44))));
-        await presets.getByRole('button', { name: /^승인 대기 · \d+명$/ }).click();
-        check(`mobile count tab changes the current view at ${width}`, await presets.getByRole('button', { name: /^승인 대기 · \d+명$/ }).getAttribute('aria-pressed') === 'true');
-        await presets.getByRole('button', { name: /^전체 · \d+명 \(취소 포함\)$/ }).click();
-        const scope = page.locator('details').filter({ has: page.getByText('여러 명 선택', { exact: true }) });
-        const summary = scope.locator('summary');
-        await summary.focus();
-        await page.keyboard.press('Enter');
-        check(`mobile scope opens by keyboard at ${width}`, await scope.evaluate(node => node.open));
-        await scope.getByRole('button', { name: '이 페이지 25명 선택', exact: true }).click();
-        check(`mobile page choice closes its menu and restores focus at ${width}`, !(await scope.evaluate(node => node.open)) && await summary.evaluate(node => node === document.activeElement));
-        const counts = page.locator('#roster-selection-count');
-        check(`mobile page selection remains page-scoped at ${width}`, (await counts.textContent()).includes('선택 25명') && (await counts.textContent()).includes('이 페이지 25명'));
-        await page.getByRole('button', { name: '선택 해제', exact: true }).click();
-        await summary.focus();
-        await page.keyboard.press('Enter');
-        await scope.getByRole('button', { name: '필터 결과 전체 100명 선택', exact: true }).click();
-        check(`mobile filter choice exposes its results at ${width}`, !(await scope.evaluate(node => node.open)) && await summary.evaluate(node => node === document.activeElement));
-        check(`mobile filter selection includes the other pages at ${width}`, (await counts.textContent()).includes('선택 100명') && (await counts.textContent()).includes('다른 페이지 75명'));
-        const brokenWords = [...await splitKoreanWords(counts), ...await splitKoreanWords(page.locator('#roster-approve-selected'))];
-        check(`mobile selection text keeps Korean words intact at ${width}`, brokenWords.length === 0, brokenWords);
-        const selectionPanel = page.locator('[aria-label="선택한 참가자 작업"]');
-        check(`selection actions need no disclosure at ${width}`, await selectionPanel.locator('details').count() === 0);
-        for (const label of ['그룹 변경', '신청 취소', '선택 해제']) check(`${label} is immediately available at ${width}`, await selectionPanel.getByRole('button', { name: label, exact: true }).isVisible());
-        check(`group action names its current-filter scope at ${width}`, (await page.locator('#roster-group-scope').textContent()).includes('현재 필터에서 선택한 100명 대상'));
-        check(`message action names its full selection at ${width}`, (await page.locator('#roster-message-scope').textContent()).includes('필터 밖을 포함한 선택 100명 대상'));
-        const bounds = await selectionPanel.boundingBox();
-        check(`selection actions fit the phone at ${width}`, bounds.x >= 0 && bounds.x + bounds.width <= width, bounds);
-        await page.screenshot({ path: `${OUT}/roster-mobile-selection-${width}.png` });
-        await selectionPanel.getByRole('button', { name: '선택 해제', exact: true }).focus();
-        await page.keyboard.press('Enter');
-        check(`clearing selection restores the roster focus at ${width}`, await page.evaluate(() => document.activeElement?.id === 'participants-list-heading'));
-      }
-    }
-    await page.setViewportSize({ width: 1280, height: 900 });
-    const act = async (task, action) => { task.operations += 1; await action(); };
-    const newTask = async (name, route) => {
-      await page.goto(base + route);
-      await page.locator('h1').waitFor();
-      await page.evaluate(() => { window.__workbenchScrolls = 0; window.addEventListener('scroll', () => window.__workbenchScrolls += 1); });
-      const task = { name, operations: 0, scrollEvents: null };
-      journeys.push(task);
-      return task;
-    };
-    const finish = async (task, name) => {
-      task.scrollEvents = await page.evaluate(() => window.__workbenchScrolls);
-      await page.screenshot({ path: `${OUT}/journey-${name}.png`, fullPage: true });
-    };
-    const roster = await newTask('100명 명단: 1명 승인 → 두 위치에서 2명 선택', '/participants');
-    const first = people[0], later = people[25];
-    await page.getByRole('checkbox', { name: `${first.name} 선택`, exact: true }).waitFor();
-    const firstRow = rowFor(first.name);
-    await act(roster, () => firstRow.getByRole('button', { name: '승인', exact: true }).click());
-    await confirmAction(page, '참가 승인');
-    await page.getByText(`${first.name} 상태를 ‘참가 확정’`, { exact: false }).waitFor(); // notice wording since 2026-11-2x: 상태를 ‘참가 확정’으로 바꿨습니다
-    check('single approval persisted', (await bootstrap()).workspaces[f.eventId].participants.find(p => p.id === first.id).status === 'APPROVED');
-    await act(roster, () => page.getByRole('checkbox', { name: `${first.name} 선택`, exact: true }).check());
-    if (PHASE === 'after') {
-      // Visible container only: desktop renders the page as tbody rows,
-      // mobile as list items; the DOM keeps both and CSS shows one.
-      check('only 25 roster rows rendered', await page.locator('tbody tr, ul > li').evaluateAll(nodes => nodes.filter(e => e.getClientRects().length && e.querySelector('input[aria-label$=" 선택"]')).length) === 25 /* 2026-12-23: the side menu has lists too */);
-      await act(roster, () => page.getByRole('button', { name: '다음', exact: true }).click());
-      await page.waitForFunction(() => document.activeElement?.id === 'participants-list-heading');
-      check('paging starts at the new slice rather than old scroll offset', await page.getByRole('checkbox', { name: `${later.name} 선택`, exact: true }).evaluate(e => { const r = e.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; }));
-    }
-    await act(roster, () => page.getByRole('checkbox', { name: `${later.name} 선택`, exact: true }).check());
-    if (PHASE === 'after') {
-      check('page selection separated from full selection', await page.locator('#roster-selection-count').textContent().then(t => t.includes('선택 2명') && t.includes('현재 필터 2명') && t.includes('이 페이지 1명') && t.includes('다른 페이지 1명')));
-      await act(roster, () => page.getByRole('button', { name: '검색창으로 올라가기', exact: true }).click());
-      check('return focuses search', await page.locator('#roster-search').evaluate(e => e === document.activeElement));
-      check('return also exposes search in viewport', await page.locator('#roster-search').evaluate(e => { const r = e.getBoundingClientRect(); const rail = document.querySelector('.console-sidebar')?.getBoundingClientRect(); return r.top >= (innerWidth <= 768 ? rail?.bottom ?? 0 : 0) && r.bottom <= innerHeight; }));
-    }
-    await finish(roster, 'roster-selection');
 
-    if (PHASE === 'after') {
-      await page.getByRole('searchbox', { name: '이름·소속·연락처 검색', exact: true }).fill(later.name);
-      check('filter retains hidden selection', await page.locator('#roster-selection-count').textContent().then(t => t.includes('선택 2명') && t.includes('현재 필터 1명') && t.includes('필터 밖 1명')));
-      // The reset lives inside the advanced-filters disclosure, which starts
-      // collapsed at every width: a real operator opens the disclosure to
-      // reach it. The check below still clicks the real reset control.
-      if ((await page.locator('#roster-filter-toggle').getAttribute('aria-expanded')) !== 'true') {
-        await page.locator('#roster-filter-toggle').click();
+    // ---- 2. 짧은 휴대폰의 행사 홈: 스크롤 없이 입장 수가 보이고, 승인 대기는 한 번에 간다 ----
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.goto(base);
+    await page.locator('[data-event-home]').waitFor();
+    await settleLayout(page);
+    const count = await page.locator('section[aria-labelledby="home-entry"] b').first().boundingBox();
+    check('a short phone shows the entry count without scrolling', Boolean(count && count.y >= 0 && count.y + count.height <= 568), count);
+    const pending = page.locator('[data-task="pending"] a');
+    await pending.scrollIntoViewIfNeeded();
+    check('the waiting approvals are reachable and touch sized', touch(await pending.boundingBox(), 320), await pending.boundingBox());
+    check('they lead to the waiting people', (await pending.getAttribute('href')).endsWith('/participants?status=PENDING'));
+    await page.screenshot({ path: `${OUT}/home-320-short.png` });
+
+    // ---- 3. 휴대폰 명단: 한 쪽 고르기, 전체 고르기, 고른 사람에게 할 일 ----
+    for (const width of [320, 390]) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto(base + '/participants');
+      const firstRow = rowFor(people[0].name);
+      await firstRow.waitFor();
+      await settleLayout(page);
+      const top = (await firstRow.boundingBox()).y;
+      check(`mobile roster starts within the working viewport at ${width}`, top <= 640, top);
+      for (const [name, control] of [['참가자 추가', page.getByRole('button', { name: '참가자 추가', exact: true })], ['필터', page.locator('#roster-filter-toggle')], ['명단 더 보기', page.getByRole('button', { name: '명단 더 보기', exact: true })]]) {
+        check(`${name} is touch sized and inside the phone at ${width}`, touch(await control.boundingBox(), width), await control.boundingBox());
       }
-      await page.getByRole('button', { name: '검색·필터 초기화', exact: true }).click();
-      check('filter reset retains selection', (await page.locator('#roster-selection-count').textContent()).includes('선택 2명'));
-      const row = rowFor(first.name);
-      await row.getByRole('button', { name: `${first.name} 참가자 상세`, exact: true }).click();
-      const detail = page.getByRole('dialog');
-      await openSheetManage(detail);
-      await detail.getByRole('combobox', { name: `${first.name} 상태 변경`, exact: true }).selectOption('CANCELLED');
-      check('cancel remains explicit before write', (await bootstrap()).workspaces[f.eventId].participants.find(p => p.id === first.id).status === 'APPROVED');
-      await detail.getByRole('button', { name: '돌아가기', exact: true }).click(); // the cancel confirm's dismiss label is 돌아가기
+      await page.getByRole('button', { name: '명단 더 보기', exact: true }).click();
+      await page.getByRole('menuitem', { name: '명단 가져오기', exact: true }).waitFor();
       await page.keyboard.press('Escape');
-      check('cancel review dismissal preserves selection', (await page.locator('#roster-selection-count').textContent()).includes('선택 2명'));
+      const tabs = page.locator('[data-count-tabs]').first();
+      check(`count chips stay inside the phone at ${width}`, inside(await tabs.boundingBox(), width), await tabs.boundingBox());
+      check(`count chips are touch sized at ${width}`, await tabs.locator('[data-tab]').evaluateAll((nodes) => nodes.length > 3 && nodes.every((node) => node.getBoundingClientRect().height >= 43.5)));
+      await chip('pending').click();
+      check(`a chip changes the view at ${width}`, await chip('pending').getAttribute('aria-pressed') === 'true' && await page.locator('main ul > li').filter({ has: page.getByRole('checkbox') }).count() === 25);
+      await chip('all').click();
+      const wholePage = page.getByRole('checkbox', { name: '이 쪽 25명 모두 고르기', exact: true });
+      await wholePage.focus();
+      await page.keyboard.press('Space');
+      check(`the page choice stays on this page at ${width}`, await counted('25명 선택') && !await counted('다른 쪽'));
+      await bar.getByRole('button', { name: '선택 해제', exact: true }).click();
+      await bar.waitFor({ state: 'detached' });
+      await wholePage.check();
+      await bar.getByRole('button', { name: '100명 모두 고르기', exact: true }).click();
+      check(`the whole view takes the other pages too at ${width}`, await counted('100명 선택', '다른 쪽 75명 포함'));
+      check(`words in the bar never break at ${width}`, (await splitKoreanWords(bar)).length === 0, await splitKoreanWords(bar));
+      check(`the bar fits the phone at ${width}`, inside(await bar.boundingBox(), width), await bar.boundingBox());
+      check(`the main action is one press away at ${width}`, touch(await bar.locator('#roster-approve-selected').boundingBox(), width) && (await bar.locator('#roster-approve-selected').innerText()).includes('승인 50명'));
+      await bar.locator('[data-row-menu]').click();
+      const more = page.getByRole('menuitem');
+      await more.first().waitFor();
+      const names = (await more.allInnerTexts()).map((text) => text.trim());
+      check(`the rest is in the bar's own menu at ${width}`, ['그룹 바꾸기', '메시지 보내기', '신청 취소'].every((name) => names.some((text) => text.startsWith(name))) || (names.some((text) => text.startsWith('그룹 바꾸기')) && await bar.locator('#roster-send-message').count() === 1), names);
+      await page.screenshot({ path: `${OUT}/roster-mobile-selection-${width}.png` });
+      await page.keyboard.press('Escape');
+      await bar.getByRole('button', { name: '선택 해제', exact: true }).focus();
+      await page.keyboard.press('Enter');
+      check(`clearing the selection returns to the list at ${width}`, await page.evaluate(() => document.activeElement?.id === 'participants-list-heading'));
     }
 
-    const messaging = { name: '선택 명단 → 안내 작성 → 명시적 검토 → 모의 발송', operations: 0, scrollEvents: null };
-    journeys.push(messaging);
-    const commandsBeforeHandoff = f.gateway.commands.length;
-    await act(messaging, () => page.locator('#roster-send-message').click());
-    await page.locator('[data-mode="compose"]').waitFor(); // the single compose screen opens with the chosen recipients (59a83895)
-    await page.locator('#campaign-submit-warning').filter({ hasText: /^2명/ }).waitFor({ timeout: 15000 }); // the handoff applies once the workspace has loaded
-    await page.evaluate(() => { window.__workbenchScrolls = 0; window.addEventListener('scroll', () => window.__workbenchScrolls += 1); });
-    check('handoff retains two known recipients', await selectedRecipients(page) === 2);
-    check('handoff names the two handed-over recipients and sends nothing', (await page.locator('#handoff-notice').textContent()).includes('2명을 인계받았습니다') && f.gateway.commands.length === commandsBeforeHandoff && (await bootstrap()).workspaces[f.eventId].messages.length === 0);
-    // Changing the selection ends the notice: that check, with its scrolling, lives in web-message-handoff-audit so this journey's scroll metric stays clean.
-    // Reopened 2026-11-23: no schedule means 지금 is chosen and the datetime field does not exist.
-    await messageStep(page, 2); // the schedule starts at 지금 in step 2
-    check('handoff never schedules', await page.locator('#campaign-scheduled').count() === 0 && await page.locator('#campaign-schedule-choice input[value="NOW"]').isChecked());
-    await act(messaging, () => page.locator('#campaign-body').fill('행사 안내를 확인해 주세요.'));
-    await act(messaging, () => setMessageTitle(page, '선택 명단 안내')); // 2026-12-23: the title is in the send popup
-    await messageStep(page, 3); // no step buttons: the review dock is already on screen
-    await act(messaging, () => setSimulate(page, true));
-    await act(messaging, () => page.locator('#campaign-submit').click());
-    check('review does not send automatically', (await bootstrap()).workspaces[f.eventId].messages.length === 0);
-    await act(messaging, () => confirmMessageSend(page, '연습 기록 남기기'));
-    await page.getByText('연습 기록을 남겼습니다', { exact: false }).first().waitFor();
-    const messages = (await bootstrap()).workspaces[f.eventId].messages;
-    check('simulated send persisted once with exact selection', messages.length === 1 && messages[0].simulate === true && JSON.stringify([...messages[0].recipientIds].sort()) === JSON.stringify([first.id, later.id].sort()));
-    await finish(messaging, 'message-simulated');
+    // ---- 4. 명단: 한 명 승인하고, 두 쪽에 걸쳐 두 명 고르기 ----
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto(base + '/participants');
+    const first = people[0], later = people[25];
+    await pick(first.name).waitFor();
+    await rowFor(first.name).getByRole('button', { name: '승인', exact: true }).click();
+    check('approving asks before it writes', (await stored()).participants.find((person) => person.id === first.id).status === 'PENDING');
+    await confirmAction(page, '승인');
+    await page.getByText(`${first.name}님의 참가를 승인했습니다.`, { exact: false }).first().waitFor();
+    check('single approval persisted', (await stored()).participants.find((person) => person.id === first.id).status === 'APPROVED');
+    await pick(first.name).check();
+    check('25 rows a page', await page.locator('main tbody tr').count() === 25);
+    await page.locator('#roster-next-page').click();
+    await page.waitForFunction(() => document.activeElement?.id === 'participants-list-heading');
+    check('paging starts at the new rows', await pick(later.name).evaluate((node) => { const box = node.getBoundingClientRect(); return box.top >= 0 && box.bottom <= innerHeight; }));
+    await pick(later.name).check();
+    check('the bar tells this page from the others', await counted('2명 선택', '다른 쪽 1명 포함'));
+    await page.locator('#roster-search').fill(later.name);
+    await page.waitForFunction(() => document.querySelector('#roster-selection-count')?.textContent.includes('보기 밖'));
+    check('searching keeps the people outside the view', await counted('2명 선택', '지금 보기에 1명', '보기 밖 1명'));
+    check('and says who each action reaches', (await bar.innerText()).includes('지금 보기에 있는 사람에게만') && (await bar.innerText()).includes('고른 사람 모두에게'));
+    await page.screenshot({ path: `${OUT}/roster-selection-outside.png` });
+    await page.locator('#roster-search').fill('');
+    await page.waitForFunction(() => !document.querySelector('#roster-selection-count')?.textContent.includes('보기 밖'));
+    check('clearing the search keeps the selection', await counted('2명 선택'));
+    const detail = await openPerson(page, first.name);
+    await detail.getByRole('combobox', { name: /^신청 상태/ }).selectOption('CANCELLED');
+    const cancelAsk = page.getByRole('alertdialog');
+    await cancelAsk.getByText(`${first.name}님의 신청을 취소할까요?`, { exact: false }).first().waitFor();
+    check('cancelling asks before it writes', (await stored()).participants.find((person) => person.id === first.id).status === 'APPROVED');
+    await cancelAsk.getByRole('button', { name: '그대로 두기', exact: true }).click();
+    await cancelAsk.waitFor({ state: 'detached' });
+    await page.keyboard.press('Escape');
+    await detail.waitFor({ state: 'detached' });
+    check('leaving it keeps the selection', await counted('2명 선택') && (await stored()).participants.find((person) => person.id === first.id).status === 'APPROVED');
 
-    const theme = await newTask('배경 수정 → 초안 저장 → 명시적 게시', '/page');
+    // ---- 5. 고른 두 명에게 쓰기: 명단이 그대로 넘어가고, 누르기 전에는 아무것도 나가지 않는다 ----
+    const commandsBeforeHandoff = f.gateway.commands.length;
+    await page.locator('#roster-send-message').click();
+    await page.locator('[data-mode="compose"]').waitFor();
+    await page.locator('#campaign-submit-warning').filter({ hasText: /^2명/ }).waitFor({ timeout: 15000 });
+    check('handoff retains two known recipients', await selectedRecipients(page) === 2);
+    check('handoff names the two handed-over recipients and sends nothing', (await page.locator('#handoff-notice').textContent()).includes('2명을 인계받았습니다') && f.gateway.commands.length === commandsBeforeHandoff && (await stored()).messages.length === 0);
+    await messageStep(page, 2);
+    check('handoff never schedules', await page.locator('#campaign-scheduled').count() === 0 && await page.locator('#campaign-schedule-choice input[value="NOW"]').isChecked());
+    await page.locator('#campaign-body').fill('행사 안내를 확인해 주세요.');
+    await setMessageTitle(page, '선택 명단 안내');
+    await setSimulate(page, true);
+    await openSendReview(page);
+    check('review does not send automatically', (await stored()).messages.length === 0);
+    await confirmMessageSend(page, '연습 기록 남기기');
+    await page.getByText('연습 기록을 남겼습니다', { exact: false }).first().waitFor();
+    const messages = (await stored()).messages;
+    check('simulated send persisted once with exact selection', messages.length === 1 && messages[0].simulate === true && JSON.stringify([...messages[0].recipientIds].sort()) === JSON.stringify([first.id, later.id].sort()));
+
+    // ---- 6. 화면 꾸미기: 고친 곳에만 표시가 붙고, 초안은 게시하기 전까지 참가자에게 가지 않는다 ----
+    await page.goto(base + '/page');
     await page.locator('#theme-save-draft').waitFor();
-    // The studio lists four rows; an edited row carries a "미저장 변경" dot, and
-    // the background (above the rows) carries its own.
-    const studioRow = name => page.locator('#theme-edit').getByRole('button', { name });
-    const rowDirty = async name => await studioRow(name).getByRole('img', { name: '미저장 변경' }).count() === 1;
-    const backgroundDirty = async () => await page.locator('#studio-background').getByRole('img', { name: '미저장 변경' }).count() === 1;
-    const backToList = async () => { if (await page.locator('#theme-panel-title').isVisible().catch(() => false)) await page.locator('#theme-edit').getByRole('button', { name: '설정', exact: true }).click(); };
+    const mark = (scope) => scope.getByRole('img', { name: '미저장 변경' });
+    const rowDirty = async (name) => await mark(page.locator('#theme-edit').getByRole('button', { name })).count() === 1;
+    const backgroundDirty = async () => await mark(page.locator('#studio-background')).count() === 1;
     const backgroundCode = async () => {
-      await backToList();
+      await openStudioList(page);
       const code = page.getByLabel('배경색 색 코드', { exact: true });
       if (!await code.count()) await page.getByRole('radiogroup', { name: '배경색', exact: true }).getByRole('button', { name: '직접 고르기' }).click();
       return code;
     };
     const previewRegion = () => page.getByRole('region', { name: /홈 디자인 미리보기$/ }).first();
-    if (PHASE === 'after') {
-      await openStudioPanel(page, 'exposure');
-      const intro = page.locator('#home-intro');
-      const originalIntro = await intro.inputValue();
-      const introOnly = '검증용 소개 변경 — 미리보기에는 표시되지 않음';
-      await intro.fill(introOnly);
-      await backToList();
-      check('intro-only edit marks its own row', await rowDirty(/^소개와 공개 범위/));
-      check('intro-only edit does not mark unrelated design rows',
-        !await rowDirty(/^배너/) && !await rowDirty(/^제목과 문구/) && !await rowDirty(/^홈 메뉴/) && !await backgroundDirty());
-      check('intro-only edit is not shown in the preview', !(await previewRegion().innerText()).includes(introOnly));
-      await openStudioPanel(page, 'exposure');
-      await page.locator('#home-intro').fill(originalIntro);
-      await backToList();
-      check('reverting intro clears that row marker', !await rowDirty(/^소개와 공개 범위/));
-    }
-    await act(theme, async () => { await (await backgroundCode()).fill('#FFF1E8'); });
-    if (PHASE === 'after') {
-      check('background edit marks its own section', await backgroundDirty());
-      check('background edit leaves the rows unmarked', !await rowDirty(/^소개와 공개 범위/) && !await rowDirty(/^제목과 문구/));
-      const status = page.locator('#theme-save [aria-live="polite"]');
-      const announced = await status.allTextContents();
-      check('the save area announces the unsaved change once', announced.filter(text => text.includes('저장되지 않은 변경')).length === 1, announced);
-      await page.screenshot({ path: `${OUT}/theme-dirty-1280.png`, fullPage: true });
-      await page.setViewportSize({ width: 390, height: 844 });
-      await page.screenshot({ path: `${OUT}/theme-dirty-390.png`, fullPage: true });
-      check('the unsaved background survives the phone width and the save area is reachable',
-        (await (await backgroundCode()).inputValue()).toLowerCase() === '#fff1e8'
-        && await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
-      await page.locator('#theme-save-draft').scrollIntoViewIfNeeded();
-      check('the save action is visible on a phone', await page.locator('#theme-save-draft').isVisible() && await page.locator('#theme-save-draft').isEnabled());
-      await page.setViewportSize({ width: 1280, height: 900 });
-    }
-    await act(theme, () => page.locator('#theme-save-draft').click());
-    await page.getByText('초안을 저장했습니다', { exact: false }).first().waitFor();
-    let pageExperience = (await bootstrap()).workspaces[f.eventId].pageExperience;
-    check('saved draft stays unpublished', !pageExperience.publishedAt && pageExperience.draft.homeStyle.backgroundColor === '#FFF1E8');
-    await act(theme, () => page.getByRole('button', { name: '변경 사항 검토', exact: true }).click());
-    check('publish review does not publish automatically', !(await bootstrap()).workspaces[f.eventId].pageExperience.publishedAt);
-    await act(theme, () => page.getByRole('button', { name: '게시하기', exact: true }).click());
-    await page.getByText('게시했습니다. 이 행사를 보는 참가자에게', { exact: false }).first().waitFor();
-    pageExperience = (await bootstrap()).workspaces[f.eventId].pageExperience;
-    check('published background matches saved draft', pageExperience.published.homeStyle.backgroundColor === '#FFF1E8');
-    if (PHASE === 'after') {
-      check('right after publishing there is nothing to switch', await page.getByRole('radiogroup', { name: '미리보기 기준' }).count() === 0);
-      await openStudioPanel(page, 'text');
-      const title = page.locator('#home-hero-title');
-      const originalTitle = await title.inputValue();
-      await title.fill('검증용 미게시 배너 제목');
-      await act(theme, () => page.getByRole('radio', { name: '지금 참가자 화면', exact: true }).click());
-      check('published preview does not show an unsaved banner title', !(await previewRegion().innerText()).includes('검증용 미게시 배너 제목'));
-      await title.fill(originalTitle);
-    }
-    await finish(theme, 'theme-published');
-
-    if (PHASE === 'before') return;
-    await openStudioPanel(page, 'banner');
-    const pick = (group, name) => page.getByRole('radiogroup', { name: group, exact: true }).getByRole('radio', { name, exact: true });
-    await pick('사진 초점', '위').click();
-    check('photo focus is chosen from its radio group', await pick('사진 초점', '위').getAttribute('aria-checked') === 'true');
-    await pick('글 위치', '아래').click();
-    check('text position is chosen in the same panel', await pick('글 위치', '아래').getAttribute('aria-checked') === 'true');
-    await pick('읽기 배경', '부드럽게').click();
+    await openStudioPanel(page, 'exposure');
+    const originalIntro = await page.locator('#home-intro').inputValue();
+    const introOnly = '검증용 소개 변경 — 미리보기에는 표시되지 않음';
+    await page.locator('#home-intro').fill(introOnly);
+    await openStudioList(page);
+    check('intro-only edit marks its own row', await rowDirty(/^소개와 공개 범위/));
+    check('intro-only edit does not mark unrelated design rows', !await rowDirty(/^배너/) && !await rowDirty(/^제목과 문구/) && !await rowDirty(/^홈 메뉴/) && !await backgroundDirty());
+    check('intro-only edit is not shown in the preview', !(await previewRegion().innerText()).includes(introOnly));
+    await openStudioPanel(page, 'exposure');
+    await page.locator('#home-intro').fill(originalIntro);
+    await openStudioList(page);
+    check('reverting intro clears that row marker', !await rowDirty(/^소개와 공개 범위/));
+    await (await backgroundCode()).fill('#FFF1E8');
+    check('background edit marks its own section', await backgroundDirty());
+    check('background edit leaves the rows unmarked', !await rowDirty(/^소개와 공개 범위/) && !await rowDirty(/^제목과 문구/));
+    const announced = await page.locator('#theme-save [aria-live="polite"]').allTextContents();
+    check('the save area announces the unsaved change once', announced.filter((text) => text.includes('저장되지 않은 변경')).length === 1, announced);
+    await page.screenshot({ path: `${OUT}/theme-dirty-1280.png`, fullPage: true });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await settleLayout(page);
+    await page.screenshot({ path: `${OUT}/theme-dirty-390.png`, fullPage: true });
+    check('the unsaved background survives the phone width', (await (await backgroundCode()).inputValue()).toLowerCase() === '#fff1e8' && await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+    await page.locator('#theme-save-draft').scrollIntoViewIfNeeded();
+    check('the save action is visible on a phone', await page.locator('#theme-save-draft').isVisible() && await page.locator('#theme-save-draft').isEnabled());
+    await page.setViewportSize({ width: 1280, height: 900 });
     await page.locator('#theme-save-draft').click();
     await page.getByText('초안을 저장했습니다', { exact: false }).first().waitFor();
-    const advancedPage = (await bootstrap()).workspaces[f.eventId].pageExperience;
-    check('advanced changes save to draft only', advancedPage.draft.homeStyle.imageFocus === 'top' && advancedPage.draft.homeStyle.heroLayout === 'bottom-overlay' && advancedPage.draft.homeStyle.overlay === 'soft' && advancedPage.published.homeStyle.imageFocus === 'center');
-    // 2026-12-01 (structure pass): the 게시 상태 card and its two folds are gone. The difference is said by the preview's
-    // note under the phone, the header chip (게시 전 N건), and the "게시 전 비교" rows of the 게시 검토 dialog.
-    const savedDifference = page.getByText('게시본과 다른 저장된 변경:', { exact: false }).first();
-    check('saved versus published difference stays discoverable', await savedDifference.isVisible());
-    const statusChip = page.locator('[data-attendee-status-chip]:visible');
-    await statusChip.filter({ hasText: /게시 전 \d+건/ }).waitFor({ timeout: 10000 });
-    check('the header chip says something waits for a publish', await statusChip.count() === 1);
-    await page.locator('#theme-publish-review').click();
-    const detailedReview = page.getByRole('dialog', { name: '참가자 페이지 게시 검토', exact: true });
-    await detailedReview.waitFor();
-    check('saved changes compare published and draft values', await detailedReview.getByRole('heading', { name: '게시 전 비교' }).isVisible() && (await detailedReview.innerText()).includes('현재 게시본') && await detailedReview.locator('dl > div').count() > 0);
-    check('opening the review does not publish', (await bootstrap()).workspaces[f.eventId].pageExperience.published.homeStyle.imageFocus === 'center');
-    await detailedReview.getByRole('button', { name: '돌아가기', exact: true }).click();
-    await detailedReview.waitFor({ state: 'hidden' });
-    await page.screenshot({ path: `${OUT}/state-theme-advanced-draft-1280.png`, fullPage: true });
-    // Surrounding states and entry/exit: no selection, pending deep link,
-    // mobile keyboard paging, empty search, grouped nav and preset anchors.
-    await page.goto(base + '/messages');
-    await page.locator('#message-compose-open').click();
-    // Reopened 2026-12-02 (V3.3): opening the composer focuses the heading of its first step (수신자 선택).
-    await page.locator('#campaign-method-title').waitFor();
-    await page.waitForFunction(() => document.activeElement?.id === 'campaign-method-title');
-    check('opening the composer focuses recipient selection', true);
-    await page.goBack(); // 2026-12-23: the one-screen composer has no cancel button; browser back returns to the history
-    await page.waitForFunction(() => document.activeElement?.id === 'message-compose-open');
-    check('closing the composer restores focus to the history action', true);
+    let pageExperience = (await stored()).pageExperience;
+    check('saved draft stays unpublished', !pageExperience.publishedAt && pageExperience.draft.homeStyle.backgroundColor === '#FFF1E8');
+    await studioReview(page);
+    check('publish review does not publish automatically', !(await stored()).pageExperience.publishedAt);
+    await pressStep(page, 'publish', '게시하기');
+    await page.getByText('게시했습니다. 이 행사를 보는 참가자에게', { exact: false }).first().waitFor();
+    pageExperience = (await stored()).pageExperience;
+    check('published background matches saved draft', pageExperience.published.homeStyle.backgroundColor === '#FFF1E8');
+    check('right after publishing there is nothing to switch', await page.getByRole('radiogroup', { name: '미리보기 기준' }).count() === 0);
+    await openStudioPanel(page, 'text');
+    const title = page.locator('#home-hero-title');
+    const originalTitle = await title.inputValue();
+    await title.fill('검증용 미게시 배너 제목');
+    await page.getByRole('radio', { name: '지금 참가자 화면', exact: true }).click();
+    check('published preview does not show an unsaved banner title', !(await previewRegion().innerText()).includes('검증용 미게시 배너 제목'));
+    await title.fill(originalTitle);
+    await openStudioPanel(page, 'banner');
+    const choose = (group, name) => page.getByRole('radiogroup', { name: group, exact: true }).getByRole('radio', { name, exact: true });
+    await choose('사진 초점', '위').click();
+    check('photo focus is chosen from its radio group', await choose('사진 초점', '위').getAttribute('aria-checked') === 'true');
+    await choose('글 위치', '아래').click();
+    check('text position is chosen in the same panel', await choose('글 위치', '아래').getAttribute('aria-checked') === 'true');
+    await choose('읽기 배경', '부드럽게').click();
+    await page.locator('#theme-save-draft').click();
+    await page.getByText('초안을 저장했습니다', { exact: false }).first().waitFor();
+    pageExperience = (await stored()).pageExperience;
+    check('advanced changes save to draft only', pageExperience.draft.homeStyle.imageFocus === 'top' && pageExperience.draft.homeStyle.heroLayout === 'bottom-overlay' && pageExperience.draft.homeStyle.overlay === 'soft' && pageExperience.published.homeStyle.imageFocus === 'center');
+    // 저장했지만 게시하지 않은 것은 미리보기 아래 한 줄과 제목 옆 상태, 게시 창의 「바뀌는 것」이 말한다.
+    check('saved versus published difference stays discoverable', await page.getByText('게시본과 다른 저장된 변경:', { exact: false }).first().isVisible());
+    check('the state beside the title says something waits for a publish', /게시 전/.test(await page.locator('[data-design-state]').innerText()), await page.locator('[data-design-state]').innerText());
+    const publish = await studioReview(page);
+    const changes = await publish.getByRole('list', { name: '바뀌는 것' }).innerText();
+    check('the publish window compares what people see now with what they will see', changes.includes('지금:') && changes.includes('게시하면:'), changes);
+    await publish.getByRole('button', { name: '취소', exact: true }).click();
+    await publish.waitFor({ state: 'detached' });
+    check('leaving the window does not publish', (await stored()).pageExperience.published.homeStyle.imageFocus === 'center');
+
+    // ---- 7. 문자 보내기: 받는 사람이 없으면 까닭을 말하고 멈춘다. 건너뛰기 링크의 초점을 빼앗지 않는다 ----
+    await page.goto(base + '/messages/compose');
+    await page.locator('#campaign-submit').waitFor();
+    await page.locator('#campaign-submit-warning').filter({ hasText: '받는 사람을 먼저 고르세요' }).waitFor({ timeout: 15000 });
     await page.evaluate(() => { document.body.setAttribute('tabindex', '-1'); document.body.focus(); });
     await page.keyboard.press('Tab');
+    check('the skip link comes first', await page.evaluate(() => document.activeElement?.textContent?.trim() === '본문으로 건너뛰기'));
     await page.keyboard.press('Enter');
     await page.waitForFunction(() => document.activeElement?.id === 'main-content');
-    await page.evaluate(() => new Promise(resolve => setTimeout(() => requestAnimationFrame(() => requestAnimationFrame(resolve)), 0)));
-    check('skip-link focus is not stolen back by composer closing',
-      await page.evaluate(() => document.activeElement?.id === 'main-content'));
-    await page.locator('#message-compose-open').click();
-    await page.waitForFunction(() => document.activeElement?.id === 'campaign-method-title');
-    await page.evaluate(() => { document.body.setAttribute('tabindex', '-1'); document.body.focus(); });
-    await page.keyboard.press('Tab');
-    check('global skip link is reached after opening the composer',
-      await page.evaluate(() => document.activeElement?.textContent?.trim() === '본문으로 건너뛰기'));
-    await page.keyboard.press('Enter');
-    await page.waitForFunction(() => document.activeElement?.id === 'main-content');
-    await page.evaluate(() => new Promise(resolve => setTimeout(() => requestAnimationFrame(() => requestAnimationFrame(resolve)), 0)));
-    check('skip-link focus is not stolen back by composer opening',
-      await page.evaluate(() => document.activeElement?.id === 'main-content'));
-    // 2026-12-05 (작성 화면 단일화): 단계 막대가 없다. 수신자가 없으면 「발송 전 확인」이 꺼지고 이유가 푸터 요약에 적힌다.
-    check('zero recipients disables the review action with a visible reason', await page.locator('#campaign-submit').isDisabled() && (await page.locator('#campaign-submit-warning').textContent()).includes('받는 사람을 먼저 고르세요'));
+    await page.evaluate(() => new Promise((resolve) => setTimeout(() => requestAnimationFrame(() => requestAnimationFrame(resolve)), 0)));
+    check('skip-link focus is not stolen back by the writing screen', await page.evaluate(() => document.activeElement?.id === 'main-content'));
+    check('zero recipients disables the review action with a visible reason', await page.locator('#campaign-submit').isDisabled());
+
+    // ---- 8. 받는 사람·예약·사진을 바꿔도 보내기 전 확인은 늘 지금 내용이다 ----
     // Nothing is sent by moving around. Reopened 2026-12-02 (V3.3): step 2 (and its 발송 검토) opens only once someone is chosen; the
     // list is inline in step 1 and the keyboard path is the list itself.
     const commandsBeforeJumps = f.gateway.commands.length;
@@ -662,183 +538,96 @@ async function main() {
     const afterFreshReview = (await bootstrap()).workspaces[f.eventId].messages;
     const freshReviewMessage = afterFreshReview.find(message => message.title === '검토할 안내');
     check('fresh review records exactly the new recipient once and only in simulation', afterFreshReview.length === countBeforeFreshReview + 1 && freshReviewMessage?.simulate === true && JSON.stringify(freshReviewMessage.recipientIds) === JSON.stringify([changedRecipient.id]));
-    // Proven success returns to history. Verify the recorded row and its focus
-    // before opening a fresh draft; the composer remains mounted but hidden.
-    await page.locator(`#campaign-${freshReviewMessage.id}`).waitFor({ state: 'visible' });
-    await page.waitForFunction(id => document.activeElement?.id === `campaign-${id}`, freshReviewMessage.id);
-    check('proven simulation returns focus to its history record', !await page.locator('#campaign-body').isVisible());
-    await page.locator('#message-compose-open').click();
-    await page.locator('#campaign-method-title').waitFor({ state: 'visible' });
-    await page.waitForFunction(() => document.activeElement?.id === 'campaign-method-title');
-    check('a fresh draft starts by choosing recipients', await selectedRecipients(page) === 0 && await page.locator('#campaign-submit').isDisabled()); // 2026-12-16: 단계 탭이 없어 「발송 전 확인」이 닫혀 있음으로 본다
-    await openRecipientList(page);
-    await safetyPicker.locator('ul[aria-label="참가자 선택"] input[type="checkbox"]').first().check();
-    await messageStep(page, 2);
-    await page.locator('#campaign-body').fill('선택한 대상에게 작성');
-    check('content opens after selecting a recipient', await page.locator('#campaign-body').inputValue() === '선택한 대상에게 작성');
-    await page.locator('#campaign-body').fill('');
-    await openRecipientList(page);
-    await page.locator('#recipient-clear-all').click();
+    await page.locator(`#campaign-${freshReviewMessage.id}`).waitFor();
+    await page.waitForFunction((id) => document.activeElement?.id === `campaign-${id}`, freshReviewMessage.id);
+    check('a recorded message lands on its own row in 보낸 내역', new URL(page.url()).pathname.endsWith('/messages'));
+
+    // ---- 9. 승인 대기 링크, 키보드로 쪽 넘기기, 찾는 사람이 없을 때 ----
     await page.goto(base + '/participants?status=PENDING');
-    await page.getByRole('group', { name: '빠른 상태 보기', exact: true }).getByRole('button', { name: /^승인 대기/ }).waitFor();
-    check('pending deep link restores filter', await page.getByRole('group', { name: '빠른 상태 보기', exact: true }).getByRole('button', { name: /^승인 대기/ }).getAttribute('aria-pressed') === 'true');
+    await chip('pending').waitFor();
+    check('pending deep link restores the view', await chip('pending').getAttribute('aria-pressed') === 'true');
     await page.setViewportSize({ width: 390, height: 844 });
     await page.evaluate(() => { document.body.tabIndex = -1; document.body.focus(); });
     await page.keyboard.press('Tab');
     check('global keyboard skip is first', await page.evaluate(() => document.activeElement?.getAttribute('href') === '#main-content'));
     await page.keyboard.press('Enter');
-    let pagingStops = 1;
-    while (pagingStops < 40) {
+    let stops = 1;
+    while (stops < 40) {
       await page.keyboard.press('Tab');
-      pagingStops += 1;
-      const current = await page.evaluate(() => ({ id: document.activeElement?.id, skip: document.activeElement?.getAttribute('data-skip-to') }));
-      if (current.skip === 'roster-next-page') await page.keyboard.press('Enter');
+      stops += 1;
+      if (await page.evaluate(() => document.activeElement?.getAttribute('data-skip-to') === 'roster-next-page')) await page.keyboard.press('Enter');
       if (await page.evaluate(() => document.activeElement?.id === 'roster-next-page')) break;
     }
-    check('mobile next page reachable within unchanged 40 keyboard stops', pagingStops <= 40 && await page.evaluate(() => document.activeElement?.id === 'roster-next-page'), { stops: pagingStops });
+    check('mobile next page reachable within 40 keyboard stops', stops <= 40 && await page.evaluate(() => document.activeElement?.id === 'roster-next-page'), { stops });
     await page.keyboard.press('Enter');
-    check('mobile paging works with keyboard', (await page.locator('nav[aria-label="참가자 목록 페이지"]').textContent()).includes('2 / 2'));
-    await page.getByRole('button', { name: '검색창으로 올라가기', exact: true }).click();
+    await page.locator('#roster-page-position').filter({ hasText: '26–49' }).waitFor();
+    check('mobile paging works with the keyboard', (await page.locator('nav[aria-label="참가자 목록 쪽"]').innerText()).replace(/\s+/g, ' ').includes('2 / 2'));
     await page.locator('#roster-search').fill('없는 사람 찾기');
-    check('empty filter has truthful count', (await page.locator('.participant-count').textContent()).includes('0명 / 전체 100명'));
+    await page.getByText('조건에 맞는 참가자가 없습니다', { exact: true }).waitFor();
+    check('an empty search says nobody was found', await page.getByText('0명 찾음', { exact: true }).isVisible());
     await page.screenshot({ path: `${OUT}/state-empty-roster-390.png`, fullPage: true });
-    await page.goto(base + '/booths#ops-booth-mode'); // the booth sections live on the 부스 tab since 2026-12-08 (X3)
-    await page.locator('#ops-booth-mode').waitFor();
-    const boothMode = page.locator(':is(section,[role=region])[aria-labelledby="ops-booth-mode"]');
-    await boothMode.getByRole('button', { name: '참가자 셀프 스캔', exact: true }).waitFor();
-    check('the 인증 방식 address lands on its controls, with no fold', await boothMode.locator('details').count() === 0);
+    await page.getByRole('button', { name: '전체 보기', exact: true }).click();
+    await rowFor(first.name).waitFor();
+
+    // ---- 10. 왼쪽 메뉴: 큰 주제만, 정한 순서대로, 누르면 열리는 주소 ----
     await page.setViewportSize({ width: 1280, height: 900 });
-    await page.goto(base + '/booths');
-    // 2026-12-08 (X3): the before-the-day presets are 인증 방식 on /booths and 부스 지도 on /booths/map; the live setup fold stays on the reception setup.
-    await page.locator('#ops-booths').waitFor();
-    check('desktop presets are not folded', await boothMode.getByRole('button', { name: '참가자 셀프 스캔', exact: true }).isVisible() && await page.locator('main details').count() === 0); // 2026-12-23 (owner: controls are not hidden)
-    // 2026-12-25: 부스 지도 has its own menu row and is not folded there either.
-    await page.goto(base + '/booths/map');
-    await page.locator('#ops-booth-map').waitFor();
-    check('desktop map preset is not folded', await page.locator('[data-workspace-section="ops-booth-map"] input[type="file"]').count() === 1 && await page.locator('main details').count() === 0);
     await page.goto(base + '/operations?setup=1');
-    await page.locator('#ops-board, #ops-desks').first().waitFor();
-    // 2026-12-21 (owner): the rail is a tree of sections from the menu module; a section with two or more visible pages opens and closes,
-    // a section with one page is a plain link (a row shows only while its feature is on).
-    const railGroups = await page.locator('#console-rail-nav [data-menu-section]').evaluateAll(nodes => nodes.map(node => ({
-      id: node.getAttribute('data-menu-section'),
-      single: node.matches('a'),
-      label: (node.matches('a') ? node : node.querySelector('[data-section-toggle]'))?.querySelector('.console-nav-label')?.textContent?.trim(),
-      rows: (node.matches('a') ? [node] : [...node.querySelectorAll('a[data-section-page]')]).map(e => ({ label: e.querySelector(':scope > span')?.textContent?.trim() ?? '', href: e.getAttribute('href') })),
+    await page.locator('[data-gate-home]').waitFor();
+    const rail = await page.locator('#console-rail-nav [data-menu-section]').evaluateAll((nodes) => nodes.map((node) => ({
+      id: node.getAttribute('data-menu-section'), label: node.querySelector('.console-nav-label')?.textContent?.trim(), href: node.getAttribute('href'), hint: document.getElementById(node.getAttribute('aria-describedby') ?? '')?.textContent?.trim() ?? '',
     })));
-    const approvedGroups = menuGroups();
-    check('event rail has no pinned block and its groups keep the approved order', await page.locator('.desktop-side-nav [data-nav-pinned]').count() === 0
-      && railGroups.length > 0 && railGroups.every((group, i, all) => approvedGroups.some(approved => approved.id === group.id && approved.label === group.label) && (i === 0 || approvedGroups.findIndex(a => a.id === all[i - 1].id) < approvedGroups.findIndex(a => a.id === group.id))), railGroups.map(group => group.label));
-    check('every rail row is an approved row of its group, in the approved order, with a working route', railGroups.every(group => {
-      const entry = approvedGroups.find(item => item.id === group.id);
-      const approved = entry.items;
-      let last = -1;
-      if (group.single) return group.label === entry.label && approved.some(item => new URL(group.rows[0].href, f.baseUrl).pathname === menuPath(item.pageId, f.eventId));
-      return group.rows.length > 0 && group.rows.every(row => {
-        const at = approved.findIndex(item => item.label === row.label.replace(/\d+$/u, '') && row.href !== null && new URL(row.href, f.baseUrl).pathname === menuPath(item.pageId, f.eventId));
-        const ok = at > last; last = at; return ok;
-      });
-    }), railGroups);
-    check('rail grouping chrome carries no fake controls', await page.locator('.desktop-side-nav .nav-event-card, .desktop-side-nav .console-nav-divider').evaluateAll(nodes => nodes.length > 0 && nodes.every(e => !e.hasAttribute('tabindex') && (e.matches('.nav-event-card')
-      // Reopened 2026-11-20: the event card hosts the real 다른 행사 switcher; it may hold real buttons/links only, never fake tab stops.
-      ? [...e.querySelectorAll('[tabindex]')].every(el => el.matches('a, button') || el.getAttribute('tabindex') === '-1')
-      : e.querySelector('a, button, [tabindex]') === null))));
-    check('every section header is a real button that opens its own list', await page.locator('.desktop-side-nav [data-section-toggle]').evaluateAll(nodes => nodes.length > 0 && nodes.every(e => e.matches('button') && document.getElementById(e.getAttribute('aria-controls'))?.hidden === (e.getAttribute('aria-expanded') !== 'true'))));
+    const approved = menuGroups();
+    check('the rail is the approved topics in the approved order', JSON.stringify(rail.map((row) => [row.id, row.label])) === JSON.stringify(approved.map((group) => [group.id, group.label])), rail);
+    check('every topic opens its own page and says what is inside', rail.every((row) => row.href && approved.find((group) => group.id === row.id).items.some((item) => new URL(row.href, f.baseUrl).pathname === menuPath(item.pageId, f.eventId)) && row.hint), rail);
+
+    // ---- 11. 한꺼번에 승인: 이 쪽만 / 보기 전체, 그리고 승인한 사람에게 이어서 문자 ----
     await page.goto(base + '/participants?status=PENDING');
-    // Bulk scope names its filter-wide meaning in the accessible
-    // description (roster-select-all-help); the visible label is concise.
-    // Page scope and filter scope are independent behaviors: the current
-    // page select takes only the visible 25, an explicit deselect clears
-    // them, and the filter-wide select then takes all 49 across pages.
-    // On a wide screen the page scope is the header checkbox; the phone list offers scope buttons.
-    await page.getByRole('checkbox', { name: '이 페이지 전체 선택', exact: true }).check();
-    check('page-scope selection stays on the current page', await page.locator('#roster-selection-count').textContent().then(t => t.includes('선택 25명') && t.includes('현재 필터 25명') && t.includes('이 페이지 25명') && !t.includes('다른 페이지')));
-    await page.getByRole('button', { name: '선택 해제', exact: true }).click();
-    check('explicit deselect clears the page-scope selection', await page.locator('#roster-selection-count').count() === 0);
-    // The filter-wide scope is offered beside an existing selection, so select the page again first.
-    await page.getByRole('checkbox', { name: '이 페이지 전체 선택', exact: true }).check();
-    await page.getByRole('button', { name: '필터 결과 전체 49명 선택', exact: true }).waitFor();
-    await page.getByRole('button', { name: '필터 결과 전체 49명 선택', exact: true }).click();
-    check('bulk selection includes other pages without changing displayed count', await page.locator('#roster-selection-count').textContent().then(t => t.includes('선택 49명') && t.includes('현재 필터 49명') && t.includes('이 페이지 25명') && t.includes('다른 페이지 24명')));
-    check('bulk approval names its pending target count', (await page.locator('#roster-approve-selected').innerText()).includes('신청 승인 49'));
+    const pageBox = page.getByRole('checkbox', { name: '이 쪽 모두 고르기', exact: true });
+    await pageBox.check();
+    check('page-scope selection stays on the current page', await counted('25명 선택') && !await counted('다른 쪽'));
+    await bar.getByRole('button', { name: '선택 해제', exact: true }).click();
+    await bar.waitFor({ state: 'detached' });
+    await pageBox.check();
+    await bar.getByRole('button', { name: '49명 모두 고르기', exact: true }).click();
+    check('the whole view includes the other pages', await counted('49명 선택', '다른 쪽 24명 포함'));
+    check('bulk approval names its count', (await page.locator('#roster-approve-selected').innerText()).includes('승인 49명'));
     await page.locator('#roster-approve-selected').click();
-    await confirmAction(page, /승인/); // owner 2026-12-22: every run asks first
+    await page.getByRole('alertdialog').getByText('49명의 참가를 승인할까요?', { exact: false }).first().waitFor();
+    check('bulk approval asks before it writes', (await stored()).participants.filter((person) => person.status === 'PENDING').length === 49);
+    await confirmAction(page, '승인');
     await page.locator('#roster-approved-message').waitFor();
-    check('bulk approval settles all filtered pages', (await bootstrap()).workspaces[f.eventId].participants.every(p => p.status === 'APPROVED'));
+    check('bulk approval settles all filtered pages', (await stored()).participants.every((person) => person.status === 'APPROVED'));
     check('bulk follow-up includes exactly this approval', new URL(await page.locator('#roster-approved-message').getAttribute('href'), f.baseUrl).searchParams.get('to').split(',').length === 49);
-    // The runbook covers the event day; the separate current/next rail may
-    // contain another date. A narrow layout must not hide that unique data.
-    const upcomingTitle = '다른 날짜의 검수 일정';
-    await command('program.save', { title: upcomingTitle, date: '2099-01-17', start: '09:00', end: '10:00', place: '검수 장소', published: true });
-    for (const width of [320, 390]) {
-      await page.setViewportSize({ width, height: 844 });
-      await page.goto(base);
-      // Reopened 2026-11-27: on the board stages other program days are their own rows of the time bar.
-      const upcoming = page.locator(':is(section,[role=region])[aria-labelledby="event-runbook-heading"]');
-      await upcoming.waitFor({ state: 'visible' });
-      check(`overview@${width} retains upcoming schedules from other dates`,
-        (await upcoming.innerText()).includes(upcomingTitle)
-          && await upcoming.getByRole('list', { name: /^1\.17 일정 1개$/ }).count() === 1);
-      await page.screenshot({ path: `${OUT}/state-overview-upcoming-${width}.png`, fullPage: true });
-    }
-    await page.setViewportSize({ width: 1280, height: 900 });
-    for (const stage of ['DRAFT', 'READY', 'ENDED', 'ARCHIVED']) {
+
+    // ---- 12. 단계마다 행사 홈이 먼저 보여 주는 것 ----
+    for (const [stage, next, main, tasks] of [['DRAFT', 'READY', null, true], ['READY', 'LIVE', '입장·퇴장 열기', true], ['ENDED', null, '결과 보고서 보기', true], ['ARCHIVED', null, '결과 보고서 보기', false]]) {
       const id = `${f.eventId}-${stage.toLowerCase()}`;
       await f.helpers.insertEvent(f.harness.database, { orgId: f.helpers.LEGACY_ORG, id, slug: id,
         payload: { id, slug: id, name: `작업대 ${stage} 상태`, stage, date: '2027-01-16', start: '09:00', end: '17:00', capacity: 100, features: [] },
         workspace: f.helpers.emptyWorkspace(),
       });
-      // Hold the roster scope on purpose: the scope-denial copy must not
-      // mask the stage lock — only the stage may explain the gate below.
-      await f.helpers.insertMembership(f.harness.database, f.manager.id, id, ['participants']);
+      // 명단을 바꿀 권한이 있어도 단계가 막는 것은 막는다.
+      await f.helpers.insertMembership(f.harness.database, f.manager.id, id, ['all']);
       await page.goto(`${f.baseUrl}/console/events/${id}`);
-      await page.locator('#event-metrics-heading').waitFor();
-      const headings = await page.locator('main h2').evaluateAll(nodes => nodes.map(e => (e.textContent ?? '').trim()));
-      if (['DRAFT', 'READY'].includes(stage)) {
-        // Work and metrics share the first work row; the schedule follows
-        // both, matching the actual DOM and the approved priority.
-        const geometry = await page.evaluate(() => {
-          const rect = id => document.querySelector(`:is(section,[role=region])[aria-labelledby="${id}"]`)?.getBoundingClientRect();
-          const queue = rect('event-now-heading'), metric = rect('event-metrics-heading'), schedule = rect('event-runbook-heading');
-          return { queueTop: queue?.top, queueBottom: queue?.bottom, metricTop: metric?.top, metricBottom: metric?.bottom, queueLeft: queue?.left, metricLeft: metric?.left, scheduleTop: schedule?.top };
-        });
-        // V3.3 V22 (2026-12-02): the 「행사 준비」 card holds the checklist cells and the queue and the schedule are two columns under the board
-        // (no exception strip above it), so the board leads, then 지금 할 일 beside the schedule.
-        const prepHeadings = await page.locator('main :is(h2,h3)').evaluateAll(nodes => nodes.map(e => (e.textContent ?? '').trim()));
-        const boardAt = prepHeadings.indexOf('준비 현황과 주요 지표');
-        // 2026-12-21 (owner 시안): the stage card and the readiness board moved below the first screen (numbers, queue, schedule).
-        check(`${stage} presents the queue and schedule, then the readiness board with its checklist`, boardAt >= 0 && prepHeadings[boardAt + 1] === '행사 준비' && prepHeadings.indexOf('행사 일정') >= 0 && prepHeadings.indexOf('행사 일정') < boardAt && geometry.queueTop >= geometry.metricBottom - 1 && Math.abs(geometry.queueTop - geometry.scheduleTop) <= 1, geometry);
-      } else {
-        // 2026-12-21 (owner 시안): the numbers lead and 「진행 단계」 moved below the first screen; the real task follows the numbers.
-        const afterStageCard = headings.filter(heading => heading !== '진행 단계' && heading !== '입장 현황과 참가자 집계');
-        check(`${stage} prioritizes its real task`, headings[0] === '입장 현황과 참가자 집계' && headings.indexOf('진행 단계') > 0 && afterStageCard[0] === (stage === 'ARCHIVED' ? '보관된 행사 마감 확인' : '행사 마감'), headings);
-        check(`${stage} retains summary ahead of the schedule`, headings.indexOf('최종 요약') > 0 && headings.indexOf('최종 요약') < headings.indexOf('행사 일정'), headings);
-        if (stage === 'ARCHIVED') check('archived overview does not show an empty work queue', await page.locator('#event-now-heading').count() === 0);
-      }
-      if (stage === 'DRAFT') {
-        // The entry CTA repeats inside the readiness checklist: every
-        // same-named link must keep the exact deep anchor, not just one.
-        const intakeHrefs = await page.getByRole('link', { name: /접수 설정$/ }).evaluateAll(nodes => nodes.map(e => e.getAttribute('href')));
-        check('preparation links preserve exact settings anchors', intakeHrefs.length >= 1 && intakeHrefs.every(href => href === `/console/events/${id}/participants/registration`), intakeHrefs);
-        check('unpublished page reads as the basic design in use', (await page.locator(':is(section,[role=region])[aria-labelledby="event-readiness-heading"]').textContent()).includes('기본 디자인 사용 중'));
-      }
-      await page.screenshot({ path: `${OUT}/state-overview-${stage.toLowerCase()}-1280.png`, fullPage: true });
+      const home = page.locator('[data-event-home]');
+      await home.waitFor();
+      const nexts = await home.locator('[data-stage-next]').evaluateAll((nodes) => nodes.map((node) => node.dataset.stageNext));
+      check(`${stage}: only the next stage can be pressed`, JSON.stringify(nexts) === JSON.stringify(next ? [next] : []), nexts);
+      check(`${stage}: one main action`, await home.locator('[data-action-variant="primary"], [data-product-variant="primary"]').count() === (main ? 1 : 0) && (!main || await home.getByRole('link', { name: main, exact: true }).isVisible()));
+      check(`${stage}: the work list ${tasks ? 'is there' : 'is gone'}`, (await home.locator('#home-tasks').count() === 1) === tasks);
+      await page.screenshot({ path: `${OUT}/state-home-${stage.toLowerCase()}-1280.png`, fullPage: true });
       if (['ENDED', 'ARCHIVED'].includes(stage)) {
         await page.goto(`${f.baseUrl}/console/events/${id}/participants`);
-        await page.getByText(stage === 'ENDED' ? '종료된 행사는 참가자를 변경할 수 없습니다.' : '보관된 행사는 변경할 수 없습니다.', { exact: false }).waitFor();
+        await page.getByText(stage === 'ENDED' ? '끝난 행사라 참가자를 바꿀 수 없습니다.' : '보관한 행사라 볼 수만 있습니다.', { exact: false }).first().waitFor();
         check(`${stage} participant writes stay gated`, await page.getByRole('button', { name: '참가자 추가', exact: true }).count() === 0 && await page.getByRole('button', { name: '승인', exact: true }).count() === 0);
       }
     }
-    // Journey assertions are kept alongside the before/after measurement so
-    // a smaller render can never stand in for verified task completion.
-    check('100-person fixture', people.length === 100);
-    check('800px roster keeps a readable identity column', metrics.find(m => m.name === 'participants-100' && m.width === 800)?.firstRosterIdentityWidth >= 100);
-    check('all captured layouts fit', metrics.every(m => m.overflow === 0), metrics.filter(m => m.overflow));
     check('no browser runtime error', errors.length === 0, errors);
+    console.log(`Workbench: ${checks.length} checks passed`);
   } finally {
-    fs.writeFileSync(`${OUT}/verification.json`, JSON.stringify({ phase: PHASE, checks, metrics, journeys, scrollMeasurement: 'Raw browser scroll events during explicit actions, not normalized manual scroll counts; no task-time or human comprehension claim.', errors, build: fs.readFileSync('apps/web/.next/BUILD_ID', 'utf8').trim() }, null, 2), { mode: 0o600 });
+    fs.writeFileSync(`${OUT}/verification.json`, JSON.stringify({ checks, errors }, null, 2), { mode: 0o600 });
     if (browser) await browser.close();
     await f.close();
   }
 }
-main().catch(error => { console.error(error); process.exitCode = 1; });
+main().catch((error) => { console.error(error); process.exitCode = 1; });

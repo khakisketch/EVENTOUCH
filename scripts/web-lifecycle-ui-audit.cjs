@@ -1,17 +1,17 @@
 'use strict';
-const { confirmAction, openCreateSettings, openSettingsBasics, openStageFold, openSheetManage, startStageTransition, finishStageTransition, selectSavedReport } = require('./ui-journey-helpers.cjs');
+const { atStep, confirmAction, finishStageTransition, openSheetManage, pressStep, reportCreated, settleAnimations, startReportCreate, startStageTransition, waitForStep } = require('./ui-journey-helpers.cjs');
 
 // Full lifecycle through the rendered UI: ONE event created in the browser,
-// then public setup/publish, participant signup, operator approval, staff
-// assignment, check-in, report reflection, ENDED with the intake still open,
-// and close+archive — all driven through the real rendered UI against the
-// SAME real isolated API/PostgreSQL and the SAME current production Next
-// build.
+// then opening applications, participant signup, operator approval, a gate,
+// check-in, report reflection, ending (which closes applications too) and
+// archiving — all driven through the real rendered UI against the SAME real
+// isolated API/PostgreSQL and the SAME current production Next build.
 //
 // Seeded prerequisites (disclosed, never the subject): an operator
 // (AGENCY) + staff (STAFF) account with the isolated-test-only password.
-// The subject event, its settings, desk, assignment, approvals, check-ins,
-// report, and stage transitions are all created through rendered UI.
+// The subject event, its settings, gate, approvals, check-ins, report, and
+// stage transitions are all created through rendered UI (the staff assignment
+// uses its retained command: the owner took that window out on 2026-12-02).
 // QR reads are software-simulated: the participant-rendered SVG QR is
 // rasterized in-browser and decoded with jsQR (project dependency, same
 // method as web-hanwool-audit), and the decoded synthetic value is typed
@@ -29,14 +29,14 @@ const path = require('node:path');
 const axe = require('axe-core').source;
 const jsQR = require('../apps/web/node_modules/jsqr');
 const fixtureLib = require('./audit-fixture.cjs');
+const { fillApplication } = require('./audit-apply.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
 const { confirmInitialStaffDesk, typeTicket, readCode, holdResults, codeField, holdResend } = require('./audit-staff-direction.cjs');
+const { openPerson } = require('./roster-filter-helpers.cjs');
 
 const captureRoot = process.env.EVENTOUCH_CAPTURE_ROOT
   || defaultCaptureDir(`lifecycle-${crypto.randomUUID()}`);
 const OUT = path.join(captureRoot, 'journey');
-// V3.3: the intake status band of 참가자 › 참가 접수 (was the 참가 접수 section of 행사 설정).
-const BAND = 'section[aria-labelledby="registration-band-title"]';
 
 const sha256 = (value) => crypto.createHash('sha256').update(String(value)).digest('hex');
 
@@ -175,29 +175,42 @@ async function main() {
     await geometry(login, 'console home 1280', 'button:has-text("새 행사 만들기")');
     await axePage(login, 'console home 1280');
 
-    // ---- 2. ONE subject event created through the rendered dialog ----
+    // ---- 2. ONE subject event created through the rendered window, one question at a time ----
     await login.getByRole('button', { name: '새 행사 만들기', exact: true }).click();
-    await login.locator('#create-name').waitFor({ timeout: 15000 });
-    await login.screenshot({ path: path.join(OUT, '03-create-dialog-1280.png') });
-    await login.locator('#create-name').fill(eventName);
-    await login.waitForTimeout(400);
-    await openCreateSettings(login);
-    await login.locator('#create-slug').click();
-    await login.locator('#create-slug').press('Control+a');
-    await login.locator('#create-slug').type(eventSlug);
-    if ((await login.locator('#create-slug').inputValue()) !== eventSlug) {
-      await login.locator('#create-slug').press('Control+a');
-      await login.locator('#create-slug').fill(eventSlug);
-    }
-    check('create dialog holds the deterministic slug before submit',
-      (await login.locator('#create-slug').inputValue()) === eventSlug);
-    await login.locator('#create-date').fill(eventDate);
-    check('date choice is echoed in year-month-day order',
-      (await login.locator('#create-date-help').textContent()).includes(eventDate.replace(/-/g, '.')));
-    await login.locator('#create-start').fill('09:00');
-    await login.locator('#create-end').fill('18:00');
-    await login.locator('#create-capacity').fill('200');
-    await login.getByRole('button', { name: '행사 만들기', exact: true }).click();
+    let making = await atStep(login, 'name');
+    await settleAnimations(login);
+    await login.screenshot({ path: path.join(OUT, '03-create-window-1280.png') });
+    await axePage(login, 'create window 1280');
+    await making.getByLabel('행사 이름', { exact: true }).fill(eventName);
+    await pressStep(login, 'name', '다음');
+    making = await atStep(login, 'date');
+    await making.getByLabel('행사 날짜', { exact: true }).fill(eventDate);
+    check('date choice is echoed with its weekday', await making.getByText('2027년 3월 20일 (토)', { exact: false }).count() === 1);
+    await pressStep(login, 'date', '다음');
+    making = await atStep(login, 'time');
+    await making.locator('[data-choice="own"]').click();
+    making = await atStep(login, 'clock');
+    await making.getByLabel('시작 시간', { exact: true }).fill('09:00');
+    await making.getByLabel('끝나는 시간', { exact: true }).fill('18:00');
+    await pressStep(login, 'clock', '다음');
+    if (await waitForStep(login, ['client', 'review']) === 'client') await pressStep(login, 'client', '고객사 없이 만들기');
+    making = await atStep(login, 'review');
+    // The address is made from the name; the operator can still choose it before the event exists.
+    await making.getByRole('button', { name: /^참가자 페이지 주소/ }).click();
+    making = await atStep(login, 'slug');
+    await making.getByLabel('참가자 페이지 주소', { exact: true }).fill(eventSlug);
+    await pressStep(login, 'slug', '바꾸기');
+    making = await atStep(login, 'review');
+    check('the last window shows every answer before anything is made',
+      await making.getByText(`…/event/${eventSlug}`, { exact: true }).count() === 1
+      && await making.getByText(eventName, { exact: true }).count() === 1
+      && await making.getByText('09:00–18:00', { exact: true }).count() === 1
+      && (await harness.database.query('SELECT count(*)::int AS n FROM events WHERE slug=$1', [eventSlug])).rows[0].n === 0);
+    await login.screenshot({ path: path.join(OUT, '03b-create-review-1280.png') });
+    await pressStep(login, 'review', '행사 만들기');
+    // Taking applications is asked right after; 「나중에」 leaves the event closed.
+    making = await atStep(login, 'ask');
+    await making.locator('[data-choice="later"]').click();
     await login.waitForURL(/\/console\/events\//, { timeout: 20000 });
     eventId = decodeURIComponent(new URL(login.url()).pathname.split('/').pop());
     check('subject event created through UI (id in URL)', typeof eventId === 'string' && eventId.length > 0);
@@ -205,68 +218,34 @@ async function main() {
     check('subject event persists with the UI-driven slug', row && row.slug === eventSlug && row.payload.name === eventName);
     check('single subject identity: one event row, one workspace', (await harness.database.query(
       'SELECT count(*)::int AS n FROM events WHERE slug=$1', [eventSlug])).rows[0].n === 1);
-    // V3.3 V21: no intake pill in the header; the 참가 접수 check in the 행사 준비 card says what is still missing.
-    await login.getByText('양식을 게시하고 접수를 여세요', { exact: true }).waitFor({ state: 'visible', timeout: 15000 });
-    check('closed DRAFT overview does not claim public intake',
-      await login.getByText('양식을 게시하고 접수를 여세요', { exact: true }).isVisible()
-      && (await login.getByText('접수 중', { exact: true }).count()) === 0
-      && (await login.getByRole('link', { name: /접수 설정$/ }).first().getAttribute('href')).endsWith('/participants/registration'));
-    await login.screenshot({ path: path.join(OUT, '04-event-overview-1280-first.png'), fullPage: true });
-    await geometry(login, 'event overview 1280', null);
-    await axePage(login, 'event overview 1280');
+    const home = `${baseUrl}/console/events/${encodeURIComponent(eventId)}`;
+    const intakeTask = login.locator('[data-task="people"]');
+    await intakeTask.waitFor({ state: 'visible', timeout: 15000 });
+    check('a closed new event says on its home that nobody can apply yet',
+      await intakeTask.getByText('아직 신청을 받지 않고 있습니다', { exact: true }).isVisible()
+      && await login.locator('#event-stage [aria-current="step"]').innerText().then((words) => words.includes('기획')));
+    await login.screenshot({ path: path.join(OUT, '04-event-home-1280-first.png'), fullPage: true });
+    await geometry(login, 'event home 1280', null);
+    await axePage(login, 'event home 1280');
 
-    // ---- 3. Fresh closed DRAFT: state-specific gate note, link, retention ----
-    // V3.3 (2026-12-02): the intake band and the approval policy live on 참가자 › 참가 접수; 행사 설정 keeps basics and features (the stage moved to the overview card, AF6).
-    const registrationUrl = `${baseUrl}/console/events/${encodeURIComponent(eventId)}/participants/registration`;
-    await login.goto(`${baseUrl}/console/events/${encodeURIComponent(eventId)}/settings`);
-    await login.locator('#panel-settings-basics').waitFor({ timeout: 15000 });
-    await login.screenshot({ path: path.join(OUT, '05-settings-basics-1280-first.png') });
-    check('settings no longer holds the intake section', (await login.locator('#panel-settings-intake').count()) === 0);
-    await login.goto(registrationUrl);
-    await login.locator('#registration-band-title').waitFor({ timeout: 15000 });
-    // The policy is edited in the 「접수 설정 변경」 drawer (opened by 설정 변경 on the 접수 설정 block).
-    await login.getByRole('button', { name: '설정 변경', exact: true }).click();
-    await login.getByLabel('운영자 승인', { exact: false }).check();
-    await login.getByRole('button', { name: '접수 정책 저장', exact: true }).click();
-    await login.getByText('접수 정책을 저장했습니다').first().waitFor({ timeout: 15000 });
-    check('approval gate saved through 참가 접수 UI', true);
-    // W11: 기획 단계에는 열기·게시 버튼이 없다(공개 접수는 운영 준비 단계에서 열리고, 양식 게시는 신청 양식에서 한다). 대신 신청 양식 요약 링크가 있다.
-    const formSummaryLink = login.getByRole('link', { name: /^신청 양식 \d+개 항목 · / });
-    await formSummaryLink.waitFor({ timeout: 15000 });
-    check('closed DRAFT 참가 접수 has no publish or open button',
-      (await login.getByRole('button', { name: /^(양식 게시|양식 게시·접수 열기|양식 다시 게시|변경 게시|접수 열기)$/ }).count()) === 0);
-    await login.screenshot({ path: path.join(OUT, '05b-settings-intake-closed-draft-1280.png') });
-    // Closed DRAFT names BOTH remaining steps (publish + stage), not just one.
-    await login.locator(BAND + ' p[role="note"]', { hasText: '접수를 열려면 양식을 게시하고' }).first().waitFor({ timeout: 15000 });
-    check('closed DRAFT intake names publish plus stage', true);
-    check('closed DRAFT note labels the public acceptance',
-      (await login.locator(BAND + ' p[role="note"]', { hasText: '공개 접수: 닫힘' }).count()) >= 1);
-    check('closed DRAFT stored line says nothing is published yet',
-      (await login.getByText(/현재 접수 닫힘 · 아직 게시한 양식이 없습니다/).count()) === 1);
-    // Keyboard-driven stage link: the in-note link sits before the band's 신청 양식 link in tab order, so Shift+Tab from that
-    // link reaches it through real keyboard navigation (not a programmatic focus); Enter must land on the stage section.
-    await formSummaryLink.focus();
-    let linkReached = false;
-    for (let i = 0; i < 8; i++) {
-      await login.keyboard.press('Shift+Tab');
-      const href = await login.evaluate(
-        () => ((document.activeElement instanceof HTMLAnchorElement) ? document.activeElement.getAttribute('href') : null),
-      );
-      // 접수 안내의 진행 단계 링크는 개요의 「진행 단계」 카드(#event-stage)를 바로 가리킨다(옛 settings 주소 경유 없음).
-      if (href && href.endsWith('#event-stage')) { linkReached = true; break; }
+    // ---- 3. Closed event: the task leads to 양식 설정 by keyboard, and the public pages stay shut ----
+    await login.locator('[data-stage-next="READY"]').focus();
+    let taskReached = false;
+    for (let i = 0; i < 12 && !taskReached; i++) {
+      await login.keyboard.press('Tab');
+      taskReached = await login.evaluate(() => Boolean(document.activeElement?.closest('[data-task="people"]')));
     }
-    check('stage link is reachable by keyboard (Shift+Tab)', linkReached);
+    check('the task that opens applications is reachable by keyboard (Tab)', taskReached);
     await login.keyboard.press('Enter');
-    // 2026-12-14 (AF6): 행사 설정의 진행 단계 탭은 없다 — 옛 주소는 개요의 「진행 단계」 카드로 넘어간다.
-    await login.locator('section#event-stage').waitFor({ state: 'visible', timeout: 15000 });
-    await login.waitForURL((url) => url.pathname === `/console/events/${eventId}` && url.hash === '#event-stage', { timeout: 15000 });
-    check('stage link lands on the stage section via keyboard', true);
-    await login.screenshot({ path: path.join(OUT, '05c-stage-tab-via-link-1280.png') });
-    await login.goto(registrationUrl);
-    await login.locator('#registration-band-title').waitFor({ timeout: 15000 });
-    check('closed DRAFT note still shown after return',
-      (await login.locator(BAND + ' p[role="note"]', { hasText: '접수를 열려면 양식을 게시하고' }).count()) === 1);
-    // Narrow-mobile proof of the closed-DRAFT note on the same state.
+    await login.locator('[data-form-home]').waitFor({ state: 'visible', timeout: 15000 });
+    check('the task lands on 양식 설정', new URL(login.url()).pathname === `/console/events/${eventId}/form`);
+    const linkRow = login.locator('[data-row="link"]');
+    check('a closed event offers one way to open applications and shows no link yet',
+      await login.locator('[data-intake="open"]').count() === 1 && await login.locator('[data-intake="link"]').count() === 0
+      && await linkRow.getByText('참가자가 휴대폰에서 직접 신청합니다. 정원과 승인 방식도 여기서 정합니다.', { exact: true }).isVisible());
+    await login.screenshot({ path: path.join(OUT, '05-form-closed-1280.png') });
+    await geometry(login, 'form page 1280', null);
+    await axePage(login, 'form page 1280');
     const op390 = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
     const login390 = await op390.newPage();
     login390.on('pageerror', (error) => errors.push(`login390: ${error.message}`));
@@ -275,99 +254,78 @@ async function main() {
     await login390.locator('#login-password').fill(fixtureLib.FIXTURE_PASSWORD);
     await login390.getByRole('button', { name: '로그인', exact: true }).click();
     await login390.waitForURL(/\/console/, { timeout: 20000 });
-    await login390.goto(`${baseUrl}/console/events/${encodeURIComponent(eventId)}/participants/registration`);
-    await login390.locator('#registration-band-title').scrollIntoViewIfNeeded();
-    await login390.locator(BAND + ' p[role="note"]', { hasText: '접수를 열려면 양식을 게시하고' }).first().waitFor({ timeout: 15000 });
-    await login390.screenshot({ path: path.join(OUT, '05d-intake-closed-note-390-first.png') });
-    await geometry(login390, 'intake closed note 390', null);
-    // Public DRAFT-closed: no entry, no register form (stage gate, not assumed).
+    await login390.goto(`${home}/form`);
+    await login390.locator('[data-intake="open"]').scrollIntoViewIfNeeded();
+    await login390.screenshot({ path: path.join(OUT, '05b-form-closed-390.png') });
+    await geometry(login390, 'form page 390', '[data-intake="open"]', true);
+    // Public pages before anything is opened: no entry, no application form (stage gate, not assumed).
     const pubClosed = await browser.newContext({ viewport: { width: 390, height: 844 } });
     const pubClosedEntry = await pubClosed.newPage();
     await pubClosedEntry.goto(`${baseUrl}/event/${encodeURIComponent(eventSlug)}`);
     await pubClosedEntry.getByRole('heading', { name: '행사를 찾을 수 없습니다' }).waitFor({ timeout: 15000 });
-    check('DRAFT-closed event has no public entry', true);
+    check('a new event has no public entry', true);
     const pubClosedReg = await pubClosed.newPage();
     await pubClosedReg.goto(`${baseUrl}/event/${encodeURIComponent(eventSlug)}/register`);
     await pubClosedReg.getByRole('heading', { name: '신청할 수 없는 행사입니다' }).waitFor({ timeout: 15000 });
-    check('DRAFT-closed event offers no signup form',
-      (await pubClosedReg.locator('form.registration-form').count()) === 0);
-    await pubClosed.close();
+    check('a new event offers no application form', (await pubClosedReg.locator('form[data-ask]').count()) === 0);
 
-    // ---- 4. Publish while still DRAFT: open-DRAFT variant + mouse link ----
-    // V3.3/W11: the organizer's consent notice is written on 행사 페이지 › 신청 양식; publishing there publishes the form with it
-    // (form.publish also sets the intake flag, which waits for the stage change in 기획 단계). 참가 접수 then shows the open-DRAFT variant.
-    await login.goto(`${baseUrl}/console/events/${encodeURIComponent(eventId)}/form`);
-    await login.locator('#form-consent').waitFor({ timeout: 15000 });
-    await login.locator('#form-consent').fill('완주 여정 동의 안내 초안');
-    await login.getByText('게시해도 접수는 행사를 운영 준비 단계로 바꾸면 열립니다.', { exact: true }).waitFor({ timeout: 15000 });
-    check('DRAFT 신청 양식 names the remaining stage step before publishing', true);
-    await login.getByRole('button', { name: '양식 게시', exact: true }).click();
-    await login.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]').getByRole('button', { name: '양식 게시', exact: true }).click();
-    // The success sentence follows the stage: in 기획 it names the remaining step instead of claiming an opening.
-    await login.getByText('양식을 게시했습니다. 진행 단계에서 운영 준비 단계로 전환하면 접수가 열립니다.').first().waitFor({ timeout: 15000 });
-    check('DRAFT publish success names the remaining stage step', true);
-    check('consent notice published through the 신청 양식 UI', (await snapshot()).consentText === '완주 여정 동의 안내 초안');
-    await login.goto(registrationUrl);
-    await login.locator('#registration-band-title').waitFor({ timeout: 15000 });
-    check('registration published through 신청 양식 UI', (await snapshot()).registrationOpen === true);
-    await login.getByRole('link', { name: /^신청 양식 \d+개 항목 · 게시본과 같음 ›$/ }).waitFor({ timeout: 15000 });
-    check('published DRAFT 참가 접수 links to 신청 양식 as the same as published', true);
-    check('approval gate persists server-side', (await snapshot()).approvalRequired === true);
-    await login.locator(BAND + ' p[role="note"]', { hasText: '공개 페이지가 열리지 않아 참가 신청을 받을 수 없습니다' }).first().waitFor({ timeout: 15000 });
-    check('open DRAFT intake names the stage step only', true);
-    check('open DRAFT note labels the public acceptance',
-      (await login.locator(BAND + ' p[role="note"]', { hasText: '공개 접수: 닫힘' }).count()) >= 1);
-    check('open DRAFT stored line says intake is waiting for the stage change',
-      (await login.getByText(/양식 게시됨 · 접수 대기/).count()) >= 1);
-    await login.screenshot({ path: path.join(OUT, '07c-intake-open-note-1280.png') });
-    await login390.goto(`${baseUrl}/console/events/${encodeURIComponent(eventId)}/participants/registration`);
-    await login390.locator('#registration-band-title').scrollIntoViewIfNeeded();
-    await login390.locator(BAND + ' p[role="note"]', { hasText: '공개 페이지가 열리지 않아' }).first().waitFor({ timeout: 15000 });
-    await login390.screenshot({ path: path.join(OUT, '07d-intake-open-note-390-first.png') });
-    await geometry(login390, 'intake open note 390', null);
-    await login390.goto(`${baseUrl}/console/events/${encodeURIComponent(eventId)}`);
-    await login390.getByText(/^양식 게시됨 · 접수 대기/u).waitFor();
-    check('published DRAFT overview still says intake is private and points to its remaining step',
-      (await login390.getByText('접수 중', { exact: true }).count()) === 0
-      && (await login390.getByRole('link', { name: /운영 준비 단계 확인$/ }).getAttribute('href')).endsWith('#event-stage'));
-    await login390.getByRole('link', { name: /운영 준비 단계 확인$/ }).click();
-    await login390.locator('section#event-stage').waitFor({ state: 'visible', timeout: 15000 });
-    check('remaining-step link opens the stage card', await login390.locator('section#event-stage').isVisible());
-    // The in-note stage link itself (mouse path) lands on the overview's stage card.
-    await login.locator(BAND + ' a[href$="#event-stage"]').first().click();
-    await login.locator('section#event-stage').waitFor({ state: 'visible', timeout: 15000 });
-    check('stage link lands on the stage tab via mouse click', true);
+    // ---- 4. Opening applications: how many, approval, contact, consent notice, then one press ----
+    await login.locator('[data-intake="open"]').click();
+    let opening = await atStep(login, 'count');
+    await opening.getByLabel('정원', { exact: true }).fill('200');
+    await pressStep(login, 'count', '다음');
+    opening = await atStep(login, 'approve');
+    await opening.locator('[data-choice="review"]').click();
+    opening = await atStep(login, 'review');
+    check('the last window names what is missing and what opening does',
+      await opening.getByText('문의처가 없습니다. 티켓을 잃은 참가자가 연락할 곳이 없습니다.', { exact: true }).isVisible()
+      && await opening.getByText('개인정보 동의 안내는 법률 검토를 받기 전의 초안입니다.', { exact: false }).isVisible()
+      && await opening.getByText('링크를 아는 사람은 누구나 참가자 페이지를 볼 수 있게 됩니다.', { exact: true }).isVisible());
+    await login.screenshot({ path: path.join(OUT, '06-opening-review-1280.png') });
+    await opening.getByRole('button', { name: /^문의처/ }).click();
+    opening = await atStep(login, 'contact');
+    await opening.getByLabel('문의처', { exact: true }).fill('완주 사무국 02-000-0000');
+    await pressStep(login, 'contact', '다음');
+    opening = await atStep(login, 'review');
+    await opening.getByRole('button', { name: /^개인정보 동의 안내/ }).click();
+    opening = await atStep(login, 'consent');
+    await opening.getByLabel('개인정보 동의 안내', { exact: true }).fill('완주 여정 동의 안내 초안');
+    await pressStep(login, 'consent', '다음');
+    opening = await atStep(login, 'review');
+    check('what was answered is shown and the warnings go away',
+      await opening.getByText('완주 여정 동의 안내 초안', { exact: true }).isVisible() && await opening.getByText('확인하고 확정', { exact: true }).isVisible()
+      && await opening.getByText('200명까지', { exact: true }).isVisible() && await opening.getByText('문의처가 없습니다.', { exact: false }).count() === 0
+      && await opening.getByText('법률 검토를 받기 전', { exact: false }).count() === 0);
+    check('nothing is opened before the last press', (await eventRow()).payload.stage === 'DRAFT' && (await snapshot()).registrationOpen !== true);
+    await axePage(login, 'opening window 1280');
+    await pressStep(login, 'review', '신청 받기');
+    opening = await atStep(login, 'link', 20000);
+    check('the window ends with the address participants use',
+      await opening.getByText(new RegExp(`/event/${eventSlug}/register$`)).count() >= 1 && await opening.getByRole('img', { name: '참가 신청 QR' }).count() === 1);
+    await login.screenshot({ path: path.join(OUT, '07-opened-link-1280.png') });
+    const opened = await snapshot(), openedEvent = (await eventRow()).payload;
+    check('one press opens applications, moves the event to 준비 and keeps every answer',
+      opened.registrationOpen === true && openedEvent.stage === 'READY' && Number(openedEvent.capacity) === 200
+      && opened.approvalRequired === true && opened.consentText === '완주 여정 동의 안내 초안' && opened.participantContact === '완주 사무국 02-000-0000');
+    await pressStep(login, 'link', '확인');
+    await linkRow.getByText('신청을 받고 있습니다 · 신청 0명 / 정원 200명', { exact: true }).waitFor({ timeout: 15000 });
+    check('양식 설정 now offers the link instead of opening', await login.locator('[data-intake="open"]').count() === 0 && await login.locator('[data-intake="link"]').count() === 1);
+    await login390.locator('[data-row="link"]').getByText('신청을 받고 있습니다', { exact: false }).waitFor({ timeout: 20000 });
+    check('another open page follows by itself', await login390.locator('[data-intake="open"]').count() === 0);
+    await login390.screenshot({ path: path.join(OUT, '07b-opened-390.png') });
+
+    // ---- 5. The home follows, and the public pages open ----
+    await login390.goto(home);
+    await login390.locator('#event-stage [aria-current="step"]').getByText('준비').waitFor({ timeout: 15000 });
+    check('the home shows 준비 and no longer asks to open applications', await login390.locator('[data-task="people"]').count() === 0);
+    await geometry(login390, 'event home 390', null);
+    await axePage(login390, 'event home 390');
+    await login390.screenshot({ path: path.join(OUT, '07c-event-home-390.png'), fullPage: true });
     await op390.close();
-    // Public DRAFT-open: publish alone still opens nothing (proven, not assumed).
-    const pubOpen = await browser.newContext({ viewport: { width: 390, height: 844 } });
-    const pubOpenEntry = await pubOpen.newPage();
-    await pubOpenEntry.goto(`${baseUrl}/event/${encodeURIComponent(eventSlug)}`);
-    await pubOpenEntry.getByRole('heading', { name: '행사를 찾을 수 없습니다' }).waitFor({ timeout: 15000 });
-    check('DRAFT-open event still has no public entry', true);
-    const pubOpenReg = await pubOpen.newPage();
-    await pubOpenReg.goto(`${baseUrl}/event/${encodeURIComponent(eventSlug)}/register`);
-    await pubOpenReg.getByRole('heading', { name: '신청할 수 없는 행사입니다' }).waitFor({ timeout: 15000 });
-    check('DRAFT-open event still offers no signup form',
-      (await pubOpenReg.locator('form.registration-form').count()) === 0);
-    await pubOpen.close();
-
-    // ---- 5. DRAFT→READY; both note variants clear once public ----
-    // 2026-12-14 (AF6): the transition runs on the overview's 진행 단계 card; the card re-draws as 「지금 · 운영 준비」 once the server applied it.
-    const toReady = await startStageTransition(login, '운영 준비');
-    await login.screenshot({ path: path.join(OUT, '07b-stage-to-ready-1280.png') });
-    await finishStageTransition(toReady.card, toReady.confirm, '운영 준비');
-    check('event reaches READY before public signup', (await eventRow()).payload.stage === 'READY');
-    await login.goto(registrationUrl);
-    await login.locator('#registration-band-title').waitFor({ timeout: 15000 });
-    check('DRAFT gate notes clear once the event is public (READY)',
-      (await login.locator(BAND + ' p[role="note"]', { hasText: '기획 단계에서는' }).count()) === 0
-      && (await login.locator(BAND + ' p[role="note"]', { hasText: '접수를 열려면 양식을 게시하고' }).count()) === 0);
-    const readyOverview = await login.context().newPage();
-    await readyOverview.goto(`${baseUrl}/console/events/${encodeURIComponent(eventId)}`);
-    // V3.3 V21 (2026-12-02): the header carries no intake pill; the 참가 접수 check in the 행사 준비 card says "접수 중 · 양식 버전 N".
-    await readyOverview.getByText(/^접수 중 · 양식 버전 \d+/u).waitFor();
-    check('READY overview shows open public intake', await readyOverview.getByText(/^접수 중 · 양식 버전 \d+/u).isVisible());
-    await readyOverview.close();
+    await pubClosedReg.reload();
+    await pubClosedReg.locator('form[data-ask]').waitFor({ timeout: 15000 });
+    check('the same public address now takes applications', true);
+    await pubClosed.close();
 
     // ---- 6. Public entry proves the publish (no auth cookie) ----
     const pub = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
@@ -381,19 +339,23 @@ async function main() {
 
     // ---- 7. Participant A @390 signs up through the rendered form ----
     await entry.getByRole('link', { name: '참가 신청하기' }).click();
-    await entry.locator('form.registration-form').waitFor({ timeout: 15000 });
+    await entry.locator('form[data-ask]').waitFor({ timeout: 15000 });
     await entry.screenshot({ path: path.join(OUT, '09-register-390-first.png') });
-    await geometry(entry, 'register 390', 'form.registration-form button[type="submit"]', true);
+    await geometry(entry, 'register 390', '[data-bottom-action] button');
+    await axePage(entry, 'register 390');
     check('gated register lead promises approval, not instant issuance',
       (await entry.getByText('신청 접수 후 운영자가 승인하면 입장 QR이 표시됩니다.').count()) === 1);
+    // One question per screen; the last one is the organizer's own notice with an explicit, empty checkbox.
+    await fillApplication(entry, { name: participantName, phone: participantPhone }, { agree: false });
+    const agree = entry.getByRole('checkbox', { name: '정보 수집 안내에 동의합니다 (필수)', exact: true });
     check('consent identifies the required choice and retains the organizer-provided notice',
-      await entry.getByRole('heading', { name: '정보 수집 동의', exact: true }).isVisible()
-      && await entry.getByRole('checkbox', { name: '정보 수집 안내에 동의합니다 (필수)', exact: true }).isVisible()
-      && await entry.getByRole('checkbox', { name: '정보 수집 안내에 동의합니다 (필수)', exact: true }).getAttribute('required') !== null
-      && (await entry.getByText('완주 여정 동의 안내 초안', { exact: true }).count()) === 1);
-    await entry.locator('#field-name').fill(participantName);
-    await entry.locator('#field-phone').fill(participantPhone);
-    if (await entry.locator('#consent').count()) await entry.locator('#consent').check();
+      await entry.getByRole('heading', { name: '정보 수집에 동의해 주세요', exact: true }).isVisible()
+      && await agree.isVisible() && await agree.getAttribute('required') !== null && !await agree.isChecked()
+      && (await entry.getByText('완주 여정 동의 안내 초안', { exact: true }).count()) === 1
+      && (await entry.getByText('완주 사무국 02-000-0000', { exact: false }).count()) >= 1);
+    await entry.screenshot({ path: path.join(OUT, '09b-register-consent-390.png') });
+    await axePage(entry, 'register consent 390');
+    await agree.check();
     await entry.getByRole('button', { name: '신청하기', exact: true }).click();
     await entry.getByText('승인 대기').first().waitFor({ timeout: 15000 });
     check('signup A lands on a pending receipt', true);
@@ -414,8 +376,8 @@ async function main() {
     await axePage(roster, 'roster 1280');
     await roster.locator('#roster-search').fill(participantName);
     await roster.getByRole('button', { name: '승인', exact: true }).first().click();
-    await confirmAction(roster, '참가 승인');
-    await roster.getByText(/승인했습니다|바꿨습니다/).first().waitFor({ timeout: 15000 });
+    await confirmAction(roster, '승인');
+    await roster.getByText(`${participantName}님의 참가를 승인했습니다.`, { exact: true }).waitFor({ timeout: 15000 });
     check('operator approval persists APPROVED for A',
       (await snapshot()).participants.find((p) => p.phone === participantPhone)?.status === 'APPROVED');
 
@@ -439,20 +401,22 @@ async function main() {
     check('rendered QR decodes to the server-issued ticket (sha256 match, bearer never logged)',
       typeof decodedA === 'string' && decodedA.length > 0 && sha256(decodedA) === sha256(serverTicketA));
 
-    // ---- 10. Desk created through the operations UI ----
-    await login.goto(`${baseUrl}/console/events/${encodeURIComponent(eventId)}/operations?setup=1`);
-    await login.getByRole('button', { name: '데스크 추가', exact: true }).waitFor({ timeout: 15000 });
+    // ---- 10. Gate made through 입장·퇴장 › 출입구 설정, one question at a time ----
+    await login.goto(`${home}/operations?setup=1`);
+    await login.locator('[data-gate-add]').waitFor({ timeout: 15000 });
     await login.screenshot({ path: path.join(OUT, '13-operations-1280-first.png') });
-    await geometry(login, 'operations 1280', 'button:has-text("데스크 추가")');
+    await geometry(login, 'operations 1280', '[data-gate-add]');
     await axePage(login, 'operations 1280');
-    await login.getByRole('button', { name: '데스크 추가', exact: true }).click();
-    await login.locator('#desk-name').waitFor({ timeout: 15000 });
-    await login.locator('#desk-name').fill('완주 입장 데스크');
-    await login.getByRole('button', { name: '데스크 저장', exact: true }).click();
-    await login.getByText('데스크를 저장했습니다').first().waitFor({ timeout: 15000 });
+    await login.locator('[data-gate-add]').click();
+    const gate = await atStep(login, 'name');
+    await gate.getByRole('textbox').fill('완주 입장 출입구');
+    await pressStep(login, 'name', '다음');
+    await (await atStep(login, 'action')).locator('[data-choice="IN"]').click();
+    await pressStep(login, 'all', '추가하기');
+    await login.getByText('「완주 입장 출입구」를 추가했습니다.', { exact: true }).first().waitFor({ timeout: 15000 });
     const deskId = (await snapshot()).desks[0]?.id;
-    check('desk created through operations UI', typeof deskId === 'string' && deskId.length > 0);
-    await login.screenshot({ path: path.join(OUT, '14-desk-created-1280.png') });
+    check('gate created through 출입구 설정', typeof deskId === 'string' && deskId.length > 0 && (await snapshot()).desks[0].open === true);
+    await login.screenshot({ path: path.join(OUT, '14-gate-created-1280.png') });
 
     // ---- 11. Staff sees the unassigned state first (empty/permission state) ----
     const st = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
@@ -468,19 +432,18 @@ async function main() {
     await holdResend(staffWork);
     staffWork.on('pageerror', (error) => errors.push(`staff: ${error.message}`));
     await staffWork.goto(`${baseUrl}/staff/events/${encodeURIComponent(eventId)}`);
-    await staffWork.getByText(/업무 배정이 없습니다/).waitFor({ timeout: 15000 });
+    await staffWork.getByText('이 행사에 대한 업무 배정이 없습니다. 운영자에게 문의하세요.', { exact: true }).waitFor({ timeout: 15000 });
     check('unassigned staff sees a stable explanation, not a loop', true);
     await staffWork.screenshot({ path: path.join(OUT, '15-staff-unassigned-390-first.png') });
     await geometry(staffWork, 'staff unassigned 390', null);
 
     // ---- 12. Staff assignment: hidden in the operations UI since 2026-12-02; the retained command still works ----
     // The staff-only scope is frozen: no 스태프 배정 button, 휴대폰 스태프 step or /staff address on the setup screen.
-    await login.goto(`${baseUrl}/console/events/${encodeURIComponent(eventId)}/operations?setup=1`);
-    await login.getByRole('button', { name: '데스크 추가', exact: true }).waitFor({ timeout: 15000 });
-    check('operations setup offers no staff assignment entry',
-      (await login.getByRole('button', { name: /스태프 배정/ }).count()) === 0
-      && (await login.getByRole('heading', { name: /휴대폰 스태프/ }).count()) === 0
-      && (await login.getByText(/스태프 로그인 주소/).count()) === 0);
+    await login.goto(`${home}/operations?setup=1`);
+    await login.locator(`[data-gate-home] [data-row="${deskId}"]`).waitFor({ timeout: 15000 });
+    check('출입구 설정 offers no way to assign new staff',
+      (await login.getByRole('button', { name: /배정|담당 (추가|정하기)/ }).count()) === 0
+      && (await login.locator('[data-gate-home]').getByText(/스태프 배정|스태프 로그인 주소/).count()) === 0);
     const assignResponse = await helpers.requestJson(harness.baseUrl, `/api/events/${encodeURIComponent(eventId)}/commands`, {
       method: 'POST',
       cookie: await helpers.sessionCookie(harness, ownerId),
@@ -494,8 +457,9 @@ async function main() {
     // ---- 13. READY→LIVE with the intake still open (ENDED edge needs it) ----
     const toLive = await startStageTransition(login, '진행 중');
     await login.screenshot({ path: path.join(OUT, '18-stage-to-live-1280.png') });
-    await finishStageTransition(toLive.card, toLive.confirm, '진행 중');
-    check('event reaches LIVE through the overview stage card', (await eventRow()).payload.stage === 'LIVE');
+    check('the start window says the event day is another day', await toLive.step.getByText('행사일은 3월 20일 (토)입니다. 오늘이 아닙니다.', { exact: true }).isVisible());
+    await finishStageTransition(login, toLive);
+    check('event reaches LIVE through the step row on 행사 홈', (await eventRow()).payload.stage === 'LIVE');
     await login.screenshot({ path: path.join(OUT, '19-stage-live-1280.png') });
 
     // ---- 14. Staff checks in A with the decoded QR: loss → same-request retry ----
@@ -613,19 +577,17 @@ async function main() {
     const regB = await ctxB.newPage();
     regB.on('pageerror', (error) => errors.push(`registerB: ${error.message}`));
     await regB.goto(`${baseUrl}/event/${encodeURIComponent(eventSlug)}/register`);
-    await regB.locator('form.registration-form').waitFor({ timeout: 15000 });
+    await regB.locator('form[data-ask]').waitFor({ timeout: 15000 });
     await regB.screenshot({ path: path.join(OUT, '24-register-b-320-first.png') });
-    await geometry(regB, 'register B 320', 'form.registration-form button[type="submit"]', true);
-    await regB.locator('#field-name').fill(participantBName);
-    await regB.locator('#field-phone').fill(participantBPhone);
-    if (await regB.locator('#consent').count()) await regB.locator('#consent').check();
+    await geometry(regB, 'register B 320', '[data-bottom-action] button');
+    await fillApplication(regB, { name: participantBName, phone: participantBPhone });
     await regB.getByRole('button', { name: '신청하기', exact: true }).click();
     await regB.getByText('승인 대기').first().waitFor({ timeout: 15000 });
     await roster.goto(`${baseUrl}/console/events/${encodeURIComponent(eventId)}/participants`);
     await roster.locator('#roster-search').fill(participantBName);
     await roster.getByRole('button', { name: '승인', exact: true }).first().click();
-    await confirmAction(roster, '참가 승인');
-    await roster.getByText(/승인했습니다|바꿨습니다/).first().waitFor({ timeout: 15000 });
+    await confirmAction(roster, '승인');
+    await roster.getByText(`${participantBName}님의 참가를 승인했습니다.`, { exact: true }).waitFor({ timeout: 15000 });
     await regB.getByRole('button', { name: '상태 다시 확인', exact: true }).click();
     await regB.getByRole('img', { name: /님의 행사 입장 및 퇴장용 QR/ }).waitFor({ timeout: 15000 });
     check('participant B reaches a usable QR before cancellation', true);
@@ -637,14 +599,12 @@ async function main() {
     const personBId = (await snapshot()).participants.find((p) => p.phone === participantBPhone)?.id;
 
     // ---- 18. Cancel B: usable re-check ends the stale QR without reload ----
-    await roster.keyboard.press('Escape').catch(() => {});
-    await roster.getByRole('button', { name: /새로고침( 중…)?/, exact: true }).click();
     await roster.locator('#roster-search').fill(participantBName);
-    await roster.getByRole('button', { name: `${participantBName} 참가자 상세`, exact: true }).click();
+    let sheetB = await openPerson(roster, participantBName);
     await openSheetManage(roster);
-    await roster.getByLabel(`${participantBName} 상태 변경`).selectOption('CANCELLED');
-    await roster.getByRole('button', { name: '신청 취소하기', exact: true }).click();
-    await roster.getByText(/바꿨습니다/).first().waitFor({ timeout: 15000 });
+    await sheetB.getByRole('combobox', { name: /^신청 상태/ }).selectOption('CANCELLED');
+    await roster.getByRole('alertdialog', { name: `${participantBName}님의 신청을 취소할까요?` }).getByRole('button', { name: '신청 취소', exact: true }).click();
+    await roster.getByText(`${participantBName}님의 신청을 취소했습니다.`, { exact: true }).waitFor({ timeout: 15000 });
     check('operator cancel persists CANCELLED for B',
       ((await snapshot()).participants.find((p) => p.phone === participantBPhone) || {}).status === 'CANCELLED');
     await regB.getByRole('button', { name: '상태 다시 확인', exact: true }).click();
@@ -668,14 +628,9 @@ async function main() {
     // Recovery: re-approve B. The server rotates the bearer on reinstatement
     // (setParticipantStatus → reissueTicket), so the previously decoded QR
     // must stay dead at the desk while the record is live again.
-    await roster.keyboard.press('Escape').catch(() => {});
-    await roster.getByRole('button', { name: /새로고침( 중…)?/, exact: true }).click();
-    await roster.locator('#roster-search').fill(participantBName);
-    await roster.getByRole('button', { name: `${participantBName} 참가자 상세`, exact: true }).click();
-    await openSheetManage(roster);
-    await roster.getByLabel(`${participantBName} 상태 변경`).selectOption('APPROVED');
-    await confirmAction(roster, /^참가 (승인|확정)$/);
-    await roster.getByText(/바꿨습니다/).first().waitFor({ timeout: 15000 });
+    await sheetB.getByRole('combobox', { name: /^신청 상태/ }).selectOption('APPROVED');
+    await confirmAction(roster, '다시 승인');
+    await roster.getByText(`${participantBName}님의 참가를 승인했습니다.`, { exact: false }).first().waitFor({ timeout: 15000 });
     const reapprovedB = (await snapshot()).participants.find((p) => p.phone === participantBPhone) || {};
     check('operator re-approval persists APPROVED for B (recovery)', reapprovedB.status === 'APPROVED');
     check('reinstatement rotates the bearer (old decoded QR stays dead)',
@@ -703,79 +658,58 @@ async function main() {
     // ---- 19. Operator report reflects the persisted journey (still LIVE) ----
     const rep = await op.newPage();
     rep.on('pageerror', (error) => errors.push(`report: ${error.message}`));
-    await rep.goto(`${baseUrl}/console/events/${encodeURIComponent(eventId)}/reports`);
-    await rep.locator('h1').first().waitFor({ timeout: 15000 });
-    // The route skeleton draws the same h1 while the page loads: wait for the real list bar before measuring or capturing.
-    await rep.getByRole('button', { name: '보고서 만들기', exact: true }).first().waitFor({ state: 'visible', timeout: 15000 });
+    await rep.goto(`${home}/reports`);
+    await rep.getByText('아직 보고서가 없습니다', { exact: true }).waitFor({ timeout: 15000 });
     await rep.screenshot({ path: path.join(OUT, '27-reports-1280-first.png') });
-    // With no saved report 보고서 만들기 is the page's primary action; it opens the create popup.
+    // With no saved report 보고서 만들기 is the page's one strong action; it opens a small window that shows the numbers first.
     await geometry(rep, 'reports 1280', 'button:has-text("보고서 만들기"):visible');
     await axePage(rep, 'reports 1280');
-    await rep.getByRole('button', { name: '보고서 만들기', exact: true }).first().click();
-    await rep.locator('#report-title').waitFor({ timeout: 15000 });
+    const makeReport = await startReportCreate(rep);
     await rep.screenshot({ path: path.join(OUT, '28-report-create-1280.png') });
-    await rep.locator('#report-title').fill('완주 여정 결과 보고서');
-    await rep.getByRole('button', { name: '보고서 만들기', exact: true }).last().click();
-    await rep.getByText(/보고서 초안을 만들었습니다/).first().waitFor({ timeout: 15000 });
-    // Reports are tabs now: the new report's tab opens its document (there is no 내용 보기 button).
-    await selectSavedReport(rep, /완주 여정 결과 보고서/); // the tabs sit in the folded 「보고서 이력」
+    await makeReport.getByRole('button', { name: '보고서 만들기', exact: true }).click();
+    const reportTitle = `${eventName} 결과 보고서`;
+    await reportCreated(rep, reportTitle);
     await rep.locator('#report-detail').waitFor({ timeout: 15000 });
     await rep.screenshot({ path: path.join(OUT, '29-report-detail-1280.png'), fullPage: true });
     // 2026-12-23 (owner 시안): the saved report is a slide deck; its data slide prints the frozen check-in count.
-    const made = (await snapshot()).reports.find(report => report.title === '완주 여정 결과 보고서');
+    const made = (await snapshot()).reports.find(report => report.title === reportTitle);
     const deck = await rep.context().newPage();
-    await deck.goto(`${baseUrl}/console/events/${encodeURIComponent(eventId)}/reports/${made.id}/slides`);
+    await deck.goto(`${home}/reports/${made.id}/slides`);
     check('report snapshot counts the real check-in', made.snapshot.metrics.checked === 1 && made.snapshot.metrics.inside === 1
       && /1명\s*QR 체크인 참가자/.test(await deck.getByRole('main', { name: '슬라이드' }).innerText()));
     await deck.close();
+    await rep.close();
 
-    // ---- 20. LIVE→ENDED with the intake still open (server permits it) ----
+    // ---- 20. LIVE→ENDED: ending the event closes applications with it ----
     const peopleBefore = (await snapshot()).participants.length;
-    const stageCardLive = await openStageFold(login);
-    check('ENDED transition is offered while the intake is still open',
-      (await stageCardLive.getByRole('button', { name: '「종료」로 바꾸기', exact: true }).count()) === 1
-      && (await stageCardLive.locator('[role="note"]', { hasText: '아직 못 바꿔요' }).count()) === 0);
+    check('applications are still open right before the end', (await snapshot()).registrationOpen === true);
     const toEnded = await startStageTransition(login, '종료');
-    await login.screenshot({ path: path.join(OUT, '30a-stage-to-ended-open-1280.png') });
-    await finishStageTransition(toEnded.card, toEnded.confirm, '종료');
-    check('LIVE→ENDED persists with registrationOpen still true',
-      (await eventRow()).payload.stage === 'ENDED' && (await snapshot()).registrationOpen === true);
-    const endedOverview = await login.context().newPage();
-    await endedOverview.goto(`${baseUrl}/console/events/${encodeURIComponent(eventId)}`);
-    await endedOverview.getByText('공개 접수 종료 · 접수 설정 열림', { exact: false }).waitFor();
-    check('ENDED overview distinguishes closed public intake from the still-open setting',
-      (await endedOverview.getByText('접수 중', { exact: true }).count()) === 0
-      && (await endedOverview.getByText('공개 접수 종료 · 접수 설정 열림', { exact: false }).count()) === 1);
-    await endedOverview.close();
-    await login.goto(registrationUrl);
-    await login.locator('#registration-band-title').waitFor({ timeout: 15000 });
-    await login.locator(BAND + ' p[role="note"]', { hasText: '종료된 행사에서는 신청을 받을 수 없습니다' }).first().waitFor({ timeout: 15000 });
-    check('ENDED-open intake names the closed public route', true);
-    check('ENDED-open note labels the public acceptance',
-      (await login.locator(BAND + ' p[role="note"]', { hasText: '공개 접수: 닫힘' }).count()) >= 1);
-    check('ENDED-open 참가 접수 offers no publish or open button',
-      (await login.getByRole('button', { name: /^(양식 게시|양식 게시·접수 열기|양식 다시 게시|변경 게시|접수 열기)$/ }).count()) === 0);
-    await login.screenshot({ path: path.join(OUT, '30b-intake-ended-note-1280.png') });
-    // W11: the impossible publish is named on 신청 양식 (changes or not), where publishing lives.
-    await login.goto(`${baseUrl}/console/events/${encodeURIComponent(eventId)}/form`);
-    await login.locator('#form-consent').waitFor({ timeout: 15000 });
-    check('ENDED-open names the impossible publish inline on 신청 양식',
-      (await login.getByText('종료된 행사에서는 양식을 게시할 수 없습니다. 접수를 닫은 뒤 보관하세요.').count()) === 1);
-    await login.goto(registrationUrl);
-    await login.locator('#registration-band-title').waitFor({ timeout: 15000 });
-    // Public ENDED-open: entry hides the signup link, register hides the form.
+    await login.screenshot({ path: path.join(OUT, '30a-stage-to-ended-1280.png') });
+    await axePage(login, 'closing window 1280');
+    await finishStageTransition(login, toEnded);
+    check('ending persists and applications end with it',
+      (await eventRow()).payload.stage === 'ENDED' && (await snapshot()).registrationOpen !== true);
+    await login.goto(home);
+    await login.locator('#event-stage [aria-current="step"]').getByText('종료').waitFor({ timeout: 15000 });
+    check('the home of an ended event offers no further step', await login.locator('[data-stage-next]').count() === 0);
+    await login.goto(`${home}/form`);
+    await linkRow.getByText('끝난 행사라서 신청을 받을 수 없습니다.', { exact: true }).waitFor({ timeout: 15000 });
+    check('양식 설정 says why nobody can apply and offers no opening',
+      await login.locator('[data-intake="open"], [data-intake="link"]').count() === 0);
+    await login.screenshot({ path: path.join(OUT, '30b-form-ended-1280.png') });
+    // Public pages after the end: the entry hides the application link, the application page hides the form.
     const pubEnded = await browser.newContext({ viewport: { width: 390, height: 844 } });
     const pubEndedEntry = await pubEnded.newPage();
     await pubEndedEntry.goto(`${baseUrl}/event/${encodeURIComponent(eventSlug)}`);
     await pubEndedEntry.getByText('종료된 행사입니다.', { exact: true }).first().waitFor({ timeout: 15000 });
-    check('ENDED-open entry no longer offers a signup link',
+    check('the entry of an ended event no longer offers an application link',
       (await pubEndedEntry.getByRole('link', { name: '참가 신청하기' }).count()) === 0);
     await pubEndedEntry.screenshot({ path: path.join(OUT, '30c-entry-ended-closed-390-first.png') });
     const pubEndedReg = await pubEnded.newPage();
     await pubEndedReg.goto(`${baseUrl}/event/${encodeURIComponent(eventSlug)}/register`);
     await pubEndedReg.getByText('종료된 행사입니다.', { exact: true }).first().waitFor({ timeout: 15000 });
-    check('ENDED-open register renders the closed state, not a live form',
-      (await pubEndedReg.locator('form.registration-form').count()) === 0);
+    check('the application page of an ended event renders the closed state, not a live form',
+      (await pubEndedReg.locator('form[data-ask]').count()) === 0);
     await pubEndedReg.screenshot({ path: path.join(OUT, '30d-register-ended-closed-390.png') });
     await pubEnded.close();
     // Server authority: direct signup in ENDED fails 409 and persists nothing.
@@ -789,16 +723,11 @@ async function main() {
       check('rejected signup persists no participant',
         (await snapshot()).participants.length === peopleBefore);
     }
-    // Intake can still be closed from ENDED through the same UI.
-    await login.getByRole('button', { name: '접수 닫기', exact: true }).click();
-    // The confirmation is an inline "실행 확인" group, not a dialog.
-    await login.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]').getByRole('button', { name: '접수 닫기', exact: true }).click();
-    await login.getByText('접수를 닫았습니다').first().waitFor({ timeout: 15000 });
-    check('intake closed through 참가 접수 UI in ENDED', (await snapshot()).registrationOpen === false);
+    // 보관 is a separate later step that starts from 결과 보고서.
     const toArchive = await startStageTransition(login, '보관');
-    await login.screenshot({ path: path.join(OUT, '30-stage-to-보관-1280.png') });
-    await finishStageTransition(toArchive.card, toArchive.confirm, '보관');
-    check('event reaches ARCHIVED through the overview stage card', (await eventRow()).payload.stage === 'ARCHIVED');
+    await login.screenshot({ path: path.join(OUT, '30-stage-to-archive-1280.png') });
+    await finishStageTransition(login, toArchive);
+    check('event reaches ARCHIVED from 결과 보고서', (await eventRow()).payload.stage === 'ARCHIVED');
     await login.screenshot({ path: path.join(OUT, '31-stage-archived-1280.png') });
     // Closed public state: registration no longer accepts (reliable marker, no fixed sleep).
     const closed = await browser.newContext({ viewport: { width: 390, height: 844 } });
@@ -807,7 +736,7 @@ async function main() {
     await closedPage.getByRole('heading', { name: '신청할 수 없는 행사입니다' }).waitFor({ timeout: 15000 });
     await closedPage.screenshot({ path: path.join(OUT, '32-register-closed-390.png') });
     check('closed event no longer offers a live signup form',
-      (await closedPage.locator('form.registration-form').count()) === 0);
+      (await closedPage.locator('form[data-ask]').count()) === 0);
     await closed.close();
 
     check('no unexpected browser runtime errors', errors.length === 0);
@@ -853,16 +782,16 @@ async function main() {
         } : null,
         disclosures: [
           'isolated synthetic accounts (agency owner + staff) seeded with an isolated-test-only password; logins driven through the rendered login form',
-          'ONE subject event created through the rendered create dialog; every setting, desk, assignment, approval, check-in, report, and stage transition driven through rendered UI on the same isolated API/PostgreSQL and the same production Next build',
+          'ONE subject event created through the rendered create window; every setting, gate, approval, check-in, report, and stage transition driven through rendered UI on the same isolated API/PostgreSQL and the same production Next build (the staff assignment alone uses its retained command)',
           'QR reads are software simulation, not camera scans: each participant-rendered SVG QR is rasterized in-browser and decoded with jsQR, compared by sha256 to the server-issued subject ticket in memory, and the decoded value is typed into the staff form; no raw bearer is logged (phones masked, ticket hashes compared, never printed)',
           'first staff scan response replaced with intercepted 502 after a real 200 commit (simulated loss); both request bodies and command ids captured and compared, exactly one persisted check asserted',
           'staff ticket entry is manual typing of the decoded bearer (simulated QR read); input masked as password dots for failure screenshots only, value asserted separately and restored',
           'QR images necessarily encode synthetic bearers of the dropped disposable schema; no raw bearer appears in logs',
           'usable-ticket re-check (manual, same in-tab bearer, no new persistence): transient 500 keeps the mounted QR with a retry path; definitive 404 clears the bearer and ends the stale QR without reload; cancellation plus re-approval proven at 320/390 — reinstatement rotates the bearer (old decoded QR stays rejected at the desk with no IN), and the cleared device lands on missing without resurrection (mock-SMS events honestly offer no recovery link; production shows it)',
           'cancelled-ticket staff scan proven rejected with no extra IN record, using the same decoded rendered QR',
-          'LIVE→ENDED with the intake still open covered end-to-end (settings UI permits it, server persists it): public entry and register provably render the closed state, direct API signup provably 409s with no persisted participant, then intake closed through the same UI before ARCHIVED',
-          'intake distinguishes the stored setting from public acceptance outside READY/LIVE (stored line carries the (설정) qualifier, acceptance lines carry the 공개 접수: 닫힘 label, DRAFT publish success names the remaining stage step, ENDED publish is disabled with the reason inline; READY/LIVE wording kept verbatim for the flows asserting on it)',
-          'keyboard paths use real key presses throughout: pending re-check reached by Tab cycling (up to 40 Tabs) + Enter, intake stage link reached by Shift+Tab from the consent field + Enter, usable re-check and staff retry driven by click only',
+          'LIVE→ENDED closes applications in the same press: public entry and application page provably render the closed state, direct API signup provably 409s with no persisted participant, then the event is archived from 결과 보고서',
+          'opening applications is one window (how many, approval, contact, consent notice, confirm): nothing is stored before the last press, which also moves the event to 준비',
+          'keyboard paths use real key presses throughout: pending re-check reached by Tab cycling (up to 40 Tabs) + Enter, the home task that opens applications reached by Tab + Enter, usable re-check and staff retry driven by click only',
           'no fixed sleeps on loaded/closed-state assertions; every readiness gate waits on a rendered marker',
           'Chromium only; no real device, Safari, screen-reader listening, real messages, or customer acceptance',
         ],

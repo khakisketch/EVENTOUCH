@@ -6,7 +6,8 @@ const { source: axeSource } = require('axe-core');
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
-const { openSheetManage } = require('./ui-journey-helpers.cjs');
+const { openSheetManage, atStep, pressStep, closeStep } = require('./ui-journey-helpers.cjs');
+const { personButton } = require('./roster-filter-helpers.cjs');
 
 async function main() {
   if (!process.env.EVENTOUCH_CAPTURE_ROOT) throw new Error('Set a private EVENTOUCH_CAPTURE_ROOT');
@@ -39,7 +40,7 @@ async function main() {
       await route.fulfill({ response, json: body });
     });
     await page.goto(`${f.baseUrl}/console/events/${f.eventId}/participants${mode === 'concurrent' ? '' : '?ticket=review'}`);
-    await page.getByRole('heading', { name: '참가자' }).first().waitFor();
+    await page.getByRole('heading', { name: '참가자 명단', exact: true }).first().waitFor();
     await page.getByText('감사 참가자 1', { exact: true }).first().waitFor();
     await page.screenshot({ path: path.join(out, 'before-1280.png'), fullPage: true });
     const row = name => page.getByRole('row').filter({ hasText: name });
@@ -48,15 +49,15 @@ async function main() {
       await row('감사 참가자 4').getByText('상태 확인 안 됨', { exact: true }).waitFor();
       await row('감사 참가자 5').getByText('상태 확인 안 됨', { exact: true }).waitFor();
       assert.equal(await row('감사 참가자 6').count(), 0, 'cancelled registrations are not presented as actionable ticket reviews');
-      const search = page.getByRole('searchbox', { name: '이름·소속·연락처 검색' });
+      const search = page.locator('#roster-search');
       await search.fill('감사 참가자 1');
-      assert.equal(await page.getByText(/일부 티켓의 상태를 불러오지 못해 확인 목록에 함께 표시했습니다/).count(), 0, 'warning follows the active search scope');
+      assert.equal(await page.getByText(/일부 티켓의 상태를 읽지 못해 확인할 사람에 함께 넣었습니다/).count(), 0, 'warning follows the active search scope');
       await search.fill('');
-      await page.getByText(/일부 티켓의 상태를 불러오지 못해 확인 목록에 함께 표시했습니다/).waitFor();
-      const details = page.getByRole('button', { name: '감사 참가자 4 참가자 상세' }).first();
+      await page.getByText(/일부 티켓의 상태를 읽지 못해 확인할 사람에 함께 넣었습니다/).waitFor();
+      const details = personButton(page, '감사 참가자 4');
       await details.focus();
       await page.keyboard.press('Enter');
-      await page.getByText(/최신 목록을 새로고침한 뒤 다시 확인하세요/).waitFor();
+      await page.getByText(/티켓 상태를 읽지 못했습니다/).first().waitFor();
       await openSheetManage(page);
       const reissue = page.getByRole('button', { name: '티켓 재발급', exact: true });
       assert.equal(await reissue.isDisabled(), true);
@@ -66,9 +67,9 @@ async function main() {
       await row('감사 참가자 1').getByText('티켓 만료', { exact: true }).waitFor({ timeout: 5000 });
       await row('감사 참가자 2').getByText('티켓 철회', { exact: true }).waitFor();
       await row('감사 참가자 3').getByText('티켓 정보 확인 필요', { exact: true }).waitFor();
-      await row('감사 참가자 7').getByText('취소 상태 확인 필요', { exact: true }).waitFor({ timeout: 5000 });
-      await page.getByRole('button', { name: '감사 참가자 7 참가자 상세' }).first().click();
-      await page.getByText(/신청 상태와 취소 기록이 일치하지 않습니다/).waitFor();
+      await row('감사 참가자 7').getByText('취소 기록 확인 필요', { exact: true }).waitFor({ timeout: 5000 });
+      await personButton(page, '감사 참가자 7').click();
+      await page.getByText(/신청 상태와 취소 기록이 서로 다릅니다/).waitFor();
       await openSheetManage(page); // a role query skips a closed disclosure, so open it before asserting absence
       assert.equal(await page.getByRole('button', { name: '티켓 재발급', exact: true }).count(), 0, 'the server refuses a conflicted ticket, so the drawer does not offer it');
       await page.getByRole('button', { name: '닫기', exact: true }).last().click();
@@ -92,25 +93,25 @@ async function main() {
       assert.equal(await readerPage.getByRole('button', { name: '티켓 재발급' }).count(), 0, 'read-only operators can review reasons without reissue authority');
       await reader.close();
     } else if (mode === 'concurrent') {
-      await page.getByRole('button', { name: '감사 참가자 4 참가자 상세' }).first().click();
+      await personButton(page, '감사 참가자 4').click();
       await openSheetManage(page);
       await page.getByRole('button', { name: '티켓 재발급', exact: true }).click();
-      const dialog = page.getByRole('dialog', { name: '티켓 재발급' });
+      const ask = await atStep(page, 'confirm');
       const changed = await read(), originalTicket = changed.participants[3].ticket;
       changed.participants[3].cancelled = true;
       await f.harness.database.query('UPDATE event_workspaces SET payload=$2::jsonb, revision=revision+1 WHERE event_id=$1', [f.eventId, JSON.stringify(changed)]);
-      await dialog.getByRole('button', { name: '기존 티켓 무효화 및 재발급' }).click();
-      await dialog.getByText(/티켓이나 참가 상태가 바뀌어 이 재발급 요청을 중단했습니다/).waitFor();
+      await ask.getByRole('button', { name: '새 티켓 발급', exact: true }).click();
+      await (await atStep(page, 'changed')).getByText(/새로 발급하지 않았습니다/).waitFor();
       assert.equal((await read()).participants[3].ticket, originalTicket, 'concurrent cancellation flag cannot mint a ticket');
-      await dialog.getByRole('button', { name: '최신 참가자 정보 보기' }).click();
-      await page.getByText(/신청 상태와 취소 기록이 일치하지 않습니다/).waitFor();
+      await pressStep(page, 'changed', '최신 정보 보기');
+      await page.getByText(/신청 상태와 취소 기록이 서로 다릅니다/).waitFor();
       await openSheetManage(page); // same
       assert.equal(await page.getByRole('button', { name: '티켓 재발급', exact: true }).count(), 0, 'the server refuses a conflicted ticket, so the drawer does not offer it');
     } else {
-      await page.getByRole('button', { name: '감사 참가자 1 참가자 상세' }).first().click();
+      await personButton(page, '감사 참가자 1').click();
       await openSheetManage(page);
       await page.getByRole('button', { name: '티켓 재발급', exact: true }).click();
-      const dialog = page.getByRole('dialog', { name: '티켓 재발급' });
+      const ask = await atStep(page, 'confirm');
       let oldServer = true;
       await page.route('**/api/events/*/commands', route => {
         const body = route.request().postDataJSON();
@@ -120,16 +121,17 @@ async function main() {
         }
         return route.continue();
       });
-      await dialog.getByRole('button', { name: '기존 티켓 무효화 및 재발급' }).click();
-      await dialog.getByText('현재 서버에서는 티켓 상태를 확인해 재발급할 수 없습니다. 조직 관리자에게 업데이트를 문의하세요.').waitFor();
+      await ask.getByRole('button', { name: '새 티켓 발급', exact: true }).click();
+      await ask.getByText('지금 서버에서는 티켓을 새로 발급할 수 없습니다. 조직 관리자에게 알려 주세요.').waitFor();
       assert.equal((await read()).participants[0].ticket, w.participants[0].ticket, 'an old server rejects before reissue');
-      await dialog.getByRole('button', { name: '기존 티켓 무효화 및 재발급' }).click();
-      await dialog.getByText('새 티켓을 발급했습니다. 링크를 복사해 해당 참가자에게 전달하세요.').waitFor();
-      await dialog.getByRole('button', { name: '링크 확인 완료', exact: true }).click();
-      await dialog.getByRole('button', { name: '확인 완료', exact: true }).click();
+      await ask.getByRole('button', { name: '새 티켓 발급', exact: true }).click();
+      const issued = await atStep(page, 'issued');
+      await issued.getByRole('button', { name: '링크 복사', exact: true }).click();
+      await issued.getByRole('button', { name: '복사했습니다', exact: true }).waitFor();
+      await closeStep(page);
       await row('감사 참가자 1').waitFor({ state: 'hidden', timeout: 5000 });
       await page.getByText('감사 참가자 2', { exact: true }).first().waitFor();
-      assert.equal(await page.getByText('티켓이 만료됐습니다.', { exact: false }).count(), 0, 'successful reload does not retain stale ticket state in the inspector');
+      assert.equal(await page.getByText('티켓의 기한이 지났습니다.', { exact: false }).count(), 0, 'successful reload does not retain stale ticket state in the inspector');
     }
     await page.addScriptTag({ content: axeSource });
     assert.deepEqual(await page.evaluate(async () => (await window.axe.run(document)).violations.filter(v => ['serious', 'critical'].includes(v.impact))), []);

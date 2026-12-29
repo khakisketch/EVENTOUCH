@@ -55,7 +55,7 @@ async function main() {
     await laptop2.addCookies(await laptop1.cookies());
 
     // 노트북 2: 화면을 열어 두기만 한다.
-    const screens = { entry: '/operations', roster: '/participants', home: '', booths: '/booths', notices: '/content', programs: '/programs?view=all', setup: '/operations?setup=1' };
+    const screens = { entry: '/operations', roster: '/participants', home: '', booths: '/booths', notices: '/content', programs: '/live-board', setup: '/operations?setup=1' };
     await Promise.all(Object.entries(screens).map(([key, address]) => open(laptop2, key, address)));
     await pages.get('entry').getByText(/^입장 받는 중$/).first().waitFor();
     for (const page of pages.values()) await page.evaluate(() => { window.__neverReloaded = true; });
@@ -84,7 +84,7 @@ async function main() {
       appears('roster', (now) => now !== before.roster, 'the entry in the roster'),
       appears('home', (now) => /참가 확정\s*\d+명 중 1명 입장/u.test(now), 'the number admitted'),
     ]));
-    assert.ok(!(await pages.get('entry').getByRole('region', { name: '데스크 현황' }).first().innerText()).includes(person.name), 'laptop 2 still lists only its own scans');
+    assert.ok(!(await pages.get('entry').getByRole('region', { name: '최근 처리' }).first().innerText()).includes(person.name), 'laptop 2 still lists only its own scans');
     await pages.get('entry').getByText(/^입장 받는 중$/).first().waitFor();
     pass('a scan on laptop 1 changes the numbers, the roster and the event home on laptop 2 by itself');
 

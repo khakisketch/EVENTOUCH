@@ -22,6 +22,8 @@ let stage = 'setup';
     page.on('pageerror', e => errors.push(e.message));
     let accept = false; page.on('dialog', d => accept ? d.accept() : d.dismiss());
     const base = `${f.baseUrl}/console/events/${f.eventId}`;
+    const search = page.locator('#roster-search');
+    const bar = page.locator('[data-selection-bar]');
     const shot = async name => page.screenshot({path:path.join(out, name)});
     const a11y = async () => {
       await page.mouse.move(0, 0);
@@ -31,26 +33,18 @@ let stage = 'setup';
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth + 2), 'no document overflow');
     };
     stage = 'overview';
-    await page.goto(base); await page.locator('#event-metrics-heading').waitFor();
-    await page.locator('#event-metrics-heading').waitFor();
-    assert.equal(await page.getByRole('navigation',{name:'주요 메뉴'}).getByRole('link',{name:'명단 가져오기',exact:true}).count(),0);
-    const analysisOrder = await page.evaluate(()=> {
-      // 기간 분석은 전용 화면(결과 보고서 묶음)이 맡고, 운영 현황에 분석을 펼쳐 두지 않는다. 행사 전에는 신청 카드 안에 링크 한 줄만 있고,
-      // 진행 중 개요(이 감사의 행사)에는 링크도 없다(2026-11-29: 기간 분석은 결과에서 들어간다). 어느 단계든 두 번 나오지 않고 보드 밖에 없다.
-      const board=document.querySelector('[aria-labelledby="event-metrics-heading"]');
-      const links=[...document.querySelectorAll('main a')].filter(n=>/^기간 분석 보기/.test(n.textContent.trim()));
-      const inlineAnalysis=[...document.querySelectorAll('main summary')].filter(n=>n.textContent.includes('기간 분석')).length;
-      return !!board && links.length<=1 && links.every(link=>board.contains(link)) && inlineAnalysis===0;
-    });
-    assert.equal(analysisOrder,true);
+    // 행사 홈은 지금 할 일과 사람 수만 보인다. 숫자를 나눠 보는 곳은 「통계」 한 곳이다.
+    await page.goto(base); await page.locator('[data-event-home]').waitFor();
+    assert.equal(await page.locator('#console-rail-nav').getByRole('link',{name:'명단 가져오기',exact:true}).count(),0);
+    assert.equal(await page.locator('main').getByText('기간 분석',{exact:false}).count(),0);
     await shot('overview-1280.png'); await a11y();
     stage = 'roster direct actions and filter retention';
     await page.goto(base+'/participants');
-    await page.getByRole('checkbox',{name:'감사 참가자 1 선택',exact:true}).check();
-    await page.getByRole('button',{name:'그룹 변경',exact:true}).waitFor();
-    assert.equal(await page.locator('summary').filter({hasText:'선택 작업'}).count(),0);
-    await page.getByRole('button',{name:'신청 취소',exact:true}).waitFor();
-    await page.getByRole('searchbox', { name: '이름·소속·연락처 검색' }).fill('감사 참가자 1');
+    await page.getByRole('checkbox',{name:'감사 참가자 1 고르기',exact:true}).check();
+    for (const id of ['#roster-group-selected','#roster-send-message','#roster-cancel-selected']) await bar.locator(id).waitFor();
+    assert.match(await bar.locator('#roster-group-selected').innerText(),/그룹 바꾸기/);
+    assert.match(await bar.locator('#roster-cancel-selected').innerText(),/신청 취소/);
+    await search.fill('감사 참가자 1');
     await shot('roster-actions-1280.png'); await a11y();
     stage = 'modal file drop and guarded close';
     await page.getByRole('button',{name:'명단 가져오기',exact:true}).click();
@@ -65,7 +59,9 @@ let stage = 'setup';
     await shot('import-columns-1280.png');
     await modal.getByRole('status').filter({hasText:/등록할 수 있습니다/}).waitFor();
     await modal.getByRole('button',{name:'닫기',exact:true}).click();
-    await modal.getByRole('button',{name:'계속 작성하기',exact:true}).click();
+    const quit = page.getByRole('alertdialog').filter({hasText:'가져오기를 그만둘까요?'});
+    await quit.getByRole('button',{name:'계속하기',exact:true}).click();
+    await quit.waitFor({state:'detached'});
     assert.equal(await modal.isVisible(),true,'canceling dismissal retains the file and mapping');
     await page.setViewportSize({width:390,height:844});
     await shot('import-modal-390.png'); await a11y();
@@ -73,11 +69,11 @@ let stage = 'setup';
     await shot('import-modal-1280.png'); await a11y();
     accept=true;
     await modal.getByRole('button',{name:'닫기',exact:true}).click();
-    await modal.getByRole('button',{name:'가져오기 닫기',exact:true}).click();
+    await quit.getByRole('button',{name:'그만두기',exact:true}).click();
     await modal.waitFor({state:'hidden'});
     assert.equal(await page.getByRole('button',{name:'명단 가져오기',exact:true}).evaluate(el=>el===document.activeElement),true,'modal dismissal restores the trigger focus');
-    assert.equal(await page.getByRole('searchbox', { name: '이름·소속·연락처 검색' }).inputValue(),'감사 참가자 1');
-    assert.equal(await page.getByRole('checkbox',{name:'감사 참가자 1 선택',exact:true}).isChecked(),true);
+    assert.equal(await search.inputValue(),'감사 참가자 1');
+    assert.equal(await page.getByRole('checkbox',{name:'감사 참가자 1 고르기',exact:true}).isChecked(),true);
     stage = 'import commit response loss and status lookup';
     await page.getByRole('button',{name:'명단 가져오기',exact:true}).click();
     await modal.locator('input[type=file]').setInputFiles({name:'people.csv',mimeType:'text/csv',buffer:Buffer.from('이름,연락처,소속\n합성 반영,01000008888,합성 기관')});
@@ -101,8 +97,7 @@ let stage = 'setup';
     stage = 'message step navigation';
     // Reopened 2026-11-24 (owner: 시안 A): one sentence with three pills opening folded panels. Panels
     // neither hide nor gate each other, and 발송 검토 keeps every validation.
-    await page.goto(base+'/messages'); await page.locator('#message-compose-open').click();
-    await page.waitForFunction(()=>document.activeElement?.id==='campaign-method-title');
+    await page.goto(base+'/messages/compose'); await page.locator('#campaign-method-title').waitFor();
     assert.equal(await selectedRecipients(page), 0);
     // V3.3: step 2 (and its 발송 검토) opens only once someone is chosen; the empty state keeps 다음 disabled with its reason.
     assert.equal(await page.locator('#campaign-submit').isDisabled(),true,'empty recipients keep the review action disabled');
