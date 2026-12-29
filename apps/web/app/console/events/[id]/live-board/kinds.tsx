@@ -19,7 +19,7 @@ export const MAKE_CHOICES: Array<{ id: MakeKind | "scene"; look: CardKind; title
   { id: "vote", look: "poll", title: "투표", note: "보기 가운데 하나를 고르게 합니다" },
   { id: "qna", look: "qa", title: "Q&A", note: "질문을 받아 고른 것만 보여 줍니다" },
   { id: "rate", look: "survey", title: "만족도 평가", note: "별점과 의견을 받습니다" },
-  { id: "scene", look: "scene", title: "직접 꾸민 화면", note: "글과 사진으로 만듭니다" },
+  { id: "scene", look: "scene", title: "직접 꾸민 화면", note: "글과 사진, 가지고 있는 PPT로 만듭니다" },
 ];
 
 /** 「어느 화면에 띄울까요?」에서 참가자 휴대폰 줄의 설명. */
