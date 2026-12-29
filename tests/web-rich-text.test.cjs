@@ -135,7 +135,8 @@ test('every attendee surface renders the body the same safe way; the board shows
   assert.match(tiles, /imageSrc: \(fileId\) => `\/api\/public\/events\/\$\{encodeURIComponent\(slug\)\}\/files\/\$\{encodeURIComponent\(fileId\)\}`/, 'story file route');
   assert.doesNotMatch(stories, /\{story\.body\}/, 'the story never prints the raw body');
   assert.match(fs.readFileSync(path.join(WEB, 'app/event/[slug]/GuideNoticeList.tsx'), 'utf8'), /<RichText source=\{notice\.body\} imageSrc=\{imageSrc\} \/>/, 'guide notice list');
-  assert.equal((board.match(/richPlainText\(notice\.body\)/g) || []).length, 2, 'selected and cycling notice frames');
+  // 2026-12-28: only a notice that was put on the screen is drawn; the page shown otherwise turns no notices.
+  assert.equal((board.match(/richPlainText\(notice\.body\)/g) || []).length, 1, 'the notice put on the screen');
   assert.doesNotMatch(board, /\{notice\.body\}/);
   assert.doesNotMatch(page + home + stories + tiles, /dangerouslySetInnerHTML/);
 });

@@ -86,7 +86,7 @@ const STANDING: Record<Exclude<ScreenContent["kind"], "program" | "base">, strin
 /** 아무것도 띄우지 않을 때 나올 화면으로 고를 수 있는 것. */
 export const STANDING_CHOICES = [
   { kind: "welcome", title: "환영 화면", note: "행사 이름과 날짜가 나옵니다" },
-  { kind: "rotation", title: "번갈아 나오는 화면", note: "공지사항, 시간표, 행사장 이름이 차례로 나옵니다" },
+  { kind: "rotation", title: "번갈아 나오는 화면", note: "시간표와 행사장 이름이 차례로 나옵니다" },
   { kind: "timetable", title: "일정표", note: "오늘 일정이 나옵니다" },
   { kind: "attendance", title: "입장 현황", note: "입장한 사람 수가 나옵니다" },
 ] as const;

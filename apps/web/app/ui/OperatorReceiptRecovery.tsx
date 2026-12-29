@@ -68,7 +68,8 @@ export default function OperatorReceiptRecovery({ currentEventId, currentEventNa
   const [ticketRecovery, setTicketRecovery] = useState<TicketRecovery | null>(null);
   const [cancellationReviewRecovery, setCancellationReviewRecovery] = useState<CancellationReviewRecovery | null>(null);
   const [openTicketRecovery, setOpenTicketRecovery] = useState<TicketRecovery | null>(null);
-  const [message, setMessage] = useState<{ userId: string; organizationId: string; text: string; href?: string } | null>(null);
+  /** about: a line about a request that is still in the list; it goes away together with that request. */
+  const [message, setMessage] = useState<{ userId: string; organizationId: string; text: string; href?: string; about?: string } | null>(null);
   useEffect(() => {
     const update = () => { setItems(visibleOperatorReceipts()); setStorageAvailable(operatorReceiptStorageAvailable()); setSharingAvailable(operatorReceiptSharingAvailable()); };
     update();
@@ -85,7 +86,8 @@ export default function OperatorReceiptRecovery({ currentEventId, currentEventNa
     (!onlyCommandId || (item.commandId === onlyCommandId && (!currentEventId || item.eventId === currentEventId))) &&
     (!excludeCommandId || item.commandId !== excludeCommandId) &&
     !(onDrawPage && item.eventId === currentEventId && item.command === "draw.program.run")) : [];
-  const visibleMessage = context && message?.userId === context.userId && message.organizationId === context.organizationId ? message : null;
+  const visibleMessage = context && message?.userId === context.userId && message.organizationId === context.organizationId &&
+    (!message.about || mine.some((item) => item.commandId === message.about)) ? message : null;
   const visibleTicketRecovery = context && !snapshot.changed && ticketRecovery?.pointer.userId === context.userId &&
     ticketRecovery.pointer.organizationId === context.organizationId && ticketRecovery.contextKey === contextKey && mine.some(item => item.commandId === ticketRecovery.pointer.commandId) ? ticketRecovery : null;
   const activeTicketRecovery = context && !snapshot.changed && openTicketRecovery?.pointer.userId === context.userId &&
@@ -102,7 +104,8 @@ export default function OperatorReceiptRecovery({ currentEventId, currentEventNa
     setMessage(null);
     setTicketRecovery(null);
     setCancellationReviewRecovery(null);
-    const say = (text: string, href?: string) => setMessage({ userId: pointer.userId, organizationId: pointer.organizationId, text, href });
+    let about: string | undefined = pointer.commandId;
+    const say = (text: string, href?: string) => setMessage({ userId: pointer.userId, organizationId: pointer.organizationId, text, href, about });
     const path = pointer.eventId
       ? `/api/events/${encodeURIComponent(pointer.eventId)}/command-receipts/${encodeURIComponent(pointer.commandId)}`
       : `/api/command-receipts/${encodeURIComponent(pointer.commandId)}`;
@@ -174,6 +177,7 @@ export default function OperatorReceiptRecovery({ currentEventId, currentEventNa
           say("확인 목록을 갱신하지 못했습니다. 브라우저 저장 상태와 현재 계정, 처리 내역을 다시 확인하세요.");
           return;
         }
+        about = undefined;
         acknowledgeOperatorReceipt(pointer.commandId);
         // A mounted work surface may still hold the frozen request in memory.
         // Let that surface reconcile its own matching request after this

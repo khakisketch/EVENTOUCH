@@ -27,6 +27,9 @@ async function main() {
   try {
     const first = (await run('notice.save', { title: '동문 입장 안내', body: '동문 데스크에서 티켓을 확인합니다.', published: true })).notice;
     const second = (await run('notice.save', { title: '파트너 세션 안내', body: '두 번째 세션은 그랜드홀에서 열립니다.', published: true })).notice;
+    // 아무것도 띄우지 않으면 시간표와 행사장이 번갈아 나온다. 게시만 한 공지는 TV에 나오지 않는다(owner 2026-12-28).
+    await run('program.save', { title: '개회사', date: '', start: '10:00', end: '10:30', place: '그랜드홀', description: '', published: true });
+    await run('venue.save', { name: '한빛 컨벤션', address: '', published: true });
     const draw = (await run('module.save', { type: 'draw', title: '파트너 무대 럭키드로우' })).module;
     await run('module.status', { id: draw.id, status: 'OPEN' });
     await run('display.set', { type: 'idle' });
@@ -40,7 +43,8 @@ async function main() {
     await heading.waitFor();
     const initial = await heading.innerText();
     const observedAt = Date.now();
-    assert.ok([first.title, second.title].includes(initial));
+    const usual = ['시간표', '오시는 길'];
+    assert.ok(usual.includes(initial), initial);
     const [fast] = await Promise.all([screen.waitForResponse(response => response.url() === publicUrl), screen.waitForTimeout(1400)]);
     assert.equal(fast.status(), 200);
     await fast.finished();
@@ -52,6 +56,8 @@ async function main() {
       await screen.waitForFunction(previous => document.querySelector('.display-frame h2')?.textContent !== previous, initial, { timeout: 7000 });
       assert.ok(Date.now() - observedAt >= 4000, 'ordinary rotation must allow time to read');
       const lastFrame = await heading.innerText();
+      assert.ok(usual.includes(lastFrame) && lastFrame !== initial, lastFrame);
+      for (const notice of [first, second]) assert.equal(await screen.getByText(notice.title, { exact: true }).count(), 0, 'a notice that was only published stays on phones');
       await screen.route(publicUrl, route => route.fulfill({ status: 503, contentType: 'application/json', body: '{}' }), { times: 1 });
       const staleFrame = screen.getByRole('status').filter({ hasText: '마지막 화면입니다' });
       await staleFrame.waitFor();

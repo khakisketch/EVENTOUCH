@@ -49,8 +49,14 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
   const { state, reload, stale } = useBoardData(eventId, FAILED, POLL_MS);
   const send = useRunCommand(eventId);
   const [part, setPart] = useState<Part | null>(null);
+  /** 주소가 열어 달라고 한 창. 고칠 수 있는 사람인지 읽은 뒤에 연다. */
+  const [wanted, setWanted] = useState<Part | null>(null);
   const [done, setDone] = useState("");
   const ready = state.kind === "ready" ? state : null;
+  const archived = String(ready?.event.stage ?? "").toUpperCase() === "ARCHIVED";
+  const can = (command: string) => ready !== null && !archived && canWriteEvent({ role: ready.model.role, userId: ready.model.userId, memberships: ready.model.memberships, eventId }, command);
+  const allowed: Record<Part, boolean> = { basics: can("event.basics.save"), look: can("attendee.page.save") || can("live.style.save"), schedule: can("program.save"), venue: can("venue.save") };
+  const opens = wanted !== null && allowed[wanted];
   const { settling, changed } = useSettling(ready ?? NO_TVS, reload, NO_TVS);
   const open = useCallback((next: Part | null) => { setDone(""); setPart(next); }, []);
 
@@ -62,8 +68,13 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
     url.searchParams.delete("open");
     url.hash = "";
     window.history.replaceState(window.history.state, "", url.pathname + url.search);
-    setPart(found.open);
+    setWanted(found.open);
   }, [router]);
+  useEffect(() => {
+    if (!ready || !wanted) return;
+    setWanted(null);
+    if (opens) setPart(wanted);
+  }, [ready, wanted, opens]);
 
   const parts = useMemo(() => (ready ? {
     schedule: parseSchedule(ready.workspace), venue: venueOf(ready.workspace), timetable: timetableOf(ready.workspace),
@@ -81,10 +92,6 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
   }
   const { model, event, workspace } = ready;
   const text = (key: string) => (typeof event[key] === "string" ? (event[key] as string) : "");
-  const archived = text("stage").toUpperCase() === "ARCHIVED";
-  const who = { role: model.role, userId: model.userId, memberships: model.memberships, eventId };
-  const can = (command: string) => !archived && canWriteEvent(who, command);
-  const allowed: Record<Part, boolean> = { basics: can("event.basics.save"), look: can("attendee.page.save") || can("live.style.save"), schedule: can("program.save"), venue: can("venue.save") };
   const eventName = model.eventName || text("name");
   const base = `/console/events/${encodeURIComponent(eventId)}`;
   const { schedule, venue, notices, hidden } = parts;

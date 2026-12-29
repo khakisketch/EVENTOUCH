@@ -48,7 +48,9 @@ function Ready({ eventId, pageId, render, data, stale, reload }: FrameProps & { 
   const frame = ({ description, actions, children }: FrameParts) => (
     <ConsolePage pageId={pageId} eventId={eventId} description={description} headerActions={actions}>
       <PageNotices done={done} onClear={() => setDone("")} stale={stale} onReload={reload} archived={archived} locked={!page.canEdit && "부스를 바꾸려면"} />
-      {facts.using ? children : pageId === "booths" ? (
+      {facts.using ? children : archived ? (
+        <ConsoleEmptyState title="부스를 쓰지 않은 행사입니다" description={facts.booths.length ? `만들어 둔 부스 ${facts.booths.length}곳과 방문 기록은 그대로 있습니다.` : undefined} />
+      ) : pageId === "booths" ? (
         <ConsoleEmptyState title="부스를 쓰지 않는 행사입니다" description={facts.booths.length ? `만들어 둔 부스 ${facts.booths.length}곳과 방문 기록은 그대로 있습니다. ${turnOn} 참가자 화면에 다시 나옵니다.` : `${turnOn} 참가자가 부스를 돌며 스탬프를 모을 수 있습니다.`} />
       ) : (
         <ConsoleEmptyState title="부스를 쓰지 않는 행사입니다" description="「부스」 화면에서 「부스 사용」을 켜면 여기도 쓸 수 있습니다." action={<ProductLink variant="secondary" href={consolePageHref("booths", eventId) ?? ""}>부스 화면으로 가기</ProductLink>} />

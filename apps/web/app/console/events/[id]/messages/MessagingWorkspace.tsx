@@ -950,7 +950,7 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
     // and the server rejects them; this keeps a stale in-flight path from
     // sending after a background refresh flips the stage.
     if (archived) {
-      throw new CommandFailure({ message: "보관된 행사는 읽기 전용입니다.", field: null });
+      throw new CommandFailure({ message: "보관한 행사라 볼 수만 있습니다.", field: null });
     }
     const response = await consoleFetch(`/api/events/${encodeURIComponent(eventId)}/commands`, {
       method: "POST",
@@ -1941,7 +1941,7 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
   // 미리 잠그고 이유를 밝힌다. messages 스코프가 없는 멤버십도 읽기 전용
   // 취급하며, 조회·기록 확인·내보내기는 그대로 둔다.
   const archived = state.stage === "ARCHIVED";
-  const archivedReason = "보관된 행사는 읽기 전용입니다";
+  const archivedReason = "보관한 행사라 볼 수만 있습니다";
   const messagesLocked = archived || !state.canWriteMessages;
   const compositionPending = Boolean(uncertainCreate) || busyAction === "campaign" || busyAction === "recipient-review" || checkingCreate || uncertainMmsUpload;
   const reviewRecipientsCurrent = !sendPending || recipientVersionsMatch(sendPending, state.participants);

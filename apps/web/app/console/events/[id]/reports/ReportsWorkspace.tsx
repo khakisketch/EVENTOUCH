@@ -9,6 +9,7 @@ import { useRouter } from "next/navigation";
 import { loginHrefForLocation } from "../../../../auth-redirect";
 import ConsolePage from "../../../console-ui/ConsolePage";
 import ConsoleFeedback from "../../../console-ui/ConsoleFeedback";
+import ConsoleNotice from "../../../console-ui/ConsoleNotice";
 import ConsoleFormActions from "../../../console-ui/ConsoleFormActions";
 import ConsoleConfirm from "../../../console-ui/ConsoleConfirm";
 import RowMenu, { type RowMenuItem } from "../../../console-ui/RowMenu";
@@ -595,7 +596,7 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
   ): Promise<boolean> {
     if (sendingRef.current) return false;
     if (permissionWriteLocked) {
-      setFailure({ message: "보관된 행사는 읽기 전용입니다." });
+      setFailure({ message: "보관한 행사라 볼 수만 있습니다." });
       return false;
     }
     const attempt = JSON.stringify([eventId, command, payload]);
@@ -884,8 +885,8 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
           {refreshFailure ? <ConsoleFeedback kind="error">{refreshFailure} 마지막으로 확인한 내용을 보이고 있습니다.</ConsoleFeedback> : null}
           {notice ? <ConsoleFeedback kind="success">{notice}</ConsoleFeedback> : null}
           {otherReportReceipt && !pendingReport ? <ConsoleFeedback kind="warning">이전 보고서의 처리 결과를 위에서 확인한 뒤 변경할 수 있습니다.</ConsoleFeedback> : null}
-          {state.archived ? <ConsoleFeedback kind="info">보관한 행사입니다. 보고서는 보고 저장할 수만 있습니다.</ConsoleFeedback>
-            : !canWriteReports ? <ConsoleFeedback kind="info">보고서를 보고 저장할 수 있습니다. 만들거나 고치려면 보고서 쓰기 권한이 필요합니다.</ConsoleFeedback> : null}
+          {state.archived ? <ConsoleNotice tone="info">보관한 행사입니다. 보고서는 보고 저장할 수만 있습니다.</ConsoleNotice>
+            : !canWriteReports ? <ConsoleNotice tone="info">보고서를 보고 저장할 수 있습니다. 만들거나 고치려면 보고서 쓰기 권한이 필요합니다.</ConsoleNotice> : null}
           {!reportSourcesAvailable ? (
             <ConsoleFeedback kind="warning">
               {missingSourceText} 자료를 확인할 수 없어 새 보고서를 만들 수 없습니다. 다시 확인해도 계속되면 조직 관리자에게 문의하세요.{" "}

@@ -81,6 +81,11 @@
   padding-block-start: var(--s2);
 }
 
+/* 버튼이 없는 창은 마지막 줄이 창의 끝이다. */
+.body:last-child {
+  padding-block-end: var(--s5);
+}
+
 .body > .question {
   margin: 0;
   font-size: var(--text-ask);
@@ -614,6 +619,10 @@
 
   .body {
     padding-inline: var(--s4);
+  }
+
+  .body:last-child {
+    padding-block-end: calc(var(--s4) + env(safe-area-inset-bottom));
   }
 
   .progress {

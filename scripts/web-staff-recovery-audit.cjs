@@ -10,8 +10,10 @@ const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
 const { startStalledResponseProxy } = require('./stalled-response-fixture.cjs');
-const { typeTicket, holdResults, closeSheet, codeField, readCode, confirmDeskDirection, holdResend, collect } = require('./audit-staff-direction.cjs');
+const { typeTicket, holdResults, closeSheet, codeField, readCode, confirmDeskDirection, holdResend, collect, openRecent } = require('./audit-staff-direction.cjs');
 let stage = 'setup';
+// An entrance that hands out name tags asks about the tag first, so its way on is 「인쇄 없이 다음」.
+const NEXT_PERSON = { name: /^(다음 참가자|인쇄 없이 다음)$/ };
 
 async function confirmInitialDesk(page) {
   // Reopened 2026-11-25: after a reload the tab remembers what was confirmed, so a changed
@@ -151,15 +153,16 @@ async function checkStaffReadRecovery(browser, fixture, participant, out) {
     assert.equal(scan.status(), 200);
     await result.waitFor({ timeout: 11000 });
     await proxy.waitForClosed(2);
-    await delayed.waitFor();
     assert.ok((await result.innerText()).includes(participant.name), 'a failed refresh keeps the confirmed scan result');
+    // The quiet read of this one event takes another road, so the delay notice clears itself and nobody has to press anything.
+    await delayed.waitFor({ state: 'hidden', timeout: 20000 });
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
     await page.screenshot({ path: path.join(out, 'staff-confirmed-refresh-timeout-390.png') });
-    proxy.setStalled(false);
-    await retry.click();
-    await delayed.waitFor({ state: 'hidden' });
     assert.ok(await result.isVisible(), 'refreshing leaves the last scan result on screen');
-    await page.getByRole('button', { name: '다음 참가자', exact: true }).click();
+    await page.getByRole('button', NEXT_PERSON).click();
+    await (await openRecent(page)).getByText(participant.name, { exact: true }).first().waitFor();
+    await closeSheet(page);
+    proxy.setStalled(false);
     await page.getByRole('button', { name: '코드 입력', exact: true }).waitFor();
     assert.equal(scans, 1, 'assignment recovery never repeats the scan');
     console.log('Staff: stalled hub and work reads recover; confirmed scan survives a stalled refresh and retry');
@@ -178,14 +181,14 @@ async function checkDeskDirectionRecovery(browser, fixture, participant, readWor
   page.setDefaultTimeout(12000);
   const entry = page.getByRole('button', { name: '입장 처리', exact: true });
   const ticket = page.locator('#staff-ticket');
-  const refresh = page.getByRole('button', { name: '데스크 상태 다시 확인', exact: true });
+  const refresh = page.getByRole('button', { name: '출입구 상태 다시 확인', exact: true });
   const setOpen = (open) => managerCommand('desk.set-open', { id: fixture.deskId, open });
   const checksBefore = (await readWorkspace()).checks.length;
   try {
     await context.addCookies([{ ...cookieForContext(fixture, 'staff'), url: fixture.baseUrl }]);
     await setOpen(false);
     await page.goto(`${fixture.baseUrl}/staff/events/${fixture.eventId}`);
-    await page.getByText('현재 데스크는 가동 중지 상태입니다.', { exact: false }).waitFor();
+    await page.getByText('지금은 받지 않는 출입구입니다.', { exact: false }).waitFor();
     await typeTicket(page, participant.ticket);
     assert.equal(await entry.isDisabled(), true, 'a stopped desk cannot start a scan');
     await closeSheet(page);
@@ -193,12 +196,12 @@ async function checkDeskDirectionRecovery(browser, fixture, participant, readWor
     await setOpen(true);
     await refresh.click();
     await confirmInitialDesk(page);
-    await page.getByText('이 데스크는 입장 처리합니다.', { exact: true }).waitFor();
+    await page.getByText('이 출입구는 입장을 처리합니다.', { exact: true }).waitFor();
     assert.equal(await readCode(page), participant.ticket);
     await codeField(page);
     assert.equal(await entry.isEnabled(), true);
 
-    await managerCommand('desk.save', { id: fixture.deskId, name: '합성 퇴장 데스크', action: 'OUT', mode: 'desk', confirmDirectionChange: true });
+    await managerCommand('desk.save', { id: fixture.deskId, name: '합성 퇴장 출입구', action: 'OUT', mode: 'desk', confirmDirectionChange: true });
     await setOpen(true);
     const [stale] = await Promise.all([
       page.waitForResponse(reply => reply.request().method() === 'POST' && reply.url().endsWith('/commands')),
@@ -240,9 +243,9 @@ async function checkDeskDirectionRecovery(browser, fixture, participant, readWor
 }
 
 async function checkCorrectionConflict(browser, fixture, participant, readWorkspace, managerCommand, out) {
-  await managerCommand('desk.save', { id: fixture.deskId, name: '합성 입장 데스크', action: 'IN', mode: 'desk', confirmDirectionChange: true });
+  await managerCommand('desk.save', { id: fixture.deskId, name: '합성 입장 출입구', action: 'IN', mode: 'desk', confirmDirectionChange: true });
   await managerCommand('desk.set-open', { id: fixture.deskId, open: true });
-  const { desk: exitDesk } = await managerCommand('desk.save', { name: '합성 퇴장 데스크', action: 'OUT', mode: 'desk', open: true });
+  const { desk: exitDesk } = await managerCommand('desk.save', { name: '합성 퇴장 출입구', action: 'OUT', mode: 'desk', open: true });
   const exitAccount = `audit-exit-${fixture.suffix}`;
   await fixture.helpers.insertAccount(fixture.harness.database, {
     orgId: fixture.helpers.LEGACY_ORG, id: exitAccount, role: 'STAFF', name: '퇴장 감사 스태프', email: `${exitAccount}@example.test`,
@@ -298,7 +301,7 @@ async function checkCorrectionConflict(browser, fixture, participant, readWorksp
         await entry.screenshot({ path: path.join(out, 'correction-conflict-390.png'), mask: [entry.locator('[data-ticket-full-code]')] });
       }
     }
-    await entry.getByRole('button', { name: '다음 참가자', exact: true }).click();
+    await entry.getByRole('button', NEXT_PERSON).click();
     assert.equal(await readCode(entry), '');
     await exit.getByRole('button', { name: '잘못 스캔했어요', exact: true }).click();
     await exit.getByLabel('정정 사유', { exact: true }).fill('퇴장 처리 위치를 잘못 확인했습니다');
@@ -319,7 +322,7 @@ async function checkCorrectionConflict(browser, fixture, participant, readWorksp
 // first, so the same request's rejection proves that it did not check in.
 async function checkUncertainDeskConflict(browser, fixture, people, readWorkspace, managerCommand, out) {
   for (const [index, verdict] of ['DESK_CLOSED', 'DESK_ACTION_CHANGED'].entries()) {
-    await managerCommand('desk.save', { id: fixture.deskId, name: '합성 입장 데스크', action: 'IN', mode: 'desk', confirmDirectionChange: true });
+    await managerCommand('desk.save', { id: fixture.deskId, name: '합성 입장 출입구', action: 'IN', mode: 'desk', confirmDirectionChange: true });
     await managerCommand('desk.set-open', { id: fixture.deskId, open: true });
     const context = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
     try {
@@ -347,7 +350,7 @@ async function checkUncertainDeskConflict(browser, fixture, people, readWorkspac
       if (verdict === 'DESK_CLOSED') {
         await managerCommand('desk.set-open', { id: fixture.deskId, open: false });
       } else {
-        await managerCommand('desk.save', { id: fixture.deskId, name: '합성 퇴장 데스크', action: 'OUT', mode: 'desk', confirmDirectionChange: true });
+        await managerCommand('desk.save', { id: fixture.deskId, name: '합성 퇴장 출입구', action: 'OUT', mode: 'desk', confirmDirectionChange: true });
         await managerCommand('desk.set-open', { id: fixture.deskId, open: true });
       }
       const [response] = await Promise.all([
@@ -358,7 +361,7 @@ async function checkUncertainDeskConflict(browser, fixture, people, readWorkspac
       assert.equal((await response.json()).code, verdict);
       assert.deepEqual(scans[1], scans[0], 'the exact frozen request must be retried');
       const failure = page.getByRole('region', { name: '스캔 실패', exact: true });
-      const refresh = failure.getByRole('button', { name: '데스크 상태 다시 확인', exact: true });
+      const refresh = failure.getByRole('button', { name: '출입구 상태 다시 확인', exact: true });
       await refresh.waitFor();
       assert.equal(await unknown.count(), 0, 'a definite desk verdict settles the unknown state');
       const before = await readWorkspace();
@@ -377,18 +380,18 @@ async function checkUncertainDeskConflict(browser, fixture, people, readWorkspac
       assert.equal((await readWorkspace()).checks.length, before.checks.length, 'refreshing must not process a scan');
       assert.equal(await readCode(page), people[index].ticket, 'recovery preserves the scanned ticket');
       if (verdict === 'DESK_CLOSED') {
-        await page.getByText('가동 중지된 데스크입니다.', { exact: false }).waitFor();
+        await page.getByText('지금은 받지 않는 출입구입니다.', { exact: false }).waitFor();
         await managerCommand('desk.set-open', { id: fixture.deskId, open: true });
-        await page.getByRole('button', { name: '데스크 상태 다시 확인', exact: true }).click();
-        await page.getByText('이 데스크는 입장 처리합니다.', { exact: true }).waitFor();
+        await page.getByRole('button', { name: '출입구 상태 다시 확인', exact: true }).click();
+        await page.getByText('이 출입구는 입장을 처리합니다.', { exact: true }).waitFor();
         await codeField(page);
         await page.getByRole('button', { name: '입장 처리', exact: true }).click();
       } else {
         await confirmDeskDirection(page, '퇴장');
-        await page.getByText('이 데스크는 퇴장 처리합니다.', { exact: true }).waitFor();
+        await page.getByText('이 출입구는 퇴장을 처리합니다.', { exact: true }).waitFor();
         // This person enters at another desk before the now-OUT desk can
         // explicitly handle their exit; refresh itself performs no write.
-        const { desk } = await managerCommand('desk.save', { name: '두 번째 합성 입장 데스크', action: 'IN', mode: 'desk', open: true });
+        const { desk } = await managerCommand('desk.save', { name: '두 번째 합성 입장 출입구', action: 'IN', mode: 'desk', open: true });
         await managerCommand('check.scan', { deskId: desk.id, expectedAction: 'IN', ticket: people[index].ticket });
         await codeField(page);
         await page.getByRole('button', { name: '퇴장 처리', exact: true }).click();
@@ -514,18 +517,18 @@ async function main() {
     await page.getByRole('button', { name: '입장 처리', exact: true }).click();
     await page.getByRole('alert').filter({ hasText: '업무 배정을 확인할 수 없습니다' }).waitFor();
     assert.match(await page.getByRole('region', { name: '스캔 결과 상세', exact: true }).innerText(), new RegExp(persons[1].name));
-    assert.equal(await page.getByRole('button', { name: '다음 참가자', exact: true }).isDisabled(), true);
+    assert.equal(await page.getByRole('button', NEXT_PERSON).isDisabled(), true);
     await page.screenshot({ path: path.join(out, 'assignment-removed-390.png'), fullPage: true });
     await managerCommand('staff.assign', { accountId: fixture.staff.id, type: 'DESK', targetId: fixture.deskId });
     await page.getByRole('button', { name: '배정 다시 확인', exact: true }).click();
     await page.getByRole('alert').filter({ hasText: '업무 배정을 확인할 수 없습니다' }).waitFor({ state: 'hidden' });
-    assert.equal(await page.getByRole('button', { name: '다음 참가자', exact: true }).isEnabled(), true);
+    assert.equal(await page.getByRole('button', NEXT_PERSON).isEnabled(), true);
     assert.match(await page.getByRole('region', { name: '스캔 결과 상세', exact: true }).innerText(), new RegExp(persons[1].name));
     stage = 'reward receipt ambiguity';
     const extraReward = async (name, method = 'ONSITE') => (await managerCommand('reward.create', {
       participantId: persons[1].id, name, method,
     })).reward;
-    const otherDeskReward = await extraReward('다른 데스크 수령');
+    const otherDeskReward = await extraReward('다른 출입구 수령');
     const cancelledReward = await extraReward('운영자 취소 경품');
     const refreshReward = await extraReward('최신 상태 확인 경품');
     const identityReward = await extraReward('현장 신원 확인 경품');
@@ -567,7 +570,7 @@ async function main() {
     await collect(page, collectButton);
     await rewardSection.getByRole('alert').filter({ hasText: '수령 결과를 확인하지 못했습니다' }).waitFor();
     assert.equal(await page.locator('#staff-desk').isDisabled(), true);
-    assert.equal(await page.getByRole('button', { name: '다음 참가자', exact: true }).isDisabled(), true);
+    assert.equal(await page.getByRole('button', NEXT_PERSON).isDisabled(), true);
     assert.equal(await page.getByRole('button', { name: '잘못 스캔했어요', exact: true }).isDisabled(), true, 'the correction cannot be opened while a handout is unconfirmed');
     const secondReward = rewardSection.locator('li').filter({ has: page.getByText('두 번째 합성 경품', { exact: true }) });
     assert.equal(await secondReward.getByRole('button', { name: '수령 확인', exact: true }).isDisabled(), true);
@@ -607,6 +610,8 @@ async function main() {
     assert.equal(rewards.length, beforeStatus + 1, 'only an explicit replay checks the frozen target');
     assert.equal(rewards[rewards.length - 1], rewards[rewards.length - 2], 'replay uses the original command id');
     await page.waitForFunction(() => !document.querySelector('#staff-desk')?.disabled);
+    // Both lines point at a request that is now settled: they leave together with it.
+    for (const gone of ['경품 대상을 확인하려면 아래에서 같은 요청을 다시 확인하세요.', '서버에 경품 요청 기록이 있습니다.']) await page.getByText(gone, { exact: false }).waitFor({ state: 'detached' });
     stage = 'stale reward lists reconcile without another handout';
     const rewardRow = (name) => rewardSection.locator('li').filter({ has: page.getByText(name, { exact: true }) });
     const otherRow = rewardRow(otherDeskReward.name);
@@ -837,12 +842,17 @@ async function main() {
     await rewardTicket.fill(latestTicket);
     await lookupTicket();
     await identityCollect.waitFor();
+    // The gate is stopped elsewhere while the question is open: nothing is recorded, and the page says why.
+    await identityCollect.click();
+    const handoutAsk = page.getByRole('alertdialog');
+    await handoutAsk.getByText('받았다고 기록할까요?', { exact: false }).waitFor();
     await managerCommand('desk.set-open', { id: fixture.deskId, open: false });
-    await collect(page, identityCollect);
-    await page.getByRole('alert').filter({ hasText: '가동 중인 퇴장 데스크에서만 경품을 처리할 수 있습니다' }).waitFor();
+    await page.getByText('지금은 받지 않는 출입구입니다.', { exact: false }).waitFor({ state: 'attached' });
+    await handoutAsk.getByRole('button', { name: '수령 확인', exact: true }).click();
+    await page.getByRole('alert').filter({ hasText: '받고 있는 퇴장 출입구에서만 경품을 처리할 수 있습니다' }).waitFor();
     assert.equal((await readWorkspace()).rewards.find(item => item.id === identityReward.id).status, 'READY');
     await managerCommand('desk.set-open', { id: fixture.deskId, open: true });
-    await page.getByRole('button', { name: '데스크 상태 다시 확인', exact: true }).click();
+    await page.getByRole('button', { name: '출입구 상태 다시 확인', exact: true }).click();
     await lookupTicket();
     await collect(page, identityCollect);
     await identityRow.getByText('수령 완료', { exact: true }).waitFor();
@@ -852,12 +862,12 @@ async function main() {
     for (const person of scanWorkspace.participants.filter(item => [persons[2].id, persons[3].id].includes(item.id))) { person.inside = true; person.everIn = true; }
     await database.query('UPDATE event_workspaces SET payload=$2::jsonb WHERE event_id=$1', [fixture.eventId, JSON.stringify(scanWorkspace)]);
     acceptDialogs = false;
-    await page.getByRole('button', { name: '다음 참가자', exact: true }).click();
+    await page.getByRole('button', NEXT_PERSON).click();
     await page.getByRole('button', { name: '잘못 스캔했어요', exact: true }).click();
     assert.equal(await page.locator('#correct-reason').inputValue(), '유지할 합성 정정 사유');
     await closeSheet(page);
     acceptDialogs = true;
-    await page.getByRole('button', { name: '다음 참가자', exact: true }).click();
+    await page.getByRole('button', NEXT_PERSON).click();
     scanMode = 'lost'; await typeTicket(page, persons[2].ticket);
     await page.getByRole('button', { name: '퇴장 처리', exact: true }).click();
     await page.getByRole('region', { name: '스캔 결과 미확인', exact: true }).waitFor();
@@ -891,7 +901,7 @@ async function main() {
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
     assert.deepEqual(errors, []);
     stage = 'staff work recovery after a stalled bootstrap body';
-    await managerCommand('desk.save', { id: fixture.deskId, name: '합성 입장 데스크', action: 'IN', mode: 'desk', confirmDirectionChange: true });
+    await managerCommand('desk.save', { id: fixture.deskId, name: '합성 입장 출입구', action: 'IN', mode: 'desk', confirmDirectionChange: true });
     await managerCommand('desk.set-open', { id: fixture.deskId, open: true });
     const checksBeforeReadRecovery = (await readWorkspace()).checks.length;
     await checkStaffReadRecovery(browser, fixture, persons[0], out);

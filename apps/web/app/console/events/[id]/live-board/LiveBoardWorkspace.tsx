@@ -35,26 +35,33 @@ export default function LiveBoardWorkspace({ eventId }: { eventId: string }) {
   const tvs = useTvs(eventId);
   const [flow, setFlow] = useState<Flow | null>(null);
   const [notice, setNotice] = useState("");
-  const [wanted, setWanted] = useState("");
-  // 다른 화면에서 `?item=<카드 키>`로 오면 그 이벤트를, `?make=1`이면 만들기를 바로 연다.
+  const [wanted, setWanted] = useState<{ item: string } | "make" | null>(null);
+  // 다른 화면에서 `?item=<카드 키>`로 오면 그 이벤트를, `?make=1`이면 만들기를 바로 연다(할 수 있는 사람인지 읽은 뒤에).
   useEffect(() => {
     const url = new URL(window.location.href);
     const item = url.searchParams.get("item");
     const make = url.searchParams.get("make");
     if (!item && !make) return;
-    if (item) setWanted(item); else setFlow({ at: "make" });
+    setWanted(item ? { item } : "make");
     url.searchParams.delete("item");
     url.searchParams.delete("make");
     window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
   }, []);
   const ready = state.kind === "ready" ? state : null;
   const cards = useMemo(() => (ready ? boardCards(ready.source, tvs.screens) : []), [ready, tvs.screens]);
+  const stage = String(ready?.event.stage ?? "").toUpperCase();
+  const archived = stage === "ARCHIVED";
+  const may = (command: string) => ready !== null && !archived && canWriteEvent({ role: ready.model.role, userId: ready.model.userId, memberships: ready.model.memberships, eventId }, command);
+  const canRun = may("module.status") && may("display.set");
+  const canManage = may("module.save");
   useEffect(() => {
     if (!wanted || !ready) return;
-    const card = cards.find((item) => item.key === wanted);
-    setWanted("");
-    if (card) setFlow(flowFor(card));
-  }, [wanted, ready, cards]);
+    setWanted(null);
+    if (wanted === "make") { if (canManage) setFlow({ at: "make" }); return; }
+    const card = cards.find((item) => item.key === wanted.item);
+    // 카드의 버튼과 같은 조건: 진행할 수 없으면 끝난 이벤트의 결과만 연다.
+    if (card && (canRun || card.state === "done")) setFlow(flowFor(card));
+  }, [wanted, ready, cards, canRun, canManage]);
   const open = useCallback((next: Flow) => { setNotice(""); setFlow(next); }, []);
 
   if (state.kind === "loading") {
@@ -69,11 +76,6 @@ export default function LiveBoardWorkspace({ eventId }: { eventId: string }) {
   }
 
   const { model, source, workspace } = ready;
-  const who = { role: model.role, userId: model.userId, memberships: model.memberships, eventId };
-  const stage = String(ready.event.stage ?? "").toUpperCase();
-  const archived = stage === "ARCHIVED";
-  const canRun = !archived && canWriteEvent(who, "module.status") && canWriteEvent(who, "display.set");
-  const canManage = !archived && canWriteEvent(who, "module.save");
   const mainOn = Boolean(tvs.view?.main.connected) || source.display.type !== "idle" || tvs.screens.some((screen) => screen.follow);
   const lead = cards.find((card) => card.state === "onAir");
   const make = <ProductButton type="button" variant={cards.length ? "secondary" : "primary"} icon={<PlusIcon />} aria-haspopup="dialog" onClick={() => open({ at: "make" })} data-live-board-create="">이벤트 만들기</ProductButton>;
@@ -86,20 +88,20 @@ export default function LiveBoardWorkspace({ eventId }: { eventId: string }) {
           <ConsoleEmptyState kind="empty" title="아직 만든 이벤트가 없습니다" description="추첨, 퀴즈, 투표를 만들면 TV와 참가자 휴대폰에 바로 띄울 수 있습니다." action={canManage ? make : undefined} />
         ) : (
           <ul className={styles.grid} aria-label="이벤트">
-            {cards.map((card) => <EventCard key={card.key} card={card} source={source} tvs={tvs} lead={card === lead} canRun={canRun} canManage={canManage} open={open} />)}
+            {cards.map((card) => <EventCard key={card.key} card={card} source={source} tvs={tvs} lead={card === lead} archived={archived} canRun={canRun} canManage={canManage} open={open} />)}
           </ul>
         )}
       </div>
       {flow ? (
         <EventFlow eventId={eventId} flow={flow} setFlow={setFlow} model={model} source={source} workspace={workspace} cards={cards} tvs={tvs} mainOn={mainOn} people={confirmedPeople(workspace)}
-          ended={stage === "ENDED"} canRun={canRun} canSpin={!archived && canWriteEvent(who, "draw.spin.start")} canManage={canManage} reload={reload} onNotice={setNotice} />
+          ended={stage === "ENDED"} canRun={canRun} canSpin={may("draw.spin.start")} canManage={canManage} reload={reload} onNotice={setNotice} />
       ) : null}
     </ConsolePage>
   );
 }
 
-function EventCard({ card, source, tvs, lead, canRun, canManage, open }: {
-  card: BoardCard; source: BoardSource; tvs: Tvs; /** 화면마다 주황 버튼은 하나: 맨 앞의 나오는 이벤트에만 둔다. */ lead: boolean; canRun: boolean; canManage: boolean; open: (flow: Flow) => void;
+function EventCard({ card, source, tvs, lead, archived, canRun, canManage, open }: {
+  card: BoardCard; source: BoardSource; tvs: Tvs; /** 화면마다 주황 버튼은 하나: 맨 앞의 나오는 이벤트에만 둔다. */ lead: boolean; /** 보관한 행사에서는 아무것도 진행되지 않는다. */ archived: boolean; canRun: boolean; canManage: boolean; open: (flow: Flow) => void;
 }) {
   const shown = shownTargets(card, source, tvs.screens);
   const cut = tvs.list.filter((tv) => tvState(tv) !== "on" && shown.some((item) => item.kind === "screen" && item.id === tv.id));
@@ -121,7 +123,7 @@ function EventCard({ card, source, tvs, lead, canRun, canManage, open }: {
       </div>
       <h2 className={styles.cardTitle}>{card.title}</h2>
       <p className={styles.cardDetail}>{card.detail}</p>
-      {steady.length || (card.now && !cut.length) ? <p className={styles.cardNow} data-on={steady.length ? "" : undefined}>{[steady.length ? `${placeWords(steady)}에 나오는 중` : "진행 중", card.now].filter(Boolean).join(" · ")}</p> : null}
+      {steady.length || (card.now && !cut.length) ? <p className={styles.cardNow} data-on={steady.length ? "" : undefined}>{[steady.length ? `${placeWords(steady)}에 나오는 중` : archived ? "" : "진행 중", card.now].filter(Boolean).join(" · ")}</p> : null}
       {cut.length ? <p className={styles.cardNow} data-off="">{placeWords(cut.map((tv) => tv.name))} 연결 끊김</p> : null}
       {canRun || card.state === "done" ? (
         <ProductButton type="button" variant={lead ? "primary" : "secondary"} className={styles.cardPress} icon={card.state === "ready" ? <MonitorIcon /> : undefined} aria-haspopup="dialog" aria-label={`${card.title} ${press}`} data-board-press=""

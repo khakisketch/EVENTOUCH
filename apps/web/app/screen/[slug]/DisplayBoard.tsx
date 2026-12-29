@@ -1438,17 +1438,8 @@ export default function DisplayBoard({
     );
   }
 
-  const frames: Array<{ key: string; title: string; body: React.ReactNode; notice?: boolean }> = [];
-  for (const notice of data.notices) {
-    // The board shows words only: formatting and pictures stay on phones.
-    const words = richPlainText(notice.body);
-    frames.push({
-      key: `notice-${notice.id}`,
-      title: notice.title,
-      notice: true,
-      body: <NoticeBody text={words} />,
-    });
-  }
+  // 아무것도 띄우지 않았을 때 도는 화면. 공지는 「화면에 띄우기」로 고른 것만 TV에 나온다: 휴대폰에만 올린 공지는 여기 없다.
+  const frames: Array<{ key: string; title: string; body: React.ReactNode }> = [];
   if (data.program.length) {
     const shownSessions = data.program.slice(0, 10);
     frames.push({
@@ -1510,7 +1501,7 @@ export default function DisplayBoard({
         {stale ? <StaleNotice since={staleLine}>연결 확인 중 · 마지막 화면입니다</StaleNotice> : null}
         <p className="display-date">{dateLabel}</p>
       </header>
-      <div className="display-content" data-notice={current.notice ? "true" : undefined}>
+      <div className="display-content">
         <h1>{data.name}</h1>
         <article className="display-frame" key={current.key}>
           {rotationLook.title ? <p className={stageStyles.liveKicker} data-live-title="true">{rotationLook.title}</p> : null}

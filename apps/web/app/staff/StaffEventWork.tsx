@@ -120,6 +120,8 @@ class SettledRewardError extends Error {
     super(message);
   }
 }
+/** 서버의 REWARD_DESK_CHANGED와 같은 말. */
+const REWARD_DESK_ONLY = "받고 있는 퇴장 출입구에서만 경품을 처리할 수 있습니다.";
 class RewardContextError extends Error {
   constructor(message: string, readonly reason: "desk" | "identity") { super(message); }
 }
@@ -773,7 +775,8 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
   const [receiptRefreshing, setReceiptRefreshing] = useState(false);
   const receiptRefreshRef = useRef(false);
   const appliedReceiptQueueRef = useRef<AppliedReceiptDetail[]>([]);
-  const [receiptNotice, setReceiptNotice] = useState("");
+  /** about: 이 말이 가리키는 요청. 그 요청이 끝나 목록에서 사라지면 말도 함께 거둔다. */
+  const [receiptNotice, setReceiptNotice] = useState<{ text: string; about?: string } | null>(null);
   const [scanStatusChecking, setScanStatusChecking] = useState(false);
   const currentEventRef = useRef(targetEventId); currentEventRef.current = targetEventId;
   const ownReceiptIds = new Set([pendingScanRef.current?.commandId, pendingCorrectRef.current?.commandId, ...[...pendingRewardCommandsRef.current.values()].map((entry) => entry.id)]);
@@ -1195,7 +1198,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
     rewardRequestRef.current = null;
     pendingCorrectRef.current = null;
     setCorrectUnknown(false);
-    setReceiptNotice(""); setReceiptRefreshNeeded(false); setReceiptRefreshing(false); receiptRefreshRef.current = false; appliedReceiptQueueRef.current = [];
+    setReceiptNotice(null); setReceiptRefreshNeeded(false); setReceiptRefreshing(false); receiptRefreshRef.current = false; appliedReceiptQueueRef.current = [];
     setRewardTarget(null);
     setTargetRewards([]);
     setRewardDataLoaded(false);
@@ -1291,7 +1294,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
       // identify the booth, so keep the frozen scan until replay verifies the
       // returned visit against the request instead of silently clearing it.
       if ((scanMatch && scan?.command === "booth.visit") || rewardEntry) {
-        setReceiptNotice(rewardEntry ? "경품 대상을 확인하려면 아래에서 같은 요청을 다시 확인하세요." : "대상 확인을 위해 아래에서 같은 요청을 다시 확인하세요.");
+        setReceiptNotice({ text: rewardEntry ? "경품 대상을 확인하려면 아래에서 같은 요청을 다시 확인하세요." : "대상 확인을 위해 아래에서 같은 요청을 다시 확인하세요.", about: detail.commandId });
         return;
       }
       const selectedEvent = targetEventId;
@@ -1301,7 +1304,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
         if (currentEventRef.current !== selectedEvent) return;
         if (!ok) {
           if (!appliedReceiptQueueRef.current.some((entry) => entry.commandId === detail.commandId)) appliedReceiptQueueRef.current.push(detail);
-          setReceiptRefreshNeeded(true); setReceiptNotice("서버 처리는 확인됐지만 업무 정보를 갱신하지 못했습니다. 업무 정보를 다시 확인하세요."); return;
+          setReceiptRefreshNeeded(true); setReceiptNotice({ text: "서버 처리는 확인됐지만 업무 정보를 갱신하지 못했습니다. 업무 정보를 다시 확인하세요." }); return;
         }
         refreshed = true;
         if (scanMatch && scan && pendingScanRef.current?.commandId === scan.commandId) {
@@ -1311,7 +1314,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
             setTicket((current) => current === scannedTicket ? "" : current);
           }
           else setManualQuery("");
-          setResult({ kind: "idle" }); setReceiptNotice("서버 처리를 확인했습니다. 최신 현장 기록을 확인하세요.");
+          setResult({ kind: "idle" }); setReceiptNotice({ text: "서버 처리를 확인했습니다. 최신 현장 기록을 확인하세요." });
         }
         if (correctionMatch && correction && pendingCorrectRef.current?.commandId === correction.commandId) {
           pendingCorrectRef.current = null; setCorrectUnknown(false); setCorrectReason(""); setResult({ kind: "idle" });
@@ -2088,6 +2091,8 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
     if (rewardTarget?.id !== personId) return;
     if (rewardRequestRef.current || scanBusyRef.current || pendingScanRef.current || pendingCorrectRef.current || receiptRefreshRef.current || receiptLock) return;
     if (pendingCollection && pendingCollection.payload.id !== reward.id) return;
+    // 묻는 사이에 이 출입구가 멈췄거나 방향이 바뀌었으면 보내지 않고, 서버가 거절할 때와 같은 말로 알린다.
+    if (!pendingCollection && (!isExitDesk || deskClosed)) { invalidateRewardContext(new RewardContextError(REWARD_DESK_ONLY, "desk")); return; }
     if (!rewardTarget?.verificationId || !assignment || !ready || !rewardDataLoaded || !canHandOutReward(reward) || reward.status !== "READY") return;
     const request = Symbol("reward-collect");
     rewardRequestRef.current = request;
@@ -2904,10 +2909,10 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
         if (receiptRefreshRef.current) return; const selectedEvent = targetEventId;
         receiptRefreshRef.current = true; setReceiptRefreshing(true);
         let refreshed = false;
-        void load(true).then((ok) => { refreshed = ok; if (currentEventRef.current === selectedEvent && ok) { setReceiptRefreshNeeded(false); setReceiptNotice("최신 업무 정보를 불러왔습니다. 미확인 요청이 남았다면 같은 요청을 확인하세요."); } })
+        void load(true).then((ok) => { refreshed = ok; if (currentEventRef.current === selectedEvent && ok) { setReceiptRefreshNeeded(false); setReceiptNotice({ text: "최신 업무 정보를 불러왔습니다. 미확인 요청이 남았다면 같은 요청을 확인하세요." }); } })
           .finally(() => { if (currentEventRef.current === selectedEvent) { receiptRefreshRef.current = false; setReceiptRefreshing(false); if (refreshed) drainAppliedReceipts(); } });
       }}>업무 정보 다시 확인</ProductButton></StaffNote> : null}
-      {receiptNotice ? <StaffNote tone="info" role="status">{receiptNotice}</StaffNote> : null}
+      {receiptNotice && (!receiptNotice.about || eventReceipts.some((entry) => entry.commandId === receiptNotice.about)) ? <StaffNote tone="info" role="status">{receiptNotice.text}</StaffNote> : null}
       {signedOut ? <StaffNote tone="warn" role="alert">
         로그인이 만료됐습니다. 새 탭에서 다시 로그인한 뒤 이 화면으로 돌아오세요. 여기 입력한 내용은 그대로 남습니다. {relogin}{" "}
         <ProductButton type="button" variant="ghost" disabled={refreshing} onClick={() => { void load(true); void arrivals.refresh(); }}>{refreshing ? "로그인 확인 중" : "로그인 확인"}</ProductButton>

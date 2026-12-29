@@ -390,6 +390,6 @@ test('unified-frame: the pages that run as one workspace keep the frame, the loa
   }
   for (const file of [PROGRAMS, DRAWS, REPORTS]) {
     assert.match(read(file), /writeLocked/, `${file} gates write affordances`);
-    assert.match(read(file), /읽기 전용입니다/, `${file} explains the lock inline`);
+    assert.match(read(file), /읽기 전용입니다|볼 수만 있습니다/, `${file} explains the lock inline`);
   }
 });

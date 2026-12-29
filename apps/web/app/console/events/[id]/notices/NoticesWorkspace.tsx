@@ -3,7 +3,7 @@
 // 공지사항(행사 설정 → 공지 보기, 시안 19-4): 어디에 나오는지 줄마다 적혀 있고, 그 줄에서 바로 띄우고 내린다.
 // 쓰기·띄우기·내리기·고치기는 모두 한 화면에 하나씩 묻는 창(NoticeFlow)에서 끝난다.
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import ProductButton from "../../../../ui/ProductButton";
 import BigRows, { BigRow } from "../../../console-ui/BigRows";
@@ -28,7 +28,8 @@ export default function NoticesWorkspace({ eventId }: { eventId: string }) {
   const { state, reload, stale } = useBoardData(eventId, FAILED, POLL_MS);
   const tvs = useTvs(eventId);
   const { rows, archived, canWrite, canScreen, open, dialog, line } = useNotices(eventId, state, tvs, reload);
-  // `?notice=new`로 오면 바로 쓰기를 연다. 예전 주소(#content-program, #content-venue)는 행사 설정으로 보낸다.
+  const [asked, setAsked] = useState(false);
+  // `?notice=new`로 오면 바로 쓰기를 연다(쓸 수 있는 사람인지 읽은 뒤에). 예전 주소(#content-program, #content-venue)는 행사 설정으로 보낸다.
   useEffect(() => {
     const url = new URL(window.location.href);
     const old = /^#content-(program|venue)/.exec(url.hash);
@@ -36,8 +37,13 @@ export default function NoticesWorkspace({ eventId }: { eventId: string }) {
     if (url.searchParams.get("notice") !== "new") return;
     url.searchParams.delete("notice");
     window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
-    open({ at: "write" });
-  }, [eventId, router, open]);
+    setAsked(true);
+  }, [eventId, router]);
+  useEffect(() => {
+    if (!asked || state.kind !== "ready") return;
+    setAsked(false);
+    if (canWrite) open({ at: "write" });
+  }, [asked, state, canWrite, open]);
   if (state.kind !== "ready") {
     return (
       <ConsolePage pageId="content" eventId={eventId}>

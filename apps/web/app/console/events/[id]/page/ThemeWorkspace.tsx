@@ -1340,13 +1340,13 @@ export default function ThemeWorkspace({ eventId, publicBase = null }: { eventId
   // 머리 아래 한 줄로 보인다(publishNeeds). 이미 게시된 내용과 같아 쓸 게 없는 평상시 이유는 칩("게시됨")이 말하므로
   // 화면 낭독용으로만 둔다. 이미지 업로드·행사 상태 확인 필요는 아래에 이미 설명 문단이 있어 그 문단을 가리킨다.
   const saveReason = canSave || commandBusy ? null
-    : state.archived ? "보관된 행사는 저장할 수 없습니다."
+    : state.archived ? "보관한 행사라 저장할 수 없습니다."
       : conflict ? "최신 상태를 확인한 뒤 저장할 수 있습니다."
         : !dirty ? (alreadyPublished ? "게시된 내용과 같아 저장할 변경이 없습니다." : "저장된 초안과 같아 저장할 변경이 없습니다.")
           : null;
   // With unsaved local work the design may equal the published one, but "nothing to publish" would be false then.
   const publishReason = canPublish || commandBusy ? null
-    : state.archived ? "보관된 행사는 게시할 수 없습니다."
+    : state.archived ? "보관한 행사라 게시할 수 없습니다."
       : conflict ? "최신 상태를 확인한 뒤 게시할 수 있습니다."
         : alreadyPublished && !dirty && !upload ? "게시된 내용과 같아 게시할 변경이 없습니다."
           : null;
@@ -1570,7 +1570,7 @@ export default function ThemeWorkspace({ eventId, publicBase = null }: { eventId
           {failure ? <div id="theme-error" tabIndex={-1}><ConsoleFeedback kind="error">{failure.message}</ConsoleFeedback></div> : null}
           {notice ? <ConsoleFeedback kind="success">{notice}</ConsoleFeedback> : null}
           {state.archived ? (
-            <ConsoleFeedback kind="info">보관한 행사라 볼 수만 있습니다.</ConsoleFeedback>
+            <ConsoleNotice tone="info">보관한 행사라 볼 수만 있습니다.</ConsoleNotice>
           ) : null}
         </>
       }
