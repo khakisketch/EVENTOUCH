@@ -21,6 +21,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const { saysNothing } = require('../apps/web/lib/report-slide-model.cjs');
 
 const ROOT = path.join(__dirname, '..');
 const DIR = path.join(ROOT, 'apps/web/app/console/events/[id]/reports');
@@ -98,6 +99,8 @@ test('PDF output is the full-screen slide view of one report: @page by ratio, on
 
 test('empty photo frames are left out of the output; every element can be dragged, resized, added and deleted (2026-12-21 owner: 보고서 전체 자유 편집)', () => {
   assert.match(slideComponent, /element\.kind === "image" && !url && !ref && !showEmptyFrames\) return null;/u, 'preview and PDF skip a photo frame without a photo');
+  for (const [text, nothing] of [['', true], ['· ', true], [undefined, true], ['·\n·', true], ['· 개막식', false], ['3', false]]) assert.equal(saysNothing(text), nothing, `「${text}」`);
+  for (const source of [slideComponent, fs.readFileSync(path.join(ROOT, 'apps/web/lib/report-html-export.ts'), 'utf8')]) assert.match(source, /saysNothing\(text\) && !element\.style\?\.fill/u, 'nor a bullet nobody wrote behind, on paper and in the file alike');
   assert.match(slideLayout, /function gridFor\(count\)/u, 'the default arrangement keeps the planning-PDF grid rules');
   assert.match(slideCss, /1px solid var\(--gray\)/u, 'images carry the 1px gray outline');
   assert.match(editor, /onPointerDown/u, 'elements are dragged and resized');

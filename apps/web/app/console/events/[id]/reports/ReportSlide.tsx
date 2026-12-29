@@ -5,7 +5,7 @@ import {
   ASSET_URLS, CANVAS, FONT_SIZE,
   type ReportElement, type ReportSlide as SlideData,
 } from "../../../../../lib/report-slides.cjs";
-import { elementLabel, ordered, type Handle } from "../../../../../lib/report-slide-model.cjs";
+import { elementLabel, ordered, saysNothing, type Handle } from "../../../../../lib/report-slide-model.cjs";
 import { ROUND_CORNER, SHAPE_PATHS } from "../../../../../lib/slide-shapes.cjs";
 import type { SlideImageUrls } from "./use-slide-images";
 import styles from "./report-slide.module.css";
@@ -143,7 +143,7 @@ function ElementView({ element, pageNumber, mode, imageUrls, failedImages, inter
 
   // Print and preview skip what has nothing to show: an empty text, a photo frame without a photo.
   if (!edit) {
-    if (element.kind === "text" && !text && !element.style?.fill && !element.style?.line) return null;
+    if (element.kind === "text" && saysNothing(text) && !element.style?.fill && !element.style?.line) return null;
     if (element.kind === "image" && !url && !ref && !showEmptyFrames) return null;
   }
 

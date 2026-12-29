@@ -1,5 +1,5 @@
 import { ASSET_URLS, CANVAS, FONT_SIZE, type ReportElement, type ReportSlide } from "./report-slides.cjs";
-import { ordered } from "./report-slide-model.cjs";
+import { ordered, saysNothing } from "./report-slide-model.cjs";
 import { ROUND_CORNER, SHAPE_PATHS } from "./slide-shapes.cjs";
 
 // 2026-12-21 owner: 사진 보고서 「파일로 저장」 — 사진까지 담은 HTML 한 파일.
@@ -44,7 +44,7 @@ function elementHtml(element: ReportElement, pageNumber: number, images: Record<
   const valign = element.kind === "text" ? (element.style?.valign ?? "top") : "";
   if (element.kind === "text") {
     const text = (element.text ?? "").split("{{page}}").join(String(pageNumber));
-    if (!text && !element.style?.fill && !element.style?.line) return "";
+    if (saysNothing(text) && !element.style?.fill && !element.style?.line) return "";
     return `<div class="el" data-valign="${valign}" style="${elementCss(element)}"><div class="t">${escapeHtml(text)}</div></div>`;
   }
   if (element.kind === "image") {

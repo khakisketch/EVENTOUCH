@@ -227,6 +227,9 @@ function redo(history, current) {
   return { value, history: { past: [...history.past, current].slice(-HISTORY_LIMIT), future, key: '', at: 0 } };
 }
 
+// 미리보기와 인쇄와 파일에서 빼는 글: 빈 글, 그리고 적으라고 넣어 둔 가운뎃점만 남은 글.
+const saysNothing = (text) => !String(text ?? '').replace(/[·\s]/g, '');
+
 // Beginning of a text for aria-labels and thumbnails.
 function elementLabel(element, max = 20) {
   if (element.kind === 'text') {
@@ -243,5 +246,5 @@ module.exports = {
   clamp, clampRect, moveRect, resizeRect, ordered, normalizeZ, updateElement, moveElement, resizeElement,
   nextElementId, addElement, removeElement, duplicateElement, reorderElement, setBackground,
   addBlankSlide, addTemplateSlide, duplicateSlide, moveSlide, removeSlide, resetSlideLayout,
-  createHistory, commit, undo, redo, elementLabel,
+  createHistory, commit, undo, redo, elementLabel, saysNothing,
 };
