@@ -31,17 +31,13 @@ function imgTags() {
   return out;
 }
 
-// These decode lazily on their own terms: operator previews that remount per
-// edit, the booth map editor (click targets need the settled element), and
-// the venue-map preview. Each is one picture the operator just chose. The
+// These decode on their own terms: message previews that remount per edit
+// (one picture the operator just chose). The
 // report slide goes to the printer/PDF: its picture must be decoded by the
 // time window.print() runs, so it stays synchronous.
 const EXEMPT_FROM_ASYNC = new Set([
   'console/events/[id]/reports/ReportSlide.tsx',
-  'console/events/[id]/operations/OperationsWorkspace.tsx',
   'console/events/[id]/messages/MessagingWorkspace.tsx',
-  'console/events/[id]/content/ContentWorkspace.tsx',
-  'console/events/[id]/photos/EvidencePhotosWorkspace.tsx', // already lazy + async on thumbnails; viewer is the one big picture on purpose
 ]);
 
 test('every image decodes asynchronously unless it is an operator preview of one chosen picture', () => {
@@ -55,7 +51,7 @@ test('every image decodes asynchronously unless it is an operator preview of one
 
 test('photo lists and thumbnails skip offscreen downloads', () => {
   const lazyFiles = [
-    'event/[slug]/engage/EngageClient.tsx',
+    'event/[slug]/engage/PhotoFeed.tsx',
     'console/events/[id]/programs/PhotoGrid.tsx',
     'console/events/[id]/programs/ReviewDrawer.tsx',
     'console/events/[id]/reports/SitePhotoPanel.tsx',
@@ -69,8 +65,8 @@ test('photo lists and thumbnails skip offscreen downloads', () => {
   for (const file of lazyFiles) {
     const mine = tags.filter((t) => t.file === file);
     assert.ok(mine.length > 0, `${file} has an <img>`);
-    // The zoomed photo is the one the operator just opened.
-    for (const { tag } of mine.filter((t) => !/zoomImage/u.test(t.tag))) assert.match(tag, /loading="lazy"/u, `${file} <img> is lazy`);
+    // A zoomed or just picked photo is the one picture the person is looking at.
+    for (const { tag } of mine.filter((t) => !/zoomImage|src=\{picked\.url\}|<img src=\{src\}/u.test(t.tag))) assert.match(tag, /loading="lazy"/u, `${file} <img> is lazy`);
   }
 });
 

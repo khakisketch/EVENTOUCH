@@ -90,7 +90,7 @@ test("HD3: a scan during the hold is refused with the notice, never queued; Ente
 });
 
 test("HD2: the print step has one primary and a ghost, the done step keeps 다음 참가자 as the primary", () => {
-  const panel = work.slice(work.indexOf("{holdPrint ? ("), work.indexOf("{rewardHold ? rewardPanel : null}"));
+  const panel = work.slice(work.indexOf("{holdPrint ? ("), work.indexOf("{rewardHold && !prizeWindowOpen ? rewardPanel : null}"));
   assert.match(panel, /variant="primary" disabled=\{printPending\}[^>]*onClick=\{\(\) => setNametagResult\(result\)\}>\s*명찰 인쇄/u);
   assert.match(panel, /variant="ghost"[^>]*onClick=\{prepareNextParticipant\}>인쇄 없이 다음/u);
   assert.match(panel, /variant="primary" disabled=\{writeLocked \|\| Boolean\(directionReview\) \|\| confirmingDirection\} onClick=\{prepareNextParticipant\}>\s*다음 참가자/u);
@@ -208,7 +208,7 @@ test("HD2: the primary action takes focus when an automatic print moves the hold
   assert.match(work, /const holdStepKey = deskHold \? `\$\{holdPrint \? "print" : "done"\}\$\{printPending \? "-pending" : ""\}` : "";/u);
   // 안내(거절·단계 문구)는 주 동작 위, 붙어 있는 패널 안에 있다: 스크롤 영역에 두면 패널 밑으로 가려진다.
   assert.match(work, /\{holdRefusalInPanel \? <p key=\{`refusal-\$\{refusalSeq\}`\} className=\{prizeStyles\.holdRefusal\} role="alert">\{scannerNotice\}<\/p> : null\}\s*\{holdNoteInPanel \? <p className=\{prizeStyles\.holdNote\}>\{deskHoldNote\(holdInput\)\}<\/p> : null\}/u);
-  assert.match(work, /\{scannerNotice && !holdRefusalInPanel \? <StaffNote key=/u, "the page-top notice steps aside so it never pushes the stage down");
+  assert.match(work, /\{scannerNotice && !holdRefusalInPanel && !prizeWindowOpen \? <StaffNote key=/u, "the page-top notice steps aside so it never pushes the stage down");
   assert.match(work, /<HoldFocus stepKey=\{holdStepKey\} result=\{result\} target=\{nextParticipantRef\} onRelease=\{\(\) => setScannerNotice\(\(current\) => \(current === DESK_HOLD_REFUSED_NOTICE \? "" : current\)\)\} \/>/u, "a child component: hooks after the early returns would change the hook count");
   // 보류 중 보이는 인쇄 상태 줄과 보류 안내 줄이 같은 말을 되풀이하지 않는다.
   assert.match(work, /\{printCurrent && !\(deskHold && printCurrent\.status === "sent"\) \? \(/u);

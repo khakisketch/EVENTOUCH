@@ -12,7 +12,7 @@ test('a session picture is chosen, changed or taken out in its own step and save
   const pick = read(`${settings}PhotoPick.tsx`);
   assert.match(pick, /accept=\{pdf \? "application\/pdf" : "image\/png,image\/jpeg,image\/webp"\}/u);
   assert.match(pick, /await uploadPicture\(eventId, file, limit\)/u, 'the same upload path as every other event picture');
-  assert.match(pick, /<img src=\{eventFileUrl\(eventId, value\.fileId\)\} alt=\{name\} \/>/u, 'the chosen picture is shown at once');
+  assert.match(pick, /<img src=\{eventFileUrl\(eventId, value\.fileId\)\} alt=\{name\} decoding="async" \/>/u, 'the chosen picture is shown at once');
   assert.match(pick, /variant="ghost" disabled=\{disabled \|\| busy\} onClick=\{\(\) => onValue\(null\)\}>빼기</u);
   assert.doesNotMatch(pick, /variant="primary"/u, 'the step keeps the one main button');
   const steps = read(`${settings}ScheduleSteps.tsx`);

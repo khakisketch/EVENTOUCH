@@ -113,6 +113,7 @@ async function main() {
 
     // 4) an unfamiliar title: the operator connects it by hand and the preview follows.
     await pick('메뉴.csv', '이름,연락처,메뉴\n합성바,01090001006,채식\n합성사,01090001007,없는메뉴\n');
+    await page.getByRole('button', { name: '추가하지 않고 계속', exact: true }).click();
     await ready(2);
     assert.equal(await chip('식사 선택').inputValue(), '');
     await chip('식사 선택').selectOption({ label: '메뉴' });
@@ -126,7 +127,45 @@ async function main() {
     await page.getByText(/^1명을 반영했습니다\./).waitFor();
     assert.deepEqual((await person('01090001006')).answers, { meal: '채식' });
 
-    // 5) a TXT file has a fixed order and offers no extra chips.
+    // 5) columns the form does not have: asked first, added as optional questions, answers carried over.
+    await pick('새항목.csv', '번호,이름,연락처,직급,차량 번호,비고\n1,합성자,01090001009,과장,12가3456,늦음\n2,합성차,01090001010,,,\n');
+    const question = review.getByRole('group', { name: '신청 양식에 없는 항목입니다. 질문으로 추가할까요?', exact: true });
+    await question.waitFor();
+    const tick = (label) => question.getByRole('checkbox', { name: new RegExp(`^${label}`) });
+    assert.deepEqual(await Promise.all(['번호', '직급', '차량 번호', '비고'].map((label) => tick(label).isChecked())), [false, true, true, false], 'row numbers and notes are not chosen for the operator');
+    assert.equal(await page.getByRole('button', { name: /명 등록$/ }).count(), 0, 'nobody can be registered before the question is answered');
+    for (const width of [320, 390, 1280]) {
+      await page.setViewportSize({ width, height: 900 });
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false, `no horizontal overflow at ${width} while asking`);
+      await page.evaluate(axeSource);
+      assert.deepEqual(await page.evaluate(async () => (await window.axe.run()).violations.filter((v) => ['serious', 'critical'].includes(v.impact)).map((v) => v.id)), [], `no serious accessibility findings at ${width} while asking`);
+      await page.screenshot({ path: path.join(out, `ask-questions-${width}.png`), fullPage: true });
+    }
+    await tick('차량 번호').uncheck();
+    await page.getByRole('button', { name: '질문 1개 추가하고 계속', exact: true }).click();
+    await review.getByText('신청 양식에 질문 1개를 추가했습니다.', { exact: true }).waitFor();
+    await ready(2);
+    assert.equal(await chip('직급').inputValue(), '3', 'the new question is connected to its column');
+    await review.getByText(/^가져오지 않는 열 3개: 번호, 차량 번호, 비고/).waitFor();
+    const form = await workspace(), rank = form.fields.at(-1);
+    assert.deepEqual([rank.label, rank.type, rank.required], ['직급', 'text', false], 'an optional short answer');
+    assert.equal(form.fields.length, 7, 'only the chosen column became a question');
+    if (form.registrationOpen) assert.ok(form.publishedFields.some((item) => item.id === rank.id), 'an open sign-up page shows it too');
+    // the operator can still change their mind from the review.
+    await review.getByRole('button', { name: '질문으로 추가', exact: true }).click();
+    await question.waitFor(); assert.equal(await tick('차량 번호').isChecked(), false, 'the earlier answer is kept');
+    assert.equal(await page.getByRole('button', { name: '질문 추가하고 계속', exact: true }).isDisabled(), true, 'nothing chosen, nothing to add');
+    await page.getByRole('button', { name: '추가하지 않고 계속', exact: true }).click();
+    await page.getByRole('button', { name: /^2명 등록$/ }).click();
+    await page.getByText(/^2명을 반영했습니다\./).waitFor();
+    assert.deepEqual((await person('01090001009')).answers, { [rank.id]: '과장' });
+    assert.deepEqual((await person('01090001010')).answers, {}, 'an empty cell stays an empty answer');
+    // the same file again: the question exists now, so it connects itself and only the rest is mentioned.
+    await pick('새항목2.csv', '이름,연락처,직급,비고\n합성카,01090001011,부장,메모\n');
+    await ready(1); assert.equal(await question.count(), 0, 'only a note column is left, so nothing is asked');
+    assert.equal(await chip('직급').inputValue(), '2');
+
+    // 6) a TXT file has a fixed order and offers no extra chips.
     await pick('고정.txt', '합성아,01090001008\n');
     await ready(1);
     assert.equal(await review.getByLabel('식사 선택에 연결할 열', { exact: true }).count(), 0, 'TXT never maps extra fields');

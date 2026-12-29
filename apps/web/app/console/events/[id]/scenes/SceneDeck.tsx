@@ -9,12 +9,14 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import ProductButton from "../../../../ui/ProductButton";
 import type { SlideImageRef } from "../../../../../lib/report-slides.cjs";
 import { START_FRAMES, START_FRAME_HINTS, START_FRAME_LABELS, blankScene, startFrame, type StartFrameId } from "../../../../../lib/scene-elements.cjs";
-import { SCENE_DEFAULT_BACKGROUND, SCENE_TEMPLATE_LABEL, SCENES_MAX, type SceneRecord } from "../../../../../lib/screen-scenes";
+import { SCREEN_FILES } from "../../../../../lib/screen-files";
+import { SCENE_DEFAULT_BACKGROUND, SCENE_TEMPLATE_LABEL, SCENES_MAX, parseScene, type SceneRecord } from "../../../../../lib/screen-scenes";
 import SceneStage, { sceneImageUrls, type SceneLiveContext } from "../../../../screen/[slug]/scene-stage";
 import ConsoleConfirm from "../../../console-ui/ConsoleConfirm";
 import { useActionConfirm } from "../../../console-ui/useActionConfirm";
 import ConsoleDialog from "../../../console-ui/ConsoleDialog";
 import StatusPill from "../../../console-ui/StatusPill";
+import ScenePictures from "./ScenePictures";
 import SceneSlideEditor, { type SceneDraft } from "./SceneSlideEditor";
 import { draftOfFrame, draftOfScene, draftSnapshot, payloadElements } from "./scene-draft";
 import type { RunOutcome } from "../live-board/use-run-command";
@@ -42,6 +44,10 @@ export default function SceneDeck({ eventId, scenes, startId, context, onAirId, 
   const [base, setBase] = useState(first ? draftSnapshot(draftOfScene(first)) : "");
   const [editorKey, setEditorKey] = useState(0);
   const [choosing, setChoosing] = useState(!first);
+  // 가지고 있는 파일로 만들기: 고른 파일들. 창이 떠 있는 동안에는 편집기가 끌어다 놓은 파일을 받지 않는다.
+  const [files, setFiles] = useState<File[] | null>(null);
+  const [over, setOver] = useState(false);
+  const filePicker = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<SceneRecord | null>(null);
@@ -184,6 +190,21 @@ export default function SceneDeck({ eventId, scenes, startId, context, onAirId, 
     return () => window.removeEventListener("keydown", onKey, true);
   }, []);
 
+  function takeFiles(list: FileList | null | undefined) {
+    const picked = Array.from(list ?? []);
+    if (picked.length) setFiles(picked);
+  }
+  function filesMade(saved: unknown[]) {
+    setFiles(null);
+    setChoosing(false);
+    setPresenting(false);
+    const made = saved.map(parseScene).filter((scene): scene is SceneRecord => scene !== null);
+    if (made.length) open(draftOfScene(made[0]));
+    onNotice(`화면 ${saved.length}개를 만들었습니다. 장면 목록 맨 뒤에 붙었습니다.`);
+    setAnnounce(`화면 ${saved.length}개를 만들었습니다.`);
+    onChanged();
+  }
+
   // 저장하지 않은 변경은 닫기 전에 묻는다.
   function close() { guarded(() => { setPresenting(false); onClose(); }); }
 
@@ -269,7 +290,7 @@ export default function SceneDeck({ eventId, scenes, startId, context, onAirId, 
         </nav>
         <main className={styles.main}>
           {draft ? (
-            <SceneSlideEditor key={editorKey} eventId={eventId} draft={draft} onDraft={setDraft} context={context} usedPhotos={usedPhotos} onLogo={saveLogo} onClose={close} />
+            <SceneSlideEditor key={editorKey} eventId={eventId} draft={draft} onDraft={setDraft} context={context} usedPhotos={usedPhotos} onLogo={saveLogo} onClose={close} blocked={choosing || files !== null} />
           ) : (
             <p className={styles.help}>왼쪽에서 장면을 고르거나 ＋ 새 장면으로 시작 틀을 고르세요.</p>
           )}
@@ -279,9 +300,17 @@ export default function SceneDeck({ eventId, scenes, startId, context, onAirId, 
       </div>
 
       {choosing ? (
-        <ConsoleDialog title="새 장면: 시작 틀을 고르세요" titleId="scene-frame-title" wide onClose={() => setChoosing(false)}
-          description="고르면 그 모양의 글·QR·시간이 놓인 장면이 만들어집니다. 만든 뒤 마음대로 고칩니다.">
-          <ul className={styles.frames}>
+        <ConsoleDialog title="새 화면 만들기" titleId="scene-frame-title" wide onClose={() => setChoosing(false)}
+          description="가지고 있는 파일을 올리거나 아래 틀에서 고르세요. 만든 뒤 마음대로 고칩니다.">
+          <div className={styles.fromFiles} data-over={over || undefined}
+            onDragOver={(event) => { event.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)}
+            onDrop={(event) => { event.preventDefault(); setOver(false); if (scenes.length < SCENES_MAX) takeFiles(event.dataTransfer.files); }}>
+            <p><b>PPT나 그림으로 만들기</b><span className={styles.help}>PPT·PDF는 한 쪽이, 그림은 한 장이 한 화면이 됩니다. 캔바·미리캔버스에서 내려받은 파일도 됩니다.</span></p>
+            <ProductButton type="button" variant="secondary" disabled={scenes.length >= SCENES_MAX} onClick={() => filePicker.current?.click()}>파일 고르기</ProductButton>
+            <input ref={filePicker} type="file" multiple hidden accept={SCREEN_FILES} aria-label="화면으로 만들 파일 고르기"
+              onChange={(event) => { takeFiles(event.target.files); event.target.value = ""; }} />
+          </div>
+          <ul className={styles.frames} aria-label="시작 틀">
             {[...START_FRAMES, "blank" as const].map((frame) => {
               const preview = frame === "blank" ? blankScene() : startFrame(frame);
               const label = frame === "blank" ? "빈 장면" : START_FRAME_LABELS[frame as StartFrameId];
@@ -302,6 +331,7 @@ export default function SceneDeck({ eventId, scenes, startId, context, onAirId, 
           </ul>
         </ConsoleDialog>
       ) : null}
+      {files ? <ScenePictures eventId={eventId} files={files} room={SCENES_MAX - scenes.length} send={send} onClose={() => setFiles(null)} onMade={filesMade} /> : null}
       {confirmAction.dialog}
       {deleting ? (
         <ConsoleConfirm summary={`‘${nameOf(deleting)}’ 장면을 삭제할까요? 대형 화면에 나가고 있으면 기본 안내로 돌아가고, 오늘 순서에서도 빠집니다.`}

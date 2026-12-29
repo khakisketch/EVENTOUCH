@@ -79,12 +79,12 @@ test('single-person message handoff names the status the composer accepts, other
 
 test('bulk approval keeps its success copy and links only proven approvals', () => {
   const list = read(LIST);
-  // Existing success wording is untouched.
-  assert.match(list, /명을 승인했습니다\./u);
-  assert.match(list, /승인 대기 필터를 전체로 되돌려 승인한 사람을 보여 줍니다\./u);
-  // The follow-up link names its destination and filter.
-  assert.match(list, /id="roster-approved-message"/u, 'stable selector for the follow-up');
-  assert.match(list, /승인자 메시지 작성/u);
+  assert.match(list, /명의 참가를 승인했습니다\./u);
+  assert.match(list, /대기 명단 \$\{applied\}명의 참가를 확정했습니다\./u);
+  // The people just approved stay in view: a filter that would hide them goes back to 전체.
+  assert.match(list, /if \(statusFilter === attempt\.sourceStatus\) setStatusFilter\(""\);/u);
+  // The follow-up is the notice's own button and names its destination and filter.
+  assert.match(list, /label: "메시지 보내기", id: "roster-approved-message", href: buildApprovedMessageHandoffHref/u, 'stable selector for the follow-up');
   assert.match(list, /buildApprovedMessageHandoffHref\(eventId, approvedHandoffIds\)/u, 'only the approved ids travel');
   // Lifecycle: cleared on every new attempt, set only on proven success,
   // cleared by every other success notice and on event switch.
@@ -111,7 +111,7 @@ test('bulk approval still validates and recovers exactly as before', () => {
   assert.match(list, /같은 내용으로 다시 시도하세요\./u, 'lost responses still retry the same request');
   assert.match(list, /pendingBulkRef = useRef<BulkApprovalAttempt \| null>/u, 'unconfirmed bulk request retains a frozen attempt');
   assert.match(list, /if \(pendingBulkRef\.current\) return;/u, 'a changed selection cannot replace an unresolved attempt');
-  assert.match(list, /onClick=\{\(\) => void approveSelected\(true\)\}/u, 'unresolved attempt has its own retry');
+  assert.match(list, /id="roster-bulk-retry-message" action=\{\{[^\n]*onClick: \(\) => void approveSelected\(true\) \}\}/u, 'unresolved attempt has its own retry');
 });
 
 // --- messaging wiring --------------------------------------------------------------
@@ -141,16 +141,14 @@ test('messaging applies the handoff status to the filter only, selection untouch
 });
 
 
-test('legacy recipient links redirect with first values and close return intact', () => {
-  const closeReturn = '/console/events/event%201/reports?closeReport=r#event-close';
+test('legacy recipient links redirect with first values and nothing else', () => {
   const href = handoff.legacyMessageComposeHref('event 1', {
-    to: ['p1,p2', 'p3'], status: ['PENDING', 'APPROVED'], closeReturn, unrelated: 'ignored',
+    to: ['p1,p2', 'p3'], status: ['PENDING', 'APPROVED'], unrelated: 'ignored',
   });
   const url = new URL(href, 'https://eventouch.invalid');
   assert.equal(url.pathname, '/console/events/event%201/messages/compose');
   assert.equal(url.searchParams.get('to'), 'p1,p2');
   assert.equal(url.searchParams.get('status'), 'PENDING');
-  assert.equal(url.searchParams.get('closeReturn'), closeReturn);
   assert.equal(url.searchParams.has('unrelated'), false);
   for (const query of [{}, {to: ''}, {to: [ '', 'p1' ]}, {to: ' , , '}, {to: []}]) {
     assert.equal(handoff.legacyMessageComposeHref('e', query), null);

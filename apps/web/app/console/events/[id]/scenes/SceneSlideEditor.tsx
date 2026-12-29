@@ -56,7 +56,7 @@ const LIVE_INIT: Record<LiveKind, Partial<ReportElement>> = {
   logo: { x: 5, y: 4, w: 20, h: 10, live: "logo" },
 };
 
-export default function SceneSlideEditor({ eventId, draft, onDraft, context, usedPhotos, onLogo, onClose }: {
+export default function SceneSlideEditor({ eventId, draft, onDraft, context, usedPhotos, onLogo, onClose, blocked = false }: {
   eventId: string;
   draft: SceneDraft;
   onDraft: (draft: SceneDraft) => void;
@@ -66,6 +66,8 @@ export default function SceneSlideEditor({ eventId, draft, onDraft, context, use
   usedPhotos: SlideImageRef[];
   /** 올린 그림을 행사 로고로 저장한다. 저장하지 못했으면 그 까닭. */
   onLogo: (fileId: string) => Promise<string>;
+  /** 위에 다른 창이 떠 있다: 끌어다 놓은 파일은 그 창이 받는다. */
+  blocked?: boolean;
   /** 좁은 화면(미리보기만)에서 보이는 닫기. */
   onClose: () => void;
 }) {
@@ -111,7 +113,7 @@ export default function SceneSlideEditor({ eventId, draft, onDraft, context, use
     draftRef.current = { ...draftRef.current, slide: next };
     onDraft(draftRef.current);
   });
-  usePictureDrop(editing && !picking && !logoFile, (file) => void upload(file, selected?.kind === "image" && !selected.imageRef ? selected.id : null));
+  usePictureDrop(editing && !picking && !logoFile && !blocked, (file) => void upload(file, selected?.kind === "image" && !selected.imageRef ? selected.id : null));
   // 다른 장면으로 넘어간 뒤 끝난 올리기가 그 장면을 덮어쓰지 않게 한다.
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   useEffect(() => () => { if (logoFile) URL.revokeObjectURL(logoFile.url); }, [logoFile]);
@@ -214,7 +216,7 @@ export default function SceneSlideEditor({ eventId, draft, onDraft, context, use
     setUploading(true);
     setProblem("");
     try {
-      const picture = await uploadPicture(eventId, file, { webp: true });
+      const picture = await uploadPicture(eventId, file, { webp: true, sharp: true });
       if (alive.current) placePhoto(picture, target);
     } catch (error) {
       setProblem(error instanceof Error ? error.message : "사진을 올리지 못했습니다. 다시 골라 주세요.");
@@ -415,7 +417,7 @@ export default function SceneSlideEditor({ eventId, draft, onDraft, context, use
       <StepDialog stepKey="scene-logo" small question="이 로고를 쓸까요?" sub="행사 로고로 저장합니다. 추첨·퀴즈 같은 다른 TV 화면에도 이 로고가 나옵니다." busy={logoBusy} error={logoError}
         onClose={() => setLogoFile(null)} secondary={{ label: "다른 그림 고르기", onPress: () => logoInput.current?.click() }} primary={{ label: "로고로 쓰기", onPress: () => void saveLogo() }}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img className={styles.logo} style={{ background: slide.background ?? SCENE_DEFAULT_BACKGROUND }} src={logoFile.url} alt="고른 로고" />
+        <img className={styles.logo} style={{ background: slide.background ?? SCENE_DEFAULT_BACKGROUND }} src={logoFile.url} alt="고른 로고" decoding="async" />
       </StepDialog>
     ) : null}
     </>

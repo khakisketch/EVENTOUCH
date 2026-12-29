@@ -224,7 +224,7 @@ function Look({ campaign, eventId, event }: { campaign: Campaign; eventId: strin
       <figcaption>{pending ? (first ? `${first}님에게는 이렇게 갑니다` : "받는 사람에게 이렇게 갑니다") : campaign.status === "CANCELLED" ? "보내려던 내용" : campaign.status === "SIMULATED" ? "연습한 내용" : "보낸 내용"}</figcaption>
       {campaign.imageFileId && !broken
         // eslint-disable-next-line @next/next/no-img-element
-        ? <img src={eventFileUrl(eventId, campaign.imageFileId)} alt={`첨부 사진: ${campaign.imageName || "사진 1장"}`} onError={() => setBroken(true)} />
+        ? <img src={eventFileUrl(eventId, campaign.imageFileId)} alt={`첨부 사진: ${campaign.imageName || "사진 1장"}`} decoding="async" onError={() => setBroken(true)} />
         : campaign.imageName || campaign.imageFileId ? <p className={styles.quiet}>{`첨부 사진: ${campaign.imageName || "사진 1장"}`}</p> : null}
       {kakao ? <AlimtalkCard buttons={campaign.buttons}>{bubble}</AlimtalkCard> : bubble}
       {each ? <p className={styles.quiet}>색칠한 자리에는 받는 사람마다 자기 것이 들어갑니다.</p> : null}

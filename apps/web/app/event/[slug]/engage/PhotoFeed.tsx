@@ -88,7 +88,7 @@ export default function PhotoFeed({ slug, moduleId, title, open, closed, canSend
         <StepDialog stepKey="photo" question="이 사진을 올릴까요?" sub={`운영자가 확인하면 「${title}」에 나옵니다.`} busy={sending} error={error} onClose={drop}
           secondary={{ label: "다른 사진", onPress: choose }} primary={{ label: "올리기", onPress: () => onSend(picked.file) }}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={picked.url} alt="고른 사진" className={styles.preview} />
+          <img src={picked.url} alt="고른 사진" className={styles.preview} decoding="async" />
           <StepInput label="사진 설명" value={caption} maxLength={300} placeholder="사진 설명을 적어 주세요" disabled={sending} onValue={setCaption} />
         </StepDialog>, picked.host) : null}
       {big ? <PhotoViewer photo={big} src={srcOf(big)} onClose={() => setBig(null)} /> : null}

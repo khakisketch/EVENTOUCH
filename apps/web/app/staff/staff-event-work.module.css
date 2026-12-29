@@ -1056,6 +1056,10 @@
 .prizeHeader h3 { margin: 0 0 var(--s1); font-size: var(--text-lg); }
 
 .prizeHeader p,
+/* 스스로 뜨는 창: 제목과 이름은 창이 말하므로 목록만 크게 남긴다. */
+.prizeWorkspace[data-in-window] { padding: 0; border-top: 0; }
+.prizeWorkspace[data-in-window] .prizeTarget { padding-top: 0; border-top: 0; }
+.prizeWorkspace[data-in-window] .rewardInfo strong { font-size: var(--text-lg); }
 .prizeNote {
   margin: 0;
   color: var(--muted);
@@ -1109,7 +1113,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-.rewardInfo { display: grid; gap: var(--s1); min-width: min(100%, 180px); }
+.rewardInfo { display: grid; justify-items: start; gap: var(--s1); min-width: min(100%, 180px); }
 .rewardInfo strong { overflow-wrap: anywhere; }
 
 /* ------------------------------------------------------------------

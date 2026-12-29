@@ -41,3 +41,14 @@
 .frame:disabled { cursor: not-allowed; opacity: 0.6; }
 .frameThumb { display: block; overflow: hidden; border: 1px solid var(--line); border-radius: var(--r-ctl); pointer-events: none; }
 .frameName { font-weight: var(--fw-strong); }
+/* 가지고 있는 파일로 만들기: 틀보다 먼저 보이는 한 줄. 파일을 끌어다 놓을 수 있다. */
+.fromFiles { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s3); margin-bottom: var(--s4); padding: var(--s4); border: 1px dashed var(--line-strong, var(--line)); border-radius: var(--radius); background: var(--surface-muted); }
+.fromFiles[data-over] { border-color: var(--ink); border-style: solid; }
+.fromFiles p { flex: 1 1 260px; display: grid; gap: var(--s1); margin: 0; }
+/* 화면이 될 그림: TV 모양 그대로 보여 준다. */
+.pictures { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s3); grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
+.picture { display: grid; gap: var(--s1); cursor: pointer; }
+.picture img { width: 100%; aspect-ratio: 16 / 9; object-fit: contain; border: 1px solid var(--line); border-radius: var(--r-ctl); }
+.picture span { display: flex; align-items: center; gap: var(--s2); min-height: 44px; font-size: var(--text-sm); overflow-wrap: anywhere; }
+.picture input { flex: none; width: 20px; height: 20px; min-height: 0; margin: 0; accent-color: var(--ink); }
+.picture[data-off] img { opacity: 0.35; }

@@ -13,6 +13,8 @@ export type FitOptions = {
   requireJpeg?: boolean;
   // A see-through picture (a logo, a cut-out) keeps its clear background, in a format the server takes.
   keepClear?: "png" | "webp";
+  // A picture that fills a TV: up to 1920 px, as WEBP where the browser can write it, so small letters stay sharp.
+  sharp?: boolean;
 };
 
 // "200KB" / "600KB" for a byte limit, "3.5MB" for a file size.
@@ -23,6 +25,15 @@ export function formatImageBytes(bytes: number): string {
 
 function blobOf(canvas: HTMLCanvasElement, type: string, quality: number): Promise<Blob | null> {
   return new Promise((resolve) => canvas.toBlob(resolve, type, quality));
+}
+
+function scaled(bitmap: ImageBitmap, longest: number): HTMLCanvasElement {
+  const scale = Math.min(1, longest / Math.max(bitmap.width, bitmap.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+  canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+  canvas.getContext("2d")?.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  return canvas;
 }
 
 const EXTENSION: Record<string, string> = { "image/png": "png", "image/webp": "webp" };
@@ -54,6 +65,15 @@ export async function fitImage(file: File, maxBytes = NOTICE_IMAGE_MAX_BYTES, op
   try {
     // A tight limit (MMS 200KB) needs smaller steps than a picture for a notice or a TV does.
     const tight = maxBytes < 400000;
+    if (options.sharp) {
+      for (const longest of [1920, 1600, 1280]) {
+        const canvas = scaled(bitmap, longest);
+        for (const quality of [0.92, 0.84, 0.74]) {
+          const blob = await blobOf(canvas, "image/webp", quality);
+          if (blob?.type === "image/webp" && blob.size <= maxBytes) return { file: new File([blob], `${file.name.replace(/\.[^.]+$/, "") || "image"}.webp`, { type: blob.type }) };
+        }
+      }
+    }
     const type = options.keepClear && file.type !== "image/jpeg" && isClear(bitmap) ? `image/${options.keepClear}` : "image/jpeg";
     const sizes = tight ? [1280, 1024, 800, 640, 480] : type === "image/jpeg" ? [1600, 1280, 1024, 800] : [1600, 1280, 1024, 800, 640, 480, 320];
     // PNG has no quality to turn down: only its size can shrink.

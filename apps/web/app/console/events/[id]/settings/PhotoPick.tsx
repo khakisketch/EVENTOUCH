@@ -31,7 +31,7 @@ export default function PhotoPick({ eventId, name, value, pdf = false, limit, di
     <div className={styles.photo}>
       {value && !pdf ? (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={eventFileUrl(eventId, value.fileId)} alt={name} />
+        <img src={eventFileUrl(eventId, value.fileId)} alt={name} decoding="async" />
       ) : value ? <p className={styles.fileName}>{value.name || "올린 파일"}</p> : null}
       <input ref={field} id={id} type="file" className="sr-only" tabIndex={-1} aria-label={`${name} ${kind} 고르기`} accept={pdf ? "application/pdf" : "image/png,image/jpeg,image/webp"} disabled={disabled || busy}
         onChange={(event) => { void pick(event.target.files?.[0]); event.target.value = ""; }} />

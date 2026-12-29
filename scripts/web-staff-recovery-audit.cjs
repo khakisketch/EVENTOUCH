@@ -545,13 +545,26 @@ async function main() {
     await typeTicket(page, persons[1].ticket);
     await page.getByRole('button', { name: '퇴장 처리', exact: true }).click();
     const rewardSection = page.getByRole('region', { name: '경품 확인 및 수령', exact: true });
+    // 2026-12-29 owner: 퇴장을 찍은 사람이 받을 경품은 스스로 뜨는 창으로 보인다. 누구인지 알기 때문에 티켓을 찾는 칸은 없다.
+    const prizeWindow = page.getByRole('dialog', { name: /님이 받을 경품이 있습니다$/ });
+    await prizeWindow.getByText('합성 경품', { exact: true }).waitFor();
+    assert.equal(await prizeWindow.getByRole('button', { name: '건네지 않고 다음', exact: true }).count(), 1);
+    assert.equal(await prizeWindow.locator('#reward-lookup-ticket').count(), 0, 'the window already knows the person');
+    await page.screenshot({ path: path.join(out, 'reward-exit-window-390.png') });
+    // ✕로 닫아도 경품은 결과 아래에 그대로 있다. 아래 점검은 그 자리에서 이어진다.
+    await prizeWindow.getByRole('button', { name: '닫기', exact: true }).click();
+    await prizeWindow.waitFor({ state: 'detached' });
+    await rewardSection.getByText('합성 경품', { exact: true }).waitFor();
     await page.getByRole('button', { name: '잘못 스캔했어요', exact: true }).click();
     await page.locator('#correct-reason').fill('유지할 합성 정정 사유');
     await closeSheet(page);
     const firstReward = rewardSection.locator('li').filter({ has: page.getByText('합성 경품', { exact: true }) });
     const collectButton = firstReward.getByRole('button', { name: '수령 확인', exact: true });
-    await collectButton.hover();
-    const hoverContrast = await collectButton.evaluate((button) => {
+    // 주황은 다음에 건넬 경품 하나뿐이다(DESIGN.md: 한 화면에 주황 하나). 나머지는 옅은 회색이라 이 자로 재지 않는다.
+    const nextButton = rewardSection.locator('[data-product-variant="primary"]');
+    assert.equal(await nextButton.count(), 1, 'only the prize to hand over next is orange');
+    await nextButton.hover();
+    const hoverContrast = await nextButton.evaluate((button) => {
       for (const animation of button.getAnimations()) {
         if (['color', 'background-color'].includes(animation.transitionProperty)) {
           animation.pause(); animation.currentTime = 80;

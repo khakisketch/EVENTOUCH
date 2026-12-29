@@ -24,6 +24,9 @@ async function openProgram(page, title) {
   await page.locator('h1#engage-screen-title').waitFor();
   if (await heading.count()) { await section.waitFor(); return section; }
   if (await back.isVisible()) await back.click();
+  // 종류가 여럿이면 탭으로 나뉜다: 그 이벤트가 있는 탭으로 옮긴다.
+  await page.locator('[data-engage-row]').first().waitFor({ state: 'attached' });
+  if (!await row.count()) await revealProgram(page, row);
   await row.first().waitFor({ state: 'attached' });
   if (!await row.first().isVisible()) await page.locator('summary').filter({ hasText: /^완료한 참여/ }).click();
   await row.first().click();

@@ -198,6 +198,10 @@ function canHandOutReward(reward: DeskReward): boolean {
   const method = reward.method.trim().toUpperCase();
   return !method || method === "ONSITE";
 }
+/** 퇴장하는 사람을 세울 경품인지: 지금 건넬 것과 확인이 필요한 것. 이미 받았거나 취소된 것, 운영자가 따로 보내는 기프티콘은 세우지 않는다. */
+function awaitsHandout(reward: DeskReward): boolean {
+  return canHandOutReward(reward) && reward.status !== "RECEIVED" && reward.status !== "CANCELLED";
+}
 
 type RewardParticipant = { id: string; name: string; company: string; verificationId: string; ticket: string };
 type DeskParticipant = { id: string; name: string; company: string; group: string; status: string; inside: boolean | null; everIn: boolean | null; attendanceReview: boolean | null };
@@ -501,6 +505,20 @@ function HoldFocus({ stepKey, result, target, onRelease }: { stepKey: string; re
   return null;
 }
 
+// 경품 하나를 건네면 누르던 버튼이 사라진다. 갈 곳을 잃은 포커스를 남은 경품의 버튼으로, 다 건넸으면 「다음 참가자」로 옮긴다.
+function PrizeFocus({ left, next }: { left: number; next: React.MutableRefObject<HTMLButtonElement | null> }) {
+  useEffect(() => {
+    const frame = window.requestAnimationFrame(() => {
+      const active = document.activeElement;
+      if (left && active && active !== document.body) return;
+      const button = left ? next.current?.closest('[role="dialog"]')?.querySelector<HTMLButtonElement>("li button:not(:disabled)") : null;
+      (button ?? next.current)?.focus({ preventScroll: true });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [left, next]);
+  return null;
+}
+
 function ScanFeedback({ tone, enabled }: { tone: ScanTone; enabled: boolean }) {
   useEffect(() => { playScanFeedback(tone, enabled); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   return null;
@@ -751,6 +769,9 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
   const [rewardEnabled, setRewardEnabled] = useState(false);
   const [rewardTarget, setRewardTarget] = useState<RewardParticipant | null>(null);
   const [targetRewards, setTargetRewards] = useState<DeskReward[]>([]);
+  // 퇴장을 찍은 사람이 받을 경품은 스스로 뜨는 창으로 보인다(소유자 2026-12-29). ✕로 닫거나 응답을 모르게 되면 결과 아래의 자세한 자리로 돌아간다.
+  const [prizeView, setPrizeView] = useState<"none" | "page" | "window">("none");
+  const prizeDoneRef = useRef<HTMLButtonElement | null>(null);
   const [rewardDataLoaded, setRewardDataLoaded] = useState(false);
   const [rewardLookupTicket, setRewardLookupTicket] = useState("");
   const [rewardLookupLoading, setRewardLookupLoading] = useState(false);
@@ -1490,6 +1511,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
   }
 
   function clearRewardPanel() {
+    setPrizeView("none");
     setRewardTarget(null);
     setTargetRewards([]);
     setRewardDataLoaded(false);
@@ -1814,6 +1836,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
         setTargetRewards(rewards ?? []);
         setRewardDataLoaded(Boolean(verificationId) && rewards !== null);
         if (!rewards) setRewardError("경품 목록을 확인하지 못했습니다. 경품 다시 확인을 눌러주세요.");
+        setPrizeView(!rewards || rewards.some(awaitsHandout) ? "window" : "none");
       }
       // Keep the input protected until the bounded refresh finishes too: the
       // success action must never look available while the busy guard rejects it.
@@ -2044,6 +2067,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
       if (rewardRequestRef.current !== request || currentEventRef.current !== targetEventId) return;
       setRewardTarget(latest.target);
       setTargetRewards(latest.rewards);
+      setPrizeView((view) => (view === "window" ? view : latest.rewards.length ? "page" : "none"));
       setRewardDataLoaded(true);
       setRewardNotice(refresh ? `${latest.target.name}님의 경품 정보를 다시 확인했습니다.` : `${latest.target.name}님의 경품을 확인했습니다.`);
     } catch (error) {
@@ -2115,6 +2139,8 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
         invalidateRewardContext(error);
       } else {
         setRewardError(error instanceof Error ? error.message : "경품 수령 처리를 확인하지 못했습니다.");
+        // 결과를 모르는 요청은 창 밖의 확인 자리(서버 처리 확인 · 확인 중단)에서 풀어야 한다.
+        if ([...pendingRewardCommandsRef.current.values()].some((entry) => entry.uncertain)) setPrizeView("page");
       }
     } finally {
       if (rewardRequestRef.current === request) {
@@ -2245,7 +2271,12 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
   // The prize panel keeps the result open while there is something to hand over, to
   // recheck, or an error to read (a rejected handout clears the target but leaves its message).
   const rewardHold = rewardEnabled && isExitDesk && Boolean(assignment) && result.kind === "ok" && !historicalScan
-    && (rewardTarget ? targetRewards.length > 0 || !rewardDataLoaded || Boolean(rewardError) : Boolean(rewardError) || rewardLookupTicket.trim() !== "");
+    && (rewardTarget ? (prizeView !== "none" && targetRewards.length > 0) || !rewardDataLoaded || Boolean(rewardError) : Boolean(rewardError) || rewardLookupTicket.trim() !== "");
+  const prizesLeft = targetRewards.filter(awaitsHandout).length;
+  // 주황 단추는 하나: 지금 건넬 첫 경품. 나머지는 흰 단추로 두고, 하나를 건네면 다음 것이 주황이 된다.
+  const nextPrizeId = targetRewards.find((reward) => canHandOutReward(reward) && reward.status === "READY")?.id;
+  const prizeWindowOpen = rewardHold && prizeView === "window" && rewardTarget !== null && sheet === null
+    && !rewardCollectUncertain && !correctionLocked && !receiptLock;
   // A plain success carries nothing to read or do: it hands back to the
   // camera by itself (or on a tap). Anything that needs a decision holds.
   const plainSuccess = result.kind === "ok" && !result.correctionChanged && !historicalScan && !correctionLocked && !rewardCollectUncertain
@@ -2609,11 +2640,11 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
     </div>
   ) : null;
   collectRewardRef.current = (reward, personId) => { void collectReward(reward, personId); };
-  // 퇴장을 찍은 결과 아래에도, 「경품 조회」 창에도 나온다. 창에는 이미 제목이 있다.
+  // 퇴장을 찍으면 스스로 뜨는 창에, 닫으면 결과 아래에, 「경품 조회」 창에도 나온다. 창에는 이미 제목이 있고, 누구인지 아는 창에는 찾는 칸이 없다.
   const rewardPanel = rewardEnabled && isExitDesk && assignment ? (
-    <section className={`${prizeStyles.workSection} ${prizeStyles.prizeWorkspace}`} aria-label="경품 확인 및 수령">
-          {sheet === "rewards" ? null : <div className={prizeStyles.prizeHeader}><h2>경품 확인·수령</h2></div>}
-          <ValidatedForm className={prizeStyles.lookupForm} onSubmit={lookupRewardsByTicket}>
+    <section className={`${prizeStyles.workSection} ${prizeStyles.prizeWorkspace}`} data-in-window={prizeWindowOpen || undefined} aria-label="경품 확인 및 수령">
+          {sheet === "rewards" || prizeWindowOpen ? null : <div className={prizeStyles.prizeHeader}><h2>경품 확인·수령</h2></div>}
+          {prizeWindowOpen ? null : <ValidatedForm className={prizeStyles.lookupForm} onSubmit={lookupRewardsByTicket}>
             <div className="form-field">
               <label htmlFor="reward-lookup-ticket">티켓 코드</label>
               <input
@@ -2643,7 +2674,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
                 마지막 스캔 티켓으로 조회
               </ProductButton>
             ) : null}
-          </ValidatedForm>
+          </ValidatedForm>}
           {pendingLookup ? <StaffNote tone="warn" role="status">
             <p>앞서 조회한 결과를 받지 못했습니다. 같은 티켓으로 다시 조회하거나 확인을 그만둘 수 있습니다.</p>
             <ProductButton type="button" className="button button-secondary" disabled={rewardLookupLoading || rewardCollectingId !== null} onClick={() => {
@@ -2660,7 +2691,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
           {rewardError && !rewardTarget ? <StaffNote tone="danger" role="alert">{rewardError}</StaffNote> : null}
           {rewardTarget ? (
             <div className={prizeStyles.prizeTarget}>
-              <div className={prizeStyles.prizeTargetHead}>
+              {prizeWindowOpen && rewardSnapshotCurrent && !rewardError ? null : <div className={prizeStyles.prizeTargetHead}>
                 <div className={prizeStyles.targetIdentity}>
                   <strong>{rewardTarget.name}</strong>
                   {rewardTarget.company ? <span>{rewardTarget.company}</span> : null}
@@ -2668,7 +2699,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
                 <ProductButton type="button" className="button button-secondary" disabled={!ready || rewardLookupLoading || scanUnknown || assignmentStale || rewardCollectUncertain || receiptLock || receiptRefreshing || rewardCollectingId !== null} onClick={refreshTargetRewards}>
                   {rewardLookupLoading ? "다시 확인 중" : "경품 다시 확인"}
                 </ProductButton>
-              </div>
+              </div>}
               {!rewardDataLoaded && !rewardLookupLoading ? (
                 rewardError ? <StaffNote tone="danger" role="alert">{rewardError}</StaffNote>
                   : <ConsoleEmptyState kind="empty" title="최신 수령 상태를 확인하려면 ‘경품 다시 확인’을 누르세요." />
@@ -2707,7 +2738,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
                           {reward.issue && rewardSnapshotCurrent ? <StaffNote tone="danger" role="alert">{reward.issue}</StaffNote> : null}
                         </div>
                         {readyReward ? (
-                          <ProductButton type="button" className="button button-primary" disabled={!ready || !rewardSnapshotCurrent || scanUnknown || orgChanged || assignmentStale || receiptLock || receiptRefreshing || (rewardCollectUncertain && pendingCollection?.payload.id !== reward.id) || rewardCollectingId !== null} onClick={() => askCollect(reward, retrying)}>
+                          <ProductButton type="button" variant={reward.id === nextPrizeId ? "primary" : "secondary"} disabled={!ready || !rewardSnapshotCurrent || scanUnknown || orgChanged || assignmentStale || receiptLock || receiptRefreshing || (rewardCollectUncertain && pendingCollection?.payload.id !== reward.id) || rewardCollectingId !== null} onClick={() => askCollect(reward, retrying)}>
                             {rewardCollectingId === reward.id ? "수령 확인 중" : retrying ? "같은 요청으로 다시 확인" : "수령 확인"}
                           </ProductButton>
                         ) : null}
@@ -2724,9 +2755,9 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
             <ConsoleEmptyState kind="empty" title="퇴장 스캔 결과의 경품을 불러오지 못했습니다. 티켓으로 다시 조회하세요." />
           ) : null}
           {signedOutLine}
-          {rewardNotice ? <StaffNote tone="ok" role="status">{rewardNotice}</StaffNote> : null}
+          {rewardNotice ? prizeWindowOpen ? <p className="sr-only" role="status">{rewardNotice}</p> : <StaffNote tone="ok" role="status">{rewardNotice}</StaffNote> : null}
           {rewardError && rewardTarget && rewardDataLoaded ? <StaffNote tone="danger" role="alert">{rewardError}</StaffNote> : null}
-          {rewardTarget && targetRewards.some((reward) => canHandOutReward(reward) && reward.status === "READY") ? <p className={prizeStyles.prizeNote}>「수령 확인」을 누르고 「수령 완료」로 바뀐 뒤에 경품을 건네세요.</p> : null}
+          {!prizeWindowOpen && rewardTarget && targetRewards.some((reward) => canHandOutReward(reward) && reward.status === "READY") ? <p className={prizeStyles.prizeNote}>「수령 확인」을 누르고 「수령 완료」로 바뀐 뒤에 경품을 건네세요.</p> : null}
         </section>
   ) : null;
   const codeForm = (
@@ -2910,7 +2941,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
         <ProductButton type="button" variant="ghost" disabled={refreshing} onClick={() => { void load(true); void arrivals.refresh(); }}>{refreshing ? "로그인 확인 중" : "로그인 확인"}</ProductButton>
       </StaffNote> : null}
       {missingDeskId && !deskId ? <StaffNote tone="warn" role="alert">주소의 출입구를 찾을 수 없습니다. 출입구를 선택하세요.</StaffNote> : null}
-      {scannerNotice && !holdRefusalInPanel ? <StaffNote key={`notice-${refusalSeq}`} tone="warn" role="alert">{scannerNotice}</StaffNote> : null}
+      {scannerNotice && !holdRefusalInPanel && !prizeWindowOpen ? <StaffNote key={`notice-${refusalSeq}`} tone="warn" role="alert">{scannerNotice}</StaffNote> : null}
       {rewardCollectUncertain ? <StaffNote tone="warn" role="alert">
         <p>경품 수령 결과를 확인할 때까지 다른 현장 업무를 잠급니다. 아래에서 같은 요청을 다시 확인하세요. 서버 처리 확인만으로는 대상을 확인할 수 없습니다.</p>
         <ProductButton type="button" className="button button-secondary" disabled={rewardCollectingId !== null || receiptRefreshing} onClick={() => {
@@ -3327,7 +3358,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
                     </ProductButton>
                   )}
                 </div>
-                {rewardHold ? rewardPanel : null}
+                {rewardHold && !prizeWindowOpen ? rewardPanel : null}
               </div>
             ) : null}
           {printCurrent && printCurrent.status !== "failed" && walkIn && !nametagOpen ? (
@@ -3805,6 +3836,19 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
       {sheet === "rewards" && rewardEnabled && isExitDesk && assignment ? (
         <ConsoleDialog title="경품 확인·수령" onClose={() => setSheet(null)} busy={rewardLookupLoading || rewardCollectingId !== null}>
           {rewardPanel}
+        </ConsoleDialog>
+      ) : null}
+      {prizeWindowOpen && rewardTarget ? (
+        <ConsoleDialog
+          title={`${rewardTarget.name}님${!rewardDataLoaded ? "의 경품을 확인하지 못했습니다" : prizesLeft ? "이 받을 경품이 있습니다" : "의 경품을 모두 건넸습니다"}`}
+          description={!rewardDataLoaded ? "퇴장은 처리했습니다." : prizesLeft ? "퇴장 처리했습니다. 「수령 확인」을 누른 뒤 경품을 건네 주세요." : "퇴장 처리했습니다."}
+          onClose={() => setPrizeView("page")} busy={rewardLookupLoading || rewardCollectingId !== null}
+          footer={<ProductButton type="button" ref={prizeDoneRef} variant={rewardDataLoaded && !prizesLeft ? "primary" : "secondary"} disabled={writeLocked || confirmingDirection} onClick={prepareNextParticipant}>
+            {rewardDataLoaded && !prizesLeft ? "다음 참가자" : "건네지 않고 다음"}
+          </ProductButton>}>
+          {scannerNotice ? <StaffNote key={`prize-notice-${refusalSeq}`} tone="warn" role="alert">방금 찍은 티켓은 처리하지 않았습니다. {rewardDataLoaded && !prizesLeft ? "「다음 참가자」를 누른 뒤 다시 찍어 주세요." : `${rewardTarget.name}님의 경품부터 처리한 뒤 다시 찍어 주세요.`}</StaffNote> : null}
+          {rewardPanel}
+          {rewardDataLoaded ? <PrizeFocus left={prizesLeft} next={prizeDoneRef} /> : null}
         </ConsoleDialog>
       ) : null}
       {rewardAsk.dialog}

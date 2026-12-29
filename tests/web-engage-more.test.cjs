@@ -84,7 +84,9 @@ test('scene studio: a thumbnail strip and 「장면 편집」; the full-window d
   assert.match(deck, /\{onShow && current && !dirty\s*\? <ProductButton type="button" variant="primary"[^\n]*>화면에 띄우기<\/ProductButton>\s*: <ProductButton type="button" variant="primary"[^\n]*>저장<\/ProductButton>\}/);
   assert.equal((deck.match(/variant="primary"/g) ?? []).length, 2);
   assert.equal((studio.match(/variant="primary"/g) ?? []).length + (editor.match(/variant="primary"/g) ?? []).length, 0);
-  assert.equal([studio, deck, editor].map((text) => (text.match(/variant="secondary"/g) ?? []).length).reduce((a, b) => a + b, 0), 0);
+  // 2026-12-29: 흰 단추는 하나 — 시작 틀과 나란한 다른 길 「파일 고르기」(PPT·PDF·그림).
+  assert.equal([studio, deck, editor].map((text) => (text.match(/variant="secondary"/g) ?? []).length).reduce((a, b) => a + b, 0), 1);
+  assert.match(deck, /variant="secondary"[^\n]*>파일 고르기<\/ProductButton>/);
   assert.match(studio, /아직 만든 장면이 없습니다/);
   assert.match(studio, /canEdit \? \(/, 'editing buttons only render for an account that may write');
   assert.match(studio, /장면 편집/);

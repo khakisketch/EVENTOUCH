@@ -111,7 +111,7 @@ function Picture({ eventId, map, booths, label, now, onTap }: {
   return (
     <div className={styles.map} data-tap={onTap ? "" : undefined} data-map-picture="" onClick={onTap ? tap : undefined}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={eventFileUrl(eventId, map.fileId)} alt={label} draggable={false} />
+      <img src={eventFileUrl(eventId, map.fileId)} alt={label} decoding="async" draggable={false} />
       {booths.map((booth, index) => {
         const mine = now?.id === booth.id;
         const point = mine ? now.point : placeOf(map, booth.id);

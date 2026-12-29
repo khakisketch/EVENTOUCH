@@ -7,7 +7,7 @@ import { emptySlide, type SceneDraft } from "./SceneSlideEditor";
 
 export function draftOfFrame(template: string): SceneDraft {
   const frame = template === "blank" ? blankScene() : startFrame(template);
-  return { id: null, revision: 0, template: frame.template, name: "", slide: emptySlide(frame.background, frame.elements) };
+  return { id: null, revision: 0, template: frame.template, name: frame.name, slide: emptySlide(frame.background, frame.elements) };
 }
 
 export function draftOfScene(scene: SceneRecord): SceneDraft {

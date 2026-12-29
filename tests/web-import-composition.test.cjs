@@ -78,7 +78,7 @@ test('the column match is chips that change in place; a missing required column 
 
 test('exactly one orange action per screen', () => {
   const primaries = wizard.match(/variant="primary"/g) || [];
-  assert.equal(primaries.length, 3, 'register, and the two close/return choices of the done state');
+  assert.equal(primaries.length, 4, 'register, add the new questions and go on, and the two close/return choices of the done state');
   assert.doesNotMatch(wizard, /button-primary"[^>]*>[^<]*(등록|반영)/u);
 });
 
@@ -162,6 +162,7 @@ function loadExtras() {
   const columnsModule = { exports: {} };
   vm.runInThisContext(`(function(exports, module) { ${columns} })`)(columnsModule.exports, columnsModule);
   sandbox.api.detectExtraColumns = columnsModule.exports.detectExtraColumns;
+  sandbox.api.newQuestionColumns = columnsModule.exports.newQuestionColumns;
   return sandbox.api;
 }
 const extras = loadExtras();
@@ -305,4 +306,22 @@ test('the review warns that an already-registered number makes the server refuse
   const dup = plain(extras.validateRows(rows(['김하늘', '01012345678'], ['이서준', '01099998888']), BASE));
   assert.equal(dup.valid.length, 2, 'rows are validated from the file alone');
   assert.match(wizard, /행 번호는 파일의 줄 번호입니다\{fileKind === "txt" \? "\." : "\(제목 줄 포함\)\."\}/u, 'the error note says the row number is the file line, title line included');
+});
+
+// 2026-12-29 (owner): a roster can carry columns the sign-up form does not have. They are offered as questions first.
+test('columns the form does not have are offered as questions before anyone is registered', () => {
+  const ask = (headers, lines, used) => plain(extras.newQuestionColumns(headers, rows(...lines), new Set(used)));
+  assert.deepEqual(ask(['이름', '연락처', '직급', '번호', '비고', '현장 상태', '', '차량  번호'], [['김하늘', '01012345678', '과장', '1', '늦음', '입장', 'x', ''], ['이서준', '01012345679', '대리', '2', '', '미입장', '', '']], ['0', '1']), [
+    { index: 2, label: '직급', sample: '과장, 대리', picked: true },
+    { index: 3, label: '번호', sample: '1, 2', picked: false },
+    { index: 4, label: '비고', sample: '늦음', picked: false },
+    { index: 7, label: '차량 번호', sample: '', picked: false },
+  ], 'row numbers, staff notes and empty columns are shown but not chosen; our own state columns and untitled columns are not questions');
+  assert.deepEqual(ask(['이름', '직급', '직 급'], [['김하늘', '과장', '부장']], ['0']).map((item) => item.index), [1], 'a repeated title is asked once');
+  assert.equal(ask(['가'.repeat(80)], [['x']], [])[0].label.length, 60, 'the server takes 60 letters');
+  assert.match(wizard, /신청 양식에 없는 항목입니다\. 질문으로 추가할까요\?/u);
+  assert.match(wizard, /ask === "auto" \? newColumns\.some\(\(column\) => column\.picked\)/u, 'a file with only row numbers and notes goes straight to the review');
+  assert.match(wizard, /const reviewing = Boolean\(headers && preview && !missingField && !askingQuestions\)/u, 'nobody is registered before the question is answered');
+  assert.match(wizard, /questionIds\.current\[column\.index\] \?\?=/u, 'a repeated press after a lost answer never makes the question twice');
+  assert.match(wizard, /formVersion: latest\.formVersion \+ step/u, 'each question is saved against the form it was read from');
 });

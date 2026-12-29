@@ -25,7 +25,9 @@ import { forgetOperatorReceipt, manageOperatorReceipt } from "../../../../../../
 import { useEventReceipts } from "../../../../../../lib/use-event-receipts";
 import { suggestCompany } from "../../../../../../lib/contact-normalize.cjs";
 import { phoneWords } from "../../../../../../lib/phone-words";
-import { detectExtraColumns } from "../../../../../../lib/import-columns";
+import { detectExtraColumns, newQuestionColumns, type NewQuestionColumn } from "../../../../../../lib/import-columns";
+import { intakeOf, newQuestion, questionCall, type Question } from "../../form/form-model";
+import { useFormWrites } from "../../form/use-form-writes";
 
 type ImportMap = { name: string; phone: string; email: string; company: string };
 // An extra field of the event's own form (식사 선택, 요청 사항 ...) that a file
@@ -73,6 +75,8 @@ const EMPTY_MAP: ImportMap = { name: "", phone: "", email: "", company: "" };
 const GROUP_WORDS = ["그룹", "참가그룹", "참가자그룹", "group", "분류"];
 const MAX_GROUP = 80;
 const NO_EXTRA_FIELDS: ExtraField[] = [];
+// 질문을 추가하기 직전에 늘 최신 양식을 다시 읽으므로, 처음 값은 비어 있어도 된다.
+const UNREAD_FORM = intakeOf({}, {});
 // Ids the standard columns (and the answers carrier) own; never an extra field.
 const OWN_FIELD_IDS = new Set(["name", "phone", "email", "company", "group", "answers"]);
 // Yes/no words people actually type into a checkbox column. Anything else is a
@@ -435,6 +439,12 @@ export default function ImportWizard({ eventId, onDismiss, onCommitted, knownCom
   const [map, setMap] = useState<ImportMap>({ ...EMPTY_MAP });
   const [extraMap, setExtraMap] = useState<ExtraMap>({});
   const [groupColumn, setGroupColumn] = useState("");
+  // 양식에 없는 열을 질문으로 추가할지 묻는다. auto = 질문이 될 만한 열이 있을 때만, open = 운영자가 다시 열었을 때, done = 답했다.
+  const [ask, setAsk] = useState<"auto" | "open" | "done">("auto");
+  const [picks, setPicks] = useState<Record<number, boolean>>({});
+  const [added, setAdded] = useState(0);
+  const questionIds = useRef<Record<number, Question>>({});
+  const form = useFormWrites(eventId, UNREAD_FORM, () => undefined);
   const extraFields = gate.kind === "ready" ? gate.extraFields : NO_EXTRA_FIELDS;
   const publishedLabels = gate.kind === "ready" ? gate.publishedLabels : NO_PUBLISHED_LABELS;
   const [preview, setPreview] = useState<ImportPreview | null>(null);
@@ -456,14 +466,14 @@ export default function ImportWizard({ eventId, onDismiss, onCommitted, knownCom
   const [fixesOpen, setFixesOpen] = useState(false);
   useEffect(() => { if (committed !== null) committedCallback.current?.(); }, [committed]);
   function canDismiss() {
-    if (submittingRef.current || committing || checkingImport) return false;
+    if (submittingRef.current || committing || checkingImport || form.busy) return false;
     if (importUncertain || headers || preview) { setDismissConfirm(true); return false; }
     return true;
   }
   const submittingRef = useRef(false);
   const pendingImportRef = useRef<{ fingerprint: string; commandId: string; rows: ValidRow[]; uncertain: boolean } | null>(null);
   const otherImportReceipt = useEventReceipts(eventId).some((item) => item.command === "participant.import" && item.commandId !== pendingImportRef.current?.commandId);
-  const importLocked = committing || checkingImport || importUncertain || otherImportReceipt || readingFile;
+  const importLocked = committing || checkingImport || importUncertain || otherImportReceipt || readingFile || form.busy;
 
   // Unsaved import work guards navigation: loaded rows, column mapping and
   // an uncommitted preview would be lost on leave. Filters are none here;
@@ -499,6 +509,7 @@ export default function ImportWizard({ eventId, onDismiss, onCommitted, knownCom
     setFileError(null);
     setCommitError(null);
     setCommitted(null);
+    resetQuestions();
     pendingImportRef.current = null;
     setImportUncertain(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -595,6 +606,7 @@ export default function ImportWizard({ eventId, onDismiss, onCommitted, knownCom
     setPreview(null);
     setPhoneReviewed(false);
     setCommitted(null);
+    resetQuestions();
     try {
       if (file.size > MAX_BYTES) throw new Error("1MB 이하 CSV·TXT·XLS·XLSX 파일을 선택하세요.");
       const extension = /\.(csv|txt|xlsx?)$/i.exec(file.name)?.[1].toLowerCase();
@@ -672,7 +684,15 @@ export default function ImportWizard({ eventId, onDismiss, onCommitted, knownCom
     }
   }
 
-  function previewFor(rows: ImportRow[], nextMap: ImportMap, nextExtra: ExtraMap, nextGroup: string) {
+  function resetQuestions() {
+    setAsk("auto");
+    setPicks({});
+    setAdded(0);
+    questionIds.current = {};
+    form.setError("");
+  }
+
+  function previewFor(rows: ImportRow[], nextMap: ImportMap, nextExtra: ExtraMap, nextGroup: string, fields: ExtraField[] = extraFields) {
     setPhoneReviewed(false);
     setErrorsOpen(false);
     setFixesOpen(false);
@@ -682,12 +702,30 @@ export default function ImportWizard({ eventId, onDismiss, onCommitted, knownCom
       return;
     }
     setFileError(null);
-    setPreview(validateRows(rows, nextMap, extraFields.length ? { fields: extraFields, map: nextExtra } : undefined, nextGroup));
+    setPreview(validateRows(rows, nextMap, fields.length ? { fields, map: nextExtra } : undefined, nextGroup));
   }
 
   function buildPreview(nextMap: ImportMap, nextExtra: ExtraMap, nextGroup: string = groupColumn) {
     if (importLocked || fileReadingRef.current) return;
     previewFor(dataRows, nextMap, nextExtra, nextGroup);
+  }
+
+  /** 고른 열을 답하지 않아도 되는 질문으로 추가하고, 그 열의 내용을 답으로 연결한다. */
+  async function addQuestions(columns: NewQuestionColumn[]) {
+    if (importLocked || fileReadingRef.current || !columns.length) return;
+    // 응답이 끊긴 뒤 다시 눌러도 같은 질문이 두 번 생기지 않게 id를 한 번만 정한다.
+    const wanted = columns.map((column) => (questionIds.current[column.index] ??= { ...newQuestion(), label: column.label }));
+    const saved = await form.save((latest) => wanted
+      .filter((item) => !latest.questions.some((one) => one.id === item.id))
+      .map((item, step) => questionCall({ ...latest, formVersion: latest.formVersion + step }, item)));
+    if (!saved) return;
+    const fields = [...extraFields, ...parseExtraFields(wanted)];
+    const nextExtra = { ...extraMap, ...Object.fromEntries(columns.map((column, at) => [wanted[at].id, String(column.index)])) };
+    setGate((current) => (current.kind === "ready" ? { ...current, extraFields: fields } : current));
+    setExtraMap(nextExtra);
+    setAdded((count) => count + columns.length);
+    setAsk("done");
+    previewFor(dataRows, map, nextExtra, groupColumn, fields);
   }
 
   async function commit() {
@@ -864,7 +902,12 @@ export default function ImportWizard({ eventId, onDismiss, onCommitted, knownCom
     : [];
   // Required form fields the file has no column for: their answer stays empty.
   const unmappedRequired = extraFields.filter((field) => field.required && !extraMap[field.id]);
-  const reviewing = Boolean(headers && preview && !missingField);
+  // 양식에 없는 열은 등록하기 전에 먼저 묻는다: 여기서 답하지 않으면 그 내용은 어디에도 남지 않는다.
+  const newColumns = headers && fileKind !== "txt" && !stageBlocked && canWriteEvent(
+    { role: gate.role, userId: gate.userId, memberships: gate.memberships, eventId }, "field.save") ? newQuestionColumns(headers, dataRows, usedColumns) : [];
+  const askingQuestions = !missingField && !importUncertain && (ask === "auto" ? newColumns.some((column) => column.picked) : ask === "open" && newColumns.length > 0);
+  const chosenColumns = newColumns.filter((column) => picks[column.index] ?? column.picked);
+  const reviewing = Boolean(headers && preview && !missingField && !askingQuestions);
   // 소속 spellings already in this event plus the file's, by head count.
   const companyCounts = new Map<string, number>();
   for (const name of [...knownCompanies, ...(preview?.valid ?? []).map((row) => row.company)]) {
@@ -912,7 +955,14 @@ export default function ImportWizard({ eventId, onDismiss, onCommitted, knownCom
   }
 
   const listHref = `/console/events/${encodeURIComponent(eventId)}/participants`;
-  const actions = canWriteImport && headers ? (
+  const actions = canWriteImport && askingQuestions ? (
+    <div className={styles.actions}><ConsoleFormActions note="신청 화면에도 같은 질문이 보입니다. 답하지 않아도 신청할 수 있습니다.">
+      <ProductButton type="button" variant="secondary" disabled={importLocked} onClick={() => { form.setError(""); setAsk("done"); }}>추가하지 않고 계속</ProductButton>
+      <ProductButton type="button" variant="primary" disabled={importLocked || !chosenColumns.length} onClick={() => void addQuestions(chosenColumns)}>
+        {form.busy ? "추가 중입니다" : chosenColumns.length ? `질문 ${many(chosenColumns.length, "개")} 추가하고 계속` : "질문 추가하고 계속"}
+      </ProductButton>
+    </ConsoleFormActions></div>
+  ) : canWriteImport && headers ? (
     <div className={styles.actions}><ConsoleFormActions note="등록하면 바로 「참가 확정」이 됩니다. 개인정보 동의 기록은 생기지 않습니다. 열 제목이 신청 질문과 같으면 그 답도 가져옵니다.">
       {importUncertain ? <ProductButton type="button" variant="secondary" disabled={committing || checkingImport} onClick={() => void checkImportResult()}>{checkingImport ? "확인 중입니다" : "서버 처리 확인"}</ProductButton> : null}
       {reviewing ? <ProductButton type="button" variant="primary" disabled={commitDisabled} onClick={() => void commit()}>
@@ -922,7 +972,7 @@ export default function ImportWizard({ eventId, onDismiss, onCommitted, knownCom
   ) : null;
 
   return (
-    <ImportFrame onDismiss={onDismiss} busy={committing || checkingImport} canClose={canDismiss}
+    <ImportFrame onDismiss={onDismiss} busy={committing || checkingImport || form.busy} canClose={canDismiss}
       pageId="participantImport"
       back={importBack}
       eventId={eventId}
@@ -1000,7 +1050,7 @@ export default function ImportWizard({ eventId, onDismiss, onCommitted, knownCom
                 </label>
                 <div className={styles.fileMeta}>
                   <div>
-                    엑셀(XLS·XLSX)과 CSV 파일을 읽습니다. 최대 1MB, 1,000행이고 첫 행은 제목 줄로 읽습니다. 이름·연락처·이메일·소속·그룹 열은 제목으로 찾아 연결합니다.
+                    엑셀(XLS·XLSX)과 CSV 파일을 읽습니다. 최대 1MB, 1,000행이고 첫 행은 제목 줄로 읽습니다. 이름·연락처·이메일·소속·그룹 열은 제목으로 찾아 연결합니다. 신청 양식에 없는 항목이 있으면 질문으로 추가할지 물어봅니다.
                     <p>TXT는 한 줄에 한 명씩 이름, 연락처, 이메일, 소속을 쉼표나 탭으로 나눠 적습니다. 없는 칸은 비워 둡니다(예: 홍길동,01012345678,,회사명).</p>
                   </div>
                   <ProductButton
@@ -1048,8 +1098,23 @@ export default function ImportWizard({ eventId, onDismiss, onCommitted, knownCom
                   ))}
                 </div>
               </fieldset>
+            ) : askingQuestions ? (
+              <fieldset className={styles.pick} disabled={importLocked}>
+                <legend className={styles.pickTitle}>신청 양식에 없는 항목입니다. 질문으로 추가할까요?</legend>
+                <p className={styles.pickSub}>고른 항목은 신청 질문으로 추가하고, 파일에 적힌 내용도 참가자의 답으로 함께 가져옵니다.</p>
+                <div className={styles.pickList}>
+                  {newColumns.map((column) => (
+                    <label key={column.index} className={styles.pickRow}>
+                      <input type="checkbox" checked={picks[column.index] ?? column.picked} onChange={(event) => setPicks((current) => ({ ...current, [column.index]: event.target.checked }))} />
+                      <span><b>{column.label}</b><small>{column.sample || "비어 있음"}</small></span>
+                    </label>
+                  ))}
+                </div>
+                {form.error ? <ConsoleFeedback kind="error">{form.error}</ConsoleFeedback> : null}
+              </fieldset>
             ) : preview ? (
               <>
+                {added ? <ConsoleFeedback kind="success">신청 양식에 질문 {many(added, "개")}를 추가했습니다.</ConsoleFeedback> : null}
                 <div className={styles.hero} data-empty={preview.valid.length ? undefined : "true"} role="status">
                   <h3 className={styles.heroLabel}>{preview.valid.length ? "등록할 수 있습니다" : "등록할 수 있는 행이 없습니다"}</h3>
                   <p className={styles.heroNumber}><b>{preview.valid.length}</b><span>명</span></p>
@@ -1159,7 +1224,7 @@ export default function ImportWizard({ eventId, onDismiss, onCommitted, knownCom
               </>
             ) : null}
 
-            {!missingField ? (
+            {!missingField && !askingQuestions ? (
               <div className={styles.mapLine}>
                 <p className={styles.mapTitle}>{fileKind === "txt" ? "한 줄의 순서대로 읽었습니다" : "파일의 열을 이렇게 연결했습니다"}</p>
                 <div className={styles.mapChips}>
@@ -1213,7 +1278,7 @@ export default function ImportWizard({ eventId, onDismiss, onCommitted, knownCom
                   )) : null}
                 </div>
                 {skippedColumns.length ? (
-                  <p className={styles.mapNote}>가져오지 않는 열 {skippedColumns.length}개: {skippedColumns.slice(0, 8).join(", ")}{skippedColumns.length > 8 ? ` 외 ${skippedColumns.length - 8}개` : ""}. 이 열의 내용은 등록되지 않습니다.</p>
+                  <p className={styles.mapNote}>가져오지 않는 열 {skippedColumns.length}개: {skippedColumns.slice(0, 8).join(", ")}{skippedColumns.length > 8 ? ` 외 ${skippedColumns.length - 8}개` : ""}. 이 열의 내용은 등록되지 않습니다.{newColumns.length ? <> <ProductButton type="button" variant="ghost" disabled={importLocked} onClick={() => setAsk("open")}>질문으로 추가</ProductButton></> : null}</p>
                 ) : null}
                 {unmappedRequired.length ? (
                   <ConsoleFeedback kind="info">
@@ -1230,7 +1295,7 @@ export default function ImportWizard({ eventId, onDismiss, onCommitted, knownCom
       ) : null}
       {onDismiss && dismissConfirm ? <ConsoleConfirm
         question={importUncertain ? "확인하지 않고 닫을까요?" : "가져오기를 그만둘까요?"}
-        summary={importUncertain ? "명단이 이미 저장됐을 수 있습니다. 닫은 뒤 화면의 「처리 결과 확인」에서 볼 수 있습니다." : "정리한 명단은 저장되지 않습니다."}
+        summary={importUncertain ? "명단이 이미 저장됐을 수 있습니다. 닫은 뒤 화면의 「처리 결과 확인」에서 볼 수 있습니다." : `${added ? "추가한 질문은 신청 양식에 그대로 있습니다. " : ""}정리한 명단은 저장되지 않습니다.`}
         confirmLabel={importUncertain ? "닫기" : "그만두기"} cancelLabel="계속하기"
         onConfirm={onDismiss} onCancel={() => setDismissConfirm(false)}
       /> : null}

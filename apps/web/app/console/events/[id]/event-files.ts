@@ -45,14 +45,14 @@ export async function uploadEventFile(eventId: string, file: File, commandId = r
 class Refused extends Error {}
 
 /** 사진을 한도에 맞춰 줄인다. webp가 아니면 WEBP를 JPG·PNG로 바꾼다(TV·일정·안내도는 PNG·JPG만 받는다). 투명한 그림은 투명한 채로 둔다. */
-export async function fitPicture(file: File, options: { max?: number; webp?: boolean } = {}): Promise<File> {
-  const fitted = await fitImage(file, options.max ?? PICTURE_MAX, { requireJpeg: options.webp !== true && file.type === "image/webp", keepClear: options.webp ? "webp" : "png" });
+export async function fitPicture(file: File, options: { max?: number; webp?: boolean; /** TV를 가득 채우는 그림: 작은 글자까지 또렷하게. */ sharp?: boolean } = {}): Promise<File> {
+  const fitted = await fitImage(file, options.max ?? PICTURE_MAX, { requireJpeg: options.webp !== true && file.type === "image/webp", keepClear: options.webp ? "webp" : "png", sharp: options.webp && options.sharp });
   if ("error" in fitted) throw new Error(fitted.error);
   return fitted.file;
 }
 
 /** 사진을 한도에 맞춰 줄여서 올린다. */
-export async function uploadPicture(eventId: string, file: File, options: { max?: number; webp?: boolean } = {}): Promise<EventPicture> {
+export async function uploadPicture(eventId: string, file: File, options: { max?: number; webp?: boolean; sharp?: boolean } = {}): Promise<EventPicture> {
   return uploadEventFile(eventId, await fitPicture(file, options));
 }
 

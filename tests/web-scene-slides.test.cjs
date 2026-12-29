@@ -86,7 +86,7 @@ test('2026-12-29 owner: text follows its box by itself, a picture is shrunk inst
     assert.match(source, /fit\.sized\(/, `${file} never drags a box smaller than its text`);
     assert.match(source, /usePictureDrop\(editing/, `${file} takes a dropped or pasted picture`);
   }
-  assert.match(editor, /uploadPicture\(eventId, file, \{ webp: true \}\)/);
+  assert.match(editor, /uploadPicture\(eventId, file, \{ webp: true, sharp: true \}\)/, 'and it stays sharp on a TV');
   assert.doesNotMatch(editor, /500KB보다 작아야/, 'a big picture is not sent back to the operator');
   assert.match(deck, /send\("live\.style\.save", \{ scope: "default", style: \{ logo: \{ fileId \} \} \}\)/, 'one logo for every TV screen');
   // 숫자 칸은 적는 동안 끼어들지 않는다.
