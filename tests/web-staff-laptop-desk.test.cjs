@@ -23,7 +23,7 @@ const scanner = load("apps/web/app/staff/scanner-input.ts");
 // Values built inside the vm context have their own prototypes; compare plain copies.
 const plain = (value) => JSON.parse(JSON.stringify(value));
 const capabilities = load("apps/web/lib/event-capabilities.ts");
-const { buildStaffScopes } = load("apps/web/app/staff/staff-scope.ts", { "../../lib/event-capabilities": capabilities });
+const { buildStaffScopes, latestPerPerson } = load("apps/web/app/staff/staff-scope.ts", { "../../lib/event-capabilities": capabilities });
 const work = read("apps/web/app/staff/StaffEventWork.tsx");
 
 const CODES = { ":": ["Semicolon", true], "-": ["Minus", false], "_": ["Minus", true], "/": ["Slash", false], "?": ["Slash", true], "=": ["Equal", false], ".": ["Period", false] };
@@ -89,6 +89,22 @@ test("a staff account still sees only what it was assigned", () => {
   const scope = buildStaffScopes([events[0]], assigned, staff)[0];
   assert.deepEqual(plain(scope.desks.map((desk) => desk.id)), ["d1"]);
   assert.equal(scope.operator, false);
+});
+
+test("HD12: the recent list has every laptop's records and one line per person, the last thing that happened", () => {
+  const check = (id, participantId, action, deskId, extra = {}) => ({ id, participantId, name: participantId, action, deskId, at: "2026-12-29T06:43:04.304Z", corrected: false, ...extra });
+  // Newest first, as the server keeps them. d9 was removed after the scan.
+  const checks = [check("c5", "kim", "IN", "d9", { deskName: "지운 출입구" }), check("c4", "lee", "IN", "d1"), check("c3", "kim", "OUT", "d2"), check("c2", "park", "OUT", "d2", { corrected: true }), check("c1", "kim", "IN", "d1"), check("c0", "park", "IN", "d1")];
+  const full = { e1: { ...workspace, checksAvailable: true, checks } };
+  const owner = buildStaffScopes([events[0]], full, { viewer: { id: "a", role: "AGENCY" }, memberships: [] })[0];
+  assert.deepEqual(plain(owner.checks.map((item) => item.id)), ["c5", "c4", "c3", "c2", "c1", "c0"], "a removed desk's record is still that person's last one");
+  assert.deepEqual(plain(latestPerPerson(owner.checks).map((item) => [item.name, item.action, item.corrected])), [["kim", "IN", false], ["lee", "IN", false], ["park", "OUT", true]]);
+  const staff = buildStaffScopes([events[0]], { e1: { ...full.e1, assignments: [{ id: "as1", type: "DESK", targetId: "d1" }] } }, { viewer: { id: "s", role: "STAFF" } })[0];
+  assert.deepEqual(plain(staff.checks.map((item) => item.id)), ["c4", "c1", "c0"], "a staff account keeps to its assigned desk");
+  const panel = read("apps/web/app/staff/DeskRecentPanel.tsx");
+  assert.match(panel, /const people = latestPerPerson\(checks\);/u);
+  assert.match(panel, /records=\{look === "plain" \? checks\.filter\(\(check\) => check\.participantId === infoFor\.participantId\) : \[\]\}/u, "a name opens all of that person's records");
+  assert.match(panel, /명 더 보기/u);
 });
 
 test("the desk screen: scanner without focus, result held on wide screens, auto print on entry", () => {

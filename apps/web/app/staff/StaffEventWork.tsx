@@ -5,7 +5,7 @@ import ProductButton from "../ui/ProductButton";
 import ValidatedForm from "../ui/ValidatedForm";
 import NameTagPrint, { NAMETAG_PAPERS, readNameTagPreferences, saveNameTagPreference, type NameTagIdentity, type NameTagPaper } from "../ui/NameTagPrint";
 import { SUFFIX_GAP_MS, createScanBuffer, fieldScanAction, type ScanMeta } from "./scanner-input";
-import { addDeviceCheck, deskForDirection, readDeviceChecks, readDeviceDesk, readDevicePreferences, rememberDeviceDesk, saveDevicePreferences } from "./device-desk";
+import { deskForDirection, readDeviceDesk, readDevicePreferences, rememberDeviceDesk, saveDevicePreferences } from "./device-desk";
 import { DESK_HOLD_REFUSED_NOTICE, deskHoldActive, deskHoldNote, deskHoldStep } from "./desk-hold";
 import { useDeskShortcuts, type DeskKeyName } from "./desk-shortcuts";
 import DeskRecentPanel from "./DeskRecentPanel";
@@ -23,7 +23,7 @@ import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import QRCode from "react-qr-code";
 import { loginHrefForLocation } from "../auth-redirect";
-import { boothModeOf, buildStaffScopes, consoleScope, resolveStaffScopeId, type StaffScope } from "./staff-scope";
+import { boothModeOf, buildStaffScopes, consoleScope, latestPerPerson, resolveStaffScopeId, type StaffScope } from "./staff-scope";
 import { readStaffBootstrap, staffReadErrorMessage } from "./staff-bootstrap";
 import {
   buildCorrectionPending,
@@ -550,8 +550,6 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
   const lastLoadedScopeRef = useRef<StaffScope | null>(null);
   const directionConfirmRef = useRef(false);
   const [task, setTask] = useState<"desk" | "booth">("desk");
-  // The checks this computer made (HD9): 최근 처리 lists these, not what another laptop scanned.
-  const [deviceChecks, setDeviceChecks] = useState<string[]>([]);
   const [deskId, setDeskId] = useState("");
   // 주소(?desk=)의 데스크를 찾지 못했다(삭제·배정 밖). 데스크를 직접 고르면 사라진다.
   const [missingDeskId, setMissingDeskId] = useState("");
@@ -1183,7 +1181,6 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
   }
 
   useEffect(() => {
-    setDeviceChecks(readDeviceChecks(targetEventId));
     confirmedDeskDirectionsRef.current.clear();
     deskDirectionReviewsRef.current = {};
     setDeskDirectionReviews({});
@@ -1538,11 +1535,9 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
   const scanInputHasWork = activeTask === "desk" ||
     (boothMode !== "SELF" && boothAvailable && !boothLimitReached && (!boothStatus || boothCanAttempt(boothStatus) || Boolean(ticket.trim())));
   const deskChecks = activeTask === "desk" ? activeScope.checks.filter((check) => check.action !== "STAMP") : [];
-  // Several laptops share the operator login, so their lists are told apart by the checks each computer made.
-  // Someone who left by scanning this desk's exit poster belongs to no laptop and stays on the desk's list.
-  const taskChecks = activeScope.operator
-    ? deskChecks.filter((check) => deviceChecks.includes(check.id) || (check.deskId === deskId && check.actor === check.participantId))
-    : deskChecks;
+  // 최근 처리는 모든 노트북이 함께 본다(HD12). 참가자가 보는 화면(키오스크·태블릿)에는 그 출입구를 지난 사람만 둔다.
+  const publicDesk = !embedded && deskMode !== "desk";
+  const recentChecks = activeScope.operator && publicDesk ? deskChecks.filter((check) => check.deskId === deskId) : deskChecks;
   const deskSourcesAvailable = activeScope.participantsAvailable && activeScope.checksAvailable;
   const boothVisits = activeTask === "booth"
     ? activeScope.boothVisits.filter((visit) => !selectedBooth || visit.boothId === selectedBooth.id).slice(0, 10)
@@ -1699,8 +1694,6 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
     pendingScanRef.current = pending;
     pending.sends += 1;
     pendingScanIdRef.current.set(attempt, commandId);
-    // Noted before the answer, so a scan whose reply was lost still shows here once it is recorded.
-    if (isDesk) setDeviceChecks(addDeviceCheck(pending.eventId, commandId));
     // Bound the temporary editing lock even when the network stops responding.
     // An abort never proves failure: the retained command ID is used to retry.
     const controller = new AbortController();
@@ -2481,7 +2474,6 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
     if (!atEntry || arrivals.view?.desk.id !== deskId) return { ok: false as const, message: "출입구 상태를 다시 확인한 뒤 진행해 주세요." };
     const sent = await sendDesk("arrival.handover", arrivalAssignment, { deskId: atDesk.id, arrivalId: arrival.id, ...(reentryReason ? { reentryReason } : {}) });
     if (!sent.ok) return sent;
-    if (typeof sent.data.checkId === "string") setDeviceChecks(addDeviceCheck(targetEventId, sent.data.checkId));
     setSelectedArrival("");
     setHanded(arrival.name);
     primeScanFeedback();
@@ -2516,11 +2508,11 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
   const placeTitle = activeTask === "desk" ? (selectedDesk?.name ?? "출입구") : (selectedBooth?.name ?? "부스");
   // The standing status (counts + newest-first list + detail + manual name tag): one element, shown in
   // the side column on a wide screen and under the bar everywhere else, kiosk and tablet included.
-  const deskPlaceName = (check: { deskId: string }) => activeScope.desks.find((desk) => desk.id === check.deskId)?.name ?? "";
+  const deskPlaceName = (check: { deskId: string; deskName?: string }) => activeScope.desks.find((desk) => desk.id === check.deskId)?.name ?? check.deskName ?? "";
   const renderDeskPanel = (look: "card" | "bare" | "plain") => activeTask === "desk" && selectedDesk && assignment && activeScope.checksAvailable ? (
     <DialogsHeldContext.Provider value={orgChanged}>
     <DeskRecentPanel look={look} correctId={correctableCheck?.id ?? ""} onCorrect={() => setSheet("correct")} eventId={targetEventId} deskId={selectedDesk.id} assignmentId={assignment.id} eventName={activeScope.eventName}
-      checks={taskChecks} placeName={deskPlaceName} emptyNote={activeScope.operator ? "이 기기에서 처리한 사람이 아직 없습니다." : "아직 처리한 사람이 없습니다."}
+      checks={recentChecks} placeName={deskPlaceName}
       counts={{
         inside: activeScope.participantsAvailable ? counted.inside : null,
         everIn: activeScope.participantsAvailable ? counted.everIn : null,
@@ -3760,7 +3752,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
               </div>
             ) : null}
       <h2 className="sr-only">최근 처리 · {activeTask === "booth" ? "부스" : "출입구"}</h2>
-      <p className={prizeStyles.nextStep}>{activeTask === "booth" ? "이 부스에서 인증한 기록입니다. 방금 한 것이 맨 위에 있습니다." : activeScope.operator ? "이 기기에서 처리한 사람입니다. 방금 처리한 사람이 맨 위에 있습니다." : "이 출입구에서 처리한 사람입니다. 방금 처리한 사람이 맨 위에 있습니다."}</p>
+      <p className={prizeStyles.nextStep}>{activeTask === "booth" ? "이 부스에서 인증한 기록입니다. 방금 한 것이 맨 위에 있습니다." : activeScope.operator && !publicDesk ? "모든 출입구에서 처리한 사람입니다. 방금 처리한 사람이 맨 위에 있습니다." : "이 출입구에서 처리한 사람입니다. 방금 처리한 사람이 맨 위에 있습니다."}</p>
       {boothVisits.length ? (
         <ul className="activity-list">
           {boothVisits.map((visit) => (
@@ -3772,9 +3764,9 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
         </ul>
       ) : activeTask === "desk" && !activeScope.checksAvailable ? (
         <ConsoleEmptyState kind="error-soft" icon={<BangIcon />} title="출입 기록을 확인할 수 없습니다. 업무 정보를 다시 확인하세요." />
-      ) : taskChecks.length ? (
+      ) : recentChecks.length ? (
         <ul className="activity-list">
-          {taskChecks.slice(0, 10).map((check) => {
+          {latestPerPerson(recentChecks).slice(0, 10).map((check) => {
             const actionLabel = check.action === "IN" ? "입장" : check.action === "OUT" ? "퇴장" : check.action === "STAMP" ? "부스 인증" : check.action;
             const placeName = activeScope.desks.find((desk) => desk.id === check.deskId)?.name
               ?? activeScope.booths.find((booth) => booth.id === check.deskId)?.name

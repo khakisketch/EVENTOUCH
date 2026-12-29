@@ -25,13 +25,13 @@ function desk(answer) {
     ready: true, submitting: false, writeLocked: false, document: { activeElement: null }, AbortController,
     window: { setTimeout: (work, wait) => { timeouts.push(wait); return timeouts.length; }, clearTimeout: () => {} },
     randomCommandId: () => `command-${calls.length + 1}`, ADMISSION_HOLD_CODES: [], alreadyInDetails: () => ({}), alreadyOutDetails: () => ({}),
-    setResult: (next) => { sandbox.result = next; results.push(next); }, addDeviceCheck: () => [], load: async () => true,
+    setResult: (next) => { sandbox.result = next; results.push(next); }, load: async () => true,
     rewardEnabled: false, directory: {}, autoPrintRef: { current: false }, printedParticipantsRef: { current: new Set() },
     abandonOperatorAttempt: (id) => abandoned.push(id), forgetOperatorReceipt: (id) => forgotten.push(id),
     operatorFetch: async (url, options) => { const body = JSON.parse(options.body); calls.push(body); return answer(calls.length, body); },
   };
   for (const name of ['setSubmitting', 'setTicketCopyNotice', 'clearRewardPanel', 'setLastScannedTicket', 'setLastScan', 'setTicket', 'setManualQuery',
-    'setPrintJob', 'setScannerNotice', 'setHanded', 'setDeviceChecks', 'setSessionExpired']) sandbox[name] = () => {};
+    'setPrintJob', 'setScannerNotice', 'setHanded', 'setSessionExpired']) sandbox[name] = () => {};
   vm.createContext(sandbox);
   vm.runInContext(js(submitSource), sandbox);
   return { sandbox, clock, calls, results, abandoned, forgotten, timeouts, last: () => results.at(-1) };

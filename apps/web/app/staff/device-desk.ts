@@ -1,13 +1,11 @@
 // What this computer remembers about its own desk work (HD9). Several laptops share one server and often one
-// login, so "my desk" and "what I just handled" can only be told apart here. Ids only: never a ticket, a name
-// or a phone number. When storage is blocked the screen works as before, without the memory.
+// login, so "my desk" can only be told apart here. Ids only: never a ticket, a name or a phone number.
+// When storage is blocked the screen works as before, without the memory.
 type Direction = "IN" | "OUT";
 export type DeviceDesk = { as: Direction | ""; IN: string; OUT: string };
 type DeskLike = { id: string; action?: string; mode?: string; open?: boolean };
 
-const MAX_CHECKS = 300;
 const deskKey = (eventId: string) => `eventouch:device-desk:${eventId}`;
-const checksKey = (eventId: string) => `eventouch:device-checks:${eventId}`;
 
 function read(key: string): unknown {
   try { return JSON.parse(window.localStorage.getItem(key) ?? "null"); } catch { return null; }
@@ -45,15 +43,4 @@ export function readDevicePreferences(): DevicePreferences {
 
 export function saveDevicePreferences(next: Partial<DevicePreferences>) {
   write(PREFERENCES_KEY, { ...readDevicePreferences(), ...next });
-}
-
-export function readDeviceChecks(eventId: string): string[] {
-  const raw = read(checksKey(eventId));
-  return Array.isArray(raw) ? raw.filter((item): item is string => typeof item === "string") : [];
-}
-
-export function addDeviceCheck(eventId: string, checkId: string): string[] {
-  const next = [checkId, ...readDeviceChecks(eventId).filter((item) => item !== checkId)].slice(0, MAX_CHECKS);
-  write(checksKey(eventId), next);
-  return next;
 }

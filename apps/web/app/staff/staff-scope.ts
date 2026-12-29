@@ -22,9 +22,20 @@ export type StaffCheckRow = {
   deskId: string;
   at: string;
   corrected: boolean;
-  // The account that scanned, or the participant themselves at an exit poster.
-  actor?: string;
+  /** 찍을 때의 출입구 이름. 그 뒤에 지운 출입구의 기록도 어디였는지 남는다(운영 계정만 받는다). */
+  deskName?: string;
 };
+
+/** 최근 처리는 한 사람에 한 줄이다(HD12): 가장 나중 기록만 남긴다. 서버가 보낸 순서대로 최근 것이 앞에 있다. */
+export function latestPerPerson(checks: StaffCheckRow[]): StaffCheckRow[] {
+  const seen = new Set<string>();
+  return checks.filter((check) => {
+    const person = check.participantId || check.id;
+    if (seen.has(person)) return false;
+    seen.add(person);
+    return true;
+  });
+}
 type StaffBoothVisit = { id: string; boothId: string; at: string; corrected?: boolean };
 export type StaffScope = {
   eventId: string;
@@ -118,12 +129,11 @@ export function buildStaffScopes(
       workspace.checks.every((item) => typeof item === "object" && item !== null && !Array.isArray(item));
     const participantsAvailable = workspace.participantsAvailable === true && Array.isArray(workspace.participants) &&
       workspace.participants.every((item) => typeof item === "object" && item !== null && !Array.isArray(item));
-    // A staff account is only sent its own desks' checks; an operator account
-    // opening this screen receives every desk's, so narrow to the assigned desks.
-    const checks = checksAvailable
-      ? (workspace.checks as StaffCheckRow[]).filter((check) =>
-          deskAssignments.some((item) => item.targetId === check.deskId))
-      : [];
+    // A staff account is only sent its own desks' checks. An operator account that may scan receives every
+    // desk's, a removed desk's too, and keeps them all: a person's last record must be the last one anywhere (HD12).
+    const checks = !checksAvailable ? []
+      : operator && deskAssignments.length ? (workspace.checks as StaffCheckRow[])
+      : (workspace.checks as StaffCheckRow[]).filter((check) => deskAssignments.some((item) => item.targetId === check.deskId));
     const boothVisits = Array.isArray(workspace.visits)
       ? (workspace.visits as StaffBoothVisit[]).filter((visit) =>
           visit && boothAssignments.some((assignment) => assignment.targetId === visit.boothId))

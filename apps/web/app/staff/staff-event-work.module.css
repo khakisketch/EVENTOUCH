@@ -1523,7 +1523,8 @@
   .consoleDesk[data-wide="true"] > .fieldStage { align-self: start; }
   /* Without the tabs (경품 off) the header is the title row alone (about 56px): give the tab row back. */
   [data-entry-head]:not(:has([data-console-view-switch])) + .consoleDesk[data-wide="true"] > .fieldStage { min-height: max(360px, calc(100svh - 344px)); }
-  .consoleDesk[data-wide="true"] > .consoleSide { grid-column: 2; }
+  /* 옆 칸은 스캔 칸과 같은 높이다: 줄 높이를 정하지 않고(0) 정해진 높이를 채운다(100%). 목록은 그 안에서 움직인다(desk-recent-panel). */
+  .consoleDesk[data-wide="true"] > .consoleSide { height: 0; min-height: 100%; grid-column: 2; }
 }
 
 /* A laptop on the staff screen shows the same words on the dark stage. */

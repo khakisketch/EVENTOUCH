@@ -65,17 +65,15 @@ test("HD9: this computer remembers its own desk and checks as ids only, and work
   assert.equal(device.deskForDirection(desks, "IN", "north", "desk").id, "north", "back to the desk this computer used");
   assert.equal(device.deskForDirection(desks, "OUT", "exit-a", "desk").id, "exit-c", "a stopped desk or another kind of screen is not chosen");
   assert.equal(device.deskForDirection([desks[0]], "OUT", "", "desk"), undefined);
-  for (let i = 0; i < 310; i += 1) device.addDeviceCheck("e1", `c${i}`);
-  assert.equal(device.readDeviceChecks("e1").length, 300);
-  assert.equal(device.readDeviceChecks("e1")[0], "c309");
   const blocked = boot({ get localStorage() { throw new Error("blocked"); } });
   blocked.rememberDeviceDesk("e1", "north", "IN");
   assert.equal(blocked.readDeviceDesk("e1").as, "");
-  assert.equal(blocked.readDeviceChecks("e1").length, 0);
 });
 
-test("HD9: 최근 처리 lists what this computer scanned; the desk count stays the desk's", () => {
-  assert.match(work, /deviceChecks\.includes\(check\.id\) \|\| \(check\.deskId === deskId && check\.actor === check\.participantId\)/);
+test("HD12: every laptop shows the same 최근 처리; a kiosk or tablet keeps to its own desk; the desk count stays the desk's", () => {
+  assert.doesNotMatch(work, /deviceChecks|이 기기에서 처리한/, "no list is narrowed to one computer any more");
+  assert.match(work, /const publicDesk = !embedded && deskMode !== "desk";/);
+  assert.match(work, /const recentChecks = activeScope\.operator && publicDesk \? deskChecks\.filter\(\(check\) => check\.deskId === deskId\) : deskChecks;/);
   assert.match(work, /handled: deskChecks\.filter\(/);
 });
 
