@@ -785,6 +785,11 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
   const [rewardError, setRewardError] = useState<string | null>(null);
   const [rewardDeskError, setRewardDeskError] = useState<string | null>(null);
   const [rewardNotice, setRewardNotice] = useState<string | null>(null);
+  /** 경품 요청을 거절당한 뒤 이어서 쓸 칸이나 버튼. 잠겼던 칸이 다시 열린 화면이 그려진 뒤에 초점을 옮긴다: 다음 프레임에 맞추면 아직 잠겨 있을 때가 있다. */
+  const [rewardFocus, setRewardFocus] = useState<{ id: string } | null>(null);
+  useEffect(() => {
+    if (rewardFocus && document.activeElement === document.body) document.getElementById(rewardFocus.id)?.focus();
+  }, [rewardFocus]);
   const pendingRewardCommandsRef = useRef(new Map<string, { id: string; uncertain: boolean; command: "reward.lookup" | "reward.collect"; payload: Record<string, unknown> }>());
   const eventReceipts = useEventReceipts(targetEventId);
   // Connection strip (audit S3): informs only, never changes scan handling.
@@ -2035,12 +2040,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
       setLastScannedTicket("");
       setRewardError(error.message);
     }
-    const recoveryControl = error.reason === "desk" ? "staff-reward-desk-recheck" : "reward-lookup-ticket";
-    window.requestAnimationFrame(() => {
-      if (document.activeElement === document.body && currentEventRef.current === targetEventId) {
-        document.getElementById(recoveryControl)?.focus();
-      }
-    });
+    setRewardFocus({ id: error.reason === "desk" ? "staff-reward-desk-recheck" : "reward-lookup-ticket" });
   }
 
   function rewardLookupRefused() {

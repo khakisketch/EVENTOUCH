@@ -800,9 +800,15 @@ async function main() {
       new MutationObserver(() => trace.push(snapshot('state'))).observe(input.closest('fieldset') || input.parentElement, { attributes: true, childList: true, subtree: true, attributeFilter: ['disabled', 'aria-disabled'] });
       trace.push(snapshot('initial'));
     });
+    // 거절이 돌아온 뒤 다음 프레임이 화면을 다시 그리기보다 먼저 오는 때를 만든다: 그때도 초점은 다시 열린 티켓 칸으로 간다.
+    await page.evaluate(() => {
+      window.__auditFrame = window.requestAnimationFrame;
+      window.requestAnimationFrame = run => { queueMicrotask(() => run(performance.now())); return 0; };
+    });
     await collect(page, identityCollect);
     const ticketChanged = rewardSection.getByRole('alert').filter({ hasText: '현재 티켓으로 경품을 다시 확인하세요' });
     await ticketChanged.waitFor();
+    await page.evaluate(() => { window.requestAnimationFrame = window.__auditFrame; });
     try {
       await page.waitForFunction(() => document.activeElement?.id === 'reward-lookup-ticket');
     } catch (error) {
