@@ -22,6 +22,13 @@ const MOVIE = /<a:(?:videoFile|quickTimeFile)\b/;
 /** 그림 칸을 재생 칸으로 만드는 표시. 떼면 동영상은 첫 장면이, 소리는 아이콘이 여느 그림처럼 그려진다. */
 const PLAYS = /<a:(videoFile|quickTimeFile|audioFile|wavAudioFile)\b(?:[^>]*\/>|[\s\S]*?<\/a:\1>)/g;
 
+/** 「그림으로 채운 도형」에서는 읽는 도구가 투명도와 벡터 원본을 무시한다(그림 칸에서는 지킨다). 캔바는 사진을 모두 이렇게 넣고, PowerPoint에서도 사진을 흐리게 깔 때 이렇게 한다. 채운 그림을 같은 자리의 그림 칸으로 떼어 그 도형 바로 밑에 깐다. */
+const pictureFills = (xml: string): string => xml.replace(/<p:sp(?:\s[^>]*)?>[\s\S]*?<\/p:sp>/g, (shape) => {
+  const [, about, place, fill] = /(<p:cNvPr\b[\s\S]*?)<p:cNvSpPr[\s\S]*?<p:spPr[^>]*>((?:(?!<\/p:spPr>)[\s\S])*?)<a:blipFill[^>]*>([\s\S]*?)<\/a:blipFill>/.exec(shape) ?? [];
+  if (!place?.includes("<a:xfrm") || !/<a:alphaModFix|:svgBlip/.test(fill)) return shape;
+  return `<p:pic><p:nvPicPr>${about}<p:cNvPicPr/><p:nvPr/></p:nvPicPr><p:blipFill>${fill}</p:blipFill><p:spPr>${place}</p:spPr></p:pic>${shape.replace(/<a:blipFill[^>]*>[\s\S]*?<\/a:blipFill>/, "<a:noFill/>")}`;
+});
+
 /** 브라우저가 모르는 그림. 앞의 넷은 PNG로 바꿀 수 있고, 나머지는 비워 두고 알린다. */
 const UNSEEN = "emf|wmf|emz|wmz|tiff?|pict|pct|eps|pdf";
 const UNSEEN_FILE = new RegExp(`\\.(?:${UNSEEN})$`, "i");
@@ -48,6 +55,22 @@ async function drawUnseen(parts: PptxFiles, toPng: ToPng, signal?: AbortSignal):
 // 읽는 도구가 PowerPoint와 다르게 그리는 것: 여러 단으로 나눈 글, 위아래로 둥글린 것 말고 다르게 휜 글자.
 const UNLIKE = /\bnumCol="(?:[2-9]|1\d)"|<a:prstTxWarp prst="(?!text(?:NoShape|Plain|ArchUp|ArchDown)")/;
 
+const relsOf = (path: string): string => path.replace(/([^/]+)$/, "_rels/$1.rels");
+/** 배경이 다르게 그려지는 쪽: 테마에 든 그림 배경은 색만 칠해지고, 두 색으로 물들인 배경 사진은 본래 색으로 나온다. */
+function oddBackgrounds(parts: PptxFiles): (slidePath: string) => boolean {
+  const pictured = [...parts.themes.values()].flatMap((theme) => {
+    const fills = /<a:bgFillStyleLst>([\s\S]*?)<\/a:bgFillStyleLst>/.exec(theme)?.[1] ?? "";
+    return [...fills.matchAll(/<a:(solidFill|gradFill|pattFill|blipFill)\b[\s\S]*?<\/a:\1>/g)].flatMap(([, kind], index) => (kind === "blipFill" ? [`idx="${1001 + index}"`] : []));
+  });
+  const backOf = (xml?: string): string | undefined => /<p:bg>[\s\S]*?<\/p:bg>/.exec(xml ?? "")?.[0];
+  const under = (rels: ReadonlyMap<string, string>, path: string, kind: string): string => `ppt/${new RegExp(`Target="[^"]*?(${kind}/[^"]+)"`).exec(rels.get(relsOf(path)) ?? "")?.[1]}`;
+  return (path) => {
+    const layout = under(parts.slideRels, path, "slideLayouts");
+    const back = backOf(parts.slides.get(path)) ?? backOf(parts.slideLayouts.get(layout)) ?? backOf(parts.slideMasters.get(under(parts.slideLayoutRels, layout, "slideMasters"))) ?? "";
+    return back.includes("<a:duotone") || pictured.some((index) => back.includes(index));
+  };
+}
+
 export type SlideFacts = { /** 동영상이 있다. */ movie: boolean; /** PowerPoint와 다르게 그려지는 것이 있다. */ rough: boolean };
 
 /** 그릴 수 있게 손보고, 쪽마다 알려 줄 것을 답하는 함수를 돌려준다(쪽 = ppt/slides/slide1.xml). */
@@ -56,10 +79,12 @@ export async function readyParts(parts: PptxFiles, toPng: ToPng, signal?: AbortS
   const lost = await drawUnseen(parts, toPng, signal);
   const misses = (rels?: string): boolean => lost.some((name) => rels?.includes(`/${name}"`));
   const everywhere = [...parts.slideLayoutRels.values(), ...parts.slideMasterRels.values()].some(misses);
+  const oddBack = oddBackgrounds(parts);
   const facts = new Map<string, SlideFacts>();
   for (const [path, xml] of parts.slides) {
-    facts.set(path, { movie: MOVIE.test(xml), rough: UNLIKE.test(xml) || everywhere || misses(parts.slideRels.get(path.replace(/([^/]+)$/, "_rels/$1.rels"))) });
+    facts.set(path, { movie: MOVIE.test(xml), rough: UNLIKE.test(xml) || everywhere || misses(parts.slideRels.get(relsOf(path))) || oddBack(path) });
     parts.slides.set(path, xml.replace(PLAYS, ""));
   }
+  for (const layer of [parts.slides, parts.slideLayouts, parts.slideMasters]) for (const [path, xml] of layer) layer.set(path, pictureFills(xml));
   return (path) => facts.get(path) ?? { movie: false, rough: false };
 }
