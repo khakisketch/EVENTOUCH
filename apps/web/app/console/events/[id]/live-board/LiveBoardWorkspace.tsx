@@ -16,7 +16,7 @@ import PageNotices from "../PageNotices";
 import { placeWords, targetNames, tvState } from "../to-screen/to-screen-model";
 import { useTvs, type Tvs } from "../to-screen/use-tvs";
 import EventFlow, { flowFor, type Flow } from "./EventFlow";
-import { boardCards, idOf, removeSpec, shownTargets, type BoardCard, type BoardSource } from "./live-board-model";
+import { boardCards, idOf, lookOf, removeSpec, shownTargets, type BoardCard, type BoardSource } from "./live-board-model";
 import { KIND_LOOK } from "./kinds";
 import { useBoardData } from "./use-board-data";
 import styles from "./live-board.module.css";
@@ -54,6 +54,7 @@ export default function LiveBoardWorkspace({ eventId }: { eventId: string }) {
   const may = (command: string) => ready !== null && !archived && canWriteEvent({ role: ready.model.role, userId: ready.model.userId, memberships: ready.model.memberships, eventId }, command);
   const canRun = may("module.status") && may("display.set");
   const canManage = may("module.save");
+  const canLook = may("live.style.save");
   useEffect(() => {
     if (!wanted || !ready) return;
     setWanted(null);
@@ -88,7 +89,7 @@ export default function LiveBoardWorkspace({ eventId }: { eventId: string }) {
           <ConsoleEmptyState kind="empty" title="아직 만든 이벤트가 없습니다" description={archived || stage === "ENDED" ? undefined : "추첨, 퀴즈, 투표를 만들면 TV와 참가자 휴대폰에 바로 띄울 수 있습니다."} action={canManage ? make : undefined} />
         ) : (
           <ul className={styles.grid} aria-label="이벤트">
-            {cards.map((card) => <EventCard key={card.key} card={card} source={source} tvs={tvs} lead={card === lead} archived={archived} canRun={canRun} canManage={canManage} open={open} />)}
+            {cards.map((card) => <EventCard key={card.key} card={card} source={source} tvs={tvs} lead={card === lead} archived={archived} canRun={canRun} canManage={canManage} canLook={canLook} open={open} />)}
           </ul>
         )}
       </div>
@@ -100,8 +101,8 @@ export default function LiveBoardWorkspace({ eventId }: { eventId: string }) {
   );
 }
 
-function EventCard({ card, source, tvs, lead, archived, canRun, canManage, open }: {
-  card: BoardCard; source: BoardSource; tvs: Tvs; /** 화면마다 주황 버튼은 하나: 맨 앞의 나오는 이벤트에만 둔다. */ lead: boolean; /** 보관한 행사에서는 아무것도 진행되지 않는다. */ archived: boolean; canRun: boolean; canManage: boolean; open: (flow: Flow) => void;
+function EventCard({ card, source, tvs, lead, archived, canRun, canManage, canLook, open }: {
+  card: BoardCard; source: BoardSource; tvs: Tvs; /** 화면마다 주황 버튼은 하나: 맨 앞의 나오는 이벤트에만 둔다. */ lead: boolean; /** 보관한 행사에서는 아무것도 진행되지 않는다. */ archived: boolean; canRun: boolean; canManage: boolean; canLook: boolean; open: (flow: Flow) => void;
 }) {
   const shown = shownTargets(card, source, tvs.screens);
   const cut = tvs.list.filter((tv) => tvState(tv) !== "on" && shown.some((item) => item.kind === "screen" && item.id === tv.id));
@@ -110,6 +111,7 @@ function EventCard({ card, source, tvs, lead, archived, canRun, canManage, open 
   const answers = card.kind !== "scene" && card.kind !== "rank" && card.kind !== "lucky" && card.kind !== "quiz";
   const items: RowMenuItem[] = [
     ...(canManage && card.kind !== "rank" && card.kind !== "lucky" ? [{ key: "edit", label: "고치기", onSelect: () => open(card.kind === "scene" ? { at: "scene", startId: idOf(card.key) } : { at: "edit", key: card.key }) }] : []),
+    ...(canLook && lookOf(card, source) ? [{ key: "look", label: "화면 꾸미기", onSelect: () => open({ at: "look", key: card.key }) }] : []),
     ...(canRun && shown.length && (card.tv || card.phones) && card.state !== "done" ? [{ key: "where", label: "다른 화면에도 띄우기", onSelect: () => open({ at: "where", key: card.key }) }] : []),
     ...(answers && card.state !== "done" && card.now ? [{ key: "result", label: "결과 보기", onSelect: () => open({ at: "result", key: card.key }) }] : []),
     ...(canManage && removeSpec(card, source) ? [{ key: "remove", label: "지우기", danger: true, onSelect: () => open({ at: "delete", key: card.key }) }] : []),

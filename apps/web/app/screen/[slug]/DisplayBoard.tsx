@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import drawStyles from "./draw-stage.module.css";
-import { liveStyleCss, liveStyleIsEmpty, parseLiveStyle, resolveLiveStyle, type LiveStyleFields, type LiveStyleView, type SceneKind } from "../../../lib/live-style";
+import { lightGround, liveStyleCss, liveStyleIsEmpty, parseLiveStyle, resolveLiveStyle, type LiveStyleFields, type LiveStyleView, type SceneKind } from "../../../lib/live-style";
 import stageStyles from "./board-stage.module.css";
 import { richPlainText } from "../../../lib/rich-text";
 import { publicEventDate } from "../../../lib/public-event-date";
@@ -10,6 +10,7 @@ import { useScreenWakeLock } from "../../../lib/use-screen-wake-lock";
 import { BangIcon, InfoIcon } from "../../console/console-ui/ConsoleIcons";
 import JoinCard from "./JoinCard";
 import { useDrawBoardKeys, type DrawKeyProgram } from "./draw-board-keys";
+import { wheelTarget } from "../../../lib/wheel-look";
 import { quizBoardFields, quizLiveSelected } from "./quiz-board-scene";
 import { QuizOptionGrid, QuizRankBoard, RankingBoard, parseQuizRank, type QuizRankView } from "./board-engage";
 import { SceneBoard } from "./scene-stage";
@@ -164,6 +165,8 @@ type DisplaySelection = {
   /** 띄운 룰렛과 그 이름. 예전부터 있던 룰렛은 둘 다 비어 있을 수 있다. */
   rouletteId: string;
   name: string;
+  /** 퀴즈 하나의 순위를 띄웠을 때 그 퀴즈. */
+  setId: string;
 };
 type DrawLook = { textColor: string; bgColor: string; bgImage: string };
 /** The stage spin the server holds for the draw this board shows (RT-06); startedAt names it, startedMs is on the server clock. */
@@ -392,6 +395,7 @@ function toBoard(
     programId: text(selection.programId),
     rouletteId: text(selection.rouletteId),
     name: text(selection.name),
+    setId: text(selection.setId),
   };
   const venue =
     typeof workspace.venue === "object" && workspace.venue !== null
@@ -443,6 +447,23 @@ function toBoard(
     scenes,
     ...quizBoardFields(slug, data.event.id, workspace),
   };
+}
+
+/** 고른 꾸미기를 장면에 입힌다. 아무것도 고르지 않았으면 원래 화면 그대로다. */
+function lookProps(look: LiveStyleFields, kind: SceneKind) {
+  return {
+    style: liveStyleIsEmpty(look) ? undefined : (liveStyleCss(look, kind) as React.CSSProperties),
+    "data-cell-shape": look.cellShape || undefined, "data-ground": lightGround(look) ? "light" : undefined,
+  };
+}
+
+/** 지금 장면의 꾸미기를 찾는 이름표(server/live-style.js). 퀴즈 문제는 자기가 든 퀴즈의 꾸미기를 따른다. */
+function lookTarget({ display, quizLive }: Pick<BoardData, "display" | "quizLive">): { moduleId: string | null; group?: string } {
+  if (display.type === "roulette") return { moduleId: wheelTarget(display.rouletteId) };
+  if (display.type === "vote") return { moduleId: "teamVote" };
+  const quiz = (setId: string | undefined) => (setId ? `quizSet:${setId}` : "quizAll");
+  if (display.type === "quizrank") return { moduleId: quiz(display.setId) };
+  return { moduleId: display.moduleId, ...(display.type === "quiz" ? { group: quiz(quizLive?.setId) } : {}) };
 }
 
 function parseVoteBoard(value: unknown): BoardData["voteBoard"] {
@@ -1180,7 +1201,7 @@ export default function DisplayBoard({
     /** 참가자 사진: 사진이 남은 높이를 채운다. */
     photos?: boolean;
     notice?: boolean;
-    /** A draw that has no result yet: drawn on the ordinary stage with the join QR, not on the winner stage. */
+    /** One line asks the room to take part (a draw that has no result yet, a roulette, a survey, Q&A before its first question): drawn on the ordinary stage, and an event's own guide replaces that line. */
     waiting?: boolean;
   } | null = null;
   const poll = data.display.type === "vote" ? data.voteBoard : data.display.type === "poll" && module?.type === "poll" ? module : null;
@@ -1338,6 +1359,7 @@ export default function DisplayBoard({
       title: (module?.type === "qa" && module.title) || "질문과 답변",
       join: true,
       joinPurpose: module?.type === "qa" && module.status === "CLOSED" ? "page" : undefined,
+      waiting: !boardQuestions(data).length,
       body: !boardQuestions(data).length ? <WaitingLine>휴대폰으로 질문을 보내 주세요</WaitingLine> : (
         <div className="display-questions">
           {boardQuestions(data).slice(0, 4).map((question) => (
@@ -1396,16 +1418,21 @@ export default function DisplayBoard({
   if (selected) {
     const drawSelected = data.display.type === "draw" && !selected.waiting;
     const kind: SceneKind = drawSelected ? "draw" : data.display.type === "quiz" ? "quiz" : "other";
-    const look = resolveLiveStyle(data.liveStyle, { kind, moduleId: data.display.moduleId }, { draw: data.drawLook, quiz: data.quizConfig });
-    const lookStyle = liveStyleIsEmpty(look) ? undefined : (liveStyleCss(look, kind) as React.CSSProperties);
+    const target = lookTarget(data);
+    const look = resolveLiveStyle(data.liveStyle, { kind, ...target }, { draw: data.drawLook, quiz: data.quizConfig });
     // 제목은 비우면 장면의 기본 제목이다(퀴즈 시작 화면은 퀴즈 메뉴 이름).
     // 꾸미기 제목은 이름표 같은 장면(럭키드로우, 퀴즈 시작)의 제목만 바꾼다. 질문·투표·공지처럼 제목이 곧 내용인 장면은
     // 그 글을 그대로 두고, 꾸미기 제목은 그 위에 따로 한 줄로 보인다.
-    const retitle = Boolean(look.title) && (drawSelected || selected.key === "quiz-intro");
+    // 룰렛은 저마다 이름이 있으므로 그 룰렛에 적은 제목만 이름을 대신한다.
+    const own = target.moduleId ? data.liveStyle?.programs[target.moduleId] : undefined;
+    const retitle = Boolean(look.title) && (drawSelected || selected.key === "quiz-intro" || (data.display.type === "roulette" && Boolean(own?.title)));
     if (retitle) selected = { ...selected, title: look.title };
+    // 이 이벤트에만 적은 안내는 화면에 늘 나오는 한 줄(「휴대폰에서 룰렛을 돌려 보세요」)을 대신한다. 행사 전체의 안내는 그 위에 한 줄로 더해진다.
+    const words = selected.waiting ? own?.guide : "";
+    if (words) selected = { ...selected, body: <WaitingLine>{words}</WaitingLine> };
     const kicker = look.title && !retitle ? look.title : "";
     return (
-      <section className={`display-board ${drawSelected ? drawStyles.cinematicBoard : stageStyles.dark}`} style={lookStyle} data-cell-shape={look.cellShape || undefined} aria-live="off" data-surface={readOnly ? "display" : undefined}>
+      <section className={`display-board ${drawSelected ? drawStyles.cinematicBoard : stageStyles.dark}`} {...lookProps(look, kind)} aria-live="off" data-surface={readOnly ? "display" : undefined}>
         <header className="display-header">
           {look.logo ? <LiveLogo src={look.logo} /> : !drawSelected ? <span className="display-brand">EVENTOUCH</span> : null}
           {stale ? <StaleNotice since={staleLine}>연결 확인 중 · 마지막 화면입니다</StaleNotice> : null}
@@ -1430,7 +1457,7 @@ export default function DisplayBoard({
             {kicker ? <p className={stageStyles.liveKicker} data-live-title="true">{kicker}</p> : null}
             {selected.lead}
             <h2 className={drawSelected ? drawStyles.cinematicHeading : undefined}>{selected.title}</h2>
-            {look.guide ? <p className={stageStyles.liveGuide} data-live-guide="true">{look.guide}</p> : null}
+            {look.guide && !words ? <p className={stageStyles.liveGuide} data-live-guide="true">{look.guide}</p> : null}
             {selected.body}
           </article>
           {selected.join && !drawSelected ? <JoinCard slug={slug} publicBase={publicBase} purpose={selected.joinPurpose} /> : null}
@@ -1487,7 +1514,7 @@ export default function DisplayBoard({
     // 대기 화면도 행사 전체 꾸미기(로고·색)를 따른다.
     const idleLook = resolveLiveStyle(data.liveStyle, { kind: "other", moduleId: null });
     return (
-      <section className={`display-board display-idle ${stageStyles.dark}`} style={liveStyleIsEmpty(idleLook) ? undefined : (liveStyleCss(idleLook, "other") as React.CSSProperties)} data-cell-shape={idleLook.cellShape || undefined}>
+      <section className={`display-board display-idle ${stageStyles.dark}`} {...lookProps(idleLook, "other")}>
         {idleLook.logo ? <LiveLogo src={idleLook.logo} /> : <p>EVENTOUCH</p>}
         <h1>{data.name}</h1>
         <p>{dateLabel}</p>
@@ -1500,7 +1527,7 @@ export default function DisplayBoard({
   const current = frames[frame % frames.length];
   const rotationLook = resolveLiveStyle(data.liveStyle, { kind: "other", moduleId: null });
   return (
-    <section className={`display-board ${stageStyles.dark}`} style={liveStyleIsEmpty(rotationLook) ? undefined : (liveStyleCss(rotationLook, "other") as React.CSSProperties)} data-cell-shape={rotationLook.cellShape || undefined} aria-live="off" data-surface={readOnly ? "display" : undefined}>
+    <section className={`display-board ${stageStyles.dark}`} {...lookProps(rotationLook, "other")} aria-live="off" data-surface={readOnly ? "display" : undefined}>
       <header className="display-header">
         {rotationLook.logo ? <LiveLogo src={rotationLook.logo} /> : <span className="display-brand">EVENTOUCH</span>}
         {stale ? <StaleNotice since={staleLine}>연결 확인 중 · 마지막 화면입니다</StaleNotice> : null}

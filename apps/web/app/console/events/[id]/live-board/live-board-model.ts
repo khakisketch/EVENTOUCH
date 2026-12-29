@@ -544,6 +544,30 @@ export function quizIdsOf(card: CardRef, source: BoardSource): string[] {
   return (source.quizSets.find((set) => `quizSet:${set.id}` === card.key)?.moduleIds ?? []).filter((id) => all.includes(id));
 }
 
+/** 이 이벤트만 따로 꾸밀 때의 이름표(server/live-style.js)와 미리보기에 그릴 장면(live/look-model.ts PreviewScene). */
+export type LookTarget = {
+  id: string;
+  scene: { type: "draw" | "quiz" | "poll" | "vote" | "qa" | "survey" | "roulette"; id?: string; title?: string; options?: string[]; typed?: boolean; ranking?: boolean; quiz?: { setId: string; title: string; total: number } };
+};
+/** 「화면 꾸미기」를 열 수 있는 이벤트인지. 직접 꾸민 화면은 「고치기」가 곧 꾸미기이고, 순위와 럭키번호는 따로 꾸밀 것이 없다. */
+export function lookOf(card: Pick<BoardCard, "key" | "kind" | "title">, source: BoardSource): LookTarget | null {
+  const { key, kind, title } = card;
+  if (kind === "roulette") { const wheel = wheelOf(card, source); return wheel ? { id: key, scene: { type: kind, id: wheel.id, title: wheel.name } } : null; }
+  if (kind === "teamVote") return source.vote?.teams.length ? { id: kind, scene: { type: "vote", title, options: source.vote.teams.map((team) => team.name) } } : null;
+  if (kind === "draw" || kind === "pick") {
+    const id = kind === "pick" ? idOf(key) : programOf(card, source)?.moduleId;
+    return id ? { id, scene: { type: "draw", id, title } } : null;
+  }
+  if (kind === "quiz") {
+    const ids = quizIdsOf(card, source);
+    const first = source.quizzes.find((quiz) => quiz.id === ids[0]);
+    return { id: key, scene: { type: kind, ...(first ? { id: first.id, title: first.title, options: first.options, typed: first.kind === "text" } : {}), quiz: { setId: key === "quizAll" ? "" : idOf(key), title: key === "quizAll" ? "" : title, total: Math.max(1, ids.length) } } };
+  }
+  if (kind !== "poll" && kind !== "qa" && kind !== "survey") return null;
+  const module = source.modules.find((item) => item.id === idOf(key));
+  return module ? { id: module.id, scene: { type: kind, id: module.id, title: module.title, options: module.options, ranking: module.ranking } } : null;
+}
+
 // ---- 화면 고르기(복수) ---------------------------------------------------------------------------
 
 /** 참가자 휴대폰 · 행사 대형 화면(예전에 주소로 연 화면) · TV 한 대. */

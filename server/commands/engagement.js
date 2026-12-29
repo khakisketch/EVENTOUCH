@@ -7,6 +7,7 @@ const { parseQuizAnswers, gradeQuizAnswer, quizAnswers, manualOrAuto, contrastRa
 const sceneRules = require('../screen-scenes');
 const sceneElementRules = require('../../apps/web/lib/scene-elements.cjs');
 const liveRun = require('../live-run');
+const { pruneLiveStyle } = require('../live-style');
 const { quizRanking } = require('../quiz-score');
 const { NOTICES_ON_SCREEN_MAX, noticeIdsOf, noticeTarget } = require('../notice-display');
 const { wheelIdOf, wheelOf } = require('../roulette-wheels');
@@ -1207,6 +1208,7 @@ function removeModule(ctx, input) {
       ? { ...set, moduleIds: set.moduleIds.filter((item) => item !== id) } : set));
   }
   liveRun.pruneLiveRun(ctx.workspace);
+  pruneLiveStyle(ctx.workspace);
   const spotlight = currentSpotlight(ctx.workspace);
   if (spotlight && spotlight.kind === 'module' && spotlight.moduleId === id) delete ctx.workspace.attendeeSpotlight;
   const ended = [lowered.main || lowered.screens ? '화면에서 내림' : '', wasOpen || quizEnded ? '진행 종료' : ''].filter(Boolean);
@@ -1348,6 +1350,7 @@ function deleteQuizSet(ctx, input) {
   const set = findQuizSet(ctx, input.id);
   rejectRunningSet(ctx, set);
   ctx.workspace.quizSets = quizSets(ctx).filter((item) => item.id !== set.id);
+  pruneLiveStyle(ctx.workspace);
   return { body: { deleted: set.id } };
 }
 

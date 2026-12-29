@@ -14,40 +14,45 @@ const shell = fs.readFileSync(
   path.join(root, "apps/web/app/event/[slug]/home/HomeShell.tsx"),
   "utf8"
 );
+// 2026-12-29: the roulette card (wheel, legend, result) moved out of the shell; the console's 「화면 꾸미기」 draws the same one.
+const card = fs.readFileSync(
+  path.join(root, "apps/web/app/event/[slug]/home/RouletteCard.tsx"),
+  "utf8"
+);
 
 test("roulette helper copy is position-independent", () => {
-  const oddsAt = shell.indexOf("rouletteOddsNote");
+  const oddsAt = card.indexOf("rouletteOddsNote");
   assert.ok(oddsAt >= 0, "odds note block exists");
-  const oddsBlock = shell.slice(oddsAt, oddsAt + 800);
+  const oddsBlock = card.slice(oddsAt, oddsAt + 800);
   assert.match(oddsBlock, /섹터 안 번호는 경품 목록 번호와 같습니다\./u);
   assert.doesNotMatch(oddsBlock, /아래 목록|위 목록/u);
   // Screen-reader wheel description must not depend on layout direction either.
-  assert.doesNotMatch(shell, /아래 경품 목록|위 경품 목록/u);
+  assert.doesNotMatch(card, /아래 경품 목록|위 경품 목록/u);
 });
 
 test("wheel shows legend numbers and counter-rotates them against the rotor", () => {
   // No full-label-on-wheel path remains.
-  assert.doesNotMatch(shell, /showLabels|labelsFit/u);
-  assert.match(shell, /const label = String\(roulettePrizeTier\(prize, index\)\)/u);
+  assert.doesNotMatch(card, /showLabels|labelsFit/u);
+  assert.match(card, /const label = String\(roulettePrizeTier\(prize, index\)\)/u);
   // Legend still carries the full verbatim prize names.
-  assert.match(shell, /roulettePrizeName.*prize\.label/u);
+  assert.match(card, /roulettePrizeName.*prize\.label/u);
   // Sector anchors carry position only; orientation is the rotor
   // counter-rotation, so a stale per-label rotation cannot tilt text again.
-  assert.match(shell, /function rouletteLabelPosition\(.*\): \{ x: number; y: number \}/u);
-  assert.doesNotMatch(shell, /rotation: centerAngle \+ 90/u);
-  assert.match(shell, /const labelRotation = -rotation;/u);
-  assert.match(shell, /rotate\(\$\{labelRotation\} \$\{position\.x\} \$\{position\.y\}\)/u);
+  assert.match(card, /function rouletteLabelPosition\(.*\): \{ x: number; y: number \}/u);
+  assert.doesNotMatch(card, /rotation: centerAngle \+ 90/u);
+  assert.match(card, /const labelRotation = -rotation;/u);
+  assert.match(card, /rotate\(\$\{labelRotation\} \$\{position\.x\} \$\{position\.y\}\)/u);
 });
 
 test("spin, winner mapping, reduced motion and result panel are untouched", () => {
-  assert.match(shell, /ROULETTE_SPIN_TURNS \* 360 \+ rouletteRestingRotation\(settlingIndex/u);
-  assert.match(shell, /rouletteRestingRotation\(resultIndex, prizes\.length\)/u);
-  assert.match(shell, /function roulettePrizeIndex\(prizes: RoulettePrize\[\], result: RouletteResult\)/u);
+  assert.match(card, /ROULETTE_SPIN_TURNS \* 360 \+ rouletteRestingRotation\(settlingIndex/u);
+  assert.match(card, /rouletteRestingRotation\(resultIndex, prizes\.length\)/u);
+  assert.match(card, /function roulettePrizeIndex\(prizes: RoulettePrize\[\], result: RouletteResult\)/u);
   assert.match(shell, /prefers-reduced-motion/u);
-  assert.match(shell, /onTransitionEnd/u);
-  assert.match(shell, /내 당첨 경품/u);
-  assert.match(shell, /rouletteResultName.*result\.label/u);
-  assert.match(shell, /섹터 크기는 당첨 확률을 나타내지 않습니다\./u);
+  assert.match(card, /onTransitionEnd/u);
+  assert.match(card, /내 당첨 경품/u);
+  assert.match(card, /rouletteResultName.*result\.label/u);
+  assert.match(card, /섹터 크기는 당첨 확률을 나타내지 않습니다\./u);
 });
 
 test("published vote rows keep full order/counts and mark only stored picks", () => {

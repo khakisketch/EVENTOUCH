@@ -1,6 +1,6 @@
 "use client";
 
-// 이벤트 하나의 흐름: 만들기 → 어느 화면에 띄울까요? → 진행 → 내리기. 고치기·결과·지우기도 같은 창에서 끝난다.
+// 이벤트 하나의 흐름: 만들기 → 어느 화면에 띄울까요? → 진행 → 내리기. 고치기·꾸미기·결과·지우기도 같은 창에서 끝난다.
 // 다른 메뉴로 옮겨 다니지 않게 하려는 것이 이 파일의 목적이다(owner 2026-12-28: 만들고 띄우는 흐름이 한 줄로 이어져야 한다).
 
 import { useCallback, useEffect, useState } from "react";
@@ -14,17 +14,18 @@ import { backSentence, displayTitle, quotedObject } from "../to-screen/to-screen
 import { useSettling } from "../to-screen/use-settling";
 import { useStepRunner, type Tvs } from "../to-screen/use-tvs";
 import EditSteps from "./EditSteps";
+import LookStep from "./LookStep";
 import MakeSteps from "./MakeSteps";
 import ResultStep from "./ResultStep";
 import RunStep from "./RunStep";
-import { launchSteps, lowerSteps, quizKeyOf, removeSpec, shownTargets, type BoardCard, type BoardSource, type Target } from "./live-board-model";
+import { launchSteps, lookOf, lowerSteps, quizKeyOf, removeSpec, shownTargets, type BoardCard, type BoardSource, type Target } from "./live-board-model";
 import { PHONE_NOTE } from "./kinds";
 import { useRunCommand } from "./use-run-command";
 
 export type Flow =
   | { at: "make" }
   | { at: "where"; key: string; /** 방금 만든 것 */ fresh?: { title: string; progress?: number }; from?: "run"; /** 끊긴 TV를 바꾸러 왔을 때 */ tvId?: string }
-  | { at: "run" | "result" | "edit" | "delete"; key: string }
+  | { at: "run" | "result" | "edit" | "look" | "delete"; key: string }
   | { at: "lower"; key: string; from?: "run" | "result" }
   | { at: "scene"; startId: string | null };
 
@@ -118,6 +119,12 @@ export default function EventFlow({ eventId, flow, setFlow, model, source, works
   }
   if (flow.at === "edit") {
     return <EditSteps key={card.key} card={card} source={source} workspace={workspace} people={people} settling={settling} send={send} onSaved={changed} onClose={close} />;
+  }
+  if (flow.at === "look") {
+    const target = lookOf(card, source);
+    if (!target) return null;
+    const saved = () => { changed(); onNotice(`${quotedObject(card.title)} 꾸몄습니다.${card.state === "onAir" ? " 지금 나오는 화면도 곧 바뀝니다." : ""}`); go(null); };
+    return <LookStep key={card.key} eventId={eventId} eventName={model.eventName} eventDate={model.eventDate} eventSlug={model.eventSlug} card={card} target={target} source={source} workspace={workspace} settling={settling} send={send} onStale={changed} onSaved={saved} onClose={close} />;
   }
   const spec = removeSpec(card, source);
   if (!spec) return null;

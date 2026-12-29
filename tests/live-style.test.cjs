@@ -1,20 +1,18 @@
 'use strict';
 
-// 이벤트 라이브 화면 꾸미기(live.style.save): 길이·색·모양·파일 검증, 행사 기본 + 프로그램별 덮어쓰기,
+// 이벤트 라이브 화면 꾸미기(live.style.save): 길이·색·모양·파일 검증, 행사 기본 + 이벤트별 덮어쓰기(룰렛·퀴즈 묶음·팀 투표 포함),
 // 개정(revision) 검사, 권한, 공개 투영이 허용한 값만 내보내는 것, 예전 럭키드로우 스타일·퀴즈 색으로의 대체.
 
-const path = require('node:path');
-const { pathToFileURL } = require('node:url');
 const { test: nodeTest, before, after } = require('node:test');
 const assert = require('node:assert/strict');
-const { storedLiveStyle, storedStyle, styleIsEmpty } = require('../server/live-style');
+const { storedLiveStyle, storedStyle, styleIsEmpty, styleTargets, pruneLiveStyle } = require('../server/live-style');
 const { publicWorkspace } = require('../server/public-events');
 const { startScreenHarness, createWorld, requestJson } = require('./helpers/screen-harness.cjs');
 const { databaseUrl } = require('./helpers/postgres-api-server.cjs');
 const { floorplanPng } = require('./helpers/floorplan-image.cjs');
+const { loadWebModule } = require('./helpers/web-module.cjs');
 
 const test = databaseUrl ? nodeTest : (name, fn) => nodeTest(name, { skip: 'set EVENTOUCH_TEST_DATABASE_URL to an isolated PostgreSQL test database' }, fn);
-const web = (file) => import(pathToFileURL(path.join(__dirname, '..', 'apps/web/lib', file)).href);
 
 nodeTest('stored style is normalized: broken JSON degrades to empty fields, lengths and colors are bounded', () => {
   assert.equal(styleIsEmpty(storedStyle(undefined)), true);
@@ -27,6 +25,41 @@ nodeTest('stored style is normalized: broken JSON degrades to empty fields, leng
   assert.equal(kept.cellShape, '');
   assert.equal(kept.logo, null);
   assert.deepEqual(storedLiveStyle(null).programs, {});
+  assert.deepEqual(storedStyle({ wheelColors: ['#AB1234', '#001122'], button: ' 돌리기 ' }).wheelColors, ['#ab1234', '#001122']);
+  assert.equal(storedStyle({ button: ' 돌리기 ' }).button, '돌리기');
+  for (const bad of [['#ab1234'], ['#ab1234', 'red'], Array(7).fill('#ab1234'), 'x', { length: 2 }]) assert.equal(storedStyle({ wheelColors: bad }).wheelColors, null, JSON.stringify(bad));
+  assert.equal(styleIsEmpty(storedStyle({ wheelColors: ['#ab1234', '#001122'] })), false);
+});
+
+nodeTest('꾸밀 수 있는 이벤트: 만든 룰렛·퀴즈 묶음·팀 투표까지이고, 지운 이벤트의 꾸미기는 남지 않는다', () => {
+  const workspace = {
+    modules: [{ id: 'q1', type: 'quiz' }, { id: 'd1', type: 'draw' }, null], quizSets: [{ id: 's1', moduleIds: ['q1'] }], teams: [{ id: 't1', name: '한 팀' }],
+    rouletteConfig: { prizes: [], status: 'CLOSED' }, roulettes: [{ id: 'w1', name: '점심', prizes: [{ id: 'p' }], status: 'OPEN' }],
+    liveStyle: { revision: 3, default: { title: '행사' }, programs: { d1: { guide: 'ㄱ' }, 'roulette:w1': { button: '돌리기' }, 'quizSet:s1': { guide: 'ㄴ' }, quizAll: { guide: 'ㄷ' }, teamVote: { guide: 'ㄹ' }, roulette: { button: '옛것' }, gone: { guide: 'ㅁ' } } },
+  };
+  assert.deepEqual([...styleTargets(workspace)].sort(), ['d1', 'q1', 'quizAll', 'quizSet:s1', 'roulette:w1', 'teamVote'].sort(), '새 행사의 빈 룰렛 자리는 꾸밀 것이 아니다');
+  pruneLiveStyle(workspace);
+  assert.deepEqual(Object.keys(workspace.liveStyle.programs).sort(), ['d1', 'quizAll', 'quizSet:s1', 'roulette:w1', 'teamVote'].sort());
+  assert.deepEqual([workspace.liveStyle.revision, workspace.liveStyle.default.title], [3, '행사'], '다른 값은 그대로다');
+  Object.assign(workspace, { modules: [], quizSets: [], teams: [], roulettes: [] });
+  pruneLiveStyle(workspace);
+  assert.deepEqual(workspace.liveStyle.programs, {});
+  for (const empty of [{}, null, { liveStyle: null }, { liveStyle: { programs: 'x' } }]) assert.doesNotThrow(() => pruneLiveStyle(empty));
+});
+
+nodeTest('아직 열지 않은 이벤트의 꾸민 제목은 참가자에게 먼저 나가지 않는다', () => {
+  const wheel = (id, status) => ({ id, name: `${id} 룰렛`, status, prizes: [{ id: 'p', label: '커피', quantity: 3, weight: null }], version: 1 });
+  const workspace = {
+    modules: [{ id: 'q1', type: 'quiz', title: '첫 문제', status: 'DRAFT', published: false, answer: '하나' }], quizSets: [{ id: 's1', title: '오전 퀴즈', moduleIds: ['q1'] }],
+    rouletteConfig: { prizes: [{ id: 'p', label: '우산', quantity: 1, weight: null }], status: 'CLOSED' }, roulettes: [wheel('open', 'OPEN'), wheel('soon', 'DRAFT')],
+    liveStyle: { revision: 1, default: {}, programs: { roulette: { title: '깜짝 룰렛' }, 'roulette:open': { title: '점심 룰렛', button: '돌리기', wheelColors: ['#C2272D', '#fff4e6'] }, 'roulette:soon': { title: '비밀 룰렛' }, 'quizSet:s1': { guide: '정답은 하나' }, quizAll: { guide: '모두' }, teamVote: { guide: '투표' } } },
+  };
+  const shown = (extra = {}, features = ['screen', 'draw', 'quiz', 'vote']) => publicWorkspace({ ...workspace, ...extra }, { features }).liveStyle?.programs ?? {};
+  assert.deepEqual(shown(), { 'roulette:open': { title: '점심 룰렛', button: '돌리기', wheelColors: ['#c2272d', '#fff4e6'] } });
+  assert.deepEqual(Object.keys(shown({ rouletteConfig: { ...workspace.rouletteConfig, status: 'OPEN' } })).sort(), ['roulette', 'roulette:open']);
+  assert.deepEqual(Object.keys(shown({ quizLive: { active: true, setId: 's1', moduleIds: ['q1'], index: 0, phase: 'INTRO', revision: 1 } })).sort(), ['quizAll', 'quizSet:s1', 'roulette:open'], '진행을 시작하면 첫 문제 전에도 보인다');
+  assert.deepEqual(Object.keys(shown({ modules: [{ ...workspace.modules[0], status: 'OPEN', published: true }] })).sort(), ['quizAll', 'quizSet:s1', 'roulette:open']);
+  assert.deepEqual(shown({}, ['screen', 'quiz']), {}, '추첨 기능이 꺼지면 룰렛의 꾸미기도 나가지 않는다');
 });
 
 nodeTest('public projection: only allowed style values and public files; other modules and secrets never appear', () => {
@@ -49,8 +82,8 @@ nodeTest('public projection: only allowed style values and public files; other m
   assert.equal(publicWorkspace({ modules: [] }, { features: ['screen'] }).liveStyle, null, 'nothing stored');
 });
 
-nodeTest('client resolve: program override over event default over the older draw style and quiz colors', async () => {
-  const live = await web('live-style.ts');
+nodeTest('client resolve: program override over event default over the older draw style and quiz colors', () => {
+  const live = loadWebModule('lib/live-style.ts');
   const view = live.parseLiveStyle('slug', {
     default: { title: '기본 제목', textColor: '#111111', logo: { fileId: 'logo1' } },
     programs: { m1: { textColor: '#222222', cellShape: 'square' } },
@@ -154,6 +187,54 @@ test('live.style.save: permission, validation, default + per-program override, r
   assert.deepEqual(await features(), ['draw'], 'a refused command switches nothing on');
   assert.equal((await world.run('manager', noScreen, 'live.style.save', { scope: 'default', style: { title: 'x' } })).status, 200);
   assert.deepEqual(await features(), ['draw', 'screen']);
+});
+
+test('이벤트마다의 꾸미기: 룰렛은 돌림판 색과 버튼 글까지, 지우면 꾸미기도 함께 지워진다', async () => {
+  const event = await world.event({ features: ['screen', 'draw', 'quiz'] });
+  const run = async (command, payload) => { const response = await world.run('manager', event, command, payload); assert.ok(response.status < 300, `${command} ${response.status} ${JSON.stringify(response.json)}`); return response.json; };
+  const save = (moduleId, style, more = {}) => world.run('manager', event, 'live.style.save', { scope: 'program', moduleId, style, ...more });
+  const programs = async () => (await world.workspace(event)).liveStyle.programs;
+  const phone = async () => (await requestJson(harness.baseUrl, `/api/public/events/${event.slug}`)).json.workspace.liveStyle?.programs ?? {};
+
+  assert.equal((await save('roulette', { button: '돌리기' })).status, 404, '만들지 않은 룰렛은 꾸밀 수 없다');
+  const prizes = [{ id: 'p1', label: '커피', quantity: 5 }, { id: 'p2', label: '우산', quantity: 5 }];
+  await run('roulette.config.save-reviewed', { expectedVersion: 0, status: 'OPEN', prizes });
+  const made = await run('roulette.config.save-reviewed', { create: true, expectedVersion: 0, name: '점심 룰렛', status: 'DRAFT', prizes });
+  const lunch = `roulette:${made.rouletteId}`;
+  const poll = (await run('module.save', { type: 'poll', title: '점심 메뉴', options: ['밥', '국수'] })).module.id;
+  const quiz = await run('quiz.bulk.save', { setTitle: '오전 퀴즈', questions: [{ title: '첫 문제', quizKind: 'text', answers: ['하나'] }] });
+  const set = `quizSet:${quiz.quizSet.id}`;
+
+  for (const [style, field] of [[{ button: '아홉 글자나 되는 말' }, 'button'], [{ button: 7 }, 'button'], [{ wheelColors: ['#c2272d'] }, 'wheelColors'], [{ wheelColors: Array(7).fill('#c2272d') }, 'wheelColors'], [{ wheelColors: ['#c2272d', 'red'] }, 'wheelColors'], [{ wheelColors: '#c2272d' }, 'wheelColors']]) {
+    const refused = await save(lunch, style);
+    assert.deepEqual([refused.status, refused.json.field], [400, field], JSON.stringify(style));
+  }
+  for (const id of [poll, set, 'quizAll']) assert.equal((await save(id, { wheelColors: ['#c2272d', '#fff4e6'] })).status, 400, '돌림판 색은 룰렛에만 있다');
+  assert.equal((await save('teamVote', { guide: 'x' })).status, 404, '팀이 없으면 팀 투표도 없다');
+  assert.equal((await world.run('manager', event, 'live.style.save', { scope: 'default', style: { button: '돌리기' } })).status, 400);
+  assert.equal((await world.workspace(event)).liveStyle, undefined, '거절은 아무것도 남기지 않는다');
+
+  const look = { title: '점심 한 판', guide: '한 사람에 한 번', button: '돌리기', bgColor: '#14234B', wheelColors: ['#C2272D', '#FFF4E6'] };
+  const saved = await save(lunch, look, { expectedRevision: 0 });
+  assert.equal(saved.status, 200, JSON.stringify(saved.json));
+  assert.deepEqual(saved.json.liveStyle.programs[lunch].wheelColors, ['#c2272d', '#fff4e6']);
+  for (const id of ['roulette', poll, set, 'quizAll']) assert.equal((await save(id, { guide: `${id} 안내` })).status, 200, id);
+  assert.deepEqual(await phone(), { roulette: { guide: 'roulette 안내' } }, '열어 둔 룰렛의 것만 나간다');
+  await run('roulette.config.save-reviewed', { id: made.rouletteId, expectedVersion: made.rouletteConfigVersion, status: 'OPEN' });
+  assert.deepEqual((await phone())[lunch], { ...look, bgColor: '#14234b', wheelColors: ['#c2272d', '#fff4e6'] });
+
+  // 색만 원래대로: 나머지는 남는다.
+  assert.equal((await save(lunch, { wheelColors: null, bgColor: null })).status, 200);
+  assert.deepEqual((await phone())[lunch], { title: '점심 한 판', guide: '한 사람에 한 번', button: '돌리기' });
+
+  const version = (await world.workspace(event)).roulettes.find((wheel) => wheel.id === made.rouletteId).version;
+  await run('roulette.delete', { id: made.rouletteId, expectedVersion: version });
+  await run('module.remove', { id: poll });
+  await run('quiz.set.delete', { id: quiz.quizSet.id });
+  assert.deepEqual(Object.keys(await programs()).sort(), ['quizAll', 'roulette'], '남은 이벤트의 꾸미기만 남는다');
+  await run('module.remove', { id: quiz.modules[0].id });
+  await run('roulette.delete', { expectedVersion: (await world.workspace(event)).rouletteConfigVersion });
+  assert.deepEqual(await programs(), {});
 });
 
 test('old stored LD-03 draw style and quizConfig keep projecting untouched next to the new style', async () => {

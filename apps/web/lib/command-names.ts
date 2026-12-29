@@ -100,7 +100,7 @@ export const COMMAND_NAMES: Record<string, string> = {
   "screen.revoke": "TV 연결 해제",
   "screen.content.set": "TV 화면 변경",
   "screen.publicFields": "TV에 보일 참가자 정보 변경",
-  "live.style.save": "대형 화면 꾸미기 저장",
+  "live.style.save": "화면 꾸미기 저장",
   "live.run.save": "진행 순서 저장",
   "scene.save": "장면 저장",
   "scene.delete": "장면 지우기",

@@ -690,8 +690,9 @@ export default function EngageClient({ slug }: { slug: string }) {
             quizConfig: (() => {
               const config = asRecord(workspace.quizConfig);
               const color = (value: unknown) => typeof value === "string" && /^#[0-9a-fA-F]{6}$/.test(value) ? value : "";
-              const asked = asRecord(workspace.quizLive)?.moduleId;
-              const look = phoneLook(parseLiveStyle(slug, publicData.workspace?.liveStyle), { kind: "quiz", moduleId: typeof asked === "string" ? asked : null },
+              const live = asRecord(workspace.quizLive);
+              const asked = live?.moduleId;
+              const look = phoneLook(parseLiveStyle(slug, publicData.workspace?.liveStyle), { kind: "quiz", moduleId: typeof asked === "string" ? asked : null, group: text(live?.setId) ? `quizSet:${text(live?.setId)}` : "quizAll" },
                 { quiz: { menuTitle: "", textColor: color(config?.textColor), bgColor: color(config?.bgColor) } });
               return { menuTitle: text(config?.menuTitle), textColor: look?.textColor ?? "", bgColor: look?.bgColor ?? "" };
             })(),
@@ -1534,7 +1535,8 @@ export default function EngageClient({ slug }: { slug: string }) {
         <AttendeeStateMessage kind="info" title="참가 확정 후 참여할 수 있습니다.">{focused ? "이 프로그램의 내용은 미리 확인할 수 있습니다." : "프로그램 목록은 미리 확인할 수 있습니다."}</AttendeeStateMessage>
       ) : null}
 
-      {waitingKind ? (
+      {/* 시작 화면에서는 아직 열린 문제가 없다: 아래의 「진행 중」이 말하므로 「열린 퀴즈가 없어요」를 함께 보이지 않는다. */}
+      {waitingKind && !(liveQuiz && activeType === "quiz") ? (
         <AttendeeStateMessage kind="empty" icon="clock" title={`${waitingKind.label} 준비 중`}>{waitingKind.none} 운영자가 열면 여기서 참여할 수 있어요.</AttendeeStateMessage>
       ) : null}
 

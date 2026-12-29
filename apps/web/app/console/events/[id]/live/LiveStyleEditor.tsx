@@ -14,49 +14,15 @@ import DeviceFrame from "../../../console-ui/DeviceFrame";
 import { consoleFetch } from "../../../../../lib/console-api";
 import { lowQuizContrast } from "../../../../../lib/quiz-answer";
 import DisplayBoard from "../../../../screen/[slug]/DisplayBoard";
+import { EMPTY_LOOK, lookPatch, parseStoredLiveStyle, previewPayload, sameLook, type LiveStyleDraft, type LiveStyleStored, type PreviewScene } from "./look-model";
 import styles from "./live-style.module.css";
 
-export type LiveStyleImage = { fileId: string; name?: string } | null;
-export type LiveStyleDraft = {
-  title: string; guide: string; logo: LiveStyleImage; textColor: string; bgColor: string; bgImage: LiveStyleImage; accentColor: string; cellShape: "" | "round" | "square";
-};
-export type LiveStyleStored = { revision: number; default: LiveStyleDraft; programs: Record<string, LiveStyleDraft> };
 export type StyleModule = { id: string; title: string; type: string };
 
-const EMPTY: LiveStyleDraft = { title: "", guide: "", logo: null, textColor: "", bgColor: "", bgImage: null, accentColor: "", cellShape: "" };
 const HEX = /^#[0-9a-f]{6}$/i;
 const IMAGE_MAX = 499999;
 const TYPE_LABEL: Record<string, string> = { draw: "럭키드로우", quiz: "퀴즈", poll: "투표", qa: "질문", survey: "설문", photo: "사진", board: "게시판" };
-
-function record(value: unknown): Record<string, unknown> | null {
-  return typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
-}
-
-function draftOf(value: unknown): LiveStyleDraft {
-  const source = record(value) ?? {};
-  const text = (key: string) => (typeof source[key] === "string" ? (source[key] as string) : "");
-  const color = (key: string) => (HEX.test(text(key)) ? text(key).toLowerCase() : "");
-  const image = (key: string): LiveStyleImage => {
-    const found = record(source[key]);
-    return found && typeof found.fileId === "string" && found.fileId ? { fileId: found.fileId, name: typeof found.name === "string" ? found.name : "" } : null;
-  };
-  return {
-    title: text("title"), guide: text("guide"), logo: image("logo"), textColor: color("textColor"), bgColor: color("bgColor"),
-    bgImage: image("bgImage"), accentColor: color("accentColor"), cellShape: text("cellShape") === "round" || text("cellShape") === "square" ? (text("cellShape") as "round" | "square") : "",
-  };
-}
-
-export function parseStoredLiveStyle(value: unknown): LiveStyleStored {
-  const source = record(value) ?? {};
-  const programs: Record<string, LiveStyleDraft> = {};
-  for (const [id, style] of Object.entries(record(source.programs) ?? {})) programs[id] = draftOf(style);
-  return { revision: typeof source.revision === "number" && Number.isSafeInteger(source.revision) ? source.revision : 0, default: draftOf(source.default), programs };
-}
-
-function sameDraft(a: LiveStyleDraft, b: LiveStyleDraft): boolean {
-  return a.title === b.title && a.guide === b.guide && (a.logo?.fileId ?? "") === (b.logo?.fileId ?? "") && a.textColor === b.textColor && a.bgColor === b.bgColor
-    && (a.bgImage?.fileId ?? "") === (b.bgImage?.fileId ?? "") && a.accentColor === b.accentColor && a.cellShape === b.cellShape;
-}
+const SCENES: PreviewScene["type"][] = ["draw", "quiz", "poll", "qa", "survey"];
 
 function randomId(prefix: string): string {
   const bytes = new Uint8Array(12);
@@ -64,41 +30,12 @@ function randomId(prefix: string): string {
   return `${prefix}-${Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("")}`;
 }
 
-// What the preview board reads: the same public shape the server projects (images read through the operator route).
-function previewPayload(eventName: string, eventDate: string, scene: string, module: StyleModule | null, stored: LiveStyleStored, scope: string, draft: LiveStyleDraft) {
-  const image = (value: LiveStyleImage) => (value ? { fileId: value.fileId, name: value.name ?? "", type: "image/png", size: 0 } : undefined);
-  const pub = (style: LiveStyleDraft) => ({
-    ...(style.title ? { title: style.title } : {}), ...(style.guide ? { guide: style.guide } : {}), ...(style.textColor ? { textColor: style.textColor } : {}),
-    ...(style.bgColor ? { bgColor: style.bgColor } : {}), ...(style.accentColor ? { accentColor: style.accentColor } : {}), ...(style.cellShape ? { cellShape: style.cellShape } : {}),
-    ...(style.logo ? { logo: image(style.logo) } : {}), ...(style.bgImage ? { bgImage: image(style.bgImage) } : {}),
-  });
-  const programs: Record<string, unknown> = {};
-  for (const [id, style] of Object.entries(stored.programs)) programs[id] = pub(style);
-  const base = scope === "default" ? draft : stored.default;
-  if (scope !== "default") programs[scope] = pub(draft);
-  const moduleId = module?.id ?? `preview-${scene}`;
-  const type = scene === "draw" ? "draw" : scene === "quiz" ? "quiz" : scene === "poll" ? "poll" : "idle";
-  return {
-    event: { id: "preview", name: eventName || "행사 이름", date: eventDate || "2026-01-01", features: ["screen", "draw", "quiz", "poll"] },
-    workspace: {
-      venue: { name: "" }, notices: [{ id: "n1", title: "공지 미리보기", body: "행사장 안내 문구가 이렇게 보입니다." }], program: [],
-      modules: scene === "idle" ? [] : [{ id: moduleId, type, title: module?.title ?? (scene === "poll" ? "가장 좋았던 순서는?" : scene === "quiz" ? "이 행사가 처음 열린 해는?" : "럭키드로우"), status: "OPEN", published: true,
-        ...(scene === "quiz" ? { quizKind: "choice" } : {}),
-        options: scene === "poll" ? ["첫 번째", "두 번째", "세 번째"] : scene === "quiz" ? ["2019년", "2021년", "2023년", "2025년"] : [], counts: scene === "poll" ? [8, 5, 3] : [], drawHistory: [] }],
-      display: scene === "idle" ? { type: "idle", moduleId: null } : { type, moduleId, ready: scene === "draw", programId: "" },
-      liveStyle: { default: pub(base), programs },
-      drawPrograms: [], luckyDigits: 3, quizConfig: { menuTitle: "퀴즈", textColor: "", bgColor: "" }, branding: { logo: null },
-    },
-  };
-}
-
-/** 저장 전 모습 그대로의 행사장 화면 한 장. 행사 설정의 「화면 꾸미기」도 같은 그림을 쓴다. */
-export function LiveStylePreview({ eventId, eventName, eventDate = "", eventSlug, scene, module = null, stored, scope = "default", draft, maxDisplayWidth, caption }: {
-  eventId: string; eventName: string; eventDate?: string; eventSlug: string; scene: string; module?: StyleModule | null; stored: LiveStyleStored; scope?: string; draft: LiveStyleDraft; maxDisplayWidth: number; caption: string;
+/** 저장 전 모습 그대로의 행사장 화면 한 장. 행사 설정과 이벤트 하나의 「화면 꾸미기」도 같은 그림을 쓴다. */
+export function LiveStylePreview({ eventId, eventName, eventDate = "", eventSlug, scene, stored, scope = "default", draft, old, maxDisplayWidth, caption }: {
+  eventId: string; eventName: string; eventDate?: string; eventSlug: string; scene: PreviewScene; stored: LiveStyleStored; scope?: string; draft: LiveStyleDraft; old?: { drawStyle?: unknown; quizConfig?: unknown }; maxDisplayWidth: number; caption: string;
 }) {
-  const feed = useMemo(() => ({
-    payload: previewPayload(eventName, eventDate, scene, module, stored, scope, draft), key: JSON.stringify([scene, scope, draft]), stale: false, offsetMs: 0, lastGoodMs: 0,
-  }), [eventName, eventDate, scene, module, stored, scope, draft]);
+  const key = JSON.stringify({ eventName, eventDate, scene, stored, scope, draft, old });
+  const feed = useMemo(() => ({ payload: previewPayload(JSON.parse(key) as Parameters<typeof previewPayload>[0]), key, stale: false, offsetMs: 0, lastGoodMs: 0 }), [key]);
   return (
     <DeviceFrame variant="screen" fixed maxDisplayWidth={maxDisplayWidth} caption={caption}>
       <div className={styles.previewStage} aria-label="꾸미기 미리보기">
@@ -117,21 +54,21 @@ export default function LiveStyleEditor({ eventId, eventName, eventSlug, modules
   const [scope, setScope] = useState(initialScope === "default" || modules.some((module) => module.id === initialScope) ? initialScope : "default");
   const [revision, setRevision] = useState(stored.revision);
   const [saved, setSaved] = useState(stored);
-  const current = scope === "default" ? saved.default : saved.programs[scope] ?? EMPTY;
+  const current = scope === "default" ? saved.default : saved.programs[scope] ?? EMPTY_LOOK;
   const [draft, setDraft] = useState<LiveStyleDraft>(current);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
-  const [sceneChoice, setSceneChoice] = useState("draw");
+  const [sceneChoice, setSceneChoice] = useState<PreviewScene["type"]>("draw");
   const attempt = useRef<{ key: string; id: string } | null>(null);
   const module = scope === "default" ? null : modules.find((item) => item.id === scope) ?? null;
-  const scene = module ? (["draw", "quiz", "poll"].includes(module.type) ? module.type : "idle") : sceneChoice;
-  const dirty = !sameDraft(draft, current);
-  const lowContrast = lowQuizContrast(draft.textColor, draft.bgColor);
+  const scene: PreviewScene = module ? { type: SCENES.find((type) => type === module.type) ?? "idle", id: module.id, title: module.title } : { type: sceneChoice };
+  const dirty = !sameLook(draft, current);
+  const lowContrast = !draft.bgImage && lowQuizContrast(draft.textColor, draft.bgColor);
 
   function chooseScope(next: string) {
     if (busy) return;
     setScope(next);
-    setDraft(next === "default" ? saved.default : saved.programs[next] ?? EMPTY);
+    setDraft(next === "default" ? saved.default : saved.programs[next] ?? EMPTY_LOOK);
     setMessage(null);
   }
   const set = <K extends keyof LiveStyleDraft>(key: K, value: LiveStyleDraft[K]) => setDraft((old) => ({ ...old, [key]: value }));
@@ -175,17 +112,14 @@ export default function LiveStyleEditor({ eventId, eventName, eventSlug, modules
       attempt.current = null;
       const next = parseStoredLiveStyle(data?.liveStyle);
       setSaved(next); setRevision(next.revision);
-      setDraft(scope === "default" ? next.default : next.programs[scope] ?? EMPTY);
-      setMessage({ tone: "ok", text: data?.lowContrast === true ? `${done} 글자색과 배경색이 비슷해 멀리서 읽기 어려울 수 있습니다.` : done });
+      setDraft(scope === "default" ? next.default : next.programs[scope] ?? EMPTY_LOOK);
+      setMessage({ tone: "ok", text: done });
       onSaved();
     } catch { setMessage({ tone: "error", text: "서버에 연결하지 못했습니다. 같은 버튼을 다시 누르면 같은 요청으로 다시 보냅니다." }); } finally { setBusy(false); }
   }
 
   function save() {
-    const patch: Record<string, unknown> = {};
-    for (const key of ["title", "guide", "textColor", "bgColor", "accentColor", "cellShape"] as const) patch[key] = draft[key] || null;
-    for (const key of ["logo", "bgImage"] as const) patch[key] = draft[key] ? { fileId: draft[key]!.fileId } : null;
-    void send({ scope: scope === "default" ? "default" : "program", ...(scope === "default" ? {} : { moduleId: scope }), expectedRevision: revision, style: patch },
+    void send({ scope: scope === "default" ? "default" : "program", ...(scope === "default" ? {} : { moduleId: scope }), expectedRevision: revision, style: lookPatch(draft) },
       scope === "default" ? "모든 라이브 화면의 기본 꾸미기를 저장했습니다." : "이 프로그램만 다르게 저장했습니다.");
   }
   function reset() {
@@ -215,22 +149,22 @@ export default function LiveStyleEditor({ eventId, eventName, eventSlug, modules
 
   return (
     <div className={styles.editor}>
-      <div className={styles.field}>
+      {modules.length ? <div className={styles.field}>
         <label htmlFor="live-style-scope">꾸밀 범위</label>
         <ProductSelect id="live-style-scope" value={scope} disabled={busy} onChange={(event) => chooseScope(event.target.value)}>
           <option value="default">모든 라이브 화면 (기본)</option>
           {modules.map((item) => <option key={item.id} value={item.id}>이 프로그램만 다르게 · {item.title} ({TYPE_LABEL[item.type] ?? item.type}){saved.programs[item.id] ? " · 설정됨" : ""}</option>)}
         </ProductSelect>
         <p className={styles.hint}>{scope === "default" ? "비워 둔 칸은 장면마다 원래 모양으로 나옵니다." : "여기서 비워 둔 칸은 모든 라이브 화면의 기본을 따릅니다."}</p>
-      </div>
+      </div> : null}
 
       <div className={styles.preview}>
         {!module ? (
-          <ProductSelect id="live-style-scene" aria-label="미리볼 장면" value={sceneChoice} onChange={(event) => setSceneChoice(event.target.value)}>
+          <ProductSelect id="live-style-scene" aria-label="미리볼 장면" value={sceneChoice} onChange={(event) => setSceneChoice(event.target.value as PreviewScene["type"])}>
             <option value="draw">럭키드로우 장면</option><option value="poll">투표 장면</option><option value="quiz">퀴즈 장면</option><option value="idle">안내 장면</option>
           </ProductSelect>
         ) : null}
-        <LiveStylePreview eventId={eventId} eventName={eventName} eventSlug={eventSlug} scene={scene} module={module} stored={saved} scope={scope} draft={draft} maxDisplayWidth={520} caption="행사장 화면 미리보기 (저장 전 모습)" />
+        <LiveStylePreview eventId={eventId} eventName={eventName} eventSlug={eventSlug} scene={scene} stored={saved} scope={scope} draft={draft} maxDisplayWidth={520} caption="행사장 화면 미리보기 (저장 전 모습)" />
       </div>
 
       <div className={styles.field}>
@@ -247,7 +181,7 @@ export default function LiveStyleEditor({ eventId, eventName, eventSlug, modules
         {colorField("live-style-bg", "배경색", "bgColor")}
         {colorField("live-style-accent", "칸·강조색", "accentColor")}
       </div>
-      {lowContrast ? <p className={styles.warn} role="status">글자색과 배경색이 비슷해 멀리서 읽기 어렵습니다. 그래도 저장할 수 있습니다.</p> : null}
+      {lowContrast ? <p className={styles.hint} role="status">고른 글자색은 이 배경에서 읽히지 않아, 화면에는 잘 읽히는 색으로 나옵니다.</p> : null}
       {imageField("live-style-bgimage", "배경 이미지", "bgImage")}
       <ConsoleChoiceGroup id="live-style-shape" label="칸 모양" value={draft.cellShape} disabled={disabled || busy}
         onChange={(value) => set("cellShape", value as LiveStyleDraft["cellShape"])}
@@ -256,7 +190,7 @@ export default function LiveStyleEditor({ eventId, eventName, eventSlug, modules
       {message ? <p role={message.tone === "error" ? "alert" : "status"} className={message.tone === "error" ? styles.error : styles.hint}>{message.text}</p> : null}
       <ConsoleFormActions>
         <ProductButton type="button" variant="primary" disabled={disabled || busy || !dirty} onClick={save}>{busy ? "처리 중입니다" : "저장"}</ProductButton>
-        <ProductButton type="button" variant="ghost" disabled={disabled || busy || sameDraft(current, EMPTY)} onClick={reset}>원래대로</ProductButton>
+        <ProductButton type="button" variant="ghost" disabled={disabled || busy || sameLook(current, EMPTY_LOOK)} onClick={reset}>원래대로</ProductButton>
         <ProductButton type="button" variant="ghost" disabled={busy} onClick={onClose}>닫기</ProductButton>
       </ConsoleFormActions>
     </div>

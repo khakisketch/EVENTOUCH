@@ -574,6 +574,11 @@
   word-break: keep-all;
 }
 
+/* a1 paints every card grey (above): the quiz's own ground comes first here too, as on its question card. */
+[data-attendee-mode="a1"] .progress.quizLiveBanner { background: var(--quiz-bg, color-mix(in srgb, var(--ink) 5%, var(--paper))); }
+.quizLiveBanner .progressTitle { color: var(--quiz-text, var(--ink)); }
+.quizLiveBanner .progressSub { color: var(--quiz-text, var(--muted)); }
+
 /* The operator's quiz colors reach the current question card; tokens stay the fallback. */
 .moduleCard[data-quiz-live] {
   background: var(--quiz-bg, var(--paper));
@@ -588,6 +593,14 @@
 .moduleCard[data-quiz-live] summary,
 .moduleCard[data-quiz-live] p:not(.revealed):not(.submitted) {
   color: inherit;
+}
+
+/* A button that cannot be pressed yet is drawn half through; over the quiz's own ground that turns muddy, so it takes the card's two colors. */
+.moduleCard[data-quiz-live][style*="--quiz-bg"] [data-product-variant="primary"]:disabled {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--quiz-text) 16%, var(--quiz-bg));
+  color: var(--quiz-text);
+  opacity: 1;
 }
 
 /* 객관식 퀴즈: 큰 보기 버튼 하나를 눌러 고른다. 56px 이상, 한글은 단어 단위로 줄바꿈. */
@@ -611,6 +624,7 @@
   overflow-wrap: anywhere;
   cursor: pointer;
 }
+.moduleCard[data-quiz-live][style*="--quiz-bg"] .optionButton:not(:has(input:checked)) { border-color: color-mix(in srgb, var(--quiz-text) 50%, var(--quiz-bg)); }
 .optionButton input { position: absolute; opacity: 0; width: 1px; height: 1px; }
 .optionLetter { display: grid; place-items: center; width: var(--s6); height: var(--s6); border-radius: 50%; background: var(--line); color: var(--ink); font-weight: var(--fw-heavy); }
 .moduleCard .optionButton:has(input:checked) { border-color: var(--ev-accent, var(--brand)); background: var(--brand-tint); color: var(--ink); }

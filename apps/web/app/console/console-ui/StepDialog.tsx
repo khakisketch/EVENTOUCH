@@ -94,9 +94,10 @@ export default function StepDialog({
     const body = bodyRef.current;
     if (!body) return;
     body.scrollTop = 0;
-    const first = quitting ? null : body.querySelector<HTMLElement>(FIRST_FIELD);
+    // 그림을 보며 이것저것 고르는 넓은 창은 제목에서 시작한다: 칸 하나가 먼저 골라진 것처럼 보이지 않고, 휴대폰의 자판도 열리지 않는다.
+    const first = quitting || (wide && !form) ? null : body.querySelector<HTMLElement>(FIRST_FIELD);
     (first ?? headingRef.current)?.focus({ preventScroll: true });
-  }, [stepKey, quitting]);
+  }, [stepKey, quitting, wide, form]);
 
   function canClose(): boolean {
     if (!quit) return true;

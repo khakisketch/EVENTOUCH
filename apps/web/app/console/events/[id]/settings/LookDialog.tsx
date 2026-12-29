@@ -3,33 +3,37 @@
 // 화면 꾸미기(행사 설정 2번, 시안 19-3): 참가자 휴대폰과 행사장 TV를 한 창에서 고치고, 옆 그림이 바로 바뀐다.
 // 「저장」은 바뀐 쪽만 저장해 바로 보이게 한다. 더 세밀한 것은 「자세한 설정」에 있다.
 
-import { useMemo, useRef, useState, type ReactNode } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import ProductButton from "../../../../ui/ProductButton";
-import { DEFAULT_HOME_STYLE, normalizeHomeImage } from "../../../../../lib/attendee-home";
+import { DEFAULT_HOME_STYLE, contrastRatio, normalizeHomeImage } from "../../../../../lib/attendee-home";
 import { tileOrder, type HomeTile } from "../../../../../lib/attendee-home-menus";
-import { lowQuizContrast } from "../../../../../lib/quiz-answer";
+import { FILM, ORIGINAL, READS } from "../../../../../lib/live-style";
 import { ArrowDownIcon, ArrowUpIcon, ImageIcon } from "../../../console-ui/ConsoleIcons";
 import { Seg } from "../../../console-ui/Seg";
 import StepDialog, { QUIT_EDITING } from "../../../console-ui/StepDialog";
 import { StepInput } from "../../../console-ui/StepParts";
 import { eventFileUrl, uploadPicture, type EventFile } from "../event-files";
-import LiveStyleEditor, { LiveStylePreview, parseStoredLiveStyle, type LiveStyleDraft, type StyleModule } from "../live/LiveStyleEditor";
+import LiveStyleEditor, { LiveStylePreview } from "../live/LiveStyleEditor";
+import { lookPatch, oldColors, parseStoredLiveStyle, sameLook, type LiveStyleDraft, type LiveStyleStored } from "../live/look-model";
 import { friendlyError } from "../live-board/live-board-model";
 import type { RunOutcome } from "../live-board/use-run-command";
+import { Field, FilePick, Swatches, type Swatch } from "../look-parts";
+import look from "../look-parts.module.css";
 import SetupPhone, { phoneDesign, type PhoneDesign } from "./SetupPhone";
 import styles from "./setup.module.css";
 
 type Loose = Record<string, unknown>;
 const record = (value: unknown): Loose => (typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Loose) : {});
 type Side = "phone" | "tv";
-type Swatch = { value: string; name: string };
 
 const GROUNDS: Swatch[] = [{ value: "#F4F4F5", name: "연회색" }, { value: "#FFFFFF", name: "흰색" }, { value: "#FDEEE4", name: "살구색" }, { value: "#EAF0F7", name: "하늘색" }, { value: "#E4EFE7", name: "연두색" }];
 const DARKS: Swatch[] = [{ value: "#1538BC", name: "파랑" }, { value: "#16181C", name: "검정" }, { value: "#0E4B3A", name: "짙은 초록" }, { value: "#5A1E7A", name: "보라" }, { value: "#8E351F", name: "벽돌색" }];
 const INKS: Swatch[] = [{ value: "#FFFFFF", name: "흰색" }, { value: "#16181C", name: "검정" }, { value: "#FFE9A8", name: "연노랑" }];
 const ACCENTS: Swatch[] = [{ value: "#F29A84", name: "산호색" }, { value: "#FFD166", name: "노랑" }, { value: "#9BE3C4", name: "민트" }, { value: "#B9C7FF", name: "연보라" }];
-const ORIGINAL: Swatch = { value: "", name: "원래 색" };
+const PLAIN: Swatch = { value: "", name: "원래 색" };
+/** 퀴즈·투표 화면의 원래 바탕. 글자색 보기는 고른 배경에서 읽히는 것만 내놓는다. */
+const BOARD = ORIGINAL.other.ground;
 const TILE_NAME: Record<HomeTile, string> = { qr: "모바일 티켓", guide: "행사 안내", notice: "공지사항", program: "프로그램" };
 
 /** 휴대폰 쪽에서 고치는 값. image: undefined = 그대로, null = 뺌. */
@@ -62,12 +66,14 @@ export default function LookDialog({ eventId, eventName, eventSlug, event, works
   const saving = useRef(false);
 
   const phoneDirty = JSON.stringify(phone) !== JSON.stringify(start);
-  const tvDirty = JSON.stringify(tv) !== JSON.stringify(stored.default);
+  const tvDirty = !sameLook(tv, stored.default);
   const dirty = phoneDirty || tvDirty;
   // 자세한 설정에서 고쳐 두고 참가자에게 아직 보이지 않은 꾸미기가 있으면 저장할 때 함께 나간다.
   const waiting = page.draft !== undefined && page.published !== undefined && JSON.stringify(page.draft) !== JSON.stringify(page.published);
   const change = (next: Partial<PhoneLook>) => { setError(""); setPhone((old) => ({ ...old, ...next })); };
-  const paint = (next: Partial<LiveStyleDraft>) => { setError(""); setTv((old) => ({ ...old, ...next })); };
+  // 배경을 바꿔 고른 글자색이 읽히지 않게 되면 글자색은 원래 색으로 돌아간다: 화면이 스스로 맞춘다(lib/live-style.ts).
+  const reads = (ink: string, ground: string) => contrastRatio(ink, ground || BOARD) >= READS;
+  const paint = (next: Partial<LiveStyleDraft>) => { setError(""); setTv((old) => { const now = { ...old, ...next }; return next.bgColor === undefined || !now.textColor || reads(now.textColor, now.bgColor) ? now : { ...now, textColor: "" }; }); };
 
   const design: PhoneDesign = useMemo(() => ({
     ...base, image: phone.image ? eventFileUrl(eventId, phone.image.fileId) : baseImage ? null : base.image,
@@ -96,11 +102,7 @@ export default function LookDialog({ eventId, eventName, eventSlug, event, works
     return shownNow.ok ? "" : `저장했지만 참가자에게 아직 보이지 않습니다. ${friendlyError(shownNow.status, shownNow.code, shownNow.message)}`;
   }
   async function saveTv(): Promise<string> {
-    const file = (value: LiveStyleDraft["logo"]) => (value ? { fileId: value.fileId } : null);
-    const outcome = await send("live.style.save", {
-      scope: "default", expectedRevision: stored.revision,
-      style: { title: tv.title || null, guide: tv.guide || null, textColor: tv.textColor || null, bgColor: tv.bgColor || null, accentColor: tv.accentColor || null, cellShape: tv.cellShape || null, logo: file(tv.logo), bgImage: file(tv.bgImage) },
-    });
+    const outcome = await send("live.style.save", { scope: "default", expectedRevision: stored.revision, style: lookPatch(tv) });
     if (!outcome.ok) return outcome.code === "LIVE_STYLE_CHANGED" ? "그사이 다른 곳에서 바뀌었습니다. 닫았다가 다시 열어 주세요." : friendlyError(outcome.status, outcome.code, outcome.message);
     // 예전에 추첨이나 퀴즈에만 정해 둔 색은 이제 정하는 곳이 없다. 여기서 저장한 모습이 그대로 나오도록 함께 지운다.
     const { draw, quiz } = oldColors(opened.workspace);
@@ -132,18 +134,14 @@ export default function LookDialog({ eventId, eventName, eventSlug, event, works
       primary={{ label: "넘어가기", onPress: () => { setPhone(start); setTv(stored.default); openDetail(); } }} />;
   }
   if (detail === "tv") {
-    const modules = Array.isArray(workspace.modules) ? workspace.modules.map(record).flatMap((item): StyleModule[] => (typeof item.id === "string" && typeof item.title === "string" && typeof item.type === "string" ? [{ id: item.id, title: item.title, type: item.type }] : [])) : [];
     return (
-      <StepDialog stepKey="look-tv" question="행사장 TV 자세한 설정" sub="이벤트마다 다르게 꾸미거나 제목과 안내 문구를 넣습니다." form={false} wide onBack={() => setDetail("")} onClose={onClose}>
-        <LiveStyleEditor eventId={eventId} eventName={eventName} eventSlug={eventSlug} modules={modules} stored={parseStoredLiveStyle(workspace.liveStyle)} initialScope="default" disabled={settling} legacyNote={null} onSaved={() => onSaved("")} onClose={onClose} />
+      <StepDialog stepKey="look-tv" question="행사장 TV 자세한 설정" sub="모든 이벤트 화면에 함께 쓰는 제목, 안내 문구, 칸 모양입니다. 이벤트 하나만 다르게 하려면 「이벤트 진행」에서 그 이벤트의 ⋯를 누르고 「화면 꾸미기」를 고르세요." form={false} wide onBack={() => setDetail("")} onClose={onClose}>
+        <LiveStyleEditor eventId={eventId} eventName={eventName} eventSlug={eventSlug} modules={[]} stored={parseStoredLiveStyle(workspace.liveStyle)} initialScope="default" disabled={settling} legacyNote={null} onSaved={() => onSaved("")} onClose={onClose} />
       </StepDialog>
     );
   }
 
-  const file = (name: string, label: string, onPick: (picked: File | undefined) => void, after?: ReactNode, types = "image/png,image/jpeg,image/webp") => (
-    <FilePick name={name} label={label} accept={types} disabled={busy} onPick={onPick}>{after}</FilePick>
-  );
-  const warn = side === "tv" && lowQuizContrast(tv.textColor, tv.bgColor);
+  const inks = INKS.filter((ink) => tv.bgImage ? reads(ink.value, FILM) : reads(ink.value, tv.bgColor));
   return (
     <StepDialog stepKey="look" question="화면 꾸미기" wide form={false} busy={busy || settling} error={error} quit={dirty ? QUIT_EDITING : null} onClose={onClose}
       link={{ label: "자세한 설정", onPress: () => { if (dirty) setDetail("ask"); else openDetail(); } }} secondary={{ label: "취소", onPress: onClose }} primary={{ label: "저장", disabled: !dirty, onPress: () => void save() }}>
@@ -151,16 +149,17 @@ export default function LookDialog({ eventId, eventName, eventSlug, event, works
         <div className={styles.sides}><Seg label="꾸밀 화면" value={side} onChange={setSide} options={[{ value: "phone", name: "참가자 휴대폰" }, { value: "tv", name: "행사장 TV" }]} /></div>
       ) : null}
       {side === "phone" ? (
-        <div className={styles.look} data-side="phone">
-          <div className={styles.lookFields}>
+        <div className={look.look} data-side="phone">
+          <div className={look.lookFields}>
             <Field label="배너">
               {phone.solid ? <>
                 <Swatches label="배너 색" items={DARKS} value={phone.bannerColor} onPick={(bannerColor) => change({ bannerColor })} />
-                <div className={styles.buttons}><ProductButton type="button" variant="secondary" icon={<ImageIcon />} disabled={busy} onClick={() => change({ solid: false })}>사진으로 바꾸기</ProductButton></div>
-              </> : <div className={styles.buttons}>
-                {file("배너", phone.image ? "사진 바꾸기" : "사진 고르기", (picked) => void pick(picked, (image) => change({ image, solid: false }), { max: 600000, webp: true }),
-                  <ProductButton type="button" variant="ghost" disabled={busy} onClick={() => change({ solid: true })}>색으로 바꾸기</ProductButton>)}
-              </div>}
+                <div className={look.buttons}><ProductButton type="button" variant="secondary" icon={<ImageIcon />} disabled={busy} onClick={() => change({ solid: false })}>사진으로 바꾸기</ProductButton></div>
+              </> : (
+                <FilePick name="배너" label={phone.image ? "사진 바꾸기" : "사진 고르기"} disabled={busy} onPick={(picked) => void pick(picked, (image) => change({ image, solid: false }), { max: 600000, webp: true })}>
+                  <ProductButton type="button" variant="ghost" disabled={busy} onClick={() => change({ solid: true })}>색으로 바꾸기</ProductButton>
+                </FilePick>
+              )}
             </Field>
             <Field label="배너 글"><StepInput label="배너 글" look="box" value={phone.title} maxLength={80} placeholder={eventName} onValue={(title) => change({ title })} /></Field>
             <Field label="배경색"><Swatches label="배경색" items={GROUNDS} value={phone.ground} onPick={(ground) => change({ ground })} /></Field>
@@ -175,43 +174,34 @@ export default function LookDialog({ eventId, eventName, eventSlug, event, works
                 ))}
               </ol>
             </Field>
-            {waiting ? <p className={styles.hint}>자세한 설정에서 고쳐 두고 참가자에게 보이지 않은 내용이 있습니다. 저장하면 함께 나갑니다.</p> : null}
+            {waiting ? <p className={look.hint}>자세한 설정에서 고쳐 두고 참가자에게 보이지 않은 내용이 있습니다. 저장하면 함께 나갑니다.</p> : null}
           </div>
-          <div className={styles.lookPreview}><SetupPhone design={design} eventName={eventName} event={event} workspace={workspace} venue={venue} width={232} label="참가자 휴대폰 미리보기" /></div>
+          <div className={look.lookPreview}><SetupPhone design={design} eventName={eventName} event={event} workspace={workspace} venue={venue} width={232} label="참가자 휴대폰 미리보기" /></div>
         </div>
       ) : (
-        <div className={styles.look} data-side="tv">
-          <div className={styles.lookFields}>
+        <div className={look.look} data-side="tv">
+          <div className={look.lookFields}>
             {(["logo", "bgImage"] as const).map((key) => (
               <Field key={key} label={key === "logo" ? "로고" : "배경 사진"}>
-                {tv[key] ? <p className={styles.fileName}>{tv[key]?.name || "올린 사진"}</p> : null}
-                <div className={styles.buttons}>
-                  {file(key === "logo" ? "로고" : "배경", tv[key] ? "사진 바꾸기" : "사진 고르기", (picked) => void pick(picked, (image) => paint({ [key]: image })),
-                    tv[key] ? <ProductButton type="button" variant="ghost" disabled={busy} onClick={() => paint({ [key]: null })}>빼기</ProductButton> : null)}
-                </div>
+                {tv[key] ? <p className={look.fileName}>{tv[key]?.name || "올린 사진"}</p> : null}
+                <FilePick name={key === "logo" ? "로고" : "배경"} label={tv[key] ? "사진 바꾸기" : "사진 고르기"} disabled={busy} onPick={(picked) => void pick(picked, (image) => paint({ [key]: image }))}>
+                  {tv[key] ? <ProductButton type="button" variant="ghost" disabled={busy} onClick={() => paint({ [key]: null })}>빼기</ProductButton> : null}
+                </FilePick>
               </Field>
             ))}
-            <Field label="배경색"><Swatches label="TV 배경색" items={[ORIGINAL, ...DARKS]} value={tv.bgColor.toUpperCase()} onPick={(bgColor) => paint({ bgColor: bgColor.toLowerCase() })} /></Field>
-            <Field label="글자색"><Swatches label="TV 글자색" items={[ORIGINAL, ...INKS]} value={tv.textColor.toUpperCase()} onPick={(textColor) => paint({ textColor: textColor.toLowerCase() })} /></Field>
-            <Field label="강조색"><Swatches label="TV 강조색" items={[ORIGINAL, ...ACCENTS]} value={tv.accentColor.toUpperCase()} onPick={(accentColor) => paint({ accentColor: accentColor.toLowerCase() })} /></Field>
-            {warn ? <p className={styles.hint} role="status">글자색과 배경색이 비슷해 멀리서 읽기 어렵습니다.</p> : null}
+            <Field label="배경색"><Swatches label="TV 배경색" items={[PLAIN, ...DARKS]} value={tv.bgColor.toUpperCase()} onPick={(bgColor) => paint({ bgColor: bgColor.toLowerCase() })} /></Field>
+            <Field label="글자색"><Swatches label="TV 글자색" items={[PLAIN, ...inks]} value={tv.textColor.toUpperCase()} onPick={(textColor) => paint({ textColor: textColor.toLowerCase() })} /></Field>
+            <Field label="강조색"><Swatches label="TV 강조색" items={[PLAIN, ...ACCENTS]} value={tv.accentColor.toUpperCase()} onPick={(accentColor) => paint({ accentColor: accentColor.toLowerCase() })} /></Field>
           </div>
-          <div className={styles.lookPreview}><LiveStylePreview eventId={eventId} eventName={eventName} eventDate={typeof event.date === "string" ? event.date : ""} eventSlug={eventSlug} scene="quiz" stored={stored} draft={tv} maxDisplayWidth={360} caption="퀴즈, 추첨, 투표에 모두 쓰입니다. 휴대폰의 퀴즈와 럭키번호도 같은 배경색이 됩니다." /></div>
+          <div className={look.lookPreview}><LiveStylePreview eventId={eventId} eventName={eventName} eventDate={typeof event.date === "string" ? event.date : ""} eventSlug={eventSlug} scene={{ type: "quiz" }} stored={stored} draft={tv} maxDisplayWidth={360} caption="퀴즈, 추첨, 투표에 모두 쓰입니다. 휴대폰의 퀴즈와 럭키번호도 같은 배경색이 됩니다." /></div>
         </div>
       )}
     </StepDialog>
   );
 }
 
-/** 화면 꾸미기가 생기기 전에 추첨·퀴즈에 따로 정해 둔 색. */
-function oldColors(workspace: Loose): { draw: Loose | null; quiz: Loose | null } {
-  const draw = record(workspace.drawStyle);
-  const quiz = record(workspace.quizConfig);
-  return { draw: draw.textColor || draw.bgColor || draw.bgImage ? draw : null, quiz: quiz.textColor || quiz.bgColor ? quiz : null };
-}
-
 /** 비어 있는 칸은 지금 TV에 나오는 예전 색에서 시작한다: 그림이 실제 화면과 다르지 않게. */
-function withOldColors(stored: ReturnType<typeof parseStoredLiveStyle>, workspace: Loose): ReturnType<typeof parseStoredLiveStyle> {
+function withOldColors(stored: LiveStyleStored, workspace: Loose): LiveStyleStored {
   const { draw, quiz } = oldColors(workspace);
   const color = (key: "textColor" | "bgColor") => stored.default[key] || [quiz?.[key], draw?.[key]].map(String).find((value) => /^#[0-9a-f]{6}$/i.test(value))?.toLowerCase() || "";
   return { ...stored, default: { ...stored.default, textColor: color("textColor"), bgColor: color("bgColor") } };
@@ -231,29 +221,4 @@ function swap(tiles: HomeTile[], index: number, by: number): HomeTile[] {
   const next = [...tiles];
   [next[index], next[index + by]] = [next[index + by], next[index]];
   return next;
-}
-
-function Field({ label, children }: { label: string; children: ReactNode }) {
-  return <div className={styles.field}><h3>{label}</h3>{children}</div>;
-}
-
-function Swatches({ label, items, value, onPick }: { label: string; items: Swatch[]; value: string; onPick: (value: string) => void }) {
-  // 자세한 설정에서 고른 다른 색이면 그 색도 하나 더 보인다.
-  const all = items.some((item) => item.value === value) || !value ? items : [...items, { value, name: "지금 색" }];
-  return (
-    <div className={styles.swatches} role="group" aria-label={label}>
-      {all.map((item) => <button key={item.value || "original"} type="button" aria-label={item.name} title={item.name} aria-pressed={item.value === value} data-original={item.value ? undefined : ""} onClick={() => onPick(item.value)}><i style={item.value ? { background: item.value } : undefined} /></button>)}
-    </div>
-  );
-}
-
-function FilePick({ name, label, accept, disabled, onPick, children }: { name: string; label: string; accept: string; disabled: boolean; onPick: (file: File | undefined) => void; children?: ReactNode }) {
-  const field = useRef<HTMLInputElement>(null);
-  return (
-    <>
-      <input ref={field} type="file" className="sr-only" tabIndex={-1} aria-label={`${name} 사진 고르기`} accept={accept} disabled={disabled} onChange={(event) => { onPick(event.target.files?.[0]); event.target.value = ""; }} />
-      <ProductButton type="button" variant="secondary" icon={<ImageIcon />} disabled={disabled} onClick={() => field.current?.click()}>{label}</ProductButton>
-      {children}
-    </>
-  );
 }

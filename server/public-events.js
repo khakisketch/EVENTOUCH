@@ -202,11 +202,11 @@ function pendingRevealOutcomes(workspace) {
 }
 
 // 라이브 화면 꾸미기의 공개 모양: 허용한 값과 공개 파일만. 빈 칸은 빼고, 아무것도 없으면 null.
-function publicLiveStyle(value, moduleIds) {
+function publicLiveStyle(value, shown) {
   const stored = liveStyleRules.storedLiveStyle(value);
   const pick = (style) => {
     const out = {};
-    for (const key of ['title', 'guide', 'textColor', 'bgColor', 'accentColor', 'cellShape']) if (style[key]) out[key] = style[key];
+    for (const key of ['title', 'guide', 'button', 'textColor', 'bgColor', 'accentColor', 'cellShape', 'wheelColors']) if (style[key]) out[key] = style[key];
     for (const key of ['logo', 'bgImage']) {
       const image = style[key] && publicImage(style[key]);
       if (image && image.fileId) out[key] = image;
@@ -216,7 +216,7 @@ function publicLiveStyle(value, moduleIds) {
   const base = pick(stored.default);
   const programs = {};
   for (const [id, style] of Object.entries(stored.programs)) {
-    if (!moduleIds.has(id)) continue;
+    if (!shown.has(id)) continue;
     const kept = pick(style);
     if (Object.keys(kept).length) programs[id] = kept;
   }
@@ -301,6 +301,14 @@ function quizByQuestion(source) {
     for (const id of array(set.moduleIds)) if (!quizzes.has(id) || set.id === running) quizzes.set(id, { id: text(set.id, 120), title: text(set.title, 40) });
   }
   return quizzes;
+}
+
+/** 진행 중이거나 문제가 이미 공개된 퀴즈 묶음의 꾸미기 이름표(server/live-style.js). */
+function publicQuizTargets(source, modules) {
+  const live = object(source.quizLive);
+  const asked = new Set(modules.filter((module) => module.type === 'quiz').map((module) => module.id));
+  const shown = array(source.quizSets).filter((set) => set && ((live.active === true && live.setId === set.id) || array(set.moduleIds).some((id) => asked.has(id))));
+  return [...shown.map((set) => `quizSet:${set.id}`), ...(asked.size || live.active === true ? ['quizAll'] : [])];
 }
 
 function publicModule(module, responses, attendeeId = null, nowMs = Date.now(), quizSet = null) {
@@ -884,7 +892,14 @@ function publicWorkspace(value, event, participant = null) {
     voteSubmitted: Boolean(ownVote),
     ownVote: ownVote ? pick(ownVote, ['id', 'picks', 'at']) : null,
     ...(allowedFeatures.has('draw') ? { luckyDigits: luckyDigits(source) } : {}),
-    liveStyle: allowedFeatures.has('screen') ? publicLiveStyle(source.liveStyle, new Set(modules.map((module) => module.id))) : null,
+    // 이벤트마다의 꾸미기는 참가자에게 이미 보이는 이벤트의 것만 나간다: 아직 열지 않은 룰렛의 제목이 먼저 보이지 않게.
+    liveStyle: allowedFeatures.has('screen') ? publicLiveStyle(source.liveStyle, new Set([
+      ...modules.map((module) => module.id),
+      ...(rouletteView && (rouletteView.status === 'OPEN' || rouletteView.ended) ? [liveStyleRules.wheelTarget('')] : []),
+      ...roulettes.map((wheel) => liveStyleRules.wheelTarget(wheel.id)),
+      ...publicQuizTargets(source, modules),
+      ...(teams.length ? ['teamVote'] : []),
+    ])) : null,
     drawStyle: allowedFeatures.has('draw') ? publicDrawStyle(source.drawStyle) : null,
     lucky: ownLucky ? pick(ownLucky, ['number', 'at']) : null,
     roulette: ownSpin(''),

@@ -12,6 +12,7 @@ const app = path.join(__dirname, '..', 'apps', 'web', 'app');
 const read = (...parts) => fs.readFileSync(path.join(app, ...parts), 'utf8');
 const slug = (...parts) => read('event', '[slug]', ...parts);
 const home = slug('home', 'HomeShell.tsx');
+const rouletteCard = slug('home', 'RouletteCard.tsx');
 const landing = slug('home', 'AttendeeHomeLanding.tsx');
 const ticket = slug('ticket', 'TicketView.tsx');
 const ticketCss = slug('ticket', 'ticket.module.css');
@@ -143,7 +144,7 @@ test('Y7 hub: one list, open rows first, locked games below one explanation, no 
 });
 
 test('Y7 hub: the lucky card and the roulette card are headed correctly', () => {
-  assert.match(home, /<p className=\{styles\.eticketHead\}>룰렛<\/p>\s*<h2 className=\{styles\.eticketTitle\}>\{wheel\?\.name \|\| "룰렛 이벤트"\}<\/h2>/u);
+  assert.match(rouletteCard, /<p className=\{styles\.eticketHead\}>룰렛<\/p>\s*<h2 className=\{styles\.eticketTitle\}>\{look\?\.title \|\| name \|\| "룰렛 이벤트"\}<\/h2>/u);
   assert.match(home, /<p className=\{styles\.eticketHead\}>럭키 티켓<\/p>\s*<p className=\{styles\.eticketSub\}>럭키드로우 번호<\/p>/u);
 });
 

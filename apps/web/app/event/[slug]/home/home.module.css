@@ -393,7 +393,7 @@
   border-radius: 50%;
   background: var(--ref-wheel-deep);
   border: 4px solid var(--paper);
-  color: var(--paper);
+  color: var(--wheel-hub-ink, var(--paper));
   font-size: clamp(0.625rem, 2.8vw, var(--text-sm)); /* the wheel hub label: it must fit inside the round hub at any phone width */
   font-weight: 800;
   letter-spacing: 0.08em;
@@ -413,13 +413,20 @@
   border-radius: 50%;
   border: 4px solid var(--paper);
   background: var(--ref-wheel-deep);
-  color: var(--paper);
+  color: var(--wheel-hub-ink, var(--paper));
   font-size: var(--small);
   font-weight: 800;
   letter-spacing: 0.05em;
   cursor: pointer;
   box-shadow: 0 3px 0 rgb(10 38 78 / 34%);
   transition: transform 160ms ease-out, box-shadow 160ms ease-out;
+}
+/* The operator's own words on the button: two short lines inside the round hub. */
+.wheelStart[data-long] {
+  padding: var(--s1);
+  font-size: var(--text-xs);
+  line-height: 1.2;
+  letter-spacing: 0;
 }
 .wheelStart:hover:not(:disabled) {
   transform: translate(-50%, -50%) scale(1.04);
@@ -460,7 +467,7 @@
 
 .roulettePrizeTier {
   flex: none;
-  color: var(--ref-wheel-deep);
+  color: var(--wheel-legend, var(--ref-wheel-deep));
   font-variant-numeric: tabular-nums;
   font-weight: 800;
 }
@@ -493,8 +500,11 @@
   border: 1px solid var(--ref-yellow-ink);
   border-radius: var(--radius-medium);
   background: var(--paper);
+  color: var(--ref-yellow-ink);
   text-align: center;
 }
+/* The white box on the card keeps its dark words whatever the operator picked for the card. */
+.eticket .rouletteWaiting { color: var(--ref-yellow-ink); }
 .rouletteResultLabel {
   color: var(--muted);
   font-size: var(--small);

@@ -14,7 +14,7 @@ type QuizModuleView = {
 type QuizSceneData = {
   modules: QuizModuleView[];
   logo: string;
-  quizConfig: { menuTitle: string; textColor: string; bgColor: string };
+  quizConfig: { menuTitle: string };
 };
 
 function record(value: unknown): Record<string, unknown> {
@@ -43,6 +43,7 @@ export function quizBoardFields(slug: string, eventId: unknown, workspace: { qui
           moduleId: typeof live.moduleId === "string" ? live.moduleId : null,
           revision: Number(live.revision),
           ...(str(live.setTitle) ? { setTitle: str(live.setTitle) } : {}),
+          ...(str(live.setId) ? { setId: str(live.setId) } : {}),
         }
       : null,
     quizConfig: {
@@ -66,10 +67,6 @@ export function quizLiveSelected(
   if (!["INTRO", "QUESTION", "CLOSED", "REVEAL"].includes(live.phase)) return null;
   const phase = view ? view.phase : live.phase;
   const index = view ? view.index : live.index;
-  const style = {
-    ...(data.quizConfig.textColor ? { "--quiz-text": data.quizConfig.textColor } : {}),
-    ...(data.quizConfig.bgColor ? { "--quiz-bg": data.quizConfig.bgColor } : {}),
-  } as React.CSSProperties;
   const note = hint ? <p className={stageStyles.quizSceneHint} role="status">{hint}</p> : null;
   if (phase === "INTRO") {
     // The quiz being run names itself, as on the phones (EngageClient); the menu name is for a quiz with no name of its own.
@@ -80,7 +77,7 @@ export function quizLiveSelected(
       join: true,
       lead: <span className="display-live">곧 시작합니다</span>,
       body: (
-        <div className={stageStyles.quizScene} style={style} data-quiz-scene="intro">
+        <div className={stageStyles.quizScene} data-quiz-scene="intro">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           {data.logo ? <img className={stageStyles.quizSceneLogo} src={data.logo} alt="" decoding="async" /> : null}
           <p>휴대폰으로 참여할 준비를 해 주세요</p>
@@ -105,7 +102,7 @@ export function quizLiveSelected(
     quiz: { scale, state: revealed ? "revealed" : closed ? "closed" : "open" },
     lead: <span className="display-live">{`${live.setTitle ? `${live.setTitle} · ` : ""}${index + 1}/${live.total} · ${revealed ? "정답 공개" : closed ? "응답 마감" : "답변 받는 중"}`}</span>,
     body: (
-      <div className={`${stageStyles.quizSlot} ${stageStyles.quizScene}`} style={style} data-quiz-scene={revealed ? "reveal" : closed ? "closed" : "question"}>
+      <div className={`${stageStyles.quizSlot} ${stageStyles.quizScene}`} data-quiz-scene={revealed ? "reveal" : closed ? "closed" : "question"}>
         <p className={stageStyles.quizSlotLabel} data-quiz-slot="label">{revealed ? "정답" : `${module.responseCount}명 응답`}</p>
         {module.quizKind === "choice" ? (
           <QuizOptionGrid options={module.options ?? []} answers={revealed ? answers : null} counts={revealed ? module.counts : undefined} />

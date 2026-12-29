@@ -6,6 +6,7 @@ import { useId, useRef, useState } from "react";
 import ProductButton from "../../../../ui/ProductButton";
 import { ImageIcon } from "../../../console-ui/ConsoleIcons";
 import { eventFileUrl, uploadEventFile, uploadPicture, type EventFile } from "../event-files";
+import look from "../look-parts.module.css";
 import styles from "./setup.module.css";
 
 const PDF_MAX = 600000;
@@ -32,10 +33,10 @@ export default function PhotoPick({ eventId, name, value, pdf = false, limit, di
       {value && !pdf ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img src={eventFileUrl(eventId, value.fileId)} alt={name} decoding="async" />
-      ) : value ? <p className={styles.fileName}>{value.name || "올린 파일"}</p> : null}
+      ) : value ? <p className={look.fileName}>{value.name || "올린 파일"}</p> : null}
       <input ref={field} id={id} type="file" className="sr-only" tabIndex={-1} aria-label={`${name} ${kind} 고르기`} accept={pdf ? "application/pdf" : "image/png,image/jpeg,image/webp"} disabled={disabled || busy}
         onChange={(event) => { void pick(event.target.files?.[0]); event.target.value = ""; }} />
-      <div className={styles.photoActions}>
+      <div className={look.buttons}>
         <ProductButton type="button" variant="secondary" icon={<ImageIcon />} busy={busy} disabled={disabled} onClick={() => field.current?.click()}>{value ? `다른 ${kind}${pdf ? "로" : "으로"} 바꾸기` : `${kind} 고르기`}</ProductButton>
         {value ? <ProductButton type="button" variant="ghost" disabled={disabled || busy} onClick={() => onValue(null)}>빼기</ProductButton> : null}
       </div>

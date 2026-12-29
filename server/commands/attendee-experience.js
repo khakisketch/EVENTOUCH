@@ -17,7 +17,7 @@
 //   draw.spin.cancel  stop that spin without a result
 //   draw.reveal.next  reveal the next cell of a drawn name/number (first, last, then the middle; server/lucky-reveal.js)
 //   draw.reveal.all   reveal every remaining cell at once
-//   live.style.save   look of the live screens: one event default + optional per-program override (server/live-style.js)
+//   live.style.save   look of the live screens: one event default + an optional look per event, a roulette's phone page included (server/live-style.js)
 //   live.run.save     the 라이브 진행 screen's order, current item and done items (console-only; server/live-run.js)
 //
 // State lives in the event workspace JSONB (luckyNumbers, rouletteResults,
@@ -477,6 +477,7 @@ function deleteRoulette(ctx, input) {
     ctx.workspace.rouletteConfig = { prizes: [], status: 'CLOSED', startsAt: null, endsAt: null };
     ctx.workspace.rouletteConfigVersion = version + 1;
   }
+  liveStyle.pruneLiveStyle(ctx.workspace);
   const ended = [lowered.main || lowered.screens ? '화면에서 내림' : '', wasOpen ? '진행 종료' : ''].filter(Boolean);
   return { body: { removed: { id, spins }, lowered }, auditDetail: `${name} 삭제${ended.length ? ` (${ended.join('·')})` : ''}` };
 }
@@ -1544,7 +1545,7 @@ async function saveDrawStyle(ctx, input) {
   return { body: { drawStyle: { ...ctx.workspace.drawStyle } } };
 }
 
-// 이벤트 라이브 화면 꾸미기. scope default = 행사 기본, scope program = 그 프로그램(moduleId)만 다르게.
+// 이벤트 라이브 화면 꾸미기. scope default = 행사 기본, scope program = 그 이벤트만 다르게(moduleId = server/live-style.js의 이름표).
 // style의 빈 값(null/'')은 그 칸을 원래대로 되돌리고, reset: true는 그 범위를 통째로 되돌린다.
 // 파일은 이 행사의 PNG/JPG 500KB 미만만 받고 서버가 다시 확인한다. expectedRevision이 다르면 거절한다.
 async function saveLiveStyle(ctx, input) {
@@ -1559,18 +1560,20 @@ async function saveLiveStyle(ctx, input) {
   let moduleId = '';
   if (scope === 'program') {
     moduleId = clean(input.moduleId, 120);
-    if (!moduleId || !list(ctx.workspace.modules).some((item) => item && item.id === moduleId)) throw ctx.fail(404, '꾸밀 프로그램을 찾을 수 없습니다', 'moduleId');
+    if (!liveStyle.styleTargets(ctx.workspace).has(moduleId)) throw ctx.fail(404, '꾸밀 이벤트를 찾을 수 없습니다', 'moduleId');
   }
+  const wheel = liveStyle.isWheelTarget(moduleId);
   const before = scope === 'default' ? current.default : liveStyle.storedStyle(current.programs[moduleId]);
   let next = liveStyle.emptyStyle();
   if (input.reset !== true) {
     next = { ...before };
     const patch = object(input.style);
+    for (const key of liveStyle.WHEEL_FIELDS) if (!wheel && patch[key]) throw ctx.fail(400, '돌림판 색과 버튼 글은 룰렛에만 정할 수 있습니다', key);
     for (const [key, max] of Object.entries(liveStyle.TEXT_FIELDS)) {
       if (!Object.hasOwn(patch, key)) continue;
       if (patch[key] !== null && typeof patch[key] !== 'string') throw ctx.fail(400, '글자를 확인하세요', key);
       const text = patch[key] === null ? '' : patch[key].trim();
-      if (Array.from(text).length > max) throw ctx.fail(400, `${key === 'title' ? '제목은' : '안내 문구는'} ${max}자까지 쓸 수 있습니다`, key);
+      if (Array.from(text).length > max) throw ctx.fail(400, `${{ title: '제목은', guide: '안내 문구는', button: '버튼 글은' }[key]} ${max}자까지 쓸 수 있습니다`, key);
       next[key] = text;
     }
     for (const key of liveStyle.COLOR_FIELDS) {
@@ -1584,6 +1587,10 @@ async function saveLiveStyle(ctx, input) {
       if (value !== '' && !liveStyle.SHAPES.includes(value)) throw ctx.fail(400, '칸 모양을 선택하세요', 'cellShape');
       next.cellShape = value;
     }
+    if (Object.hasOwn(patch, 'wheelColors')) {
+      next.wheelColors = liveStyle.wheelColorsOf(patch.wheelColors);
+      if (patch.wheelColors !== null && !next.wheelColors) throw ctx.fail(400, '돌림판 색은 두 개에서 여섯 개까지 고르세요', 'wheelColors');
+    }
     for (const key of liveStyle.IMAGE_FIELDS) {
       if (!Object.hasOwn(patch, key)) continue;
       next[key] = patch[key] === null ? null : await ctx.resolveFile(patch[key], {
@@ -1596,7 +1603,7 @@ async function saveLiveStyle(ctx, input) {
   const stored = { revision: current.revision + 1, default: current.default, programs: { ...current.programs } };
   if (scope === 'default') stored.default = next;
   else if (liveStyle.styleIsEmpty(next)) delete stored.programs[moduleId];
-  else if (!stored.programs[moduleId] && Object.keys(stored.programs).length >= liveStyle.PROGRAMS_MAX) throw ctx.fail(400, '프로그램별 꾸미기는 100개까지 둘 수 있습니다', 'moduleId');
+  else if (!stored.programs[moduleId] && Object.keys(stored.programs).length >= liveStyle.PROGRAMS_MAX) throw ctx.fail(400, '이벤트별 꾸미기는 100개까지 둘 수 있습니다', 'moduleId');
   else stored.programs[moduleId] = next;
   ctx.workspace.liveStyle = stored;
   // 낮은 대비는 허용하되 알려서 콘솔이 경고하게 한다(퀴즈 색과 같은 기준).
@@ -1649,6 +1656,7 @@ function deleteDrawProgram(ctx, input) {
     }
   }
   liveRun.pruneLiveRun(ctx.workspace);
+  liveStyle.pruneLiveStyle(ctx.workspace);
   const ended = [lowered.main || lowered.screens ? '화면에서 내림' : '', wasOpen || spinStopped ? '진행 종료' : ''].filter(Boolean);
   return {
     body: { removed: { id, winners, entries, moduleRemoved }, lowered: { ...lowered, spinStopped } },
