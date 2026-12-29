@@ -42,7 +42,7 @@ const liveRun = require('../live-run');
 const { contrastRatio } = require('../quiz-answer');
 const { eulParticle } = require('../../apps/web/lib/korean-particle.cjs');
 const { drawPool: sharedDrawPool } = require('../draw-eligibility');
-const { tierLabel } = require('../prize-tiers');
+const { tierLabel, nextTier } = require('../prize-tiers');
 const { DRAW_SPIN_MAX_MS, storedDrawSpin, activeDrawSpin, displayShowsProgramDraw, programDrawOnAir } = require('../draw-spin');
 
 const COMMANDS = new Set([
@@ -497,6 +497,29 @@ function pickPrizeByRemaining(entries) {
   return entries[entries.length - 1];
 }
 
+// Whether this wheel can be spun right now, and what comes out. The phone and the TV draw from the same rules and the same stock.
+function pickFromWheel(ctx, wheel, results) {
+  if (!wheel || wheel.config.status !== 'OPEN') throw ctx.fail(409, rouletteStatus());
+  const { config } = wheel;
+  const schedule = rouletteSchedule(config);
+  if (!schedule.valid) throw ctx.fail(409, '룰렛 운영 시간을 확인하고 있습니다. 현장 운영자에게 문의하세요');
+  const nowMs = Date.parse(ctx.now);
+  if (schedule.start !== null && nowMs < schedule.start) throw ctx.fail(409, rouletteStatus());
+  if (schedule.end !== null && nowMs > schedule.end) throw ctx.fail(409, '룰렛 운영이 종료되었습니다');
+  const used = rouletteUsedCounts(results);
+  const entries = rouletteRemaining(config, results)
+    .map(({ prize, remaining }) => ({
+      prize,
+      remaining,
+      weight: rouletteEffectiveWeight(prize, used.get(prize.id) || 0),
+    }))
+    .filter((entry) => entry.weight > 0);
+  const picked = entries.length ? pickPrizeByRemaining(entries) : null;
+  if (!picked) throw ctx.fail(409, '경품이 모두 소진되었습니다. 운영자에게 문의하세요');
+  const tier = list(config.prizes).findIndex((prize) => prize && prize.id === picked.prize.id) + 1;
+  return { prize: picked.prize, tier };
+}
+
 function spinRoulette(ctx) {
   requireFeature(ctx, 'draw');
   const person = ensureAttendee(ctx);
@@ -523,30 +546,12 @@ function spinRoulette(ctx) {
       },
     };
   }
-  if (!wheel || wheel.config.status !== 'OPEN') throw ctx.fail(409, rouletteStatus());
-  const { config } = wheel;
-  const schedule = rouletteSchedule(config);
-  if (!schedule.valid) throw ctx.fail(409, '룰렛 운영 시간을 확인하고 있습니다. 현장 운영자에게 문의하세요');
-  const nowMs = Date.parse(ctx.now);
-  if (schedule.start !== null && nowMs < schedule.start) throw ctx.fail(409, rouletteStatus());
-  if (schedule.end !== null && nowMs > schedule.end) throw ctx.fail(409, '룰렛 운영이 종료되었습니다');
-  const used = rouletteUsedCounts(results);
-  const entries = rouletteRemaining(config, results)
-    .map(({ prize, remaining }) => ({
-      prize,
-      remaining,
-      weight: rouletteEffectiveWeight(prize, used.get(prize.id) || 0),
-    }))
-    .filter((entry) => entry.weight > 0);
-  if (!entries.length) throw ctx.fail(409, '경품이 모두 소진되었습니다. 운영자에게 문의하세요');
-  const picked = pickPrizeByRemaining(entries);
-  if (!picked) throw ctx.fail(409, '경품이 모두 소진되었습니다. 운영자에게 문의하세요');
-  const tier = list(config.prizes).findIndex((prize) => prize && prize.id === picked.prize.id) + 1;
+  const { prize, tier } = pickFromWheel(ctx, wheel, results);
   // A noReward slot is a normal spin (probability, counts, idempotency, and
   // post-close replay all apply) that mints no reward entitlement and
   // returns no rewardId. Only the explicit flag selects this path: names
   // like '꽝' never imply it.
-  const isNoReward = Boolean(picked.prize.noReward);
+  const isNoReward = Boolean(prize.noReward);
   const rewardId = `roulette-${ctx.commandId}`;
   if (!isNoReward) {
     if (!Array.isArray(ctx.workspace.rewards)) ctx.workspace.rewards = [];
@@ -554,21 +559,21 @@ function spinRoulette(ctx) {
       ctx.workspace.rewards.push({
         id: rewardId,
         participantId: person.id,
-        name: picked.prize.label,
+        name: prize.label,
         method: 'ONSITE',
         status: 'READY',
         at: ctx.now,
         code: '',
         claim: null,
-        source: { kind: 'roulette', prizeId: picked.prize.id, ...(wheelId ? { rouletteId: wheelId } : {}) },
+        source: { kind: 'roulette', prizeId: prize.id, ...(wheelId ? { rouletteId: wheelId } : {}) },
       });
     }
   }
   const result = {
     participantId: person.id,
-    prizeId: picked.prize.id,
+    prizeId: prize.id,
     tier,
-    label: picked.prize.label,
+    label: prize.label,
     at: ctx.now,
     ...(isNoReward ? { noReward: true } : { rewardId }),
     ...(wheelId ? { rouletteId: wheelId } : {}),
@@ -582,6 +587,27 @@ function spinRoulette(ctx) {
       },
     },
   };
+}
+
+// The roulette spun on the TV itself (server/commands/screen-press.js): whoever stands in front of it plays, so there is no
+// person, no entitlement and no once-per-person rule. The result takes from the same stock and freezes the wheel like any other.
+function spinRouletteOnStage(ctx, wheelId, screenId) {
+  requireFeature(ctx, 'draw');
+  const wheel = wheelOf(ctx.workspace, wheelId);
+  if (!wheel) throw ctx.fail(404, '룰렛을 찾을 수 없습니다', 'rouletteId', 'ROULETTE_NOT_FOUND');
+  const { prize, tier } = pickFromWheel(ctx, wheel, wheelResults(ctx.workspace, wheel.id));
+  ctx.workspace.rouletteResults = [...list(ctx.workspace.rouletteResults), {
+    participantId: null,
+    stage: true,
+    screenId,
+    prizeId: prize.id,
+    tier,
+    label: prize.label,
+    at: ctx.now,
+    ...(prize.noReward ? { noReward: true } : {}),
+    ...(wheel.id ? { rouletteId: wheel.id } : {}),
+  }];
+  return { name: wheel.name, label: prize.label };
 }
 
 // ---------------------------------------------------------------------------
@@ -1035,19 +1061,8 @@ function drawPool(ctx, program, programs, { forCompanyDraw = false } = {}) {
 function tierForWinner(program, drawn = []) {
   const tiers = list(program.prizeTiers);
   if (!tiers.length) return null;
-  const taken = new Map();
-  for (const winner of [...activeDrawWinners(program), ...drawn]) {
-    taken.set(winner.tier, (taken.get(winner.tier) || 0) + 1);
-  }
-  for (const tier of tiers) {
-    const label = tierLabel(tier);
-    const count = Number(tier.count) || 0;
-    const have = taken.get(label) || 0;
-    if (have < count) return label;
-    // 이름이 같은 등수가 둘이면 앞의 것부터 채운다.
-    taken.set(label, have - count);
-  }
-  return tierLabel(tiers[tiers.length - 1]);
+  const next = nextTier(tiers, [...activeDrawWinners(program), ...drawn]);
+  return next ? next.label : tierLabel(tiers[tiers.length - 1]);
 }
 
 function mintDrawReward(ctx, program, person, tierName, winnerIndex) {
@@ -1123,6 +1138,21 @@ function drawCandidates(ctx, program, programs) {
   }
   const pool = drawPool(ctx, program, programs);
   return { company: false, pool, units: pool.length };
+}
+
+/** 무대에서 한 번 멈추면 뽑는 수와, 지금 뽑을 수 있는 수(업체 추첨은 업체 수). 한꺼번에 뽑는 추첨은 그 등수에서 남은 자리 모두다(콘솔 countOf와 같은 규칙). */
+function stageRunPlan(ctx, programId) {
+  const programs = getDrawPrograms(ctx.workspace);
+  const program = programs.find((item) => item && item.id === programId);
+  if (!program) throw ctx.fail(404, '럭키드로우 프로그램을 찾을 수 없습니다');
+  const winners = activeDrawWinners(program);
+  const next = nextTier(program.prizeTiers, winners);
+  const left = next ? next.left : program.quota - winners.length;
+  return {
+    program,
+    count: program.atOnce === true ? Math.max(1, Math.min(DRAW_RUN_BATCH, left)) : 1,
+    units: drawCandidates(ctx, program, programs).units,
+  };
 }
 
 // 「멈추고 추첨」 binds the run to the spin it stops: { programId, startedAt } of
@@ -1716,4 +1746,4 @@ async function apply(ctx) {
   }
 }
 
-module.exports = { COMMANDS, GUEST_COMMANDS, apply, tallyVotes };
+module.exports = { COMMANDS, GUEST_COMMANDS, apply, tallyVotes, stageRunPlan, spinRouletteOnStage };

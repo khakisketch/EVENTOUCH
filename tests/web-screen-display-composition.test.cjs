@@ -1,7 +1,7 @@
 "use strict";
 
 // 독립 스크린 페이지(/display/[token])의 구성 계약을 소스에서 확인한다(HT06·HT15·HT21·HT22 중 화면 쪽).
-// 읽기 전용(조작·쓰기·저장 없음), 주소 비밀 보호(no-referrer·noindex·no-store), 기존 전광판 보존, 세로·가로 대응.
+// 장면과 상태 전달은 읽기만 하고(하나뿐인 쓰기는 TV 앞에서 누르기: tests/web-screen-press.test.cjs), 저장 없음, 주소 비밀 보호(no-referrer·noindex·no-store), 기존 전광판 보존, 세로·가로 대응.
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -36,7 +36,7 @@ test("the proxy gives /display/ no-referrer, no-store and noindex without touchi
   assert.match(proxy, /"referrer-policy": "strict-origin-when-cross-origin"/u);
 });
 
-test("the screen is read-only: no storage, no writes, no controls, no cookies sent by fetch", () => {
+test("the scenes and the feed only read: no storage, no writes, no controls, no cookies sent by fetch", () => {
   for (const name of ["ScreenDisplay.tsx", "ScreenScenes.tsx", "screen-feed.ts"]) {
     const text = sources[name];
     assert.doesNotMatch(text, /localStorage|sessionStorage|indexedDB|document\.cookie|caches\./u, `${name}: nothing is stored on the device`);
@@ -54,8 +54,8 @@ test("the screen is read-only: no storage, no writes, no controls, no cookies se
   assert.doesNotMatch(sources["ScreenScenes.tsx"], /\bphone\b|\bemail\b|\bticket\b|participantId|answers/u);
 });
 
-test("the external board is read-only: its keys are off while the live scenes still draw", () => {
-  assert.match(sources["ScreenDisplay.tsx"], /<Board slug=\{slug\} publicBase=\{publicBase\} external=\{feed\} readOnly \/>/u);
+test("the external board has no operator keys: only the press of this TV reaches it, and the live scenes still draw", () => {
+  assert.match(sources["ScreenDisplay.tsx"], /<Board slug=\{slug\} publicBase=\{publicBase\} external=\{feed\} readOnly press=\{press\} \/>/u);
   assert.match(board, /readOnly = false/u);
   // 퀴즈 키는 꺼도 라이브 퀴즈 장면(quizKeys.live)은 공개 읽기에서 그대로 그려야 한다.
   assert.match(board, /state\.kind === "ready" && !readOnly && state\.data\.display\.type === "quiz" && state\.data\.quizLive !== null/u);

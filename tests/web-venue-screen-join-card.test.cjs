@@ -34,8 +34,11 @@ test('only the poll, quiz and Q&A scenes ask for the card', () => {
   // 2026-12-28: 만족도 평가와 룰렛도 휴대폰에서 하는 일이라 TV에는 참여 QR이 함께 나온다(Q&A와 합쳐 두 곳).
   assert.equal((board.match(/join: true/gu) ?? []).length, 2);
   assert.match(board, /key: `quiz-\$\{module\.id\}`/u);
-  assert.match(board, /selected\.join && !drawSelected \? <JoinCard slug=\{slug\} publicBase=\{publicBase\} purpose=\{selected\.joinPurpose\} \/> : null/u);
-  assert.match(board, /data-join=\{selected\.join && !drawSelected \? "true" : undefined\}/u);
+  // 2026-12-30: 돌림판이 크게 나오는 룰렛 장면은 카드를 제 자리에 스스로 그린다(WheelScene).
+  // 끝났거나 다 나간 룰렛은 끝난 투표처럼 참여하라고 하지 않는다.
+  assert.match(fs.readFileSync(path.join(dir, 'WheelScene.tsx'), 'utf8'), /wheel\.ended && !spinning \? null : <div className=\{styles\.join\}><JoinCard slug=\{slug\} publicBase=\{publicBase\} \/>/u);
+  assert.match(board, /selected\.join && !drawSelected && !wheel \? <JoinCard slug=\{slug\} publicBase=\{publicBase\} purpose=\{selected\.joinPurpose\} \/> : null/u);
+  assert.match(board, /data-join=\{selected\.join && !drawSelected && !wheel \? "true" : undefined\}/u);
   // The rotating frames (notices, program, venue) are built after the selected return and never join.
   const rotation = board.slice(board.indexOf('const frames: Array'));
   assert.doesNotMatch(rotation, /JoinCard/u);
@@ -45,7 +48,7 @@ test('the card uses the existing QR renderer and the attendee page address', () 
   assert.match(card, /import QRCode from "react-qr-code"/u);
   assert.match(card, /\/event\/\$\{encodeURIComponent\(slug\)\}/u, 'the address is the current attendee page');
   assert.match(card, /publicBase \?\? window\.location\.origin/u, 'configured public base first, then this screen\'s origin');
-  assert.match(card, /휴대폰 카메라로<br \/>스캔해 참여하세요/u);
+  assert.match(card, /휴대폰 카메라로 <br \/>스캔해 참여하세요/u);
   assert.match(page, /configuredPublicBase\(\)/u);
   assert.match(page, /<DisplayBoard slug=\{slug\} publicBase=\{configuredPublicBase\(\)\} \/>/u);
   const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '../apps/web/package.json'), 'utf8'));

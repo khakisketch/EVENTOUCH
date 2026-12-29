@@ -136,7 +136,7 @@ test('a screen of a deleted desk is a desk-missing standby', async () => {
   assert.equal(standby.json.checkins, undefined);
 });
 
-test('no write route exists under /api/public/screens', async () => {
+test('the reads have no write twin under /api/public/screens (the one write is …/press: tests/server-screen-press.test.cjs)', async () => {
   const event = await world.event({ desks: false });
   const { token } = await world.screen(event, '쓰기 없음');
   const before = await world.workspace(event);

@@ -9,7 +9,7 @@ import { useEffect, useReducer, useRef } from "react";
 //
 // 위쪽(reduceFeed·pollPlan·selectView·reconnectDelayMs)은 순수 함수라 브라우저 없이 시험한다.
 // 아래쪽 useScreenFeed가 타이머·fetch·EventSource를 돌리고, 그 결과를 reducer 동작으로만 알린다.
-// 이 화면은 읽기 전용이다: 쓰기 요청도, 로컬·세션 저장소도 없다.
+// 이 파일은 읽기만 한다: 로컬·세션 저장소도 없다. 하나뿐인 쓰기(…/press, TV 앞에서 누르기)는 use-screen-press.ts에 있다.
 // fetch는 credentials:"omit"이다. EventSource는 같은 출처라 쿠키가 그대로 가지만(withCredentials:false는 교차 출처 자격 증명 모드만 정한다),
 // 이 화면은 쿠키를 읽지도 쓰지도 않고 서버도 이 공개 경로에서 쿠키를 쓰지 않는다.
 // 순서: (er, wr, t)가 같거나 낮은 메시지는 버리되, 재연결 뒤 첫 state와 폴백 진입 뒤 첫 폴링은 정본으로 받는다(DB 복구·인스턴스별 t 차이).
@@ -59,6 +59,8 @@ export type Envelope = {
   welcome?: { eventName: string; date: string; venueName: string };
   /** 퀴즈 진행 스크린이 진행 중인 퀴즈가 없을 때 보이는 대기 장면(진행 중이면 board). */
   quizWait?: { eventName: string; date: string; venueName: string };
+  /** 추첨·룰렛 장면에서 누르면 하는 일(server/screen-press.js). lib/screen-press.ts가 읽는다. */
+  press?: unknown;
   timetable?: {
     eventSlug: string;
     /** 행사 날짜(YYYY-MM-DD). 비어 있을 수 있다. */
@@ -178,7 +180,7 @@ export function reconnectDelayMs(attempt: number, random: number): number {
   return Math.round(base * (1 + (Math.min(1, Math.max(0, random)) * 2 - 1) * JITTER));
 }
 
-// 화면이 추첨·퀴즈 진행 중이면 폴링을 1초로 당긴다(DisplayBoard가 지금 쓰는 규칙과 같다).
+// 화면이 추첨·룰렛·퀴즈 진행 중이면 폴링을 1초로 당긴다(추첨과 퀴즈는 DisplayBoard가 쓰는 규칙과 같다).
 export function activePollMs(envelope: Envelope | null): number {
   if (envelope?.screen?.kind === "checkins") return CHECKIN_POLL_MS;
   const board = envelope?.board;
@@ -186,7 +188,7 @@ export function activePollMs(envelope: Envelope | null): number {
   const workspace = board.workspace;
   const display = object(workspace.display);
   const modules = Array.isArray(workspace.modules) ? workspace.modules : [];
-  const draw = (display && display.type === "draw") || modules.some((item) => object(item)?.type === "draw");
+  const draw = (display && (display.type === "draw" || display.type === "roulette")) || modules.some((item) => object(item)?.type === "draw");
   const quiz = object(workspace.quizLive)?.active === true;
   return draw || quiz ? ACTIVE_POLL_MS : POLL_MS;
 }

@@ -881,7 +881,7 @@ function resolveDisplayTarget(ctx, input) {
     if (type === 'survey' && module.status !== 'OPEN') throw ctx.fail(409, '받고 있는 만족도 평가만 띄울 수 있습니다');
     target.moduleId = module.id;
   } else if (type === 'roulette') {
-    // 룰렛은 참가자가 휴대폰에서 돌린다. TV에는 참여 QR과 안내만 나온다. 여러 개면 어느 룰렛인지 rouletteId로 받는다.
+    // 룰렛은 참가자가 휴대폰에서 돌리고, 연결한 TV 앞에서도 돌린다(server/screen-press.js). 여러 개면 어느 룰렛인지 rouletteId로 받는다.
     featureEnabled(ctx, 'draw');
     const wheelId = ctx.clean(input.rouletteId, 120);
     const wheel = wheelOf(ctx.workspace, wheelId);

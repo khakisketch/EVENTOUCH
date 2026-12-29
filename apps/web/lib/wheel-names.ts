@@ -8,6 +8,8 @@ export const WHEEL_RIM = 148;
 export const WHEEL_HUB = 30;
 /** 글자 크기는 큰 것부터 맞춰 본다. 가장 작은 것도 폭 320px 휴대폰에서 읽힌다. */
 const SIZES = [20, 18, 16];
+/** TV의 돌림판은 화면 높이만큼 커서 더 작은 글자도 멀리서 읽힌다(1080 화면에서 12는 32px쯤). */
+export const STAGE_NAME_SIZES = [20, 18, 16, 14, 12];
 /** 글의 가운데가 놓일 반지름. 안쪽부터 맞춰 보고, 칸이 좁으면 넓은 바깥쪽으로 간다. */
 const RADII = [88, 94, 100, 106, 112, 118];
 export const NAME_LINE = 1.2;
@@ -43,11 +45,11 @@ function lay(name: string, one: number, two: number): string[] | null {
   return best;
 }
 
-export function wheelNames(names: readonly string[]): WheelNames | null {
+export function wheelNames(names: readonly string[], sizes: readonly number[] = SIZES): WheelNames | null {
   const labels = names.map((name) => name.trim().replace(/\s+/gu, " "));
   if (!labels.length || labels.some((label) => !label)) return null;
   // 큰 글자가 먼저고, 같은 크기면 모두 한 줄인 자리를 먼저 찾는다.
-  for (const size of SIZES) for (const rows of [1, 2]) for (const radius of RADII) {
+  for (const size of sizes) for (const rows of [1, 2]) for (const radius of RADII) {
     const one = room(labels.length, radius, size * NAME_LINE) / size, two = rows === 2 ? room(labels.length, radius, size * NAME_LINE * 2) / size : 0;
     const lines = labels.map((label) => lay(label, one, two));
     if (lines.every((line): line is string[] => line !== null)) return { size, radius, lines };

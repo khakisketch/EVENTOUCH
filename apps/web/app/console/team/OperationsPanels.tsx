@@ -270,7 +270,8 @@ export default function OperationsPanels() {
                 eventId,
                 eventName: eventNames.get(eventId) ?? eventId,
                 type: text(entry.type),
-                actor: names.get(text(entry.actor)) ?? "확인 필요",
+                // TV 앞에서 누른 것은 사람이 아니라 그 TV의 이름으로 남는다(screen.press).
+                actor: names.get(text(entry.actor)) ?? (text(entry.screenName) || "확인 필요"),
                 detail: [...reconciliationDetails, text(entry.detail)].filter(Boolean).join(" · "),
                 at: text(entry.at),
               });

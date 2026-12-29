@@ -107,7 +107,7 @@ function drawView(program: BoardProgram, facts: RunFacts): RunView {
   const people = program.eligible === null ? `${who} 중에서` : `${who} ${program.eligible}${unit} 중에서`;
   return {
     title: tier ? `${tier.name}을 뽑을 차례입니다` : "당첨자를 뽑을 차례입니다",
-    note: none ? `지금 뽑을 수 있는 ${program.company ? "업체가" : "사람이"} 없습니다.` : `${people} ${left}${unit}을 ${left > 1 && !program.atOnce ? (program.company ? "하나씩 " : "한 명씩 ") : ""}뽑습니다.${spin && !program.winners ? " 스페이스 키로도 돌리고 멈출 수 있습니다." : ""}`,
+    note: none ? `지금 뽑을 수 있는 ${program.company ? "업체가" : "사람이"} 없습니다.` : `${people} ${left}${unit}을 ${left > 1 && !program.atOnce ? (program.company ? "하나씩 " : "한 명씩 ") : ""}뽑습니다.${spin && !program.winners ? " 스페이스 키로 돌리고 멈춥니다. TV 앞에서 눌러도 됩니다." : ""}`,
     ...(spin && !none ? { keys: true } : {}),
     primary: { label: spin ? "돌리기" : "화면 없이 뽑기", disabled: none, act: spin ? { do: "spin" } : quiet() }, link: away,
   };
@@ -188,10 +188,10 @@ export function runView(card: BoardCard, source: BoardSource, facts: RunFacts): 
   if (wheel) {
     const left = wheel.prizes.filter((prize) => !prize.noReward && prize.quantity !== null).reduce((sum, prize) => sum + Math.max(0, Number(prize.quantity) - prize.won), 0);
     const endless = wheel.prizes.some((prize) => !prize.noReward && prize.quantity === null);
-    const spun = wheel.spins ? `${wheel.spins}명이 돌렸습니다.` : "아직 아무도 돌리지 않았습니다.";
+    const spun = wheel.spins ? `${wheel.spins}번 돌렸습니다.` : "아직 아무도 돌리지 않았습니다.";
     if (wheel.status !== "OPEN") return { title: "룰렛을 끝냈습니다", note: wheel.spins ? spun : "아무도 돌리지 않았습니다.", primary: CLOSE, link: { label: "룰렛 다시 열기", act: { do: "where" } } };
     return {
-      title: "룰렛이 열려 있습니다", note: `${spun}${endless ? "" : left ? ` 경품이 ${left}개 남았습니다.` : " 경품이 모두 나갔습니다."}`, hint: "참가자는 휴대폰의 「프로그램」에서 룰렛을 돌립니다.", link: away, primary: DONE,
+      title: "룰렛이 열려 있습니다", note: `${spun}${endless ? "" : left ? ` 경품이 ${left}개 남았습니다.` : " 경품이 모두 나갔습니다."}`, hint: `참가자는 휴대폰의 「프로그램」에서 돌립니다.${facts.onTv ? " TV 앞에서는 「돌리기」나 스페이스 키로 돌립니다." : ""}`, link: away, primary: DONE,
       second: { label: "룰렛 끝내기", act: { do: "ask", question: "룰렛을 끝낼까요?", sub: "끝내면 참가자가 더 돌릴 수 없고, 화면에서도 내려갑니다.", stay: "계속 열어 두기", go: "끝내기", steps: [{ command: "roulette.config.save-reviewed", payload: { ...wheel.target, status: "CLOSED" } }] } },
     };
   }

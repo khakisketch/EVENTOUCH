@@ -9,7 +9,7 @@ const luckyReveal = require('./lucky-reveal');
 const liveStyleRules = require('./live-style');
 const { publicDrawSpin } = require('./draw-spin');
 const { rouletteSchedule } = require('./roulette-schedule');
-const { wheelsOf, wheelOf, wheelResults } = require('./roulette-wheels');
+const { WHEEL_TURN_MS, wheelsOf, wheelOf, wheelResults, stageResults } = require('./roulette-wheels');
 const { quizAnswers, manualOrAuto } = require('./quiz-answer');
 const sceneRules = require('./screen-scenes');
 const { enteredTagline } = require('./page-intro');
@@ -696,6 +696,20 @@ function publicWheel(wheel, results, nowMs) {
   };
 }
 
+// 룰렛을 TV에 띄웠을 때만: 휴대폰과 같은 돌림판(이름·경품 이름·지금 돌릴 수 있는지)과, TV에서 마지막으로 돌린 결과.
+// 휴대폰에서 누가 무엇을 받았는지, 남은 수량, 나오는 정도는 싣지 않는다.
+function publicStageWheel(source, display, nowMs) {
+  if (object(display).type !== 'roulette' || object(display).hidden === true) return null;
+  const wheel = wheelOf(source, object(display).rouletteId);
+  if (!wheel) return null;
+  const last = stageResults(source, wheel.id).at(-1);
+  const at = last ? Date.parse(last.at) : Number.NaN;
+  return {
+    ...publicWheel(wheel, wheelResults(source, wheel.id), nowMs),
+    last: Number.isFinite(at) ? { prizeId: text(last.prizeId, 120), at: new Date(at).toISOString(), landAt: new Date(at + WHEEL_TURN_MS).toISOString() } : null,
+  };
+}
+
 function publicWorkspace(value, event, participant = null) {
   const nowMs = Date.now();
   const source = object(value);
@@ -941,6 +955,7 @@ function publicWorkspace(value, event, participant = null) {
     spotlight: publicSpotlight(source, modules, allowedFeatures, voteConfig, teams),
     ...(allowedFeatures.has('quiz') && venueDisplay.type === 'quizrank' ? { quizRank: publicQuizRank(source, venueDisplay) } : {}),
     ...(allowedFeatures.has('poll') && venueDisplay.type === 'vote' ? { voteBoard: publicVoteBoard(source, venueDisplay) } : {}),
+    ...(allowedFeatures.has('draw') && venueDisplay.type === 'roulette' ? { stageWheel: publicStageWheel(source, venueDisplay, nowMs) } : {}),
     // The stage spin of the draw the board shows (RT-06): { programId, startedAt } on the server clock,
     // only while that draw scene is on air and not masked; null otherwise. Rules: server/draw-spin.js.
     ...(allowedFeatures.has('draw') ? { drawSpin: publicDrawSpin(source, venueDisplay, nowMs, allowedFeatures) } : {}),
@@ -1098,4 +1113,4 @@ function createPublicEvents(database) {
   return { loadPublicEvent, loadTicket, loadParticipantTicket, loadSessionTicket };
 }
 
-module.exports = { createPublicEvents, publicEvent, publicWorkspace, publicDisplay, publicQuizRank, publicVoteBoard, shownScenes, validParticipant };
+module.exports = { createPublicEvents, publicEvent, publicWorkspace, publicDisplay, publicQuizRank, publicVoteBoard, publicWheel, publicStageWheel, shownScenes, validParticipant };

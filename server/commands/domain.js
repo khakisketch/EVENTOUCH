@@ -20,6 +20,7 @@ const boothMap = require('./booth-map');
 const eventEvidence = require('./event-evidence');
 const attendeeExperience = require('./attendee-experience');
 const screens = require('./screens');
+const screenPress = require('./screen-press');
 const { settleDrawSpin } = require('../draw-spin');
 const { switchOnFeatures } = require('../feature-on-demand');
 const { publicOrigin } = require('../public-origin');
@@ -117,7 +118,7 @@ async function authorizeGrants(client, event, account, command, org) {
   return { id: String(account.id), role: org.role, orgId: org.orgId };
 }
 
-function appendAudit(workspace, event, actorId, command, input, id, now, guest, auditDetail) {
+function appendAudit(workspace, event, actorId, command, input, id, now, mark, auditDetail) {
   if (!Array.isArray(workspace.audit)) workspace.audit = [];
   // Rejection reasons are intended for the question author, not the
   // organization-wide activity feed. Keep the action, actor and time only.
@@ -130,7 +131,7 @@ function appendAudit(workspace, event, actorId, command, input, id, now, guest, 
     at: now,
     detail,
     eventId: String(event.id),
-    ...(guest ? { guest: true } : {}),
+    ...mark,
   });
 }
 
@@ -151,13 +152,16 @@ function createDomainCommands(database, options = {}) {
     payload,
     account,
     ticketToken: rawTicketToken,
+    screenTokenHash,
   }) {
-    if (!COMMANDS.has(command)) throw failure(400, '지원하지 않는 행사 작업입니다', 'command');
+    // A TV acts only through its own command, and that command only through a TV's address: no account or ticket can send it.
+    const byScreen = Boolean(screenTokenHash);
+    if (!(byScreen ? screenPress.COMMANDS : COMMANDS).has(command)) throw failure(400, '지원하지 않는 행사 작업입니다', 'command');
     const id = commandIdentifier(rawId);
     const ticketToken = GUEST_COMMANDS.has(command) ? clean(rawTicketToken, 2048) : '';
     const guest = GUEST_COMMANDS.has(command);
     if (guest && !ticketToken) throw failure(401, '티켓 링크를 확인하세요');
-    if (!guest && (!account || !account.id)) throw failure(401, '로그인이 필요합니다');
+    if (!guest && !byScreen && (!account || !account.id)) throw failure(401, '로그인이 필요합니다');
 
     // Steps a command took outside the database (a TV number held in memory): taken back when nothing was saved.
     const undo = [];
@@ -170,7 +174,8 @@ function createDomainCommands(database, options = {}) {
 
       let scope = null;
       let actor = null;
-      if (!guest) {
+      const screen = byScreen ? await screenPress.resolveScreen(client, event, workspace, screenTokenHash) : null;
+      if (!guest && !byScreen) {
         const { resolveEventAuthority } = require('../tenancy');
         try {
           scope = await resolveEventAuthority(client, account, event.id);
@@ -186,7 +191,7 @@ function createDomainCommands(database, options = {}) {
       const receipt = receiptResult.rows[0];
       if (receipt) {
         const { checkReceiptScope } = require('../tenancy');
-        const receiptScope = guest ? String(event.orgId || event.org_id || '') : String(scope.orgId || '');
+        const receiptScope = guest || byScreen ? String(event.orgId || event.org_id || '') : String(scope.orgId || '');
         try {
           checkReceiptScope(receipt, receiptScope || undefined);
         } catch (error) {
@@ -194,9 +199,10 @@ function createDomainCommands(database, options = {}) {
         }
         const stored = object(receipt.result);
         const storedActorId = receipt.actor_id == null ? null : String(receipt.actor_id);
-        const expectedActorId = guest ? null : String(account.id);
+        const expectedActorId = guest || byScreen ? null : String(account.id);
         if (String(receipt.event_id) !== String(event.id) || storedActorId !== expectedActorId ||
-          stored.command !== command || (stored.ticketHash || null) !== hashTicket(guest ? ticketToken : null)) {
+          stored.command !== command || (stored.ticketHash || null) !== hashTicket(guest ? ticketToken : null) ||
+          (stored.screenId || null) !== (screen ? screen.id : null) || (byScreen && stored.pressRequestHash !== reviewedRequestHash(payload))) {
           throw failure(409, '같은 작업이 이미 다른 내용으로 처리되었습니다. 화면을 새로 고쳐 결과를 확인하세요');
         }
         if (command === 'event.basics.save' && stored.basicsRequestHash !== reviewedRequestHash(payload)) {
@@ -239,6 +245,8 @@ function createDomainCommands(database, options = {}) {
       // Grant verdicts only when no receipt matched (see authorizeGrants).
       if (guest) {
         actor = activeTicket(workspace, ticketToken, { allowPendingPayment: command === 'payment.simulate' });
+      } else if (screen) {
+        actor = { id: `screen:${screen.id}`, role: 'SCREEN', orgId: event.orgId };
       } else {
         actor = await authorizeGrants(client, event, account, command, scope);
       }
@@ -259,6 +267,7 @@ function createDomainCommands(database, options = {}) {
         guest,
         ticketToken: guest ? ticketToken : null,
         participant: guest ? actor : null,
+        screen,
         clean,
         fail: failure,
         // The deployment provider credentials are legacy-org bound: a new
@@ -276,8 +285,10 @@ function createDomainCommands(database, options = {}) {
         throw failure(409, '보관된 행사는 변경할 수 없습니다');
       }
       // 만들거나 띄우는 명령은 필요한 기능을 같은 트랜잭션에서 켠다(콘솔에는 기능 목록이 없다: server/feature-on-demand.js).
-      const switchedOn = !guest && switchOnFeatures(event, command, input, workspace);
-      const result = boothMap.COMMANDS.has(command)
+      const switchedOn = !guest && !screen && switchOnFeatures(event, command, input, workspace);
+      const result = screen
+        ? await screenPress.apply(ctx)
+        : boothMap.COMMANDS.has(command)
         ? await boothMap.apply(ctx)
         : preparation.COMMANDS.has(command)
         ? await preparation.apply(ctx)
@@ -295,7 +306,8 @@ function createDomainCommands(database, options = {}) {
       // has to remember it and no unstarted spin comes back later (rules: server/draw-spin.js).
       settleDrawSpin(workspace, event.features, Date.parse(now));
 
-      appendAudit(workspace, event, guest ? actor.id : actor.id, command, input, id, now, guest, result.auditDetail);
+      appendAudit(workspace, event, actor.id, command, input, id, now,
+        guest ? { guest: true } : screen ? { screenName: clean(screen.name, 60) } : {}, result.auditDetail);
       await client.query(
         `UPDATE event_workspaces
          SET payload = $2::jsonb, revision = revision + 1, updated_at = now()
@@ -327,7 +339,7 @@ function createDomainCommands(database, options = {}) {
       await client.query(
         `INSERT INTO command_receipts (command_id, event_id, actor_id, org_id, result)
          VALUES ($1, $2, $3, $4, $5::jsonb)`,
-        [id, event.id, guest ? null : actor.id, guest ? (event.orgId || event.org_id || null) : (actor.orgId || actor.org_id || null), JSON.stringify({
+        [id, event.id, guest || screen ? null : actor.id, guest ? (event.orgId || event.org_id || null) : (actor.orgId || actor.org_id || null), JSON.stringify({
           command,
           response,
           ...(command === 'event.basics.save' ? { basicsRequestHash: reviewedRequestHash(payload) } : {}),
@@ -337,6 +349,7 @@ function createDomainCommands(database, options = {}) {
           ...(['message.create-reviewed', 'message.create-charset-reviewed', 'message.retry-charset-reviewed', 'message.record-provider-check'].includes(command) ? { reviewedRequestHash: reviewedRequestHash(payload) } : {}),
           ticketHash: hashTicket(guest ? ticketToken : null),
           participantId: guest ? actor.id : null,
+          ...(screen ? { screenId: screen.id, pressRequestHash: reviewedRequestHash(payload) } : {}),
         })]
       );
       return {

@@ -79,7 +79,7 @@ export function lookPatch(look: LiveStyleDraft, wheel = false): Loose {
 
 /** 미리보기에 그릴 장면. 제목과 보기는 그 이벤트의 것이고, 없으면 보기로 든 말이다. 받은 표 수는 늘 지어낸 값이다. */
 export type PreviewScene = {
-  type: "idle" | "draw" | "quiz" | "poll" | "vote" | "qa" | "survey" | "roulette"; id?: string; title?: string; options?: string[];
+  type: "idle" | "draw" | "quiz" | "poll" | "vote" | "qa" | "survey" | "roulette"; id?: string; title?: string; /** 문제의 보기, 투표의 항목, 룰렛의 경품. */ options?: string[];
   /** 주관식 문제. */ typed?: boolean; /** 표가 많은 순서로 보이는 투표. */ ranking?: boolean; /** 그 문제가 든 퀴즈. */ quiz?: { setId: string; title: string; total: number };
 };
 const TITLE: Record<PreviewScene["type"], string> = { idle: "", draw: "럭키드로우", quiz: "이 행사가 처음 열린 해는?", poll: "가장 좋았던 순서는?", vote: "투표", qa: "질문과 답변", survey: "만족도 평가", roulette: "룰렛" };
@@ -107,6 +107,7 @@ export function previewPayload({ eventName, eventDate, scene, stored, scope, dra
       }] : [],
       display: scene.type === "idle" ? { type: "idle", moduleId: null } : { type: scene.type, moduleId: module ? id : null, ready: scene.type === "draw", programId: "", ...(scene.type === "roulette" ? { rouletteId: scene.id ?? "", name: scene.title ?? "" } : {}) },
       ...(scene.type === "vote" ? { voteBoard: { title, status: "OPEN", pickCount: 1, resultsPublished: true, voters: 18, options: options.map((name, index) => ({ name, count: counts[index] })) } } : {}),
+      ...(scene.type === "roulette" ? { stageWheel: { name: title, status: "OPEN", open: true, prizes: options.map((label, index) => ({ id: String(index), tier: index + 1, label })) } } : {}),
       ...(scene.type === "quiz" && scene.quiz ? { quizLive: { active: true, phase: "QUESTION", index: 0, total: scene.quiz.total, moduleIds: [id], moduleId: id, revision: 1, setTitle: scene.quiz.title, ...(scene.quiz.setId ? { setId: scene.quiz.setId } : {}) } } : {}),
       liveStyle: { default: publicLook(scope === "default" ? draft : stored.default), programs },
       drawPrograms: [], luckyDigits: 3, quizConfig: record(old?.quizConfig) ?? { menuTitle: "퀴즈", textColor: "", bgColor: "" }, ...(old?.drawStyle ? { drawStyle: old.drawStyle } : {}), branding: { logo: null },

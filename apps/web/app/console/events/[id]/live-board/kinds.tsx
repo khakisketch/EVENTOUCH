@@ -14,7 +14,7 @@ export const KIND_LOOK: Record<CardKind, { icon: ReactNode; tone: KindTone }> = 
 /** 「무엇을 만들까요?」 */
 export const MAKE_CHOICES: Array<{ id: MakeKind | "scene"; look: CardKind; title: string; note: string }> = [
   { id: "draw", look: "draw", title: "추첨", note: "무대에서 당첨자를 뽑습니다" },
-  { id: "wheel", look: "roulette", title: "룰렛", note: "참가자가 휴대폰에서 직접 돌립니다" },
+  { id: "wheel", look: "roulette", title: "룰렛", note: "휴대폰이나 TV 화면에서 돌립니다" },
   { id: "quiz", look: "quiz", title: "퀴즈", note: "맞힌 개수로 순위를 매깁니다" },
   { id: "vote", look: "poll", title: "투표", note: "보기 가운데 하나를 고르게 합니다" },
   { id: "qna", look: "qa", title: "Q&A", note: "질문을 받아 고른 것만 보여 줍니다" },

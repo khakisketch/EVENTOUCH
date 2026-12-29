@@ -20,6 +20,12 @@ const card = fs.readFileSync(
   "utf8"
 );
 
+// 2026-12-30: the wheel's picture itself is WheelFace.tsx; the TV draws the same one (screen/[slug]/WheelScene.tsx).
+const face = fs.readFileSync(
+  path.join(root, "apps/web/app/event/[slug]/home/WheelFace.tsx"),
+  "utf8"
+);
+
 // 2026-12-29 (owner, 시안): the names are written inside the wheel, one line under it, one button at the bottom of the screen.
 const { loadWebModule } = require("./helpers/web-module.cjs");
 const { WHEEL_HUB, WHEEL_RIM, NAME_LINE, nameWidth, wheelNames } = loadWebModule("lib/wheel-names.ts");
@@ -62,14 +68,16 @@ test("whatever the names and their number, a name that is written stays in its s
 
 test("names that do not fit leave numbers on the wheel and one name to a line under it", () => {
   assert.match(card, /names \|\| !prizes\.length \? null : \(\s*<ol className=\{styles\.wheelPrizes\} aria-label="룰렛 경품 목록">/u);
-  assert.match(card, /<li key=\{prize\.id\}><b>\{roulettePrizeTier\(prize, index\)\}<\/b><span>\{prize\.label/u, "the number on the slice is the number in the list");
-  assert.match(card, /transform=\{`rotate\(\$\{-rotation\} \$\{number\.x\} \$\{number\.y\}\)`\}/u, "numbers stand upright at rest: 6 and 9 are not mixed up");
-  assert.match(card, /fill=\{readableInk\(fill\)\}/u, "a name reads on whatever colour its slice has");
+  assert.match(card, /<li key=\{prize\.id\}><b>\{wheelNumber\(prize, index\)\}<\/b><span>\{prize\.label/u, "the number on the slice is the number in the list");
+  assert.match(face, />\{wheelNumber\(prize, index\)\}<\/text>/u, "both sides number it with the same function");
+  assert.match(face, /transform=\{`rotate\(\$\{-rest\} \$\{number\.x\} \$\{number\.y\}\)`\}/u, "numbers stand upright at rest: 6 and 9 are not mixed up");
+  assert.match(card, /rest=\{rotation\}/u);
+  assert.match(face, /fill=\{readableInk\(fill\)\}/u, "a name reads on whatever colour its slice has");
 });
 
 test("the wheel stops on the server's prize, and one button says where the spin is", () => {
-  assert.match(card, /ROULETTE_SPIN_TURNS \* 360 \+ rouletteRestingRotation\(settlingIndex/u);
-  assert.match(card, /rouletteRestingRotation\(resultIndex, prizes\.length\)/u);
+  assert.match(card, /ROULETTE_SPIN_TURNS \* 360 \+ wheelRest\(settlingIndex/u);
+  assert.match(card, /wheelRest\(resultIndex, prizes\.length\)/u);
   assert.match(card, /function roulettePrizeIndex\(prizes: RoulettePrize\[\], result: RouletteResult\)/u);
   assert.match(shell, /prefers-reduced-motion/u);
   assert.match(card, /onTransitionEnd/u);
@@ -77,7 +85,7 @@ test("the wheel stops on the server's prize, and one button says where the spin 
   assert.match(card, /<p>내 결과 · <strong>\{result\.label/u);
   assert.match(card, /look\?\.guide \|\| "한 번 돌릴 수 있습니다\."/u);
   assert.match(card, /칸의 크기는 당첨 확률과 관계없습니다\./u);
-  assert.match(card, /!result \|\| resultIndex >= 0 \? <path className=\{styles\.wheelPin\}/u, "a prize that is no longer on the wheel is not pointed at");
+  assert.match(card, /pointing=\{!result \|\| resultIndex >= 0\}/u, "a prize that is no longer on the wheel is not pointed at");
 });
 
 test("published vote rows keep full order/counts and mark only stored picks", () => {

@@ -40,6 +40,8 @@ const DEFAULTS = Object.freeze({
   aliveRefillPerSec: 1.25,
   connectBurst: 4, // SSE 연결: 기기 3대가 한꺼번에 붙고 재시도해도 되지만 연결 폭주는 막는다
   connectRefillPerSec: 1,
+  pressBurst: 4, // TV 앞에서 누르기: 사람이 이어 누르는 만큼
+  pressRefillPerSec: 2,
   boardThrottleMs: 1000,
   probeTimeoutMs: 5000,
   initialRetryMs: 1000,
@@ -450,11 +452,13 @@ function createScreenHub({ database, env = process.env, options = {}, now = Date
   // 토큰당 호출 제한기. 거절이면 true. kind마다 따로 센다(alive가 스냅샷을 막지 않는다).
   //   snapshot: 토큰 버킷(burst·초당 보충). 한 토큰에 기기 3대가 1초 간격으로 폴링해도 걸리지 않는다.
   //   connect:  토큰 버킷. SSE 연결 폭주를 막는다.
+  //   press:    TV 앞에서 누르기. 사람이 이어 누르는 만큼만 받는다.
   //   alive:    토큰 버킷(burst 3). 클라이언트는 alive의 429를 무시한다(다음 주기에 다시 보낸다).
   const LIMITS = {
     snapshot: () => ({ burst: settings.snapshotBurst, perSec: settings.snapshotRefillPerSec }),
     connect: () => ({ burst: settings.connectBurst, perSec: settings.connectRefillPerSec }),
     alive: () => ({ burst: settings.aliveBurst, perSec: settings.aliveRefillPerSec }),
+    press: () => ({ burst: settings.pressBurst, perSec: settings.pressRefillPerSec }),
   };
 
   function rateLimited(tokenHash, kind = 'snapshot') {

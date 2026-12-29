@@ -66,8 +66,8 @@ export default function JoinCard({
       <div className={stageStyles.joinCard} role="group" aria-label={purpose === "page" ? "행사 페이지 안내" : "참여 안내"}>
         <QRCode className={stageStyles.joinQr} value={url} size={256} level="M" title="참가자 페이지 QR" />
         {purpose === "page"
-          ? <strong>휴대폰 카메라로<br />스캔해 행사 페이지 열기</strong>
-          : <strong>휴대폰 카메라로<br />스캔해 참여하세요</strong>}
+          ? <strong>휴대폰 카메라로 <br />스캔해 행사 페이지 열기</strong>
+          : <strong>휴대폰 카메라로 <br />스캔해 참여하세요</strong>}
         {purpose === "join" ? <small className={stageStyles.joinHint}>또는 홈에서 「프로그램」 선택</small> : null}
         <small>{shown}</small>
         {unconfigured ? (

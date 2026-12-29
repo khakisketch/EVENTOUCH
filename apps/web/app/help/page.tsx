@@ -54,6 +54,7 @@ const SECTIONS: readonly DocumentSection[] = [
         <p>이벤트를 만들면 이어서 어느 화면에 띄울지 묻습니다. 띄운 뒤에는 같은 자리에서 진행하고 내립니다. 공지사항과 입장·퇴장도 각 화면의 &ldquo;화면에 띄우기&rdquo;로 띄웁니다.</p>
         <ul>
           <li><strong>TV 연결.</strong> &ldquo;어느 화면에 띄울까요?&rdquo;에서 &ldquo;TV 연결&rdquo;을 누릅니다. TV의 인터넷 브라우저로 안내된 주소를 열면 번호 6자리가 나오고, 그 번호를 넣으면 연결됩니다. 브라우저가 없는 TV나 빔프로젝터는 노트북을 연결해 같은 주소를 엽니다.</li>
+          <li><strong>TV 앞에서 돌리고 멈추기.</strong> 추첨은 TV를 연 컴퓨터에서 스페이스 키를 누르면 돌아가고, 한 번 더 누르면 멈춥니다. 룰렛은 화면의 &ldquo;돌리기&rdquo;나 스페이스 키로 돌립니다. 발표용 리모컨으로도 됩니다.</li>
           <li><strong>내리기.</strong> 진행하던 자리에서 &ldquo;내리기&rdquo;를 누릅니다. 공지사항을 TV에서 내려도 참가자 휴대폰에는 그대로 남습니다.</li>
           <li><strong>가지고 있는 PPT로 화면 만들기.</strong> &ldquo;이벤트 만들기&rdquo;에서 &ldquo;직접 꾸민 화면&rdquo;을 고르고 &ldquo;PPT나 그림으로 만들기&rdquo;를 누릅니다. PPT와 PDF는 한 쪽이, 그림은 한 장이 화면 하나가 됩니다. 캔바와 미리캔버스에서 내려받은 파일도 됩니다. PPT가 조금 다르게 보이면 PowerPoint에서 PDF로 저장해 올립니다. PDF는 그대로 나옵니다.</li>
           <li><strong>화면 꾸미기.</strong> 이벤트 카드의 &ldquo;⋯&rdquo;에서 &ldquo;화면 꾸미기&rdquo;를 누르면 그 이벤트의 배경, 글자색, 안내 글을 바꿉니다. 룰렛은 돌림판 색도 바꿀 수 있고, 참가자 휴대폰에도 같은 모습으로 나옵니다.</li>

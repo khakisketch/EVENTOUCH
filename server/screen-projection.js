@@ -10,8 +10,9 @@
 //     status:   'ok' | 'standby'
 //     standby?: 'not-ready' | 'feature-off' | 'desk-missing'      // status가 standby일 때만, 그때는 장면 조각이 없다
 //     screen:   { name, kind }                                    // kind = content.kind
-//     nextEdgeAt: number | null                                   // 시각만으로 장면이 바뀌는 가장 가까운 순간(ms): 당첨자 신원 공개, 체크인 표시 만료, 추첨 회전 만료
+//     nextEdgeAt: number | null                                   // 시각만으로 장면이 바뀌는 가장 가까운 순간(ms): 당첨자 신원 공개, 체크인 표시 만료, 추첨 회전 만료, 룰렛 시작·종료
 //     board?:      { event, workspace }                           // follow·rotation·program
+//     press?:      { do, seen } | { do:'', why }                  // 추첨·룰렛 장면에서 누르면 하는 일(server/screen-press.js). TV는 seen을 그대로 POST …/press에 돌려보낸다
 //     checkins?:   { desk:{name, action}, items:[{key, action, at, expiresAt, reentry?, name?, company?}] }  // 최대 3, 최신순
 //     attendance?: { inside, cumulative, exited, total, updatedAt }
 //     welcome?:    { eventName, date, venueName }
@@ -24,6 +25,8 @@
 //   GET  /api/public/screens/:token          스냅샷(폴링 폴백 겸용). 토큰 버킷: 토큰당 burst 4, 초당 4 보충(기기 3대가 1초 폴링해도 안 걸림). 넘으면 429 + retry-after:1
 //   GET  /api/public/screens/:token/stream   SSE. 토큰당 연결 버킷(burst 4, 초당 1). 넘으면 429, 프로세스 상한이면 503(둘 다 폴링으로 버티고 다시 시도)
 //   GET  /api/public/screens/:token/alive    204, 본문·판 머리글 없음. 접속 기록(presence)만 갱신한다. 404/410이면 스크린이 사라진 것. 자기 토큰 버킷(burst 3). 클라이언트는 alive의 429를 무시한다(다음 주기에 다시 보낸다)
+//   POST /api/public/screens/:token/press    { commandId, seen } → { did }. 이 주소로 할 수 있는 하나뿐인 쓰기다: 그 TV에 지금 나오는 추첨·룰렛을 돌리고 멈춘다.
+//     seen이 지금 상태와 다르면 409 SCREEN_PRESS_STALE. 같은 commandId는 저장된 답을 돌려준다. 당첨자·경품은 답에 없고 봉투로 온다. 토큰당 burst 4, 초당 2
 //   SSE 프레임: `state`(봉투) · `ping {v,t}` · `gone {code}`(404/410 의미, 다시 연결하지 말 것) · `bye {reason}`.
 //   - `ping.v`는 참고용이다. 클라이언트는 ping의 판이 앞섰다고 다시 읽지 않는다(판은 관련 없는 쓰기로도 계속 앞선다).
 //     서버가 밀어 주고 하트비트마다 판을 확인해 따라잡으므로 라이브 중에는 클라이언트 쪽 따라잡기가 필요 없다.
@@ -52,14 +55,17 @@
 //   회전은 당첨을 정하지 않는다(server/draw-spin.js). 회전이 시작·취소되거나 결과로 바뀌면 h가 바뀌어 곧바로 밀려 나간다.
 
 const crypto = require('node:crypto');
-const { publicEvent, publicWorkspace, publicDisplay, publicQuizRank, publicVoteBoard, shownScenes } = require('./public-events');
+const { publicEvent, publicWorkspace, publicDisplay, publicQuizRank, publicVoteBoard, publicStageWheel, shownScenes } = require('./public-events');
 const { exposedDrawSpin } = require('./draw-spin');
+const { pressOf, publicPress } = require('./screen-press');
+const { rouletteSchedule } = require('./roulette-schedule');
+const { wheelOf } = require('./roulette-wheels');
 const { checkinStats } = require('../apps/web/lib/checkin-stats.cjs');
 
 const TOKEN_SHAPE = /^[A-Za-z0-9_-]{43}$/;
 const BOARD_KEYS = Object.freeze([
   'notices', 'program', 'modules', 'questions', 'photos', 'display', 'quizLive', 'quizConfig', 'branding',
-  'drawPrograms', 'drawStyle', 'liveStyle', 'luckyDigits', 'venue', 'drawSpin', 'scenes', 'quizRank',
+  'drawPrograms', 'drawStyle', 'liveStyle', 'luckyDigits', 'venue', 'drawSpin', 'scenes', 'quizRank', 'stageWheel',
 ]);
 const BOARD_KINDS = new Set(['follow', 'rotation', 'program']);
 // 퀴즈 진행 스크린: 진행 중이면 대형 화면과 같은 퀴즈 장면(board), 아니면 대기 문구(quizWait).
@@ -218,6 +224,15 @@ function createEventView(row, now) {
     return edge;
   }
 
+  // 룰렛 장면이 시각만으로 바뀌는 순간: 돌릴 수 있는 시간의 시작과 끝(끝나는 순간까지는 돌릴 수 있다).
+  function wheelEdge(display) {
+    const wheel = wheelOf(raw, display.rouletteId);
+    const { valid, start, end } = rouletteSchedule(wheel ? wheel.config : {});
+    if (!valid) return null;
+    const next = [start, end === null ? null : end + 1].filter((at) => at !== null && at > now);
+    return next.length ? Math.min(...next) : null;
+  }
+
   // 타임테이블 장면의 그림: 지금 진행 중인 일정의 이미지, 없으면 오늘(한국 시각) 다음에 시작하는 이미지 있는 일정의 이미지.
   // 일정 이미지가 하나도 없는 행사만 행사 전체 타임테이블 이미지로 대신한다(옛 행사가 화면 그림을 잃지 않게).
   // 일정 이미지가 있는데 오늘 해당하는 일정이 없을 때도 같은 대신 그림이다. 둘 다 없으면 그림 없이 목록이 전체 너비를 쓴다.
@@ -281,6 +296,12 @@ function createEventView(row, now) {
     if (display.type === 'quizrank' && features.includes('quiz')) workspace.quizRank = publicQuizRank(raw, display);
     if (display.type === 'vote' && features.includes('poll')) workspace.voteBoard = publicVoteBoard(raw, display);
     let nextEdgeAt = revealEdge();
+    delete workspace.stageWheel;
+    if (display.type === 'roulette' && features.includes('draw')) {
+      workspace.stageWheel = publicStageWheel(raw, display, now);
+      const edge = wheelEdge(display);
+      if (edge !== null && (nextEdgeAt === null || edge < nextEdgeAt)) nextEdgeAt = edge;
+    }
     // 회전은 이 스크린이 그리는 장면 기준으로 다시 정한다(program·rotation은 대형 화면과 장면이 다르다).
     if (Object.hasOwn(projection, 'drawSpin')) {
       // A program screen pinned to one result never spins: its result stays that old winner, so a spin there would
@@ -291,7 +312,8 @@ function createEventView(row, now) {
       workspace.drawSpin = spin ? { programId: spin.programId, startedAt: spin.startedAt } : null;
       if (spin && (nextEdgeAt === null || spin.expiresMs < nextEdgeAt)) nextEdgeAt = spin.expiresMs;
     }
-    return { parts: { board: { event: eventRow(), workspace: { ...workspace, display } } }, nextEdgeAt };
+    const press = publicPress(pressOf(raw, features, content, now));
+    return { parts: { board: { event: eventRow(), workspace: { ...workspace, display } }, ...(press ? { press } : {}) }, nextEdgeAt };
   }
 
   function checkinsScene(content) {
@@ -419,6 +441,11 @@ function createEventView(row, now) {
     },
     screen(screenId) {
       return liveScreen(raw.screens, screenId);
+    },
+    // 지금 이 TV에서 누르면 하는 일. 봉투의 press와 같은 계산이고, 서버 안에서만 쓰는 target까지 돌려준다(server/commands/screen-press.js).
+    press(screen) {
+      const content = effectiveContent(screen);
+      return eventRow() && BOARD_KINDS.has(String(content.kind)) ? pressOf(raw, features, content, now) : null;
     },
     envelope(screen) {
       const scene = sceneFor(effectiveContent(screen));

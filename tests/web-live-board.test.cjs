@@ -127,7 +127,7 @@ test('룰렛은 몇 개든 만든다: 룰렛마다 카드 한 장이고, 띄우�
   ], 'the TV with the other roulette keeps it');
   assert.deepEqual(model.lowerSteps(b, s, screens), []);
   const view = runView(cardOf(s, 'roulette:a'), s, facts());
-  assert.equal(view.note, '2명이 돌렸습니다. 경품이 3개 남았습니다.', 'its own prizes and spins');
+  assert.equal(view.note, '2번 돌렸습니다. 경품이 3개 남았습니다.', 'its own prizes and spins');
   assert.deepEqual(view.second.act.steps, [{ command: 'roulette.config.save-reviewed', payload: { id: 'a', expectedVersion: 2, status: 'CLOSED' } }]);
   assert.deepEqual(resultRows(cardOf(s, 'roulette:a'), s, []).map((row) => row.title), ['쿠폰']);
   assert.deepEqual(model.removeSpec(cardOf(s, 'roulette:a'), s), { steps: [{ command: 'roulette.delete', payload: { id: 'a', expectedVersion: 2 } }], loses: '돌린 기록 2건도 지워집니다. 이미 만든 경품 지급 기록은 남습니다.' });
@@ -141,7 +141,7 @@ test('추첨 진행: 낮은 등수부터, 버튼은 늘 하나이고, 자리에 
   const view = (extra, more) => { const s = source({ drawPrograms: [program({ status: 'OPEN', ...extra })] }); return runView(cardOf(s, 'draw:p1'), s, facts(more)); };
   const first = view({});
   assert.equal(first.title, '2등을 뽑을 차례입니다');
-  assert.equal(first.note, '입장한 사람 8명 중에서 2명을 한 명씩 뽑습니다. 스페이스 키로도 돌리고 멈출 수 있습니다.');
+  assert.equal(first.note, '입장한 사람 8명 중에서 2명을 한 명씩 뽑습니다. 스페이스 키로 돌리고 멈춥니다. TV 앞에서 눌러도 됩니다.');
   assert.match(view({ winners: 0, limit: '「VIP」 그룹에서 ' }).note, /^「VIP」 그룹에서 입장한 사람 8명 중에서/u, 'a narrowed draw says so before it runs');
   assert.deepEqual([first.primary.label, first.primary.act.do, first.link.label], ['돌리기', 'spin', '내리기']);
   assert.deepEqual([view({}, { spinning: true }).primary.label, view({}, { spinning: true }).primary.act], ['멈추기', { do: 'stop', count: 1 }]);
@@ -171,8 +171,9 @@ test('받기만 하는 이벤트: 큰 버튼은 창만 닫고, 끝내기는 그 
     { id: 'a', label: '쿠폰', quantity: 5, weight: null, noReward: false, won: 2 }, { id: 'b', label: '다음 기회에', quantity: null, weight: 9, noReward: true, won: 1 }], ...extra })] });
   const run = (extra, more) => { const s = spun(extra); return runView(cardOf(s, 'roulette'), s, facts(more)); };
   const open = run();
-  assert.deepEqual([open.title, open.note, open.primary.label, open.primary.act.do], ['룰렛이 열려 있습니다', '3명이 돌렸습니다. 경품이 3개 남았습니다.', '확인', 'close']);
-  assert.match(open.hint, /휴대폰의 「프로그램」/u, 'where it is played is said');
+  assert.deepEqual([open.title, open.note, open.primary.label, open.primary.act.do], ['룰렛이 열려 있습니다', '3번 돌렸습니다. 경품이 3개 남았습니다.', '확인', 'close']);
+  assert.equal(open.hint, '참가자는 휴대폰의 「프로그램」에서 돌립니다. TV 앞에서는 「돌리기」나 스페이스 키로 돌립니다.', 'where it is played is said');
+  assert.equal(run({}, { onTv: false }).hint, '참가자는 휴대폰의 「프로그램」에서 돌립니다.');
   assert.deepEqual([open.second.label, open.second.act.do, open.second.act.question, open.second.act.go], ['룰렛 끝내기', 'ask', '룰렛을 끝낼까요?', '끝내기']);
   assert.deepEqual(open.second.act.steps, [{ command: 'roulette.config.save-reviewed', payload: { expectedVersion: 4, status: 'CLOSED' } }]);
   const over = run({ status: 'CLOSED' }, { shown: false });

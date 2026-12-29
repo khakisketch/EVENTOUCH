@@ -66,6 +66,7 @@ export const COMMAND_NAMES: Record<string, string> = {
   "draw.spin.cancel": "추첨 돌리기 취소",
   "draw.reveal.next": "다음 칸 공개",
   "draw.reveal.all": "모두 공개",
+  "screen.press": "TV에서 돌리기·멈추기",
   "lucky.assign": "럭키번호 주기",
   "lucky.config.save": "럭키번호 설정 저장",
   "lucky.config.save-reviewed": "럭키번호 설정 저장",

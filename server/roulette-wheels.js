@@ -7,6 +7,8 @@
 // 그래서 저장된 예전 행사를 고치지 않고 읽는다. 한 사람은 룰렛마다 한 번씩 돌린다.
 
 const WHEELS_MAX = 20;
+/** TV의 돌림판이 도는 시간. 화면은 봉투의 at·landAt만큼 돌고, 서버는 멈추기 전의 다음 누르기를 거절한다. */
+const WHEEL_TURN_MS = 5200;
 
 const list = (value) => (Array.isArray(value) ? value : []);
 const record = (value) => (value && typeof value === 'object' && !Array.isArray(value) ? value : null);
@@ -32,9 +34,14 @@ function wheelResults(workspace, id) {
   return list(record(workspace) && workspace.rouletteResults).filter((item) => record(item) && wheelIdOf(item.rouletteId) === wheelIdOf(id));
 }
 
+/** 그 룰렛을 TV에서 돌린 결과만, 나온 차례대로(server/commands/screen-press.js). 돌린 사람은 남지 않는다. */
+function stageResults(workspace, id) {
+  return wheelResults(workspace, id).filter((item) => item.stage === true);
+}
+
 /** 경품을 넣었거나 누가 돌린 룰렛. 새 행사의 빈 예전 자리는 만든 것이 아니다. */
 function madeWheels(workspace) {
   return wheelsOf(workspace).filter((wheel) => list(wheel.config.prizes).length > 0 || wheelResults(workspace, wheel.id).length > 0);
 }
 
-module.exports = { WHEELS_MAX, wheelIdOf, wheelsOf, wheelOf, wheelResults, madeWheels };
+module.exports = { WHEELS_MAX, WHEEL_TURN_MS, wheelIdOf, wheelsOf, wheelOf, wheelResults, stageResults, madeWheels };

@@ -1,14 +1,16 @@
-// Fastify route boundary: independent screen reads (읽기 전용 스크린 주소).
+// Fastify route boundary: what a TV's address can do (독립 스크린 주소).
 //
 //   GET /api/public/screens/:token          current snapshot (envelope contract in server/screen-projection.js)
 //   GET /api/public/screens/:token/stream   SSE: `state` on connect and on change, `ping`, `gone`, `bye`
 //   GET /api/public/screens/:token/alive    204, presence only (no body, no version header). 404/410 still tell a long-lived SSE client its screen is gone
+//   POST /api/public/screens/:token/press   { commandId, seen } → { did }: somebody pressed on that TV. Spins or stops what it shows now (server/screen-press.js)
 //   POST /api/public/tv                     a TV asks for its number: { code, token, expiresInMs } (server/tv-pairing.js). Nothing is stored in the database
 //
 // The token is a bearer secret: it is never logged (request-observability.ts maps these paths to a template),
 // never echoed, and an invalid, unknown, revoked or deleted token always answers the same 404. A screen whose
-// event ended or was archived answers 410. There is no event write route here: a number only waits in memory until an operator types it. Every response is
-// no-store. server.js dispatches these paths before the generic /api/public branch.
+// event ended or was archived answers 410. The one event write is /press, and it goes through the domain commands (lock,
+// receipt, activity record) as that screen; a TV's number only waits in memory until an operator types it. Every response
+// is no-store. server.js dispatches these paths before the generic /api/public branch.
 //
 // Like the other server TypeScript modules this runs without a build step (Node 24 type stripping) and is
 // verified by `npm run server:typecheck`.
@@ -26,7 +28,7 @@ export type ScreenReadsDeps = {
   hub: {
     open: (input: { tokenHash: string; eventId: string; screenId: string; req: IncomingMessage; res: ServerResponse }) => unknown | null;
     sendInitial: (conn: unknown) => Promise<unknown>;
-    rateLimited: (tokenHash: string, kind?: "snapshot" | "alive" | "connect") => boolean;
+    rateLimited: (tokenHash: string, kind?: "snapshot" | "alive" | "connect" | "press") => boolean;
     touchPresence: (tokenHash: string, transport: "sse" | "poll") => void;
     /** Test-only hooks. `afterCheck` runs between the cheap token check and hub.open (RT-03 proof). */
     hooks?: { afterCheck?: () => Promise<void> | void };
@@ -38,6 +40,8 @@ export type ScreenReadsDeps = {
     loadScreenVersion: (database: unknown, tokenHash: string) => Promise<{ eventId: string; screenId: string; stage: string; v: string; screen: unknown } | null>;
     evaluateScreen: (row: Row, now?: number) => { kind: "ok" | "gone" | "closed"; envelope?: unknown };
   };
+  /** Runs screen.press as the screen behind this token (server/commands/domain.js). Absent without a database. */
+  press?: ((input: { eventId: string; screenTokenHash: string; commandId: unknown; payload: Row }) => Promise<{ status: number; body: unknown }>) | null;
   /** The waiting list of TVs that show a number (server/tv-pairing.js). */
   pairing?: { issue: (address: string) => { code: string; token: string; expiresInMs: number } | null };
   clientAddress?: (req: IncomingMessage) => string;
@@ -49,7 +53,9 @@ const TOO_FAST = "요청이 너무 잦습니다. 잠시 뒤 다시 시도하세�
 const STREAM_LIMIT = "지금은 스크린 연결을 더 받을 수 없습니다. 잠시 뒤 다시 시도하세요";
 const TV_BUSY = "지금은 번호를 만들 수 없습니다. 잠시 뒤 다시 시도하세요";
 const NO_DATABASE = "데이터베이스를 사용할 수 없습니다";
+const BAD_PRESS = "누른 내용을 확인하지 못했습니다";
 const GENERIC_FAILURE = "요청을 처리하지 못했습니다";
+const PRESS_BODY_MAX = 2048;
 
 function notFound(reply: FastifyReply) {
   return reply.code(404).send({ error: NOT_FOUND, code: "SCREEN_NOT_FOUND" });
@@ -120,6 +126,35 @@ async function screenRead(deps: ScreenReadsDeps, request: FastifyRequest, reply:
   }
 }
 
+async function screenPress(deps: ScreenReadsDeps, request: FastifyRequest, reply: FastifyReply) {
+  const parts = String(request.raw.url || "/").split("?")[0].split("/").filter(Boolean);
+  if (parts.length !== 5 || parts[4] !== "press") return notFound(reply);
+  if (!deps.database || !deps.hub || !deps.press) return reply.code(503).send({ error: NO_DATABASE });
+  const { projection, hub, database } = deps;
+  const token = decodedSegment(parts[3]);
+  if (token === null || !projection.isTokenShape(token)) return notFound(reply);
+  const tokenHash = projection.tokenHashOf(token);
+  try {
+    if (hub.rateLimited(tokenHash, "press")) return tooFast(reply);
+    // Only finds the event; the command checks the address again after it holds the event's lock.
+    const found = await projection.loadScreenVersion(database, tokenHash);
+    if (!found || !found.screen) return notFound(reply);
+    const body = request.body && typeof request.body === "object" && !Array.isArray(request.body) ? (request.body as Row) : {};
+    if (typeof body.seen !== "string") return reply.code(400).send({ error: BAD_PRESS });
+    const outcome = await deps.press({ eventId: found.eventId, screenTokenHash: tokenHash, commandId: body.commandId, payload: { seen: body.seen } });
+    return reply.code(outcome.status).send(outcome.body);
+  } catch (error) {
+    const { status, code, message } = (error ?? {}) as { status?: unknown; code?: unknown; message?: unknown };
+    if (status === 404) return notFound(reply);
+    if (status === 410) return closed(reply);
+    if (typeof status === "number" && status >= 400 && status < 500) {
+      return reply.code(status).send({ error: String(message || BAD_PRESS), ...(typeof code === "string" ? { code } : {}) });
+    }
+    reportUnexpectedError(request.raw, error);
+    return reply.code(500).send({ error: GENERIC_FAILURE });
+  }
+}
+
 export function buildScreenReadsApp(deps: ScreenReadsDeps): FastifyInstance {
   const app = fastify({
     logger: false,
@@ -139,7 +174,16 @@ export function buildScreenReadsApp(deps: ScreenReadsDeps): FastifyInstance {
     reply.header("cache-control", "no-store");
   });
 
+  // A body that is not small JSON never reaches a handler, and the answer says nothing about the address.
+  app.setErrorHandler(async (error: { statusCode?: number }, request, reply) => {
+    const status = Number(error.statusCode) || 500;
+    if (status < 500) return reply.code(status).send({ error: BAD_PRESS });
+    reportUnexpectedError(request.raw, error);
+    return reply.code(500).send({ error: GENERIC_FAILURE });
+  });
+
   app.get("/api/public/screens/*", async (request, reply) => screenRead(deps, request, reply));
+  app.post("/api/public/screens/*", { bodyLimit: PRESS_BODY_MAX }, async (request, reply) => screenPress(deps, request, reply));
   app.post("/api/public/tv", async (request, reply) => {
     if (!deps.database || !deps.pairing) return reply.code(503).send({ error: NO_DATABASE });
     const issued = deps.pairing.issue(deps.clientAddress ? deps.clientAddress(request.raw) : "");
@@ -151,5 +195,6 @@ export function buildScreenReadsApp(deps: ScreenReadsDeps): FastifyInstance {
 
 /** Which requests this boundary owns; server.js dispatches exactly these before the generic public branch. */
 export function screenReadsPath(urlPath: string, method: string): boolean {
-  return (method === "GET" && urlPath.startsWith("/api/public/screens/")) || (method === "POST" && urlPath === "/api/public/tv");
+  return (method === "GET" && urlPath.startsWith("/api/public/screens/")) ||
+    (method === "POST" && (urlPath === "/api/public/tv" || /^\/api\/public\/screens\/[^/]+\/press$/.test(urlPath)));
 }

@@ -13,7 +13,7 @@ const routes: [RegExp, string][] = [
   [/^\/api\/auth\/organizations(?:\/select)?$/, "/api/auth/organizations"],
   [/^\/api\/auth\/organizations\/[^/]+\/members\/[^/]+$/, "/api/auth/organizations/:orgId/members/:accountId"],
   [/^\/api\/auth\/dev\/quick-login$/, "/api/auth/dev/quick-login"],
-  [/^\/api\/public\/screens\/[^/]+(?:\/(stream|alive))?$/, "/api/public/screens/:token/$1"],
+  [/^\/api\/public\/screens\/[^/]+(?:\/(stream|alive|press))?$/, "/api/public/screens/:token/$1"],
   [/^\/api\/public\/screens\/.*$/, "/api/public/screens/:token/:operation"],
   [/^\/api\/public\/tv$/, "/api/public/tv"],
   [/^\/api\/public\/events\/[^/]+\/files\/[^/]+$/, "/api/public/events/:slug/files/:fileId"],

@@ -513,7 +513,7 @@ export function boardCards(source: BoardSource, screens: BoardScreen[] = []): Bo
   }
   for (const roulette of source.roulettes) {
     const base: CardState = roulette.status === "OPEN" ? "live" : roulette.status === "CLOSED" ? "done" : "ready";
-    cards.push({ key: roulette.key, kind: "roulette", title: roulette.name || "룰렛", tv: true, phones: true, base, detail: base === "done" ? `끝남 · ${roulette.spins}명 돌림` : `룰렛 · 경품 ${roulette.prizes.filter((prize) => !prize.noReward).length}가지`, now: base === "live" ? `${roulette.spins}명 돌림` : "" });
+    cards.push({ key: roulette.key, kind: "roulette", title: roulette.name || "룰렛", tv: true, phones: true, base, detail: base === "done" ? `끝남 · ${roulette.spins}번 돌림` : `룰렛 · 경품 ${roulette.prizes.filter((prize) => !prize.noReward).length}가지`, now: base === "live" ? `${roulette.spins}번 돌림` : "" });
   }
   // 럭키번호는 추첨에서 「누구 중에서」로 고른다. 휴대폰에 번호만 띄워 둔 예전 상태일 때만 내릴 수 있게 카드로 보인다.
   if (source.spotlight?.kind === "lucky") cards.push({ key: "lucky", kind: "lucky", title: "럭키번호", tv: false, phones: true, base: "ready", detail: `번호 받은 사람 ${source.lucky.given}명`, now: "" });

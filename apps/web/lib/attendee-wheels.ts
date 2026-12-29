@@ -25,7 +25,8 @@ export function wheelResult(value: unknown): WheelResult | null {
   return item && typeof item.tier === "number" ? { tier: item.tier, label: text(item.label), at: text(item.at), ...(item.noReward === true ? { noReward: true as const } : {}), ...(text(item.rewardId) ? { rewardId: text(item.rewardId) } : {}) } : null;
 }
 
-function wheel(id: string, view: Loose, result: unknown): AttendeeWheel {
+/** 서버 publicWheel 한 건. */
+export function wheelView(id: string, view: Loose, result: unknown): AttendeeWheel {
   return {
     id, name: text(view.name).trim(),
     status: view.status === "OPEN" || view.status === "DRAFT" ? view.status : "CLOSED",
@@ -44,8 +45,8 @@ export function attendeeWheels(workspace: Loose): AttendeeWheel[] {
   const first = record(workspace.rouletteView);
   const more = Array.isArray(workspace.roulettes) ? workspace.roulettes.map(record) : [];
   return [
-    ...(first ? [wheel("", first, workspace.roulette)] : []),
-    ...more.flatMap((item) => (item && text(item.id) ? [wheel(text(item.id), item, item.result)] : [])),
+    ...(first ? [wheelView("", first, workspace.roulette)] : []),
+    ...more.flatMap((item) => (item && text(item.id) ? [wheelView(text(item.id), item, item.result)] : [])),
   ];
 }
 

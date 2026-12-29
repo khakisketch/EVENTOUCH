@@ -164,7 +164,7 @@ export default function LookStep({ eventId, eventName, eventDate, eventSlug, car
               </div>
             </DeviceFrame>
           ) : null}
-          <LiveStylePreview eventId={eventId} eventName={eventName} eventDate={eventDate} eventSlug={eventSlug} scene={target.scene} stored={now} scope={target.id} draft={draft} old={{ drawStyle: workspace.drawStyle, quizConfig: workspace.quizConfig }} maxDisplayWidth={wheel ? 232 : 360}
+          <LiveStylePreview eventId={eventId} eventName={eventName} eventDate={eventDate} eventSlug={eventSlug} scene={wheel ? { ...target.scene, options: wheel.prizes.map((prize) => prize.label) } : target.scene} stored={now} scope={target.id} draft={draft} old={{ drawStyle: workspace.drawStyle, quizConfig: workspace.quizConfig }} maxDisplayWidth={wheel ? 232 : 360}
             caption={wheel ? "행사장 TV" : ["poll", "vote"].includes(target.scene.type) ? "행사장 TV · 표 수는 보기로 넣은 숫자입니다" : "행사장 TV"} />
         </div>
       </div>
