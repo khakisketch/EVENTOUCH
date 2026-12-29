@@ -22,6 +22,7 @@
     "@tiptap/react": "^3.34.0",
     "@tiptap/starter-kit": "^3.34.0",
     "echarts": "6.1.0",
+    "emf-converter": "5.0.17",
     "jsqr": "^1.4.0",
     "next": "^16.4.6",
     "pdfjs-dist": "6.5.438",

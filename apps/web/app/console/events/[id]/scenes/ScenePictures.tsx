@@ -101,10 +101,14 @@ export default function ScenePictures({ eventId, files, room, send, onClose, onM
     } finally { setBusy(false); }
   }
 
-  const rough = items.flatMap((item, index) => (item.rough ? [index + 1] : []));
+  const which = (kind: "rough" | "movie"): string => {
+    const at = items.flatMap((item, index) => (item[kind] ? [index + 1] : []));
+    return at.length ? `${at.slice(0, 5).join(", ")}번${at.length > 5 ? " 등" : ""}` : "";
+  };
   const notes = [
     "만든 뒤에 글이나 QR을 얹고 순서를 바꿀 수 있습니다.",
-    rough.length ? `${rough.slice(0, 5).join(", ")}번${rough.length > 5 ? " 등" : ""}은 차트 모양이 PowerPoint와 조금 다릅니다. PDF로 저장한 파일을 고르면 그대로 나옵니다.`
+    which("movie") && `${which("movie")}의 동영상은 첫 장면만 그림으로 들어갑니다.`,
+    which("rough") ? `${which("rough")}은 PowerPoint와 조금 다르게 보입니다. PDF로 저장한 파일을 고르면 그대로 나옵니다.`
       : read.fromPpt ? "PPT와 다르게 보이면 PowerPoint에서 PDF로 저장한 파일을 골라 주세요." : "",
     read.over ? `화면은 모두 ${SCENES_MAX}개까지라 뒤의 ${many(read.over, "장")}은 뺐습니다.` : "",
     ...read.problems,

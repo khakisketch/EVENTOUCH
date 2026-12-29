@@ -7,10 +7,9 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { zipSync } = require('fflate');
+const { WEB: web, loadWebModule, readWeb: read } = require('./helpers/web-module.cjs');
 
-const web = path.join(__dirname, '../apps/web');
-const read = (file) => fs.readFileSync(path.join(web, file), 'utf8');
-const { picturesInZip, readPictures } = require('../apps/web/lib/screen-files.ts');
+const { picturesInZip, readPictures } = loadWebModule('lib/screen-files.ts');
 
 const bytes = (text) => new TextEncoder().encode(text);
 const file = (name, body, type = '') => new File([body], name, { type });
@@ -49,11 +48,12 @@ test('files become screens in name order, up to the room that is left, with name
 });
 
 test('PPT and PDF are read inside this browser: nothing is sent, and the page keeps its security rules', () => {
-  const source = read('lib/slide-files.ts');
-  const code = source.replace(/\/\/.*$/gm, '');
+  const code = ['slide-files', 'pptx-parts', 'metafile', 'zip-entries'].map((name) => read(`lib/${name}.ts`).replace(/\/\/.*$/gm, '')).join('\n');
   assert.doesNotMatch(code, /fetch\(|new Worker|XMLHttpRequest|unsafe-eval/, 'no request and no worker of our own');
-  assert.match(code, /import\("@aiden0z\/pptx-renderer"\)/, 'the readers are only loaded when such a file is picked');
-  assert.match(code, /import\("pdfjs-dist"\)/);
+  for (const reader of ['@aiden0z/pptx-renderer', 'pdfjs-dist', 'emf-converter']) {
+    assert.ok(code.includes(`import("${reader}")`), 'the readers are only loaded when such a file is picked');
+    assert.doesNotMatch(code, new RegExp(`^import (?!type )[^;]*from "${reader}`, 'm'));
+  }
   assert.match(code, /slide\.hidden/, 'a slide hidden in PowerPoint is not made into a screen');
   assert.match(code, /RECOMMENDED_ZIP_LIMITS/, 'a deck is unpacked within limits');
   assert.match(read('proxy.ts'), /const connect = \["'self'"/, "connect-src stays 'self'");
@@ -65,6 +65,7 @@ test('the window shows every page first, makes each screen once, and says what a
   assert.match(pictures, /if \(made\.current\.has\(item\.key\)\) continue;/, 'a stopped run goes on where it stopped');
   assert.match(pictures, /if \(!uploaded\.current\.has\(item\.key\)\)/, 'and does not send a picture twice');
   assert.match(pictures, /PDF로 저장한 파일을 골라 주세요/);
+  assert.match(pictures, /동영상은 첫 장면만 그림으로 들어갑니다/, 'a movie does not play on the screen, and that is said before the screens are made');
   const deck = read('app/console/events/[id]/scenes/SceneDeck.tsx');
   assert.match(deck, /room=\{SCENES_MAX - scenes\.length\}/);
   assert.match(deck, /blocked=\{choosing \|\| files !== null\}/, 'a file dropped on the window does not land in the screen behind it');

@@ -2,15 +2,20 @@
 // 파일은 이 브라우저 안에서만 읽고 어디로도 보내지 않는다. 읽는 도구(pptx-renderer · pdf.js)는 그런 파일을 골랐을 때만 내려받는다.
 // 제품의 보안 규칙을 넓히지 않는다: 일꾼(Worker)을 띄우지 않고, blob 주소를 fetch로 읽지 않는다(connect-src 'self').
 
-import type { SlideNode } from "@aiden0z/pptx-renderer";
+import type { SlideHandle, SlideNode } from "@aiden0z/pptx-renderer";
+import { metafilePng } from "./metafile";
+import { lightDeck, readyParts } from "./pptx-parts";
 
-/** 한 쪽. title = 그 쪽의 제목(PPT의 제목 칸), 없으면 빈 글자. rough = 차트가 있다: PPT의 차트는 PowerPoint와 다르게 그려진다(축 이름·범례 색). */
-export type SlidePage = { file: File; title: string; rough: boolean };
+/** 한 쪽. title = 그 쪽의 제목(PPT의 제목 칸), 없으면 빈 글자. rough = PowerPoint와 다르게 그려진다(차트의 축 이름·범례 색 따위). movie = 동영상이 있어 첫 장면만 남는다. */
+export type SlidePage = { file: File; title: string; rough: boolean; movie: boolean };
 export type SlidesRead = { pages: SlidePage[]; /** 파일에 들어 있는 쪽수. */ total: number };
 type Reading = { room: number; signal?: AbortSignal; onPage?: (done: number, total: number) => void };
 
 // TV 한 화면(1920 x 1080)에 맞춘다.
 const BOX = { width: 1920, height: 1080 };
+const MB = 1024 * 1024;
+// 파일에 담긴 한글 글꼴은 하나가 10MB를 넘기도 한다. 도구가 처음에 정한 한도(모두 0.25초)로는 풀다 만다.
+const FONT_LIMITS = { maxFaces: 32, maxInputBytesPerFace: 32 * MB, maxDecompressedBytesPerFace: 64 * MB, maxTotalDecompressedBytes: 256 * MB, maxProcessingMs: 20_000 };
 const PDF_ADVICE = "PowerPoint에서 PDF로 저장한 뒤 그 파일을 골라 주세요.";
 
 const stem = (name: string): string => name.replace(/\.[a-z0-9]+$/i, "");
@@ -44,12 +49,6 @@ function titleOf(nodes: readonly SlideNode[]): string {
   return "";
 }
 
-/** 축 이름이 여러 단계 꼴로 적힌 차트: 읽는 도구가 이 꼴을 몰라 이름을 비운다. 맨 안쪽 단계가 실제 이름이다. */
-const plainNames = (xml: string): string => xml.replace(/<c:multiLvlStrRef>([\s\S]*?)<\/c:multiLvlStrRef>/g, (whole, inside: string) => {
-  const names = /<c:lvl>([\s\S]*?)<\/c:lvl>/.exec(inside)?.[1];
-  return names ? `<c:strRef><c:f/><c:strCache>${/<c:ptCount[^>]*>/.exec(inside)?.[0] ?? ""}${names}</c:strCache></c:strRef>` : whole;
-});
-
 type Labelled = { label?: Record<string, unknown> };
 type ChartOption = { animation?: boolean; series?: Array<Labelled & { type?: string; radius?: unknown; data?: Array<Labelled & { itemStyle?: { color?: unknown } }> }> };
 
@@ -82,22 +81,49 @@ function matchLegends(page: HTMLElement, chartOf: (dom: HTMLElement) => { getOpt
   }
 }
 
-/** 그림 주소(blob:)를 그림 자체(data:)로 바꾼다. SVG 그림 안에서는 바깥 주소를 읽을 수 없다. */
-async function inlined(url: string): Promise<string> {
+/** 그 그림이 쪽에서 차지하는 긴 변(px). 무늬나 배경처럼 자리를 알 수 없으면 0. */
+const shownSide = (slide: HTMLElement, url: string): number => Math.max(0, ...[...slide.querySelectorAll("img, image")]
+  .filter((at) => [at.getAttribute("src"), at.getAttribute("href"), at.getAttributeNS("http://www.w3.org/1999/xlink", "href")].includes(url))
+  .map((at) => { const { width, height } = at.getBoundingClientRect(); return Math.max(width, height); }));
+
+/** 그림 주소(blob:)를 그림 자체(data:)로 바꾼다. SVG 그림 안에서는 바깥 주소를 읽을 수 없다. side = 나올 크기: 작게 적힌 벡터 그림(아이콘)이 흐려지지 않게 그 크기로 그린다. */
+async function inlined(url: string, side: number): Promise<string> {
   const image = new Image();
   image.src = url;
   await image.decode();
   const [width, height] = [image.naturalWidth || BOX.width, image.naturalHeight || BOX.height];
-  const shrink = Math.min(1, 2400 / Math.max(width, height));
+  const long = Math.max(width, height);
+  const scale = Math.min(2400, Math.max(long, side)) / long;
   const canvas = document.createElement("canvas");
-  canvas.width = Math.max(1, Math.round(width * shrink));
-  canvas.height = Math.max(1, Math.round(height * shrink));
+  canvas.width = Math.max(1, Math.round(width * scale));
+  canvas.height = Math.max(1, Math.round(height * scale));
   canvas.getContext("2d")?.drawImage(image, 0, 0, canvas.width, canvas.height);
   return canvas.toDataURL("image/webp", 0.95);
 }
 
+type Face = { family: string; rule: Promise<string> };
+
+/** 파일에 담긴 글꼴. 찍는 그림(SVG) 안에서는 이 페이지에 등록한 글꼴이 보이지 않는다. 읽는 도구가 글꼴을 풀어 등록하는 그 순간에 함께 받아 두었다가 그림에도 넣는다. */
+function keepingFaces<T>(faces: Map<string, Face>, draw: () => T): T {
+  const Plain = window.FontFace;
+  window.FontFace = class extends Plain {
+    constructor(family: string, source: string | BufferSource, set: FontFaceDescriptors = {}) {
+      super(family, source, set);
+      const key = `${family} ${set.weight} ${set.style}`;
+      if (typeof source === "string" || faces.has(key)) return;
+      faces.set(key, { family, rule: new Promise((done) => {
+        const reader = new FileReader();
+        reader.onload = () => done(`@font-face{font-family:"${family}";font-weight:${set.weight ?? "400"};font-style:${set.style ?? "normal"};src:url(${reader.result})}`);
+        reader.onerror = () => done("");
+        reader.readAsDataURL(new Blob([source], { type: "font/ttf" }));
+      }) });
+    }
+  };
+  try { return draw(); } finally { window.FontFace = Plain; }
+}
+
 /** 그려 놓은 쪽을 그대로 찍는다: 모양을 SVG 한 장에 담아 큰 크기로 다시 그린다. */
-async function photograph(slide: HTMLElement, width: number, height: number, name: string): Promise<File> {
+async function photograph(slide: HTMLElement, width: number, height: number, name: string, faces: ReadonlyMap<string, Face>): Promise<File> {
   const copy = slide.cloneNode(true) as HTMLElement;
   // 차트는 canvas에 그려진다. 복사본에는 그림이 따라오지 않는다.
   const drawn = slide.querySelectorAll("canvas");
@@ -108,15 +134,16 @@ async function photograph(slide: HTMLElement, width: number, height: number, nam
     blank.replaceWith(image);
   });
   let markup = new XMLSerializer().serializeToString(copy);
+  const { canvas, scale } = canvasOf(width, height);
+  const fonts = (await Promise.all([...faces.values()].filter((face) => markup.includes(face.family)).map((face) => face.rule))).join("");
   for (const url of new Set(markup.match(/blob:[^"')\s&<]+/g) ?? [])) {
     // 읽지 못한 그림 하나 때문에 그 쪽을 버리지 않는다.
-    const data = await inlined(url).catch(() => "data:,");
+    const data = await inlined(url, shownSide(slide, url) * scale || canvas.width).catch(() => "data:,");
     markup = markup.split(url).join(data);
   }
-  const { canvas } = canvasOf(width, height);
   const image = new Image();
   image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${canvas.width}" height="${canvas.height}" viewBox="0 0 ${width} ${height}"><foreignObject width="${width}" height="${height}">${markup}</foreignObject></svg>`)}`;
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${canvas.width}" height="${canvas.height}" viewBox="0 0 ${width} ${height}"><style>${fonts}</style><foreignObject width="${width}" height="${height}">${markup}</foreignObject></svg>`)}`;
   await image.decode();
   const context = canvas.getContext("2d");
   if (!context) throw new Error("canvas");
@@ -139,14 +166,16 @@ async function readPptx(file: File, { room, signal, onPage }: Reading): Promise<
   document.body.append(host);
   const stage = document.createElement("div");
   host.attachShadow({ mode: "open" }).append(stage);
-  const viewer = new PptxViewer(stage, { fitMode: "none", pdfjs: false });
+  const viewer = new PptxViewer(stage, { fitMode: "none", pdfjs: false, embeddedFontLimits: FONT_LIMITS });
+  const faces = new Map<string, Face>();
+  let shown: SlideHandle | null = null;
   try {
-    const parts = await parseZip(await file.arrayBuffer(), RECOMMENDED_ZIP_LIMITS);
-    for (const [name, xml] of parts.charts) parts.charts.set(name, plainNames(xml));
+    const parts = await parseZip(await (await lightDeck(file)).arrayBuffer(), { ...RECOMMENDED_ZIP_LIMITS, maxEntryUncompressedBytes: 64 * MB });
+    const factsOf = await readyParts(parts, (metafile) => metafilePng(metafile, signal), signal);
     viewer.load(buildPresentation(parts));
     const [width, height] = [viewer.slideWidth, viewer.slideHeight];
     // PowerPoint에서 숨긴 쪽은 발표할 때도 나오지 않는다.
-    const slides = (viewer.presentationData?.slides ?? []).map((slide, index) => ({ index, title: titleOf(slide.nodes ?? []), hidden: slide.hidden === true })).filter((slide) => !slide.hidden);
+    const slides = (viewer.presentationData?.slides ?? []).map((slide, index) => ({ index, title: titleOf(slide.nodes ?? []), hidden: slide.hidden === true, ...factsOf(slide.slidePath) })).filter((slide) => !slide.hidden);
     const pages: SlidePage[] = [];
     for (const [at, slide] of slides.slice(0, room).entries()) {
       signal?.throwIfAborted();
@@ -154,19 +183,22 @@ async function readPptx(file: File, { room, signal, onPage }: Reading): Promise<
       const page = document.createElement("div");
       page.style.cssText = `width: ${width}px; height: ${height}px;`;
       stage.append(page);
-      const handle = viewer.renderSlideToContainer(slide.index, page, 1);
+      const handle = keepingFaces(faces, () => viewer.renderSlideToContainer(slide.index, page, 1));
+      // 앞 쪽을 이제야 놓는다: 먼저 놓으면 함께 쓰는 글꼴을 쪽마다 다시 푼다.
+      shown?.dispose();
+      shown = handle;
       try {
         await handle?.ready;
         await pause();
         matchLegends(page, charts.getInstanceByDom);
-        pages.push({ file: await photograph(page, width, height, `${stem(file.name)} ${at + 1}`), title: slide.title, rough: page.querySelector("canvas") !== null });
-      } finally { handle?.dispose(); page.remove(); }
+        pages.push({ file: await photograph(page, width, height, `${stem(file.name)} ${at + 1}`, faces), title: slide.title, movie: slide.movie, rough: slide.rough || page.querySelector("canvas") !== null });
+      } finally { page.remove(); }
     }
     return { pages, total: slides.length };
   } catch (error) {
     if (signal?.aborted) throw error;
     throw new Error(`${file.name} 파일을 읽지 못했습니다. ${PDF_ADVICE}`);
-  } finally { viewer.destroy(); host.remove(); }
+  } finally { shown?.dispose(); viewer.destroy(); host.remove(); }
 }
 
 // ---- PDF ---------------------------------------------------------------------
@@ -185,7 +217,7 @@ async function readPdf(file: File, { room, signal, onPage }: Reading): Promise<S
       const natural = page.getViewport({ scale: 1 });
       const { canvas, scale } = canvasOf(natural.width, natural.height);
       await page.render({ canvas, viewport: page.getViewport({ scale }), background: "#ffffff" }).promise;
-      pages.push({ file: await pictureOf(canvas, `${stem(file.name)} ${at + 1}`), title: "", rough: false });
+      pages.push({ file: await pictureOf(canvas, `${stem(file.name)} ${at + 1}`), title: "", rough: false, movie: false });
       page.cleanup();
       await pause();
     }

@@ -2,7 +2,9 @@
 // 캔바·미리캔버스는 여러 쪽을 그림으로 내려받으면 ZIP 하나로 주므로, 풀지 않고 그대로 고를 수 있게 한다.
 // 압축은 브라우저가 가진 DecompressionStream으로 푼다. 그림이 아닌 파일은 건너뛴다.
 
-export type NamedPicture = { name: string; file: File; /** PPT의 차트가 있어 PowerPoint와 조금 다르다. */ rough?: boolean };
+import { zipEntries } from "./zip-entries";
+
+export type NamedPicture = { name: string; file: File; /** PPT의 이 쪽은 PowerPoint와 조금 다르게 그려진다. */ rough?: boolean; /** 동영상이 있던 쪽: 첫 장면만 남는다. */ movie?: boolean };
 export type PicturesRead = {
   pictures: NamedPicture[];
   /** 그림이 아니어서 뺀 파일. */ skipped: string[];
@@ -27,11 +29,6 @@ const inOrder = new Intl.Collator("ko", { numeric: true, sensitivity: "base" });
 
 export const isZip = (file: File): boolean => extensionOf(file.name) === "zip" || /zip/i.test(file.type);
 
-function entryName(bytes: Uint8Array, utf8: boolean): string {
-  if (utf8) return new TextDecoder().decode(bytes);
-  try { return new TextDecoder("utf-8", { fatal: true }).decode(bytes); } catch { return new TextDecoder("euc-kr").decode(bytes); }
-}
-
 /** 적힌 크기보다 크게 풀리는 파일은 멈춘다. */
 async function unpack(packed: Blob, size: number): Promise<Blob> {
   const reader = packed.stream().pipeThrough(new DecompressionStream("deflate-raw") as unknown as ReadableWritablePair<Uint8Array<ArrayBuffer>, Uint8Array<ArrayBuffer>>).getReader();
@@ -51,25 +48,12 @@ const UNREADABLE = "ZIP 파일을 읽지 못했습니다. 압축을 푼 뒤 그�
 
 /** ZIP 안의 그림들. 파일 이름에 적힌 차례(1, 2, … 10)로 준다. */
 export async function picturesInZip(zip: File): Promise<{ pictures: NamedPicture[]; skipped: string[] }> {
-  const tailAt = Math.max(0, zip.size - 65557);
-  const tail = new DataView(await zip.slice(tailAt).arrayBuffer());
-  let end = tail.byteLength - 22;
-  while (end >= 0 && tail.getUint32(end, true) !== 0x06054b50) end -= 1;
-  if (end < 0) throw new Error(UNREADABLE);
-  const [count, listSize, listAt] = [tail.getUint16(end + 10, true), tail.getUint32(end + 12, true), tail.getUint32(end + 16, true)];
-  if (listAt + listSize > zip.size) throw new Error(UNREADABLE);
-  const list = new DataView(await zip.slice(listAt, listAt + listSize).arrayBuffer());
+  const found = await zipEntries(zip);
+  if (!found) throw new Error(UNREADABLE);
   const pictures: NamedPicture[] = [];
   const skipped: string[] = [];
   let total = 0;
-  for (let at = 0, seen = 0; seen < count && at + 46 <= list.byteLength; seen += 1) {
-    if (list.getUint32(at, true) !== 0x02014b50) throw new Error(UNREADABLE);
-    const [flags, method, packedSize, size, nameSize, extraSize, noteSize, headAt] = [
-      list.getUint16(at + 8, true), list.getUint16(at + 10, true), list.getUint32(at + 20, true), list.getUint32(at + 24, true),
-      list.getUint16(at + 28, true), list.getUint16(at + 30, true), list.getUint16(at + 32, true), list.getUint32(at + 42, true),
-    ];
-    const path = entryName(new Uint8Array(list.buffer, list.byteOffset + at + 46, nameSize), (flags & 0x800) !== 0);
-    at += 46 + nameSize + extraSize + noteSize;
+  for (const { path, flags, method, packedSize, size, headAt } of found.entries) {
     const name = baseName(path);
     const type = TYPE_OF[extensionOf(name)];
     // 폴더, 맥이 함께 넣는 숨은 파일, 그림이 아닌 파일.
@@ -118,7 +102,7 @@ export async function readPictures(files: readonly File[], room: number, reading
       } else if (SLIDES.has(extension) || file.type === "application/pdf") {
         const { readSlides } = await import("./slide-files");
         const slides = await readSlides(file, { ...reading, room: Math.max(0, room - read.pictures.length) });
-        add(slides.pages.map((page) => ({ name: clip(page.title || stem(page.file.name)), file: page.file, rough: page.rough })), slides.total);
+        add(slides.pages.map((page) => ({ name: clip(page.title || stem(page.file.name)), file: page.file, rough: page.rough, movie: page.movie })), slides.total);
         if (extension !== "pdf") read.fromPpt = true;
       } else if (OTHER_SLIDES.has(extension)) read.problems.push(`${file.name} 파일은 PDF로 저장한 뒤 골라 주세요.`);
       else read.skipped.push(file.name);
