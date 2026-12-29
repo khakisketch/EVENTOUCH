@@ -71,7 +71,7 @@ test('the filter never opens by itself, its button says what is on, and clearing
   assert.match(list, /const \[filtersOpen, setFiltersOpen\] = useState\(false\);/u);
   assert.equal(list.match(/setFiltersOpen\(true\)/gu).length, 1, 'only the button opens it');
   assert.match(list, /id="roster-filter-toggle" variant="secondary" aria-haspopup="dialog"/u);
-  assert.match(list, /\{badgeCount\}<span className="sr-only">개 걸림: \{advancedSummary\}<\/span>/u, 'the button reads the count and the values');
+  assert.match(list, /필터\{badgeCount > 0 \? <>\{" "\}<span className=\{styles\.filterCount\}>\{badgeCount\}<\/span><span className="sr-only"> 걸림: \{advancedSummary\}<\/span><\/>/u, 'the button reads the count and the values');
   const clear = list.slice(list.indexOf('function clearRosterFilters()'), list.indexOf('function togglePerson('));
   for (const setter of ['setQuery', 'setStatusFilter', 'setGroupFilter', 'setAttendanceFilter', 'setTicketFilter']) assert.ok(clear.includes(`${setter}("")`), setter);
   assert.doesNotMatch(clear, /setSelectedIds/u, 'the chosen people survive a filter reset');

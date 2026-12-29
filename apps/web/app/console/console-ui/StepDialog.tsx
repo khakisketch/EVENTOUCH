@@ -2,7 +2,9 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
+import { saysUnsure } from "../../../lib/unsure-words";
 import ProductButton from "../../ui/ProductButton";
+import { useConsoleDraftGuard } from "../console-draft-guard";
 import ConsoleDialog from "./ConsoleDialog";
 import { BackIcon, XIcon } from "./ConsoleIcons";
 import styles from "./step-dialog.module.css";
@@ -51,7 +53,7 @@ type StepDialogProps = {
   progress?: number;
   onBack?: () => void;
   onClose: () => void;
-  /** 적은 내용이 저장되지 않은 채 닫으려 하면 같은 창에서 한 번 묻는다. */
+  /** 적은 내용이 저장되지 않은 채 닫으려 하면 같은 창에서 한 번 묻는다. 없어도 보낸 요청의 결과를 모르면(error) QUIT_UNSURE로 묻는다. */
   quit?: StepQuit | null;
   busy?: boolean;
   error?: string;
@@ -71,7 +73,7 @@ type StepDialogProps = {
 const FIRST_FIELD = "input:not([type=hidden]):not([type=file]):not(:disabled), textarea:not(:disabled), select:not(:disabled)";
 
 export default function StepDialog({
-  stepKey, question, sub, children, progress, onBack, onClose, quit = null, busy = false, error = "",
+  stepKey, question, sub, children, progress, onBack, onClose, quit: whenLeft = null, busy = false, error = "",
   primary, secondary, link, small = false, wide = false, form = true, alert = false,
 }: StepDialogProps) {
   const id = useId();
@@ -80,7 +82,10 @@ export default function StepDialog({
   const headingRef = useRef<HTMLHeadingElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const [asking, setAsking] = useState(false);
+  const quit = saysUnsure(error) && whenLeft?.question !== QUIT_UNSURE.question ? QUIT_UNSURE : whenLeft;
   const quitting = asking && quit !== null;
+  // 창을 닫을 때 물을 것이 있으면, 새로고침하거나 탭을 닫을 때도 브라우저가 묻는다(owner 2026-11-28).
+  useConsoleDraftGuard(quit !== null, quit?.sub);
 
   useEffect(() => { setAsking(false); }, [stepKey]);
 
@@ -99,6 +104,7 @@ export default function StepDialog({
     setAsking((now) => !now);
     return false;
   }
+  function leave() { if (canClose()) onClose(); }
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -108,7 +114,9 @@ export default function StepDialog({
     if (primary && !primary.disabled) primary.onPress();
   }
 
-  const shownSecondary: StepAction | undefined = quitting ? { label: quit.stay, onPress: () => setAsking(false) } : secondary;
+  // 「취소」·「그대로 두기」가 닫는 일이면 ✕와 똑같이 묻는다.
+  const shownSecondary: StepAction | undefined = quitting ? { label: quit.stay, onPress: () => setAsking(false) }
+    : secondary && secondary.onPress === onClose ? { ...secondary, onPress: leave } : secondary;
   const foot = quitting || primary || secondary || link;
   const frame = { className: styles.frame, "data-small": small ? "ask" : quitting ? "quit" : undefined, "data-wide": (wide && !quitting) || undefined, "data-step": stepKey, "data-step-dialog": "" };
   const inside = (
@@ -117,7 +125,7 @@ export default function StepDialog({
         {onBack && !quitting ? (
           <button type="button" className={styles.iconButton} onClick={onBack} disabled={busy} aria-label="이전 질문"><BackIcon /></button>
         ) : <span aria-hidden="true" />}
-        <button type="button" className={styles.iconButton} onClick={() => { if (canClose()) onClose(); }} disabled={busy} aria-label="닫기"><XIcon /></button>
+        <button type="button" className={styles.iconButton} onClick={leave} disabled={busy} aria-label="닫기"><XIcon /></button>
       </div>
       {progress !== undefined && !quitting ? (
         <div className={styles.progress} role="progressbar" aria-label="진행" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress * 100)}>

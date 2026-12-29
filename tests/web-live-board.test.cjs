@@ -107,7 +107,10 @@ test('추첨 진행: 낮은 등수부터, 버튼은 늘 하나이고, 자리에 
   assert.match(view({ winners: 0, limit: '「VIP」 그룹에서 ' }).note, /^「VIP」 그룹에서 입장한 사람 8명 중에서/u, 'a narrowed draw says so before it runs');
   assert.deepEqual([first.primary.label, first.primary.act.do, first.link.label], ['돌리기', 'spin', '내리기']);
   assert.deepEqual([view({}, { spinning: true }).primary.label, view({}, { spinning: true }).primary.act], ['멈추기', { do: 'stop', count: 1 }]);
-  assert.equal(view({}, { onTv: false }).primary.label, '화면 없이 뽑기');
+  // TV 없이 뽑는 것은 무대에서 이어 가는 일이 아니라서 먼저 묻고, 그 질문은 뽑힌 사람 수가 그대로일 때만 맞다.
+  const quiet = view({}, { onTv: false }).primary;
+  assert.deepEqual([quiet.label, quiet.act.do, quiet.act.question, quiet.act.go, quiet.act.of], ['화면 없이 뽑기', 'ask', '2등 당첨자 1명을 지금 뽑을까요?', '뽑기', '0']);
+  assert.deepEqual(quiet.act.steps.map((step) => [step.command, step.payload.count]), [['draw.program.run', 1]]);
   assert.equal(view({ eligible: 0 }).primary.disabled, true, 'nobody to draw');
   const pick = (index, name, tier, cancelled = false) => ({ index, name, tier, cancelled });
   const one = view({ winners: 1, picks: [pick(0, '강수아', '2등 커피')] });
@@ -139,6 +142,9 @@ test('퀴즈·투표·Q&A 진행: 지금 상태 한 문장과 다음 할 일 하
   const voting = runView(cardOf(poll, 'poll:m1'), poll, facts());
   assert.deepEqual([voting.title, voting.note, voting.primary.label, voting.primary.act.do], ['투표를 받고 있습니다', '6명이 투표했습니다.', '투표 마감', 'ask']);
   assert.deepEqual(voting.primary.act.steps, [{ command: 'module.status', payload: { id: 'm1', status: 'CLOSED' } }]);
+  const done = (shown) => runView(cardOf(poll, 'poll:m1'), poll, facts({ over: true, shown, onTv: shown }));
+  assert.deepEqual([done(true).title, done(true).primary.label], ['투표 결과가 나오고 있습니다', '내리기']);
+  assert.deepEqual([done(false).title, done(false).primary.label, done(false).link.label], ['투표를 마감했습니다', '닫기', '화면에 띄우기'], 'a window never says a result is showing when it is on no screen');
   const qa = source({ modules: [mod({ id: 'q1', type: 'qa', status: 'OPEN', published: true, received: 3 })], questions: [{ id: 'n1', moduleId: 'q1', text: '언제', name: '강', answer: '', approved: false, likes: 0, edit: null }] });
   assert.equal(runView(cardOf(qa, 'qa:q1'), qa, facts()).primary.act.do, 'questions');
 });
@@ -237,6 +243,15 @@ test('결과 보기와 TV 이름·상태의 말', () => {
   assert.equal(screen.displayTitle({ type: 'notice', noticeId: 'n1' }, { notices: [{ id: 'n1', title: '점심 안내' }] }), '점심 안내');
 });
 
+test('다른 사람이 먼저 바꿔 거절되면 어느 명령이든 같은 말을 한다. 창이 다시 읽으므로 한 번 더 누르면 된다', () => {
+  const again = '그사이 다른 곳에서 바뀌었습니다. 한 번 더 눌러 주세요.';
+  assert.equal(model.friendlyError(409, 'SCREENS_CHANGED', '스크린 목록이 그사이 바뀌었습니다.'), again);
+  for (const words of ['다른 운영자가 내용을 변경했습니다. 최신 내용을 불러온 뒤 다시 검토하세요', '신청 항목이 변경되었습니다. 최신 항목을 확인한 뒤 다시 저장하세요', '보고서가 변경됐습니다. 최신 내용을 확인하세요']) assert.equal(model.friendlyError(409, '', words), again);
+  // 까닭이 따로 있는 거절과 이미 쉬운 말로 적힌 것은 그대로 보인다.
+  for (const words of ['투표가 시작되어 팀을 변경할 수 없습니다', '그사이 질문이 바뀌었습니다. 바뀐 내용을 보고 다시 눌러 주세요']) assert.equal(model.friendlyError(409, '', words), words);
+  assert.equal(model.friendlyError(400, '', '제목을 적어 주세요'), '제목을 적어 주세요');
+});
+
 test('화면 코드: 창 하나에 질문 하나, 카드에는 주된 버튼 하나와 ⋯', () => {
   const flow = read('live-board/EventFlow.tsx');
   const page = read('live-board/LiveBoardWorkspace.tsx');
@@ -247,7 +262,7 @@ test('화면 코드: 창 하나에 질문 하나, 카드에는 주된 버튼 하
   assert.match(page, /searchParams\.get\("item"\)/);
   assert.match(run, /useAdvanceKeys\(/, '돌리기 and 멈추기 also answer the space bar and a clicker');
   const edit = read('live-board/EditSteps.tsx');
-  assert.match(edit, /question=\{picked\.length === 1 \? `\$\{quotedObject\(now\.quizzes\[picked\[0\]\]\.text\)\} 지울까요\?` : `문제 \$\{picked\.length\}개를 지울까요\?`\}/, 'questions are erased only after a yes (QZ-02 선택 삭제)');
+  assert.match(edit, /question=\{chosen\.length === 1 \? `\$\{quotedObject\(chosen\[0\]\.text\)\} 지울까요\?` : `문제 \$\{chosen\.length\}개를 지울까요\?`\}/, 'questions are erased only after a yes (QZ-02 선택 삭제)');
   assert.match(run, /expectedSpin/, 'a stop draws only while that very spin still turns');
   for (const gone of ['HDMI', '발표 화면', '「설정」']) for (const file of ['LiveBoardWorkspace', 'EventFlow', 'RunStep', 'MakeSteps', 'EditSteps']) assert.equal(read(`live-board/${file}.tsx`).includes(gone), false, `${file}: ${gone}`);
   for (const file of ['LaunchDialog.tsx', 'EventEditor.tsx', 'ScreenConnection.tsx', 'ScreenPreview.tsx']) assert.equal(fs.existsSync(path.join(events, 'live-board', file)), false, `${file} is replaced`);

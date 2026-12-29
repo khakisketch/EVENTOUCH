@@ -9,6 +9,7 @@ import { useRouter } from "next/navigation";
 import ProductLink from "../../../../ui/ProductLink";
 import { loginHrefForLocation } from "../../../../auth-redirect";
 import { consoleFetch, subscribeConsoleFreshness } from "../../../../../lib/console-api";
+import { many } from "../../../../../lib/count-words";
 import { useLiveReload } from "../../../../../lib/live-changes";
 import { abandonOperatorAttempt } from "../../../../../lib/operator-context";
 import { forgetOperatorReceipt } from "../../../../../lib/operator-receipts";
@@ -95,7 +96,7 @@ function ticketReviewLabel(value: TicketReview): string {
     case "revoked": return "티켓 철회";
     case "unavailable": return "티켓 정보 확인 필요";
     case "unknown": return "상태 확인 안 됨";
-    case "cancelled": return "취소 상태 확인 필요";
+    case "cancelled": return "취소 기록 확인 필요";
     default: return "티켓 유효";
   }
 }
@@ -232,7 +233,7 @@ function attendanceLabel(attendance: string): string {
     case "LEFT":
       return "퇴장";
     case "REVIEW":
-      return "출입 확인 필요";
+      return "출입 기록 확인 필요";
     default:
       return "전체";
   }
@@ -491,7 +492,8 @@ export default function ParticipantList({ eventId, publicBase = null, register =
   const [ticketFilter, setTicketFilter] = useState("");
   // 그룹·출입·티켓 필터는 「필터」가 여는 가운데 창에 있다. 창을 닫아도 고른 값은 남는다(「모두 지우기」만 지운다).
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const phoneView = usePhoneViewport();
+  // 세로로 든 태블릿은 옆 메뉴를 빼면 표가 들어갈 자리가 없어 이름이 눌린다: 휴대폰과 같은 줄 모양으로 보인다.
+  const phoneView = usePhoneViewport(900);
   const confirmLeave = useConsoleLeaveConfirmation();
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [groupDialogOpen, setGroupDialogOpen] = useState(false);
@@ -1226,12 +1228,12 @@ export default function ParticipantList({ eventId, publicBase = null, register =
       // list the operator is looking at.
       const approvedNames = attempt.names.filter((name) => name.trim().length > 0);
       const nameSummary = approvedNames.length
-        ? ` ${approvedNames.slice(0, 3).join(", ")}${approvedNames.length > 3 ? ` 외 ${approvedNames.length - 3}명` : ""}.`
+        ? ` ${approvedNames.slice(0, 3).join(", ")}${approvedNames.length > 3 ? ` 외 ${many(approvedNames.length - 3, "명")}` : ""}.`
         : "";
       // A pending-only filter would hide the people just approved, so the
       // result must be visible in the list the operator is looking at.
       if (statusFilter === attempt.sourceStatus) setStatusFilter("");
-      const reissueNotice = attempt.reissueNames.length ? ` 이 가운데 ${attempt.reissueNames.length}명은 예전 티켓을 쓸 수 없으니 새 티켓을 발급해 전달해 주세요.` : "";
+      const reissueNotice = attempt.reissueNames.length ? ` 이 가운데 ${many(attempt.reissueNames.length, "명")}은 예전 티켓을 쓸 수 없으니 새 티켓을 발급해 전달해 주세요.` : "";
       const resultMessage = attempt.sourceStatus === "WAITLIST" ? `대기 명단 ${applied}명의 참가를 확정했습니다.` : `${applied}명의 참가를 승인했습니다.`;
       setNotice(`${resultMessage}${nameSummary}${reissueNotice}`);
       // A selection made after the uncertain request belongs to the next
@@ -1830,7 +1832,7 @@ export default function ParticipantList({ eventId, publicBase = null, register =
       pendingGroupRef.current = null;
       setGroupUncertain(false);
       setApprovedHandoffIds(null);
-      setNotice(`${attempt.ids.length}명을 ‘${attempt.group}’ 그룹으로 바꿨습니다.`);
+      setNotice(`${many(attempt.ids.length, "명")}을 ‘${attempt.group}’ 그룹으로 바꿨습니다.`);
       setGroupNew(null);
       setSelectedIds((current) => current.filter((id) => !attempt.ids.includes(id)));
       setGroupDialogOpen(false);
@@ -2197,19 +2199,19 @@ export default function ParticipantList({ eventId, publicBase = null, register =
     { key: "ticket", label: "티켓", value: ticketFilter, onChange: setTicketFilter, options: [{ value: "", label: "전체" }, { value: "review", label: "티켓 확인 필요" }] },
   ];
 
-  const approvalNote = `${state.confirmText ? ` ${CONFIRM_TEXT_NOTE}` : ""}${approvalReissues.length ? ` 이 가운데 ${approvalReissues.length}명은 그 뒤에 새 티켓을 따로 발급해야 합니다.` : ""}`;
+  const approvalNote = `${state.confirmText ? ` ${CONFIRM_TEXT_NOTE}` : ""}${approvalReissues.length ? ` 이 가운데 ${many(approvalReissues.length, "명")}은 그 뒤에 새 티켓을 따로 발급해야 합니다.` : ""}`;
   const selectionActions: SelectionAction[] = [
-    ...(canMutateStatus && approvalCandidates.length ? [{ key: "approve", id: "roster-approve-selected", label: bulkBusy && pendingBulkRef.current?.sourceStatus === "PENDING" ? "승인 중…" : `승인 ${approvalCandidates.length}명`, icon: <CheckIcon />, main: true,
+    ...(canMutateStatus && approvalCandidates.length ? [{ key: "approve", id: "roster-approve-selected", label: bulkBusy && pendingBulkRef.current?.sourceStatus === "PENDING" ? "승인 중…" : `승인 ${many(approvalCandidates.length, "명")}`, icon: <CheckIcon />, main: true,
       disabled: bulkBusy || Boolean(bulkRetry) || Boolean(statusRetry) || unconfirmedStatus,
-      onPress: () => confirmAction.ask({ summary: `${approvalCandidates.length}명의 참가를 승인할까요?${approvalNote}`, confirmLabel: "승인", run: () => { void approveSelected(); } }) }] : []),
-    ...(canMutateStatus && waitlistCandidates.length ? [{ key: "waitlist", id: "roster-approve-waitlist", label: bulkBusy && pendingBulkRef.current?.sourceStatus === "WAITLIST" ? "확정 중…" : `대기 명단 확정 ${waitlistCandidates.length}명`, icon: <CheckIcon />, main: !approvalCandidates.length,
+      onPress: () => confirmAction.ask({ summary: `${many(approvalCandidates.length, "명")}의 참가를 승인할까요?${approvalNote}`, confirmLabel: "승인", run: () => { void approveSelected(); } }) }] : []),
+    ...(canMutateStatus && waitlistCandidates.length ? [{ key: "waitlist", id: "roster-approve-waitlist", label: bulkBusy && pendingBulkRef.current?.sourceStatus === "WAITLIST" ? "확정 중…" : `대기 명단 확정 ${many(waitlistCandidates.length, "명")}`, icon: <CheckIcon />, main: !approvalCandidates.length,
       disabled: bulkBusy || Boolean(bulkRetry) || Boolean(statusRetry) || unconfirmedStatus,
-      onPress: () => confirmAction.ask({ summary: `대기 명단 ${waitlistCandidates.length}명의 참가를 확정할까요?${approvalNote}`, confirmLabel: "참가 확정", run: () => { void approveSelected(false, "WAITLIST"); } }) }] : []),
-    { key: "group", id: "roster-group-selected", label: "그룹 바꾸기", icon: <UsersIcon />, scope: hiddenSelectedCount ? `${effectiveSelection.length}명` : undefined,
+      onPress: () => confirmAction.ask({ summary: `대기 명단 ${many(waitlistCandidates.length, "명")}의 참가를 확정할까요?${approvalNote}`, confirmLabel: "참가 확정", run: () => { void approveSelected(false, "WAITLIST"); } }) }] : []),
+    { key: "group", id: "roster-group-selected", label: "그룹 바꾸기", icon: <UsersIcon />, scope: hiddenSelectedCount ? many(effectiveSelection.length, "명") : undefined,
       disabled: unconfirmedGroup || (!effectiveSelection.length && !pendingGroupRef.current), onPress: openGroupSteps },
-    { key: "message", id: "roster-send-message", label: "메시지 보내기", icon: <MessageIcon />, scope: hiddenSelectedCount ? `${handoffIds.length}명` : undefined,
+    { key: "message", id: "roster-send-message", label: "메시지 보내기", icon: <MessageIcon />, scope: hiddenSelectedCount ? many(handoffIds.length, "명") : undefined,
       disabled: handoffOverLimit, href: handoffHref, onPress: () => { if (confirmLeave()) router.push(handoffHref); } },
-    ...(canMutateStatus ? [{ key: "cancel", id: "roster-cancel-selected", label: "신청 취소", danger: true, scope: hiddenSelectedCount ? `${cancelCandidates.length}명` : undefined,
+    ...(canMutateStatus ? [{ key: "cancel", id: "roster-cancel-selected", label: "신청 취소", danger: true, scope: hiddenSelectedCount ? many(cancelCandidates.length, "명") : undefined,
       disabled: unconfirmedStatus || receiptRefreshLock || bulkBusy || Boolean(bulkRetry) || Boolean(statusRetry) || !cancelCandidates.length || cancelCandidates.length > 1000,
       onPress: () => setBulkCancelTargets(cancelCandidates.map(({ id, name, status, inside, company, phone }) => ({ id, name, status, inside, company, phone: maskPhone(phone) }))) }] : []),
   ];
@@ -2217,7 +2219,7 @@ export default function ParticipantList({ eventId, publicBase = null, register =
     ...(hiddenSelectedCount ? ["승인·그룹 바꾸기·신청 취소는 지금 보기에 있는 사람에게만, 메시지는 고른 사람 모두에게 갑니다."] : []),
     ...(handoffOverLimit ? ["메시지는 한 번에 200명까지 보낼 수 있습니다. 필터로 나눠 고르세요."] : []),
     ...(cancelCandidates.length > 1000 ? ["신청 취소는 한 번에 1,000명까지 할 수 있습니다. 필터로 나눠 고르세요."] : []),
-    ...(canMutateStatus && approvalConflicts.length ? [`취소 기록을 확인해야 하는 ${approvalConflicts.length}명은 승인에서 빠집니다. 그 사람의 상세에서 확인하세요.`] : []),
+    ...(canMutateStatus && approvalConflicts.length ? [`취소 기록을 확인해야 하는 ${many(approvalConflicts.length, "명")}은 승인에서 빠집니다. 그 사람의 상세에서 확인하세요.`] : []),
   ];
 
   return (
@@ -2249,12 +2251,12 @@ export default function ParticipantList({ eventId, publicBase = null, register =
       {bulkRetry ? (
         <ConsoleNotice tone="danger" role="alert" id="roster-bulk-retry-message" action={{ label: bulkBusy ? "확인 중…" : "다시 확인하기", disabled: bulkBusy, onClick: () => void approveSelected(true) }}>
           {bulkRetry.message} {bulkRetry.attempt.ids.length}명
-          {bulkRetry.attempt.names.length ? ` (${bulkRetry.attempt.names.slice(0, 3).join(", ")}${bulkRetry.attempt.names.length > 3 ? ` 외 ${bulkRetry.attempt.names.length - 3}명` : ""})` : ""}을 {bulkRetry.attempt.sourceStatus === "WAITLIST" ? "확정했는지" : "승인했는지"} 아직 확인하지 못했습니다. 같은 요청을 다시 보내 확인하며, 두 번 처리되지 않습니다.
+          {bulkRetry.attempt.names.length ? ` (${bulkRetry.attempt.names.slice(0, 3).join(", ")}${bulkRetry.attempt.names.length > 3 ? ` 외 ${many(bulkRetry.attempt.names.length - 3, "명")}` : ""})` : ""}을 {bulkRetry.attempt.sourceStatus === "WAITLIST" ? "확정했는지" : "승인했는지"} 아직 확인하지 못했습니다. 같은 요청을 다시 보내 확인하며, 두 번 처리되지 않습니다.
         </ConsoleNotice>
       ) : null}
       {groupUncertain && pendingGroupRef.current && !groupDialogOpen ? (
         <ConsoleNotice tone="warning" role="status" action={{ label: "다시 확인하기", onClick: openGroupSteps }}>
-          {`${pendingGroupRef.current.ids.length}명을 ‘${pendingGroupRef.current.group}’ 그룹으로 바꿨는지 아직 확인하지 못했습니다.`}
+          {`${many(pendingGroupRef.current.ids.length, "명")}을 ‘${pendingGroupRef.current.group}’ 그룹으로 바꿨는지 아직 확인하지 못했습니다.`}
         </ConsoleNotice>
       ) : null}
       {rewardUncertain && pendingRewardRef.current && !rewardTarget ? (
@@ -2283,14 +2285,14 @@ export default function ParticipantList({ eventId, publicBase = null, register =
             <div className={styles.bar}>
               <FindField id="roster-search" label="이름·소속·연락처로 찾기" placeholder="이름·소속·연락처" value={query} onValue={setQuery} className={styles.find} />
               <ProductButton type="button" id="roster-filter-toggle" variant="secondary" aria-haspopup="dialog" icon={<FilterIcon />} onClick={() => setFiltersOpen(true)}>
-                필터{badgeCount > 0 ? <span className={styles.filterCount}>{badgeCount}<span className="sr-only">개 걸림: {advancedSummary}</span></span> : null}
+                필터{badgeCount > 0 ? <>{" "}<span className={styles.filterCount}>{badgeCount}</span><span className="sr-only"> 걸림: {advancedSummary}</span></> : null}
               </ProductButton>
               <span className={styles.tools}>
-                {canMutateStatus && !phoneView ? <ProductButton type="button" variant="secondary" icon={<UploadIcon />} onClick={() => setImportOpen(true)}>명단 가져오기</ProductButton> : null}
+                {canMutateStatus && !phoneView ? <ProductButton id="roster-import-open" type="button" variant="secondary" icon={<UploadIcon />} onClick={() => setImportOpen(true)}>명단 가져오기</ProductButton> : null}
                 <RowMenu name="명단" items={[
                   ...(canMutateStatus && phoneView ? [{ key: "import", label: "명단 가져오기", onSelect: () => setImportOpen(true) }] : []),
-                  { key: "xlsx", label: exporting ? "엑셀 만드는 중…" : `엑셀 내보내기 · ${visiblePeople.length}명`, disabled: exporting || rosterUnavailable || Boolean(state.exportIssue), onSelect: () => void exportXlsx() },
-                  { key: "csv", label: `CSV 내보내기 · ${visiblePeople.length}명`, disabled: rosterUnavailable || Boolean(state.exportIssue), onSelect: exportCsv },
+                  { key: "xlsx", label: exporting ? "엑셀 만드는 중…" : `엑셀 내보내기 · ${many(visiblePeople.length, "명")}`, disabled: exporting || rosterUnavailable || Boolean(state.exportIssue), onSelect: () => void exportXlsx() },
+                  { key: "csv", label: `CSV 내보내기 · ${many(visiblePeople.length, "명")}`, disabled: rosterUnavailable || Boolean(state.exportIssue), onSelect: exportCsv },
                 ]} />
               </span>
             </div>
@@ -2303,11 +2305,11 @@ export default function ParticipantList({ eventId, publicBase = null, register =
                 label: preset.label,
                 // 0은 적지 않는다: 볼 사람이 있을 때만 숫자가 붙는다.
                 count: preset.key === "all" || preset.count > 0 ? preset.count : undefined,
-                srLabel: `${preset.label} ${preset.count}명`,
+                srLabel: `${preset.label} ${many(preset.count, "명")}`,
               }))}
               aside={
                 // 나중에 나타나는 수도 읽히도록 자리는 늘 둔다.
-                <span role="status">{badgeCount > 0 || search ? `${visiblePeople.length}명 찾음` : ""}</span>
+                <span role="status">{badgeCount > 0 || search ? `${many(visiblePeople.length, "명")} 찾음` : ""}</span>
               }
             />
           </>
@@ -2335,9 +2337,9 @@ export default function ParticipantList({ eventId, publicBase = null, register =
                         {canAssignGroup ? <label className={styles.pick}><input type="checkbox" aria-label={`${person.name} 고르기`} checked={effectiveIds.has(person.id)} onChange={() => togglePerson(person.id)} /></label> : null}
                         <button type="button" className={styles.card} data-roster-detail={person.id} aria-haspopup="dialog" onClick={() => openDetails(person.id)}>
                           <span className={styles.cardTop}><strong id={`roster-name-${person.id}`}>{person.name}</strong><StatusPill tone={statusTone(person.status)} dot>{statusLabel(person.status)}</StatusPill></span>
-                          <small>{identityOrg(person)}{[phoneTailUnlessShown(person), presenceLabel(person)].filter(Boolean).map((fact) => <Fragment key={fact}> · <span className={styles.oneLine}>{fact}</span></Fragment>)}</small>
+                          <small>{identityOrg(person)}{[phoneTailUnlessShown(person), presenceLabel(person)].filter(Boolean).map((fact) => <Fragment key={fact}>{"\u00a0· "}<span className={styles.oneLine}>{fact}</span></Fragment>)}</small>
                           {answers ? <small className={styles.cardMore}>{answers}</small> : null}
-                          {rowFlags(person).map((flag) => <small key={flag} className={styles.flag}>{flag}</small>)}
+                          {[...new Set([...rowFlags(person), ...(ticketFilter ? [ticketReviewLabel(person.ticketReview)] : [])])].map((flag) => <small key={flag} className={styles.flag}>{flag}</small>)}
                           <span className="sr-only">자세히 보기</span>
                         </button>
                         <span className={styles.rowActions}>{rowApproveButton(person)}{rowEntryButton(person)}<RowMenu name={person.name} items={rowItems(person)} /></span>
@@ -2419,8 +2421,8 @@ export default function ParticipantList({ eventId, publicBase = null, register =
         )}
         {canAssignGroup && (effectiveSelection.length > 0 || hiddenSelectedCount > 0) ? (
           <SelectionBar count={handoffIds.length} phone={phoneView} actions={selectionActions} notes={selectionNotes} onClear={clearSelection}
-            scope={[hiddenSelectedCount ? `지금 보기에 ${effectiveSelection.length}명` : "", hiddenSelectedCount ? `보기 밖 ${hiddenSelectedCount}명` : "", !hiddenSelectedCount && otherPageSelectedCount > 0 ? `다른 쪽 ${otherPageSelectedCount}명 포함` : ""].filter(Boolean).join(" · ") || undefined}
-            all={visiblePeople.length > effectiveSelection.length ? { label: `${visiblePeople.length}명 모두 고르기`, onPress: selectVisible } : null} />
+            scope={[hiddenSelectedCount ? `지금 보기에 ${many(effectiveSelection.length, "명")}` : "", hiddenSelectedCount ? `보기 밖 ${many(hiddenSelectedCount, "명")}` : "", !hiddenSelectedCount && otherPageSelectedCount > 0 ? `다른 쪽 ${many(otherPageSelectedCount, "명")} 포함` : ""].filter(Boolean).join(" · ") || undefined}
+            all={visiblePeople.length > effectiveSelection.length ? { label: `${many(visiblePeople.length, "명")} 모두 고르기`, onPress: selectVisible } : null} />
         ) : null}
       </div>
       {confirmAction.dialog}
@@ -2544,7 +2546,7 @@ export default function ParticipantList({ eventId, publicBase = null, register =
             {sheetView.showReward || personRewardList.length ? (
               <section className={styles.sheetSection} aria-labelledby={`sheet-reward-${selectedPerson.id}`}>
                 <div className={styles.sheetHead}>
-                  <h3 id={`sheet-reward-${selectedPerson.id}`}>경품{personRewardList.length ? ` ${personRewardList.length}개` : ""}</h3>
+                  <h3 id={`sheet-reward-${selectedPerson.id}`}>경품{personRewardList.length ? ` ${many(personRewardList.length, "개")}` : ""}</h3>
                   {sheetView.showReward ? <ProductButton type="button" variant="ghost" endContent={<ChevronRightIcon />} disabled={unconfirmedReward}
                     onClick={() => setRewardTarget(pendingRewardRef.current?.uncertain ? pendingRewardRef.current.target : selectedPerson)}>경품 등록</ProductButton> : null}
                 </div>
@@ -2599,7 +2601,7 @@ export default function ParticipantList({ eventId, publicBase = null, register =
                 </label>
               ) : null}
               {failure && selectedPerson.id === statusFeedbackId ? null : selectedPerson.presenceUnknown && canMutateStatus ? (
-                sheetAction === "reconcile" ? null : <p role="note" className={styles.sheetNote}>출입 기록을 읽지 못했습니다. 「입장·퇴장」에서 확인해 주세요.</p>
+                sheetAction === "reconcile" ? null : <p role="note" className={styles.sheetNote}>출입 기록을 읽지 못했습니다. {sheetView.showReconcileRow ? "「출입 상태 확인」을 눌러 확인해 주세요." : "입장·퇴장 권한이 있는 사람에게 알려 주세요."}</p>
               ) : selectedPerson.inside && canMutateStatus ? (
                 <p role="note" className={styles.sheetNote}>지금 안에 있는 사람입니다. 신청 상태를 바꾸거나 취소하려면 먼저 퇴장 처리해 주세요.</p>
               ) : null}
@@ -2649,7 +2651,7 @@ export default function ParticipantList({ eventId, publicBase = null, register =
             ? { ...person, ticketRevision } : person),
         } : current)} /> : null}
       {bulkCancelTargets ? <BulkCancelDialog key={`${eventId}-cancel`} eventId={eventId} targets={bulkCancelTargets} onClose={() => setBulkCancelTargets(null)} onRefresh={() => load(true)} onResolved={(ids) => {
-        setSelectedIds((current) => current.filter((id) => !ids.includes(id))); setBulkCancelTargets(null); setNotice(`${ids.length}명의 신청을 취소했습니다.`);
+        setSelectedIds((current) => current.filter((id) => !ids.includes(id))); setBulkCancelTargets(null); setNotice(`${many(ids.length, "명")}의 신청을 취소했습니다.`);
       }} /> : null}
       {addOpen ? (
         <ConsoleDialog

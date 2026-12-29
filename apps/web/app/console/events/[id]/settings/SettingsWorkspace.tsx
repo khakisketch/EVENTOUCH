@@ -10,12 +10,12 @@ import ProductButton from "../../../../ui/ProductButton";
 import ProductLink from "../../../../ui/ProductLink";
 import { canWriteEvent } from "../../../../../lib/event-capabilities";
 import BigRows, { BigRow } from "../../../console-ui/BigRows";
-import ConsoleNotice from "../../../console-ui/ConsoleNotice";
 import ConsolePage from "../../../console-ui/ConsolePage";
 import ConsoleStatePanel from "../../../console-ui/ConsoleStatePanel";
 import { useBoardData } from "../live-board/use-board-data";
 import { useRunCommand } from "../live-board/use-run-command";
 import { parseNotices, phoneStateOf } from "../notices/notice-model";
+import PageNotices from "../PageNotices";
 import { useSettling } from "../to-screen/use-settling";
 import BasicsSteps from "./BasicsSteps";
 import LookDialog from "./LookDialog";
@@ -46,7 +46,7 @@ function oldAddress(url: URL): { go: string } | { open: Part } | null {
 
 export default function SettingsWorkspace({ eventId }: { eventId: string }) {
   const router = useRouter();
-  const { state, reload } = useBoardData(eventId, FAILED, POLL_MS);
+  const { state, reload, stale } = useBoardData(eventId, FAILED, POLL_MS);
   const send = useRunCommand(eventId);
   const [part, setPart] = useState<Part | null>(null);
   const [done, setDone] = useState("");
@@ -100,9 +100,7 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
   const shared = { eventId, settling, send, onSaved: saved, onClose: close };
   return (
     <ConsolePage pageId="settings" eventId={eventId}>
-      {archived ? <ConsoleNotice tone="info" role="status">보관한 행사라 고칠 수 없습니다.</ConsoleNotice>
-        : !Object.values(allowed).some(Boolean) ? <ConsoleNotice tone="info" role="status">이 계정은 볼 수만 있습니다. 고치려면 담당 운영자에게 권한을 요청하세요.</ConsoleNotice> : null}
-      <div aria-live="polite" aria-atomic="true">{done ? <ConsoleNotice tone="success" role="status" action={{ label: "닫기", onClick: () => setDone("") }}>{done}</ConsoleNotice> : null}</div>
+      <PageNotices done={done} onClear={() => setDone("")} stale={stale} onReload={reload} archived={archived} locked={!Object.values(allowed).some(Boolean) && "고치려면"} />
       <div className={styles.page}>
         <BigRows label="행사 설정" tall>
           {rows.map((row, index) => (

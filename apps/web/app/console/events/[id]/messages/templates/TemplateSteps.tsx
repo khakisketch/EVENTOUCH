@@ -10,6 +10,7 @@ import StepDialog, { QUIT_EDITING, QUIT_MAKING, type StepAction } from "../../..
 import { StepAdd, StepChips, StepChoice, StepInput, StepLine, StepNote, StepTextarea } from "../../../../console-ui/StepParts";
 import EventAsk from "../../EventAsk";
 import type { Call } from "../../operations/gate-model";
+import { movedKey, movedWords } from "../../moved-answer";
 import { useEventSteps } from "../../use-event-steps";
 import messageLook from "../MessageScreens.module.css";
 import { ALIMTALK_BUTTON_LIMIT, ALIMTALK_BUTTON_TARGETS, ALIMTALK_CATEGORIES, ALIMTALK_STARTERS, TEMPLATE_VARIABLE_NAMES, alimtalkReviewView, openRevisionOf, parseTemplate, type AlimtalkStarter, type Template, type TemplateButton } from "../shared/message-model";
@@ -29,7 +30,7 @@ type Shared = {
 };
 
 const GONE = "다른 곳에서 이 템플릿을 삭제했습니다. 창을 닫고 다시 확인해 주세요.";
-const withTemplate = (id: string, callsOf: (template: Template) => Call[]) => (latest: TemplateFacts): Call[] | string => {
+const withTemplate = (id: string, callsOf: (template: Template) => Call[] | string) => (latest: TemplateFacts): Call[] | string => {
   const template = latest.templates.find((one) => one.id === id);
   return template ? callsOf(template) : GONE;
 };
@@ -128,7 +129,10 @@ function Answers({ eventId, seed, opened, way, asking = false, onClose, onChange
   async function answer(patch: Partial<TemplateWords>, to?: Step) {
     if (busy) return;
     if (!template) { setMade({ ...made, ...patch }); go(to ?? (reviewing ? "all" : after(patch))); return; }
-    const done = await run(withTemplate(template.id, (latest) => saveCalls(latest, { ...wordsOf(latest), ...patch })));
+    const done = await run(withTemplate(template.id, (latest) => {
+      const words = wordsOf(latest), moved = movedKey(now, words, patch);
+      return moved ? movedWords(moved === "name" ? words.name : moved === "description" ? words.description : moved === "body" ? firstLine(words.body) : "") : saveCalls(latest, { ...words, ...patch });
+    }));
     if (!done) return;
     setHeld(parseTemplate(done.data.template) ?? held);
     go(to ?? "all");

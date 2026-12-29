@@ -147,10 +147,13 @@ function resultLine(campaign: Campaign): string {
   return `${people(all)} 중 ${[arrived ? `${people(arrived)} 도착` : "", failed ? `${people(failed)} 실패` : "", rest ? `${people(rest)} 확인 중` : ""].filter(Boolean).join(", ")}.${failed ? " 까닭은 아래 이름마다 적혀 있습니다." : ""}`;
 }
 
+/** 도착했는지 발송 업체에 물어볼 수 있다(「도착 결과 확인」 버튼이 있다). */
+export const canAskArrival = (campaign: Campaign): boolean => !campaign.genericTransport && (campaign.status === "SENDING" || campaign.status === "PARTIAL");
+
 /** 지금 어떻게 됐는지 한 문장. */
 export function sentStory(campaign: Campaign, input: { nowMs: number; blocked: Blocked | undefined; /** 서버가 예약을 스스로 보낼 수 있다. */ autoReady: boolean }): string {
   if (campaign.submissionUnconfirmed) {
-    return `발송 업체가 받았는지 확인하지 못했습니다. 이미 나갔을 수 있으니 같은 안내를 다시 보내지 ${campaign.genericTransport ? "마세요." : "말고 「도착 결과 확인」을 눌러 주세요."}`;
+    return `발송 업체가 받았는지 확인하지 못했습니다. 이미 나갔을 수 있으니 같은 안내를 다시 보내지 말고 ${canAskArrival(campaign) ? "「도착 결과 확인」을 눌러 주세요." : "발송 업체의 발송 내역에서 확인해 주세요."}`;
   }
   if (unmatched(campaign)) return "일부는 누구에게 도착했는지 구분하지 못했습니다. 발송 업체의 발송 내역과 명단의 연락처를 견주어 보세요.";
   switch (campaign.status) {
@@ -203,7 +206,7 @@ export function sentNotes(campaign: Campaign, input: { nowMs: number; blocked: B
   const open = campaign.status === "SCHEDULED" || campaign.status === "NEEDS_CONNECTION";
   if (input.blocked && !(open && brokenTime(campaign))) notes.push(blockedNote(campaign, input.blocked));
   add(campaign.scheduleFollow === "MOVED" && campaign.status === "SCHEDULED", "moved", "행사 날짜가 바뀌어 보낼 때도 함께 옮겼습니다.");
-  add(open && !campaign.simulate && !campaign.recipientRoutingReviewed && !input.blocked, "legacy", "예전에 만든 것이라 그사이 받는 사람이 바뀌었는지 확인할 수 없습니다. 보내기 전에 명단을 확인해 주세요.", "roster");
+  add(open && !campaign.simulate && !campaign.recipientRoutingReviewed && !input.blocked, "legacy", `예전에 만든 것이라 그사이 받는 사람이 바뀌었는지 확인할 수 없습니다. ${campaign.status === "SCHEDULED" && campaign.scheduleMode === "AUTO" ? "정한 시각에 그대로 나가니 그 전에" : "보내기 전에"} 명단을 확인해 주세요.`, "roster");
   const stuck = campaign.status === "SENDING";
   add(campaign.recipientChangeCount > 0 && (stuck || campaign.status === "FAILED"), "changed", stuck ? "받는 사람이 바뀌어 다시 보내기를 멈췄습니다. 앞서 보낸 것이 나갔는지는 발송 업체에서 확인해 주세요."
     : "보내기 직전에 받는 사람의 정보가 바뀌었습니다. 받는 사람을 다시 확인하고 새로 보내 주세요.");

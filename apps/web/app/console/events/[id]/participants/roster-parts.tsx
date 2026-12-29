@@ -10,6 +10,7 @@ import ConsoleDialog from "../../../console-ui/ConsoleDialog";
 import { XIcon } from "../../../console-ui/ConsoleIcons";
 import RowMenu from "../../../console-ui/RowMenu";
 import styles from "./participants.module.css";
+import { many } from "../../../../../lib/count-words";
 
 export type FilterGroup = { key: string; label: string; value: string; options: { value: string; label: string }[]; onChange: (value: string) => void };
 
@@ -67,7 +68,7 @@ export function SelectionBar({ count, scope, notes, phone, actions, all, onClear
   return (
     <div className={styles.selection} role="group" aria-label="고른 참가자에게 할 일" data-selection-bar="">
       <div className={styles.selectionTop}>
-        <p role="status" id="roster-selection-count" className={styles.selectionCount}><b>{`${count}명 선택`}</b>{scope ? <small>{scope}</small> : null}</p>
+        <p role="status" id="roster-selection-count" className={styles.selectionCount}><b>{`${many(count, "명")} 선택`}</b>{scope ? <small>{scope}</small> : null}</p>
         {all ? <button type="button" className={styles.selectionText} onClick={all.onPress}>{all.label}</button> : null}
         <span className={styles.selectionActions}>
           {shown.map((action) => action.href !== undefined && !action.disabled
@@ -86,7 +87,7 @@ export function SelectionBar({ count, scope, notes, phone, actions, all, onClear
 export function RosterPager({ from, to, total, page, pages, onPage }: { from: number; to: number; total: number; page: number; pages: number; onPage: (page: number) => void }) {
   return (
     <nav aria-label="참가자 목록 쪽" className={styles.pager}>
-      <span role="status" id="roster-page-position">{`${from}–${to} / ${total}명`}</span>
+      <span role="status" id="roster-page-position">{`${from}–${to} / ${many(total, "명")}`}</span>
       <span>
         <ProductButton type="button" id="roster-previous-page" variant="secondary" disabled={page <= 1} onClick={() => onPage(page - 1)}>이전</ProductButton>
         <span className={styles.pagerNow}><span className="sr-only">지금 </span>{page} / {pages}<span className="sr-only">쪽</span></span>

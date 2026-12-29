@@ -754,6 +754,7 @@ export default function TeamWorkspace() {
             <div className={teamStyles.accountActions}>
               <RevokeInviteButton
                 invitationId={inviteRow.id}
+                name={inviteRow.name}
                 onUnsettled={(next) => { inviteActionRef.current = next; }}
                 onDone={() => {
                   setInviteViewId(null);
@@ -1077,14 +1078,14 @@ function EventPermissionEditor({
 
   const editingAccount = editingId ? managerAccounts.find((account) => account.id === editingId) ?? null : null;
   const SCOPE_GROUPS: { label: string; scopes: string[] }[] = [
-    { label: "참가자·화면", scopes: ["participants", "page"] },
-    { label: "프로그램·현장", scopes: ["programs", "onsite", "booth"] },
-    { label: "메시지·결과·설정", scopes: ["messages", "results", "settings"] },
+    { label: "참가자와 화면", scopes: ["participants", "page"] },
+    { label: "이벤트와 현장", scopes: ["programs", "onsite", "booth"] },
+    { label: "문자, 결과, 설정", scopes: ["messages", "results", "settings"] },
   ];
   const draftLevel = customOpen ? "custom" : grantLevel(draft);
   const levelOptions: { level: "all" | "nosettings" | "readonly"; name: string; note: string; filled: number }[] = [
     { level: "all", name: "전체", note: "이 행사의 모든 것을 바꿀 수 있습니다", filled: WRITE_SCOPE_IDS.length },
-    { level: "nosettings", name: "설정 제외", note: "행사 설정(정보·기능·진행 단계)을 제외한 모든 것을 바꿀 수 있습니다", filled: NO_SETTINGS_SCOPES.length },
+    { level: "nosettings", name: "설정 제외", note: "행사 이름·날짜, 문의처, 진행 단계만 빼고 모두 바꿀 수 있습니다", filled: NO_SETTINGS_SCOPES.length },
     { level: "readonly", name: "읽기 전용", note: "볼 수만 있습니다", filled: 0 },
   ];
 
@@ -2116,13 +2117,16 @@ function ResetDialog({
 
 function RevokeInviteButton({
   invitationId,
+  name,
   onDone,
   onUnsettled,
 }: {
   invitationId: string;
+  name: string;
   onDone: () => void;
   onUnsettled?: (state: UnsettledState) => void;
 }) {
+  const [confirming, setConfirming] = useState(false);
   const [revoking, setRevoking] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [retryable, setRetryable] = useState(false);
@@ -2229,11 +2233,22 @@ function RevokeInviteButton({
         type="button"
         className="button button-danger"
         disabled={revoking}
-        onClick={() => void run()}
+        onClick={() => { setFailure(null); setConfirming(true); }}
       >
-        {revoking ? "철회 중입니다" : retryable ? "같은 요청으로 다시 시도" : "초대 철회"}
+        {retryable ? "같은 요청으로 다시 시도" : "초대 철회"}
       </ProductButton>
-      {failure ? <small role="alert" className={teamStyles.inlineAlert}> {failure}</small> : null}
+      {confirming ? (
+        <ConsoleConfirm
+          question={`${name}님의 초대를 철회할까요?`}
+          summary="이미 보낸 링크로는 들어올 수 없게 됩니다. 다시 부르려면 새로 초대하세요."
+          confirmLabel={retryable ? "같은 요청으로 다시 시도" : "초대 철회"}
+          tone="danger"
+          busy={revoking}
+          error={failure}
+          onConfirm={() => void run()}
+          onCancel={() => { if (!revokingRef.current) setConfirming(false); }}
+        />
+      ) : null}
     </span>
   );
 }

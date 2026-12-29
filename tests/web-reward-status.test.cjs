@@ -19,7 +19,7 @@ function loadModule() {
   return sandbox.exports;
 }
 
-const { rewardParticipantIssue, rewardBucket, countRewardAttention, confirmsRewardCommand } = loadModule();
+const { rewardParticipantIssue, rewardBucket, countRewardAttention, confirmsRewardCommand, answersReward } = loadModule();
 
 const person = (overrides = {}) => ({ id: 'p1', status: 'APPROVED', ...overrides });
 
@@ -91,5 +91,6 @@ test('a handout, an undo and a cancel are confirmed only by an answer about the 
   assert.equal(confirmsRewardCommand('reward.unreceive', { id: 'r1' }, answer('CANCELLED')), true, 'a broken booth goal cannot be handed out again');
   assert.equal(confirmsRewardCommand('reward.cancel', { id: 'r1' }, answer('CANCELLED')), true);
   assert.equal(confirmsRewardCommand('reward.cancel', { id: 'r1' }, {}), false);
+  assert.deepEqual(['reward.fulfill', 'reward.unreceive', 'reward.cancel', 'reward.assign', 'toString'].map(answersReward), [true, true, true, false, false], 'only answers that can be compared are compared');
   assert.equal(confirmsRewardCommand('reward.create', { id: 'r1' }, answer('READY')), false, 'the shared receipt guard confirms the others');
 });

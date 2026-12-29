@@ -7,10 +7,10 @@ import type { BoardCard, BoardPick, BoardProgram, BoardSource, BoardTier, Step }
 export type RunAct =
   /** 명령을 보낸다. show는 지금 이 이벤트가 나오는 화면들에 띄운다. follow = 그 뒤에 이어서 볼 카드. */
   | { do: "steps"; steps: Step[]; follow?: string }
-  /** 되돌릴 수 없는 마감: 먼저 묻는다. */
-  | { do: "ask"; question: string; sub: string; stay: string; go: string; steps: Step[] }
-  /** 돌리기 · 멈추기(그 순간 서버가 뽑는다) · 돌리기 취소 · 화면 없이 바로 뽑기 */
-  | { do: "spin" } | { do: "cancelSpin" } | { do: "stop"; count: number } | { do: "draw"; count: number }
+  /** 되돌릴 수 없는 일(마감, 화면 없이 뽑기): 먼저 묻는다. of = 이 질문이 맞는 상태. 묻는 동안 달라지면 질문을 거둔다. */
+  | { do: "ask"; question: string; sub: string; stay: string; go: string; steps: Step[]; of?: string }
+  /** 돌리기 · 멈추기(그 순간 서버가 뽑는다) · 돌리기 취소 */
+  | { do: "spin" } | { do: "cancelSpin" } | { do: "stop"; count: number }
   /** 다음 등수로: 화면을 「n등을 뽑을 차례」로 바꾼다. */
   | { do: "arm"; steps: Step[] }
   /** 자리에 없는 사람 고르기 → 당첨 취소 → 다시 뽑기 */
@@ -43,6 +43,11 @@ export type RunFacts = {
 const LOWER: RunButton = { label: "내리기", act: { do: "lower" } };
 const RUN_MAX = 20;
 
+/** 끝난 것: 나오는 화면이 없으면 「나오고 있습니다」라고 하지 않고, 내릴 것도 없다. */
+const ended = (facts: RunFacts, showing: string, over: string, note: string): RunView => (facts.shown
+  ? { title: showing, note, primary: LOWER }
+  : { title: over, note, primary: { label: "닫기", act: { do: "close" } }, link: { label: "화면에 띄우기", act: { do: "where" } } });
+
 function drawView(program: BoardProgram, facts: RunFacts): RunView {
   const away: RunButton = facts.shown ? LOWER : { label: "화면에 띄우기", act: { do: "where" } };
   const spin = facts.onTv && facts.canSpin;
@@ -68,6 +73,14 @@ function drawView(program: BoardProgram, facts: RunFacts): RunView {
   const valid = program.picks.filter((pick) => !pick.cancelled);
   const last = valid[valid.length - 1];
   const { tier, left } = facts.next(program);
+  /** 화면 없이 뽑는 것은 무대에서 이어 가는 일이 아니라서 먼저 묻는다. 이미 뽑혔으면(응답을 놓쳤거나 다른 사람이 뽑았으면) 이 질문은 거둔다. */
+  const quiet = (): RunAct => {
+    const count = countOf(program, facts);
+    return {
+      do: "ask", of: `${program.winners}`, question: `${tier ? `${tier.name} ` : ""}당첨자 ${count}${unit}을 지금 뽑을까요?`, sub: "TV에는 나오지 않습니다. 뽑으면 바로 당첨으로 기록됩니다.", stay: "취소", go: "뽑기",
+      steps: [{ command: "draw.program.run", payload: { id: program.id, expectedRevision: program.revision, count } }],
+    };
+  };
   if (last && facts.armedAt !== program.winners) {
     const same = valid.filter((pick) => pick.tier === last.tier).reverse();
     const lastTier = program.tiers.find((item) => (item.prize ? `${item.name} ${item.prize}`.slice(0, 80) : item.name) === last.tier);
@@ -78,7 +91,7 @@ function drawView(program: BoardProgram, facts: RunFacts): RunView {
     const names = same.map((pick) => pick.name).reverse();
     const hint = `당첨 ${names.length > 3 ? `${names.slice(-3).join(", ")} 외 ${names.length - 3}${unit}` : names.join(", ")}`;
     if (facts.over) return { title, note: "추첨이 모두 끝났습니다.", hint, aside: absent, primary: facts.shown ? LOWER : { label: "닫기", act: { do: "close" } }, link: { label: "경품 지급하러 가기", act: { do: "rewards" } } };
-    const go = (label: string): RunButton => ({ label, act: spin ? { do: "spin" } : { do: "draw", count: countOf(program, facts) } });
+    const go = (label: string): RunButton => ({ label, act: spin ? { do: "spin" } : quiet() });
     if (again || !tier) {
       return { title, note: `${name ? `${name}은 ` : ""}${left}${unit} 더 뽑습니다.`, hint, aside: absent, primary: go(program.atOnce && left > 1 ? `${left}${unit} 더 뽑기` : `${name ? `${name} ` : ""}한 ${program.company ? "곳" : "명"} 더 뽑기`), link: away, ...(spin ? { keys: true } : {}) };
     }
@@ -93,7 +106,7 @@ function drawView(program: BoardProgram, facts: RunFacts): RunView {
     title: tier ? `${tier.name}을 뽑을 차례입니다` : "당첨자를 뽑을 차례입니다",
     note: none ? `지금 뽑을 수 있는 ${program.company ? "업체가" : "사람이"} 없습니다.` : `${people} ${left}${unit}을 ${left > 1 && !program.atOnce ? (program.company ? "하나씩 " : "한 명씩 ") : ""}뽑습니다.${spin && !program.winners ? " 스페이스 키로도 돌리고 멈출 수 있습니다." : ""}`,
     ...(spin && !none ? { keys: true } : {}),
-    primary: { label: spin ? "돌리기" : "화면 없이 뽑기", disabled: none, act: spin ? { do: "spin" } : { do: "draw", count: countOf(program, facts) } }, link: away,
+    primary: { label: spin ? "돌리기" : "화면 없이 뽑기", disabled: none, act: spin ? { do: "spin" } : quiet() }, link: away,
   };
 }
 
@@ -105,7 +118,7 @@ export function countOf(program: BoardProgram, facts: Pick<RunFacts, "next">): n
 function quizView(card: BoardCard, source: BoardSource, facts: RunFacts): RunView {
   const live = source.quizLive;
   const away: RunButton = facts.shown ? LOWER : { label: "화면에 띄우기", act: { do: "where" } };
-  if (facts.over || !live?.active) return { title: "순위가 나오고 있습니다", note: "퀴즈가 모두 끝났습니다.", primary: LOWER };
+  if (facts.over || !live?.active) return ended(facts, "순위가 나오고 있습니다", "퀴즈를 마쳤습니다", "퀴즈가 모두 끝났습니다.");
   const next: Step = { command: "quiz.live.next", payload: { expectedRevision: live.revision } };
   const quiz = source.quizzes.find((item) => item.id === live.moduleIds[live.index]);
   if (live.phase === "INTRO") return { title: "곧 시작한다고 나오고 있습니다", note: `모두 ${live.moduleIds.length}문제입니다. 스페이스 키나 발표용 리모컨으로도 넘길 수 있습니다.`, primary: { label: "첫 번째 문제 내기", act: { do: "steps", steps: [next] } }, link: away, keys: true };
@@ -142,7 +155,7 @@ export function runView(card: BoardCard, source: BoardSource, facts: RunFacts): 
   if (card.kind === "poll" || card.kind === "teamVote") {
     const people = card.kind === "poll" ? module?.received ?? 0 : source.vote?.voters ?? 0;
     const close: Step[] = card.kind === "poll" ? status("CLOSED") : [{ command: "vote.config.save", payload: { status: "CLOSED", resultsPublished: true } }];
-    if (facts.over) return { title: "투표 결과가 나오고 있습니다", note: `모두 ${people}명이 투표했습니다.`, primary: LOWER };
+    if (facts.over) return ended(facts, "투표 결과가 나오고 있습니다", "투표를 마감했습니다", `모두 ${people}명이 투표했습니다.`);
     if (card.kind === "teamVote" && source.vote?.status === "CLOSED") return { title: "투표를 마감했습니다", note: `모두 ${people}명이 투표했습니다. 결과는 아직 보이지 않습니다.`, primary: { label: "결과 보여 주기", act: { do: "steps", steps: [{ command: "vote.config.save", payload: { resultsPublished: true } }, ...(facts.onTv ? [{ show: { type: "vote" } }] : [])] } }, link: away };
     return {
       title: "투표를 받고 있습니다", note: `${people}명이 투표했습니다.`, link: away,

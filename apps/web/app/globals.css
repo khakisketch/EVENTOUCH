@@ -3251,7 +3251,7 @@ svg.console-brand-mark {
   }
 
   /* A dialog opened inside a sticky page block cannot rise above the handle by itself. */
-  body:has(.dialog-backdrop, dialog[open]) .console-rail-toggle {
+  body:has(.dialog-backdrop:not([hidden]), dialog[open]) .console-rail-toggle {
     visibility: hidden;
   }
 

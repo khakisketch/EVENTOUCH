@@ -1,10 +1,16 @@
 "use client";
 
 
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { ReactNode, RefObject } from "react";
 import { XIcon } from "./ConsoleIcons";
 import styles from "./console-ui.module.css";
+
+/**
+ * 작업 중인 조직이 바뀌어 화면이 잠겼는지. 열려 있던 창이 그 안내와 되돌리는 버튼을 덮지 않도록 잠긴 동안에는 감추고,
+ * 풀리면 쓰던 그대로 다시 보인다.
+ */
+export const DialogsHeldContext = createContext(false);
 
 type ConsoleDialogProps = {
   /** A node is allowed so a short heading can carry a visually hidden qualifier (the participant's name). */
@@ -87,6 +93,12 @@ type ModalStackEntry = {
 // `.dialog-backdrop` in globals.css.
 const BACKDROP_Z_INDEX = 60;
 const modalDialogStack: ModalStackEntry[] = [];
+
+/** 창을 연 단추. 창이 떠 있는 동안 새로 그려졌으면(화면 폭이 바뀌어 단추가 사라졌다 돌아온 때) 같은 id의 단추로 돌아간다. */
+function stillThere(opener: HTMLElement | null | undefined): HTMLElement | null {
+  if (!opener) return null;
+  return opener.isConnected ? opener : opener.id ? document.getElementById(opener.id) : null;
+}
 /** 열려 있는 「하나씩 묻기」 창의 수. 다음 질문이 다른 컴포넌트여도 같은 창이 이어지는 것처럼 보이게 한다. */
 let openStepDialogs = 0;
 
@@ -147,6 +159,9 @@ export default function ConsoleDialog({
   canCloseRef.current = canClose;
   const initialFocusRefHolder = useRef(initialFocusRef);
   initialFocusRefHolder.current = initialFocusRef;
+  const held = useContext(DialogsHeldContext);
+  const heldRef = useRef(held);
+  heldRef.current = held;
 
   // Stack registration: only the topmost dialog answers Escape, Tab and backdrop.
   const stackEntryRef = useRef<ModalStackEntry | null>(null);
@@ -219,8 +234,8 @@ export default function ConsoleDialog({
 
     const onKeyDown = (event: KeyboardEvent) => {
       // A covered dialog never answers Escape or Tab while another modal
-      // dialog is above it.
-      if (!isModalStackTop(entry)) return;
+      // dialog is above it, and a held one leaves the keyboard to the page.
+      if (heldRef.current || !isModalStackTop(entry)) return;
       if (event.key === "Escape") {
         event.preventDefault();
         requestCloseRef.current();
@@ -276,14 +291,25 @@ export default function ConsoleDialog({
       // unmount; a dialog removed from underneath leaves focus with the
       // dialog above it instead of yanking it back to the page behind.
       if (index === modalDialogStack.length) {
-        const target = previouslyFocused && previouslyFocused.isConnected ? previouslyFocused : entry.inheritedFocus;
-        if (target && target.isConnected) target.focus();
+        (stillThere(previouslyFocused) ?? stillThere(entry.inheritedFocus))?.focus();
       }
     };
   }, []);
 
+  // 감춘 동안에는 뒤 화면을 굴리고 누를 수 있어야 한다. 다시 보일 때 맨 위 창이 초점을 돌려받는다.
+  useEffect(() => {
+    if (!held) return;
+    document.body.style.overflow = modalDialogStack[0]?.restoreOverflow ?? "";
+    return () => {
+      if (!modalDialogStack.length) return;
+      document.body.style.overflow = "hidden";
+      if (stackEntryRef.current && isModalStackTop(stackEntryRef.current)) dialogRef.current?.focus();
+    };
+  }, [held]);
+
   return (
     <div
+      hidden={held}
       className={stage ? `dialog-backdrop ${styles.stageBackdrop}` : steps ? `dialog-backdrop ${styles.stepsBackdrop}` : "dialog-backdrop"}
       data-continued={continued || undefined}
       onClick={(event) => {

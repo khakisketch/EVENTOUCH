@@ -1279,8 +1279,8 @@ export default function ThemeWorkspace({ eventId, publicBase = null }: { eventId
       setNotice(isPublicEventStage(latest.eventStage)
         ? "게시했습니다. 이 행사를 보는 참가자에게 새 디자인이 적용되었습니다."
         : latest.eventStage === "DRAFT"
-          ? "참가자 페이지 설정을 게시했습니다. 행사가 기획 단계라 참가자에게 공개되지 않습니다. 운영 준비로 전환한 뒤 공개됩니다."
-          : "참가자 페이지 설정을 게시했습니다. 행사의 공개 상태를 확인하세요.");
+          ? "게시했습니다. 행사가 기획 단계라 참가자에게는 아직 보이지 않습니다. 행사 홈에서 「준비」로 바꾸면 보입니다."
+          : "게시했습니다. 행사가 참가자에게 공개되어 있는지 확인해 주세요.");
     } catch (error) {
       if (activeThemeEventRef.current !== eventId) return;
       if (!attempt.uncertain && isOrganizationContextBlock(error)) {

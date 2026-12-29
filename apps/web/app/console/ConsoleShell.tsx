@@ -23,6 +23,7 @@ import { takeConsoleAutoEntry } from "./console-auto-entry";
 import { useConsoleLeaveConfirmation, useConsoleLeaving } from "./console-draft-guard";
 import { unsavedInputOpen, useLiveReload } from "../../lib/live-changes";
 import { consoleFetch, invalidateConsoleReads, SESSION_EXPIRED_EVENT, subscribeConsoleFreshness, warmConsoleRead } from "../../lib/console-api";
+import { DialogsHeldContext } from "./console-ui/ConsoleDialog";
 import ConsoleNotice from "./console-ui/ConsoleNotice";
 import freshnessStyles from "./console-ui/freshness.module.css";
 import OrganizationSwitcher, { OrganizationContextNotice } from "../OrganizationSwitcher";
@@ -1547,10 +1548,12 @@ function ConsoleShellFrame({ children }: { children: React.ReactNode }) {
           ) : null}
           <fieldset disabled={organization.changed} className={freshnessStyles.contextLock}>
             <legend className="sr-only">{organization.context.organizationName} 작업 화면{organization.changed ? " · 작업 중인 조직이 바뀌어 잠김" : ""}</legend>
+            <DialogsHeldContext.Provider value={organization.changed}>
             <SectionTabsContext.Provider value={renderSectionTabs()}>
               {showCurrentEvent && eventId && shellData?.currentEventScreen && !organization.changed ? <EventScreenControl key={`${organization.context.organizationId}:${eventId}`} eventId={eventId} canDisplay={Boolean(shellData?.canDisplay && eventMeta?.stage !== "ARCHIVED")} /> : null}
               <div key={`${eventId ?? "organization"}:${pageRevision}`} className="console-route-content" inert={leaving} aria-busy={leaving || undefined}>{children}</div>
             </SectionTabsContext.Provider>
+            </DialogsHeldContext.Provider>
           </fieldset>
           </>}
         </main>

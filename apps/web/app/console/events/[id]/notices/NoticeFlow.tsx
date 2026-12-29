@@ -12,6 +12,7 @@ import NoticeColorPicker from "../NoticeColorPicker";
 import editorStyles from "../content/rich-editor.module.css";
 import { eventFileUrl, uploadPicture } from "../event-files";
 import { friendlyError, type Step, type Target } from "../live-board/live-board-model";
+import { movedWords, overLatest } from "../moved-answer";
 import { useRunCommand } from "../live-board/use-run-command";
 import TvPreview, { screenSrc } from "../to-screen/TvPreview";
 import WhereStep from "../to-screen/WhereStep";
@@ -159,7 +160,7 @@ function BodyField({ eventId, value, onValue, onUploading }: { eventId: string; 
     <>
       <span id="notice-body-label" className="sr-only">공지 내용</span>
       <RichEditor id="notice-body" labelledBy="notice-body-label" autoFocus value={value} onChange={onValue} imageSrc={(fileId) => eventFileUrl(eventId, fileId)}
-        uploadImage={async (file) => { onUploading(true); try { return await uploadPicture(eventId, file, { max: 600000, webp: true }); } finally { onUploading(false); } }} />
+        onBusy={onUploading} uploadImage={(file) => uploadPicture(eventId, file, { max: 600000, webp: true })} />
     </>
   );
 }
@@ -198,16 +199,18 @@ function WriteNotice({ eventId, onSave, onClose }: { eventId: string; onSave: (w
 type EditKey = "title" | "body" | "color";
 /** 「바꿀 것을 누르세요」 → 그 질문 하나만 다시 묻고 바로 저장한다. */
 function EditNotice({ eventId, notice, settling, onSave, onClose }: { eventId: string; notice: Notice; settling: boolean; onSave: (next: NoticeWords) => Promise<string>; onClose: () => void }) {
-  const [work, setWork] = useState<{ key: EditKey; words: NoticeWords } | null>(null);
+  /** seen = 질문을 연 때의 글. 그사이 다른 사람이 고친 것과 견준다. */
+  const [work, setWork] = useState<{ key: EditKey; words: NoticeWords; seen: NoticeWords } | null>(null);
   const [saved, setSaved] = useState<NoticeWords | null>(null);
   const [changedKey, setChangedKey] = useState<EditKey | "">("");
   const [busy, setBusy] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState("");
   // 방금 저장한 값은 다시 읽어 올 때까지 그대로 보인다.
-  const now: NoticeWords = settling && saved ? saved : notice;
+  const { title, body, pinned, color, textColor } = settling && saved ? saved : notice;
+  const now: NoticeWords = { title, body, pinned, color, textColor };
   if (!work) {
-    const line = (key: EditKey, label: string, value: string) => <StepLine label={label} value={value} changed={changedKey === key} disabled={busy} onPress={() => { setError(""); setChangedKey(""); setWork({ key, words: { title: now.title, body: now.body, pinned: now.pinned, color: now.color, textColor: now.textColor } }); }} />;
+    const line = (key: EditKey, label: string, value: string) => <StepLine label={label} value={value} changed={changedKey === key} disabled={busy} onPress={() => { setError(""); setChangedKey(""); setWork({ key, words: now, seen: now }); }} />;
     return (
       <StepDialog stepKey="edit" question={now.title} sub="바꿀 것을 누르세요." error={error} onClose={onClose}>
         {line("title", "제목", now.title)}
@@ -216,9 +219,9 @@ function EditNotice({ eventId, notice, settling, onSave, onClose }: { eventId: s
       </StepDialog>
     );
   }
-  const { key, words } = work;
+  const { key, words, seen } = work;
   const put = (next: Partial<NoticeWords>) => { setError(""); setWork((old) => (old ? { ...old, words: { ...old.words, ...next } } : old)); };
-  const same = JSON.stringify(words) === JSON.stringify({ title: now.title, body: now.body, pinned: now.pinned, color: now.color, textColor: now.textColor });
+  const same = JSON.stringify(words) === JSON.stringify(seen);
   const problem = key === "color" ? noticeColorProblem(words.color, words.textColor) ?? "" : key === "body" ? bodyProblem(words.body) : "";
   const empty = key === "title" ? !words.title.trim() : key === "body" ? !words.body.trim() : false;
   return (
@@ -226,12 +229,18 @@ function EditNotice({ eventId, notice, settling, onSave, onClose }: { eventId: s
       sub={notice.published ? "바꾸면 참가자 휴대폰에도 바로 바뀝니다." : undefined} quit={same ? null : QUIT_EDITING} busy={busy || settling} error={error || problem} onBack={() => { setError(""); setWork(null); }} onClose={onClose}
       primary={{ label: "바꾸기", disabled: empty || uploading || Boolean(problem), onPress: () => void (async () => {
         if (same) { setWork(null); return; }
-        setBusy(true);
+        const { next, moved } = overLatest(seen, words, now);
+        if (moved) { setError(movedWords(moved === "title" ? now.title : moved === "body" ? firstWords(now.body, 40) : "")); setWork({ ...work, seen: now }); return; }
+        // 응답을 놓친 저장이 이미 끝났으면 다시 보내지 않는다.
+        if (JSON.stringify(next) !== JSON.stringify(now)) {
+          setBusy(true);
+          setError("");
+          const issue = await onSave(next);
+          setBusy(false);
+          if (issue) { setError(issue); return; }
+        }
         setError("");
-        const issue = await onSave(words);
-        setBusy(false);
-        if (issue) { setError(issue); return; }
-        setSaved(words);
+        setSaved(next);
         setChangedKey(key);
         setWork(null);
       })() }}>

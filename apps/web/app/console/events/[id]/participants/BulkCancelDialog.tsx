@@ -5,6 +5,7 @@ import StepDialog, { QUIT_UNSURE } from "../../../console-ui/StepDialog";
 import { StepList, StepNote } from "../../../console-ui/StepParts";
 import { useConsoleDraftGuard } from "../../../console-draft-guard";
 import { consoleFetch } from "../../../../../lib/console-api";
+import { many } from "../../../../../lib/count-words";
 import { canWriteEvent } from "../../../../../lib/event-capabilities";
 import { cancellationProofMatches } from "../../../../../lib/bulk-cancel-proof";
 import { abandonOperatorAttempt, acknowledgeOperatorReceipt, isOrganizationContextBlock } from "../../../../../lib/operator-context";
@@ -181,7 +182,7 @@ export default function BulkCancelDialog({ eventId, targets, onClose, onRefresh,
     });
   }
   const view = pending ? {
-    key: "unsure", question: "취소됐는지 확인하지 못했습니다", sub: `고른 ${pending.targets.length}명이 이미 취소됐을 수 있습니다. 다시 보내도 두 번 처리되지 않습니다.`,
+    key: "unsure", question: "취소됐는지 확인하지 못했습니다", sub: `고른 ${many(pending.targets.length, "명")}이 이미 취소됐을 수 있습니다. 다시 보내도 두 번 처리되지 않습니다.`,
     secondary: { label: "처리됐는지 확인", disabled: frozen, onPress: () => void check() },
     primary: { label: "다시 보내기", disabled: frozen, onPress: () => void execute(true) },
   } : conflict ? {
@@ -192,8 +193,8 @@ export default function BulkCancelDialog({ eventId, targets, onClose, onRefresh,
       : conflict.latest ? { label: "이어서 하기", disabled: frozen, onPress: () => { setReviewed(conflict.latest); setConflict(null); setError(""); } }
         : { label: "바뀐 내용 보기", disabled: frozen, onPress: () => void readReview() },
   } : {
-    key: "ask", question: `${targets.length}명의 신청을 취소할까요?`,
-    sub: `받은 티켓은 쓸 수 없게 됩니다.${paidCount ? ` 결제한 ${paidCount}건은 환불 요청으로 바뀝니다.` : ""}`,
+    key: "ask", question: `${many(targets.length, "명")}의 신청을 취소할까요?`,
+    sub: `받은 티켓은 쓸 수 없게 됩니다.${paidCount ? ` 결제한 ${many(paidCount, "건")}은 환불 요청으로 바뀝니다.` : ""}`,
     secondary: { label: "그대로 두기", onPress: onClose },
     primary: error || inside ? { label: "다시 확인하기", disabled: frozen, onPress: () => void readReview(!inside) }
       : { label: "신청 취소", danger: true, disabled: frozen || !canProceed, onPress: () => void execute(false) },
@@ -204,7 +205,7 @@ export default function BulkCancelDialog({ eventId, targets, onClose, onRefresh,
     const words = [
       before.status !== target.status ? `${statusLabel(before.status)} → ${statusLabel(target.status)}` : "",
       before.inside !== target.inside ? (target.inside ? "입장했습니다" : "퇴장했습니다") : "",
-      paidBefore !== null && JSON.stringify([...before.paidPaymentIds!].sort()) !== JSON.stringify(target.paidPaymentIds) ? `결제 ${paidBefore}건 → ${target.paidPaymentIds.length}건` : "",
+      paidBefore !== null && JSON.stringify([...before.paidPaymentIds!].sort()) !== JSON.stringify(target.paidPaymentIds) ? `결제 ${many(paidBefore, "건")} → ${many(target.paidPaymentIds.length, "건")}` : "",
     ].filter(Boolean);
     return words.length ? [{ key: target.id, title: target.name, note: words.join(" · ") }] : [];
   }) : null;
@@ -217,7 +218,7 @@ export default function BulkCancelDialog({ eventId, targets, onClose, onRefresh,
       {changes ? <StepList label="바뀐 내용" items={changes} /> : null}
       {people && !pending ? (
         <StepList label="취소할 사람" items={people.map((target) => ({
-          key: target.id, title: target.name, note: [target.company, target.phone, target.paidPaymentIds.length ? `환불 요청 ${target.paidPaymentIds.length}건` : ""].filter(Boolean).join(" · "),
+          key: target.id, title: target.name, note: [target.company, target.phone, target.paidPaymentIds.length ? `환불 요청 ${many(target.paidPaymentIds.length, "건")}` : ""].filter(Boolean).join(" · "),
           end: <small>{target.inside ? "안에 있음" : statusLabel(target.status)}</small>,
         }))} />
       ) : null}

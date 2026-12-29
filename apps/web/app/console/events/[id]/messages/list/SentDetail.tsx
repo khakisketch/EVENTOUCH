@@ -18,7 +18,7 @@ import { useMore } from "../../use-more";
 import messageLook from "../MessageScreens.module.css";
 import { campaignActions, type CampaignActionInput } from "../shared/campaign-actions";
 import { alimtalkDate, canReloadCampaign, eventVariables, previewMessageExample, type Campaign, type ProviderCheckAttempt } from "../shared/message-model";
-import { filledWords, sentFacts, sentNotes, sentPeople, sentRow, sentStory } from "../shared/sent-model";
+import { canAskArrival, filledWords, sentFacts, sentNotes, sentPeople, sentRow, sentStory } from "../shared/sent-model";
 import { slotParts } from "../shared/slot-words";
 import { AlimtalkCard } from "../templates/AlimtalkParts";
 import LockedProviderReference from "./LockedProviderReference";
@@ -88,7 +88,7 @@ export default function SentDetail({ campaign, eventId, event, input, busyAction
   /** 지금 보낼 수 없다: 까닭은 위에 적혀 있고, 풀리면 「지금 보내기」가 다시 나온다. */
   const held = !retryAmbiguous && (Boolean(blocked) || campaign.smsTextProblemCount > 0 || campaign.smsTextProblemUnknown);
   const canRetry = retryAmbiguous ? !waiting : campaign.status === "NEEDS_CONNECTION" && !row.broken;
-  const canSync = !campaign.genericTransport && (campaign.status === "SENDING" || campaign.status === "PARTIAL");
+  const canSync = canAskArrival(campaign);
   const again = "같은 요청 다시 시도";
 
   const footer = messagesLocked ? undefined : (

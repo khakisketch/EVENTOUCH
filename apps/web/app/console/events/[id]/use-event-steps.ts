@@ -5,6 +5,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { friendlyError } from "./live-board/live-board-model";
+import { forgetOperatorReceipt } from "../../../../lib/operator-receipts";
 import { useRunCommand } from "./live-board/use-run-command";
 import { readEvent } from "./read-event";
 
@@ -22,6 +23,8 @@ export function useEventSteps<T>(eventId: string, parse: (event: Loose, workspac
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  /** 응답이 끊겨 결과를 모르는 요청. 다음에 새로 읽은 행사로 되었는지 안다. */
+  const lost = useRef<{ command: string; commandId?: string } | null>(null);
   const alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
 
@@ -39,15 +42,22 @@ export function useEventSteps<T>(eventId: string, parse: (event: Loose, workspac
   }, [read]);
   useEffect(() => { if (!seeded.current) void load(); }, [load]);
 
-  /** 최신 행사에 맞는 명령을 차례로 보낸다. callsOf가 문장을 주면 보내지 않고 그 말을 보인다. 다 되면 마지막 응답과 새로 읽은 행사를 준다. */
-  async function run(callsOf: (latest: T) => Call[] | string): Promise<{ data: Loose; facts: T } | null> {
+  /** 최신 행사에 맞는 명령을 차례로 보낸다. callsOf가 문장을 주면 보내지 않고 그 말을 보인다. 다 되면 마지막 응답과 새로 읽은 행사를 준다.
+      callsOf의 둘째 값은 이 창에서 보냈지만 결과를 모르는 명령: 이미 되어 있는 일이 내가 한 것인지 남이 한 것인지 가른다. */
+  async function run(callsOf: (latest: T, lost: string) => Call[] | string): Promise<{ data: Loose; facts: T } | null> {
     setBusy(true);
     setError("");
     try {
       const latest = await read();
       if (!latest) { setError(UNREAD); return null; }
-      const calls = callsOf(latest);
+      const unsure = lost.current;
+      const calls = callsOf(latest, unsure?.command ?? "");
       if (typeof calls === "string") { setFacts(latest); setError(calls); return null; }
+      // 모르던 일이 새로 읽은 행사에 이미 되어 있다: 결과를 알았으므로 「처리 결과 확인」에 남기지 않는다.
+      if (unsure && !calls.some((call) => call.command === unsure.command)) {
+        lost.current = null;
+        if (unsure.commandId) forgetOperatorReceipt(unsure.commandId);
+      }
       const refresh = async () => {
         const fresh = await read();
         if (fresh && alive.current) setFacts(fresh);
@@ -57,6 +67,7 @@ export function useEventSteps<T>(eventId: string, parse: (event: Loose, workspac
       let data: Loose = {};
       for (const [index, call] of calls.entries()) {
         const outcome = await send(call.command, call.payload);
+        lost.current = !outcome.ok && outcome.uncertain ? { command: call.command, commandId: outcome.commandId } : null;
         if (!outcome.ok) {
           setError(friendlyError(outcome.status, outcome.code, outcome.message));
           // 앞의 일은 이미 되었거나, 응답만 끊기고 되었을 수 있다.

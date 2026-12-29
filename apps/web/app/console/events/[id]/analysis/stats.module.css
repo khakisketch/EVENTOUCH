@@ -191,6 +191,11 @@ button.column {
   background: var(--bar);
 }
 
+.one em::before,
+.tick span::before {
+  content: attr(data-word);
+}
+
 .one em {
   padding-block-end: var(--s1);
   font-size: var(--text-xs);

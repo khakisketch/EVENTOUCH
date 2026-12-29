@@ -9,6 +9,7 @@ import StepDialog from "../../../console-ui/StepDialog";
 import { StepChoice, StepList, StepNote } from "../../../console-ui/StepParts";
 import { DocumentIcon, MessageIcon } from "../../../console-ui/ConsoleIcons";
 import { useEventSteps } from "../use-event-steps";
+import { many } from "../../../../../lib/count-words";
 import { reportAttendanceOf, type ReportAttendance } from "../../../../../lib/report-attendance";
 import {
   archiveCalls, archiveWords, asksOf, closeFactsOf, closing, endCalls, endWords, lastChanceWords, leftWords, pendingCalls, reportTitle, type Can, type CloseAsk, type CloseFacts,
@@ -27,10 +28,11 @@ export default function CloseSteps({ eventId, can = ANYONE, onClose, onChanged, 
   const router = useRouter();
   // 권한은 창을 열 때의 것으로 끝까지 간다: 묻는 차례가 도중에 바뀌지 않는다.
   const [may] = useState(() => can);
-  const { facts, first, failed, load, busy, error, setError, run } = useEventSteps(eventId, factsOf, onChanged);
+  const { facts, first, failed, load, busy, error, setError, run: send } = useEventSteps(eventId, factsOf, onChanged);
   const [answered, setAnswered] = useState<CloseAsk[]>([]);
   const [pick, setPick] = useState<PendingPick | null>(null);
   const [made, setMade] = useState("");
+  const [sentAt, setSentAt] = useState<CloseAsk | null>(null);
 
   if (!facts) {
     return failed
@@ -52,7 +54,9 @@ export default function CloseSteps({ eventId, can = ANYONE, onClose, onChanged, 
 
   const base = `/console/events/${encodeURIComponent(eventId)}`;
   const go = (page: string) => { onClose(); router.push(page); };
-  const common = { busy, error, onClose, onBack, progress };
+  // 응답은 끊겼지만 새로 읽은 행사에 되어 있으면 다음 질문이 나온다: 앞 질문에서 난 오류를 거기에 보이지 않는다.
+  const run: typeof send = (callsOf) => { setSentAt(at); return send(callsOf); };
+  const common = { busy, error: sentAt === at ? error : "", onClose, onBack, progress };
 
   if (at === "early") {
     return (
@@ -64,9 +68,9 @@ export default function CloseSteps({ eventId, can = ANYONE, onClose, onChanged, 
     const count = facts.pendingIds.length;
     const full = facts.room !== null && facts.room < count;
     return (
-      <StepDialog {...common} stepKey="pending" question={`승인을 기다리는 사람이 ${count}명 있습니다. 어떻게 할까요?`} sub="행사를 종료하면 더 바꿀 수 없습니다."
+      <StepDialog {...common} stepKey="pending" question={`승인을 기다리는 사람이 ${many(count, "명")} 있습니다. 어떻게 할까요?`} sub="행사를 종료하면 더 바꿀 수 없습니다."
         primary={{
-          label: pick === "approve" ? `${count}명 승인하기` : pick === "cancel" ? `${count}명 신청 취소하기` : "다음", disabled: !pick,
+          label: pick === "approve" ? `${many(count, "명")} 승인하기` : pick === "cancel" ? `${many(count, "명")} 신청 취소하기` : "다음", disabled: !pick,
           onPress: () => { if (pick === "leave") next("pending"); else if (pick) void run((latest) => pendingCalls(latest, pick === "approve" ? "APPROVED" : "CANCELLED")); },
         }}
         link={{ label: "명단에서 한 명씩 보기", onPress: () => go(`${base}/participants?status=PENDING`) }}>
@@ -82,9 +86,9 @@ export default function CloseSteps({ eventId, can = ANYONE, onClose, onChanged, 
     const archiving = facts.stage === "ENDED";
     const must = archiving || open.some((item) => item.running);
     return (
-      <StepDialog {...common} stepKey="events" question={`아직 열린 이벤트가 ${open.length}개 있습니다. 닫을까요?`}
+      <StepDialog {...common} stepKey="events" question={`아직 열린 이벤트가 ${many(open.length, "개")} 있습니다. 닫을까요?`}
         sub={archiving ? "열어 둔 채로는 보관할 수 없습니다. 받은 답은 그대로 남습니다." : must ? "진행 중인 퀴즈를 끝내야 행사를 종료할 수 있습니다. 받은 답은 그대로 남습니다." : "닫으면 참가자가 더 참여할 수 없습니다. 받은 답은 그대로 남습니다."}
-        primary={{ label: open.length > 1 ? `${open.length}개 모두 닫기` : "닫기", onPress: () => void run((latest) => closing(latest, "events").flatMap((item) => item.calls)) }}
+        primary={{ label: open.length > 1 ? `${many(open.length, "개")} 모두 닫기` : "이벤트 닫기", onPress: () => void run((latest) => closing(latest, "events").flatMap((item) => item.calls)) }}
         link={must ? undefined : { label: "그대로 두기", onPress: () => next("events") }}>
         <StepList label="열린 이벤트" items={open.map((item) => ({ key: item.key, title: item.title, note: item.kind }))} />
       </StepDialog>
@@ -127,6 +131,13 @@ export default function CloseSteps({ eventId, can = ANYONE, onClose, onChanged, 
           }),
         }}
         link={{ label: again ? "만들어 둔 보고서 쓰기" : "나중에 만들기", onPress: () => next("report") }} />
+    );
+  }
+  if (at === "archive" && facts.unreadable) {
+    // 서버도 거절한다(ARCHIVE_PRECONDITIONS_UNAVAILABLE): 되돌릴 수 없는 일이라 누르기 전에 말한다.
+    return (
+      <StepDialog {...common} stepKey="archive" question="지금은 행사를 보관할 수 없습니다" sub="참가자, 이벤트, 신청 받기 기록 가운데 읽지 못한 것이 있습니다. 다시 확인해도 같으면 조직 관리자에게 알려 주세요."
+        secondary={{ label: "취소", onPress: onClose }} primary={{ label: "다시 확인", onPress: () => void run(() => []) }} />
     );
   }
   if (at === "archive") {

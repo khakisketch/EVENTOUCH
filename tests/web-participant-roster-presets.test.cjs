@@ -34,7 +34,7 @@ const css = fs.readFileSync(path.join(ROOT, 'apps/web/app/console/events/[id]/pa
 
 test('the roster stays one flat list: tabs filter it, a row opens the details, and the pager appears only when needed', () => {
   assert.match(list, /<CountTabs\s+ariaLabel="명단 보기"/u, 'view filters are one row of count tabs');
-  assert.match(list, /srLabel: `\$\{preset\.label\} \$\{preset\.count\}명`/u, 'the tab keeps its full accessible name');
+  assert.match(list, /srLabel: `\$\{preset\.label\} \$\{many\(preset\.count, "명"\)\}`/u, 'the tab keeps its full accessible name');
   assert.match(list, /count: preset\.key === "all" \|\| preset\.count > 0 \? preset\.count : undefined/u, 'a zero is not drawn (the name still says it)');
   assert.doesNotMatch(css, /\.funnel/u, 'no strip of cards');
   assert.match(list, /\{totalPages > 1 \? <RosterPager /u, 'no pager on a single page');

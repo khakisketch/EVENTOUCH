@@ -30,7 +30,7 @@ test('import is a drop area, then one review screen: no step line, no separate m
 test('the review answers with a number, a distribution bar, a sample and tinted problem cards', () => {
   assert.match(wizard, /등록할 수 있습니다/u);
   assert.match(wizard, /styles\.heroNumber/u);
-  assert.match(wizard, /role="img" aria-label=\{`바로 등록 \$\{cleanCount\}명, 등록 후 확인 \$\{checkCount\}명, 제외 \$\{preview\.errors\.length\}행`\}/u);
+  assert.match(wizard, /role="img" aria-label=\{`바로 등록 \$\{many\(cleanCount, "명"\)\}, 등록 후 확인 \$\{many\(checkCount, "명"\)\}, 제외 \$\{many\(preview\.errors\.length, "행"\)\}`\}/u);
   assert.match(wizard, /preview\.valid\.slice\(0, 3\)/u);
   assert.match(wizard, /aria-label="적용될 값 미리보기"/u);
   assert.match(wizard, /data-tone="check"/u);

@@ -37,6 +37,11 @@ test('every team empty and unknown-queue notice is a ConsoleEmptyState', () => {
   const usages = workspace.match(/<ConsoleEmptyState/g) || [];
   assert.ok(usages.length >= 5, `unknown-invite, no-invite filter, member, filtered-member and permission empties, found ${usages.length}`);
   assert.match(workspace, /kind="error-soft"[\s\S]{0,80}title="대기 중인 초대를 확인할 수 없습니다\."/, 'an unknown queue is a soft error, never an empty list');
-  assert.match(css, /\.inlineAlert\s*\{[^}]*word-break:\s*keep-all[^}]*overflow-wrap:\s*break-word/s);
-  assert.match(workspace, /teamStyles\.inlineAlert/, 'the team-owned revoke alert keeps its local wrap guard');
+});
+
+test('withdrawing an invitation asks first and shows its failure in that question', () => {
+  const revoke = workspace.slice(workspace.indexOf('function RevokeInviteButton('));
+  assert.match(revoke, /<ConsoleConfirm\s+question=\{`\$\{name\}님의 초대를 철회할까요\?`\}/u);
+  assert.match(revoke, /error=\{failure\}\s+onConfirm=\{\(\) => void run\(\)\}/u);
+  assert.doesNotMatch(revoke, /onClick=\{\(\) => void run\(\)\}/u, 'no button sends it straight away');
 });

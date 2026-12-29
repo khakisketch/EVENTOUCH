@@ -132,7 +132,7 @@ export default function CancellationConflictReview({ eventId, participantId, onR
       {snapshot ? <>
         <section aria-label="확인할 참가자"><h3>확인할 참가자</h3>
           <p><strong>{snapshot.name}</strong> · {snapshot.company || "소속 없음"} · {maskPhone(snapshot.phone)}</p>
-          <p>신청 상태 {statusLabel(snapshot.status)} · {paymentLabel(snapshot.paymentStatus)} · {snapshot.inside === null ? "출입 확인 필요" : snapshot.inside ? "입장 중" : "입장 중 아님"}</p>
+          <p>신청 상태 {statusLabel(snapshot.status)} · {paymentLabel(snapshot.paymentStatus)} · {snapshot.inside === null ? "출입 기록 확인 필요" : snapshot.inside ? "입장 중" : "입장 중 아님"}</p>
           <p>취소 기록이 남아 있어 기존 티켓을 사용할 수 없습니다.</p>
           {snapshot.inside !== false ? <p role="note">출입 상태를 확인하고 입장 중이면 퇴장 기록을 먼저 처리하세요.</p> : null}
         </section>

@@ -351,8 +351,8 @@ function campaignCharsetIssue(draft: CampaignDraft, provider: string): CampaignF
   if (provider !== "solapi" || draft.simulate || (draft.channel === "ALIMTALK" && !draft.smsFallback)) return null;
   const body = findSmsTextIssue(draft.body);
   if (body) return draft.channel === "ALIMTALK"
-    ? { field: "smsFallback", message: "이 템플릿에는 대체 문자로 보낼 수 없는 문자 또는 제어문자가 있습니다. 문자 대체를 끄거나 다른 승인 템플릿을 선택하세요." }
-    : { field: "body", index: body.index, message: "문자로 보낼 수 없는 문자 또는 제어문자가 있습니다. 표시된 위치를 확인하고 수정하세요." };
+    ? { field: "smsFallback", message: "이 템플릿에는 문자로 보낼 수 없는 글자가 있습니다. 「알림톡이 안 가면 문자로 대신 보내기」를 끄거나 다른 템플릿을 골라 주세요." }
+    : { field: "body", index: body.index, message: "문자로 보낼 수 없는 글자가 있습니다. 표시된 자리를 고쳐 주세요." };
   // The title is truncated to 40 bytes and exists only for a recipient whose
   // final text becomes LMS/MMS. The server checks that actual sent prefix
   // after personalization, avoiding false rejections for short SMS.

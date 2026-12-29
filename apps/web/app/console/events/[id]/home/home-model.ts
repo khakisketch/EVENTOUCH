@@ -3,6 +3,7 @@
 
 import { attendanceNeedsReview, attendanceNotEntered } from "../../../../../lib/attendance-state.cjs";
 import { cancellationNeedsReview } from "../../../../../lib/cancellation-state.cjs";
+import { many } from "../../../../../lib/count-words";
 import { messageNeedsAttention } from "../../../../../lib/message-attention";
 import { countRewardAttention } from "../../../../../lib/reward-status";
 import { clockWords, dayWords, type ScheduleItem } from "../settings/setup-model";
@@ -17,7 +18,7 @@ const text = (value: unknown): string => (typeof value === "string" ? value : ""
 export type HomePeople = {
   /** 취소하지 않은 신청. */ registered: number; approved: number; pending: number;
   /** 확정된 사람 가운데 한 번이라도 들어온 사람. */ entered: number; notEntered: number;
-  waiting: number; /** 취소 기록과 신청 상태가 다른 사람. */ mixed: number; /** 출입 기록이 서로 맞지 않는 사람. */ unclear: number;
+  waiting: number; /** 신청 상태를 읽지 못한 사람. */ unread: number; /** 취소 기록과 신청 상태가 다른 사람. */ mixed: number; /** 출입 기록이 서로 맞지 않는 사람. */ unclear: number;
 };
 /** 자료를 다 읽었는지. 읽지 못한 숫자를 0으로 보이지 않는다. */
 export function readableOf(workspace: Loose): { people: boolean; checks: boolean; events: boolean } {
@@ -34,7 +35,8 @@ export function peopleOf(workspace: Loose): HomePeople {
   return {
     registered: people.length, approved: approved.length, pending: people.filter((person) => person.status === "PENDING").length,
     entered: approved.filter((person) => person.everIn === true).length, notEntered: approved.filter((person) => attendanceNotEntered(person)).length,
-    waiting: people.filter((person) => person.status === "WAITLIST" && person.cancelled !== true).length,
+    waiting: people.filter((person) => person.status === "WAITLIST" && person.cancelled !== true && Boolean(person.id)).length,
+    unread: people.filter((person) => !["APPROVED", "PENDING", "WAITLIST"].includes(text(person.status))).length,
     mixed: people.filter((person) => cancellationNeedsReview(person)).length, unclear: people.filter((person) => attendanceNeedsReview(person)).length,
   };
 }
@@ -117,8 +119,9 @@ export function homeTasks({ event, workspace, boot, items, people, at, canMove }
   const before = stage === "DRAFT" || stage === "READY";
   const live = stage === "LIVE";
   const over = live ? endsAt(event, items) : null;
-  const capacity = Number(event.capacity) || 0;
-  const room = capacity > 0 && people ? Math.max(0, capacity - people.approved) : null;
+  const capacity = Number(event.capacity ?? 0);
+  // 남은 자리. null = 정원 없음, undefined = 정원이나 누군가의 신청 상태를 읽지 못해 알 수 없음(자리가 있다고 말하지 않는다).
+  const room = !Number.isSafeInteger(capacity) || capacity < 0 || !people || people.unread ? undefined : capacity ? Math.max(0, capacity - people.approved) : null;
   const message = messageWork(workspace, boot, at);
   const question = questionWork(workspace);
   const photos = rows(workspace.photos).filter((photo) => photo.status === "PENDING").length;
@@ -129,19 +132,19 @@ export function homeTasks({ event, workspace, boot, items, people, at, canMove }
     canMove && stage === "READY" && DAY.test(date) && date <= today && { key: "start", title: "행사 시작", note: date === today ? `오늘 ${text(event.start) ? `${text(event.start)}에 ` : ""}시작하는 행사입니다` : `${dayWords(date)} 행사입니다. 아직 시작하지 않았습니다`, to: "LIVE" },
     canMove && stage === "DRAFT" && people !== null && people.registered > 0 && { key: "publish", title: "참가자에게 공개", note: "아직 참가자가 행사 페이지를 볼 수 없습니다", to: "READY" },
     before && people !== null && people.registered === 0 && workspace.registrationOpen !== true && { key: "people", title: "참가자 받기", note: "아직 신청을 받지 않고 있습니다", to: "/form" },
-    people !== null && people.mixed > 0 && stage !== "ENDED" && { key: "mixed", title: "취소 기록 확인", note: "취소했는데 신청 상태가 그대로입니다", count: `${people.mixed}명`, to: "/participants?ticket=review" },
-    people !== null && people.pending > 0 && stage !== "ENDED" && { key: "pending", title: "승인 대기", note: "확정 전 신청", count: `${people.pending}명`, to: "/participants?status=PENDING" },
-    people !== null && people.waiting > 0 && stage !== "ENDED" && room !== 0 && { key: "waiting", title: "대기 명단", note: room === null ? "정원 제한이 없어 확정할 수 있습니다" : `자리가 ${room}개 남았습니다`, count: `${people.waiting}명`, to: "/participants?status=WAITLIST" },
+    people !== null && people.mixed > 0 && stage !== "ENDED" && { key: "mixed", title: "취소 기록 확인", note: "취소했는데 신청 상태가 그대로입니다", count: many(people.mixed, "명"), to: "/participants?ticket=review" },
+    people !== null && people.pending > 0 && stage !== "ENDED" && { key: "pending", title: "승인 대기", note: "확정 전 신청", count: many(people.pending, "명"), to: "/participants?status=PENDING" },
+    people !== null && people.waiting > 0 && stage !== "ENDED" && room !== 0 && { key: "waiting", title: "대기 명단", note: room === undefined ? "남은 자리를 확인할 수 없습니다" : room === null ? "정원 제한이 없어 확정할 수 있습니다" : `자리가 ${room}개 남았습니다`, count: many(people.waiting, "명"), to: "/participants?status=WAITLIST" },
     (message.count > 0 || message.unsure) && {
-      key: "message", title: "문자 확인", note: message.unsure ? "예약한 문자의 상태를 다 읽지 못했습니다" : "보내지 못했거나 시간이 지난 문자", ...(message.count ? { count: `${message.count}건` } : {}),
+      key: "message", title: "문자 확인", note: message.unsure ? "예약한 문자의 상태를 다 읽지 못했습니다" : "보내지 못했거나 시간이 지난 문자", ...(message.count ? { count: many(message.count, "건") } : {}),
       to: message.unsure ? "/messages" : "/messages?attention=1",
     },
-    question.count > 0 && { key: "question", title: "Q&A 확인", note: question.note, count: `${question.count}개`, to: question.to },
+    question.count > 0 && { key: "question", title: "Q&A 확인", note: question.note, count: many(question.count, "개"), to: question.to },
     photos > 0 && { key: "photo", title: "참가자 사진 확인", note: "공개하기 전", count: `${photos}장`, to: "/programs/photo" },
     posts > 0 && { key: "post", title: "게시글 확인", note: "공개하기 전", count: `${posts}개`, to: "/programs/board" },
-    live && reward !== null && reward.waiting > 0 && { key: "reward", title: "경품 지급 대기", note: "수령 대기", count: `${reward.waiting}건`, to: "/rewards" },
+    live && reward !== null && reward.waiting > 0 && { key: "reward", title: "경품 지급 대기", note: "수령 대기", count: many(reward.waiting, "건"), to: "/rewards" },
     reward !== null && reward.attention > 0 && { key: "rewardCheck", title: "경품 확인", note: "받을 사람을 먼저 확인해야 합니다", count: `${reward.attention}건`, to: "/rewards" },
-    people !== null && people.unclear > 0 && { key: "unclear", title: "출입 기록 확인", note: "입장·퇴장 기록이 서로 맞지 않습니다", count: `${people.unclear}명`, to: "/participants?attendance=REVIEW" },
+    people !== null && people.unclear > 0 && { key: "unclear", title: "출입 기록 확인", note: "입장·퇴장 기록이 서로 맞지 않습니다", count: many(people.unclear, "명"), to: "/participants?attendance=REVIEW" },
     stage === "ENDED" && rows(workspace.reports).length === 0 && { key: "report", title: "결과 보고서 만들기", note: "아직 만들지 않았습니다", to: "/reports" },
   ];
   return list.filter((task): task is HomeTask => Boolean(task));

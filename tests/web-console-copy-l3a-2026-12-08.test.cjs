@@ -57,7 +57,7 @@ test('C-12: the roster prints a 명찰, and 네임택 still finds the roster in 
 });
 
 test('볼 수만 있는 계정은 행사 설정 맨 위에서 까닭을 읽는다', () => {
-  assert.match(app(EVENT + 'settings/SettingsWorkspace.tsx'), /이 계정은 볼 수만 있습니다\./u);
+  assert.match(app(EVENT + 'settings/SettingsWorkspace.tsx'), /<PageNotices [^\n]*locked=\{[^\n]*"고치려면"\}/u);
 });
 
 test('C-03/E-12/E-23: the help page names the real menu and its footer links reach 44px; a signed-in operator gets 콘솔로', () => {

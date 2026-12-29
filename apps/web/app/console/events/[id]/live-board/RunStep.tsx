@@ -18,6 +18,8 @@ import screen from "../to-screen/to-screen.module.css";
 import styles from "./live-board.module.css";
 
 type Ask = Extract<RunAct, { do: "ask" }>;
+/** 이 창 안에서 묻는 것: 질문 고르기의 「그만 받기」는 화면의 버튼이 아니라서 처음 만든 대로 묻는다. */
+type Asking = { act: Ask; fixed?: true };
 
 export default function RunStep({ eventId, slug, card, source, stageDraw, tvs, canSpin, settling, run, onChanged, onFollow, onLower, onWhere, onRewards, onClose }: {
   eventId: string; slug: string; card: BoardCard; source: BoardSource; stageDraw: StageDraw; tvs: Tvs; canSpin: boolean;
@@ -31,7 +33,7 @@ export default function RunStep({ eventId, slug, card, source, stageDraw, tvs, c
   const [error, setError] = useState("");
   // 응답을 놓친 요청: 서버에는 반영됐을 수 있어, 새로 읽은 내용이 바뀌어 있으면 그 안내를 거둔다.
   const unsure = useRef(false);
-  const [asking, setAsking] = useState<Ask | null>(null);
+  const [asking, setAsking] = useState<Asking | null>(null);
   const [absent, setAbsent] = useState<{ picks: BoardPick[]; chosen: BoardPick | null } | null>(null);
   const [picking, setPicking] = useState(false);
   const [reading, setReading] = useState("");
@@ -59,6 +61,15 @@ export default function RunStep({ eventId, slug, card, source, stageDraw, tvs, c
     shown: shown.length > 0, onTv, canSpin, spinning, armedAt, next: nextTier, over: isOver(card, source), quizIds: quizIdsOf(card, source),
   });
   const waiting = busy || settling;
+  // 묻는 동안 다른 사람이 바꾸면 지금 상태로 보내고, 더는 물을 일이 아니면(이미 됐으면) 질문을 거두고 지금 상태를 보인다.
+  const askable = [view.primary, view.second, view.aside, view.link].flatMap((button) => (button?.act.do === "ask" ? [button.act] : []));
+  const ask = !asking || asking.fixed ? asking?.act ?? null : askable.find((act) => act.question === asking.act.question && act.of === asking.act.of) ?? null;
+  const settled = asking !== null && ask === null && !waiting;
+  useEffect(() => {
+    if (!settled) return;
+    setError("");
+    setAsking(null);
+  }, [settled]);
   const seen = [view.title, program?.revision, program?.winners, card.state, card.now].join("|");
   useEffect(() => {
     if (!unsure.current) return;
@@ -84,7 +95,7 @@ export default function RunStep({ eventId, slug, card, source, stageDraw, tvs, c
     if (!button || waiting || button.disabled) return;
     const { act } = button;
     if (act.do === "steps") { const result = await send(act.steps); if (result?.ok && act.follow) onFollow(act.follow); return; }
-    if (act.do === "ask") { setError(""); setAsking(act); return; }
+    if (act.do === "ask") { setError(""); setAsking({ act }); return; }
     if (act.do === "arm") { const at = program?.winners ?? 0; const result = act.steps.length ? await send(act.steps) : null; if (!act.steps.length || result?.ok) setArmedAt(at); return; }
     if (act.do === "absent") { setError(""); setAbsent({ picks: act.picks, chosen: act.picks.length === 1 ? act.picks[0] : null }); return; }
     if (act.do === "questions") { setPicking(true); return; }
@@ -105,8 +116,8 @@ export default function RunStep({ eventId, slug, card, source, stageDraw, tvs, c
       return;
     }
     if (act.do === "cancelSpin") { const spin = spun(); const result = await send([{ command: "draw.spin.cancel", payload: { programId: program.id, ...(spin ? { startedAt: spin.startedAt } : {}) } }]); if (result && (result.ok || !result.uncertain)) setLocalSpin(null); return; }
-    if (act.do !== "stop" && act.do !== "draw") return;
-    const spin = act.do === "stop" ? spun() : null;
+    if (act.do !== "stop") return;
+    const spin = spun();
     const result = await send([{ command: "draw.program.run", payload: { id: program.id, expectedRevision: program.revision, count: act.count, ...(spin ? { expectedSpin: spin, ...(main ? { showOnScreen: true } : {}) } : {}) } }]);
     // 응답을 놓쳤으면 「멈추기」를 그대로 둔다: 다시 눌러도 같은 요청이라 당첨은 한 번이다.
     if (result && (result.ok || !result.uncertain)) setLocalSpin(null);
@@ -129,16 +140,16 @@ export default function RunStep({ eventId, slug, card, source, stageDraw, tvs, c
     return (
       <QuestionsStep questions={source.questions.filter((question) => question.moduleId === module?.id)} open={module?.status === "OPEN"} shown={shown.length > 0} busy={waiting} error={error} onBack={back} onClose={onClose}
         act={async (steps) => Boolean((await send(steps))?.ok)}
-        onStop={() => { back(); setAsking({ do: "ask", question: "질문을 그만 받을까요?", sub: "그만 받으면 더 보낼 수 없습니다. 고른 질문은 그대로 나옵니다.", stay: "계속 받기", go: "그만 받기", steps: [{ command: "module.status", payload: { id: module?.id, status: "CLOSED" } }] }); }} />
+        onStop={() => { back(); setAsking({ fixed: true, act: { do: "ask", question: "질문을 그만 받을까요?", sub: "그만 받으면 더 보낼 수 없습니다. 고른 질문은 그대로 나옵니다.", stay: "계속 받기", go: "그만 받기", steps: [{ command: "module.status", payload: { id: module?.id, status: "CLOSED" } }] } }); }} />
     );
   }
   const read = reading ? source.quizzes.find((item) => item.id === reading) : undefined;
   if (read) return <AnswersStep quiz={read} canGrade settling={settling} act={send} onBack={() => { setError(""); setReading(""); }} onClose={onClose} />;
-  if (asking) {
+  if (ask) {
     return (
-      <StepDialog stepKey={`ask-${asking.question}`} small question={asking.question} sub={asking.sub} busy={busy} error={error} onClose={onClose}
-        secondary={{ label: asking.stay, onPress: () => { setError(""); setAsking(null); } }}
-        primary={{ label: asking.go, onPress: () => void send(asking.steps).then((result) => { if (result?.ok) setAsking(null); }) }} />
+      <StepDialog stepKey={`ask-${ask.question}`} small question={ask.question} sub={ask.sub} busy={waiting} error={error} onClose={onClose}
+        secondary={{ label: ask.stay, onPress: () => { setError(""); setAsking(null); } }}
+        primary={{ label: ask.go, onPress: () => void send(ask.steps).then((result) => { if (result?.ok) setAsking(null); }) }} />
     );
   }
   if (absent && !absent.chosen) {

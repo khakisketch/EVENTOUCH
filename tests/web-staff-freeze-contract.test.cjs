@@ -210,6 +210,6 @@ test('「행사 시작」 and 「다시 받기」 ask first, read the event agai
   // 이미 된 일은 다시 하지 않는다: 새로 읽은 행사가 벌써 그 단계면 알리기만 한다.
   assert.match(steps, /if \(reached\(first\.stage, to\)\)/u);
   const runner = read(`${EVENT}/use-event-steps.ts`);
-  assert.ok(runner.indexOf('const latest = await read();') < runner.indexOf('const calls = callsOf(latest);'), 'the commands come from what was just read');
+  assert.ok(runner.indexOf('const latest = await read();') < runner.indexOf('const calls = callsOf(latest, '), 'the commands come from what was just read');
   assert.match(runner, /if \(index > 0 \|\| outcome\.uncertain\) await refresh\(\);\s*return null;/u, 'a lost answer reads again and never moves on by itself');
 });

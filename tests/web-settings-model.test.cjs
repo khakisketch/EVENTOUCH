@@ -33,6 +33,8 @@ test('날짜를 옮긴 뒤 함께 바뀐 것을 빠짐없이 말한다', () => {
   assert.equal(lines.length, 5);
   assert.match(lines.join(), /일정 2개[\s\S]*티켓 10장[\s\S]*1장[\s\S]*예약 1건|예약 3건/);
   assert.deepEqual(plain(model.dateFollowLines({})), []);
+  // 늘리지 않은 티켓이 있으면 결과 창에서 그 사람들의 명단으로 바로 간다.
+  assert.deepEqual([model.ticketsToReview({ ticketImpact: { extended: 10, review: 1 } }), model.ticketsToReview({ ticketImpact: { extended: 10, review: 0 } }), model.ticketsToReview({})], [true, false, false]);
 });
 
 const item = (over = {}) => ({ id: 'p1', title: '개회', date: '2026-12-23', start: '09:00', end: '09:30', place: '로비', description: '', published: true, version: 4, ...over });

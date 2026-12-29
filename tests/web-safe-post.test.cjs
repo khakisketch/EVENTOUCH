@@ -56,6 +56,7 @@ test('첫 요청이 처리됐을 수 있는데 로그인·권한이 바뀌어 �
   for (const status of [401, 403]) {
     const outcome = await safePost([lost, answer(status, { error: '권한이 없습니다.' })]).post('/api/x', body);
     assert.deepEqual([outcome.ok, outcome.status, outcome.uncertain], [false, status, true]);
+    assert.equal(outcome.message, '처리됐는지 확인하지 못했습니다. 권한이 없습니다.', '거절된 것처럼 들리지 않는다');
   }
 });
 
@@ -75,15 +76,17 @@ test('다른 탭에서 조직을 바꿨으면 보내지 않은 것이므로 다�
 function steps({ reads, sends }) {
   const set = {};
   const calls = [];
+  const forgotten = [];
   let changed = 0;
   const react = { ...refs(), useEffect: () => {}, useState: (initial) => { const key = Object.keys(set).length; set[key] = initial; return [initial, (next) => { set[key] = typeof next === 'function' ? next(set[key]) : next; }]; } };
   const { useEventSteps } = loadWebModule(`${EVENT}/use-event-steps.ts`, {
     react,
     './live-board/use-run-command': { useRunCommand: () => async (command, payload) => { calls.push([command, payload]); return sends.shift(); } },
     './read-event': { readEvent: async () => reads.shift() ?? null },
+    '../../../../lib/operator-receipts': { forgetOperatorReceipt: (commandId) => { forgotten.push(commandId); return true; } },
   });
   const made = useEventSteps('e1', (event) => event, () => { changed += 1; }, { stage: 'READY' });
-  return { ...made, calls, state: set, changed: () => changed };
+  return { ...made, calls, forgotten, state: set, changed: () => changed };
 }
 const at = (stage) => ({ event: { stage }, workspace: {} });
 const stageCall = [{ command: 'event.stage', payload: { stage: 'LIVE' } }];
@@ -119,6 +122,25 @@ test('첫 요청의 응답이 끊겨도 행사를 다시 읽어 보인다', asyn
   assert.ok(Object.values(flow.state).some((value) => value?.stage === 'LIVE'), '되었는지 지금 상태로 말한다');
 });
 
+test('결과를 모르던 일이 다시 읽은 행사에 되어 있으면 내가 한 것으로 알고, 확인할 목록에서 뺀다', async () => {
+  const flow = steps({ reads: [at('READY'), at('LIVE'), at('LIVE'), at('LIVE')], sends: [{ ok: false, status: 0, code: '', message: '모름', uncertain: true, commandId: 'c1' }] });
+  const seen = [];
+  const calls = (latest, lost) => { seen.push(lost); return latest.stage === 'LIVE' ? (lost === 'event.stage' ? [] : '다른 곳에서 먼저 했습니다.') : stageCall; };
+  assert.equal(await flow.run(calls), null);
+  assert.deepEqual(flow.forgotten, [], '아직 모르면 목록에 남긴다');
+  assert.ok(await flow.run(calls));
+  assert.deepEqual([seen, flow.forgotten, flow.calls.length], [['', 'event.stage'], ['c1'], 1]);
+});
+
+test('서버가 거절한 뒤에 남이 먼저 한 일은 내가 한 것으로 알지 않는다', async () => {
+  const flow = steps({ reads: [at('READY'), at('LIVE')], sends: [{ ok: false, status: 409, code: 'X', message: '거절', uncertain: false, commandId: 'c1' }] });
+  const calls = (latest, lost) => (latest.stage === 'LIVE' ? (lost ? [] : '다른 곳에서 먼저 했습니다.') : stageCall);
+  assert.equal(await flow.run(calls), null);
+  assert.equal(await flow.run(calls), null);
+  assert.ok(Object.values(flow.state).includes('다른 곳에서 먼저 했습니다.'));
+  assert.deepEqual(flow.forgotten, []);
+});
+
 /* 작은 도우미 */
 test('TV가 기억하는 값은 모양이 맞을 때만 쓴다', () => {
   const { parseTv } = loadWebModule('app/tv/tv-store.ts');
@@ -141,4 +163,17 @@ test('시각과 전화번호는 한국 시간·한국 모양으로', () => {
   assert.equal(isoFromLocalDateTime('2026-02-30T09:30'), null);
   assert.equal(localDateTime('2026-12-29T00:30:00Z'), '2026-12-29T09:30');
   assert.equal(localDateTime(null), '');
+});
+
+test('하나만 고치는 창은 그사이 남이 바꾼 것을 말없이 덮어쓰지 않는다', () => {
+  const { movedKey, movedWords } = loadWebModule('app/console/events/[id]/moved-answer.ts');
+  const seen = { name: '정문', limit: 1, options: ['한식', '양식'] };
+  assert.equal(movedKey(seen, { ...seen, limit: 3 }, { name: '후문' }), null, '다른 답이 바뀐 것은 그대로 두고 내 답만 얹는다');
+  assert.equal(movedKey(seen, { ...seen, name: '로비' }, { name: '후문' }), 'name');
+  assert.equal(movedKey(seen, { ...seen, name: '후문' }, { name: '후문' }), null, '같은 답으로 바뀌었으면 묻지 않는다');
+  assert.equal(movedKey(seen, { ...seen, options: ['한식', '분식'] }, { options: ['한식', '중식'] }), 'options');
+  assert.equal(movedKey(seen, { ...seen, options: ['한식', '양식'] }, { options: ['한식', '중식'] }), null);
+  assert.equal(movedWords('로비'), '그사이 다른 곳에서 「로비」로 바꿨습니다. 그래도 바꾸려면 한 번 더 눌러 주세요.');
+  assert.equal(movedWords('정문'), '그사이 다른 곳에서 「정문」으로 바꿨습니다. 그래도 바꾸려면 한 번 더 눌러 주세요.');
+  assert.equal(movedWords(), '그사이 다른 곳에서 바꿨습니다. 그래도 바꾸려면 한 번 더 눌러 주세요.');
 });

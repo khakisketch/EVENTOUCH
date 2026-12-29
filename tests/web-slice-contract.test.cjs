@@ -921,7 +921,7 @@ test('web-staff-desk-shows-direction-and-prints-nametags-in-kiosk-mode', () => {
   assert.match(staff, /무인 셀프 체크인은 지원하지 않습니다/);
   // Nametags preserve the confirmed scan name and resolve the current
   // company under the staff member's live access before preview and print.
-  assert.match(staff, /네임택 인쇄/);
+  assert.match(staff, /onClick=\{\(\) => setNametagResult\(result\)\}>명찰 인쇄<\/ProductButton>/);
   assert.match(staff, /<NameTagPrint identity=\{/);
   assert.match(staff, /resolveIdentity=\{\(signal\) => readNameTagIdentity\(targetEventId, result\.participantId, result\.name/);
   assert.match(staff, /readStaffBootstrap\(new AbortController\(\), signal\)/);

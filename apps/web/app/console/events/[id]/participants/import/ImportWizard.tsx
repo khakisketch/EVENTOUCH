@@ -1,4 +1,5 @@
 "use client";
+import { many } from "../../../../../../lib/count-words";
 import { eulParticle, eunParticle, iGaParticle } from "../../../../../../lib/korean-particle.cjs";
 import ProductButton from "../../../../../ui/ProductButton";
 
@@ -915,7 +916,7 @@ export default function ImportWizard({ eventId, onDismiss, onCommitted, knownCom
     <div className={styles.actions}><ConsoleFormActions note="등록하면 바로 「참가 확정」이 됩니다. 개인정보 동의 기록은 생기지 않습니다. 열 제목이 신청 질문과 같으면 그 답도 가져옵니다.">
       {importUncertain ? <ProductButton type="button" variant="secondary" disabled={committing || checkingImport} onClick={() => void checkImportResult()}>{checkingImport ? "확인 중입니다" : "서버 처리 확인"}</ProductButton> : null}
       {reviewing ? <ProductButton type="button" variant="primary" disabled={commitDisabled} onClick={() => void commit()}>
-        {committing ? "등록 중입니다" : importUncertain ? "같은 요청 다시 시도" : `${preview?.valid.length ?? 0}명 등록`}
+        {committing ? "등록 중입니다" : importUncertain ? "같은 요청 다시 시도" : `${many(preview?.valid.length ?? 0, "명")} 등록`}
       </ProductButton> : null}
     </ConsoleFormActions></div>
   ) : null;
@@ -1052,7 +1053,7 @@ export default function ImportWizard({ eventId, onDismiss, onCommitted, knownCom
                 <div className={styles.hero} data-empty={preview.valid.length ? undefined : "true"} role="status">
                   <h3 className={styles.heroLabel}>{preview.valid.length ? "등록할 수 있습니다" : "등록할 수 있는 행이 없습니다"}</h3>
                   <p className={styles.heroNumber}><b>{preview.valid.length}</b><span>명</span></p>
-                  <div className={styles.bar} role="img" aria-label={`바로 등록 ${cleanCount}명, 등록 후 확인 ${checkCount}명, 제외 ${preview.errors.length}행`}>
+                  <div className={styles.bar} role="img" aria-label={`바로 등록 ${many(cleanCount, "명")}, 등록 후 확인 ${many(checkCount, "명")}, 제외 ${many(preview.errors.length, "행")}`}>
                     {cleanCount ? <i data-kind="clean" style={{ flexGrow: cleanCount }} /> : null}
                     {checkCount ? <i data-kind="check" style={{ flexGrow: checkCount }} /> : null}
                     {preview.errors.length ? <i data-kind="skip" style={{ flexGrow: preview.errors.length }} /> : null}

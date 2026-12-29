@@ -76,7 +76,7 @@ function Ready({ eventId, data, stale, reload }: { eventId: string; data: Extrac
       <>
         {prize.state === "received" ? <StatusPill tone="ok" dot>수령 완료</StatusPill>
           : prize.state === "cancelled" ? <StatusPill>취소</StatusPill>
-            : prize.state === "blocked" && prize.known ? <ProductLink variant="secondary" aria-label={`${prize.owner} 참가자 명단에서 보기`} href={`/console/events/${encodeURIComponent(eventId)}/participants?query=${encodeURIComponent(prize.who)}`}>참가자 보기</ProductLink>
+            : prize.state === "blocked" && prize.known ? <ProductLink variant="secondary" aria-label={`${prize.owner} 참가자 보기`} href={`/console/events/${encodeURIComponent(eventId)}/participants?query=${encodeURIComponent(prize.who)}`}>참가자 보기</ProductLink>
               : canEdit && prize.state === "hand" ? press("수령 처리", "receive")
                 : canEdit && prize.state === "pick" ? press("받을 사람 정하기", "pick")
                   : <StatusPill tone={prize.group === "waiting" ? "wait" : "danger"}>{prize.group === "waiting" ? "지급 대기" : "확인 필요"}</StatusPill>}

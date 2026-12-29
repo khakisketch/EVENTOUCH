@@ -698,6 +698,10 @@
 /* 휴대폰에서도 창의 단추는 오른쪽에 한 줄로 선다: 창마다 가로·세로가 달라지지 않는다. */
 .framedPanel .formActionsButtons { width: auto; }
 .framedPanel .formActionsButtons > :global(.button), .framedPanel .formActionsButtons :global(.astryx-button) { flex: 0 1 auto; }
+@media (max-width: 640px) {
+  /* 「등록」처럼 두 글자뿐이어도 엄지로 누르기 좋은 폭을 준다. */
+  .framedPanel > :global(.dialog-actions) :is([data-product-variant="primary"], [data-product-variant="destructive"], [data-action-variant="primary"]) { min-inline-size: 96px; }
+}
 
 /* 「하나씩 묻기」 창과 같은 ✕. */
 .dialogClose { display: grid; flex: none; width: 44px; height: 44px; margin: -7px -10px -7px 0; place-items: center; border: 0; border-radius: var(--r-ctl); background: transparent; color: var(--muted); cursor: pointer; }

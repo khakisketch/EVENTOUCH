@@ -15,7 +15,7 @@ test("the roster offers hand-written registration next to the file tool", () => 
   const list = read("apps/web/app/console/events/[id]/participants/ParticipantList.tsx");
   assert.match(list, /참가자 추가/u);
   assert.match(list, /명단 가져오기/u);
-  assert.match(list, /CSV 내보내기 · \$\{visiblePeople\.length\}명/u);
+  assert.match(list, /CSV 내보내기 · \$\{many\(visiblePeople\.length, "명"\)\}/u);
   // The file import is a tool, not the only door into the roster.
   assert.match(list, /<ImportWizard eventId=\{eventId\}/u);
   // Adding one participant posts the ordinary command path with a stable id.

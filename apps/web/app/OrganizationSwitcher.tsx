@@ -440,6 +440,9 @@ export function OrganizationContextNotice({ confirmLeave }: { confirmLeave?: () 
     void selectOrganization({ organizationId: observed.organizationId, organizationName: observed.organizationName,
       commandId: commandId(), mode: "switch", expectedContextVersion: observed.contextVersion });
   }
+  // 화면을 내려 보던 중이어도 왜 잠겼는지와 되돌리는 버튼이 보이게 한다.
+  const region = useRef<HTMLElement>(null);
+  useEffect(() => { if (context.changed) region.current?.scrollIntoView({ block: "nearest" }); }, [context.changed]);
   // All hooks above run unconditionally. Past this point the warning region
   // renders ONLY while drifted: a recovered view shows plain selection
   // status (retry/notice) with no false context alarm, and a fully clean
@@ -448,7 +451,7 @@ export function OrganizationContextNotice({ confirmLeave }: { confirmLeave?: () 
     if (!selection.attempt && !selection.uncertain && !selection.error && !selection.notice) return null;
     return <div className={styles.plain}><SelectionStatus /></div>;
   }
-  return <section className={styles.notice} role="region" aria-label="작업 중인 조직 변경">
+  return <section ref={region} className={styles.notice} role="region" aria-label="작업 중인 조직 변경">
     <h2>작업 중인 조직이 바뀌었습니다</h2>
     <p>이 화면의 작업 조직: <strong>{original?.organizationName || "확인 필요"}</strong>. 입력과 미확인 요청은 그대로 두고 쓰기를 잠갔습니다.</p>
     <p>{roleChanged ? `이 조직의 역할이 ${roleLabel(observed!.role)}${roParticle(roleLabel(observed!.role))} 바뀌었습니다. 변경된 역할의 홈에서 계속해야 합니다.` : observed && observed.organizationId !== original?.organizationId ? `다른 탭에서 선택한 조직: ${observed.organizationName}.` : "현재 소속과 접속 상태를 다시 확인하세요."} 원래 조직의 요청을 다른 조직으로 보내지 않습니다.</p>

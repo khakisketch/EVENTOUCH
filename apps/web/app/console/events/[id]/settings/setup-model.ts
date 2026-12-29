@@ -41,9 +41,11 @@ export function slugProblem(slug: string): string {
 export function basicsCall(next: Basics, saved: Basics): Call {
   return { command: "event.basics.save", payload: basicsSavePayload(next, saved, Number(saved.capacity) || 0) };
 }
+const count = (source: unknown, key: string): number => { const value = record(source)?.[key]; return typeof value === "number" && Number.isSafeInteger(value) && value > 0 ? value : 0; };
+/** 날짜를 바꿨지만 늘리지 않은 티켓이 있는지: 있으면 명단에서 바로 볼 수 있게 한다. */
+export const ticketsToReview = (data: Loose): boolean => count(data.ticketImpact, "review") > 0;
 /** 날짜를 바꾼 뒤 함께 바뀐 것을 사람 말로. 없으면 빈 배열. */
 export function dateFollowLines(data: Loose): string[] {
-  const count = (source: unknown, key: string): number => { const value = record(source)?.[key]; return typeof value === "number" && Number.isSafeInteger(value) && value > 0 ? value : 0; };
   const [programs, extended, review, moved, cancelled] = [count(data.programFollow, "moved"), count(data.ticketImpact, "extended"), count(data.ticketImpact, "review"), count(data.scheduleFollow, "moved"), count(data.scheduleFollow, "cancelled")];
   return [
     programs ? `일정 ${programs}개를 새 날짜로 옮겼습니다.` : "",

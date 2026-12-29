@@ -401,14 +401,6 @@
 .scopeCheck span { display: grid; gap: 2px; min-width: 0; }
 .scopeCheck small { color: var(--muted); }
 
-/* Revoke alert keeps Korean words together; a token wider than the row still
-   breaks instead of overflowing. (ConsoleEmptyState already does this for the
-   empty and error notices.) */
-.inlineAlert {
-  word-break: keep-all;
-  overflow-wrap: break-word;
-}
-
 @media (max-width: 768px) {
   .personRow {
     grid-template-columns: minmax(0, 1fr) var(--s5);

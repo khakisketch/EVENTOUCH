@@ -9,6 +9,7 @@ import StepDialog, { QUIT_EDITING, QUIT_MAKING, type StepAction } from "../../..
 import { StepChips, StepChoice, StepInput, StepLine, StepNote, StepRow } from "../../../console-ui/StepParts";
 import EventAsk, { ReleaseKeeper } from "../EventAsk";
 import PhotoPick from "../settings/PhotoPick";
+import { movedKey, movedWords } from "../moved-answer";
 import { useEventSteps } from "../use-event-steps";
 import type { Call } from "../operations/gate-model";
 import {
@@ -23,7 +24,7 @@ type Shared = {
 };
 
 const GONE = "다른 곳에서 이 부스를 지웠습니다. 창을 닫고 다시 확인해 주세요.";
-const withBooth = (id: string, callsOf: (booth: Booth) => Call[]) => (latest: BoothFacts): Call[] | string => {
+const withBooth = (id: string, callsOf: (booth: Booth) => Call[] | string) => (latest: BoothFacts): Call[] | string => {
   const booth = latest.booths.find((one) => one.id === id);
   return booth ? callsOf(booth) : GONE;
 };
@@ -70,6 +71,10 @@ const STATUS_CHOICES: ReadonlyArray<{ status: BoothStatus; title: string; note: 
   { status: "CLOSED", title: "끝남", note: "이 부스는 끝났습니다" },
 ];
 const statusWord = (status: string): string => STATUS_CHOICES.find((one) => one.status === status)?.title ?? "정해 주세요";
+/** 목록에서 그 답을 읽는 말. 그림은 말로 읽지 않는다. */
+const answerWord = (booth: Booth, key: keyof BoothAnswers): string =>
+  key === "name" || key === "zone" ? booth[key] : key === "mode" ? modeWord(booth.mode) : key === "status" ? statusWord(booth.status) : key === "limit" ? `${booth.limit}번` : key === "capacity" ? capacityWord(booth.capacity)
+    : key === "startsAt" || key === "endsAt" ? hoursWord(booth) : key === "ticketKind" || key === "ticketQty" ? ticketWord(booth.ticketKind, booth.ticketQty) : "";
 
 /** 새 부스 = 이름 → 인증 방식 → 확인. 고치기 = 바꿀 것을 누르기. */
 function Answers({ eventId, seed, booth, onClose, onChanged, onDone }: Shared & { booth: Booth | null }) {
@@ -107,7 +112,8 @@ function Answers({ eventId, seed, booth, onClose, onChanged, onDone }: Shared & 
   async function answer(patch: Partial<BoothAnswers>, next: Step = "all") {
     if (busy) return;
     if (!editing) { setMade({ ...made, ...patch }); go(reviewing ? "all" : next); return; }
-    if (await run(withBooth(booth.id, (latest) => [saveBoothCall(latest, { ...latest, ...patch })]))) go("all");
+    const calls = (latest: Booth) => { const moved = movedKey(now, latest, patch); return moved ? movedWords(answerWord(latest, moved)) : [saveBoothCall(latest, { ...latest, ...patch })]; };
+    if (await run(withBooth(booth.id, calls))) go("all");
   }
   async function add() {
     if (!(await run(() => [saveBoothCall(null, made)]))) return;

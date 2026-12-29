@@ -2,7 +2,7 @@
 
 // 경품 지급의 창: 수령 처리, 업체 당첨의 받을 사람 정하기(정하면 바로 수령 처리로 이어진다), 수령 취소, 경품 취소, 처리 기록.
 
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { eulParticle } from "../../../../../lib/korean-particle.cjs";
 import StepDialog from "../../../console-ui/StepDialog";
 import { StepChips, StepChoice, StepInput, StepList, StepNote } from "../../../console-ui/StepParts";
@@ -25,7 +25,6 @@ export default function RewardSteps({ eventId, facts, at, setAt, onChanged, onDo
 }) {
   /** 받을 사람을 정한 뒤에 새로 읽은 것: 뒤의 목록이 다시 읽기 전에도 다음 질문에 그 사람 이름이 나온다. */
   const [picked, setPicked] = useState<PrizeFacts | null>(null);
-  const sent = useRef(false);
   const seed = picked ?? facts;
   const prize = seed.prizes.find((item) => item.id === at.id);
   const close = () => setAt(null);
@@ -56,13 +55,12 @@ export default function RewardSteps({ eventId, facts, at, setAt, onChanged, onDo
   }
   return (
     <EventAsk {...shared} yes="수령 처리" no={picked ? "나중에 하기" : undefined} question={`${prize.owner}이 경품을 받아 갔나요?`} sub={prizeWords(prize)} done={`${prize.owner}이 ${named(prize)} 받았습니다.`}
-      calls={(latest) => {
+      calls={(latest, lost) => {
         const now = latestOf(latest);
         if (!now) return GONE;
-        // 응답이 끊겨 다시 누른 것이면 이미 된 것이고, 처음 누른 것이면 다른 곳에서 먼저 건넨 것이다.
-        if (now.state === "received") return sent.current ? [] : "다른 곳에서 이미 수령 처리했습니다. 한 번 더 건네지 않도록 확인해 주세요.";
+        // 응답이 끊겨 다시 누른 것이면 이미 된 것이고, 아니면 다른 곳에서 먼저 건넨 것이다.
+        if (now.state === "received") return lost === "reward.fulfill" ? [] : "다른 곳에서 이미 수령 처리했습니다. 한 번 더 건네지 않도록 확인해 주세요.";
         if (now.state !== "hand") return `${blockWords(now) || "취소된 경품입니다"}. 창을 닫고 확인해 주세요.`;
-        sent.current = true;
         return [{ command: "reward.fulfill", payload: { id: prize.id } }];
       }} />
   );
@@ -106,15 +104,13 @@ function Pick({ eventId, prize, seed, onClose, onChanged, onDone, onPicked }: As
 function Undo({ eventId, prize, seed, onClose, onChanged, onDone }: AskShared<PrizeFacts> & { prize: Prize }) {
   const { busy, error, setError, run } = useEventSteps(eventId, prizeFactsOf, onChanged, seed);
   const [why, setWhy] = useState("");
-  const sent = useRef(false);
   const reason = why.trim();
   const write = (value: string) => { setError(""); setWhy(value); };
   const go = async () => {
-    const result = await run((latest) => {
+    const result = await run((latest, lost) => {
       const now = latest.prizes.find((item) => item.id === prize.id);
       if (!now) return GONE;
-      if (now.state !== "received") return sent.current ? [] : "이미 수령이 취소된 경품입니다. 창을 닫고 확인해 주세요.";
-      sent.current = true;
+      if (now.state !== "received") return lost === "reward.unreceive" ? [] : "이미 수령이 취소된 경품입니다. 창을 닫고 확인해 주세요.";
       return [{ command: "reward.unreceive", payload: { id: prize.id, reason } }];
     });
     if (!result) return;

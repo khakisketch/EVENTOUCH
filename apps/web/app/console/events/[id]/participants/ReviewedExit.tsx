@@ -203,7 +203,7 @@ export default function ReviewedExit({ eventId, participantId, mode = "exit", on
           <p><strong>{snapshot.expected.name}</strong>{snapshot.expected.company ? ` · ${snapshot.expected.company}` : " · 소속 없음"} · <span className={styles.reviewedExitFact}>{maskedPhone(snapshot.expected.phone)}</span></p>
           <p>참가 상태 {statusLabel(snapshot.expected.status)}{!isReconcile ? <> · {paymentLabel(snapshot.expected.paymentStatus)} · <span className={styles.reviewedExitFact}>{({ valid: "티켓 유효", expired: "티켓 만료", revoked: "티켓 철회", cancelled: "티켓 취소" } as Record<string, string>)[snapshot.ticketReview] || "티켓 확인 필요"}</span></> : null}</p>
           {isReconcile ? <dl className={styles.reconciliationFacts}>
-            <div><dt>현재 명단</dt><dd>{snapshot.beforeInside === null ? "출입 확인 필요" : snapshot.beforeInside ? "입장 중" : "입장 중 아님"} · 누적 입장 {snapshot.beforeEver === null ? "확인 필요" : snapshot.beforeEver ? "기록됨" : "기록 없음"}</dd></div>
+            <div><dt>현재 명단</dt><dd>{snapshot.beforeInside === null ? "출입 기록 확인 필요" : snapshot.beforeInside ? "입장 중" : "입장 중 아님"} · 누적 입장 {snapshot.beforeEver === null ? "확인 필요" : snapshot.beforeEver ? "기록됨" : "기록 없음"}</dd></div>
             <div><dt>최근 기록</dt><dd>{snapshot.action === "IN" ? "입장" : "퇴장"} · {formatTime(snapshot.enteredAt)}{snapshot.deskName ? ` · ${snapshot.deskName}` : ""}</dd></div>
             <div><dt>복구 후</dt><dd><strong>{snapshot.action === "IN" ? "입장 중" : "퇴장"}</strong> · 누적 입장에 포함</dd></div>
           </dl> : <p>최근 입장 {formatTime(snapshot.enteredAt)}{snapshot.deskName ? ` · ${snapshot.deskName}` : ""}</p>}

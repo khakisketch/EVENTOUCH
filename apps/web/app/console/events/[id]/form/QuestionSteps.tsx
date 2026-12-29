@@ -10,6 +10,7 @@ import {
   ANSWER_WAYS, KNOWN_QUESTIONS, LABEL_MAX, OPTIONS_MAX, OPTION_MAX, fixedWay, newQuestion, optionsProblem, questionCall, removeCalls, tidyOptions, wayWords,
   type Intake, type Question,
 } from "./form-model";
+import { movedKey, movedWords } from "../moved-answer";
 import { useFormWrites } from "./use-form-writes";
 
 /** show = 신청을 받는 중인데 신청 화면에 아직 없는 항목을 올린다. */
@@ -59,7 +60,11 @@ export default function QuestionSteps({ eventId, at, seed, onClose, onChanged, o
     if (!editing) { setItem(wanted); go(reviewing ? "all" : next); return; }
     const saved = await save((latest) => {
       const found = latest.questions.find((one) => one.id === item.id);
-      return found ? [questionCall(latest, { ...found, ...patch })] : "다른 곳에서 이 항목을 지웠습니다. 창을 닫고 다시 확인해 주세요.";
+      if (!found) return "다른 곳에서 이 항목을 지웠습니다. 창을 닫고 다시 확인해 주세요.";
+      const moved = movedKey(item, found, patch);
+      if (!moved) return [questionCall(latest, { ...found, ...patch })];
+      setItem(found);
+      return movedWords(moved === "label" ? found.label : moved === "options" ? found.options.join(", ") : "");
     });
     if (saved) { setItem(wanted); go("all"); onDone("", item.id); }
   }

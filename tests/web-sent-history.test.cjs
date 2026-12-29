@@ -92,6 +92,8 @@ test('지금 어떻게 됐는지 한 문장으로 말한다', () => {
   assert.equal(story(DONE), '3명 모두에게 도착했습니다.');
   assert.equal(story(HALF), '3명 중 1명 도착, 1명 실패, 1명 확인 중. 까닭은 아래 이름마다 적혀 있습니다.');
   assert.match(story(record('x', 'SENDING', { submissionUnconfirmed: true })), /다시 보내지 말고 「도착 결과 확인」/);
+  // 「도착 결과 확인」 버튼이 없는 기록에서는 없는 버튼을 누르라고 하지 않는다.
+  for (const status of ['CANCELLED', 'FAILED']) assert.match(story(record('x', status, { submissionUnconfirmed: true })), /다시 보내지 말고 발송 업체의 발송 내역에서 확인해 주세요\.$/);
   assert.match(story(record('x', 'SENT', { providerKind: '' })), /실제로 도착했는지 알 수 없습니다/);
   assert.equal(story(record('x', 'FAILED', { recipientChangeCount: 1 })), '아무에게도 보내지 않았습니다.');
   const http = record('x', 'SENDING', { genericTransport: true, providerKind: 'http', deliveries: [{ participantId: 'p0', name: '강수아', status: 'ACCEPTED' }, { participantId: 'p1', name: '임도윤', status: 'FAILED' }] });

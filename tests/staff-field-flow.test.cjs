@@ -30,8 +30,8 @@ test('scan-success-groups-summary-and-next-action-before-auxiliary-acts', () => 
   assert.match(work, /aria-label="다음 참가자" onClick=\{prepareNextParticipant\}/, 'a plain success hands back to the camera on a tap');
   assert.match(work, /const writeLocked = correctionLocked \|\| orgChanged/);
   // Auxiliary nametag stays available but quiet (ghost) and after the result.
-  const nextIndex = work.indexOf('다음 참가자');
-  const nametagIndex = work.indexOf('네임택 인쇄');
+  const nextIndex = work.search(/onClick=\{prepareNextParticipant\}>\s*다음 참가자/);
+  const nametagIndex = work.search(/aria-expanded=\{nametagOpen\}/);
   assert.ok(nextIndex !== -1 && nametagIndex !== -1 && nextIndex < nametagIndex);
   assert.match(work, /variant="ghost" disabled=\{writeLocked\} aria-expanded=\{nametagOpen\}/);
   // No existing copy is dropped: identity, verdict, booth, and reentry stay.

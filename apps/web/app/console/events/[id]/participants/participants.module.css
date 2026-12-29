@@ -25,7 +25,7 @@
 .filterCount {
   display: inline-block;
   min-inline-size: 22px;
-  margin-inline-start: var(--s2);
+  margin-inline-start: var(--s1);
   padding-inline: var(--s1);
   border-radius: var(--r-pill);
   background: var(--ink);
@@ -366,10 +366,11 @@
   font-weight: var(--fw-strong);
 }
 
-.selectionCount small {
+/* 검은 바탕이라 글자색을 직접 정한다(콘솔의 p·small 기본색은 흰 바탕용이다). */
+.selection .selectionCount small {
   margin-inline-start: var(--s2);
+  color: color-mix(in srgb, var(--paper) 80%, transparent);
   font-size: var(--text-sm);
-  opacity: 0.8;
 }
 
 .selectionText {
@@ -451,9 +452,10 @@
   outline-offset: 1px;
 }
 
-.selectionNote {
+.selection .selectionNote {
   margin: 0;
   padding-block-end: var(--s1);
+  color: var(--paper);
   font-size: var(--text-sm);
   word-break: keep-all;
 }

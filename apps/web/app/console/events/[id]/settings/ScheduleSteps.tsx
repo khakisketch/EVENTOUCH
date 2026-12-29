@@ -8,6 +8,7 @@ import StepDialog, { QUIT_EDITING, QUIT_MAKING } from "../../../console-ui/StepD
 import { StepChoice, StepInput, StepLine, StepList, StepNote, StepTextarea, TimeRange } from "../../../console-ui/StepParts";
 import { eulParticle } from "../../../../../lib/korean-particle.cjs";
 import { friendlyError } from "../live-board/live-board-model";
+import { movedWords, overLatest } from "../moved-answer";
 import type { RunOutcome } from "../live-board/use-run-command";
 import PhotoPick from "./PhotoPick";
 import {
@@ -20,7 +21,7 @@ type EditKey = "title" | "date" | "time" | "place" | "description" | "image" | "
 type NewStep = "title" | "time" | "day" | "place" | "otherPlace";
 type At =
   | { at: "list" } | { [K in NewStep]: { at: K; draft: New } }[NewStep] | { at: "added"; draft: New; id: string }
-  | { at: "item"; id: string } | { at: "edit"; id: string; key: EditKey; draft: ScheduleWords } | { at: "delete"; id: string }
+  | { at: "item"; id: string } | { at: "edit"; id: string; key: EditKey; draft: ScheduleWords; /** 질문을 연 때의 값. 그사이 다른 사람이 바꾼 것과 견준다. */ seen: ScheduleWords } | { at: "delete"; id: string }
   | { at: "bulk"; text: string; date: string } | { at: "bulkDay"; text: string; date: string } | { at: "timetable"; file: FileRef | null };
 
 const ASK: Record<EditKey, string> = {
@@ -191,7 +192,7 @@ export default function ScheduleSteps({ eventId, items, timetable, eventDate, ev
   }
   const words: ScheduleWords = { title: item.title, date: item.date, start: item.start, end: item.end, place: item.place, description: item.description, attachment: item.attachment, image: item.image };
   if (at.at === "item") {
-    const line = (key: EditKey, label: string, value: string) => <StepLine label={label} value={value || "없음"} changed={changed === `${item.id}:${key}`} disabled={busy || settling} onPress={() => { setChanged(""); go({ at: "edit", id: item.id, key, draft: words }); }} />;
+    const line = (key: EditKey, label: string, value: string) => <StepLine label={label} value={value || "없음"} changed={changed === `${item.id}:${key}`} disabled={busy || settling} onPress={() => { setChanged(""); go({ at: "edit", id: item.id, key, draft: words, seen: words }); }} />;
     return (
       <StepDialog stepKey={`item-${item.id}`} question={item.title} sub={item.published && !item.waiting ? "바꿀 것을 누르세요." : "바꿀 것을 누르세요. 바꾸면 여기 적힌 내용이 참가자에게 바로 보입니다."} error={error} onBack={list} onClose={onClose}
         primary={item.published && !item.waiting ? undefined : { label: "참가자에게 보이기", onPress: () => void (async () => { if (await store(editCall(item, words))) { setChanged(item.id); list(); } })() }}
@@ -206,14 +207,24 @@ export default function ScheduleSteps({ eventId, items, timetable, eventDate, ev
       </StepDialog>
     );
   }
-  const { key, draft } = at;
+  const { key, draft, seen } = at;
   const put = (next: Partial<ScheduleWords>) => { setError(""); setAt({ ...at, draft: { ...draft, ...next } }); };
   const back = () => go({ at: "item", id: item.id });
-  const same = JSON.stringify(draft) === JSON.stringify(words);
+  const same = JSON.stringify(draft) === JSON.stringify(seen);
   const problem = key === "time" ? rangeProblem(draft.start, draft.end) : "";
   const missing = key === "title" ? !draft.title.trim() : key === "date" ? !dayWords(draft.date) : Boolean(problem);
-  const save = async (next: ScheduleWords) => {
-    if (JSON.stringify(next) === JSON.stringify(words)) { back(); return; }
+  const save = async (mine: ScheduleWords) => {
+    const { next, moved } = overLatest(seen, mine, words);
+    // 응답을 놓친 저장이 이미 넣은 같은 파일은 바뀐 것이 아니다.
+    const sameFile = (moved === "image" || moved === "attachment") && words[moved]?.fileId === mine[moved]?.fileId;
+    if (moved && !sameFile) {
+      const theirs = moved === "date" ? dayWords(words.date, true) : moved === "start" || moved === "end" ? clockWords(words.start, words.end) : moved === "image" || moved === "attachment" ? "" : shortWords(words[moved]);
+      setError(movedWords(theirs));
+      setAt({ ...at, draft: mine, seen: words });
+      return;
+    }
+    // 응답을 놓친 저장이 이미 끝났으면 다시 보내지 않는다.
+    if (JSON.stringify(next) === JSON.stringify(words)) { if (!same) setChanged(`${item.id}:${key}`); back(); return; }
     if (await store(editCall(item, next))) { setChanged(`${item.id}:${key}`); back(); }
   };
   return (

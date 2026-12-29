@@ -697,8 +697,10 @@ export function removeSpec(card: CardRef, source: BoardSource): { steps: Step[];
 }
 
 /** 서버가 알려 준 말을 운영자 말로. */
+/** 서버가 「… 변경했습니다. 최신 내용을 불러온 뒤 …」라고만 답하는 것도 있다. 창이 스스로 다시 읽으므로 한 번 더 누르면 된다. */
+const OLD_VERSION = /^(?!그사이).*(?:변경했|변경되었|변경됐|바뀌었)습니다\..*최신/u;
 export function friendlyError(status: number, code: string, message: string): string {
-  if (status === 409 && /CHANGED$/.test(code)) return "그사이 다른 곳에서 바뀌었습니다. 한 번 더 눌러 주세요.";
+  if (status === 409 && (/CHANGED$/.test(code) || OLD_VERSION.test(message))) return "그사이 다른 곳에서 바뀌었습니다. 한 번 더 눌러 주세요.";
   if (code === "DRAW_REVEAL_PENDING") return "앞 사람의 이름을 아직 다 보이지 않았습니다. 모두 보인 뒤에 뽑아 주세요.";
   if (code === "DRAW_ENTRY_OPEN") return "아직 응모를 받고 있습니다. 응모를 마감한 뒤에 뽑아 주세요.";
   if (code === "DRAW_NOT_ON_BOARD") return "이 추첨이 화면에 나오고 있지 않습니다. 화면에 먼저 띄워 주세요.";

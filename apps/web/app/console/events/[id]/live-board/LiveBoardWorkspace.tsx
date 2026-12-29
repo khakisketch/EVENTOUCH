@@ -12,6 +12,7 @@ import ConsoleNotice from "../../../console-ui/ConsoleNotice";
 import ConsolePage from "../../../console-ui/ConsolePage";
 import ConsoleStatePanel from "../../../console-ui/ConsoleStatePanel";
 import RowMenu, { type RowMenuItem } from "../../../console-ui/RowMenu";
+import PageNotices from "../PageNotices";
 import { placeWords, targetNames, tvState } from "../to-screen/to-screen-model";
 import { useTvs, type Tvs } from "../to-screen/use-tvs";
 import EventFlow, { flowFor, type Flow } from "./EventFlow";
@@ -30,7 +31,7 @@ function confirmedPeople(workspace: Record<string, unknown>): number {
 }
 
 export default function LiveBoardWorkspace({ eventId }: { eventId: string }) {
-  const { state, reload } = useBoardData(eventId, FAILED, POLL_MS);
+  const { state, reload, stale } = useBoardData(eventId, FAILED, POLL_MS);
   const tvs = useTvs(eventId);
   const [flow, setFlow] = useState<Flow | null>(null);
   const [notice, setNotice] = useState("");
@@ -79,10 +80,8 @@ export default function LiveBoardWorkspace({ eventId }: { eventId: string }) {
   return (
     <ConsolePage pageId="liveBoard" eventId={eventId} headerActions={canManage && cards.length ? make : undefined}>
       <div className={styles.board} data-live-board="">
-        {archived ? <ConsoleNotice tone="info" role="status">보관한 행사라 볼 수만 있습니다.</ConsoleNotice>
-          : !canRun ? <ConsoleNotice tone="info" role="status">이 계정은 볼 수만 있습니다. 진행하려면 담당 운영자에게 권한을 요청하세요.</ConsoleNotice>
-            : stage === "ENDED" ? <ConsoleNotice tone="info" role="status">끝난 행사라 TV에는 띄울 수 없습니다. 결과는 계속 볼 수 있습니다.</ConsoleNotice> : null}
-        <div aria-live="polite" aria-atomic="true">{notice ? <ConsoleNotice tone="success" role="status" action={{ label: "닫기", onClick: () => setNotice("") }}>{notice}</ConsoleNotice> : null}</div>
+        <PageNotices done={notice} onClear={() => setNotice("")} stale={stale} onReload={reload} archived={archived} locked={!canRun && "진행하려면"} />
+        {stage === "ENDED" && canRun ? <ConsoleNotice tone="info">끝난 행사라 TV에는 띄울 수 없습니다. 결과는 계속 볼 수 있습니다.</ConsoleNotice> : null}
         {cards.length === 0 ? (
           <ConsoleEmptyState kind="empty" title="아직 만든 이벤트가 없습니다" description="추첨, 퀴즈, 투표를 만들면 TV와 참가자 휴대폰에 바로 띄울 수 있습니다." action={canManage ? make : undefined} />
         ) : (

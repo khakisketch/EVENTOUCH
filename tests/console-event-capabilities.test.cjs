@@ -189,11 +189,8 @@ test("read-only and cross-scope copy stays visible, staff pins kept", () => {
   // 모든 화면이 같은 말로 까닭을 적는다: 이 계정은 볼 수만 있다, 또는 보관한 행사다.
   assert.match(at("PageNotices.tsx"), /보관한 행사라 볼 수만 있습니다\./);
   assert.match(at("PageNotices.tsx"), /이 계정은 볼 수만 있습니다\. \$\{locked\} 담당 운영자에게 권한을 요청하세요\./);
-  for (const file of ["form/FormHome.tsx", "home/EventHome.tsx", "operations/GateHome.tsx", "booths/BoothFrame.tsx", "posts/PostsHome.tsx", "rewards/RewardsHome.tsx"]) {
+  for (const file of ["form/FormHome.tsx", "home/EventHome.tsx", "operations/GateHome.tsx", "booths/BoothFrame.tsx", "posts/PostsHome.tsx", "rewards/RewardsHome.tsx", "live-board/LiveBoardWorkspace.tsx", "notices/NoticesWorkspace.tsx", "settings/SettingsWorkspace.tsx"]) {
     assert.match(at(file), /<PageNotices [^\n]*archived=\{[^}]+\}/, `${file} says when the event is archived`);
-  }
-  for (const file of ["live-board/LiveBoardWorkspace.tsx", "notices/NoticesWorkspace.tsx"]) {
-    assert.match(at(file), /보관한 행사라 볼 수만 있습니다\./, `${file} says when the event is archived`);
-    assert.match(at(file), /이 계정은 볼 수만 있습니다\./, `${file} says why it is read-only`);
+    assert.match(at(file), /<PageNotices [^\n]*stale=\{[^}]+\}/, `${file} says when what it shows is old`);
   }
 });

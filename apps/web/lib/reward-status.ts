@@ -37,6 +37,8 @@ export function rewardBucket(status: string, issue: RewardIssue): RewardBucket {
 const ANSWERED: Record<string, readonly string[]> = {
   "reward.fulfill": ["RECEIVED", "NEEDS_CONNECTION"], "reward.unreceive": ["READY", "CANCELLED"], "reward.cancel": ["CANCELLED"],
 };
+/** 답을 맞춰 볼 수 있는 경품 명령인지. */
+export const answersReward = (command: string): boolean => Object.hasOwn(ANSWERED, command);
 export function confirmsRewardCommand(command: string, payload: Record<string, unknown>, data: unknown): boolean {
   const reward = record(record(data)?.reward);
   return Boolean(reward && Object.hasOwn(ANSWERED, command) && reward.id === payload.id && typeof reward.status === "string" && ANSWERED[command].includes(reward.status));

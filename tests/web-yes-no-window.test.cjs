@@ -51,3 +51,30 @@ test('approving says when a text goes out by itself', () => {
     assert.equal(sendsConfirmText(workspace), false);
   }
 });
+
+test('a request whose result is unknown is never called unsaved', () => {
+  const { UNSURE, saysUnsure, uncheckedWords } = loadWebModule('lib/unsure-words.ts');
+  assert.equal(uncheckedWords(UNSURE), UNSURE);
+  assert.equal(uncheckedWords('권한이 없습니다.'), '처리됐는지 확인하지 못했습니다. 권한이 없습니다.');
+  assert.deepEqual([UNSURE, uncheckedWords('권한이 없습니다.')].map(saysUnsure), [true, true]);
+  assert.deepEqual(['', '정원보다 많습니다.', '그사이 다른 곳에서 바뀌었습니다. 한 번 더 눌러 주세요.'].map(saysUnsure), [false, false, false]);
+  // 모든 질문 창이 이 말을 보고 닫을 때의 물음을 바꾼다.
+  const dialog = readWeb('app/console/console-ui/StepDialog.tsx');
+  assert.match(dialog, /const quit = saysUnsure\(error\) && whenLeft\?\.question !== QUIT_UNSURE\.question \? QUIT_UNSURE : whenLeft;/);
+  // 닫는 일을 하는 「취소」·「그대로 두기」도 ✕와 똑같이 묻는다: 이미 됐을 수 있는 일을 그대로 두는 것처럼 들리지 않게 한다.
+  assert.match(dialog, /secondary && secondary\.onPress === onClose \? \{ \.\.\.secondary, onPress: leave \} : secondary/);
+});
+
+test('while the working organisation differs a window steps aside and keeps what was typed', () => {
+  const React = require('../apps/web/node_modules/react');
+  const { renderToStaticMarkup } = require('../apps/web/node_modules/react-dom/server');
+  const styles = new Proxy({}, { get: (_, name) => String(name) });
+  const { default: ConsoleDialog, DialogsHeldContext } = loadWebModule('app/console/console-ui/ConsoleDialog.tsx', {
+    react: React, 'react/jsx-runtime': require('../apps/web/node_modules/react/jsx-runtime'), './console-ui.module.css': styles,
+  });
+  const draw = (held) => renderToStaticMarkup(React.createElement(DialogsHeldContext.Provider, { value: held },
+    React.createElement(ConsoleDialog, { title: '행사 이름', onClose() {} }, React.createElement('input', { defaultValue: '적던 이름' }))));
+  assert.match(draw(true), /^<div hidden=""/u);
+  assert.match(draw(true), /value="적던 이름"/u);
+  assert.doesNotMatch(draw(false), /^<div hidden/u);
+});

@@ -8,6 +8,7 @@ import StepDialog, { QUIT_EDITING } from "../../../console-ui/StepDialog";
 import { StepInput, StepLine, StepNote, StepTextarea } from "../../../console-ui/StepParts";
 import { friendlyError } from "../live-board/live-board-model";
 import type { RunOutcome } from "../live-board/use-run-command";
+import { movedWords, overLatest } from "../moved-answer";
 import PhotoPick from "./PhotoPick";
 import { shortWords, venueCall, type Venue, type VenueKey } from "./setup-model";
 
@@ -23,7 +24,8 @@ const ASK: Record<VenueKey, { label: string; question: string; max: number; exam
 export default function VenueSteps({ eventId, venue, settling, send, onSaved, onClose }: {
   eventId: string; venue: Venue; settling: boolean; send: (command: string, payload: Record<string, unknown>) => Promise<RunOutcome>; onSaved: () => void; onClose: () => void;
 }) {
-  const [work, setWork] = useState<{ key: VenueKey; draft: VenueFields } | null>(null);
+  /** seen = 질문을 연 때의 값. 그사이 다른 사람이 바꾼 것과 견준다. */
+  const [work, setWork] = useState<{ key: VenueKey; draft: VenueFields; seen: VenueFields } | null>(null);
   const [kept, setKept] = useState<VenueFields | null>(null);
   const [changed, setChanged] = useState<VenueKey | "">("");
   const [busy, setBusy] = useState(false);
@@ -32,7 +34,7 @@ export default function VenueSteps({ eventId, venue, settling, send, onSaved, on
   const now: VenueFields = settling && kept ? kept : fieldsOf(venue);
 
   if (!work) {
-    const line = (key: VenueKey, value: string) => <StepLine label={ASK[key].label} value={value || "없음"} changed={changed === key} disabled={settling} onPress={() => { setChanged(""); setError(""); setWork({ key, draft: now }); }} />;
+    const line = (key: VenueKey, value: string) => <StepLine label={ASK[key].label} value={value || "없음"} changed={changed === key} disabled={settling} onPress={() => { setChanged(""); setError(""); setWork({ key, draft: now, seen: now }); }} />;
     return (
       <StepDialog stepKey="venue" question="행사장 정보" sub={venue.waiting && !settling ? "바꿀 것을 누르세요. 전에 고쳐 두고 참가자에게 보이지 않은 내용이 있어, 하나를 바꾸면 함께 나갑니다." : "바꿀 것을 누르세요."} error={error} onClose={onClose}>
         {line("name", now.name)}
@@ -45,21 +47,25 @@ export default function VenueSteps({ eventId, venue, settling, send, onSaved, on
       </StepDialog>
     );
   }
-  const { key, draft } = work;
+  const { key, draft, seen } = work;
   const ask = ASK[key];
   const back = () => { setError(""); setWork(null); };
-  const put = (next: Partial<VenueFields>) => { setError(""); setWork({ key, draft: { ...draft, ...next } }); };
-  const same = JSON.stringify(draft) === JSON.stringify(now);
+  const put = (next: Partial<VenueFields>) => { setError(""); setWork({ ...work, draft: { ...draft, ...next } }); };
+  const same = JSON.stringify(draft) === JSON.stringify(seen);
   async function save() {
     if (busy) return;
     if (same) { back(); return; }
+    const { next, moved } = overLatest(seen, draft, now);
+    if (moved && !(moved === "map" && now.map?.image.fileId === draft.map?.image.fileId)) { setError(movedWords(moved === "map" ? "" : shortWords(now[moved]))); setWork({ key, draft, seen: now }); return; }
+    // 응답을 놓친 저장이 이미 끝났으면 다시 보내지 않는다.
+    if (JSON.stringify(next) === JSON.stringify(now)) { setChanged(key); back(); return; }
     setBusy(true);
     setError("");
-    const call = venueCall(venue, draft);
+    const call = venueCall(venue, next);
     const outcome = await send(call.command, call.payload);
     setBusy(false);
     if (!outcome.ok) { if (outcome.status === 409) onSaved(); setError(friendlyError(outcome.status, outcome.code, outcome.message)); return; }
-    setKept(draft);
+    setKept(next);
     setChanged(key);
     setWork(null);
     onSaved();

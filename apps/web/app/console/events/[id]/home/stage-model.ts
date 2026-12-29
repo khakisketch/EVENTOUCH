@@ -3,6 +3,7 @@
 
 import { gateName, gatesOf, reopenCalls, saveGateCall, newGate, type Gate } from "../operations/gate-model";
 import { dayWords } from "../settings/setup-model";
+import { many } from "../../../../../lib/count-words";
 
 type Loose = Record<string, unknown>;
 const text = (value: unknown): string => (typeof value === "string" ? value : "");
@@ -45,7 +46,7 @@ export function startNotes(facts: StageFacts, today: string): string[] {
   return [
     facts.date && facts.date !== today ? `행사일은 ${dayWords(facts.date)}입니다. 오늘이 아닙니다.` : "",
     !facts.approved ? "아직 참가 확정된 사람이 없습니다." : "",
-    facts.pending ? `승인 대기 ${facts.pending}명은 확정해야 입장할 수 있습니다.` : "",
+    facts.pending ? `승인 대기 ${many(facts.pending, "명")}은 확정해야 입장할 수 있습니다.` : "",
     facts.gateOpen ? "" : facts.stopped.length ? `멈춰 둔 「${gateName(facts.stopped[0])}」에서 입장을 다시 받습니다.` : "입장을 받을 출입구 「입장」을 함께 만듭니다.",
   ].filter(Boolean);
 }

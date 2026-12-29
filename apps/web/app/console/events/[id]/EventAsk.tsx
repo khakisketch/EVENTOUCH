@@ -16,7 +16,7 @@ export type AskShared<T> = {
 };
 
 export default function EventAsk<T>({ eventId, parse, seed, onClose, onChanged, onDone, question, sub, notes = [], yes, no = "취소", danger = false, calls, done, onBack, review }: AskShared<T> & {
-  question: string; sub: string; notes?: string[]; yes: string; no?: string; danger?: boolean; calls: (latest: T) => Call[] | string;
+  question: string; sub: string; notes?: string[]; yes: string; no?: string; danger?: boolean; /** use-event-steps run의 callsOf. */ calls: (latest: T, lost: string) => Call[] | string;
   /** 끝난 뒤에 할 말. 서버 응답에 따라 달라지면 함수로 준다. */ done: string | ((data: Loose) => string); onBack?: () => void;
 }) {
   const { busy, error, run } = useEventSteps(eventId, parse, onChanged, seed, review);

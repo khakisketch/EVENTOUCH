@@ -9,6 +9,7 @@ import StepDialog, { QUIT_EDITING, QUIT_MAKING } from "../../../console-ui/StepD
 import { StepLink, useCopyAction } from "../../../console-ui/StepLink";
 import { StepChips, StepChoice, StepInput, StepLine, StepNote } from "../../../console-ui/StepParts";
 import EventAsk, { ReleaseKeeper } from "../EventAsk";
+import { movedKey, movedWords } from "../moved-answer";
 import { useEventSteps } from "../use-event-steps";
 import { DESK_ACCESS_BANNER, deskAccessUrl } from "./desk-access";
 import {
@@ -25,7 +26,7 @@ type Shared = {
 
 const NAMES = ["정문", "후문", "로비", "2층 입구"];
 const GONE = "다른 곳에서 이 출입구를 지웠습니다. 창을 닫고 다시 확인해 주세요.";
-const withGate = (id: string, callsOf: (gate: Gate) => Call[]) => (latest: GateFacts): Call[] | string => {
+const withGate = (id: string, callsOf: (gate: Gate) => Call[] | string) => (latest: GateFacts): Call[] | string => {
   const gate = latest.gates.find((one) => one.id === id);
   return gate ? callsOf(gate) : GONE;
 };
@@ -123,7 +124,11 @@ function Answers({ eventId, seed, way, gate, onClose, onChanged, onDone }: Share
     const wanted = { ...answers, ...patch };
     const missing = editing ? missingAnswer({ ...saved, ...wanted }) : null;
     if (!editing || missing) { setAnswers(wanted); go(missing ?? (reviewing ? "all" : next)); return; }
-    if (await run(withGate(gate?.id ?? "", (latest) => [saveGateCall(latest, { ...latest, ...wanted })]))) { setAnswers({}); go("all"); }
+    const calls = (latest: Gate) => {
+      const moved = movedKey(saved, latest, wanted);
+      return moved ? movedWords(moved === "name" ? latest.name : moved === "action" ? actionWord(latest.action) : moved === "mode" ? modeWord(latest.mode) : "") : [saveGateCall(latest, { ...latest, ...wanted })];
+    };
+    if (await run(withGate(gate?.id ?? "", calls))) { setAnswers({}); go("all"); }
   }
   async function make(name: string, open: boolean) {
     // 응답이 끊긴 뒤 다시 눌러도 같은 요청을 다시 보내 하나만 생긴다.

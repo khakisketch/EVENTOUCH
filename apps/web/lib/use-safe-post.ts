@@ -8,12 +8,12 @@ import { useCallback, useMemo, useRef } from "react";
 import { consoleFetch } from "./console-api";
 import { randomCommandId } from "./command-id";
 import { isOrganizationContextBlock } from "./operator-context";
+import { UNSURE, uncheckedWords } from "./unsure-words";
 
 export type RunOutcome =
   | { ok: true; data: Record<string, unknown>; commandId: string }
   | { ok: false; status: number; code: string; message: string; uncertain: boolean; field?: string; commandId?: string };
 
-const UNSURE = "응답을 확인하지 못했습니다. 같은 버튼을 다시 누르면 같은 요청을 다시 보냅니다.";
 const RESEND_AFTER_MS = 1200;
 
 export type SafePost = {
@@ -54,7 +54,8 @@ export function useSafePost(): SafePost {
       await new Promise((resolve) => { window.setTimeout(resolve, RESEND_AFTER_MS); });
       const again = await attempt();
       // 처음 요청이 처리됐을 수 있는데 그사이 조직·로그인·권한이 바뀌어 확인하지 못했다면 아직 모르는 것이다.
-      outcome = !again.ok && [0, 401, 403].includes(again.status) ? { ...again, uncertain: true } : again;
+      outcome = !again.ok && [0, 401, 403].includes(again.status)
+        ? { ...again, uncertain: true, message: uncheckedWords(again.message) } : again;
     }
     if (outcome.ok || !outcome.uncertain) held.current.delete(fingerprint);
     return outcome;

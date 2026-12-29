@@ -5,7 +5,7 @@
 import { useCallback } from "react";
 import { acknowledgeOperatorReceipt, confirmsAttendeePageCommand, confirmsEvidenceCommand, confirmsFieldCommand, confirmsTemplateCommand } from "../../../../../lib/operator-context";
 import { forgetOperatorReceipt, waitForOperatorReceiptIdle } from "../../../../../lib/operator-receipts";
-import { confirmsRewardCommand } from "../../../../../lib/reward-status";
+import { answersReward, confirmsRewardCommand } from "../../../../../lib/reward-status";
 import { useSafePost, type RunOutcome } from "../../../../../lib/use-safe-post";
 
 export type { RunOutcome };
@@ -19,8 +19,9 @@ const confirmedHere = (command: string, payload: Record<string, unknown>, data: 
 export function useRunCommand(eventId: string) {
   const { post } = useSafePost();
   return useCallback(async (command: string, payload: Record<string, unknown>): Promise<RunOutcome> => {
-    // 현장 사진은 한 번에 여러 장을 올린다: 다른 사진의 답을 이 사진의 것으로 알지 않게 답을 맞춰 본다.
-    const confirms = command.startsWith("evidence.photo.") ? (data: Record<string, unknown>, commandId: string) => confirmsEvidenceCommand(command, commandId, payload, data) : undefined;
+    // 현장 사진은 한 번에 여러 장을 올리고, 경품은 두 번 건네면 안 된다: 다른 것의 답을 이것의 것으로 알지 않게 답을 맞춰 본다.
+    const confirms = command.startsWith("evidence.photo.") ? (data: Record<string, unknown>, commandId: string) => confirmsEvidenceCommand(command, commandId, payload, data)
+      : answersReward(command) ? (data: Record<string, unknown>) => confirmsRewardCommand(command, payload, data) : undefined;
     const outcome = await post(`/api/events/${encodeURIComponent(eventId)}/commands`, (commandId) => ({ commandId, command, payload }), confirms);
     if (outcome.ok && confirmedHere(command, payload, outcome.data)) {
       await waitForOperatorReceiptIdle(outcome.commandId);

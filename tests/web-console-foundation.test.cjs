@@ -272,7 +272,7 @@ test('dialog owns chrome only, with safe focus handling and busy gating', () => 
   assert.match(dialog, /!requested\.matches\(":disabled"\)/u, 'initial focus skips disabled controls');
   assert.match(dialog, /document\.body\.style\.overflow = "hidden";/u);
   assert.match(dialog, /document\.body\.style\.overflow = previousOverflow;/u);
-  assert.match(dialog, /previouslyFocused && previouslyFocused\.isConnected/u, 'focus restores only when connected');
+  assert.match(dialog, /opener\.isConnected \? opener : opener\.id \? document\.getElementById\(opener\.id\) : null;[\s\S]*stillThere\(previouslyFocused\)/u, 'focus restores only when connected, or to the same button drawn anew');
   assert.match(dialog, /data-dialog-close=""/u, 'every ordinary window has the one ✕ at its top right');
   assert.match(dialog, /presentation\?: "stage" \| "steps";/u, 'every presentation is a centred modal: same trap, Escape and scroll lock (2026-12-28 owner: no side panels)');
   assert.doesNotMatch(dialog, /docked|inspector/u, 'nothing opens beside the page any more');
@@ -374,7 +374,7 @@ test('common header contract: entered screens, refresh hint, phone title row, ch
   assert.match(readUi('ConsoleRouteSkeleton.tsx'), /import ConsolePage, \{ ACTIONS_BELOW_PAGE_IDS \} from "\.\/ConsolePage";[\s\S]*const CHIP_PAGE_IDS: readonly ConsolePageId\[\] = ACTIONS_BELOW_PAGE_IDS;/u);
   assert.doesNotMatch(readUi('ConsoleRouteSkeleton.tsx'), /\["content", "attendeePage", "form", "programs"\]/u);
   assert.match(readUi('ConsolePageHeader.tsx'), /data-actions=\{actionsBelow \|\| entered \? "below" : undefined\}/u);
-  assert.match(readWeb('app/console/console-ui/use-phone-viewport.ts'), /\(max-width: 768px\)/u);
+  assert.match(readWeb('app/console/console-ui/use-phone-viewport.ts'), /`\(max-width: \$\{maxWidth\}px\)`[\s\S]*usePhoneViewport\(maxWidth = 768\)/u);
   const theme = readWeb('app/console/events/[id]/page/ThemeWorkspace.tsx');
   assert.match(theme, /<RowMenu name="화면 꾸미기" items=\{moreItems\} \/>/u, 'the buttons that are used less stand behind the one ⋯ on every width');
   assert.doesNotMatch(theme, /if \(phone\) \{/u, 'no separate phone branch for the header actions');

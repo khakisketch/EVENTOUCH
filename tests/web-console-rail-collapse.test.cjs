@@ -46,7 +46,7 @@ test('the toggle is a round handle on the rail edge that the rail cannot clip an
   assert.match(handle, /\.console-shell\[data-rail="collapsed"\] \.console-rail-handle::before \{[^}]*rotate\(225deg\)/u, 'the chevron points the other way when collapsed');
   assert.match(handle, /\.console-shell \.console-rail-toggle:focus-visible \{\s*outline: 0 !important;/u, 'one focus ring, not a second one around the hit area');
   assert.match(handle, /\.console-rail-toggle:focus-visible \.console-rail-handle \{\s*outline: 3px solid var\(--focus\);/u);
-  assert.match(handle, /body:has\(\.dialog-backdrop, dialog\[open\]\) \.console-rail-toggle \{\s*visibility: hidden;/u);
+  assert.match(handle, /body:has\(\.dialog-backdrop:not\(\[hidden\]\), dialog\[open\]\) \.console-rail-toggle \{\s*visibility: hidden;/u);
   assert.match(css, /\.console-shell \{\s*display: grid;[^}]*--rail-width: 240px;\s*grid-template-columns: var\(--rail-width\) minmax\(0, 1fr\);/u);
   assert.match(css, /\.console-sidebar,\s*\.console-rail-toggle,\s*\.console-topbar,\s*\.console-footer \{\s*display: none !important;/u, 'never printed');
 });

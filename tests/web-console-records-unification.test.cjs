@@ -223,7 +223,7 @@ test('csv export guards formulas and matches the visible filter', () => {
   assert.match(exportHelper, /function participantCsv/u);
   assert.match(exportHelper, /'\$\{cell\}/u, 'formula-leading cells get the text marker');
   assert.match(list, /participantExportRows\(orderedPeople, state\.publishedFields/u);
-  assert.match(list, /label: `CSV 내보내기 · \$\{visiblePeople\.length\}명`/u, 'the export names the exact filtered count');
+  assert.match(list, /label: `CSV 내보내기 · \$\{many\(visiblePeople\.length, "명"\)\}`/u, 'the export names the exact filtered count');
   assert.match(list, /participantExportFilename\(state\.eventName, "csv"\)/u);
 });
 
@@ -306,7 +306,7 @@ test('import flags over-limit fields instead of cutting them', () => {
   // real apply count on the commit button.
   assert.match(wizard, /적용될 값 미리보기/u);
   assert.match(wizard, /preview\.valid\.slice\(0, 3\)/u);
-  assert.match(wizard, /\$\{preview\?\.valid\.length \?\? 0\}명 등록/u);
+  assert.match(wizard, /\$\{many\(preview\?\.valid\.length \?\? 0, "명"\)\} 등록/u);
 });
 
 test('team activity maps raw command keys to concise Korean labels', () => {

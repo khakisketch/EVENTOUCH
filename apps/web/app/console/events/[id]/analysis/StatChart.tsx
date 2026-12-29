@@ -60,18 +60,19 @@ export default function StatChart({ title, columns, onOpen, openHint }: {
             className: styles.column, "data-stat-column": column.key, "data-active": active === index || undefined,
             onPointerEnter: (event: PointerEvent) => { if (event.pointerType !== "touch") setActive(index); },
           };
+          // 막대 위 숫자와 아래 날짜는 그림이다(글자는 CSS가 적는다). 버튼의 이름은 aria-label 하나로 말한다.
           const inside = (
             <>
               <span className={styles.bars} aria-hidden="true">
                 {(["applications", "entered"] as const).map((key) => (column[key] ? (
                   <span key={key} className={styles.one} data-bar={key} data-wide={widthOf(column[key]) > bar || undefined} style={{ inlineSize: bar }}>
-                    {roomy ? <em>{count(column[key])}</em> : null}
+                    {roomy ? <em data-word={count(column[key])} /> : null}
                     <i style={{ "--at": column[key] / top } as CSSProperties} />
                   </span>
                 ) : null))}
               </span>
               {/* 칸이 좁으면 마지막 날부터 띄엄띄엄 적는다. */}
-              <span className={styles.tick} aria-hidden="true">{(columns.length - 1 - index) % every === 0 ? <span>{column.tick}</span> : null}</span>
+              <span className={styles.tick} aria-hidden="true">{(columns.length - 1 - index) % every === 0 ? <span data-word={column.tick} /> : null}</span>
             </>
           );
           return column.span ? (

@@ -59,7 +59,7 @@ import { readServerClock, type ServerClock } from "../../lib/server-clock";
 import { randomCommandId } from "../../lib/command-id";
 import prizeStyles from "./staff-event-work.module.css";
 import cameraStyles from "../camera-scan.module.css";
-import ConsoleDialog from "../console/console-ui/ConsoleDialog";
+import ConsoleDialog, { DialogsHeldContext } from "../console/console-ui/ConsoleDialog";
 import ConsoleEmptyState from "../console/console-ui/ConsoleEmptyState";
 import { useActionConfirm } from "../console/console-ui/useActionConfirm";
 import { playScanFeedback, primeScanFeedback, type ScanTone } from "./scan-feedback";
@@ -460,7 +460,7 @@ function ScannerKeys({ onScan, onFieldScan }: { onScan: (code: string) => void; 
       if (target instanceof HTMLTextAreaElement ||
           (target instanceof HTMLInputElement && (target.id === "staff-ticket" || target.id === "reward-lookup-ticket" ||
             target.id === "staff-manual-search" || target.id === "staff-reentry-reason" || target.id === "correct-reason"))) return;
-      // H03: Enter·Tab을 누르고 있어 생기는 되풀이가 「네임택 인쇄」·「다음 참가자」를 연달아 누르지 않게 한다(한 명씩 처리 중에만).
+      // H03: Enter·Tab을 누르고 있어 생기는 되풀이가 「명찰 인쇄」·「다음 참가자」를 연달아 누르지 않게 한다(한 명씩 처리 중에만).
       if (event.repeat && (event.key === "Enter" || event.key === "Tab") && document.querySelector(DESK_HOLD_PANEL)) { event.preventDefault(); return; }
       misread = false;
       const code = read(event);
@@ -1840,7 +1840,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
       setResult(okResult);
       setLastScan(okResult);
       // 재입장(퇴장했다가 다시 들어온 사람)은 처음 입장 때 명찰을 받았으니 저절로 뽑지 않는다. 이 탭이 뽑은 기억이 없어도
-      // (다른 데스크·새로 고침) 서버가 알려 준 재입장이면 건너뛴다. 잃어버린 명찰은 「네임택 인쇄」로 직접 뽑는다.
+      // (다른 데스크·새로 고침) 서버가 알려 준 재입장이면 건너뛴다. 잃어버린 명찰은 「명찰 인쇄」로 직접 뽑는다.
       setPrintJob(autoPrintRef.current && isDesk && !recordStatus && scanAction === "IN" && participantId && !okResult.reentry &&
           selectedDesk?.nametag !== false && !printedParticipantsRef.current.has(participantId)
         ? { result: okResult, status: "pending" } : null);
@@ -2513,6 +2513,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
   // the side column on a wide screen and under the bar everywhere else, kiosk and tablet included.
   const deskPlaceName = (check: { deskId: string }) => activeScope.desks.find((desk) => desk.id === check.deskId)?.name ?? "";
   const renderDeskPanel = (look: "card" | "bare" | "plain") => activeTask === "desk" && selectedDesk && assignment && activeScope.checksAvailable ? (
+    <DialogsHeldContext.Provider value={orgChanged}>
     <DeskRecentPanel look={look} correctId={correctableCheck?.id ?? ""} onCorrect={() => setSheet("correct")} eventId={targetEventId} deskId={selectedDesk.id} assignmentId={assignment.id} eventName={activeScope.eventName}
       checks={taskChecks} placeName={deskPlaceName} emptyNote={activeScope.operator ? "이 기기에서 처리한 사람이 아직 없습니다." : "아직 처리한 사람이 없습니다."}
       counts={{
@@ -2523,6 +2524,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
       canPrint={selectedDesk.nametag !== false} busy={writeLocked || scanControlsLocked} refreshing={refreshing}
       onRefresh={() => { void refreshDeskStatus(); void arrivals.refresh(); }}
       resolvePrint={(check, signal) => readNameTagIdentity(targetEventId, check.participantId, check.name, check.id, `${deskPlaceName(check)} · 입장`, signal)} />
+    </DialogsHeldContext.Provider>
   ) : null;
   const deskPanel = renderDeskPanel(embedded ? "plain" : "card");
   // 콘솔의 입장·퇴장 화면: 지금 안에 있는 사람 수와 최근 처리. 넓은 화면에서는 옆 칸, 좁으면 아래에 둔다.
@@ -3575,6 +3577,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
           view={arrivalsOn ? arrivals.view : null} forced={forcedPrint} onForcedHandled={clearForcedPrint}
           onDone={(participantId) => { printedParticipantsRef.current.add(participantId); }} />
       ) : null}
+      <DialogsHeldContext.Provider value={orgChanged}>
       {!embedded && phoneLinkOpen && selectedDesk ? (
         <ConsoleDialog title="휴대폰 연결" onClose={() => setPhoneLinkOpen(false)}>
           <div className={prizeStyles.phoneLink}>
@@ -3807,6 +3810,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
         </ConsoleDialog>
       ) : null}
       {rewardAsk.dialog}
+      </DialogsHeldContext.Provider>
     </section>
     {/* Below the scanner screen, never inside it: the first paint of the scanner, its hint and the bar stay as they were. */}
     {!wide && activeTask === "desk" && (consoleStatus ?? deskPanel) ? <div className={prizeStyles.deskBelow}>{consoleStatus ?? deskPanel}</div> : null}

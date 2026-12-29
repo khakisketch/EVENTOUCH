@@ -37,6 +37,8 @@ type Props = {
   imageSrc: (fileId: string) => string;
   /** Uploads a picture and returns its stored file id; throws a user-facing Error. */
   uploadImage: (file: File) => Promise<{ fileId: string; name: string }>;
+  /** 사진을 줄이고 올리는 동안 true. 그사이 창을 넘기면 사진이 빠진 글이 저장된다. */
+  onBusy?: (busy: boolean) => void;
 };
 
 function ToolIcon({ name }: { name: "bold" | "italic" | "bullets" | "numbers" | "link" | "image" }) {
@@ -55,7 +57,7 @@ function ToolIcon({ name }: { name: "bold" | "italic" | "bullets" | "numbers" | 
   );
 }
 
-export default function RichEditor({ id, labelledBy, describedBy, invalid, value, onChange, disabled = false, autoFocus = false, imageSrc, uploadImage }: Props) {
+export default function RichEditor({ id, labelledBy, describedBy, invalid, value, onChange, disabled = false, autoFocus = false, imageSrc, uploadImage, onBusy }: Props) {
   const [uploading, setUploading] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [linkOpen, setLinkOpen] = useState(false);
@@ -75,6 +77,7 @@ export default function RichEditor({ id, labelledBy, describedBy, invalid, value
     if (!editor || !files.length) return;
     setProblem(null);
     setUploading(true);
+    onBusy?.(true);
     try {
       for (const original of files) {
         let placed = 0;
@@ -95,6 +98,7 @@ export default function RichEditor({ id, labelledBy, describedBy, invalid, value
       setProblem(error instanceof Error ? error.message : "이미지를 올리지 못했습니다.");
     } finally {
       setUploading(false);
+      onBusy?.(false);
     }
   }
   const addImagesRef = useRef(addImages);

@@ -7,6 +7,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import ProductButton from "../../../../ui/ProductButton";
 import ProductLink from "../../../../ui/ProductLink";
+import { many } from "../../../../../lib/count-words";
 import { canWriteEvent } from "../../../../../lib/event-capabilities";
 import ConsoleEmptyState from "../../../console-ui/ConsoleEmptyState";
 import { BangIcon, CheckIcon, ChevronRightIcon, DocumentIcon, GiftIcon, ImageIcon, ListIcon, MegaphoneIcon, MessageIcon, PencilIcon, QuestionIcon, UserPlusIcon, UsersIcon } from "../../../console-ui/ConsoleIcons";
@@ -85,13 +86,15 @@ export default function EventHome({ eventId }: { eventId: string }) {
   const items = parseSchedule(workspace);
   const day = dayOf(items, at);
   const tasks = homeTasks({ event, workspace, boot, items, people, at, canMove });
+  /** 할 일을 정하는 자료 가운데 읽지 못한 것이 있다: 할 일이 없다고 말하지 않는다. */
+  const unread = !readable.people || !readable.events;
   const over = reached(stage, "ENDED");
   const step = stage === "ARCHIVED" ? STEPS.length - 1 : STEPS.findIndex((item) => item.stage === stage);
   const air = notices.rows.filter((row) => row.live);
   const entered = people && readable.checks ? people.entered : null;
   const rate = people && entered !== null && people.approved ? Math.round((entered / people.approved) * 100) : 0;
   const entryWords = entered === null || !people ? "출입 기록을 읽지 못했습니다. 새로고침해도 그대로면 조직 관리자에게 알려 주세요."
-    : people.approved ? `참가 확정 ${people.approved}명 중 ${entered}명 입장` : "아직 참가 확정된 사람이 없습니다";
+    : people.approved ? `참가 확정 ${many(people.approved, "명")} 중 ${many(entered, "명")} 입장` : "아직 참가 확정된 사람이 없습니다";
   const approved = `${base}/participants?status=APPROVED`;
   const tiles = [
     { name: "신청", count: people?.registered, href: `${base}/participants` }, { name: "참가 확정", count: people?.approved, href: approved },
@@ -137,8 +140,8 @@ export default function EventHome({ eventId }: { eventId: string }) {
         <div className={styles.top}>
           <section className={styles.entry} aria-labelledby="home-entry">
             <h2 id="home-entry">누적 입장</h2>
-            <p className={styles.count}>{entered === null ? <b data-unknown="">확인 불가</b> : <><b>{entered}</b>명</>}</p>
-            <div className={styles.bar} role="progressbar" aria-label="참가 확정 대비 입장" aria-valuemin={0} aria-valuemax={100} aria-valuenow={rate} aria-valuetext={entryWords}><span style={{ inlineSize: `${rate}%` }} /></div>
+            <p className={styles.count}>{entered === null ? <b data-unknown="">확인 불가</b> : <><b>{entered.toLocaleString("ko-KR")}</b>명</>}</p>
+            {entered === null ? null : <div className={styles.bar} role="progressbar" aria-label="참가 확정 대비 입장" aria-valuemin={0} aria-valuemax={100} aria-valuenow={rate} aria-valuetext={entryWords}><span style={{ inlineSize: `${rate}%` }} /></div>}
             <div className={styles.foot}>
               <p>{entryWords}</p>
               {over ? <ProductLink variant="primary" href={`${base}/reports`}>결과 보고서 보기</ProductLink> : stage === "DRAFT" ? null : <ProductLink variant="primary" href={`${base}/operations`}>입장·퇴장 열기</ProductLink>}
@@ -149,7 +152,7 @@ export default function EventHome({ eventId }: { eventId: string }) {
               <li key={tile.name}>
                 <ProductLink className={styles.tile} data-hot={tile.hot || undefined} href={tile.href}>
                   <span>{tile.name}</span>
-                  <span className={styles.number}>{tile.count === undefined ? <b data-unknown="">확인 불가</b> : <><b>{tile.count}</b>명</>}</span>
+                  <span className={styles.number}>{tile.count === undefined ? <b data-unknown="">확인 불가</b> : <><b>{tile.count.toLocaleString("ko-KR")}</b>명</>}</span>
                 </ProductLink>
               </li>
             ))}
@@ -174,8 +177,8 @@ export default function EventHome({ eventId }: { eventId: string }) {
                     return <li key={task.key} data-task={task.key}>{isStage(to) ? <button type="button" className={styles.row} aria-haspopup="dialog" onClick={() => openStage(to)}>{words}</button> : <ProductLink className={styles.row} href={`${base}${to}`}>{words}</ProductLink>}</li>;
                   })}
                 </ul>
-              ) : <p className={styles.none}>지금 할 일이 없습니다.</p>}
-              {!readable.people || !readable.events ? <p className={styles.none}>읽지 못한 자료가 있어 할 일이 더 있을 수 있습니다.</p> : null}
+              ) : unread ? null : <p className={styles.none}>지금 할 일이 없습니다.</p>}
+              {unread ? <p className={styles.none}>{tasks.length ? "읽지 못한 자료가 있어 할 일이 더 있을 수 있습니다." : "읽지 못한 자료가 있어 할 일이 있는지 확인하지 못했습니다."}</p> : null}
             </section>
           )}
           <section aria-labelledby="home-day">
