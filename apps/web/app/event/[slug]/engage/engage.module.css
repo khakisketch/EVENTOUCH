@@ -159,34 +159,6 @@
   font-size: var(--small);
 }
 
-.photoGrid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
-  align-items: start; /* 설명은 사진 바로 아래에 붙는다(옆 사진이 더 길어도). */
-  gap: var(--s4) var(--s2);
-  margin: var(--s4) 0 0;
-  padding: 0;
-  list-style: none;
-}
-
-.photoGrid li {
-  display: grid;
-  gap: var(--s1);
-  min-width: 0;
-}
-
-.photoGrid img {
-  width: 100%;
-  height: auto;
-  border-radius: var(--radius-medium);
-}
-
-.photoGrid p {
-  margin: 0;
-  font-size: var(--small);
-  overflow-wrap: break-word;
-}
-
 .inlineButton {
   min-height: 44px;
   margin-left: var(--s2);
@@ -579,15 +551,6 @@
 .focusedState span[data-state="end"] { background: var(--surface-muted); color: var(--muted); }
 .otherPrograms { margin: 0; text-align: center; }
 
-/* Photo: one Korean button and a file-name line replace the browser's own (English) file control. */
-.fieldLabel { display: block; margin-bottom: var(--s1); font-size: var(--small); font-weight: 600; }
-.photoPicker { position: relative; display: flex; align-items: center; gap: var(--s3); min-height: 44px; }
-.photoInput { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
-.moduleCard .photoPicker .photoButton { display: inline-flex; flex: none; align-items: center; justify-content: center; min-height: 44px; margin: 0; padding: 0 var(--s4); border: 1px solid var(--line-strong); border-radius: var(--radius-medium); background: var(--paper); color: var(--ink); font-size: var(--small); font-weight: var(--fw-strong); cursor: pointer; }
-.photoInput:focus-visible + .photoButton { outline: 3px solid var(--focus); outline-offset: 2px; }
-.photoInput:disabled + .photoButton { opacity: 0.55; cursor: not-allowed; }
-.photoName { min-width: 0; overflow: hidden; color: var(--muted); font-size: var(--small); text-overflow: ellipsis; white-space: nowrap; }
-
 /* Survey scores: the whole cell is the radio (44px or more), the dot is drawn, and at 320px the dot stacks over
    the number instead of wrapping "1 / 점". */
 .moduleCard .scoreChoice { position: relative; }
@@ -660,6 +623,11 @@
 .detailHeader:has(.backText) .detailEventName { grid-column: 2; text-align: left; max-width: none; padding-top: 0; }
 .backArrow:has(.backText) { display: inline-flex; align-items: center; justify-content: flex-start; width: auto; gap: 4px; padding: 0 14px 0 8px !important; border-radius: var(--r-pill); font-weight: var(--fw-strong); }
 .backText { font-size: var(--body); word-break: keep-all; white-space: nowrap; }
+/* 제목 줄 오른쪽 끝의 ⋯(사진 화면). */
+.detailHeader[data-menu] { grid-template-columns: auto minmax(0, 1fr) 48px; }
+.detailMenu { grid-column: 3; grid-row: 1; }
+/* 사진은 상자 없이 화면 폭을 다 쓴다. */
+.moduleCard[data-kind="photo"] { padding: 0; border: 0; border-radius: 0; background: none; }
 .eventRow { list-style: none; margin: 0; padding: 0; }
 .eventRowLink { display: flex !important; align-items: center; gap: var(--s3); width: 100%; min-height: 64px; padding: var(--s3) var(--s4) !important; border: 1px solid var(--line); border-radius: var(--radius-medium); background: var(--surface); color: inherit; text-align: left; justify-content: flex-start !important; }
 .eventRowText { display: grid; flex: 1; min-width: 0; gap: 2px; word-break: keep-all; overflow-wrap: anywhere; }

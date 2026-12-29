@@ -2,14 +2,15 @@
 
 // 경품 지급(시안 12): 추첨에 당첨됐거나 부스를 완주한 사람에게 경품을 건네고 「수령 처리」를 누른다.
 // 먼저 풀어야 할 것(받을 사람 정하기, 참가 상태 확인)이 맨 위에 오고, 건넬 것과 끝난 것이 뒤따른다.
+// 온 사람은 티켓 QR로 바로 찾는다: 「티켓 QR 찍기」의 카메라나, 이 화면 어디에서든 QR 스캐너로(owner 2026-12-29).
 
-import { useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import ProductButton from "../../../../ui/ProductButton";
 import ProductLink from "../../../../ui/ProductLink";
 import { canWriteEvent } from "../../../../../lib/event-capabilities";
 import ConsoleAvatar from "../../../console-ui/ConsoleAvatar";
 import ConsoleEmptyState from "../../../console-ui/ConsoleEmptyState";
-import { GiftIcon, SearchIcon } from "../../../console-ui/ConsoleIcons";
+import { GiftIcon, SearchIcon, TicketIcon } from "../../../console-ui/ConsoleIcons";
 import ConsolePage from "../../../console-ui/ConsolePage";
 import ConsoleStatePanel from "../../../console-ui/ConsoleStatePanel";
 import CountTabs from "../../../console-ui/CountTabs";
@@ -19,13 +20,16 @@ import StatusPill from "../../../console-ui/StatusPill";
 import PageNotices from "../PageNotices";
 import { useBoardData, type BoardData } from "../live-board/use-board-data";
 import { useMore } from "../use-more";
-import { blockWords, findPrizes, prizeFactsOf, prizeWords, type Prize, type PrizeGroup } from "./reward-model";
+import { blockWords, findPrizes, prizeFactsOf, prizeWords, ticketOf, type Prize, type PrizeGroup } from "./reward-model";
 import RewardSteps, { type RewardAt } from "./RewardSteps";
+import TicketSteps, { type TicketAt } from "./TicketSteps";
+import { useTicketScanner } from "./use-ticket-scanner";
 import styles from "./rewards.module.css";
 
 const POLL_MS = 60000;
 /** 한 번에 그리는 줄 수. */
 const PAGE = 50;
+const FIND = "reward-find";
 type Show = "all" | PrizeGroup;
 /** 확인 필요와 취소는 있을 때만 고를 수 있다. */
 const GROUPS: ReadonlyArray<{ key: PrizeGroup; label: string; rare?: boolean }> = [
@@ -50,6 +54,10 @@ function Ready({ eventId, data, stale, reload }: { eventId: string; data: Extrac
   const shown = useMore(PAGE);
   const [at, setAt] = useState<RewardAt | null>(null);
   const [done, setDone] = useState("");
+  const [ticket, setTicket] = useState<TicketAt | null>(null);
+  const [warn, setWarn] = useState("");
+  const holding = useRef(false);
+  const hold = useCallback((on: boolean) => { holding.current = on; if (!on) setWarn(""); }, []);
 
   const archived = facts.stage === "ARCHIVED";
   const canEdit = !archived && canWriteEvent({ role: model.role, userId: model.userId, memberships: model.memberships, eventId }, "reward.fulfill");
@@ -61,6 +69,15 @@ function Ready({ eventId, data, stale, reload }: { eventId: string; data: Extrac
 
   const ask = (what: RewardAt["do"], prize: Prize) => { setDone(""); setAt({ do: what, id: prize.id }); };
   const pick = (next: Show) => { setPicked(next); shown.reset(); };
+  const visit = (next: TicketAt | null) => { setWarn(""); setTicket(next); };
+  useTicketScanner(canEdit && !at, (code) => {
+    if (ticket?.step === "found" && ticketOf(ticket.code) === ticketOf(code)) return;
+    // 건넬 경품을 보이는 중이면 그 사람부터 끝낸다: 그냥 넘어가면 건네고도 「수령 처리」를 빠뜨린다.
+    if (holding.current) { setWarn("이 사람부터 처리해 주세요. 건너뛰려면 창을 닫고 다시 찍으세요."); return; }
+    setFind("");
+    setDone("");
+    visit({ step: "found", code, back: ticket ? ticket.step === "scan" || ticket.back : false });
+  });
 
   /** 줄 오른쪽: 지금 할 일 하나(없으면 상태)와 나머지 ⋯. */
   const tools = (prize: Prize) => {
@@ -95,14 +112,16 @@ function Ready({ eventId, data, stale, reload }: { eventId: string; data: Extrac
   };
 
   return (
-    <ConsolePage pageId="rewards" eventId={eventId}>
+    <ConsolePage pageId="rewards" eventId={eventId} headerActions={canEdit ? (
+      <ProductButton type="button" variant="primary" icon={<TicketIcon />} aria-haspopup="dialog" data-reward-scan="" onClick={() => { setDone(""); visit({ step: "scan" }); }}>티켓 QR 찍기</ProductButton>
+    ) : undefined}>
       <PageNotices done={done} onClear={() => setDone("")} stale={stale} onReload={reload} archived={archived} locked={!canEdit && "수령 처리를 하려면"} />
       <div className={styles.page} data-rewards="">
         {facts.prizes.length ? (
           <div className={styles.bar}>
             <CountTabs ariaLabel="경품 상태" value={show} onChange={(key) => pick(key as Show)}
               items={[{ key: "all", label: "전체", count: facts.prizes.length }, ...groups.map((group) => ({ key: group.key, label: group.label, count: count(group.key) }))]} />
-            <FindField label="참가자·소속·경품으로 찾기" placeholder="참가자·소속·경품 찾기" value={find} onValue={(value) => { setFind(value); shown.reset(); }} />
+            <FindField id={FIND} label="참가자·소속·경품으로 찾기" placeholder="참가자·소속·경품 찾기" value={find} onValue={(value) => { setFind(value); shown.reset(); }} />
           </div>
         ) : null}
         {list.length ? (
@@ -126,6 +145,10 @@ function Ready({ eventId, data, stale, reload }: { eventId: string; data: Extrac
         {list.length > shown.limit ? <ProductButton type="button" variant="secondary" className={styles.more} onClick={shown.more}>{`${(list.length - shown.limit).toLocaleString("ko-KR")}건 더 보기`}</ProductButton> : null}
       </div>
       {at ? <RewardSteps key={at.id} eventId={eventId} facts={facts} at={at} setAt={setAt} onChanged={reload} onDone={setDone} /> : null}
+      {ticket && canEdit ? (
+        <TicketSteps eventId={eventId} facts={facts} at={ticket} setAt={visit} warn={warn} onHold={hold} onChanged={reload} onDone={setDone}
+          onFind={facts.prizes.length ? () => { visit(null); window.setTimeout(() => document.getElementById(FIND)?.focus(), 60); } : undefined} />
+      ) : null}
     </ConsolePage>
   );
 }

@@ -26,16 +26,6 @@ export type StaffCheckRow = {
   deskName?: string;
 };
 
-/** 최근 처리는 한 사람에 한 줄이다(HD12): 가장 나중 기록만 남긴다. 서버가 보낸 순서대로 최근 것이 앞에 있다. */
-export function latestPerPerson(checks: StaffCheckRow[]): StaffCheckRow[] {
-  const seen = new Set<string>();
-  return checks.filter((check) => {
-    const person = check.participantId || check.id;
-    if (seen.has(person)) return false;
-    seen.add(person);
-    return true;
-  });
-}
 type StaffBoothVisit = { id: string; boothId: string; at: string; corrected?: boolean };
 export type StaffScope = {
   eventId: string;

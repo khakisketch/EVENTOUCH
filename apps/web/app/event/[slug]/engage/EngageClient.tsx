@@ -4,7 +4,7 @@ import { roParticle } from "../../../../lib/korean-particle.cjs";
 import ValidatedForm from "../../../ui/ValidatedForm";
 
 
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useSearchParams } from "next/navigation";
 import ProductLink from "../../../ui/ProductLink";
 import ProductButton from "../../../ui/ProductButton";
@@ -18,6 +18,8 @@ import AttendeeFieldError from "../ui/AttendeeFieldError";
 import { AttendeeList } from "../ui/AttendeeListRow";
 import AttendeeListRow from "../ui/AttendeeListRow";
 import BottomAction from "../ui/BottomAction";
+import RowMenu from "../../../console/console-ui/RowMenu";
+import PhotoFeed from "./PhotoFeed";
 import { readAttendeeTheme, type AttendeeTheme } from "../event-theme";
 import { isRecoveryBlocked, useVerificationMode } from "../../../../lib/use-verification-mode";
 import { usePublicOrganizerContact } from "../../../../lib/use-public-organizer-contact";
@@ -304,6 +306,8 @@ export default function EngageClient({ slug }: { slug: string }) {
   const [postBodies, setPostBodies] = useState<Record<string, string>>({});
   const [captions, setCaptions] = useState<Record<string, string>>({});
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  /** 사진 화면이 넣어 두는 「사진 올리기」. 제목 줄의 ⋯가 부른다. */
+  const photoPickRef = useRef<(() => void) | null>(null);
   // The chosen file name per photo program ("" = none yet): it drives the picker line, the submit button and the leave-guard.
   const [photoSelected, setPhotoSelected] = useState<Record<string, string>>({});
   const [editDirty, setEditDirty] = useState<Record<string, boolean>>({});
@@ -1123,7 +1127,6 @@ export default function EngageClient({ slug }: { slug: string }) {
     }
     // Phone photos are routinely larger than the upload limit: shrink them here instead of
     // refusing (attendee screens review, 2026-11-24). A retry keeps the file already fitted.
-    let shrunk = false;
     if (!prior && photo.file.size > PHOTO_UPLOAD_MAX_BYTES) {
       setUploadingPhoto(true);
       setFormError(null);
@@ -1134,7 +1137,6 @@ export default function EngageClient({ slug }: { slug: string }) {
         return;
       }
       photo.file = fitted.file;
-      shrunk = true;
     }
     const requestToken = beginRequest(formKey);
     if (requestToken === null) return;
@@ -1203,7 +1205,7 @@ export default function EngageClient({ slug }: { slug: string }) {
       delete pendingPhotosRef.current[formKey];
       delete commandIdsRef.current[formKey];
       delete commandIdsRef.current[`upload:${photo.slug}:${formKey}`];
-      setNotice(shrunk ? "사진을 공유했습니다. 큰 사진은 자동으로 줄여서 올렸습니다. 운영자 승인 후 공개됩니다." : "사진을 공유했습니다. 운영자 승인 후 공개됩니다.");
+      setNotice("사진을 올렸습니다.");
       setReloadTick((tick) => tick + 1);
     } catch (error) {
       if (!isCurrentRequest(formKey, requestToken)) return;
@@ -1247,14 +1249,15 @@ export default function EngageClient({ slug }: { slug: string }) {
   const keepQuestionEdit = (event: React.MouseEvent) => {
     if (Object.values(editDirty).some(Boolean) && !window.confirm("고치던 질문을 아직 저장하지 않았습니다. 목록으로 가면 고친 내용이 사라집니다.\n\n이동할까요?")) event.preventDefault();
   };
-  const detailHeader = (title: string, eventName: string, backHref: string, backLabel: string, backText?: string) => (
-    <header className={styles.detailHeader}>
+  const detailHeader = (title: string, eventName: string, backHref: string, backLabel: string, backText?: string, menu?: ReactNode) => (
+    <header className={styles.detailHeader} data-menu={menu ? "" : undefined}>
       <ProductLink variant="ghost" className={styles.backArrow} href={backHref} aria-label={backLabel} onClick={backText ? keepQuestionEdit : undefined}>
         <svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none"><path d="M19 12H5m7 7-7-7 7-7" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></svg>
         {backText ? <span className={styles.backText}>{backText}</span> : null}
       </ProductLink>
       <h1 id="engage-screen-title" tabIndex={-1} className={styles.detailTitle}>{title}</h1>
       {eventName ? <span className={styles.detailEventName}>{eventName}</span> : null}
+      {menu ? <div className={styles.detailMenu}>{menu}</div> : null}
     </header>
   );
 
@@ -1473,17 +1476,20 @@ export default function EngageClient({ slug }: { slug: string }) {
               }, question.approved ? "수정안을 등록했습니다. 운영자 승인 후 공개됩니다." : "질문을 수정했습니다. 운영자 승인 후 공개됩니다.");
             }}
             onPhoto={(file) => void submitPhoto(state.eventId, module.id, formKey, file)}
+            uploading={uploadingPhoto}
+            clearError={() => setFormError(null)}
+            photoPick={photoPickRef}
           /></>;
         })();
     return (
-      <li key={module.id} className={styles.moduleCard}
+      <li key={module.id} className={styles.moduleCard} data-kind={module.type}
         data-quiz-live={liveQuiz && module.type === "quiz" ? "true" : undefined}
         style={liveQuiz && module.type === "quiz" ? ({ ...(state.quizConfig.textColor ? { "--quiz-text": state.quizConfig.textColor } : {}), ...(state.quizConfig.bgColor ? { "--quiz-bg": state.quizConfig.bgColor } : {}) } as React.CSSProperties) : undefined}>
         <section aria-labelledby={focused ? "engage-screen-title" : `engage-${module.id}`}>
           {focused ? (
             <>
               {/* The header already names this program: its card carries only the state line, nothing folds. */}
-              <p className={styles.focusedState}>{stateChip}</p>
+              {module.type === "photo" ? null : <p className={styles.focusedState}>{stateChip}</p>}
               {waiting ? <p className={styles.help}>아직 시작 전입니다. 운영자가 열면 이 화면에서 참여할 수 있어요.</p> : null}
               {content}
             </>
@@ -1513,9 +1519,13 @@ export default function EngageClient({ slug }: { slug: string }) {
       </li>
     );
   };
+  // 사진 올리기는 사진 화면의 ⋯에 있다(소유자 2026-12-29). 받는 중이고 올릴 수 있는 사람에게만 나온다.
+  const photoMenu = focused?.type === "photo" && focused.status === "OPEN" && state.approved ? (
+    <RowMenu large name={focused.title} items={[{ key: "photo", label: "사진 올리기", disabled: submitting !== null || uploadingPhoto || hasPending(`${state.eventId}:${focused.id}`), onSelect: () => photoPickRef.current?.() }]} />
+  ) : undefined;
   return surface(
     <>
-      {detailHeader(focused ? focused.title : waitingKind ? waitingKind.label : homeKind ? homeKind.label : "라이브 이벤트", state.eventName, focused ? listHref : backHref, focused ? listLabel : backLabel, focused ? listName : undefined)}
+      {detailHeader(focused ? focused.title : waitingKind ? waitingKind.label : homeKind ? homeKind.label : "라이브 이벤트", state.eventName, focused ? listHref : backHref, focused ? listLabel : backLabel, focused ? listName : undefined, photoMenu)}
       {receiptRecovery}{pendingRecovery}
 
       {notice ? <AttendeeStateMessage kind="info" icon="check" title={notice} /> : null}
@@ -1607,28 +1617,6 @@ export default function EngageClient({ slug }: { slug: string }) {
         </footer>
       )}
     </>,
-  );
-}
-
-// The browser's own file control (English "Choose File / No file chosen" on many phones) is replaced by one
-// Korean button and a file-name line; the real input stays in the form for the picker, the keyboard and the screen reader.
-function PhotoPicker({ id, labelId, disabled, fileName, onChange }: { id: string; labelId: string; disabled: boolean; fileName: string; onChange: (fileName: string) => void }) {
-  // The chosen file lives in the input itself, which is gone when the kind tab changes or the card remounts. The parent's
-  // file-name copy follows it: it starts empty with every new input and is cleared when the input goes, so a name (and an
-  // enabled submit) never outlive the file they stood for.
-  const onChangeRef = useRef(onChange);
-  onChangeRef.current = onChange;
-  useEffect(() => {
-    onChangeRef.current("");
-    return () => onChangeRef.current("");
-  }, []);
-  return (
-    <div className={styles.photoPicker}>
-      <input id={id} name={id} type="file" accept="image/png,image/jpeg,image/webp" className={styles.photoInput} aria-labelledby={labelId} disabled={disabled}
-        onChange={(event) => onChange(event.currentTarget.files?.[0]?.name ?? "")} />
-      <label htmlFor={id} className={styles.photoButton} aria-disabled={disabled || undefined}>{fileName ? "다른 사진 고르기" : "사진 고르기"}</label>
-      <span className={styles.photoName}>{fileName || "선택한 사진이 없습니다"}</span>
-    </div>
   );
 }
 
@@ -1828,6 +1816,10 @@ function ModuleSection(props: {
   editError: (questionId: string) => string | null;
   onEditQuestion: (question: PublicQuestion, value: string) => void;
   onPhoto: (file: File) => void;
+  /** 큰 사진을 줄이거나 올리는 중. */
+  uploading: boolean;
+  clearError: () => void;
+  photoPick: RefObject<(() => void) | null>;
 }) {
   const { module } = props;
   const busy = props.submitting !== null;
@@ -2109,65 +2101,10 @@ function ModuleSection(props: {
       ) : null}
 
       {module.type === "photo" ? (
-        <>
-          {module.status === "OPEN" ? (
-            <ValidatedForm
-              onSubmit={(event) => {
-                event.preventDefault();
-                const file = (event.currentTarget.elements.namedItem(`photo-file-${module.id}`) as HTMLInputElement | null)?.files?.[0];
-                if (!file || !props.canSubmit || props.hasPending) return;
-                props.onPhoto(file);
-              }}
-            >
-              <div>
-                <span id={`photo-file-label-${module.id}`} className={styles.fieldLabel}>사진 선택</span>
-                <p className={styles.help}>큰 사진은 자동으로 줄여서 올립니다.</p>
-                <PhotoPicker id={`photo-file-${module.id}`} labelId={`photo-file-label-${module.id}`} disabled={!props.canSubmit || busy || props.hasPending} fileName={props.photoName} onChange={props.setPhotoName} />
-                {props.formMessage("image") ? <AttendeeFieldError>{props.formMessage("image")}</AttendeeFieldError> : null}
-              </div>
-              <div>
-                <label htmlFor={`photo-caption-${module.id}`}>사진 설명</label>
-                <input
-                  id={`photo-caption-${module.id}`}
-                  maxLength={300}
-                  value={props.caption}
-                  disabled={props.hasPending || busy}
-                  aria-invalid={Boolean(props.formMessage("caption"))}
-                  aria-describedby={props.formMessage("caption") ? `photo-caption-${module.id}-error` : undefined}
-                  onChange={(event) => props.setCaption(event.target.value)}
-                />
-                {props.formMessage("caption") ? <AttendeeFieldError id={`photo-caption-${module.id}-error`}>{props.formMessage("caption")}</AttendeeFieldError> : null}
-              </div>
-              {props.generalMessage ? <AttendeeFieldError>{props.generalMessage}</AttendeeFieldError> : null}
-              <ProductButton type="submit" className="button button-primary" disabled={!props.canSubmit || busy || props.hasPending || !props.photoName}>
-                {props.submitting === props.formKey ? "제출 중…" : "사진 공유"}
-              </ProductButton>
-            </ValidatedForm>
-          ) : <p className={styles.help} role="status">지금은 사진을 받지 않습니다.</p>}
-          {props.photos.length ? (
-            <ul className={styles.photoGrid}>
-              {props.photos.map((photo) => (
-                <li key={photo.id}>
-                  {photo.status === "APPROVED" && photo.fileId ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={`/api/public/events/${encodeURIComponent(props.slug)}/files/${encodeURIComponent(photo.fileId)}`}
-                      alt={photo.caption || "참가자가 공유한 사진"}
-                      loading="lazy"
-                      decoding="async"
-                    />
-                  ) : null}
-                  <p><strong>{photo.name}</strong> · {photo.caption}</p>
-                  {photo.status === "PENDING" ? <p className={styles.entryMeta}>운영자 승인 대기 중</p> : null}
-                  {photo.status === "HIDDEN" ? <p className={styles.entryMeta}>비공개 처리됨</p> : null}
-                  {!['APPROVED', 'PENDING', 'HIDDEN'].includes(photo.status) ? <p className={styles.entryMeta}>비공개</p> : null}
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className={styles.help}>아직 공유된 사진이 없습니다.</p>
-          )}
-        </>
+        <PhotoFeed slug={props.slug} moduleId={module.id} title={module.title} open={module.status === "OPEN"} closed={module.status === "CLOSED"} canSend={module.status === "OPEN" && props.canSubmit}
+          photos={props.photos} sending={props.uploading || props.submitting === props.formKey} unsettled={props.hasPending} name={props.photoName} setName={props.setPhotoName}
+          caption={props.caption} setCaption={props.setCaption} error={props.formMessage("image") ?? props.formMessage("caption") ?? props.generalMessage ?? ""} clearError={props.clearError}
+          onSend={props.onPhoto} pickRef={props.photoPick} />
       ) : null}
 
       {module.type === "board" ? (
@@ -2260,7 +2197,7 @@ function ModuleSection(props: {
         )
       ) : null}
 
-      {!props.approved && (["poll", "quiz", "survey", "qa", "photo", "board"].includes(module.type) || (module.type === "draw" && module.entry)) ? (
+      {!props.approved && (["poll", "quiz", "survey", "qa", "board"].includes(module.type) || (module.type === "draw" && module.entry)) ? (
         <p className={styles.help}>참가 확정 후 제출할 수 있습니다.</p>
       ) : null}
       {props.approved && !props.submitted && ["poll", "quiz", "survey"].includes(module.type) && module.status !== "OPEN" ? (

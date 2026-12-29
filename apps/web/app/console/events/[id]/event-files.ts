@@ -8,6 +8,8 @@ import { fitImage } from "../../../../lib/image-fit";
 import { csvText } from "../../../../lib/participant-export";
 
 export type EventFile = { fileId: string; name: string };
+/** 올린 사진. 크기를 알면 사진 비율대로 놓을 수 있다. */
+export type EventPicture = EventFile & { width?: number; height?: number };
 
 const FILE_ID = /^[A-Za-z0-9_-]{1,160}$/;
 /** 일정·행사장·TV 사진의 서버 한도(500KB 미만). */
@@ -18,16 +20,19 @@ export function eventFileUrl(eventId: string, fileId: string): string {
 }
 
 /** 올리지 못하면 사람이 읽을 말로 된 Error를 던진다. 나중에 다시 올릴 수 있는 화면은 같은 commandId를 넘긴다: 처음 것이 올라갔으면 그 파일을 돌려받는다. */
-export async function uploadEventFile(eventId: string, file: File, commandId = randomCommandId()): Promise<EventFile> {
+export async function uploadEventFile(eventId: string, file: File, commandId = randomCommandId()): Promise<EventPicture> {
   const url = `/api/events/${encodeURIComponent(eventId)}/files?name=${encodeURIComponent(file.name)}&commandId=${encodeURIComponent(commandId)}`;
   for (let left = 1; ; left -= 1) {
     let status = 0;
     try {
       const response = await consoleFetch(url, { method: "POST", headers: { "content-type": file.type }, body: file });
-      const data = (await response.json().catch(() => null)) as { file?: { fileId?: unknown; name?: unknown }; error?: unknown } | null;
+      const data = (await response.json().catch(() => null)) as { file?: { fileId?: unknown; name?: unknown; width?: unknown; height?: unknown }; error?: unknown } | null;
       status = response.status;
       const fileId = typeof data?.file?.fileId === "string" ? data.file.fileId : "";
-      if (response.ok && FILE_ID.test(fileId)) return { fileId, name: typeof data?.file?.name === "string" ? data.file.name : file.name };
+      if (response.ok && FILE_ID.test(fileId)) {
+        const { name, width, height } = data?.file ?? {};
+        return { fileId, name: typeof name === "string" ? name : file.name, ...(typeof width === "number" && typeof height === "number" ? { width, height } : {}) };
+      }
       if (status < 500 && ![408, 425, 429].includes(status)) throw new Refused(typeof data?.error === "string" ? data.error : "사진을 올리지 못했습니다.");
     } catch (error) {
       if (error instanceof Refused) throw new Error(error.message);
@@ -39,11 +44,16 @@ export async function uploadEventFile(eventId: string, file: File, commandId = r
 
 class Refused extends Error {}
 
-/** 사진을 한도에 맞춰 줄여서 올린다. jpeg이면 WEBP도 JPG로 바꾼다(TV·일정·안내도는 PNG·JPG만 받는다). */
-export async function uploadPicture(eventId: string, file: File, options: { max?: number; webp?: boolean } = {}): Promise<EventFile> {
-  const fitted = await fitImage(file, options.max ?? PICTURE_MAX, { requireJpeg: options.webp !== true && file.type === "image/webp" });
+/** 사진을 한도에 맞춰 줄인다. webp가 아니면 WEBP를 JPG·PNG로 바꾼다(TV·일정·안내도는 PNG·JPG만 받는다). 투명한 그림은 투명한 채로 둔다. */
+export async function fitPicture(file: File, options: { max?: number; webp?: boolean } = {}): Promise<File> {
+  const fitted = await fitImage(file, options.max ?? PICTURE_MAX, { requireJpeg: options.webp !== true && file.type === "image/webp", keepClear: options.webp ? "webp" : "png" });
   if ("error" in fitted) throw new Error(fitted.error);
-  return uploadEventFile(eventId, fitted.file);
+  return fitted.file;
+}
+
+/** 사진을 한도에 맞춰 줄여서 올린다. */
+export async function uploadPicture(eventId: string, file: File, options: { max?: number; webp?: boolean } = {}): Promise<EventPicture> {
+  return uploadEventFile(eventId, await fitPicture(file, options));
 }
 
 /** 브라우저가 파일로 받게 한다. */

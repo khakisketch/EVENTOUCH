@@ -16,6 +16,8 @@
 //     captions?: string[], rows?: string[][], reviewRows?: { [slideId]: [string, string] } }
 // ImageRef = { fileId, name, width?, height? }.
 
+const { SHAPES } = require('./slide-shapes.cjs');
+
 const REPORT_BRAND_COLOR = '#E76D26';
 const RATIOS = Object.freeze(['16:9', '4:3']);
 const DEFAULT_RATIO = '16:9';
@@ -32,7 +34,6 @@ const MAX_ELEMENTS = 80;
 const MAX_DECK_ELEMENTS = 1000;
 const ELEMENT_TEXT_MAX = 2000;
 const ELEMENT_KINDS = Object.freeze(['text', 'image', 'shape']);
-const SHAPES = Object.freeze(['rect', 'ellipse']);
 const FITS = Object.freeze(['cover', 'contain']);
 const ALIGNS = Object.freeze(['left', 'center', 'right']);
 const VALIGNS = Object.freeze(['top', 'middle', 'bottom']);

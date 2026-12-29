@@ -1,6 +1,6 @@
 'use strict';
 const { openPlayHub } = require('./attendee-play-hub.cjs');
-const { openProgram } = require('./ui-journey-helpers.cjs');
+const { openProgram, pickPhoto } = require('./ui-journey-helpers.cjs');
 // Real isolated API/Next fixture; never print credentials, bearer or personal data.
 const path = require('node:path');
 const crypto = require('node:crypto');
@@ -217,7 +217,7 @@ async function checkReviewFixes(browser, f, db, w, approved, used, out) {
     assert.equal(await page.getByText('← 참가자 홈으로').count(), 0);
     await context.close();
   }
-  // L4: a chosen photo name and an enabled submit do not outlive the input when the kind tab changes.
+  // L4: a chosen photo does not outlive its window when the kind tab changes.
   {
     w.modules.push({ id: 'photo-tab-check', type: 'photo', title: '사진 공유 확인', status: 'OPEN', published: true });
     await db.query('UPDATE event_workspaces SET payload=$2::jsonb WHERE event_id=$1', [f.eventId, JSON.stringify(w)]);
@@ -227,18 +227,21 @@ async function checkReviewFixes(browser, f, db, w, approved, used, out) {
     const { context, page } = await withTicket(approved, { width: 390, height: 844 });
     await page.goto(`${f.baseUrl}/event/${f.slug}/engage`, { waitUntil: 'networkidle' });
     const tab = (name) => page.locator('button[aria-pressed]').filter({ hasText: name });
-    // 2026-12-23: 사진 입력은 그 이벤트 화면 안에 있다. 목록으로 나갔다 다시 열어도 고른 이름은 남지 않는다.
+    // 2026-12-29: 올리기는 사진 화면의 ⋯에 있고, 고른 사진은 창에서 한 번 묻는다. 창을 닫으면 고른 것이 남지 않아 나갈 때 묻지 않는다.
+    const chosen = { name: 'tab-check.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==', 'base64') };
     await tab('사진 공유').click();
     await openProgram(page, '사진 공유 확인');
-    await page.locator('input[type="file"]').setInputFiles({ name: 'tab-check.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==', 'base64') });
-    await page.getByText('tab-check.png', { exact: true }).waitFor();
-    assert.equal(await page.getByRole('button', { name: '사진 공유', exact: true }).and(page.locator('button[type="submit"]')).isEnabled(), true);
+    const ask = await pickPhoto(page, '사진 공유 확인', chosen);
+    await ask.getByAltText('고른 사진').waitFor();
+    await ask.getByRole('button', { name: '올리기', exact: true }).click();
+    await ask.getByRole('alert').filter({ hasText: '사진 설명을 입력하세요' }).waitFor();
+    await ask.getByRole('button', { name: '닫기', exact: true }).click();
+    await ask.waitFor({ state: 'hidden' });
     await page.getByRole('link', { name: '라이브 이벤트 목록으로 돌아가기', exact: true }).click();
     await tab('투표').click();
     await tab('사진 공유').click();
     await openProgram(page, '사진 공유 확인');
-    await page.getByText('선택한 사진이 없습니다').waitFor();
-    assert.equal(await page.locator('button[type="submit"]').filter({ hasText: '사진 공유' }).isDisabled(), true);
+    assert.equal(await page.getByRole('dialog').count(), 0, 'the closed picture does not come back');
     await context.close();
     w.modules = w.modules.filter((module) => module.id !== 'photo-tab-check');
     await db.query('UPDATE event_workspaces SET payload=$2::jsonb WHERE event_id=$1', [f.eventId, JSON.stringify(w)]);

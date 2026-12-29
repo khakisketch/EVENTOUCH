@@ -719,9 +719,16 @@ function publicWorkspace(value, event, participant = null) {
       if (prize.weight === null || prize.weight === undefined) return true;
       return Number.isInteger(prize.weight) && prize.weight > 0;
     });
+    const status = rouletteConfigSource.status === 'OPEN' ? 'OPEN'
+      : rouletteConfigSource.status === 'DRAFT' ? 'DRAFT' : 'CLOSED';
+    // Over for attendees: closed after somebody spun, every prize gone, or past its end. A wheel that was made but never opened
+    // (stored CLOSED by older saves) is not over; the console calls it ready, so nothing says it is there yet.
+    const stockGone = prizes.length > 0 && array(rouletteConfigSource.prizes).every((prize) => prize && prize.quantity !== null &&
+      prize.quantity !== undefined && !(Number(prize.quantity) - (used.get(prize.id) || 0) > 0));
+    const past = schedule.valid && schedule.end !== null && nowMs > schedule.end;
     return {
-      status: rouletteConfigSource.status === 'OPEN' ? 'OPEN'
-        : rouletteConfigSource.status === 'DRAFT' ? 'DRAFT' : 'CLOSED',
+      status,
+      ended: status === 'CLOSED' ? used.size > 0 : status === 'OPEN' && (stockGone || past),
       startsAt: typeof rouletteConfigSource.startsAt === 'string' ? rouletteConfigSource.startsAt.slice(0, 64) : null,
       endsAt: typeof rouletteConfigSource.endsAt === 'string' ? rouletteConfigSource.endsAt.slice(0, 64) : null,
       scheduleNeedsReview: !schedule.valid,

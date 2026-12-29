@@ -31,7 +31,7 @@ export const SCENE_TEMPLATES: ReadonlyArray<{ value: SceneTemplate; label: strin
 export const SCENE_TEMPLATE_LABEL: Record<SceneTemplate, string> = { welcome: "환영 인사", notice: "안내 공지", break: "일정·휴식", image: "이미지 전체", blank: "빈 장면" };
 export const SCENE_TITLE_MAX = 60;
 export const SCENE_BODY_MAX = 300;
-export const SCENES_MAX = 30;
+export const SCENES_MAX = 100;
 export const SCENE_DEFAULT_BACKGROUND = "#1b2a4a";
 /** 배경 팔레트: 어두운 무대 화면에서 흰 글자가 잘 읽히는 색 위주. */
 export const SCENE_PALETTE: ReadonlyArray<{ value: string; label: string }> = [

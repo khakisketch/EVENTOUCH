@@ -59,7 +59,6 @@ export default function SceneDeck({ eventId, scenes, startId, context, onAirId, 
   const saveHint = !draft ? null
     : full ? `장면은 ${SCENES_MAX}개까지 만들 수 있습니다. 쓰지 않는 장면을 삭제해 주세요.`
     : elements.length === 0 ? "요소를 하나 이상 넣으면 저장할 수 있습니다."
-    : elements.some((element) => element.kind === "image" && !element.imageRef) ? "비어 있는 사진 칸에 사진을 넣거나 그 칸을 지워 주세요."
     : null;
   const usedPhotos = useMemo(() => {
     const seen = new Map<string, SlideImageRef>();
@@ -130,6 +129,14 @@ export default function SceneDeck({ eventId, scenes, startId, context, onAirId, 
       if (draft?.id === scene.id) { if (neighbour) open(draftOfScene(neighbour)); else { setDraft(null); setBase(""); setChoosing(true); } }
       onChanged();
     });
+  }
+
+  /** 올린 그림을 행사 로고로(화면 꾸미기의 TV 로고와 같은 자리). */
+  async function saveLogo(fileId: string): Promise<string> {
+    const outcome = await send("live.style.save", { scope: "default", style: { logo: { fileId } } });
+    if (!outcome.ok) return outcome.message;
+    onChanged();
+    return "";
   }
 
   async function move(id: string, to: number) {
@@ -262,7 +269,7 @@ export default function SceneDeck({ eventId, scenes, startId, context, onAirId, 
         </nav>
         <main className={styles.main}>
           {draft ? (
-            <SceneSlideEditor key={editorKey} eventId={eventId} draft={draft} onDraft={setDraft} context={context} usedPhotos={usedPhotos} onClose={close} />
+            <SceneSlideEditor key={editorKey} eventId={eventId} draft={draft} onDraft={setDraft} context={context} usedPhotos={usedPhotos} onLogo={saveLogo} onClose={close} />
           ) : (
             <p className={styles.help}>왼쪽에서 장면을 고르거나 ＋ 새 장면으로 시작 틀을 고르세요.</p>
           )}

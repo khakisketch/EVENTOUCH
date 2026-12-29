@@ -127,6 +127,24 @@ test('추첨 진행: 낮은 등수부터, 버튼은 늘 하나이고, 자리에 
   assert.match(read('live-board/RunStep.tsx'), /이분도 다시 뽑힐 수 있습니다/, 'LD-09: a cancelled winner is a candidate again');
 });
 
+test('받기만 하는 이벤트: 큰 버튼은 창만 닫고, 끝내기는 그 옆에서 먼저 묻는다', () => {
+  // 소유자 2026-12-29: 띄운 룰렛의 큰 버튼이 「룰렛 닫기」라서 창을 닫는 줄 알고 눌렀고, 룰렛이 7초 만에 끝나 휴대폰에서 사라졌다.
+  const wheel = (extra) => source({ roulette: { status: 'OPEN', version: 4, spins: 3, startsAt: '', endsAt: '', prizes: [
+    { id: 'a', label: '쿠폰', quantity: 5, weight: null, noReward: false, won: 2 }, { id: 'b', label: '다음 기회에', quantity: null, weight: 9, noReward: true, won: 1 }], ...extra } });
+  const run = (extra, more) => { const s = wheel(extra); return runView(cardOf(s, 'roulette'), s, facts(more)); };
+  const open = run();
+  assert.deepEqual([open.title, open.note, open.primary.label, open.primary.act.do], ['룰렛이 열려 있습니다', '3명이 돌렸습니다. 경품이 3개 남았습니다.', '확인', 'close']);
+  assert.match(open.hint, /휴대폰의 「프로그램」/u, 'where it is played is said');
+  assert.deepEqual([open.second.label, open.second.act.do, open.second.act.question, open.second.act.go], ['룰렛 끝내기', 'ask', '룰렛을 끝낼까요?', '끝내기']);
+  assert.deepEqual(open.second.act.steps, [{ command: 'roulette.config.save-reviewed', payload: { expectedVersion: 4, status: 'CLOSED' } }]);
+  const over = run({ status: 'CLOSED' }, { shown: false });
+  assert.deepEqual([over.title, over.primary.act.do, over.link.label, over.link.act.do], ['룰렛을 끝냈습니다', 'close', '룰렛 다시 열기', 'where']);
+  const s = source({ modules: [mod({ type: 'survey', status: 'OPEN', published: true, received: 4 })] });
+  const survey = (more) => runView(cardOf(s, 'survey:m1'), s, facts(more));
+  assert.deepEqual([survey().primary.act.do, survey().second.label, survey().second.act.do], ['close', '그만 받기', 'ask']);
+  assert.deepEqual([survey({ over: true }).title, survey({ over: true }).primary.act.do], ['별점을 그만 받았습니다', 'close']);
+});
+
 test('퀴즈·투표·Q&A 진행: 지금 상태 한 문장과 다음 할 일 하나', () => {
   const live = (phase, index = 0, extra = {}) => source({ quizSets: [{ id: 'a', title: 'OX', moduleIds: ['z1', 'z2'] }], quizzes: [quiz('z1', { answered: 6, correct: 4 }), quiz('z2', { answered: 2, correct: 1 })], quizRankCount: 6, quizLive: { active: true, setId: 'a', moduleIds: ['z1', 'z2'], index, phase, revision: 4 }, ...extra });
   const run = (s, more) => runView(cardOf(s, 'quizSet:a'), s, facts({ quizIds: ['z1', 'z2'], ...more }));
@@ -206,6 +224,7 @@ test('만들기 저장: 띄우기 전에는 참가자에게 보이지 않고, 1�
   assert.deepEqual(lucky.map((call) => call.command), ['lucky.config.save-reviewed', 'lucky.preassign-range-reviewed', 'draw.program.save']);
   assert.equal(lucky[2].payload.requireLuckyNumber, true);
   const wheel = { ...make.blankDraft('wheel', source(), () => 'w'), prizes: [{ id: 'a', label: '쿠폰', count: '10', endless: false, weight: null, empty: false }] };
+  assert.equal(make.createCalls(wheel, source(), { people: 100, missing: [] })[0].payload.status, 'DRAFT', 'a wheel that is only made is ready, not over');
   const rows = make.createCalls(wheel, source(), { people: 100, missing: [] })[0].payload.prizes;
   assert.deepEqual(rows.map((row) => [row.label, row.quantity, row.noReward, row.weight]), [['쿠폰', 10, false, undefined], ['다음 기회에', null, true, 90]], '100 people and 10 prizes: about one in ten wins');
   const vote = { ...make.blankDraft('vote', source(), () => 'v'), ask: '점심', options: [{ text: '밥' }, { text: '' }, { text: '면' }] };

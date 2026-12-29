@@ -22,6 +22,8 @@ type ConsolePageProps = {
   titleAddon?: ReactNode;
   /** The screen's underline tabs (bundle switch or work tabs): one slot under the description, the same place on every screen of the bundle. */
   titleSwitch?: ReactNode;
+  /** Phones only: several header buttons that would push the title out stand on their own line under the description. */
+  actionsBelow?: boolean;
   toolbar?: ReactNode;
   feedback?: ReactNode;
   children: ReactNode;
@@ -39,7 +41,7 @@ const ENTERED_PAGE_IDS: readonly ConsolePageId[] = ["live"];
  */
 export const ACTIONS_BELOW_PAGE_IDS: readonly ConsolePageId[] = [
   "attendeePage",
-  "programs", "programsDraw", "programsPoll", "programsQuiz", "programsQa", "programsSurvey", "screensStatus",
+  "programs", "programsDraw", "programsPoll", "programsQuiz", "programsQa", "programsSurvey", "programsPhoto", "screensStatus",
 ];
 
 /**
@@ -69,6 +71,7 @@ export default function ConsolePage({
   feedback,
   children,
   className,
+  actionsBelow = false,
 }: ConsolePageProps) {
   const page = CONSOLE_PAGES[pageId];
   // 메뉴에 없는 화면(공지사항·일정·행사장 정보·화면 꾸미기는 행사 설정, 옛 종류별 화면은 이벤트 진행)은 들어온 곳으로 돌아가는 링크를 위에 둔다.
@@ -96,7 +99,7 @@ export default function ConsolePage({
         titleSwitch={titleSwitch}
         sections={page.scope === "event" && eventId?.trim() ? <SectionTabsSlot /> : undefined}
         entered={ENTERED_PAGE_IDS.includes(pageId)}
-        actionsBelow={ACTIONS_BELOW_PAGE_IDS.includes(pageId)}
+        actionsBelow={actionsBelow || ACTIONS_BELOW_PAGE_IDS.includes(pageId)}
       />
       {toolbar ?? null}
       {feedback ?? null}

@@ -94,6 +94,10 @@
   color: var(--muted);
 }
 
+.empty .action {
+  justify-self: center;
+}
+
 .error {
   border-color: var(--danger-line);
   background: var(--danger-soft);

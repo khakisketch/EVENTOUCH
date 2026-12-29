@@ -6,6 +6,7 @@ import {
   type ReportElement, type ReportSlide as SlideData,
 } from "../../../../../lib/report-slides.cjs";
 import { elementLabel, ordered, type Handle } from "../../../../../lib/report-slide-model.cjs";
+import { ROUND_CORNER, SHAPE_PATHS } from "../../../../../lib/slide-shapes.cjs";
 import type { SlideImageUrls } from "./use-slide-images";
 import styles from "./report-slide.module.css";
 
@@ -23,6 +24,8 @@ export type ElementInteraction = {
   onKeyDown: (event: KeyboardEvent<HTMLElement>, element: ReportElement) => void;
   onFocus: (element: ReportElement) => void;
   onOpen: (element: ReportElement) => void;
+  /** 한 번 누름(끌었는지는 부르는 쪽이 안다). 비어 있는 사진 칸이 바로 열리게 한다. */
+  onPress?: (element: ReportElement) => void;
 };
 
 export type ReportSlideProps = {
@@ -37,7 +40,7 @@ export type ReportSlideProps = {
   showEmptyFrames?: boolean;
   /** 전광판 장면: 자동으로 채우는 요소(QR·시간·장소·로고)를 그린다. 없으면 그 요소는 그리지 않는다. */
   renderLive?: (element: ReportElement) => ReactNode;
-  /** 사진 테두리를 그리지 않는다(전광판 장면은 인쇄물이 아니다). */
+  /** 전광판 장면: 사진 테두리를 그리지 않고(인쇄물이 아니다), 글은 상자보다 길어도 자르지 않는다. */
   plain?: boolean;
   /** 장면의 바탕색 기본값(보고서는 흰색). */
   fallbackBackground?: string;
@@ -80,15 +83,32 @@ function boxStyle(element: ReportElement): CSSProperties {
     out.padding = style.pad ?? 0;
     if (style.italic) out.fontStyle = "italic";
   }
+  if (typeof style.opacity === "number") out.opacity = style.opacity;
+  // 별·화살표 같은 도형은 색과 테두리를 ShapeBody가 그린다.
+  if (element.kind === "shape" && SHAPE_PATHS[element.shape ?? "rect"]) return out;
   if (style.fill && style.fill !== "none") out.background = style.fill;
   if (style.line && style.line !== "none" && (style.lineWidth ?? 1) > 0) out.border = `${style.lineWidth ?? 1}px solid ${style.line}`;
   if (element.kind === "shape" && element.shape === "ellipse") out.borderRadius = "50%";
-  if (typeof style.opacity === "number") out.opacity = style.opacity;
+  if (element.kind === "shape" && element.shape === "round") out.borderRadius = ROUND_CORNER;
   return out;
 }
 
-// Edit view only: a text that does not fit its box is flagged (never printed).
-function useOverflow(active: boolean, deps: unknown[]) {
+/** 사각형과 원 말고는 같은 선을 상자 크기에 맞춰 늘려 그린다. 테두리 굵기는 늘어나지 않는다. */
+function ShapeBody({ element }: { element: ReportElement }) {
+  const path = SHAPE_PATHS[element.shape ?? "rect"];
+  if (!path) return null;
+  const { fill, line, lineWidth = 1 } = element.style ?? {};
+  const edge = Boolean(line && line !== "none" && lineWidth > 0);
+  return (
+    <svg className={styles.shape} viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+      <path d={path} fill={fill && fill !== "none" ? fill : "none"} stroke={edge ? line : "none"} strokeWidth={edge ? lineWidth : 0} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+    </svg>
+  );
+}
+
+// Edit view only: a text that would be cut is flagged (never printed). A box follows its text while it is edited
+// (use-text-fit), so this is left for a report box nobody has touched yet, and for a scene text taller than the screen.
+function useOverflow(active: boolean, whole: boolean, deps: unknown[]) {
   const outer = useRef<HTMLDivElement>(null);
   const inner = useRef<HTMLDivElement>(null);
   const [over, setOver] = useState(false);
@@ -97,25 +117,26 @@ function useOverflow(active: boolean, deps: unknown[]) {
     const box = outer.current;
     const text = inner.current;
     if (!box || !text) return;
+    if (whole) { setOver(text.scrollHeight > (box.offsetParent?.clientHeight ?? Infinity)); return; }
     const computed = getComputedStyle(box);
     const room = box.clientHeight - parseFloat(computed.paddingTop) - parseFloat(computed.paddingBottom);
     // The line's own leading (about 0.45 of the font size) may be clipped without hiding any glyph.
     setOver(text.scrollHeight > room + parseFloat(computed.fontSize) * 0.45);
     // deps stand for the text and the box geometry.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [active, ...deps]);
+  }, [active, whole, ...deps]);
   return { outer, inner, over };
 }
 
-function ElementView({ element, pageNumber, mode, imageUrls, failedImages, interaction, showEmptyFrames, renderLive }: {
+function ElementView({ element, pageNumber, mode, imageUrls, failedImages, interaction, showEmptyFrames, renderLive, plain = false }: {
   element: ReportElement; pageNumber: number; mode: SlideMode; imageUrls: SlideImageUrls;
   failedImages?: Record<string, true>; interaction?: ElementInteraction; showEmptyFrames?: boolean;
-  renderLive?: (element: ReportElement) => ReactNode;
+  renderLive?: (element: ReportElement) => ReactNode; plain?: boolean;
 }) {
   const edit = mode === "edit" && Boolean(interaction);
   const selected = edit && interaction?.selectedId === element.id;
   const text = element.kind === "text" ? (element.text ?? "").split("{{page}}").join(String(pageNumber)) : "";
-  const { outer, inner, over } = useOverflow(edit && element.kind === "text" && text.length > 0, [text, element.w, element.h, element.style?.size, element.style?.pad]);
+  const { outer, inner, over } = useOverflow(edit && element.kind === "text" && text.length > 0, plain, [text, element.w, element.h, element.style?.size, element.style?.pad]);
   const ref = element.kind === "image" && !element.asset ? element.imageRef : null;
   const url = element.asset ? ASSET_URLS[element.asset] : ref ? imageUrls[ref.fileId] : undefined;
   const failed = ref ? failedImages?.[ref.fileId] : false;
@@ -129,6 +150,8 @@ function ElementView({ element, pageNumber, mode, imageUrls, failedImages, inter
   let body: ReactNode = null;
   if (element.kind === "live") {
     body = renderLive ? renderLive(element) : null;
+  } else if (element.kind === "shape") {
+    body = <ShapeBody element={element} />;
   } else if (element.kind === "text") {
     body = <div ref={inner} className={styles.elText}>{text || (edit ? <span className={styles.hint}>글을 입력하세요</span> : null)}</div>;
   } else if (element.kind === "image") {
@@ -161,10 +184,11 @@ function ElementView({ element, pageNumber, mode, imageUrls, failedImages, inter
       onPointerDown={(event) => interaction.onPointerDown(event, element)}
       onKeyDown={(event) => interaction.onKeyDown(event, element)}
       onFocus={() => interaction.onFocus(element)}
+      onClick={() => interaction.onPress?.(element)}
       onDoubleClick={() => interaction.onOpen(element)}
     >
       {body}
-      {over ? <span className={styles.overflowBadge}>글이 넘칩니다</span> : null}
+      {over ? <span className={styles.overflowBadge}>{plain ? "글이 화면보다 깁니다" : "글이 넘칩니다"}</span> : null}
       {selected ? HANDLES.map((handle) => (
         <span key={handle} className={styles.handle} data-handle={handle} aria-hidden="true"
           onPointerDown={(event) => { event.stopPropagation(); interaction.onPointerDown(event, element, handle); }} />
@@ -179,7 +203,7 @@ export default function ReportSlide({ slide, pageNumber, mode, imageUrls, failed
     <div className={styles.slide} data-mode={mode} data-kind={slide.kind} data-plain={plain ? "1" : undefined} style={{ background: slide.background ?? fallbackBackground }}>
       {elements.map((element) => (
         <ElementView key={element.id} element={element} pageNumber={pageNumber} mode={mode} imageUrls={imageUrls}
-          failedImages={failedImages} interaction={interaction} showEmptyFrames={showEmptyFrames} renderLive={renderLive} />
+          failedImages={failedImages} interaction={interaction} showEmptyFrames={showEmptyFrames} renderLive={renderLive} plain={plain} />
       ))}
     </div>
   );

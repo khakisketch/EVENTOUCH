@@ -6,6 +6,7 @@ export type History<T> = { past: T[]; future: T[]; key: string; at: number };
 export const MIN_SIZE: number;
 export const HANDLES: readonly Handle[];
 export const HISTORY_LIMIT: number;
+export const NEW_TEXT: string;
 export function clamp(value: number, low: number, high: number): number;
 export function clampRect(rect: Rect): Rect;
 export function moveRect(rect: Rect, dx: number, dy: number): Rect;

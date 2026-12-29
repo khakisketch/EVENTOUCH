@@ -26,7 +26,7 @@ import { useTvs } from "../to-screen/use-tvs";
 import { useMore } from "../use-more";
 import PhotoScreenFlow, { photosOn, type PhotoScreenAt } from "./PhotoScreenFlow";
 import PostSteps, { type PostAt } from "./PostSteps";
-import { KIND_WORDS, STATE_WORDS, postFactsOf, programOf, receiving, type Post, type PostFacts, type PostKind, type PostState } from "./post-model";
+import { KIND_WORDS, STATE_WORDS, phonePlace, postFactsOf, programOf, receiving, type Post, type PostFacts, type PostKind, type PostState } from "./post-model";
 import styles from "./posts.module.css";
 
 const POLL_MS = 60000;
@@ -127,6 +127,10 @@ function Ready({ eventId, data, stale, reload }: { eventId: string; data: Extrac
       </>
     );
   };
+  // 어디에 나오는지는 목록 위에 한 줄로 말한다(소유자 2026-12-29: 「어디서 볼 수 있다는 건지 모르겠어」).
+  const place = phonePlace(facts, kind);
+  const placeWords = show === "wait" ? `승인하면 ${place}에 나옵니다.` : show === "hidden" ? "참가자에게 보이지 않습니다."
+    : `${place}에 나옵니다.${kind === "photo" && canScreen && !air ? " 「화면에 띄우기」를 누르면 TV에도 나옵니다." : ""}`;
   const who = (post: Post) => <p className={styles.who}><b>{post.name}</b><small>{whenWords(post.at)}</small></p>;
 
   const empty = () => {
@@ -144,6 +148,7 @@ function Ready({ eventId, data, stale, reload }: { eventId: string; data: Extrac
           <Seg label="무엇을 볼지" value={kind} onChange={turn} options={(["photo", "board"] as const).map((value) => ({ value, name: `${KIND_WORDS[value].tab} ${facts.posts[value].length.toLocaleString("ko-KR")}` }))} />
           {posts.length ? <CountTabs ariaLabel={`${noun} 상태`} value={show} onChange={(key) => pick(key as PostState)} items={STATES.map((state) => ({ key: state, label: STATE_WORDS[state], count: inState(posts, state).length }))} /> : null}
         </div>
+        {list.length ? <p className={styles.place}>{placeWords}</p> : null}
         {!list.length ? empty() : kind === "photo" ? (
           <ul ref={shown.list} className={styles.grid} aria-label={`${STATE_WORDS[show]} 사진`}>
             {list.slice(0, shown.limit).map((post) => (

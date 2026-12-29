@@ -150,7 +150,7 @@ test('Y7 hub: the lucky card and the roulette card are headed correctly', () => 
 test('Y7 engage: a picked program is its own work screen, rendered once, never foldable; the plain address keeps the list', () => {
   assert.match(engage, /const focused = requestedProgram \? state\.modules\.find\(\(module\) => module\.id === requestedProgram\) \?\? null : null;/u);
   assert.equal((engage.match(/renderModule\(focused, 0, false\)/g) ?? []).length, 1, 'the picked program is rendered in one place');
-  assert.match(engage, /\{focused \? \(\s*<>\s*\{\/\* The header already names this program[^}]*\*\/\}\s*<p className=\{styles\.focusedState\}>\{stateChip\}<\/p>/u, 'the only card has no summary at all, so nothing can fold it away');
+  assert.match(engage, /\{focused \? \(\s*<>\s*\{\/\* The header already names this program[^}]*\*\/\}\s*\{module\.type === "photo" \? null : <p className=\{styles\.focusedState\}>\{stateChip\}<\/p>\}/u, 'the only card has no summary at all, so nothing can fold it away');
   assert.match(engage, /<details className=\{styles\.programDisclosure\} open=\{!folded && index === 0\}>/u, 'the list keeps its disclosure; nothing opens by a ?program= link there');
   assert.match(engage, /aria-labelledby=\{focused \? "engage-screen-title" : `engage-\$\{module\.id\}`\}/u, 'the picked program section is named by the header title');
   assert.match(engage, /const backHref = fromPlay \? hubHref : fromProgram \? programHref : `\/event\/\$\{encodeURIComponent\(slug\)\}\/home`;/u);
@@ -176,22 +176,23 @@ test('Y7 engage: a picked program is its own work screen, rendered once, never f
   assert.match(engage, /다른 참여 보기/u);
   // The submit, receipt, pending-recovery and leave-guard code is the same code: the screen only chooses what to show.
   for (const kept of ['{receiptRecovery}{pendingRecovery}', 'useUnsavedNavigationGuard', 'useGuestReceipts']) assert.ok(engage.includes(kept), kept);
-  assert.match(engage, /const detailHeader = \(title: string, eventName: string, backHref: string, backLabel: string, backText\?: string\) => \(/u);
+  assert.match(engage, /const detailHeader = \(title: string, eventName: string, backHref: string, backLabel: string, backText\?: string, menu\?: ReactNode\) => \(/u);
   assert.equal((engage.match(/\{detailHeader\(/g) ?? []).length, 3, 'the list, the picked program, the missing-ticket and failed screens share one header');
   assert.doesNotMatch(engage, /styles\.pageHeader|styles\.wordmark|styles\.compactHeading|styles\.returnLink/u);
   assert.doesNotMatch(engageCss, /\.pageHeader|\.wordmark|\.compactHeading|\.returnLink/u, 'no dead header rules left behind');
 });
 
-test('Y7 engage: photo chooser is Korean and cannot submit before a photo is chosen; scores are whole 44px cells', () => {
-  assert.match(engage, /function PhotoPicker\(\{ id, labelId, disabled, fileName, onChange \}/u);
-  assert.match(engage, /\{fileName \? "다른 사진 고르기" : "사진 고르기"\}/u);
-  assert.match(engage, /\{fileName \|\| "선택한 사진이 없습니다"\}/u);
-  assert.match(engage, /type="file" accept="image\/png,image\/jpeg,image\/webp" className=\{styles\.photoInput\} aria-labelledby=\{labelId\}/u, 'the real input stays for the picker, keyboard and screen reader');
-  assert.match(engage, /disabled=\{!props\.canSubmit \|\| busy \|\| props\.hasPending \|\| !props\.photoName\}/u);
-  assert.match(engage, /setPhotoSelected\(\(current\) => \(\{ \.\.\.current, \[photo\.moduleKey\]: "" \}\)\);\s*const input = document\.getElementById\(`photo-file-\$\{photo\.moduleKey\}`\);/u, 'a successful send clears the name together with the file');
+test('2026-12-29 owner: photos come first and large, upload sits in the header menu and asks once; scores are whole 44px cells', () => {
+  const feed = slug('engage', 'PhotoFeed.tsx');
+  const feedCss = slug('engage', 'photo-feed.module.css');
+  assert.match(engage, /<RowMenu large name=\{focused\.title\} items=\{\[\{ key: "photo", label: "사진 올리기"/u);
+  assert.match(engage, /const photoMenu = focused\?\.type === "photo" && focused\.status === "OPEN" && state\.approved \?/u, 'only while photos are taken, and only for someone who may send one');
+  assert.match(feed, /question="이 사진을 올릴까요\?"/u);
+  assert.match(feed, /photo\.status === "APPROVED" && photo\.fileId/u, 'the owner kept the approval: nothing unapproved is drawn');
+  assert.match(feed, /운영자가 확인하고 있습니다/u, 'and the sender is told where it stands');
+  assert.match(feedCss, /\.frame img \{[^}]*aspect-ratio: 4 \/ 5;[^}]*object-fit: cover;/su);
+  assert.match(engage, /setPhotoSelected\(\(current\) => \(\{ \.\.\.current, \[photo\.moduleKey\]: "" \}\)\);/u, 'a successful send clears the chosen photo');
   assert.match(engage, /Object\.values\(photoSelected\)\.some\(Boolean\)/u, 'an unsent chosen photo still guards leaving the screen');
-  assert.match(engage, /if \(!file \|\| !props\.canSubmit \|\| props\.hasPending\) return;/u);
-  assert.match(engageCss, /\.moduleCard \.photoPicker \.photoButton \{[^}]*align-items: center;[^}]*justify-content: center;[^}]*min-height: 44px;/su, 'beats the card label rule that stacked and top-aligned the text');
   assert.match(engageCss, /\.moduleCard \.scoreChoice input \{[^}]*position: absolute;[^}]*inset: 0;[^}]*width: 100%;[^}]*height: 100%;/su, 'the radio fills its 52px cell');
   assert.match(engageCss, /@media \(max-width: 380px\) \{\s*\.moduleCard \.scoreChoice \{[^}]*flex-direction: column;/su);
   assert.match(engageCss, /\.moduleCard \.scoreChoice span \{ white-space: nowrap; \}/u);
@@ -222,8 +223,8 @@ test('Y7 review fixes: locked programs, back names, empty landmarks, :has fallba
   assert.match(guide, /acceptingSignup && !recoveryBlocked \? \(\s*<nav className=\{styles\.guideLinks\} aria-label="행사 안내와 참여">\s*<ProductLink/u);
   // L3: the drawn radio dot replaces the native one only where :has() works.
   assert.match(engageCss, /@supports selector\(:has\(\*\)\) \{\s*\.moduleCard \.scoreChoice input \{ position: absolute;/u);
-  // L4: the chosen file name follows the input, which is gone with the card or the kind tab.
-  assert.match(engage, /useEffect\(\(\) => \{\s*onChangeRef\.current\(""\);\s*return \(\) => onChangeRef\.current\(""\);\s*\}, \[\]\);/u);
+  // L4: the chosen photo's name never outlives the screen it was chosen on.
+  assert.match(slug('engage', 'PhotoFeed.tsx'), /useEffect\(\(\) => \(\) => setNameRef\.current\(""\), \[\]\);/u);
   // L5: the no-ticket and failed screens use the same way back as the list and keep one link per destination.
   assert.equal((engage.match(/detailHeader\("참여하기", state\.eventName, backHref, backLabel\)/g) ?? []).length, 2);
   assert.match(engage, /const backLabel = fromPlay \? "참여하기로 돌아가기" : fromProgram \? "프로그램으로 돌아가기" : "참가자 홈으로 돌아가기";/u);

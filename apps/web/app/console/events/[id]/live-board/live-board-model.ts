@@ -305,7 +305,7 @@ export function parseBoardSource(bootstrap: Record<string, unknown>, eventId: st
     groups: [...new Set([...keys(workspace.groups), ...rows(workspace.participants).map((person) => text(person.group)).filter(Boolean)])],
     companies: [...new Set(rows(workspace.participants).filter((person) => text(person.status).toUpperCase() === "APPROVED").map((person) => text(person.company)).filter(Boolean))].sort((a, b) => a.localeCompare(b, "ko")),
     sceneRaw: workspace.screenScenes,
-    logoFileId: text(record(record(workspace.branding)?.logo)?.fileId),
+    logoFileId: text(record(record(record(workspace.liveStyle)?.default)?.logo)?.fileId) || text(record(record(workspace.branding)?.logo)?.fileId),
     venueName: text(record(workspace.venue)?.name),
     closedModules: modules.filter((item) => (item.type === "draw" || item.type === "poll") && text(item.id) && (item.published !== true || item.status === "DRAFT")).map((item) => text(item.id)),
     display: parseDisplay(workspace.display),
@@ -385,6 +385,9 @@ export function phonesShow(card: CardRef, source: BoardSource): boolean {
   if (!spot || !mine || spot.kind !== mine.kind) return false;
   // 휴대폰의 퀴즈 알림은 지금 진행 중인 퀴즈의 것이다(다른 퀴즈 카드나 끝난 퀴즈의 것이 아니다).
   if (card.kind === "quiz") return quizKeyOf(source.quizLive) === card.key;
+  // 끝낸 룰렛과 결과 없이 마감한 투표는 서버가 휴대폰에 싣지 않는다(server/public-events.js publicSpotlight와 같은 조건).
+  if (card.kind === "roulette") return source.roulette?.status === "OPEN";
+  if (card.kind === "teamVote") return source.vote?.status === "OPEN" || source.vote?.resultsPublished === true;
   return mine.kind !== "module" || spot.moduleId === mine.moduleId;
 }
 

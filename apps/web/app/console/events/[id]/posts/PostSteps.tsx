@@ -11,7 +11,7 @@ import { eventFileUrl } from "../event-files";
 import { friendlyError } from "../live-board/live-board-model";
 import { useRunCommand } from "../live-board/use-run-command";
 import { useEventSteps } from "../use-event-steps";
-import { KIND_WORDS, STATE_WORDS, TITLE_MAX, decideCall, doneWords, nextWaiting, postFactsOf, programOf, receiving, renameCalls, startCalls, stopCalls, type Post, type PostFacts, type PostKind, type PostState } from "./post-model";
+import { KIND_WORDS, STATE_WORDS, TITLE_MAX, decideCall, doneWords, nextWaiting, phonePlace, postFactsOf, programOf, receiving, renameCalls, startCalls, stopCalls, type Post, type PostFacts, type PostKind, type PostState } from "./post-model";
 import styles from "./posts.module.css";
 
 export type PostAt = { do: "review" | "look" | "hide" | "reopen"; id: string } | { do: "start" | "stop" | "rename" };
@@ -88,7 +88,7 @@ function Review({ eventId, kind, facts, setAt, onChanged, onDone, start }: Share
     go(new Set([...seen, now.id]), count, `바로 앞의 ${noun}은 다른 운영자가 먼저 처리했습니다.`);
   };
   return (
-    <StepDialog stepKey={`review-${now.id}`} wide={kind === "photo"} question={`이 ${noun}을 승인할까요?`} sub={`승인하면 참가자 휴대폰에 나옵니다.${left ? ` 뒤에 ${left}${unit} 더 있습니다.` : ""}`} busy={busy} error={error}
+    <StepDialog stepKey={`review-${now.id}`} wide={kind === "photo"} question={`이 ${noun}을 승인할까요?`} sub={`승인하면 ${phonePlace(facts, kind)}에 나옵니다.${left ? ` 뒤에 ${left}${unit} 더 있습니다.` : ""}`} busy={busy} error={error}
       onClose={() => finish(count)} secondary={{ label: "숨기기", onPress: () => void decide("hidden") }} primary={{ label: "승인", onPress: () => void decide("open") }}
       link={left ? { label: "나중에 정하기", onPress: () => go(new Set([...seen, now.id]), count) } : undefined}>
       {note ? <StepNote>{note}</StepNote> : null}

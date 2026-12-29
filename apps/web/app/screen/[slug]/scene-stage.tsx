@@ -24,6 +24,8 @@ export type SceneLiveContext = {
   clockText?: string;
   /** 편집기: 비어 있는 자동 요소를 이름표로 보여 준다(대형 화면은 아무것도 그리지 않는다). */
   editing?: boolean;
+  /** 편집기에서 로고가 없을 때 그 자리에 적는 말. 눌러서 올리는 곳이면 「로고 올리기」. */
+  noLogo?: string;
 };
 
 const CLOCK = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", hour: "numeric", minute: "2-digit", hourCycle: "h23" });
@@ -42,8 +44,8 @@ function LiveClock({ fixed }: { fixed?: string }) {
 
 const JUSTIFY = { left: "flex-start", center: "center", right: "flex-end" } as const;
 
-function Empty({ element, editing }: { element: SceneElement; editing?: boolean }) {
-  return editing ? <span className={styles.liveEmpty}>{LIVE_LABELS[element.live ?? "clock"]}</span> : null;
+function Empty({ element, editing, words }: { element: SceneElement; editing?: boolean; words?: string }) {
+  return editing ? <span className={styles.liveEmpty}>{words || LIVE_LABELS[element.live ?? "clock"]}</span> : null;
 }
 
 /** 자동 요소 하나의 내용. 상자는 ReportSlide 가 그리고, 여기서는 안쪽만 채운다. */
@@ -63,9 +65,9 @@ export function SceneLiveBody({ element, context }: { element: SceneElement; con
   }
   if (element.live === "venue") {
     if (!context.venueName) return <Empty element={element} editing={context.editing} />;
-    return <div className={styles.liveText} style={body}><span>{context.venueName}</span></div>;
+    return <div className={styles.liveText} style={body} data-wrap="1"><span>{context.venueName}</span></div>;
   }
-  if (!context.logoUrl) return <Empty element={element} editing={context.editing} />;
+  if (!context.logoUrl) return <Empty element={element} editing={context.editing} words={context.noLogo} />;
   return (
     // eslint-disable-next-line @next/next/no-img-element
     <img className={styles.liveLogo} src={context.logoUrl} alt="행사 로고" decoding="async" onError={(event) => { event.currentTarget.style.display = "none"; }} />

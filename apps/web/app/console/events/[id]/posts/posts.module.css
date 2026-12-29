@@ -235,3 +235,11 @@
     gap: var(--s2);
   }
 }
+
+/* 어디에 나오는지 한 줄(목록 위). */
+.place {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--small);
+  word-break: keep-all;
+}

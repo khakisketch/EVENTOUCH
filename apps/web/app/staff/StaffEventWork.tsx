@@ -12,7 +12,7 @@ import DeskRecentPanel from "./DeskRecentPanel";
 import { maskPhone, registrationTypeLabel, useDeskParticipant } from "./use-desk-participant";
 import { deskCounts } from "./desk-counts";
 import { ArrivalList, ArrivalNow, ArrivalPrinter, sendDeskCommand, useCurrentArrival, useDeskArrivals, type DeskArrival } from "./DeskArrivals";
-import { GatePoster } from "../console/events/[id]/operations/DeskPoster";
+import { GatePosters } from "../console/events/[id]/operations/DeskPoster";
 import { useConsoleDraftGuard } from "../console/console-draft-guard";
 
 
@@ -23,7 +23,7 @@ import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import QRCode from "react-qr-code";
 import { loginHrefForLocation } from "../auth-redirect";
-import { boothModeOf, buildStaffScopes, consoleScope, latestPerPerson, resolveStaffScopeId, type StaffScope } from "./staff-scope";
+import { boothModeOf, buildStaffScopes, consoleScope, resolveStaffScopeId, type StaffScope } from "./staff-scope";
 import { readStaffBootstrap, staffReadErrorMessage } from "./staff-bootstrap";
 import {
   buildCorrectionPending,
@@ -3564,7 +3564,8 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
       ) : null}
       {embedded?.menuSlot ? createPortal(<RowMenu name="입장·퇴장" items={menuItems} />, embedded.menuSlot) : null}
       {embedded && posterOpen && selectedDesk ? (
-        <GatePoster eventName={activeScope.eventName} slug={embedded.slug} gateId={selectedDesk.id} gateName={selectedDesk.name || "입장"} nametag={selectedDesk.nametag !== false} publicBase={embedded.publicBase} onClose={() => setPosterOpen(false)} />
+        <GatePosters eventName={activeScope.eventName} slug={embedded.slug} publicBase={embedded.publicBase} onClose={() => setPosterOpen(false)}
+          gates={[{ id: selectedDesk.id, name: selectedDesk.name || (selectedDesk.action === "OUT" ? "퇴장" : "입장"), leaving: selectedDesk.action === "OUT", nametag: selectedDesk.nametag !== false }]} />
       ) : null}
       {arrivalsOn ? (
         <ArrivalPrinter eventId={targetEventId} assignmentId={arrivalAssignment} deskId={deskId}
@@ -3752,7 +3753,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
               </div>
             ) : null}
       <h2 className="sr-only">최근 처리 · {activeTask === "booth" ? "부스" : "출입구"}</h2>
-      <p className={prizeStyles.nextStep}>{activeTask === "booth" ? "이 부스에서 인증한 기록입니다. 방금 한 것이 맨 위에 있습니다." : activeScope.operator && !publicDesk ? "모든 출입구에서 처리한 사람입니다. 방금 처리한 사람이 맨 위에 있습니다." : "이 출입구에서 처리한 사람입니다. 방금 처리한 사람이 맨 위에 있습니다."}</p>
+      <p className={prizeStyles.nextStep}>{activeTask === "booth" ? "이 부스에서 인증한 기록입니다. 방금 한 것이 맨 위에 있습니다." : activeScope.operator && !publicDesk ? "모든 출입구의 입장·퇴장 기록입니다. 방금 한 것이 맨 위에 있습니다." : "이 출입구의 입장·퇴장 기록입니다. 방금 한 것이 맨 위에 있습니다."}</p>
       {boothVisits.length ? (
         <ul className="activity-list">
           {boothVisits.map((visit) => (
@@ -3766,7 +3767,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
         <ConsoleEmptyState kind="error-soft" icon={<BangIcon />} title="출입 기록을 확인할 수 없습니다. 업무 정보를 다시 확인하세요." />
       ) : recentChecks.length ? (
         <ul className="activity-list">
-          {latestPerPerson(recentChecks).slice(0, 10).map((check) => {
+          {recentChecks.slice(0, 10).map((check) => {
             const actionLabel = check.action === "IN" ? "입장" : check.action === "OUT" ? "퇴장" : check.action === "STAMP" ? "부스 인증" : check.action;
             const placeName = activeScope.desks.find((desk) => desk.id === check.deskId)?.name
               ?? activeScope.booths.find((booth) => booth.id === check.deskId)?.name

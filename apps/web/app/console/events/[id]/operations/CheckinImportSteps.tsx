@@ -1,6 +1,6 @@
 "use client";
 
-// 출입 기록 파일로 등록: 다른 기계로 찍은 기록(TXT·CSV·엑셀)을 고르고, 어느 출입구의 무슨 기록인지 답하고, 서버가 줄마다 확인한 결과를 본 뒤에 넣는다.
+// 휴대용 스캐너 기록 넣기: 인터넷 없이 따로 찍어 둔 기록(TXT·CSV·엑셀)을 고르고, 어느 출입구의 무슨 기록인지 답하고, 서버가 줄마다 확인한 결과를 본 뒤에 넣는다.
 // 파일은 이 기기에서 읽고, 맞는 기록인지는 서버만 정한다(server/commands/checkin-import.js). 넣지 못한 줄은 이유와 함께 그대로 보인다.
 
 import { useRef, useState } from "react";
@@ -135,10 +135,10 @@ export default function CheckinImportSteps({ eventId, gates, onClose, onDone }: 
 
   if (step === "file") {
     return (
-      <StepDialog {...common} stepKey="file" progress={0.2} question="출입 기록 파일을 골라 주세요" sub={`다른 기계로 찍은 기록을 한꺼번에 넣습니다. TXT·CSV·엑셀, 한 번에 ${MAX_IMPORT_ROWS.toLocaleString("ko-KR")}건까지입니다.`}
+      <StepDialog {...common} stepKey="file" progress={0.2} question="휴대용 스캐너의 기록 파일을 골라 주세요" sub="인터넷 없이 스캐너로만 찍어 둔 입장·퇴장 기록을 넣을 때 씁니다. 이 화면에서 찍었다면 넣을 것이 없습니다."
         primary={{ label: busy ? "읽는 중입니다" : "파일 고르기", icon: <SheetIcon />, onPress: () => field.current?.click() }}>
-        <input ref={field} type="file" className="sr-only" tabIndex={-1} aria-label="출입 기록 파일" accept=".txt,.csv,.tsv,.xlsx" onChange={(event) => { void choose(event.target.files?.[0]); event.target.value = ""; }} />
-        <StepNote>TXT는 한 줄에 「QR코드 2026/12/01 09:00:00」처럼 적습니다.</StepNote>
+        <input ref={field} type="file" className="sr-only" tabIndex={-1} aria-label="휴대용 스캐너의 기록 파일" accept=".txt,.csv,.tsv,.xlsx" onChange={(event) => { void choose(event.target.files?.[0]); event.target.value = ""; }} />
+        <StepNote>{`TXT·CSV·엑셀 파일, 한 번에 ${MAX_IMPORT_ROWS.toLocaleString("ko-KR")}건까지 됩니다. TXT는 한 줄에 「QR코드 2026/12/01 09:00:00」처럼 적습니다.`}</StepNote>
       </StepDialog>
     );
   }

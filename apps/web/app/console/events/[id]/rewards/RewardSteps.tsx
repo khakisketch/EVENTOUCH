@@ -12,13 +12,14 @@ import { blockWords, pickable, prizeFactsOf, prizeHistory, prizeWords, type Priz
 
 export type RewardAt = { do: "receive" | "pick" | "undo" | "cancel" | "history"; id: string };
 
-const GONE = "이미 없는 경품입니다. 창을 닫고 목록을 확인해 주세요.";
+export const GONE = "이미 없는 경품입니다. 창을 닫고 목록을 확인해 주세요.";
+export const TAKEN = "다른 곳에서 이미 수령 처리했습니다. 한 번 더 건네지 않도록 확인해 주세요.";
 const REASONS = ["다른 사람을 눌렀어요", "아직 건네지 않았어요", "경품을 돌려받았어요"];
 /** 이보다 많으면 이름으로 찾는 칸을 보인다. */
 const MANY = 8;
 const REASON_MAX = 200;
 
-const named = (prize: Prize) => `「${prize.prize}」${eulParticle(prize.prize)}`;
+export const named = (prize: Prize) => `「${prize.prize}」${eulParticle(prize.prize)}`;
 
 export default function RewardSteps({ eventId, facts, at, setAt, onChanged, onDone }: {
   eventId: string; /** 화면이 마지막으로 읽은 것. */ facts: PrizeFacts; at: RewardAt; setAt: (at: RewardAt | null) => void; onChanged: () => void; onDone: (text: string) => void;
@@ -59,17 +60,17 @@ export default function RewardSteps({ eventId, facts, at, setAt, onChanged, onDo
         const now = latestOf(latest);
         if (!now) return GONE;
         // 응답이 끊겨 다시 누른 것이면 이미 된 것이고, 아니면 다른 곳에서 먼저 건넨 것이다.
-        if (now.state === "received") return lost === "reward.fulfill" ? [] : "다른 곳에서 이미 수령 처리했습니다. 한 번 더 건네지 않도록 확인해 주세요.";
+        if (now.state === "received") return lost === "reward.fulfill" ? [] : TAKEN;
         if (now.state !== "hand") return `${blockWords(now) || "취소된 경품입니다"}. 창을 닫고 확인해 주세요.`;
         return [{ command: "reward.fulfill", payload: { id: prize.id } }];
       }} />
   );
 }
 
-/** 업체가 당첨된 경품: 그 업체에서 누가 받을지 고르고 확인한다. */
-function Pick({ eventId, prize, seed, onClose, onChanged, onDone, onPicked }: AskShared<PrizeFacts> & { prize: Prize; onPicked: (latest: PrizeFacts) => void }) {
+/** 업체가 당첨된 경품: 그 업체에서 누가 받을지 고르고 확인한다. came = 티켓을 찍은 사람: 고르지 않고 바로 확인한다. */
+export function Pick({ eventId, prize, seed, came, onBack, onClose, onChanged, onDone, onPicked }: AskShared<PrizeFacts> & { prize: Prize; came?: PrizePerson; onBack?: () => void; onPicked: (latest: PrizeFacts) => void }) {
   const { facts, busy, error, setError, run } = useEventSteps(eventId, prizeFactsOf, onChanged, seed);
-  const [person, setPerson] = useState<PrizePerson | null>(null);
+  const [person, setPerson] = useState<PrizePerson | null>(came ?? null);
   const [find, setFind] = useState("");
   const people = pickable(facts ?? seed, prize);
   if (!person) {
@@ -95,8 +96,8 @@ function Pick({ eventId, prize, seed, onClose, onChanged, onDone, onPicked }: As
     onPicked(result.facts);
   };
   return (
-    <StepDialog stepKey="sure" question={`${person.name}님으로 정할까요?`} sub="정한 뒤에는 다른 사람으로 바꿀 수 없습니다." busy={busy} error={error} onClose={onClose} onBack={() => { setError(""); setPerson(null); }}
-      secondary={{ label: "취소", onPress: onClose }} primary={{ label: "정하기", onPress: () => void go() }} />
+    <StepDialog stepKey="sure" question={`${named(prize)} ${person.name}님이 받나요?`} sub="정한 뒤에는 다른 사람으로 바꿀 수 없습니다." busy={busy} error={error} onClose={onClose} onBack={onBack ?? (() => { setError(""); setPerson(null); })}
+      secondary={{ label: "취소", onPress: onBack ?? onClose }} primary={{ label: "정하기", onPress: () => void go() }} />
   );
 }
 

@@ -227,7 +227,7 @@ export function createCalls(draft: Draft, source: BoardSource, facts: { people: 
       },
     ];
   }
-  if (draft.kind === "wheel") return [{ command: "roulette.config.save-reviewed", payload: { expectedVersion: source.roulette?.version ?? 0, prizes: prizeRows(draft, facts.people) } }];
+  if (draft.kind === "wheel") return [{ command: "roulette.config.save-reviewed", payload: { expectedVersion: source.roulette?.version ?? 0, /** 만들기만 한 것은 「준비」다: 띄우기가 연다. */ status: "DRAFT", prizes: prizeRows(draft, facts.people) } }];
   if (draft.kind === "quiz") return [{ command: "quiz.bulk.save", payload: { questions: draft.quizzes.map(quizRow), setTitle: draft.name.trim() } }];
   if (draft.kind === "vote") {
     const options = trimmed(draft.options.map((option) => option.text));

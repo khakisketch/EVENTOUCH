@@ -33,7 +33,7 @@ test('scene parsing keeps only known templates, colors and toggles; ink follows 
   assert.equal(scenes.sceneInkFor('#f8fafc'), 'dark');
   assert.equal(scenes.sceneInkFor('#1b2a4a'), 'light');
   assert.deepEqual(scenes.SCENE_TEMPLATES.map((item) => item.label), ['환영 인사', '안내 공지', '일정·휴식', '이미지 전체']);
-  assert.equal(scenes.SCENES_MAX, 30);
+  assert.equal(scenes.SCENES_MAX, 100);
 });
 
 const poll = (id, title, ranking) => ({ id, type: 'poll', title, status: 'CLOSED', published: true, entry: false, entries: 0, lastDraw: null, options: ['가', '나'], questions: [], received: 0, afterClose: true, version: 1, ranking });
@@ -98,7 +98,7 @@ test('scene studio: a thumbnail strip and 「장면 편집」; the full-window d
   assert.match(deck, /ArrowRight/, '화면으로 열기 pages with ←/→');
   assert.match(deck, /draggable/, 'the thumbnail list can be reordered by dragging');
   const sent = new Set([...[studio, deck].flatMap((text) => [...text.matchAll(/send\("([a-z.]+)"/g)].map((match) => match[1]))]);
-  assert.deepEqual([...sent].sort(), ['display.set', 'scene.delete', 'scene.reorder', 'scene.save']);
+  assert.deepEqual([...sent].sort(), ['display.set', 'live.style.save', 'scene.delete', 'scene.reorder', 'scene.save']);
   for (const file of ['scene-studio', 'scene-deck', 'scene-editor']) {
     const css = read(`app/console/events/[id]/scenes/${file}.module.css`);
     assert.doesNotMatch(css, /#[0-9a-fA-F]{3,8}\b/);

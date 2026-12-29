@@ -87,6 +87,21 @@
   justify-self: center;
 }
 
+/* 「티켓 QR 찍기」 창의 카메라. 안내 글이 네모 안내선과 겹치지 않을 만큼 높이를 준다. */
+.camera {
+  position: relative;
+  overflow: hidden;
+  block-size: min(360px, 88vw);
+  border-radius: var(--r-card);
+}
+
+.said {
+  margin: 0;
+  color: var(--ok);
+  font-weight: var(--fw-strong);
+  word-break: keep-all;
+}
+
 /* 휴대폰: 이름이 좁아지지 않게 얼굴 글자를 줄이고, 긴 버튼은 이름 아래로 내려간다. */
 @media (max-width: 640px) {
   .rows > li {

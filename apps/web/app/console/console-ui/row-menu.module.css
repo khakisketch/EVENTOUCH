@@ -27,3 +27,13 @@
 .menu [role="menuitem"] {
   min-block-size: 44px;
 }
+
+/* 참가자 화면(DESIGN.md 「누르는 영역」). */
+.trigger.large {
+  inline-size: 48px;
+  block-size: 48px;
+}
+
+.menu.large [role="menuitem"] {
+  min-block-size: 48px;
+}

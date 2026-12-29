@@ -55,6 +55,11 @@ export function programOf(facts: PostFacts, kind: PostKind): Program | null {
   return list.find((program) => program.open) ?? list.at(-1) ?? null;
 }
 
+/** 승인한 것이 나오는 자리: 휴대폰의 「프로그램」→「행사 사진」. */
+export function phonePlace(facts: PostFacts, kind: PostKind): string {
+  return `참가자 휴대폰의 「프로그램」→「${programOf(facts, kind)?.title || KIND_WORDS[kind].title}」`;
+}
+
 const titleCall = (kind: PostKind, program: Program, title: string): Call => ({ command: "module.save", payload: { id: program.id, type: kind, title, expectedContentVersion: program.version } });
 /** 받기를 켠다. 전에 쓰던 자리가 있으면 그것을 다시 열고, 없으면 새로 만든다. */
 export function startCalls(facts: PostFacts, kind: PostKind, title: string): Call[] {

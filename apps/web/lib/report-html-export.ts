@@ -1,5 +1,6 @@
 import { ASSET_URLS, CANVAS, FONT_SIZE, type ReportElement, type ReportSlide } from "./report-slides.cjs";
 import { ordered } from "./report-slide-model.cjs";
+import { ROUND_CORNER, SHAPE_PATHS } from "./slide-shapes.cjs";
 
 // 2026-12-21 owner: 사진 보고서 「파일로 저장」 — 사진까지 담은 HTML 한 파일.
 // 편집기·미리보기와 같은 좌표(퍼센트)로 그린 정적 문서이며, 사진은 data URL로 안에 담는다.
@@ -21,10 +22,22 @@ function elementCss(element: ReportElement): string {
       `text-align:${style.align ?? "left"}`, `padding:${Number(style.pad ?? 0)}px`);
     if (style.italic) css.push("font-style:italic");
   }
+  // 별·화살표 같은 도형은 색과 테두리를 shapeSvg가 그린다.
+  if (element.kind === "shape" && SHAPE_PATHS[element.shape ?? "rect"]) return [...css, "overflow:visible"].join(";");
   if (style.fill && style.fill !== "none") css.push(`background:${safeColor(style.fill, "transparent")}`);
   if (style.line && style.line !== "none" && (style.lineWidth ?? 1) > 0) css.push(`border:${Number(style.lineWidth ?? 1)}px solid ${safeColor(style.line, "#BFBFBF")}`);
   if (element.kind === "shape" && element.shape === "ellipse") css.push("border-radius:50%");
+  if (element.kind === "shape" && element.shape === "round") css.push(`border-radius:${ROUND_CORNER}px`);
   return css.join(";");
+}
+
+// 편집기(ReportSlide의 ShapeBody)와 같은 선.
+function shapeSvg(element: ReportElement): string {
+  const path = SHAPE_PATHS[element.shape ?? "rect"];
+  if (!path) return "";
+  const { fill, line, lineWidth = 1 } = element.style ?? {};
+  const edge = Boolean(line && line !== "none" && lineWidth > 0);
+  return `<svg class="s" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="${path}" fill="${fill && fill !== "none" ? safeColor(fill, "none") : "none"}" stroke="${edge ? safeColor(line, "#BFBFBF") : "none"}" stroke-width="${edge ? Number(lineWidth) : 0}" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>`;
 }
 
 function elementHtml(element: ReportElement, pageNumber: number, images: Record<string, string>): string {
@@ -40,7 +53,7 @@ function elementHtml(element: ReportElement, pageNumber: number, images: Record<
     const alt = element.alt || element.label || element.imageRef?.name || (element.asset ? "MAI Partners" : "슬라이드 이미지");
     return `<div class="el" style="${elementCss(element)}"><img src="${escapeHtml(src)}" alt="${escapeHtml(alt)}" data-fit="${element.fit ?? "cover"}"></div>`;
   }
-  return `<div class="el" style="${elementCss(element)}"></div>`;
+  return `<div class="el" style="${elementCss(element)}">${shapeSvg(element)}</div>`;
 }
 
 export function buildReportHtml({ title, ratio, slides, images }: { title: string; ratio: string; slides: ReportSlide[]; images: Record<string, string> }): string {
@@ -63,6 +76,7 @@ main{display:grid;gap:24px;padding:24px;justify-items:center}
 .el{position:absolute;display:flex;flex-direction:column;overflow:hidden}
 .t{width:100%;white-space:pre-wrap;overflow:hidden}
 .el[data-valign=middle] .t{margin-block:auto}.el[data-valign=bottom] .t{margin-top:auto}
+.s{display:block;width:100%;height:100%;overflow:visible}
 .el img{display:block;width:100%;height:100%}.el img[data-fit=cover]{object-fit:cover}.el img[data-fit=contain]{object-fit:contain}
 @media print{body{background:#fff}h1{display:none}main{padding:0;gap:0}.sheet{width:100%;box-shadow:none;break-after:page}.slide{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
 </style></head><body>

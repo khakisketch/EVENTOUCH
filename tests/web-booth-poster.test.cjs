@@ -30,6 +30,22 @@ test('the booth poster uses the fixed booth link, offers a PNG, and shares the i
   assert.match(css, /@media print \{[\s\S]*:has\(> \.printSheet\) > :not\(\.printSheet\) \{ display: none !important; \}/);
 });
 
+test('출입구 안내판: 입장과 퇴장 모두, 「출입구 추가」 옆의 버튼 하나로 인쇄한다(owner 2026-12-29)', () => {
+  const source = read('DeskPoster.tsx');
+  const gate = source.slice(source.indexOf('export type SignGate'), source.indexOf('function BoothSheet'));
+  assert.match(gate, /하실 분은<br \/>여기를 찍으세요/, 'one gate is for coming in or for going out: the sign says which');
+  assert.doesNotMatch(gate, /입장·퇴장<br/);
+  assert.match(gate, /arrive\?desk=\$\{encodeURIComponent\(gate\.id\)\}/);
+  assert.match(gate, /question="어느 출입구의 안내판인가요\?"/);
+  assert.match(gate, /title="모두 인쇄"/);
+  assert.match(gate, /useState<SignGate\[\] \| null>\(props\.gates\.length > 1 \? null : props\.gates\)/, 'one gate prints right away');
+  const home = read('GateHome.tsx');
+  const signs = home.indexOf('data-gate-signs=""'), add = home.indexOf('data-gate-add=""');
+  assert.ok(signs > 0 && add > signs && add - signs < 420, 'the two buttons stand side by side in the header');
+  assert.equal(home.match(/안내판 인쇄/g).length, 1, 'no second way to it in a row or its ⋯');
+  assert.match(home, /const signs: SignGate\[\] = over \? \[\] : gates\.filter\(\(gate\) => !gateProblem\(gate\)\)/);
+});
+
 test('a long booth name steps the printed title down instead of overflowing the sheet', () => {
   const source = read('DeskPoster.tsx');
   assert.match(source, /count > 28 \? "xlong" : count > 16 \? "long" : count > 8 \? "medium" : "short"/);

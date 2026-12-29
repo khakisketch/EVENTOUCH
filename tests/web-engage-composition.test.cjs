@@ -92,7 +92,7 @@ test('submit, recovery and conflict contracts are unchanged', () => {
 // quiet list. The write contracts above do not change.
 test('the hub opens with the compact heading and the attendee\'s own progress', () => {
   // Reopened 2026-12-08 (Y7): the shared quiet detail header; the picked program names the screen, the plain list is "참여하기".
-  assert.match(client, /<header className=\{styles\.detailHeader\}>/u);
+  assert.match(client, /<header className=\{styles\.detailHeader\} data-menu=/u);
   assert.match(client, /<h1 id="engage-screen-title" tabIndex=\{-1\} className=\{styles\.detailTitle\}>\{title\}<\/h1>/u);
   assert.match(client, /\{detailHeader\(focused \? focused\.title : waitingKind \? waitingKind\.label : homeKind \? homeKind\.label : "라이브 이벤트", state\.eventName, focused \? listHref : backHref,/u, '2026-12-21 시안 16: the list is 라이브 이벤트; one event opens on its own screen and goes back to the list');
   assert.match(client, /const focused = requestedProgram \? state\.modules\.find\(\(module\) => module\.id === requestedProgram\) \?\? null : null;/u);

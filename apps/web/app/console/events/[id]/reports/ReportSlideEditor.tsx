@@ -9,21 +9,26 @@ import ConsoleDialog from "../../../console-ui/ConsoleDialog";
 import SitePhotoPanel, { type AttendeePhoto, type PhotoSource } from "./SitePhotoPanel";
 import { PlusIcon } from "../../../console-ui/ConsoleIcons";
 import { consoleFetch } from "../../../../../lib/console-api";
+import { fitImage } from "../../../../../lib/image-fit";
 import {
-  ADD_KIND_HINTS, ADD_KINDS, EVIDENCE_KEYS, KINDS, MAX_ELEMENTS, MAX_SLIDES, snapshotEvidence,
+  ADD_KIND_HINTS, ADD_KINDS, CANVAS, EVIDENCE_KEYS, KINDS, MAX_ELEMENTS, MAX_SLIDES, snapshotEvidence,
   type ReportElement, type ReportSlide as SlideData, type SlideImageRef,
 } from "../../../../../lib/report-slides.cjs";
 import {
-  addBlankSlide, addElement, addTemplateSlide, clamp, commit, createHistory, duplicateElement, duplicateSlide, elementLabel, moveElement, moveSlide,
-  redo, removeElement, removeSlide, resetSlideLayout, resizeElement, setBackground, undo, updateElement,
+  NEW_TEXT, addBlankSlide, addElement, addTemplateSlide, clamp, commit, createHistory, duplicateElement, duplicateSlide, elementLabel, moveRect, moveSlide,
+  redo, removeElement, removeSlide, resetSlideLayout, resizeRect, setBackground, undo, updateElement,
   type Handle, type History,
 } from "../../../../../lib/report-slide-model.cjs";
 import { buildDefaultSlide, buildDefaultSlides } from "../../../../../lib/report-slide-layout.cjs";
+import { shapeBox, type ShapeChoice } from "../../../../../lib/slide-shapes.cjs";
 import ReportSlide, { SlideFrame, type ElementInteraction } from "./ReportSlide";
+import ShapePicker from "./ShapePicker";
 import SlideElementFields, { Swatches } from "./SlideElementFields";
 import { placeSitePhotos, putPhotos, sectionOf } from "../../../../../lib/report-site-photos.cjs";
 import { slideFileIds, useSlideImages } from "./use-slide-images";
 import { beginElementDrag, useNarrow } from "./slide-interaction";
+import { usePictureDrop } from "./use-picture-drop";
+import { useTextFit } from "./use-text-fit";
 import {
   ChevronLeftToolIcon, ChevronRightToolIcon, ImageToolIcon, PaletteToolIcon, RedoToolIcon, ResetToolIcon, ShapeToolIcon, TextToolIcon, UndoToolIcon,
 } from "./SlideToolIcons";
@@ -95,6 +100,7 @@ export default function ReportSlideEditor({
   const [restoring, setRestoring] = useState(false);
   const pendingAdd = useRef(false);
   const [pickKind, setPickKind] = useState<string>("blank");
+  const [picking, setPicking] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
@@ -135,6 +141,16 @@ export default function ReportSlideEditor({
     }
     return out;
   }, [adding, snapshot, ratio, createdAt, eventName]);
+
+  // 글상자는 글과 글자 크기를 따라 스스로 늘어난다(owner 2026-12-29).
+  const fit = useTextFit(canvasRef, (element) => (element.kind === "text" ? (element.text || NEW_TEXT).split("{{page}}").join(String(index + 1)) : null), () => {
+    const current = slidesRef.current[index];
+    const next = current ? fit.again(current) : null;
+    if (!next) return;
+    slidesRef.current = slidesRef.current.map((item, i) => (i === index ? next : item));
+    onSlides(slidesRef.current);
+  });
+  usePictureDrop(editing && !picking && !adding, (file) => { if (!uploading) void upload(file); });
 
   // ---- state changes: every one goes through history -------------------------
 
@@ -286,18 +302,27 @@ export default function ReportSlideEditor({
   // ---- elements ----------------------------------------------------------------
 
   function addNew(kind: "text" | "image" | "shape", init: Partial<ReportElement> = {}) {
-    if (!slide) return;
-    const result = addElement(slide, kind, init);
+    const current = slidesRef.current[index];
+    if (!current) return;
+    const result = addElement(current, kind, init);
     if (!result.id) { setNotice(`한 슬라이드에는 요소를 ${MAX_ELEMENTS}개까지 넣을 수 있습니다.`); return; }
-    change(result.slide);
+    change(kind === "text" ? fit.fresh(result.slide, result.id) : result.slide);
     setSelectedId(result.id);
     setNotice(kind === "text" ? "글상자를 추가했습니다." : kind === "image" ? "사진 칸을 추가했습니다." : "도형을 추가했습니다.");
-    focusElement(result.id);
+    // 글상자는 바로 글을 칠 수 있게 글 칸으로, 나머지는 방향키로 옮길 수 있게 그 요소로.
+    if (kind === "text") window.requestAnimationFrame(() => textRef.current?.focus());
+    else focusElement(result.id);
+  }
+
+  function addShape(choice: ShapeChoice) {
+    setPicking(false);
+    addNew("shape", shapeBox(choice.key, CANVAS[ratio] ?? CANVAS["16:9"]));
   }
 
   function patchSelected(patch: Partial<ReportElement>, key = "") {
-    if (!slide || !selected) return;
-    change(updateElement(slide, selected.id, patch), key);
+    const current = slidesRef.current[index];
+    if (!current || !selected) return;
+    change(fit.change(current, selected.id, patch), key);
   }
 
   function dropElement(id: string) {
@@ -322,25 +347,33 @@ export default function ReportSlideEditor({
     // 판에서 바로 누르면: 고른 사진 칸이 있으면 그 사진을 바꾸고, 없으면 새 사진으로 넣는다.
     const target: Picker = picker ?? (selected?.kind === "image" ? { mode: "replace", id: selected.id } : { mode: "new" });
     if (target.mode === "replace") {
-      if (slide) change(updateElement(slide, target.id, { imageRef: ref, asset: undefined }));
+      const current = slidesRef.current[index];
+      if (current) change(updateElement(current, target.id, { imageRef: ref, asset: undefined }));
     } else if (picker || !placeOnSlide([ref])) {
       // A new photo is placed 60% of the slide tall, at its own proportions.
-      const canvas = ratio === "4:3" ? { w: 1280, h: 960 } : { w: 1280, h: 720 };
+      const canvas = CANVAS[ratio] ?? CANVAS["16:9"];
       const aspect = ref.width && ref.height ? ref.width / ref.height : 4 / 3;
       const height = 60;
-      const width = clamp(((height / 100) * canvas.h * aspect / canvas.w) * 100, 10, 80);
+      const width = clamp(((height / 100) * canvas.height * aspect / canvas.width) * 100, 10, 80);
       addNew("image", { imageRef: ref, fit: "cover", w: width, h: height, x: (100 - width) / 2, y: 20 });
     }
     setPicker(null);
   }
 
-  async function upload(file: File) {
-    const contentType = contentTypeOf(file);
+  async function upload(picked: File) {
+    let contentType = contentTypeOf(picked);
     if (!contentType) { setUploadError("PNG, JPG, WEBP 이미지만 올릴 수 있습니다."); return; }
-    if (file.size > MAX_UPLOAD_BYTES) { setUploadError("8MB 이하의 이미지를 올려 주세요."); return; }
     setUploading(true);
     setUploadError(null);
     try {
+      let file = picked;
+      if (file.size > MAX_UPLOAD_BYTES) {
+        // 휴대폰 원본처럼 큰 사진은 알아서 줄여 올린다.
+        const fitted = await fitImage(new File([file], file.name, { type: contentType }), MAX_UPLOAD_BYTES);
+        if ("error" in fitted) { setUploadError(fitted.error); return; }
+        file = fitted.file;
+        contentType = file.type;
+      }
       const query = new URLSearchParams({ name: file.name, commandId: `slide-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}` });
       const response = await consoleFetch(`/api/events/${encodeURIComponent(eventId)}/files?${query.toString()}`, {
         method: "POST", headers: { "content-type": contentType }, body: file,
@@ -375,7 +408,7 @@ export default function ReportSlideEditor({
       const list = slidesRef.current;
       const at = list.findIndex((item) => item.id === slideId);
       if (at < 0) return;
-      apply(list.map((item, i) => (i === at ? updateElement(item, element.id, rect) : item)), `drag-${element.id}`);
+      apply(list.map((item, i) => (i === at ? fit.sized(item, element.id, rect, handle) : item)), `drag-${element.id}`);
     });
   }
 
@@ -393,7 +426,8 @@ export default function ReportSlideEditor({
       event.preventDefault();
       const [dx, dy] = arrows[event.key];
       // Alt resizes from the bottom-right corner instead of moving.
-      change(event.altKey ? resizeElement(slide, element.id, "se", dx, dy) : moveElement(slide, element.id, dx, dy), `key-${element.id}`);
+      const rect = { x: element.x, y: element.y, w: element.w, h: element.h };
+      change(event.altKey ? fit.sized(slide, element.id, resizeRect(rect, "se", dx, dy), "se") : updateElement(slide, element.id, moveRect(rect, dx, dy)), `key-${element.id}`);
     } else if (event.key === "Delete" || event.key === "Backspace") {
       event.preventDefault();
       dropElement(element.id);
@@ -477,7 +511,7 @@ export default function ReportSlideEditor({
           <div className={styles.toolGroup} role="group" aria-label="넣기">
             <ProductButton type="button" variant="ghost" icon={<TextToolIcon />} title="글상자 넣기" onClick={() => addNew("text")}>글상자</ProductButton>
             <ProductButton type="button" variant="ghost" icon={<ImageToolIcon />} title="사진 넣기" onClick={() => { setUploadError(null); setPicker({ mode: "new" }); window.requestAnimationFrame(() => document.querySelector("[data-site-photo-panel]")?.scrollIntoView({ block: "nearest" })); }}>사진</ProductButton>
-            <ProductButton type="button" variant="ghost" icon={<ShapeToolIcon />} title="도형 넣기" onClick={() => addNew("shape")}>도형</ProductButton>
+            <ProductButton type="button" variant="ghost" icon={<ShapeToolIcon />} title="도형 넣기" onClick={() => setPicking(true)}>도형</ProductButton>
             <ProductButton type="button" variant="ghost" icon={<PlusIcon />} title="슬라이드 추가" disabled={slides.length >= MAX_SLIDES} onClick={() => { setPickKind("blank"); setAdding(true); }}>슬라이드 추가</ProductButton>
             <ProductButton type="button" variant="ghost" icon={<PaletteToolIcon />} title="배경색 고르기" onClick={() => { setSelectedId(null); setPicker(null); window.requestAnimationFrame(() => document.getElementById(`${ratioId}-bg`)?.scrollIntoView({ block: "nearest" })); }}>배경</ProductButton>
           </div>
@@ -599,6 +633,7 @@ export default function ReportSlideEditor({
     </div>
       {restoreSlot ? createPortal(restoreButton, restoreSlot) : null}
       {/* Outside the editor box: its container query would otherwise become the dialog's containing block. */}
+      {picking ? <ShapePicker onPick={addShape} onClose={() => setPicking(false)} /> : null}
       {adding ? (
         <ConsoleDialog title="슬라이드 추가" titleId="report-add-slide-title" wide onClose={() => setAdding(false)}
           description="틀을 고르면 지금 쪽 다음에 들어갑니다. 넣은 뒤 글과 사진을 고칩니다.">

@@ -14,7 +14,7 @@ const rows = (value: unknown): Loose[] => (Array.isArray(value) ? value.map(row)
 export type PrizeState = "hand" | "pick" | "blocked" | "gift" | "received" | "cancelled" | "odd";
 export type PrizeGroup = "waiting" | "attention" | "received" | "cancelled";
 export type Prize = {
-  id: string; state: PrizeState; group: PrizeGroup; issue: RewardIssue;
+  id: string; state: PrizeState; group: PrizeGroup; issue: RewardIssue; /** 받을 사람의 참가자 번호. 아직 정하지 않은 업체 경품은 빈 글자. */ personId: string;
   /** 받을 사람 이름. 아직 정하지 않은 업체 경품은 업체 이름. */ who: string; /** 문장에 쓰는 이름: 「강수아님」, 업체면 「가온테크」. */ owner: string; /** 참가자 명단에 있는 사람인지. */ known: boolean;
   /** 당첨된 업체(개인 당첨이면 받을 사람의 소속). */ company: string;
   prize: string; /** 어디서 받았는지: 「경품 추첨」·「부스 완주」·「룰렛」·「직접 등록」. */ from: string; kind: "draw" | "roulette" | "stamp" | "own";
@@ -22,7 +22,12 @@ export type Prize = {
   /** 부스 완주가 취소된 경품: 수령을 취소해도 다시 줄 수 없다. */ broken: boolean; failed: boolean;
 };
 export type PrizePerson = { id: string; name: string; company: string; /** 연락처 끝 네 자리(이름이 같은 사람을 가릴 때). */ tail: string };
-export type PrizeFacts = { stage: string; prizes: Prize[]; /** 참가 확정된 사람(업체 경품을 받을 수 있는 사람). */ people: PrizePerson[] };
+/** 티켓의 주인. 참가 상태가 온전하지 않으면 issue에 까닭이 있다. */
+export type TicketOwner = PrizePerson & { issue: RewardIssue };
+export type PrizeFacts = {
+  stage: string; prizes: Prize[]; /** 참가 확정된 사람(업체 경품을 받을 수 있는 사람). */ people: PrizePerson[];
+  /** 지금 쓰는 티켓 번호 → 그 사람. 티켓을 다시 발급하면 옛 번호는 여기에 없다. */ owners: ReadonlyMap<string, TicketOwner>;
+};
 
 const ORDER: readonly PrizeGroup[] = ["attention", "waiting", "received", "cancelled"];
 const later = (a: string, b: string): number => (Date.parse(b) || 0) - (Date.parse(a) || 0);
@@ -52,7 +57,7 @@ export function prizeFactsOf(event: Loose, workspace: Loose): PrizeFacts {
     const name = text(found[0]?.name).trim();
     const who = name || company || "명단에 없는 사람";
     return [{
-      id, issue: done || picking ? "" : issue,
+      id, personId, issue: done || picking ? "" : issue,
       state: status === "RECEIVED" ? "received" : status === "CANCELLED" ? "cancelled" : picking ? "pick" : issue ? "blocked"
         : item.method === "GIFT" ? "gift" : status === "READY" || status === "FAILED" ? "hand" : "odd",
       group: bucket === "done" ? (status === "RECEIVED" ? "received" : "cancelled") : bucket,
@@ -65,10 +70,15 @@ export function prizeFactsOf(event: Loose, workspace: Loose): PrizeFacts {
   });
   // 먼저 풀어야 할 것, 건넬 것, 끝난 것 차례. 같은 칸에서는 새것이 위에 온다.
   prizes.sort((a, b) => ORDER.indexOf(a.group) - ORDER.indexOf(b.group) || later(a.claimAt || a.at, b.claimAt || b.at));
-  return {
-    stage: text(event.stage).toUpperCase(), prizes,
-    people: [...people.values()].flatMap((found) => (rewardParticipantIssue(found) ? [] : [{ id: idOf(found[0].id), name: text(found[0].name).trim() || "이름 없음", company: text(found[0].company).trim(), tail: text(found[0].phone).replace(/\D/gu, "").slice(-4) }])),
-  };
+  const owners = new Map<string, TicketOwner>();
+  const known: PrizePerson[] = [];
+  for (const found of people.values()) {
+    const issue = rewardParticipantIssue(found);
+    const one: PrizePerson = { id: idOf(found[0].id), name: text(found[0].name).trim() || "이름 없음", company: text(found[0].company).trim(), tail: text(found[0].phone).replace(/\D/gu, "").slice(-4) };
+    if (!issue) known.push(one);
+    for (const person of found) if (text(person.ticket)) owners.set(text(person.ticket), { ...one, issue });
+  }
+  return { stage: text(event.stage).toUpperCase(), prizes, people: known, owners };
 }
 
 /** 이름 아래 한 줄: 「무선 이어폰 · 경품 추첨」. 추첨 이름이 곧 경품 이름이면 한 번만 적는다. */
@@ -91,6 +101,36 @@ export const findPrizes = (prizes: readonly Prize[], words: string): Prize[] => 
 /** 이 업체 경품을 받을 수 있는 사람. 서버도 소속이 똑같은 참가 확정자만 받는다. */
 export const pickable = (facts: PrizeFacts, prize: Prize): PrizePerson[] =>
   facts.people.filter((person) => person.company === prize.company).sort((a, b) => a.name.localeCompare(b.name, "ko-KR"));
+
+/** 찍은 QR에서 티켓 번호만 꺼낸다. 서버(commands/shared.ts ticketCode)와 같은 규칙이다. */
+export function ticketOf(scanned: string): string {
+  const raw = scanned.trim().slice(0, 2048);
+  return raw.includes("ticket=") ? new URLSearchParams(raw.slice(raw.indexOf("?") + 1)).get("ticket") || raw : raw;
+}
+
+export type Handout = {
+  owner: TicketOwner; /** 바로 건넬 것. */ ready: Prize[]; /** 이 사람의 업체가 당첨됐고 아직 받을 사람을 정하지 않은 것. */ picks: Prize[];
+  received: Prize[]; /** 줄 수 없는 것(취소, 기프티콘, 참가 상태 확인). */ held: Prize[];
+};
+/** 티켓을 찍은 사람에게 지금 줄 것. 이 행사에서 쓰는 티켓이 아니면 null. */
+export function handoutOf(facts: PrizeFacts, scanned: string): Handout | null {
+  const owner = facts.owners.get(ticketOf(scanned));
+  if (!owner) return null;
+  const mine = facts.prizes.filter((prize) => prize.personId === owner.id);
+  return {
+    owner, ready: mine.filter((prize) => prize.state === "hand"), received: mine.filter((prize) => prize.state === "received"),
+    held: mine.filter((prize) => prize.state !== "hand" && prize.state !== "received"),
+    picks: owner.issue || !owner.company ? [] : facts.prizes.filter((prize) => prize.state === "pick" && prize.company === owner.company),
+  };
+}
+
+/** 이 행사에서 찾지 못한 QR: 무엇이 잘못됐고 무엇을 해 달라고 할지. */
+export function strangeTicket(scanned: string, eventId: string): { title: string; sub: string } {
+  const event = /^ET:([^:]+):T-/u.exec(ticketOf(scanned))?.[1];
+  if (!event) return { title: "참가자 티켓이 아닙니다", sub: "휴대폰에서 이 행사의 티켓을 열어 달라고 해 주세요." };
+  return event === eventId ? { title: "이제 쓰지 않는 티켓입니다", sub: "티켓을 다시 발급받은 사람입니다. 휴대폰에서 티켓을 새로 열어 달라고 해 주세요." }
+    : { title: "다른 행사의 티켓입니다", sub: "이 행사의 티켓을 보여 달라고 해 주세요." };
+}
 
 /** 처리 기록: 언제 당첨됐고, 언제 건넸고, 왜 되돌렸는지. */
 export function prizeHistory(prize: Prize, now: Date | number = Date.now()): Array<{ key: string; title: string; note: string }> {

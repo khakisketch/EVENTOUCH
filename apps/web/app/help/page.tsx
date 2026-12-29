@@ -38,6 +38,7 @@ const SECTIONS: readonly DocumentSection[] = [
         <p>당일에는 왼쪽 메뉴의 &ldquo;입장·퇴장&rdquo;을 씁니다. 누르면 바로 QR을 찍는 화면이고, 위쪽에서 입장과 퇴장을 바꿉니다. 입장한 인원은 &ldquo;행사 홈&rdquo;에서도 봅니다.</p>
         <ul>
           <li>참가자는 안내판 QR로 접수하거나 티켓 QR을 보여 줍니다. 노트북에서는 연결한 USB 스캐너로, 휴대폰에서는 카메라로 찍습니다. 결과가 화면에 바로 나옵니다.</li>
+          <li>안내판은 &ldquo;입장·퇴장&rdquo;의 &ldquo;출입구 설정&rdquo;에서 &ldquo;안내판 인쇄&rdquo;로 뽑습니다. 입장과 퇴장 출입구를 따로 뽑습니다.</li>
           <li>스캔이 안 되면 &ldquo;코드 입력&rdquo;으로 티켓 코드를 넣거나 &ldquo;명단에서 찾기&rdquo;로 이름을 찾아 처리합니다.</li>
           <li>이미 입장한 참가자를 다시 스캔하면 &ldquo;이미 입장했습니다&rdquo;로 알려 줍니다. 입장 기록이 겹치지 않습니다.</li>
           <li>취소된 신청의 티켓은 입장 처리가 되지 않습니다.</li>
@@ -54,7 +55,7 @@ const SECTIONS: readonly DocumentSection[] = [
         <ul>
           <li><strong>TV 연결.</strong> &ldquo;어느 화면에 띄울까요?&rdquo;에서 &ldquo;TV 연결&rdquo;을 누릅니다. TV의 인터넷 브라우저로 안내된 주소를 열면 번호 6자리가 나오고, 그 번호를 넣으면 연결됩니다. 브라우저가 없는 TV나 빔프로젝터는 노트북을 연결해 같은 주소를 엽니다.</li>
           <li><strong>내리기.</strong> 진행하던 자리에서 &ldquo;내리기&rdquo;를 누릅니다. 공지사항을 TV에서 내려도 참가자 휴대폰에는 그대로 남습니다.</li>
-          <li><strong>경품 지급.</strong> 추첨에서 당첨된 사람은 &ldquo;이벤트&rdquo;의 &ldquo;경품 지급&rdquo;에 모입니다. 경품을 받아 가면 &ldquo;수령 처리&rdquo;를 누릅니다.</li>
+          <li><strong>경품 지급.</strong> 추첨에서 당첨된 사람은 &ldquo;이벤트&rdquo;의 &ldquo;경품 지급&rdquo;에 모입니다. &ldquo;티켓 QR 찍기&rdquo;로 참가자의 티켓 QR을 찍으면 받을 경품이 바로 나옵니다. 경품을 건네고 &ldquo;수령 처리&rdquo;를 누릅니다.</li>
         </ul>
       </>
     ),
@@ -108,7 +109,7 @@ const SECTIONS: readonly DocumentSection[] = [
         </Faq>
         <Faq question="사진이 안 올라가요">
           <p>PNG, JPG, WebP 파일만 올릴 수 있습니다. 운영자가 올리는 현장 사진은 장당 8MB 이하여야 합니다.</p>
-          <p>참가자가 올리는 사진은 큰 파일이면 자동으로 줄여서 올립니다. 줄여도 한도를 넘으면 올라가지 않고 이유가 화면에 나옵니다. 참가자 사진은 운영자가 승인한 뒤에 공개됩니다.</p>
+          <p>참가자가 올리는 사진은 큰 파일이면 자동으로 줄여서 올립니다. 줄여도 한도를 넘으면 올라가지 않고 이유가 화면에 나옵니다. 참가자 사진은 운영자가 &ldquo;사진·게시글&rdquo;에서 승인한 뒤에 참가자 휴대폰의 &ldquo;프로그램&rdquo;에 나옵니다.</p>
         </Faq>
         <Faq question="스캔이 안 돼요">
           <p>브라우저가 카메라 사용을 막았는지 먼저 확인하세요. 주소창 옆의 사이트 설정에서 카메라를 허용한 뒤 다시 시도합니다. 다른 앱이 카메라를 쓰고 있어도 열리지 않습니다.</p>

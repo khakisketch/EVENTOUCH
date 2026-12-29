@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { GatePoster } from "./DeskPoster";
+import { GateSigns, type SignGate } from "./DeskPoster";
 import GateHome from "./GateHome";
 import StaffEventWork from "../../../../staff/StaffEventWork";
 import { readStaffBootstrap, staffReadErrorMessage } from "../../../../staff/staff-bootstrap";
@@ -140,6 +140,8 @@ export default function EntryHome({ eventId, publicBase = null }: { eventId: str
   }, { held: asking !== "" || snapshot === null });
 
   const desk = snapshot ? entryDesk(snapshot.desks) : null;
+  const signs: SignGate[] = (snapshot?.desks ?? []).filter((item) => item.action === "IN" || item.action === "OUT")
+    .map((item) => ({ id: item.id, name: item.name || (item.action === "OUT" ? "퇴장" : "입장"), leaving: item.action === "OUT", nametag: item.nametag }));
   // 행사 전날 TV를 미리 걸어 둘 수 있게 시작 전에도 띄울 수 있다. 끝난 행사에는 더 나올 사람이 없다.
   const canScreen = setup === false && snapshot?.canScreen === true && (snapshot.stage === "LIVE" || snapshot.stage === "READY");
   const tvs = useTvs(eventId, canScreen);
@@ -231,7 +233,7 @@ export default function EntryHome({ eventId, publicBase = null }: { eventId: str
         ) : null}
       </section>
       {screenFlow}
-      {poster && desk ? <GatePoster eventName={snapshot.name} slug={snapshot.slug} gateId={desk.id} gateName={desk.name || "입장"} nametag={desk.nametag} publicBase={publicBase} onClose={() => setPoster(false)} /> : null}
+      {poster && desk ? <GateSigns eventName={snapshot.name} slug={snapshot.slug} gates={signs} publicBase={publicBase} onClose={() => setPoster(false)} /> : null}
       {asking === "start" ? <StageSteps eventId={eventId} to="LIVE" can={snapshot.can} onClose={() => setAsking("")} onChanged={() => void load()} />
         : asking ? <GateSteps eventId={eventId} why={asking} onClose={() => setAsking("")} onChanged={() => void load()} /> : null}
     </>

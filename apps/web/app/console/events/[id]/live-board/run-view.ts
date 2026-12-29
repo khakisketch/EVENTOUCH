@@ -41,12 +41,15 @@ export type RunFacts = {
 };
 
 const LOWER: RunButton = { label: "내리기", act: { do: "lower" } };
+/** 받기만 하는 이벤트(별점, 룰렛)는 이어서 할 일이 없다: 주 버튼은 창만 닫는다. 끝내는 버튼이 그 자리에 있으면 「창 닫기」로 알고 누른다. */
+const DONE: RunButton = { label: "확인", act: { do: "close" } };
+const CLOSE: RunButton = { label: "닫기", act: { do: "close" } };
 const RUN_MAX = 20;
 
 /** 끝난 것: 나오는 화면이 없으면 「나오고 있습니다」라고 하지 않고, 내릴 것도 없다. */
 const ended = (facts: RunFacts, showing: string, over: string, note: string): RunView => (facts.shown
   ? { title: showing, note, primary: LOWER }
-  : { title: over, note, primary: { label: "닫기", act: { do: "close" } }, link: { label: "화면에 띄우기", act: { do: "where" } } });
+  : { title: over, note, primary: CLOSE, link: { label: "화면에 띄우기", act: { do: "where" } } });
 
 function drawView(program: BoardProgram, facts: RunFacts): RunView {
   const away: RunButton = facts.shown ? LOWER : { label: "화면에 띄우기", act: { do: "where" } };
@@ -174,17 +177,21 @@ export function runView(card: BoardCard, source: BoardSource, facts: RunFacts): 
     };
   }
   if (card.kind === "survey" && module) {
+    const note = `${module.received}명이 별점을 남겼습니다.`;
+    if (facts.over) return { title: "별점을 그만 받았습니다", note, primary: CLOSE };
     return {
-      title: "별점을 받고 있습니다", note: `${module.received}명이 별점을 남겼습니다.`, link: away,
-      primary: { label: "그만 받기", act: { do: "ask", question: "별점을 그만 받을까요?", sub: "그만 받으면 더 남길 수 없고, 화면에서도 내려갑니다.", stay: "계속 받기", go: "그만 받기", steps: status("CLOSED") } },
+      title: "별점을 받고 있습니다", note, link: away, primary: DONE,
+      second: { label: "그만 받기", act: { do: "ask", question: "별점을 그만 받을까요?", sub: "그만 받으면 더 남길 수 없고, 화면에서도 내려갑니다.", stay: "계속 받기", go: "그만 받기", steps: status("CLOSED") } },
     };
   }
   if (card.kind === "roulette" && source.roulette) {
     const left = source.roulette.prizes.filter((prize) => !prize.noReward && prize.quantity !== null).reduce((sum, prize) => sum + Math.max(0, Number(prize.quantity) - prize.won), 0);
     const endless = source.roulette.prizes.some((prize) => !prize.noReward && prize.quantity === null);
+    const spun = source.roulette.spins ? `${source.roulette.spins}명이 돌렸습니다.` : "아직 아무도 돌리지 않았습니다.";
+    if (source.roulette.status !== "OPEN") return { title: "룰렛을 끝냈습니다", note: source.roulette.spins ? spun : "아무도 돌리지 않았습니다.", primary: CLOSE, link: { label: "룰렛 다시 열기", act: { do: "where" } } };
     return {
-      title: "룰렛이 열려 있습니다", note: `${source.roulette.spins}명이 돌렸습니다.${endless ? "" : left ? ` 경품이 ${left}개 남았습니다.` : " 경품이 모두 나갔습니다."}`, link: away,
-      primary: { label: "룰렛 닫기", act: { do: "ask", question: "룰렛을 닫을까요?", sub: "닫으면 더 돌릴 수 없고, 화면에서도 내려갑니다.", stay: "계속 열어 두기", go: "닫기", steps: [{ command: "roulette.config.save-reviewed", payload: { expectedVersion: source.roulette.version, status: "CLOSED" } }] } },
+      title: "룰렛이 열려 있습니다", note: `${spun}${endless ? "" : left ? ` 경품이 ${left}개 남았습니다.` : " 경품이 모두 나갔습니다."}`, hint: "참가자는 휴대폰의 「프로그램」에서 룰렛을 돌립니다.", link: away, primary: DONE,
+      second: { label: "룰렛 끝내기", act: { do: "ask", question: "룰렛을 끝낼까요?", sub: "끝내면 참가자가 더 돌릴 수 없고, 화면에서도 내려갑니다.", stay: "계속 열어 두기", go: "끝내기", steps: [{ command: "roulette.config.save-reviewed", payload: { expectedVersion: source.roulette.version, status: "CLOSED" } }] } },
     };
   }
   if (card.kind === "scene") {

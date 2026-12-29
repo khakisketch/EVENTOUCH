@@ -166,17 +166,18 @@ export type EventProgram = HomeProgram & { quizSet?: { id: string; title: string
 export type LiveQuiz = { title: string; setId?: string };
 
 /**
- * The events of this event, for the 프로그램 screen: every published program by its own title, a quiz once, and the games that can be played
- * (the lucky number, an open roulette, an open team vote, booth stamps). Open ones first, then the waiting and the ended, each in
- * the operator's order (homeMenus.order). Something hidden, unpublished or switched off is absent.
+ * The events of this event, for the 프로그램 screen: every published program by its own title, a quiz once, and the games
+ * (the lucky number, the roulette, the team vote, booth stamps). Open ones first, then the waiting and the ended, each in
+ * the operator's order (homeMenus.order). Something hidden, unpublished, not opened yet or switched off is absent.
  */
-export function eventRows({ slug, homeMenus, unavailable = [], programs = [], rouletteOpen = false, teamVoteOpen = false, liveQuiz = null, quizName = "", boothCount = 0 }: {
+export function eventRows({ slug, homeMenus, unavailable = [], programs = [], roulette = null, teamVote = null, liveQuiz = null, quizName = "", boothCount = 0 }: {
   slug: string;
   homeMenus?: HomeMenus;
   unavailable?: readonly string[];
   programs?: readonly EventProgram[];
-  rouletteOpen?: boolean;
-  teamVoteOpen?: boolean;
+  /** What the roulette and the team vote are doing (see rouletteState, teamVoteState); null = nothing was opened yet. */
+  roulette?: ProgramState | null;
+  teamVote?: ProgramState | null;
   /** The quiz being run now, by its own name (the quiz's name, else the operator's quiz menu name, else the kind). */
   liveQuiz?: LiveQuiz | null;
   /** The operator's quiz menu name, for questions made outside any quiz. */
@@ -188,16 +189,16 @@ export function eventRows({ slug, homeMenus, unavailable = [], programs = [], ro
   // nothing made never counts one as running.
   const draws = programs.filter((program) => program.type === "draw").map(programState);
   const luckyState: ProgramState = draws.includes("open") ? "open" : !draws.length || draws.includes("waiting") ? "waiting" : "ended";
-  const game = (key: PlayKey): EventRow => ({ state: key === "lucky" ? luckyState : "open", key, icon: PLAY_ROWS[key].icon, title: PLAY_ROWS[key].title, meta: PLAY_ROWS[key].meta, href: `${base}/home?view=${key}&${FROM_PROGRAM}` });
+  const game = (key: PlayKey, state: ProgramState): EventRow => ({ state, key, icon: PLAY_ROWS[key].icon, title: PLAY_ROWS[key].title, meta: PLAY_ROWS[key].meta, href: `${base}/home?view=${key}&${FROM_PROGRAM}` });
   return visibleMenuKeys(homeMenus, unavailable, EVENT_KEYS).flatMap((key) => {
     const rows: EventRow[] = key === "quiz" ? quizRows(base, programs, liveQuiz, quizName) : programs.filter((program) => PROGRAM_KINDS[program.type ?? ""]?.menu === key).map((program) => ({
       state: programState(program), key: program.id, icon: PROGRAM_KINDS[program.type ?? ""].icon, title: program.title,
       meta: HOME_MENU_LABELS[key], href: `${base}/engage?program=${encodeURIComponent(program.id)}&${FROM_PROGRAM}`,
     }));
-    if (key === "lucky") rows.push(game("lucky"));
-    if (key === "roulette" && rouletteOpen) rows.push(game("roulette"));
-    if (key === "vote" && teamVoteOpen) rows.push(game("vote"));
-    if (key === "stamp" && boothCount > 0) rows.push(game("stamp"));
+    if (key === "lucky") rows.push(game("lucky", luckyState));
+    if (key === "roulette" && roulette) rows.push(game("roulette", roulette));
+    if (key === "vote" && teamVote) rows.push(game("vote", teamVote));
+    if (key === "stamp" && boothCount > 0) rows.push(game("stamp", "open"));
     return rows;
   }).sort((a, b) => STATE_ORDER[a.state] - STATE_ORDER[b.state]);
 }
@@ -232,6 +233,20 @@ function quizRows(base: string, programs: readonly EventProgram[], liveQuiz: Liv
   });
 }
 
+/**
+ * The roulette and the team vote follow the console's own words (2026-12-29): 진행 중 → open, 끝남 → ended. One that is made but not
+ * opened yet is 준비 there and has no row here, like every other kind; an open roulette whose time has not come waits.
+ */
+function rouletteState(view: Record<string, unknown> | null): ProgramState | null {
+  if (view?.open === true) return "open";
+  if (view?.ended === true) return "ended";
+  return view?.status === "OPEN" && Array.isArray(view.prizes) && view.prizes.length > 0 ? "waiting" : null;
+}
+function teamVoteState(config: Record<string, unknown> | null, teams: unknown): ProgramState | null {
+  if (!config || !Array.isArray(teams) || !teams.length) return null;
+  return config.status === "OPEN" ? "open" : config.resultsPublished === true ? "ended" : null;
+}
+
 /** The same rows read straight from the public projection, so the home's count and the 프로그램 screen never disagree. */
 export function publicEventRows(slug: string, features: unknown, workspace: Record<string, unknown>): EventRow[] {
   const record = (value: unknown) => value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : null;
@@ -251,8 +266,8 @@ export function publicEventRows(slug: string, features: unknown, workspace: Reco
     homeMenus: normalizeHomeMenus(published?.homeMenus),
     unavailable: featureUnavailableMenus(new Set(Array.isArray(features) ? features.filter((value): value is string => typeof value === "string") : [])),
     programs,
-    rouletteOpen: record(workspace.rouletteView)?.open === true,
-    teamVoteOpen: record(workspace.voteConfig)?.status === "OPEN" && Array.isArray(workspace.teams) && workspace.teams.length > 0,
+    roulette: rouletteState(record(workspace.rouletteView)),
+    teamVote: teamVoteState(record(workspace.voteConfig), workspace.teams),
     liveQuiz: quizLive ? { title: named(quizLive.setTitle) || quizName, ...(named(quizLive.setId) ? { setId: named(quizLive.setId) } : {}) } : null,
     quizName,
     boothCount: Array.isArray(workspace.booths) ? workspace.booths.length : 0,

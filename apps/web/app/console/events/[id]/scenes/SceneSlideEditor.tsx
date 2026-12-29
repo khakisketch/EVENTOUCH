@@ -4,24 +4,30 @@
 // 장면 하나는 16:9 슬라이드 한 장이다. 글상자·사진·도형과 자동으로 채워지는 요소(QR·현재 시간·장소 이름·로고)를
 // 끌어 놓고 크기를 바꾸고, 겹침 순서·배경·되돌리기를 보고서 편집기와 같은 부품으로 다룬다.
 // 요소 모델·조작(report-slide-model.cjs), 그리는 곳(ReportSlide), 속성 칸(SlideElementFields), 끌기(slide-interaction)는 보고서와 공용이다.
+// 글상자는 글과 글자 크기를 따라 스스로 늘고(use-text-fit), 큰 사진은 줄여서 올린다. 로고가 없으면 여기서 올려 행사 로고로 쓴다(owner 2026-12-29).
 // 저장·화면에 띄우기·순서는 위 바와 왼쪽 목록을 가진 SceneDeck 이 보낸다.
 
 import { eulParticle } from "../../../../../lib/korean-particle.cjs";
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import ProductButton from "../../../../ui/ProductButton";
-import { consoleFetch } from "../../../../../lib/console-api";
 import { randomCommandId } from "../../../../../lib/command-id";
-import type { ReportElement, ReportSlide as SlideData, SlideImageRef } from "../../../../../lib/report-slides.cjs";
+import { CANVAS, type ReportElement, type ReportSlide as SlideData, type SlideImageRef } from "../../../../../lib/report-slides.cjs";
 import {
-  addElement, clamp, commit, createHistory, duplicateElement, elementLabel, moveElement, redo, removeElement, resizeElement, setBackground, undo, updateElement,
+  NEW_TEXT, addElement, clamp, commit, createHistory, duplicateElement, elementLabel, moveRect, redo, removeElement, resizeRect, setBackground, undo, updateElement,
   type Handle, type History,
 } from "../../../../../lib/report-slide-model.cjs";
-import { LIVE_LABELS, MAX_SCENE_ELEMENTS, SCENE_NAME_MAX, type LiveKind } from "../../../../../lib/scene-elements.cjs";
-import { SCENE_PALETTE } from "../../../../../lib/screen-scenes";
+import { LIVE_LABELS, MAX_SCENE_ELEMENTS, SCENE_NAME_MAX, inkFor, type LiveKind } from "../../../../../lib/scene-elements.cjs";
+import { SCENE_DEFAULT_BACKGROUND, SCENE_PALETTE } from "../../../../../lib/screen-scenes";
+import { shapeBox, type ShapeChoice } from "../../../../../lib/slide-shapes.cjs";
+import StepDialog from "../../../console-ui/StepDialog";
+import { eventFileUrl, fitPicture, uploadEventFile, uploadPicture } from "../event-files";
 import ReportSlide, { SlideFrame, type ElementInteraction } from "../reports/ReportSlide";
+import ShapePicker from "../reports/ShapePicker";
 import SlideElementFields, { Swatches } from "../reports/SlideElementFields";
 import { ImageToolIcon, PaletteToolIcon, RedoToolIcon, ShapeToolIcon, TextToolIcon, UndoToolIcon } from "../reports/SlideToolIcons";
 import { arrowDelta, beginElementDrag, useNarrow } from "../reports/slide-interaction";
+import { usePictureDrop } from "../reports/use-picture-drop";
+import { useTextFit } from "../reports/use-text-fit";
 import editorStyles from "../reports/report-slide-editor.module.css";
 import SceneStage, { sceneRenderLive, sceneImageUrls, type SceneLiveContext } from "../../../../screen/[slug]/scene-stage";
 import styles from "./scene-editor.module.css";
@@ -34,8 +40,7 @@ export type SceneDraft = {
   slide: SlideData;
 };
 
-const IMAGE_MAX = 499999;
-const ACCEPTED = ["image/png", "image/jpeg", "image/webp"];
+const PICTURES = "image/png,image/jpeg,image/webp";
 const SCENE_COLOR_NAMES = Object.fromEntries(SCENE_PALETTE.map((item) => [item.value, item.label]));
 const SCENE_COLORS = SCENE_PALETTE.map((item) => item.value);
 const LIVE_TOOLS: ReadonlyArray<{ live: LiveKind; label: string; hint: string }> = [
@@ -46,12 +51,12 @@ const LIVE_TOOLS: ReadonlyArray<{ live: LiveKind; label: string; hint: string }>
 ];
 const LIVE_INIT: Record<LiveKind, Partial<ReportElement>> = {
   qr: { x: 80, y: 62, w: 14, h: 25, live: "qr", style: { fill: "#FFFFFF", pad: 12 } },
-  clock: { x: 66, y: 4, w: 29, h: 10, live: "clock", style: { size: 44, weight: 800, color: "#FFFFFF", align: "right" } },
-  venue: { x: 5, y: 88, w: 55, h: 8, live: "venue", style: { size: 33, weight: 700, color: "#FFFFFF", align: "left" } },
+  clock: { x: 66, y: 4, w: 29, h: 10, live: "clock", style: { size: 44, weight: 800, align: "right" } },
+  venue: { x: 5, y: 88, w: 55, h: 8, live: "venue", style: { size: 33, weight: 700, align: "left" } },
   logo: { x: 5, y: 4, w: 20, h: 10, live: "logo" },
 };
 
-export default function SceneSlideEditor({ eventId, draft, onDraft, context, usedPhotos, onClose }: {
+export default function SceneSlideEditor({ eventId, draft, onDraft, context, usedPhotos, onLogo, onClose }: {
   eventId: string;
   draft: SceneDraft;
   onDraft: (draft: SceneDraft) => void;
@@ -59,22 +64,34 @@ export default function SceneSlideEditor({ eventId, draft, onDraft, context, use
   context: Omit<SceneLiveContext, "editing" | "clockText">;
   /** 다른 장면에서 이미 쓴 사진: 다시 올리지 않고 넣을 수 있다. */
   usedPhotos: SlideImageRef[];
+  /** 올린 그림을 행사 로고로 저장한다. 저장하지 못했으면 그 까닭. */
+  onLogo: (fileId: string) => Promise<string>;
   /** 좁은 화면(미리보기만)에서 보이는 닫기. */
   onClose: () => void;
 }) {
   const narrow = useNarrow();
   const editing = !narrow;
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [replaceId, setReplaceId] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
-  const [uploadError, setUploadError] = useState<string | null>(null);
+  const [problem, setProblem] = useState("");
+  const [picking, setPicking] = useState(false);
+  // 고른 로고(쓸지 묻는 중)와, 방금 저장한 로고(행사를 다시 읽기 전까지 이것으로 보인다).
+  const [logoFile, setLogoFile] = useState<{ file: File; url: string; commandId: string } | null>(null);
+  const [logoNow, setLogoNow] = useState("");
+  const [logoBusy, setLogoBusy] = useState(false);
+  const [logoError, setLogoError] = useState("");
   const [announce, setAnnounce] = useState("");
   const [, bump] = useState(0);
   const historyRef = useRef<History<SceneDraft>>(createHistory<SceneDraft>());
   const draftRef = useRef(draft);
   const canvasRef = useRef<HTMLDivElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
+  const logoInput = useRef<HTMLInputElement>(null);
   const textRef = useRef<HTMLTextAreaElement>(null);
+  // 사진을 넣을 칸(없으면 새로 넣는다). 올리는 동안 다른 요소를 골라도 바뀌지 않는다.
+  const replaceId = useRef<string | null>(null);
+  const dragged = useRef(false);
+  const alive = useRef(true);
   const uid = useId();
   const slide = draft.slide;
   const selected = slide.elements?.find((element) => element.id === selectedId) ?? null;
@@ -82,9 +99,22 @@ export default function SceneSlideEditor({ eventId, draft, onDraft, context, use
 
   const fileBase = `/api/events/${encodeURIComponent(eventId)}/files`;
   const imageUrls = useMemo(() => sceneImageUrls(slide.elements ?? [], fileBase), [slide.elements, fileBase]);
-  const liveContext = useMemo<SceneLiveContext>(() => ({ ...context, editing: true }), [context]);
+  const logoUrl = logoNow || context.logoUrl;
+  const liveContext = useMemo<SceneLiveContext>(() => ({ ...context, logoUrl, editing: true, noLogo: "로고 올리기" }), [context, logoUrl]);
   const renderLive = useMemo(() => sceneRenderLive(liveContext), [liveContext]);
   const full = (slide.elements?.length ?? 0) >= MAX_SCENE_ELEMENTS;
+
+  const fit = useTextFit(canvasRef, (element) => (element.kind === "text" ? element.text || NEW_TEXT
+    : element.live === "clock" ? "00:00" : element.live === "venue" ? context.venueName || LIVE_LABELS.venue : null), () => {
+    const next = fit.again(draftRef.current.slide);
+    if (!next) return;
+    draftRef.current = { ...draftRef.current, slide: next };
+    onDraft(draftRef.current);
+  });
+  usePictureDrop(editing && !picking && !logoFile, (file) => void upload(file, selected?.kind === "image" && !selected.imageRef ? selected.id : null));
+  // 다른 장면으로 넘어간 뒤 끝난 올리기가 그 장면을 덮어쓰지 않게 한다.
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+  useEffect(() => () => { if (logoFile) URL.revokeObjectURL(logoFile.url); }, [logoFile]);
 
   // 새 장면·다른 장면을 열면 되돌리기 기록과 선택을 비운다(부모가 key 로 다시 만든다).
   useEffect(() => {
@@ -122,17 +152,29 @@ export default function SceneSlideEditor({ eventId, draft, onDraft, context, use
   }
 
   function addNew(kind: "text" | "image" | "shape" | "live", init: Partial<ReportElement> = {}, label = "") {
-    const result = addElement(slide, kind, init, MAX_SCENE_ELEMENTS);
+    const result = addElement(draftRef.current.slide, kind, init, MAX_SCENE_ELEMENTS);
     if (!result.id) { setAnnounce(`한 장면에는 요소를 ${MAX_SCENE_ELEMENTS}개까지 넣을 수 있습니다.`); return; }
-    applySlide(result.slide);
+    applySlide(kind === "text" || init.live === "clock" ? fit.fresh(result.slide, result.id) : result.slide);
     setSelectedId(result.id);
     setAnnounce(`${label || "요소"}${eulParticle(label || "요소")} 추가했습니다.`);
-    focusElement(result.id);
+    // 글상자는 바로 글을 칠 수 있게 글 칸으로, 나머지는 방향키로 옮길 수 있게 그 요소로.
+    if (kind === "text") window.requestAnimationFrame(() => textRef.current?.focus());
+    else focusElement(result.id);
+  }
+
+  function addLive(live: LiveKind) {
+    const init = LIVE_INIT[live];
+    addNew("live", live === "clock" || live === "venue" ? { ...init, style: { ...init.style, color: ink } } : init, LIVE_LABELS[live]);
+  }
+
+  function addShape(choice: ShapeChoice) {
+    setPicking(false);
+    addNew("shape", { ...shapeBox(choice.key, CANVAS["16:9"]), style: { fill: "#E76D26" } }, choice.name);
   }
 
   function patchSelected(patch: Partial<ReportElement>, key = "") {
     if (!selected) return;
-    applySlide(updateElement(slide, selected.id, patch), key);
+    applySlide(fit.change(draftRef.current.slide, selected.id, patch), key);
   }
 
   function dropElement(id: string) {
@@ -153,11 +195,10 @@ export default function SceneSlideEditor({ eventId, draft, onDraft, context, use
 
   // ---- 사진 --------------------------------------------------------------------------
 
-  function placePhoto(ref: SlideImageRef) {
-    const target = replaceId ?? (selected?.kind === "image" && !selected.imageRef ? selected.id : null);
-    setReplaceId(null);
-    if (target) {
-      applySlide(updateElement(slide, target, { imageRef: ref }));
+  function placePhoto(ref: SlideImageRef, target: string | null) {
+    const current = draftRef.current.slide;
+    if (target && current.elements?.some((element) => element.id === target)) {
+      applySlide(updateElement(current, target, { imageRef: ref }));
       setSelectedId(target);
       setAnnounce("사진을 바꿨습니다. 아래 사진 설명도 적어 주세요.");
       return;
@@ -168,47 +209,78 @@ export default function SceneSlideEditor({ eventId, draft, onDraft, context, use
     addNew("image", { imageRef: ref, fit: "cover", w: width, h: height, x: (100 - width) / 2, y: 20, label: ref.name.slice(0, 60), alt: "" }, "사진");
   }
 
-  async function upload(file: File) {
-    if (!ACCEPTED.includes(file.type)) { setUploadError("PNG, JPG, WEBP 이미지만 올릴 수 있습니다."); return; }
-    if (file.size > IMAGE_MAX) { setUploadError("이미지는 500KB보다 작아야 합니다."); return; }
+  async function upload(file: File, target: string | null) {
+    if (uploading) return;
     setUploading(true);
-    setUploadError(null);
+    setProblem("");
     try {
-      const response = await consoleFetch(`${fileBase}?name=${encodeURIComponent(file.name)}&commandId=${encodeURIComponent(randomCommandId())}`,
-        { method: "POST", headers: { "content-type": file.type }, body: file });
-      const data = (await response.json().catch(() => null)) as { file?: Record<string, unknown>; error?: unknown } | null;
-      const info = data?.file;
-      const fileId = typeof info?.fileId === "string" ? info.fileId : "";
-      if (!response.ok || !/^[A-Za-z0-9_-]{1,160}$/.test(fileId)) { setUploadError(typeof data?.error === "string" ? data.error : "이미지를 올리지 못했습니다. 다시 시도하세요."); return; }
-      const ref: SlideImageRef = { fileId, name: typeof info?.name === "string" ? info.name : file.name };
-      if (typeof info?.width === "number" && typeof info?.height === "number") { ref.width = info.width; ref.height = info.height; }
-      placePhoto(ref);
-    } catch {
-      setUploadError("이미지를 올리지 못했습니다. 연결을 확인하세요.");
+      const picture = await uploadPicture(eventId, file, { webp: true });
+      if (alive.current) placePhoto(picture, target);
+    } catch (error) {
+      setProblem(error instanceof Error ? error.message : "사진을 올리지 못했습니다. 다시 골라 주세요.");
     } finally { setUploading(false); }
   }
 
   function choosePhoto(replace: string | null) {
-    setUploadError(null);
-    setReplaceId(replace);
+    setProblem("");
+    replaceId.current = replace;
     fileInput.current?.click();
+  }
+
+  // ---- 로고: 한 번 올리면 이 행사의 모든 TV 화면이 같이 쓴다 ------------------------------------
+
+  async function pickLogo(file: File) {
+    setProblem("");
+    setLogoError("");
+    try {
+      const fitted = await fitPicture(file);
+      if (alive.current) setLogoFile({ file: fitted, url: URL.createObjectURL(fitted), commandId: randomCommandId() });
+    } catch (error) {
+      setProblem(error instanceof Error ? error.message : "로고를 읽지 못했습니다. 다른 그림을 골라 주세요.");
+    }
+  }
+
+  async function saveLogo() {
+    if (!logoFile || logoBusy) return;
+    setLogoBusy(true);
+    setLogoError("");
+    try {
+      const { fileId } = await uploadEventFile(eventId, logoFile.file, logoFile.commandId);
+      const refused = await onLogo(fileId);
+      if (!alive.current) return;
+      if (refused) { setLogoError(refused); return; }
+      setLogoNow(eventFileUrl(eventId, fileId));
+      setLogoFile(null);
+      const placed = draftRef.current.slide.elements?.find((element) => element.live === "logo");
+      if (placed) setSelectedId(placed.id); else addLive("logo");
+      setAnnounce("행사 로고로 저장했습니다.");
+    } catch (error) {
+      setLogoError(error instanceof Error ? error.message : "로고를 저장하지 못했습니다. 다시 눌러 주세요.");
+    } finally { setLogoBusy(false); }
   }
 
   // ---- 끌기와 키보드 ---------------------------------------------------------------------
 
   function onPointerDown(event: PointerEvent<HTMLElement>, element: ReportElement, handle?: Handle) {
     setSelectedId(element.id);
+    dragged.current = Boolean(handle);
     if (!editing || event.button !== 0) return;
     beginElementDrag(event, { x: element.x, y: element.y, w: element.w, h: element.h }, handle, (rect) => {
-      const current = draftRef.current;
-      applySlide(updateElement(current.slide, element.id, rect), `drag-${element.id}`);
+      dragged.current = true;
+      applySlide(fit.sized(draftRef.current.slide, element.id, rect, handle), `drag-${element.id}`);
     });
+  }
+
+  /** 아직 비어 있는 사진 칸·로고 자리. 한 번만 눌러도 그림을 고르는 창이 열린다. */
+  function bare(element: ReportElement): boolean {
+    return element.kind === "image" ? !element.imageRef : element.live === "logo" && !logoUrl;
   }
 
   function openElement(element: ReportElement) {
     if (!editing) return;
     if (element.kind === "text") textRef.current?.focus();
     else if (element.kind === "image") choosePhoto(element.id);
+    else if (element.live === "logo") logoInput.current?.click();
   }
 
   function onElementKeyDown(event: KeyboardEvent<HTMLElement>, element: ReportElement) {
@@ -218,7 +290,8 @@ export default function SceneSlideEditor({ eventId, draft, onDraft, context, use
     if (delta) {
       event.preventDefault();
       const [dx, dy] = delta;
-      applySlide(event.altKey ? resizeElement(slide, element.id, "se", dx, dy) : moveElement(slide, element.id, dx, dy), `key-${element.id}`);
+      const rect = { x: element.x, y: element.y, w: element.w, h: element.h };
+      applySlide(event.altKey ? fit.sized(slide, element.id, resizeRect(rect, "se", dx, dy), "se") : updateElement(slide, element.id, moveRect(rect, dx, dy)), `key-${element.id}`);
     } else if (event.key === "Delete" || event.key === "Backspace") {
       event.preventDefault();
       dropElement(element.id);
@@ -230,7 +303,8 @@ export default function SceneSlideEditor({ eventId, draft, onDraft, context, use
     }
   }
 
-  const interaction: ElementInteraction = { selectedId, onPointerDown, onKeyDown: onElementKeyDown, onFocus: (element) => setSelectedId(element.id), onOpen: openElement };
+  const interaction: ElementInteraction = { selectedId, onPointerDown, onKeyDown: onElementKeyDown, onFocus: (element) => setSelectedId(element.id),
+    onOpen: (element) => { if (!bare(element)) openElement(element); }, onPress: (element) => { if (!dragged.current && bare(element)) openElement(element); } };
 
   function onEditorKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     if (!editing) return;
@@ -242,6 +316,8 @@ export default function SceneSlideEditor({ eventId, draft, onDraft, context, use
 
   const canUndo = historyRef.current.past.length > 0;
   const canRedo = historyRef.current.future.length > 0;
+  // 밝은 배경에 흰 글을 넣으면 보이지 않는다.
+  const ink = inkFor(slide.background ?? SCENE_DEFAULT_BACKGROUND) === "dark" ? "#262626" : "#FFFFFF";
 
   if (narrow) {
     return (
@@ -254,16 +330,17 @@ export default function SceneSlideEditor({ eventId, draft, onDraft, context, use
   }
 
   return (
+    <>
     <div className={editorStyles.editor} onKeyDown={onEditorKeyDown} data-scene-editor>
       <div className={editorStyles.toolbar} role="toolbar" aria-label="장면 도구">
         <div className={editorStyles.toolGroup} role="group" aria-label="넣기">
-          <ProductButton type="button" variant="ghost" icon={<TextToolIcon />} title="글상자 넣기" aria-label="글상자 넣기" disabled={full} onClick={() => addNew("text", { text: "글을 입력하세요", style: { size: 56, weight: 800, color: "#FFFFFF" } }, "글상자")}>글상자</ProductButton>
+          <ProductButton type="button" variant="ghost" icon={<TextToolIcon />} title="글상자 넣기" aria-label="글상자 넣기" disabled={full} onClick={() => addNew("text", { style: { size: 56, weight: 800, color: ink } }, "글상자")}>글상자</ProductButton>
           <ProductButton type="button" variant="ghost" icon={<ImageToolIcon />} title="사진 넣기" aria-label="사진 넣기" disabled={full || uploading} onClick={() => choosePhoto(null)}>사진</ProductButton>
-          <ProductButton type="button" variant="ghost" icon={<ShapeToolIcon />} title="도형 넣기" aria-label="도형 넣기" disabled={full} onClick={() => addNew("shape", { style: { fill: "#E76D26" } }, "도형")}>도형</ProductButton>
+          <ProductButton type="button" variant="ghost" icon={<ShapeToolIcon />} title="도형 넣기" aria-label="도형 넣기" disabled={full} onClick={() => setPicking(true)}>도형</ProductButton>
         </div>
         <div className={editorStyles.toolGroup} role="group" aria-label="자동으로 채워지는 요소">
           {LIVE_TOOLS.map((tool) => (
-            <ProductButton key={tool.live} type="button" variant="ghost" title={tool.hint} aria-label={tool.hint} disabled={full} onClick={() => addNew("live", LIVE_INIT[tool.live], LIVE_LABELS[tool.live])}>{tool.label}</ProductButton>
+            <ProductButton key={tool.live} type="button" variant="ghost" title={tool.hint} aria-label={tool.hint} disabled={full} onClick={() => { if (tool.live === "logo" && !logoUrl) { setProblem(""); logoInput.current?.click(); } else addLive(tool.live); }}>{tool.label}</ProductButton>
           ))}
         </div>
         <div className={editorStyles.toolGroup} role="group" aria-label="배경과 실행 취소">
@@ -275,16 +352,20 @@ export default function SceneSlideEditor({ eventId, draft, onDraft, context, use
       </div>
 
       <p className={editorStyles.srOnly} role="status" aria-live="polite">{announce}</p>
-      <input ref={fileInput} type="file" accept="image/png,image/jpeg,image/webp" hidden aria-label="장면에 넣을 사진 고르기"
-        onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; if (file) void upload(file); }} />
+      <input ref={fileInput} type="file" accept={PICTURES} hidden aria-label="장면에 넣을 사진 고르기"
+        onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; if (file) void upload(file, replaceId.current); }} />
+      <input ref={logoInput} type="file" accept={PICTURES} hidden aria-label="행사 로고 고르기"
+        onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; if (file) void pickLogo(file); }} />
 
       <div className={styles.workbench}>
         <section className={editorStyles.stage} aria-label="장면 화면">
-          <div className={editorStyles.canvasWrap} ref={canvasRef} tabIndex={-1}
+          {problem ? <p className={styles.problem} role="alert">{problem}</p> : null}
+          <div className={`${editorStyles.canvasWrap} ${styles.canvas}`} ref={canvasRef} tabIndex={-1}
             onPointerDown={(event) => { if (event.target === event.currentTarget) setSelectedId(null); }}>
             <SlideFrame ratio="16:9">
               <ReportSlide slide={slide} pageNumber={1} mode="edit" imageUrls={imageUrls} interaction={interaction} renderLive={renderLive} plain showEmptyFrames fallbackBackground="#1b2a4a" />
             </SlideFrame>
+            {uploading ? <p className={styles.uploading} role="status">사진을 올리고 있습니다…</p> : null}
           </div>
           {!slide.elements?.length ? <p className={editorStyles.note} role="note">비어 있는 장면입니다. 위의 글상자·사진·도형 버튼으로 채우세요.</p> : null}
           <p className={editorStyles.help}>
@@ -294,7 +375,7 @@ export default function SceneSlideEditor({ eventId, draft, onDraft, context, use
 
         <aside className={editorStyles.panel} aria-label={selected ? `${elementLabel(selected)} 속성` : "장면 속성"}>
           {selected ? (
-            <SlideElementFields slide={slide} selected={selected} idPrefix={uid} textRef={textRef} scene
+            <SlideElementFields slide={slide} selected={selected} idPrefix={uid} textRef={textRef} scene logo={{ shown: Boolean(logoUrl), onChoose: () => logoInput.current?.click() }}
               onPatch={patchSelected} onSlide={(next) => applySlide(next)} onCopy={copyElement} onDrop={dropElement}
               onReplacePhoto={() => choosePhoto(selected.id)} />
           ) : (
@@ -315,7 +396,7 @@ export default function SceneSlideEditor({ eventId, draft, onDraft, context, use
               <ul className={editorStyles.tray}>
                 {usedPhotos.map((photo) => (
                   <li key={photo.fileId}>
-                    <button type="button" className={editorStyles.trayPhoto} aria-label={`${photo.name || "올린 사진"} 넣기`} onClick={() => placePhoto(photo)}>
+                    <button type="button" className={editorStyles.trayPhoto} aria-label={`${photo.name || "올린 사진"} 넣기`} onClick={() => placePhoto(photo, selected?.kind === "image" && !selected.imageRef ? selected.id : null)}>
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img src={`${fileBase}/${encodeURIComponent(photo.fileId)}`} alt="" loading="lazy" decoding="async" />
                     </button>
@@ -324,13 +405,20 @@ export default function SceneSlideEditor({ eventId, draft, onDraft, context, use
               </ul>
             </div>
           ) : null}
-          {uploading ? <p className={editorStyles.help} role="status">사진을 올리는 중입니다…</p> : null}
-          {uploadError ? <p className={editorStyles.error} role="alert">{uploadError}</p> : null}
-          <p className={editorStyles.help}>JPG·PNG·WEBP, 500KB 미만. 올린 사진은 이 행사의 대형 화면에만 나갑니다.</p>
+          <p className={editorStyles.help}>사진은 끌어다 놓거나 붙여 넣어도 됩니다. 큰 사진은 알아서 줄여 올립니다. 이 행사의 대형 화면에만 나갑니다.</p>
         </aside>
       </div>
-
     </div>
+    {/* 편집기 상자 밖에 둔다: 안에 두면 상자의 컨테이너 폭이 창의 기준이 된다. */}
+    {picking ? <ShapePicker onPick={addShape} onClose={() => setPicking(false)} /> : null}
+    {logoFile ? (
+      <StepDialog stepKey="scene-logo" small question="이 로고를 쓸까요?" sub="행사 로고로 저장합니다. 추첨·퀴즈 같은 다른 TV 화면에도 이 로고가 나옵니다." busy={logoBusy} error={logoError}
+        onClose={() => setLogoFile(null)} secondary={{ label: "다른 그림 고르기", onPress: () => logoInput.current?.click() }} primary={{ label: "로고로 쓰기", onPress: () => void saveLogo() }}>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img className={styles.logo} style={{ background: slide.background ?? SCENE_DEFAULT_BACKGROUND }} src={logoFile.url} alt="고른 로고" />
+      </StepDialog>
+    ) : null}
+    </>
   );
 }
 

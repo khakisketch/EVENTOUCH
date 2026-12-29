@@ -1,3 +1,5 @@
+import type { ShapeId } from "./slide-shapes.cjs";
+
 export type SlideImageRef = { fileId: string; name: string; width?: number; height?: number };
 export type SlideField = { key: string; label: string; max: number; box: boolean; initial: string };
 export type SlideKindDef = {
@@ -25,7 +27,7 @@ export type ReportElement = {
   fit?: "cover" | "contain";
   label?: string;
   alt?: string;
-  shape?: "rect" | "ellipse";
+  shape?: ShapeId;
   live?: "qr" | "clock" | "venue" | "logo";
 };
 // Stored slide (2026-12-21 owner: 보고서 전체 자유 편집). Fixed-slot fields only
@@ -62,7 +64,7 @@ export const MAX_ELEMENTS: number;
 export const MAX_DECK_ELEMENTS: number;
 export const ELEMENT_TEXT_MAX: number;
 export const ELEMENT_KINDS: readonly string[];
-export const SHAPES: readonly string[];
+export const SHAPES: readonly ShapeId[];
 export const FITS: readonly string[];
 export const ALIGNS: readonly string[];
 export const VALIGNS: readonly string[];

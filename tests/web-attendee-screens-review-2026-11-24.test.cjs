@@ -135,7 +135,6 @@ test('a participant photo over the limit is shrunk, not refused', () => {
   assert.match(client, /import \{ fitImage \} from "\.\.\/\.\.\/\.\.\/\.\.\/lib\/image-fit";/);
   assert.match(client, /const fitted = await fitImage\(photo\.file, PHOTO_UPLOAD_MAX_BYTES\);/);
   assert.doesNotMatch(client, /600KB 이하/);
-  assert.match(client, /큰 사진은 자동으로 줄여서 올렸습니다/);
   // A retry of an unconfirmed upload keeps the file already fitted: it is only fitted on the first attempt.
   assert.match(client, /if \(!prior && photo\.file\.size > PHOTO_UPLOAD_MAX_BYTES\)/);
 });

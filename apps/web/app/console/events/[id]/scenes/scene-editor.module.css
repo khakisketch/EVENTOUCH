@@ -1,3 +1,9 @@
 /* 장면 편집기 안쪽 배치: 가운데 화면 + 오른쪽 속성 칸(넓은 화면). */
+/* 올리는 중과 까닭은 화면 바로 위에 보인다. 오른쪽 칸 맨 아래에 있으면 못 보고 지나친다(owner 2026-12-29). */
+.problem { margin: 0; padding: var(--s2) var(--s3); border: 1px solid var(--danger-line); border-radius: var(--radius-small); background: var(--danger-soft); color: var(--danger); font-size: var(--text-sm); word-break: keep-all; }
+.canvas { position: relative; }
+.uploading { position: absolute; z-index: 2; inset-block-start: var(--s3); inset-inline: 0; width: fit-content; max-width: calc(100% - 2 * var(--s3)); margin: 0 auto; padding: var(--s2) var(--s4); border-radius: 999px; background: var(--ink); color: var(--paper); font-size: var(--text-sm); }
+.logo { display: block; width: 100%; height: 132px; padding: var(--s4); box-sizing: border-box; border-radius: var(--radius); object-fit: contain; }
+
 .workbench { display: grid; gap: var(--s3); grid-template-columns: minmax(0, 1fr); min-width: 0; }
 @container (min-width: 900px) { .workbench { grid-template-columns: minmax(0, 1fr) 300px; align-items: start; } }

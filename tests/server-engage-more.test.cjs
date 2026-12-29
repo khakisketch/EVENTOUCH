@@ -226,13 +226,13 @@ test('전광판 장면: 저장·수정·삭제 규칙, 영수증, 화면에 띄�
   assert.equal((await publicNow()).display.type, 'idle');
 });
 
-test('전광판 장면: 장면은 30개까지', async () => {
+test('전광판 장면: 장면은 100개까지', async () => {
   const event = await world.event({ features: ['screen'] });
-  for (let index = 0; index < 30; index += 1) {
+  for (let index = 0; index < 100; index += 1) {
     const saved = await world.run('manager', event, 'scene.save', { template: 'notice', title: `안내 ${index}` });
     assert.equal(saved.status, 201, `${index}: ${JSON.stringify(saved.json)}`);
   }
-  assert.equal((await world.run('manager', event, 'scene.save', { template: 'notice', title: '서른한 번째' })).status, 400);
+  assert.equal((await world.run('manager', event, 'scene.save', { template: 'notice', title: '백한 번째' })).status, 400);
 });
 
 // ---- 2026-12-22 owner: 전광판 장면을 PPT처럼 — 자유 요소 -----------------------------------------

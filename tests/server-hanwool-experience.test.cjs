@@ -835,6 +835,7 @@ test('ticket-projection-exposes-safe-vote-and-roulette-views-behind-feature-gate
   assert.equal(roulette.startsAt, null);
   assert.equal(roulette.endsAt, null);
   assert.equal(roulette.open, true);
+  assert.equal(roulette.ended, false);
   assert.deepEqual(roulette.prizes, [
     { id: roulette.prizes[0].id, tier: 1, label: '휠1등' },
     { id: roulette.prizes[1].id, tier: 2, label: '참가상' },
@@ -861,6 +862,19 @@ test('ticket-projection-exposes-safe-vote-and-roulette-views-behind-feature-gate
   assert.equal(soldOut.status, 200);
   assert.equal(soldOut.json.workspace.rouletteView.open, false);
   assert.equal(soldOut.json.workspace.rouletteView.status, 'OPEN');
+  assert.equal(soldOut.json.workspace.rouletteView.ended, true, 'nothing is left to win');
+
+  // Closed by the operator: over for attendees only if somebody spun. One stored CLOSED before it was ever opened has not begun.
+  const endedAfter = async (change) => {
+    const ws = await readWorkspace(event.id);
+    change(ws);
+    await harness.database.query('UPDATE event_workspaces SET payload = $2::jsonb WHERE event_id = $1', [event.id, JSON.stringify(ws)]);
+    return (await requestJson(harness.baseUrl, `/api/public/events/${event.slug}/ticket`, { bearer: people[1].ticket })).json.workspace.rouletteView.ended;
+  };
+  const refill = (ws) => { ws.rouletteConfig.prizes[0].quantity = 5; };
+  assert.equal(await endedAfter((ws) => { refill(ws); ws.rouletteConfig.status = 'CLOSED'; }), true);
+  assert.equal(await endedAfter((ws) => { ws.rouletteResults = []; }), false);
+  assert.equal(await endedAfter((ws) => { ws.rouletteConfig.status = 'OPEN'; ws.rouletteConfig.endsAt = '2020-01-01T00:00:00.000Z'; }), true, 'its time has passed');
 });
 
 test('lucky numbers can fill every remaining number without duplicates', async () => {

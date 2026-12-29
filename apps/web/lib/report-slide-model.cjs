@@ -7,6 +7,7 @@
 
 const catalogue = require('./report-slides.cjs');
 const layout = require('./report-slide-layout.cjs');
+const { SHAPE_NAMES } = require('./slide-shapes.cjs');
 
 const MIN_SIZE = 1;
 const HANDLES = Object.freeze(['nw', 'ne', 'sw', 'se']);
@@ -100,8 +101,11 @@ function nextElementId(slide) {
   return `el-${max + 1}`;
 }
 
+/** 새 글상자에 들어 있는 글. 글 칸을 누르면 모두 골라져 바로 고쳐 쓴다. */
+const NEW_TEXT = '글을 입력하세요';
+
 const NEW_ELEMENT = {
-  text: { x: 10, y: 40, w: 40, h: 14, text: '글을 입력하세요', style: { size: 24 } },
+  text: { x: 10, y: 40, w: 40, h: 14, text: NEW_TEXT, style: { size: 24 } },
   image: { x: 25, y: 20, w: 50, h: 60, imageRef: null, fit: 'cover' },
   shape: { x: 40, y: 40, w: 20, h: 20, shape: 'rect', style: { fill: catalogue.REPORT_BRAND_COLOR } },
   live: { x: 40, y: 40, w: 20, h: 12, live: 'clock' },
@@ -231,11 +235,11 @@ function elementLabel(element, max = 20) {
   }
   if (element.kind === 'image') return `사진: ${element.label || (element.asset ? 'MAI 로고' : element.imageRef && element.imageRef.name) || '비어 있음'}`;
   if (element.kind === 'live') return `자동 요소: ${{ qr: '참가자 QR', clock: '현재 시간', venue: '장소 이름', logo: '행사 로고' }[element.live] || '알 수 없음'}`;
-  return `도형: ${element.shape === 'ellipse' ? '원' : '사각형'}`;
+  return `도형: ${SHAPE_NAMES[element.shape] || SHAPE_NAMES.rect}`;
 }
 
 module.exports = {
-  MIN_SIZE, HANDLES, HISTORY_LIMIT,
+  MIN_SIZE, HANDLES, HISTORY_LIMIT, NEW_TEXT,
   clamp, clampRect, moveRect, resizeRect, ordered, normalizeZ, updateElement, moveElement, resizeElement,
   nextElementId, addElement, removeElement, duplicateElement, reorderElement, setBackground,
   addBlankSlide, addTemplateSlide, duplicateSlide, moveSlide, removeSlide, resetSlideLayout,

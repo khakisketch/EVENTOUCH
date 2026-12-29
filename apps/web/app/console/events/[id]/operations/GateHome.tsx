@@ -1,7 +1,8 @@
 "use client";
 
 // 출입구 설정: 입장·퇴장을 받을 곳의 목록, 그리고 나간 사람을 다시 들일지. 사람을 받는 화면(입장·퇴장)의 ⋯에서 들어온다.
-// 줄에는 지금 할 일 하나만 버튼으로 보이고(안내판 인쇄, 멈췄으면 다시 받기) 나머지는 ⋯ 안에 있다.
+// 줄에는 지금 할 일만 버튼으로 보이고(멈췄으면 다시 받기, 덜 정했으면 고치기) 나머지는 ⋯ 안에 있다.
+// 안내판은 입장·퇴장 모두 「출입구 추가」 옆의 버튼 하나로 인쇄한다(owner 2026-12-29).
 
 import { useEffect, useState } from "react";
 import ProductButton from "../../../../ui/ProductButton";
@@ -20,7 +21,7 @@ import { CONSOLE_PAGES } from "../../../console-navigation";
 import PageNotices from "../PageNotices";
 import { useBoardData, type BoardData } from "../live-board/use-board-data";
 import CheckinImportSteps from "./CheckinImportSteps";
-import { GatePoster } from "./DeskPoster";
+import { GateSigns, type SignGate } from "./DeskPoster";
 import GateFlow, { type GateAt } from "./GateFlow";
 import { deskAccessEligible } from "./desk-access";
 import { eventOver, gateFactsOf, gateName, gateNote, gateProblem, type Gate } from "./gate-model";
@@ -44,6 +45,8 @@ export default function GateHome(props: Props) {
 const frame = ({ eventId, home = false }: Props) => ({
   pageId: "operations" as const, eventId, title: home ? CONSOLE_PAGES.operations.title : "출입구 설정", description: home ? undefined : "입장과 퇴장을 받을 곳을 정합니다.",
   back: home ? undefined : { href: `/console/events/${encodeURIComponent(eventId)}/operations`, label: CONSOLE_PAGES.operations.title },
+  // 버튼이 둘에 ⋯까지 있어, 휴대폰에서는 제목 옆이 아니라 설명 아래 제 줄에 둔다.
+  actionsBelow: true,
 });
 
 function Board({ data, stale, reload, ...props }: Props & { data: Extract<BoardData, { kind: "ready" }>; stale: boolean; reload: () => void }) {
@@ -52,7 +55,7 @@ function Board({ data, stale, reload, ...props }: Props & { data: Extract<BoardD
   const facts = gateFactsOf(event, workspace);
   const { gates, basics } = facts;
   const [at, setAt] = useState<GateAt | null>(null);
-  const [poster, setPoster] = useState<Gate | null>(null);
+  const [printing, setPrinting] = useState(false);
   const [importing, setImporting] = useState(false);
   const [done, setDone] = useState("");
   // 예전 「팀」 화면의 담당 지정 주소(H9): 창을 열지 않고 알리기만 한 뒤 주소에서 그 부분만 지운다.
@@ -75,13 +78,11 @@ function Board({ data, stale, reload, ...props }: Props & { data: Extract<BoardD
 
   const row = (gate: Gate) => {
     const problem = gateProblem(gate);
-    const print = gate.action === "IN" && !problem && !over ? () => setPoster(gate) : null;
     const main = problem && canEdit ? { label: "고치기", onPress: () => ask({ do: "edit", id: gate.id }) }
-      : !gate.open && !problem && !over && canEdit ? { label: "다시 받기", onPress: () => ask({ do: "open", id: gate.id }) } : print ? { label: "안내판 인쇄", onPress: print } : null;
+      : !gate.open && !problem && !over && canEdit ? { label: "다시 받기", onPress: () => ask({ do: "open", id: gate.id }) } : null;
     const menu: RowMenuItem[] = [];
     const add = (when: boolean, key: string, label: string, onSelect: () => void, danger = false) => { if (when && main?.label !== label) menu.push({ key, label, onSelect, danger }); };
     add(canEdit, "edit", "고치기", () => ask({ do: "edit", id: gate.id }));
-    add(print !== null, "poster", "안내판 인쇄", () => print?.());
     // 접수를 받을 수 있는 때에만 주소를 보인다: 준비 중이거나 끝난 행사의 주소는 열어도 받을 수 없다.
     add(can("check.scan") && !problem && (facts.stage === "READY" || facts.stage === "LIVE") && deskAccessEligible(gate), "device", "다른 기기에서 열기", () => ask({ do: "device", id: gate.id }));
     add(canEdit, "copy", "하나 더 만들기", () => ask({ do: "copy", id: gate.id }));
@@ -99,15 +100,18 @@ function Board({ data, stale, reload, ...props }: Props & { data: Extract<BoardD
     );
   };
 
+  /** 이름과 방향을 정한 출입구만 안내판이 있다. 끝난 행사는 더 받지 않는다. */
+  const signs: SignGate[] = over ? [] : gates.filter((gate) => !gateProblem(gate)).map((gate) => ({ id: gate.id, name: gateName(gate), leaving: gate.action === "OUT", nametag: gate.nametag }));
   const more: RowMenuItem[] = [];
   // 다른 기계로 찍은 기록은 행사 중이거나 끝난 뒤에만 넣을 수 있다(server/commands/checkin-import.js).
-  if ((facts.stage === "LIVE" || facts.stage === "ENDED") && gates.length && can("check.import-apply")) more.push({ key: "import", label: "출입 기록 파일로 등록", onSelect: () => { setDone(""); setImporting(true); } });
+  if ((facts.stage === "LIVE" || facts.stage === "ENDED") && gates.length && can("check.import-apply")) more.push({ key: "import", label: "휴대용 스캐너 기록 넣기", onSelect: () => { setDone(""); setImporting(true); } });
   if (canEdit && gates.length > 1) more.push({ key: "many", label: "여러 개 지우기", danger: true, onSelect: () => ask({ do: "many" }) });
 
   return (
-    <ConsolePage {...frame(props)} headerActions={canEdit ? (
+    <ConsolePage {...frame(props)} headerActions={canEdit || signs.length ? (
       <>
-        <ProductButton type="button" variant="primary" icon={<PlusIcon />} aria-haspopup="dialog" data-gate-add="" onClick={() => ask({ do: "add" })}>출입구 추가</ProductButton>
+        {signs.length ? <ProductButton type="button" variant="secondary" aria-haspopup="dialog" data-gate-signs="" onClick={() => setPrinting(true)}>안내판 인쇄</ProductButton> : null}
+        {canEdit ? <ProductButton type="button" variant="primary" icon={<PlusIcon />} aria-haspopup="dialog" data-gate-add="" onClick={() => ask({ do: "add" })}>출입구 추가</ProductButton> : null}
         <RowMenu name="출입구 설정" items={more} />
       </>
     ) : undefined}>
@@ -123,7 +127,7 @@ function Board({ data, stale, reload, ...props }: Props & { data: Extract<BoardD
         </BigRows>
       </div>
       {at ? <GateFlow eventId={eventId} at={at} seed={facts} names={names} publicBase={publicBase} onClose={() => setAt(null)} onChanged={reload} onDone={setDone} /> : null}
-      {poster ? <GatePoster eventName={model.eventName} slug={model.eventSlug} gateId={poster.id} gateName={gateName(poster)} nametag={poster.nametag} publicBase={publicBase} onClose={() => setPoster(null)} /> : null}
+      {printing && signs.length ? <GateSigns eventName={model.eventName} slug={model.eventSlug} gates={signs} publicBase={publicBase} onClose={() => setPrinting(false)} /> : null}
       {importing ? <CheckinImportSteps eventId={eventId} gates={gates.map((gate) => ({ id: gate.id, name: gateName(gate), action: gate.action }))} onClose={() => setImporting(false)} onDone={(text) => { setDone(text); reload(); }} /> : null}
     </ConsolePage>
   );

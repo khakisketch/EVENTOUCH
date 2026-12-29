@@ -159,7 +159,7 @@ async function main() {
     await one.waitForTimeout(17000); // 노트북 1이 조용히 다시 읽을 때(15초)까지 기다린다.
     await ready(one, '입장');
     assert.equal(await one.getByText(/현재 방향은/).count(), 0, 'laptop 1 is asked nothing');
-    for (const page of [one, two]) assert.match(await recent(page), new RegExp(`${people[0].name}\\s+퇴장`), 'both laptops list the same person once, as gone');
+    for (const page of [one, two]) assert.match(await recent(page), new RegExp(`${people[0].name}\\s+퇴장[\\s\\S]+${people[0].name}\\s+입장`), 'both laptops list the 퇴장 above the 입장');
     await one.screenshot({ path: path.join(out, 'laptop-1-1366.png') });
     await two.screenshot({ path: path.join(out, 'laptop-2-1366.png') });
     await scan(one, people[1], '입장 처리됨');

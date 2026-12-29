@@ -90,25 +90,27 @@ async function main() {
     await pages.get('entry').getByText(/^입장 받는 중$/).first().waitFor();
     pass('a scan on laptop 1 changes the numbers, 최근 처리, the roster and the event home on laptop 2 by itself, and laptop 2 keeps waiting for its own scan');
 
-    // 같은 사람이 QR을 다시 받아 다른 출입구로 나갔다 들어와도 한 줄이고, 이름을 누르면 기록이 모두 있다(HD12).
+    // 같은 사람이 QR을 다시 받아 다른 출입구로 나갔다 들어오면 두 노트북에 한 줄씩 늘고, 이름을 누르면 기록이 모두 있다(HD12, HD13).
+    const listed = ['입장'];
     const deskOut = (await command('desk.save', { name: '감사 실시간 출구', action: 'OUT', mode: 'desk', open: true })).desk.id;
     await command('ticket.reissue', { id: person.id });
     const ticket = (await f.harness.database.query('SELECT payload FROM event_workspaces WHERE event_id=$1', [f.eventId])).rows[0].payload.participants.find((item) => item.id === person.id).ticket;
     assert.notEqual(ticket, person.ticket, 'the ticket was issued again');
     for (const [deskId, expectedAction, word] of [[deskOut, 'OUT', '퇴장'], [deskIn, 'IN', '입장']]) {
       await command('check.scan', { deskId, expectedAction, ticket });
+      listed.unshift(word);
       for (const page of [pages.get('entry'), one]) {
-        await line(page).getByText(word, { exact: true }).waitFor({ timeout: LIMIT_MS });
-        assert.equal(await line(page).count(), 1, 'one person, one line');
+        await line(page).nth(listed.length - 1).waitFor({ timeout: LIMIT_MS });
+        assert.deepEqual((await line(page).allInnerTexts()).map((row) => /입장|퇴장/u.exec(row.replace(person.name, ''))[0]), listed, 'a line for each, the newest first');
       }
     }
-    await line(pages.get('entry')).getByRole('button').click();
+    await line(pages.get('entry')).first().getByRole('button').click();
     const records = pages.get('entry').getByRole('dialog').getByRole('region', { name: '입장·퇴장 기록', exact: true }).getByRole('listitem');
     await records.nth(2).waitFor();
     assert.deepEqual((await records.allInnerTexts()).map((text_) => text_.trim().slice(0, 2)), ['입장', '퇴장', '입장'], 'all three records, the newest first');
     await pages.get('entry').screenshot({ path: path.join(out, 'person-records-1366.png') });
     await pages.get('entry').getByRole('dialog').getByRole('button', { name: '닫기', exact: true }).first().click();
-    pass('someone whose ticket was issued again and who left and came back stays on one line, and the name opens every record');
+    pass('someone whose ticket was issued again and who left and came back has a line for each on both laptops, and the name opens every record');
 
     // 2. 다른 기기에서 만든 부스·공지·프로그램·데스크·참가자.
     await Promise.all([

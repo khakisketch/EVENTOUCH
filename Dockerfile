@@ -14,6 +14,7 @@ COPY apps/web/lib/cancellation-state.cjs ./apps/web/lib/cancellation-state.cjs
 COPY apps/web/lib/checkin-stats.cjs ./apps/web/lib/checkin-stats.cjs
 COPY apps/web/lib/contact-normalize.cjs ./apps/web/lib/contact-normalize.cjs
 COPY apps/web/lib/report-slides.cjs ./apps/web/lib/report-slides.cjs
+COPY apps/web/lib/slide-shapes.cjs ./apps/web/lib/slide-shapes.cjs
 COPY apps/web/lib/report-slide-layout.cjs ./apps/web/lib/report-slide-layout.cjs
 COPY apps/web/lib/report-site-photos.cjs ./apps/web/lib/report-site-photos.cjs
 COPY apps/web/lib/scene-elements.cjs ./apps/web/lib/scene-elements.cjs

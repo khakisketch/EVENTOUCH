@@ -5,7 +5,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { EVENT, loadWebModule, readWeb } = require('./helpers/web-module.cjs');
 
-const { prizeFactsOf, prizeWords, blockWords, findPrizes, pickable, prizeHistory } = loadWebModule(`${EVENT}/rewards/reward-model.ts`);
+const { prizeFactsOf, prizeWords, blockWords, findPrizes, pickable, prizeHistory, ticketOf, handoutOf, strangeTicket } = loadWebModule(`${EVENT}/rewards/reward-model.ts`);
 
 const person = (id, name, extra = {}) => ({ id, name, company: '가온테크', status: 'APPROVED', phone: '010-1234-5678', ...extra });
 const at = (minute) => `2026-12-29T01:${String(minute).padStart(2, '0')}:00Z`;
@@ -83,6 +83,38 @@ test('처리 기록: 되돌린 이유와 자리에 없어 취소한 것까지 �
   const words = prizeHistory(undone, now).map((item) => `${item.title} ${item.note}`);
   assert.deepEqual(words, ['「경품 추첨」에 당첨됐습니다 10:02', '수령 처리했습니다 10:12', '수령을 취소했습니다 10:20 · 잘못 눌렀어요']);
   assert.doesNotMatch(JSON.stringify(undone), /account-7/, '운영자 계정 번호는 화면에 싣지 않는다');
+});
+
+test('티켓 QR: 찍은 사람이 지금 받을 것, 업체가 당첨된 것, 이미 받은 것, 줄 수 없는 것을 가른다', () => {
+  const withTickets = prizeFactsOf({ stage: 'live' }, { ...workspace, participants: [
+    { ...workspace.participants[0], ticket: 'ET:e1:T-1' }, { ...workspace.participants[1], ticket: 'ET:e1:T-2' }, { ...workspace.participants[3], ticket: 'ET:e1:T-4' }, workspace.participants[4],
+  ] });
+  const ids = (items) => items.map((item) => item.id).sort();
+  const mine = handoutOf(withTickets, '  ET:e1:T-1 ');
+  assert.deepEqual([mine.owner.name, mine.owner.company, mine.owner.issue], ['강수아', '가온테크', '']);
+  assert.deepEqual([ids(mine.ready), ids(mine.picks), ids(mine.received), ids(mine.held)], [['failed', 'newer', 'ready'], ['company'], [], ['gift']]);
+  assert.deepEqual(ids(handoutOf(withTickets, 'https://example.test/event/e/ticket?ticket=ET%3Ae1%3AT-4').received), ['received'], 'a QR that carries the ticket address reads the same');
+  const left = handoutOf(withTickets, 'ET:e1:T-2');
+  assert.deepEqual([left.owner.issue !== '', ids(left.ready), ids(left.picks), ids(left.held)], [true, [], [], ['left']], 'someone who cancelled gets nothing, and the reason stays with the prize');
+  assert.equal(handoutOf(withTickets, 'ET:e1:T-9'), null);
+  assert.equal(handoutOf(withTickets, ''), null, 'a person without a ticket is not found by an empty code');
+  assert.equal(ticketOf('ET:e1:T-1'), 'ET:e1:T-1');
+  assert.deepEqual([strangeTicket('ET:e1:T-9', 'e1').title, strangeTicket('ET:e2:T-1', 'e1').title, strangeTicket('https://example.test', 'e1').title, strangeTicket('ET:BOOTH:e1:b1', 'e1').title],
+    ['이제 쓰지 않는 티켓입니다', '다른 행사의 티켓입니다', '참가자 티켓이 아닙니다', '참가자 티켓이 아닙니다']);
+});
+
+test('티켓 QR 창: 찍는 것만으로는 아무것도 바뀌지 않고, 앞사람을 처리하기 전에는 다음 사람을 받지 않는다', () => {
+  const home = readWeb(`${EVENT}/rewards/RewardsHome.tsx`);
+  const steps = readWeb(`${EVENT}/rewards/TicketSteps.tsx`);
+  const scanner = readWeb(`${EVENT}/rewards/use-ticket-scanner.ts`);
+  assert.match(home, /variant="primary" icon=\{<TicketIcon \/>\}[^>]*data-reward-scan=""/, 'the one main button of the page');
+  assert.match(home, /useTicketScanner\(canEdit && !at, /, 'an account that can only look hands nothing over, and another window is not disturbed');
+  assert.match(home, /if \(holding\.current\) \{ setWarn\(/);
+  assert.doesNotMatch(`${home}${scanner}`, /command: "reward\.fulfill"|useEventSteps/);
+  assert.match(steps, /onPress: \(\) => void give\(\)/, 'only 「수령 처리」 sends');
+  assert.match(steps, /prize\.state !== "hand" \|\| prize\.personId !== owner\.id/, 'the newest state is checked before each hand-over');
+  assert.match(steps, /if \(lost === "reward\.fulfill"\) continue; return TAKEN;/, 'a lost answer is not told as a second hand-over');
+  assert.match(scanner, /fieldScanAction\(code, field\.value, meta, true\)/, 'typing in the search box is not taken for a scan');
 });
 
 test('화면: 줄마다 할 일 하나와 ⋯, 실행은 모두 먼저 묻는다', () => {

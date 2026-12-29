@@ -2,8 +2,11 @@
 
 import type { RefObject } from "react";
 import ProductButton from "../../../../ui/ProductButton";
-import { ALT_MAX, FONT_SIZE, PALETTE, type ElementStyle, type ReportElement, type ReportSlide as SlideData } from "../../../../../lib/report-slides.cjs";
-import { clamp, elementLabel, reorderElement } from "../../../../../lib/report-slide-model.cjs";
+import { ALT_MAX, ELEMENT_TEXT_MAX, FONT_SIZE, PALETTE, type ElementStyle, type ReportElement, type ReportSlide as SlideData } from "../../../../../lib/report-slides.cjs";
+import { NEW_TEXT, elementLabel, reorderElement } from "../../../../../lib/report-slide-model.cjs";
+import { SCENE_TEXT_MAX } from "../../../../../lib/scene-elements.cjs";
+import { SHAPES, SHAPE_NAMES, type ShapeId } from "../../../../../lib/slide-shapes.cjs";
+import NumberField from "../../../console-ui/NumberField";
 import styles from "./report-slide-editor.module.css";
 
 // 속성 칸: 사진 보고서 편집기와 전광판 장면 편집기가 같이 쓰는, 고른 요소 하나의 글·사진·도형·위치·겹침 고치기.
@@ -43,19 +46,21 @@ export function Swatches({ label, value, allowNone, colors = PALETTE, names, onP
 }
 
 const LIVE_HELP: Record<string, string> = {
-  qr: "참가자 페이지로 가는 QR을 화면이 그립니다. 정사각형으로 놓으면 가장 잘 읽힙니다.",
-  clock: "화면이 열려 있는 동안 현재 시간(시:분)이 저절로 바뀝니다.",
-  venue: "행사에 적은 장소 이름이 들어갑니다.",
-  logo: "행사 정보에 올린 로고가 들어갑니다. 올려 둔 로고가 없으면 비어 보입니다.",
+  qr: "이 행사의 참가자 페이지로 가는 QR입니다. 행사마다 주소가 달라 QR도 저절로 다르게 나옵니다.",
+  clock: "지금 시간입니다. TV에 떠 있는 동안 계속 바뀝니다.",
+  venue: "행사 설정에 적은 장소 이름입니다. 장소를 바꾸면 여기도 바뀝니다.",
+  logo: "행사 로고입니다. 여기서 바꾸면 추첨·퀴즈 같은 다른 TV 화면의 로고도 함께 바뀝니다.",
 };
 
-export default function SlideElementFields({ slide, selected, idPrefix, textRef, scene = false, onPatch, onSlide, onCopy, onDrop, onReplacePhoto }: {
+export default function SlideElementFields({ slide, selected, idPrefix, textRef, scene = false, logo, onPatch, onSlide, onCopy, onDrop, onReplacePhoto }: {
   slide: SlideData;
   selected: ReportElement;
   idPrefix: string;
   textRef?: RefObject<HTMLTextAreaElement | null>;
   /** 전광판 장면이면 도형 불투명도 칸을 더한다. */
   scene?: boolean;
+  /** 행사 로고 올리기(전광판 장면만). */
+  logo?: { shown: boolean; onChoose: () => void };
   onPatch: (patch: Partial<ReportElement>, key?: string) => void;
   onSlide: (slide: SlideData) => void;
   onCopy: (id: string) => void;
@@ -65,6 +70,10 @@ export default function SlideElementFields({ slide, selected, idPrefix, textRef,
   const style: ElementStyle = selected.style ?? {};
   const patchSelected = onPatch;
   const patchStyle = (next: ElementStyle, key = "") => onPatch({ style: next }, key || `style-${selected.id}-${Object.keys(next).join(",")}`);
+  const sizeField = (
+    <NumberField key={`size-${selected.id}`} label="크기" className={styles.fieldRow} labelClassName={styles.fieldLabel} value={style.size ?? FONT_SIZE.default} min={FONT_SIZE.min} max={FONT_SIZE.max}
+      onValue={(size) => patchStyle({ size }, `size-${selected.id}`)} />
+  );
   return (
     <div className={styles.fields}>
         <p className={styles.panelTitle}>{elementLabel(selected, 14)}</p>
@@ -72,15 +81,12 @@ export default function SlideElementFields({ slide, selected, idPrefix, textRef,
           <>
             <label className={styles.fieldRow}>
               <span className={styles.fieldLabel}>내용</span>
-              <textarea ref={textRef} value={selected.text ?? ""} maxLength={2000} rows={5}
+              <textarea ref={textRef} value={selected.text ?? ""} maxLength={scene ? SCENE_TEXT_MAX : ELEMENT_TEXT_MAX} rows={5}
+                onFocus={(event) => { const box = event.currentTarget; if (box.value === NEW_TEXT) window.requestAnimationFrame(() => { if (document.activeElement === box) box.select(); }); }}
                 onChange={(event) => patchSelected({ text: event.target.value }, `text-${selected.id}`)} />
             </label>
             <div className={styles.pair}>
-              <label className={styles.fieldRow}>
-                <span className={styles.fieldLabel}>크기</span>
-                <input type="number" inputMode="numeric" min={FONT_SIZE.min} max={FONT_SIZE.max} step={1} value={style.size ?? FONT_SIZE.default}
-                  onChange={(event) => { const size = Math.round(Number(event.target.value)); if (Number.isFinite(size)) patchStyle({ size: clamp(size, FONT_SIZE.min, FONT_SIZE.max) }, `size-${selected.id}`); }} />
-              </label>
+              {sizeField}
               <label className={styles.fieldRow}>
                 <span className={styles.fieldLabel}>굵기</span>
                 <select value={style.weight ?? 400} onChange={(event) => patchStyle({ weight: Number(event.target.value) })}>
@@ -133,33 +139,26 @@ export default function SlideElementFields({ slide, selected, idPrefix, textRef,
           <>
             <label className={styles.fieldRow}>
               <span className={styles.fieldLabel}>모양</span>
-              <select value={selected.shape ?? "rect"} onChange={(event) => patchSelected({ shape: event.target.value as "rect" | "ellipse" })}>
-                <option value="rect">사각형</option>
-                <option value="ellipse">원</option>
+              <select value={selected.shape ?? "rect"} onChange={(event) => patchSelected({ shape: event.target.value as ShapeId })}>
+                {SHAPES.map((shape) => <option key={shape} value={shape}>{SHAPE_NAMES[shape]}</option>)}
               </select>
             </label>
             <Swatches label="채우기" value={style.fill} allowNone onPick={(fill) => patchStyle({ fill })} />
             <Swatches label="테두리" value={style.line} allowNone onPick={(line) => patchStyle({ line })} />
-              {scene ? (
-                <label className={styles.fieldRow}>
-                  <span className={styles.fieldLabel}>불투명도 (%)</span>
-                  <input type="number" inputMode="numeric" min={5} max={100} step={5} value={Math.round((style.opacity ?? 1) * 100)}
-                    onChange={(event) => { const pct = Number(event.target.value); if (Number.isFinite(pct)) patchStyle({ opacity: clamp(pct, 5, 100) / 100 }, `opacity-${selected.id}`); }} />
-                </label>
-              ) : null}
+            {scene ? (
+              <NumberField key={`opacity-${selected.id}`} label="불투명도 (%)" className={styles.fieldRow} labelClassName={styles.fieldLabel} value={Math.round((style.opacity ?? 1) * 100)} min={5} max={100} step={5}
+                onValue={(percent) => patchStyle({ opacity: percent / 100 }, `opacity-${selected.id}`)} />
+            ) : null}
           </>
         ) : null}
         {selected.kind === "live" ? (
           <>
+            {selected.live === "logo" && logo ? <ProductButton type="button" variant="ghost" onClick={logo.onChoose}>{logo.shown ? "로고 바꾸기" : "로고 올리기"}</ProductButton> : null}
             <p className={styles.help}>{LIVE_HELP[selected.live ?? "clock"]}</p>
             {selected.live === "clock" || selected.live === "venue" ? (
               <>
                 <div className={styles.pair}>
-                  <label className={styles.fieldRow}>
-                    <span className={styles.fieldLabel}>크기</span>
-                    <input type="number" inputMode="numeric" min={FONT_SIZE.min} max={FONT_SIZE.max} step={1} value={style.size ?? FONT_SIZE.default}
-                      onChange={(event) => { const size = Math.round(Number(event.target.value)); if (Number.isFinite(size)) patchStyle({ size: clamp(size, FONT_SIZE.min, FONT_SIZE.max) }, `size-${selected.id}`); }} />
-                  </label>
+                  {sizeField}
                   <label className={styles.fieldRow}>
                     <span className={styles.fieldLabel}>굵기</span>
                     <select value={style.weight ?? 400} onChange={(event) => patchStyle({ weight: Number(event.target.value) })}>
@@ -183,11 +182,8 @@ export default function SlideElementFields({ slide, selected, idPrefix, textRef,
           <legend>위치와 크기 (%)</legend>
           <div className={styles.quad}>
             {([["x", "가로 위치"], ["y", "세로 위치"], ["w", "너비"], ["h", "높이"]] as const).map(([key, label]) => (
-              <label key={key} className={styles.fieldRow}>
-                <span className={styles.fieldLabel}>{label}</span>
-                <input type="number" inputMode="decimal" min={0} max={100} step={1} value={selected[key]}
-                  onChange={(event) => { const value = Number(event.target.value); if (Number.isFinite(value)) patchSelected({ [key]: value }, `rect-${selected.id}-${key}`); }} />
-              </label>
+              <NumberField key={`${key}-${selected.id}`} label={label} className={styles.fieldRow} labelClassName={styles.fieldLabel} value={selected[key]} min={0} max={100} decimals={2}
+                onValue={(value) => patchSelected({ [key]: value }, `rect-${selected.id}-${key}`)} />
             ))}
           </div>
         </fieldset>

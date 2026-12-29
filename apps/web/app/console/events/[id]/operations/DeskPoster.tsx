@@ -1,6 +1,6 @@
 "use client";
 
-// 인쇄해서 붙이는 QR 안내판: 출입구 하나, 부스 하나 또는 여러 곳. 여는 버튼은 부르는 화면이 갖고, 여기는 미리보기 팝업과 종이를 그린다.
+// 인쇄해서 붙이는 QR 안내판: 출입구와 부스, 하나 또는 여러 곳. 여는 버튼은 부르는 화면이 갖고, 여기는 미리보기 팝업과 종이를 그린다.
 // 종이 크기는 인쇄 창에서 고르고, 안내판은 그 크기에 맞춰 커지고 작아진다(owner 2026-11-25).
 
 import QRCode from "react-qr-code";
@@ -8,6 +8,8 @@ import { useRef, useState, type ReactNode, type Ref } from "react";
 import { createPortal } from "react-dom";
 import ConsoleDialog from "../../../console-ui/ConsoleDialog";
 import { ExternalLinkIcon } from "../../../console-ui/ConsoleIcons";
+import StepDialog from "../../../console-ui/StepDialog";
+import { StepChoice } from "../../../console-ui/StepParts";
 import ProductButton from "../../../../ui/ProductButton";
 import styles from "./desk-poster.module.css";
 
@@ -39,34 +41,58 @@ function PosterDialog({ title, description, onClose, children, sheets, notes, ac
 const Preview = ({ children }: { children: ReactNode }) => <section className={styles.preview} aria-label="안내판 미리보기">{children}</section>;
 const Sheet = ({ children }: { children: ReactNode }) => <article className={styles.printSheet}>{children}</article>;
 
-function GateSheet({ eventName, name, url, nametag }: { eventName: string; name: string; url: string; nametag: boolean }) {
+export type SignGate = { id: string; name: string; /** 입장이면 접수, 퇴장이면 찍은 사람이 바로 퇴장한다(server/public-arrival.js). */ leaving: boolean; nametag: boolean };
+const signWord = (gate: SignGate) => (gate.leaving ? "퇴장" : "입장");
+
+function GateSheet({ eventName, gate, url }: { eventName: string; gate: SignGate; url: string }) {
   return (
     <>
-      <p className={styles.desk}>{name}</p>
-      <h1 className={styles.title}>입장·퇴장<br />여기를 찍으세요</h1>
-      <div className={styles.qr}><QRCode value={url} size={320} level="Q" bgColor="#ffffff" fgColor="#16181c" title={`${name} 입장 접수 QR`} /></div>
+      <p className={styles.desk}>{gate.name}</p>
+      <h1 className={styles.title}>{signWord(gate)}하실 분은<br />여기를 찍으세요</h1>
+      <div className={styles.qr}><QRCode value={url} size={320} level="Q" bgColor="#ffffff" fgColor="#16181c" title={`${gate.name} ${signWord(gate)} QR`} /></div>
       <p className={styles.event}>{eventName}</p>
       <ol className={styles.steps}>
         <li>카메라로 찍기</li>
         <li>화면의 버튼 누르기</li>
-        <li>{nametag ? "입장 때 명찰 받기" : "입장 때 확인 받기"}</li>
+        <li>{gate.leaving ? "「퇴장했습니다」 확인하기" : gate.nametag ? "직원에게 명찰 받기" : "직원에게 입장 확인 받기"}</li>
       </ol>
       <p className={styles.fine}>휴대폰이 어려우면 직원에게 이름을 말씀해 주세요.</p>
     </>
   );
 }
 
-/** 출입구 안내판. QR은 그 출입구의 도착 화면을 연다. */
-export function GatePoster({ eventName, slug, gateId, gateName, nametag, publicBase = null, onClose }: {
-  eventName: string; slug: string; gateId: string; gateName: string; nametag: boolean; publicBase?: string | null; onClose: () => void;
-}) {
-  const url = eventUrl(publicBase, slug, `arrive?desk=${encodeURIComponent(gateId)}`);
-  const sheet = <GateSheet eventName={eventName} name={gateName} url={url} nametag={nametag} />;
+type SignProps = { eventName: string; slug: string; gates: SignGate[]; publicBase?: string | null; onClose: () => void };
+
+/** 출입구 안내판. 하나면 미리보기, 여러 곳이면 한 장씩 함께 인쇄한다. QR은 그 출입구의 도착 화면을 연다. */
+export function GatePosters({ eventName, slug, gates, publicBase = null, onClose }: SignProps) {
+  const urlOf = (gate: SignGate) => eventUrl(publicBase, slug, `arrive?desk=${encodeURIComponent(gate.id)}`);
+  const sheetOf = (gate: SignGate) => <GateSheet eventName={eventName} gate={gate} url={urlOf(gate)} />;
+  const sheets = <>{gates.map((gate) => <Sheet key={gate.id}>{sheetOf(gate)}</Sheet>)}</>;
+  const only = gates.length === 1 ? gates[0] : null;
+  if (!only) {
+    return (
+      <PosterDialog title="안내판 모두 인쇄" description={`출입구 ${gates.length}곳의 안내판을 한 장씩 인쇄합니다. 용지 크기는 인쇄 창에서 고르세요.`} onClose={onClose} sheets={sheets}>
+        <ul className={styles.allList}>{gates.map((gate) => <li key={gate.id}><strong>{gate.name}</strong><span>{signWord(gate)}</span></li>)}</ul>
+      </PosterDialog>
+    );
+  }
   return (
-    <PosterDialog title={`${gateName} 안내판`} description="용지 크기는 인쇄 창에서 고르세요." onClose={onClose} sheets={<Sheet>{sheet}</Sheet>}
-      notes={<a className={styles.openLink} href={url} target="_blank" rel="noopener noreferrer">참가자가 보는 화면 열어 보기<ExternalLinkIcon /></a>}>
-      <Preview>{sheet}</Preview>
+    <PosterDialog title={`${only.name} 안내판`} description="용지 크기는 인쇄 창에서 고르세요." onClose={onClose} sheets={sheets}
+      notes={<a className={styles.openLink} href={urlOf(only)} target="_blank" rel="noopener noreferrer">참가자가 보는 화면 열어 보기<ExternalLinkIcon /></a>}>
+      <Preview>{sheetOf(only)}</Preview>
     </PosterDialog>
+  );
+}
+
+/** 「안내판 인쇄」 버튼이 여는 것: 출입구가 하나면 그 안내판을 바로, 여럿이면 어느 것인지 먼저 묻는다. */
+export function GateSigns(props: SignProps) {
+  const [picked, setPicked] = useState<SignGate[] | null>(props.gates.length > 1 ? null : props.gates);
+  if (picked) return <GatePosters {...props} gates={picked} />;
+  return (
+    <StepDialog stepKey="signs" question="어느 출입구의 안내판인가요?" sub="붙여 두면 참가자가 휴대폰으로 찍고 들어오거나 나갑니다." onClose={props.onClose}>
+      <StepChoice title="모두 인쇄" note={`출입구마다 한 장씩 ${props.gates.length}장`} go data-choice="all" onPress={() => setPicked(props.gates)} />
+      {props.gates.map((gate) => <StepChoice key={gate.id} title={gate.name} note={`${signWord(gate)} 안내판`} go data-choice={gate.id} onPress={() => setPicked([gate])} />)}
+    </StepDialog>
   );
 }
 

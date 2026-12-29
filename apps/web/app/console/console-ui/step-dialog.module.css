@@ -38,6 +38,14 @@
   cursor: pointer;
 }
 
+/* 이 창은 참가자 휴대폰에서도 쓴다: 그 화면의 누르는 영역은 48px다. */
+@media (max-width: 640px) {
+  .iconButton {
+    inline-size: 48px;
+    block-size: 48px;
+  }
+}
+
 .iconButton:hover:not(:disabled) {
   background: var(--chip-neutral);
   color: var(--ink);

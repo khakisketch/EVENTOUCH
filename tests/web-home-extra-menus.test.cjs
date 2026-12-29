@@ -57,7 +57,7 @@ test('the home shows the four tiles and none of the lists that moved: no event r
 });
 
 test('the 프로그램 screen lists the events by their own title, each to its existing screen', () => {
-  const rows = running({ programs: MODULES, rouletteOpen: true, teamVoteOpen: true, boothCount: 2 });
+  const rows = running({ programs: MODULES, roulette: 'open', teamVote: 'open', boothCount: 2 });
   // The lucky number waits until a draw of the event is open; the others are open and come first.
   assert.deepEqual(rows.map((row) => row.title), ['룰렛 이벤트', '투표 하나', '투표/설문', '퀴즈 하나', '질문 하나', '만족도 하나', '스탬프 투어', '사진 하나', '게시판 하나', '럭키드로우']);
   const href = (title) => rows.find((row) => row.title === title).href;
@@ -89,6 +89,18 @@ test('open events come first, then the waiting and the ended; nothing hidden or 
   assert.match(read('app/event/[slug]/home/HomeShell.tsx'), /publicEventRows\(slug, event\.features, [^\n]*\.filter\(\(row\) => row\.state === "open"\)\.length;/u);
 });
 
+test('a roulette keeps its line after it ends, and one that was never opened is not there (owner 2026-12-29)', () => {
+  const prizes = [{ id: 'a', tier: 1, label: '쿠폰' }];
+  const rows = (workspace) => plain(extras.publicEventRows('demo', ['draw', 'poll'], workspace)).filter((row) => ['roulette', 'vote'].includes(row.key)).map((row) => [row.key, row.state]);
+  const wheel = (view) => rows({ rouletteView: { open: false, ended: false, prizes, ...view } });
+  assert.deepEqual(wheel({ status: 'DRAFT' }), []);
+  assert.deepEqual(wheel({ status: 'CLOSED' }), [], 'closed before anybody spun: the console still calls it ready');
+  assert.deepEqual(wheel({ status: 'OPEN', open: true }), [['roulette', 'open']]);
+  assert.deepEqual(wheel({ status: 'OPEN' }), [['roulette', 'waiting']], 'its time has not come yet');
+  assert.deepEqual(wheel({ status: 'CLOSED', ended: true }), [['roulette', 'ended']], 'the person who won still finds the result');
+  const vote = (voteConfig) => rows({ voteConfig, teams: [{ id: 't' }] });
+  assert.deepEqual([vote({ status: 'OPEN' }), vote({ status: 'CLOSED', resultsPublished: true }), vote({ status: 'CLOSED' })], [[['vote', 'open']], [['vote', 'ended']], []]);
+});
 
 test('a quiz is one line under its own name from its first question to its end, however many questions it has', () => {
   const set = { id: 's1', title: '나무 이름 맞히기' };

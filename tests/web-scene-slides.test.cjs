@@ -56,6 +56,47 @@ test('the element operations are shared with the report editor; scenes add live 
   assert.equal(moved.elements[0].x + moved.elements[0].w <= 100, true);
 });
 
+test('every shape in the picker is one the server takes, drawn the same on the slide and in the saved file', async () => {
+  const shapes = require('../apps/web/lib/slide-shapes.cjs');
+  const canvas = { width: 1280, height: 720 };
+  assert.ok(shapes.SHAPE_CHOICES.length >= 10);
+  for (const choice of shapes.SHAPE_CHOICES) {
+    assert.ok(choice.name, `${choice.key} has a name to read out`);
+    const init = shapes.shapeBox(choice.key, canvas);
+    const slide = model.addElement({ id: 's', kind: 'scene', elements: [] }, 'shape', init, 40).slide;
+    const [saved] = await normalizeSceneElements(ctx, slide.elements);
+    assert.equal(saved.shape, choice.shape);
+    assert.equal(model.elementLabel(saved), `도형: ${shapes.SHAPE_NAMES[choice.shape]}`);
+  }
+  // 원과 별은 처음부터 납작하지 않다.
+  const star = shapes.shapeBox('star', canvas);
+  assert.ok(Math.abs((star.w * 12.8) / (star.h * 7.2) - 1) < 0.1);
+  await assert.rejects(normalizeSceneElements(ctx, [{ id: 'a', kind: 'shape', shape: 'spiral', x: 0, y: 0, w: 10, h: 10, z: 0 }]), /도형 모양/);
+  // 서버 이미지에는 적어 둔 파일만 들어간다: 빠지면 서버가 켜지지 않는다.
+  assert.match(fs.readFileSync(path.join(root, 'Dockerfile'), 'utf8'), /COPY apps\/web\/lib\/slide-shapes\.cjs/);
+  for (const file of ['app/console/events/[id]/reports/ReportSlide.tsx', 'lib/report-html-export.ts']) assert.match(read(file), /SHAPE_PATHS\[element\.shape \?\? "rect"\]/);
+});
+
+test('2026-12-29 owner: text follows its box by itself, a picture is shrunk instead of refused, a missing logo is uploaded here', () => {
+  const editor = read('app/console/events/[id]/scenes/SceneSlideEditor.tsx');
+  const deck = read('app/console/events/[id]/scenes/SceneDeck.tsx');
+  for (const file of ['scenes/SceneSlideEditor.tsx', 'reports/ReportSlideEditor.tsx']) {
+    const source = read(`app/console/events/[id]/${file}`);
+    assert.match(source, /useTextFit\(canvasRef/, `${file} measures its text`);
+    assert.match(source, /fit\.sized\(/, `${file} never drags a box smaller than its text`);
+    assert.match(source, /usePictureDrop\(editing/, `${file} takes a dropped or pasted picture`);
+  }
+  assert.match(editor, /uploadPicture\(eventId, file, \{ webp: true \}\)/);
+  assert.doesNotMatch(editor, /500KB보다 작아야/, 'a big picture is not sent back to the operator');
+  assert.match(deck, /send\("live\.style\.save", \{ scope: "default", style: \{ logo: \{ fileId \} \} \}\)/, 'one logo for every TV screen');
+  // 숫자 칸은 적는 동안 끼어들지 않는다.
+  const fields = read('app/console/events/[id]/reports/SlideElementFields.tsx');
+  assert.doesNotMatch(fields, /<input type="number"/);
+  assert.match(fields, /<NumberField/);
+  // 대형 화면은 글을 자르지 않는다.
+  assert.match(read('app/console/events/[id]/reports/report-slide.module.css'), /\.slide\[data-plain="1"\] \.el, \.slide\[data-plain="1"\] \.elText \{ overflow: visible; \}/);
+});
+
 test('scene editor: labelled tools, keyboard moves 1% and Shift 10%, history, alt text and tokens only', () => {
   const editor = read('app/console/events/[id]/scenes/SceneSlideEditor.tsx');
   for (const label of ['글상자 넣기', '사진 넣기', '도형 넣기', '참가자 QR 넣기', '현재 시간 넣기', '장소 이름 넣기', '행사 로고 넣기', '배경색 고르기', '되돌리기', '다시 실행']) {
