@@ -63,7 +63,7 @@ function emptyStyle() {
 function storedStyle(value) {
   const source = object(value);
   const out = emptyStyle();
-  for (const [key, max] of Object.entries(TEXT_FIELDS)) if (typeof source[key] === 'string') out[key] = source[key].trim().slice(0, max);
+  for (const [key, max] of Object.entries(TEXT_FIELDS)) if (typeof source[key] === 'string') out[key] = Array.from(source[key].trim()).slice(0, max).join('');
   for (const key of COLOR_FIELDS) if (typeof source[key] === 'string' && COLOR.test(source[key])) out[key] = source[key].toLowerCase();
   if (SHAPES.includes(source.cellShape)) out.cellShape = source.cellShape;
   out.wheelColors = wheelColorsOf(source.wheelColors);

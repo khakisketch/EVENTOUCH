@@ -302,6 +302,18 @@ test('고치기: 바꿀 것을 누르면 그 질문만 묻고, 이미 진행한 
   assert.deepEqual(make.editCalls(lunch, 'name', { ...was, name: ' 오후 룰렛 ' }, was, two, { people: 1, missing: [] }), [{ command: 'roulette.config.save-reviewed', payload: { id: 'a', expectedVersion: 2, name: '오후 룰렛' } }]);
   assert.equal(make.editCalls(lunch, 'prizes', was, was, two, { people: 1, missing: [] })[0].payload.id, 'a');
   assert.equal(make.draftOf({ key: 'roulette', kind: 'roulette' }, two, () => 'id').name, '룰렛', 'the first one had no name');
+  // 꽝이 가운데 있던 예전 룰렛: 개수만 고쳐도 자리가 바뀌면 서버가 거절한다(이미 돌린 사람의 등수가 달라진다).
+  const slot = (id, quantity, noReward = false) => ({ id, label: id, quantity, weight: null, noReward, won: 0 });
+  const orderOf = (prizes, change = (draft) => draft) => {
+    const spun = source({ roulettes: [wheel({ id: 'a', name: '예전 룰렛', status: 'OPEN', spins: 2, prizes })] });
+    const draft = make.draftOf(lunch, spun, () => 'new');
+    return make.editCalls(lunch, 'prizes', change(draft), draft, spun, { people: 9, missing: [] })[0].payload.prizes.map((prize) => `${prize.id}${prize.quantity ?? ''}`);
+  };
+  const more = (draft) => ({ ...draft, prizes: draft.prizes.map((prize, index) => (index ? prize : { ...prize, count: '7' })) });
+  assert.deepEqual(orderOf([slot('커피', 5), slot('꽝', null, true), slot('우산', 2)], more), ['커피7', '꽝', '우산2']);
+  assert.deepEqual(orderOf([slot('꽝', null, true), slot('커피', 5)], more), ['꽝', '커피7']);
+  const added = (draft) => ({ ...draft, prizes: [...draft.prizes, { id: '새것', label: '새것', count: '1', endless: false, weight: null, empty: false }] });
+  assert.deepEqual(orderOf([slot('커피', 5), slot('꽝', null, true)], added), ['커피5', '새것1', '꽝'], '맨 끝에 있던 꽝은 끝에 남는다');
 });
 
 test('결과 보기와 TV 이름·상태의 말', () => {

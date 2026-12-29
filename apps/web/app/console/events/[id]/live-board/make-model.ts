@@ -27,7 +27,7 @@ export type Draft = {
   /** 한 명씩 · 한꺼번에 · 한 글자(칸)씩. */ show: "one" | "all" | "letters";
   prizes: Array<{ id: string; label: string; count: string; /** 수량 제한 없음 */ endless: boolean; weight: number | null; /** 받아도 경품이 없는 칸(예전에 개수를 정해 둔 꽝). */ empty: boolean }>;
   /** 꽝일 때 나올 말. 비우면 꽝이 없다. */ miss: string;
-  missId: string; missWeight: number | null;
+  missId: string; missWeight: number | null; /** 예전 룰렛에서 꽝이 있던 자리. null이면 맨 끝. */ missAt: number | null;
   /** 룰렛을 돌릴 수 있는 시간(datetime-local 값). */ from: string; to: string;
   ask: string;
   options: Array<{ id?: string; text: string }>;
@@ -48,7 +48,7 @@ export function blankDraft(kind: MakeKind, source: Pick<BoardSource, "lucky"> | 
     name: kind === "qna" ? "연사에게 질문하기" : kind === "rate" ? "행사 만족도 조사" : "",
     pool: "in", range: [String(source?.lucky.min ?? 1), String(source?.lucky.max ?? 900)],
     gifts: [{ name: "", prize: "", count: "1" }], groups: [], firms: [], company: false, repeat: "EVENT", show: "one",
-    prizes: [{ id: id(), label: "", count: "", endless: false, weight: null, empty: false }], miss: "다음 기회에", missId: id(), missWeight: null, from: "", to: "",
+    prizes: [{ id: id(), label: "", count: "", endless: false, weight: null, empty: false }], miss: "다음 기회에", missId: id(), missWeight: null, missAt: null, from: "", to: "",
     ask: "", options: [{ text: "" }, { text: "" }], picks: 1, ranking: false, afterClose: true,
     stars: ["전반적인 만족도", "콘텐츠 구성", "현장 운영", "행사장 편의성", "재참석 의향"],
     quizzes: [], cur: blankQuiz(), at: 0,
@@ -200,11 +200,11 @@ export function prizeRows(draft: Draft, people: number): Array<Record<string, un
   const total = used.reduce((sum, prize) => sum + (prize.endless ? 0 : Number(prize.count)), 0);
   // 나오는 정도를 손으로 정해 둔 예전 룰렛만 그 값을 지킨다.
   const byHand = used.some((prize) => prize.weight !== null);
-  return [
-    ...used.map((prize) => ({ id: prize.id, label: prize.label.trim(), quantity: prize.endless ? null : Number(prize.count), noReward: prize.empty, ...(prize.weight !== null ? { weight: prize.weight } : prize.endless ? { weight: 1 } : {}) })),
-    // 꽝은 경품을 받지 못할 사람 수만큼 나온다: 참가자 100명에 경품 10개면 열 번에 한 번꼴로 경품이 나온다.
-    ...(draft.miss.trim() ? [{ id: draft.missId, label: draft.miss.trim(), quantity: null, noReward: true, weight: (byHand ? draft.missWeight : null) ?? Math.max(1, people - total) }] : []),
-  ];
+  const rows: Array<Record<string, unknown>> = used.map((prize) => ({ id: prize.id, label: prize.label.trim(), quantity: prize.endless ? null : Number(prize.count), noReward: prize.empty, ...(prize.weight !== null ? { weight: prize.weight } : prize.endless ? { weight: 1 } : {}) }));
+  // 꽝은 경품을 받지 못할 사람 수만큼 나온다: 참가자 100명에 경품 10개면 열 번에 한 번꼴로 경품이 나온다.
+  // 있던 자리를 지킨다: 돌린 사람이 있으면 서버가 순서를 바꾸지 못하게 한다.
+  if (draft.miss.trim()) rows.splice(draft.missAt ?? rows.length, 0, { id: draft.missId, label: draft.miss.trim(), quantity: null, noReward: true, weight: (byHand ? draft.missWeight : null) ?? Math.max(1, people - total) });
+  return rows;
 }
 
 function quizRow(quiz: QuizDraft): Record<string, unknown> {
@@ -278,11 +278,12 @@ export function draftOf(card: Pick<BoardCard, "key" | "kind">, source: BoardSour
   }
   const wheel = source.roulettes.find((item) => item.key === card.key);
   if (wheel) {
-    const miss = wheel.prizes.find((prize) => prize.noReward && prize.quantity === null);
+    const at = wheel.prizes.findIndex((prize) => prize.noReward && prize.quantity === null);
+    const miss = wheel.prizes[at];
     return {
       ...base("wheel"), name: wheel.name || "룰렛", from: wheel.startsAt ? local(wheel.startsAt) : "", to: wheel.endsAt ? local(wheel.endsAt) : "",
       prizes: wheel.prizes.filter((prize) => prize !== miss).map((prize) => ({ id: prize.id, label: prize.label, count: prize.quantity === null ? "" : String(prize.quantity), endless: prize.quantity === null, weight: prize.weight, empty: prize.noReward })),
-      miss: miss?.label ?? "", missId: miss?.id ?? id(), missWeight: miss?.weight ?? null,
+      miss: miss?.label ?? "", missId: miss?.id ?? id(), missWeight: miss?.weight ?? null, missAt: miss && at < wheel.prizes.length - 1 ? at : null,
     };
   }
   if (card.kind === "teamVote" && source.vote) return { ...base("vote"), ask: source.vote.title || "팀 투표", options: source.vote.teams.map((team) => ({ id: team.id, text: team.name })), picks: Math.max(2, source.vote.pickCount) };

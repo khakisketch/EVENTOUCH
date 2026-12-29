@@ -329,7 +329,7 @@ function saveQuizEdit(ctx, input) {
   if (!rows.length) throw ctx.fail(400, '문제를 1개 이상 넣어 주세요', 'questions');
   const max = Math.max(QUIZ_SET_ITEMS_MAX, current.length);
   if (rows.length > max) throw ctx.fail(400, `문제는 ${max}개까지 넣을 수 있습니다`, 'questions');
-  const before = { modules: structuredClone(ctx.workspace.modules), quizSets: structuredClone(ctx.workspace.quizSets), display: ctx.workspace.display, screens: structuredClone(ctx.workspace.screens) };
+  const before = { modules: structuredClone(ctx.workspace.modules), quizSets: structuredClone(ctx.workspace.quizSets), display: ctx.workspace.display, screens: structuredClone(ctx.workspace.screens), liveStyle: structuredClone(ctx.workspace.liveStyle) };
   try {
     const ids = [];
     rows.forEach((row, index) => {
@@ -1136,6 +1136,7 @@ function deleteModules(ctx, input) {
   }
   const display = ctx.workspace.display;
   if (display && drop.has(display.moduleId)) ctx.workspace.display = idleDisplay(display);
+  pruneLiveStyle(ctx.workspace);
   return { body: { deleted: ids } };
 }
 

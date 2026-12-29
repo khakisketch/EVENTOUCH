@@ -27,6 +27,7 @@ nodeTest('stored style is normalized: broken JSON degrades to empty fields, leng
   assert.deepEqual(storedLiveStyle(null).programs, {});
   assert.deepEqual(storedStyle({ wheelColors: ['#AB1234', '#001122'], button: ' 돌리기 ' }).wheelColors, ['#ab1234', '#001122']);
   assert.equal(storedStyle({ button: ' 돌리기 ' }).button, '돌리기');
+  for (const [key, max] of [['title', 40], ['guide', 80], ['button', 8]]) assert.equal(storedStyle({ [key]: '🎉'.repeat(max + 1) })[key], '🎉'.repeat(max), '저장이 받아 준 그림 글자를 읽을 때 반으로 자르지 않는다');
   for (const bad of [['#ab1234'], ['#ab1234', 'red'], Array(7).fill('#ab1234'), 'x', { length: 2 }]) assert.equal(storedStyle({ wheelColors: bad }).wheelColors, null, JSON.stringify(bad));
   assert.equal(styleIsEmpty(storedStyle({ wheelColors: ['#ab1234', '#001122'] })), false);
 });
@@ -60,6 +61,24 @@ nodeTest('아직 열지 않은 이벤트의 꾸민 제목은 참가자에게 먼
   assert.deepEqual(Object.keys(shown({ quizLive: { active: true, setId: 's1', moduleIds: ['q1'], index: 0, phase: 'INTRO', revision: 1 } })).sort(), ['quizAll', 'quizSet:s1', 'roulette:open'], '진행을 시작하면 첫 문제 전에도 보인다');
   assert.deepEqual(Object.keys(shown({ modules: [{ ...workspace.modules[0], status: 'OPEN', published: true }] })).sort(), ['quizAll', 'quizSet:s1', 'roulette:open']);
   assert.deepEqual(shown({}, ['screen', 'quiz']), {}, '추첨 기능이 꺼지면 룰렛의 꾸미기도 나가지 않는다');
+
+  // 같은 문제를 쓰는 다음 퀴즈의 꾸미기는, 그 퀴즈를 시작하거나 순위를 화면에 띄울 때 나간다.
+  const names = (extra, features) => Object.keys(shown({ rouletteConfig: undefined, roulettes: [], ...extra }, features)).sort();
+  const two = { modules: [{ ...workspace.modules[0], status: 'CLOSED', published: true }], quizSets: [workspace.quizSets[0], { id: 's2', title: '깜짝 퀴즈', moduleIds: ['q1'] }],
+    liveStyle: { ...workspace.liveStyle, programs: { 'quizSet:s1': { guide: 'ㄱ' }, 'quizSet:s2': { title: '깜짝 상품' } } } };
+  const rank = { type: 'quizrank', setId: 's2' };
+  assert.deepEqual(names(two), ['quizSet:s1']);
+  assert.deepEqual(names({ ...two, quizLive: { active: false, phase: 'END', setId: 's2', moduleIds: ['q1'], index: 0, revision: 9 } }), ['quizSet:s1', 'quizSet:s2'], '끝난 퀴즈의 꾸미기는 남는다');
+  assert.deepEqual(names({ ...two, display: rank }), ['quizSet:s1', 'quizSet:s2']);
+  const tv = (display, extra = {}) => [{ id: 'tv', content: { kind: 'program', display }, ...extra }];
+  assert.deepEqual(names({ ...two, screens: tv(rank) }), ['quizSet:s1', 'quizSet:s2']);
+  assert.deepEqual(names({ ...two, screens: tv(rank, { revokedAt: '2026-12-29T00:00:00.000Z' }) }), ['quizSet:s1'], '끊은 TV는 띄운 것이 아니다');
+
+  // 팀 투표: 만들기만 한 것은 나가지 않는다. 설정이 없던 예전 행사는 그대로 보인다.
+  const vote = (extra) => names({ teams: [{ id: 't', name: '한 팀', order: 1 }], voteConfig: { pickCount: 1, status: 'CLOSED', resultsPublished: false }, liveStyle: { ...workspace.liveStyle, programs: { teamVote: { guide: '깜짝 투표' } } }, ...extra }, ['screen', 'poll']);
+  assert.deepEqual(vote({}), []);
+  for (const extra of [{ voteConfig: undefined }, { voteConfig: { pickCount: 1, status: 'OPEN' } }, { voteConfig: { pickCount: 1, status: 'CLOSED', resultsPublished: true } },
+    { votes: [{ id: 'v', participantId: 'p', picks: [] }] }, { display: { type: 'vote' } }, { screens: tv({ type: 'vote' }) }]) assert.deepEqual(vote(extra), ['teamVote'], JSON.stringify(extra));
 });
 
 nodeTest('public projection: only allowed style values and public files; other modules and secrets never appear', () => {
@@ -232,7 +251,8 @@ test('이벤트마다의 꾸미기: 룰렛은 돌림판 색과 버튼 글까지,
   await run('module.remove', { id: poll });
   await run('quiz.set.delete', { id: quiz.quizSet.id });
   assert.deepEqual(Object.keys(await programs()).sort(), ['quizAll', 'roulette'], '남은 이벤트의 꾸미기만 남는다');
-  await run('module.remove', { id: quiz.modules[0].id });
+  await run('module.delete', { ids: [quiz.modules[0].id] });
+  assert.deepEqual(Object.keys(await programs()), ['roulette'], '문제를 모두 지우면 퀴즈의 꾸미기도 지워진다');
   await run('roulette.delete', { expectedVersion: (await world.workspace(event)).rouletteConfigVersion });
   assert.deepEqual(await programs(), {});
 });

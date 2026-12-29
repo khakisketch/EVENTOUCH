@@ -147,6 +147,25 @@ test('고치기와 닫기는 그 룰렛에만 닿는다: 버전, 경품 고정, 
   assert.deepEqual((await phone(event)).roulettes.map((wheel) => [wheel.name, wheel.ended]), [['나중 룰렛', true]], '돌린 사람이 있는 룰렛만 끝난 것으로 남는다');
 });
 
+test('만들기만 한 첫 룰렛은 이름도 경품도 시간도 참가자에게 가지 않고, 열면 나간다', async () => {
+  const event = await world.event({ features: [], people: people(1) });
+  const [one] = event.participants;
+  const made = ok(await run(event, 'roulette.config.save-reviewed', { expectedVersion: 0, name: '깜짝 룰렛', status: 'DRAFT', startsAt: '2026-12-20T09:00:00+09:00', prizes: [gift('p1', '비밀 경품', 3)] }));
+  const first = { id: '', version: made.rouletteConfigVersion };
+  const unseen = async (who) => { const workspace = await phone(event, who); assert.doesNotMatch(JSON.stringify(workspace), /깜짝|비밀 경품|2026-12-20T09/); return workspace.rouletteView; };
+  const nothing = { ended: false, startsAt: null, endsAt: null, scheduleNeedsReview: false, open: false, prizes: [] };
+  for (const who of [one, null]) assert.deepEqual(await unseen(who), { status: 'DRAFT', ...nothing });
+  first.version = ok(await change(event, first, { status: 'CLOSED' })).rouletteConfigVersion;
+  assert.deepEqual(await unseen(one), { status: 'CLOSED', ...nothing }, '열지 않고 닫음으로 저장한 것도 같다');
+
+  const seen = async () => { const view = (await phone(event)).rouletteView; return [view.name, view.open, view.ended, view.prizes.map((prize) => prize.label)]; };
+  first.version = ok(await change(event, first, { status: 'OPEN' })).rouletteConfigVersion;
+  assert.deepEqual(await seen(), ['깜짝 룰렛', true, false, ['비밀 경품']]);
+  ok(await guest(event, one, 'roulette.spin'));
+  ok(await change(event, first, { status: 'CLOSED' }));
+  assert.deepEqual(await seen(), ['깜짝 룰렛', false, true, ['비밀 경품']], '돌린 사람이 있으면 닫은 뒤에도 보인다');
+});
+
 test('지우기: 돌린 기록은 함께 지우고 경품 지급 기록은 남긴다. 띄운 곳에서도 내린다', async () => {
   const event = await world.event({ features: [], people: people(2) });
   const [one] = event.participants;

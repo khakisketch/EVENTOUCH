@@ -303,12 +303,22 @@ function quizByQuestion(source) {
   return quizzes;
 }
 
-/** 진행 중이거나 문제가 이미 공개된 퀴즈 묶음의 꾸미기 이름표(server/live-style.js). */
-function publicQuizTargets(source, modules) {
+/** 지금 행사 대형 화면과 TV들이 띄우고 있는 것. */
+function shownDisplays(source) {
+  const contents = array(source.screens).filter((screen) => screen && !screen.deletedAt && !screen.revokedAt).map((screen) => object(screen.content));
+  return [object(source.display), ...contents.filter((content) => content.kind === 'program').map((content) => object(content.display))];
+}
+
+/** 꾸미기를 내보낼 퀴즈와 팀 투표의 이름표(server/live-style.js): 진행했거나 참가자에게 이미 보이는 것, 지금 화면에 띄운 것만. */
+function publicGroupTargets(source, modules, quizzes, voteConfig, teams) {
+  const shown = shownDisplays(source);
   const live = object(source.quizLive);
-  const asked = new Set(modules.filter((module) => module.type === 'quiz').map((module) => module.id));
-  const shown = array(source.quizSets).filter((set) => set && ((live.active === true && live.setId === set.id) || array(set.moduleIds).some((id) => asked.has(id))));
-  return [...shown.map((set) => `quizSet:${set.id}`), ...(asked.size || live.active === true ? ['quizAll'] : [])];
+  const asked = modules.filter((module) => module.type === 'quiz');
+  const sets = new Set([live.setId, ...asked.map((module) => object(quizzes.get(module.id)).id),
+    ...shown.filter((display) => display.type === 'quizrank').map((display) => display.setId)].filter(Boolean));
+  const vote = teams.length > 0 && (!voteConfig || voteConfig.status === 'OPEN' || voteConfig.resultsPublished ||
+    array(source.votes).length > 0 || shown.some((display) => display.type === 'vote'));
+  return [...[...sets].map((id) => `quizSet:${id}`), ...(asked.length || live.active === true ? ['quizAll'] : []), ...(vote ? ['teamVote'] : [])];
 }
 
 function publicModule(module, responses, attendeeId = null, nowMs = Date.now(), quizSet = null) {
@@ -658,6 +668,8 @@ function publicWheel(wheel, results, nowMs) {
   const stockGone = prizes.length > 0 && array(config.prizes).every((prize) => prize && prize.quantity !== null &&
     prize.quantity !== undefined && !(Number(prize.quantity) - (used.get(prize.id) || 0) > 0));
   const past = schedule.valid && schedule.end !== null && nowMs > schedule.end;
+  // Made but never opened: only that it is not open leaves the server, not its name, prizes or times.
+  if (status !== 'OPEN' && !used.size) return { status, ended: false, startsAt: null, endsAt: null, scheduleNeedsReview: false, open: false, prizes: [] };
   return {
     ...(wheel.name ? { name: text(wheel.name, 80) } : {}),
     status,
@@ -897,8 +909,7 @@ function publicWorkspace(value, event, participant = null) {
       ...modules.map((module) => module.id),
       ...(rouletteView && (rouletteView.status === 'OPEN' || rouletteView.ended) ? [liveStyleRules.wheelTarget('')] : []),
       ...roulettes.map((wheel) => liveStyleRules.wheelTarget(wheel.id)),
-      ...publicQuizTargets(source, modules),
-      ...(teams.length ? ['teamVote'] : []),
+      ...publicGroupTargets(source, modules, quizzes, voteConfig, teams),
     ])) : null,
     drawStyle: allowedFeatures.has('draw') ? publicDrawStyle(source.drawStyle) : null,
     lucky: ownLucky ? pick(ownLucky, ['number', 'at']) : null,
