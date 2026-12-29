@@ -57,7 +57,7 @@ const SECTIONS: readonly DocumentSection[] = [
           <li><strong>내리기.</strong> 진행하던 자리에서 &ldquo;내리기&rdquo;를 누릅니다. 공지사항을 TV에서 내려도 참가자 휴대폰에는 그대로 남습니다.</li>
           <li><strong>가지고 있는 PPT로 화면 만들기.</strong> &ldquo;이벤트 만들기&rdquo;에서 &ldquo;직접 꾸민 화면&rdquo;을 고르고 &ldquo;PPT나 그림으로 만들기&rdquo;를 누릅니다. PPT와 PDF는 한 쪽이, 그림은 한 장이 화면 하나가 됩니다. 캔바와 미리캔버스에서 내려받은 파일도 됩니다. PPT가 조금 다르게 보이면 PowerPoint에서 PDF로 저장해 올립니다. PDF는 그대로 나옵니다.</li>
           <li><strong>화면 꾸미기.</strong> 이벤트 카드의 &ldquo;⋯&rdquo;에서 &ldquo;화면 꾸미기&rdquo;를 누르면 그 이벤트의 배경, 글자색, 안내 글을 바꿉니다. 룰렛은 돌림판 색도 바꿀 수 있고, 참가자 휴대폰에도 같은 모습으로 나옵니다.</li>
-          <li><strong>경품 지급.</strong> 추첨에서 당첨된 사람은 &ldquo;이벤트&rdquo;의 &ldquo;경품 지급&rdquo;에 모입니다. &ldquo;티켓 QR 찍기&rdquo;로 참가자의 티켓 QR을 찍으면 받을 경품이 바로 나옵니다. 경품을 건네고 &ldquo;수령 처리&rdquo;를 누릅니다.</li>
+          <li><strong>경품 지급.</strong> 추첨에서 당첨된 사람은 &ldquo;이벤트&rdquo;의 &ldquo;경품 지급&rdquo;에 모입니다. 당첨된 사람의 휴대폰에는 행사장 화면이 이름을 보여 준 다음 축하 창이 뜨고, 받은 상품과 받는 방법이 나옵니다. &ldquo;티켓 QR 찍기&rdquo;로 참가자의 티켓 QR을 찍으면 받을 경품이 바로 나옵니다. 경품을 건네고 &ldquo;수령 처리&rdquo;를 누릅니다.</li>
         </ul>
       </>
     ),
