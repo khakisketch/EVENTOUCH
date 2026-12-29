@@ -54,10 +54,9 @@ export const FILE_MAX = 8 * 1024 * 1024;
 const TYPES: Record<string, string> = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp" };
 /** 파일 종류를 알려 주지 않는 브라우저에서는 이름으로 안다. */
 export const photoType = (file: { type: string; name: string }): string => file.type || TYPES[file.name.split(".").pop()?.toLowerCase() ?? ""] || "";
-/** 올릴 수 없는 까닭. 올릴 수 있으면 빈 글자. */
+/** 올릴 수 없는 까닭. 올릴 수 있으면 빈 글자. 큰 사진은 까닭이 아니다: 올리기 직전에 한도에 맞춰 줄인다(UploadSteps). */
 export function fileProblem(file: { type: string; name: string; size: number }): string {
   if (!Object.values(TYPES).includes(photoType(file))) return "JPG·PNG·WebP 사진만 올릴 수 있습니다";
-  if (file.size > FILE_MAX) return `8MB까지 올릴 수 있습니다 (이 사진은 ${(file.size / 1024 / 1024).toFixed(1)}MB)`;
   return file.size ? "" : "빈 파일입니다";
 }
 /** 끝난 일 한 줄. stopped = 그만 올리기를 눌렀다. */

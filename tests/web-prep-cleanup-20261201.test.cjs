@@ -25,9 +25,12 @@ test('잘못되거나 찾을 수 없는 handoff도 돌아갈 링크를 남긴다
   assert.match(src, /if \(at < 0\) \{ setHandoffReturn\(\{ \.\.\.returnTo, moduleId: null \}\); setHandoffNotice\("요청한 참여 프로그램을 찾을 수 없습니다\./u);
 });
 
-test('사진을 올릴 수 없을 때 형식과 용량 한도를 화면에 직접 말한다', () => {
-  assert.match(read('photos/UploadSteps.tsx'), /JPG·PNG·WebP 사진을 한 장에 8MB까지 올릴 수 있습니다\./u);
+// 2026-12-29 (owner): 큰 사진은 "8MB까지"라며 돌려보내지 않고 화면이 줄여서 올린다.
+test('올릴 수 없는 형식은 화면에 직접 말하고, 큰 사진은 스스로 줄여서 올린다', () => {
+  const steps = read('photos/UploadSteps.tsx');
+  assert.match(steps, /JPG·PNG·WebP 사진을 여러 장 한 번에 고를 수 있습니다\. 큰 사진은 알맞게 줄여서 올립니다\./u);
+  assert.match(steps, /const file = await fitPicture\(pick\.file, \{ max: FILE_MAX, webp: true, photo: true \}\);\s*mark\(pick\.id, \{ file \}\);/u, 'the smaller file is kept: a retry sends the same bytes under the same request number');
   const model = read('photos/photo-model.ts');
   assert.match(model, /"JPG·PNG·WebP 사진만 올릴 수 있습니다"/u);
-  assert.match(model, /`8MB까지 올릴 수 있습니다 \(이 사진은 /u, 'a picture that is too big says how big it is');
+  assert.doesNotMatch(model, /8MB까지/u, 'nobody is sent away to shrink a photo by hand');
 });

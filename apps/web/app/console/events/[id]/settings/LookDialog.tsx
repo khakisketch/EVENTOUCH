@@ -136,7 +136,7 @@ export default function LookDialog({ eventId, eventName, eventSlug, event, works
   if (detail === "tv") {
     return (
       <StepDialog stepKey="look-tv" question="행사장 TV 자세한 설정" sub="모든 이벤트 화면에 함께 쓰는 제목, 안내 문구, 칸 모양입니다. 이벤트 하나만 다르게 하려면 「이벤트 진행」에서 그 이벤트의 ⋯를 누르고 「화면 꾸미기」를 고르세요." form={false} wide onBack={() => setDetail("")} onClose={onClose}>
-        <LiveStyleEditor eventId={eventId} eventName={eventName} eventSlug={eventSlug} modules={[]} stored={parseStoredLiveStyle(workspace.liveStyle)} initialScope="default" disabled={settling} legacyNote={null} onSaved={() => onSaved("")} onClose={onClose} />
+        <LiveStyleEditor eventId={eventId} eventName={eventName} eventDate={typeof event.date === "string" ? event.date : ""} eventSlug={eventSlug} modules={[]} stored={parseStoredLiveStyle(workspace.liveStyle)} initialScope="default" disabled={settling} legacyNote={null} onSaved={() => onSaved("")} onClose={onClose} />
       </StepDialog>
     );
   }

@@ -8,10 +8,10 @@ import { useConsoleDraftGuard } from "../../../console-draft-guard";
 import { CheckIcon, ImageIcon, XIcon } from "../../../console-ui/ConsoleIcons";
 import StepDialog, { type StepAction, type StepQuit } from "../../../console-ui/StepDialog";
 import { StepChoice, StepList } from "../../../console-ui/StepParts";
-import { uploadEventFile } from "../event-files";
+import { fitPicture, uploadEventFile } from "../event-files";
 import { friendlyError } from "../live-board/live-board-model";
 import { useRunCommand } from "../live-board/use-run-command";
-import { SECTIONS, countWords, fileProblem, photoType, photosIn, sectionName, uploadedWords, type FieldFacts, type Section } from "./photo-model";
+import { FILE_MAX, SECTIONS, countWords, fileProblem, photoType, photosIn, sectionName, uploadedWords, type FieldFacts, type Section } from "./photo-model";
 import styles from "./photos.module.css";
 
 /** 구역을 이미 아는 채로(사진을 끌어 놓았을 때) 시작할 수도 있다. */
@@ -79,8 +79,14 @@ export default function UploadSteps({ eventId, facts, start, onClose, onChanged,
   /** 한 장: 파일을 올리고 그 구역에 적는다. 파일이 이미 올라갔으면 적는 것만 다시 한다. */
   const one = async (pick: Pick, to: Section): Promise<string> => {
     try {
-      const fileId = pick.fileId || (await uploadEventFile(eventId, pick.file, pick.id)).fileId;
-      mark(pick.id, { fileId });
+      let { fileId } = pick;
+      if (!fileId) {
+        // 한도보다 큰 사진은 여기서 줄인다. 다시 올릴 때 같은 번호로 같은 파일을 보내야 해서 줄인 것을 들고 있는다.
+        const file = await fitPicture(pick.file, { max: FILE_MAX, webp: true, photo: true });
+        mark(pick.id, { file });
+        fileId = (await uploadEventFile(eventId, file, pick.id)).fileId;
+        mark(pick.id, { fileId });
+      }
       const outcome = await send("evidence.photo.add", { section: to, image: { fileId } });
       return outcome.ok ? "" : outcome.uncertain ? "올라갔는지 확인하지 못했습니다" : friendlyError(outcome.status, outcome.code, outcome.message);
     } catch (error) {
@@ -118,7 +124,7 @@ export default function UploadSteps({ eventId, facts, start, onClose, onChanged,
   let back: (() => void) | undefined;
   if (step === "choose") {
     question = `「${name}」 사진을 골라 주세요`;
-    sub = "JPG·PNG·WebP 사진을 한 장에 8MB까지 올릴 수 있습니다. 여러 장을 한 번에 골라도 됩니다.";
+    sub = "JPG·PNG·WebP 사진을 여러 장 한 번에 고를 수 있습니다. 큰 사진은 알맞게 줄여서 올립니다.";
     primary = { label: "사진 고르기", onPress: choose };
     back = () => setStep("where");
   } else if (step === "check") {

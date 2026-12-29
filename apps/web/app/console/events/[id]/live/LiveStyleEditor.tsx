@@ -13,6 +13,8 @@ import ConsoleFormActions from "../../../console-ui/ConsoleFormActions";
 import DeviceFrame from "../../../console-ui/DeviceFrame";
 import { consoleFetch } from "../../../../../lib/console-api";
 import { lowQuizContrast } from "../../../../../lib/quiz-answer";
+import { uploadPicture } from "../event-files";
+import { FilePick } from "../look-parts";
 import DisplayBoard from "../../../../screen/[slug]/DisplayBoard";
 import { EMPTY_LOOK, lookPatch, parseStoredLiveStyle, previewPayload, sameLook, type LiveStyleDraft, type LiveStyleStored, type PreviewScene } from "./look-model";
 import styles from "./live-style.module.css";
@@ -20,7 +22,6 @@ import styles from "./live-style.module.css";
 export type StyleModule = { id: string; title: string; type: string };
 
 const HEX = /^#[0-9a-f]{6}$/i;
-const IMAGE_MAX = 499999;
 const TYPE_LABEL: Record<string, string> = { draw: "럭키드로우", quiz: "퀴즈", poll: "투표", qa: "질문", survey: "설문", photo: "사진", board: "게시판" };
 const SCENES: PreviewScene["type"][] = ["draw", "quiz", "poll", "qa", "survey"];
 
@@ -45,8 +46,8 @@ export function LiveStylePreview({ eventId, eventName, eventDate = "", eventSlug
   );
 }
 
-export default function LiveStyleEditor({ eventId, eventName, eventSlug, modules, stored, initialScope, disabled, legacyNote, onSaved, onClose }: {
-  eventId: string; eventName: string; eventSlug: string; modules: StyleModule[]; stored: LiveStyleStored; initialScope: string; disabled: boolean;
+export default function LiveStyleEditor({ eventId, eventName, eventDate, eventSlug, modules, stored, initialScope, disabled, legacyNote, onSaved, onClose }: {
+  eventId: string; eventName: string; eventDate?: string; eventSlug: string; modules: StyleModule[]; stored: LiveStyleStored; initialScope: string; disabled: boolean;
   /** Names the older draw style / quiz colors that still apply where nothing here is set. */
   legacyNote: string | null;
   onSaved: () => void; onClose: () => void;
@@ -76,20 +77,11 @@ export default function LiveStyleEditor({ eventId, eventName, eventSlug, modules
   async function chooseFile(key: "logo" | "bgImage", file: File | undefined) {
     if (!file) return;
     setMessage(null);
-    if (!["image/png", "image/jpeg"].includes(file.type)) { setMessage({ tone: "error", text: "JPG 또는 PNG 이미지만 올릴 수 있습니다." }); return; }
-    if (file.size > IMAGE_MAX) { setMessage({ tone: "error", text: "이미지는 500KB보다 작아야 합니다." }); return; }
     setBusy(true);
     try {
-      const response = await consoleFetch(`/api/events/${encodeURIComponent(eventId)}/files?name=${encodeURIComponent(file.name)}&commandId=${encodeURIComponent(randomId("livestyle-file"))}`,
-        { method: "POST", headers: { "content-type": file.type }, body: file });
-      const data = (await response.json().catch(() => null)) as { file?: { fileId?: unknown; name?: unknown }; error?: unknown } | null;
-      const fileId = typeof data?.file?.fileId === "string" ? data.file.fileId : "";
-      if (!response.ok || !/^[A-Za-z0-9_-]{1,160}$/.test(fileId)) {
-        setMessage({ tone: "error", text: typeof data?.error === "string" ? data.error : "이미지를 올리지 못했습니다. 다시 시도하세요." });
-        return;
-      }
-      set(key, { fileId, name: typeof data?.file?.name === "string" ? data.file.name : file.name });
-    } catch { setMessage({ tone: "error", text: "이미지를 올리지 못했습니다. 연결을 확인하세요." }); } finally { setBusy(false); }
+      const { fileId, name } = await uploadPicture(eventId, file);
+      set(key, { fileId, name });
+    } catch (problem) { setMessage({ tone: "error", text: problem instanceof Error ? problem.message : "사진을 올리지 못했습니다." }); } finally { setBusy(false); }
   }
 
   async function send(payload: Record<string, unknown>, done: string) {
@@ -139,11 +131,13 @@ export default function LiveStyleEditor({ eventId, eventName, eventSlug, modules
       </div>
     </div>
   );
-  const imageField = (id: string, label: string, key: "logo" | "bgImage") => (
+  const imageField = (label: string, name: string, key: "logo" | "bgImage") => (
     <div className={styles.field}>
-      <label htmlFor={id}>{label}</label>
-      <input id={id} type="file" accept="image/png,image/jpeg" disabled={disabled || busy} onChange={(event) => { void chooseFile(key, event.target.files?.[0]); event.target.value = ""; }} />
-      {draft[key] ? <p className={styles.hint}>{draft[key]?.name || "올린 이미지"} <ProductButton type="button" variant="ghost" disabled={disabled || busy} onClick={() => set(key, null)}>이미지 빼기</ProductButton></p> : <p className={styles.hint}>JPG·PNG, 500KB 미만</p>}
+      <strong>{label}</strong>
+      {draft[key] ? <p className={styles.hint}>{draft[key]?.name || "올린 사진"}</p> : null}
+      <FilePick name={name} label={draft[key] ? "사진 바꾸기" : "사진 고르기"} disabled={disabled || busy} onPick={(file) => void chooseFile(key, file)}>
+        {draft[key] ? <ProductButton type="button" variant="ghost" disabled={disabled || busy} onClick={() => set(key, null)}>빼기</ProductButton> : null}
+      </FilePick>
     </div>
   );
 
@@ -164,7 +158,7 @@ export default function LiveStyleEditor({ eventId, eventName, eventSlug, modules
             <option value="draw">럭키드로우 장면</option><option value="poll">투표 장면</option><option value="quiz">퀴즈 장면</option><option value="idle">안내 장면</option>
           </ProductSelect>
         ) : null}
-        <LiveStylePreview eventId={eventId} eventName={eventName} eventSlug={eventSlug} scene={scene} stored={saved} scope={scope} draft={draft} maxDisplayWidth={520} caption="행사장 화면 미리보기 (저장 전 모습)" />
+        <LiveStylePreview eventId={eventId} eventName={eventName} eventDate={eventDate} eventSlug={eventSlug} scene={scene} stored={saved} scope={scope} draft={draft} maxDisplayWidth={520} caption="행사장 화면 미리보기 (저장 전 모습)" />
       </div>
 
       <div className={styles.field}>
@@ -175,14 +169,14 @@ export default function LiveStyleEditor({ eventId, eventName, eventSlug, modules
         <label htmlFor="live-style-guide">안내 문구 (최대 80자)</label>
         <input id="live-style-guide" type="text" maxLength={80} value={draft.guide} disabled={disabled || busy} onChange={(event) => set("guide", event.target.value)} placeholder="제목 아래에 한 줄로 보입니다" />
       </div>
-      {imageField("live-style-logo", "로고 (왼쪽 위)", "logo")}
+      {imageField("로고 (왼쪽 위)", "로고", "logo")}
       <div className={styles.grid}>
         {colorField("live-style-text", "글자색", "textColor")}
         {colorField("live-style-bg", "배경색", "bgColor")}
         {colorField("live-style-accent", "칸·강조색", "accentColor")}
       </div>
       {lowContrast ? <p className={styles.hint} role="status">고른 글자색은 이 배경에서 읽히지 않아, 화면에는 잘 읽히는 색으로 나옵니다.</p> : null}
-      {imageField("live-style-bgimage", "배경 이미지", "bgImage")}
+      {imageField("배경 사진", "배경", "bgImage")}
       <ConsoleChoiceGroup id="live-style-shape" label="칸 모양" value={draft.cellShape} disabled={disabled || busy}
         onChange={(value) => set("cellShape", value as LiveStyleDraft["cellShape"])}
         options={[{ value: "", label: "원래대로" }, { value: "round", label: "둥글게" }, { value: "square", label: "각지게" }]} />

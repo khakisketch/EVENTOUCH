@@ -1,9 +1,8 @@
 /* 화면 꾸미기 서랍: 콘솔 밝은 면. 한 줄 필드, 작은 미리보기, 44px 이상 조작. */
 .editor { display: grid; gap: var(--s4); min-width: 0; }
 .field { display: grid; gap: var(--s1); min-width: 0; }
-.field label { font-size: var(--text-sm); font-weight: var(--fw-strong); word-break: keep-all; }
+.field label, .field > strong { font-size: var(--text-sm); font-weight: var(--fw-strong); word-break: keep-all; }
 .field input[type="text"] { min-height: 44px; }
-.field input[type="file"] { min-height: 44px; }
 .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--s3); }
 .colorRow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); }
 .colorRow input[type="color"] { width: 56px; min-height: 44px; padding: 0; }

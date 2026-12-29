@@ -15,6 +15,8 @@ export type FitOptions = {
   keepClear?: "png" | "webp";
   // A picture that fills a TV: up to 1920 px, as WEBP where the browser can write it, so small letters stay sharp.
   sharp?: boolean;
+  // A camera photo the client keeps (report, print, ZIP): only as small as the limit needs, up to 4096 px.
+  photo?: boolean;
 };
 
 // "200KB" / "600KB" for a byte limit, "3.5MB" for a file size.
@@ -75,9 +77,9 @@ export async function fitImage(file: File, maxBytes = NOTICE_IMAGE_MAX_BYTES, op
       }
     }
     const type = options.keepClear && file.type !== "image/jpeg" && isClear(bitmap) ? `image/${options.keepClear}` : "image/jpeg";
-    const sizes = tight ? [1280, 1024, 800, 640, 480] : type === "image/jpeg" ? [1600, 1280, 1024, 800] : [1600, 1280, 1024, 800, 640, 480, 320];
+    const sizes = options.photo ? [4096, 3200, 2560, 1920] : tight ? [1280, 1024, 800, 640, 480] : type === "image/jpeg" ? [1600, 1280, 1024, 800] : [1600, 1280, 1024, 800, 640, 480, 320];
     // PNG has no quality to turn down: only its size can shrink.
-    const qualities = type === "image/png" ? [1] : tight ? [0.8, 0.7, 0.6, 0.5, 0.4] : [0.86, 0.74, 0.62];
+    const qualities = type === "image/png" ? [1] : options.photo ? [0.92, 0.84] : tight ? [0.8, 0.7, 0.6, 0.5, 0.4] : [0.86, 0.74, 0.62];
     for (const longest of sizes) {
       const scale = Math.min(1, longest / Math.max(bitmap.width, bitmap.height));
       const canvas = document.createElement("canvas");

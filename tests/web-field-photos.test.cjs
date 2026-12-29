@@ -49,7 +49,7 @@ test('올릴 수 없는 파일은 까닭을 말하고, 종류를 모르는 파�
   assert.equal(model.fileProblem(file('a.webp', 'image/webp', EVIDENCE_MAX_BYTES)), '');
   assert.match(model.fileProblem(file('a.heic', 'image/heic')), /JPG·PNG·WebP/u);
   assert.match(model.fileProblem(file('이름만', '')), /JPG·PNG·WebP/u);
-  assert.match(model.fileProblem(file('big.png', 'image/png', 9 * 1024 * 1024)), /8MB까지.*9\.0MB/u);
+  assert.equal(model.fileProblem(file('big.png', 'image/png', 90 * 1024 * 1024)), '', 'a camera photo over the limit is shrunk, not refused');
   assert.equal(model.fileProblem(file('빈.png', 'image/png', 0)), '빈 파일입니다');
 });
 
@@ -61,7 +61,7 @@ test('끝난 일은 올린 만큼만 말한다', () => {
 
 test('다시 올려도 같은 사진이 두 번 저장되지 않는다: 파일과 기록이 처음 번호를 그대로 쓴다', () => {
   const steps = readWeb(`${EVENT}/photos/UploadSteps.tsx`);
-  assert.match(steps, /pick\.fileId \|\| \(await uploadEventFile\(eventId, pick\.file, pick\.id\)\)\.fileId/u);
+  assert.match(steps, /let \{ fileId \} = pick;\s*if \(!fileId\) \{[\s\S]{0,400}fileId = \(await uploadEventFile\(eventId, file, pick\.id\)\)\.fileId;\s*mark\(pick\.id, \{ fileId \}\);/u);
   assert.match(readWeb(`${EVENT}/event-files.ts`), /uploadEventFile\(eventId: string, file: File, commandId = randomCommandId\(\)\)/u);
   assert.match(readWeb(`${EVENT}/live-board/use-run-command.ts`), /confirmsEvidenceCommand\(command, commandId, payload, data\)/u);
 });

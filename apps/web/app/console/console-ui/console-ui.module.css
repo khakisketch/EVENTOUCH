@@ -1091,6 +1091,7 @@
     grid-template-areas: "title" "sections" "desc" "actions" "badges";
     grid-template-rows: var(--control-min-size) auto auto auto auto;
   }
+  .pageHeader[data-actions="below"]:has(.pageSections:not(:empty)) .pageIdentity h1 { line-height: var(--control-min-size); }
 }
 
 /* 텍스트가 붙은 새로고침(01 행사 홈 머리): 아이콘 + 「11:42 기준 새로고침」, 44px 이상. */
