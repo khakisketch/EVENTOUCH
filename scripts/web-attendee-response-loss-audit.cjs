@@ -68,7 +68,7 @@ async function main() {
     };
     const pendingPhotoSection = await openKind('사진 공유', '승인 대기 사진 확인');
     stage = 'pending photo';
-    await pendingPhotoSection.getByText('내가 올린 사진 1장을 운영자가 확인하고 있습니다', { exact: true }).waitFor();
+    await pendingPhotoSection.getByText('내 사진 1장은 운영자가 확인하고 있습니다', { exact: true }).waitFor();
     await page.waitForLoadState('networkidle');
     const brokenPendingImages = await pendingPhotoSection.locator('img').evaluateAll(images => images.filter(image => image.complete && image.naturalWidth === 0).length);
     assert.equal(brokenPendingImages, 0, 'an unavailable PENDING photo must render its fallback, not a broken image');

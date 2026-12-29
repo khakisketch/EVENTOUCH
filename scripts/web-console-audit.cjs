@@ -2003,7 +2003,7 @@ async function main() {
         await phone.goto(`${baseUrl}/event/${encodeURIComponent(fixture.slug)}/home?view=roulette&wheel=${encodeURIComponent(wheel.id)}&from=program`, { waitUntil: 'networkidle', timeout: 30000 });
         const start = phone.getByRole('button', { name: /^행운!/ });
         await start.waitFor();
-        const card = await phone.getByRole('list', { name: '룰렛 경품 목록' }).evaluate((node) => {
+        const card = await phone.locator('[data-wheel-rotor]').evaluate((node) => {
           for (let at = node.parentElement; at; at = at.parentElement) { const color = getComputedStyle(at).backgroundColor; if (!/^rgba\(.*, 0\)$/.test(color)) return color; }
           return 'none';
         });

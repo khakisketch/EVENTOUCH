@@ -17,7 +17,7 @@ import { buildStampBoard, stampAlertFor, stampChipFor, stampUnavailableMessage }
 import AttendeeHomeLanding, { HOME_MENUS, PLAY_KEYS, playMenuKeys, type HomeMenuKey, type HomeOff } from "./AttendeeHomeLanding";
 import { PLAY_ROWS, PROGRAM_KINDS, PROGRAM_STATE_WORD, featureUnavailableMenus, programState, publicEventRows } from "../../../../lib/attendee-home-extras";
 import { attendeeWheels, wheelResult, wheelState, wheelToShow, type AttendeeWheel, type WheelResult as RouletteResult } from "../../../../lib/attendee-wheels";
-import { wheelLook, type WheelLook } from "../../../../lib/wheel-look";
+import { wheelLook, wheelScreen, type WheelLook } from "../../../../lib/wheel-look";
 import { koreaClock, parseHomeSessions, type HomeEventTime, type HomeSession } from "../../../../lib/attendee-now";
 import { parseHomePhotos, type HomePhoto, type HomeStyle } from "../../../../lib/attendee-home";
 import { homeSurfaceStyle } from "../../../../lib/home-surface";
@@ -1277,16 +1277,21 @@ export default function HomeShell({ slug }: { slug: string }) {
 
   const shownWheel = activeTab === "roulette" ? wheelToShow(state.wheels, wheelId) : null;
   const wheelForm = shownWheel?.id ? `roulette:${shownWheel.id}` : "roulette";
+  const shownWheelLook = shownWheel ? wheelLook(state.liveStyle, shownWheel.id) : null;
   const activeMenu = activeTab === "application" ? { label: "신청 정보" } : activeTab ? HOME_MENUS.find((menu) => menu.key === activeTab) ?? null : null;
+  /** The one line at the top: a roulette says its own name (or the one its look gives it). */
+  const screenTitle = shownWheelLook?.title || shownWheel?.name || activeMenu?.label;
 
   // a1 white ground unless the agency picked a ground color (a2); the same look as the landing.
   const homeDesign = activeTab === null || activeTab === "qr" || activeTab === "application";
   // The ticket and the application read like the home (2026-12-10): the untouched sky-blue default
   // becomes the home's quiet grey; a ground the operator picked stays on all three.
   const look = homeDesign ? homeLook(state.homeStyle, state.accent) : { color: state.accent, mode: "a1" as const, ground: null };
+  // A roulette with a wheel to show lies on its own ground, edge to edge (owner 2026-12-29).
+  const surface = homeDesign && look.mode !== "a1" ? homeSurfaceStyle(state.homeStyle) : state.hasTicket && shownWheel?.prizes.length && !state.unavailable.includes("roulette") ? wheelScreen(shownWheelLook) : undefined;
   return (
     <SignupContext.Provider value={state.signup}>
-    <AttendeeSurface as="main" id="main-content" tabIndex={-1} color={look.color ?? undefined} mode={look.mode} ground={look.ground} className={styles.homePage} data-home-view={activeTab ?? "home"} style={homeDesign && look.mode !== "a1" ? homeSurfaceStyle(state.homeStyle) : undefined}>
+    <AttendeeSurface as="main" id="main-content" tabIndex={-1} color={look.color ?? undefined} mode={look.mode} ground={look.ground} className={styles.homePage} data-home-view={activeTab ?? "home"} style={surface}>
       {recovery}
       {activeTab === null ? (
         <AttendeeHomeLanding
@@ -1320,9 +1325,9 @@ export default function HomeShell({ slug }: { slug: string }) {
       ) : (
         <>
           {/* Every screen, the ticket too, leaves by the ← at the top (and the browser's back). */}
-          <AttendeeTopBar title={activeMenu?.label ?? state.eventName} titleId={SCREEN_TITLE} backLabel={`${backTarget.moved} 돌아가기`} onBack={returnToMenu} />
+          <AttendeeTopBar title={screenTitle ?? state.eventName} titleId={SCREEN_TITLE} backLabel={`${backTarget.moved} 돌아가기`} onBack={returnToMenu} />
 
-          <section className={styles.tabPanel} id={`menu-${activeTab}`} aria-label={activeMenu?.label}>
+          <section className={styles.tabPanel} id={`menu-${activeTab}`} aria-label={screenTitle}>
         {state.refreshFailed && (activeTab === "vote" || activeTab === "roulette") && (
           <AttendeeStateMessage kind="info" icon="refresh" title="최신 상태를 확인하지 못했습니다. 연결을 확인하고 다시 시도하세요." action={{ label: "다시 시도", onClick: refresh }} className={styles.refreshNotice} />
         )}
@@ -1381,7 +1386,9 @@ export default function HomeShell({ slug }: { slug: string }) {
             slug={slug}
             hasTicket={state.hasTicket}
             wheel={shownWheel}
-            look={shownWheel ? wheelLook(state.liveStyle, shownWheel.id) : null}
+            look={shownWheelLook}
+            rewards={state.rewards}
+            wheels={state.wheels}
             gone={!shownWheel && wheelId !== null}
             serverClock={state.serverClock}
             pending={Boolean(pendingCommands[`${slug}:${wheelForm}`])}
@@ -1420,7 +1427,7 @@ export default function HomeShell({ slug }: { slug: string }) {
             }}
           />
         )}
-        {(activeTab === "roulette" || activeTab === "stamp") && !state.unavailable.includes(activeTab) ? <PersonalRewards rewards={state.rewards} /> : null}
+        {activeTab === "stamp" && !state.unavailable.includes(activeTab) ? <PersonalRewards rewards={state.rewards} /> : null}
         {activeTab === "vote" && !state.unavailable.includes(activeTab) && (
           <VoteTab
             slug={slug}
@@ -1704,6 +1711,8 @@ function RouletteTab({
   hasTicket,
   wheel,
   look,
+  rewards,
+  wheels,
   gone,
   serverClock,
   pending,
@@ -1713,6 +1722,8 @@ function RouletteTab({
   hasTicket: boolean;
   wheel: AttendeeWheel | null;
   look: WheelLook | null;
+  rewards: RewardEntitlement[];
+  wheels: AttendeeWheel[];
   /** The address names a roulette that is not there: it was removed, or closed before anybody spun it. */
   gone: boolean;
   serverClock: ServerClock | null;
@@ -1797,15 +1808,23 @@ function RouletteTab({
   if (!hasTicket) return <NeedTicket slug={slug} />;
 
   const result = revealed ?? (spinning ? null : wheel?.result ?? null);
-  const open = wheel?.open === true;
+  const waiting = gone ? "이 룰렛은 끝났거나 아직 열리지 않았습니다." : rouletteWaitingMessage(wheel, serverClock);
+  // A prize won on a roulette is said on that roulette's own screen; the rest of the attendee's prizes are listed.
+  const others = <PersonalRewards rewards={rewards.filter((reward) => !wheels.some((item) => item.result?.rewardId === reward.id))} />;
+  if (!wheel?.prizes.length && !result) return <div className={styles.statePanel}><AttendeeStateMessage kind="empty" title={waiting} />{others}</div>;
 
   return (
-    <section className={styles.roulettePanel}>
-      <RouletteCard name={wheel?.name ?? ""} prizes={wheel?.prizes ?? []} look={look} result={result} settlingResult={settlingResult} spinning={spinning} open={open} pending={pending}
-        waiting={gone ? "이 룰렛은 끝났거나 아직 열리지 않았습니다." : rouletteWaitingMessage(wheel, serverClock)} error={error} onSpin={() => void spin()}
-        onSettled={() => { if (settlingResult) finishSpin(settlingResult); }} />
-    </section>
+    <RouletteCard prizes={wheel?.prizes ?? []} look={look} result={result} resultNote={result?.noReward ? "참여해 주셔서 고맙습니다." : rewardNote(rewards.find((reward) => reward.id === result?.rewardId)?.status ?? "READY")}
+      settlingResult={settlingResult} spinning={spinning} open={wheel?.open === true} pending={pending} waiting={waiting} error={error} onSpin={() => void spin()} onSettled={() => { if (settlingResult) finishSpin(settlingResult); }}>
+      {others}
+    </RouletteCard>
   );
+}
+
+/** What the attendee does with a prize now. */
+function rewardNote(status: string): string {
+  if (status === "READY") return "경품 지급 데스크에서 티켓 QR을 보여 주세요.";
+  return status === "RECEIVED" ? "경품을 받았습니다." : status === "CANCELLED" ? "취소된 경품입니다. 현장 운영자에게 문의하세요." : "운영자가 확인하고 있습니다.";
 }
 
 const ROULETTE_SPIN_MS = 3400;
@@ -1835,8 +1854,8 @@ function PersonalRewards({ rewards }: { rewards: RewardEntitlement[] }) {
 
 function rouletteWaitingMessage(config: AttendeeWheel | null, serverClock: ServerClock | null): string {
   // A roulette the operator never set up (no prizes) is 준비 중, not 종료: 2026-12-17 its row shows as soon as 추첨 is on.
-  if (!config || config.status === "DRAFT" || (config.status === "CLOSED" && !config.prizes.length)) return "룰렛은 아직 준비 중입니다. 운영자가 경품과 시간을 설정하면 이 화면에서 확인할 수 있습니다.";
-  if (config.status === "CLOSED") return "룰렛 운영이 종료되었습니다. 이미 참여했다면 당첨 결과는 계속 확인할 수 있습니다.";
+  if (!config || config.status === "DRAFT" || (config.status === "CLOSED" && !config.prizes.length)) return "룰렛은 아직 준비 중입니다.";
+  if (config.status === "CLOSED") return "룰렛 운영이 종료되었습니다.";
   if (config.scheduleNeedsReview) return "룰렛 운영 시간을 확인하고 있습니다. 현장 운영자에게 문의하세요.";
   const reading = readServerClock(serverClock);
   if (!reading) return "룰렛 운영 상태를 확인하고 있습니다. 잠시 후 다시 확인하세요.";

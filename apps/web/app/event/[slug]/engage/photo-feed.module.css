@@ -1,35 +1,58 @@
-/* 행사 사진(소유자 시안 1, 2026-12-29): 사진 한 장이 화면 폭을 채우고, 아래 가운데에 올린 사람과 설명이 온다. */
+/* 행사 사진(소유자 시안 1, 2026-12-29): 한 화면에 사진 한 장, 아래 가운데에 올린 사람과 설명, 그 아래 점. */
 .page {
   display: grid;
-  gap: var(--s4);
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s3);
 }
 
 .note {
   margin: 0;
   color: var(--muted);
   font-size: var(--small);
+  text-align: center;
 }
 
+/* --around는 사진 말고 세로로 드는 자리(제목 줄, 이름, 설명 두 줄, 점, 아래 메뉴)다. 점까지 한 화면에 들어와 위아래로 움직이지 않고 본다. */
+.gallery {
+  --around: calc(268px + env(safe-area-inset-bottom, 0px));
+  --photo: clamp(240px, calc(100svh - var(--around)), 500px);
+  position: relative;
+  margin-inline: calc(var(--attendee-pad, 0px) * -1);
+}
+.note ~ .gallery { --around: calc(300px + env(safe-area-inset-bottom, 0px)); }
+:global(body:has([data-attendee-spotlight])) .gallery { --around: calc(336px + env(safe-area-inset-bottom, 0px)); }
+
 .feed {
-  display: grid;
-  gap: var(--s6);
+  display: flex;
   margin: 0;
   padding: 0;
+  overflow: auto hidden;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
   list-style: none;
 }
 
+.feed::-webkit-scrollbar { display: none; }
+
 .feed li {
+  box-sizing: border-box;
+  flex: 0 0 100%;
   min-width: 0;
+  padding-inline: var(--attendee-pad, 0px);
+  scroll-snap-align: center;
+  scroll-snap-stop: always;
   text-align: center;
 }
 
 .frame {
   display: block;
   width: 100%;
+  height: var(--photo);
   padding: 0;
   overflow: hidden;
   border: 0;
-  border-radius: var(--r-card);
+  border-radius: calc(var(--r-card) + var(--s2));
   background: var(--surface-muted);
   color: var(--muted);
   font-size: var(--small);
@@ -39,13 +62,13 @@
 .frame img {
   display: block;
   width: 100%;
-  aspect-ratio: 4 / 5;
+  height: 100%;
   object-fit: cover;
 }
 
 .frame:focus-visible {
   outline: 3px solid var(--focus);
-  outline-offset: 3px;
+  outline-offset: -3px;
 }
 
 /* 이름 양옆의 짧은 줄. */
@@ -54,10 +77,11 @@
   align-items: center;
   justify-content: center;
   gap: var(--s2);
-  margin: var(--s3) 0 0;
+  margin: var(--s4) 0 0;
   color: var(--ev-accent-ink, var(--brand-text));
-  font-size: var(--text-xs);
+  font-size: var(--text-sm);
   font-weight: var(--fw-strong);
+  line-height: 1.35;
 }
 
 .who span {
@@ -75,29 +99,81 @@
   opacity: 0.5;
 }
 
-/* 긴 설명은 세 줄까지만. 나머지는 사진을 누르면 모두 보인다. */
+/* 설명은 두 줄까지. 짧거나 없어도 두 줄 자리를 지켜 점이 늘 같은 자리에 있다. 나머지는 사진을 누르면 모두 보인다. */
 .words {
   display: -webkit-box;
+  min-height: 2.7em;
   margin: var(--s1) 0 0;
   overflow: hidden;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
-  font-size: var(--h3);
+  -webkit-line-clamp: 2;
+  font-size: var(--text-xl);
   font-weight: var(--fw-heavy);
-  line-height: 1.4;
+  line-height: 1.35;
+  letter-spacing: -0.01em;
+  word-break: keep-all;
   overflow-wrap: anywhere;
 }
 
-.more {
-  justify-self: center;
+.dots {
+  position: relative;
+  width: calc(var(--dots) * var(--s4));
+  height: var(--s2);
+  margin: var(--s4) auto 0;
 }
 
-/* 넓은 화면에서는 사진 한 장이 화면보다 커지지 않게 두 줄로. */
+.dots i {
+  position: absolute;
+  top: 0;
+  left: var(--s1);
+  width: var(--s2);
+  height: var(--s2);
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.3;
+  transform: translateX(calc(var(--at) * var(--s4))) scale(var(--size, 1));
+}
+
+.dots i[data-on] { opacity: 1; }
+.dots i[data-size="small"] { --size: 0.6; }
+.dots i[data-size="out"] { --size: 0; opacity: 0; }
+
+/* 손가락이 없는 컴퓨터에서만 보인다. */
+.turn {
+  position: absolute;
+  top: calc(var(--photo) / 2 - var(--s5));
+  display: grid;
+  place-items: center;
+  width: var(--s7);
+  height: var(--s7);
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--paper);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.turn[data-side="prev"] { left: calc(var(--attendee-pad, 0px) + var(--s2)); }
+.turn[data-side="next"] { right: calc(var(--attendee-pad, 0px) + var(--s2)); }
+.turn[data-side="prev"] svg { transform: scaleX(-1); }
+.turn[aria-disabled="true"] { opacity: 0.35; cursor: default; }
+.turn:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+
+@media (hover: none), (pointer: coarse) {
+  .turn { display: none; }
+}
+
+/* 넓은 화면에서는 휴대폰만 한 사진을 가운데에 두고, 화살표는 사진을 가리지 않게 그 옆에 둔다. */
 @media (min-width: 640px) {
-  .feed {
-    grid-template-columns: repeat(auto-fit, minmax(280px, 330px));
-    justify-content: center;
-  }
+  .gallery { width: min(100%, 560px); margin-inline: auto; }
+  .feed li { padding-inline: calc(var(--s8) + var(--s2)); }
+  .turn[data-side="prev"] { left: 0; }
+  .turn[data-side="next"] { right: 0; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .dots i { transition: transform var(--enter), opacity var(--enter); }
 }
 
 /* 올리기 전에 보여 주는 사진: 휴대폰 글자판이 올라와도 설명 칸과 함께 보이게 낮게 둔다. */

@@ -1,23 +1,27 @@
 "use client";
 
-// 룰렛 한 장: 돌림판, 경품 목록, 안내, 결과. 돌리는 일(서버 추첨)은 부르는 쪽이 하고 여기서는 보이는 것만 맡는다.
+// 룰렛 하나의 몸통(소유자 2026-12-29 시안): 돌림판, 그 아래 한 줄, 화면 아래쪽 버튼 하나. 제목은 위쪽 한 줄(AttendeeTopBar)이 말하고 바탕과 글자색은
+// 화면 전체에 입힌다(lib/wheel-look.ts wheelScreen). 돌리는 일(서버 추첨)은 부르는 쪽이 하고 여기서는 보이는 것만 맡는다.
 // 참가자 휴대폰(HomeShell)과 콘솔 「화면 꾸미기」의 미리보기가 같은 부품을 쓴다.
 
-import type { CSSProperties } from "react";
+import type { ReactNode } from "react";
 import { readableInk } from "../../../../lib/attendee-home";
 import type { WheelPrize as RoulettePrize, WheelResult as RouletteResult } from "../../../../lib/attendee-wheels";
-import { sliceColor, type WheelLook } from "../../../../lib/wheel-look";
+import { WHEEL, sliceColor, type WheelLook } from "../../../../lib/wheel-look";
+import { NAME_LINE, WHEEL_HUB, WHEEL_RIM, wheelNames, type WheelNames } from "../../../../lib/wheel-names";
 import AttendeeStateMessage from "../ui/AttendeeStateMessage";
+import BottomAction from "../ui/BottomAction";
 import styles from "./home.module.css";
 
 const ROULETTE_SPIN_TURNS = 4;
 
-export default function RouletteCard({ name, prizes, look, result, settlingResult, spinning, open, pending = false, waiting, error = null, onSpin, onSettled }: {
-  name: string;
+export default function RouletteCard({ prizes, look, result, resultNote, settlingResult, spinning, open, pending = false, waiting, error = null, placement, children, onSpin, onSettled }: {
   prizes: RoulettePrize[];
   /** 운영자가 정한 모습. null이면 원래 모습이다. */
   look: WheelLook | null;
   result: RouletteResult | null;
+  /** 결과 아래 한 줄: 경품을 어떻게 받는지, 받았는지. */
+  resultNote?: string;
   settlingResult: RouletteResult | null;
   spinning: boolean;
   /** 지금 돌릴 수 있는 룰렛이다. */
@@ -27,75 +31,47 @@ export default function RouletteCard({ name, prizes, look, result, settlingResul
   /** 돌릴 수 없을 때 보일 말. */
   waiting: string;
   error?: string | null;
+  /** 콘솔의 휴대폰 그림 속에서는 버튼이 화면이 아니라 그림의 아래에 붙는다. */
+  placement?: "inside";
+  /** 버튼 위에 이어지는 것(다른 이벤트에서 받은 내 경품). */
+  children?: ReactNode;
   onSpin: () => void;
   onSettled: () => void;
 }) {
-  const matchedPrizeIndex = result ? roulettePrizeIndex(prizes, result) : -1;
+  const names = wheelNames(prizes.map((prize) => prize.label));
+  const canSpin = open && !pending;
   return (
-    <div className={styles.eticket} style={look?.css as CSSProperties | undefined} data-roulette-look={look ? "" : undefined}>
-      <p className={styles.eticketHead}>룰렛</p>
-      <h2 className={styles.eticketTitle}>{look?.title || name || "룰렛 이벤트"}</h2>
-      {prizes.length ? (
-        <>
-          <div className={styles.wheelStage}>
-            <RouletteWheel
-              prizes={prizes}
-              colors={look?.colors ?? null}
-              button={look?.button || "START"}
-              result={result}
-              settlingResult={settlingResult}
-              spinning={spinning}
-              showStart={!result && open && !pending}
-              onSpin={onSpin}
-              onSettled={onSettled}
-            />
-          </div>
-          <ol className={styles.roulettePrizes} aria-label="룰렛 경품 목록">
-            {prizes.map((prize, index) => (
-              <li key={prize.id}>
-                <span className={styles.roulettePrizeTier}>{roulettePrizeTier(prize, index)}</span>
-                <span className={styles.roulettePrizeName}>{prize.label || "상품명 정보 없음"}</span>
-              </li>
-            ))}
-          </ol>
-          <p className={styles.rouletteOddsNote}>
-            각 섹터는 경품 목록을 보여주는 표시용입니다. 섹터 크기는 당첨 확률을 나타내지 않습니다.
-            섹터 안 번호는 경품 목록 번호와 같습니다.
-          </p>
-        </>
-      ) : (
-        // With no prizes the line below ("준비 중" or "운영이 종료되었습니다") already says why;
-        // saying "not ready" as well contradicted a closed roulette.
-        open || result ? <p className={styles.rouletteWaiting} role="status">룰렛 경품이 아직 준비되지 않았습니다.</p> : null
+    <>
+      {prizes.length ? <RouletteWheel prizes={prizes} names={names} colors={look?.colors ?? WHEEL} result={result} settlingResult={settlingResult} onSettled={onSettled} /> : null}
+      <div className={styles.wheelWords} role="status">
+        {result ? (
+          <>
+            <p>내 결과 · <strong>{result.label || "이름 없는 경품"}</strong></p>
+            {resultNote ? <p className={styles.wheelNote}>{resultNote}</p> : null}
+          </>
+        ) : (
+          <>
+            <p>{open ? look?.guide || "한 번 돌릴 수 있습니다." : waiting}</p>
+            {prizes.length > 1 ? <p className={styles.wheelNote}>칸의 크기는 당첨 확률과 관계없습니다.</p> : null}
+            {spinning ? <p className={styles.visuallyHidden}>돌림판이 돌아가고 있습니다.</p> : null}
+          </>
+        )}
+      </div>
+      {error && !result ? <AttendeeStateMessage kind="error" title={error} /> : null}
+      {names || !prizes.length ? null : (
+        <ol className={styles.wheelPrizes} aria-label="룰렛 경품 목록">
+          {prizes.map((prize, index) => (
+            <li key={prize.id}><b>{roulettePrizeTier(prize, index)}</b><span>{prize.label || "이름 없는 경품"}</span></li>
+          ))}
+        </ol>
       )}
-      {spinning ? (
-        <p className={styles.rouletteSpinStatus} role="status">
-          {settlingResult ? "룰렛이 멈추고 있습니다." : "서버가 경품을 추첨하고 있습니다."}
-        </p>
-      ) : null}
-      {result ? (
-        <div className={styles.rouletteResult} role="status" aria-live="polite">
-          <span className={styles.rouletteResultLabel}>{result.noReward === true ? "내 룰렛 결과" : "내 당첨 경품"}</span>
-          <strong className={styles.rouletteResultName}>{result.label || "상품 정보 없음"}</strong>
-          {result.noReward === true ? (
-            <p className={styles.eticketNote}>이 칸은 지급 없음으로 저장되었습니다. 지급되는 경품이 없습니다.</p>
-          ) : null}
-          {matchedPrizeIndex < 0 ? (
-            <p className={styles.rouletteUnmatched}>
-              저장된 당첨 결과가 현재 경품 목록과 일치하지 않아 룰렛 섹터는 표시하지 않았습니다.
-            </p>
-          ) : null}
-          {result.noReward === true ? null : (
-            <p className={styles.eticketNote}>당첨 결과는 저장되어 다시 방문해도 확인할 수 있습니다. 현장 수령 안내를 확인하세요.</p>
-          )}
+      {children}
+      {result || spinning || canSpin ? (
+        <div className={styles.wheelAction}>
+          <BottomAction label="룰렛 돌리기" placement={placement} primary={{ label: result ? "이미 돌렸습니다" : spinning ? "돌아가는 중" : look?.button || "돌리기", disabled: result !== null || spinning, onClick: onSpin }} />
         </div>
-      ) : open ? (
-        <p className={styles.eticketNote}>{look?.guide || `${look?.button ? "가운데 버튼을" : "START를"} 누르면 서버가 경품을 추첨합니다. 기회는 한 번입니다.`}</p>
-      ) : (
-        <p className={styles.rouletteWaiting} role="status">{waiting}</p>
-      )}
-      {error && !result ? <AttendeeStateMessage kind="error" title={error} className={styles.stateInline} /> : null}
-    </div>
+      ) : null}
+    </>
   );
 }
 
@@ -113,154 +89,80 @@ function roulettePrizeTier(prize: RoulettePrize, index: number): number {
   return Number.isInteger(prize.tier) && prize.tier > 0 ? prize.tier : index + 1;
 }
 
+/** 첫 칸의 가운데가 맨 위다. 이만큼 돌리면 그 칸이 화살표 아래에 온다. */
 function rouletteRestingRotation(index: number, count: number): number {
-  if (count <= 1) return 0;
-  const degreesFromPointer = -((index + 0.5) * (360 / count));
-  return ((degreesFromPointer % 360) + 360) % 360;
+  return (360 - index * (360 / count)) % 360;
 }
+
+const point = (degrees: number, radius: number) => {
+  const radians = (degrees - 90) * Math.PI / 180;
+  return { x: Number((160 + radius * Math.cos(radians)).toFixed(2)), y: Number((160 + radius * Math.sin(radians)).toFixed(2)) };
+};
 
 function rouletteSlicePath(index: number, count: number): string {
   const step = 360 / count;
-  const start = (-90 + index * step) * Math.PI / 180;
-  const end = start + step * Math.PI / 180;
-  const radius = 148;
-  const x1 = (160 + radius * Math.cos(start)).toFixed(2);
-  const y1 = (160 + radius * Math.sin(start)).toFixed(2);
-  const x2 = (160 + radius * Math.cos(end)).toFixed(2);
-  const y2 = (160 + radius * Math.sin(end)).toFixed(2);
-  return `M 160 160 L ${x1} ${y1} A ${radius} ${radius} 0 ${step > 180 ? 1 : 0} 1 ${x2} ${y2} Z`;
+  const [from, to] = [point((index - 0.5) * step, WHEEL_RIM), point((index + 0.5) * step, WHEEL_RIM)];
+  return `M160 160 L${from.x} ${from.y} A${WHEEL_RIM} ${WHEEL_RIM} 0 ${step > 180 ? 1 : 0} 1 ${to.x} ${to.y}Z`;
 }
 
-function rouletteLabelPosition(index: number, count: number): { x: number; y: number } {
-  if (count === 1) return { x: 160, y: 76 };
-  const centerAngle = -90 + (index + 0.5) * (360 / count);
-  const radians = centerAngle * Math.PI / 180;
-  // Sector-center anchor only. Glyph orientation is handled in RouletteWheel
-  // by counter-rotating each label against the rotor angle, so a bare
-  // rotation here would compose with the rotor and tilt the text.
-  return {
-    x: Number((160 + 103 * Math.cos(radians)).toFixed(2)),
-    y: Number((160 + 103 * Math.sin(radians)).toFixed(2)),
-  };
-}
-
-function RouletteWheel({
-  prizes,
-  colors,
-  button,
-  result,
-  settlingResult,
-  spinning,
-  showStart,
-  onSpin,
-  onSettled,
-}: {
+function RouletteWheel({ prizes, names, colors, result, settlingResult, onSettled }: {
   prizes: RoulettePrize[];
-  /** 칸을 차례로 칠할 색. null이면 원래 파랑 두 가지다. */
-  colors: string[] | null;
-  button: string;
+  /** 칸 안에 적을 이름. 들어가지 않으면 null이고 번호를 적는다. */
+  names: WheelNames | null;
+  colors: readonly string[];
   result: RouletteResult | null;
   settlingResult: RouletteResult | null;
-  spinning: boolean;
-  showStart: boolean;
-  onSpin: () => void;
   onSettled: () => void;
 }) {
   const settlingIndex = settlingResult ? roulettePrizeIndex(prizes, settlingResult) : -1;
   const resultIndex = result ? roulettePrizeIndex(prizes, result) : -1;
-  const rotating = settlingResult !== null && settlingIndex >= 0;
+  const rotating = settlingIndex >= 0;
   const rotation = rotating
     ? ROULETTE_SPIN_TURNS * 360 + rouletteRestingRotation(settlingIndex, prizes.length)
     : resultIndex >= 0 ? rouletteRestingRotation(resultIndex, prizes.length) : 0;
-  // Counter-rotate glyphs against the rotor so sector numbers read upright
-  // on screen at rest (net orientation rotation + labelRotation = 0, hence no
-  // 6/9 ambiguity once stopped). While the settle animation runs the numbers
-  // necessarily travel with the wheel; nothing is read mid-spin (the status
-  // line announces the spin and the saved-result panel + legend carry the
-  // authoritative result after it stops). Positions still rotate with their
-  // sectors, so sector-legend-server-winner mapping is untouched.
 
   return (
-    <div className={styles.wheelAssembly}>
-      <svg
-        className={styles.wheelSvg}
-        viewBox="0 0 320 320"
-        role="img"
-        aria-label={result && resultIndex < 0
-          ? `등록된 경품 ${prizes.length}개 룰렛입니다. 저장된 당첨 결과와 일치하는 섹터가 없습니다. 경품 목록을 확인하세요.`
-          : `등록된 경품 ${prizes.length}개를 동일 크기 섹터로 표시한 룰렛. 섹터 번호는 경품 목록 번호와 같습니다.`}
+    <svg
+      className={styles.wheel}
+      viewBox="0 0 320 320"
+      role="img"
+      aria-label={names ? `경품 룰렛: ${prizes.map((prize) => prize.label).join(", ")}` : `경품 ${prizes.length}개 룰렛. 칸의 번호는 경품 목록의 번호입니다.`}
+    >
+      <circle className={styles.wheelFrame} cx="160" cy="160" r={WHEEL_RIM + 8} />
+      <g
+        className={`${styles.wheelRotor} ${rotating ? styles.wheelRotorAnimating : ""}`}
+        style={{ transform: `rotate(${rotation}deg)` }}
+        data-wheel-rotor=""
+        onTransitionEnd={(event) => {
+          if (rotating && event.target === event.currentTarget && event.propertyName === "transform") onSettled();
+        }}
       >
-        <g
-          className={`${styles.wheelRotor} ${rotating ? styles.wheelRotorAnimating : ""}`}
-          style={{ transform: `rotate(${rotation}deg)` }}
-          onTransitionEnd={(event) => {
-            if (
-              rotating &&
-              event.target === event.currentTarget &&
-              event.propertyName === "transform"
-            ) onSettled();
-          }}
-        >
-          {prizes.map((prize, index) => {
-            const position = rouletteLabelPosition(index, prizes.length);
-            // The wheel carries only the legend number: full prize names stay
-            // verbatim in the numbered legend and the saved-result panel.
-            // Numbers are counter-rotated below so they read upright at rest
-            // for any prize count; mapping still comes from the sector index.
-            const label = String(roulettePrizeTier(prize, index));
-            const labelRotation = -rotation;
-            const fill = colors ? sliceColor(colors, index, prizes.length) : prizes.length > 1 && index % 2 === 0 ? "var(--ref-wheel-deep)" : "var(--ref-wheel-blue)";
-            return (
-              <g key={prize.id}>
-                {prizes.length === 1 ? (
-                  <circle
-                    className={`${styles.wheelSlice} ${resultIndex === index ? styles.wheelSliceSelected : ""}`}
-                    cx="160"
-                    cy="160"
-                    r="148"
-                    style={{ fill }}
-                  />
-                ) : (
-                  <path
-                    className={`${styles.wheelSlice} ${resultIndex === index ? styles.wheelSliceSelected : ""}`}
-                    d={rouletteSlicePath(index, prizes.length)}
-                    style={{ fill }}
-                  />
-                )}
-                <text
-                  className={styles.wheelSectorLabel}
-                  x={position.x}
-                  y={position.y}
-                  textAnchor="middle"
-                  dominantBaseline="middle"
-                  style={colors ? { fill: readableInk(fill), stroke: "none" } : undefined}
-                  transform={`rotate(${labelRotation} ${position.x} ${position.y})`}
-                >
-                  {label}
+        {prizes.map((prize, index) => {
+          const fill = sliceColor(colors, index, prizes.length), turn = index * (360 / prizes.length);
+          const number = point(turn, 108);
+          return (
+            <g key={prize.id} data-wheel-slice="">
+              {prizes.length === 1
+                ? <circle cx="160" cy="160" r={WHEEL_RIM} fill={fill} />
+                : <path className={styles.wheelSlice} d={rouletteSlicePath(index, prizes.length)} fill={fill} />}
+              {names ? (
+                // 이름은 칸과 함께 돈다: 멈추면 화살표 아래의 이름이 똑바로 선다.
+                <text className={styles.wheelName} fontSize={names.size} fill={readableInk(fill)} transform={`rotate(${turn} 160 160)`}>
+                  {names.lines[index].map((line, row, rows) => (
+                    <tspan key={row} x="160" y={Number((160 - names.radius + ((row - (rows.length - 1) / 2) * NAME_LINE + 0.35) * names.size).toFixed(2))}>{line}</tspan>
+                  ))}
                 </text>
-              </g>
-            );
-          })}
-          <circle className={styles.wheelHubDisc} cx="160" cy="160" r="45" />
-        </g>
-        {!result || resultIndex >= 0 ? (
-          <path className={styles.wheelPointer} d="M160 38 144 9h32z" />
-        ) : null}
-      </svg>
-      {showStart ? (
-        <button
-          type="button"
-          className={styles.wheelStart}
-          disabled={spinning}
-          onClick={onSpin}
-          aria-label={spinning ? "서버 추첨 결과를 기다리는 중" : `${button} · 서버 추첨 시작`}
-          data-long={Array.from(button).length > 5 ? "" : undefined}
-        >
-          {spinning ? "···" : button}
-        </button>
-      ) : (
-        <span className={styles.wheelHub} aria-hidden="true">LUCKY</span>
-      )}
-    </div>
+              ) : (
+                // 번호는 멈췄을 때 모두 똑바로 선다: 거꾸로 선 6과 9는 헷갈린다.
+                <text className={styles.wheelName} fontSize="20" fill={readableInk(fill)} x={number.x} y={number.y} dy="0.35em" transform={`rotate(${-rotation} ${number.x} ${number.y})`}>{roulettePrizeTier(prize, index)}</text>
+              )}
+            </g>
+          );
+        })}
+        <circle className={styles.wheelFrame} cx="160" cy="160" r={WHEEL_HUB} />
+      </g>
+      {/* 돌린 뒤에 운영자가 경품을 고쳐 내 결과가 돌림판에 없으면 화살표를 그리지 않는다: 다른 경품을 가리키게 된다. */}
+      {!result || resultIndex >= 0 ? <path className={styles.wheelPin} d="M160 17.5 144.5 -11.5h31z" /> : null}
+    </svg>
   );
 }

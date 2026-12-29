@@ -221,10 +221,10 @@ test('a closed roulette no longer also says its prizes are not ready, and there 
   const shell = read(`${EVENT}/home/HomeShell.tsx`);
   // 2026-12-29: the card itself is home/RouletteCard.tsx; the look an operator picked may name it.
   const card = read(`${EVENT}/home/RouletteCard.tsx`);
-  assert.match(card, /open \|\| result \? <p className=\{styles\.rouletteWaiting\} role="status">룰렛 경품이 아직 준비되지 않았습니다\.<\/p> : null/);
+  assert.doesNotMatch(shell + card, /경품이 아직 준비되지 않았습니다/);
+  assert.match(shell, /if \(!wheel\?\.prizes\.length && !result\) return <div className=\{styles\.statePanel\}><AttendeeStateMessage kind="empty" title=\{waiting\} \/>\{others\}<\/div>;/, 'a roulette with no prizes yet says one thing');
   assert.match(shell, /룰렛 운영이 종료되었습니다\./);
   assert.doesNotMatch(shell + card, /E-Ticket|E-TICKET/);
-  // 2026-12-08: the roulette card is headed "룰렛" (it used to say "럭키 티켓", which is the lucky number's card).
+  // 2026-12-08: "럭키 티켓" is the lucky number's card; the roulette is named by the line at the top of its screen.
   assert.equal(((shell + card).match(/럭키 티켓/g) ?? []).length, 1);
-  assert.match(card, /<p className=\{styles\.eticketHead\}>룰렛<\/p>\s*<h2 className=\{styles\.eticketTitle\}>\{look\?\.title \|\| name \|\| "룰렛 이벤트"\}<\/h2>/);
 });

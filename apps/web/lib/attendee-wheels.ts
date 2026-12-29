@@ -8,7 +8,7 @@ const text = (value: unknown): string => (typeof value === "string" ? value : ""
 const time = (value: unknown): string | null => (typeof value === "string" ? value : null);
 
 export type WheelPrize = { id: string; tier: number; label: string; noReward?: boolean };
-export type WheelResult = { tier: number; label: string; at: string; noReward?: boolean };
+export type WheelResult = { tier: number; label: string; at: string; noReward?: boolean; /** 받은 경품(rewards)의 id. 꽝에는 없다. */ rewardId?: string };
 export type AttendeeWheel = {
   id: string; name: string;
   status: "DRAFT" | "OPEN" | "CLOSED";
@@ -22,7 +22,7 @@ export type AttendeeWheel = {
 /** 서버가 돌려준 결과 한 건(공개 읽기와 roulette.spin의 답이 같은 모양이다). */
 export function wheelResult(value: unknown): WheelResult | null {
   const item = record(value);
-  return item && typeof item.tier === "number" ? { tier: item.tier, label: text(item.label), at: text(item.at), ...(item.noReward === true ? { noReward: true as const } : {}) } : null;
+  return item && typeof item.tier === "number" ? { tier: item.tier, label: text(item.label), at: text(item.at), ...(item.noReward === true ? { noReward: true as const } : {}), ...(text(item.rewardId) ? { rewardId: text(item.rewardId) } : {}) } : null;
 }
 
 function wheel(id: string, view: Loose, result: unknown): AttendeeWheel {

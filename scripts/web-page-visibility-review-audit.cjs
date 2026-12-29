@@ -77,7 +77,9 @@ async function main() {
     await page.goto(`${fixture.baseUrl}/console/events/${fixture.eventId}/page`, { waitUntil: 'networkidle' });
     // 미리보기의 버튼은 모두 꺼져 있고, 휴대폰 그림에 마우스를 올리면 까닭을 말한다.
     assert.ok(await page.locator('[title="미리보기의 단추는 작동하지 않습니다."]').count(), 'read-only preview controls are explained');
-    assert.equal(await page.getByRole('region', { name: '390×700 홈 디자인 미리보기' }).getByRole('button', { name: '모바일 티켓' }).isDisabled(), true);
+    // The preview is a picture of the home: its four menus are drawn and none can be pressed.
+    const drawn = page.getByRole('region', { name: '390×700 홈 디자인 미리보기' });
+    assert.deepEqual([await drawn.locator('[data-home-tile]').count(), await drawn.locator('button[data-home-tile], a[data-home-tile]').count()], [4, 0]);
     // 자주 쓰지 않는 버튼은 ⋯ 안에 있다: 행사 안내의 링크와 QR도 거기서 연다.
     await pickMenu(page, '행사 안내 링크와 QR');
     const guideDialog = await atStep(page, 'guide-link');

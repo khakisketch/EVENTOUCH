@@ -51,7 +51,7 @@ test('every image decodes asynchronously unless it is an operator preview of one
 
 test('photo lists and thumbnails skip offscreen downloads', () => {
   const lazyFiles = [
-    'event/[slug]/engage/PhotoFeed.tsx',
+    'event/[slug]/engage/PhotoGallery.tsx',
     'console/events/[id]/programs/PhotoGrid.tsx',
     'console/events/[id]/programs/ReviewDrawer.tsx',
     'console/events/[id]/reports/SitePhotoPanel.tsx',
@@ -66,7 +66,7 @@ test('photo lists and thumbnails skip offscreen downloads', () => {
     const mine = tags.filter((t) => t.file === file);
     assert.ok(mine.length > 0, `${file} has an <img>`);
     // A zoomed or just picked photo is the one picture the person is looking at.
-    for (const { tag } of mine.filter((t) => !/zoomImage|src=\{picked\.url\}|<img src=\{src\}/u.test(t.tag))) assert.match(tag, /loading="lazy"/u, `${file} <img> is lazy`);
+    for (const { tag } of mine.filter((t) => !/zoomImage|src=\{picked\.url\}|<img src=\{src\}/u.test(t.tag))) assert.match(tag, /loading=(?:"lazy"|\{[^}]* : "lazy"\})/u, `${file} <img> is lazy`);
   }
 });
 

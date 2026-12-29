@@ -1275,13 +1275,13 @@ async function main() {
     // ---- 23. 룰렛 돌리기 (attendee) ----
     await goal(23, 'roulette', '룰렛 돌리기', 'attendee', async (task, page) => {
       await fromProgram(task, page, 'roulette');
-      const start = page.getByRole('button', { name: 'START · 서버 추첨 시작', exact: true });
+      const start = page.getByRole('button', { name: '돌리기', exact: true });
       await start.waitFor({ state: 'visible', timeout: 15000 });
-      await probeKeyboard(page, task, start, 'START 버튼');
+      await probeKeyboard(page, task, start, '돌리기 버튼');
       await act(task, () => start.click());
-      await page.getByText('내 당첨 경품').first().waitFor({ timeout: 25000 });
+      await page.getByText(/^내 결과 · /).first().waitFor({ timeout: 25000 });
       task.resultVisible = await settledVisible(page.getByText('사용성 룰렛 경품', { exact: true }));
-      task.resultNote = '당첨 결과 "내 당첨 경품" + 경품명 표시';
+      task.resultNote = '당첨 결과 "내 결과 ·" + 경품명 표시';
       await fromServer(task, (workspace) => {
         const person = signedUp(workspace);
         const hit = (workspace.rouletteResults || []).find((item) => person && item.participantId === person.id);

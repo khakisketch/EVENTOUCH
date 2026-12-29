@@ -67,7 +67,9 @@ test("the ticket is one tap away on the home's first tile", () => {
 test("no bottom capsule: every screen, the ticket too, leaves by the ← at the top", () => {
   // Owner 2026-12-11: the ticket's 「︿ 위로 올리면 메뉴 | ✕」 capsule was in the way; the home's four tiles are the menu.
   assert.doesNotMatch(shell, /AttendeeDock|dockMode/u);
-  assert.match(shell, /<AttendeeTopBar title=\{activeMenu\?\.label \?\? state\.eventName\} titleId=\{SCREEN_TITLE\} backLabel=\{`\$\{backTarget\.moved\} 돌아가기`\} onBack=\{returnToMenu\} \/>/u);
+  // 2026-12-29: a roulette's screen is named after that roulette; every other screen after its menu.
+  assert.match(shell, /const screenTitle = shownWheelLook\?\.title \|\| shownWheel\?\.name \|\| activeMenu\?\.label;/u);
+  assert.match(shell, /<AttendeeTopBar title=\{screenTitle \?\? state\.eventName\} titleId=\{SCREEN_TITLE\} backLabel=\{`\$\{backTarget\.moved\} 돌아가기`\} onBack=\{returnToMenu\} \/>/u);
   assert.match(read("apps/web/app/event/[slug]/home/HomeHero.tsx"), /data-home-guide=""/u);
   assert.match(shell, /hasTicket=\{state\.hasTicket && Boolean\(state\.ticketToken\)\}/u);
 });

@@ -7,10 +7,11 @@
 import { useMemo, useRef, useState } from "react";
 import { contrastRatio } from "../../../../../lib/attendee-home";
 import { APART, FILM, ORIGINAL, READS, inkOver, parseLiveStyle, resolveLiveStyle, sceneAccent, sceneInk, type LiveStyleFields, type SceneKind } from "../../../../../lib/live-style";
-import { CARD, WHEEL, wheelLook } from "../../../../../lib/wheel-look";
+import { CARD, WHEEL, wheelLook, wheelScreen } from "../../../../../lib/wheel-look";
 import home from "../../../../event/[slug]/home/home.module.css";
 import RouletteCard from "../../../../event/[slug]/home/RouletteCard";
 import AttendeeSurface from "../../../../event/[slug]/ui/AttendeeSurface";
+import AttendeeTopBar from "../../../../event/[slug]/ui/AttendeeTopBar";
 import ProductButton from "../../../../ui/ProductButton";
 import DeviceFrame from "../../../console-ui/DeviceFrame";
 import StepDialog, { QUIT_EDITING } from "../../../console-ui/StepDialog";
@@ -70,6 +71,7 @@ export default function LookStep({ eventId, eventName, eventDate, eventSlug, car
   const { view, plain, shown: tv } = read(draft);
   const own = wheel ? view?.programs[target.id] ?? tv : tv;
   const under = ground(own);
+  const phone = wheel ? wheelLook(view, wheel.id) : null;
   const inks = INKS.filter((ink) => contrastRatio(ink.value, under) >= READS);
   const accents = ACCENTS.filter((accent) => contrastRatio(accent.value, under) >= APART);
 
@@ -146,15 +148,16 @@ export default function LookStep({ eventId, eventName, eventDate, eventSlug, car
           {wheel ? null : <Field label="강조색"><Swatches label="강조색" items={choices(sceneAccent({ ...tv, accentColor: plain.accentColor }, kind), accents, draft.accentColor)} value={draft.accentColor} onPick={(accentColor) => paint({ accentColor })} /></Field>}
           {wheel || kind === "draw" ? words("title", "제목", 40, wheel ? wheel.name || "룰렛 이벤트" : card.title) : null}
           {words("guide", "안내 글", 80, ["roulette", "survey", "qa"].includes(target.scene.type) ? "비워 두면 원래 안내가 나옵니다" : "제목 아래에 한 줄로 나옵니다")}
-          {wheel ? words("button", "돌리는 버튼의 글", 8, "START") : null}
+          {wheel ? words("button", "돌리는 버튼의 글", 8, "돌리기") : null}
         </div>
         <div className={look.lookPreview} data-two={wheel ? "" : undefined}>
           {wheel ? (
             <DeviceFrame variant="phone" maxDisplayWidth={232} scrollLabel="참가자 휴대폰 미리보기" caption="참가자 휴대폰">
               <div inert>
-                <AttendeeSurface className={home.homePage} data-home-view="roulette" style={{ "--attendee-page-min": "700px" } as React.CSSProperties}>
-                  <div className={home.tabPanel} style={{ minHeight: 0 }}>
-                    <RouletteCard name={wheel.name} look={wheelLook(view, wheel.id)} result={null} settlingResult={null} spinning={false} open waiting="" onSpin={() => undefined} onSettled={() => undefined}
+                <AttendeeSurface className={home.homePage} data-home-view="roulette" style={{ "--attendee-page-min": "700px", ...wheelScreen(phone) } as React.CSSProperties}>
+                  <AttendeeTopBar title={phone?.title || wheel.name || "룰렛 이벤트"} backLabel="돌아가기" onBack={() => undefined} />
+                  <div className={home.tabPanel} style={{ minHeight: 640 }}>
+                    <RouletteCard look={phone} result={null} settlingResult={null} spinning={false} open waiting="" placement="inside" onSpin={() => undefined} onSettled={() => undefined}
                       prizes={wheel.prizes.map((prize, index) => ({ id: prize.id || String(index), tier: index + 1, label: prize.label, ...(prize.noReward ? { noReward: true as const } : {}) }))} />
                   </div>
                 </AttendeeSurface>

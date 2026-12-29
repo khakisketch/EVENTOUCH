@@ -58,7 +58,7 @@ export default function StagePreview({ scene, label, event }: { scene: StageScen
           ))}
         </Phone>
       ) : scene.kind === "roulette" ? (
-        <Phone title="룰렛 이벤트" event={event} action="START">
+        <Phone title="룰렛 이벤트" event={event} action="돌리기">
           <div className={styles.wheel} />
           {scene.prizes.slice(0, 3).map((prize) => (
             <div className={styles.phonePrize} key={prize.label}><b>{prize.label}</b><span>{prize.left}</span></div>

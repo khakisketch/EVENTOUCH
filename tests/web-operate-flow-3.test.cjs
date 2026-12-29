@@ -22,7 +22,8 @@ test('a revealed quiz offers no reopen in live mode or the programs list', () =>
 
 test('the attendee sees their prizes on the roulette and stamp tabs with a concrete pickup step', () => {
   assert.match(home, /function PersonalRewards\(\{ rewards \}: \{ rewards: RewardEntitlement\[\] \}\)/u);
-  assert.match(home, /\(activeTab === "roulette" \|\| activeTab === "stamp"\) && !state\.unavailable\.includes\(activeTab\) \? <PersonalRewards rewards=\{state\.rewards\} \/>/u);
+  assert.match(home, /activeTab === "stamp" && !state\.unavailable\.includes\(activeTab\) \? <PersonalRewards rewards=\{state\.rewards\} \/>/u);
+  assert.match(home, /const others = <PersonalRewards rewards=\{rewards\.filter\(\(reward\) => !wheels\.some\(\(item\) => item\.result\?\.rewardId === reward\.id\)\)\} \/>;/u, "2026-12-29: a roulette's own prize is said under its wheel; the others are listed there too");
   assert.match(home, /<PersonalRewards rewards=\{rewards\} \/>/u, 'the lucky tab keeps its list');
   assert.match(home, /경품 지급 데스크에서 티켓 QR을 보여 주세요\./u);
   assert.match(home, /reward\.status === "CANCELLED" \? "취소됨"/u);

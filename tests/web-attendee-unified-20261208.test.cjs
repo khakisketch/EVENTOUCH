@@ -64,7 +64,7 @@ test('Y7 ticket: the home\'s ticket wears the published theme and its titles sta
   assert.doesNotMatch(ticket, /<h1\b|embedded/u, 'the one h1 is the line at the top, on its own address and in the home alike');
   assert.doesNotMatch(ticket, /className="sr-only">모바일 티켓/u, 'no hidden second h1');
   assert.match(ticketCss, /\.ticketMessage h1,\s*\.ticketMessage h2 \{/u);
-  assert.match(home, /<AttendeeTopBar title=\{activeMenu\?\.label \?\? state\.eventName\}/u);
+  assert.match(home, /<AttendeeTopBar title=\{screenTitle \?\? state\.eventName\}/u);
   assert.equal((home.match(/<h1\b/g) ?? []).length, 1, 'the failed-load panel is the only other h1, never on the same screen as the line at the top');
   assert.match(home, /<h2 id="stamp-progress-title"/u);
 });
@@ -160,7 +160,9 @@ test('Y7 hub: one list, open rows first, locked games below one explanation, no 
 });
 
 test('Y7 hub: the lucky card and the roulette card are headed correctly', () => {
-  assert.match(rouletteCard, /<p className=\{styles\.eticketHead\}>룰렛<\/p>\s*<h2 className=\{styles\.eticketTitle\}>\{look\?\.title \|\| name \|\| "룰렛 이벤트"\}<\/h2>/u);
+  // 2026-12-29: the roulette is named once, by the line at the top of its screen.
+  assert.match(home, /const screenTitle = shownWheelLook\?\.title \|\| shownWheel\?\.name \|\| activeMenu\?\.label;/u);
+  assert.doesNotMatch(rouletteCard, /eticket|<h2/u);
   assert.match(home, /<p className=\{styles\.eticketHead\}>럭키 티켓<\/p>\s*<p className=\{styles\.eticketSub\}>럭키드로우 번호<\/p>/u);
 });
 
@@ -187,6 +189,20 @@ test('Y7 engage: a picked program is its own work screen, rendered once, never f
   assert.doesNotMatch(engageCss, /\.pageHeader|\.wordmark|\.compactHeading|\.returnLink/u, 'no dead header rules left behind');
 });
 
+test('2026-12-29 owner: one photo to a screen, swiped sideways, with dots under it from the second photo on', () => {
+  const gallery = slug('engage', 'PhotoGallery.tsx');
+  const css = slug('engage', 'photo-feed.module.css');
+  assert.match(css, /\.feed \{[^}]*display: flex;[^}]*scroll-snap-type: x mandatory;/su);
+  assert.match(css, /\.feed li \{[^}]*flex: 0 0 100%;[^}]*scroll-snap-stop: always;/su, 'a hard swipe still turns one photo');
+  assert.match(gallery, /\{total > 1 \? \(/u, 'a single photo has no dots');
+  assert.match(gallery, /className=\{styles\.dots\} aria-hidden="true"/u, 'the dots only show the place; the words say it');
+  assert.match(gallery, /aria-label=\{`\$\{total\}장 가운데 \$\{n \+ 1\}번째 사진, /u);
+  assert.match(css, /\.words \{[^}]*min-height: 2\.7em;[^}]*-webkit-line-clamp: 2;[^}]*line-height: 1\.35;/su, 'a short or missing caption keeps two lines, so the dots never move');
+  assert.match(css, /@media \(hover: none\), \(pointer: coarse\) \{\s*\.turn \{ display: none; \}/u, 'the arrows are for a mouse');
+  assert.match(gallery, /event\.key === "ArrowRight"/u);
+  assert.doesNotMatch(gallery + slug('engage', 'PhotoFeed.tsx'), /더 보기|useMore/u, 'more photos are drawn on the way, with nothing to press');
+});
+
 test('2026-12-29 owner: photos come first and large, upload sits in the header menu and asks once; scores are whole 44px cells', () => {
   const feed = slug('engage', 'PhotoFeed.tsx');
   const feedCss = slug('engage', 'photo-feed.module.css');
@@ -195,7 +211,9 @@ test('2026-12-29 owner: photos come first and large, upload sits in the header m
   assert.match(feed, /question="이 사진을 올릴까요\?"/u);
   assert.match(feed, /photo\.status === "APPROVED" && photo\.fileId/u, 'the owner kept the approval: nothing unapproved is drawn');
   assert.match(feed, /운영자가 확인하고 있습니다/u, 'and the sender is told where it stands');
-  assert.match(feedCss, /\.frame img \{[^}]*aspect-ratio: 4 \/ 5;[^}]*object-fit: cover;/su);
+  assert.match(feedCss, /--photo: clamp\(240px, calc\(100svh - var\(--around\)\), 500px\);/u, 'the photo, its words and the dots fit one screen');
+  assert.match(feedCss, /\.frame \{[^}]*height: var\(--photo\);/su);
+  assert.match(feedCss, /\.frame img \{[^}]*object-fit: cover;/su);
   assert.match(engage, /setPhotoSelected\(\(current\) => \(\{ \.\.\.current, \[photo\.moduleKey\]: "" \}\)\);/u, 'a successful send clears the chosen photo');
   assert.match(engage, /Object\.values\(photoSelected\)\.some\(Boolean\)/u, 'an unsent chosen photo still guards leaving the screen');
   assert.match(engageCss, /\.moduleCard \.scoreChoice input \{[^}]*position: absolute;[^}]*inset: 0;[^}]*width: 100%;[^}]*height: 100%;/su, 'the radio fills its 52px cell');

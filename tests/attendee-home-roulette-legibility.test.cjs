@@ -20,39 +20,64 @@ const card = fs.readFileSync(
   "utf8"
 );
 
-test("roulette helper copy is position-independent", () => {
-  const oddsAt = card.indexOf("rouletteOddsNote");
-  assert.ok(oddsAt >= 0, "odds note block exists");
-  const oddsBlock = card.slice(oddsAt, oddsAt + 800);
-  assert.match(oddsBlock, /섹터 안 번호는 경품 목록 번호와 같습니다\./u);
-  assert.doesNotMatch(oddsBlock, /아래 목록|위 목록/u);
-  // Screen-reader wheel description must not depend on layout direction either.
-  assert.doesNotMatch(card, /아래 경품 목록|위 경품 목록/u);
+// 2026-12-29 (owner, 시안): the names are written inside the wheel, one line under it, one button at the bottom of the screen.
+const { loadWebModule } = require("./helpers/web-module.cjs");
+const { WHEEL_HUB, WHEEL_RIM, NAME_LINE, nameWidth, wheelNames } = loadWebModule("lib/wheel-names.ts");
+
+/** Every corner of a name's block, measured inside its own slice: from the hub to the rim, and between the slice's two sides. */
+function stays(count, fit) {
+  return fit.lines.every((lines) => {
+    const half = Math.max(...lines.map(nameWidth)) * fit.size / 2, tall = lines.length * fit.size * NAME_LINE / 2;
+    const inner = fit.radius - tall, outer = fit.radius + tall;
+    return inner > WHEEL_HUB && Math.hypot(half, outer) < WHEEL_RIM && (count < 3 || Math.atan2(half, inner) < Math.PI / count);
+  });
+}
+
+test("prize names go inside the wheel only when every one of them fits its slice", () => {
+  const short = ["커피 쿠폰", "텀블러", "에코백", "여행용 우산", "다음 기회에"];
+  for (let count = 1; count <= 10; count += 1) {
+    const fit = wheelNames(Array.from({ length: count }, (_, index) => short[index % short.length]));
+    assert.ok(fit && fit.size >= 16 && stays(count, fit), `${count}: ${JSON.stringify(fit)}`);
+  }
+  const mockup = wheelNames(short);
+  assert.deepEqual([mockup.size, mockup.lines], [20, short.map((name) => [name])], "the owner's mockup: one line, 20 of 320");
+  assert.deepEqual(wheelNames(["스타벅스 기프티콘 5만원권", "꽝", "에코백", "텀블러"]).lines[0], ["스타벅스", "기프티콘 5만원권"], "a longer one breaks between words");
+  for (const names of [
+    ["아주아주기이이이이인경품이름입니다하나둘셋", "꽝", "에코백", "텀블러"], // no word to break at
+    ["프리미엄 무선 노이즈 캔슬링 헤드폰 한정판 실버 에디션", "꽝", "에코백", "텀블러"],
+    Array.from({ length: 20 }, () => "커피 쿠폰"),
+    ["커피", ""], [],
+  ]) assert.equal(wheelNames(names), null, JSON.stringify(names));
 });
 
-test("wheel shows legend numbers and counter-rotates them against the rotor", () => {
-  // No full-label-on-wheel path remains.
-  assert.doesNotMatch(card, /showLabels|labelsFit/u);
-  assert.match(card, /const label = String\(roulettePrizeTier\(prize, index\)\)/u);
-  // Legend still carries the full verbatim prize names.
-  assert.match(card, /roulettePrizeName.*prize\.label/u);
-  // Sector anchors carry position only; orientation is the rotor
-  // counter-rotation, so a stale per-label rotation cannot tilt text again.
-  assert.match(card, /function rouletteLabelPosition\(.*\): \{ x: number; y: number \}/u);
-  assert.doesNotMatch(card, /rotation: centerAngle \+ 90/u);
-  assert.match(card, /const labelRotation = -rotation;/u);
-  assert.match(card, /rotate\(\$\{labelRotation\} \$\{position\.x\} \$\{position\.y\}\)/u);
+test("whatever the names and their number, a name that is written stays in its slice", () => {
+  const pool = ["꽝", "1등", "텀블러", "커피 쿠폰", "다음 기회에", "여행용 접이식 우산", "Airpods Pro 2", "5만원 상품권", "치킨", "ABC MART 상품권", "행운의 열쇠 🔑"];
+  let drawn = 0;
+  for (let count = 1; count <= 20; count += 1) for (let from = 0; from < pool.length; from += 1) {
+    const fit = wheelNames(Array.from({ length: count }, (_, index) => pool[(from + index * 3) % pool.length]));
+    if (fit) { drawn += 1; assert.ok(stays(count, fit), `${count}/${from}: ${JSON.stringify(fit)}`); }
+  }
+  assert.ok(drawn > 40, `${drawn}`);
 });
 
-test("spin, winner mapping, reduced motion and result panel are untouched", () => {
+test("names that do not fit leave numbers on the wheel and one name to a line under it", () => {
+  assert.match(card, /names \|\| !prizes\.length \? null : \(\s*<ol className=\{styles\.wheelPrizes\} aria-label="룰렛 경품 목록">/u);
+  assert.match(card, /<li key=\{prize\.id\}><b>\{roulettePrizeTier\(prize, index\)\}<\/b><span>\{prize\.label/u, "the number on the slice is the number in the list");
+  assert.match(card, /transform=\{`rotate\(\$\{-rotation\} \$\{number\.x\} \$\{number\.y\}\)`\}/u, "numbers stand upright at rest: 6 and 9 are not mixed up");
+  assert.match(card, /fill=\{readableInk\(fill\)\}/u, "a name reads on whatever colour its slice has");
+});
+
+test("the wheel stops on the server's prize, and one button says where the spin is", () => {
   assert.match(card, /ROULETTE_SPIN_TURNS \* 360 \+ rouletteRestingRotation\(settlingIndex/u);
   assert.match(card, /rouletteRestingRotation\(resultIndex, prizes\.length\)/u);
   assert.match(card, /function roulettePrizeIndex\(prizes: RoulettePrize\[\], result: RouletteResult\)/u);
   assert.match(shell, /prefers-reduced-motion/u);
   assert.match(card, /onTransitionEnd/u);
-  assert.match(card, /내 당첨 경품/u);
-  assert.match(card, /rouletteResultName.*result\.label/u);
-  assert.match(card, /섹터 크기는 당첨 확률을 나타내지 않습니다\./u);
+  assert.match(card, /label: result \? "이미 돌렸습니다" : spinning \? "돌아가는 중" : look\?\.button \|\| "돌리기", disabled: result !== null \|\| spinning/u);
+  assert.match(card, /<p>내 결과 · <strong>\{result\.label/u);
+  assert.match(card, /look\?\.guide \|\| "한 번 돌릴 수 있습니다\."/u);
+  assert.match(card, /칸의 크기는 당첨 확률과 관계없습니다\./u);
+  assert.match(card, /!result \|\| resultIndex >= 0 \? <path className=\{styles\.wheelPin\}/u, "a prize that is no longer on the wheel is not pointed at");
 });
 
 test("published vote rows keep full order/counts and mark only stored picks", () => {
@@ -124,15 +149,15 @@ test("participant guidance/result copy wraps by eojeol, data and banner untouche
   const keepAllBlocks = css.match(/[^{}]*\{[^}]*word-break:\s*keep-all[^}]*\}/g) || [];
   assert.ok(keepAllBlocks.length > 0, "at least one keep-all rule exists");
   const guidanceCovered = keepAllBlocks.some(
-    (block) => block.includes(".eticketNote") && block.includes(".rouletteOddsNote")
+    (block) => block.includes(".eticketNote") && block.includes(".wheelWords")
   );
-  assert.ok(guidanceCovered, "broken notes (eticket/odds) share the keep-all rule");
+  assert.ok(guidanceCovered, "broken notes (eticket, under the wheel) share the keep-all rule");
   // Customer published banner and prize/team/result/winner data names must not
   // be pulled into the chrome wrapping rule: no content change, only wrapping.
   for (const block of keepAllBlocks) {
     assert.doesNotMatch(
       block,
-      /\.eventTitle|\.heroSubtitle|\.roulettePrizeName|\.rouletteResultName|\.teamName|\.luckyWinnerList|\.personalRewardItem/u
+      /\.eventTitle|\.heroSubtitle|\.wheelPrizes|\.teamName|\.luckyWinnerList|\.personalRewardItem/u
     );
   }
 });

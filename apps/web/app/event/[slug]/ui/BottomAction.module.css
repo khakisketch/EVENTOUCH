@@ -85,6 +85,7 @@
 .button:disabled {
   background: color-mix(in srgb, var(--ink) 10%, var(--paper));
   color: var(--muted);
+  opacity: 1; /* 누를 수 없는 까닭(「이미 돌렸습니다」)이 그대로 읽혀야 한다. */
   cursor: not-allowed;
 }
 

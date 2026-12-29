@@ -163,6 +163,9 @@ async function checkReviewFixes(browser, f, db, w, approved, used, out) {
     const longName = '아주 길고 긴 행사 이름이라 한 줄에 다 들어가지 않는 감사 검증 행사 전체 이름 표식';
     eventRow.payload.name = longName;
     await db.query('UPDATE events SET payload=$2::jsonb WHERE id=$1', [f.eventId, JSON.stringify(eventRow.payload)]);
+    // The home says the title the operator published, so the long one is published there too.
+    const design = structuredClone(w.pageExperience);
+    await db.query('UPDATE event_workspaces SET payload=$2::jsonb WHERE event_id=$1', [f.eventId, JSON.stringify({ ...w, pageExperience: { ...design, published: { ...design.published, homeStyle: { ...design.published?.homeStyle, heroTitle: longName } } } })]);
     for (const width of [320, 390, 520, 1024]) {
       const { context, page } = await withTicket(approved, { width, height: 800 });
       for (const [route, title] of [['home?view=notice', '공지사항'], ['engage', '라이브 이벤트'], ['program', '프로그램'], ['', '행사 안내'], ['ticket', '모바일 티켓']]) {
@@ -185,6 +188,7 @@ async function checkReviewFixes(browser, f, db, w, approved, used, out) {
     }
     eventRow.payload.name = originalName;
     await db.query('UPDATE events SET payload=$2::jsonb WHERE id=$1', [f.eventId, JSON.stringify(eventRow.payload)]);
+    await db.query('UPDATE event_workspaces SET payload=$2::jsonb WHERE event_id=$1', [f.eventId, JSON.stringify(w)]);
   }
   // L2/L7: notices are h2 under the screen's h1 and keep the way to the guide; no empty landmark on home or guide.
   {
@@ -233,6 +237,36 @@ async function checkReviewFixes(browser, f, db, w, approved, used, out) {
     await tab('사진 공유').click();
     await openProgram(page, '사진 공유 확인');
     assert.equal(await page.getByRole('dialog').count(), 0, 'the closed picture does not come back');
+    // 2026-12-29 (owner): one photo to a screen, turned sideways, with dots from the second photo on. The dots never move, whatever the
+    // caption's length; photos approved meanwhile do not take away the one being looked at; more are drawn on the way, with nothing to press.
+    const photoOf = (n) => ({ id: `turn-${n}`, status: 'APPROVED', name: `사진 참가자 ${n}`, caption: n % 3 === 0 ? '' : '설명 '.repeat(n % 3 === 1 ? 2 : 60).trim(), at: '2026-12-29T03:00:00.000Z', image: { fileId: `turn-file-${n}`, type: 'image/png', size: 10 } });
+    const show = async (photos) => { w.photos = photos; await db.query('UPDATE event_workspaces SET payload=$2::jsonb WHERE event_id=$1', [f.eventId, JSON.stringify(w)]); await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); };
+    const onScreen = () => page.evaluate(() => {
+      const list = document.querySelector('ul[aria-label="사진 공유 확인"]'); const dots = document.querySelector('[data-photo-dots]'); const at = Math.round(list.scrollLeft / list.clientWidth);
+      return { name: list.children[at].querySelector('p').textContent, dots: dots?.getAttribute('data-photo-dots') ?? null, dotY: dots ? Math.round(dots.getBoundingClientRect().bottom) : 0, drawn: list.children.length, seen: [...(dots?.querySelectorAll('i') ?? [])].filter((dot) => dot.dataset.size !== 'out').length, menuY: Math.round(document.querySelector('[data-home-tabs]').getBoundingClientRect().top), overflowX: document.documentElement.scrollWidth > innerWidth };
+    });
+    const until = async (name, dots) => { await page.waitForFunction(([who, place]) => { const list = document.querySelector('ul[aria-label="사진 공유 확인"]'); const at = list && list.scrollLeft / list.clientWidth; return list && Number.isInteger(at) && list.children[at]?.querySelector('p').textContent === who && (document.querySelector('[data-photo-dots]')?.getAttribute('data-photo-dots') ?? null) === place; }, [name, dots]); return onScreen(); };
+    const turnTo = (n) => page.locator('ul[aria-label="사진 공유 확인"]').evaluate((list, index) => list.scrollTo({ left: index * list.clientWidth, behavior: 'instant' }), n);
+    const savedPhotos = w.photos;
+    const many = Array.from({ length: 30 }, (_, n) => photoOf(n + 1));
+    await show([many[0]]);
+    assert.equal((await until('사진 참가자 1', null)).dots, null, 'one photo has no dots');
+    await show(many);
+    const first = await until('사진 참가자 1', '1/30');
+    assert.deepEqual([first.drawn, first.seen, first.overflowX], [20, 5, false]);
+    assert.ok(first.dotY < first.menuY, `the dots are on the first screen: ${JSON.stringify(first)}`);
+    for (const n of [1, 2, 8]) { await turnTo(n); const now = await until(`사진 참가자 ${n + 1}`, `${n + 1}/30`); assert.equal(now.dotY, first.dotY, 'the dots stay where they are'); }
+    const newer = Array.from({ length: 25 }, (_, n) => photoOf(100 + n));
+    await show([...newer, ...many]);
+    const kept = await until('사진 참가자 9', '34/55');
+    assert.ok(kept.drawn >= 40, 'enough is drawn to go on');
+    await show([...newer, ...many.filter((photo) => photo.id !== 'turn-9')]);
+    await until('사진 참가자 10', '34/54'); // the one looked at was taken down: the next one stands in its place
+    await page.locator('ul[aria-label="사진 공유 확인"] li:nth-child(34) button').focus();
+    await page.keyboard.press('ArrowRight');
+    await until('사진 참가자 11', '35/54');
+    assert.match(await page.evaluate(() => document.activeElement.getAttribute('aria-label')), /^54장 가운데 35번째 사진/u);
+    w.photos = savedPhotos;
     await context.close();
     w.modules = w.modules.filter((module) => module.id !== 'photo-tab-check');
     await db.query('UPDATE event_workspaces SET payload=$2::jsonb WHERE event_id=$1', [f.eventId, JSON.stringify(w)]);

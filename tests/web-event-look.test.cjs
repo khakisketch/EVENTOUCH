@@ -65,19 +65,32 @@ test('어떤 배경을 골라도 글자와 강조색이 읽힌다', () => {
   assert.equal(live.lightGround(look({ bgColor: '#ffd6e2', bgImage: '/a.png' })), false, '사진 위에는 어두운 막이 덮인다');
 });
 
-test('휴대폰의 룰렛: 고르지 않은 것은 원래 노란 카드 그대로이고, 행사 전체의 TV 색은 따라오지 않는다', () => {
+test('휴대폰의 룰렛: 고르지 않은 것은 원래 노란 화면 그대로이고, 행사 전체의 TV 색은 따라오지 않는다', () => {
+  assert.deepEqual(wheels.wheelScreen(null), { '--ev-ground': 'var(--ref-yellow)', '--ev-ground-ink': 'var(--ref-yellow-ink)', '--wheel-on-ink': '#ffffff', '--wheel-pin': '#16478f' });
   assert.equal(wheels.wheelLook(null, ''), null);
   assert.equal(wheels.wheelLook(view({}, { bgColor: '#5a1e7a', textColor: '#ffffff' }), ''), null);
   assert.equal(wheels.wheelLook(view({ 'roulette:a': { button: '돌리기' } }), ''), null, '다른 룰렛의 것이다');
   const words = wheels.wheelLook(view({ 'roulette:a': { button: '돌리기', title: '점심 한 판', guide: '한 번씩' } }), 'a');
   assert.deepEqual(words, { css: {}, colors: null, title: '점심 한 판', guide: '한 번씩', button: '돌리기' }, '글만 바꾸면 색은 그대로다');
   const dark = wheels.wheelLook(view({ roulette: { bgColor: '#14234B', wheelColors: ['#C2272D', '#FFF4E6'] } }), '');
-  assert.deepEqual(dark.css, { '--ref-yellow': '#14234b', color: '#ffffff', '--ref-wheel-deep': '#c2272d', '--wheel-hub-ink': '#FFFFFF' });
+  assert.deepEqual(dark.css, { '--ev-ground': '#14234b', '--ev-ground-ink': '#ffffff', '--wheel-on-ink': '#17252b', '--wheel-pin': '#c2272d' }, '버튼은 글자색 바탕이라 짙은 화면에서는 흰 버튼이다');
   assert.deepEqual(dark.colors, ['#c2272d', '#fff4e6']);
-  assert.equal(wheels.wheelLook(view({ roulette: { textColor: '#ffffff' } }), '').css.color, undefined, '노란 카드에서 읽히지 않는 글자색은 쓰지 않는다');
-  assert.equal(wheels.wheelLook(view({ roulette: { bgImage: photo('p') } }), '').css.color, '#ffffff');
-  const pale = wheels.wheelLook(view({ roulette: { wheelColors: ['#ffe9a8', '#fff4e6'] } }), '').css;
-  assert.deepEqual([pale['--wheel-hub-ink'], pale['--wheel-legend']], ['#17252B', 'var(--ref-yellow-ink)'], '돌림판이 모두 밝으면 가운데와 경품 번호는 짙은 글자다');
+  assert.deepEqual(wheels.wheelLook(view({ roulette: { textColor: '#ffffff' } }), '').css, {}, '노란 화면에서 읽히지 않는 글자색은 쓰지 않는다');
+  const pictured = wheels.wheelLook(view({ roulette: { bgImage: photo('p') } }), '').css;
+  assert.deepEqual([pictured['--ev-ground'], pictured['--ev-ground-ink'], pictured['--wheel-on-ink']], ['transparent', '#ffffff', '#17252b']);
+  assert.deepEqual(wheels.wheelScreen(dark)['--ev-ground'], '#14234b', '고른 것이 원래 모습을 덮는다');
+  assert.equal(wheels.wheelLook(view({ roulette: { wheelColors: ['#ffe9a8', '#fff4e6'] } }), '').css['--wheel-pin'], 'var(--ref-yellow-ink)', '돌림판이 모두 밝으면 화살표의 테두리는 짙은 색이다');
+});
+
+test('어떤 바탕과 글자색을 골라도 룰렛의 글과 버튼이 읽힌다', () => {
+  const plain = { 'var(--ref-yellow)': wheels.CARD, 'var(--ref-yellow-ink)': '#17252b' };
+  const channels = [0, 64, 128, 192, 255], hex = (value) => value.toString(16).padStart(2, '0');
+  for (const r of channels) for (const g of channels) for (const b of channels) for (const textColor of ['', '#ffffff', '#16181c', '#ffe9a8', '#8e351f']) {
+    const css = wheels.wheelScreen(wheels.wheelLook(view({ roulette: { bgColor: `#${hex(r)}${hex(g)}${hex(b)}`, textColor } }), ''));
+    const [ground, ink] = [css['--ev-ground'], css['--ev-ground-ink']].map((value) => plain[value] ?? value);
+    assert.ok(contrastRatio(ink, ground) >= 4.5, `${ground} ${ink}`);
+    assert.ok(contrastRatio(css['--wheel-on-ink'], ink) >= 4.5, `버튼 ${ink} ${css['--wheel-on-ink']}`);
+  }
 });
 
 test('사진 배경: 아주 밝은 사진이어도 덮은 막 위에서 흰 글자가 읽힌다', () => {

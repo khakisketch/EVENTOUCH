@@ -71,7 +71,7 @@ async function main() {
     // 2026-12-16: 공지사항 is one of the four basic tiles and stays; its menu switch decides whether the notices are shown (the stories).
     assert.equal(await noticeTile(preview).count(), 1);
     assert.match(await noticeTile(preview).innerText(), /아직 없어요/, 'a hidden notice menu shows no notice on the tile');
-    assert.equal(await preview.getByRole('button', { name: /모바일 티켓/ }).count(), 1);
+    assert.equal(await preview.locator('[data-home-tile="qr"]').count(), 1);
     assert.equal(await preview.getByRole('button', { name: /^신청 정보/ }).count(), 1, 'the application tile is one of the four basic menus');
     // The 첫 방문 preview is the no-ticket home: usable rows, the ticket actions, then the locked rows (the same layout the attendee gets).
     assert.equal(await preview.locator('[data-home-no-ticket]').count(), 1, 'the first-visit preview shows the no-ticket layout');

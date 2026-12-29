@@ -67,7 +67,7 @@ export default function HomeTiles({ slug, eventName = "", avatar = null, stories
       />
     ),
     // Both are public pages, so neither needs a ticket.
-    guide: <AttendeeListRow large data-home-tile="guide" icon={<CalendarIcon />} title="행사 안내" meta="일정 · 장소" picture={!live} href={`${base}${guideQuery}`} prefetch={false} />,
+    guide: <AttendeeListRow large data-home-tile="guide" icon={<CalendarIcon />} title="행사 안내" meta="일정 · 장소" picture={!live} href={`${base}${guideQuery}`} fullPage />,
     notice: (
       <AttendeeListRow
         large
@@ -82,7 +82,7 @@ export default function HomeTiles({ slug, eventName = "", avatar = null, stories
         ref={(node) => buttonRef?.("notice", node)}
       />
     ),
-    program: <AttendeeListRow large data-home-tile="program" icon={<ProgramIcon />} title="프로그램" meta={running ? `${running}개 진행 중` : "라이브 이벤트"} active={running > 0} picture={!live} href={`${base}/program`} prefetch={false} />,
+    program: <AttendeeListRow large data-home-tile="program" icon={<ProgramIcon />} title="프로그램" meta={running ? `${running}개 진행 중` : "라이브 이벤트"} active={running > 0} picture={!live} href={`${base}/program`} fullPage />,
   };
 
   return (

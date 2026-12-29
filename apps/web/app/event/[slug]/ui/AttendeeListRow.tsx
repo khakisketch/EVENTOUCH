@@ -18,8 +18,8 @@ type RowProps = {
   title: ReactNode;
   meta?: ReactNode;
   href?: string;
-  /** false: the destination is not fetched until the row is pressed. */
-  prefetch?: false;
+  /** Opens as a page of its own, like the bottom menu: on a slow venue network the browser itself shows that something is loading. */
+  fullPage?: boolean;
   onClick?: (button: HTMLButtonElement) => void;
   disabled?: boolean;
   /** Replaces the chevron, e.g. a count or a status word. */
@@ -35,7 +35,7 @@ type RowProps = {
 
 // The ref reaches the row's button so a caller can return focus to the row it opened from (the 참여하기 hub does).
 // data-* attributes land on the row itself.
-const AttendeeListRow = forwardRef<HTMLButtonElement, RowProps>(function AttendeeListRow({ icon, title, meta, href, prefetch, onClick, disabled, trailing, className, large, active, picture, ...data }, ref) {
+const AttendeeListRow = forwardRef<HTMLButtonElement, RowProps>(function AttendeeListRow({ icon, title, meta, href, fullPage, onClick, disabled, trailing, className, large, active, picture, ...data }, ref) {
   const body = (
     <>
       <span className={styles.tile} aria-hidden="true">{typeof icon === "string" ? <AttendeeIcon name={icon} size={22} /> : icon}</span>
@@ -48,7 +48,7 @@ const AttendeeListRow = forwardRef<HTMLButtonElement, RowProps>(function Attende
   );
   const row = { ...data, className: className ? `${styles.row} ${className}` : styles.row, "data-large": large || undefined, "data-active": active || undefined };
   if (href && !disabled && !picture) {
-    return <li className={styles.item}><Link {...row} href={href} prefetch={prefetch}>{body}</Link></li>;
+    return <li className={styles.item}>{fullPage ? <a {...row} href={href}>{body}</a> : <Link {...row} href={href}>{body}</Link>}</li>;
   }
   // A disabled row with an address is a disabled button: it keeps the row's look and carries no link to follow.
   if (!picture && (onClick || href)) {

@@ -350,7 +350,7 @@ async function main() {
     await assertNoHorizontalOverflow(mobile, 'vote-submitted-390');
 
     phase = 'independent mobile roulette and persisted entitlement';
-    const spinControl = mobile.getByRole('button', { name: /^START/ });
+    const spinControl = mobile.getByRole('button', { name: '돌리기', exact: true });
     await openRouletteSettings(operator);
     await operator.locator('#roulette-status').selectOption('CLOSED');
     await operator.getByLabel('경품 이름', { exact: true }).first().fill('검증 기념품 A');
@@ -366,21 +366,21 @@ async function main() {
     await clickCommandConfirm(operator, operator.getByRole('button', { name: '룰렛 설정 저장', exact: true }), '룰렛 운영 시작', 'roulette.config.save-reviewed');
     await spinControl.waitFor();
     await mobile.screenshot({ path: path.join(captures, 'roulette-ready-390.png'), fullPage: true });
-    await assertEojeolWrap(mobile, /섹터 크기는 당첨 확률을/, 'roulette-ready-390');
+    await assertEojeolWrap(mobile, /칸의 크기는 당첨 확률과/, 'roulette-ready-390');
     await assertNoHorizontalOverflow(mobile, 'roulette-ready-390');
     await clickCommand(mobile, spinControl, 'roulette.spin');
     workspace = await read(); assert.equal(workspace.rouletteResults.length, 1);
     const spin = workspace.rouletteResults[0];
     assert.ok(['검증 기념품 A', '검증 기념품 B'].includes(spin.label));
     assert.equal(workspace.rewards.filter((reward) => reward.participantId === people[0].id).length, 1);
-    const resultPanel = mobile.getByRole('status').filter({ hasText: '내 당첨 경품' });
+    const resultPanel = mobile.getByRole('status').filter({ hasText: '내 결과 ·' });
     await resultPanel.waitFor();
     assert.ok((await resultPanel.innerText()).includes(spin.label));
-    const rotor = mobile.getByRole('img', { name: /동일 크기 섹터로 표시한 룰렛/ }).locator(':scope > g');
+    const rotor = mobile.getByRole('img', { name: '경품 룰렛: 검증 기념품 A, 검증 기념품 B', exact: true }).locator('[data-wheel-rotor]');
     const rotation = await rotor.evaluate((element) => element.style.transform);
     const angle = Number(rotation.match(/rotate\((-?[\d.]+)deg\)/)?.[1]);
     const prizeCount = workspace.rouletteConfig.prizes.length;
-    const expectedAngle = ((-((spin.tier - 0.5) * 360 / prizeCount) % 360) + 360) % 360;
+    const expectedAngle = (360 - (spin.tier - 1) * 360 / prizeCount) % 360; // the first slice is centred at the top
     assert.ok(Math.abs(angle - expectedAngle) < 0.01, 'the fixed pointer must land on the actual server-selected sector');
 
     const reduced = await newPage(await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' }));
@@ -388,8 +388,8 @@ async function main() {
     reducedEntry.searchParams.set('view', 'roulette');
     await reduced.goto(reducedEntry.href, { waitUntil: 'networkidle' });
     const reducedAt = Date.now();
-    await clickCommand(reduced, reduced.getByRole('button', { name: /^START/ }), 'roulette.spin');
-    await reduced.getByRole('status').filter({ hasText: '내 당첨 경품' }).waitFor();
+    await clickCommand(reduced, reduced.getByRole('button', { name: '돌리기', exact: true }), 'roulette.spin');
+    await reduced.getByRole('status').filter({ hasText: '내 결과 ·' }).waitFor();
     assert.ok(Date.now() - reducedAt < 2000, 'reduced motion must not wait for the 3.4-second wheel reveal');
     workspace = await read(); assert.equal(workspace.rouletteResults.length, 2);
     await openRouletteSettings(operator);
@@ -399,7 +399,7 @@ async function main() {
     assert.equal(await spinControl.count(), 0);
     assert.equal(await rotor.evaluate((element) => element.style.transform), rotation, 'reload must restore the same stopped sector without a new spin');
     await mobile.screenshot({ path: path.join(captures, 'roulette-result-390.png'), fullPage: true });
-    await assertEojeolWrap(mobile, /당첨 결과는 저장되어/, 'roulette-result-390');
+    await assertEojeolWrap(mobile, /경품 지급 데스크에서 티켓 QR을/, 'roulette-result-390');
     await assertNoHorizontalOverflow(mobile, 'roulette-result-390');
 
     phase = 'narrow 320 word wrap and overflow';
@@ -409,7 +409,7 @@ async function main() {
     await narrow.goto(narrowEntry.href, { waitUntil: 'networkidle' });
     await narrow.getByText(spin.label, { exact: true }).first().waitFor();
     await narrow.screenshot({ path: path.join(captures, 'roulette-result-320.png'), fullPage: true });
-    await assertEojeolWrap(narrow, /당첨 결과는 저장되어/, 'roulette-result-320');
+    await assertEojeolWrap(narrow, /경품 지급 데스크에서 티켓 QR을/, 'roulette-result-320');
     await assertNoHorizontalOverflow(narrow, 'roulette-result-320');
     narrowEntry.searchParams.set('view', 'vote');
     await narrow.goto(narrowEntry.href, { waitUntil: 'networkidle' });

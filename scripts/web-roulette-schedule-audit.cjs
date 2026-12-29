@@ -55,7 +55,7 @@ async function main() {
     const guest = await attendee.newPage();
     await guest.goto(`${fixture.baseUrl}/event/${fixture.slug}/home?view=roulette`);
     await guest.getByText('룰렛 운영 시간을 확인하고 있습니다. 현장 운영자에게 문의하세요.').waitFor();
-    assert.equal(await guest.getByRole('button',{name:/^START/}).count(),0);
+    assert.equal(await guest.getByRole('button',{name:'돌리기',exact:true}).count(),0);
     await guest.screenshot({path:path.join(out,'attendee-review-390.png'),fullPage:true});
     await page.locator('#roulette-starts').fill('2020-01-01T09:00');
     await page.locator('#roulette-ends').fill('2099-12-31T17:00');
@@ -66,11 +66,11 @@ async function main() {
     let saved = await read();
     assert.equal(saved.rouletteConfig.startsAt,'2020-01-01T09:00:00+09:00');
     assert.equal(saved.rouletteConfig.endsAt,'2099-12-31T17:00:00+09:00');
-    await guest.getByRole('button',{name:/^START/}).waitFor({timeout:15000});
+    await guest.getByRole('button',{name:'돌리기',exact:true}).waitFor({timeout:15000});
     const spin = guest.waitForResponse(r=>r.url().includes('/commands') && r.request().postDataJSON()?.command==='roulette.spin');
-    await guest.getByRole('button',{name:/^START/}).click();
+    await guest.getByRole('button',{name:'돌리기',exact:true}).click();
     assert.equal((await spin).status(),200);
-    await guest.getByText('내 당첨 경품').waitFor({timeout:15000});
+    await guest.getByText(/^내 결과 · /).waitFor({timeout:15000});
     saved = await read(); assert.equal(saved.rouletteResults.length,1);
     // Same absolute time, seconds and original offset survive untouched saves
     // from browsers whose own time zones are different.

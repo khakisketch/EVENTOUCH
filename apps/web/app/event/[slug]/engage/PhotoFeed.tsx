@@ -1,23 +1,20 @@
 "use client";
 
-// 행사 사진(소유자 시안 1, 2026-12-29): 승인된 사진이 한 장씩 크게 나오고 아래에 올린 사람과 설명이 붙는다. 누르면 자르지 않은 사진 전체를 본다.
+// 행사 사진(소유자 시안 1, 2026-12-29): 승인된 사진이 한 장씩 크게 나오고(PhotoGallery) 아래에 올린 사람과 설명이 붙는다. 누르면 자르지 않은 사진 전체를 본다.
 // 올리기는 제목 줄의 ⋯에 있다. 사진을 고르면 그 사진을 보여 주며 한 번 묻는다. 운영자가 승인하기 전의 사진은 본인에게도 그림 없이 상태만 알린다.
 
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
-import ProductButton from "../../../ui/ProductButton";
 import StepDialog from "../../../console/console-ui/StepDialog";
 import { XIcon } from "../../../console/console-ui/ConsoleIcons";
 import { StepInput } from "../../../console/console-ui/StepParts";
-import { useMore } from "../../../console/events/[id]/use-more";
 import AttendeeStateMessage from "../ui/AttendeeStateMessage";
+import PhotoGallery from "./PhotoGallery";
 import styles from "./photo-feed.module.css";
 
 export type FeedPhoto = { id: string; name: string; caption: string; status: string; fileId: string; own: boolean };
 
 const TYPES = "image/png,image/jpeg,image/webp";
-/** 한 번에 그리는 사진 수. */
-const PAGE = 20;
 
 export default function PhotoFeed({ slug, moduleId, title, open, closed, canSend, photos, sending, unsettled, name, setName, caption, setCaption, error, clearError, onSend, pickRef }: {
   slug: string; moduleId: string; title: string;
@@ -31,7 +28,6 @@ export default function PhotoFeed({ slug, moduleId, title, open, closed, canSend
   /** 고른 사진. 창은 화면의 바깥 틀(main)에 붙인다: 행사 색은 이어받고, 프로그램 카드의 폼 모양은 섞이지 않는다. */
   const [picked, setPicked] = useState<{ file: File; url: string; host: Element } | null>(null);
   const [big, setBig] = useState<FeedPhoto | null>(null);
-  const more = useMore(PAGE);
   const shown = photos.filter((photo) => photo.status === "APPROVED" && photo.fileId);
   const waiting = photos.filter((photo) => photo.own && photo.status === "PENDING").length;
   const refused = photos.filter((photo) => photo.own && photo.status !== "PENDING" && photo.status !== "APPROVED").length;
@@ -60,26 +56,12 @@ export default function PhotoFeed({ slug, moduleId, title, open, closed, canSend
     <div className={styles.page}>
       <input ref={field} id={`photo-file-${moduleId}`} type="file" accept={TYPES} hidden disabled={!canSend || sending}
         onChange={(event) => { take(event.target.files?.[0]); event.target.value = ""; }} />
-      {waiting ? <AttendeeStateMessage kind="info" icon="clock" title={`내가 올린 사진 ${waiting}장을 운영자가 확인하고 있습니다`}>확인이 끝나면 이 화면에 나옵니다.</AttendeeStateMessage> : null}
-      {refused ? <p className={styles.note}>내가 올린 사진 {refused}장은 공개되지 않았습니다.</p> : null}
+      {waiting && shown.length ? <p className={styles.note} role="status">내 사진 {waiting}장은 운영자가 확인하고 있습니다.</p> : null}
+      {refused ? <p className={styles.note}>내 사진 {refused}장은 공개되지 않았습니다.</p> : null}
       {closed && shown.length ? <p className={styles.note} role="status">지금은 사진을 받지 않습니다.</p> : null}
-      {shown.length ? (
-        <>
-          <ul ref={more.list} className={styles.feed} aria-label={title}>
-            {shown.slice(0, more.limit).map((photo) => (
-              <li key={photo.id}>
-                <button type="button" className={styles.frame} aria-haspopup="dialog" aria-label={`${photo.name}님의 사진 크게 보기`} onClick={() => setBig(photo)}>
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={srcOf(photo)} alt={photo.caption || "참가자가 올린 사진"} loading="lazy" decoding="async" />
-                </button>
-                <p className={styles.who}><span>{photo.name}</span></p>
-                {photo.caption ? <p className={styles.words}>{photo.caption}</p> : null}
-              </li>
-            ))}
-          </ul>
-          {shown.length > more.limit ? <ProductButton type="button" variant="secondary" className={styles.more} onClick={more.more}>{`사진 ${(shown.length - more.limit).toLocaleString("ko-KR")}장 더 보기`}</ProductButton> : null}
-        </>
-      ) : waiting ? null : (
+      {shown.length ? <PhotoGallery title={title} photos={shown} srcOf={srcOf} onOpen={setBig} /> : waiting ? (
+        <AttendeeStateMessage kind="info" icon="clock" title={`내 사진 ${waiting}장은 운영자가 확인하고 있습니다`}>확인이 끝나면 이 화면에 나옵니다.</AttendeeStateMessage>
+      ) : (
         <AttendeeStateMessage kind="empty" icon="photo" title="아직 올라온 사진이 없습니다" action={canSend && !unsettled ? { label: "사진 올리기", onClick: choose } : undefined}>
           {open ? "첫 사진을 올려 보세요." : closed ? "지금은 사진을 받지 않습니다." : undefined}
         </AttendeeStateMessage>

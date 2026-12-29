@@ -88,7 +88,7 @@
   line-height: 1.5;
 }
 
-/* Lucky number + roulette tabs: client reference yellow E-Ticket cards. */
+/* Lucky number tab: client reference yellow E-Ticket card. */
 .luckyPanel { display: flex; flex-direction: column; gap: var(--s4); }
 
 .eticket {
@@ -154,11 +154,7 @@
    keep their own data rules and banner/published styles are untouched. */
 .eticketSub,
 .eticketNote,
-.rouletteOddsNote,
-.rouletteSpinStatus,
-.rouletteUnmatched,
-.rouletteWaiting,
-.rouletteResultLabel,
+.wheelWords,
 .voteSubmittedNote,
 .voteStateNote,
 .voteCount,
@@ -254,29 +250,23 @@
 .personalRewardsNote { color: var(--muted); font-size: var(--small); }
 .personalRewardsNote { margin: 0; }
 
-/* Roulette tab: client reference blue wheel with a START hub. */
-.roulettePanel { display: flex; flex-direction: column; gap: var(--s4); }
-
-.wheelStage {
-  display: grid;
-  place-items: center;
-  padding-block: var(--s2);
+/* 룰렛 화면(소유자 2026-12-29 시안): 바탕이 화면 전체이고 돌림판 하나, 그 아래 한 줄, 아래쪽 버튼 하나다. 바탕과 글자색은 lib/wheel-look.ts가 정한다.
+   돌림판(--wheel)은 제목 줄부터 버튼까지 한 화면에 들어오는 크기다. 낮은 휴대폰에서는 작아진다. */
+.homePage[data-home-view="roulette"] {
+  --wheel: clamp(220px, min(100vw - 40px, 100svh - 316px), 310px);
 }
+.homePage[data-home-view="roulette"] > [data-attendee-top-bar] { position: static; background: none; }
 
-.wheelAssembly {
-  position: relative;
-  width: min(100%, 340px);
-  aspect-ratio: 1;
-  margin-inline: auto;
-}
-
-.wheelSvg {
+.wheel {
   display: block;
-  width: 100%;
-  height: 100%;
+  flex: none;
+  width: var(--wheel);
+  aspect-ratio: 1;
+  margin: clamp(20px, 5svh, 44px) auto 0;
   overflow: visible;
-  filter: drop-shadow(0 9px 12px rgb(10 38 78 / 24%));
 }
+
+.wheelFrame { fill: var(--paper); }
 
 .wheelRotor {
   transform-box: view-box;
@@ -289,195 +279,83 @@
 
 .wheelSlice {
   stroke: var(--paper);
-  stroke-width: 2.5;
-  vector-effect: non-scaling-stroke;
+  stroke-width: 3;
 }
 
-.wheelSliceSelected {
-  stroke: var(--ref-yellow);
-  stroke-width: 6;
-}
-
-.wheelSectorLabel {
-  fill: var(--paper);
-  stroke: rgb(9 37 77 / 45%);
-  stroke-width: 2px;
-  stroke-linejoin: round;
-  paint-order: stroke;
+.wheelName {
   font-family: var(--body-font);
-  font-size: var(--body);
-  font-weight: 800;
-  pointer-events: none;
+  font-weight: var(--fw-heavy);
+  text-anchor: middle;
   user-select: none;
 }
 
-.wheelHubDisc {
-  fill: var(--ref-wheel-deep);
-  stroke: var(--paper);
-  stroke-width: 4;
-  vector-effect: non-scaling-stroke;
-}
-
-.wheelPointer {
+.wheelPin {
   fill: var(--paper);
-  stroke: var(--ref-wheel-deep);
-  stroke-width: 3;
+  stroke: var(--wheel-pin);
+  stroke-width: 4;
   stroke-linejoin: round;
-  filter: drop-shadow(0 2px 2px rgb(7 31 67 / 35%));
 }
 
-.wheelHub {
-  position: absolute;
+.wheelWords {
   display: grid;
-  width: 28%;
-  aspect-ratio: 1;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  place-items: center;
-  border-radius: 50%;
-  background: var(--ref-wheel-deep);
-  border: 4px solid var(--paper);
-  color: var(--wheel-hub-ink, var(--paper));
-  font-size: clamp(0.625rem, 2.8vw, var(--text-sm)); /* the wheel hub label: it must fit inside the round hub at any phone width */
-  font-weight: 800;
-  letter-spacing: 0.08em;
-  box-shadow: 0 2px 0 rgb(10 38 78 / 30%);
+  gap: var(--s1);
+  text-align: center;
 }
 
-.wheelStart {
-  position: absolute;
-  z-index: 1;
-  top: 50%;
-  left: 50%;
-  display: grid;
-  width: 28%;
-  aspect-ratio: 1;
-  transform: translate(-50%, -50%);
-  place-items: center;
-  border-radius: 50%;
-  border: 4px solid var(--paper);
-  background: var(--ref-wheel-deep);
-  color: var(--wheel-hub-ink, var(--paper));
-  font-size: var(--small);
-  font-weight: 800;
-  letter-spacing: 0.05em;
-  cursor: pointer;
-  box-shadow: 0 3px 0 rgb(10 38 78 / 34%);
-  transition: transform 160ms ease-out, box-shadow 160ms ease-out;
-}
-/* The operator's own words on the button: two short lines inside the round hub. */
-.wheelStart[data-long] {
-  padding: var(--s1);
-  font-size: var(--text-xs);
-  line-height: 1.2;
-  letter-spacing: 0;
-}
-.wheelStart:hover:not(:disabled) {
-  transform: translate(-50%, -50%) scale(1.04);
-  box-shadow: 0 5px 0 rgb(10 38 78 / 34%);
-}
-.wheelStart:active:not(:disabled) {
-  transform: translate(-50%, -50%) scale(0.98);
-}
-.wheelStart:focus-visible { outline: 3px solid var(--focus); outline-offset: 4px; }
-.wheelStart:disabled { cursor: wait; opacity: 0.88; }
-
-.roulettePrizes {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--s2);
+.wheelWords p {
   margin: 0;
-  padding: 0;
+  color: inherit;
+  font-weight: var(--fw-strong);
+  line-height: 1.5;
+}
+
+.wheelWords strong {
+  font-weight: var(--fw-heavy);
+  overflow-wrap: anywhere;
+}
+
+.wheelWords .wheelNote {
+  font-size: var(--small);
+  font-weight: var(--fw-regular);
+}
+
+/* 칸에 들어가지 않는 이름은 돌림판 아래에 한 줄에 하나씩. */
+.wheelPrizes {
+  margin: 0;
+  padding: 0 var(--s2);
   list-style: none;
 }
-.roulettePrizes li {
+
+.wheelPrizes li {
   display: flex;
-  min-width: 0;
-  align-items: baseline;
-  gap: var(--s2);
-  max-width: 100%;
-  padding: var(--s2) var(--s3);
-  border: 1px solid rgb(23 37 43 / 24%);
-  border-radius: var(--radius-medium);
-  background: var(--paper);
-  color: var(--ink);
-  font-size: var(--small);
-  line-height: 1.35;
+  gap: var(--s3);
+  padding: var(--s3) 0;
+  border-top: 1px solid color-mix(in srgb, currentColor 24%, transparent);
+  line-height: 1.4;
 }
 
-@media (max-width: 360px) {
-  .roulettePrizes { grid-template-columns: minmax(0, 1fr); }
-}
-
-.roulettePrizeTier {
+.wheelPrizes b {
   flex: none;
-  color: var(--wheel-legend, var(--ref-wheel-deep));
+  min-width: 1.5em;
+  font-weight: var(--fw-heavy);
   font-variant-numeric: tabular-nums;
-  font-weight: 800;
 }
-.roulettePrizeName {
+
+.wheelPrizes span {
   min-width: 0;
   overflow-wrap: anywhere;
 }
 
-.rouletteOddsNote,
-.rouletteSpinStatus,
-.rouletteUnmatched {
-  margin: 0;
-  color: var(--muted);
-  font-size: var(--text-xs);
-  line-height: 1.5;
-  text-align: center;
-}
-
-.rouletteSpinStatus {
-  font-weight: 800;
-}
-
-.rouletteUnmatched {
-  padding-top: var(--s1);
-}
-.rouletteResult {
-  display: grid;
-  gap: var(--s2);
-  padding: var(--s4);
-  border: 1px solid var(--ref-yellow-ink);
-  border-radius: var(--radius-medium);
-  background: var(--paper);
-  color: var(--ref-yellow-ink);
-  text-align: center;
-}
-/* The white box on the card keeps its dark words whatever the operator picked for the card. */
-.eticket .rouletteWaiting { color: var(--ref-yellow-ink); }
-.rouletteResultLabel {
-  color: var(--muted);
-  font-size: var(--small);
-  font-weight: 600;
-}
-.rouletteResultName {
-  color: var(--ref-yellow-ink);
-  font-size: var(--h2);
-  overflow-wrap: anywhere;
+/* 버튼은 바탕에서 읽히는 글자색으로 채운다: 운영자가 어떤 바탕을 골라도 보인다. 콘솔 미리보기에서도 그림의 아래에 붙도록 상자를 만들지 않는다. */
+.wheelAction {
+  --ev-accent: var(--ev-ground-ink);
+  --ev-on-accent: var(--wheel-on-ink);
+  --focus: var(--ev-ground-ink);
+  display: contents;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .wheelRotorAnimating,
-  .wheelStart { transition: none; }
-      .wheelStart:hover:not(:disabled),
-  .wheelStart:active:not(:disabled) { transform: translate(-50%, -50%); }
-}
-
-.rouletteWaiting {
-  margin: 0;
-  padding: var(--s4);
-  border: 1px dashed var(--line-strong);
-  border-radius: var(--radius-medium);
-  background: var(--paper);
-  color: var(--muted);
-  font-size: var(--small);
-  line-height: 1.6;
-  text-align: center;
+  .wheelRotorAnimating { transition: none; }
 }
 
 /* Vote tab. */
@@ -912,7 +790,6 @@
    (white on a dark ground would vanish on the white card). */
 .luckyWinners,
 .personalRewards,
-.rouletteResult,
 .stampWorkspace,
 .stampBooth,
 .commandRecovery,

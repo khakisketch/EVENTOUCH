@@ -54,7 +54,6 @@
   "console/team/OperationsPanels.tsx": 1,
   "console/team/TeamWorkspace.tsx": 5,
   "event/[slug]/engage/EngageClient.tsx": 12,
-  "event/[slug]/engage/PhotoFeed.tsx": 1,
   "event/[slug]/ticket/TicketView.tsx": 1,
   "login/LoginForm.tsx": 1,
   "staff/DeskRecentPanel.tsx": 2,
