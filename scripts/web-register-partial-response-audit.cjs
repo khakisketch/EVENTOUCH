@@ -2,6 +2,7 @@
 
 // A partial HTTP 200 must not replace a reviewed signup form with invented
 // defaults. All event data and participants in this audit are synthetic.
+// The form asks one thing at a time and the agreement comes last, so the kept answers are read there and by walking back.
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
@@ -9,6 +10,7 @@ const path = require('node:path');
 const { startAuditFixture } = require('./audit-fixture.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
 const { prepareCaptureDir, ensureRunTmpDir, defaultCaptureDir, runStamp } = require('./capture-dir.cjs');
+const { askOf, fillApplication, nextButton, waitForAsk } = require('./audit-apply.cjs');
 
 async function main() {
   const out = prepareCaptureDir(process.env.EVENTOUCH_CAPTURE_ROOT || defaultCaptureDir(`register-partial-response-${runStamp()}`));
@@ -28,26 +30,27 @@ async function main() {
       return read();
     };
     let state = await read();
-    state = await command('field.save', { id: 'meal', label: '식사', type: 'select', required: true,
+    state = await command('field.save', { id: 'field-meal', label: '식사', type: 'select', required: true,
       options: ['채식', '일반'], expectedFormVersion: state.formVersion });
     state = await command('form.publish', { consentText: '합성 동의 안내 A', expectedFormVersion: state.formVersion });
     browser = await launchBrowser();
     const context = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'ko-KR', reducedMotion: 'reduce' });
     const page = await context.newPage();
     await page.goto(`${fixture.baseUrl}/event/${fixture.slug}/register`);
+    await fillApplication(page, { name: '합성 참가자', phone: '01099112233', 'field-meal': '채식' });
+    const reload = page.getByRole('button', { name: '최신 신청 양식 불러오기', exact: true });
+    const send = page.getByRole('button', { name: '신청하기', exact: true });
+    const applyAs = page.getByText('합성 참가자 · 010-9911-2233으로 신청합니다.', { exact: true });
     await page.getByText('합성 동의 안내 A', { exact: true }).waitFor();
-    await page.locator('#field-name').fill('합성 참가자');
-    await page.locator('#field-phone').fill('01099112233');
-    await page.locator('#field-meal').selectOption({ label: '채식' });
-    await page.locator('#consent').check();
+    await applyAs.waitFor();
     state = await command('form.publish', { consentText: '합성 동의 안내 B', expectedFormVersion: state.formVersion });
     const [rejected] = await Promise.all([
       page.waitForResponse(response => response.url().includes('/signup') && response.request().method() === 'POST'),
-      page.getByRole('button', { name: '신청하기', exact: true }).click(),
+      send.click(),
     ]);
     assert.equal(rejected.status(), 409);
     assert.equal((await rejected.json()).code, 'SIGNUP_FORM_CHANGED');
-    await page.getByRole('button', { name: '최신 신청 양식 불러오기' }).waitFor();
+    await reload.waitFor();
 
     const cases = [
       ['consent-text', value => { delete value.workspace.consentText; }],
@@ -58,11 +61,11 @@ async function main() {
       ['features', value => { delete value.event.features; }],
       ['price', value => { delete value.workspace.price; }],
       ['form-version', value => { value.workspace.formVersion += 1; }],
-      ['field-required', value => { delete value.workspace.publishedFields.find(field => field.id === 'meal').required; }],
-      ['field-type', value => { value.workspace.publishedFields.find(field => field.id === 'meal').type = 'unknown'; }],
-      ['field-options', value => { value.workspace.publishedFields.find(field => field.id === 'meal').options = [1]; }],
-      ['required-select-empty', value => { value.workspace.publishedFields.find(field => field.id === 'meal').options = []; }],
-      ['duplicate-field', value => { const field = value.workspace.publishedFields.find(item => item.id === 'meal'); value.workspace.publishedFields.push({ ...field }); }],
+      ['field-required', value => { delete value.workspace.publishedFields.find(field => field.id === 'field-meal').required; }],
+      ['field-type', value => { value.workspace.publishedFields.find(field => field.id === 'field-meal').type = 'unknown'; }],
+      ['field-options', value => { value.workspace.publishedFields.find(field => field.id === 'field-meal').options = [1]; }],
+      ['required-select-empty', value => { value.workspace.publishedFields.find(field => field.id === 'field-meal').options = []; }],
+      ['duplicate-field', value => { const field = value.workspace.publishedFields.find(item => item.id === 'field-meal'); value.workspace.publishedFields.push({ ...field }); }],
     ];
     let selected = null;
     await page.route('**/api/public/events/*', async route => {
@@ -72,27 +75,36 @@ async function main() {
       selected(value);
       await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(value) });
     });
-    for (const [, mutate] of cases) {
+    const answered = response => new URL(response.url()).pathname === `/api/public/events/${fixture.slug}`;
+    for (const [name, mutate] of cases) {
       selected = mutate;
-      await page.getByRole('button', { name: '최신 신청 양식 불러오기' }).click();
+      await Promise.all([page.waitForResponse(answered), reload.click()]);
       await page.getByText('최신 양식을 불러오지 못했습니다.', { exact: false }).waitFor();
-      assert.equal(await page.getByRole('button', { name: '신청하기', exact: true }).isDisabled(), true);
-      assert.equal(await page.locator('#field-name').inputValue(), '합성 참가자');
-      assert.equal(await page.locator('#field-phone').inputValue(), '01099112233');
-      assert.equal(await page.locator('#field-meal').inputValue(), '채식');
-      assert.equal(await page.locator('#consent').isChecked(), true);
-      assert.equal(await page.getByText('합성 동의 안내 A', { exact: true }).isVisible(), true);
+      assert.equal(await askOf(page), 'send', `${name}: the person stays on the agreement`);
+      assert.equal(await send.count(), 0, `${name}: the old form cannot be sent`);
+      assert.equal(await applyAs.isVisible(), true, `${name}: name and phone are kept`);
+      assert.equal(await page.locator('#consent').isChecked(), true, `${name}: the agreement to the old text is untouched`);
+      assert.equal(await page.getByText('합성 동의 안내 A', { exact: true }).isVisible(), true, `${name}: the reviewed text is still the one shown`);
     }
-    await page.screenshot({ path: path.join(out, 'partial-390.png'), fullPage: true,
-      mask: [page.locator('#field-phone')] });
+    await page.screenshot({ path: path.join(out, 'partial-390.png'), fullPage: true, mask: [applyAs] });
+    const mealKept = async () => {
+      await page.getByRole('button', { name: '이전 질문', exact: true }).click();
+      await waitForAsk(page, 'field:field-meal');
+      assert.equal(await page.locator('[data-answer="채식"]').getAttribute('aria-pressed'), 'true', 'the chosen answer is kept');
+      assert.deepEqual(await page.locator('[data-answer]').allInnerTexts(), ['채식', '일반'], 'a broken reply never changes the choices');
+      await nextButton(page).click();
+      await waitForAsk(page, 'send');
+    };
+    await mealKept();
+    assert.equal(await reload.isVisible(), true, 'walking back and forth does not skip the changed text');
     selected = null;
-    await page.getByRole('button', { name: '최신 신청 양식 불러오기' }).click();
+    await reload.click();
     await page.getByText('합성 동의 안내 B', { exact: true }).waitFor();
-    assert.equal(await page.locator('#field-name').inputValue(), '합성 참가자');
-    assert.equal(await page.locator('#field-meal').inputValue(), '채식');
-    assert.equal(await page.locator('#consent').isChecked(), false);
+    await applyAs.waitFor();
+    assert.equal(await page.locator('#consent').isChecked(), false, 'a new text needs a new agreement');
+    await mealKept();
     await page.locator('#consent').check();
-    await page.getByRole('button', { name: '신청하기', exact: true }).click();
+    await send.click();
     await page.getByText('합성 참가자', { exact: true }).first().waitFor();
     const people = (await read()).participants.filter(person => person.name === '합성 참가자');
     assert.equal(people.length, 1);

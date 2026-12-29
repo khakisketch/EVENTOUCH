@@ -1110,16 +1110,34 @@ async function main() {
       await act(task, () => press.click());
     };
 
-    // ---- 15. 추첨으로 한 명 뽑기 (operator) ----
+    // 행사장 대형 화면을 켜 둔다(15·20): 띄울 화면이 있어야 「어느 화면에 띄울까요?」에 고를 것이 생긴다. 로그인하지 않은 다른 브라우저다.
+    const stage = await browser.newContext({ viewport: { width: 1920, height: 1080 } });
+    const board = await stage.newPage();
+    await board.goto(`${baseUrl}/screen/${encodeURIComponent(slug)}`, { waitUntil: 'networkidle', timeout: 30000 });
+    /** 「어느 화면에 띄울까요?」에서 행사 대형 화면에 띄운다. 켜져 있는 화면이 하나뿐이면 창이 미리 골라 두므로 한 걸음이다. */
+    const putOnMain = async (task, page, probe = false) => {
+      const main = (await atStep(page, 'where')).locator('[data-choice="main"]');
+      await main.waitFor({ state: 'visible', timeout: 20000 });
+      if (await main.getAttribute('aria-pressed') !== 'true') await act(task, () => main.click());
+      const submit = (await atStep(page, 'where')).getByRole('button', { name: /곳에 띄우기$/ });
+      if (probe) await probeKeyboard(page, task, submit, '띄우기 버튼');
+      await act(task, () => submit.click());
+    };
+
+    // ---- 15. 추첨을 화면에 띄우고 한 명 뽑기 (operator) ----
     await goal(15, 'draw-run', '추첨 실행', 'operator', async (task, page) => {
       const card = `draw:${seed.programId}`;
       await openRun(task, page, card);
-      const pull = (await atStep(page, `run-${card}`)).getByRole('button', { name: '화면 없이 뽑기', exact: true });
-      await probeKeyboard(page, task, pull, '화면 없이 뽑기 버튼');
-      await act(task, () => pull.click());
-      await act(task, () => topWindow(page).getByRole('button', { name: '뽑기', exact: true }).click());
+      await putOnMain(task, page);
+      const run = await atStep(page, `run-${card}`);
+      const spin = run.getByRole('button', { name: '돌리기', exact: true });
+      await probeKeyboard(page, task, spin, '돌리기 버튼');
+      await act(task, () => spin.click());
+      const stop = run.getByRole('button', { name: '멈추기', exact: true });
+      await stop.waitFor({ state: 'visible', timeout: 15000 });
+      await act(task, () => stop.click());
       const result = await atStep(page, `run-${card}`);
-      task.resultVisible = await settledVisible(result.getByRole('heading', { name: '당첨자가 나왔습니다', exact: true }), 15000);
+      task.resultVisible = await settledVisible(result.getByRole('heading', { name: '당첨자가 나왔습니다', exact: true }), 30000);
       task.resultNote = `진행 창 "${brief(await result.innerText().catch(() => ''))}"`;
       await fromServer(task, (workspace) => {
         const winners = workspace.drawPrograms.find((item) => item.name === seed.programName)?.winners ?? [];
@@ -1210,10 +1228,7 @@ async function main() {
       const show = noticeRow(page, seed.noticeTitle).getByRole('button', { name: `${seed.noticeTitle} 화면에 띄우기`, exact: true });
       await show.waitFor({ state: 'visible', timeout: 15000 });
       await act(task, () => show.click());
-      await act(task, async () => (await atStep(page, 'where')).locator('[data-choice="main"]').click());
-      const submit = (await atStep(page, 'where')).getByRole('button', { name: /곳에 띄우기$/ });
-      await probeKeyboard(page, task, submit, '띄우기 버튼');
-      await act(task, () => submit.click());
+      await putOnMain(task, page, true);
       task.resultVisible = await settledVisible((await atStep(page, 'on')).getByText(/행사 대형 화면/), 15000);
       task.resultNote = '띄운 뒤 창에 나오는 곳 표시';
       await fromServer(task, (workspace) => {
@@ -1221,6 +1236,8 @@ async function main() {
         return display.type === 'notice' && String(display.noticeId) === seed.noticeId ? { ok: 'bootstrap 대형 화면이 그 공지로 저장됨' } : { miss: `서버 display=${JSON.stringify(display).slice(0, 80)}` };
       });
     });
+
+    await stage.close().catch(() => {});
 
     // ---- 21. 공지 읽기 (attendee) ----
     await goal(21, 'notice-read', '공지 읽기', 'attendee', async (task, page) => {

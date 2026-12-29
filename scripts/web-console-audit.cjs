@@ -1,13 +1,16 @@
 'use strict';
 const { openPlayHub } = require('./attendee-play-hub.cjs');
-const { confirmAction, openMenuPage, menuTitle, pageTitle, chooseRadio, openSettingsBasics, openStudioPanel, openReportAnalysis, selectSavedReport, startReportCreate, startStageTransition } = require('./ui-journey-helpers.cjs');
+const {
+  atStep, pressStep, closeStep, pickMenu, confirmAction, openMenuPage, menuTab, menuPath, pageTitle, menuGroups,
+  openSettingsBasics, openPart, openStudioPanel, studioReview, startReportCreate, startStageTransition, reportBar, noticeRow,
+} = require('./ui-journey-helpers.cjs');
 
-// Permanent real-browser outcome audit for the console unification: every
-// console menu renders inside the shared ConsolePage frame with one
-// registry H1 and one compact event context, and the representative
-// interactions behave against the real isolated API.
+// Permanent real-browser outcome audit of the console: every menu page (and the
+// pages entered from it) renders inside the shared ConsolePage frame with one
+// registry H1 and one event bar, and the representative journeys behave against
+// the real isolated API.
 //
-// Execution: serial, by main (`npm run web:console:audit` once wired).
+// Execution: serial, by main (`npm run web:console:audit`).
 // Environment: startAuditFixture boots an owned Next production server bound
 // to the real isolated API harness (same shape as the a11y/mobile/web
 // audits). No preview, production, or user data is touched: all writes land
@@ -39,8 +42,7 @@ const axeSource = require('axe-core').source;
 const { launchBrowser, loadPlaywright, launchOptions } = require('./audit-browser.cjs');
 const { startAuditFixture } = require('./audit-fixture.cjs');
 const { auditLongListBoundaries } = require('./web-console-boundaries.cjs');
-const {  } = require('./audit-staff-direction.cjs');
-const { rosterFilterPillName, rosterFilterValue, chooseRosterFilter, rosterFilterRadio } = require('./roster-filter-helpers.cjs');
+const { openPerson, rosterMenu, rosterFilterPillName, chooseRosterFilter, openRosterFilters, closeRosterFilters, rosterFilterRadio } = require('./roster-filter-helpers.cjs');
 
 const BLOCKING = new Set(['serious', 'critical']);
 const CAPTURE_DIR = process.env.EVENTOUCH_CAPTURE_ROOT
@@ -50,28 +52,51 @@ const VIEWPORTS = [
   { width: 1280, height: 900 },
   { width: 390, height: 844 },
 ];
+// 고치는 동안 몇 단계만 돌려 볼 때 쓴다(CONSOLE_AUDIT_ONLY='phone/|guard/'). 일부만 돌면 통과로 끝나지 않는다. CI는 쓰지 않는다.
+const ONLY = process.env.CONSOLE_AUDIT_ONLY ? new RegExp(process.env.CONSOLE_AUDIT_ONLY, 'u') : null;
 
-// Titles come from the menu module (menuTitle: the row name is the screen's h1); the menu test pins the proposal's words.
+// Titles come from the menu module; the menu test pins the proposal's words. A page reached from another page (명단 가져오기, 화면 꾸미기 …)
+// shows its own title. marker = something only the loaded page draws: the frame alone also renders for loading and error states.
+const EVENT = '/console/events/:id';
+const menuPage = (key, suffix, css, title = pageTitle(key)) => ({ key, path: `${EVENT}${suffix}`, title, scope: 'event', marker: { css } });
 const SCREENS = [
-  { key: 'events', path: '/console', title: '행사', scope: 'organization', marker: { css: '#console-event-directory' } },
-  { key: 'clients', path: '/console/clients', title: '고객사', scope: 'organization', marker: { css: '#client-list-heading' } },
-  { key: 'team', path: '/console/team', title: '팀·권한', scope: 'organization', marker: { css: '#team-members' } },
-  { key: 'overview', path: '/console/events/:id', title: menuTitle('overview'), scope: 'event', marker: { css: '#event-metrics-heading' } },
-  { key: 'participants', path: '/console/events/:id/participants', title: menuTitle('participants'), scope: 'event', marker: { css: 'input[placeholder="이름·소속·연락처"]' } },
-  { key: 'import', path: '/console/events/:id/participants/import', title: pageTitle('participantImport'), scope: 'event', marker: { css: '#participant-import-file-heading' } },
-  { key: 'messages', path: '/console/events/:id/messages', title: menuTitle('messages'), scope: 'event', marker: { css: '#history-heading' } },
-  { key: 'operations', path: '/console/events/:id/operations?setup=1', title: menuTitle('operations'), scope: 'event', marker: { css: '#ops-board, #ops-desks' } }, // 진행 중에는 데스크 보드가, 그 밖에는 1단계가 먼저 보인다
-  { key: 'live', path: '/console/events/:id/live', title: menuTitle('live'), scope: 'event', marker: { css: '[data-live-room]' } },
-  { key: 'programs', path: '/console/events/:id/programs', title: pageTitle('programs'), scope: 'event', marker: { css: '[data-create-event]' } },
-  { key: 'draws', path: '/console/events/:id/draws', title: pageTitle('draws'), scope: 'event', marker: { css: 'section[aria-label="무대"]' } },
-  { key: 'photos', path: '/console/events/:id/photos', title: menuTitle('photos'), scope: 'event', marker: { css: '#evidence-photo-sections' } },
-  { key: 'content', path: '/console/events/:id/content', title: menuTitle('content'), scope: 'event', marker: { css: '#content-panel' } },
-  { key: 'attendeePage', path: '/console/events/:id/page', title: menuTitle('attendeePage'), scope: 'event', marker: { css: '#theme-save-draft' } },
-  { key: 'rewards', path: '/console/events/:id/rewards', title: pageTitle('rewards'), scope: 'event', marker: { role: 'region', name: '경품 지급 목록' } },
-  { key: 'settings', path: '/console/events/:id/settings', title: menuTitle('settings'), scope: 'event', marker: { role: 'tab', name: '기본 정보' } },
-  { key: 'reports', path: '/console/events/:id/reports', title: menuTitle('reports'), scope: 'event', marker: { css: '[data-workspace-section="reports-list"]' } }, // 2026-12-25: a lone 「보고서」 tab is not drawn
-  { key: 'analysis', path: '/console/events/:id/analysis', title: menuTitle('analysis'), scope: 'event', marker: { css: '#period-preset-2' } },
+  { key: 'events', path: '/console', title: pageTitle('events'), scope: 'organization', marker: { css: '#console-event-directory' } },
+  { key: 'clients', path: '/console/clients', title: pageTitle('clients'), scope: 'organization', marker: { css: '#client-list-heading' } },
+  { key: 'team', path: '/console/team', title: pageTitle('team'), scope: 'organization', marker: { css: '#team-members' } },
+  // 왼쪽 메뉴의 화면
+  menuPage('overview', '', '[data-event-home]'),
+  menuPage('form', '/form', '[data-form-home]'),
+  menuPage('participants', '/participants', '#roster-search'),
+  menuPage('participantOnsite', '/participants/register', '#participant-add-form'),
+  menuPage('messageCompose', '/messages/compose', '[data-mode="compose"]'),
+  menuPage('messages', '/messages', '[data-sent-history]'),
+  menuPage('messageTemplates', '/messages/templates', '[data-templates]'),
+  menuPage('operations', '/operations', 'main p:text-is("입장 받는 중")'), // 진행 중인 행사라 접수 화면이 바로 열린다
+  menuPage('liveBoard', '/live-board', '[data-live-board] [data-board-card]'),
+  menuPage('programsPhoto', '/programs/photo', '[data-posts="photo"]'),
+  menuPage('rewards', '/rewards', '[data-rewards] [data-reward]'),
+  menuPage('booths', '/booths', '[data-booth-table]'),
+  menuPage('boothsMap', '/booths/map', '[data-map-do="picture"]'),
+  menuPage('boothsGoal', '/booths/goal', 'form[data-goal-form]'),
+  menuPage('reports', '/reports', '[data-report-bar]'),
+  menuPage('photos', '/photos', '[data-section]'),
+  menuPage('analysis', '/analysis', '#stat-chart-title'),
+  menuPage('settings', '/settings', '[data-row="basics"]'),
+  // 메뉴의 화면에서 이어지는 화면
+  menuPage('import', '/participants/import', '#participant-import-file-heading', pageTitle('participantImport')),
+  menuPage('gates', '/operations?setup=1', '[data-gate-home]', '출입구 설정'),
+  menuPage('content', '/content', '[data-notice-write]'),
+  menuPage('attendeePage', '/page', '#theme-save-draft'),
+  // 저장해 둔 주소로만 열리는 옛 화면
+  menuPage('live', '/live', '[data-live-room]'),
+  menuPage('programs', '/programs', '[data-create-event]'),
+  menuPage('draws', '/draws', 'section[aria-label="무대"]'),
 ];
+const screenOf = (key) => {
+  const found = SCREENS.find((screen) => screen.key === key);
+  if (!found) throw new Error(`unknown screen ${key}`);
+  return found;
+};
 
 const ERROR_TEXT = ['Application error', 'Something went wrong', 'Minified React'];
 
@@ -331,27 +356,15 @@ function screenPath(screen, eventId) {
 }
 
 async function waitForMarker(page, marker, timeout = 15000) {
-  if (marker.css) {
-    await page.locator(marker.css).first().waitFor({ state: 'visible', timeout });
-  } else {
-    await page.getByRole(marker.role, { name: marker.name }).first().waitFor({ state: 'visible', timeout });
-  }
+  await page.locator(marker.css).first().waitFor({ state: 'visible', timeout });
 }
 
-// 2026-12-23 (owner 시안): 「이벤트 만들기」 is a two-step chooser; 「내용 작성」 opens the create popup.
-async function openNewProgram(page, kind) {
-  await page.locator('[data-create-event]').first().click();
-  await page.getByRole('button', { name: kind }).first().click();
-  await page.getByRole('button', { name: /내용 작성 →$/ }).click();
-}
-
-// The shared frame contract: exactly one H1 with the registry title, the
-// the phone-only event name on event scope (no breadcrumb), and one real loaded marker —
-// ConsolePage renders the same shell for error states, so the H1 alone
-// cannot prove the screen loaded.
+// The shared frame contract: exactly one H1 with the registry title, one event bar that names the event
+// (none on organization pages), the name never repeated under it (owner 2026-12-28), and one real loaded
+// marker: ConsolePage renders the same shell for error states, so the H1 alone cannot prove the screen loaded.
 async function assertConsoleScreen(page, screen, eventId, eventName) {
   if (screen.key === 'events') {
-    // AF1 (owner 2026-12-14): the first console landing of a tab opens the sole 진행 중 event's overview instead of the list. The
+    // AF1 (owner 2026-12-14): the first console landing of a tab opens the sole 진행 중 event's home instead of the list. The
     // redirect happens before the directory is drawn, so wait for whichever comes first, then take the operator's way to the
     // list: the 「전체 행사」 row (rail on wide screens, global menu on phones). Later visits in the same tab show the list as is.
     await page.waitForFunction(() => location.pathname !== '/console' || document.querySelector('#console-event-directory'), null, { timeout: 15000 });
@@ -368,8 +381,8 @@ async function assertConsoleScreen(page, screen, eventId, eventName) {
   }
   const url = page.url();
   const pathname = new URL(url).pathname;
-  // Reopened 2026-11-25: the desk setup view is opened by ?setup=1 or any #ops- link, so a registry path may
-  // carry a query. The route must match; the screen's loaded marker below proves which view opened.
+  // The gate settings are the ?setup=1 view of 입장·퇴장, so a registry path may carry a query. The route must
+  // match; the screen's loaded marker below proves which view opened.
   if (pathname !== new URL(screenPath(screen, eventId), url).pathname) {
     throw new Error(`${screen.key}: landed on ${pathname} (login redirect or reroute)`);
   }
@@ -380,41 +393,19 @@ async function assertConsoleScreen(page, screen, eventId, eventName) {
   const h1Count = await page.locator('main h1').count();
   if (h1Count !== 1) throw new Error(`${screen.key}: expected a single H1, found ${h1Count}`);
   const h1Text = (await page.locator('main h1').first().innerText()).trim();
-  // 2026-12-22 (owner 시안): the overview's title is 「행사 홈」 like every other screen's; its description line is the date and place.
   if (h1Text !== screen.title) {
     throw new Error(`${screen.key}: H1 is ${JSON.stringify(h1Text)}, expected ${JSON.stringify(screen.title)}`);
   }
-  // No legacy back row: the rail owns navigation, the frame owns context.
-  if (await page.getByRole('link', { name: '← 운영 현황' }).count()) {
-    throw new Error(`${screen.key}: legacy back row is present`);
-  }
-  // 2026-12-01: the 행사 / {name} breadcrumb is gone everywhere. Wide screens read the event in the rail;
-  // phones (rail collapsed) keep the plain, non-link event name under the title (no date line, 2026-12-01).
-  const breadcrumbCount = await page.getByRole('link', { name: `행사 / ${eventName}` }).count();
-  if (breadcrumbCount !== 0) {
-    throw new Error(`${screen.key}: the 행사 / event breadcrumb link must not render`);
-  }
-  const phoneName = page.locator('main [class*="pageMeta"]');
-  const phoneNameCount = await phoneName.count();
-  if (screen.key === 'overview') {
-    // The overview draws no separate phone event-name line.
-    if (phoneNameCount && await phoneName.first().isVisible()) throw new Error('overview: no separate event-name line above the title');
-  } else if (screen.scope === 'event') {
-    if (phoneNameCount !== 1) throw new Error(`${screen.key}: expected one phone event-name span, found ${phoneNameCount}`);
-    const nameVisible = await phoneName.first().isVisible();
-    const phone = (page.viewportSize()?.width ?? 1280) <= 768;
-    if (nameVisible !== phone) {
-      throw new Error(`${screen.key}: event name should be ${phone ? 'visible on phones' : 'hidden on wide screens'}`);
-    }
-    if (phone && !(await phoneName.first().innerText()).includes(eventName)) {
-      throw new Error(`${screen.key}: phone event name does not show ${JSON.stringify(eventName)}`);
-    }
-    if (await phoneName.first().evaluate((node) => Boolean(node.closest('a')))) {
-      throw new Error(`${screen.key}: phone event name must be plain text, not a link`);
-    }
-  }
-  if (screen.scope === 'organization' && phoneNameCount !== 0) {
-    throw new Error(`${screen.key}: organization page must not render an event name line`);
+  // No legacy back row or breadcrumb: the menu owns navigation, the event bar owns context.
+  if (await page.getByRole('link', { name: '← 운영 현황' }).count()) throw new Error(`${screen.key}: legacy back row is present`);
+  if (await page.getByRole('link', { name: `행사 / ${eventName}` }).count()) throw new Error(`${screen.key}: the 행사 / event breadcrumb link must not render`);
+  const bar = page.locator('[data-event-bar]');
+  if (screen.scope === 'organization') {
+    if (await bar.count()) throw new Error(`${screen.key}: organization page must not render an event context`);
+  } else {
+    if (await bar.count() !== 1 || !await bar.isVisible() || !(await bar.innerText()).includes(eventName)) throw new Error(`${screen.key}: the event bar does not name ${JSON.stringify(eventName)}`);
+    const header = await page.locator('main header').filter({ has: page.locator('h1') }).last().innerText();
+    if (header.includes(eventName)) throw new Error(`${screen.key}: the page header repeats the event name of the bar: ${JSON.stringify(header)}`);
   }
   for (const text of ERROR_TEXT) {
     if (await page.getByText(text, { exact: false }).count()) {
@@ -467,102 +458,98 @@ async function saveShot(page, name) {
   await page.screenshot({ path: path.join(CAPTURE_DIR, name), fullPage: true });
 }
 
-// Shared lost-response writer for the centralized write dialogs (clients,
-// notices, desks): the first matching mutation really commits through
-// route.fetch() — asserted 2xx, never a fake 200 — and only the browser's
-// copy of the response is replaced with a 502. The shared dialog must show
-// the alert with entered values intact and stay open; the unchanged retry
-// must close the dialog and land exactly one new record with the same
-// command id. A sidebar navigation afterwards must not confirm (pending
-// refs cleared — no false guard). Loaded markers gate entry: the normal H1
-// alone never suffices.
-async function assertResponseLossRetry(page, helpers, baseUrl, eventId, eventName, {
-  label, screen, openName, fields, submitName, routePattern,
-  matchRequest, failureText, dialogShot, readRecords, isNewRecord,
-  guardSelector, guardPathname, hubSelector, hubPathname, retryName = submitName, expectFrozen = false,
-  // Reopened 2026-11-24: a hash that opens a folded section (진행 중 설정 2단계) before the first click.
-  hash = '',
-}) {
-  await page.goto(`${baseUrl}${screenPath(screen, eventId)}${hash}`, { waitUntil: 'networkidle', timeout: 30000 });
-  await page.waitForTimeout(800);
-  await assertConsoleScreen(page, screen, eventId, eventName);
-  const before = await readRecords();
-  await page.getByRole('button', { name: openName }).first().click();
-  const dialog = page.getByRole('dialog');
-  await dialog.waitFor({ state: 'visible', timeout: 10000 });
-  for (const field of fields) await page.locator(field.selector).fill(field.value);
-  // Exactly one owner asks about discarding a dirty dialog. Accepting the
-  // shared Escape gate must not call another confirming onClose handler.
-  const discardPrompts = [];
-  const acceptDiscard = async (confirm) => {
-    discardPrompts.push(confirm.message());
-    await confirm.accept();
-  };
-  page.on('dialog', acceptDiscard);
-  try {
-    await page.keyboard.press('Escape');
-    await dialog.waitFor({ state: 'detached', timeout: 10000 });
-    if (discardPrompts.length !== 1) throw new Error(`${label}: dirty dismissal asked ${discardPrompts.length} times, expected once`);
-  } finally {
-    page.off('dialog', acceptDiscard);
+// 한글 낱말이 두 줄로 쪼개졌는지: 글자마다 실제로 그려진 줄을 읽는다("추가하세 / 요"). 어절 사이에서 바뀐 줄은 괜찮고, 다른 칸의 글자와는 견주지 않는다.
+async function brokenWords(locator) {
+  return locator.evaluate((node) => {
+    const range = document.createRange(), chars = [];
+    const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+    for (let text = walker.nextNode(); text; text = walker.nextNode()) {
+      for (let i = 0; i < text.data.length; i += 1) {
+        range.setStart(text, i); range.setEnd(text, i + 1);
+        const rect = range.getClientRects()[0];
+        chars.push({ char: text.data[i], top: rect ? Math.round(rect.top) : null, home: text.parentNode });
+      }
+    }
+    return chars.flatMap((char, index) => {
+      const previous = chars[index - 1];
+      return previous && previous.home === char.home && char.top !== null && previous.top !== null && char.top !== previous.top && /[가-힣]/.test(previous.char) && /[가-힣]/.test(char.char)
+        ? [`${previous.char}/${char.char}`] : [];
+    });
+  });
+}
+
+/** 메뉴의 줄: 넓은 화면은 왼쪽에 늘 있고, 휴대폰은 「메뉴」를 눌러야 보인다. pageId가 든 주제의 줄을 돌려준다. */
+async function menuRow(page, pageId) {
+  if (!await page.locator('.desktop-side-nav').isVisible()) {
+    const menu = page.locator('#console-global-menu');
+    if (!await menu.isVisible()) await page.locator('.console-global-trigger').click();
+    await menu.waitFor({ state: 'visible', timeout: 10000 });
   }
-  await page.getByRole('button', { name: openName }).first().click();
-  await dialog.waitFor({ state: 'visible', timeout: 10000 });
-  for (const field of fields) await page.locator(field.selector).fill(field.value);
+  return openMenuPage(page, pageId);
+}
+
+// Shared lost-answer writer for the one-question windows (고객사, 공지, 출입구). The first matching request really
+// commits through route.fetch() (asserted 2xx, never a fake 200) and only the browser's copy of the answer becomes
+// a 502. The product sends the same request once more by itself (use-safe-post), so that answer is lost as well:
+// only then may the window say it does not know. It must stay open with the typed values, and pressing the same
+// button again must finish with exactly one new record on one command id. Leaving by the menu afterwards asks nothing.
+async function assertLostAnswer(page, {
+  label, goto, openWindow, answer, submitName, frozen, routePattern, matchRequest, failureText, shot, readRecords, isNewRecord, settled, leave,
+}) {
+  await goto();
+  const before = await readRecords();
+  const native = [];
+  const onNative = async (dialog) => { native.push(dialog.message()); await dialog.dismiss(); };
+  page.on('dialog', onNative);
+  // Closing a window with typed answers asks once, inside the same window; staying keeps them, leaving discards them.
+  await openWindow();
+  let last = await answer();
+  await page.keyboard.press('Escape');
+  const quit = page.locator('[data-step-dialog][data-small="quit"]');
+  await quit.waitFor({ state: 'visible', timeout: 10000 });
+  await quit.getByRole('button', { name: /^계속/ }).click();
+  await quit.waitFor({ state: 'detached', timeout: 10000 });
+  await last.kept();
+  await page.keyboard.press('Escape');
+  await quit.getByRole('button', { name: /^그만/ }).click();
+  await page.locator('[data-step-dialog]').waitFor({ state: 'detached', timeout: 10000 });
+  await openWindow();
+  last = await answer();
+
   const seenIds = [];
-  let injected = false;
   let liveFailure = null;
   await page.route(routePattern, async (route) => {
-    const request = route.request();
     let body = null;
-    try {
-      body = JSON.parse(request.postData() || 'null');
-    } catch {
-      await route.continue();
-      return;
-    }
-    if (!body || !matchRequest(body)) {
-      await route.continue();
-      return;
-    }
+    try { body = JSON.parse(route.request().postData() || 'null'); } catch { /* not ours */ }
+    if (!body || !matchRequest(body)) { await route.continue(); return; }
     seenIds.push(body.commandId);
-    if (!injected) {
-      injected = true;
-      const live = await route.fetch();
-      const status = live.status();
-      await live.text().catch(() => '');
-      if (status < 200 || status >= 300) {
-        liveFailure = status;
-        await route.fulfill({ response: live });
-        return;
-      }
-      await route.fulfill({ status: 502, contentType: 'application/json', body: JSON.stringify({ error: '응답 유실 검증' }) });
-      return;
-    }
-    await route.continue();
+    if (seenIds.length > 2) { await route.continue(); return; }
+    const live = await route.fetch();
+    const status = live.status();
+    await live.text().catch(() => '');
+    if (status < 200 || status >= 300) { liveFailure = status; await route.fulfill({ response: live }); return; }
+    await route.fulfill({ status: 502, contentType: 'application/json', body: JSON.stringify({ error: '응답 유실 검증' }) });
   });
   try {
-    await dialog.getByRole('button', { name: submitName, exact: true }).click();
+    await last.step.getByRole('button', { name: submitName, exact: true }).click();
     try {
-      await dialog.getByText(failureText, { exact: false }).first().waitFor({ timeout: 15000 });
+      await last.step.getByRole('alert').getByText(failureText, { exact: false }).waitFor({ timeout: 20000 });
     } catch (waitError) {
-      // The route handler runs off the submit: a non-2xx live commit means
-      // there was nothing to lose, so report that instead of a bare timeout.
+      // The route handler runs off the press: a non-2xx live commit means there was nothing to lose, so report that instead of a bare timeout.
       if (liveFailure !== null) throw new Error(`${label}: live commit failed with ${liveFailure}; refusing to inject loss`);
       throw waitError;
     }
-    for (const field of fields) {
-      // A rich editor (contenteditable) has no inputValue; read its text instead.
-      const actual = await page.locator(field.selector).evaluate((element) => 'value' in element ? element.value : element.innerText.trim());
-      if (actual !== field.value) throw new Error(`${label}: lost response overwrote ${field.selector}`);
-      if (expectFrozen && await page.locator(field.selector).evaluate((element) => 'value' in element ? !element.matches(':disabled') && !element.readOnly : element.isContentEditable)) throw new Error(`${label}: unresolved input must stay frozen`);
-    }
-    if (!await dialog.isVisible()) throw new Error(`${label}: editor closed on the lost response`);
-    // Capture the actual error-state dialog as-is: no scroll reset, which
-    // would move the fixed overlay's backdrop relative to the viewport.
-    await page.screenshot({ path: path.join(CAPTURE_DIR, dialogShot) });
-    await dialog.getByRole('button', { name: retryName, exact: true }).click();
-    await dialog.waitFor({ state: 'detached', timeout: 15000 });
+    if (seenIds.length !== 2) throw new Error(`${label}: the window reported a lost answer after ${seenIds.length} request(s), expected 2`);
+    await last.kept();
+    if (frozen && await page.locator(frozen).isEnabled()) throw new Error(`${label}: unresolved input must stay frozen`);
+    await page.screenshot({ path: path.join(CAPTURE_DIR, shot) });
+    // Closing now must not promise that nothing was saved.
+    await page.keyboard.press('Escape');
+    await quit.getByText('확인하지 않고 닫을까요?', { exact: true }).waitFor({ timeout: 10000 });
+    await quit.getByRole('button', { name: /^(계속 확인하기|돌아가기)$/ }).click();
+    await quit.waitFor({ state: 'detached', timeout: 10000 });
+    await last.step.getByRole('button', { name: submitName, exact: true }).click();
+    await settled();
   } finally {
     await page.unroute(routePattern).catch(() => {});
   }
@@ -571,51 +558,11 @@ async function assertResponseLossRetry(page, helpers, baseUrl, eventId, eventNam
   if (after.length !== before.length + 1 || fresh.length !== 1) {
     throw new Error(`${label}: expected exactly one new record (${before.length} -> ${after.length}, ${fresh.length} matching)`);
   }
-  if (seenIds.length < 2 || seenIds[0] !== seenIds[1]) {
-    throw new Error(`${label}: unchanged retry must replay the receipt id (saw ${JSON.stringify(seenIds)})`);
-  }
-  // No false guard after the settled write: the pending refs cleared.
-  let unexpectedConfirm = null;
-  page.on('dialog', async (confirm) => {
-    unexpectedConfirm = confirm.message();
-    await confirm.dismiss();
-  });
-  // Hub rail: a collapsed hub renders no sublink, and the phone rail is
-  // gone entirely, so reach the destination the way an operator does —
-  // through the hub header on desktop, through the menu on phones. The
-  // dialog listener above stays attached, so a false guard on the
-  // intermediate step fails the phase exactly like one on the last step.
-  if (hubSelector && hubPathname && !(await page.locator(guardSelector).first().isVisible().catch(() => false))) {
-    if (await page.locator('.desktop-side-nav').isVisible()) {
-      await page.locator(hubSelector).first().click();
-      await page.waitForFunction(
-        (expected) => window.location.pathname === expected || window.location.pathname.endsWith(expected),
-        hubPathname,
-        { timeout: 15000 },
-      );
-    } else {
-      await page.locator('.console-global-trigger').click();
-      await page.locator('#console-global-menu').waitFor({ state: 'visible', timeout: 10000 });
-    }
-  }
-  if (guardPathname.endsWith('/messages')) await openMenuPage(page, 'messages');
-  await page.locator(guardSelector).first().click();
-  await page.waitForTimeout(800);
-  if (unexpectedConfirm !== null) {
-    throw new Error(`${label}: unexpected draft confirm after settled write (${JSON.stringify(unexpectedConfirm)})`);
-  }
-  // AF1 (owner 2026-12-14): the first landing of a tab on the list opens the sole 진행 중 event's overview, so a guard that
-  // leaves for /console may arrive at that overview instead of the list. Both are the guard's destination, with no draft confirm.
-  const arrivals = guardPathname === '/console' ? ['/console', `/console/events/${eventId}`] : [guardPathname];
-  await page.waitForFunction(
-    (expected) => expected.some((path) => window.location.pathname === path || window.location.pathname.endsWith(path)),
-    arrivals,
-    { timeout: 15000 },
-  );
-  const landed = new URL(page.url()).pathname;
-  if (!arrivals.some((path) => landed === path || landed.endsWith(path))) {
-    throw new Error(`${label}: guard navigation landed on ${page.url()}`);
-  }
+  if (seenIds.length < 2 || seenIds.some((id) => id !== seenIds[0])) throw new Error(`${label}: unchanged retry must replay the receipt id (saw ${JSON.stringify(seenIds)})`);
+  // No false guard after the settled write.
+  await leave();
+  page.off('dialog', onNative);
+  if (native.length) throw new Error(`${label}: unexpected draft confirm after settled write (${JSON.stringify(native)})`);
 }
 
 async function main() {
@@ -629,6 +576,7 @@ async function main() {
   prepareCaptureDir(CAPTURE_DIR);
   process.env.TMPDIR = ensureRunTmpDir(CAPTURE_DIR);
   ensureCaptureDir(path.join(CAPTURE_DIR, 'sweep'));
+  for (const folder of ['settings', 'operator']) ensureCaptureDir(path.join(CAPTURE_DIR, folder));
   let fixture;
   try {
     fixture = await startAuditFixture();
@@ -640,7 +588,9 @@ async function main() {
   const failures = [];
   const moderate = [];
   const phases = [];
+  const wanted = (label) => !ONLY || ONLY.test(label);
   const check = async (label, fn) => {
+    if (!wanted(label)) return;
     const started = Date.now();
     try {
       await fn();
@@ -669,24 +619,51 @@ async function main() {
     const state = await readBootstrap(helpers, baseUrl, extended.ownerCookie);
     const eventName = state.events.find((item) => item.id === eventId).name;
     const ownerSession = sessionValue(extended.ownerCookie);
+    const eventPath = `/console/events/${encodeURIComponent(eventId)}`;
 
     browser = await launchBrowser();
     const newContext = async (options) => {
       const context = await browser.newContext(options);
+      context.setDefaultTimeout(15000); // 한 번 누르기가 15초를 넘으면 실패다. 화면을 여는 시간은 따로 30초다.
+      context.setDefaultNavigationTimeout(30000);
       context.on('page', (page) => page.on('pageerror', (error) => failures.push(`pageerror ${new URL(page.url()).pathname}: ${error.message}`)));
       return context;
     };
+    /** 그 계정으로 화면 하나를 열어 쓰고 닫는다. session이 null이면 로그인하지 않은 사람이다. */
+    const onPage = async ({ width = 1280, height = width < 600 ? 844 : 900, session = ownerSession }, use) => {
+      const context = await newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+      if (session) await context.addCookies([{ name: 'etko_session', value: session, httpOnly: true, sameSite: 'Lax', url: baseUrl }]);
+      const page = await context.newPage();
+      const go = async (key, query = '') => {
+        await page.goto(`${baseUrl}${screenPath(screenOf(key), eventId)}${query}`, { waitUntil: 'networkidle', timeout: 30000 });
+        await assertConsoleScreen(page, screenOf(key), eventId, eventName);
+      };
+      try { return await use(page, go, context); } finally { await context.close(); }
+    };
+    /** 서로 상관없는 일을 셋씩 나란히 한다. */
+    const threeAtATime = async (items, work) => {
+      const queue = [...items];
+      await Promise.all([0, 1, 2].map(async () => { while (queue.length) await work(queue.shift()); }));
+    };
+    const inEvent = (state) => state.workspaces[eventId];
+    const nowInEvent = async () => inEvent(await readBootstrap(helpers, baseUrl, extended.ownerCookie));
+    const run = (command, payload, cookie = extended.ownerCookie, assignmentId) => apiCommand(helpers, baseUrl, cookie, eventId, command, payload, assignmentId);
+    /** 참가자 명단의 상태 칩. */
+    const rosterTab = (page, key) => page.locator(`[data-count-tabs] [data-tab="${key}"]`);
+    const countOf = async (locator) => Number(/([\d,]+)명?\s*$/.exec((await locator.innerText()).trim())?.[1]?.replace(/,/g, '') ?? NaN);
 
-    // Phase A — all 17 menus, both viewports: one H1, context, loaded
-    // marker, common header geometry, no overflow, axe.
+    // Phase A — every console page at both widths: one H1, the event bar, a loaded marker,
+    // common header geometry, no overflow, axe.
     const geometries = [];
     for (const viewport of VIEWPORTS) {
       const tag = `${viewport.width}x${viewport.height}`;
+      const screens = SCREENS.filter((screen) => wanted(`${screen.key}@${tag}`));
+      if (!screens.length) continue;
       const context = await newContext({ viewport });
       await context.addCookies([{
         name: 'etko_session', value: ownerSession, httpOnly: true, sameSite: 'Lax', url: baseUrl,
       }]);
-      for (const screen of SCREENS) {
+      await threeAtATime(screens, async (screen) => {
         const label = `${screen.key}@${tag}`;
         const page = await context.newPage();
         await check(label, async () => {
@@ -736,21 +713,16 @@ async function main() {
               throw new Error(`team identity column is compressed at desktop width: ${JSON.stringify(widths)}`);
             }
           }
-          if (screen.key === 'overview' && viewport.width === 1280) {
-            // V3.3 (2026-12-02): each task is one full-row link (icon, name, judgment, count once, chevron);
-            // the arrow sits inside the same 44px target as the text, and the queue has no gray card.
-            const queue = page.locator(':is(section,[role="region"])[aria-labelledby="event-now-heading"]');
-            const link = queue.locator('[data-task="approval"]').getByRole('link', { name: /^승인 대기.*\d+명$/ });
-            const [box, textBox, arrowBox] = await Promise.all([
-              link.boundingBox(),
-              link.locator('strong').boundingBox(), // the count sits inside the label, left of the arrow
-              link.locator('[class*="rowChevron"]').boundingBox(),
-            ]);
-            if (!box || !textBox || !arrowBox || box.height < 44 || textBox.x < box.x - 1 || arrowBox.x + arrowBox.width > box.x + box.width + 1 || arrowBox.x < textBox.x + textBox.width - 1) {
-              throw new Error(`overview task link is not one row with its arrow: ${JSON.stringify({ box, textBox, arrowBox })}`);
-            }
-            const surface = await queue.evaluate((element) => getComputedStyle(element).backgroundColor);
-            if (surface !== 'rgba(0, 0, 0, 0)') throw new Error(`live task band must not be a filled card: ${surface}`);
+          if (screen.key === 'overview') {
+            // 「지금 할 일」의 한 줄은 통째로 누르는 것 하나다: 이름·까닭·개수가 같은 44px 자리에 있고, 줄 안에 또 누를 것이 없다.
+            const row = page.locator('[data-task="pending"]');
+            const target = row.locator('a, button');
+            if (await target.count() !== 1) throw new Error('the approval task is not one pressable row');
+            const waiting = inEvent(state).participants.filter((person) => person.status === 'PENDING').length;
+            const [box, rowBox, words] = [await target.boundingBox(), await row.boundingBox(), (await target.innerText()).replace(/\s+/g, ' ')];
+            if (!box || !rowBox || box.height < 44 || box.width < rowBox.width - 2) throw new Error(`the approval task is not a full-row target: ${JSON.stringify({ box, rowBox })}`);
+            if (!words.includes('승인 대기') || !words.includes(String(waiting))) throw new Error(`the approval task does not say ${waiting} waiting: ${words}`);
+            if (!(await target.getAttribute('href')).endsWith('/participants?status=PENDING')) throw new Error('the approval task is misdirected');
           }
           const geometry = await headerGeometry(page);
           if (!geometry) throw new Error('header geometry unreadable');
@@ -768,91 +740,41 @@ async function main() {
         });
         await saveShot(page, `sweep/${screen.key}-${tag}.png`).catch(() => {});
         await page.close();
-      }
+      });
       await context.close();
     }
-    // The empty schedule is short Korean UI copy, not an unbreakable token.
-    // Measure the painted glyph lines so it cannot end as "추가하세 / 요".
+    // Short Korean copy must wrap between words. Measure the painted glyph lines so it cannot end as "추가하세 / 요".
     for (const width of [320, 390]) {
-      await check(`content-empty-wrap@${width}`, async () => {
-        const context = await newContext({ viewport: { width, height: 844 }, reducedMotion: 'reduce' });
-        try {
-          await context.addCookies([{ name: 'etko_session', value: ownerSession, httpOnly: true, sameSite: 'Lax', url: baseUrl }]);
-          const page = await context.newPage();
-          // v1.2: 타임테이블 is its own page (/content/program); its h2 names the content region.
-          await page.goto(`${baseUrl}${screenPath(SCREENS.find((screen) => screen.key === 'content'), eventId)}/program`, { waitUntil: 'networkidle' });
-          const programPanel = page.locator('#content-panel');
-          if (await programPanel.getAttribute('aria-labelledby') !== 'content-tab-program') throw new Error('content region is not named by the program entry');
-          await programPanel.waitFor({ state: 'visible' });
-          const empty = programPanel.getByText('등록된 일정이 없습니다.', { exact: false });
-          await empty.waitFor();
-          const broken = await empty.evaluate((node) => {
-            const range = document.createRange(), chars = [];
-            const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
-            let text;
-            while ((text = walker.nextNode())) {
-              for (let i = 0; i < text.data.length; i++) {
-                range.setStart(text, i); range.setEnd(text, i + 1);
-                const rect = range.getClientRects()[0];
-                chars.push({ char: text.data[i], top: rect ? Math.round(rect.top) : null });
-              }
-            }
-            return chars.flatMap((char, index) => {
-              const previous = chars[index - 1];
-              return previous && char.top !== null && previous.top !== null && char.top !== previous.top && /[가-힣]/.test(previous.char) && /[가-힣]/.test(char.char)
-                ? [`${previous.char}/${char.char}`] : [];
-            });
-          });
-          if (broken.length) throw new Error(`content empty copy breaks inside Korean words: ${JSON.stringify(broken)}`);
-          await empty.scrollIntoViewIfNeeded();
-          await page.screenshot({ path: path.join(CAPTURE_DIR, `content-empty-${width}.png`) });
-        } finally {
-          await context.close();
-        }
-      });
+      await check(`content-empty-wrap@${width}`, () => onPage({ width }, async (page, go) => {
+        await go('overview');
+        const empty = page.getByText('등록된 일정이 없습니다.', { exact: true });
+        await empty.waitFor();
+        const broken = await brokenWords(empty);
+        if (broken.length) throw new Error(`empty schedule copy breaks inside Korean words: ${JSON.stringify(broken)}`);
+        await empty.scrollIntoViewIfNeeded();
+        await page.screenshot({ path: path.join(CAPTURE_DIR, `content-empty-${width}.png`) });
+      }));
     }
-    // Keep the registration policy's real help text legible at the widths
-    // operators use. Reading painted character positions catches breaks such
-    // as "상 / 태" that page-level overflow checks cannot see.
+    // How registration is received is asked one question at a time, from the ⋯ of the 참가 신청 row while it is open: every sentence stays legible.
     for (const width of [320, 390, 1280]) {
-      await check(`settings-policy-wrap@${width}`, async () => {
-        const context = await newContext({ viewport: { width, height: width === 1280 ? 900 : 844 }, reducedMotion: 'reduce' });
-        try {
-          await context.addCookies([{ name: 'etko_session', value: ownerSession, httpOnly: true, sameSite: 'Lax', url: baseUrl }]);
-          const page = await context.newPage();
-          // V3.3 (2026-12-02): the registration policy lives on 참가자 › 참가 접수 (it was in the 행사 설정 basics drawer).
-          await page.goto(`${baseUrl}/console/events/${encodeURIComponent(eventId)}/participants/registration`, { waitUntil: 'networkidle' });
-          await page.locator('#registration-band-title').waitFor({ state: 'visible', timeout: 15000 });
-          // The policy fields (정원 · 재입장 · 연락처 인증) sit in the 「설정 변경」 drawer of 참가 접수 now; open it like an operator.
-          await page.getByRole('button', { name: '설정 변경', exact: true }).click();
-          const hint = page.getByText('인증번호는 신청자의 휴대전화로 발송됩니다.', { exact: false });
-          await hint.waitFor();
-          const broken = await hint.evaluate((node) => {
-            const range = document.createRange(), chars = [];
-            const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
-            let text;
-            while ((text = walker.nextNode())) {
-              for (let i = 0; i < text.data.length; i++) {
-                range.setStart(text, i); range.setEnd(text, i + 1);
-                const rect = range.getClientRects()[0];
-                chars.push({ char: text.data[i], top: rect ? Math.round(rect.top) : null });
-              }
-            }
-            return chars.flatMap((char, index) => {
-              const previous = chars[index - 1];
-              return previous && char.top !== null && previous.top !== null && char.top !== previous.top && /[가-힣]/.test(previous.char) && /[가-힣]/.test(char.char)
-                ? [`${previous.char}/${char.char}`] : [];
-            });
-          });
-          if (broken.length) throw new Error(`registration policy copy breaks inside Korean words: ${JSON.stringify(broken)}`);
+      await check(`settings-policy-wrap@${width}`, () => onPage({ width }, async (page, go) => {
+        await go('form');
+        await pickMenu(page.locator('main [data-row="link"]'), '신청 받는 방식 바꾸기');
+        const read = async (key) => {
+          const step = await atStep(page, key);
+          const broken = await brokenWords(step);
+          if (broken.length) throw new Error(`registration policy (${key}) breaks inside Korean words: ${JSON.stringify(broken)}`);
           const box = await overflow(page);
-          if (box.scrollWidth > box.innerWidth + 1) throw new Error('registration policy causes horizontal overflow');
-          await hint.scrollIntoViewIfNeeded();
-          await page.screenshot({ path: path.join(CAPTURE_DIR, `settings-policy-${width}.png`) });
-        } finally {
-          await context.close();
+          if (box.scrollWidth > box.innerWidth + 1) throw new Error(`registration policy (${key}) causes horizontal overflow`);
+          await page.screenshot({ path: path.join(CAPTURE_DIR, `settings-policy-${key}-${width}.png`) });
+          return step;
+        };
+        for (const [line, key] of [['정원', 'count'], ['확정', 'approve'], ['휴대폰 인증', 'verify'], ['문의처', 'contact'], ['개인정보 동의 안내', 'consent']]) {
+          await (await read('rules')).getByRole('button', { name: new RegExp(`^${line}`) }).click();
+          await (await read(key)).getByRole('button', { name: '이전 질문', exact: true }).click();
         }
-      });
+        await atStep(page, 'rules');
+      }));
     }
     // The draw form's selected-group chips are dynamically created; they do
     // not exist in the ordinary sweep. Measure their real button boxes and
@@ -1073,82 +995,65 @@ async function main() {
       }
     });
 
-    // M2 (W8-W10 review): on phones (390, 320) the screens of one bundle draw their tab row at ONE y, and a direct visit that
-    // waits 3s for the account and its data keeps the tab row (and the title) where the final screen puts them.
-    for (const width of [390, 320]) {
-      const BUNDLES = {
-        // v1.2: the bundle switches are gone; the screens that still carry a switch are grouped by their row.
-        // 참가자 현황 has no tab row on phones (the 기간 분석 link replaces it), so only the analysis screen carries one.
-        [menuTitle('overview')]: ['analysis'],
-        // 2026-12-22 (owner 시안): 경품 추첨 and 경품 지급 are separate menu rows with no tab row.
-        [menuTitle('form')]: ['form', 'participants/registration'],
-        [menuTitle('reports')]: ['reports'],
-      };
-      const SINGLE_TAB_SCREENS = ['programs', 'messages', 'settings'];
-      const headerY = (page) => page.evaluate(() => {
-        const header = document.querySelector('main h1')?.closest('header');
-        if (!header) return null;
-        // While a stylesheet of the page is still on its way the browser has painted nothing: there is no position to compare yet.
-        if ([...document.querySelectorAll('link[rel="stylesheet"]')].some((link) => !link.sheet)) return null;
-        // 행사 페이지 pages have no tab row in the header any more: their switch is the 「편집할 페이지」 index beside the content.
-        const tabs = header.querySelector('[data-console-view-switch], [role="tablist"]') ?? document.querySelector('nav[aria-label="편집할 페이지"]');
-        return { h1: Math.round(header.querySelector('h1').getBoundingClientRect().y * 10) / 10, tabs: tabs ? Math.round(tabs.getBoundingClientRect().y * 10) / 10 : null, busy: Boolean(document.querySelector('[aria-busy="true"]')) };
-      });
-      await check(`phone/bundle-tab-y@${width}`, async () => {
-        const context = await newContext({ viewport: { width, height: 844 }, reducedMotion: 'reduce' });
-        await context.addCookies([{ name: 'etko_session', value: ownerSession, httpOnly: true, sameSite: 'Lax', url: baseUrl }]);
-        const page = await context.newPage();
-        try {
-          for (const [bundle, screens] of Object.entries(BUNDLES)) {
-            const ys = [];
-            for (const screen of screens) {
-              await page.goto(`${baseUrl}/console/events/${eventId}/${screen}`, { waitUntil: 'networkidle' });
-              await page.waitForFunction(() => !document.querySelector('[aria-busy="true"]'));
-              const y = await headerY(page);
-              if (!y || y.tabs === null) throw new Error(`${bundle}/${screen}@${width}: no tab row in the header`);
-              ys.push({ screen, ...y });
-            }
-            if (new Set(ys.map((item) => item.tabs)).size !== 1) throw new Error(`${bundle}@${width}: tab rows differ between screens: ${JSON.stringify(ys)}`);
-          }
-        } finally {
+    // M2 (W8-W10 review, menu of 2026-12-28): switching between the pages of one menu never moves the tab row, on any width, and a direct
+    // visit that waits for the account and its data keeps the title and the tab row where the final screen puts them.
+    const tabGroups = menuGroups().filter((group) => group.items.length > 1);
+    if (tabGroups.length < 5) throw new Error(`the menu should hold several pages in at least five groups, saw ${tabGroups.length}`);
+    const headerY = (page) => page.evaluate(() => {
+      const header = document.querySelector('main h1')?.closest('header');
+      if (!header) return null;
+      // While a stylesheet of the page is still on its way the browser has painted nothing: there is no position to compare yet.
+      if ([...document.querySelectorAll('link[rel="stylesheet"]')].some((link) => !link.sheet)) return null;
+      const at = (node) => node ? Math.round(node.getBoundingClientRect().y * 10) / 10 : null;
+      return { h1: at(header.querySelector('h1')), tabs: at(header.querySelector('[data-section-tabs]')), busy: Boolean(document.querySelector('[aria-busy="true"]')) };
+    });
+    for (const width of [1280, 820, 390, 320]) {
+      await check(`tabs/one-height@${width}`, () => onPage({ width }, async (first, go, context) => {
+        const found = new Map(tabGroups.map((group) => [group.label, []]));
+        await threeAtATime(tabGroups.flatMap((group) => group.items.map((item) => ({ group, ...item }))), async ({ group, pageId, label }) => {
+          const page = await context.newPage();
+          await page.goto(`${baseUrl}${menuPath(pageId, eventId)}`, { waitUntil: 'networkidle' });
+          await page.waitForFunction(() => document.querySelector('main h1') && !document.querySelector('[aria-busy="true"]'));
+          const y = await headerY(page);
+          if (!y || y.tabs === null) throw new Error(`${group.label}/${label}@${width}: no tab row in the header`);
+          found.get(group.label).push({ label, h1: y.h1, tabs: y.tabs });
           await page.close();
-          await context.close();
+        });
+        for (const [group, rows] of found) {
+          if (new Set(rows.map((row) => `${row.h1}/${row.tabs}`)).size !== 1) throw new Error(`${group}@${width}: the tab row moves between its pages: ${JSON.stringify(rows)}`);
         }
-      });
-      await check(`phone/first-entry-motion@${width}`, async () => {
-        const context = await newContext({ viewport: { width, height: 844 }, reducedMotion: 'reduce' });
-        await context.addCookies([{ name: 'etko_session', value: ownerSession, httpOnly: true, sameSite: 'Lax', url: baseUrl }]);
-        try {
-          for (const screen of [...Object.values(BUNDLES).flat(), ...SINGLE_TAB_SCREENS]) {
-            const page = await context.newPage();
-            // Every API answer takes 3s: the skeleton (account and role unknown) stays on screen, then the real screen arrives.
-            await page.route('**/api/**', async (route) => { await new Promise((resolve) => setTimeout(resolve, 3000)); await route.continue().catch(() => {}); });
-            try {
-              page.goto(`${baseUrl}/console/events/${eventId}/${screen}`, { waitUntil: 'commit' }).catch(() => {});
-              const started = Date.now();
-              const seen = [];
-              let settled = 0;
-              while (Date.now() - started < 20000 && settled < 3) {
-                const y = await headerY(page).catch(() => null);
-                if (y) {
-                  seen.push(y);
-                  if (!y.busy && Date.now() - started > 3000) settled += 1;
-                }
-                await new Promise((resolve) => setTimeout(resolve, 150));
+      }));
+    }
+    for (const width of [390, 320]) {
+      await check(`phone/first-entry-motion@${width}`, () => onPage({ width }, async (first, go, context) => {
+        const DELAY = 1500;
+        const pages = menuGroups().flatMap((group) => group.items).filter((item) => item.pageId !== 'overview');
+        await threeAtATime(pages, async ({ pageId, label }) => {
+          const page = await context.newPage();
+          // Every API answer takes a while: the skeleton (account and role unknown) stays on screen, then the real screen arrives.
+          await page.route('**/api/**', async (route) => { await new Promise((resolve) => setTimeout(resolve, DELAY)); await route.continue().catch(() => {}); });
+          try {
+            page.goto(`${baseUrl}${menuPath(pageId, eventId)}`, { waitUntil: 'commit' }).catch(() => {});
+            const started = Date.now();
+            const seen = [];
+            let settled = 0;
+            while (Date.now() - started < 25000 && settled < 3) {
+              const y = await headerY(page).catch(() => null);
+              if (y) {
+                seen.push(y);
+                settled = !y.busy && Date.now() - started > DELAY ? settled + 1 : 0;
               }
-              if (settled < 3) throw new Error(`${screen}@${width}: the screen never finished loading`);
-              if (!seen.some((item) => item.busy)) throw new Error(`${screen}@${width}: the skeleton was never seen, so the check proved nothing`);
-              if (new Set(seen.map((item) => item.tabs)).size !== 1 || new Set(seen.map((item) => item.h1)).size !== 1) {
-                throw new Error(`${screen}@${width}: the header moved between the skeleton and the final screen: ${JSON.stringify([...new Set(seen.map((item) => `${item.h1}/${item.tabs}`))])}`);
-              }
-            } finally {
-              await page.close();
+              await new Promise((resolve) => setTimeout(resolve, 150));
             }
+            if (settled < 3) throw new Error(`${label}@${width}: the screen never finished loading`);
+            if (!seen.some((item) => item.busy)) throw new Error(`${label}@${width}: the skeleton was never seen, so the check proved nothing`);
+            const places = [...new Set(seen.map((item) => `${item.h1}/${item.tabs}`))];
+            if (places.length !== 1) throw new Error(`${label}@${width}: the header moved between the skeleton and the final screen: ${JSON.stringify(places)}`);
+          } finally {
+            await page.close();
           }
-        } finally {
-          await context.close();
-        }
-      });
+        });
+      }));
     }
 
     // Phone composition is an outcome, not just zero document overflow.
@@ -1243,47 +1148,41 @@ async function main() {
           await shot('events-calendar');
         });
         await check(`phone/card-follow-up@${width}`, async () => {
+          const waiting = (await nowInEvent()).participants.filter((person) => person.status === 'PENDING').length;
+          const landed = async () => {
+            await page.waitForURL((url) => url.pathname === `${eventPath}/participants` && url.searchParams.get('status') === 'PENDING');
+            await assertConsoleScreen(page, screenOf('participants'), eventId, eventName);
+            if (await rosterTab(page, 'pending').getAttribute('aria-pressed') !== 'true') throw new Error('the queue did not press its 승인 대기 tab');
+          };
           await go('events');
           // Start from the whole directory: a stage filter chosen earlier in this tab may still be applied.
           await page.getByRole('group', { name: '진행 단계' }).getByRole('button', { name: /^전체/ }).click();
-          // B2 shows the running event as the page's one card (개요 열기); its approvals are reached
-          // through the overview queue. Other events keep the row follow-up.
-          // Every running event is its own dark card (ids console-live-event, console-live-event-2, ...).
+          // The running event is the page's one dark card: its queue and its home are one keyboard press away.
           const liveCard = page.locator('section[aria-labelledby^="console-live-event"]').filter({ has: page.getByRole('heading', { name: eventName }) });
-          const liveIsAudited = await liveCard.count() > 0;
-          if (liveIsAudited) {
-            await liveCard.getByRole('link', { name: /행사 홈 열기/ }).click();
-            await page.waitForURL((url) => url.pathname === `/console/events/${eventId}`);
-            const queue = page.locator('[data-task="approval"]').getByRole('link', { name: /^승인 대기.*\d+명$/ });
-            await queue.focus();
-          } else {
-            const card = page.locator('main article').filter({ has: page.getByRole('heading', { name: eventName }) });
-            await card.getByRole('link', { name: new RegExp(`^${eventName} 승인 대기 \\d+명 처리$`) }).focus();
-          }
+          await liveCard.getByRole('link', { name: `${eventName} 승인 대기 ${waiting}명 처리`, exact: true }).focus();
           await page.keyboard.press('Enter');
-          await page.waitForURL((url) => url.pathname === `/console/events/${eventId}/participants` && url.searchParams.get('status') === 'PENDING');
-          await assertConsoleScreen(page, SCREENS.find((item) => item.key === 'participants'), eventId, eventName);
-          if (await page.getByRole('group', { name: '빠른 상태 보기', exact: true }).getByRole('button', { name: /^승인 대기/ }).getAttribute('aria-pressed') !== 'true') throw new Error('card queue did not apply its pending filter');
+          await landed();
           await go('events');
-          // A2: duplication lives in the create dialog, not on cards. Open
-          // it, switch to copy mode, take the stage-labeled source, then
-          // cancel: the prefilled copy is discarded and focus returns to
-          // the create entry.
-          await page.getByRole('button', { name: '새 행사 만들기', exact: true }).click();
-          const createDialog = page.getByRole('dialog');
-          await createDialog.waitFor({ state: 'visible' });
-          await createDialog.getByText('기존 행사 복제', { exact: false }).click();
-          await createDialog.locator('#create-source').selectOption({ value: eventId });
-          if ((await createDialog.locator('#create-name').inputValue()) !== `${eventName} 복사본`) throw new Error('dialog source select did not prefill the copy');
-          if (!/행사 복제/.test(await createDialog.innerText())) throw new Error('dialog did not enter duplicate mode');
-          await createDialog.getByRole('button', { name: '취소', exact: true }).click();
-          await createDialog.waitFor({ state: 'detached' });
-          if ((await page.evaluate(() => document.activeElement && document.activeElement.textContent)) !== '새 행사 만들기') throw new Error('dialog cancel did not return focus to the create entry');
-          await (liveIsAudited ? liveCard.getByRole('link', { name: /행사 홈 열기/ }) : page.locator('main article').filter({ has: page.getByRole('heading', { name: eventName }) }).locator('a').first()).click();
-          await page.waitForURL((url) => url.pathname === `/console/events/${eventId}`);
-          await assertConsoleScreen(page, SCREENS.find((item) => item.key === 'overview'), eventId, eventName);
-          if (!await page.locator('#event-metrics-heading').isVisible()) throw new Error('event statistics no longer reachable from identity');
+          await liveCard.getByRole('link', { name: /행사 홈 열기/ }).click();
+          await page.waitForURL((url) => url.pathname === eventPath);
+          await assertConsoleScreen(page, screenOf('overview'), eventId, eventName);
+          await page.locator('[data-task="pending"]').locator('a').focus();
+          await page.keyboard.press('Enter');
+          await landed();
+          // Copying an event lives in the 「새 행사 만들기」 window: name → 지난 행사 복사하기 → which event → the prefilled name. Leaving
+          // asks once, throws the copy away and gives the focus back to the button that opened the window.
           await go('events');
+          const create = page.getByRole('button', { name: '새 행사 만들기', exact: true });
+          await create.click();
+          await pressStep(page, 'name', '지난 행사 복사하기');
+          await (await atStep(page, 'source')).getByRole('button', { name: new RegExp(`^${eventName}`) }).click();
+          const copied = await (await atStep(page, 'name')).getByRole('textbox').inputValue();
+          if (copied !== `${eventName} 복사본`) throw new Error(`choosing the event to copy did not prefill the name: ${copied}`);
+          await shot('copy-event');
+          await page.keyboard.press('Escape');
+          await page.locator('[data-step-dialog][data-small="quit"]').getByRole('button', { name: '그만 만들기', exact: true }).click();
+          await page.locator('[data-step-dialog]').waitFor({ state: 'detached' });
+          if (!await create.evaluate((node) => node === document.activeElement)) throw new Error('closing the window did not return focus to 새 행사 만들기');
         });
         await check(`phone/global-navigation@${width}`, async () => {
           await go('events');
@@ -1335,29 +1234,25 @@ async function main() {
           await trigger.click();
           await menu.getByRole('link', { name: '고객사', exact: true }).click();
           await menu.waitFor({ state: 'hidden' });
-          await go('settings');
-          await openSettingsBasics(page);
-          const value = await page.locator('#set-name').inputValue();
-          await page.locator('#set-name').fill(`${value} 미저장`);
-          // Basics edit in a modal drawer; close it (the draft stays, the card says 저장 안 됨) before the menu.
-          const closeBasics = async () => { await page.keyboard.press('Escape'); await page.getByRole('dialog', { name: '기본 정보' }).waitFor({ state: 'hidden' }); };
-          await closeBasics();
+          // An unsaved draft of the page editor: the menu asks before it leaves. Staying keeps the page, the menu and the words.
+          await go('attendeePage');
+          await openStudioPanel(page, 'exposure');
+          const intro = page.locator('#home-intro');
+          const typed = `${await intro.inputValue()} 미저장`;
+          await intro.fill(typed);
           await trigger.click();
-          // Event screens carry no 고객사 / 팀·권한 in the menu (V3.3 V13): the guarded leave goes through the 「← 전체 행사」 link.
           const rejected = page.waitForEvent('dialog');
           const rejectClick = menu.getByRole('link', { name: '전체 행사', exact: true }).click();
           const rejectDialog = await rejected;
           const guardMessage = rejectDialog.message();
           await rejectDialog.dismiss();
           await rejectClick;
-          if (!guardMessage.includes('저장하지 않은 행사 설정 변경')) throw new Error(`unexpected settings draft guard: ${JSON.stringify(guardMessage)}`);
-          if (!new URL(page.url()).pathname.endsWith('/settings') || !await menu.isVisible()) throw new Error('cancelled leave left the page or closed the menu');
+          if (!guardMessage.includes('저장하지 않은 변경')) throw new Error(`unexpected page draft guard: ${JSON.stringify(guardMessage)}`);
+          if (!new URL(page.url()).pathname.endsWith('/page') || !await menu.isVisible()) throw new Error('cancelled leave left the page or closed the menu');
           await shot('global-menu-guard-cancel');
           await page.keyboard.press('Escape');
           await menu.waitFor({ state: 'hidden' });
-          await openSettingsBasics(page);
-          if (await page.locator('#set-name').inputValue() !== `${value} 미저장`) throw new Error('cancelled leave discarded the settings draft');
-          await closeBasics();
+          if (await intro.inputValue() !== typed) throw new Error('cancelled leave discarded the page draft');
           await trigger.click();
           const accepted = page.waitForEvent('dialog');
           const acceptClick = menu.getByRole('link', { name: '전체 행사', exact: true }).click();
@@ -1384,89 +1279,86 @@ async function main() {
         });
         await check(`phone/roster-disclosure@${width}`, async () => {
           await go('participants');
-          const toggle = page.locator('#roster-filter-toggle');
-          if (await toggle.getAttribute('aria-expanded') !== 'false') throw new Error('clean roster filters not collapsed');
-          if (await page.locator('#roster-advanced-filters').isVisible()) throw new Error('advanced filters consume clean first screen');
-          const first = await page.locator('main li').first().boundingBox();
+          const filters = page.locator('#roster-filters');
+          if (await filters.isVisible()) throw new Error('the filters cover the clean first screen');
+          const selected = page.getByRole('checkbox', { name: '통합 확정 미입장 고르기', exact: true });
+          const first = await page.getByRole('checkbox', { name: / 고르기$/ }).first().boundingBox();
           if (!first || first.y > 600) throw new Error(`roster starts too late: ${first?.y}px`);
           await shot('participants');
-          const selected = page.getByRole('checkbox', { name: '통합 확정 미입장 선택' });
           await selected.check();
-          await toggle.click();
+          await openRosterFilters(page);
           await rosterFilterRadio(page, 'attendance', 'INSIDE').check();
-          await toggle.click();
-          if (!(await rosterFilterPillName(page)).includes('1개 적용 중')) throw new Error('collapsed active filter hidden');
-          await toggle.click();
+          await closeRosterFilters(page);
+          if (!/^필터 1 걸림: /.test(await rosterFilterPillName(page))) throw new Error(`the closed filter does not say that one is on: ${await rosterFilterPillName(page)}`);
+          if (await selected.count()) throw new Error('the attendance filter left a person who never entered in view');
+          await openRosterFilters(page);
           await page.locator('#roster-filter-reset').click();
+          await closeRosterFilters(page);
           if (!await selected.isChecked()) throw new Error('filter reset discarded selection');
           const download = page.waitForEvent('download');
-          await page.getByRole('button', { name: /CSV 내보내기/ }).click();
+          await rosterMenu(page, /^CSV 내보내기/);
           if (!(await download).suggestedFilename().endsWith('.csv')) throw new Error('CSV no longer downloads');
-          // 2026-11-24: 상태는 탭이 맡는다(필터 안의 상태 선택은 없다). 패널을 여는 딥링크는 출입·그룹·티켓 조건이다.
-          await go('participants', '?attendance=NOT_ENTERED');
-          // 2026-12-02 (W12): 필터 카드는 목록 위에 겹쳐 뜨므로 딥링크로는 열지 않는다. 알약이 적용된 필터를 말하고, 열면 그 칩이 눌려 있다.
-          if (await toggle.getAttribute('aria-expanded') !== 'false' || await page.locator('#roster-advanced-filters').isVisible() || !(await rosterFilterPillName(page)).includes('1개 적용 중')) throw new Error('attendance deep link does not show its filter on the pill');
-          await toggle.click();
-          if (!await rosterFilterRadio(page, 'attendance', 'NOT_ENTERED').isChecked()) throw new Error('attendance deep link chip is not selected');
-          await toggle.click();
+          // A deep link presses the status chip it means; what no chip says stands on the filter button, and the window shows the choice.
+          await go('participants', '?attendance=INSIDE');
+          if (await filters.isVisible() || !/^필터 1 걸림: /.test(await rosterFilterPillName(page))) throw new Error('attendance deep link does not show its filter on the button');
+          await openRosterFilters(page);
+          if (!await rosterFilterRadio(page, 'attendance', 'INSIDE').isChecked()) throw new Error('attendance deep link is not the chosen filter');
+          await closeRosterFilters(page);
           await go('participants', '?status=PENDING');
-          if (await page.getByRole('group', { name: '빠른 상태 보기', exact: true }).getByRole('button', { name: /^승인 대기/ }).getAttribute('aria-pressed') !== 'true') throw new Error('pending deep link does not press its status tab');
+          if (await rosterTab(page, 'pending').getAttribute('aria-pressed') !== 'true') throw new Error('pending deep link does not press its status tab');
           await shot('participants-filtered');
         });
         await check(`phone/section-destinations@${width}`, async () => {
-          // Each confirmed screen has its own navigator: draws a stage list, content a kind tablist;
-          // operations is one board with no section switch. Every target stays on screen and 44px tall.
-          for (const [key, selector] of [['draws', 'button[aria-pressed]']]) {
-            await go(key);
-            const links = page.locator(selector);
-            if (!await links.count()) throw new Error(`${key}: no section links`);
-            for (const link of await links.all()) {
-              if (!await link.isVisible()) continue;
-              const box = await link.boundingBox();
-              if (!box || box.x < 0 || box.x + box.width > width + 1 || box.height < 44) throw new Error(`${key}: clipped or undersized ${await link.innerText()}`);
+          // Every page of the menu is two presses away: the menu row, then the tab. Each tab is a 44px target inside the phone.
+          await go('overview');
+          for (const group of menuGroups()) {
+            for (const { pageId, label } of group.items) {
+              const row = await menuRow(page, pageId);
+              const firstPage = new URL(await row.getAttribute('href'), baseUrl).pathname;
+              await row.click();
+              await page.waitForURL((url) => url.pathname === firstPage);
+              // The page draws its header again when its data arrives: measure the tab once the first page has settled.
+              await assertConsoleScreen(page, screenOf(group.items.find((item) => menuPath(item.pageId, eventId) === firstPage).pageId), eventId, eventName);
+              if (group.items.length > 1) {
+                const tab = menuTab(page, pageId);
+                await tab.scrollIntoViewIfNeeded();
+                const box = await tab.boundingBox();
+                if (!box || box.x < 0 || box.x + box.width > width + 1 || box.height < 44) throw new Error(`${label}: clipped or undersized tab ${JSON.stringify(box)}`);
+                if (await tab.getAttribute('aria-current') !== 'page') await tab.click();
+              }
+              await page.waitForURL((url) => url.pathname === menuPath(pageId, eventId));
+              await assertConsoleScreen(page, screenOf(pageId), eventId, eventName);
+              // 현장 등록 opens its form at once; it closes like any window.
+              if (await page.locator('#participant-add-form').isVisible()) {
+                await page.keyboard.press('Escape');
+                await page.locator('#participant-add-form').waitFor({ state: 'detached' });
+              }
             }
-            await shot(key);
           }
-          await go('operations');
-          await shot('operations');
-          // The old #content-venue anchor now picks the 장소 entry of the 행사 안내 index, whose panel must sit below the sticky rail.
-          await page.goto(`${baseUrl}${screenPath(SCREENS.find((item) => item.key === 'content'), eventId)}/venue`, { waitUntil: 'networkidle' });
-          const target = await page.locator('#content-panel').boundingBox();
-          const rail = await page.locator('.console-sidebar').boundingBox();
-          if (!target || !rail || target.y < rail.y + rail.height - 1) throw new Error('content panel covered by sticky rail');
-          await shot('anchor');
-          // Settings is one workbench page (not tab nav): the event card
-          // and the two work panels are always visible, basics editing opens
-          // a drawer, and the section anchors keep deep links.
-          await go('settings');
-          // Reopened 2026-12-01: 행사 단계 is one folded line after the features; open it before measuring the zone.
-          // Reopened 2026-12-02 (V3.3 V35): three tabs show one zone at a time; choosing 진행 단계 also opens the stage fold.
-          // 진행 단계 is no longer a settings tab (owner 2026-12-14): the overview's card is measured below instead.
-          for (const [name, id, tab] of [['기본 정보', 'panel-settings-basics', '기본 정보'], ['사용 기능', 'panel-settings-features', '운영 기능']]) {
-            await page.getByRole('tab', { name: tab, exact: true }).click();
-            const section = page.locator(`#${id}:visible`).first();
-            if (!await section.count()) throw new Error(`settings: missing zone ${name}`);
-            await section.scrollIntoViewIfNeeded();
-            const box = await section.boundingBox();
-            if (!box || box.x < 0 || box.x + box.width > width + 1) throw new Error(`settings: clipped zone ${name}`);
+          // 행사 설정 is one list of five rows; each opens a window or a page, and the name question is a 44px field.
+          for (const part of ['basics', 'look', 'schedule', 'venue', 'notices']) {
+            const box = await page.locator(`[data-row="${part}"]`).locator('a, button').first().boundingBox();
+            if (!box || box.x < 0 || box.x + box.width > width + 1 || box.height < 44) throw new Error(`settings: clipped or undersized row ${part} ${JSON.stringify(box)}`);
           }
-          // The old 진행 단계 address (#settings-stage) lands on the overview's 「진행 단계」 card, which must fit the phone like the zones above.
-          // A hash-only goto from /settings is a same-document jump (no remount, no redirect): arrive from another page like a saved bookmark does.
-          await page.goto(`${baseUrl}/console/events/${eventId}/participants`, { waitUntil: 'networkidle' });
-          await page.goto(`${baseUrl}/console/events/${eventId}/settings#settings-stage`, { waitUntil: 'networkidle' });
-          await page.waitForURL((target) => target.pathname === `/console/events/${eventId}` && target.hash === '#event-stage', { timeout: 15000 });
-          const stageCard = page.locator('section#event-stage');
-          await stageCard.waitFor({ state: 'visible', timeout: 15000 });
-          const stageBox = await stageCard.boundingBox();
-          if (!stageBox || stageBox.x < 0 || stageBox.x + stageBox.width > width + 1) throw new Error('overview: clipped 진행 단계 card');
-          await go('settings');
-          // Basics editing opens a drawer with a 44px form.
-          await page.getByRole('tab', { name: '기본 정보', exact: true }).click();
-          await page.getByRole('button', { name: '수정', exact: true }).click();
-          await page.locator('#set-name').waitFor({ state: 'visible', timeout: 15000 });
-          const nameBox = await page.locator('#set-name').boundingBox();
-          if (!nameBox || nameBox.height < 44) throw new Error('settings: basics name field undersized');
           await shot('settings');
+          const nameBox = await (await openSettingsBasics(page, 'name')).getByRole('textbox').boundingBox();
+          if (!nameBox || nameBox.height < 44) throw new Error('settings: basics name field undersized');
+          await shot('settings-name');
+          // Saved addresses of the older menus still arrive: 행사장 정보 opens its window, 진행 단계 lands on the overview's stage line.
+          await page.goto(`${baseUrl}${eventPath}/content/venue`, { waitUntil: 'networkidle' });
+          await page.waitForURL((url) => url.pathname === `${eventPath}/settings`);
+          await page.locator('[data-step-dialog]').waitFor();
+          await shot('anchor');
+          // A hash-only goto from /settings is a same-document jump (no remount, no redirect): arrive from another page like a saved bookmark does.
+          await go('participants');
+          await page.goto(`${baseUrl}${eventPath}/settings#settings-stage`, { waitUntil: 'networkidle' });
+          // The overview takes over, asks the next step at once, and leaves nothing in the address.
+          await page.waitForURL((url) => url.pathname === eventPath, { timeout: 15000 });
+          await page.locator('[data-step-dialog]').waitFor();
+          if (new URL(page.url()).hash) throw new Error(`the old stage address stays in the bar: ${page.url()}`);
+          await closeStep(page);
+          const stageBox = await page.locator('#event-stage').boundingBox();
+          if (!stageBox || stageBox.x < 0 || stageBox.x + stageBox.width > width + 1) throw new Error(`overview: clipped 진행 단계 ${JSON.stringify(stageBox)}`);
         });
         await check(`phone/preview-status@${width}`, async () => {
           await go('attendeePage');
@@ -1503,253 +1395,105 @@ async function main() {
 
     // Phase B — overview deep link: confirmed-but-never-entered is a real
     // subset with visible filters; reload/back/selection survive it.
-    await check('overview/confirmed-not-entered', async () => {
-      const context = await newContext({ viewport: { width: 1280, height: 900 } });
-      await context.addCookies([{ name: 'etko_session', value: ownerSession, httpOnly: true, sameSite: 'Lax', url: baseUrl }]);
-      const page = await context.newPage();
-      try {
-        // Reopened 2026-12-01: the live overview's entry card stands alone (no '미입장 명단 보기' link), so the not-entered roster is opened by its
-        // shared deep link — the same address the roster's own 확정자 중 미입장 tab produces — and the filters, reload and selection are checked from there.
-        await page.goto(`${baseUrl}/console/events/${encodeURIComponent(eventId)}`, { waitUntil: 'networkidle', timeout: 30000 });
-        await page.goto(`${baseUrl}/console/events/${encodeURIComponent(eventId)}/participants?status=APPROVED&attendance=NOT_ENTERED`, { waitUntil: 'networkidle', timeout: 30000 });
-        await waitForMarker(page, SCREENS.find((screen) => screen.key === 'participants').marker);
-        const live = await readBootstrap(helpers, baseUrl, extended.ownerCookie);
-        const people = live.workspaces[eventId].participants;
-        const expected = people.filter((person) => person.status === 'APPROVED' && person.everIn !== true);
-        if (!expected.length) throw new Error('seed has no never-entered approved people');
-        if (expected.length >= people.length) throw new Error('subset is not a subset');
-        const countText = (await page.locator('[role="status"]').filter({ hasText: /전체 \d+명/ }).first().innerText()).replace(/\s+/g, ' ');
-        if (!countText.includes(`${expected.length}명 / 전체 ${people.length}명`)) {
-          throw new Error(`filtered count is ${JSON.stringify(countText)}`);
-        }
-        // The status tab and the filter pill carry the deep link (the card stays closed), the attendance chip is pressed
-        // once the card is opened, and the entered subset is genuinely absent while a never-entered name is present.
-        const statusPressed = await page.getByRole('group', { name: '빠른 상태 보기', exact: true }).getByRole('button', { name: /^확정자 중 미입장/ }).getAttribute('aria-pressed');
-        const attendanceValue = await rosterFilterValue(page, 'attendance');
-        if (statusPressed !== 'true' || attendanceValue !== 'NOT_ENTERED') {
-          throw new Error(`filters show not-entered tab pressed=${statusPressed} attendance=${attendanceValue}`);
-        }
-        if (!(await rosterFilterPillName(page)).includes('1개 적용 중')) throw new Error('the filter pill does not name the deep-link filter');
-        await page.locator('#roster-filter-toggle').click();
-        if (!await rosterFilterRadio(page, 'attendance', 'NOT_ENTERED').isChecked()) throw new Error('the attendance chip is not pressed for the deep-link filter');
-        await page.locator('#roster-filter-toggle').click();
-        if (await page.getByText('통합 확정 입장', { exact: false }).count()) {
-          throw new Error('entered person leaks into the not-entered subset');
-        }
-        if (!await page.getByText('통합 확정 미입장', { exact: false }).count()) {
-          throw new Error('never-entered person missing from the subset');
-        }
-        await page.reload({ waitUntil: 'networkidle', timeout: 30000 });
-        await waitForMarker(page, SCREENS.find((screen) => screen.key === 'participants').marker);
-        if ((await page.getByRole('group', { name: '빠른 상태 보기', exact: true }).getByRole('button', { name: /^확정자 중 미입장/ }).getAttribute('aria-pressed')) !== 'true' ||
-          (await rosterFilterValue(page, 'attendance')) !== 'NOT_ENTERED') {
-          throw new Error('reload did not restore the shared deep-link filters');
-        }
-        // Selection survives a cross-filter excursion: check a row, filter
-        // it away, come back — the choice is still there.
-        await page.getByRole('checkbox', { name: '통합 확정 미입장 선택' }).check();
-        await chooseRosterFilter(page, 'attendance', 'INSIDE');
-        await page.locator('#roster-selection-count').getByText(/필터 밖 \d+명/, { exact: false }).first().waitFor({ timeout: 10000 });
-        await chooseRosterFilter(page, 'attendance', 'NOT_ENTERED');
-        if (!await page.getByRole('checkbox', { name: '통합 확정 미입장 선택' }).isChecked()) {
-          throw new Error('selection did not survive the cross-filter excursion');
-        }
-        // Reset through the visible filters restores the full list and URL.
-        await page.getByRole('group', { name: '빠른 상태 보기', exact: true }).getByRole('button', { name: /^전체/ }).click();
-        await chooseRosterFilter(page, 'attendance', '');
-        // Reopened 2026-12-01: the standing '전체 N명' line is gone; an unfiltered roster has an empty result count and the 전체 tab carries the total.
-        const resetCount = (await page.locator('.participant-count').first().innerText()).replace(/\s+/g, ' ').trim();
-        if (resetCount !== '') throw new Error(`reset roster still shows a result count ${JSON.stringify(resetCount)}`);
-        const allTab = page.getByRole('group', { name: '빠른 상태 보기', exact: true }).getByRole('button', { name: /^전체 · \d+명/ });
-        if (!(await allTab.getAttribute('aria-pressed') === 'true') || !(await allTab.innerText()).includes(String(people.length))) {
-          throw new Error(`reset 전체 tab does not carry the total ${people.length}`);
-        }
-        // Filters replace the current entry rather than adding route visits:
-        // Back still returns to the actual overview entry we came from.
-        await page.goBack({ waitUntil: 'networkidle', timeout: 30000 });
-        await page.waitForURL(`${baseUrl}/console/events/${encodeURIComponent(eventId)}`, { timeout: 10000 });
-        if (new URL(page.url()).pathname !== `/console/events/${encodeURIComponent(eventId)}`) {
-          throw new Error(`back landed on ${page.url()}`);
-        }
-        await saveShot(page, 'overview-deep-link.png');
-      } finally {
-        await page.close();
-        await context.close();
-      }
-    });
+    await check('overview/confirmed-not-entered', () => onPage({}, async (page, go) => {
+      await go('overview');
+      await page.goto(`${baseUrl}${eventPath}/participants?status=APPROVED&attendance=NOT_ENTERED`, { waitUntil: 'networkidle', timeout: 30000 });
+      await waitForMarker(page, screenOf('participants').marker);
+      const people = (await nowInEvent()).participants;
+      const expected = people.filter((person) => person.status === 'APPROVED' && person.everIn !== true);
+      if (!expected.length) throw new Error('seed has no never-entered approved people');
+      if (expected.length >= people.length) throw new Error('subset is not a subset');
+      const chip = rosterTab(page, 'not-entered');
+      const holds = async (when) => {
+        if (await chip.getAttribute('aria-pressed') !== 'true') throw new Error(`${when}: the 미입장 tab is not pressed`);
+        if (await countOf(chip) !== expected.length) throw new Error(`${when}: the 미입장 tab says ${await chip.innerText()}, expected ${expected.length}`);
+        // The entered subset is genuinely absent while a never-entered name is present.
+        if (await page.getByText('통합 확정 입장', { exact: false }).count()) throw new Error(`${when}: entered person leaks into the not-entered subset`);
+        if (!await page.getByText('통합 확정 미입장', { exact: false }).count()) throw new Error(`${when}: never-entered person missing from the subset`);
+      };
+      await holds('deep link');
+      await page.reload({ waitUntil: 'networkidle', timeout: 30000 });
+      await waitForMarker(page, screenOf('participants').marker);
+      await holds('reload');
+      // Selection survives a cross-filter excursion: choose a person, filter
+      // them away, come back — the choice is still there.
+      const person = page.getByRole('checkbox', { name: '통합 확정 미입장 고르기', exact: true });
+      await person.check();
+      await chooseRosterFilter(page, 'attendance', 'INSIDE');
+      await page.locator('#roster-selection-count').getByText(/보기 밖 1명/).waitFor({ timeout: 10000 });
+      await chip.click();
+      if (!await person.isChecked()) throw new Error('selection did not survive the cross-filter excursion');
+      // The first tab restores the full list and carries its total.
+      const all = rosterTab(page, 'all');
+      await all.click();
+      if (await all.getAttribute('aria-pressed') !== 'true' || await countOf(all) !== people.length) throw new Error(`the 전체 tab does not carry the total ${people.length}: ${await all.innerText()}`);
+      // Filters replace the current entry rather than adding route visits:
+      // Back still returns to the actual overview entry we came from.
+      await page.goBack({ waitUntil: 'networkidle', timeout: 30000 });
+      await page.waitForURL(`${baseUrl}${eventPath}`, { timeout: 10000 });
+      await saveShot(page, 'overview-deep-link.png');
+    }));
 
-    // Phase C — shared draft guard, settings first (the success criterion):
-    // a dirty #set-name followed by a real sidebar messages link confirms;
-    // dismiss stays with the value preserved, accept navigates. The theme
-    // surface gets the same treatment as an additional guarded workspace.
-    // A missing confirm is a real failure, never rerouted to an easier page.
-    // open: reveal the field (a drawer or studio panel); close: put a modal editor away before the
-    // operator reaches the menu, keeping its draft.
-    const assertDraftGuard = async (page, { fromPath, toSuffix, viaSuffix, inputSelector, draftValue, reasonFragment, open, close }) => {
-      await page.goto(`${baseUrl}${fromPath}`, { waitUntil: 'networkidle', timeout: 30000 });
+    // Phase C — shared draft guard: an edited page followed by a real press
+    // on the side menu asks first; dismiss stays with the value preserved,
+    // accept navigates. A missing confirm is a real failure, never rerouted
+    // to an easier page. (A one-question window asks inside itself: Phase D.)
+    const assertDraftGuard = async (page, { screen, open, field, draftValue, reasonFragment }) => {
+      await page.goto(`${baseUrl}${screenPath(screenOf(screen), eventId)}`, { waitUntil: 'networkidle', timeout: 30000 });
+      await waitForMarker(page, screenOf(screen).marker);
       if (open) await open(page);
-      await page.locator(inputSelector).waitFor({ state: 'visible', timeout: 15000 });
-      await page.locator(inputSelector).fill(draftValue);
-      if (close) await close(page);
-      const cancelNav = async (link) => {
-        let dialogMessage = null;
-        const handler = async (dialog) => {
-          dialogMessage = dialog.message();
-          await dialog.dismiss();
-        };
-        page.on('dialog', handler);
-        try {
-          await link.click();
-          await page.waitForTimeout(800);
-        } finally {
-          page.removeAllListeners('dialog');
-        }
-        if (!dialogMessage || !dialogMessage.includes(reasonFragment)) {
-          throw new Error(`cancel path: no draft confirm (saw ${JSON.stringify(dialogMessage)})`);
-        }
-        if (new URL(page.url()).pathname !== fromPath) {
-          throw new Error(`cancel path: left the page to ${page.url()}`);
-        }
-        if (open) await open(page);
-        if ((await page.locator(inputSelector).inputValue()) !== draftValue) {
-          throw new Error('cancel path: draft input was not preserved');
-        }
-        if (close) await close(page);
-      };
-      const acceptNav = async (link, arrived) => {
-        page.on('dialog', async (dialog) => dialog.accept());
-        try {
-          await Promise.all([
-            page.waitForURL(arrived, { timeout: 15000 }),
-            link.click(),
-          ]);
-        } finally {
-          page.removeAllListeners('dialog');
-        }
-        return new URL(page.url()).pathname;
-      };
-      // 2026-12-22: side menu sections fold; open the one that holds the destination.
-      if (toSuffix === '/messages') await openMenuPage(page, 'messages');
-      const direct = page.locator(`.desktop-side-nav a[href$="${toSuffix}"]`);
-      if (viaSuffix && (await direct.count()) === 0) {
-        // Hub rail: the destination subpage only renders once its hub is
-        // active, so the guard is exercised on the hub header first (same
-        // confirm hook, same assertions), then the subpage is reached clean.
-        const viaLink = page.locator(`.desktop-side-nav a[href$="${viaSuffix}"]`).first();
-        await cancelNav(viaLink);
-        const landedVia = await acceptNav(viaLink, new RegExp(`${viaSuffix.replace(/\//g, '\\/')}($|[?#])`));
-        if (!landedVia.endsWith(viaSuffix)) throw new Error(`accept path: hub landed on ${landedVia}`);
-        const targetLink = page.locator(`.desktop-side-nav a[href$="${toSuffix}"]`).first();
-        await targetLink.click();
-        await page.waitForFunction(
-          (expected) => window.location.pathname === expected || window.location.pathname.endsWith(expected),
-          toSuffix,
-          { timeout: 15000 },
-        );
-        if (!new URL(page.url()).pathname.endsWith(toSuffix)) throw new Error(`hub path: landed on ${page.url()}`);
-        return;
-      }
-      const targetLink = direct.first();
-      await cancelNav(targetLink);
-      const arrived = new RegExp(`${toSuffix.replace(/\//g, '\\/')}($|[?#])`);
-      const landed = await acceptNav(targetLink, arrived);
-      if (!landed.endsWith(toSuffix)) throw new Error(`accept path: landed on ${page.url()}`);
+      const input = field(page);
+      await input.fill(draftValue);
+      const link = await openMenuPage(page, 'messages');
+      let asked = null;
+      page.once('dialog', async (dialog) => { asked = dialog.message(); await dialog.dismiss(); });
+      await link.click();
+      await page.waitForTimeout(800);
+      if (!asked || !asked.includes(reasonFragment)) throw new Error(`cancel path: no draft confirm (saw ${JSON.stringify(asked)})`);
+      if (new URL(page.url()).pathname !== screenPath(screenOf(screen), eventId)) throw new Error(`cancel path: left the page to ${page.url()}`);
+      if (await input.inputValue() !== draftValue) throw new Error('cancel path: draft input was not preserved');
+      page.once('dialog', (dialog) => dialog.accept());
+      await link.click();
+      await page.waitForURL((url) => url.pathname === menuPath('messageCompose', eventId), { timeout: 15000 });
+      await assertConsoleScreen(page, screenOf('messageCompose'), eventId, eventName);
     };
-    await check('guard/settings-dirty-navigate', async () => {
-      const context = await newContext({ viewport: { width: 1280, height: 900 } });
-      await context.addCookies([{ name: 'etko_session', value: ownerSession, httpOnly: true, sameSite: 'Lax', url: baseUrl }]);
-      const page = await context.newPage();
-      try {
-        const settingsPath = `/console/events/${encodeURIComponent(eventId)}/settings`;
-        await page.goto(`${baseUrl}${settingsPath}`, { waitUntil: 'networkidle', timeout: 30000 });
-        await openSettingsBasics(page);
-        const original = await page.locator('#set-name').inputValue();
-        await assertDraftGuard(page, {
-          // Basics edit in a drawer; closing it keeps the draft (the card shows 저장 안 됨).
-          open: (target) => openSettingsBasics(target),
-          close: async (target) => { await target.keyboard.press('Escape'); await target.getByRole('dialog', { name: '기본 정보' }).waitFor({ state: 'hidden' }); },
-          fromPath: settingsPath,
-          toSuffix: '/messages',
-          viaSuffix: '/participants',
-          inputSelector: '#set-name',
-          draftValue: `${original} · 가드 검증`,
-          reasonFragment: '저장하지 않은 행사 설정',
-        });
-      } finally {
-        await page.close();
-        await context.close();
-      }
-    });
-    await check('guard/theme-dirty-navigate', async () => {
-      const context = await newContext({ viewport: { width: 1280, height: 900 } });
-      await context.addCookies([{ name: 'etko_session', value: ownerSession, httpOnly: true, sameSite: 'Lax', url: baseUrl }]);
-      const page = await context.newPage();
-      try {
-        await assertDraftGuard(page, {
-          fromPath: `/console/events/${encodeURIComponent(eventId)}/page`,
-          toSuffix: '/messages',
-          viaSuffix: '/participants',
-          inputSelector: '#home-intro',
-          open: (target) => openStudioPanel(target, 'exposure'),
-          draftValue: `가드 검증 소개 ${Date.now()}`,
-          reasonFragment: '저장하지 않은 변경',
-        });
-      } finally {
-        await page.close();
-        await context.close();
-      }
-    });
+    await check('guard/theme-dirty-navigate', () => onPage({}, (page) => assertDraftGuard(page, {
+      screen: 'attendeePage', field: (target) => target.locator('#home-intro'), open: (target) => openStudioPanel(target, 'exposure'),
+      draftValue: `가드 검증 소개 ${Date.now()}`, reasonFragment: '저장하지 않은 변경',
+    })));
+    await check('guard/goal-dirty-navigate', () => onPage({}, (page) => assertDraftGuard(page, {
+      screen: 'boothsGoal', field: (target) => target.getByLabel('처음에 주는 이용권'), draftValue: '7', reasonFragment: '저장하지 않은 변경',
+    })));
 
-    // Phase D — shared create dialog: initial focus, tab loop, dirty
-    // Escape confirm (dismiss preserves, accept closes + restores focus).
-    await check('dialog/create-focus-loop', async () => {
-      const context = await newContext({ viewport: { width: 1280, height: 900 } });
-      await context.addCookies([{ name: 'etko_session', value: ownerSession, httpOnly: true, sameSite: 'Lax', url: baseUrl }]);
-      const page = await context.newPage();
-      try {
-        await page.goto(`${baseUrl}/console/events/${encodeURIComponent(eventId)}/programs`, { waitUntil: 'networkidle', timeout: 30000 });
-        await openNewProgram(page, /^투표/);
-        await page.locator('#program-title').waitFor({ state: 'visible', timeout: 10000 });
-        if (await page.evaluate(() => document.activeElement && document.activeElement.id) !== 'program-title') {
-          throw new Error('initial focus is not on the dialog title input');
-        }
-        for (let index = 0; index < 12; index += 1) {
-          await page.keyboard.press('Tab');
-        }
-        const escaped = await page.evaluate(() => {
-          const dialog = document.querySelector('[role="dialog"]');
-          const active = document.activeElement;
-          return !dialog || !(active instanceof Node && dialog.contains(active));
-        });
-        if (escaped) throw new Error('tab loop left the dialog');
-        await page.locator('#program-title').fill('통합 감사 포커스 검증');
-        let dialogMessage = null;
-        page.on('dialog', async (dialog) => {
-          dialogMessage = dialog.message();
-          await dialog.dismiss();
-        });
-        await page.keyboard.press('Escape');
-        await page.waitForTimeout(500);
-        if (!dialogMessage || !dialogMessage.includes('작성 중인 콘텐츠 내용')) {
-          throw new Error(`dirty Escape: no confirm (saw ${JSON.stringify(dialogMessage)})`);
-        }
-        if (!await page.locator('#program-title').isVisible()) throw new Error('dirty Escape dismiss closed the dialog');
-        if ((await page.locator('#program-title').inputValue()) !== '통합 감사 포커스 검증') {
-          throw new Error('dirty Escape dismiss dropped the draft');
-        }
-        page.removeAllListeners('dialog');
-        page.on('dialog', async (dialog) => dialog.accept());
-        await page.keyboard.press('Escape');
-        await page.locator('#program-title').waitFor({ state: 'detached', timeout: 10000 });
-        const restored = await page.evaluate(() => document.activeElement && document.activeElement.textContent);
-        if (!String(restored || '').includes('이벤트 만들기')) {
-          throw new Error('confirmed cancel did not restore focus to the opener');
-        }
-      } finally {
-        await page.close();
-        await context.close();
+    // Phase D — one-question window: focus starts in it and never leaves it,
+    // Escape on typed answers asks once (staying keeps them), and leaving
+    // gives the focus back to the button that opened it.
+    await check('dialog/create-focus-loop', () => onPage({}, async (page, go) => {
+      await go('liveBoard');
+      const opener = page.locator('[data-live-board-create]');
+      const inside = () => page.evaluate(() => { const top = [...document.querySelectorAll('[aria-modal="true"]')].at(-1); return Boolean(top && top.contains(document.activeElement)); });
+      await opener.click();
+      const kind = await atStep(page, 'kind');
+      if (!await inside()) throw new Error('initial focus is not in the window');
+      await kind.locator('[data-choice="vote"]').click();
+      const question = page.locator('[data-step-dialog]').getByRole('textbox', { name: '질문', exact: true });
+      await question.waitFor();
+      if (!await question.evaluate((node) => node === document.activeElement)) throw new Error('the question is not ready to be typed');
+      for (let index = 0; index < 12; index += 1) {
+        await page.keyboard.press('Tab');
+        if (!await inside()) throw new Error(`tab loop left the window after ${index + 1} presses`);
       }
-    });
+      await question.fill('통합 감사 포커스 검증');
+      const quit = page.locator('[data-step-dialog][data-small="quit"]');
+      await page.keyboard.press('Escape');
+      await quit.getByRole('button', { name: '계속 만들기', exact: true }).click();
+      await quit.waitFor({ state: 'detached' });
+      if (await question.inputValue() !== '통합 감사 포커스 검증') throw new Error('staying dropped the typed question');
+      await page.keyboard.press('Escape');
+      await quit.getByRole('button', { name: '그만 만들기', exact: true }).click();
+      await page.locator('[data-step-dialog]').waitFor({ state: 'detached', timeout: 10000 });
+      if (!await opener.evaluate((node) => node === document.activeElement)) throw new Error('leaving did not restore focus to 이벤트 만들기');
+    }));
 
     // Two actual tabs edit disjoint fields from the same draft version.
     // Merge must retain the other operator's title, not replace the whole
@@ -1877,8 +1621,7 @@ async function main() {
         await page.unroute('**/api/events/*/commands');
         await page.getByRole('button', { name: '초안 저장', exact: true }).click();
         await page.getByText('초안을 저장했습니다.', { exact: false }).first().waitFor({ timeout: 15000 });
-        await page.getByRole('button', { name: '변경 사항 검토', exact: true }).click();
-        await page.getByRole('button', { name: '게시하기', exact: true }).click();
+        await (await studioReview(page)).getByRole('button', { name: '게시하기', exact: true }).click();
         await page.getByText('게시했습니다.', { exact: false }).first().waitFor({ timeout: 15000 });
         const published = await readBootstrap(helpers, baseUrl, extended.ownerCookie);
         const experience = published.workspaces[eventId].pageExperience;
@@ -1901,341 +1644,307 @@ async function main() {
     // Phase F — report print emits only the chosen saved snapshot: open the
     // saved report, stub window.print in the slide tab it opens and check that
     // only the slides print. Snapshot counts stay frozen after a real scan.
-    await check('report/print-snapshot', async () => {
-      const context = await newContext({ viewport: { width: 1280, height: 900 } });
-      await context.addCookies([{ name: 'etko_session', value: ownerSession, httpOnly: true, sameSite: 'Lax', url: baseUrl }]);
-      const page = await context.newPage();
-      try {
-        await page.goto(`${baseUrl}/console/events/${encodeURIComponent(eventId)}/reports`, { waitUntil: 'networkidle', timeout: 30000 });
-        await waitForMarker(page, SCREENS.find((screen) => screen.key === 'reports').marker);
-        const openFirstReport = async (target) => {
-          // Reports are tabs: switch to 보고서 if the close hub is showing, then pick the first report tab.
-          // The saved reports are tabs inside the folded 「보고서 이력」; selectSavedReport opens that fold when the tab is hidden.
-          if (!await target.getByRole('tablist', { name: '보고서 선택' }).count() && !await target.locator('summary').filter({ hasText: /^보고서 이력/ }).count()) await target.getByRole('tab', { name: '보고서', exact: true }).click();
-          if (!await target.locator('#report-detail').isVisible().catch(() => false)) await selectSavedReport(target, /./);
-          await target.locator('#report-detail').waitFor({ state: 'visible', timeout: 10000 });
-        };
-        await openFirstReport(page);
-        const snapshotText = (await page.locator('#report-detail').innerText()).replace(/\s+/g, ' ');
-        // 2026-12-23: 「PDF 저장」 opens the saved report's slides in a new tab and prints that tab.
-        await context.addInitScript(() => { window.print = () => { window.__printed = true; }; });
-        const [deck] = await Promise.all([context.waitForEvent('page'), page.getByRole('button', { name: 'PDF 저장', exact: true }).click()]);
-        await deck.waitForFunction(() => window.__printed === true, null, { timeout: 15000 });
-        const seen = (await deck.getByRole('main', { name: '슬라이드' }).innerText()).replace(/\s+/g, ' ');
-        // 2026-12-23: the slides head with the event, not the report's name; the tab is titled with the chosen report.
-        const deckTitle = await deck.title();
-        if (!deckTitle.includes('통합 감사 결과') || !seen.includes(eventName)) {
-          throw new Error(`print deck missed the chosen snapshot (title ${JSON.stringify(deckTitle)}, saw ${JSON.stringify(seen.slice(0, 120))})`);
-        }
-        if (seen.includes('결과 분석')) throw new Error('print deck leaked the live analysis section');
-        await deck.emulateMedia({ media: 'print' });
-        const leaked = await deck.evaluate(() => [...document.querySelectorAll('button, a, nav, header, input')]
-          .filter((node) => !node.closest('main[aria-label="슬라이드"]') && node.getClientRects().length && getComputedStyle(node).visibility !== 'hidden')
-          .map((node) => (node.textContent || node.tagName).trim().slice(0, 40)));
-        if (leaked.length) throw new Error(`print contains unselected page content: ${JSON.stringify(leaked)}`);
-        await deck.screenshot({ path: path.join(CAPTURE_DIR, 'report-print-emulated.png'), fullPage: true });
-        await deck.pdf({ path: path.join(CAPTURE_DIR, 'report-print-emulated.pdf'), preferCSSPageSize: true, printBackground: true });
-        await deck.close();
-        await page.emulateMedia({ media: 'screen' });
-        // A real check-in after publication must not move the frozen counts.
-        const scanTarget = (await readBootstrap(helpers, baseUrl, extended.ownerCookie))
-          .workspaces[eventId].participants.find((person) => person.name === '통합 확정 미입장');
-        await apiCommand(helpers, baseUrl, fixture.staff.cookie, eventId, 'check.scan', {
-          deskId: fixture.deskId, ticket: scanTarget.ticket,
-        }, `audit-assign-${fixture.suffix}`);
-        await page.reload({ waitUntil: 'networkidle', timeout: 30000 });
-        await openFirstReport(page);
-        const afterText = (await page.locator('#report-detail').innerText()).replace(/\s+/g, ' ');
-        if (afterText !== snapshotText) throw new Error('published snapshot moved after a real check-in');
-      } finally {
-        await page.close();
-        await context.close();
+    await check('report/print-snapshot', () => onPage({}, async (page, go, context) => {
+      const reportText = async () => {
+        await reportBar(page).waitFor({ timeout: 10000 });
+        return (await page.locator('#report-detail').innerText()).replace(/\s+/g, ' ');
+      };
+      await go('reports');
+      const snapshotText = await reportText();
+      if (!snapshotText.includes('통합 감사 결과')) throw new Error(`the saved report is not open: ${snapshotText.slice(0, 120)}`);
+      // 2026-12-23: 「PDF 저장」 opens the saved report's slides in a new tab and prints that tab.
+      await context.addInitScript(() => { window.print = () => { window.__printed = true; }; });
+      const [deck] = await Promise.all([context.waitForEvent('page'), page.getByRole('button', { name: 'PDF 저장', exact: true }).click()]);
+      await deck.waitForFunction(() => window.__printed === true, null, { timeout: 15000 });
+      const seen = (await deck.getByRole('main', { name: '슬라이드' }).innerText()).replace(/\s+/g, ' ');
+      // 2026-12-23: the slides head with the event, not the report's name; the tab is titled with the chosen report.
+      const deckTitle = await deck.title();
+      if (!deckTitle.includes('통합 감사 결과') || !seen.includes(eventName)) {
+        throw new Error(`print deck missed the chosen snapshot (title ${JSON.stringify(deckTitle)}, saw ${JSON.stringify(seen.slice(0, 120))})`);
       }
-    });
+      await deck.emulateMedia({ media: 'print' });
+      const leaked = await deck.evaluate(() => [...document.querySelectorAll('button, a, nav, header, input')]
+        .filter((node) => !node.closest('main[aria-label="슬라이드"]') && node.getClientRects().length && getComputedStyle(node).visibility !== 'hidden')
+        .map((node) => (node.textContent || node.tagName).trim().slice(0, 40)));
+      if (leaked.length) throw new Error(`print contains unselected page content: ${JSON.stringify(leaked)}`);
+      await deck.screenshot({ path: path.join(CAPTURE_DIR, 'report-print-emulated.png'), fullPage: true });
+      await deck.pdf({ path: path.join(CAPTURE_DIR, 'report-print-emulated.pdf'), preferCSSPageSize: true, printBackground: true });
+      await deck.close();
+      // A real check-in after publication must not move the frozen counts. The page says once, above the slides, that the numbers moved on.
+      const scanTarget = (await nowInEvent()).participants.find((person) => person.name === '통합 확정 미입장');
+      await run('check.scan', { deskId: fixture.deskId, ticket: scanTarget.ticket }, fixture.staff.cookie, `audit-assign-${fixture.suffix}`);
+      await page.reload({ waitUntil: 'networkidle', timeout: 30000 });
+      const after = await reportText();
+      const moved = page.locator('#report-detail').getByText('이 보고서를 만든 뒤 숫자가 바뀌었습니다.', { exact: false });
+      await moved.waitFor({ timeout: 10000 });
+      const told = (await moved.locator('xpath=ancestor-or-self::*[@role][1]').innerText()).replace(/\s+/g, ' ');
+      if (after.replace(told, '').replace(/\s+/g, ' ') !== snapshotText) throw new Error('published snapshot moved after a real check-in');
+    }));
 
     // Phase G — archived/ended availability mirrors the server: mutations
     // 409 through the real API, reads/exports stay available in the UI.
     await check('readonly/stage-gates', async () => {
       const live = await readBootstrap(helpers, baseUrl, extended.ownerCookie);
-      const endedPerson = live.workspaces[extended.endedEventId].participants[0];
-      const archivedPerson = live.workspaces[extended.archivedEventId].participants[0];
-      const endedStatus = await helpers.requestJson(baseUrl, `/api/events/${extended.endedEventId}/commands`, {
-        method: 'POST',
-        cookie: extended.ownerCookie,
-        body: { commandId: commandId('console-audit'), command: 'participant.status', payload: { id: endedPerson.id, status: 'CANCELLED' } },
-      });
-      if (endedStatus.status !== 409) throw new Error(`ENDED participant.status: ${endedStatus.status}`);
-      const archivedNotice = await helpers.requestJson(baseUrl, `/api/events/${extended.archivedEventId}/commands`, {
-        method: 'POST',
-        cookie: extended.ownerCookie,
-        body: { commandId: commandId('console-audit'), command: 'notice.save', payload: { title: '보관 후 쓰기', body: '거부되어야 함' } },
-      });
-      if (archivedNotice.status !== 409) throw new Error(`ARCHIVED notice.save: ${archivedNotice.status}`);
-      const context = await newContext({ viewport: { width: 1280, height: 900 } });
-      await context.addCookies([{ name: 'etko_session', value: ownerSession, httpOnly: true, sameSite: 'Lax', url: baseUrl }]);
-      const page = await context.newPage();
-      try {
-        await page.goto(`${baseUrl}/console/events/${encodeURIComponent(extended.archivedEventId)}/participants`, { waitUntil: 'networkidle', timeout: 30000 });
-        await page.getByText('보관된 행사는 변경할 수 없습니다.', { exact: false }).first().waitFor({ timeout: 15000 });
-        if (!await page.locator('input[placeholder="이름·소속·연락처"]').count()) {
-          throw new Error('archived reads unavailable');
-        }
-        await page.goto(`${baseUrl}/console/events/${encodeURIComponent(extended.archivedEventId)}/page`, { waitUntil: 'networkidle', timeout: 30000 });
-        await page.getByText('보관된 행사는 읽기 전용입니다.', { exact: false }).first().waitFor({ timeout: 15000 });
-        if (await page.getByRole('button', { name: '초안 저장', exact: true }).isEnabled()) {
-          throw new Error('archived save affordance is enabled');
-        }
-        await page.goto(`${baseUrl}/console/events/${encodeURIComponent(extended.endedEventId)}/participants`, { waitUntil: 'networkidle', timeout: 30000 });
-        await page.getByText('종료된 행사는 참가자를 변경할 수 없습니다.', { exact: false }).first().waitFor({ timeout: 15000 });
-        await saveShot(page, 'readonly-ended.png');
-      } finally {
-        await page.close();
-        await context.close();
-      }
-    });
-
-    // Phases W1–W3 — centralized write dialogs under a lost response: the
-    // first mutation really commits (route.fetch, asserted 2xx) and only
-    // the browser's copy is replaced with a 502. Shared-dialog alert,
-    // intact inputs, open dialog; unchanged retry closes it with exactly
-    // one new record on the same receipt id; settled writes guard nothing.
-    const stamp = Date.now();
-    const ownerCtxFor = async (viewport) => {
-      const context = await browser.newContext({ viewport });
-      await context.addCookies([{ name: 'etko_session', value: ownerSession, httpOnly: true, sameSite: 'Lax', url: baseUrl }]);
-      return context;
-    };
-    await check('writes/response-loss-client', async () => {
-      const clientName = `유실 검증 고객사 ${stamp}`;
-      const context = await ownerCtxFor({ width: 1280, height: 900 });
-      const page = await context.newPage();
-      try {
-        await assertResponseLossRetry(page, helpers, baseUrl, eventId, eventName, {
-          label: 'writes/response-loss-client',
-          screen: SCREENS.find((screen) => screen.key === 'clients'),
-          openName: '고객사 추가',
-          fields: [
-            { selector: '#client-name', value: clientName },
-            { selector: '#client-contact', value: '유실 담당' },
-            { selector: '#client-email', value: `writeloss-${stamp}@example.test` },
-          ],
-          submitName: '저장',
-          routePattern: '**/api/clients',
-          matchRequest: (body) => body && body.name === clientName,
-          failureText: '저장 결과를 확인하지 못했습니다',
-          retryName: '같은 요청 다시 시도',
-          expectFrozen: true,
-          dialogShot: 'writes-client-dialog-error.png',
-          readRecords: async () => (await readBootstrap(helpers, baseUrl, extended.ownerCookie)).clients,
-          isNewRecord: (client) => client && client.name === clientName,
-          guardSelector: 'a[href="/console"]:visible',
-          guardPathname: '/console',
-        });
-      } finally {
-        await page.close();
-        await context.close();
-      }
-    });
-    await check('writes/response-loss-notice', async () => {
-      const noticeTitle = `유실 검증 공지 ${stamp}`;
-      const context = await ownerCtxFor({ width: 390, height: 844 });
-      const page = await context.newPage();
-      try {
-        await assertResponseLossRetry(page, helpers, baseUrl, eventId, eventName, {
-          label: 'writes/response-loss-notice',
-          screen: SCREENS.find((screen) => screen.key === 'content'),
-          openName: '공지 작성',
-          fields: [
-            { selector: '#content-notice-title', value: noticeTitle },
-            { selector: '#content-notice-body', value: '응답 유실 재시도 검증 본문입니다.' },
-          ],
-          submitName: '초안 저장',
-          routePattern: '**/api/events/*/commands',
-          matchRequest: (body) => body && body.command === 'notice.save' && body.payload && body.payload.title === noticeTitle,
-          failureText: '저장 결과를 확인하지 못했습니다',
-          retryName: '같은 요청 다시 시도',
-          expectFrozen: true,
-          dialogShot: 'writes-notice-dialog-error.png',
-          readRecords: async () => (await readBootstrap(helpers, baseUrl, extended.ownerCookie)).workspaces[eventId].notices,
-          isNewRecord: (notice) => notice && notice.title === noticeTitle,
-          guardSelector: 'a[href$="/messages"]:visible',
-          guardPathname: `/console/events/${encodeURIComponent(eventId)}/messages`,
-          hubSelector: '.desktop-side-nav a.console-workspace-link[href*="/participants"]',
-          hubPathname: `/console/events/${encodeURIComponent(eventId)}/participants`,
-        });
-      } finally {
-        await page.close();
-        await context.close();
-      }
-    });
-    await check('writes/response-loss-desk', async () => {
-      const deskName = `유실 검증 데스크 ${stamp}`;
-      const context = await ownerCtxFor({ width: 1280, height: 900 });
-      const page = await context.newPage();
-      try {
-        await assertResponseLossRetry(page, helpers, baseUrl, eventId, eventName, {
-          label: 'writes/response-loss-desk',
-          screen: SCREENS.find((screen) => screen.key === 'operations'),
-          openName: '데스크 추가',
-          hash: '#ops-desks',
-          fields: [{ selector: '#desk-name', value: deskName }],
-          submitName: '데스크 저장',
-          routePattern: '**/api/events/*/commands',
-          matchRequest: (body) => body && body.command === 'desk.save' && body.payload && body.payload.name === deskName,
-          failureText: '처리 결과를 확인하지 못했습니다',
-          retryName: '같은 요청 다시 시도',
-          expectFrozen: true,
-          dialogShot: 'writes-desk-dialog-error.png',
-          readRecords: async () => (await readBootstrap(helpers, baseUrl, extended.ownerCookie)).workspaces[eventId].desks,
-          isNewRecord: (desk) => desk && desk.name === deskName,
-          guardSelector: 'a[href$="/messages"]:visible',
-          guardPathname: `/console/events/${encodeURIComponent(eventId)}/messages`,
-          hubSelector: '.desktop-side-nav a.console-workspace-link[href*="/participants"]',
-          hubPathname: `/console/events/${encodeURIComponent(eventId)}/participants`,
-        });
-      } finally {
-        await page.close();
-        await context.close();
-      }
-    });
-
-    // Desk edit is a real operator need (typo/direction fixes after creation);
-    // the dialog must reuse the existing desk.save update path, keep the
-    // current open state, and require the server's direction confirmation.
-    await check('ops/desk-edit', async () => {
-      const deskName = `편집 검증 데스크 ${stamp}`;
-      const context = await ownerCtxFor({ width: 1280, height: 900 });
-      const page = await context.newPage();
-      try {
-        await page.goto(`${baseUrl}/console/events/${eventId}/operations#ops-desks`, { waitUntil: 'networkidle', timeout: 30000 });
-        await assertConsoleScreen(page, SCREENS.find((screen) => screen.key === 'operations'), eventId, eventName);
-        await page.getByRole('button', { name: '데스크 추가' }).click();
-        const addDialog = page.getByRole('dialog');
-        await addDialog.locator('#desk-name').fill(deskName);
-        await addDialog.getByRole('button', { name: '데스크 저장' }).click();
-        const row = page.getByRole('listitem').filter({ hasText: deskName }).first();
-        await row.waitFor({ timeout: 10000 });
-        // A location row opens its detail dialog; 데스크 편집 lives there.
-        const openDeskEdit = async (name) => {
-          await page.getByRole('listitem').filter({ hasText: name }).first().getByRole('button').first().click();
-          await page.getByRole('dialog').getByRole('button', { name: '데스크 편집', exact: true }).click();
+      const refused = async (id, command, payload, label) => {
+        const response = await helpers.requestJson(baseUrl, `/api/events/${id}/commands`, { method: 'POST', cookie: extended.ownerCookie, body: { commandId: commandId('console-audit'), command, payload } });
+        if (response.status !== 409) throw new Error(`${label}: ${response.status}`);
+      };
+      await refused(extended.endedEventId, 'participant.status', { id: live.workspaces[extended.endedEventId].participants[0].id, status: 'CANCELLED' }, 'ENDED participant.status');
+      await refused(extended.archivedEventId, 'notice.save', { title: '보관 후 쓰기', body: '거부되어야 함' }, 'ARCHIVED notice.save');
+      await onPage({}, async (page) => {
+        const see = async (id, suffix, sentence) => {
+          await page.goto(`${baseUrl}/console/events/${encodeURIComponent(id)}${suffix}`, { waitUntil: 'networkidle', timeout: 30000 });
+          await page.locator('main').getByText(sentence, { exact: false }).first().waitFor({ timeout: 15000 });
         };
-        await openDeskEdit(deskName);
-        const editDialog = page.getByRole('dialog');
-        if (!await editDialog.getByText('데스크 편집', { exact: true }).count()) throw new Error('edit dialog did not open in edit mode');
-        if (await editDialog.locator('#desk-name').inputValue() !== deskName) throw new Error('edit dialog lost the desk name');
-        await editDialog.locator('#desk-name').fill(`${deskName} 수정`);
-        await chooseRadio(editDialog, 'desk-mode', 'tablet');
-        if (await editDialog.locator('#desk-direction-confirm').count()) throw new Error('direction confirmation shown without a change');
-        await editDialog.getByRole('button', { name: '데스크 저장' }).click();
-        // 진행 중에는 보드 카드와 설정 목록 행이 같은 이름을 가진다. 방향·화면 방식·가동 문구는 목록 행에 있다.
-        const edited = page.getByRole('listitem').filter({ hasText: `${deskName} 수정` }).filter({ has: page.locator('button[class*="locationOpen"]') }).first();
-        await edited.waitFor({ timeout: 10000 });
-        const editedText = await edited.innerText();
-        if (!editedText.includes('태블릿') || !editedText.includes('가동 중')) throw new Error(`edit lost mode or open state: ${editedText}`);
-        await openDeskEdit(`${deskName} 수정`);
-        const directionDialog = page.getByRole('dialog');
-        await chooseRadio(directionDialog, 'desk-action', 'OUT');
-        if (!await directionDialog.locator('#desk-direction-confirm').isVisible()) throw new Error('direction change did not ask for confirmation');
-        if (await directionDialog.getByRole('button', { name: '데스크 저장' }).isEnabled()) throw new Error('direction change saved without confirmation');
-        // The checkbox's own label is the pressable target (a pseudo-element can lie over the box), so the confirmation is pressed through its label like a person would.
-        await directionDialog.locator('label[for="desk-direction-confirm"]').click();
-        if (!await directionDialog.locator('#desk-direction-confirm').isChecked()) throw new Error('direction confirmation did not check');
-        await directionDialog.getByRole('button', { name: '데스크 저장' }).click();
-        await page.waitForFunction(() => ![...document.querySelectorAll('[role="dialog"]')].some((element) => element instanceof HTMLElement && element.offsetParent !== null), null, { timeout: 10000 });
-        const desks = (await readBootstrap(helpers, baseUrl, extended.ownerCookie)).workspaces[eventId].desks;
-        const saved = desks.find((desk) => desk.name === `${deskName} 수정`);
-        if (!saved || saved.action !== 'OUT' || saved.mode !== 'tablet' || saved.open !== false) {
-          throw new Error(`desk update mismatch: ${JSON.stringify(saved)}`);
+        await see(extended.archivedEventId, '/participants', '보관한 행사라 볼 수만 있습니다. 내보내기는 할 수 있습니다.');
+        if (!await page.locator('#roster-search').isVisible()) throw new Error('archived reads unavailable');
+        if (await page.getByRole('button', { name: '참가자 추가', exact: true }).count() || await page.getByRole('checkbox').count()) throw new Error('the archived roster offers a write');
+        await see(extended.archivedEventId, '/page', '보관한 행사라 볼 수만 있습니다.');
+        const saves = page.getByRole('button', { name: '초안 저장', exact: true });
+        if (await saves.count() && await saves.isEnabled()) throw new Error('archived save affordance is enabled');
+        for (const [suffix, press] of [['/content', '[data-notice-write]'], ['/operations?setup=1', '[data-gate-add]'], ['/booths', '[data-booth-add]'], ['/live-board', '[data-live-board-create]'], ['/form', '[data-intake="open"]']]) {
+          await see(extended.archivedEventId, suffix, '보관한 행사라 볼 수만 있습니다.');
+          if (await page.locator(press).count()) throw new Error(`archived ${suffix} still offers ${press}`);
         }
-        await saveShot(page, 'ops/desk-edit.png');
-      } finally {
-        await page.close();
-        await context.close();
-      }
+        // An address that opens a window keeps the same promise.
+        for (const suffix of ['/settings?open=basics', '/settings?open=look', '/settings?open=schedule', '/settings?open=venue', '/content?notice=new', '/live-board?make=1']) {
+          await see(extended.archivedEventId, suffix, '보관한 행사라 볼 수만 있습니다.');
+          await page.waitForTimeout(400);
+          if (await page.locator('[aria-modal="true"]').count()) throw new Error(`archived ${suffix} opens a window`);
+        }
+        await see(extended.endedEventId, '/participants', '끝난 행사라 참가자를 바꿀 수 없습니다. 그룹 바꾸기와 내보내기는 할 수 있습니다.');
+        await saveShot(page, 'readonly-ended.png');
+      });
     });
+
+    // Phases W1–W3 — one-question windows under a lost answer (assertLostAnswer): the write really commits, the browser never
+    // hears it, the window says so and keeps the words, and the same press again ends with exactly one record.
+    const stamp = Date.now();
+    const goMessages = (page) => async () => {
+      await (await menuRow(page, 'messages')).click();
+      await page.waitForURL((url) => url.pathname === menuPath('messageCompose', eventId), { timeout: 15000 });
+    };
+    await check('writes/response-loss-client', () => onPage({}, async (page, go) => {
+      const name = `유실 검증 고객사 ${stamp}`;
+      const email = page.locator('#client-email');
+      await assertLostAnswer(page, {
+        label: 'writes/response-loss-client',
+        goto: () => go('clients'),
+        openWindow: () => page.getByRole('button', { name: '고객사 추가', exact: true }).first().click(),
+        answer: async () => {
+          await page.locator('#client-name').fill(name);
+          await pressStep(page, 'name', '다음');
+          await page.locator('#client-contact').fill('유실 담당');
+          await pressStep(page, 'contact', '다음');
+          await email.fill(`writeloss-${stamp}@example.test`);
+          return { step: await atStep(page, 'email'), kept: async () => { if (await email.inputValue() !== `writeloss-${stamp}@example.test`) throw new Error('the typed address is gone'); } };
+        },
+        submitName: '고객사 추가',
+        frozen: '#client-email',
+        routePattern: '**/api/clients',
+        matchRequest: (body) => body.name === name,
+        failureText: '고객사가 추가됐는지 확인하지 못했습니다. 한 번 더 눌러도 두 번 추가되지 않습니다.',
+        shot: 'writes-client-dialog-error.png',
+        settled: async () => {
+          await page.locator('[data-step-dialog]').waitFor({ state: 'detached', timeout: 20000 });
+          await page.getByRole('list', { name: '고객사 목록' }).getByText(name).first().waitFor();
+        },
+        readRecords: async () => (await readBootstrap(helpers, baseUrl, extended.ownerCookie)).clients,
+        isNewRecord: (client) => client?.name === name,
+        leave: async () => {
+          await page.locator('.desktop-side-nav a[href="/console"]').first().click();
+          await page.waitForURL((url) => url.pathname === '/console', { timeout: 15000 });
+        },
+      });
+    }));
+    await check('writes/response-loss-notice', () => onPage({ width: 390 }, async (page, go) => {
+      const title = `유실 검증 공지 ${stamp}`;
+      const words = '응답 유실 재시도 검증 본문입니다.';
+      const body = page.locator('#notice-body');
+      await assertLostAnswer(page, {
+        label: 'writes/response-loss-notice',
+        goto: () => go('content'),
+        openWindow: () => page.locator('[data-notice-write]').first().click(),
+        answer: async () => {
+          await (await atStep(page, 'notice-title')).getByLabel('공지 제목', { exact: true }).fill(title);
+          await pressStep(page, 'notice-title', '다음');
+          await body.click();
+          await page.keyboard.type(words);
+          return { step: await atStep(page, 'notice-body'), kept: async () => { if (!(await body.innerText()).includes(words)) throw new Error('the typed notice is gone'); } };
+        },
+        submitName: '다음',
+        routePattern: '**/api/events/*/commands',
+        matchRequest: (request) => request.command === 'notice.save' && request.payload?.title === title,
+        failureText: '응답을 확인하지 못했습니다. 같은 버튼을 다시 누르면 같은 요청을 다시 보냅니다.',
+        shot: 'writes-notice-dialog-error.png',
+        settled: async () => {
+          await atStep(page, 'where', 20000);
+          await closeStep(page);
+          await noticeRow(page, title).waitFor();
+        },
+        readRecords: async () => (await nowInEvent()).notices,
+        isNewRecord: (notice) => notice?.title === title,
+        leave: goMessages(page),
+      });
+    }));
+    await check('writes/response-loss-gate', () => onPage({}, async (page, go) => {
+      const name = `유실 검증 출입구 ${stamp}`;
+      await assertLostAnswer(page, {
+        label: 'writes/response-loss-gate',
+        goto: () => go('gates'),
+        openWindow: () => page.locator('[data-gate-add]').click(),
+        answer: async () => {
+          await (await atStep(page, 'name')).getByLabel('출입구 이름', { exact: true }).fill(name);
+          await pressStep(page, 'name', '다음');
+          await (await atStep(page, 'action')).locator('[data-choice="IN"]').click();
+          const step = await atStep(page, 'all');
+          return { step, kept: () => step.getByRole('button', { name: new RegExp(name) }).waitFor() };
+        },
+        submitName: '추가하기',
+        routePattern: '**/api/events/*/commands',
+        matchRequest: (body) => body.command === 'desk.save' && body.payload?.name === name,
+        failureText: '응답을 확인하지 못했습니다. 같은 버튼을 다시 누르면 같은 요청을 다시 보냅니다.',
+        shot: 'writes-gate-dialog-error.png',
+        settled: async () => {
+          await page.locator('[data-step-dialog]').waitFor({ state: 'detached', timeout: 20000 });
+          await page.locator('li[data-row]').filter({ hasText: name }).waitFor();
+        },
+        readRecords: async () => (await nowInEvent()).desks,
+        isNewRecord: (desk) => desk?.name === name,
+        leave: goMessages(page),
+      });
+    }));
+
+    // Editing an entrance is a real operator need (typo or direction fixes after creation): each answer saves by
+    // itself, a new name keeps it receiving, and turning 입장 into 퇴장 asks first and then stops it.
+    await check('ops/gate-edit', () => onPage({}, async (page, go) => {
+      const name = `편집 검증 출입구 ${stamp}`;
+      const deskOf = async (wanted) => (await nowInEvent()).desks.find((desk) => desk.name === wanted);
+      const added = (await run('desk.save', { name, action: 'IN', mode: 'desk', open: true })).desk;
+      await go('gates');
+      const row = page.locator(`[data-row="${added.id}"]`);
+      await pickMenu(row, '고치기');
+      await (await atStep(page, 'all')).getByRole('button', { name: /^이름/ }).click();
+      const field = (await atStep(page, 'name')).getByLabel('출입구 이름', { exact: true });
+      if (await field.inputValue() !== name) throw new Error('the name question lost the current name');
+      await field.fill(`${name} 수정`);
+      await pressStep(page, 'name', '바꾸기');
+      const list = await atStep(page, 'all');
+      await list.getByRole('button', { name: new RegExp(`${name} 수정`) }).waitFor();
+      const renamed = await deskOf(`${name} 수정`);
+      if (!renamed || renamed.id !== added.id || renamed.action !== 'IN' || renamed.open !== true) throw new Error(`the new name changed something else: ${JSON.stringify(renamed)}`);
+      await list.getByRole('button', { name: /^받는 것/ }).click();
+      await (await atStep(page, 'action')).locator('[data-choice="OUT"]').click();
+      const turn = await atStep(page, 'turn');
+      if ((await deskOf(`${name} 수정`)).action !== 'IN') throw new Error('the direction changed before it was confirmed');
+      await turn.getByRole('button', { name: '바꾸기', exact: true }).click();
+      await (await atStep(page, 'all')).getByRole('button', { name: /^받는 것 ?퇴장/ }).waitFor();
+      await closeStep(page);
+      const turned = await deskOf(`${name} 수정`);
+      if (turned.action !== 'OUT' || turned.open !== false) throw new Error(`gate update mismatch: ${JSON.stringify(turned)}`);
+      await row.getByText('멈춤', { exact: true }).waitFor();
+      await row.getByRole('button', { name: `${name} 수정 다시 받기`, exact: true }).waitFor();
+      ensureCaptureDir(path.join(CAPTURE_DIR, 'ops'));
+      await saveShot(page, 'ops/gate-edit.png');
+    }));
     // The participant map is the published version only; saving a draft used
-    // to look done. The screen must separate 초안 저장 from 게시.
-    await check('ops/map-draft-publish', async () => {
-      const fixture = path.join(CAPTURE_DIR, 'ops-map-fixture.png');
-      fs.writeFileSync(fixture, Buffer.from(
+    // to look done. The page says which of the two participants see, at every step, and its three buttons fit a phone.
+    await check('ops/map-draft-publish', () => onPage({ width: 390 }, async (page, go) => {
+      const mapPicture = path.join(CAPTURE_DIR, 'ops-map-fixture.png');
+      fs.writeFileSync(mapPicture, Buffer.from(
         'iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAIAAAD8GO2jAAAAKUlEQVR4nO3NMQEAAAjDMMC/52ECvlRA00nqs3m9AwAAAAAAAAAAgMMWx/EDPS4YA2MAAAAASUVORK5CYII=',
         'base64'
       ), { mode: 0o600 });
-      const context = await ownerCtxFor({ width: 1280, height: 900 });
-      const page = await context.newPage();
-      try {
-        // 2026-12-25: the booth map has its own menu row (/booths/map); the old #ops-booth-map address is carried there.
-        await page.goto(`${baseUrl}/console/events/${eventId}/booths#ops-booth-map`, { waitUntil: 'networkidle', timeout: 30000 });
-        await page.waitForURL((url) => url.pathname.endsWith('/booths/map'), { timeout: 15000 });
-        await assertConsoleScreen(page, { key: 'boothsMap', path: '/console/events/:id/booths/map', title: menuTitle('boothsMap'), scope: 'event', marker: { css: '#ops-booth-map' } }, eventId, eventName);
-        if (!await page.locator('#ops-booth-map').count()) throw new Error('booth map section missing');
-        // 2026-12-25 (UF30): the map is not folded; its controls are simply there.
-        // `headingId` labels the section; the file input lives inside it.
-        // A sandboxed browser may not share the host's /tmp namespace.
-        await page.locator('[data-workspace-section="ops-booth-map"] input[type="file"]').setInputFiles({
-          name: 'ops-map-fixture.png', mimeType: 'image/png', buffer: fs.readFileSync(fixture),
-        });
-        const saveDraft = page.getByRole('button', { name: '초안 저장' });
-        await saveDraft.waitFor({ timeout: 15000 });
-        await page.getByRole('img', { name: '부스 배치도', exact: true }).evaluate((image) => image.decode());
-        await saveDraft.click();
-        await page.getByText('초안이 아직 게시되지 않았습니다.', { exact: false }).first().waitFor({ timeout: 15000 });
-        await page.getByRole('button', { name: '게시', exact: true }).click();
-        await confirmAction(page, '지도 게시');
-        await page.getByText('초안이 아직 게시되지 않았습니다.', { exact: false }).first().waitFor({ state: 'detached', timeout: 15000 });
-        if (!await page.getByText(/게시본 v\d+ · \d+개 위치/).first().isVisible()) throw new Error('published map hint missing after 게시');
-        const workspace = (await readBootstrap(helpers, baseUrl, extended.ownerCookie)).workspaces[eventId];
-        if (!workspace.boothMap?.published?.version) throw new Error('booth map not published in API state');
-        await saveShot(page, 'ops/map-published.png');
-      } finally {
-        await page.close();
-        await context.close();
-      }
-    });
+      const says = (text) => page.locator('main header').getByText(text, { exact: true }).waitFor({ timeout: 15000 });
+      const fits = async (when) => {
+        for (const width of [360, 390]) {
+          await page.setViewportSize({ width, height: 844 });
+          const box = await overflow(page);
+          if (box.scrollWidth > box.innerWidth + 1) throw new Error(`${when}@${width}: horizontal overflow ${box.scrollWidth}px`);
+          const cut = await page.locator('main h1').evaluate((node) => node.scrollWidth > node.clientWidth + 1 || node.getClientRects().length > 1 || node.getBoundingClientRect().height > 60);
+          if (cut) throw new Error(`${when}@${width}: the buttons cut the title`);
+        }
+      };
+      // The booth map has its own page (/booths/map); the address it had inside 현장 운영 is carried there.
+      await page.goto(`${baseUrl}${eventPath}/operations#ops-booth-map`, { waitUntil: 'networkidle', timeout: 30000 });
+      await page.waitForURL((url) => url.pathname === menuPath('boothsMap', eventId), { timeout: 15000 });
+      await assertConsoleScreen(page, screenOf('boothsMap'), eventId, eventName);
+      await page.locator('[data-map-do="picture"]').click();
+      const picture = await atStep(page, 'picture');
+      // A sandboxed browser may not share the host's /tmp namespace.
+      await picture.locator('input[type="file"]').setInputFiles({
+        name: 'ops-map-fixture.png', mimeType: 'image/png', buffer: fs.readFileSync(mapPicture),
+      });
+      await picture.getByRole('button', { name: '이 그림으로 하기', exact: true }).click();
+      await page.locator('[data-booth-map]').waitFor({ timeout: 15000 });
+      await says('아직 참가자 휴대폰에 나오지 않습니다.');
+      if ((await nowInEvent()).boothMap?.published) throw new Error('uploading a picture already published the map');
+      const place = async (press) => {
+        await page.locator(`[data-booth-map] [data-row="${extended.boothId}"]`).getByRole('button').click();
+        const step = await atStep(page, `place-${extended.boothId}`);
+        const spot = await step.locator('[data-map-picture]').boundingBox();
+        await page.mouse.click(spot.x + spot.width * press, spot.y + spot.height * press);
+        await step.getByRole('button', { name: '이 자리로 정하기', exact: true }).click();
+        // The first round walks on to the next booth without a place; the rest can wait.
+        await step.waitFor({ state: 'detached', timeout: 15000 });
+        if (await page.locator('[data-step-dialog]').count()) await page.getByRole('button', { name: '나머지는 나중에', exact: true }).click();
+        await page.locator('[data-step-dialog]').waitFor({ state: 'detached' });
+      };
+      await place(0.4);
+      await fits('draft map');
+      await page.locator('[data-map-do="publish"]').click();
+      await page.locator('[data-step-dialog]').getByRole('button', { name: '게시하기', exact: true }).click();
+      await page.locator('[data-step-dialog]').waitFor({ state: 'detached', timeout: 15000 });
+      await says('참가자 휴대폰의 「행사 안내」에 나오는 중입니다.');
+      await fits('published map');
+      const first = (await nowInEvent()).boothMap.published;
+      if (!first?.version || first.points.length < 1) throw new Error(`booth map not published in API state: ${JSON.stringify(first)}`);
+      await place(0.7);
+      await says('바꾼 내용이 아직 참가자 휴대폰에 나오지 않습니다.');
+      if ((await nowInEvent()).boothMap.published.version !== first.version) throw new Error('moving a booth changed the published map');
+      await fits('changed map');
+      // Three buttons beside a phone title are too many: only the one to press now stays outside.
+      await page.locator('main header [data-row-menu]').click();
+      const others = await page.getByRole('menuitem').allInnerTexts();
+      if (others.join() !== '배치도 바꾸기,게시 내리기') throw new Error(`the map menu offers ${others.join()}`);
+      await page.keyboard.press('Escape');
+      await page.getByRole('menuitem').first().waitFor({ state: 'hidden' });
+      ensureCaptureDir(path.join(CAPTURE_DIR, 'ops'));
+      await saveShot(page, 'ops/map-changed.png');
+    }));
 
-    // The draw target condition must name the server pool rule (currently
-    // inside: an approved participant who has entered and not left), and the
-    // quizzes' grading rule must be stated where the result counts appear.
-    await check('draws/target-condition-copy', async () => {
-      const context = await ownerCtxFor({ width: 1280, height: 900 });
-      const page = await context.newPage();
-      try {
-        await page.goto(`${baseUrl}/console/events/${eventId}/draws`, { waitUntil: 'networkidle', timeout: 30000 });
-        await assertConsoleScreen(page, SCREENS.find((screen) => screen.key === 'draws'), eventId, eventName);
-        // Master-detail: choose the program's stage row, then read its stage card.
-        await page.getByRole('button', { name: /통합 감사 럭키드로우 프로그램/ }).first().click();
-        const program = page.locator('section[aria-label="무대"]');
-        await program.getByRole('heading', { name: '통합 감사 럭키드로우 프로그램' }).waitFor({ timeout: 10000 });
-        if (!await program.getByText('지금 입장 중인 승인 참가자 전체 대상', { exact: false }).count()) {
-          throw new Error('draw target condition does not name the currently-inside requirement');
-        }
-        await saveShot(page, 'draws/target-condition.png');
-      } finally {
-        await page.close();
-        await context.close();
+    // Two older screens are reached by saved addresses only. While they exist they must stay honest: the draw names the server's pool
+    // rule (currently inside: an approved participant who has entered and not left) and what is still missing before it can run, and the
+    // event list still leads to it.
+    await check('draws/target-condition-copy', () => onPage({}, async (page, go) => {
+      await go('draws');
+      // Master-detail: choose the program's stage row, then read its stage card.
+      await page.getByRole('button', { name: /통합 감사 럭키드로우 프로그램/ }).first().click();
+      const program = page.locator('section[aria-label="무대"]');
+      await program.getByRole('heading', { name: '통합 감사 럭키드로우 프로그램' }).waitFor({ timeout: 10000 });
+      if (!await program.getByText('지금 입장 중인 승인 참가자 전체 대상', { exact: false }).count()) {
+        throw new Error('draw target condition does not name the currently-inside requirement');
       }
-    });
-    await check('programs/draw-link', async () => {
-      const context = await ownerCtxFor({ width: 1280, height: 900 });
-      const page = await context.newPage();
-      try {
-        await page.goto(`${baseUrl}/console/events/${eventId}/programs`, { waitUntil: 'networkidle', timeout: 30000 });
-        await assertConsoleScreen(page, SCREENS.find((screen) => screen.key === 'programs'), eventId, eventName);
-        // Stage draws run on 추첨·투표; every draw-type row carries a link there. Since 2026-12-09 (작업판) only the opened row is
-        // shown, so choose the draw program's row first; its link reads 「무대에서 …」.
-        const drawRow = page.getByRole('button', { name: /통합 감사 럭키드로우 프로그램/ }).first();
-        if (await drawRow.count()) await drawRow.click();
-        const link = page.getByRole('link', { name: /^무대에서 (추첨 실행|투표 진행|룰렛 진행|준비·시작|결과 보기|보기|번호 (확인|배정))$/ }).first();
-        if (!await link.count() || !(await link.getAttribute('href')).includes('/draws')) {
-          throw new Error('programs list does not link to the draws screen');
-        }
-        await saveShot(page, 'programs/draw-link.png');
-      } finally {
-        await page.close();
-        await context.close();
-      }
-    });
+      await page.getByText(/실행 전제:/).first().waitFor({ timeout: 10000 });
+      ensureCaptureDir(path.join(CAPTURE_DIR, 'draws'));
+      await saveShot(page, 'draws/target-condition.png');
+    }));
+    await check('programs/draw-link', () => onPage({}, async (page, go) => {
+      await go('programs');
+      // Only the opened row is shown, so choose the draw program's row first; its link reads 「무대에서 …」.
+      const drawRow = page.getByRole('button', { name: /통합 감사 럭키드로우 프로그램/ }).first();
+      if (await drawRow.count()) await drawRow.click();
+      const link = page.getByRole('link', { name: /^무대에서 / }).first();
+      if (!await link.count() || !(await link.getAttribute('href')).includes('/draws')) throw new Error('programs list does not link to the draws screen');
+    }));
+
+    // The participant's own way to the stamps: 참가자 홈 → 프로그램 → 스탬프 투어.
+    const openStampTour = async (page) => {
+      await page.locator('nav[aria-label="참가 메뉴"]').getByRole('link', { name: /프로그램/ }).click();
+      const row = page.locator('main a[href*="view=stamp"]');
+      await row.waitFor({ state: 'visible', timeout: 15000 });
+      await row.click();
+    };
 
     // The SELF booth QR is scanned by the participant inside their own tab
     // (the ticket bearer never leaves it). Render the real staff QR, feed it
@@ -2251,9 +1960,9 @@ async function main() {
       const staffPage = await staffContext.newPage();
       try {
         await staffPage.goto(`${baseUrl}/staff/events/${encodeURIComponent(eventId)}`, { waitUntil: 'networkidle', timeout: 30000 });
-        await staffPage.getByRole('button', { name: '부스 인증', exact: true }).click();
+        await staffPage.getByRole('group', { name: '업무 종류', exact: true }).getByRole('button', { name: '부스', exact: true }).click();
         await staffPage.locator('#staff-booth').selectOption(extended.boothId);
-        const qr = staffPage.getByRole('img', { name: /인증 QR/ });
+        const qr = staffPage.getByRole('img', { name: '통합 감사 부스 인증 QR', exact: true });
         await qr.waitFor({ timeout: 10000 });
         await qr.scrollIntoViewIfNeeded();
         const qrGraphic = qr.locator('svg').first();
@@ -2300,8 +2009,7 @@ async function main() {
         );
         if (!person || !person.ticket) throw new Error('no checked-in participant with a ticket for stamping');
         await page.goto(`${baseUrl}/event/${encodeURIComponent(fixture.slug)}/home?ticket=${encodeURIComponent(person.ticket)}`, { waitUntil: 'networkidle', timeout: 30000 });
-        await openPlayHub(page); // 2026-12-01: 부스 인증은 홈의 참여하기 허브 안에 있다
-        await page.getByRole('button', { name: /^스탬프 투어/ }).first().click();
+        await openStampTour(page);
         await page.getByRole('button', { name: '부스 QR 스캔하기', exact: true }).click();
         await page.getByText(/인증을 기록했습니다/).first().waitFor({ timeout: 30000 });
         const after = await readBootstrap(helpers, baseUrl, extended.ownerCookie);
@@ -2338,8 +2046,7 @@ async function main() {
         const ticketHome = `${baseUrl}/event/${encodeURIComponent(fixture.slug)}/home?ticket=${encodeURIComponent(person.ticket)}`;
         const openStamp = async () => {
           await page.goto(ticketHome, { waitUntil: 'networkidle', timeout: 30000 });
-          await openPlayHub(page); // 2026-12-01: 부스 인증은 홈의 참여하기 허브 안에 있다
-        await page.getByRole('button', { name: /^스탬프 투어/ }).first().click();
+          await openStampTour(page);
         };
         const field = page.getByLabel('부스 코드', { exact: true });
         await openStamp();
@@ -2397,7 +2104,11 @@ async function main() {
       page.on('pageerror', (error) => failures.push(`pageerror attendee booth ticket: ${error.message}`));
       try {
         await page.goto(`${baseUrl}/event/${encodeURIComponent(fixture.slug)}/home`, { waitUntil: 'networkidle', timeout: 30000 });
-        // 2026-12-01: 티켓이 없으면 허브의 부스 인증 행은 닫혀 있고(비활성), 안내는 허브 머리에서 말한다.
+        // The program list is public, so the stamps open; what they need is said there. The 참여하기 list keeps the row closed.
+        await openStampTour(page);
+        await page.getByText('이 브라우저에서 티켓을 찾지 못했습니다.').first().waitFor({ timeout: 10000 });
+        if (await page.getByRole('button', { name: '부스 QR 스캔하기', exact: true }).count()) throw new Error('scanning was offered without a ticket');
+        await saveShot(page, 'attendee/booth-stamp-no-ticket-tour.png');
         await openPlayHub(page);
         await page.getByText('참여하려면 티켓을 확인해 주세요.').first().waitFor({ timeout: 10000 });
         const boothRow = page.getByRole('button', { name: /^스탬프 투어/ }).first();
@@ -2418,239 +2129,140 @@ async function main() {
       }
     });
 
-    // A price without the payment feature is silently not charged; the
-    // settings screen has to say which side of that contract it is on.
-    await check('settings/no-price-field', async () => {
-      const context = await ownerCtxFor({ width: 1280, height: 900 });
-      const page = await context.newPage();
-      try {
-        await page.goto(`${baseUrl}/console/events/${eventId}/settings`, { waitUntil: 'networkidle', timeout: 30000 });
-        await assertConsoleScreen(page, SCREENS.find((screen) => screen.key === 'settings'), eventId, eventName);
-        // 행사 설정 A5 (owner decision 2026-11-15) removed the dead 참가비 field: neither the price input
-        // nor a payment toggle may come back, in the board or in the basics drawer.
-        await openSettingsBasics(page);
-        if (await page.locator('#set-price').count()) throw new Error('removed price field rendered again');
-        if (await page.getByLabel('결제', { exact: true }).count()) throw new Error('payment feature toggle still rendered');
-        if (await page.getByText('이 시스템은 결제를 처리하지 않습니다', { exact: false }).count()) throw new Error('price hint rendered without a price field');
-        await saveShot(page, 'settings/no-price.png');
-      } finally {
-        await page.close();
-        await context.close();
+    // A price without the payment feature is silently not charged. 행사 설정 A5 (owner decision 2026-11-15) removed the dead 참가비
+    // field: neither the price nor a payment switch may come back, on the page or in any of its windows.
+    await check('settings/no-price-field', () => onPage({}, async (page, go) => {
+      await go('settings');
+      const clean = async (where) => {
+        const words = await page.locator('main, [aria-modal="true"]').allInnerTexts();
+        if (/참가비|결제/.test(words.join(' '))) throw new Error(`${where}: a price or payment setting is back`);
+      };
+      await clean('settings');
+      for (const part of ['basics', 'schedule', 'venue']) {
+        await openPart(page, part);
+        await clean(part);
+        await closeStep(page);
       }
-    });
+      await saveShot(page, 'settings/no-price.png');
+    }));
 
-    // Operator-side information batch: an agency operator must see the
-    // approval backlog, the group-assignment scope, the draw prerequisites
-    // and the stage-board selection state without combining other screens.
-    await check('operator/information-batch', async () => {
-      const context = await ownerCtxFor({ width: 1280, height: 900 });
-      const page = await context.newPage();
-      page.on('pageerror', (error) => failures.push(`pageerror operator batch: ${error.message}`));
-      try {
-        // Reports: the approval backlog is visible, and creating a report
-        // warns that later approvals will not be reflected.
-        await page.goto(`${baseUrl}/console/events/${eventId}/reports`, { waitUntil: 'networkidle', timeout: 30000 });
-        await assertConsoleScreen(page, SCREENS.find((screen) => screen.key === 'reports'), eventId, eventName);
-        // The analysis tab is gone: the counts sit in the 결과 분석 box beside the reports.
-        // With saved reports the analysis box is one fold away (「최근 결과 집계 확인」).
-        await openReportAnalysis(page);
-        const backlog = page.locator('#reports-analysis').getByText('승인 대기', { exact: true });
-        await backlog.first().waitFor({ timeout: 10000 });
-        const backlogValue = await backlog.first().locator('xpath=..').innerText();
-        if (!/2/.test(backlogValue)) throw new Error(`approval backlog card shows no pending count: ${backlogValue}`);
-        await startReportCreate(page);
-        // Copy 2026-12: the inline editor says 「승인 대기 N명 · 현재 집계로 저장하며 이후 승인은 반영되지 않습니다」 (same warning, no dialog).
-        const warning = page.getByText(/승인 대기 2명 · 현재 집계로 저장하며 이후 승인은 반영되지 않습니다/);
-        await warning.first().waitFor({ timeout: 10000 });
-        // Reopened 2026-11-26: the link uses the menu name 참가자 명단.
-        const pendingLink = page.getByRole('link', { name: '참가자 명단에서 승인 처리하기' });
-        if (!await pendingLink.count() || !(await pendingLink.getAttribute('href')).includes('status=PENDING')) {
-          throw new Error('report editor does not link to the pending queue');
-        }
-        await page.getByRole('button', { name: '취소', exact: true }).first().click();
-        await saveShot(page, 'operator/report-approval-backlog.png');
+    // What an operator must be told before a press that cannot be taken back or that leaves people out, each on its own screen.
+    await check('operator/report-pending-note', () => onPage({}, async (page, go) => {
+      const waiting = (await nowInEvent()).participants.filter((person) => person.status === 'PENDING').length;
+      if (!waiting) throw new Error('nobody is waiting, so the note cannot be proved');
+      await go('reports');
+      const step = await startReportCreate(page);
+      await step.getByText(`승인 대기 ${waiting}명은 확정되지 않은 채로 담깁니다.`, { exact: true }).waitFor({ timeout: 10000 });
+      await saveShot(page, 'operator/report-pending-note.png');
+      await closeStep(page);
+    }));
+    await check('operator/hidden-selection-scope', () => onPage({}, async (page, go) => {
+      // Chosen people whom a search hides are counted on the bar, on the button and in the window that would change the rest.
+      await go('participants');
+      for (const name of ['통합 대기 하나', '통합 대기 둘']) await page.getByRole('checkbox', { name: `${name} 고르기`, exact: true }).check();
+      await page.locator('#roster-search').fill('통합 대기 둘');
+      await page.locator('#roster-selection-count').getByText('지금 보기에 1명 · 보기 밖 1명', { exact: true }).waitFor({ timeout: 10000 });
+      await page.locator('[data-selection-bar]').getByRole('button', { name: '그룹 바꾸기 · 1명', exact: true }).click();
+      const step = await atStep(page, 'group');
+      await step.getByText('지금 보기에 없는 1명은 빼고 바꿉니다.', { exact: true }).waitFor();
+      await saveShot(page, 'operator/group-scope.png');
+      await closeStep(page);
+    }));
+    await check('operator/end-event-words', () => onPage({}, async (page, go) => {
+      // Ending cannot be undone: the last window says so, lists what changes, and nothing has been sent on the way to it.
+      await go('overview');
+      const before = await nowInEvent();
+      const { step } = await startStageTransition(page, '종료', { events: 'keep' });
+      await step.getByText('종료하면 되돌릴 수 없습니다.', { exact: false }).waitFor();
+      if (!await step.getByRole('list', { name: '종료하면 달라지는 것', exact: true }).getByRole('listitem').count()) throw new Error('the window does not list what ending changes');
+      await saveShot(page, 'operator/end-event-words.png');
+      await step.getByRole('button', { name: '취소', exact: true }).click();
+      await page.locator('[data-step-dialog]').waitFor({ state: 'detached' });
+      const after = await readBootstrap(helpers, baseUrl, extended.ownerCookie);
+      if (after.events.find((event) => event.id === eventId).stage !== 'LIVE') throw new Error('looking at the last window ended the event');
+      if (JSON.stringify(inEvent(after).modules) !== JSON.stringify(before.modules)) throw new Error('walking to the last window changed the open events');
+    }));
 
-        // Participants: a selection that the filter hides says so, and the
-        // group dialog repeats the scope. One selected row stays visible so
-        // the group action stays available.
-        await page.goto(`${baseUrl}/console/events/${eventId}/participants`, { waitUntil: 'networkidle', timeout: 30000 });
-        await assertConsoleScreen(page, SCREENS.find((screen) => screen.key === 'participants'), eventId, eventName);
-        await page.getByRole('checkbox', { name: '통합 대기 하나 선택' }).check();
-        await page.getByRole('checkbox', { name: '통합 대기 둘 선택' }).check();
-        const search = page.getByPlaceholder('이름·소속·연락처', { exact: true });
-        await search.fill('통합 대기 둘');
-        const selection = page.locator('#roster-selection-count');
-        await selection.getByText(/필터 밖 \d+명/, { exact: false }).first().waitFor({ timeout: 10000 });
-        const scopeSummary = await selection.innerText();
-        if (!/필터 밖 \d+명/.test(scopeSummary) || !scopeSummary.includes('승인·그룹은 현재 필터만, 메시지는 전체 선택')) {
-          throw new Error(`hidden selection or task scope missing: ${scopeSummary}`);
-        }
-        // Reopened 2026-11-20: 필터 밖 선택이 있으면 버튼·링크의 보이는 꼬리말('· 현재 필터 N명', '· 전체 N명')이 접근 가능한 이름에 들어간다(WCAG 2.5.3). 같은 동작을 꼬리말을 허용하는 이름으로 찾는다.
-        await page.getByRole('button', { name: /^그룹 변경(?: · .+)?$/ }).click();
-        await page.getByText(/화면 밖에서 선택한 \d+명은 이번 지정에 포함되지 않습니다/).first().waitFor({ timeout: 10000 });
-        await saveShot(page, 'operator/group-scope.png');
-        await page.getByRole('button', { name: '취소', exact: true }).first().click();
-
-        // Draws: one line states every missing prerequisite.
-        await page.goto(`${baseUrl}/console/events/${eventId}/draws`, { waitUntil: 'networkidle', timeout: 30000 });
-        await assertConsoleScreen(page, SCREENS.find((screen) => screen.key === 'draws'), eventId, eventName);
-        await page.getByText(/실행 전제:/).first().waitFor({ timeout: 10000 });
-        await saveShot(page, 'operator/draw-prerequisites.png');
-
-        // Text templates store reusable wording; the campaign attachment determines MMS.
-        await page.goto(`${baseUrl}/console/events/${eventId}/messages/templates`, { waitUntil: 'networkidle', timeout: 30000 });
-        // The template editor is a drawer opened from the library (W20).
-        await page.getByRole('button', { name: '새 템플릿', exact: true }).first().click();
-        const channel = page.locator('#template-channel');
-        await channel.waitFor({ timeout: 10000 });
-        await chooseRadio(page, 'template-channel', 'SMS');
-        await page.getByText('사진은 발송할 때 첨부합니다. 내용과 사진에 따라 문자 유형이 자동 결정됩니다.').first().waitFor({ timeout: 10000 });
-        await saveShot(page, 'operator/template-mms.png');
-
-        // Stage board (현장 모드 since 2026-11-20): an unapplied selection says so.
-        await page.goto(`${baseUrl}/console/events/${eventId}/live`, { waitUntil: 'networkidle', timeout: 30000 });
-        await assertConsoleScreen(page, SCREENS.find((screen) => screen.key === 'live'), eventId, eventName);
-        const displayPick = page.locator('#live-display-pick');
-        await displayPick.waitFor({ timeout: 10000 });
-        const options = await displayPick.locator('option').allTextContents();
-        // The applied output is identified by its value, not its label, so try
-        // every real option: the notice must appear for at least the choices
-        // that are not the currently applied output.
-        let announced = false;
-        for (const label of options) {
-          if (!label || label === '출력 고르기') continue;
-          await displayPick.selectOption({ label });
-          try {
-            await page.getByText('선택한 출력은 아직 적용되지 않았습니다.').first().waitFor({ timeout: 1500 });
-            announced = true;
-            await saveShot(page, 'operator/display-unapplied.png');
-            break;
-          } catch (error) {
-            // This option is the applied one; try the next.
-          }
-        }
-        if (!announced) throw new Error(`no stage-board selection reported the unapplied state: ${options.join(', ')}`);
-
-        // Ending a stage reminds the operator to freeze the report. 2026-12-14 (AF6): the transition is a button on the overview's
-        // 진행 단계 card; its second-step confirmation (not yet pressed here) carries the reminder text.
-        await page.goto(`${baseUrl}/console/events/${eventId}`, { waitUntil: 'networkidle', timeout: 30000 });
-        await assertConsoleScreen(page, SCREENS.find((screen) => screen.key === 'overview'), eventId, eventName);
-        await startStageTransition(page, '종료');
-        await page.getByText(/결과 보고서는 생성 시점 값으로 고정됩니다/).first().waitFor({ timeout: 10000 });
-        await page.getByText(/승인 대기 등 필요한 참가자 처리는 종료 전에 마치세요/).first().waitFor({ timeout: 10000 });
-        await saveShot(page, 'operator/ended-report-reminder.png');
-      } finally {
-        await page.close();
-        await context.close();
-      }
-    });
-
-    // Rewards: a prize must name its draw program and link to that program.
-    await check('rewards/draw-program-link', async () => {
-      const state = await readBootstrap(helpers, baseUrl, extended.ownerCookie);
-      const program = (state.workspaces[eventId].drawPrograms || [])[0];
+    // Rewards: a prize names its draw, and a company's prize is given to one of its people right in its row (no trip to the draw).
+    await check('rewards/company-prize-recipient', async () => {
+      const program = ((await nowInEvent()).drawPrograms || [])[0];
       if (!program) throw new Error('no draw program to draw from');
-      await apiCommand(helpers, baseUrl, extended.ownerCookie, eventId, 'draw.program.save', { id: program.id, published: true }, `draw-publish-${fixture.suffix}`);
-      await apiCommand(helpers, baseUrl, extended.ownerCookie, eventId, 'draw.program.run', { id: program.id, count: 1 }, `draw-run-${fixture.suffix}`);
-      // A company draw leaves the prize without a recipient, which is the
-      // case that offers the "지정" link to the draw program.
-      const companyProgram = (await apiCommand(helpers, baseUrl, extended.ownerCookie, eventId, 'draw.program.save', {
+      await run('draw.program.save', { id: program.id, published: true });
+      await run('draw.program.run', { id: program.id, count: 1 });
+      // A company draw leaves the prize without a recipient: the row's one press asks who takes it.
+      const companyProgram = (await run('draw.program.save', {
         name: '통합 감사 업체 추첨', quota: 1, moduleId: program.moduleId,
         eligibility: 'COMPANY', eligibleGroups: [], eligibleCompanies: [],
         overlap: 'NONE', prizeTiers: null, status: 'OPEN', published: true,
-      }, `draw-company-save-${fixture.suffix}`)).program;
-      await apiCommand(helpers, baseUrl, extended.ownerCookie, eventId, 'draw.program.run', { id: companyProgram.id, count: 1 }, `draw-company-run-${fixture.suffix}`);
-      const context = await ownerCtxFor({ width: 1280, height: 900 });
-      const page = await context.newPage();
-      try {
-        await page.goto(`${baseUrl}/console/events/${eventId}/rewards`, { waitUntil: 'networkidle', timeout: 30000 });
-        await assertConsoleScreen(page, SCREENS.find((screen) => screen.key === 'rewards'), eventId, eventName);
-        const rows = page.locator('li').filter({ hasText: '통합 감사 럭키드로우 프로그램' });
-        await rows.first().waitFor({ timeout: 10000 });
-        if (await page.getByText('연결 추첨 확인 필요').count()) throw new Error('a draw prize still hides its program name');
-        // Reopened 2026-11-26: the link uses the menu name 추첨·투표.
-        const link = page.getByRole('link', { name: /^럭키드로우·투표에서 수령자 지정/ });
-        await link.first().waitFor({ timeout: 10000 });
-        const href = await link.first().getAttribute('href');
-        if (!href || !href.includes('#draw-program-')) throw new Error(`reward link misses the program anchor: ${href}`);
-        await saveShot(page, 'operator/rewards-draw-program.png');
-      } finally {
-        await page.close();
-        await context.close();
-      }
+      })).program;
+      await run('draw.program.run', { id: companyProgram.id, count: 1 });
+      await onPage({}, async (page, go) => {
+        await go('rewards');
+        await page.locator('[data-reward]').filter({ hasText: '통합 감사 럭키드로우 프로그램' }).first().waitFor({ timeout: 10000 });
+        const row = page.locator('[data-reward][data-state="pick"]').filter({ hasText: '통합 감사 업체 추첨' }).first();
+        const id = await row.getAttribute('data-reward');
+        await row.locator('[data-reward-press="pick"]').click();
+        const person = (await atStep(page, 'pick')).locator('button[class*="choice"]').first();
+        const name = (await person.locator('b').first().innerText()).trim();
+        await person.click();
+        await (await atStep(page, 'sure')).getByRole('button', { name: '정하기', exact: true }).click();
+        // The person is standing there: the same window goes on to 「받아 갔나요?」, which may wait.
+        await page.locator('[data-step-dialog]').getByRole('button', { name: '나중에 하기', exact: true }).click({ timeout: 15000 });
+        await page.locator('[data-step-dialog]').waitFor({ state: 'detached' });
+        await page.locator(`[data-reward="${id}"][data-state="hand"]`).filter({ hasText: name }).waitFor();
+        const now = await nowInEvent();
+        const prize = now.rewards.find((reward) => reward.id === id);
+        const taker = now.participants.find((item) => item.id === prize?.participantId);
+        if (taker?.name !== name) throw new Error(`the prize went to ${taker?.name ?? 'nobody'}, not to ${name}`);
+        await saveShot(page, 'operator/rewards-company-recipient.png');
+      });
     });
 
     // Adding one participant by hand is a working path of its own: no file,
     // no import wizard, and the record lands with a ticket.
-    await check('operator/add-participant', async () => {
-      const context = await ownerCtxFor({ width: 1280, height: 900 });
-      const page = await context.newPage();
-      page.on('pageerror', (error) => failures.push(`pageerror operator add participant: ${error.message}`));
-      try {
-        await page.goto(`${baseUrl}/console/events/${eventId}/participants`, { waitUntil: 'networkidle', timeout: 30000 });
-        await assertConsoleScreen(page, SCREENS.find((screen) => screen.key === 'participants'), eventId, eventName);
-        await page.getByRole('button', { name: '참가자 추가', exact: true }).click();
-        const dialog = page.getByRole('dialog');
-        await dialog.waitFor({ timeout: 10000 });
-        const name = `통합 감사 수동 ${Date.now()}`;
-        const phone = `010${String(Date.now()).slice(-8)}`;
-        await dialog.getByLabel('이름', { exact: true }).fill(name);
-        await dialog.getByLabel('연락처', { exact: true }).fill(phone);
-        await dialog.getByLabel('소속 (선택)').fill('감사 업체 9');
-        await chooseRadio(dialog, 'participant-add-type', 'PRE');
-        await dialog.getByRole('button', { name: '등록', exact: true }).click();
-        await page.getByText(name, { exact: true }).first().waitFor({ timeout: 15000 });
-        const after = await readBootstrap(helpers, baseUrl, extended.ownerCookie);
-        const created = after.workspaces[eventId].participants.find((person) => person.name === name);
-        if (!created) throw new Error('manually added participant is missing from the roster');
-        if (created.phone !== phone) throw new Error('manual participant kept a different phone');
-        if (created.status !== 'APPROVED') throw new Error(`manual participant status is ${created.status}`);
-        if (!created.ticket) throw new Error('manual participant got no ticket');
-        await saveShot(page, 'operator/added-participant.png');
-      } finally {
-        await page.close();
-        await context.close();
-      }
-    });
+    await check('operator/add-participant', () => onPage({}, async (page, go) => {
+      await go('participants');
+      await page.getByRole('button', { name: '참가자 추가', exact: true }).click();
+      const dialog = page.getByRole('dialog', { name: '참가자 추가', exact: true });
+      const name = `통합 감사 수동 ${stamp}`;
+      const phone = `010${String(stamp).slice(-8)}`;
+      await dialog.locator('#participant-add-name').fill(name);
+      await dialog.locator('#participant-add-phone').fill(phone);
+      await dialog.locator('#participant-add-company').fill('감사 업체 9');
+      await dialog.locator('#participant-add-type').getByText('사전 등록', { exact: true }).click();
+      await dialog.getByRole('button', { name: '등록', exact: true }).click();
+      await dialog.waitFor({ state: 'detached', timeout: 15000 });
+      await page.locator('#roster-search').fill(name);
+      await page.locator('main').getByText(name, { exact: true }).first().waitFor({ timeout: 15000 });
+      const created = (await nowInEvent()).participants.find((person) => person.name === name);
+      if (!created) throw new Error('manually added participant is missing from the roster');
+      if (created.phone !== phone) throw new Error('manual participant kept a different phone');
+      if (created.status !== 'APPROVED') throw new Error(`manual participant status is ${created.status}`);
+      if (created.registrationType !== 'PRE') throw new Error(`manual participant is ${created.registrationType}, not a pre-registration`);
+      if (!created.ticket) throw new Error('manual participant got no ticket');
+      await saveShot(page, 'operator/added-participant.png');
+    }));
 
     // Bulk approval: one action settles a pile of waiting applications.
-    await check('operator/bulk-approve', async () => {
-      const context = await ownerCtxFor({ width: 1280, height: 900 });
-      const page = await context.newPage();
-      page.on('pageerror', (error) => failures.push(`pageerror operator bulk approve: ${error.message}`));
-      try {
-        await page.goto(`${baseUrl}/console/events/${eventId}/participants?status=PENDING`, { waitUntil: 'networkidle', timeout: 30000 });
-        await assertConsoleScreen(page, SCREENS.find((screen) => screen.key === 'participants'), eventId, eventName);
-        // Count participant records, not the new page-selection header.
-        const pendingBoxes = page.getByRole('table', { name: /참가자 목록/ }).locator('tbody').getByRole('checkbox', { name: /선택$/ });
-        const count = await pendingBoxes.count();
-        if (count < 2) throw new Error(`expected several waiting participants, got ${count}`);
-        await pendingBoxes.nth(0).check();
-        await pendingBoxes.nth(1).check();
-        if (!(await page.locator('#roster-approve-selected').innerText()).includes('신청 승인 2')) throw new Error('bulk action does not show the pending target count');
-        await page.locator('#roster-approve-selected').click();
-        await confirmAction(page, '승인');
-        await page.getByText(/명을 승인했습니다/).first().waitFor({ timeout: 15000 });
-        const after = await readBootstrap(helpers, baseUrl, extended.ownerCookie);
-        const waiting = after.workspaces[eventId].participants.filter((person) => person.status === 'PENDING');
-        if (waiting.length !== count - 2) {
-          throw new Error(`bulk approval left ${waiting.length} waiting of ${count}`);
-        }
-        await saveShot(page, 'operator/bulk-approve.png');
-      } finally {
-        await page.close();
-        await context.close();
-      }
-    });
+    await check('operator/bulk-approve', () => onPage({}, async (page, go) => {
+      await go('participants', '?status=PENDING');
+      const waiting = async () => (await nowInEvent()).participants.filter((person) => person.status === 'PENDING').length;
+      const count = await waiting();
+      if (count < 2) throw new Error(`expected several waiting participants, got ${count}`);
+      for (const name of ['통합 대기 하나', '통합 대기 둘']) await page.getByRole('checkbox', { name: `${name} 고르기`, exact: true }).check();
+      await page.locator('[data-selection-bar]').getByRole('button', { name: '승인 2명', exact: true }).click();
+      await confirmAction(page, '승인');
+      await page.getByText('2명의 참가를 승인했습니다.', { exact: false }).first().waitFor({ timeout: 15000 });
+      const left = await waiting();
+      if (left !== count - 2) throw new Error(`bulk approval left ${left} waiting of ${count}`);
+      await saveShot(page, 'operator/bulk-approve.png');
+    }));
 
     await check('roles/mobile-global-navigation', async () => {
       for (const [role, cookie] of [['MANAGER', fixture.manager.cookie], ['STAFF', fixture.staff.cookie]]) {
-        const context = await newContext({ viewport: { width: 360, height: 780 }, reducedMotion: 'reduce' });
-        await context.addCookies([{ name: 'etko_session', value: sessionValue(cookie), httpOnly: true, sameSite: 'Lax', url: baseUrl }]);
-        const page = await context.newPage();
-        try {
-          await page.goto(`${baseUrl}/console/events/${encodeURIComponent(eventId)}/participants`, { waitUntil: 'networkidle' });
-          await waitForMarker(page, SCREENS.find((screen) => screen.key === 'participants').marker);
+        await onPage({ width: 360, height: 780, session: sessionValue(cookie) }, async (page) => {
+          await page.goto(`${baseUrl}${eventPath}/participants`, { waitUntil: 'networkidle' });
+          await waitForMarker(page, screenOf('participants').marker);
           const trigger = page.locator('.console-global-trigger');
           if (role === 'STAFF') {
             if (await trigger.count()) throw new Error('staff was offered an empty or unauthorized global menu');
@@ -2658,36 +2270,27 @@ async function main() {
             await trigger.click();
             const menu = page.locator('#console-global-menu');
             await menu.waitFor({ state: 'visible', timeout: 10000 });
+            // The phone menu carries the whole permitted map. The root escape stays first, and every other destination
+            // must stay inside the accessible event — no cross-event leakage, no unauthorized org destinations.
             const links = menu.getByRole('link');
-            // The hub rail replaced the horizontal event strip: the phone
-            // menu carries the whole permitted map, so it holds more than
-            // the org root alone. The root escape stays first, and every
-            // other destination must stay inside the accessible event —
-            // no cross-event leakage, no unauthorized org destinations.
-            if (await links.count() < 2 || await links.first().innerText() !== '전체 행사') {
+            if (await links.count() < 2 || (await links.first().innerText()).trim() !== '전체 행사') {
               throw new Error('manager global menu lost its list escape or event map');
             }
-            const eventBase = `/console/events/${encodeURIComponent(eventId)}`;
             for (const link of await links.all()) {
               const href = await link.getAttribute('href');
-              if (href !== '/console' && !(href && href.startsWith(eventBase))) {
+              if (href !== '/console' && !(href && href.startsWith(eventPath))) {
                 throw new Error(`manager global destination escapes the permitted scope: ${href}`);
               }
             }
             if (!await menu.getByText('현재 행사', { exact: true }).count()) {
               throw new Error('manager global menu names no current event section');
             }
-            // 2026-12-22: the menu's sections fold; the subpages are inside their section.
-            await openMenuPage(page, 'messages');
-            if (!await menu.getByRole('link', { name: menuTitle('messages'), exact: true }).count()) {
-              throw new Error('manager global menu lost the event map subpages');
+            for (const group of menuGroups()) {
+              if (!await menu.getByRole('link', { name: group.label, exact: true }).count()) throw new Error(`manager global menu lost ${group.label}`);
             }
           }
           await page.screenshot({ path: path.join(CAPTURE_DIR, `phone-global-menu-${role.toLowerCase()}.png`) });
-        } finally {
-          await page.close();
-          await context.close();
-        }
+        });
       }
     });
 
@@ -2697,88 +2300,50 @@ async function main() {
     // keeps its assignment workflows. Nothing is invented: the server stays
     // the permission authority (403 contract unchanged).
     await check('roles/visibility', async () => {
-      const anonCtx = await newContext({ viewport: { width: 1280, height: 900 } });
-      const anonPage = await anonCtx.newPage();
-      try {
-        await anonPage.goto(`${baseUrl}/console/events/${encodeURIComponent(eventId)}/participants`, { waitUntil: 'domcontentloaded', timeout: 30000 });
-        await anonPage.waitForURL(/\/login/, { timeout: 15000 });
-      } finally {
-        await anonPage.close();
-        await anonCtx.close();
-      }
-      const outsiderCtx = await newContext({ viewport: { width: 1280, height: 900 } });
-      await outsiderCtx.addCookies([{
-        name: 'etko_session', value: sessionValue(extended.outsiderCookie), httpOnly: true, sameSite: 'Lax', url: baseUrl,
-      }]);
-      const outsiderPage = await outsiderCtx.newPage();
-      try {
-        await outsiderPage.goto(`${baseUrl}/console/events/${encodeURIComponent(eventId)}/participants`, { waitUntil: 'networkidle', timeout: 30000 });
-        await outsiderPage.getByText('행사를 찾을 수 없거나 접근 권한이 없습니다.', { exact: false }).first().waitFor({ timeout: 15000 });
-        if (await outsiderPage.getByRole('button', { name: '명단 가져오기', exact: true }).count()) {
-          throw new Error('unassigned staff was offered the import action');
-        }
-      } finally {
-        await outsiderPage.close();
-        await outsiderCtx.close();
-      }
-      const staffCtx = await newContext({ viewport: { width: 1280, height: 900 } });
-      const staffSession = sessionValue(fixture.staff.cookie);
-      await staffCtx.addCookies([{ name: 'etko_session', value: staffSession, httpOnly: true, sameSite: 'Lax', url: baseUrl }]);
-      const staffPage = await staffCtx.newPage();
-      try {
-        // Assigned staff reads participants but gets no write affordances:
-        // the warning shows, the search stays, import and group writes do
-        // not exist; write-only bulk-selection controls are absent too.
-        await staffPage.goto(`${baseUrl}/console/events/${encodeURIComponent(eventId)}/participants`, { waitUntil: 'networkidle', timeout: 30000 });
-        await staffPage.getByText('상태 변경 권한이 없습니다.', { exact: false }).first().waitFor({ timeout: 15000 });
-        if (!await staffPage.locator('input[placeholder="이름·소속·연락처"]').count()) {
-          throw new Error('assigned staff lost participant read access');
-        }
-        if (await staffPage.getByRole('button', { name: '명단 가져오기', exact: true }).count()) {
-          throw new Error('assigned staff was offered the import action');
-        }
-        if (await staffPage.getByRole('checkbox', { name: '통합 확정 미입장 선택' }).count()) {
-          throw new Error('assigned staff was offered write-only bulk selection');
-        }
-        if (await staffPage.getByRole('button', { name: '그룹 변경' }).count()) {
-          throw new Error('assigned staff was offered the group write');
-        }
-        // Operations console stays read-only: the reason shows and the
-        // mutation buttons render disabled, never enabled.
-        await staffPage.goto(`${baseUrl}/console/events/${encodeURIComponent(eventId)}/operations#ops-desks`, { waitUntil: 'networkidle', timeout: 30000 });
-        await staffPage.getByText('현장 운영을 변경할 운영 권한이 없습니다.', { exact: false }).first().waitFor({ timeout: 15000 });
-        const deskAdd = staffPage.getByRole('button', { name: '데스크 추가' });
-        if (!await deskAdd.count()) throw new Error('operations desk section missing for staff read');
-        if (await deskAdd.isEnabled()) throw new Error('operations mutation button enabled for staff');
-        const deskTitle = await deskAdd.getAttribute('title');
-        if (!deskTitle || !deskTitle.includes('현장 운영을 변경할 운영 권한이 없습니다')) {
-          throw new Error(`desk action lacks the disabled reason (saw ${JSON.stringify(deskTitle)})`);
-        }
-      } finally {
-        await staffPage.close();
-        await staffCtx.close();
-      }
-      const managerCtx = await newContext({ viewport: { width: 1280, height: 900 } });
-      const managerSession = sessionValue(fixture.manager.cookie);
-      await managerCtx.addCookies([{ name: 'etko_session', value: managerSession, httpOnly: true, sameSite: 'Lax', url: baseUrl }]);
-      const managerPage = await managerCtx.newPage();
-      try {
-        await managerPage.goto(`${baseUrl}/console/events/${encodeURIComponent(eventId)}/participants`, { waitUntil: 'networkidle', timeout: 30000 });
-        await waitForMarker(managerPage, SCREENS.find((screen) => screen.key === 'participants').marker);
-        if (!await managerPage.getByRole('button', { name: '명단 가져오기', exact: true }).count()) {
-          throw new Error('assigned manager lost the import action');
-        }
-      } finally {
-        await managerPage.close();
-        await managerCtx.close();
-      }
+      const importButton = (page) => page.locator('#roster-import-open');
+      const openRoster = (page, options) => page.goto(`${baseUrl}${eventPath}/participants`, { waitUntil: 'networkidle', timeout: 30000, ...options });
+      await onPage({ session: null }, async (page) => {
+        await openRoster(page, { waitUntil: 'domcontentloaded' });
+        await page.waitForURL(/\/login/, { timeout: 15000 });
+      });
+      await onPage({ session: sessionValue(extended.outsiderCookie) }, async (page) => {
+        await openRoster(page);
+        await page.getByText('행사를 찾을 수 없거나 접근 권한이 없습니다.', { exact: false }).first().waitFor({ timeout: 15000 });
+        if (await importButton(page).count()) throw new Error('unassigned staff was offered the import action');
+      });
+      await onPage({ session: sessionValue(fixture.staff.cookie) }, async (page) => {
+        // Assigned staff reads participants but gets no write affordances: the
+        // sentence says whom to ask, the search stays, and the import, adding,
+        // group and bulk-selection controls do not exist.
+        await openRoster(page);
+        await page.getByText('이 계정은 볼 수만 있습니다. 명단을 바꾸려면 담당 운영자에게 권한을 요청하세요.', { exact: true }).waitFor({ timeout: 15000 });
+        if (!await page.locator('#roster-search').isVisible()) throw new Error('assigned staff lost participant read access');
+        if (await importButton(page).count()) throw new Error('assigned staff was offered the import action');
+        if (await page.getByRole('button', { name: '참가자 추가', exact: true }).count()) throw new Error('assigned staff was offered the add action');
+        if (await page.getByRole('checkbox', { name: / 고르기$/ }).count()) throw new Error('assigned staff was offered write-only bulk selection');
+        await openPerson(page, '통합 확정 미입장');
+        if (await page.getByRole('button', { name: /그룹/ }).count()) throw new Error('assigned staff was offered the group write');
+        await saveShot(page, 'roles-staff-person.png');
+        // The entrance settings stay readable and say why nothing can be pressed.
+        await page.goto(`${baseUrl}${eventPath}/operations?setup=1`, { waitUntil: 'networkidle', timeout: 30000 });
+        await page.getByText('이 계정은 볼 수만 있습니다. 출입구를 바꾸려면 담당 운영자에게 권한을 요청하세요.', { exact: true }).waitFor({ timeout: 15000 });
+        if (!await page.locator('li[data-row]').count()) throw new Error('assigned staff lost the entrance list');
+        if (await page.locator('[data-gate-add]').count()) throw new Error('assigned staff was offered a new entrance');
+        await saveShot(page, 'roles-staff-gates.png');
+      });
+      await onPage({ session: sessionValue(fixture.manager.cookie) }, async (page) => {
+        await openRoster(page);
+        await waitForMarker(page, screenOf('participants').marker);
+        if (!await importButton(page).count()) throw new Error('assigned manager lost the import action');
+        if (!await page.getByRole('checkbox', { name: / 고르기$/ }).count()) throw new Error('assigned manager lost bulk selection');
+      });
     });
   } finally {
     if (browser) await browser.close().catch(() => {});
     if (fixture) await fixture.close().catch((error) => failures.push(`fixture cleanup: ${error.message}`));
     fs.writeFileSync(path.join(CAPTURE_DIR, 'verification.json'), JSON.stringify({
       at: new Date().toISOString(), buildId: fs.readFileSync(path.join(__dirname, '../apps/web/.next/BUILD_ID'), 'utf8').trim(),
-      viewports: VIEWPORTS, phases, failures, moderate,
+      partial: ONLY ? ONLY.source : null, viewports: VIEWPORTS, phases, failures, moderate,
     }, null, 2), { mode: 0o600 });
   }
 
@@ -2788,7 +2353,13 @@ async function main() {
     process.exitCode = 1;
     return;
   }
-  process.stdout.write('[console-audit] console unification outcomes hold across 17 menus\n');
+  if (ONLY) {
+    // A partial run proves only what it ran. It must never be read as a pass.
+    process.stderr.write(`[console-audit] 부분 실행: CONSOLE_AUDIT_ONLY=${ONLY.source}, ${phases.length}개 단계만 확인했습니다.\n`);
+    process.exitCode = 3;
+    return;
+  }
+  process.stdout.write(`[console-audit] console unification outcomes hold across ${SCREENS.length} pages\n`);
 }
 
 if (require.main === module) {

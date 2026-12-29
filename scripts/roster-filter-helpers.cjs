@@ -45,7 +45,8 @@ async function rosterFilterValue(page, kind) {
 async function chooseRosterFilter(page, kind, value, { keepOpen = false } = {}) {
   await openRosterFilters(page);
   const radio = rosterFilterRadio(page, kind, value);
-  await radio.locator('xpath=following-sibling::span').click();
+  // The native radio covers its whole chip, so it is what a finger presses.
+  await radio.check();
   await page.waitForFunction((input) => input.checked, await radio.elementHandle());
   if (!keepOpen) await closeRosterFilters(page);
 }

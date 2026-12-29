@@ -128,15 +128,15 @@ test('boundaries helper pins stable workspace markers, not styling', () => {
     '[data-section="SPACE"]',
     '공간 구성',
     '[data-photo]',
-    '#history-heading',
+    '[data-sent-history]',
     'campaign-history-more',
     'data-history-row',
     '#program-title',
     '#program-options',
     'module-title-',
-    '프로그램 만들기',
+    '[data-create-event]',
     '더 보기',
-    '이전 발송 더 보기',
+    '이전 내역 더 보기',
   ]) {
     assert.ok(source.includes(marker), `missing workspace marker ${marker}`);
   }

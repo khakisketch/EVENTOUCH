@@ -1,7 +1,7 @@
 'use strict';
 
 // Permanent browser regression helper: long-list boundaries for the three
-// console workspaces that page incrementally (photos 12/step, messages
+// console workspaces that page incrementally (photos 24/step, messages
 // 10/step, programs 12/step). Owned by a subagent; the parent
 // (scripts/web-console-audit.cjs) owns the fixture, browser, build and every
 // other phase. This module owns NOTHING else.
@@ -34,16 +34,14 @@
 //
 // Selectors mirror the shipped workspaces (not shared imports, so UI drift
 // fails loudly like the parent):
-// - photos:   #evidence-photo-sections, desktop category buttons
-//             (role=group "현장 사진 구간 선택", aria-pressed, name
-//             "<label> <count>장" — the #evidence-photo-section select is
-//             mobile-only and MUST NOT be driven on desktop),
-//             li#evidence-photo-<id>[tabIndex=-1], button "더 보기 (N)"
-// - messages: #history-heading, [data-history-row]#campaign-<id>,
-//             #campaign-history-more "이전 발송 더 보기 (N)"
-// - programs: button "프로그램 만들기", #program-title, #program-type,
-//             #program-options, dialog submit "만들기",
-//             h2#module-title-<id>[tabIndex=-1], button "더 보기 (N)"
+// - photos:   [data-section="SPACE"] (aria-pressed, "공간 구성 <count>장"),
+//             [data-photo], button "N장 더 보기"
+// - messages: [data-sent-history], #message-history-search,
+//             [data-history-row]#campaign-<id>,
+//             #campaign-history-more "이전 내역 더 보기 (N)"
+// - programs: [data-create-event] (the older /programs screen, reached by saved
+//             addresses only), #program-title, #program-options,
+//             h3#module-title-<id>, button "더 보기 (N)"
 
 const crypto = require('node:crypto');
 const fs = require('node:fs');
@@ -340,7 +338,7 @@ async function messagesPhase({ fixture, ownerCookie, baseUrl, eventId, ownerSess
       ownerSession,
       url: `${baseUrl}${eventPath(eventId, '/messages')}`,
     }));
-    await page.locator('#history-heading').waitFor({ state: 'visible', timeout: UI_TIMEOUT });
+    await page.locator('[data-sent-history]').waitFor({ state: 'visible', timeout: UI_TIMEOUT });
     await page.locator('#message-history-search').waitFor();
 
     const rowSelector = '[data-history-row]';
@@ -549,7 +547,7 @@ async function auditLongListBoundaries({
     call: 'auditLongListBoundaries({ fixture, extended, baseUrl, eventId, ownerSession, newContext, check, captureDir })',
     phases: [PHASE_PHOTOS, PHASE_MESSAGES, PHASE_PROGRAMS],
     expected: {
-      photos: { section: 'SPACE', target: 25, firstPage: 12, reveals: [12, 24, 25], capture: 'long-photos.png' },
+      photos: { section: 'SPACE', target: 25, firstPage: 24, reveals: [24, 25], capture: 'long-photos.png' },
       messages: { minTotal: 25, allStatuses: ['SIMULATED'], capture: 'long-messages.png' },
       programs: { fill: 12, uiCreated: 13, target: 25, firstPage: 12, reveals: [12, 24, 25], capture: 'long-programs.png' },
     },

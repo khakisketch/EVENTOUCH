@@ -2,15 +2,17 @@
 
 // Venue arrival end to end on an isolated fixture: a participant phone arrives from a desk
 // poster, the desk laptop prints and hands over, two laptops never print twice, an on-site
-// signup and a staff line scan reach the same list, a card handled elsewhere is guarded, review
-// cases hold, a desk without name tags is confirmed on a staff phone, and the poster prints on
-// whatever paper is chosen. Print is intercepted: no real device is used.
+// signup reaches the same list, a staff phone's scan enters at once, a card handled elsewhere is
+// guarded, review cases hold, a desk without name tags is confirmed on a staff phone, and the
+// poster prints on whatever paper is chosen. Print is intercepted: no real device is used.
 
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
-const { fillApplication } = require('./audit-apply.cjs');
+const { fillApplication, sendApplication } = require('./audit-apply.cjs');
+const { confirmInitialStaffDesk, typeTicket } = require('./audit-staff-direction.cjs');
+const { atStep, pickMenu, pressStep } = require('./ui-journey-helpers.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 
@@ -46,7 +48,7 @@ async function main() {
         if (operator) { try { window.localStorage.setItem('eventouch.nametag-auto', 'on'); } catch { /* the choice still applies in memory */ } }
         window.__printed = [];
         window.print = () => { window.__printed.push(document.querySelector('[data-nametag-output]')?.innerText || 'page'); window.dispatchEvent(new Event('afterprint')); };
-      }, Boolean(who));
+      }, Boolean(who) && width >= 1000);
       const page = await ctx.newPage();
       page.on('pageerror', (error) => errors.push(error.message));
       return page;
@@ -59,6 +61,8 @@ async function main() {
     };
     const deskUrl = `${f.baseUrl}/staff/events/${f.eventId}?desk=${f.deskId}&as=IN`;
     const poster = `${f.baseUrl}/event/${f.slug}/arrive?desk=${f.deskId}`;
+    // Turning a screen to 퇴장 moves it to an exit of its own and leaves the shared entrance alone, so the phone reads that exit's poster.
+    const posterOf = (page) => `${f.baseUrl}/event/${f.slug}/arrive?desk=${new URL(page.url()).searchParams.get('desk')}`;
     const printed = (page) => page.evaluate(() => window.__printed);
     const waitFor = async (probe, label, timeout = 12000) => {
       const end = Date.now() + timeout;
@@ -73,7 +77,7 @@ async function main() {
 
     const laptop = await context({ who: 'manager', width: 1440, height: 900 });
     await laptop.goto(deskUrl, { waitUntil: 'networkidle' });
-    await laptop.getByRole('complementary', { name: '데스크 현황' }).waitFor();
+    await laptop.getByRole('complementary', { name: '출입구 현황' }).waitFor();
     await waitFor(async () => (await text(laptop)).includes('아직 도착한 사람이 없습니다'), 'empty list');
     pass('desk laptop opens with an empty waiting list');
 
@@ -94,7 +98,7 @@ async function main() {
 
     await waitFor(async () => (await printed(laptop)).length === 1, 'auto print');
     assert.ok((await printed(laptop))[0].includes(people[0].name));
-    await waitFor(async () => (await laptop.getByRole('list', { name: '도착한 참가자' }).innerText()).includes('출력함'), 'printed state');
+    await waitFor(async () => (await laptop.getByRole('list', { name: '도착한 참가자' }).innerText()).includes('프린터로 보냄'), 'printed state');
     await laptop.screenshot({ path: path.join(out, 'laptop-1-waiting.png') });
     await accessible(laptop);
     pass('the tag prints by itself and the row says so');
@@ -120,9 +124,7 @@ async function main() {
     await newcomer.goto(poster, { waitUntil: 'networkidle' });
     await newcomer.getByRole('link', { name: '신청하지 않았다면 현장 신청하기' }).click();
     await fillApplication(newcomer, { name: '현장 방문객', phone: '01055550001' });
-    const consent = newcomer.locator('#consent');
-    if (await consent.count()) await consent.check();
-    await newcomer.getByRole('button', { name: /신청/ }).last().click();
+    await sendApplication(newcomer);
     await newcomer.getByText('접수됐습니다').waitFor();
     await newcomer.getByRole('img', { name: '입장 QR' }).waitFor();
     await noOverflow(newcomer);
@@ -130,7 +132,10 @@ async function main() {
     await waitFor(async () => (await laptop.getByRole('list', { name: '도착한 참가자' }).innerText()).includes('현장 방문객'), 'signup listed');
     pass('an on-site signup arrives and its phone shows the pass QR');
 
-    await waitFor(async () => (await printed(laptop)).concat().some((tag) => tag.includes('현장 방문객')) , 'signup printed');
+    // Only the tag of the person on the card prints: someone further down the list waits until they are chosen.
+    assert.equal((await printed(laptop)).some((tag) => tag.includes('현장 방문객')), false, 'a tag never prints before its person is served');
+    await laptop.getByRole('list', { name: '도착한 참가자' }).getByRole('button', { name: /현장 방문객/ }).click();
+    await waitFor(async () => (await printed(laptop)).some((tag) => tag.includes('현장 방문객')), 'signup printed');
     const before = (await printed(laptop)).length;
     const walkIn = (await workspace()).participants.find((p) => p.name === '현장 방문객');
     await laptop.evaluate(() => document.activeElement && document.activeElement.blur());
@@ -145,27 +150,30 @@ async function main() {
     await laptop.getByRole('button', { name: '다음 참가자' }).first().click().catch(() => {});
 
     const staff = await context({ who: 'staff', width: 390, height: 844 });
-    await staff.goto(`${deskUrl}&line=1`, { waitUntil: 'networkidle' });
-    await staff.getByText('줄 스캔 ·', { exact: false }).waitFor();
-    await staff.getByRole('button', { name: '코드 입력' }).click();
-    await staff.locator('#staff-ticket').fill(people[2].ticket);
+    await staff.goto(deskUrl, { waitUntil: 'networkidle' });
+    await confirmInitialStaffDesk(staff);
+    await typeTicket(staff, people[2].ticket);
     await staff.getByRole('dialog').getByRole('button', { name: '입장 처리', exact: true }).click();
-    await staff.getByText('데스크로 보냄').waitFor();
+    await staff.getByText('입장 처리됨').first().waitFor();
     await noOverflow(staff);
-    await staff.screenshot({ path: path.join(out, 'staff-1-line.png') });
-    assert.equal((await workspace()).participants.find((p) => p.id === people[2].id).inside, false, 'a line scan does not admit');
-    await waitFor(async () => (await printed(laptop)).some((tag) => tag.includes(people[2].name)), 'line scan printed at the desk');
-    pass('a staff line scan prints at the desk and waits for the handover');
+    await staff.screenshot({ path: path.join(out, 'staff-1-scan.png') });
+    assert.equal((await workspace()).participants.find((p) => p.id === people[2].id).inside, true, 'a staff phone scan is the entry');
+    await new Promise((resolve) => setTimeout(resolve, 2500));
+    assert.equal((await printed(laptop)).some((tag) => tag.includes(people[2].name)), false, 'the desk prints no tag nobody asked for');
+    assert.ok(!(await laptop.getByRole('list', { name: '도착한 참가자' }).innerText()).includes(people[2].name), 'a person already inside does not wait at the desk');
+    pass('a staff phone scan enters at once and leaves the desk list alone');
 
+    // Another device hands the waiting person over: this screen lets them go by itself.
+    const handOverElsewhere = async (person) => {
+      const waiting = (await workspace()).arrivals.find((item) => item.participantId === person.id && !item.handedAt && !item.cancelledAt);
+      await command('arrival.handover', { deskId: f.deskId, arrivalId: waiting.id });
+    };
     const card = laptop.getByRole('region', { name: '지금 처리할 참가자' });
-    await laptop.getByRole('list', { name: '도착한 참가자' }).waitFor();
     await card.getByRole('heading', { name: people[1].name }).waitFor();
-    const waitingFirst = (await workspace()).arrivals.find((item) => item.participantId === people[1].id && !item.handedAt && !item.cancelledAt);
-    await command('arrival.handover', { deskId: f.deskId, arrivalId: waitingFirst.id });
-    await card.getByText('앞 사람은 처리되어 다음 사람으로 바뀌었습니다.').waitFor();
-    assert.equal(await card.getByRole('button', { name: '건넸어요 · 입장' }).isDisabled(), true, 'a card that changed by itself cannot be pressed at once');
-    await waitFor(async () => card.getByRole('button', { name: '건넸어요 · 입장' }).isEnabled(), 'buttons return');
-    pass('a card handled on another device changes with its buttons held back');
+    await handOverElsewhere(people[1]);
+    await card.waitFor({ state: 'detached' });
+    await waitFor(async () => (await text(laptop)).includes('아직 도착한 사람이 없습니다'), 'the list empties');
+    pass('a person handled on another device leaves this screen');
 
     await command('participant.status', { id: people[3].id, status: 'PENDING' });
     await phone.goto(poster, { waitUntil: 'networkidle' });
@@ -189,9 +197,9 @@ async function main() {
     const modes = ops.getByRole('group', { name: '찍으면 처리할 일' });
     await modes.getByRole('button', { name: '입장', pressed: true }).waitFor();
     // 단축키 힌트(F2)가 버튼 이름 뒤에 붙는다.
-    for (const name of [/^이름으로 찾기(F2)?$/, '안내판 인쇄', '휴대폰 연결', '더 보기']) await ops.getByRole('button', typeof name === 'string' ? { name, exact: true } : { name }).waitFor();
+    for (const name of [/^이름으로 찾기(F2)?$/, '코드 직접 입력', '입장·퇴장 더 보기']) await ops.getByRole('button', typeof name === 'string' ? { name, exact: true } : { name }).waitFor();
     assert.equal(await ops.getByRole('button', { name: '카메라 켜기' }).count(), 0, 'a laptop offers no camera');
-    assert.equal(await ops.getByRole('heading', { name: '데스크 보드' }).count(), 0, 'desk setup is a separate view');
+    assert.equal(await ops.getByRole('heading', { name: '출입구 설정' }).count(), 0, 'entrance setup is a separate view');
     await noOverflow(ops); await accessible(ops);
     await ops.screenshot({ path: path.join(out, 'console-1-waiting.png') });
     await phone.goto(poster, { waitUntil: 'networkidle' });
@@ -206,14 +214,37 @@ async function main() {
     await waitFor(async () => (await workspace()).participants.find((p) => p.id === people[5].id).inside === true, 'console entry');
     pass('the menu opens the receiving screen, without a camera, and a handover there is the entry');
 
+    // The console asks before it admits a person who came up by themselves; the staff screen above stays fast on purpose.
+    for (const person of [people[6], people[7]]) {
+      await phone.goto(poster, { waitUntil: 'networkidle' });
+      await typed(phone, person);
+      await phone.getByText('접수됐습니다').waitFor();
+    }
+    await consoleCard.getByRole('heading', { name: people[6].name }).waitFor();
+    await waitFor(async () => (await ops.getByRole('list', { name: '도착한 참가자' }).innerText()).includes(people[7].name), 'the next person waits');
+    await handOverElsewhere(people[6]);
+    await consoleCard.getByText('앞 사람은 처리되어 다음 사람으로 바뀌었습니다.', { exact: false }).waitFor();
+    await consoleCard.getByRole('heading', { name: people[7].name }).waitFor();
+    assert.equal(await consoleCard.getByRole('button', { name: '건넸어요 · 입장' }).count(), 0, 'a card that changed by itself offers no entry button');
+    await ops.keyboard.press('Enter');
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    assert.equal((await workspace()).participants.find((p) => p.id === people[7].id).inside, false, 'Enter does not admit the person who appeared by itself');
+    await ops.screenshot({ path: path.join(out, 'console-2-switched.png') });
+    await accessible(ops);
+    await consoleCard.getByRole('button', { name: '이 분이 맞습니다', exact: true }).click();
+    await consoleCard.getByRole('button', { name: '건넸어요 · 입장' }).click();
+    await waitFor(async () => (await workspace()).participants.find((p) => p.id === people[7].id).inside === true, 'entry after the check');
+    pass('in the console a card handled elsewhere changes, and the new person is confirmed before entry');
+
     await modes.getByRole('button', { name: '퇴장' }).click();
     await ops.waitForLoadState('networkidle');
     await modes.getByRole('button', { name: '퇴장', pressed: true }).waitFor();
     await ops.getByText('퇴장 받는 중').waitFor();
-    await phone.goto(poster, { waitUntil: 'networkidle' });
+    assert.notEqual(posterOf(ops), poster, 'the exit is a gate of its own');
+    await phone.goto(posterOf(ops), { waitUntil: 'networkidle' });
     await typed(phone, people[5], '퇴장');
     await phone.getByText('퇴장했습니다').waitFor();
-    await ops.getByRole('list', { name: '방금 나간 사람' }).getByText(people[5].name).waitFor();
+    await ops.getByRole('status').filter({ hasText: '퇴장 완료' }).filter({ hasText: people[5].name }).waitFor();
     await ops.screenshot({ path: path.join(out, 'console-3-exit.png') });
     await accessible(ops);
     await modes.getByRole('button', { name: '입장' }).click();
@@ -224,19 +255,20 @@ async function main() {
     await ops.getByRole('button', { name: '이름으로 찾기' }).click();
     await ops.getByRole('dialog', { name: '명단에서 찾기' }).waitFor();
     await ops.keyboard.press('Escape');
-    await ops.getByRole('button', { name: '휴대폰 연결' }).click();
-    await ops.getByRole('dialog', { name: '휴대폰 연결' }).waitFor();
+    await ops.getByRole('button', { name: '코드 직접 입력', exact: true }).click();
+    await ops.getByRole('dialog', { name: '티켓 코드 입력' }).waitFor();
     await ops.keyboard.press('Escape');
-    await ops.getByRole('button', { name: '더 보기' }).click();
-    const more = ops.getByRole('dialog', { name: '더 보기' });
-    await more.getByRole('button', { name: '코드 직접 입력' }).waitFor();
-    await ops.screenshot({ path: path.join(out, 'console-4-more.png') });
+    const header = ops.locator('main');
+    await pickMenu(header, '받기 설정');
+    await ops.getByRole('dialog', { name: '받기 설정' }).waitFor();
+    await ops.screenshot({ path: path.join(out, 'console-4-settings.png') });
     await accessible(ops);
-    await more.getByRole('link', { name: '접수 설정' }).click();
-    await ops.getByRole('heading', { name: '데스크 보드' }).waitFor();
-    await ops.getByRole('link', { name: '← 접수 화면으로' }).click();
+    await ops.keyboard.press('Escape');
+    await pickMenu(header, '출입구 설정');
+    await ops.getByRole('heading', { name: '출입구 설정', level: 1 }).waitFor();
+    await ops.locator('main').getByRole('link', { name: '입장·퇴장' }).click();
     await modes.waitFor();
-    pass('name search, phone link, the more drawer and the setup view are one step away');
+    pass('name search, the typed code, this device\'s settings and the entrance setup are one step away');
 
     const consolePhone = await context({ who: 'manager', width: 390, height: 844 });
     await consolePhone.goto(`${f.baseUrl}/console/events/${f.eventId}/operations`, { waitUntil: 'networkidle' });
@@ -249,7 +281,7 @@ async function main() {
     await laptop.getByRole('group', { name: '찍으면 처리할 일' }).getByRole('button', { name: '퇴장' }).click();
     await laptop.waitForLoadState('networkidle');
     await laptop.getByRole('group', { name: '찍으면 처리할 일' }).getByRole('button', { name: '퇴장', pressed: true }).waitFor();
-    await phone.goto(poster, { waitUntil: 'networkidle' });
+    await phone.goto(posterOf(laptop), { waitUntil: 'networkidle' });
     await phone.getByRole('heading', { name: '퇴장하실 분을 확인할게요' }).waitFor();
     await typed(phone, people[0], '퇴장');
     await phone.getByText('퇴장했습니다').waitFor();
@@ -259,9 +291,9 @@ async function main() {
     await laptop.getByRole('group', { name: '찍으면 처리할 일' }).getByRole('button', { name: '입장' }).click();
     await laptop.waitForLoadState('networkidle');
     await laptop.getByRole('group', { name: '찍으면 처리할 일' }).getByRole('button', { name: '입장', pressed: true }).waitFor();
-    pass('one switch on the desk turns every scan into an exit and back');
+    pass('one switch takes the desk screen to the exit and back');
 
-    await ops.getByRole('button', { name: '안내판 인쇄', exact: true }).click();
+    await pickMenu(header, '안내판 인쇄');
     await ops.getByRole('dialog').getByRole('button', { name: '인쇄하기' }).waitFor();
     await ops.screenshot({ path: path.join(out, 'ops-1-poster.png') });
     await ops.emulateMedia({ media: 'print' });
@@ -310,8 +342,8 @@ async function main() {
     await noOverflow(before_); await accessible(before_);
     await before_.screenshot({ path: path.join(out, 'console-6-before.png') });
     await before_.getByRole('button', { name: '행사 시작', exact: true }).click();
-    await before_.getByText('시작하면 준비 단계로 되돌릴 수 없습니다.', { exact: false }).waitFor();
-    await before_.getByRole('button', { name: '행사 시작', exact: true }).click();
+    await (await atStep(before_, 'live')).getByText('준비 단계로 되돌릴 수 없습니다.', { exact: false }).waitFor();
+    await pressStep(before_, 'live', '행사 시작');
     await before_.getByRole('group', { name: '찍으면 처리할 일' }).waitFor();
     assert.equal((await f.harness.database.query('SELECT payload FROM events WHERE id=$1', [f.eventId])).rows[0].payload.stage, 'LIVE');
     pass('before the event the screen starts it after one confirmation');
