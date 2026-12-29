@@ -96,6 +96,8 @@ test('published attendee appearance remains event-local, including non-white cho
   const home = read('event/[slug]/home/home.module.css');
   // Reopened 2026-11-20: the ground is the attendee surface's --ev-ground; the chosen color still rides --home-background-color.
   assert.match(home, /background: var\(--ev-ground, var\(--home-background-color\)\)/u);
+  // 2026-12-30: one ground for the whole screen. The panel used to paint white under a grey top bar and to stand taller than the phone.
+  assert.doesNotMatch(home.match(/\.tabPanel \{[^}]*\}/u)[0], /background|min-height/u);
   assert.match(home, /var\(--home-viewport-height\)/u);
   assert.doesNotMatch(read('globals.css'), /--home-background-color:/u);
   assert.match(read('tokens.css'), /--ref-navy: #2E3D5B;/u);

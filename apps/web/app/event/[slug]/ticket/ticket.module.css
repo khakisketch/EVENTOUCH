@@ -291,7 +291,7 @@
   width: 26px;
   height: 26px;
   border-radius: 50%;
-  background: var(--ev-ground, var(--home-background-color));
+  background: var(--attendee-ground, var(--ev-ground, var(--home-background-color)));
 }
 
 .tear i:first-child { left: -13px; }
