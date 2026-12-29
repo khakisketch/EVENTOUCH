@@ -16,7 +16,7 @@ const INPUT = { nowMs: Date.now(), blocked: undefined, busy: false, messagesLock
 /** 서버에 남은 기록을 화면이 읽는 그대로: 줄의 상태, 한 사람의 결과와 까닭, 한 문장. */
 const shown = (message) => {
   const campaign = parseCampaign(message);
-  const [person] = sentPeople(campaign);
+  const [person] = sentPeople(campaign, INPUT.nowMs);
   return { row: sentRow(campaign, INPUT, new Set()).pill.label, person: person.pill.label, why: person.why, story: sentStory(campaign, { nowMs: INPUT.nowMs, blocked: undefined, autoReady: true, everyone: new Set(), editable: true }) };
 };
 
@@ -71,7 +71,7 @@ test('결과 새로고침: 도착 확인(4000)만 「도착」이고, 아직이�
   const waiting = memoryDb(accepted());
   await resolveDelivery(waiting, providerFor({ messageId: 'M1', status: 'SENDING' }), 'e-1', { campaignId: 'msg-1' });
   assert.equal(waiting.state.payload.messages[0].status, 'SENDING');
-  assert.deepEqual([shown(waiting.state.payload.messages[0]).row, shown(waiting.state.payload.messages[0]).person], ['보내는 중', '도착 확인 중']);
+  assert.deepEqual([shown(waiting.state.payload.messages[0]).row, shown(waiting.state.payload.messages[0]).person], ['도착 확인 중', '도착 확인 중']);
 });
 
 test('결과 새로고침: 다른 캠페인은 조회하지 않고, 공급사 미연결이면 아무것도 바꾸지 않는다', async () => {

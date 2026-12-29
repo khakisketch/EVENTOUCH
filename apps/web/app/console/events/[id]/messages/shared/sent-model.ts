@@ -14,6 +14,8 @@ type Blocked = { reason: string; missing: number };
 
 /** 통신사가 알려 준 도착만 도착으로 센다. 예전 기록에는 어디로 보냈는지가 없다. */
 const provesArrival = (campaign: Campaign): boolean => campaign.providerKind === "solapi";
+/** 업체가 받아 간 지 사흘이 지나도 도착했다는 답이 없다. 며칠째 「확인 중」이라고 하지 않는다. */
+const noAnswer = (campaign: Campaign, nowMs: number): boolean => nowMs - Date.parse(campaign.sentAt) > 3 * 86_400_000;
 const unmatched = (campaign: Campaign): boolean => campaign.deliveries.some((delivery) => delivery.resultMatchUnconfirmed);
 /** 눌러야 나가는 예약(직접 보내기, 연습). */
 const byHand = (campaign: Campaign): boolean => campaign.simulate || campaign.scheduleMode !== "AUTO";
@@ -75,7 +77,9 @@ function pillOf(campaign: Campaign, input: CampaignActionInput): SentPill {
     case "SENT": return !provesArrival(campaign) ? { tone: "neutral", label: "도착 확인 안 됨" } : { tone: "ok", label: campaign.deliveries.length > 1 ? "모두 도착" : "도착" };
     case "SENDING": case "ACCEPTED": case "PARTIAL":
       if (failed) return { tone: "danger", label: `${people(failed)} 실패` };
-      return campaign.status === "PARTIAL" ? { tone: "danger", label: "일부 실패" } : { tone: "info", label: campaign.genericTransport ? "보냄" : "보내는 중" };
+      if (campaign.status === "PARTIAL") return { tone: "danger", label: "일부 실패" };
+      if (campaign.genericTransport) return { tone: "info", label: "보냄" };
+      return noAnswer(campaign, input.nowMs) ? { tone: "neutral", label: "도착 확인 안 됨" } : { tone: "info", label: "도착 확인 중" };
     case "FAILED": return { tone: "danger", label: "실패" };
     default: return { tone: "wait", label: "확인 필요" };
   }
@@ -135,7 +139,7 @@ export function pressedAnswer(campaign: Parameters<typeof sentAnswer>[0]): { tex
 const stoppedBefore = (campaign: Campaign): boolean => campaign.status === "FAILED" && (campaign.alimtalkUnsupported || campaign.mmsUnsupported || campaign.recipientChangeCount > 0
   || campaign.smsTextProblemCount > 0 || campaign.smsTextProblemUnknown || campaign.ticketLinkProblemCount > 0 || campaign.ticketLinkProblemUnknown);
 
-function resultLine(campaign: Campaign): string {
+function resultLine(campaign: Campaign, nowMs: number): string {
   const all = campaign.deliveries.length;
   const failed = campaign.deliveries.filter((delivery) => delivery.status === "FAILED").length;
   if (campaign.genericTransport) {
@@ -147,8 +151,9 @@ function resultLine(campaign: Campaign): string {
   const rest = all - arrived - failed;
   if (arrived === all) return `${people(all)}${all > 1 ? " 모두" : ""}에게 도착했습니다.`;
   if (failed === all) return `${people(all)}${all > 1 ? " 모두" : ""}에게 도착하지 못했습니다.`;
-  if (!arrived && !failed) return `${people(all)}에게 보냈고, 도착했는지 확인하고 있습니다.`;
-  return `${people(all)} 중 ${[arrived ? `${people(arrived)} 도착` : "", failed ? `${people(failed)} 실패` : "", rest ? `${people(rest)} 확인 중` : ""].filter(Boolean).join(", ")}.`;
+  const late = noAnswer(campaign, nowMs);
+  if (!arrived && !failed) return late ? `${people(all)}에게 보냈지만, 도착했다는 답을 아직 받지 못했습니다.` : `${people(all)}에게 보냈고, 도착했는지 확인하고 있습니다.`;
+  return `${people(all)} 중 ${[arrived ? `${people(arrived)} 도착` : "", failed ? `${people(failed)} 실패` : "", rest ? `${people(rest)} ${late ? "도착 확인 안 됨" : "확인 중"}` : ""].filter(Boolean).join(", ")}.`;
 }
 
 /** 도착했는지 발송 업체에 물어볼 수 있다(「도착 결과 확인」 버튼이 있다). */
@@ -181,7 +186,7 @@ export function sentStory(campaign: Campaign, input: { nowMs: number; blocked: B
     case "SENT": if (!provesArrival(campaign)) return "예전 기록이라 실제로 도착했는지 알 수 없습니다. 발송 업체의 발송 내역에서 확인해 주세요.";
   }
   if (stoppedBefore(campaign)) return "아무에게도 보내지 않았습니다.";
-  return campaign.deliveries.length ? resultLine(campaign) : "";
+  return campaign.deliveries.length ? resultLine(campaign, input.nowMs) : "";
 }
 
 export type SentNote = { key: string; text: string; /** 누를 곳. */ link?: "tickets" | "roster" };
@@ -266,7 +271,7 @@ export type SentPerson = {
 };
 
 /** 받는 사람과 그 결과. 실패한 사람, 확인할 사람, 도착한 사람 차례다. */
-export function sentPeople(campaign: Campaign): SentPerson[] {
+export function sentPeople(campaign: Campaign, nowMs: number): SentPerson[] {
   const waiting = campaign.status === "SCHEDULED" || campaign.status === "SIMULATED" || campaign.status === "NEEDS_CONNECTION" || campaign.status === "CANCELLED";
   const order = (person: SentPerson): number => (person.pill?.tone === "danger" ? 0 : person.pill?.tone === "wait" ? 1 : person.pill?.tone === "neutral" ? 2 : person.delivery.status === "SENT" ? 4 : 3);
   return campaign.deliveries.map((delivery, index): SentPerson => {
@@ -278,7 +283,7 @@ export function sentPeople(campaign: Campaign): SentPerson[] {
       if (stoppedBefore(campaign)) return { tone: "neutral", label: "보내지 않음" };
       if (delivery.status === "FAILED") return { tone: "danger", label: campaign.genericTransport ? "접수 안 됨" : "실패" };
       if (campaign.genericTransport) return delivery.status === "ACCEPTED" ? { tone: "info", label: "접수됨" } : { tone: "wait", label: "확인 필요" };
-      if (delivery.status === "SENDING" || delivery.status === "ACCEPTED") return { tone: "info", label: "도착 확인 중" };
+      if (delivery.status === "SENDING" || delivery.status === "ACCEPTED") return noAnswer(campaign, nowMs) ? { tone: "neutral", label: "도착 확인 안 됨" } : { tone: "info", label: "도착 확인 중" };
       return delivery.status === "SENT" ? { tone: "ok", label: "도착" } : { tone: "wait", label: "확인 필요" };
     })();
     return {

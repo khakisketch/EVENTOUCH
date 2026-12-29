@@ -117,10 +117,10 @@ export default function SentDetail({ campaign, eventId, event, everyone, input, 
     : otherHistoryReceipt && !messagesLocked ? "다른 일의 처리 결과를 먼저 확인해야 누를 수 있습니다. 이 창을 닫으면 화면 위쪽에 있습니다." : undefined;
   const kakao = campaign.channel === "ALIMTALK";
   const filled = filledWords(campaign, event);
-  const people = sentPeople(campaign);
+  const people = sentPeople(campaign, input.nowMs);
   const trouble = people.filter((person) => person.pill?.tone === "danger" || person.pill?.tone === "wait").length;
-  // 예약은 「받는 사람」 줄을 누르면 고른 사람이 보인다. 한 사람에게 보냈으면 이름과 결과가 위에 이미 있다.
-  const said = people.length === 0 || (people.length === 1 && !trouble && people[0].pill?.tone !== "neutral");
+  // 예약은 「받는 사람」 줄을 누르면 고른 사람이 보인다. 한 사람에게 보냈으면 이름과 결과가 위에 이미 있다(직접 확인해 적은 것만 따로 보인다).
+  const said = people.length === 0 || (people.length === 1 && !trouble && !people[0].delivery.manualProviderReview);
   const names = editable || said ? null : <People campaign={campaign} people={people} trouble={trouble} locked={messagesLocked || otherHistoryReceipt || busyAction !== null} hidden={messagesLocked} check={check} />;
 
   return (

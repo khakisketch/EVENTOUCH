@@ -82,7 +82,7 @@ test('왼쪽 메뉴의 숫자를 누르고 오면 확인할 것만 보이고, �
 test('줄에는 이름·받는 사람·때·상태 하나만 보인다', () => {
   assert.deepEqual([label(DUE), label(SOON), label(LATER), label(DONE), label(HALF)], ['아직 안 보냄', '예약', '예약', '모두 도착', '1명 실패']);
   assert.equal(label(DUE, { blocked: { reason: 'NO_PUBLIC_ORIGIN', missing: 0 } }), '확인 필요');
-  assert.deepEqual([label(record('x', 'SENDING')), label(record('x', 'ACCEPTED', { genericTransport: true, providerKind: 'http' }))], ['보내는 중', '보냄'], '받았다는 답을 도착이라고 하지 않는다');
+  assert.deepEqual([label(record('x', 'SENDING')), label(record('x', 'ACCEPTED', { genericTransport: true, providerKind: 'http' }))], ['도착 확인 중', '보냄'], '받았다는 답을 도착이라고 하지 않는다');
   assert.equal(label(record('x', 'SENT', { providerKind: '' })), '도착 확인 안 됨');
   assert.deepEqual([label(record('x', 'SIMULATED')), label(record('x', 'SCHEDULED', { simulate: true, scheduled: LATER.scheduled })), label(record('x', 'CANCELLED'))], ['연습', '연습 예약', '취소함']);
   assert.equal(label(record('x', 'SENDING', { submissionUnconfirmed: true })), '보냈는지 확인 필요');
@@ -146,12 +146,19 @@ test('보낼 수 없는 까닭과 할 일을 덧붙인다', () => {
 });
 
 test('실패한 사람이 먼저 나오고, 서버가 멈춘 것은 실패라고 하지 않는다', () => {
-  assert.deepEqual(sent.sentPeople(HALF).map((one) => [one.name, one.pill.label, one.why]), [['임도윤', '실패', '없는 번호'], ['황다은', '도착 확인 중', ''], ['강수아', '도착', '']]);
-  assert.deepEqual(sent.sentPeople(SOON).map((one) => one.pill), [null, null, null], '아직 보내지 않은 예약은 이름만');
-  assert.equal(sent.sentPeople(record('x', 'FAILED', { recipientChangeCount: 1 }))[0].pill.label, '보내지 않음');
-  assert.equal(sent.sentPeople(record('x', 'SENT', { providerKind: '' }))[0].pill.label, '도착 확인 안 됨');
-  const why = (error, statusCode) => sent.sentPeople(record('x', 'FAILED', { deliveries: [{ participantId: 'p0', name: '강수아', status: 'FAILED', error, statusCode }] }))[0].why;
+  assert.deepEqual(sent.sentPeople(HALF, NOW).map((one) => [one.name, one.pill.label, one.why]), [['임도윤', '실패', '없는 번호'], ['황다은', '도착 확인 중', ''], ['강수아', '도착', '']]);
+  assert.deepEqual(sent.sentPeople(SOON, NOW).map((one) => one.pill), [null, null, null], '아직 보내지 않은 예약은 이름만');
+  assert.equal(sent.sentPeople(record('x', 'FAILED', { recipientChangeCount: 1 }), NOW)[0].pill.label, '보내지 않음');
+  assert.equal(sent.sentPeople(record('x', 'SENT', { providerKind: '' }), NOW)[0].pill.label, '도착 확인 안 됨');
+  // 업체가 받아 간 지 사흘이 지나도 답이 없으면 며칠째 「확인 중」이라고 하지 않는다.
+  const took = (dispatchedAt) => record('x', 'SENDING', { dispatchedAt }), days = (n) => new Date(NOW - n * 86_400_000).toISOString();
+  const said = (one) => [label(one), story(one), sent.sentPeople(one, NOW)[0].pill.label];
+  assert.deepEqual([said(took(days(2.9))), said(took(''))], Array(2).fill(['도착 확인 중', '3명에게 보냈고, 도착했는지 확인하고 있습니다.', '도착 확인 중']));
+  assert.deepEqual(said(took(days(8))), ['도착 확인 안 됨', '3명에게 보냈지만, 도착했다는 답을 아직 받지 못했습니다.', '도착 확인 안 됨']);
+  assert.equal(story({ ...HALF, sentAt: days(8) }), '3명 중 1명 도착, 1명 실패, 1명 도착 확인 안 됨.');
+  const why = (error, statusCode) => sent.sentPeople(record('x', 'FAILED', { deliveries: [{ participantId: 'p0', name: '강수아', status: 'FAILED', error, statusCode }] }), NOW)[0].why;
   assert.deepEqual([why('차단', '3113'), why('등록되지 않은 발신번호입니다', ''), why('', '')], ['번호도용문자차단서비스', '발신번호 미등록', '사유 미확인'], '실패는 까닭을 사람 말로');
+  assert.deepEqual([why('Forbidden', ''), why('허용되지 않은 IP입니다 (Forbidden)', '')], ['발송 업체가 받지 않았습니다 (Forbidden)', '허용되지 않은 IP입니다 (Forbidden)'], '영어 부호만 보이지 않는다');
 });
 
 test('누른 뒤의 말: 받았다는 답을 도착이라고 하지 않는다', () => {

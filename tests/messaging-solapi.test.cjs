@@ -713,6 +713,12 @@ test('a-404-group-read-is-an-explicit-not-found', async () => {
   assert.equal(result.status, 404);
 });
 
+test('a refusal keeps the reason Solapi words for people, and its code only when there is no wording', async () => {
+  const refused = async (body) => (await solapi.createSolapiProvider(config({ host: 'https://solapi.test' }), { fetchImpl: stubFetch({ '': { status: 403, body } }).fetchImpl }).groupMessages('G-1')).error;
+  assert.equal(await refused({ errorCode: 'Forbidden', errorMessage: '허용되지 않은 IP입니다.' }), '허용되지 않은 IP입니다.');
+  assert.equal(await refused({ errorCode: 'Forbidden' }), 'Forbidden');
+});
+
 test('a-429-group-read-stays-a-retryable-unknown', async () => {
   const { fetchImpl } = stubFetch({ '': { status: 429, body: { errorCode: 'TooManyRequests' } } });
   const provider = solapi.createSolapiProvider(config({ host: 'https://solapi.test' }), { fetchImpl });

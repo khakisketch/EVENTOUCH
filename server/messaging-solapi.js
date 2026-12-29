@@ -215,7 +215,8 @@ function createSolapiProvider(config, { fetchImpl = globalThis.fetch, timeoutMs 
           reason: absent ? 'NOT_FOUND' : response.status === 429 ? 'RATE_LIMITED' : 'PROVIDER_REJECTED',
           status: response.status,
           retryAfterSeconds: Number(response.headers && response.headers.get && response.headers.get('x-retry-after')) || null,
-          error: (payload && (payload.message || payload.errorCode)) || `발송 업체가 요청을 거절했습니다 (${response.status})`,
+          // 솔라피는 까닭을 errorMessage에, 부호를 errorCode에 준다: 부호만 적으면 운영자가 무엇을 고칠지 모른다.
+          error: (payload && (payload.errorMessage || payload.message || payload.errorCode)) || `발송 업체가 요청을 거절했습니다 (${response.status})`,
           payload,
         };
       }

@@ -345,14 +345,20 @@ const koreaLocal = (instant: string): string => {
   return Number.isFinite(at) ? new Date(at + 9 * 3_600_000).toISOString().slice(0, 16) : "";
 };
 
-/** 저장된 메시지의 내용. 알림톡은 지금 승인된 문구로 다시 읽는다. ready = 문구를 다시 고르지 않아도 된다. */
+/** 본문에 그대로 붙어 있는 한 사람의 티켓 주소. */
+const ONE_TICKET = /https?:\/\/[^\s?#]+\/event\/[^\s?#]+\?(?:[\w%.~=-]+&)*ticket=[\w%.~:-]+(?:&[\w%.~=-]+)*/gu;
+
+/**
+ * 저장된 메시지의 내용. 알림톡은 지금 승인된 문구로 다시 읽는다. ready = 문구를 다시 고르지 않아도 된다.
+ * 한 사람의 티켓 주소가 붙은 문자는 받는 사람마다 자기 티켓이 열리는 자리로 바꾼다: 그대로 옮기면 그 티켓이 다른 사람들에게 간다.
+ */
 function wordsFrom(campaign: Campaign, facts: Pick<SendFacts, "templates">): { answers: SendAnswers; ready: boolean } {
   const way = textFamilyChannel(campaign.channel, campaign.imageFileId) as SendWay;
   const template = campaign.templateId ? facts.templates.find((item) => item.id === campaign.templateId) : undefined;
   const kakao = way === "ALIMTALK";
   const usable = Boolean(template && !template.archived && (!kakao || template.solapiTemplateId));
   const answers: SendAnswers = {
-    ...emptyAnswers(), way, label: plainTitle(campaign.title), body: kakao && usable && template ? template.body : campaign.body, fields: campaign.variables,
+    ...emptyAnswers(), way, label: plainTitle(campaign.title), body: kakao ? (usable && template ? template.body : campaign.body) : campaign.body.replace(ONE_TICKET, "{{티켓링크}}"), fields: campaign.variables,
     what: kakao ? (usable && template ? template.id : "") : KEPT, templateId: usable && template ? template.id : "",
     photo: way === "MMS" && campaign.imageFileId ? { id: campaign.imageFileId, name: campaign.imageName } : null,
     fallback: kakao ? campaign.smsFallback : null, practice: campaign.simulate ? true : null,
@@ -364,7 +370,10 @@ function wordsFrom(campaign: Campaign, facts: Pick<SendFacts, "templates">): { a
 export function copyStart(campaign: Campaign, facts: SendFacts): { answers: SendAnswers; step: SendStep; note: string } {
   const { answers, ready } = wordsFrom(campaign, facts);
   if (!ready) return { answers: { ...emptyAnswers(), way: answers.way, practice: answers.practice }, step: "what", note: "앞서 보낸 문구는 지금 쓸 수 없어 다시 고릅니다." };
-  const note = campaign.channel === "MMS" && !answers.photo ? "예전 사진이 남아 있지 않아 글만 보냅니다." : answers.body !== campaign.body ? "승인받은 문구가 그사이 바뀌어 지금 문구로 보냅니다." : "";
+  const note = [
+    campaign.channel === "MMS" && !answers.photo ? "예전 사진이 남아 있지 않아 글만 보냅니다." : "",
+    answers.body === campaign.body ? "" : answers.way === "ALIMTALK" ? "승인받은 문구가 그사이 바뀌어 지금 문구로 보냅니다." : "받는 사람마다 자기 티켓이 열리도록 티켓 주소를 바꿨습니다.",
+  ].filter(Boolean).join(" ");
   const field = sendFields(answers, facts).find((item) => !item.value.trim());
   return { answers, step: !answers.body.trim() ? "text" : field ? `field:${field.name}` : "who", note };
 }

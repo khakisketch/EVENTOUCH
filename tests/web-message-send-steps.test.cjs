@@ -243,6 +243,16 @@ test('「이 내용으로 새로 보내기」는 내용만 가져온다: 받는 
   assert.equal(copy(stored({ simulate: true })).practice, true, '연습은 연습으로 이어진다');
 });
 
+test('본문에 붙은 한 사람의 티켓 주소는 새로 보낼 때 받는 사람마다 자기 티켓이 된다', () => {
+  const again = (body, more) => { const { answers, note } = send.copyStart(stored({ body, ...more }), facts); return [answers.body, note]; };
+  const mine = 'https://event.example.test:8443/event/dev-con/ticket?ticket=ET%3Aevent-1%3AT-aB_9-z', told = '받는 사람마다 자기 티켓이 열리도록 티켓 주소를 바꿨습니다.';
+  assert.deepEqual(again(`{{이름}}님, 티켓입니다.\n${mine}\n입구에서 보여 주세요.`), ['{{이름}}님, 티켓입니다.\n{{티켓링크}}\n입구에서 보여 주세요.', told]);
+  for (const one of [mine.replace('/ticket?', '/home?'), `${mine}&registered=1`, mine.replace('?ticket=', '?lang=ko&ticket='), mine.replaceAll('%3A', ':')]) assert.deepEqual(again(`${one}를 눌러 주세요`), ['{{티켓링크}}를 눌러 주세요', told], one);
+  for (const other of ['https://event.example.test/event/dev-con/home', 'https://example.com/ticket?ticket=1', 'https://example.com/event/a?page=2', '{{티켓링크}}']) assert.deepEqual(again(other), [other, ''], other);
+  assert.deepEqual(again(mine, { channel: 'MMS' }), ['{{티켓링크}}', `예전 사진이 남아 있지 않아 글만 보냅니다. ${told}`]);
+  assert.equal(send.editAnswers(stored({ status: 'SCHEDULED', scheduled: '2027-01-05T00:00:00.000Z', body: mine }), facts).body, '{{티켓링크}}', '예약을 고치며 받는 사람을 늘려도 같다');
+});
+
 test('예약 고치기는 예약한 그대로 되살리고, 바꾼 것이 있을 때만 다시 예약한다', () => {
   for (const answers of [take('SMS', 'basic-reminder'), { ...take('ALIMTALK', 'guide', { fields: { 프로그램이름: '기조연설' }, fallback: true }), when: 'date', date: '2027-01-05', time: '09:30' }, { ...take('MMS', '', { ...OWN, photo: { id: 'f1', name: '지도.jpg' }, who: 'pick', ids: ['p1', 'p3'] }), when: 'date', date: '2027-01-05', time: '10:00', practice: true }]) {
     const sent = payload(answers);

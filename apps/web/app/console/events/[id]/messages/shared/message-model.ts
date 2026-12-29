@@ -256,11 +256,12 @@ function parseRecipientChanges(value: unknown, count: number): ChangeDetails | n
 }
 
 // 발송 업체(솔라피) 실패 코드·사유를 운영자가 읽는 말로 바꾼다. 모르는 코드는 업체가 준 사유를 그대로 보여 준다.
+// 사유가 영어 부호뿐이면(「Forbidden」) 무슨 일인지 먼저 말하고, 업체에 물어볼 때 쓰게 부호를 남긴다.
 function failureReasonLabel(statusCode: string, providerReason: string): string {
   if (statusCode === "3113") return "번호도용문자차단서비스";
   if (statusCode === "1061" || /발신\s*번호/.test(providerReason)) return "발신번호 미등록";
   const reason = providerReason.trim();
-  if (reason) return reason;
+  if (reason) return /[가-힣]/.test(reason) ? reason : `발송 업체가 받지 않았습니다 (${reason})`;
   return statusCode ? `발송 업체 코드 ${statusCode}` : "사유 미확인";
 }
 
