@@ -706,7 +706,8 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
         const url = new URL(window.location.href);
         url.searchParams.delete('created');
         const next = url.pathname + (url.searchParams.toString() ? '?' + url.searchParams.toString() : '') + url.hash;
-        window.history.replaceState(null, '', next);
+        // 라우터의 상태를 그대로 넘긴다. null을 넘기면 Next가 진행 중인 이동을 취소해, 그사이에 누른 메뉴가 사라진다.
+        window.history.replaceState(window.history.state, '', next);
       } catch { /* landing still applies */ }
     };
     strip();
@@ -788,7 +789,7 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
           url.searchParams.delete("to");
           url.searchParams.delete("status");
           const next = `${url.pathname}${url.search ? `?${url.searchParams.toString()}` : ""}${url.hash}`;
-          window.history.replaceState(null, "", next);
+          window.history.replaceState(window.history.state, "", next);
         } catch {
           // Entry still applies; only the shareable URL keeps the params.
         }
@@ -833,7 +834,7 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
         url.searchParams.delete("to");
         url.searchParams.delete("status");
         const next = `${url.pathname}${url.search ? `?${url.searchParams.toString()}` : ""}${url.hash}`;
-        window.history.replaceState(null, "", next);
+        window.history.replaceState(window.history.state, "", next);
       } catch {
         // Handoff still applies; only the shareable URL keeps the params.
       }

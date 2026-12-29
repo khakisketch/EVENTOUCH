@@ -32,6 +32,8 @@ test('people chosen on the roster arrive once, without the cancelled and the del
   // /messages/compose?to=<참가자 id, …>: 한 번 읽고 주소에서 지운다.
   assert.match(messages, /params\.get\("to"\)/u);
   assert.match(messages, /history\.replaceState/u, 'the address is cleaned without a navigation');
+  // 2026-12-30: 자료를 읽은 뒤 주소를 정리하는 순간에 Next가 진행 중인 이동을 취소해, 그 전에 누른 메뉴가 사라졌다.
+  assert.doesNotMatch(messages, /replaceState\(null/u, 'cleaning the address keeps a menu press that is already on its way');
   assert.match(messages, /handoffAppliedRef/u, 'applied once per event');
   assert.match(messages, /인계받았습니다/u, 'says how many arrived');
   assert.match(messages, /제외.*\(취소·삭제\)/u, 'and how many were left out');
