@@ -206,6 +206,16 @@ test('an edited page asks before it is left, and a one-question window asks insi
   assert.match(audit, /staying dropped the typed question/);
 });
 
+test('console-audit-proves-one-event-can-be-dressed-without-touching-the-rest', () => {
+  const source = read('scripts/web-console-audit.cjs');
+  assert.ok(source.includes("check('live/event-look'"), 'the look of one event is its own phase');
+  assert.match(source, /a look saved elsewhere was written over without a word/, 'a look saved elsewhere survives');
+  assert.match(source, /words nobody can read on purple are offered/);
+  assert.match(source, /the TV does not wear the chosen background/, 'the real TV page is read, not the preview');
+  assert.match(source, /the phone does not wear the chosen background/, 'the real phone page is read, not the preview');
+  assert.match(source, /looks of removed events stayed/);
+});
+
 test('console-audit-fails-loud-and-keeps-evidence-out-of-the-repo', () => {
   const source = read('scripts/web-console-audit.cjs');
   assert.match(source, /defaultCaptureDir\(`console-unification-\$\{runStamp\(\)\}`\)/, 'captures default to a fresh private per-user leaf outside the repo');

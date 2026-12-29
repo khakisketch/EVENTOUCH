@@ -1938,6 +1938,89 @@ async function main() {
       if (!await link.count() || !(await link.getAttribute('href')).includes('/draws')) throw new Error('programs list does not link to the draws screen');
     }));
 
+    // The look of one event (owner, 2026-12-29): the window behind the card's ⋯ writes that event only, never offers words nobody could
+    // read, says so when another look was saved first, and the venue TV and the phones then show exactly what was chosen.
+    await check('live/event-look', () => onPage({}, async (page, go, context) => {
+      const title = `꾸미기 검증 투표 ${stamp}`, wheelName = `꾸미기 검증 룰렛 ${stamp}`;
+      const looks = async () => (await nowInEvent()).liveStyle;
+      const paint = async (moduleId, style) => run('live.style.save', { scope: 'program', moduleId, expectedRevision: (await looks())?.revision || 0, style });
+      const poll = (await run('module.save', { type: 'poll', title, options: ['가', '나'], pollStyle: 'bar' })).module;
+      await run('module.status', { id: poll.id, status: 'OPEN' });
+      await run('roulette.config.save-reviewed', { create: true, expectedVersion: 0, name: wheelName, status: 'DRAFT', prizes: [{ id: '', label: '합성 기념품', quantity: 3, noReward: false }] });
+      const wheel = (await nowInEvent()).roulettes.find((item) => item.name === wheelName);
+      const openLook = async (name) => {
+        await go('liveBoard');
+        await pickMenu(page.locator('[data-board-card]').filter({ hasText: name }), '화면 꾸미기');
+        return atStep(page, 'event-look');
+      };
+      const swatch = (look, group, name) => look.getByRole('group', { name: group, exact: true }).getByRole('button', { name, exact: true });
+      /** 그 자리에 실제로 칠해진 바탕색. */
+      const behind = (target, x, y) => target.evaluate(([left, top]) => {
+        for (let node = document.elementFromPoint(left, top); node; node = node.parentElement) {
+          const color = getComputedStyle(node).backgroundColor;
+          if (!/^rgba\(.*, 0\)$|^transparent$/.test(color)) return color;
+        }
+        return 'none';
+      }, [x, y]);
+
+      let look = await openLook(title);
+      await swatch(look, '배경', '보라').click();
+      if (!await swatch(look, '글자색', '흰색').count() && !await swatch(look, '글자색', '연노랑').count()) throw new Error('no readable words offered on purple');
+      if (await swatch(look, '글자색', '벽돌색').count() || await swatch(look, '글자색', '검정').count()) throw new Error('words nobody can read on purple are offered');
+      await look.getByLabel('안내 글', { exact: true }).fill('휴대폰으로 골라 주세요');
+      await paint(`roulette:${wheel.id}`, { bgColor: '#cde7ff' });
+      await look.getByRole('button', { name: '저장', exact: true }).click();
+      await look.getByText(/그사이 다른 곳에서/).waitFor();
+      if ((await looks()).programs[poll.id]) throw new Error('a look saved elsewhere was written over without a word');
+      await look.getByRole('button', { name: '저장', exact: true }).click();
+      await look.waitFor({ state: 'detached' });
+      const kept = (await looks()).programs;
+      if (kept[poll.id]?.bgColor !== '#5a1e7a' || kept[poll.id]?.guide !== '휴대폰으로 골라 주세요' || kept[`roulette:${wheel.id}`]?.bgColor !== '#cde7ff') throw new Error(`the look was not kept as chosen: ${JSON.stringify(kept)}`);
+
+      look = await openLook(wheelName);
+      if (await swatch(look, '배경', '하늘색').getAttribute('aria-pressed') !== 'true') throw new Error('the window does not show the look that is in use');
+      await swatch(look, '돌림판', '초록').click();
+      await look.getByLabel('돌리는 버튼의 글', { exact: true }).fill('행운!');
+      ensureCaptureDir(path.join(CAPTURE_DIR, 'live'));
+      await saveShot(page, 'live/event-look.png');
+      await look.getByRole('button', { name: '저장', exact: true }).click();
+      await look.waitFor({ state: 'detached' });
+
+      await run('display.set', { type: 'poll', moduleId: poll.id });
+      const venue = await context.newPage();
+      await venue.goto(`${baseUrl}/screen/${encodeURIComponent(fixture.slug)}`, { waitUntil: 'networkidle', timeout: 30000 });
+      await venue.getByText('휴대폰으로 골라 주세요', { exact: true }).waitFor();
+      const wall = await behind(venue, 4, 300);
+      if (wall !== 'rgb(90, 30, 122)') throw new Error(`the TV does not wear the chosen background: ${wall}`);
+      await saveShot(venue, 'live/event-look-tv.png');
+      await run('display.set', { type: 'idle' });
+
+      const opened = (await nowInEvent()).roulettes.find((item) => item.id === wheel.id);
+      await run('roulette.config.save-reviewed', { id: wheel.id, expectedVersion: opened.version, status: 'OPEN' });
+      const guest = (await nowInEvent()).participants.find((person) => person.status === 'APPROVED' && person.ticket);
+      await onPage({ width: 390, session: null }, async (phone) => {
+        await phone.goto(`${baseUrl}/event/${encodeURIComponent(fixture.slug)}/ticket?ticket=${encodeURIComponent(guest.ticket)}`, { waitUntil: 'networkidle', timeout: 30000 });
+        await phone.goto(`${baseUrl}/event/${encodeURIComponent(fixture.slug)}/home?view=roulette&wheel=${encodeURIComponent(wheel.id)}&from=program`, { waitUntil: 'networkidle', timeout: 30000 });
+        const start = phone.getByRole('button', { name: /^행운!/ });
+        await start.waitFor();
+        const card = await phone.getByRole('list', { name: '룰렛 경품 목록' }).evaluate((node) => {
+          for (let at = node.parentElement; at; at = at.parentElement) { const color = getComputedStyle(at).backgroundColor; if (!/^rgba\(.*, 0\)$/.test(color)) return color; }
+          return 'none';
+        });
+        if (card !== 'rgb(205, 231, 255)') throw new Error(`the phone does not wear the chosen background: ${card}`);
+        const box = await overflow(phone);
+        if (box.scrollWidth > box.innerWidth + 1) throw new Error(`the phone page is ${box.scrollWidth}px wide`);
+        await saveShot(phone, 'live/event-look-phone.png');
+      });
+
+      // A removed event takes its look with it.
+      await run('module.remove', { id: poll.id });
+      const spun = (await nowInEvent()).roulettes.find((item) => item.id === wheel.id);
+      await run('roulette.delete', { id: wheel.id, expectedVersion: spun.version });
+      const left = Object.keys((await looks()).programs || {}).filter((key) => key === poll.id || key === `roulette:${wheel.id}`);
+      if (left.length) throw new Error(`looks of removed events stayed: ${left.join(', ')}`);
+    }));
+
     // The participant's own way to the stamps: 참가자 홈 → 프로그램 → 스탬프 투어.
     const openStampTour = async (page) => {
       await page.locator('nav[aria-label="참가 메뉴"]').getByRole('link', { name: /프로그램/ }).click();
