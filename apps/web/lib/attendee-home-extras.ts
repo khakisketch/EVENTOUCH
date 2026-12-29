@@ -1,12 +1,12 @@
 import { normalizeHomeMenus, type ConfigurableHomeMenu, type HomeMenus, type HomeProgram } from "./attendee-home-menus";
 import { attendeeWheels, wheelState } from "./attendee-wheels";
 
-// 행사 이벤트의 이름과 순서, 그리고 참가자 「프로그램」 화면의 「라이브 이벤트」 목록.
+// 행사 이벤트의 이름과 순서, 그리고 참가자 「프로그램」 화면의 이벤트 목록.
 // 2026-12-23 (소유자): 행사에서 쓰는 이벤트는 홈에 늘어놓지 않고 프로그램 화면 한 곳에 모은다. 지금 열린 것이 먼저, 준비 중·종료가 그다음이다. Nothing here is data of its own: what shows is read from what the operator already controls
 // (the event's feature switches, the published modules and homeMenus.hidden/order); where a row goes is an existing screen.
 
 export type HomeExtraKey = "lucky" | "roulette" | "vote" | "quiz" | "qa" | "survey" | "stamp" | "photo" | "venue" | "board";
-export type HomeExtraIcon = "gift" | "vote" | "quiz" | "qa" | "survey" | "check" | "photo" | "pin" | "board" | "poll" | "info" | "draw";
+export type HomeExtraIcon = "gift" | "vote" | "quiz" | "qa" | "survey" | "check" | "photo" | "pin" | "board" | "poll" | "info" | "draw" | "wheel";
 /** The order the plan lists them in (p107 ⑤~⑭, with the roulette right after the lucky draw); the operator's own order (homeMenus.order) wins over it. */
 export const HOME_EXTRA_KEYS: readonly HomeExtraKey[] = ["lucky", "roulette", "vote", "quiz", "qa", "survey", "stamp", "photo", "venue", "board"];
 
@@ -32,9 +32,9 @@ export const HOME_MENU_LABELS: Record<ConfigurableHomeMenu, string> = {
 /** The menus that sit inside the 참여하기 list: games and the ranked vote, each a home tab. */
 export const PLAY_KEYS = ["lucky", "roulette", "vote", "stamp"] as const;
 export type PlayKey = typeof PLAY_KEYS[number];
-export const PLAY_ROWS: Record<PlayKey, { icon: "gift" | "draw" | "vote" | "check"; title: string; meta: string }> = {
+export const PLAY_ROWS: Record<PlayKey, { icon: "gift" | "wheel" | "vote" | "check"; title: string; meta: string }> = {
   lucky: { icon: "gift", title: HOME_MENU_LABELS.lucky, meta: "내 번호 보기" },
-  roulette: { icon: "draw", title: HOME_MENU_LABELS.roulette, meta: "돌려서 경품 받기" },
+  roulette: { icon: "wheel", title: HOME_MENU_LABELS.roulette, meta: "돌려서 경품 받기" },
   vote: { icon: "vote", title: HOME_MENU_LABELS.vote, meta: "좋아하는 팀 고르기" },
   stamp: { icon: "check", title: HOME_MENU_LABELS.stamp, meta: "부스를 돌며 도장 받기" },
 };
@@ -56,6 +56,13 @@ export function programState(program: Pick<HomeProgram, "status">): ProgramState
   return program.status === "CLOSED" ? "ended" : !program.status || program.status === "OPEN" ? "open" : "waiting";
 }
 export const PROGRAM_STATE_WORD: Record<ProgramState, string> = { open: "", waiting: "준비 중", ended: "종료" };
+
+/** 프로그램 화면에서 이름 아래에 적는 한마디(소유자 2026-12-29): 열려 있으면 지금 할 수 있는 것, 아니면 「준비 중」이나 「종료」. */
+const OPEN_WORDS: Record<string, string> = {
+  lucky: "내 번호 보기", roulette: "지금 돌릴 수 있습니다", vote: "지금 투표할 수 있습니다", stamp: "부스를 돌며 도장 받기",
+  poll: "지금 투표할 수 있습니다", quiz: "지금 풀 수 있습니다", survey: "지금 답할 수 있습니다", qa: "지금 질문할 수 있습니다", board: "지금 글을 남길 수 있습니다", draw: "진행 중",
+};
+const stateLine = (kind: string, state: ProgramState): string => (state === "open" ? OPEN_WORDS[kind] ?? "진행 중" : PROGRAM_STATE_WORD[state]);
 
 /**
  * The modules of a workspace as the console reads them: each with whether the attendee's home would list it (published,
@@ -161,7 +168,7 @@ export function playMenuKeys(homeMenus: HomeMenus | undefined, unavailable: read
   return visibleMenuKeys(homeMenus, [...unavailable, ...(rankedVote ? [] : ["vote"])], PLAY_KEYS);
 }
 
-export type EventRow = { key: string; icon: HomeExtraIcon; title: string; meta: string; href: string; state: ProgramState };
+export type EventRow = { key: string; icon: HomeExtraIcon; title: string; /** 이름 아래 한마디: 지금 할 수 있는 것, 준비 중, 종료. */ meta: string; href: string; state: ProgramState };
 const EVENT_KEYS = HOME_EXTRA_KEYS.filter((key) => key !== "venue");
 const STATE_ORDER: Record<ProgramState, number> = { open: 0, waiting: 1, ended: 2 };
 /** Every row says it was opened from the 프로그램 screen, so the arrow of the screen it opens leads back there. */
@@ -175,7 +182,7 @@ export type LiveQuiz = { title: string; setId?: string };
  * (the lucky number, each roulette by its own name, the team vote, booth stamps). Open ones first, then the waiting and the ended, each in
  * the operator's order (homeMenus.order). Something hidden, unpublished, not opened yet or switched off is absent.
  */
-export function eventRows({ slug, homeMenus, unavailable = [], programs = [], roulettes = [], teamVote = null, liveQuiz = null, quizName = "", boothCount = 0 }: {
+export function eventRows({ slug, homeMenus, unavailable = [], programs = [], roulettes = [], teamVote = null, liveQuiz = null, quizName = "", boothCount = 0, photoCount = 0 }: {
   slug: string;
   homeMenus?: HomeMenus;
   unavailable?: readonly string[];
@@ -189,17 +196,20 @@ export function eventRows({ slug, homeMenus, unavailable = [], programs = [], ro
   /** The operator's quiz menu name, for questions made outside any quiz. */
   quizName?: string;
   boothCount?: number;
+  /** 승인된 행사 사진 수. 사진은 받기가 끝난 뒤에도 볼 수 있어 상태 대신 장수를 적는다. */
+  photoCount?: number;
 }): EventRow[] {
   const base = `/event/${encodeURIComponent(slug)}`;
   // The lucky number itself is not an event: its row follows the draws of this event (none yet → 준비 중), so an event with
   // nothing made never counts one as running.
   const draws = programs.filter((program) => program.type === "draw").map(programState);
   const luckyState: ProgramState = draws.includes("open") ? "open" : !draws.length || draws.includes("waiting") ? "waiting" : "ended";
-  const game = (key: PlayKey, state: ProgramState): EventRow => ({ state, key, icon: PLAY_ROWS[key].icon, title: PLAY_ROWS[key].title, meta: PLAY_ROWS[key].meta, href: `${base}/home?view=${key}&${FROM_PROGRAM}` });
+  const game = (key: PlayKey, state: ProgramState): EventRow => ({ state, key, icon: PLAY_ROWS[key].icon, title: PLAY_ROWS[key].title, meta: stateLine(key, state), href: `${base}/home?view=${key}&${FROM_PROGRAM}` });
+  const programLine = (type: string, state: ProgramState) => (type !== "photo" || state === "waiting" ? stateLine(type, state) : photoCount ? `사진 ${photoCount}장` : state === "open" ? "아직 사진이 없습니다" : PROGRAM_STATE_WORD.ended);
   return visibleMenuKeys(homeMenus, unavailable, EVENT_KEYS).flatMap((key) => {
     const rows: EventRow[] = key === "quiz" ? quizRows(base, programs, liveQuiz, quizName) : programs.filter((program) => PROGRAM_KINDS[program.type ?? ""]?.menu === key).map((program) => ({
       state: programState(program), key: program.id, icon: PROGRAM_KINDS[program.type ?? ""].icon, title: program.title,
-      meta: HOME_MENU_LABELS[key], href: `${base}/engage?program=${encodeURIComponent(program.id)}&${FROM_PROGRAM}`,
+      meta: programLine(program.type ?? "", programState(program)), href: `${base}/engage?program=${encodeURIComponent(program.id)}&${FROM_PROGRAM}`,
     }));
     if (key === "lucky") rows.push(game("lucky", luckyState));
     if (key === "roulette") rows.push(...roulettes.map((wheel): EventRow => ({
@@ -232,12 +242,13 @@ function quizRows(base: string, programs: readonly EventProgram[], liveQuiz: Liv
     const live = id === liveId;
     const only = !id && !live && quiz.questions.length === 1 ? quiz.questions[0] : null;
     const states = quiz.questions.map(programState);
+    const state: ProgramState = live || states.includes("open") ? "open" : states.includes("waiting") ? "waiting" : "ended";
     return {
-      state: live || states.includes("open") ? "open" : states.includes("waiting") ? "waiting" : "ended",
+      state,
       key: only?.id ?? (id ? `quiz:${id}` : "quiz"),
       icon: "quiz",
       title: only?.title ?? ((live && liveQuiz?.title) || quiz.title || HOME_MENU_LABELS.quiz),
-      meta: live ? "지금 푸는 중" : HOME_MENU_LABELS.quiz,
+      meta: live ? "지금 푸는 중" : stateLine("quiz", state),
       href: `${base}/engage?${only ? `program=${encodeURIComponent(only.id)}` : "type=quiz"}&${FROM_PROGRAM}`,
     };
   });
@@ -276,5 +287,6 @@ export function publicEventRows(slug: string, features: unknown, workspace: Reco
     liveQuiz: quizLive ? { title: named(quizLive.setTitle) || quizName, ...(named(quizLive.setId) ? { setId: named(quizLive.setId) } : {}) } : null,
     quizName,
     boothCount: Array.isArray(workspace.booths) ? workspace.booths.length : 0,
+    photoCount: Array.isArray(workspace.photos) ? workspace.photos.filter((photo) => record(photo)?.status === "APPROVED").length : 0,
   });
 }

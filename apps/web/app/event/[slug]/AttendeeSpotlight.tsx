@@ -1,17 +1,22 @@
 "use client";
 
-// 지금 진행 중인 이벤트 알림(owner 2026-12-22: 「참가자 휴대폰을 고르면 참가자 UI에 바로 보이게」).
-// 운영자가 라이브 이벤트 현황에서 「참가자 휴대폰」에 실행하면(attendee.spotlight.set) 참가자 화면 맨 위에 그 이벤트가 크게 뜨고,
-// 「참여하기」 한 번으로 그 이벤트 화면으로 간다. 공개 읽기(/api/public/events/:slug)의 spotlight만 읽는다(참가자에게 이미 공개된 것만,
-// 내리면 null). 보이는 동안 몇 초마다 다시 읽고, 「닫기」는 같은 알림을 작은 줄로 접는다(새로 띄우면 다시 크게).
-// 신청·도착·티켓 찾기처럼 하단 탭이 없는 흐름과, 이미 그 이벤트를 연 화면에는 그리지 않는다.
+// 지금 진행 중인 이벤트 알림(owner 2026-12-22: 「참가자 휴대폰을 고르면 참가자 UI에 바로 보이게」, 2026-12-29: 위쪽이 복잡하지 않게 아래쪽 한 줄).
+// 운영자가 라이브 이벤트 현황에서 「참가자 휴대폰」에 실행하면(attendee.spotlight.set) 참가자 화면 아래쪽에 한 줄이 뜨고, 누르면 그 이벤트
+// 화면으로 간다. 공개 읽기(/api/public/events/:slug)의 spotlight만 몇 초마다 읽는다(참가자에게 이미 공개된 것만, 내리면 null).
+// 프로그램 화면은 첫 줄이 이미 그 이벤트를 말하고, 신청·도착·티켓 찾기는 하던 일이 있어 그리지 않는다. 티켓 화면에도 뜨지 않는다: 입장할 때
+// 보여 주는 QR을 가리면 안 된다.
 
 import { Suspense, useEffect, useState } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { FROM_PROGRAM } from "../../../lib/attendee-home-extras";
+import { iGaParticle } from "../../../lib/korean-particle.cjs";
 import styles from "./attendee-spotlight.module.css";
 
 const POLL_MS = 5000;
+/** 알림이 뜨는 화면: 행사 안내, 홈과 그 안의 화면, 참여. */
+const SCREENS = ["", "/home", "/engage"];
+/** 홈 안에서 티켓이 열리는 자리(신청 정보도 티켓 안에 있다). */
+const TICKET_VIEWS = ["qr", "application"];
 
 type Spotlight = { kind: string; moduleId: string; rouletteId: string; type: string; title: string; status: string; revision: number };
 
@@ -25,31 +30,42 @@ function parse(value: unknown): Spotlight | null {
   return { kind: text("kind"), moduleId: text("moduleId"), rouletteId: text("rouletteId"), type: text("type"), title: text("title"), status: text("status"), revision: Number.isSafeInteger(item.revision) ? Number(item.revision) : 0 };
 }
 
-/** 알림 한 장의 이름·안내·행동과 가는 곳. */
-export function spotlightView(spot: Spotlight, base: string): { kind: string; title: string; action: string; href: string; view: string } {
-  if (spot.kind === "module") {
-    const kind = TYPE_LABEL[spot.type] ?? "이벤트";
-    const open = spot.status === "OPEN";
-    return { kind, title: spot.title || kind, action: open ? (spot.type === "qa" ? "질문하기" : "참여하기") : "결과 보기", href: `${base}/engage?program=${encodeURIComponent(spot.moduleId)}&${FROM_PROGRAM}`, view: `program:${spot.moduleId}` };
-  }
-  if (spot.kind === "quiz") return { kind: "퀴즈", title: spot.title || "퀴즈가 시작되었습니다", action: "퀴즈 풀기", href: `${base}/engage?type=quiz&${FROM_PROGRAM}`, view: "type:quiz" };
-  if (spot.kind === "roulette") return { kind: "모바일 룰렛", title: spot.title || "룰렛을 돌려 경품을 받으세요", action: "룰렛 돌리기", href: `${base}/home?view=roulette&wheel=${encodeURIComponent(spot.rouletteId)}&${FROM_PROGRAM}`, view: `view:roulette:${spot.rouletteId}` };
-  if (spot.kind === "lucky") return { kind: "럭키번호", title: "내 럭키번호를 확인하세요", action: "내 번호 보기", href: `${base}/home?view=lucky&${FROM_PROGRAM}`, view: "view:lucky" };
-  if (spot.kind === "vote") return { kind: "팀 투표", title: spot.status === "OPEN" ? "응원하는 팀에 투표하세요" : "팀 투표 결과", action: spot.status === "OPEN" ? "투표하기" : "결과 보기", href: `${base}/home?view=vote&${FROM_PROGRAM}`, view: "view:vote" };
-  return { kind: "이벤트", title: spot.title, action: "보기", href: `${base}/engage`, view: "" };
+/** 이름이 그 말로 끝나면 문장으로, 아니면 이름만: 「점심 룰렛이 열렸습니다」, 「행운을 잡아라!」. */
+function sentence(title: string, word: string, done: string): string {
+  const name = title || word;
+  return name.endsWith(word) ? `${name}${iGaParticle(name)} ${done}` : name;
 }
 
-function Banner({ slug }: { slug: string }) {
+/** 알림 한 줄의 말과 행동, 가는 곳. view는 그 이벤트를 연 화면의 이름이다. */
+export function spotlightView(spot: Spotlight, base: string): { title: string; action: string; href: string; view: string } {
+  if (spot.kind === "module") {
+    return {
+      title: spot.title || (TYPE_LABEL[spot.type] ?? "이벤트"), action: spot.status !== "OPEN" ? "결과 보기" : spot.type === "qa" ? "질문하기" : "참여하기",
+      href: `${base}/engage?program=${encodeURIComponent(spot.moduleId)}&${FROM_PROGRAM}`, view: `program:${spot.moduleId}`,
+    };
+  }
+  if (spot.kind === "quiz") return { title: sentence(spot.title, "퀴즈", "시작되었습니다"), action: "풀기", href: `${base}/engage?type=quiz&${FROM_PROGRAM}`, view: "type:quiz" };
+  if (spot.kind === "roulette") return { title: sentence(spot.title, "룰렛", "열렸습니다"), action: "돌리기", href: `${base}/home?view=roulette&wheel=${encodeURIComponent(spot.rouletteId)}&${FROM_PROGRAM}`, view: `view:roulette:${spot.rouletteId}` };
+  if (spot.kind === "lucky") return { title: "내 럭키번호를 확인하세요", action: "번호 보기", href: `${base}/home?view=lucky&${FROM_PROGRAM}`, view: "view:lucky" };
+  if (spot.kind === "vote") {
+    const open = spot.status === "OPEN";
+    return { title: spot.title || (open ? "팀 투표가 열렸습니다" : "팀 투표 결과가 나왔습니다"), action: open ? "투표하기" : "결과 보기", href: `${base}/home?view=vote&${FROM_PROGRAM}`, view: "view:vote" };
+  }
+  return { title: spot.title, action: "보기", href: `${base}/engage`, view: "" };
+}
+
+function Line({ slug }: { slug: string }) {
   const path = usePathname() ?? "";
   const params = useSearchParams();
   const [spot, setSpot] = useState<Spotlight | null>(null);
-  const [folded, setFolded] = useState<string | null>(null);
+  /** 이 탭에서 이미 열어 본 알림. */
+  const [opened, setOpened] = useState<string | null>(null);
   const base = `/event/${encodeURIComponent(slug)}`;
-  const foldKey = `eventouch:spotlight:folded:${slug}`;
+  const openedKey = `eventouch:spotlight:opened:${slug}`;
 
   useEffect(() => {
-    try { setFolded(window.sessionStorage.getItem(foldKey)); } catch { /* 저장이 막혀도 알림은 보인다 */ }
-  }, [foldKey]);
+    try { setOpened(window.sessionStorage.getItem(openedKey)); } catch { /* 저장이 막혀도 알림은 보인다 */ }
+  }, [openedKey]);
 
   useEffect(() => {
     let cancelled = false;
@@ -73,38 +89,35 @@ function Banner({ slug }: { slug: string }) {
   }, [slug]);
 
   const rest = path.startsWith(base) ? path.slice(base.length).replace(/\/$/, "") : null;
-  if (!spot || rest === null || !["", "/home", "/program", "/engage", "/ticket"].includes(rest)) return null;
-  const view = spotlightView(spot, base);
-  // 이미 그 이벤트를 연 화면이면 알림을 그리지 않는다.
+  const view = spot ? spotlightView(spot, base) : null;
+  const key = spot ? `${spot.kind}:${spot.moduleId || spot.rouletteId}:${spot.revision}` : "";
   const here = rest === "/engage" ? (params?.get("program") ? `program:${params.get("program")}` : params?.get("type") ? `type:${params.get("type")}` : "")
     : rest === "/home" && params?.get("view") ? `view:${params.get("view")}${params.get("view") === "roulette" ? `:${params.get("wheel") ?? ""}` : ""}` : "";
-  if (view.view && here === view.view) return null;
-  const key = `${spot.kind}:${spot.moduleId}:${spot.revision}`;
-  const isFolded = folded === key;
-  function fold() {
-    setFolded(key);
-    try { window.sessionStorage.setItem(foldKey, key); } catch { /* 이번 화면에서만 접는다 */ }
-  }
+  const onIt = Boolean(view?.view) && here === view?.view;
+  // 한 번 열어 본 이벤트는 다시 알리지 않는다(운영자가 다시 띄우면 새 알림이다). 퀴즈는 문제가 이어지므로 진행하는 동안 남는다.
+  const done = onIt && spot?.kind !== "quiz";
+  useEffect(() => {
+    if (!done) return;
+    setOpened(key);
+    try { window.sessionStorage.setItem(openedKey, key); } catch { /* 이번 화면에서만 기억한다 */ }
+  }, [done, key, openedKey]);
 
-  if (isFolded) {
-    return (
-      <aside className={styles.slim} aria-label="지금 진행 중인 이벤트" data-attendee-spotlight="folded">
-        <a className={styles.slimLink} href={view.href}><span className={styles.dot} aria-hidden="true" />지금 진행 중 · {view.title}<span aria-hidden="true"> ›</span></a>
-      </aside>
-    );
-  }
+  const onTicket = rest === "/home" && TICKET_VIEWS.includes(params?.get("view") ?? "");
+  const shown = view && !onIt && !onTicket && opened !== key && rest !== null && SCREENS.includes(rest) ? view : null;
+  // 틀은 늘 있어야 뒤늦게 뜬 알림을 화면 낭독기가 읽는다.
   return (
-    <aside className={styles.card} aria-labelledby="attendee-spotlight-title" data-attendee-spotlight="open">
-      <p className={styles.kind}><span className={styles.dot} aria-hidden="true" />지금 진행 중 · {view.kind}</p>
-      <p id="attendee-spotlight-title" className={styles.title} role="status">{view.title}</p>
-      <div className={styles.actions}>
-        <a className={styles.go} href={view.href} data-attendee-spotlight-go="">{view.action}</a>
-        <button type="button" className={styles.later} onClick={fold}>나중에</button>
-      </div>
-    </aside>
+    <div role="status">
+      {shown ? (
+        <a className={styles.line} href={shown.href} data-attendee-spotlight="">
+          <span className={styles.dot} aria-hidden="true" />
+          <span className={styles.title}>{shown.title}</span>
+          <span className={styles.go} data-attendee-spotlight-go="">{shown.action}<span aria-hidden="true"> ›</span></span>
+        </a>
+      ) : null}
+    </div>
   );
 }
 
 export default function AttendeeSpotlight({ slug }: { slug: string }) {
-  return <Suspense fallback={null}><Banner slug={slug} /></Suspense>;
+  return <Suspense fallback={null}><Line slug={slug} /></Suspense>;
 }

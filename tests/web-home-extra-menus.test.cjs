@@ -68,7 +68,23 @@ test('the 프로그램 screen lists the events by their own title, each to its e
   assert.equal(href('럭키드로우'), '/event/demo/home?view=lucky&from=program');
   assert.equal(href('룰렛 이벤트'), '/event/demo/home?view=roulette&from=program');
   assert.equal(href('스탬프 투어'), '/event/demo/home?view=stamp&from=program');
-  assert.equal(rows.find((row) => row.title === '투표 하나').meta, '투표/설문', 'the kind is said under the title');
+});
+
+test('under each event stands what can be done there now, and nothing else (owner 2026-12-29)', () => {
+  const lines = (input) => Object.fromEntries(running(input).map((row) => [row.title, row.meta]));
+  assert.deepEqual(lines({ programs: MODULES, roulettes: [{ id: '', name: '', state: 'open' }], teamVote: 'open', boothCount: 2, photoCount: 12 }), {
+    '룰렛 이벤트': '지금 돌릴 수 있습니다', '투표 하나': '지금 투표할 수 있습니다', '투표/설문': '지금 투표할 수 있습니다', '퀴즈 하나': '지금 풀 수 있습니다',
+    '질문 하나': '지금 질문할 수 있습니다', '만족도 하나': '지금 답할 수 있습니다', '스탬프 투어': '부스를 돌며 도장 받기', '사진 하나': '사진 12장', '게시판 하나': '지금 글을 남길 수 있습니다',
+    '럭키드로우': '준비 중',
+  });
+  const photo = (status, photoCount) => lines({ unavailable: ['lucky'], programs: [{ id: 'f', type: 'photo', title: '사진', status }], photoCount })['사진'];
+  assert.deepEqual([photo('OPEN', 0), photo('CLOSED', 3), photo('CLOSED', 0), photo('DRAFT', 0)], ['아직 사진이 없습니다', '사진 3장', '종료', '준비 중'], 'the pictures can still be looked at after the sending ends');
+  assert.equal(lines({ unavailable: ['lucky'], programs: [{ id: 'x', type: 'poll', title: '끝난 투표', status: 'CLOSED' }] })['끝난 투표'], '종료');
+  const counted = plain(extras.publicEventRows('demo', ['photo'], { modules: [{ id: 'f', type: 'photo', title: '사진', status: 'OPEN' }], photos: [{ status: 'APPROVED' }, { status: 'PENDING' }, null] }));
+  assert.equal(counted.find((row) => row.key === 'f').meta, '사진 1장', 'a photo still waiting for the operator is not counted');
+  const page = read('app/event/[slug]/program/page.tsx');
+  assert.match(page, /<AttendeeListRow key=\{event\.key\} large icon=\{event\.icon\} title=\{event\.title\} meta=\{event\.meta\} href=\{event\.href\} active=\{event\.state === "open"\} \/>/u);
+  assert.doesNotMatch(page, /EventBanner|<h2\b|trailing=/u, 'the top is ← 프로그램 alone and the state stands under the name');
 });
 
 test('open events come first, then the waiting and the ended; nothing hidden or switched off is listed; the operator order wins', () => {
@@ -123,11 +139,11 @@ test('a quiz is one line under its own name from its first question to its end, 
   assert.deepEqual(rows({ liveQuiz: live }), [[set.title, '지금 푸는 중', 'open', list]], 'before the first question');
   assert.deepEqual(rows({ liveQuiz: live, programs: [question('1', 'OPEN')] }), [[set.title, '지금 푸는 중', 'open', list]], 'the question does not take the line over');
   assert.deepEqual(rows({ liveQuiz: live, programs: [question('1', 'CLOSED'), question('2', 'OPEN')] }), [[set.title, '지금 푸는 중', 'open', list]]);
-  assert.deepEqual(rows({ programs: [question('1', 'CLOSED'), question('2', 'CLOSED'), question('3', 'CLOSED')] }), [[set.title, '퀴즈', 'ended', list]], 'one ended line, not three');
+  assert.deepEqual(rows({ programs: [question('1', 'CLOSED'), question('2', 'CLOSED'), question('3', 'CLOSED')] }), [[set.title, '종료', 'ended', list]], 'one ended line, not three');
   const other = { id: 's2', title: '마무리 퀴즈' };
-  assert.deepEqual(rows({ liveQuiz: { title: other.title, setId: 's2' }, programs: [question('1', 'CLOSED'), question('9', 'OPEN', other)] }), [[other.title, '지금 푸는 중', 'open', list], [set.title, '퀴즈', 'ended', list]], 'two quizzes are two lines');
+  assert.deepEqual(rows({ liveQuiz: { title: other.title, setId: 's2' }, programs: [question('1', 'CLOSED'), question('9', 'OPEN', other)] }), [[other.title, '지금 푸는 중', 'open', list], [set.title, '종료', 'ended', list]], 'two quizzes are two lines');
   // Questions outside any quiz: several are one line under the operator's quiz menu name; the public read carries it all.
-  assert.deepEqual(rows({ quizName: '돌발 퀴즈', programs: [question('1', 'CLOSED', null), question('2', 'OPEN', null)] }), [['돌발 퀴즈', '퀴즈', 'open', list]]);
+  assert.deepEqual(rows({ quizName: '돌발 퀴즈', programs: [question('1', 'CLOSED', null), question('2', 'OPEN', null)] }), [['돌발 퀴즈', '지금 풀 수 있습니다', 'open', list]]);
   const read2 = plain(extras.publicEventRows('demo', ['quiz'], { quizConfig: { menuTitle: '돌발 퀴즈' }, quizLive: { active: true, phase: 'QUESTION', setId: 's1', setTitle: set.title }, modules: [question('1', 'CLOSED'), question('2', 'OPEN'), question('3', 'CLOSED', null)] }));
   assert.deepEqual(read2.map((row) => [row.title, row.state]), [[set.title, 'open'], ['문제 3', 'ended']]);
 });
@@ -166,7 +182,7 @@ test('the inner screens share one menu — 홈 · 행사 안내 · 프로그램 
   assert.match(tabs, /gameView \|\| rest === "\/program" \|\| rest === "\/engage" \? "program"/u, 'an opened event stays under 프로그램, a game too');
   assert.match(tabs, /const gameView = \(PLAY_KEYS as readonly string\[\]\)\.includes\(view\);/u);
   assert.match(read('app/event/[slug]/ui/BottomAction.module.css'), /:global\(body:has\(\[data-home-tabs\]\)\) \.bar \{\s*bottom: calc\(57px/u);
-  assert.match(read('app/event/[slug]/program/page.tsx'), /href=\{`\/event\/\$\{encodeURIComponent\(slug\)\}\/home`\} aria-label="참가자 홈으로 돌아가기"/u);
+  assert.match(read('app/event/[slug]/program/page.tsx'), /<AttendeeTopBar title="프로그램" href=\{`\/event\/\$\{encodeURIComponent\(slug\)\}\/home`\} backLabel="참가자 홈으로 돌아가기" \/>/u);
 });
 
 test('the engage screen opens the section the home asked for and every other entry (the hub, a program link) is unchanged', () => {

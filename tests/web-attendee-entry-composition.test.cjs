@@ -37,7 +37,7 @@ test('the ticket is a pass: banner, a band with state and name, then the QR, the
   const actions = ticket.indexOf('primary={onOpenPlay ?');
   assert.ok(banner > 0 && band > banner && qr > band && actions > qr, 'banner, band, QR, actions in that order');
   assert.ok(ticket.indexOf('{facts}', qr) > qr && ticket.indexOf('{facts}', qr) < actions, 'the facts sit between the QR and the actions');
-  assert.match(ticket, /kicker=\{embedded \? undefined : <h1>모바일 티켓<\/h1>\}/u, 'the heading stays for screen readers and audits; inside the home the header is the h1');
+  assert.match(ticketPage, /<AttendeeTopBar title="모바일 티켓"/u, 'the one line at the top names the screen; the pass repeats no title');
   assert.match(ticket, /<EventFacts slug=\{slug\} context=\{state\.eventContext\} fallbackDate=\{state\.eventDate\} \/>/u);
   assert.match(ticket, /state\.inside \? "in" : "good"/u, 'an entered attendee reads blue');
   for (const tone of ['wait', 'bad', 'in']) {
@@ -95,7 +95,7 @@ test('the registration receipt is a one-time dark line, not a pass panel', () =>
 });
 
 test('the way back is quiet; the next step is the one primary and the recheck is a utility', () => {
-  assert.match(ticketPage, /styles\.returnLink/u);
+  assert.match(ticketPage, /backLabel="참가자 홈으로 돌아가기"/u);
   // Reopened 2026-11-19: with the QR in hand the content link is the primary;
   // the recheck is ghost. Without a QR the recheck is the primary.
   // Reopened 2026-11-20: the content link is alone in the BottomAction bar (a second button would make the bar taller
@@ -103,7 +103,12 @@ test('the way back is quiet; the next step is the one primary and the recheck is
   // Reopened 2026-12-08 (Y7): the next step is 참여하기 (the one hub): in the home it opens the hub in place, on its own address it links to the 프로그램 screen (2026-12-25).
   assert.match(ticket, /<BottomAction label="다음 행동" primary=\{onOpenPlay \? \{ label: "참여하기", onClick: onOpenPlay \} : \{ label: "참여하기", href: `\/event\/\$\{encodeURIComponent\(slug\)\}\/program` \}\} \/>/u);
   assert.doesNotMatch(ticket, /secondary=\{recheckAction\}/u, 'no second button in the bar over the QR');
-  assert.match(ticket, /<EventBanner theme=\{theme\} title=\{state\.eventName\} kicker=\{embedded \? undefined : <h1>모바일 티켓<\/h1>\} compact \/>/u, 'the short strip keeps the whole QR above the bar');
+  // Owner 2026-12-29: the live notice is one line at the bottom of the screen, so the ticket has none: it would lie over the QR at the door.
+  const notice = read('AttendeeSpotlight.tsx');
+  assert.match(notice, /const SCREENS = \["", "\/home", "\/engage"\];/u);
+  assert.match(notice, /const TICKET_VIEWS = \["qr", "application"\];/u);
+  assert.match(notice, /const shown = view && !onIt && !onTicket && /u);
+  assert.match(bannerCss, /\.banner \{[^}]*min-height: 92px;/su, 'the short strip keeps the whole QR above the bar');
 });
 
 test('the application is a numbered sheet: compact heading, facts, sections, a sticky submit', () => {

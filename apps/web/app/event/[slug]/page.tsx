@@ -7,6 +7,7 @@ import { loadVerificationMode } from "../../../lib/verification-mode";
 import { publicRecoveryContact } from "../../../lib/public-recovery-contact";
 import ProductLink from "../../ui/ProductLink";
 import AttendeeSurface from "./ui/AttendeeSurface";
+import AttendeeTopBar from "./ui/AttendeeTopBar";
 import GuideSection from "./GuideSection";
 import GuideAutoRefresh from "./GuideAutoRefresh";
 import GuideVenueCard from "./GuideVenueCard";
@@ -322,16 +323,12 @@ export default async function EventPage({
     <AttendeeSurface as="main" id="main-content" tabIndex={-1} color={accent ?? undefined} className={`${styles.guidePage} public-event-page`}>
       <GuideAutoRefresh slug={slug} renderedAt={Date.now()} />
       <div className={styles.guideBody}>
-        <header className={styles.guideHeader}>
-          {/* The same quiet back arrow as every attendee detail screen; the ticket entry lives in the summary card only. */}
-          <ProductLink variant="ghost" className={styles.guideBack} href={`${guideHref}/home${attendeePreview ? "?preview=attendee" : ""}`} aria-label="참가자 홈으로 돌아가기">
-            <svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none"><path d="M19 12H5m7 7-7-7 7-7" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></svg>
-          </ProductLink>
-          <div><p className={styles.eventName}>행사 안내</p><h1>{event.name}</h1></div>
-        </header>
-        {/* The date, place and the one way in (apply / open my ticket / why it is closed) come first, so the
-            primary entry is inside the first phone screen instead of below the whole schedule. */}
+        <AttendeeTopBar title="행사 안내" href={`${guideHref}/home${attendeePreview ? "?preview=attendee" : ""}`} backLabel="참가자 홈으로 돌아가기" />
+        {/* The event's name, the date, place and the one way in (apply / open my ticket / why it is closed) come first, so the
+            primary entry is inside the first phone screen instead of below the whole schedule. A shared link opens here, so
+            the name is said on the page itself. */}
         <section className={styles.summary} aria-label="행사 정보">
+          <h2 className={styles.eventName}>{event.name}</h2>
           {facts}
           {attendeePreview ? null : registration}
           {intro ? <details className={styles.introDetails}><summary data-disclosure-indicator="">행사 소개</summary><p className={styles.summaryIntro}>{intro}</p></details> : null}

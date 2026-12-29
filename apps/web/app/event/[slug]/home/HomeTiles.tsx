@@ -1,14 +1,14 @@
 "use client";
 
-import { Fragment } from "react";
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { tileOrder, type HomeTile } from "../../../../lib/attendee-home-menus";
+import AttendeeListRow, { AttendeeList } from "../ui/AttendeeListRow";
 import { useNoticeViewer, useStorySeen, type HomeStory } from "./HomeStories";
 import T from "./home-tiles.module.css";
 
-// 참가자 홈 네 칸 (2026-12-23 소유자 그림): 모바일 티켓 · 행사 안내 · 공지사항 · 프로그램. Each carries its one live line: the ticket
-// says in or out, 행사 안내 what it holds (the schedule and the place), the notices how many are new (they open as stories) and
-// 프로그램 how many events are open now. The application itself stays under the ticket.
+// 참가자 홈 네 칸 (2026-12-23 소유자 그림): 모바일 티켓 · 행사 안내 · 공지사항 · 프로그램, 한 줄에 하나씩 (2026-12-29 소유자). Each carries its
+// one live line: the ticket says in or out, 행사 안내 what it holds (the schedule and the place), the notices how many are new (they
+// open as stories) and 프로그램 how many events are open now. The application itself stays under the ticket.
 
 export type HomeEntryState = { state: "in" | "out" | "before" | "other"; label: string };
 
@@ -36,7 +36,8 @@ export default function HomeTiles({ slug, eventName = "", avatar = null, stories
 }) {
   const { seen, remember } = useStorySeen(slug);
   const fresh = stories.filter((story) => !seen.has(story.id)).length;
-  const live = !preview && Boolean(onOpen);
+  // The console's preview and thumbnails are pictures of the rows: nothing to press.
+  const live = !preview && Boolean(onOpen) && Boolean(slug);
   // The 공지사항 tile opens the notices as stories (owner 2026-12-10 「원형 피드를 누르면 나오는 그것처럼」),
   // starting at the first unread one; each one shown counts as read.
   const { show, viewer } = useNoticeViewer(stories, seen, remember, {
@@ -45,82 +46,54 @@ export default function HomeTiles({ slug, eventName = "", avatar = null, stories
     imageSrc: (fileId) => `/api/public/events/${encodeURIComponent(slug)}/files/${encodeURIComponent(fileId)}`,
   });
 
-  const noticeTile = (
-    <Tile
-      id="notice"
-      label="공지사항"
-      icon={<InfoIcon />}
-      note={fresh ? `새 소식 ${fresh}` : stories.length ? `${stories.length}개` : "아직 없어요"}
-      fresh={fresh > 0}
-      disabled={!live}
-      // With notices, the stories; with none, the (empty) notice screen.
-      onClick={(button) => { if (stories.length) show(button); else onOpen?.("notice"); }}
-      buttonRef={(node) => buttonRef?.("notice", node)}
-    />
-  );
   const base = `/event/${encodeURIComponent(slug)}`;
   // The application's own status speaks when it is not a plain confirmed ticket (승인 대기, 대기 명단 …).
-  const ticketNote = entry ? <span className={T.state} data-state={entry.state}>{entry.label}</span>
+  const ticketNote = entry ? entry.label
     : hasTicket ? (application && application !== "참가 확정" ? application : "입장 QR")
       : canApply ? "신청하기" : recoveryBlocked ? "신청 확인" : "내 티켓 찾기";
 
   const tiles: Record<HomeTile, ReactNode> = {
     qr: (
-      <Tile
-        id="qr"
-        label="모바일 티켓"
+      <AttendeeListRow
+        large
+        data-home-tile="qr"
         icon={<TicketIcon />}
-        note={ticketNote}
-        strong={!hasTicket && canApply}
-        disabled={!live}
+        title="모바일 티켓"
+        meta={ticketNote}
+        active={entry?.state === "in" || (!hasTicket && canApply)}
+        picture={!live}
         onClick={() => onOpen?.("qr")}
-        buttonRef={(node) => buttonRef?.("qr", node)}
+        ref={(node) => buttonRef?.("qr", node)}
       />
     ),
     // Both are public pages, so neither needs a ticket.
-    guide: <Tile id="guide" label="행사 안내" icon={<CalendarIcon />} note="일정 · 장소" disabled={!live} href={live && slug ? `${base}${guideQuery}` : undefined} />,
-    notice: noticeTile,
-    program: <Tile id="program" label="프로그램" icon={<ProgramIcon />} note={running ? `${running}개 진행 중` : "라이브 이벤트"} fresh={running > 0} disabled={!live} href={live && slug ? `${base}/program` : undefined} />,
+    guide: <AttendeeListRow large data-home-tile="guide" icon={<CalendarIcon />} title="행사 안내" meta="일정 · 장소" picture={!live} href={`${base}${guideQuery}`} prefetch={false} />,
+    notice: (
+      <AttendeeListRow
+        large
+        data-home-tile="notice"
+        icon={<InfoIcon />}
+        title="공지사항"
+        meta={fresh ? `새 소식 ${fresh}` : stories.length ? `${stories.length}개` : "아직 없어요"}
+        active={fresh > 0}
+        picture={!live}
+        // With notices, the stories; with none, the (empty) notice screen.
+        onClick={(button) => { if (stories.length) show(button); else onOpen?.("notice"); }}
+        ref={(node) => buttonRef?.("notice", node)}
+      />
+    ),
+    program: <AttendeeListRow large data-home-tile="program" icon={<ProgramIcon />} title="프로그램" meta={running ? `${running}개 진행 중` : "라이브 이벤트"} active={running > 0} picture={!live} href={`${base}/program`} prefetch={false} />,
   };
 
   return (
     <>
-      <nav className={T.grid} aria-label="참가 메뉴">
-        {tileOrder(order).map((key) => <Fragment key={key}>{tiles[key]}</Fragment>)}
+      <nav className={T.menu} aria-label="참가 메뉴">
+        <AttendeeList>
+          {tileOrder(order).map((key) => <Fragment key={key}>{tiles[key]}</Fragment>)}
+        </AttendeeList>
       </nav>
       {viewer}
     </>
-  );
-}
-
-function Tile({ id, label, icon, note, fresh = false, strong = false, disabled, onClick, href, buttonRef }: {
-  id: string;
-  label: string;
-  icon: ReactNode;
-  note: ReactNode;
-  fresh?: boolean;
-  /** The note is the thing to do here (신청하기): in the event color, with no dot. */
-  strong?: boolean;
-  disabled: boolean;
-  onClick?: (button: HTMLButtonElement) => void;
-  /** A tile that leaves the home (행사 안내, 프로그램) is a link. */
-  href?: string;
-  buttonRef?: (node: HTMLButtonElement | null) => void;
-}) {
-  const inner = <>
-    {fresh ? <i className={T.dot} aria-hidden="true" /> : null}
-    <span className={T.icon} aria-hidden="true">{icon}</span>
-    <span className={T.label}>{label}</span>
-    <span className={T.note}>{note}</span>
-  </>;
-  const marked = fresh || strong || undefined;
-  if (href !== undefined || !onClick) {
-    return <a className={T.tile} data-home-tile={id} data-fresh={marked} href={disabled ? undefined : href} aria-disabled={disabled || undefined}>{inner}</a>;
-  }
-  return (
-    <button ref={buttonRef} type="button" className={T.tile} data-home-tile={id} data-fresh={marked} disabled={disabled} onClick={(event) => onClick(event.currentTarget)}>
-      {inner}
-    </button>
   );
 }
 

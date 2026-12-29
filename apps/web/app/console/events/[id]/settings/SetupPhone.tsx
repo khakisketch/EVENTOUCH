@@ -21,7 +21,7 @@ const HEIGHT = 700;
 
 export type PhoneDesign = {
   homeStyle: HomeStyle; homeMenus: HomeMenus; accent: string; image: string | null; neutral: boolean;
-  unavailable: ConfigurableHomeMenu[]; hasPrograms: boolean; rankedVote: boolean;
+  unavailable: ConfigurableHomeMenu[]; hasPrograms: boolean; rankedVote: boolean; /** 행사 일시 보기. */ showDay: boolean;
 };
 
 /** 저장된 휴대폰 꾸미기. 한 번도 저장하지 않은 행사는 서버와 같은 처음 값을 쓴다. */
@@ -34,14 +34,14 @@ export function phoneDesign(eventId: string, event: Loose, workspace: Loose, whi
     homeStyle: normalizeHomeStyle(source.homeStyle), homeMenus: normalizeHomeMenus(source.homeMenus), accent: text(source.accent) || "#E76D26",
     image: image?.fileId ? eventFileUrl(eventId, image.fileId) : image?.data ?? null, neutral: workspace.defaultHomeBanner === "neutral",
     unavailable: [...featureUnavailableMenus(features), ...(source.showAnnouncements === false ? ["notice" as const] : [])],
-    hasPrograms: publishedPrograms(workspace.modules, features).length > 0,
+    hasPrograms: publishedPrograms(workspace.modules, features).length > 0, showDay: source.showSchedule !== false,
     rankedVote: Array.isArray(workspace.teams) && workspace.teams.some((team) => text(record(team).id) !== "" && text(record(team).name) !== ""),
   };
 }
 
 type Mark = { key: string; x: number; y: number; label: string };
 type Ring = { key: string; x: number; y: number; w: number; h: number };
-/** 줄 번호가 가리키는 자리: 배너(2), 지금 줄(1), 행사 안내 칸(3·4), 공지사항 칸(5). */
+/** 줄 번호가 가리키는 자리: 배너(2), 행사 이름과 날짜(1), 행사 안내 줄(3·4), 공지사항 줄(5). */
 const PLACES: { target: string; numbers: string[]; ring?: boolean; inside?: boolean }[] = [
   { target: "[data-layout] > section", numbers: ["2"], inside: true },
   { target: "[data-home-guide]", numbers: ["1"] },
@@ -49,8 +49,8 @@ const PLACES: { target: string; numbers: string[]; ring?: boolean; inside?: bool
   { target: "[data-home-tile=notice]", numbers: ["5"], ring: true },
 ];
 
-export default function SetupPhone({ design, eventName, event, workspace, venue, width, numbered = false, label }: {
-  design: PhoneDesign; eventName: string; event: Loose; workspace: Loose; venue: string; width: number; numbered?: boolean; label: string;
+export default function SetupPhone({ design, eventName, event, workspace, width, numbered = false, label }: {
+  design: PhoneDesign; eventName: string; event: Loose; workspace: Loose; width: number; numbered?: boolean; label: string;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [marks, setMarks] = useState<{ numbers: Mark[]; rings: Ring[] }>({ numbers: [], rings: [] });
@@ -83,7 +83,7 @@ export default function SetupPhone({ design, eventName, event, workspace, venue,
       <div ref={ref} className={styles.phoneRoot}>
         <div className={home.homePage} data-attendee-mode={homeLook(design.homeStyle, design.accent).mode} data-home-view="home">
           <AttendeeHomeLanding eventName={eventName} hasTicket keyvisual={design.image} defaultHomeBanner={design.neutral ? "neutral" : "legacy"} homeStyle={design.homeStyle} accent={design.accent} homeMenus={design.homeMenus}
-            unavailable={design.unavailable} rankedVote={design.rankedVote} hasPrograms={design.hasPrograms} venue={venue}
+            unavailable={design.unavailable} rankedVote={design.rankedVote} hasPrograms={design.hasPrograms} showDay={design.showDay}
             event={{ date: text(event.date) || null, start: text(event.start) || null, end: text(event.end) || null }}
             notices={notices.map((item) => ({ id: text(item.id), title: text(item.title), body: text(item.body), pinned: item.pinned === true, at: text(item.at) }))} preview shortViewport />
         </div>

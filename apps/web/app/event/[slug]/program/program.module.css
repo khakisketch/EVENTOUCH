@@ -1,27 +1,8 @@
 /* The attendee 프로그램 screen. Phone first; the body never grows past a
    reading column, and every text container breaks Korean at word boundaries. */
 .page { min-height: var(--attendee-page-min, 100svh); width: 100%; margin: 0 auto; }
-.page > :first-child { width: min(100%, 640px); margin: 0 auto; }
-.body { display: grid; gap: var(--s4); width: min(100%, 640px); margin: 0 auto; padding: var(--s4) var(--s4) var(--s6); }
-
-.head { display: flex; align-items: center; gap: var(--s2); min-width: 0; }
-.head h1 { margin: 0; font-size: var(--text-xl); line-height: var(--lh-tight); word-break: keep-all; }
-.back { display: inline-grid; place-items: center; width: 44px; height: 44px; min-height: 44px; padding: 0 !important; margin-left: calc(var(--s2) * -1); border-radius: 50%; color: var(--ink); }
-
-.card {
-  display: grid;
-  gap: var(--s3);
-  min-width: 0;
-  padding: var(--s4) var(--s4) var(--s4);
-  border-radius: var(--lay-radius, 22px);
-  background: var(--paper);
-  color: var(--ink);
-  box-shadow: 0 8px 22px -16px rgb(16 17 20 / 70%);
-}
-.cardTitle { margin: 0; font-size: var(--text-lg); line-height: var(--lh-tight); word-break: keep-all; }
-
-.events > li + li { border-top: 1px solid var(--line); }
-.empty { margin: 0; color: var(--muted); word-break: keep-all; }
+.body { --attendee-pad: var(--s5); display: flex; flex-direction: column; width: min(100%, 640px); margin: 0 auto; padding: 0 var(--s5) var(--s6); }
+.empty { margin: var(--s4) 0 0; color: var(--muted); word-break: keep-all; }
 
 .brand { display: grid; justify-items: center; gap: 2px; padding: var(--s5) 0 var(--s2); color: var(--muted); }
 .wordmark { font-family: var(--display-font); font-size: var(--text-base, 1rem); font-weight: 800; letter-spacing: -0.05em; color: var(--ink); }

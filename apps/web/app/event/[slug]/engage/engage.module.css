@@ -1,5 +1,8 @@
 .page {
-  display: grid;
+  --attendee-pad: var(--s4);
+  --attendee-pad-top: var(--s4);
+  display: flex;
+  flex-direction: column;
   gap: var(--s4);
   max-width: 720px;
   margin: 0 auto;
@@ -322,6 +325,7 @@
    a comfortable measure; type scale and 44px targets stay untouched. */
 @media (max-width: 480px) {
   .page {
+        --attendee-pad-top: var(--s3);
         padding: var(--s3);
       }
 
@@ -406,8 +410,6 @@
 
 .typeTabs { align-items: center; }
 .typeTab { height: 44px; padding-block: 0; line-height: 1; }
-
-.page { align-content: start; }
 
 /* ---- Reopened 2026-11-19: an activity hub on the event's own ground. The
    published banner names the event, a progress card says how much of the
@@ -515,32 +517,6 @@
 .noticeCard .actions { margin-top: var(--s2); }
 .noticeCard .actions a { color: var(--engage-ink); }
 
-
-
-/* ---- Attendee detail screen (2026-12-08, Y7) ---- */
-/* The quiet detail header shared with the attendee home's screens: back arrow, screen title, event name. */
-.detailHeader {
-  display: grid;
-  grid-template-columns: 44px minmax(0, 1fr) minmax(0, auto);
-  align-items: start;
-  column-gap: var(--s2);
-  min-height: 56px;
-  margin-inline: calc(var(--s2) * -1);
-  padding-block: 6px;
-  border-bottom: 1px solid var(--line);
-  color: var(--engage-ink);
-}
-.backArrow { display: inline-grid; place-items: center; width: 44px; height: 44px; min-height: 44px; padding: 0 !important; border-radius: 50%; color: inherit; }
-/* A long title wraps and is read whole; the back arrow keeps its own 44px column and never moves. */
-.detailTitle { min-width: 0; margin: 0; padding-block: 10px; font-size: var(--text-md); font-weight: 800; letter-spacing: -0.02em; line-height: 1.35; word-break: keep-all; overflow-wrap: anywhere; }
-/* The title is a focus target for a screen reader and the keyboard (not a control), so it carries no ring of its own. */
-.detailTitle:focus { outline: none; }
-.detailEventName { min-width: 0; max-width: 40vw; padding-block: 12px; color: var(--muted); font-size: var(--text-xs); font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; text-align: right; word-break: keep-all; }
-@media (max-width: 480px) {
-  /* On a narrow screen the event name drops under the title instead of squeezing it. */
-  .detailEventName { grid-column: 2 / -1; grid-row: 2; max-width: none; padding-block: 0 8px; text-align: left; }
-}
-
 /* One program: the header (the screen's only heading) names it, so the card keeps only its state line and cannot be folded away. */
 .focusedState { margin: 0 0 var(--s3); }
 .focusedState span[data-state] { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 0 10px; border-radius: var(--r-pill); font-size: var(--text-xs); font-weight: var(--fw-strong); }
@@ -633,13 +609,6 @@
 .optionButton:has(input:disabled) { opacity: 0.6; cursor: not-allowed; }
 
 /* 2026-12-21 시안 16: 목록은 이벤트 한 줄씩, 한 이벤트는 한 화면(큰 선택 카드 + 파란 제출). */
-.detailHeader:has(.backText) { grid-template-columns: auto minmax(0, 1fr); }
-.detailHeader:has(.backText) .detailEventName { grid-column: 2; text-align: left; max-width: none; padding-top: 0; }
-.backArrow:has(.backText) { display: inline-flex; align-items: center; justify-content: flex-start; width: auto; gap: 4px; padding: 0 14px 0 8px !important; border-radius: var(--r-pill); font-weight: var(--fw-strong); }
-.backText { font-size: var(--body); word-break: keep-all; white-space: nowrap; }
-/* 제목 줄 오른쪽 끝의 ⋯(사진 화면). */
-.detailHeader[data-menu] { grid-template-columns: auto minmax(0, 1fr) 48px; }
-.detailMenu { grid-column: 3; grid-row: 1; }
 /* 사진은 상자 없이 화면 폭을 다 쓴다. */
 .moduleCard[data-kind="photo"] { padding: 0; border: 0; border-radius: 0; background: none; }
 .eventRow { list-style: none; margin: 0; padding: 0; }

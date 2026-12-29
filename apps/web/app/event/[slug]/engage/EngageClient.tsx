@@ -14,6 +14,7 @@ import { normalizeHomeStyle } from "../../../../lib/attendee-home";
 import AttendeeIcon, { type AttendeeIconName } from "../AttendeeIcons";
 import AttendeeSurface from "../ui/AttendeeSurface";
 import AttendeeStateMessage from "../ui/AttendeeStateMessage";
+import AttendeeTopBar from "../ui/AttendeeTopBar";
 import AttendeeFieldError from "../ui/AttendeeFieldError";
 import { AttendeeList } from "../ui/AttendeeListRow";
 import AttendeeListRow from "../ui/AttendeeListRow";
@@ -1241,7 +1242,6 @@ export default function EngageClient({ slug }: { slug: string }) {
   const programHref = `/event/${encodeURIComponent(slug)}/program`;
   const backHref = fromPlay ? hubHref : fromProgram ? programHref : `/event/${encodeURIComponent(slug)}/home`;
   const backLabel = fromPlay ? "참여하기로 돌아가기" : fromProgram ? "프로그램으로 돌아가기" : "참가자 홈으로 돌아가기";
-  // The quiet header every attendee detail screen shares: back arrow, the screen's one h1, the event name.
   // 한 이벤트를 연 화면의 뒤로 가기는 그 이벤트를 고른 목록으로 간다: 프로그램 화면, 퀴즈의 문제 목록(?type=), 직접 연 주소는 「라이브 이벤트」 목록.
   const listHref = fromProgram
     ? listType ? `/event/${encodeURIComponent(slug)}/engage?type=${listType}&from=program` : programHref
@@ -1250,18 +1250,6 @@ export default function EngageClient({ slug }: { slug: string }) {
   const keepQuestionEdit = (event: React.MouseEvent) => {
     if (Object.values(editDirty).some(Boolean) && !window.confirm("고치던 질문을 아직 저장하지 않았습니다. 목록으로 가면 고친 내용이 사라집니다.\n\n이동할까요?")) event.preventDefault();
   };
-  const detailHeader = (title: string, eventName: string, backHref: string, backLabel: string, backText?: string, menu?: ReactNode) => (
-    <header className={styles.detailHeader} data-menu={menu ? "" : undefined}>
-      <ProductLink variant="ghost" className={styles.backArrow} href={backHref} aria-label={backLabel} onClick={backText ? keepQuestionEdit : undefined}>
-        <svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none"><path d="M19 12H5m7 7-7-7 7-7" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></svg>
-        {backText ? <span className={styles.backText}>{backText}</span> : null}
-      </ProductLink>
-      <h1 id="engage-screen-title" tabIndex={-1} className={styles.detailTitle}>{title}</h1>
-      {eventName ? <span className={styles.detailEventName}>{eventName}</span> : null}
-      {menu ? <div className={styles.detailMenu}>{menu}</div> : null}
-    </header>
-  );
-
   if (state.kind === "loading") {
     return surface(<>{receiptRecovery}{pendingRecovery}<AttendeeStateMessage kind="info" icon="clock" title="참여 콘텐츠를 불러오고 있습니다." className={styles.state} /></>);
   }
@@ -1276,8 +1264,8 @@ export default function EngageClient({ slug }: { slug: string }) {
     const recoverHref = `/event/${encodeURIComponent(slug)}/ticket/recover`;
     return surface(
       <>
+        <AttendeeTopBar title="참여하기" href={backHref} backLabel={backLabel} />
         {receiptRecovery}{pendingRecovery}
-        {detailHeader("참여하기", state.eventName, backHref, backLabel)}
         <section className={styles.noticeCard}>
           <h2>티켓이 확인되지 않습니다</h2>
           <AttendeeStateMessage kind="info" icon="ticket" title="참여 콘텐츠에는 본인 티켓이 필요합니다.">
@@ -1307,8 +1295,8 @@ export default function EngageClient({ slug }: { slug: string }) {
   if (state.kind === "failed") {
     return surface(
       <>
+        <AttendeeTopBar title="참여하기" href={backHref} backLabel={backLabel} />
         {receiptRecovery}{pendingRecovery}
-        {detailHeader("참여하기", state.eventName, backHref, backLabel)}
         <section className={styles.noticeCard}>
           <h2>참여 콘텐츠를 열 수 없습니다</h2>
           <AttendeeStateMessage kind="error" title={state.message} />
@@ -1526,7 +1514,9 @@ export default function EngageClient({ slug }: { slug: string }) {
   ) : undefined;
   return surface(
     <>
-      {detailHeader(focused ? focused.title : waitingKind ? waitingKind.label : homeKind ? homeKind.label : "라이브 이벤트", state.eventName, focused ? listHref : backHref, focused ? listLabel : backLabel, focused ? listName : undefined, photoMenu)}
+      {focused
+        ? <AttendeeTopBar title={focused.title} titleId="engage-screen-title" href={listHref} backLabel={listLabel} onBack={keepQuestionEdit} menu={photoMenu} />
+        : <AttendeeTopBar title={waitingKind ? waitingKind.label : homeKind ? homeKind.label : "라이브 이벤트"} titleId="engage-screen-title" href={backHref} backLabel={backLabel} />}
       {receiptRecovery}{pendingRecovery}
 
       {notice ? <AttendeeStateMessage kind="info" icon="check" title={notice} /> : null}

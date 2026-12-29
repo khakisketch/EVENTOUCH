@@ -10,8 +10,9 @@ test('public pages keep the top identity without a duplicate identity-only foote
   // compact title, not the home banner; like the home, it carries no separate brand header.
   const guide = read('event/[slug]/page.tsx');
   assert.doesNotMatch(guide, /<HomeHero\b/u, 'the event guide does not inherit the home banner');
-  // Reopened 2026-12-08 (Y7): the event name is the one h1 and "행사 안내" is the line above it, beside one back arrow.
-  assert.match(guide, /<p className=\{styles\.eventName\}>행사 안내<\/p><h1>\{event\.name\}<\/h1>/u, 'the event guide names itself');
+  // Reopened 2026-12-29 (owner 「상단 부분이 너무 복잡해」): the top is ← 행사 안내 alone; the event's name opens the first card.
+  assert.match(guide, /<AttendeeTopBar title="행사 안내"/u, 'the event guide names itself');
+  assert.match(guide, /<section className=\{styles\.summary\} aria-label="행사 정보">\s*<h2 className=\{styles\.eventName\}>\{event\.name\}<\/h2>/u, 'and the event, for whoever opened a shared link');
   assert.doesNotMatch(guide, /public-page-footer/u, 'the event guide has no repeated brand/page-label row');
   // Reopened 2026-12-06 (owner: W74 홈 제외 상속 제거): the register page opens with the event name and a compact title.
   const register = read('event/[slug]/register/page.tsx');
@@ -19,8 +20,7 @@ test('public pages keep the top identity without a duplicate identity-only foote
   assert.doesNotMatch(register, /public-page-footer/u, 'the register page has no repeated brand/page-label row');
   for (const file of ['event/[slug]/ticket/recover/page.tsx']) {
     const source = read(file);
-    assert.match(source, /<header\s+className=(?:"|\{`)public-page-header(?=["\s`])/u, `${file} keeps its orientation header`);
-    assert.match(source, /EVENTOUCH/u);
+    assert.match(source, /<AttendeeTopBar title="내 티켓 찾기"/u, `${file} wears the attendee screens' one line`);
     assert.doesNotMatch(source, /public-page-footer/u, `${file} has no repeated brand/page-label row`);
   }
   assert.doesNotMatch(read('globals.css'), /public-page-footer/u, 'removed footer has no orphan styling');

@@ -1,49 +1,9 @@
-/* 참가자 홈 네 칸 (2026-12-10 소유자 시안): white rounded cards on a quiet grey, icon over label, one live line. */
-.grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--s4);
-  padding: var(--s4) var(--s5) 0;
-  container-type: inline-size;
-}
-.tile {
-  position: relative;
-  /* A grid item with an aspect-ratio does not stretch by default: at 320px the 112px minimum height made it 156px wide and the
-     right column ran past the screen. Stretch it to its column, and let a nowrap note shrink with it. */
-  justify-self: stretch;
-  min-width: 0;
-  display: grid;
-  justify-items: center;
-  align-content: center;
-  gap: var(--s1);
-  aspect-ratio: 1 / 0.72;
-  min-height: 112px;
-  padding: var(--s4) var(--s3);
-  border: 0;
-  border-radius: var(--radius-card);
+/* 참가자 홈 네 칸: 한 줄에 하나씩(AttendeeListRow large). 흰 바탕에서는 줄이 바탕에 그대로 놓이고, 운영자가 고른 바탕색에서는 흰 카드 하나에 담긴다. */
+.menu { padding: var(--s2) var(--s5) 0; }
+
+[data-attendee-mode="a2"] .menu {
+  margin: var(--s4) var(--s4) 0;
+  padding: 0 var(--s4);
+  border-radius: var(--lay-radius, var(--r-card));
   background: var(--paper);
-  color: var(--ink);
-  font: inherit;
-  text-align: center;
-  word-break: keep-all;
-  cursor: pointer;
-  box-shadow: 0 2px 4px color-mix(in srgb, var(--ink) 6%, transparent), 0 10px 24px color-mix(in srgb, var(--ink) 9%, transparent);
-  transition: transform 160ms ease, box-shadow 160ms ease;
 }
-.tile:active:not(:disabled) { transform: scale(.97); box-shadow: 0 1px 3px color-mix(in srgb, var(--ink) 8%, transparent); }
-.tile:disabled, .tile[aria-disabled] { cursor: default; opacity: 1; }
-a.tile { text-decoration: none; }
-.tile:focus-visible { outline: 2px solid var(--ev-accent, var(--ink)); outline-offset: 3px; }
-.icon { display: grid; place-items: center; width: calc(var(--s6) + var(--s2)); height: calc(var(--s6) + var(--s2)); margin-bottom: var(--s1); color: color-mix(in srgb, var(--ink) 72%, var(--paper)); }
-.icon svg { width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-.label { font-size: var(--text-md); font-weight: 600; line-height: 1.3; }
-.note { display: inline-flex; align-items: center; justify-content: center; min-height: 1.4em; max-width: 100%; overflow: hidden; color: var(--muted); font-size: var(--text-xs); line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; }
-.tile[data-fresh] .note { color: var(--ev-accent-ink, var(--ink)); font-weight: 600; }
-/* A small accent dot in the corner: something new since this tab last looked. */
-.dot { position: absolute; top: var(--s3); right: var(--s3); width: var(--s2); height: var(--s2); border-radius: 50%; background: var(--ev-accent, var(--ink)); }
-/* The ticket's in/out word: a filled accent dot while inside, a hollow one before and after. */
-.state { display: inline-flex; align-items: center; gap: var(--s1); }
-.state::before { content: ""; flex: none; width: 7px; height: 7px; border: 1.5px solid currentColor; border-radius: 50%; }
-.state[data-state="in"] { color: var(--ev-accent-ink, var(--ink)); font-weight: 600; }
-.state[data-state="in"]::before { border-color: var(--ev-accent, var(--ink)); background: var(--ev-accent, var(--ink)); }
-@media (prefers-reduced-motion: reduce) { .tile { transition: none; } .tile:active:not(:disabled) { transform: none; } }

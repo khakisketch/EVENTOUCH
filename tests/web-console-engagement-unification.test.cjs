@@ -94,7 +94,7 @@ test('unified-frame: preview landing keeps one h1 per page', () => {
   const landing = read('app/event/[slug]/home/AttendeeHomeLanding.tsx');
   const hero = read('app/event/[slug]/home/HomeHero.tsx');
   assert.match(hero, /const Title = preview \? "h3" : "h1";/, 'heading level follows preview semantics');
-  assert.match(hero, /<Title className=\{L\.title\}>\{title\}<\/Title>/, 'same title class and visual styles in both modes');
+  assert.match(hero, /<Title className=\{nameHidden \? styles\.visuallyHidden : L\.title\}>/, 'same title class and visual styles in both modes');
   assert.match(landing, /<HomeHero\b[^>]*preview=\{preview\}/u, 'the landing passes its preview mode to the banner');
   assert.doesNotMatch(landing + hero, /<h1[\s>]/, 'no literal h1 remains in the shared landing');
   assert.doesNotMatch(landing + hero, /<section[^>]*aria-hidden/, 'preview section stays exposed to assistive technology');

@@ -64,7 +64,7 @@ async function overflow(page) {
   }));
 }
 
-// The owner's picture of 2026-12-23 is the phone home's four tiles: 모바일 티켓 · 행사 안내 · 공지사항 · 프로그램, in two columns.
+// The phone home is the owner's four menus — 모바일 티켓 · 행사 안내 · 공지사항 · 프로그램 (picture of 2026-12-23) — one to a line (2026-12-29).
 // The timetable and place live on 행사 안내, the events on 프로그램 (checked in web-home-extra-menus-audit). Check rendered geometry and navigation against the running API without
 // authorizing any participant or submitting any commands.
 async function attendeeHomeNavigation(page, label, failures, navigate = true) {
@@ -104,13 +104,9 @@ async function attendeeHomeNavigation(page, label, failures, navigate = true) {
   }
   const near = (a, b) => Math.abs(a - b) <= 2;
   if (boxes.some((box) => !box)
-    || boxes.some((box) => box.width < 44 || box.height < 44)
-    || !near(boxes[0].width, boxes[1].width) || !near(boxes[2].width, boxes[3].width) || !near(boxes[0].width, boxes[2].width)
-    || !near(boxes[0].x, boxes[2].x) || !near(boxes[1].x, boxes[3].x)
-    || !near(boxes[0].y, boxes[1].y) || !near(boxes[2].y, boxes[3].y)
-    || boxes[1].x <= boxes[0].x
-    || boxes[2].y <= boxes[0].y) {
-    failures.push(`${label}: expected the four home tiles as two same-width tiles per row (모바일 티켓 · 행사 안내 / 공지사항 · 프로그램)`);
+    || boxes.some((box) => box.height < 80 || !near(box.x, boxes[0].x) || !near(box.width, boxes[0].width))
+    || boxes.some((box, index) => index > 0 && box.y < boxes[index - 1].y + boxes[index - 1].height - 1)) {
+    failures.push(`${label}: expected the four home menus one to a line, each at least 80px high (모바일 티켓 / 행사 안내 / 공지사항 / 프로그램)`);
   }
   const viewport = await page.evaluate(() => ({
     width: window.innerWidth,
@@ -118,8 +114,6 @@ async function attendeeHomeNavigation(page, label, failures, navigate = true) {
     scrollHeight: Math.max(document.documentElement.scrollHeight, document.body.scrollHeight),
   }));
   const banner = await page.getByRole('region', { name: /참가자 홈$/ }).boundingBox();
-  // The floating ticket card may ride over the banner's lower edge, but the
-  // entry grid below it must clear the banner so both stay visible regions.
   const entriesTop = boxes.every(Boolean) ? Math.min(...boxes.map((box) => box.y)) : null;
   if (!banner || entriesTop === null || banner.y + banner.height > entriesTop + 1) {
     failures.push(`${label}: event banner and the entry grid below it must remain separate, visible regions`);

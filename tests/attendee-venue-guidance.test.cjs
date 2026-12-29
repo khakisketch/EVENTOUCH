@@ -69,8 +69,7 @@ async function renderVenue(venue, published, features = ['venue'], program = [],
       if (id === '../../../lib/attendee-home') return attendeeHome;
       if (id === '../../../lib/home-surface') return homeSurface;
       if (id === '../../ui/ProductLink') return { __esModule: true, default: ({ children, ...props }) => jsx.jsx('a', { ...props, children }) };
-      if (id === './home/HomeHero') return { __esModule: true, default: ({ eventName, subtitle }) => jsx.jsxs('section', { children: [jsx.jsx('h1', { children: eventName }), subtitle ? jsx.jsx('p', { children: subtitle }) : null] }) };
-      if (id === './home/home.module.css' || id === './home/home-layouts.module.css') return cssModule();
+      if (id === './ui/AttendeeTopBar') return { __esModule: true, default: ({ title }) => jsx.jsx('h1', { children: title }) };
       if (id === './GuideIcon') return { __esModule: true, default: () => null };
       if (id === '../../../lib/public-event-date') return require('../apps/web/lib/public-event-date.ts');
       if (id === './PublicProgramSchedule') return schedule;

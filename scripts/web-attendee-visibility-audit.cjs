@@ -31,7 +31,7 @@ async function main() {
         const gameLabels = enabled ? ['럭키드로우'] : [];
         await page.goto(`${f.baseUrl}/event/${f.slug}/program`, { waitUntil: 'networkidle' });
         await page.getByRole('heading', { name: '프로그램', exact: true, level: 1 }).waitFor();
-        const listed = (await page.getByRole('region', { name: '라이브 이벤트', exact: true }).getByRole('link').allTextContents()).map(text => text.replace(/\s+/g, ' ').trim());
+        const listed = (await page.getByRole('list', { name: '프로그램', exact: true }).getByRole('link').allTextContents()).map(text => text.replace(/\s+/g, ' ').trim());
         for (const label of ['럭키드로우', '룰렛 이벤트', '투표/설문', '스탬프 투어']) assert.equal(listed.filter(text => text.startsWith(label)).length, gameLabels.includes(label) ? 1 : 0, `${enabled ? 'on' : 'off'}: ${label} in ${listed.join(' | ')}`);
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
         await page.getByRole('link', { name: '참가자 홈으로 돌아가기', exact: true }).click();

@@ -10,7 +10,8 @@ import ContactText from "../ui/ContactText";
 import AttendeeSurface from "../ui/AttendeeSurface";
 import AttendeeSectionHeader from "../ui/AttendeeSectionHeader";
 import { homeLook } from "../../../../lib/attendee-look";
-import { eventPhase, homeGuideLine, type HomeEventTime, type HomeSession } from "../../../../lib/attendee-now";
+import { eventPhase, type HomeEventTime, type HomeSession } from "../../../../lib/attendee-now";
+import { publicEventDate } from "../../../../lib/public-event-date";
 import type { HomeStory } from "./HomeStories";
 import HomeTiles, { type HomeEntryState } from "./HomeTiles";
 import { HomeCustomBlock } from "./HomeBlocks";
@@ -83,9 +84,10 @@ type AttendeeHomeLandingProps = {
   // the organizer's 행사 소개 (the welcome) and the stamp tour, all already on the attendee's screen.
   attendee?: { name: string; status: string | null; reentry?: boolean } | null;
   event?: HomeEventTime;
+  // The operator shows the event's day on the attendee pages (행사 일시 보기).
+  showDay?: boolean;
   notices?: Array<{ id: string; title: string; body: string; pinned?: boolean; color?: string; textColor?: string; at?: string }>;
   intro?: string;
-  venue?: string;
   // The organizer's 참가자 문의처 (or the published venue contact): one quiet line at the bottom, only when set.
   contact?: string;
 };
@@ -104,9 +106,10 @@ export function homeEntries(homeMenus: HomeMenus | undefined, unavailable: HomeO
 
 // One landing, three banner compositions (homeStyle.layout): tile (the plan's keyvisual, about the top
 // third), poster (tall banner) and instagram (slim banner and a feed of approved participant photos).
-// The body is the owner's picture of 2026-12-23: the 지금 line, the four tiles 모바일 티켓 · 행사 안내 · 공지사항 · 프로그램
-// (HomeTiles), the operator's own text items, the organizer's contact and the wordmark. The date, place and timetable live on
-// 행사 안내, the events on 프로그램 and the application under the ticket, none of them again here.
+// 소유자 2026-12-29: 그림 한 장, 행사 이름과 날짜, 네 칸을 한 줄에 하나씩 — 위쪽에는 그것만 둔다. The rest is the owner's picture of
+// 2026-12-23: 모바일 티켓 · 행사 안내 · 공지사항 · 프로그램 (HomeTiles), the operator's own text items, the organizer's contact and
+// the wordmark. The place and timetable live on 행사 안내, the events on 프로그램 and the application under the ticket, none of them
+// again here.
 // The photo-first layout needs approved photos to say anything: a public page with none reads as the
 // tile home, while the console preview keeps the layout and shows where the photos will go.
 export default function AttendeeHomeLanding({
@@ -132,8 +135,8 @@ export default function AttendeeHomeLanding({
   clock = null,
   attendee = null,
   event = { date: null, start: null, end: null },
+  showDay = true,
   notices = [],
-  venue = "",
   contact = "",
   onOpen,
 }: AttendeeHomeLandingProps) {
@@ -159,21 +162,7 @@ export default function AttendeeHomeLanding({
   const entry = entryState(status, clock, event, sessions);
   // The application itself stays confirmed while its holder walks in and out.
   const application = status === "입장 중" || status === "입장 완료" ? "참가 확정" : status;
-  // The line under the keyvisual follows the clock: D-day before, the running session during, a thank-you after.
   const over = Boolean(clock && eventPhase(clock, event, sessions) === "after");
-  const guide = preview ? homeGuideLine(null, event, sessions, venue) : homeGuideLine(clock, event, sessions, venue);
-
-  const hero = (
-    <HomeHero
-      eventName={eventName}
-      homeStyle={homeStyle}
-      layout={layout}
-      keyvisual={keyvisual}
-      defaultHomeBanner={defaultHomeBanner}
-      preview={preview}
-      label={`${eventName} 참가자 홈`}
-    />
-  );
 
   const feed = layout === "instagram" ? (
     <section className={L.feed} aria-label="현장 사진">
@@ -201,14 +190,17 @@ export default function AttendeeHomeLanding({
         switch (key) {
           case "banner":
             return (
-              <Fragment key={key}>
-                {hero}
-                {/* The 지금 line (D-day, the start time, the running session, 행사 종료). */}
-                <p className={L.guideLine} data-home-guide="">
-                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7v5l3 2" /><circle cx="12" cy="12" r="8.5" /></svg>
-                  <span className={L.guideText} data-tone={guide.tone}>{guide.lead ? <b className={L.guideLead}>{guide.lead}</b> : null}{guide.text}</span>
-                </p>
-              </Fragment>
+              <HomeHero
+                key={key}
+                eventName={eventName}
+                homeStyle={homeStyle}
+                layout={layout}
+                keyvisual={keyvisual}
+                defaultHomeBanner={defaultHomeBanner}
+                day={showDay ? publicEventDate(event.date ?? "")?.dayLabel : undefined}
+                preview={preview}
+                label={`${eventName} 참가자 홈`}
+              />
             );
           case "info":
             return (

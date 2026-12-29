@@ -30,12 +30,11 @@ test('the directory opens the live event once per tab, never over a filtered add
   assert.match(read('console/ConsoleShell.tsx'), /if \(pathname !== "\/console"\) takeConsoleAutoEntry\(\);\s*\}, \[pathname\]\)/u);
 });
 
-test('unread notices say 새 소식 N with a dot in the event color (owner 2026-12-23 picture; replaces the 2026-12-14 outline and count badge)', () => {
+test('unread notices say 새 소식 N in the event color, with no badge or dot (owner 2026-12-29 one menu to a line; replaces the 2026-12-14 count badge)', () => {
   const tiles = read('event/[slug]/home/HomeTiles.tsx');
-  assert.match(tiles, /note=\{fresh \? `새 소식 \$\{fresh\}`/u);
-  assert.match(tiles, /\{fresh \? <i className=\{T\.dot\} aria-hidden="true" \/> : null\}/u);
-  const css = read('event/[slug]/home/home-tiles.module.css');
-  assert.match(css, /\.dot \{[^}]*background: var\(--ev-accent/u);
-  assert.doesNotMatch(css + tiles, /data-alert|\.count\b/u);
+  assert.match(tiles, /meta=\{fresh \? `새 소식 \$\{fresh\}`/u);
+  assert.match(tiles, /active=\{fresh > 0\}/u);
+  assert.match(read('event/[slug]/ui/AttendeeListRow.module.css'), /\.row\[data-active\] \.meta \{ color: var\(--ev-accent-ink/u);
+  assert.doesNotMatch(tiles, /data-alert|className=\{T\.(?:dot|count)\}/u);
 });
 

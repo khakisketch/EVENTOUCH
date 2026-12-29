@@ -39,8 +39,8 @@ const TILE_NAME: Record<HomeTile, string> = { qr: "모바일 티켓", guide: "�
 /** 휴대폰 쪽에서 고치는 값. image: undefined = 그대로, null = 뺌. */
 type PhoneLook = { image: EventFile | null; solid: boolean; bannerColor: string; title: string; ground: string; tiles: HomeTile[] };
 
-export default function LookDialog({ eventId, eventName, eventSlug, event, workspace, venue, canPhone, canTv, settling, send, onSaved, onClose }: {
-  eventId: string; eventName: string; eventSlug: string; event: Loose; workspace: Loose; venue: string; canPhone: boolean; canTv: boolean; settling: boolean;
+export default function LookDialog({ eventId, eventName, eventSlug, event, workspace, canPhone, canTv, settling, send, onSaved, onClose }: {
+  eventId: string; eventName: string; eventSlug: string; event: Loose; workspace: Loose; canPhone: boolean; canTv: boolean; settling: boolean;
   send: (command: string, payload: Loose) => Promise<RunOutcome>; onSaved: (done: string) => void; onClose: () => void;
 }) {
   const router = useRouter();
@@ -176,7 +176,7 @@ export default function LookDialog({ eventId, eventName, eventSlug, event, works
             </Field>
             {waiting ? <p className={look.hint}>자세한 설정에서 고쳐 두고 참가자에게 보이지 않은 내용이 있습니다. 저장하면 함께 나갑니다.</p> : null}
           </div>
-          <div className={look.lookPreview}><SetupPhone design={design} eventName={eventName} event={event} workspace={workspace} venue={venue} width={232} label="참가자 휴대폰 미리보기" /></div>
+          <div className={look.lookPreview}><SetupPhone design={design} eventName={eventName} event={event} workspace={workspace} width={232} label="참가자 휴대폰 미리보기" /></div>
         </div>
       ) : (
         <div className={look.look} data-side="tv">

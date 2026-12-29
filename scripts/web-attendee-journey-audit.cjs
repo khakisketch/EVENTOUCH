@@ -126,8 +126,7 @@ async function checkReviewFixes(browser, f, db, w, approved, used, out) {
     assert.notEqual(m.ellipsis, 'ellipsis');
     assert.notEqual(m.nowrap, 'nowrap');
     assert.ok(m.lines > 1.5, `a long title wraps (${m.lines} lines)`);
-    // 2026-12-23: 한 이벤트 화면의 뒤로 가기는 「‹ 라이브 이벤트」 알약이다(44px 이상, 제목 왼쪽의 제 칸).
-    assert.ok(m.arrowX >= 0 && Math.round(m.arrowW) >= 44 && m.arrowRight <= m.titleX, 'the back arrow keeps its own column');
+    assert.ok(m.arrowX >= 0 && Math.round(m.arrowW) >= 48 && m.arrowRight <= m.titleX, 'the back arrow keeps its own column');
     assert.equal(m.overflowX, false);
     assert.match(await title.innerText(), /끝까지 읽혀야 하는 제목 확인용 프로그램 이름 표식$/);
     await page.screenshot({ path: path.join(out, 'engage-long-title-320.png') });
@@ -156,40 +155,32 @@ async function checkReviewFixes(browser, f, db, w, approved, used, out) {
     assert.deepEqual(writes, [], 'reading a publication change sends nothing');
     await context.close();
   }
-  // A long event name wraps whole, never truncated: beside the title from 481px up, below it (home and engage alike) at 320 and 390.
+  // 2026-12-29 (owner 「상단 부분이 너무 복잡해」): every screen opens with one 60px line, ← and its name. The event's own name, however long,
+  // is read whole on the home, on 행사 안내 and on the ticket, and nowhere stretches a screen sideways.
   {
     const eventRow = (await db.query('SELECT payload FROM events WHERE id=$1', [f.eventId])).rows[0];
     const originalName = eventRow.payload.name;
     const longName = '아주 길고 긴 행사 이름이라 한 줄에 다 들어가지 않는 감사 검증 행사 전체 이름 표식';
     eventRow.payload.name = longName;
     await db.query('UPDATE events SET payload=$2::jsonb WHERE id=$1', [f.eventId, JSON.stringify(eventRow.payload)]);
-    for (const width of [320, 390, 481, 520, 700, 1024]) {
+    for (const width of [320, 390, 520, 1024]) {
       const { context, page } = await withTicket(approved, { width, height: 800 });
-      for (const route of ['home?view=notice', 'engage']) {
+      for (const [route, title] of [['home?view=notice', '공지사항'], ['engage', '라이브 이벤트'], ['program', '프로그램'], ['', '행사 안내'], ['ticket', '모바일 티켓']]) {
         await page.goto(`${f.baseUrl}/event/${f.slug}/${route}`, { waitUntil: 'networkidle' });
-        const name = page.locator('[class*="detailEventName"]');
-        await name.waitFor();
-        const m = await name.evaluate((node) => {
-          const style = getComputedStyle(node);
-          const arrow = node.closest('header').querySelector('a, button').getBoundingClientRect();
-          return { fits: node.scrollHeight <= node.clientHeight + 1 && node.scrollWidth <= node.clientWidth + 1, ellipsis: style.textOverflow, nowrap: style.whiteSpace, arrowW: arrow.width, arrowX: arrow.x, overflowX: document.documentElement.scrollWidth > innerWidth };
+        await page.getByRole('heading', { level: 1, name: title, exact: true }).waitFor();
+        const m = await page.locator('[data-attendee-top-bar]').evaluate((bar) => {
+          const box = bar.getBoundingClientRect(); const arrow = bar.querySelector('a, button').getBoundingClientRect();
+          return { top: box.top, height: box.height, children: bar.children.length, arrow: [Math.round(arrow.width), Math.round(arrow.height)], overflowX: document.documentElement.scrollWidth > innerWidth };
         });
-        assert.equal(m.fits, true, `${route}@${width}: event name fully inside its box`);
-        assert.notEqual(m.ellipsis, 'ellipsis');
-        assert.notEqual(m.nowrap, 'nowrap');
-        assert.ok(m.arrowX >= 0 && Math.round(m.arrowW) === 44, `${route}@${width}: arrow keeps its column`);
-        assert.equal(m.overflowX, false, `${route}@${width}: no sideways scroll`);
-        // Under 481px the name sits below the title in both headers; from 481px up it sits beside it.
-        const placed = await page.evaluate(() => {
-          const nameBox = document.querySelector('[class*="detailEventName"]').getBoundingClientRect();
-          const titleBox = document.querySelector('h1').getBoundingClientRect();
-          return { below: nameBox.top >= titleBox.bottom - 1, beside: nameBox.left >= titleBox.right - 1 };
-        });
-        if (width <= 480) assert.equal(placed.below, true, `${route}@${width}: event name below the title`);
-        else assert.equal(placed.beside, true, `${route}@${width}: event name beside the title`);
-        assert.equal((await name.innerText()).replace(/\s+/g, ' ').trim(), longName);
+        assert.deepEqual([m.top, m.height, m.children, m.arrow, m.overflowX], [0, 60, 2, [48, 48], false], `${route || 'guide'}@${width}: one line, ← and the title`);
       }
-      if (width === 520) await page.screenshot({ path: path.join(out, 'detail-header-long-event-520.png') });
+      for (const route of ['home', '', 'ticket']) {
+        await page.goto(`${f.baseUrl}/event/${f.slug}/${route}`, { waitUntil: 'networkidle' });
+        const name = page.locator('main').getByText(longName, { exact: true }).first();
+        await name.waitFor();
+        const m = await name.evaluate((node) => ({ fits: node.scrollHeight <= node.clientHeight + 1 && node.scrollWidth <= node.clientWidth + 1, ellipsis: getComputedStyle(node).textOverflow, overflowX: document.documentElement.scrollWidth > innerWidth }));
+        assert.deepEqual(m, { fits: true, ellipsis: 'clip', overflowX: false }, `${route || 'guide'}@${width}: the event name is read whole`);
+      }
       await context.close();
     }
     eventRow.payload.name = originalName;
@@ -546,7 +537,7 @@ async function main() {
       await page.goto(`${f.baseUrl}/event/${f.slug}/home?view=application`, { waitUntil: 'networkidle' });
       // 2026-12-08 (Y7): ?view=application is the same mobile ticket with its folded 내 신청 정보 opened.
       await page.locator('details[open] > summary', { hasText: '내 신청 정보' }).waitFor();
-      assert.equal(await page.getByRole('button', { name: '참가자 홈으로 돌아가기', exact: true }).evaluate(el => el === document.activeElement), true);
+      assert.equal(await page.evaluate(() => document.activeElement?.id), 'home-screen-title', 'the opened screen is read from its title');
       await page.getByText(state, { exact: true }).waitFor();
       await page.getByText('합성 공개 답변', { exact: true }).waitFor();
       assert.equal(await page.getByText('비공개 답변 표식').count(), 0);

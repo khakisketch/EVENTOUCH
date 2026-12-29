@@ -56,7 +56,7 @@ export default function BottomAction({
   return (
     <>
       {spacer && placement === "screen" ? <BottomActionSpacer withSecondary={Boolean(secondary)} /> : null}
-      <div className={styles.bar} role="group" aria-label={label} data-bottom-action data-placement={placement}>
+      <div className={styles.bar} role="group" aria-label={label} data-bottom-action data-placement={placement} data-double={Boolean(secondary) || undefined}>
         <div className={styles.inner}>
           <ActionButton action={primary} variant="primary" />
           {secondary ? <ActionButton action={secondary} variant="secondary" /> : null}

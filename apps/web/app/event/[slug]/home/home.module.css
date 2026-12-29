@@ -15,13 +15,14 @@
   box-shadow: 0 0 0 100vmax var(--ev-ground, var(--home-background-color));
   clip-path: inset(0 -100vmax);
 }
-/* 2026-12-10: the home, the ticket and the application share the plan's quiet grey when the operator
-   kept the default ground; an operator-picked ground (a2) keeps its own color above. */
+/* When the operator kept the default ground the home is white (owner 2026-12-29) and the ticket's white pass sits on a quiet
+   grey; an operator-picked ground (a2) keeps its own color above. --attendee-ground tells the top bar which one it is on. */
+.homePage[data-attendee-mode="a1"][data-home-view="home"] { --attendee-ground: var(--paper); }
+.homePage[data-attendee-mode="a1"]:is([data-home-view="qr"], [data-home-view="application"]) { --attendee-ground: color-mix(in srgb, var(--ink) 4%, var(--paper)); }
 .homePage[data-attendee-mode="a1"]:is([data-home-view="home"], [data-home-view="qr"], [data-home-view="application"]) {
-  background: color-mix(in srgb, var(--ink) 4%, var(--paper));
-  box-shadow: 0 0 0 100vmax color-mix(in srgb, var(--ink) 4%, var(--paper));
+  background: var(--attendee-ground);
+  box-shadow: 0 0 0 100vmax var(--attendee-ground);
 }
-/* The ticket's capsule floats over the bottom: leave its height free so the last line stays readable. */
 
 .bannerImageFailure {
   position: absolute;
@@ -54,62 +55,6 @@
   width: 46px;
   height: 46px;
   color: var(--ink);
-}
-
-.detailHeader {
-  display: grid;
-  grid-template-columns: 44px minmax(0, 1fr) minmax(0, auto);
-  align-items: center;
-  column-gap: 8px;
-  min-height: 56px;
-  padding: 6px 14px 6px 8px;
-  background: var(--ev-ground, var(--home-background-color));
-}
-/* 조용한 뒤로가기: 테두리 없는 44px 화살표. 현재 화면 이름이 제목이고 행사명은 오른쪽에 작게 둔다. */
-.menuBack {
-  display: inline-grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: transparent;
-  color: var(--ink);
-  cursor: pointer;
-}
-.menuBack:hover { background: color-mix(in srgb, var(--ink) 8%, transparent); }
-/* 화면이 열릴 때 코드가 뒤로가기에 포커스를 준다(키보드·화면 읽기 사용자용). 그 링은 버튼 모양에
-   맞춰 가깝게 그리고, 터치로 연 화면에서는 :focus-visible이 켜지지 않아 보이지 않는다. */
-.menuBack:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
-.detailTitle {
-  min-width: 0;
-  margin: 0;
-  color: var(--ink);
-  font-size: var(--text-md);
-  font-weight: 800;
-  letter-spacing: -0.02em;
-  line-height: 1.35;
-  overflow-wrap: anywhere;
-  word-break: keep-all;
-}
-/* A long event name wraps and is read whole: beside the title from 481px up, under it on a narrow phone (the same as the
-   engage header); the arrow's column never moves. */
-.detailEventName {
-  min-width: 0;
-  max-width: 40vw;
-  color: var(--muted);
-  font-size: var(--text-xs);
-  font-weight: 600;
-  line-height: 1.35;
-  overflow-wrap: anywhere;
-  text-align: right;
-  word-break: keep-all;
-}
-@media (max-width: 480px) {
-  .detailHeader { align-items: start; }
-  .detailTitle { padding-block: 10px; }
-  .detailEventName { grid-column: 2 / -1; grid-row: 2; max-width: none; padding-bottom: 8px; text-align: left; }
 }
 
 .tabPanel {
@@ -951,9 +896,6 @@
 @media (max-width: 360px) {
   .menuIcon { width: 20px; height: 20px; }
 }
-
-.detailHeader { border-bottom: 1px solid var(--line); background: var(--paper); }
-.detailHeader .detailEventName { color: var(--muted); }
 
 /* a2: the ground is the event color, so the strong actions are white pills in the
    accent ink (an event-color button would vanish into its own ground). */

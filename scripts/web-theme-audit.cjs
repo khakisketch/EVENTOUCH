@@ -120,12 +120,12 @@ async function main() {
     await editor.locator('input[type=file]').first().setInputFiles({ name: '행사-배너.png', mimeType: 'image/png', buffer: banner });
     await uploaded;
     await choose(editor, '사진 초점', '위');
-    await choose(editor, '읽기 배경', '진하게');
-    await choose(editor, '글 위치', '아래');
+    // 2026-12-29 (owner): the name and the day stand under the picture, so a picture only asks whether to show the name.
+    assert.equal(await editor.getByRole('radiogroup', { name: '행사 이름', exact: true }).getByRole('radio', { name: '그림 아래', exact: true }).getAttribute('aria-checked'), 'true');
+    for (const gone of ['읽기 배경', '글 위치']) assert.equal(await editor.getByRole('radiogroup', { name: gone, exact: true }).count(), 0, gone);
     await openStudioPanel(editor, 'text');
     await editor.getByLabel(/배너 제목|상단 제목/).fill('우리의 새로운 행사');
     await editor.getByLabel(/보조 문구|보조 설명/).fill('함께 만드는 특별한 하루');
-    await choose(editor, '글 정렬', '왼쪽');
     await choose(editor, '제목 크기', '크게');
     // The page background sits on the studio's top list, above the rows.
     await openStudioList(editor);
@@ -173,8 +173,7 @@ async function main() {
     assert.equal(published.homeStyle.backgroundColor, '#E8EFE9');
     assert.equal(published.homeStyle.heroTitle, '우리의 새로운 행사');
     assert.equal(published.homeStyle.heroSubtitle, '함께 만드는 특별한 하루');
-    assert.equal(published.homeStyle.textAlign, 'left');
-    assert.equal(published.homeStyle.heroLayout, 'bottom-overlay');
+    assert.equal(published.homeStyle.heroLayout, 'centered');
     assert.equal(published.homeStyle.imageFocus, 'top');
     assert.equal(published.homeStyle.titleScale, 'large');
     assert.equal(published.keyvisual.fileId, fileId);
@@ -184,7 +183,12 @@ async function main() {
       await page.goto(`${gateway.baseUrl}/event/${eventA}/home`, { waitUntil: 'networkidle' });
       await page.getByRole('heading', { name: '우리의 새로운 행사', exact: true }).waitFor();
       await page.getByText('함께 만드는 특별한 하루', { exact: true }).waitFor();
-      assert.equal(await page.getByRole('heading', { name: '우리의 새로운 행사', exact: true }).evaluate((element) => getComputedStyle(element).textAlign), 'left');
+      const top = await page.getByRole('region', { name: /참가자 홈$/ }).evaluate((region) => {
+        const picture = region.querySelector('img').getBoundingClientRect(); const name = region.querySelector('h1').getBoundingClientRect(); const day = region.querySelector('[data-home-guide]').lastElementChild;
+        return { picture: picture.height, gap: name.top - picture.bottom, day: day.textContent };
+      });
+      assert.ok(top.picture > 100 && top.gap >= 0, `the name stands under the picture and covers none of it: ${JSON.stringify(top)}`);
+      assert.match(top.day, /^\d+월 \d+일 .요일$/u);
       assert.equal(await page.getByRole('main').evaluate((element) => getComputedStyle(element).backgroundColor), 'rgb(232, 239, 233)');
       // 2026-12-23: the home's four tiles carry no game; the 참여하기 list is still a screen (deep link).
       assert.equal(await page.getByRole('navigation', { name: '참가 메뉴' }).getByRole('button', { name: /^투표\/설문/u }).count(), 0);
@@ -227,7 +231,7 @@ async function main() {
 
     phase = 'image-only layout and image removal';
     await openStudioPanel(editor, 'banner');
-    await choose(editor, '글 위치', '글자 숨김');
+    await choose(editor, '행사 이름', '숨기기');
     await commandClick(editor, save, 'attendee.page.save');
     await commandClick(editor, publish, 'attendee.page.publish-reviewed');
     await attendee.reload({ waitUntil: 'networkidle' });
@@ -246,7 +250,7 @@ async function main() {
     await editor.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]')
       .getByRole('button', { name: '연결 해제하기', exact: true }).click();
     await editor.getByRole('button', { name: '기본 이미지 사용 중', exact: true }).waitFor();
-    await choose(editor, '글 위치', '가운데');
+    await choose(editor, '행사 이름', '그림 아래');
     await openStudioPanel(editor, 'text');
     await editor.locator('#home-hero-title').fill('');
     await editor.locator('#home-hero-subtitle').fill('');

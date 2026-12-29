@@ -1,9 +1,9 @@
 {
   "note": "Ratchet baseline for tests/web-design-tokens-guard.test.cjs. Counts may only go down. Refresh with: node tests/web-design-tokens-guard.test.cjs --update",
   "totals": {
-    "fontSizePx": 43,
-    "radius": 6,
-    "hex": 40
+    "fontSizePx": 23,
+    "radius": 3,
+    "hex": 16
   },
   "files": {
     "console/clients/clients.module.css": {
@@ -12,6 +12,11 @@
       "hex": 0
     },
     "console/console-home.module.css": {
+      "fontSizePx": 0,
+      "radius": 0,
+      "hex": 0
+    },
+    "console/console-ui/big-rows.module.css": {
       "fontSizePx": 0,
       "radius": 0,
       "hex": 0
@@ -31,9 +36,34 @@
       "radius": 0,
       "hex": 0
     },
+    "console/console-ui/console-eventbar.module.css": {
+      "fontSizePx": 0,
+      "radius": 0,
+      "hex": 0
+    },
+    "console/console-ui/console-notice.module.css": {
+      "fontSizePx": 0,
+      "radius": 0,
+      "hex": 0
+    },
+    "console/console-ui/console-skeleton.module.css": {
+      "fontSizePx": 0,
+      "radius": 0,
+      "hex": 0
+    },
+    "console/console-ui/console-toast.module.css": {
+      "fontSizePx": 0,
+      "radius": 0,
+      "hex": 0
+    },
     "console/console-ui/console-ui.module.css": {
-      "fontSizePx": 4,
-      "radius": 1,
+      "fontSizePx": 3,
+      "radius": 0,
+      "hex": 0
+    },
+    "console/console-ui/console-view-switch.module.css": {
+      "fontSizePx": 0,
+      "radius": 0,
       "hex": 0
     },
     "console/console-ui/count-tabs.module.css": {
@@ -51,12 +81,77 @@
       "radius": 0,
       "hex": 0
     },
+    "console/console-ui/event-switcher.module.css": {
+      "fontSizePx": 0,
+      "radius": 0,
+      "hex": 0
+    },
+    "console/console-ui/find-field.module.css": {
+      "fontSizePx": 0,
+      "radius": 0,
+      "hex": 0
+    },
     "console/console-ui/freshness.module.css": {
       "fontSizePx": 0,
       "radius": 0,
       "hex": 0
     },
+    "console/console-ui/number-field.module.css": {
+      "fontSizePx": 0,
+      "radius": 0,
+      "hex": 0
+    },
+    "console/console-ui/preview-head.module.css": {
+      "fontSizePx": 0,
+      "radius": 0,
+      "hex": 0
+    },
+    "console/console-ui/row-menu.module.css": {
+      "fontSizePx": 0,
+      "radius": 0,
+      "hex": 0
+    },
+    "console/console-ui/section-tabs.module.css": {
+      "fontSizePx": 0,
+      "radius": 0,
+      "hex": 0
+    },
+    "console/console-ui/seg.module.css": {
+      "fontSizePx": 0,
+      "radius": 0,
+      "hex": 0
+    },
+    "console/console-ui/status-menu-pill.module.css": {
+      "fontSizePx": 0,
+      "radius": 0,
+      "hex": 0
+    },
     "console/console-ui/status-pill.module.css": {
+      "fontSizePx": 0,
+      "radius": 0,
+      "hex": 0
+    },
+    "console/console-ui/step-dialog.module.css": {
+      "fontSizePx": 0,
+      "radius": 0,
+      "hex": 0
+    },
+    "console/console-ui/switch.module.css": {
+      "fontSizePx": 0,
+      "radius": 0,
+      "hex": 0
+    },
+    "console/events/[id]/analysis/stats.module.css": {
+      "fontSizePx": 0,
+      "radius": 0,
+      "hex": 0
+    },
+    "console/events/[id]/attendee-screen-hub.module.css": {
+      "fontSizePx": 0,
+      "radius": 0,
+      "hex": 0
+    },
+    "console/events/[id]/booths/booths.module.css": {
       "fontSizePx": 0,
       "radius": 0,
       "hex": 0
@@ -71,12 +166,77 @@
       "radius": 0,
       "hex": 0
     },
+    "console/events/[id]/form/form.module.css": {
+      "fontSizePx": 0,
+      "radius": 0,
+      "hex": 0
+    },
+    "console/events/[id]/home/home.module.css": {
+      "fontSizePx": 0,
+      "radius": 0,
+      "hex": 0
+    },
+    "console/events/[id]/live-board/live-board.module.css": {
+      "fontSizePx": 0,
+      "radius": 0,
+      "hex": 0
+    },
+    "console/events/[id]/live/live-style.module.css": {
+      "fontSizePx": 0,
+      "radius": 0,
+      "hex": 0
+    },
     "console/events/[id]/live/live.module.css": {
       "fontSizePx": 0,
       "radius": 0,
       "hex": 0
     },
+    "console/events/[id]/look-parts.module.css": {
+      "fontSizePx": 0,
+      "radius": 0,
+      "hex": 0
+    },
+    "console/events/[id]/messages/list/sent-history.module.css": {
+      "fontSizePx": 0,
+      "radius": 0,
+      "hex": 0
+    },
+    "console/events/[id]/messages/MessageScreens.module.css": {
+      "fontSizePx": 0,
+      "radius": 0,
+      "hex": 0
+    },
     "console/events/[id]/messages/MessagingWorkspace.module.css": {
+      "fontSizePx": 0,
+      "radius": 0,
+      "hex": 0
+    },
+    "console/events/[id]/messages/OptionCards.module.css": {
+      "fontSizePx": 0,
+      "radius": 0,
+      "hex": 0
+    },
+    "console/events/[id]/messages/templates/templates.module.css": {
+      "fontSizePx": 0,
+      "radius": 0,
+      "hex": 0
+    },
+    "console/events/[id]/notice-color-picker.module.css": {
+      "fontSizePx": 0,
+      "radius": 0,
+      "hex": 0
+    },
+    "console/events/[id]/operations/desk-poster.module.css": {
+      "fontSizePx": 0,
+      "radius": 0,
+      "hex": 0
+    },
+    "console/events/[id]/operations/entry-home.module.css": {
+      "fontSizePx": 0,
+      "radius": 0,
+      "hex": 0
+    },
+    "console/events/[id]/operations/entry-screen.module.css": {
       "fontSizePx": 0,
       "radius": 0,
       "hex": 0
@@ -121,12 +281,67 @@
       "radius": 0,
       "hex": 0
     },
+    "console/events/[id]/photos/photos.module.css": {
+      "fontSizePx": 0,
+      "radius": 0,
+      "hex": 0
+    },
+    "console/events/[id]/posts/posts.module.css": {
+      "fontSizePx": 0,
+      "radius": 0,
+      "hex": 0
+    },
+    "console/events/[id]/programs/new/new-event.module.css": {
+      "fontSizePx": 0,
+      "radius": 0,
+      "hex": 0
+    },
+    "console/events/[id]/programs/photo-grid.module.css": {
+      "fontSizePx": 0,
+      "radius": 0,
+      "hex": 0
+    },
+    "console/events/[id]/programs/program-detail.module.css": {
+      "fontSizePx": 0,
+      "radius": 0,
+      "hex": 0
+    },
     "console/events/[id]/programs/programs.module.css": {
       "fontSizePx": 0,
       "radius": 0,
       "hex": 0
     },
+    "console/events/[id]/programs/quiz-bulk.module.css": {
+      "fontSizePx": 0,
+      "radius": 0,
+      "hex": 0
+    },
+    "console/events/[id]/reports/[reportId]/slides/slides-view.module.css": {
+      "fontSizePx": 1,
+      "radius": 0,
+      "hex": 9
+    },
+    "console/events/[id]/reports/report-slide-editor.module.css": {
+      "fontSizePx": 0,
+      "radius": 0,
+      "hex": 0
+    },
+    "console/events/[id]/reports/report-slide.module.css": {
+      "fontSizePx": 3,
+      "radius": 0,
+      "hex": 7
+    },
     "console/events/[id]/reports/reports.module.css": {
+      "fontSizePx": 0,
+      "radius": 0,
+      "hex": 0
+    },
+    "console/events/[id]/reports/shape-picker.module.css": {
+      "fontSizePx": 0,
+      "radius": 0,
+      "hex": 0
+    },
+    "console/events/[id]/reports/site-photo-panel.module.css": {
       "fontSizePx": 0,
       "radius": 0,
       "hex": 0
@@ -136,12 +351,57 @@
       "radius": 0,
       "hex": 0
     },
+    "console/events/[id]/scenes/scene-deck.module.css": {
+      "fontSizePx": 0,
+      "radius": 0,
+      "hex": 0
+    },
+    "console/events/[id]/scenes/scene-editor.module.css": {
+      "fontSizePx": 0,
+      "radius": 0,
+      "hex": 0
+    },
+    "console/events/[id]/scenes/scene-studio.module.css": {
+      "fontSizePx": 0,
+      "radius": 0,
+      "hex": 0
+    },
+    "console/events/[id]/settings/setup.module.css": {
+      "fontSizePx": 0,
+      "radius": 0,
+      "hex": 0
+    },
+    "console/events/[id]/to-screen/to-screen.module.css": {
+      "fontSizePx": 0,
+      "radius": 0,
+      "hex": 0
+    },
+    "console/team/messaging-connection.module.css": {
+      "fontSizePx": 0,
+      "radius": 0,
+      "hex": 0
+    },
     "console/team/team.module.css": {
       "fontSizePx": 0,
       "radius": 0,
       "hex": 0
     },
+    "event/[slug]/arrive/arrive.module.css": {
+      "fontSizePx": 0,
+      "radius": 0,
+      "hex": 0
+    },
+    "event/[slug]/attendee-spotlight.module.css": {
+      "fontSizePx": 0,
+      "radius": 0,
+      "hex": 0
+    },
     "event/[slug]/engage/engage.module.css": {
+      "fontSizePx": 0,
+      "radius": 0,
+      "hex": 0
+    },
+    "event/[slug]/engage/photo-feed.module.css": {
       "fontSizePx": 0,
       "radius": 0,
       "hex": 0
@@ -156,12 +416,37 @@
       "radius": 0,
       "hex": 0
     },
+    "event/[slug]/home/home-blocks.module.css": {
+      "fontSizePx": 0,
+      "radius": 0,
+      "hex": 0
+    },
     "event/[slug]/home/home-layouts.module.css": {
       "fontSizePx": 0,
       "radius": 0,
       "hex": 0
     },
+    "event/[slug]/home/home-stories.module.css": {
+      "fontSizePx": 0,
+      "radius": 0,
+      "hex": 0
+    },
+    "event/[slug]/home/home-tiles.module.css": {
+      "fontSizePx": 0,
+      "radius": 0,
+      "hex": 0
+    },
     "event/[slug]/home/home.module.css": {
+      "fontSizePx": 0,
+      "radius": 0,
+      "hex": 0
+    },
+    "event/[slug]/home/stamp-board.module.css": {
+      "fontSizePx": 0,
+      "radius": 0,
+      "hex": 0
+    },
+    "event/[slug]/program/program.module.css": {
       "fontSizePx": 0,
       "radius": 0,
       "hex": 0
@@ -177,6 +462,11 @@
       "hex": 0
     },
     "event/[slug]/public-program-schedule.module.css": {
+      "fontSizePx": 0,
+      "radius": 0,
+      "hex": 0
+    },
+    "event/[slug]/register/apply.module.css": {
       "fontSizePx": 0,
       "radius": 0,
       "hex": 0
@@ -226,25 +516,15 @@
       "radius": 0,
       "hex": 0
     },
+    "event/[slug]/ui/AttendeeTopBar.module.css": {
+      "fontSizePx": 0,
+      "radius": 0,
+      "hex": 0
+    },
     "event/[slug]/ui/BottomAction.module.css": {
       "fontSizePx": 0,
       "radius": 0,
       "hex": 0
-    },
-    "console/events/[id]/reports/[reportId]/slides/slides-view.module.css": {
-      "fontSizePx": 1,
-      "radius": 0,
-      "hex": 9
-    },
-    "console/events/[id]/reports/report-slide-editor.module.css": {
-      "fontSizePx": 0,
-      "radius": 1,
-      "hex": 0
-    },
-    "console/events/[id]/reports/report-slide.module.css": {
-      "fontSizePx": 23,
-      "radius": 1,
-      "hex": 31
     }
   }
 }

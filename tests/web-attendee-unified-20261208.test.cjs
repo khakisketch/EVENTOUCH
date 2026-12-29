@@ -61,19 +61,20 @@ test('Y7 ticket: one pass, the application details folded under it, and ?view=ap
 test('Y7 ticket: the home\'s ticket wears the published theme and its titles stay second-level under the home h1', () => {
   assert.match(home, /theme=\{\{ homeStyle: state\.homeStyle, keyvisual: state\.keyvisual, defaultHomeBanner: state\.defaultHomeBanner, accent: state\.accent \}\}/u);
   assert.match(home, /readAttendeeTheme\(slug, publicData\.workspace\)/u, 'the one theme reader, no second fetch');
-  assert.match(ticket, /const Heading = embedded \? "h2" : "h1";/u);
-  assert.equal((ticket.match(/<Heading>/g) ?? []).length, 2, 'missing and failed titles');
+  assert.doesNotMatch(ticket, /<h1\b|embedded/u, 'the one h1 is the line at the top, on its own address and in the home alike');
   assert.doesNotMatch(ticket, /className="sr-only">모바일 티켓/u, 'no hidden second h1');
   assert.match(ticketCss, /\.ticketMessage h1,\s*\.ticketMessage h2 \{/u);
-  assert.match(home, /<h1 className=\{styles\.detailTitle\}>\{activeMenu\?\.label \?\? state\.eventName\}<\/h1>/u);
-  assert.equal((home.match(/<h1\b/g) ?? []).length, 2, 'the failed-load panel and the detail header are the only h1s, never on the same screen');
+  assert.match(home, /<AttendeeTopBar title=\{activeMenu\?\.label \?\? state\.eventName\}/u);
+  assert.equal((home.match(/<h1\b/g) ?? []).length, 1, 'the failed-load panel is the only other h1, never on the same screen as the line at the top');
   assert.match(home, /<h2 id="stamp-progress-title"/u);
 });
 
 test('Y7 ticket: a short phone keeps the whole code and its quiet zone above the content; the next step flows after the pass', () => {
-  const short = ticketCss.slice(ticketCss.indexOf('@media (max-height: 640px)'));
-  assert.match(short, /\.pass \[data-bottom-action\] \{[^}]*position: static;/su, 'the bar no longer covers the code');
-  assert.match(short, /\.pass \[data-bottom-action-spacer\] \{[^}]*display: none;/su);
+  // 2026-12-29: a phone browser shows 660-800px of a 844px screen, and there the bar and the bottom menu still lay over the code's lower edge.
+  const flows = ticketCss.slice(ticketCss.indexOf('@media (max-height: 840px)'));
+  assert.match(flows, /^@media[^{]*\{\s*\.pass \[data-bottom-action\] \{[^}]*position: static;/su, 'the bar no longer covers the code');
+  assert.match(flows, /\.pass \[data-bottom-action-spacer\] \{[^}]*display: none;/su);
+  const short = ticketCss.slice(ticketCss.indexOf('@media (max-height: 740px)'));
   assert.match(short, /\.ticketQr \{[^}]*width: min\(100%, 340px, 40svh\);/su);
   // The scan size and the white quiet zone are the base rules, unchanged by the short-phone rule.
   assert.match(ticketCss, /\.ticketQr \{[^}]*min-width: 200px;[^}]*padding: var\(--s5\);[^}]*background: var\(--paper\);/su);
@@ -97,11 +98,26 @@ test('Y7 ticket: "처음 신청하기" follows the real intake and the guide lab
   assert.match(home, /\{canApply \? <ProductLink className="button button-secondary" href=\{`\$\{base\}\/register`\}>처음 신청하기<\/ProductLink> : null\}/u);
 });
 
-test('Y7 guide: one back arrow and the event name as the only h1; no duplicate home or ticket links', () => {
+test('owner 2026-12-29 「상단 부분이 너무 복잡해」: every attendee screen opens with the same one line — ← and its name', () => {
+  const bar = slug('ui', 'AttendeeTopBar.tsx');
+  const barCss = slug('ui', 'AttendeeTopBar.module.css');
+  assert.equal((bar.match(/<h1\b/g) ?? []).length, 1);
+  assert.match(bar, /aria-label=\{backLabel\}/u, 'the arrow is named after where it goes');
+  assert.match(barCss, /\.bar \{[^}]*position: sticky;/su, 'it stays while the list scrolls');
+  assert.match(barCss, /\.title \{[^}]*overflow-wrap: anywhere;/su, 'a long name wraps and is read whole');
+  assert.doesNotMatch(barCss, /text-overflow|line-clamp/u);
+  assert.match(barCss, /\.back \{[^}]*(?:width|min-width): var\(--s7\);/su, 'a 48px target');
+  for (const [name, source] of [['home', home], ['engage', engage], ['guide', guide], ['program', slug('program', 'page.tsx')], ['ticket', slug('ticket', 'page.tsx')], ['ticket search', slug('ticket', 'recover', 'page.tsx')]]) {
+    assert.match(source, /import AttendeeTopBar from "/u, name);
+    assert.doesNotMatch(source, /className=\{styles\.(?:detailHeader|detailTitle|detailEventName|guideHeader|pageHeader|returnLink)\}/u, `${name}: no header of its own`);
+  }
+});
+
+test('Y7 guide: one back arrow, the screen named at the top and the event in the first card; no duplicate home or ticket links', () => {
   // Reopened 2026-12-16: the console's attendee preview keeps ?preview=attendee on the way back.
-  assert.match(guide, /className=\{styles\.guideBack\} href=\{`\$\{guideHref\}\/home\$\{attendeePreview \? "\?preview=attendee" : ""\}`\} aria-label="참가자 홈으로 돌아가기"/u);
-  assert.match(guide, /<p className=\{styles\.eventName\}>행사 안내<\/p><h1>\{event\.name\}<\/h1>/u);
-  assert.equal((guide.match(/<h1\b/g) ?? []).length, 1);
+  assert.match(guide, /<AttendeeTopBar title="행사 안내" href=\{`\$\{guideHref\}\/home\$\{attendeePreview \? "\?preview=attendee" : ""\}`\} backLabel="참가자 홈으로 돌아가기" \/>/u);
+  assert.match(guide, /<h2 className=\{styles\.eventName\}>\{event\.name\}<\/h2>/u);
+  assert.doesNotMatch(guide, /<h1\b/u);
   assert.doesNotMatch(guide, /참가자 홈 <span/u, 'the repeated 참가자 홈 buttons at the foot are gone');
   assert.doesNotMatch(guide, /← 홈|className=\{styles\.guideEntry\}/u);
   assert.doesNotMatch(guideCss, /guideEntry/u);
@@ -156,29 +172,17 @@ test('Y7 engage: a picked program is its own work screen, rendered once, never f
   assert.match(engage, /aria-labelledby=\{focused \? "engage-screen-title" : `engage-\$\{module\.id\}`\}/u, 'the picked program section is named by the header title');
   assert.match(engage, /const backHref = fromPlay \? hubHref : fromProgram \? programHref : `\/event\/\$\{encodeURIComponent\(slug\)\}\/home`;/u);
   assert.match(engage, /\{focused \? null : \(\s*<footer className=\{styles\.pageFooter\}>/u);
-  assert.match(engage, /<h1 id="engage-screen-title" tabIndex=\{-1\} className=\{styles\.detailTitle\}>\{title\}<\/h1>/u, 'the visible header title is the focus target and the screen\'s one h1');
+  assert.equal((engage.match(/titleId="engage-screen-title"/gu) ?? []).length, 2, 'the visible header title is the focus target and the screen\'s one h1');
   assert.doesNotMatch(engage, /focusedTitle/u, 'no hidden duplicate title is left to focus or scroll to');
   assert.match(engage, /document\.getElementById\("engage-screen-title"\)\?\.focus\(\{ preventScroll: true \}\);/u, 'focus lands on the visible title');
   assert.doesNotMatch(engage.slice(engage.indexOf('useEffect(() => {\n    if (!requestedProgram'), engage.indexOf('const setQuestionEditDirty')), /scrollIntoView/u, 'the picked program no longer scrolls to a hidden title');
-  assert.match(engageCss, /\.detailTitle \{[^}]*overflow-wrap: anywhere;/u, 'a long title wraps and is read whole');
-  assert.doesNotMatch(engageCss.slice(engageCss.indexOf('.detailTitle {'), engageCss.indexOf('.detailTitle:focus {')), /text-overflow|white-space: nowrap/u, 'the title is never truncated');
-  const homeCss = slug('home', 'home.module.css');
-  assert.match(homeCss, /@media \(max-width: 480px\) \{\s*\.detailHeader \{ align-items: start; \}\s*\.detailTitle \{ padding-block: 10px; \}\s*\.detailEventName \{ grid-column: 2 \/ -1; grid-row: 2;/u, 'under 481px the home header drops the event name below the title, like engage');
-  for (const [name, css] of [['engage', engageCss], ['home', homeCss]]) {
-    const eventName = css.slice(css.indexOf('.detailEventName {'), css.indexOf('}', css.indexOf('.detailEventName {')));
-    assert.match(eventName, /overflow-wrap: anywhere;/u, `${name}: a long event name wraps`);
-    assert.doesNotMatch(eventName, /text-overflow|white-space: nowrap|overflow: hidden/u, `${name}: the event name is never truncated`);
-  }
   assert.match(engage, /\{focused \? "이 프로그램의 내용은 미리 확인할 수 있습니다\." : "프로그램 목록은 미리 확인할 수 있습니다\."\}/u, 'the pending line names what is on screen');
   assert.match(engage, /\{requestedProgram && !focused \? <AttendeeStateMessage kind="info" icon="check" title="선택한 프로그램은 현재 표시할 수 없습니다\./u, 'a program that disappears is said so on every refresh');
   assert.match(engage, /const selectedFound = state\.kind === "ready" && state\.modules\.some/u);
-  assert.match(engageCss, /\.detailHeader \{[^}]*grid-template-columns: 44px minmax\(0, 1fr\)/su, 'the back arrow keeps its own 44px column');
   assert.match(engage, /아직 시작 전입니다\. 운영자가 열면 이 화면에서 참여할 수 있어요\./u, 'a program that is not open yet says so');
   assert.match(engage, /다른 참여 보기/u);
   // The submit, receipt, pending-recovery and leave-guard code is the same code: the screen only chooses what to show.
   for (const kept of ['{receiptRecovery}{pendingRecovery}', 'useUnsavedNavigationGuard', 'useGuestReceipts']) assert.ok(engage.includes(kept), kept);
-  assert.match(engage, /const detailHeader = \(title: string, eventName: string, backHref: string, backLabel: string, backText\?: string, menu\?: ReactNode\) => \(/u);
-  assert.equal((engage.match(/\{detailHeader\(/g) ?? []).length, 3, 'the list, the picked program, the missing-ticket and failed screens share one header');
   assert.doesNotMatch(engage, /styles\.pageHeader|styles\.wordmark|styles\.compactHeading|styles\.returnLink/u);
   assert.doesNotMatch(engageCss, /\.pageHeader|\.wordmark|\.compactHeading|\.returnLink/u, 'no dead header rules left behind');
 });
@@ -227,7 +231,7 @@ test('Y7 review fixes: locked programs, back names, empty landmarks, :has fallba
   // L4: the chosen photo's name never outlives the screen it was chosen on.
   assert.match(slug('engage', 'PhotoFeed.tsx'), /useEffect\(\(\) => \(\) => setNameRef\.current\(""\), \[\]\);/u);
   // L5: the no-ticket and failed screens use the same way back as the list and keep one link per destination.
-  assert.equal((engage.match(/detailHeader\("참여하기", state\.eventName, backHref, backLabel\)/g) ?? []).length, 2);
+  assert.equal((engage.match(/<AttendeeTopBar title="참여하기" href=\{backHref\} backLabel=\{backLabel\} \/>/gu) ?? []).length, 2);
   assert.match(engage, /const backLabel = fromPlay \? "참여하기로 돌아가기" : fromProgram \? "프로그램으로 돌아가기" : "참가자 홈으로 돌아가기";/u);
   assert.doesNotMatch(engage, /secondary=\{\{ label: "참가자 홈으로"/u, 'the header arrow is the way home; no second link to it');
   // L7: notices under the screen's h1 are h2 and the way to the guide stays under a non-empty list.
@@ -236,7 +240,6 @@ test('Y7 review fixes: locked programs, back names, empty landmarks, :has fallba
   assert.doesNotMatch(home, /styles\.noticeMore/u);
   assert.match(slug('GuideNoticeList.tsx'), /const Heading = headingLevel === 2 \? "h2" : "h3";/u);
   // L8: the standalone ticket is "모바일 티켓" and its way back is the shared arrow.
-  assert.match(ticket, /kicker=\{embedded \? undefined : <h1>모바일 티켓<\/h1>\}/u);
-  assert.match(slug('ticket', 'page.tsx'), /aria-label="참가자 홈으로 돌아가기"/u);
+  assert.match(slug('ticket', 'page.tsx'), /<AttendeeTopBar title="모바일 티켓" [^>]*backLabel="참가자 홈으로 돌아가기"/u);
   assert.doesNotMatch(slug('ticket', 'page.tsx'), /public-page-header|compact-wordmark|← 참가자 홈으로/u);
 });

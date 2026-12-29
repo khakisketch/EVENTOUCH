@@ -50,7 +50,7 @@ test('the participation hub returns to itself without changing direct program li
   assert.match(client, /setFromPlay\(params\.get\("from"\) === "play"\)/u);
   assert.match(client, /const hubHref = `\/event\/\$\{encodeURIComponent\(slug\)\}\/home\?view=play`;/u);
   assert.match(client, /const backHref = fromPlay \? hubHref : fromProgram \? programHref : `\/event\/\$\{encodeURIComponent\(slug\)\}\/home`;/u, 'a direct link keeps the home as its way back; a hub link returns to the hub (W75), a 프로그램 row to the 프로그램 screen');
-  assert.match(client, /backLabel\)\}/u);
+  assert.match(client, /<AttendeeTopBar title="참여하기" href=\{backHref\} backLabel=\{backLabel\} \/>/u);
   assert.match(client, /const value = params\.get\("program"\) \?\? ""/u);
 });
 
@@ -91,10 +91,9 @@ test('submit, recovery and conflict contracts are unchanged', () => {
 // are icon tabs, each card opens with its kind icon, and the way out is one
 // quiet list. The write contracts above do not change.
 test('the hub opens with the compact heading and the attendee\'s own progress', () => {
-  // Reopened 2026-12-08 (Y7): the shared quiet detail header; the picked program names the screen, the plain list is "참여하기".
-  assert.match(client, /<header className=\{styles\.detailHeader\} data-menu=/u);
-  assert.match(client, /<h1 id="engage-screen-title" tabIndex=\{-1\} className=\{styles\.detailTitle\}>\{title\}<\/h1>/u);
-  assert.match(client, /\{detailHeader\(focused \? focused\.title : waitingKind \? waitingKind\.label : homeKind \? homeKind\.label : "라이브 이벤트", state\.eventName, focused \? listHref : backHref,/u, '2026-12-21 시안 16: the list is 라이브 이벤트; one event opens on its own screen and goes back to the list');
+  // Reopened 2026-12-29: the one line every attendee screen wears; the picked program names the screen, the plain list is 라이브 이벤트.
+  // 2026-12-21 시안 16: one event opens on its own screen and goes back to the list.
+  assert.match(client, /\{focused\s*\? <AttendeeTopBar title=\{focused\.title\} titleId="engage-screen-title" href=\{listHref\} backLabel=\{listLabel\} onBack=\{keepQuestionEdit\} menu=\{photoMenu\} \/>\s*: <AttendeeTopBar title=\{waitingKind \? waitingKind\.label : homeKind \? homeKind\.label : "라이브 이벤트"\} titleId="engage-screen-title" href=\{backHref\} backLabel=\{backLabel\} \/>\}/u);
   assert.match(client, /const focused = requestedProgram \? state\.modules\.find\(\(module\) => module\.id === requestedProgram\) \?\? null : null;/u);
   assert.match(client, /\{focused \? \(\s*<>\s*<ul className=\{`\$\{styles\.moduleList\} \$\{styles\.focusedList\}`\}>\{renderModule\(focused, 0, false\)\}<\/ul>/u, 'the picked program is rendered once, alone');
   assert.match(client, /\{!focused && !waitingKind && progressTotal > 0 && !liveQuiz \?/u);

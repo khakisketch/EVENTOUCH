@@ -23,6 +23,7 @@ import { parseHomePhotos, type HomePhoto, type HomeStyle } from "../../../../lib
 import { homeSurfaceStyle } from "../../../../lib/home-surface";
 import AttendeeSurface from "../ui/AttendeeSurface";
 import AttendeeStateMessage from "../ui/AttendeeStateMessage";
+import AttendeeTopBar from "../ui/AttendeeTopBar";
 import AttendeeListRow, { AttendeeList } from "../ui/AttendeeListRow";
 import BottomAction from "../ui/BottomAction";
 import { homeLook } from "../../../../lib/attendee-look";
@@ -75,6 +76,8 @@ type PublicEvent = {
 // only offer "처음 신청하기" while the intake really takes applications.
 const SignupContext = createContext<SignupAvailability | null>(null);
 
+/** The top bar's title: where focus lands when a screen opens. */
+const SCREEN_TITLE = "home-screen-title";
 const HOME_READ_TIMEOUT_MS = 8000;
 const HOME_REFRESH_INTERVAL_MS = 4500;
 // Notices, draw numbers and booth info change rarely and nobody is watching a
@@ -197,7 +200,8 @@ type LoadState =
       /** The event's own day and hours, and the published 행사 소개 the home shows as the organizer's welcome. */
       eventTime: HomeEventTime;
       intro: string;
-      venue: string;
+      /** 행사 일시 보기 (참가자 페이지): the day under the event's name. */
+      showDay: boolean;
       running: number;
       rankedVote: boolean;
       /** The organizer's 참가자 문의처 from the public read ("" when none): one line at the bottom of the home. */
@@ -429,7 +433,8 @@ export default function HomeShell({ slug }: { slug: string }) {
     hasPendingWork
       ? "결과를 확인하는 중입니다. 지금 이동해도 보낸 내용은 취소되지 않지만, 다시 보낼 수 없게 될 수 있습니다."
       : "선택하거나 입력한 내용이 있습니다. 이동하면 저장하지 않은 내용이 사라집니다.");
-  const detailBackRef = useRef<HTMLButtonElement>(null);
+  // A screen opened from the home hands focus to its title (the same as the 참여 screens): read first, and no ring on a phone.
+  const focusTitle = () => document.getElementById(SCREEN_TITLE)?.focus({ preventScroll: true });
   const menuButtonRefs = useRef<Record<Tab, HTMLButtonElement | null>>({
     qr: null,
     application: null,
@@ -465,14 +470,14 @@ export default function HomeShell({ slug }: { slug: string }) {
     const wasGame = previous !== null && (PLAY_KEYS as readonly string[]).includes(previous);
     if (activeTab === "play" && wasGame && state.kind === "ready") {
       // 허브가 막 그려진 직후라 행 버튼이 아직 연결되기 전일 수 있다. 다음 프레임에 그 게임의 행으로 돌려보내고,
-      // 행이 없으면(운영자가 그 사이 게임을 끈 경우) 뒤로가기 버튼으로 둔다.
+      // 행이 없으면(운영자가 그 사이 게임을 끈 경우) 화면 제목에 둔다.
       const row = previous!;
       window.requestAnimationFrame(() => {
         const node = (row === "roulette" ? wheelRowRefs.current[lastWheelRef.current] : null) ?? menuButtonRefs.current[row as Tab];
-        if (node) node.focus(); else detailBackRef.current?.focus();
+        if (node) node.focus(); else focusTitle();
       });
     }
-    else if (activeTab && state.kind === "ready") detailBackRef.current?.focus();
+    else if (activeTab && state.kind === "ready") focusTitle();
     // Back on the home: the tile or row that opened the screen takes focus; a game opened from the 참여하기 row the home
     // does not list (hidden, or off since) falls back to the hub row, then to the ticket tile.
     else if (!activeTab && previous) (menuButtonRefs.current[previous] ?? (wasGame ? menuButtonRefs.current.play : null) ?? menuButtonRefs.current.qr)?.focus();
@@ -631,7 +636,7 @@ export default function HomeShell({ slug }: { slug: string }) {
         const { keyvisual, defaultHomeBanner, homeStyle, accent = null } = readAttendeeTheme(slug, publicData.workspace);
         const homeMenus = normalizeHomeMenus(publishedPage?.homeMenus);
         const intro = text(publishedPage?.intro);
-        const venue = publishedPage && (publishedPage as { showVenue?: unknown }).showVenue === false ? "" : text(asRecord(asRecord(publicData.workspace)?.venue)?.name);
+        const showDay = asRecord(publishedPage)?.showSchedule !== false;
         // What can be taken part in now, by the 프로그램 screen's own rule.
         const running = publicEventRows(slug, event.features, asRecord(publicData.workspace) ?? {}).filter((row) => row.state === "open").length;
         // The ranked team vote has teams: the vote row reads it.
@@ -688,7 +693,7 @@ export default function HomeShell({ slug }: { slug: string }) {
               sessions,
               eventTime,
               intro,
-              venue,
+              showDay,
               running,
               rankedVote,
               contact,
@@ -892,7 +897,7 @@ export default function HomeShell({ slug }: { slug: string }) {
             sessions,
             eventTime,
             intro,
-            venue,
+            showDay,
             running,
             rankedVote,
             contact,
@@ -1295,8 +1300,8 @@ export default function HomeShell({ slug }: { slug: string }) {
           sessions={state.sessions}
           clock={clock}
           event={state.eventTime}
+          showDay={state.showDay}
           intro={state.intro}
-          venue={state.venue}
           running={state.running}
           rankedVote={state.rankedVote}
           canApply={!state.signup || state.signup.kind === "open"}
@@ -1315,21 +1320,7 @@ export default function HomeShell({ slug }: { slug: string }) {
       ) : (
         <>
           {/* Every screen, the ticket too, leaves by the ← at the top (and the browser's back). */}
-          <header className={styles.detailHeader}>
-            <button
-              ref={detailBackRef}
-              type="button"
-              className={styles.menuBack}
-              onClick={returnToMenu}
-              aria-label={`${backTarget.moved} 돌아가기`}
-            >
-              <svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none">
-                <path d="M19 12H5m7 7-7-7 7-7" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
-            </button>
-            <h1 className={styles.detailTitle}>{activeMenu?.label ?? state.eventName}</h1>
-            {activeTab === "qr" || activeTab === "application" ? null : <span className={styles.detailEventName}>{state.eventName}</span>}
-          </header>
+          <AttendeeTopBar title={activeMenu?.label ?? state.eventName} titleId={SCREEN_TITLE} backLabel={`${backTarget.moved} 돌아가기`} onBack={returnToMenu} />
 
           <section className={styles.tabPanel} id={`menu-${activeTab}`} aria-label={activeMenu?.label}>
         {state.refreshFailed && (activeTab === "vote" || activeTab === "roulette") && (
@@ -1341,7 +1332,6 @@ export default function HomeShell({ slug }: { slug: string }) {
             sample={Boolean(state.preview)}
             slug={slug}
             initialTicket={state.ticketToken}
-            embedded
             onOpenPlay={() => openTab("play")}
             docked
             signup={state.signup}

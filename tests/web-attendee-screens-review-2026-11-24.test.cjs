@@ -163,7 +163,7 @@ test('the home has one name, "참가자 홈", and the guide one, "행사 안내"
     assert.doesNotMatch(read(rel), /참가 메뉴(?!")/, `${rel} does not call the home "참가 메뉴"`);
   }
   assert.match(read(`${EVENT}/engage/EngageClient.tsx`), /참가자 홈으로/);
-  assert.match(read(`${EVENT}/ticket/page.tsx`), /aria-label="참가자 홈으로 돌아가기"/);
+  assert.match(read(`${EVENT}/ticket/page.tsx`), /backLabel="참가자 홈으로 돌아가기"/);
 });
 
 // ---- D9 application ---------------------------------------------------------------------
@@ -213,8 +213,6 @@ test('accent text on an a2 ground is darkened until it reads at 4.5:1', () => {
   assert.equal(palette.accentInkOn('#EA552E', '#FFFFFF'), palette.deriveEventPalette('#EA552E').accentInk);
   const surface = read(`${EVENT}/ui/AttendeeSurface.tsx`);
   assert.match(surface, /"--ev-ground-accent-ink": accentInkOn\(accentColor, groundColor\)/);
-  // Reopened 2026-11-29: the poster home no longer paints "티켓 필요" text on the ground; its lock inherits the label colour.
-  assert.match(read(`${EVENT}/home/home-layouts.module.css`), /\.lockIcon\s*\{[^}]*color:\s*inherit/su);
 });
 
 // ---- D13 roulette -----------------------------------------------------------------------

@@ -102,7 +102,7 @@ type Snapshot = {
   // Approved participant photos, as the photo-first layout will show them.
   previewPhotos: HomePhoto[];
   /** What the phone's home reads besides the design: the event's day, its place, the published notices and the contact line. */
-  previewInfo: { event: { date: string | null; start: string | null; end: string | null }; venue: string; contact: string; notices: Array<{ id: string; title: string; body: string; pinned: boolean; at?: string }> };
+  previewInfo: { event: { date: string | null; start: string | null; end: string | null }; contact: string; notices: Array<{ id: string; title: string; body: string; pinned: boolean; at?: string }> };
 };
 type Ready = Snapshot & { kind: "ready"; savedForm: DesignForm; savedPageFields: PageFields };
 /** 「홈 디자인」 목록에서 여는 구역. */
@@ -252,7 +252,6 @@ function parseSnapshot(
     showVenue: draft.showVenue !== false,
     showPrograms: draft.showPrograms !== false,
   };
-  const venue = record(workspace.venue);
   const eventName = text(event.name) || "행사";
   const form: DesignForm = {
     homeStyle: normalizeHomeStyle(draft.homeStyle),
@@ -303,7 +302,6 @@ function parseSnapshot(
       : [],
     previewInfo: {
       event: { date: text(event.date) || null, start: text(event.start) || null, end: text(event.end) || null },
-      venue: published.showVenue === false ? "" : text(venue?.name),
       contact: publicRecoveryContact(workspace, event.features),
       notices: Array.isArray(workspace.notices) ? workspace.notices.flatMap((value) => {
         const notice = record(value);
@@ -393,7 +391,7 @@ function menusOnlyChanged(a: HomeMenus, b: HomeMenus): boolean {
 }
 
 function comparisonRows(fromForm: DesignForm, fromFields: PageFields, toForm: DesignForm, toFields: PageFields): Array<{ label: string; before: string; after: string }> {
-  const choices: Record<string, string> = { centered: "가운데 제목", "bottom-overlay": "아래쪽 제목", "image-only": "이미지만", standard: "기본", large: "크게", center: "가운데", left: "왼쪽", right: "오른쪽", top: "위쪽", bottom: "아래쪽", light: "흰색", dark: "짙은 색", none: "없음", soft: "부드럽게", strong: "강하게", tile: "타일형", poster: "포스터형", image: "이미지", gradient: "그라데이션", solid: "단색", diagonal: "대각선", vertical: "위에서 아래", horizontal: "왼쪽에서 오른쪽" };
+  const choices: Record<string, string> = { centered: "이름 보기", "bottom-overlay": "이름을 아래쪽에", "image-only": "이름 숨김", standard: "기본", large: "크게", center: "가운데", left: "왼쪽", right: "오른쪽", top: "위쪽", bottom: "아래쪽", light: "흰색", dark: "짙은 색", none: "없음", soft: "부드럽게", strong: "강하게", tile: "타일형", poster: "포스터형", image: "이미지", gradient: "그라데이션", solid: "단색", diagonal: "대각선", vertical: "위에서 아래", horizontal: "왼쪽에서 오른쪽" };
   const display = (value: unknown) => typeof value === "boolean" ? (value ? "보기" : "숨김") : typeof value === "string" ? (choices[value] || value || "기본값") : "기본값";
   const rows = HOME_STYLE_LABELS.flatMap(([key, label]) => fromForm.homeStyle[key] !== toForm.homeStyle[key]
     ? [{ label, before: display(fromForm.homeStyle[key]), after: display(toForm.homeStyle[key]) }] : []);
@@ -1397,6 +1395,7 @@ export default function ThemeWorkspace({ eventId, publicBase = null }: { eventId
             intro={drawn.fields.intro}
             photos={state.previewPhotos}
             {...state.previewInfo}
+            showDay={drawn.fields.showSchedule}
             hasPrograms={state.availablePrograms.length > 0}
             rankedVote={state.rankedVote}
             unavailable={[...state.unavailableMenus, ...(drawn.fields.showAnnouncements ? [] : ["notice" as const])]}
@@ -1707,7 +1706,7 @@ export default function ThemeWorkspace({ eventId, publicBase = null }: { eventId
               draft or published version; event-page content remains separate. */}
           {!showingPublished && designDirty && !uploadBlocked ? <p className={styles.previewNote}>미저장 변경이 미리보기에 바로 반영됩니다.</p> : null}
           {!showingPublished && upload?.status === "failed" ? <p className={styles.previewNote}>업로드가 확인되지 않았습니다. 미리보기에는 선택한 파일을 표시하고 있어요.</p> : null}
-          {!showingPublished && state.form.homeStyle.heroLayout === "image-only" ? <p className={styles.previewNote}>이미지만 배치해도 제목은 스크린리더용으로 유지됩니다.</p> : null}
+          {!showingPublished && state.form.homeStyle.bannerKind === "image" && state.form.homeStyle.heroLayout === "image-only" ? <p className={styles.previewNote}>이름을 숨겨도 화면 낭독기에는 행사 이름이 읽힙니다.</p> : null}
           {showingPublished ? (
             <p className={styles.previewNote}>
               게시된 소개: {state.publishedPageFields.intro || "소개 없음"} · 강조색 {state.publishedPageFields.accent}
@@ -1879,8 +1878,17 @@ export default function ThemeWorkspace({ eventId, publicBase = null }: { eventId
                           { value: "bottom", name: "아래", art: <span className={studio.artFocus} data-focus="bottom" /> },
                         ]}
                       />
-                      <p className={studio.groupTitle}>글자 가독성</p>
-                      <Seg label="읽기 배경" value={homeStyle.overlay} onChange={(overlay) => changeHomeStyle("overlay", overlay)} options={[{ value: "none", name: "없음" }, { value: "soft", name: "부드럽게" }, { value: "strong", name: "진하게" }]} />
+                      {/* 이름과 날짜는 그림 아래에 있어 그림을 가리지 않는다. 그림에 이름이 이미 있으면 숨긴다. */}
+                      <p className={studio.groupTitle}>행사 이름</p>
+                      <ChoiceCards
+                        label="행사 이름"
+                        value={homeStyle.heroLayout === "image-only" ? "image-only" : "centered"}
+                        onChange={(position) => changeHomeStyle("heroLayout", position)}
+                        options={[
+                          { value: "centered", name: "그림 아래", art: <span className={studio.artText} data-pos="below" /> },
+                          { value: "image-only", name: "숨기기", art: <span className={studio.artText} data-pos="none" /> },
+                        ]}
+                      />
                     </div>
                   ) : null}
                   {homeStyle.bannerKind === "gradient" ? (
@@ -1920,17 +1928,16 @@ export default function ThemeWorkspace({ eventId, publicBase = null }: { eventId
                       <ColorField label="배너 색" value={homeStyle.bannerColor} swatches={BANNER_SWATCHES} disabled={editsLocked} onChange={(color) => changeHomeStyle("bannerColor", color)} />
                     </div>
                   ) : null}
-                  {homeStyle.layout === "tile" ? (
+                  {homeStyle.layout === "tile" && homeStyle.bannerKind !== "image" ? (
                     <div className={studio.group}>
                       <p className={studio.groupTitle}>글 위치</p>
                       <ChoiceCards
                         label="글 위치"
-                        value={homeStyle.heroLayout}
+                        value={homeStyle.heroLayout === "bottom-overlay" ? "bottom-overlay" : "centered"}
                         onChange={(position) => changeHomeStyle("heroLayout", position)}
                         options={[
                           { value: "centered", name: "가운데", art: <span className={studio.artText} data-pos="middle" /> },
                           { value: "bottom-overlay", name: "아래", art: <span className={studio.artText} data-pos="bottom" /> },
-                          { value: "image-only", name: "글자 숨김", art: <span className={studio.artText} data-pos="none" />, disabled: homeStyle.bannerKind !== "image" },
                         ]}
                       />
                     </div>
@@ -1951,14 +1958,18 @@ export default function ThemeWorkspace({ eventId, publicBase = null }: { eventId
                   <div className={studio.group}>
                     <p className={studio.groupTitle}>제목 크기</p>
                     <Seg label="제목 크기" value={homeStyle.titleScale} onChange={(scale) => changeHomeStyle("titleScale", scale)} options={[{ value: "standard", name: "기본" }, { value: "large", name: "크게" }]} />
-                    <p className={studio.groupTitle}>글 정렬</p>
-                    <Seg label="글 정렬" value={homeStyle.textAlign} onChange={(align) => changeHomeStyle("textAlign", align)} options={[{ value: "left", name: "왼쪽" }, { value: "center", name: "가운데" }, { value: "right", name: "오른쪽" }]} />
                     {homeStyle.bannerKind === "image" ? (
                       <>
-                        <p className={studio.groupTitle}>글자 색</p>
-                        <Seg label="글자 색" value={homeStyle.textTone} onChange={(tone) => changeHomeStyle("textTone", tone)} options={[{ value: "light", name: "흰색" }, { value: "dark", name: "짙은 색" }]} />
+                        {/* 홈의 이름은 바탕 위에 있고, 그림 위에 글이 놓이는 곳은 티켓의 띠뿐이다. */}
+                        <p className={studio.groupTitle}>티켓 배너 글자 색</p>
+                        <Seg label="티켓 배너 글자 색" value={homeStyle.textTone} onChange={(tone) => changeHomeStyle("textTone", tone)} options={[{ value: "light", name: "흰색" }, { value: "dark", name: "짙은 색" }]} />
                       </>
-                    ) : null}
+                    ) : (
+                      <>
+                        <p className={studio.groupTitle}>글 정렬</p>
+                        <Seg label="글 정렬" value={homeStyle.textAlign} onChange={(align) => changeHomeStyle("textAlign", align)} options={[{ value: "left", name: "왼쪽" }, { value: "center", name: "가운데" }, { value: "right", name: "오른쪽" }]} />
+                      </>
+                    )}
                   </div>
                 </fieldset>
               ) : null}
@@ -2003,7 +2014,7 @@ export default function ThemeWorkspace({ eventId, publicBase = null }: { eventId
                   </div>
                   <div className={studio.group}>
                     <p className={studio.groupTitle}>참가자에게 보여줄 곳</p>
-                    <p className={styles.help}>공지 설정은 참가자 홈에도 적용됩니다. 행사 일시·장소를 숨겨도 티켓의 행사일, 시간표의 일시·장소, 부스 지도와 TV에는 따로 나올 수 있습니다.</p>
+                    <p className={styles.help}>공지와 행사 일시는 참가자 홈에도 적용됩니다. 행사 일시·장소를 숨겨도 티켓의 행사일, 시간표의 일시·장소, 부스 지도와 TV에는 따로 나올 수 있습니다.</p>
                     <div className={studio.switches}>
                       <Switch label="공지 보기" value={state.pageFields.showAnnouncements} onChange={(checked) => updatePageField("showAnnouncements", checked)} isDisabled={editsLocked} />
                       <Switch label="행사 일시 보기" value={state.pageFields.showSchedule} onChange={(checked) => updatePageField("showSchedule", checked)} isDisabled={editsLocked} />

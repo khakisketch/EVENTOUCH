@@ -223,14 +223,12 @@ function rememberRejectedTicket(slug: string): void {
   markTicketRejected(slug);
 }
 
-export default function TicketView({ slug, initialTicket = "", mode = "ticket", theme = DEFAULT_ATTENDEE_THEME, embedded = false, openApplication = false, onOpenPlay, signup = null, docked = false, sample = false }: {
+export default function TicketView({ slug, initialTicket = "", mode = "ticket", theme = DEFAULT_ATTENDEE_THEME, openApplication = false, onOpenPlay, signup = null, docked = false, sample = false }: {
   slug: string;
   initialTicket?: string;
   /** Compatibility: "application" is the same ticket with the application details opened. */
   mode?: "ticket" | "application";
   theme?: AttendeeTheme;
-  /** Inside the attendee home: the home header is the screen's h1, so the pass carries no second title. */
-  embedded?: boolean;
   /** Opens the application details under the pass (?view=application). */
   openApplication?: boolean;
   onOpenPlay?: () => void;
@@ -243,8 +241,6 @@ export default function TicketView({ slug, initialTicket = "", mode = "ticket", 
 }) {
   const wantsApplication = openApplication || mode === "application";
   const applicationRef = useRef<HTMLDetailsElement>(null);
-  // Inside the home the header already holds the screen's h1, so this view's own titles are second-level.
-  const Heading = embedded ? "h2" : "h1";
   const [state, setState] = useState<TicketState>({ kind: "loading" });
   const [reloadTick, setReloadTick] = useState(0);
   // Keep the last confirmed receipt or QR visible while refreshing.
@@ -618,7 +614,7 @@ export default function TicketView({ slug, initialTicket = "", mode = "ticket", 
         <span className={styles.messageIcon} data-tone="wait"><AttendeeIcon name="ticket" size={26} /></span>
         {/* Same state, same words as the home entries: the attendee has no
             ticket here, and the way forward is the same everywhere. */}
-        <Heading>티켓이 확인되지 않습니다</Heading>
+        <h2>티켓이 확인되지 않습니다</h2>
         <AttendeeStateMessage kind="info" icon="ticket" className={styles.messageInline} title={!storageAvailable ? "이 화면에서 티켓이 확인되지 않습니다." : "이 브라우저에서 티켓을 찾지 못했습니다."}>
           {!storageAvailable ? null : recoveryBlocked
             ? <ContactText>{noTicketHereNote(organizerContact)}</ContactText>
@@ -644,7 +640,7 @@ export default function TicketView({ slug, initialTicket = "", mode = "ticket", 
     return (
       <section className={`${styles.ticketCard} ${styles.ticketMessage} ${styles.passMessage}`}>
         <span className={styles.messageIcon} data-tone="bad"><AttendeeIcon name="info" size={26} /></span>
-        <Heading>티켓을 사용할 수 없습니다</Heading>
+        <h2>티켓을 사용할 수 없습니다</h2>
         <AttendeeStateMessage kind="error" className={styles.messageInline} title={state.message}>
           {state.canRecover
             ? `새 티켓 안내 링크를 확인하세요. ${recoveryBlocked
@@ -723,8 +719,7 @@ export default function TicketView({ slug, initialTicket = "", mode = "ticket", 
       <section className={`${styles.ticketCard} ${styles.pass}`}>
         {/* The pass: the event's own banner first, then the band that carries
             the state and the name read at a glance. */}
-        {/* Reopened 2026-11-20: the strip is always the short one, so the whole QR stays above the fixed bottom bar on a 390x844 phone. */}
-        <EventBanner theme={theme} title={state.eventName} kicker={embedded ? undefined : <h1>모바일 티켓</h1>} compact />
+        <EventBanner theme={theme} title={state.eventName} />
         {state.ended ? <p className={styles.ticketEnded} role="status">행사가 종료되었습니다.</p> : null}
         <header className={styles.ticketBand} data-tone={tone} data-compact={!usable || undefined}>
           <p className={styles.ticketEntryState} aria-live="polite" data-tone={tone}>

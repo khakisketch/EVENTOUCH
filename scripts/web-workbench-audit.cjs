@@ -299,13 +299,12 @@ async function main() {
     const choose = (group, name) => page.getByRole('radiogroup', { name: group, exact: true }).getByRole('radio', { name, exact: true });
     await choose('사진 초점', '위').click();
     check('photo focus is chosen from its radio group', await choose('사진 초점', '위').getAttribute('aria-checked') === 'true');
-    await choose('글 위치', '아래').click();
-    check('text position is chosen in the same panel', await choose('글 위치', '아래').getAttribute('aria-checked') === 'true');
-    await choose('읽기 배경', '부드럽게').click();
+    await choose('행사 이름', '숨기기').click();
+    check('whether the picture carries the name is chosen in the same panel', await choose('행사 이름', '숨기기').getAttribute('aria-checked') === 'true');
     await page.locator('#theme-save-draft').click();
     await page.getByText('초안을 저장했습니다', { exact: false }).first().waitFor();
     pageExperience = (await stored()).pageExperience;
-    check('advanced changes save to draft only', pageExperience.draft.homeStyle.imageFocus === 'top' && pageExperience.draft.homeStyle.heroLayout === 'bottom-overlay' && pageExperience.draft.homeStyle.overlay === 'soft' && pageExperience.published.homeStyle.imageFocus === 'center');
+    check('advanced changes save to draft only', pageExperience.draft.homeStyle.imageFocus === 'top' && pageExperience.draft.homeStyle.heroLayout === 'image-only' && pageExperience.published.homeStyle.imageFocus === 'center');
     // 저장했지만 게시하지 않은 것은 미리보기 아래 한 줄과 제목 옆 상태, 게시 창의 「바뀌는 것」이 말한다.
     check('saved versus published difference stays discoverable', await page.getByText('게시본과 다른 저장된 변경:', { exact: false }).first().isVisible());
     check('the state beside the title says something waits for a publish', /게시 전/.test(await page.locator('[data-design-state]').innerText()), await page.locator('[data-design-state]').innerText());

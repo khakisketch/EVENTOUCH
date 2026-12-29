@@ -5,6 +5,7 @@ import { attendeeGroundStyle, loadAttendeeTheme } from "../../event-theme";
 import { loadVerificationMode } from "../../../../../lib/verification-mode";
 import { loadPublicRecoveryContact } from "../../../../../lib/public-recovery-contact";
 import AttendeeSurface from "../../ui/AttendeeSurface";
+import AttendeeTopBar from "../../ui/AttendeeTopBar";
 import { attendeeLook } from "../../../../../lib/attendee-look";
 import styles from "../ticket.module.css";
 
@@ -22,13 +23,10 @@ export default async function TicketRecoverPage({
   const look = attendeeLook(theme.homeStyle, theme.accent);
   return (
     <AttendeeSurface as="main" id="main-content" tabIndex={-1} color={look.color} mode={look.mode} ground={look.ground} className={`site-page registration-page ${styles.ticketPage}`} style={attendeeGroundStyle(theme)}>
-      <header className="public-page-header">
-        <span className="compact-wordmark">EVENTOUCH</span>
-        <p className="eyebrow">내 티켓 찾기</p>
-      </header>
+      <AttendeeTopBar title="내 티켓 찾기" href={`/event/${encodeURIComponent(slug)}/home`} backLabel="참가자 홈으로 돌아가기" />
       <section className={styles.sheet}>
         <span className={styles.messageIcon} data-tone="info"><AttendeeIcon name="ticket" size={26} /></span>
-        <h1 className="registration-title">참가 정보 다시 연결</h1>
+        <h2 className="registration-title">참가 정보 다시 연결</h2>
         <p className={styles.sheetLead}>{verificationMode === "mock" || verificationMode === "none"
           ? "지금은 휴대폰 번호로 다시 연결할 수 없어, 다른 방법을 안내합니다."
           : "신청할 때 입력한 연락처를 확인하면 티켓을 다시 연결할 수 있습니다."}</p>

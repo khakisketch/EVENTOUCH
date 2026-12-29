@@ -4,6 +4,8 @@
 .body { margin: 0; color: var(--muted); font-size: var(--text-md); line-height: 1.5; overflow-wrap: anywhere; white-space: pre-line; }
 .tab:focus-visible { outline: 2px solid var(--ev-accent, var(--ink)); outline-offset: 2px; }
 .block { display: grid; gap: var(--s2); }
+/* 흰 바탕의 홈에서는 그림자 카드 대신 옅은 회색 칸이다. */
+[data-attendee-mode="a1"] .block { background: color-mix(in srgb, var(--ink) 4%, var(--paper)); box-shadow: none; }
 
 /* 아래 고정 탭: four targets of at least 44px, the current one marked by weight and colour, not colour alone. */
 /* 메뉴 높이(57px)만큼 화면을 줄여, 짧은 화면이 메뉴 밑으로 흰 띠를 남기며 넘치지 않는다. */

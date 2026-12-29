@@ -13,9 +13,9 @@ import type { ConfigurableHomeMenu, HomeMenus } from "../../../../../lib/attende
 import styles from "./layout-picker.module.css";
 
 const LAYOUTS: Array<{ id: HomeLayout; name: string; hint: string }> = [
-  { id: "tile", name: "타일형", hint: "정사각 타일 메뉴" },
-  { id: "poster", name: "포스터형", hint: "큰 배너와 아이콘 메뉴" },
-  { id: "instagram", name: "인스타형", hint: "참가자 사진 피드" },
+  { id: "tile", name: "타일형", hint: "가로로 긴 배너" },
+  { id: "poster", name: "포스터형", hint: "화면을 채우는 큰 배너" },
+  { id: "instagram", name: "인스타형", hint: "낮은 배너와 참가자 사진" },
 ];
 
 type Props = {

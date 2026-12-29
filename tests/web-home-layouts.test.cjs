@@ -173,7 +173,7 @@ test('the studio is a live phone beside a short list; rows open in place; the ph
   assert.doesNotMatch(theme + picker, /typography|menuShape|onMenuShape/u, 'the typography layout and the menu shape choice are retired');
   assert.match(theme, /<li>\{studioRow\("banner", "배너"/u, 'every layout has a banner');
   assert.deepEqual([...picker.matchAll(/\{ id: "(\w+)", name:/gu)].map((match) => match[1]), ['tile', 'poster', 'instagram'], 'the studio offers the tile, poster and photo layouts');
-  assert.match(picker, /\{ id: "instagram", name: "인스타형", hint: "참가자 사진 피드" \}/u, 'the photo layout is a real card, no longer locked');
+  assert.match(picker, /\{ id: "instagram", name: "인스타형", hint: "낮은 배너와 참가자 사진" \}/u, 'the photo layout is a real card, no longer locked');
   assert.doesNotMatch(picker, /곧 제공|styles\.locked|aria-disabled="true"/u);
   assert.match(picker, /photos=\{photos\}/u, 'the card thumbnail is the real home with the real photos');
   assert.match(picker, /<AttendeeHomeLanding/u, 'cards are the real home, scaled');
@@ -183,6 +183,10 @@ test('the studio is a live phone beside a short list; rows open in place; the ph
   assert.match(theme, /GRADIENT_PRESETS\.map/u);
   assert.match(theme, /<ColorField label="시작 색"/u);
   assert.match(theme, /<ColorField label="끝 색"/u);
+  // Owner 2026-12-29: the name stands under the picture, so a picture asks only whether to show it; what only mattered over a picture is gone.
+  assert.match(theme, /label="행사 이름"\s*value=\{homeStyle\.heroLayout === "image-only" \? "image-only" : "centered"\}/u);
+  assert.match(theme, /homeStyle\.layout === "tile" && homeStyle\.bannerKind !== "image" \? \(/u, 'where the words stand is asked only for a color banner');
+  assert.doesNotMatch(theme, /label="읽기 배경"/u);
   // The phone is the page's subject and has a full view; on narrow screens the inline phone yields to it.
   assert.match(theme, /<ConsoleDialog titleId="theme-stage-title" title="참가자 홈 미리보기" presentation="stage"/u);
   const css = read('app/console/events/[id]/page/studio.module.css');
@@ -231,30 +235,35 @@ test('a menu that needs a ticket never sits above one the attendee can use', () 
   assert.match(ticketTile({ hasTicket: true, attendee: { name: '검증', status: '입장 중' } }), /입장 중/u);
 });
 
-test('tiles keep the square, center a larger icon, and the group titles stay for screen readers only (2026-12-01)', () => {
-  // Reopened 2026-12-16 (AD8): the four tiles are the owner's plan — white rounded cards in two columns, icon over a
-  // visible label and one live line. There are no groups any more (the visually hidden 행사 안내 / 행사 참여 headings
-  // went with them): the one landmark is named 참가 메뉴 and every tile's name is its visible label and line.
-  const css = read('app/event/[slug]/home/home-tiles.module.css');
+test('one menu to a line: icon, name, one live word and › on a row far above the touch target (owner 2026-12-29)', () => {
+  const css = read('app/event/[slug]/ui/AttendeeListRow.module.css');
   const tiles = read('app/event/[slug]/home/HomeTiles.tsx');
-  assert.match(css, /\.grid \{[^}]*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);/su, 'two columns');
-  assert.match(css, /\.tile \{[^}]*justify-items: center;[^}]*align-content: center;/su, 'icon and label are centered');
-  assert.match(css, /\.tile \{[^}]*min-height: 112px;/su, 'a tile is far above the 44px touch target');
-  assert.match(css, /\.tile \{[^}]*word-break: keep-all;/su, 'Korean labels break between words');
-  assert.match(css, /\.icon \{[^}]*width: calc\(var\(--s6\) \+ var\(--s2\)\);[^}]*height: calc\(var\(--s6\) \+ var\(--s2\)\);/su, 'the tile icon is large');
-  assert.match(css, /\.tile:focus-visible \{ outline: 2px solid/u, 'keyboard focus is visible');
-  assert.match(tiles, /<span className=\{T\.icon\} aria-hidden="true">\{icon\}<\/span>\s*<span className=\{T\.label\}>\{label\}<\/span>/u, 'the icon is decorative; the label is the visible name');
-  assert.doesNotMatch(tiles + read('app/event/[slug]/home/AttendeeHomeLanding.tsx'), /L\.quietHead/u, 'no hidden group headings remain');
-  const document = renderHome({});
+  assert.equal((tiles.match(/<AttendeeListRow\s+large\b/gu) ?? []).length, 4, 'the four menus are the shared list row, not a card of their own');
+  assert.match(css, /\.row\[data-large\] \{[^}]*min-height: calc\(var\(--s8\) \+ var\(--s5\)\);/su, '88px');
+  assert.match(css, /\.item \+ \.item > \.row\[data-large\] \{ border-top: 1px solid var\(--line\); \}/u, 'a hairline between the lines, no boxes');
+  assert.match(css, /\.title \{[^}]*word-break: keep-all;/su, 'Korean names break between words');
+  const document = renderHome({ hasTicket: true, notices: [{ id: 'n', title: '이용 안내', body: '본문' }] });
   assert.equal(document.querySelectorAll('nav[aria-label="참가 메뉴"]').length, 1);
-  for (const tile of document.querySelectorAll('[data-home-tile]')) assert.ok(tile.textContent.trim(), 'every tile has a visible name');
+  assert.equal(document.querySelectorAll('nav[aria-label="참가 메뉴"] > ul > li').length, 4);
+  for (const row of document.querySelectorAll('[data-home-tile]')) {
+    const [icon, text, chevron] = row.children;
+    assert.equal(icon.getAttribute('aria-hidden'), 'true', 'the icon is decorative; the name is the visible text');
+    assert.equal(text.children.length, 2, 'a name and one line');
+    assert.equal(chevron.getAttribute('aria-hidden'), 'true');
+  }
+  // What the attendee can do or has not read yet takes the event color.
+  assert.deepEqual([...document.querySelectorAll('[data-home-tile][data-active]')].map((row) => row.getAttribute('data-home-tile')), ['notice']);
+  assert.deepEqual([...renderHome({ running: 1 }).querySelectorAll('[data-home-tile][data-active]')].map((row) => row.getAttribute('data-home-tile')), ['qr', 'program'], 'apply, and an event that is open');
+  // The console draws the same rows as a picture: nothing in it can be pressed.
+  const picture = renderHome({ preview: true, onOpen: undefined });
+  assert.equal(picture.querySelectorAll('a[data-home-tile], button[data-home-tile]').length, 0);
+  assert.deepEqual(tileIds(picture), ['qr', 'guide', 'notice', 'program']);
 });
 
-test('games gather in one 참여하기 hub, the detail header is a quiet bar, and the hub honors the operator settings (2026-12-01)', () => {
+test('games gather in one 참여하기 hub, the hub honors the operator settings (2026-12-01)', () => {
   const landing = read('app/event/[slug]/home/AttendeeHomeLanding.tsx');
   const tiles = read('app/event/[slug]/home/HomeTiles.tsx');
   const shell = read('app/event/[slug]/home/HomeShell.tsx');
-  const css = read('app/event/[slug]/home/home.module.css');
   assert.match(landing, /\{ key: "play", label: "참여하기", category: "info" \}/u, 'one hub entry replaces the per-game tiles');
   // 2026-12-16: the hub's keys and the extra rows read one filter in lib/attendee-home-extras (visibleMenuKeys).
   const extras = read('lib/attendee-home-extras.ts');
@@ -281,10 +290,6 @@ test('games gather in one 참여하기 hub, the detail header is a quiet bar, an
   assert.match(shell, /<AttendeeList label="티켓이 있으면 열리는 것">\s*\{games\.map\(gameRow\)\}\s*\{programRows\}\s*<\/AttendeeList>/u, 'ticket-only games gather below, after the one explanation');
   assert.match(shell, /href=\{`\$\{base\}\/ticket\/recover`\}/u, 'a ticketless attendee gets a way to find the ticket first');
   assert.doesNotMatch(shell, /🔒/u, 'no emoji lock');
-  assert.match(shell, /aria-label=\{`\$\{backTarget\.moved\} 돌아가기`\}/u, 'the icon-only back button keeps a name (the destination is asserted in the navigation test)');
-  assert.match(shell, /<h1 className=\{styles\.detailTitle\}>\{activeMenu\?\.label \?\? state\.eventName\}<\/h1>/u, 'the bar names the current screen and is the screen\'s one h1 (Y7)');
-  assert.match(css, /\.menuBack \{[^}]*width: 44px;[^}]*height: 44px;[^}]*border: 0;/su, 'a 44px quiet arrow');
-  assert.match(css, /\.menuBack:focus-visible \{ outline: 2px solid var\(--focus\); outline-offset: -2px; \}/u);
 });
 
 test('the hub keeps navigation honest: back names its real destination, focus returns to the game row, an empty hub says so (2026-12-01)', () => {
@@ -295,7 +300,7 @@ test('the hub keeps navigation honest: back names its real destination, focus re
   assert.match(shell, /openedFrom === "play"/u, 'back only returns to the hub when it really came from there');
   assert.match(shell, /activeTab === "play" && openedFrom === "ticket"/u, 'the hub opened from the mobile ticket goes back to the ticket');
   assert.match(shell, /\{ name: "모바일 티켓", moved: "모바일 티켓으로" \}/u, 'the ticket destination is named with its own particle');
-  assert.match(shell, /aria-label=\{`\$\{backTarget\.moved\} 돌아가기`\}/u, 'the arrow is named after where it goes');
+  assert.match(shell, /backLabel=\{`\$\{backTarget\.moved\} 돌아가기`\}/u, 'the arrow is named after where it goes');
   assert.match(shell, /\$\{backTarget\.moved\} 이동할까요\?/u, 'the unsaved-work prompt names the same destination');
   assert.match(shell, /menuButtonRefs\.current\[row as Tab\]/u, 'focus returns to the game row that was opened');
   assert.match(shell, /menuButtonRefs\.current\[previous\] \?\? \(wasGame \? menuButtonRefs\.current\.play : null\) \?\? menuButtonRefs\.current\.qr/u, 'back on the home focus returns to the tile or row that opened the screen (the hub row, then the ticket tile, when it is gone)');

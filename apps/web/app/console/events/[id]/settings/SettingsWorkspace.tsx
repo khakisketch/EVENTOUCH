@@ -117,14 +117,14 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
           <BigRow data-row="notices" lead={<b className={styles.number}>5</b>} title="공지사항" note={noticeNote} actions={<ProductLink variant="secondary" href={`${base}/content`}>공지 보기</ProductLink>} />
         </BigRows>
         <div className={styles.phone}>
-          <SetupPhone design={parts.design} eventName={eventName} event={event} workspace={workspace} venue={venue.name} width={316} numbered label="참가자 휴대폰에 나오는 모습" />
+          <SetupPhone design={parts.design} eventName={eventName} event={event} workspace={workspace} width={316} numbered label="참가자 휴대폰에 나오는 모습" />
         </div>
       </div>
       {part === "basics" ? <BasicsSteps {...shared} event={event} workspace={workspace} agency={model.role === "AGENCY"} /> : null}
       {part === "schedule" ? <ScheduleSteps {...shared} items={schedule} timetable={parts.timetable} eventDate={text("date")} eventStart={text("start")} venueName={venue.name} /> : null}
       {part === "venue" ? <VenueSteps {...shared} venue={venue} /> : null}
       {part === "look" ? (
-        <LookDialog eventId={eventId} eventName={eventName} eventSlug={model.eventSlug} event={event} workspace={workspace} venue={venue.name} canPhone={can("attendee.page.save")} canTv={can("live.style.save")} settling={settling} send={send}
+        <LookDialog eventId={eventId} eventName={eventName} eventSlug={model.eventSlug} event={event} workspace={workspace} canPhone={can("attendee.page.save")} canTv={can("live.style.save")} settling={settling} send={send}
           onSaved={(message) => { changed(); if (message) { close(); setDone(message); } }} onClose={close} />
       ) : null}
     </ConsolePage>
