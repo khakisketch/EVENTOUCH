@@ -11,7 +11,7 @@ import { DocumentIcon, MessageIcon } from "../../../console-ui/ConsoleIcons";
 import { useEventSteps } from "../use-event-steps";
 import { reportAttendanceOf, type ReportAttendance } from "../../../../../lib/report-attendance";
 import {
-  archiveCalls, archiveWords, asksOf, closeFactsOf, closing, endCalls, endWords, leftWords, pendingCalls, reportTitle, type Can, type CloseAsk, type CloseFacts,
+  archiveCalls, archiveWords, asksOf, closeFactsOf, closing, endCalls, endWords, lastChanceWords, leftWords, pendingCalls, reportTitle, type Can, type CloseAsk, type CloseFacts,
 } from "./close-model";
 
 const UNSURE = "참가자나 이벤트 기록 가운데 읽지 못한 것이 있어, 남은 일을 다 확인하지 못했습니다.";
@@ -101,11 +101,14 @@ export default function CloseSteps({ eventId, can = ANYONE, onClose, onChanged, 
     );
   }
   if (at === "end") {
+    const stuck = lastChanceWords(facts.attendance);
     return (
       <StepDialog {...common} stepKey="end" question="행사를 종료할까요?" sub="종료하면 되돌릴 수 없습니다. 문자 보내기와 보고서는 계속 쓸 수 있습니다."
-        secondary={{ label: "취소", onPress: onClose }} primary={{ label: "행사 종료하기", onPress: () => void run(endCalls) }}>
+        secondary={{ label: "취소", onPress: onClose }} primary={{ label: "행사 종료하기", onPress: () => void run(endCalls) }}
+        link={stuck ? { label: "명단에서 먼저 확인하기", onPress: () => go(`${base}/participants?${facts.attendance.cancellationReview ? "ticket=review" : "attendance=REVIEW"}`) } : undefined}>
         <StepList label="종료하면 달라지는 것" items={endWords(facts).map((line) => ({ key: line, title: line }))} />
         {leftWords(facts) ? <StepNote>{leftWords(facts)}</StepNote> : null}
+        {stuck ? <StepNote>{stuck}</StepNote> : null}
         {facts.unreadable ? <StepNote>{UNSURE}</StepNote> : null}
       </StepDialog>
     );

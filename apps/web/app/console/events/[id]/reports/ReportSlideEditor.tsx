@@ -55,6 +55,8 @@ type Props = {
   /** Site photos that found no room in the deck (60 slides). */
   unplacedPhotos?: number;
   readOnly: boolean;
+  /** 고칠 수 없는 까닭과 할 일. 화면에 이미 까닭이 적혀 있으면(보관한 행사 등) 넘기지 않는다. */
+  readOnlyNote?: string;
   disabled?: boolean;
   /** Report creation time and event name: the cover text of a reset slide. */
   createdAt?: string;
@@ -81,7 +83,7 @@ function contentTypeOf(file: File): string {
 type Picker = { mode: "new" } | { mode: "replace"; id: string } | null;
 
 export default function ReportSlideEditor({
-  eventId, slides, ratio, snapshot, evidence, evidenceSources = {}, onRegisterPhoto, attendeePhotos, onImportAttendee, unplacedPhotos = 0, readOnly, disabled = false, createdAt = "", eventName = "", onSlides, onRatio, onAddRequest, onActive, restoreSlot,
+  eventId, slides, ratio, snapshot, evidence, evidenceSources = {}, onRegisterPhoto, attendeePhotos, onImportAttendee, unplacedPhotos = 0, readOnly, readOnlyNote, disabled = false, createdAt = "", eventName = "", onSlides, onRatio, onAddRequest, onActive, restoreSlot,
 }: Props) {
   const narrow = useNarrow();
   const [active, setActive] = useState(0);
@@ -491,7 +493,7 @@ export default function ReportSlideEditor({
       </div>
 
       <p className={styles.srOnly} role="status" aria-live="polite">{notice}</p>
-      {readOnly ? <p className={styles.note} role="note">잠긴 버전이거나 편집 중이 아닙니다. 고치려면 「슬라이드 편집」을 누르세요.</p> : null}
+      {readOnly && readOnlyNote ? <p className={styles.note} role="note">{readOnlyNote}</p> : null}
 
       {editing && unplacedPhotos > 0 ? <p className={styles.note} role="status">슬라이드가 {MAX_SLIDES}장이라 현장 사진 {unplacedPhotos}장은 넣지 못했습니다.</p> : null}
 

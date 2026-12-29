@@ -26,21 +26,24 @@ function cssBlock(css, selector) {
 }
 
 // 2026-11-14 스튜디오 구성: 긴 폼 앞의 "저장 건너뛰기" 링크와 점프 탭을 없앴다.
-// 설정은 짧은 목록(레이아웃·배경·행 4개)이고 행을 누르면 같은 자리에서 하위 패널이
+// 설정은 짧은 목록(레이아웃·배경·행 5개)이고 행을 누르면 같은 자리에서 하위 패널이
 // 열리므로, 저장 영역은 항상 그 아래 한 화면 안에 있다. 키보드 경로는 목록 → 행 →
 // 하위 패널 → 크럼으로 돌아오기 → 저장 영역이다.
 test('settings are a short list whose rows open sub-panels in place, never a long form', () => {
   const panelAt = theme.indexOf('<div className={studio.panel} id="theme-edit" tabIndex={-1}>');
   assert.ok(panelAt >= 0, 'the edit region keeps its anchor');
   assert.doesNotMatch(theme, /ConsoleSectionNav|data-skip-to="theme-save-draft"|jumpToSaveActions|IntersectionObserver/u, 'no jump nav or skip link');
-  assert.match(theme, /const \[panel, setPanel\] = useState<null \| "blocks" \| "banner" \| "text" \| "menus" \| "exposure">\(view === "design" \? null : "blocks"\)/u);
-  assert.match(theme, /setPanel\(view === "design" \? null : "blocks"\);\s*\}, \[view\]\);/u, 'the address decides the tab');
-  assert.doesNotMatch(theme, /replace\(`\?view=/u, 'an open panel never rewrites the address: the two used to undo each other and 화면 디자인 would not open');
-  for (const row of ['"banner", "배너"', '"text", "제목과 문구"', '"menus", "홈 메뉴"', '"exposure", "소개와 공개 범위"']) {
-    assert.ok(theme.includes(`studioRow(${row}`), `${row} is a settings row`);
+  // 2026-12-29: 화면은 언제나 목록에서 시작한다. 주소(?view=)로 반쪽만 열던 때에는, 탭을 없앤 뒤 레이아웃·배경으로 가는 길이 없었다.
+  assert.match(theme, /const \[panel, setPanel\] = useState<StudioPanel \| null>\(null\)/u, 'the page opens on the whole list');
+  assert.doesNotMatch(theme, /useSearchParams|\bview === "/u, 'no part of the page hides behind an address that nothing links to');
+  const listAt = theme.indexOf('{panel === null ? (');
+  const list = theme.slice(listAt, theme.indexOf('aria-labelledby="theme-panel-title"', listAt));
+  for (const part of ['<LayoutPicker', 'label="배경색"']) assert.ok(list.includes(part), `${part} sits in the list itself`);
+  for (const row of ['"banner", "배너"', '"text", "제목과 문구"', '"blocks", "홈에 표시할 내용"', '"menus", "홈 메뉴"', '"exposure", "소개와 공개 범위"']) {
+    assert.ok(list.includes(`studioRow(${row}`), `${row} is a settings row`);
   }
-  assert.match(theme, /<button type="button" className=\{studio\.crumb\} onClick=\{\(\) => setPanel\(view === "compose" \? "blocks" : null\)\}>/u, 'a crumb returns to the list (페이지 구성 탭은 홈에 표시할 내용)');
-  assert.match(theme, /document\.getElementById\("theme-panel-title"\)\?\.focus\(\)/u, 'opening a panel moves focus to its heading');
+  assert.match(theme, /<button type="button" className=\{studio\.crumb\} onClick=\{\(\) => openPanel\(panelBack\)\}>/u, 'a crumb returns to where the panel was opened from');
+  assert.match(theme, /document\.getElementById\(next \? "theme-panel-title" : "theme-list-title"\)\?\.focus\(\)/u, 'opening a panel or going back moves focus to the heading of what is now shown');
 });
 
 // Reopened 2026-12-01 (option A, 게시 상태는 한 곳): save and publish moved from the card under the

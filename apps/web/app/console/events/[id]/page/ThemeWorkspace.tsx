@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { CSSProperties, ChangeEvent, ReactNode } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { loginHrefForLocation } from "../../../../auth-redirect";
 import { eventStageLabel } from "../../../../event-stage";
 import {
@@ -105,6 +105,8 @@ type Snapshot = {
   previewInfo: { event: { date: string | null; start: string | null; end: string | null }; venue: string; contact: string; notices: Array<{ id: string; title: string; body: string; pinned: boolean; at?: string }> };
 };
 type Ready = Snapshot & { kind: "ready"; savedForm: DesignForm; savedPageFields: PageFields };
+/** 「홈 디자인」 목록에서 여는 구역. */
+type StudioPanel = "blocks" | "banner" | "text" | "menus" | "exposure";
 type EditorState =
   | { kind: "loading" }
   | { kind: "failed"; message: string; reason?: ConsoleStateReason }
@@ -446,16 +448,16 @@ async function loadSnapshot(eventId: string, afterWrite = false): Promise<Snapsh
 export default function ThemeWorkspace({ eventId, publicBase = null }: { eventId: string; publicBase?: string | null }) {
   const router = useRouter();
   const [state, setState] = useState<EditorState>({ kind: "loading" });
-  // Which sub-panel replaces the settings list (null = the list), and the
-  // full-view phone on narrow screens.
-  // 시안 06의 두 탭: 「페이지 구성」(?view=compose, 홈에 표시할 내용)과 「화면 디자인」(?view=design, 레이아웃·배경·배너·제목). 주소가 탭을 정한다.
-  const themeSearch = useSearchParams();
-  const view = themeSearch?.get("view") === "design" ? "design" : "compose";
-  const [panel, setPanel] = useState<null | "blocks" | "banner" | "text" | "menus" | "exposure">(view === "design" ? null : "blocks");
-  useEffect(() => {
-    // 탭을 바꾸면 그 탭의 첫 화면을 연다. 칸이 주소를 다시 바꾸지는 않는다(서로 되돌리며 탭이 열리지 않던 일, 2026-12-23).
-    setPanel(view === "design" ? null : "blocks");
-  }, [view]);
+  // 열어 둔 구역. null이면 레이아웃·배경과 나머지 구역이 모두 보이는 「홈 디자인」 목록이다(탭 없이 한 목록, owner 2026-12-28).
+  // panelBack은 되돌아갈 자리: 「홈에 표시할 내용」의 편집으로 들어왔으면 그리로, 아니면 목록으로.
+  const [panel, setPanel] = useState<StudioPanel | null>(null);
+  const [panelBack, setPanelBack] = useState<StudioPanel | null>(null);
+  function openPanel(next: StudioPanel | null, back: StudioPanel | null = null) {
+    setPanel(next);
+    setPanelBack(back);
+    requestAnimationFrame(() => document.getElementById(next ? "theme-panel-title" : "theme-list-title")?.focus());
+  }
+  // The full-view phone on narrow screens.
   const [stageOpen, setStageOpen] = useState(false);
   const [reloadTick, setReloadTick] = useState(0);
   const [upload, setUpload] = useState<UploadIntent | null>(null);
@@ -1519,9 +1521,9 @@ export default function ThemeWorkspace({ eventId, publicBase = null }: { eventId
     }));
   }
 
-  function studioRow(key: "blocks" | "banner" | "text" | "menus" | "exposure", title: string, summary: string, visual: ReactNode, dirtyRow: boolean) {
+  function studioRow(key: StudioPanel, title: string, summary: string, visual: ReactNode, dirtyRow: boolean) {
     return (
-      <button type="button" className={studio.row} onClick={() => { setPanel(key); requestAnimationFrame(() => document.getElementById("theme-panel-title")?.focus()); }}>
+      <button type="button" className={studio.row} onClick={() => openPanel(key)}>
         <span className={studio.rowText}>
           <span className={studio.rowTitle}>{title}{dirtyRow ? <span className={studio.dirtyDot} role="img" aria-label="미저장 변경" /> : null}</span>
           <span className={studio.rowSummary}>{summary}</span>
@@ -1714,7 +1716,7 @@ export default function ThemeWorkspace({ eventId, publicBase = null }: { eventId
         </div>
 
         <div className={studio.panel} id="theme-edit" tabIndex={-1}>
-          {!panel ? <h2 className={studio.subTitle}>홈 디자인</h2> : null}
+          {!panel ? <h2 id="theme-list-title" tabIndex={-1} className={studio.subTitle}>홈 디자인</h2> : null}
           {panel === null ? (
             <>
               <section className={studio.section} aria-labelledby="studio-layout">
@@ -1751,12 +1753,11 @@ export default function ThemeWorkspace({ eventId, publicBase = null }: { eventId
             </>
           ) : (
             <section className={studio.sub} aria-labelledby="theme-panel-title">
-              {panel === "blocks" ? null : (
-                <button type="button" className={studio.crumb} onClick={() => setPanel(view === "compose" ? "blocks" : null)}>
-                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"><path d="M14.5 6.5 9 12l5.5 5.5" /></svg>
-                  {view === "compose" ? "페이지 구성" : "설정"}
-                </button>
-              )}
+              {/* 어느 구역에서든 온 자리로 돌아간다. */}
+              <button type="button" className={studio.crumb} onClick={() => openPanel(panelBack)}>
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"><path d="M14.5 6.5 9 12l5.5 5.5" /></svg>
+                {panelBack === "blocks" ? "홈에 표시할 내용" : "홈 디자인"}
+              </button>
               <h2 id="theme-panel-title" tabIndex={-1} className={studio.subTitle}>{panel === "blocks" ? "홈에 표시할 내용" : panel === "banner" ? "배너" : panel === "text" ? "제목과 문구" : panel === "menus" ? "홈 메뉴" : "소개와 공개 범위"}</h2>
               {panel === "blocks" ? (
                 <fieldset className={studio.bare} disabled={editsLocked}>
@@ -1782,7 +1783,7 @@ export default function ThemeWorkspace({ eventId, publicBase = null }: { eventId
                           <ProductButton type="button" variant="ghost" aria-label={`${blockTitle(key)} 위로 이동`} disabled={index === 0} onClick={() => moveHomeBlock(key, -1)}>↑</ProductButton>
                           <ProductButton type="button" variant="ghost" aria-label={`${blockTitle(key)} 아래로 이동`} disabled={index === blocks.order.length - 1} onClick={() => moveHomeBlock(key, 1)}>↓</ProductButton>
                           <span className={styles.blockEdit}>
-                            {editPanel ? <ProductButton type="button" variant="ghost" aria-label={`${blockTitle(key)} 편집`} onClick={() => { setPanel(editPanel); requestAnimationFrame(() => document.getElementById("theme-panel-title")?.focus()); }}>편집</ProductButton> : null}
+                            {editPanel ? <ProductButton type="button" variant="ghost" aria-label={`${blockTitle(key)} 편집`} onClick={() => openPanel(editPanel, "blocks")}>편집</ProductButton> : null}
                           </span>
                         </span>
                         {custom ? (

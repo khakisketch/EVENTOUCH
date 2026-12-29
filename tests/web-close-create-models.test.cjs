@@ -26,6 +26,10 @@ test('승인 대기, 열린 이벤트, 만족도 평가를 따로 묻고, 할 �
   assert.deepEqual(close.closing(now, 'events').map((item) => item.title), ['투표']);
   assert.deepEqual(close.closing(now, 'survey').map((item) => item.title), ['평가']);
   assert.equal(close.leftWords(now), '승인 대기 1명과 열린 이벤트 1개는 그대로 남습니다.');
+  // 종료하면 서버가 참가자와 출입 기록을 더 바꿔 주지 않는다: 고칠 것이 남았으면 종료를 묻는 화면이 먼저 말한다.
+  assert.equal(close.lastChanceWords({ cancellationReview: 0, attendanceReview: 0 }), '');
+  assert.equal(close.lastChanceWords({ cancellationReview: 0, attendanceReview: 3 }), '입장·퇴장 기록이 맞지 않는 사람 3명이 있습니다. 종료하면 더 고칠 수 없습니다.');
+  assert.equal(close.lastChanceWords({ cancellationReview: 2, attendanceReview: 1 }), '취소 기록과 신청 상태가 다른 사람 2명, 입장·퇴장 기록이 맞지 않는 사람 1명이 있습니다. 종료하면 더 고칠 수 없습니다.');
 });
 
 test('진행 중인 퀴즈는 권한과 상관없이 먼저 끝낸다: 끝내지 않으면 서버가 행사를 종료해 주지 않는다', () => {

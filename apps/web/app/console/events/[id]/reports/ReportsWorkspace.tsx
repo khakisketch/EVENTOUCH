@@ -450,6 +450,8 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
   }, [inlineEdit, editReport?.id, detailId, draftDirty, busy, pendingReport]);
   useEffect(() => { if (!createOpen) setSlideDraft(null); }, [createOpen]);
   const autoEditVersion = useRef<string | null>(null);
+  // 다른 보고서를 봤다가 고치던 보고서로 돌아와도 바로 고칠 수 있게, 보고서를 바꿀 때마다 다시 연다.
+  useEffect(() => { autoEditVersion.current = null; }, [detailId]);
   useEffect(() => {
     if (!detail || detail.status !== "DRAFT" || writeLocked || createOpen || refreshing) return;
     const key = `${eventId}:${detail.id}:${detail.version}`;
@@ -931,6 +933,7 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
             attendeePhotos={state.attendeePhotos}
             onImportAttendee={writeLocked ? undefined : importAttendeePhotos}
             readOnly={detail.status === "PUBLISHED" || !editing}
+            readOnlyNote={detail.status === "PUBLISHED" && !writeLocked ? "잠긴 보고서입니다. 고치려면 「새로 만들어 고치기」를 누르세요." : undefined}
             disabled={busy || writeLocked}
             createdAt={detail.createdAt}
             eventName={state.eventName}

@@ -151,6 +151,14 @@ export function leftWords(facts: CloseFacts): string {
   const left = [...(facts.pendingIds.length ? [`승인 대기 ${facts.pendingIds.length}명`] : []), ...(open ? [`열린 이벤트 ${open}개`] : [])];
   return left.length ? `${left.join("과 ")}${open ? "는" : "은"} 그대로 남습니다.` : "";
 }
+/** 종료하면 더 고칠 수 없는 것: 서버는 종료한 행사의 참가자와 출입 기록을 바꾸지 않는다. 그래서 종료를 묻는 화면이 먼저 말한다. */
+export function lastChanceWords(review: { cancellationReview: number; attendanceReview: number }): string {
+  const people = [
+    ...(review.cancellationReview ? [`취소 기록과 신청 상태가 다른 사람 ${review.cancellationReview}명`] : []),
+    ...(review.attendanceReview ? [`입장·퇴장 기록이 맞지 않는 사람 ${review.attendanceReview}명`] : []),
+  ];
+  return people.length ? `${people.join(", ")}이 있습니다. 종료하면 더 고칠 수 없습니다.` : "";
+}
 export function archiveWords(facts: CloseFacts): string[] {
   return [
     "모든 화면이 보기만 할 수 있게 됩니다",
