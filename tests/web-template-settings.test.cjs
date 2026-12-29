@@ -1,9 +1,10 @@
 'use strict';
 
-// 템플릿 설정(시안 9)의 규칙을 실제 모듈로 돌려 본다: 줄에 보일 말과 할 일 하나, 저장할 명령, 삭제하기 전의 말, 자동 안내, 응답 확인.
+// 템플릿 설정의 규칙을 실제 모듈로 돌려 본다: 줄에 보일 말, 창에서 할 일 하나, 저장할 명령, 삭제하기 전의 말, 자동 안내, 응답 확인.
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+const { React, mountWeb } = require('./helpers/mount-web.cjs');
 const { loadWebModule, EVENT } = require('./helpers/web-module.cjs');
 
 const model = loadWebModule(`${EVENT}/messages/templates/template-model.ts`);
@@ -23,27 +24,32 @@ const OUTSIDE = kakao('outside', { solapiTemplateId: 'KA-9' });
 const SMS = { id: 'sms', name: '주차 안내', channel: 'SMS', body: '\n첫 줄 {{티켓링크}}\n둘째 줄', description: '공사 때만', version: 1 };
 const OFF = { id: 'off', name: '작년 안내', channel: 'SMS', body: '지난 안내', archived: true, version: 4 };
 
-test('켜 둔 것이 먼저, 고친 문구는 바뀔 문구 바로 앞, 삭제한 것은 없다', () => {
+test('만든 차례대로 놓고, 켜고 꺼도 자리가 바뀌지 않는다. 고친 문구는 바뀔 문구 바로 앞이고 삭제한 것은 없다', () => {
   const templates = own([OFF, APPROVED, SMS, CHANGE, { id: 'gone', name: '지운 것', channel: 'SMS', body: 'x', deleted: true, archived: true }]);
-  assert.deepEqual(plain(model.templateRows(templates).map((row) => row.template.id)), ['change', 'approved', 'sms', 'off']);
-  assert.deepEqual(plain(model.templateRows(templates, ' 공사 ').map((row) => row.template.id)), ['sms'], '메모로도 찾는다');
-  assert.deepEqual(plain(model.templateRows(templates, '티켓 링크').map((row) => row.template.id)), ['sms'], '화면에 보이는 말로 찾는다');
+  const ids = (list, find) => plain(model.templateRows(list, find).map((row) => row.template.id));
+  assert.deepEqual(ids(templates), ['off', 'change', 'approved', 'sms']);
+  assert.deepEqual(ids(own([{ ...OFF, archived: false }, { ...APPROVED, archived: true }, SMS, CHANGE])), ['off', 'change', 'approved', 'sms']);
+  assert.deepEqual(ids(own([{ ...CHANGE, replaces: 'gone' }, SMS])), ['change', 'sms'], '원래 문구가 없어져도 고친 문구는 남는다');
+  assert.deepEqual(ids(templates, ' 공사 '), ['sms'], '메모로도 찾는다');
+  assert.deepEqual(ids(templates, '티켓 링크'), ['sms'], '화면에 보이는 말로 찾는다');
 });
 
-test('줄마다 상태 하나와 할 일 하나', () => {
-  const row = (template) => model.templateRows(own([APPROVED, template])).find((item) => item.template.id === template.id);
-  const brief = (template) => { const { pill, main, way, readOnly } = row(template); return [way, pill && pill.label, main, readOnly]; };
-  assert.deepEqual(brief(APPROVED), ['카카오 알림톡', '승인됨', 'send', false]);
-  assert.deepEqual(brief(OUTSIDE), ['카카오 알림톡', '승인됨', 'send', false]);
-  assert.deepEqual(brief(SMS), ['문자', '사용 가능', 'send', false]);
-  assert.deepEqual([brief(CHANGE)[2], brief(REFUSED)[2], brief(NEW)[2]], ['check', 'ask', 'ask']);
-  assert.deepEqual(brief(OFF), ['문자', null, null, true], '꺼 둔 것은 스위치가 말하고, 내용만 볼 수 있다');
-  assert.deepEqual(plain(row(REFUSED).notes), [{ text: '광고 문구가 있습니다.', bad: true }]);
-  assert.match(row(CHANGE).notes[0].text, /〈approved〉의 고친 문구입니다/);
-  assert.match(row(CHANGE).notes[1].text, /에 요청했습니다/);
-  const { firstLine } = loadWebModule(`${EVENT}/messages/shared/slot-words.ts`);
-  assert.equal(firstLine(SMS.body), '첫 줄 티켓 링크');
-  assert.equal(firstLine('준비물은 {{준비물}}, {{이름}}님'), '준비물은 [준비물], 이름님', '직접 채울 칸은 괄호로 둔다');
+test('줄에는 이름과 스위치만 있고, 아직 보낼 수 없는 알림톡만 까닭을 보인다', () => {
+  const row = (template) => { const found = model.templateRows(own([APPROVED, template])).find((item) => item.template.id === template.id); return [found.on, found.state?.label ?? '', found.hint]; };
+  assert.deepEqual(row(SMS), [true, '', '공사 때만']);
+  assert.deepEqual(row(OFF), [false, '', '지난 안내'], '메모가 없으면 첫 줄');
+  assert.deepEqual([row(APPROVED).slice(0, 2), row(OUTSIDE).slice(0, 2)], [[true, ''], [true, '']]);
+  assert.deepEqual(row(CHANGE), [true, '승인 받는 중', '〈approved〉의 고친 문구']);
+  assert.deepEqual([row(REFUSED)[1], row(NEW)[1], row({ ...NEW, archived: true })[1]], ['승인 거절됨', '승인 요청 전', '']);
+});
+
+test('창에서 지금 할 일은 하나다: 보내기, 승인 확인, 승인 요청', () => {
+  const now = (template) => { const templates = own([APPROVED, template]); return model.templateNow(templates.find((item) => item.id === template.id), templates); };
+  assert.deepEqual([APPROVED, OUTSIDE, SMS, CHANGE, REFUSED, NEW, OFF].map((template) => now(template).main), ['send', 'send', 'send', 'check', 'edit', 'ask', null], '거절당한 문구는 고치기가 먼저다');
+  assert.match(now(CHANGE).sub, /에 요청해 카카오가 확인하는 중입니다\. 승인되면 〈approved〉 문구가 이 문구로 바뀝니다\.$/);
+  assert.deepEqual([now(REFUSED).sub, now(REFUSED).reason], ['카카오가 승인하지 않았습니다. 고친 뒤 다시 요청해 주세요.', '광고 문구가 있습니다.']);
+  assert.match(now(NEW).sub, /승인을 요청해 주세요\. 승인되면 보낼 수 있습니다/);
+  assert.match(now(OFF).sub, /켜면 고치거나 보낼 수 있습니다/);
 });
 
 test('바뀐 것이 없으면 저장하지 않고, 승인된 문구를 바꾸면 고친 문구를 따로 저장한다', () => {
@@ -120,6 +126,24 @@ test('자동 안내: 언제 보내는지, 바뀐 것만 저장, 켜기 전에 �
   assert.match(words.sub, /참가 확정자 모두에게 문자를 보냅니다\. 지금은 1명입니다/);
   assert.equal(words.notes.length, 3);
   assert.match(auto.turnOnWords('confirmed', read, false).notes.join(), /켜 두어도 나가지 않습니다/);
+});
+
+test('서버가 저절로 끈 자동 안내는 까닭과 함께 남아 보이고, 켠 적이 없으면 자리를 차지하지 않는다', async () => {
+  const page = (rules) => mountWeb(`${EVENT}/messages/templates/TemplatesHome.tsx`, { eventId: 'e1' }, {
+    '../../live-board/use-board-data': { useBoardData: () => ({ state: { kind: 'ready', model: { role: 'SUPER', userId: 'u1', memberships: [] }, event: { stage: 'LIVE', name: '데브콘', date: '2027-01-01' }, workspace: { participants: [], messages: [], templates: [], autoNotify: { rules } }, boot: {} }, reload() {}, stale: false }) },
+    'next/navigation': { useRouter: () => ({ push() {} }), usePathname: () => '/console/events/e1/messages/templates' },
+    '../../../../console-ui/ConsolePage': { __esModule: true, default: ({ headerActions, children }) => React.createElement('main', null, headerActions, children) },
+  });
+  const rule = { enabled: false, body: '내일 만나요', days: 1, time: '18:00' };
+  // 서버가 끌 때 적어 두는 모양(server/auto-notify.js).
+  for (const [rules, shown] of [[{ reminder: { ...rule, issue: { reason: 'SMS_CHARSET_UNSUPPORTED', at: '2026-12-30T01:00:00.000Z' } } }, true], [{ reminder: { ...rule, enabled: true } }, true], [{ reminder: rule }, false], [{}, false]]) {
+    const app = await page(rules);
+    try {
+      const line = app.box.querySelector('[data-auto-notify="reminder"]');
+      assert.equal(Boolean(line), shown, JSON.stringify(rules));
+      if (rules.reminder?.issue) assert.match(line.textContent, /문자로 보낼 수 없는 글자가 있어 저절로 꺼졌습니다/);
+    } finally { await app.close(); }
+  }
 });
 
 test('켜기·끄기·삭제·승인 요청의 응답은 이 요청의 것일 때만 끝난 일이다', () => {

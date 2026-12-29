@@ -12,19 +12,13 @@ const path = require('node:path');
 const EVENT = path.join(__dirname, '..', 'apps/web/app/console/events/[id]');
 const read = (file) => fs.readFileSync(path.join(EVENT, file), 'utf8');
 
-test('메시지 미연동 경고는 한 문장이고 조회 시각은 문장 밖에 둔다', () => {
+test('발송 연결이 없다는 말은 보내기 팝업의 첫 질문에서 한 문장으로 하고, 연결하러 가는 링크를 함께 둔다', () => {
   const source = readMessageWorkspaceSource();
-  const css = require('./helpers/message-sources.cjs').readMessageStyles();
-  // W29: the strip first says nothing can be sent now, then what is still possible.
-  assert.match(source, /발송 연결을 확인할 수 없습니다\. 지금은 연습 기록이나 예약만 할 수 있습니다\./u);
-  assert.doesNotMatch(source, /모의 기록이 아닙니다/u);
-  assert.doesNotMatch(source, /조회\)/u, '조회 시각을 괄호로 문장에 섞지 않는다');
-  assert.match(source, /function scheduleCheckedAt\(/u);
-  assert.match(source, /`확인 시각 \$\{formatDate\(value\.observedAt\)\}`/u);
+  assert.match(source, /mode\.connected \? "" : "발송 연결이 없어 지금은 연습 기록만 남길 수 있습니다\."/u);
+  assert.match(source, /link=\{mode\.connected \? undefined : \{ label: "솔라피 연결하기", onPress: onConnect, leaves \}\}/u);
+  assert.doesNotMatch(source, /모의 기록이 아닙니다|조회\)/u, '조회 시각을 괄호로 문장에 섞지 않는다');
   const noticeCss = fs.readFileSync(path.join(__dirname, '..', 'apps/web/app/console/console-ui/console-notice.module.css'), 'utf8');
   assert.match(noticeCss, /\.notice \{[^}]*font-size: var\(--text-sm\)/u, '경고 본문은 본문 크기다');
-  assert.match(source, /\{ label: "도움말 보기", href: "\/help" \}/u, '도움말은 띠 오른쪽 텍스트 링크다');
-  // The old assertion pinned className={styles.inkLink}; the shared notice now gives a link action the ink rule itself.
   assert.match(noticeCss, /\.action > :is\(\[data-product-action\], \[data-action-variant\]\) \{[^}]*color: var\(--ink\)/u, '링크 액션도 잉크색(주황 ghost 링크 색 아님)');
 });
 

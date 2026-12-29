@@ -1,13 +1,13 @@
-// 보낸 내역(시안 08)의 말: 줄 하나에 보일 것과 「자세히」 창의 한 문장·까닭·사람별 결과. 화면을 모르고 저장하지도 않는다.
+// 보낸 내역의 말: 줄 하나에 보일 것과, 줄을 눌렀을 때의 한 문장·까닭·사람별 결과. 화면을 모르고 저장하지도 않는다.
 // 접수와 도착은 다르다: 통신사가 도착을 알려 준 것만 「도착」이라고 쓴다(docs/INTEGRATIONS.md).
 
 import { hasValidScheduledInstant } from "../../../../../../lib/message-attention";
 import type { StatusPillTone } from "../../../../console-ui/StatusPill";
+import { byWay, dayWords, plainTitle } from "../send/send-model";
 import { campaignActions, type CampaignActionInput } from "./campaign-actions";
-import { clockLabel, formatDayTime } from "./clock-label";
-import { applyListFilter, countListBuckets, listFamily, listNeedsAttention, shownInstant, sortListCampaigns, type ListChannelFilter, type ListFamily, type ListStatusBucket } from "./message-list-model";
-import { AUTO_OFF_NOTICE, alimtalkDate, campaignStatusView, deliveryStatusView, eventOffsetLabel, failureReasonLabel, formatDate, type Campaign, type Delivery } from "./message-model";
-import { firstLine } from "./slot-words";
+import { formatDayTime } from "./clock-label";
+import { isWaiting, listFamily, listNeedsAttention, shownInstant, sortListCampaigns, type ListChannelFilter, type ListFamily } from "./message-list-model";
+import { AUTO_OFF_NOTICE, alimtalkDate, eventVariables, failureReasonLabel, formatDate, type Campaign, type Delivery } from "./message-model";
 
 export type SentPill = { tone: StatusPillTone; label: string };
 type Blocked = { reason: string; missing: number };
@@ -18,114 +18,118 @@ const unmatched = (campaign: Campaign): boolean => campaign.deliveries.some((del
 /** 눌러야 나가는 예약(직접 보내기, 연습). */
 const byHand = (campaign: Campaign): boolean => campaign.simulate || campaign.scheduleMode !== "AUTO";
 /** 예약 시각이나 시간대를 읽을 수 없는 예약. */
-const brokenTime = (campaign: Campaign): boolean => (campaign.status === "SCHEDULED" || campaign.scheduled !== "") && !hasValidScheduledInstant(campaign.scheduled);
+export const brokenTime = (campaign: Campaign): boolean => (campaign.status === "SCHEDULED" || campaign.scheduled !== "") && !hasValidScheduledInstant(campaign.scheduled);
 const people = (count: number): string => `${count.toLocaleString("ko-KR")}명`;
 
 // ───────── 목록 ─────────
 
-export type SentPick = ListStatusBucket | "all" | "attention";
-export type SentView = { pick: SentPick; /** 아직 고르지 않았으면 ALL: 지금 보이는 첫 기록이 있는 쪽을 연다. */ channel: ListChannelFilter; query: string; /** 한 번에 그릴 줄 수. */ limit: number };
+/** 보낸 것이 이보다 많으면 제목으로 찾는 칸이 나온다. */
+const SEARCH_FROM = 10;
+export type SentView = { /** 아직 고르지 않았으면 ALL: 맨 위에 보일 기록이 있는 쪽을 연다. */ channel: ListChannelFilter; query: string; /** 확인할 것만(왼쪽 메뉴의 숫자를 누르고 온 길). */ attention: boolean };
+export const SENT_VIEW: SentView = { channel: "ALL", query: "", attention: false };
 
-/** 「알림톡 | 문자」로 나누고 상태로 좁힌 목록(owner 2026-12-28). 보인 시각이 늦은 것이 위, 예약·확인 필요만 볼 때는 먼저 나갈 예약이 위다. */
+/** 「알림톡 | 문자」로 나누고(owner 2026-12-28) 「보낼 예정」과 「보냄」으로 묶는다. 보낼 예정은 확인할 것이 먼저, 그다음 먼저 나갈 것이 위다. */
 export function sentListing(campaigns: readonly Campaign[], view: SentView, nowMs: number, blocked: ReadonlyMap<string, unknown>) {
-  const { bucket, attentionOnly } = view.pick === "attention" ? { bucket: "all" as const, attentionOnly: true } : { bucket: view.pick, attentionOnly: false };
-  const matching = (channel: ListChannelFilter, query: string): Campaign[] =>
-    sortListCampaigns(applyListFilter(campaigns, { bucket, attentionOnly, channel, query }, nowMs, blocked), view.pick === "all" || view.pick === "sent" || view.pick === "failed" ? "recent-first" : "scheduled-first");
-  const family: ListFamily = view.channel === "ALL" ? listFamily((matching("ALL", "")[0] ?? campaigns[0])?.channel ?? "ALIMTALK") : view.channel;
+  const hot = (campaign: Campaign): boolean => listNeedsAttention(campaign, nowMs, blocked.has(campaign.id));
+  const plan = (list: readonly Campaign[]): Campaign[] => { const waiting = sortListCampaigns(list.filter(isWaiting), "scheduled-first"); return [...waiting.filter(hot), ...waiting.filter((campaign) => !hot(campaign))]; };
+  const done = (list: readonly Campaign[]): Campaign[] => sortListCampaigns(list.filter((campaign) => !isWaiting(campaign)), "recent-first");
+  const seen = view.attention ? campaigns.filter(hot) : campaigns;
+  const family: ListFamily = view.channel === "ALL" ? listFamily((plan(seen)[0] ?? done(seen)[0] ?? campaigns[0])?.channel ?? "ALIMTALK") : view.channel;
   const families = (["ALIMTALK", "TEXT"] as const).map((value) => {
     const own = campaigns.filter((campaign) => listFamily(campaign.channel) === value);
-    return { value, count: own.length, buckets: countListBuckets(own, nowMs, blocked) };
+    return { value, count: own.length, attention: own.filter(hot).length };
   });
-  const own = families.find((one) => one.value === family) ?? families[0];
-  const found = matching(family, view.query);
-  return { family, families, counts: { all: own.count, ...own.buckets }, found: found.length, shown: found.slice(0, view.limit), rest: Math.max(0, found.length - view.limit) };
+  const own = seen.filter((campaign) => listFamily(campaign.channel) === family);
+  const word = view.query.trim().toLocaleLowerCase("ko-KR");
+  const found = word ? own.filter((campaign) => campaign.title.toLocaleLowerCase("ko-KR").includes(word)) : own;
+  return { family, families, waiting: plan(found), sent: done(found), searchable: done(own).length > SEARCH_FROM };
 }
 
 export type SentRow = {
   id: string;
   title: string;
-  /** 문구의 첫 줄. */
-  line: string;
-  /** 문자 가운데 사진 문자. */
-  photo: boolean;
+  /** 「참가 확정 전원 115명」, 한 사람이면 이름, 그 밖에는 「48명」. */
   people: string;
   when: string;
   /** <time>에 적을 시각. 읽을 수 없으면 빈 글자. */
   instant: string;
   pill: SentPill;
-  /** 상태 아래 작은 말(도착 확인 중). */
-  more: string;
   /** 앞서 누른 일이 처리됐는지 모른다. */
   unsure: boolean;
-  /** 예약 시각을 읽을 수 없다: 취소하고 다시 예약해야 한다. */
-  broken: boolean;
-  /** 줄에 보일 버튼 하나. */
-  main: "send" | "why" | "look";
-  /** 줄 끝의 ⋯. 하나뿐이면 두지 않는다. */
-  menu: ("look" | "cancel")[];
-  sendDisabled: boolean;
-  cancelDisabled: boolean;
 };
 
-function pillOf(campaign: Campaign, input: CampaignActionInput, sendable: boolean): SentPill {
-  const waiting = campaign.status === "SCHEDULED";
+/** 목록과 창에 적는 짧은 상태. 화면은 색 글자로 그린다. */
+function pillOf(campaign: Campaign, input: CampaignActionInput): SentPill {
   if (campaign.submissionUnconfirmed) return { tone: "wait", label: "보냈는지 확인 필요" };
   if (unmatched(campaign)) return { tone: "wait", label: "도착 확인 필요" };
-  if (campaign.status === "SENT" && !provesArrival(campaign)) return { tone: "neutral", label: "도착 확인 안 됨" };
-  if (sendable) return { tone: "wait", label: input.blocked ? "확인 필요" : "아직 안 보냄" };
-  if (waiting && listNeedsAttention(campaign, input.nowMs, Boolean(input.blocked))) return { tone: "wait", label: "예약 · 확인 필요" };
-  if (waiting) return { tone: "info", label: campaign.simulate ? "연습 예약" : "예약" };
-  const view = campaignStatusView(campaign.status);
-  return { tone: view.tone, label: view.label };
-}
-
-/** 문구에 채워 읽는 값: 모두에게 같은 행사 이름·날짜와 보낼 때 채운 칸. 사람마다 다른 자리는 비워 둔다. */
-export const filledWords = (campaign: Campaign, event: { name: string; date: string }): Record<string, string> => ({ 행사명: event.name, 행사일: campaign.channel === "ALIMTALK" ? alimtalkDate(event.date) : event.date, ...campaign.variables });
-
-export function sentRow(campaign: Campaign, input: CampaignActionInput, event: { name: string; date: string }): SentRow {
-  const actions = campaignActions(campaign, input);
-  const sendable = actions.canExecute && byHand(campaign);
-  const pill = pillOf(campaign, input, sendable);
-  const shown = shownInstant(campaign);
-  const readable = hasValidScheduledInstant(shown);
-  const send = sendable && !input.messagesLocked && (!input.blocked || input.retryAmbiguous);
-  return {
-    id: campaign.id,
-    title: campaign.title,
-    line: firstLine(campaign.body, filledWords(campaign, event)),
-    photo: campaign.channel === "MMS",
-    people: people(campaign.recipientIds.length),
-    when: readable ? formatDayTime(shown) : "시각 확인 필요",
-    instant: readable ? shown : "",
-    pill,
-    more: actions.ambiguous || campaign.submissionUnconfirmed || unmatched(campaign) ? "" : campaignStatusView(campaign.status).sub,
-    unsure: actions.ambiguous,
-    broken: brokenTime(campaign),
-    main: send ? "send" : pill.tone === "danger" || pill.tone === "wait" && campaign.status !== "SIMULATED" ? "why" : "look",
-    menu: send ? ["look", "cancel"] : [],
-    sendDisabled: actions.executeDisabled,
-    cancelDisabled: actions.cancelDisabled,
-  };
-}
-
-/** 보내거나 예약한 뒤의 한 줄. 받았다는 답은 도착이 아니다. */
-export function sentAnswer(campaign: Pick<Campaign, "status" | "simulate" | "scheduleMode" | "submissionUnconfirmed" | "recipientChangeCount">): { text: string; ok: boolean } {
-  if (campaign.recipientChangeCount > 0) return { text: "받는 사람의 정보가 바뀌어 보내지 않았습니다. 누가 바뀌었는지 확인해 주세요.", ok: false };
-  if (campaign.submissionUnconfirmed) return { text: "발송 업체가 받았는지 아직 확인하지 못했습니다. 같은 안내를 다시 보내지 말고, 잠시 뒤 결과를 확인해 주세요.", ok: false };
+  if (campaign.status === "SCHEDULED") {
+    if (campaignActions(campaign, input).canExecute && byHand(campaign)) return { tone: "wait", label: input.blocked ? "확인 필요" : "아직 안 보냄" };
+    if (listNeedsAttention(campaign, input.nowMs, Boolean(input.blocked))) return { tone: "wait", label: "예약 · 확인 필요" };
+    return { tone: "info", label: campaign.simulate ? "연습 예약" : "예약" };
+  }
+  const failed = campaign.deliveries.filter((delivery) => delivery.status === "FAILED").length;
   switch (campaign.status) {
-    case "SCHEDULED": return { text: campaign.simulate ? "연습 예약을 남겼습니다. 참가자에게는 가지 않습니다."
-      : campaign.scheduleMode === "AUTO" ? "예약했습니다. 정한 시각에 자동으로 나갑니다." : "예약했습니다. 정한 시각이 지나면 「지금 보내기」를 눌러야 나갑니다.", ok: true };
-    case "SIMULATED": return { text: "연습 기록을 남겼습니다. 참가자에게는 가지 않았습니다.", ok: true };
-    case "SENT": return { text: "보냈습니다. 모두 도착했습니다.", ok: true };
-    case "SENDING": case "ACCEPTED": return { text: "보냈습니다. 도착했는지는 잠시 뒤에 알 수 있습니다.", ok: true };
-    case "PARTIAL": return { text: "일부에게 도착하지 못했습니다. 까닭을 확인해 주세요.", ok: false };
-    case "NEEDS_CONNECTION": return { text: "발송 연결이 없어 나가지 않았습니다. 연결한 뒤 다시 보내 주세요.", ok: false };
-    case "FAILED": return { text: "보내지 못했습니다. 까닭을 확인해 주세요.", ok: false };
-    default: return { text: "처리했습니다. 목록에서 상태를 확인해 주세요.", ok: true };
+    case "NEEDS_CONNECTION": return { tone: "wait", label: "연결 필요" };
+    case "SIMULATED": return { tone: "neutral", label: "연습" };
+    case "CANCELLED": return { tone: "neutral", label: "취소함" };
+    case "SENT": return !provesArrival(campaign) ? { tone: "neutral", label: "도착 확인 안 됨" } : { tone: "ok", label: campaign.deliveries.length > 1 ? "모두 도착" : "도착" };
+    case "SENDING": case "ACCEPTED": case "PARTIAL":
+      if (failed) return { tone: "danger", label: `${people(failed)} 실패` };
+      return campaign.status === "PARTIAL" ? { tone: "danger", label: "일부 실패" } : { tone: "info", label: campaign.genericTransport ? "보냄" : "보내는 중" };
+    case "FAILED": return { tone: "danger", label: "실패" };
+    default: return { tone: "wait", label: "확인 필요" };
   }
 }
 
-// ───────── 「자세히」 창 ─────────
+/** everyone = 지금 참가 확정된 사람. 그 모두에게 보낸 것이면 「참가 확정 전원」이라고 쓴다. */
+function receiversText(campaign: Pick<Campaign, "recipientIds" | "deliveries">, everyone: ReadonlySet<string>): string {
+  const total = campaign.recipientIds.length;
+  if (total > 1 && total === everyone.size && campaign.recipientIds.every((id) => everyone.has(id))) return `참가 확정 전원 ${people(total)}`;
+  return total === 1 ? campaign.deliveries[0]?.name || people(1) : people(total);
+}
+
+export function sentRow(campaign: Campaign, input: CampaignActionInput, everyone: ReadonlySet<string>): SentRow {
+  const shown = shownInstant(campaign);
+  const readable = hasValidScheduledInstant(shown);
+  const unsure = campaignActions(campaign, input).ambiguous;
+  return {
+    id: campaign.id,
+    title: plainTitle(campaign.title) || "제목 없음",
+    people: receiversText(campaign, everyone),
+    when: readable ? formatDate(shown) : "시각 확인 필요",
+    instant: readable ? shown : "",
+    pill: unsure ? { tone: "wait", label: "처리됐는지 확인 필요" } : pillOf(campaign, input),
+    unsure,
+  };
+}
+
+/** 보내거나 예약한 뒤의 말: 큰 글자 한 줄과 그 아래 한 줄. 받았다는 답은 도착이 아니다. */
+export function sentAnswer(campaign: Pick<Campaign, "status" | "simulate" | "scheduleMode" | "submissionUnconfirmed" | "recipientChangeCount" | "genericTransport">): { head: string; text: string; ok: boolean } {
+  const good = (head: string, text: string) => ({ head, text, ok: true });
+  const bad = (head: string, text: string) => ({ head, text, ok: false });
+  if (campaign.recipientChangeCount > 0) return bad("보내지 않았습니다", "받는 사람의 정보가 바뀌었습니다. 누가 바뀌었는지 확인해 주세요.");
+  if (campaign.submissionUnconfirmed) return bad("보냈는지 확인이 필요합니다", "발송 업체가 받았는지 아직 확인하지 못했습니다. 같은 안내를 다시 보내지 말고, 잠시 뒤 결과를 확인해 주세요.");
+  switch (campaign.status) {
+    case "SCHEDULED": return campaign.simulate ? good("연습을 예약했습니다", "참가자에게는 가지 않습니다.")
+      : good("예약했습니다", campaign.scheduleMode === "AUTO" ? "정한 시각에 저절로 나갑니다." : "정한 시각이 지나면 「지금 보내기」를 눌러야 나갑니다.");
+    case "SIMULATED": return good("연습 기록을 남겼습니다", "참가자에게는 가지 않았습니다.");
+    case "SENT": return good("보냈습니다", "모두 도착했습니다.");
+    case "SENDING": case "ACCEPTED": return good("보내고 있습니다", campaign.genericTransport ? "이 연결에서는 실제로 도착했는지 알 수 없습니다." : "도착했는지는 「보낸 내역」에 나옵니다.");
+    case "PARTIAL": return bad("일부에게 보내지 못했습니다", "까닭을 확인해 주세요.");
+    case "NEEDS_CONNECTION": return bad("보내지 못했습니다", "발송 연결이 없어 나가지 않았습니다. 연결한 뒤 다시 보내 주세요.");
+    case "FAILED": return bad("보내지 못했습니다", "까닭을 확인해 주세요.");
+    default: return good("처리했습니다", "목록에서 상태를 확인해 주세요.");
+  }
+}
+
+/** 열린 창에서 「지금 보내기」·「다시 보내기」를 누른 답. 결과는 그 창에서 이어서 바뀌므로 뒤에도 맞는 말만 한다. */
+export function pressedAnswer(campaign: Parameters<typeof sentAnswer>[0]): { text: string; ok: boolean } {
+  const { head, text, ok } = sentAnswer(campaign);
+  if (!ok || !["SENT", "SENDING", "ACCEPTED"].includes(campaign.status)) return { text: `${head}. ${text}`, ok };
+  return { text: `보냈습니다. ${campaign.genericTransport ? "이 연결에서는 실제로 도착했는지 알 수 없습니다." : "도착했는지는 아래 「결과」에 나옵니다."}`, ok };
+}
+
+// ───────── 줄을 눌렀을 때의 창 ─────────
 
 /** 보내기 직전에 서버가 멈춰 아무에게도 나가지 않았다: 이때 사람별 실패는 통신사의 답이 아니다(server/message-outbox.js). */
 const stoppedBefore = (campaign: Campaign): boolean => campaign.status === "FAILED" && (campaign.alimtalkUnsupported || campaign.mmsUnsupported || campaign.recipientChangeCount > 0
@@ -137,18 +141,21 @@ function resultLine(campaign: Campaign): string {
   if (campaign.genericTransport) {
     const took = campaign.deliveries.filter((delivery) => delivery.status === "ACCEPTED").length;
     const unknown = all - took - failed;
-    return `${[`${people(took)} 접수`, failed ? `${people(failed)} 미접수` : "", unknown ? `${people(unknown)} 확인 필요` : ""].filter(Boolean).join(", ")}. 이 연결에서는 실제로 도착했는지 알 수 없습니다.`;
+    return `${[took ? `${people(took)} 접수` : "", failed ? `${people(failed)} 미접수` : "", unknown ? `${people(unknown)} 확인 필요` : ""].filter(Boolean).join(", ")}. 이 연결에서는 실제로 도착했는지 알 수 없습니다.`;
   }
   const arrived = campaign.deliveries.filter((delivery) => delivery.status === "SENT").length;
   const rest = all - arrived - failed;
   if (arrived === all) return `${people(all)}${all > 1 ? " 모두" : ""}에게 도착했습니다.`;
-  if (failed === all) return `${people(all)}${all > 1 ? " 모두" : ""}에게 도착하지 못했습니다. 까닭은 아래 이름마다 적혀 있습니다.`;
+  if (failed === all) return `${people(all)}${all > 1 ? " 모두" : ""}에게 도착하지 못했습니다.`;
   if (!arrived && !failed) return `${people(all)}에게 보냈고, 도착했는지 확인하고 있습니다.`;
-  return `${people(all)} 중 ${[arrived ? `${people(arrived)} 도착` : "", failed ? `${people(failed)} 실패` : "", rest ? `${people(rest)} 확인 중` : ""].filter(Boolean).join(", ")}.${failed ? " 까닭은 아래 이름마다 적혀 있습니다." : ""}`;
+  return `${people(all)} 중 ${[arrived ? `${people(arrived)} 도착` : "", failed ? `${people(failed)} 실패` : "", rest ? `${people(rest)} 확인 중` : ""].filter(Boolean).join(", ")}.`;
 }
 
 /** 도착했는지 발송 업체에 물어볼 수 있다(「도착 결과 확인」 버튼이 있다). */
 export const canAskArrival = (campaign: Campaign): boolean => !campaign.genericTransport && (campaign.status === "SENDING" || campaign.status === "PARTIAL");
+
+/** 손댈 것이 없는 예약. */
+const CALM = "아직 보내지 않았습니다. 정한 시각에 저절로 나갑니다.";
 
 /** 지금 어떻게 됐는지 한 문장. */
 export function sentStory(campaign: Campaign, input: { nowMs: number; blocked: Blocked | undefined; /** 서버가 예약을 스스로 보낼 수 있다. */ autoReady: boolean }): string {
@@ -164,7 +171,7 @@ export function sentStory(campaign: Campaign, input: { nowMs: number; blocked: B
       if (campaign.simulate) return due ? "연습 예약의 시각이 지났습니다. 「지금 보내기」를 누르면 연습 기록으로 남고, 참가자에게는 가지 않습니다." : "연습 예약입니다. 시각이 되어도 참가자에게는 가지 않습니다.";
       if (campaign.scheduleMode !== "AUTO") return due ? "예약 시각이 지났습니다. 「지금 보내기」를 눌러야 나갑니다." : "예약 시각이 지나면 「지금 보내기」를 눌러야 나갑니다.";
       if (due) return "예약 시각이 지났는데 아직 나가지 않았습니다. 「지금 보내기」를 누르면 바로 나갑니다.";
-      return input.autoReady ? "정한 시각에 자동으로 나갑니다." : AUTO_OFF_NOTICE;
+      return input.autoReady ? CALM : AUTO_OFF_NOTICE;
     }
     case "SIMULATED": return "연습 기록입니다. 참가자에게는 가지 않았습니다.";
     case "NEEDS_CONNECTION": return brokenTime(campaign) ? "예약 시각을 읽을 수 없습니다. 보내기를 취소하고 다시 예약해 주세요."
@@ -181,15 +188,17 @@ export type SentNote = { key: string; text: string; /** 누를 곳. */ link?: "t
 
 /** 지금 보낼 수 없는 까닭(서버가 막은 것). */
 function blockedNote(campaign: Campaign, blocked: Blocked): SentNote {
-  const cancel = campaign.status === "SCHEDULED" ? "예약을 취소" : "보내기를 취소";
+  const reserved = campaign.status === "SCHEDULED";
+  const again = reserved ? "「받는 사람」을 눌러 다시 골라 주세요." : "보내기를 취소하고 받는 사람을 다시 골라 주세요.";
+  const rewrite = reserved && campaign.channel !== "ALIMTALK" ? "「고치기」를 눌러 내용을 고쳐 주세요." : `${reserved ? "예약을" : "보내기를"} 취소하고 내용을 고쳐 다시 보내 주세요.`;
   const text = (() => {
     switch (blocked.reason) {
-      case "RECIPIENT_CHANGED": return `그사이 받는 사람의 이름·상태·그룹·연락처가 바뀌었거나 확인할 수 없습니다. ${cancel}하고 받는 사람을 다시 골라 주세요.`;
+      case "RECIPIENT_CHANGED": return `그사이 받는 사람의 이름·상태·그룹·연락처가 바뀌었거나 확인할 수 없습니다. ${again}`;
       case "LUCKY_NUMBER_MISSING": return `${people(blocked.missing)}에게 럭키번호가 없습니다. 번호를 준 뒤 다시 확인해 주세요.`;
       case "TICKET_UNAVAILABLE": return `${people(blocked.missing)}의 티켓을 쓸 수 없습니다. 티켓을 확인한 뒤 보내 주세요.`;
-      case "TICKET_RECIPIENTS_UNAVAILABLE": return `받는 사람의 티켓을 확인할 수 없습니다. ${cancel}하고 받는 사람을 다시 골라 주세요.`;
-      case "SMS_CHARSET_UNSUPPORTED": return `${people(blocked.missing)}에게 갈 문자에 보낼 수 없는 글자가 있습니다. ${cancel}하고 내용을 고쳐 다시 보내 주세요.`;
-      case "SMS_CHARSET_REVIEW_UNAVAILABLE": return `보낼 내용에 쓸 수 없는 글자가 있는지 확인할 수 없습니다. ${cancel}하고 내용과 받는 사람을 다시 확인해 주세요.`;
+      case "TICKET_RECIPIENTS_UNAVAILABLE": return `받는 사람의 티켓을 확인할 수 없습니다. ${again}`;
+      case "SMS_CHARSET_UNSUPPORTED": return `${people(blocked.missing)}에게 갈 문자에 보낼 수 없는 글자가 있습니다. ${rewrite}`;
+      case "SMS_CHARSET_REVIEW_UNAVAILABLE": return `보낼 내용에 쓸 수 없는 글자가 있는지 확인할 수 없습니다. ${rewrite}`;
       case "AUDIT_UNAVAILABLE": return "행사의 활동 기록을 읽을 수 없어 보내거나 취소할 수 없습니다. 조직 관리자에게 알려 주세요.";
       case "INVALID_SCHEDULE": return "예약 시각을 읽을 수 없습니다. 예약을 취소하고 다시 예약해 주세요.";
       case "NO_PUBLIC_ORIGIN": return "티켓 링크에 쓸 서버 주소가 정해지지 않았습니다. 서버 관리자에게 알려 주세요.";
@@ -216,24 +225,38 @@ export function sentNotes(campaign: Campaign, input: { nowMs: number; blocked: B
   add(campaign.mmsUnsupported, "photo", "지금 발송 연결로는 사진 문자를 보낼 수 없습니다. 사진 문자를 보낼 수 있는 연결인지 확인해 주세요.");
   add(campaign.personalizedTextTooLongCount > 0, "long", `${people(campaign.personalizedTextTooLongCount)}에게 갈 문자가 보낼 수 있는 길이를 넘었습니다. 내용을 줄여 새로 보내 주세요.`);
   add((campaign.smsTextProblemCount > 0 || campaign.smsTextProblemUnknown) && !input.blocked, "letters",
-    `${campaign.smsTextProblemUnknown ? "보낼 내용에 쓸 수 없는 글자가 있는지 확인할 수 없습니다." : `${people(campaign.smsTextProblemCount)}에게 갈 문자에 보낼 수 없는 글자가 있습니다.`} ${input.reloadable ? "「이 내용으로 새로 쓰기」를 눌러 고친 뒤 새로 보내 주세요." : "이미 나갔을 수 있으면 발송 업체에서 먼저 확인해 주세요."}`);
+    `${campaign.smsTextProblemUnknown ? "보낼 내용에 쓸 수 없는 글자가 있는지 확인할 수 없습니다." : `${people(campaign.smsTextProblemCount)}에게 갈 문자에 보낼 수 없는 글자가 있습니다.`} ${input.reloadable ? "「이 내용으로 새로 보내기」를 눌러 고친 뒤 보내 주세요." : "이미 나갔을 수 있으면 발송 업체에서 먼저 확인해 주세요."}`);
   add(campaign.genericTransport && campaign.genericSubmissionUnconfirmed && campaign.genericAttemptActive !== false, "running", "앞선 보내기가 끝났는지 확인할 수 없어 결과를 직접 적을 수 없습니다. 발송 업체의 내역과 서버 상태를 확인해 주세요.");
   return notes;
 }
 
-/** 보낸 때, 보내는 방법처럼 이름을 붙여 보일 것. */
-export function sentFacts(campaign: Campaign): { label: string; value: string }[] {
+/** 발송 업체에 넘어간 것이 확실하다: 「…에 문자로 보냈습니다」라고 말할 수 있다. */
+const wentOut = (campaign: Campaign): boolean => ["SENDING", "ACCEPTED", "SENT", "PARTIAL", "FAILED"].includes(campaign.status) && !campaign.submissionUnconfirmed && !stoppedBefore(campaign) && hasValidScheduledInstant(shownInstant(campaign));
+
+export type SentFact = { key: "who" | "when" | "fallback" | "result" | "times"; label: string; value: string };
+
+/** 창의 제목 아래 한 줄과, 이름을 붙여 보일 것. editable이면 예약의 줄을 눌러 고칠 수 있다. */
+export function sentWords(campaign: Campaign, input: { nowMs: number; blocked: Blocked | undefined; autoReady: boolean; everyone: ReadonlySet<string>; editable: boolean }): { sub: string; facts: SentFact[] } {
+  const story = sentStory(campaign, input);
+  const out = wentOut(campaign);
   const reserved = campaign.status === "SCHEDULED";
-  const cancelled = campaign.status === "CANCELLED" && campaign.scheduled !== "";
-  const label = reserved ? "보낼 때" : cancelled ? "보내려던 때" : campaign.status === "SIMULATED" ? "연습한 때" : campaign.status === "NEEDS_CONNECTION" ? "보내려고 한 때" : "보낸 때";
   const shown = shownInstant(campaign);
-  const way = campaign.channel === "ALIMTALK" ? `카카오 알림톡${campaign.smsFallback ? " · 안 가면 문자로 대신 보냄" : ""}` : campaign.channel === "MMS" ? "사진 문자" : campaign.channel === "LMS" ? "문자(긴 문자)" : "문자";
-  return [
-    { label, value: hasValidScheduledInstant(shown) ? formatDate(shown) : "시각 확인 필요" },
-    ...(reserved && campaign.scheduleAnchor ? [{ label: "맞춘 날짜", value: `${eventOffsetLabel({ ...campaign.scheduleAnchor, time: clockLabel(campaign.scheduleAnchor.time) })} · 행사 날짜가 바뀌면 함께 옮겨집니다` }] : []),
-    { label: "보내는 방법", value: way },
-    ...(campaign.attempts > 1 ? [{ label: "보내 본 횟수", value: `${campaign.attempts}번` }] : []),
+  const when = hasValidScheduledInstant(shown) ? formatDate(shown) : "시각 확인 필요";
+  const label = reserved ? `보낼 때${campaign.scheduleAnchor ? ` · ${dayWords(campaign.scheduleAnchor.days)}` : ""}` : campaign.status === "CANCELLED" && campaign.scheduled !== "" ? "보내려던 때"
+    : campaign.status === "SIMULATED" ? "연습한 때" : campaign.status === "NEEDS_CONNECTION" || campaign.status === "CANCELLED" ? "보내려고 한 때" : "보낸 때";
+  const facts: (SentFact | false)[] = [
+    { key: "who", label: "받는 사람", value: receiversText(campaign, input.everyone) },
+    out ? story !== "" && { key: "result", label: "결과", value: story } : { key: "when", label, value: when },
+    campaign.channel === "ALIMTALK" && (reserved || campaign.smsFallback) && { key: "fallback", label: "알림톡이 안 가면", value: campaign.smsFallback ? "문자로 대신 보냅니다" : "보내지 않습니다" },
+    campaign.attempts > 1 && { key: "times", label: "보내 본 횟수", value: `${campaign.attempts}번` },
   ];
+  return { sub: out ? `${when}에 ${byWay(campaign.channel)} ${campaign.status === "FAILED" ? "보내려 했습니다." : "보냈습니다."}` : story === CALM && input.editable ? "아직 보내지 않았습니다. 바꿀 것을 누르세요." : story, facts: facts.filter((fact) => fact !== false) };
+}
+
+/** 문구에 채워 읽는 값: 첫 사람의 이름, 모두에게 같은 행사 이름·날짜, 보낼 때 채운 칸. 나간 메시지에서 지금 행사 설정으로 다시 채우면 다를 수 있는 시간·장소는 기록에 있는 것만 쓴다. */
+export function filledWords(campaign: Campaign, event: { name: string; date: string; start?: string; end?: string; venue?: string }): Record<string, string> {
+  const first = campaign.deliveries[0]?.name;
+  return { ...(first ? { 이름: first } : {}), 행사명: event.name, 행사일: campaign.channel === "ALIMTALK" ? alimtalkDate(event.date) : event.date, ...(isWaiting(campaign) ? eventVariables(campaign.body, event) : {}), ...campaign.variables };
 }
 
 export type SentPerson = {
@@ -256,8 +279,7 @@ export function sentPeople(campaign: Campaign): SentPerson[] {
       if (delivery.status === "FAILED") return { tone: "danger", label: campaign.genericTransport ? "접수 안 됨" : "실패" };
       if (campaign.genericTransport) return delivery.status === "ACCEPTED" ? { tone: "info", label: "접수됨" } : { tone: "wait", label: "확인 필요" };
       if (delivery.status === "SENDING" || delivery.status === "ACCEPTED") return { tone: "info", label: "도착 확인 중" };
-      const view = deliveryStatusView(delivery.status);
-      return { tone: view.tone, label: view.label };
+      return delivery.status === "SENT" ? { tone: "ok", label: "도착" } : { tone: "wait", label: "확인 필요" };
     })();
     return {
       key: `${delivery.participantId}-${index}`, id: delivery.participantId, name: delivery.name || "이름 없음", pill, delivery,

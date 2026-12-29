@@ -68,7 +68,6 @@ const SCREENS = [
   menuPage('form', '/form', '[data-form-home]'),
   menuPage('participants', '/participants', '#roster-search'),
   menuPage('participantOnsite', '/participants/register', '#participant-add-form'),
-  menuPage('messageCompose', '/messages/compose', '[data-mode="compose"]'),
   menuPage('messages', '/messages', '[data-sent-history]'),
   menuPage('messageTemplates', '/messages/templates', '[data-templates]'),
   menuPage('operations', '/operations', 'main p:text-is("입장 받는 중")'), // 진행 중인 행사라 접수 화면이 바로 열린다
@@ -1454,8 +1453,8 @@ async function main() {
       if (await input.inputValue() !== draftValue) throw new Error('cancel path: draft input was not preserved');
       page.once('dialog', (dialog) => dialog.accept());
       await link.click();
-      await page.waitForURL((url) => url.pathname === menuPath('messageCompose', eventId), { timeout: 15000 });
-      await assertConsoleScreen(page, screenOf('messageCompose'), eventId, eventName);
+      await page.waitForURL((url) => url.pathname === menuPath('messages', eventId), { timeout: 15000 });
+      await assertConsoleScreen(page, screenOf('messages'), eventId, eventName);
     };
     await check('guard/theme-dirty-navigate', () => onPage({}, (page) => assertDraftGuard(page, {
       screen: 'attendeePage', field: (target) => target.locator('#home-intro'), open: (target) => openStudioPanel(target, 'exposure'),
@@ -1702,12 +1701,12 @@ async function main() {
         await see(extended.archivedEventId, '/page', '보관한 행사라 볼 수만 있습니다.');
         const saves = page.getByRole('button', { name: '초안 저장', exact: true });
         if (await saves.count() && await saves.isEnabled()) throw new Error('archived save affordance is enabled');
-        for (const [suffix, press] of [['/content', '[data-notice-write]'], ['/operations?setup=1', '[data-gate-add]'], ['/booths', '[data-booth-add]'], ['/live-board', '[data-live-board-create]'], ['/form', '[data-intake="open"]']]) {
+        for (const [suffix, press] of [['/content', '[data-notice-write]'], ['/operations?setup=1', '[data-gate-add]'], ['/booths', '[data-booth-add]'], ['/live-board', '[data-live-board-create]'], ['/form', '[data-intake="open"]'], ['/messages', '[data-send-open]']]) {
           await see(extended.archivedEventId, suffix, '보관한 행사라 볼 수만 있습니다.');
           if (await page.locator(press).count()) throw new Error(`archived ${suffix} still offers ${press}`);
         }
         // An address that opens a window keeps the same promise.
-        for (const suffix of ['/settings?open=basics', '/settings?open=look', '/settings?open=schedule', '/settings?open=venue', '/content?notice=new', '/live-board?make=1']) {
+        for (const suffix of ['/settings?open=basics', '/settings?open=look', '/settings?open=schedule', '/settings?open=venue', '/content?notice=new', '/live-board?make=1', '/messages?send=1']) {
           await see(extended.archivedEventId, suffix, '보관한 행사라 볼 수만 있습니다.');
           await page.waitForTimeout(400);
           if (await page.locator('[aria-modal="true"]').count()) throw new Error(`archived ${suffix} opens a window`);
@@ -1722,7 +1721,7 @@ async function main() {
     const stamp = Date.now();
     const goMessages = (page) => async () => {
       await (await menuRow(page, 'messages')).click();
-      await page.waitForURL((url) => url.pathname === menuPath('messageCompose', eventId), { timeout: 15000 });
+      await page.waitForURL((url) => url.pathname === menuPath('messages', eventId), { timeout: 15000 });
     };
     await check('writes/response-loss-client', () => onPage({}, async (page, go) => {
       const name = `유실 검증 고객사 ${stamp}`;

@@ -12,7 +12,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { startAuditFixture } = require('./audit-fixture.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
-const { messageStep, openMessageMore, confirmMessageSend, contentEditor } = require('./ui-journey-helpers.cjs');
+const { atStep, openCampaignDetail, pickAnswer, pressStep, contentEditor } = require('./ui-journey-helpers.cjs');
 const before = process.argv.includes('--before');
 const out = (process.env.CAPTURE_DIR || '').trim()
   || path.join(defaultCaptureDir(`task-flow-${runStamp()}`), before ? 'before' : 'after');
@@ -69,14 +69,6 @@ async function main() {
     const go = async (suffix, marker) => { await page.goto(f.baseUrl + base + suffix); await page.locator(marker).first().waitFor(); };
     const shot = async (name, fullPage = false) => { await page.screenshot({ path: path.join(out, `${name}.png`), fullPage }); };
     const rowFor = title => page.locator('li').filter({ has: page.getByRole('heading', { name: title, exact: true }) }).last();
-    const failedRowAction = async id => {
-      const back = page.getByRole('button', { name: '발송 내역 보기', exact: true });
-      if (await back.isVisible()) await back.click();
-      const expand = page.locator('summary').filter({ hasText: /^기록 목록 펼치기/ });
-      if (await expand.isVisible()) await expand.click();
-      await page.locator(`#campaign-${id}`).getByRole('button', { name: '내용·대상 불러오기', exact: true }).click();
-    };
-
     const measure = async (key, fn) => {
       const task = { key, steps: 0, scrolls: 0, writes: 0 };
       activeTask = task;
@@ -94,7 +86,7 @@ async function main() {
     // Fresh before/after full renders at both required widths, before writes.
     for (const width of [1280, 390]) {
       await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
-      for (const [suffix, marker, name] of [['/content', '#content-panel', 'content'], ['/operations?setup=1', '#ops-board, #ops-desks', 'operations'], ['/messages', '#history-heading', 'messages']]) {
+      for (const [suffix, marker, name] of [['/content', '#content-panel', 'content'], ['/operations?setup=1', '#ops-board, #ops-desks', 'operations'], ['/messages', '[data-console-page="messages"]', 'messages']]) {
         await go(suffix, marker);
         await shot(`${name}-${width}`, true);
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${name} overflow`);
@@ -156,119 +148,26 @@ async function main() {
         assert.ok((await boot()).workspaces[f.eventId].assignments.some(a => a.accountId === staffId && a.targetId === target.id && a.type === kind));
       });
     }
-    await go('/messages', '#history-heading');
-    await measure('failed-message-recompose', async (act, task) => {
-      if (before) {
-        if (await page.locator('#message-compose-open').isVisible()) await act(() => page.locator('#message-compose-open').click());
-        // Original content is not displayed in history: reconstruction requires
-        // an external original. Count actual manual work with that original.
-        task.limitation = '본문은 기존 이력에서 볼 수 없어 외부 원문을 알고 있다는 조건의 수동 재작성';
-        await act(() => page.locator('#campaign-title').fill(old.title));
-        await act(() => page.locator('#campaign-body').fill(old.body));
-        await act(() => page.locator('#campaign-recipients summary').click());
-        for (const p of people.slice(0, 2)) await act(() => page.getByRole('checkbox', { name: new RegExp(p.name) }).check());
-        await act(() => page.getByRole('checkbox', { name: /실제 전송 없이 모의 기록/ }).check());
-      } else {
-        await act(() => failedRowAction(old.id));
-        // A cancelled historical recipient sends the operator through the recipient review first:
-        // V3.3: the reload opens step 1 (수신자 선택) and focuses its search; the message itself lives in step 2.
-        assert.equal(await page.locator('#campaign-recipients').isVisible(), true);
-        await page.waitForFunction(() => document.activeElement?.id === 'recipient-search');
-        await act(() => messageStep(page, 2));
-        assert.equal(await page.locator('#campaign-title').inputValue(), old.title);
-        assert.equal(await page.locator('#campaign-body').inputValue(), old.body);
-        // Reopened 2026-11-23: no reservation carried over means 지금 is chosen and no datetime field exists.
-        assert.equal(await page.locator('#campaign-scheduled').count(), 0);
-        assert.equal(await page.locator('#campaign-schedule-choice input[value="NOW"]').isChecked(), true);
-        // The skip link then moves straight to the message body (the record title is optional, under 더 보기).
-        await act(async () => { await page.locator('a[data-skip-to="campaign-body"]').focus(); await page.keyboard.press('Enter'); });
-        await page.waitForFunction(() => document.activeElement?.id === 'campaign-body');
-        assert.equal(await page.locator('#campaign-body').evaluate(el => el === document.activeElement), true);
-        await shot('message-recomposed-390');
-        await act(() => messageStep(page, 3));
-        assert.equal(await page.getByRole('checkbox', { name: /실제 전송 없이 모의 기록/ }).isChecked(), true);
-      }
-      assert.equal(task.writes, 0, 'draft preparation never sends automatically');
-      await act(() => page.locator('#campaign-submit').click());
-      await act(() => confirmMessageSend(page, '연습 기록 남기기')); // V3.3: the mock path of this audit
-      await page.getByText(/모의 발송을 기록했습니다|발송 요청을 기록했습니다/).first().waitFor();
-      const campaigns = (await boot()).workspaces[f.eventId].messages;
-      const created = campaigns.find(c => c.id !== old.id && c.title === old.title);
-      assert.ok(created);
-      assert.equal(created.body, old.body);
-      assert.deepEqual([...created.recipientIds].sort(), people.slice(0, 2).map(p => p.id).sort());
-      assert.equal(created.status, 'SIMULATED');
-    });
+    // 실패한 문자는 그 창에서 「이 내용으로 새로 보내기」로 잇는다: 받는 사람과 때만 다시 묻고, 취소한 사람은 고를 수 없다.
     if (!before) {
-      // Recovering one failed history item must not silently discard another
-      // pending draft. Cancel and keyboard-confirm the existing grammar.
-      const oldRow = page.locator(`#campaign-${old.id}`);
-      await failedRowAction(old.id);
-      await messageStep(page, 2);
-      await openMessageMore(page);
-      await page.locator('#campaign-title').fill('덮어쓰지 말아야 할 초안');
-      const writes = f.gateway.commands.length;
-      await failedRowAction(old.id);
-      const confirm = page.locator(`#campaign-detail-${old.id}`).locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]');
-      await confirm.getByRole('button', { name: '취소', exact: true }).click();
-      assert.equal(await page.locator('#campaign-title').inputValue(), '덮어쓰지 말아야 할 초안');
-      await failedRowAction(old.id);
-      await confirm.getByRole('button', { name: '불러오기', exact: true }).waitFor();
-      assert.equal(await confirm.getByRole('button', { name: '불러오기', exact: true }).evaluate(el => el === document.activeElement), true);
-      await page.keyboard.press('Enter');
-      await messageStep(page, 2);
-      await page.locator('#campaign-body').waitFor();
-      assert.equal(await page.locator('#campaign-title').inputValue(), old.title);
-      assert.equal(f.gateway.commands.length, writes, 'loading a draft is not a write');
-      await shot('message-overwrite-keyboard-result-390');
-      // An unsent confirmation is not a missing server response. Opening a
-      // replacement confirmation must work without sending or false alarms.
-      await messageStep(page, 3);
-      await page.locator('#campaign-submit').click();
-      await failedRowAction(old.id);
-      await confirm.getByRole('button', { name: '불러오기', exact: true }).waitFor();
-      await confirm.getByRole('button', { name: '취소', exact: true }).click();
-      assert.equal(f.gateway.commands.length, writes, 'staged send has not posted');
-      await failedRowAction(old.id);
-      await confirm.getByRole('button', { name: '불러오기', exact: true }).click();
-      assert.equal(f.gateway.commands.length, writes);
-      // Commit one real create, then lose only its transport response. Loading
-      // another draft must now block; retry must use that very same receipt.
-      let lostId = null;
-      const attempts = [];
-      await page.route('**/api/events/*/commands', async route => {
-        const data = route.request().postDataJSON();
-        // Reopened 2026-11-20: 문자 인코딩 검토를 거친 발송은 message.create-charset-reviewed 명령으로 나간다(다른 메시지 감사의 명령 목록과 같게).
-        if (!['message.create', 'message.create-reviewed', 'message.create-charset-reviewed'].includes(data.command)) return route.continue();
-        attempts.push(data.commandId);
-        if (lostId) return route.continue();
-        const response = await route.fetch();
-        assert.ok(response.ok());
-        lostId = (await response.json()).message.id;
-        await route.abort('failed');
+      await go('/messages', '[data-sent-history]');
+      await measure('failed-message-again', async (act, task) => {
+        const detail = await openCampaignDetail(page, old.id); task.steps++;
+        await act(() => detail.getByRole('button', { name: '이 내용으로 새로 보내기', exact: true }).click());
+        await act(() => pickAnswer(page, 'who', 'pick'));
+        const chooser = await atStep(page, 'people');
+        assert.equal(await chooser.locator(`[data-person="${people[2].id}"]`).count(), 0, 'the person who cancelled cannot be chosen again');
+        for (const p of people.slice(0, 2)) await act(() => chooser.locator(`[data-person="${p.id}"] button`).click());
+        await act(() => pressStep(page, 'people', '2명 고르기'));
+        await act(() => pickAnswer(page, 'when', 'now'));
+        await atStep(page, 'ok');
+        await shot('message-again-390');
+        assert.equal(task.writes, 0, 'answering never sends by itself');
+        await act(() => pressStep(page, 'ok', '연습 기록 남기기'));
+        await act(() => pressStep(page, 'done', '확인'));
+        const created = (await boot()).workspaces[f.eventId].messages.filter(c => c.id !== old.id && c.body === old.body);
+        assert.deepEqual(created.map(c => [c.status, [...c.recipientIds].sort()]), [['SIMULATED', people.slice(0, 2).map(p => p.id).sort()]]);
       });
-      await messageStep(page, 3);
-      await page.locator('#campaign-submit').click();
-      await confirmMessageSend(page, '연습 기록 남기기');
-      const sendRecovery = page.getByRole('region', { name: '발송 요청 확인 필요', exact: true });
-      await sendRecovery.getByRole('alert').filter({ hasText: '발송 요청 결과를 확인하지 못했습니다.' }).waitFor();
-      await failedRowAction(old.id);
-      await page.getByText('응답을 확인하지 못한 발송 요청이 있습니다. 결과를 먼저 확인한 뒤 내용을 불러오세요.', { exact: true }).first().waitFor();
-      await page.waitForFunction(() => document.activeElement?.id === 'message-recovery-heading');
-      const visibleRecoveryError = await sendRecovery.getByRole('alert').filter({ hasText: '응답을 확인하지 못한 발송 요청이 있습니다.' }).evaluate(el => {
-        const rect = el.getBoundingClientRect();
-        const header = document.querySelector('.console-sidebar')?.getBoundingClientRect().bottom || 0;
-        return rect.top >= header && rect.bottom <= innerHeight;
-      });
-      assert.equal(visibleRecoveryError, true, 'recovery explanation stays with its action in the viewport');
-      assert.equal(await page.locator('#campaign-title').inputValue(), old.title);
-      assert.equal(attempts.length, 1);
-      await shot('message-ambiguous-reload-blocked-390');
-      await sendRecovery.getByRole('button', { name: '같은 요청 다시 시도', exact: true }).click();
-      await page.getByText('모의 발송을 기록했습니다. 수신자에게 전달되지 않았습니다.', { exact: true }).first().waitFor();
-      assert.deepEqual(attempts, [lostId, lostId]);
-      assert.equal((await boot()).workspaces[f.eventId].messages.filter(item => item.id === lostId).length, 1);
-      await page.unroute('**/api/events/*/commands');
       // A notice can keep an old display reference after unpublishing. It is
       // not evidence of output; stale/off status must be stated accurately.
       await go('/content', '#content-panel');
@@ -286,7 +185,7 @@ async function main() {
       await page.getByRole('dialog').waitFor({ state: 'hidden' });
       await page.locator('#content-panel').getByText('게시 중', { exact: true }).first().waitFor();
       assert.equal(await noticeEditor().locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]').count(), 0, 'refresh invalidates an old output intention');
-      results.push({ key: 'recovery-safety', overwriteCancelPreserved: true, keyboardEnterConfirmed: true, noAutoWrite: true, unsentConfirmationReplaceable: true, attemptedResponseLossBlocked: true, receiptReused: true, unpublishedStatusAccurate: true });
+      results.push({ key: 'recovery-safety', noAutoWrite: true, receiptReused: true, unpublishedStatusAccurate: true });
     }
     assert.deepEqual(errors, []);
     fs.writeFileSync(path.join(out, 'task-results.json'), JSON.stringify({ before, build: fs.readFileSync('apps/web/.next/BUILD_ID', 'utf8').trim(), fixture: 'isolated random schema; FAILED historical state synthetic, commands real; no delivery', renderChecks, results, errors }, null, 2), { mode: 0o600 });

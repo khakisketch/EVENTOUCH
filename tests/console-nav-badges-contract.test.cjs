@@ -66,15 +66,13 @@ test('event navigation badges count only operator follow-up and link pending app
   assert.doesNotMatch(shell, /triage/);
 });
 
-test('message badge opens the attention campaign history with a clear path back to all campaigns', () => {
+test('message badge opens the messages to check, with a clear path back to all of them', () => {
   const messages = readMessageWorkspaceSource();
-
-  assert.match(messages, /useSearchParams/);
-  assert.match(messages, /const ATTENTION_STATUSES = \["FAILED", "PARTIAL", "NEEDS_CONNECTION"\]/);
-  assert.match(messages, /attentionParam === "1" \? \{ \.\.\.current, pick: "attention", limit: 10 \}/);
-  // The attention toggle carries no custom accessible name: it reads from the visible label plus badge
-  // (axe label-content-name-mismatch); the filter group names the purpose.
-  assert.doesNotMatch(messages, /toggle=\{[^}]*ariaLabel/u);
+  // Which messages these are is run in web-sent-history: the badge and the list read the same rule (lib/message-attention).
+  assert.match(messages, /const attentionParam = new URLSearchParams\(search\)\.get\("attention"\) === "1";/u);
+  assert.match(messages, /current\.attention === attentionParam \? current : \{ \.\.\.SENT_VIEW, attention: attentionParam \}/u, 'pressing the badge on this screen only changes the address');
+  assert.match(messages, /<button id="message-history-all" type="button" onClick=\{\(\) => change\(\{ attention: false \}\)\}>모두 보기<\/button>/u);
+  assert.match(messages, /url\.searchParams\.delete\("attention"\); window\.history\.replaceState\(window\.history\.state,/u, 'the address does not bring the filter back');
 });
 
 // W13 (2026-12-02, owner chose card option B; replaces W3's brand-coloured number): the other-events count on the rail's event

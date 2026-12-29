@@ -100,9 +100,7 @@ function confirmBlocks(source) {
   }
 }
 
-// Owner 2026-12-22: every confirmation is a popup. "inline" is left only where the popup's whole content is already this confirmation.
-// MessagingWorkspace has two: 템플릿으로 바꿀까요 · 문구를 바꿀까요.
-const INLINE_IN_OWN_POPUP = ["TicketReissue.tsx", "MessagingWorkspace.tsx", "MessagingWorkspace.tsx"];
+// Owner 2026-12-22: every confirmation is a popup, and it is always the same one.
 test("every confirm is the one small window, and no caller can ask for another shape", () => {
   let total = 0;
   for (const file of consoleFiles()) {
@@ -129,7 +127,8 @@ test("every screen that changes something irreversible says what will change bef
     ["close/CloseSteps.tsx", /마감한 행사는 다시 시작할 수 없습니다/u],
     ["home/StageSteps.tsx", /준비 단계로 되돌릴 수 없습니다/u],
     ["messages/templates/TemplateSteps.tsx", /되돌릴 수 없습니다\. 보낸 내역과 이미 해 둔 예약은 그대로 남습/u],
-    ["messages/MessagingWorkspace.tsx", /<ConsoleConfirm/u],
+    ["messages/list/SentDetail.tsx", /<ConsoleConfirm question=\{ask\.title\} summary=\{ask\.summary\}/u],
+    ["messages/send/SendSteps.tsx", /앞의 예약은 이미 취소됐습니다\. 닫으면 이 메시지는 나가지 않습니다/u],
     ["page/ThemeWorkspace.tsx", /이대로 게시할까요\?/u],
   ];
   for (const [file, pattern] of cases) {

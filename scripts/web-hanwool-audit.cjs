@@ -1,6 +1,6 @@
 'use strict';
 const { openPlayHub } = require('./attendee-play-hub.cjs');
-const { setSimulate, setMessageTitle, messageStep, selectDrawStage, openRecipientList, openMessageMore } = require('./ui-journey-helpers.cjs');
+const { closeDone, openSend, pressSend, selectDrawStage, setPractice, walkSend } = require('./ui-journey-helpers.cjs');
 // The roulette settings sit in a collapsed disclosure of the roulette card.
 async function openRouletteSettings(page) {
   await selectDrawStage(page, '모바일 룰렛');
@@ -268,18 +268,14 @@ async function main() {
     assert.ok(workspace.luckyNumbers.every((item) => item.number >= 1 && item.number <= 900));
 
     phase = 'UI simulated invitation and real personalized entry';
-    await operator.goto(`${gateway.baseUrl}/console/events/${eventId}/messages/compose`, { waitUntil: 'networkidle' });
-    // Reopened 2026-11-24 (시안 A): the list is folded inside the 받는 사람 panel and the optional title sits under 더 보기.
-    await openRecipientList(operator);
-    await operator.getByRole('checkbox', { name: /보이는 \d+명 모두 고르기/ }).check();
-    await messageStep(operator, 2);
-    await operator.locator('#campaign-body').fill('{{이름}}님, 럭키번호 {{럭키번호}} / {{티켓링크}}');
-    await setMessageTitle(operator, '검증 초대');
-    await messageStep(operator, 3);
-    await setSimulate(operator, true);
-    await clickCommandConfirm(operator, operator.locator('#campaign-submit'), '연습 기록 남기기', 'message.create-charset-reviewed');
+    await operator.goto(`${gateway.baseUrl}/console/events/${eventId}/messages`, { waitUntil: 'networkidle' });
+    await openSend(operator);
+    await walkSend(operator, { body: '[이름]님, 럭키번호 [럭키번호] / [티켓 링크]' });
+    await setPractice(operator);
+    await Promise.all([operator.waitForResponse((response) => response.ok() && response.request().method() === 'POST' && response.request().postDataJSON()?.command === 'message.create-charset-reviewed'), pressSend(operator, '연습 기록 남기기')]);
+    await closeDone(operator);
     workspace = await read();
-    const invitation = workspace.messages.find((message) => message.title === '검증 초대');
+    const invitation = workspace.messages.find((message) => message.body === '{{이름}}님, 럭키번호 {{럭키번호}} / {{티켓링크}}');
     assert.equal(invitation.status, 'SIMULATED'); assert.equal(invitation.simulate, true);
     const dispatch = buildMessageDispatch(event, workspace, invitation);
     assert.equal(dispatch.recipients.length, 8);

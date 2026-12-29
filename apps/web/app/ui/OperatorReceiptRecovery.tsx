@@ -136,7 +136,7 @@ export default function OperatorReceiptRecovery({ currentEventId, currentEventNa
           // APPLIED does not identify the original recipients, content, or
           // provider review. Do not dismiss or announce a matching outcome.
           say(["message.create-reviewed", "message.create-charset-reviewed"].includes(pointer.command)
-            ? "서버에 발송 요청 기록이 있습니다. 원래 작성 화면에서 같은 요청을 확인하거나 보낸 내역의 대상과 내용을 확인하세요."
+            ? "서버에 발송 요청 기록이 있습니다. 보내던 창이 열려 있으면 거기서 다시 시도하고, 닫았으면 보낸 내역에서 받는 사람과 내용을 확인하세요."
             : "서버에 발송 업체 확인 결과가 있습니다. 원래 화면에서 같은 요청을 확인하거나 보낸 내역에서 그 사람을 확인하세요.");
           return;
         }

@@ -1,7 +1,7 @@
 'use strict';
 const assert = require('node:assert/strict');
 const {
-  atStep, waitForStep, pressStep, topWindow, noticeRow, confirmAction, openStudioPanel, chooseScheduleDate, openMessageMore, openRecipientList, closeRecipientList, confirmMessageSend,
+  atStep, waitForStep, pressStep, topWindow, noticeRow, confirmAction, openStudioPanel,
 } = require('./ui-journey-helpers.cjs');
 const { FORM, askOf, nextButton, readyToApply, waitToLeave } = require('./audit-apply.cjs');
 
@@ -817,47 +817,50 @@ async function main() {
       await fromServer(task, (workspace) => (workspace.participants.some((item) => item.name === directName) ? { ok: 'bootstrap에 등록됨' } : { miss: '서버 참가자 목록에 이름 없음' }));
     });
 
-    // 문자를 쓰는 두 목표가 같이 하는 앞부분: 받는 사람 한 명 고르기 → 내용 적기. 「문자·알림톡」을 누르면 바로 쓰는 화면이다.
+    // 문자를 보내는 두 목표가 같이 하는 앞부분: 「문자·알림톡」의 「메시지 보내기」를 눌러 하나씩 답하며 받는 사람 한 명까지 고른다.
     const writeMessage = async (task, page, words) => {
-      // "실패·취소" is the sent list's always-rendered filter chip (count 0 here), not a failure; alerts, pageerrors, bad HTTP and words like
-      // "못했습니다" still fail.
-      task.failureIgnore = [/실패·취소/g];
-      await begin(task, page, `${event}/messages/compose`, page.locator('#recipient-pick-open'));
-      await act(task, () => openRecipientList(page));
-      await act(task, () => page.locator('ul[aria-label="참가자 선택"] input[type="checkbox"]').first().check());
-      await act(task, () => closeRecipientList(page));
-      await act(task, () => page.locator('#campaign-body').fill(words));
+      const open = page.locator('[data-send-open]');
+      await begin(task, page, `${event}/messages`, open);
+      await act(task, () => open.click());
+      await act(task, async () => (await atStep(page, 'way')).locator('[data-choice="SMS"]').click());
+      await act(task, async () => (await atStep(page, 'what')).locator('[data-choice="own"]').click());
+      await act(task, async () => (await atStep(page, 'text')).locator('textarea').fill(words));
+      await act(task, () => pressStep(page, 'text', '다음'));
+      await act(task, async () => (await atStep(page, 'who')).locator('[data-choice="pick"]').click());
+      await act(task, async () => (await atStep(page, 'people')).locator('[data-person] button').first().click());
+      await act(task, () => pressStep(page, 'people', '1명 고르기'));
     };
-    const review = async (page) => {
-      await page.locator('#campaign-submit').click();
-      await page.locator('#campaign-final').waitFor({ state: 'visible', timeout: 10000 });
+    // 결과 창이 뜨면 목표는 끝난 것이다. 창을 닫는 것은 세지 않고, 보낸 내역에도 남았는지는 따로 본다(기록 이름은 적은 글에서 저절로 붙는다).
+    const sentResult = async (task, page, body, head, state) => {
+      const done = await atStep(page, 'done');
+      task.resultVisible = await settledVisible(done.getByText(head).first());
+      task.resultNote = `결과 창에 "${brief(await done.innerText())}" 표시`;
+      let made = null;
+      await fromServer(task, (workspace) => {
+        made = workspace.messages.find((item) => item.body === body);
+        return made ? { ok: `bootstrap message status=${made.status}` } : { miss: '서버 발송 기록에 없음' };
+      });
+      assert.equal(made?.status, state.status);
+      await pressStep(page, 'done', '확인');
+      const row = page.locator(`#campaign-${made.id}`);
+      assert.ok(await settledVisible(row) && (await row.innerText()).includes(state.words), `보낸 내역의 줄: ${brief(await row.innerText())}`);
+      // Frame the verified history row for inspectable evidence. The scroll is a real user cost and stays in the measured scrolls
+      // (caps unchanged); it runs after the result check, never before.
+      await row.scrollIntoViewIfNeeded({ timeout: 5000 }).catch(() => {});
     };
 
     // ---- 3. 한 사람에게 보내기 (operator) ----
     // 발송 연결이 없는 격리에서는 바로 보내기가 막히므로 기본값인 연습 기록까지 잰다.
     await goal(3, 'message', '메시지 1명에게 발송 요청', 'operator', async (task, page) => {
-      const title = `사용성 발송 ${datestamp()}`;
-      await writeMessage(task, page, '{{이름}}님 사용성 감사 안내입니다.');
-      await probeKeyboard(page, task, page.locator('#campaign-submit'), '발송 전 확인 버튼');
-      await act(task, () => review(page));
-      assert.equal(await page.locator('#campaign-simulate').isChecked(), true, '미연동 기본값은 연습 기록');
-      await act(task, () => openMessageMore(page));
-      await act(task, () => page.locator('#campaign-title').fill(title));
-      await act(task, () => confirmMessageSend(page, '연습 기록 남기기'));
-      await page.getByText('연습 기록을 남겼습니다').first().waitFor({ timeout: 15000 });
-      // The status is read off the new history row itself, scoped by the exact campaign title.
-      const historyItem = page.locator('[data-history-row]').filter({ hasText: title }).first();
-      const titleExact = await settledVisible(historyItem.getByText(title, { exact: true }));
-      const statusExact = await settledVisible(historyItem.getByText('연습 · 보내지 않음', { exact: true }));
-      task.resultVisible = titleExact && statusExact;
-      task.resultNote = `보낸 내역에 "${title}" + 상태 "연습 · 보내지 않음" 표시`;
-      await fromServer(task, (workspace) => {
-        const campaign = workspace.messages.find((item) => item.title === title);
-        return campaign ? { ok: `bootstrap message status=${campaign.status}` } : { miss: '서버 발송 기록에 제목 없음' };
-      });
-      // Frame the verified history row for inspectable evidence. The scroll is a real user cost and stays in the measured scrolls
-      // (caps unchanged); it runs after the result check, never before.
-      await historyItem.scrollIntoViewIfNeeded({ timeout: 5000 }).catch(() => {});
+      const words = '{{이름}}님 사용성 감사 안내입니다.';
+      await writeMessage(task, page, words);
+      await act(task, async () => (await atStep(page, 'when')).locator('[data-choice="now"]').click());
+      const last = await atStep(page, 'ok');
+      assert.equal(await last.locator('[data-choice="practice"]').getAttribute('aria-pressed'), 'true', '미연동 기본값은 연습 기록');
+      const send = last.getByRole('button', { name: '연습 기록 남기기', exact: true });
+      await probeKeyboard(page, task, send, '마지막 확인의 버튼');
+      await act(task, () => send.click());
+      await sentResult(task, page, words, '연습 기록을 남겼습니다', { status: 'SIMULATED', words: '연습' });
     });
 
     // ---- 4. 부스 하나 만들기 (operator) ----
@@ -1029,31 +1032,16 @@ async function main() {
 
     // ---- 12. 문자 예약하기 (operator) ----
     await goal(12, 'message-scheduled', '메시지 예약 등록', 'operator', async (task, page) => {
-      const title = `사용성 예약 ${datestamp()}`;
-      // The product reads datetime-local as Korean time. Compute the wall clock in KST explicitly: on a UTC runner local getters would land 9h in
-      // the past and trip the "must be future" validation.
-      const scheduled = new Date(Date.now() + (9 + 2) * 3600 * 1000).toISOString().slice(0, 16);
-      await writeMessage(task, page, '{{이름}}님 사용성 감사 예약 안내입니다.');
-      await act(task, () => chooseScheduleDate(page));
-      await act(task, () => page.locator('#campaign-scheduled').fill(scheduled));
-      await probeKeyboard(page, task, page.locator('#campaign-submit'), '예약 전 확인 버튼');
-      await act(task, () => review(page));
-      await act(task, () => page.locator('#campaign-simulate').setChecked(false)); // 연결이 없을 때의 기본값은 연습이다.
-      await act(task, () => openMessageMore(page));
-      await act(task, () => page.locator('#campaign-title').fill(title));
-      await act(task, () => confirmMessageSend(page, '예약하기'));
-      await page.getByText('예약했습니다. 정한').first().waitFor({ timeout: 15000 });
-      const historyItem = page.locator('[data-history-row]').filter({ hasText: title }).first();
-      const titleExact = await settledVisible(historyItem.getByText(title, { exact: true }));
-      const statusExact = await settledVisible(historyItem.getByText('예약', { exact: true }));
-      task.resultVisible = titleExact && statusExact;
-      task.resultNote = `보낸 내역에 "${title}" + 상태 "예약" 표시`;
-      await fromServer(task, (workspace) => {
-        const campaign = workspace.messages.find((item) => item.title === title);
-        return campaign?.status === 'SCHEDULED' ? { ok: `bootstrap message status=${campaign.status}` } : { miss: `서버 예약 status=${campaign ? campaign.status : '없음'}` };
-      });
-      // The scroll that frames the row stays in the measured scrolls, as above.
-      await historyItem.scrollIntoViewIfNeeded({ timeout: 5000 }).catch(() => {});
+      const words = '{{이름}}님 사용성 감사 예약 안내입니다.';
+      await writeMessage(task, page, words);
+      await act(task, async () => (await atStep(page, 'when')).locator('[data-choice="date"]').click());
+      await act(task, () => pressStep(page, 'date', '다음')); // 날짜와 시각은 행사 날(지났으면 내일) 오전 9시로 채워져 있다.
+      const last = await atStep(page, 'ok');
+      await act(task, () => last.locator('[data-choice="practice"]').click()); // 연결이 없을 때의 기본값은 연습이다.
+      const send = last.getByRole('button', { name: '예약하기', exact: true });
+      await probeKeyboard(page, task, send, '마지막 확인의 버튼');
+      await act(task, () => send.click());
+      await sentResult(task, page, words, '예약했습니다', { status: 'SCHEDULED', words: '예약' });
     });
 
     // ---- 13. 참가자 화면 문구를 초안으로 저장 (operator) ----

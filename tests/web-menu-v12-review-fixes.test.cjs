@@ -1,6 +1,6 @@
 'use strict';
 
-// v1.2 (2026-12-17) review fixes of the console menu: the scheduled list keeps its capsule, 경품 지급 stays reachable when 추첨 is
+// v1.2 (2026-12-17) review fixes of the console menu: the scheduled list is part of the history, 경품 지급 stays reachable when 추첨 is
 // off, content tab moves ask the draft guard, old #hash moves keep the query, and the vote can be closed from the close flow.
 
 const { test } = require('node:test');
@@ -22,17 +22,10 @@ function loadTs(rel) {
   return exports;
 }
 
-test('the scheduled list view starts on, and returns to, the 발송 예정 capsule (executed, not a regex)', () => {
-  const { viewHistoryBucket } = loadTs('events/[id]/messages/history-bucket.ts');
-  assert.equal(viewHistoryBucket('scheduled'), 'scheduled');
-  assert.equal(viewHistoryBucket('send'), 'all');
-  assert.equal(viewHistoryBucket('templates'), 'all');
-  // Both the first state and the per-event reset effect read it (the reset used to set "all" on mount and lose the capsule).
-  const workspace = read('events/[id]/messages/MessagingWorkspace.tsx');
-  assert.equal((workspace.match(/viewHistoryBucket\(view\)/g) || []).length, 2);
-  assert.doesNotMatch(workspace, /setHistoryBucket\(view === "scheduled"/u);
-  // The 확인 badge of the manual-due reservation opens that list.
-  assert.equal(nav.consolePageHref('messageScheduled', 'e1'), '/console/events/e1/messages/scheduled');
+test('the old scheduled list is the 「보낼 예정」 group of the one history, and the badge of a due reservation opens it', () => {
+  assert.deepEqual(nav.resolveConsolePage('/console/events/e1/messages/scheduled'), { pageId: 'messages', eventId: 'e1' });
+  assert.match(read('events/[id]/messages/scheduled/page.tsx'), /redirect\(consolePageHref\("messages", id\)/u);
+  assert.match(read('events/[id]/messages/list/SentHistory.tsx'), /title="보낼 예정">\{waiting\.map\(row\)\}/u);
   assert.match(read('ConsoleShell.tsx'), /if \(pageId === "messages"\) \{\s*if \(showManualDueBadge\)/u);
 });
 

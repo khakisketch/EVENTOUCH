@@ -60,17 +60,13 @@ test('the shell freshness notice is the shared shape with its old wording, role 
   assert.doesNotMatch(shell, /className="console-shell-error"|className="button button-secondary"[^>]*>\s*(최신 내용 불러오기|다시 시도)/u);
 });
 
-// 2026-12-23 (owner 시안): a connected service needs no strip; the header names the sending number. Only a missing connection is said.
-test('the connection strip appears only without a connection, as one sentence with one action', () => {
+// 2026-12-30 (owner 시안 1안): a connected service needs no words; the last step names the sending number. Only a missing connection is said, where it is first needed.
+test('a missing connection is said inside the send popup, with one way to connect, and never as a strip on the list', () => {
   const messages = readMessageWorkspaceSource();
-  const start = messages.indexOf('{!state.integrations.connected ? <ConsoleNotice');
-  const bar = messages.slice(start, messages.indexOf('{renderComposeSections()}', start));
-  assert.ok(start > 0 && bar.length > 0);
-  assert.match(bar, /id="message-connection"/u);
-  assert.match(bar, /role="status"/u);
-  assert.match(bar, /연습 기록만 남습니다\. 참가자에게는 가지 않습니다/u, 'it says nothing reaches the attendee');
-  assert.equal((bar.match(/<ProductButton/gu) ?? []).length, 0, 'one action in the strip, built by ConsoleNotice');
-  assert.equal((messages.match(/id="message-connection"/gu) ?? []).length, 1, 'said once on the screen');
+  assert.equal((messages.match(/솔라피 연결하기/gu) ?? []).length, 1, 'one way to connect');
+  assert.match(messages, /mode\.forced \? "발송 연결이 없어 지금은 연습 기록만 남길 수 있습니다" : "발송 연결이 없어 예약은 나중에 직접 보내야 합니다"/u, 'the last step says what a press will do');
+  const list = read('console/events/[id]/messages/list/SentHistory.tsx') + read('console/events/[id]/messages/MessagingWorkspace.tsx');
+  assert.doesNotMatch(list, /integrations\.connected \?|발송 연결/u);
 });
 
 test('moved notices use ConsoleNotice and keep their role, id and action behaviour', () => {

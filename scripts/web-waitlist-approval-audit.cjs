@@ -70,7 +70,8 @@ async function main() {
     assert.equal(attempts.length, 2);
     assert.deepEqual(attempts[0], attempts[1], 'retry keeps the same targets, expected state and request ID');
     const messageHref = new URL(await page.locator('#roster-approved-message').getAttribute('href'), f.baseUrl);
-    assert.equal(messageHref.searchParams.get('status'), 'APPROVED');
+    assert.equal(messageHref.pathname, `/console/events/${f.eventId}/messages`);
+    assert.equal(messageHref.searchParams.get('send'), '1', 'the follow-up opens the send window');
     assert.deepEqual(new Set(messageHref.searchParams.get('to').split(',')), new Set(people.slice(0, 2).map(person => person.id)), 'follow-up names only the confirmed original targets');
     assert.equal((await read()).participants.find(item => item.id === people[2].id).status, 'WAITLIST');
     assert.equal(await checkbox(people[2]).isChecked(), true);

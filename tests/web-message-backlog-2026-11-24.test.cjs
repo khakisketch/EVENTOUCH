@@ -1,8 +1,6 @@
 'use strict';
-// Reopened 2026-11-24 (전수 점검 M1~M12): MMS photos shrink in the browser instead of being refused,
-// manual reservations say "직접 실행 필요" everywhere, scheduled details show the body, 알림톡 without an
-// approved template says so, the auto-notify card separates unsaved changes from saved state, and a
-// hand-made 전날 리마인드 warns when the automatic reminder is already on. No confirmed screen layout changes.
+// 2026-11-24 전수 점검(M1~M12)에서 남은 약속: 큰 사진은 거절하지 않고 브라우저에서 줄이고, 자동 전날 안내와 직접 예약한 전날 안내는 서로 알려 준다.
+// 눌러야 나가는 예약과 승인을 기다리는 알림톡의 말은 web-message-send-steps와 web-sent-history가 실제 모듈로 확인한다.
 const test = require('node:test');
 const { readMessageWorkspaceSource } = require('./helpers/message-sources.cjs');
 const assert = require('node:assert/strict');
@@ -35,39 +33,17 @@ test('M1: fitImage keeps its signature and defaults, adds a JPEG-only option and
   assert.match(IMAGE_FIT, /\$\{limit\} 이하로 줄이지 못했습니다/u);
 });
 
-test('M1: MMS photo upload shrinks to JPEG 200,000 bytes before upload and uses the fitted file', () => {
+test('M1: a photo is shrunk to JPEG 200,000 bytes before upload, and a retry of the same file reuses its number', () => {
   assert.match(WORKSPACE, /const MMS_IMAGE_MAX_BYTES = 200000;/u);
-  assert.match(WORKSPACE, /fitImage\(file, MMS_IMAGE_MAX_BYTES, \{ requireJpeg: true \}\)/u);
-  assert.match(WORKSPACE, /내 파일 \$\{formatImageBytes\(file\.size\)\} · \$\{formatImageBytes\(MMS_IMAGE_MAX_BYTES\)\} 이하로 줄이지 못했습니다\. 더 작은 사진을 선택해 주세요\./u);
-  assert.match(WORKSPACE, /file: target, commandId: commandId\(\), uncertain: false/u, 'the upload attempt carries the fitted file so a retry reuses it');
-  assert.match(WORKSPACE, /accept="image\/jpeg,image\/png,image\/webp"/u);
+  assert.match(WORKSPACE, /const fitted = await fitImage\(file, MMS_IMAGE_MAX_BYTES, \{ requireJpeg: true \}\);\s*if \("error" in fitted\) \{ setError\(fitted\.error\); return; \}/u, 'a photo that cannot shrink enough says so');
+  assert.match(WORKSPACE, /if \(upload\.current\?\.key !== key\) upload\.current = \{ key, id: randomCommandId\(\) \};\s*const saved = await uploadEventFile\(eventId, fitted\.file, upload\.current\.id\);/u, 'the fitted file is what goes up');
+  assert.match(WORKSPACE, /accept="image\/png,image\/jpeg,image\/webp"/u);
+  assert.match(WORKSPACE, /사진 문자는 요금이 더 듭니다/u);
   assert.doesNotMatch(WORKSPACE, /JPG 200KB 이하/u);
 });
 
-test('M2: manual reservations say 직접 실행 필요 in the schedule zone, the confirm and the history', () => {
-  // Reopened 2026-11-26 (owner): a reservation goes out by itself where the server can run it, so 직접 실행 is the
-  // fallback; its line, not a sentence note, tells the operator what to press.
-  assert.match(WORKSPACE, /id="campaign-schedule-mode"[^>]*aria-label="예약 실행 방식"/u);
-  assert.match(WORKSPACE, /가 지나면 「보낸 내역」에서 「지금 보내기」를 눌러야 나갑니다/u);
-  assert.match(WORKSPACE, /에 자동으로 나갑니다/u);
-  assert.match(WORKSPACE, /scheduleModeDefault\(state\.messageSchedule, state\.integrations\.connected\)/u, 'automatic only where this server can run it');
-  assert.match(WORKSPACE, /정한 시각이 지나면 「보낸 내역」에서 「지금 보내기」를 눌러야 나갑니다/u, 'the review confirm says it');
-  assert.match(WORKSPACE, /예약했습니다\. 정한 시각이 지나면 「지금 보내기」를 눌러야 나갑니다\./u, 'the detail window names it on the reservation');
-  assert.match(WORKSPACE, /id="message-overdue-alert"/u);
-  assert.match(WORKSPACE, /scheduleMode: "MANUAL",\n/u, 'the default stays MANUAL');
-});
-
-test('M4: 알림톡 without an approved template explains it and keeps the SMS body out of the preview', () => {
-  assert.match(WORKSPACE, /승인된 템플릿이 없습니다/u);
-  assert.match(WORKSPACE, /알림톡을 쓰려면 승인된 템플릿을 선택해야 합니다\./u);
-  assert.match(WORKSPACE, /needsTemplate \? <span className=\{look\.bubbleEmpty\}>/u);
-  assert.doesNotMatch(WORKSPACE, /Solapi 승인 ID가 있는 템플릿을 선택해야 합니다/u);
-  assert.doesNotMatch(read('apps/web/lib/message-composition.ts'), /Solapi 승인 ID가 있는/u);
-});
-
 test('M6: the two reminder paths warn about each other', () => {
-  assert.match(WORKSPACE, /loadedPurpose\?\.key === "basic-reminder" && autoReminderOn/u);
-  assert.match(WORKSPACE, /전날 안내가 이미 켜져 있습니다\. 같은 문자가 두 번 갈 수 있습니다/u);
+  // 자동 전날 안내가 켜져 있으면 보내기가 누르기 전에 말한다(web-message-send-steps).
   // 손으로 예약한 전날 안내가 있으면, 자동 안내를 켜기 전에 두 번 갈 수 있다고 말한다. 자동으로 만든 것과 이미 보낸 것은 세지 않는다.
   const auto = loadWebModule('app/console/events/[id]/messages/templates/auto-model.ts');
   const facts = auto.autoFactsOf({ name: '행사', date: '2026-12-31' }, { messages: [

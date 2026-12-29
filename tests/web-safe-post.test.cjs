@@ -60,6 +60,25 @@ test('첫 요청이 처리됐을 수 있는데 로그인·권한이 바뀌어 �
   }
 });
 
+test('모르던 요청을 다시 눌렀는데 로그인·권한 때문에 거절돼도, 처음 요청은 아직 모르는 것이다', async () => {
+  const wire = safePost([lost, lost, answer(401, { error: '로그인이 필요합니다.' }), answer(200, {}), answer(403, { error: '권한이 없습니다.' })]);
+  await wire.post('/api/x', body);
+  const again = await wire.post('/api/x', body);
+  assert.deepEqual([again.status, again.uncertain, again.commandId], [401, true, 'id-1']);
+  assert.equal((await wire.post('/api/x', body)).ok, true);
+  const fresh = await wire.post('/api/x', body);
+  assert.deepEqual([fresh.status, fresh.uncertain, fresh.message], [403, false, '권한이 없습니다.'], '처음 보내는 요청의 거절은 그대로 거절이다');
+  assert.deepEqual(wire.log.map((item) => item.body.commandId), ['id-1', 'id-1', 'id-1', 'id-1', 'id-2']);
+});
+
+test('모르던 결과를 다른 곳에서 확인했으면, 같은 내용을 다시 보내도 새 요청이다', async () => {
+  const wire = safePost([lost, lost, answer(200, {})]);
+  const first = await wire.post('/api/x', body);
+  wire.drop(first.commandId);
+  await wire.post('/api/x', body);
+  assert.deepEqual(wire.log.map((item) => item.body.commandId), ['id-1', 'id-1', 'id-2']);
+});
+
 test('2xx여도 이 요청의 결과가 아니면 확인된 것으로 치지 않는다', async () => {
   const wire = safePost([answer(200, { id: 'other' }), answer(200, { id: 'mine' })]);
   assert.equal((await wire.post('/api/x', body, (data) => data.id === 'mine')).ok, true);

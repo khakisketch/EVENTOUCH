@@ -1,5 +1,5 @@
 'use strict';
-const { atStep, chooseRadio, openMessagePanel, openProgram, openRecipientList, pressStep, settleAnimations, settleConsoleLanding, settleLayout, waitForStep } = require('./ui-journey-helpers.cjs');
+const { atStep, chooseRadio, openProgram, openSend, pickAnswer, pressStep, settleAnimations, settleConsoleLanding, settleLayout, waitForStep } = require('./ui-journey-helpers.cjs');
 const { openPerson } = require('./roster-filter-helpers.cjs');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -178,43 +178,36 @@ const check = (name, condition, detail) => { assert.ok(condition, detail === und
     const choices = await context.newPage(); choices.on('pageerror', error => errors.push(error.message));
     let choiceWrites = 0;
     choices.on('request', request => { if (request.method()==='POST' && /\/api\/events\/[^/]+\/commands$/.test(new URL(request.url()).pathname)) choiceWrites++; });
-    await choices.goto(`${base}/messages/compose`,{waitUntil:'networkidle'});
-    // Reopened 2026-11-24 (시안 A): the recipient list is folded in the 받는 사람 panel and the channel choice lives in the 보내는 방법 panel.
-    await openRecipientList(choices);
-    await choices.locator('ul[aria-label="참가자 선택"] input[type="checkbox"]').first().check();
-    await openMessagePanel(choices, 'how');
-    const channels = choices.locator('#campaign-channel');
-    check('three delivery choices (문자·사진 문자·알림톡) are visible single choices', await channels.getByRole('radio').count()===3 && await channels.locator('input:checked').count()===1);
-    await choices.locator('#campaign-body').fill('채널을 바꿔도 보존할 문구');
-    await channels.locator('input[value="SMS"]').focus(); await choices.keyboard.press('ArrowRight');
-    // Card order is 문자 → 사진 문자 → 알림톡, so one ArrowRight from 문자 lands on 사진 문자.
-    await choices.waitForFunction(()=>document.querySelector('#campaign-channel input[value="MMS"]')?.checked);
-    check('radio arrow chooses one message channel', await channels.locator('input:checked').count()===1);
-    await channels.focus();
-    check('field error focus reaches the checked native radio', await channels.locator('input:checked').evaluate(el=>el===document.activeElement));
-    await chooseRadio(choices,'campaign-channel','ALIMTALK');
-    check('channel changes preserve message text', await choices.locator('#campaign-body').inputValue()==='채널을 바꿔도 보존할 문구');
-    await chooseRadio(choices,'campaign-channel','SMS');
-    // 2026-12-23: the three methods are one joined bar; the hint is the choice's tooltip and the length line says 단문·장문.
-    check('SMS card discloses the long-message switch', (await channels.locator('label').first().getAttribute('title')).includes('장문') && (await choices.locator('#campaign-body-length').innerText()).includes('단문'));
-    await a11y(choices,'message channel choices');
-    await choices.screenshot({path:path.join(out,'channel-choices-desktop.png'),fullPage:true});
+    choices.on('dialog', dialog => dialog.accept());
+    await choices.goto(`${base}/messages`,{waitUntil:'networkidle'});
+    const way = await openSend(choices);
+    check('three ways to send are each one big choice', await way.locator('[data-choice]').count()===3 && await way.locator('[aria-pressed="true"]').count()===0);
+    await a11y(choices,'ways to send');
+    await choices.screenshot({path:path.join(out,'channel-choices-desktop.png')});
     await choices.setViewportSize({width:390,height:844});
-    const targets = await channels.locator('label').evaluateAll(nodes=>nodes.map(el=>{const b=el.getBoundingClientRect();return{width:b.width,height:b.height}}));
-    check('channel labels keep 44px touch targets', targets.every(b=>b.width>=44&&b.height>=44));
-    check('message choices have no phone overflow', await choices.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
-    await a11y(choices,'phone message choices');
-    await choices.screenshot({path:path.join(out,'channel-choices-phone.png'),fullPage:true});
-    // 「새 템플릿」은 쓰던 글 위에 열린다: 템플릿 설정과 같은 창이고, 닫으면 고른 사람과 글이 그대로 남는다.
-    await choices.getByRole('button',{name:'새 템플릿',exact:true}).click();
-    await (await atStep(choices,'way')).locator('[data-choice="ALIMTALK"]').click();
-    await (await atStep(choices,'start')).locator('[data-choice="given"]').click();
+    check('each way keeps a 44px touch target', (await way.locator('[data-choice]').evaluateAll(nodes=>nodes.map(el=>{const b=el.getBoundingClientRect();return{width:b.width,height:b.height}}))).every(b=>b.width>=44&&b.height>=44));
+    check('the ways have no phone overflow', await choices.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    await a11y(choices,'phone ways to send');
+    await choices.screenshot({path:path.join(out,'channel-choices-phone.png')});
+    // 적던 글은 보내는 방법을 다시 물어도 남는다.
+    const back = async key => { await choices.locator('[data-step-dialog]').getByRole('button',{name:'이전 질문',exact:true}).click(); return atStep(choices,key); };
+    await pickAnswer(choices,'way','SMS'); await pickAnswer(choices,'what','own');
+    await (await atStep(choices,'text')).locator('textarea').fill('채널을 바꿔도 보존할 문구');
+    check('the length says which kind of text it is', (await choices.locator('#message-length').innerText()).includes('단문'));
+    await back('what'); await back('way'); await pickAnswer(choices,'way','ALIMTALK'); await atStep(choices,'what');
+    check('Alimtalk offers no free writing', await choices.locator('[data-choice="own"]').count()===0);
+    await back('way'); await pickAnswer(choices,'way','SMS'); await pickAnswer(choices,'what','own');
+    check('changing the way keeps the typed words', await (await atStep(choices,'text')).locator('textarea').inputValue()==='채널을 바꿔도 보존할 문구');
+    await a11y(choices,'writing on a phone');
+    // 승인받은 템플릿 ID는 「이미 승인받은 문구」를 고른 사람에게만 묻는다.
+    await choices.goto(`${base}/messages/templates`,{waitUntil:'networkidle'});
+    await choices.locator('#template-new-open').click();
+    await pickAnswer(choices,'way','ALIMTALK'); await pickAnswer(choices,'start','given');
     await (await atStep(choices,'id')).getByLabel('승인받은 템플릿 ID',{exact:true}).waitFor();
     check('the template window asks for the ID only when it is already approved', true);
-    await a11y(choices,'template window over a draft');
+    await a11y(choices,'template window');
     await choices.keyboard.press('Escape');
     await choices.locator('[data-step-dialog]').waitFor({state:'detached'}); // nothing typed yet, so it closes without asking
-    check('leaving it keeps the message as it was', await choices.locator('#campaign-body').inputValue()==='채널을 바꿔도 보존할 문구' && await channels.locator('input:checked').inputValue()==='SMS');
     check('choosing channels never executes a write', choiceWrites===0);
     await choices.close();
     // 출입구를 만들다 그만두면 아무것도 저장되지 않는다. 고른 방향은 마지막 확인에 그대로 보인다.

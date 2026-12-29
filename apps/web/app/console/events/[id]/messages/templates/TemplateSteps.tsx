@@ -1,32 +1,34 @@
 "use client";
 
-// 템플릿을 만들고, 고치고, 켜고 끄고, 카카오 승인을 요청하고, 삭제하는 창. 한 화면에 하나만 묻고, 고칠 때는 고른 것 하나만 바로 저장한다.
-// 「템플릿 설정」과 「보내기」의 「새 템플릿」이 함께 쓴다.
+// 템플릿 설정의 창: 줄을 누르면 문구를 보고(고치기·이걸로 보내기), 만들고, 켜고 끄고, 카카오 승인을 요청하고, 삭제한다.
+// 한 화면에 하나만 묻고, 고칠 때는 고른 것 하나만 바로 저장한다.
 
 import { useRef, useState } from "react";
 import { whenWords } from "../../../../../../lib/when-words";
-import { MessageIcon } from "../../../../console-ui/ConsoleIcons";
+import { MessageIcon, TalkIcon } from "../../../../console-ui/ConsoleIcons";
 import StepDialog, { QUIT_EDITING, QUIT_MAKING, type StepAction } from "../../../../console-ui/StepDialog";
-import { StepAdd, StepChips, StepChoice, StepInput, StepLine, StepNote, StepTextarea } from "../../../../console-ui/StepParts";
+import { StepAdd, StepChips, StepChoice, StepInput, StepLine, StepNote } from "../../../../console-ui/StepParts";
 import EventAsk from "../../EventAsk";
+import { friendlyError } from "../../live-board/live-board-model";
+import { useRunCommand } from "../../live-board/use-run-command";
 import type { Call } from "../../operations/gate-model";
 import { movedKey, movedWords } from "../../moved-answer";
 import { useEventSteps } from "../../use-event-steps";
-import messageLook from "../MessageScreens.module.css";
+import BodyField, { type BodyCaret } from "../shared/BodyField";
+import MessageLook from "../shared/MessageLook";
 import { ALIMTALK_BUTTON_LIMIT, ALIMTALK_BUTTON_TARGETS, ALIMTALK_CATEGORIES, ALIMTALK_STARTERS, TEMPLATE_VARIABLE_NAMES, alimtalkReviewView, openRevisionOf, parseTemplate, type AlimtalkStarter, type Template, type TemplateButton } from "../shared/message-model";
-import { firstLine, slotWord } from "../shared/slot-words";
-import { AlimtalkCard } from "./AlimtalkParts";
+import { firstLine, huggedSlots, putSlot, shownBody, subjectWords } from "../shared/slot-words";
 import {
-  BODY_MAX, BUTTON_NAME_MAX, NAME_MAX, NOTE_MAX, SLOT_MAX, addressProblem, approvedHere, approvedOutside, askCall, beingRead, bodyProblem, canAsk, categoryWord, isKakao, lookOf, newWords, removeCall, removeNotes,
-  reviewAnswer, saveCalls, slotName, switchCall, targetWord, templateFactsOf, wayWord, wordsOf, type TemplateFacts, type TemplateWords,
+  BUTTON_NAME_MAX, NAME_MAX, NOTE_MAX, SLOT_MAX, addressProblem, approvedHere, approvedOutside, askCall, beingRead, bodyProblem, canAsk, categoryWord, isKakao, newWords, removeCall, removeNotes,
+  reviewAnswer, sampleValues, saveCalls, slotName, switchCall, targetWord, templateFactsOf, templateNow, wayWord, wordsOf, type TemplateFacts, type TemplateWords,
 } from "./template-model";
-import styles from "./templates.module.css";
 
-export type TemplateAt = { do: "make"; way?: "ALIMTALK" } | { do: "edit" | "view" | "on" | "off" | "ask" | "remove"; id: string };
+type About = "view" | "edit" | "on" | "off" | "ask" | "remove";
+export type TemplateAt = { do: "make" } | { do: About; id: string };
 export type Told = { ok: boolean; text: string };
 type Shared = {
   eventId: string; /** 뒤의 화면이 이미 읽어 둔 템플릿. */ seed: TemplateFacts; onClose: () => void; onChanged: () => void;
-  /** 끝난 일이나 안 된 까닭 한 줄. */ onTold: (told: Told) => void; /** 새로 저장한 템플릿(보내기에서 바로 쓴다). */ onMade?: (template: Template) => void;
+  /** 끝난 일이나 안 된 까닭 한 줄. */ onTold: (told: Told) => void;
 };
 
 const GONE = "다른 곳에서 이 템플릿을 삭제했습니다. 창을 닫고 다시 확인해 주세요.";
@@ -35,47 +37,61 @@ const withTemplate = (id: string, callsOf: (template: Template) => Call[] | stri
   return template ? callsOf(template) : GONE;
 };
 
-/** 받는 사람에게 보이는 모습. */
-function Look({ words, event, outside }: { words: Pick<TemplateWords, "channel" | "body" | "buttons">; event: TemplateFacts["event"]; outside: boolean }) {
-  const bubble = <p className={messageLook.bubble}>{lookOf(words, event)}</p>;
-  return (
-    <figure className={styles.look} data-kakao={isKakao(words) || undefined}>
-      <figcaption>받는 사람에게 이렇게 보입니다</figcaption>
-      {isKakao(words) ? <AlimtalkCard buttons={outside ? [] : words.buttons}>{bubble}</AlimtalkCard> : bubble}
-    </figure>
-  );
+/** 받는 사람에게 보이는 모습. 카카오에서 따로 승인받은 문구의 버튼은 여기서 알 수 없다. */
+function Look({ words, event, outside }: { words: Pick<TemplateWords, "name" | "channel" | "body" | "buttons">; event: TemplateFacts["event"]; outside: boolean }) {
+  const filled = sampleValues(words, event);
+  return <MessageLook kakao={isKakao(words)} subject={subjectWords(words.channel, words.name, words.body, filled)} body={words.body} filled={filled} buttons={outside ? [] : words.buttons} />;
 }
 
-export default function TemplateSteps({ at, ...shared }: Shared & { at: TemplateAt }) {
+export default function TemplateSteps({ at, canEdit, onGo, onSend, ...shared }: Shared & {
+  at: TemplateAt; canEdit: boolean; /** 같은 템플릿의 다른 창으로 간다. */ onGo: (what: About) => void; /** 이걸로 보내기. */ onSend: (id: string) => void;
+}) {
   // 창을 연 때의 템플릿: 삭제한 뒤 목록에서 먼저 사라져도 창의 말이 바뀌지 않는다.
   const [opened] = useState<Template | null>(() => ("id" in at ? shared.seed.templates.find((one) => one.id === at.id) ?? null : null));
-  if (at.do === "make") return <Answers {...shared} opened={null} way={at.way} />;
+  if (at.do === "make") return <Answers {...shared} opened={null} />;
   if (!opened) return <StepDialog stepKey="gone" small question="이미 없는 템플릿입니다" sub="다른 곳에서 삭제했습니다." onClose={shared.onClose} primary={{ label: "확인", onPress: shared.onClose }} />;
+  const back = () => onGo("view");
   // 승인된 문구에 고쳐 둔 것이 있으면 그것을 이어서 고친다.
-  if (at.do === "edit") return <Answers {...shared} opened={openRevisionOf(shared.seed.templates, opened) ?? opened} />;
-  if (at.do === "ask") return <Answers {...shared} opened={opened} asking />;
+  if (at.do === "edit") return <Answers {...shared} opened={openRevisionOf(shared.seed.templates, opened) ?? opened} onBack={back} />;
+  if (at.do === "ask") return <Answers {...shared} opened={opened} asking onBack={back} />;
+  if (at.do === "view") return <View {...shared} template={shared.seed.templates.find((one) => one.id === opened.id) ?? opened} canEdit={canEdit} onGo={onGo} onSend={onSend} />;
   const name = `〈${opened.name}〉`;
-  if (at.do === "view") {
-    return (
-      <StepDialog stepKey="view" question={opened.name} onClose={shared.onClose}
-        sub={opened.archived ? "꺼 둔 템플릿입니다. 켜면 고칠 수 있습니다." : [wayWord(opened.channel), isKakao(opened) ? alimtalkReviewView(opened).label : ""].filter(Boolean).join(" · ")}>
-        <Look words={opened} event={shared.seed.event} outside={approvedOutside(opened)} />
-        {opened.description ? <StepNote>{`메모: ${opened.description}`}</StepNote> : null}
-      </StepDialog>
-    );
-  }
-  const ask = { ...shared, parse: templateFactsOf, review: true, onDone: (text: string) => shared.onTold({ ok: true, text }) };
+  const ask = { ...shared, parse: templateFactsOf, review: true, no: "그대로 두기", onDone: (text: string) => shared.onTold({ ok: true, text }) };
   if (at.do === "remove") {
     return (
-      <EventAsk {...ask} danger yes="삭제" question={`${name} 템플릿을 삭제할까요?`} sub="되돌릴 수 없습니다. 보낸 내역과 이미 해 둔 예약은 그대로 남습니다." notes={removeNotes(shared.seed.templates, opened)} done={`${name} 템플릿을 삭제했습니다.`}
+      <EventAsk {...ask} danger yes="삭제" question={`${name} 템플릿을 삭제할까요?`} sub="되돌릴 수 없습니다. 보낸 내역과 이미 해 둔 예약은 그대로 남습니다." notes={removeNotes(shared.seed.templates, opened)} done={`${name} 템플릿을 삭제했습니다.`} onBack={back}
         calls={(latest) => { const now = latest.templates.find((one) => one.id === opened.id); return now ? [removeCall(now)] : []; }} />
     );
   }
   const on = at.do === "on";
   return (
     <EventAsk {...ask} yes={on ? "켜기" : "끄기"} question={`${name} 템플릿을 ${on ? "켤까요?" : "끌까요?"}`} done={`${name} 템플릿을 ${on ? "켰습니다." : "껐습니다."}`}
-      sub={on ? "「보내기」에서 다시 고를 수 있습니다." : "「보내기」에서 고를 수 없게 됩니다. 보낸 내역과 이미 해 둔 예약은 그대로이고, 언제든 다시 켤 수 있습니다."}
+      sub={on ? "「메시지 보내기」에서 다시 고를 수 있습니다." : "「메시지 보내기」에서 고를 수 없게 됩니다. 이미 해 둔 예약은 그대로 나갑니다."}
       calls={withTemplate(opened.id, (latest) => (latest.archived === !on ? [] : [switchCall(latest, on)]))} />
+  );
+}
+
+/** 줄을 누르면 뜨는 창: 받는 사람에게 보이는 모습과, 지금 할 일 하나. */
+function View({ template, canEdit, onGo, onSend, eventId, seed, onClose, onChanged, onTold }: Shared & { template: Template; canEdit: boolean; onGo: (what: About) => void; onSend: (id: string) => void }) {
+  const send = useRunCommand(eventId);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const { main, sub, reason } = templateNow(template, seed.templates);
+  async function check() {
+    setBusy(true); setError("");
+    const outcome = await send("template.review-check", { id: template.id });
+    setBusy(false);
+    if (!outcome.ok) { setError(friendlyError(outcome.status, outcome.code, outcome.message)); return; }
+    onTold(reviewAnswer(parseTemplate(outcome.data.template), false));
+    onChanged(); onClose();
+  }
+  const actions: Record<"send" | "check" | "ask" | "edit", StepAction> = { edit: { label: "고치기", onPress: () => onGo("edit") }, send: { label: "이걸로 보내기", onPress: () => onSend(template.id) }, check: { label: "승인 확인", onPress: () => void check() }, ask: { label: "승인 요청", onPress: () => onGo("ask") } };
+  return (
+    <StepDialog stepKey="view" question={template.name} sub={sub || undefined} busy={busy} error={error} onClose={onClose} primary={canEdit && main ? actions[main] : undefined}
+      secondary={canEdit && main ? actions[main === "edit" ? "ask" : "edit"] : undefined} link={canEdit ? { label: "템플릿 삭제", onPress: () => onGo("remove") } : undefined}>
+      {reason ? <StepNote>{`까닭: ${reason}`}</StepNote> : null}
+      <Look words={template} event={seed.event} outside={approvedOutside(template)} />
+    </StepDialog>
   );
 }
 
@@ -84,14 +100,14 @@ const TARGET_NOTES: Record<TemplateButton["target"], string> = { TICKET: "받는
 const BUTTON_NAMES: Record<TemplateButton["target"], readonly string[]> = { TICKET: ["입장 QR코드", "내 티켓"], HOME: ["참여 플랫폼", "행사 홈"], GUIDE: ["행사 안내", "오시는 길"], URL: ["자세히 보기", "설문 참여"] };
 
 /** 새 템플릿 = 차례로 묻고 확인. 고치기 = 바꿀 것을 누르기. asking = 승인 요청만 묻기. */
-function Answers({ eventId, seed, opened, way, asking = false, onClose, onChanged, onTold, onMade }: Shared & { opened: Template | null; way?: "ALIMTALK"; asking?: boolean }) {
+function Answers({ eventId, seed, opened, asking = false, onClose, onChanged, onTold, onBack }: Shared & { opened: Template | null; asking?: boolean; /** 문구를 보던 창으로 돌아간다. */ onBack?: () => void }) {
   const { facts, busy, error, setError, run } = useEventSteps(eventId, templateFactsOf, onChanged, seed, true);
   const { templates, event } = facts ?? seed;
   const editing = opened !== null;
   // 지금 고치는(또는 방금 저장한) 템플릿. 승인된 문구를 바꾸면 그때부터는 따로 저장된 고친 문구다.
   const [held, setHeld] = useState<Template | null>(opened);
   const template = held ? templates.find((one) => one.id === held.id) ?? held : null;
-  const [made, setMade] = useState<TemplateWords>(() => newWords(way ?? ""));
+  const [made, setMade] = useState<TemplateWords>(() => newWords(""));
   const now = template ? wordsOf(template) : made;
   const kakao = isKakao(now);
   // 새로 만들 때 「이미 승인받은 문구」를 골랐다.
@@ -100,17 +116,17 @@ function Answers({ eventId, seed, opened, way, asking = false, onClose, onChange
   const reading = template !== null && beingRead(template);
   const again = template !== null && approvedHere(template);
 
-  const [step, setStep] = useState<Step>(asking ? "ask" : editing ? "all" : way ? "start" : "way");
+  const [step, setStep] = useState<Step>(asking ? "ask" : editing ? "all" : "way");
   // 「이대로 저장할까요?」까지 온 뒤에 하나만 고치면 그 목록으로 돌아간다.
   const [reviewing, setReviewing] = useState(editing);
   // 지금 화면에서 적고 있는 값. word는 내용이나 버튼 안에서 한 번 더 묻는 것.
   const [typed, setTyped] = useState("");
   const [word, setWord] = useState("");
   const [button, setButton] = useState<TemplateButton & { nth: number }>({ nth: 0, name: "", target: "TICKET" });
-  const field = useRef<HTMLTextAreaElement>(null);
-  const caret = useRef<readonly [number, number] | null>(null);
+  /** 내용 칸의 커서 자리: 칸의 이름을 묻고 돌아와도 떠날 때의 자리에 넣는다. */
+  const caret = useRef<BodyCaret | null>(null);
 
-  const order: Step[] = [...(way ? [] : ["way" as const]), ...(kakao ? ["start" as const] : []), ...(outside ? ["id" as const] : []), "name", "body", ...(kakao && !outside ? ["buttons" as const, "kind" as const] : []), "all"];
+  const order: Step[] = ["way", ...(kakao ? ["start" as const] : []), ...(outside ? ["id" as const] : []), "name", "body", ...(kakao && !outside ? ["buttons" as const, "kind" as const] : []), "all"];
   /** 한 번 더 묻는 것은 그것이 들어갈 질문의 자리에서 센다. */
   const place = order.indexOf(step === "slot" ? "body" : step === "target" || step === "address" || step === "label" ? "buttons" : step);
   /** 「이대로 저장할까요?」 바로 앞의 질문. */
@@ -148,9 +164,8 @@ function Answers({ eventId, seed, opened, way, asking = false, onClose, onChange
     const done = await run(() => saveCalls(null, { ...made, solapiTemplateId: outside ? made.solapiTemplateId : "" }));
     if (!done) return;
     const saved = parseTemplate(done.data.template);
-    if (saved) onMade?.(saved);
     if (saved && canAsk(saved)) { setHeld(saved); setStep("ask"); return; }
-    onTold({ ok: true, text: `〈${made.name}〉 템플릿을 저장했습니다.${onMade ? "" : " 이제 「보내기」에서 고를 수 있습니다."}` });
+    onTold({ ok: true, text: `〈${made.name}〉 템플릿을 저장했습니다. 이제 「메시지 보내기」에서 고를 수 있습니다.` });
     onClose();
   }
   async function askKakao(target: Template) {
@@ -159,18 +174,13 @@ function Answers({ eventId, seed, opened, way, asking = false, onClose, onChange
     onTold(reviewAnswer(parseTemplate(done.data.template) ?? done.facts.templates.find((one) => one.id === target.id) ?? null, true));
     onClose();
   }
-  /** 커서 자리에 {{이름}}을 넣는다. 다른 질문에 다녀왔으면 떠날 때의 자리에 넣는다. */
+  /** 직접 채울 칸을 떠날 때의 커서 자리에 넣고 내용으로 돌아간다. */
   function insert(name: string) {
-    if (field.current) caret.current = [field.current.selectionStart, field.current.selectionEnd];
-    const [from, to] = caret.current ?? [typed.length, typed.length];
-    const slot = `{{${name}}}`;
-    const next = `${typed.slice(0, from)}${slot}${typed.slice(to)}`;
-    setError("");
-    if (next.length > BODY_MAX) { setError(`${BODY_MAX.toLocaleString("ko-KR")}자까지 적을 수 있습니다.`); return; }
-    setTyped(next);
-    const rest = from + slot.length;
-    caret.current = [rest, rest];
-    window.requestAnimationFrame(() => { field.current?.focus(); field.current?.setSelectionRange(rest, rest); });
+    const hugged = caret.current?.hugged ?? huggedSlots(typed);
+    const end = shownBody(typed, hugged).length;
+    const put = putSlot(typed, name, caret.current?.at ?? [end, end], hugged);
+    caret.current = { at: [put.caret, put.caret], hugged };
+    setTyped(put.body); setError(""); setStep("body");
   }
 
   const stored = step === "name" ? now.name : step === "note" ? now.description : step === "id" ? now.solapiTemplateId : step === "body" || step === "slot" ? now.body : typed;
@@ -188,7 +198,7 @@ function Answers({ eventId, seed, opened, way, asking = false, onClose, onChange
     const later = () => { if (!editing) onTold({ ok: true, text: `〈${template.name}〉 템플릿을 저장했습니다. 카카오 승인을 받으면 보낼 수 있습니다.` }); onClose(); };
     return (
       <StepDialog stepKey="ask" question="카카오에 승인을 요청할까요?" sub={`〈${template.name}〉 문구입니다. 카카오가 승인해야 알림톡으로 보낼 수 있습니다.`} busy={busy} error={error} onClose={later}
-        onBack={editing && !asking ? () => go("all") : undefined} secondary={{ label: "나중에", onPress: later }} primary={{ label: "승인 요청", onPress: () => void askKakao(template) }}>
+        onBack={asking ? onBack : editing ? () => go("all") : undefined} secondary={{ label: "나중에", onPress: later }} primary={{ label: "승인 요청", onPress: () => void askKakao(template) }}>
         <Look words={now} event={event} outside={outside} />
         <StepNote>결과가 나올 때까지 이 문구는 바꿀 수 없습니다. 참가자에게는 아무것도 보내지 않습니다.</StepNote>
       </StepDialog>
@@ -199,7 +209,7 @@ function Answers({ eventId, seed, opened, way, asking = false, onClose, onChange
     return (
       <StepDialog {...common} stepKey="way" question="무엇으로 보낼 템플릿인가요?">
         <StepChoice title="문자" note="저장하면 바로 쓸 수 있습니다" icon={<MessageIcon />} tone="info" selected={now.channel ? !kakao : undefined} go={!reviewing} disabled={busy} data-choice="SMS" onPress={() => pick("SMS")} />
-        <StepChoice title="카카오 알림톡" note="카카오가 승인한 문구만 보낼 수 있습니다" icon={<MessageIcon />} tone="plain" selected={now.channel ? kakao : undefined} go={!reviewing} disabled={busy} data-choice="ALIMTALK" onPress={() => pick("ALIMTALK")} />
+        <StepChoice title="카카오 알림톡" note="카카오가 승인한 문구만 보낼 수 있습니다" icon={<TalkIcon />} tone="kakao" selected={now.channel ? kakao : undefined} go={!reviewing} disabled={busy} data-choice="ALIMTALK" onPress={() => pick("ALIMTALK")} />
       </StepDialog>
     );
   }
@@ -221,14 +231,14 @@ function Answers({ eventId, seed, opened, way, asking = false, onClose, onChange
   }
   if (step === "name") {
     return (
-      <StepDialog {...common} stepKey="name" question="템플릿 이름이 무엇인가요?" sub="「보내기」에서 이 이름으로 고릅니다." primary={next(() => void answer({ name: typed.trim() }), !typed.trim())}>
+      <StepDialog {...common} stepKey="name" question="템플릿 이름이 무엇인가요?" sub="「메시지 보내기」에서 이 이름으로 고릅니다." primary={next(() => void answer({ name: typed.trim() }), !typed.trim())}>
         <StepInput label="템플릿 이름" value={typed} maxLength={NAME_MAX} placeholder="예: 입장 전날 안내" onValue={write} />
       </StepDialog>
     );
   }
   if (step === "note") {
     return (
-      <StepDialog {...common} stepKey="note" question="메모를 남길까요?" sub="목록에서 이름 옆에 보입니다. 받는 사람에게는 나가지 않습니다." primary={next(() => void answer({ description: typed.trim() }, "all"))}>
+      <StepDialog {...common} stepKey="note" question="메모를 남길까요?" sub="목록에서 이름 아래에 보입니다. 받는 사람에게는 나가지 않습니다." primary={next(() => void answer({ description: typed.trim() }, "all"))}>
         <StepInput label="메모" value={typed} maxLength={NOTE_MAX} placeholder="예: 전날 저녁에 보내는 안내" onValue={write} />
       </StepDialog>
     );
@@ -237,18 +247,17 @@ function Answers({ eventId, seed, opened, way, asking = false, onClose, onChange
     const problem = bodyProblem(now.channel, typed);
     return (
       <StepDialog {...common} stepKey="body" question={outside ? "승인받은 문구가 무엇인가요?" : "어떤 내용을 보낼까요?"} error={error || problem} primary={next(() => void answer({ body: typed.trim() }), !typed.trim() || problem !== "")}
-        sub={outside ? "카카오에서 승인받은 그대로 적어 주세요." : "아래 버튼을 누르면 받는 사람마다 바뀌는 자리가 들어갑니다."}
-        link={kakao ? { label: "보낼 때 직접 채울 칸 넣기", onPress: () => { if (field.current) caret.current = [field.current.selectionStart, field.current.selectionEnd]; setError(""); setWord(""); setStep("slot"); } } : undefined}>
-        <div className={styles.slots}><StepChips label="바뀌는 자리 넣기" items={TEMPLATE_VARIABLE_NAMES.map(slotWord)} onPick={(item) => insert(TEMPLATE_VARIABLE_NAMES.find((name) => slotWord(name) === item) ?? item)} /></div>
-        <StepTextarea field={field} label="보낼 내용" value={typed} maxLength={BODY_MAX} rows={6} placeholder="예: 안녕하세요. 내일 행사장에서 뵙겠습니다." disabled={busy} onValue={write} />
+        sub={outside ? "카카오에서 승인받은 그대로 적어 주세요." : undefined}
+        link={kakao ? { label: "보낼 때 직접 채울 칸 넣기", onPress: () => { setError(""); setWord(""); setStep("slot"); } } : undefined}>
+        <BodyField value={typed} slots={TEMPLATE_VARIABLE_NAMES} placeholder="예: 안녕하세요. 내일 행사장에서 뵙겠습니다." disabled={busy} caret={caret} onValue={write} />
       </StepDialog>
     );
   }
   if (step === "slot") {
     const name = slotName(word);
     return (
-      <StepDialog {...common} stepKey="slot" question="칸의 이름이 무엇인가요?" sub="「보내기」에 이 이름의 칸이 생깁니다. 보낼 때마다 다르게 적어도 다시 승인받지 않습니다." onBack={() => setStep("body")}
-        primary={{ label: "문구에 넣기", disabled: !name, onPress: () => { setStep("body"); insert(name); } }}>
+      <StepDialog {...common} stepKey="slot" question="칸의 이름이 무엇인가요?" sub="보낼 때마다 이 칸에 넣을 말을 묻습니다. 다르게 적어도 다시 승인받지 않습니다." onBack={() => setStep("body")}
+        primary={{ label: "문구에 넣기", disabled: !name, onPress: () => insert(name) }}>
         <StepInput label="칸의 이름" value={word} maxLength={SLOT_MAX + 4} placeholder="예: 준비물" onValue={writeWord} />
       </StepDialog>
     );
@@ -317,7 +326,7 @@ function Answers({ eventId, seed, opened, way, asking = false, onClose, onChange
     const view = kakao ? alimtalkReviewView(template) : null;
     const decided = again && template.review ? whenWords(template.review.decidedAt) : "";
     return (
-      <StepDialog {...common} stepKey="all" question="바꿀 것을 누르세요" onBack={undefined} primary={canAsk(template) ? { label: "승인 요청", onPress: () => { setError(""); setStep("ask"); } } : undefined}
+      <StepDialog {...common} stepKey="all" question="바꿀 것을 누르세요" onBack={onBack} primary={canAsk(template) ? { label: "승인 요청", onPress: () => { setError(""); setStep("ask"); } } : undefined}
         sub={original ? `〈${original.name}〉의 고친 문구입니다. 승인되면 이 문구로 바뀝니다.` : `〈${template.name}〉 템플릿입니다.${view ? ` ${decided ? `${decided}에 승인됐습니다.` : `${view.label}.`}` : ""}`}>
         {view?.tone === "danger" && template.review?.reason ? <StepNote>{`카카오의 답: ${template.review.reason}`}</StepNote> : null}
         {lines}

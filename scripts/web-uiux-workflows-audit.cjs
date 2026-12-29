@@ -12,7 +12,7 @@ const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
 const { startAuditFixture } = require('./audit-fixture.cjs');
 const { extendFixtureSeed } = require('./web-console-audit.cjs');
-const { answerLeave, atStep, closeMessagePreview, openMessagePanel, openMessagePreview, openMenuPage, openRecipientList, openSendReview, openStudioPanel, messageStep, pageTitle, selectedRecipients, setMessageTitle, setSimulate, settleConsoleLanding } = require('./ui-journey-helpers.cjs');
+const { answerLeave, atStep, openStudioPanel, pageTitle, setPractice, settleConsoleLanding, walkSend } = require('./ui-journey-helpers.cjs');
 let stage = 'setup';
 async function main() {
   if (!process.env.EVENTOUCH_CAPTURE_ROOT) throw new Error('Set a private EVENTOUCH_CAPTURE_ROOT');
@@ -44,52 +44,24 @@ async function main() {
     await handoff.scrollIntoViewIfNeeded();
     await current.screenshot({ path: path.join(out, 'selection-actions-390.png') });
     await handoff.click();
-    await current.locator('#campaign-body').waitFor();
-    assert.equal(await selectedRecipients(current), 1);
+    // 고른 사람을 그대로 이어받아 첫 질문이 바로 열린다. 마지막 확인은 그 사람의 이름으로 채워 보여 준다.
+    const way = await atStep(current, 'way');
+    await way.getByText('명단에서 고른 감사 참가자 1에게 보냅니다.', { exact: false }).waitFor();
+    assert.equal(await way.locator('[data-choice]').count(), 3);
     const raw = '{{이름}}님 {{행사명}} {{행사일}} {{티켓링크}} {{럭키번호}}';
-    await current.locator('#campaign-body').fill(raw);
-    await setMessageTitle(current, '합성 안내');
-    // On a phone the example is a bottom sheet opened by 미리보기; beside the writing on desktop.
-    await openMessagePreview(current);
-    const preview = await current.locator('#message-draft-preview').innerText();
-    // V3.3 V30: the preview substitutes the selected recipient's name (the one on screen), not a stock example name.
-    assert.match(preview, /감사 참가자 1님 감사 검증 행사 2027-01-16/);
-    assert.match(preview, /\[개별 티켓 링크\] \[배정된 번호\]/);
-    assert.equal(await current.locator('#campaign-body').inputValue(), raw);
-    assert.equal(preview.includes('{{이름}}'), false);
-    await current.locator('#message-draft-preview').scrollIntoViewIfNeeded();
+    const last = await walkSend(current, { body: raw, when: 'date', date: '2027-01-10', time: '10:00' });
+    const look = current.locator('[data-message-look]');
+    assert.match(await look.innerText(), /감사 참가자 1님 감사 검증 행사 2027-01-16 티켓 링크 \[럭키번호\]/);
+    assert.equal((await look.innerText()).includes('{{'), false, 'no raw slot is ever shown');
+    await look.scrollIntoViewIfNeeded();
     await current.screenshot({ path: path.join(out, 'message-example-390.png') });
-    await closeMessagePreview(current);
-    await openMessagePanel(current, 'how');
-    const sms = current.locator('#campaign-channel input[value="SMS"]');
-    const alimtalk = current.locator('#campaign-channel input[value="ALIMTALK"]');
-    // Three cards now (문자 · 사진 문자 · 알림톡); the card order is 문자 → 사진 문자 → 알림톡.
-    assert.equal(await current.locator('#campaign-channel input[type="radio"]').count(), 3);
-    await sms.focus(); await current.keyboard.press('ArrowRight'); assert.equal(await current.locator('#campaign-channel input[value="MMS"]').isChecked(), true);
-    await current.keyboard.press('ArrowRight'); assert.equal(await alimtalk.isChecked(), true);
-    await current.keyboard.press('ArrowLeft'); await current.keyboard.press('ArrowLeft'); assert.equal(await sms.isChecked(), true);
-    // Reopened 2026-11-23: no step buttons or folded 예약 등록; choose 날짜·시각 지정 in the 보낼 때 zone.
-    await messageStep(current, 3);
-    // Reopened 2026-11-26: at 390px the sticky send dock sits over the lower option cards, so a pointer click lands on the dock.
-    // Choose the date option from the keyboard, as an operator with a focused card would.
-    await current.locator('#campaign-schedule-choice input[value="DATE"]').focus();
-    await current.keyboard.press('Space');
-    await current.locator('#campaign-scheduled').fill('2027-01-10T10:00');
-    // Reopened 2026-11-24 (owner decision 11): 미연동이면 모의 발송이 기본 켜짐이고 모의 발송에는 실행 방식 선택이 없다.
-    // 2026-12-23 (owner 시안): the practice box is in the send-review popup.
-    await openSendReview(current);
-    assert.equal(await current.locator('#campaign-simulate').isChecked(), true, 'an unconnected organisation defaults to simulation');
-    await current.getByRole('dialog').getByRole('button', { name: '취소', exact: true }).click();
-    // Reopened 2026-11-26: the run mode is one toggle under the schedule; a simulation hides it.
-    assert.equal(await current.locator('#campaign-schedule-mode').count(), 0, 'a simulation offers no run-mode choice');
-    await setSimulate(current, false);
-    const runMode = current.locator('#campaign-schedule-mode');
-    assert.equal(await runMode.getAttribute('data-mode'), 'MANUAL', 'new reservation defaults to manual');
-    // V3.3 결정 2 (보안): an unconnected organisation cannot choose an automatic run; the toggle is replaced by its reason.
-    assert.equal(await runMode.getByRole('button', { name: '자동으로 바꾸기' }).count(), 0);
-    await runMode.locator('#campaign-auto-blocked-reason').waitFor();
-    assert.equal(await runMode.getAttribute('data-mode'), 'MANUAL');
-    assert.equal(await current.locator('#campaign-body').inputValue(), raw, 'switching modes preserves the draft');
+    const practice = last.locator('[data-choice="practice"]');
+    assert.equal(await practice.getAttribute('aria-pressed'), 'true', 'an unconnected organisation defaults to practice');
+    await last.getByRole('button', { name: '연습 예약하기', exact: true }).waitFor();
+    await setPractice(current, false);
+    // V3.3 결정 2 (보안): an unconnected organisation cannot reserve an automatic run; the last check says it must be pressed.
+    await last.getByText('저절로 나가지 않습니다. 정한 시각이 지나면 「지금 보내기」를 눌러 주세요. 그 전에 발송 연결도 해 두어야 합니다.', { exact: false }).waitFor();
+    assert.match(await look.innerText(), /감사 참가자 1님/, 'switching practice keeps the words');
     await current.addScriptTag({ content: axe });
     assert.deepEqual(await current.evaluate(async () => (await window.axe.run()).violations.filter(v => ['serious', 'critical'].includes(v.impact)).map(v => v.id)), []);
     stage = 'nested title and unsaved draft';
@@ -184,16 +156,18 @@ async function main() {
     const desktop = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'ko-KR' });
     await desktop.addCookies([{ name: 'etko_session', value: decodeURIComponent(ext.ownerCookie.slice('etko_session='.length)), url: f.baseUrl, httpOnly: true, sameSite: 'Lax' }]);
     const desktopPage = await desktop.newPage();
-    await desktopPage.goto(`${f.baseUrl}/console/events/${f.eventId}/messages/compose`);
-    await openRecipientList(desktopPage);
-    await desktopPage.getByRole('checkbox', { name: /감사 참가자 1 감사 업체 1/ }).check();
-    await messageStep(desktopPage, 2);
-    await desktopPage.locator('#campaign-body').fill(raw);
-    await desktopPage.locator('#message-draft-preview').scrollIntoViewIfNeeded();
-    // V30: the preview substitutes the selected recipient (not a sample name).
-    assert.match(await desktopPage.locator('#message-draft-preview').innerText(), /감사 참가자 1님/);
-    assert.equal(await desktopPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
-    await desktopPage.screenshot({ path: path.join(out, 'message-example-1440.png') });
+    // 옛 보내기 주소로 와도 첫 질문이 바로 열린다.
+    const checkOne = async (page, width) => {
+      await page.goto(`${f.baseUrl}/console/events/${f.eventId}/messages/compose`);
+      await walkSend(page, { body: raw, who: 'pick', people: ['감사 참가자 1'] });
+      await page.locator('[data-message-look]').scrollIntoViewIfNeeded();
+      // V30: the preview substitutes the selected recipient (not a sample name).
+      assert.match(await page.locator('[data-message-look]').innerText(), /감사 참가자 1님/);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `the last check fits ${width}px`);
+      await page.screenshot({ path: path.join(out, `message-example-${width}.png`) });
+      page.once('dialog', (dialog) => dialog.accept()); // 적던 것이 있어 브라우저가 한 번 묻는다.
+    };
+    await checkOne(desktopPage, 1440);
     await desktopPage.goto(`${f.baseUrl}/console/events/${f.eventId}/form`);
     await desktopPage.getByRole('heading', { name: pageTitle('form'), exact: true, level: 1 }).waitFor();
     assert.equal(await desktopPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
@@ -206,15 +180,7 @@ async function main() {
     const narrow = await browser.newContext({ viewport: { width: 320, height: 760 }, locale: 'ko-KR' });
     await narrow.addCookies([{ name: 'etko_session', value: decodeURIComponent(ext.ownerCookie.slice('etko_session='.length)), url: f.baseUrl, httpOnly: true, sameSite: 'Lax' }]);
     const narrowPage = await narrow.newPage();
-    await narrowPage.goto(`${f.baseUrl}/console/events/${f.eventId}/messages/compose`);
-    await openRecipientList(narrowPage);
-    await narrowPage.getByRole('checkbox', { name: /감사 참가자 1 감사 업체 1/ }).check();
-    await messageStep(narrowPage, 2);
-    await narrowPage.locator('#campaign-body').fill(raw);
-    await openMessagePreview(narrowPage);
-    await narrowPage.locator('#message-draft-preview').scrollIntoViewIfNeeded();
-    assert.equal(await narrowPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'message composition fits a 320px viewport');
-    await narrowPage.screenshot({ path: path.join(out, 'message-example-320.png') });
+    await checkOne(narrowPage, 320);
     await narrow.close();
     stage = 'published image preserved and broken image fallback';
     const updated = await read(newId);

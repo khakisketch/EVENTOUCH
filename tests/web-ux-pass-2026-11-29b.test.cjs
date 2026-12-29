@@ -1,11 +1,9 @@
 "use strict";
 
-// UX pass 2026-11-29 (second half; owner: 시안 6·7·9~12호 모두 해 달라, 8호 제외): purpose chips first in the
-// composer, 입장 처리 on a 미입장 roster row, the live roster reading itself every 15 seconds, laptop desk
+// UX pass 2026-11-29 (second half; owner: 시안 6·7·9~12호 모두 해 달라, 8호 제외): 입장 처리 on a 미입장 roster row, the live roster reading itself every 15 seconds, laptop desk
 // shortcuts that a scanner can never trigger, and 양식 게시 on the 신청 항목 screen. Source and pure-function
 // assertions; the rendered screens were exercised in Chromium by the author.
 const assert = require("node:assert/strict");
-const { readMessageWorkspaceSource } = require("./helpers/message-sources.cjs");
 const fs = require("node:fs");
 const path = require("node:path");
 const test = require("node:test");
@@ -14,23 +12,6 @@ const { stripTypeScriptTypes } = require("node:module");
 const root = path.join(__dirname, "..");
 const read = (file) => fs.readFileSync(path.join(root, file), "utf8");
 const CONSOLE = "apps/web/app/console/events/[id]";
-
-test("7호: the purpose chips and the body belong to the content section of the compose page (W14: separate page)", () => {
-  const source = readMessageWorkspaceSource();
-  const at = (needle) => source.indexOf(needle);
-  // Reopened 2026-12-06 (owner: W14 별도 작성 페이지): the page is sections, not steps; recipients first, then content with channel, chips, body and schedule.
-  assert.ok(at('id="campaign-recipients-title"') < at('id="campaign-content-title"'), "the recipient section comes before the content section");
-  assert.ok(at('id="campaign-content"') < at('id="campaign-body"') && at('id="campaign-body"') < at('id="campaign-schedule"'), "purpose chips, then the body, then the schedule");
-  const top = source.slice(at('id="campaign-content"'), at('id="campaign-body"'));
-  // 2026-12-25: the basic messages are templates (lib/basic-templates.cjs); 보내기 lists the ones that are on.
-  assert.match(top, /\["기본 문구", basicTemplates\]/u, "the basic messages moved with the heading");
-  for (const title of ["누구에게 보낼까요?", "내용을 작성하세요", "무엇을 보낼까요", "보내는 방법", "발송 시점"]) {
-  }
-  // What a chip fills is unchanged: only an empty audience and an empty time, the text only after the confirm.
-  assert.match(source, /if \(!selectedIds\.length && purpose\.audience\)/u);
-  assert.match(source, /if \(!campaignDraft\.scheduled && purpose\.schedule/u);
-  assert.match(source, /hasOwnWriting\(\) && campaignDraft\.body !== purpose\.body\) \{ setPendingPurpose\(purpose\)/u);
-});
 
 test("9호: a 미입장 row can admit the person in the live 확정자 중 미입장 view, with one secondary per row", () => {
   const list = read(`${CONSOLE}/participants/ParticipantList.tsx`);

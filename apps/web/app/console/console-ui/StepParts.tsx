@@ -12,7 +12,7 @@ type StepChoiceProps = {
   title: ReactNode;
   note?: ReactNode;
   icon?: ReactNode;
-  tone?: "brand" | "info" | "plain";
+  tone?: "brand" | "info" | "plain" | "kakao";
   /** 오른쪽 끝의 짧은 말(방금 연결함, 연결 끊김). */
   tag?: ReactNode;
   tagTone?: "ok" | "wait" | "bad" | "plain";
@@ -43,8 +43,9 @@ export function StepChoice({ title, note, icon, tone = "brand", tag, tagTone = "
   );
 }
 
-/** 「바꿀 것을 누르세요」 목록의 한 줄: 작은 이름 + 지금 값. */
-export function StepLine({ label, value, changed, disabled, onPress }: { label: ReactNode; value: ReactNode; changed?: boolean; disabled?: boolean; onPress: () => void }) {
+/** 「바꿀 것을 누르세요」 목록의 한 줄: 작은 이름 + 지금 값. onPress가 없으면 읽기만 하는 줄이다. */
+export function StepLine({ label, value, changed, disabled, onPress }: { label: ReactNode; value: ReactNode; changed?: boolean; disabled?: boolean; onPress?: () => void }) {
+  if (!onPress) return <div className={styles.choice} data-flat="" data-still=""><span className={styles.choiceText}><small>{label}</small><b>{value}</b></span></div>;
   return (
     <button type="button" className={styles.choice} data-flat="" data-hot={changed || undefined} disabled={disabled} onClick={onPress}>
       <span className={styles.choiceText}><small>{label}</small><b>{value}</b></span>

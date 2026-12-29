@@ -35,7 +35,7 @@ const menuPages = [
   [ev('form/FormHome.tsx'), 'form'],
   [ev('participants/ParticipantList.tsx'), 'participants', 'participantOnsite'],
   [ev('participants/import/ImportWizard.tsx'), 'participantImport'],
-  [ev('messages/MessagingWorkspace.tsx'), 'messages', 'messageCompose'],
+  [ev('messages/MessagingWorkspace.tsx'), 'messages'],
   [ev('messages/templates/TemplatesHome.tsx'), 'messageTemplates'],
   [ev('operations/GateHome.tsx'), 'operations'],
   [ev('live-board/LiveBoardWorkspace.tsx'), 'liveBoard'],
@@ -170,11 +170,15 @@ test('the page frame owns the title and the one way back', () => {
   assert.doesNotMatch(frame, /afterHeader|\bmeta=\{|eventName/u, 'no slot under the header, no date and no event name in it');
 });
 
-test('composing a message is its own page with one final submit', () => {
+test('sending a message is a popup of the history screen, opened by the one button beside the title', () => {
   const messages = require('./helpers/message-sources.cjs').readMessageWorkspaceSource();
-  assert.equal((messages.match(/id="campaign-submit"/gu) ?? []).length, 1, 'one final submit remains');
-  assert.match(messages, /pageId="messageCompose"/u, 'composing is its own page');
-  assert.doesNotMatch(messages, /data-step="recipients"|data-step="content"|data-step="review"/u, 'no in-page steps remain (owner 2026-12-22)');
+  assert.equal((messages.match(/data-send-open=""/gu) ?? []).length, 1, 'one way in');
+  assert.equal((messages.match(/<SendSteps /gu) ?? []).length, 1, 'one popup for new, copied and edited messages');
+  assert.equal(nav.CONSOLE_PAGES.messageCompose, undefined, 'writing is no page of its own (owner 2026-12-30)');
+  const compose = read('app/console/events/[id]/messages/compose/page.tsx');
+  assert.match(compose, /new URLSearchParams\(\{ send: "1" \}\)/u);
+  assert.match(compose, /for \(const key of \["copy", "edit", "template", "to"\]\)/u, 'the old address still opens it with the same start');
+  assert.match(compose, /redirect\(`\$\{consolePageHref\("messages", id\)\}\?\$\{next\}`\)/u);
 });
 
 test('root pages keep title-only identity and preserve primary task actions', () => {
@@ -258,10 +262,6 @@ test('event identity is centralized while domain actions retain their meaning an
   assert.doesNotMatch(participants, /changeStatus\(person, "APPROVED"\)[\s\S]{0,100}variant="primary"/u);
 
   const messages = readMessageWorkspaceSource();
-  assert.match(messages, /<div className=\{look\.stepFooter\}/u, 'the compose footer keeps the target/mode safeguard');
-  assert.doesNotMatch(messages, /data-step="recipients"|data-step="content"|data-step="review"/u, 'no in-page steps remain');
-  assert.doesNotMatch(messages, /campaign-sentence|campaign-who-pill|aria-label="메시지 작성 항목"|composeChecklist/u, 'no sentence, pills or checklist remain');
-  assert.equal((messages.match(/variant="primary"/gu) ?? []).length >= 1, true);
   assert.doesNotMatch(participants, />\s*운영 현황으로\s*<\/Link>/u);
   assert.doesNotMatch(messages, />\s*운영 현황\s*<\/Link>/u);
 });

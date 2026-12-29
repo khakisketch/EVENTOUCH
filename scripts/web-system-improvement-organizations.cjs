@@ -10,7 +10,7 @@ const crypto = require('node:crypto');
 const assert = require('node:assert/strict');
 const { startAuditFixture } = require('./audit-fixture.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
-const { openStudioPanel, messageStep, openRecipientList, openSendReview, settleAnimations, topWindow } = require('./ui-journey-helpers.cjs');
+const { openSend, openStudioPanel, settleAnimations, walkSend } = require('./ui-journey-helpers.cjs');
 const captureRoot = process.env.EVENTOUCH_CAPTURE_ROOT || defaultCaptureDir(`system-improvement-20261024/ux-${runStamp()}`);
 const runId = process.env.EVENTOUCH_AUDIT_RUN_ID || new Date().toISOString().replace(/[:.]/g, '-');
 const OUT = path.join(captureRoot, `organizations-${runId}`);
@@ -219,7 +219,7 @@ async function main() {
     await createPanel.getByRole('button', { name: '이 조직으로 이동', exact: true }).click();
     await first.waitForURL('**/console');
     const cEvent = `ux-c-event-${f.suffix}`;
-    // V3.3: the 모의 발송으로 기록 option lives in step 2, which opens only once a recipient is picked, so the event needs one approved person.
+    // 「메시지 보내기」는 보낼 사람이 있어야 마지막 확인(연습 고르기)까지 갈 수 있으므로 승인된 사람 한 명을 둔다.
     const cWorkspace = f.helpers.emptyWorkspace();
     cWorkspace.participants = [{
       id: `ux-c-person-${f.suffix}`, name: '신규 C 참가자', phone: '01010100777', email: '', company: '', group: '일반', status: 'APPROVED', registrationType: 'PRE', inside: false, everIn: false,
@@ -233,20 +233,16 @@ async function main() {
       const body = await actual.json();
       await route.fulfill({ response: actual, json: { ...body, messaging: { connected: true, provider: 'fixture-legacy-global-provider' } } });
     });
-    await first.goto(`${f.baseUrl}/console/events/${cEvent}/messages/compose`);
-    // Reopened 2026-11-24 (시안 A): the sentence (with its three pills) is the always-visible composer marker.
-    await first.locator('#campaign-recipients-title').waitFor();
-    await openRecipientList(first); // the manual pick list sits in the 「명단에서 직접 선택」 fold
-    await first.getByRole('checkbox', { name: /신규 C 참가자/ }).first().check(); await messageStep(first, 2);
-    // 2026-12-23 (owner 시안): the practice box is in the send-review popup, which opens once there is a body.
-    await first.locator('#campaign-body').fill('신규 조직 합성 안내'); await openSendReview(first);
-    const simulation = first.locator('#campaign-simulate');
-    check('fresh org starts in locked simulation mode without inherited real send', await simulation.isChecked() && await simulation.isDisabled());
+    await first.goto(`${f.baseUrl}/console/events/${cEvent}/messages`);
+    await openSend(first);
+    const last = await walkSend(first, { body: '신규 조직 합성 안내', who: 'pick', people: ['신규 C 참가자'] });
+    const practice = last.locator('[data-choice="practice"]');
+    check('fresh org starts in locked simulation mode without inherited real send', await practice.getAttribute('aria-pressed') === 'true' && await practice.isDisabled());
     await capture(first, 'new-org-simulation-only-390');
     await inspect(first, 'new-org-simulation-only-390');
     await first.setViewportSize({ width: 1280, height: 900 });
     await capture(first, 'new-org-simulation-only-1280');
-    await topWindow(first).getByRole('button', { name: '취소', exact: true }).click();
+    first.once('dialog', (dialog) => dialog.accept()); // 적던 것이 있어 브라우저가 한 번 묻는다.
     await first.goto(f.baseUrl + '/console/team');
     await first.getByRole('heading', { name: '구성원', exact: true }).waitFor();
     await first.getByRole('tab', { name: '연동·활동' }).click();

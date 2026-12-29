@@ -1,0 +1,183 @@
+/* 문자·알림톡 목록의 줄(owner 시안 2026-12-29 1안). 보낸 내역·템플릿 설정·자동 안내가 함께 쓴다. */
+.group {
+  margin: 0 0 var(--s2);
+  color: var(--muted);
+  font-size: var(--text-md);
+  font-weight: var(--fw-strong);
+  line-height: 1.4;
+}
+
+.rows {
+  margin: 0;
+  padding: 0;
+  border-block-start: 1px solid var(--line);
+  list-style: none;
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  gap: var(--s4);
+  border-block-end: 1px solid var(--line);
+}
+
+/* 줄 전체가 버튼이다. */
+.row {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--s4);
+  min-inline-size: 0;
+  min-block-size: 80px;
+  padding: var(--s3) var(--s2);
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-align: start;
+  word-break: keep-all;
+  cursor: pointer;
+}
+
+.row:hover {
+  background: var(--surface-muted);
+}
+
+/* 방금 보내거나 예약한 것. */
+.row[data-fresh] {
+  border-radius: var(--r-ctl);
+  background: var(--success-soft);
+}
+
+.row:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.row > svg {
+  flex: none;
+  inline-size: 20px;
+  block-size: 20px;
+  color: var(--muted);
+}
+
+/* 스위치는 줄 끝에서 버튼의 안쪽 여백만큼 들어온다. */
+.item > :last-child:not(.row) {
+  margin-inline-end: var(--s2);
+}
+
+.icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: 44px;
+  block-size: 44px;
+  border-radius: var(--r-ctl);
+  background: var(--info-soft);
+  color: var(--info);
+}
+
+.icon[data-tone="brand"] {
+  background: var(--brand-tint);
+  color: var(--brand-text);
+}
+
+.icon[data-tone="kakao"] {
+  background: var(--message-kakao-header);
+  color: var(--ink);
+}
+
+.icon svg {
+  inline-size: 22px;
+  block-size: 22px;
+}
+
+.words {
+  flex: 1;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.words b,
+.words small {
+  display: block;
+}
+
+.words b {
+  font-size: var(--text-lg);
+  font-weight: var(--fw-strong);
+  line-height: 1.4;
+}
+
+.words small {
+  color: var(--muted);
+  font-size: var(--text-md);
+  line-height: 1.45;
+}
+
+.words small[data-bad] {
+  color: var(--danger);
+}
+
+/* 좁으면 받는 사람과 때가 두 줄로 선다. */
+.words small > span {
+  display: inline-block;
+  white-space: pre-wrap;
+}
+
+/* 꺼 둔 템플릿은 보낼 때 고를 수 없으므로 옅게 둔다. */
+.item[data-off] .icon {
+  background: var(--chip-neutral);
+  color: var(--muted);
+}
+
+.item[data-off] .words b {
+  color: var(--muted);
+}
+
+/* 상태는 색 글자로 쓴다. */
+.state {
+  flex: none;
+  max-inline-size: 40%;
+  color: var(--muted);
+  font-size: var(--text-md);
+  font-weight: var(--fw-strong);
+  text-align: end;
+}
+
+.state[data-tone="info"] {
+  color: var(--info);
+}
+
+.state[data-tone="ok"] {
+  color: var(--success);
+}
+
+.state[data-tone="wait"] {
+  color: var(--warning);
+}
+
+.state[data-tone="danger"] {
+  color: var(--danger);
+}
+
+@media (max-width: 760px) {
+  .item,
+  .row {
+    gap: var(--s3);
+  }
+
+  .row {
+    padding-inline: 0;
+  }
+
+  /* 색 바탕만 줄 밖으로 조금 나간다: 아이콘과 글은 다른 줄과 같은 자리다. */
+  .row[data-fresh] {
+    margin-inline: calc(-1 * var(--s2));
+    padding-inline: var(--s2);
+  }
+
+  .item > :last-child:not(.row) {
+    margin-inline-end: 0;
+  }
+}

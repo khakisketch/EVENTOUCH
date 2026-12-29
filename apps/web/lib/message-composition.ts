@@ -16,11 +16,12 @@ export function messageContentIssue(
   }
   const tokens = draft.body.match(/\{\{[^{}]*\}\}/g) ?? [];
   const supported = new Set(["이름", "행사명", "행사일", "티켓링크", "럭키번호", "프로그램이름", "시간", "장소"]);
-  if (tokens.some(token => !supported.has(token.slice(2, -2)))) return { field: "body", message: "지원하지 않는 개인화 정보가 있습니다. 제공된 개인화 정보를 사용하세요." };
+  // An alimtalk template may name its own fields (준비물): the send popup asks for each one and the server fills them in.
+  if (draft.channel !== "ALIMTALK" && tokens.some(token => !supported.has(token.slice(2, -2)))) return { field: "body", message: "지원하지 않는 개인화 정보가 있습니다. 제공된 개인화 정보를 사용하세요." };
   const measure = measureMessage(draft.body);
   // A token can shrink or expand. Never reject a variable-bearing message on
   // its raw size; the provider validates the final text for each recipient.
-  if (!measure.personalized && (draft.channel === "ALIMTALK" ? measure.characters > 1000 : measure.bytes > 2000)) return { field: "body", message: draft.channel === "ALIMTALK" ? "알림톡은 1,000자 이내로 작성된 승인 템플릿을 선택하세요." : "문자 내용이 2,000byte를 넘었습니다. 내용을 줄여 주세요. 한글은 보통 1자에 2byte입니다." };
+  if (!measure.personalized && (draft.channel === "ALIMTALK" ? measure.characters > 1000 : measure.bytes > 2000)) return { field: "body", message: draft.channel === "ALIMTALK" ? "알림톡은 1,000자 이내로 작성된 승인 템플릿을 선택하세요." : "문자는 한글로 1,000자까지 보낼 수 있습니다. 내용을 줄여 주세요." };
   if (draft.channel === "MMS" && !draft.imageFileId) return { field: "imageFileId", message: "사진 문자는 사진을 첨부해야 합니다." };
   return null;
 }

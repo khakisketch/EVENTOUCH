@@ -127,9 +127,8 @@ test('menu closes on arrival, never on click, so a guard cancel keeps state', ()
 test('event menu searches operator terms inside the existing visible page list', () => {
   const { EVENT_RAIL_PAGE_IDS, matchesEventMenu } = require('../apps/web/app/console/console-navigation.ts');
   const matches = (query) => EVENT_RAIL_PAGE_IDS.filter(id => matchesEventMenu(id, query));
-  // v1.2 (2026-12-17): the menu is the proposal's rows, so a work word finds every row that holds it (문자 → the three 알림 메시지 rows).
-  // 2026-12-21 owner: 메뉴를 codex 시안 8개로 — the 문자·알림톡 tabs run 발송 · 안내 문자 관리 · 대기 목록.
-  assert.deepEqual(matches('문자'), ['messageCompose', 'messages', 'messageTemplates']); // (A) 작성 is the first tab
+  // v1.2 (2026-12-17): the menu is the proposal's rows, so a work word finds every row that holds it.
+  assert.deepEqual(matches('문자'), ['messages', 'messageTemplates']); // 2026-12-30 owner: 보내기 is a popup of 보낸 내역
   assert.deepEqual(matches('체크인'), ['operations']);
   // 2026-12-28 owner: 참가자 화면 is no menu; its work is inside 행사 설정, and the QR guide is printed from 입장·퇴장.
   assert.deepEqual(matches('안내 qr'), ['operations']);

@@ -7,7 +7,7 @@ import { acknowledgeOperatorReceipt, isOrganizationContextBlock } from "../../..
 import { forgetOperatorReceipt, manageOperatorReceipt } from "../../../../../lib/operator-receipts";
 import { useOperatorContextSnapshot } from "../../../../../lib/use-operator-context";
 import { useConsoleDraftGuard } from "../../../console-draft-guard";
-import { buildApprovedMessageHandoffHref } from "../../../console-handoff";
+import { buildMessageHandoffHref } from "../../../console-handoff";
 import StepDialog, { QUIT_UNSURE } from "../../../console-ui/StepDialog";
 import { StepLink, useCopyAction } from "../../../console-ui/StepLink";
 
@@ -146,7 +146,7 @@ export default function TicketReissue({ eventId, slug, person, resumeCommandId, 
   } : {
     question: "새 티켓을 발급했습니다",
     sub: `링크를 복사해 ${name}에게 보내거나, 옆에 있으면 QR을 찍게 하세요.`,
-    secondary: { label: "문자로 보내기", onPress: () => { settle(); router.push(buildApprovedMessageHandoffHref(eventId, [person.id])); } },
+    secondary: { label: "문자로 보내기", onPress: () => { settle(); router.push(buildMessageHandoffHref(eventId, [person.id])); } },
     primary: copyLink,
   };
   const quit = unresolved ? { ...QUIT_UNSURE, sub: "새 티켓이 이미 발급됐을 수 있습니다. 닫은 뒤 화면의 「처리 결과 확인」에서 볼 수 있습니다." }

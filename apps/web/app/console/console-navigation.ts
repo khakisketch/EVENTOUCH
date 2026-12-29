@@ -19,8 +19,6 @@ export type ConsolePageId =
   | "participantImport"
   | "messages"
   | "messageTemplates"
-  | "messageScheduled"
-  | "messageCompose"
   | "operations"
   | "live"
   | "liveBoard"
@@ -81,10 +79,8 @@ export const CONSOLE_PAGES: Record<ConsolePageId, ConsolePageMeta> = {
   participants: { label: "참가자 명단", title: "참가자 명단", scope: "event", layout: "workspace" },
   participantOnsite: { label: "현장 등록", title: "현장 등록", scope: "event", layout: "workspace" },
   participantImport: { label: "명단 가져오기", title: "명단 가져오기", scope: "event", layout: "workspace" },
-  messageCompose: { label: "보내기", title: "보내기", scope: "event", layout: "workspace" },
   messages: { label: "보낸 내역", title: "보낸 내역", scope: "event", layout: "workspace" },
-  messageTemplates: { label: "템플릿 설정", title: "템플릿 설정", description: "켜 둔 템플릿만 「보내기」에서 고를 수 있습니다.", scope: "event", layout: "workspace" },
-  messageScheduled: { label: "보낸 내역", title: "보낸 내역", scope: "event", layout: "workspace" },
+  messageTemplates: { label: "템플릿 설정", title: "템플릿 설정", scope: "event", layout: "workspace" },
   operations: { label: "입장·퇴장", title: "입장·퇴장", scope: "event", layout: "workspace" },
   liveBoard: { label: "이벤트 진행", title: "이벤트 진행", scope: "event", layout: "workspace" },
   programsPhoto: { label: "사진·게시글", title: "사진·게시글", description: "참가자가 올린 것을 보고, 공개할 것을 고릅니다.", scope: "event", layout: "workspace" },
@@ -135,7 +131,7 @@ export type EventMenuGroup = {
 export const EVENT_MENU_GROUPS: readonly EventMenuGroup[] = [
   { id: "home", label: "행사 홈", hint: "입장 현황, 할 일, 오늘 일정", items: ["overview"] },
   { id: "participants", label: "참가자 등록", hint: "양식 설정, 참가자 명단, 현장 등록", items: ["form", "participants", "participantOnsite"] },
-  { id: "messages", label: "문자·알림톡", hint: "보내기, 보낸 내역, 템플릿 설정", items: ["messageCompose", "messages", "messageTemplates"] },
+  { id: "messages", label: "문자·알림톡", hint: "보내기, 보낸 내역, 템플릿 설정", items: ["messages", "messageTemplates"] },
   { id: "entry", label: "입장·퇴장", hint: "QR 찍기, 이름 찾기, 명찰 인쇄", items: ["operations"] },
   { id: "live", label: "이벤트", hint: "이벤트 진행, 사진·게시글, 경품 지급", items: ["liveBoard", "programsPhoto", "rewards"] },
   { id: "booths", label: "부스 설정", hint: "부스, 부스 지도, 완주 경품", items: ["booths", "boothsMap", "boothsGoal"] },
@@ -161,8 +157,6 @@ export const EVENT_RAIL_PAGE_IDS: readonly ConsolePageId[] = EVENT_MENU_GROUPS.f
 /** The menu page a screen belongs to: itself, or the page it hangs under. Its section lights in the menu and its tab is the current one. */
 const RAIL_PARENT: Partial<Record<ConsolePageId, ConsolePageId>> = {
   participantImport: "participants",
-  // 예약은 「보낸 내역」의 「예약」에서 본다(2026-12-23): 옛 대기 목록 주소는 그 칸이 눌린 같은 목록이다.
-  messageScheduled: "messages",
   programsBoard: "programsPhoto",
   ...Object.fromEntries(SETTINGS_SUBPAGE_IDS.map((pageId) => [pageId, "settings" as const])),
   ...Object.fromEntries(LIVE_BOARD_SETTING_PAGE_IDS.map((pageId) => [pageId, "liveBoard" as const])),
@@ -220,16 +214,6 @@ export function railLabel(pageId: ConsolePageId): string {
   return CONSOLE_PAGES[pageId].label;
 }
 
-/**
- * Event-switch (rail card / phone drawer) destination: the compose screen
- * never carries its draft to another event, so switching away from it lands
- * on that event's message list instead (W14). Every other screen keeps
- * itself, so an in-progress read stays where it is.
- */
-export function eventSwitchPageFor(pageId: ConsolePageId): ConsolePageId {
-  return pageId === "messageCompose" ? "messages" : pageId;
-}
-
 /** Flattened order for callers that only need a page list. */
 export const EVENT_PAGE_IDS: readonly ConsolePageId[] = EVENT_RAIL_PAGE_IDS;
 
@@ -249,8 +233,7 @@ const EVENT_MENU_TERMS: Partial<Record<ConsolePageId, string>> = {
   participants: "참가자 리스트 참가자 명단 명단 승인 대기 참석자 검색 명찰 네임택 티켓 등록자 엑셀 CSV 명단 가져오기 업로드",
   participantOnsite: "현장 등록 현장 접수 참가자 추가 신규 등록 바로 등록",
   participantImport: "명단 가져오기 업로드 엑셀 CSV 등록",
-  messageCompose: "메시지 문자 발송 작성 쓰기 보내기 SMS LMS MMS 사진 문자 알림톡 카카오",
-  messages: "메시지 문자 발송 SMS LMS MMS 알림톡 예약 예약 발송 대기 예약 취소 발송 관리 발송 기록 발송 내역 보낸 내역 실패",
+  messages: "메시지 문자 발송 작성 쓰기 보내기 메시지 보내기 SMS LMS MMS 사진 문자 알림톡 카카오 예약 예약 발송 대기 예약 취소 발송 관리 발송 기록 발송 내역 보낸 내역 실패",
   messageTemplates: "메시지 템플릿 문구 안내 문자 관리 자동 안내 자동 발송 알림 문구 카카오 검수 승인",
   operations: "참가자 출입 행사 운영 입장·퇴장 현황 접수·입장 접수 입장 출입 관리 체크인 체크아웃 입장 퇴장 데스크 현장 운영 출입구 재입장 안내판 QR 스캔 이름 찾기 명찰 인쇄",
   liveBoard: "라이브 이벤트 라이브 이벤트 현황 라이브 진행 실행 지금 화면 발표 화면 대형 화면 독립 스크린 전광판 TV 티비 띄우기 내리기 화면 연결 참여 프로그램 퀴즈 추첨 투표 설문 Q&A 질문 만족도 룰렛 럭키드로우 럭키번호 경품 추첨 팀 투표 순위 장면 직접 꾸민 화면 이벤트 만들기",
@@ -313,8 +296,6 @@ export const EVENT_PAGE_PATHS: Record<Exclude<ConsolePageId, "events" | "clients
   participantImport: "participants/import",
   messages: "messages",
   messageTemplates: "messages/templates",
-  messageScheduled: "messages/scheduled",
-  messageCompose: "messages/compose",
   operations: "operations",
   live: "live",
   liveBoard: "live-board",
@@ -383,7 +364,7 @@ const PAGE_BY_EVENT_PATH: ReadonlyMap<string, ConsolePageId> = new Map(
  * Resolves a console pathname to its page. Query strings and hashes are
  * ignored. Only exact known routes classify: unknown descendants resolve to
  * `null` so arbitrary subpaths never masquerade as menu pages. The known
- * children are the entries of EVENT_PAGE_PATHS and the old `settings/fields` address. Only the event id segment is decoded, inside a guard; undecodable segments resolve to `null`.
+ * children are the entries of EVENT_PAGE_PATHS and the old addresses that only redirect. Only the event id segment is decoded, inside a guard; undecodable segments resolve to `null`.
  *
  * No parent is returned: callers needing rail state derive the active
  * row themselves (participantImport → participants).
@@ -408,6 +389,8 @@ export function resolveConsolePage(pathname: string): ConsolePageResolution | nu
   const rest = eventMatch[2] ?? "";
   // The old 신청 항목 address only redirects (query and hash kept) to the 참가자 양식 설정 screen; it resolves there meanwhile.
   if (rest === "settings/fields") return { pageId: "form", eventId };
+  // 옛 「보내기」와 「발송 대기 목록」 주소는 보낸 내역으로 옮겨 간다: 보내기는 그 화면의 팝업이고, 예약은 그 목록의 「보낼 예정」이다.
+  if (rest === "messages/compose" || rest === "messages/scheduled") return { pageId: "messages", eventId };
   const pageId = PAGE_BY_EVENT_PATH.get(rest);
   return pageId ? { pageId, eventId } : null;
 }

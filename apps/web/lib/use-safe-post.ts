@@ -21,6 +21,8 @@ export type SafePost = {
   post: (url: string, body: (commandId: string) => Record<string, unknown>, confirms?: (data: Record<string, unknown>, commandId: string) => boolean) => Promise<RunOutcome>;
   /** 이 화면이 보낸 요청인지(남아 있는 다른 요청과 가른다). */
   sent: (commandId: string) => boolean;
+  /** 모르던 결과를 다른 곳에서 확인했다: 같은 내용을 다시 보내도 새 요청이다. */
+  drop: (commandId: string) => void;
 };
 
 export function useSafePost(): SafePost {
@@ -28,9 +30,11 @@ export function useSafePost(): SafePost {
   const held = useRef(new Map<string, string>());
   const mine = useRef(new Set<string>());
   const sent = useCallback((commandId: string) => mine.current.has(commandId), []);
+  const drop = useCallback((commandId: string) => { for (const [key, id] of held.current) if (id === commandId) held.current.delete(key); }, []);
   const post = useCallback<SafePost["post"]>(async (url, body, confirms) => {
     const fingerprint = JSON.stringify([url, body("")]);
-    const commandId = held.current.get(fingerprint) ?? randomCommandId();
+    const earlier = held.current.get(fingerprint);
+    const commandId = earlier ?? randomCommandId();
     mine.current.add(commandId);
     const attempt = async (): Promise<RunOutcome> => {
       try {
@@ -45,20 +49,19 @@ export function useSafePost(): SafePost {
       } catch (error) {
         // 보내기 전에 멈춘 것이다: 다른 탭에서 조직을 바꿨다.
         if (isOrganizationContextBlock(error)) return { ok: false, status: 0, code: "ORGANIZATION_CONTEXT_CHANGED", message: "다른 탭에서 조직을 바꿨습니다. 새로 고친 뒤 다시 해 주세요.", uncertain: false };
-        return { ok: false, status: 0, code: "", message: UNSURE, uncertain: true };
+        return { ok: false, commandId, status: 0, code: "", message: UNSURE, uncertain: true };
       }
     };
+    // 처음 요청이 처리됐을 수 있는데 그사이 조직·로그인·권한이 바뀌어 확인하지 못했다면 아직 모르는 것이다.
+    const unchecked = (again: RunOutcome): RunOutcome => (!again.ok && [0, 401, 403].includes(again.status) ? { ...again, uncertain: true, message: uncheckedWords(again.message) } : again);
     let outcome = await attempt();
     if (!outcome.ok && outcome.uncertain) {
       held.current.set(fingerprint, commandId);
       await new Promise((resolve) => { window.setTimeout(resolve, RESEND_AFTER_MS); });
-      const again = await attempt();
-      // 처음 요청이 처리됐을 수 있는데 그사이 조직·로그인·권한이 바뀌어 확인하지 못했다면 아직 모르는 것이다.
-      outcome = !again.ok && [0, 401, 403].includes(again.status)
-        ? { ...again, uncertain: true, message: uncheckedWords(again.message) } : again;
-    }
+      outcome = unchecked(await attempt());
+    } else if (earlier) outcome = unchecked(outcome);
     if (outcome.ok || !outcome.uncertain) held.current.delete(fingerprint);
     return outcome;
   }, []);
-  return useMemo(() => ({ post, sent }), [post, sent]);
+  return useMemo(() => ({ post, sent, drop }), [post, sent, drop]);
 }

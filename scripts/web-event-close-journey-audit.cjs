@@ -18,7 +18,7 @@ const axeSource = require('axe-core').source;
 const { prepareCaptureDir, defaultCaptureDir, runStamp, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { startAuditFixture, FIXTURE_PASSWORD } = require('./audit-fixture.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
-const { atStep, confirmMessageSend, goMenuPage, openEventClose, openMessageMore, openRecipientList, pressStep, settleAnimations, waitForStep } = require('./ui-journey-helpers.cjs');
+const { atStep, closeDone, goMenuPage, openEventClose, pressSend, pressStep, setPractice, settleAnimations, waitForStep, walkSend } = require('./ui-journey-helpers.cjs');
 
 const out = process.env.EVENTOUCH_CAPTURE_ROOT
   ? path.join(process.env.EVENTOUCH_CAPTURE_ROOT, 'close', 'after')
@@ -200,20 +200,13 @@ async function main() {
     // ---- 2. 결과 안내(연습 기록) ----
     phase = 'result-notify';
     await choose('done', 'message');
-    await page.locator('#campaign-body').waitFor({ state: 'attached' });
-    assert.equal(new URL(page.url()).pathname, `/console/events/${eventId}/messages/compose`);
-    await openRecipientList(page);
-    await page.getByRole('checkbox', { name: /보이는 \d+명 모두 고르기/ }).check();
-    await page.locator('#recipient-pick-done').click();
-    await page.locator('#campaign-body').fill(MSG_BODY);
-    await openMessageMore(page);
-    await page.locator('#campaign-title').fill('마감 결과 안내');
-    await page.locator('#campaign-simulate').check();
-    assert.ok(await page.locator('#campaign-simulate').isChecked(), 'simulate must stay checked: real send is forbidden');
-    await confirmMessageSend(page, '연습 기록 남기기');
-    await page.getByText('연습 기록을 남겼습니다.', { exact: false }).first().waitFor({ timeout: 15000 });
+    await walkSend(page, { body: MSG_BODY }); // 「문자·알림톡」으로 넘어가 첫 질문이 바로 열린다.
+    assert.equal(new URL(page.url()).pathname, `/console/events/${eventId}/messages`);
+    await setPractice(page);
+    await (await pressSend(page, '연습 기록 남기기')).getByText('연습 기록을 남겼습니다', { exact: false }).first().waitFor({ timeout: 15000 });
+    await closeDone(page);
     const campaign = (await stored()).workspace.messages[0];
-    assert.equal(campaign.status, 'SIMULATED'); assert.equal(campaign.simulate, true);
+    assert.equal(campaign.status, 'SIMULATED'); assert.equal(campaign.simulate, true, 'real send is forbidden');
     proven.push('an ended event can still tell its people the result');
 
     // ---- 3. 보관은 나중에, 결과 보고서의 ⋯에서 ----

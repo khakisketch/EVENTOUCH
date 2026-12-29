@@ -208,7 +208,7 @@ async function main() {
     await sheet.getByText('급식 선택', { exact: true }).waitFor();
     await sheet.getByText('일반', { exact: true }).first().waitFor();
     assert.equal(await sheet.getByText('기존 답변 보존').count(), 0, 'an answer whose question is gone stays stored but unseen');
-    assert.match(await sheet.getByRole('link', { name: '메시지 보내기' }).getAttribute('href'), new RegExp(`/messages/compose\\?to=${first.id}(&|$)`));
+    assert.match(await sheet.getByRole('link', { name: '메시지 보내기' }).getAttribute('href'), new RegExp(`/messages\\?send=1&to=${first.id}(&|$)`));
     await sheet.getByRole('button', { name: '신청 정보 고치기', exact: true }).click();
     editor = page.getByRole('dialog', { name: '정보 고치기', exact: true });
     await editor.locator('#edit-company').fill('내 입력 회사');

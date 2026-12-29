@@ -30,7 +30,7 @@ test('integrated verification builds first and preserves all serial product gate
 
 test('integrated verification includes signup, attendee, role, lifecycle and account-recovery journeys after the build', () => {
   const { scripts } = require('../package.json');
-  for (const command of ['web:delivery:audit', 'web:qa-schedule:audit', 'web:mms-upload-recovery:audit', 'web:operations-recovery:audit', 'web:settings-recovery:audit', 'web:theme-recovery:audit', 'web:draw-operations-recovery:audit', 'web:program-operations-recovery:audit', 'web:template-recovery:audit', 'web:signup-retry:audit', 'web:attendee:audit', 'web:attendee-visibility:audit', 'web:attendee-retry:audit', 'web:attendee-result:audit', 'web:attendee-booth-retry:audit', 'web:crossrole:audit', 'web:lifecycle:audit', 'web:account-recovery:audit']) {
+  for (const command of ['web:delivery:audit', 'web:qa-schedule:audit', 'web:message-recovery:audit', 'web:operations-recovery:audit', 'web:settings-recovery:audit', 'web:theme-recovery:audit', 'web:draw-operations-recovery:audit', 'web:program-operations-recovery:audit', 'web:template-library:audit', 'web:signup-retry:audit', 'web:attendee:audit', 'web:attendee-visibility:audit', 'web:attendee-retry:audit', 'web:attendee-result:audit', 'web:attendee-booth-retry:audit', 'web:crossrole:audit', 'web:lifecycle:audit', 'web:account-recovery:audit']) {
     assert.equal(SCRIPTS.filter((entry) => entry === command).length, 1, `${command} must run exactly once`);
     assert.ok(SCRIPTS.indexOf(command) > SCRIPTS.indexOf('build'), `${command} must use the freshly built app`);
     assert.equal(typeof scripts[command], 'string', `${command} must name a real npm script`);

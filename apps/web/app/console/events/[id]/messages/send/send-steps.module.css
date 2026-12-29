@@ -1,0 +1,165 @@
+/* 「메시지 보내기」 팝업 안의 것(owner 시안 2026-12-29 1안). 틀과 보기는 console-ui/StepDialog·StepParts가 갖는다. */
+
+/* ---- 사진 ---- */
+.drop {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: var(--s1);
+  inline-size: 100%;
+  min-block-size: 200px;
+  padding: var(--s4);
+  border: 1.5px dashed var(--line-strong);
+  border-radius: var(--r-card);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+.drop:hover:not(:disabled) {
+  border-color: var(--ink);
+}
+
+.drop:disabled {
+  cursor: progress;
+}
+
+.drop svg {
+  inline-size: 30px;
+  block-size: 30px;
+}
+
+.drop b {
+  margin-block-start: var(--s2);
+  font-size: var(--text-lg);
+  font-weight: var(--fw-strong);
+}
+
+.drop small {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+.got {
+  display: grid;
+  justify-items: start;
+  gap: var(--s1);
+}
+
+.got img {
+  display: block;
+  inline-size: 100%;
+  max-block-size: 300px;
+  border-radius: var(--r-card);
+  background: var(--surface-sunken);
+  object-fit: contain;
+}
+
+/* 글자만 있는 버튼(다른 사진으로 바꾸기, 모두 고르기). */
+.plain {
+  justify-self: start;
+  min-block-size: var(--control-min-size);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-weight: var(--fw-strong);
+  cursor: pointer;
+}
+
+.plain:disabled {
+  color: var(--muted);
+  cursor: progress;
+}
+
+.slots > div {
+  margin-block-start: 0;
+}
+
+.foot {
+  margin-block-start: var(--s3);
+}
+
+/* ---- 때 ---- */
+.moment {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+  gap: var(--s4);
+}
+
+/* ---- 명단 ---- */
+.find {
+  flex: none;
+  inline-size: 100%;
+}
+
+.find input {
+  min-block-size: 48px;
+  border-color: transparent;
+  border-radius: var(--r-ctl);
+  background: var(--chip-neutral);
+}
+
+.people {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* ---- 끝 ---- */
+.sent {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  min-block-size: 64px;
+  margin-inline: calc(var(--s2) * -1);
+  padding: var(--s2);
+  border-radius: var(--r-ctl);
+  background: var(--success-soft);
+}
+
+.sent[data-bad] {
+  background: var(--warning-soft);
+}
+
+.mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: 42px;
+  block-size: 42px;
+  border-radius: var(--r-ctl);
+  background: var(--paper);
+  color: var(--success);
+}
+
+.sent[data-bad] .mark {
+  color: var(--warning);
+}
+
+.mark svg {
+  inline-size: 22px;
+  block-size: 22px;
+}
+
+.sent > span:last-child {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.sent b {
+  display: block;
+  font-size: var(--body);
+  font-weight: var(--fw-strong);
+  line-height: 1.4;
+}
+
+.sent small {
+  display: block;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  line-height: 1.4;
+}

@@ -9,11 +9,10 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const { messageSplitSourceFiles, readMessageWorkspaceSource } = require('./helpers/message-sources.cjs');
+const { messageSplitSourceFiles } = require('./helpers/message-sources.cjs');
 
 const ROOT = path.join(__dirname, '..');
 const read = (file) => fs.readFileSync(path.join(ROOT, file), 'utf8');
-const MESSAGES = readMessageWorkspaceSource();
 
 function operatorContext() {
   const ts = require(path.join(ROOT, 'apps/web/node_modules/typescript'));
@@ -44,13 +43,6 @@ test('receipt recovery knows contact.save and participant.erase', () => {
   const lib = read('apps/web/lib/operator-context.ts');
   assert.match(lib, /"form\.close", "event\.stage", "contact\.save"\]\.includes\(pointer\.command\)/u);
   assert.match(lib, /pointer\.command === "participant\.erase"[\s\S]{0,400}erased\.erased === true/u);
-});
-
-test('messages: the mock-send default follows the connection and respects what the operator chose', () => {
-  assert.match(MESSAGES, /const simulateTouchedRef = useRef\(false\)/u);
-  assert.match(MESSAGES, /else if \(!simulateTouchedRef\.current\) \{[\s\S]{0,400}const simulateByDefault = scopedIntegrations\.connected !== true;/u);
-  assert.match(MESSAGES, /simulateTouchedRef\.current = true; editReviewedDraft\(\{ simulate: event\.target\.checked/u, 'the checkbox marks the choice as the operator\'s');
-  assert.match(MESSAGES, /campaignDraft\.simulate !== \(state\.kind === "ready" && state\.integrations\.connected !== true\)/u, 'the default alone is not unsaved work');
 });
 
 test('terminology: 운영사 no longer appears in console screen copy', () => {

@@ -16,7 +16,7 @@ const shell = read('ConsoleShell.tsx');
 const MENU = [
   ['행사 홈', [['행사 홈', '']]],
   ['참가자 등록', [['양식 설정', '/form'], ['참가자 명단', '/participants'], ['현장 등록', '/participants/register']]],
-  ['문자·알림톡', [['보내기', '/messages/compose'], ['보낸 내역', '/messages'], ['템플릿 설정', '/messages/templates']]],
+  ['문자·알림톡', [['보낸 내역', '/messages'], ['템플릿 설정', '/messages/templates']]],
   ['입장·퇴장', [['입장·퇴장', '/operations']]],
   ['이벤트', [['이벤트 진행', '/live-board'], ['사진·게시글', '/programs/photo'], ['경품 지급', '/rewards']]],
   ['부스 설정', [['부스', '/booths'], ['부스 지도', '/booths/map'], ['완주 경품', '/booths/goal']]],
@@ -29,14 +29,15 @@ const context = { canManageEvidencePhotos: true };
 test('메뉴는 큰 주제 여덟 개이고, 이름·순서·안에 든 화면이 정한 그대로다', () => {
   assert.deepEqual(nav.EVENT_MENU_GROUPS.map((group) => [group.label, group.items.map((id) => [nav.railLabel(id), nav.consolePageHref(id, 'e1').slice(base.length)])]), MENU);
   assert.deepEqual([...nav.EVENT_RAIL_PAGE_IDS], nav.EVENT_MENU_GROUPS.flatMap((group) => group.items));
-  assert.equal(new Set(nav.EVENT_RAIL_PAGE_IDS).size, 18, '같은 화면이 두 번 나오지 않는다');
+  assert.equal(new Set(nav.EVENT_RAIL_PAGE_IDS).size, 17, '같은 화면이 두 번 나오지 않는다');
   for (const pageId of nav.EVENT_RAIL_PAGE_IDS) assert.equal(nav.CONSOLE_PAGES[pageId].title, nav.railLabel(pageId), `${pageId}: 메뉴 이름과 화면 제목이 같다`);
 });
 
 test('이름 아래 작은 글자가 안에 든 화면을 모두 말한다', () => {
   for (const group of nav.EVENT_MENU_GROUPS) {
     assert.ok(group.hint, group.label);
-    if (group.items.length > 1) assert.deepEqual(group.hint.split(', '), group.items.map(nav.railLabel), group.label);
+    // 「보내기」는 화면이 아니라 보낸 내역의 버튼과 팝업이다(owner 2026-12-30). 찾는 사람을 위해 작은 글자에는 남긴다.
+    if (group.items.length > 1) assert.deepEqual(group.hint.split(', ').filter((word) => word !== '보내기'), group.items.map(nav.railLabel), group.label);
   }
   assert.match(shell, /className="console-section-hint">\{group\.hint\}/u, '늘 보인다(여닫지 않는다)');
 });
@@ -52,6 +53,7 @@ test('메뉴의 모든 줄은 제 주소로 열리고, 그 주소는 다시 그 
     assert.deepEqual(nav.resolveConsolePage(href), { pageId, eventId: 'e1' }, pageId);
   }
   assert.deepEqual(nav.resolveConsolePage(`${base}/settings/fields`), { pageId: 'form', eventId: 'e1' });
+  for (const old of ['compose', 'compose?to=p1', 'scheduled']) assert.deepEqual(nav.resolveConsolePage(`${base}/messages/${old}`), { pageId: 'messages', eventId: 'e1' }, old);
   assert.deepEqual(nav.resolveConsolePage(`${base}/messages/templates?x=1#auto-notify-heading`), { pageId: 'messageTemplates', eventId: 'e1' });
   for (const bad of ['/programs/unknown', '/programs/draw/x', '/draws/other', '/messages/other', '/booths/other', '/content/other', '/participants/other', '/operations/x']) {
     assert.equal(nav.resolveConsolePage(`${base}${bad}`), null, `${bad}는 없는 화면이다`);
@@ -71,6 +73,8 @@ test('없어진 화면의 옛 주소는 그 일을 하는 새 화면으로 간�
   const notices = read('events/[id]/notices/NoticesWorkspace.tsx');
   assert.match(notices, /#content-program/u);
   assert.match(notices, /#content-venue/u);
+  assert.match(page('messages/scheduled'), /redirect\(consolePageHref\("messages", id\)/u);
+  assert.match(page('messages/compose'), /redirect\(`\$\{consolePageHref\("messages", id\)\}\?/u);
   const messages = page('messages');
   assert.match(messages, /"#templates-heading": templates/u);
   assert.match(messages, /"#auto-notify-heading": `\$\{templates\}#auto-notify-heading`/u);
@@ -85,7 +89,7 @@ test('출입구 주소는 모양이 그대로다: /operations?desk=…&as=…', 
 });
 
 test('메뉴에 줄이 없는 화면은 들어온 메뉴에 불이 들어오고, 위에 돌아가기가 있다', () => {
-  for (const [page, parent] of Object.entries({ participantImport: 'participants', messageScheduled: 'messages', programsBoard: 'programsPhoto' })) assert.equal(nav.railPageFor(page), parent, page);
+  for (const [page, parent] of Object.entries({ participantImport: 'participants', programsBoard: 'programsPhoto' })) assert.equal(nav.railPageFor(page), parent, page);
   for (const page of ['attendeePage', 'contentProgram', 'contentVenue', 'content']) {
     assert.equal(nav.railPageFor(page), 'settings', page);
     assert.equal(nav.pageBackOf(page), 'settings', page);
@@ -106,7 +110,7 @@ test('예전 이름으로 찾아도 새 자리가 나온다', () => {
   const rows = (query) => nav.EVENT_RAIL_PAGE_IDS.filter((id) => nav.matchesEventMenu(id, query)).map(nav.railLabel);
   const found = [
     ['개요', '행사 홈'], ['신청 양식', '양식 설정'], ['참가 접수', '양식 설정'], ['참가자 리스트', '참가자 명단'], ['네임택', '참가자 명단'], ['현장 접수', '현장 등록'],
-    ['예약 발송', '보낸 내역'], ['안내 문자 관리', '템플릿 설정'], ['자동 안내', '템플릿 설정'], ['접수·입장', '입장·퇴장'], ['데스크', '입장·퇴장'], ['재입장', '입장·퇴장'],
+    ['보내기', '보낸 내역'], ['메시지 작성', '보낸 내역'], ['예약 발송', '보낸 내역'], ['안내 문자 관리', '템플릿 설정'], ['자동 안내', '템플릿 설정'], ['접수·입장', '입장·퇴장'], ['데스크', '입장·퇴장'], ['재입장', '입장·퇴장'],
     ['라이브 이벤트 현황', '이벤트 진행'], ['대형 화면', '이벤트 진행'], ['전광판', '이벤트 진행'], ['퀴즈', '이벤트 진행'], ['투표', '이벤트 진행'], ['설문', '이벤트 진행'], ['Q&A', '이벤트 진행'], ['럭키드로우', '이벤트 진행'], ['룰렛', '이벤트 진행'],
     ['포토 이벤트', '사진·게시글'], ['행사 게시판', '사진·게시글'], ['당첨자', '경품 지급'], ['스탭 인증', '부스'], ['스탬프', '부스'], ['배치도', '부스 지도'], ['스탬프 완주', '완주 경품'],
     ['사진 보고서', '보고서'], ['증빙', '현장 사진'], ['기간 분석', '통계'], ['기본 설정', '행사 설정'], ['참가자 화면', '행사 설정'],

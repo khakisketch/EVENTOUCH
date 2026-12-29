@@ -79,6 +79,10 @@
   padding: var(--s5) var(--s5) var(--s3);
   overflow-y: auto;
   overscroll-behavior: contain;
+  /* 아래에 더 있으면 끝에 가는 선이 보인다. 끝까지 내리면 내용과 함께 올라온 종이색이 선을 덮는다. */
+  background:
+    linear-gradient(var(--paper), var(--paper)) 0 100% / 100% 4px no-repeat local,
+    linear-gradient(var(--line), var(--line)) 0 calc(100% - 1px) / 100% 1px no-repeat scroll;
 }
 
 .frame[data-small] .body {
@@ -141,6 +145,12 @@
   font-size: var(--text-md);
   font-weight: var(--fw-strong);
   overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+/* 막지는 않지만 알고 눌러야 하는 것. */
+.error[data-warn] {
+  color: var(--warning);
 }
 
 .foot {
@@ -258,8 +268,11 @@
   cursor: pointer;
 }
 
-.choice:hover:not(:disabled) {
-  border-color: var(--line-strong);
+/* 손가락으로 누르면 얹힌 표시가 그 자리에 남는다. 다음 질문의 같은 줄이 골라진 것처럼 보이지 않게 마우스에서만 보인다. */
+@media (hover: hover) {
+  .choice:hover:not(:disabled) {
+    border-color: var(--line-strong);
+  }
 }
 
 .choice[data-on] {
@@ -279,8 +292,16 @@
   border-color: transparent;
 }
 
-.choice[data-flat]:hover:not(:disabled) {
-  background: var(--surface-muted);
+@media (hover: hover) {
+  .choice[data-flat]:hover:not(:disabled) {
+    background: var(--surface-muted);
+  }
+}
+
+.choice[data-still],
+.choice[data-still]:hover:not(:disabled) {
+  background: transparent;
+  cursor: default;
 }
 
 .choice[data-flat][data-on] {
@@ -361,6 +382,11 @@
 .icon[data-tone="plain"] {
   background: var(--chip-neutral);
   color: var(--muted);
+}
+
+.icon[data-tone="kakao"] {
+  background: var(--message-kakao-header);
+  color: var(--ink);
 }
 
 .icon svg {

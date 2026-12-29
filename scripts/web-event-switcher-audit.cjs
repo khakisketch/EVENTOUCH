@@ -293,25 +293,23 @@ async function main() {
       dialogs.push(dialog.message());
       if (answer === 'accept') await dialog.accept(); else await dialog.dismiss();
     });
-    // The shell's leave guard needs a screen with an inline draft: the message compose screen's text field (참가 접수's capacity now
-    // edits inside a drawer, which is modal and keeps the rail out of reach). Switching from compose lands on the other event's list.
-    const composePath = `/console/events/${fixture.eventId}/messages/compose`;
-    await page.goto(`${fixture.baseUrl}${composePath}`, { waitUntil: 'networkidle' });
-    const field = page.locator('main textarea').first();
-    await field.waitFor({ state: 'visible', timeout: 20000 });
-    await field.click();
-    await field.type('초안 확인');
+    // 창에 적는 화면(메시지 보내기 등)은 창이 스스로 묻는다. 콘솔 틀이 묻는 것은 칸이 화면에 바로 있는 「완주 경품」에서 본다.
+    const draftPath = `/console/events/${fixture.eventId}/booths/goal`;
+    await fixture.harness.database.query("UPDATE events SET payload=jsonb_set(payload,'{features}',(payload->'features') || '[\"stamp\"]'::jsonb) WHERE id=$1", [fixture.eventId]);
+    await page.goto(`${fixture.baseUrl}${draftPath}`, { waitUntil: 'networkidle' });
+    const field = page.getByLabel('처음에 주는 이용권', { exact: true });
+    await field.fill('7');
     await trigger(page).click();
     await page.getByRole('navigation', panelName).getByRole('link', { name: /두 번째 시연 포럼/ }).click();
     await page.waitForTimeout(1500);
     check('unsaved draft: leaving by the switcher asks first', dialogs.length === 1);
-    check('unsaved draft: cancel keeps the current event and the draft', page.url().includes(composePath) && page.url().includes(fixture.eventId) && (await field.inputValue()) === '초안 확인');
+    check('unsaved draft: cancel keeps the current event and the draft', page.url().endsWith(draftPath) && (await field.inputValue()) === '7');
     answer = 'accept';
     const panelNow = page.getByRole('navigation', panelName);
     if (!(await panelNow.isVisible())) await trigger(page).click();
     await panelNow.getByRole('link', { name: /두 번째 시연 포럼/ }).click();
-    await page.waitForURL(new RegExp(`/console/events/${otherId}/messages$`), { timeout: 15000 }).catch(() => {});
-    check('unsaved draft: confirming opens the chosen event (compose lands on its message list)', page.url().includes(`/console/events/${otherId}/messages`) && !page.url().includes('/compose'));
+    await page.waitForURL(new RegExp(`/console/events/${otherId}`), { timeout: 15000 }).catch(() => {});
+    check('unsaved draft: confirming opens the chosen event', page.url().includes(`/console/events/${otherId}`));
     await context.close();
 
     // W13 review fixes (2026-12-02): rail budget with a two-line name, and the phone drawer's list state.

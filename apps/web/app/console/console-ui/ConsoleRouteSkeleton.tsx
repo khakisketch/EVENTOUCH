@@ -14,7 +14,7 @@ import styles from "./console-skeleton.module.css";
  * What the screens draw while they load is repeated here on purpose, because that is the shape the header keeps until it is
  * ready: the overview's blank description (its title becomes the event name), the room for the publish-state chip beside the
  * 행사 페이지 and 참여 프로그램 titles (phones keep its 44px title row; the chip itself arrives with its own read), the roster's
- * screens (`participants/import`, `messages/compose`) and their readable heads. The back link only leads to the screen it names. Hook-free.
+ * screens (`participants/import`) and their readable heads. The back link only leads to the screen it names. Hook-free.
  */
 // The screens with a publish-state chip are the ones whose header keeps its buttons under the description: one list (ConsolePage).
 const CHIP_PAGE_IDS: readonly ConsolePageId[] = ACTIONS_BELOW_PAGE_IDS;
@@ -38,9 +38,7 @@ export const ROUTE_SKELETON_SHAPES: Record<ConsolePageId, ConsoleSkeletonShape> 
   participantImport: "form",
   messages: "list",
   messageTemplates: "list",
-  messageScheduled: "list",
   screensStatus: "cards",
-  messageCompose: "form",
   operations: "list",
   live: "cards",
   liveBoard: "cards",

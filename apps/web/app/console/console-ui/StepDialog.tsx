@@ -18,6 +18,8 @@ export type StepAction = {
   onPress: () => void;
   disabled?: boolean;
   icon?: ReactNode;
+  /** 이 창을 떠나 다른 화면으로 간다: 적은 것이 있으면 ✕와 똑같이 먼저 묻는다. */
+  leaves?: boolean;
 };
 
 export type StepQuit = { question: string; sub: string; stay: string; leave: string };
@@ -57,6 +59,8 @@ type StepDialogProps = {
   quit?: StepQuit | null;
   busy?: boolean;
   error?: string;
+  /** 막지는 않지만 알고 눌러야 하는 것. 까닭(error)이 있으면 그것만 보인다. */
+  warn?: ReactNode;
   primary?: StepAction & { danger?: boolean };
   secondary?: StepAction;
   link?: StepAction;
@@ -73,7 +77,7 @@ type StepDialogProps = {
 const FIRST_FIELD = "input:not([type=hidden]):not([type=file]):not(:disabled), textarea:not(:disabled), select:not(:disabled)";
 
 export default function StepDialog({
-  stepKey, question, sub, children, progress, onBack, onClose, quit: whenLeft = null, busy = false, error = "",
+  stepKey, question, sub, children, progress, onBack, onClose, quit: whenLeft = null, busy = false, error = "", warn,
   primary, secondary, link, small = false, wide = false, form = true, alert = false,
 }: StepDialogProps) {
   const id = useId();
@@ -81,13 +85,14 @@ export default function StepDialog({
   const subId = `step-sub-${id}`;
   const headingRef = useRef<HTMLHeadingElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
-  const [asking, setAsking] = useState(false);
+  /** 무엇을 누르고 묻는 중인지. 그만두면 그 일을 한다. */
+  const [asking, setAsking] = useState<"" | "close" | "primary" | "link">("");
   const quit = saysUnsure(error) && whenLeft?.question !== QUIT_UNSURE.question ? QUIT_UNSURE : whenLeft;
-  const quitting = asking && quit !== null;
+  const quitting = asking !== "" && quit !== null;
   // 창을 닫을 때 물을 것이 있으면, 새로고침하거나 탭을 닫을 때도 브라우저가 묻는다(owner 2026-11-28).
   useConsoleDraftGuard(quit !== null, quit?.sub);
 
-  useEffect(() => { setAsking(false); }, [stepKey]);
+  useEffect(() => { setAsking(""); }, [stepKey]);
 
   // 질문이 바뀔 때마다 새 화면처럼 맨 위에서 시작하고, 바로 적거나 고를 수 있게 초점을 옮긴다.
   useEffect(() => {
@@ -96,27 +101,31 @@ export default function StepDialog({
     body.scrollTop = 0;
     // 그림을 보며 이것저것 고르는 넓은 창은 제목에서 시작한다: 칸 하나가 먼저 골라진 것처럼 보이지 않고, 휴대폰의 자판도 열리지 않는다.
     const first = quitting || (wide && !form) ? null : body.querySelector<HTMLElement>(FIRST_FIELD);
-    (first ?? headingRef.current)?.focus({ preventScroll: true });
+    // 찾는 칸은 적어야 하는 칸이 아니다: 읽기만 하는 창과, 자판이 목록을 가리는 휴대폰에서는 제목에서 시작한다.
+    const finding = first?.matches("[type=search]") && (!form || window.matchMedia("(pointer: coarse)").matches);
+    ((finding ? null : first) ?? headingRef.current)?.focus({ preventScroll: true });
   }, [stepKey, quitting, wide, form]);
 
   function canClose(): boolean {
     if (!quit) return true;
     // 닫기·바깥 누르기·Escape는 먼저 묻는다. 묻는 중에 Escape를 누르면 하던 일로 돌아간다.
-    setAsking((now) => !now);
+    setAsking((now) => (now ? "" : "close"));
     return false;
   }
   function leave() { if (canClose()) onClose(); }
+  const press = (action: StepAction, from: "primary" | "link") => { if (action.leaves && quit) setAsking(from); else action.onPress(); };
+  const left = asking === "primary" ? primary?.onPress : asking === "link" ? link?.onPress : onClose;
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     event.stopPropagation();
     if (busy) return;
-    if (quitting) { setAsking(false); return; }
-    if (primary && !primary.disabled) primary.onPress();
+    if (quitting) { setAsking(""); return; }
+    if (primary && !primary.disabled) press(primary, "primary");
   }
 
   // 「취소」·「그대로 두기」가 닫는 일이면 ✕와 똑같이 묻는다.
-  const shownSecondary: StepAction | undefined = quitting ? { label: quit.stay, onPress: () => setAsking(false) }
+  const shownSecondary: StepAction | undefined = quitting ? { label: quit.stay, onPress: () => setAsking("") }
     : secondary && secondary.onPress === onClose ? { ...secondary, onPress: leave } : secondary;
   const foot = quitting || primary || secondary || link;
   const frame = { className: styles.frame, "data-small": small ? "ask" : quitting ? "quit" : undefined, "data-wide": (wide && !quitting) || undefined, "data-step": stepKey, "data-step-dialog": "" };
@@ -137,7 +146,7 @@ export default function StepDialog({
         <h2 id={headingId} ref={headingRef} tabIndex={-1} className={styles.question}>{quitting ? quit.question : question}</h2>
         {quitting || sub ? <div id={subId} className={styles.sub}>{quitting ? quit.sub : sub}</div> : null}
         {children ? <div className={styles.content} hidden={quitting}>{children}</div> : null}
-        {error && !quitting ? <p className={styles.error} role="alert">{error}</p> : null}
+        {error && !quitting ? <p className={styles.error} role="alert">{error}</p> : warn && !quitting ? <p className={styles.error} data-warn="" role="status">{warn}</p> : null}
       </div>
       {foot ? (
         <div className={styles.foot}>
@@ -146,13 +155,13 @@ export default function StepDialog({
               <button type="button" className={styles.plain} onClick={shownSecondary.onPress} disabled={busy || shownSecondary.disabled}>{shownSecondary.label}</button>
             ) : null}
             {quitting ? (
-              <ProductButton type="button" variant="primary" size="lg" className={styles.main} onClick={onClose}>{quit.leave}</ProductButton>
+              <ProductButton type="button" variant="primary" size="lg" className={styles.main} onClick={left}>{quit.leave}</ProductButton>
             ) : primary ? (
               <ProductButton type={form ? "submit" : "button"} variant={primary.danger ? "destructive" : "primary"} size="lg" className={styles.main}
-                icon={primary.icon} busy={busy} disabled={primary.disabled} onClick={form ? undefined : primary.onPress}>{primary.label}</ProductButton>
+                icon={primary.icon} busy={busy} disabled={primary.disabled} onClick={form ? undefined : () => press(primary, "primary")}>{primary.label}</ProductButton>
             ) : null}
           </div>
-          {link && !quitting ? <button type="button" className={styles.link} onClick={link.onPress} disabled={busy || link.disabled}>{link.label}</button> : null}
+          {link && !quitting ? <button type="button" className={styles.link} onClick={() => press(link, "link")} disabled={busy || link.disabled}>{link.label}</button> : null}
         </div>
       ) : null}
     </>
@@ -160,7 +169,7 @@ export default function StepDialog({
 
   return (
     <ConsoleDialog presentation="steps" title={question} titleId={headingId} descriptionId={sub || quitting ? subId : undefined}
-      onClose={onClose} busy={busy} canClose={canClose} initialFocusRef={headingRef} wide={wide && !quitting} alert={alert}>
+      onClose={onClose} busy={busy} canClose={canClose} initialFocusRef={headingRef} shows={quitting ? "quit" : stepKey} wide={wide && !quitting} alert={alert}>
       {form ? <form {...frame} onSubmit={submit} noValidate>{inside}</form> : <div {...frame}>{inside}</div>}
     </ConsoleDialog>
   );

@@ -1,4 +1,4 @@
-// 템플릿 설정(시안 9)의 규칙: 목록의 차례, 줄에 보일 말, 지금 할 일 하나, 저장할 명령. 화면을 모른다.
+// 템플릿 설정의 규칙: 목록의 차례, 줄에 보일 말, 창에서 지금 할 일 하나, 저장할 명령. 화면을 모른다.
 // 카카오가 승인한 문구는 그 자리에서 바꾸지 않는다: 바꾸면 고친 문구를 따로 저장하고, 승인되면 서버가 그 자리를 바꿔 준다.
 
 import { withBasicTemplates } from "../../../../../../lib/basic-templates.cjs";
@@ -6,18 +6,18 @@ import { whenWords } from "../../../../../../lib/when-words";
 import type { StatusPillTone } from "../../../../console-ui/StatusPill";
 import type { Call } from "../../operations/gate-model";
 import {
-  ALIMTALK_BUTTON_TARGETS, ALIMTALK_CATEGORIES, alimtalkDate, alimtalkReviewView, asRecord, eventVariables, openRevisionOf, parseTemplate, previewMessageExample, text,
+  ALIMTALK_BUTTON_TARGETS, ALIMTALK_CATEGORIES, alimtalkDate, alimtalkReviewView, asRecord, eventVariables, openRevisionOf, parseTemplate, text,
   type Template, type TemplateButton,
 } from "../shared/message-model";
-import { KNOWN_SLOTS, readable } from "../shared/slot-words";
+import { templateHint } from "../send/send-model";
+import { BODY_MAX, KNOWN_SLOTS, NAMELESS_SLOT, TOO_LONG, readable, slotNames, textProblem } from "../shared/slot-words";
 
 type Loose = Record<string, unknown>;
 
 export const NAME_MAX = 80;
 export const NOTE_MAX = 80;
-export const BODY_MAX = 2000;
 /** 카카오에 보내는 글의 길이(server/alimtalk-review.js). */
-export const KAKAO_MAX = 1000;
+const KAKAO_MAX = 1000;
 export const BUTTON_NAME_MAX = 14;
 /** 직접 채울 칸의 이름(server FIELD_NAME). */
 export const SLOT_MAX = 12;
@@ -54,46 +54,44 @@ const waitingChange = (template: Template): boolean => template.replaces !== "" 
 export type TemplateRow = {
   template: Template;
   on: boolean;
-  way: string;
-  /** 꺼 둔 템플릿은 스위치가 말하므로 없다. */
-  pill: { label: string; tone: StatusPillTone } | null;
-  /** 지금 할 일 하나: 이걸로 보내기, 승인 확인, 승인 요청. */
-  main: "send" | "check" | "ask" | null;
-  /** 문구 아래에 덧붙는 까닭. 있을 때만 보인다. */
-  notes: { text: string; bad: boolean }[];
-  /** 고칠 수 없고 내용만 볼 수 있다. */
-  readOnly: boolean;
+  /** 이름 아래 한 줄. */
+  hint: string;
+  /** 켜 두었지만 아직 보낼 수 없는 알림톡: 스위치 자리에 까닭을 보인다. */
+  state: { label: string; tone: StatusPillTone } | null;
 };
 
-const PILL_TONE: Record<string, StatusPillTone> = { success: "ok", info: "info", danger: "danger", neutral: "neutral" };
+const STATE_TONE: Record<string, StatusPillTone> = { success: "ok", info: "wait", danger: "danger", neutral: "neutral" };
 
-function rowOf(template: Template, all: ReadonlyMap<string, Template>): TemplateRow {
-  const on = !template.archived;
-  const review = isKakao(template) ? alimtalkReviewView(template) : null;
-  const usable = !review || template.solapiTemplateId !== "";
-  const original = waitingChange(template) ? all.get(template.replaces) : undefined;
-  const asked = review?.canCheck ? whenWords(template.review?.requestedAt ?? "") : "";
-  return {
-    template, on, way: wayWord(template.channel), readOnly: !on,
-    pill: on ? { label: review ? review.label : "사용 가능", tone: review ? PILL_TONE[review.tone] : "neutral" } : null,
-    main: !on ? null : usable ? "send" : review?.canCheck ? "check" : "ask",
-    notes: on ? [
-      ...(original ? [{ text: `〈${original.name}〉의 고친 문구입니다. 승인되면 이 문구로 바뀝니다.`, bad: false }] : []),
-      ...(asked ? [{ text: `${asked}에 요청했습니다. 결과가 나오면 저절로 바뀝니다.`, bad: false }] : []),
-      ...(review?.tone === "danger" && template.review?.reason ? [{ text: template.review.reason, bad: true }] : []),
-    ] : [],
-  };
-}
-
-/** 켜 둔 것이 먼저, 고친 문구는 바뀔 문구 바로 앞. */
+/** 만든 차례대로. 켜고 꺼도 자리가 바뀌지 않는다. 고친 문구는 바뀔 문구 바로 앞. */
 export function templateRows(templates: readonly Template[], find = ""): TemplateRow[] {
   const all = new Map(templates.map((template) => [template.id, template]));
-  const paired = templates.filter((template) => !waitingChange(template) || !all.has(template.replaces))
-    .flatMap((template) => [...templates.filter((item) => waitingChange(item) && item.replaces === template.id), template]);
   const word = find.trim().normalize("NFKC").toLocaleLowerCase("ko-KR");
-  return [...paired.filter((template) => !template.archived), ...paired.filter((template) => template.archived)]
+  return templates.filter((template) => !waitingChange(template) || !all.has(template.replaces))
+    .flatMap((template) => [...templates.filter((item) => waitingChange(item) && item.replaces === template.id), template])
     .filter((template) => !word || `${template.name} ${template.description} ${readable(template.body)}`.normalize("NFKC").toLocaleLowerCase("ko-KR").includes(word))
-    .map((template) => rowOf(template, all));
+    .map((template) => {
+      const original = waitingChange(template) ? all.get(template.replaces) : undefined;
+      const review = alimtalkReviewView(template);
+      return {
+        template, on: !template.archived, hint: original ? `〈${original.name}〉의 고친 문구` : templateHint(template),
+        state: isKakao(template) && !template.archived && !template.solapiTemplateId ? { label: review.label, tone: STATE_TONE[review.tone] } : null,
+      };
+    });
+}
+
+/** 템플릿 창에서 지금 할 일 하나(이걸로 보내기, 승인 확인, 승인 요청)와 하는 말. 거절당한 문구는 그대로 다시 보내지 않게 고치기가 먼저다. reason = 카카오가 거절한 까닭. */
+export function templateNow(template: Template, templates: readonly Template[]): { main: "send" | "check" | "ask" | "edit" | null; sub: string; reason: string } {
+  if (template.archived) return { main: null, sub: "꺼 둔 템플릿입니다. 켜면 고치거나 보낼 수 있습니다.", reason: "" };
+  if (!isKakao(template) || template.solapiTemplateId) return { main: "send", sub: "", reason: "" };
+  const review = alimtalkReviewView(template);
+  const original = waitingChange(template) ? templates.find((item) => item.id === template.replaces) : undefined;
+  const then = original ? `승인되면 〈${original.name}〉 문구가 이 문구로 바뀝니다.` : "승인되면 보낼 수 있습니다.";
+  if (!review.canCheck) {
+    const refused = template.review?.status === "REJECTED", failed = template.review?.status === "FAILED";
+    return { main: refused ? "edit" : "ask", sub: refused ? "카카오가 승인하지 않았습니다. 고친 뒤 다시 요청해 주세요." : failed ? "승인을 요청하지 못했습니다. 다시 요청해 주세요." : `카카오에 승인을 요청해 주세요. ${then}`, reason: refused || failed ? template.review?.reason ?? "" : "" };
+  }
+  const asked = whenWords(template.review?.requestedAt ?? "");
+  return { main: "check", sub: `${asked ? `${asked}에 요청해 ` : ""}카카오가 확인하는 중입니다. ${then}`, reason: "" };
 }
 
 /** 하나씩 물어 모은 답. */
@@ -158,21 +156,23 @@ export function settledReviews(before: readonly string[], templates: readonly Te
   };
 }
 
-/** 받는 사람에게 보이는 모습. 이름 같은 자리는 보기 값으로 채운다. */
-export const lookOf = (words: { channel: string; body: string }, event: TemplateFacts["event"]): string =>
-  previewMessageExample(words.body, event.name, isKakao(words) ? alimtalkDate(event.date) : event.date, "홍길동", eventVariables(words.body, event));
+/** 받는 사람에게 보이는 모습에 채우는 보기 값. */
+export const sampleValues = (words: { channel: string; body: string }, event: Pick<TemplateFacts["event"], "name" | "date"> & Partial<TemplateFacts["event"]>): Record<string, string> =>
+  ({ 이름: "홍길동", 행사명: event.name, 행사일: isKakao(words) ? alimtalkDate(event.date) : event.date, ...eventVariables(words.body, event) });
 
 /** 카카오가 읽는 글의 길이. 자리 표시 {{이름}}은 카카오에 #{이름}으로 간다. */
-export const kakaoLength = (body: string): number => body.replace(/\{\{([^{}]*)\}\}/g, "#{$1}").length;
+const kakaoLength = (body: string): number => body.replace(/\{\{([^{}]*)\}\}/g, "#{$1}").length;
 
 const SLOT_LIMIT = 10;
 
 /** 이 문구를 그대로 저장하면 나중에 보낼 수 없는 까닭. 없으면 빈 글자. */
 export function bodyProblem(channel: string, body: string): string {
-  const own = [...new Set([...body.matchAll(/\{\{([^{}]*)\}\}/g)].map((match) => match[1]))].filter((name) => !KNOWN_SLOTS.includes(name));
-  if (channel !== "ALIMTALK") return own.length ? `{{${own[0]}}} 자리는 문자에 넣을 수 없습니다. 위의 버튼으로 넣어 주세요.` : "";
-  const wrong = own.find((name) => name !== slotName(name) || !name);
-  if (wrong !== undefined) return `{{${wrong}}} 칸의 이름은 띄어쓰기 없이 한글·영문·숫자 ${SLOT_MAX}자까지 쓸 수 있습니다.`;
+  if (channel !== "ALIMTALK") return textProblem(body.trim());
+  if (body.trim().length > BODY_MAX) return TOO_LONG;
+  if (body.includes("{{}}")) return NAMELESS_SLOT;
+  const own = slotNames(body).filter((name) => !KNOWN_SLOTS.includes(name));
+  const wrong = own.find((name) => name !== slotName(name));
+  if (wrong !== undefined) return `〈${wrong}〉 칸의 이름은 띄어쓰기 없이 한글·영문·숫자 ${SLOT_MAX}자까지 쓸 수 있습니다.`;
   if (own.length > SLOT_LIMIT) return `직접 채울 칸은 ${SLOT_LIMIT}개까지 넣을 수 있습니다.`;
   const length = kakaoLength(body.trim());
   return length > KAKAO_MAX ? `카카오에는 ${KAKAO_MAX.toLocaleString("ko-KR")}자까지 보낼 수 있습니다. 지금은 ${length.toLocaleString("ko-KR")}자입니다.` : "";

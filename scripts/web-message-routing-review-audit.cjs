@@ -8,7 +8,7 @@ const { source: axe } = require('axe-core');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
-const { openCampaignDetail, closeCampaignDetail, campaignDrawer: campaignDrawerOf, openRecipientList } = require('./ui-journey-helpers.cjs');
+const { atStep, openCampaignDetail, closeCampaignDetail, campaignDrawer: campaignDrawerOf } = require('./ui-journey-helpers.cjs');
 
 (async () => {
   if (!process.env.EVENTOUCH_CAPTURE_ROOT) throw new Error('Set a private capture root');
@@ -48,7 +48,7 @@ const { openCampaignDetail, closeCampaignDetail, campaignDrawer: campaignDrawerO
     const statusRow = page.locator('[data-history-row]').filter({ hasText: '합성 참가 상태 예약' });
     const groupRow = page.locator('[data-history-row]').filter({ hasText: '합성 그룹 예약' });
     const oldRow = page.locator('[data-history-row]').filter({ hasText: '합성 이전 예약' });
-    // 줄에는 상태 하나(「확인 필요」)만 있다. 멈춘 까닭과 할 일은 줄의 「이유 보기」 창에 있다. 멈춘 예약에는 「지금 보내기」가 없다.
+    // 줄에는 상태 하나(「확인 필요」)만 있다. 멈춘 까닭과 할 일은 줄을 누르면 열리는 창에 있다. 멈춘 예약에는 「지금 보내기」가 없다.
     await statusRow.getByText('확인 필요', { exact: true }).waitFor(); await groupRow.getByText('확인 필요', { exact: true }).waitFor();
     const detail = await openCampaignDetail(page, '합성 참가 상태 예약');
     await detail.getByText(/그사이 받는 사람의 이름·상태·그룹·연락처가 바뀌었거나 확인할 수 없습니다/).waitFor();
@@ -75,13 +75,9 @@ const { openCampaignDetail, closeCampaignDetail, campaignDrawer: campaignDrawerO
     await campaignDrawerOf(page).getByRole('button', { name: '예약 취소' }).click();
     const confirm = page.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]');
     await confirm.getByRole('button', { name: '예약 취소', exact: true }).click();
-    await campaignDrawerOf(page).getByRole('button', { name: '이 내용으로 새로 쓰기' }).waitFor();
-    await campaignDrawerOf(page).getByRole('button', { name: '이 내용으로 새로 쓰기' }).click();
-    // Reloading a reservation whose recipients changed now leaves the recipients empty (summary says so) instead of carrying the old selection over.
-    await page.locator('#campaign-reload-summary').getByText(/내용을 불러왔습니다 · 받는 사람은 비워 두었습니다/).waitFor();
-    // The compose route folds the checkbox list behind 「명단에서 직접 선택」; the reload summary above is always on screen, and the list opens for review.
-    await openRecipientList(page);
-    await page.locator('#campaign-recipients').waitFor({ state: 'visible' });
+    await campaignDrawerOf(page).getByRole('button', { name: '이 내용으로 새로 보내기' }).click();
+    // 내용만 가져온다: 누구에게 보낼지부터 다시 묻고, 아무도 골라 두지 않는다.
+    assert.equal(await (await atStep(page, 'who')).locator('[aria-pressed="true"]').count(), 0, 'nobody is chosen again by itself');
     const final = await read();
     assert.equal(final.messages.find(item => item.id === ids[0]).status, 'CANCELLED');
     assert.equal(final.messages.find(item => item.id === ids[1]).status, 'SCHEDULED');

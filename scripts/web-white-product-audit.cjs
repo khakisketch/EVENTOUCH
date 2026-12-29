@@ -1,5 +1,5 @@
 'use strict';
-const { setSimulate, setMessageTitle, messageStep, waitForDialogExitFocus, openRecipientList, openMessageMore, confirmMessageSend, menuTitle } = require('./ui-journey-helpers.cjs');
+const { openSend, walkSend, waitForDialogExitFocus, menuTitle } = require('./ui-journey-helpers.cjs');
 
 
 // Approved white product system: real routes and real API, synthetic data in
@@ -41,8 +41,7 @@ const CONSOLE = [
   ['overview', '/console/events/:id', '#event-metrics-heading'],
   ['participants', '/console/events/:id/participants', '#roster-search'],
   ['import', '/console/events/:id/participants/import', '#participant-import-file-heading'],
-  ['messages', '/console/events/:id/messages', '#history-heading'],
-  ['compose', '/console/events/:id/messages/compose', '#campaign-recipients-title'],
+  ['messages', '/console/events/:id/messages', '[data-sent-history]'],
   ['operations', '/console/events/:id/operations?setup=1', '#ops-board, #ops-desks'],
   ['booths', '/console/events/:id/booths', '#ops-booths'],
   ['live-board', '/console/events/:id/live-board', '[data-console-page="liveBoard"]'],
@@ -55,7 +54,6 @@ const CONSOLE = [
   ['page', '/console/events/:id/page', '#theme-save-draft'],
   ['participant-register', '/console/events/:id/participants/register', '[data-console-page="participantOnsite"]'],
   ['message-templates', '/console/events/:id/messages/templates', '[data-console-page="messageTemplates"]'],
-  ['message-scheduled', '/console/events/:id/messages/scheduled', '[data-console-page="messageScheduled"]'],
   ['programs-quiz', '/console/events/:id/programs/:kind', '[data-console-page="programsQuiz"]'],
   ['booths-staff', '/console/events/:id/booths/staff', '[data-console-page="boothsStaff"]'],
   ['booths-goal', '/console/events/:id/booths/goal', '[data-console-page="boothsGoal"]'],
@@ -381,52 +379,14 @@ async function main() {
         }
         if (role === 'owner') {
           await page.goto(`${f.baseUrl}/console/events/${f.eventId}/messages`, { waitUntil: 'networkidle' });
-          await page.locator('#message-compose-open').click();
-          await openRecipientList(page);
-          await page.locator('ul[aria-label="참가자 선택"] input[type="checkbox"]').first().check();
-          await messageStep(page, 2);
-          const body = '{{이름}}님, 반갑습니다.\n행사장 입구에서 모바일 티켓을 준비해 주세요.';
-          await page.locator('#campaign-body').fill(body);
-          await setMessageTitle(page, '서밋 입장 안내');
-          // The first recipient is checked above, so the preview personalizes with their name; the promise is
-          // substitution without touching the draft, not an anonymous example.
-          const previewText = await page.locator('#message-draft-preview').innerText();
-          check(`compose@${width}: preview substitutes the selected name without changing the draft`, !previewText.includes('{{이름}}') && previewText.includes('님,') && await page.locator('#campaign-body').inputValue() === body, previewText.slice(0, 160));
-          if (width <= 390) {
-            // Purpose chips (5 templates + 직접 쓰기), the template manager entry in the same group, and the one
-          // primary review action stay one line with touch width.
-            const actionLines = await page.locator('div[role="group"][aria-labelledby="campaign-purpose-label"] button, #campaign-submit').evaluateAll(buttons => buttons.map(button => {
-              const walker = document.createTreeWalker(button, NodeFilter.SHOW_TEXT);
-              const lines = new Set();
-              while (walker.nextNode()) {
-                if (!walker.currentNode.textContent.trim()) continue;
-                const range = document.createRange();
-                range.selectNodeContents(walker.currentNode);
-                for (const rect of range.getClientRects()) if (rect.width && rect.height) lines.add(Math.round(rect.y));
-              }
-              return { text: button.textContent.trim(), lines: lines.size, width: button.getBoundingClientRect().width };
-            }));
-            check(`compose@${width}: purpose chips and review action remain readable`, actionLines.length === 8 && actionLines.every(action => action.lines === 1 && action.width >= 44), actionLines);
-            // Guidance never holds a button; the 추첨·투표 link appears (as a link) only once a lucky number is used.
-            check(`compose@${width}: guidance does not contain an inline button`, await page.locator('#campaign-variables button').count() === 0 && await page.locator('#campaign-variables a').count() === 0);
-            await page.locator('#campaign-body').fill(`${body}\n{{럭키번호}}`);
-            check(`compose@${width}: a lucky number points to 럭키드로우·투표 with a plain link`, await page.locator('#campaign-variables a[href*="/draws"]').isVisible() && await page.locator('#campaign-variables button').count() === 0);
-            await page.locator('#campaign-body').fill(body);
-          }
-          await render(page, 'compose', width);
-          await messageStep(page, 3);
-          await setSimulate(page, true);
-          await page.locator('#campaign-submit').click();
-          await page.locator('#campaign-final').waitFor(); // V3.3: the review step ends in the confirm checkbox and the final button
-          await render(page, 'message-review', width);
-          check(`review@${width}: preview and review do not dispatch`, f.gateway.commands.length === 0);
-          // W14: review is a confirm modal; its 돌아가기 returns to the draft.
-          await page.getByRole('dialog').getByRole('button', { name: '돌아가기', exact: true }).click();
-          await messageStep(page, 2);
-          await openMessageMore(page);
-          await page.locator('#campaign-title').fill(''); await page.locator('#campaign-body').fill('');
-          await openRecipientList(page);
-          await page.locator('#recipient-clear-all').click();
+          await openSend(page); await render(page, 'send', width);
+          await walkSend(page, { body: '{{이름}}님, 반갑습니다.\n행사장 입구에서 모바일 티켓을 준비해 주세요.', who: 'pick', people: [people[0].id] });
+          const look = await page.locator('[data-message-look]').innerText();
+          check(`send@${width}: the last question shows what the chosen person will read`, look.includes(`${names[0]}님, 반갑습니다.`) && !look.includes('{{'), look);
+          await render(page, 'send-check', width);
+          check(`send@${width}: answering every question dispatches nothing`, f.gateway.commands.length === 0);
+          await page.locator('[data-step-dialog]').getByRole('button', { name: '닫기', exact: true }).click();
+          await page.locator('[data-step-dialog][data-small="quit"]').getByRole('button', { name: '그만 쓰기', exact: true }).click();
         }
         if (role === 'owner') {
           const [name, route, marker] = REPORT_SLIDES;
@@ -487,72 +447,6 @@ async function main() {
       await f.harness.database.query("UPDATE events SET payload=jsonb_set(payload,'{stage}','\"LIVE\"'::jsonb) WHERE id=$1", [f.eventId]);
       await context.close();
     }
-    // Lose a real committed message response: preview copy must not claim
-    // that nothing was saved/sent, and retry must resolve the same receipt.
-    const uncertainContext = await contextFor('owner', 390);
-    const uncertainPage = await uncertainContext.newPage(); observe(uncertainPage);
-    const attempts = [];
-    const attemptBytes = [];
-    let committedStatus;
-    await uncertainPage.route(`**/api/events/${f.eventId}/commands`, async route => {
-      const body = route.request().postDataJSON();
-      if (body.command !== 'message.create-charset-reviewed') return route.continue();
-      attempts.push(body);
-      attemptBytes.push(route.request().postData());
-      if (attempts.length === 1) {
-        const actual = await route.fetch();
-        committedStatus = actual.status();
-        if (!actual.ok()) return route.fulfill({ response: actual });
-        return route.fulfill({ response: actual, status: 502, json: { error: '합성 커밋 후 응답 유실' } });
-      }
-      return route.continue();
-    });
-    await uncertainPage.goto(`${f.baseUrl}/console/events/${f.eventId}/messages`, { waitUntil: 'networkidle' });
-    await uncertainPage.locator('#message-compose-open').click();
-    const uncertainTitle = '응답 확인 재시도 검증';
-    await openRecipientList(uncertainPage);
-    await uncertainPage.locator('ul[aria-label="참가자 선택"] input[type="checkbox"]').first().check();
-    await messageStep(uncertainPage, 2);
-    await uncertainPage.locator('#campaign-body').fill('{{이름}}님, 행사장 입구에서 티켓을 준비해 주세요.');
-    await setMessageTitle(uncertainPage, uncertainTitle);
-    await messageStep(uncertainPage, 3);
-    await setSimulate(uncertainPage, true);
-    const confirmMessage = async () => {
-      await uncertainPage.locator('#campaign-submit').click();
-      await confirmMessageSend(uncertainPage, '연습 기록 남기기');
-    };
-    const lostResponse = uncertainPage.waitForResponse(response => response.url().endsWith(`/api/events/${f.eventId}/commands`) &&
-      response.request().method() === 'POST' && response.request().postDataJSON().command === 'message.create-charset-reviewed');
-    await confirmMessage();
-    assert.equal((await lostResponse).status(), 502, 'the browser must actually lose the committed create result');
-    assert.equal(attempts.length, 1, 'loss injection must intercept the current reviewed create command');
-    // W14: the uncertain send happens on the compose route, so its recovery lives in the review dialog, not the list panel.
-    const recovery = uncertainPage.locator('section[aria-labelledby="campaign-review-recovery-heading"]');
-    await recovery.getByRole('heading', { name: '발송 요청 확인 필요', exact: true }).waitFor();
-    check('unknown message response follows a real commit', committedStatus >= 200 && committedStatus < 300, committedStatus);
-    const recoveryCopy = await recovery.innerText();
-    check('unknown message recovery warns about a possible commit', recoveryCopy.includes('이미 요청이 기록됐을 수 있습니다.') && recoveryCopy.includes('서버 확인은 메시지를 다시 보내지 않습니다.'), recoveryCopy);
-    check('unknown message retains its original simulated draft', attempts[0].payload.title === uncertainTitle && attempts[0].payload.simulate === true &&
-      await uncertainPage.locator('#campaign-title').inputValue() === uncertainTitle &&
-      await uncertainPage.locator('#campaign-body').inputValue() === attempts[0].payload.body);
-    // Reopened 2026-11-24 (시안 A): the preview is the aside beside the writing (a bottom sheet on a phone), read as text.
-    const previewCopy = await uncertainPage.locator('aside[aria-labelledby="message-preview-heading"]').textContent();
-    check('unknown message preview never claims non-delivery', !previewCopy.includes('아직 저장·발송하지 않았습니다') && previewCopy.includes('자리 표시'), previewCopy);
-    await render(uncertainPage, 'compose-response-unknown', 390);
-    const receiptResponse = uncertainPage.waitForResponse(response => response.url().endsWith(`/api/events/${f.eventId}/command-receipts/${attempts[0].commandId}`));
-    await recovery.getByRole('button', { name: '서버 처리 확인', exact: true }).click();
-    const receipt = await receiptResponse;
-    const receiptState = await receipt.json();
-    check('unknown message read-only lookup confirms the original receipt', receipt.ok() && receiptState.status === 'APPLIED' && receiptState.command === attempts[0].command, receiptState);
-    await recovery.getByRole('alert').getByText(/서버에 발송 요청 기록이 있습니다/).waitFor();
-    check('message receipt lookup never resubmits the create', attempts.length === 1);
-    await recovery.getByRole('button', { name: '같은 요청 다시 시도', exact: true }).click();
-    await uncertainPage.getByText('모의 발송을 기록했습니다. 수신자에게 전달되지 않았습니다.', { exact: true }).waitFor();
-    check('message retry uses identical command bytes', attempts.length === 2 && attemptBytes[0] === attemptBytes[1]);
-    check('message retry settles the recovery panel', await recovery.count() === 0);
-    check('message retry records once', (await workspace()).messages.filter(message => message.title === uncertainTitle).length === 1);
-    await uncertainContext.close();
-
     // Terminal invitation screens use real server metadata, not fake success.
     const inviteStateContext = await contextFor('public', 390);
     const inviteStatePage = await inviteStateContext.newPage(); observe(inviteStatePage);

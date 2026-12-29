@@ -660,51 +660,19 @@ test('web-participant-import-maps-and-reviews-before-the-command-path', () => {
 
 test('web-messaging-uses-operator-commands-and-keeps-ticket-bearers-out-of-history', () => {
   const messaging = readMessageWorkspaceSource();
-  assert.match(messaging, /message\.create/);
-  assert.match(messaging, /message\.retry/);
-  assert.match(messaging, /message\.sync/);
-  assert.match(messaging, /message\.cancel/);
+  for (const command of ['message.create-charset-reviewed', 'message.retry-charset-reviewed', 'message.sync', 'message.cancel', 'message.record-provider-check']) assert.ok(messaging.includes(`"${command}"`), command);
   assert.match(messaging, /\/api\/events\/\$\{encodeURIComponent\(eventId\)\}\/commands/);
   assert.match(messaging, /workspaces/);
-  assert.match(messaging, /deliveries/);
-  assert.match(messaging, /messageStatusLabel/);
-  assert.match(messaging, /deliveryStatusLabel/);
-  assert.match(messaging, /data\?\.field/);
-  // Sending a campaign confirms in place (one grammar for irreversible
-  // commands); the dialog close gates keep the shared canClose contract.
+  assert.match(messaging, /useSafePost\(\)/, 'every write goes through the one path that never runs a request twice');
+  // Irreversible commands ask in the shared window; nothing is kept in the browser and no bearer reaches the screen.
   assert.match(messaging, /ConsoleConfirm/);
   assert.doesNotMatch(messaging, /window\.confirm/);
   assert.doesNotMatch(messaging, /localStorage/);
   assert.doesNotMatch(messaging, /sessionStorage/);
   assert.doesNotMatch(messaging, /recipientSnapshot|ticketToken|Bearer /);
-  // Recipient subsets stay selectable without scanning the full list; a
-  // failed load recovers in place.
+  // Recipients are found without scanning the full list, and choosing everyone found is one press.
   assert.match(messaging, /이름·소속·연락처로 찾기/);
-  assert.match(messaging, /visibleRecipients/);
-  assert.match(messaging, /다시 불러오기/);
-  // Visible add/remove preserves other views; explicit full clear is separate.
-  // One tri-state native checkbox drives the visible set (check adds the
-  // visible recipients by union, uncheck removes only them); the full clear
-  // stays its own explicit control.
-  assert.match(messaging, /보이는 \{visibleRecipients\.length\}명 모두 고르기/u);
-  assert.match(messaging, /node\.indeterminate = someVisibleSelected/u);
-  assert.match(messaging, /setAllRecipients\(event\.target\.checked, visibleRecipients\)/u);
-  assert.match(messaging, /id="recipient-clear-all"/);
-  assert.match(messaging, /\[\.\.\.new Set\(\[\.\.\.current, \.\.\.ids\]\)\]/);
-  assert.match(messaging, /eventouch:shell-reload/);
-  // Unknown values never read as a concrete channel or status.
-  assert.match(messaging, /채널 확인 필요/);
-  assert.match(messaging, /상태 확인 필요/);
-  // MMS carries a photo: channel option, JPEG upload under 200KB, file id on
-  // the create payload, and the honest surcharge note. Bytes never travel
-  // through the command path.
-  assert.match(messaging, /MMS · 사진/);
-  assert.match(messaging, /campaign-image/);
-  assert.match(messaging, /imageFileId/);
-  // Reopened 2026-11-24: the 200KB limit is now a constant and the photo is shrunk to it in the browser.
-  assert.match(messaging, /MMS_IMAGE_MAX_BYTES = 200000/);
-  assert.match(messaging, /fitImage\(file, MMS_IMAGE_MAX_BYTES, \{ requireJpeg: true \}\)/);
-  assert.match(messaging, /별도 요금/);
+  assert.match(messaging, /imageFileId/, 'the photo travels as a file id, never as bytes');
 });
 
 test('web-console-shell-keeps-decided-navigation-and-clients-read-only', () => {

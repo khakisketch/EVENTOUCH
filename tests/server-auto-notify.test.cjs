@@ -155,11 +155,10 @@ nodeTest('automatic notices are wired as an opt-in maintenance step and a sectio
   assert.doesNotMatch(maintenance.slice(maintenance.indexOf('} else {')), /materializeAutoNotices\(/u);
   assert.match(fs.readFileSync('server/event-permissions.js', 'utf8'), /'autoNotify\.save': 'messages'/u);
   assert.match(fs.readFileSync('apps/web/lib/event-capabilities.ts', 'utf8'), /"autoNotify\.save": "messages"/u);
-  // 자동 안내는 템플릿 설정에서 켜져 있을 때만 보인다(owner 2026-12-25). 옛 탭 주소도 그 자리로 간다.
+  // 자동 안내는 템플릿 설정에서 켜져 있거나 서버가 저절로 껐을 때만 보인다(owner 2026-12-25, web-template-settings가 그려서 본다). 옛 탭 주소도 그 자리로 간다.
   const templates = 'apps/web/app/console/events/[id]/messages/templates/';
-  assert.match(fs.readFileSync(`${templates}TemplatesHome.tsx`, 'utf8'), /auto\.rules\.confirmed\.enabled \|\| auto\.rules\.reminder\.enabled \? <AutoNotify /u);
   assert.match(fs.readFileSync('apps/web/app/console/events/[id]/messages/page.tsx', 'utf8'), /"#auto-notify-heading": `\$\{templates\}#auto-notify-heading`/u, 'the old address is forwarded');
   const panel = fs.readFileSync(`${templates}AutoNotify.tsx`, 'utf8');
-  assert.match(panel, /<h2 id="auto-notify-heading">자동 안내<\/h2>/u);
+  assert.match(panel, /<MessageGroup id="auto-notify-heading" title="자동 안내">/u);
   assert.match(panel, /<EventAsk [\s\S]{0,300}?yes=\{on \? "켜기" : "끄기"\}/u, 'the row switch asks before it changes anything');
 });

@@ -89,6 +89,10 @@ export function parseMessagesBootstrap(input: { eventId: string; meOk: boolean; 
       integrations: scopedIntegrations,
       messageSchedule,
       participants,
+      luckyHolders: Array.isArray(workspace.luckyNumbers) ? workspace.luckyNumbers.flatMap((value) => {
+        const item = asRecord(value);
+        return item && typeof item.participantId === "string" && Number.isInteger(item.number) ? [item.participantId] : [];
+      }) : [],
       // The event's own templates, then the five basic messages every event has.
       templates: withBasicTemplates(workspace.templates).flatMap((value) => {
         const parsed = parseTemplate(value);

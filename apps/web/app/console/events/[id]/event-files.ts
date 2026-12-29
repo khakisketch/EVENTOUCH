@@ -26,14 +26,15 @@ export async function uploadEventFile(eventId: string, file: File, commandId = r
     let status = 0;
     try {
       const response = await consoleFetch(url, { method: "POST", headers: { "content-type": file.type }, body: file });
-      const data = (await response.json().catch(() => null)) as { file?: { fileId?: unknown; name?: unknown; width?: unknown; height?: unknown }; error?: unknown } | null;
+      const data = (await response.json().catch(() => null)) as { file?: { fileId?: unknown; name?: unknown; size?: unknown; width?: unknown; height?: unknown }; error?: unknown } | null;
       status = response.status;
       const fileId = typeof data?.file?.fileId === "string" ? data.file.fileId : "";
-      if (response.ok && FILE_ID.test(fileId)) {
+      // 내용이 없거나 크기가 다르면 이 파일의 답이 아니다(현장 와이파이의 안내 화면도 200으로 온다): 같은 번호로 한 번 더 묻는다.
+      if (response.ok && FILE_ID.test(fileId) && [undefined, file.size].includes(data?.file?.size as number | undefined)) {
         const { name, width, height } = data?.file ?? {};
         return { fileId, name: typeof name === "string" ? name : file.name, ...(typeof width === "number" && typeof height === "number" ? { width, height } : {}) };
       }
-      if (status < 500 && ![408, 425, 429].includes(status)) throw new Refused(typeof data?.error === "string" ? data.error : "사진을 올리지 못했습니다.");
+      if (!response.ok && status < 500 && ![408, 425, 429].includes(status)) throw new Refused(typeof data?.error === "string" ? data.error : "사진을 올리지 못했습니다.");
     } catch (error) {
       if (error instanceof Refused) throw new Error(error.message);
     }

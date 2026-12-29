@@ -69,8 +69,6 @@ test('the first-paint skeleton body is the shape each screen draws for itself, b
     participantOnsite: [at('participants/ParticipantList.tsx'), 'list'],
     participantImport: [at('participants/import/ImportWizard.tsx'), 'form'],
     messages: [at('messages/MessagingWorkspace.tsx'), 'list'],
-    messageScheduled: [at('messages/MessagingWorkspace.tsx'), 'list'],
-    messageCompose: [at('messages/MessagingWorkspace.tsx'), 'form', 'messageCompose'],
     messageTemplates: [at('messages/templates/TemplatesHome.tsx'), 'list'],
     operations: [at('operations/GateHome.tsx'), 'list'],
     liveBoard: [at('live-board/LiveBoardWorkspace.tsx'), 'cards'],

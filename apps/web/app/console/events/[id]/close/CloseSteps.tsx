@@ -156,7 +156,7 @@ export default function CloseSteps({ eventId, can = ANYONE, onClose, onChanged, 
     <StepDialog stepKey="done" question="행사를 마감했습니다" sub={made ? "결과 보고서도 만들었습니다." : undefined} onClose={onClose} primary={{ label: "확인", onPress: onClose }}>
       <StepChoice title={has ? "보고서 보기" : "보고서 만들러 가기"} note="글과 사진을 고치고 PDF로 저장합니다" icon={<DocumentIcon />} go data-choice="report"
         onPress={() => { if (made && onReport) { onReport(made); onClose(); } else go(`${base}/reports${made ? `#report-${encodeURIComponent(made)}` : ""}`); }} />
-      <StepChoice title="참가자에게 문자 보내기" note="감사 인사나 만족도 평가를 보냅니다" icon={<MessageIcon />} go data-choice="message" onPress={() => go(`${base}/messages/compose`)} />
+      <StepChoice title="참가자에게 문자 보내기" note="감사 인사나 만족도 평가를 보냅니다" icon={<MessageIcon />} go data-choice="message" onPress={() => go(`${base}/messages?send=1`)} />
       {facts.events.length ? <StepNote>열어 둔 이벤트는 「이벤트 진행」에서 닫을 수 있습니다.</StepNote> : null}
     </StepDialog>
   );

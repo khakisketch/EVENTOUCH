@@ -50,8 +50,8 @@ test('a capacity refusal links to the capacity setting and a waitlisted add says
 });
 
 test('a reissued ticket hands off to the message composer without sending anything', () => {
-  assert.match(reissue, /import \{ buildApprovedMessageHandoffHref \} from "\.\.\/\.\.\/\.\.\/console-handoff";/u);
-  assert.match(reissue, /label: "문자로 보내기", onPress: \(\) => \{ settle\(\); router\.push\(buildApprovedMessageHandoffHref\(eventId, \[person\.id\]\)\); \}/u);
+  assert.match(reissue, /import \{ buildMessageHandoffHref \} from "\.\.\/\.\.\/\.\.\/console-handoff";/u);
+  assert.match(reissue, /label: "문자로 보내기", onPress: \(\) => \{ settle\(\); router\.push\(buildMessageHandoffHref\(eventId, \[person\.id\]\)\); \}/u);
   assert.doesNotMatch(reissue, /messages\.send|message\.send/u, 'no send from the reissue dialog');
 });
 

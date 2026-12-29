@@ -22,7 +22,7 @@ test('the shell skeleton is the route skeleton, built from the real page header'
   assert.match(skeleton, /^"use client";/u, 'it uses the event-close hook, so it is a client component');
   assert.match(skeleton, /description=\{pageId === "overview" \? "\\u00a0" : undefined\}/u);
   // v1.2 (2026-12-17): 무대 진행 is a tab of 럭키드로우 (and 순위 투표 of 투표/설문), no longer an entered screen, so only
-  // participantImport and messageCompose keep a back link to their parents.
+  // participantImport keeps a back link to its parent.
   assert.match(skeleton, /return pageId === "participantImport" \? "participants" : pageBackOf\(pageId\);/u, 'an entered screen draws the same way back its ready header has');
   assert.doesNotMatch(skeleton, /ENTERED_PARENT[^=]*= \{[^}]*draws:/u, 'the stage screens are tabs now, not entered screens');
   // The back link is drawn in place but inert.

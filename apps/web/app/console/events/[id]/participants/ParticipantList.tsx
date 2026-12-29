@@ -36,7 +36,7 @@ import ConsoleChoiceGroup from "../../../console-ui/ConsoleChoiceGroup";
 import uiStyles from "../../../console-ui/console-ui.module.css";
 import { CheckIcon, ChevronRightIcon, FilterIcon, LinkIcon, MessageIcon, PlusIcon, UploadIcon, UsersIcon } from "../../../console-ui/ConsoleIcons";
 import { useConsoleDraftGuard, useConsoleLeaveConfirmation } from "../../../console-draft-guard";
-import { buildApprovedMessageHandoffHref, buildMessageHandoffHref } from "../../../console-handoff";
+import { buildMessageHandoffHref } from "../../../console-handoff";
 import styles from "./participants.module.css";
 import ParticipantEditor from "./ParticipantEditor";
 import ImportWizard from "./import/ImportWizard";
@@ -2081,7 +2081,7 @@ export default function ParticipantList({ eventId, publicBase = null, register =
     const items: RowMenuItem[] = [
       { key: "open", label: "자세히 보기", onSelect: () => openDetails(person.id) },
       ...(writes.showEdit ? [{ key: "edit", label: "정보 고치기", disabled: unconfirmedUpdate || receiptRefreshLock, onSelect: () => setEditTargetId(person.id) }] : []),
-      ...(writes.showMessage ? [{ key: "message", label: "메시지 보내기", onSelect: () => { if (confirmLeave()) router.push(buildMessageHandoffHref(eventId, [person.id], person.status)); } }] : []),
+      ...(writes.showMessage ? [{ key: "message", label: "메시지 보내기", onSelect: () => { if (confirmLeave()) router.push(buildMessageHandoffHref(eventId, [person.id])); } }] : []),
       ...(writes.showStatusSelect && person.status !== "CANCELLED" ? [{ key: "cancel", label: "신청 취소", danger: true, disabled: unconfirmedStatus || receiptRefreshLock || savingId === person.id, onSelect: () => changeStatus(person, "CANCELLED") }] : []),
     ];
     return items.length > 1 ? items : [];
@@ -2255,7 +2255,7 @@ export default function ParticipantList({ eventId, publicBase = null, register =
           }>{failure}</ConsoleNotice>
         ) : notice ? (
           <ConsoleNotice tone="success" role="status" action={
-            approvedHandoffIds?.length ? { label: "메시지 보내기", id: "roster-approved-message", href: buildApprovedMessageHandoffHref(eventId, approvedHandoffIds) }
+            approvedHandoffIds?.length ? { label: "메시지 보내기", id: "roster-approved-message", href: buildMessageHandoffHref(eventId, approvedHandoffIds) }
               : justAdded ? { label: entry.busy ? "입장 처리 중…" : "바로 입장 처리", disabled: receiptRefreshLock || unconfirmedEntry || entry.busy || entry.blocked || Boolean(entry.pending), onClick: () => askEntry(justAdded.person, justAdded.desk) }
                 : { label: "닫기", onClick: () => setNotice(null) }
           }>{notice}</ConsoleNotice>
@@ -2518,7 +2518,7 @@ export default function ParticipantList({ eventId, publicBase = null, register =
                     <dt>연락처</dt>
                     <dd className={styles.sheetContact}>
                       <span>{maskPhone(selectedPerson.phone)}</span>
-                      {sheetView.showMessage ? <ProductLink variant="secondary" href={buildMessageHandoffHref(eventId, [selectedPerson.id], selectedPerson.status)}><MessageIcon />메시지 보내기</ProductLink> : null}
+                      {sheetView.showMessage ? <ProductLink variant="secondary" href={buildMessageHandoffHref(eventId, [selectedPerson.id])}><MessageIcon />메시지 보내기</ProductLink> : null}
                     </dd>
                   </div>
                   <div>

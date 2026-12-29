@@ -201,17 +201,22 @@
       "radius": 0,
       "hex": 0
     },
-    "console/events/[id]/messages/MessageScreens.module.css": {
+    "console/events/[id]/messages/send/send-steps.module.css": {
       "fontSizePx": 0,
       "radius": 0,
       "hex": 0
     },
-    "console/events/[id]/messages/MessagingWorkspace.module.css": {
+    "console/events/[id]/messages/shared/body-field.module.css": {
       "fontSizePx": 0,
       "radius": 0,
       "hex": 0
     },
-    "console/events/[id]/messages/OptionCards.module.css": {
+    "console/events/[id]/messages/shared/message-look.module.css": {
+      "fontSizePx": 0,
+      "radius": 0,
+      "hex": 0
+    },
+    "console/events/[id]/messages/shared/message-row.module.css": {
       "fontSizePx": 0,
       "radius": 0,
       "hex": 0

@@ -2,7 +2,7 @@
 
 
 import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
-import type { ReactNode, RefObject } from "react";
+import type { MouseEvent, ReactNode, RefObject } from "react";
 import { XIcon } from "./ConsoleIcons";
 import styles from "./console-ui.module.css";
 
@@ -45,10 +45,25 @@ type ConsoleDialogProps = {
    */
   canClose?: () => boolean;
   initialFocusRef?: RefObject<HTMLElement | null>;
+  /** What this window shows now (the question of a StepDialog). When it changes, the second half of a double press is dropped. */
+  shows?: string;
   children: ReactNode;
   footer?: ReactNode;
   wide?: boolean;
 };
+
+/**
+ * 잇달아 두 번 누른 것의 둘째 누름은 방금 열린 창이나 바뀐 질문을 보고 누른 것이 아니다: 보내기·지우기가 보이기도 전에 눌리거나
+ * 창이 열리자마자 닫히지 않게 버린다. 마우스는 몇 번째 누름인지 브라우저가 세어 주고(detail), 손가락은 세어 주지 않아 시간만 본다.
+ * 같은 질문에서도 버튼이 사라지면 다른 버튼이 그 자리로 온다(「1명 빼기」 → 「보내기」): 같은 자리를 잇달아 눌렀는데 처음과 다른 것이면 버린다.
+ */
+const SECOND_CLICK_MS = 500;
+const SECOND_TAP_MS = 350;
+/** 이 안이면 같은 자리다. 누르는 것끼리는 44px 넘게 떨어져 있다. */
+const SAME_PLACE_PX = 24;
+
+/** 눌린 것. 이름표(label)를 누르면 브라우저가 그 칸도 누르므로 둘을 하나로 본다. */
+const pressedOn = (target: Element): Element | null => target.closest("label")?.control ?? target.closest("button, a, input, select, textarea");
 
 const FOCUSABLE_SELECTOR =
   'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href], details > summary:first-of-type, [tabindex]:not([tabindex="-1"])';
@@ -132,6 +147,7 @@ export default function ConsoleDialog({
   busy = false,
   canClose,
   initialFocusRef,
+  shows,
   children,
   footer,
   wide = false,
@@ -177,6 +193,20 @@ export default function ConsoleDialog({
   }
   const requestCloseRef = useRef(requestClose);
   requestCloseRef.current = requestClose;
+
+  const drawnAt = useRef(0);
+  const pressed = useRef<{ at: number; x: number; y: number; on: Element | null }>({ at: -Infinity, x: 0, y: 0, on: null });
+  const tapping = useRef(false);
+  useLayoutEffect(() => { drawnAt.current = performance.now(); }, [shows]);
+  function dropSecondPress(event: MouseEvent<HTMLDivElement>) {
+    // 자판으로 누른 것은 detail이 0이다: 새 질문에서 초점이 옮겨 가 있어 버릴 것이 없다.
+    const limit = event.detail > 1 ? SECOND_CLICK_MS : event.detail === 1 && tapping.current ? SECOND_TAP_MS : 0;
+    const now = performance.now(), before = pressed.current, on = pressedOn(event.target as Element);
+    const slid = now - before.at < limit && on !== before.on && Math.hypot(event.clientX - before.x, event.clientY - before.y) < SAME_PLACE_PX;
+    if (now - drawnAt.current >= limit && !slid) { pressed.current = { at: now, x: event.clientX, y: event.clientY, on }; return; }
+    event.preventDefault();
+    event.stopPropagation();
+  }
 
   // The shared shell keeps the literal role="dialog" that the source contracts pin; a confirmation
   // promotes itself to alertdialog before paint.
@@ -312,6 +342,8 @@ export default function ConsoleDialog({
       hidden={held}
       className={stage ? `dialog-backdrop ${styles.stageBackdrop}` : steps ? `dialog-backdrop ${styles.stepsBackdrop}` : "dialog-backdrop"}
       data-continued={continued || undefined}
+      onPointerDownCapture={(event) => { tapping.current = event.pointerType === "touch"; }}
+      onClickCapture={dropSecondPress}
       onClick={(event) => {
         if (event.target === event.currentTarget) requestClose();
       }}

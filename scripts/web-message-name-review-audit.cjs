@@ -8,7 +8,7 @@ const { source: axe } = require('axe-core');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
-const { messageStep, openCampaignDetail, closeCampaignDetail, campaignDrawer } = require('./ui-journey-helpers.cjs');
+const { atStep, walkSend, openCampaignDetail, closeCampaignDetail, campaignDrawer } = require('./ui-journey-helpers.cjs');
 (async () => {
   if (!process.env.EVENTOUCH_CAPTURE_ROOT) throw new Error('Set a private capture root');
   const out = prepareCaptureDir(path.join(process.env.EVENTOUCH_CAPTURE_ROOT, 'message-name-review'));
@@ -83,11 +83,11 @@ const { messageStep, openCampaignDetail, closeCampaignDetail, campaignDrawer } =
     await openCampaignDetail(page, '합성 이름 예약');
     await campaignDrawer(page).getByRole('button', { name: '예약 취소' }).click();
     await page.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]').getByRole('button', { name: '예약 취소', exact: true }).click();
-    await campaignDrawer(page).getByRole('button', { name: '이 내용으로 새로 쓰기' }).click();
-    // Reloading a reservation whose recipients changed now leaves the recipients empty (summary says so) instead of carrying the old selection over.
-    await page.locator('#campaign-reload-summary').getByText(/내용을 불러왔습니다 · 받는 사람은 비워 두었습니다/).waitFor();
-    await messageStep(page, 2); // a reload whose recipients changed opens step 1 for review; the body is in step 2
-    assert.equal(await page.locator('#campaign-body').inputValue(), '{{이름}}님, 안내드립니다.');
+    await campaignDrawer(page).getByRole('button', { name: '이 내용으로 새로 보내기' }).click();
+    // 내용만 가져온다: 누구에게 보낼지부터 다시 묻고, 아무도 골라 두지 않는다.
+    assert.equal(await (await atStep(page, 'who')).locator('[aria-pressed="true"]').count(), 0, 'nobody is chosen again by itself');
+    await walkSend(page, { who: 'pick', people: [person.id] });
+    assert.match(await page.locator('[data-message-look]').innerText(), /합성 현재 이름님, 안내드립니다\./, 'the words are kept and filled with the name as it is now');
     const final = await read(); assert.equal(final.messages.find(item => item.id === namedId).status, 'CANCELLED');
     fs.writeFileSync(path.join(out, 'verification.json'), JSON.stringify({ synthetic: true, noExternalProvider: true, changedNameBlocked: true, genericUnaffected: true, unknownNameBlocked: true, recoveryPreservesBody: true, widths: [320, 390, 1280], physicalDevices: false }, null, 2));
     console.log('message name review: guard, explanation, unknown name and recovery passed');

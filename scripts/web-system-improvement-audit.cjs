@@ -175,11 +175,10 @@ async function main() {
     check('read-only messaging retains history access', await page.getByRole('heading', { name: '보낸 내역', exact: true, level: 1 }).isVisible() && await page.getByText('수동 예약 행사 안내', { exact: true }).first().isVisible());
     const heldRow = await openCampaignDetail(page, '수동 예약 행사 안내');
     check('participant-only scope cannot run a reservation', await heldRow.getByRole('button', { name: '지금 보내기', exact: true }).evaluateAll((buttons) => buttons.every((button) => button.disabled || button.getAttribute('aria-disabled') === 'true')));
-    await page.goto(base + '/messages/compose');
-    await page.getByRole('heading', { level: 1 }).first().waitFor();
+    await page.goto(base + '/messages?send=1');
+    await page.locator('[data-sent-history]').waitFor();
     await settleVisualState(page);
-    const sendButton = page.locator('#campaign-submit');
-    check('participant scope cannot send messages', await sendButton.count() === 0 || await sendButton.isDisabled());
+    check('participant scope cannot send messages', await page.locator('[data-send-open], [data-step-dialog]').count() === 0);
     await page.setViewportSize({ width: 390, height: 844 });
     await capture('messages-no-write-390');
 

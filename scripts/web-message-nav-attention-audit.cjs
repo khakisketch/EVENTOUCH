@@ -90,7 +90,7 @@ async function main() {
     await mark(ATTENTION).waitFor();
     const tab = menuTab(page, 'messages');
     await (await openMenuPage(page, 'messages')).click();
-    await page.waitForURL(url => url.pathname.endsWith('/messages/compose'));
+    await page.waitForURL(url => url.pathname.endsWith('/messages'));
     await tab.getByRole('img', { name: ATTENTION, exact: true }).waitFor();
     assert.match(await tab.getAttribute('href'), /attention=1/);
     await tab.click();

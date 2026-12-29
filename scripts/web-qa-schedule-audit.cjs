@@ -1,5 +1,5 @@
 'use strict';
-const { setSimulate, setMessageTitle, messageStep, chooseScheduleDate, openMessageMore, openCampaignDetail, confirmMessageSend, openProgram, confirmAction } = require('./ui-journey-helpers.cjs');
+const { closeDone, confirmAction, openCampaignDetail, openProgram, openSend, pressSend, setPractice, walkSend } = require('./ui-journey-helpers.cjs');
 
 
 // Browser -> real API -> isolated PostgreSQL. Fixture records and captures are synthetic.
@@ -75,10 +75,9 @@ const snapshot = async (page, name) => {
     await manager.getByRole('button', { name: /^(검토할 것|질문 \d+개 검토)/ }).click();
     await manager.locator(`#review-question-${mine.id}`).waitFor();
     await snapshot(manager, 'operator-before-edit');
-    // The 발송 연결 띠 lives on the dedicated compose route; the 발송 관리 list at /messages has none (W14).
-    await manager.goto(`${f.baseUrl}/console/events/${f.eventId}/messages/compose`, { waitUntil: 'networkidle' });
-    // 2026-12-23 (owner 시안): without a connection the composer shows one notice line.
-    await manager.locator('#message-connection').getByText('발송 연결을 확인할 수 없습니다.', { exact: false }).waitFor();
+    // 연결이 없다는 말은 보내기의 첫 질문에서 한다.
+    await manager.goto(`${f.baseUrl}/console/events/${f.eventId}/messages`, { waitUntil: 'networkidle' });
+    await (await openSend(manager)).getByText('발송 연결이 없어 지금은 연습 기록만 남길 수 있습니다.', { exact: false }).waitFor();
     await snapshot(manager, 'schedule-before');
     // Only the author has an edit control. Approval-pending questions save directly.
     const ownRow = guest.locator('li').filter({ hasText: '나의 기존 질문' }).last();
@@ -311,45 +310,29 @@ const snapshot = async (page, name) => {
     latest.messages.unshift({ id: 'qa-audit-schedule', title: '예약 점검', status: 'SCHEDULED', channel: 'SMS', body: '{{럭키번호}}',
       scheduled: '2020-01-01T00:00:00Z', at: '2020-01-01T00:00:00Z', recipientIds: [owner.id], deliveries: [], simulate: false, attempts: 0 });
     await db.query('UPDATE event_workspaces SET payload=$2 WHERE event_id=$1', [f.eventId, latest]);
-    await manager.goto(`${f.baseUrl}/console/events/${f.eventId}/messages/compose`, { waitUntil: 'networkidle' });
     // The waiting scheduled message itself is listed on the 보낸 내역 screen, which says it must be sent by hand.
     await manager.goto(`${f.baseUrl}/console/events/${f.eventId}/messages`, { waitUntil: 'networkidle' });
     await manager.locator('#message-overdue-alert').getByText(/「지금 보내기」를 눌러야 나갑니다/).waitFor();
     const waiting = await openCampaignDetail(manager, '예약 점검');
     await snapshot(manager, 'schedule-after');
     await waiting.getByRole('button', { name: '지금 보내기', exact: true }).waitFor();
-    await manager.goto(`${f.baseUrl}/console/events/${f.eventId}/messages/compose?to=${encodeURIComponent(owner.id)}`, { waitUntil: 'networkidle' });
-    await manager.locator('#campaign-body').fill('합성 안내');
-    await setMessageTitle(manager, '새 자동 예약 검증');
-    await messageStep(manager, 3);
-    // Reopened 2026-11-23: the 예약 details is the 보낼 때 radio zone; pick 날짜·시각 지정 first.
-    await (await chooseScheduleDate(manager)).fill('2099-01-16T10:00');
-    // Reopened 2026-11-24 (owner decision 11): 미연동이면 모의 발송이 기본 켜짐이고, 모의 발송에는 실행 방식 선택이 없다.
-    await setSimulate(manager, false);
-    // Reopened 2026-11-26: the run mode is one toggle under the schedule ("자동 발송으로 바꾸기" / "직접 실행으로 바꾸기").
-    // A simulation hides it, because a simulated run is always run by hand.
-    const modeGroup = manager.locator('#campaign-schedule-mode');
-    assert.equal(await modeGroup.getAttribute('data-mode'), 'MANUAL');
-    // V3.3 결정 2 (보안): this organisation has no connection, so the automatic run is not offered; only the reason is shown.
-    assert.equal(await modeGroup.getByRole('button', { name: /자동 발송으로 바꾸기/ }).count(), 0);
-    await manager.locator('#campaign-auto-blocked-reason').waitFor();
-    await setSimulate(manager, true);
-    assert.equal(await manager.locator('#campaign-schedule-mode').count(), 0, 'simulation hides the run-mode toggle');
-    await setSimulate(manager, false);
-    assert.equal(await modeGroup.getAttribute('data-mode'), 'MANUAL', 'a real reservation stays manual');
-    await manager.locator('#campaign-submit').click();
-    await manager.getByText(/「지금 보내기」를 눌러야 나갑니다\. 그 전에 발송 연결을/).last().waitFor();
+    // 연결이 없으면 예약은 연습이 기본이다. 연습을 끄면 저절로 나가지 않는다는 것과 먼저 할 일을 누르기 전에 말한다.
+    await manager.goto(`${f.baseUrl}/console/events/${f.eventId}/messages?send=1&to=${encodeURIComponent(owner.id)}`, { waitUntil: 'networkidle' });
+    await walkSend(manager, { body: '새 예약 검증 안내', when: 'date', date: '2099-01-16', time: '10:00' });
+    await setPractice(manager, false);
+    await manager.getByText('저절로 나가지 않습니다. 정한 시각이 지나면 「지금 보내기」를 눌러 주세요. 그 전에 발송 연결도 해 두어야 합니다.', { exact: true }).waitFor();
     await snapshot(manager, 'schedule-manual-review');
     await manager.addScriptTag({ content: axeSource });
     const scheduleAxe = await manager.evaluate(async () => window.axe.run());
     assert.deepEqual(scheduleAxe.violations.filter(v => v.impact === 'serious' || v.impact === 'critical').map(v => v.id), []);
-    await confirmMessageSend(manager, '예약하기'); // the review dialog's final button (confirmLabel)
-    // 기록 이름 글자는 서버 저장이 끝나기 전에도 화면에 있어 이름만 기다리면 DB를 너무 일찍 읽는다. 저장 확인 안내를 먼저 기다린다.
-    await manager.getByText('예약했습니다. 정한 시각이 지나면', { exact: false }).first().waitFor();
-    await manager.getByText('새 자동 예약 검증', { exact: true }).first().waitFor();
+    const reserved = await pressSend(manager, '예약하기');
+    await reserved.getByText('정한 시각이 지나면 「지금 보내기」를 눌러야 나갑니다.', { exact: true }).waitFor();
+    await closeDone(manager);
     const stored = (await db.query('SELECT payload FROM event_workspaces WHERE event_id=$1', [f.eventId])).rows[0].payload;
-    assert.notEqual(stored.messages.find(item => item.title === '새 자동 예약 검증').scheduleMode, 'AUTO');
-    assert.equal(stored.messages.find(item => item.title === '새 자동 예약 검증').autoScheduleIntent, undefined);
+    const made = stored.messages.find(item => item.body === '새 예약 검증 안내');
+    assert.equal(made.status, 'SCHEDULED'); assert.equal(made.simulate, false);
+    assert.notEqual(made.scheduleMode, 'AUTO');
+    assert.equal(made.autoScheduleIntent, undefined);
     assert.equal(stored.messages.find(item => item.id === 'qa-audit-schedule').scheduleMode, undefined);
     for (const page of [guest, manager]) assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
     console.log('[qa-schedule-audit] author edit/revision, approval/rejection, response-loss replay, public privacy and schedule status passed');
