@@ -183,16 +183,25 @@
   place-content: center;
   justify-items: center;
   gap: var(--s2);
+  inline-size: 100%;
   min-block-size: 220px;
   border: 1.5px dashed var(--line-strong);
   border-radius: var(--r-card);
+  background: none;
   color: var(--muted);
+  font: inherit;
   font-size: var(--text-md);
   text-align: center;
+  cursor: pointer;
 }
 
-.drop p {
-  margin: 0;
+.drop:hover {
+  border-color: var(--ink);
+}
+
+.drop:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
 }
 
 .drop svg {

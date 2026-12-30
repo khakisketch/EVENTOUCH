@@ -116,6 +116,11 @@
    to stay the same on screen as on a phone-sized preview. */
 .el[data-edit="1"] { cursor: move; overflow: visible; }
 .el[data-edit="1"] > img, .el[data-edit="1"] > .placeholder { flex: 1; min-height: 0; }
+/* 빈 사진 칸은 누르면 바로 파일을 고른다(owner 2026-12-30). */
+.placeholder[data-press] { flex-direction: column; gap: calc(2px / var(--s)); overflow: hidden; color: var(--ink); font-size: calc(var(--text-sm) / var(--s)); line-height: 1.3; cursor: pointer; }
+.placeholder[data-press] svg { flex: none; width: calc(20px / var(--s)); height: calc(20px / var(--s)); }
+.placeholder[data-press] b { font-weight: var(--fw-strong); }
+.placeholder[data-press]:hover { filter: brightness(.94); }
 .el[data-edit="1"]:hover { outline: calc(2px / var(--s)) dashed var(--focus); outline-offset: calc(1px / var(--s)); }
 .el[data-edit="1"]:focus-visible { outline: calc(3px / var(--s)) solid var(--focus); outline-offset: calc(2px / var(--s)); }
 .el[data-selected="1"] { outline: calc(3px / var(--s)) solid var(--focus); outline-offset: calc(2px / var(--s)); }

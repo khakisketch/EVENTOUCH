@@ -19,12 +19,10 @@ type Props = {
   failed: Record<string, true>;
   /** fileIds already placed on a slide of this deck. */
   usedIds: Set<string>;
-  /** Null when the deck is locked: the panel then only lists the photos. */
-  onInsert: ((photo: SlideImageRef) => void) | null;
+  onInsert: (photo: SlideImageRef) => void;
   insertLabel: string;
-  onUpload: (() => void) | null;
+  onUpload: () => void;
   uploading: boolean;
-  uploadError: string | null;
   importHref: string;
   /** 승인한 참가자 사진(가져오기 후보). 없으면 가져오기 버튼을 그리지 않는다. */
   attendeePhotos?: AttendeePhoto[];
@@ -39,7 +37,7 @@ export type AttendeePhoto = { id: string; fileId: string; caption: string; impor
  * 07 사진 보고서의 오른쪽 「현장 사진」 판: 올리기 · 전체/선택한 사진 칩 · 출처가 보이는 사진 목록.
  * 「선택한 사진」 = 지금 이 보고서의 슬라이드에 넣은 사진. 목록의 사진을 누르면 슬라이드에 넣는다.
  */
-export default function SitePhotoPanel({ photos, sources, urls, failed, usedIds, onInsert, insertLabel, onUpload, uploading, uploadError, importHref, attendeePhotos, onImportAttendee, eventId = "" }: Props) {
+export default function SitePhotoPanel({ photos, sources, urls, failed, usedIds, onInsert, insertLabel, onUpload, uploading, importHref, attendeePhotos, onImportAttendee, eventId = "" }: Props) {
   const [filter, setFilter] = useState<"all" | "used">("all");
   const [importOpen, setImportOpen] = useState(false);
   const [picked, setPicked] = useState<string[]>([]);
@@ -67,9 +65,8 @@ export default function SitePhotoPanel({ photos, sources, urls, failed, usedIds,
     <section className={styles.panel} aria-label="현장 사진" data-site-photo-panel>
       <div className={styles.head}>
         <h3 className={styles.title}>현장 사진</h3>
-        {onUpload ? <ProductButton type="button" variant="secondary" icon={<UploadIcon />} busy={uploading} disabled={uploading} onClick={onUpload}>올리기</ProductButton> : null}
+        <ProductButton type="button" variant="secondary" icon={<UploadIcon />} busy={uploading} disabled={uploading} onClick={onUpload}>올리기</ProductButton>
       </div>
-      {uploadError ? <p className={styles.error} role="alert">{uploadError}</p> : null}
       <div className={styles.chips} role="group" aria-label="사진 거르기">
         <button type="button" className={styles.chip} aria-pressed={filter === "all"} onClick={() => setFilter("all")}>전체 {photos.length}</button>
         <button type="button" className={styles.chip} aria-pressed={filter === "used"} onClick={() => setFilter("used")}>선택한 사진 {used.length}</button>
@@ -92,14 +89,12 @@ export default function SitePhotoPanel({ photos, sources, urls, failed, usedIds,
                   <span className={styles.name}>{name}</span>
                   <span className={styles.source} data-source={sources[photo.fileId] === "ATTENDEE_PHOTO" ? "attendee" : "upload"}>{source}</span>
                 </span>
-                {placed ? <span className={styles.used}>✓ 사용 중</span> : onInsert ? <span className={styles.insert}>{insertLabel}</span> : null}
+                {placed ? <span className={styles.used}>✓ 사용 중</span> : <span className={styles.insert}>{insertLabel}</span>}
               </>
             );
             return (
               <li key={photo.fileId}>
-                {onInsert
-                  ? <button type="button" className={styles.item} aria-label={`${name} ${insertLabel}`} onClick={() => onInsert(photo)}>{body}</button>
-                  : <div className={styles.item}>{body}</div>}
+                <button type="button" className={styles.item} aria-label={`${name} ${insertLabel}`} onClick={() => onInsert(photo)}>{body}</button>
               </li>
             );
           })}

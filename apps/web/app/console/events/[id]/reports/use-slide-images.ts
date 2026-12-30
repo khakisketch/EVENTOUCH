@@ -23,11 +23,14 @@ export function useSlideImages(eventId: string, fileIds: string[], extraIds: str
   const [failed, setFailed] = useState<Record<string, true>>({});
   const requested = useRef(new Set<string>());
   const live = useRef<SlideImageUrls>({});
+  /** 행사가 바뀌거나 화면을 떠나면 하나 오른다. 그 전에 청한 그림은 받아도 쓰지 않는다. */
+  const round = useRef(0);
   const wanted = [...new Set([...fileIds, ...extraIds])];
   const key = wanted.join("|");
 
+  // 그림 목록이 바뀌어도 이미 청한 그림은 계속 받는다: 여기서 버리면 다시 청할 때가 없어 그 칸이 「불러오는 중」에 남는다.
   useEffect(() => {
-    let cancelled = false;
+    const mine = round.current;
     for (const fileId of wanted) {
       if (requested.current.has(fileId)) continue;
       requested.current.add(fileId);
@@ -36,21 +39,20 @@ export function useSlideImages(eventId: string, fileIds: string[], extraIds: str
           const response = await consoleFetch(`/api/events/${encodeURIComponent(eventId)}/files/${encodeURIComponent(fileId)}`, { cache: "no-store" });
           if (!response.ok) throw new Error("file");
           const url = URL.createObjectURL(await response.blob());
-          if (cancelled) { URL.revokeObjectURL(url); requested.current.delete(fileId); return; }
+          if (mine !== round.current) { URL.revokeObjectURL(url); return; }
           live.current[fileId] = url;
           setUrls((current) => ({ ...current, [fileId]: url }));
         } catch {
-          if (cancelled) { requested.current.delete(fileId); return; }
-          setFailed((current) => ({ ...current, [fileId]: true }));
+          if (mine === round.current) setFailed((current) => ({ ...current, [fileId]: true }));
         }
       })();
     }
-    return () => { cancelled = true; };
     // `key` stands for the id list.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [eventId, key]);
 
   useEffect(() => () => {
+    round.current += 1;
     for (const url of Object.values(live.current)) URL.revokeObjectURL(url);
     live.current = {};
     requested.current.clear();

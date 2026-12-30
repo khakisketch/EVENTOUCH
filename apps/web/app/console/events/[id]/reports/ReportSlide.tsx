@@ -7,6 +7,7 @@ import {
 } from "../../../../../lib/report-slides.cjs";
 import { elementLabel, fillsSlide, ordered, saysNothing, type Handle } from "../../../../../lib/report-slide-model.cjs";
 import { ROUND_CORNER, SHAPE_PATHS } from "../../../../../lib/slide-shapes.cjs";
+import { ImageToolIcon } from "./SlideToolIcons";
 import type { SlideImageUrls } from "./use-slide-images";
 import styles from "./report-slide.module.css";
 
@@ -24,7 +25,7 @@ export type ElementInteraction = {
   onKeyDown: (event: KeyboardEvent<HTMLElement>, element: ReportElement) => void;
   onFocus: (element: ReportElement) => void;
   onOpen: (element: ReportElement) => void;
-  /** 한 번 누름(끌었는지는 부르는 쪽이 안다). 비어 있는 사진 칸이 바로 열리게 한다. */
+  /** 한 번 누름(끌었는지는 부르는 쪽이 안다). 비어 있는 사진 칸이 바로 파일을 고르게 한다. */
   onPress?: (element: ReportElement) => void;
 };
 
@@ -69,6 +70,9 @@ export function SlideFrame({ ratio, children, className }: { ratio: string; chil
 }
 
 const HANDLES: Handle[] = ["nw", "ne", "sw", "se"];
+
+/** 빈 사진 칸에 따로 붙인 이름이 없을 때의 이름(report-slide-layout.cjs). */
+const PLAIN_SLOT = "사진 넣기";
 
 function boxStyle(element: ReportElement): CSSProperties {
   const style = element.style ?? {};
@@ -159,7 +163,13 @@ function ElementView({ element, pageNumber, mode, imageUrls, failedImages, inter
     body = url
       // eslint-disable-next-line @next/next/no-img-element
       ? <img src={url} alt={element.alt || element.label || ref?.name || (element.asset ? "MAI Partners" : "슬라이드 이미지")} data-fit={element.fit ?? "cover"} data-asset={element.asset ? 1 : undefined} data-whole={fillsSlide(element) ? 1 : undefined} draggable={false} />
-      : <div className={styles.placeholder}>{ref ? (failed ? "이미지를 불러오지 못했습니다" : "이미지를 불러오는 중") : (element.label ?? "사진 넣기")}</div>;
+      : edit && !ref ? (
+        <div className={styles.placeholder} data-press="">
+          <ImageToolIcon />
+          {element.label && element.label !== PLAIN_SLOT ? <span>{element.label}</span> : null}
+          <b>사진 올리기</b>
+        </div>
+      ) : <div className={styles.placeholder}>{ref ? (failed ? "이미지를 불러오지 못했습니다" : "이미지를 불러오는 중") : (element.label ?? PLAIN_SLOT)}</div>;
   }
 
   const common = {

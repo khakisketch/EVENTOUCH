@@ -10,7 +10,7 @@ const axeSource = require('axe-core').source;
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
-const { PAGE_NUMBER, deckFile, line, run, words } = require('../tests/helpers/deck-file.cjs');
+const { PAGE_NUMBER, bullet, deckFile, line, run, words } = require('../tests/helpers/deck-file.cjs');
 const { floorplanPng } = require('../tests/helpers/floorplan-image.cjs');
 const { atStep, closeStep, pickMenu, pressStep, printedDeckText, reportBar, settleLayout } = require('./ui-journey-helpers.cjs');
 
@@ -29,16 +29,74 @@ async function placeDeck(page, where) {
   await page.locator('[data-step-dialog]').waitFor({state:'detached',timeout:60000});
 }
 
+const railOf = (page) => page.getByRole('navigation',{name:'슬라이드 목록'}).getByRole('listitem');
+const stageOf = (page) => page.locator('section[aria-label*="쪽 "]');
+const workspaceOf = async (f) => (await f.harness.database.query('SELECT payload FROM event_workspaces WHERE event_id=$1',[f.eventId])).rows[0].payload;
+
+// 2026-12-30 owner: 회색 사진 칸은 누르면 바로 파일을 고르고 사진은 누른 그 칸에 들어간다. Del은 고른 것을, 고른 것이 없으면 지금 쪽을 지운다.
+async function pressToFillAndDelete(page, f) {
+  const slides = railOf(page), cells = stageOf(page).locator('[data-kind="image"][data-edit]');
+  const open = (name) => slides.filter({hasText:name}).first().getByRole('button').first().click();
+  const choose = async (press) => {
+    const [chooser] = await Promise.all([page.waitForEvent('filechooser'),press()]);
+    await chooser.setFiles({name:'synthetic.png',mimeType:'image/png',buffer:floorplanPng()});
+  };
+  const known = (await workspaceOf(f)).evidencePhotos?.length ?? 0;
+  // 첫 그림이 늦게 와도, 그사이 다른 칸에 올린 그림 때문에 버려지지 않는다.
+  let release; const late = new Promise((resolve) => { release = resolve; }); let held = false;
+  const files = /\/files\/[^?]+$/;
+  await page.route(files, async (route) => { if (route.request().method()==='GET' && !held) { held = true; await late; } await route.continue(); });
+  await open('메인 무대');
+  await choose(() => cells.nth(1).click());
+  await cells.nth(1).getByText('이미지를 불러오는 중').waitFor();
+  await choose(() => page.getByRole('button',{name:'사진',exact:true}).click());
+  await cells.nth(0).locator('img').waitFor();
+  release();
+  await cells.nth(1).locator('img').waitFor();
+  await page.unroute(files);
+  assert.deepEqual(await cells.evaluateAll((all) => all.map((cell) => cell.textContent.includes('사진 올리기'))),[false,false,true,true,false],'the pressed box, then the first empty one');
+  // 그 구역의 현장 사진으로 남는다. 구역이 없는 쪽의 그림은 현장 사진이 아니다.
+  await open('키 비주얼');
+  await choose(() => cells.nth(0).click());
+  await cells.nth(0).locator('img').waitFor();
+  assert.deepEqual((await workspaceOf(f)).evidencePhotos.slice(known).map((photo) => photo.section),['STAGE','STAGE']);
+
+  await open('메인 무대');
+  const texts = stageOf(page).locator('[data-kind="text"]'), many = await texts.count();
+  await texts.nth(1).click();
+  await page.getByRole('complementary').getByRole('button',{name:'맨 앞',exact:true}).focus();
+  await page.keyboard.press('Delete');
+  await texts.nth(many-1).waitFor({state:'detached'});
+  await page.keyboard.press('Control+z');
+  await texts.nth(many-1).waitFor();
+  await texts.nth(1).click();
+  await page.getByRole('textbox',{name:'내용'}).press('Delete');
+  assert.equal(await texts.count(),many,'inside the words, Delete belongs to the words');
+
+  const pages = await slides.count();
+  await open('키 비주얼');
+  await page.keyboard.press('Delete');
+  await (await atStep(page,'confirm')).getByRole('heading',{name:/^3쪽 키 비주얼 슬라이드를 지울까요\?$/}).waitFor();
+  await page.keyboard.press('Delete');
+  await pressStep(page,'confirm','지우기');
+  await slides.nth(pages-1).waitFor({state:'detached'});
+  await page.waitForFunction(() => document.activeElement?.getAttribute('aria-current')==='true');
+  await page.keyboard.press('Control+z');
+  await slides.nth(pages-1).waitFor();
+  assert.equal(await slides.count(),pages);
+  await slides.first().getByRole('button').first().click();
+}
+
 // 2026-12-30 owner: 가지고 있는 PPT를 보고서에 올려 글을 고친다. 합성 PPT 하나를 올리고, 고치고, 저장하고, PDF로 뽑는 데까지 해 본다.
 async function uploadedDeckKeepsItsWords(page, f, reportId, axe) {
-  const slides = page.getByRole('navigation',{name:'슬라이드 목록'}).getByRole('listitem');
+  const slides = railOf(page);
   const before = await slides.count();
   const pages = await pickDeck(page, deckFile([
     { shapes: words(2,[60,40,600,50],line(run('합성 결과 요약',28,true)),{title:true}) + words(3,[60,120,500,40],line(run('신청 482명',20),run(' · 입장 431명',20)))
-      + words(4,[700,200,160,40],line(run('돌린 글',20)),{turn:90}) + words(5,[840,490,80,30],line(PAGE_NUMBER)) },
+      + words(4,[700,200,160,40],line(run('돌린 글',20)),{turn:90}) + words(5,[840,490,80,30],line(PAGE_NUMBER)) + words(6,[60,200,500,40],bullet(run('\t탭으로 벌린 줄',20))) },
     { shapes: words(2,[60,40,600,50],line(run('숨긴 쪽',28)),{title:true}), hidden:true },
     { shapes: words(2,[60,40,600,50],line(run('빼는 쪽',28)),{title:true}) },
-  ]));
+  ],{ master:words(9,[60,490,80,30],line(PAGE_NUMBER)) }));
   assert.equal(await pages.getByRole('checkbox').count(),2,'a page hidden in PowerPoint is not offered');
   await pages.getByRole('checkbox',{name:/^2쪽/}).uncheck();
   await pages.getByRole('heading',{name:'이 1쪽을 보고서에 넣을까요?'}).waitFor();
@@ -62,23 +120,38 @@ async function uploadedDeckKeepsItsWords(page, f, reportId, axe) {
   await page.getByRole('textbox',{name:'내용'}).fill('신청 482명 · 입장 445명');
   await page.getByRole('button',{name:'수정 저장',exact:true}).click();
   await reportBar(page).getByText('저장됨',{exact:true}).waitFor();
-  const saved = (await f.harness.database.query('SELECT payload FROM event_workspaces WHERE event_id=$1',[f.eventId])).rows[0].payload.reports.find((item)=>item.id===reportId).slides[1];
+  const saved = (await workspaceOf(f)).reports.find((item)=>item.id===reportId).slides[1];
   const [picture,...texts] = saved.elements;
-  assert.deepEqual(texts.map((item)=>item.text),['합성 결과 요약','신청 482명 · 입장 445명','{{page}}'],'the turned words stay in the picture');
+  assert.deepEqual(texts.map((item)=>item.text),['{{page}}','합성 결과 요약','신청 482명 · 입장 445명','{{page}}','•','탭으로 벌린 줄'],'the turned words stay in the picture, and a number from the slide master is a number too');
   const { rows:[file] } = await f.harness.database.query('SELECT content_type, width_px, height_px FROM stored_files WHERE id=$1 AND event_id=$2',[picture.imageRef.fileId,f.eventId]);
   assert.match(file.content_type,/^image\//); assert.ok(Math.abs(file.width_px/file.height_px-16/9)<0.01,'the page itself is stored as one picture');
   const printed = await printedDeckText(page);
-  assert.match(printed,/신청 482명 · 입장 445명\s*2/,'the PDF has the new words, and the number of the place the page now has');
+  assert.match(printed,/2\s*합성 결과 요약\s*신청 482명 · 입장 445명\s*2/,'the PDF has the new words, and the number of the place the page now has');
   assert.doesNotMatch(printed,/431명|빼는 쪽|숨긴 쪽/);
 
-  // 통째로 바꾼 뒤에도 되돌리면 슬라이드와 문서 비율이 함께 돌아온다.
+  // 올린 쪽은 어디를 눌러도 바탕 그림이 골라진다. Del은 그 그림이 아니라 쪽을 지울지 묻고, 그림만 지우는 길도 준다.
+  const elements = stageOf(page).locator('[data-el-id]'), all = await elements.count();
+  const sheet = stageOf(page).locator('[data-mode="edit"]'), {width,height} = await sheet.boundingBox();
+  await sheet.click({position:{x:width*0.5,y:height*0.7}});
+  await page.keyboard.press('Delete');
+  await pressStep(page,'confirm','바탕 그림만 지우기');
+  await elements.nth(all-1).waitFor({state:'detached'});
+  assert.equal(await slides.count(),before+1);
+  await page.keyboard.press('Control+z');
+  await elements.nth(all-1).waitFor();
+
+  // 통째로 바꾸고 저장한 뒤에도 되돌리면 슬라이드와 문서 비율이 함께 돌아오고, 다시 실행하면 함께 간다.
   await pickDeck(page, deckFile([{shapes:words(2,[60,40,500,50],line(run('옛 비율',28)),{title:true})}],{width:720}));
   await placeDeck(page,'swap');
   assert.equal(await slides.count(),1);
   await page.getByRole('radio',{name:'표준형 4:3',checked:true}).waitFor();
-  await page.getByRole('button',{name:'되돌리기',exact:true}).click();
-  await page.getByRole('radio',{name:'가로형 16:9',checked:true}).waitFor();
-  assert.equal(await slides.count(),before+1);
+  await page.getByRole('button',{name:'수정 저장',exact:true}).click();
+  await reportBar(page).getByText('저장됨',{exact:true}).waitFor();
+  for (const [step,shape,count] of [['되돌리기','가로형 16:9',before+1],['다시 실행','표준형 4:3',1],['되돌리기','가로형 16:9',before+1]]) {
+    await page.getByRole('button',{name:step,exact:true}).click();
+    await page.getByRole('radio',{name:shape,checked:true}).waitFor();
+    assert.equal(await slides.count(),count);
+  }
 }
 
 async function main() {
@@ -135,6 +208,7 @@ async function main() {
       assert.deepEqual(await page.evaluate(async()=>(await window.axe.run({ exclude: [['[data-slide-frame]']] })).violations.filter(v=>['serious','critical'].includes(v.impact)).map(v=>v.id)),[]);
       if(width!==320) await page.screenshot({path:path.join(out,`scope-${width}.png`),fullPage:true});
     }
+    await pressToFillAndDelete(page,f);
     await uploadedDeckKeepsItsWords(page,f,report.id,()=>page.evaluate(async()=>(await window.axe.run('[data-step-dialog]',{exclude:[['[data-slide-frame]']]})).violations.filter(v=>['serious','critical'].includes(v.impact)).map(v=>v.id)));
     assert.deepEqual(errors,[]);
     console.log('Report export scope audit passed');

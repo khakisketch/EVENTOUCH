@@ -43,8 +43,11 @@
 .thumbLabel { grid-column: 2; font-size: var(--text-xs); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .stage { display: grid; gap: var(--s2); min-width: 0; }
-.canvasWrap { border: 1px solid var(--line); background: var(--surface-muted); border-radius: var(--radius-small); overflow: hidden; min-width: 0; user-select: none; }
+.canvasWrap { position: relative; border: 1px solid var(--line); background: var(--surface-muted); border-radius: var(--radius-small); overflow: hidden; min-width: 0; user-select: none; }
 .canvasWrap:focus { outline: none; }
+/* 올리는 중과 까닭은 화면 바로 위에 보인다. 오른쪽 칸 맨 아래에 있으면 못 보고 지나친다(owner 2026-12-29). */
+.uploading { position: absolute; z-index: 2; inset-block-start: var(--s3); inset-inline: 0; width: fit-content; max-width: calc(100% - 2 * var(--s3)); margin: 0 auto; padding: var(--s2) var(--s4); border-radius: 999px; background: var(--ink); color: var(--paper); font-size: var(--text-sm); }
+.problem { margin: 0; padding: var(--s2) var(--s3); border: 1px solid var(--danger-line); border-radius: var(--radius-small); background: var(--danger-soft); color: var(--danger); font-size: var(--text-sm); }
 
 .panel { display: grid; gap: var(--s3); min-width: 0; padding: var(--s3); border: 1px solid var(--line); border-radius: var(--radius-small); background: var(--paper); }
 .panelTitle { margin: 0; font-weight: var(--fw-strong); overflow-wrap: anywhere; }
@@ -115,10 +118,9 @@
   .thumbs { flex-direction: column; overflow-x: visible; overflow-y: auto; max-height: 70vh; }
   .thumbs > li { width: auto; }
   /* 시안 07: 보기 화면은 큰 슬라이드 아래에 가로 필름 띠. */
-  .workbench[data-readonly="true"] { grid-template-columns: minmax(0, 1fr) 300px; }
-  .workbench[data-readonly="true"] .stage { grid-column: 1; grid-row: 1; }
-  .workbench[data-readonly="true"] .rail { grid-column: 1; grid-row: 2; }
-  .workbench[data-readonly="true"] > aside { grid-column: 2; grid-row: 1 / span 2; padding: 0; border: 0; background: none; }
+  .workbench[data-readonly="true"] { grid-template-columns: minmax(0, 1fr); }
+  .workbench[data-readonly="true"] .stage { grid-row: 1; width: min(100%, 110vh); margin-inline: auto; }
+  .workbench[data-readonly="true"] .rail { grid-row: 2; }
   .workbench[data-readonly="true"] .thumbs { flex-direction: row; overflow-x: auto; overflow-y: visible; max-height: none; }
   .workbench[data-readonly="true"] .thumbs > li { width: 176px; }
 }

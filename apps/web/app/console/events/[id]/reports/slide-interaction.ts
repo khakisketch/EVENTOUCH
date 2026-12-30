@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState, type KeyboardEvent, type PointerEvent } from "react";
-import { moveRect, resizeRect, type Handle, type Rect } from "../../../../../lib/report-slide-model.cjs";
+import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type RefObject } from "react";
+import { fillsSlide, moveRect, resizeRect, type Handle, type Rect } from "../../../../../lib/report-slide-model.cjs";
+import type { ReportSlide } from "../../../../../lib/report-slides.cjs";
 
 // 슬라이드 위 요소를 끌어 옮기고 크기를 바꾸는 손동작: 사진 보고서 편집기와 전광판 장면 편집기가 같이 쓴다.
 
@@ -49,6 +50,38 @@ export function arrowDelta(event: KeyboardEvent<HTMLElement>, step: number, shif
     case "ArrowDown": return [0, amount];
     default: return null;
   }
+}
+
+/** 글이나 값을 적는 칸. 여기서 누른 지우기 키는 그 칸의 것이다. */
+const WRITING = "input, textarea, select, [contenteditable]";
+
+/**
+ * Delete·Backspace를 편집기 어디에서 눌러도 받는다: 요소를 고른 뒤 오른쪽 판의 버튼을 눌러 초점이 옮겨 가도 고른 것이 지워진다.
+ * 글을 적는 중이거나, 초점이 편집기 밖에 있거나, 위에 다른 창이 떠 있으면 듣지 않는다. from = 누를 때 초점이 있던 곳.
+ */
+export function useDeleteKey(root: RefObject<HTMLElement | null>, active: boolean, onDelete: (from: Element) => void) {
+  const drop = useRef(onDelete);
+  drop.current = onDelete;
+  useEffect(() => {
+    if (!active) return;
+    const press = (event: globalThis.KeyboardEvent) => {
+      const [box, from] = [root.current, event.target];
+      if ((event.key !== "Delete" && event.key !== "Backspace") || event.repeat || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
+      if (!box || !(from instanceof Element) || !(from === document.body || box.contains(from)) || from.closest(WRITING)) return;
+      if ([...document.querySelectorAll('[aria-modal="true"]')].some((dialog) => !dialog.contains(box))) return;
+      event.preventDefault();
+      drop.current(from);
+    };
+    window.addEventListener("keydown", press);
+    return () => window.removeEventListener("keydown", press);
+  }, [root, active]);
+}
+
+/** 그 자리에 놓여 있는 사진 칸(끌어온 사진이 들어갈 곳). 올린 쪽의 바탕 그림과 기본 로고는 사진 칸이 아니다. */
+export function photoCellAt(at: Element | null, slide: ReportSlide | undefined): string | null {
+  const id = at?.closest<HTMLElement>("[data-edit]")?.dataset.elId;
+  const element = slide?.elements?.find((item) => item.id === id);
+  return element?.kind === "image" && !element.asset && !fillsSlide(element) ? element.id : null;
 }
 
 /** 좁은 화면(휴대폰)이면 true: 편집 대신 미리보기만 보여 준다. */

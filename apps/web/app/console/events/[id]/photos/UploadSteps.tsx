@@ -14,7 +14,7 @@ import { useRunCommand } from "../live-board/use-run-command";
 import { FILE_MAX, SECTIONS, countWords, fileProblem, photoType, photosIn, sectionName, uploadedWords, type FieldFacts, type Section } from "./photo-model";
 import styles from "./photos.module.css";
 
-/** 구역을 이미 아는 채로(사진을 끌어 놓았을 때) 시작할 수도 있다. */
+/** 구역을 이미 아는 채로(빈 칸을 눌러 골랐거나 사진을 끌어 놓았을 때) 시작할 수도 있다. */
 export type UploadAt = { section: Section | null; files: File[] };
 /** id는 올리기 요청의 번호이기도 하다: 다시 올려도 같은 사진이 두 번 저장되지 않는다. */
 type Pick = { id: string; file: File; url: string; /** 이 파일을 올릴 수 없는 까닭. */ problem: string; /** 서버에 올라간 파일. */ fileId: string; done: boolean; /** 방금 올리지 못한 까닭. */ error: string };
@@ -129,7 +129,7 @@ export default function UploadSteps({ eventId, facts, start, onClose, onChanged,
     back = () => setStep("where");
   } else if (step === "check") {
     question = good.length ? `「${name}」에 ${many(good.length)}을 올릴까요?` : "올릴 수 있는 사진이 없습니다";
-    sub = good.length ? "작성 중인 보고서의 그 구역 슬라이드에도 들어갑니다." : "아래 까닭을 보고 다른 사진을 골라 주세요.";
+    sub = good.length ? "작성 중인 보고서의 그 구역 슬라이드에도 들어갑니다." : "아래 이유를 보고 다른 사진을 골라 주세요.";
     primary = good.length ? { label: "올리기", onPress: () => void go() } : { label: "다른 사진 고르기", onPress: choose };
     secondary = good.length ? { label: "사진 더 고르기", onPress: choose } : undefined;
     back = () => setStep("where");
@@ -153,7 +153,7 @@ export default function UploadSteps({ eventId, facts, start, onClose, onChanged,
           onPress={() => { setSection(key); if (picks.length) setStep("check"); else { setStep("choose"); choose(); } }} />
       )) : null}
       {step === "choose" ? (
-        <div className={styles.drop} onDragOver={(moved) => moved.preventDefault()} onDrop={(moved) => { moved.preventDefault(); add([...moved.dataTransfer.files]); }}><ImageIcon /><p>사진을 여기에 끌어 놓아도 됩니다.</p></div>
+        <button type="button" className={styles.drop} onClick={choose} onDragOver={(moved) => moved.preventDefault()} onDrop={(moved) => { moved.preventDefault(); add([...moved.dataTransfer.files]); }}><ImageIcon /><span>여기를 누르거나 사진을 끌어 놓으세요.</span></button>
       ) : null}
       {(step === "check" || running) && good.length ? (
         <ul className={styles.picks} aria-label="고른 사진">

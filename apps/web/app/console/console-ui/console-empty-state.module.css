@@ -14,6 +14,10 @@
   overflow-wrap: anywhere;
 }
 
+.empty[data-press] { inline-size: 100%; font: inherit; cursor: pointer; }
+.empty[data-press]:hover { border-color: var(--ink); background: var(--surface-muted); }
+.empty[data-press]:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+
 .empty[data-console-empty="filtered"] {
   border-style: solid;
   border-color: var(--line);

@@ -2,7 +2,7 @@
 
 // 현장 사진(시안 17): 우리가 찍은 사진을 구역별로 올린다. 올리면 작성 중인 보고서의 그 구역 슬라이드에도 들어간다.
 
-import { useState, type DragEvent } from "react";
+import { useRef, useState, type DragEvent } from "react";
 import ProductButton from "../../../../ui/ProductButton";
 import { canWriteEvent } from "../../../../../lib/event-capabilities";
 import ConsoleEmptyState from "../../../console-ui/ConsoleEmptyState";
@@ -41,6 +41,7 @@ function Ready({ eventId, data, stale, reload }: { eventId: string; data: Extrac
   const [at, setAt] = useState<PhotoAt | null>(null);
   const [upload, setUpload] = useState<UploadAt | null>(null);
   const [over, setOver] = useState(false);
+  const field = useRef<HTMLInputElement>(null);
   const [done, setDone] = useState("");
   const [problem, setProblem] = useState("");
   const [packing, setPacking] = useState(false);
@@ -88,6 +89,8 @@ function Ready({ eventId, data, stale, reload }: { eventId: string; data: Extrac
             return <button key={key} type="button" aria-pressed={key === section} data-section={key} onClick={() => pick(key)}><span>{title}</span><b data-empty={held ? undefined : ""}>{countWords(held)}</b></button>;
           })}
         </div>
+        <input ref={field} type="file" hidden multiple accept="image/png,image/jpeg,image/webp" aria-label={`${name}에 올릴 사진 고르기`}
+          onChange={(event) => { const files = [...(event.target.files ?? [])]; event.target.value = ""; if (files.length) start({ section, files }); }} />
         <section className={styles.block} aria-labelledby="field-photos-title" data-over={over || undefined} {...drop}>
           <div className={styles.head}>
             <h2 id="field-photos-title">{name}</h2>
@@ -105,7 +108,7 @@ function Ready({ eventId, data, stale, reload }: { eventId: string; data: Extrac
                 </li>
               ))}
             </ul>
-          ) : <ConsoleEmptyState icon={<ImageIcon />} title="이 구역에는 아직 사진이 없습니다" description={canEdit ? "「사진 올리기」를 누르거나 사진을 여기에 끌어 놓으세요." : undefined} />}
+          ) : <ConsoleEmptyState icon={<ImageIcon />} title="이 구역에는 아직 사진이 없습니다" description={canEdit ? "여기를 눌러 사진을 고르거나 끌어 놓으세요." : undefined} onPress={canEdit ? () => field.current?.click() : undefined} />}
           {photos.length > shown.limit ? <ProductButton type="button" variant="secondary" className={styles.next} onClick={shown.more}>{`${(photos.length - shown.limit).toLocaleString("ko-KR")}장 더 보기`}</ProductButton> : null}
         </section>
       </div>

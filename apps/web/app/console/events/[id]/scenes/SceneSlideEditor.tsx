@@ -25,7 +25,7 @@ import ReportSlide, { SlideFrame, type ElementInteraction } from "../reports/Rep
 import ShapePicker from "../reports/ShapePicker";
 import SlideElementFields, { Swatches } from "../reports/SlideElementFields";
 import { ImageToolIcon, PaletteToolIcon, RedoToolIcon, ShapeToolIcon, TextToolIcon, UndoToolIcon } from "../reports/SlideToolIcons";
-import { arrowDelta, beginElementDrag, useNarrow } from "../reports/slide-interaction";
+import { arrowDelta, beginElementDrag, photoCellAt, useDeleteKey, useNarrow } from "../reports/slide-interaction";
 import { usePictureDrop } from "../reports/use-picture-drop";
 import { useTextFit } from "../reports/use-text-fit";
 import editorStyles from "../reports/report-slide-editor.module.css";
@@ -86,6 +86,7 @@ export default function SceneSlideEditor({ eventId, draft, onDraft, context, use
   const [, bump] = useState(0);
   const historyRef = useRef<History<SceneDraft>>(createHistory<SceneDraft>());
   const draftRef = useRef(draft);
+  const rootRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLDivElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const logoInput = useRef<HTMLInputElement>(null);
@@ -113,7 +114,8 @@ export default function SceneSlideEditor({ eventId, draft, onDraft, context, use
     draftRef.current = { ...draftRef.current, slide: next };
     onDraft(draftRef.current);
   });
-  usePictureDrop(editing && !picking && !logoFile && !blocked, (file) => void upload(file, selected?.kind === "image" && !selected.imageRef ? selected.id : null));
+  usePictureDrop(editing && !picking && !logoFile && !blocked, (file, at) => void upload(file, photoCellAt(at, slide) ?? (selected?.kind === "image" && !selected.imageRef ? selected.id : null)));
+  useDeleteKey(rootRef, editing, () => { if (selected) dropElement(selected.id); });
   // 다른 장면으로 넘어간 뒤 끝난 올리기가 그 장면을 덮어쓰지 않게 한다.
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   useEffect(() => () => { if (logoFile) URL.revokeObjectURL(logoFile.url); }, [logoFile]);
@@ -294,9 +296,6 @@ export default function SceneSlideEditor({ eventId, draft, onDraft, context, use
       const [dx, dy] = delta;
       const rect = { x: element.x, y: element.y, w: element.w, h: element.h };
       applySlide(event.altKey ? fit.sized(slide, element.id, resizeRect(rect, "se", dx, dy), "se") : updateElement(slide, element.id, moveRect(rect, dx, dy)), `key-${element.id}`);
-    } else if (event.key === "Delete" || event.key === "Backspace") {
-      event.preventDefault();
-      dropElement(element.id);
     } else if (event.key === "Enter") {
       event.preventDefault();
       openElement(element);
@@ -333,7 +332,7 @@ export default function SceneSlideEditor({ eventId, draft, onDraft, context, use
 
   return (
     <>
-    <div className={editorStyles.editor} onKeyDown={onEditorKeyDown} data-scene-editor>
+    <div className={editorStyles.editor} ref={rootRef} onKeyDown={onEditorKeyDown} data-scene-editor>
       <div className={editorStyles.toolbar} role="toolbar" aria-label="장면 도구">
         <div className={editorStyles.toolGroup} role="group" aria-label="넣기">
           <ProductButton type="button" variant="ghost" icon={<TextToolIcon />} title="글상자 넣기" aria-label="글상자 넣기" disabled={full} onClick={() => addNew("text", { style: { size: 56, weight: 800, color: ink } }, "글상자")}>글상자</ProductButton>
@@ -361,13 +360,13 @@ export default function SceneSlideEditor({ eventId, draft, onDraft, context, use
 
       <div className={styles.workbench}>
         <section className={editorStyles.stage} aria-label="장면 화면">
-          {problem ? <p className={styles.problem} role="alert">{problem}</p> : null}
-          <div className={`${editorStyles.canvasWrap} ${styles.canvas}`} ref={canvasRef} tabIndex={-1}
-            onPointerDown={(event) => { if (event.target === event.currentTarget) setSelectedId(null); }}>
+          {problem ? <p className={editorStyles.problem} role="alert">{problem}</p> : null}
+          <div className={editorStyles.canvasWrap} ref={canvasRef} tabIndex={-1}
+            onPointerDown={(event) => { if (!(event.target as Element).closest("[data-edit]")) setSelectedId(null); }}>
             <SlideFrame ratio="16:9">
               <ReportSlide slide={slide} pageNumber={1} mode="edit" imageUrls={imageUrls} interaction={interaction} renderLive={renderLive} plain showEmptyFrames fallbackBackground="#1b2a4a" />
             </SlideFrame>
-            {uploading ? <p className={styles.uploading} role="status">사진을 올리고 있습니다…</p> : null}
+            {uploading ? <p className={editorStyles.uploading} role="status">사진을 올리고 있습니다…</p> : null}
           </div>
           {!slide.elements?.length ? <p className={editorStyles.note} role="note">비어 있는 장면입니다. 위의 글상자·사진·도형 버튼으로 채우세요.</p> : null}
           <p className={editorStyles.help}>

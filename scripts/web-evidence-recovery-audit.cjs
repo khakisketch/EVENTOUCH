@@ -65,6 +65,17 @@ async function main() {
     };
 
     await open();
+    await flow('빈 구역의 상자를 눌러도 바로 사진을 고르고, 그 구역에 올릴지 묻는다', async () => {
+      await look('empty');
+      const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: /^이 구역에는 아직 사진이 없습니다/u }).click()]);
+      await chooser.setFiles([{ name: '현장-상자.png', mimeType: 'image/png', buffer: png }]);
+      await popup.getByRole('heading', { name: '「공간 구성」에 1장을 올릴까요?' }).waitFor();
+      await popup.getByRole('button', { name: '닫기', exact: true }).first().click();
+      await press('그만두기');
+      await popup.waitFor({ state: 'detached' });
+      assert.deepEqual([uploads, (await photos()).length], [0, 0]);
+    });
+
     await flow('구역을 누르면 바로 사진을 고르고, 고른 사진을 본 뒤에만 올라간다', async () => {
       await choose('SPACE', ['현장-하나.png', '현장-둘.png']);
       assert.equal(uploads, 0, 'choosing alone uploads nothing');
