@@ -310,7 +310,8 @@ async function handleApi(req, res, store, urlPath, security = {}) {
       if (!eventId) return err(res, 404, '요청한 행사를 찾을 수 없습니다');
       if (!screenId) return err(res, 404, '이 스크린을 찾을 수 없습니다');
       await access.authorize({ account, eventId, command: 'screen.read', forWrite: false });
-      const envelope = await require('./commands/screens').createScreenReads(database).readScreenView({ eventId, screenId, account });
+      const ifVersion = new URL(req.url, 'http://localhost').searchParams.get('ifVersion') || '';
+      const envelope = await require('./commands/screens').createScreenReads(database).readScreenView({ eventId, screenId, account, ifVersion });
       stampOrg(res, account);
       return sendJson(res, 200, envelope);
     } catch (error) {

@@ -349,13 +349,26 @@ async function requireScreenOperator(client, account, row) {
   }
 }
 
+// 화면에 띄운 것의 이름만 고른다. 「라이브 화면」은 이것으로 TV마다 무엇이 나오는지 적는다(바뀔 때마다 행사 전체를 읽지 않게).
+function shownNames(workspace, displays) {
+  const ids = new Set(displays.flatMap((display) => [display.moduleId, display.programId, display.noticeId, display.sceneId, display.rouletteId, ...list(display.noticeIds)]).filter(Boolean).map(String));
+  const pick = (key, ...fields) => list(workspace[key])
+    .filter((item) => item && typeof item === 'object' && (ids.has(String(item.id)) || ids.has(String(item.moduleId || ''))))
+    .map((item) => Object.fromEntries(['id', ...fields].map((field) => [field, String(item[field] || '')])));
+  const one = (key, field) => ({ [field]: String((workspace[key] && workspace[key][field]) || '') });
+  return {
+    modules: pick('modules', 'title'), drawPrograms: pick('drawPrograms', 'name', 'moduleId'), notices: pick('notices', 'title'),
+    roulettes: pick('roulettes', 'name'), screenScenes: pick('screenScenes', 'title'), rouletteConfig: one('rouletteConfig', 'name'), voteConfig: one('voteConfig', 'title'),
+  };
+}
+
 // 콘솔 목록 읽기: 스크린 설정 + 마지막 통신. 운영자만(AGENCY 또는 이 행사 멤버십이 있는 MANAGER).
 function createScreenReads(database) {
   async function readScreens({ eventId, account }) {
     if (!account || !account.id) throw failure(401, '로그인이 필요합니다');
     return database.transaction(async (client) => {
       const found = await client.query(
-        `SELECT e.id, e.slug, w.payload AS workspace_payload
+        `SELECT e.id, e.slug, e.payload->>'name' AS name, w.payload AS workspace_payload
            FROM events e JOIN event_workspaces w ON w.event_id = e.id WHERE e.id = $1`,
         [String(eventId)]
       );
@@ -390,8 +403,11 @@ function createScreenReads(database) {
       });
       const stored = workspace.screenPublic && typeof workspace.screenPublic === 'object' && !Array.isArray(workspace.screenPublic) ? workspace.screenPublic : {};
       const screenPublic = { name: 'none', company: false, confirmedAt: null, confirmedBy: null, revision: 0, ...stored };
+      const display = workspace.display && typeof workspace.display === 'object' && !Array.isArray(workspace.display) ? workspace.display : {};
       return {
-        screens, screenPublic, main: mainScreenPresence(row.slug), serverTimeMs: nowMs, connectedWithinMs: PRESENCE_CONNECTED_MS,
+        event: { name: String(row.name || ''), slug: row.slug },
+        screens, screenPublic, main: { ...mainScreenPresence(row.slug), display }, serverTimeMs: nowMs, connectedWithinMs: PRESENCE_CONNECTED_MS,
+        names: shownNames(workspace, [display, ...screens.map((screen) => (screen.content && screen.content.display) || {})]),
         // TV에서 여는 주소. 공개 주소를 정하지 않은 서버면 null이고, 콘솔은 지금 열린 주소를 쓴다.
         publicBase: publicOrigin(),
       };
@@ -399,18 +415,20 @@ function createScreenReads(database) {
   }
   // 운영자가 한 스크린이 지금 받는 봉투를 그대로 본다. 토큰이 없고 해시도 읽지 않으며, 장면은 공개 투영(createEventView)을 그대로 쓴다.
   // 해제·삭제된 스크린은 404, 종료·보관된 행사는 410(주소가 받는 것과 같다).
-  async function readScreenView({ eventId, screenId, account }) {
+  // ifVersion = 이미 받은 봉투의 v. 행사가 그 판 그대로면 행사 내용을 읽지 않고 「그대로」라고만 답한다(bootstrap의 ifVersion과 같다).
+  async function readScreenView({ eventId, screenId, account, ifVersion = '' }) {
     if (!account || !account.id) throw failure(401, '로그인이 필요합니다');
     return database.transaction(async (client) => {
       const found = await client.query(
         `SELECT e.id AS event_id, e.id, e.slug, e.payload AS event_payload, e.revision AS er,
-                w.payload AS workspace_payload, w.revision AS wr
+                CASE WHEN e.revision || '.' || w.revision = $2 THEN NULL ELSE w.payload END AS workspace_payload, w.revision AS wr
            FROM events e JOIN event_workspaces w ON w.event_id = e.id WHERE e.id = $1`,
-        [String(eventId)]
+        [String(eventId), String(ifVersion)]
       );
       const row = found.rows[0];
       if (!row) throw failure(404, '요청한 행사를 찾을 수 없습니다.');
       await requireScreenOperator(client, account, row);
+      if (`${row.er}.${row.wr}` === ifVersion) return { unchanged: true, v: ifVersion };
       const verdict = evaluateScreen({ ...row, screen_id: String(screenId) }, Date.now());
       if (verdict.kind === 'gone') throw failure(404, '이 스크린을 찾을 수 없습니다');
       if (verdict.kind === 'closed') throw failure(410, '종료된 행사의 스크린입니다');

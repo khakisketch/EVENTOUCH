@@ -40,8 +40,11 @@ export type ScreenPublicPolicy = {
 export type ScreensView = {
   screens: ConsoleScreen[];
   screenPublic: ScreenPublicPolicy;
-  /** 행사 대형 화면(예전에 주소로 연 화면)이 지금 어디선가 열려 있는지. */
-  main: { connected: boolean; lastSeenAt: string | null };
+  /** 행사 대형 화면(예전에 주소로 연 화면)이 지금 어디선가 열려 있는지, 거기에 띄운 것. */
+  main: { connected: boolean; lastSeenAt: string | null; display: Record<string, unknown> };
+  event: { name: string; slug: string };
+  /** 화면에 띄운 것들의 이름만 담은 작은 작업공간(displayTitle이 읽는 모양). */
+  names: Record<string, unknown>;
   /** 정해 둔 서비스 주소. 정하지 않았으면 null이고 지금 보고 있는 주소를 쓴다. */
   publicBase: string | null;
 };
@@ -96,9 +99,12 @@ export function parseScreensView(value: unknown): ScreensView | null {
   const policy = record(root.screenPublic);
   const name = text(policy?.name);
   const main = record(root.main);
+  const event = record(root.event);
   return {
     screens,
-    main: { connected: main?.connected === true, lastSeenAt: typeof main?.lastSeenAt === "string" ? main.lastSeenAt : null },
+    main: { connected: main?.connected === true, lastSeenAt: typeof main?.lastSeenAt === "string" ? main.lastSeenAt : null, display: record(main?.display) ?? {} },
+    event: { name: text(event?.name), slug: text(event?.slug) },
+    names: record(root.names) ?? {},
     publicBase: typeof root.publicBase === "string" && root.publicBase ? root.publicBase.replace(/\/+$/, "") : null,
     screenPublic: {
       name: name === "masked" || name === "full" ? name : "none",
