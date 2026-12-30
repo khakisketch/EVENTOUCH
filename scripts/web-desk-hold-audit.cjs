@@ -385,8 +385,8 @@ async function main() {
     await result(phone).getByRole('button', { name: '다음 참가자', exact: true }).click();
     // 작은 휴대폰(360x640): 아래에 붙은 버튼 줄이 이름을 가리지 않는다. 거절 안내가 뜬 뒤에도, 명찰 미리보기를 닫은 뒤에도 그렇다.
     await phone.setViewportSize({ width: 360, height: 640 });
-    const nameAndButtons = async (label) => {
-      const seen = await result(phone).evaluate((region) => {
+    const nameAndButtons = async (label, page = phone) => {
+      const seen = await result(page).evaluate((region) => {
         const name = [...region.querySelectorAll('p[aria-hidden="true"]')].find((node) => node.getClientRects().length).getBoundingClientRect();
         const onTop = [name.top + 2, name.bottom - 2].every((y) => { const hit = document.elementFromPoint(name.left + name.width / 2, y); return hit?.tagName === 'P' && region.contains(hit); });
         const buttons = [...region.querySelectorAll('button')].filter((node) => /^(명찰 인쇄|인쇄 없이 다음|다음 참가자)$/.test(node.textContent.trim())).map((node) => node.getBoundingClientRect());
@@ -416,6 +416,17 @@ async function main() {
     await waitForResult(phoneExit, people2[0], '퇴장 처리됨');
     await noOverflow(phoneExit, 'out 390');
     await shot(phoneExit, '10-out-complete-390');
+    // 받을 경품이 남은 사람: 창을 닫으면 목록이 버튼 줄에 붙어 커진다. 작은 휴대폰에서도 이름과 「다음 참가자」가 함께 보인다.
+    await result(phoneExit).getByRole('button', { name: '다음 참가자', exact: true }).click();
+    await command('reward.create', { participantId: people2[1].id, name: '합성 경품', method: 'ONSITE' });
+    await phoneExit.setViewportSize({ width: 360, height: 640 });
+    await scan(phoneExit, people2[1].ticket);
+    const prizes = phoneExit.getByRole('dialog', { name: `${people2[1].name}님이 받을 경품이 있습니다` });
+    await prizes.getByRole('button', { name: '닫기', exact: true }).click();
+    await prizes.waitFor({ state: 'detached' });
+    await result(phoneExit).getByRole('region', { name: '경품 확인 및 수령', exact: true }).waitFor();
+    await nameAndButtons('after closing the prize window', phoneExit);
+    await shot(phoneExit, '10b-prizes-left-360');
     await openAccess(phone);
     await noOverflow(phone, 'access qr 390');
     assert.deepEqual(await smallTargets(phone, '[role="dialog"]'), [], 'dialog buttons are at least 44px tall at 390');

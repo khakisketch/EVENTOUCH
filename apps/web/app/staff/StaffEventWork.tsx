@@ -2329,7 +2329,8 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
   const holdNoteInPanel = deskHold && !plainSuccess && !holdOtherDecision && result.kind === "ok"
     && !(result.recordStatus === "UNAVAILABLE" || (activeTask === "desk" && !deskSourcesAvailable));
   // 자동 출력이 인쇄 단계를 지나가면(출력 대기 → 전송) 주 동작 버튼이 바뀌거나 다시 켜진다. 포커스가 몸통에 떨어졌다면 새 주 동작으로 옮긴다.
-  const holdStepKey = deskHold ? `${holdPrint ? "print" : "done"}${printPending ? "-pending" : ""}` : "";
+  // 경품 창을 닫으면 그 목록이 버튼 줄에 붙어 줄이 커진다: 휴대폰에서 이름이 가리지 않게 결과를 다시 들인다.
+  const holdStepKey = deskHold ? `${holdPrint ? "print" : "done"}${printPending ? "-pending" : ""}${rewardHold && !prizeWindowOpen ? "-prizes" : ""}` : "";
   // With the camera on, a plain success is a band at the top and the camera keeps reading, so a
   // line of people is not held up by the result. A new ticket replaces the band; anything that
   // needs a decision, and a name tag print in progress, still take the whole stage and hold.

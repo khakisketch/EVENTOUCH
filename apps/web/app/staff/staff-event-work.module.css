@@ -1496,8 +1496,6 @@
   .consoleDesk .fieldStage:not([data-camera]) { overflow: clip; }
   .consoleDesk .fieldStage:not([data-camera]) > .overlay { position: relative; inset: auto; min-height: 414px; }
   .consoleDesk .fieldStage:not([data-camera]) > .overlay > .overlayInner { overflow: visible; }
-  /* 결과 칸을 화면에 들일 때 이름이 위쪽 띠(57px) 밑으로 들어가지 않게 한다. */
-  .consoleDesk .overlayInner[data-hold] { scroll-margin-top: 72px; }
 }
 .consoleDesk .handed { background: var(--mode-soft); }
 .consoleDesk .handed span { color: var(--mode); }

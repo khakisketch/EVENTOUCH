@@ -208,7 +208,7 @@ test("HD3: a repeated refusal is announced again and plays the bad tone", () => 
 });
 
 test("HD2: the primary action takes focus when an automatic print moves the hold step along", () => {
-  assert.match(work, /const holdStepKey = deskHold \? `\$\{holdPrint \? "print" : "done"\}\$\{printPending \? "-pending" : ""\}` : "";/u);
+  assert.match(work, /const holdStepKey = deskHold \? `\$\{holdPrint \? "print" : "done"\}\$\{printPending \? "-pending" : ""\}\$\{rewardHold && !prizeWindowOpen \? "-prizes" : ""\}` : "";/u);
   // 안내(거절·단계 문구)는 주 동작 위, 붙어 있는 패널 안에 있다: 스크롤 영역에 두면 패널 밑으로 가려진다.
   assert.match(work, /\{holdRefusalInPanel \? <p key=\{`refusal-\$\{refusalSeq\}`\} className=\{prizeStyles\.holdRefusal\} role="alert">\{scannerNotice\}<\/p> : null\}\s*\{holdNoteInPanel \? <p className=\{prizeStyles\.holdNote\}>\{deskHoldNote\(holdInput\)\}<\/p> : null\}/u);
   assert.match(work, /\{scannerNotice && !holdRefusalInPanel && !prizeWindowOpen \? <StaffNote key=/u, "the page-top notice steps aside so it never pushes the stage down");
