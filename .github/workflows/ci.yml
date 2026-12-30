@@ -513,6 +513,8 @@ jobs:
           run_gate "web-live-sync-audit" npm run web:live-sync:audit
           run_gate "web-message-charset-audit" npm run web:message-charset:audit
           run_gate "web-notice-image-audit" npm run web:notice-image:audit
+          run_gate "web-report-recovery-audit" npm run web:report-recovery:audit
+          run_gate "web-home-menus-audit" npm run web:home-menus:audit
           # Usability as a gate, not a review: every goal must still be
           # reachable in a handful of actions, with the keyboard path and the
           # server state behind it measured.
