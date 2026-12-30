@@ -7,7 +7,7 @@ const axe = require('axe-core').source;
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
-const { atStep, closeStep, openEventClose, openSheetMoreMenu, reportCreated, selectSavedReport, settleLayout, startReportCreate, waitForStep } = require('./ui-journey-helpers.cjs');
+const { atStep, closeStep, openEventClose, openSheetMoreMenu, pickMenu, reportBar, reportCreated, selectSavedReport, settleLayout, startReportCreate, waitForStep } = require('./ui-journey-helpers.cjs');
 const { openPerson, rosterFilterBadge, rosterFilterPillName, rosterFilterValue, rosterFilterRadio, openRosterFilters } = require('./roster-filter-helpers.cjs');
 async function main() {
   if (!process.env.EVENTOUCH_CAPTURE_ROOT) throw new Error('Set a private EVENTOUCH_CAPTURE_ROOT');
@@ -118,8 +118,7 @@ async function main() {
     await reports();
     // 예전 서버는 이 어긋남을 지켜 준다고 말할 수 없다: 새 보고서를 만들 수 없다고 하고 이유를 말한다.
     assert.match(await page.innerText('body'), /취소 기록 검토 자료를 확인할 수 없어 새 보고서를 만들 수 없습니다/);
-    await page.locator('[data-report-bar] [data-row-menu]').click();
-    await page.getByRole('menuitem', { name: '보고서 설정', exact: true }).click();
+    await pickMenu(reportBar(page), '보고서 설정');
     assert.equal(await (await atStep(page, 'settings')).getByRole('button', { name: '지금 숫자로 새로 만들기', exact: true }).isDisabled(), true, 'an older server cannot claim to guard this review');
     await closeStep(page);
     await page.unroute(bootstrap);

@@ -8,6 +8,7 @@ const XLSX = require('../apps/web/node_modules/xlsx');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
+const { pressMenuItem } = require('./ui-journey-helpers.cjs');
 
 async function main() {
   if (!process.env.EVENTOUCH_CAPTURE_ROOT) throw new Error('Set a private capture root');
@@ -127,7 +128,7 @@ async function main() {
     const utilityBox = await utilities.boundingBox();
     assert.ok(utilityBox.width >= 44 && utilityBox.height >= 44, 'phone list menu keeps a 44px target');
     await utilities.click();
-    await roster.getByRole('menuitem', { name: '명단 가져오기', exact: true }).click();
+    await pressMenuItem(roster, '명단 가져오기');
     const dialog = roster.getByRole('dialog', { name: '명단 가져오기' });
     await dialog.locator('input[type=file]').setInputFiles({ name: '모달.csv', mimeType: 'text/csv', buffer: Buffer.from('이름,연락처\n모달검토,1090002099\n') });
     await dialog.getByText('연락처 1건은 앞자리 0을 붙여 등록합니다').waitFor();

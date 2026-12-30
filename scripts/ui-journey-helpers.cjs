@@ -38,7 +38,7 @@ async function openProgram(page, title) {
 /** 휴대폰 사진 화면의 ⋯ → 「사진 올리기」 → 사진 고르기. 올릴지 묻는 창을 돌려준다. */
 async function pickPhoto(page, title, file) {
   await page.getByRole('button', { name: `${title} 더 보기`, exact: true }).click();
-  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('menuitem', { name: '사진 올리기', exact: true }).click()]);
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), pressMenuItem(page, '사진 올리기')]);
   await chooser.setFiles(file);
   const ask = page.getByRole('dialog', { name: '이 사진을 올릴까요?', exact: true });
   await ask.waitFor();
@@ -88,8 +88,17 @@ async function closeStep(page, timeout = 15000) {
 /** 줄·카드·제목 줄의 ⋯에서 하나를 고른다. */
 async function pickMenu(scope, name, timeout = 15000) {
   await scope.locator('[data-row-menu]').first().click({ timeout });
-  const page = typeof scope.page === 'function' ? scope.page() : scope;
-  await page.getByRole('menuitem', { name, exact: typeof name === 'string' }).click({ timeout });
+  await pressMenuItem(typeof scope.page === 'function' ? scope.page() : scope, name, timeout);
+}
+/**
+ * 열린 메뉴에서 하나를 누른다. 메뉴는 0.1초쯤 미끄러지며 열린다. 그사이에 누르려다 몇 번 놓치면 Playwright가 페이지를 억지로 내리고,
+ * 그 움직임에 메뉴가 닫힌다. 그래서 메뉴가 멈춘 뒤에 누른다.
+ */
+async function pressMenuItem(scope, name, timeout = 15000) {
+  const item = scope.getByRole('menuitem', { name, exact: typeof name === 'string' });
+  await item.waitFor({ timeout });
+  await settleAnimations(typeof scope.page === 'function' ? scope.page() : scope);
+  await item.click({ timeout });
 }
 function eventAddress(page) {
   const match = /^(https?:\/\/[^/]+\/console\/events\/[^/?#]+)/.exec(page.url());
@@ -616,4 +625,4 @@ async function realJpeg(page) {
   return Buffer.from(data, 'base64');
 }
 
-module.exports = { realJpeg, openAddPerson, answerLeave, openNotices, noticeRow, writeNotice, pickPlaces, showNotice, openLine, openPart, inviteMember, commandName, openStudioList, studioReview, topWindow, atStep, waitForStep, pressStep, closeStep, pickMenu, eventAddress, openEventHome, walkToEnd, reportBar, sentRow, menuTab, goMenuPage, settleAnimations, reportCreated, printedDeckText, openMenuPage, confirmAction, menuTitle, pageTitle, menuGroups, menuPath, consoleNav, settlePublished, contentTab, settleConsoleLanding, selectSavedReport, startStageTransition, finishStageTransition, reportEditor, contentEditor, closeContentEditor, openGuideIntro, startReportCreate, campaignDrawer, closeCampaignDetail, openCampaignDetail, openEventClose, openSheetManage, openSheetMoreMenu, openLocationEditor, openSetupFold, settleLayout, openStudioPanel, selectDrawStage, openTemplatesPage, openProgram, pickPhoto, programSection, selectTask, openCreateSettings, openSettingsBasics, chooseRadio, waitForDialogExitFocus, openSend, pickAnswer, pickPeople, walkSend, setPractice, pressSend, closeDone };
+module.exports = { realJpeg, openAddPerson, answerLeave, openNotices, noticeRow, writeNotice, pickPlaces, showNotice, openLine, openPart, inviteMember, commandName, openStudioList, studioReview, topWindow, atStep, waitForStep, pressStep, closeStep, pickMenu, pressMenuItem, eventAddress, openEventHome, walkToEnd, reportBar, sentRow, menuTab, goMenuPage, settleAnimations, reportCreated, printedDeckText, openMenuPage, confirmAction, menuTitle, pageTitle, menuGroups, menuPath, consoleNav, settlePublished, contentTab, settleConsoleLanding, selectSavedReport, startStageTransition, finishStageTransition, reportEditor, contentEditor, closeContentEditor, openGuideIntro, startReportCreate, campaignDrawer, closeCampaignDetail, openCampaignDetail, openEventClose, openSheetManage, openSheetMoreMenu, openLocationEditor, openSetupFold, settleLayout, openStudioPanel, selectDrawStage, openTemplatesPage, openProgram, pickPhoto, programSection, selectTask, openCreateSettings, openSettingsBasics, chooseRadio, waitForDialogExitFocus, openSend, pickAnswer, pickPeople, walkSend, setPractice, pressSend, closeDone };

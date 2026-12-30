@@ -16,6 +16,7 @@ const path = require('node:path');
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
+const { pressMenuItem } = require('./ui-journey-helpers.cjs');
 
 const LANDSCAPE = { width: 1920, height: 1080 };
 const PORTRAIT = { width: 1080, height: 1920 };
@@ -114,7 +115,7 @@ async function main() {
     // 돌리기·멈추기는 이벤트 진행의 한 창에 있다(2026-12-28). 무대 TV에는 이미 나오고 있어, 행사 대형 화면에도 함께 띄운 뒤 돌린다.
     await desk.goto(`${fixture.baseUrl}/console/events/${eventId}/live-board`, { waitUntil: 'networkidle' });
     await desk.getByRole('button', { name: `${program.name} 더 보기`, exact: true }).click();
-    await desk.getByRole('menuitem', { name: '다른 화면에도 띄우기', exact: true }).click();
+    await pressMenuItem(desk, '다른 화면에도 띄우기');
     const where = desk.locator('[data-step-dialog]');
     await where.locator('[data-choice="main"]').waitFor({ timeout: 15000 });
     if (await where.locator('[data-choice="main"]').getAttribute('aria-pressed') !== 'true') await where.locator('[data-choice="main"]').click();

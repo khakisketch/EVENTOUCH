@@ -1,5 +1,7 @@
 'use strict';
 
+const { pressMenuItem } = require('./ui-journey-helpers.cjs');
+
 // 참가자 명단을 사람이 하듯 쓰는 도우미. 줄의 이름을 누르면 상세 창이 열리고, 나머지 할 일은 그 줄의 ⋯ 안에 있다.
 // 그룹·출입·티켓 필터는 「필터」 버튼이 여는 가운데 창(#roster-filters) 안의 단일 선택 칩(네이티브 radio)이다.
 const exactly = (text) => new RegExp(`^${String(text).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`);
@@ -63,7 +65,7 @@ async function rosterFilterBadge(page) {
 /** 명단의 ⋯(「명단 더 보기」)에서 하나를 고른다: 엑셀 내보내기, CSV 내보내기, 휴대폰에서는 명단 가져오기. */
 async function rosterMenu(page, name) {
   await page.getByRole('button', { name: '명단 더 보기', exact: true }).click();
-  await page.getByRole('menuitem', typeof name === 'string' ? { name, exact: true } : { name }).click();
+  await pressMenuItem(page, name);
 }
 
 module.exports = {

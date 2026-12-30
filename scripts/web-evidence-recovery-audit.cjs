@@ -8,6 +8,7 @@ const axeSource = require('axe-core').source;
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
+const { pickMenu } = require('./ui-journey-helpers.cjs');
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
 
 async function main() {
@@ -52,7 +53,7 @@ async function main() {
       await chooser.setFiles(files.map((name) => ({ name, mimeType: 'image/png', buffer: png })));
       await popup.getByRole('heading', { name: new RegExp(`${files.length}장을 올릴까요\\?$`, 'u') }).waitFor();
     };
-    const menu = async (id, item) => { await page.locator(`[data-photo="${id}"] [data-row-menu]`).click(); await page.getByRole('menuitem', { name: item, exact: true }).click(); };
+    const menu = async (id, item) => { await pickMenu(page.locator(`[data-photo="${id}"]`), item); };
     const look = async (name) => {
       for (const [width, height] of [[1280, 900], [390, 844]]) {
         await page.setViewportSize({ width, height });
