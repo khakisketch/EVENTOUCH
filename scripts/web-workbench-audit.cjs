@@ -402,8 +402,8 @@ async function main() {
     await date.getByLabel('날짜', { exact: true }).fill('2020-01-16'); await date.getByLabel('시각', { exact: true }).fill('10:00');
     await date.getByRole('alert').filter({ hasText: '이미 지난 시각입니다. 다시 정해 주세요.' }).waitFor();
     check('a past time stops right where it is written and keeps the value', await win.getByRole('button', { name: '바꾸기', exact: true }).isDisabled() && await date.getByLabel('날짜', { exact: true }).inputValue() === '2020-01-16');
-    await date.getByLabel('날짜', { exact: true }).fill('2028-01-16'); await press('바꾸기');
-    check('the last check carries the new time as a practice reservation', (await lastLook()).includes('2028년 1월 16일') && await win.getByRole('button', { name: '연습 예약하기', exact: true }).isVisible(), await lastLook());
+    await date.getByLabel('날짜', { exact: true }).fill('2099-01-16'); await press('바꾸기');
+    check('the last check carries the new time as a practice reservation', (await lastLook()).includes('2099년 1월 16일') && await win.getByRole('button', { name: '연습 예약하기', exact: true }).isVisible(), await lastLook());
     await setPractice(page, false);
     check('a real reservation says it is sent by hand, and asks for a connection first', /저절로 나가지 않습니다\. 정한 시각이 지나면 「지금 보내기」를 눌러 주세요\. 그 전에 발송 연결도 해 두어야 합니다\./.test(await lastLook()) && await win.getByRole('button', { name: '예약하기', exact: true }).isEnabled(), await lastLook());
     for (const width of [1280, 390, 320]) {
@@ -413,7 +413,7 @@ async function main() {
     await page.screenshot({ path: `${OUT}/state-real-scheduled-review-320.png` });
     await win.getByRole('button', { name: /^보낼 때/ }).click();
     await pickAnswer(page, 'when', 'now');
-    check('back to sending now: the reserved time is gone and practice is forced again', !(await lastLook()).includes('2028') && await practice.getAttribute('aria-pressed') === 'true' && await practice.isDisabled(), await lastLook());
+    check('back to sending now: the reserved time is gone and practice is forced again', !(await lastLook()).includes('2099') && await practice.getAttribute('aria-pressed') === 'true' && await practice.isDisabled(), await lastLook());
     check('going back and forth never sends or changes the server', f.gateway.commands.length === commandsBeforeJumps);
 
     // 사진 문자: 사진이 없으면 나아가지 못하고, 잘못된 파일을 골라도 앞의 사진이 남는다. 보내는 것은 고른 한 사람의 연습 기록 하나다.

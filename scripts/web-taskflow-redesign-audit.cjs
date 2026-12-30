@@ -127,7 +127,7 @@ let stage = 'setup';
       await shot(`message-text-${width}.png`); await a11y();
     }
     await page.setViewportSize({width:1280,height:900});
-    await walkSend(page,{body:'보존할 원문',who:'pick',people:['감사 참가자 1'],when:'date',date:'2027-01-10',time:'10:00'});
+    await walkSend(page,{body:'보존할 원문',who:'pick',people:['감사 참가자 1'],when:'date',date:'2099-01-10',time:'10:00'});
     await setPractice(page);
     assert.match(await step.innerText(),/감사 참가자 1[\s\S]*1월 10일/,'the last check names the person and the time');
     await shot('message-check-1280.png'); await a11y();

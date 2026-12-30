@@ -8,13 +8,13 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
-const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
+const { startAuditFixture, cookieForContext, dayFromToday } = require('./audit-fixture.cjs');
 
 async function main() {
   if (!process.env.EVENTOUCH_CAPTURE_ROOT) throw new Error('Set a private EVENTOUCH_CAPTURE_ROOT');
   const out = prepareCaptureDir(path.join(process.env.EVENTOUCH_CAPTURE_ROOT, 'overview-live-queue'));
   process.env.TMPDIR = ensureRunTmpDir(out);
-  const f = await startAuditFixture();
+  const f = await startAuditFixture({ eventDate: dayFromToday(60) });
   let browser;
   const db = f.harness.database;
   const read = async () => (await db.query('SELECT payload FROM event_workspaces WHERE event_id=$1', [f.eventId])).rows[0].payload;

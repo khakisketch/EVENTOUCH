@@ -49,7 +49,7 @@ function participant(id, name, ticket, extra = {}) {
     everIn: false,
     registrationType: 'PRE',
     ticket,
-    ticketExpiresAt: '2026-12-31T23:59:59.000Z',
+    ticketExpiresAt: '2099-12-31T23:59:59.000Z',
     revoked: false,
     paymentStatus: 'FREE',
     answers: { dietary: '채식' },

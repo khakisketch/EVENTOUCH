@@ -1134,6 +1134,7 @@ async function main() {
           // Every press area is at least 44px: the day buttons (whole cell), month buttons, selects and 오늘.
           const small = await page.evaluate(() => [...document.querySelectorAll('[data-calendar-grid="true"] button, [data-console-page="events"] select')]
             .concat([...document.querySelectorAll('button')].filter((button) => ['이전 달', '다음 달', '오늘'].includes(button.getAttribute('aria-label') || button.textContent.trim())))
+            .filter((element) => element.checkVisibility()) // a phone draws dots instead of the names and 「+1」, so those are not pressed
             .map((element) => { const box = element.getBoundingClientRect(); return { label: element.getAttribute('aria-label') || element.textContent.trim(), width: Math.round(box.width), height: Math.round(box.height) }; })
             .filter((box) => box.width < 44 || box.height < 44));
           if (small.length) throw new Error(`calendar controls below 44px: ${JSON.stringify(small.slice(0, 5))}`);

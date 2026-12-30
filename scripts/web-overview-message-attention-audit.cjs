@@ -8,14 +8,14 @@ const path = require('node:path');
 const { source: axeSource } = require('axe-core');
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
-const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
+const { startAuditFixture, cookieForContext, dayFromToday } = require('./audit-fixture.cjs');
 const { openCampaignDetail, closeCampaignDetail } = require('./ui-journey-helpers.cjs');
 
 async function main() {
   if (!process.env.EVENTOUCH_CAPTURE_ROOT) throw new Error('Set a private EVENTOUCH_CAPTURE_ROOT');
   const out = prepareCaptureDir(path.join(process.env.EVENTOUCH_CAPTURE_ROOT, 'overview-message-attention'));
   process.env.TMPDIR = ensureRunTmpDir(out);
-  const f = await startAuditFixture(); let browser;
+  const f = await startAuditFixture({ eventDate: dayFromToday(60) }); let browser;
   const read = async () => (await f.harness.database.query('SELECT payload FROM event_workspaces WHERE event_id=$1', [f.eventId])).rows[0].payload;
   const write = async workspace => f.harness.database.query('UPDATE event_workspaces SET payload=$2::jsonb, revision=revision+1 WHERE event_id=$1', [f.eventId, JSON.stringify(workspace)]);
   const setStage = stage => f.harness.database.query("UPDATE events SET payload=jsonb_set(payload, '{stage}', to_jsonb($2::text)), revision=revision+1 WHERE id=$1", [f.eventId, stage]);

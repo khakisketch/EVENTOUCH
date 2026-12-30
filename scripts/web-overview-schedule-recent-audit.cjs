@@ -10,7 +10,7 @@ const { source: axeSource } = require('axe-core');
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
 const { atStep, closeStep } = require('./ui-journey-helpers.cjs');
-const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
+const { startAuditFixture, cookieForContext, dayFromToday } = require('./audit-fixture.cjs');
 
 const pad = (n) => String(n).padStart(2, '0');
 const ymd = (at) => `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}`;
@@ -21,7 +21,7 @@ async function main() {
   if (!process.env.EVENTOUCH_CAPTURE_ROOT) throw new Error('Set a private EVENTOUCH_CAPTURE_ROOT');
   const out = prepareCaptureDir(path.join(process.env.EVENTOUCH_CAPTURE_ROOT, 'overview-schedule'));
   process.env.TMPDIR = ensureRunTmpDir(out);
-  const f = await startAuditFixture();
+  const f = await startAuditFixture({ eventDate: dayFromToday(60) });
   let browser;
   const db = f.harness.database;
   const workspace = async () => (await db.query('SELECT payload FROM event_workspaces WHERE event_id=$1', [f.eventId])).rows[0].payload;
