@@ -89,6 +89,24 @@ test('hourly OTP admission is counted per organization', async (t) => {
   assert.equal(cappedB.status, 429);
 });
 
+test('a cap that is not a number keeps the default cap instead of lifting it', async (t) => {
+  if (!databaseUrl) return t.skip();
+  const fill = (count) => harness.database.query(
+    `INSERT INTO attendee_challenges (id, event_id, phone, purpose, code_hash, max_attempts, expires_at)
+     SELECT 'otp-fill-' || $2 || '-' || n, $1, '0109' || lpad(n::text, 7, '0'), 'ENROLL', repeat('0', 64), 5, now() + interval '10 minutes'
+       FROM generate_series(1, $3::int) n ON CONFLICT (id) DO NOTHING`, [`otp-event-b-${suffix}`, suffix, count]);
+  try {
+    for (const wrong of ['오백', '0', '-1', '1.5', 'Infinity']) {
+      process.env.EVENTOUCH_VERIFY_HOURLY_CAP = wrong;
+      await fill(400);
+      assert.equal((await challenge(`otp-b-${suffix}`, `010-0003-${String(1000 + wrong.length).slice(-4)}`)).status === 429, false, `${wrong}: below 500 a code is sent`);
+      await fill(500);
+      assert.equal((await challenge(`otp-b-${suffix}`, '010-0003-0999')).status, 429, `${wrong}: the 501st is refused`);
+      await harness.database.query('DELETE FROM attendee_challenges WHERE event_id = $1', [`otp-event-b-${suffix}`]);
+    }
+  } finally { process.env.EVENTOUCH_VERIFY_HOURLY_CAP = '3'; }
+});
+
 test('concurrent bursts on a fresh org admit exactly up to the cap', async (t) => {
   if (!databaseUrl) return t.skip();
   const {

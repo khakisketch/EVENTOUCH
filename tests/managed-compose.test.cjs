@@ -29,3 +29,26 @@ test('Docker gives the server longer than the server gives itself to finish',()=
   const standard=/stop_grace_period: (\d+s)/.exec(read('docker-compose.yml'))[1];
   for (const given of [managed,standard]) assert.ok(parseInt(given,10)>own,`${given} against ${own}s`);
 });
+
+// A setting the documents tell people to use does nothing unless the file that starts the server hands it over.
+test('every server setting the documents name reaches the server in both deployments',()=>{
+  const read=name=>fs.readFileSync(path.join(__dirname,'..',name),'utf8').replace(/\r\n/g,'\n');
+  const server=fs.readdirSync(path.join(__dirname,'../server'),{recursive:true})
+    .filter(name=>/\.(js|ts|mts)$/.test(name)).map(name=>read(path.join('server',name))).join('\n');
+  const documents=['README.md',...fs.readdirSync(path.join(__dirname,'../docs')).filter(name=>name.endsWith('.md')).map(name=>`docs/${name}`)];
+  const named=new Set(documents.flatMap(name=>read(name).match(/`(?:EVENTOUCH|SESSION|PGPOOL|SOLAPI|COOKIE)_[A-Z_]+/g)||[]).map(name=>name.slice(1)));
+  const used=[...named].filter(name=>new RegExp(`\\b${name}\\b`).test(server)).sort();
+  assert.ok(used.length>=15,`only ${used.length} settings found in the documents`);
+  const standard=/\n  eventouch:\n([\s\S]*?)\n  web:\n/.exec(read('docker-compose.yml'))[1];
+  const managed=JSON.parse(read('docker-compose.managed.yml')).services.eventouch.environment;
+  // The standard deployment keeps its files in its own volume and is never told about a mounted disk.
+  const managedOnly=new Set(['EVENTOUCH_STORAGE_ID','EVENTOUCH_STORAGE_MODE']);
+  assert.deepEqual(used.filter(name=>!(name in managed)),[],'docker-compose.managed.yml');
+  assert.deepEqual(used.filter(name=>!managedOnly.has(name)&&!new RegExp(`^ +${name}: `,'m').test(standard)),[],'docker-compose.yml');
+});
+
+test('sign-in times are kept 90 days in both deployments (owner decision 2026-12-10)',()=>{
+  const read=name=>fs.readFileSync(path.join(__dirname,'..',name),'utf8');
+  assert.equal(JSON.parse(read('docker-compose.managed.yml')).services.eventouch.environment.EVENTOUCH_LOGIN_HISTORY_DAYS,'${EVENTOUCH_LOGIN_HISTORY_DAYS:-90}');
+  assert.match(read('docker-compose.yml'),/EVENTOUCH_LOGIN_HISTORY_DAYS: \$\{EVENTOUCH_LOGIN_HISTORY_DAYS:-90\}/);
+});
