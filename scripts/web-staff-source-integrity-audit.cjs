@@ -75,11 +75,17 @@ async function main() {
     assert.ok(person, 'fixture has a uniquely identifiable participant');
     await page.locator('#staff-manual-search').fill(person.name);
     const changed = await read(); changed.checks = [{}]; await save(changed);
+    // The refusal is read on its way to the page: asked afterwards, the browser sometimes no longer has the body.
+    let refusal;
+    await page.route(`**/api/events/${f.eventId}/commands`, async route => {
+      const response = await route.fetch(); refusal = await response.json();
+      return route.fulfill({ response });
+    }, { times: 1 });
     const [denied] = await Promise.all([
       page.waitForResponse(response => response.request().method() === 'POST' && response.request().postDataJSON()?.command === 'check.scan'),
       page.getByRole('button', { name: `${person.name} ${person.company} 입장 처리`, exact: true }).click(),
     ]);
-    assert.equal(denied.status(), 409); assert.equal((await denied.json()).code, 'CHECK_SOURCE_UNAVAILABLE');
+    assert.equal(denied.status(), 409); assert.equal(refusal.code, 'CHECK_SOURCE_UNAVAILABLE');
     assert.deepEqual((await read()).checks, [{}]);
     const failure = page.getByRole('region', { name: '스캔 실패와 복구' });
     await failure.getByRole('button', { name: '업무 정보 다시 확인' }).click();

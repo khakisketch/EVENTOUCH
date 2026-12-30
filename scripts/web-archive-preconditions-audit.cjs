@@ -126,15 +126,18 @@ async function main() {
     const sends = [];
     page.on('request', request => { if (request.method() === 'POST' && request.url().endsWith(`/api/events/${f.eventId}/commands`)) sends.push(request.postDataJSON()); });
     const changed = await read();
+    // The refusal is read on its way to the page: asked afterwards, the browser sometimes no longer has the body.
+    let refusal;
     await page.route(`**/api/events/${f.eventId}/commands`, async route => {
       changed.modules = { original: '확인 중 변경된 자료' }; await save(changed);
-      return route.continue();
+      const response = await route.fetch(); refusal = await response.json();
+      return route.fulfill({ response });
     }, { times: 1 });
     const [blocked] = await Promise.all([
       page.waitForResponse(response => response.url().endsWith(`/api/events/${f.eventId}/commands`) && response.request().method() === 'POST'),
       archive.click(),
     ]);
-    assert.equal(blocked.status(), 409); assert.equal((await blocked.json()).code, 'ARCHIVE_PRECONDITIONS_UNAVAILABLE');
+    assert.equal(blocked.status(), 409); assert.equal(refusal.code, 'ARCHIVE_PRECONDITIONS_UNAVAILABLE');
     await step.getByRole('alert').filter({ hasText: /\S/ }).waitFor();
     const stageNow = async () => (await f.harness.database.query('SELECT payload FROM events WHERE id=$1', [f.eventId])).rows[0].payload.stage;
     assert.equal(await stageNow(), 'ENDED');
