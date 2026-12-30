@@ -1,6 +1,6 @@
 "use client";
 
-// 템플릿 설정(owner 시안 2026-12-29 그림 5): 「문자」와 「카카오 알림톡」 두 묶음. 줄에는 스위치 하나만 있고, 줄을 누르면 문구를 보고 고치거나 그걸로 보낸다.
+// 템플릿 설정(owner 시안 2026-12-29 그림 5): 「문자」와 「카카오 알림톡」 두 묶음. 줄에는 스위치와 「삭제」가 있고(owner 2026-12-30), 줄을 누르면 문구를 보고 고치거나 그걸로 보낸다.
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -64,7 +64,12 @@ function Ready({ eventId, data, stale, reload }: { eventId: string; data: Extrac
   const open = (next: TemplateAt) => { setTold(null); setAt(next); };
   const row = ({ template, on, hint, state }: TemplateRow) => (
     <MessageRow key={template.id} item={{ "data-template-id": template.id, "data-template-on": String(on) }} icon={templateIcon(template)} tone={isKakao(template) ? "kakao" : "brand"} title={template.name} note={hint} off={!on} state={state}
-      end={state ? undefined : <Switch label={template.name} on={on} disabled={!canEdit} onChange={(next) => open({ do: next ? "on" : "off", id: template.id })} />} onPress={() => open({ do: "view", id: template.id })} />
+      end={
+        <>
+          {state ? null : <Switch label={template.name} on={on} disabled={!canEdit} onChange={(next) => open({ do: next ? "on" : "off", id: template.id })} />}
+          {canEdit ? <ProductButton type="button" variant="destructive" aria-haspopup="dialog" aria-label={`${template.name} 삭제`} onClick={() => open({ do: "remove", id: template.id })}>삭제</ProductButton> : null}
+        </>
+      } onPress={() => open({ do: "view", id: template.id })} />
   );
   const groups = [false, true].map((kakao) => ({ kakao, rows: rows.filter((one) => isKakao(one.template) === kakao) })).filter((group) => group.rows.length);
 
@@ -81,7 +86,7 @@ function Ready({ eventId, data, stale, reload }: { eventId: string; data: Extrac
       </div>
       {at ? (
         <TemplateSteps key={at.do === "make" ? "make" : `${at.do}-${at.id}`} eventId={eventId} seed={facts} at={at} canEdit={canEdit} onClose={() => setAt(null)} onChanged={reload} onTold={setTold}
-          onGo={(what) => { if ("id" in at) setAt({ do: what, id: at.id }); }} onSend={(id) => router.push(`${consolePageHref("messages", eventId)}?send=1&template=${encodeURIComponent(id)}`)} />
+          onGo={(what) => { if ("id" in at) setAt({ do: what, id: at.id, viewed: true }); }} onSend={(id) => router.push(`${consolePageHref("messages", eventId)}?send=1&template=${encodeURIComponent(id)}`)} />
       ) : null}
       {autoAt ? <AutoSteps key={`${autoAt.kind}-${autoAt.do}`} eventId={eventId} seed={auto} at={autoAt} sending={sending} onClose={() => setAutoAt(null)} onChanged={reload} onTold={setTold} /> : null}
     </ConsolePage>

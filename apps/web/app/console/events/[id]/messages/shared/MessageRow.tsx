@@ -1,6 +1,6 @@
 "use client";
 
-// 문자·알림톡 목록의 한 줄: 아이콘 + 제목 + 한 줄. 줄 전체가 창을 여는 버튼이고, 오른쪽 끝은 색 글자로 쓴 상태나 스위치 하나다(owner 시안 2026-12-29).
+// 문자·알림톡 목록의 한 줄: 아이콘 + 제목 + 한 줄. 줄 전체가 창을 여는 버튼이고, 오른쪽 끝은 색 글자로 쓴 상태나 스위치다(owner 시안 2026-12-29). 템플릿은 그 옆에 「삭제」가 있다.
 // 보낸 내역·템플릿 설정·자동 안내가 같은 줄을 쓴다.
 
 import type { ReactNode } from "react";
@@ -31,7 +31,7 @@ export default function MessageRow({ id, icon, tone = "info", title, note, bad, 
   bad?: string;
   state?: { label: string; tone: StatusPillTone } | null;
   stateData?: Data;
-  /** 줄과 따로 눌리는 것(스위치). */
+  /** 줄과 따로 눌리는 것(스위치, 삭제). */
   end?: ReactNode;
   go?: boolean;
   /** 방금 만든 줄. */

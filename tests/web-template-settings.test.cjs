@@ -34,7 +34,7 @@ test('만든 차례대로 놓고, 켜고 꺼도 자리가 바뀌지 않는다. �
   assert.deepEqual(ids(templates, '티켓 링크'), ['sms'], '화면에 보이는 말로 찾는다');
 });
 
-test('줄에는 이름과 스위치만 있고, 아직 보낼 수 없는 알림톡만 까닭을 보인다', () => {
+test('줄은 켜고 끄는 상태와 메모를 보이고, 아직 보낼 수 없는 알림톡만 까닭을 보인다', () => {
   const row = (template) => { const found = model.templateRows(own([APPROVED, template])).find((item) => item.template.id === template.id); return [found.on, found.state?.label ?? '', found.hint]; };
   assert.deepEqual(row(SMS), [true, '', '공사 때만']);
   assert.deepEqual(row(OFF), [false, '', '지난 안내'], '메모가 없으면 첫 줄');
@@ -76,6 +76,34 @@ test('켜기·끄기, 승인 요청, 삭제는 본 판을 함께 보낸다', () 
   assert.deepEqual(plain(model.switchCall(approved, false)), { command: 'template.archive', payload: { id: 'approved', archived: true, expectedVersion: 3 } });
   assert.deepEqual(plain(model.askCall(approved)), { command: 'template.review-request', payload: { id: 'approved', expectedVersion: 3 } });
   assert.deepEqual(plain(model.removeCall(approved)), { command: 'template.delete', payload: { id: 'approved', expectedVersion: 3 } });
+});
+
+test('목록의 줄마다 「삭제」가 있다: 먼저 묻고, 바꿀 수 없는 곳에는 없다', async () => {
+  const page = (event = {}, account = { role: 'AGENCY', userId: 'u1', memberships: [] }) => mountWeb(`${EVENT}/messages/templates/TemplatesHome.tsx`, { eventId: 'e1' }, {
+    '../../live-board/use-board-data': { useBoardData: () => ({ state: { kind: 'ready', model: account, event: { stage: 'LIVE', name: '데브콘', date: '2027-01-01', ...event }, workspace: { participants: [], messages: [], templates: [SMS, OFF, NEW] }, boot: {} }, reload() {}, stale: false }) },
+    'next/navigation': { useRouter: () => ({ push() {} }), usePathname: () => '/console/events/e1/messages/templates' },
+    '../../../../console-ui/ConsolePage': { __esModule: true, default: ({ headerActions, children }) => React.createElement('main', null, headerActions, children) },
+  });
+  const names = (app) => [...app.box.querySelectorAll('li[data-template-id]')].map((row) => [row.querySelector('b').textContent, [...row.querySelectorAll('button')].some((button) => button.textContent === '삭제')]);
+  const app = await page(), asks = () => app.box.querySelector('[data-step-dialog] h2')?.textContent;
+  try {
+    const rows = names(app);
+    for (const name of ['주차 안내', '작년 안내', 'new', '전날 안내']) assert.deepEqual(rows.find(([title]) => title === name), [name, true], '켠 것도 끈 것도, 승인을 기다리는 알림톡도, 기본 안내도 지울 수 있다');
+    assert.ok(rows.every(([, removable]) => removable));
+    await app.press('주차 안내 삭제');
+    assert.equal(asks(), '〈주차 안내〉 템플릿을 삭제할까요?', '누른다고 바로 지워지지 않는다');
+    assert.equal(app.button('이전 질문'), undefined, '목록에서 왔으니 돌아갈 창이 없다');
+    await app.press('그대로 두기');
+    assert.equal(asks(), undefined);
+    await app.press(app.box.querySelector('li[data-template-id="sms"] button'));
+    await app.press('템플릿 삭제');
+    await app.press('이전 질문');
+    assert.equal(asks(), '주차 안내', '문구를 보던 창에서 왔으면 그 창으로 돌아간다');
+  } finally { await app.close(); }
+  for (const [event, account] of [[{ stage: 'ARCHIVED' }], [{}, { role: 'MANAGER', userId: 'u2', memberships: [{ accountId: 'u2', eventId: 'e1', write: [] }] }]]) {
+    const shut = await page(event, account);
+    try { assert.ok(names(shut).length > 0 && names(shut).every(([, removable]) => !removable), JSON.stringify(event)); } finally { await shut.close(); }
+  }
 });
 
 test('삭제하기 전에 남는 것을 말한다', () => {

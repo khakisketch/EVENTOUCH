@@ -24,7 +24,7 @@ import {
 } from "./template-model";
 
 type About = "view" | "edit" | "on" | "off" | "ask" | "remove";
-export type TemplateAt = { do: "make" } | { do: About; id: string };
+export type TemplateAt = { do: "make" } | { do: About; id: string; /** 문구를 보던 창에서 이어졌다: 삭제를 물을 때 그 창으로 돌아갈 수 있다. */ viewed?: boolean };
 export type Told = { ok: boolean; text: string };
 type Shared = {
   eventId: string; /** 뒤의 화면이 이미 읽어 둔 템플릿. */ seed: TemplateFacts; onClose: () => void; onChanged: () => void;
@@ -59,7 +59,7 @@ export default function TemplateSteps({ at, canEdit, onGo, onSend, ...shared }: 
   const ask = { ...shared, parse: templateFactsOf, review: true, no: "그대로 두기", onDone: (text: string) => shared.onTold({ ok: true, text }) };
   if (at.do === "remove") {
     return (
-      <EventAsk {...ask} danger yes="삭제" question={`${name} 템플릿을 삭제할까요?`} sub="되돌릴 수 없습니다. 보낸 내역과 이미 해 둔 예약은 그대로 남습니다." notes={removeNotes(shared.seed.templates, opened)} done={`${name} 템플릿을 삭제했습니다.`} onBack={back}
+      <EventAsk {...ask} danger yes="삭제" question={`${name} 템플릿을 삭제할까요?`} sub="되돌릴 수 없습니다. 보낸 내역과 이미 해 둔 예약은 그대로 남습니다." notes={removeNotes(shared.seed.templates, opened)} done={`${name} 템플릿을 삭제했습니다.`} onBack={at.viewed ? back : undefined}
         calls={(latest) => { const now = latest.templates.find((one) => one.id === opened.id); return now ? [removeCall(now)] : []; }} />
     );
   }
