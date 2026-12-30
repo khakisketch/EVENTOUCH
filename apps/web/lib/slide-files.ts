@@ -6,7 +6,7 @@ import type { SlideHandle, SlideNode } from "@aiden0z/pptx-renderer";
 import { metafilePng } from "./metafile";
 import { lightDeck, readyParts } from "./pptx-parts";
 import { MAX_ELEMENTS } from "./report-slides.cjs";
-import { liftWords, pageNumber, type PageWords } from "./slide-words";
+import { liftWords, markNumbers, numberPage, type PageWords } from "./slide-words";
 
 /** 한 쪽. title = 그 쪽의 제목(PPT의 제목 칸), 없으면 빈 글자. rough = PowerPoint와 다르게 그려진다(차트의 축 이름·범례 색 따위). movie = 동영상이 있어 첫 장면만 남는다. */
 export type SlidePage = { file: File; title: string; rough: boolean; movie: boolean; /** 그 쪽의 크기(px). */ width: number; height: number; /** 그림에서 떼어 낸 글. */ words: PageWords[]; /** 글이 너무 많아 일부는 그림에 남았다. */ packed: boolean };
@@ -49,16 +49,6 @@ function titleOf(nodes: readonly SlideNode[]): string {
     if (words) return words;
   }
   return "";
-}
-
-/** 쪽 번호는 놓인 자리의 번호가 나와야 하므로, 떼어 낼 때 알아볼 수 있게 표시한다. */
-function markNumbers(nodes: readonly SlideNode[], number: number): void {
-  for (const node of nodes) {
-    if (!("textBody" in node)) continue;
-    for (const run of (node.textBody?.paragraphs ?? []).flatMap((line) => line.runs)) {
-      if (run.fieldType?.toLowerCase() === "slidenum") { run.text = pageNumber(number); run.fieldType = undefined; }
-    }
-  }
 }
 
 type Labelled = { label?: Record<string, unknown> };
@@ -184,10 +174,12 @@ async function readPptx(file: File, { room, signal, onPage, words: most }: Readi
   try {
     const parts = await parseZip(await (await lightDeck(file)).arrayBuffer(), { ...RECOMMENDED_ZIP_LIMITS, maxEntryUncompressedBytes: 64 * MB });
     const factsOf = await readyParts(parts, (metafile) => metafilePng(metafile, signal), signal);
+    // 글을 떼어 낼 때는 쪽 번호를 알아볼 수 있어야 한다: 넣은 자리의 번호가 나온다.
+    if (most !== undefined) for (const layer of [parts.slides, parts.slideLayouts, parts.slideMasters]) for (const [path, xml] of layer) layer.set(path, markNumbers(xml));
     viewer.load(buildPresentation(parts));
     const [width, height] = [viewer.slideWidth, viewer.slideHeight];
     // PowerPoint에서 숨긴 쪽은 발표할 때도 나오지 않는다.
-    const slides = (viewer.presentationData?.slides ?? []).map((slide, index) => ({ index, nodes: slide.nodes ?? [], title: titleOf(slide.nodes ?? []), hidden: slide.hidden === true, ...factsOf(slide.slidePath) })).filter((slide) => !slide.hidden);
+    const slides = (viewer.presentationData?.slides ?? []).map((slide, index) => ({ index, title: titleOf(slide.nodes ?? []), hidden: slide.hidden === true, ...factsOf(slide.slidePath) })).filter((slide) => !slide.hidden);
     const pages: SlidePage[] = [];
     let spare = most ?? 0;
     for (const [at, slide] of slides.slice(0, room).entries()) {
@@ -196,7 +188,6 @@ async function readPptx(file: File, { room, signal, onPage, words: most }: Readi
       const page = document.createElement("div");
       page.style.cssText = `width: ${width}px; height: ${height}px;`;
       stage.append(page);
-      if (most !== undefined) markNumbers(slide.nodes, (viewer.presentationData?.firstSlideNum ?? 1) + slide.index);
       const handle = keepingFaces(faces, () => viewer.renderSlideToContainer(slide.index, page, 1));
       // 앞 쪽을 이제야 놓는다: 먼저 놓으면 함께 쓰는 글꼴을 쪽마다 다시 푼다.
       shown?.dispose();
@@ -205,6 +196,7 @@ async function readPptx(file: File, { room, signal, onPage, words: most }: Readi
         await handle?.ready;
         await pause();
         matchLegends(page, charts.getInstanceByDom);
+        if (most !== undefined) numberPage(page, (viewer.presentationData?.firstSlideNum ?? 1) + slide.index);
         const { words, packed } = most === undefined ? { words: [], packed: false } : liftWords(page, Math.min(spare, MAX_ELEMENTS - 1));
         spare -= words.reduce((sum, item) => sum + item.pieces.length, 0);
         pages.push({ file: await photograph(page, width, height, `${stem(file.name)} ${at + 1}`, faces), title: slide.title, movie: slide.movie, rough: slide.rough || page.querySelector("canvas") !== null, width, height, words, packed });

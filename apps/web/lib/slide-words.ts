@@ -32,7 +32,17 @@ const LONGEST = 1900;
 
 /** 쪽 번호를 두르는, 눈에 보이지 않는 글자. 그림에 남아도 티가 나지 않고, 떼면 그 자리의 쪽 번호가 된다. */
 const MARK = "\u2060";
-export const pageNumber = (number: number): string => `${MARK}${number}${MARK}`;
+const MARKED = /\u2060\d+\u2060/g;
+/** 쪽 번호 칸을 여느 글로 바꾸고 표시만 남긴다. 번호는 마스터와 레이아웃에 놓인 것까지 쪽을 그릴 때 채운다(numberPage). */
+export const markNumbers = (xml: string): string => xml.replace(/<a:fld\b[^>]*\btype="slidenum"[^>]*(?<!\/)>[\s\S]*?<\/a:fld>/gi, (field) => field
+  .replace(/\s+type="slidenum"/i, "").replace(/<a:t(?:\s*\/>|>[^<]*<\/a:t>)/, `<a:t>${MARK}0${MARK}</a:t>`));
+export function numberPage(page: HTMLElement, number: number): void {
+  const texts = document.createTreeWalker(page, NodeFilter.SHOW_TEXT);
+  while (texts.nextNode()) {
+    const text = texts.currentNode as Text;
+    if (text.data.includes(MARK)) text.data = text.data.replace(MARKED, `${MARK}${number}${MARK}`);
+  }
+}
 
 /** 딩뱃 글꼴의 글자가 그 글꼴에서 그려지는 모양. */
 const SIGNS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
@@ -57,7 +67,7 @@ function drawn(text: string, { fontFamily }: CSSStyleDeclaration, mark: boolean)
 const small = (text: string, digits: string): string => text.replace(/[0-9]/g, (digit) => digits[Number(digit)]);
 /** 줄 앞의 빈칸은 그려지지 않던 것이고(눈에 보이는 빈칸은 \u00a0이다), 줄 끝의 빈칸은 쓸 데가 없다. */
 const tidy = (text: string): string => text.replace(/^ +/gm, "").replace(/[ \t\u00a0]+$/gm, "").replace(/\n+$/, "");
-const plain = (text: string): string => text.replace(/\u2060\d+\u2060/g, "{{page}}").replace(/\u00a0/g, " ").replace(/[\u200b\u2060\ufeff]/g, "");
+const plain = (text: string): string => text.replace(MARKED, "{{page}}").replace(/\u00a0/g, " ").replace(/[\u200b\u2060\ufeff]/g, "");
 
 function ink(color: string): { hex: string; alpha: number } {
   const [red = 0, green = 0, blue = 0, alpha = 1] = (color.match(/[\d.]+/g) ?? []).map(Number);
@@ -201,6 +211,8 @@ function piecesOf(runs: readonly Run[]): PageWords["pieces"] {
     else if (!text.trim() || mark) lead += text;
     else { pieces.push({ text: lead + text, look }); lead = ""; }
   }
+  // 글머리표 바로 뒤에서 탭으로 벌린 줄에는 글머리표만 든 칸이 있다.
+  if (!pieces.length && lead.trim()) pieces.push({ text: lead.trimEnd(), look: runs[0].look });
   return pieces;
 }
 

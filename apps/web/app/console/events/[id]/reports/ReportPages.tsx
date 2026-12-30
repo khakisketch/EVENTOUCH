@@ -19,6 +19,8 @@ import styles from "./report-slide-editor.module.css";
 const PICTURE_MAX = 1_500_000;
 
 type Ready = { pages: FilePage[]; slides: SlideData[]; ruler: Ruler; ratio: string };
+/** 읽기는 했지만 슬라이드로 놓지 못한 파일. PDF의 쪽은 그림 한 장이라 언제나 놓인다. */
+const PDF_ADVICE = "PowerPoint에서 PDF로 저장한 뒤 그 파일을 골라 주세요.";
 
 const wordsOf = (pages: readonly FilePage[]): string => pages.flatMap((page) => (page.words ?? []).flatMap((words) => words.pieces.map((piece) => piece.text))).join("");
 
@@ -44,6 +46,7 @@ export default function ReportPages({ eventId, files, slides, ratio, ruler, onCl
 }) {
   const { read, at } = useFilePages(files, MAX_SLIDES, Math.max(0, MAX_DECK_ELEMENTS - MAX_SLIDES - slides.reduce((sum, slide) => sum + (slide.elements?.length ?? 0), 0)));
   const [ready, setReady] = useState<Ready | null>(null);
+  const [broken, setBroken] = useState(false);
   const [left, setLeft] = useState<Record<string, boolean>>({});
   const [placing, setPlacing] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -61,16 +64,19 @@ export default function ReportPages({ eventId, files, slides, ratio, ruler, onCl
       if (gone) return;
       const own = ratioOf(pages, tools.current.ratio);
       setReady({ pages, ruler: tool, ratio: own, slides: pages.map((page) => slideOfPage(page, own, { fileId: page.key, name: page.name }, tool)) });
-    })();
+    })().catch(() => { if (!gone) setBroken(true); });
     return () => { gone = true; };
   }, [read]);
 
+  if (read && broken) return <NothingRead question="이 파일을 슬라이드로 바꾸지 못했습니다" read={{ ...read, problems: [PDF_ADVICE] }} onClose={onClose} />;
   if (read && !read.items.length) return <NothingRead question="보고서에 넣을 것이 없습니다" read={read} onClose={onClose} />;
   if (!read || !ready) return <ReadingFiles at={at} onClose={onClose} />;
   const chosen = ready.pages.filter((page) => !left[page.key]);
 
   async function place(swap: boolean) {
     if (busy || !ready) return;
+    // 바꾸면 문서 비율은 남긴 쪽들에 맞춘다. 체크를 뺀 쪽은 세지 않는다.
+    const shape = swap ? ratioOf(chosen, ratio) : ratio;
     setBusy(true);
     setError("");
     const placed: SlideData[] = [];
@@ -82,13 +88,13 @@ export default function ReportPages({ eventId, files, slides, ratio, ruler, onCl
           uploaded.current.set(page.key, picture);
           setSent(uploaded.current.size);
         }
-        placed.push(slideOfPage(page, swap ? ready.ratio : ratio, picture, ready.ruler));
+        placed.push(slideOfPage(page, shape, picture, ready.ruler));
       }
     } catch (reason) {
       setError(`${ready.pages.indexOf(chosen[placed.length]) + 1}쪽에서 멈췄습니다. ${reason instanceof Error ? reason.message : "그림을 올리지 못했습니다."}`);
       return;
     } finally { setBusy(false); }
-    onPlace(placed, swap ? ready.ratio : undefined);
+    onPlace(placed, swap ? shape : undefined);
   }
 
   if (placing) {

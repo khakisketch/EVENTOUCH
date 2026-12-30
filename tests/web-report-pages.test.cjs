@@ -12,6 +12,7 @@ const { elementStyle } = require('../server/slide-element-rules');
 
 const { ratioOf, slideOfPage } = loadWebModule('lib/report-pages.ts');
 const { buildReportHtml, fontRules } = loadWebModule('lib/report-html-export.ts');
+const { markNumbers } = loadWebModule('lib/slide-words.ts');
 
 const DROP = 0.35;
 const rowsOf = (line, most) => line.split(' ').reduce((rows, word) => {
@@ -154,4 +155,13 @@ test('the saved file is drawn with the letters and the spacing of the screen, or
   assert.equal(rules.match(/@font-face/g).length, 2);
   assert.ok(rules.includes(`url("data:;base64,${Buffer.from('글꼴').toString('base64')}")`) && !rules.includes('.woff2"'), 'inside the file, not by address');
   await assert.rejects(fontRules('가'), 'a font that did not come is said, not saved as a broken file');
+});
+
+test('쪽 번호 칸은 어디에 놓였든 번호로 알아보고, 날짜 칸이나 빈 칸은 건드리지 않는다', () => {
+  const number = '<a:t>\u20600\u2060</a:t>';
+  const date = '<a:fld id="{2}" type="datetime1"><a:t>2026-12-30</a:t></a:fld>';
+  assert.equal(markNumbers(`${date}<a:fld id="{1}" type="slidenum"><a:rPr lang="ko-KR"/><a:t>9</a:t></a:fld>`), `${date}<a:fld id="{1}"><a:rPr lang="ko-KR"/>${number}</a:fld>`);
+  assert.equal(markNumbers('<a:fld type="slidenum" id="{1}"><a:t/></a:fld>'), `<a:fld id="{1}">${number}</a:fld>`);
+  const bare = `<a:fld id="{1}" type="slidenum"/><a:r><a:t>글</a:t></a:r>${date}`;
+  assert.equal(markNumbers(bare), bare);
 });
