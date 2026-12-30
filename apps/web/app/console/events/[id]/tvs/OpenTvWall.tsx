@@ -18,7 +18,7 @@ export default function OpenTvWall({ eventId, tight }: { eventId: string; /** �
   };
   return (
     <ProductLink variant="secondary" href={href} target={name} prefetch={false} onClick={open} className={tight ? styles.tight : undefined} data-open-tv-wall="">
-      <MonitorIcon />라이브<span className={tight ? styles.long : undefined}> 화면</span><span className="sr-only"> (새 창)</span>
+      <MonitorIcon /><span>라이브<span className={tight ? styles.long : undefined}> 화면</span></span><span className="sr-only"> (새 창)</span>
     </ProductLink>
   );
 }
