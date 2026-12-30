@@ -146,7 +146,7 @@ type Ready = {
 
 type State = { kind: "loading" } | { kind: "failed"; message: string; reason?: ConsoleStateReason } | Ready;
 type ReportFailure = { message: string; field?: string; code?: string };
-type ReportAttempt = { eventId: string; command: string; payload: Record<string, unknown>; fingerprint: string; commandId: string; successMessage: string; fromDialog: boolean; uncertain: boolean };
+type ReportAttempt = { eventId: string; command: string; payload: Record<string, unknown>; fingerprint: string; commandId: string; successMessage: string; fromDialog: boolean; uncertain: boolean; slides: SlideDraft | null };
 
 const DEFAULT_SLIDE_COUNT = DEFAULT_ORDER.length;
 
@@ -599,7 +599,8 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
     command: string,
     payload: Record<string, unknown>,
     successMessage: string,
-    fromDialog = false
+    fromDialog = false,
+    slides: SlideDraft | null = null
   ): Promise<boolean> {
     if (sendingRef.current) return false;
     if (permissionWriteLocked) {
@@ -615,7 +616,7 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
     sendingRef.current = true;
     const commandId = pendingCommandsRef.current.get(attempt) ?? randomCommandId();
     pendingCommandsRef.current.set(attempt, commandId);
-    const request: ReportAttempt = prior ?? { eventId, command, payload: structuredClone(payload), fingerprint: attempt, commandId, successMessage, fromDialog, uncertain: false };
+    const request: ReportAttempt = prior ?? { eventId, command, payload: structuredClone(payload), fingerprint: attempt, commandId, successMessage, fromDialog, uncertain: false, slides };
     const markUncertain = () => {
       request.uncertain = true;
       if (activeEventRef.current === request.eventId) {
@@ -678,7 +679,8 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
       const saved = readReport(data.report as Record<string, unknown>);
       if (saved) setState((current) => current.kind !== "ready" ? current : { ...current, reports: current.reports.some((report) => report.id === saved.id)
         ? current.reports.map((report) => report.id === saved.id ? saved : report) : [...current.reports, saved] });
-      if (saved && command === "report.update") { holdReport(saved); setDraftPreview(null); setSlideDraft(null); }
+      // 저장하는 사이에 다 올라온 사진은 보낸 것에 없다. 그 사진이 놓인 새 초안은 지우지 않고 다음 저장에 싣는다.
+      if (saved && command === "report.update") { holdReport(saved); setDraftPreview(null); setSlideDraft((now) => now === request.slides ? null : now); }
       // 새로 만든 보고서는 바로 연다: 목록에서 찾지 않는다.
       if (command === "report.create" || command === "report.successor") openReport(data.report.id);
       setNotice(successMessage);
@@ -733,7 +735,8 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
         setReloadTick((tick) => tick + 1);
       }
       if (activeEventRef.current !== attempt.eventId) return;
-      if (attempt.fromDialog) setCreateOpen(false);
+      // 다시 보내 저장된 것은 runCommand가 이미 편집기에 넣었다. 확인만 한 것은 새 판을 받아 와 다시 연다.
+      if (attempt.fromDialog && mode === "status") setCreateOpen(false);
       setPopup(null);
       setFailure(null);
     } catch {
@@ -765,7 +768,8 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
           setPendingReport(null);
           dialogUnresolvedRef.current = false;
           setAbandonReportConfirm(false);
-          if (attempt.fromDialog) setCreateOpen(false);
+          // 저장이 됐는지 모르므로 최신 보고서를 받아 온 뒤, 그 판이 처음 판 그대로여도 다시 연다.
+          if (attempt.fromDialog) { autoEditVersion.current = null; setRefreshing(true); setCreateOpen(false); }
           setPopup(null);
           setFailure(null);
           setNotice("확인을 그만두었습니다. 서버 처리는 취소되지 않았으므로 최신 보고서를 확인하세요.");
@@ -873,7 +877,7 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
           ...payload,
           ...(payload.slides && slideDraft?.id === editReport.id ? { sitePhotos: rememberSitePhotos(slideDraft.slides, state.evidence, slideDraft.placed) } : {}),
           id: editReport.id, expectedVersion: editReport.version,
-        }, "보고서를 저장했습니다.", true);
+        }, "보고서를 저장했습니다.", true, slideDraft);
       }}
     />
   ) : null;

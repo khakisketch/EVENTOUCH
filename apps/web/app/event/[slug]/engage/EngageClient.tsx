@@ -256,6 +256,7 @@ function parseModule(value: unknown, responses: Array<{ moduleId: string }>): Pu
 const ENGAGE_REFRESH_INTERVAL_MS = 15000;
 // While the operator runs a live quiz the phase changes by the second.
 const ENGAGE_LIVE_QUIZ_INTERVAL_MS = 1500;
+const ENGAGE_READ_PATIENCE_MS = 12000;
 
 export default function EngageClient({ slug }: { slug: string }) {
   const [state, setState] = useState<EngageState>({ kind: "loading" });
@@ -319,6 +320,10 @@ export default function EngageClient({ slug }: { slug: string }) {
   // must never replace a readable screen with an error. It is set by the timer
   // below and consumed by the next load.
   const silentReloadRef = useRef(false);
+  // The read that is under way and since when. The quiz beat (1.5 s) is shorter than a read on a slow line: the next beat
+  // waits for it, because starting a new read cancels the old one and the next question would never arrive. A read that
+  // does not come back at all (the phone changed networks) is given up after a while.
+  const readingRef = useRef<{ controller: AbortController; at: number } | null>(null);
   const refreshBlockedRef = useRef(false);
   const refreshBlockedExceptQuizRef = useRef(false);
   const [requestedProgram, setRequestedProgram] = useState("");
@@ -520,6 +525,7 @@ export default function EngageClient({ slug }: { slug: string }) {
   useEffect(() => {
     let cancelled = false;
     const controller = new AbortController();
+    readingRef.current = { controller, at: Date.now() };
     const live = () => !cancelled && !controller.signal.aborted && liveSlugRef.current === slug;
     const silent = silentReloadRef.current;
     silentReloadRef.current = false;
@@ -715,10 +721,11 @@ export default function EngageClient({ slug }: { slug: string }) {
       if (!cancelled && liveSlugRef.current === slug) {
         fail({ kind: "failed", message: "연결하지 못했습니다. 다시 시도하세요.", eventName: "", hasTicket: Boolean(ticketRef.current) });
       }
-    });
+    }).finally(() => { if (readingRef.current?.controller === controller) readingRef.current = null; });
     return () => {
       cancelled = true;
       controller.abort();
+      if (readingRef.current?.controller === controller) readingRef.current = null;
     };
   }, [slug, reloadTick]);
 
@@ -733,6 +740,7 @@ export default function EngageClient({ slug }: { slug: string }) {
     if (!readyKind) return;
     const refresh = () => {
       if (document.visibilityState !== "visible") return;
+      if (readingRef.current && Date.now() - readingRef.current.at < ENGAGE_READ_PATIENCE_MS) return;
       // A half-typed quiz answer must not freeze the phase: the live quiz keeps reading while only that is typed.
       if ((liveQuizOn ? refreshBlockedExceptQuizRef.current : refreshBlockedRef.current) || inFlightRef.current) return;
       silentReloadRef.current = true;

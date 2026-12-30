@@ -11,6 +11,9 @@ const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
 const { reportCreated, settleLayout, startReportCreate } = require('./ui-journey-helpers.cjs');
+const { floorplanPng } = require('../tests/helpers/floorplan-image.cjs');
+const railOf = (page) => page.getByRole('navigation', { name: '슬라이드 목록' }).getByRole('listitem');
+const stageOf = (page) => page.locator('section[aria-label*="쪽 "]');
 let phase = 'setup';
 
 async function main() {
@@ -31,8 +34,8 @@ async function main() {
     const reports = async () => (await one('event_workspaces', fixture.eventId)).reports ?? [];
     const madeTitle = `${(await one('events', fixture.eventId)).name} 결과 보고서`;
 
-    // lost: 서버는 처리했는데 답이 끊겼다. wrong: 알아볼 수 없는 답이 왔다. refused: 다시 물었더니 거절당했다(서버에 닿지 않는다).
-    let answers = [];
+    // lost: 서버는 처리했는데 답이 끊겼다. wrong: 알아볼 수 없는 답이 왔다. refused: 다시 물었더니 거절당했다(서버에 닿지 않는다). unsent: 가다가 끊겨 서버에 닿지 않았다. slow: 답이 release()까지 늦는다.
+    let answers = [], release = null;
     const sent = { 'report.create': [], 'report.update': [] };
     await page.route('**/api/events/*/commands', async (route) => {
       const body = route.request().method() === 'POST' ? route.request().postDataJSON() : null;
@@ -41,6 +44,8 @@ async function main() {
       const answer = answers.shift();
       if (answer === 'refused') return route.fulfill({ status: 403, contentType: 'application/json', body: '{"error":"접근을 확인하세요"}' });
       if (!answer) return route.continue();
+      if (answer === 'unsent') return route.abort('failed');
+      if (answer === 'slow') { const reply = await route.fetch(); await new Promise((done) => { release = done; }); return route.fulfill({ response: reply }); }
       assert.ok((await route.fetch()).ok(), `${body.command} is applied before its answer is spoiled`);
       return answer === 'lost' ? route.abort('failed') : route.fulfill({ status: 200, contentType: 'application/json', body: '{"report":{"id":"wrong"}}' });
     });
@@ -111,6 +116,25 @@ async function main() {
     await reportCreated(page, '답이 끊긴 제목');
     assert.deepEqual([sent['report.update'].length, (await read()).title, (await read()).version], [1, '답이 끊긴 제목', 2]);
 
+    phase = 'sending the same save again, or giving up on it, leaves the report open to edit';
+    answers = ['lost'];
+    await title.fill('다시 보낸 제목');
+    await save.click();
+    await recovery.waitFor();
+    await press('같은 요청 다시 시도');
+    await recovery.waitFor({ state: 'detached' });
+    await page.locator('[data-report-bar] [role="status"]').filter({ hasText: '저장됨' }).waitFor();
+    assert.deepEqual([await title.inputValue(), (await read()).title, (await read()).version], ['다시 보낸 제목', '다시 보낸 제목', 3]);
+    answers = ['unsent'];
+    await title.fill('보내지 못한 제목');
+    await save.click();
+    await recovery.waitFor();
+    await press('확인 전 그만두기');
+    await page.getByRole('button', { name: '확인 그만두기', exact: true }).click();
+    await recovery.waitFor({ state: 'detached' });
+    await reportCreated(page, '다시 보낸 제목');
+    assert.deepEqual([await title.isEditable(), (await read()).version], [true, 3], 'nothing was saved and the report can be edited at once');
+
     phase = 'a reload keeps the question but never the words';
     answers = ['wrong'];
     await title.fill('새로고침 전에 적은 제목');
@@ -124,7 +148,7 @@ async function main() {
     await leftover.getByRole('button', { name: '서버 처리 확인' }).click();
     await leftover.getByRole('status').filter({ hasText: '서버에 반영된 것을 확인했습니다' }).waitFor();
     assert.equal(await leftover.getByRole('button', { name: '서버 처리 확인' }).count(), 0, 'nothing is left to look up');
-    assert.deepEqual([sent['report.update'].length, (await read()).title, (await read()).version], [2, '새로고침 전에 적은 제목', 3]);
+    assert.deepEqual([sent['report.update'].length, (await read()).title, (await read()).version], [5, '새로고침 전에 적은 제목', 4]);
 
     phase = 'two people change one report';
     await page.goto(`${fixture.baseUrl}/console/events/${fixture.eventId}/reports#report-${draft}`, { waitUntil: 'networkidle' });
@@ -155,6 +179,36 @@ async function main() {
     }
     assert.equal(await save.isDisabled(), true, 'after taking the other save there is nothing left to save');
     assert.equal((await reports()).length, atFirst + 2);
+
+    phase = 'a photo that finishes while the report is being saved waits for the next save';
+    await railOf(page).filter({ hasText: '키 비주얼' }).first().getByRole('button').first().click();
+    // While it is being saved the slide cannot be edited, so the picture itself is looked for.
+    const cell = stageOf(page).locator('[data-kind="image"][data-edit]').first(), pictures = stageOf(page).locator('[data-kind="image"] img'), had = await pictures.count();
+    let uploaded; const landed = new Promise((done) => { uploaded = done; });
+    const files = new RegExp(`/api/events/${fixture.eventId}/files(\\?.*)?$`);
+    await page.route(files, async (route) => {
+      if (route.request().method() !== 'POST') return route.continue();
+      const reply = await route.fetch(); await landed; return route.fulfill({ response: reply });
+    });
+    const [chooser] = await Promise.all([page.waitForEvent('filechooser'), cell.click()]);
+    await chooser.setFiles({ name: 'synthetic.png', mimeType: 'image/png', buffer: floorplanPng() });
+    await page.getByText('사진을 올리고 있습니다…', { exact: true }).waitFor();
+    answers = ['slow'];
+    await title.fill('사진이 올라오는 동안 저장한 제목');
+    await save.click();
+    for (let i = 0; i < 100 && !release; i += 1) await page.waitForTimeout(100);
+    uploaded();
+    await pictures.nth(had).waitFor();
+    release();
+    await page.waitForFunction(() => ![...document.querySelectorAll('button')].some((button) => button.textContent.trim() === '저장 중입니다'));
+    const withPhoto = async () => JSON.stringify((await read()).slides).includes('"fileId"');
+    assert.deepEqual([(await read()).title, await withPhoto()], ['사진이 올라오는 동안 저장한 제목', false]);
+    await settleLayout(page);
+    assert.deepEqual([await pictures.count(), await save.isEnabled()], [had + 1, true], 'the photo is still on the slide and still to be saved');
+    await save.click();
+    await page.locator('[data-report-bar] [role="status"]').filter({ hasText: '저장됨' }).waitFor();
+    assert.equal(await withPhoto(), true);
+    await page.unroute(files);
 
     assert.deepEqual(errors, []);
     fs.writeFileSync(path.join(out, 'verification.json'), JSON.stringify({ outcome: 'passed', syntheticOnly: true, sameRequestRetried: true, statusOnlyLookup: true, noReportTextPersisted: true, concurrentSaveAsked: true }, null, 2), { mode: 0o600 });

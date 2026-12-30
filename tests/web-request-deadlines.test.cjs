@@ -169,6 +169,7 @@ function engageReadWorld(fetch) {
     liveSlugRef: { current: 'synthetic' }, ticketSlugRef: { current: 'synthetic' }, ticketRef: { current: 'bearer-original' },
     // Reopened 2026-11-23: the load effect now reads the background-refresh flag; these deadline tests are user-triggered reads.
     silentReloadRef: { current: false },
+    readingRef: { current: null },
     state: { kind: 'loading' },
     // The page reads the event's home color for its ground; the deadline tests do not care which.
     normalizeHomeStyle: () => ({ backgroundColor: '#B9DEF0' }),

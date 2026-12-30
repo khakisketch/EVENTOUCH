@@ -47,12 +47,13 @@ async function main() {
       page.on('dialog', (dialog) => dialog.accept());
       const errors = []; page.on('pageerror', (error) => errors.push(error.message));
       if (intercept) await page.route('**/api/public/events/*/ticket', intercept);
-      await page.goto(`${f.baseUrl}/event/${f.slug}/engage`, { waitUntil: 'networkidle' });
+      // The list has one row per program; the address of one program opens it.
+      await page.goto(`${f.baseUrl}/event/${f.slug}/engage?program=${encodeURIComponent(moduleId)}`, { waitUntil: 'networkidle' });
       const heading = page.getByRole('heading', { name: '합성 질문과 좋아요', exact: true });
-      await heading.waitFor();
-      const section = page.locator('section').filter({ has: heading });
-      const details = section.locator('details').first(); if (!(await details.evaluate((el) => el.open))) await details.locator('summary').click();
-      const row = section.locator('li').filter({ has: page.locator(`#like-${questionId}`) });
+      await heading.first().waitFor();
+      const section = page.locator('main');
+      for (const details of await section.locator('details').all()) if (!(await details.evaluate((el) => el.open))) await details.locator('summary').click();
+      const row = section.locator('li').filter({ has: page.locator(`#like-${questionId}`) }).last();
       await row.waitFor();
       return { context, page, row, errors };
     };
