@@ -29,6 +29,7 @@ export type SendAnswers = {
   write: boolean;
   /** 알림톡의 빈칸에 직접 적은 값. */
   fields: Readonly<Record<string, string>>;
+  /** 함께 보낼 사진. 「사진 문자」는 처음에 묻고, 「문자」는 글을 쓰는 창에서 붙인다(owner 2026-12-30). */
   photo: SendPhoto | null;
   who: SendWho | "";
   /** 명단에서 고른 사람. */
@@ -43,8 +44,8 @@ export type SendAnswers = {
   fallback: boolean | null;
   /** 연습으로만 남기기. 고르지 않았으면 null. */
   practice: boolean | null;
-  /** 이 창에서 적은 글(고른 내용마다). 다른 것을 골랐다가 돌아와도 남아 있다. */
-  drafts: Readonly<Record<string, string>>;
+  /** 이 창에서 적은 글과 거기에 붙인 사진(고른 내용마다). 다른 것을 골랐다가 돌아와도 남아 있고, 다른 글에는 따라가지 않는다. */
+  drafts: Readonly<Record<string, { body?: string; photo?: SendPhoto }>>;
 };
 /** 보내기를 어디에서 시작하는지. people = 참가자 명단에서 고르고 넘어온 사람. edit = 예약 고치기(fix = 내용). */
 export type SendStart =
@@ -101,9 +102,29 @@ export function templateHint(template: Template): string {
 
 export const dayWords = (days: number): string => (days === 0 ? "행사 당일" : days === 1 ? "행사 하루 전" : days === -1 ? "행사 다음 날" : days > 0 ? `행사 ${days}일 전` : `행사 ${-days}일 뒤`);
 
-/** 적던 글까지 담은 글 모음. 문구 그대로면 담지 않는다. */
-export const keepDrafts = (answers: SendAnswers, templates: readonly Template[]): SendAnswers["drafts"] =>
-  (!answers.what || answers.way === "ALIMTALK" || answers.body === (templates.find((item) => item.id === answers.what)?.body ?? "") ? answers.drafts : { ...answers.drafts, [answers.what]: answers.body });
+/** 실제로 나가는 종류: 「문자」에 사진을 붙이면 사진 문자로 나간다. */
+export const sendChannel = (answers: Pick<SendAnswers, "way" | "photo">): SendWay | "" => (answers.way === "SMS" && answers.photo ? "MMS" : answers.way);
+
+/** 적던 글과 붙인 사진까지 담은 모음. 문구 그대로면 담지 않는다. */
+export function keepDrafts(answers: SendAnswers, templates: readonly Template[]): SendAnswers["drafts"] {
+  if (!answers.what || answers.way === "ALIMTALK") return answers.drafts;
+  const { [answers.what]: _before, ...others } = answers.drafts;
+  const now = {
+    ...(answers.body === (templates.find((item) => item.id === answers.what)?.body ?? "") ? {} : { body: answers.body }),
+    ...(answers.way === "SMS" && answers.photo ? { photo: answers.photo } : {}),
+  };
+  return Object.keys(now).length ? { ...others, [answers.what]: now } : others;
+}
+
+/**
+ * 보내는 방법을 바꾼다. 적던 글은 남고, 받을 사람과 때는 다시 묻는다(명단에서 넘어온 사람은 그대로다).
+ * 글에 붙인 사진은 「사진 문자」의 질문으로 옮겨 간다: 거기서 「문자」로 돌아오면 어느 글에도 붙어 있지 않다. 모르는 사이에 사진 문자 요금이 나가지 않는다.
+ */
+export function takeWay(answers: SendAnswers, way: SendWay, templates: readonly Template[], handed: boolean): SendAnswers {
+  const drafts = keepDrafts(answers, templates);
+  const words = () => Object.fromEntries(Object.entries(drafts).flatMap(([what, { body }]) => (body === undefined ? [] : [[what, { body }]])));
+  return { ...emptyAnswers(), way, photo: way === "MMS" ? answers.photo : null, who: handed ? "pick" : "", ids: answers.ids, drafts: way === "MMS" ? words() : drafts };
+}
 
 /** 문구를 고르면 받을 사람과 보낼 때도 그 문구에 맞게 미리 골라 둔다. 명단에서 넘어온 사람은 그대로 둔다. */
 export function takeTemplate(answers: SendAnswers, template: Template | null, facts: SendFacts, nowMs: number, keepPeople = false): SendAnswers {
@@ -112,13 +133,16 @@ export function takeTemplate(answers: SendAnswers, template: Template | null, fa
   const who: SendWho = purpose ? purpose.audience ?? "pick" : "approved";
   const saved = template !== null && !BASIC_TEMPLATES.some((item) => item.id === template.id);
   const drafts = keepDrafts(answers, facts.templates);
+  const kept = drafts[template?.id ?? OWN];
   return {
     ...answers,
     drafts,
+    // 글을 쓰다가 붙인 사진은 그 글의 것이다. 「사진 문자」에서 먼저 고른 사진은 내용을 바꿔도 그대로다.
+    photo: answers.way === "SMS" ? kept?.photo ?? null : answers.photo,
     what: template?.id ?? OWN,
     label: template?.name ?? "",
     templateId: template && (saved || template.channel === "ALIMTALK") ? template.id : "",
-    body: drafts[template?.id ?? OWN] ?? template?.body ?? "",
+    body: kept?.body ?? template?.body ?? "",
     write: !template || (template.channel !== "ALIMTALK" && BLANK_LINE.test(template.body)),
     fields: {},
     who: keepPeople ? answers.who : who,
@@ -149,7 +173,8 @@ export const lookValues = (answers: SendAnswers, facts: Pick<SendFacts, "eventNa
 export function lengthWords(answers: SendAnswers, facts: Pick<SendFacts, "eventName" | "eventDate" | "eventMeta">): string {
   const text = readable(answers.body, { ...lookValues(answers, facts, ""), 럭키번호: "0000" });
   const size = Array.from(text).length;
-  const kind = answers.way === "MMS" ? "사진 문자" : answers.way === "ALIMTALK" ? "알림톡" : isLongText(answers.body, lookValues(answers, facts, "")) ? "장문" : "단문";
+  const channel = sendChannel(answers);
+  const kind = channel === "MMS" ? "사진 문자" : channel === "ALIMTALK" ? "알림톡" : isLongText(answers.body, lookValues(answers, facts, "")) ? "장문" : "단문";
   return `${/\{\{[^{}]+\}\}/.test(answers.body) ? "약 " : ""}${size.toLocaleString("ko-KR")}자 · ${kind}`;
 }
 
@@ -255,7 +280,7 @@ export function sendStop(answers: SendAnswers, facts: SendFacts, people: readonl
   const empty = sendFields(answers, facts).find((field) => !field.value.trim());
   if (empty) return { text: `「${empty.label}」 칸이 비어 있습니다.`, step: `field:${empty.name}` };
   if (answers.way === "MMS" && !answers.photo) return { text: "보낼 사진을 골라 주세요.", step: "photo" };
-  const content = messageContentIssue({ channel: answers.way, body: answers.body, imageFileId: answers.photo?.id ?? "" }, template);
+  const content = messageContentIssue({ channel: sendChannel(answers), body: answers.body, imageFileId: answers.photo?.id ?? "" }, template);
   if (content) return { text: content.message, step: kakao ? "what" : content.field === "imageFileId" ? "photo" : "text" };
   if (mode.reserved && isPast(reservedAt(answers, facts.eventDate), nowMs)) return { text: "이미 지난 시각입니다. 보낼 때를 다시 정해 주세요.", step: "when" };
   if (!mode.practice) {
@@ -326,11 +351,12 @@ export function sendPayload(answers: SendAnswers, facts: SendFacts, people: read
   const reserved = reservedAt(answers, facts.eventDate);
   const days = anchorDays(answers);
   const fields = sendFields(answers, facts);
+  const channel = sendChannel(answers);
   return {
     ids: people.map((person) => person.id),
     expectedRecipientVersions: people.map((person) => person.reviewVersion),
     title: sendTitle(answers, facts),
-    channel: answers.way,
+    channel,
     body: answers.body,
     simulate: mode.practice,
     ...(fields.length ? { campaignVariables: fieldValues(answers, facts) } : {}),
@@ -339,7 +365,7 @@ export function sendPayload(answers: SendAnswers, facts: SendFacts, people: read
     ...(mode.reserved ? { scheduled: scheduledInstant(reserved), scheduleMode: mode.auto ? "AUTO" : "MANUAL" } : {}),
     // 행사 날짜를 바꾸면 서버가 같은 규칙으로 보낼 때를 옮긴다.
     ...(mode.reserved && days !== null ? { scheduleAnchor: { kind: "EVENT_DATE", days, time: reserved.slice(11) } } : {}),
-    ...(answers.way === "MMS" ? { imageFileId: answers.photo?.id ?? "" } : {}),
+    ...(channel === "MMS" ? { imageFileId: answers.photo?.id ?? "" } : {}),
   };
 }
 
@@ -404,7 +430,7 @@ export function editAnswers(campaign: Campaign, facts: SendFacts): SendAnswers {
 
 /** 같은 답이면 같은 글자: 예약에서 바뀐 것이 있는지 본다. */
 export const answersKey = (answers: SendAnswers, facts: Pick<SendFacts, "eventDate" | "eventMeta">, people: readonly Participant[]): string => JSON.stringify([
-  answers.way, answers.body, answers.templateId, fieldValues(answers, facts), answers.photo?.id ?? "", people.map((person) => person.id).sort(), reservedAt(answers, facts.eventDate), anchorDays(answers), answers.fallback === true, answers.practice === true,
+  sendChannel(answers), answers.body, answers.templateId, fieldValues(answers, facts), answers.photo?.id ?? "", people.map((person) => person.id).sort(), reservedAt(answers, facts.eventDate), anchorDays(answers), answers.fallback === true, answers.practice === true,
 ]);
 
 /** 이 알림톡 문구를 지금 보낼 수 없는 까닭(「승인 받는 중」). 보낼 수 있으면 빈 글자. */

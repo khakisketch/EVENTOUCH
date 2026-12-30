@@ -118,6 +118,30 @@ let phase = 'setup';
     const saved = (await workspace()).messages.find((message) => message.id === messages.at(-1).commandId);
     check('a photo message keeps its stored file', pictured.channel === 'MMS' && Boolean(pictured.imageFileId) && saved?.image?.fileId === pictured.imageFileId && saved.status === 'SIMULATED');
 
+    phase = 'a photo attached while writing a text';
+    await begin(); await pickAnswer(page, 'way', 'SMS'); await pickAnswer(page, 'what', 'own');
+    const writing = await atStep(page, 'text'), pinned = writing.getByRole('img', { name: '붙인 사진: 합성-사진.jpg', exact: true });
+    await writing.locator('textarea').fill('글을 쓰다가 붙인 사진입니다.');
+    check('a text says it is short until a photo is attached', /단문$/.test(await writing.locator('#message-length').innerText()) && await writing.getByRole('button', { name: /^사진 붙이기/ }).isVisible());
+    await capture('attach-1280'); await audit('before attaching a photo');
+    await writing.locator('input[type="file"]').setInputFiles(photo); await pinned.waitFor();
+    await page.waitForFunction(() => document.querySelector('[data-attach] img')?.naturalWidth > 0);
+    check('it becomes a photo message, and the words stay', /사진 문자$/.test(await writing.locator('#message-length').innerText()) && await writing.locator('textarea').inputValue() === '글을 쓰다가 붙인 사진입니다.');
+    for (const [width, height] of [[1280, 900], [390, 844], [320, 740]]) {
+      await page.setViewportSize({ width, height }); await capture(`attached-${width}`); await audit(`attached photo ${width}`);
+      const small = await writing.locator('[data-attach] button').evaluateAll((buttons) => buttons.map((button) => button.getBoundingClientRect()).filter((box) => box.height < 44 || box.right > innerWidth).length);
+      check(`the photo buttons are big enough and inside the window at ${width}`, small === 0);
+    }
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await writing.getByRole('button', { name: '사진 빼기', exact: true }).click();
+    check('taking it off makes it a plain text again', await pinned.count() === 0 && /단문$/.test(await writing.locator('#message-length').innerText()));
+    await writing.locator('input[type="file"]').setInputFiles(photo); await pinned.waitFor();
+    await pressStep(page, 'text', '다음'); await walkSend(page);
+    const attachedLook = await page.locator('[data-step="ok"]').innerText();
+    check('the last check says it is a photo message and shows the photo', /^사진 문자/m.test(attachedLook) && await page.locator('[data-message-look] img').count() === 1);
+    const attached = await finish();
+    check('the attached photo is sent with the words', attached.channel === 'MMS' && Boolean(attached.imageFileId) && attached.body === '글을 쓰다가 붙인 사진입니다.');
+
     phase = 'approved Alimtalk wording on every width';
     await begin(); await pickAnswer(page, 'way', 'ALIMTALK');
     const approved = await atStep(page, 'what');
@@ -128,7 +152,7 @@ let phase = 'setup';
     for (const [width, height] of [[390, 844], [320, 740]]) { await page.setViewportSize({ width, height }); await capture(`alimtalk-${width}`); await audit(`Alimtalk last check ${width}`); }
     const kakao = await finish();
     check('the approved wording is sent as it is', kakao.channel === 'ALIMTALK' && kakao.templateId === templates[3].id && kakao.body === templates[3].body);
-    check('all recorded requests are synthetic', messages.length === 4 && messages.every((message) => message.payload.simulate === true && JSON.stringify(message.payload.ids) === JSON.stringify([person.id])));
+    check('all recorded requests are synthetic', messages.length === 5 && messages.every((message) => message.payload.simulate === true && JSON.stringify(message.payload.ids) === JSON.stringify([person.id])));
     assert.deepEqual(errors, []);
     fs.writeFileSync(path.join(out, 'verification.json'), JSON.stringify({ ok: true, buildId: fs.readFileSync('apps/web/.next/BUILD_ID', 'utf8').trim(), checks, accessibility, errors, synthetic: true, messageRequests: messages.map((message) => ({ channel: message.payload.channel, simulate: message.payload.simulate, hasPhoto: Boolean(message.payload.imageFileId) })) }, null, 2));
     console.log('Message authoring UX:', checks.length, 'checks passed');

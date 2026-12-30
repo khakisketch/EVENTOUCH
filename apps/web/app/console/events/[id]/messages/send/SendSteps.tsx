@@ -28,7 +28,7 @@ import { settleReceipt } from "../shared/use-campaign-work";
 import { firstLine, subjectWords, textProblem } from "../shared/slot-words";
 import {
   KEPT, NO_CHANNEL, OWN, anchorWords, answersKey, audience, canFix, choicesFor, copyStart, dropLetters, editAnswers, emptyAnswers, eventWhenLabel, hasOddLetters, isPast, keepDrafts, lengthWords, lookValues, namesText, noKakaoChannel, pendingWarn, pickedDate, plainTitle, reservedAt,
-  sendFields, sendMode, sendPayload, sendPeople, sendSteps, sendStop, sendTitle, sendWarns, takeTemplate, templateHint, waitingWords, wayWords, whenText, whoText, type SendAnswers, type SendFacts, type SendStart, type SendStep, type SendStop, type SendWay,
+  sendChannel, sendFields, sendMode, sendPayload, sendPeople, sendSteps, sendStop, sendTitle, sendWarns, takeTemplate, takeWay, templateHint, waitingWords, wayWords, whenText, whoText, type SendAnswers, type SendFacts, type SendPhoto, type SendStart, type SendStep, type SendStop, type SendWay,
 } from "./send-model";
 import styles from "./send-steps.module.css";
 
@@ -71,11 +71,11 @@ function begin(start: SendStart, facts: SendFacts, campaigns: readonly Campaign[
   return { answers, at: steps[steps.indexOf("what") + 1] };
 }
 
-/** 내용을 고칠 곳이 하나뿐이면 바로 그 질문, 여럿이면 「바꿀 것을 누르세요」. */
+/** 내용을 고칠 곳이 하나뿐이면 바로 그 질문, 여럿이면 「바꿀 것을 누르세요」. 사진은 글을 쓰는 창에서 함께 고친다. */
 function fixStart(answers: SendAnswers, facts: SendFacts): At {
   const fields = sendFields(answers, facts);
   if (answers.way === "ALIMTALK") return fields.length === 1 ? `field:${fields[0].name}` : "fix";
-  return fields.length || answers.way === "MMS" ? "fix" : "text";
+  return fields.length ? "fix" : "text";
 }
 
 export default function SendSteps({ eventId, facts, campaigns, start, clock, locked, onClose, onBack, onSent, onRefresh, onConnect, onTemplates, onRoster }: {
@@ -148,11 +148,13 @@ export default function SendSteps({ eventId, facts, campaigns, start, clock, loc
   const leave = () => { if (editing && onBack && !cancelled) onBack(); else onClose(frozen ? { id: unanswered, unsure: true } : undefined); };
   function back() {
     setError("");
+    let way = answers.way;
     if (mending && trail.length === mending.from + 1) {
       if (!mending.from) { onBack?.(); return; }
-      setAnswers(mending.kept); setMending(null);
+      setAnswers(mending.kept); setMending(null); way = mending.kept.way;
     }
-    setTrail(trail.slice(0, -1));
+    // 사진을 빼서 「문자」가 됐으면 「사진을 골라 주세요」로는 돌아가지 않는다.
+    setTrail(trail.slice(0, trail.at(-2) === "photo" && way !== "MMS" ? -2 : -1));
   }
   /** 하나를 고쳤다: 마지막 확인으로 돌아간다. 예약에서 바뀐 것이 없으면 예약 창으로 돌아간다. */
   function settle(next: SendAnswers) {
@@ -252,6 +254,10 @@ export default function SendSteps({ eventId, facts, campaigns, start, clock, loc
 
   // ───────── 사진 ─────────
   const photoField = useRef<HTMLInputElement>(null);
+  const choosePhoto = () => photoField.current?.click();
+  const photoInput = <input ref={photoField} type="file" className="sr-only" tabIndex={-1} aria-label="보낼 사진 고르기" accept="image/png,image/jpeg,image/webp" onChange={(event) => { void takePhoto(event.target.files?.[0]); event.target.value = ""; }} />;
+  /** 사진을 뺀다: 이제 그냥 문자다. */
+  const NO_PHOTO: Partial<SendAnswers> = { way: "SMS", photo: null };
   // 같은 파일을 다시 올리면 같은 번호를 쓴다: 응답만 놓쳤으면 처음 올린 것을 돌려받는다.
   const upload = useRef<{ key: string; id: string } | null>(null);
   async function takePhoto(file: File | undefined) {
@@ -296,7 +302,7 @@ export default function SendSteps({ eventId, facts, campaigns, start, clock, loc
 
   if (at === "way") {
     const lost = handed ? start.ids.length - people.length : 0;
-    const pick = (way: SendWay) => answer(answers.way === way ? {} : { ...emptyAnswers(), way, who: handed ? "pick" : "", ids: answers.ids, drafts: keepDrafts(answers, facts.templates) }, "way");
+    const pick = (way: SendWay) => answer(answers.way === way ? {} : takeWay(answers, way, facts.templates, handed), "way");
     const sub = [
       handed ? `명단에서 고른 ${namesText(people)}에게 보냅니다.` : "",
       lost ? `신청을 취소했거나 명단에 없는 ${lost.toLocaleString("ko-KR")}명은 뺐습니다.` : "",
@@ -304,7 +310,7 @@ export default function SendSteps({ eventId, facts, campaigns, start, clock, loc
     ].filter(Boolean).join(" ");
     return (
       <StepDialog {...common} question="무엇으로 보낼까요?" sub={sub || undefined} link={!mode.connected ? { label: "솔라피 연결하기", onPress: onConnect, leaves } : noChannel ? channel : undefined}>
-        <StepChoice flat go title="문자" note="글만 보냅니다" icon={<MessageIcon />} tone="info" selected={answers.way === "SMS"} data-choice="SMS" onPress={() => pick("SMS")} />
+        <StepChoice flat go title="문자" note="글을 보냅니다. 사진도 붙일 수 있습니다" icon={<MessageIcon />} tone="info" selected={answers.way === "SMS"} data-choice="SMS" onPress={() => pick("SMS")} />
         <StepChoice flat go title="사진 문자" note="사진 1장을 함께 보냅니다" icon={<ImageIcon />} tone="info" selected={answers.way === "MMS"} data-choice="MMS" onPress={() => pick("MMS")} />
         <StepChoice flat go title="카카오 알림톡" note={noChannel ? "카카오 채널을 연결해야 보낼 수 있습니다" : "카카오가 승인한 문구만 보냅니다"} disabled={noChannel} icon={<TalkIcon />} tone="kakao" selected={answers.way === "ALIMTALK"} data-choice="ALIMTALK" onPress={() => pick("ALIMTALK")} />
       </StepDialog>
@@ -312,18 +318,18 @@ export default function SendSteps({ eventId, facts, campaigns, start, clock, loc
   }
 
   if (at === "photo") {
-    const choose = () => photoField.current?.click();
     return (
       <StepDialog {...common} question="사진을 골라 주세요" sub="사진 문자는 요금이 더 듭니다." primary={next(() => answer({}, "photo"), !answers.photo, mending ? "넣기" : "다음")}>
-        <input ref={photoField} type="file" className="sr-only" tabIndex={-1} aria-label="보낼 사진 고르기" accept="image/png,image/jpeg,image/webp" onChange={(event) => { void takePhoto(event.target.files?.[0]); event.target.value = ""; }} />
+        {photoInput}
         {answers.photo ? (
           <div className={styles.got}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={eventFileUrl(eventId, answers.photo.id)} alt={`고른 사진: ${answers.photo.name || "사진 1장"}`} decoding="async" />
-            <button type="button" className={styles.plain} disabled={waiting} onClick={choose}>{busy === "photo" ? "사진을 올리는 중…" : "다른 사진으로 바꾸기"}</button>
+            <button type="button" className={styles.plain} disabled={waiting} onClick={choosePhoto}>{busy === "photo" ? "사진을 올리는 중…" : "다른 사진으로 바꾸기"}</button>
+            {mending ? <button type="button" className={styles.plain} disabled={waiting} onClick={() => answer(NO_PHOTO, "photo")}>사진 빼기</button> : null}
           </div>
         ) : (
-          <button type="button" className={styles.drop} disabled={waiting} onClick={choose} onDragOver={(moved) => moved.preventDefault()} onDrop={(moved) => { moved.preventDefault(); void takePhoto(moved.dataTransfer.files[0]); }}>
+          <button type="button" className={styles.drop} disabled={waiting} onClick={choosePhoto} onDragOver={(moved) => moved.preventDefault()} onDrop={(moved) => { moved.preventDefault(); void takePhoto(moved.dataTransfer.files[0]); }}>
             <ImageIcon /><b>{busy === "photo" ? "사진을 올리는 중…" : "사진 고르기"}</b><small>큰 사진은 알아서 줄여 보냅니다</small>
           </button>
         )}
@@ -363,8 +369,11 @@ export default function SendSteps({ eventId, facts, campaigns, start, clock, loc
     return (
       <StepDialog {...common} question={question} sub={note} error={error || (odd ? "문자로 보낼 수 없는 글자(그림 글자 등)가 있습니다." : wrong)}
         link={odd ? { label: "그 글자만 지우기", onPress: () => change({ body: dropLetters(answers.body) }) } : undefined}
-        primary={next(() => answer({}, "text"), !answers.body.trim() || odd || wrong !== "")}>
-        <BodyField value={answers.body} length={lengthWords(answers, facts)} disabled={waiting} onValue={(body) => change({ body })} />
+        // 사진 줄에도 「바꾸기」가 있다: 무엇을 바꾸는 버튼인지 갈라 적는다.
+        primary={next(() => answer({}, "text"), !answers.body.trim() || odd || wrong !== "", mending && answers.photo ? "내용 바꾸기" : undefined)}>
+        <BodyField value={answers.body} length={lengthWords(answers, facts)} onValue={(body) => change({ body })} />
+        {photoInput}
+        <AttachedPhoto photo={answers.photo} src={answers.photo ? eventFileUrl(eventId, answers.photo.id) : ""} uploading={busy === "photo"} onChoose={choosePhoto} onFile={(file) => void takePhoto(file)} onRemove={() => change(NO_PHOTO)} />
       </StepDialog>
     );
   }
@@ -455,7 +464,7 @@ export default function SendSteps({ eventId, facts, campaigns, start, clock, loc
   if (at === "fix") {
     return (
       <StepDialog {...common} question="바꿀 것을 누르세요">
-        {answers.way === "MMS" ? <StepLine label="사진" value={answers.photo?.name || "사진 1장"} onPress={() => push("photo")} /> : null}
+        {answers.way !== "ALIMTALK" && answers.photo ? <StepLine label="사진" value={answers.photo.name || "사진 1장"} onPress={() => push("photo")} /> : null}
         {answers.way !== "ALIMTALK" ? <StepLine label="내용" value={firstLine(answers.body) || "없음"} onPress={() => push("text")} /> : null}
         {fields.map((field) => <StepLine key={field.name} label={field.label} value={field.value || "없음"} onPress={() => push(`field:${field.name}`)} />)}
       </StepDialog>
@@ -481,12 +490,12 @@ export default function SendSteps({ eventId, facts, campaigns, start, clock, loc
   const fixed = waiting || frozen !== null || halted;
   const anchored = anchorWords(answers);
   return (
-    <StepDialog {...common} question={question} sub={`${wayWords[answers.way || "SMS"]}${caller}`} error={error || stop?.text || ""} warn={warns.length ? warns.join("\n") : undefined} link={error && !stop ? undefined : link}
+    <StepDialog {...common} question={question} sub={`${wayWords[sendChannel(answers) || "SMS"]}${caller}`} error={error || stop?.text || ""} warn={warns.length ? warns.join("\n") : undefined} link={error && !stop ? undefined : link}
       primary={halted ? { label: "보낸 내역 보기", onPress: () => onClose() } : { label, onPress: press, disabled: stop !== null || same }}>
       <StepLine label="받는 사람" value={whoText(answers, people) || "없음"} disabled={fixed} onPress={() => mend("who")} />
       <StepLine label={`보낼 때${anchored ? ` · ${anchored}` : ""}`} value={whenText(answers, facts)} disabled={fixed} onPress={() => mend("when")} />
       {kakao ? <StepLine label="알림톡이 안 가면" value={answers.fallback ? "문자로 대신 보냅니다" : "보내지 않습니다"} disabled={fixed} onPress={() => mend("fallback")} /> : null}
-      <MessageLook kakao={kakao} subject={subjectWords(answers.way, sendTitle(answers, facts), answers.body, filled)} body={answers.body} filled={filled} buttons={template?.buttons} photo={answers.photo ? eventFileUrl(eventId, answers.photo.id) : undefined} photoName={answers.photo?.name}
+      <MessageLook kakao={kakao} subject={subjectWords(sendChannel(answers), sendTitle(answers, facts), answers.body, filled)} body={answers.body} filled={filled} buttons={template?.buttons} photo={answers.photo ? eventFileUrl(eventId, answers.photo.id) : undefined} photoName={answers.photo?.name}
         disabled={fixed} onEdit={canFix(answers, facts) ? () => mend(fixStart(answers, facts)) : undefined} />
       <StepChoice flat title="연습으로 기록만 남기고 실제로는 보내지 않기" note={mode.connected ? undefined : mode.forced ? "발송 연결이 없어 지금은 연습 기록만 남길 수 있습니다" : "발송 연결이 없어 예약은 나중에 직접 보내야 합니다"}
         checked={mode.practice} disabled={fixed || mode.forced} data-choice="practice" onPress={() => change({ practice: !mode.practice })} />
@@ -498,6 +507,38 @@ function tomorrow(): string {
   const day = new Date(`${koreaToday()}T00:00:00Z`);
   day.setUTCDate(day.getUTCDate() + 1);
   return day.toISOString().slice(0, 10);
+}
+
+/** 글을 쓰는 창에서 사진 1장을 붙이고 바꾸고 뺀다(owner 2026-12-30: 「문자로 발송하기에 사진도 첨부할 수 있도록」). 붙이면 사진 문자로 나간다. */
+function AttachedPhoto({ photo, src, uploading, onChoose, onFile, onRemove }: { photo: SendPhoto | null; src: string; uploading: boolean; onChoose: () => void; onFile: (file: File | undefined) => void; onRemove: () => void }) {
+  const box = useRef<HTMLDivElement>(null);
+  const state = uploading ? "uploading" : photo?.id ?? "";
+  const drawn = useRef(state);
+  // 누른 버튼이 사라지면 그 자리에 생긴 버튼이 초점을 이어받는다. 그사이 글을 쓰고 있었으면 그대로 둔다.
+  useEffect(() => {
+    if (drawn.current === state) return;
+    drawn.current = state;
+    if (!uploading && (!document.activeElement || document.activeElement === document.body)) box.current?.querySelector("button")?.focus();
+  }, [state, uploading]);
+  return (
+    <div className={styles.attach} ref={box} role="group" aria-label="사진" data-attach={photo ? "on" : "off"}>
+      {photo ? (
+        <div className={styles.attached}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={src} alt={`붙인 사진: ${photo.name || "사진 1장"}`} decoding="async" />
+          <span><b>{uploading ? "사진을 올리는 중…" : "사진 1장"}</b><small>사진 문자로 나갑니다</small></span>
+          <div>
+            <button type="button" className={styles.plain} aria-label="사진 바꾸기" disabled={uploading} onClick={onChoose}>바꾸기</button>
+            <button type="button" className={styles.plain} aria-label="사진 빼기" disabled={uploading} onClick={onRemove}>빼기</button>
+          </div>
+        </div>
+      ) : (
+        <button type="button" className={styles.attachOne} disabled={uploading} onClick={onChoose} onDragOver={(moved) => moved.preventDefault()} onDrop={(moved) => { moved.preventDefault(); onFile(moved.dataTransfer.files[0]); }}>
+          <ImageIcon /><span><b>{uploading ? "사진을 올리는 중…" : "사진 붙이기"}</b><small>1장까지. 붙이면 요금이 더 듭니다</small></span>
+        </button>
+      )}
+    </div>
+  );
 }
 
 /** 명단에서 고르기: 이름·소속·그룹·상태·연락처로 찾고 눌러서 고른다. 열 때 이미 고른 사람이 위에 있다. */

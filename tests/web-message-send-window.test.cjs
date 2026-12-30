@@ -237,20 +237,93 @@ test('사진을 올리는 동안에는 다음 질문으로 넘어가지 않는�
   const app = await open({ kind: 'new' }, { upload: async (_event, file) => { await turn.promise; return { fileId: 'f1', name: file.name }; } });
   try {
     await app.pick('MMS');
-    const choose = (name) => { const input = app.box.querySelector('input[type="file"]'); input.files = [{ name, size: 10, lastModified: 1 }]; return app.act(() => { input.dispatchEvent(new window.Event('change', { bubbles: true })); }); };
     const chosen = () => app.box.querySelector('img')?.getAttribute('alt') ?? '';
-    await choose('지도.jpg');
+    await app.choose('지도.jpg');
     assert.match(app.says(), /사진을 올리는 중/);
     assert.equal(app.button('다음').disabled, true);
     turn.done(); await app.settle();
     assert.equal(chosen(), '고른 사진: 지도.jpg');
     turn = later();
-    await choose('약도.jpg');
+    await app.choose('약도.jpg');
     assert.deepEqual([chosen(), app.button('다음').disabled], ['고른 사진: 지도.jpg', true], '앞의 사진이 있어도, 바꾸는 중에는 앞의 것으로 넘어가지 않는다');
     turn.done(); await app.settle();
     assert.equal(chosen(), '고른 사진: 약도.jpg');
     await app.press('다음');
     assert.equal(app.asks(), '어떤 내용을 보낼까요?');
+  } finally { await app.close(); }
+});
+
+// owner 2026-12-30: 「문자로 발송하기에 사진도 첨부할 수 있도록」.
+test('「문자」를 골라 글을 쓰는 창에서 사진을 붙이고 빼고, 마지막 확인에서 다시 고친다', async () => {
+  let turn = later();
+  const app = await open({ kind: 'new' }, { upload: async (_event, file) => { await turn.promise; return { fileId: 'f1', name: file.name }; } });
+  const pinned = () => app.box.querySelector('[data-attach] img')?.getAttribute('alt') ?? '';
+  const first = () => app.box.querySelector('[data-attach] button');
+  /** 초점이 있는 버튼. 노드를 그대로 견주면 실패했을 때 화면 전체를 글로 펼친다. */
+  const held = () => { const on = document.activeElement; return on === document.body ? '없음' : on.getAttribute('aria-label') ?? on.textContent; };
+  try {
+    assert.match(app.box.querySelector('[data-choice="SMS"]').textContent, /사진도 붙일 수 있습니다/);
+    await app.pick('SMS'); await app.pick('own'); await app.type(app.box.querySelector('textarea'), '주차장이 바뀌었습니다.');
+    assert.match(app.says(), /단문.*사진 붙이기1장까지\. 붙이면 요금이 더 듭니다/);
+    first().focus(); await app.choose('지도.jpg');
+    assert.match(app.says(), /사진을 올리는 중/);
+    assert.deepEqual([app.button('다음').disabled, app.box.querySelector('textarea').disabled], [true, false], '올리는 동안에도 글은 쓸 수 있고, 다음으로는 넘어가지 않는다');
+    turn.done(); await app.settle();
+    assert.equal(pinned(), '붙인 사진: 지도.jpg');
+    assert.match(app.says(), /사진 문자.*사진 1장사진 문자로 나갑니다바꾸기빼기/);
+    assert.equal(held(), '사진 바꾸기', '누른 버튼이 사라져도 초점을 잃지 않는다');
+    app.button('사진 빼기').focus(); await app.press('사진 빼기');
+    assert.equal(pinned(), ''); assert.match(held(), /^사진 붙이기/);
+    assert.match(app.says(), /단문/);
+    app.box.querySelector('textarea').focus(); await app.choose('지도.jpg'); await app.settle();
+    assert.equal(held(), '보낼 내용', '글을 쓰고 있었으면 커서를 빼앗지 않는다');
+    await app.press('다음'); await app.pick('approved'); await app.pick('now');
+    assert.match(app.says(), /지금 보낼까요\?사진 문자 · 보내는 번호/);
+    assert.equal(app.box.querySelector('[data-message-look] img')?.getAttribute('src'), '/files/f1');
+    // 마지막 확인의 「고치기」에서도 글과 사진을 한 창에서 고친다.
+    await app.press('고치기');
+    assert.deepEqual([app.asks(), pinned(), Boolean(app.button('내용 바꾸기'))], ['내용을 고쳐 주세요', '붙인 사진: 지도.jpg', true], '사진의 「바꾸기」와 헷갈리지 않게 갈라 적는다');
+    await app.settle(400); await app.press('내용 바꾸기'); await app.settle(400);
+    await app.press('보내기'); await app.settle();
+    assert.deepEqual([app.asked.at(-1).payload.channel, app.asked.at(-1).payload.imageFileId, app.asks()], ['MMS', 'f1', '보내고 있습니다']);
+  } finally { await app.close(); }
+});
+
+test('「사진 문자」에서 사진을 빼면 문자가 되어, 뒤로 가도 사진을 묻지 않는다', async () => {
+  const app = await open({ kind: 'new' });
+  try {
+    await app.pick('MMS'); await app.choose('지도.jpg'); await app.settle(); await app.press('다음'); await app.pick('own');
+    assert.equal(app.box.querySelector('[data-attach]').getAttribute('data-attach'), 'on', '먼저 고른 사진도 글을 쓰는 창에 보인다');
+    await app.press('사진 빼기');
+    await app.press('이전 질문'); assert.equal(app.asks(), '어떤 내용을 보낼까요?');
+    await app.press('이전 질문'); assert.equal(app.asks(), '무엇으로 보낼까요?');
+    assert.deepEqual(['SMS', 'MMS'].map((way) => app.box.querySelector(`[data-choice="${way}"]`).getAttribute('aria-pressed')), ['true', 'false']);
+    // 글에 붙인 사진은 「사진 문자」로 바꿔도 다시 고르지 않고, 「사진 문자」에서 「문자」로 바꾸면 따라가지 않는다.
+    await app.pick('SMS'); await app.pick('own'); await app.choose('지도.jpg'); await app.settle();
+    await app.press('이전 질문'); await app.press('이전 질문'); await app.pick('MMS');
+    assert.deepEqual([app.box.querySelector('img')?.getAttribute('alt'), app.button('다음').disabled], ['고른 사진: 지도.jpg', false]);
+    await app.press('이전 질문'); await app.pick('SMS'); await app.pick('basic-change');
+    assert.equal(app.box.querySelector('[data-attach]').getAttribute('data-attach'), 'off');
+  } finally { await app.close(); }
+});
+
+test('빈칸이 있는 문구에 붙인 사진은 「바꿀 것을 누르세요」에서도 바꾸고 뺄 수 있다', async () => {
+  const place = world();
+  place.workspace.templates.push({ id: 'where', name: '장소 안내', channel: 'SMS', body: '{{이름}}님, {{장소}}로 와 주세요.', version: 1, archived: false });
+  const app = await open({ kind: 'template', id: 'where' }, { place });
+  const lines = () => [...app.box.querySelectorAll('small')].map((one) => one.textContent);
+  try {
+    await app.type(app.box.querySelector('input'), '3층 로비'); await app.press('다음'); await app.pick('approved'); await app.pick('now'); await app.press('고치기');
+    assert.equal(app.asks(), '바꿀 것을 누르세요');
+    assert.equal(lines().includes('사진'), false, '붙이지 않은 사진은 줄이 없다');
+    await app.press([...app.box.querySelectorAll('button')].find((one) => one.textContent.startsWith('내용')));
+    await app.choose('지도.jpg'); await app.settle(400); await app.press('내용 바꾸기'); await app.settle(400);
+    assert.match(app.says(), /사진 문자 · 보내는 번호/);
+    await app.press('고치기'); assert.equal(lines().includes('사진'), true);
+    await app.press([...app.box.querySelectorAll('button')].find((one) => one.textContent.startsWith('사진')));
+    await app.settle(400); await app.press('사진 빼기'); await app.settle(400);
+    assert.match(app.says(), /지금 보낼까요\?문자 · 보내는 번호/);
+    assert.equal(app.box.querySelector('[data-message-look] img'), null);
   } finally { await app.close(); }
 });
 

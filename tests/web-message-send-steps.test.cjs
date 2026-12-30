@@ -25,6 +25,7 @@ test('앞의 답에 따라 필요한 것만 하나씩 묻는다', () => {
   const asks = (answers, from = facts) => send.sendSteps(answers, from).join(' ');
   assert.equal(asks(take('SMS', 'basic-reminder')), 'way what who when ok');
   assert.equal(asks(take('MMS', '')), 'way photo what text who when ok');
+  assert.equal(asks(take('SMS', '', { photo: { id: 'f1', name: '지도.jpg' } })), 'way what text who when ok', '글을 쓰다가 붙인 사진은 따로 묻지 않는다');
   assert.equal(asks(take('SMS', 'basic-change')), 'way what text who when ok', '「변경 전:」을 비워 둔 문구는 내용을 묻는다');
   assert.equal(asks(take('SMS', 'basic-winner')), 'way what who people when ok');
   assert.equal(asks({ ...take('SMS', 'basic-entry'), when: 'date' }), 'way what who when date ok');
@@ -57,8 +58,45 @@ test('다른 문구를 눌렀다가 돌아와도 적던 글이 남는다', () =>
   assert.deepEqual([pick(other, '').body, pick(other, '').write], ['직접 쓴 안내입니다.', true]);
   const filled = { ...pick(other, 'basic-change'), body: '- 변경 후: 10시' };
   assert.equal(pick(pick(filled, 'basic-entry'), 'basic-change').body, '- 변경 후: 10시');
-  assert.deepEqual(plain(other.drafts), { own: '직접 쓴 안내입니다.' }, '고치지 않은 문구는 담아 두지 않는다: 템플릿이 바뀌면 새 문구가 나온다');
+  assert.deepEqual(plain(other.drafts), { own: { body: '직접 쓴 안내입니다.' } }, '고치지 않은 문구는 담아 두지 않는다: 템플릿이 바뀌면 새 문구가 나온다');
   assert.deepEqual(plain(send.keepDrafts({ ...take('ALIMTALK', 'guide'), body: '다른 글' }, facts.templates)), {}, '승인된 알림톡 문구는 고칠 수 없다');
+});
+
+// owner 2026-12-30: 「문자로 발송하기에 사진도 첨부할 수 있도록」. 「문자」를 골라 글을 쓰는 창에서 붙인다.
+test('「문자」에 붙인 사진은 사진 문자로 나가고, 다른 글에는 따라가지 않으며, 돌아오면 그대로 붙어 있다', () => {
+  const map = { id: 'f1', name: '지도.jpg' }, pick = (answers, id) => send.takeTemplate(answers, id ? template(id) : null, facts, NOW);
+  const own = { ...pick({ ...send.emptyAnswers(), way: 'SMS' }, ''), ...OWN, photo: map };
+  assert.deepEqual([send.sendChannel(own), send.sendChannel({ ...own, photo: null })], ['MMS', 'SMS']);
+  assert.match(send.lengthWords(own, facts), /사진 문자$/);
+  const other = pick(own, 'basic-reminder');
+  assert.deepEqual([other.photo, send.sendChannel(other)], [null, 'SMS'], '고르기만 한 문구에 앞의 사진이 딸려 나가 요금이 더 들지 않는다');
+  assert.deepEqual([pick(other, '').photo, pick(other, '').body], [map, OWN.body]);
+  // 문구는 그대로 두고 사진만 붙였다: 사진은 남고, 글은 늘 지금 템플릿의 글이다.
+  const pinned = pick({ ...other, photo: map }, 'basic-entry');
+  assert.deepEqual(plain(pinned.drafts['basic-reminder']), { photo: map });
+  assert.deepEqual([pick(pinned, 'basic-reminder').photo, pick(pinned, 'basic-reminder').body], [map, template('basic-reminder').body]);
+  // 뺀 사진은 돌아와도 없다.
+  assert.equal(pick(pick({ ...pick(pinned, 'basic-reminder'), photo: null }, ''), 'basic-reminder').photo, null);
+  // 「사진 문자」는 사진을 먼저 고른 것이라 내용을 바꿔도 그대로다.
+  assert.deepEqual(pick({ ...send.emptyAnswers(), way: 'MMS', photo: map }, 'basic-entry').photo, map);
+});
+
+test('「사진 문자」를 눌러 보고 「문자」로 돌아오면 글은 남고 사진은 어느 글에도 붙어 있지 않다: 모르는 사이에 사진 문자 요금이 나가지 않는다', () => {
+  const map = { id: 'f1', name: '지도.jpg' }, pick = (answers, id) => send.takeTemplate(answers, id ? template(id) : null, facts, NOW);
+  const way = (answers, to, handed = false) => send.takeWay(answers, to, facts.templates, handed);
+  // 직접 쓴 글과 고르기만 한 문구에 하나씩 붙여 두었다.
+  const own = { ...pick({ ...pick({ ...send.emptyAnswers(), way: 'SMS' }, 'basic-reminder'), photo: map }, ''), ...OWN, photo: map };
+  const pictured = way(own, 'MMS');
+  assert.deepEqual([pictured.photo, plain(pictured.drafts)], [map, { own: { body: OWN.body } }], '붙인 사진은 「사진 문자」의 질문으로 옮겨 간다');
+  for (const round of [way(pictured, 'SMS'), way(way(pictured, 'ALIMTALK'), 'SMS')]) {
+    assert.equal(round.photo, null);
+    assert.deepEqual([pick(round, '').body, pick(round, '').photo, send.sendChannel(pick(round, ''))], [OWN.body, null, 'SMS']);
+    assert.deepEqual([pick(round, 'basic-reminder').photo, send.sendChannel(pick(round, 'basic-reminder'))], [null, 'SMS']);
+  }
+  // 알림톡만 눌러 보고 돌아왔으면 붙인 그대로다.
+  assert.deepEqual(pick(way(way(own, 'ALIMTALK'), 'SMS'), '').photo, map);
+  // 받을 사람과 때는 다시 묻는다. 명단에서 넘어온 사람은 그대로다.
+  assert.deepEqual([way({ ...own, ids: ['p1'] }, 'MMS', true).who, way({ ...own, ids: ['p1'] }, 'MMS', true).ids, way(own, 'MMS').who], ['pick', ['p1'], '']);
 });
 
 test('고를 수 있는 문구: 켜 둔 것만, 알림톡은 알림톡끼리, 승인을 기다리는 것은 까닭과 함께', () => {
@@ -183,7 +221,9 @@ test('서버에 보내는 것은 마지막에 본 답 그대로다', () => {
   assert.deepEqual(payload({ ...take('SMS', 'basic-entry'), when: 'date', date: '2027-01-04', time: '10:00', anchor: 3 }).scheduleAnchor, { kind: 'EVENT_DATE', days: 3, time: '10:00' }, '「행사 3일 전」 버튼으로 정한 때는 따라간다');
   const photo = payload(take('MMS', '', { ...OWN, photo: { id: 'f1', name: '지도.jpg' } }));
   assert.deepEqual([photo.channel, photo.imageFileId], ['MMS', 'f1']);
-  assert.equal('imageFileId' in payload(take('SMS', '', { ...OWN, photo: { id: 'f1', name: '지도.jpg' } })), false, '문자로 바꾸면 사진은 나가지 않는다');
+  const pinned = payload(take('SMS', '', { ...OWN, photo: { id: 'f1', name: '지도.jpg' } }));
+  assert.deepEqual([pinned.channel, pinned.imageFileId], ['MMS', 'f1'], '「문자」에 사진을 붙여도 같은 요청이다');
+  assert.equal('imageFileId' in payload(take('SMS', '', OWN)), false);
   const guide = payload(take('ALIMTALK', 'guide', { fields: { 프로그램이름: ' 기조연설 ' }, fallback: false }));
   assert.deepEqual([guide.templateId, guide.smsFallback, guide.campaignVariables], ['guide', false, { 시간: '09:00 ~ 18:00', 장소: '코엑스 그랜드볼룸', 프로그램이름: '기조연설' }]);
   assert.equal(payload({ ...take('SMS', '', OWN), practice: true }).simulate, true);
