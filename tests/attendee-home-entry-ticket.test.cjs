@@ -17,7 +17,7 @@ const ticketView = read("apps/web/app/event/[slug]/ticket/TicketView.tsx");
 
 test("the landing is the plan's four menus, one to a line with its live word, and prints no QR", () => {
   // Owner decision 2026-12-10 (plan image: 행사 키비주얼 + 모바일 티켓 · 행사 안내 · 공지사항 · 프로그램).
-  const stories = read("apps/web/app/event/[slug]/home/HomeStories.tsx");
+  const notices = read("apps/web/app/event/[slug]/home/home-notices.ts");
   const tiles = read("apps/web/app/event/[slug]/home/HomeTiles.tsx");
   assert.match(landing, /<HomeTiles\b/u);
   // Owner 2026-12-23 (picture): the second tile is 행사 안내 (the date, place and timetable page), the fourth the 프로그램 page (the events).
@@ -28,24 +28,19 @@ test("the landing is the plan's four menus, one to a line with its live word, an
   assert.match(tiles, /href=\{`\$\{base\}\$\{guideQuery\}`\}/u);
   assert.match(tiles, /const live = !preview && Boolean\(onOpen\) && Boolean\(slug\);/u, "the console's picture of the home opens nothing");
   assert.equal((tiles.match(/picture=\{!live\}/gu) ?? []).length, 4);
-  // The ticket tile says in or out; the notices tile counts what is new (a new or edited notice) and opens the viewer.
+  // The ticket tile says in or out; the notices tile counts what is new (a new or edited notice).
   assert.match(landing, /if \(status === "입장 중"\) return \{ state: "in", label: "입장 중" \}/u);
   assert.match(landing, /if \(status === "입장 완료"\) return \{ state: "out", label: "퇴장" \}/u);
-  assert.match(landing, /id: `notice:\$\{notice\.id \|\| notice\.title\}@\$\{notice\.at \?\? ""\}`/u);
-  // 2026-12-10 (later the same day): the notices open as stories with the event as the account
-  // (「원형 피드를 누르면 나오는 그것처럼」); with no notice the tile opens the empty notice screen.
-  assert.match(tiles, /useNoticeViewer\(stories, seen, remember, \{/u);
-  assert.match(tiles, /onClick=\{\(button\) => \{ if \(stories\.length\) show\(button\); else onOpen\?\.\("notice"\); \}\}/u);
-  assert.match(tiles, /\{viewer\}/u);
-  // A story card leads with the notice's first picture, and the caption drops the pictures it already shows.
-  assert.match(stories, /const image = richImageIds\(story\.body\)\[0\];/u);
-  assert.match(stories, /const caption = story\.body\.replace\(IMAGE, ""\)\.trim\(\);/u);
+  assert.match(landing, /notices=\{drawn\.notice \? notices\.map\(noticeMark\) : \[\]\}/u);
+  // Owner 2026-12-30 (reverses the 2026-12-10 stories): the tile opens the notice screen, where every notice is a block.
+  assert.match(tiles, /onClick=\{\(\) => onOpen\?\.\("notice"\)\}/u);
+  assert.match(shell, /<NoticeBlocks\b/u);
   // No greeting, circles, schedule or 「지금」 card on the home any more.
-  assert.doesNotMatch(landing, /<HomeStories\b|<Agenda\b|<SpotlightCard\b|data-home-hello/u);
+  assert.doesNotMatch(landing, /<Agenda\b|<SpotlightCard\b|data-home-hello/u);
   assert.doesNotMatch(landing, /statusChip|function Welcome/u);
   // Seen notices are remembered for the tab only, never on the device.
-  assert.match(stories, /window\.sessionStorage\.getItem\(SEEN_PREFIX \+ slug\)/u);
-  assert.doesNotMatch(stories, /localStorage/u);
+  assert.match(notices, /window\.sessionStorage\.getItem\(SEEN_PREFIX \+ slug\)/u);
+  assert.doesNotMatch(notices, /localStorage/u);
   assert.doesNotMatch(tiles, /localStorage/u);
   assert.doesNotMatch(landing, /QRCode/u);
   assert.doesNotMatch(landing, /styles\.entryTicket/u);

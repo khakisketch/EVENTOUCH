@@ -9,7 +9,3 @@
 .custom { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); font-size: var(--text-sm); }
 .custom label { display: inline-flex; align-items: center; gap: var(--s2); }
 .custom input { width: var(--control-min-size); height: var(--control-min-size); padding: 0; border: 0; background: transparent; cursor: pointer; }
-.preview { display: grid; gap: var(--s1); padding: var(--s4); border-radius: var(--radius-card); overflow-wrap: anywhere; }
-.preview b { font-size: var(--text-md, var(--text-sm)); font-weight: var(--fw-heavy); line-height: 1.3; }
-.preview span { font-size: var(--text-sm); line-height: 1.4; }
-.hint { margin: 0; color: var(--muted); font-size: var(--text-sm); }

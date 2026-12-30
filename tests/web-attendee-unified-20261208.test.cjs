@@ -129,14 +129,13 @@ test('Y7 guide: one back arrow, the screen named at the top and the event in the
   assert.equal((guide.match(/<TabTicketChoice slug=\{slug\} whenPresent=\{null\}>/g) ?? []).length, 2, 'both ticket choices draw nothing for a ticket holder');
   assert.doesNotMatch(guide, /다른 참가자 신청 \(새 탭\)|label="내 티켓 열기"/u);
   assert.match(guide, /이미 신청했다면 내 티켓 찾기/u);
-  // Reopened 2026-12-16 (AD1): the notices left the guide for the home (공지사항 tile, stories and the notice menu, which
-  // keep the shared GuideNoticeList; see 'Y7 notices' and web-rich-text).
-  assert.doesNotMatch(guide, /<GuideNoticeList|import GuideNoticeList|public-notices|workspace\.notices/u);
+  // Reopened 2026-12-16 (AD1): the notices left the guide for the home (the 공지사항 tile and its screen).
+  assert.doesNotMatch(guide, /NoticeBlocks|public-notices|workspace\.notices/u);
 });
 
-test('Y7 notices: the home and the guide render the same list, from the same public notices', () => {
-  assert.match(home, /import GuideNoticeList from "\.\.\/GuideNoticeList";/u);
-  assert.match(home, /<GuideNoticeList\s+notices=\{notices\}/u);
+test('Y7 notices: the home draws every public notice as a block and passes on the reader\'s name', () => {
+  assert.match(home, /<NoticeBlocks\s+notices=\{notices\}\s+readerName=\{readerName\}/u);
+  assert.match(home, /<NoticeTab slug=\{slug\} notices=\{state\.notices\} readerName=\{state\.attendee\?\.name \?\? ""\} \/>/u);
   assert.doesNotMatch(home, /styles\.noticeItem|styles\.noticePinned|<RichText/u, 'the home keeps no list of its own');
 });
 
@@ -252,11 +251,10 @@ test('Y7 review fixes: locked programs, back names, empty landmarks, :has fallba
   assert.equal((engage.match(/<AttendeeTopBar title="참여하기" href=\{backHref\} backLabel=\{backLabel\} \/>/gu) ?? []).length, 2);
   assert.match(engage, /const backLabel = fromPlay \? "참여하기로 돌아가기" : fromProgram \? "프로그램으로 돌아가기" : "참가자 홈으로 돌아가기";/u);
   assert.doesNotMatch(engage, /secondary=\{\{ label: "참가자 홈으로"/u, 'the header arrow is the way home; no second link to it');
-  // L7: notices under the screen's h1 are h2 and the way to the guide stays under a non-empty list.
-  assert.match(home, /<GuideNoticeList\s+notices=\{notices\}\s+headingLevel=\{2\}/u);
+  // L7: notices under the screen's h1 are h2.
+  assert.match(slug('home', 'NoticeBlocks.tsx'), /<h2 className=\{S\.title\}>/u);
   // 2026-12-10: the notice list no longer ends in a guide link; the home's date·place line is that way.
   assert.doesNotMatch(home, /styles\.noticeMore/u);
-  assert.match(slug('GuideNoticeList.tsx'), /const Heading = headingLevel === 2 \? "h2" : "h3";/u);
   // L8: the standalone ticket is "모바일 티켓" and its way back is the shared arrow.
   assert.match(slug('ticket', 'page.tsx'), /<AttendeeTopBar title="모바일 티켓" [^>]*backLabel="참가자 홈으로 돌아가기"/u);
   assert.doesNotMatch(slug('ticket', 'page.tsx'), /public-page-header|compact-wordmark|← 참가자 홈으로/u);

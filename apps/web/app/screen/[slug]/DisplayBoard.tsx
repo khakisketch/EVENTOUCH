@@ -4,6 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import drawStyles from "./draw-stage.module.css";
 import { lightGround, liveStyleCss, liveStyleIsEmpty, parseLiveStyle, resolveLiveStyle, sceneInk, type LiveStyleFields, type LiveStyleView, type SceneKind } from "../../../lib/live-style";
 import stageStyles from "./board-stage.module.css";
+import { withReaderName } from "../../../lib/notice-name";
 import { richPlainText } from "../../../lib/rich-text";
 import { publicEventDate } from "../../../lib/public-event-date";
 import { useScreenWakeLock } from "../../../lib/use-screen-wake-lock";
@@ -1204,11 +1205,11 @@ export default function DisplayBoard({
     const chosen = data.display.noticeIds.flatMap((id) => data.notices.filter((item) => item.id === id));
     const notice = chosen.length ? chosen[frame % chosen.length] : data.notices.length === 1 ? data.notices[0] : undefined;
     if (notice) {
-      // The board shows words only: formatting and pictures stay on phones.
-      const words = richPlainText(notice.body);
+      // The board shows words only: formatting and pictures stay on phones. A whole room reads it, so [이름] is nobody's name here.
+      const words = withReaderName(richPlainText(notice.body));
       selected = {
         key: `notice-${notice.id}`,
-        title: notice.title,
+        title: withReaderName(notice.title),
         notice: true,
         body: <NoticeBody text={words} />,
       };

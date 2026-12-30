@@ -61,11 +61,13 @@ type StepInputProps = Omit<InputHTMLAttributes<HTMLInputElement>, "onChange" | "
   onValue: (value: string) => void;
   numeric?: boolean;
   look?: "name" | "row" | "count" | "code" | "box";
+  /** 커서 자리에 글을 끼워 넣을 때만. */
+  field?: RefObject<HTMLInputElement | null>;
 };
 
-export function StepInput({ label, value, onValue, numeric, look = "name", className, maxLength = 100, ...props }: StepInputProps) {
+export function StepInput({ label, value, onValue, numeric, look = "name", className, maxLength = 100, field, ...props }: StepInputProps) {
   return (
-    <ProductInput {...props} aria-label={label} value={value} maxLength={maxLength} autoComplete={props.autoComplete ?? "off"} enterKeyHint="next"
+    <ProductInput {...props} ref={field} aria-label={label} value={value} maxLength={maxLength} autoComplete={props.autoComplete ?? "off"} enterKeyHint="next"
       inputMode={numeric ? "numeric" : props.inputMode} className={[styles.input, className].filter(Boolean).join(" ")} data-look={look}
       onChange={(event) => onValue(numeric ? event.target.value.replace(/[^0-9]/g, "") : event.target.value)} />
   );

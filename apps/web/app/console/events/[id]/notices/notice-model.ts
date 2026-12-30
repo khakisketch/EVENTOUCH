@@ -3,6 +3,7 @@
 
 import { normalizeHomeMenus } from "../../../../../lib/attendee-home-menus";
 import { noticeHex } from "../../../../../lib/notice-color";
+import { richPlainText } from "../../../../../lib/rich-text";
 import type { Step, Target } from "../live-board/live-board-model";
 import type { ConsoleScreen } from "../programs/screens-model";
 import { MAIN_NAME, PHONES_NAME, backSentence, mainPlace, placeWords, shownOn, tvPlace, tvState, type LowerPlace, type Shown } from "../to-screen/to-screen-model";
@@ -147,6 +148,6 @@ export function saveStep(notice: Notice, next: NoticeWords): { command: string; 
 
 /** 줄에 다 보이지 않는 긴 글의 앞부분(서식 기호를 뺀 글자). */
 export function firstWords(body: string, max = 60): string {
-  const plain = body.replace(/!\[[^\]]*\]\([^)]*\)/g, "사진").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/[*_`#>]/g, "").replace(/\s+/g, " ").trim();
+  const plain = richPlainText(body.replace(/!\[[^\]]*\]\([^)]*\)/g, "사진")).replace(/\s+/g, " ").trim();
   return Array.from(plain).length > max ? `${Array.from(plain).slice(0, max).join("")}…` : plain;
 }

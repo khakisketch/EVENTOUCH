@@ -7,13 +7,13 @@
 // uploaded event file referenced as ![alt](file:<id>); it is never a URL, a
 // data URI or raw HTML, and the server re-checks every reference on save.
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { EditorContent, useEditor } from "@tiptap/react";
 import type { Editor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import Image from "@tiptap/extension-image";
 import { Markdown } from "@tiptap/markdown";
-import { Selection } from "@tiptap/pm/state";
+import { NodeSelection, Selection } from "@tiptap/pm/state";
 import { safeHref } from "../../../../../lib/rich-text";
 import { fitImage } from "../../../../../lib/image-fit";
 import styles from "./rich-editor.module.css";
@@ -39,6 +39,8 @@ type Props = {
   uploadImage: (file: File) => Promise<{ fileId: string; name: string }>;
   /** 사진을 줄이고 올리는 동안 true. 그사이 창을 넘기면 사진이 빠진 글이 저장된다. */
   onBusy?: (busy: boolean) => void;
+  /** 이 칸 밖의 버튼이 커서 자리에 글자를 넣는 길. 칸이 준비되기 전에는 비어 있다. */
+  insert?: RefObject<((words: string) => void) | null>;
 };
 
 function ToolIcon({ name }: { name: "bold" | "italic" | "bullets" | "numbers" | "link" | "image" }) {
@@ -57,7 +59,7 @@ function ToolIcon({ name }: { name: "bold" | "italic" | "bullets" | "numbers" | 
   );
 }
 
-export default function RichEditor({ id, labelledBy, describedBy, invalid, value, onChange, disabled = false, autoFocus = false, imageSrc, uploadImage, onBusy }: Props) {
+export default function RichEditor({ id, labelledBy, describedBy, invalid, value, onChange, disabled = false, autoFocus = false, imageSrc, uploadImage, onBusy, insert }: Props) {
   const [uploading, setUploading] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [linkOpen, setLinkOpen] = useState(false);
@@ -179,6 +181,16 @@ export default function RichEditor({ id, labelledBy, describedBy, invalid, value
     editor.commands.setContent(value, { contentType: "markdown", emitUpdate: false });
   }, [editor, value]);
   useEffect(() => { editor?.setEditable(!disabled); }, [editor, disabled]);
+  useEffect(() => {
+    if (!insert || !editor) return;
+    insert.current = (words) => {
+      const { selection, storedMarks } = editor.state;
+      // 고른 글은 바꾸고, 고른 사진은 지우지 않고 그 뒤에 넣는다. 굵게 쓰던 중이면 굵게 들어간다.
+      const at = selection instanceof NodeSelection ? selection.to : { from: selection.from, to: selection.to };
+      editor.chain().focus().insertContentAt(at, { type: "text", text: words, marks: (storedMarks ?? selection.$from.marks()).map((mark) => mark.toJSON()) }).run();
+    };
+    return () => { insert.current = null; };
+  }, [editor, insert]);
 
   if (!editor) return <div className={styles.shell} aria-busy="true"><div className={styles.toolbar} /><div className={styles.surface} /></div>;
 

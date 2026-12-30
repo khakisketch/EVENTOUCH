@@ -1,7 +1,7 @@
 'use strict';
 
 // A notice may carry its own card color and text color (owner 2026-12-14: "색깔과 텍스트 색깔도 바꾸고 싶어",
-// free choice). Both are optional "#rrggbb" values; null means the event's own color / an ink picked to read on it.
+// free choice). Both are optional "#rrggbb" values; null means the plain grey block / an ink picked to read on it.
 // When both are set they must be readable together: the server refuses a pair below 3:1 (WCAG large-text AA; titles are large, so green + white passes), so
 // a notice nobody can read never reaches attendees. (apps/web/lib/notice-color.ts mirrors this for the editor.)
 const HEX = /^#[0-9a-fA-F]{6}$/;

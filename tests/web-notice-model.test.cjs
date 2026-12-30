@@ -96,6 +96,8 @@ test('고치면 바로 보이게 저장하고, 아직 안 띄운 공지는 그�
 test('줄에 보일 앞부분은 서식 기호를 뺀다', () => {
   assert.equal(model.firstWords('**4층** 라운지로 [지도](https://a.b) ![약도](file:x)'), '4층 라운지로 지도 사진');
   assert.equal(model.firstWords('가'.repeat(70)).length, 61);
+  // 편집기가 저장하는 모양 그대로: 이름 자리와 &가 쓴 대로 보인다.
+  assert.equal(model.firstWords('\\[이름\\]님, Q&amp;A 시간입니다 \\*'), '[이름]님, Q&A 시간입니다 *');
 });
 
 test('서버가 자르는 길이를 넘은 글은 저장하기 전에 몇 자를 줄일지 말한다', () => {
@@ -121,5 +123,5 @@ test('the notice editor keeps a small safe subset, uploads pictures instead of e
   assert.match(editor, /role: "textbox"[\s\S]*"aria-multiline": "true"[\s\S]*"aria-labelledby": labelledBy/u);
   assert.match(editor, /aria-label=\{label\} title=\{label\} aria-pressed=\{active\}/u);
   assert.match(readWeb(`${EVENT}/content/rich-editor.module.css`), /\.tool\s*\{[^}]*min-height:\s*44px/su);
-  assert.match(readWeb('app/event/[slug]/GuideNoticeList.tsx'), /<RichText source=\{notice\.body\} imageSrc=\{imageSrc\} \/>/u, 'attendees read the same stored text');
+  assert.match(readWeb('app/event/[slug]/home/NoticeBlocks.tsx'), /leadPicture\(notice\.body\)[\s\S]*<RichText className=\{S\.text\} source=\{rest\} imageSrc=\{imageSrc\}/u, 'attendees read the same stored text');
 });

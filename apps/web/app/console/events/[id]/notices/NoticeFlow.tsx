@@ -4,10 +4,11 @@
 // 공지사항 화면과 행사 홈의 「새 공지 올리기」가 똑같이 이 순서로 묻는다(owner 2026-12-28).
 
 import dynamic from "next/dynamic";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { noticeColorProblem } from "../../../../../lib/notice-color";
+import { NAME_SLOT } from "../../../../../lib/notice-name";
 import StepDialog, { QUIT_EDITING, type StepQuit } from "../../../console-ui/StepDialog";
-import { StepInput, StepLine, StepList } from "../../../console-ui/StepParts";
+import { StepChips, StepInput, StepLine, StepList } from "../../../console-ui/StepParts";
 import NoticeColorPicker from "../NoticeColorPicker";
 import editorStyles from "../content/rich-editor.module.css";
 import { eventFileUrl, uploadPicture } from "../event-files";
@@ -21,6 +22,7 @@ import { MAIN_NAME, PHONES_NAME, displayTitle, onScreen, placeWords, quotedObjec
 import { useSettling } from "../to-screen/use-settling";
 import { useStepRunner, type Tvs } from "../to-screen/use-tvs";
 import styles from "../to-screen/to-screen.module.css";
+import notes from "./notice-flow.module.css";
 import {
   bodyProblem, cutTvs, firstWords, lowerPlaces, lowerSentence, lowerSteps, noticeShown, parseNotice, publishStep, saveStep, showSteps, shownTargetsOf,
   type Notice, type NoticeWords, type PhoneState,
@@ -156,12 +158,50 @@ export default function NoticeFlow({ eventId, slug, flow, setFlow, notices, disp
     primary={{ label: "삭제", danger: true, onPress: () => void act([{ command: "notice.delete", payload: { id: notice.id } }], null, `${quotedObject(notice.title)} 삭제했습니다.`) }} />;
 }
 
+/** 제목과 내용 아래의 「이름」: 누르면 커서 자리에 [이름]이 들어가고, 참가자 휴대폰에서 저마다 자기 이름으로 바뀐다(lib/notice-name). */
+function NameChip({ onPick }: { onPick: () => void }) {
+  return (
+    <div className={notes.name}>
+      <p>누르면 보는 사람마다 자기 이름이 들어갑니다. TV에는 「참가자」로 나옵니다.</p>
+      <StepChips label="보는 사람마다 바뀌는 자리 넣기" items={["이름"]} onPick={onPick} />
+    </div>
+  );
+}
+
+const TITLE_MAX = 100;
+function TitleField({ value, placeholder, onValue }: { value: string; placeholder?: string; onValue: (value: string) => void }) {
+  const field = useRef<HTMLInputElement>(null);
+  /** 이름을 넣은 뒤 커서가 갈 곳. 글이 바뀌자마자 옮겨야 이어서 친 글자가 제자리에 들어간다. */
+  const landing = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    if (landing.current === null) return;
+    field.current?.focus();
+    field.current?.setSelectionRange(landing.current, landing.current);
+    landing.current = null;
+  });
+  function putName() {
+    const from = field.current?.selectionStart ?? value.length;
+    const next = `${value.slice(0, from)}${NAME_SLOT}${value.slice(field.current?.selectionEnd ?? value.length)}`;
+    if (next.length > TITLE_MAX) return;
+    landing.current = from + NAME_SLOT.length;
+    onValue(next);
+  }
+  return (
+    <>
+      <StepInput field={field} label="공지 제목" value={value} placeholder={placeholder} maxLength={TITLE_MAX} onValue={onValue} />
+      <NameChip onPick={putName} />
+    </>
+  );
+}
+
 function BodyField({ eventId, value, onValue, onUploading }: { eventId: string; value: string; onValue: (value: string) => void; onUploading: (busy: boolean) => void }) {
+  const insert = useRef<((words: string) => void) | null>(null);
   return (
     <>
       <span id="notice-body-label" className="sr-only">공지 내용</span>
       <RichEditor id="notice-body" labelledBy="notice-body-label" autoFocus value={value} onChange={onValue} imageSrc={(fileId) => eventFileUrl(eventId, fileId)}
-        onBusy={onUploading} uploadImage={(file) => uploadPicture(eventId, file, { max: 600000, webp: true })} />
+        onBusy={onUploading} uploadImage={(file) => uploadPicture(eventId, file, { max: 600000, webp: true })} insert={insert} />
+      <NameChip onPick={() => insert.current?.(NAME_SLOT)} />
     </>
   );
 }
@@ -179,7 +219,7 @@ function WriteNotice({ eventId, onSave, onClose }: { eventId: string; onSave: (w
   if (step === "title") {
     return (
       <StepDialog stepKey="notice-title" question="공지 제목을 적어 주세요" progress={0.33} quit={quit} onClose={onClose} primary={{ label: "다음", disabled: !words.title.trim(), onPress: () => setStep("body") }}>
-        <StepInput label="공지 제목" value={words.title} placeholder="점심 식사 안내" onValue={(title) => setWords({ ...words, title })} />
+        <TitleField value={words.title} placeholder="점심 식사 안내" onValue={(title) => setWords({ ...words, title })} />
       </StepDialog>
     );
   }
@@ -216,7 +256,7 @@ function EditNotice({ eventId, notice, settling, onSave, onClose }: { eventId: s
       <StepDialog stepKey="edit" question={now.title} sub="바꿀 것을 누르세요." error={error} onClose={onClose}>
         {line("title", "제목", now.title)}
         {line("body", "내용", firstWords(now.body) || "없음")}
-        {line("color", "휴대폰에 나오는 색", now.color || now.textColor ? "직접 고른 색" : "행사 색")}
+        {line("color", "휴대폰에 나오는 색", now.color || now.textColor ? "직접 고른 색" : "기본 색")}
       </StepDialog>
     );
   }
@@ -245,7 +285,7 @@ function EditNotice({ eventId, notice, settling, onSave, onClose }: { eventId: s
         setChangedKey(key);
         setWork(null);
       })() }}>
-      {key === "title" ? <StepInput label="공지 제목" value={words.title} onValue={(title) => put({ title })} />
+      {key === "title" ? <TitleField value={words.title} onValue={(title) => put({ title })} />
         : key === "body" ? <BodyField eventId={eventId} value={words.body} onUploading={setUploading} onValue={(body) => put({ body })} />
           : <NoticeColorPicker color={words.color} textColor={words.textColor} title={words.title} body={words.body} disabled={busy} onChange={put} />}
     </StepDialog>

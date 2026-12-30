@@ -1,0 +1,65 @@
+/* 참가자 공지 블록(owner 2026-12-30): 참가자 카드와 같은 모서리와 바탕(ui/AttendeeCard). 사진은 블록 끝까지 채우고 자르지 않는다. */
+.blocks {
+  display: grid;
+  gap: var(--s3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.block {
+  overflow: hidden;
+  min-width: 0;
+  border-radius: calc(var(--radius-card) + var(--s1));
+  background: color-mix(in srgb, var(--ink) 5%, var(--paper));
+  color: var(--ink);
+}
+
+.photo {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.words {
+  padding: calc(var(--s4) + var(--rail-space-hair)) calc(var(--s4) + var(--s1)) calc(var(--s4) + var(--s1));
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.when {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--s2);
+  margin: 0 0 var(--s1);
+  color: var(--muted);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
+
+.when b {
+  color: var(--ev-accent-ink, var(--brand-text));
+  font-weight: var(--fw-strong);
+}
+
+.words .title {
+  margin: 0;
+  color: inherit;
+  font-size: var(--text-lg);
+  font-weight: var(--fw-heavy);
+  letter-spacing: -0.01em;
+  line-height: 1.4;
+}
+
+.words .text {
+  margin-top: var(--s1);
+  font-size: var(--body);
+  line-height: 1.6;
+}
+
+/* 고른 색 위에서는 모든 글자가 그 글자색이다. */
+.block[data-colored] .when,
+.block[data-colored] .when b,
+.block[data-colored] .text a {
+  color: inherit;
+}

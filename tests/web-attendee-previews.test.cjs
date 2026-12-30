@@ -18,8 +18,8 @@ test('console phone previews wear the attendee look and keep no private ink algo
   assert.match(guide, /readAttendeeTheme\(slug, workspace\)/u, 'the guide reads the published look in one place');
   assert.doesNotMatch(guide, /function keyvisualSource|function text\(/u);
   for (const part of ['GuideSection', 'GuideVenueCard']) assert.match(guide, new RegExp(`<${part}\\b`, 'u'), `the public guide draws its sections with ${part}`);
-  // 2026-12-10 (owner, keep it simple): notices live in the home story rail, not on the guide page.
-  assert.doesNotMatch(guide, /<GuideNoticeList\b/u);
+  // 2026-12-10 (owner, keep it simple): notices live on the home's notice screen, not on the guide page.
+  assert.doesNotMatch(guide, /<NoticeBlocks\b/u);
   // 양식 설정의 휴대폰은 참가자가 보는 신청 화면의 부품을 그대로 그린다.
   const form = read('app/console/events/[id]/form/FormPreview.tsx');
   assert.match(form, /event\/\[slug\]\/register\/ask-parts"/u);
@@ -29,14 +29,6 @@ test('console phone previews wear the attendee look and keep no private ink algo
   assert.doesNotMatch(setup, /function readableInk|function luminance/u, 'the ink comes from lib/attendee-home');
   assert.ok(fs.existsSync(path.join(WEB, 'lib/attendee-look.ts')), 'attendeeLook lives in lib');
   assert.ok(!fs.existsSync(path.join(WEB, 'app/event/[slug]/attendee-look.ts')));
-});
-
-test('a pinned notice glyph takes the bubble ink, not the svg default that vanished on a dark event color', () => {
-  const css = read('app/event/[slug]/public-event.module.css');
-  // .menuIcon sets color on the svg itself, so the bubble's color never reached the glyph.
-  assert.match(read('app/event/[slug]/home/home.module.css'), /\.menuIcon\s*\{[^}]*color:\s*var\(--ink\)/u);
-  assert.match(css, /\.noticeList li\[data-pinned\] \.noticeIcon\s*\{[^}]*background:\s*var\(--ev-accent[^}]*color:\s*var\(--ev-on-accent/u);
-  assert.match(css, /\.noticeList li\[data-pinned\] \.noticeIcon :global\(svg\)\s*\{\s*color:\s*inherit;/u);
 });
 
 test('the preview head of 화면 꾸미기 says why a choice is off and uses the shared segment', () => {

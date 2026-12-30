@@ -3,23 +3,21 @@
 import { Fragment, type ReactNode } from "react";
 import { tileOrder, type HomeTile } from "../../../../lib/attendee-home-menus";
 import AttendeeListRow, { AttendeeList } from "../ui/AttendeeListRow";
-import { useNoticeViewer, useStorySeen, type HomeStory } from "./HomeStories";
+import { useSeenNotices } from "./home-notices";
 import T from "./home-tiles.module.css";
 
 // 참가자 홈 네 칸 (2026-12-23 소유자 그림): 모바일 티켓 · 행사 안내 · 공지사항 · 프로그램, 한 줄에 하나씩 (2026-12-29 소유자). Each carries its
-// one live line: the ticket says in or out, 행사 안내 what it holds (the schedule and the place), the notices how many are new (they
-// open as stories) and 프로그램 how many events are open now. The application itself stays under the ticket.
+// one live line: the ticket says in or out, 행사 안내 what it holds (the schedule and the place), the notices how many are new
+// and 프로그램 how many events are open now. The application itself stays under the ticket.
 
 export type HomeEntryState = { state: "in" | "out" | "before" | "other"; label: string };
 
-export default function HomeTiles({ slug, eventName = "", avatar = null, stories, entry, application, hasTicket, canApply = true, recoveryBlocked = false, running = 0, guideQuery = "", preview = false, order, onOpen, buttonRef }: {
+export default function HomeTiles({ slug, notices, entry, application, hasTicket, canApply = true, recoveryBlocked = false, running = 0, guideQuery = "", preview = false, order, onOpen, buttonRef }: {
   slug: string;
   /** 행사 설정 「메뉴 칸 순서」. 없으면 모바일 티켓 · 행사 안내 · 공지사항 · 프로그램. */
   order?: HomeTile[];
-  /** The event as the stories' account: its name and keyvisual. */
-  eventName?: string;
-  avatar?: string | null;
-  stories: HomeStory[];
+  /** The published notices, each by its mark (noticeMark). */
+  notices: readonly string[];
   entry: HomeEntryState | null;
   application: string | null;
   hasTicket: boolean;
@@ -34,17 +32,10 @@ export default function HomeTiles({ slug, eventName = "", avatar = null, stories
   /** Hands each button over so ← from the screen it opened returns focus to its tile. */
   buttonRef?: (key: "qr" | "notice", node: HTMLButtonElement | null) => void;
 }) {
-  const { seen, remember } = useStorySeen(slug);
-  const fresh = stories.filter((story) => !seen.has(story.id)).length;
+  const seen = useSeenNotices(slug);
+  const fresh = notices.filter((mark) => !seen.has(mark)).length;
   // The console's preview and thumbnails are pictures of the rows: nothing to press.
   const live = !preview && Boolean(onOpen) && Boolean(slug);
-  // The 공지사항 tile opens the notices as stories (owner 2026-12-10 「원형 피드를 누르면 나오는 그것처럼」),
-  // starting at the first unread one; each one shown counts as read.
-  const { show, viewer } = useNoticeViewer(stories, seen, remember, {
-    name: eventName || "공지",
-    avatar,
-    imageSrc: (fileId) => `/api/public/events/${encodeURIComponent(slug)}/files/${encodeURIComponent(fileId)}`,
-  });
 
   const base = `/event/${encodeURIComponent(slug)}`;
   // The application's own status speaks when it is not a plain confirmed ticket (승인 대기, 대기 명단 …).
@@ -74,11 +65,10 @@ export default function HomeTiles({ slug, eventName = "", avatar = null, stories
         data-home-tile="notice"
         icon={<InfoIcon />}
         title="공지사항"
-        meta={fresh ? `새 소식 ${fresh}` : stories.length ? `${stories.length}개` : "아직 없어요"}
+        meta={fresh ? `새 소식 ${fresh}` : notices.length ? `${notices.length}개` : "아직 없어요"}
         active={fresh > 0}
         picture={!live}
-        // With notices, the stories; with none, the (empty) notice screen.
-        onClick={(button) => { if (stories.length) show(button); else onOpen?.("notice"); }}
+        onClick={() => onOpen?.("notice")}
         ref={(node) => buttonRef?.("notice", node)}
       />
     ),
@@ -86,14 +76,11 @@ export default function HomeTiles({ slug, eventName = "", avatar = null, stories
   };
 
   return (
-    <>
-      <nav className={T.menu} aria-label="참가 메뉴">
-        <AttendeeList>
-          {tileOrder(order).map((key) => <Fragment key={key}>{tiles[key]}</Fragment>)}
-        </AttendeeList>
-      </nav>
-      {viewer}
-    </>
+    <nav className={T.menu} aria-label="참가 메뉴">
+      <AttendeeList>
+        {tileOrder(order).map((key) => <Fragment key={key}>{tiles[key]}</Fragment>)}
+      </AttendeeList>
+    </nav>
   );
 }
 

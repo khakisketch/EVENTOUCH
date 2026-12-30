@@ -199,6 +199,9 @@ async function makeImage(page, { width, height, type, label, hue, noise }) {
     // A text-only published notice must keep rendering as before.
     const plain = await run(f.eventId, 'notice.save', { title: '텍스트만 있는 공지', body: '주차는 지하 2층을 이용해 주세요.', published: true });
     assert.ok(plain.status >= 200 && plain.status < 300, JSON.stringify(plain.json));
+    // 색을 고른 공지와, 읽는 사람마다 이름이 바뀌는 공지.
+    const colored = await run(f.eventId, 'notice.save', { title: '[이름]님께 드리는 안내', body: '[이름]님, **그랜드홀**로 와 주세요.\n\n- 자리에 계신 분께만 드립니다.', color: '#1D2B4F', textColor: '#FFFFFF', published: true });
+    assert.ok(colored.status >= 200 && colored.status < 300, JSON.stringify(colored.json));
     mobile = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'ko-KR', deviceScaleFactor: 2, isMobile: true, hasTouch: true });
     const phone = await mobile.newPage();
     phone.setDefaultTimeout(15000);
@@ -226,6 +229,17 @@ async function makeImage(page, { width, height, type, label, hue, noise }) {
     await item.screenshot({ path: path.join(out, '04-attendee-notice-390.png') });
     const plainItem = phone.locator('li').filter({ has: phone.getByRole('heading', { name: '텍스트만 있는 공지', exact: true }) });
     check('a text-only notice still renders without any picture', await plainItem.getByText('주차는 지하 2층을 이용해 주세요.').isVisible() && await plainItem.locator('img').count() === 0);
+    // owner 2026-12-30: 공지는 넘겨 보지 않고 한 블록씩 쌓여 한 화면에 다 있다. 고른 글자색은 제목뿐 아니라 본문까지 간다.
+    const blockNamed = (name) => phone.locator('[data-notice-blocks] > li').filter({ has: phone.getByRole('heading', { name: `${name}님께 드리는 안내`, exact: true }) });
+    const inks = await blockNamed('참가자').evaluate(root => ({ ground: getComputedStyle(root).backgroundColor, words: [...root.querySelectorAll('time, h2, p, li, strong')].map(node => getComputedStyle(node).color) }));
+    check('a colored notice is painted whole and every word on it is in its own text color', inks.ground === 'rgb(29, 43, 79)' && inks.words.length >= 5 && inks.words.every(color => color === 'rgb(255, 255, 255)'), JSON.stringify(inks));
+    check('a phone without a ticket is called 참가자', (await blockNamed('참가자').innerText()).includes('참가자님, 그랜드홀로 와 주세요.'));
+    check('every published notice is on the one screen, none hidden behind another', await phone.locator('[data-notice-blocks] > li').evaluateAll(blocks => blocks.length >= 3 && blocks.slice(1).every((block, i) => block.getBoundingClientRect().top >= blocks[i].getBoundingClientRect().bottom)));
+    const reader = (await f.harness.database.query('SELECT payload FROM event_workspaces WHERE event_id=$1', [f.eventId])).rows[0].payload.participants.find(person => person.status === 'APPROVED' && person.ticket);
+    await phone.goto(`${f.baseUrl}/event/${f.slug}/ticket?ticket=${encodeURIComponent(reader.ticket)}`, { waitUntil: 'networkidle' });
+    await phone.goto(`${f.baseUrl}/event/${f.slug}/home?view=notice`, { waitUntil: 'networkidle' });
+    await blockNamed(reader.name).waitFor();
+    check('a ticket holder reads their own name in the title and the words', (await blockNamed(reader.name).innerText()).includes(`${reader.name}님, 그랜드홀로 와 주세요.`));
     await capture('05-attendee-full-390', phone, true);
     const desktopPhone = await context.newPage();
     await desktopPhone.goto(`${f.baseUrl}/event/${f.slug}/home?view=notice`, { waitUntil: "networkidle" });

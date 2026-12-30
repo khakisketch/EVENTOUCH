@@ -12,7 +12,7 @@ import AttendeeSectionHeader from "../ui/AttendeeSectionHeader";
 import { homeLook } from "../../../../lib/attendee-look";
 import { eventPhase, type HomeEventTime, type HomeSession } from "../../../../lib/attendee-now";
 import { publicEventDate } from "../../../../lib/public-event-date";
-import type { HomeStory } from "./HomeStories";
+import { noticeMark, type HomeNotice } from "./home-notices";
 import HomeTiles, { type HomeEntryState } from "./HomeTiles";
 import { HomeCustomBlock } from "./HomeBlocks";
 import { isCustomKey } from "../../../../lib/attendee-home-blocks";
@@ -86,13 +86,11 @@ type AttendeeHomeLandingProps = {
   event?: HomeEventTime;
   // The operator shows the event's day on the attendee pages (행사 일시 보기).
   showDay?: boolean;
-  notices?: Array<{ id: string; title: string; body: string; pinned?: boolean; color?: string; textColor?: string; at?: string }>;
+  notices?: HomeNotice[];
   intro?: string;
   // The organizer's 참가자 문의처 (or the published venue contact): one quiet line at the bottom, only when set.
   contact?: string;
 };
-
-const STORY_NOTICES = 10;
 
 // What the menu settings actually put on the home. The console compares two settings by this, so a
 // change nobody can see (the order inside 참여하기) does not count as a different screen.
@@ -152,11 +150,6 @@ export default function AttendeeHomeLanding({
   const rootStyle = { "--lay-ink": readableInk(homeStyle.backgroundColor) } as CSSProperties;
   // a1 (white ground, the event color as the accent) unless the agency picked a ground color.
   const look = homeLook(homeStyle, accent);
-  const stories: HomeStory[] = [
-    ...(drawn.notice ? [...notices].sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned))).slice(0, STORY_NOTICES).map((notice) => ({
-      id: `notice:${notice.id || notice.title}@${notice.at ?? ""}`, kind: "notice" as const, title: notice.title, body: notice.body, pinned: Boolean(notice.pinned), color: notice.color, textColor: notice.textColor, at: notice.at,
-    })) : []),
-  ];
   // The console preview follows its 「첫 방문」 / 「등록 후」 choice: no ticket reads as the real no-ticket home, a ticket as a confirmed holder.
   const status = hasTicket ? (preview ? "참가 확정" : attendee?.status ?? null) : null;
   const entry = entryState(status, clock, event, sessions);
@@ -207,10 +200,8 @@ export default function AttendeeHomeLanding({
               <Fragment key={key}>
                 <HomeTiles
                   slug={slug ?? ""}
-                  eventName={eventName}
-                  avatar={keyvisual}
                   order={menus.tiles}
-                  stories={drawn.notice ? stories : []}
+                  notices={drawn.notice ? notices.map(noticeMark) : []}
                   entry={entry}
                   application={application}
                   hasTicket={hasTicket}

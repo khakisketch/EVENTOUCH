@@ -9,7 +9,8 @@ import { eulParticle } from "../../../../lib/korean-particle.cjs";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import TicketView from "../ticket/TicketView";
-import GuideNoticeList from "../GuideNoticeList";
+import NoticeBlocks from "./NoticeBlocks";
+import { rememberNotices, type HomeNotice } from "./home-notices";
 import { fetchWithDeadline } from "../../../../lib/request-deadline";
 import styles from "./home.module.css";
 import { StampBoard, StampDialog, type StampDialogState } from "./StampBoard";
@@ -84,8 +85,6 @@ const HOME_REFRESH_INTERVAL_MS = 4500;
 // Notices, draw numbers and booth info change rarely and nobody is watching a
 // counter there, so those tabs refresh on a slower beat (2026-11-23).
 const HOME_IDLE_REFRESH_INTERVAL_MS = 20000;
-
-type Notice = { id: string; title: string; body: string; pinned?: boolean; color?: string; textColor?: string; at?: string };
 
 // The home's one status chip, said the way the ticket says it (TicketView entryLabel), shortened.
 function homeStatusLabel(participant: Record<string, unknown>): string | null {
@@ -214,7 +213,7 @@ type LoadState =
       /** 운영자 미리보기(?preview=attendee): 신청을 마친 참가자 홈을 그대로 보여 주는 가짜 상태. 티켓·쓰기는 서버가 거절한다. */
       preview?: boolean;
       ticketToken: string;
-      notices: Notice[];
+      notices: HomeNotice[];
       teams: Team[];
       voteCounts: Record<string, VoteCount>;
       voteConfig: VoteConfig | null;
@@ -651,7 +650,7 @@ export default function HomeShell({ slug }: { slug: string }) {
         const photos: HomePhoto[] = enabled.has("photo")
           ? parseHomePhotos(publicData.workspace?.photos, (fileId) => `/api/public/events/${encodeURIComponent(slug)}/files/${encodeURIComponent(fileId)}`)
           : [];
-        const notices: Notice[] = Array.isArray(publicData.workspace?.notices)
+        const notices: HomeNotice[] = Array.isArray(publicData.workspace?.notices)
           ? (publicData.workspace.notices as unknown[]).flatMap((item) => {
               const notice = asRecord(item);
               if (!notice || typeof notice.title !== "string") return [];
@@ -1346,7 +1345,7 @@ export default function HomeShell({ slug }: { slug: string }) {
           />
         )}
         {state.unavailable.includes(activeTab) && <div className={styles.statePanel}><AttendeeStateMessage kind="empty" title="현재 이 행사에서 제공하지 않습니다.">참가자 홈에서 다른 안내를 확인하세요.</AttendeeStateMessage></div>}
-        {activeTab === "notice" && !state.unavailable.includes(activeTab) && <NoticeTab slug={slug} notices={state.notices} />}
+        {activeTab === "notice" && !state.unavailable.includes(activeTab) && <NoticeTab slug={slug} notices={state.notices} readerName={state.attendee?.name ?? ""} />}
         {activeTab === "play" && (
           <PlayHub
             slug={slug}
@@ -1552,17 +1551,18 @@ function PlayNeedTicket({ slug, recoveryBlocked, organizerContact }: { slug: str
   );
 }
 
-function NoticeTab({ slug, notices }: { slug: string; notices: Notice[] }) {
+function NoticeTab({ slug, notices, readerName }: { slug: string; notices: HomeNotice[]; readerName: string }) {
+  // Every notice is on this one screen: opening it, or one arriving while it is open, counts as read.
+  useEffect(() => { rememberNotices(slug, notices); }, [slug, notices]);
   if (!notices.length) {
     return (
       <AttendeeStateMessage kind="empty" icon="board" title="등록된 공지사항이 없습니다." action={{ label: "행사 안내 보기", href: `/event/${encodeURIComponent(slug)}` }} />
     );
   }
-  // From the menu, the plain list (the home's 공지사항 tile opens the same notices as stories).
   return (
-    <GuideNoticeList
+    <NoticeBlocks
       notices={notices}
-      headingLevel={2}
+      readerName={readerName}
       imageSrc={(fileId) => `/api/public/events/${encodeURIComponent(slug)}/files/${encodeURIComponent(fileId)}`}
     />
   );

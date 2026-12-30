@@ -17,7 +17,6 @@ const addressCopy = loadComponent('../event/[slug]/AddressCopyButton');
 const tabTicketChoice = loadComponent('../event/[slug]/TabTicketChoice');
 // Reopened 2026-11-20: the guide draws its sections with the shared Guide* components (the console phone uses the same ones).
 const guideSection = loadComponent('../event/[slug]/GuideSection');
-const guideNoticeList = loadComponent('../event/[slug]/GuideNoticeList');
 const guideVenueCard = loadComponent('../event/[slug]/GuideVenueCard');
 // Reopened 2026-12-16 (AD2): the venue now opens from the place row's fold; its #public-venue opener runs for real (it draws a hidden marker).
 const openOnHash = loadComponent('../event/[slug]/OpenOnHash');
@@ -89,7 +88,6 @@ async function renderVenue(venue, published, features = ['venue'], program = [],
       if (id === '../../../lib/json-guards') return jsonGuards;
       if (id === './event-theme') return { readAttendeeTheme: (_slug, workspace) => ({ homeStyle: attendeeHome.normalizeHomeStyle(workspace?.pageExperience?.published?.homeStyle), keyvisual: null, defaultHomeBanner: 'legacy', accent: null }) };
       if (id === './GuideSection') return { __esModule: true, default: guideSection };
-      if (id === './GuideNoticeList') return { __esModule: true, default: guideNoticeList };
       // Behaviour is covered by web-guide-auto-refresh; it draws nothing.
       if (id === './GuideAutoRefresh') return { __esModule: true, default: () => null };
       if (id === './GuideVenueCard') return { __esModule: true, default: guideVenueCard };
