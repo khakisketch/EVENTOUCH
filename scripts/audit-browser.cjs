@@ -24,9 +24,27 @@ function launchOptions() {
   return {};
 }
 
+// The console asks for changes every second. A check that intercepts those requests can end while one is still being
+// answered; the handler then throws after the check has passed and fails it now and then. Closing lets go of them first.
+function letGoOnClose(target, contexts) {
+  const close = target.close.bind(target);
+  target.close = async (...args) => {
+    const routed = contexts().flatMap((context) => [context, ...context.pages()]);
+    await Promise.all(routed.map((one) => one.unrouteAll({ behavior: 'ignoreErrors' }).catch(() => {})));
+    return close(...args);
+  };
+  return target;
+}
+
 async function launchBrowser() {
   const { chromium } = loadPlaywright();
-  return chromium.launch(launchOptions());
+  const browser = letGoOnClose(await chromium.launch(launchOptions()), () => browser.contexts());
+  const newContext = browser.newContext.bind(browser);
+  browser.newContext = async (...args) => {
+    const context = await newContext(...args);
+    return letGoOnClose(context, () => [context]);
+  };
+  return browser;
 }
 
 module.exports = { loadPlaywright, launchOptions, launchBrowser };
