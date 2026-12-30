@@ -74,6 +74,33 @@ type Report = {
   snapshot?: ReportSnapshot | null;
 };
 
+/** 서버가 준 보고서 하나. 처음 받을 때와 저장한 답을 받을 때 똑같이 읽는다. */
+function readReport(item: Record<string, unknown>): Report | null {
+  if (typeof item.id !== "string" || !item.id) return null;
+  return {
+    id: item.id,
+    title: text(item.title),
+    subtitle: text(item.subtitle),
+    coverNote: text(item.coverNote),
+    summary: text(item.summary),
+    sections: Array.isArray(item.sections)
+      ? item.sections.filter((section): section is string => typeof section === "string")
+      : [],
+    color: /^#[0-9a-f]{6}$/i.test(text(item.color)) ? text(item.color).toUpperCase() : REPORT_BRAND_COLOR,
+    ratio: RATIOS.includes(text(item.ratio)) ? text(item.ratio) : DEFAULT_RATIO,
+    slides: Array.isArray(item.slides) && item.slides.length ? (item.slides as SlideData[]) : null,
+    sitePhotos: item.sitePhotos,
+    status: text(item.status) || "DRAFT",
+    version: Number(item.version) || 1,
+    createdAt: text(item.createdAt),
+    publishedAt: text(item.publishedAt),
+    familyId: typeof item.familyId === "string" ? item.familyId : undefined,
+    snapshot: (typeof item.snapshot === "object" && item.snapshot !== null
+      ? (item.snapshot as ReportSnapshot)
+      : null),
+  };
+}
+
 // The deck a report shows: stored slides, else the default deck from its frozen snapshot.
 // 2026-12-21 owner: 보고서 전체 자유 편집 — slides saved with fixed slots get their elements
 // here (lazy migration); the first edit saves them.
@@ -378,32 +405,7 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
               if (typeof photo.id !== "string" || !ref) return [];
               return [{ id: photo.id, fileId: ref.fileId, caption: text(photo.caption), imported: asList(workspace.evidencePhotos).some((record) => record.sourcePhotoId === photo.id) }];
             }),
-            reports: asList(workspace.reports).flatMap((item) =>
-              typeof item.id === "string" && item.id
-                ? [{
-                    id: item.id,
-                    title: text(item.title),
-                    subtitle: text(item.subtitle),
-                    coverNote: text(item.coverNote),
-                    summary: text(item.summary),
-                    sections: Array.isArray(item.sections)
-                      ? item.sections.filter((section): section is string => typeof section === "string")
-                      : [],
-                    color: /^#[0-9a-f]{6}$/i.test(text(item.color)) ? text(item.color).toUpperCase() : REPORT_BRAND_COLOR,
-                    ratio: RATIOS.includes(text(item.ratio)) ? text(item.ratio) : DEFAULT_RATIO,
-                    slides: Array.isArray(item.slides) && item.slides.length ? (item.slides as SlideData[]) : null,
-                    sitePhotos: item.sitePhotos,
-                    status: text(item.status) || "DRAFT",
-                    version: Number(item.version) || 1,
-                    createdAt: text(item.createdAt),
-                    publishedAt: text(item.publishedAt),
-                    familyId: typeof item.familyId === "string" ? item.familyId : undefined,
-                    snapshot: (typeof item.snapshot === "object" && item.snapshot !== null
-                      ? (item.snapshot as ReportSnapshot)
-                      : null),
-                  }]
-                : []
-            ),
+            reports: asList(workspace.reports).flatMap((item) => readReport(item) ?? []),
           });
         }
       } catch {
@@ -429,7 +431,8 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
   }, [state, detailId]);
 
   function openReport(id: string) {
-    if (inlineEdit && (draftDirty || busy || pendingReport)) return;
+    // 방금 풀린 요청은 상태에는 다음에 그릴 때까지 남아 있다. ref로 봐야 확인이 끝난 새 보고서가 열린다.
+    if (inlineEdit && (draftDirty || busy || pendingReportRef.current)) return;
     if (inlineEdit && editReport?.id !== id) { setCreateOpen(false); setEditReport(null); setDraftPreview(null); }
     inlineSelectionRef.current = { id, locked: false };
     detailFocusRef.current = true;
@@ -451,14 +454,18 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
   }, [inlineEdit, editReport?.id, detailId, draftDirty, busy, pendingReport]);
   useEffect(() => { if (!createOpen) setSlideDraft(null); }, [createOpen]);
   const autoEditVersion = useRef<string | null>(null);
+  const editKey = (report: Report) => `${eventId}:${report.id}:${report.version}`;
+  /** 편집기가 붙들 보고서. 어느 판인지 적어 두어, 저장한 뒤 새 판이 오기 전에 옛 판이 다시 열리지 않게 한다. */
+  function holdReport(report: Report) {
+    autoEditVersion.current = editKey(report);
+    setEditReport(report);
+  }
   // 다른 보고서를 봤다가 고치던 보고서로 돌아와도 바로 고칠 수 있게, 보고서를 바꿀 때마다 다시 연다.
   useEffect(() => { autoEditVersion.current = null; }, [detailId]);
   useEffect(() => {
     if (!detail || detail.status !== "DRAFT" || writeLocked || createOpen || refreshing) return;
-    const key = `${eventId}:${detail.id}:${detail.version}`;
-    if (autoEditVersion.current === key) return;
-    autoEditVersion.current = key;
-    setEditReport(detail);
+    if (autoEditVersion.current === editKey(detail)) return;
+    holdReport(detail);
     setDraftPreview(null);
     setCreateOpen(true);
   }, [detail, eventId, writeLocked, createOpen, refreshing]);
@@ -667,6 +674,11 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
         setPendingReport(null);
         dialogUnresolvedRef.current = false;
       }
+      // 서버가 돌려준 보고서를 바로 보인다. 다시 받아 오는 사이에 옛 제목과 옛 슬라이드가 되살아나지 않고, 편집기도 닫히지 않는다.
+      const saved = readReport(data.report as Record<string, unknown>);
+      if (saved) setState((current) => current.kind !== "ready" ? current : { ...current, reports: current.reports.some((report) => report.id === saved.id)
+        ? current.reports.map((report) => report.id === saved.id ? saved : report) : [...current.reports, saved] });
+      if (saved && command === "report.update") { holdReport(saved); setDraftPreview(null); setSlideDraft(null); }
       // 새로 만든 보고서는 바로 연다: 목록에서 찾지 않는다.
       if (command === "report.create" || command === "report.successor") openReport(data.report.id);
       setNotice(successMessage);
@@ -855,14 +867,13 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
       // 취소하면 고친 것만 버리고 저장된 모습에서 바로 다시 고칠 수 있다.
       onClose={() => { if (!sendingRef.current) { autoEditVersion.current = null; setCreateOpen(false); setDraftPreview(null); } }}
       onRefresh={() => setReloadTick((tick) => tick + 1)}
-      onRebase={(report) => { setEditReport(report); setFailure(null); }}
+      onRebase={(report) => { holdReport(report); setFailure(null); }}
       onSubmit={async (payload) => {
-        const saved = await runCommand("report.update", {
+        await runCommand("report.update", {
           ...payload,
           ...(payload.slides && slideDraft?.id === editReport.id ? { sitePhotos: rememberSitePhotos(slideDraft.slides, state.evidence, slideDraft.placed) } : {}),
           id: editReport.id, expectedVersion: editReport.version,
         }, "보고서를 저장했습니다.", true);
-        if (saved) { setCreateOpen(false); setDraftPreview(null); setSlideDraft(null); }
       }}
     />
   ) : null;
@@ -1096,7 +1107,10 @@ function ReportEditor({
         onSubmit={(event) => {
           event.preventDefault();
           if (busy || locked || needsReview || pristine) return;
-          void onSubmit({ title, ...(slidesChanged && slideDraft ? { slides: slideDraft.slides, ratio: slideDraft.ratio } : {}) });
+          // 서버도 앞뒤 빈칸을 뗀다. 여기서 같게 해야 저장한 뒤 「저장됨」이 된다.
+          const named = title.trim();
+          setTitle(named);
+          void onSubmit({ title: named, ...(slidesChanged && slideDraft ? { slides: slideDraft.slides, ratio: slideDraft.ratio } : {}) });
         }}
       >
         {needsReview ? (
