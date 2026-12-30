@@ -346,6 +346,8 @@ async function closeContentEditor(page) {
 // 만든 보고서는 같은 자리에서 바로 고칠 수 있게 열린다: 제목 칸이 그 제목이 되면 만들어진 것이다.
 async function reportCreated(page, title, timeout = 30000) {
   await page.waitForFunction((want) => { const input = document.getElementById('report-title'); return input?.form?.id === 'report-edit-form' && input.value === want; }, title, { timeout });
+  // 새 보고서가 보이면 다음 장면에 초점이 그리로 옮겨진다. 그 전에 연 메뉴는 닫힌다.
+  await settleLayout(page);
 }
 // v1.2: the 문자 템플릿 library is its own page (/messages/templates) instead of a tab of the message screen.
 async function openTemplatesPage(page) {
