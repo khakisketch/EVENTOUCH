@@ -119,6 +119,7 @@ The automated `--verify` and Compose restore paths remain for the default public
 
 - A sign-in lasts `SESSION_TTL_HOURS` (default 12) and is renewed while in use, but never past `SESSION_MAX_DAYS` (default 14) from the moment of sign-in. After that the person signs in again. Existing sessions older than the limit stop working when this ships.
 - `/account/password` lets a signed-in person change their own password (current password, new password, confirmation). Success ends every other session of that account and keeps the one that made the change. Wrong current passwords count against the same limits as sign-in, under separate counters, so guessing here cannot lock the sign-in form.
+- Sign-in stops after five wrong passwords for one account or twenty from one address and opens again 15 minutes after the last one (`EVENTOUCH_LOGIN_ACCOUNT_LIMIT`, `EVENTOUCH_LOGIN_ADDRESS_LIMIT`, `EVENTOUCH_LOGIN_WINDOW_MINUTES`). Attempts of one account and of one address are checked one after another, so sending many at once gives no extra guesses. An owner's release sets the count back to zero and is no pass for later attempts. Only a missing throttle table turns the limit off; every other failure of it is a server error.
 
 ## API database limits
 
@@ -129,9 +130,9 @@ The running API's connection pool limits each session. Migrations (at API startu
 | `EVENTOUCH_DB_STATEMENT_TIMEOUT_MS` | 15000 | one statement, including its wait for a row or advisory lock |
 | `EVENTOUCH_DB_IDLE_TRANSACTION_TIMEOUT_MS` | 30000 | a session that holds a transaction open without sending a statement |
 
-Both take whole milliseconds from 1000 to 600000; anything else stops startup. The two Compose files do not forward these variables, so add them to the API service environment to override them there.
+Both take whole milliseconds from 1000 to 600000; anything else stops startup. `docker-compose.yml` forwards both; `docker-compose.managed.yml` does not, so add them to its API service environment to override them there.
 
-An event or organization command that hits a limit inside its transaction answers 5xx, never success or a business refusal. Treat the result as unconfirmed and retry with the same command ID. Account sign-in and recovery endpoints keep their own answers, which are not all 5xx. Background message work that hits a limit is reviewed again under the existing outbox rules.
+An event or organization command that hits a limit inside its transaction answers 5xx, never success or a business refusal. Treat the result as unconfirmed and retry with the same command ID. Account endpoints answer the same way, except the anonymous recovery request, whose answer never changes so that nobody can probe addresses with it. Background message work that hits a limit is reviewed again under the existing outbox rules.
 
 Why these defaults: arrival and public signup requests queue in memory before they reach a row lock (one event's arrivals share one locked transaction, at most five signups per event hold a connection), and time in that queue does not count against either limit. The venue measurement below saw whole requests up to 9.6 s at 150 concurrent signups and 95% within 21 s at 300. Lock wait per statement was not measured on its own; it is only the part spent behind the few transactions holding a connection, so 15 s is expected to leave ample room. Do not lower it without measuring at real data size, and re-measure when workspaces grow. The idle limit also covers the time an upload spends writing bytes to file storage inside its transaction: a write slower than the limit fails that upload and removes its bytes.
 
@@ -173,6 +174,23 @@ A release record requires explicit policy review and actual operator-journey, iO
 | 도착 접수 동시 600명 | 실패 없음, 0.8초 안에 모두 응답 |
 | 현장 신청 동시 150명 | 실패 없음, 95%가 9초 안, 마지막 9.6초 |
 | 현장 신청 동시 300명 | 실패 없음, 95%가 21초 안. 화면 대기 한도 12초를 넘으면 참가자에게 다시 누르라고 안내하며 같은 신청으로 확인됩니다 |
+
+2026-12-30 합성 측정(개발 컴퓨터, 데스크·TV 없이 휴대폰만, 실제 와이파이·터널 제외). 퀴즈가 열린 동안 모두가 답을 한꺼번에 눌렀을 때:
+
+| 상황 | 결과 |
+|---|---|
+| 참가자 300명이 0.3초 안에 답 | 실패 없음, 마지막 사람까지 0.5초 안 |
+| 참가자 1,000명이 1.5초 안에 답 | 실패 없음, 마지막 사람까지 0.5초 안. 그동안 다른 행사 화면은 0.2초 안에 응답 |
+
+2026-12-31 합성 측정(개발 컴퓨터, 참가자 1,000명 행사 하나). 활동 기록은 누를 때마다 한 줄씩 쌓이고, 저장할 때마다 행사 전체와 함께 다시 쓰입니다:
+
+| 활동 기록 | 입장 처리 한 건 | 입장 40건이 한꺼번에 왔을 때 마지막 한 건 |
+|---|---|---|
+| 없음 | 0.1초 | 2.6초 |
+| 1만 줄 | 0.3초 | 12.6초 |
+| 3만 줄 | 0.7초 | 31초 |
+
+40건 모두 실패 없이 처리되고 다른 행사는 기다리지 않습니다. 지난 행사 60개가 쌓인 계정의 행사 목록은 0.02초 안에 나옵니다.
 
 행사 데이터가 한 덩어리로 저장되므로 참가자·기록이 늘면 쓰기가 느려집니다. API 프로세스는 하나를 전제합니다(대기 줄, 접수 시도 제한, TV 연결 번호가 메모리에 있습니다). 계정 하나에 대형 행사가 많이 쌓이면 데스크가 다시 읽는 전체 데이터가 커져 응답이 느려지므로, 행사 전에 실제 데이터 규모로 확인하세요.
 
