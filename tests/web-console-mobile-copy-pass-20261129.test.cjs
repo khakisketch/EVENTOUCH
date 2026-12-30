@@ -15,7 +15,7 @@ const read = (file) => fs.readFileSync(path.join(EVENT, file), 'utf8');
 test('발송 연결이 없다는 말은 보내기 팝업의 첫 질문에서 한 문장으로 하고, 연결하러 가는 링크를 함께 둔다', () => {
   const source = readMessageWorkspaceSource();
   assert.match(source, /mode\.connected \? "" : "발송 연결이 없어 지금은 연습 기록만 남길 수 있습니다\."/u);
-  assert.match(source, /link=\{mode\.connected \? undefined : \{ label: "솔라피 연결하기", onPress: onConnect, leaves \}\}/u);
+  assert.match(source, /link=\{!mode\.connected \? \{ label: "솔라피 연결하기", onPress: onConnect, leaves \} : noChannel \? channel : undefined\}/u, '발송 연결이 먼저고, 그다음이 카카오 채널이다');
   assert.doesNotMatch(source, /모의 기록이 아닙니다|조회\)/u, '조회 시각을 괄호로 문장에 섞지 않는다');
   const noticeCss = fs.readFileSync(path.join(__dirname, '..', 'apps/web/app/console/console-ui/console-notice.module.css'), 'utf8');
   assert.match(noticeCss, /\.notice \{[^}]*font-size: var\(--text-sm\)/u, '경고 본문은 본문 크기다');
