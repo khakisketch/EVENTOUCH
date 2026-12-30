@@ -87,6 +87,14 @@ const { atStep, openCampaignDetail, closeCampaignDetail, campaignDrawer } = requ
       }
       return route.continue();
     });
+    // 목록은 1초마다 바뀐 것을 알아보고 스스로 따라간다. holdVersion이 켜진 동안에는 아직 알아보지 못한 순간에 머문다.
+    let holdVersion = false, lastVersion = null;
+    await context.route('**/api/events/*/version', async route => {
+      const response = await route.fetch(), answer = { status: response.status(), headers: response.headers(), body: await response.text() };
+      if (holdVersion) return route.fulfill(lastVersion);
+      if (response.ok()) lastVersion = answer;
+      return route.fulfill(answer);
+    });
     const page = await context.newPage(); page.setDefaultTimeout(12000);
     await page.goto(`${f.baseUrl}/console/events/${f.eventId}/messages`);
     const statusRow = page.locator('[data-history-row]').filter({ hasText: '합성 참가 상태 예약' });
@@ -134,12 +142,14 @@ const { atStep, openCampaignDetail, closeCampaignDetail, campaignDrawer } = requ
     const oldDetail = await openCampaignDetail(page, '합성 이전 예약');
     await oldDetail.getByText(/예전에 만든 것이라 그사이 받는 사람이 바뀌었는지 확인할 수 없습니다. 정한 시각에 그대로 나가니 그 전에 명단을 확인해 주세요/).waitFor();
     assert.match(await oldDetail.getByRole('link', { name: '참가자 명단 보기' }).getAttribute('href'), /\/participants$/);
+    assert.ok(lastVersion, 'the page watches for changes'); holdVersion = true;
     assert.equal((await command('participant.status', { ids: [people[0].id], status: 'APPROVED' })).status, 200);
     const reopened = await openCampaignDetail(page, '합성 참가 상태 예약');
     await reopened.getByText(/지금 명단에서는 바뀐 사람이 없습니다/).waitFor();
     await reopened.getByRole('button', { name: '새로 확인하기', exact: true }).click();
     // The row pill 「확인 필요」 also covers an overdue reservation, so the lifted hold is read from the drawer: the hold note goes away.
     await reopened.getByText(/그사이 받는 사람의 이름·상태·그룹·연락처가 바뀌었거나 확인할 수 없습니다/).waitFor({ state: 'hidden' });
+    holdVersion = false;
     await closeCampaignDetail(page);
     assert.equal((await command('participant.status', { ids: [people[0].id], status: 'WAITLIST' })).status, 200);
     // 명단이 바뀌면 목록이 스스로 따라온다: 누를 것이 없다.
