@@ -165,10 +165,8 @@ async function main() {
       assert.equal(await camera.first().isDisabled(), true, '카메라 켜기 is off during the hold');
       assert.notEqual(await camera.first().evaluate((node) => node.className.includes('primary')), true, 'no second orange primary');
     }
-    await laptop.getByRole('button', { name: '더 보기', exact: true }).click();
     const codeEntry = laptop.getByRole('button', { name: '코드 직접 입력', exact: true });
     assert.equal(await codeEntry.isDisabled(), true, '코드 직접 입력 is off during the hold');
-    await laptop.keyboard.press('Escape');
     assert.equal(await laptop.locator('#staff-ticket').count(), 0, 'no code field is open for a scanner burst to land in');
     assert.equal((await checksOf(b)).length, 0);
     pass('name search, code entry and the camera are off during the hold; no second entry starts');
@@ -250,45 +248,45 @@ async function main() {
     assert.equal((await checksOf(e)).length, 1);
     pass('two desks in parallel each hold their own participant');
 
-    // 10) 접속 주소: 데스크 상세에서 복사하고 QR을 본다.
-    await laptop.goto(`${f.baseUrl}/console/events/${f.eventId}/operations?setup=1`, { waitUntil: 'networkidle' });
+    // 10) 접속 주소: 「출입구 설정」 줄의 ⋯ › 「다른 기기에서 열기」 창 하나에 주소와 QR이 함께 있다.
     // 보류 중이던 결과는 새로 불러오면 사라진다(출입은 이미 확정).
-    await laptop.getByRole('button', { name: /감사 입장 데스크 B/ }).first().click();
-    const dialog = laptop.getByRole('dialog');
-    const access = dialog.getByRole('region', { name: '감사 입장 데스크 B 접속 주소' });
-    await access.waitFor();
-    const shown = (await access.locator('[data-desk-access-url]').innerText()).trim();
-    assert.equal(shown, addressOf(deskB, 'IN').replace(f.baseUrl, new URL(f.baseUrl).origin));
+    const gateMenu = async (page) => {
+      await page.goto(`${f.baseUrl}/console/events/${f.eventId}/operations?setup=1`, { waitUntil: 'networkidle' });
+      await page.getByRole('button', { name: '감사 입장 데스크 B 더 보기', exact: true }).click();
+      await page.getByRole('menuitem', { name: '고치기', exact: true }).waitFor();
+      return page.getByRole('menuitem', { name: '다른 기기에서 열기', exact: true });
+    };
+    const openAccess = async (page) => {
+      await (await gateMenu(page)).click();
+      const access = page.getByRole('dialog').filter({ hasText: '다른 기기에서 이 출입구 열기' });
+      await access.getByText(BANNER, { exact: true }).waitFor();
+      assert.equal(await access.locator('svg title').filter({ hasText: '감사 입장 데스크 B 운영자 접속 QR' }).count(), 1, 'the QR says it is for operators');
+      return access;
+    };
+    const access = await openAccess(laptop);
+    const shown = addressOf(deskB, 'IN').replace(f.baseUrl, new URL(f.baseUrl).origin);
+    await access.getByText(shown, { exact: true }).waitFor();
     assert.doesNotMatch(shown, /\/staff|enterHref|ticket/);
     await access.getByRole('button', { name: '주소 복사', exact: true }).click();
-    await access.getByText('접속 주소를 복사했습니다.').waitFor();
+    await access.getByRole('button', { name: '복사했습니다', exact: true }).waitFor();
     assert.equal(await laptop.evaluate(() => navigator.clipboard.readText()), shown);
-    await access.getByRole('button', { name: '접속 QR', exact: true }).click();
-    const qr = laptop.getByRole('dialog', { name: '데스크 접속 QR' });
-    await qr.waitFor();
-    await qr.getByText(BANNER, { exact: true }).waitFor();
-    assert.equal(await qr.locator('[data-desk-access-qr] svg').count(), 1);
     await noOverflow(laptop, 'access qr 1280');
     assert.deepEqual(await smallTargets(laptop, '[role="dialog"]'), [], 'dialog buttons are at least 44px tall');
     await shot(laptop, '05-access-link-qr-1280');
-    await qr.getByRole('button', { name: '닫기', exact: true }).first().click();
-    await shot(laptop, '05b-access-link-dialog-1280');
-    pass('the desk dialog offers copy and an operator-only QR');
+    await access.getByRole('button', { name: '확인', exact: true }).click();
+    await access.waitFor({ state: 'detached' });
+    pass('the gate row offers its address with copy and an operator-only QR');
 
     // 중지된 데스크에는 주소를 보이지 않는다.
-    await laptop.keyboard.press('Escape');
     await command('desk.set-open', { id: deskB, open: false });
-    await laptop.goto(`${f.baseUrl}/console/events/${f.eventId}/operations?setup=1`, { waitUntil: 'networkidle' });
-    await laptop.getByRole('button', { name: /감사 입장 데스크 B/ }).first().click();
-    await laptop.getByRole('dialog').waitFor();
-    assert.equal(await laptop.getByRole('region', { name: '감사 입장 데스크 B 접속 주소' }).count(), 0, 'a stopped desk shows no address');
+    assert.equal(await (await gateMenu(laptop)).count(), 0, 'a stopped desk shows no address');
     await command('desk.set-open', { id: deskB, open: true });
     pass('a stopped desk shows no access address');
 
     // 11) 없는 데스크 주소: 안내를 보이고 다른 데스크를 고르지 않는다.
     const lost = await open({ cookie: f.manager.cookie });
     await lost.goto(addressOf('desk-that-was-deleted', 'IN'), { waitUntil: 'networkidle' });
-    await lost.getByText('주소의 데스크를 찾을 수 없습니다. 데스크를 선택하세요.', { exact: true }).waitFor();
+    await lost.getByText('주소의 출입구를 찾을 수 없습니다. 출입구를 선택하세요.', { exact: true }).waitFor();
     assert.equal(await lost.locator('#staff-desk').inputValue().catch(() => ''), '', 'no other desk was chosen for the person');
     await shot(lost, '06-missing-desk-1280');
     pass('an address naming a missing desk says so and picks no other desk');
@@ -344,7 +342,7 @@ async function main() {
     // 배정 밖 데스크 주소: 찾을 수 없다는 안내만 나오고 그 데스크로 입장을 받지 않는다.
     const otherStaff = await open({ cookie: f.staff.cookie });
     await otherStaff.goto(addressOf(deskOut, 'OUT'), { waitUntil: 'networkidle' });
-    await otherStaff.getByText('주소의 데스크를 찾을 수 없습니다. 데스크를 선택하세요.', { exact: true }).waitFor();
+    await otherStaff.getByText('주소의 출입구를 찾을 수 없습니다. 출입구를 선택하세요.', { exact: true }).waitFor();
     assert.equal(await otherStaff.getByText('퇴장 받는 중', { exact: true }).count(), 0, 'an unassigned desk is not opened for the staff account');
     // 근무 중 배정 회수: 같은 화면에서 다음 스캔은 서버가 거절하고 기록은 늘지 않는다.
     const assignmentId = (await f.harness.database.query('SELECT id FROM staff_assignments WHERE account_id=$1 AND event_id=$2 AND active', [f.staff.id, f.eventId])).rows[0].id;
@@ -385,6 +383,32 @@ async function main() {
     assert.equal(await phone.locator('[aria-label="스캔 결과 상세"]').evaluate((node) => node.scrollTop), 0, 'the name is back in view after the preview closes');
     await shot(phone, '09-done-step-390');
     await result(phone).getByRole('button', { name: '다음 참가자', exact: true }).click();
+    // 작은 휴대폰(360x640): 아래에 붙은 버튼 줄이 이름을 가리지 않는다. 거절 안내가 뜬 뒤에도, 명찰 미리보기를 닫은 뒤에도 그렇다.
+    await phone.setViewportSize({ width: 360, height: 640 });
+    const nameAndButtons = async (label) => {
+      const seen = await result(phone).evaluate((region) => {
+        const name = [...region.querySelectorAll('p[aria-hidden="true"]')].find((node) => node.getClientRects().length).getBoundingClientRect();
+        const onTop = [name.top + 2, name.bottom - 2].every((y) => { const hit = document.elementFromPoint(name.left + name.width / 2, y); return hit?.tagName === 'P' && region.contains(hit); });
+        const buttons = [...region.querySelectorAll('button')].filter((node) => /^(명찰 인쇄|인쇄 없이 다음|다음 참가자)$/.test(node.textContent.trim())).map((node) => node.getBoundingClientRect());
+        return { onTop, name: [name.top, name.bottom].map(Math.round), buttons: buttons.map((box) => [box.top, box.bottom].map(Math.round)) };
+      });
+      assert.ok(seen.onTop, `the name is readable ${label}: ${JSON.stringify(seen)}`);
+      assert.ok(seen.buttons.length && seen.buttons.every(([top, bottom]) => top >= 0 && bottom <= 640), `the buttons are on screen ${label}: ${JSON.stringify(seen)}`);
+    };
+    await scan(phone, people2[1].ticket);
+    await waitForResult(phone, people2[1]);
+    await nameAndButtons('after the scan');
+    await scan(phone, people2[0].ticket);
+    await phone.getByText(REFUSED, { exact: true }).waitFor();
+    await nameAndButtons('with the refusal');
+    await result(phone).getByRole('button', { name: '명찰 인쇄', exact: true }).click();
+    await phonePreview.getByRole('button', { name: '닫기', exact: true }).click();
+    await phonePreview.waitFor({ state: 'detached' });
+    await phone.waitForFunction(() => document.activeElement?.textContent?.trim() === '명찰 인쇄');
+    await nameAndButtons('after closing the name tag preview');
+    await shot(phone, '09b-small-phone-360');
+    await result(phone).getByRole('button', { name: '인쇄 없이 다음', exact: true }).click();
+    await phone.setViewportSize({ width: 390, height: 844 });
     const phoneExit = await open({ width: 390, height: 844, cookie: f.manager.cookie });
     await phoneExit.goto(addressOf(deskOut, 'OUT'), { waitUntil: 'networkidle' });
     await ready(phoneExit);
@@ -392,17 +416,10 @@ async function main() {
     await waitForResult(phoneExit, people2[0], '퇴장 처리됨');
     await noOverflow(phoneExit, 'out 390');
     await shot(phoneExit, '10-out-complete-390');
-    await phone.goto(`${f.baseUrl}/console/events/${f.eventId}/operations?setup=1`, { waitUntil: 'networkidle' });
-    await phone.getByRole('button', { name: /감사 입장 데스크 B/ }).first().click();
-    const phoneAccess = phone.getByRole('dialog').getByRole('region', { name: '감사 입장 데스크 B 접속 주소' });
-    await phoneAccess.waitFor();
-    await noOverflow(phone, 'access dialog 390');
-    await shot(phone, '11-access-dialog-390');
-    await phoneAccess.getByRole('button', { name: '접속 QR', exact: true }).click();
-    await phone.getByRole('dialog', { name: '데스크 접속 QR' }).getByText(BANNER, { exact: true }).waitFor();
+    await openAccess(phone);
     await noOverflow(phone, 'access qr 390');
     assert.deepEqual(await smallTargets(phone, '[role="dialog"]'), [], 'dialog buttons are at least 44px tall at 390');
-    await shot(phone, '12-access-qr-390');
+    await shot(phone, '11-access-qr-390');
     pass('the hold and the access dialog fit a 390px phone width');
 
     assert.deepEqual(errors, [], 'no page errors');

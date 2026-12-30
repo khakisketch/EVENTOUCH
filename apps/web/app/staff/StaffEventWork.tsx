@@ -491,18 +491,25 @@ function DeskKeys({ enabled, handlers }: { enabled: boolean; handlers: Partial<R
 
 // 한 명씩 처리 중 주 동작 버튼이 바뀌거나(인쇄 → 다음 참가자) 다시 켜지면(자동 출력 대기 → 전송) 포커스가 몸통에 떨어져 있을 때 새 주 동작으로 옮긴다.
 // 조기 return 뒤에서 훅을 늘리지 않으려고 작은 컴포넌트로 둔다.
-function HoldFocus({ stepKey, result, target, onRelease }: { stepKey: string; result: unknown; target: React.MutableRefObject<HTMLButtonElement | null>; onRelease: () => void }) {
+function HoldFocus({ stepKey, result, panel, target, onRelease }: { stepKey: string; result: unknown; panel: React.RefObject<HTMLElement | null>; target: React.MutableRefObject<HTMLButtonElement | null>; onRelease: () => void }) {
   // 보류가 어떤 길로든 끝나면(다음 참가자, 정정, 키오스크 전환, 데스크 변경) 남은 거절 안내를 지운다.
   useEffect(() => { if (!stepKey) onRelease(); }, [stepKey]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!stepKey) return;
     const node = target.current;
-    if (!node || node.disabled) return;
     const active = document.activeElement;
     if (active && active !== document.body && active !== node) return;
-    node.focus({ preventScroll: true });
-  }, [stepKey, result, target]);
+    showHeld(panel.current);
+    if (node && !node.disabled) node.focus({ preventScroll: true });
+  }, [stepKey, result, panel, target]);
   return null;
+}
+
+/** 붙잡고 있는 결과의 이름을 보이게 한다. 휴대폰에서는 페이지가 움직인다: 아래에 붙은 버튼 줄이 이름을 가리지 않을 만큼만, 이미 다 보이면 그대로. */
+function showHeld(panel: HTMLElement | null) {
+  if (!panel) return;
+  panel.scrollTop = 0;
+  panel.scrollIntoView({ block: panel.getBoundingClientRect().top < 0 ? "start" : "nearest", behavior: "instant" });
 }
 
 // 경품 하나를 건네면 누르던 버튼이 사라진다. 갈 곳을 잃은 포커스를 남은 경품의 버튼으로, 다 건넸으면 「다음 참가자」로 옮긴다.
@@ -3386,7 +3393,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
                 // 한 명씩 처리 중에는 이 참가자의 다음 동작(인쇄 또는 다음 참가자)으로, 아니면 티켓 칸으로 돌아간다.
                 const hold = deskHoldRef.current ? nextParticipantRef.current : null;
                 // 미리보기가 닫힌 뒤에도 이름이 위에서 밀려나 있지 않게 결과 칸을 맨 위로 되돌린다.
-                if (hold) { if (overlayInnerRef.current) overlayInnerRef.current.scrollTop = 0; hold.focus({ preventScroll: true }); return; }
+                if (hold) { showHeld(overlayInnerRef.current); hold.focus({ preventScroll: true }); return; }
                 const field = document.getElementById("staff-ticket");
                 if (field instanceof HTMLInputElement) field.focus();
               });
@@ -3626,7 +3633,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
         ArrowUp: arrowArrival ? () => stepArrival(-1) : undefined,
         ArrowDown: arrowArrival ? () => stepArrival(1) : undefined,
       }} />
-      <HoldFocus stepKey={holdStepKey} result={result} target={nextParticipantRef} onRelease={() => setScannerNotice((current) => (current === DESK_HOLD_REFUSED_NOTICE ? "" : current))} />
+      <HoldFocus stepKey={holdStepKey} result={result} panel={overlayInnerRef} target={nextParticipantRef} onRelease={() => setScannerNotice((current) => (current === DESK_HOLD_REFUSED_NOTICE ? "" : current))} />
       {refusalSeq > 0 && scannerNotice === DESK_HOLD_REFUSED_NOTICE ? <ScanFeedback key={`refused-${refusalSeq}`} tone="bad" enabled={soundOn} /> : null}
       {result.kind !== "idle" ? <ScanFeedback key={`tone-${resultSeq}`} tone={result.kind === "ok" ? "ok" : infoFailure ? "info" : "bad"} enabled={soundOn && !(scanResendWait !== null && result.kind === "failed" && result.resent)} /> : null}
       {scanResendWait !== null && result.kind === "failed" ? <ScanResend key={`resend-${resultSeq}`} wait={scanResendWait} paused={writeLocked || submitting || scanStatusChecking}

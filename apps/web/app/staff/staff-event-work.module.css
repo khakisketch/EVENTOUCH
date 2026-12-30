@@ -1490,10 +1490,14 @@
 .consoleDesk .idleText { color: var(--ink); }
 /* 거절(owner 2026-12-28 시안 가-3): 까닭과 다음에 할 일을 같은 자리에 크게 보여 준다. */
 .consoleDesk .reason:not([data-hold]) { max-width: 30ch; padding: 0; background: transparent; font-size: var(--text-lg); font-weight: var(--fw-strong); }
-/* 좁은 화면에서는 결과가 길면 칸이 따라 자란다. 안에서 따로 밀어 올려야 단추가 보이는 일이 없게 한다. */
+/* 좁은 화면에서는 결과가 길면 칸이 따라 자란다. 안에서 따로 밀어 올려야 단추가 보이는 일이 없게 한다.
+   칸은 넘치는 것을 자르기만 하고(clip) 스크롤 칸이 되지 않는다: hidden이면 아래에 붙는 버튼 줄(data-hold)이 화면 밖에 남는다. */
 @media (max-width: 1023px) {
+  .consoleDesk .fieldStage:not([data-camera]) { overflow: clip; }
   .consoleDesk .fieldStage:not([data-camera]) > .overlay { position: relative; inset: auto; min-height: 414px; }
   .consoleDesk .fieldStage:not([data-camera]) > .overlay > .overlayInner { overflow: visible; }
+  /* 결과 칸을 화면에 들일 때 이름이 위쪽 띠(57px) 밑으로 들어가지 않게 한다. */
+  .consoleDesk .overlayInner[data-hold] { scroll-margin-top: 72px; }
 }
 .consoleDesk .handed { background: var(--mode-soft); }
 .consoleDesk .handed span { color: var(--mode); }

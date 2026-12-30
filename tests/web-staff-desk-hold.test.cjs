@@ -111,11 +111,14 @@ test("HD2/HT05: the print dialog only records an attempt; it sends no command an
   // 인쇄를 시도했어도 확인 문구가 남고, 직원이 「다음 참가자」를 누를 때까지 넘어가지 않는다.
   assert.match(work, /printAttemptResult === result/u);
   // 대화상자를 닫으면 한 명씩 처리 중에는 그 참가자의 주 동작으로, 아니면 티켓 칸으로 포커스가 돌아간다.
-  assert.match(work, /const hold = deskHoldRef\.current \? nextParticipantRef\.current : null;\s*(?:\/\/[^\n]*\n\s*)?if \(hold\) \{ if \(overlayInnerRef\.current\) overlayInnerRef\.current\.scrollTop = 0; hold\.focus\(\{ preventScroll: true \}\); return; \}/u);
+  assert.match(work, /const hold = deskHoldRef\.current \? nextParticipantRef\.current : null;\s*(?:\/\/[^\n]*\n\s*)?if \(hold\) \{ showHeld\(overlayInnerRef\.current\); hold\.focus\(\{ preventScroll: true \}\); return; \}/u);
   // 결과가 스테이지보다 길어도 이름이 위에서 밀려나지 않고 주 동작 패널이 아래에 붙어 있다.
   const css = read("apps/web/app/staff/staff-event-work.module.css");
   assert.match(css, /\.overlayPanel\[data-hold\]\s*\{\s*position:\s*sticky;\s*bottom:\s*0;/u);
   assert.match(work, /node\.focus\(\{ preventScroll: deskHoldRef\.current \}\)/u);
+  // 휴대폰에서는 스테이지가 스크롤 칸이 되면 안 된다: hidden이면 버튼 줄이 화면 아래에 붙지 못한다. 이름과 버튼이 함께 보이는지는 web-desk-hold-audit가 360px에서 잰다.
+  assert.match(css, /@media \(max-width: 1023px\) \{\s*\.consoleDesk \.fieldStage:not\(\[data-camera\]\) \{ overflow: clip; \}/u);
+  assert.match(work, /showHeld\(panel\.current\);\s*if \(node && !node\.disabled\) node\.focus\(\{ preventScroll: true \}\);/u);
 });
 
 test("HD4: a non-ticket burst of four or more characters is reported so its Enter cannot click the focused button", () => {
@@ -209,7 +212,7 @@ test("HD2: the primary action takes focus when an automatic print moves the hold
   // 안내(거절·단계 문구)는 주 동작 위, 붙어 있는 패널 안에 있다: 스크롤 영역에 두면 패널 밑으로 가려진다.
   assert.match(work, /\{holdRefusalInPanel \? <p key=\{`refusal-\$\{refusalSeq\}`\} className=\{prizeStyles\.holdRefusal\} role="alert">\{scannerNotice\}<\/p> : null\}\s*\{holdNoteInPanel \? <p className=\{prizeStyles\.holdNote\}>\{deskHoldNote\(holdInput\)\}<\/p> : null\}/u);
   assert.match(work, /\{scannerNotice && !holdRefusalInPanel && !prizeWindowOpen \? <StaffNote key=/u, "the page-top notice steps aside so it never pushes the stage down");
-  assert.match(work, /<HoldFocus stepKey=\{holdStepKey\} result=\{result\} target=\{nextParticipantRef\} onRelease=\{\(\) => setScannerNotice\(\(current\) => \(current === DESK_HOLD_REFUSED_NOTICE \? "" : current\)\)\} \/>/u, "a child component: hooks after the early returns would change the hook count");
+  assert.match(work, /<HoldFocus stepKey=\{holdStepKey\} result=\{result\} panel=\{overlayInnerRef\} target=\{nextParticipantRef\} onRelease=\{\(\) => setScannerNotice\(\(current\) => \(current === DESK_HOLD_REFUSED_NOTICE \? "" : current\)\)\} \/>/u, "a child component: hooks after the early returns would change the hook count");
   // 보류 중 보이는 인쇄 상태 줄과 보류 안내 줄이 같은 말을 되풀이하지 않는다.
   assert.match(work, /\{printCurrent && !\(deskHold && printCurrent\.status === "sent"\) \? \(/u);
 });
