@@ -6,6 +6,7 @@ import {
   type ReportElement, type ReportSlide as SlideData,
 } from "../../../../../lib/report-slides.cjs";
 import { elementLabel, fillsSlide, ordered, saysNothing, type Handle } from "../../../../../lib/report-slide-model.cjs";
+import { photoFocusStyle } from "../../../../../lib/photo-focus";
 import { ROUND_CORNER, SHAPE_PATHS } from "../../../../../lib/slide-shapes.cjs";
 import { ImageToolIcon } from "./SlideToolIcons";
 import type { SlideImageUrls } from "./use-slide-images";
@@ -161,8 +162,12 @@ function ElementView({ element, pageNumber, mode, imageUrls, failedImages, inter
     body = <div ref={inner} className={styles.elText}>{text || (edit ? <span className={styles.hint}>글을 입력하세요</span> : null)}</div>;
   } else if (element.kind === "image") {
     body = url
-      // eslint-disable-next-line @next/next/no-img-element
-      ? <img src={url} alt={element.alt || element.label || ref?.name || (element.asset ? "MAI Partners" : "슬라이드 이미지")} data-fit={element.fit ?? "cover"} data-asset={element.asset ? 1 : undefined} data-whole={fillsSlide(element) ? 1 : undefined} draggable={false} />
+      ? (
+        <span className={styles.photo} data-bare={element.asset || fillsSlide(element) ? 1 : undefined}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={url} alt={element.alt || element.label || ref?.name || (element.asset ? "MAI Partners" : "슬라이드 이미지")} data-fit={element.fit ?? "cover"} style={photoFocusStyle(element)} draggable={false} />
+        </span>
+      )
       : edit && !ref ? (
         <div className={styles.placeholder} data-press="">
           <ImageToolIcon />

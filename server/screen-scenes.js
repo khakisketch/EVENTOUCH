@@ -28,7 +28,7 @@ function storedShow(value) {
   return Object.fromEntries(TOGGLES.map((key) => [key, source[key] === true]));
 }
 
-const ELEMENT_KEYS = new Set(['id', 'kind', 'x', 'y', 'w', 'h', 'z', 'text', 'style', 'imageRef', 'fit', 'label', 'alt', 'shape', 'live']);
+const ELEMENT_KEYS = new Set(['id', 'kind', 'x', 'y', 'w', 'h', 'z', 'text', 'style', 'imageRef', 'fit', 'focus', 'label', 'alt', 'shape', 'live']);
 const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
 const IMAGE_MAX_BYTES = 499999;
 
@@ -106,7 +106,7 @@ async function normalizeSceneElements(ctx, value) {
     if (raw.style !== undefined) element.style = rules.elementStyle(ctx, raw.style, `${where}.style`, { opacity: true });
     const foreign = (keys, message) => { if (keys.some((key) => raw[key] !== undefined)) throw ctx.fail(400, message, where); };
     if (raw.kind === 'text') {
-      foreign(['imageRef', 'fit', 'shape', 'alt', 'live', 'label'], '글상자에는 사진 항목을 넣을 수 없습니다');
+      foreign(['imageRef', 'fit', 'focus', 'shape', 'alt', 'live', 'label'], '글상자에는 사진 항목을 넣을 수 없습니다');
       const text = raw.text === undefined ? '' : raw.text;
       if (typeof text !== 'string') throw ctx.fail(400, '글상자 내용을 확인하세요', `${where}.text`);
       if (Array.from(text).length > SCENE_TEXT_MAX) throw ctx.fail(400, `글상자 내용은 ${SCENE_TEXT_MAX}자까지 쓸 수 있습니다`, `${where}.text`);
@@ -115,6 +115,7 @@ async function normalizeSceneElements(ctx, value) {
       foreign(['text', 'shape', 'live'], '사진에는 글 항목을 넣을 수 없습니다');
       if (raw.fit !== undefined && !FITS.includes(raw.fit)) throw ctx.fail(400, '사진 맞춤을 확인하세요', `${where}.fit`);
       element.fit = raw.fit === undefined ? 'cover' : raw.fit;
+      if (raw.focus !== undefined) element.focus = rules.elementFocus(ctx, raw.focus, `${where}.focus`);
       for (const [key, max, label] of [['label', 60, '사진 이름'], ['alt', ALT_MAX, '사진 설명']]) {
         if (raw[key] === undefined) continue;
         if (typeof raw[key] !== 'string' || Array.from(raw[key]).length > max) throw ctx.fail(400, `${label}은 ${max}자 이하로 입력하세요`, `${where}.${key}`);
@@ -137,11 +138,11 @@ async function normalizeSceneElements(ctx, value) {
         element.imageRef = { ...resolved.get(fileId) };
       }
     } else if (raw.kind === 'shape') {
-      foreign(['text', 'imageRef', 'fit', 'alt', 'live', 'label'], '도형에는 글이나 사진을 넣을 수 없습니다');
+      foreign(['text', 'imageRef', 'fit', 'focus', 'alt', 'live', 'label'], '도형에는 글이나 사진을 넣을 수 없습니다');
       if (raw.shape !== undefined && !SHAPES.includes(raw.shape)) throw ctx.fail(400, '도형 모양을 확인하세요', `${where}.shape`);
       element.shape = raw.shape === undefined ? 'rect' : raw.shape;
     } else {
-      foreign(['text', 'imageRef', 'fit', 'alt', 'shape', 'label'], '자동으로 채우는 요소에는 글이나 사진을 넣을 수 없습니다');
+      foreign(['text', 'imageRef', 'fit', 'focus', 'alt', 'shape', 'label'], '자동으로 채우는 요소에는 글이나 사진을 넣을 수 없습니다');
       if (!LIVE_KINDS.includes(raw.live)) throw ctx.fail(400, '자동으로 채우는 요소 종류를 확인하세요', `${where}.live`);
       element.live = raw.live;
     }

@@ -61,4 +61,16 @@ function elementStyle(ctx, value, at, { opacity = false } = {}) {
   return out;
 }
 
-module.exports = { HEX_COLOR, STYLE_KEYS, GEOMETRY_TOLERANCE, elementNumber, elementColor, elementStyle };
+// 사진 칸 안에서 보일 곳(apps/web/lib/photo-focus.ts). 없으면 가운데다.
+function elementFocus(ctx, value, at) {
+  if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).some((key) => !['x', 'y', 'zoom'].includes(key))) {
+    throw ctx.fail(400, '사진이 보일 곳을 확인하세요', at);
+  }
+  return {
+    x: elementNumber(ctx, value.x, 0, 100, `${at}.x`, '사진의 가로 자리'),
+    y: elementNumber(ctx, value.y, 0, 100, `${at}.y`, '사진의 세로 자리'),
+    zoom: elementNumber(ctx, value.zoom, 1, slideCatalogue.PHOTO_ZOOM_MAX, `${at}.zoom`, '사진 크기'),
+  };
+}
+
+module.exports = { HEX_COLOR, STYLE_KEYS, GEOMETRY_TOLERANCE, elementNumber, elementColor, elementStyle, elementFocus };

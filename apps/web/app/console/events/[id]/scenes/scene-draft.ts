@@ -22,6 +22,7 @@ export function payloadElements(elements: ReportElement[]): Array<Record<string,
     if (element.kind === "text") out.text = element.text ?? "";
     else if (element.kind === "image") {
       out.fit = element.fit ?? "cover";
+      if (element.focus) out.focus = element.focus;
       out.imageRef = element.imageRef ? { fileId: element.imageRef.fileId } : null;
       if (element.label) out.label = element.label;
       if (element.alt) out.alt = element.alt;

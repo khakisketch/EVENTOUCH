@@ -1,0 +1,64 @@
+/* 사진 움직이기(owner 2026-12-30에 고른 그림대로). 슬라이드 위에 덮는 층과, 슬라이드 바로 아래의 막대. */
+
+/* 모서리 손잡이가 슬라이드 끝에 걸려도 잘리지 않게 슬라이드보다 10px 넓다. */
+.mover {
+  position: absolute;
+  z-index: 3;
+  inset: calc(-1 * var(--rail-space-roomy));
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+}
+
+.mover:focus { outline: none; }
+.sheet { position: absolute; inset: var(--rail-space-roomy); }
+
+.photo {
+  position: absolute;
+  outline: 1.5px dashed var(--focus);
+  cursor: move;
+}
+
+.ghost { position: absolute; inset: 0; background: color-mix(in srgb, var(--paper) 45%, transparent); }
+.ghost img { display: block; width: 100%; height: 100%; opacity: 0.34; }
+
+.cell { position: absolute; outline: 3px solid var(--focus); pointer-events: none; }
+
+.knob {
+  position: absolute;
+  z-index: 1;
+  width: 14px;
+  height: 14px;
+  box-sizing: border-box;
+  border: 2px solid var(--focus);
+  border-radius: 50%;
+  background: var(--paper);
+}
+
+/* 누르는 곳은 보이는 점보다 넓다(44px). */
+.knob::after { content: ""; position: absolute; inset: -17px; }
+.knob[data-corner="nw"] { left: -7px; top: -7px; cursor: nwse-resize; }
+.knob[data-corner="ne"] { right: -7px; top: -7px; cursor: nesw-resize; }
+.knob[data-corner="sw"] { left: -7px; bottom: -7px; cursor: nesw-resize; }
+.knob[data-corner="se"] { right: -7px; bottom: -7px; cursor: nwse-resize; }
+
+.bar {
+  display: flex;
+  align-items: center;
+  justify-self: center;
+  gap: var(--rail-space-snug);
+  max-width: 100%;
+  margin-block-start: var(--s1);
+  padding: var(--rail-space-snug);
+  box-sizing: border-box;
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  background: var(--paper);
+  box-shadow: var(--shadow-raised);
+}
+
+/* 자리가 모자라면 크기 막대가 줄고, 버튼의 글은 잘리지 않는다. */
+.bar > button { flex: none; }
+.name { flex: none; padding-inline: var(--s3) var(--s1); font-size: var(--text-md); font-weight: var(--fw-strong); }
+.range { flex: 0 1 150px; min-width: 60px; height: 44px; margin: 0; padding: 0; accent-color: var(--ink); cursor: pointer; }
+.rule { width: 1px; height: var(--s5); margin-inline: var(--s1); background: var(--line); }

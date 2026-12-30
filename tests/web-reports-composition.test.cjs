@@ -22,6 +22,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { saysNothing } = require('../apps/web/lib/report-slide-model.cjs');
+const { renderComponent } = require('./helpers/render-web-component.cjs');
 
 const ROOT = path.join(__dirname, '..');
 const DIR = path.join(ROOT, 'apps/web/app/console/events/[id]/reports');
@@ -120,7 +121,10 @@ test('「슬라이드 추가」 first asks what to put in, and an uploaded page 
   assert.doesNotMatch(editor, /setAdding\(true\)/u, 'every 「슬라이드 추가」 opens the same question');
   assert.match(editor, /const photoCell = selected\?\.kind === "image" && !fillsSlide\(selected\) \? selected : null;/u, 'a photo from the panel never takes the place of the page itself');
   assert.match(editor, /elements\?\.some\(fillsSlide\) \? null : <ProductButton[^>]*onClick=\{\(\) => setResetting\(true\)\}/u, 'and there is no default arrangement to put it back to');
-  assert.match(slideCss, /\.el img\[data-whole="1"\] \{ outline: 0; \}/u, 'no line around the page on paper');
+  const drawn = (element) => renderComponent('../console/events/[id]/reports/ReportSlide', { slide: { id: 's', kind: 'blank', elements: [{ id: 'a', kind: 'image', x: 0, y: 0, w: 100, h: 100, z: 0, ...element }] }, pageNumber: 1, mode: 'view', imageUrls: { f1: '/f1' } }).querySelector('.photo');
+  assert.equal(drawn({ imageRef: { fileId: 'f1' } }).getAttribute('data-bare'), '1', 'no line around the page on paper');
+  assert.equal(drawn({ imageRef: { fileId: 'f1' }, w: 50 }).getAttribute('data-bare'), null, 'an ordinary photo keeps its thin line');
+  assert.match(slideCss, /\.photo\[data-bare="1"\]::after[^{]*\{ display: none; \}/u);
   const pages = read('ReportPages.tsx');
   assert.match(pages, /uploaded\.current\.get\(page\.key\)/u, 'pressed again after a stop, it goes on where it stopped');
   assert.match(pages, /page\.commandId/u, 'and a picture whose answer was lost is not stored twice');

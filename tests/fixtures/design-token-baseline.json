@@ -231,6 +231,11 @@
       "radius": 0,
       "hex": 0
     },
+    "console/events/[id]/notices/notice-flow.module.css": {
+      "fontSizePx": 0,
+      "radius": 0,
+      "hex": 0
+    },
     "console/events/[id]/operations/desk-poster.module.css": {
       "fontSizePx": 0,
       "radius": 0,
@@ -326,6 +331,11 @@
       "radius": 0,
       "hex": 9
     },
+    "console/events/[id]/reports/photo-mover.module.css": {
+      "fontSizePx": 0,
+      "radius": 0,
+      "hex": 0
+    },
     "console/events/[id]/reports/report-slide-editor.module.css": {
       "fontSizePx": 0,
       "radius": 0,
@@ -381,6 +391,11 @@
       "radius": 0,
       "hex": 0
     },
+    "console/events/[id]/tvs/tv-wall.module.css": {
+      "fontSizePx": 0,
+      "radius": 0,
+      "hex": 0
+    },
     "console/team/messaging-connection.module.css": {
       "fontSizePx": 0,
       "radius": 0,
@@ -431,11 +446,6 @@
       "radius": 0,
       "hex": 0
     },
-    "event/[slug]/home/home-stories.module.css": {
-      "fontSizePx": 0,
-      "radius": 0,
-      "hex": 0
-    },
     "event/[slug]/home/home-tiles.module.css": {
       "fontSizePx": 0,
       "radius": 0,
@@ -446,7 +456,17 @@
       "radius": 0,
       "hex": 0
     },
+    "event/[slug]/home/notice-blocks.module.css": {
+      "fontSizePx": 0,
+      "radius": 0,
+      "hex": 0
+    },
     "event/[slug]/home/stamp-board.module.css": {
+      "fontSizePx": 0,
+      "radius": 0,
+      "hex": 0
+    },
+    "event/[slug]/home/wheel-face.module.css": {
       "fontSizePx": 0,
       "radius": 0,
       "hex": 0
@@ -527,6 +547,11 @@
       "hex": 0
     },
     "event/[slug]/ui/BottomAction.module.css": {
+      "fontSizePx": 0,
+      "radius": 0,
+      "hex": 0
+    },
+    "event/[slug]/ui/ResultWindow.module.css": {
       "fontSizePx": 0,
       "radius": 0,
       "hex": 0

@@ -1294,8 +1294,8 @@ async function slideImage(ctx, ref, frozen, resolved, field) {
   return { ...resolved.get(ref.fileId) };
 }
 
-const { GEOMETRY_TOLERANCE, elementNumber, elementColor, elementStyle } = require('../slide-element-rules');
-const ELEMENT_KEYS = new Set(['id', 'kind', 'x', 'y', 'w', 'h', 'z', 'text', 'style', 'imageRef', 'asset', 'fit', 'label', 'alt', 'shape']);
+const { GEOMETRY_TOLERANCE, elementNumber, elementColor, elementStyle, elementFocus } = require('../slide-element-rules');
+const ELEMENT_KEYS = new Set(['id', 'kind', 'x', 'y', 'w', 'h', 'z', 'text', 'style', 'imageRef', 'asset', 'fit', 'focus', 'label', 'alt', 'shape']);
 
 async function normalizeElements(ctx, value, frozen, resolved, at) {
   const { MAX_ELEMENTS, ELEMENT_KINDS, ELEMENT_TEXT_MAX, SHAPES, FITS, ASSET_URLS, MIN_BOX_PCT, ID_MAX } = slideCatalogue;
@@ -1325,12 +1325,13 @@ async function normalizeElements(ctx, value, frozen, resolved, at) {
     element.z = raw.z;
     if (raw.style !== undefined) element.style = elementStyle(ctx, raw.style, `${where}.style`);
     if (raw.kind === 'text') {
-      if (raw.imageRef !== undefined || raw.asset !== undefined || raw.fit !== undefined || raw.shape !== undefined || raw.alt !== undefined) throw ctx.fail(400, '글상자에는 사진 항목을 넣을 수 없습니다', where);
+      if (raw.imageRef !== undefined || raw.asset !== undefined || raw.fit !== undefined || raw.focus !== undefined || raw.shape !== undefined || raw.alt !== undefined) throw ctx.fail(400, '글상자에는 사진 항목을 넣을 수 없습니다', where);
       element.text = slideText(ctx, raw.text === undefined ? '' : raw.text, ELEMENT_TEXT_MAX, `${where}.text`, '글상자 내용');
     } else if (raw.kind === 'image') {
       if (raw.text !== undefined || raw.shape !== undefined) throw ctx.fail(400, '사진에는 글 항목을 넣을 수 없습니다', where);
       if (raw.fit !== undefined && !FITS.includes(raw.fit)) throw ctx.fail(400, '사진 맞춤을 확인하세요', `${where}.fit`);
       element.fit = raw.fit === undefined ? 'cover' : raw.fit;
+      if (raw.focus !== undefined) element.focus = elementFocus(ctx, raw.focus, `${where}.focus`);
       if (raw.label !== undefined) element.label = slideText(ctx, raw.label, 60, `${where}.label`, '사진 이름');
       if (raw.alt !== undefined) element.alt = slideText(ctx, raw.alt, slideCatalogue.ALT_MAX, `${where}.alt`, '사진 설명');
       if (raw.asset !== undefined) {
@@ -1342,7 +1343,7 @@ async function normalizeElements(ctx, value, frozen, resolved, at) {
         element.imageRef = await slideImage(ctx, raw.imageRef, frozen, resolved, `${where}.imageRef`);
       }
     } else {
-      if (raw.text !== undefined || raw.imageRef !== undefined || raw.asset !== undefined || raw.fit !== undefined) throw ctx.fail(400, '도형에는 글이나 사진을 넣을 수 없습니다', where);
+      if (raw.text !== undefined || raw.imageRef !== undefined || raw.asset !== undefined || raw.fit !== undefined || raw.focus !== undefined) throw ctx.fail(400, '도형에는 글이나 사진을 넣을 수 없습니다', where);
       if (raw.shape !== undefined && !SHAPES.includes(raw.shape)) throw ctx.fail(400, '도형 모양을 확인하세요', `${where}.shape`);
       element.shape = raw.shape === undefined ? 'rect' : raw.shape;
     }

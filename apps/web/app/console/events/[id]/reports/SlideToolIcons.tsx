@@ -7,6 +7,10 @@ export function TextToolIcon() {
 export function ImageToolIcon() {
   return <svg {...common}><rect x="4" y="5" width="16" height="14" rx="2" /><circle cx="9" cy="10" r="1.5" /><path d="M20 16l-5-5-8 8" /></svg>;
 }
+/** 사진 움직이기: 네 방향 화살표. */
+export function MoveToolIcon() {
+  return <svg {...common}><path d="M12 3v18M3 12h18M12 3L9.4 5.6M12 3l2.6 2.6M12 21l-2.6-2.6M12 21l2.6-2.6M3 12l2.6-2.6M3 12l2.6 2.6M21 12l-2.6-2.6M21 12l-2.6 2.6" /></svg>;
+}
 export function ShapeToolIcon() {
   return <svg {...common}><rect x="4" y="4" width="9" height="9" rx="1" /><circle cx="15.5" cy="15.5" r="4.5" /></svg>;
 }

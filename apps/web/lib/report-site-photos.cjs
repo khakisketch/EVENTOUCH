@@ -82,7 +82,9 @@ function fillSlide(slide, refs, dropped, forced) {
       const gone = element.imageRef && dropped.has(element.imageRef.fileId);
       if ((element.imageRef && !gone) || (!gone && !refs.length)) return element;
       changed = true;
-      return { ...element, imageRef: refs.shift() || null };
+      // 보일 곳은 빠진 사진의 것이다: 새 사진은 가운데부터다.
+      const { focus: _gone, ...frame } = element;
+      return { ...frame, imageRef: refs.shift() || null };
     });
     return changed ? { ...slide, elements } : slide;
   }

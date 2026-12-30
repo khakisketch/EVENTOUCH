@@ -43,8 +43,11 @@ function openDom(address) {
   for (const kind of ['HTMLButtonElement', 'HTMLInputElement', 'HTMLTextAreaElement']) Object.defineProperty(window[kind].prototype, 'tabIndex', { get: () => 0, configurable: true });
   Object.assign(window.HTMLTextAreaElement.prototype, { setSelectionRange() {} });
   for (const edge of ['selectionStart', 'selectionEnd']) Object.defineProperty(window.HTMLTextAreaElement.prototype, edge, { get() { return this.value.length; }, configurable: true });
-  Object.defineProperty(document, 'activeElement', { get: () => focused ?? document.body, configurable: true });
+  // 브라우저처럼, 사라졌거나 꺼진 것은 초점을 잃는다.
+  Object.defineProperty(document, 'activeElement', { get: () => (focused?.isConnected && !focused.disabled ? focused : document.body), configurable: true });
   window.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
+  // React는 문서에 이 이름이 있어야 글 치는 것(input)을 듣는다.
+  document.oninput = null;
   window.HTMLElement.prototype.scrollIntoView = () => {};
   window.location = new URL(address, 'https://console.example.test');
   // __NA는 Next가 자기 이동에 남기는 표시다. 주소를 고치며 이것을 지우면 Next가 진행 중인 이동(방금 누른 메뉴)을 버린다.
@@ -72,8 +75,8 @@ const withParts = (stubs) => new Proxy(stubs, {
   get: (target, id) => target[id] ?? part(id),
 });
 
-/** 화면 하나를 그린다. props는 다시 그릴 때마다 부르는 쪽이 준다. 다 쓰면 close()로 치운다. */
-async function mountWeb(name, props, stubs = {}, address = '/console') {
+/** 화면 하나를 그린다. props는 다시 그릴 때마다 부르는 쪽이 준다. 다 쓰면 close()로 치운다. pick = 그릴 것을 모듈에서 고른다(부품만 내보내는 파일). */
+async function mountWeb(name, props, stubs = {}, address = '/console', pick = (module) => module.default) {
   const shut = openDom(address);
   const { createRoot } = webRequire('react-dom/client');
   const module = loadWebModule(name, withParts({ react: React, 'react/jsx-runtime': webRequire('react/jsx-runtime'), ...stubs }));
@@ -81,7 +84,8 @@ async function mountWeb(name, props, stubs = {}, address = '/console') {
   const root = createRoot(box);
   let drawn = true;
   const act = (run) => React.act(async () => { await run(); });
-  const draw = (next) => act(() => root.render(React.createElement(module.default, next)));
+  const View = pick(module);
+  const draw = (next) => act(() => root.render(React.createElement(View, next)));
   await draw(props);
   const text = (node) => node.textContent.replace(/\s+/g, ' ').trim();
   const button = (label) => [...box.querySelectorAll('button')].filter((one) => !one.closest('[hidden]')).find((one) => text(one) === label || one.getAttribute('aria-label') === label);
@@ -108,6 +112,18 @@ async function mountWeb(name, props, stubs = {}, address = '/console') {
         form?.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
       });
     },
+    /** 칸에 글을 친다. React가 지켜보는 자리(노드에 덧붙인 value)를 거치지 않아야 친 것으로 안다. */
+    type: (node, words) => act(() => {
+      if (node.localName === 'input' && !node.type) node.setAttribute('type', 'text'); // 브라우저는 적지 않아도 text다
+      Object.getOwnPropertyDescriptor(Object.getPrototypeOf(node), 'value').set.call(node, words);
+      node.dispatchEvent(new window.Event('input', { bubbles: true }));
+    }),
+    /** 파일 칸에서 파일 하나를 고른다. */
+    choose: (name) => act(() => {
+      const field = box.querySelector('input[type="file"]');
+      field.files = [{ name, size: 10, lastModified: 1 }];
+      field.dispatchEvent(new window.Event('change', { bubbles: true }));
+    }),
     /** 화면을 떠난다. DOM은 남아 있어 뒤늦은 답을 볼 수 있다. */
     leave: async () => { drawn = false; await act(() => root.unmount()); },
     close: async () => { if (drawn) await act(() => root.unmount()); shut(); },

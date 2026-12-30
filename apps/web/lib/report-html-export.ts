@@ -1,4 +1,5 @@
 import { ASSET_URLS, CANVAS, FONT_SIZE, type ReportElement, type ReportSlide } from "./report-slides.cjs";
+import { photoFocusStyle } from "./photo-focus";
 import { ordered, saysNothing } from "./report-slide-model.cjs";
 import { ROUND_CORNER, SHAPE_PATHS } from "./slide-shapes.cjs";
 
@@ -53,7 +54,9 @@ function elementHtml(element: ReportElement, pageNumber: number, images: Record<
     const src = element.asset ? images[`asset:${element.asset}`] ?? ASSET_URLS[element.asset] : element.imageRef ? images[element.imageRef.fileId] : "";
     if (!src) return "";
     const alt = element.alt || element.label || element.imageRef?.name || (element.asset ? "MAI Partners" : "슬라이드 이미지");
-    return `<div class="el" style="${elementCss(element)}"><img src="${escapeHtml(src)}" alt="${escapeHtml(alt)}" data-fit="${element.fit ?? "cover"}"></div>`;
+    const { objectPosition, transform, transformOrigin } = photoFocusStyle(element);
+    const spot = [objectPosition ? `object-position:${objectPosition}` : "", transform ? `transform:${transform};transform-origin:${transformOrigin}` : ""].filter(Boolean).join(";");
+    return `<div class="el" style="${elementCss(element)}"><img src="${escapeHtml(src)}" alt="${escapeHtml(alt)}" data-fit="${element.fit ?? "cover"}"${spot ? ` style="${spot}"` : ""}></div>`;
   }
   return `<div class="el" style="${elementCss(element)}">${shapeSvg(element)}</div>`;
 }

@@ -24,6 +24,7 @@ import {
 } from "../../../../../lib/report-slide-model.cjs";
 import { buildDefaultSlide, buildDefaultSlides } from "../../../../../lib/report-slide-layout.cjs";
 import { shapeBox, type ShapeChoice } from "../../../../../lib/slide-shapes.cjs";
+import { PhotoBar, PhotoMover, isMovable, usePhotoMove } from "./PhotoMover";
 import ReportPages from "./ReportPages";
 import ReportSlide, { SlideFrame, type ElementInteraction } from "./ReportSlide";
 import ShapePicker from "./ShapePicker";
@@ -173,10 +174,16 @@ export default function ReportSlideEditor({
     slidesRef.current = slidesRef.current.map((item, i) => (i === index ? next : item));
     onSlides(slidesRef.current);
   });
-  usePictureDrop(editing && !picking && !adding && !files, (file, at) => { if (contentTypeOf(file)) void upload(file, photoCellAt(at, slide) ?? emptyCell); else setFiles([file]); });
+  usePictureDrop(editing && !picking && !adding && !files, (file, at) => { if (contentTypeOf(file)) void upload(file, photoCellAt(at, slide, photoMove.cell) ?? emptyCell); else setFiles([file]); });
+  const canvas = CANVAS[ratio] ?? CANVAS["16:9"];
+  const photoUrl = photoCell?.imageRef ? urls[photoCell.imageRef.fileId] : undefined;
+  const photoMove = usePhotoMove<Deck>({
+    selected: photoCell, url: photoUrl, editing, canvas, history: historyRef, read: () => slidesRef.current[index], write: (next, key) => change(next, key),
+    onEnd: (element, kept) => { focusElement(element.id); setNotice(kept ? "사진을 놓았습니다. 저장해야 보고서에 반영됩니다." : "사진을 처음 자리로 되돌렸습니다."); },
+  });
   // 고른 글·사진·도형을 지운다. 고른 것이 없으면(목록에서 쪽을 눌렀거나 빈 바탕을 눌렀으면) 지금 쪽을 지울지 묻는다(owner 2026-12-30).
   // 올린 쪽은 어디를 눌러도 바탕 그림이 골라지므로, 그 그림이 아니라 쪽을 지우는 것으로 듣는다.
-  useDeleteKey(rootRef, editing, (from) => {
+  useDeleteKey(rootRef, editing && !photoMove.cell, (from) => {
     const chosen = railRef.current?.contains(from) ? null : selected;
     if (chosen && (!fillsSlide(chosen) || slides.length < 2)) dropElement(chosen.id);
     else if (slides.length > 1 && !from.closest("aside, [role=toolbar]")) setDeleting(chosen ? "page" : "slide");
@@ -231,8 +238,9 @@ export default function ReportSlideEditor({
     setNotice(words);
     bump((value) => value + 1);
   }
-  const undoStep = () => travel(undo(historyRef.current, { slides: slidesRef.current, ratio }), "되돌렸습니다.");
-  const redoStep = () => travel(redo(historyRef.current, { slides: slidesRef.current, ratio }), "다시 실행했습니다.");
+  // 사진을 움직이는 중에 되돌리면 그 움직임 하나가 되돌아간다(「취소」와 같다).
+  const undoStep = () => (photoMove.cell ? photoMove.cancel() : travel(undo(historyRef.current, { slides: slidesRef.current, ratio }), "되돌렸습니다."));
+  const redoStep = () => { if (!photoMove.cell) travel(redo(historyRef.current, { slides: slidesRef.current, ratio }), "다시 실행했습니다."); };
 
   useEffect(() => {
     if (index !== active) setActive(index);
@@ -390,12 +398,11 @@ export default function ReportSlideEditor({
     const cells = current?.elements ?? [];
     const cell = cells.find((element) => element.id === chosen) ?? cells.filter(bare).sort((a, b) => a.y - b.y || a.x - b.x)[0];
     if (cell) {
-      change(updateElement(current, cell.id, { imageRef: ref, asset: undefined }), "", at);
+      change(updateElement(current, cell.id, { imageRef: ref, asset: undefined, focus: undefined }), "", at);
       if (at === shownAt.current) setSelectedId(cell.id);
       setNotice("사진을 넣었습니다. 저장해야 보고서에 반영됩니다.");
     } else if (!placeOnSlide([ref], at)) {
       // A new photo is placed 60% of the slide tall, at its own proportions.
-      const canvas = CANVAS[ratio] ?? CANVAS["16:9"];
       const aspect = ref.width && ref.height ? ref.width / ref.height : 4 / 3;
       const height = 60;
       const width = clamp(((height / 100) * canvas.height * aspect / canvas.width) * 100, 10, 80);
@@ -471,8 +478,9 @@ export default function ReportSlideEditor({
   function openElement(element: ReportElement) {
     if (!editing) return;
     if (element.kind === "text") textRef.current?.focus();
-    // 올린 쪽의 바탕 그림은 두 번 눌러도 바꾸지 않는다: 그림에 남은 글을 고치려고 누른 것이다.
-    else if (element.kind === "image" && !element.asset && !fillsSlide(element)) choosePhoto(element.id);
+    // 빈 칸은 사진을 고르고, 사진이 든 칸은 그 사진을 움직인다. 올린 쪽의 바탕 그림은 두 번 눌러도 그대로다: 그림에 남은 글을 고치려고 누른 것이다.
+    else if (bare(element)) choosePhoto(element.id);
+    else if (!fillsSlide(element) && isMovable(element, urls[element.imageRef?.fileId ?? ""])) photoMove.start(element);
   }
 
   function onElementKeyDown(event: KeyboardEvent<HTMLElement>, element: ReportElement) {
@@ -494,7 +502,7 @@ export default function ReportSlideEditor({
   }
 
   const interaction: ElementInteraction = {
-    selectedId,
+    selectedId: photoMove.cell ? null : selectedId,
     onPointerDown,
     onKeyDown: onElementKeyDown,
     onFocus: (element) => setSelectedId(element.id),
@@ -515,7 +523,7 @@ export default function ReportSlideEditor({
   }
 
   const canUndo = historyRef.current.past.length > 0;
-  const canRedo = historyRef.current.future.length > 0;
+  const canRedo = !photoMove.cell && historyRef.current.future.length > 0;
   const kindLabel = slide ? slideName(slide) : "";
 
   if (!slide) return null;
@@ -637,14 +645,16 @@ export default function ReportSlideEditor({
               confirmLabel="처음으로 되돌리기" onConfirm={resetSlide} onCancel={() => setResetting(false)} />
           ) : null}
           {uploadError ? <p className={styles.problem} role="alert">{uploadError}</p> : null}
-          <div className={styles.canvasWrap} ref={canvasRef} tabIndex={-1}
-            onPointerDown={(event) => { if (editing && !(event.target as Element).closest("[data-edit]")) setSelectedId(null); }}>
+          <div className={styles.canvasWrap} ref={canvasRef} tabIndex={-1} data-moving={photoMove.cell ? "" : undefined}
+            onPointerDown={(event) => { if (editing && !(event.target as Element).closest("[data-edit], [data-photo-mover]")) setSelectedId(null); }}>
             <SlideFrame ratio={ratio}>
               <ReportSlide slide={slide} pageNumber={index + 1} mode={editing ? "edit" : "view"} imageUrls={urls} failedImages={failed}
                 interaction={editing ? interaction : undefined} />
             </SlideFrame>
+            {photoMove.cell && photoUrl ? <PhotoMover move={photoMove} url={photoUrl} canvas={canvas} /> : null}
             {uploads ? <p className={styles.uploading} role="status">사진을 올리고 있습니다…</p> : null}
           </div>
+          {editing ? <PhotoBar move={photoMove} element={photoCell} url={photoUrl} onReplace={choosePhoto} /> : null}
           {editing && !slide.elements?.length ? (
             <p className={styles.note} role="note">비어 있는 슬라이드입니다. 위의 글상자·사진·도형 버튼으로 채우세요.</p>
           ) : null}

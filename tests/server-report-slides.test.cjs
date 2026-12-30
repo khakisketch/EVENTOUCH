@@ -208,6 +208,7 @@ test('update stores edited elements (move, resize, text, photo, new shape) and r
   ops.text = '[무대]\n- 메인 무대 설치';
   ops.x = 10; ops.y = 20.5; ops.w = 60; ops.h = 25; ops.style = { ...ops.style, size: 18, weight: 700, align: 'center', color: '#E76D26', leading: 1.2 };
   stage.elements.push({ id: 'photo-own', kind: 'image', x: 5, y: 60, w: 30, h: 30, z: stage.elements.length, imageRef: { fileId: own, name: 'ignored-client-name.png' }, fit: 'contain' });
+  stage.elements.push({ id: 'photo-moved', kind: 'image', x: 40, y: 60, w: 30, h: 30, z: stage.elements.length, imageRef: { fileId: own }, fit: 'cover', focus: { x: 12.345, y: 100, zoom: 1.5 } });
   stage.elements.push({ id: 'badge', kind: 'shape', shape: 'ellipse', x: 80, y: 5, w: 10, h: 10, z: stage.elements.length + 1, style: { fill: '#1F5FA8', line: 'none' } });
   stage.background = '#F5F5F5';
   const updated = await send('report.update', { id: report.id, title: '수정 보고서', slides: next, ratio: '4:3', expectedVersion: 1 });
@@ -223,6 +224,8 @@ test('update stores edited elements (move, resize, text, photo, new shape) and r
   const photo = saved.elements.find((element) => element.id === 'photo-own');
   assert.equal(photo.imageRef.fileId, own);
   assert.equal(photo.imageRef.name, 'upload.png', 'the stored file record is authoritative, not the client name');
+  assert.equal('focus' in photo, false, 'a photo nobody moved stays in the middle');
+  assert.deepEqual(saved.elements.find((element) => element.id === 'photo-moved').focus, { x: 12.35, y: 100, zoom: 1.5 }, '2026-12-30 owner: the part of the photo to show is kept with the photo');
   assert.equal(saved.elements.find((element) => element.id === 'badge').shape, 'ellipse');
 
   const titleOnly = await send('report.update', { id: report.id, title: '새 제목', expectedVersion: 2 });
@@ -328,6 +331,10 @@ test('invalid elements are rejected with the field and leave the stored report u
   await attempt((next) => { next[4].background = 'white'; }, 'slides[4].background');
   await attempt((next) => { next[4].texts = { ops: 'mixed' }; }, 'slides[4]');
   await attempt((next) => { const i = photo(next); next[4].elements[i].imageRef = { fileId: other }; }, 'slides[4].elements[');
+  for (const focus of [null, 'top', [], {}, { x: 50, y: 50 }, { x: -1, y: 50, zoom: 1 }, { x: 50, y: 101, zoom: 1 }, { x: 50, y: 50, zoom: 0.9 }, { x: 50, y: 50, zoom: slides.PHOTO_ZOOM_MAX + 0.1 }, { x: '50', y: 50, zoom: 1 }, { x: 50, y: 50, zoom: 1, url: 'x' }]) {
+    await attempt((next) => { const i = photo(next); next[4].elements[i].focus = focus; }, `slides[4].elements[`);
+  }
+  await attempt((next) => { next[4].elements[text(next)].focus = { x: 50, y: 50, zoom: 1 }; }, 'slides[4].elements[');
   await attempt((next) => { const i = photo(next); next[4].elements[i].imageRef = { fileId: 'no-such-file' }; }, 'slides[4].elements[');
   await attempt((next) => { const i = photo(next); next[4].elements[i].imageRef = { fileId: guest }; }, 'slides[4].elements[');
   await attempt((next) => { const i = photo(next); next[4].elements[i].imageRef = { data: 'data:image/png;base64,AAAA' }; }, 'slides[4].elements[');

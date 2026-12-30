@@ -296,11 +296,13 @@ test('전광판 장면 요소: 저장 검증, 하위 호환, 다른 행사 이�
   await bad({ elements: [{ id: 'i', kind: 'image', imageRef: { fileId: `guest-${world.suffix}` }, x: 0, y: 0, w: 50, h: 50, z: 0 }] }, 'a guest upload is not an operator picture');
   await bad({ elements: [{ id: 'i', kind: 'image', imageRef: { fileId: 'nope' }, x: 0, y: 0, w: 50, h: 50, z: 0 }] }, 'a missing file');
   await bad({ elements: [{ id: 'i', kind: 'image', imageRef: { url: 'http://x/y.png' }, x: 0, y: 0, w: 50, h: 50, z: 0 }] }, 'no urls');
+  await bad({ elements: [{ id: 'i', kind: 'image', imageRef: { fileId: `own-${world.suffix}` }, focus: { x: 50, y: 50, zoom: 9 }, x: 0, y: 0, w: 50, h: 50, z: 0 }] }, 'a photo is not enlarged without end');
+  await bad({ elements: [el('a', { focus: { x: 50, y: 50, zoom: 1 } })] }, 'only a photo has a part to show');
   assert.equal((await world.workspace(event)).screenScenes, undefined, 'refusals write nothing');
 
   const elements = [
     el('a', { text: '환영합니다\r\n즐거운 하루', style: { size: 80, color: '#ffffff', align: 'center' } }),
-    { id: 'i', kind: 'image', imageRef: { fileId: `own-${world.suffix}`, name: 'ignored-by-server' }, fit: 'cover', alt: '무대 사진', x: 50, y: 10, w: 40, h: 40, z: 1 },
+    { id: 'i', kind: 'image', imageRef: { fileId: `own-${world.suffix}`, name: 'ignored-by-server' }, fit: 'cover', focus: { x: 20, y: 0, zoom: 2 }, alt: '무대 사진', x: 50, y: 10, w: 40, h: 40, z: 1 },
     { id: 'q', kind: 'live', live: 'qr', x: 80, y: 62, w: 14, h: 25, z: 2, style: { fill: '#FFFFFF', pad: 12 } },
     { id: 's', kind: 'shape', shape: 'ellipse', x: 0, y: 60, w: 30, h: 30, z: 3, style: { fill: '#111111', opacity: 0.5 } },
   ];
@@ -332,6 +334,7 @@ test('전광판 장면 요소: 저장 검증, 하위 호환, 다른 행사 이�
   const publicScene = board.scenes[0];
   assert.deepEqual(publicScene.elements.map((item) => item.id), ['a', 'i']);
   assert.equal(publicScene.elements[1].imageRef.fileId, `own-${world.suffix}`);
+  assert.deepEqual(publicScene.elements[1].focus, { x: 20, y: 0, zoom: 2 }, 'the TV shows the part of the photo the operator chose');
   assert.equal(JSON.stringify(publicScene).includes('created_by'), false);
 
   // 하위 호환: 고정 칸으로 저장된 옛 장면은 그대로 읽히고, 요소 저장으로 이어서 고칠 수 있다.

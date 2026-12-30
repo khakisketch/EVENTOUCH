@@ -116,7 +116,7 @@ export default function SlideElementFields({ slide, selected, idPrefix, textRef,
           <>
             {!selected.asset ? (
               <ProductButton type="button" variant="ghost" onClick={onReplacePhoto}>
-                {selected.imageRef ? "사진 교체" : "사진 넣기"}
+                {selected.imageRef ? "사진 바꾸기" : "사진 넣기"}
               </ProductButton>
             ) : <p className={styles.help}>MAI Partners 기본 로고입니다.</p>}
             <label className={styles.fieldRow}>
@@ -132,7 +132,7 @@ export default function SlideElementFields({ slide, selected, idPrefix, textRef,
                 onChange={(event) => patchSelected({ alt: event.target.value }, `alt-${selected.id}`)} />
             </label>
             <p className={styles.help} id={`${idPrefix}-alt-help`}>사진을 볼 수 없는 분께 읽어 주는 글입니다. 어떤 장면인지 짧게 적으세요.</p>
-            {selected.imageRef ? <ProductButton type="button" variant="ghost" onClick={() => patchSelected({ imageRef: null })}>사진 빼기</ProductButton> : null}
+            {selected.imageRef ? <ProductButton type="button" variant="ghost" onClick={() => patchSelected({ imageRef: null, focus: undefined })}>사진 빼기</ProductButton> : null}
           </>
         ) : null}
         {selected.kind === "shape" ? (

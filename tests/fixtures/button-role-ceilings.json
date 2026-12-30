@@ -39,6 +39,7 @@
   "console/events/[id]/programs/QuizLivePanel.tsx": 1,
   "console/events/[id]/programs/QuizRanking.tsx": 1,
   "console/events/[id]/programs/ReviewDrawer.tsx": 1,
+  "console/events/[id]/reports/PhotoMover.tsx": 2,
   "console/events/[id]/reports/ReportsWorkspace.tsx": 9,
   "console/events/[id]/reports/SitePhotoPanel.tsx": 2,
   "console/events/[id]/rewards/RewardsHome.tsx": 4,

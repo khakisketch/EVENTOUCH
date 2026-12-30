@@ -17,6 +17,8 @@ export type ElementStyle = {
   /** 장면(scene) 요소만: 0.05~1. */
   opacity?: number;
 };
+/** 사진 칸 안에서 보일 곳: x·y는 object-position 퍼센트, zoom은 칸을 꼭 채운 크기의 몇 배(1~PHOTO_ZOOM_MAX). */
+export type PhotoFocus = { x: number; y: number; zoom: number };
 export type ReportElement = {
   id: string;
   /** `live` 는 전광판 장면만: 화면이 스스로 채우는 요소(참가자 QR·현재 시간·장소 이름·행사 로고). */
@@ -27,6 +29,8 @@ export type ReportElement = {
   imageRef?: SlideImageRef | null;
   asset?: string;
   fit?: "cover" | "contain";
+  /** 없으면 가운데. 다른 사진으로 바꾸면 함께 지운다. */
+  focus?: PhotoFocus;
   label?: string;
   alt?: string;
   shape?: ShapeId;
@@ -68,6 +72,7 @@ export const ELEMENT_TEXT_MAX: number;
 export const ELEMENT_KINDS: readonly string[];
 export const SHAPES: readonly ShapeId[];
 export const FITS: readonly string[];
+export const PHOTO_ZOOM_MAX: number;
 export const ALIGNS: readonly string[];
 export const VALIGNS: readonly string[];
 export const WEIGHTS: readonly number[];

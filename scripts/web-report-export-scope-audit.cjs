@@ -87,6 +87,44 @@ async function pressToFillAndDelete(page, f) {
   await slides.first().getByRole('button').first().click();
 }
 
+// 2026-12-30 owner: 칸은 그대로 두고 칸 안의 사진만 끌고 키워 보일 곳을 고른다. 움직이는 중의 되돌리기는 그 움직임 하나만 되돌린다.
+async function movePhotoInItsCell(page) {
+  await railOf(page).filter({hasText:'메인 무대'}).first().getByRole('button').first().click();
+  const cells = stageOf(page).locator('[data-kind="image"][data-edit]'), cell = cells.nth(1), mover = page.locator('[data-photo-mover]'), bar = page.locator('[data-photo-bar]');
+  const look = () => cell.locator('img').evaluate((img) => ({ src:img.src, at:img.style.objectPosition, big:img.style.transform }));
+  const frame = () => cell.evaluate((node) => [node.style.left,node.style.top,node.style.width,node.style.height].join(' '));
+  const drag = async (dx,dy) => { const box = await page.locator('[data-moving-cell]').boundingBox(), x = box.x+box.width/2, y = box.y+box.height/2; await page.mouse.move(x,y); await page.mouse.down(); await page.mouse.move(x+dx,y+dy,{steps:4}); await page.mouse.up(); };
+  const enlarge = async () => { await page.locator('[data-moving-photo]').waitFor(); for (let i=0;i<4;i+=1) await bar.getByRole('button',{name:'사진 크게',exact:true}).click(); };
+  const before = await look(), place = await frame();
+  assert.deepEqual([before.at,before.big],['',''],'a new photo shows its middle');
+  await cell.click();
+  await bar.getByRole('button',{name:'사진 움직이기',exact:true}).click();
+  await enlarge(); await drag(0,-30);
+  const moved = await look();
+  assert.equal(moved.big,'scale(1.4)'); assert.ok(Number(moved.at.split(' ')[1].slice(0,-1))>50,'dragging up shows the lower part');
+  await page.keyboard.press('Control+z');
+  await mover.waitFor({state:'detached'});
+  assert.deepEqual(await look(),before,'undo while moving puts this photo back and nothing else');
+  await cell.dblclick(); await enlarge(); await drag(0,-30);
+  await bar.getByRole('button',{name:'완료',exact:true}).click();
+  assert.deepEqual([await look(),await frame()],[moved,place],'the cell stays where it was');
+  await page.waitForFunction((node) => node.contains(document.activeElement),await cell.elementHandle());
+  await page.keyboard.press('Control+z');
+  assert.deepEqual(await look(),before,'one move is one undo step');
+  await page.keyboard.press('Control+Shift+z');
+  assert.deepEqual(await look(),moved);
+  // 움직이는 사진 위에 떨어뜨린 파일은 그 사진을 바꾼다. 빈 칸으로 새지 않고, 새 사진은 가운데부터 보인다.
+  await cell.dblclick(); await mover.waitFor();
+  const file = await page.evaluateHandle((data) => { const bag = new DataTransfer(); bag.items.add(new File([Uint8Array.from(atob(data),(letter) => letter.charCodeAt(0))],'dropped.png',{type:'image/png'})); return bag; },floorplanPng().toString('base64'));
+  await mover.dispatchEvent('drop',{dataTransfer:file});
+  await mover.waitFor({state:'detached'});
+  await page.waitForFunction(([node,src]) => { const img = node.querySelector('img'); return Boolean(img) && img.src!==src; },[await cell.elementHandle(),before.src]);
+  const dropped = await look();
+  assert.deepEqual([dropped.at,dropped.big],['','']);
+  assert.deepEqual(await cells.evaluateAll((all) => all.map((item) => item.textContent.includes('사진 올리기'))),[false,false,true,true,false],'the empty cells stay empty');
+  await railOf(page).first().getByRole('button').first().click();
+}
+
 // 2026-12-30 owner: 가지고 있는 PPT를 보고서에 올려 글을 고친다. 합성 PPT 하나를 올리고, 고치고, 저장하고, PDF로 뽑는 데까지 해 본다.
 async function uploadedDeckKeepsItsWords(page, f, reportId, axe) {
   const slides = railOf(page);
@@ -209,6 +247,7 @@ async function main() {
       if(width!==320) await page.screenshot({path:path.join(out,`scope-${width}.png`),fullPage:true});
     }
     await pressToFillAndDelete(page,f);
+    await movePhotoInItsCell(page);
     await uploadedDeckKeepsItsWords(page,f,report.id,()=>page.evaluate(async()=>(await window.axe.run('[data-step-dialog]',{exclude:[['[data-slide-frame]']]})).violations.filter(v=>['serious','critical'].includes(v.impact)).map(v=>v.id)));
     assert.deepEqual(errors,[]);
     console.log('Report export scope audit passed');

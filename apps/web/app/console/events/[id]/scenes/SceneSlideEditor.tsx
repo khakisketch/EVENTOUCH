@@ -25,6 +25,7 @@ import ReportSlide, { SlideFrame, type ElementInteraction } from "../reports/Rep
 import ShapePicker from "../reports/ShapePicker";
 import SlideElementFields, { Swatches } from "../reports/SlideElementFields";
 import { ImageToolIcon, PaletteToolIcon, RedoToolIcon, ShapeToolIcon, TextToolIcon, UndoToolIcon } from "../reports/SlideToolIcons";
+import { PhotoBar, PhotoMover, isMovable, usePhotoMove } from "../reports/PhotoMover";
 import { arrowDelta, beginElementDrag, photoCellAt, useDeleteKey, useNarrow } from "../reports/slide-interaction";
 import { usePictureDrop } from "../reports/use-picture-drop";
 import { useTextFit } from "../reports/use-text-fit";
@@ -114,8 +115,13 @@ export default function SceneSlideEditor({ eventId, draft, onDraft, context, use
     draftRef.current = { ...draftRef.current, slide: next };
     onDraft(draftRef.current);
   });
-  usePictureDrop(editing && !picking && !logoFile && !blocked, (file, at) => void upload(file, photoCellAt(at, slide) ?? (selected?.kind === "image" && !selected.imageRef ? selected.id : null)));
-  useDeleteKey(rootRef, editing, () => { if (selected) dropElement(selected.id); });
+  usePictureDrop(editing && !picking && !logoFile && !blocked, (file, at) => void upload(file, photoCellAt(at, slide, photoMove.cell) ?? (selected?.kind === "image" && !selected.imageRef ? selected.id : null)));
+  const photoUrl = selected?.imageRef ? imageUrls[selected.imageRef.fileId] : undefined;
+  const photoMove = usePhotoMove<SceneDraft>({
+    selected, url: photoUrl, editing, canvas: CANVAS["16:9"], history: historyRef, read: () => draftRef.current.slide, write: applySlide,
+    onEnd: (element, kept) => { focusElement(element.id); setAnnounce(kept ? "사진을 놓았습니다." : "사진을 처음 자리로 되돌렸습니다."); },
+  });
+  useDeleteKey(rootRef, editing && !photoMove.cell, () => { if (selected) dropElement(selected.id); });
   // 다른 장면으로 넘어간 뒤 끝난 올리기가 그 장면을 덮어쓰지 않게 한다.
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   useEffect(() => () => { if (logoFile) URL.revokeObjectURL(logoFile.url); }, [logoFile]);
@@ -140,6 +146,8 @@ export default function SceneSlideEditor({ eventId, draft, onDraft, context, use
     bump((n) => n + 1);
   }
   function step(direction: "undo" | "redo") {
+    // 사진을 움직이는 중에 되돌리면 그 움직임 하나가 되돌아간다(「취소」와 같다).
+    if (photoMove.cell) { if (direction === "undo") photoMove.cancel(); return; }
     const result = (direction === "undo" ? undo : redo)(historyRef.current, draftRef.current);
     if (!result) return;
     historyRef.current = result.history;
@@ -202,7 +210,7 @@ export default function SceneSlideEditor({ eventId, draft, onDraft, context, use
   function placePhoto(ref: SlideImageRef, target: string | null) {
     const current = draftRef.current.slide;
     if (target && current.elements?.some((element) => element.id === target)) {
-      applySlide(updateElement(current, target, { imageRef: ref }));
+      applySlide(updateElement(current, target, { imageRef: ref, focus: undefined }));
       setSelectedId(target);
       setAnnounce("사진을 바꿨습니다. 아래 사진 설명도 적어 주세요.");
       return;
@@ -283,8 +291,9 @@ export default function SceneSlideEditor({ eventId, draft, onDraft, context, use
   function openElement(element: ReportElement) {
     if (!editing) return;
     if (element.kind === "text") textRef.current?.focus();
-    else if (element.kind === "image") choosePhoto(element.id);
     else if (element.live === "logo") logoInput.current?.click();
+    else if (element.kind === "image" && !element.imageRef) choosePhoto(element.id);
+    else if (isMovable(element, imageUrls[element.imageRef?.fileId ?? ""])) photoMove.start(element);
   }
 
   function onElementKeyDown(event: KeyboardEvent<HTMLElement>, element: ReportElement) {
@@ -304,7 +313,7 @@ export default function SceneSlideEditor({ eventId, draft, onDraft, context, use
     }
   }
 
-  const interaction: ElementInteraction = { selectedId, onPointerDown, onKeyDown: onElementKeyDown, onFocus: (element) => setSelectedId(element.id),
+  const interaction: ElementInteraction = { selectedId: photoMove.cell ? null : selectedId, onPointerDown, onKeyDown: onElementKeyDown, onFocus: (element) => setSelectedId(element.id),
     onOpen: (element) => { if (!bare(element)) openElement(element); }, onPress: (element) => { if (!dragged.current && bare(element)) openElement(element); } };
 
   function onEditorKeyDown(event: KeyboardEvent<HTMLDivElement>) {
@@ -316,7 +325,7 @@ export default function SceneSlideEditor({ eventId, draft, onDraft, context, use
   }
 
   const canUndo = historyRef.current.past.length > 0;
-  const canRedo = historyRef.current.future.length > 0;
+  const canRedo = !photoMove.cell && historyRef.current.future.length > 0;
   // 밝은 배경에 흰 글을 넣으면 보이지 않는다.
   const ink = inkFor(slide.background ?? SCENE_DEFAULT_BACKGROUND) === "dark" ? "#262626" : "#FFFFFF";
 
@@ -361,13 +370,15 @@ export default function SceneSlideEditor({ eventId, draft, onDraft, context, use
       <div className={styles.workbench}>
         <section className={editorStyles.stage} aria-label="장면 화면">
           {problem ? <p className={editorStyles.problem} role="alert">{problem}</p> : null}
-          <div className={editorStyles.canvasWrap} ref={canvasRef} tabIndex={-1}
-            onPointerDown={(event) => { if (!(event.target as Element).closest("[data-edit]")) setSelectedId(null); }}>
+          <div className={editorStyles.canvasWrap} ref={canvasRef} tabIndex={-1} data-moving={photoMove.cell ? "" : undefined}
+            onPointerDown={(event) => { if (!(event.target as Element).closest("[data-edit], [data-photo-mover]")) setSelectedId(null); }}>
             <SlideFrame ratio="16:9">
               <ReportSlide slide={slide} pageNumber={1} mode="edit" imageUrls={imageUrls} interaction={interaction} renderLive={renderLive} plain showEmptyFrames fallbackBackground="#1b2a4a" />
             </SlideFrame>
+            {photoMove.cell && photoUrl ? <PhotoMover move={photoMove} url={photoUrl} canvas={CANVAS["16:9"]} shiftStep={10} /> : null}
             {uploading ? <p className={editorStyles.uploading} role="status">사진을 올리고 있습니다…</p> : null}
           </div>
+          <PhotoBar move={photoMove} element={selected} url={photoUrl} onReplace={choosePhoto} />
           {!slide.elements?.length ? <p className={editorStyles.note} role="note">비어 있는 장면입니다. 위의 글상자·사진·도형 버튼으로 채우세요.</p> : null}
           <p className={editorStyles.help}>
             요소를 눌러 고르고 끌어 옮깁니다. 모서리를 끌면 크기가 바뀝니다. 키보드: 방향키 1%(Shift 10%) 이동, Alt+방향키 크기, Delete 지우기, Enter 내용 고치기, Ctrl+Z 되돌리기.

@@ -2,11 +2,32 @@
 
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type RefObject } from "react";
 import { fillsSlide, moveRect, resizeRect, type Handle, type Rect } from "../../../../../lib/report-slide-model.cjs";
-import type { ReportSlide } from "../../../../../lib/report-slides.cjs";
+import type { ReportElement, ReportSlide } from "../../../../../lib/report-slides.cjs";
 
 // 슬라이드 위 요소를 끌어 옮기고 크기를 바꾸는 손동작: 사진 보고서 편집기와 전광판 장면 편집기가 같이 쓴다.
 
 export const DRAG_THRESHOLD = 3;
+
+/** 누른 곳에서 얼마나 움직였는지(화면 px) 손을 뗄 때까지 알린다. 누르기만 한 떨림(3px 미만)은 알리지 않는다. */
+export function followPointer(event: PointerEvent<HTMLElement>, onMove: (dx: number, dy: number) => void) {
+  const start = { x: event.clientX, y: event.clientY };
+  let moved = false;
+  const move = (ev: globalThis.PointerEvent) => {
+    const dx = ev.clientX - start.x;
+    const dy = ev.clientY - start.y;
+    if (!moved && Math.hypot(dx, dy) < DRAG_THRESHOLD) return;
+    moved = true;
+    onMove(dx, dy);
+  };
+  const stop = () => {
+    window.removeEventListener("pointermove", move);
+    window.removeEventListener("pointerup", stop);
+    window.removeEventListener("pointercancel", stop);
+  };
+  window.addEventListener("pointermove", move);
+  window.addEventListener("pointerup", stop);
+  window.addEventListener("pointercancel", stop);
+}
 
 /**
  * 누른 요소에서 끌기를 시작한다. 이동량은 슬라이드 상자 기준 퍼센트로 바꿔 onRect 에 현재 위치·크기를 준다.
@@ -18,24 +39,8 @@ export function beginElementDrag(event: PointerEvent<HTMLElement>, rect: Rect, h
   const box = frame?.getBoundingClientRect();
   if (!box || box.width === 0 || box.height === 0) return false;
   target.closest<HTMLElement>("[data-el-id]")?.focus({ preventScroll: true });
-  const start = { x: event.clientX, y: event.clientY };
   const unit = { x: 100 / box.width, y: 100 / box.height };
-  let moved = false;
-  const move = (ev: globalThis.PointerEvent) => {
-    const dx = ev.clientX - start.x;
-    const dy = ev.clientY - start.y;
-    if (!moved && Math.hypot(dx, dy) < DRAG_THRESHOLD) return;
-    moved = true;
-    onRect(handle ? resizeRect(rect, handle, dx * unit.x, dy * unit.y) : moveRect(rect, dx * unit.x, dy * unit.y));
-  };
-  const stop = () => {
-    window.removeEventListener("pointermove", move);
-    window.removeEventListener("pointerup", stop);
-    window.removeEventListener("pointercancel", stop);
-  };
-  window.addEventListener("pointermove", move);
-  window.addEventListener("pointerup", stop);
-  window.addEventListener("pointercancel", stop);
+  followPointer(event, (dx, dy) => onRect(handle ? resizeRect(rect, handle, dx * unit.x, dy * unit.y) : moveRect(rect, dx * unit.x, dy * unit.y)));
   return true;
 }
 
@@ -78,7 +83,9 @@ export function useDeleteKey(root: RefObject<HTMLElement | null>, active: boolea
 }
 
 /** 그 자리에 놓여 있는 사진 칸(끌어온 사진이 들어갈 곳). 올린 쪽의 바탕 그림과 기본 로고는 사진 칸이 아니다. */
-export function photoCellAt(at: Element | null, slide: ReportSlide | undefined): string | null {
+export function photoCellAt(at: Element | null, slide: ReportSlide | undefined, moving?: ReportElement | null): string | null {
+  // 움직이는 동안은 덮은 층이 슬라이드를 가린다: 거기에 떨어뜨리면 움직이던 사진을 바꾼다.
+  if (moving && at?.closest("[data-photo-mover]")) return moving.id;
   const id = at?.closest<HTMLElement>("[data-edit]")?.dataset.elId;
   const element = slide?.elements?.find((item) => item.id === id);
   return element?.kind === "image" && !element.asset && !fillsSlide(element) ? element.id : null;

@@ -7,7 +7,7 @@
 // 2026-12-21 owner: 보고서 전체 자유 편집. A stored slide is now
 //   { id, kind, background?, elements: Element[] }
 // Element = { id, kind: 'text'|'image'|'shape', x, y, w, h (percent of the slide),
-//   z, text?, style?, imageRef?|asset?, fit?, label?, shape? } (report-slide-layout.cjs
+//   z, text?, style?, imageRef?|asset?, fit?, focus?, label?, shape? } (report-slide-layout.cjs
 // builds them from the templates below; the server validates them).
 // The fixed-slot shape below (texts / images / captions / rows / reviewRows)
 // is the TEMPLATE a deck starts from and what reports saved before this
@@ -35,6 +35,8 @@ const MAX_DECK_ELEMENTS = 1500;
 const ELEMENT_TEXT_MAX = 2000;
 const ELEMENT_KINDS = Object.freeze(['text', 'image', 'shape']);
 const FITS = Object.freeze(['cover', 'contain']);
+// 칸 안에서 사진을 어디까지 키울 수 있는지(focus.zoom, lib/photo-focus.ts). 1은 칸을 꼭 채우는 크기다.
+const PHOTO_ZOOM_MAX = 4;
 const ALIGNS = Object.freeze(['left', 'center', 'right']);
 const VALIGNS = Object.freeze(['top', 'middle', 'bottom']);
 const WEIGHTS = Object.freeze([400, 700, 800]);
@@ -344,7 +346,7 @@ function dataSlideFigures(snapshot) {
 }
 
 module.exports = {
-  MAX_ELEMENTS, MAX_DECK_ELEMENTS, ELEMENT_TEXT_MAX, ELEMENT_KINDS, SHAPES, FITS, ALIGNS, VALIGNS, WEIGHTS, FONT_SIZE, LEADING, MIN_BOX_PCT, ASSET_URLS, PALETTE,
+  MAX_ELEMENTS, MAX_DECK_ELEMENTS, ELEMENT_TEXT_MAX, ELEMENT_KINDS, SHAPES, FITS, PHOTO_ZOOM_MAX, ALIGNS, VALIGNS, WEIGHTS, FONT_SIZE, LEADING, MIN_BOX_PCT, ASSET_URLS, PALETTE,
   REPORT_BRAND_COLOR, RATIOS, DEFAULT_RATIO, MAX_SLIDES, SHORT_MAX, BOX_MAX, CELL_MAX, CAPTION_MAX, ID_MAX,
   CANVAS, PAGE_SIZE, PROGRAM_GROUP, KINDS, KIND_IDS, ADD_KINDS, ADD_KIND_HINTS, ALT_MAX, DEFAULT_ORDER, EVIDENCE_KEYS, SATISFACTION_LEVELS, BACK_COPY,
   newSlideId, imageCount, isProgramGroup, blankSlide, imageRef, formatKoreanDate, formatDotDate,
