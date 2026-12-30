@@ -4,7 +4,9 @@
 // "+82" and a leading 0 that Excel dropped are all common. The server and the
 // import preview share these rules so what the preview shows is what is stored.
 
-const EMAIL_SHAPE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+// The length is looked at first: the pattern takes minutes on a very long text, and anybody can send one with a sign-up.
+// No address is longer than 254 letters.
+const isEmailAddress = (email) => email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 
 // Digits only, then restore the domestic leading 0: "+82 10-1234-5678" and a
 // spreadsheet's "1012345678" both become "01012345678". 8-digit service
@@ -25,7 +27,7 @@ function phoneLeadingZeroRestored(value) {
 
 function emailLooksValid(value) {
   const email = String(value === undefined || value === null ? '' : value).trim();
-  return !email || EMAIL_SHAPE.test(email);
+  return !email || isEmailAddress(email);
 }
 
 // 소속 comparison key: spacing, case and legal-entity marks do not make a different organization.
@@ -82,4 +84,4 @@ function suggestCompany(value, counts) {
   return best;
 }
 
-module.exports = { normalizeContactPhone, phoneLeadingZeroRestored, emailLooksValid, companyKey, companiesLookAlike, suggestCompany };
+module.exports = { normalizeContactPhone, phoneLeadingZeroRestored, isEmailAddress, emailLooksValid, companyKey, companiesLookAlike, suggestCompany };

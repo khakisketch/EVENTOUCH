@@ -60,6 +60,9 @@ function createAccess(database) {
         if (error && error.status === 404) {
           throw Object.assign(new Error('행사를 찾을 수 없습니다'), { status: 404 });
         }
+        // A refusal always carries a status. Anything else is the database failing, and must not read as a missing
+        // permission: the operator would look in the wrong place, and nothing would be logged.
+        if (!(error && error.status)) throw error;
         throw denied(403);
       }
       const current = { role: org.role, active: true };

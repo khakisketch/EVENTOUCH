@@ -57,6 +57,32 @@ test('new drafts are private, legacy records without metadata start at revision 
   assert.equal((await publicRead()).workspace.notices.find(n => n.id === old.id).title, legacy.title);
 });
 
+test('a notice carries the time it came out, not the time it was written, and comes out on top', async () => {
+  const seen = async () => (await publicRead()).workspace.notices;
+  const written = success(await run('notice.save', { title: '어제 써 둔 공지', body: '내용', mode: 'draft', expectedVersion: 0 })).notice;
+  const yesterday = '2026-12-29T01:00:00.000Z';
+  await api.database.query(`UPDATE event_workspaces SET payload = jsonb_set(payload, '{notices}', (SELECT jsonb_agg(CASE WHEN item->>'id' = $2
+    THEN jsonb_set(jsonb_set(item, '{at}', to_jsonb($3::text)), '{draft,at}', to_jsonb($3::text)) ELSE item END) FROM jsonb_array_elements(payload->'notices') AS item)) WHERE event_id = $1`, [eventId, written.id, yesterday]);
+  const first = success(await run('notice.save', { title: '먼저 나간 공지', body: '내용', published: true })).notice;
+  assert.equal((await seen())[0].id, first.id);
+
+  const out = success(await run('notice.publish', { id: written.id, published: true, expectedVersion: written.version })).notice;
+  let [top, next] = await seen();
+  assert.deepEqual([top.id, next.id], [written.id, first.id]);
+  assert.ok(top.at >= next.at && top.at > yesterday, `${top.at} is when it came out`);
+  // 이미 나가 있는 공지를 고쳐 다시 게시하는 것은 자리를 옮기지 않는다.
+  const fixed = success(await run('notice.save', { id: first.id, title: '먼저 나간 공지', body: '고친 내용', mode: 'draft', expectedVersion: first.version })).notice;
+  success(await run('notice.publish', { id: first.id, published: true, expectedVersion: fixed.version }));
+  assert.deepEqual((await seen()).slice(0, 2).map((notice) => notice.id), [written.id, first.id]);
+  // 내렸다가 다시 올리면 그때가 새로 나간 때다. 한 번에 저장하며 올리는 것도 같다.
+  const down = success(await run('notice.publish', { id: written.id, published: false, expectedVersion: out.version })).notice;
+  success(await run('notice.publish', { id: written.id, published: true, expectedVersion: down.version }));
+  assert.ok((await seen())[0].id === written.id && (await seen())[0].at > top.at);
+  success(await run('notice.save', { id: first.id, title: '먼저 나간 공지', body: '내용', published: false }));
+  success(await run('notice.save', { id: first.id, title: '먼저 나간 공지', body: '내용', published: true }));
+  assert.equal((await seen())[0].id, first.id);
+});
+
 test('reviewed revisions prevent stale edits and stale publish; permissions and event ownership remain authoritative', async () => {
   const initial = success(await run('program.save', { ...programText, published: true })).program;
   const payload = { ...programText, id: initial.id, title: '첫 번째 운영자 수정', mode: 'draft', expectedVersion: initial.version };

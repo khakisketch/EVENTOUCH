@@ -6,6 +6,7 @@
 
 const { sendJson, readJsonBody, failureMessage } = require('./http');
 const { stampOrgHeaders } = require('./tenancy');
+const { pipeline } = require('node:stream');
 const { reportUnexpectedError } = require('./request-observability.ts');
 function stampOrg(res, account) {
   stampOrgHeaders((name, value) => res.setHeader(name, value), account);
@@ -41,10 +42,6 @@ function failed(req, res, error, message, field, code) {
   return err(res, error.status || 500, message, field, code);
 }
 
-function isEmail(value) {
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(value || '').trim());
-}
-
 // ---- auth gates (mirror requireWrite) ----
 
 async function requireUser(auth, req) {
@@ -61,7 +58,9 @@ async function requireUser(auth, req) {
 
 function decodedSegment(value) {
   try {
-    return decodeURIComponent(value);
+    const decoded = decodeURIComponent(value);
+    // The database cannot hold this letter, so nothing is stored under such a name.
+    return decoded.includes('\0') ? null : decoded;
   } catch (error) {
     return null;
   }
@@ -70,6 +69,14 @@ function decodedSegment(value) {
 function bearerToken(header) {
   const match = /^Bearer\s+(.+)$/i.exec(String(header || ''));
   return match ? match[1] : '';
+}
+
+// The browser leaves half-way all the time (another page, a bad line). pipeline then closes the file as well;
+// pipe() left it open until the garbage collector came by.
+function sendFile(req, res, stream) {
+  pipeline(stream, res, (error) => {
+    if (error && !['ERR_STREAM_PREMATURE_CLOSE', 'ERR_STREAM_DESTROYED'].includes(error.code)) reportUnexpectedError(req, error);
+  });
 }
 
 function readRawBytes(req) {
@@ -419,7 +426,7 @@ async function handleApi(req, res, store, urlPath, security = {}) {
         const file = await files.readPublic({slug:decodedSegment(parts[3]),fileId:decodedSegment(parts[5])});
         const stream = await file.openReadStream();
         res.writeHead(200, {'content-type':file.type,'content-length':file.size,'x-content-type-options':'nosniff'});
-        stream.on('error', (error) => { reportUnexpectedError(req, error); res.destroy(); }).pipe(res);
+        sendFile(req, res, stream);
         return;
       } catch (error) { return failed(req, res, error, error.status ? error.message : '파일을 읽지 못했습니다'); }
     }
@@ -462,13 +469,9 @@ async function handleApi(req, res, store, urlPath, security = {}) {
       if (!result && req.headers.authorization === undefined && attendeeAccess) {
         // Same-browser return: a verified session restores the ticket
         // without the bearer. A photographed QR alone mints nothing.
-        try {
-          const granted = await publicEvents.loadSessionTicket(slug, req.headers.cookie);
-          if (granted) return sendJson(res, 200, { ...granted, serverTimeMs: Date.now() });
-        } catch (error) {
-          // Fall through to the generic ticket failure below.
-          reportUnexpectedError(req, error);
-        }
+        // A failed read is a 500 below, never "no such ticket": the phone would throw its ticket away.
+        const granted = await publicEvents.loadSessionTicket(slug, req.headers.cookie);
+        if (granted) return sendJson(res, 200, { ...granted, serverTimeMs: Date.now() });
       }
       if (!result) return err(res, 404, '티켓 링크를 확인할 수 없습니다');
       return sendJson(res, 200, { ...result, serverTimeMs: Date.now() });
@@ -490,7 +493,7 @@ async function handleApi(req, res, store, urlPath, security = {}) {
         const stream = await file.openReadStream();
         stampOrg(res, account);
         res.writeHead(200,{'content-type':file.type,'content-length':file.size,'x-content-type-options':'nosniff'});
-        stream.on('error', (error) => { reportUnexpectedError(req, error); res.destroy(); }).pipe(res);
+        sendFile(req, res, stream);
         return;
       }
       const params = new URL(req.url,'http://localhost').searchParams;
@@ -564,7 +567,7 @@ async function handleApi(req, res, store, urlPath, security = {}) {
         const stream = await file.openReadStream();
         stampOrg(res, account);
         res.writeHead(200,{'content-type':file.type,'content-length':file.size,'x-content-type-options':'nosniff'});
-        stream.on('error', (error) => { reportUnexpectedError(req, error); res.destroy(); }).pipe(res);
+        sendFile(req, res, stream);
         return;
       }
       const params = new URL(req.url,'http://localhost').searchParams;

@@ -31,6 +31,7 @@
 
 const crypto = require('node:crypto');
 const engagement = require('./engagement');
+const { clean } = require('./shared.ts');
 const { guardExpectedDisplay, rejectForgedDisplayCombo } = engagement;
 const { scheduleInstant, rouletteSchedule } = require('../roulette-schedule');
 const { WHEELS_MAX, wheelIdOf, wheelOf, wheelResults, madeWheels } = require('../roulette-wheels');
@@ -93,10 +94,6 @@ function list(value) {
 
 function object(value) {
   return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
-}
-
-function clean(value, max = 500) {
-  return String(value === undefined || value === null ? '' : value).trim().slice(0, max);
 }
 
 function requireText(ctx, value, label, max, field) {

@@ -1,5 +1,6 @@
 const { test: nodeTest, before, after } = require('node:test');
 const assert = require('node:assert/strict');
+const { randomBytes } = require('node:crypto');
 const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -209,7 +210,50 @@ test('an-operator-can-release-a-lockout-without-waiting-it-out', async () => {
   assert.equal(back.status, 200, 'the operator is not locked out by the escape hatch');
 });
 
+test('guesses-sent-together-get-no-more-tries-than-one-after-another', async () => {
+  await resetThrottle();
+  const answers = await Promise.all(Array.from({ length: 30 }, () => loginRequest(VICTIM_EMAIL, 'definitely-wrong-pw')));
+  assert.equal(answers.filter((res) => res.status === 401).length, Number(ACCOUNT_LIMIT));
+  assert.equal(answers.filter((res) => res.status === 429).length, 30 - Number(ACCOUNT_LIMIT));
+});
+
+test('a-released-account-starts-from-zero-and-is-limited-again', async () => {
+  await resetThrottle();
+  await db.query("INSERT INTO login_lockout_overrides (key) VALUES ($1)", [`account:${VICTIM_EMAIL}`]);
+  for (let attempt = 0; attempt < Number(ACCOUNT_LIMIT); attempt += 1) {
+    assert.equal((await loginRequest(VICTIM_EMAIL, 'definitely-wrong-pw')).status, 401);
+  }
+  assert.equal((await loginRequest(VICTIM_EMAIL, 'definitely-wrong-pw')).status, 429, 'a release is no pass for the next day');
+});
+
+test('wrong-answers-of-an-earlier-window-do-not-count', async () => {
+  await resetThrottle();
+  for (let attempt = 0; attempt < Number(ACCOUNT_LIMIT); attempt += 1) await loginRequest(VICTIM_EMAIL, 'definitely-wrong-pw');
+  await db.query("UPDATE login_attempts SET last_failure_at = now() - interval '20 minutes'");
+  assert.equal((await loginRequest(VICTIM_EMAIL, 'definitely-wrong-pw')).status, 401);
+  assert.equal((await loginRequest(VICTIM_EMAIL, VICTIM_PASSWORD)).status, 200, 'one new typo does not lock the person out');
+});
+
+test('an-address-too-long-for-the-table-does-not-switch-the-limit-off', async () => {
+  await resetThrottle();
+  // Random letters: a repeated one is compressed and still fits.
+  const endless = `${randomBytes(6000).toString('base64url')}@example.test`;
+  assert.equal((await loginRequest(endless, 'definitely-wrong-pw')).status, 401);
+  await resetThrottle();
+  for (let attempt = 0; attempt < Number(ACCOUNT_LIMIT); attempt += 1) await loginRequest(VICTIM_EMAIL, 'definitely-wrong-pw');
+  assert.equal((await loginRequest(VICTIM_EMAIL, VICTIM_PASSWORD)).status, 429);
+
+  // Whatever else goes wrong with the table is a failure, every time; only a table that is not there means "no limit".
+  const { createDatabaseAuth } = require('../server/auth');
+  const full = Object.assign(new Error('index row size 2720 exceeds maximum 2704 for index "login_attempts_pkey"'), { code: '54000' });
+  const auth = createDatabaseAuth({ query: async () => { throw full; } });
+  for (let round = 0; round < 2; round += 1) {
+    await assert.rejects(auth.throttleState({ socket: { remoteAddress: '127.0.0.1' } }, 'someone@example.test'), full);
+  }
+});
+
 test('the-release-endpoint-refuses-anonymous-and-non-operator-callers', async () => {
+  await resetThrottle();
   const anonymous = await fetch(`${BASE}/api/auth/login-lockouts`, {
     method: 'DELETE',
     headers: { 'content-type': 'application/json' },

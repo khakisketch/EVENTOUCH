@@ -1,5 +1,7 @@
 'use strict';
 
+const { cut } = require('./stored-text.mts');
+
 // 참가자 홈에 표시할 내용(시안 06): 블록마다 순서와 표시 여부, 그리고 운영자가 더하는 글 블록(항목 추가).
 // Stored values are identifiers and short plain text only — never links or markup. Mirrors apps/web/lib/attendee-home-blocks.ts.
 // 고정 블록: banner(대표 배너) · info(행사 정보) · program(오늘의 프로그램) · venue(오시는 길) · notice(공지사항).
@@ -11,8 +13,8 @@ const TITLE_MAX = 40;
 const BODY_MAX = 300;
 
 function plain(value) { return value && typeof value === 'object' && !Array.isArray(value) ? value : {}; }
-function clip(value, max) { return typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, max) : ''; }
-function bodyClip(value) { return typeof value === 'string' ? value.replace(/\r\n?/g, '\n').trim().slice(0, BODY_MAX) : ''; }
+function clip(value, max) { return typeof value === 'string' ? cut(value.replace(/\s+/g, ' ').trim(), max) : ''; }
+function bodyClip(value) { return typeof value === 'string' ? cut(value.replace(/\r\n?/g, '\n').trim(), BODY_MAX) : ''; }
 
 function normalizeCustom(value) {
   const seen = new Set();

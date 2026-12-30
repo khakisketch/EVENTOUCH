@@ -156,6 +156,22 @@ test('an idle open transaction is ended without crashing the process', async () 
   assert.equal((await limited.query('SELECT 1 AS ok')).rows[0].ok, 1);
 });
 
+test('a session that PostgreSQL ends is reported as that, whatever the callback made of it', async () => {
+  await assert.rejects(limited.transaction(async (client) => {
+    const { rows } = await client.query('SELECT pg_backend_pid() AS pid');
+    const waiting = client.query('SELECT pg_sleep(1)');
+    await admin.query('SELECT pg_terminate_backend($1)', [rows[0].pid]);
+    try { await waiting; } catch (error) { throw Object.assign(new Error(error.message), { status: 403 }); }
+  }), unconfirmed('57P01'));
+  assert.equal((await limited.query('SELECT 1 AS ok')).rows[0].ok, 1);
+});
+
+test('a connection has somebody listening from the moment it is lent', async () => {
+  // The pool stops listening when it lends a connection, and the borrower starts one step later (await). A cut that arrives in between ended the process.
+  const client = await limited.pool.connect();
+  try { assert.doesNotThrow(() => client.emit('error', new Error('cut'))); } finally { client.release(true); }
+});
+
 test('timed-out commands answer 500 and the same command id applies once afterwards', async () => {
   const harness = await startApiHarness();
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'eventouch-limits-'));

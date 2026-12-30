@@ -16,7 +16,7 @@ const { normalizeHomeMenus, validateHomeMenus } = require('../attendee-home-menu
 const { enteredTagline } = require('../page-intro');
 const { eulParticle } = require('../../apps/web/lib/korean-particle.cjs');
 const { parseEventFormatInput } = require('../state');
-const { contentDraft, saveContent, publishContent, publishReviewedContent } = require('../content-publication');
+const { contentDraft, noticeComesOut, saveContent, publishContent, publishReviewedContent } = require('../content-publication');
 const { ensureConsentNotice } = require('../consent-notices');
 const { parseNoticeColor, contrastRatio, MIN_CONTRAST } = require('../notice-color');
 const { followEventDate } = require('../message-schedule-anchor');
@@ -581,8 +581,10 @@ async function saveNotice(ctx, input) {
     at: ctx.now,
   };
   const old = ctx.workspace.notices.find((item) => item.id === id);
+  const wasHidden = Boolean(old) && old.published !== true;
   const saved = saveContent(ctx, 'notice', input, old, notice);
   if (!old) ctx.workspace.notices.unshift(saved);
+  else if (wasHidden && saved.published === true) noticeComesOut(ctx, saved);
   if (saved.published !== true) dropNotice(ctx.workspace, id, ctx.now);
   return { status: old ? 200 : 201, body: { notice: saved } };
 }

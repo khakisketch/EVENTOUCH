@@ -174,13 +174,14 @@ test('tickets use the same-browser session only when no authorization was suppli
   assert.deepEqual(stranger.json, { error: '티켓 링크를 확인할 수 없습니다' });
 });
 
-test('a failing session read never replaces the bearer answer', async () => {
+test('a session read that fails is a failure of the server, never "no such ticket"', async () => {
+  // After a 404 the phone forgets its ticket and stops asking, even after a reload (forgetRefusedTicket).
   const deps = publicDeps({ resolveSession: async () => null });
   deps.events.loadSessionTicket = async () => { throw new Error('session store down'); };
   const app = buildPublicReadsApp(deps);
   const response = await fetched(app, '/api/public/events/live/ticket', { headers: { cookie: 'x=1' } });
-  assert.equal(response.status, 404);
-  assert.deepEqual(response.json, { error: '티켓 링크를 확인할 수 없습니다' });
+  assert.equal(response.status, 500);
+  assert.deepEqual(response.json, { error: '요청을 처리하지 못했습니다' });
 });
 
 test('malformed percent-encoding keeps the legacy branch answers', async () => {

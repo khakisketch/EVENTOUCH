@@ -21,3 +21,11 @@ test('managed topology has no local DB dependency and never auto-creates the NAS
   assert.equal(config.services.web.depends_on.eventouch.condition,'service_healthy');
   assert.equal(config.services.web.build.args.EVENTOUCH_API_URL,'http://eventouch:8776');
 });
+
+test('Docker gives the server longer than the server gives itself to finish',()=>{
+  const read=name=>fs.readFileSync(path.join(__dirname,'..',name),'utf8');
+  const own=Number(/process\.exit\(1\), (\d+)\)/.exec(read('server/server.js'))[1])/1000;
+  const managed=JSON.parse(read('docker-compose.managed.yml')).services.eventouch.stop_grace_period;
+  const standard=/stop_grace_period: (\d+s)/.exec(read('docker-compose.yml'))[1];
+  for (const given of [managed,standard]) assert.ok(parseInt(given,10)>own,`${given} against ${own}s`);
+});

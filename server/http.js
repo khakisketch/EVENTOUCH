@@ -1,6 +1,7 @@
 'use strict';
 
 const crypto = require('node:crypto');
+const { parseBody } = require('./stored-text.mts');
 
 // Shared server HTTP helpers (auth + api). No dependencies.
 
@@ -68,6 +69,9 @@ function sendJson(res, status, value) {
   res.end(JSON.stringify(value));
 }
 
+// A body the caller cannot be blamed on the server for: without a status it would be answered (and reported) as a 500.
+const badBody = (message) => Object.assign(new Error(message), { status: 400 });
+
 function readJsonBody(req, maxBytes) {
   const cap = maxBytes || 1024 * 1024;
   return new Promise((resolve, reject) => {
@@ -86,16 +90,16 @@ function readJsonBody(req, maxBytes) {
     });
     req.on('end', () => {
       if (tooBig) {
-        reject(new Error('요청이 너무 큽니다'));
+        reject(badBody('요청이 너무 큽니다'));
         return;
       }
       try {
-        resolve(JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}'));
+        resolve(parseBody(Buffer.concat(chunks).toString('utf8')));
       } catch (err) {
-        reject(new Error('요청 형식을 확인하세요'));
+        reject(badBody('요청 형식을 확인하세요'));
       }
     });
-    req.on('error', () => reject(new Error('요청을 읽지 못했습니다')));
+    req.on('error', () => reject(badBody('요청을 읽지 못했습니다')));
   });
 }
 

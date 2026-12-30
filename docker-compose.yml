@@ -71,6 +71,9 @@ services:
       - etko-db:/data/db
       # 운영 파일 저장소. NAS에 둘 때: /mnt/nas/eventouch/storage:/data/storage
       - etko-storage:/data/storage
+    # The server takes up to 30 seconds to finish what it is doing (a message on its way to the supplier, an upload).
+    # Docker would end it after 10.
+    stop_grace_period: 40s
     restart: unless-stopped
 
   # Sole product UI. Browsers only ever reach this service; /api/* is

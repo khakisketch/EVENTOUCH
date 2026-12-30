@@ -56,6 +56,16 @@ function saveContent(ctx, kind, input, old, next) {
   return saved;
 }
 
+// 공지의 시각은 참가자에게 보이기 시작한 때다. 어제 써 두고 오늘 공개한 공지가 「어제」로 적혀 먼저 나간 공지 아래에 놓이지 않게,
+// 보이지 않던 공지가 나갈 때마다 지금 시각을 적고 맨 앞으로 옮긴다.
+function noticeComesOut(ctx, notice) {
+  notice.at = ctx.now;
+  if (notice.draft) notice.draft.at = ctx.now;
+  const { notices } = ctx.workspace;
+  notices.splice(notices.indexOf(notice), 1);
+  notices.unshift(notice);
+}
+
 async function publishContent(ctx, kind, input) {
   const value = kind === 'venue' ? ctx.workspace.venue
     : ctx.workspace[kind === 'notice' ? 'notices' : 'program'].find(item => item.id === ctx.clean(input.id, 120));
@@ -82,6 +92,7 @@ async function publishContent(ctx, kind, input) {
     Object.assign(value, draft);
     value.publishedAt = ctx.now;
   }
+  if (kind === 'notice' && input.published && value.published !== true) noticeComesOut(ctx, value);
   if (kind !== 'venue') value.published = input.published;
   // 참가자에게 보이지 않는 공지는 TV에도 나올 수 없다.
   if (kind === 'notice' && !input.published) dropNotice(ctx.workspace, value.id, ctx.now);
@@ -142,4 +153,4 @@ function clearCopiedPublication(kind, value) {
   return value;
 }
 
-module.exports = { contentDraft, guardContentRevision, saveContent, publishContent, publishReviewedContent, clearCopiedPublication };
+module.exports = { contentDraft, guardContentRevision, noticeComesOut, saveContent, publishContent, publishReviewedContent, clearCopiedPublication };

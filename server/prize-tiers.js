@@ -1,5 +1,7 @@
 'use strict';
 
+const { cut } = require('./stored-text.mts');
+
 // 추첨 등수 한 줄. 당첨 공개와 경품 이름에는 「1등 노트북」처럼 한 줄로 적고, 당첨된 사람의 휴대폰에는 등수와 상품을 나누어 적는다.
 
 /** 「1등 노트북」. 상품 이름이 없으면 등수만. */
@@ -7,7 +9,7 @@ function tierLabel(tier) {
   if (!tier) return '';
   const name = String(tier.name || '');
   const prize = String(tier.prize || '');
-  return prize ? `${name} ${prize}`.slice(0, 80) : name;
+  return prize ? cut(`${name} ${prize}`, 80) : name;
 }
 
 /** 한 줄로 적힌 당첨에서 등수와 상품을 되찾는다. 뽑기 시작한 추첨은 등수를 바꿀 수 없어 맞는 줄이 있고, 없으면 적힌 그대로 상품으로 본다. */

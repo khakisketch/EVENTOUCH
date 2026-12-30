@@ -24,6 +24,8 @@ const DEFAULT_RATIO = '16:9';
 const MAX_SLIDES = 60;
 const SHORT_MAX = 200;
 const BOX_MAX = 2000;
+// 길이로 자르다 이모지의 반쪽이 남으면 저장되지 않는다.
+const cut = (text, max) => String(text || '').slice(0, max).replace(/[\ud800-\udbff]$/, '');
 const CELL_MAX = 300;
 const CAPTION_MAX = 60;
 const ID_MAX = 40;
@@ -292,15 +294,15 @@ function buildTemplateSlides(snapshot, { createdAt = '', eventName = '' } = {}) 
       refs.forEach((ref, index) => { slide.images[index] = ref; });
     }
     if (kind === 'cover') {
-      slide.texts.title = String(event.name || eventName || '').slice(0, SHORT_MAX);
+      slide.texts.title = cut(event.name || eventName, SHORT_MAX);
       slide.texts.date = formatDotDate(createdAt);
     } else if (kind === 'overview') {
-      slide.texts.infoTitle = String(event.name || eventName || '').slice(0, SHORT_MAX);
+      slide.texts.infoTitle = cut(event.name || eventName, SHORT_MAX);
       slide.texts.infoDate = formatKoreanDate(event.date);
       slide.texts.infoTime = event.start && event.end ? `${event.start}~${event.end}` : String(event.start || '');
-      slide.texts.infoVenue = String(event.venue || '').slice(0, SHORT_MAX);
+      slide.texts.infoVenue = cut(event.venue, SHORT_MAX);
       slide.texts.infoParticipant = total === null ? '' : `${total}명`;
-      slide.texts.infoProgram = programNames(snapshot).join('\n').slice(0, BOX_MAX);
+      slide.texts.infoProgram = cut(programNames(snapshot).join('\n'), BOX_MAX);
     }
     return slide;
   });
