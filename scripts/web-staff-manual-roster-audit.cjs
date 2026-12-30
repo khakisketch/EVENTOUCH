@@ -123,15 +123,15 @@ async function main() {
     assert.equal(await duplicateHandoffSelections.count(), 2);
     assert.ok(await duplicateHandoffSelections.nth(0).isDisabled());
     assert.ok(await duplicateHandoffSelections.nth(1).isDisabled());
-    assert.ok(await handoffResults.getByRole('button', { name: `${handoffName} 소속 미입력 입장 처리`, exact: true }).isDisabled());
-    const missingCompanyHandoff = fallbackRegion.getByRole('button', { name: `${handoffName} 소속 미입력 책임자 확인 요청 복사`, exact: true });
+    assert.ok(await handoffResults.getByRole('button', { name: `${handoffName} 소속 없음 입장 처리`, exact: true }).isDisabled());
+    const missingCompanyHandoff = fallbackRegion.getByRole('button', { name: `${handoffName} 소속 없음 책임자 확인 요청 복사`, exact: true });
     await missingCompanyHandoff.click();
     const fallback = fallbackPage.getByRole('textbox', { name: '책임자에게 전달할 확인 요청' });
     await fallback.waitFor();
     const fallbackText = await fallback.inputValue();
     assert.equal(fallbackText, await fallbackPage.evaluate(() => window.__staffHandoffAttempted || ''), 'fallback text matches the exact failed clipboard request');
     await fallbackPage.getByText('자동 복사를 할 수 없습니다. 아래 문구가 선택됐습니다. 직접 복사해 책임자에게 전달하세요.', { exact: true }).waitFor();
-    assert.match(fallbackText, new RegExp(`명단 확인 대상: ${handoffName} · 소속 미입력`));
+    assert.match(fallbackText, new RegExp(`명단 확인 대상: ${handoffName} · 소속 없음`));
     assert.match(fallbackText, /같은 이름 후보: 3명/);
     assert.match(fallbackText, /같은 이름·소속 후보: 1명/);
     assert.ok(fallbackText.includes(`${fixture.baseUrl}/console/events/${fixture.eventId}/participants`));

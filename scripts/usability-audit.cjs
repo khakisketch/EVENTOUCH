@@ -811,6 +811,7 @@ async function main() {
       const directName = '사용성 직접 김';
       await begin(task, page, `${event}/participants`, page.locator('#roster-search'));
       await act(task, () => page.getByRole('button', { name: '참가자 추가', exact: true }).click());
+      await act(task, () => page.getByRole('dialog', { name: '소속이 있나요?', exact: true }).locator('[data-choice="no"]').click());
       await page.locator('#participant-add-name').waitFor({ state: 'visible', timeout: 10000 });
       await act(task, () => page.locator('#participant-add-name').fill(directName));
       await act(task, () => page.locator('#participant-add-phone').fill('01077776666'));

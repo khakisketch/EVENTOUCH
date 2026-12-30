@@ -223,6 +223,116 @@
   cursor: inherit;
 }
 
+/* ------------------------------------------------------------------ 소속별 보기 */
+
+/* 「한 명씩 | 소속별」. 휴대폰에서는 「이 쪽 모두 고르기」와 한 줄에 선다. */
+.viewRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s1) var(--s3);
+  padding-block-end: var(--s3);
+}
+
+/* 소속을 펴고 접어도 칸이 옆으로 움직이지 않게 폭을 정해 둔다. */
+.byCompany {
+  min-inline-size: 760px;
+  table-layout: fixed;
+  border-block-start: 1px solid var(--line);
+}
+
+.byCompany .phoneWidth {
+  inline-size: 152px;
+}
+
+.byCompany .statusWidth {
+  inline-size: 152px;
+}
+
+.byCompany .presenceWidth {
+  inline-size: 180px;
+}
+
+.byCompany .actionWidth {
+  inline-size: 128px;
+}
+
+.table .companyRow th {
+  block-size: 57px;
+  color: var(--ink);
+  font-size: var(--text-md);
+  white-space: normal;
+}
+
+.companyPresence {
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+/* 편 소속의 사람들은 한 단 들여 쓴다. */
+.byCompany tr:not(.companyRow) .who {
+  padding-inline-start: var(--s5);
+}
+
+.byCompany .companyMore td {
+  block-size: auto;
+  padding-inline-start: var(--s3);
+}
+
+.companyArrow {
+  display: grid;
+  inline-size: 44px;
+  margin-inline-start: auto;
+  place-items: center;
+  color: var(--muted);
+}
+
+.companyArrow svg {
+  inline-size: 20px;
+  block-size: 20px;
+}
+
+[data-open] > .companyRow .companyArrow svg,
+[data-open] > .companyTop .companyArrow svg {
+  transform: rotate(90deg);
+}
+
+.companies {
+  margin: 0;
+  padding: 0;
+  border-block-start: 1px solid var(--line);
+  list-style: none;
+}
+
+.companies > li {
+  border-block-end: 1px solid var(--line);
+}
+
+.companyTop {
+  display: flex;
+  align-items: center;
+  min-block-size: 68px;
+}
+
+.companyTop .pick {
+  flex: none;
+  inline-size: 36px;
+  align-self: stretch;
+}
+
+.companyTop .companyArrow {
+  flex: none;
+}
+
+.companies .cards {
+  padding-inline-start: var(--s5);
+}
+
+.companies .cards > li:last-child {
+  border-block-end: 0;
+}
+
 /* ------------------------------------------------------------------ 휴대폰의 줄 */
 .pickAll {
   display: inline-flex;
@@ -825,6 +935,77 @@
   margin: 0;
   padding: 0;
   border: 0;
+}
+
+/* 소속 칸: 누르면 이미 있는 소속이 사람 수와 함께 나온다. 오른쪽 화살표는 고를 것이 있다는 표시다. */
+.companyPick {
+  position: relative;
+}
+
+.companyPick[data-has-options] > input {
+  padding-inline-end: 40px;
+}
+
+.companyPick > svg {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: var(--s3);
+  inline-size: 20px;
+  block-size: 44px;
+  color: var(--muted);
+  transform: rotate(90deg);
+  pointer-events: none;
+}
+
+.companyList {
+  position: fixed;
+  inset: auto;
+  box-sizing: border-box;
+  margin: 0;
+  padding: var(--s1);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-ctl);
+  background: var(--paper);
+  box-shadow: var(--shadow-raised);
+  color: var(--ink);
+}
+
+.companyOption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s3);
+  min-block-size: 44px;
+  padding: var(--s1) var(--s3);
+  border-radius: calc(var(--r-ctl) - var(--s1));
+  font-weight: var(--fw-strong);
+  overflow-wrap: anywhere;
+  word-break: keep-all;
+  cursor: pointer;
+}
+
+.companyOption > small {
+  flex: none;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-weight: var(--fw-regular);
+}
+
+.companyOption:hover,
+.companyOption[aria-selected="true"],
+.companyOption[data-active] {
+  background: var(--chip-neutral);
+}
+
+/* 「소속 없음」을 고르고 온 창: 적는 칸이 아니라 정해진 값이다. */
+.addFields .companyNone,
+.addFields .companyNone:hover {
+  border-color: transparent;
+  background: var(--chip-neutral);
+  font-weight: var(--fw-strong);
+  cursor: default;
 }
 
 /* 비슷한 소속 이름이 이미 있으면 칸 아래에서 한 번에 바꾼다. */

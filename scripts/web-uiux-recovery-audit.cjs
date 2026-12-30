@@ -175,7 +175,7 @@ async function main() {
     assert.equal(await page.getByText('같은 이름·소속이 있습니다.', { exact: false }).count(), 2);
     for (const button of await page.getByRole('button', { name: '동명이인 동일 소속 입장 처리' }).all()) assert.equal(await button.isDisabled(), true);
     await page.locator('#staff-manual-search').fill('소속없음');
-    assert.equal(await page.getByRole('button', { name: '소속없음 소속 미입력 입장 처리' }).isDisabled(), true);
+    assert.equal(await page.getByRole('button', { name: '소속없음 소속 없음 입장 처리' }).isDisabled(), true);
     stage = 'mismatched success and status-only reconciliation';
     await page.locator('#staff-manual-search').fill('감사 참가자 5');
     mode = 'mismatch';

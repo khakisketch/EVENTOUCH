@@ -3,7 +3,7 @@
 
 import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { MouseEvent, ReactNode, RefObject } from "react";
-import { XIcon } from "./ConsoleIcons";
+import { BackIcon, XIcon } from "./ConsoleIcons";
 import styles from "./console-ui.module.css";
 
 /**
@@ -33,6 +33,8 @@ type ConsoleDialogProps = {
   /** Stable id for the description wrapper; defaults to `${headingId}-description`. */
   descriptionId?: string;
   onClose: () => void;
+  /** 앞에서 하나를 묻고 이어서 뜬 보통 창: 제목 앞의 ‹로 그 질문으로 돌아간다. */
+  onBack?: () => void;
   /** While busy, Escape and backdrop clicks do not close the dialog. */
   busy?: boolean;
   /**
@@ -144,6 +146,7 @@ export default function ConsoleDialog({
   description,
   descriptionId,
   onClose,
+  onBack,
   busy = false,
   canClose,
   initialFocusRef,
@@ -157,12 +160,13 @@ export default function ConsoleDialog({
   /** 제목 줄(오른쪽 위 ✕)과 아래 단추 줄이 늘 보이는 보통 창. */
   const framed = !stage && !steps;
   // 앞 질문의 창이 아직 떠 있을 때 그려지면 새로 뜨는 움직임을 다시 보이지 않는다(질문마다 배경이 깜박이지 않게).
-  const [continued] = useState(() => steps && openStepDialogs > 0);
+  const inSteps = steps || onBack !== undefined;
+  const [continued] = useState(() => inSteps && openStepDialogs > 0);
   useLayoutEffect(() => {
-    if (!steps) return;
+    if (!inSteps) return;
     openStepDialogs += 1;
     return () => { openStepDialogs -= 1; };
-  }, [steps]);
+  }, [inSteps]);
   const fallbackId = useId();
   const headingId = titleId ?? `console-dialog-${fallbackId}`;
   const descriptionElementId = descriptionId ?? `${headingId}-description`;
@@ -340,7 +344,7 @@ export default function ConsoleDialog({
   return (
     <div
       hidden={held}
-      className={stage ? `dialog-backdrop ${styles.stageBackdrop}` : steps ? `dialog-backdrop ${styles.stepsBackdrop}` : "dialog-backdrop"}
+      className={stage ? `dialog-backdrop ${styles.stageBackdrop}` : steps ? `dialog-backdrop ${styles.stepsBackdrop}` : `dialog-backdrop ${styles.framedBackdrop}`}
       data-continued={continued || undefined}
       onPointerDownCapture={(event) => { tapping.current = event.pointerType === "touch"; }}
       onClickCapture={dropSecondPress}
@@ -359,6 +363,7 @@ export default function ConsoleDialog({
       >
         {framed ? (
           <div className={styles.dialogTop}>
+            {onBack ? <button type="button" className={`${styles.dialogClose} ${styles.dialogBack}`} aria-label="이전 질문" onClick={onBack} disabled={busy}><BackIcon /></button> : null}
             <h2 id={headingId}>{title}</h2>
             <button type="button" className={styles.dialogClose} aria-label="닫기" data-dialog-close="" onClick={() => requestClose()} disabled={busy}><XIcon /></button>
           </div>

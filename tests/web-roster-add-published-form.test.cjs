@@ -169,7 +169,7 @@ test('a new attempt freezes the published version and answers; a retry replays t
   assert.match(createFn.slice(0, build), /Object\.entries\(addDraft\.answers\)/);
   // The unavailable form blocks a new attempt and the missing required item is named.
   assert.match(createFn.slice(build), /addFormRead !== "ready" \|\| refreshing \|\| !form \|\| form\.kind !== "ready"/);
-  assert.match(createFn, /rosterAddMissing\(form, addDraft\)/);
+  assert.match(createFn, /rosterAddMissing\(form, \{ \.\.\.addDraft, hasCompany: addHasCompany === true \}\)/);
 });
 
 test('loss and retry semantics are unchanged; only a changed-form refusal clears the pending id', () => {
@@ -181,6 +181,23 @@ test('loss and retry semantics are unchanged; only a changed-form refusal clears
   assert.match(changed, /await refreshAddForm\(\);\s+return;/);
   assert.doesNotMatch(changed, /setAddDraft/);
   assert.match(createFn, /pendingAddRef\.current\.fingerprint !== fingerprint/);
+});
+
+test('「소속이 있나요?」 comes before the details, except when the form always asks for a company or a sent request is unresolved', () => {
+  const { rosterAddCompany, rosterAddMissing } = load('lib/roster-add-form.ts');
+  const form = (required) => ({ kind: 'ready', version: 1, company: { label: '학교', required }, email: { label: '이메일', required: false }, fields: [] });
+  assert.equal(rosterAddCompany(form(false), null, false), 'ask');
+  assert.equal(rosterAddCompany({ kind: 'unavailable' }, null, false), 'ask', 'the question does not wait for the form');
+  assert.equal(rosterAddCompany(form(false), true, false), 'field');
+  assert.equal(rosterAddCompany(form(false), false, false), 'none');
+  for (const answer of [null, true, false]) assert.equal(rosterAddCompany(form(true), answer, false), 'field', 'a form that requires a company has no 「소속 없음」');
+  assert.equal(rosterAddCompany(form(false), null, true), 'field', 'an unresolved request shows what was sent instead of asking again');
+  assert.equal(rosterAddCompany(form(false), false, true), 'none');
+  const draft = { company: ' ', email: '', answers: {} };
+  assert.deepEqual(rosterAddMissing(form(false), { ...draft, hasCompany: true }), { id: 'company', label: '학교' }, '「소속 있음」 needs a company');
+  assert.equal(rosterAddMissing(form(false), { ...draft, hasCompany: false }), null);
+  // 「소속 없음」 sends an empty company: what was typed before is not sent behind the word 없음.
+  assert.match(listSource, /if \(!has\) setAddDraft\(\(draft\) => \(\{ \.\.\.draft, company: "" \}\)\)/);
 });
 
 test('the approved on-site handoff stays a button: no automatic entry or printing', () => {

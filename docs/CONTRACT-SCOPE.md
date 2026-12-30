@@ -27,7 +27,6 @@ The customer proposal PDF and demo prototype were removed from the repository. T
 ## Data and privacy constraints
 
 - Event duplication copies event configuration and definitions, not attendee records, tickets, check-in, sends, draws, audit history or file references.
-- “Register another attendee with these details” reuses name and affiliation only. It never copies contact details, consent, ticket, check-in, outcome, reward or file data.
 - Existing form answers are retained when a field is hidden. Do not change the type of a field with answers or remove a choice that an existing answer uses. Hiding a field does not mean erasing its stored answers.
 - Login history records only the account holder's successful-login timestamp and keeps it 90 days (owner decision 2026-12-10). A broader audit log is not in scope.
 

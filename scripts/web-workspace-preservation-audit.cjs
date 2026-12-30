@@ -1,7 +1,7 @@
 'use strict';
 
 const assert = require('node:assert/strict');
-const { openCampaignDetail } = require('./ui-journey-helpers.cjs');
+const { openAddPerson, openCampaignDetail } = require('./ui-journey-helpers.cjs');
 const crypto = require('node:crypto');
 const path = require('node:path');
 const { source: axeSource } = require('axe-core');
@@ -23,8 +23,7 @@ async function main() {
     const page = await context.newPage(), errors = [];
     page.on('pageerror', error => errors.push(error.message));
     await page.goto(`${f.baseUrl}/console/events/${f.eventId}/participants`);
-    await page.getByRole('button', { name: '참가자 추가', exact: true }).click();
-    const form = page.getByRole('dialog', { name: '참가자 추가' });
+    const form = await openAddPerson(page);
     await form.locator('#participant-add-name').fill('합성 보존 참가자');
     await form.locator('#participant-add-phone').fill('01076543210');
     const original = await read(), damaged = structuredClone(original);

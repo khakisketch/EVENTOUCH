@@ -147,7 +147,7 @@ function StaffIdentityHandoff({
   const [copyStatus, setCopyStatus] = useState("");
   const fallbackRef = useRef<HTMLTextAreaElement>(null);
   const person = candidate.person;
-  const company = person.company.trim() || "소속 미입력";
+  const company = person.company.trim() || "소속 없음";
   const handoffPath = `/console/events/${encodeURIComponent(eventId)}/participants`;
   const handoffText = [
     "현장 참가자 확인 요청",
@@ -1723,7 +1723,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
     const pending: PendingScan = retrySame ? pendingScanRef.current! : {
       eventId: activeScope.eventId, assignmentId: activeAssignment!.id,
       command: isDesk ? "check.scan" : "booth.visit", payload, commandId, attempt, place: requestPlace, uncertain: false, firstSentAt: Date.now(), sends: 0,
-      targetLabel: manualPerson ? `${manualPerson.name} · ${manualPerson.company || "소속 미입력"}` : undefined,
+      targetLabel: manualPerson ? `${manualPerson.name} · ${manualPerson.company || "소속 없음"}` : undefined,
     };
     const requestTicket = "ticket" in pending.payload ? pending.payload.ticket : "";
     pendingScanRef.current = pending;
@@ -3414,7 +3414,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
               {alreadyDone && result.alreadyName ? <p className={prizeStyles.bigName}>{result.alreadyName}</p> : null}
               {result.kind === "failed" && result.admissionHold?.name ? <p className={prizeStyles.bigName}>{result.admissionHold.name}</p> : null}
               {result.kind === "failed" && result.admissionHold?.name ? (
-                <p className={prizeStyles.subLine}>{result.admissionHold.company || "소속 미입력"}</p>
+                <p className={prizeStyles.subLine}>{result.admissionHold.company || "소속 없음"}</p>
               ) : null}
               <p className={`${boothLimitReached || alreadyDone ? "scan-result notice" : "scan-result scan-failure"} ${alreadyDone && result.alreadyName ? (embedded ? "sr-only" : prizeStyles.quietMessage) : prizeStyles.bigMessage}`} role={boothLimitReached || alreadyDone ? "status" : "alert"}>{scanResendWait !== null ? SCAN_RESENDING_MESSAGE : approverHoldMessage ?? result.message}</p>
               {alreadyDone && (result.alreadyName || result.alreadyAt) ? (
@@ -3692,7 +3692,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
                     return <li key={person.id} id={`staff-manual-result-${index}`} tabIndex={-1}>
                       <div>
                         <strong>{person.name}</strong>
-                        <span className={prizeStyles.manualCompany}>{person.company || "소속 미입력"}{person.group ? ` · ${person.group}` : ""}</span>
+                        <span className={prizeStyles.manualCompany}>{person.company || "소속 없음"}{person.group ? ` · ${person.group}` : ""}</span>
                         <span className={prizeStyles.manualPills}>
                           <StaffPill tone={person.status === "APPROVED" ? "ok" : person.status === "CANCELLED" ? "danger" : "wait"}>{person.status === "APPROVED" ? "참가 확정" : person.status === "PENDING" ? "승인 대기" : person.status === "WAITLIST" ? "대기 명단" : person.status === "CANCELLED" ? "신청 취소" : "상태 확인 필요"}</StaffPill>
                           <StaffPill tone={presenceTone === "inside" ? "ok" : presenceTone === "review" ? "wait" : "neutral"}>{presenceLabel}</StaffPill>
@@ -3711,7 +3711,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
                         <small className={prizeStyles.manualNext}>책임자 승인 후 입장</small>
                       ) : (
                         <ProductButton type="button" variant="secondary" disabled={!ready || writeLocked || submitting || manualRefreshRequired || needsAssistance || person.status !== "APPROVED" || deskHold}
-                          aria-label={`${person.name} ${person.company || "소속 미입력"} ${isExitDesk ? "퇴장" : "입장"} 처리`}
+                          aria-label={`${person.name} ${person.company || "소속 없음"} ${isExitDesk ? "퇴장" : "입장"} 처리`}
                           onClick={() => void submitTicket("", false, person)}>{isExitDesk ? "퇴장" : "입장"}</ProductButton>
                       )}
                     </li>;

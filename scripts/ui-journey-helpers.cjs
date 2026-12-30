@@ -45,6 +45,15 @@ async function pickPhoto(page, title, file) {
   return ask;
 }
 
+/** 「참가자 추가」를 누르고 「소속이 있나요?」에 답해 상세 창을 돌려준다. */
+async function openAddPerson(page, hasCompany = false) {
+  await page.getByRole('button', { name: '참가자 추가', exact: true }).first().click();
+  await page.getByRole('dialog', { name: '소속이 있나요?', exact: true }).locator(`[data-choice="${hasCompany ? 'yes' : 'no'}"]`).click();
+  const dialog = page.getByRole('dialog', { name: '참가자 추가', exact: true });
+  await dialog.waitFor();
+  return dialog;
+}
+
 async function selectTask(page, name) {
   if (name === '템플릿' && /\/messages(?:[/?#]|$)/.test(page.url())) return openTemplatesPage(page); // v1.2: its own page
   const tab = page.getByRole('tab', { name, exact: true });
@@ -595,4 +604,4 @@ async function answerLeave(page, answer, { unsure = false, timeout = 15000 } = {
   await ask.waitFor({ state: 'detached', timeout });
 }
 
-module.exports = { answerLeave, openNotices, noticeRow, writeNotice, pickPlaces, showNotice, openLine, openPart, inviteMember, commandName, openStudioList, studioReview, topWindow, atStep, waitForStep, pressStep, closeStep, pickMenu, eventAddress, openEventHome, walkToEnd, reportBar, sentRow, menuTab, goMenuPage, settleAnimations, reportCreated, printedDeckText, openMenuPage, confirmAction, menuTitle, pageTitle, menuGroups, menuPath, consoleNav, settlePublished, contentTab, settleConsoleLanding, selectSavedReport, startStageTransition, finishStageTransition, reportEditor, contentEditor, closeContentEditor, openGuideIntro, startReportCreate, campaignDrawer, closeCampaignDetail, openCampaignDetail, openEventClose, openSheetManage, openSheetMoreMenu, openLocationEditor, openSetupFold, settleLayout, openStudioPanel, selectDrawStage, openTemplatesPage, openProgram, pickPhoto, programSection, selectTask, openCreateSettings, openSettingsBasics, chooseRadio, waitForDialogExitFocus, openSend, pickAnswer, pickPeople, walkSend, setPractice, pressSend, closeDone };
+module.exports = { openAddPerson, answerLeave, openNotices, noticeRow, writeNotice, pickPlaces, showNotice, openLine, openPart, inviteMember, commandName, openStudioList, studioReview, topWindow, atStep, waitForStep, pressStep, closeStep, pickMenu, eventAddress, openEventHome, walkToEnd, reportBar, sentRow, menuTab, goMenuPage, settleAnimations, reportCreated, printedDeckText, openMenuPage, confirmAction, menuTitle, pageTitle, menuGroups, menuPath, consoleNav, settlePublished, contentTab, settleConsoleLanding, selectSavedReport, startStageTransition, finishStageTransition, reportEditor, contentEditor, closeContentEditor, openGuideIntro, startReportCreate, campaignDrawer, closeCampaignDetail, openCampaignDetail, openEventClose, openSheetManage, openSheetMoreMenu, openLocationEditor, openSetupFold, settleLayout, openStudioPanel, selectDrawStage, openTemplatesPage, openProgram, pickPhoto, programSection, selectTask, openCreateSettings, openSettingsBasics, chooseRadio, waitForDialogExitFocus, openSend, pickAnswer, pickPeople, walkSend, setPractice, pressSend, closeDone };

@@ -300,6 +300,23 @@ export function UsersIcon({ className }: IconProps) {
   );
 }
 
+export function PersonIcon({ className }: IconProps) {
+  return (
+    <svg className={baseClass(className)} aria-hidden="true" focusable="false" viewBox="0 0 24 24">
+      <circle cx="12" cy="8" r="3.6" />
+      <path d="M5 20c.6-3.600 3.400-5.600 7-5.600s6.400 2 7 5.600" />
+    </svg>
+  );
+}
+
+export function BuildingIcon({ className }: IconProps) {
+  return (
+    <svg className={baseClass(className)} aria-hidden="true" focusable="false" viewBox="0 0 24 24">
+      <path d="M4 21V5a1 1 0 0 1 1-1h8a1 1 0 0 1 1 1v16M14 10h5a1 1 0 0 1 1 1v10M2.500 21h19M8 8h2M8 12h2M8 16h2" />
+    </svg>
+  );
+}
+
 export function UserPlusIcon({ className }: IconProps) {
   return (
     <svg className={baseClass(className)} aria-hidden="true" focusable="false" viewBox="0 0 24 24">

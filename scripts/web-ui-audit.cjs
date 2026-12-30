@@ -1,5 +1,5 @@
 'use strict';
-const { atStep, chooseRadio, openProgram, openSend, pickAnswer, pressStep, settleAnimations, settleConsoleLanding, settleLayout, waitForStep } = require('./ui-journey-helpers.cjs');
+const { atStep, chooseRadio, openAddPerson, openProgram, openSend, pickAnswer, pressStep, settleAnimations, settleConsoleLanding, settleLayout, waitForStep } = require('./ui-journey-helpers.cjs');
 const { openPerson } = require('./roster-filter-helpers.cjs');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -290,8 +290,7 @@ const check = (name, condition, detail) => { assert.ok(condition, detail === und
     }
     await list.setViewportSize({width:390,height:844});
     await list.goto(`${base}/participants`,{waitUntil:'networkidle'});
-    await list.getByRole('button',{name:'참가자 추가',exact:true}).click();
-    const manual=list.getByRole('dialog',{name:'참가자 추가'});
+    const manual=await openAddPerson(list);
     await manual.evaluate(el=>Promise.all(el.getAnimations({subtree:true}).map(a=>a.finished.catch(()=>undefined)))); // measure after the open animation settles
     const fieldGeometry=await Promise.all([manual.locator('#participant-add-name').boundingBox(),manual.locator('label[for="participant-add-phone"]').boundingBox()]);
     check('manual registration leaves room between a focused field and the next label', fieldGeometry.every(Boolean) && fieldGeometry[1].y-(fieldGeometry[0].y+fieldGeometry[0].height)>=8);

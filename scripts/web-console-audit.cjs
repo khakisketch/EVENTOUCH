@@ -1,7 +1,7 @@
 'use strict';
 const { openPlayHub } = require('./attendee-play-hub.cjs');
 const {
-  atStep, pressStep, closeStep, pickMenu, confirmAction, openMenuPage, menuTab, menuPath, pageTitle, menuGroups,
+  openAddPerson, atStep, pressStep, closeStep, pickMenu, confirmAction, openMenuPage, menuTab, menuPath, pageTitle, menuGroups,
   openSettingsBasics, openPart, openStudioPanel, studioReview, startReportCreate, startStageTransition, reportBar, noticeRow,
 } = require('./ui-journey-helpers.cjs');
 
@@ -67,7 +67,7 @@ const SCREENS = [
   menuPage('overview', '', '[data-event-home]'),
   menuPage('form', '/form', '[data-form-home]'),
   menuPage('participants', '/participants', '#roster-search'),
-  menuPage('participantOnsite', '/participants/register', '#participant-add-form'),
+  menuPage('participantOnsite', '/participants/register', '[data-step="company"]'),
   menuPage('messages', '/messages', '[data-sent-history]'),
   menuPage('messageTemplates', '/messages/templates', '[data-templates]'),
   menuPage('operations', '/operations', 'main p:text-is("입장 받는 중")'), // 진행 중인 행사라 접수 화면이 바로 열린다
@@ -1327,10 +1327,10 @@ async function main() {
               }
               await page.waitForURL((url) => url.pathname === menuPath(pageId, eventId));
               await assertConsoleScreen(page, screenOf(pageId), eventId, eventName);
-              // 현장 등록 opens its form at once; it closes like any window.
-              if (await page.locator('#participant-add-form').isVisible()) {
+              // 현장 등록 starts 「참가자 추가」 at once; it closes like any window.
+              if (await page.locator('[data-step="company"]').isVisible()) {
                 await page.keyboard.press('Escape');
-                await page.locator('#participant-add-form').waitFor({ state: 'detached' });
+                await page.locator('[data-step="company"]').waitFor({ state: 'detached' });
               }
             }
           }
@@ -2304,8 +2304,7 @@ async function main() {
     // no import wizard, and the record lands with a ticket.
     await check('operator/add-participant', () => onPage({}, async (page, go) => {
       await go('participants');
-      await page.getByRole('button', { name: '참가자 추가', exact: true }).click();
-      const dialog = page.getByRole('dialog', { name: '참가자 추가', exact: true });
+      const dialog = await openAddPerson(page, true);
       const name = `통합 감사 수동 ${stamp}`;
       const phone = `010${String(stamp).slice(-8)}`;
       await dialog.locator('#participant-add-name').fill(name);

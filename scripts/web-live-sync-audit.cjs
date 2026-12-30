@@ -8,6 +8,7 @@ const path = require('node:path');
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
 const { startAuditFixture, FIXTURE_PASSWORD } = require('./audit-fixture.cjs');
+const { openAddPerson } = require('./ui-journey-helpers.cjs');
 
 const LIMIT_MS = 6000;
 
@@ -137,9 +138,7 @@ async function main() {
 
     // 3. 팝업이 열린 화면은 그대로 두고, 닫으면 따라온다.
     const roster = pages.get('roster');
-    await roster.getByRole('button', { name: /참가자 추가/ }).first().click();
-    const dialog = roster.locator('[aria-modal="true"]').first();
-    await dialog.waitFor();
+    const dialog = await openAddPerson(roster);
     const field = dialog.locator('input:visible').first();
     await field.fill('작성 중인 이름');
     await command('participant.create', { name: '팝업뒤참가자', company: '합성 소속', phone: '01094860002' });

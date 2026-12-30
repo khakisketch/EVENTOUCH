@@ -26,7 +26,7 @@ import FieldLabel from "../../../console-ui/FieldLabel";
 import FindField from "../../../console-ui/FindField";
 import RowMenu, { type RowMenuItem } from "../../../console-ui/RowMenu";
 import StepDialog, { QUIT_MAKING, QUIT_UNSURE } from "../../../console-ui/StepDialog";
-import { StepInput } from "../../../console-ui/StepParts";
+import { StepChoice, StepInput } from "../../../console-ui/StepParts";
 import usePhoneViewport from "../../../console-ui/use-phone-viewport";
 import NameTagPrint, { type NameTagIdentity } from "../../../../ui/NameTagPrint";
 import ConsoleStatePanel, { type ConsoleStateReason } from "../../../console-ui/ConsoleStatePanel";
@@ -34,18 +34,19 @@ import ConsoleConfirm from "../../../console-ui/ConsoleConfirm";
 import { useActionConfirm } from "../../../console-ui/useActionConfirm";
 import ConsoleChoiceGroup from "../../../console-ui/ConsoleChoiceGroup";
 import uiStyles from "../../../console-ui/console-ui.module.css";
-import { CheckIcon, ChevronRightIcon, FilterIcon, LinkIcon, MessageIcon, PlusIcon, UploadIcon, UsersIcon } from "../../../console-ui/ConsoleIcons";
+import { BuildingIcon, CheckIcon, ChevronRightIcon, FilterIcon, LinkIcon, MessageIcon, PersonIcon, PlusIcon, UploadIcon, UsersIcon } from "../../../console-ui/ConsoleIcons";
 import { useConsoleDraftGuard, useConsoleLeaveConfirmation } from "../../../console-draft-guard";
 import { buildMessageHandoffHref } from "../../../console-handoff";
 import styles from "./participants.module.css";
 import ParticipantEditor from "./ParticipantEditor";
 import ImportWizard from "./import/ImportWizard";
 import CompanyField from "./CompanyField";
+import CompanyRoster from "./CompanyRoster";
 import GroupSteps from "./GroupSteps";
 import { FilterDialog, RosterPager, SelectionBar, type FilterGroup, type SelectionAction } from "./roster-parts";
 import RosterAddAnswers from "./RosterAddAnswers";
 import { registerUrl } from "../form/form-model";
-import { rosterAddFormAhead, readRosterAddForm, reconcileRosterAddAnswers, rosterAddAnswerPayload, rosterAddHasAnswers, rosterAddMissing, type RosterAddAnswers as AddAnswers, type RosterAddForm } from "../../../../../lib/roster-add-form";
+import { rosterAddFormAhead, readRosterAddForm, reconcileRosterAddAnswers, rosterAddAnswerPayload, rosterAddCompany, rosterAddHasAnswers, rosterAddMissing, type RosterAddAnswers as AddAnswers, type RosterAddForm } from "../../../../../lib/roster-add-form";
 import { emailLooksValid } from "../../../../../lib/contact-normalize.cjs";
 import BulkCancelDialog from "./BulkCancelDialog";
 import { CONFIRM_TEXT_NOTE, sendsConfirmText, statusAsk, statusDone } from "./status-words";
@@ -56,7 +57,9 @@ import { EntryOutcome, EntrySheetBlock, entryState, formatEntryTime, readEntryDe
 import CancellationConflictReview from "./CancellationConflictReview";
 import { sheetPrimaryAction, sheetPrimaryReason, type SheetPrimaryAction } from "../../../../../lib/participant-sheet-action";
 import { participantSheetWrites } from "../../../../../lib/participant-sheet-view";
+import { groupByCompany } from "../../../../../lib/roster-companies";
 import CountTabs from "../../../console-ui/CountTabs";
+import { Seg } from "../../../console-ui/Seg";
 import ConsoleAvatar from "../../../console-ui/ConsoleAvatar";
 import ConsoleEmptyState from "../../../console-ui/ConsoleEmptyState";
 import StatusPill, { type StatusPillTone } from "../../../console-ui/StatusPill";
@@ -314,20 +317,17 @@ function maskPhone(phone: string): string {
 }
 
 function identityOrg(person: { company: string; group: string }): string {
-  const parts = [person.company.trim() || "소속 미입력", person.group === "일반" ? "" : person.group]
-    .map((part) => part.trim())
-    .filter(Boolean);
-  return parts.join(" · ");
+  return [person.company.trim() || "소속 없음", groupWord(person)].filter(Boolean).join(" · ");
+}
+
+// 소속과 따로 정해 둔 그룹(VIP·스태프). 따로 정하지 않은 「일반」은 적지 않는다.
+function groupWord(person: { group: string }): string {
+  return person.group.trim() === "일반" ? "" : person.group.trim();
 }
 
 // 안쪽 대화상자가 닫혀 시트가 다시 그려질 때, 그 대화상자를 연 버튼이 다시 그려지면 초점을 돌려준다.
 function focusOnMount(element: HTMLElement | null) {
   if (element) window.requestAnimationFrame(() => element.focus({ preventScroll: true }));
-}
-
-// 드로어 정체 줄: 소속과 그룹을 한 번만 적는다(2026-12-02 V3.3).
-function sheetOrg(person: { company: string; group: string }): string {
-  return [person.company.trim() || "소속 미입력", person.group.trim()].filter(Boolean).join(" · ");
 }
 
 // 티켓 칸의 값은 서버가 계산한 티켓 검토 상태다. 값만 말하고 이유와 다음 행동은 칸 아래 안내가 맡는다.
@@ -432,7 +432,7 @@ function isDefinitiveClientError(status: number): boolean {
   return status >= 400 && status < 500 && ![408, 425, 429].includes(status);
 }
 
-function readRosterFilters(search: string): { status: string; group: string; query: string; attendance: string; ticket: string } {
+function readRosterFilters(search: string): { status: string; group: string; query: string; attendance: string; ticket: string; byCompany: boolean } {
   try {
     const params = new URLSearchParams(search);
     const rawStatus = params.get("status") ?? "";
@@ -443,9 +443,10 @@ function readRosterFilters(search: string): { status: string; group: string; que
       query: params.get("query") ?? params.get("q") ?? "",
       attendance: (ATTENDANCE as readonly string[]).includes(rawAttendance) ? rawAttendance : "",
       ticket: params.get("ticket") === "review" ? "review" : "",
+      byCompany: params.get("view") === "company",
     };
   } catch {
-    return { status: "", group: "", query: "", attendance: "", ticket: "" };
+    return { status: "", group: "", query: "", attendance: "", ticket: "", byCompany: false };
   }
 }
 
@@ -494,6 +495,9 @@ export default function ParticipantList({ eventId, publicBase = null, register =
   const [groupFilter, setGroupFilter] = useState("");
   const [attendanceFilter, setAttendanceFilter] = useState("");
   const [ticketFilter, setTicketFilter] = useState("");
+  // 「한 명씩 | 소속별」(소유자 2026-12-30: 소속이 곧 그룹). 펴고 접은 소속은 이 화면에 있는 동안만 기억한다.
+  const [byCompany, setByCompany] = useState(false);
+  const [companyOpen, setCompanyOpen] = useState<Record<string, boolean>>({});
   // 그룹·출입·티켓 필터는 「필터」가 여는 가운데 창에 있다. 창을 닫아도 고른 값은 남는다(「모두 지우기」만 지운다).
   const [filtersOpen, setFiltersOpen] = useState(false);
   // 세로로 든 태블릿은 옆 메뉴를 빼면 표가 들어갈 자리가 없어 이름이 눌린다: 휴대폰과 같은 줄 모양으로 보인다.
@@ -591,45 +595,19 @@ export default function ParticipantList({ eventId, publicBase = null, register =
     }
   }
 
+  // 「소속이 있나요?」의 답(소유자 2026-12-30: 상세 창보다 먼저, 이것만 묻는다). null이면 아직 묻는 중이다.
+  const [addHasCompany, setAddHasCompany] = useState<boolean | null>(null);
   function openAddDialog() {
     setAddOpen(true);
-    if (!pendingAddRef.current) void refreshAddForm();
+    if (pendingAddRef.current) return;
+    setAddHasCompany(null);
+    void refreshAddForm();
   }
-  // Reuse source label: the opened form names whose name/company it started
-  // from. Cleared on close and on proven create; never stored or sent.
-  const [reuseFrom, setReuseFrom] = useState<string | null>(null);
+  function answerCompany(has: boolean) {
+    setAddHasCompany(has);
+    if (!has) setAddDraft((draft) => ({ ...draft, company: "" }));
+  }
   const addDirty = addDraft.name.trim() !== "" || addDraft.phone.trim() !== "" || addDraft.company.trim() !== "" || addDraft.email.trim() !== "" || rosterAddHasAnswers(addDraft.answers) || addDraft.registrationType !== addDefaultType;
-  // An existing row seeds ONLY name + company into a new registration.
-  // Phone, email, consent, ticket, attendance, rewards, results and files
-  // are never copied; the operator types the contact fresh. A dirty or
-  // outcome-unknown form is never overwritten: the guard reopens the form
-  // to its pending work instead.
-  function reuseForNewRegistration(person: Person): void {
-    if (!canMutateStatus) return;
-    if (addBusy || pendingAddRef.current !== null) {
-      openAddDialog();
-      setAddError({ message: "결과 미확인인 등록이 있습니다. 같은 내용으로 다시 시도한 뒤 새 등록을 선택하세요.", field: null });
-      setReuseFrom(null);
-      window.setTimeout(() => document.getElementById("participant-add-name")?.focus(), 0);
-      return;
-    }
-    // A dirty draft is never overwritten — even with the dialog closed, the
-    // draft is kept, so reopening it must resurface the pending work with
-    // its receipt instead of replacing it with the row.
-    if (addDirty) {
-      openAddDialog();
-      setAddError({ message: "작성 중인 새 등록 내용이 있습니다. 먼저 등록하거나 취소한 뒤 다시 선택하세요.", field: null });
-      setReuseFrom(null);
-      window.setTimeout(() => document.getElementById("participant-add-name")?.focus(), 0);
-      return;
-    }
-    pendingAddRef.current = null;
-    setAddDraft({ name: person.name, phone: "", company: person.company, email: "", registrationType: addDefaultType, answers: {} });
-    setAddError(null);
-    setReuseFrom(person.name);
-    openAddDialog();
-    window.setTimeout(() => document.getElementById("participant-add-phone")?.focus(), 0);
-  }
   const [addBusy, setAddBusy] = useState(false);
   const [addUnconfirmed, setAddUnconfirmed] = useState(false);
   const [addError, setAddError] = useState<{ message: string; field: string | null; capacity?: boolean } | null>(null);
@@ -755,6 +733,7 @@ export default function ParticipantList({ eventId, publicBase = null, register =
       setQuery(initial.query);
       setAttendanceFilter(initial.attendance);
       setTicketFilter(initial.ticket);
+      setByCompany(initial.byCompany);
       // 필터가 담긴 링크로 들어와도 겹침 카드는 열지 않는다(목록을 가리지 않는다). 좁아진
       // 이유는 「필터 · N개 적용 중」 알약이 적용된 값과 함께 보여 준다.
     } catch {
@@ -802,6 +781,7 @@ export default function ParticipantList({ eventId, publicBase = null, register =
     setApprovedHandoffIds(null);
     setPage(1);
     setNameSort("original");
+    setCompanyOpen({});
     // Scrub invalid allowlisted values so the URL never contradicts the
     // unfiltered view; unrelated params are preserved.
     try {
@@ -834,6 +814,7 @@ export default function ParticipantList({ eventId, publicBase = null, register =
         setQuery(next.query);
         setAttendanceFilter(next.attendance);
         setTicketFilter(next.ticket);
+        setByCompany(next.byCompany);
       } catch {
         // Keep the current view.
       }
@@ -865,6 +846,8 @@ export default function ParticipantList({ eventId, publicBase = null, register =
       else params.delete("attendance");
       if (ticketFilter) params.set("ticket", ticketFilter);
       else params.delete("ticket");
+      if (byCompany) params.set("view", "company");
+      else params.delete("view");
       if (query.trim()) params.set("query", query.trim());
       else {
         params.delete("query");
@@ -882,13 +865,13 @@ export default function ParticipantList({ eventId, publicBase = null, register =
     } catch {
       // Filtering still works; only shareable URLs lose the sync.
     }
-  }, [statusFilter, groupFilter, attendanceFilter, ticketFilter, query]);
+  }, [statusFilter, groupFilter, attendanceFilter, ticketFilter, query, byCompany]);
 
   // Any filter or search change restarts at the first page; the checkbox
   // selection (including hidden and other-page rows) is untouched.
   useEffect(() => {
     setPage(1);
-  }, [query, statusFilter, groupFilter, attendanceFilter, ticketFilter]);
+  }, [query, statusFilter, groupFilter, attendanceFilter, ticketFilter, byCompany]);
 
   async function load(silent = false): Promise<boolean> {
     const selectedEvent = eventId;
@@ -1298,7 +1281,7 @@ export default function ParticipantList({ eventId, publicBase = null, register =
         setAddError({ message: "신청 항목을 확인한 뒤 등록하세요.", field: null });
         return;
       }
-      const missing = rosterAddMissing(form, addDraft);
+      const missing = rosterAddMissing(form, { ...addDraft, hasCompany: addHasCompany === true });
       if (missing) {
         setAddError({ message: `${missing.label} 항목을 입력하세요.`, field: missing.id });
         return;
@@ -1387,7 +1370,6 @@ export default function ParticipantList({ eventId, publicBase = null, register =
       // Over capacity at an approval event the person lands on the waitlist, not the roster.
       const waitlisted = (data.participant as { status?: unknown }).status === "WAITLIST";
       setAddDraft({ name: "", phone: "", company: "", email: "", registrationType: addDefaultType, answers: {} });
-      setReuseFrom(null);
       setAddOpen(false);
       setApprovedHandoffIds(null);
       setNotice(`${added}님을 등록했습니다.${waitlisted ? " 정원이 차 있어 대기 명단에 넣었습니다. 승인 전에는 입장할 수 없습니다." : ""}`);
@@ -1523,7 +1505,6 @@ export default function ParticipantList({ eventId, publicBase = null, register =
     if (addBusy) return;
     setAddOpen(false);
     setAddError(null);
-    setReuseFrom(null);
   }
 
   // 상세 창에서 연 다른 창이 닫히면 상세 창의 첫 제목으로 돌아온다(줄의 ⋯에서 열었으면 상세 창이 없어 아무 일도 없다).
@@ -1574,6 +1555,7 @@ export default function ParticipantList({ eventId, publicBase = null, register =
   const addReady = state.addForm.kind === "ready" ? state.addForm : null;
   const addFormChecking = !pendingAddRef.current && (addFormRead === "checking" || refreshing);
   const addFormBlocked = !pendingAddRef.current && (addFormChecking || addFormRead !== "ready" || !addReady);
+  const addCompany = rosterAddCompany(state.addForm, addHasCompany, pendingAddRef.current !== null);
   const existingForAdd = addError?.field === "phone" && addPhoneDigits
     ? state.people.find((person) => person.phone.replace(/\D/g, "") === addPhoneDigits) ?? null : null;
   const search = query.trim().toLocaleLowerCase("ko-KR");
@@ -1602,14 +1584,20 @@ export default function ParticipantList({ eventId, publicBase = null, register =
   ).length;
   // Page slice of the same filtered result: counts above keep meaning the
   // filter total versus the whole roster; the range below names this page.
-  const totalPages = Math.max(1, Math.ceil(visiblePeople.length / PAGE_SIZE));
+  // 소속별로 볼 때는 소속이 한 줄이라, 한 쪽에 소속 스물다섯 곳을 담는다.
+  const companies = byCompany ? groupByCompany(visiblePeople) : [];
+  const rowTotal = byCompany ? companies.length : visiblePeople.length;
+  const totalPages = Math.max(1, Math.ceil(rowTotal / PAGE_SIZE));
   const safePage = Math.min(Math.max(1, page), totalPages);
   // People waiting for approval are never re-ordered, so a row does not jump away under the pointer
   // while an operator approves, selects or pages; the 승인 대기 chip is the queue view.
-  const orderedPeople = nameSort === "original" ? visiblePeople : [...visiblePeople].sort((a, b) =>
+  const orderedPeople = byCompany ? companies.flatMap((company) => company.people) : nameSort === "original" ? visiblePeople : [...visiblePeople].sort((a, b) =>
     nameSort === "ascending" ? a.name.localeCompare(b.name, "ko") : b.name.localeCompare(a.name, "ko")
   );
-  const pagePeople = orderedPeople.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
+  const pageCompanies = companies.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
+  const pagePeople = byCompany ? pageCompanies.flatMap((company) => company.people) : orderedPeople.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
+  // 찾는 중에는 찾은 사람이 바로 보이게 펴 둔다.
+  const companyShown = (key: string) => companyOpen[key] ?? Boolean(search);
   // Details open in a centred popup over the list. The selected row stays the single source for details.
   const selectedPerson = toolsOpenId
     ? state.people.find((person) => person.id === toolsOpenId) ?? null
@@ -1620,6 +1608,8 @@ export default function ParticipantList({ eventId, publicBase = null, register =
     const company = person.company.trim();
     if (company && person.status !== "CANCELLED") companyCounts.set(company, (companyCounts.get(company) ?? 0) + 1);
   }
+  // 묶을 것이 있을 때만 보기를 고르게 한다: 모두 한 소속이거나 아무도 소속을 적지 않았으면 묶어도 한 줄이다.
+  const canGroup = byCompany || new Set(state.people.map((person) => person.company.trim())).size > 1;
   // Quick presets ride the exact same setters as the selects (and therefore
   // the same URL sync, counts and selection scope): they are shortcuts, not
   // a second filter system. Counts ignore status/attendance so the chips
@@ -1657,8 +1647,8 @@ export default function ParticipantList({ eventId, publicBase = null, register =
   // Selected under the same filter but on another page: kept, counted here,
   // and still inside the group-assignment scope (effectiveSelection).
   const otherPageSelectedCount = effectiveSelection.length - pageSelectedCount;
-  const pageStart = visiblePeople.length ? (safePage - 1) * PAGE_SIZE + 1 : 0;
-  const pageEnd = Math.min(safePage * PAGE_SIZE, visiblePeople.length);
+  const pageStart = rowTotal ? (safePage - 1) * PAGE_SIZE + 1 : 0;
+  const pageEnd = Math.min(safePage * PAGE_SIZE, rowTotal);
   // Disclosure badge: how many of the three advanced selects narrow the list,
   // and under which readable labels. The search box stays visible, so the
   // query is summarized only by the reset label, not the count.
@@ -2103,7 +2093,10 @@ export default function ParticipantList({ eventId, publicBase = null, register =
     const next = orderedPeople[sheetIndex + offset];
     if (!next) return;
     sheetNavFocusRef.current = source ?? null;
-    const nextPage = Math.floor((sheetIndex + offset) / PAGE_SIZE) + 1;
+    const nextCompany = byCompany ? companies.findIndex((company) => company.key === next.company.trim()) : -1;
+    // 접힌 소속으로 넘어가면 그 소속을 편다: 창을 닫았을 때 보던 사람이 목록에 있다.
+    if (nextCompany >= 0) setCompanyOpen((current) => ({ ...current, [companies[nextCompany].key]: true }));
+    const nextPage = Math.floor((nextCompany >= 0 ? nextCompany : sheetIndex + offset) / PAGE_SIZE) + 1;
     if (nextPage !== safePage) setPage(nextPage);
     setToolsOpenId(next.id);
     window.requestAnimationFrame(() => {
@@ -2129,7 +2122,6 @@ export default function ParticipantList({ eventId, publicBase = null, register =
     ...(sheetView.showCancellationConflict
       ? [{ key: "cancellation-conflict", label: "신청 취소 기록 확인", disabled: unconfirmedCancellationConflict || receiptRefreshLock,
         onSelect: () => { sheetReturnRef.current = "more"; setCancellationConflictTarget(selectedPerson.id); } }] : []),
-    ...(sheetView.showReuse ? [{ key: "reuse", label: "이 정보로 새 참가자 등록", onSelect: () => reuseForNewRegistration(selectedPerson) }] : []),
   ];
   const sheetOpen = Boolean(selectedPerson && !rewardTarget && !addOpen && !groupDialogOpen && !editTargetId && !ticketTarget && !eraseTarget && !reviewedExitTarget && !reconcileTarget && !cancellationConflictTarget);
   const sheetBusy = Boolean(selectedPerson && (savingId === selectedPerson.id || entry.busy));
@@ -2154,6 +2146,10 @@ export default function ParticipantList({ eventId, publicBase = null, register =
   function selectPage(on: boolean) {
     const ids = pagePeople.map((person) => person.id);
     setSelectedIds((current) => on ? [...new Set([...current, ...ids])] : current.filter((id) => !pageIds.has(id)));
+  }
+  function selectPeople(people: Person[], on: boolean) {
+    const ids = new Set(people.map((person) => person.id));
+    setSelectedIds((current) => on ? [...new Set([...current, ...ids])] : current.filter((id) => !ids.has(id)));
   }
   function clearSelection() {
     setSelectedIds([]);
@@ -2236,6 +2232,50 @@ export default function ParticipantList({ eventId, publicBase = null, register =
     ...(cancelCandidates.length > 1000 ? ["신청 취소는 한 번에 1,000명까지 할 수 있습니다. 필터로 나눠 고르세요."] : []),
     ...(canMutateStatus && approvalConflicts.length ? [`취소 기록을 확인해야 하는 ${many(approvalConflicts.length, "명")}은 승인에서 빠집니다. 그 사람의 상세에서 확인하세요.`] : []),
   ];
+
+  // 휴대폰의 한 줄과 표의 한 줄. 「한 명씩」과 「소속별」이 같은 줄을 쓴다: 소속 아래에서는 소속을 되풀이하지 않는다.
+  function personCard(person: Person) {
+    const answers = byCompany ? "" : listFields.flatMap((field) => { const text = listAnswerText(person, field); return text === "—" ? [] : [`${field.label} ${text}`]; }).join(" · ");
+    return (
+      <li key={person.id} data-selected={effectiveIds.has(person.id) || undefined} onClick={(event) => openDetailsFromRow(event, person.id)}>
+        {canAssignGroup ? <label className={styles.pick}><input type="checkbox" aria-label={`${person.name} 고르기`} checked={effectiveIds.has(person.id)} onChange={() => togglePerson(person.id)} /></label> : null}
+        <button type="button" className={styles.card} data-roster-detail={person.id} aria-haspopup="dialog" onClick={() => openDetails(person.id)}>
+          <span className={styles.cardTop}><strong id={`roster-name-${person.id}`}>{person.name}</strong><StatusPill tone={statusTone(person.status)} dot>{statusLabel(person.status)}</StatusPill></span>
+          <small>{byCompany
+            ? [groupWord(person), phoneTail(person.phone), presenceLabel(person)].filter(Boolean).join(" · ")
+            : <>{identityOrg(person)}{[phoneTailUnlessShown(person), presenceLabel(person)].filter(Boolean).map((fact) => <Fragment key={fact}>{"\u00a0· "}<span className={styles.oneLine}>{fact}</span></Fragment>)}</>}</small>
+          {answers ? <small className={styles.cardMore}>{answers}</small> : null}
+          {[...new Set([...rowFlags(person), ...(ticketFilter ? [ticketReviewLabel(person.ticketReview)] : [])])].map((flag) => <small key={flag} className={styles.flag}>{flag}</small>)}
+          <span className="sr-only">자세히 보기</span>
+        </button>
+        <span className={styles.rowActions}>{rowApproveButton(person)}{rowEntryButton(person)}<RowMenu name={person.name} items={rowItems(person)} /></span>
+      </li>
+    );
+  }
+  function personRow(person: Person) {
+    // 소속별 보기에서는 티켓 확인 거리를 상태 칸에 적는다: 소속 줄과 칸 수를 맞춘다.
+    const flags = [...rowFlags(person), ...(byCompany && ticketFilter ? [ticketReviewLabel(person.ticketReview)] : [])];
+    const under = byCompany ? groupWord(person) : identityOrg(person);
+    return (
+      <tr key={person.id} data-selected={effectiveIds.has(person.id) || undefined} data-open={toolsOpenId === person.id || undefined} onClick={(event) => openDetailsFromRow(event, person.id)}>
+        {canAssignGroup ? <td className={styles.pickColumn}><label className={styles.pick}>
+          <input type="checkbox" aria-label={`${person.name} 고르기`} checked={effectiveIds.has(person.id)} onChange={() => togglePerson(person.id)} />
+        </label></td> : null}
+        <td className={styles.who}>
+          <button type="button" data-roster-detail={person.id} aria-haspopup="dialog" onClick={() => openDetails(person.id)}><strong id={`roster-name-${person.id}`}>{person.name}</strong><span className="sr-only"> 자세히 보기</span></button>
+          {under ? <small>{under}</small> : null}
+        </td>
+        <td className={styles.phone}>{maskPhone(person.phone)}</td>
+        <td><StatusPill tone={statusTone(person.status)} dot>{statusLabel(person.status)}</StatusPill>{[...new Set(flags)].map((flag) => <small key={flag} className={styles.flag}>{flag}</small>)}</td>
+        <td className={styles.presence}>{presenceLabel(person)}</td>
+        {byCompany ? null : <>
+          {listFields.map((field) => <td key={field.id} className={styles.answerColumn}><span title={listAnswerText(person, field)}>{listAnswerText(person, field)}</span></td>)}
+          {ticketFilter ? <td className={styles.flag}>{ticketReviewLabel(person.ticketReview)}</td> : null}
+        </>}
+        <td className={styles.actionColumn}><span className={styles.rowActions}>{rowApproveButton(person)}{rowEntryButton(person)}<RowMenu name={person.name} items={rowItems(person)} /></span></td>
+      </tr>
+    );
+  }
 
   return (
     <ConsolePage
@@ -2333,9 +2373,11 @@ export default function ParticipantList({ eventId, publicBase = null, register =
           <div>
             <h2 id="participants-list-heading" className="sr-only" tabIndex={-1}>참가자 목록</h2>
             {totalPages > 1 ? <a className="skip-link" href="#roster-next-page" data-skip-to="roster-next-page" onClick={focusRosterPagination}>쪽 넘기기로 건너뛰기</a> : null}
-            {phoneView ? (
-              <>
-                {canAssignGroup ? (
+            {canGroup || (phoneView && canAssignGroup) ? (
+              <div className={styles.viewRow}>
+                {canGroup ? <Seg label="명단 보는 방법" value={byCompany ? "company" : "person"} onChange={(value) => setByCompany(value === "company")}
+                  options={[{ value: "person", name: "한 명씩" }, { value: "company", name: "소속별" }]} /> : null}
+                {phoneView && canAssignGroup && !byCompany ? (
                   <label className={styles.pickAll}>
                     <input type="checkbox" checked={pagePeople.length > 0 && pageSelectedCount === pagePeople.length}
                       ref={(input) => { if (input) input.indeterminate = pageSelectedCount > 0 && pageSelectedCount < pagePeople.length; }}
@@ -2343,25 +2385,14 @@ export default function ParticipantList({ eventId, publicBase = null, register =
                     이 쪽 {pagePeople.length}명 모두 고르기
                   </label>
                 ) : null}
-                <ul className={styles.cards}>
-                  {pagePeople.map((person) => {
-                    const answers = listFields.flatMap((field) => { const text = listAnswerText(person, field); return text === "—" ? [] : [`${field.label} ${text}`]; }).join(" · ");
-                    return (
-                      <li key={person.id} data-selected={effectiveIds.has(person.id) || undefined} onClick={(event) => openDetailsFromRow(event, person.id)}>
-                        {canAssignGroup ? <label className={styles.pick}><input type="checkbox" aria-label={`${person.name} 고르기`} checked={effectiveIds.has(person.id)} onChange={() => togglePerson(person.id)} /></label> : null}
-                        <button type="button" className={styles.card} data-roster-detail={person.id} aria-haspopup="dialog" onClick={() => openDetails(person.id)}>
-                          <span className={styles.cardTop}><strong id={`roster-name-${person.id}`}>{person.name}</strong><StatusPill tone={statusTone(person.status)} dot>{statusLabel(person.status)}</StatusPill></span>
-                          <small>{identityOrg(person)}{[phoneTailUnlessShown(person), presenceLabel(person)].filter(Boolean).map((fact) => <Fragment key={fact}>{"\u00a0· "}<span className={styles.oneLine}>{fact}</span></Fragment>)}</small>
-                          {answers ? <small className={styles.cardMore}>{answers}</small> : null}
-                          {[...new Set([...rowFlags(person), ...(ticketFilter ? [ticketReviewLabel(person.ticketReview)] : [])])].map((flag) => <small key={flag} className={styles.flag}>{flag}</small>)}
-                          <span className="sr-only">자세히 보기</span>
-                        </button>
-                        <span className={styles.rowActions}>{rowApproveButton(person)}{rowEntryButton(person)}<RowMenu name={person.name} items={rowItems(person)} /></span>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </>
+              </div>
+            ) : null}
+            {byCompany ? (
+              <CompanyRoster groups={pageCompanies} phone={phoneView} came={["LIVE", "ENDED", "ARCHIVED"].includes(stageKey)} picked={canAssignGroup ? effectiveIds : null}
+                isOpen={companyShown} onToggle={(key) => setCompanyOpen((current) => ({ ...current, [key]: !companyShown(key) }))}
+                onPick={selectPeople} renderPerson={phoneView ? personCard : personRow} />
+            ) : phoneView ? (
+              <ul className={styles.cards}>{pagePeople.map(personCard)}</ul>
             ) : (
               <div className={styles.tableWrap} tabIndex={0} role="region" aria-label="참가자 명단 표">
                 <table className={styles.table}>
@@ -2388,28 +2419,12 @@ export default function ParticipantList({ eventId, publicBase = null, register =
                     </tr>
                   </thead>
                   <tbody>
-                    {pagePeople.map((person) => (
-                      <tr key={person.id} data-selected={effectiveIds.has(person.id) || undefined} data-open={toolsOpenId === person.id || undefined} onClick={(event) => openDetailsFromRow(event, person.id)}>
-                        {canAssignGroup ? <td className={styles.pickColumn}><label className={styles.pick}>
-                          <input type="checkbox" aria-label={`${person.name} 고르기`} checked={effectiveIds.has(person.id)} onChange={() => togglePerson(person.id)} />
-                        </label></td> : null}
-                        <td className={styles.who}>
-                          <button type="button" data-roster-detail={person.id} aria-haspopup="dialog" onClick={() => openDetails(person.id)}><strong id={`roster-name-${person.id}`}>{person.name}</strong><span className="sr-only"> 자세히 보기</span></button>
-                          <small>{identityOrg(person)}</small>
-                        </td>
-                        <td className={styles.phone}>{maskPhone(person.phone)}</td>
-                        <td><StatusPill tone={statusTone(person.status)} dot>{statusLabel(person.status)}</StatusPill>{rowFlags(person).map((flag) => <small key={flag} className={styles.flag}>{flag}</small>)}</td>
-                        <td className={styles.presence}>{presenceLabel(person)}</td>
-                        {listFields.map((field) => <td key={field.id} className={styles.answerColumn}><span title={listAnswerText(person, field)}>{listAnswerText(person, field)}</span></td>)}
-                        {ticketFilter ? <td className={styles.flag}>{ticketReviewLabel(person.ticketReview)}</td> : null}
-                        <td className={styles.actionColumn}><span className={styles.rowActions}>{rowApproveButton(person)}{rowEntryButton(person)}<RowMenu name={person.name} items={rowItems(person)} /></span></td>
-                      </tr>
-                    ))}
+                    {pagePeople.map(personRow)}
                   </tbody>
                 </table>
               </div>
             )}
-            {totalPages > 1 ? <RosterPager from={pageStart} to={pageEnd} total={visiblePeople.length} page={safePage} pages={totalPages} onPage={showRosterPage} /> : null}
+            {totalPages > 1 ? <RosterPager from={pageStart} to={pageEnd} total={rowTotal} unit={byCompany ? "곳" : "명"} page={safePage} pages={totalPages} onPage={showRosterPage} /> : null}
           </div>
         ) : state.people.length ? (
           <ConsoleEmptyState
@@ -2460,7 +2475,7 @@ export default function ParticipantList({ eventId, publicBase = null, register =
               <ConsoleAvatar className={styles.sheetAvatar} name={selectedPerson.name} tone={avatarTone(selectedPerson.status)} size="lg" />
               <div className={styles.sheetWho}>
                 <h3>{selectedPerson.name}</h3>
-                <p>{sheetOrg(selectedPerson)}</p>
+                <p>{identityOrg(selectedPerson)}</p>
               </div>
               <StatusPill tone={statusTone(selectedPerson.status)} dot>{statusLabel(selectedPerson.status)}</StatusPill>
             </div>
@@ -2667,11 +2682,16 @@ export default function ParticipantList({ eventId, publicBase = null, register =
       {bulkCancelTargets ? <BulkCancelDialog key={`${eventId}-cancel`} eventId={eventId} targets={bulkCancelTargets} onClose={() => setBulkCancelTargets(null)} onRefresh={() => load(true)} onResolved={(ids) => {
         setSelectedIds((current) => current.filter((id) => !ids.includes(id))); setBulkCancelTargets(null); setNotice(`${many(ids.length, "명")}의 신청을 취소했습니다.`);
       }} /> : null}
-      {addOpen ? (
+      {addOpen && addCompany === "ask" ? (
+        <StepDialog stepKey="company" small question="소속이 있나요?" onClose={closeAdd}>
+          <StepChoice title="소속 있음" note={`회사·학교·단체를 ${companyCounts.size ? "고릅니다" : "적습니다"}`} icon={<BuildingIcon />} go flat data-choice="yes" onPress={() => answerCompany(true)} />
+          <StepChoice title="소속 없음" note="「없음」으로 등록합니다" icon={<PersonIcon />} go flat data-choice="no" onPress={() => answerCompany(false)} />
+        </StepDialog>
+      ) : addOpen ? (
         <ConsoleDialog
           title="참가자 추가"
           initialFocusRef={addNameRef}
-          description={reuseFrom ? `${reuseFrom}님의 이름과 소속만 가져왔습니다. 연락처를 적어 주세요.` : undefined}
+          onBack={addHasCompany === null || addUnconfirmed || addReady?.company.required ? undefined : () => { setAddError(null); setAddHasCompany(null); }}
           onClose={closeAdd}
           busy={addBusy}
           canClose={() => !addBusy}
@@ -2697,9 +2717,14 @@ export default function ParticipantList({ eventId, publicBase = null, register =
                     aria-invalid={addError?.field === "phone" || undefined} onChange={(event) => setAddDraft({ ...addDraft, phone: event.target.value })} />
                 </div>
                 <div>
-                  <FieldLabel htmlFor="participant-add-company" required={addReady?.company.required === true}>{addReady?.company.label ?? "소속"}</FieldLabel>
-                  <CompanyField id="participant-add-company" value={addDraft.company} counts={companyCounts} required={addReady?.company.required === true}
-                    invalid={addError?.field === "company"} onChange={(company) => setAddDraft({ ...addDraft, company })} />
+                  {addCompany === "none" ? <>
+                    <label htmlFor="participant-add-company">{addReady?.company.label ?? "소속"}</label>
+                    <input id="participant-add-company" type="text" readOnly className={styles.companyNone} value="없음" />
+                  </> : <>
+                    <FieldLabel htmlFor="participant-add-company" required>{addReady?.company.label ?? "소속"}</FieldLabel>
+                    <CompanyField id="participant-add-company" value={addDraft.company} counts={companyCounts} required
+                      invalid={addError?.field === "company"} onChange={(company) => setAddDraft({ ...addDraft, company })} />
+                  </>}
                 </div>
                 <div>
                   <FieldLabel htmlFor="participant-add-email" required={addReady?.email.required === true}>{addReady?.email.label ?? "이메일"}</FieldLabel>

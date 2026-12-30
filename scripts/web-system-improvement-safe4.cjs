@@ -1,7 +1,7 @@
 'use strict';
-const { openCreateSettings, chooseRadio, settleLayout, openSheetMoreMenu, settleConsoleLanding, startReportCreate, reportEditor } = require('./ui-journey-helpers.cjs');
-// Safe4 product audit: optional event format, row-reuse registration,
-// arbitrary period analysis, frozen-report A4/16:9 presentation.
+const { openCreateSettings, chooseRadio, settleLayout, settleConsoleLanding, startReportCreate, reportEditor } = require('./ui-journey-helpers.cjs');
+// Safe4 product audit: optional event format, arbitrary period analysis,
+// frozen-report A4/16:9 presentation.
 // Standalone main (parent runs it after the build); also exports
 // runSafe4Audit for reuse. Runtime URL is fixture.baseUrl, browser comes
 // from ./audit-browser.cjs (headless only), no build/run here.
@@ -15,12 +15,6 @@ const { openCreateSettings, chooseRadio, settleLayout, openSheetMoreMenu, settle
 //      online/hybrid): unspecified stays absent from the payload, '' clears,
 //      only the three lowercase kinds store; no feature/venue/URL side
 //      effects; duplicate copies the source setting.
-//   B. ParticipantList row reuse prefills ONLY name+company into the manual
-//      form; phone/email/consent/ticket/history/rewards/results/files never
-//      copy; dirty/uncertain forms are never overwritten (guard reopens the
-//      pending work); the new registration is marked and focus lands on the
-//      first empty required input; existing create command/receipt/duplicate
-//      checks and the selection scope are preserved; no new group field.
 //   C. EventOverview arbitrary from/to analysis reuses the fixed-bucket
 //      definitions (cancelled excluded, corrected excluded, per-participant
 //      IN dedupe, browser-local days); daily sums vs whole-period unique are
@@ -106,86 +100,6 @@ async function runSafe4Audit() {
     check('create navigates to the new event', Boolean(eventId) && eventId !== 'events');
     const created = (await f.harness.database.query(`SELECT payload FROM events WHERE id=$1`, [eventId])).rows[0].payload;
     check('creating without a format stores no format key', !Object.hasOwn(created, 'format'), Object.keys(created).filter((k) => /format/i.test(k)));
-
-    // ---- B. Row reuse prefills name+company only, guards dirty/uncertain.
-    await page.goto(`${f.baseUrl}/console/events/${f.eventId}/participants`);
-    await page.getByRole('button', { name: '참가자 추가', exact: true }).first().click();
-    await page.locator('#participant-add-name').fill('검증 재사용 원본');
-    await page.locator('#participant-add-phone').fill('01011112222');
-    await page.locator('#participant-add-company').fill('검증상사');
-    await page.getByRole('dialog', { name: '참가자 추가' }).getByRole('button', { name: '등록', exact: true }).click();
-    await page.getByText(/등록했습니다/, { exact: false }).first().waitFor();
-    // The desktop roster is a table; its row opens the participant detail, and the reuse action
-    // lives in that detail instead of the row.
-    const row = page.getByRole('row').filter({ hasText: '검증 재사용 원본' }).first();
-    const reuseFromRow = async () => {
-      await row.locator('button[data-roster-detail]').click();
-      // 「더 보기」 is inside the closed 「추가 관리」 disclosure, which a role query cannot see: find the sheet by its name instead.
-      const sheet = page.getByRole('dialog', { name: /^참가자 상세/ });
-      await openSheetMoreMenu(sheet);
-      await sheet.getByRole('button', { name: '이 정보로 새 참가자 등록', exact: true }).click();
-    };
-    await reuseFromRow();
-    check('reuse opens the manual form, not a new route', await page.locator('#participant-add-form').count() === 1);
-    check('reuse prefills only name and company', await page.locator('#participant-add-name').inputValue() === '검증 재사용 원본'
-      && await page.locator('#participant-add-company').inputValue() === '검증상사'
-      && await page.locator('#participant-add-phone').inputValue() === ''
-      && await page.locator('#participant-add-email').inputValue() === '');
-    check('reuse names the new registration instead of editing', /이름·소속을 가져왔습니다/.test(await page.getByRole('dialog', { name: '참가자 추가' }).innerText().catch(() => '')));
-    // The dialog focuses its first field, then reuse moves focus to the first empty required field; wait for the final stop.
-    await page.waitForFunction(() => document.activeElement && document.activeElement.id === 'participant-add-phone', null, { timeout: 5000 }).catch(() => {});
-    check('reuse focuses the first empty required input', await page.evaluate(() => document.activeElement && document.activeElement.id) === 'participant-add-phone');
-    await capture('safe4-reuse-prefill-1280');
-    // Reopened 2026-11-25 (참가자 상세 시트): 상세에서 연 등록 창을 닫으면 그 참가자의 상세 시트로 돌아온다. 시트를 닫아야 명단을 조작할 수 있다.
-    const returnToRoster = async (label) => {
-      await page.keyboard.press('Escape');
-      const sheet = page.getByRole('dialog', { name: '참가자 상세 · 검증 재사용 원본', exact: true });
-      await sheet.waitFor();
-      check(`${label}: closing the reused form returns to the source participant detail`, await page.locator('#participant-add-form:visible').count() === 0);
-      await sheet.getByRole('button', { name: '닫기', exact: true }).last().click();
-      await sheet.waitFor({ state: 'hidden' });
-    };
-    await returnToRoster('prefill');
-    // Dirty guard: typed content is never overwritten by another row.
-    await page.getByRole('button', { name: '참가자 추가', exact: true }).first().click();
-    await page.locator('#participant-add-name').fill('작성 중인 등록');
-    await page.locator('#participant-add-phone').fill('01033334444');
-    await page.keyboard.press('Escape');
-    await reuseFromRow();
-    check('dirty form is never overwritten by another row', await page.locator('#participant-add-name').inputValue() === '작성 중인 등록'
-      && await page.getByText(/작성 중인 새 등록 내용/, { exact: false }).count() > 0);
-    await capture('safe4-reuse-dirty-guard-1280');
-    await returnToRoster('dirty guard');
-    // Uncertain guard: committed-but-unseen create blocks reuse until the same retry.
-    let createLost = false;
-    await page.route('**/api/events/*/commands', async (route) => {
-      const body = route.request().postDataJSON();
-      if (route.request().method() !== 'POST' || body?.command !== 'participant.create' || createLost) return route.continue();
-      const actual = await route.fetch();
-      assert.ok(actual.ok(), `participant create did not commit before loss: ${actual.status()}`);
-      createLost = true;
-      await route.fulfill({ status: 502, json: { error: '합성 등록 응답 유실' } });
-    });
-    await page.getByRole('button', { name: '참가자 추가', exact: true }).first().click();
-    await page.locator('#participant-add-name').fill('검증 유실 등록');
-    await page.locator('#participant-add-phone').fill('01055556666');
-    await page.getByRole('dialog', { name: '참가자 추가' }).getByRole('button', { name: '등록', exact: true }).click();
-    await page.getByText(/같은 내용으로 다시 시도/, { exact: false }).first().waitFor();
-    await page.keyboard.press('Escape');
-    await reuseFromRow();
-    check('uncertain create reopens its pending form instead of forking', await page.locator('#participant-add-name').inputValue() === '검증 유실 등록'
-      && await page.getByText(/결과 미확인인 등록/, { exact: false }).count() > 0);
-    await page.unroute('**/api/events/*/commands');
-    await page.getByRole('dialog', { name: '참가자 추가' }).getByRole('button', { name: /같은 내용으로 다시 시도|등록/, exact: false }).first().click();
-    await page.getByText(/등록했습니다/, { exact: false }).first().waitFor();
-    const dupes = (await f.harness.database.query(
-      `SELECT count(*)::int AS n FROM event_workspaces w, jsonb_to_recordset(w.payload->'participants') AS p(name text, phone text) WHERE w.event_id=$1 AND p.name='검증 유실 등록'`, [f.eventId])).rows[0];
-    check('same-key retry creates exactly once', dupes.n === 1, dupes);
-    await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto(`${f.baseUrl}/console/events/${f.eventId}/participants`);
-    await capture('safe4-reuse-390');
-    await inspect('safe4-reuse-390');
-    await page.setViewportSize({ width: 1280, height: 900 });
 
     // ---- C. Arbitrary period analysis reuses the fixed-bucket definitions.
     await page.goto(`${f.baseUrl}/console/events/${f.eventId}/analysis`);

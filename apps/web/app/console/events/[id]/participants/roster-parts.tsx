@@ -83,11 +83,11 @@ export function SelectionBar({ count, scope, notes, phone, actions, all, onClear
   );
 }
 
-/** 25명씩 넘겨 본다. */
-export function RosterPager({ from, to, total, page, pages, onPage }: { from: number; to: number; total: number; page: number; pages: number; onPage: (page: number) => void }) {
+/** 25명씩(소속별로 볼 때는 25곳씩) 넘겨 본다. */
+export function RosterPager({ from, to, total, unit = "명", page, pages, onPage }: { from: number; to: number; total: number; unit?: "명" | "곳"; page: number; pages: number; onPage: (page: number) => void }) {
   return (
     <nav aria-label="참가자 목록 쪽" className={styles.pager}>
-      <span role="status" id="roster-page-position">{`${from}–${to} / ${many(total, "명")}`}</span>
+      <span role="status" id="roster-page-position">{`${from}–${to} / ${many(total, unit)}`}</span>
       <span>
         <ProductButton type="button" id="roster-previous-page" variant="secondary" disabled={page <= 1} onClick={() => onPage(page - 1)}>이전</ProductButton>
         <span className={styles.pagerNow}><span className="sr-only">지금 </span>{page} / {pages}<span className="sr-only">쪽</span></span>

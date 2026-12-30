@@ -73,7 +73,7 @@ const view = (patch) => {
   const primary = sheetPrimaryAction(input);
   return { primary, primaryReason: sheetPrimaryReason(primary, input.presenceUnknown), ...participantSheetWrites({ ...input, primary }) };
 };
-const WRITES = ['showEdit', 'showMessage', 'showReward', 'showReissue', 'showStatusSelect', 'showReviewedExit', 'showCancellationConflict', 'showReuse', 'showReconcileRow', 'showErase'];
+const WRITES = ['showEdit', 'showMessage', 'showReward', 'showReissue', 'showStatusSelect', 'showReviewedExit', 'showCancellationConflict', 'showReconcileRow', 'showErase'];
 const noWrites = { canMutateStatus: false, canReviewExit: false, canEditParticipant: false, canReissueTicket: false, canResolveCancellationConflict: false, canEraseParticipant: false, canRewardHere: false, canMessage: false };
 
 test('drawer fixture 1: APPROVED and inside has no entry button and no primary', () => {
@@ -162,7 +162,7 @@ test('roster sheet wires the decision and the hairline list with every action in
   assert.match(list, /sheetAction === "reconcile"/u);
   assert.match(list, /readPersonRewards\(workspace\.rewards\)/u, 'the reward list reads the bootstrap rewards, no new server read');
   assert.doesNotMatch(list, /selectedPerson\.ticketReview === "cancelled"\} aria-describedby/u, 'no disabled reissue branch for a conflicted ticket');
-  for (const label of ['확인 후 퇴장 기록', '신청 취소 기록 확인', '이 정보로 새 참가자 등록']) {
+  for (const label of ['확인 후 퇴장 기록', '신청 취소 기록 확인']) {
     assert.ok(list.indexOf(`label: "${label}"`) >= 0, `${label} is offered`);
   }
   assert.doesNotMatch(css, /grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\);[^}]*\n\.detailActions >/u);

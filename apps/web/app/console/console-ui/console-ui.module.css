@@ -689,7 +689,7 @@
   position: sticky; top: 0; z-index: 2; display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s3);
   margin-inline: calc(-1 * var(--s5)); padding: var(--s5) var(--s5) var(--s2); background: var(--paper);
 }
-.dialogTop > h2 { min-width: 0; font-size: var(--text-xl); font-weight: var(--fw-heavy); letter-spacing: var(--ls-heading); line-height: 30px; }
+.dialogTop > h2 { flex: 1; min-width: 0; font-size: var(--text-xl); font-weight: var(--fw-heavy); letter-spacing: var(--ls-heading); line-height: 30px; }
 .framedPanel > :global(.dialog-actions) {
   position: sticky; bottom: 0; z-index: 2; align-items: center;
   margin: auto calc(-1 * var(--s5)) 0; padding: var(--s3) var(--s5) var(--s5); background: var(--paper);
@@ -708,6 +708,8 @@
 .dialogClose:hover:not(:disabled) { background: var(--chip-neutral); color: var(--ink); }
 .dialogClose:disabled { cursor: default; opacity: 0.5; }
 .dialogClose svg { width: 24px; height: 24px; }
+/* 이어진 창의 ‹. 제목과 함께 창의 왼쪽 선에 맞춘다. */
+.dialogBack { margin: -7px calc(-1 * var(--s2)) -7px -10px; }
 
 /* Stage: a full-view modal on a dark scrim for previews. The title row is
    visually hidden by the caller's own header; content fills the viewport. */
@@ -767,8 +769,8 @@
 }
 
 /* The next question of the same flow: the popup is already there, so nothing fades or rises again. */
-:global(.dialog-backdrop).stepsBackdrop[data-continued],
-:global(.dialog-backdrop).stepsBackdrop[data-continued] > .stepsPanel {
+:global(.dialog-backdrop):is(.stepsBackdrop, .framedBackdrop)[data-continued],
+:global(.dialog-backdrop)[data-continued] > :is(.stepsPanel, .framedPanel) {
   animation: none;
 }
 

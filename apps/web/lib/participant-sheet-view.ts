@@ -33,7 +33,6 @@ export type SheetWrites = {
   showStatusSelect: boolean;
   showReviewedExit: boolean;
   showCancellationConflict: boolean;
-  showReuse: boolean;
   /** 주 행동이 출입 상태 확인이 아닐 때 추가 관리 줄로 남는 같은 행동. */
   showReconcileRow: boolean;
   showErase: boolean;
@@ -57,7 +56,6 @@ export function participantSheetWrites(input: SheetWritesInput): SheetWrites {
     showReviewedExit: live && input.canReviewExit && input.inside,
     showCancellationConflict: live && input.canResolveCancellationConflict && !input.participantsLocked
       && Boolean(input.cancellationConflictReview) && conflict,
-    showReuse: live && input.canMutateStatus,
     showReconcileRow: live && input.primary !== "reconcile" && input.canReviewExit && input.attendanceReview,
     showErase: live && input.canEraseParticipant && !blockedInside,
   };

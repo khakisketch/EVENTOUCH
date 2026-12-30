@@ -17,30 +17,10 @@ function read(rel) {
   return fs.readFileSync(path.join(WEB, rel), 'utf8');
 }
 
-test('web-participant-row-reuse-prefills-name-company-only-and-guards-dirty-forms', () => {
+test('web-participant-create-keeps-one-request-until-its-outcome-is-known', () => {
   const list = read('app/console/events/[id]/participants/ParticipantList.tsx');
-  // One explicit per-row action, gated by the existing roster write gate.
-  assert.match(list, /이 정보로 새 참가자 등록/);
-  // The inspector owns the action now; the same selected participant is
-  // passed and the function's copy/guard contract is unchanged.
-  assert.match(list, /reuseForNewRegistration\(selectedPerson\)/);
-  assert.match(list, /if \(!canMutateStatus\) return;/);
-  // Only name + company travel; contact/consent/ticket/attendance/reward
-  // history/results/files are never copied from the row.
-  const reuseStart = list.indexOf('function reuseForNewRegistration');
-  const reuseEnd = list.indexOf('const [addBusy, setAddBusy]', reuseStart);
-  const reuse = list.slice(reuseStart, reuseEnd === -1 ? undefined : reuseEnd);
-  assert.match(reuse, /name: person\.name, phone: "", company: person\.company, email: "", registrationType: addDefaultType/);
-  assert.doesNotMatch(reuse, /person\.phone|person\.email|consent|ticket|everIn|reward/i);
-  // Dirty or outcome-unknown forms are never overwritten: the guard reopens
-  // the pending work with its receipt intact instead of replacing it.
-  assert.match(reuse, /addBusy \|\| pendingAddRef\.current !== null/);
-  assert.match(reuse, /if \(addDirty\) \{/);
-  assert.match(reuse, /결과 미확인인 등록이 있습니다/);
-  assert.match(reuse, /작성 중인 새 등록 내용이 있습니다/);
-  // New-registration marking and exact focus on the first empty input.
-  assert.match(reuse, /setReuseFrom\(person\.name\)/);
-  assert.match(reuse, /getElementById\("participant-add-phone"\)\?\.focus/);
+  // Owner 2026-12-30: "무슨 말인지 모르겠어". 「참가자 추가」 does the same job, so the details carry no second way to register.
+  assert.doesNotMatch(list, /이 정보로 새 참가자 등록|reuseForNewRegistration|setReuseFrom/);
   // Scoped bootstrap denials name the permission problem (an unassigned
   // identity sees this, not a blind retry promise): 403/404 read as
   // missing-or-forbidden while other failures keep the retryable copy.
