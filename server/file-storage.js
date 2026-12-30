@@ -47,9 +47,11 @@ function createFileStorage({ storageDir, env = process.env } = {}) {
       const stat = await handle.stat();
       if (!stat.isFile() || stat.size !== Number(size)) throw missing();
       return handle;
-    } catch {
+    } catch (error) {
       await handle?.close().catch(()=>{});
-      throw missing();
+      // Only an object that is absent or not a plain file is "not found". A disk that cannot be read is the server's trouble: said so, and logged.
+      if (error.status === 404 || ['ENOENT','ENOTDIR','EISDIR','ELOOP'].includes(error.code)) throw missing();
+      throw unavailable();
     }
   }
   async function inspect(key,size) { const handle = await open(key,size); await handle.close(); }
