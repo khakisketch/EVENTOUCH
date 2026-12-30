@@ -61,7 +61,7 @@ export default function EntryDownload({ eventId, eventName, workspace, span, wor
       sub={[words, pick.key === "all" ? "" : pick.title].filter(Boolean).join(" · ")} busy={busy} error={error} onClose={onClose} onBack={picks.length > 1 ? () => { setPick(null); setHistory(null); setError(""); } : undefined}
       primary={history ? (total ? { label: "엑셀로 받기", onPress: () => void save("xlsx") } : { label: "확인", onPress: onClose }) : { label: error ? "다시 불러오기" : "엑셀로 받기", disabled: !error, onPress: () => { setError(""); setAgain((value) => value + 1); } }}
       link={total ? { label: "CSV로 받기", onPress: () => void save("csv") } : undefined}>
-      {refused?.count ? <StepNote>{`처리되지 못한 스캔 ${refused.count.toLocaleString("ko-KR")}건도 까닭과 함께 들어갑니다. ${refused.words}`}</StepNote> : null}
+      {refused?.count ? <StepNote>{`처리되지 못한 스캔 ${refused.count.toLocaleString("ko-KR")}건도 이유와 함께 들어갑니다. ${refused.words}`}</StepNote> : null}
       {history?.truncated ? <StepNote>기록이 너무 많아 일부만 담깁니다. 기간을 나누어 받아 주세요.</StepNote> : null}
       {history && !total ? <StepNote>이 기간에 찍힌 기록이 없습니다. 화면에서 다른 기간을 골라 보세요.</StepNote> : null}
     </StepDialog>

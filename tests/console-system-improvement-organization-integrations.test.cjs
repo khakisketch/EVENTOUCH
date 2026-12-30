@@ -95,19 +95,17 @@ test('without a connection nothing goes out now, and a new organization can only
 test('parseOrgIntegrations treats unknown shapes as disconnected', () => {
   assert.deepEqual(
     parseOrgIntegrations({ connected: true, sender: '010-1234-5678', provider: 'solapi', alimtalkReady: true }),
-    { connected: true, sender: '010-1234-5678', provider: 'solapi', orgIsolated: false }
+    { connected: true, sender: '010-1234-5678', provider: 'solapi', alimtalkReady: true, orgIsolated: false }
   );
   assert.deepEqual(
     parseOrgIntegrations({ connected: false, sender: null }),
-    { connected: false, sender: '', provider: '', orgIsolated: false }
+    { connected: false, sender: '', provider: '', alimtalkReady: false, orgIsolated: false }
   );
   assert.deepEqual(
     parseOrgIntegrations({ connected: false, sender: null, orgIsolated: true }),
-    { connected: false, sender: '', provider: '', orgIsolated: true }
+    { connected: false, sender: '', provider: '', alimtalkReady: false, orgIsolated: true }
   );
-  assert.deepEqual(parseOrgIntegrations(null), { connected: false, sender: '', provider: '', orgIsolated: false });
-  assert.deepEqual(parseOrgIntegrations('solapi'), { connected: false, sender: '', provider: '', orgIsolated: false });
-  assert.deepEqual(parseOrgIntegrations([]), { connected: false, sender: '', provider: '', orgIsolated: false });
+  for (const odd of [null, 'solapi', []]) assert.deepEqual(parseOrgIntegrations(odd), { connected: false, sender: '', provider: '', alimtalkReady: false, orgIsolated: false });
   // A truthy non-true connected never upgrades the display.
   assert.equal(parseOrgIntegrations({ connected: 'yes' }).connected, false);
 });

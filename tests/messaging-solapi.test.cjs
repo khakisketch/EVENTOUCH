@@ -338,6 +338,22 @@ test('a-campaign-where-every-recipient-is-invalid-is-not-submitted', async () =>
   assert.equal(mock.requests.filter((r) => r.path.includes('send-many')).length, 0);
 });
 
+test('a-refusal-made-before-the-provider-says-why-in-plain-words', async () => {
+  mock.reset();
+  const kakao = { participantId: 'p1', channel: 'ALIMTALK', to: '01011112222', text: '안내', templateId: 'KA1' };
+  const without = await solapi.createSolapiProvider(config({ host, kakaoPfId: '' })).sendBatch([kakao]);
+  assert.deepEqual([without.reason, without.rejected[0].error], ['ALL_REJECTED', '카카오 채널이 연결되지 않았습니다']);
+  const { rejected } = await solapi.createSolapiProvider(config({ host })).sendBatch([
+    { participantId: 'p1', channel: 'SMS', to: '', text: '안내' },
+    { participantId: 'p2', channel: 'VOICE', to: '01011112222', text: '안내' },
+    { participantId: 'p3', channel: 'MMS', to: '01011112222', text: '안내' },
+    { participantId: 'p4', channel: 'SMS', to: '01011112222', text: '가'.repeat(1001) },
+  ]);
+  assert.deepEqual(rejected.map((one) => one.reason), ['NO_RECIPIENT', 'UNSUPPORTED_CHANNEL', 'MMS_IMAGE_REQUIRED', 'TOO_LONG']);
+  for (const one of rejected) assert.match(one.error, /[가-힣]/u, one.reason);
+  assert.equal(mock.requests.length, 0);
+});
+
 test('rate-limiting-is-reported-distinctly-so-it-can-be-retried', async () => {
   mock.reset();
   mock.setSendStatus(429);

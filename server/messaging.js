@@ -503,6 +503,11 @@ async function dispatchCampaignBatch(database, provider, dispatch, { now = new D
       delivery.at = now;
     }
 
+    const refused = [...byParticipant.values()].map((outcome) => (outcome.accepted ? '' : outcome.reason));
+    if (refused.includes('ALIMTALK_NOT_CONFIGURED')) message.alimtalkChannelMissing = true;
+    const tooLong = refused.filter((reason) => reason === 'TOO_LONG').length;
+    if (tooLong) message.personalizedTextTooLongCount = tooLong;
+
     message.providerGroupId = (batchResult && batchResult.groupId) || null;
     message.dispatchedAt = now;
     message.acceptedCount = accepted;

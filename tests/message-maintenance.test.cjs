@@ -261,6 +261,16 @@ test('existing and explicitly manual reservations are never auto-enqueued', asyn
   assert.equal(db.message('e-1', 'auto').status, 'SENDING');
 });
 
+test('an automatic alimtalk stays reserved until the kakao channel is connected', async () => {
+  const { enqueueDueScheduled } = require('../server/message-maintenance');
+  const db = makeMemoryDb({ 'e-1': workspaceWith([campaign({ channel: 'ALIMTALK', smsFallback: false, scheduleMode: 'AUTO', solapiTemplateId: 'KA1' })]) });
+  const run = (alimtalkReady) => enqueueDueScheduled(db, { now: NOW_ISO, eventIds: ['e-1'], providerKind: 'solapi', alimtalkReady });
+  assert.deepEqual((await run(false)).skippedDue, [{ messageId: 'msg-1', reason: 'ALIMTALK_NOT_CONNECTED' }]);
+  assert.deepEqual([db.message().status, db.outboxSize()], ['SCHEDULED', 0], 'nothing is spent on a send that cannot go out');
+  assert.equal((await run(true)).enqueued, 1);
+  assert.equal(db.message().status, 'SENDING');
+});
+
 test('automatic reservation with an invalid time is never sent', async () => {
   for (const scheduled of ['', '2026-10-23T09:00', '2026-02-30T09:00:00+09:00']) {
     const db = makeMemoryDb({ 'e-1': workspaceWith([campaign({ scheduled })]) });

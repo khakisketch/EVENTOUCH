@@ -250,7 +250,7 @@ export default function MessagingWorkspace({ eventId }: { eventId: string }) {
         late={locked ? [] : state.campaigns.filter((campaign) => isOverdue(campaign, nowMs) && (campaign.simulate || campaign.scheduleMode !== "AUTO"))} />
       {open && !sending ? (
         <SentDetail key={open.id} campaign={open} eventId={eventId} event={{ name: state.eventName, date: state.eventDate, ...state.eventMeta }} everyone={everyone} input={inputOf(open)} busyAction={work.busy}
-          autoReady={scheduleModeDefault(state.messageSchedule, state.integrations.connected) === "AUTO"} observedAt={state.messageSchedule?.observedAt ?? ""} canFix={canFix(editAnswers(open, state), state)}
+          autoReady={scheduleModeDefault(state.messageSchedule, state.integrations.connected) === "AUTO"} alimtalkReady={state.integrations.alimtalkReady} observedAt={state.messageSchedule?.observedAt ?? ""} canFix={canFix(editAnswers(open, state), state)}
           notice={told && told.tone !== "danger" ? { message: told.text, kind: told.tone } : null} problem={told?.tone === "danger" ? told.text : null} ask={ask(open)} check={work.check}
           onClose={() => { focusRow.current = open.id; show(""); }} onRefresh={() => void refresh()}
           onStage={(kind) => { setTold(null); setAsking({ id: open.id, kind }); }} onCancelAsk={() => setAsking(null)}

@@ -300,6 +300,7 @@
 
 .choice[data-still],
 .choice[data-still]:hover:not(:disabled) {
+  border-color: transparent;
   background: transparent;
   cursor: default;
 }

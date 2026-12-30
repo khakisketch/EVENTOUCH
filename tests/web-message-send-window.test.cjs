@@ -113,6 +113,41 @@ test('발송 연결이 끊긴 동안 실제 예약을 「지금」으로 바꿔 
   } finally { await cut.close(); }
 });
 
+test('카카오 채널이 없으면 첫 질문에서 알리고 연결하러 갈 수 있다', async () => {
+  const place = world({ integrations: { alimtalkReady: false } });
+  const app = await open({ kind: 'new' }, { place });
+  try {
+    const kakao = app.box.querySelector('[data-choice="ALIMTALK"]');
+    assert.deepEqual([kakao.disabled, app.box.querySelector('[data-choice="SMS"]').disabled], [true, false]);
+    assert.match(kakao.textContent, /카카오 채널을 연결해야 보낼 수 있습니다/);
+    await app.press('카카오 채널 연결하기');
+    assert.deepEqual(app.went, [['connect']]);
+  } finally { await app.close(); }
+  // 템플릿에서 바로 온 알림톡도 다 답한 뒤가 아니라 첫 질문에서 안다.
+  const from = await open({ kind: 'template', id: 'guide' }, { place });
+  try { assert.match(from.says(), /카카오 채널이 연결되지 않아 알림톡을 보낼 수 없습니다/); } finally { await from.close(); }
+});
+
+test('보내지 못했으면 그 자리에서 이유를 말하고 「자세히 보기」로 잇는다', async () => {
+  const place = world();
+  const { run } = place;
+  // 받아 간 뒤에 모두 거절된 것처럼 답한다.
+  place.run = async (...args) => {
+    const { status, body } = await run(...args);
+    const message = { ...body.message, status: 'FAILED', providerKind: 'solapi', acceptedCount: 0, deliveries: body.message.deliveries.map((one) => ({ ...one, status: 'FAILED', error: '없는 번호입니다' })) };
+    return { status, body: { ...body, message } };
+  };
+  const app = await open({ kind: 'template', id: 'basic-entry' }, { place });
+  try {
+    await app.pick('approved'); await app.pick('now');
+    await app.settle(400); await app.press('보내기'); await app.settle();
+    assert.equal(app.asks(), '보내지 못했습니다');
+    assert.match(app.says(), /없는 번호입니다\./);
+    await app.press('자세히 보기');
+    assert.deepEqual(app.went.at(-1), ['close', { id: place.workspace.messages[0].id, look: true }]);
+  } finally { await app.close(); }
+});
+
 test('예약을 바꾸는 도중에 화면을 떠나도 새 예약까지 끝낸다', async () => {
   const { place, id } = await booked('SMS', 'basic-reminder');
   const turn = later();

@@ -118,7 +118,7 @@ function foreignOrgSkipped(eventId, messageId, reason) {
 // rows, one event transaction at a time. Guards are shared with
 // message.retry (dueScheduleGuards in server/commands/content-results.js),
 // not mirrored.
-async function enqueueDueScheduled(database, { now, limit, eventIds, cursor, providerKind } = {}) {
+async function enqueueDueScheduled(database, { now, limit, eventIds, cursor, providerKind, alimtalkReady } = {}) {
   const explicit = Array.isArray(eventIds) && eventIds.length;
   const batchLimit = Math.max(1, Math.min(Number(limit) || DEFAULT_BATCH_LIMIT, 500));
   const afterId = !explicit && cursor && typeof cursor.afterId === 'string' ? cursor.afterId : '';
@@ -160,7 +160,7 @@ async function enqueueDueScheduled(database, { now, limit, eventIds, cursor, pro
         // (EVENTOUCH_PUBLIC_URL is the shared front origin for all orgs;
         // only the provider credentials are legacy-bound.)
         const event = typeof locked.rows[0].event_payload === 'string' ? JSON.parse(locked.rows[0].event_payload) : locked.rows[0].event_payload;
-        let guard = dueScheduleGuards(message, workspace, { now: Date.parse(now), event, providerKind });
+        let guard = dueScheduleGuards(message, workspace, { now: Date.parse(now), event, providerKind, alimtalkReady });
         if (guard && guard.reason === 'NOT_DUE') continue;
         if (!guard && Date.parse(now) - explicitScheduleInstant(message.scheduled) > LATE_LIMIT_MS) guard = { reason: 'TOO_LATE' };
         if (String(event?.stage || '').toUpperCase() === 'ARCHIVED') guard = { reason: 'EVENT_ARCHIVED' };
@@ -272,7 +272,7 @@ async function runMessageMaintenance(database, provider, options = {}) {
   if (autoSendDue) {
     // 자동 안내 규칙이 켜진 행사에서 즉시 실행 예약(AUTO)을 만든다. 발송은 바로 아래 같은 경로가 한다.
     autoNotices = await materializeAutoNotices(database, { now, limit, providerKind: provider?.state?.provider });
-    const queued = await enqueueDueScheduled(database, { now, limit, eventIds: options.eventIds, cursor: options.cursor, providerKind: provider?.state?.provider });
+    const queued = await enqueueDueScheduled(database, { now, limit, eventIds: options.eventIds, cursor: options.cursor, providerKind: provider?.state?.provider, alimtalkReady: provider?.state?.alimtalkReady });
     enqueued = queued.enqueued;
     duePending = queued.duePending;
     skippedDue = queued.skippedDue;

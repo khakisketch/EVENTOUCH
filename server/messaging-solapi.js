@@ -43,6 +43,17 @@ const SUBJECT_MAX_BYTES = 40;
 // Reasons a message can be rejected before it is ever registered.
 const MESSAGE_TYPES = new Set(['SMS', 'LMS', 'MMS', 'ALIMTALK']);
 
+// A refusal made here never reaches the provider, so nobody else writes the
+// reason down: the history only said 「접수가 거부되었습니다」 and the operator
+// could not tell what to fix (owner 2026-12-30).
+const REFUSALS = {
+  NO_RECIPIENT: '연락처가 없습니다',
+  TOO_LONG: '보낼 수 있는 길이를 넘었습니다',
+  UNSUPPORTED_CHANNEL: '이 방법으로는 보낼 수 없습니다',
+  MMS_IMAGE_REQUIRED: '함께 보낼 사진이 없습니다',
+  ALIMTALK_NOT_CONFIGURED: '카카오 채널이 연결되지 않았습니다',
+};
+
 // MMS carries a photo: Solapi documents JPG up to 200KB with text up to
 // 2000 bytes. PNG/WebP uploads are rejected here rather than charged and
 // failed provider-side, where the error would be harder to act on.
@@ -65,8 +76,8 @@ function providerConfig(env = process.env) {
     // cannot authenticate, and treating that as "connected" would mark
     // campaigns as sent while nothing could leave the server.
     configured: Boolean(apiKey && apiSecret && sender),
-    // Alimtalk additionally needs a channel; without it those sends fall back
-    // to plain text rather than failing.
+    // Alimtalk additionally needs a channel; without it those sends are stopped
+    // before anything is recorded (alimtalkChannelGuard in content-results.js).
     kakaoReady: Boolean(apiKey && apiSecret && sender && kakaoPfId),
   };
 }
@@ -298,7 +309,7 @@ function createSolapiProvider(config, { fetchImpl = globalThis.fetch, timeoutMs 
 
     for (const item of batch) {
       const built = buildMessage(item);
-      if (built.error) rejected.push({ participantId: item.participantId, reason: built.error, bytes: built.bytes, ...(built.field ? { field: built.field } : {}) });
+      if (built.error) rejected.push({ participantId: item.participantId, reason: built.error, error: REFUSALS[built.error], bytes: built.bytes, ...(built.field ? { field: built.field } : {}) });
       else {
         if (submissionId) built.message.customFields = { eventouchSubmissionId: submissionId };
         messages.push({ ...built, participantId: item.participantId });

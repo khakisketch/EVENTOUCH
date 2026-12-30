@@ -1,6 +1,6 @@
 'use strict';
 
-// 보낸 내역(owner 2026-12-30, 시안 1안)의 규칙을 실제 모듈로 돌려 본다: 두 묶음과 차례, 줄에 보일 말, 줄을 눌렀을 때의 한 문장·까닭·사람별 결과.
+// 보낸 내역(owner 2026-12-30, 시안 1안)의 규칙을 실제 모듈로 돌려 본다: 두 묶음과 차례, 줄에 보일 말, 줄을 눌렀을 때의 한 문장·이유·사람별 결과.
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -28,7 +28,7 @@ const row = (campaign, more, everyone = ALL) => sent.sentRow(campaign, input(mor
 const label = (campaign, more) => row(campaign, more).pill.label;
 const look = (more = {}) => ({ nowMs: NOW, blocked: undefined, autoReady: true, everyone: ALL, editable: true, ...more });
 const story = (campaign, more) => sent.sentStory(campaign, look(more));
-const notes = (campaign, more = {}) => sent.sentNotes(campaign, { nowMs: NOW, blocked: undefined, reloadable: true, ...more });
+const notes = (campaign, more = {}) => sent.sentNotes(campaign, { nowMs: NOW, blocked: undefined, reloadable: true, alimtalkReady: true, ...more });
 const list = (campaigns, view = {}, blocked = new Map()) => sent.sentListing(campaigns, { ...sent.SENT_VIEW, ...view }, NOW, blocked);
 const ids = (campaigns) => campaigns.map((one) => one.id);
 
@@ -145,6 +145,27 @@ test('보낼 수 없는 까닭과 할 일을 덧붙인다', () => {
   assert.match(notes(letters, { reloadable: false })[0].text, /발송 업체에서 먼저 확인/);
 });
 
+test('못 보낸 이유가 하나면 결과 바로 아래에 적고, 무엇을 하면 되는지 말한다', () => {
+  const all = (error, more = {}) => record('x', 'FAILED', { dispatchedAt: '2026-12-28T05:00:00.000Z', deliveries: people.map((name, index) => ({ participantId: `p${index}`, name, status: 'FAILED', error: Array.isArray(error) ? error[index] : error })), ...more });
+  const facts = (campaign) => sent.sentWords(campaign, look()).facts.map((one) => `${one.label}: ${one.value}`);
+  const answer = (campaign) => sent.sentAnswer(campaign).text;
+  const gone = all('없는 번호입니다');
+  assert.deepEqual([facts(gone).slice(1), answer(gone)], [['결과: 3명 모두에게 도착하지 못했습니다.', '이유: 없는 번호입니다'], '없는 번호입니다.']);
+  const mixed = all(['없는 번호입니다', '차단한 번호입니다', '없는 번호입니다']);
+  assert.deepEqual([facts(mixed).length, answer(mixed)], [2, '누구에게 왜 못 보냈는지 확인해 주세요.'], '사람마다 다르면 이름 옆에 적는다');
+  assert.deepEqual([facts(all('')).length, facts(HALF).length], [2, 2], '모르는 이유와 일부의 이유를 모두의 이유처럼 말하지 않는다');
+  // 카카오 채널이 없어 서버가 멈춘 것. 2026-12-30 전의 기록에는 「접수가 거부되었습니다」만 남아 있다.
+  const old = all('접수가 거부되었습니다', { channel: 'ALIMTALK', acceptedCount: 0 });
+  for (const one of [old, record('x', 'FAILED', { channel: 'ALIMTALK', alimtalkChannelMissing: true })]) {
+    assert.deepEqual([story(one), facts(one)[2], answer(one)], ['아무에게도 보내지 않았습니다.', '이유: 카카오 채널이 연결되지 않았습니다', '카카오 채널이 연결되지 않았습니다.']);
+    assert.match(facts(one)[1], /^보내려고 한 때: /);
+    assert.deepEqual(notes(one).map((note) => [note.link, note.text]), [[undefined, '지금은 카카오 채널이 연결되어 있습니다. 「이 내용으로 새로 보내기」를 눌러 주세요.']]);
+    assert.deepEqual(notes(one, { alimtalkReady: false }).map((note) => note.link), ['connect']);
+  }
+  assert.equal(all('접수가 거부되었습니다').alimtalkChannelMissing, false, '문자는 카카오 채널과 상관없다');
+  assert.deepEqual(notes(AUTO, { blocked: { reason: 'ALIMTALK_NOT_CONNECTED', missing: 0 } }).map((note) => [note.link, /카카오 채널이 연결되지 않아/.test(note.text)]), [['connect', true]]);
+});
+
 test('실패한 사람이 먼저 나오고, 서버가 멈춘 것은 실패라고 하지 않는다', () => {
   assert.deepEqual(sent.sentPeople(HALF, NOW).map((one) => [one.name, one.pill.label, one.why]), [['임도윤', '실패', '없는 번호'], ['황다은', '도착 확인 중', ''], ['강수아', '도착', '']]);
   assert.deepEqual(sent.sentPeople(SOON, NOW).map((one) => one.pill), [null, null, null], '아직 보내지 않은 예약은 이름만');
@@ -210,7 +231,7 @@ test('문구는 사람 말로 보인다: 첫 사람의 이름과 모두에게 �
 });
 
 test('열린 창에서 「지금 보내기」를 누른 답은 결과가 바뀐 뒤에도 맞는 말이다', () => {
-  const press = (more) => sent.pressedAnswer({ status: 'SENDING', simulate: false, scheduleMode: '', submissionUnconfirmed: false, recipientChangeCount: 0, genericTransport: false, ...more });
+  const press = (more) => sent.pressedAnswer(record('x', 'SENDING', more));
   assert.deepEqual(press({}), { text: '보냈습니다. 도착했는지는 아래 「결과」에 나옵니다.', ok: true });
   assert.deepEqual(press({ genericTransport: true }), { text: '보냈습니다. 이 연결에서는 실제로 도착했는지 알 수 없습니다.', ok: true });
   assert.deepEqual(press({ status: 'SIMULATED', simulate: true }), { text: '연습 기록을 남겼습니다. 참가자에게는 가지 않았습니다.', ok: true });

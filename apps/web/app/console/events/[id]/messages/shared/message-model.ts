@@ -71,6 +71,8 @@ type Campaign = {
   ticketLinkProblemCount: number;
   ticketLinkProblemUnknown: boolean;
   alimtalkUnsupported: boolean;
+  /** 카카오 채널이 연결되지 않아 서버가 보내기 전에 멈췄다. */
+  alimtalkChannelMissing: boolean;
   mmsUnsupported: boolean;
   personalizedTextTooLongCount: number;
   smsTextProblemCount: number;
@@ -103,7 +105,7 @@ type ReadyState = {
   stage: string;
   canManage: boolean;
   canWriteMessages: boolean;
-  integrations: { connected: boolean; sender: string; provider: string; orgIsolated: boolean };
+  integrations: OrgIntegrations;
   messageSchedule: MessageSchedule | null;
   participants: Participant[];
   /** 럭키번호를 받은 사람. */
@@ -308,12 +310,14 @@ function formatWhenShort(value: string): string {
 // `state.integrations` (legacy org reports the deployment provider state,
 // new orgs report disconnected). /api/health is process-shared and never
 // consulted here. Unknown shapes read as disconnected, never connected.
-export function parseOrgIntegrations(value: unknown): { connected: boolean; sender: string; provider: string; orgIsolated: boolean } {
+export type OrgIntegrations = { connected: boolean; sender: string; provider: string; /** 카카오 채널까지 연결되어 알림톡을 보낼 수 있다. */ alimtalkReady: boolean; orgIsolated: boolean };
+export function parseOrgIntegrations(value: unknown): OrgIntegrations {
   const record = (typeof value === "object" && value !== null && !Array.isArray(value) ? value : null) as Record<string, unknown> | null;
   return {
     connected: record?.connected === true,
     sender: typeof record?.sender === "string" ? record.sender : "",
     provider: typeof record?.provider === "string" ? record.provider : "",
+    alimtalkReady: record?.alimtalkReady === true,
     orgIsolated: record?.orgIsolated === true,
   };
 }
@@ -437,6 +441,12 @@ function parseDelivery(value: unknown): Delivery | null {
   };
 }
 
+// 2026-12-30 전에는 서버가 스스로 멈춘 것의 이유를 적지 않고 이 말만 남겼다. 알림톡에서 모두가 이렇게 끝나는 것은 카카오 채널이 없을 때뿐이다:
+// 연락처·승인 문구·길이는 보내기 전에 따로 막는다.
+const UNSAID_REFUSAL = "접수가 거부되었습니다";
+const refusedWithoutChannel = (channel: string, status: string, deliveries: readonly Delivery[]): boolean =>
+  channel === "ALIMTALK" && status === "FAILED" && deliveries.length > 0 && deliveries.every((delivery) => delivery.error === UNSAID_REFUSAL);
+
 function parseCampaign(value: unknown): Campaign | null {
   const item = asRecord(value);
   if (!item || typeof item.id !== "string") return null;
@@ -486,6 +496,7 @@ function parseCampaign(value: unknown): Campaign | null {
     ticketLinkProblemCount: Number.isSafeInteger(item.ticketLinkProblemCount) && Number(item.ticketLinkProblemCount) > 0 ? Number(item.ticketLinkProblemCount) : 0,
     ticketLinkProblemUnknown: item.ticketLinkProblemUnknown === true,
     alimtalkUnsupported: item.alimtalkUnsupported === true,
+    alimtalkChannelMissing: item.alimtalkChannelMissing === true || refusedWithoutChannel(text(item.channel), text(item.status), deliveries),
     mmsUnsupported: item.mmsUnsupported === true,
     personalizedTextTooLongCount: Number.isSafeInteger(item.personalizedTextTooLongCount) && Number(item.personalizedTextTooLongCount) > 0 ? Number(item.personalizedTextTooLongCount) : 0,
     smsTextProblemCount: Number.isSafeInteger(item.smsTextProblemCount) && Number(item.smsTextProblemCount) > 0 ? Number(item.smsTextProblemCount) : 0,

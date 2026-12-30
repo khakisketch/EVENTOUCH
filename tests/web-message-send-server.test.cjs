@@ -46,6 +46,26 @@ test('발송 연결이 없을 때 화면이 허락하는 것도 서버가 받는
   assert.deepEqual([later.stop, later.campaign.status, later.campaign.scheduleMode, later.campaign.simulate], [null, 'SCHEDULED', 'MANUAL', false]);
 });
 
+test('카카오 채널이 연결되지 않았으면 알림톡은 기록도 남기지 않고 막고, 문자와 연습은 그대로 된다', async () => {
+  const off = { integrations: { alimtalkReady: false } };
+  for (const later of [{}, { when: 'date', date: inDays(3), time: '09:30' }]) {
+    const place = world(off);
+    const { stop, status, field } = await place.press(take('ALIMTALK', 'guide', { fields: { 준비물: '노트북' }, fallback: true, ...later }));
+    assert.deepEqual([stop.connect, status, field, place.workspace.messages.length], [true, 409, 'channel', 0]);
+    assert.match(stop.text, /카카오 채널이 연결되지 않아/);
+  }
+  const practice = await world(off).press(take('ALIMTALK', 'guide', { fields: { 준비물: '노트북' }, fallback: true, practice: true }));
+  assert.deepEqual([practice.stop, practice.campaign.status], [null, 'SIMULATED']);
+  const letter = await world(off).press(take('SMS', 'basic-entry'));
+  assert.deepEqual([letter.stop, letter.campaign.status], [null, 'SENDING']);
+  // 예약한 뒤에 채널이 끊겼으면 눌러도 나가지 않고 예약으로 남는다.
+  const place = world();
+  const booked = await place.press(take('ALIMTALK', 'guide', { fields: { 준비물: '노트북' }, fallback: true, when: 'date', date: inDays(3), time: '09:30' }));
+  place.workspace.messages[0].scheduled = new Date(Date.now() - 60_000).toISOString();
+  await assert.rejects(place.run('message.retry-charset-reviewed', { id: booked.id }, 'late', { alimtalkReady: false }), (error) => error.code === 'ALIMTALK_NOT_CONNECTED' && error.status === 409);
+  assert.deepEqual([place.workspace.messages[0].status, place.workspace.messages[0].attempts], ['SCHEDULED', 0]);
+});
+
 test('화면이 막은 것은 서버도 막는다', async () => {
   const revoked = [person('p1', '강수아'), person('p2', '임도윤', { revoked: true })];
   const cases = {

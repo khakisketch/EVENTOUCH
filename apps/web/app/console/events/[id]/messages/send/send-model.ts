@@ -223,7 +223,11 @@ export const dropLetters = (text: string): string => text.replace(/[\u{10000}-\u
 /** 이 글을 문자로 보낼 수 없게 하는 글자가 있다. 발송 연결이 솔라피일 때만 막는다(server smsCharacterGuard). */
 export const hasOddLetters = (text: string, facts: Pick<SendFacts, "integrations">): boolean => facts.integrations.connected && facts.integrations.provider === "solapi" && findSmsTextIssue(text) !== null;
 
-export type SendStop = { text: string; /** 고치러 가는 질문. */ step?: SendStep; /** 이 사람들을 빼면 보낼 수 있다. */ drop?: readonly string[]; /** 참가자 정보를 다시 읽으면 풀린다. */ reload?: true };
+/** 솔라피는 연결했지만 카카오 채널이 없다: 문자는 되고 알림톡만 안 된다(server alimtalkChannelGuard). */
+export const noKakaoChannel = (facts: Pick<SendFacts, "integrations">): boolean => facts.integrations.connected && facts.integrations.provider === "solapi" && !facts.integrations.alimtalkReady;
+export const NO_CHANNEL = "카카오 채널이 연결되지 않아 알림톡을 보낼 수 없습니다.";
+
+export type SendStop = { text: string; /** 고치러 가는 질문. */ step?: SendStep; /** 이 사람들을 빼면 보낼 수 있다. */ drop?: readonly string[]; /** 참가자 정보를 다시 읽으면 풀린다. */ reload?: true; /** 카카오 채널을 연결하면 풀린다. */ connect?: true };
 
 /** 럭키번호를 넣은 글인데 번호가 없는 사람. 서버는 한 명이라도 있으면 보내지 않는다. */
 const withoutLucky = (answers: SendAnswers, facts: SendFacts, people: readonly Participant[]): Participant[] => {
@@ -233,13 +237,14 @@ const withoutLucky = (answers: SendAnswers, facts: SendFacts, people: readonly P
 };
 const usesTicketButton = (template: Template | undefined): boolean => template?.channel === "ALIMTALK" && template.buttons.some((button) => button.target === "TICKET" || button.target === "HOME");
 
-/** 지금 답 그대로는 보낼 수 없는 까닭 하나. 없으면 null. */
+/** 지금 답 그대로는 보낼 수 없는 이유 하나. 없으면 null. */
 export function sendStop(answers: SendAnswers, facts: SendFacts, people: readonly Participant[], nowMs: number): SendStop | null {
   const kakao = answers.way === "ALIMTALK";
   const template = answers.templateId ? facts.templates.find((item) => item.id === answers.templateId) : undefined;
   const mode = sendMode(answers, facts);
   if (!people.length) return { text: answers.who === "pick" ? "받을 사람을 골라 주세요." : answers.who === "not-entered" ? "아직 입장 안 한 사람이 없습니다. 받는 사람을 다시 골라 주세요." : "참가 확정된 사람이 없습니다. 받는 사람을 다시 골라 주세요.", step: "who" };
   if (people.length > PEOPLE_MAX) return { text: `한 번에 ${count(PEOPLE_MAX)}까지 보낼 수 있습니다. 받는 사람을 나눠 주세요.`, step: "who" };
+  if (kakao && !mode.practice && noKakaoChannel(facts)) return { text: NO_CHANNEL, connect: true };
   if (answers.templateId && !template) return { text: "고른 문구가 삭제됐습니다. 다른 문구를 골라 주세요.", step: "what" };
   if (template?.archived) return { text: "고른 문구가 꺼져 있습니다. 「템플릿 설정」에서 켜거나 다른 문구를 골라 주세요.", step: "what" };
   if (kakao && (!template || !template.solapiTemplateId)) return { text: "카카오가 승인한 문구만 보낼 수 있습니다. 다른 문구를 골라 주세요.", step: "what" };

@@ -27,7 +27,7 @@ import { sentAnswer } from "../shared/sent-model";
 import { settleReceipt } from "../shared/use-campaign-work";
 import { firstLine, subjectWords, textProblem } from "../shared/slot-words";
 import {
-  KEPT, OWN, anchorWords, answersKey, audience, canFix, choicesFor, copyStart, dropLetters, editAnswers, emptyAnswers, eventWhenLabel, hasOddLetters, isPast, keepDrafts, lengthWords, lookValues, namesText, pendingWarn, pickedDate, plainTitle, reservedAt,
+  KEPT, NO_CHANNEL, OWN, anchorWords, answersKey, audience, canFix, choicesFor, copyStart, dropLetters, editAnswers, emptyAnswers, eventWhenLabel, hasOddLetters, isPast, keepDrafts, lengthWords, lookValues, namesText, noKakaoChannel, pendingWarn, pickedDate, plainTitle, reservedAt,
   sendFields, sendMode, sendPayload, sendPeople, sendSteps, sendStop, sendTitle, sendWarns, takeTemplate, templateHint, waitingWords, wayWords, whenText, whoText, type SendAnswers, type SendFacts, type SendStart, type SendStep, type SendStop, type SendWay,
 } from "./send-model";
 import styles from "./send-steps.module.css";
@@ -278,10 +278,12 @@ export default function SendSteps({ eventId, facts, campaigns, start, clock, loc
   const waiting = busy !== "" || early !== "";
   /** 적은 글이나 사진이 있거나 앞의 예약을 이미 취소했다: 다른 화면으로 가기 전에도 묻는다. */
   const leaves = cancelled || answers.photo !== null || Object.keys(answers.fields).length > 0 || Object.keys(keepDrafts(answers, facts.templates)).length > 0;
+  const channel: StepAction = { label: "카카오 채널 연결하기", onPress: onConnect, leaves };
+  const noChannel = noKakaoChannel(facts);
   const common = {
     stepKey: at, busy: waiting, quit, onClose: leave,
-    // 앞서 보낸 요청을 먼저 확인해야 하면 다 답한 뒤가 아니라 첫 질문에서 말한다.
-    error: error || (trail.length === 1 && !touched && at !== "ok" ? lockedWords : ""),
+    // 앞서 보낸 요청을 먼저 확인해야 하거나 알림톡을 보낼 수 없으면 다 답한 뒤가 아니라 첫 질문에서 말한다.
+    error: error || (trail.length === 1 && !touched && at !== "ok" ? lockedWords || (answers.way === "ALIMTALK" && noChannel && !mode.practice ? NO_CHANNEL : "") : ""),
     onBack: frozen || cancelled && at === "ok" || trail.length < 2 && !(mending && onBack) ? undefined : back,
     progress: mending || editing || at === "fix" || place < 0 ? undefined : (place + 1) / steps.length,
   };
@@ -301,10 +303,10 @@ export default function SendSteps({ eventId, facts, campaigns, start, clock, loc
       mode.connected ? "" : "발송 연결이 없어 지금은 연습 기록만 남길 수 있습니다.",
     ].filter(Boolean).join(" ");
     return (
-      <StepDialog {...common} question="무엇으로 보낼까요?" sub={sub || undefined} link={mode.connected ? undefined : { label: "솔라피 연결하기", onPress: onConnect, leaves }}>
+      <StepDialog {...common} question="무엇으로 보낼까요?" sub={sub || undefined} link={!mode.connected ? { label: "솔라피 연결하기", onPress: onConnect, leaves } : noChannel ? channel : undefined}>
         <StepChoice flat go title="문자" note="글만 보냅니다" icon={<MessageIcon />} tone="info" selected={answers.way === "SMS"} data-choice="SMS" onPress={() => pick("SMS")} />
         <StepChoice flat go title="사진 문자" note="사진 1장을 함께 보냅니다" icon={<ImageIcon />} tone="info" selected={answers.way === "MMS"} data-choice="MMS" onPress={() => pick("MMS")} />
-        <StepChoice flat go title="카카오 알림톡" note="카카오가 승인한 문구만 보냅니다" icon={<TalkIcon />} tone="kakao" selected={answers.way === "ALIMTALK"} data-choice="ALIMTALK" onPress={() => pick("ALIMTALK")} />
+        <StepChoice flat go title="카카오 알림톡" note={noChannel ? "카카오 채널을 연결해야 보낼 수 있습니다" : "카카오가 승인한 문구만 보냅니다"} disabled={noChannel} icon={<TalkIcon />} tone="kakao" selected={answers.way === "ALIMTALK"} data-choice="ALIMTALK" onPress={() => pick("ALIMTALK")} />
       </StepDialog>
     );
   }
@@ -473,7 +475,7 @@ export default function SendSteps({ eventId, facts, campaigns, start, clock, loc
   const drop = stop?.drop;
   const rest = drop ? people.filter((person) => !drop.includes(person.id)) : [];
   const link: StepAction | undefined = !stop ? undefined : drop ? (rest.length ? { label: `${drop.length.toLocaleString("ko-KR")}명 빼기`, onPress: () => change({ who: "pick", ids: rest.map((person) => person.id) }) } : { label: "받는 사람 다시 고르기", onPress: () => mend("who") })
-    : stop.reload ? { label: "다시 불러오기", onPress: () => void onRefresh() } : stop.step ? { label: fixes[stop.step] ?? "칸 채우기", onPress: () => mend(stop.step as SendStep) } : undefined;
+    : stop.connect ? channel : stop.reload ? { label: "다시 불러오기", onPress: () => void onRefresh() } : stop.step ? { label: fixes[stop.step] ?? "칸 채우기", onPress: () => mend(stop.step as SendStep) } : undefined;
   const changed = editing && first.note && answers.body === first.answers.body ? first.note : "";
   const warns = stop || halted ? [] : [...sendWarns(answers, facts, people), ...(changed ? [changed] : [])];
   const fixed = waiting || frozen !== null || halted;
@@ -530,7 +532,7 @@ function People({ people, ids, onIds }: { people: readonly Participant[]; ids: r
   );
 }
 
-/** 서버가 답한 결과 그대로 말한다. 못 나간 것은 까닭을 볼 수 있는 창으로 잇는다. */
+/** 서버가 답한 결과 그대로 말한다. 못 나간 것은 이유와 할 일을 볼 수 있는 창으로 잇는다(owner 2026-12-30: 「자세히 보기」). */
 function Done({ campaign, edited, who, onClose }: { campaign: Campaign; edited: boolean; who: string; onClose: (sent?: { id: string; look?: boolean }) => void }) {
   const result = sentAnswer(campaign);
   const reserved = campaign.status === "SCHEDULED";
@@ -539,7 +541,7 @@ function Done({ campaign, edited, who, onClose }: { campaign: Campaign; edited: 
   return (
     <StepDialog stepKey="done" question={question} sub={result.text} onClose={() => onClose({ id: campaign.id })}
       secondary={result.ok ? undefined : { label: "닫기", onPress: () => onClose({ id: campaign.id }) }}
-      primary={result.ok ? { label: "확인", onPress: () => onClose({ id: campaign.id }) } : { label: "까닭 보기", onPress: () => onClose({ id: campaign.id, look: true }) }}>
+      primary={result.ok ? { label: "확인", onPress: () => onClose({ id: campaign.id }) } : { label: "자세히 보기", onPress: () => onClose({ id: campaign.id, look: true }) }}>
       <div className={styles.sent} data-bad={!result.ok || undefined}>
         <span className={styles.mark} aria-hidden="true">{reserved || campaign.simulate ? <CheckIcon /> : <SendIcon />}</span>
         <span><b>{plainTitle(campaign.title)}</b><small>{`${who} · ${when}`}</small></span>

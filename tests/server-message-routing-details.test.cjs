@@ -64,7 +64,7 @@ test('only name-personalized content blocks a changed or unconfirmed name', () =
 
 test('unsupported personalized text and a renamed recipient both retain their send protection', () => {
   const named = { ...message, body: '{{이름}}님 안내', channel: 'SMS', title: '합성 제목', scheduled: '2025-01-01T00:00:00Z', status: 'SCHEDULED', deliveries: [{ participantId: 'p1' }] };
-  const options = { now: Date.parse('2026-01-01T00:00:00Z'), event: { name: '합성 행사' }, providerKind: 'solapi' };
+  const options = { now: Date.parse('2026-01-01T00:00:00Z'), event: { name: '합성 행사' }, providerKind: 'solapi', alimtalkReady: true };
   assert.equal(dueScheduleGuards(named, { participants: [{ ...person, name: '합성 🎉' }] }, options).reason, 'SMS_CHARSET_UNSUPPORTED');
   assert.equal(dueScheduleGuards(named, { participants: [{ ...person, name: '합성 변경 이름' }] }, options).reason, 'RECIPIENT_CHANGED');
   assert.equal(dueScheduleGuards({ ...named, channel: 'ALIMTALK', smsFallback: false }, { participants: [{ ...person, name: '합성 변경 이름' }] }, options).reason, 'RECIPIENT_CHANGED');

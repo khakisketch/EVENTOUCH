@@ -29,10 +29,10 @@ export default function QuestionsStep({ questions, open, shown, busy, error, act
     const leave = () => { setPicked(null); setReason(null); };
     if (reason !== null) {
       return (
-        <StepDialog stepKey={`keep-${edit.id}`} question="왜 그대로 두나요?" sub="적은 까닭은 질문을 보낸 사람의 휴대폰에 보입니다." busy={busy} error={error} quit={reason.trim() ? QUIT_EDITING : null} onBack={() => setReason(null)} onClose={onClose}
+        <StepDialog stepKey={`keep-${edit.id}`} question="왜 그대로 두나요?" sub="적은 이유는 질문을 보낸 사람의 휴대폰에 보입니다." busy={busy} error={error} quit={reason.trim() ? QUIT_EDITING : null} onBack={() => setReason(null)} onClose={onClose}
           primary={{ label: "그대로 두기", disabled: !reason.trim(), onPress: () => void act([{ command: "question.edit.reject", payload: { ...seen, reason: reason.trim() } }]).then((ok) => { if (ok) leave(); }) }}>
-          <StepTextarea label="그대로 두는 까닭" value={reason} maxLength={300} rows={3} onValue={setReason} />
-          <StepChips label="자주 쓰는 까닭" items={KEEP_REASONS} onPick={setReason} />
+          <StepTextarea label="그대로 두는 이유" value={reason} maxLength={300} rows={3} onValue={setReason} />
+          <StepChips label="자주 쓰는 이유" items={KEEP_REASONS} onPick={setReason} />
         </StepDialog>
       );
     }

@@ -203,7 +203,7 @@ function createHttpServer(store, auth, access, database, { storageDir, fileStora
       const eligible = String(result.viewer.organizationId) === String(require('./tenancy').LEGACY_ORG_ID);
       const workspace = result.workspaces[eventId];
       const messages = Array.isArray(workspace?.messages) ? workspace.messages : [];
-      const { dueScheduleGuards, messageRecipientChangeAssessment, recipientReviewVersion, ticketLinkGuard, smsCharacterGuard, explicitScheduleInstant } = require('./commands/content-results');
+      const { alimtalkChannelGuard, dueScheduleGuards, messageRecipientChangeAssessment, recipientReviewVersion, ticketLinkGuard, smsCharacterGuard, explicitScheduleInstant } = require('./commands/content-results');
       if (messageChangeId) {
         const message = messages.find(item => item && item.id === messageChangeId && item.simulate !== true && ['SCHEDULED', 'NEEDS_CONNECTION'].includes(item.status));
         if (!message) return { messageChangeReview: { status: 'unavailable' } };
@@ -216,6 +216,7 @@ function createHttpServer(store, auth, access, database, { storageDir, fileStora
         ? Object.fromEntries(workspace.participants.flatMap(person => person && typeof person.id === 'string' && person.cancelled !== true && String(person.status || '').toUpperCase() !== 'CANCELLED'
           ? [[person.id, recipientReviewVersion(person)]] : []))
         : undefined;
+      const { provider: providerKind = null, alimtalkReady = false } = eligible ? messagingStatus() : {};
       const blocked = messages.flatMap((message) => {
         if (!message || message.simulate === true || typeof message.id !== 'string' ||
             !['SCHEDULED', 'NEEDS_CONNECTION'].includes(message.status)) return [];
@@ -224,14 +225,17 @@ function createHttpServer(store, auth, access, database, { storageDir, fileStora
         }
         const assessment = messageRecipientReview ? messageRecipientChangeAssessment(message, workspace) : null;
         const event = Array.isArray(result.events) ? result.events.find(item => item?.id === eventId) : null;
-        const characterGuard = smsCharacterGuard(message, workspace, { event, providerKind: eligible ? messagingStatus().provider : null });
+        // Nothing else matters until there is a channel to send through.
+        const channelGuard = alimtalkChannelGuard(message, { providerKind, alimtalkReady });
+        if (channelGuard) return [{ id: message.id, reason: channelGuard.reason, missing: channelGuard.missing }];
+        const characterGuard = smsCharacterGuard(message, workspace, { event, providerKind });
         if (assessment?.count && characterGuard) return [{ id: message.id, reason: characterGuard.reason, missing: characterGuard.missing, field: characterGuard.field }];
         if (assessment?.count) return [{ id: message.id, reason: 'RECIPIENT_CHANGED', missing: assessment.count }];
         const ticketGuard = ticketLinkGuard(message, workspace);
         if (ticketGuard) return [{ id: message.id, reason: ticketGuard.reason, missing: ticketGuard.missing }];
         if (characterGuard) return [{ id: message.id, reason: characterGuard.reason, missing: characterGuard.missing, field: characterGuard.field }];
         if (message.status !== 'SCHEDULED') return [];
-        const guard = dueScheduleGuards(message, workspace, { event, providerKind: eligible ? messagingStatus().provider : null });
+        const guard = dueScheduleGuards(message, workspace, { event, providerKind, alimtalkReady });
         return guard && ['NO_PUBLIC_ORIGIN', 'LUCKY_NUMBER_MISSING', 'INVALID_SCHEDULE'].includes(guard.reason)
           ? [{ id: message.id, reason: guard.reason, missing: guard.missing }] : [];
       });

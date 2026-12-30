@@ -32,9 +32,9 @@ function world({ people = [person('p1', '강수아'), person('p2', '임도윤')]
     people: workspace.participants.map((one) => ({ ...one, ticketReview: ticketReviewState(one) })), versions: Object.fromEntries(workspace.participants.map((one) => [one.id, recipientReviewVersion(one)])),
   });
   let made = 0;
-  const run = (command, input, commandId = `m${++made}`) => apply({
+  const run = (command, input, commandId = `m${++made}`, connection = {}) => apply({
     command, input: JSON.parse(JSON.stringify(input)), commandId, event: row, workspace, now: new Date().toISOString(), clean, fail: failure, actor: { id: 'u1', role: 'AGENCY' },
-    messaging: { connected: true, provider: 'solapi', ...integrations },
+    messaging: { connected: true, provider: 'solapi', alimtalkReady: true, ...integrations, ...connection },
     client: { query: async (sql) => (/FROM stored_files/.test(sql) ? { rows: [{ id: 'f1', original_name: '지도.jpg', content_type: 'image/jpeg', size_bytes: 1200 }] } : { rows: [], rowCount: 1 }) },
   });
   /** 화면이 말한 것(stop)과 서버가 한 것(message나 status)을 함께 돌려준다. */

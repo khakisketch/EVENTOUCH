@@ -89,7 +89,7 @@ function View({ template, canEdit, onGo, onSend, eventId, seed, onClose, onChang
   return (
     <StepDialog stepKey="view" question={template.name} sub={sub || undefined} busy={busy} error={error} onClose={onClose} primary={canEdit && main ? actions[main] : undefined}
       secondary={canEdit && main ? actions[main === "edit" ? "ask" : "edit"] : undefined} link={canEdit ? { label: "템플릿 삭제", onPress: () => onGo("remove") } : undefined}>
-      {reason ? <StepNote>{`까닭: ${reason}`}</StepNote> : null}
+      {reason ? <StepNote>{`이유: ${reason}`}</StepNote> : null}
       <Look words={template} event={seed.event} outside={approvedOutside(template)} />
     </StepDialog>
   );

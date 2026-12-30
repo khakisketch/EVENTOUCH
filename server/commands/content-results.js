@@ -494,6 +494,16 @@ function smsCharacterGuard(message, workspace, { event, providerKind } = {}) {
     personalized: personalizedProblem };
 }
 
+// An alimtalk goes out through the organization's KakaoTalk channel, and Solapi is often connected without one.
+// Without this the campaign was recorded as sent and then refused for every recipient (owner 2026-12-30).
+// Only Solapi reports whether it has a channel; other connections answer for themselves after the send.
+function alimtalkChannelGuard(message, { providerKind, alimtalkReady } = {}) {
+  return providerKind === 'solapi' && alimtalkReady !== true && message && message.simulate !== true &&
+    String(message.channel || '').toUpperCase() === 'ALIMTALK' ? { reason: 'ALIMTALK_NOT_CONNECTED', missing: 0 } : null;
+}
+/** What the guards need to know about the connection this command would send through. */
+const connectionOf = (ctx) => ({ providerKind: ctx.messaging?.provider, alimtalkReady: ctx.messaging?.alimtalkReady });
+
 async function createMessage(ctx, input) {
   const ids = Array.isArray(input.ids) ? input.ids.map((id) => ctx.clean(id, 120)) : [];
   if (!ids.length || ids.length > 5000 || ids.some((id) => !id) || new Set(ids).size !== ids.length) {
@@ -580,6 +590,7 @@ async function createMessage(ctx, input) {
   }
   const simulated = input.simulate === true;
   if (!simulated) {
+    assertDispatchGuard(ctx, alimtalkChannelGuard({ channel }, connectionOf(ctx)));
     assertDispatchGuard(ctx, ticketLinkGuard({ body, buttons, recipientSnapshot: recipients }, ctx.workspace));
   }
   const scheduleMode = input.scheduleMode === undefined ? 'MANUAL' : ctx.clean(input.scheduleMode, 16).toUpperCase();
@@ -630,7 +641,7 @@ async function createMessage(ctx, input) {
     // Apply exactly the same pre-send checks as manual and automatic sends.
     // The outbox intent and receipt commit with the campaign; the provider
     // is contacted only after the transaction commits in domain.execute.
-    assertDispatchGuard(ctx, dueScheduleGuards(message, ctx.workspace, { now: Date.now(), event: ctx.event, providerKind: ctx.messaging?.provider }));
+    assertDispatchGuard(ctx, dueScheduleGuards(message, ctx.workspace, { now: Date.now(), event: ctx.event, ...connectionOf(ctx) }));
     await recordDispatchRequest(ctx.client, ctx.event.id, message.id, { claimed: true });
   }
   ctx.workspace.messages.unshift(message);
@@ -762,16 +773,18 @@ function recordProviderCheck(ctx, input) {
 // guard added or tightened here applies to both and cannot drift between a
 // hand tap and an automatic run. Returns null when the campaign may proceed,
 // otherwise { reason, missing } with one of:
-//   NOT_DUE / INVALID_SCHEDULE / RECIPIENT_CHANGED / NO_PUBLIC_ORIGIN / LUCKY_NUMBER_MISSING
+//   NOT_DUE / INVALID_SCHEDULE / ALIMTALK_NOT_CONNECTED / RECIPIENT_CHANGED / NO_PUBLIC_ORIGIN / LUCKY_NUMBER_MISSING
 // Status handling (SCHEDULED vs NEEDS_CONNECTION) and simulate marking stay
 // with each caller: their semantics legitimately differ.
-function dueScheduleGuards(message, workspace, { now = Date.now(), origin, event, providerKind } = {}) {
+function dueScheduleGuards(message, workspace, { now = Date.now(), origin, event, providerKind, alimtalkReady } = {}) {
   const at = Number(now) || Date.now();
   const scheduled = message && message.scheduled ? explicitScheduleInstant(message.scheduled) : NaN;
   // An older reservation can also be NEEDS_CONNECTION after a failed
   // dispatch. Its retained scheduled value must not bypass this check.
   if (message && (message.status === 'SCHEDULED' || message.scheduled) && !Number.isFinite(scheduled)) return { reason: 'INVALID_SCHEDULE', missing: 0 };
   if (Number.isFinite(scheduled) && scheduled > at) return { reason: 'NOT_DUE', missing: 0 };
+  const noChannel = alimtalkChannelGuard(message, { providerKind, alimtalkReady });
+  if (noChannel) return noChannel;
   const changed = message ? messageRecipientChangeCount(message, workspace) : 0;
   // When a changed personalized value also cannot be sent by the provider,
   // report the actionable text problem first. Both checks still block.
@@ -803,6 +816,9 @@ function assertDispatchGuard(ctx, guard) {
   if (!guard) return;
   if (guard.reason === 'NOT_DUE') throw ctx.fail(409, '예약 시각 전입니다');
   if (guard.reason === 'INVALID_SCHEDULE') throw ctx.fail(409, '예약 시각을 확인할 수 없습니다. 예약을 취소하고 다시 등록하세요');
+  if (guard.reason === 'ALIMTALK_NOT_CONNECTED') {
+    throw ctx.fail(409, '카카오 채널이 연결되지 않아 알림톡을 보낼 수 없습니다. 「팀·권한」의 「연동·활동」에서 카카오 채널을 연결하세요', 'channel', 'ALIMTALK_NOT_CONNECTED');
+  }
   if (guard.reason === 'RECIPIENT_CHANGED') {
     throw ctx.fail(409, '받는 사람의 이름·참가 상태·그룹·연락처가 달라졌거나 확인할 수 없습니다. 이 예약을 취소하고 받는 사람을 다시 고르세요', 'recipientChange');
   }
@@ -876,7 +892,7 @@ async function retryMessage(ctx, input) {
   // (dueScheduleGuards): the operator's tap and an automatic run refuse the
   // same broken campaigns. Refused here means before enqueue: no attempts
   // increment, no outbox row.
-  assertDispatchGuard(ctx, dueScheduleGuards(message, ctx.workspace, { now: Date.now(), event: ctx.event, providerKind: ctx.messaging?.provider }));
+  assertDispatchGuard(ctx, dueScheduleGuards(message, ctx.workspace, { now: Date.now(), event: ctx.event, ...connectionOf(ctx) }));
 
   message.attempts = (Number(message.attempts) || 0) + 1;
 
@@ -1596,4 +1612,4 @@ async function apply(ctx) {
   }
 }
 
-module.exports = { COMMANDS, apply, buildMessageDispatch, dueScheduleGuards, explicitScheduleInstant, messageRecipientChangeCount, messageRecipientChangeAssessment, recipientReviewVersion, recipientRoutingParts, recipientRoutingVersion, ticketLinkGuard, smsCharacterGuard, validateTemplateVariables };
+module.exports = { COMMANDS, apply, alimtalkChannelGuard, buildMessageDispatch, dueScheduleGuards, explicitScheduleInstant, messageRecipientChangeCount, messageRecipientChangeAssessment, recipientReviewVersion, recipientRoutingParts, recipientRoutingVersion, ticketLinkGuard, smsCharacterGuard, validateTemplateVariables };
