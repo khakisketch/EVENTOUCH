@@ -16,6 +16,8 @@ const { enteredTagline } = require('./page-intro');
 const { ownQuizScore, quizRanking } = require('./quiz-score');
 const { noticeIdsOf } = require('./notice-display');
 const { tierParts } = require('./prize-tiers');
+const { ROW_MARK, sharedRowsOf } = require('./shared-row');
+const { WITHOUT_LOG } = require('./workspace-columns');
 
 const PUBLIC_STAGES = new Set(['READY', 'LIVE', 'ENDED']);
 const TICKET_TOKEN = /^(?:[A-Za-z0-9_-]{32,128}|ET:[A-Za-z0-9_-]{1,80}:T-[A-Za-z0-9_-]{32,128})$/;
@@ -151,6 +153,13 @@ function publicField(field) {
   };
 }
 
+// 운영자가 직접 쓴 안내 가운데 표시를 끈 것은 휴대폰에 보이지 않을 뿐 아니라 응답에도 싣지 않는다: 적어 둔 메모일 수 있다.
+function publicHomeBlocks(blocks) {
+  const off = new Set(blocks.hidden.filter((key) => key.startsWith('custom:')));
+  const shown = (keys) => keys.filter((key) => !off.has(key));
+  return { ...blocks, order: shown(blocks.order), hidden: shown(blocks.hidden), custom: blocks.custom.filter((item) => !off.has(`custom:${item.id}`)) };
+}
+
 function publicPage(source, publicModuleIds = new Set()) {
   const branding = object(source.branding);
   const page = object(object(source.pageExperience).published);
@@ -173,7 +182,7 @@ function publicPage(source, publicModuleIds = new Set()) {
     // control state never project. Malformed stored JSON degrades to the
     // default safe allowlist instead of failing the read.
     homeStyle: normalizeHomeStyle(page.homeStyle),
-    homeMenus: { ...menus, programs: menus.programs.filter(id => publicModuleIds.has(id)) },
+    homeMenus: { ...menus, programs: menus.programs.filter(id => publicModuleIds.has(id)), blocks: publicHomeBlocks(menus.blocks) },
   };
   return {
     pageExperience: { published },
@@ -523,6 +532,13 @@ function shownScenes(source, display) {
   if (shown.type !== 'scene' || typeof shown.sceneId !== 'string') return [];
   const found = array(source.screenScenes).map((item) => publicScene(item)).find((item) => item && item.id === shown.sceneId);
   return found ? [found] : [];
+}
+
+// 연결한 TV에만 띄운 장면. 행사 공개 정보에는 싣지 않는다(대형 화면의 선택과 다르다). TV가 그 그림을 받아도 되는지에만 쓴다(files.js).
+function tvScenes(source) {
+  return array(source.screens)
+    .filter((screen) => screen && !screen.deletedAt && !screen.revokedAt && object(screen.content).kind === 'program')
+    .flatMap((screen) => shownScenes(source, screen.content.display));
 }
 
 function publicDisplay(value, modules, scenes = [], workspace = null) {
@@ -996,25 +1012,32 @@ function validParticipant(participant, token, now) {
   return Number.isFinite(expiresAt) && expiresAt > now;
 }
 
+// The anonymous answer is the same for the whole room, so it is made once per version of the row. Reveals and countdowns
+// inside it move with the clock: a quarter of a second is the most an answer may lag behind them.
+const PUBLIC_ANSWER_MS = 250;
+const publicAnswers = new WeakMap();
+
 function createPublicEvents(database) {
-  async function findBySlug(slug) {
-    const result = await database.query(
-      `SELECT e.id, e.slug, e.payload, w.payload AS workspace_payload
-       FROM events e LEFT JOIN event_workspaces w ON w.event_id = e.id
-       WHERE e.slug = $1 LIMIT 1`,
-      [slug]
-    );
-    return result.rows[0] || null;
-  }
+  const rows = sharedRowsOf(database);
+  const findBySlug = (slug) => rows.read(slug);
 
   async function loadPublicEvent(slugValue) {
     const slug = String(slugValue || '');
     if (!/^[a-z0-9][a-z0-9-]{0,99}$/.test(slug)) return null;
     const row = await findBySlug(slug);
     if (!row) return null;
+    const moment = Math.floor(Date.now() / PUBLIC_ANSWER_MS);
+    const made = publicAnswers.get(row);
+    if (made && made.moment === moment) return made.answer;
     const event = publicEvent(row);
-    if (!event) return null;
-    return { event, workspace: publicWorkspace(row.workspace_payload, event) };
+    const answer = event ? { event, workspace: publicWorkspace(row.workspace_payload, event) } : null;
+    publicAnswers.set(row, { moment, answer });
+    return answer;
+  }
+
+  async function loadTvScenes(slug) {
+    const row = await findBySlug(String(slug || ''));
+    return row ? tvScenes(object(row.workspace_payload)) : [];
   }
 
   async function loadTicket(eventSlugValue, tokenValue) {
@@ -1094,23 +1117,30 @@ function createPublicEvents(database) {
     // A single SQL statement observes the session, event, and workspace in
     // one PostgreSQL snapshot. An old grant captured before cancellation can
     // therefore never be combined with a newly approved participant ticket.
-    const result = await database.query(
-      `SELECT e.id, e.slug, e.payload, w.payload AS workspace_payload, s.grants
+    // The shared copy is used only when this same statement saw its version.
+    const observe = async (columns) => (await database.query(
+      `SELECT ${columns}, s.grants
        FROM events e JOIN event_workspaces w ON w.event_id = e.id
        JOIN attendee_sessions s ON s.token_hash = $2 AND s.expires_at > now()
        WHERE e.slug = $1 AND e.id = $3 LIMIT 1`,
       [slug, tokenHash, eventId]
-    );
-    const row = result.rows[0];
-    if (!row) return null;
-    const grant = array(row.grants).find((item) => item && typeof item.eventId === 'string' &&
+    )).rows[0];
+    let seen = await observe(`${ROW_MARK} AS mark`);
+    if (!seen) return null;
+    let row = rows.match(slug, seen.mark);
+    if (!row) {
+      seen = await observe(`e.id, e.slug, e.payload, ${WITHOUT_LOG} AS workspace_payload`);
+      if (!seen) return null;
+      row = seen;
+    }
+    const grant = array(seen.grants).find((item) => item && typeof item.eventId === 'string' &&
       item.eventId === String(row.id) && typeof item.participantId === 'string') || null;
     if (!grant || !grant.participantId || typeof grant.phone !== 'string') return null;
     if (expectedPhone !== undefined && String(expectedPhone).replace(/\D/g, '') !== grant.phone.replace(/\D/g, '')) return null;
     return projectParticipantTicket(row, grant.participantId, grant.phone);
   }
 
-  return { loadPublicEvent, loadTicket, loadParticipantTicket, loadSessionTicket };
+  return { loadPublicEvent, loadTvScenes, loadTicket, loadParticipantTicket, loadSessionTicket };
 }
 
 module.exports = { createPublicEvents, publicEvent, publicWorkspace, publicDisplay, publicQuizRank, publicVoteBoard, publicWheel, publicStageWheel, shownScenes, validParticipant };

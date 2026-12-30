@@ -114,7 +114,8 @@ test('saving checks each picture is this event\'s image, and the public file rou
   assert.match(preparation, /ctx\.resolveFile\(\{ fileId \}, \{ eventId: ctx\.event\.id, contentTypes: \['image\/png', 'image\/jpeg', 'image\/webp'\], maxBytes: 600000 \}\)/);
   const files = fs.readFileSync(path.join(ROOT, 'server/files.js'), 'utf8');
   assert.match(files, /\.\.\.ws\.notices\.flatMap\(n => bodyImageIds\(n\.body\)\.map\(fileId => \(\{ fileId \}\)\)\)/);
-  assert.match(files, /if \(!refs\.some\(ref => ref && ref\.fileId === fileId\)\) throw failure\(404/);
+  assert.match(files, /const open = \(list\) => list\.some\(ref => ref && ref\.fileId === fileId\);/);
+  assert.match(files, /if \(!open\(refs\) && !open\(sceneImages\(await publicEvents\.loadTvScenes\(slug\)\)\)\) throw failure\(404/);
 });
 
 test('every attendee surface renders the body the same safe way; the board shows words only', () => {

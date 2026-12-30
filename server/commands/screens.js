@@ -8,6 +8,7 @@ const crypto = require('node:crypto');
 const { resolveDisplayTarget } = require('./engagement');
 const { evaluateScreen, screenPresence, PRESENCE_CONNECTED_MS, CHECKIN_SECONDS_MIN, CHECKIN_SECONDS_MAX, CHECKIN_SECONDS_DEFAULT } = require('../screen-projection');
 const { baseContentOf, usualContentOf, putScreenContent, dropCheckins } = require('../screen-content');
+const { WITHOUT_LOG } = require('../workspace-columns');
 const { mainScreenPresence } = require('../main-screen-presence');
 const { tvPairing } = require('../tv-pairing');
 const { publicOrigin } = require('../public-origin');
@@ -339,7 +340,8 @@ async function requireScreenOperator(client, account, row) {
   try {
     scope = await resolveEventAuthority(client, account, row.id, { requireHeaders: false });
   } catch (error) {
-    throw failure(error.status || 403, error.message || '권한을 확인하세요', undefined, error.code);
+    if (!error.status) throw error; // 거절에는 늘 번호가 있다. 데이터베이스가 낸 오류를 권한 탓으로 돌리지 않는다.
+    throw failure(error.status, error.message || '권한을 확인하세요', undefined, error.code);
   }
   if (scope.role === 'MANAGER') {
     const member = await client.query('SELECT 1 FROM memberships WHERE account_id = $1 AND event_id = $2 LIMIT 1', [String(account.id), row.id]);
@@ -368,7 +370,7 @@ function createScreenReads(database) {
     if (!account || !account.id) throw failure(401, '로그인이 필요합니다');
     return database.transaction(async (client) => {
       const found = await client.query(
-        `SELECT e.id, e.slug, e.payload->>'name' AS name, w.payload AS workspace_payload
+        `SELECT e.id, e.slug, e.payload->>'name' AS name, ${WITHOUT_LOG} AS workspace_payload
            FROM events e JOIN event_workspaces w ON w.event_id = e.id WHERE e.id = $1`,
         [String(eventId)]
       );
@@ -421,7 +423,7 @@ function createScreenReads(database) {
     return database.transaction(async (client) => {
       const found = await client.query(
         `SELECT e.id AS event_id, e.id, e.slug, e.payload AS event_payload, e.revision AS er,
-                CASE WHEN e.revision || '.' || w.revision = $2 THEN NULL ELSE w.payload END AS workspace_payload, w.revision AS wr
+                CASE WHEN e.revision || '.' || w.revision = $2 THEN NULL ELSE ${WITHOUT_LOG} END AS workspace_payload, w.revision AS wr
            FROM events e JOIN event_workspaces w ON w.event_id = e.id WHERE e.id = $1`,
         [String(eventId), String(ifVersion)]
       );

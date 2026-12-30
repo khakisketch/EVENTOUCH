@@ -22,6 +22,7 @@
 // 그 뒤 변경은 모아 마지막 것만 나간다. 체크인·현황 장면은 바로 나간다.
 
 const { createEventView, BOARD_KINDS } = require('./screen-projection');
+const { WITHOUT_LOG } = require('./workspace-columns');
 
 const SCHEMA_CHANNEL = 'eventouch_screen';
 const PROBE_PREFIX = 'probe\u0001';
@@ -187,7 +188,7 @@ function createScreenHub({ database, env = process.env, options = {}, now = Date
   async function readEvent(eventId) {
     const result = await database.query(
       `SELECT e.id AS event_id, e.slug, e.payload AS event_payload, e.revision AS er,
-              w.payload AS workspace_payload, w.revision AS wr, w.updated_at AS workspace_updated_at,
+              ${WITHOUT_LOG} AS workspace_payload, w.revision AS wr, w.updated_at AS workspace_updated_at,
               COALESCE((SELECT array_agg(t.token_hash) FROM display_screen_tokens t
                          WHERE t.event_id = e.id AND t.revoked_at IS NULL), '{}') AS active_hashes
          FROM events e JOIN event_workspaces w ON w.event_id = e.id

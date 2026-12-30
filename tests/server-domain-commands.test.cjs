@@ -1577,6 +1577,13 @@ test('mms-campaigns-pin-their-photo-before-they-can-go-out', async () => {
     ids: [person.id], imageFileId: pngId,
   });
   assert.equal(pngCampaign.status, 400);
+
+  // 통신사는 1500x1440까지만 받는다. 화면이 줄여 올리지만, 큰 사진이 그대로 오면 보내기 전에 막는다.
+  await harness.database.query('UPDATE stored_files SET width_px = 1500, height_px = 1441 WHERE id = $1', [fileId]);
+  const tooBig = await operator(event, 'message.create', { title: '사진 안내', channel: 'MMS', body: '사진을 확인하세요', ids: [person.id], imageFileId: fileId });
+  assert.deepEqual([tooBig.status, tooBig.json.field], [400, 'imageFileId']);
+  await harness.database.query('UPDATE stored_files SET height_px = 1440 WHERE id = $1', [fileId]);
+  assert.equal((await operator(event, 'message.create', { title: '사진 안내', channel: 'MMS', body: '사진을 확인하세요', ids: [person.id], imageFileId: fileId })).status, 201);
 });
 test('event features guards stale editors as sets while replaying committed requests', async () => {
   const event = await createFixture({ features: ['qa', 'payment'] });

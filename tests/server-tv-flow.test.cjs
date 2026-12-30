@@ -8,6 +8,7 @@ const assert = require('node:assert/strict');
 const { testDatabaseUrl } = require('./helpers/postgres-test.cjs');
 const { requestJson } = require('./helpers/postgres-api-server.cjs');
 const { startScreenHarness, createWorld, getScreen, person } = require('./helpers/screen-harness.cjs');
+const { floorplanPng } = require('./helpers/floorplan-image.cjs');
 const crypto = require('node:crypto');
 const { createTvPairing, tvPairing, CODE_TTL_MS } = require('../server/tv-pairing');
 const { createDomainCommands } = require('../server/commands/domain');
@@ -252,15 +253,24 @@ test('응모한 사람 중에서: 응모를 받는 동안은 뽑지 않고, 마�
 test('직접 꾸민 화면도 TV 한 대에 따로 띄우고, 지우면 늘 나오던 화면으로 돌아간다', async () => {
   const event = await world.event({ features: [] });
   const { screen, token } = await world.screen(event, '로비 TV', { kind: 'attendance' });
-  const scene = ok(await world.run('manager', event, 'scene.save', { template: 'notice', title: '점심 식사 시간' })).scene;
+  const photo = async (name) => (await (await fetch(`${harness.baseUrl}/api/events/${event.id}/files?name=${name}&commandId=${crypto.randomUUID()}`, {
+    method: 'POST', headers: { cookie: world.cookies.manager, 'content-type': 'image/png' }, body: floorplanPng() })).json()).file.fileId;
+  const [placed, unused] = [await photo('placed.png'), await photo('unused.png')];
+  const picture = async (file) => (await fetch(`${harness.baseUrl}/api/public/events/${event.slug}/files/${file}`)).status;
+  const scene = ok(await world.run('manager', event, 'scene.save', { template: 'blank',
+    elements: [{ id: 'p1', kind: 'image', x: 10, y: 10, w: 40, h: 30, z: 0, imageRef: { fileId: placed } }] })).scene;
+  assert.equal(await picture(placed), 404, '아직 아무 데도 띄우지 않은 화면의 사진은 열리지 않는다');
   await put(event, screen.id, { kind: 'program', display: { type: 'scene', sceneId: scene.id } });
   const shown = (await getScreen(harness, token)).json;
   assert.equal(shown.board.workspace.display.sceneId, scene.id);
   assert.deepEqual(shown.board.workspace.scenes.map((item) => item.id), [scene.id]);
   const main = (await requestJson(harness.baseUrl, `/api/public/events/${event.slug}`)).json.workspace;
   assert.deepEqual(main.scenes, [], 'the event page never carries what one TV shows');
+  // TV는 사진을 공개 주소로 받는다. 대형 화면에 올린 장면만 열어 주어, TV에만 띄우면 사진 자리가 비어 있었다.
+  assert.deepEqual([await picture(placed), await picture(unused)], [200, 404]);
   ok(await world.run('manager', event, 'scene.delete', { id: scene.id, expectedRevision: 1 }));
   assert.equal((await getScreen(harness, token)).json.screen.kind, 'attendance');
+  assert.equal(await picture(placed), 404, '내리면 다시 닫힌다');
 });
 
 test('만들면 그 기능이 저절로 켜지고, 이미 켜진 것은 그대로 두며, 실패한 저장은 켜지 않는다', async () => {

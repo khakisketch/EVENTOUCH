@@ -520,12 +520,21 @@ function objectRatings(value) {
   return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
 }
 
+// Questions, posts and photos have no limit per person, and every one makes the event bigger for all others. Sixty of a kind
+// in ten minutes is more than anyone writes; a phone that keeps sending stops there.
+function ensureNotTooMany(ctx, items) {
+  const since = Date.parse(ctx.now) - 10 * 60_000;
+  const recent = list(items).filter((item) => item && item.participantId === ctx.participant.id && Date.parse(item.at) > since);
+  if (recent.length >= 60) throw ctx.fail(409, '짧은 시간에 너무 많이 보냈습니다. 10분 뒤에 다시 보내 주세요', undefined, 'TOO_MANY_AT_ONCE');
+}
+
 function submitQuestion(ctx, input) {
   ensureAttendeeCanSubmit(ctx);
   // Check before the type gate so a Q&A converted to another type is a
   // definitive stale-context rejection, including after a lost response.
   guardContentVersion(ctx, findModule(ctx, input.moduleId), input);
   const module = requireModule(ctx, input.moduleId, 'qa');
+  ensureNotTooMany(ctx, ctx.workspace.questions);
   const question = {
     id: ctx.commandId,
     moduleId: module.id,
@@ -685,6 +694,7 @@ async function submitPhoto(ctx, input) {
   ensureAttendeeCanSubmit(ctx);
   featureEnabled(ctx, 'photo');
   ensureReceiving(ctx, 'photo');
+  ensureNotTooMany(ctx, ctx.workspace.photos);
   const image = await ctx.resolveFile(input.image, {
     eventId: ctx.event.id,
     contentTypes: ['image/png', 'image/jpeg', 'image/webp'],
@@ -720,6 +730,7 @@ function submitPost(ctx, input) {
   ensureAttendeeCanSubmit(ctx);
   featureEnabled(ctx, 'board');
   ensureReceiving(ctx, 'board');
+  ensureNotTooMany(ctx, ctx.workspace.posts);
   const post = {
     id: ctx.commandId,
     participantId: ctx.participant.id,

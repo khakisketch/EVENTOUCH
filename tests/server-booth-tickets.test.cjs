@@ -572,6 +572,24 @@ test('a wrong stamp corrected while the prize is switched off still takes the wa
   assert.equal((await prize()).status, 'CANCELLED', 'nobody hands out a prize for a stamp that never was');
 });
 
+test('a correction takes a prize back by the count it was given for, not by a goal raised since (2026-12-30)', async () => {
+  const { event, person } = await setup(1, { features: ['stamp', 'reward'] });
+  const booths = [];
+  for (const name of ['A', 'B', 'C']) booths.push(await addBooth(event, { name, ticketKind: 'INCREASE', ticketQty: 1 }));
+  const goal = (count) => operatorCommand(event.id, 'stamp.goal.save', { count, prize: '텀블러' });
+  const prize = async () => (await readWorkspace(event.id)).rewards.find((r) => r.id === `stampgoal-${person.id}`).status;
+  const fix = (visitId) => operatorCommand(event.id, 'booth.visit-correct', { visitId, reason: '오인증' });
+  assert.equal((await goal(2)).status, 200);
+  const ids = [commandId(), commandId(), commandId()];
+  for (const [index, booth] of booths.entries()) assert.equal((await visit(event, person, booth.id, ids[index])).status, 201);
+  assert.equal(await prize(), 'READY');
+  assert.equal((await goal(3)).status, 200);
+  const third = await fix(ids[2]);
+  assert.deepEqual([third.status, third.json.rewardCancelled, await prize()], [200, undefined, 'READY'], 'two stamps earned it and two are left');
+  const second = await fix(ids[1]);
+  assert.deepEqual([second.status, second.json.rewardCancelled, await prize()], [200, true, 'CANCELLED']);
+});
+
 test('starting tickets are independent of the goal and always echoed', async () => {
   const { event } = await setup(0);
   const res = await operatorCommand(event.id, 'stamp.goal.save', { ticketInitial: 4, prize: '', count: 1 });

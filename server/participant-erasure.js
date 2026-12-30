@@ -179,12 +179,57 @@ function eraseWorkspaceCopies(workspace, participantId, formerName) {
   return counts;
 }
 
+// A photo this participant uploaded may have been taken into the site photos and from there into reports. Those copies
+// name no participant, so they are found by the file. The file itself is no longer served, so the copy leaves with it:
+// an emptied one would block the section's download and would be placed on the next report again.
+function eraseUploadedCopies(workspace, fileIds) {
+  const files = new Set(fileIds);
+  const counts = { evidence: 0, reports: 0 };
+  const gone = (item) => files.has(String((plain(item?.image) || plain(item))?.fileId || ''));
+  const without = (items, reference = (item) => item) => {
+    const kept = items.filter((item) => !gone(reference(item)));
+    return kept.length === items.length ? null : kept;
+  };
+  if (!files.size) return counts;
+  const evidence = Array.isArray(workspace.evidencePhotos) ? without(workspace.evidencePhotos) : null;
+  if (evidence) {
+    counts.evidence = workspace.evidencePhotos.length - evidence.length;
+    workspace.evidencePhotos = evidence;
+  }
+  for (const report of list(workspace.reports)) {
+    let touched = false;
+    const drop = (holder, key, reference) => {
+      const kept = Array.isArray(holder?.[key]) ? without(holder[key], reference) : null;
+      if (kept) { holder[key] = kept; touched = true; }
+    };
+    const snapshot = plain(plain(report)?.snapshot);
+    drop(snapshot, 'photos');
+    for (const section of Object.keys(plain(snapshot?.evidence) || {})) drop(snapshot.evidence, section);
+    for (const slide of list(report?.slides)) {
+      drop(slide, 'elements', (element) => element?.imageRef);
+      if (Array.isArray(slide?.images) && slide.images.some(gone)) {
+        slide.images = slide.images.map((ref) => (gone(ref) ? null : ref));
+        touched = true;
+      }
+    }
+    const placed = plain(report?.sitePhotos);
+    for (const id of files) if (placed && Object.hasOwn(placed, id)) { delete placed[id]; touched = true; }
+    if (!touched) continue;
+    counts.reports += 1;
+    // An editor that is open on the old draft must not bring the photo back.
+    if (report.status === 'DRAFT') report.version = (Number(report.version) || 1) + 1;
+  }
+  return counts;
+}
+
 // Receipts keep the original response so a lost-response retry can replay it.
 // For an erased participant the replayed copy must not carry personal values:
-// walk the saved JSON and blank every record that names this participant.
+// walk the saved JSON and blank every record that names this participant or one of the files they uploaded
+// (a site photo or a report slide carries the file, not the person).
 // Returns the number of records changed (0 means the receipt is untouched).
-function redactReceiptResult(result, participantId) {
+function redactReceiptResult(result, participantId, fileIds = []) {
   const pid = String(participantId);
+  const files = new Set(fileIds);
   let changed = 0;
   const walk = (value) => {
     if (Array.isArray(value)) {
@@ -211,6 +256,14 @@ function redactReceiptResult(result, participantId) {
         touched = true;
       }
       if (touched) changed += 1;
+    }
+    if (files.has(String(row.fileId || '')) && typeof row.name === 'string' && row.name && row.name !== ERASED_FILE_NAME) {
+      row.name = ERASED_FILE_NAME;
+      changed += 1;
+    }
+    if (files.has(String(plain(row.image)?.fileId || '')) && typeof row.caption === 'string' && row.caption) {
+      row.caption = '';
+      changed += 1;
     }
     Object.values(row).forEach(walk);
   };
@@ -239,6 +292,7 @@ module.exports = {
   ERASED_NAME,
   ERASED_TEXT,
   anonymizeParticipant,
+  eraseUploadedCopies,
   eraseWorkspaceCopies,
   participantFileIds,
   redactReceiptResult,

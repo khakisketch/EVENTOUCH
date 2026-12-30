@@ -65,6 +65,14 @@ function drawPool(workspace, program, programs, { forCompanyDraw = false, requir
     }
   }
   if (scope === 'EVENT') {
+    // A deleted draw takes its winner list along, but the prize it gave stays (deleteDrawProgram): whoever still has
+    // that prize has won in this event.
+    const known = new Set(list(programs).map((other) => other && other.id));
+    for (const reward of list(workspace.rewards)) {
+      if (!reward || reward.source?.kind !== 'draw' || reward.status === 'CANCELLED' || known.has(reward.source.programId)) continue;
+      if (reward.company) excludedCompanies.add(String(reward.company));
+      else if (reward.participantId) excludedIds.add(String(reward.participantId));
+    }
     for (const module of list(workspace.modules)) {
       if (!module || module.type !== 'draw') continue;
       for (const entry of list(module.drawHistory)) {

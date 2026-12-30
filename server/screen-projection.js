@@ -58,6 +58,7 @@ const crypto = require('node:crypto');
 const { publicEvent, publicWorkspace, publicDisplay, publicQuizRank, publicVoteBoard, publicStageWheel, shownScenes } = require('./public-events');
 const { exposedDrawSpin } = require('./draw-spin');
 const { pressOf, publicPress } = require('./screen-press');
+const { WITHOUT_LOG } = require('./workspace-columns');
 const { rouletteSchedule } = require('./roulette-schedule');
 const { wheelOf } = require('./roulette-wheels');
 const { checkinStats } = require('../apps/web/lib/checkin-stats.cjs');
@@ -140,7 +141,7 @@ function screenPresence(lastSeenAt, nowMs) {
 async function loadScreen(database, tokenHash) {
   const result = await database.query(
     `SELECT t.screen_id, t.generation, e.id AS event_id, e.slug, e.payload AS event_payload,
-            e.revision AS er, w.payload AS workspace_payload, w.revision AS wr, w.updated_at AS workspace_updated_at
+            e.revision AS er, ${WITHOUT_LOG} AS workspace_payload, w.revision AS wr, w.updated_at AS workspace_updated_at
        FROM display_screen_tokens t
        JOIN events e ON e.id = t.event_id
        JOIN event_workspaces w ON w.event_id = e.id

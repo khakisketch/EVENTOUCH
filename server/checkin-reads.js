@@ -6,6 +6,7 @@
 
 const { failure, list, clean, findTicket, ticketCode } = require('./commands/shared.ts');
 const { normalizeWorkspace } = require('./state');
+const { WITHOUT_LOG } = require('./workspace-columns');
 const { checkinStats, parseBoundary } = require('../apps/web/lib/checkin-stats.cjs');
 
 const ATTEMPT_COMMANDS = new Set(['check.scan', 'arrival.handover']);
@@ -84,7 +85,7 @@ async function recordAttempt(database, { eventId, subject, actorId, error }) {
 
 async function loadEvent(client, account, eventId) {
   const found = await client.query(
-    `SELECT e.id, e.payload, w.payload AS workspace_payload
+    `SELECT e.id, e.payload, ${WITHOUT_LOG} AS workspace_payload
        FROM events e JOIN event_workspaces w ON w.event_id = e.id WHERE e.id = $1`,
     [String(eventId)]
   );
@@ -95,7 +96,8 @@ async function loadEvent(client, account, eventId) {
   try {
     scope = await resolveEventAuthority(client, account, row.id, { requireHeaders: false });
   } catch (error) {
-    throw failure(error.status || 403, error.message || '권한을 확인하세요', undefined, error.code);
+    if (!error.status) throw error; // 거절에는 늘 번호가 있다. 데이터베이스가 낸 오류를 권한 탓으로 돌리지 않는다.
+    throw failure(error.status, error.message || '권한을 확인하세요', undefined, error.code);
   }
   // Operators only, re-checked here and not just at the route: AGENCY, or a MANAGER with this event's membership.
   if (scope.role === 'MANAGER') {

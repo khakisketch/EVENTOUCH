@@ -5,16 +5,22 @@ const { createAccess } = require('./access');
 const { createPublicEvents } = require('./public-events');
 const { inspectImage } = require('./image-metadata');
 const { bodyImageIds } = require('./rich-text');
+const { createAttemptWindow } = require('./attempt-window');
 const MAX_FILE_BYTES = 8 * 1024 * 1024;
 const TYPES = new Set(['image/png','image/jpeg','image/webp','application/pdf']);
 const ID = /^[A-Za-z0-9_-]{1,160}$/;
 function failure(status, message, code) { return Object.assign(new Error(message), {status}, code ? {code} : null); }
+// 장면 하나에 놓인 그림: 배경과 사진 요소.
+const sceneImages = (scenes) => (Array.isArray(scenes) ? scenes : []).flatMap(scene =>
+  scene ? [scene.image, ...(Array.isArray(scene.elements) ? scene.elements.map(element => element && element.imageRef) : [])] : []);
 function fileRef(row) {
   return {fileId:row.id, name:row.original_name, type:row.content_type, size:Number(row.size_bytes),
     ...(row.width_px && row.height_px ? {width:row.width_px,height:row.height_px} : {})};
 }
 function createFileService(database, { storageDir, fileStorage, env = process.env } = {}) {
   const storage = fileStorage || createFileStorage({ storageDir, env });
+  // One phone must not fill the disk: more than anyone photographs in ten minutes.
+  const guestUploads = createAttemptWindow(100);
   // Scope boundary pre-receipt (identity/org/event). Grant verdicts
   // (access.authorize) run post-receipt in upload paths so a committed upload
   // retried after a permission change still replays its receipt.
@@ -24,7 +30,8 @@ function createFileService(database, { storageDir, fileStorage, env = process.en
       if (eventId) return await resolveEventAuthority(client, account, eventId, { requireHeaders: forWrite });
       return await resolveActorOrg(client, account, { requireHeaders: forWrite });
     } catch (error) {
-      throw failure(error.status || 403, error.message || '권한을 확인하세요', error.code);
+      if (!error.status) throw error; // 거절에는 늘 번호가 있다. 데이터베이스가 낸 오류를 권한 탓으로 돌리지 않는다.
+      throw failure(error.status, error.message || '권한을 확인하세요', error.code);
     }
   }
   async function authorizeGrants(client, account, eventId, command) {
@@ -116,6 +123,8 @@ function createFileService(database, { storageDir, fileStorage, env = process.en
           if (String(r.event_id) !== eventId || r.actor_id != null || r.result.command !== 'file.upload.guest' || r.result.participantId !== actorId || r.result.fingerprint !== fingerprint) throw failure(409,'같은 업로드 요청이 이미 다른 파일로 처리되었습니다. 화면을 새로 고친 뒤 다시 올려 주세요');
           return {file:r.result.file,replayed:true};
         }
+        if (guestUploads.full(`${eventId}|${actorId}`)) throw failure(429,'짧은 시간에 사진을 너무 많이 올렸습니다. 10분 뒤에 다시 올려 주세요');
+        guestUploads.add(`${eventId}|${actorId}`);
         const id = `file-${crypto.randomUUID()}`;
         ownedObject = await storage.put(id,bytes);
         const row = await client.query(`INSERT INTO stored_files (id,event_id,storage_key,original_name,content_type,size_bytes,created_by,width_px,height_px)
@@ -159,7 +168,8 @@ function createFileService(database, { storageDir, fileStorage, env = process.en
     try {
       org = await resolveActorOrg(client, account, { requireHeaders: forWrite });
     } catch (error) {
-      throw failure(error.status || 403, error.message || '권한을 확인하세요', error.code);
+      if (!error.status) throw error; // 거절에는 늘 번호가 있다. 데이터베이스가 낸 오류를 권한 탓으로 돌리지 않는다.
+      throw failure(error.status, error.message || '권한을 확인하세요', error.code);
     }
     if (org.role !== 'AGENCY') throw failure(403, '고객사 관리 권한을 확인하세요');
     return org;
@@ -222,7 +232,8 @@ function createFileService(database, { storageDir, fileStorage, env = process.en
     return {...fileRef(row),openReadStream:() => storage.openReadStream(row.storage_key,Number(row.size_bytes))};
   }
   async function readPublic({slug,fileId}) {
-    const projection = await createPublicEvents(database).loadPublicEvent(slug);
+    const publicEvents = createPublicEvents(database);
+    const projection = await publicEvents.loadPublicEvent(slug);
     if (!projection) throw failure(404,'파일을 찾을 수 없습니다');
     const ws = projection.workspace;
     const refs = [ws.branding.logo,ws.branding.keyvisual,
@@ -233,13 +244,15 @@ function createFileService(database, { storageDir, fileStorage, env = process.en
       ...(ws.boothMap && ws.boothMap.published ? [ws.boothMap.published.image] : []),
       ...(ws.drawStyle && ws.drawStyle.bgImage ? [ws.drawStyle.bgImage] : []),
       // 대형 화면에 올린 장면의 그림(올리지 않은 장면은 투영에 없다).
-      ...(Array.isArray(ws.scenes) ? ws.scenes.flatMap(scene => scene ? [scene.image, ...(Array.isArray(scene.elements) ? scene.elements.map(element => element && element.imageRef) : [])] : []) : []),
+      ...sceneImages(ws.scenes),
       // 라이브 화면 꾸미기의 로고·배경 그림(행사 기본과 프로그램별).
       ...(ws.liveStyle ? [ws.liveStyle.default, ...Object.values(ws.liveStyle.programs || {})].flatMap(style => style ? [style.logo, style.bgImage] : []) : []),
       // Booth stamp images (the projection only carries them while stamps are on).
       ...ws.booths.map(b => b && b.stampImage),
       ...(ws.timetable ? [ws.timetable.image] : [])];
-    if (!refs.some(ref => ref && ref.fileId === fileId)) throw failure(404,'파일을 찾을 수 없습니다');
+    const open = (list) => list.some(ref => ref && ref.fileId === fileId);
+    // 연결한 TV 한 대에만 띄운 장면은 투영에 없으므로, 앞에서 찾지 못했을 때만 따로 본다.
+    if (!open(refs) && !open(sceneImages(await publicEvents.loadTvScenes(slug)))) throw failure(404,'파일을 찾을 수 없습니다');
     return stored(projection.event.id,fileId);
   }
   // Deletion has two steps because the bytes live outside the database: a

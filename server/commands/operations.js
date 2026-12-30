@@ -7,6 +7,8 @@ const { attendanceNeedsReview, indexLatestChecks } = require('../../apps/web/lib
 const { reconciliationIndex, ownValue } = require('../attendance-reconciliation');
 const { createCheckinReads, recordAttempt, recordableFailure, attemptSubject, ATTEMPT_COMMANDS } = require('../checkin-reads');
 const { attendanceSourceAvailability } = require('../attendance-source-availability');
+const { guestGate, operatorGate } = require('../event-queue');
+const { WITHOUT_LOG } = require('../workspace-columns');
 const {
   failure,
   object,
@@ -1514,10 +1516,12 @@ function correctVisit(workspace, event, actor, input, now) {
   const booth = list(workspace.booths).find((item) => item && String(item.id) === String(visit.boothId));
   if (booth) booth.used = Math.max(0, (Number(booth.used) || 0) - 1);
   const body = { visitId: String(visit.id), boothId: String(visit.boothId), participantId: String(visit.participantId) };
-  // A prize already waiting is taken back by the count it was given for, also while the goal is switched off.
+  // A prize already waiting is taken back by the count it was given for, also while the goal is switched off. A goal
+  // raised since then takes nothing from who had earned it, and one lowered since then counts for them too.
   const goal = stampGoalOf(workspace, { evenOff: true });
   const reward = list(workspace.rewards).find((item) => item && item.id === `stampgoal-${visit.participantId}`);
-  if (goal && reward && stampedBooths(workspace, visit.participantId) < goal.count) {
+  const needed = Math.min(...[reward?.source?.count, goal?.count].map(Number).filter((count) => count > 0));
+  if (reward && Number.isFinite(needed) && stampedBooths(workspace, visit.participantId) < needed) {
     if (reward.status === 'READY') {
       reward.status = 'CANCELLED';
       reward.cancelledBy = 'correction';
@@ -1623,7 +1627,7 @@ function createOperationsCommands(database) {
     // does a rejected desk action count as a failed attempt (W02-C).
     let attemptSubjectInfo = null;
     try {
-    return await database.transaction(async (client) => {
+    const run = () => database.transaction(async (client) => {
       await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [id]);
       const row = await lockEvent(client, eventId);
       if (!row) throw failure(404, '요청한 행사를 찾을 수 없습니다.');
@@ -1641,7 +1645,8 @@ function createOperationsCommands(database) {
         try {
           opScope = await resolveEventAuthority(client, account, event.id);
         } catch (error) {
-          throw failure(error.status || 403, error.message || '권한을 확인하세요', undefined, error.code);
+          if (!error.status) throw error; // 거절에는 늘 번호가 있다. 데이터베이스가 낸 오류를 권한 탓으로 돌리지 않는다.
+          throw failure(error.status, error.message || '권한을 확인하세요', undefined, error.code);
         }
       }
       const authorized = guest
@@ -1941,6 +1946,7 @@ function createOperationsCommands(database) {
       );
       return { status: result.status || 200, body: result.body || {}, replayed: false };
     });
+    return await (guest ? guestGate : operatorGate)(String(eventId), run);
     } catch (error) {
       // The transaction above has rolled back; record the rejection separately.
       if (attemptSubjectInfo && recordableFailure(error)) {
@@ -1957,7 +1963,7 @@ function createOperationsCommands(database) {
     return database.transaction(async (client) => {
       const found = await client.query(
         `SELECT e.id, e.slug, e.client_id, e.org_id, e.payload, e.revision,
-                w.payload AS workspace_payload, w.revision AS workspace_revision
+                ${WITHOUT_LOG} AS workspace_payload, w.revision AS workspace_revision
          FROM events e JOIN event_workspaces w ON w.event_id = e.id WHERE e.id = $1`,
         [String(eventId)]
       );
@@ -1970,7 +1976,8 @@ function createOperationsCommands(database) {
       try {
         scope = await resolveEventAuthority(client, account, event.id, { requireHeaders: false });
       } catch (error) {
-        throw failure(error.status || 403, error.message || '권한을 확인하세요', undefined, error.code);
+        if (!error.status) throw error; // 거절에는 늘 번호가 있다. 데이터베이스가 낸 오류를 권한 탓으로 돌리지 않는다.
+        throw failure(error.status, error.message || '권한을 확인하세요', undefined, error.code);
       }
       const granted = await authorizeGrants(client, event, workspace, account, 'arrival.read', assignmentId, scope);
       const desk = list(workspace.desks).find((item) => item && String(item.id) === clean(deskId, 120));
@@ -2006,7 +2013,7 @@ function createOperationsCommands(database) {
     return database.transaction(async (client) => {
       const found = await client.query(
         `SELECT e.id, e.slug, e.client_id, e.org_id, e.payload, e.revision,
-                w.payload AS workspace_payload, w.revision AS workspace_revision
+                ${WITHOUT_LOG} AS workspace_payload, w.revision AS workspace_revision
          FROM events e JOIN event_workspaces w ON w.event_id = e.id WHERE e.id = $1`,
         [String(eventId)]
       );
@@ -2019,7 +2026,8 @@ function createOperationsCommands(database) {
       try {
         scope = await resolveEventAuthority(client, account, event.id, { requireHeaders: false });
       } catch (error) {
-        throw failure(error.status || 403, error.message || '권한을 확인하세요', undefined, error.code);
+        if (!error.status) throw error; // 거절에는 늘 번호가 있다. 데이터베이스가 낸 오류를 권한 탓으로 돌리지 않는다.
+        throw failure(error.status, error.message || '권한을 확인하세요', undefined, error.code);
       }
       const granted = await authorizeGrants(client, event, workspace, account, 'arrival.read', assignmentId, scope);
       const desk = list(workspace.desks).find((item) => item && String(item.id) === clean(deskId, 120));

@@ -1,6 +1,6 @@
 'use strict';
 
-const { normalizeContactPhone, emailLooksValid } = require('../../apps/web/lib/contact-normalize.cjs');
+const { normalizeContactPhone, isEmailAddress, emailLooksValid } = require('../../apps/web/lib/contact-normalize.cjs');
 const { eulParticle } = require('../../apps/web/lib/korean-particle.cjs');
 
 const crypto = require('node:crypto');
@@ -10,11 +10,12 @@ const { publicOrigin } = require('../public-origin');
 const { managerWriteAllowed } = require('../event-permissions');
 const { createAttendeeAccess, normalizePhone: attendeePhone } = require('../attendees');
 const { arrivalReview, deskTakesArrivals, recordArrival } = require('../arrivals');
-const { createGate } = require('../event-queue');
+const { createGate, guestGate, operatorGate } = require('../event-queue');
 const { autoIssueLuckyNumber, autoIssueLuckyNumbers } = require('../lucky-numbers');
-const { ERASED_NAME, anonymizeParticipant, eraseWorkspaceCopies, participantFileIds, redactReceiptResult } = require('../participant-erasure');
+const { ERASED_NAME, anonymizeParticipant, eraseUploadedCopies, eraseWorkspaceCopies, participantFileIds, redactReceiptResult } = require('../participant-erasure');
 const { ticketExpiry, TICKET_TOKEN } = require('../ticket-lifetime');
 const { cancellationConflictFingerprint, cancellationConflictIdentity } = require('../cancellation-conflict-review');
+const { cut } = require('../stored-text.mts');
 const {
   failure,
   object,
@@ -124,14 +125,14 @@ function validateParticipant(inputValue, workspace, { fields, existing, excludeI
     if (type === 'select' && !empty && !list(field.options).includes(value)) {
       throw failure(400, `${clean(field.label, 160) || '선택 항목'}의 선택지를 확인하세요`, id);
     }
-    if (type === 'email' && value && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(value).trim())) {
+    if (type === 'email' && value && !isEmailAddress(String(value).trim())) {
       throw failure(400, `${clean(field.label, 160) || '이메일'} 형식을 확인하세요`, id);
     }
     if (type === 'checkbox' && value !== undefined && value !== null && typeof value !== 'boolean') {
       throw failure(400, `${clean(field.label, 160) || '선택 항목'}${eulParticle(clean(field.label, 160) || '선택 항목')} 확인하세요`, id);
     }
     if (value !== undefined) {
-      answers[id] = typeof value === 'string' ? value.trim().slice(0, 4000) : value;
+      answers[id] = typeof value === 'string' ? cut(value.trim(), 4000) : value;
     } else if (type === 'checkbox') {
       answers[id] = false;
     } else {
@@ -581,6 +582,7 @@ async function eraseParticipant({ client, event, workspace, input, account, comm
   // a rollback leaves everything readable; a crash after commit leaves a marked
   // row that the same job picks up.
   const ownedFiles = participantFileIds(workspace, person.id);
+  Object.assign(cleaned, eraseUploadedCopies(workspace, ownedFiles));
   cleaned.files = ownedFiles.length
     ? (await client.query(
       `UPDATE stored_files SET deleted_at = now()
@@ -604,13 +606,14 @@ async function eraseParticipant({ client, event, workspace, input, account, comm
   // Receipts replay their original response: scrub the copies in this event's
   // saved receipts. The current command's own receipt is written afterwards.
   const receipts = await client.query(
-    'SELECT command_id, result FROM command_receipts WHERE event_id = $1 AND position($2 in result::text) > 0 FOR UPDATE',
-    [event.id, person.id]
+    `SELECT command_id, result FROM command_receipts
+      WHERE event_id = $1 AND EXISTS (SELECT 1 FROM unnest($2::text[]) AS mark WHERE position(mark in result::text) > 0) FOR UPDATE`,
+    [event.id, [person.id, ...ownedFiles]]
   );
   let scrubbedReceipts = 0;
   for (const row of receipts.rows) {
     const result = typeof row.result === 'string' ? JSON.parse(row.result) : row.result;
-    if (!redactReceiptResult(result, person.id)) continue;
+    if (!redactReceiptResult(result, person.id, ownedFiles)) continue;
     await client.query('UPDATE command_receipts SET result = $2::jsonb WHERE command_id = $1', [row.command_id, JSON.stringify(result)]);
     scrubbedReceipts += 1;
   }
@@ -710,7 +713,8 @@ function createParticipantCommands(database) {
         try {
           partScope = await resolveEventAuthority(client, account, event.id);
         } catch (error) {
-          throw failure(error.status || 403, error.message || '권한을 확인하세요', undefined, error.code);
+          if (!error.status) throw error; // 거절에는 늘 번호가 있다. 데이터베이스가 낸 오류를 권한 탓으로 돌리지 않는다.
+          throw failure(error.status, error.message || '권한을 확인하세요', undefined, error.code);
         }
         if (account && typeof account === 'object') account.orgId = partScope.orgId;
       }
@@ -842,8 +846,9 @@ function createParticipantCommands(database) {
     });
   }
 
-  // Half the default pool: signups keep moving while the desks keep their connections.
-  const signupGate = createGate({ width: 5 });
+  // Two are enough: the event's row lets one be saved at a time. More only take connections from the desks and from other
+  // events, and a managed database gives five in all.
+  const signupGate = createGate({ width: 2 });
 
   async function signup({ slug, commandId: id, input, cookieHeader }) {
     const eventSlug = clean(slug, 100);
@@ -910,7 +915,7 @@ function createParticipantCommands(database) {
       throw failure(401, '로그인이 필요합니다');
     }
 
-    const result = await mutate({
+    const run = () => mutate({
       ref: 'id',
       value: clean(eventId, 100),
       commandId: id,
@@ -1207,6 +1212,7 @@ function createParticipantCommands(database) {
         throw failure(400, '지원하지 않는 참가자 작업입니다');
       },
     });
+    const result = await (guest ? guestGate : operatorGate)(clean(eventId, 100), run);
     return ['ticket.reissue', 'ticket.reissue-reviewed'].includes(command) ? { ...result, body: { ...result.body, ticketPublicBase: publicOrigin() } } : result;
   }
 

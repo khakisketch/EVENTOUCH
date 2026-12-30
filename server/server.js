@@ -26,7 +26,7 @@ const { applySecurityHeaders, failureMessage } = require('./http');
 const genericMessaging = require('./messaging');
 const { createMessagingConnection } = require('./messaging-connection');
 const solapi = require('./messaging-solapi');
-const { drainMessageOutbox } = require('./message-outbox');
+const { drainMessageOutbox, startOutboxReplay } = require('./message-outbox');
 const { createAttendeeAccess, attendeeCookie } = require('./attendees');
 const { createVerificationTransport } = require('./verification-transport');
 const { createEmailTransport } = require('./email-transport');
@@ -216,7 +216,7 @@ function createHttpServer(store, auth, access, database, { storageDir, fileStora
         ? Object.fromEntries(workspace.participants.flatMap(person => person && typeof person.id === 'string' && person.cancelled !== true && String(person.status || '').toUpperCase() !== 'CANCELLED'
           ? [[person.id, recipientReviewVersion(person)]] : []))
         : undefined;
-      const { provider: providerKind = null, alimtalkReady = false } = eligible ? messagingStatus() : {};
+      const { provider: providerKind = null, alimtalkReady = false, alimtalkChannel = null } = eligible ? messagingStatus() : {};
       const blocked = messages.flatMap((message) => {
         if (!message || message.simulate === true || typeof message.id !== 'string' ||
             !['SCHEDULED', 'NEEDS_CONNECTION'].includes(message.status)) return [];
@@ -226,7 +226,7 @@ function createHttpServer(store, auth, access, database, { storageDir, fileStora
         const assessment = messageRecipientReview ? messageRecipientChangeAssessment(message, workspace) : null;
         const event = Array.isArray(result.events) ? result.events.find(item => item?.id === eventId) : null;
         // Nothing else matters until there is a channel to send through.
-        const channelGuard = alimtalkChannelGuard(message, { providerKind, alimtalkReady });
+        const channelGuard = alimtalkChannelGuard(message, { providerKind, alimtalkReady, alimtalkChannel });
         if (channelGuard) return [{ id: message.id, reason: channelGuard.reason, missing: channelGuard.missing }];
         const characterGuard = smsCharacterGuard(message, workspace, { event, providerKind });
         if (assessment?.count && characterGuard) return [{ id: message.id, reason: characterGuard.reason, missing: characterGuard.missing, field: characterGuard.field }];
@@ -235,7 +235,7 @@ function createHttpServer(store, auth, access, database, { storageDir, fileStora
         if (ticketGuard) return [{ id: message.id, reason: ticketGuard.reason, missing: ticketGuard.missing }];
         if (characterGuard) return [{ id: message.id, reason: characterGuard.reason, missing: characterGuard.missing, field: characterGuard.field }];
         if (message.status !== 'SCHEDULED') return [];
-        const guard = dueScheduleGuards(message, workspace, { event, providerKind, alimtalkReady });
+        const guard = dueScheduleGuards(message, workspace, { event, providerKind, alimtalkReady, alimtalkChannel });
         return guard && ['NO_PUBLIC_ORIGIN', 'LUCKY_NUMBER_MISSING', 'INVALID_SCHEDULE'].includes(guard.reason)
           ? [{ id: message.id, reason: guard.reason, missing: guard.missing }] : [];
       });
@@ -251,10 +251,12 @@ function createHttpServer(store, auth, access, database, { storageDir, fileStora
           observedAt: new Date().toISOString(),
         },
       };
-      // 「템플릿 설정」 and 「보내기」 also list the alimtalk wording Kakao approved in the organization's other events.
+      // 「템플릿 설정」 and 「보내기」 also list the alimtalk wording Kakao approved in the organization's other events, and
+      // show an approval of a channel that is not connected any more as one to ask for again.
       if (messageRecipientReview && workspace) {
         const own = Array.isArray(workspace.templates) ? workspace.templates : [];
-        workspace.templates = [...own, ...await require('./approved-templates').approvedElsewhere(database, eventId, own)];
+        workspace.templates = [...own, ...await require('./approved-templates').approvedElsewhere(database, eventId, own, alimtalkChannel)]
+          .map((template) => require('./alimtalk-review').forChannel(template, alimtalkChannel));
       }
       return { ...result, recipientReviewVersions, messageSchedule: {
         observedAt: new Date().toISOString(),
@@ -318,6 +320,9 @@ function createHttpServer(store, auth, access, database, { storageDir, fileStora
     // /api/auth/*, /sw.js, 404, 405, 500 — therefore carries the same policy
     // without each call site having to remember it.
     applySecurityHeaders(res);
+    // The database cannot hold this letter, so nothing can be searched by it.
+    const search = String(req.url || '').indexOf('?');
+    if (search >= 0 && req.url.includes('%00', search)) return sendJson(res, 400, { error: '주소를 확인하세요' });
     refreshSessionCookieOnResponse(auth, req, res);
     const urlPath = (req.url || '/').split('?')[0];
     if (connection && (urlPath === '/api/messaging-connection' || urlPath === '/api/messaging-connection/options')) {
@@ -558,7 +563,8 @@ async function startServer() {
     });
     // Replay dispatch intents queued before a previous shutdown (crash
     // between commit and provider call). Fire-and-forget by design: a drain
-    // failure must not take down boot, and leftovers are retried next boot.
+    // failure must not take down boot, and leftovers are retried every minute
+    // (by the maintenance worker, or by the replay below without it).
     const bootDrain = drainMessageOutbox(database, messagingConnection.provider, { fileStorage }).then(
       (result) => {
         if (result && (result.dispatched || result.settled)) {
@@ -584,6 +590,7 @@ async function startServer() {
     }, Number.isFinite(interval) ? Math.min(3600000, Math.max(1000, interval)) : 60000) : null;
     messageMaintenance.workerStarted = Boolean(maintenanceTimer);
     maintenanceTimer?.unref();
+    const outboxReplay = maintenanceTimer ? null : startOutboxReplay(database, messagingConnection.provider, { fileStorage });
     // Kakao's answer on a template shows up by itself. It only reads at the supplier and never sends, so unlike the
     // maintenance above it needs no opt-in; it does nothing without a connected channel or a waiting template.
     let reviewRun = null;
@@ -606,11 +613,13 @@ async function startServer() {
       if (maintenanceTimer) clearInterval(maintenanceTimer);
       clearInterval(reviewTimer);
       messageMaintenance.workerStarted = false;
+      const replayStopped = outboxReplay?.stop();
       const pruningStopped = credentialPruning.stop();
       const purgeStopped = filePurge.stop();
       closing = (async () => {
         await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
         await bootDrain;
+        await replayStopped;
         if (maintenanceRun) await maintenanceRun;
         if (reviewRun) await reviewRun;
         await pruningStopped;
