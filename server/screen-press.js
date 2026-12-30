@@ -8,7 +8,7 @@
 // 그래서 그 TV에 지금 나오는 추첨·룰렛만 돌릴 수 있고, TV 둘이 함께 누르거나 콘솔과 겹쳐도 한 번만 된다.
 //
 //   do: 'spin' 돌리기 · 'stop' 멈추고 뽑기 · 'cell' 이름·번호 한 칸 더 보이기 · 'wheel' 룰렛 돌리기
-//   do가 빈 글자면 눌러도 하지 않는다. why가 까닭이다: ENTRY(응모 받는 중) · DONE(다 뽑음) · CLOSED(끝낸 추첨)
+//   do가 빈 글자면 눌러도 하지 않는다. why가 까닭이다: ENTRY(응모 받는 중) · DONE(다 뽑음) · CLOSED(끝낸 추첨) · REVEAL(다른 화면에서 앞 결과를 칸마다 여는 중)
 //   null이면 누를 것이 없는 장면이다(공지·투표·가린 화면·결과 하나만 고정한 화면 등).
 // target은 서버 안에서만 쓰고 봉투에는 싣지 않는다(publicPress).
 
@@ -52,6 +52,8 @@ function drawPress(workspace, features, content, shown, nowMs) {
   if (winners >= Number(program.quota)) return { do: '', why: 'DONE' };
   if (program.status !== 'OPEN' || program.published !== true) return { do: '', why: 'CLOSED' };
   if (program.requireEntry === true && module.status !== 'CLOSED') return { do: '', why: 'ENTRY' };
+  // 앞 결과의 칸을 다 열기 전에는 draw.spin.start가 받지 않는다. 그 결과가 나온 뒤에 이 추첨을 띄운 화면은 준비 장면이라 여기까지 온다.
+  if (list(module.drawHistory).some((row) => row && row.programId === program.id && !revealComplete(row.reveal))) return { do: '', why: 'REVEAL' };
   return { do: 'spin', seen: `spin:${program.id}:${winners}`, target: { programId: program.id, winners } };
 }
 

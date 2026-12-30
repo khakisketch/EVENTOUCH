@@ -33,9 +33,12 @@ const NOTICE_MS = 4000;
 /** 답을 모를 때 같은 번호로 다시 보내기까지. 서버는 같은 번호를 한 번만 한다. */
 const RETRY_MS = [400, 1200];
 
-const REFUSED: Record<string, string> = { ENTRY: "응모를 마감한 뒤 돌릴 수 있습니다", DONE: "모두 뽑았습니다", CLOSED: "끝난 추첨입니다" };
+const REFUSED: Record<string, string> = { ENTRY: "응모를 마감한 뒤 돌릴 수 있습니다", DONE: "모두 뽑았습니다", CLOSED: "끝난 추첨입니다", REVEAL: "앞 당첨자를 다 보인 뒤 돌릴 수 있습니다" };
 /** 빈 글자는 적지 않는다: 본 것이 이미 달라져 새 화면이 곧 온다. */
-const PROBLEM: Record<string, string> = { DRAW_POOL_EMPTY: "지금 뽑을 수 있는 사람이 모자랍니다", SCREEN_PRESS_STALE: "", SCREEN_NOT_FOUND: "", SCREEN_EVENT_CLOSED: "" };
+const PROBLEM: Record<string, string> = {
+  DRAW_POOL_EMPTY: "지금 뽑을 수 있는 사람이 모자랍니다", DRAW_SPIN_BUSY: "다른 화면의 추첨이 끝난 뒤 돌릴 수 있습니다",
+  SCREEN_PRESS_STALE: "", SCREEN_NOT_FOUND: "", SCREEN_EVENT_CLOSED: "",
+};
 
 /** code: 하지 못한 까닭. 멈추기는 했지만 사람이 모자라 뽑지 않았을 때도 DRAW_POOL_EMPTY다. */
 export type PressAnswer = { ok: boolean; code: string };

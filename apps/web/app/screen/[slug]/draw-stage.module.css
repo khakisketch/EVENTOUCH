@@ -735,7 +735,7 @@
   right: clamp(24px, 5vw, 96px);
   bottom: clamp(40px, 6vh, 72px);
   left: clamp(24px, 5vw, 96px);
-  margin: 0;
+  margin: 0 auto;
   color: var(--stage-ink);
   font-size: clamp(20px, 1.7vw, 34px);
   font-weight: var(--fw-strong);

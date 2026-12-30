@@ -157,6 +157,26 @@ test('TV 둘이 함께 멈춰도, 콘솔과 겹쳐도 회전 하나에 당첨은
   assert.equal(program(await world.workspace(event), programId).winners.length, 1);
 });
 
+test('추첨 둘을 TV 두 대에 띄웠을 때, 한쪽이 도는 동안 다른 쪽을 눌러도 돌던 추첨이 멈추지 않는다', async () => {
+  const { event, programId, ready, tv } = await stage();
+  const lunch = (await run(event, 'draw.program.save', {
+    name: '점심 추첨', quota: 1, moduleId: ready.moduleId, status: 'OPEN', published: true, eligibility: 'PERSON', overlap: 'PROGRAM', requireLuckyNumber: false,
+  })).program.id;
+  const other = await world.screen(event, '옆 TV', { kind: 'program', display: { ...ready, programId: lunch } });
+  assert.equal((await press(tv.token)).json.did, 'spin');
+  const { drawSpin } = await world.workspace(event);
+  const refused = await press(other.token);
+  assert.deepEqual([refused.status, refused.json.code], [409, 'DRAW_SPIN_BUSY']);
+  assert.deepEqual((await world.workspace(event)).drawSpin, drawSpin, '먼저 돌던 추첨은 그대로 돈다');
+  assert.equal((await press(tv.token)).json.did, 'stop');
+  // 끝나면 옆 TV도 돌고, 이번에는 이쪽이 기다린다.
+  assert.equal((await press(other.token)).json.did, 'spin');
+  assert.equal((await press(tv.token)).json.code, 'DRAW_SPIN_BUSY');
+  assert.equal((await press(other.token)).json.did, 'stop');
+  const stored = await world.workspace(event);
+  assert.deepEqual([programId, lunch].map((id) => program(stored, id).winners.length), [1, 1]);
+});
+
 test('콘솔에서 시작한 회전을 TV에서 멈추고, 행사 대형 화면을 따라가는 TV에서도 된다', async () => {
   const { event, programId, ready } = await stage();
   const follow = await world.screen(event, '따라가는 TV', { kind: 'follow' });
@@ -322,6 +342,17 @@ test('한 글자씩 보이는 추첨은 멈춘 뒤 누를 때마다 한 칸씩 �
   const done = await shown(tv.token);
   assert.deepEqual(done.press, { do: '', why: 'DONE' });
   assert.equal(done.board.workspace.modules.find((item) => item.type === 'draw').drawHistory[0].reveal.cells.includes(null), false);
+});
+
+test('한 글자씩 여는 사이 같은 추첨을 띄운 다른 TV는 돌리라고 하지 않고, 다 열리면 돌린다', async () => {
+  const { event, programId, ready, tv } = await stage({ quota: 2, revealBy: 'name', revealCells: 3 });
+  await press(tv.token);
+  await press(tv.token);
+  const other = await world.screen(event, '옆 TV', { kind: 'program', display: ready });
+  assert.deepEqual((await shown(other.token)).press, { do: '', why: 'REVEAL' }, '눌러도 서버가 받지 않는 돌리기를 권하지 않는다');
+  for (let cell = 0; cell < 3; cell += 1) assert.equal((await press(tv.token)).json.did, 'cell');
+  assert.deepEqual((await shown(other.token)).press, { do: 'spin', seen: `spin:${programId}:1` });
+  assert.equal((await press(other.token)).json.did, 'spin');
 });
 
 // ── 룰렛 ──

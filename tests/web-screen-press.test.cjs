@@ -192,7 +192,9 @@ test('할 수 없을 때는 까닭을 쉬운 말로 잠깐 적고, 이미 달라
   assert.equal(await says({ do: '', why: 'ENTRY' }), '응모를 마감한 뒤 돌릴 수 있습니다');
   assert.equal(await says({ do: '', why: 'DONE' }), '모두 뽑았습니다');
   assert.equal(await says({ do: '', why: 'CLOSED' }), '끝난 추첨입니다');
+  assert.equal(await says({ do: '', why: 'REVEAL' }), '앞 당첨자를 다 보인 뒤 돌릴 수 있습니다');
   assert.equal(await says(SPIN, { ok: false, code: 'DRAW_POOL_EMPTY' }), '지금 뽑을 수 있는 사람이 모자랍니다');
+  assert.equal(await says(SPIN, { ok: false, code: 'DRAW_SPIN_BUSY' }), '다른 화면의 추첨이 끝난 뒤 돌릴 수 있습니다');
   assert.equal(await says(SPIN, { ok: false, code: 'SCREEN_PRESS_STALE' }), '');
   assert.equal(await says(SPIN, { ok: false, code: 'OTHER' }), '지금은 할 수 없습니다');
 

@@ -7,6 +7,7 @@
 //   - 시작(draw.spin.start)은 행사 대형 화면이나 TV(독립 스크린) 한 대라도 그 프로그램의 추첨 장면을 보일 때만 된다
 //     (programDrawOnAir). 결과 하나를 고정한 TV는 돌지 않으므로 세지 않는다.
 //     새 시작은 이전 회전을 대신한다(마지막 시작이 이긴다). 회전은 결과를 정하지 않으므로 겨룰 것이 없다.
+//     TV 앞에서 누른 시작만은 다른 추첨이 도는 동안 하지 않는다(commands/screen-press.js, 409 DRAW_SPIN_BUSY).
 //   - 결과(draw.program.run)가 같은 트랜잭션에서 회전을 지운다(결과가 회전을 대신한다). 취소는 draw.spin.cancel.
 //     「멈추고 추첨」은 멈추는 회전을 expectedSpin { programId, startedAt }으로 가리킨다: 그 회전이 지금도 돌 때만
 //     뽑으므로 회전 하나에 결과는 하나다(두 운영자가 함께 멈춰도 한쪽은 409 DRAW_SPIN_ENDED).

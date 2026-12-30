@@ -11,7 +11,7 @@
 const attendeeExperience = require('./attendee-experience');
 const { failure } = require('./shared.ts');
 const { createEventView, liveScreen } = require('../screen-projection');
-const { displayShowsProgramDraw } = require('../draw-spin');
+const { activeDrawSpin, displayShowsProgramDraw } = require('../draw-spin');
 const { WHEEL_TURN_MS, stageResults } = require('../roulette-wheels');
 
 const COMMANDS = new Set(['screen.press']);
@@ -53,6 +53,9 @@ async function apply(ctx) {
     return { body: { did: 'cell' }, auditDetail: `${name} 한 칸 더 보이기` };
   }
   if (press.do === 'spin') {
+    // 회전은 행사에 하나라 새 시작이 앞의 것을 대신한다. 다른 TV에서 돌던 추첨을 말없이 멈추게 하지 않는다.
+    const other = activeDrawSpin(ctx.workspace, nowMs);
+    if (other && other.programId !== program.id) throw ctx.fail(409, '다른 화면에서 추첨이 돌고 있습니다. 그 추첨이 끝난 뒤 돌리세요', undefined, 'DRAW_SPIN_BUSY');
     // 멈출 때 뽑을 수 없는 추첨은 돌리지 않는다: 무대에서 멈추지 못한 채 남는다.
     if (units < count) throw ctx.fail(409, '지금 뽑을 수 있는 사람이 모자랍니다', undefined, 'DRAW_POOL_EMPTY');
     await run('draw.spin.start', { programId: program.id, expectedWinners: target.winners });
