@@ -701,8 +701,15 @@ async function main() {
       const page = await context.newPage();
       return { context, page };
     };
+    /** 이 참가자가 이미 닫은 당첨 축하 창(15번 뒤에 채운다). */
+    let closedWins = [];
     const newAttendeePage = async () => {
       const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+      if (closedWins.length) {
+        await context.addInitScript(([key, ids]) => {
+          try { if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(ids)); } catch { /* 아직 빈 문서다 */ }
+        }, [`eventouch:wins:${slug}`, closedWins]);
+      }
       const page = await context.newPage();
       return { context, page };
     };
@@ -1139,6 +1146,10 @@ async function main() {
         return winners.length ? { ok: `bootstrap 당첨 ${winners.length}명 기록됨` } : { miss: '서버 럭키드로우 프로그램에 당첨 기록 없음' };
       });
     });
+
+    // 입장한 사람이 그 참가자뿐이라 방금 추첨에서 뽑혔다. 축하 창은 몇 초 뒤에 떠서 버튼을 가리므로, 이미 닫은 휴대폰으로 이어서 잰다(창 자체는 web-hanwool-audit이 본다).
+    const drawn = (await readBootstrap(helpers, baseUrl, fixture.manager.cookie)).workspaces[eventId];
+    closedWins = (drawn.rewards || []).filter((item) => item.participantId === signedUp(drawn)?.id).map((item) => item.id);
 
     // ---- 16. 팀 투표를 마감하고 결과 보이기 (operator) ----
     await goal(16, 'vote-close', '팀 투표 마감', 'operator', async (task, page) => {
