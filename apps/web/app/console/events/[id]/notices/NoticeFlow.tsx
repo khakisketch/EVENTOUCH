@@ -14,6 +14,7 @@ import { eventFileUrl, uploadPicture } from "../event-files";
 import { friendlyError, type Step, type Target } from "../live-board/live-board-model";
 import { movedWords, overLatest } from "../moved-answer";
 import { useRunCommand } from "../live-board/use-run-command";
+import LowerStep from "../to-screen/LowerStep";
 import TvPreview, { screenSrc } from "../to-screen/TvPreview";
 import WhereStep from "../to-screen/WhereStep";
 import { MAIN_NAME, PHONES_NAME, displayTitle, onScreen, placeWords, quotedObject, tvState } from "../to-screen/to-screen-model";
@@ -21,7 +22,7 @@ import { useSettling } from "../to-screen/use-settling";
 import { useStepRunner, type Tvs } from "../to-screen/use-tvs";
 import styles from "../to-screen/to-screen.module.css";
 import {
-  bodyProblem, cutTvs, firstWords, lowerSentence, lowerSteps, noticeShown, parseNotice, publishStep, saveStep, showSteps, shownTargetsOf,
+  bodyProblem, cutTvs, firstWords, lowerPlaces, lowerSentence, lowerSteps, noticeShown, parseNotice, publishStep, saveStep, showSteps, shownTargetsOf,
   type Notice, type NoticeWords, type PhoneState,
 } from "./notice-model";
 
@@ -130,8 +131,8 @@ export default function NoticeFlow({ eventId, slug, flow, setFlow, notices, disp
   const keep = { label: "그대로 두기", onPress: () => (flow.at === "lower" && flow.from ? go({ at: "on", id: notice.id }) : close()) };
   const wait = busy || settling;
   if (flow.at === "lower") {
-    return <StepDialog stepKey="lower" small question={`${quotedObject(notice.title)} 내릴까요?`} sub={lowerSentence(notice, shown, display)} busy={wait} error={error} onClose={close} secondary={keep}
-      primary={{ label: "내리기", onPress: () => void act(lowerSteps(notice, display, tvs.list), null, `${quotedObject(notice.title)} 내렸습니다.`) }} />;
+    return <LowerStep stepKey="lower" title={notice.title} places={lowerPlaces(notice, shown, display)} sub={lowerSentence(notice, shown, display)} note={notice.published ? "참가자 휴대폰의 공지사항에는 그대로 남습니다." : undefined} busy={wait} error={error} keep={keep} onClose={close}
+      onLower={(only) => void act(lowerSteps(notice, display, tvs.list, only), only && flow.from ? { at: "on", id: notice.id } : null, `${quotedObject(notice.title)} ${only ? `${only.length}곳에서 ` : ""}내렸습니다.`)} />;
   }
   if (flow.at === "hide") {
     const names = shown.tvs.map((tv) => tv.name);

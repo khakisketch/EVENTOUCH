@@ -145,6 +145,11 @@
   color: var(--ink);
 }
 
+/* TV가 셋 이상일 때 목록 위의 「모두 고르기」 */
+.every {
+  justify-self: end;
+}
+
 /* 제목 옆 「로비 TV에 나오는 중」 */
 .pill {
   display: inline-flex;

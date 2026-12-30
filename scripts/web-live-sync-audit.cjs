@@ -8,7 +8,7 @@ const path = require('node:path');
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
 const { startAuditFixture, FIXTURE_PASSWORD } = require('./audit-fixture.cjs');
-const { openAddPerson } = require('./ui-journey-helpers.cjs');
+const { openAddPerson, atStep, pressStep, pickPlaces, noticeRow } = require('./ui-journey-helpers.cjs');
 
 const LIMIT_MS = 6000;
 
@@ -231,7 +231,60 @@ async function main() {
     await tv.context().close();
     pass('the TV address always shows a number first, goes back with one press, and moves the TV when the number is used');
 
-    // 6. 어느 화면도 새로고침되지 않았고, 누르라는 안내도 없다.
+    // 6. 창 하나가 TV 한 대다(소유자 2026-12-30: "tv 여러대여야 해 그래야 추가를 원하는 만큼 할 수 잇지"). 한 컴퓨터에서 창을 여러 개 열어도 번호와 화면이 따로이고,
+    // 띄우기와 내리기는 고른 TV만 바꾼다. 전에는 콘솔이 미리 골라 둔 TV까지 함께 바뀌었다.
+    const room = await browser.newContext(size);
+    const openWindow = async (name) => {
+      const page = await room.newPage();
+      page.setDefaultTimeout(15000);
+      page.on('pageerror', (error) => errors.push(`${name}: ${error.message}`));
+      await page.goto(`${f.baseUrl}/tv`, { waitUntil: 'load' });
+      return { name, page, number: (await page.locator('[data-tv-code]').innerText()).trim() };
+    };
+    /** 다른 창에 나오는 화면으로 돌아가는 버튼이 없는지. 전에 나오던 화면이 아직 있는지 묻는 동안은 자리만 있다. */
+    const offersNothing = async (page) => { await page.waitForTimeout(1500); return await page.locator('[data-tv-back]').count() === 0; };
+    const rooms = [];
+    for (const name of ['실시간 행사장 TV', '실시간 대형화면', '실시간 휴게실 TV']) rooms.push(await openWindow(name));
+    assert.equal(new Set(rooms.map((item) => item.number)).size, rooms.length, 'every window has a number of its own');
+    for (const item of rooms) {
+      item.id = (await command('screen.create', { name: item.name, pairCode: item.number })).screen.id;
+      await item.page.waitForURL(/\/display\//);
+      item.place = item.page.url();
+    }
+    assert.equal(new Set(rooms.map((item) => item.place)).size, rooms.length, 'every TV has an address of its own');
+    const spare = await openWindow('실시간 빈 창');
+    assert.ok(await offersNothing(spare.page), 'a new window does not offer a screen another window is showing');
+    const moved = '실시간 강연장 변경';
+    const notices = pages.get('notices');
+    await command('notice.save', { title: moved, body: '합성 안내', pinned: false, color: '', textColor: '', published: true });
+    await noticeRow(notices, moved).getByRole('button', { name: `${moved} 화면에 띄우기`, exact: true }).click();
+    const where = await atStep(notices, 'where');
+    await where.locator(`[data-choice="screen:${rooms[2].id}"]`).waitFor();
+    assert.equal(await where.locator('[data-choice^="screen:"][aria-pressed="true"]').count(), 0, 'with several TVs none is chosen beforehand');
+    await notices.screenshot({ path: path.join(out, 'where-1366.png') });
+    const shows = (item) => item.page.getByText(moved, { exact: true }).first();
+    await (await pickPlaces(notices, [rooms[0].id, rooms[1].id])).click();
+    await Promise.all([shows(rooms[0]).waitFor(), shows(rooms[1]).waitFor()]);
+    await pressStep(notices, 'on', '내리기');
+    const lower = await atStep(notices, 'lower');
+    await lower.getByRole('heading', { name: '어디에서 내릴까요?', exact: true }).waitFor();
+    await lower.locator(`[data-choice="screen:${rooms[0].id}"]`).click();
+    await notices.screenshot({ path: path.join(out, 'lower-1366.png') });
+    await pressStep(notices, 'lower', '1곳에서 내리기');
+    await shows(rooms[0]).waitFor({ state: 'detached' });
+    assert.deepEqual([await shows(rooms[1]).isVisible(), await shows(rooms[2]).count()], [true, 0], 'only the chosen TV changed, and the third never did');
+    await pressStep(notices, 'on', '확인');
+    const listed = await (await fetch(`${f.harness.baseUrl}/api/events/${f.eventId}/screens`, { headers: { cookie: f.manager.cookie } })).json();
+    const { id: first, revision } = listed.screens.find((item) => item.id === rooms[0].id);
+    await command('screen.delete', { ids: [first], expected: { [first]: revision } });
+    await rooms[0].page.waitForURL(/\/tv$/);
+    await rooms[0].page.locator('[data-tv-code]').waitFor();
+    assert.ok(await offersNothing(rooms[0].page), 'a removed TV asks for a new number and does not turn into another TV');
+    assert.deepEqual(rooms.slice(1).map((item) => item.page.url()), rooms.slice(1).map((item) => item.place), 'the others stay as they were');
+    await room.close();
+    pass('several windows on one computer are several TVs: each has its own number and address, and showing, lowering or removing changes only the TVs chosen');
+
+    // 7. 어느 화면도 새로고침되지 않았고, 누르라는 안내도 없다.
     for (const [key, page] of pages) {
       assert.equal(await page.evaluate(() => window.__neverReloaded), true, `${key} was never reloaded`);
       assert.equal(await page.getByText('다른 작업의 변경이 있을 수 있습니다', { exact: false }).count(), 0, `${key} asks for no press`);

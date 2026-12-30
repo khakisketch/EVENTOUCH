@@ -115,13 +115,9 @@ test("the recovery wording for a lost address says it cannot be shown again and 
 
 test("a TV address lives only in the open window: no storage, cookie, history or log anywhere in the screen code", () => {
   const files = [["screens-model.ts", programs("screens-model.ts")], ["use-screens.ts", programs("use-screens.ts")],
-    ...["ConnectTv.tsx", "TvPreview.tsx", "to-screen-model.ts", "use-tvs.ts", "use-settling.ts"].map((name) => [name, readFile(WEB, "app", "console", "events", "[id]", "to-screen", name)])];
+    ...["ConnectTv.tsx", "WhereStep.tsx", "LowerStep.tsx", "TvPreview.tsx", "to-screen-model.ts", "use-tvs.ts", "use-settling.ts"].map((name) => [name, readFile(WEB, "app", "console", "events", "[id]", "to-screen", name)])];
   for (const [name, source] of files) {
     assert.doesNotMatch(source, /localStorage|sessionStorage|indexedDB|document\.cookie|history\.(push|replace)State|BroadcastChannel|caches\./u, `${name} uses no storage API`);
     assert.doesNotMatch(source, /console\.(log|info|warn|error)/u, `${name} never logs`);
   }
-  // 지난번에 고른 곳만 기억한다(주소가 아니라 고른 칸의 이름표).
-  const where = readFile(WEB, "app", "console", "events", "[id]", "to-screen", "WhereStep.tsx");
-  assert.equal(where.match(/window\.localStorage\./gu).length, 2);
-  assert.match(where, /setItem\(storageKey\(eventId\), targetKeys\(targets\)\)/u);
 });

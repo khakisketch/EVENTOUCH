@@ -3,10 +3,10 @@
 // 「어느 화면에 띄울까요?」: 참가자 휴대폰과 TV를 함께 고른다. TV는 여기서만 연결하고, 고치고, 지운다(다른 자리에 TV 설정을 두지 않는다).
 // 이벤트·공지사항·입장·퇴장이 모두 이 화면을 쓴다. 무엇을 보낼지는 부르는 쪽이 정한다.
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import StepDialog from "../../../console-ui/StepDialog";
 import { StepAdd, StepChoice, StepInput, StepLine, StepNote } from "../../../console-ui/StepParts";
-import { defaultTargets, parseTargetKeys, targetKey, targetKeys, type Target } from "../live-board/live-board-model";
+import { defaultTargets, targetKey, type Target } from "../live-board/live-board-model";
 import type { ConsoleScreen, ScreenContent } from "../programs/screens-model";
 import { UNCERTAIN_NOTE, useScreenWriter } from "../programs/use-screens";
 import ConnectTv from "./ConnectTv";
@@ -15,15 +15,6 @@ import { useStepRunner, type Tvs } from "./use-tvs";
 import styles from "./to-screen.module.css";
 
 type Stage = { at: "where" | "connect" | "list" } | { at: "lost" | "swap" | "tv" | "rename" | "standing" | "remove"; id: string; from: "where" | "list" };
-
-const storageKey = (eventId: string) => `eventouch:liveBoard:target:${eventId}`;
-/** 지난번에 고른 화면. 다음에 띄울 때 미리 골라 둔다. */
-export function rememberedTargets(eventId: string): Target[] {
-  try { return parseTargetKeys(window.localStorage.getItem(storageKey(eventId))); } catch { return []; }
-}
-export function rememberTargets(eventId: string, targets: Target[]) {
-  try { window.localStorage.setItem(storageKey(eventId), targetKeys(targets)); } catch { /* 저장소를 쓸 수 없으면 기억하지 않는다. */ }
-}
 
 export default function WhereStep({ eventId, title, fresh = false, progress, phoneNote, phoneFixed = false, tv: wanted = true, ended = false, mainOn = false, mainNow = "기본 화면", tvs, workspace, already = [], busy = false, error = "", canEditTvs = true, startAt, onLaunch, onLater, onBack, onClose }: {
   eventId: string; title: string;
@@ -39,6 +30,8 @@ export default function WhereStep({ eventId, title, fresh = false, progress, pho
   const tv = wanted && !ended;
   const [stage, setStage] = useState<Stage>(startAt && !ended ? { at: "swap", id: startAt, from: "where" } : { at: "where" });
   const [picked, setPicked] = useState<Target[] | null>(null);
+  /** 손으로 고른 화면. 창이 미리 골라 둔 것은 여기 없다. */
+  const byHand = useRef(new Set<string>());
   const [fresher, setFresher] = useState<string[]>([]);
   const [name, setName] = useState("");
   const [problem, setProblem] = useState("");
@@ -68,11 +61,19 @@ export default function WhereStep({ eventId, title, fresh = false, progress, pho
   ];
   const shown = new Set(already.map(targetKey));
   const open = allowed.filter((item) => !shown.has(targetKey(item)));
-  // 끊긴 TV는 미리 골라 두지 않는다: 아무것도 안 나오는 화면에 띄웠다고 믿게 된다.
-  const steady = open.filter((item) => item.kind !== "screen" || live.some((screen) => screen.id === item.id && tvState(screen) === "on"));
-  const chosen = (picked ?? defaultTargets(rememberedTargets(eventId), steady)).filter((item) => open.some((other) => targetKey(other) === targetKey(item)));
+  const lost = live.filter((screen) => tvState(screen) !== "on").map((screen) => screen.id);
+  const chosen = (picked ?? defaultTargets(open, lost)).filter((item) => open.some((other) => targetKey(other) === targetKey(item)));
   const has = (target: Target) => chosen.some((item) => targetKey(item) === targetKey(target));
-  const toggle = (target: Target) => setPicked(has(target) ? chosen.filter((item) => targetKey(item) !== targetKey(target)) : [...chosen, target]);
+  /** targets를 고르거나(on) 뺀다. 나머지는 그대로다. */
+  const pick = (targets: Target[], on: boolean) => {
+    const keys = targets.map(targetKey);
+    for (const key of keys) { if (on) byHand.current.add(key); else byHand.current.delete(key); }
+    setPicked([...chosen.filter((item) => !keys.includes(targetKey(item))), ...(on ? targets : [])]);
+  };
+  const toggle = (target: Target) => pick([target], !has(target));
+  // TV가 여러 대면 한 번에 모두 고를 수 있다.
+  const every = open.filter((item) => item.kind === "screen" && !lost.includes(item.id));
+  const allPicked = every.every(has);
   // 공지사항은 휴대폰에 늘 함께 올라간다: 아직 안 올라갔으면 그것도 한 곳으로 센다.
   const phonesToo = phoneFixed && Boolean(phoneNote) && !shown.has("phones") && !has({ kind: "phones" });
   const count = chosen.length + (phonesToo ? 1 : 0);
@@ -87,7 +88,10 @@ export default function WhereStep({ eventId, title, fresh = false, progress, pho
         onDone={(id) => {
           // 이미 이 화면을 띄워 둔 TV를 바꿔 달았으면 고를 것이 없다: 보던 자리로 돌아간다.
           if (startAt === id && shown.has(`screen:${id}`) && onBack) { onBack(); return; }
-          setFresher((list) => [...list, id]); setPicked([...chosen.filter((item) => targetKey(item) !== `screen:${id}`), { kind: "screen", id }]);
+          // 새로 연결한 TV에만 띄운다. 먼저 있던 TV는 손으로 고른 것만 함께 간다.
+          setFresher((list) => [...list, id]);
+          setPicked([...chosen.filter((item) => item.kind === "phones" || (byHand.current.has(targetKey(item)) && targetKey(item) !== `screen:${id}`)), { kind: "screen", id }]);
+          byHand.current.add(`screen:${id}`);
           setStage({ at: "where" });
         }} />
     );
@@ -190,11 +194,7 @@ export default function WhereStep({ eventId, title, fresh = false, progress, pho
   return (
     <StepDialog stepKey="where" question="어느 화면에 띄울까요?" sub={fresh ? `${quotedObject(title)} 저장했습니다.` : `「${title}」`} progress={progress} busy={busy} onBack={onBack} onClose={onClose}
       error={error || (tv && tvs.read === "error" && !tvs.view ? "TV 목록을 읽지 못했습니다. 잠시 뒤에 다시 열어 주세요." : "")}
-      primary={{ label: count ? `${count}곳에 띄우기` : all ? "이미 모두 나오고 있습니다" : "화면을 골라 주세요", disabled: !count || reading, onPress: () => {
-        const targets = phonesToo ? [{ kind: "phones" as const }, ...chosen] : chosen;
-        rememberTargets(eventId, targets);
-        onLaunch(targets);
-      } }}
+      primary={{ label: count ? `${count}곳에 띄우기` : all ? "이미 모두 나오고 있습니다" : "화면을 골라 주세요", disabled: !count || reading, onPress: () => onLaunch(phonesToo ? [{ kind: "phones" }, ...chosen] : chosen) }}
       link={onLater ? { label: "나중에 띄우기", onPress: onLater } : undefined}>
       {phoneNote ? (
         <StepChoice title={PHONES_NAME} note={phoneNote} checked={phoneFixed || shown.has("phones") || has({ kind: "phones" })} disabled={busy || phoneFixed || shown.has("phones")}
@@ -203,6 +203,7 @@ export default function WhereStep({ eventId, title, fresh = false, progress, pho
       {tv && mainOn ? (
         <StepChoice title={MAIN_NAME} note={`지금 ${mainNow}${following ? ` · 따라 나오는 TV ${following}대도 함께 바뀝니다` : ""}`} checked={shown.has("main") || has({ kind: "main" })} disabled={busy || shown.has("main")} tag={shown.has("main") ? "나오는 중" : undefined} data-choice="main" onPress={() => toggle({ kind: "main" })} />
       ) : null}
+      {tv && every.length > 2 ? <button type="button" className={`${styles.quiet} ${styles.every}`} disabled={busy} onClick={() => pick(every, !allPicked)}>{allPicked ? "TV 모두 빼기" : `TV ${every.length}대 모두 고르기`}</button> : null}
       {tv ? tvs.list.map((screen) => {
         const state = tvState(screen);
         const key = `screen:${screen.id}`;

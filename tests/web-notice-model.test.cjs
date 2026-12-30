@@ -75,6 +75,11 @@ test('내리기: 같이 나오던 공지는 남기고, 혼자였으면 원래 �
   const tvs = [tv('휴게실', ['a', 'b'])];
   const line = model.lowerSentence(notice, shownOf(notice, {}, tvs), {});
   assert.match(line, /휴게실 TV에는 다른 공지가 계속 나옵니다/);
+  // 여러 곳에 나오면 한 대만 골라 내릴 수 있다(owner 2026-12-30).
+  const every = [tv('휴게실', ['a', 'b']), tv('로비', ['a'])];
+  assert.deepEqual(plain(model.lowerPlaces(notice, shownOf(notice, {}, every), {})).map((place) => [place.target.id, place.note]), [['휴게실', '다른 공지는 계속 나옵니다'], ['로비', '내리면 환영 화면이 나옵니다']]);
+  const one = plain(model.lowerSteps(notice, { type: 'notice', noticeId: 'a' }, every, [{ kind: 'screen', id: '로비' }]));
+  assert.deepEqual(one.map((step) => [step.command, step.payload.targets]), [['screen.content.set', ['로비']]], 'the venue screen and the other TV keep it');
   assert.match(line, /참가자 휴대폰의 공지사항에는 그대로 남습니다/);
 });
 

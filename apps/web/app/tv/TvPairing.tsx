@@ -2,11 +2,12 @@
 
 import { useEffect, useState } from "react";
 import { useScreenWakeLock } from "../../lib/use-screen-wake-lock";
-import { clearTv, openTv, readTv, saveTv } from "./tv-store";
+import { forgetTv, openTv, readTv, saveShown, saveWaiting } from "./tv-store";
+import { heldElsewhere, holdTv } from "./tv-windows";
 import styles from "./tv.module.css";
 
 // 번호를 받아 크게 보여 주고, 콘솔에서 연결되는 순간 그 화면으로 넘어간다.
-// 전에 연결했던 TV에는 버튼이 하나 있다: 번호 없이 그 화면으로 돌아가기.
+// 전에 연결했던 TV에는 버튼이 하나 있다: 번호 없이 그 화면으로 돌아가기. 그 화면이 다른 창에 나오고 있으면 버튼도 없다.
 const ASK_MS = 2000;
 const RETRY_MS = 5000;
 const TIMEOUT_MS = 8000;
@@ -27,7 +28,7 @@ const screenUrl = (token: string) => `/api/public/screens/${encodeURIComponent(t
 const isGone = (response: Response | null) => response?.status === 404 || response?.status === 410;
 
 function show(token: string): void {
-  saveTv({ token });
+  saveShown(token);
   window.location.replace(`/display/${token}`);
 }
 
@@ -41,32 +42,40 @@ export default function TvPairing() {
   useEffect(() => {
     let stopped = false;
     let timer = 0;
-    let { waiting: current, before } = openTv(readTv());
+    const { own, last } = readTv();
+    let { waiting: current, before } = openTv(own, last);
     let asked = before === "";
     let lost = false;
     // 새로 고쳐도 살아 있는 번호는 그대로다. 창을 닫은 사이에 끝난 번호는 보여 주지 않는다.
     let shown = current !== null && current.until > Date.now();
     if (current && shown) setCode(current.code);
     if (before) setBack({ token: before, name: "", ready: false });
+    // 이 창이 맡은 번호와 돌아갈 화면. 나중에 연 창이 물으면 여기 있다고 답한다.
+    const letGo = holdTv((token) => token === current?.token || token === before);
 
-    /** 전에 나오던 화면이 아직 있는가. 묻기만 하므로(peek) 콘솔에 연결된 TV로 나오지 않는다. */
+    /** 돌아갈 화면이 없어졌다: 버튼을 거두고 번호만 보인다. */
+    function dropBefore(): void {
+      asked = true;
+      before = "";
+      setBack(null);
+      saveWaiting(current);
+    }
+
+    /** 전에 나오던 화면이 아직 있고, 다른 창이 보이고 있지 않은가. 묻기만 하므로(peek) 콘솔에 연결된 TV로 나오지 않는다. */
     async function askBefore(): Promise<boolean> {
       if (!before) return false;
-      const seen = await read(`${screenUrl(before)}?peek=1`, { method: "GET" });
+      const token = before;
+      const [seen, taken] = await Promise.all([read(`${screenUrl(token)}?peek=1`, { method: "GET" }), heldElsewhere(token)]);
       if (stopped) return false;
+      if (taken) { dropBefore(); return false; }
       if (seen?.ok) {
         const body = (await seen.json().catch(() => null)) as { screen?: { name?: unknown } } | null;
         if (stopped) return false;
         asked = true;
-        setBack({ token: before, name: typeof body?.screen?.name === "string" ? body.screen.name : "", ready: true });
+        setBack({ token, name: typeof body?.screen?.name === "string" ? body.screen.name : "", ready: true });
         return true;
       }
-      if (isGone(seen)) {
-        asked = true;
-        before = "";
-        setBack(null);
-        if (current) saveTv(current); else clearTv();
-      }
+      if (isGone(seen)) { dropBefore(); forgetTv(token); }
       return false;
     }
 
@@ -103,7 +112,7 @@ export default function TvPairing() {
       current = { token: body.token, code: body.code, until: Date.now() + (typeof body.expiresInMs === "number" ? body.expiresInMs : 0) };
       lost = false;
       shown = true;
-      saveTv({ ...current, ...(before ? { before } : {}) });
+      saveWaiting({ ...current, ...(before ? { before } : {}) });
       setCode(body.code);
       setWaiting(false);
       return ASK_MS;
@@ -113,8 +122,17 @@ export default function TvPairing() {
       const [next] = await Promise.all([turn(), asked ? false : askBefore()]);
       if (!stopped && next > 0) timer = window.setTimeout(() => void step(), next);
     }
-    void step();
-    return () => { stopped = true; window.clearTimeout(timer); };
+    async function start(): Promise<void> {
+      // 탭을 복제하면 기다리던 번호까지 복사된다. 먼저 연 창의 번호이므로 이 창은 새로 받는다.
+      if (current && (await heldElsewhere(current.token)) && !stopped) {
+        current = null;
+        shown = false;
+        setCode("");
+      }
+      if (!stopped) void step();
+    }
+    void start();
+    return () => { stopped = true; window.clearTimeout(timer); letGo(); };
   }, []);
 
   return (

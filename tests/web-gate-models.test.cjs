@@ -125,6 +125,8 @@ test('띄우고 내리는 일은 고른 TV에만, 이벤트가 덮고 있는 TV�
   assert.deepEqual([air.on.map((one) => one.id), air.covered.map((one) => one.id)], [['로비'], ['무대']]);
   assert.deepEqual(plain(entry.lowerSteps(air))[0].payload, { targets: ['로비', '무대'], expected: {}, content: { kind: 'base', of: 'checkins' } });
   assert.match(entry.lowerSentence(air), /무대에 나오는 이벤트는 그대로 두고/);
+  assert.deepEqual(plain(entry.lowerSteps(air, [{ kind: 'screen', id: '로비' }]))[0].payload.targets, ['로비'], '한 대만 골라 내린다');
+  assert.deepEqual(plain(entry.lowerPlaces(air)).map((place) => place.name), ['로비', '무대']);
   assert.deepEqual(plain(entry.lowerSteps({ on: [], covered: [] })), []);
   assert.equal(entry.airWords({ on: [], covered: [] }), null);
 });

@@ -108,6 +108,15 @@ export function backSentence(tvs: Array<Pick<ConsoleScreen, "name" | "baseConten
   return [big, phones ? "참가자 휴대폰에서는 사라집니다." : ""].filter(Boolean).join(" ");
 }
 
+/** 「어디에서 내릴까요?」의 한 줄. note는 그곳만 내렸을 때 나올 것이다. */
+export type LowerPlace = { target: Target; name: string; note: string; lost?: boolean };
+const next = (name: string) => `내리면 ${name}${iGaParticle(name)} 나옵니다`;
+export function tvPlace(tv: ConsoleScreen, note = next(contentWords(tv.baseContent, null))): LowerPlace {
+  return { target: { kind: "screen", id: tv.id }, name: tv.name, note, lost: tvState(tv) !== "on" };
+}
+export function mainPlace(note = next("기본 화면")): LowerPlace { return { target: { kind: "main" }, name: MAIN_NAME, note }; }
+export const PHONES_PLACE: LowerPlace = { target: { kind: "phones" }, name: PHONES_NAME, note: "내리면 휴대폰에서 사라집니다" };
+
 /** 띄운 화면들의 이름. 휴대폰은 맨 뒤에 붙인다. */
 export function targetNames(targets: Target[], screens: Array<Pick<BoardScreen, "id" | "name">>): string[] {
   return [

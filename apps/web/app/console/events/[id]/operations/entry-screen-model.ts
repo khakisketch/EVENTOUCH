@@ -1,8 +1,8 @@
 // 「입장·퇴장 고객」을 TV에 띄우는 순수 규칙: 이름을 보이는 네 가지, 지금 나오는 TV, 내린 뒤에 나올 화면. 서버·화면을 부르지 않는다.
 
-import type { Step } from "../live-board/live-board-model";
+import type { Step, Target } from "../live-board/live-board-model";
 import type { ConsoleScreen, ScreensView } from "../programs/screens-model";
-import { airLine, backSentence, placeWords, tvState, type AirLine } from "../to-screen/to-screen-model";
+import { airLine, backSentence, placeWords, tvPlace, tvState, type AirLine, type LowerPlace } from "../to-screen/to-screen-model";
 
 export const ENTRY_TITLE = "입장·퇴장 고객";
 /** 모든 출입구를 한 TV에 보인다(서버의 screens.js ALL_DESKS). */
@@ -73,7 +73,13 @@ export function launchSteps(ids: string[], deskId: string): Step[] {
   return [{ command: "screen.content.set", payload: { targets: ids, expected: {}, content: { kind: "checkins", deskId, showSeconds: SHOW_SECONDS } } }];
 }
 
-export function lowerSteps({ on, covered }: EntryAir): Step[] {
-  const ids = [...on, ...covered].map((tv) => tv.id);
+/** 「어디에서 내릴까요?」의 줄들. */
+export function lowerPlaces({ on, covered }: EntryAir): LowerPlace[] {
+  return [...on.map((tv) => tvPlace({ ...tv, baseContent: tv.usualContent })), ...covered.map((tv) => tvPlace(tv, "지금 나오는 이벤트는 그대로 둡니다"))];
+}
+
+/** only = 고른 TV에서만. */
+export function lowerSteps({ on, covered }: EntryAir, only: Target[] | null = null): Step[] {
+  const ids = [...on, ...covered].map((tv) => tv.id).filter((id) => !only || only.some((item) => item.kind === "screen" && item.id === id));
   return ids.length ? [{ command: "screen.content.set", payload: { targets: ids, expected: {}, content: { kind: "base", of: "checkins" } } }] : [];
 }

@@ -5,7 +5,7 @@ import { normalizeHomeMenus } from "../../../../../lib/attendee-home-menus";
 import { noticeHex } from "../../../../../lib/notice-color";
 import type { Step, Target } from "../live-board/live-board-model";
 import type { ConsoleScreen } from "../programs/screens-model";
-import { MAIN_NAME, PHONES_NAME, backSentence, placeWords, shownOn, tvState, type Shown } from "../to-screen/to-screen-model";
+import { MAIN_NAME, PHONES_NAME, backSentence, mainPlace, placeWords, shownOn, tvPlace, tvState, type LowerPlace, type Shown } from "../to-screen/to-screen-model";
 
 type Loose = Record<string, unknown>;
 const record = (value: unknown): Loose | null => (typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Loose) : null);
@@ -105,14 +105,23 @@ export function showSteps(notice: Notice, targets: Target[], display: Loose, tvs
   ];
 }
 
-/** 대형 화면과 TV에서 내린다. 참가자 휴대폰의 공지사항에는 남는다. */
-export function lowerSteps(notice: Notice, display: Loose, tvs: ConsoleScreen[]): Step[] {
+/** 대형 화면과 TV에서 내린다. 참가자 휴대폰의 공지사항에는 남는다. only = 고른 곳에서만. */
+export function lowerSteps(notice: Notice, display: Loose, tvs: ConsoleScreen[], only: Target[] | null = null): Step[] {
   const rest = (ids: string[]) => ids.filter((id) => id !== notice.id);
+  const from = (kind: "main" | "screen", id = "") => !only || only.some((item) => item.kind === kind && (item.kind !== "screen" || item.id === id));
   const main = noticeIdsOf(display);
   const left = rest(main);
   return [
-    ...(main.includes(notice.id) ? [{ command: "display.set", payload: left.length ? noticeDisplay(left) : { type: "idle" } }] : []),
-    ...grouped(tvs.filter((tv) => idsOnTv(tv).includes(notice.id)), (tv) => rest(idsOnTv(tv))),
+    ...(main.includes(notice.id) && from("main") ? [{ command: "display.set", payload: left.length ? noticeDisplay(left) : { type: "idle" } }] : []),
+    ...grouped(tvs.filter((tv) => idsOnTv(tv).includes(notice.id) && from("screen", tv.id)), (tv) => rest(idsOnTv(tv))),
+  ];
+}
+/** 「어디에서 내릴까요?」의 줄들. 대형 화면을 따라 보이는 TV는 대형 화면과 함께 내려가므로 따로 세지 않는다. */
+export function lowerPlaces(notice: Notice, shown: Shown, display: Loose): LowerPlace[] {
+  const stays = (ids: string[]) => (ids.some((id) => id !== notice.id) ? "다른 공지는 계속 나옵니다" : undefined);
+  return [
+    ...(shown.main ? [mainPlace(stays(noticeIdsOf(display)))] : []),
+    ...shown.tvs.filter((tv) => idsOnTv(tv).includes(notice.id)).map((tv) => tvPlace(tv, stays(idsOnTv(tv)))),
   ];
 }
 /** 내린 뒤에 무엇이 나오는지. */

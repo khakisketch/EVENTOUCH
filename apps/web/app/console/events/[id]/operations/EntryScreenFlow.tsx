@@ -9,13 +9,14 @@ import { CheckIcon } from "../../../console-ui/ConsoleIcons";
 import { StepChoice, StepLine } from "../../../console-ui/StepParts";
 import { useBoardData } from "../live-board/use-board-data";
 import type { Step } from "../live-board/live-board-model";
+import LowerStep from "../to-screen/LowerStep";
 import TvPreview, { screenSrc } from "../to-screen/TvPreview";
 import WhereStep from "../to-screen/WhereStep";
-import { placeWords, quotedObject, tvState } from "../to-screen/to-screen-model";
+import { placeWords, tvState } from "../to-screen/to-screen-model";
 import { useSettling } from "../to-screen/use-settling";
 import { useStepRunner, type Tvs } from "../to-screen/use-tvs";
 import airStyles from "../to-screen/to-screen.module.css";
-import { ALL_DESKS, ENTRY_TITLE, NAME_CHOICES, choiceOf, entryAir, launchSteps, lowerSentence, lowerSteps, mustTell, nameSteps, nameWords, type NameChoice } from "./entry-screen-model";
+import { ALL_DESKS, ENTRY_TITLE, NAME_CHOICES, choiceOf, entryAir, launchSteps, lowerPlaces, lowerSentence, lowerSteps, mustTell, nameSteps, nameWords, type NameChoice } from "./entry-screen-model";
 import styles from "./entry-screen.module.css";
 
 /** only = 이미 나오는 TV의 이름만 바꾼다. choice null = 이름 설정은 건드리지 않는다. */
@@ -129,8 +130,8 @@ export default function EntryScreenFlow({ eventId, slug, desks, canNames, tvs, f
     );
   }
   return (
-    <StepDialog stepKey="entry-lower" small question={`${quotedObject(ENTRY_TITLE)} 내릴까요?`} sub={shown.length ? lowerSentence(air) : "이미 내려가 있습니다."} busy={busy || settling} error={error} onClose={close}
-      secondary={{ label: "그대로 두기", onPress: () => (flow.menu ? go({ at: "on", menu: true }) : close()) }}
-      primary={{ label: "내리기", onPress: () => void act(lowerSteps(air), null) }} />
+    <LowerStep stepKey="entry-lower" title={ENTRY_TITLE} places={lowerPlaces(air)} sub={shown.length ? lowerSentence(air) : "이미 내려가 있습니다."} busy={busy || settling} error={error} onClose={close}
+      keep={{ label: "그대로 두기", onPress: () => (flow.menu ? go({ at: "on", menu: true }) : close()) }}
+      onLower={(only) => void act(lowerSteps(air, only), only ? { at: "on", menu: true } : null)} />
   );
 }

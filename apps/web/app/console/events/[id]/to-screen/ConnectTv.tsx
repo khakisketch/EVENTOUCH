@@ -78,6 +78,7 @@ export default function ConnectTv({ eventId, tvs, replace, onDone, onBack, onClo
       <StepDialog stepKey="tv-address" question="TV에서 이 주소를 열어 주세요" sub="리모컨으로 인터넷을 열고 적으면 됩니다." onBack={onBack} onClose={onClose}
         primary={{ label: "열었습니다", onPress: () => { setError(""); setAsk("code"); } }}>
         <p className={styles.address} data-tv-address="">{address}</p>
+        {tvs.list.length && !replace ? <StepNote>주소는 모든 TV가 같습니다. 번호가 TV마다 달라서 한 대씩 따로 연결됩니다.</StepNote> : null}
       </StepDialog>
     );
   }

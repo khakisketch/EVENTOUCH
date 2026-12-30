@@ -9,8 +9,9 @@ import { parseScenes } from "../../../../../lib/screen-scenes";
 import StepDialog from "../../../console-ui/StepDialog";
 import SceneDeck from "../scenes/SceneDeck";
 import type { LiveModel } from "../live/live-model";
+import LowerStep from "../to-screen/LowerStep";
 import WhereStep from "../to-screen/WhereStep";
-import { backSentence, displayTitle, quotedObject } from "../to-screen/to-screen-model";
+import { PHONES_PLACE, backSentence, displayTitle, mainPlace, quotedObject, tvPlace } from "../to-screen/to-screen-model";
 import { useSettling } from "../to-screen/use-settling";
 import { useStepRunner, type Tvs } from "../to-screen/use-tvs";
 import EditSteps from "./EditSteps";
@@ -97,21 +98,27 @@ export default function EventFlow({ eventId, flow, setFlow, model, source, works
   }
   if (flow.at === "lower") {
     const shown = shownTargets(card, source, tvs.screens);
-    const steps = lowerSteps(card, source, tvs.screens);
+    const own = tvs.list.filter((tv) => shown.some((item) => item.kind === "screen" && item.id === tv.id));
+    const main = shown.some((item) => item.kind === "main");
+    const phones = shown.some((item) => item.kind === "phones");
     const quiz = card.kind === "quiz" && quizKeyOf(source.quizLive) === card.key;
-    const back = backSentence(shown.flatMap((item) => (item.kind === "screen" ? tvs.list.filter((tv) => tv.id === item.id) : [])), shown.some((item) => item.kind === "main"), shown.some((item) => item.kind === "phones"));
+    const back = flow.from ? { at: flow.from, key: card.key } : null;
+    // 진행 중인 퀴즈는 다음 문제에서 행사 대형 화면을 다시 켠다: 대형 화면만 따로 내릴 수는 없다.
+    const places = [...(main && !quiz ? [mainPlace()] : []), ...own.map((tv) => tvPlace(tv)), ...(phones ? [PHONES_PLACE] : [])];
     return (
-      <StepDialog stepKey="lower" small question={`${quotedObject(card.title)} 내릴까요?`} sub={[back, quiz ? "퀴즈도 멈춥니다. 다시 띄우면 남은 문제부터 이어집니다." : ""].filter(Boolean).join(" ") || "지금 나오는 화면에서 내립니다."} busy={busy || settling} error={error} onClose={close}
-        secondary={{ label: "계속 두기", onPress: () => go(flow.from ? { at: flow.from, key: card.key } : null) }}
-        primary={{ label: "내리기", onPress: () => void (async () => {
+      <LowerStep stepKey="lower" title={card.title} places={places} busy={busy || settling} error={error} onClose={close} keep={{ label: "계속 두기", onPress: () => go(back) }}
+        sub={[backSentence(own, main, phones), quiz ? "퀴즈도 멈춥니다. 다시 띄우면 남은 문제부터 이어집니다." : ""].filter(Boolean).join(" ") || "지금 나오는 화면에서 내립니다."}
+        note={quiz ? "모두 내리면 퀴즈도 멈춥니다. 다시 띄우면 남은 문제부터 이어집니다." : undefined}
+        onLower={(only) => void (async () => {
           setBusy(true);
           setError("");
           try {
-            const result = await run(steps);
+            const result = await run(lowerSteps(card, source, tvs.screens, only));
             changed();
-            if (result.ok) go(null); else setError(result.message);
+            // 한 곳에서만 내렸으면 아직 나오는 중이다: 진행하던 창으로 돌아간다.
+            if (result.ok) go(only ? back : null); else setError(result.message);
           } finally { setBusy(false); }
-        })() }} />
+        })()} />
     );
   }
   if (flow.at === "result") {

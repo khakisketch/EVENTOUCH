@@ -4,11 +4,12 @@
 
 import { useState } from "react";
 import StepDialog from "../../../console-ui/StepDialog";
-import type { Step } from "../live-board/live-board-model";
+import type { Step, Target } from "../live-board/live-board-model";
 import type { BoardData } from "../live-board/use-board-data";
+import LowerStep from "../to-screen/LowerStep";
 import TvPreview, { screenSrc } from "../to-screen/TvPreview";
 import WhereStep from "../to-screen/WhereStep";
-import { MAIN_NAME, airLine, backSentence, displayTitle, quotedObject, shownOn, tvState, type Shown } from "../to-screen/to-screen-model";
+import { MAIN_NAME, airLine, backSentence, displayTitle, mainPlace, shownOn, tvPlace, tvState, type Shown } from "../to-screen/to-screen-model";
 import styles from "../to-screen/to-screen.module.css";
 import { useSettling } from "../to-screen/use-settling";
 import { useStepRunner, type Tvs } from "../to-screen/use-tvs";
@@ -62,12 +63,15 @@ export default function PhotoScreenFlow({ eventId, board, reload, tvs, at, setAt
   }
   // 대형 화면을 따라 보이는 TV는 대형 화면을 내리면 함께 내려간다.
   const own = shown.tvs.filter((tv) => tv.content.kind === "program");
+  const lower = (only: Target[] | null) => {
+    const ids = own.map((tv) => tv.id).filter((id) => !only || only.some((item) => item.kind === "screen" && item.id === id));
+    void act([
+      ...(shown.main && (!only || only.some((item) => item.kind === "main")) ? [{ command: "display.set", payload: { type: "idle" } }] : []),
+      ...(ids.length ? [{ command: "screen.content.set", payload: { targets: ids, expected: {}, content: { kind: "base" } } }] : []),
+    ], [], only ? "on" : null);
+  };
   return (
-    <StepDialog stepKey="photo-lower" small question={`${quotedObject(TITLE)} 내릴까요?`} sub={shown.main || own.length ? backSentence(own, shown.main, false) : `이미 ${MAIN_NAME}과 TV에서 내려가 있습니다.`} busy={busy || settling} error={error} onClose={close}
-      secondary={{ label: "그대로 두기", onPress: close }}
-      primary={{ label: "내리기", onPress: () => void act([
-        ...(shown.main ? [{ command: "display.set", payload: { type: "idle" } }] : []),
-        ...(own.length ? [{ command: "screen.content.set", payload: { targets: own.map((tv) => tv.id), expected: {}, content: { kind: "base" } } }] : []),
-      ], [], null) }} />
+    <LowerStep stepKey="photo-lower" title={TITLE} places={[...(shown.main ? [mainPlace()] : []), ...own.map((tv) => tvPlace(tv))]} sub={shown.main || own.length ? backSentence(own, shown.main, false) : `이미 ${MAIN_NAME}과 TV에서 내려가 있습니다.`} busy={busy || settling} error={error} onClose={close}
+      keep={{ label: "그대로 두기", onPress: close }} onLower={lower} />
   );
 }

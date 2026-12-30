@@ -44,7 +44,7 @@ export function useStepRunner(eventId: string, tvs: Tvs) {
       // 그사이 바뀐 TV는 새 번호를 읽어 와야 다시 띄울 수 있다.
       await latest.current.reload();
       const names = missed.map((id) => latest.current.screens.find((screen) => screen.id === id)?.name ?? "TV");
-      return { ok: false, code: "SCREEN_CHANGED", message: `${placeWords(names)}에는 띄우지 못했습니다. 한 번 더 눌러 주세요.`, uncertain: false };
+      return { ok: false, code: "SCREEN_CHANGED", message: `${placeWords(names)}${content.kind === "base" ? "에서 내리지" : "에는 띄우지"} 못했습니다. 한 번 더 눌러 주세요.`, uncertain: false };
     };
     for (const step of steps) {
       if ("show" in step) {

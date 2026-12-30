@@ -9,12 +9,12 @@ import { AttendanceScene, CheckinScene, QuizWaitScene, TimetableScene, WelcomeSc
 import PressButton from "./PressButton";
 import { useScreenPress } from "./use-screen-press";
 import type { BoardPress } from "../../../lib/screen-press";
-import TvReturn from "../../tv/TvReturn";
+import TvReturn, { useTvHere } from "../../tv/TvReturn";
 
 // 독립 스크린(/display/[token]): 주소가 곧 권한이다. 서버가 허용 목록으로 만든 공개 봉투만 받아 그린다.
 // 할 수 있는 조작은 하나다: 그 화면에 나오는 경품 추첨을 돌리고 멈추기, 룰렛 돌리기(use-screen-press.ts, 소유자 2026-12-30).
 // 저장이 없다(로컬·세션 저장소를 쓰지 않는다). 상태 전달은 screen-feed.ts가 맡고, 이 파일은 그리기만 한다.
-// 번호로 연결한 TV(/tv)의 화면이 지워지면 새 번호를 받으러 돌아가는 일은 app/tv/TvReturn.tsx가 맡는다.
+// 번호로 연결한 TV(/tv)의 화면이 지워지면 새 번호를 받으러 돌아가는 일과, 이 화면이 이미 이 창에 나온다고 다른 창에 답하는 일은 app/tv/TvReturn.tsx가 맡는다.
 
 // 기존 전광판은 payload만 받는 읽기 전용 보드로 쓴다(폴링은 피드가 맡는다).
 const Board = memo(DisplayBoard);
@@ -110,6 +110,7 @@ export function ScreenStage({ view, publicBase = null, press = null }: { view: S
 export default function ScreenDisplay({ token, publicBase = null }: { token: string; publicBase?: string | null }) {
   // A venue screen stays lit for the whole event.
   useScreenWakeLock(true);
+  useTvHere(token);
   const view = selectView(useScreenFeed(token));
   const press = useScreenPress(token, view);
   return (

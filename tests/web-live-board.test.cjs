@@ -68,12 +68,18 @@ test('만든 이벤트는 나오는 것 → 진행 중 → 준비 → 끝난 것
   assert.deepEqual(model.boardCards(lone).map((card) => card.key), ['quizAll'], 'questions left outside every set stay on the board');
 });
 
-test('「어느 화면에 띄울까요?」: 이 이벤트를 보일 수 있는 화면만, 지난번에 고른 것을 미리 고른다', () => {
-  const allowed = [{ kind: 'phones' }, { kind: 'main' }, { kind: 'screen', id: 'x1' }, { kind: 'screen', id: 'x2' }];
-  assert.deepEqual(model.defaultTargets(model.parseTargetKeys('hdmi,screen:x2,phones,screen:gone,nope'), allowed).map(model.targetKey).sort(), ['phones', 'screen:x2'], 'the last choice, minus what is gone (HDMI no longer exists)');
+test('「어느 화면에 띄울까요?」: TV가 여러 대면 미리 골라 두지 않는다. 고른 TV에만 나온다', () => {
+  // 소유자 2026-12-30: 지난번에 고른 TV를 미리 골라 두었더니, 새로 연결한 TV에 띄운 것이 그 TV에도 함께 나왔다.
+  const [phones, main] = [{ kind: 'phones' }, { kind: 'main' }];
+  const x = (id) => ({ kind: 'screen', id });
+  const first = (open, lost) => model.defaultTargets(open, lost).map(model.targetKey);
+  assert.deepEqual(first([phones, x('x1'), x('x2'), x('x3')]), ['phones'], 'several TVs: the operator picks');
+  assert.deepEqual(first([phones, main, x('x1')]), ['phones'], 'the venue screen counts as one');
+  assert.deepEqual(first([phones, x('x1')]), ['phones', 'screen:x1'], 'nothing else to choose');
+  assert.deepEqual(first([x('x1')], ['x1']), [], 'a lost TV is never ticked for you');
+  assert.deepEqual(first([x('x1'), x('x2')], ['x2']), [], 'and still counts as another TV');
   const where = read('to-screen/WhereStep.tsx');
-  assert.match(where, /끊긴 TV는 미리 골라 두지 않는다/);
-  assert.match(where, /const steady = open\.filter\(\(item\) => item\.kind !== "screen" \|\| live\.some\(\(screen\) => screen\.id === item\.id && tvState\(screen\) === "on"\)\)/);
+  assert.match(where, /item\.kind === "phones" \|\| \(byHand\.current\.has\(targetKey\(item\)\)/, 'connecting a TV here keeps only the TVs ticked by hand');
   assert.equal(where.includes('HDMI'), false);
   assert.match(where, /<StepAdd [^>]*onPress=\{\(\) => setStage\(\{ at: "connect" \}\)\}>TV 연결<\/StepAdd>/, 'a TV is connected here and nowhere else');
   assert.match(where, /「연결 끊김」이 아니라 「연결하는 중」/);
@@ -219,6 +225,29 @@ test('내리기: 나오던 모든 화면에서 내리고, TV는 늘 나오던 �
   const running = source({ quizSets: [{ id: 'a', title: 'OX', moduleIds: ['z1'] }], quizzes: [quiz('z1')], quizLive: { active: true, setId: 'a', moduleIds: ['z1'], index: 0, phase: 'QUESTION', revision: 9 }, display: { ...idle, type: 'quiz', moduleId: 'z1' } });
   assert.deepEqual(model.lowerSteps(cardOf(running, 'quizSet:a'), running, []), [{ command: 'quiz.live.end', payload: { expectedRevision: 9 } }]);
   assert.equal(screen.backSentence([{ name: '무대 TV', baseContent: { kind: 'timetable' } }], false, true), '무대 TV에는 일정표가 다시 나옵니다. 참가자 휴대폰에서는 사라집니다.');
+});
+
+test('내리기는 TV 한 대만 골라서도 한다: 나머지 화면에는 그대로 나오고, 진행 중인 퀴즈도 이어진다', () => {
+  const s = source({ modules: [mod({ status: 'OPEN', published: true })], display: { ...idle, type: 'poll', moduleId: 'm1' }, spotlight: { kind: 'module', moduleId: 'm1' } });
+  const poll = (id, revision) => tv(id, { revision, display: { type: 'poll', moduleId: 'm1' } });
+  const screens = [poll('x1', 7), poll('x2', 3), tv('x3', { revision: 5 })];
+  const card = cardOf(s, 'poll:m1', screens);
+  const x = (id) => ({ kind: 'screen', id });
+  const down = (targets, expected) => ({ command: 'screen.content.set', payload: { targets, expected, content: { kind: 'base' } } });
+  assert.deepEqual(model.lowerSteps(card, s, screens, [x('x2')]), [down(['x2'], { x2: 3 })]);
+  assert.deepEqual(model.lowerSteps(card, s, screens, [x('x3')]), [], 'a TV that shows something else is left alone');
+  assert.deepEqual(model.lowerSteps(card, s, screens, [{ kind: 'main' }, x('x1'), { kind: 'phones' }]), [
+    { command: 'display.set', payload: { type: 'idle' } }, down(['x1'], { x1: 7 }), { command: 'attendee.spotlight.set', payload: { kind: 'none', ifKind: 'module', ifModuleId: 'm1' } },
+  ]);
+  const running = source({ quizSets: [{ id: 'a', title: 'OX', moduleIds: ['z1'] }], quizzes: [quiz('z1')], quizLive: { active: true, setId: 'a', moduleIds: ['z1'], index: 0, phase: 'QUESTION', revision: 9 } });
+  const stages = [tv('x1', { revision: 2, quiz: true }), tv('x2', { revision: 4, quiz: true })];
+  assert.deepEqual(model.lowerSteps(cardOf(running, 'quizSet:a', stages), running, stages, [x('x1')]), [down(['x1'], { x1: 2 })], 'no quiz.live.end');
+  const back = { baseContent: { kind: 'timetable' }, revokedAt: null, presence: { state: 'lost' }, id: 'x1', name: '무대 TV' };
+  assert.deepEqual(screen.tvPlace(back), { target: x('x1'), name: '무대 TV', note: '내리면 일정표가 나옵니다', lost: true });
+  assert.equal(screen.mainPlace().note, '내리면 기본 화면이 나옵니다');
+  const ask = read('to-screen/LowerStep.tsx');
+  assert.match(ask, /place\.target\.kind !== "phones"\)\.length < 2/, 'one big screen is asked about as before');
+  assert.match(ask, /some \? `\$\{only\.length\}곳에서 내리기` : "모두 내리기"/);
 });
 
 test('지우기는 함께 사라지는 것을 말하고, 다른 퀴즈가 쓰는 문제는 남긴다', () => {

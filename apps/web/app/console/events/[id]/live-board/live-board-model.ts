@@ -574,22 +574,16 @@ export function lookOf(card: Pick<BoardCard, "key" | "kind" | "title">, source: 
 export type Target = { kind: "phones" } | { kind: "main" } | { kind: "screen"; id: string };
 
 export function targetKey(target: Target): string { return target.kind === "screen" ? `screen:${target.id}` : target.kind; }
-export function parseTargetKey(value: string | null): Target | null {
-  if (value === "main" || value === "phones") return { kind: value };
-  if (value && value.startsWith("screen:") && value.length > 7) return { kind: "screen", id: value.slice(7) };
-  return null;
-}
-/** 기억한 선택(쉼표로 이은 키). 알아볼 수 없는 키는 버린다. */
-export function parseTargetKeys(value: string | null): Target[] {
-  return (value ?? "").split(",").flatMap((item) => { const target = parseTargetKey(item.trim()); return target ? [target] : []; });
-}
-export function targetKeys(targets: Target[]): string { return targets.map(targetKey).join(","); }
 
-/** 처음 골라 둘 화면: 휴대폰(되는 이벤트면) + 지난번에 고른 TV, 지난번 것이 없으면 하나뿐인 TV. */
-export function defaultTargets(remembered: Target[], allowed: Target[]): Target[] {
-  const big = allowed.filter((item) => item.kind !== "phones");
-  const fit = big.filter((item) => remembered.some((entry) => targetKey(entry) === targetKey(item)));
-  return [...allowed.filter((item) => item.kind === "phones"), ...(fit.length ? fit : big.length === 1 ? big : [])];
+/**
+ * 처음 골라 둘 화면: 휴대폰(되는 이벤트면)과, 고를 수 있는 큰 화면이 하나뿐이면 그것.
+ * 둘 이상이면 미리 고르지 않는다. 지난번에 고른 TV를 미리 골라 두었더니 새로 연결한 TV와 함께 바뀌어, TV마다 따로 띄울 수 없었다(owner 2026-12-30).
+ * 끊긴 TV(lost)도 미리 고르지 않는다: 아무것도 안 나오는 화면에 띄웠다고 믿게 된다.
+ */
+export function defaultTargets(open: Target[], lost: string[] = []): Target[] {
+  const big = open.filter((item) => item.kind !== "phones");
+  const only = big.length === 1 && !(big[0].kind === "screen" && lost.includes(big[0].id)) ? big : [];
+  return [...open.filter((item) => item.kind === "phones"), ...only];
 }
 
 /** 고른 화면들을 명령의 단위로: 행사 대형 화면 · TV id들 · 참가자 휴대폰. */
@@ -691,17 +685,29 @@ export function launchSteps(card: CardRef, source: BoardSource, targets: Target[
 /**
  * 「내리기」가 보낼 것: 이 카드를 보이는 모든 화면에서 내린다. TV는 늘 나오던 화면으로 돌아가고(base), 행사 대형 화면은 기본 화면이 된다.
  * 참가자 휴대폰은 이 카드를 가리킬 때만 내린다(조건부라 다른 운영자가 새로 띄운 것은 그대로). 진행 중인 퀴즈는 끝낸다.
+ * only = 고른 곳에서만 내린다. 나머지 화면에는 그대로 나오고, 퀴즈도 이어진다.
  */
-export function lowerSteps(card: CardRef, source: BoardSource, screens: BoardScreen[]): Step[] {
+export function lowerSteps(card: CardRef, source: BoardSource, screens: BoardScreen[], only: Target[] | null = null): Step[] {
   const live = card.kind === "quiz" && source.quizLive && quizKeyOf(source.quizLive) === card.key ? source.quizLive : null;
+  const spot = spotlightOf(card, source);
+  const phones: Step[] = spot && phonesShow(card, source)
+    ? [{ command: "attendee.spotlight.set", payload: { kind: "none", ifKind: spot.kind, ...(typeof spot.moduleId === "string" ? { ifModuleId: spot.moduleId } : {}), ...(card.kind === "roulette" ? { ifRouletteId: text(spot.rouletteId) } : {}) } }] : [];
+  const main: Step[] = [{ command: "display.set", payload: { type: "idle" } }];
+  if (only) {
+    const from = spread(only);
+    return [
+      ...(from.main && mainShows(card, source) ? main : []),
+      ...screenStep({ kind: "base" }, pinnedOn(card, screens, source).filter((id) => from.screenIds.includes(id)), screens),
+      ...(from.phones ? phones : []),
+    ];
+  }
   // 퀴즈를 끝내면 문제를 보이던 화면은 서버가 돌려놓는다. 순위를 띄워 둔 화면만 여기서 내린다.
   const pinned = live ? screens.filter((screen) => displayShows(card, screen.display, source)).map((screen) => screen.id) : pinnedOn(card, screens, source);
-  const spot = spotlightOf(card, source);
   return [
     ...(live ? [{ command: "quiz.live.end", payload: { expectedRevision: live.revision } }] : []),
-    ...((live ? displayShows(card, source.display, source) : mainShows(card, source)) ? [{ command: "display.set", payload: { type: "idle" } }] : []),
+    ...((live ? displayShows(card, source.display, source) : mainShows(card, source)) ? main : []),
     ...screenStep({ kind: "base" }, pinned, screens),
-    ...(spot && phonesShow(card, source) && !live ? [{ command: "attendee.spotlight.set", payload: { kind: "none", ifKind: spot.kind, ...(typeof spot.moduleId === "string" ? { ifModuleId: spot.moduleId } : {}), ...(card.kind === "roulette" ? { ifRouletteId: text(spot.rouletteId) } : {}) } }] : []),
+    ...(live ? [] : phones),
   ];
 }
 
