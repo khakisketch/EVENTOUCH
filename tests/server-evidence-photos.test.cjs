@@ -380,6 +380,19 @@ test('attendee archive exports only approved wall photos with safe generated nam
   }
 });
 
+test('the files in an archive carry the Korean time, whatever zone the server runs in', async () => {
+  const zone = process.env.TZ;
+  try {
+    for (const running of ['UTC', 'Asia/Seoul', 'America/New_York']) {
+      process.env.TZ = running;
+      const { bytes } = await fetchZip('/api/events/evidence-manager/attendee-photos.zip', cookie.manager);
+      const time = bytes.readUInt16LE(10), date = bytes.readUInt16LE(12); // the first entry's clock, kept without a zone
+      const kept = Date.UTC((date >> 9) + 1980, ((date >> 5) & 15) - 1, date & 31, time >> 11, (time >> 5) & 63, (time & 31) * 2);
+      assert.ok(Math.abs(kept - (Date.now() + 9 * 3600000)) < 60000, `${running}: ${new Date(kept).toISOString()}`);
+    }
+  } finally { if (zone === undefined) delete process.env.TZ; else process.env.TZ = zone; }
+});
+
 test('evidence archive filters by exact section and rejects missing or invalid sections', async () => {
   const spaceA = await addStoredFile('evidence-manager', { bytes: Buffer.from('space-a') });
   const spaceB = await addStoredFile('evidence-manager', { bytes: Buffer.from('space-b') });

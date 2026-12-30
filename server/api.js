@@ -183,6 +183,8 @@ async function streamPhotoArchive(req, res, security, { account, eventId, refs, 
     for (const entry of resolved) {
       if (aborted || res.destroyed) break;
       const pass = new ZipPassThrough(entry.name);
+      // A ZIP keeps the time on the clock without its zone: the files showed the server's zone, nine hours early in a container.
+      pass.mtime = new Date(Date.now() + (540 + new Date().getTimezoneOffset()) * 60000);
       zip.add(pass);
       currentStream = await entry.openReadStream();
       if (aborted || res.destroyed) { currentStream.destroy(); break; }
