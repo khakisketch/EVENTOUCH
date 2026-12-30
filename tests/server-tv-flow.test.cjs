@@ -59,6 +59,19 @@ nodeTest('a TV number: one TV, one use, ten minutes, and ten wrong guesses per a
   assert.ok(flood.some((item) => item === null), 'one address cannot fill the list');
 });
 
+nodeTest('a TV that lost the connection asks with its own token: the same number while the server knows it, a new one after a restart', () => {
+  let at = 1000;
+  const codes = ['111111', '222222'];
+  const pairing = createTvPairing({ now: () => at, randomCode: () => codes.shift() });
+  const tv = pairing.issue('10.0.0.1');
+  at += 60000;
+  assert.deepEqual(pairing.issue('10.0.0.1', tv.token), { ...tv, expiresInMs: CODE_TTL_MS - 60000 });
+  assert.equal(pairing.size(), 1);
+  const restarted = createTvPairing({ now: () => at, randomCode: () => '333333' }).issue('10.0.0.1', tv.token);
+  assert.equal(restarted.code, '333333');
+  assert.notEqual(restarted.token, tv.token, 'a token the server never gave out is not taken over');
+});
+
 nodeTest('a full waiting list never turns a new TV away: the address that holds the most gives up its oldest number', () => {
   let next = 100000;
   const pairing = createTvPairing({ now: () => 1000, randomCode: () => String(next += 1), maxWaiting: 5 });
@@ -336,7 +349,7 @@ test('만족도·룰렛·여러 개 고르는 투표도 TV에 참여 안내로 �
 
 test('예전 방식으로 연 행사 대형 화면은 열려 있을 때만 콘솔에 보인다', async () => {
   const event = await world.event({});
-  assert.deepEqual((await world.readScreens(event)).json.main, { lastSeenAt: null, connected: false });
+  assert.deepEqual((await world.readScreens(event)).json.main, { lastSeenAt: null, connected: false, display: {} });
   assert.equal((await requestJson(harness.baseUrl, `/api/public/events/${event.slug}`)).status, 200);
   assert.equal((await world.readScreens(event)).json.main.connected, false, 'a phone reading the event page is not a screen');
   assert.equal((await requestJson(harness.baseUrl, `/api/public/events/${event.slug}`, { headers: { 'x-eventouch-view': 'board' } })).status, 200);

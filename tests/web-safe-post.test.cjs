@@ -162,11 +162,18 @@ test('서버가 거절한 뒤에 남이 먼저 한 일은 내가 한 것으로 �
 
 /* 작은 도우미 */
 test('TV가 기억하는 값은 모양이 맞을 때만 쓴다', () => {
-  const { parseTv } = loadWebModule('app/tv/tv-store.ts');
+  const { openTv, parseTv } = loadWebModule('app/tv/tv-store.ts');
   const token = 'a'.repeat(24);
+  const before = 'b'.repeat(24);
   assert.deepEqual(parseTv(JSON.stringify({ token, code: '123456', until: 5 })), { token, code: '123456', until: 5 });
   assert.deepEqual(parseTv(JSON.stringify({ token, code: '12' })), { token });
   for (const bad of [null, '', '{', '[]', JSON.stringify({ token: 'short' }), JSON.stringify({ token: '../../etc/passwd/////////' })]) assert.equal(parseTv(bad), null, String(bad));
+  assert.deepEqual(parseTv(JSON.stringify({ token, code: '123456', until: 5, before })), { token, code: '123456', until: 5, before });
+  for (const odd of ['short', token, 7]) assert.equal(parseTv(JSON.stringify({ token, code: '123456', until: 5, before: odd })).before, undefined, String(odd));
+  // /tv를 열면 언제나 번호부터(소유자 2026-12-30): 이미 연결했던 화면으로 저절로 넘어가지 않고, 돌아갈 곳으로만 남긴다.
+  assert.deepEqual(openTv(null), { waiting: null, before: '' });
+  assert.deepEqual(openTv({ token }), { waiting: null, before: token });
+  assert.deepEqual(openTv({ token, code: '123456', until: 5, before }), { waiting: { token, code: '123456', until: 5 }, before });
 });
 
 test('시각과 전화번호는 한국 시간·한국 모양으로', () => {

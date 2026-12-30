@@ -4,7 +4,8 @@
 //   GET /api/public/screens/:token/stream   SSE: `state` on connect and on change, `ping`, `gone`, `bye`
 //   GET /api/public/screens/:token/alive    204, presence only (no body, no version header). 404/410 still tell a long-lived SSE client its screen is gone
 //   POST /api/public/screens/:token/press   { commandId, seen } → { did }: somebody pressed on that TV. Spins or stops what it shows now (server/screen-press.js)
-//   POST /api/public/tv                     a TV asks for its number: { code, token, expiresInMs } (server/tv-pairing.js). Nothing is stored in the database
+//   POST /api/public/tv                     a TV asks for its number: { code, token, expiresInMs } (server/tv-pairing.js). Nothing is stored in the database.
+//                                           { token } in the body asks for the same number again while it is still waiting
 //
 // The token is a bearer secret: it is never logged (request-observability.ts maps these paths to a template),
 // never echoed, and an invalid, unknown, revoked or deleted token always answers the same 404. A screen whose
@@ -43,7 +44,7 @@ export type ScreenReadsDeps = {
   /** Runs screen.press as the screen behind this token (server/commands/domain.js). Absent without a database. */
   press?: ((input: { eventId: string; screenTokenHash: string; commandId: unknown; payload: Row }) => Promise<{ status: number; body: unknown }>) | null;
   /** The waiting list of TVs that show a number (server/tv-pairing.js). */
-  pairing?: { issue: (address: string) => { code: string; token: string; expiresInMs: number } | null };
+  pairing?: { issue: (address: string, held?: string) => { code: string; token: string; expiresInMs: number } | null };
   clientAddress?: (req: IncomingMessage) => string;
 };
 
@@ -70,7 +71,7 @@ function closed(reply: FastifyReply) {
 }
 
 async function screenRead(deps: ScreenReadsDeps, request: FastifyRequest, reply: FastifyReply) {
-  const urlPath = String(request.raw.url || "/").split("?")[0];
+  const [urlPath, query = ""] = String(request.raw.url || "/").split("?");
   const parts = urlPath.split("/").filter(Boolean);
   // parts: api, public, screens, :token, [stream | alive]
   const operation = parts.length === 4 ? "snapshot" : parts.length === 5 ? parts[4] : "";
@@ -114,7 +115,8 @@ async function screenRead(deps: ScreenReadsDeps, request: FastifyRequest, reply:
     if (verdict.kind === "gone") return notFound(reply);
     if (verdict.kind === "closed") return closed(reply);
 
-    hub.touchPresence(tokenHash, "poll");
+    // ?peek=1: a TV showing its number (/tv) asks whether its earlier screen still exists. It is not showing that screen, so this is not contact.
+    if (new URLSearchParams(query).get("peek") !== "1") hub.touchPresence(tokenHash, "poll");
     return reply.send(verdict.envelope);
   } catch (error) {
     reportUnexpectedError(request.raw, error);
@@ -184,9 +186,10 @@ export function buildScreenReadsApp(deps: ScreenReadsDeps): FastifyInstance {
 
   app.get("/api/public/screens/*", async (request, reply) => screenRead(deps, request, reply));
   app.post("/api/public/screens/*", { bodyLimit: PRESS_BODY_MAX }, async (request, reply) => screenPress(deps, request, reply));
-  app.post("/api/public/tv", async (request, reply) => {
+  app.post("/api/public/tv", { bodyLimit: PRESS_BODY_MAX }, async (request, reply) => {
     if (!deps.database || !deps.pairing) return reply.code(503).send({ error: NO_DATABASE });
-    const issued = deps.pairing.issue(deps.clientAddress ? deps.clientAddress(request.raw) : "");
+    const held = request.body && typeof request.body === "object" ? (request.body as Row).token : undefined;
+    const issued = deps.pairing.issue(deps.clientAddress ? deps.clientAddress(request.raw) : "", typeof held === "string" ? held : "");
     if (!issued) return reply.code(429).header("retry-after", "5").send({ error: TV_BUSY, code: "TV_CODE_BUSY" });
     return reply.send(issued);
   });

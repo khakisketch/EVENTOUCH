@@ -211,7 +211,28 @@ async function main() {
     for (const key of ['phone-wall', 'phone-programs']) pages.delete(key);
     pass('라이브 화면 opens one window with every TV, follows what a TV shows and a lost TV by itself, and is only for looking');
 
-    // 5. 어느 화면도 새로고침되지 않았고, 누르라는 안내도 없다.
+    // 5. TV에서 여는 주소(/tv)는 언제나 번호부터 보여 준다(소유자 2026-12-30: 다른 TV로 바꾸려고 열었더니 전 화면으로 넘어가 번호를 볼 수 없었다).
+    const tv = await (await browser.newContext(size)).newPage();
+    tv.setDefaultTimeout(15000);
+    tv.on('pageerror', (error) => errors.push(`tv: ${error.message}`));
+    const openTv = async () => { await tv.goto(`${f.baseUrl}/tv`, { waitUntil: 'load' }); return (await tv.locator('[data-tv-code]').innerText()).trim(); };
+    const showing = async () => { await tv.waitForURL(/\/display\//); return tv.url(); };
+    const { screen: stage } = await command('screen.create', { name: '실시간 무대 TV', pairCode: await openTv() });
+    const firstPlace = await showing();
+    const again = await openTv();
+    const goBack = tv.getByRole('button', { name: '「실시간 무대 TV」 화면으로 돌아가기', exact: true });
+    await goBack.waitFor();
+    await tv.waitForTimeout(3000);
+    assert.deepEqual([new URL(tv.url()).pathname, (await tv.locator('[data-tv-code]').innerText()).trim()], ['/tv', again], 'a TV that was connected before stays on its number');
+    await tv.screenshot({ path: path.join(out, 'tv-number.png') });
+    await goBack.click();
+    assert.equal(await showing(), firstPlace, 'one press goes back without a number');
+    await command('screen.reissue', { id: stage.id, expectedGeneration: stage.generation, pairCode: await openTv() });
+    assert.notEqual(await showing(), firstPlace, 'the number moves the TV to its new place');
+    await tv.context().close();
+    pass('the TV address always shows a number first, goes back with one press, and moves the TV when the number is used');
+
+    // 6. 어느 화면도 새로고침되지 않았고, 누르라는 안내도 없다.
     for (const [key, page] of pages) {
       assert.equal(await page.evaluate(() => window.__neverReloaded), true, `${key} was never reloaded`);
       assert.equal(await page.getByText('다른 작업의 변경이 있을 수 있습니다', { exact: false }).count(), 0, `${key} asks for no press`);

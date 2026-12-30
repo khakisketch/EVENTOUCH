@@ -243,6 +243,11 @@ test('HT16: presence is written on connect, alive and poll, throttled to one wri
   const seen = async () => (await harness.database.query(
     'SELECT last_seen_at, last_transport FROM display_screen_tokens WHERE screen_id = $1 AND revoked_at IS NULL', [screen.id])).rows[0];
   assert.equal((await seen()).last_seen_at, null);
+  // 번호를 보여 주는 TV(/tv)가 전 화면이 있는지 묻기만 한 것은 연결이 아니다.
+  const peeked = await requestJson(harness.baseUrl, `/api/public/screens/${token}?peek=1`);
+  assert.deepEqual([peeked.status, typeof peeked.json.screen.name], [200, 'string']);
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  assert.equal((await seen()).last_seen_at, null, 'asking is not showing');
   const listed = await world.readScreens(event);
   assert.equal(listed.json.screens[0].presence.state, 'never');
   assert.equal(listed.json.screens[0].presence.connected, false);

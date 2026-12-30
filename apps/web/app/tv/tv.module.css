@@ -11,6 +11,8 @@
   color: var(--paper);
   word-break: keep-all;
 }
+/* 공통 글자색(먹색)이 제목과 문단에 직접 걸려 있어, 바탕의 흰색을 되살린다. */
+.stage :is(h1, p) { color: inherit; }
 
 .brand {
   position: absolute;
@@ -44,3 +46,25 @@
   font-size: clamp(18px, 2.1vw, 40px);
   line-height: 1.5;
 }
+
+/* 전에 연결했던 TV에만 있는 버튼 하나. 번호가 먼저 읽히게 테두리만 둔다. 확인하는 동안에는 자리만 잡는다. */
+.back {
+  justify-self: start;
+  max-inline-size: 100%;
+  min-block-size: 48px;
+  margin-block-start: clamp(8px, 1.6vw, 32px);
+  padding: 0.5em 1.3em;
+  border: 2px solid color-mix(in srgb, var(--paper) 55%, transparent);
+  border-radius: var(--r-pill);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: clamp(16px, 1.6vw, 32px);
+  font-weight: var(--fw-strong);
+  line-height: 1.4;
+  text-align: start;
+  cursor: pointer;
+}
+.back:hover { background: color-mix(in srgb, var(--ink) 30%, transparent); }
+.back:focus-visible { outline: 3px solid var(--paper); outline-offset: 3px; }
+.back:disabled { visibility: hidden; }
