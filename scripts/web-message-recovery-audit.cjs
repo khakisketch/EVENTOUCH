@@ -12,7 +12,7 @@ const axeSource = require('axe-core').source;
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
-const { atStep, closeDone, openCampaignDetail, openSend, pickAnswer, pressSend, pressStep, walkSend } = require('./ui-journey-helpers.cjs');
+const { atStep, closeDone, openCampaignDetail, openSend, pickAnswer, pressSend, pressStep, realJpeg, walkSend } = require('./ui-journey-helpers.cjs');
 const CREATE = 'message.create-charset-reviewed', RUN = 'message.retry-charset-reviewed';
 const UNSURE = '보냈는지 확인하지 못했습니다. 「다시 시도」를 누르면 같은 요청만 다시 보내고, 두 번 나가지 않습니다.';
 let phase = 'setup';
@@ -146,8 +146,7 @@ async function main() {
     await detail.getByRole('button', { name: '닫기', exact: true }).click();
 
     phase = 'a photo whose upload answer is lost or wrong';
-    const jpeg = Buffer.alloc(1024);
-    Buffer.from('ffd8ffc0000b080001000a01011100ffd9', 'hex').copy(jpeg);
+    const jpeg = await realJpeg(page);
     const uploads = new Map();
     await page.route('**/api/events/*/files?*', async (route) => {
       if (route.request().method() !== 'POST') return route.continue();

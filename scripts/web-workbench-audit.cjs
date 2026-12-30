@@ -15,7 +15,7 @@ const { launchBrowser } = require('./audit-browser.cjs');
 const { openPerson } = require('./roster-filter-helpers.cjs');
 const {
   atStep, chooseRadio, closeDone, confirmAction, menuGroups, menuPath, openSend, openStudioList, openStudioPanel, pickAnswer, pickPeople, pressSend, pressStep,
-  setPractice, settleLayout, studioReview, walkSend,
+  realJpeg, setPractice, settleLayout, studioReview, walkSend,
 } = require('./ui-journey-helpers.cjs');
 const OUT = process.env.EVENTOUCH_CAPTURE_ROOT ? path.join(process.env.EVENTOUCH_CAPTURE_ROOT, 'workbench', 'after') : path.join(defaultCaptureDir(`workbench-${runStamp()}`), 'after');
 
@@ -417,8 +417,7 @@ async function main() {
     check('going back and forth never sends or changes the server', f.gateway.commands.length === commandsBeforeJumps);
 
     // 사진 문자: 사진이 없으면 나아가지 못하고, 잘못된 파일을 골라도 앞의 사진이 남는다. 보내는 것은 고른 한 사람의 연습 기록 하나다.
-    const jpeg = Buffer.alloc(1024);
-    Buffer.from('ffd8ffc0000b080001000a01011100ffd9', 'hex').copy(jpeg);
+    const jpeg = await realJpeg(page);
     await page.setViewportSize({ width: 390, height: 844 });
     await win.getByRole('button', { name: '닫기', exact: true }).first().click();
     await page.locator('[data-step-dialog][data-small="quit"]').getByRole('button', { name: '그만 쓰기', exact: true }).click();

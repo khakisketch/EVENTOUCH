@@ -604,4 +604,14 @@ async function answerLeave(page, answer, { unsure = false, timeout = 15000 } = {
   await ask.waitFor({ state: 'detached', timeout });
 }
 
-module.exports = { openAddPerson, answerLeave, openNotices, noticeRow, writeNotice, pickPlaces, showNotice, openLine, openPart, inviteMember, commandName, openStudioList, studioReview, topWindow, atStep, waitForStep, pressStep, closeStep, pickMenu, eventAddress, openEventHome, walkToEnd, reportBar, sentRow, menuTab, goMenuPage, settleAnimations, reportCreated, printedDeckText, openMenuPage, confirmAction, menuTitle, pageTitle, menuGroups, menuPath, consoleNav, settlePublished, contentTab, settleConsoleLanding, selectSavedReport, startStageTransition, finishStageTransition, reportEditor, contentEditor, closeContentEditor, openGuideIntro, startReportCreate, campaignDrawer, closeCampaignDetail, openCampaignDetail, openEventClose, openSheetManage, openSheetMoreMenu, openLocationEditor, openSetupFold, settleLayout, openStudioPanel, selectDrawStage, openTemplatesPage, openProgram, pickPhoto, programSection, selectTask, openCreateSettings, openSettingsBasics, chooseRadio, waitForDialogExitFocus, openSend, pickAnswer, pickPeople, walkSend, setPractice, pressSend, closeDone };
+/** 브라우저가 실제로 읽는 작은 JPEG. 문자 창은 읽지 못하는 사진을 받지 않으므로 머리글만 있는 가짜로는 붙일 수 없다. */
+async function realJpeg(page) {
+  const data = await page.evaluate(() => {
+    const canvas = document.createElement('canvas'); canvas.width = 64; canvas.height = 48;
+    const pen = canvas.getContext('2d'); pen.fillStyle = '#335c8a'; pen.fillRect(0, 0, 64, 48);
+    return canvas.toDataURL('image/jpeg').split(',')[1];
+  });
+  return Buffer.from(data, 'base64');
+}
+
+module.exports = { realJpeg, openAddPerson, answerLeave, openNotices, noticeRow, writeNotice, pickPlaces, showNotice, openLine, openPart, inviteMember, commandName, openStudioList, studioReview, topWindow, atStep, waitForStep, pressStep, closeStep, pickMenu, eventAddress, openEventHome, walkToEnd, reportBar, sentRow, menuTab, goMenuPage, settleAnimations, reportCreated, printedDeckText, openMenuPage, confirmAction, menuTitle, pageTitle, menuGroups, menuPath, consoleNav, settlePublished, contentTab, settleConsoleLanding, selectSavedReport, startStageTransition, finishStageTransition, reportEditor, contentEditor, closeContentEditor, openGuideIntro, startReportCreate, campaignDrawer, closeCampaignDetail, openCampaignDetail, openEventClose, openSheetManage, openSheetMoreMenu, openLocationEditor, openSetupFold, settleLayout, openStudioPanel, selectDrawStage, openTemplatesPage, openProgram, pickPhoto, programSection, selectTask, openCreateSettings, openSettingsBasics, chooseRadio, waitForDialogExitFocus, openSend, pickAnswer, pickPeople, walkSend, setPractice, pressSend, closeDone };
