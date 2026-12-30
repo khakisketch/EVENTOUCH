@@ -1,0 +1,193 @@
+/* 라이브 화면: 어두운 바탕에 TV만 크게. 칸 수와 화면 폭은 창 크기에 맞춰 tv-wall-model.ts가 정한다. */
+.wall {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  gap: var(--s4);
+  min-block-size: 100svh;
+  padding: var(--s5) var(--s6) var(--s4);
+  background: var(--stage);
+  color: var(--paper);
+  color-scheme: dark;
+  word-break: keep-all;
+}
+
+.head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s4);
+  inline-size: 100%;
+  max-inline-size: calc(var(--tile) * var(--columns) + var(--gap) * (var(--columns) - 1));
+  min-inline-size: min(100%, 480px);
+  margin-inline: auto;
+}
+
+.head h1 {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s3);
+  min-inline-size: 0;
+  margin: 0;
+  color: inherit;
+  font-size: var(--text-xl);
+  font-weight: var(--fw-heavy);
+  line-height: var(--lh-tight);
+}
+
+.live {
+  flex: none;
+  color: var(--on-dark-72);
+}
+
+.live::before {
+  content: "";
+  display: inline-block;
+  inline-size: 0.5em;
+  block-size: 0.5em;
+  margin-inline-end: 0.45em;
+  border-radius: var(--r-pill);
+  background: currentColor;
+  vertical-align: 0.12em;
+}
+
+.live[data-on] {
+  color: var(--brand);
+}
+
+.event {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.state {
+  flex: none;
+  margin: 0;
+  color: var(--on-dark-72);
+  font-size: var(--text-lg);
+  font-weight: var(--fw-strong);
+}
+
+.state[data-off],
+.tvs [data-off] .words span {
+  color: var(--on-dark-alarm);
+  font-weight: var(--fw-strong);
+}
+
+.area {
+  min-inline-size: 0;
+}
+
+.empty {
+  display: grid;
+  place-items: center;
+  max-inline-size: none;
+  min-block-size: 50svh;
+  margin: 0;
+  color: var(--on-dark-72);
+  font-size: var(--text-lg);
+  text-align: center;
+  text-wrap: balance;
+}
+
+.tvs {
+  display: grid;
+  grid-template-columns: repeat(var(--columns), var(--tile));
+  justify-content: center;
+  gap: var(--gap);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tvs li {
+  min-inline-size: 0;
+}
+
+/* 아래로 넘겨 볼 때는 끊긴 TV가 먼저 보인다. 차례만 바꾼다: 자리를 옮기면 화면을 처음부터 다시 연다. */
+.wall[data-scrolls] .tvs [data-off] {
+  order: -1;
+}
+
+.glass {
+  overflow: hidden;
+  aspect-ratio: 16 / 9;
+  border-radius: var(--r-ctl);
+  background: var(--stage-2);
+  box-shadow: 0 0 0 1px var(--on-dark-12);
+}
+
+.tvs [data-off] .glass {
+  display: grid;
+  place-items: center;
+  padding: var(--s4);
+  box-shadow: 0 0 0 2px var(--on-dark-alarm-line);
+  color: var(--on-dark-72);
+  text-align: center;
+  text-wrap: balance;
+}
+
+.glass p {
+  margin: 0;
+  color: inherit;
+  font-size: var(--text-lg);
+}
+
+.words {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s4);
+  max-inline-size: none;
+  block-size: var(--words);
+  margin: 0;
+  color: inherit;
+  font-size: var(--text-lg);
+}
+
+.words b,
+.words span {
+  overflow: hidden;
+  min-inline-size: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.words b {
+  flex: 0 1 auto;
+  font-weight: var(--fw-strong);
+}
+
+.words span {
+  flex: 0 1 auto;
+  color: var(--on-dark-72);
+}
+
+/* 이름이 길어도 「연결 끊김」은 잘리지 않는다. */
+.tvs [data-off] .words span {
+  flex: none;
+}
+
+@media (max-width: 640px) {
+  .wall {
+    padding: var(--s4);
+  }
+
+  .head h1 {
+    font-size: var(--text-lg);
+  }
+
+  .state,
+  .words,
+  .glass p {
+    font-size: var(--text-md);
+  }
+
+  /* 휴대폰에서는 라이브와 끊긴 수만 남긴다. 행사 이름은 창 제목에 있고 읽어 주는 기기에는 그대로 있다. */
+  .event {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    clip-path: inset(50%);
+  }
+}

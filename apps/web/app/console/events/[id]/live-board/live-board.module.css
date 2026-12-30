@@ -7,6 +7,25 @@
   overflow-wrap: anywhere;
 }
 
+/* 제목 옆 버튼 둘(라이브 화면·이벤트 만들기)이 휴대폰에서도 한 줄에 들어가게 줄여 적는다. */
+@media (max-width: 640px) {
+  .long {
+    position: absolute;
+    overflow: hidden;
+    inline-size: 1px;
+    block-size: 1px;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+@media (max-width: 359px) {
+  .tight svg,
+  .tight span:has(> svg:only-child) {
+    display: none;
+  }
+}
+
 /* ---- 카드 ---- */
 .grid {
   display: grid;

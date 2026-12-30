@@ -74,6 +74,8 @@ const CONSOLE = [
 
 // The slide deck opens in its own tab without the console frame, so it is visited apart from CONSOLE.
 const REPORT_SLIDES = ['report-slides', '/console/events/:id/reports/:report/slides', '[data-slide]'];
+// 「라이브 화면」도 메뉴 없는 창이다: TV마다 실제 화면이 하나씩 들어 있다.
+const TV_WALL = ['tv-wall', '/console/events/:id/tvs', '[data-tv-wall] li'];
 
 async function main() {
   prepareCaptureDir(OUT);
@@ -388,16 +390,15 @@ async function main() {
           await page.locator('[data-step-dialog]').getByRole('button', { name: '닫기', exact: true }).click();
           await page.locator('[data-step-dialog][data-small="quit"]').getByRole('button', { name: '그만 쓰기', exact: true }).click();
         }
-        if (role === 'owner') {
-          const [name, route, marker] = REPORT_SLIDES;
+        if (role === 'owner') for (const [name, route, marker] of [REPORT_SLIDES, TV_WALL]) {
           const target = route.replace(':id', f.eventId).replace(':report', createdReport.report.id);
           await page.goto(f.baseUrl + target, { waitUntil: 'domcontentloaded' });
           await page.locator(marker).first().waitFor({ state: 'visible' });
           check(`${name}@${width}: actual destination`, new URL(page.url()).pathname === target);
           check(`${name}@${width}: opens without the console frame`, await page.locator('.console-sidebar').count() === 0);
-          const slideOverflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
-          check(`${name}@${width}: document fits`, slideOverflow <= 1, slideOverflow);
-          await page.screenshot({ path: path.join(OUT, `${name}-${width}-slides.png`), fullPage: false });
+          const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+          check(`${name}@${width}: document fits`, overflow <= 1, overflow);
+          await page.screenshot({ path: path.join(OUT, `${name}-${width}-window.png`), fullPage: false });
         }
         await context.close();
       }

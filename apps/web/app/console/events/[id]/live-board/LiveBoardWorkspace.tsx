@@ -15,6 +15,8 @@ import RowMenu, { type RowMenuItem } from "../../../console-ui/RowMenu";
 import PageNotices from "../PageNotices";
 import { placeWords, targetNames, tvState } from "../to-screen/to-screen-model";
 import { useTvs, type Tvs } from "../to-screen/use-tvs";
+import OpenTvWall from "../tvs/OpenTvWall";
+import { wallTvs } from "../tvs/tv-wall-model";
 import EventFlow, { flowFor, type Flow } from "./EventFlow";
 import { boardCards, idOf, lookOf, removeSpec, shownTargets, type BoardCard, type BoardSource } from "./live-board-model";
 import { KIND_LOOK } from "./kinds";
@@ -79,9 +81,13 @@ export default function LiveBoardWorkspace({ eventId }: { eventId: string }) {
   const { model, source, workspace } = ready;
   const mainOn = Boolean(tvs.view?.main.connected) || source.display.type !== "idle" || tvs.screens.some((screen) => screen.follow);
   const lead = cards.find((card) => card.state === "onAir");
-  const make = <ProductButton type="button" variant={cards.length ? "secondary" : "primary"} icon={<PlusIcon />} aria-haspopup="dialog" onClick={() => open({ at: "make" })} data-live-board-create="">이벤트 만들기</ProductButton>;
+  const hasTvs = tvs.view !== null && wallTvs(tvs.view).length > 0;
+  // 제목 옆에 버튼이 둘이면 휴대폰에서는 「라이브」 「만들기」로 줄여 적는다: 제목이 잘리지 않고 탭 자리도 다른 탭과 같다. 읽어 주는 이름은 그대로다.
+  const tight = hasTvs && canManage && cards.length > 0;
+  const make = <ProductButton type="button" variant={cards.length ? "secondary" : "primary"} icon={<PlusIcon />} className={tight ? styles.tight : undefined} aria-haspopup="dialog" onClick={() => open({ at: "make" })} data-live-board-create=""><span className={tight ? styles.long : undefined}>이벤트 </span>만들기</ProductButton>;
+  const wall = hasTvs ? <OpenTvWall eventId={eventId} tight={tight} /> : null;
   return (
-    <ConsolePage pageId="liveBoard" eventId={eventId} headerActions={canManage && cards.length ? make : undefined}>
+    <ConsolePage pageId="liveBoard" eventId={eventId} headerActions={wall || (canManage && cards.length) ? <>{wall}{canManage && cards.length ? make : null}</> : undefined}>
       <div className={styles.board} data-live-board="">
         <PageNotices done={notice} onClear={() => setNotice("")} stale={stale} onReload={reload} archived={archived} locked={!canRun && "진행하려면"} />
         {stage === "ENDED" && canRun ? <ConsoleNotice tone="info">끝난 행사라 TV에는 띄울 수 없습니다. 결과는 계속 볼 수 있습니다.</ConsoleNotice> : null}

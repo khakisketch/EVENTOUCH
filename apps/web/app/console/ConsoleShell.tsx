@@ -159,10 +159,13 @@ function menuLinkHref(target: EventTarget | null): string | null {
 // The slide deck of a report opens in its own tab, full screen and printable:
 // no rail, header or notices around it.
 const REPORT_SLIDES_PATH = /^\/console\/events\/[^/]+\/reports\/[^/]+\/slides\/?$/;
+// 「라이브 화면」(every TV at once) is a window of its own, left open on a second monitor.
+const TV_WALL_PATH = /^\/console\/events\/[^/]+\/tvs\/?$/;
 
 export default function ConsoleShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname() ?? "";
   if (REPORT_SLIDES_PATH.test(pathname)) return <>{children}</>;
+  if (TV_WALL_PATH.test(pathname)) return <>{children}</>;
   return <ConsoleShellFrame>{children}</ConsoleShellFrame>;
 }
 

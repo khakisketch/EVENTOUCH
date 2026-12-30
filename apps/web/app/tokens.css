@@ -193,7 +193,10 @@
      Dark-surface scale translucent paper on --ink / --stage faces (live room,
                         staff column, dark hero cards). Fills 8 12 16 24, text 72 88.
      --on-dark-ok|wait|danger  status colours that read on a dark face (the
-                        light status line colours; StatusPill on-dark tones). */
+                        light status line colours; StatusPill on-dark tones).
+     --on-dark-alarm|alarm-line  a fault that has to stand out among pictures on a
+                        dark face (a TV that is cut off in 라이브 화면): text 8.5:1
+                        and outline 4.4:1 on --stage. The quiet one is -danger. */
   --text-stage: 48px;
   --on-dark-8: color-mix(in srgb, var(--paper) 8%, transparent);
   --on-dark-12: color-mix(in srgb, var(--paper) 12%, transparent);
@@ -204,6 +207,8 @@
   --on-dark-ok: var(--success-line);
   --on-dark-wait: var(--warning-line);
   --on-dark-danger: var(--danger-line);
+  --on-dark-alarm: #FF8B9A;
+  --on-dark-alarm-line: #D4475C;
   /* One primary-action colour rule (DESIGN.md "Action role rules"): deep orange
      with white text, 4.9:1 (AA); hover and pressed go one step deeper, 6.4:1.
      ProductButton and ProductLink (Astryx --color-accent / --color-on-accent
