@@ -206,6 +206,7 @@ test('문구는 사람 말로 보인다: 첫 사람의 이름과 모두에게 �
   assert.deepEqual([first, second], ['강수아님, 데브콘 안내', '장소 코엑스 A홀 · 준비물 [준비물] · 2026년 12월 29일(화)']);
   assert.equal(sent.filledWords(record('x', 'SENT', { body: '{{행사일}} {{장소}}' }), event).장소, undefined, '이미 나간 글을 지금 행사 설정으로 다시 채우지 않는다');
   assert.equal(sent.filledWords(record('x', 'SCHEDULED', { ...LATER, body: '{{행사일}} {{장소}}' }), event).장소, '코엑스');
+  assert.equal(sent.filledWords(record('x', 'SCHEDULED', { ...LATER, body: '{{행사일}}' }), event).행사일, '2026년 12월 29일(화)', '문자의 날짜도 알림톡과 같은 모양이다');
 });
 
 test('열린 창에서 「지금 보내기」를 누른 답은 결과가 바뀐 뒤에도 맞는 말이다', () => {

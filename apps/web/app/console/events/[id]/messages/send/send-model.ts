@@ -6,7 +6,7 @@ import { roParticle } from "../../../../../../lib/korean-particle.cjs";
 import { messageContentIssue } from "../../../../../../lib/message-composition";
 import { findSmsTextIssue } from "../../../../../../lib/sms-text-validation.cjs";
 import {
-  alimtalkDate, alimtalkReviewView, campaignFieldsOf, eventRelativeSchedule, eventVariables, formatWhenShort, isNewOrgSimOnly, purposeOf, recipientEligible, scheduledInstant,
+  koreanDate, alimtalkReviewView, campaignFieldsOf, eventRelativeSchedule, eventVariables, formatWhenShort, isNewOrgSimOnly, purposeOf, recipientEligible, scheduledInstant,
   scheduleModeDefault, textFamilyChannel, type Campaign, type EventOffset, type Participant, type ReadyState, type Template,
 } from "../shared/message-model";
 import { BODY_MAX, KNOWN_SLOTS, TOO_LONG, firstLine, isLongText, readable, textProblem } from "../shared/slot-words";
@@ -142,7 +142,7 @@ const fieldValues = (answers: SendAnswers, facts: Pick<SendFacts, "eventMeta">):
 
 /** 받는 사람 한 명에게 보일 값. 티켓 링크와 럭키번호는 사람마다 달라 넣지 않는다. */
 export const lookValues = (answers: SendAnswers, facts: Pick<SendFacts, "eventName" | "eventDate" | "eventMeta">, name: string): Record<string, string> => ({
-  이름: name || "홍길동", 행사명: facts.eventName, 행사일: answers.way === "ALIMTALK" ? alimtalkDate(facts.eventDate) : facts.eventDate, ...fieldValues(answers, facts),
+  이름: name || "홍길동", 행사명: facts.eventName, 행사일: koreanDate(facts.eventDate), ...fieldValues(answers, facts),
 });
 
 /** 「30자 · 단문」. */

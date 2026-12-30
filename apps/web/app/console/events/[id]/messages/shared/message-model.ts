@@ -124,8 +124,8 @@ type ProviderCheckAttempt = {
   payload: { id: string; participantId: string; outcome: "ACCEPTED" | "NOT_ACCEPTED"; expectedSubmissionId: string | null };
 };
 
-// 알림톡의 행사일은 서버도 이 모양으로 보낸다(koreanDate): "2026-06-13" → "2026년 6월 13일(토)".
-function alimtalkDate(value: string): string {
+// 메시지의 행사일은 서버도 이 모양으로 보낸다(koreanDate): "2026-06-13" → "2026년 6월 13일(토)".
+function koreanDate(value: string): string {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
   if (!match) return value;
   const day = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
@@ -541,5 +541,5 @@ function canReloadCampaign(campaign: Campaign) {
   return (campaign.status === "FAILED" && noAcceptanceTrace) || (campaign.status === "CANCELLED" && campaign.recipientChangeCount > 0 && noAcceptanceTrace) || safeCharsetCancellation;
 }
 
-export { campaignFieldsOf, openRevisionOf, purposeOf, ALIMTALK_BUTTON_LIMIT, ALIMTALK_BUTTON_TARGETS, ALIMTALK_STARTERS, alimtalkDate, eventVariables, ALIMTALK_CATEGORIES, alimtalkReviewView, MMS_IMAGE_MAX_BYTES, recipientEligible, EVENT_OFFSET_CHOICES, koreaToday, isOverdue, asRecord, text, ALIMTALK_FALLBACK_NOTICE, ALIMTALK_NO_FALLBACK_NOTICE, textFamilyChannel, AUTO_OFF_NOTICE, participantStatusLabel, maskPhone, parseRecipientChanges, failureReasonLabel, scheduledInstant, formatDate, formatWhenShort, parseAutoNotify, parseTemplate, parseParticipant, parseCampaign, TEMPLATE_VARIABLE_NAMES, canReloadCampaign };
+export { campaignFieldsOf, openRevisionOf, purposeOf, ALIMTALK_BUTTON_LIMIT, ALIMTALK_BUTTON_TARGETS, ALIMTALK_STARTERS, koreanDate, eventVariables, ALIMTALK_CATEGORIES, alimtalkReviewView, MMS_IMAGE_MAX_BYTES, recipientEligible, EVENT_OFFSET_CHOICES, koreaToday, isOverdue, asRecord, text, ALIMTALK_FALLBACK_NOTICE, ALIMTALK_NO_FALLBACK_NOTICE, textFamilyChannel, AUTO_OFF_NOTICE, participantStatusLabel, maskPhone, parseRecipientChanges, failureReasonLabel, scheduledInstant, formatDate, formatWhenShort, parseAutoNotify, parseTemplate, parseParticipant, parseCampaign, TEMPLATE_VARIABLE_NAMES, canReloadCampaign };
 export type { AutoNotifyRule, AlimtalkStarter, TemplateButton, Template, Participant, Delivery, Campaign, ReadyState, RecipientChange, ChangeDetails, MessageSchedule, WorkspaceState, ProviderCheckAttempt, EventOffset };

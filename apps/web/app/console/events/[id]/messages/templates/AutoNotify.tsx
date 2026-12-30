@@ -57,7 +57,7 @@ export function AutoSteps({ eventId, seed, at, sending, onClose, onChanged, onTo
   );
 }
 
-const Look = ({ rule, event }: { rule: AutoNotifyRule; event: AutoFacts["event"] }) => <MessageLook body={rule.body} filled={sampleValues({ channel: "SMS", body: rule.body }, event)} />;
+const Look = ({ rule, event }: { rule: AutoNotifyRule; event: AutoFacts["event"] }) => <MessageLook body={rule.body} filled={sampleValues(rule, event)} />;
 
 /** 바꿀 것을 누르면 그것 하나만 묻고 바로 저장한다. */
 function Answers({ eventId, seed, kind, onClose, onChanged }: { eventId: string; seed: AutoFacts; kind: AutoKind; onClose: () => void; onChanged: () => void }) {

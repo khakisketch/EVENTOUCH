@@ -213,7 +213,7 @@ test('generic provider receives each recipient rendered variables and blocks exp
     assert.equal(calls.length, 2);
     for (const [index, person] of [first, second].entries()) {
       assert.ok(calls[index].text.includes(person.name));
-      assert.ok(calls[index].text.includes('2026-12-01'));
+      assert.ok(calls[index].text.includes('2026년 12월 1일(화)'));
       assert.ok(calls[index].text.includes(encodeURIComponent(person.ticket)));
       assert.doesNotMatch(calls[index].text, /\{\{/);
       assert.equal(calls[index].text.includes(encodeURIComponent(index ? first.ticket : second.ticket)), false);

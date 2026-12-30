@@ -231,7 +231,7 @@ function deleteTemplate(ctx, input) {
   return { body: { template: { id, deleted: true, version: template.version } } };
 }
 
-// "2026-06-13" → "2026년 6월 13일(토)". Alimtalk only: a text is billed by length, so it keeps the short form.
+// "2026-06-13" → "2026년 6월 13일(토)", in every message (owner, 2026-12-30: a text reads like an alimtalk).
 function koreanDate(value) {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value || ''));
   if (!match) return value || '';
@@ -245,7 +245,7 @@ function messageVariables(ctx, liveParticipant, snapshot, workspace, prepared = 
   const base = {
     이름: (liveParticipant && liveParticipant.name) || snapshot.name || '',
     행사명: ctx.event.name || '',
-    행사일: prepared.longDate ? koreanDate(ctx.event.date) : ctx.event.date || '',
+    행사일: koreanDate(ctx.event.date),
   };
   const origin = Object.hasOwn(prepared, 'origin') ? prepared.origin : publicOrigin();
   const ticket = liveParticipant && liveParticipant.ticket;
@@ -282,8 +282,7 @@ function messageVariableLookup(workspace, message) {
   for (const item of list(workspace?.luckyNumbers)) {
     if (item && !luckyById.has(item.participantId)) luckyById.set(item.participantId, item);
   }
-  return { origin: publicOrigin(), luckyById, campaignVariables: message.campaignVariables, buttons: message.buttons,
-    longDate: String(message.channel || '').toUpperCase() === 'ALIMTALK' };
+  return { origin: publicOrigin(), luckyById, campaignVariables: message.campaignVariables, buttons: message.buttons };
 }
 
 function participantLookup(workspace) {

@@ -7,7 +7,7 @@ import { byWay, dayWords, plainTitle } from "../send/send-model";
 import { campaignActions, type CampaignActionInput } from "./campaign-actions";
 import { formatDayTime } from "./clock-label";
 import { isWaiting, listFamily, listNeedsAttention, shownInstant, sortListCampaigns, type ListChannelFilter, type ListFamily } from "./message-list-model";
-import { AUTO_OFF_NOTICE, alimtalkDate, eventVariables, failureReasonLabel, formatDate, type Campaign, type Delivery } from "./message-model";
+import { AUTO_OFF_NOTICE, koreanDate, eventVariables, failureReasonLabel, formatDate, type Campaign, type Delivery } from "./message-model";
 
 export type SentPill = { tone: StatusPillTone; label: string };
 type Blocked = { reason: string; missing: number };
@@ -261,7 +261,7 @@ export function sentWords(campaign: Campaign, input: { nowMs: number; blocked: B
 /** 문구에 채워 읽는 값: 첫 사람의 이름, 모두에게 같은 행사 이름·날짜, 보낼 때 채운 칸. 나간 메시지에서 지금 행사 설정으로 다시 채우면 다를 수 있는 시간·장소는 기록에 있는 것만 쓴다. */
 export function filledWords(campaign: Campaign, event: { name: string; date: string; start?: string; end?: string; venue?: string }): Record<string, string> {
   const first = campaign.deliveries[0]?.name;
-  return { ...(first ? { 이름: first } : {}), 행사명: event.name, 행사일: campaign.channel === "ALIMTALK" ? alimtalkDate(event.date) : event.date, ...(isWaiting(campaign) ? eventVariables(campaign.body, event) : {}), ...campaign.variables };
+  return { ...(first ? { 이름: first } : {}), 행사명: event.name, 행사일: koreanDate(event.date), ...(isWaiting(campaign) ? eventVariables(campaign.body, event) : {}), ...campaign.variables };
 }
 
 export type SentPerson = {

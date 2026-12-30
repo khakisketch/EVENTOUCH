@@ -6,7 +6,7 @@ import { whenWords } from "../../../../../../lib/when-words";
 import type { StatusPillTone } from "../../../../console-ui/StatusPill";
 import type { Call } from "../../operations/gate-model";
 import {
-  ALIMTALK_BUTTON_TARGETS, ALIMTALK_CATEGORIES, alimtalkDate, alimtalkReviewView, asRecord, eventVariables, openRevisionOf, parseTemplate, text,
+  ALIMTALK_BUTTON_TARGETS, ALIMTALK_CATEGORIES, koreanDate, alimtalkReviewView, asRecord, eventVariables, openRevisionOf, parseTemplate, text,
   type Template, type TemplateButton,
 } from "../shared/message-model";
 import { templateHint } from "../send/send-model";
@@ -157,8 +157,8 @@ export function settledReviews(before: readonly string[], templates: readonly Te
 }
 
 /** 받는 사람에게 보이는 모습에 채우는 보기 값. */
-export const sampleValues = (words: { channel: string; body: string }, event: Pick<TemplateFacts["event"], "name" | "date"> & Partial<TemplateFacts["event"]>): Record<string, string> =>
-  ({ 이름: "홍길동", 행사명: event.name, 행사일: isKakao(words) ? alimtalkDate(event.date) : event.date, ...eventVariables(words.body, event) });
+export const sampleValues = (words: { body: string }, event: Pick<TemplateFacts["event"], "name" | "date"> & Partial<TemplateFacts["event"]>): Record<string, string> =>
+  ({ 이름: "홍길동", 행사명: event.name, 행사일: koreanDate(event.date), ...eventVariables(words.body, event) });
 
 /** 카카오가 읽는 글의 길이. 자리 표시 {{이름}}은 카카오에 #{이름}으로 간다. */
 const kakaoLength = (body: string): number => body.replace(/\{\{([^{}]*)\}\}/g, "#{$1}").length;

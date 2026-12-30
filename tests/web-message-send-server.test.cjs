@@ -12,7 +12,8 @@ const send = loadWebModule(`${EVENT}/messages/send/send-model.ts`);
 const sent = loadWebModule(`${EVENT}/messages/shared/sent-model.ts`);
 const { subjectWords } = loadWebModule(`${EVENT}/messages/shared/slot-words.ts`);
 const { confirmsCharsetReviewedMessageCreate } = loadWebModule('lib/operator-context.ts');
-const { messageBytes, messageSubject } = require('../server/messaging-solapi');
+const { messageBytes, messageSubject, renderText } = require('../server/messaging-solapi');
+const { buildMessageDispatch } = require('../server/commands/content-results');
 
 const OWN = { body: '{{이름}}님, 주차장이 바뀌었습니다.' };
 
@@ -126,6 +127,19 @@ test('「행사 3일 전」을 누른 뒤에 행사 날짜가 바뀌어도, 바�
   assert.deepEqual([stop, status, Date.parse(campaign.scheduled)], [null, 201, Date.parse(`${inDays(7)}T10:00:00+09:00`)], '행사 열흘 뒤, 그 사흘 전');
 });
 
+test('문자도 알림톡도 행사 날짜를 요일까지 한글로 적고, 미리보기의 글은 서버가 보내는 글과 같다', async () => {
+  const place = world({ event: { date: '2027-01-07' } });
+  for (const [way, body] of [['SMS', '{{이름}}님, {{행사명}}\n일시: {{행사일}}'], ['MMS', '일시: {{행사일}}'], ['ALIMTALK', '']]) {
+    const make = way === 'ALIMTALK' ? take(way, 'guide', { fields: { 준비물: '노트북' }, fallback: true }) : take(way, '', { body, ...(way === 'MMS' ? { photo: { id: 'f1', name: '지도.jpg' } } : {}) });
+    const { answers, id } = await place.press(make);
+    const message = place.workspace.messages.find((item) => item.id === id);
+    const [first] = buildMessageDispatch(place.row, place.workspace, message).recipients;
+    const goes = renderText(message.body, first.variables);
+    assert.match(goes, /2027년 1월 7일\(목\)/, way);
+    assert.equal(renderText(answers.body, send.lookValues(answers, place.facts(), first.name)), goes, way);
+  }
+});
+
 test('미리보기의 제목은 서버가 업체에 넘기는 제목과 같고, 긴 문자와 사진 문자에만 있다', async () => {
   const place = world();
   for (const make of [take('SMS', 'basic-reminder'), take('SMS', 'mine'), take('SMS', '', { body: '{{이름}}님, 지하 주차장이 공사로 닫혀 건너편 공영 주차장을 써 주셔야 합니다. 주차권은 안내대에서 드립니다. 감사합니다.' }), take('MMS', '', { ...OWN, photo: { id: 'f1', name: '지도.jpg' } }), take('ALIMTALK', 'guide', { fields: { 준비물: '노트북' }, fallback: true })]) {
@@ -133,7 +147,7 @@ test('미리보기의 제목은 서버가 업체에 넘기는 제목과 같고, 
     const now = place.facts();
     const filled = send.lookValues(answers, now, '강수아');
     const shown = subjectWords(answers.way, send.sendTitle(answers, now), answers.body, filled);
-    const long = campaign.channel === 'MMS' || (campaign.channel === 'SMS' && messageBytes(answers.body.replace('{{티켓링크}}', `https://event.example.test/${'x'.repeat(60)}`).replace('{{이름}}', '강수아').replace('{{행사명}}', now.eventName).replace('{{행사일}}', now.eventDate)) > 90);
+    const long = campaign.channel === 'MMS' || (campaign.channel === 'SMS' && messageBytes(answers.body.replace('{{티켓링크}}', `https://event.example.test/${'x'.repeat(60)}`).replace('{{이름}}', '강수아').replace('{{행사명}}', now.eventName).replace('{{행사일}}', filled.행사일)) > 90);
     assert.equal(shown, long ? messageSubject(campaign.title) : '', campaign.title);
     assert.doesNotMatch(campaign.title, /\d+\/\d+$/, '받는 사람에게 보이는 제목에 보내는 날짜를 덧붙이지 않는다');
   }

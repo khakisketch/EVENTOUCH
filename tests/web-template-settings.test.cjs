@@ -146,6 +146,10 @@ test('서버가 저절로 끈 자동 안내는 까닭과 함께 남아 보이고
   }
 });
 
+test('템플릿과 자동 안내의 미리보기도 날짜를 요일까지 한글로 보인다', () => {
+  assert.equal(model.sampleValues({ body: '행사일: {{행사일}}' }, { name: '데브콘', date: '2027-01-07' }).행사일, '2027년 1월 7일(목)');
+});
+
 test('켜기·끄기·삭제·승인 요청의 응답은 이 요청의 것일 때만 끝난 일이다', () => {
   const { confirmsTemplateCommand: confirms } = loadWebModule('lib/operator-context.ts');
   const answer = (template) => ({ template: { id: 't', version: 4, ...template } });

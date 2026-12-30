@@ -258,6 +258,6 @@ test('link buttons are registered for review, held with the wording, and filled 
     assert.deepEqual(built.message.kakaoOptions.variables, { '#{이름}': '가', '#{행사일}': '2026년 6월 13일(토)',
       '#{모바일티켓주소}': 'example.com:8443/event/spring/ticket?ticket=tk%2B1', '#{행사안내주소}': 'example.com:8443/event/spring' });
     const text = buildMessageDispatch(event, workspace, { ...message, channel: 'SMS', buttons: undefined });
-    assert.equal(text.recipients[0].variables.행사일, '2026-06-13', 'a text message keeps the short date');
+    assert.equal(text.recipients[0].variables.행사일, '2026년 6월 13일(토)', 'a text message reads the same date');
   } finally { if (previous === undefined) delete process.env.EVENTOUCH_PUBLIC_URL; else process.env.EVENTOUCH_PUBLIC_URL = previous; }
 });
