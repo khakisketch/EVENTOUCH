@@ -5,6 +5,7 @@ Code defines adapter details. This document keeps the decisions and observations
 ## Messaging
 
 - Live SMS, LMS, MMS, and Kakao AlimTalk require explicitly configured Solapi credentials, a registered sender, and any approved channel templates. Keep credentials in a private runtime secret store; do not commit them or log raw provider responses containing personal data.
+- The Solapi API key must itself allow every message type that the service sends (SMS, LMS, MMS, AlimTalk), and `storage:write` for the photo of an MMS. Without it the provider refuses the send and the sent-message window names the permission to turn on.
 - A provider acceptance is not recipient delivery. Show and record queued, accepted, delivered, rejected, and unknown outcomes distinctly. Reconcile an unknown send before retrying so an uncertain response does not create a duplicate message.
 - Existing scheduled sends remain manual. New real schedules default to manual; automatic execution is allowed only when both deployment and that schedule explicitly opt in. Do not enable automatic sending during a mixed-version rollout that may interpret older schedules differently.
 - 자동 안내(참가 확정 안내, 행사 전 리마인드)는 같은 옵트인을 따른다: 기본 꺼짐, 행사별·규칙별로 운영자가 켜고, 서버의 자동 실행 두 설정(`EVENTOUCH_MESSAGE_MAINTENANCE`, `EVENTOUCH_MESSAGE_AUTO_SEND_DUE`)이 모두 켜져 있고 발송이 연결된 경우에만 동작한다. 켜기 전에 이미 확정된 사람과 이미 지난 리마인드 시각에는 소급 발송하지 않고, 마감하거나 보관한 행사에는 보내지 않으며, 규칙이 만든 캠페인은 일반 자동 예약과 같은 가드와 아웃박스를 거친다. 실발송 전에 위 수신자·요금·템플릿 확인을 먼저 한다.

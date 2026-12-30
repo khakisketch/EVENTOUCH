@@ -180,6 +180,9 @@ test('실패한 사람이 먼저 나오고, 서버가 멈춘 것은 실패라고
   const why = (error, statusCode) => sent.sentPeople(record('x', 'FAILED', { deliveries: [{ participantId: 'p0', name: '강수아', status: 'FAILED', error, statusCode }] }), NOW)[0].why;
   assert.deepEqual([why('차단', '3113'), why('등록되지 않은 발신번호입니다', ''), why('', '')], ['번호도용문자차단서비스', '발신번호 미등록', '사유 미확인'], '실패는 까닭을 사람 말로');
   assert.deepEqual([why('Forbidden', ''), why('허용되지 않은 IP입니다 (Forbidden)', '')], ['발송 업체가 받지 않았습니다 (Forbidden)', '허용되지 않은 IP입니다 (Forbidden)'], '영어 부호만 보이지 않는다');
+  // 2026-12-30 실제로 받은 답: 키에서 꺼져 있는 것은 무엇을 어디서 켜는지 말한다.
+  assert.match(why('이 API Key 에는 storage:write 권한이 없습니다.', ''), /^솔라피 키에 사진을 올리는 권한이 꺼져 있습니다\..*「storage:write」를 켜 주세요$/u);
+  assert.match(why('이 API Key · 토큰으로는 보낼 수 없는 메시지 타입입니다', ''), /^솔라피 키가 이 종류의 메시지를 보낼 수 없게 되어 있습니다\..*켜 주세요$/u);
 });
 
 test('누른 뒤의 말: 받았다는 답을 도착이라고 하지 않는다', () => {

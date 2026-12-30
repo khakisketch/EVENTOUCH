@@ -3,8 +3,9 @@ import { BASIC_TEMPLATES } from "../../../../../../lib/basic-templates.cjs";
 import { hasValidScheduledInstant, isOverdueManualMessage } from "../../../../../../lib/message-attention";
 import type { ConsoleStateReason } from "../../../../console-ui/ConsoleStatePanel";
 
-// Provider MMS photo limit (JPEG). Photos above it are shrunk in the browser first.
+// Provider MMS photo limits (JPEG, https://solapi.com/guides/sms). Photos above them are shrunk in the browser first.
 const MMS_IMAGE_MAX_BYTES = 200000;
+const MMS_IMAGE_WITHIN = { width: 1500, height: 1440 };
 
 // 알림톡 아래의 링크 버튼. 주소는 서버가 만든다(server/alimtalk-buttons.js와 같은 값).
 type TemplateButton = { name: string; target: "TICKET" | "HOME" | "GUIDE" | "URL"; url?: string };
@@ -263,6 +264,9 @@ function failureReasonLabel(statusCode: string, providerReason: string): string 
   if (statusCode === "3113") return "번호도용문자차단서비스";
   if (statusCode === "1061" || /발신\s*번호/.test(providerReason)) return "발신번호 미등록";
   const reason = providerReason.trim();
+  // 솔라피 키에서 꺼져 있는 것은 키를 가진 사람이 켜야 풀린다: 무엇을 어디서 켜는지 말한다.
+  if (reason.includes("storage:write")) return "솔라피 키에 사진을 올리는 권한이 꺼져 있습니다. 솔라피의 API Key 설정에서 「storage:write」를 켜 주세요";
+  if (reason.includes("보낼 수 없는 메시지 타입")) return "솔라피 키가 이 종류의 메시지를 보낼 수 없게 되어 있습니다. 솔라피의 API Key 설정에서 켜 주세요";
   if (reason) return /[가-힣]/.test(reason) ? reason : `발송 업체가 받지 않았습니다 (${reason})`;
   return statusCode ? `발송 업체 코드 ${statusCode}` : "사유 미확인";
 }
@@ -552,5 +556,5 @@ function canReloadCampaign(campaign: Campaign) {
   return (campaign.status === "FAILED" && noAcceptanceTrace) || (campaign.status === "CANCELLED" && campaign.recipientChangeCount > 0 && noAcceptanceTrace) || safeCharsetCancellation;
 }
 
-export { campaignFieldsOf, openRevisionOf, purposeOf, ALIMTALK_BUTTON_LIMIT, ALIMTALK_BUTTON_TARGETS, ALIMTALK_STARTERS, koreanDate, eventVariables, ALIMTALK_CATEGORIES, alimtalkReviewView, MMS_IMAGE_MAX_BYTES, recipientEligible, EVENT_OFFSET_CHOICES, koreaToday, isOverdue, asRecord, text, ALIMTALK_FALLBACK_NOTICE, ALIMTALK_NO_FALLBACK_NOTICE, textFamilyChannel, AUTO_OFF_NOTICE, participantStatusLabel, maskPhone, parseRecipientChanges, failureReasonLabel, scheduledInstant, formatDate, formatWhenShort, parseAutoNotify, parseTemplate, parseParticipant, parseCampaign, TEMPLATE_VARIABLE_NAMES, canReloadCampaign };
+export { campaignFieldsOf, openRevisionOf, purposeOf, ALIMTALK_BUTTON_LIMIT, ALIMTALK_BUTTON_TARGETS, ALIMTALK_STARTERS, koreanDate, eventVariables, ALIMTALK_CATEGORIES, alimtalkReviewView, MMS_IMAGE_MAX_BYTES, MMS_IMAGE_WITHIN, recipientEligible, EVENT_OFFSET_CHOICES, koreaToday, isOverdue, asRecord, text, ALIMTALK_FALLBACK_NOTICE, ALIMTALK_NO_FALLBACK_NOTICE, textFamilyChannel, AUTO_OFF_NOTICE, participantStatusLabel, maskPhone, parseRecipientChanges, failureReasonLabel, scheduledInstant, formatDate, formatWhenShort, parseAutoNotify, parseTemplate, parseParticipant, parseCampaign, TEMPLATE_VARIABLE_NAMES, canReloadCampaign };
 export type { AutoNotifyRule, AlimtalkStarter, TemplateButton, Template, Participant, Delivery, Campaign, ReadyState, RecipientChange, ChangeDetails, MessageSchedule, WorkspaceState, ProviderCheckAttempt, EventOffset };

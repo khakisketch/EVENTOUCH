@@ -35,7 +35,7 @@ test('M1: fitImage keeps its signature and defaults, adds a JPEG-only option and
 
 test('M1: a photo is shrunk to JPEG 200,000 bytes before upload, and a retry of the same file reuses its number', () => {
   assert.match(WORKSPACE, /const MMS_IMAGE_MAX_BYTES = 200000;/u);
-  assert.match(WORKSPACE, /const fitted = await fitImage\(file, MMS_IMAGE_MAX_BYTES, \{ requireJpeg: true \}\);\s*if \("error" in fitted\) \{ setError\(fitted\.error\); return; \}/u, 'a photo that cannot shrink enough says so');
+  assert.match(WORKSPACE, /const fitted = await fitImage\(file, MMS_IMAGE_MAX_BYTES, \{ requireJpeg: true, within: MMS_IMAGE_WITHIN \}\);\s*if \("error" in fitted\) \{ setError\(fitted\.error\); return; \}/u, 'a photo that cannot shrink enough says so');
   assert.match(WORKSPACE, /if \(upload\.current\?\.key !== key\) upload\.current = \{ key, id: randomCommandId\(\) \};\s*const saved = await uploadEventFile\(eventId, fitted\.file, upload\.current\.id\);/u, 'the fitted file is what goes up');
   assert.match(WORKSPACE, /accept="image\/png,image\/jpeg,image\/webp"/u);
   assert.match(WORKSPACE, /사진 문자는 요금이 더 듭니다/u);

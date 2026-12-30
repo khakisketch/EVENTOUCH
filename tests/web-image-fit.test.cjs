@@ -46,6 +46,14 @@ test('작은 자리에 넣는 그림은 예전처럼 1600px부터 줄인다', as
   assert.deepEqual(drawn[0], [1600, 1000, 0.86]);
 });
 
+test('사진 문자의 사진은 가벼워도 통신사의 가로·세로를 넘으면 줄인다', async () => {
+  const MMS = { requireJpeg: true, within: { width: 1500, height: 1440 } }, light = photo(86000);
+  const look = async (width, height) => { const { file, drawn } = await fit(light, 200000, MMS, { width, height, perPixel: 0.1 }); return file === light ? '그대로' : drawn; };
+  assert.deepEqual([await look(1600, 1000), await look(1000, 1500)], [[[1280, 800, 0.8]], [[853, 1280, 0.8]]], '넓어도 길어도');
+  assert.deepEqual([await look(1500, 1440), await look(800, 600)], ['그대로', '그대로'], '안에 들면 손대지 않는다');
+  assert.equal((await fit(light, 200000, { requireJpeg: true }, { width: 1600, height: 1000 })).file, light, '가로·세로를 정하지 않은 자리는 예전 그대로');
+});
+
 test('줄여도 안 되거나 사진이 아니면 까닭을 말한다', async () => {
   assert.match((await fit(photo(MAX + 1), MAX, { photo: true }, { perPixel: 90 })).error, /8\.4MB 이하로 줄이지 못했습니다/u);
   assert.match((await fit(photo(10, 'image/heic', 'a.heic'), MAX, { photo: true })).error, /PNG, JPG, WEBP 이미지만/u);

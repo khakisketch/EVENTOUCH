@@ -17,6 +17,8 @@ export type FitOptions = {
   sharp?: boolean;
   // A camera photo the client keeps (report, print, ZIP): only as small as the limit needs, up to 4096 px.
   photo?: boolean;
+  // The receiver limits the pixels as well (a photo message): a light picture that is wider or taller is shrunk too.
+  within?: { width: number; height: number };
 };
 
 // "200KB" / "600KB" for a byte limit, "3.5MB" for a file size.
@@ -56,8 +58,10 @@ function isClear(bitmap: ImageBitmap): boolean {
 export async function fitImage(file: File, maxBytes = NOTICE_IMAGE_MAX_BYTES, options: FitOptions = {}): Promise<FitResult> {
   const limit = formatImageBytes(maxBytes);
   if (!TYPES.includes(file.type)) return { error: "PNG, JPG, WEBP 이미지만 넣을 수 있습니다." };
-  if (file.size > 0 && file.size <= maxBytes && (!options.requireJpeg || file.type === "image/jpeg")) return { file };
-  if (typeof createImageBitmap !== "function") return { error: `이미지가 너무 큽니다. ${limit} 이하로 줄여서 올려주세요.` };
+  const { within } = options;
+  const light = file.size > 0 && file.size <= maxBytes && (!options.requireJpeg || file.type === "image/jpeg");
+  if (light && !within) return { file };
+  if (typeof createImageBitmap !== "function") return light ? { file } : { error: `이미지가 너무 큽니다. ${limit} 이하로 줄여서 올려주세요.` };
   let bitmap: ImageBitmap;
   try {
     bitmap = await createImageBitmap(file);
@@ -65,6 +69,7 @@ export async function fitImage(file: File, maxBytes = NOTICE_IMAGE_MAX_BYTES, op
     return { error: "이미지를 읽지 못했습니다. 다른 파일을 선택하세요." };
   }
   try {
+    if (light && within && bitmap.width <= within.width && bitmap.height <= within.height) return { file };
     // A tight limit (MMS 200KB) needs smaller steps than a picture for a notice or a TV does.
     const tight = maxBytes < 400000;
     if (options.sharp) {
@@ -81,7 +86,7 @@ export async function fitImage(file: File, maxBytes = NOTICE_IMAGE_MAX_BYTES, op
     // PNG has no quality to turn down: only its size can shrink.
     const qualities = type === "image/png" ? [1] : options.photo ? [0.92, 0.84] : tight ? [0.8, 0.7, 0.6, 0.5, 0.4] : [0.86, 0.74, 0.62];
     for (const longest of sizes) {
-      const scale = Math.min(1, longest / Math.max(bitmap.width, bitmap.height));
+      const scale = Math.min(1, longest / Math.max(bitmap.width, bitmap.height), within ? Math.min(within.width / bitmap.width, within.height / bitmap.height) : 1);
       const canvas = document.createElement("canvas");
       canvas.width = Math.max(1, Math.round(bitmap.width * scale));
       canvas.height = Math.max(1, Math.round(bitmap.height * scale));

@@ -20,7 +20,7 @@ import { StepChips, StepChoice, StepInput, StepLine, StepNote } from "../../../.
 import { eventFileUrl, uploadEventFile } from "../../event-files";
 import { friendlyError } from "../../live-board/live-board-model";
 import { useMore } from "../../use-more";
-import { EVENT_OFFSET_CHOICES, MMS_IMAGE_MAX_BYTES, asRecord, eventRelativeSchedule, formatWhenShort, koreaToday, maskPhone, parseCampaign, participantStatusLabel, recipientEligible, type Campaign, type Participant, type Template } from "../shared/message-model";
+import { EVENT_OFFSET_CHOICES, MMS_IMAGE_MAX_BYTES, MMS_IMAGE_WITHIN, asRecord, eventRelativeSchedule, formatWhenShort, koreaToday, maskPhone, parseCampaign, participantStatusLabel, recipientEligible, type Campaign, type Participant, type Template } from "../shared/message-model";
 import BodyField from "../shared/BodyField";
 import MessageLook from "../shared/MessageLook";
 import { sentAnswer } from "../shared/sent-model";
@@ -264,7 +264,7 @@ export default function SendSteps({ eventId, facts, campaigns, start, clock, loc
     if (!file || busy) return;
     setBusy("photo"); setError("");
     try {
-      const fitted = await fitImage(file, MMS_IMAGE_MAX_BYTES, { requireJpeg: true });
+      const fitted = await fitImage(file, MMS_IMAGE_MAX_BYTES, { requireJpeg: true, within: MMS_IMAGE_WITHIN });
       if ("error" in fitted) { setError(fitted.error); return; }
       const key = [file.name, file.size, file.lastModified].join("/");
       if (upload.current?.key !== key) upload.current = { key, id: randomCommandId() };
