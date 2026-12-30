@@ -118,8 +118,10 @@
 .el[data-edit="1"] { cursor: move; overflow: visible; }
 .el[data-edit="1"] > .photo, .el[data-edit="1"] > .placeholder { flex: 1; min-height: 0; }
 /* 빈 사진 칸은 누르면 바로 파일을 고른다(owner 2026-12-30). */
-.placeholder[data-press] { flex-direction: column; gap: calc(2px / var(--s)); overflow: hidden; color: var(--ink); font-size: calc(var(--text-sm) / var(--s)); line-height: 1.3; cursor: pointer; }
-.placeholder[data-press] svg { flex: none; width: calc(20px / var(--s)); height: calc(20px / var(--s)); }
+.placeholder[data-press] { container-type: size; flex-direction: column; gap: calc(2px / var(--s)); overflow: hidden; color: var(--ink); font-size: calc(var(--text-sm) / var(--s)); line-height: 1.3; cursor: pointer; }
+/* 낮은 칸(표지의 로고 칸)에서 글자가 잘리지 않게, 다 들어갈 높이가 아니면 그림부터 빼고 그다음 이름을 뺀다. */
+.placeholder[data-press] svg { flex: none; width: calc(20px / var(--s)); height: clamp(0px, calc((100cqh - 2.6em - 24px / var(--s)) * 99), calc(20px / var(--s))); }
+.placeholder[data-press] span { flex: none; overflow: hidden; max-height: clamp(0px, calc((100cqh - 2.6em - 2px / var(--s)) * 99), 1.3em); }
 .placeholder[data-press] b { font-weight: var(--fw-strong); }
 .placeholder[data-press]:hover { filter: brightness(.94); }
 .el[data-edit="1"]:hover { outline: calc(2px / var(--s)) dashed var(--focus); outline-offset: calc(1px / var(--s)); }

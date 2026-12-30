@@ -33,6 +33,21 @@ const railOf = (page) => page.getByRole('navigation',{name:'슬라이드 목록'
 const stageOf = (page) => page.locator('section[aria-label*="쪽 "]');
 const workspaceOf = async (f) => (await f.harness.database.query('SELECT payload FROM event_workspaces WHERE event_id=$1',[f.eventId])).rows[0].payload;
 
+// 표지의 로고 칸은 낮다. 그래도 회색 칸에 적힌 글은 잘리지 않고, 「사진 올리기」는 늘 보인다.
+async function wordsStayInTheirCells(page) {
+  const size = page.viewportSize();
+  await railOf(page).first().getByRole('button').first().click();
+  for (const width of [1440,1280,1024]) {
+    await page.setViewportSize({width,height:900}); await settleLayout(page);
+    const cells = await stageOf(page).locator('[data-press]').evaluateAll((all) => all.map((cell) => {
+      const box = cell.getBoundingClientRect(), shown = [...cell.children].map((line) => [line.textContent, line.getBoundingClientRect()]).filter(([,at]) => at.height>0);
+      return { says:shown.map(([text]) => text).filter(Boolean), cut:shown.filter(([,at]) => at.top<box.top-1 || at.bottom>box.bottom+1).map(([text]) => text || 'icon') };
+    }));
+    assert.ok(cells.length>0 && cells.every((cell) => cell.cut.length===0 && cell.says.includes('사진 올리기')),`the words of an empty photo box at ${width}: ${JSON.stringify(cells)}`);
+  }
+  await page.setViewportSize(size); await settleLayout(page);
+}
+
 // 2026-12-30 owner: 회색 사진 칸은 누르면 바로 파일을 고르고 사진은 누른 그 칸에 들어간다. Del은 고른 것을, 고른 것이 없으면 지금 쪽을 지운다.
 async function pressToFillAndDelete(page, f) {
   const slides = railOf(page), cells = stageOf(page).locator('[data-kind="image"][data-edit]');
@@ -246,6 +261,7 @@ async function main() {
       assert.deepEqual(await page.evaluate(async()=>(await window.axe.run({ exclude: [['[data-slide-frame]']] })).violations.filter(v=>['serious','critical'].includes(v.impact)).map(v=>v.id)),[]);
       if(width!==320) await page.screenshot({path:path.join(out,`scope-${width}.png`),fullPage:true});
     }
+    await wordsStayInTheirCells(page);
     await pressToFillAndDelete(page,f);
     await movePhotoInItsCell(page);
     await uploadedDeckKeepsItsWords(page,f,report.id,()=>page.evaluate(async()=>(await window.axe.run('[data-step-dialog]',{exclude:[['[data-slide-frame]']]})).violations.filter(v=>['serious','critical'].includes(v.impact)).map(v=>v.id)));
