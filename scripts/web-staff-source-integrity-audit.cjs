@@ -28,7 +28,7 @@ async function main() {
       await page.getByRole('button', { name: '명단 찾기', exact: true }).click();
       await page.locator('#staff-manual-search').fill('합성');
       assert.match(await page.innerText('body'), /일치하는 참가자가 없습니다/);
-      assert.match(await page.innerText('body'), /아직 처리 기록이 없습니다/);
+      assert.match(await page.innerText('body'), /아직 입장한 사람이 없습니다/);
       await page.screenshot({ path: path.join(out, 'before-390.png'), fullPage: true });
       console.log('REPRODUCED: missing staff roster and checks appear empty');
       return;
@@ -43,7 +43,7 @@ async function main() {
     await closeSheet(page);
     const unavailableList = await openRecent(page);
     assert.match(await unavailableList.innerText(), /출입 기록을 확인할 수 없습니다/);
-    assert.doesNotMatch(await unavailableList.innerText(), /아직 처리 기록이 없습니다/);
+    assert.doesNotMatch(await unavailableList.innerText(), /아직 (입장|퇴장)한 사람이 없습니다/);
     await closeSheet(page);
     await page.evaluate(axe);
     for (const width of [320, 390, 1280]) {

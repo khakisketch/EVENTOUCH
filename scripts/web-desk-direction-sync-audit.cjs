@@ -3,7 +3,7 @@
 // 같은 데스크를 두 화면에서 열었을 때(탭 둘, 노트북과 휴대폰) 한쪽이 입장/퇴장을 바꾸면 다른 쪽도 따라온다
 // (docs/design-decisions.md HD8). 실제 빌드·API·브라우저로 본다.
 // 접수 설정에서 데스크 방향을 바꾸면 열린 화면이 15초 안에 「바뀐 방향 확인」을 띄우고, 오래된 화면(조회를 끈 C·D)도 누르면 실제 상태로 맞춰진다.
-// 화면의 입장/퇴장 전환은 그 노트북만 옮긴다(HD9): 노트북 1·2가 같은 데스크에 있어도 2의 전환·스캔이 1을 멈추지 않고, 「최근 처리」는 두 노트북에 같게 나온다(HD12). 실제 프린터·스캐너는 쓰지 않는다.
+// 화면의 입장/퇴장 전환은 그 노트북만 옮긴다(HD9): 노트북 1·2가 같은 데스크에 있어도 2의 전환·스캔이 1을 멈추지 않고, 「최근 처리」에는 두 노트북이 찍은 것 가운데 그 화면이 받는 쪽만 나온다(HD12, HD14). 실제 프린터·스캐너는 쓰지 않는다.
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
@@ -144,7 +144,8 @@ async function main() {
       for (const name of ['인쇄 없이 다음', '다음 참가자']) { const button = page.getByRole('button', { name }); if (await button.count()) { await button.first().click(); break; } }
       await ready(page, word);
     };
-    const recent = (page) => page.getByRole('region', { name: '최근 처리', exact: true }).innerText();
+    /** 「최근 처리」의 줄: 이름과 한 일. */
+    const recent = (page) => page.getByRole('list', { name: '최근 처리 목록', exact: true }).getByRole('listitem').evaluateAll((rows) => rows.map((row) => `${row.querySelector('strong').textContent} ${row.querySelector('[data-recent-result]').textContent}`));
     const one = await laptop();
     const two = await laptop();
     const deskOf = (page) => new URL(page.url()).searchParams.get('desk');
@@ -159,7 +160,9 @@ async function main() {
     await one.waitForTimeout(17000); // 노트북 1이 조용히 다시 읽을 때(15초)까지 기다린다.
     await ready(one, '입장');
     assert.equal(await one.getByText(/현재 방향은/).count(), 0, 'laptop 1 is asked nothing');
-    for (const page of [one, two]) assert.match(await recent(page), new RegExp(`${people[0].name}\\s+퇴장[\\s\\S]+${people[0].name}\\s+입장`), 'both laptops list the 퇴장 above the 입장');
+    // HD14: 입장을 받는 노트북에는 다른 노트북이 입장시킨 사람까지 입장만, 퇴장을 받는 노트북에는 퇴장만 나온다.
+    assert.deepEqual(await recent(one), [`${people[0].name} 입장`], 'laptop 1 takes 입장 and lists the 입장 made on laptop 2');
+    assert.deepEqual(await recent(two), [`${people[0].name} 퇴장`], 'laptop 2 takes 퇴장 and lists the 퇴장 only');
     await one.screenshot({ path: path.join(out, 'laptop-1-1366.png') });
     await two.screenshot({ path: path.join(out, 'laptop-2-1366.png') });
     await scan(one, people[1], '입장 처리됨');
@@ -169,10 +172,11 @@ async function main() {
     await done(two, '퇴장');
     await two.goto(`${f.baseUrl}/console/events/${f.eventId}/operations`, { waitUntil: 'networkidle' });
     await ready(two, '퇴장');
-    assert.ok((await recent(two)).includes(people[0].name));
+    assert.deepEqual(await recent(two), [`${people[0].name} 퇴장`]);
     await toggle(two, '입장').click();
     await ready(two, '입장');
     assert.equal(deskOf(two), shared);
+    assert.deepEqual(await recent(two), [`${people[1].name} 입장`, `${people[0].name} 입장`], 'pressing 입장 shows the people who came in, from both laptops');
     pass('laptop 2 comes back to its own exit desk from the menu, and back to its entry desk with one press');
 
     assert.deepEqual(errors, [], 'no page errors');

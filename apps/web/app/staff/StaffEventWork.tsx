@@ -23,7 +23,7 @@ import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import QRCode from "react-qr-code";
 import { loginHrefForLocation } from "../auth-redirect";
-import { boothModeOf, buildStaffScopes, consoleScope, resolveStaffScopeId, type StaffScope } from "./staff-scope";
+import { boothModeOf, buildStaffScopes, checksTaken, consoleScope, resolveStaffScopeId, type StaffScope } from "./staff-scope";
 import { readStaffBootstrap, staffReadErrorMessage } from "./staff-bootstrap";
 import {
   buildCorrectionPending,
@@ -1565,6 +1565,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
   // 최근 처리는 모든 노트북이 함께 본다(HD12). 참가자가 보는 화면(키오스크·태블릿)에는 그 출입구를 지난 사람만 둔다.
   const publicDesk = !embedded && deskMode !== "desk";
   const recentChecks = activeScope.operator && publicDesk ? deskChecks.filter((check) => check.deskId === deskId) : deskChecks;
+  const sheetChecks = checksTaken(recentChecks, isExitDesk);
   const deskSourcesAvailable = activeScope.participantsAvailable && activeScope.checksAvailable;
   const boothVisits = activeTask === "booth"
     ? activeScope.boothVisits.filter((visit) => !selectedBooth || visit.boothId === selectedBooth.id).slice(0, 10)
@@ -2543,7 +2544,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
   const renderDeskPanel = (look: "card" | "bare" | "plain") => activeTask === "desk" && selectedDesk && assignment && activeScope.checksAvailable ? (
     <DialogsHeldContext.Provider value={orgChanged}>
     <DeskRecentPanel look={look} correctId={correctableCheck?.id ?? ""} onCorrect={() => setSheet("correct")} eventId={targetEventId} deskId={selectedDesk.id} assignmentId={assignment.id} eventName={activeScope.eventName}
-      checks={recentChecks} placeName={deskPlaceName}
+      checks={recentChecks} exit={isExitDesk} placeName={deskPlaceName}
       counts={{
         inside: activeScope.participantsAvailable ? counted.inside : null,
         everIn: activeScope.participantsAvailable ? counted.everIn : null,
@@ -3784,7 +3785,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
               </div>
             ) : null}
       <h2 className="sr-only">최근 처리 · {activeTask === "booth" ? "부스" : "출입구"}</h2>
-      <p className={prizeStyles.nextStep}>{activeTask === "booth" ? "이 부스에서 인증한 기록입니다. 방금 한 것이 맨 위에 있습니다." : activeScope.operator && !publicDesk ? "모든 출입구의 입장·퇴장 기록입니다. 방금 한 것이 맨 위에 있습니다." : "이 출입구의 입장·퇴장 기록입니다. 방금 한 것이 맨 위에 있습니다."}</p>
+      <p className={prizeStyles.nextStep}>{activeTask === "booth" ? "이 부스에서 인증한 기록입니다. 방금 한 것이 맨 위에 있습니다." : `${activeScope.operator && !publicDesk ? "모든 출입구" : "이 출입구"}의 ${isExitDesk ? "퇴장" : "입장"} 기록입니다. 방금 한 것이 맨 위에 있습니다.`}</p>
       {boothVisits.length ? (
         <ul className="activity-list">
           {boothVisits.map((visit) => (
@@ -3796,9 +3797,9 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
         </ul>
       ) : activeTask === "desk" && !activeScope.checksAvailable ? (
         <ConsoleEmptyState kind="error-soft" icon={<BangIcon />} title="출입 기록을 확인할 수 없습니다. 업무 정보를 다시 확인하세요." />
-      ) : recentChecks.length ? (
+      ) : sheetChecks.length ? (
         <ul className="activity-list">
-          {recentChecks.slice(0, 10).map((check) => {
+          {sheetChecks.slice(0, 10).map((check) => {
             const actionLabel = check.action === "IN" ? "입장" : check.action === "OUT" ? "퇴장" : check.action === "STAMP" ? "부스 인증" : check.action;
             const placeName = activeScope.desks.find((desk) => desk.id === check.deskId)?.name
               ?? activeScope.booths.find((booth) => booth.id === check.deskId)?.name
@@ -3815,7 +3816,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
           })}
         </ul>
       ) : (
-        <ConsoleEmptyState kind="empty" icon={<ClockIcon />} title="아직 처리 기록이 없습니다." />
+        <ConsoleEmptyState kind="empty" icon={<ClockIcon />} title={activeTask === "desk" ? `아직 ${isExitDesk ? "퇴장" : "입장"}한 사람이 없습니다.` : "아직 처리 기록이 없습니다."} />
       )}
           </section>
         </ConsoleDialog>

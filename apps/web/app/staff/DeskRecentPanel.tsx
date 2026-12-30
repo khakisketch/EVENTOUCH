@@ -4,7 +4,7 @@ import { useState, type ReactNode } from "react";
 import ProductButton from "../ui/ProductButton";
 import NameTagPrint, { type NameTagIdentity } from "../ui/NameTagPrint";
 import ConsoleDialog from "../console/console-ui/ConsoleDialog";
-import type { StaffCheckRow } from "./staff-scope";
+import { checksTaken, type StaffCheckRow } from "./staff-scope";
 import { registrationTypeLabel, useDeskParticipant } from "./use-desk-participant";
 import { csvPhone } from "../../lib/participant-export";
 import { useMore } from "../console/events/[id]/use-more";
@@ -12,7 +12,8 @@ import styles from "./desk-recent-panel.module.css";
 
 // The desk's standing status (IO-D01~D03, 기획서 §3.3): live counts, what was just handled with the newest
 // first, a participant detail popup per row, and a manual name tag print for whoever came in.
-// Every laptop shows the same list (HD12) and every 입장 and 퇴장 has its own line (HD13, owner 2026-12-29).
+// The list holds what this screen takes, 입장 or 퇴장 (HD14, owner 2026-12-30), from every laptop (HD12), one line
+// for each record (HD13, owner 2026-12-29).
 // In the console (`plain`) a row is one button: name, 입장·퇴장, time. Everything else, with all of the person's
 // 입장·퇴장 records, is in its popup (owner 2026-12-28).
 // Nothing here writes: printing and reading never change anyone's inside/outside state.
@@ -86,13 +87,13 @@ function PersonPopup({ eventId, deskId, assignmentId, participantId, fallbackNam
   );
 }
 
-const EMPTY = "아직 처리한 사람이 없습니다.";
 /** 콘솔 목록에 한 번에 그리는 기록 수. 나머지는 「더 보기」로 이어진다. */
 const PAGE = 20;
 
-export default function DeskRecentPanel({ eventId, deskId, assignmentId, eventName, checks, placeName, counts, canPrint, busy, refreshing, onRefresh, resolvePrint, limit = 6, look = "card", correctId = "", onCorrect }: {
+export default function DeskRecentPanel({ eventId, deskId, assignmentId, eventName, checks, exit, placeName, counts, canPrint, busy, refreshing, onRefresh, resolvePrint, limit = 6, look = "card", correctId = "", onCorrect }: {
   eventId: string; deskId: string; assignmentId: string; eventName: string;
-  /** 이 화면이 보여 줄 출입 기록 전부, 최근 것부터. */ checks: StaffCheckRow[];
+  /** 이 화면이 아는 출입 기록 전부, 최근 것부터. 목록에는 받는 쪽만 나오고, 그 사람의 기록 창과 명찰은 전부를 쓴다. */ checks: StaffCheckRow[];
+  /** 퇴장을 받는 화면인가. */ exit: boolean;
   placeName: (check: StaffCheckRow) => string;
   counts: { inside: number | null; everIn: number | null; handled: number | null };
   canPrint: boolean; busy: boolean; refreshing: boolean; onRefresh: () => void;
@@ -106,7 +107,9 @@ export default function DeskRecentPanel({ eventId, deskId, assignmentId, eventNa
   const [infoFor, setInfoFor] = useState<StaffCheckRow | null>(null);
   const [printFor, setPrintFor] = useState<StaffCheckRow | null>(null);
   const more = useMore(PAGE);
-  const shown = checks.slice(0, limit);
+  const listed = checksTaken(checks, exit);
+  const shown = listed.slice(0, limit);
+  const empty = `아직 ${exit ? "퇴장" : "입장"}한 사람이 없습니다.`;
   const count = (value: number | null) => (value === null ? "-" : String(value));
   // 나간 사람의 명찰도 다시 뽑을 수 있다: 그 사람의 마지막 입장 기록으로 인쇄한다.
   const entryOf = (person: StaffCheckRow) => (canPrint
@@ -133,10 +136,10 @@ export default function DeskRecentPanel({ eventId, deskId, assignmentId, eventNa
     return (
       <section className={styles.plain} aria-label="최근 처리">
         <h2>최근 처리</h2>
-        {checks.length ? (
+        {listed.length ? (
           <div className={styles.rows}>
             <ul ref={more.list} aria-label="최근 처리 목록">
-              {checks.slice(0, more.limit).map((check) => (
+              {listed.slice(0, more.limit).map((check) => (
                 <li key={check.id}>
                   <button type="button" className={styles.person} onClick={() => setInfoFor(check)}>
                     <strong>{check.name}</strong>
@@ -146,9 +149,9 @@ export default function DeskRecentPanel({ eventId, deskId, assignmentId, eventNa
                 </li>
               ))}
             </ul>
-            {checks.length > more.limit ? <ProductButton type="button" variant="secondary" className={styles.more} onClick={more.more}>{`${(checks.length - more.limit).toLocaleString("ko-KR")}건 더 보기`}</ProductButton> : null}
+            {listed.length > more.limit ? <ProductButton type="button" variant="secondary" className={styles.more} onClick={more.more}>{`${(listed.length - more.limit).toLocaleString("ko-KR")}건 더 보기`}</ProductButton> : null}
           </div>
-        ) : <p className={styles.note}>{EMPTY}</p>}
+        ) : <p className={styles.note}>{empty}</p>}
         {popups}
       </section>
     );
@@ -185,7 +188,7 @@ export default function DeskRecentPanel({ eventId, deskId, assignmentId, eventNa
             );
           })}
         </ul>
-      ) : <p className={styles.note}>{EMPTY}</p>}
+      ) : <p className={styles.note}>{empty}</p>}
       {popups}
     </section>
   );

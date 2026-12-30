@@ -10,6 +10,7 @@ const path = require("node:path");
 const test = require("node:test");
 const vm = require("node:vm");
 const ts = require("../apps/web/node_modules/typescript");
+const { React, mountWeb } = require("./helpers/mount-web.cjs");
 
 const root = path.join(__dirname, "..");
 const read = (file) => fs.readFileSync(path.join(root, file), "utf8");
@@ -91,20 +92,68 @@ test("a staff account still sees only what it was assigned", () => {
   assert.equal(scope.operator, false);
 });
 
-test("HD12, HD13: the recent list has every laptop's records, and each 입장 and 퇴장 has its own line", () => {
-  const check = (id, participantId, action, deskId, extra = {}) => ({ id, participantId, name: participantId, action, deskId, at: "2026-12-29T06:43:04.304Z", corrected: false, ...extra });
-  // Newest first, as the server keeps them. d9 was removed after the scan.
-  const checks = [check("c5", "kim", "IN", "d9", { deskName: "지운 출입구" }), check("c4", "lee", "IN", "d1"), check("c3", "kim", "OUT", "d2"), check("c2", "park", "OUT", "d2", { corrected: true }), check("c1", "kim", "IN", "d1"), check("c0", "park", "IN", "d1")];
+const check = (id, participantId, action, deskId, extra = {}) => ({ id, participantId, name: participantId, action, deskId, at: "2026-12-29T06:43:04.304Z", corrected: false, ...extra });
+// Newest first, as the server keeps them. d9 was removed after the scan.
+const checks = [check("c5", "kim", "IN", "d9", { deskName: "지운 출입구" }), check("c4", "lee", "IN", "d1"), check("c3", "kim", "OUT", "d2"), check("c2", "park", "OUT", "d2", { corrected: true }), check("c1", "kim", "IN", "d1"), check("c0", "park", "IN", "d1")];
+
+test("HD12: a laptop knows every laptop's records, a staff account those of its assigned desk", () => {
   const full = { e1: { ...workspace, checksAvailable: true, checks } };
   const owner = buildStaffScopes([events[0]], full, { viewer: { id: "a", role: "AGENCY" }, memberships: [] })[0];
   assert.deepEqual(plain(owner.checks.map((item) => item.id)), ["c5", "c4", "c3", "c2", "c1", "c0"], "a removed desk's record stays in the list");
   const staff = buildStaffScopes([events[0]], { e1: { ...full.e1, assignments: [{ id: "as1", type: "DESK", targetId: "d1" }] } }, { viewer: { id: "s", role: "STAFF" } })[0];
   assert.deepEqual(plain(staff.checks.map((item) => item.id)), ["c4", "c1", "c0"], "a staff account keeps to its assigned desk");
-  const panel = read("apps/web/app/staff/DeskRecentPanel.tsx");
-  assert.match(panel, /\{checks\.slice\(0, more\.limit\)\.map\(\(check\) => \(\s*<li key=\{check\.id\}>/u, "one line per record, nothing folded");
-  assert.match(work, /\{recentChecks\.slice\(0, 10\)\.map\(/u);
-  assert.match(panel, /records=\{look === "plain" \? checks\.filter\(\(check\) => check\.participantId === infoFor\.participantId\) : \[\]\}/u, "a name opens all of that person's records");
-  assert.match(panel, /건 더 보기/u);
+});
+
+const panelProps = (props) => ({
+  eventId: "e1", deskId: "d1", assignmentId: "", eventName: "데브콘", checks, exit: false, placeName: () => "", counts: { inside: 1, everIn: 3, handled: 3 },
+  canPrint: true, busy: false, refreshing: false, onRefresh() {}, resolvePrint: async () => ({}), look: "plain", ...props,
+});
+const openPanel = (props) => mountWeb("app/staff/DeskRecentPanel.tsx", panelProps(props), {
+  "./use-desk-participant": { registrationTypeLabel: String, useDeskParticipant: () => ({ status: "loading" }) },
+  "../../lib/participant-export": { csvPhone: String },
+  "../ui/NameTagPrint": { __esModule: true, default: ({ identity }) => React.createElement("p", { "data-printing": identity.name }) },
+  "../console/console-ui/ConsoleDialog": { __esModule: true, default: ({ title, footer, children }) => React.createElement("div", { "data-window": title }, children, footer) },
+});
+const lines = (app) => [...app.box.querySelectorAll('ul[aria-label="최근 처리 목록"] > li')].map((row) => [row.querySelector("strong").textContent, row.querySelector("[data-recent-result]")?.textContent ?? row.querySelector("span").textContent]);
+
+test("HD13, HD14: a screen taking 퇴장 lists the 퇴장 records and one taking 입장 the 입장 records, a line for each", async () => {
+  for (const look of ["plain", "card", "bare"]) {
+    const app = await openPanel({ look });
+    try {
+      assert.deepEqual(lines(app).map(([name]) => name), ["kim", "lee", "kim", "park"], `${look}: 입장, the same person twice`);
+      assert.ok(lines(app).every(([, word]) => word === "입장"));
+      await app.draw(panelProps({ look, exit: true }));
+      assert.deepEqual(lines(app).map(([name]) => name), ["kim", "park"], `${look}: 퇴장`);
+      assert.match(app.says(), /정정됨/, "a corrected record says so");
+      await app.draw(panelProps({ look, exit: true, checks: checks.filter((item) => item.action === "IN") }));
+      assert.match(app.says(), /아직 퇴장한 사람이 없습니다\./);
+      await app.draw(panelProps({ look, checks: checks.filter((item) => item.action === "OUT") }));
+      assert.match(app.says(), /아직 입장한 사람이 없습니다\./);
+    } finally { await app.close(); }
+  }
+  assert.match(work, /const sheetChecks = checksTaken\(recentChecks, isExitDesk\);/, "the sheet of the staff screen follows the same rule");
+  assert.match(work, /checks=\{recentChecks\} exit=\{isExitDesk\}/);
+});
+
+test("HD12: a name on the 퇴장 list opens every record of that person and prints the name tag of the last 입장", async () => {
+  const app = await openPanel({ exit: true });
+  try {
+    await app.press(app.box.querySelector('ul[aria-label="최근 처리 목록"] button'));
+    const records = [...app.box.querySelectorAll('[data-window] section[aria-label="입장·퇴장 기록"] li')].map((row) => row.querySelector("[data-recent-result]").textContent);
+    assert.deepEqual(records, ["입장", "퇴장", "입장"], "the 입장 records too, the newest first");
+    await app.press("명찰 인쇄");
+    assert.equal(app.box.querySelector("[data-printing]")?.getAttribute("data-printing"), "kim");
+  } finally { await app.close(); }
+});
+
+test("the 최근 처리 list goes on by twenty and counts only its own side", async () => {
+  const many = Array.from({ length: 50 }, (_, index) => check(`m${index}`, `p${index}`, index % 2 ? "OUT" : "IN", "d1"));
+  const app = await openPanel({ checks: many });
+  try {
+    assert.equal(lines(app).length, 20);
+    await app.press("5건 더 보기");
+    assert.equal(lines(app).length, 25);
+  } finally { await app.close(); }
 });
 
 test("the desk screen: scanner without focus, result held on wide screens, auto print on entry", () => {

@@ -26,6 +26,9 @@ export type StaffCheckRow = {
   deskName?: string;
 };
 
+/** 「최근 처리」는 이 화면이 받는 쪽만 보인다(HD14): 퇴장 화면에는 퇴장 기록, 입장 화면에는 입장 기록. */
+export const checksTaken = (checks: StaffCheckRow[], exit: boolean) => checks.filter((check) => (check.action === "OUT") === exit);
+
 type StaffBoothVisit = { id: string; boothId: string; at: string; corrected?: boolean };
 export type StaffScope = {
   eventId: string;

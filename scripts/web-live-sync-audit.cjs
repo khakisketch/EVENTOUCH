@@ -90,27 +90,37 @@ async function main() {
     await pages.get('entry').getByText(/^입장 받는 중$/).first().waitFor();
     pass('a scan on laptop 1 changes the numbers, 최근 처리, the roster and the event home on laptop 2 by itself, and laptop 2 keeps waiting for its own scan');
 
-    // 같은 사람이 QR을 다시 받아 다른 출입구로 나갔다 들어오면 두 노트북에 한 줄씩 늘고, 이름을 누르면 기록이 모두 있다(HD12, HD13).
-    const listed = ['입장'];
+    // 같은 사람이 QR을 다시 받아 다른 출입구로 나갔다 들어오면, 입장을 받는 노트북에는 입장이, 퇴장을 받는 노트북에는 퇴장이 한 줄씩 늘고
+    // 이름을 누르면 기록이 모두 있다(HD12~HD14).
     const deskOut = (await command('desk.save', { name: '감사 실시간 출구', action: 'OUT', mode: 'desk', open: true })).desk.id;
+    const laptop3 = await browser.newContext(size);
+    await laptop3.addCookies(await laptop1.cookies());
+    const exit = await open(laptop3, 'exit', '/operations');
+    await exit.getByRole('group', { name: '찍으면 처리할 일' }).getByRole('button', { name: '퇴장', exact: true }).click();
+    await exit.getByText(/^퇴장 받는 중$/).first().waitFor();
+    await exit.getByText('아직 퇴장한 사람이 없습니다.', { exact: true }).waitFor();
+    await exit.evaluate(() => { window.__neverReloaded = true; });
     await command('ticket.reissue', { id: person.id });
     const ticket = (await f.harness.database.query('SELECT payload FROM event_workspaces WHERE event_id=$1', [f.eventId])).rows[0].payload.participants.find((item) => item.id === person.id).ticket;
     assert.notEqual(ticket, person.ticket, 'the ticket was issued again');
-    for (const [deskId, expectedAction, word] of [[deskOut, 'OUT', '퇴장'], [deskIn, 'IN', '입장']]) {
-      await command('check.scan', { deskId, expectedAction, ticket });
-      listed.unshift(word);
-      for (const page of [pages.get('entry'), one]) {
-        await line(page).nth(listed.length - 1).waitFor({ timeout: LIMIT_MS });
-        assert.deepEqual((await line(page).allInnerTexts()).map((row) => /입장|퇴장/u.exec(row.replace(person.name, ''))[0]), listed, 'a line for each, the newest first');
-      }
+    const words = async (page) => (await line(page).allInnerTexts()).map((row) => /입장|퇴장/u.exec(row.replace(person.name, ''))[0]);
+    await command('check.scan', { deskId: deskOut, expectedAction: 'OUT', ticket });
+    await line(exit).waitFor({ timeout: LIMIT_MS });
+    await appears('entry', (now) => inside(now) === inside(before.entry), 'the number inside after the 퇴장');
+    for (const [page, listed] of [[exit, ['퇴장']], [pages.get('entry'), ['입장']], [one, ['입장']]]) assert.deepEqual(await words(page), listed, 'each screen lists its own side');
+    await command('check.scan', { deskId: deskIn, expectedAction: 'IN', ticket });
+    for (const page of [pages.get('entry'), one]) {
+      await line(page).nth(1).waitFor({ timeout: LIMIT_MS });
+      assert.deepEqual(await words(page), ['입장', '입장'], 'a line for each 입장, the newest first');
     }
+    assert.deepEqual(await words(exit), ['퇴장']);
     await line(pages.get('entry')).first().getByRole('button').click();
     const records = pages.get('entry').getByRole('dialog').getByRole('region', { name: '입장·퇴장 기록', exact: true }).getByRole('listitem');
     await records.nth(2).waitFor();
     assert.deepEqual((await records.allInnerTexts()).map((text_) => text_.trim().slice(0, 2)), ['입장', '퇴장', '입장'], 'all three records, the newest first');
     await pages.get('entry').screenshot({ path: path.join(out, 'person-records-1366.png') });
     await pages.get('entry').getByRole('dialog').getByRole('button', { name: '닫기', exact: true }).first().click();
-    pass('someone whose ticket was issued again and who left and came back has a line for each on both laptops, and the name opens every record');
+    pass('someone whose ticket was issued again and who left and came back has a line for each on the screens of that side, and the name opens every record');
 
     // 2. 다른 기기에서 만든 부스·공지·프로그램·데스크·참가자.
     await Promise.all([
