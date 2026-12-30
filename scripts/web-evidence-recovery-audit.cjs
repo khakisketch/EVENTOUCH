@@ -85,7 +85,8 @@ async function main() {
       await done('「공간 구성」에 사진 2장을 올렸습니다.');
       assert.equal(uploads, 2);
       assert.deepEqual((await photos()).map((photo) => [photo.section, photo.image.name]), [['SPACE', '현장-둘.png'], ['SPACE', '현장-하나.png']]);
-      assert.match(await page.locator('[data-section="SPACE"]').innerText(), /공간 구성\s+2장/u);
+      // The list is read again right after these words, so for a moment it can still say one photo.
+      await page.locator('[data-section="SPACE"]').filter({ hasText: /공간 구성\s*2장/u }).waitFor();
       await look('saved');
     });
 
