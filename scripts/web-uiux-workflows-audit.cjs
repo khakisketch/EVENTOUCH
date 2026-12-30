@@ -51,7 +51,7 @@ async function main() {
     const raw = '{{이름}}님 {{행사명}} {{행사일}} {{티켓링크}} {{럭키번호}}';
     const last = await walkSend(current, { body: raw, when: 'date', date: '2027-01-10', time: '10:00' });
     const look = current.locator('[data-message-look]');
-    assert.match(await look.innerText(), /감사 참가자 1님 감사 검증 행사 2027-01-16 티켓 링크 \[럭키번호\]/);
+    assert.match(await look.innerText(), /감사 참가자 1님 감사 검증 행사 2027년 1월 16일\(토\) 티켓 링크 \[럭키번호\]/);
     assert.equal((await look.innerText()).includes('{{'), false, 'no raw slot is ever shown');
     await look.scrollIntoViewIfNeeded();
     await current.screenshot({ path: path.join(out, 'message-example-390.png') });
