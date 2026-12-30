@@ -902,9 +902,16 @@ async function main() {
       await act(task, () => page.locator('#consent').check());
       const submit = page.getByRole('button', { name: '신청하기', exact: true });
       await probeKeyboard(page, task, submit, '신청하기 버튼');
+      // 티켓 화면은 열리면 주소에서 티켓을 지운다: 누르기 전부터 지켜보고 지나가는 주소에서 받아 적는다(느린 기기에서는 누른 뒤에 보면 늦다).
+      let issued = '';
+      const arrived = page.waitForURL((url) => {
+        if (url.pathname.endsWith('/ticket')) issued ||= url.searchParams.get('ticket') || '';
+        return issued !== '';
+      }, { timeout: 20000 });
+      arrived.catch(() => {});
       await act(task, () => submit.click());
-      await page.waitForURL(/\/ticket\?ticket=/, { timeout: 20000 });
-      attendeeTicket = new URL(page.url()).searchParams.get('ticket') || '';
+      await arrived;
+      attendeeTicket = issued;
       task.resultVisible = attendeeTicket !== '' && await settledVisible(page.getByRole('img', { name: /QR/ }), 15000);
       task.resultNote = '티켓 화면 이동 + QR 표시';
       await fromServer(task, (workspace) => {
