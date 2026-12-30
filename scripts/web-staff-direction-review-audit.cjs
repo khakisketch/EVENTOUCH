@@ -38,6 +38,8 @@ const { typeTicket, codeField, closeSheet, holdResults, withoutCamera, holdResen
     await context.addCookies([{ ...cookieForContext(fixture, 'staff'), url: fixture.baseUrl }]);
     const page = await context.newPage(); page.setDefaultTimeout(12000);
     await holdResend(page);
+    // 다른 기기의 변경은 1초 안에 저절로 들어온다(HD10, web-desk-direction-sync-audit가 본다). 여기서는 사람이 직접 다시 확인하는 길을 보므로 그 확인을 멈춘다.
+    await page.route('**/api/events/*/version', route => route.abort());
     const errors = []; const scans = [];
     page.on('pageerror', error => errors.push(error.message));
     page.on('request', request => { if (request.method() === 'POST' && request.url().endsWith('/commands') && request.postDataJSON()?.command === 'check.scan') scans.push(request.postDataJSON()); });
