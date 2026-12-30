@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, type RefObject } from "react";
-import { FONT_SIZE, type ReportElement, type ReportSlide } from "../../../../../lib/report-slides.cjs";
+import type { Ruler } from "../../../../../lib/report-pages";
+import { FONT_SIZE, LEADING, type ReportElement, type ReportSlide } from "../../../../../lib/report-slides.cjs";
 import { updateElement, type Handle } from "../../../../../lib/report-slide-model.cjs";
 import { fitBox, holdBox, startBox, type Canvas, type FitBase, type Measure, type TextBox } from "../../../../../lib/slide-text-fit.cjs";
 
@@ -12,11 +13,27 @@ import { fitBox, holdBox, startBox, type Canvas, type FitBase, type Measure, typ
 export type WordsOf = (element: ReportElement) => string | null;
 
 const NUMBERS = new Set(["x", "y", "w", "h"]);
-const GROWS = new Set(["size", "weight", "italic", "pad"]);
+const GROWS = new Set(["size", "weight", "italic", "pad", "leading"]);
 
-function rulerOf(root: HTMLElement, element: ReportElement, words: string): Measure {
+let bench: HTMLElement | null = null;
+/** 글을 재는 자리. 슬라이드 안에 넣고 재면 잴 때마다 콘솔 전체를 다시 배치한다(한 번에 50ms). 화면에서 떼어 둔 곳에 슬라이드의 글자 모양만 옮겨 와 잰다. */
+function benchLike(root: HTMLElement): HTMLElement {
+  if (!bench?.isConnected) {
+    const host = document.createElement("div");
+    host.setAttribute("aria-hidden", "true");
+    host.style.cssText = "all: initial; position: fixed; left: -30000px; top: 0; width: 1280px; height: 960px; contain: strict; visibility: hidden;";
+    bench = document.createElement("div");
+    host.attachShadow({ mode: "open" }).append(bench);
+    document.body.append(host);
+  }
+  const { fontFamily, fontFeatureSettings, letterSpacing, textRendering } = getComputedStyle(root);
+  Object.assign(bench.style, { fontFamily, fontFeatureSettings, letterSpacing, textRendering, lineHeight: String(LEADING.default) });
+  return bench;
+}
+
+function rulerOf(root: HTMLElement, element: Pick<ReportElement, "kind" | "style" | "live">, words: string): Measure {
   const style = element.style ?? {};
-  const scale = root.getBoundingClientRect().width / root.offsetWidth || 1;
+  const desk = benchLike(root);
   const line = style.line && style.line !== "none" ? style.lineWidth ?? 1 : 0;
   return (width) => {
     const node = document.createElement("div");
@@ -24,17 +41,31 @@ function rulerOf(root: HTMLElement, element: ReportElement, words: string): Meas
     node.textContent = words;
     Object.assign(node.style, {
       position: "absolute", left: "0", top: "0", visibility: "hidden", boxSizing: "border-box", height: "auto", width: width === null ? "max-content" : `${width}px`,
-      fontSize: `${style.size ?? FONT_SIZE.default}px`, fontWeight: String(style.weight ?? 400), fontStyle: style.italic ? "italic" : "normal",
+      fontSize: `${style.size ?? FONT_SIZE.default}px`, fontWeight: String(style.weight ?? 400), fontStyle: style.italic ? "italic" : "normal", ...(style.leading ? { lineHeight: String(style.leading) } : {}),
       padding: `${style.pad ?? 0}px`, border: line ? `${line}px solid transparent` : "0",
       whiteSpace: element.live === "clock" ? "nowrap" : "pre-wrap", wordBreak: "keep-all", overflowWrap: "anywhere",
       // 자동으로 채우는 글(scene-stage.module.css의 .liveText)과 같은 자간·숫자 폭.
       ...(element.kind === "live" ? { letterSpacing: "0.02em", fontVariantNumeric: "tabular-nums" } : {}),
     });
-    root.appendChild(node);
-    const box = node.getBoundingClientRect();
+    desk.append(node);
+    const { width: wide, height } = node.getBoundingClientRect();
     node.remove();
-    return { width: box.width / scale, height: box.height / scale };
+    return { width: wide, height };
   };
+}
+
+/** 올린 PPT의 글(words)을 보고서의 글꼴로 놓을 때 쓰는 자. root는 화면에 떠 있는 슬라이드다. */
+export async function pageRuler(root: HTMLElement, words: string): Promise<Ruler> {
+  const { fontFamily } = getComputedStyle(root);
+  // 글꼴은 쓰는 글자만큼 조각으로 온다. 끝내 못 받으면 지금 보이는 글꼴로 잰다.
+  await Promise.race([
+    Promise.all([400, 700, 800].map((weight) => document.fonts.load(`${weight} 24px ${fontFamily}`, words))).catch(() => undefined),
+    new Promise((done) => { window.setTimeout(done, 3000); }),
+  ]);
+  const pen = document.createElement("canvas").getContext("2d");
+  if (pen) pen.font = `100px ${fontFamily}`;
+  const { fontBoundingBoxAscent: up = 95, fontBoundingBoxDescent: down = 24 } = pen?.measureText("가") ?? {};
+  return { drop: (up - down) / 200, measure: (text, style, width) => rulerOf(root, { kind: "text", style }, text)(width) };
 }
 
 function boxOf(element: ReportElement): TextBox {

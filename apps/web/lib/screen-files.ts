@@ -1,10 +1,19 @@
-// 직접 꾸민 화면으로 만들 파일을 한꺼번에 읽는다: 그림, 그림이 든 ZIP, PPT·PDF(lib/slide-files.ts).
+// 직접 꾸민 화면이나 보고서 슬라이드로 만들 파일을 한꺼번에 읽는다: 그림, 그림이 든 ZIP, PPT·PDF(lib/slide-files.ts).
 // 캔바·미리캔버스는 여러 쪽을 그림으로 내려받으면 ZIP 하나로 주므로, 풀지 않고 그대로 고를 수 있게 한다.
 // 압축은 브라우저가 가진 DecompressionStream으로 푼다. 그림이 아닌 파일은 건너뛴다.
 
+import type { PageWords } from "./slide-words";
 import { zipEntries } from "./zip-entries";
 
-export type NamedPicture = { name: string; file: File; /** PPT의 이 쪽은 PowerPoint와 조금 다르게 그려진다. */ rough?: boolean; /** 동영상이 있던 쪽: 첫 장면만 남는다. */ movie?: boolean };
+export type NamedPicture = {
+  name: string;
+  file: File;
+  /** PPT의 이 쪽은 PowerPoint와 조금 다르게 그려진다. */ rough?: boolean;
+  /** 동영상이 있던 쪽: 첫 장면만 남는다. */ movie?: boolean;
+  /** PPT·PDF 한 쪽의 크기(px). */ width?: number; height?: number;
+  /** 그림에서 떼어 낸 글(부르는 쪽이 원할 때만). */ words?: PageWords[];
+  /** 글이 너무 많아 일부는 그림에 남았다. */ packed?: boolean;
+};
 export type PicturesRead = {
   pictures: NamedPicture[];
   /** 그림이 아니어서 뺀 파일. */ skipped: string[];
@@ -82,7 +91,7 @@ function nameOf(file: string, group: string): string {
 }
 
 /** 고른 파일들(그림·ZIP·PPT·PDF)을 화면으로 만들 차례대로 읽는다. room = 더 만들 수 있는 화면 수. */
-export async function readPictures(files: readonly File[], room: number, reading: { signal?: AbortSignal; onPage?: (done: number, total: number) => void } = {}): Promise<PicturesRead> {
+export async function readPictures(files: readonly File[], room: number, reading: { signal?: AbortSignal; onPage?: (done: number, total: number) => void; /** PPT의 글을 그림에서 떼어 따로 받는다: 받을 수 있는 수. */ words?: number } = {}): Promise<PicturesRead> {
   const read: PicturesRead = { pictures: [], skipped: [], problems: [], over: 0, fromPpt: false };
   const add = (found: NamedPicture[], total = found.length) => {
     const left = Math.max(0, room - read.pictures.length);
@@ -101,8 +110,9 @@ export async function readPictures(files: readonly File[], room: number, reading
         read.skipped.push(...inside.skipped);
       } else if (SLIDES.has(extension) || file.type === "application/pdf") {
         const { readSlides } = await import("./slide-files");
-        const slides = await readSlides(file, { ...reading, room: Math.max(0, room - read.pictures.length) });
-        add(slides.pages.map((page) => ({ name: clip(page.title || stem(page.file.name)), file: page.file, rough: page.rough, movie: page.movie })), slides.total);
+        const taken = read.pictures.reduce((sum, picture) => sum + (picture.words ?? []).reduce((pieces, item) => pieces + item.pieces.length, 0), 0);
+        const slides = await readSlides(file, { ...reading, room: Math.max(0, room - read.pictures.length), words: reading.words && Math.max(0, reading.words - taken) });
+        add(slides.pages.map(({ title, ...page }) => ({ ...page, name: clip(title || stem(page.file.name)) })), slides.total);
         if (extension !== "pdf") read.fromPpt = true;
       } else if (OTHER_SLIDES.has(extension)) read.problems.push(`${file.name} 파일은 PDF로 저장한 뒤 골라 주세요.`);
       else read.skipped.push(file.name);

@@ -206,7 +206,7 @@ test('update stores edited elements (move, resize, text, photo, new shape) and r
   const stage = next.find((slide) => slide.kind === 'stage');
   const ops = stage.elements.find((element) => element.kind === 'text' && element.text.startsWith('[무대]'));
   ops.text = '[무대]\n- 메인 무대 설치';
-  ops.x = 10; ops.y = 20.5; ops.w = 60; ops.h = 25; ops.style = { ...ops.style, size: 18, weight: 700, align: 'center', color: '#E76D26' };
+  ops.x = 10; ops.y = 20.5; ops.w = 60; ops.h = 25; ops.style = { ...ops.style, size: 18, weight: 700, align: 'center', color: '#E76D26', leading: 1.2 };
   stage.elements.push({ id: 'photo-own', kind: 'image', x: 5, y: 60, w: 30, h: 30, z: stage.elements.length, imageRef: { fileId: own, name: 'ignored-client-name.png' }, fit: 'contain' });
   stage.elements.push({ id: 'badge', kind: 'shape', shape: 'ellipse', x: 80, y: 5, w: 10, h: 10, z: stage.elements.length + 1, style: { fill: '#1F5FA8', line: 'none' } });
   stage.background = '#F5F5F5';
@@ -219,6 +219,7 @@ test('update stores edited elements (move, resize, text, photo, new shape) and r
   const savedOps = saved.elements.find((element) => element.text === '[무대]\n- 메인 무대 설치');
   assert.deepEqual([savedOps.x, savedOps.y, savedOps.w, savedOps.h], [10, 20.5, 60, 25]);
   assert.deepEqual(savedOps.style.align, 'center');
+  assert.equal(savedOps.style.leading, 1.2);
   const photo = saved.elements.find((element) => element.id === 'photo-own');
   assert.equal(photo.imageRef.fileId, own);
   assert.equal(photo.imageRef.name, 'upload.png', 'the stored file record is authoritative, not the client name');
@@ -267,6 +268,26 @@ test('the four added templates (photoText, photoOne, photoTwo, closing) and a ph
   assert.equal((await send('report.update', { id: report.id, title: '새 틀 보고서', slides: onText, expectedVersion: 2 })).status, 400);
 });
 
+// 2026-12-30 owner: 가지고 있는 PPT를 올려 고친다. 60쪽짜리의 글이 모두 글상자가 되어도 한 번에 저장된다.
+test('a deck as large as an uploaded 60-page PPT is saved whole, and one element more is refused', async () => {
+  const report = await createReport('올린 PPT 보고서');
+  const own = await addFile(EVENT, { name: 'page.png' });
+  const each = slides.MAX_DECK_ELEMENTS / slides.MAX_SLIDES;
+  const next = Array.from({ length: slides.MAX_SLIDES }, (_, page) => ({
+    id: `page-${page}`, kind: 'blank', background: '#FFFFFF',
+    elements: Array.from({ length: each }, (_, z) => (z
+      ? { id: `el-${z + 1}`, kind: 'text', x: 5.25, y: z * 3.01, w: 40.5, h: 3.63, z, text: `${page + 1}쪽 ${z}째 글: 신청 482명 가운데 431명`, style: { size: 18, weight: 700, color: '#1B2B4B', align: 'center', valign: 'middle', leading: 1.27 } }
+      : { id: 'el-1', kind: 'image', x: 0, y: 0, w: 100, h: 100, z: 0, fit: 'cover', imageRef: { fileId: own }, label: `${page + 1}쪽` })),
+  }));
+  const saved = await send('report.update', { id: report.id, title: '올린 PPT 보고서', slides: next, expectedVersion: 1 });
+  assert.equal(saved.status, 200, JSON.stringify(saved.json).slice(0, 300));
+  assert.deepEqual(saved.json.report.slides[59].elements[3], next[59].elements[3]);
+  next[0].elements.push({ id: 'one-more', kind: 'text', x: 1, y: 1, w: 10, h: 3, z: 99, text: '하나 더' });
+  const refused = await send('report.update', { id: report.id, title: '올린 PPT 보고서', slides: next, expectedVersion: 2 });
+  assert.equal(refused.status, 400);
+  assert.equal(refused.json.field, 'slides');
+});
+
 test('invalid elements are rejected with the field and leave the stored report untouched', async () => {
   const report = await createReport('거부 보고서');
   const other = await addFile(OTHER_EVENT);
@@ -300,6 +321,7 @@ test('invalid elements are rejected with the field and leave the stored report u
   await attempt((next) => { next[4].elements[text(next)].style = { fill: 'url(javascript:1)' }; }, 'slides[4].elements[');
   await attempt((next) => { next[4].elements[text(next)].style = { weight: 600 }; }, 'slides[4].elements[');
   await attempt((next) => { next[4].elements[text(next)].style = { fontFamily: 'x' }; }, 'slides[4].elements[');
+  for (const leading of [slides.LEADING.min - 0.1, slides.LEADING.max + 0.1, '1.4', null]) await attempt((next) => { next[4].elements[text(next)].style = { leading }; }, 'slides[4].elements[');
   await attempt((next) => { next[4].elements[text(next)].onclick = 'x'; }, 'slides[4].elements[');
   await attempt((next) => { next[4].elements[text(next)].kind = 'video'; }, 'slides[4].elements[');
   await attempt((next) => { next[4].elements[1].id = next[4].elements[0].id; }, 'slides[4].elements[1].id');

@@ -48,7 +48,7 @@ test('files become screens in name order, up to the room that is left, with name
 });
 
 test('PPT and PDF are read inside this browser: nothing is sent, and the page keeps its security rules', () => {
-  const code = ['slide-files', 'pptx-parts', 'metafile', 'zip-entries'].map((name) => read(`lib/${name}.ts`).replace(/\/\/.*$/gm, '')).join('\n');
+  const code = ['slide-files', 'slide-words', 'pptx-parts', 'metafile', 'zip-entries'].map((name) => read(`lib/${name}.ts`).replace(/\/\/.*$/gm, '')).join('\n');
   assert.doesNotMatch(code, /fetch\(|new Worker|XMLHttpRequest|unsafe-eval/, 'no request and no worker of our own');
   for (const reader of ['@aiden0z/pptx-renderer', 'pdfjs-dist', 'emf-converter']) {
     assert.ok(code.includes(`import("${reader}")`), 'the readers are only loaded when such a file is picked');

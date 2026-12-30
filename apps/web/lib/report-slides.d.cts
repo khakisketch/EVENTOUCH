@@ -12,6 +12,8 @@ export type SlideKindDef = {
 export type ElementStyle = {
   size?: number; weight?: number; align?: "left" | "center" | "right"; valign?: "top" | "middle" | "bottom";
   color?: string; fill?: string; line?: string; lineWidth?: number; pad?: number; italic?: boolean;
+  /** 줄 간격(글자 크기의 몇 배). 없으면 LEADING.default. */
+  leading?: number;
   /** 장면(scene) 요소만: 0.05~1. */
   opacity?: number;
 };
@@ -70,6 +72,7 @@ export const ALIGNS: readonly string[];
 export const VALIGNS: readonly string[];
 export const WEIGHTS: readonly number[];
 export const FONT_SIZE: { min: number; max: number; default: number };
+export const LEADING: { min: number; max: number; default: number };
 export const MIN_BOX_PCT: number;
 export const ASSET_URLS: Record<string, string>;
 export const PALETTE: readonly string[];

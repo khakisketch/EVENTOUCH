@@ -11,7 +11,7 @@ import ReportSlide, { SlideFrame } from "../../ReportSlide";
 import { groupSitePhotos, placeSitePhotos, placedSitePhotos } from "../../../../../../../lib/report-site-photos.cjs";
 import { slideFileIds, useSlideImages } from "../../use-slide-images";
 import { ASSET_URLS } from "../../../../../../../lib/report-slides.cjs";
-import { blobToDataUrl, buildReportHtml } from "../../../../../../../lib/report-html-export";
+import { blobToDataUrl, buildReportHtml, fontRules } from "../../../../../../../lib/report-html-export";
 import styles from "./slides-view.module.css";
 
 type LoadedReport = { title: string; ratio: string; slides: SlideData[]; snapshot: unknown };
@@ -104,7 +104,7 @@ export default function SlidesView({ eventId, reportId }: { eventId: string; rep
 
   const total = slides.length;
 
-  // 「파일로 저장」: 사진까지 담은 HTML 한 파일을 내려받는다.
+  // 「파일로 저장」: 사진과 글꼴까지 담은 HTML 한 파일을 내려받는다.
   async function saveFile() {
     if (state.kind !== "ready" || saving) return;
     setSaving(true);
@@ -120,7 +120,9 @@ export default function SlidesView({ eventId, reportId }: { eventId: string; rep
       const assets = new Set<string>();
       for (const slide of state.report.slides) for (const element of slide.elements ?? []) if (element.asset && element.asset in ASSET_URLS) assets.add(element.asset);
       for (const asset of assets) images[`asset:${asset}`] = await blobToDataUrl(await (await fetch(ASSET_URLS[asset])).blob());
-      const html = buildReportHtml({ title: state.report.title, ratio: state.report.ratio, slides: state.report.slides, images });
+      const { title, ratio: shape, slides: deck } = state.report;
+      const fonts = await fontRules([title, "0123456789", ...deck.flatMap((slide) => (slide.elements ?? []).map((element) => element.text ?? ""))].join(""));
+      const html = buildReportHtml({ title, ratio: shape, slides: deck, images, fonts });
       const href = URL.createObjectURL(new Blob([html], { type: "text/html;charset=utf-8" }));
       const anchor = document.createElement("a");
       anchor.href = href;

@@ -177,6 +177,45 @@ export function ImageIcon({ className }: IconProps) {
   );
 }
 
+/** 가지고 있는 PPT·그림 파일. */
+export function SlideFileIcon({ className }: IconProps) {
+  return (
+    <svg className={baseClass(className)} aria-hidden="true" focusable="false" viewBox="0 0 24 24">
+      <rect x="3" y="4" width="18" height="12" rx="1.5" />
+      <path d="M12 16v4M8 20h8M12 13V8M9.5 10 12 7.5l2.5 2.5" />
+    </svg>
+  );
+}
+
+/** 빈 슬라이드 하나 더. */
+export function SlidePlusIcon({ className }: IconProps) {
+  return (
+    <svg className={baseClass(className)} aria-hidden="true" focusable="false" viewBox="0 0 24 24">
+      <rect x="3" y="5" width="18" height="14" rx="1.5" />
+      <path d="M12 9v6M9 12h6" />
+    </svg>
+  );
+}
+
+/** 지금 것 다음에. */
+export function PlaceAfterIcon({ className }: IconProps) {
+  return (
+    <svg className={baseClass(className)} aria-hidden="true" focusable="false" viewBox="0 0 24 24">
+      <rect x="4" y="4" width="16" height="6" rx="1.2" />
+      <rect x="4" y="14" width="16" height="6" rx="1.2" strokeDasharray="2.5 2.5" />
+    </svg>
+  );
+}
+
+/** 지금 것과 맞바꾸기. */
+export function SwapIcon({ className }: IconProps) {
+  return (
+    <svg className={baseClass(className)} aria-hidden="true" focusable="false" viewBox="0 0 24 24">
+      <path d="M4 9h13l-3-3M20 15H7l3 3" />
+    </svg>
+  );
+}
+
 export function UploadIcon({ className }: IconProps) {
   return (
     <svg className={baseClass(className)} aria-hidden="true" focusable="false" viewBox="0 0 24 24">

@@ -5,6 +5,7 @@ import { ROUND_CORNER, SHAPE_PATHS } from "./slide-shapes.cjs";
 // 2026-12-21 owner: 사진 보고서 「파일로 저장」 — 사진까지 담은 HTML 한 파일.
 // 편집기·미리보기와 같은 좌표(퍼센트)로 그린 정적 문서이며, 사진은 data URL로 안에 담는다.
 // 스크립트는 화면 폭에 맞춰 줄이는 일과 ←/→ 이동만 한다(글 입력을 받지 않는다).
+// 글상자는 글에 딱 맞는 크기라 글꼴이 바뀌면 끝 낱말이 잘린다. 쓰는 글자만큼의 글꼴도 안에 담는다(fontRules).
 
 export function escapeHtml(value: string): string {
   return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
@@ -21,6 +22,7 @@ function elementCss(element: ReportElement): string {
     css.push(`font-size:${Number(style.size ?? FONT_SIZE.default)}px`, `font-weight:${Number(style.weight ?? 400)}`, `color:${safeColor(style.color, "#262626")}`,
       `text-align:${style.align ?? "left"}`, `padding:${Number(style.pad ?? 0)}px`);
     if (style.italic) css.push("font-style:italic");
+    if (style.leading) css.push(`line-height:${Number(style.leading)}`);
   }
   // 별·화살표 같은 도형은 색과 테두리를 shapeSvg가 그린다.
   if (element.kind === "shape" && SHAPE_PATHS[element.shape ?? "rect"]) return [...css, "overflow:visible"].join(";");
@@ -56,7 +58,7 @@ function elementHtml(element: ReportElement, pageNumber: number, images: Record<
   return `<div class="el" style="${elementCss(element)}">${shapeSvg(element)}</div>`;
 }
 
-export function buildReportHtml({ title, ratio, slides, images }: { title: string; ratio: string; slides: ReportSlide[]; images: Record<string, string> }): string {
+export function buildReportHtml({ title, ratio, slides, images, fonts }: { title: string; ratio: string; slides: ReportSlide[]; images: Record<string, string>; /** fontRules가 준 글꼴. */ fonts: string }): string {
   const canvas = CANVAS[ratio] ?? CANVAS["16:9"];
   const sections = slides.map((slide, index) => {
     const body = ordered(slide).map((element) => elementHtml(element, index + 1, images)).join("");
@@ -66,13 +68,14 @@ export function buildReportHtml({ title, ratio, slides, images }: { title: strin
 <html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${escapeHtml(title)}</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#f0f0f0;font-family:"Pretendard","Noto Sans KR","Malgun Gothic",sans-serif;color:#262626}
+${fonts}
+*{box-sizing:border-box}body{margin:0;background:#f0f0f0;font-family:"Pretendard Variable","Pretendard","Noto Sans KR","Malgun Gothic",sans-serif;font-feature-settings:"ss01","cv05";color:#262626}
 h1{margin:0;padding:16px 24px;font-size:18px;background:#fff;border-bottom:1px solid #d9d9d9;word-break:keep-all}
 main{display:grid;gap:24px;padding:24px;justify-items:center}
 .sheet{width:min(100%,1100px);background:#fff;box-shadow:0 1px 6px rgba(0,0,0,.18)}.sheet:focus-visible{outline:3px solid #1F5FA8;outline-offset:3px}
 .frame{--s:1;position:relative;width:100%;height:calc(${canvas.height}px*var(--s));overflow:hidden}
 .canvas{position:absolute;left:0;top:0;width:${canvas.width}px;height:${canvas.height}px;transform:scale(var(--s));transform-origin:top left}
-.slide{position:relative;width:100%;height:100%;font-size:15px;line-height:1.45;word-break:keep-all;overflow-wrap:anywhere;overflow:hidden}
+.slide{position:relative;width:100%;height:100%;font-size:15px;line-height:1.45;letter-spacing:-.096px;word-break:keep-all;overflow-wrap:anywhere;overflow:hidden}
 .el{position:absolute;display:flex;flex-direction:column;overflow:hidden}
 .t{width:100%;white-space:pre-wrap;overflow:hidden}
 .el[data-valign=middle] .t{margin-block:auto}.el[data-valign=bottom] .t{margin-top:auto}
@@ -94,6 +97,23 @@ addEventListener('keydown',function(e){if(e.key==='ArrowRight'||e.key==='PageDow
 })();
 </script>
 </body></html>`;
+}
+
+/** 이 글을 그리는 데 쓰는 글꼴 조각들. 이 화면이 쓰는 @font-face에서 주소만 내용으로 바꾼다. */
+export async function fontRules(text: string): Promise<string> {
+  const letters = [...new Set(text)].map((letter) => letter.codePointAt(0) ?? 0);
+  const draws = (rule: CSSFontFaceRule) => rule.style.getPropertyValue("unicode-range").split(",").some((range) => {
+    const [from, to = from] = range.trim().slice(2).split("-").map((code) => parseInt(code, 16));
+    return letters.some((letter) => letter >= from && letter <= to);
+  });
+  const sheets = [...document.styleSheets].filter((sheet) => sheet.href?.startsWith(window.location.origin));
+  const faces = sheets.flatMap((sheet) => [...sheet.cssRules].flatMap((rule) => (rule instanceof CSSFontFaceRule && draws(rule) ? [{ rule, sheet: sheet.href! }] : [])));
+  return (await Promise.all(faces.map(async ({ rule, sheet }) => {
+    const address = /url\("([^"]+)"\)/.exec(rule.style.getPropertyValue("src"))?.[1] ?? "";
+    const response = await fetch(new URL(address, sheet));
+    if (!response.ok) throw new Error("font");
+    return rule.cssText.replace(address, await blobToDataUrl(await response.blob()));
+  }))).join("\n");
 }
 
 export async function blobToDataUrl(blob: Blob): Promise<string> {

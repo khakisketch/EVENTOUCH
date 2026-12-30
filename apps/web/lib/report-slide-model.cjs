@@ -230,6 +230,15 @@ function redo(history, current) {
 // 미리보기와 인쇄와 파일에서 빼는 글: 빈 글, 그리고 적으라고 넣어 둔 가운뎃점만 남은 글.
 const saysNothing = (text) => !String(text ?? '').replace(/[·\s]/g, '');
 
+// 올린 PPT·PDF의 한 쪽(report-pages.ts)은 바탕 그림이 슬라이드를 가득 채운다.
+const fillsSlide = (element) => element.kind === 'image' && !element.asset && element.x === 0 && element.y === 0 && element.w === 100 && element.h === 100;
+
+// 목록에 적는 슬라이드 이름. 올린 쪽은 그 쪽의 제목으로 부른다.
+function slideName(slide) {
+  const page = slide.kind === 'blank' && (slide.elements || []).find(fillsSlide);
+  return (page && page.label) || (catalogue.KINDS[slide.kind] || {}).label || '슬라이드';
+}
+
 // Beginning of a text for aria-labels and thumbnails.
 function elementLabel(element, max = 20) {
   if (element.kind === 'text') {
@@ -246,5 +255,5 @@ module.exports = {
   clamp, clampRect, moveRect, resizeRect, ordered, normalizeZ, updateElement, moveElement, resizeElement,
   nextElementId, addElement, removeElement, duplicateElement, reorderElement, setBackground,
   addBlankSlide, addTemplateSlide, duplicateSlide, moveSlide, removeSlide, resetSlideLayout,
-  createHistory, commit, undo, redo, elementLabel, saysNothing,
+  createHistory, commit, undo, redo, elementLabel, slideName, fillsSlide, saysNothing,
 };

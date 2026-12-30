@@ -1,11 +1,11 @@
 "use client";
 
-import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
+import { memo, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import {
   ASSET_URLS, CANVAS, FONT_SIZE,
   type ReportElement, type ReportSlide as SlideData,
 } from "../../../../../lib/report-slides.cjs";
-import { elementLabel, ordered, saysNothing, type Handle } from "../../../../../lib/report-slide-model.cjs";
+import { elementLabel, fillsSlide, ordered, saysNothing, type Handle } from "../../../../../lib/report-slide-model.cjs";
 import { ROUND_CORNER, SHAPE_PATHS } from "../../../../../lib/slide-shapes.cjs";
 import type { SlideImageUrls } from "./use-slide-images";
 import styles from "./report-slide.module.css";
@@ -82,6 +82,7 @@ function boxStyle(element: ReportElement): CSSProperties {
     out.textAlign = style.align ?? "left";
     out.padding = style.pad ?? 0;
     if (style.italic) out.fontStyle = "italic";
+    if (style.leading) out.lineHeight = style.leading;
   }
   if (typeof style.opacity === "number") out.opacity = style.opacity;
   // 별·화살표 같은 도형은 색과 테두리를 ShapeBody가 그린다.
@@ -157,7 +158,7 @@ function ElementView({ element, pageNumber, mode, imageUrls, failedImages, inter
   } else if (element.kind === "image") {
     body = url
       // eslint-disable-next-line @next/next/no-img-element
-      ? <img src={url} alt={element.alt || element.label || ref?.name || (element.asset ? "MAI Partners" : "슬라이드 이미지")} data-fit={element.fit ?? "cover"} data-asset={element.asset ? 1 : undefined} draggable={false} />
+      ? <img src={url} alt={element.alt || element.label || ref?.name || (element.asset ? "MAI Partners" : "슬라이드 이미지")} data-fit={element.fit ?? "cover"} data-asset={element.asset ? 1 : undefined} data-whole={fillsSlide(element) ? 1 : undefined} draggable={false} />
       : <div className={styles.placeholder}>{ref ? (failed ? "이미지를 불러오지 못했습니다" : "이미지를 불러오는 중") : (element.label ?? "사진 넣기")}</div>;
   }
 
@@ -197,7 +198,8 @@ function ElementView({ element, pageNumber, mode, imageUrls, failedImages, inter
   );
 }
 
-export default function ReportSlide({ slide, pageNumber, mode, imageUrls, failedImages, interaction, showEmptyFrames, renderLive, plain, fallbackBackground = "#FFFFFF" }: ReportSlideProps) {
+/** 보고서는 60장까지다. 한 쪽을 고칠 때 고치지 않은 쪽의 작은 미리보기까지 다시 그리지 않는다. */
+export default memo(function ReportSlide({ slide, pageNumber, mode, imageUrls, failedImages, interaction, showEmptyFrames, renderLive, plain, fallbackBackground = "#FFFFFF" }: ReportSlideProps) {
   const elements = ordered(slide);
   return (
     <div className={styles.slide} data-mode={mode} data-kind={slide.kind} data-plain={plain ? "1" : undefined} style={{ background: slide.background ?? fallbackBackground }}>
@@ -207,4 +209,4 @@ export default function ReportSlide({ slide, pageNumber, mode, imageUrls, failed
       ))}
     </div>
   );
-}
+});

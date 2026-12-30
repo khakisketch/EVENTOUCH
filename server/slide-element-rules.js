@@ -8,7 +8,7 @@ const slideCatalogue = require('../apps/web/lib/report-slides.cjs');
 const { eulParticle } = require('../apps/web/lib/korean-particle.cjs');
 
 const HEX_COLOR = /^#[0-9A-Fa-f]{6}$/;
-const STYLE_KEYS = new Set(['size', 'weight', 'align', 'valign', 'color', 'fill', 'line', 'lineWidth', 'pad', 'italic']);
+const STYLE_KEYS = new Set(['size', 'weight', 'align', 'valign', 'color', 'fill', 'line', 'lineWidth', 'pad', 'italic', 'leading']);
 const GEOMETRY_TOLERANCE = 0.011;
 
 function elementNumber(ctx, value, low, high, field, label) {
@@ -27,7 +27,7 @@ function elementColor(ctx, value, field, { none = false } = {}) {
 function elementStyle(ctx, value, at, { opacity = false } = {}) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw ctx.fail(400, '글꼴 설정을 확인하세요', at);
   if (Object.keys(value).some((key) => !STYLE_KEYS.has(key) && !(opacity && key === 'opacity'))) throw ctx.fail(400, '글꼴 설정에 알 수 없는 항목이 있습니다', at);
-  const { FONT_SIZE, WEIGHTS, ALIGNS, VALIGNS } = slideCatalogue;
+  const { FONT_SIZE, LEADING, WEIGHTS, ALIGNS, VALIGNS } = slideCatalogue;
   const out = {};
   if (value.size !== undefined) {
     if (!Number.isInteger(value.size) || value.size < FONT_SIZE.min || value.size > FONT_SIZE.max) {
@@ -52,6 +52,7 @@ function elementStyle(ctx, value, at, { opacity = false } = {}) {
   if (value.line !== undefined) out.line = elementColor(ctx, value.line, `${at}.line`, { none: true });
   if (value.lineWidth !== undefined) out.lineWidth = elementNumber(ctx, value.lineWidth, 0, 12, `${at}.lineWidth`, '테두리 두께');
   if (value.pad !== undefined) out.pad = elementNumber(ctx, value.pad, 0, 80, `${at}.pad`, '안쪽 여백');
+  if (value.leading !== undefined) out.leading = elementNumber(ctx, value.leading, LEADING.min, LEADING.max, `${at}.leading`, '줄 간격');
   if (opacity && value.opacity !== undefined) out.opacity = elementNumber(ctx, value.opacity, 0.05, 1, `${at}.opacity`, '투명도');
   if (value.italic !== undefined) {
     if (typeof value.italic !== 'boolean') throw ctx.fail(400, '기울임 설정을 확인하세요', `${at}.italic`);

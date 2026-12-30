@@ -30,8 +30,8 @@ const ID_MAX = 40;
 
 // Free-editing element bounds (shared by the editor and the server).
 const MAX_ELEMENTS = 80;
-// Whole deck: keeps one save well under the 1 MB command body.
-const MAX_DECK_ELEMENTS = 1000;
+// Whole deck: keeps one save well under the 1 MB command body. 2026-12-30: 1000 → 1500, so that the text of a 60-page PPT put into a report stays editable.
+const MAX_DECK_ELEMENTS = 1500;
 const ELEMENT_TEXT_MAX = 2000;
 const ELEMENT_KINDS = Object.freeze(['text', 'image', 'shape']);
 const FITS = Object.freeze(['cover', 'contain']);
@@ -39,6 +39,8 @@ const ALIGNS = Object.freeze(['left', 'center', 'right']);
 const VALIGNS = Object.freeze(['top', 'middle', 'bottom']);
 const WEIGHTS = Object.freeze([400, 700, 800]);
 const FONT_SIZE = Object.freeze({ min: 6, max: 200, default: 15 });
+// 줄 간격(글자 크기의 몇 배). 적지 않은 글상자는 default로 그린다(report-slide.module.css). 올린 PPT의 여러 줄 글만 제 간격을 갖고 온다.
+const LEADING = Object.freeze({ min: 0.8, max: 3, default: 1.45 });
 const MIN_BOX_PCT = 0.2;
 const ASSET_URLS = Object.freeze({ 'mai-orange': '/report/mai-logo-orange.png', 'mai-white': '/report/mai-logo-white.png' });
 const PALETTE = Object.freeze(['#262626', '#7F7F7F', '#404040', '#BFBFBF', '#F5F5F5', '#FFFFFF', '#E76D26', '#1F5FA8']);
@@ -342,7 +344,7 @@ function dataSlideFigures(snapshot) {
 }
 
 module.exports = {
-  MAX_ELEMENTS, MAX_DECK_ELEMENTS, ELEMENT_TEXT_MAX, ELEMENT_KINDS, SHAPES, FITS, ALIGNS, VALIGNS, WEIGHTS, FONT_SIZE, MIN_BOX_PCT, ASSET_URLS, PALETTE,
+  MAX_ELEMENTS, MAX_DECK_ELEMENTS, ELEMENT_TEXT_MAX, ELEMENT_KINDS, SHAPES, FITS, ALIGNS, VALIGNS, WEIGHTS, FONT_SIZE, LEADING, MIN_BOX_PCT, ASSET_URLS, PALETTE,
   REPORT_BRAND_COLOR, RATIOS, DEFAULT_RATIO, MAX_SLIDES, SHORT_MAX, BOX_MAX, CELL_MAX, CAPTION_MAX, ID_MAX,
   CANVAS, PAGE_SIZE, PROGRAM_GROUP, KINDS, KIND_IDS, ADD_KINDS, ADD_KIND_HINTS, ALT_MAX, DEFAULT_ORDER, EVIDENCE_KEYS, SATISFACTION_LEVELS, BACK_COPY,
   newSlideId, imageCount, isProgramGroup, blankSlide, imageRef, formatKoreanDate, formatDotDate,

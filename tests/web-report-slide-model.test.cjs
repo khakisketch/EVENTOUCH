@@ -248,6 +248,17 @@ test('element labels name the kind and the start of the text', () => {
   assert.equal(model.elementLabel({ kind: 'shape', shape: 'ellipse' }), '도형: 원');
 });
 
+// 2026-12-30 owner: 올린 PPT의 쪽은 목록에서 그 쪽의 제목으로 부른다.
+test('an uploaded page is called by its own title in the list; every other slide by its kind', () => {
+  const picture = { id: 'el-1', kind: 'image', x: 0, y: 0, w: 100, h: 100, z: 0, imageRef: { fileId: 'f1' }, label: '총평과 다음 행사 준비' };
+  assert.equal(model.slideName({ kind: 'blank', elements: [picture] }), '총평과 다음 행사 준비');
+  assert.equal(model.slideName({ kind: 'blank', elements: [{ ...picture, label: undefined }] }), '빈 슬라이드');
+  assert.equal(model.slideName({ kind: 'blank', elements: [{ ...picture, w: 50 }] }), '빈 슬라이드', 'a photo on an empty slide does not name it');
+  assert.equal(model.slideName({ kind: 'cover', elements: [picture] }), '표지');
+  assert.equal(model.slideName({ kind: 'gone' }), '슬라이드');
+  assert.deepEqual([picture, { ...picture, y: 1 }, { ...picture, asset: 'mai-orange' }, { ...picture, kind: 'shape' }].map(model.fillsSlide), [true, false, false, false]);
+});
+
 // 2026-12-21 owner: 시안 08 슬라이드 추가 틀 6종 — 사진과 글·사진 한 장·사진 두 장·마무리 (+ 빈 슬라이드·표지).
 test('the add-slide dialog offers six templates and the four photo/closing ones lay out inside the slide', () => {
   assert.deepEqual([...catalogue.ADD_KINDS], ['blank', 'photoText', 'photoOne', 'photoTwo', 'cover', 'closing']);

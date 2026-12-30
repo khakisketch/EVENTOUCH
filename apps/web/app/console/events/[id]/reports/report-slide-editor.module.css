@@ -89,6 +89,13 @@
 .stageMeta { margin: 0; font-size: var(--text-sm); color: var(--muted); word-break: keep-all; }
 .viewNav { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--s2); }
 .toolbar .ratioSwitch { align-self: center; margin-inline-end: var(--s2); }
+/* 올린 파일의 쪽 고르기: 그림을 눌러도 체크가 바뀐다. */
+.pages { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s3); grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
+.page { display: grid; gap: var(--s1); cursor: pointer; }
+.page .kindThumb { border-radius: var(--r-ctl); }
+.page[data-off] .kindThumb { opacity: 0.35; }
+.pageCheck { display: flex; align-items: center; gap: var(--s2); min-height: 44px; }
+.pageCheck input { flex: none; width: 20px; height: 20px; min-height: 0; margin: 0; accent-color: var(--ink); }
 .addTop { display: flex; justify-content: flex-end; margin-block-end: var(--s3); }
 .ratioSwitch { display: inline-flex; border: 1px solid var(--line); border-radius: var(--radius-small); overflow: hidden; }
 .ratioOption { position: relative; margin: 0; display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; padding-inline: var(--s3); cursor: pointer; font-weight: var(--fw-strong); }

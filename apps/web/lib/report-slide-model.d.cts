@@ -33,4 +33,6 @@ export function commit<T>(history: History<T>, current: T, key?: string, now?: n
 export function undo<T>(history: History<T>, current: T): { value: T; history: History<T> } | null;
 export function redo<T>(history: History<T>, current: T): { value: T; history: History<T> } | null;
 export function elementLabel(element: ReportElement, max?: number): string;
+export function slideName(slide: ReportSlide): string;
+export function fillsSlide(element: ReportElement): boolean;
 export function saysNothing(text: string | null | undefined): boolean;

@@ -41,6 +41,8 @@
   color: var(--ink);
   font-size: 15px;
   line-height: 1.45;
+  /* 글상자는 글에 딱 맞는 크기다. 버튼 안(작은 미리보기)이나 저장한 파일에서도 자간이 같아야 끝 낱말이 잘리지 않는다(report-html-export.ts와 같은 값). */
+  letter-spacing: -0.096px;
   word-break: keep-all;
   overflow-wrap: anywhere;
   overflow: hidden;
@@ -84,7 +86,7 @@
 
 .el img[data-fit="cover"] { object-fit: cover; }
 .el img[data-fit="contain"] { object-fit: contain; }
-.el img[data-asset="1"] { outline: 0; }
+.el img[data-asset="1"], .el img[data-whole="1"] { outline: 0; }
 .slide[data-plain="1"] .el img { outline: 0; }
 /* 전광판 장면은 글을 자르지 않는다: 상자보다 길면 그대로 이어서 보인다. */
 .slide[data-plain="1"] .el, .slide[data-plain="1"] .elText { overflow: visible; }

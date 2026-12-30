@@ -112,6 +112,20 @@ test('empty photo frames are left out of the output; every element can be dragge
   }
 });
 
+// 2026-12-30 owner: 가지고 있는 PPT를 보고서에 올려 고친다. 올려서 고치는 흐름은 scripts/web-report-export-scope-audit.cjs가 PPT 하나로 끝까지 해 본다.
+test('「슬라이드 추가」 first asks what to put in, and an uploaded page keeps its picture whole', () => {
+  assert.match(editor, /question="무엇을 넣을까요\?"/u);
+  assert.match(editor, /title="가지고 있는 PPT·그림"[^\n]*data-choice="files"/u);
+  assert.match(editor, /title="빈 슬라이드나 틀"[^\n]*data-choice="frames"/u);
+  assert.doesNotMatch(editor, /setAdding\(true\)/u, 'every 「슬라이드 추가」 opens the same question');
+  assert.match(editor, /const photoCell = selected\?\.kind === "image" && !fillsSlide\(selected\) \? selected : null;/u, 'a photo from the panel never takes the place of the page itself');
+  assert.match(editor, /elements\?\.some\(fillsSlide\) \? null : <ProductButton[^>]*onClick=\{\(\) => setResetting\(true\)\}/u, 'and there is no default arrangement to put it back to');
+  assert.match(slideCss, /\.el img\[data-whole="1"\] \{ outline: 0; \}/u, 'no line around the page on paper');
+  const pages = read('ReportPages.tsx');
+  assert.match(pages, /uploaded\.current\.get\(page\.key\)/u, 'pressed again after a stop, it goes on where it stopped');
+  assert.match(pages, /page\.commandId/u, 'and a picture whose answer was lost is not stored twice');
+});
+
 test('no raw hex or rgb() in the stylesheet outside the one validated series-color set', () => {
   const withoutSeriesVars = css.replace(/--series-(blue|orange|aqua):?[^;]*;?/g, '');
   assert.doesNotMatch(withoutSeriesVars, /#[0-9a-fA-F]{3,8}\b/u);

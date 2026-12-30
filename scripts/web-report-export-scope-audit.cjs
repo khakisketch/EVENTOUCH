@@ -10,8 +10,77 @@ const axeSource = require('axe-core').source;
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
+const { PAGE_NUMBER, deckFile, line, run, words } = require('../tests/helpers/deck-file.cjs');
 const { floorplanPng } = require('../tests/helpers/floorplan-image.cjs');
-const { atStep, closeStep, pickMenu, printedDeckText, reportBar, settleLayout } = require('./ui-journey-helpers.cjs');
+const { atStep, closeStep, pickMenu, pressStep, printedDeckText, reportBar, settleLayout } = require('./ui-journey-helpers.cjs');
+
+const DECK = { name:'합성 결과.pptx', mimeType:'application/vnd.openxmlformats-officedocument.presentationml.presentation' };
+/** 「슬라이드 추가」 → 「가지고 있는 PPT·그림」 → 쪽을 보여 주는 창까지. */
+async function pickDeck(page, buffer) {
+  await page.getByRole('button',{name:'슬라이드 추가',exact:true}).first().click();
+  const ask = await atStep(page,'add');
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), ask.locator('[data-choice="files"]').click()]);
+  await chooser.setFiles({...DECK,buffer});
+  return atStep(page,'pages',60000);
+}
+async function placeDeck(page, where) {
+  await pressStep(page,'pages','다음');
+  await (await atStep(page,'where')).locator(`[data-choice="${where}"]`).click();
+  await page.locator('[data-step-dialog]').waitFor({state:'detached',timeout:60000});
+}
+
+// 2026-12-30 owner: 가지고 있는 PPT를 보고서에 올려 글을 고친다. 합성 PPT 하나를 올리고, 고치고, 저장하고, PDF로 뽑는 데까지 해 본다.
+async function uploadedDeckKeepsItsWords(page, f, reportId, axe) {
+  const slides = page.getByRole('navigation',{name:'슬라이드 목록'}).getByRole('listitem');
+  const before = await slides.count();
+  const pages = await pickDeck(page, deckFile([
+    { shapes: words(2,[60,40,600,50],line(run('합성 결과 요약',28,true)),{title:true}) + words(3,[60,120,500,40],line(run('신청 482명',20),run(' · 입장 431명',20)))
+      + words(4,[700,200,160,40],line(run('돌린 글',20)),{turn:90}) + words(5,[840,490,80,30],line(PAGE_NUMBER)) },
+    { shapes: words(2,[60,40,600,50],line(run('숨긴 쪽',28)),{title:true}), hidden:true },
+    { shapes: words(2,[60,40,600,50],line(run('빼는 쪽',28)),{title:true}) },
+  ]));
+  assert.equal(await pages.getByRole('checkbox').count(),2,'a page hidden in PowerPoint is not offered');
+  await pages.getByRole('checkbox',{name:/^2쪽/}).uncheck();
+  await pages.getByRole('heading',{name:'이 1쪽을 보고서에 넣을까요?'}).waitFor();
+  assert.deepEqual(await axe(),[]);
+  await placeDeck(page,'after');
+  assert.equal(await slides.count(),before+1);
+  assert.equal(await slides.nth(1).getByRole('button').first().getAttribute('aria-current'),'true','the added page is the one on the table');
+  assert.match(await slides.nth(1).innerText(),/합성 결과 요약\s*$/,'called by its own title');
+
+  // 떼어 낸 글은 바탕 그림에서 빠져 있다. 남아 있으면 고친 글 밑에 옛 글이 비친다.
+  const ink = await page.locator('[data-mode="edit"] img').first().evaluate((image) => {
+    const pen = Object.assign(document.createElement('canvas'),{width:960,height:540}).getContext('2d');
+    pen.drawImage(image,0,0,960,540);
+    const dark = (...area) => pen.getImageData(...area).data.filter((value,at)=>at%4===0&&value<160).length;
+    return { words:dark(50,30,620,140), number:dark(830,480,100,50), turned:dark(730,130,100,180) };
+  });
+  assert.deepEqual([ink.words,ink.number],[0,0]); assert.ok(ink.turned>50,'and what cannot be a text box is still there');
+
+  // 두 조각으로 나뉘어 있던 한 줄이 글상자 하나다. 바로 고친다.
+  await page.getByRole('button',{name:/^글상자: 신청 482명 · 입장 431명$/}).click();
+  await page.getByRole('textbox',{name:'내용'}).fill('신청 482명 · 입장 445명');
+  await page.getByRole('button',{name:'수정 저장',exact:true}).click();
+  await reportBar(page).getByText('저장됨',{exact:true}).waitFor();
+  const saved = (await f.harness.database.query('SELECT payload FROM event_workspaces WHERE event_id=$1',[f.eventId])).rows[0].payload.reports.find((item)=>item.id===reportId).slides[1];
+  const [picture,...texts] = saved.elements;
+  assert.deepEqual(texts.map((item)=>item.text),['합성 결과 요약','신청 482명 · 입장 445명','{{page}}'],'the turned words stay in the picture');
+  const { rows:[file] } = await f.harness.database.query('SELECT content_type, width_px, height_px FROM stored_files WHERE id=$1 AND event_id=$2',[picture.imageRef.fileId,f.eventId]);
+  assert.match(file.content_type,/^image\//); assert.ok(Math.abs(file.width_px/file.height_px-16/9)<0.01,'the page itself is stored as one picture');
+  const printed = await printedDeckText(page);
+  assert.match(printed,/신청 482명 · 입장 445명\s*2/,'the PDF has the new words, and the number of the place the page now has');
+  assert.doesNotMatch(printed,/431명|빼는 쪽|숨긴 쪽/);
+
+  // 통째로 바꾼 뒤에도 되돌리면 슬라이드와 문서 비율이 함께 돌아온다.
+  await pickDeck(page, deckFile([{shapes:words(2,[60,40,500,50],line(run('옛 비율',28)),{title:true})}],{width:720}));
+  await placeDeck(page,'swap');
+  assert.equal(await slides.count(),1);
+  await page.getByRole('radio',{name:'표준형 4:3',checked:true}).waitFor();
+  await page.getByRole('button',{name:'되돌리기',exact:true}).click();
+  await page.getByRole('radio',{name:'가로형 16:9',checked:true}).waitFor();
+  assert.equal(await slides.count(),before+1);
+}
+
 async function main() {
   if (!process.env.EVENTOUCH_CAPTURE_ROOT) throw new Error('Set a private EVENTOUCH_CAPTURE_ROOT');
   const out = path.join(process.env.EVENTOUCH_CAPTURE_ROOT, 'report-export-scope');
@@ -66,6 +135,7 @@ async function main() {
       assert.deepEqual(await page.evaluate(async()=>(await window.axe.run({ exclude: [['[data-slide-frame]']] })).violations.filter(v=>['serious','critical'].includes(v.impact)).map(v=>v.id)),[]);
       if(width!==320) await page.screenshot({path:path.join(out,`scope-${width}.png`),fullPage:true});
     }
+    await uploadedDeckKeepsItsWords(page,f,report.id,()=>page.evaluate(async()=>(await window.axe.run('[data-step-dialog]',{exclude:[['[data-slide-frame]']]})).violations.filter(v=>['serious','critical'].includes(v.impact)).map(v=>v.id)));
     assert.deepEqual(errors,[]);
     console.log('Report export scope audit passed');
   } finally {if(browser)await browser.close();await f.close();}
