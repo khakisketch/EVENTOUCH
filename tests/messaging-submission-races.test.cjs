@@ -276,6 +276,32 @@ test('archive after supplier acceptance preserves correlation, restart reconcili
   assert.equal(message.deliveries[0].solapiMessageId, 'M1');
 });
 
+test('a result check while the supplier still answers does not leave a refused number in flight for ever (2026-12-30)', async () => {
+  const f = await fixture();
+  await editWorkspace(f, (workspace, message) => {
+    workspace.participants.push({ ...workspace.participants[0], id: 'p2', name: 'Wrong number', phone: '01000000000' });
+    message.recipientIds.push('p2');
+    message.recipientSnapshot.push({ id: 'p2', name: 'Wrong number', phone: '01000000000' });
+    message.deliveries.push({ participantId: 'p2', name: 'Wrong number', status: 'SENDING' });
+  });
+  const provider = providerFor(f, { send: async recipients => ({ accepted: true, groupId: 'GROUP-ACCEPTED', rejected: [],
+    registered: recipients.map(r => (r.participantId === 'p1' ? { participantId: 'p1', accepted: true, type: 'SMS' } : { participantId: 'p2', accepted: false, reason: 'PROVIDER_REJECTED', error: '없는 번호' })) }) });
+  // The group exists at the supplier, so the check already finds it by its token.
+  provider.findSubmission = async () => ({ ok: true, groupId: 'GROUP-ACCEPTED', messages: { M1: { messageId: 'M1', to: f.participant.phone } } });
+  const read = provider.groupMessages;
+  let checked = false;
+  provider.groupMessages = async (...args) => {
+    if (!checked) { checked = true; await resolveDelivery(database, provider, f.eventId, { now }); }
+    return read(...args);
+  };
+  await sendQueuedCampaign(database, provider, f, { now });
+  await resolveDelivery(database, provider, f.eventId, { now });
+  const message = await readMessage(f);
+  assert.deepEqual(message.deliveries.map(row => [row.participantId, row.status, row.error || null]), [['p1', 'SENT', null], ['p2', 'FAILED', '없는 번호']]);
+  assert.deepEqual([message.status, message.providerGroupId, message.acceptedCount], ['PARTIAL', 'GROUP-ACCEPTED', 1]);
+  assert.equal(provider.submitted.length, 1);
+});
+
 test('archiving an uncertain accepted submission does not erase the persisted lookup token', async () => {
   const f = await fixture();
   let submissionId;

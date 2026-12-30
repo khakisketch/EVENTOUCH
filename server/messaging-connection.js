@@ -9,17 +9,20 @@
 //
 // Rules: the secret never leaves the server again (not in an answer, a log or an error); only the owner of the service
 // organization may read or change the connection, because other organizations do not send through it; nothing is saved
-// before the supplier accepted the key.
+// before the supplier accepted the key. Who changed it is kept beside it (LOG), without the values.
 
 const crypto = require('node:crypto');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const messaging = require('./messaging');
 const solapi = require('./messaging-solapi');
+const { markChannel } = require('./alimtalk-review');
 const { LEGACY_ORG_ID, resolveActorOrg } = require('./tenancy');
 const { sendJson, readJsonBody, failureMessage } = require('./http');
 
 const SETTING = 'messaging';
+const LOG = 'messaging-log';
+const LOG_KEPT = 200;
 const KEY_FILE = '.eventouch-secret-key';
 // The other supplier the server can be set up with (messaging.js); it must not step in for an unreadable connection either.
 const OTHER_SUPPLIER = ['EVENTOUCH_MESSAGING_ENDPOINT', 'EVENTOUCH_MESSAGING_TOKEN', 'EVENTOUCH_MESSAGING_SENDER'];
@@ -160,30 +163,58 @@ function createMessagingConnection(database, { env = process.env, storageDir } =
     };
   }
 
-  async function save(actorId, input) {
+  // Every change: asked again who this is, made and written down in one transaction. What Kakao approved so far belongs to
+  // the channel that is connected until now (server/alimtalk-review.js), so that is marked before the channel changes.
+  async function change(account, action, after, write) {
+    await load();
+    await database.transaction(async (client) => {
+      await ownerOnly(client, account, true);
+      const before = solapi.providerConfig(liveEnv);
+      const channel = solapi.channelMark(after);
+      // A stored connection that cannot be opened any more does not tell its channel; the newest line of the log does.
+      const last = unreadable
+        ? (await client.query("SELECT value->0->>'channel' AS channel FROM service_settings WHERE key = $1", [LOG])).rows[0]?.channel
+        : solapi.channelMark(before);
+      if (last && last !== channel) await markChannel(client, last);
+      await write(client);
+      const entry = { at: new Date().toISOString(), by: String(account.id), action, apiKeyEnd: after.apiKey.slice(-4), senderEnd: after.sender.slice(-4), channel };
+      await client.query(
+        `INSERT INTO service_settings (key, value, updated_at, updated_by) VALUES ($1, jsonb_build_array($2::jsonb), now(), $3)
+         ON CONFLICT (key) DO UPDATE SET updated_at = now(), updated_by = EXCLUDED.updated_by,
+           value = (SELECT jsonb_agg(entry ORDER BY n) FROM jsonb_array_elements(EXCLUDED.value || service_settings.value) WITH ORDINALITY AS kept(entry, n) WHERE n <= ${LOG_KEPT})`,
+        [LOG, JSON.stringify(entry), account.id]
+      );
+    });
+    await load();
+    return describe();
+  }
+
+  async function save(account, input) {
     const pair = credentials(input);
     const sender = solapi.normalizePhone(input.sender);
     if (!/^\d{8,12}$/.test(sender)) throw fail(400, '발신번호를 숫자로 입력하세요', 'sender');
     const kakaoPfId = String(input.kakaoPfId || '').trim();
     if (kakaoPfId && !/^[A-Za-z0-9_-]{4,80}$/.test(kakaoPfId)) throw fail(400, '카카오 채널을 확인하세요', 'kakaoPfId');
-    const account = await inspect(pair);
-    if (account.senders && !account.senders.includes(sender)) throw fail(400, '솔라피에 등록된 발신번호가 아닙니다. 솔라피에서 먼저 등록하세요', 'sender');
-    if (kakaoPfId && account.channels && !account.channels.some((item) => item.id === kakaoPfId)) throw fail(400, '이 솔라피 계정에 연결된 카카오 채널이 아닙니다', 'kakaoPfId');
+    const there = await inspect(pair);
+    if (there.senders && !there.senders.includes(sender)) throw fail(400, '솔라피에 등록된 발신번호가 아닙니다. 솔라피에서 먼저 등록하세요', 'sender');
+    if (kakaoPfId && there.channels && !there.channels.some((item) => item.id === kakaoPfId)) throw fail(400, '이 솔라피 계정에 연결된 카카오 채널이 아닙니다', 'kakaoPfId');
     let box;
     try { box = seal(await secretKey({ create: true }), { ...pair, sender, kakaoPfId }); } catch { throw fail(503, '연결 정보를 안전하게 저장할 수 없습니다. 서버의 저장 공간을 확인하세요'); }
-    await database.query(
+    return change(account, 'save', { ...pair, sender, kakaoPfId, kakaoReady: Boolean(kakaoPfId) }, (client) => client.query(
       `INSERT INTO service_settings (key, value, updated_at, updated_by) VALUES ($1, $2::jsonb, now(), $3)
        ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now(), updated_by = EXCLUDED.updated_by`,
-      [SETTING, JSON.stringify(box), actorId]
-    );
-    await load();
-    return describe();
+      [SETTING, JSON.stringify(box), account.id]
+    ));
   }
 
-  async function remove() {
-    await database.query('DELETE FROM service_settings WHERE key = $1', [SETTING]);
-    await load();
-    return describe();
+  // Taking the saved connection away goes back to the server's own values, if it has any.
+  const remove = (account) => change(account, 'remove', solapi.providerConfig(env),
+    (client) => client.query('DELETE FROM service_settings WHERE key = $1', [SETTING]));
+
+  async function ownerOnly(client, account, write) {
+    const org = await resolveActorOrg(client, account, { requireHeaders: write });
+    if (org.role !== 'AGENCY' || String(org.orgId) !== String(LEGACY_ORG_ID)) throw fail(403, '문자·알림톡 연결은 서비스 운영 조직의 소유자만 바꿀 수 있습니다');
+    return org;
   }
 
   // GET / PUT / DELETE /api/messaging-connection, POST /api/messaging-connection/options
@@ -194,15 +225,14 @@ function createMessagingConnection(database, { env = process.env, storageDir } =
       const options = urlPath.endsWith('/options');
       const write = req.method !== 'GET';
       if (options ? req.method !== 'POST' : !['GET', 'PUT', 'DELETE'].includes(req.method)) throw fail(405, '지원하지 않는 요청입니다');
-      const org = await database.transaction((client) => resolveActorOrg(client, account, { requireHeaders: write }));
-      if (org.role !== 'AGENCY' || String(org.orgId) !== String(LEGACY_ORG_ID)) throw fail(403, '문자·알림톡 연결은 서비스 운영 조직의 소유자만 바꿀 수 있습니다');
+      await database.transaction((client) => ownerOnly(client, account, write));
       if (req.method === 'GET') { await load(); return sendJson(res, 200, { connection: describe() }); }
-      if (req.method === 'DELETE') return sendJson(res, 200, { connection: await remove() });
+      if (req.method === 'DELETE') return sendJson(res, 200, { connection: await remove(account) });
       const input = await readJsonBody(req, 8 * 1024).catch(() => { throw fail(400, '요청 형식을 확인하세요'); });
       if (!input || typeof input !== 'object' || Array.isArray(input)) throw fail(400, '요청 형식을 확인하세요');
       return options
         ? sendJson(res, 200, await inspect(credentials(input)))
-        : sendJson(res, 200, { connection: await save(account.id, input) });
+        : sendJson(res, 200, { connection: await save(account, input) });
     } catch (error) {
       if (!error.status) require('./request-observability.ts').reportUnexpectedError(req, error);
       return sendJson(res, error.status || 500, {

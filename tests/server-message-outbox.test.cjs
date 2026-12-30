@@ -18,7 +18,7 @@ const {
   requestJson,
   LEGACY_ORG,
 } = require('./helpers/postgres-api-server.cjs');
-const { drainMessageOutbox } = require('../server/message-outbox');
+const { drainMessageOutbox, startOutboxReplay } = require('../server/message-outbox');
 const { enqueueDueScheduled } = require('../server/message-maintenance');
 const { createDomainCommands } = require('../server/commands/domain');
 const { emptyWorkspace } = require('../server/state');
@@ -844,6 +844,80 @@ test('drain-replays-a-send-left-hanging-by-a-crash', async () => {
   const message = after.messages.find((item) => item.id === messageId);
   assert.equal(message.status, 'ACCEPTED');
   assert.deepEqual(await outboxRows(), []);
+});
+
+// What a crash between the commit and the provider call leaves behind (the claim lasts five minutes).
+async function leaveOwed(label, { requested = 'now()', due = 'now()', more = {} } = {}) {
+  const event = await createFixture();
+  const person = makeParticipant(event.id, '수신자');
+  const id = `outbox-${label}-${suffix}`;
+  const state = await readWorkspace(event.id);
+  state.participants.push(person);
+  state.messages.unshift({
+    id, title: '전날 안내', body: '내일 만나요', channel: 'SMS', recipientIds: [person.id],
+    recipientSnapshot: [{ id: person.id, name: person.name, phone: person.phone }], status: 'SENDING', attempts: 1,
+    deliveries: [{ participantId: person.id, name: person.name, status: 'SENDING', at: new Date().toISOString() }], ...more,
+  });
+  await harness.database.query('UPDATE event_workspaces SET payload = $2::jsonb WHERE event_id = $1', [event.id, JSON.stringify(state)]);
+  await harness.database.query(`INSERT INTO message_outbox (message_id, event_id, status, attempts, next_attempt_at, created_at) VALUES ($1, $2, 'SENDING', 1, ${due}, ${requested})`, [id, event.id]);
+  const seen = [];
+  const provider = { state: { connected: true, provider: 'solapi' }, groupMessages: async () => ({ ok: true, messages: {} }),
+    sendBatch: async (batch) => { seen.push(...batch); return { accepted: true, groupId: `G-${label}`, rejected: [], registered: batch.map((item) => ({ participantId: item.participantId, accepted: true, type: 'SMS' })) }; } };
+  return { id, provider, seen, message: async () => (await readWorkspace(event.id)).messages.find((item) => item.id === id) };
+}
+
+test('a send the server never handed over is not sent hours later', async () => {
+  const late = await leaveOwed('late', { requested: "now() - interval '61 minutes'" });
+  await drainMessageOutbox(harness.database, late.provider);
+  assert.equal(late.seen.length, 0, '「내일 만나요」가 행사 뒤에 가지 않는다');
+  const message = await late.message();
+  assert.equal(message.status, 'FAILED');
+  assert.equal(message.dispatchBlockedReason, 'TOO_LATE');
+  assert.match(message.deliveries[0].error, /때를 놓쳐 보내지 않았습니다/, '화면은 이 말을 이유로 보인다');
+  assert.deepEqual(await outboxRows(), []);
+
+  // Handed over, answer lost: the provider may have it, so nothing is claimed about it.
+  const lost = await leaveOwed('lost', { requested: "now() - interval '61 minutes'", more: { providerSubmission: { id: 'S-1', at: new Date().toISOString() } } });
+  await drainMessageOutbox(harness.database, lost.provider);
+  assert.equal(lost.seen.length, 0);
+  assert.equal((await lost.message()).status, 'SENDING');
+
+  const soon = await leaveOwed('soon', { requested: "now() - interval '50 minutes'" });
+  await drainMessageOutbox(harness.database, soon.provider);
+  assert.equal(soon.seen.length, 1, '한 시간 안이면 이어서 보낸다');
+});
+
+test('a booked message is judged by the time it was booked for, not by when the server got to it', async () => {
+  const event = await createFixture(), person = makeParticipant(event.id, '수신자'), id = `outbox-booked-${suffix}`;
+  const booked = new Date(Date.now() - 50 * 60000).toISOString(), state = await readWorkspace(event.id);
+  state.participants.push(person);
+  state.messages.unshift({
+    id, title: '전날 안내', body: '내일 만나요', channel: 'SMS', recipientIds: [person.id], recipientSnapshot: [{ id: person.id, name: person.name, phone: person.phone }],
+    status: 'SCHEDULED', scheduled: booked, scheduleMode: 'AUTO', autoScheduleIntent: 'confirmed-v1', simulate: false, attempts: 0,
+    deliveries: [{ participantId: person.id, name: person.name, status: 'WAITING', at: booked }],
+  });
+  await harness.database.query('UPDATE event_workspaces SET payload = $2::jsonb WHERE event_id = $1', [event.id, JSON.stringify(state)]);
+  const queued = await enqueueDueScheduled(harness.database, { now: new Date().toISOString(), eventIds: [event.id], providerKind: 'solapi' });
+  assert.equal(queued.enqueued, 1, JSON.stringify(queued));
+  // 50 minutes late already: a send that fails and is tried again has ten minutes left, not another hour.
+  const row = await harness.database.query('SELECT created_at FROM message_outbox WHERE message_id = $1', [id]);
+  assert.equal(new Date(row.rows[0].created_at).toISOString(), booked);
+  await harness.database.query('DELETE FROM message_outbox WHERE message_id = $1', [id]);
+});
+
+test('a running server picks up an owed send by itself, without the maintenance opt-in', async () => {
+  // Restarted within five minutes of the crash: the boot drain finds nothing due yet.
+  const owed = await leaveOwed('owed', { due: "now() + interval '1 second'" });
+  await drainMessageOutbox(harness.database, owed.provider);
+  assert.equal(owed.seen.length, 0);
+  const replay = startOutboxReplay(harness.database, owed.provider, { intervalMs: 100 });
+  try {
+    for (let i = 0; i < 60 && !owed.seen.length; i += 1) await new Promise((resolve) => setTimeout(resolve, 100));
+  } finally { await replay.stop(); }
+  assert.equal(owed.seen.length, 1);
+  assert.equal((await owed.message()).providerGroupId, 'G-owed');
+  assert.deepEqual(await outboxRows(), []);
+  assert.match(require('node:fs').readFileSync(require('node:path').join(__dirname, '../server/server.js'), 'utf8'), /maintenanceTimer \? null : startOutboxReplay\(/);
 });
 
 test('drain-settles-a-leftover-row-without-resending-a-recorded-outcome', async () => {

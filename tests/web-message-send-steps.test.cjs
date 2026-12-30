@@ -253,6 +253,11 @@ test('글의 길이: 90byte까지 단문이고, 티켓 링크는 늘 장문이�
   assert.equal(length('가'.repeat(46)), '46자 · 장문');
   assert.match(length('{{이름}}님 {{티켓링크}}'), /^약 .*장문$/);
   assert.match(length('가', 'MMS'), /사진 문자$/);
+  // 이름이 길면 그 사람에게만 장문으로 나간다(2026-12-30): 요금이 다르므로 몇 명인지 말한다.
+  const mixed = messageFacts({ people: [person('p1', '강수아'), person('p2', '알렉산드라이바노바'), person('p3', '크리스토퍼존슨', { status: 'PENDING' })] });
+  const near = { ...send.emptyAnswers(), way: 'SMS', body: `{{이름}}님 ${'가'.repeat(39)}` };
+  assert.equal(send.lengthWords(near, mixed), '약 44자 · 단문, 이름이 긴 1명은 장문', '아직 고르지 않았으면 확정한 참가자 전체를 본다');
+  assert.equal(send.lengthWords({ ...near, who: 'pick', ids: ['p1'] }, mixed), '약 44자 · 단문');
 });
 
 test('주소로 온 시작을 읽는다', () => {

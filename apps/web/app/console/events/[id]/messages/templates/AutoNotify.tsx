@@ -15,7 +15,7 @@ import MessageLook from "../shared/MessageLook";
 import MessageRow, { MessageGroup } from "../shared/MessageRow";
 import { clockLabel } from "../shared/clock-label";
 import type { AutoNotifyRule } from "../shared/message-model";
-import { AUTO_KINDS, AUTO_NAMES, DAY_CHOICES, autoCalls, autoFactsOf, dayWord, issueWord, turnOnWords, whenText, type AutoFacts, type AutoKind } from "./auto-model";
+import { AUTO_KINDS, AUTO_NAMES, DAY_CHOICES, autoCalls, autoFactsOf, dayWord, issueWord, missedWord, turnOnWords, whenText, type AutoFacts, type AutoKind } from "./auto-model";
 import { firstLine } from "../shared/slot-words";
 import { bodyProblem, sampleValues } from "./template-model";
 import type { Told } from "./TemplateSteps";
@@ -30,7 +30,7 @@ export default function AutoNotify({ facts, canEdit, sending, onOpen }: { facts:
         const rule = facts.rules[kind];
         return (
           <MessageRow key={kind} item={{ "data-auto-notify": kind, "data-on": String(rule.enabled) }} icon={kind === "confirmed" ? <CheckIcon /> : <CalendarClockIcon />} tone="brand" title={whenText(kind, rule, facts.event.date)} note={firstLine(rule.body)}
-            bad={rule.issue ? issueWord(rule) : rule.enabled && !sending ? "지금은 서버의 자동 발송이 꺼져 있어 보내지 않습니다." : undefined} off={!rule.enabled}
+            bad={rule.issue ? issueWord(rule) : rule.enabled && !sending ? "지금은 서버의 자동 발송이 꺼져 있어 보내지 않습니다." : missedWord(kind, facts) || undefined} off={!rule.enabled}
             end={<Switch label={AUTO_NAMES[kind]} on={rule.enabled} disabled={!canEdit} onChange={(on) => onOpen({ kind, do: on ? "on" : "off" })} />} onPress={() => onOpen({ kind, do: canEdit ? "edit" : "view" })} />
         );
       })}

@@ -138,6 +138,7 @@ test('보낼 수 없는 까닭과 할 일을 덧붙인다', () => {
   assert.match(notes(record('x', 'NEEDS_CONNECTION'), { blocked: { reason: 'RECIPIENT_CHANGED', missing: 0 } })[0].text, /보내기를 취소하고 받는 사람을 다시 골라/, '누를 줄이 없는 기록에서는 누르라고 하지 않는다');
   assert.deepEqual(notes(DUE, { blocked: { reason: 'TICKET_UNAVAILABLE', missing: 2 } }).map((note) => [note.text.slice(0, 2), note.link]), [['2명', 'tickets']]);
   assert.match(notes(DUE, { blocked: { reason: '처음 보는 까닭', missing: 0 } })[0].text, /담당 운영자에게 알려/);
+  assert.deepEqual(notes(DUE, { blocked: { reason: 'ALIMTALK_CHANNEL_CHANGED', missing: 0 } }).map((note) => [note.link, /승인을 다시 받아야/.test(note.text)]), [['templates', true]]);
   assert.deepEqual(notes(DONE), []);
   assert.deepEqual(notes(record('x', 'SCHEDULED', { scheduled: SOON.scheduled, recipientRoutingReviewVersion: 0 })).map((note) => [note.key, note.link]), [['legacy', 'roster']]);
   const letters = record('x', 'FAILED', { smsTextProblemCount: 1 });
@@ -163,6 +164,11 @@ test('못 보낸 이유가 하나면 결과 바로 아래에 적고, 무엇을 �
     assert.deepEqual(notes(one, { alimtalkReady: false }).map((note) => note.link), ['connect']);
   }
   assert.equal(all('접수가 거부되었습니다').alimtalkChannelMissing, false, '문자는 카카오 채널과 상관없다');
+  // 업체에 넘기기 직전에 서버가 스스로 멈춘 것(server/message-outbox.js): 보냈는데 도착하지 못한 것처럼 말하지 않는다.
+  for (const [dispatchBlockedReason, why] of [['TOO_LATE', '서버가 멈춘 사이 보낼 때를 놓쳤습니다'], ['EVENT_ARCHIVED', '보관한 행사에서는 보낼 수 없습니다'], ['DISPATCH_CHANGED', '보내는 사이에 보낼 내용이 바뀌었습니다']]) {
+    const one = all('서버가 멈춘 사이 때를 놓쳐 보내지 않았습니다', { dispatchBlockedReason, acceptedCount: 0 });
+    assert.deepEqual([story(one), facts(one)[2], answer(one), sent.sentPeople(one, NOW)[0].pill.label], ['아무에게도 보내지 않았습니다.', `이유: ${why}`, `${why}.`, '보내지 않음']);
+  }
   assert.deepEqual(notes(AUTO, { blocked: { reason: 'ALIMTALK_NOT_CONNECTED', missing: 0 } }).map((note) => [note.link, /카카오 채널이 연결되지 않아/.test(note.text)]), [['connect', true]]);
 });
 

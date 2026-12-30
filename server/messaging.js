@@ -471,8 +471,11 @@ async function dispatchCampaignBatch(database, provider, dispatch, { now = new D
     const workspace = typeof raw === 'string' ? JSON.parse(raw) : raw;
     if (!workspace || !Array.isArray(workspace.messages)) return;
     const message = workspace.messages.find((item) => item.id === dispatch.messageId);
-    if (!message || message.status !== 'SENDING' ||
-      (message.providerSubmission?.id || null) !== (submission?.id || null)) return;
+    if (!message || message.status !== 'SENDING') return;
+    // A result check found this very group at the supplier while it was still answering here (resolveDelivery). It cannot
+    // know who was refused, so that is still written; what it already settled stays.
+    const found = !message.providerSubmission && Boolean(batchResult?.groupId) && message.providerGroupId === batchResult.groupId;
+    if (!found && (message.providerSubmission?.id || null) !== (submission?.id || null)) return;
     if (provider?.state?.provider === 'solapi') message.providerKind = 'solapi';
     delete message.providerSubmission;
 
@@ -480,6 +483,7 @@ async function dispatchCampaignBatch(database, provider, dispatch, { now = new D
     let accepted = 0;
     for (const delivery of deliveries) {
       const outcome = byParticipant.get(delivery.participantId);
+      if (found && (!outcome || outcome.accepted) && ['SENT', 'FAILED'].includes(delivery.status)) { accepted += 1; continue; }
       if (!outcome) {
         delivery.status = 'FAILED';
         delivery.error = (batchResult && batchResult.error) || '발송 업체의 답에서 이 사람의 결과를 찾지 못했습니다';

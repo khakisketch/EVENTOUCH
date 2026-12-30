@@ -36,7 +36,8 @@ before(async () => {
       if (refused && !refused.after) return answer(refused.status, refused.body || {});
       const [, , , , id, action] = url.pathname.split('/');
       let result;
-      if (req.method === 'GET' && !id) return answer(200, { templateList: supplier, nextKey: null });
+      const inChannel = url.searchParams.get('channelId');
+      if (req.method === 'GET' && !id) return answer(200, { templateList: supplier.filter((t) => !inChannel || t.channelId === inChannel), nextKey: null });
       if (req.method === 'POST') { result = { ...body, templateId: `KA01TP${supplier.length + 1}`, status: 'PENDING', comments: [] }; supplier.push(result); }
       else {
         result = supplier.find((t) => t.templateId === id);
@@ -198,6 +199,69 @@ test('an approved wording is changed through a second one that takes its place o
   assert.equal((await run('template.archive', { id: old.id, archived: false, expectedVersion: old.version })).status, 200, 'and can be switched on again');
   await run('template.review-check', { id: revision.id });
   assert.equal((await stored(approved.id)).archived, false, 'a later look does not switch it off a second time');
+});
+
+test('with another KakaoTalk channel connected, an approval is asked for again there and what was booked follows it (2026-12-30)', async () => {
+  const ownerId = `review-owner-${suffix}`, otherId = `review-other-${suffix}`;
+  await h.insertAccount(api.database, { orgId: h.LEGACY_ORG, id: ownerId, role: 'AGENCY', name: '합성 소유자', email: `${ownerId}@example.test` });
+  const owner = await h.sessionCookie(api, ownerId);
+  const connect = (method, body) => h.requestJson(api.baseUrl, '/api/messaging-connection', { cookie: owner, method, body });
+  const seen = async (id, event = eventId) => {
+    const { state } = (await h.requestJson(api.baseUrl, `/api/events/${event}/bootstrap?messageRecipientReview=1`, { cookie: owner })).json;
+    return { template: state.workspaces[event].templates.find((t) => t.id === id), blocked: state.messageSchedule.blocked };
+  };
+  const template = await draft(); await request(template); supplier[0].status = 'APPROVED';
+  await run('template.review-check', { id: template.id });
+  const message = { ids: ['person'], channel: 'ALIMTALK', templateId: template.id, title: '안내', body: template.body, smsFallback: false };
+  const booked = await run('message.create', { ...message, scheduled: new Date(Date.now() + 86400000).toISOString() });
+  assert.equal(booked.status, 201, JSON.stringify(booked.json));
+  // Approved and booked before the channel was kept with them, and copied into another event.
+  await api.database.query(`UPDATE event_workspaces SET payload = replace(payload::text, '"kakaoChannel"', '"earlier"')::jsonb WHERE event_id = $1`, [eventId]);
+  const copy = await stored(template.id);
+  await h.insertEvent(api.database, { orgId: h.LEGACY_ORG, id: otherId, slug: otherId, payload: { id: otherId, slug: otherId, name: '다른 행사', stage: 'LIVE', features: [] }, workspace: { participants: [], templates: [copy], messages: [] } });
+  assert.equal((await seen(template.id)).template.solapiTemplateId, 'KA01TP1');
+
+  const typed = { apiKey: 'OTHERACCOUNT0001', apiSecret: 'OTHERSECRET00001', sender: '0299998888', kakaoPfId: 'PF-other' };
+  const changed = await connect('PUT', typed);
+  assert.equal(changed.status, 200, JSON.stringify(changed.json));
+  try {
+    const now = await seen(template.id);
+    assert.deepEqual([now.template.solapiTemplateId, now.template.review.status], [null, 'CHANNEL_CHANGED']);
+    assert.deepEqual(now.blocked.map((row) => [row.id, row.reason]), [[booked.json.message.id, 'ALIMTALK_CHANNEL_CHANGED']]);
+    const refused = await run('message.create', message);
+    assert.deepEqual([refused.status, refused.json.code, refused.json.field], [409, 'ALIMTALK_CHANNEL_CHANGED', 'templateId']);
+
+    assert.equal((await request(now.template)).json.template.review.status, 'INSPECTING');
+    assert.deepEqual(supplier.map((t) => t.channelId), ['synthetic-channel', 'PF-other'], 'registered on the channel that is connected now');
+    supplier[1].status = 'APPROVED';
+    assert.equal((await run('template.review-check', { id: template.id })).json.template.solapiTemplateId, 'KA01TP2');
+    const after = await seen(template.id);
+    assert.deepEqual([after.template.solapiTemplateId, after.blocked], ['KA01TP2', []], 'the booked message goes out with the new approval');
+    const waiting = (await api.database.query('SELECT payload FROM event_workspaces WHERE event_id=$1', [eventId])).rows[0].payload.messages.find((m) => m.id === booked.json.message.id);
+    assert.equal(waiting.solapiTemplateId, 'KA01TP2');
+
+    // The copy in the other event finds the same registration; a copy that was changed does not.
+    const there = (await seen(template.id, otherId)).template;
+    assert.equal(there.review.status, 'CHANNEL_CHANGED');
+    const elsewhere = (command, payload) => h.requestJson(api.baseUrl, `/api/events/${otherId}/commands`, { cookie: owner, method: 'POST', body: { commandId: crypto.randomUUID(), command, payload } });
+    const found = await elsewhere('template.review-request', { id: there.id, expectedVersion: there.version });
+    assert.equal(found.json.template.solapiTemplateId, 'KA01TP2', JSON.stringify(found.json));
+    assert.equal(supplier.length, 2);
+  } finally {
+    assert.equal((await connect('DELETE')).status, 200);
+  }
+  // Back on the first channel the wording is still registered there, so asking finds it.
+  const back = (await seen(template.id)).template;
+  assert.equal(back.review.status, 'CHANNEL_CHANGED');
+  const edited = await run('template.save', { ...back, body: '{{이름}}님, 바뀐 안내입니다.', solapiTemplateId: '', expectedVersion: back.version });
+  assert.equal(edited.status, 200, 'and it may be changed first');
+  assert.equal((await request(edited.json.template)).json.template.review.status, 'INSPECTING');
+  assert.equal(supplier.length, 3, 'changed wording is never taken for the approved one');
+  assert.equal((await seen(template.id, otherId)).template.review.status, 'CHANNEL_CHANGED');
+
+  const log = (await api.database.query("SELECT value FROM service_settings WHERE key = 'messaging-log'")).rows[0].value;
+  assert.deepEqual(log.map((row) => [row.action, row.by, row.apiKeyEnd, row.senderEnd]), [['remove', ownerId, 'etic', '2222'], ['save', ownerId, '0001', '8888']]);
+  assert.doesNotMatch(JSON.stringify(log), /OTHERSECRET|OTHERACCOUNT|0299998888|PF-other/, 'who and when, never the values');
 });
 
 test('a field the operator names is asked for on every send and cannot stand for a person or a link', async () => {

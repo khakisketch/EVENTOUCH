@@ -137,6 +137,7 @@ function saveTemplate(ctx, input) {
   // A basic message is stored the first time it is changed; until then its version is 0.
   const stored = ctx.workspace.templates.find((item) => item.id === id);
   const old = stored || basicTemplateRecord(id);
+  if (stored) alimtalkReview.settleChannel(stored, ctx.messaging?.alimtalkChannel);
   if (old?.deleted === true) throw ctx.fail(409, '지운 템플릿입니다. 새 템플릿으로 저장하세요', 'id');
   if (old && old.archived === true) throw ctx.fail(409, '꺼 둔 템플릿은 켠 뒤 고치세요', 'id');
   if (input.expectedVersion !== undefined) {
@@ -161,6 +162,8 @@ function saveTemplate(ctx, input) {
   // An alimtalk template may be saved before it is approved: the operator writes it here and asks Kakao to review
   // it (server/alimtalk-review.js). Sending still requires solapiTemplateId, so an unapproved one never goes out.
   if (channel === 'ALIMTALK') template.category = alimtalkReview.category(ctx.clean(input.category, 12) || old?.category);
+  // An id typed in by hand was approved for the channel that is connected now.
+  if (template.solapiTemplateId && template.solapiTemplateId !== old?.solapiTemplateId && ctx.messaging?.alimtalkChannel) template.kakaoChannel = ctx.messaging.alimtalkChannel;
   // Omitted keeps the stored buttons; only an alimtalk has any.
   template.buttons = channel !== 'ALIMTALK' ? [] : input.buttons === undefined ? list(old?.buttons) : alimtalkButtons.normalizeButtons(ctx, input.buttons);
   if (old?.review && alimtalkReview.LOCKED.has(old.review.status) &&
@@ -210,7 +213,7 @@ function archiveTemplate(ctx, input) {
   template.archived = input.archived;
   template.version = version + 1;
   if (!stored) ctx.workspace.templates = [...list(ctx.workspace.templates), template];
-  return { body: { template } };
+  return { body: { template: alimtalkReview.forChannel(template, ctx.messaging?.alimtalkChannel) } };
 }
 
 // Owner 2026-12-28: 「삭제」 takes a template out of this event's list for good. The whole record stays as a marked row:
@@ -303,13 +306,16 @@ function validateTemplateVariables(ctx, body, { ownFields = false } = {}) {
   if (own.length > FIELD_LIMIT) throw ctx.fail(400, `직접 채울 칸은 ${FIELD_LIMIT}개까지 만들 수 있습니다`, 'body');
 }
 
+const MMS_MAX_WIDTH = 1500;
+const MMS_MAX_HEIGHT = 1440;
+
 async function requireMmsImage(ctx, fileId) {
   const id = ctx.clean(fileId, 160);
   if (!id) throw ctx.fail(400, 'MMS는 JPG 이미지(200KB 이하)를 첨부해야 합니다', 'imageFileId');
   let rows = [];
   try {
     const result = await ctx.client.query(
-      'SELECT id, original_name, content_type, size_bytes FROM stored_files WHERE id = $1 AND event_id = $2',
+      'SELECT id, original_name, content_type, size_bytes, width_px, height_px FROM stored_files WHERE id = $1 AND event_id = $2',
       [id, ctx.event.id]
     );
     rows = (result && result.rows) || [];
@@ -323,6 +329,10 @@ async function requireMmsImage(ctx, fileId) {
   }
   if (Number(row.size_bytes) > 200 * 1024) {
     throw ctx.fail(400, 'MMS 이미지는 JPG 200KB 이하만 가능합니다', 'imageFileId');
+  }
+  // 화면이 이 크기로 줄여 올린다. 더 큰 사진은 통신사가 받지 않아, 보낸 뒤에야 모두 실패한다.
+  if (Number(row.width_px) > MMS_MAX_WIDTH || Number(row.height_px) > MMS_MAX_HEIGHT) {
+    throw ctx.fail(400, '사진이 문자로 보내기에는 큽니다. 사진을 다시 골라 주세요', 'imageFileId');
   }
   return {
     fileId: String(row.id),
@@ -497,12 +507,13 @@ function smsCharacterGuard(message, workspace, { event, providerKind } = {}) {
 // An alimtalk goes out through the organization's KakaoTalk channel, and Solapi is often connected without one.
 // Without this the campaign was recorded as sent and then refused for every recipient (owner 2026-12-30).
 // Only Solapi reports whether it has a channel; other connections answer for themselves after the send.
-function alimtalkChannelGuard(message, { providerKind, alimtalkReady } = {}) {
-  return providerKind === 'solapi' && alimtalkReady !== true && message && message.simulate !== true &&
-    String(message.channel || '').toUpperCase() === 'ALIMTALK' ? { reason: 'ALIMTALK_NOT_CONNECTED', missing: 0 } : null;
+function alimtalkChannelGuard(message, { providerKind, alimtalkReady, alimtalkChannel } = {}) {
+  if (providerKind !== 'solapi' || !message || message.simulate === true || String(message.channel || '').toUpperCase() !== 'ALIMTALK') return null;
+  if (alimtalkReady !== true) return { reason: 'ALIMTALK_NOT_CONNECTED', missing: 0 };
+  return alimtalkReview.channelMoved(message, alimtalkChannel) ? { reason: 'ALIMTALK_CHANNEL_CHANGED', missing: 0 } : null;
 }
 /** What the guards need to know about the connection this command would send through. */
-const connectionOf = (ctx) => ({ providerKind: ctx.messaging?.provider, alimtalkReady: ctx.messaging?.alimtalkReady });
+const connectionOf = (ctx) => ({ providerKind: ctx.messaging?.provider, alimtalkReady: ctx.messaging?.alimtalkReady, alimtalkChannel: ctx.messaging?.alimtalkChannel });
 
 async function createMessage(ctx, input) {
   const ids = Array.isArray(input.ids) ? input.ids.map((id) => ctx.clean(id, 120)) : [];
@@ -590,7 +601,7 @@ async function createMessage(ctx, input) {
   }
   const simulated = input.simulate === true;
   if (!simulated) {
-    assertDispatchGuard(ctx, alimtalkChannelGuard({ channel }, connectionOf(ctx)));
+    assertDispatchGuard(ctx, alimtalkChannelGuard({ channel, kakaoChannel: boundTemplate?.kakaoChannel }, connectionOf(ctx)));
     assertDispatchGuard(ctx, ticketLinkGuard({ body, buttons, recipientSnapshot: recipients }, ctx.workspace));
   }
   const scheduleMode = input.scheduleMode === undefined ? 'MANUAL' : ctx.clean(input.scheduleMode, 16).toUpperCase();
@@ -625,6 +636,7 @@ async function createMessage(ctx, input) {
     simulate: simulated,
     templateId,
     solapiTemplateId: boundTemplate ? boundTemplate.solapiTemplateId : null,
+    ...(channel === 'ALIMTALK' && (boundTemplate.kakaoChannel || ctx.messaging?.alimtalkChannel) ? { kakaoChannel: boundTemplate.kakaoChannel || ctx.messaging.alimtalkChannel } : {}),
     ...(image ? { image } : {}),
     at: ctx.now,
     cost: null,
@@ -773,17 +785,17 @@ function recordProviderCheck(ctx, input) {
 // guard added or tightened here applies to both and cannot drift between a
 // hand tap and an automatic run. Returns null when the campaign may proceed,
 // otherwise { reason, missing } with one of:
-//   NOT_DUE / INVALID_SCHEDULE / ALIMTALK_NOT_CONNECTED / RECIPIENT_CHANGED / NO_PUBLIC_ORIGIN / LUCKY_NUMBER_MISSING
+//   NOT_DUE / INVALID_SCHEDULE / ALIMTALK_NOT_CONNECTED / ALIMTALK_CHANNEL_CHANGED / RECIPIENT_CHANGED / NO_PUBLIC_ORIGIN / LUCKY_NUMBER_MISSING
 // Status handling (SCHEDULED vs NEEDS_CONNECTION) and simulate marking stay
 // with each caller: their semantics legitimately differ.
-function dueScheduleGuards(message, workspace, { now = Date.now(), origin, event, providerKind, alimtalkReady } = {}) {
+function dueScheduleGuards(message, workspace, { now = Date.now(), origin, event, providerKind, alimtalkReady, alimtalkChannel } = {}) {
   const at = Number(now) || Date.now();
   const scheduled = message && message.scheduled ? explicitScheduleInstant(message.scheduled) : NaN;
   // An older reservation can also be NEEDS_CONNECTION after a failed
   // dispatch. Its retained scheduled value must not bypass this check.
   if (message && (message.status === 'SCHEDULED' || message.scheduled) && !Number.isFinite(scheduled)) return { reason: 'INVALID_SCHEDULE', missing: 0 };
   if (Number.isFinite(scheduled) && scheduled > at) return { reason: 'NOT_DUE', missing: 0 };
-  const noChannel = alimtalkChannelGuard(message, { providerKind, alimtalkReady });
+  const noChannel = alimtalkChannelGuard(message, { providerKind, alimtalkReady, alimtalkChannel });
   if (noChannel) return noChannel;
   const changed = message ? messageRecipientChangeCount(message, workspace) : 0;
   // When a changed personalized value also cannot be sent by the provider,
@@ -818,6 +830,9 @@ function assertDispatchGuard(ctx, guard) {
   if (guard.reason === 'INVALID_SCHEDULE') throw ctx.fail(409, '예약 시각을 확인할 수 없습니다. 예약을 취소하고 다시 등록하세요');
   if (guard.reason === 'ALIMTALK_NOT_CONNECTED') {
     throw ctx.fail(409, '카카오 채널이 연결되지 않아 알림톡을 보낼 수 없습니다. 「팀·권한」의 「연동·활동」에서 카카오 채널을 연결하세요', 'channel', 'ALIMTALK_NOT_CONNECTED');
+  }
+  if (guard.reason === 'ALIMTALK_CHANNEL_CHANGED') {
+    throw ctx.fail(409, '카카오 채널이 바뀌어 이 문구는 승인을 다시 받아야 합니다. 「템플릿 설정」에서 승인을 요청하세요', 'templateId', 'ALIMTALK_CHANNEL_CHANGED');
   }
   if (guard.reason === 'RECIPIENT_CHANGED') {
     throw ctx.fail(409, '받는 사람의 이름·참가 상태·그룹·연락처가 달라졌거나 확인할 수 없습니다. 이 예약을 취소하고 받는 사람을 다시 고르세요', 'recipientChange');

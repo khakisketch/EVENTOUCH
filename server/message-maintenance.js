@@ -45,9 +45,9 @@
 // runMessageMaintenance(database, activeProvider(), { enabled, autoSendDue })
 // from a scheduler. server/server.js, env, and docs stay untouched here.
 
-const { drainMessageOutbox, recordDispatchRequest } = require('./message-outbox');
+const { drainMessageOutbox, recordDispatchRequest, LATE_LIMIT_MS } = require('./message-outbox');
 const { resolveDelivery } = require('./messaging');
-const { materializeAutoNotices } = require('./auto-notify');
+const { materializeAutoNotices, readdress } = require('./auto-notify');
 // Pre-send guards are owned by the command path (server/commands/
 // content-results.js): the worker reuses dueScheduleGuards verbatim so an
 // automatic run can never accept a campaign the operator's own retry would
@@ -55,7 +55,6 @@ const { materializeAutoNotices } = require('./auto-notify');
 const { dueScheduleGuards, explicitScheduleInstant } = require('./commands/content-results');
 
 const DEFAULT_BATCH_LIMIT = 50;
-const LATE_LIMIT_MS = 60 * 60 * 1000;
 
 function flagOn(value) {
   return String(value == null ? '' : value).trim() === '1';
@@ -118,7 +117,7 @@ function foreignOrgSkipped(eventId, messageId, reason) {
 // rows, one event transaction at a time. Guards are shared with
 // message.retry (dueScheduleGuards in server/commands/content-results.js),
 // not mirrored.
-async function enqueueDueScheduled(database, { now, limit, eventIds, cursor, providerKind, alimtalkReady } = {}) {
+async function enqueueDueScheduled(database, { now, limit, eventIds, cursor, providerKind, alimtalkReady, alimtalkChannel } = {}) {
   const explicit = Array.isArray(eventIds) && eventIds.length;
   const batchLimit = Math.max(1, Math.min(Number(limit) || DEFAULT_BATCH_LIMIT, 500));
   const afterId = !explicit && cursor && typeof cursor.afterId === 'string' ? cursor.afterId : '';
@@ -160,7 +159,8 @@ async function enqueueDueScheduled(database, { now, limit, eventIds, cursor, pro
         // (EVENTOUCH_PUBLIC_URL is the shared front origin for all orgs;
         // only the provider credentials are legacy-bound.)
         const event = typeof locked.rows[0].event_payload === 'string' ? JSON.parse(locked.rows[0].event_payload) : locked.rows[0].event_payload;
-        let guard = dueScheduleGuards(message, workspace, { now: Date.parse(now), event, providerKind, alimtalkReady });
+        readdress(message, workspace, now);
+        let guard = dueScheduleGuards(message, workspace, { now: Date.parse(now), event, providerKind, alimtalkReady, alimtalkChannel });
         if (guard && guard.reason === 'NOT_DUE') continue;
         if (!guard && Date.parse(now) - explicitScheduleInstant(message.scheduled) > LATE_LIMIT_MS) guard = { reason: 'TOO_LATE' };
         if (String(event?.stage || '').toUpperCase() === 'ARCHIVED') guard = { reason: 'EVENT_ARCHIVED' };
@@ -196,7 +196,7 @@ async function enqueueDueScheduled(database, { now, limit, eventIds, cursor, pro
           eventId: String(eventId),
           maintenance: true,
         });
-        await recordDispatchRequest(client, eventId, message.id);
+        await recordDispatchRequest(client, eventId, message.id, { due: new Date(explicitScheduleInstant(message.scheduled)).toISOString() });
         made += 1;
       }
       if (!made) return { enqueued: 0, duePending: pending, skipped };
@@ -271,8 +271,9 @@ async function runMessageMaintenance(database, provider, options = {}) {
   let autoNotices = null;
   if (autoSendDue) {
     // 자동 안내 규칙이 켜진 행사에서 즉시 실행 예약(AUTO)을 만든다. 발송은 바로 아래 같은 경로가 한다.
-    autoNotices = await materializeAutoNotices(database, { now, limit, providerKind: provider?.state?.provider });
-    const queued = await enqueueDueScheduled(database, { now, limit, eventIds: options.eventIds, cursor: options.cursor, providerKind: provider?.state?.provider, alimtalkReady: provider?.state?.alimtalkReady });
+    autoNotices = await materializeAutoNotices(database, { now, providerKind: provider?.state?.provider });
+    const queued = await enqueueDueScheduled(database, { now, limit, eventIds: options.eventIds, cursor: options.cursor, providerKind: provider?.state?.provider,
+      alimtalkReady: provider?.state?.alimtalkReady, alimtalkChannel: provider?.state?.alimtalkChannel });
     enqueued = queued.enqueued;
     duePending = queued.duePending;
     skippedDue = queued.skippedDue;

@@ -26,7 +26,7 @@ import styles from "./sent-history.module.css";
 
 const PAGE = 10;
 const AGAIN = "같은 요청 다시 시도";
-const NOTE_LINK: Record<NonNullable<SentNote["link"]>, string> = { tickets: "티켓을 확인할 참가자 보기", roster: "참가자 명단 보기", connect: "카카오 채널 연결하기" };
+const NOTE_LINK: Record<NonNullable<SentNote["link"]>, string> = { tickets: "티켓을 확인할 참가자 보기", roster: "참가자 명단 보기", connect: "카카오 채널 연결하기", templates: "「템플릿 설정」 열기" };
 
 export type SentAsk = { title: string; summary: ReactNode; confirmLabel: string; cancelLabel?: string; danger?: boolean; busy: boolean };
 export type SentEdit = "who" | "when" | "fallback" | "fix";
@@ -139,7 +139,7 @@ export default function SentDetail({ campaign, eventId, event, everyone, input, 
       {notes.length ? (
         <ul className={styles.notes}>
           {notes.map((note) => (
-            <li key={note.key}>{note.text}{note.link ? <> <ProductLink className={styles.link} href={note.link === "connect" ? "/console/team#team-operations" : `/console/events/${encodeURIComponent(eventId)}/participants${note.link === "tickets" ? "?ticket=review" : ""}`}>{NOTE_LINK[note.link]}</ProductLink></> : null}</li>
+            <li key={note.key}>{note.text}{note.link ? <> <ProductLink className={styles.link} href={note.link === "connect" ? "/console/team#team-operations" : note.link === "templates" ? `/console/events/${encodeURIComponent(eventId)}/messages/templates` : `/console/events/${encodeURIComponent(eventId)}/participants${note.link === "tickets" ? "?ticket=review" : ""}`}>{NOTE_LINK[note.link]}</ProductLink></> : null}</li>
           ))}
         </ul>
       ) : null}

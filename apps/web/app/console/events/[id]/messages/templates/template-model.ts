@@ -87,8 +87,8 @@ export function templateNow(template: Template, templates: readonly Template[]):
   const original = waitingChange(template) ? templates.find((item) => item.id === template.replaces) : undefined;
   const then = original ? `승인되면 〈${original.name}〉 문구가 이 문구로 바뀝니다.` : "승인되면 보낼 수 있습니다.";
   if (!review.canCheck) {
-    const refused = template.review?.status === "REJECTED", failed = template.review?.status === "FAILED";
-    return { main: refused ? "edit" : "ask", sub: refused ? "카카오가 승인하지 않았습니다. 고친 뒤 다시 요청해 주세요." : failed ? "승인을 요청하지 못했습니다. 다시 요청해 주세요." : `카카오에 승인을 요청해 주세요. ${then}`, reason: refused || failed ? template.review?.reason ?? "" : "" };
+    const refused = template.review?.status === "REJECTED", failed = template.review?.status === "FAILED", moved = template.review?.status === "CHANNEL_CHANGED";
+    return { main: refused ? "edit" : "ask", sub: refused ? "카카오가 승인하지 않았습니다. 고친 뒤 다시 요청해 주세요." : failed ? "승인을 요청하지 못했습니다. 다시 요청해 주세요." : moved ? `카카오 채널이 바뀌어 승인을 다시 받아야 합니다. ${then}` : `카카오에 승인을 요청해 주세요. ${then}`, reason: refused || failed ? template.review?.reason ?? "" : "" };
   }
   const asked = whenWords(template.review?.requestedAt ?? "");
   return { main: "check", sub: `${asked ? `${asked}에 요청해 ` : ""}카카오가 확인하는 중입니다. ${then}`, reason: "" };

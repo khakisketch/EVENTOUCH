@@ -74,6 +74,7 @@ type Campaign = {
   alimtalkUnsupported: boolean;
   /** 카카오 채널이 연결되지 않아 서버가 보내기 전에 멈췄다. */
   alimtalkChannelMissing: boolean;
+  /** 업체에 넘기기 직전에 서버가 스스로 멈춘 이유(server/message-outbox.js). 없으면 빈 글자. */ stopReason: string;
   mmsUnsupported: boolean;
   personalizedTextTooLongCount: number;
   smsTextProblemCount: number;
@@ -398,6 +399,8 @@ function alimtalkReviewView(template: Pick<Template, "solapiTemplateId" | "revie
     case "UNCONFIRMED": return { label: "승인 요청 확인 중", tone: "info", canRequest: false, canCheck: true, locked: true };
     case "REJECTED": return { label: "승인 거절됨", tone: "danger", canRequest: true, canCheck: false, locked: false };
     case "FAILED": return { label: "승인 요청 안 됨", tone: "danger", canRequest: true, canCheck: false, locked: false };
+    // 다른 카카오 채널에서 받은 승인은 쓸 수 없다(server alimtalk-review forChannel).
+    case "CHANNEL_CHANGED": return { label: "다시 승인 필요", tone: "neutral", canRequest: true, canCheck: false, locked: false };
     default: return { label: "승인 요청 전", tone: "neutral", canRequest: true, canCheck: false, locked: false };
   }
 }
@@ -502,6 +505,7 @@ function parseCampaign(value: unknown): Campaign | null {
     alimtalkUnsupported: item.alimtalkUnsupported === true,
     alimtalkChannelMissing: item.alimtalkChannelMissing === true || refusedWithoutChannel(text(item.channel), text(item.status), deliveries),
     mmsUnsupported: item.mmsUnsupported === true,
+    stopReason: text(item.dispatchBlockedReason),
     personalizedTextTooLongCount: Number.isSafeInteger(item.personalizedTextTooLongCount) && Number(item.personalizedTextTooLongCount) > 0 ? Number(item.personalizedTextTooLongCount) : 0,
     smsTextProblemCount: Number.isSafeInteger(item.smsTextProblemCount) && Number(item.smsTextProblemCount) > 0 ? Number(item.smsTextProblemCount) : 0,
     smsTextProblemField: text(item.smsTextProblemField),

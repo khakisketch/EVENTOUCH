@@ -10,6 +10,7 @@ const path = require('node:path');
 const h = require('./helpers/postgres-api-server.cjs');
 const { createMessagingConnection, KEY_FILE } = require('../server/messaging-connection');
 const { createSolapiProvider } = require('../server/messaging-solapi');
+const { emptyWorkspace } = require('../server/state');
 const test = h.databaseUrl ? nodeTest : (name, fn) => nodeTest(name, { skip: 'isolated PostgreSQL required' }, fn);
 
 const KEY = 'TYPEDKEY00000001', SECRET = 'TYPEDSECRET000000000000000000001';
@@ -160,6 +161,24 @@ test('typed in, checked, kept encrypted and used at once; a restart reads it aga
   assert.equal((await h.requestJson(api.baseUrl, '/api/health')).json.messaging, false);
   await restarted.load();
   assert.equal(restarted.provider.state.sender, '0299999999', 'back to the server file');
+});
+
+test('a channel typed in after the saved connection became unreadable still leaves the old channel’s approvals behind', async () => {
+  channels = ['PFchannel1', 'PFchannel2'].map((channelId) => ({ channelId, channelName: channelId, searchId: '@synthetic' }));
+  assert.equal((await call('PUT', input())).status, 200);
+  const eventId = `conn-event-${suffix}`, keyFile = path.join(storageDir, KEY_FILE);
+  await h.insertEvent(api.database, { orgId: h.LEGACY_ORG, id: eventId, slug: eventId, payload: { id: eventId, slug: eventId, name: '합성 행사', date: '2099-01-01', stage: 'READY', features: [] },
+    workspace: { ...emptyWorkspace(), templates: [{ id: 't1', name: '입장 안내', channel: 'ALIMTALK', body: '본문', solapiTemplateId: 'KA01', review: { status: 'APPROVED' }, version: 1 }] } });
+  const seen = async () => (await h.requestJson(api.baseUrl, `/api/events/${eventId}/bootstrap?messageRecipientReview=1`, { cookie: cookies.owner })).json.state.workspaces[eventId].templates[0].review.status;
+  assert.equal(await seen(), 'APPROVED');
+
+  // The key file is lost, and the stored value is not the one this server opened.
+  fs.renameSync(keyFile, `${keyFile}.lost`);
+  await api.database.query(`UPDATE service_settings SET value = value || '{"v":2}'::jsonb WHERE jsonb_typeof(value) = 'object'`);
+  assert.equal((await call('GET')).json.connection.source, 'UNREADABLE');
+  assert.deepEqual([(await call('PUT', input({ kakaoPfId: 'PFchannel2' }))).status, await seen()], [200, 'CHANNEL_CHANGED']);
+  assert.deepEqual([(await call('PUT', input())).status, await seen()], [200, 'APPROVED'], 'back on the first channel its approval counts again');
+  assert.equal((await call('DELETE')).status, 200);
 });
 
 test('the supplier not answering is not a wrong key', async () => {

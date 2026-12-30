@@ -49,6 +49,8 @@ test('창에서 지금 할 일은 하나다: 보내기, 승인 확인, 승인 �
   assert.match(now(CHANGE).sub, /에 요청해 카카오가 확인하는 중입니다\. 승인되면 〈approved〉 문구가 이 문구로 바뀝니다\.$/);
   assert.deepEqual([now(REFUSED).sub, now(REFUSED).reason], ['카카오가 승인하지 않았습니다. 고친 뒤 다시 요청해 주세요.', '광고 문구가 있습니다.']);
   assert.match(now(NEW).sub, /승인을 요청해 주세요\. 승인되면 보낼 수 있습니다/);
+  const moved = { ...APPROVED, id: 'moved', solapiTemplateId: null, review: { status: 'CHANNEL_CHANGED', reason: null } };
+  assert.deepEqual([now(moved).main, now(moved).sub], ['ask', '카카오 채널이 바뀌어 승인을 다시 받아야 합니다. 승인되면 보낼 수 있습니다.'], '다른 채널에서 받은 승인은 다시 받는다');
   assert.match(now(OFF).sub, /켜면 고치거나 보낼 수 있습니다/);
 });
 
@@ -142,18 +144,28 @@ test('보낼 수 없는 문구는 저장하기 전에 말한다', () => {
 
 test('자동 안내: 언제 보내는지, 바뀐 것만 저장, 켜기 전에 하는 말', () => {
   const people = [{ id: 'a', name: '가', status: 'APPROVED' }, { id: 'b', name: '나', status: 'PENDING' }];
-  const messages = [{ status: 'SCHEDULED', title: '전날 안내' }, { status: 'SCHEDULED', title: '전날 안내 (자동)' }, { status: 'SENT', title: '전날 안내' }];
+  const messages = [{ status: 'SCHEDULED', title: '전날 안내' }, { status: 'SCHEDULED', title: '전날 안내', autoNotice: { kind: 'reminder' } }, { status: 'SENT', title: '전날 안내' }];
   const read = auto.autoFactsOf({ name: '데브콘', date: '2027-01-01' }, { participants: people, messages, autoNotify: { rules: { reminder: { enabled: true, body: '내일 만나요', days: 1, time: '18:00', issue: '' } } } });
   assert.deepEqual([read.people, read.booked, read.rules.confirmed.enabled, read.rules.reminder.body], [1, 1, false, '내일 만나요']);
-  assert.equal(auto.whenText('reminder', read.rules.reminder, '2027-01-01'), '행사 하루 전 오후 6:00 (12월 31일)', '해가 바뀌어도 달력 날짜다');
+  assert.equal(auto.whenText('reminder', read.rules.reminder, '2027-01-01'), '행사 하루 전 오후 6:00 (12월\u00a031일)', '해가 바뀌어도 달력 날짜다');
   assert.equal(auto.whenText('confirmed', read.rules.confirmed, '2027-01-01'), '참가가 확정되면 바로');
   assert.deepEqual(plain(auto.autoCalls('reminder', read.rules.reminder, { days: 1 })), []);
   assert.deepEqual(plain(auto.autoCalls('reminder', read.rules.reminder, { days: 3 })), [{ command: 'autoNotify.save', payload: { rule: 'reminder', enabled: true, body: '내일 만나요', days: 3, time: '18:00' } }]);
   assert.equal('days' in auto.autoCalls('confirmed', read.rules.confirmed, { enabled: true })[0].payload, false, '참가 확정 안내에는 날이 없다');
-  const words = auto.turnOnWords('reminder', { ...read, rules: { ...read.rules, reminder: { ...read.rules.reminder, enabled: false, issue: 'SMS_CHARSET_UNSUPPORTED' } } }, true);
+  const moment = Date.parse('2026-12-31T18:00:00+09:00'), before = moment - 1000;
+  const words = auto.turnOnWords('reminder', { ...read, rules: { ...read.rules, reminder: { ...read.rules.reminder, enabled: false, issue: 'SMS_CHARSET_UNSUPPORTED' } } }, true, before);
   assert.match(words.sub, /참가 확정자 모두에게 문자를 보냅니다\. 지금은 1명입니다/);
   assert.equal(words.notes.length, 3);
   assert.match(auto.turnOnWords('confirmed', read, false).notes.join(), /켜 두어도 나가지 않습니다/);
+  // 서버는 지난 때로 거슬러 보내지 않는다: 보낸다고 말하지 않고, 켜 둔 채 때를 놓친 것은 줄에 남긴다.
+  assert.match(auto.turnOnWords('reminder', read, true, moment + 60000).sub, /이미 지나서 켜 두어도 나가지 않습니다: 행사 하루 전 오후 6:00 \(12월\u00a031일\)/);
+  assert.match(auto.turnOnWords('confirmed', read, true, moment + 60000).sub, /확정되는 사람에게 바로/);
+  const late = moment + 31 * 60000;
+  assert.equal(auto.missedWord('reminder', read, moment + 60000), '', '서버가 아직 만들고 있을 수 있다');
+  assert.equal(auto.missedWord('reminder', read, late), '정한 때가 지나 보내지 않았습니다.');
+  assert.equal(auto.missedWord('reminder', { ...read, sent: [moment] }, late), '', '이미 나갔다');
+  assert.equal(auto.missedWord('reminder', { ...read, event: { ...read.event, date: '' } }, late), '');
+  assert.equal(auto.missedWord('confirmed', read, late), '');
 });
 
 test('서버가 저절로 끈 자동 안내는 까닭과 함께 남아 보이고, 켠 적이 없으면 자리를 차지하지 않는다', async () => {

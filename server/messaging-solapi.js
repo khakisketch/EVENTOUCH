@@ -82,11 +82,18 @@ function providerConfig(env = process.env) {
   };
 }
 
+// Which KakaoTalk channel is connected, without naming it: Kakao approves a template for one channel, so approvals and
+// reservations keep this mark (server/alimtalk-review.js).
+function channelMark(config) {
+  return config.kakaoReady ? crypto.createHash('sha256').update(config.kakaoPfId).digest('hex').slice(0, 16) : null;
+}
+
 function messagingStateFromConfig(config) {
   return {
     connected: config.configured,
     sender: config.configured ? config.sender : null,
     alimtalkReady: config.kakaoReady,
+    alimtalkChannel: channelMark(config),
     provider: config.configured ? 'solapi' : null,
   };
 }
@@ -550,6 +557,7 @@ function interpretStatus(entry) {
 module.exports = {
   createSolapiProvider,
   providerConfig,
+  channelMark,
   messagingState,
   normalizePhone,
   messageBytes,

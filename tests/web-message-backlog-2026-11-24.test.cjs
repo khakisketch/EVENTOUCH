@@ -47,7 +47,7 @@ test('M6: the two reminder paths warn about each other', () => {
   // 손으로 예약한 전날 안내가 있으면, 자동 안내를 켜기 전에 두 번 갈 수 있다고 말한다. 자동으로 만든 것과 이미 보낸 것은 세지 않는다.
   const auto = loadWebModule('app/console/events/[id]/messages/templates/auto-model.ts');
   const facts = auto.autoFactsOf({ name: '행사', date: '2026-12-31' }, { messages: [
-    { status: 'SCHEDULED', title: '전날 안내' }, { status: 'SCHEDULED', title: '전날 안내 (자동)' }, { status: 'SENT', title: '전날 안내' },
+    { status: 'SCHEDULED', title: '전날 안내' }, { status: 'SCHEDULED', title: '행사 전 안내', autoNotice: { kind: 'reminder' } }, { status: 'SCHEDULED', title: '전날 안내', autoNotice: { kind: 'reminder' } }, { status: 'SENT', title: '전날 안내' },
   ] });
   assert.equal(facts.booked, 1);
   assert.ok(auto.turnOnWords('reminder', facts, true).notes.some((note) => /직접 예약한 전날 안내가 1건 있어 같은 문자가 두 번 갈 수 있습니다/u.test(note)));

@@ -107,10 +107,18 @@ export function sentRow(campaign: Campaign, input: CampaignActionInput, everyone
   };
 }
 
+/** 업체에 넘기기 직전에 서버가 스스로 멈춘 이유. */
+const STOP_WORDS: Record<string, string> = {
+  TOO_LATE: "서버가 멈춘 사이 보낼 때를 놓쳤습니다",
+  EVENT_ARCHIVED: "보관한 행사에서는 보낼 수 없습니다",
+  DISPATCH_CHANGED: "보내는 사이에 보낼 내용이 바뀌었습니다",
+};
+
 /** 아무에게도 가지 못했고 이유가 모두 같으면 그 이유. 사람마다 다르거나 알 수 없으면 빈 글자: 그때는 이름 옆에 적는다. */
 export function oneReason(campaign: Campaign): string {
   if (campaign.status !== "FAILED") return "";
   if (campaign.alimtalkChannelMissing) return "카카오 채널이 연결되지 않았습니다";
+  if (STOP_WORDS[campaign.stopReason]) return STOP_WORDS[campaign.stopReason];
   if (stoppedBefore(campaign) || campaign.deliveries.some((delivery) => delivery.status !== "FAILED" || !(delivery.statusCode || delivery.error.trim()))) return "";
   const reasons = new Set(campaign.deliveries.map((delivery) => failureReasonLabel(delivery.statusCode, delivery.error)));
   return reasons.size === 1 ? [...reasons][0] : "";
@@ -147,7 +155,7 @@ export function pressedAnswer(campaign: Campaign): { text: string; ok: boolean }
 // ───────── 줄을 눌렀을 때의 창 ─────────
 
 /** 보내기 직전에 서버가 멈춰 아무에게도 나가지 않았다: 이때 사람별 실패는 통신사의 답이 아니다(server/message-outbox.js). */
-const stoppedBefore = (campaign: Campaign): boolean => campaign.status === "FAILED" && (campaign.alimtalkChannelMissing || campaign.alimtalkUnsupported || campaign.mmsUnsupported || campaign.recipientChangeCount > 0
+const stoppedBefore = (campaign: Campaign): boolean => campaign.status === "FAILED" && (campaign.alimtalkChannelMissing || campaign.stopReason !== "" || campaign.alimtalkUnsupported || campaign.mmsUnsupported || campaign.recipientChangeCount > 0
   || campaign.smsTextProblemCount > 0 || campaign.smsTextProblemUnknown || campaign.ticketLinkProblemCount > 0 || campaign.ticketLinkProblemUnknown);
 
 function resultLine(campaign: Campaign, nowMs: number): string {
@@ -200,7 +208,7 @@ export function sentStory(campaign: Campaign, input: { nowMs: number; blocked: B
   return campaign.deliveries.length ? resultLine(campaign, input.nowMs) : "";
 }
 
-export type SentNote = { key: string; text: string; /** 누를 곳. */ link?: "tickets" | "roster" | "connect" };
+export type SentNote = { key: string; text: string; /** 누를 곳. */ link?: "tickets" | "roster" | "connect" | "templates" };
 
 /** 지금 보낼 수 없는 이유(서버가 막은 것). */
 function blockedNote(campaign: Campaign, blocked: Blocked): SentNote {
@@ -211,6 +219,7 @@ function blockedNote(campaign: Campaign, blocked: Blocked): SentNote {
     switch (blocked.reason) {
       case "RECIPIENT_CHANGED": return `그사이 받는 사람의 이름·상태·그룹·연락처가 바뀌었거나 확인할 수 없습니다. ${again}`;
       case "ALIMTALK_NOT_CONNECTED": return "카카오 채널이 연결되지 않아 알림톡을 보낼 수 없습니다. 연결하면 보낼 수 있습니다.";
+      case "ALIMTALK_CHANNEL_CHANGED": return "카카오 채널이 바뀌어 이 문구는 승인을 다시 받아야 합니다. 승인되면 보낼 수 있습니다.";
       case "LUCKY_NUMBER_MISSING": return `${people(blocked.missing)}에게 럭키번호가 없습니다. 번호를 준 뒤 다시 확인해 주세요.`;
       case "TICKET_UNAVAILABLE": return `${people(blocked.missing)}의 티켓을 쓸 수 없습니다. 티켓을 확인한 뒤 보내 주세요.`;
       case "TICKET_RECIPIENTS_UNAVAILABLE": return `받는 사람의 티켓을 확인할 수 없습니다. ${again}`;
@@ -222,7 +231,7 @@ function blockedNote(campaign: Campaign, blocked: Blocked): SentNote {
       default: return "보내기 전에 확인할 것이 있습니다. 담당 운영자에게 알려 주세요.";
     }
   })();
-  const link = blocked.reason === "ALIMTALK_NOT_CONNECTED" ? "connect" as const : blocked.reason === "TICKET_UNAVAILABLE" || blocked.reason === "TICKET_RECIPIENTS_UNAVAILABLE" ? "tickets" as const : null;
+  const link = blocked.reason === "ALIMTALK_NOT_CONNECTED" ? "connect" as const : blocked.reason === "ALIMTALK_CHANNEL_CHANGED" ? "templates" as const : blocked.reason === "TICKET_UNAVAILABLE" || blocked.reason === "TICKET_RECIPIENTS_UNAVAILABLE" ? "tickets" as const : null;
   return { key: "blocked", text, ...(link ? { link } : {}) };
 }
 

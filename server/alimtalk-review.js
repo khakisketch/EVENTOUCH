@@ -7,6 +7,7 @@
 // supplier's template id stays in template.review until Kakao approves it: template.solapiTemplateId keeps meaning
 // "approved", which is what every send path already checks.
 
+const crypto = require('node:crypto');
 const { LEGACY_ORG_ID } = require('./tenancy');
 const { supplierButtons } = require('./alimtalk-buttons');
 
@@ -40,6 +41,32 @@ function sameWording(left, right) {
     JSON.stringify(supplierButtons(left.buttons)) === JSON.stringify(supplierButtons(right.buttons));
 }
 
+// Kakao approves wording for one KakaoTalk channel (channelMark in messaging-solapi.js). With another channel connected
+// that approval is worth nothing, so the template is asked for again there (2026-12-30: it stayed 「승인됨」 and every
+// send was refused). A record without the mark is from before it was kept; changing the connection marks those first.
+function channelMoved(record, channel) {
+  return Boolean(record?.kakaoChannel && channel && record.kakaoChannel !== channel);
+}
+
+/** The template as the connected channel knows it. */
+function forChannel(template, channel) {
+  return channelMoved(template, channel) ? { ...template, solapiTemplateId: null, review: { status: 'CHANNEL_CHANGED', reason: null } } : template;
+}
+
+/** Before a stored template is written or asked for: what another channel approved, refused or still reads is dropped. */
+function settleChannel(template, channel) {
+  if (!channelMoved(template, channel)) return;
+  Object.assign(template, { solapiTemplateId: null, review: null });
+  delete template.kakaoChannel;
+}
+
+// The same wording gets the same name at the supplier, so the copies of a template in several events are registered once,
+// and a changed copy is never mistaken for the one that was approved.
+function supplierNameOf(template) {
+  const wording = JSON.stringify([supplierText(template.body), category(template.category), supplierButtons(template.buttons)]);
+  return `${template.name.slice(0, 33)} ${template.id.slice(-12)} ${crypto.createHash('sha256').update(wording).digest('hex').slice(0, 6)}`;
+}
+
 function findTemplate(ctx, input) {
   const templates = Array.isArray(ctx.workspace.templates) ? ctx.workspace.templates : [];
   const template = templates.find((item) => item && item.id === ctx.clean(input.id, 120));
@@ -55,6 +82,7 @@ function requestReview(ctx, input) {
   const template = findTemplate(ctx, input);
   const version = Number.isSafeInteger(template.version) && template.version >= 0 ? template.version : 0;
   if (input.expectedVersion !== version) throw ctx.fail(409, '그사이 템플릿이 바뀌었습니다. 바뀐 내용을 보고 다시 눌러 주세요', 'expectedVersion');
+  settleChannel(template, ctx.messaging.alimtalkChannel);
   if (template.solapiTemplateId) throw ctx.fail(409, '이미 승인된 템플릿입니다', 'id');
   const old = template.review || null;
   if (old && old.status === 'INSPECTING') throw ctx.fail(409, '이미 승인을 요청했습니다. 결과가 나오면 저절로 표시됩니다', 'id');
@@ -62,10 +90,11 @@ function requestReview(ctx, input) {
   const content = supplierText(template.body);
   if (content.length > BODY_MAX) throw ctx.fail(400, '알림톡은 1,000자까지 쓸 수 있습니다', 'body');
   template.version = version + 1;
+  if (ctx.messaging.alimtalkChannel) template.kakaoChannel = ctx.messaging.alimtalkChannel;
   template.review = {
     // Pinned on the first request. It carries the template's own id, so a request whose answer was lost finds the
     // supplier's copy again instead of registering a second one.
-    supplierName: old?.supplierName || `${template.name.slice(0, 40)} ${template.id.slice(-12)}`,
+    supplierName: old?.supplierName || supplierNameOf(template),
     supplierTemplateId: old?.supplierTemplateId || null,
     requestId: ctx.commandId,
     status: 'REQUESTING',
@@ -139,17 +168,50 @@ async function checkSupplier(provider, template) {
   return supplierState(result.template);
 }
 
+// What was booked with this wording on another channel goes out with the new approval instead of waiting for nothing.
+function moveWaitingMessages(messages, template) {
+  let moved = 0;
+  for (const message of Array.isArray(messages) ? messages : []) {
+    if (message?.templateId !== template.id || !['SCHEDULED', 'NEEDS_CONNECTION'].includes(message.status) || !channelMoved(message, template.kakaoChannel) ||
+        message.body !== String(template.body).trim() || JSON.stringify(supplierButtons(message.buttons)) !== JSON.stringify(supplierButtons(template.buttons))) continue;
+    message.solapiTemplateId = template.solapiTemplateId;
+    message.kakaoChannel = template.kakaoChannel;
+    moved += 1;
+  }
+  return moved;
+}
+
+/** Before the connection leaves a channel: every approval and booking without a mark was made on it. */
+async function markChannel(client, channel) {
+  const rows = (key) => `jsonb_array_elements(CASE WHEN jsonb_typeof(w.payload->'${key}') = 'array' THEN w.payload->'${key}' ELSE '[]'::jsonb END)`;
+  for (const [key, which] of [
+    ['templates', `(COALESCE(t->>'solapiTemplateId', '') <> '' OR jsonb_typeof(t->'review') = 'object')`],
+    ['messages', `t->>'status' IN ('SCHEDULED', 'NEEDS_CONNECTION')`],
+  ]) {
+    const unmarked = `(t->>'channel' = 'ALIMTALK' AND t->>'kakaoChannel' IS NULL AND ${which})`;
+    await client.query(
+      `UPDATE event_workspaces w SET revision = w.revision + 1, updated_at = now(), payload = jsonb_set(w.payload, '{${key}}',
+              (SELECT jsonb_agg(CASE WHEN ${unmarked} THEN t || jsonb_build_object('kakaoChannel', $1::text) ELSE t END ORDER BY n)
+                 FROM ${rows(key)} WITH ORDINALITY AS x(t, n)))
+         FROM events e WHERE e.id = w.event_id AND e.org_id = $2 AND EXISTS (SELECT 1 FROM ${rows(key)} t WHERE ${unmarked})`,
+      [channel, LEGACY_ORG_ID]
+    );
+  }
+}
+
 // Runs after commit. Returns the stored template, or null when nothing was recorded.
 async function runTemplateReview(database, provider, { eventId, templateId, submit }) {
   if (!provider || typeof provider.findTemplate !== 'function') return null;
   const read = await database.query('SELECT payload FROM event_workspaces WHERE event_id = $1', [String(eventId)]);
   const template = (read.rows[0]?.payload?.templates || []).find((item) => item && item.id === templateId);
-  if (!template?.review || template.archived === true) return null;
+  if (!template?.review || template.archived === true || channelMoved(template, provider.state?.alimtalkChannel)) return null;
   const outcome = submit ? await submitToSupplier(provider, template) : await checkSupplier(provider, template);
   if (!outcome) return null;
   return database.transaction(async (client) => {
     const locked = await client.query('SELECT payload FROM event_workspaces WHERE event_id = $1 FOR UPDATE', [String(eventId)]);
     const templates = locked.rows[0]?.payload?.templates || [];
+    const messages = locked.rows[0]?.payload?.messages;
+    let rebooked = 0;
     const current = templates.find((item) => item && item.id === templateId);
     // A newer request, an edit or an archive happened while the supplier was answering: this answer is stale.
     if (!current?.review || current.review.requestId !== template.review.requestId || current.version !== template.version) return null;
@@ -162,12 +224,13 @@ async function runTemplateReview(database, provider, { eventId, templateId, subm
       const replaced = current.solapiTemplateId ? null : templates.find((item) => item && item.id === current.replaces && item.archived !== true);
       if (replaced) { replaced.archived = true; replaced.version = (Number.isSafeInteger(replaced.version) ? replaced.version : 0) + 1; }
       current.solapiTemplateId = current.review.supplierTemplateId;
+      rebooked = moveWaitingMessages(messages, current);
     }
     if (changed) current.version += 1;
     await client.query(
-      `UPDATE event_workspaces SET payload = jsonb_set(payload, '{templates}', $2::jsonb),
+      `UPDATE event_workspaces SET payload = payload || $2::jsonb,
               revision = revision + 1, updated_at = now() WHERE event_id = $1`,
-      [String(eventId), JSON.stringify(templates)]
+      [String(eventId), JSON.stringify({ templates, ...(rebooked ? { messages } : {}) })]
     );
     return current;
   });
@@ -185,11 +248,12 @@ async function checkPendingReviews(database, provider, { now = Date.now(), limit
       WHERE e.org_id = $1 AND t->'review'->>'status' IN ('REQUESTING', 'INSPECTING', 'UNCONFIRMED')
         AND COALESCE(t->>'archived', 'false') <> 'true' AND COALESCE(e.payload->>'stage', '') <> 'ARCHIVED'
         AND (t->'review'->>'requestedAt')::timestamptz < now() - interval '1 minute'
+        AND ($3::text IS NULL OR COALESCE(t->>'kakaoChannel', $3) = $3)
       ORDER BY t->'review'->>'checkedAt' NULLS FIRST LIMIT $2`,
-    [LEGACY_ORG_ID, limit]
+    [LEGACY_ORG_ID, limit, provider.state.alimtalkChannel || null]
   );
   for (const row of rows.rows) await runTemplateReview(database, provider, { eventId: row.event_id, templateId: row.template_id, submit: false });
   return rows.rows.length;
 }
 
-module.exports = { sameWording, CATEGORIES, DEFAULT_CATEGORY, LOCKED, category, requestReview, checkReview, runTemplateReview, checkPendingReviews };
+module.exports = { channelMoved, forChannel, settleChannel, markChannel, sameWording, CATEGORIES, DEFAULT_CATEGORY, LOCKED, category, requestReview, checkReview, runTemplateReview, checkPendingReviews };

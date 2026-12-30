@@ -169,12 +169,17 @@ export const lookValues = (answers: SendAnswers, facts: Pick<SendFacts, "eventNa
   이름: name || "홍길동", 행사명: facts.eventName, 행사일: koreanDate(facts.eventDate), ...fieldValues(answers, facts),
 });
 
-/** 「30자 · 단문」. */
-export function lengthWords(answers: SendAnswers, facts: Pick<SendFacts, "eventName" | "eventDate" | "eventMeta">): string {
-  const text = readable(answers.body, { ...lookValues(answers, facts, ""), 럭키번호: "0000" });
+/** 「30자 · 단문」. 이름이 길어 그 사람에게만 장문으로 나가면 몇 명인지 함께 말한다. 받는 사람을 고르기 전에는 참가자 전체를 본다. */
+export function lengthWords(answers: SendAnswers, facts: Pick<SendFacts, "eventName" | "eventDate" | "eventMeta" | "participants">): string {
+  const values = lookValues(answers, facts, "");
+  const text = readable(answers.body, { ...values, 럭키번호: "0000" });
   const size = Array.from(text).length;
   const channel = sendChannel(answers);
-  const kind = channel === "MMS" ? "사진 문자" : channel === "ALIMTALK" ? "알림톡" : isLongText(answers.body, lookValues(answers, facts, "")) ? "장문" : "단문";
+  const long = isLongText(answers.body, values);
+  const chosen = sendPeople(answers, facts.participants);
+  const longer = long || !answers.body.includes("{{이름}}") ? 0 : (chosen.length ? chosen : audience(facts.participants, "approved"))
+    .filter((person) => person.name.length > 3 && isLongText(answers.body, { ...values, 이름: person.name })).length;
+  const kind = channel === "MMS" ? "사진 문자" : channel === "ALIMTALK" ? "알림톡" : long ? "장문" : longer ? `단문, 이름이 긴 ${count(longer)}은 장문` : "단문";
   return `${/\{\{[^{}]+\}\}/.test(answers.body) ? "약 " : ""}${size.toLocaleString("ko-KR")}자 · ${kind}`;
 }
 
