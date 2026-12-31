@@ -568,6 +568,11 @@ export function lookOf(card: Pick<BoardCard, "key" | "kind" | "title">, source: 
   return module ? { id: module.id, scene: { type: kind, id: module.id, title: module.title, options: module.options, ranking: module.ranking } } : null;
 }
 
+/** 참가가 확정된 사람 수. */
+export function confirmedPeople(workspace: Record<string, unknown>): number {
+  return rows(workspace.participants).filter((person) => text(person.status).toUpperCase() === "APPROVED" && person.cancelled !== true && person.erased !== true).length;
+}
+
 // ---- 화면 고르기(복수) ---------------------------------------------------------------------------
 
 /** 참가자 휴대폰 · 행사 대형 화면(예전에 주소로 연 화면) · TV 한 대. */
@@ -649,8 +654,8 @@ export function launchSteps(card: CardRef, source: BoardSource, targets: Target[
   if (card.kind === "quiz") {
     const live = source.quizLive;
     if (live && quizKeyOf(live) === card.key) {
-      const now = live.phase === "INTRO" ? null : live.moduleIds[live.index];
-      return [...(where.main && now ? [{ command: "display.set", payload: { type: "quiz", moduleId: now } }] : []), ...screenStep({ kind: "quiz" }, where.screenIds, screens), ...push];
+      // 어느 문제인지는 서버가 안다: 시작하기 전이면 「곧 시작합니다」가, 아니면 지금 문제가 나온다.
+      return [...(where.main ? [{ command: "display.set", payload: { type: "quiz" } }] : []), ...screenStep({ kind: "quiz" }, where.screenIds, screens), ...push];
     }
     const setId = card.key.startsWith("quizSet:") ? id : null;
     if (isOver(card, source)) return show({ type: "quizrank", ...(setId ? { setId } : {}) });

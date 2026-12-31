@@ -152,35 +152,64 @@ async function main() {
     pass('an open popup and typed input are left alone, and the change shows once the popup is closed');
 
     // 4. 「라이브 화면」(소유자 2026-12-30: "2번으로 하자"): 새 창에 모든 TV에 지금 나오는 것이 있고, 띄운 것이 바뀌거나 TV가 끊기면 저절로 따라온다.
+    // 그 창에서도 TV를 더하고 지우고, 만들어 둔 것을 띄우고 내린다(소유자 2026-12-31).
     const programs = pages.get('programs');
     const opener = programs.getByRole('link', { name: '라이브 화면 (새 창)', exact: true });
-    assert.equal(await opener.count(), 0, 'no TV, no button');
     const LOBBY = '실시간 로비 TV', HALL = '지하 2층 다목적 그랜드볼룸 입구 왼쪽 벽에 걸어 둔 큰 텔레비전';
-    const guide = (await command('notice.save', { title: '실시간 점심 안내', body: '합성 안내', pinned: false, color: '', textColor: '', published: true })).notice.id;
-    const tvs = {};
-    for (const [name, kind] of [[LOBBY, 'attendance'], [HALL, 'timetable']]) {
-      const { screen, access } = await command('screen.create', { name, content: { kind } });
-      tvs[name] = { screen, context: await browser.newContext(size) };
-      const page = await tvs[name].context.newPage();
-      page.on('pageerror', (error) => errors.push(`${name}: ${error.message}`));
-      await page.goto(`${f.baseUrl}/display/${access.token}`, { waitUntil: 'load' });
-    }
-    await opener.waitFor({ timeout: LIMIT_MS });
     const [wall] = await Promise.all([programs.waitForEvent('popup'), opener.click()]);
     wall.setDefaultTimeout(15000);
     wall.on('pageerror', (error) => errors.push(`live wall: ${error.message}`));
+    const press = (name) => wall.getByRole('button', { name, exact: true }).click();
+    const popup = wall.getByRole('dialog').last();
+    const asks = (words) => popup.getByRole('heading', { name: words, exact: true }).waitFor();
+    const done = async () => { await popup.getByRole('button', { name: '닫기', exact: true }).click(); await popup.waitFor({ state: 'hidden' }); };
     const tile = (name) => wall.locator('li[data-tv]').filter({ has: wall.getByText(name, { exact: true }) });
     const inFrame = (name, words) => tile(name).frameLocator('iframe').getByText(words, { exact: true }).first();
+    const openTvPage = async (name, address) => {
+      const page = await (await browser.newContext(size)).newPage();
+      page.on('pageerror', (error) => errors.push(`${name}: ${error.message}`));
+      await page.goto(`${f.baseUrl}${address}`, { waitUntil: 'load' });
+      return page;
+    };
+    // TV가 한 대도 없어도 이 창에서 첫 TV를 연결하고, 이어서 무엇을 띄울지 고른다.
+    await wall.getByText('아직 연결한 TV가 없습니다.').waitFor();
+    const lobby = await openTvPage(LOBBY, '/tv');
+    await press('TV 추가');
+    await press('열었습니다');
+    await wall.getByLabel('TV에 나온 번호 6자리').fill((await lobby.locator('[data-tv-code]').innerText()).replace(/\D/g, ''));
+    await wall.getByLabel('TV 이름').fill(LOBBY);
+    await press('연결하기');
+    await popup.getByText(`「${LOBBY}」를 연결했습니다.`, { exact: true }).waitFor();
+    await popup.locator('[data-choice]').filter({ hasText: '실시간 설문' }).click();
+    await asks(`「실시간 설문」을 ${LOBBY}에 띄울까요?`);
+    await wall.screenshot({ path: path.join(out, 'live-wall-put.png') });
+    await press('띄우기');
+    await popup.getByText(`${LOBBY}와 참가자 휴대폰에 나오는 중`, { exact: true }).waitFor();
+    await done();
+    await Promise.all([lobby.getByText('실시간 설문').first().waitFor(), tile(LOBBY).getByText('실시간 설문', { exact: true }).waitFor(), wall.getByRole('button', { name: `${LOBBY} 계속 진행`, exact: true }).waitFor()]);
+    pass('라이브 화면 connects a first TV by its number and puts an event that was already made on it, asking once');
+
+    const guide = (await command('notice.save', { title: '실시간 점심 안내', body: '합성 안내', pinned: false, color: '', textColor: '', published: true })).notice.id;
+    const hall = (await command('screen.create', { name: HALL, content: { kind: 'timetable' } }));
+    const hallTv = await openTvPage(HALL, `/display/${hall.access.token}`);
     // 연결은 판을 바꾸지 않는 기록이라 목록을 다시 읽는 10초 안에 보인다.
     await wall.getByRole('status').getByText('TV 2대 연결됨', { exact: true }).waitFor();
     await wall.evaluate(() => { window.__neverReloaded = true; });
-    await Promise.all([tile(LOBBY).getByText('입장 현황', { exact: true }).waitFor(), inFrame(LOBBY, '입장 현황').waitFor(), tile(HALL).getByText('일정표', { exact: true }).waitFor()]);
+    await tile(HALL).getByText('일정표', { exact: true }).waitFor();
+    const { screens: onList } = await (await fetch(`${f.harness.baseUrl}/api/events/${f.eventId}/screens`, { headers: { cookie: f.manager.cookie } })).json();
+    const shown = onList.find((item) => item.name === LOBBY);
     const changed = Date.now();
-    await command('screen.content.set', { targets: [tvs[LOBBY].screen.id], expected: { [tvs[LOBBY].screen.id]: tvs[LOBBY].screen.revision }, content: { kind: 'program', display: { type: 'notice', noticeId: guide } } });
+    await command('screen.content.set', { targets: [shown.id], expected: { [shown.id]: shown.revision }, content: { kind: 'program', display: { type: 'notice', noticeId: guide } } });
     await Promise.all([tile(LOBBY).getByText('실시간 점심 안내', { exact: true }).waitFor({ timeout: LIMIT_MS }), inFrame(LOBBY, '실시간 점심 안내').waitFor({ timeout: LIMIT_MS })]);
     took.push(Date.now() - changed);
-    await tvs[HALL].context.close();
-    await f.harness.database.query("UPDATE display_screen_tokens SET last_seen_at = now() - interval '5 minutes' WHERE event_id = $1 AND screen_id = $2", [f.eventId, tvs[HALL].screen.id]);
+    // 이 창에서 내리면 늘 나오던 화면으로 돌아간다.
+    await press(`${LOBBY} 내리기`);
+    await asks(`「실시간 점심 안내」를 ${LOBBY}에서 내릴까요?`);
+    await press('내리기');
+    await popup.waitFor({ state: 'hidden' });
+    await tile(LOBBY).getByText('환영 화면', { exact: true }).waitFor();
+    await hallTv.context().close();
+    await f.harness.database.query("UPDATE display_screen_tokens SET last_seen_at = now() - interval '5 minutes' WHERE event_id = $1 AND screen_id = $2", [f.eventId, hall.screen.id]);
     await wall.getByRole('status').getByText('TV 1대 끊김', { exact: true }).waitFor();
     await tile(HALL).getByText('TV가 꺼졌거나 인터넷이 끊겼습니다', { exact: true }).waitFor();
     assert.equal(await tile(HALL).locator('iframe').count(), 0, 'a lost TV shows why, not its last picture');
@@ -188,7 +217,8 @@ async function main() {
     assert.equal(await cut(tile(HALL).getByText('연결 끊김', { exact: true })), false, 'a long TV name never cuts 연결 끊김');
     const over = (page) => page.evaluate(() => [document.documentElement.scrollWidth - document.documentElement.clientWidth, document.documentElement.scrollHeight - document.documentElement.clientHeight]);
     assert.deepEqual(await over(wall), [0, 0], 'every TV fits in the window');
-    assert.equal(await wall.locator('main').locator('a, button, input, select').count(), 0, 'the window is only for looking');
+    const small44 = (page) => page.locator('main button').evaluateAll((items) => items.map((item) => [item.getAttribute('aria-label') || item.textContent, item.getBoundingClientRect()]).filter(([, box]) => box.width < 44 || box.height < 44).map(([name]) => name));
+    assert.deepEqual(await small44(wall), [], 'every button can be pressed with a finger');
     assert.equal(await wall.evaluate(() => window.__neverReloaded), true, 'the window followed by itself');
     await wall.screenshot({ path: path.join(out, 'live-wall.png') });
     const windows = laptop2.pages().length;
@@ -202,13 +232,22 @@ async function main() {
     await small.getByRole('status').getByText('TV 1대 끊김', { exact: true }).waitFor();
     assert.match(await small.locator('li[data-tv]').evaluateAll((items) => items.sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top)[0].textContent), /연결 끊김/u, 'the lost TV comes first on a phone');
     assert.equal((await over(small))[0], 0, 'nothing sticks out sideways on a phone');
+    assert.deepEqual(await small44(small), []);
     await narrow.getByRole('link', { name: '라이브 화면 (새 창)', exact: true }).waitFor();
     assert.equal(await cut(narrow.getByRole('heading', { level: 1 })), false, 'the title is whole next to both buttons');
     assert.equal((await over(narrow))[0], 0);
     await Promise.all([small.screenshot({ path: path.join(out, 'live-wall-390.png'), fullPage: true }), narrow.screenshot({ path: path.join(out, 'programs-390.png') })]);
     await phone.close();
     for (const key of ['phone-wall', 'phone-programs']) pages.delete(key);
-    pass('라이브 화면 opens one window with every TV, follows what a TV shows and a lost TV by itself, and is only for looking');
+    // 쓰지 않는 TV는 이 창에서 지운다: 다른 TV는 그대로다.
+    await press(`${HALL} 더 보기`);
+    await wall.getByRole('menuitem', { name: 'TV 지우기', exact: true }).click();
+    await asks(`「${HALL}」을 지울까요?`);
+    await press('지우기');
+    await tile(HALL).waitFor({ state: 'detached' });
+    await wall.getByRole('status').getByText('TV 1대 연결됨', { exact: true }).waitFor();
+    await lobby.context().close();
+    pass('라이브 화면 keeps every TV in one window, follows what a TV shows and a lost TV by itself, and takes things down and removes a TV');
 
     // 5. TV에서 여는 주소(/tv)는 언제나 번호부터 보여 준다(소유자 2026-12-30: 다른 TV로 바꾸려고 열었더니 전 화면으로 넘어가 번호를 볼 수 없었다).
     const tv = await (await browser.newContext(size)).newPage();

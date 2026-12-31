@@ -16,8 +16,8 @@ import { CONSOLE_PAGES, consolePageHref } from "../../../console-navigation";
 import StageSteps, { GateSteps } from "../home/StageSteps";
 import AirControl from "../to-screen/AirControl";
 import { useTvs } from "../to-screen/use-tvs";
-import EntryScreenFlow, { type EntryScreenAt } from "./EntryScreenFlow";
-import { ALL_DESKS, airWords, entryAir } from "./entry-screen-model";
+import EntryScreenFlow, { firstEntryStep, type EntryScreenAt } from "./EntryScreenFlow";
+import { airWords, entryAir, entryPlaces } from "./entry-screen-model";
 import { canWriteEvent } from "../../../../../lib/event-capabilities";
 import styles from "./entry-home.module.css";
 
@@ -148,8 +148,8 @@ export default function EntryHome({ eventId, publicBase = null }: { eventId: str
   const air = airWords(entryAir(tvs.list));
 
   // 제목 오른쪽에는 「화면에 띄우기」와 ⋯만 있다(owner 2026-12-28). 띄운 뒤에는 어느 TV에 나오는지와 「내리기」가 그 자리에 보인다.
-  const places = (snapshot?.desks ?? []).filter((item) => item.open && item.action === "IN").map((item) => ({ id: item.id, name: item.name || "입장" }));
-  const startScreen: EntryScreenAt = snapshot?.canNames ? { at: "name" } : places.length > 1 ? { at: "desk", choice: null } : { at: "where", choice: null, deskId: ALL_DESKS };
+  const places = entryPlaces(snapshot?.desks);
+  const startScreen = firstEntryStep(snapshot?.canNames === true, places.length);
   const head = (
     <div className={styles.head} data-entry-head="">
       <ConsolePageHeader title={CONSOLE_PAGES.operations.title}

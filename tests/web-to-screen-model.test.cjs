@@ -41,7 +41,15 @@ test('화면에 띄운 것은 만든 사람이 적은 이름으로 부른다', (
   assert.equal(name({ type: 'scene', sceneId: 's' }), '환영 인사');
   assert.equal(name({ type: 'vote' }), '최고의 팀');
   assert.equal(name({ type: 'poll', moduleId: '지운 것' }), '이벤트', '지운 이벤트도 말이 비지 않는다');
+  assert.equal(name({ type: 'photo' }), '참가자 사진');
   assert.equal(name({}), '기본 화면');
+  // 퀴즈는 진행 중인 묶음의 이름으로 부른다. 끝났거나 묶음이 없으면 「퀴즈」다.
+  const quiz = { quizSets: [{ id: 'q1', title: '창립 기념 퀴즈' }, { id: 'q2', title: '깜짝 퀴즈' }], quizLive: { active: true, setId: 'q1' } };
+  assert.equal(model.displayTitle({ type: 'quiz' }, quiz), '창립 기념 퀴즈');
+  assert.equal(model.contentWords({ kind: 'quiz' }, quiz), '창립 기념 퀴즈');
+  assert.equal(model.displayTitle({ type: 'quizrank', setId: 'q2' }, quiz), '깜짝 퀴즈 순위');
+  assert.equal(model.displayTitle({ type: 'quizrank' }, quiz), '퀴즈 순위');
+  for (const none of [null, {}, { ...quiz, quizLive: { active: false, setId: 'q1' } }, { quizLive: { active: true } }]) assert.equal(model.contentWords({ kind: 'quiz' }, none), '퀴즈');
 });
 
 test('내리기 전에 무엇이 다시 나오는지 말한다', () => {

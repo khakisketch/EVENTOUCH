@@ -1,7 +1,7 @@
 "use client";
 
 // 이벤트 진행 (owner 2026-12-28): 만든 이벤트가 카드로 놓이고, 카드의 버튼 하나로 띄우고 진행하고 끝낸다.
-// 만들기 → 어느 화면에 띄울까요? → 진행 → 내리기가 한 창에서 이어진다(EventFlow). 화면만 따로 다루는 메뉴나 상자는 두지 않는다.
+// 만들기 → 어느 화면에 띄울까요? → 진행 → 내리기가 한 창에서 이어진다(EventFlow). TV만 따로 다루는 자리는 「라이브 화면」 창 하나다.
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import ProductButton from "../../../../ui/ProductButton";
@@ -18,19 +18,13 @@ import { useTvs, type Tvs } from "../to-screen/use-tvs";
 import OpenTvWall from "../tvs/OpenTvWall";
 import { wallTvs } from "../tvs/tv-wall-model";
 import EventFlow, { flowFor, type Flow } from "./EventFlow";
-import { boardCards, idOf, lookOf, removeSpec, shownTargets, type BoardCard, type BoardSource } from "./live-board-model";
+import { boardCards, confirmedPeople, idOf, lookOf, removeSpec, shownTargets, type BoardCard, type BoardSource } from "./live-board-model";
 import { KIND_LOOK } from "./kinds";
 import { useBoardData } from "./use-board-data";
 import styles from "./live-board.module.css";
 
 const POLL_MS = 5000;
 const FAILED = "이벤트를 불러오지 못했습니다.";
-
-/** 참가가 확정된 사람 수. */
-function confirmedPeople(workspace: Record<string, unknown>): number {
-  const people = Array.isArray(workspace.participants) ? (workspace.participants as Array<Record<string, unknown> | null>) : [];
-  return people.filter((person) => person && String(person.status ?? "").toUpperCase() === "APPROVED" && person.cancelled !== true && person.erased !== true).length;
-}
 
 export default function LiveBoardWorkspace({ eventId }: { eventId: string }) {
   const { state, reload, stale } = useBoardData(eventId, FAILED, POLL_MS);
@@ -81,11 +75,12 @@ export default function LiveBoardWorkspace({ eventId }: { eventId: string }) {
   const { model, source, workspace } = ready;
   const mainOn = Boolean(tvs.view?.main.connected) || source.display.type !== "idle" || tvs.screens.some((screen) => screen.follow);
   const lead = cards.find((card) => card.state === "onAir");
-  const hasTvs = tvs.view !== null && wallTvs(tvs.view).length > 0;
+  // 「라이브 화면」에서 TV를 더할 수 있으므로(owner 2026-12-31), TV가 아직 없어도 더할 수 있는 사람에게는 보인다. 만든 이벤트도 없는 첫 화면에는 「만들기」만 둔다.
+  const hasWall = tvs.view !== null && (wallTvs(tvs.view).length > 0 || (canManage && stage !== "ENDED" && cards.length > 0));
   // 제목 옆에 버튼이 둘이면 휴대폰에서는 「라이브」 「만들기」로 줄여 적는다: 제목이 잘리지 않고 탭 자리도 다른 탭과 같다. 읽어 주는 이름은 그대로다.
-  const tight = hasTvs && canManage && cards.length > 0;
+  const tight = hasWall && canManage && cards.length > 0;
   const make = <ProductButton type="button" variant={cards.length ? "secondary" : "primary"} icon={<PlusIcon />} className={tight ? styles.tight : undefined} aria-haspopup="dialog" onClick={() => open({ at: "make" })} data-live-board-create=""><span className={tight ? styles.long : undefined}>이벤트 </span>만들기</ProductButton>;
-  const wall = hasTvs ? <OpenTvWall eventId={eventId} tight={tight} /> : null;
+  const wall = hasWall ? <OpenTvWall eventId={eventId} tight={tight} /> : null;
   return (
     <ConsolePage pageId="liveBoard" eventId={eventId} headerActions={wall || (canManage && cards.length) ? <>{wall}{canManage && cards.length ? make : null}</> : undefined}>
       <div className={styles.board} data-live-board="">

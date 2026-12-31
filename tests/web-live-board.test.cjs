@@ -82,7 +82,8 @@ test('「어느 화면에 띄울까요?」: TV가 여러 대면 미리 골라 �
   assert.match(where, /item\.kind === "phones" \|\| \(byHand\.current\.has\(targetKey\(item\)\)/, 'connecting a TV here keeps only the TVs ticked by hand');
   assert.equal(where.includes('HDMI'), false);
   assert.match(where, /<StepAdd [^>]*onPress=\{\(\) => setStage\(\{ at: "connect" \}\)\}>TV 연결<\/StepAdd>/, 'a TV is connected here and nowhere else');
-  assert.match(where, /「연결 끊김」이 아니라 「연결하는 중」/);
+  assert.match(where, /useFreshTvs\(tvs\)/);
+  assert.match(read('to-screen/use-fresh-tvs.ts'), /「연결 끊김」이 아니라 「연결하는 중」/, 'the same wait as the live window');
 });
 
 test('띄우기는 열기 → 화면 → 휴대폰을 한 번에 보내고, 휴대폰만 고르면 TV를 건드리지 않는다', () => {
@@ -101,6 +102,10 @@ test('띄우기는 열기 → 화면 → 휴대폰을 한 번에 보내고, 휴�
   assert.deepEqual(model.launchSteps(cardOf(q, 'quizSet:a'), q, [{ kind: 'main' }, { kind: 'screen', id: 'x1' }]), [
     { command: 'quiz.live.start', payload: { expectedRevision: 0, setId: 'a', screens: { main: true, screenIds: ['x1'] } } },
   ]);
+  for (const phase of ['INTRO', 'QUESTION', 'REVEAL']) {
+    const going = source({ quizSets: q.quizSets, quizzes: q.quizzes, quizLive: { active: true, setId: 'a', moduleIds: ['z1'], index: 0, phase, revision: 2 } });
+    assert.deepEqual(model.launchSteps(cardOf(going, 'quizSet:a'), going, [{ kind: 'main' }]), [{ command: 'display.set', payload: { type: 'quiz' } }], `${phase}: the server knows which question it is`);
+  }
   const spin = source({ roulettes: [wheel()] });
   assert.deepEqual(model.launchSteps(cardOf(spin, 'roulette'), spin, [{ kind: 'phones' }]), [
     { command: 'roulette.config.save-reviewed', payload: { expectedVersion: 4, status: 'OPEN' } }, { command: 'attendee.spotlight.set', payload: { kind: 'roulette' } },
@@ -242,11 +247,13 @@ test('내리기는 TV 한 대만 골라서도 한다: 나머지 화면에는 그
   const running = source({ quizSets: [{ id: 'a', title: 'OX', moduleIds: ['z1'] }], quizzes: [quiz('z1')], quizLive: { active: true, setId: 'a', moduleIds: ['z1'], index: 0, phase: 'QUESTION', revision: 9 } });
   const stages = [tv('x1', { revision: 2, quiz: true }), tv('x2', { revision: 4, quiz: true })];
   assert.deepEqual(model.lowerSteps(cardOf(running, 'quizSet:a', stages), running, stages, [x('x1')]), [down(['x1'], { x1: 2 })], 'no quiz.live.end');
+  const onMain = { ...running, display: { ...idle, type: 'quiz', moduleId: 'z1' } };
+  assert.deepEqual(model.lowerSteps(cardOf(onMain, 'quizSet:a', stages), onMain, stages, [{ kind: 'main' }]), [{ command: 'display.set', payload: { type: 'idle' } }], 'the main screen alone, and the quiz goes on');
   const back = { baseContent: { kind: 'timetable' }, revokedAt: null, presence: { state: 'lost' }, id: 'x1', name: '무대 TV' };
   assert.deepEqual(screen.tvPlace(back), { target: x('x1'), name: '무대 TV', note: '내리면 일정표가 나옵니다', lost: true });
   assert.equal(screen.mainPlace().note, '내리면 기본 화면이 나옵니다');
   const ask = read('to-screen/LowerStep.tsx');
-  assert.match(ask, /place\.target\.kind !== "phones"\)\.length < 2/, 'one big screen is asked about as before');
+  assert.match(ask, /if \(here \|\| big\.length < 2\) \{/, 'one big screen is asked about as before; a TV picked first is pressed for real in web-tv-wall-press');
   assert.match(ask, /some \? `\$\{only\.length\}곳에서 내리기` : "모두 내리기"/);
 });
 
@@ -371,7 +378,7 @@ test('화면 코드: 창 하나에 질문 하나, 카드에는 주된 버튼 하
   const page = read('live-board/LiveBoardWorkspace.tsx');
   const run = read('live-board/RunStep.tsx');
   assert.match(flow, /onMade=\{\(\{ key: made, title, progress \}\) => \{ changed\(\); go\(\{ at: "where", key: made, fresh: \{ title, progress \} \}\); \}\}/, 'making something leads straight to where to show it');
-  assert.match(flow, /if \(!result\.ok\) \{ setError\(result\.message\); return; \}\s+go\(\{ at: "run", key: card\.key \}\);/, 'and showing it leads to running it');
+  assert.match(flow, /if \(!result\.ok\) \{ setError\(result\.message\);[^\n]*return; \}\s+go\(\{ at: "run", key: card\.key \}\);/, 'and showing it leads to running it');
   assert.match(page, /<RowMenu name=\{card\.title\}/);
   assert.match(page, /searchParams\.get\("item"\)/);
   assert.match(run, /useAdvanceKeys\(/, '돌리기 and 멈추기 also answer the space bar and a clicker');

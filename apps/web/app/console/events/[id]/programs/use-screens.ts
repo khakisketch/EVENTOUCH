@@ -26,10 +26,11 @@ export function useScreensView(eventId: string, open: boolean, polling: boolean)
     const seq = ++reading.current;
     try {
       const response = await consoleFetch(`/api/events/${encodeURIComponent(eventId)}/screens`, { cache: "no-store" });
+      // 더 새로운 읽기에 밀린 답도 끝까지 읽는다. 읽지 않고 버리면 브라우저가 그 요청을 끝나지 않은 것으로 붙들고 있다.
+      const body: unknown = await response.json().catch(() => null);
       if (!active.current || reading.current !== seq) return null;
       if (response.status === 403) { setRead("forbidden"); return null; }
-      const parsed = response.ok ? parseScreensView(await response.json().catch(() => null)) : null;
-      if (!active.current || reading.current !== seq) return null;
+      const parsed = response.ok ? parseScreensView(body) : null;
       if (!parsed) { setRead("error"); return null; }
       setView(parsed);
       setRead("ready");

@@ -48,6 +48,7 @@
   "console/events/[id]/settings/PhotoPick.tsx": 1,
   "console/events/[id]/settings/SettingsWorkspace.tsx": 1,
   "console/events/[id]/to-screen/AirControl.tsx": 2,
+  "console/events/[id]/tvs/TvWall.tsx": 1,
   "console/team/MessagingConnection.tsx": 1,
   "console/team/OperationsPanels.tsx": 1,
   "console/team/TeamWorkspace.tsx": 5,

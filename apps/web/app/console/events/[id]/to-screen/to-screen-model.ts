@@ -8,6 +8,8 @@ import type { ConsoleScreen, ScreenContent, ScreensView } from "../programs/scre
 export const MAIN_NAME = "행사 대형 화면";
 export const PHONES_NAME = "참가자 휴대폰";
 export const TV_NAMES = ["강의실 TV", "식당 TV", "입구 TV"] as const;
+/** 행사 대형 화면을 따라 나오는 TV에서 내릴 때의 한마디. */
+export const FOLLOWS_MAIN = `${MAIN_NAME}과 같은 것이 나오는 TV입니다. ${MAIN_NAME}에서도 내려갑니다.`;
 
 type Loose = Record<string, unknown>;
 const text = (value: unknown): string => (typeof value === "string" ? value : "");
@@ -39,6 +41,13 @@ export function tvState(screen: Pick<ConsoleScreen, "presence" | "revokedAt">): 
   return screen.presence.state === "connected" ? "on" : screen.presence.state === "lost" ? "lost" : "never";
 }
 
+/** 행사 대형 화면을 쓰고 있는지: 지금 열려 있거나, 띄워 둔 것이 있거나, 그 화면을 따라 나오는 TV가 있다. */
+export function mainInUse(view: ScreensView | null): boolean {
+  if (!view) return false;
+  const type = text(view.main.display.type);
+  return view.main.connected || (type !== "" && type !== "idle") || view.screens.some((screen) => screen.content.kind === "follow" && tvState(screen) !== "cut");
+}
+
 /** 지금 그것이 나오는 화면: 행사 대형 화면, 그것을 띄운 TV와 대형 화면을 따라 보이는 TV. */
 export type Shown = { main: boolean; tvs: ConsoleScreen[] };
 export function shownOn(is: (display: Loose) => boolean, display: Loose, tvs: ConsoleScreen[]): Shown {
@@ -65,8 +74,9 @@ export function displayTitle(display: Loose, workspace: Loose | null): string {
     return text(program?.name) || moduleTitle() || "추첨";
   }
   if (type === "poll" || type === "qa" || type === "survey") return moduleTitle() || "이벤트";
-  if (type === "quiz") return "퀴즈";
-  if (type === "quizrank") return "퀴즈 순위";
+  const quizTitle = (id: unknown) => text(by("quizSets", id)?.title);
+  if (type === "quiz") { const live = workspace?.quizLive as Loose | null | undefined; return (live?.active === true ? quizTitle(live.setId) : "") || "퀴즈"; }
+  if (type === "quizrank") return `${quizTitle(display.setId) || "퀴즈"} 순위`;
   if (type === "roulette") {
     const wheel = text(display.rouletteId) ? by("roulettes", display.rouletteId) : workspace?.rouletteConfig;
     return text(typeof wheel === "object" && wheel !== null ? (wheel as Loose).name : "") || "룰렛";
@@ -79,12 +89,12 @@ export function displayTitle(display: Loose, workspace: Loose | null): string {
     return title ? (ids.length > 1 ? `${title} 외 ${ids.length - 1}개` : title) : "공지사항";
   }
   if (type === "scene") return text(by("screenScenes", display.sceneId)?.title) || "직접 꾸민 화면";
-  if (type === "photo") return "사진";
+  if (type === "photo") return "참가자 사진";
   return "기본 화면";
 }
 
-const STANDING: Record<Exclude<ScreenContent["kind"], "program" | "base">, string> = {
-  welcome: "환영 화면", rotation: "번갈아 나오는 화면", timetable: "일정표", attendance: "입장 현황", checkins: "입장·퇴장 고객", follow: "행사 대형 화면과 같은 화면", quiz: "퀴즈",
+const STANDING: Record<Exclude<ScreenContent["kind"], "program" | "base" | "quiz">, string> = {
+  welcome: "환영 화면", rotation: "번갈아 나오는 화면", timetable: "일정표", attendance: "입장 현황", checkins: "입장·퇴장 고객", follow: "행사 대형 화면과 같은 화면",
 };
 /** 아무것도 띄우지 않을 때 나올 화면으로 고를 수 있는 것. */
 export const STANDING_CHOICES = [
@@ -97,6 +107,7 @@ export const STANDING_CHOICES = [
 /** TV에 지금 나오는 것(「지금 …」). */
 export function contentWords(content: ScreenContent, workspace: Loose | null): string {
   if (content.kind === "program") return displayTitle(content.display, workspace);
+  if (content.kind === "quiz") return displayTitle({ type: "quiz" }, workspace);
   return content.kind === "base" ? "환영 화면" : STANDING[content.kind];
 }
 

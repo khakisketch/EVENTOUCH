@@ -290,6 +290,8 @@
   margin-inline: calc(var(--s2) * -1);
   padding-inline: var(--s2);
   border-color: transparent;
+  /* 아래에 더 있다는 가는 선이 줄 뒤로 숨지 않는다. */
+  background: transparent;
 }
 
 @media (hover: hover) {

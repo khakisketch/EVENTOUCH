@@ -961,14 +961,26 @@ function setDisplay(ctx, input) {
   // Linked writes (coupled reveal/draw) forward the frozen output the
   // operator reviewed; a concurrent change or forged body answers 409.
   if (input.expectedDisplay !== undefined && input.expectedDisplay !== null) guardExpectedDisplay(ctx, input);
-  const previousHidden = ctx.workspace.display !== null && typeof ctx.workspace.display === 'object' &&
-    !Array.isArray(ctx.workspace.display) ? ctx.workspace.display.hidden === true : false;
+  const previous = ctx.workspace.display !== null && typeof ctx.workspace.display === 'object' &&
+    !Array.isArray(ctx.workspace.display) ? ctx.workspace.display : {};
+  const previousHidden = previous.hidden === true;
   const display = { type, moduleId: null, noticeId: null, at: ctx.now };
   // Normal changes keep the current mask: switching the target never
   // unhides the board by itself (복원 is the explicit unmask above).
   // The key stays absent unless masking, like legacy rows.
   if (previousHidden) display.hidden = true;
-  Object.assign(display, resolveDisplayTarget(ctx, input));
+  const live = quizLive(ctx);
+  const run = live && live.active === true ? live : null;
+  // 진행 중인 퀴즈는 문제를 고르지 않고 띄운다. 아직 시작 전이면 「곧 시작합니다」가, 아니면 지금 문제가 나온다.
+  if (run && type === 'quiz' && input.moduleId === undefined) {
+    featureEnabled(ctx, 'quiz');
+    display.moduleId = run.phase === 'INTRO' ? null : run.moduleIds[run.index] || null;
+  } else Object.assign(display, resolveDisplayTarget(ctx, input));
+  // 이 진행이 행사 대형 화면을 쓰는지는 마지막에 고른 대로다. 퀴즈를 띄우면 다음 문제도 여기에 나오고 끝나면 돌려준다.
+  // 퀴즈를 내리면 다음 문제에서 저절로 다시 뜨지 않는다. 공지처럼 그 위에 잠깐 띄운 것은 다음 문제에서 퀴즈로 바뀐다.
+  const ofRun = (shown) => run !== null && shown.type === 'quiz' && (!shown.moduleId || run.moduleIds.includes(shown.moduleId));
+  if (ofRun(display)) run.showOnMain = true;
+  else if (type === 'idle' && ofRun(previous)) run.showOnMain = false;
   ctx.workspace.display = display;
   return { body: { display } };
 }

@@ -71,6 +71,16 @@ test('TV 목록은 행사 이름과, 화면에 띄운 것의 이름만 함께 �
   assert.deepEqual(view.names.notices, [{ id: shown, title: '점심 식사 안내' }]);
   assert.equal(JSON.stringify(view).includes('띄우지 않은 공지'), false);
   assert.equal(JSON.stringify(view).includes('본문은'), false);
+  // 진행 중인 퀴즈는 그 묶음의 이름으로 부른다. 문제나 정답은 싣지 않는다.
+  assert.deepEqual([empty.names.quizSets, empty.names.quizLive], [[], { active: false, setId: '' }]);
+  const made = await world.run('manager', event, 'quiz.bulk.save', { setTitle: '창립 기념 퀴즈', questions: [{ title: '창립한 해는?', quizKind: 'choice', options: ['2001', '2002'], answer: '2001' }] });
+  assert.equal(made.status, 201, JSON.stringify(made.json));
+  const [set] = (await world.workspace(event)).quizSets;
+  assert.deepEqual((await list()).names.quizSets, [], '진행하지 않는 퀴즈는 싣지 않는다');
+  assert.equal((await world.run('manager', event, 'quiz.live.start', { setId: set.id, expectedRevision: 0 })).status, 200);
+  const live = await list();
+  assert.deepEqual([live.names.quizSets, live.names.quizLive], [[{ id: set.id, title: '창립 기념 퀴즈' }], { active: true, setId: set.id }]);
+  assert.equal(JSON.stringify(live).includes('창립한 해는'), false);
 });
 
 test('only operators read it: anonymous 401, staff and unrelated managers denied', async () => {

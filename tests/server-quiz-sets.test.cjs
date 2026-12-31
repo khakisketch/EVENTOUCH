@@ -278,6 +278,48 @@ test('start without screens keeps today: the main board shows the quiz and no sc
   assert.deepEqual(both.workspace.screens[0].content, { kind: 'quiz' });
 });
 
+test('while a quiz runs, the main board is put up and taken down on its own like any TV, and the last choice holds', async () => {
+  const w = world();
+  const [a, b] = [await w.quiz('1'), await w.quiz('2')];
+  const poll = (await w.run('module.save', { type: 'poll', title: 'p', options: ['x', 'y'] })).module;
+  await w.run('module.status', { id: poll.id, status: 'OPEN' });
+  w.workspace.screens = [{ id: 's1', name: '로비', content: { kind: 'welcome' }, revision: 1, revokedAt: null }];
+  const put = (type, moduleId) => w.run('display.set', { type, ...(moduleId ? { moduleId } : {}) });
+  const main = () => [w.workspace.display.type, w.workspace.display.moduleId];
+  await w.rejects(put('quiz'), 404);
+  await w.run('quiz.live.start', { expectedRevision: 0, screens: { main: false, screenIds: ['s1'] } });
+  const revision = w.rev();
+  await put('quiz');
+  assert.deepEqual(main(), ['quiz', null], 'before the first question it says the quiz is about to begin');
+  assert.equal(w.rev(), revision, 'the person running the quiz can still press 「다음」');
+  await w.next();
+  assert.deepEqual(main(), ['quiz', a.id], 'the questions come up here too');
+  await put('idle'); await w.next();
+  assert.deepEqual(main(), ['idle', null], 'taken down, it does not come back with the next step');
+  assert.deepEqual([w.workspace.screens[0].content.kind, w.workspace.quizLive.active], ['quiz', true], 'the TV and the quiz go on');
+  await put('quiz');
+  assert.deepEqual(main(), ['quiz', a.id], 'put up again, it shows where the quiz is now');
+  await put('poll', poll.id); await w.next();
+  assert.deepEqual(main(), ['quiz', b.id], 'something shown over the quiz gives way at the next step');
+  await put('poll', poll.id); await put('idle'); await w.next();
+  assert.deepEqual(main(), ['quiz', b.id], 'taking that down is not taking down the quiz');
+  await w.run('quiz.live.end', { expectedRevision: w.rev() });
+  assert.deepEqual([main(), w.workspace.screens[0].content.kind], [['idle', null], 'welcome']);
+});
+
+test('a question of an earlier quiz put on the main board does not pull the running one onto it', async () => {
+  const w = world();
+  const [a, before] = [await w.quiz('1'), await w.quiz('2')];
+  const [now, earlier] = [(await w.run('quiz.set.save', { title: '지금', moduleIds: [a.id] })).quizSet, (await w.run('quiz.set.save', { title: '먼저', moduleIds: [before.id] })).quizSet];
+  w.workspace.screens = [{ id: 's1', name: '로비', content: { kind: 'welcome' }, revision: 1, revokedAt: null }];
+  await w.run('quiz.live.start', { expectedRevision: 0, setId: earlier.id });
+  await w.next(); await w.next(); await w.next();
+  await w.run('quiz.live.start', { expectedRevision: w.rev(), setId: now.id, screens: { main: false, screenIds: ['s1'] } });
+  await w.run('display.set', { type: 'quiz', moduleId: before.id });
+  await w.next();
+  assert.deepEqual([w.workspace.display.moduleId, w.workspace.quizLive.showOnMain], [before.id, false]);
+});
+
 test('리뷰 수정: 대형 화면을 뺀 시작은 지난 퀴즈 표시를 비우고, 고르지 않은 퀴즈 TV는 늘 나오던 화면으로 돌린다', async () => {
   const w = world();
   await w.quiz('1');

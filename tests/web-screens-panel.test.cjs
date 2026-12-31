@@ -43,13 +43,16 @@ test("the console list answer is read strictly, and anything off the contract is
     screens: [{ id: "a", name: "로비", content: { kind: "checkins", deskId: "desk-in", showSeconds: 15 }, revision: 3, generation: 2, revokedAt: null,
       presence: { state: "connected", connected: true, lastSeenAt: "2026-12-16T01:00:00.000Z", lastTransport: "sse" }, token: "must-not-survive" }],
     screenPublic: { name: "masked", company: true, confirmedAt: "2026-12-16T00:00:00Z", revision: 4 },
+    event: { name: "행사", slug: "s", stage: "ready" }, canEdit: true,
   });
   assert.equal(view.screens[0].revision, 3);
+  assert.deepEqual([view.event.stage, view.canEdit], ["READY", true]);
   assert.deepEqual(plain(view.screens[0].content), { kind: "checkins", deskId: "desk-in", showSeconds: 15 });
   assert.equal(Object.hasOwn(view.screens[0], "token"), false, "only known fields are kept");
   assert.deepEqual(plain(view.screenPublic), { name: "masked", company: true, confirmedAt: "2026-12-16T00:00:00Z", revision: 4 });
   const bare = model.parseScreensView({ screens: [] });
   assert.deepEqual(plain(bare.screenPublic), { name: "none", company: false, confirmedAt: null, revision: 0 }, "no policy means nothing is shown");
+  assert.equal(bare.canEdit, false, "no word about changing means no buttons");
 });
 
 // ── 영수증 확인 술어: operator-context.ts의 confirmsScreenCommand를 실제 코드 그대로 실행한다 ──
@@ -115,7 +118,7 @@ test("the recovery wording for a lost address says it cannot be shown again and 
 
 test("a TV address lives only in the open window: no storage, cookie, history or log anywhere in the screen code", () => {
   const files = [["screens-model.ts", programs("screens-model.ts")], ["use-screens.ts", programs("use-screens.ts")],
-    ...["ConnectTv.tsx", "WhereStep.tsx", "LowerStep.tsx", "TvPreview.tsx", "to-screen-model.ts", "use-tvs.ts", "use-settling.ts"].map((name) => [name, readFile(WEB, "app", "console", "events", "[id]", "to-screen", name)])];
+    ...["ConnectTv.tsx", "TvEdit.tsx", "WhereStep.tsx", "PutStep.tsx", "LowerStep.tsx", "TvPreview.tsx", "to-screen-model.ts", "use-tvs.ts", "use-fresh-tvs.ts", "use-settling.ts"].map((name) => [name, readFile(WEB, "app", "console", "events", "[id]", "to-screen", name)])];
   for (const [name, source] of files) {
     assert.doesNotMatch(source, /localStorage|sessionStorage|indexedDB|document\.cookie|history\.(push|replace)State|BroadcastChannel|caches\./u, `${name} uses no storage API`);
     assert.doesNotMatch(source, /console\.(log|info|warn|error)/u, `${name} never logs`);

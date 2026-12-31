@@ -44,6 +44,12 @@ export function nameSteps(choice: NameChoice | null, policy: NamePolicy): Step[]
   } }];
 }
 
+/** 지금 입장을 받는 곳. 둘 이상이면 어느 곳의 손님을 보일지 묻는다. */
+export function entryPlaces(desks: unknown): Array<{ id: string; name: string }> {
+  return (Array.isArray(desks) ? (desks as Array<Record<string, unknown> | null>) : [])
+    .flatMap((desk) => (desk && typeof desk.id === "string" && desk.action === "IN" && desk.open !== false && !desk.deletedAt ? [{ id: desk.id, name: (typeof desk.name === "string" && desk.name) || "입장" }] : []));
+}
+
 /** on 지금 나오는 TV · covered 이벤트가 위에 떠 있어 그 뒤에 다시 나올 TV */
 export type EntryAir = { on: ConsoleScreen[]; covered: ConsoleScreen[] };
 export function entryAir(tvs: ConsoleScreen[]): EntryAir {

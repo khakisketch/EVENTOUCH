@@ -1,7 +1,7 @@
 "use client";
 
 // TV 연결: 주소 열기 → TV에 나온 번호 넣기 → 이름 정하기. 한 화면에 하나씩 묻는다.
-// 이미 있는 TV를 다른 TV로 바꿀 때는 이름을 다시 묻지 않는다. 이 화면은 「어느 화면에 띄울까요?」 안에서만 열린다.
+// 이미 있는 TV를 다른 TV로 바꿀 때는 이름을 다시 묻지 않는다. 「어느 화면에 띄울까요?」와 「라이브 화면」에서 연다.
 
 import { useEffect, useRef, useState } from "react";
 import { consoleFetch } from "../../../../../lib/console-api";
@@ -20,7 +20,7 @@ export default function ConnectTv({ eventId, tvs, replace, onDone, onBack, onClo
   eventId: string; tvs: Tvs;
   /** 이 TV 자리에 새 TV를 연결한다(이름과 나오던 것은 그대로). */
   replace?: ConsoleScreen;
-  onDone: (screenId: string) => void; onBack: () => void; onClose: () => void;
+  onDone: (screenId: string) => void; /** 앞에 다른 질문이 있었을 때만. */ onBack?: () => void; onClose: () => void;
 }) {
   const [ask, setAsk] = useState<Ask>("address");
   const [code, setCode] = useState("");

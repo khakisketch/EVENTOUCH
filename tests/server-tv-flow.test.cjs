@@ -317,6 +317,14 @@ test('콘솔은 TV마다 내리면 돌아갈 화면을 알고, 추첨은 「한�
   const seen = (await world.readScreens(event)).json;
   assert.deepEqual(seen.screens.find((item) => item.id === screen.id).baseContent, { kind: 'timetable' });
   assert.ok(Object.hasOwn(seen, 'publicBase'));
+  // 「라이브 화면」은 이 답만 읽고 버튼을 둔다: 행사가 끝났는지, 이 계정이 TV를 바꿀 수 있는지.
+  assert.equal(typeof seen.event.stage, 'string');
+  for (const [who, canEdit] of [['owner', true], ['manager', true], ['programs', true], ['settings', false]]) {
+    const list = await world.readScreens(event, who);
+    assert.equal(list.json.canEdit, canEdit, who);
+    const tried = await world.run(who, event, 'screen.update', { id: screen.id, name: '로비 TV', expectedRevision: -1 });
+    assert.equal(tried.status === 403, !canEdit, `${who}: 버튼이 보이는 계정만 명령이 통한다`);
+  }
   // 한 글자씩 공개하는 방식은 한 명씩만 뽑는다.
   const both = await world.run('manager', event, 'draw.program.save', { id: made.id, revealBy: 'name' });
   assert.equal(both.status, 400);

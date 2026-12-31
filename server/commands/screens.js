@@ -12,6 +12,7 @@ const { WITHOUT_LOG } = require('../workspace-columns');
 const { mainScreenPresence } = require('../main-screen-presence');
 const { tvPairing } = require('../tv-pairing');
 const { publicOrigin } = require('../public-origin');
+const { managerWriteAllowed } = require('../event-permissions');
 const { failure, list } = require('./shared.ts');
 
 const COMMANDS = new Set([
@@ -334,6 +335,7 @@ async function apply(ctx) {
 }
 
 // 콘솔 읽기 권한: 운영자만(AGENCY 또는 이 행사 멤버십이 있는 MANAGER). 목록과 화면 보기가 같은 검사를 쓴다.
+// 답 = TV를 바꿀 수도 있는 계정인지(이벤트 진행 권한). 볼 수만 있는 사람에게 누를 수 없는 버튼을 보이지 않으려고 쓴다. 막는 것은 명령마다 따로 한다.
 async function requireScreenOperator(client, account, row) {
   const { resolveEventAuthority } = require('../tenancy');
   let scope;
@@ -344,16 +346,18 @@ async function requireScreenOperator(client, account, row) {
     throw failure(error.status, error.message || '권한을 확인하세요', undefined, error.code);
   }
   if (scope.role === 'MANAGER') {
-    const member = await client.query('SELECT 1 FROM memberships WHERE account_id = $1 AND event_id = $2 LIMIT 1', [String(account.id), row.id]);
+    const member = await client.query('SELECT write_permissions FROM memberships WHERE account_id = $1 AND event_id = $2 LIMIT 1', [String(account.id), row.id]);
     if (!member.rowCount) throw failure(403, '권한을 확인하세요');
-  } else if (scope.role !== 'AGENCY') {
-    throw failure(403, '권한을 확인하세요');
+    return managerWriteAllowed(member.rows[0].write_permissions, 'screen.content.set');
   }
+  if (scope.role !== 'AGENCY') throw failure(403, '권한을 확인하세요');
+  return true;
 }
 
 // 화면에 띄운 것의 이름만 고른다. 「라이브 화면」은 이것으로 TV마다 무엇이 나오는지 적는다(바뀔 때마다 행사 전체를 읽지 않게).
 function shownNames(workspace, displays) {
-  const ids = new Set(displays.flatMap((display) => [display.moduleId, display.programId, display.noticeId, display.sceneId, display.rouletteId, ...list(display.noticeIds)]).filter(Boolean).map(String));
+  const live = workspace.quizLive && typeof workspace.quizLive === 'object' ? workspace.quizLive : {};
+  const ids = new Set([live.setId, ...displays.flatMap((display) => [display.moduleId, display.programId, display.noticeId, display.sceneId, display.rouletteId, display.setId, ...list(display.noticeIds)])].filter(Boolean).map(String));
   const pick = (key, ...fields) => list(workspace[key])
     .filter((item) => item && typeof item === 'object' && (ids.has(String(item.id)) || ids.has(String(item.moduleId || ''))))
     .map((item) => Object.fromEntries(['id', ...fields].map((field) => [field, String(item[field] || '')])));
@@ -361,6 +365,7 @@ function shownNames(workspace, displays) {
   return {
     modules: pick('modules', 'title'), drawPrograms: pick('drawPrograms', 'name', 'moduleId'), notices: pick('notices', 'title'),
     roulettes: pick('roulettes', 'name'), screenScenes: pick('screenScenes', 'title'), rouletteConfig: one('rouletteConfig', 'name'), voteConfig: one('voteConfig', 'title'),
+    quizSets: pick('quizSets', 'title'), quizLive: { active: live.active === true, setId: String(live.setId || '') },
   };
 }
 
@@ -370,13 +375,13 @@ function createScreenReads(database) {
     if (!account || !account.id) throw failure(401, '로그인이 필요합니다');
     return database.transaction(async (client) => {
       const found = await client.query(
-        `SELECT e.id, e.slug, e.payload->>'name' AS name, ${WITHOUT_LOG} AS workspace_payload
+        `SELECT e.id, e.slug, e.payload->>'name' AS name, e.payload->>'stage' AS stage, ${WITHOUT_LOG} AS workspace_payload
            FROM events e JOIN event_workspaces w ON w.event_id = e.id WHERE e.id = $1`,
         [String(eventId)]
       );
       const row = found.rows[0];
       if (!row) throw failure(404, '요청한 행사를 찾을 수 없습니다.');
-      await requireScreenOperator(client, account, row);
+      const canEdit = await requireScreenOperator(client, account, row);
       // 마지막 통신은 가장 최근 주소의 기록이다. 서버(DB) 시각으로 판정해 기기 시계 차이가 끼지 않는다.
       const presence = await client.query(
         `SELECT DISTINCT ON (screen_id) screen_id, last_seen_at, last_transport, now() AS db_now
@@ -407,7 +412,7 @@ function createScreenReads(database) {
       const screenPublic = { name: 'none', company: false, confirmedAt: null, confirmedBy: null, revision: 0, ...stored };
       const display = workspace.display && typeof workspace.display === 'object' && !Array.isArray(workspace.display) ? workspace.display : {};
       return {
-        event: { name: String(row.name || ''), slug: row.slug },
+        event: { name: String(row.name || ''), slug: row.slug, stage: String(row.stage || '') }, canEdit,
         screens, screenPublic, main: { ...mainScreenPresence(row.slug), display }, serverTimeMs: nowMs, connectedWithinMs: PRESENCE_CONNECTED_MS,
         names: shownNames(workspace, [display, ...screens.map((screen) => (screen.content && screen.content.display) || {})]),
         // TV에서 여는 주소. 공개 주소를 정하지 않은 서버면 null이고, 콘솔은 지금 열린 주소를 쓴다.

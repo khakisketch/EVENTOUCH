@@ -42,7 +42,9 @@ export type ScreensView = {
   screenPublic: ScreenPublicPolicy;
   /** 행사 대형 화면(예전에 주소로 연 화면)이 지금 어디선가 열려 있는지, 거기에 띄운 것. */
   main: { connected: boolean; lastSeenAt: string | null; display: Record<string, unknown> };
-  event: { name: string; slug: string };
+  event: { name: string; slug: string; /** DRAFT · READY · LIVE · ENDED · ARCHIVED */ stage: string };
+  /** TV를 더하고 띄우고 지울 수 있는 계정인지(이벤트 진행 권한). 막는 것은 서버가 명령마다 한다. */
+  canEdit: boolean;
   /** 화면에 띄운 것들의 이름만 담은 작은 작업공간(displayTitle이 읽는 모양). */
   names: Record<string, unknown>;
   /** 정해 둔 서비스 주소. 정하지 않았으면 null이고 지금 보고 있는 주소를 쓴다. */
@@ -103,7 +105,8 @@ export function parseScreensView(value: unknown): ScreensView | null {
   return {
     screens,
     main: { connected: main?.connected === true, lastSeenAt: typeof main?.lastSeenAt === "string" ? main.lastSeenAt : null, display: record(main?.display) ?? {} },
-    event: { name: text(event?.name), slug: text(event?.slug) },
+    event: { name: text(event?.name), slug: text(event?.slug), stage: text(event?.stage).toUpperCase() },
+    canEdit: root.canEdit === true,
     names: record(root.names) ?? {},
     publicBase: typeof root.publicBase === "string" && root.publicBase ? root.publicBase.replace(/\/+$/, "") : null,
     screenPublic: {
