@@ -7,6 +7,12 @@
 const crypto = require('node:crypto');
 const { resolveDisplayTarget } = require('./engagement');
 const { evaluateScreen, screenPresence, PRESENCE_CONNECTED_MS, CHECKIN_SECONDS_MIN, CHECKIN_SECONDS_MAX, CHECKIN_SECONDS_DEFAULT } = require('../screen-projection');
+const { baseContentOf, usualContentOf, putScreenContent, dropCheckins } = require('../screen-content');
+const { WITHOUT_LOG } = require('../workspace-columns');
+const { mainScreenPresence } = require('../main-screen-presence');
+const { tvPairing } = require('../tv-pairing');
+const { publicOrigin } = require('../public-origin');
+const { managerWriteAllowed } = require('../event-permissions');
 const { failure, list } = require('./shared.ts');
 
 const COMMANDS = new Set([
@@ -20,24 +26,27 @@ const COMMANDS = new Set([
 ]);
 
 const MAX_LIVE_SCREENS = 50;
+/** 모든 출입구를 한 TV에 보이는 checkins 내용의 deskId. 데스크 id로는 쓰이지 않는다. */
+const ALL_DESKS = 'all';
 const NAME_MAX = 40;
-const KINDS = new Set(['follow', 'rotation', 'welcome', 'timetable', 'attendance', 'program', 'checkins', 'quiz']);
+const KINDS = new Set(['follow', 'rotation', 'welcome', 'timetable', 'attendance', 'program', 'checkins', 'quiz', 'base']);
 const NAME_POLICIES = new Set(['none', 'masked', 'full']);
 // 팀 활동 기록에는 코드값이 아니라 콘솔에 보이는 말로 쓴다(운영자가 그대로 읽는다).
 const KIND_LABELS = {
   follow: '행사 대형 화면과 같게',
   welcome: '환영·대기',
   rotation: '자동 순환',
-  timetable: '타임테이블',
+  timetable: '일정표',
   attendance: '입장 현황',
-  checkins: '데스크 체크인 결과',
+  checkins: '입장·퇴장 고객',
   program: '프로그램 화면',
   quiz: '퀴즈 진행',
+  base: '내림',
 };
 const NAME_POLICY_LABELS = { none: '이름 표시 안 함', masked: '가린 이름', full: '전체 이름' };
 
 function featureEnabled(ctx) {
-  if (!list(ctx.event.features).includes('screen')) throw ctx.fail(409, '행사 설정에서 이 기능을 먼저 켜세요');
+  if (!list(ctx.event.features).includes('screen')) throw ctx.fail(409, '이 행사에서는 쓰지 않는 기능입니다');
 }
 
 // 종료된 행사의 주소는 곧바로 410이라 새로 만들거나 다시 발급해도 쓸 수 없다. 해제·삭제는 막지 않는다.
@@ -87,9 +96,10 @@ function normalizeContent(ctx, value) {
   }
   if (kind === 'checkins') {
     const deskId = ctx.clean(source.deskId, 120);
+    // 'all' = 모든 출입구. 입장과 퇴장을 한 TV에 함께 보인다(owner 2026-12-28).
     const desk = deskId ? list(ctx.workspace.desks).find((item) => item && String(item.id) === deskId && !item.deletedAt) : null;
-    if (!desk || !['IN', 'OUT'].includes(String(desk.action || '').toUpperCase())) {
-      throw ctx.fail(404, '체크인 결과를 보일 데스크를 찾을 수 없습니다', 'deskId');
+    if (deskId !== ALL_DESKS && (!desk || !['IN', 'OUT'].includes(String(desk.action || '').toUpperCase()))) {
+      throw ctx.fail(404, '보여 줄 출입구를 찾을 수 없습니다', 'deskId');
     }
     let showSeconds = CHECKIN_SECONDS_DEFAULT;
     if (source.showSeconds !== undefined) {
@@ -98,15 +108,20 @@ function normalizeContent(ctx, value) {
       }
       showSeconds = source.showSeconds;
     }
-    return { kind, deskId: String(desk.id), showSeconds };
+    return { kind, deskId, showSeconds };
+  }
+  if (kind === 'base' && source.of !== undefined) {
+    if (source.of !== 'checkins') throw ctx.fail(400, '내릴 내용을 다시 선택하세요', 'content');
+    return { kind, of: 'checkins' };
   }
   return { kind };
 }
 
 // 원문은 여기서만 만들어지고 해시만 저장한다. 호출자가 secret으로 돌려주면 domain.js가 커밋 뒤 응답에만 붙인다.
-async function issueToken(ctx, screen) {
-  const token = crypto.randomBytes(32).toString('base64url');
-  const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+// TV가 스스로 받은 토큰(번호 연결)은 해시만 넘어온다: 그때는 돌려줄 원문이 없다.
+async function issueToken(ctx, screen, pairedHash = null) {
+  const token = pairedHash ? null : crypto.randomBytes(32).toString('base64url');
+  const tokenHash = pairedHash || crypto.createHash('sha256').update(token).digest('hex');
   await ctx.client.query(
     'INSERT INTO display_screen_tokens (token_hash, event_id, screen_id, generation) VALUES ($1, $2, $3, $4)',
     [tokenHash, ctx.event.id, screen.id, screen.generation]
@@ -123,6 +138,18 @@ async function revokeTokens(ctx, screenIds) {
   );
 }
 
+// TV에 나온 번호 6자리. 맞으면 그 TV가 이미 갖고 있는 토큰의 해시를 받는다(번호 하나는 한 번만 쓴다).
+function pairedHashFor(ctx, value) {
+  const code = String(value === undefined || value === null ? '' : value).replace(/\s+/g, '');
+  if (!/^\d{6}$/.test(code)) throw ctx.fail(400, 'TV에 나온 번호 6자리를 넣어 주세요', 'pairCode');
+  const claimed = tvPairing.claim(code, String(ctx.actor.id), ctx.commandId);
+  if (claimed.reason === 'TOO_MANY') throw ctx.fail(429, '번호를 여러 번 틀렸습니다. 10분 뒤 다시 해 주세요', 'pairCode', 'TV_CODE_LIMITED');
+  if (!claimed.tokenHash) throw ctx.fail(404, '이 번호를 쓰는 TV가 없습니다. TV에 지금 나온 번호를 확인하세요', 'pairCode', 'TV_CODE_UNKNOWN');
+  // 저장이 되지 않으면 번호를 돌려놓는다. 돌려놓지 않으면 TV에 나온 번호가 10분 동안 「없는 번호」가 된다.
+  ctx.onFailure(() => tvPairing.release(code, ctx.commandId));
+  return claimed.tokenHash;
+}
+
 // 화면에 나가는 모양(비밀 없음). 작업공간 행 그대로지만 한곳에서 고정한다.
 function screenBody(screen) {
   return { ...screen };
@@ -134,6 +161,8 @@ async function create(ctx) {
   const name = requireName(ctx, ctx.input.name);
   if (liveScreens(ctx).length >= MAX_LIVE_SCREENS) throw ctx.fail(409, `스크린은 행사당 ${MAX_LIVE_SCREENS}대까지 만들 수 있습니다`);
   const content = ctx.input.content === undefined ? { kind: 'welcome' } : normalizeContent(ctx, ctx.input.content);
+  if (content.kind === 'base') throw ctx.fail(400, '스크린에 보일 내용을 선택하세요', 'content');
+  const pairedHash = ctx.input.pairCode === undefined ? null : pairedHashFor(ctx, ctx.input.pairCode);
   if (!Array.isArray(ctx.workspace.screens)) ctx.workspace.screens = [];
   const screen = {
     id: ctx.makeId('screen'),
@@ -151,12 +180,12 @@ async function create(ctx) {
     deletedAt: null,
   };
   ctx.workspace.screens.push(screen);
-  const token = await issueToken(ctx, screen);
+  const token = await issueToken(ctx, screen, pairedHash);
   return {
     status: 201,
     body: { screen: screenBody(screen) },
-    secret: { screenId: screen.id, token },
-    auditDetail: `${name} · 주소 1차 발급`,
+    ...(token ? { secret: { screenId: screen.id, token } } : {}),
+    auditDetail: token ? `${name} · 주소 1차 발급` : `${name} · TV 연결`,
   };
 }
 
@@ -201,17 +230,19 @@ async function reissue(ctx) {
   openEvent(ctx);
   const screen = findScreen(ctx, ctx.input.id);
   if (requireRevision(ctx, ctx.input.expectedGeneration, 'expectedGeneration') !== screen.generation) throw changed(ctx, 'expectedGeneration');
+  // 끊긴 TV를 다시 연결할 때도 번호로 한다. 이름과 나오던 내용은 그대로다.
+  const pairedHash = ctx.input.pairCode === undefined ? null : pairedHashFor(ctx, ctx.input.pairCode);
   await revokeTokens(ctx, [screen.id]);
   screen.generation += 1;
   screen.issuedAt = ctx.now;
   screen.revokedAt = null;
   screen.revision += 1;
   screen.updatedAt = ctx.now;
-  const token = await issueToken(ctx, screen);
+  const token = await issueToken(ctx, screen, pairedHash);
   return {
     body: { screen: screenBody(screen) },
-    secret: { screenId: screen.id, token },
-    auditDetail: `${screen.name} · 주소 ${screen.generation}차 발급(이전 주소 해제)`,
+    ...(token ? { secret: { screenId: screen.id, token } } : {}),
+    auditDetail: token ? `${screen.name} · 주소 ${screen.generation}차 발급(이전 주소 해제)` : `${screen.name} · TV 다시 연결`,
   };
 }
 
@@ -250,10 +281,11 @@ function setContent(ctx) {
     const screen = live.find((item) => item.id === id);
     if (!screen) { results.push({ id, applied: false, code: 'GONE' }); continue; }
     if (requireRevision(ctx, expected[id], 'expected') !== screen.revision) { results.push({ id, applied: false, code: 'CHANGED' }); continue; }
-    screen.content = structuredClone(content);
-    screen.contentAt = ctx.now;
-    screen.revision += 1;
-    screen.updatedAt = ctx.now;
+    // base = 내리기: 화면마다 그 전에 늘 나오던 것으로 돌아간다. of: 'checkins'는 입장·퇴장 고객만 내린다(server/screen-content.js).
+    if (content.kind === 'base' && content.of === 'checkins') {
+      if (baseContentOf(screen).kind !== 'checkins') { results.push({ id, applied: true, revision: screen.revision }); continue; }
+      dropCheckins(screen, ctx.now);
+    } else putScreenContent(screen, content.kind === 'base' ? baseContentOf(screen) : content, ctx.now);
     results.push({ id, applied: true, revision: screen.revision });
   }
   const applied = results.filter((item) => item.applied).length;
@@ -303,20 +335,38 @@ async function apply(ctx) {
 }
 
 // 콘솔 읽기 권한: 운영자만(AGENCY 또는 이 행사 멤버십이 있는 MANAGER). 목록과 화면 보기가 같은 검사를 쓴다.
+// 답 = TV를 바꿀 수도 있는 계정인지(이벤트 진행 권한). 볼 수만 있는 사람에게 누를 수 없는 버튼을 보이지 않으려고 쓴다. 막는 것은 명령마다 따로 한다.
 async function requireScreenOperator(client, account, row) {
   const { resolveEventAuthority } = require('../tenancy');
   let scope;
   try {
     scope = await resolveEventAuthority(client, account, row.id, { requireHeaders: false });
   } catch (error) {
-    throw failure(error.status || 403, error.message || '권한을 확인하세요', undefined, error.code);
+    if (!error.status) throw error; // 거절에는 늘 번호가 있다. 데이터베이스가 낸 오류를 권한 탓으로 돌리지 않는다.
+    throw failure(error.status, error.message || '권한을 확인하세요', undefined, error.code);
   }
   if (scope.role === 'MANAGER') {
-    const member = await client.query('SELECT 1 FROM memberships WHERE account_id = $1 AND event_id = $2 LIMIT 1', [String(account.id), row.id]);
+    const member = await client.query('SELECT write_permissions FROM memberships WHERE account_id = $1 AND event_id = $2 LIMIT 1', [String(account.id), row.id]);
     if (!member.rowCount) throw failure(403, '권한을 확인하세요');
-  } else if (scope.role !== 'AGENCY') {
-    throw failure(403, '권한을 확인하세요');
+    return managerWriteAllowed(member.rows[0].write_permissions, 'screen.content.set');
   }
+  if (scope.role !== 'AGENCY') throw failure(403, '권한을 확인하세요');
+  return true;
+}
+
+// 화면에 띄운 것의 이름만 고른다. 「라이브 화면」은 이것으로 TV마다 무엇이 나오는지 적는다(바뀔 때마다 행사 전체를 읽지 않게).
+function shownNames(workspace, displays) {
+  const live = workspace.quizLive && typeof workspace.quizLive === 'object' ? workspace.quizLive : {};
+  const ids = new Set([live.setId, ...displays.flatMap((display) => [display.moduleId, display.programId, display.noticeId, display.sceneId, display.rouletteId, display.setId, ...list(display.noticeIds)])].filter(Boolean).map(String));
+  const pick = (key, ...fields) => list(workspace[key])
+    .filter((item) => item && typeof item === 'object' && (ids.has(String(item.id)) || ids.has(String(item.moduleId || ''))))
+    .map((item) => Object.fromEntries(['id', ...fields].map((field) => [field, String(item[field] || '')])));
+  const one = (key, field) => ({ [field]: String((workspace[key] && workspace[key][field]) || '') });
+  return {
+    modules: pick('modules', 'title'), drawPrograms: pick('drawPrograms', 'name', 'moduleId'), notices: pick('notices', 'title'),
+    roulettes: pick('roulettes', 'name'), screenScenes: pick('screenScenes', 'title'), rouletteConfig: one('rouletteConfig', 'name'), voteConfig: one('voteConfig', 'title'),
+    quizSets: pick('quizSets', 'title'), quizLive: { active: live.active === true, setId: String(live.setId || '') },
+  };
 }
 
 // 콘솔 목록 읽기: 스크린 설정 + 마지막 통신. 운영자만(AGENCY 또는 이 행사 멤버십이 있는 MANAGER).
@@ -325,13 +375,13 @@ function createScreenReads(database) {
     if (!account || !account.id) throw failure(401, '로그인이 필요합니다');
     return database.transaction(async (client) => {
       const found = await client.query(
-        `SELECT e.id, w.payload AS workspace_payload
+        `SELECT e.id, e.slug, e.payload->>'name' AS name, e.payload->>'stage' AS stage, ${WITHOUT_LOG} AS workspace_payload
            FROM events e JOIN event_workspaces w ON w.event_id = e.id WHERE e.id = $1`,
         [String(eventId)]
       );
       const row = found.rows[0];
       if (!row) throw failure(404, '요청한 행사를 찾을 수 없습니다.');
-      await requireScreenOperator(client, account, row);
+      const canEdit = await requireScreenOperator(client, account, row);
       // 마지막 통신은 가장 최근 주소의 기록이다. 서버(DB) 시각으로 판정해 기기 시계 차이가 끼지 않는다.
       const presence = await client.query(
         `SELECT DISTINCT ON (screen_id) screen_id, last_seen_at, last_transport, now() AS db_now
@@ -347,6 +397,9 @@ function createScreenReads(database) {
         const state = screen.revokedAt ? 'revoked' : screenPresence(lastSeenAt, nowMs);
         return {
           ...screenBody(screen),
+          // 내리면 돌아갈 화면: 콘솔이 「무대 TV에는 환영 화면이 다시 나옵니다」라고 미리 말한다.
+          baseContent: baseContentOf(screen),
+          usualContent: usualContentOf(screen),
           presence: {
             state,
             connected: state === 'connected',
@@ -357,23 +410,32 @@ function createScreenReads(database) {
       });
       const stored = workspace.screenPublic && typeof workspace.screenPublic === 'object' && !Array.isArray(workspace.screenPublic) ? workspace.screenPublic : {};
       const screenPublic = { name: 'none', company: false, confirmedAt: null, confirmedBy: null, revision: 0, ...stored };
-      return { screens, screenPublic, serverTimeMs: nowMs, connectedWithinMs: PRESENCE_CONNECTED_MS };
+      const display = workspace.display && typeof workspace.display === 'object' && !Array.isArray(workspace.display) ? workspace.display : {};
+      return {
+        event: { name: String(row.name || ''), slug: row.slug, stage: String(row.stage || '') }, canEdit,
+        screens, screenPublic, main: { ...mainScreenPresence(row.slug), display }, serverTimeMs: nowMs, connectedWithinMs: PRESENCE_CONNECTED_MS,
+        names: shownNames(workspace, [display, ...screens.map((screen) => (screen.content && screen.content.display) || {})]),
+        // TV에서 여는 주소. 공개 주소를 정하지 않은 서버면 null이고, 콘솔은 지금 열린 주소를 쓴다.
+        publicBase: publicOrigin(),
+      };
     });
   }
   // 운영자가 한 스크린이 지금 받는 봉투를 그대로 본다. 토큰이 없고 해시도 읽지 않으며, 장면은 공개 투영(createEventView)을 그대로 쓴다.
   // 해제·삭제된 스크린은 404, 종료·보관된 행사는 410(주소가 받는 것과 같다).
-  async function readScreenView({ eventId, screenId, account }) {
+  // ifVersion = 이미 받은 봉투의 v. 행사가 그 판 그대로면 행사 내용을 읽지 않고 「그대로」라고만 답한다(bootstrap의 ifVersion과 같다).
+  async function readScreenView({ eventId, screenId, account, ifVersion = '' }) {
     if (!account || !account.id) throw failure(401, '로그인이 필요합니다');
     return database.transaction(async (client) => {
       const found = await client.query(
         `SELECT e.id AS event_id, e.id, e.slug, e.payload AS event_payload, e.revision AS er,
-                w.payload AS workspace_payload, w.revision AS wr
+                CASE WHEN e.revision || '.' || w.revision = $2 THEN NULL ELSE ${WITHOUT_LOG} END AS workspace_payload, w.revision AS wr
            FROM events e JOIN event_workspaces w ON w.event_id = e.id WHERE e.id = $1`,
-        [String(eventId)]
+        [String(eventId), String(ifVersion)]
       );
       const row = found.rows[0];
       if (!row) throw failure(404, '요청한 행사를 찾을 수 없습니다.');
       await requireScreenOperator(client, account, row);
+      if (`${row.er}.${row.wr}` === ifVersion) return { unchanged: true, v: ifVersion };
       const verdict = evaluateScreen({ ...row, screen_id: String(screenId) }, Date.now());
       if (verdict.kind === 'gone') throw failure(404, '이 스크린을 찾을 수 없습니다');
       if (verdict.kind === 'closed') throw failure(410, '종료된 행사의 스크린입니다');

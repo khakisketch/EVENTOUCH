@@ -55,7 +55,7 @@ test("HD2: IN with a name tag starts at 네임택 인쇄; OUT, reentry and tag-l
 test("HD2: the wording leaves the paper check to the operator", () => {
   const note = (input) => hold.deskHoldNote({ action: "IN", nametag: true, printed: false, reentry: false, ...input });
   assert.equal(note({ printed: true }), "명찰이 나왔는지 확인하고 전달한 뒤 「다음 참가자」를 누르세요.");
-  assert.match(note({}), /「네임택 인쇄」/u);
+  assert.match(note({}), /「명찰 인쇄」/u);
   assert.match(note({}), /「인쇄 없이 다음」/u);
   assert.doesNotMatch(note({ action: "OUT" }), /명찰/u, "an exit has no name tag wording");
   assert.doesNotMatch(note({ nametag: false }), /명찰/u);
@@ -70,7 +70,7 @@ test("HD2: the wording leaves the paper check to the operator", () => {
 test("HD1: StaffEventWork turns off plainSuccess while held and adds no timer or advance path", () => {
   const plain = work.slice(work.indexOf("const plainSuccess ="), work.indexOf("const infoFailure"));
   assert.match(plain, /&& !deskHold;/u);
-  assert.match(work, /const deskHold = deskHoldActive\(\{/u);
+  assert.match(work, /const deskHold = !deskAuto && deskHoldActive\(\{/u);
   // 같은 autoMs 식과 같은 AutoAdvance: 한 명씩 처리 때는 plainSuccess가 false라 0이 된다.
   assert.match(work, /const autoMs = autoNext \? \(plainSuccess \? \(showDeskInfo \? 5000 : successBand \? 3000 : 1500\) : infoAuto \? 3000 : 0\) : 0/u);
   assert.equal((work.match(/<AutoAdvance /gu) ?? []).length, 1, "no second timer");
@@ -85,13 +85,13 @@ test("HD3: a scan during the hold is refused with the notice, never queued; Ente
   assert.match(handler, /if \(deskHold\) \{\s*refuseHeld\(\);\s*return true;\s*\}/u);
   assert.ok(handler.indexOf("if (scanRefused()) return;") < handler.indexOf("void submitTicket(code)", handler.indexOf("function onScannerCode")), "the refusal comes before the submit");
   assert.doesNotMatch(handler, /queue|pending.*push|setTimeout/iu, "nothing is kept for later");
-  assert.match(work, /const deskKeys = laptop && activeTask === "desk" && !sheet && !phoneLinkOpen && !deskHold;/u);
+  assert.match(work, /const deskKeys = laptop && activeTask === "desk" && !sheet && !phoneLinkOpen && !posterOpen && !deskHold;/u);
   assert.match(work, /function arrivalActionable\(\): boolean \{\s*\/\/[^\n]*\r?\n\s*if \(deskHold\) return false;/u, "the arrival card cannot act during the hold");
 });
 
 test("HD2: the print step has one primary and a ghost, the done step keeps 다음 참가자 as the primary", () => {
-  const panel = work.slice(work.indexOf("{holdPrint ? ("), work.indexOf("{rewardHold ? rewardPanel : null}"));
-  assert.match(panel, /variant="primary" disabled=\{printPending\}[^>]*onClick=\{\(\) => setNametagResult\(result\)\}>\s*네임택 인쇄/u);
+  const panel = work.slice(work.indexOf("{holdPrint ? ("), work.indexOf("{rewardHold && !prizeWindowOpen ? rewardPanel : null}"));
+  assert.match(panel, /variant="primary" disabled=\{printPending\}[^>]*onClick=\{\(\) => setNametagResult\(result\)\}>\s*명찰 인쇄/u);
   assert.match(panel, /variant="ghost"[^>]*onClick=\{prepareNextParticipant\}>인쇄 없이 다음/u);
   assert.match(panel, /variant="primary" disabled=\{writeLocked \|\| Boolean\(directionReview\) \|\| confirmingDirection\} onClick=\{prepareNextParticipant\}>\s*다음 참가자/u);
   assert.equal((panel.match(/variant="primary"/gu) ?? []).length, 2, "two branches, one rendered at a time");
@@ -111,11 +111,14 @@ test("HD2/HT05: the print dialog only records an attempt; it sends no command an
   // 인쇄를 시도했어도 확인 문구가 남고, 직원이 「다음 참가자」를 누를 때까지 넘어가지 않는다.
   assert.match(work, /printAttemptResult === result/u);
   // 대화상자를 닫으면 한 명씩 처리 중에는 그 참가자의 주 동작으로, 아니면 티켓 칸으로 포커스가 돌아간다.
-  assert.match(work, /const hold = deskHoldRef\.current \? nextParticipantRef\.current : null;\s*(?:\/\/[^\n]*\n\s*)?if \(hold\) \{ if \(overlayInnerRef\.current\) overlayInnerRef\.current\.scrollTop = 0; hold\.focus\(\{ preventScroll: true \}\); return; \}/u);
+  assert.match(work, /const hold = deskHoldRef\.current \? nextParticipantRef\.current : null;\s*(?:\/\/[^\n]*\n\s*)?if \(hold\) \{ showHeld\(overlayInnerRef\.current\); hold\.focus\(\{ preventScroll: true \}\); return; \}/u);
   // 결과가 스테이지보다 길어도 이름이 위에서 밀려나지 않고 주 동작 패널이 아래에 붙어 있다.
   const css = read("apps/web/app/staff/staff-event-work.module.css");
   assert.match(css, /\.overlayPanel\[data-hold\]\s*\{\s*position:\s*sticky;\s*bottom:\s*0;/u);
   assert.match(work, /node\.focus\(\{ preventScroll: deskHoldRef\.current \}\)/u);
+  // 휴대폰에서는 스테이지가 스크롤 칸이 되면 안 된다: hidden이면 버튼 줄이 화면 아래에 붙지 못한다. 이름과 버튼이 함께 보이는지는 web-desk-hold-audit가 360px에서 잰다.
+  assert.match(css, /@media \(max-width: 1023px\) \{\s*\.consoleDesk \.fieldStage:not\(\[data-camera\]\) \{ overflow: clip; \}/u);
+  assert.match(work, /showHeld\(panel\.current\);\s*if \(node && !node\.disabled\) node\.focus\(\{ preventScroll: true \}\);/u);
 });
 
 test("HD4: a non-ticket burst of four or more characters is reported so its Enter cannot click the focused button", () => {
@@ -155,7 +158,7 @@ test("HD4: a non-ticket burst of four or more characters is reported so its Ente
 test("DESK-04: an address naming a missing desk shows the notice and never picks another desk", () => {
   const initial = work.slice(work.indexOf("function initialDesk"), work.indexOf("function identityKey"));
   assert.match(initial, /if \(address\.id && !scope\.desks\.some\(\(desk\) => desk\.id === address\.id\)\) return undefined;/u);
-  assert.match(work, /주소의 데스크를 찾을 수 없습니다\. 데스크를 선택하세요\./u);
+  assert.match(work, /주소의 출입구를 찾을 수 없습니다\. 출입구를 선택하세요\./u);
   assert.match(work, /\{missingDeskId && !deskId \? <StaffNote tone="warn" role="alert">/u);
   assert.doesNotMatch(work, /sessionStorage|localStorage/u, "the field screen keeps nothing in device storage");
 });
@@ -205,11 +208,11 @@ test("HD3: a repeated refusal is announced again and plays the bad tone", () => 
 });
 
 test("HD2: the primary action takes focus when an automatic print moves the hold step along", () => {
-  assert.match(work, /const holdStepKey = deskHold \? `\$\{holdPrint \? "print" : "done"\}\$\{printPending \? "-pending" : ""\}` : "";/u);
+  assert.match(work, /const holdStepKey = deskHold \? `\$\{holdPrint \? "print" : "done"\}\$\{printPending \? "-pending" : ""\}\$\{rewardHold && !prizeWindowOpen \? "-prizes" : ""\}` : "";/u);
   // 안내(거절·단계 문구)는 주 동작 위, 붙어 있는 패널 안에 있다: 스크롤 영역에 두면 패널 밑으로 가려진다.
   assert.match(work, /\{holdRefusalInPanel \? <p key=\{`refusal-\$\{refusalSeq\}`\} className=\{prizeStyles\.holdRefusal\} role="alert">\{scannerNotice\}<\/p> : null\}\s*\{holdNoteInPanel \? <p className=\{prizeStyles\.holdNote\}>\{deskHoldNote\(holdInput\)\}<\/p> : null\}/u);
-  assert.match(work, /\{scannerNotice && !holdRefusalInPanel \? <StaffNote key=/u, "the page-top notice steps aside so it never pushes the stage down");
-  assert.match(work, /<HoldFocus stepKey=\{holdStepKey\} result=\{result\} target=\{nextParticipantRef\} onRelease=\{\(\) => setScannerNotice\(\(current\) => \(current === DESK_HOLD_REFUSED_NOTICE \? "" : current\)\)\} \/>/u, "a child component: hooks after the early returns would change the hook count");
+  assert.match(work, /\{scannerNotice && !holdRefusalInPanel && !prizeWindowOpen \? <StaffNote key=/u, "the page-top notice steps aside so it never pushes the stage down");
+  assert.match(work, /<HoldFocus stepKey=\{holdStepKey\} result=\{result\} panel=\{overlayInnerRef\} target=\{nextParticipantRef\} onRelease=\{\(\) => setScannerNotice\(\(current\) => \(current === DESK_HOLD_REFUSED_NOTICE \? "" : current\)\)\} \/>/u, "a child component: hooks after the early returns would change the hook count");
   // 보류 중 보이는 인쇄 상태 줄과 보류 안내 줄이 같은 말을 되풀이하지 않는다.
   assert.match(work, /\{printCurrent && !\(deskHold && printCurrent\.status === "sent"\) \? \(/u);
 });
@@ -239,7 +242,7 @@ test("HD4: a human's quick Tab,Tab or Tab,Enter is never swallowed; only a suffi
 });
 
 test("HD3: every refusal during a hold uses the panel notice, and a stale one is cleared when the hold ends another way", () => {
-  assert.match(work, /if \(deskHold\) refuseHeld\(\);\s*else setScannerNotice\("방금 찍은 티켓은 처리하지 않았습니다\. 화면의 안내를 먼저 끝낸 뒤 다시 찍어 주세요\."\);/u);
+  assert.match(work, /if \(deskHold\) refuseHeld\(\);\s*else setScannerNotice\(scanResendWait !== null\s*\? "방금 찍은 티켓은 처리하지 않았습니다\. 앞 사람 처리가 끝나면 다시 찍어 주세요\."\s*: "방금 찍은 티켓은 처리하지 않았습니다\. 화면의 안내를 먼저 끝낸 뒤 다시 찍어 주세요\."\);/u);
   assert.match(work, /useEffect\(\(\) => \{ if \(!stepKey\) onRelease\(\); \}, \[stepKey\]\);/u);
   assert.match(work, /variant=\{deskHold \? "ghost" : "primary"\}\s*className=\{prizeStyles\.scanPrimary\}/u, "the phone camera button is not a second primary while held");
 });

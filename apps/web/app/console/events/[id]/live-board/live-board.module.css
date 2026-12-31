@@ -1,0 +1,267 @@
+/* 이벤트 진행: 만든 이벤트 카드와, 진행·결과 팝업 안의 줄. 팝업의 틀은 console-ui의 step-dialog, TV 그림은 to-screen이 갖는다. */
+.board {
+  display: grid;
+  gap: var(--s4);
+  min-inline-size: 0;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+/* 제목 옆 버튼 둘(라이브 화면·이벤트 만들기)이 휴대폰에서도 한 줄에 들어가게 줄여 적는다. */
+@media (max-width: 640px) {
+  .long {
+    position: absolute;
+    overflow: hidden;
+    inline-size: 1px;
+    block-size: 1px;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+@media (max-width: 359px) {
+  .tight svg,
+  .tight span:has(> svg:only-child) {
+    display: none;
+  }
+}
+
+/* ---- 카드 ---- */
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 288px), 1fr));
+  gap: var(--s4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+  padding: var(--s4);
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  background: var(--paper);
+}
+
+.card[data-state="onAir"] {
+  border-color: var(--brand-hover);
+  box-shadow: inset 0 0 0 1px var(--brand-hover);
+}
+
+.card[data-state="done"] {
+  background: var(--surface-muted);
+}
+
+.cardTop {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  min-block-size: 44px;
+  margin-block-end: var(--s3);
+}
+
+.cardTop > :last-child:not(:first-child) {
+  margin: calc(var(--s2) * -1) calc(var(--s2) * -1) 0 0;
+}
+
+.cardIcon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: 44px;
+  block-size: 44px;
+  border-radius: var(--r-ctl);
+  background: var(--brand-tint);
+  color: var(--brand-text);
+}
+
+.cardIcon[data-tone="info"] {
+  background: var(--info-soft);
+  color: var(--info);
+}
+
+.cardIcon[data-tone="plain"],
+.card[data-state="done"] .cardIcon {
+  background: var(--chip-neutral);
+  color: var(--muted);
+}
+
+.cardIcon svg {
+  inline-size: 22px;
+  block-size: 22px;
+}
+
+.cardTitle {
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--text-lg);
+  font-weight: var(--fw-strong);
+  line-height: 1.4;
+}
+
+.card[data-state="done"] .cardTitle {
+  color: var(--muted);
+}
+
+.cardDetail,
+.cardNow {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+.cardNow {
+  margin-block-start: var(--s1);
+  font-weight: var(--fw-strong);
+}
+
+.cardNow[data-on] {
+  color: var(--brand-hover);
+}
+
+.cardNow[data-off] {
+  color: var(--danger);
+}
+
+.card .cardPress {
+  inline-size: 100%;
+  margin-block-start: auto;
+}
+
+/* 버튼을 바닥에 붙이되 글과는 떨어뜨린다. */
+.card > :nth-last-child(2) {
+  margin-block-end: var(--s4);
+}
+
+/* ---- 진행 팝업 ---- */
+.places {
+  display: grid;
+  margin-block-start: calc(var(--s4) * -1);
+}
+
+.runWords {
+  display: grid;
+  gap: var(--s1);
+  text-align: center;
+}
+
+.runWords p {
+  max-inline-size: none;
+}
+
+/* 보여 줄 TV가 없으면(휴대폰에만 띄움) 제목과 같은 왼쪽에 맞춘다. */
+.runWords[data-plain] {
+  text-align: start;
+}
+
+.hint {
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--body);
+  font-weight: var(--fw-strong);
+  overflow-wrap: anywhere;
+}
+
+.wide {
+  inline-size: 100%;
+  min-block-size: 48px;
+  padding: 0 var(--s3);
+  border: 1.5px solid var(--line);
+  border-radius: var(--radius-medium);
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  font-weight: var(--fw-strong);
+  cursor: pointer;
+}
+
+.wide:hover:not(:disabled) {
+  border-color: var(--line-strong);
+}
+
+.wide:disabled {
+  color: var(--muted);
+  cursor: default;
+}
+
+/* ---- 결과 ---- */
+.rows {
+  margin: 0;
+  padding: 0;
+  border-block-start: 1px solid var(--line);
+  list-style: none;
+}
+
+.rows li {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  padding-block: var(--s3);
+  border-block-end: 1px solid var(--line);
+}
+
+/* 누르면 적은 답이 나오는 문제: 줄 전체가 버튼이다. */
+.rows button {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--s3);
+  min-inline-size: 0;
+  min-block-size: 44px;
+  margin-block: calc(var(--s2) * -1);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.rows button svg {
+  flex: none;
+  inline-size: 18px;
+  block-size: 18px;
+  color: var(--muted);
+}
+
+.rows b {
+  flex: none;
+  min-inline-size: 24px;
+  color: var(--muted);
+  font-weight: var(--fw-strong);
+}
+
+.rows span {
+  flex: 1;
+  min-inline-size: 0;
+  font-weight: var(--fw-strong);
+  overflow-wrap: anywhere;
+}
+
+.rows small {
+  flex: none;
+  max-inline-size: 45%;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  text-align: end;
+}
+
+.rows i {
+  display: block;
+  block-size: 6px;
+  margin-block-start: var(--s2);
+  border-radius: var(--r-pill);
+  background: var(--chip-neutral);
+  overflow: hidden;
+}
+
+.rows em {
+  display: block;
+  block-size: 100%;
+  border-radius: var(--r-pill);
+  background: var(--info);
+}

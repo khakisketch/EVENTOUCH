@@ -24,8 +24,9 @@ const { createFileStorage } = require('./file-storage');
 const { handleApi } = require('./api');
 const { applySecurityHeaders, failureMessage } = require('./http');
 const genericMessaging = require('./messaging');
+const { createMessagingConnection } = require('./messaging-connection');
 const solapi = require('./messaging-solapi');
-const { drainMessageOutbox } = require('./message-outbox');
+const { drainMessageOutbox, startOutboxReplay } = require('./message-outbox');
 const { createAttendeeAccess, attendeeCookie } = require('./attendees');
 const { createVerificationTransport } = require('./verification-transport');
 const { createEmailTransport } = require('./email-transport');
@@ -105,9 +106,11 @@ function stampSessionOrg(target, account) {
   return stampOrgHeaders(set, account);
 }
 
-function createHttpServer(store, auth, access, database, { storageDir, fileStorage, env = process.env, logWriter, messageMaintenance, screenHub: screenHubOptions } = {}) {
+function createHttpServer(store, auth, access, database, { storageDir, fileStorage, env = process.env, logWriter, messageMaintenance, screenHub: screenHubOptions, messagingConnection } = {}) {
   const observations = createRequestObservability({ env, write: logWriter });
-  const state = database ? createState(database, { env }) : null;
+  const connection = database ? (messagingConnection || createMessagingConnection(database, { env, storageDir })) : null;
+  const messagingEnv = connection ? connection.env : env;
+  const state = database ? createState(database, { env: messagingEnv }) : null;
   const publicEvents = database ? createPublicEvents(database) : null;
   const participantCommands = database ? createParticipantCommands(database) : null;
   const operationsCommands = database ? createOperationsCommands(database) : null;
@@ -115,8 +118,9 @@ function createHttpServer(store, auth, access, database, { storageDir, fileStora
   // production path; the generic provider stays for tests and for any vendor
   // reachable through a translation shim. Absent credentials leave every
   // campaign in its recorded, non-sending state.
-  const messaging = genericMessaging.activeProvider(env);
-  const messagingStatus = genericMessaging.activeMessagingState(env);
+  // The connection may be typed in or changed in the console while the server runs, so nothing here keeps a copy.
+  const messaging = connection ? connection.provider : genericMessaging.activeProvider(env);
+  const messagingStatus = () => genericMessaging.activeMessagingState(messagingEnv);
   // This is process-local observation, not a guarantee of provider delivery
   // or the state of another replica. No campaign or tenant data is exposed.
   const maintenance = messageMaintenance || {
@@ -128,7 +132,7 @@ function createHttpServer(store, auth, access, database, { storageDir, fileStora
   // Attendee verification transport: Solapi when credentials exist, explicit
   // mock (EVENTOUCH_SMS_MOCK=1) for development/tests/demo, honest 503
   // otherwise. Verification codes are never returned to HTTP clients.
-  const verificationTransport = createVerificationTransport({ env });
+  const verificationTransport = createVerificationTransport({ env: messagingEnv });
   const attendeeAccess = database ? createAttendeeAccess(database, { transport: verificationTransport }) : null;
   const publicArrival = database ? createPublicArrival({ database, env, appendExit: appendSelfExit }) : null;
   // First Fastify increment: /api/health is served through the route
@@ -137,8 +141,8 @@ function createHttpServer(store, auth, access, database, { storageDir, fileStora
   const { buildHealthApp } = require('./fastify/health.ts');
   const healthApp = buildHealthApp({
     getMessaging: () => ({
-      connected: messagingStatus.connected,
-      provider: messagingStatus.provider || null,
+      connected: messagingStatus().connected,
+      provider: messagingStatus().provider || null,
     }),
     getVerificationMode: () => verificationTransport.state().mode,
     // Health is public. Global queue depth would reveal activity from every
@@ -156,13 +160,16 @@ function createHttpServer(store, auth, access, database, { storageDir, fileStora
     resolveSession: attendeeAccess ? (cookie) => attendeeAccess.resolveSession(cookie) : null,
     readPublicFile: files ? (input) => files.readPublic(input) : null,
     failureMessage,
+    boardRead: require('./main-screen-presence').touchMainScreen,
   });
   const publicReadsReady = publicReadsApp.ready();
-  // 독립 스크린: 읽기 전용 주소(/api/public/screens/:token)와 SSE. 허브는 LISTEN 연결 하나로 행사 변경을 받아
+  // 독립 스크린: 주소(/api/public/screens/:token)로 읽기와 SSE, 그 화면 앞에서 누르기(press). 허브는 LISTEN 연결 하나로 행사 변경을 받아
   // 열린 스트림에 밀어 준다. 데이터베이스 모드에서만 만든다.
   const { buildScreenReadsApp, screenReadsPath } = require('./fastify/screen-reads.ts');
   const screenHub = database ? createScreenHub({ database, env, options: screenHubOptions }) : null;
-  const screenReadsApp = buildScreenReadsApp({ database, hub: screenHub, projection: screenProjection });
+  const screenReadsApp = buildScreenReadsApp({ database, hub: screenHub, projection: screenProjection,
+    pairing: require('./tv-pairing').tvPairing, clientAddress: createClientAddressResolver(env),
+    press: domainCommands ? (input) => domainCommands.execute({ ...input, command: 'screen.press' }) : null });
   const screenReadsReady = screenReadsApp.ready();
   // Third Fastify increment: organization-scope REST (events, clients,
   // permissions, members). Database mode only — without a database those
@@ -196,7 +203,7 @@ function createHttpServer(store, auth, access, database, { storageDir, fileStora
       const eligible = String(result.viewer.organizationId) === String(require('./tenancy').LEGACY_ORG_ID);
       const workspace = result.workspaces[eventId];
       const messages = Array.isArray(workspace?.messages) ? workspace.messages : [];
-      const { dueScheduleGuards, messageRecipientChangeAssessment, recipientReviewVersion, ticketLinkGuard, smsCharacterGuard, explicitScheduleInstant } = require('./commands/content-results');
+      const { alimtalkChannelGuard, dueScheduleGuards, messageRecipientChangeAssessment, recipientReviewVersion, ticketLinkGuard, smsCharacterGuard, explicitScheduleInstant } = require('./commands/content-results');
       if (messageChangeId) {
         const message = messages.find(item => item && item.id === messageChangeId && item.simulate !== true && ['SCHEDULED', 'NEEDS_CONNECTION'].includes(item.status));
         if (!message) return { messageChangeReview: { status: 'unavailable' } };
@@ -209,6 +216,7 @@ function createHttpServer(store, auth, access, database, { storageDir, fileStora
         ? Object.fromEntries(workspace.participants.flatMap(person => person && typeof person.id === 'string' && person.cancelled !== true && String(person.status || '').toUpperCase() !== 'CANCELLED'
           ? [[person.id, recipientReviewVersion(person)]] : []))
         : undefined;
+      const { provider: providerKind = null, alimtalkReady = false, alimtalkChannel = null } = eligible ? messagingStatus() : {};
       const blocked = messages.flatMap((message) => {
         if (!message || message.simulate === true || typeof message.id !== 'string' ||
             !['SCHEDULED', 'NEEDS_CONNECTION'].includes(message.status)) return [];
@@ -217,14 +225,17 @@ function createHttpServer(store, auth, access, database, { storageDir, fileStora
         }
         const assessment = messageRecipientReview ? messageRecipientChangeAssessment(message, workspace) : null;
         const event = Array.isArray(result.events) ? result.events.find(item => item?.id === eventId) : null;
-        const characterGuard = smsCharacterGuard(message, workspace, { event, providerKind: eligible ? messagingStatus?.provider : null });
+        // Nothing else matters until there is a channel to send through.
+        const channelGuard = alimtalkChannelGuard(message, { providerKind, alimtalkReady, alimtalkChannel });
+        if (channelGuard) return [{ id: message.id, reason: channelGuard.reason, missing: channelGuard.missing }];
+        const characterGuard = smsCharacterGuard(message, workspace, { event, providerKind });
         if (assessment?.count && characterGuard) return [{ id: message.id, reason: characterGuard.reason, missing: characterGuard.missing, field: characterGuard.field }];
         if (assessment?.count) return [{ id: message.id, reason: 'RECIPIENT_CHANGED', missing: assessment.count }];
         const ticketGuard = ticketLinkGuard(message, workspace);
         if (ticketGuard) return [{ id: message.id, reason: ticketGuard.reason, missing: ticketGuard.missing }];
         if (characterGuard) return [{ id: message.id, reason: characterGuard.reason, missing: characterGuard.missing, field: characterGuard.field }];
         if (message.status !== 'SCHEDULED') return [];
-        const guard = dueScheduleGuards(message, workspace, { event, providerKind: eligible ? messagingStatus?.provider : null });
+        const guard = dueScheduleGuards(message, workspace, { event, providerKind, alimtalkReady, alimtalkChannel });
         return guard && ['NO_PUBLIC_ORIGIN', 'LUCKY_NUMBER_MISSING', 'INVALID_SCHEDULE'].includes(guard.reason)
           ? [{ id: message.id, reason: guard.reason, missing: guard.missing }] : [];
       });
@@ -240,6 +251,13 @@ function createHttpServer(store, auth, access, database, { storageDir, fileStora
           observedAt: new Date().toISOString(),
         },
       };
+      // 「템플릿 설정」 and 「보내기」 also list the alimtalk wording Kakao approved in the organization's other events, and
+      // show an approval of a channel that is not connected any more as one to ask for again.
+      if (messageRecipientReview && workspace) {
+        const own = Array.isArray(workspace.templates) ? workspace.templates : [];
+        workspace.templates = [...own, ...await require('./approved-templates').approvedElsewhere(database, eventId, own, alimtalkChannel)]
+          .map((template) => require('./alimtalk-review').forChannel(template, alimtalkChannel));
+      }
       return { ...result, recipientReviewVersions, messageSchedule: {
         observedAt: new Date().toISOString(),
         autoConfigured: eligible && Boolean(maintenance.config.enabled && maintenance.config.autoSendDue),
@@ -302,8 +320,18 @@ function createHttpServer(store, auth, access, database, { storageDir, fileStora
     // /api/auth/*, /sw.js, 404, 405, 500 — therefore carries the same policy
     // without each call site having to remember it.
     applySecurityHeaders(res);
+    // The database cannot hold this letter, so nothing can be searched by it.
+    const search = String(req.url || '').indexOf('?');
+    if (search >= 0 && req.url.includes('%00', search)) return sendJson(res, 400, { error: '주소를 확인하세요' });
     refreshSessionCookieOnResponse(auth, req, res);
     const urlPath = (req.url || '/').split('?')[0];
+    if (connection && (urlPath === '/api/messaging-connection' || urlPath === '/api/messaging-connection/options')) {
+      sessionWithOrg(auth, req.headers.cookie, req).then((account) => {
+        if (account) stampSessionOrg(res, account);
+        return connection.handle(req, res, urlPath, account);
+      }).catch(unexpected(req, res));
+      return;
+    }
     if (urlPath === '/api/diagnostics' && req.method === 'GET') {
       res.setHeader('cache-control', 'no-store');
       auth.sessionFromCookie(req.headers.cookie).then(async account => {
@@ -518,7 +546,9 @@ async function startServer() {
     const store = openStore(process.env.DATA_DIR || path.join(ROOT, 'data', 'server'));
     const messageConfig = maintenanceConfig();
     const messageMaintenance = { config: messageConfig, workerStarted: false, lastAttemptAt: null, lastResult: 'never', cursor: { afterId: '' }, resolutionCursor: { afterId: '' } };
-    const server = createHttpServer(store, auth, access, database, { messageMaintenance, fileStorage });
+    const messagingConnection = createMessagingConnection(database);
+    await messagingConnection.load();
+    const server = createHttpServer(store, auth, access, database, { messageMaintenance, fileStorage, messagingConnection });
     await new Promise((resolve, reject) => {
       server.once('error', reject);
       // A supervised local web/API pair pins the API to loopback. Standalone
@@ -533,8 +563,9 @@ async function startServer() {
     });
     // Replay dispatch intents queued before a previous shutdown (crash
     // between commit and provider call). Fire-and-forget by design: a drain
-    // failure must not take down boot, and leftovers are retried next boot.
-    const bootDrain = drainMessageOutbox(database, genericMessaging.activeProvider(), { fileStorage }).then(
+    // failure must not take down boot, and leftovers are retried every minute
+    // (by the maintenance worker, or by the replay below without it).
+    const bootDrain = drainMessageOutbox(database, messagingConnection.provider, { fileStorage }).then(
       (result) => {
         if (result && (result.dispatched || result.settled)) {
           process.stdout.write(
@@ -552,13 +583,24 @@ async function startServer() {
       if (maintenanceRun) return;
       messageMaintenance.lastAttemptAt = new Date().toISOString();
       messageMaintenance.lastResult = 'running';
-      maintenanceRun = runMessageMaintenance(database, genericMessaging.activeProvider(), { ...messageConfig, fileStorage, cursor: messageMaintenance.cursor, resolutionCursor: messageMaintenance.resolutionCursor })
+      maintenanceRun = runMessageMaintenance(database, messagingConnection.provider, { ...messageConfig, fileStorage, cursor: messageMaintenance.cursor, resolutionCursor: messageMaintenance.resolutionCursor })
         .then((result) => { messageMaintenance.lastResult = result.skipped ? 'skipped' : 'ok'; })
         .catch(() => { messageMaintenance.lastResult = 'failed'; process.stderr.write('[eventouch] message maintenance failed; queued work is retained\n'); })
         .finally(() => { maintenanceRun = null; });
     }, Number.isFinite(interval) ? Math.min(3600000, Math.max(1000, interval)) : 60000) : null;
     messageMaintenance.workerStarted = Boolean(maintenanceTimer);
     maintenanceTimer?.unref();
+    const outboxReplay = maintenanceTimer ? null : startOutboxReplay(database, messagingConnection.provider, { fileStorage });
+    // Kakao's answer on a template shows up by itself. It only reads at the supplier and never sends, so unlike the
+    // maintenance above it needs no opt-in; it does nothing without a connected channel or a waiting template.
+    let reviewRun = null;
+    const reviewTimer = setInterval(() => {
+      if (reviewRun) return;
+      reviewRun = messagingConnection.load().then(() => require('./alimtalk-review').checkPendingReviews(database, messagingConnection.provider))
+        .catch(() => { process.stderr.write('[eventouch] alimtalk review check failed; retried later\n'); })
+        .finally(() => { reviewRun = null; });
+    }, 60000);
+    reviewTimer.unref();
     const credentialPruning = startCredentialPruning(database);
     // Files marked by a participant deletion lose their bytes here (server/files.js).
     const filePurge = startFilePurge(createFileService(database, { fileStorage }));
@@ -569,13 +611,17 @@ async function startServer() {
       // 열린 SSE 스트림을 먼저 끝내야 server.close()가 30초 데드라인까지 기다리지 않는다.
       server.eventouchScreenHub?.drain();
       if (maintenanceTimer) clearInterval(maintenanceTimer);
+      clearInterval(reviewTimer);
       messageMaintenance.workerStarted = false;
+      const replayStopped = outboxReplay?.stop();
       const pruningStopped = credentialPruning.stop();
       const purgeStopped = filePurge.stop();
       closing = (async () => {
         await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
         await bootDrain;
+        await replayStopped;
         if (maintenanceRun) await maintenanceRun;
+        if (reviewRun) await reviewRun;
         await pruningStopped;
         await purgeStopped;
         await database.close();

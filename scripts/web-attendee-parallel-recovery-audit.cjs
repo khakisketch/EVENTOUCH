@@ -8,6 +8,7 @@ const { launchBrowser } = require(root + '/scripts/audit-browser.cjs');
 const { startAuditFixture } = require(root + '/scripts/audit-fixture.cjs');
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const axe = require(root + '/node_modules/axe-core').source;
+const { fillApplication } = require('./audit-apply.cjs');
 
 async function main() {
   const out = prepareCaptureDir(process.env.EVENTOUCH_CAPTURE_ROOT);
@@ -42,9 +43,7 @@ async function main() {
     const signup = async (ctx, name, phone) => {
       const tab = await ctx.newPage();
       await tab.goto(`${fixture.baseUrl}/event/${slug}/register`);
-      await tab.locator('#field-name').fill(name);
-      await tab.locator('#field-phone').fill(phone);
-      if (await tab.locator('#consent').count()) await tab.locator('#consent').check();
+      await fillApplication(tab, { name: name, phone: phone });
       await tab.getByRole('button', { name: '신청하기', exact: true }).click();
       await tab.getByRole('img', { name: /님의 행사 입장 및 퇴장용 QR/ }).waitFor();
       await tab.close();
@@ -151,9 +150,7 @@ async function main() {
     });
     const pending = await pendingContext.newPage();
     await pending.goto(`${fixture.baseUrl}/event/${pendingSlug}/register`);
-    await pending.locator('#field-name').fill('합성 승인 대기');
-    await pending.locator('#field-phone').fill('01098002006');
-    if (await pending.locator('#consent').count()) await pending.locator('#consent').check();
+    await fillApplication(pending, { name: '합성 승인 대기', phone: '01098002006' });
     await pending.getByRole('button', { name: '신청하기', exact: true }).click();
     await pending.getByRole('heading', { name: '모바일 티켓' }).waitFor();
     await pending.getByText('승인 대기', { exact: true }).first().waitFor();

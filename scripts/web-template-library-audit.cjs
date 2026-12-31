@@ -1,182 +1,287 @@
 'use strict';
+
+// 「템플릿 설정」: 찾기, 켜고 끄기, 고치기, 삭제가 실제 서버와 맞물려 도는지 본다. 응답을 잃어도 한 번만 바뀌고,
+// 다른 사람이 먼저 바꾼 것은 말없이 덮어쓰지 않는다. 합성 행사에서만 돌고 메시지는 보내지 않는다.
 const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
-const crypto = require('node:crypto');
+const axe = require('axe-core').source;
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
-const { messageStep, openRecipientList, openMessageMore, openTemplatesPage } = require('./ui-journey-helpers.cjs');
-const axe = require('axe-core').source;
+const { atStep, openSend, pickAnswer, pressStep, settleAnimations } = require('./ui-journey-helpers.cjs');
+const { BASIC_TEMPLATES } = require('../apps/web/lib/basic-templates.cjs');
+
 let phase = 'setup';
 (async () => {
   const out = path.join(process.env.EVENTOUCH_CAPTURE_ROOT, 'template-library');
-  prepareCaptureDir(out); process.env.TMPDIR = ensureRunTmpDir(out);
-  const f = await startAuditFixture(); let browser, page;
-  const checks = [], writes = [], errors = [], accessibility = [];
+  prepareCaptureDir(out);
+  process.env.TMPDIR = ensureRunTmpDir(out);
+  const f = await startAuditFixture();
+  let browser, page;
+  const checks = [], writes = [], errors = [];
   try {
     const run = async (command, payload) => {
-      const r = await f.helpers.requestJson(f.harness.baseUrl, `/api/events/${f.eventId}/commands`, { cookie: f.manager.cookie, method: 'POST', body: { commandId: crypto.randomUUID(), command, payload } });
-      assert.ok(r.status >= 200 && r.status < 300, JSON.stringify(r.json)); return r.json;
+      const response = await f.helpers.requestJson(f.harness.baseUrl, `/api/events/${f.eventId}/commands`, { cookie: f.manager.cookie, method: 'POST', body: { commandId: crypto.randomUUID(), command, payload } });
+      assert.ok(response.status >= 200 && response.status < 300, JSON.stringify(response.json));
+      return response.json;
     };
     const read = async () => (await f.harness.database.query('SELECT payload FROM event_workspaces WHERE event_id=$1', [f.eventId])).rows[0].payload;
+    const stored = async (id) => (await read()).templates.find((template) => template.id === id);
     const templates = [];
-    for (const [name, body] of [['입장 안내', '동문 데스크에서 QR을 보여 주세요.'], ['사전 안내', '행사 준비 안내'], ['종료 안내', '행사 종료 안내'], ['주차 안내', '주차장 이용 안내'], ['스태프 안내', '현장 배정 안내'], ['길찾기 안내', '행사장 교통 안내']]) {
+    for (const [name, body] of [['입장 안내', '동문 데스크에서 QR을 보여 주세요.'], ['사전 안내', '행사 준비 안내'], ['종료 안내', '행사 종료 안내'], ['주차 안내', '주차장 이용 안내'], ['스태프 안내', '현장 배정 안내'], ['길찾기 안내', '행사장 교통 안내'], ['비상 안내', '비상구 위치 안내']]) {
       templates.push((await run('template.save', { name, body, channel: 'SMS' })).template);
     }
-    // The retired source wrote name/body only. Keep one real legacy record.
-    await f.harness.database.query("UPDATE event_workspaces SET payload=jsonb_set(payload,'{templates}',(SELECT jsonb_agg(CASE WHEN t->>'id'=$2 THEN t - 'channel' - 'version' - 'archived' - 'solapiTemplateId' ELSE t END) FROM jsonb_array_elements(payload->'templates') t)) WHERE event_id=$1", [f.eventId, templates[0].id]);
-    const person = (await read()).participants.find(p => p.status === 'APPROVED');
+    // 예전에는 이름과 내용만 저장했다. 그런 기록도 그대로 쓸 수 있어야 한다.
+    await f.harness.database.query("UPDATE event_workspaces SET revision=revision+1, payload=jsonb_set(payload,'{templates}',(SELECT jsonb_agg(CASE WHEN t->>'id'=$2 THEN t - 'channel' - 'version' - 'archived' - 'solapiTemplateId' ELSE t END) FROM jsonb_array_elements(payload->'templates') t)) WHERE event_id=$1", [f.eventId, templates[5].id]);
+
     browser = await launchBrowser();
     const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, reducedMotion: 'reduce', locale: 'ko-KR' });
     await context.addCookies([{ ...cookieForContext(f, 'manager'), url: f.baseUrl }]);
-    page = await context.newPage(); page.setDefaultTimeout(12000);
-    page.on('pageerror', e => errors.push(e.message)); page.on('dialog', d => d.accept());
-    let faultTarget = '', mode = '', faultCount = 0;
-    let holdRefresh = false, armRefreshForId = '';
-    const templateBootstrap = `${f.baseUrl}/api/events/${f.eventId}/bootstrap?messageRecipientReview=1`;
-    await page.route(templateBootstrap, route => holdRefresh ? route.fulfill({ status: 503, contentType: 'application/json', body: '{"error":"합성 목록 갱신 실패"}' }) : route.continue());
-    await page.route('**/api/events/*/commands', async route => {
+    page = await context.newPage();
+    page.setDefaultTimeout(12000);
+    page.on('pageerror', (error) => errors.push(error.message));
+    page.on('dialog', (dialog) => dialog.accept());
+    // 첫 응답을 잃는다: lost = 그다음에도 거절, partial = 내용이 빠진 답.
+    const fault = { id: '', mode: '', seen: 0 };
+    let holdReads = false;
+    await page.route(/\/api\/events\/[^/]+\/bootstrap(\?.*)?$/, (route) => (holdReads ? route.fulfill({ status: 503, contentType: 'application/json', body: '{"error":"합성 읽기 실패"}' }) : route.continue()));
+    await page.route('**/api/events/*/commands', async (route) => {
       const body = route.request().postDataJSON();
-      if (['message.create', 'message.create-reviewed'].includes(body.command)) assert.equal(body.payload.simulate, true, 'never deliver real messages');
-      if (body.command !== 'template.archive') return route.continue();
+      assert.ok(!body.command.startsWith('message.'), 'this check never sends a message');
       writes.push(body);
-      if (body.payload.id === armRefreshForId) { const response = await route.fetch(); assert.ok(response.ok()); holdRefresh = true; armRefreshForId = ''; return route.fulfill({ response }); }
-      if (body.payload.id !== faultTarget) return route.continue();
-      faultCount++;
-      if (faultCount === 1) {
-        const response = await route.fetch(); assert.ok(response.ok(), 'change committed before response fault');
-        if (mode === 'partial') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ template: { id: body.payload.id, archived: true, version: body.payload.expectedVersion + 1 } }) });
-        return route.abort('failed');
+      if (!body.command.startsWith('template.') || body.payload.id !== fault.id) return route.continue();
+      fault.seen += 1;
+      if (fault.seen === 1) {
+        const response = await route.fetch();
+        assert.ok(response.ok(), 'the change is stored before its answer is lost');
+        return fault.mode === 'partial' ? route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ template: { id: fault.id } }) }) : route.abort('failed');
       }
-      if (faultCount === 2 && mode === 'lost') return route.fulfill({ status: 403, contentType: 'application/json', body: '{"error":"접근 확인"}' });
+      if (fault.seen === 2 && fault.mode === 'lost') return route.fulfill({ status: 403, contentType: 'application/json', body: '{"error":"접근 확인"}' });
       return route.continue();
     });
-    const check = (name, result) => { assert.ok(result, name); checks.push(name); };
-    const row = id => page.locator(`[data-template-id="${id}"]`);
-    // W20: the template editor is a modal drawer (「새 템플릿」/「템플릿 수정」) over the library list, not an inline form beside it. The list
-    // keeps the draft while the drawer is closed; reopening through 「새 템플릿 만들기」 shows the draft (behind its reset confirm) again.
-    const newTemplateButton = page.getByRole('button', { name: '새 템플릿 만들기', exact: true }).first();
-    const closeEditor = async () => { const d = page.getByRole('dialog'); await d.getByRole('button', { name: '닫기', exact: true }).click(); await d.waitFor({ state: 'hidden' }); };
-    const peekDraft = async () => {
-      await newTemplateButton.click(); await page.locator('#template-body').waitFor();
-      const confirm = page.getByRole('group', { name: '실행 확인', exact: true });
-      if (await confirm.count()) await confirm.getByRole('button', { name: '취소', exact: true }).click();
-      const value = await page.locator('#template-body').inputValue(); await closeEditor(); return value;
-    };
-    const editingLocked = async id => await newTemplateButton.isDisabled() && (id ? await row(id).getByRole('button', { name: '편집', exact: true }).isDisabled() : true);
-    const editingUnlocked = () => page.waitForFunction(() => { const b = [...document.querySelectorAll('button')].find(x => x.textContent === '새 템플릿 만들기'); return Boolean(b) && !b.disabled; });
-    const capture = async name => { await page.evaluate(() => document.fonts.ready); await page.waitForTimeout(250); await page.screenshot({ path: path.join(out, name + '.png') }); };
-    const audit = async name => {
+    const losing = (id, mode) => Object.assign(fault, { id, mode, seen: 0 });
+    const since = (count) => writes.slice(count);
+    const check = (name, result, detail) => { assert.ok(result, detail === undefined ? name : `${name}: ${JSON.stringify(detail)}`); checks.push(name); };
+    const look = async (name) => {
+      await settleAnimations(page);
+      await page.evaluate(() => document.fonts.ready);
+      await page.screenshot({ path: path.join(out, `${name}.png`) });
       await page.evaluate(axe);
-      const findings = await page.evaluate(async () => (await window.axe.run()).violations.filter(v => ['moderate', 'serious', 'critical'].includes(v.impact)).map(v => ({ id: v.id, targets: v.nodes.map(n => n.target) })));
-      accessibility.push({ name, findings }); assert.deepEqual(findings, []);
-      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+      const findings = await page.evaluate(async () => (await window.axe.run()).violations.filter((v) => ['moderate', 'serious', 'critical'].includes(v.impact)).map((v) => ({ id: v.id, targets: v.nodes.map((n) => n.target) })));
+      check(`${name}: nothing hard to read or press`, findings.length === 0, findings);
+      check(`${name}: no sideways scroll`, await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
     };
-    const base = `${f.baseUrl}/console/events/${f.eventId}/messages`;
-    await page.goto(base, { waitUntil: 'networkidle' });
-    await openTemplatesPage(page);
-    const search = page.locator('#template-search'), scope = page.locator('#template-scope');
-    phase = 'search, empty results and draft retention';
-    await newTemplateButton.click(); await page.locator('#template-name').fill('작성 중인 새 문구'); await page.locator('#template-body').fill('보존할 초안'); await closeEditor();
-    await search.fill('입장'); check('name search returns matching template', await page.locator('[data-template-id]').count() === 1);
-    await search.fill('동문'); check('body search also finds wording', await row(templates[0].id).isVisible());
-    await search.fill('없는문구999'); await page.getByText('조건에 맞는 템플릿이 없습니다.', { exact: true }).waitFor();
-    await page.getByRole('button', { name: '검색·필터 초기화', exact: true }).click();
-    check('reset restores list without clearing the editor', await page.locator('[data-template-id]').count() === 6 && await peekDraft() === '보존할 초안');
-    check('search and filter never write', writes.length === 0);
-    await row(templates[0].id).getByRole('button', { name: '편집', exact: true }).click();
-    await page.getByRole('group', { name: '실행 확인', exact: true }).getByRole('button', { name: '취소', exact: true }).click();
-    check('cancel switching templates retains the unsaved editor', await page.locator('#template-body').inputValue() === '보존할 초안');
-    await closeEditor();
-    await capture('active-1280'); await audit('active library');
-    phase = 'archive cancellation and original composition';
-    await row(templates[0].id).getByRole('button', { name: '보관', exact: true }).click();
-    await page.getByRole('group', { name: '실행 확인', exact: true }).getByRole('button', { name: '취소', exact: true }).click();
-    check('cancel does not archive', writes.length === 0 && await row(templates[0].id).isVisible());
-    await row(templates[0].id).getByRole('button', { name: '보관', exact: true }).click();
-    await page.getByRole('button', { name: '템플릿 보관', exact: true }).click();
-    await row(templates[0].id).waitFor({ state: 'hidden' });
-    check('archive preserves unsaved editor', await peekDraft() === '보존할 초안');
-    await scope.selectOption('ARCHIVED'); await row(templates[0].id).waitFor();
-    check('archived wording cannot be used or edited', await row(templates[0].id).getByRole('button', { name: '사용', exact: true }).count() === 0 && await row(templates[0].id).getByRole('button', { name: '편집', exact: true }).isDisabled());
-    await capture('archived-1280');
-    await page.goto(base, { waitUntil: 'networkidle' }); await page.locator('#message-compose-open').click(); // the compose entry is a link on the 발송 관리 page
-    await openRecipientList(page); // Reopened 2026-11-24 (시안 A): the list is folded inside the 받는 사람 panel
-    await page.getByRole('checkbox', { name: new RegExp(person.name) }).first().check(); await messageStep(page, 2);
-    check('archived template is absent from new message selection', await page.locator(`#campaign-template option[value="${templates[0].id}"]`).count() === 0);
-    await openMessageMore(page); // the saved-template picker (and its 템플릿 관리 link) sits under 더 보기
-    await page.getByRole('button', { name: /^템플릿 관리/ }).click();
-    await page.locator('#template-name').waitFor(); await closeEditor(); // compose opens only the editor drawer over the draft; the archived list is in the 템플릿 tab
-    await page.goto(base, { waitUntil: 'networkidle' }); await openTemplatesPage(page); await scope.selectOption('ARCHIVED');
-    await row(templates[0].id).getByRole('button', { name: '복원', exact: true }).click(); await row(templates[0].id).waitFor({ state: 'hidden' });
-    await scope.selectOption('ACTIVE'); check('restore makes the original wording usable', await row(templates[0].id).getByRole('button', { name: '사용', exact: true }).isVisible());
-    phase = 'committed archive, lost response, later denial and same request retry';
-    faultTarget = templates[1].id; mode = 'lost'; faultCount = 0;
-    await row(faultTarget).getByRole('button', { name: '보관', exact: true }).click(); await page.getByRole('button', { name: '템플릿 보관', exact: true }).click();
-    const recovery = page.getByRole('region', { name: '템플릿 보관 확인 필요', exact: true }); await recovery.waitFor();
-    check('uncertain archive locks editing', await editingLocked(templates[0].id));
-    const denied = page.waitForResponse(response => response.status() === 403 && response.url().includes('/commands'));
-    await recovery.getByRole('button', { name: '같은 요청 다시 시도', exact: true }).click();
-    await denied; await recovery.getByRole('alert').waitFor();
-    check('later denial cannot settle the earlier archive', await editingLocked(templates[0].id));
-    await page.setViewportSize({ width: 390, height: 844 }); await capture('unconfirmed-390'); await audit('archive recovery at 390');
-    const scrollList = page.getByRole('list', { name: '메시지 템플릿 목록', exact: true }); await scrollList.focus(); await page.keyboard.press('End');
-    await page.waitForFunction(() => document.querySelector('ul[aria-label="메시지 템플릿 목록"]').scrollTop > 0); check('keyboard can scroll the locked template list', true);
-    await page.keyboard.press('Home'); await page.waitForFunction(() => document.querySelector('ul[aria-label="메시지 템플릿 목록"]').scrollTop === 0); check('keyboard can return to the first template', true);
-    await recovery.getByRole('button', { name: '같은 요청 다시 시도', exact: true }).click(); await recovery.waitFor({ state: 'hidden' });
-    const repeated = writes.filter(w => w.payload.id === templates[1].id);
-    check('recovery reuses original command and payload', repeated.length === 3 && new Set(repeated.map(w => w.commandId)).size === 1 && new Set(repeated.map(w => JSON.stringify(w.payload))).size === 1);
-    check('archive is applied once', (await read()).templates.find(t => t.id === templates[1].id).version === templates[1].version + 1);
-    phase = 'partial response and scoped reload receipt';
-    faultTarget = templates[2].id; mode = 'partial'; faultCount = 0;
-    await row(faultTarget).getByRole('button', { name: '보관', exact: true }).click(); await page.getByRole('button', { name: '템플릿 보관', exact: true }).click(); await recovery.waitFor();
-    check('partial matching ID is not completion', await editingLocked(templates[0].id));
-    const pointers = await page.evaluate(() => sessionStorage.getItem('eventouch.receipts.operator') || '');
-    check('reload pointer contains no submitted wording', pointers.includes('template.archive') && !pointers.includes('사전 안내') && !pointers.includes('보존할 초안'));
-    const requestsBeforeReload = writes.length; await page.reload({ waitUntil: 'networkidle' });
-    await openTemplatesPage(page);
-    const shared = page.getByRole('region', { name: '처리 결과 확인', exact: true }); await shared.getByText('메시지 템플릿 보관·복원', { exact: true }).waitFor();
-    check('reload keeps library locked until checked', await editingLocked(templates[0].id));
-    await shared.getByRole('button', { name: '서버 처리 확인', exact: true }).click();
-    await newTemplateButton.waitFor(); await editingUnlocked();
-    check('status confirmation does not archive again', writes.length === requestsBeforeReload);
-    phase = 'matching response still needs a refreshed list';
-    faultTarget = ''; armRefreshForId = templates[4].id;
-    await row(templates[4].id).getByRole('button', { name: '보관', exact: true }).click(); await page.getByRole('button', { name: '템플릿 보관', exact: true }).click(); await recovery.waitFor();
-    check('a failed list refresh retains the archive lock and receipt', await editingLocked(templates[0].id) && (await page.evaluate(() => sessionStorage.getItem('eventouch.receipts.operator') || '')).includes('template.archive'));
-    const beforeRefreshCheck = writes.length;
-    const failedRefresh = page.waitForResponse(response => response.status() === 503 && response.url() === templateBootstrap);
-    await recovery.getByRole('button', { name: '서버 처리 확인', exact: true }).click();
-    await failedRefresh; await page.waitForFunction(() => [...document.querySelectorAll('button')].some(button => button.textContent === '서버 처리 확인' && !button.disabled));
-    await recovery.getByRole('alert').waitFor(); check('an applied receipt does not unlock a stale list', await editingLocked(templates[0].id));
-    holdRefresh = false; await recovery.getByRole('button', { name: '서버 처리 확인', exact: true }).click(); await recovery.waitFor({ state: 'hidden' });
-    check('refresh recovery never repeats archive', writes.length === beforeRefreshCheck);
-    phase = 'stale confirmation and narrow library';
-    const stale = templates[3]; await row(stale.id).getByRole('button', { name: '보관', exact: true }).click();
-    await run('template.save', { ...stale, name: '최신 주차 안내', body: '다른 운영자가 수정한 새 안내' });
-    await page.getByRole('button', { name: '상태 새로고침', exact: true }).click(); await row(stale.id).getByText('최신 주차 안내', { exact: true }).waitFor();
-    const beforeStale = writes.length; await page.getByRole('button', { name: '템플릿 보관', exact: true }).click();
-    await page.getByText('템플릿이 변경됐습니다. 목록을 새로고침한 뒤 다시 확인하세요.', { exact: true }).first().waitFor();
-    check('changed template is not silently archived', writes.length === beforeStale && !(await read()).templates.find(t => t.id === stale.id).archived);
-    phase = 'concurrent editor conflict keeps the unsaved wording';
-    await row(stale.id).getByRole('button', { name: '편집', exact: true }).click(); await page.locator('#template-body').fill('내가 작성 중인 주차 문구');
-    await run('template.save', { ...stale, name: '다른 운영자의 최신 주차', body: '서버에서 확정한 최신 문구' });
-    await page.getByRole('button', { name: '템플릿 저장', exact: true }).click();
-    await page.getByText('템플릿이 변경됐습니다. 목록을 새로고침한 뒤 다시 확인하세요', { exact: true }).first().waitFor();
-    check('stale edit preserves both server and local wording', await page.locator('#template-body').inputValue() === '내가 작성 중인 주차 문구' && (await read()).templates.find(t => t.id === stale.id).body === '서버에서 확정한 최신 문구');
-    await closeEditor(); // the drawer is modal: the list's refresh is behind it
-    await page.getByRole('button', { name: '상태 새로고침', exact: true }).click(); await row(stale.id).getByText('다른 운영자의 최신 주차', { exact: true }).waitFor();
-    await row(stale.id).getByRole('button', { name: '편집', exact: true }).click();
-    await page.getByRole('group', { name: '실행 확인', exact: true }).getByRole('button', { name: '취소', exact: true }).click();
-    check('cancel reloading newer wording preserves the local draft', await page.locator('#template-body').inputValue() === '내가 작성 중인 주차 문구');
-    await closeEditor();
-    await row(stale.id).getByRole('button', { name: '편집', exact: true }).click(); await page.getByRole('button', { name: '선택한 템플릿 편집', exact: true }).click();
-    check('explicit reload uses the latest template', await page.locator('#template-body').inputValue() === '서버에서 확정한 최신 문구');
-    await capture('active-390'); await audit('library at 390'); await page.setViewportSize({ width: 320, height: 740 }); await capture('active-320'); await audit('library at 320');
+    const url = `${f.baseUrl}/console/events/${f.eventId}/messages`;
+    const row = (id) => page.locator(`li[data-template-id="${id}"]`);
+    const listed = () => page.locator('li[data-template-id]').evaluateAll((rows) => rows.map((item) => item.dataset.templateId));
+    const switched = (id, on) => page.locator(`li[data-template-id="${id}"][data-template-on="${on}"]`).waitFor();
+    const toggle = (id) => row(id).getByRole('switch');
+    /** 줄을 누르면 받는 사람에게 보이는 모습과 지금 할 일이 뜬다. */
+    const view = async (id) => { await row(id).locator('button').first().click(); return atStep(page, 'view'); };
+    const removers = () => page.locator('li[data-template-id]').getByRole('button', { name: /삭제$/ });
+    const actions = (window) => window.getByRole('button', { name: /^(이걸로 보내기|고치기|템플릿 삭제)$/ }).allInnerTexts();
+    const closed = () => page.locator('[data-step-dialog]').waitFor({ state: 'detached' });
+    const said = (text) => page.locator('[data-console-notice]').filter({ hasText: text }).first().waitFor();
+
+    phase = 'finding';
+    await page.goto(`${url}/templates`, { waitUntil: 'networkidle' });
+    check('own templates first, then the basic ones', JSON.stringify((await listed()).slice(0, 7)) === JSON.stringify(templates.map((template) => template.id)) && JSON.stringify((await listed()).slice(7)) === JSON.stringify(BASIC_TEMPLATES.map((item) => item.id)));
+    check('every row can be deleted, basic ones too', await removers().count() === 7 + BASIC_TEMPLATES.length);
+    const search = page.locator('#template-search');
+    await search.fill('주차');
+    check('a name is found', JSON.stringify(await listed()) === JSON.stringify([templates[3].id]));
+    await search.fill('동문');
+    check('and so are words of the message', JSON.stringify(await listed()) === JSON.stringify([templates[0].id]));
+    await search.fill('없는문구999');
+    await page.getByText('찾는 템플릿이 없습니다', { exact: true }).waitFor();
+    await page.getByRole('button', { name: '검색어 지우기', exact: true }).click();
+    check('clearing the search shows everything again', (await listed()).length === 7 + BASIC_TEMPLATES.length);
+    const old = await view(templates[5].id);
+    check('an old record without a way still reads as a text message', await page.locator('section[aria-labelledby="templates-heading"] li').filter({ hasText: templates[5].name }).count() === 1 && JSON.stringify((await actions(old)).sort()) === JSON.stringify(['고치기', '이걸로 보내기', '템플릿 삭제']));
+    await look('view-1280');
+    await page.keyboard.press('Escape');
+    await closed();
+    check('looking never writes', writes.length === 0);
+    await look('library-1280');
+
+    phase = 'leaving a new template';
+    await page.locator('#template-new-open').click();
+    await (await atStep(page, 'way')).locator('[data-choice="SMS"]').click();
+    const name = (await atStep(page, 'name')).getByLabel('템플릿 이름', { exact: true });
+    await name.fill('작성 중인 새 문구');
+    await page.keyboard.press('Escape');
+    const quit = page.locator('[data-step-dialog][data-small="quit"]');
+    await quit.getByRole('button', { name: '계속 만들기', exact: true }).click();
+    check('staying keeps what was typed', await name.inputValue() === '작성 중인 새 문구');
+    await page.keyboard.press('Escape');
+    await quit.getByRole('button', { name: '그만 만들기', exact: true }).click();
+    await closed();
+    check('leaving writes nothing', writes.length === 0 && (await listed()).length === 7 + BASIC_TEMPLATES.length);
+
+    phase = 'switching off and on';
+    await toggle(templates[0].id).click();
+    await pressStep(page, 'ask', '그대로 두기');
+    await closed();
+    check('그대로 두기 changes nothing', writes.length === 0 && await toggle(templates[0].id).getAttribute('aria-checked') === 'true');
+    await toggle(templates[0].id).click();
+    await pressStep(page, 'ask', '끄기');
+    await switched(templates[0].id, false);
+    await said('〈입장 안내〉 템플릿을 껐습니다.');
+    check('a switched-off template stays where it was', (await listed())[0] === templates[0].id && (await listed()).length === 7 + BASIC_TEMPLATES.length);
+    const off = await view(templates[0].id);
+    await off.getByText('꺼 둔 템플릿입니다. 켜면 고치거나 보낼 수 있습니다.', { exact: true }).waitFor();
+    check('it can no longer be used or edited, only read or deleted', JSON.stringify(await actions(off)) === JSON.stringify(['템플릿 삭제']) && (await off.innerText()).includes(templates[0].body));
+    await page.keyboard.press('Escape');
+    await closed();
+    const sending = await context.newPage();
+    await sending.goto(url, { waitUntil: 'networkidle' });
+    await openSend(sending);
+    await pickAnswer(sending, 'way', 'SMS');
+    const offered = await atStep(sending, 'what');
+    check('「메시지 보내기」 no longer offers it', await offered.locator(`[data-choice="${templates[0].id}"]`).count() === 0 && await offered.locator(`[data-choice="${templates[1].id}"]`).count() === 1);
+    await sending.close();
+    await toggle(templates[0].id).click();
+    await pressStep(page, 'ask', '켜기');
+    await switched(templates[0].id, true);
+    const back = await view(templates[0].id);
+    await back.getByRole('button', { name: '이걸로 보내기', exact: true }).waitFor();
+    await page.keyboard.press('Escape');
+    await closed();
+    check('switching it on makes it usable again', (await stored(templates[0].id)).archived !== true && (await stored(templates[0].id)).body === templates[0].body);
+
+    phase = 'lost answer, then a refusal';
+    let before = writes.length;
+    losing(templates[1].id, 'lost');
+    await toggle(templates[1].id).click();
+    await pressStep(page, 'ask', '끄기');
+    const window = await atStep(page, 'ask');
+    await window.getByRole('alert').getByText('처리됐는지 확인하지 못했습니다.', { exact: false }).waitFor();
+    check('the window resent the very same request and stays honest', since(before).length === 2 && new Set(since(before).map((body) => JSON.stringify(body))).size === 1);
+    const pointer = await page.evaluate(() => sessionStorage.getItem('eventouch.receipts.operator') || '');
+    check('what is remembered for later holds no wording', pointer.includes('template.archive') && !pointer.includes('사전 안내') && !pointer.includes('행사 준비 안내'));
+    await page.setViewportSize({ width: 390, height: 844 });
+    await look('unsure-390');
+    await window.getByRole('button', { name: '그대로 두기', exact: true }).click();
+    const unsure = page.locator('[data-step-dialog]').filter({ hasText: '확인하지 않고 닫을까요?' });
+    await unsure.getByRole('button', { name: '계속 확인하기', exact: true }).click();
+    await pressStep(page, 'ask', '끄기');
+    await closed();
+    await switched(templates[1].id, false);
+    check('pressing again finds it done and sends nothing', since(before).length === 2 && (await stored(templates[1].id)).version === templates[1].version + 1);
+
+    phase = 'half an answer, then a reload';
+    before = writes.length;
+    losing(templates[2].id, 'partial');
+    await toggle(templates[2].id).click();
+    await pressStep(page, 'ask', '끄기');
+    await closed();
+    await switched(templates[2].id, false);
+    check('half an answer: the list is read again instead of trusting it, and nothing is sent twice', since(before).length === 1 && (await stored(templates[2].id)).version === templates[2].version + 1);
+    losing(templates[2].id, 'lost');
+    before = writes.length;
+    await toggle(templates[2].id).click();
+    await pressStep(page, 'ask', '켜기');
+    await (await atStep(page, 'ask')).getByRole('alert').getByText('처리됐는지 확인하지 못했습니다.', { exact: false }).waitFor();
+    await page.reload({ waitUntil: 'networkidle' });
+    const recovery = page.getByRole('region', { name: '처리 결과 확인', exact: true });
+    await recovery.getByText('템플릿 켜기·끄기', { exact: false }).first().waitFor();
+    // 반쪽짜리 응답과 놓친 응답, 둘 다 확인할 것으로 남아 있다.
+    const waiting = recovery.getByRole('button', { name: '서버 처리 확인', exact: true });
+    check('both unproven requests are kept to be looked up', await waiting.count() === 2);
+    for (let left = 1; left >= 0; left -= 1) {
+      await waiting.first().click();
+      await page.waitForFunction((count) => [...document.querySelectorAll('button')].filter((button) => button.textContent.trim() === '서버 처리 확인').length === count, left);
+    }
+    await recovery.getByText('서버에 반영된 것을 확인했습니다.', { exact: false }).waitFor();
+    await switched(templates[2].id, true);
+    check('after a reload the result is looked up, never sent again', since(before).length === 2 && (await stored(templates[2].id)).archived !== true);
+
+    phase = 'a list that cannot be read again';
+    before = writes.length;
+    losing('', '');
+    await toggle(templates[4].id).click();
+    await atStep(page, 'ask');
+    const held = page.waitForResponse((response) => response.request().method() === 'POST' && response.url().endsWith('/commands'));
+    await pressStep(page, 'ask', '끄기');
+    holdReads = true;
+    await held;
+    await closed();
+    await page.getByText('최신 내용을 불러오지 못했습니다.', { exact: false }).first().waitFor();
+    check('an old list says it is old', await row(templates[4].id).isVisible());
+    holdReads = false;
+    await page.getByRole('button', { name: '다시 불러오기', exact: true }).click();
+    await switched(templates[4].id, false);
+    check('and is right again without another write', since(before).length === 1);
+
+    phase = 'changed by someone else';
+    const theirs = templates[3];
+    await toggle(theirs.id).click();
+    await atStep(page, 'ask');
+    await run('template.save', { ...theirs, expectedVersion: theirs.version, name: '최신 주차 안내', body: '다른 운영자가 수정한 새 안내' });
+    await pressStep(page, 'ask', '끄기');
+    await switched(theirs.id, false);
+    check('switching off keeps the wording someone else just saved', (await stored(theirs.id)).body === '다른 운영자가 수정한 새 안내' && (await stored(theirs.id)).name === '최신 주차 안내');
+    await toggle(theirs.id).click();
+    await pressStep(page, 'ask', '켜기');
+    await switched(theirs.id, true);
+    await (await view(theirs.id)).getByRole('button', { name: '고치기', exact: true }).click();
+    await (await atStep(page, 'all')).getByRole('button', { name: /^내용/ }).click();
+    const body = (await atStep(page, 'body')).getByLabel('보낼 내용', { exact: true });
+    await body.fill('내가 작성 중인 주차 문구');
+    const now = await stored(theirs.id);
+    await run('template.save', { id: theirs.id, expectedVersion: now.version, channel: 'SMS', name: now.name, body: '서버에서 확정한 최신 문구' });
+    before = writes.length;
+    await pressStep(page, 'body', '바꾸기');
+    await (await atStep(page, 'body')).getByRole('alert').getByText('그사이 다른 곳에서 「서버에서 확정한 최신 문구」로 바꿨습니다.', { exact: false }).waitFor();
+    check('an edit never overwrites silently', since(before).length === 0 && (await stored(theirs.id)).body === '서버에서 확정한 최신 문구' && await body.inputValue() === '내가 작성 중인 주차 문구');
+    await look('edit-moved-390');
+    await pressStep(page, 'body', '바꾸기');
+    await atStep(page, 'all');
+    check('pressing once more saves mine', since(before).length === 1 && (await stored(theirs.id)).body === '내가 작성 중인 주차 문구');
+    await page.keyboard.press('Escape');
+    await closed();
+
+    phase = 'deleting';
+    before = writes.length;
+    await (await view(templates[6].id)).getByRole('button', { name: '템플릿 삭제', exact: true }).click();
+    await (await atStep(page, 'ask')).getByRole('button', { name: '이전 질문', exact: true }).click();
+    await atStep(page, 'view');
+    await page.keyboard.press('Escape');
+    await closed();
+    const remove = () => row(templates[6].id).getByRole('button', { name: `${templates[6].name} 삭제`, exact: true }).click();
+    await remove();
+    check('from the list there is no window to go back to', await (await atStep(page, 'ask')).getByRole('button', { name: '이전 질문', exact: true }).count() === 0);
+    await pressStep(page, 'ask', '그대로 두기');
+    await closed();
+    check('그대로 두기 keeps it', since(before).length === 0 && await row(templates[6].id).isVisible());
+    losing(templates[6].id, 'lost');
+    await remove();
+    await pressStep(page, 'ask', '삭제');
+    await (await atStep(page, 'ask')).getByRole('alert').waitFor();
+    await pressStep(page, 'ask', '삭제');
+    await closed();
+    await row(templates[6].id).waitFor({ state: 'detached' });
+    check('a deletion whose answer was lost is done once', since(before).length === 2 && new Set(since(before).map((body) => body.commandId)).size === 1
+      // 서버는 지웠다는 표시를 남긴다: 다른 화면에 떠 있던 것을 다시 저장해도 되살아나지 않는다.
+      && (await stored(templates[6].id)).deleted === true && (await stored(templates[6].id)).version === templates[6].version + 1
+      && (await read()).templates.filter((template) => template.deleted).length === 1);
+
+    phase = 'narrow';
+    await look('library-390');
+    await page.setViewportSize({ width: 320, height: 740 });
+    await look('library-320');
     assert.deepEqual(errors, []);
-    fs.writeFileSync(path.join(out, 'verification.json'), JSON.stringify({ ok: true, buildId: fs.readFileSync('apps/web/.next/BUILD_ID', 'utf8').trim(), checks, accessibility, errors, synthetic: true }, null, 2));
+    await context.unrouteAll({ behavior: 'ignoreErrors' });
+    fs.writeFileSync(path.join(out, 'verification.json'), JSON.stringify({ ok: true, buildId: fs.readFileSync('apps/web/.next/BUILD_ID', 'utf8').trim(), checks, errors, synthetic: true }, null, 2));
     console.log('Template library:', checks.length, 'checks passed');
-  } catch (error) { console.error('Failed phase:', phase); if (page) await page.screenshot({ path: path.join(out, 'failure.png') }).catch(() => {}); throw error; }
-  finally { if (browser) await browser.close(); await f.close(); }
-})().catch(e => { console.error(e); process.exitCode = 1; });
+  } catch (error) {
+    console.error('Failed phase:', phase);
+    if (page) await page.screenshot({ path: path.join(out, 'failure.png') }).catch(() => {});
+    throw error;
+  } finally {
+    if (browser) await browser.close();
+    await f.close();
+  }
+})().catch((error) => { console.error(error); process.exitCode = 1; });

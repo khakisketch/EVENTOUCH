@@ -44,6 +44,8 @@ export type PublicReadsDeps = {
   readPublicFile: ((input: { slug: string | null; fileId: string | null }) => Promise<PublicFile>) | null;
   /** Same message rule as server/http.js: only explicit failures echo. */
   failureMessage: (error: unknown, fallback: string) => string;
+  /** The event's own big-screen page read its content just now (server/main-screen-presence.js). */
+  boardRead?: (slug: string) => void;
 };
 
 const NOT_FOUND_API = "요청한 API를 찾을 수 없습니다";
@@ -125,6 +127,8 @@ async function publicRead(deps: PublicReadsDeps, request: FastifyRequest, reply:
     if (parts.length === 4) {
       const projection = await events.loadPublicEvent(slug);
       if (!projection) return reply.code(404).send({ error: NOT_FOUND_EVENT });
+      // 행사 대형 화면(/screen/<slug>)만 이 머리글을 붙인다: 지금 열려 있는지 콘솔이 알 수 있게 시각만 적는다.
+      if (deps.boardRead && request.headers["x-eventouch-view"] === "board") deps.boardRead(slug);
       return reply.send(projection);
     }
     const ticket = await events.loadTicket(slug, bearerToken(request.headers.authorization));
@@ -132,13 +136,10 @@ async function publicRead(deps: PublicReadsDeps, request: FastifyRequest, reply:
     // is invalid, never replace its identity with the browser session's
     // participant. Session restoration applies only when no header was sent.
     if (!ticket && request.headers.authorization === undefined && deps.resolveSession) {
-      try {
-        const granted = await events.loadSessionTicket(slug, request.headers.cookie);
-        if (granted) return reply.send(typeof granted === "object" && !Array.isArray(granted) ? { ...granted, serverTimeMs: Date.now() } : granted);
-      } catch (error) {
-        // The session fallback is best-effort; the bearer answer below stands.
-        reportUnexpectedError(request.raw, error);
-      }
+      // No session, or one that no longer fits, comes back as null. A read that fails goes to the 500 below: after
+      // "no such ticket" the phone throws its ticket away and does not ask again, not even after a reload.
+      const granted = await events.loadSessionTicket(slug, request.headers.cookie);
+      if (granted) return reply.send(typeof granted === "object" && !Array.isArray(granted) ? { ...granted, serverTimeMs: Date.now() } : granted);
     }
     if (!ticket) return reply.code(404).send({ error: NOT_FOUND_TICKET });
     return reply.send(typeof ticket === "object" && !Array.isArray(ticket) ? { ...ticket, serverTimeMs: Date.now() } : ticket);

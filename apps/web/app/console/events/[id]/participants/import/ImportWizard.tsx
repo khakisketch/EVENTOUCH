@@ -1,4 +1,6 @@
 "use client";
+import { many } from "../../../../../../lib/count-words";
+import { eulParticle, eunParticle, iGaParticle } from "../../../../../../lib/korean-particle.cjs";
 import ProductButton from "../../../../../ui/ProductButton";
 
 import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
@@ -12,13 +14,9 @@ import ConsoleFormActions from "../../../../console-ui/ConsoleFormActions";
 import ConsoleConfirm from "../../../../console-ui/ConsoleConfirm";
 import ConsoleAvatar from "../../../../console-ui/ConsoleAvatar";
 import { CheckIcon, DocumentIcon, DownloadIcon, UploadIcon } from "../../../../console-ui/ConsoleIcons";
-import {
-  type ConsoleEventMeta,
-} from "../../../../console-ui/ConsolePageHeader";
 import ConsoleSection from "../../../../console-ui/ConsoleSection";
 import ConsoleStatePanel from "../../../../console-ui/ConsoleStatePanel";
 import { useConsoleDraftGuard } from "../../../../console-draft-guard";
-import consoleUiStyles from "../../../../console-ui/console-ui.module.css";
 import styles from "./import.module.css";
 import { consoleFetch } from "../../../../../../lib/console-api";
 import { canWriteEvent } from "../../../../../../lib/event-capabilities";
@@ -26,7 +24,10 @@ import { acknowledgeOperatorReceipt, confirmsParticipantImport, isOrganizationCo
 import { forgetOperatorReceipt, manageOperatorReceipt } from "../../../../../../lib/operator-receipts";
 import { useEventReceipts } from "../../../../../../lib/use-event-receipts";
 import { suggestCompany } from "../../../../../../lib/contact-normalize.cjs";
-import { detectExtraColumns } from "../../../../../../lib/import-columns";
+import { phoneWords } from "../../../../../../lib/phone-words";
+import { detectExtraColumns, newQuestionColumns, type NewQuestionColumn } from "../../../../../../lib/import-columns";
+import { intakeOf, newQuestion, questionCall, type Question } from "../../form/form-model";
+import { useFormWrites } from "../../form/use-form-writes";
 
 type ImportMap = { name: string; phone: string; email: string; company: string };
 // An extra field of the event's own form (식사 선택, 요청 사항 ...) that a file
@@ -48,7 +49,7 @@ type ImportPreview = { valid: ValidRow[]; errors: RowError[]; phoneReview: Phone
 type GateState =
   | { kind: "loading" }
   | { kind: "failed"; message: string }
-  | { kind: "ready"; eventName: string; eventMeta: ConsoleEventMeta; eventStage: string; role: string; userId: string; memberships: Array<{ accountId: string; eventId: string; write?: unknown }>; extraFields: ExtraField[]; publishedLabels: Record<string, string> };
+  | { kind: "ready"; eventStage: string; role: string; userId: string; memberships: Array<{ accountId: string; eventId: string; write?: unknown }>; extraFields: ExtraField[]; publishedLabels: Record<string, string> };
 
 const MAX_BYTES = 1048576;
 const MAX_ROWS = 1000;
@@ -74,6 +75,8 @@ const EMPTY_MAP: ImportMap = { name: "", phone: "", email: "", company: "" };
 const GROUP_WORDS = ["그룹", "참가그룹", "참가자그룹", "group", "분류"];
 const MAX_GROUP = 80;
 const NO_EXTRA_FIELDS: ExtraField[] = [];
+// 질문을 추가하기 직전에 늘 최신 양식을 다시 읽으므로, 처음 값은 비어 있어도 된다.
+const UNREAD_FORM = intakeOf({}, {});
 // Ids the standard columns (and the answers carrier) own; never an extra field.
 const OWN_FIELD_IDS = new Set(["name", "phone", "email", "company", "group", "answers"]);
 // Yes/no words people actually type into a checkbox column. Anything else is a
@@ -165,20 +168,15 @@ function parseChecked(raw: string): boolean | null {
 function readAnswer(field: ExtraField, raw: string): { value: string | boolean } | { error: string } {
   if (field.type === "checkbox") {
     const checked = parseChecked(raw);
-    if (checked === null) return { error: `${field.label}은(는) 예·아니오로 입력하세요(${raw.slice(0, 20)})` };
+    if (checked === null) return { error: `${field.label}${eunParticle(field.label)} 예·아니오로 입력하세요(${raw.slice(0, 20)})` };
     if (field.required && !checked) return { error: `${field.label}에 동의(체크)해야 합니다` };
     return { value: checked };
   }
-  if (!raw) return field.required ? { error: `${field.label}을(를) 입력하세요` } : { value: "" };
-  if (raw.length > 4000) return { error: `${field.label}이(가) 4,000자를 초과합니다` };
+  if (!raw) return field.required ? { error: `${field.label}${eulParticle(field.label)} 입력하세요` } : { value: "" };
+  if (raw.length > 4000) return { error: `${field.label}${iGaParticle(field.label)} 4,000자를 초과합니다` };
   if (field.type === "select" && !field.options.includes(raw)) return { error: `${field.label}의 선택지에 없는 값입니다(${raw.slice(0, 20)})` };
   if (field.type === "email" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(raw)) return { error: `${field.label} 형식을 확인하세요` };
   return { value: raw };
-}
-
-// Display only: the stored value stays the digits.
-function formatPhone(digits: string): string {
-  return /^010\d{8}$/.test(digits) ? `${digits.slice(0, 3)}-${digits.slice(3, 7)}-${digits.slice(7)}` : digits;
 }
 
 function sampleOf(rows: ImportRow[], index: number): string {
@@ -422,7 +420,7 @@ function downloadCsv(filename: string, rows: string[][]) {
 type ImportFrameProps = ComponentProps<typeof ConsolePage> & { onDismiss?: () => void; busy?: boolean; canClose?: () => boolean; footer?: ReactNode };
 function ImportFrame({ onDismiss, busy, canClose, footer, ...page }: ImportFrameProps) {
   if (!onDismiss) return <ConsolePage {...page} />;
-  return <ConsoleDialog title="명단 가져오기" wide stickyChrome busy={busy} canClose={canClose} onClose={onDismiss} footer={footer}>
+  return <ConsoleDialog title="명단 가져오기" wide busy={busy} canClose={canClose} onClose={onDismiss} footer={footer}>
     <div className={styles.modalContent}>{page.feedback}{page.children}</div>
   </ConsoleDialog>;
 }
@@ -441,6 +439,12 @@ export default function ImportWizard({ eventId, onDismiss, onCommitted, knownCom
   const [map, setMap] = useState<ImportMap>({ ...EMPTY_MAP });
   const [extraMap, setExtraMap] = useState<ExtraMap>({});
   const [groupColumn, setGroupColumn] = useState("");
+  // 양식에 없는 열을 질문으로 추가할지 묻는다. auto = 질문이 될 만한 열이 있을 때만, open = 운영자가 다시 열었을 때, done = 답했다.
+  const [ask, setAsk] = useState<"auto" | "open" | "done">("auto");
+  const [picks, setPicks] = useState<Record<number, boolean>>({});
+  const [added, setAdded] = useState(0);
+  const questionIds = useRef<Record<number, Question>>({});
+  const form = useFormWrites(eventId, UNREAD_FORM, () => undefined);
   const extraFields = gate.kind === "ready" ? gate.extraFields : NO_EXTRA_FIELDS;
   const publishedLabels = gate.kind === "ready" ? gate.publishedLabels : NO_PUBLISHED_LABELS;
   const [preview, setPreview] = useState<ImportPreview | null>(null);
@@ -457,17 +461,19 @@ export default function ImportWizard({ eventId, onDismiss, onCommitted, knownCom
   const [committing, setCommitting] = useState(false);
   const [importUncertain, setImportUncertain] = useState(false);
   const [checkingImport, setCheckingImport] = useState(false);
+  // 처음 다섯 줄은 늘 보이고, 나머지는 단추로 더 보인다(접어 두지 않는다).
   const [errorsOpen, setErrorsOpen] = useState(false);
+  const [fixesOpen, setFixesOpen] = useState(false);
   useEffect(() => { if (committed !== null) committedCallback.current?.(); }, [committed]);
   function canDismiss() {
-    if (submittingRef.current || committing || checkingImport) return false;
+    if (submittingRef.current || committing || checkingImport || form.busy) return false;
     if (importUncertain || headers || preview) { setDismissConfirm(true); return false; }
     return true;
   }
   const submittingRef = useRef(false);
   const pendingImportRef = useRef<{ fingerprint: string; commandId: string; rows: ValidRow[]; uncertain: boolean } | null>(null);
   const otherImportReceipt = useEventReceipts(eventId).some((item) => item.command === "participant.import" && item.commandId !== pendingImportRef.current?.commandId);
-  const importLocked = committing || checkingImport || importUncertain || otherImportReceipt || readingFile;
+  const importLocked = committing || checkingImport || importUncertain || otherImportReceipt || readingFile || form.busy;
 
   // Unsaved import work guards navigation: loaded rows, column mapping and
   // an uncommitted preview would be lost on leave. Filters are none here;
@@ -499,9 +505,11 @@ export default function ImportWizard({ eventId, onDismiss, onCommitted, knownCom
     setPreview(null);
     setPhoneReviewed(false);
     setErrorsOpen(false);
+    setFixesOpen(false);
     setFileError(null);
     setCommitError(null);
     setCommitted(null);
+    resetQuestions();
     pendingImportRef.current = null;
     setImportUncertain(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -563,31 +571,9 @@ export default function ImportWizard({ eventId, onDismiss, onCommitted, knownCom
             )
           : undefined;
         const workspace = bootstrap.workspaces?.[eventId] ?? {};
-        const client = Array.isArray(bootstrap.clients)
-          ? bootstrap.clients.find(
-              (item): item is Record<string, unknown> =>
-                typeof item === "object" && item !== null && item.id === event?.clientId
-            )
-          : undefined;
-        const venue = typeof workspace.venue === "object" && workspace.venue !== null
-          ? workspace.venue as Record<string, unknown>
-          : null;
         if (!cancelled) {
           setGate({
             kind: "ready",
-            eventName:
-              event && typeof event.name === "string" ? event.name : eventId,
-            eventMeta: {
-              clientName: typeof client?.name === "string" ? client.name : "",
-              date: typeof event?.date === "string" ? event.date : "",
-              start: typeof event?.start === "string" ? event.start : "",
-              end: typeof event?.end === "string" ? event.end : "",
-              venue: typeof venue?.name === "string"
-                ? venue.name
-                : typeof event?.venue === "string"
-                  ? event.venue
-                  : "",
-            },
             // participant.import stops at ENDED/ARCHIVED on the server; the
             // commit control below mirrors that while preview reads stay.
             eventStage: typeof event?.stage === "string" ? event.stage : "",
@@ -620,6 +606,7 @@ export default function ImportWizard({ eventId, onDismiss, onCommitted, knownCom
     setPreview(null);
     setPhoneReviewed(false);
     setCommitted(null);
+    resetQuestions();
     try {
       if (file.size > MAX_BYTES) throw new Error("1MB 이하 CSV·TXT·XLS·XLSX 파일을 선택하세요.");
       const extension = /\.(csv|txt|xlsx?)$/i.exec(file.name)?.[1].toLowerCase();
@@ -697,21 +684,48 @@ export default function ImportWizard({ eventId, onDismiss, onCommitted, knownCom
     }
   }
 
-  function previewFor(rows: ImportRow[], nextMap: ImportMap, nextExtra: ExtraMap, nextGroup: string) {
+  function resetQuestions() {
+    setAsk("auto");
+    setPicks({});
+    setAdded(0);
+    questionIds.current = {};
+    form.setError("");
+  }
+
+  function previewFor(rows: ImportRow[], nextMap: ImportMap, nextExtra: ExtraMap, nextGroup: string, fields: ExtraField[] = extraFields) {
     setPhoneReviewed(false);
     setErrorsOpen(false);
+    setFixesOpen(false);
     if (nextMap.name === nextMap.phone && nextMap.name !== "") {
       setPreview(null);
       setFileError("이름과 연락처는 서로 다른 열을 선택하세요.");
       return;
     }
     setFileError(null);
-    setPreview(validateRows(rows, nextMap, extraFields.length ? { fields: extraFields, map: nextExtra } : undefined, nextGroup));
+    setPreview(validateRows(rows, nextMap, fields.length ? { fields, map: nextExtra } : undefined, nextGroup));
   }
 
   function buildPreview(nextMap: ImportMap, nextExtra: ExtraMap, nextGroup: string = groupColumn) {
     if (importLocked || fileReadingRef.current) return;
     previewFor(dataRows, nextMap, nextExtra, nextGroup);
+  }
+
+  /** 고른 열을 답하지 않아도 되는 질문으로 추가하고, 그 열의 내용을 답으로 연결한다. */
+  async function addQuestions(columns: NewQuestionColumn[]) {
+    if (importLocked || fileReadingRef.current || !columns.length) return;
+    // 응답이 끊긴 뒤 다시 눌러도 같은 질문이 두 번 생기지 않게 id를 한 번만 정한다.
+    const wanted = columns.map((column) => (questionIds.current[column.index] ??= { ...newQuestion(), label: column.label }));
+    const saved = await form.save((latest) => wanted
+      .filter((item) => !latest.questions.some((one) => one.id === item.id))
+      .map((item, step) => questionCall({ ...latest, formVersion: latest.formVersion + step }, item)));
+    if (!saved) return;
+    const fields = [...extraFields, ...parseExtraFields(wanted)];
+    const nextExtra = { ...extraMap, ...Object.fromEntries(columns.map((column, at) => [wanted[at].id, String(column.index)])) };
+    setGate((current) => (current.kind === "ready" ? { ...current, extraFields: fields } : current));
+    setExtraMap(nextExtra);
+    setAdded((count) => count + columns.length);
+    setAsk("done");
+    previewFor(dataRows, map, nextExtra, groupColumn, fields);
   }
 
   async function commit() {
@@ -821,7 +835,7 @@ export default function ImportWizard({ eventId, onDismiss, onCommitted, knownCom
     finally { setCheckingImport(false); }
   }
 
-  const importBack = { href: `/console/events/${encodeURIComponent(eventId)}/participants`, label: "참가자" };
+  const importBack = { href: `/console/events/${encodeURIComponent(eventId)}/participants`, label: "참가자 명단" };
   if (gate.kind === "loading") {
     return (
       <ImportFrame pageId="participantImport" back={importBack} eventId={eventId} onDismiss={onDismiss} busy={committing || checkingImport} canClose={canDismiss}>
@@ -888,7 +902,12 @@ export default function ImportWizard({ eventId, onDismiss, onCommitted, knownCom
     : [];
   // Required form fields the file has no column for: their answer stays empty.
   const unmappedRequired = extraFields.filter((field) => field.required && !extraMap[field.id]);
-  const reviewing = Boolean(headers && preview && !missingField);
+  // 양식에 없는 열은 등록하기 전에 먼저 묻는다: 여기서 답하지 않으면 그 내용은 어디에도 남지 않는다.
+  const newColumns = headers && fileKind !== "txt" && !stageBlocked && canWriteEvent(
+    { role: gate.role, userId: gate.userId, memberships: gate.memberships, eventId }, "field.save") ? newQuestionColumns(headers, dataRows, usedColumns) : [];
+  const askingQuestions = !missingField && !importUncertain && (ask === "auto" ? newColumns.some((column) => column.picked) : ask === "open" && newColumns.length > 0);
+  const chosenColumns = newColumns.filter((column) => picks[column.index] ?? column.picked);
+  const reviewing = Boolean(headers && preview && !missingField && !askingQuestions);
   // 소속 spellings already in this event plus the file's, by head count.
   const companyCounts = new Map<string, number>();
   for (const name of [...knownCompanies, ...(preview?.valid ?? []).map((row) => row.company)]) {
@@ -936,22 +955,27 @@ export default function ImportWizard({ eventId, onDismiss, onCommitted, knownCom
   }
 
   const listHref = `/console/events/${encodeURIComponent(eventId)}/participants`;
-  const actions = canWriteImport && headers ? (
-    <div className={styles.actions}><ConsoleFormActions note="가져온 유효 행은 승인 검토 없이 참가 확정으로 등록됩니다. 동의 기록은 가져오기만으로 생성하지 않습니다. 열 제목이 행사의 신청 항목 이름과 같으면 그 응답도 함께 가져옵니다.">
-      {onDismiss ? null : <ProductLink className={`button button-ghost ${styles.outlinedAction}`} variant="ghost" href={listHref}>참가자 명단으로</ProductLink>}
+  const actions = canWriteImport && askingQuestions ? (
+    <div className={styles.actions}><ConsoleFormActions note="신청 화면에도 같은 질문이 보입니다. 답하지 않아도 신청할 수 있습니다.">
+      <ProductButton type="button" variant="secondary" disabled={importLocked} onClick={() => { form.setError(""); setAsk("done"); }}>추가하지 않고 계속</ProductButton>
+      <ProductButton type="button" variant="primary" disabled={importLocked || !chosenColumns.length} onClick={() => void addQuestions(chosenColumns)}>
+        {form.busy ? "추가 중입니다" : chosenColumns.length ? `질문 ${many(chosenColumns.length, "개")} 추가하고 계속` : "질문 추가하고 계속"}
+      </ProductButton>
+    </ConsoleFormActions></div>
+  ) : canWriteImport && headers ? (
+    <div className={styles.actions}><ConsoleFormActions note="등록하면 바로 「참가 확정」이 됩니다. 개인정보 동의 기록은 생기지 않습니다. 열 제목이 신청 질문과 같으면 그 답도 가져옵니다.">
       {importUncertain ? <ProductButton type="button" variant="secondary" disabled={committing || checkingImport} onClick={() => void checkImportResult()}>{checkingImport ? "확인 중입니다" : "서버 처리 확인"}</ProductButton> : null}
       {reviewing ? <ProductButton type="button" variant="primary" disabled={commitDisabled} onClick={() => void commit()}>
-        {committing ? "등록 중입니다" : importUncertain ? "같은 요청 다시 시도" : `${preview?.valid.length ?? 0}명 등록`}
+        {committing ? "등록 중입니다" : importUncertain ? "같은 요청 다시 시도" : `${many(preview?.valid.length ?? 0, "명")} 등록`}
       </ProductButton> : null}
     </ConsoleFormActions></div>
   ) : null;
 
   return (
-    <ImportFrame onDismiss={onDismiss} busy={committing || checkingImport} canClose={canDismiss}
+    <ImportFrame onDismiss={onDismiss} busy={committing || checkingImport || form.busy} canClose={canDismiss}
       pageId="participantImport"
       back={importBack}
       eventId={eventId}
-      eventName={gate.eventName}
       footer={actions}
       feedback={
         <>
@@ -1026,16 +1050,12 @@ export default function ImportWizard({ eventId, onDismiss, onCommitted, knownCom
                 </label>
                 <div className={styles.fileMeta}>
                   <div>
-                    엑셀(XLS·XLSX)과 CSV 파일을 읽습니다. 최대 1MB, 1,000행이고 첫 행은 제목 줄로 읽습니다. 이름·연락처·이메일·소속·그룹 열은 제목으로 찾아 연결합니다.
-                    <details className={styles.txtRules}>
-                      <summary>TXT 파일로 가져오려면</summary>
-                      TXT는 한 줄에 한 명: 이름, 연락처, 이메일(선택), 소속(선택). 이메일이 없으면 쉼표·탭으로 구분하고 이메일 칸을 비우세요(예: 홍길동,01012345678,,회사명). 띄어쓰기만으로는 소속을 구분할 수 없습니다.
-                    </details>
+                    엑셀(XLS·XLSX)과 CSV 파일을 읽습니다. 최대 1MB, 1,000행이고 첫 행은 제목 줄로 읽습니다. 이름·연락처·이메일·소속·그룹 열은 제목으로 찾아 연결합니다. 신청 양식에 없는 항목이 있으면 질문으로 추가할지 물어봅니다.
+                    <p>TXT는 한 줄에 한 명씩 이름, 연락처, 이메일, 소속을 쉼표나 탭으로 나눠 적습니다. 없는 칸은 비워 둡니다(예: 홍길동,01012345678,,회사명).</p>
                   </div>
                   <ProductButton
                     type="button"
-                    variant="ghost"
-                    className={styles.outlinedAction}
+                    variant="secondary"
                     icon={<DownloadIcon />}
                     onClick={() =>
                       downloadCsv("EVENTOUCH_import_template.csv", [
@@ -1078,12 +1098,27 @@ export default function ImportWizard({ eventId, onDismiss, onCommitted, knownCom
                   ))}
                 </div>
               </fieldset>
+            ) : askingQuestions ? (
+              <fieldset className={styles.pick} disabled={importLocked}>
+                <legend className={styles.pickTitle}>신청 양식에 없는 항목입니다. 질문으로 추가할까요?</legend>
+                <p className={styles.pickSub}>고른 항목은 신청 질문으로 추가하고, 파일에 적힌 내용도 참가자의 답으로 함께 가져옵니다.</p>
+                <div className={styles.pickList}>
+                  {newColumns.map((column) => (
+                    <label key={column.index} className={styles.pickRow}>
+                      <input type="checkbox" checked={picks[column.index] ?? column.picked} onChange={(event) => setPicks((current) => ({ ...current, [column.index]: event.target.checked }))} />
+                      <span><b>{column.label}</b><small>{column.sample || "비어 있음"}</small></span>
+                    </label>
+                  ))}
+                </div>
+                {form.error ? <ConsoleFeedback kind="error">{form.error}</ConsoleFeedback> : null}
+              </fieldset>
             ) : preview ? (
               <>
+                {added ? <ConsoleFeedback kind="success">신청 양식에 질문 {many(added, "개")}를 추가했습니다.</ConsoleFeedback> : null}
                 <div className={styles.hero} data-empty={preview.valid.length ? undefined : "true"} role="status">
                   <h3 className={styles.heroLabel}>{preview.valid.length ? "등록할 수 있습니다" : "등록할 수 있는 행이 없습니다"}</h3>
                   <p className={styles.heroNumber}><b>{preview.valid.length}</b><span>명</span></p>
-                  <div className={styles.bar} role="img" aria-label={`바로 등록 ${cleanCount}명, 등록 후 확인 ${checkCount}명, 제외 ${preview.errors.length}행`}>
+                  <div className={styles.bar} role="img" aria-label={`바로 등록 ${many(cleanCount, "명")}, 등록 후 확인 ${many(checkCount, "명")}, 제외 ${many(preview.errors.length, "행")}`}>
                     {cleanCount ? <i data-kind="clean" style={{ flexGrow: cleanCount }} /> : null}
                     {checkCount ? <i data-kind="check" style={{ flexGrow: checkCount }} /> : null}
                     {preview.errors.length ? <i data-kind="skip" style={{ flexGrow: preview.errors.length }} /> : null}
@@ -1094,7 +1129,7 @@ export default function ImportWizard({ eventId, onDismiss, onCommitted, knownCom
                     <span data-kind="skip">제외<b>{preview.errors.length}</b></span>
                   </p>
                 </div>
-                {preview.valid.length ? <p className={styles.moreNote}>기존 명단과 연락처가 겹치면 등록할 때 서버의 최종 검사에서 전체 등록이 거절될 수 있습니다.</p> : null}
+                {preview.valid.length ? <p className={styles.moreNote}>이미 명단에 있는 연락처가 섞여 있으면 한 명도 등록되지 않습니다.</p> : null}
 
                 {preview.valid.length ? (
                   <div className={styles.sample}>
@@ -1107,7 +1142,7 @@ export default function ImportWizard({ eventId, onDismiss, onCommitted, knownCom
                             <b>{row.name}</b>
                             {row.company || row.email ? <small>{[row.company, row.email].filter(Boolean).join(" · ")}</small> : null}
                           </span>
-                          <span className={styles.samplePhone}>{formatPhone(row.phone)}</span>
+                          <span className={styles.samplePhone}>{phoneWords(row.phone)}</span>
                         </li>
                       ))}
                       {preview.valid.length > 3 ? <li className={styles.sampleMore}>외 {preview.valid.length - 3}명</li> : null}
@@ -1116,24 +1151,16 @@ export default function ImportWizard({ eventId, onDismiss, onCommitted, knownCom
                 ) : null}
 
                 {preview.phoneReview.length ? (
-                  <details className={styles.autoFix}>
-                    <summary>자동으로 맞춘 항목 {preview.phoneReview.length}건<small>연락처 앞자리 0 복원</small></summary>
-                      <div className={styles.notice} data-tone="info">
-                        <h4>연락처 {preview.phoneReview.length}건은 앞자리 0을 붙여 등록합니다</h4>
-                        <p>엑셀이 숫자 칸의 첫 0을 지운 번호입니다. 하이픈(-)이나 +82가 있어도 그대로 받아들입니다.</p>
-                        <ul className={styles.chips} aria-label="앞자리 0을 붙인 연락처 목록">
-                          {preview.phoneReview.slice(0, 5).map((item) => <li key={item.row}>파일 {item.row}행 · {item.name} <small>{item.raw} → {formatPhone(item.phone)}</small></li>)}
-                        </ul>
-                        {preview.phoneReview.length > 5 ? (
-                          <details className={styles.more}>
-                            <summary>나머지 {preview.phoneReview.length - 5}건 보기</summary>
-                            <ul className={styles.chips} aria-label="앞자리 0을 붙인 연락처 나머지 목록">
-                              {preview.phoneReview.slice(5).map((item) => <li key={item.row}>파일 {item.row}행 · {item.name} <small>{item.raw} → {formatPhone(item.phone)}</small></li>)}
-                            </ul>
-                          </details>
-                        ) : null}
-                      </div>
-                  </details>
+                  <div className={styles.notice} data-tone="info">
+                    <h4>연락처 {preview.phoneReview.length}건은 앞자리 0을 붙여 등록합니다</h4>
+                    <p>엑셀이 숫자 칸의 첫 0을 지운 번호입니다. 하이픈(-)이나 +82가 있어도 그대로 받아들입니다.</p>
+                    <ul className={styles.chips} aria-label="앞자리 0을 붙인 연락처 목록">
+                      {(fixesOpen ? preview.phoneReview : preview.phoneReview.slice(0, 5)).map((item) => <li key={item.row}>파일 {item.row}행 · {item.name} <small>{item.raw} → {phoneWords(item.phone)}</small></li>)}
+                    </ul>
+                    {!fixesOpen && preview.phoneReview.length > 5 ? (
+                      <ProductButton type="button" variant="ghost" onClick={() => setFixesOpen(true)}>나머지 {preview.phoneReview.length - 5}건 보기</ProductButton>
+                    ) : null}
+                  </div>
                 ) : null}
 
                 {preview.emailReview.length ? (
@@ -1152,7 +1179,7 @@ export default function ImportWizard({ eventId, onDismiss, onCommitted, knownCom
                     <h4>연락처 {preview.phoneCheck.length}건은 휴대폰 번호 형식이 아닙니다</h4>
                     <p>숫자 자리가 모자라거나 휴대폰 번호(01로 시작하는 10~11자리)가 아닙니다. 참가자는 그대로 등록하니, 번호가 맞는지 확인하세요. 틀렸다면 등록 후 참가자 상세에서 고칠 수 있습니다.</p>
                     <ul className={styles.chips} aria-label="휴대폰 번호 형식이 아닌 연락처 목록">
-                      {preview.phoneCheck.slice(0, 5).map((item) => <li key={item.row}>파일 {item.row}행 · {item.name} <small>{formatPhone(item.phone)}</small></li>)}
+                      {preview.phoneCheck.slice(0, 5).map((item) => <li key={item.row}>파일 {item.row}행 · {item.name} <small>{phoneWords(item.phone)}</small></li>)}
                     </ul>
                     {preview.phoneCheck.length > 5 ? <p className={styles.moreNote}>외 {preview.phoneCheck.length - 5}건</p> : null}
                   </div>
@@ -1179,27 +1206,25 @@ export default function ImportWizard({ eventId, onDismiss, onCommitted, knownCom
                 {preview.errors.length ? (
                   <div className={styles.notice} data-tone="skip">
                     <h4>{preview.errors.length}행은 등록하지 않습니다</h4>
-                    <p>오류 행은 제외되며 원본 파일에서 수정 후 다시 가져올 수 있습니다. 행 번호는 파일의 줄 번호입니다{fileKind === "txt" ? "." : "(제목 줄 포함)."}</p>
-                    <ProductButton type="button" variant="ghost" aria-expanded={errorsOpen} aria-controls="participant-import-errors" onClick={() => setErrorsOpen((open) => !open)}>
-                      {errorsOpen ? "오류 행 접기" : `오류 ${preview.errors.length}행 보기`}
-                    </ProductButton>
+                    <p>원본 파일에서 고친 뒤 다시 가져오세요. 행 번호는 파일의 줄 번호입니다{fileKind === "txt" ? "." : "(제목 줄 포함)."}</p>
+                    <ul className={styles.errorList} aria-label="가져오기 오류 목록">
+                      {preview.errors.slice(0, errorsOpen ? 50 : 5).map((item) => (
+                        <li key={item.row}><b>파일 {item.row}행</b><span>{item.reason}</span></li>
+                      ))}
+                      {errorsOpen && preview.errors.length > 50 ? <li className={styles.errorMore}>외 {preview.errors.length - 50}행</li> : null}
+                    </ul>
+                    {!errorsOpen && preview.errors.length > 5 ? (
+                      <ProductButton type="button" variant="ghost" onClick={() => setErrorsOpen(true)}>나머지 {preview.errors.length - 5}행 보기</ProductButton>
+                    ) : null}
                     <ProductButton type="button" variant="ghost" icon={<DownloadIcon />} onClick={() => downloadExcludedRows()}>
                       제외된 행 CSV로 받기
                     </ProductButton>
-                    {errorsOpen ? (
-                      <ul id="participant-import-errors" className={styles.errorList} aria-label="가져오기 오류 목록">
-                        {preview.errors.slice(0, 50).map((item) => (
-                          <li key={item.row}><b>파일 {item.row}행</b><span>{item.reason}</span></li>
-                        ))}
-                        {preview.errors.length > 50 ? <li className={styles.errorMore}>외 {preview.errors.length - 50}행</li> : null}
-                      </ul>
-                    ) : null}
                   </div>
                 ) : null}
               </>
             ) : null}
 
-            {!missingField ? (
+            {!missingField && !askingQuestions ? (
               <div className={styles.mapLine}>
                 <p className={styles.mapTitle}>{fileKind === "txt" ? "한 줄의 순서대로 읽었습니다" : "파일의 열을 이렇게 연결했습니다"}</p>
                 <div className={styles.mapChips}>
@@ -1253,11 +1278,11 @@ export default function ImportWizard({ eventId, onDismiss, onCommitted, knownCom
                   )) : null}
                 </div>
                 {skippedColumns.length ? (
-                  <p className={styles.mapNote}>가져오지 않는 열 {skippedColumns.length}개: {skippedColumns.slice(0, 8).join(", ")}{skippedColumns.length > 8 ? ` 외 ${skippedColumns.length - 8}개` : ""}. 이 열의 내용은 등록되지 않습니다.</p>
+                  <p className={styles.mapNote}>가져오지 않는 열 {skippedColumns.length}개: {skippedColumns.slice(0, 8).join(", ")}{skippedColumns.length > 8 ? ` 외 ${skippedColumns.length - 8}개` : ""}. 이 열의 내용은 등록되지 않습니다.{newColumns.length ? <> <ProductButton type="button" variant="ghost" disabled={importLocked} onClick={() => setAsk("open")}>질문으로 추가</ProductButton></> : null}</p>
                 ) : null}
                 {unmappedRequired.length ? (
                   <ConsoleFeedback kind="info">
-                    필수 신청 항목 {unmappedRequired.map((field) => field.label).join("·")}은(는) 연결된 열이 없어 가져온 참가자의 답이 비어 있습니다. 파일에 같은 제목의 열을 넣거나, 가져온 뒤 참가자 정보에서 채울 수 있습니다.
+                    필수 신청 항목 {unmappedRequired.map((field) => field.label).join("·")}{eunParticle(unmappedRequired[unmappedRequired.length - 1].label)} 연결된 열이 없어 가져온 참가자의 답이 비어 있습니다. 파일에 같은 제목의 열을 넣거나, 가져온 뒤 참가자 정보에서 채울 수 있습니다.
                   </ConsoleFeedback>
                 ) : null}
               </div>
@@ -1269,14 +1294,12 @@ export default function ImportWizard({ eventId, onDismiss, onCommitted, knownCom
         </>
       ) : null}
       {onDismiss && dismissConfirm ? <ConsoleConfirm
-        summary={importUncertain ? "명단이 이미 반영되었을 수 있습니다. 닫아도 서버 처리는 취소되지 않습니다. 처리 결과 확인에서 이어갈 수 있습니다." : "가져오기 위해 정리한 명단이 사라집니다. 닫을까요?"}
-        confirmLabel="가져오기 닫기" cancelLabel="계속 작성하기"
+        question={importUncertain ? "확인하지 않고 닫을까요?" : "가져오기를 그만둘까요?"}
+        summary={importUncertain ? "명단이 이미 저장됐을 수 있습니다. 닫은 뒤 화면의 「처리 결과 확인」에서 볼 수 있습니다." : `${added ? "추가한 질문은 신청 양식에 그대로 있습니다. " : ""}정리한 명단은 저장되지 않습니다.`}
+        confirmLabel={importUncertain ? "닫기" : "그만두기"} cancelLabel="계속하기"
         onConfirm={onDismiss} onCancel={() => setDismissConfirm(false)}
       /> : null}
-      {onDismiss ? null : <>
-        {actions}
-        {!headers && committed === null ? <p><ProductLink className={`button button-ghost ${styles.outlinedAction}`} variant="ghost" href={listHref}>참가자 명단으로</ProductLink></p> : null}
-      </>}
+      {onDismiss ? null : actions}
     </ImportFrame>
   );
 }

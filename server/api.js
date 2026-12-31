@@ -6,6 +6,7 @@
 
 const { sendJson, readJsonBody, failureMessage } = require('./http');
 const { stampOrgHeaders } = require('./tenancy');
+const { pipeline } = require('node:stream');
 const { reportUnexpectedError } = require('./request-observability.ts');
 function stampOrg(res, account) {
   stampOrgHeaders((name, value) => res.setHeader(name, value), account);
@@ -41,10 +42,6 @@ function failed(req, res, error, message, field, code) {
   return err(res, error.status || 500, message, field, code);
 }
 
-function isEmail(value) {
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(value || '').trim());
-}
-
 // ---- auth gates (mirror requireWrite) ----
 
 async function requireUser(auth, req) {
@@ -61,7 +58,9 @@ async function requireUser(auth, req) {
 
 function decodedSegment(value) {
   try {
-    return decodeURIComponent(value);
+    const decoded = decodeURIComponent(value);
+    // The database cannot hold this letter, so nothing is stored under such a name.
+    return decoded.includes('\0') ? null : decoded;
   } catch (error) {
     return null;
   }
@@ -70,6 +69,14 @@ function decodedSegment(value) {
 function bearerToken(header) {
   const match = /^Bearer\s+(.+)$/i.exec(String(header || ''));
   return match ? match[1] : '';
+}
+
+// The browser leaves half-way all the time (another page, a bad line). pipeline then closes the file as well;
+// pipe() left it open until the garbage collector came by.
+function sendFile(req, res, stream) {
+  pipeline(stream, res, (error) => {
+    if (error && !['ERR_STREAM_PREMATURE_CLOSE', 'ERR_STREAM_DESTROYED'].includes(error.code)) reportUnexpectedError(req, error);
+  });
 }
 
 function readRawBytes(req) {
@@ -127,7 +134,7 @@ async function streamPhotoArchive(req, res, security, { account, eventId, refs, 
     } catch (error) {
       if (error && error.status === 404) {
         throw Object.assign(
-          new Error('사진 원본 일부를 찾을 수 없어 ZIP을 만들지 못했습니다. 목록을 새로고침하거나 원본 상태를 확인하세요.'),
+          new Error('사진 원본 일부를 찾을 수 없어 한꺼번에 내려받지 못했습니다. 사진을 하나씩 내려받아 주세요.'),
           { status: 409 }
         );
       }
@@ -176,6 +183,8 @@ async function streamPhotoArchive(req, res, security, { account, eventId, refs, 
     for (const entry of resolved) {
       if (aborted || res.destroyed) break;
       const pass = new ZipPassThrough(entry.name);
+      // A ZIP keeps the time on the clock without its zone: the files showed the server's zone, nine hours early in a container.
+      pass.mtime = new Date(Date.now() + (540 + new Date().getTimezoneOffset()) * 60000);
       zip.add(pass);
       currentStream = await entry.openReadStream();
       if (aborted || res.destroyed) { currentStream.destroy(); break; }
@@ -279,6 +288,27 @@ async function handleApi(req, res, store, urlPath, security = {}) {
     }
   }
 
+  // TV에 나온 번호가 맞는지 먼저 본다(이름을 묻기 전에). 연결은 screen.create·screen.reissue의 pairCode가 한다.
+  if (parts[1] === 'events' && parts.length === 5 && parts[3] === 'screens' && parts[4] === 'tv-code' && req.method === 'POST' && database && state) {
+    res.setHeader('cache-control', 'no-store');
+    try {
+      const account = await requireUser(auth, req);
+      const eventId = decodedSegment(parts[2]);
+      if (!eventId) return err(res, 404, '요청한 행사를 찾을 수 없습니다');
+      await access.authorize({ account, eventId, command: 'screen.create', forWrite: true });
+      const body = await readJsonBody(req);
+      const code = String((body && body.code) || '');
+      const verdict = /^\d{6}$/.test(code) ? require('./tv-pairing').tvPairing.check(code, String(account.id)) : { ok: false, reason: 'UNKNOWN' };
+      stampOrg(res, account);
+      if (verdict.ok) return sendJson(res, 200, { ok: true });
+      return verdict.reason === 'TOO_MANY'
+        ? err(res, 429, '번호를 여러 번 틀렸습니다. 10분 뒤 다시 해 주세요')
+        : err(res, 404, '이 번호를 쓰는 TV가 없습니다. TV에 지금 나온 번호를 확인하세요');
+    } catch (error) {
+      return failed(req, res, error, failureMessage(error, '번호를 확인하지 못했습니다'), error.field, error.code);
+    }
+  }
+
   // 한 스크린이 지금 받는 화면(봉투)을 운영자가 본다. 토큰 없이 같은 권한 검사(screen.read + 운영자)를 쓴다.
   if (parts[1] === 'events' && parts.length === 6 && parts[3] === 'screens' && parts[5] === 'view' && req.method === 'GET' && database && state) {
     res.setHeader('cache-control', 'no-store');
@@ -289,7 +319,8 @@ async function handleApi(req, res, store, urlPath, security = {}) {
       if (!eventId) return err(res, 404, '요청한 행사를 찾을 수 없습니다');
       if (!screenId) return err(res, 404, '이 스크린을 찾을 수 없습니다');
       await access.authorize({ account, eventId, command: 'screen.read', forWrite: false });
-      const envelope = await require('./commands/screens').createScreenReads(database).readScreenView({ eventId, screenId, account });
+      const ifVersion = new URL(req.url, 'http://localhost').searchParams.get('ifVersion') || '';
+      const envelope = await require('./commands/screens').createScreenReads(database).readScreenView({ eventId, screenId, account, ifVersion });
       stampOrg(res, account);
       return sendJson(res, 200, envelope);
     } catch (error) {
@@ -397,7 +428,7 @@ async function handleApi(req, res, store, urlPath, security = {}) {
         const file = await files.readPublic({slug:decodedSegment(parts[3]),fileId:decodedSegment(parts[5])});
         const stream = await file.openReadStream();
         res.writeHead(200, {'content-type':file.type,'content-length':file.size,'x-content-type-options':'nosniff'});
-        stream.on('error', (error) => { reportUnexpectedError(req, error); res.destroy(); }).pipe(res);
+        sendFile(req, res, stream);
         return;
       } catch (error) { return failed(req, res, error, error.status ? error.message : '파일을 읽지 못했습니다'); }
     }
@@ -440,13 +471,9 @@ async function handleApi(req, res, store, urlPath, security = {}) {
       if (!result && req.headers.authorization === undefined && attendeeAccess) {
         // Same-browser return: a verified session restores the ticket
         // without the bearer. A photographed QR alone mints nothing.
-        try {
-          const granted = await publicEvents.loadSessionTicket(slug, req.headers.cookie);
-          if (granted) return sendJson(res, 200, { ...granted, serverTimeMs: Date.now() });
-        } catch (error) {
-          // Fall through to the generic ticket failure below.
-          reportUnexpectedError(req, error);
-        }
+        // A failed read is a 500 below, never "no such ticket": the phone would throw its ticket away.
+        const granted = await publicEvents.loadSessionTicket(slug, req.headers.cookie);
+        if (granted) return sendJson(res, 200, { ...granted, serverTimeMs: Date.now() });
       }
       if (!result) return err(res, 404, '티켓 링크를 확인할 수 없습니다');
       return sendJson(res, 200, { ...result, serverTimeMs: Date.now() });
@@ -468,7 +495,7 @@ async function handleApi(req, res, store, urlPath, security = {}) {
         const stream = await file.openReadStream();
         stampOrg(res, account);
         res.writeHead(200,{'content-type':file.type,'content-length':file.size,'x-content-type-options':'nosniff'});
-        stream.on('error', (error) => { reportUnexpectedError(req, error); res.destroy(); }).pipe(res);
+        sendFile(req, res, stream);
         return;
       }
       const params = new URL(req.url,'http://localhost').searchParams;
@@ -508,7 +535,7 @@ async function handleApi(req, res, store, urlPath, security = {}) {
       }
       const section = new URL(req.url, 'http://localhost').searchParams.get('section') || '';
       if (!Object.hasOwn(EVIDENCE_SECTIONS, section)) {
-        return err(res, 400, '증빙 사진 분류를 확인하세요', 'section');
+        return err(res, 400, '사진 구역을 확인하세요', 'section');
       }
       const refs = (Array.isArray(workspace.evidencePhotos) ? workspace.evidencePhotos : [])
         .filter((photo) => photo && photo.section === section &&
@@ -542,7 +569,7 @@ async function handleApi(req, res, store, urlPath, security = {}) {
         const stream = await file.openReadStream();
         stampOrg(res, account);
         res.writeHead(200,{'content-type':file.type,'content-length':file.size,'x-content-type-options':'nosniff'});
-        stream.on('error', (error) => { reportUnexpectedError(req, error); res.destroy(); }).pipe(res);
+        sendFile(req, res, stream);
         return;
       }
       const params = new URL(req.url,'http://localhost').searchParams;

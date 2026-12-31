@@ -22,25 +22,17 @@ test('empty, non-numeric and out-of-range input each name the axis, the cause an
   }
 });
 
-test('stored fractions read back as whole percents, clamped', () => {
-  assert.equal(lib.percentText(0.224), 22);
-  assert.equal(lib.percentText(0.345), 35);
-  assert.equal(lib.percentText(-0.2), 0);
-  assert.equal(lib.percentText(1.4), 100);
-  assert.equal(lib.positionText({ x: 0.22, y: 0.34 }), '가로 22% · 세로 34%');
-});
-
-test('the accepted position is announced with the right particle', () => {
-  assert.equal(lib.placementMessage('네이버 부스', { x: 0.6, y: 0.3 }), '네이버 부스를 가로 60%, 세로 30%에 지정했습니다');
-  assert.equal(lib.placementMessage('A홀', { x: 0.1, y: 0.2 }), 'A홀을 가로 10%, 세로 20%에 지정했습니다');
-  assert.equal(lib.placementMessage('카페', { x: 0.1, y: 0.2 }), '카페를 가로 10%, 세로 20%에 지정했습니다');
-  assert.equal(lib.placementMessage('3번', { x: 0, y: 1 }), '3번을 가로 0%, 세로 100%에 지정했습니다');
-});
-
 test('the text twin of the map lists every booth, placed or not', () => {
   assert.equal(lib.mapDescription([]), '아직 위치를 지정한 부스가 없습니다.');
   assert.equal(
     lib.mapDescription([{ name: '카카오 부스', point: { x: 0.22, y: 0.34 } }, { name: '네이버 부스', point: null }]),
     '카카오 부스: 가로 22%, 세로 34%. 네이버 부스: 위치 미지정.',
   );
+});
+
+test('stored fractions read back as whole percents, clamped', () => {
+  assert.equal(lib.percentText(0.224), 22);
+  assert.equal(lib.percentText(0.345), 35);
+  assert.equal(lib.percentText(-0.2), 0);
+  assert.equal(lib.percentText(1.4), 100);
 });

@@ -89,7 +89,7 @@ test('self demotion is blocked while foreign work is pending', () => {
   assert.match(role, /confirmForeignRef\.current = foreignPendingWork\(\)/, 'pre-confirm also snapshots for the warning');
   assert.match(
     role,
-    /현재 진행 중이거나 결과 미확인인 작업 \$\{confirmForeignRef\.current\}건이 있습니다/,
+    /\$\{confirmForeignRef\.current\}건/,
     'the confirm warning names the pending count when known'
   );
   assert.doesNotMatch(role, /\/api\/auth\/logout|signOut/, 'no logout semantics anywhere in the self flow');
@@ -114,8 +114,7 @@ test('a committed self change locks drift immediately and defers to the central 
 
 test('role confirmation names target, from/to, and org scope without global effects', () => {
   const role = roleOf();
-  assert.match(role, /이 조직\(\$\{orgName \|\| orgId\}\)에만 적용/, 'org scope is explicit, not global');
-  assert.match(role, /다른 조직·로그인·비밀번호에는 영향이 없습니다/, 'no cross-org effect is promised');
+  assert.match(role, /이 조직\(\$\{orgName \|\| orgId\}\)에만 적용되고, 다른 조직과 로그인, 비밀번호는 그대로입니다/, 'org scope is explicit, not global');
   assert.match(role, /본인 계정입니다/, 'self changes warn explicitly');
   assert.match(role, /\["AGENCY", "MANAGER", "STAFF"\] as const\)\.filter\(\(scope\) => scope !== "STAFF" \|\| account\.role === "STAFF"\)/, 'owner and member are selectable, including inactive rows; 현장 스태프 only as the current role of an existing STAFF account (2026-12-02 freeze)');
   assert.match(role, /행사별 쓰기 권한은 바뀌지 않습니다/, 'MANAGER promotion grants no event access here');
@@ -169,10 +168,14 @@ test('shared org directory is the projection of record', () => {
   assert.match(state, /m\.active AS active/, 'row active is the org membership flag, not the global account flag');
 });
 
-test('invite dialog confirms org-wide grants before sending', () => {
-  const panels = team();
-  assert.match(panels, /<option value="AGENCY">조직 소유자<\/option>/, 'AGENCY is invitable by the owner');
-  assert.match(panels, /조직 소유자는 이 조직의 모든 행사·팀·설정을 관리할 수 있습니다/, 'org-wide scope is warned up front');
-  assert.match(panels, /setAgencyStaged\(/, 'AGENCY invites stage a confirm instead of sending');
-  assert.match(panels, /초대한다/, 'the staged confirm names the send');
+test('inviting an organization owner says what they will be able to do before it is sent', () => {
+  const steps = read('apps/web/app/console/team/InviteSteps.tsx');
+  assert.match(steps, /role: "AGENCY", title: "조직 소유자", note: "이 조직의 모든 행사와 팀, 설정을 관리합니다"/, 'AGENCY is invitable by the owner');
+  assert.match(steps, /question="이대로 초대할까요\?" sub=\{draft\.role === "AGENCY" \? "조직 소유자는 이 조직의 모든 행사와 팀, 설정을 관리할 수 있습니다\."/, 'the last question warns about the scope');
+  assert.match(steps, /primary=\{\{ label: "초대하기"/, 'and only its button sends');
+});
+
+test('role confirmation names target, from/to, and org scope without global effects', () => {
+  const role = roleOf();
+  assert.match(role, /이 조직\(\$\{orgName \|\| orgId\}\)에만 적용/, 'org scope is explicit, not global');
 });

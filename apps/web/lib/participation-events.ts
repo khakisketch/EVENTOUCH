@@ -102,6 +102,8 @@ export type DrawEvent = {
   hash: string;
   featureKey: "draw" | "poll";
   facts: string[];
+  /** 무대 럭키드로우만: 연결 추첨(모듈) id. 그 추첨은 이 항목을 지워야 지울 수 있다. */
+  moduleId?: string;
 };
 
 export type DrawEventsSnapshot = {
@@ -138,7 +140,7 @@ function scheduleLabel(startsAt: unknown, endsAt: unknown): string | null {
   return null;
 }
 
-export function drawEventsSnapshot(workspace: Record<string, unknown>): DrawEventsSnapshot {
+export function drawEventsSnapshot(workspace: Record<string, unknown>, features?: unknown): DrawEventsSnapshot {
   const rewards = rows(workspace.rewards).map((reward) => {
     const source = record(reward.source);
     return { kind: str(source?.kind), programId: str(source?.programId) };
@@ -179,6 +181,7 @@ export function drawEventsSnapshot(workspace: Record<string, unknown>): DrawEven
       unit: "명",
       hash: `#draw-program-${encodeURIComponent(id)}`,
       featureKey: "draw",
+      ...(moduleId ? { moduleId } : {}),
       facts: [`총 당첨 인원 ${quota}명`, `당첨자 ${winners.length}명`, program.published === true ? "결과 공개됨" : "결과 미공개"],
     });
   }
@@ -196,13 +199,13 @@ export function drawEventsSnapshot(workspace: Record<string, unknown>): DrawEven
       key: "vote",
       kind: "vote",
       icon: "vote",
-      title: "순위 투표",
-      typeLabel: "순위 투표",
+      title: "팀 투표",
+      typeLabel: "팀 투표",
       status,
       configured: teams.length > 0,
       hasResult: published || (status === "CLOSED" && votes > 0),
       rewardCount: null,
-      line: `순위 투표 · 팀 ${teams.length}${pick ? ` · 1인 ${pick}표` : ""}`,
+      line: `팀 투표 · 팀 ${teams.length}${pick ? ` · 1인 ${pick}표` : ""}`,
       schedule: null,
       count: votes,
       unit: "표",
@@ -217,7 +220,8 @@ export function drawEventsSnapshot(workspace: Record<string, unknown>): DrawEven
   const prizes = rows(roulette?.prizes);
   const spins = rows(workspace.rouletteResults).length;
   if (prizes.length > 0 || spins > 0) {
-    const status = roulette?.status === "OPEN" ? "OPEN" : roulette?.status === "CLOSED" ? "CLOSED" : "DRAFT";
+    // A roulette is stored CLOSED until it first opens: one nobody has spun is still being prepared, not over.
+    const status = roulette?.status === "OPEN" ? "OPEN" : roulette?.status === "CLOSED" && spins > 0 ? "CLOSED" : "DRAFT";
     const linked = rewards.filter((reward) => reward.kind === "roulette").length;
     events.push({
       key: "roulette",
@@ -239,11 +243,12 @@ export function drawEventsSnapshot(workspace: Record<string, unknown>): DrawEven
     });
   }
 
-  // 럭키번호: listed once numbers are issued or a range was saved.
+  // 럭키번호: listed once numbers are issued, or while the draw feature gives them out (every event stores a default range,
+  // so a range alone does not mean the operator set anything up).
   const luckyNumbers = rows(workspace.luckyNumbers).filter((entry) => typeof entry.participantId === "string" && typeof entry.number === "number");
   const luckyConfig = record(workspace.luckyConfig);
   const luckyConfigured = Number.isInteger(luckyConfig?.min) && Number.isInteger(luckyConfig?.max);
-  if (luckyNumbers.length > 0 || luckyConfigured) {
+  if (luckyNumbers.length > 0 || (luckyConfigured && (!Array.isArray(features) || features.includes("draw")))) {
     const hasResult = luckyProgramIds.size > 0;
     const linked = [...luckyProgramIds].reduce((total, id) => total + rewardsOf(id), 0);
     events.push({
@@ -279,9 +284,10 @@ export type EventTemplate =
   | { id: string; group: TemplateGroupKey; label: string; description: string; icon: string; action: "draws"; hash: string; query?: string };
 
 export const TEMPLATE_GROUPS: Array<{ key: TemplateGroupKey; label: string; hint: string }> = [
-  { key: "participate", label: "참여형", hint: "답을 모으는 프로그램" },
-  { key: "draw", label: "추첨형", hint: "당첨자를 뽑는 프로그램" },
-  { key: "mission", label: "미션형", hint: "행사 내내 열어 두는 프로그램" },
+  // 2026-12-21 owner: 라이브 이벤트 화면을 codex 시안대로 - the three columns of the 「이벤트 만들기」 picker are 참여형 · 추첨·순위 · 사진·게시판 (mockup 13), no hint lines.
+  { key: "participate", label: "참여형", hint: "" },
+  { key: "draw", label: "추첨·팀 투표", hint: "" },
+  { key: "mission", label: "사진·게시판", hint: "" },
 ];
 
 export const EVENT_TEMPLATES: EventTemplate[] = [
@@ -291,9 +297,9 @@ export const EVENT_TEMPLATES: EventTemplate[] = [
   { id: "survey", group: "participate", label: "설문", icon: "survey", description: "만족도와 의견을 받아 보고서에 반영합니다.", action: "module", moduleType: "survey" },
   { id: "roulette", group: "draw", label: "룰렛", icon: "roulette", description: "참가자가 폰에서 직접 돌려 경품을 받습니다.", action: "draws", hash: "#draws-roulette" },
   { id: "lucky", group: "draw", label: "럭키번호", icon: "lucky", description: "참가자에게 번호를 배정하고 무대에서 뽑습니다.", action: "draws", hash: "#draws-lucky" },
-  { id: "draw", group: "draw", label: "간단 추첨", icon: "draw", description: "응답자 중에서 바로 몇 명을 뽑습니다.", action: "module", moduleType: "draw" },
-  { id: "stage", group: "draw", label: "무대 럭키드로우", icon: "draw", description: "대상 조건과 경품 등급을 정해 무대에서 뽑습니다.", action: "draws", hash: "", query: "new=program" },
-  { id: "vote", group: "draw", label: "순위 투표", icon: "vote", description: "팀·작품에 투표받아 순위를 정합니다.", action: "draws", hash: "#draws-vote" },
+  { id: "draw", group: "draw", label: "간단 추첨", icon: "draw", description: "참가자가 폰으로 응모하거나, 지금 입장한 사람 중에서 바로 뽑습니다.", action: "module", moduleType: "draw" },
+  { id: "stage", group: "draw", label: "무대 럭키드로우", icon: "draw", description: "입장한 참가자 중에서 무대 화면으로 뽑습니다. 이름과 인원만 정하면 됩니다.", action: "draws", hash: "", query: "new=program" },
+  { id: "vote", group: "draw", label: "팀 투표", icon: "vote", description: "팀·작품에 투표받아 득표가 많은 순으로 보여 줍니다.", action: "draws", hash: "#draws-vote" },
   { id: "photo", group: "mission", label: "참여 사진", icon: "photo", description: "참가자가 올린 사진을 승인하고 피드로 보여 줍니다.", action: "module", moduleType: "photo" },
   { id: "board", group: "mission", label: "참여 게시판", icon: "board", description: "응원·후기 글을 받고 공개할 글을 고릅니다.", action: "module", moduleType: "board" },
 ];

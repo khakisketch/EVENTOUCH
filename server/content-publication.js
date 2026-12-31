@@ -1,6 +1,7 @@
 'use strict';
 
 const { normalizeHomeMenus } = require('./attendee-home-menus');
+const { dropNotice, noticeIdsOf } = require('./notice-display');
 
 // The top-level fields remain the live projection for old readers. New
 // editors explicitly opt into draft saves; old writers retain immediate
@@ -55,11 +56,21 @@ function saveContent(ctx, kind, input, old, next) {
   return saved;
 }
 
+// 공지의 시각은 참가자에게 보이기 시작한 때다. 어제 써 두고 오늘 공개한 공지가 「어제」로 적혀 먼저 나간 공지 아래에 놓이지 않게,
+// 보이지 않던 공지가 나갈 때마다 지금 시각을 적고 맨 앞으로 옮긴다.
+function noticeComesOut(ctx, notice) {
+  notice.at = ctx.now;
+  if (notice.draft) notice.draft.at = ctx.now;
+  const { notices } = ctx.workspace;
+  notices.splice(notices.indexOf(notice), 1);
+  notices.unshift(notice);
+}
+
 async function publishContent(ctx, kind, input) {
   const value = kind === 'venue' ? ctx.workspace.venue
     : ctx.workspace[kind === 'notice' ? 'notices' : 'program'].find(item => item.id === ctx.clean(input.id, 120));
   if (!value) throw ctx.fail(404, '콘텐츠를 찾을 수 없습니다');
-  if (kind === 'venue' && !ctx.event.features.includes('venue')) throw ctx.fail(409, '행사 설정에서 장소 안내 기능을 먼저 켜세요');
+  if (kind === 'venue' && !ctx.event.features.includes('venue')) throw ctx.fail(409, '이 행사에서는 쓰지 않는 기능입니다');
   guardContentRevision(ctx, input, value, true);
   if (kind !== 'venue' && typeof input.published !== 'boolean') throw ctx.fail(400, '게시 상태를 확인하세요', 'published');
   if (kind === 'venue' || input.published) {
@@ -81,7 +92,10 @@ async function publishContent(ctx, kind, input) {
     Object.assign(value, draft);
     value.publishedAt = ctx.now;
   }
+  if (kind === 'notice' && input.published && value.published !== true) noticeComesOut(ctx, value);
   if (kind !== 'venue') value.published = input.published;
+  // 참가자에게 보이지 않는 공지는 TV에도 나올 수 없다.
+  if (kind === 'notice' && !input.published) dropNotice(ctx.workspace, value.id, ctx.now);
   value.version = revision(value) + 1;
   if (kind === 'program') ctx.workspace.program.sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
   return { body: { [kind]: value } };
@@ -101,7 +115,7 @@ function publicationDestinations(ctx, kind, id) {
       slug: ctx.event.slug,
       public: visible,
       home: visible && !normalizeHomeMenus(published.homeMenus).hidden.includes('notice'),
-      screen: !screenEnabled ? 'off' : display?.type === 'notice' && display.noticeId === id ? 'selected' : 'available',
+      screen: !screenEnabled ? 'off' : noticeIdsOf(display).includes(id) ? 'selected' : 'available',
     };
   }
   if (kind === 'program') return { slug: ctx.event.slug, public: published.showPrograms !== false };
@@ -139,4 +153,4 @@ function clearCopiedPublication(kind, value) {
   return value;
 }
 
-module.exports = { contentDraft, guardContentRevision, saveContent, publishContent, publishReviewedContent, clearCopiedPublication };
+module.exports = { contentDraft, guardContentRevision, noticeComesOut, saveContent, publishContent, publishReviewedContent, clearCopiedPublication };

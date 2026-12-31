@@ -236,9 +236,10 @@ async function enter(event, person) {
   assert.equal(res.status, 200, JSON.stringify(res.json));
 }
 
+// A booth that takes tickets is also used up to its 1인 횟수 (owner 2026-12-23); the balance tests below leave room for it.
 async function addBooth(event, fields) {
   const res = await operatorCommand(event.id, 'booth.save', {
-    name: fields.name || '부스', zone: '', status: 'OPEN', capacity: 0, limit: 1, ...NOW_OPEN, ...fields,
+    name: fields.name || '부스', zone: '', status: 'OPEN', capacity: 0, limit: fields.ticketKind === 'DECREASE' ? 20 : 1, ...NOW_OPEN, ...fields,
   });
   assert.equal(res.status, 201, JSON.stringify(res.json));
   return res.json.booth;
@@ -330,10 +331,10 @@ test('same-command-id-replays-once-and-does-not-double-spend', async () => {
   assert.equal((await readWorkspace(event.id)).visits.length, 1);
 });
 
-test('rejections-change-nothing-and-gacha-skips-per-person-limit', async () => {
+test('rejections-change-nothing-and-every-booth-keeps-its-per-person-limit', async () => {
   const { event, person } = await setup(10);
   const other = await setup(10);
-  const g = await addBooth(event, { name: '가챠', ticketKind: 'DECREASE', ticketQty: 1, limit: 1 });
+  const g = await addBooth(event, { name: '음료', ticketKind: 'DECREASE', ticketQty: 1, limit: 2 });
   const inc = await addBooth(event, { name: 'A', ticketKind: 'INCREASE', ticketQty: 1, limit: 1 });
   const closed = await addBooth(event, { name: 'C', status: 'CLOSED', ticketKind: 'DECREASE' });
   const waiting = await addBooth(event, { name: 'W', status: 'WAITING', ticketKind: 'DECREASE' });
@@ -341,7 +342,9 @@ test('rejections-change-nothing-and-gacha-skips-per-person-limit', async () => {
   const past = await addBooth(event, { name: 'P', ticketKind: 'DECREASE',
     startsAt: new Date(Date.now() - 7200000).toISOString(), endsAt: new Date(Date.now() - 3600000).toISOString() });
   assert.equal((await visit(event, person, g.id)).status, 201);
-  assert.equal((await visit(event, person, g.id)).status, 201, 'gacha ignores 1인 limit');
+  assert.equal((await visit(event, person, g.id)).status, 201, 'the second of two uses');
+  const third = await visit(event, person, g.id);
+  assert.deepEqual([third.status, third.json.code], [409, 'BOOTH_LIMIT_REACHED'], 'tickets are left (10), the 1인 횟수 is not');
   assert.equal((await visit(event, person, inc.id)).status, 201);
   assert.equal((await visit(event, person, inc.id)).status, 409, 'INCREASE limit applies');
   assert.equal((await visit(event, person, full.id)).status, 201);
@@ -443,7 +446,7 @@ test('booth-link-survives-ticket-recovery-and-poster-uses-home-route', () => {
   assert.match(recover, /next\.startsWith\(`\/event\/\$\{encodeURIComponent\(slug\)\}\/home\?view=stamp&booth=`\)/);
   assert.match(recover, /router\.push\(next\)/);
   const poster = fs.readFileSync(path.join(__dirname, '../apps/web/app/console/events/[id]/operations/DeskPoster.tsx'), 'utf8');
-  assert.match(poster, /\/home\?view=stamp&booth=/);
+  assert.match(poster, /`home\?view=stamp&booth=\$\{encodeURIComponent\(booth\.id\)\}`/);
 });
 
 test('staff-mode-gacha-spends-and-refuses-through-the-staff-path', async () => {
@@ -531,6 +534,60 @@ test('stamp-goal prize is minted, cancelled by a refund correction and minted ag
   assert.equal(again.status, 201, JSON.stringify(again.json));
   assert.equal((await prize()).status, 'READY');
   assert.equal((await readWorkspace(event.id)).rewards.filter((r) => r.id === `stampgoal-${person.id}`).length, 1);
+});
+
+test('the stamp-goal prize is switched off and on without losing its count and name (2026-12-28 owner)', async () => {
+  const { event, person } = await setup(1, { features: ['stamp', 'reward'] });
+  const booth = await addBooth(event, { name: 'A', ticketKind: 'INCREASE', ticketQty: 1 });
+  assert.equal((await operatorCommand(event.id, 'stamp.goal.save', { count: 1, prize: '텀블러', enabled: true })).status, 200);
+  const off = await operatorCommand(event.id, 'stamp.goal.save', { count: 1, prize: '텀블러', enabled: false });
+  assert.deepEqual(off.json.stampGoal, { count: 1, prize: '텀블러', enabled: false });
+  const reached = await visit(event, person, booth.id);
+  assert.equal(reached.status, 201, JSON.stringify(reached.json));
+  assert.equal(reached.json.stampGoal, undefined);
+  const prizes = async () => ((await readWorkspace(event.id)).rewards || []).filter((r) => r.id === `stampgoal-${person.id}`);
+  assert.equal((await prizes()).length, 0, 'nobody gets the prize while it is off');
+  const on = await operatorCommand(event.id, 'stamp.goal.save', { count: 1, prize: '텀블러', enabled: true });
+  assert.deepEqual(on.json.stampGoal, { count: 1, prize: '텀블러' });
+  assert.equal(on.json.minted, 1, 'people who already finished get it when it is switched on');
+  assert.equal((await prizes())[0].status, 'READY');
+  for (const bad of [{ count: 1, prize: '', enabled: true }, { count: 1, prize: '텀블러', enabled: 'no' }]) {
+    assert.equal((await operatorCommand(event.id, 'stamp.goal.save', bad)).status, 400);
+  }
+});
+
+test('a wrong stamp corrected while the prize is switched off still takes the waiting prize back', async () => {
+  const { event, person } = await setup(1, { features: ['stamp', 'reward'] });
+  const booth = await addBooth(event, { name: 'A', ticketKind: 'INCREASE', ticketQty: 1 });
+  const goal = (enabled) => operatorCommand(event.id, 'stamp.goal.save', { count: 1, prize: '텀블러', enabled });
+  assert.equal((await goal(true)).status, 200);
+  const id = commandId();
+  assert.equal((await visit(event, person, booth.id, id)).status, 201);
+  const prize = async () => (await readWorkspace(event.id)).rewards.find((r) => r.id === `stampgoal-${person.id}`);
+  assert.equal((await prize()).status, 'READY');
+  assert.equal((await goal(false)).status, 200);
+  const fix = await operatorCommand(event.id, 'booth.visit-correct', { visitId: id, reason: '오인증' });
+  assert.equal(fix.status, 200, JSON.stringify(fix.json));
+  assert.equal(fix.json.rewardCancelled, true);
+  assert.equal((await prize()).status, 'CANCELLED', 'nobody hands out a prize for a stamp that never was');
+});
+
+test('a correction takes a prize back by the count it was given for, not by a goal raised since (2026-12-30)', async () => {
+  const { event, person } = await setup(1, { features: ['stamp', 'reward'] });
+  const booths = [];
+  for (const name of ['A', 'B', 'C']) booths.push(await addBooth(event, { name, ticketKind: 'INCREASE', ticketQty: 1 }));
+  const goal = (count) => operatorCommand(event.id, 'stamp.goal.save', { count, prize: '텀블러' });
+  const prize = async () => (await readWorkspace(event.id)).rewards.find((r) => r.id === `stampgoal-${person.id}`).status;
+  const fix = (visitId) => operatorCommand(event.id, 'booth.visit-correct', { visitId, reason: '오인증' });
+  assert.equal((await goal(2)).status, 200);
+  const ids = [commandId(), commandId(), commandId()];
+  for (const [index, booth] of booths.entries()) assert.equal((await visit(event, person, booth.id, ids[index])).status, 201);
+  assert.equal(await prize(), 'READY');
+  assert.equal((await goal(3)).status, 200);
+  const third = await fix(ids[2]);
+  assert.deepEqual([third.status, third.json.rewardCancelled, await prize()], [200, undefined, 'READY'], 'two stamps earned it and two are left');
+  const second = await fix(ids[1]);
+  assert.deepEqual([second.status, second.json.rewardCancelled, await prize()], [200, true, 'CANCELLED']);
 });
 
 test('starting tickets are independent of the goal and always echoed', async () => {

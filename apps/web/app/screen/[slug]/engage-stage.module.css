@@ -1,0 +1,86 @@
+/* 대형 화면: 객관식 보기(A~F)와 순위 투표 시상대. 어두운 무대 면, 큰 글자, 한글은 단어 단위로 줄바꿈. */
+.options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(8px, 1.1vw, 22px);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.option {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: clamp(8px, 1vw, 20px);
+  min-height: clamp(48px, 7vh, 120px);
+  padding: clamp(8px, 1vw, 20px) clamp(12px, 1.4vw, 28px);
+  border: 2px solid var(--stage-line);
+  border-radius: var(--r-ctl);
+  background: var(--board-wash-faint);
+  color: var(--board-ink);
+  font-size: clamp(18px, min(2.4vw, 4.4vh), 48px);
+  font-weight: var(--fw-strong);
+  line-height: 1.25;
+}
+.option[data-correct="true"] { border-color: var(--board-ink); background: var(--board-wash); }
+.option[data-dim="true"] { opacity: 0.45; }
+.letter {
+  display: grid;
+  place-items: center;
+  width: 1.6em;
+  height: 1.6em;
+  border-radius: 50%;
+  background: var(--board-wash);
+  font-weight: var(--fw-heavy);
+}
+.optionText { min-width: 0; }
+.optionCount { grid-column: 2; font-size: 0.7em; color: var(--side-muted); font-variant-numeric: tabular-nums; }
+.correctMark { grid-column: 3; grid-row: 1; padding: 0.1em 0.6em; border-radius: 999px; background: var(--board-ink); color: var(--stage); font-size: 0.7em; font-weight: var(--fw-heavy); }
+@media (max-width: 760px) { .options { grid-template-columns: minmax(0, 1fr); } }
+
+.ranking { display: grid; gap: clamp(10px, 1.4vw, 28px); min-width: 0; word-break: keep-all; overflow-wrap: anywhere; }
+.rankEmpty { margin: 0; color: var(--side-muted); font-size: clamp(22px, 3vw, 56px); font-weight: var(--fw-strong); }
+.podium {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: end;
+  gap: clamp(8px, 1.2vw, 24px);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.step {
+  display: grid;
+  align-content: start;
+  justify-items: center;
+  gap: clamp(2px, 0.5vw, 10px);
+  padding: clamp(8px, 1vw, 20px);
+  border-radius: var(--r-ctl) var(--r-ctl) 0 0;
+  background: var(--board-wash);
+  color: var(--board-ink);
+  text-align: center;
+}
+.step[data-rank="1"] { min-height: clamp(150px, 30vh, 380px); background: var(--board-wash); border: 2px solid var(--board-ink); }
+.step[data-rank="2"] { min-height: clamp(120px, 22vh, 280px); }
+.step[data-rank="3"] { min-height: clamp(96px, 16vh, 210px); background: var(--board-wash-soft); }
+.rankNo { font-size: clamp(16px, 1.8vw, 36px); font-weight: var(--fw-strong); color: var(--side-muted); }
+.rankName { font-size: clamp(20px, min(2.6vw, 4.6vh), 54px); font-weight: var(--fw-heavy); line-height: 1.2; }
+.step[data-rank="1"] .rankName { font-size: clamp(24px, min(3.2vw, 5.6vh), 66px); }
+.rankVotes { font-size: clamp(18px, 2vw, 40px); font-variant-numeric: tabular-nums; }
+/* 퀴즈 순위: 이름 옆 소속(럭키드로우 당첨자처럼 있을 때만). */
+.rankCompany { font-size: 0.6em; font-weight: var(--fw-strong); color: var(--side-muted); word-break: keep-all; }
+.restList { display: grid; gap: clamp(4px, 0.6vw, 12px); margin: 0; padding: 0; list-style: none; }
+.restRow {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: clamp(8px, 1vw, 20px);
+  padding: clamp(4px, 0.6vw, 12px) clamp(10px, 1.2vw, 24px);
+  border-radius: var(--r-ctl);
+  background: var(--board-wash-faint);
+  color: var(--board-ink);
+  font-size: clamp(16px, min(1.9vw, 3.4vh), 38px);
+}
+.restRank { color: var(--side-muted); font-variant-numeric: tabular-nums; }
+.rankMore { margin: 0; color: var(--side-muted); font-size: clamp(14px, 1.5vw, 30px); }

@@ -5,22 +5,29 @@ import ValidatedForm from "../../../ui/ValidatedForm";
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import ProductLink from "../../../ui/ProductLink";
+import { eulParticle } from "../../../../lib/korean-particle.cjs";
 import dynamic from "next/dynamic";
+import { useRouter } from "next/navigation";
 import TicketView from "../ticket/TicketView";
-import GuideNoticeList from "../GuideNoticeList";
+import NoticeBlocks from "./NoticeBlocks";
+import { rememberNotices, type HomeNotice } from "./home-notices";
 import { fetchWithDeadline } from "../../../../lib/request-deadline";
 import styles from "./home.module.css";
 import { StampBoard, StampDialog, type StampDialogState } from "./StampBoard";
-import { buildStampBoard, isStampBooth, stampAlertFor, stampChipFor, stampUnavailableMessage } from "../../../../lib/stamp-board";
+import { buildStampBoard, stampAlertFor, stampChipFor, stampUnavailableMessage } from "../../../../lib/stamp-board";
 import AttendeeHomeLanding, { HOME_MENUS, PLAY_KEYS, playMenuKeys, type HomeMenuKey, type HomeOff } from "./AttendeeHomeLanding";
-import { PLAY_ROWS, PROGRAM_KINDS, PROGRAM_STATE_WORD, featureUnavailableMenus, programState, timetableHasImage, venueHasInfo } from "../../../../lib/attendee-home-extras";
+import { PLAY_ROWS, PROGRAM_KINDS, PROGRAM_STATE_WORD, featureUnavailableMenus, programState, publicEventRows } from "../../../../lib/attendee-home-extras";
+import { attendeeWheels, wheelResult, wheelState, wheelToShow, type AttendeeWheel, type WheelResult as RouletteResult } from "../../../../lib/attendee-wheels";
+import { wheelLook, wheelScreen, type WheelLook } from "../../../../lib/wheel-look";
 import { koreaClock, parseHomeSessions, type HomeEventTime, type HomeSession } from "../../../../lib/attendee-now";
 import { parseHomePhotos, type HomePhoto, type HomeStyle } from "../../../../lib/attendee-home";
 import { homeSurfaceStyle } from "../../../../lib/home-surface";
 import AttendeeSurface from "../ui/AttendeeSurface";
 import AttendeeStateMessage from "../ui/AttendeeStateMessage";
+import AttendeeTopBar from "../ui/AttendeeTopBar";
 import AttendeeListRow, { AttendeeList } from "../ui/AttendeeListRow";
 import BottomAction from "../ui/BottomAction";
+import ResultWindow from "../ui/ResultWindow";
 import { homeLook } from "../../../../lib/attendee-look";
 import { readAttendeeTheme } from "../event-theme";
 import { normalizeHomeMenus, type HomeMenus, type HomeProgram } from "../../../../lib/attendee-home-menus";
@@ -33,9 +40,13 @@ import { useCommandIds, useGuestReceipts } from "../../../../lib/use-guest-recei
 import { boothCanAttempt, boothHoursLine, boothOperatingStatus, isBoothContextChanged } from "../../../../lib/booth-availability";
 import { captureServerClock, readServerClock, type ServerClock } from "../../../../lib/server-clock";
 import { consumeTicketIntake, fetchAttendeeTicket, forgetRefusedTicket, settleVerifiedTicket } from "../../../../lib/attendee-ticket-intake";
+import ContactText from "../ui/ContactText";
 import { noTicketHereNote } from "../attendee-guidance";
 import { signupAvailability, type SignupAvailability } from "../signup-availability";
 import { asRecord, text } from "../../../../lib/json-guards";
+import { parseLiveStyle, type LiveStyleView } from "../../../../lib/live-style";
+import { phoneLook } from "../../../../lib/phone-look";
+import RouletteCard, { roulettePrizeIndex } from "./RouletteCard";
 import { noticeHex } from "../../../../lib/notice-color";
 
 // The scanner (and its decoder) loads only when the attendee opens it: the
@@ -67,13 +78,13 @@ type PublicEvent = {
 // only offer "처음 신청하기" while the intake really takes applications.
 const SignupContext = createContext<SignupAvailability | null>(null);
 
+/** The top bar's title: where focus lands when a screen opens. */
+const SCREEN_TITLE = "home-screen-title";
 const HOME_READ_TIMEOUT_MS = 8000;
 const HOME_REFRESH_INTERVAL_MS = 4500;
 // Notices, draw numbers and booth info change rarely and nobody is watching a
 // counter there, so those tabs refresh on a slower beat (2026-11-23).
 const HOME_IDLE_REFRESH_INTERVAL_MS = 20000;
-
-type Notice = { id: string; title: string; body: string; pinned?: boolean; color?: string; textColor?: string; at?: string };
 
 // The home's one status chip, said the way the ticket says it (TicketView entryLabel), shortened.
 function homeStatusLabel(participant: Record<string, unknown>): string | null {
@@ -90,16 +101,6 @@ function homeStatusLabel(participant: Record<string, unknown>): string | null {
 type Team = { id: string; name: string; order: number };
 type VoteCount = { count: number; ranks: { 1: number; 2: number; 3: number } };
 type VoteConfig = { pickCount: number; status: "OPEN" | "CLOSED"; resultsPublished: boolean };
-type RoulettePrize = { id: string; tier: number; label: string; noReward?: boolean };
-type RouletteResult = { tier: number; label: string; at: string; noReward?: boolean };
-type RouletteConfig = {
-  status: "DRAFT" | "OPEN" | "CLOSED";
-  open: boolean;
-  startsAt: string | null;
-  endsAt: string | null;
-  scheduleNeedsReview: boolean;
-  prizes: RoulettePrize[];
-};
 type RewardEntitlement = { id: string; name: string; status: string; at: string };
 type DrawProgram = {
   id: string;
@@ -125,9 +126,6 @@ type TicketWorkspace = {
   voteSubmitted?: unknown;
   ownVote?: unknown;
   lucky?: unknown;
-  roulette?: unknown;
-  rouletteConfig?: unknown;
-  rouletteView?: unknown;
   rewards?: unknown;
   voteConfig?: unknown;
   drawPrograms?: unknown;
@@ -140,6 +138,8 @@ type TicketWorkspace = {
 
 type HomeBooth = {
   id: string;
+  /** This booth's own 인증 방식 when it overrides the event's; absent follows the event. */
+  authMode?: "SELF" | "STAFF";
   name: string;
   limit: number;
   status: string;
@@ -200,11 +200,9 @@ type LoadState =
       /** The event's own day and hours, and the published 행사 소개 the home shows as the organizer's welcome. */
       eventTime: HomeEventTime;
       intro: string;
-      venue: string;
-      /** 행사장 정보 has something to open on the guide page, and the program page is not switched off (추가 메뉴·프로그램 칸). */
-      venueInfo: boolean;
-      programsOpen: boolean;
-      hasTimetable: boolean;
+      /** 행사 일시 보기 (참가자 페이지): the day under the event's name. */
+      showDay: boolean;
+      running: number;
       rankedVote: boolean;
       /** The organizer's 참가자 문의처 from the public read ("" when none): one line at the bottom of the home. */
       contact?: string;
@@ -215,7 +213,7 @@ type LoadState =
       /** 운영자 미리보기(?preview=attendee): 신청을 마친 참가자 홈을 그대로 보여 주는 가짜 상태. 티켓·쓰기는 서버가 거절한다. */
       preview?: boolean;
       ticketToken: string;
-      notices: Notice[];
+      notices: HomeNotice[];
       teams: Team[];
       voteCounts: Record<string, VoteCount>;
       voteConfig: VoteConfig | null;
@@ -224,8 +222,10 @@ type LoadState =
       lucky: { number: number; at: string } | null;
       luckyDigits: number;
       drawLook: { textColor: string; bgColor: string; bgImage: string } | null;
-      roulette: RouletteResult | null;
-      rouletteConfig: RouletteConfig | null;
+      /** Every roulette of the event the attendee can know of, with the attendee's own result on each. */
+      wheels: AttendeeWheel[];
+      /** The operator's look of the event's screens; a roulette takes its own part of it (lib/wheel-look.ts). */
+      liveStyle: LiveStyleView | null;
       rewards: RewardEntitlement[];
       drawPrograms: DrawProgram[];
       stampMode: StampMode;
@@ -251,7 +251,7 @@ const OTHER_TICKET_RESULT = "앞서 열었던 티켓으로 보낸 내용은 확�
 function guestCommandName(command: string): string {
   if (command === "lucky.assign") return "럭키번호 발급";
   if (command === "roulette.spin") return "룰렛 추첨";
-  if (command === "vote.ranked") return "순위 투표";
+  if (command === "vote.ranked") return "팀 투표";
   if (command === "booth.visit") return "부스 인증";
   return "참가 활동";
 }
@@ -397,8 +397,11 @@ function CompletedGuestCommandNotices({
 // The landing retains the six established entries and adds paths to the
 // attendee's application, published event information and participation.
 export default function HomeShell({ slug }: { slug: string }) {
+  const router = useRouter();
   const [state, setState] = useState<LoadState>({ kind: "loading" });
   const [activeTab, setActiveTab] = useState<Tab | null>(null);
+  // Which roulette the address names (?wheel=); null = it only says "the roulette". The event's first one has the id "".
+  const [wheelId, setWheelId] = useState<string | null>(null);
   const [reloadTick, setReloadTick] = useState(0);
   const recoveryBlocked = isRecoveryBlocked(useVerificationMode());
   // With a ticket in hand nothing here says "ask the organizer", so the contact is not requested.
@@ -430,7 +433,8 @@ export default function HomeShell({ slug }: { slug: string }) {
     hasPendingWork
       ? "결과를 확인하는 중입니다. 지금 이동해도 보낸 내용은 취소되지 않지만, 다시 보낼 수 없게 될 수 있습니다."
       : "선택하거나 입력한 내용이 있습니다. 이동하면 저장하지 않은 내용이 사라집니다.");
-  const detailBackRef = useRef<HTMLButtonElement>(null);
+  // A screen opened from the home hands focus to its title (the same as the 참여 screens): read first, and no ring on a phone.
+  const focusTitle = () => document.getElementById(SCREEN_TITLE)?.focus({ preventScroll: true });
   const menuButtonRefs = useRef<Record<Tab, HTMLButtonElement | null>>({
     qr: null,
     application: null,
@@ -442,6 +446,9 @@ export default function HomeShell({ slug }: { slug: string }) {
     stamp: null,
   });
   const previousTabRef = useRef<Tab | null>(null);
+  // The rows of the 참여하기 list that open a roulette, and the one that was open last: leaving it returns to its own row.
+  const wheelRowRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const lastWheelRef = useRef("");
 
   function tabFromLocation(): Tab | null {
     const value = new URLSearchParams(window.location.search).get("view");
@@ -449,7 +456,10 @@ export default function HomeShell({ slug }: { slug: string }) {
   }
 
   useEffect(() => {
-    const syncFromHistory = () => setActiveTab(tabFromLocation());
+    const syncFromHistory = () => {
+      setActiveTab(tabFromLocation());
+      setWheelId(new URLSearchParams(window.location.search).get("wheel"));
+    };
     syncFromHistory();
     window.addEventListener("popstate", syncFromHistory);
     return () => window.removeEventListener("popstate", syncFromHistory);
@@ -460,19 +470,28 @@ export default function HomeShell({ slug }: { slug: string }) {
     const wasGame = previous !== null && (PLAY_KEYS as readonly string[]).includes(previous);
     if (activeTab === "play" && wasGame && state.kind === "ready") {
       // 허브가 막 그려진 직후라 행 버튼이 아직 연결되기 전일 수 있다. 다음 프레임에 그 게임의 행으로 돌려보내고,
-      // 행이 없으면(운영자가 그 사이 게임을 끈 경우) 뒤로가기 버튼으로 둔다.
+      // 행이 없으면(운영자가 그 사이 게임을 끈 경우) 화면 제목에 둔다.
       const row = previous!;
       window.requestAnimationFrame(() => {
-        const node = menuButtonRefs.current[row as Tab];
-        if (node) node.focus(); else detailBackRef.current?.focus();
+        const node = (row === "roulette" ? wheelRowRefs.current[lastWheelRef.current] : null) ?? menuButtonRefs.current[row as Tab];
+        if (node) node.focus(); else focusTitle();
       });
     }
-    else if (activeTab && state.kind === "ready") detailBackRef.current?.focus();
+    else if (activeTab && state.kind === "ready") focusTitle();
     // Back on the home: the tile or row that opened the screen takes focus; a game opened from the 참여하기 row the home
     // does not list (hidden, or off since) falls back to the hub row, then to the ticket tile.
     else if (!activeTab && previous) (menuButtonRefs.current[previous] ?? (wasGame ? menuButtonRefs.current.play : null) ?? menuButtonRefs.current.qr)?.focus();
     previousTabRef.current = activeTab;
   }, [activeTab, state.kind]);
+
+  // An address that names no roulette keeps the one it opened with: when that one runs out, the page does not jump to another.
+  const wheels = state.kind === "ready" ? state.wheels : null;
+  useEffect(() => {
+    if (activeTab !== "roulette") return;
+    if (wheelId !== null) { lastWheelRef.current = wheelId; return; }
+    const shown = wheels ? wheelToShow(wheels, null) : null;
+    if (shown && wheelState(shown) !== null) setWheelId(shown.id);
+  }, [activeTab, wheelId, wheels]);
 
   function updatePendingCommand(key: string, pending: PendingGuestCommand | null) {
     const next = { ...pendingCommandsRef.current };
@@ -573,7 +592,7 @@ export default function HomeShell({ slug }: { slug: string }) {
               modules?: unknown;
               program?: unknown;
               photos?: unknown;
-              pageExperience?: { published?: { homeMenus?: unknown; showAnnouncements?: unknown; intro?: unknown; showVenue?: unknown; showPrograms?: unknown } } | null;
+              pageExperience?: { published?: { homeMenus?: unknown; showAnnouncements?: unknown; intro?: unknown; showVenue?: unknown } } | null;
           } | null;
         } | null;
         const eventName = text(publicData?.event?.name);
@@ -597,7 +616,8 @@ export default function HomeShell({ slug }: { slug: string }) {
         }) : [];
         const hasPrograms = programs.length > 0;
         const sessions = parseHomeSessions(publicData.workspace?.program, text(asRecord(event)?.date) || null);
-        const eventTime: HomeEventTime = { date: text(asRecord(event)?.date) || null, start: text(asRecord(event)?.start) || null, end: text(asRecord(event)?.end) || null };
+        const stage = text(event.stage).toUpperCase();
+        const eventTime: HomeEventTime = { date: text(asRecord(event)?.date) || null, start: text(asRecord(event)?.start) || null, end: text(asRecord(event)?.end) || null, ended: stage === "ENDED", live: stage === "LIVE" };
         // Whether the intake takes applications now: the no-ticket home offers "처음 신청하기" by it, and a cancelled ticket's "다시 신청하기" follows the same rule.
         const signup = signupAvailability({
           stage: text(event.stage),
@@ -616,15 +636,11 @@ export default function HomeShell({ slug }: { slug: string }) {
         const { keyvisual, defaultHomeBanner, homeStyle, accent = null } = readAttendeeTheme(slug, publicData.workspace);
         const homeMenus = normalizeHomeMenus(publishedPage?.homeMenus);
         const intro = text(publishedPage?.intro);
-        const venue = publishedPage && (publishedPage as { showVenue?: unknown }).showVenue === false ? "" : text(asRecord(asRecord(publicData.workspace)?.venue)?.name);
-        // 추가 메뉴의 「행사장 정보」 and the 프로그램 tile follow the page builder's own switches, read the way the guide
-        // and program pages read them: the venue needs the 장소 안내 feature, the 장소 switch and something entered.
-        const venueInfo = publishedPage?.showVenue !== false && venueHasInfo(enabled, asRecord(publicData.workspace)?.venue);
-        const programsOpen = publishedPage?.showPrograms !== false;
-        // The program page carries a timetable picture (the public read has it only while the page publishes it), and the ranked
-        // team vote has teams: the tile's line and the vote row read these two facts.
+        const showDay = asRecord(publishedPage)?.showSchedule !== false;
+        // What can be taken part in now, by the 프로그램 screen's own rule.
+        const running = publicEventRows(slug, event.features, asRecord(publicData.workspace) ?? {}).filter((row) => row.state === "open").length;
+        // The ranked team vote has teams: the vote row reads it.
         const publicTeams = asRecord(publicData.workspace)?.teams;
-        const hasTimetable = programsOpen && timetableHasImage(asRecord(publicData.workspace)?.timetable);
         const rankedVote = Array.isArray(publicTeams) && publicTeams.some((team) => typeof asRecord(team)?.id === "string" && typeof asRecord(team)?.name === "string");
         const contact = publicRecoveryContact(publicData.workspace, event.features);
         // The photo-first home lists approved participant photos only, and only
@@ -634,7 +650,7 @@ export default function HomeShell({ slug }: { slug: string }) {
         const photos: HomePhoto[] = enabled.has("photo")
           ? parseHomePhotos(publicData.workspace?.photos, (fileId) => `/api/public/events/${encodeURIComponent(slug)}/files/${encodeURIComponent(fileId)}`)
           : [];
-        const notices: Notice[] = Array.isArray(publicData.workspace?.notices)
+        const notices: HomeNotice[] = Array.isArray(publicData.workspace?.notices)
           ? (publicData.workspace.notices as unknown[]).flatMap((item) => {
               const notice = asRecord(item);
               if (!notice || typeof notice.title !== "string") return [];
@@ -677,10 +693,8 @@ export default function HomeShell({ slug }: { slug: string }) {
               sessions,
               eventTime,
               intro,
-              venue,
-              venueInfo,
-              programsOpen,
-              hasTimetable,
+              showDay,
+              running,
               rankedVote,
               contact,
               attendee: previewAttendee ? { name: "미리보기 참가자", status: "참가 확정", reentry: true } : null,
@@ -697,8 +711,8 @@ export default function HomeShell({ slug }: { slug: string }) {
               lucky: null,
               luckyDigits: 2,
               drawLook: null,
-              roulette: null,
-              rouletteConfig: null,
+              wheels: [],
+              liveStyle: null,
               rewards: [],
               drawPrograms: [],
               stampMode: "STAFF",
@@ -785,46 +799,16 @@ export default function HomeShell({ slug }: { slug: string }) {
         const lookRaw = asRecord(asRecord(workspace)?.drawStyle);
         const lookColor = (value: unknown) => (typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value) ? value : "");
         const lookFile = text(asRecord(lookRaw?.bgImage)?.fileId);
-        const drawLook = lookRaw
-          ? { textColor: lookColor(lookRaw.textColor), bgColor: lookColor(lookRaw.bgColor), bgImage: /^[A-Za-z0-9_-]{1,160}$/.test(lookFile) ? `/api/public/events/${encodeURIComponent(slug)}/files/${encodeURIComponent(lookFile)}` : "" }
-          : null;
-        const rouletteRaw = asRecord(workspace.roulette);
-        const roulette = rouletteRaw && typeof rouletteRaw.tier === "number"
-          ? { tier: rouletteRaw.tier, label: text(rouletteRaw.label), at: text(rouletteRaw.at), ...(rouletteRaw.noReward === true ? { noReward: true as const } : {}) }
-          : null;
+        const liveStyle = parseLiveStyle(slug, asRecord(workspace)?.liveStyle);
+        const drawLook = phoneLook(liveStyle, { kind: "draw", moduleId: null }, lookRaw
+          ? { draw: { textColor: lookColor(lookRaw.textColor), bgColor: lookColor(lookRaw.bgColor), bgImage: /^[A-Za-z0-9_-]{1,160}$/.test(lookFile) ? `/api/public/events/${encodeURIComponent(slug)}/files/${encodeURIComponent(lookFile)}` : "" } }
+          : {});
         const voteConfigRaw = asRecord(workspace.voteConfig);
         const voteConfig = voteConfigRaw && Number.isInteger(voteConfigRaw.pickCount)
           ? {
               pickCount: Math.max(1, Math.min(20, Number(voteConfigRaw.pickCount))),
               status: voteConfigRaw.status === "OPEN" ? "OPEN" as const : "CLOSED" as const,
               resultsPublished: voteConfigRaw.resultsPublished === true,
-            }
-          : null;
-        // The safe public projection is named `rouletteView`; `rouletteConfig`
-        // is accepted only for older in-flight server builds during deployment.
-        const rouletteConfigRaw =
-          asRecord(workspace.rouletteView) ?? asRecord(workspace.rouletteConfig);
-        const rouletteConfig: RouletteConfig | null = rouletteConfigRaw
-          ? {
-              status: rouletteConfigRaw.status === "OPEN"
-                ? "OPEN"
-                : rouletteConfigRaw.status === "DRAFT" ? "DRAFT" : "CLOSED",
-              open: rouletteConfigRaw.open === true,
-              startsAt: typeof rouletteConfigRaw.startsAt === "string" ? rouletteConfigRaw.startsAt : null,
-              endsAt: typeof rouletteConfigRaw.endsAt === "string" ? rouletteConfigRaw.endsAt : null,
-              scheduleNeedsReview: rouletteConfigRaw.scheduleNeedsReview === true,
-              prizes: Array.isArray(rouletteConfigRaw.prizes)
-                ? rouletteConfigRaw.prizes.flatMap((item) => {
-                    const prize = asRecord(item);
-                    if (!prize || typeof prize.id !== "string" || typeof prize.label !== "string") return [];
-                    return [{
-                      id: prize.id,
-                      tier: typeof prize.tier === "number" ? prize.tier : 0,
-                      label: prize.label,
-                      ...(prize.noReward === true ? { noReward: true as const } : {}),
-                    }];
-                  })
-                : [],
             }
           : null;
         const rewards: RewardEntitlement[] = Array.isArray(workspace.rewards)
@@ -886,6 +870,7 @@ export default function HomeShell({ slug }: { slug: string }) {
                 used: Math.max(0, Number(booth.used) || 0),
                 ticketKind: booth.ticketKind === "INCREASE" || booth.ticketKind === "DECREASE" ? booth.ticketKind : "NONE",
                 ticketQty: Math.min(99, Math.max(1, Math.trunc(Number(booth.ticketQty)) || 1)),
+                ...(booth.authMode === "SELF" || booth.authMode === "STAFF" ? { authMode: booth.authMode } : {}),
                 stampImageId: typeof asRecord(booth.stampImage)?.fileId === "string" ? String(asRecord(booth.stampImage)?.fileId) : null,
               }];
             })
@@ -912,10 +897,8 @@ export default function HomeShell({ slug }: { slug: string }) {
             sessions,
             eventTime,
             intro,
-            venue,
-            venueInfo,
-            programsOpen,
-            hasTimetable,
+            showDay,
+            running,
             rankedVote,
             contact,
             attendee: { name: text(ticketData.participant.name), status: homeStatusLabel(ticketData.participant), reentry: asRecord(workspace)?.allowReentry !== false },
@@ -930,9 +913,9 @@ export default function HomeShell({ slug }: { slug: string }) {
             ownPicks,
             lucky,
             luckyDigits,
-            drawLook: drawLook && (drawLook.textColor || drawLook.bgColor || drawLook.bgImage) ? drawLook : null,
-            roulette,
-            rouletteConfig,
+            drawLook,
+            wheels: attendeeWheels(asRecord(workspace) ?? {}),
+            liveStyle,
             rewards,
             drawPrograms,
             stampMode: workspace.stampMode === "SELF" ? "SELF" : "STAFF",
@@ -1066,10 +1049,9 @@ export default function HomeShell({ slug }: { slug: string }) {
               : current;
           }
           if (pending.command === "roulette.spin") {
-            const roulette = asRecord(data.roulette);
-            return typeof roulette?.tier === "number"
-              ? { ...current, roulette: { tier: roulette.tier, label: text(roulette.label), at: text(roulette.at), ...(roulette.noReward === true ? { noReward: true as const } : {}) } }
-              : current;
+            const result = wheelResult(data.roulette);
+            const spun = text(pending.payload.rouletteId);
+            return result ? { ...current, wheels: current.wheels.map((wheel) => (wheel.id === spun ? { ...wheel, result } : wheel)) } : current;
           }
           if (pending.command === "vote.ranked") {
             const vote = asRecord(data.vote);
@@ -1173,19 +1155,24 @@ export default function HomeShell({ slug }: { slug: string }) {
     setReloadTick((tick) => tick + 1);
   }
 
-  function openTab(tab: Tab) {
+  function openTab(tab: Tab, wheel?: string) {
     const url = new URL(window.location.href);
     url.searchParams.set("view", tab);
+    if (wheel === undefined) url.searchParams.delete("wheel"); else url.searchParams.set("wheel", wheel);
     // Remember which screen opened this one, so the arrow is named after the screen it really goes back to.
     const from = activeTab === "play" ? "play" : activeTab === "qr" || activeTab === "application" ? "ticket" : null;
     window.history.pushState({ eventouchAttendeeDetail: true, eventouchFrom: from }, "", `${url.pathname}${url.search}${url.hash}`);
     setActiveTab(tab);
+    setWheelId(wheel ?? null);
   }
 
-  // 허브에서 연 게임은 참여하기로, 모바일 티켓에서 연 참여하기는 모바일 티켓으로 돌아간다. 딥링크로 바로 연 화면이나 다른 화면은 홈으로 간다.
+  // 허브에서 연 게임은 참여하기로, 프로그램 화면에서 연 게임은 프로그램으로, 모바일 티켓에서 연 참여하기는 모바일 티켓으로 돌아간다. 딥링크로 바로 연 화면이나 다른 화면은 홈으로 간다.
   const openedFrom = typeof window !== "undefined" ? asRecord(window.history.state)?.eventouchFrom : null;
-  const backTarget = activeTab !== null && (PLAY_KEYS as readonly string[]).includes(activeTab) && openedFrom === "play"
+  const gameOpen = activeTab !== null && (PLAY_KEYS as readonly string[]).includes(activeTab);
+  const toProgram = gameOpen && openedFrom !== "play" && new URLSearchParams(window.location.search).get("from") === "program";
+  const backTarget = gameOpen && openedFrom === "play"
     ? { name: "참여하기", moved: "참여하기로" }
+    : toProgram ? { name: "프로그램", moved: "프로그램으로" }
     : activeTab === "play" && openedFrom === "ticket"
       ? { name: "모바일 티켓", moved: "모바일 티켓으로" }
       : { name: "참가자 홈", moved: "참가자 홈으로" };
@@ -1194,6 +1181,10 @@ export default function HomeShell({ slug }: { slug: string }) {
     if ((detailDirty || activeWrites > 0) && !window.confirm(activeWrites > 0
       ? `아직 보내는 중입니다. 이동해도 보낸 내용은 취소되지 않습니다. ${backTarget.moved} 이동할까요?`
       : `선택하거나 입력한 내용이 사라집니다. ${backTarget.moved} 이동할까요?`)) return;
+    if (toProgram) {
+      router.push(`/event/${encodeURIComponent(slug)}/program`);
+      return;
+    }
     const historyState = asRecord(window.history.state);
     if (historyState?.eventouchAttendeeDetail === true) {
       window.history.back();
@@ -1201,6 +1192,7 @@ export default function HomeShell({ slug }: { slug: string }) {
     }
     const url = new URL(window.location.href);
     url.searchParams.delete("view");
+    url.searchParams.delete("wheel");
     window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
     setActiveTab(null);
   }
@@ -1267,7 +1259,7 @@ export default function HomeShell({ slug }: { slug: string }) {
           <h1 className={styles.stateTitle}>{title}</h1>
           <AttendeeStateMessage kind={state.reason === "transient" ? "error" : "info"} title={state.message}>
             {state.reason === "ticket-invalid" && recoveryBlocked
-              ? noTicketHereNote(organizerContact)
+              ? <ContactText>{noTicketHereNote(organizerContact)}</ContactText>
               : state.reason === "event-missing"
                 ? "문자나 안내문에 적힌 주소를 다시 확인하거나, 행사 주최 측에 문의해 주세요."
                 : null}
@@ -1283,16 +1275,23 @@ export default function HomeShell({ slug }: { slug: string }) {
   // 홈의 네 칸이 메뉴다.
 
 
+  const shownWheel = activeTab === "roulette" ? wheelToShow(state.wheels, wheelId) : null;
+  const wheelForm = shownWheel?.id ? `roulette:${shownWheel.id}` : "roulette";
+  const shownWheelLook = shownWheel ? wheelLook(state.liveStyle, shownWheel.id) : null;
   const activeMenu = activeTab === "application" ? { label: "신청 정보" } : activeTab ? HOME_MENUS.find((menu) => menu.key === activeTab) ?? null : null;
+  /** The one line at the top: a roulette says its own name (or the one its look gives it). */
+  const screenTitle = shownWheelLook?.title || shownWheel?.name || activeMenu?.label;
 
   // a1 white ground unless the agency picked a ground color (a2); the same look as the landing.
   const homeDesign = activeTab === null || activeTab === "qr" || activeTab === "application";
   // The ticket and the application read like the home (2026-12-10): the untouched sky-blue default
   // becomes the home's quiet grey; a ground the operator picked stays on all three.
   const look = homeDesign ? homeLook(state.homeStyle, state.accent) : { color: state.accent, mode: "a1" as const, ground: null };
+  // A roulette with a wheel to show lies on its own ground, edge to edge (owner 2026-12-29).
+  const surface = homeDesign && look.mode !== "a1" ? homeSurfaceStyle(state.homeStyle) : state.hasTicket && shownWheel?.prizes.length && !state.unavailable.includes("roulette") ? wheelScreen(shownWheelLook) : undefined;
   return (
     <SignupContext.Provider value={state.signup}>
-    <AttendeeSurface as="main" id="main-content" tabIndex={-1} color={look.color ?? undefined} mode={look.mode} ground={look.ground} className={styles.homePage} data-home-view={activeTab ?? "home"} style={homeDesign && look.mode !== "a1" ? homeSurfaceStyle(state.homeStyle) : undefined}>
+    <AttendeeSurface as="main" id="main-content" tabIndex={-1} color={look.color ?? undefined} mode={look.mode} ground={look.ground} className={styles.homePage} data-home-view={activeTab ?? "home"} style={surface}>
       {recovery}
       {activeTab === null ? (
         <AttendeeHomeLanding
@@ -1303,22 +1302,17 @@ export default function HomeShell({ slug }: { slug: string }) {
           homeStyle={state.homeStyle}
           accent={state.accent}
           homeMenus={state.homeMenus}
-          programs={state.programs}
           sessions={state.sessions}
           clock={clock}
           event={state.eventTime}
+          showDay={state.showDay}
           intro={state.intro}
-          venue={state.venue}
-          venueInfo={state.venueInfo}
-          programsOpen={state.programsOpen}
-          hasTimetable={state.hasTimetable}
+          running={state.running}
           rankedVote={state.rankedVote}
           canApply={!state.signup || state.signup.kind === "open"}
           recoveryBlocked={recoveryBlocked}
-          ticketPanel={<PlayNeedTicket slug={slug} recoveryBlocked={recoveryBlocked} organizerContact={organizerContact} />}
           attendee={state.attendee}
           notices={state.notices}
-          roulette={state.rouletteConfig ? { open: state.rouletteConfig.open, endsAt: state.rouletteConfig.endsAt } : null}
           contact={state.contact ?? ""}
           photos={state.photos}
           slug={slug}
@@ -1331,23 +1325,9 @@ export default function HomeShell({ slug }: { slug: string }) {
       ) : (
         <>
           {/* Every screen, the ticket too, leaves by the ← at the top (and the browser's back). */}
-          <header className={styles.detailHeader}>
-            <button
-              ref={detailBackRef}
-              type="button"
-              className={styles.menuBack}
-              onClick={returnToMenu}
-              aria-label={`${backTarget.moved} 돌아가기`}
-            >
-              <svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none">
-                <path d="M19 12H5m7 7-7-7 7-7" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
-            </button>
-            <h1 className={styles.detailTitle}>{activeMenu?.label ?? state.eventName}</h1>
-            {activeTab === "qr" || activeTab === "application" ? null : <span className={styles.detailEventName}>{state.eventName}</span>}
-          </header>
+          <AttendeeTopBar title={screenTitle ?? state.eventName} titleId={SCREEN_TITLE} backLabel={`${backTarget.moved} 돌아가기`} onBack={returnToMenu} />
 
-          <section className={styles.tabPanel} id={`menu-${activeTab}`} aria-label={activeMenu?.label}>
+          <section className={styles.tabPanel} id={`menu-${activeTab}`} aria-label={screenTitle}>
         {state.refreshFailed && (activeTab === "vote" || activeTab === "roulette") && (
           <AttendeeStateMessage kind="info" icon="refresh" title="최신 상태를 확인하지 못했습니다. 연결을 확인하고 다시 시도하세요." action={{ label: "다시 시도", onClick: refresh }} className={styles.refreshNotice} />
         )}
@@ -1357,7 +1337,6 @@ export default function HomeShell({ slug }: { slug: string }) {
             sample={Boolean(state.preview)}
             slug={slug}
             initialTicket={state.ticketToken}
-            embedded
             onOpenPlay={() => openTab("play")}
             docked
             signup={state.signup}
@@ -1366,7 +1345,7 @@ export default function HomeShell({ slug }: { slug: string }) {
           />
         )}
         {state.unavailable.includes(activeTab) && <div className={styles.statePanel}><AttendeeStateMessage kind="empty" title="현재 이 행사에서 제공하지 않습니다.">참가자 홈에서 다른 안내를 확인하세요.</AttendeeStateMessage></div>}
-        {activeTab === "notice" && !state.unavailable.includes(activeTab) && <NoticeTab slug={slug} notices={state.notices} />}
+        {activeTab === "notice" && !state.unavailable.includes(activeTab) && <NoticeTab slug={slug} notices={state.notices} readerName={state.attendee?.name ?? ""} />}
         {activeTab === "play" && (
           <PlayHub
             slug={slug}
@@ -1375,8 +1354,10 @@ export default function HomeShell({ slug }: { slug: string }) {
             organizerContact={organizerContact}
             keys={playMenuKeys(state.homeMenus, state.unavailable, state.rankedVote)}
             programs={state.programs}
+            wheels={state.wheels}
             onOpen={openTab}
             buttonRef={(key, node) => { menuButtonRefs.current[key] = node; }}
+            wheelRef={(id, node) => { wheelRowRefs.current[id] = node; }}
           />
         )}
         {activeTab === "lucky" && !state.unavailable.includes(activeTab) && (
@@ -1401,20 +1382,23 @@ export default function HomeShell({ slug }: { slug: string }) {
         )}
         {activeTab === "roulette" && !state.unavailable.includes(activeTab) && (
           <RouletteTab
+            key={wheelForm}
             slug={slug}
+            title={screenTitle ?? ""}
             hasTicket={state.hasTicket}
-            roulette={state.roulette}
-            config={state.rouletteConfig}
+            wheel={shownWheel}
+            look={shownWheelLook}
+            rewards={state.rewards}
+            wheels={state.wheels}
+            gone={!shownWheel && wheelId !== null}
             serverClock={state.serverClock}
-            pending={Boolean(pendingCommands[`${slug}:roulette`])}
+            pending={Boolean(pendingCommands[`${slug}:${wheelForm}`])}
             onSpin={async () => {
-              const data = await postGuestCommand(state.eventId, "roulette", "roulette.spin", {});
-              const entry = asRecord(data.roulette);
-              if (!entry || typeof entry.tier !== "number") {
-                throw { message: "룰렛 돌리기에 실패했습니다.", field: null };
-              }
+              const data = await postGuestCommand(state.eventId, wheelForm, "roulette.spin", shownWheel?.id ? { rouletteId: shownWheel.id } : {});
+              const result = wheelResult(data.roulette);
+              if (!result) throw { message: "룰렛 돌리기에 실패했습니다.", field: null };
               refresh();
-              return { tier: entry.tier, label: text(entry.label), at: text(entry.at), ...(entry.noReward === true ? { noReward: true as const } : {}) };
+              return result;
             }}
           />
         )}
@@ -1444,7 +1428,7 @@ export default function HomeShell({ slug }: { slug: string }) {
             }}
           />
         )}
-        {(activeTab === "roulette" || activeTab === "stamp") && !state.unavailable.includes(activeTab) ? <PersonalRewards rewards={state.rewards} /> : null}
+        {activeTab === "stamp" && !state.unavailable.includes(activeTab) ? <PersonalRewards rewards={state.rewards} /> : null}
         {activeTab === "vote" && !state.unavailable.includes(activeTab) && (
           <VoteTab
             slug={slug}
@@ -1472,9 +1456,9 @@ export default function HomeShell({ slug }: { slug: string }) {
 
 // 참여하기: 운영자가 켠 게임·투표·부스 인증·참여 콘텐츠를 한곳에 모은다. 참가자는 무엇이 열려 있는지
 // 여기서 한눈에 보고 고른다. 새 게임이 생겨도 홈의 메뉴 수는 그대로다. 행의 이름·아이콘·진행 상태 말은
-// lib/attendee-home-extras 한 곳에서 읽는다(홈 추가 메뉴·콘솔과 같은 이름).
+// lib/attendee-home-extras 한 곳에서 읽는다(프로그램 화면·콘솔과 같은 이름).
 function PlayHub({
-  slug, hasTicket, recoveryBlocked, organizerContact, keys, programs, onOpen, buttonRef,
+  slug, hasTicket, recoveryBlocked, organizerContact, keys, programs, wheels, onOpen, buttonRef, wheelRef,
 }: {
   slug: string;
   hasTicket: boolean;
@@ -1482,14 +1466,20 @@ function PlayHub({
   organizerContact: string;
   keys: HomeMenuKey[];
   programs: HomeProgram[];
-  onOpen: (tab: Tab) => void;
+  wheels: AttendeeWheel[];
+  onOpen: (tab: Tab, wheel?: string) => void;
   buttonRef: (key: HomeMenuKey, node: HTMLButtonElement | null) => void;
+  wheelRef: (id: string, node: HTMLButtonElement | null) => void;
 }) {
   const base = `/event/${encodeURIComponent(slug)}`;
   const games = keys.flatMap((key) => (key in PLAY_ROWS ? [{ key, row: PLAY_ROWS[key as keyof typeof PLAY_ROWS] }] : []));
   // One list of what the attendee can really do: what is open now comes first, what waits for a ticket gathers below.
   // The programs are listed by their own titles. Games and programs alike need the ticket: without one the rows are disabled.
-  const gameRow = ({ key, row }: (typeof games)[number]) => (
+  const opened = wheels.filter((wheel) => wheelState(wheel) !== null);
+  const gameRow = ({ key, row }: (typeof games)[number]) => key === "roulette" && opened.length ? opened.map((wheel) => (
+    <AttendeeListRow key={`roulette:${wheel.id}`} ref={(node) => wheelRef(wheel.id, node)} icon={row.icon} title={wheel.name || row.title}
+      meta={row.meta} onClick={() => onOpen("roulette", wheel.id)} disabled={!hasTicket} trailing={hasTicket ? undefined : "티켓 필요"} />
+  )) : (
     <AttendeeListRow key={key} ref={(node) => buttonRef(key, node)} icon={row.icon} title={row.title}
       meta={row.meta} onClick={() => onOpen(key)} disabled={!hasTicket} trailing={hasTicket ? undefined : "티켓 필요"} />
   );
@@ -1545,7 +1535,7 @@ function PlayNeedTicket({ slug, recoveryBlocked, organizerContact }: { slug: str
   return (
     <div className={styles.playNeedTicket}>
       <AttendeeStateMessage kind="info" icon="ticket" title="참여하려면 티켓을 확인해 주세요.">
-        {recoveryBlocked ? noTicketHereNote(organizerContact) : "게임, 투표와 참여 프로그램은 신청한 티켓을 확인하면 열려요."}
+        {recoveryBlocked ? <ContactText>{noTicketHereNote(organizerContact)}</ContactText> : "게임, 투표와 참여 프로그램은 신청한 티켓을 확인하면 열려요."}
         {!canApply && signup ? ` ${signup.title}` : ""}
       </AttendeeStateMessage>
       <p className={styles.playTicketLinks}>
@@ -1561,17 +1551,18 @@ function PlayNeedTicket({ slug, recoveryBlocked, organizerContact }: { slug: str
   );
 }
 
-function NoticeTab({ slug, notices }: { slug: string; notices: Notice[] }) {
+function NoticeTab({ slug, notices, readerName }: { slug: string; notices: HomeNotice[]; readerName: string }) {
+  // Every notice is on this one screen: opening it, or one arriving while it is open, counts as read.
+  useEffect(() => { rememberNotices(slug, notices); }, [slug, notices]);
   if (!notices.length) {
     return (
       <AttendeeStateMessage kind="empty" icon="board" title="등록된 공지사항이 없습니다." action={{ label: "행사 안내 보기", href: `/event/${encodeURIComponent(slug)}` }} />
     );
   }
-  // From the menu, the plain list (the home's 공지사항 tile opens the same notices as stories).
   return (
-    <GuideNoticeList
+    <NoticeBlocks
       notices={notices}
-      headingLevel={2}
+      readerName={readerName}
       imageSrc={(fileId) => `/api/public/events/${encodeURIComponent(slug)}/files/${encodeURIComponent(fileId)}`}
     />
   );
@@ -1600,7 +1591,7 @@ function NeedTicket({ slug }: { slug: string }) {
     <section className={styles.needTicket}>
       <AttendeeStateMessage kind="info" icon="ticket" title="이 브라우저에서 티켓을 찾지 못했습니다.">
         {recoveryBlocked
-          ? noTicketHereNote(organizerContact)
+          ? <ContactText>{noTicketHereNote(organizerContact)}</ContactText>
           : "신청한 티켓을 확인하면 이 참여를 이어서 할 수 있어요."}
         {!canApply ? ` ${signup.title}` : ""}
       </AttendeeStateMessage>
@@ -1681,7 +1672,7 @@ function LuckyTab({
         {lucky ? (
           <>
             <p className={styles.eticketNumber} aria-label={`럭키번호 ${lucky.number}번`}>{String(lucky.number).padStart(luckyDigits, "0")}<span>번</span></p>
-            <p className={styles.eticketNote}>알림톡으로 안내된 번호와 같습니다. 추첨 발표 시 이 번호를 확인하세요.</p>
+            <p className={styles.eticketNote}>추첨 발표 때 이 번호를 확인하세요.</p>
           </>
         ) : (
           <>
@@ -1719,17 +1710,26 @@ function LuckyTab({
 
 function RouletteTab({
   slug,
+  title,
   hasTicket,
-  roulette,
-  config,
+  wheel,
+  look,
+  rewards,
+  wheels,
+  gone,
   serverClock,
   pending,
   onSpin,
 }: {
   slug: string;
+  title: string;
   hasTicket: boolean;
-  roulette: RouletteResult | null;
-  config: RouletteConfig | null;
+  wheel: AttendeeWheel | null;
+  look: WheelLook | null;
+  rewards: RewardEntitlement[];
+  wheels: AttendeeWheel[];
+  /** The address names a roulette that is not there: it was removed, or closed before anybody spun it. */
+  gone: boolean;
   serverClock: ServerClock | null;
   pending: boolean;
   onSpin: () => Promise<RouletteResult>;
@@ -1738,6 +1738,8 @@ function RouletteTab({
   const [error, setError] = useState<string | null>(null);
   const [revealed, setRevealed] = useState<RouletteResult | null>(null);
   const [settlingResult, setSettlingResult] = useState<RouletteResult | null>(null);
+  /** The spin that has just stopped, told in a window; a result read again later is only the line under the wheel. */
+  const [told, setTold] = useState<RouletteResult | null>(null);
   const spinTimer = useRef<number | null>(null);
   const spinInFlightRef = useRef(false);
   const mountedRef = useRef(true);
@@ -1757,6 +1759,7 @@ function RouletteTab({
       spinTimer.current = null;
     }
     setRevealed(result);
+    setTold(result);
     setSettlingResult(null);
     setSpinning(false);
     spinInFlightRef.current = false;
@@ -1779,12 +1782,9 @@ function RouletteTab({
       } catch {
         reduceMotion = false;
       }
-      const prizeIndex = roulettePrizeIndex(config?.prizes ?? [], result);
+      const prizeIndex = roulettePrizeIndex(wheel?.prizes ?? [], result);
       if (reduceMotion || prizeIndex < 0) {
-        setRevealed(result);
-        setSettlingResult(null);
-        setSpinning(false);
-        spinInFlightRef.current = false;
+        finishSpin(result);
       } else {
         setSettlingResult(result);
         spinTimer.current = window.setTimeout(() => {
@@ -1811,86 +1811,31 @@ function RouletteTab({
 
   if (!hasTicket) return <NeedTicket slug={slug} />;
 
-  const result = revealed ?? (spinning ? null : roulette);
-  const open = config?.open === true;
-  const prizes = config?.prizes ?? [];
-  const matchedPrizeIndex = result ? roulettePrizeIndex(prizes, result) : -1;
+  const result = revealed ?? (spinning ? null : wheel?.result ?? null);
+  const waiting = gone ? "이 룰렛은 끝났거나 아직 열리지 않았습니다." : rouletteWaitingMessage(wheel, serverClock);
+  // A prize won on a roulette is said on that roulette's own screen; the rest of the attendee's prizes are listed.
+  const others = <PersonalRewards rewards={rewards.filter((reward) => !wheels.some((item) => item.result?.rewardId === reward.id))} />;
+  if (!wheel?.prizes.length && !result) return <div className={styles.statePanel}><AttendeeStateMessage kind="empty" title={waiting} />{others}</div>;
 
   return (
-    <section className={styles.roulettePanel}>
-      <div className={styles.eticket}>
-        <p className={styles.eticketHead}>룰렛</p>
-        <h2 className={styles.eticketTitle}>룰렛 이벤트</h2>
-        {config?.prizes.length ? (
-          <>
-            <div className={styles.wheelStage}>
-              <RouletteWheel
-                prizes={prizes}
-                result={result}
-                settlingResult={settlingResult}
-                spinning={spinning}
-                showStart={!result && open && !pending}
-                onSpin={spin}
-                onSettled={() => {
-                  if (settlingResult) finishSpin(settlingResult);
-                }}
-              />
-            </div>
-            <ol className={styles.roulettePrizes} aria-label="룰렛 경품 목록">
-              {prizes.map((prize, index) => (
-                <li key={prize.id}>
-                  <span className={styles.roulettePrizeTier}>{roulettePrizeTier(prize, index)}</span>
-                  <span className={styles.roulettePrizeName}>{prize.label || "상품명 정보 없음"}</span>
-                </li>
-              ))}
-            </ol>
-            <p className={styles.rouletteOddsNote}>
-              각 섹터는 경품 목록을 보여주는 표시용입니다. 섹터 크기는 당첨 확률을 나타내지 않습니다.
-              섹터 안 번호는 경품 목록 번호와 같습니다.
-            </p>
-          </>
-        ) : (
-          // With no prizes the line below ("준비 중" or "운영이 종료되었습니다") already says why;
-          // saying "not ready" as well contradicted a closed roulette.
-          open || result ? <p className={styles.rouletteWaiting} role="status">룰렛 경품이 아직 준비되지 않았습니다.</p> : null
-        )}
-        {spinning ? (
-          <p className={styles.rouletteSpinStatus} role="status">
-            {settlingResult ? "룰렛이 멈추고 있습니다." : "서버가 경품을 추첨하고 있습니다."}
-          </p>
-        ) : null}
-        {result ? (
-          <div className={styles.rouletteResult} role="status" aria-live="polite">
-            <span className={styles.rouletteResultLabel}>{result.noReward === true ? "내 룰렛 결과" : "내 당첨 경품"}</span>
-            <strong className={styles.rouletteResultName}>{result.label || "상품 정보 없음"}</strong>
-            {result.noReward === true ? (
-              <p className={styles.eticketNote}>이 칸은 지급 없음으로 저장되었습니다. 지급되는 경품이 없습니다.</p>
-            ) : null}
-            {matchedPrizeIndex < 0 ? (
-              <p className={styles.rouletteUnmatched}>
-                저장된 당첨 결과가 현재 경품 목록과 일치하지 않아 룰렛 섹터는 표시하지 않았습니다.
-              </p>
-            ) : null}
-            {result.noReward === true ? null : (
-              <p className={styles.eticketNote}>당첨 결과는 저장되어 다시 방문해도 확인할 수 있습니다. 현장 수령 안내를 확인하세요.</p>
-            )}
-          </div>
-        ) : open ? (
-          <p className={styles.eticketNote}>START를 누르면 서버가 경품을 추첨합니다. 기회는 한 번입니다.</p>
-        ) : (
-          <p className={styles.rouletteWaiting} role="status">
-            {rouletteWaitingMessage(config, serverClock)}
-          </p>
-        )}
-        {error && !result ? <AttendeeStateMessage kind="error" title={error} className={styles.stateInline} /> : null}
-      </div>
-    </section>
+    <>
+      <RouletteCard prizes={wheel?.prizes ?? []} look={look} result={result} resultNote={result?.noReward ? "참여해 주셔서 고맙습니다." : rewardNote(rewards.find((reward) => reward.id === result?.rewardId)?.status ?? "READY")}
+        settlingResult={settlingResult} spinning={spinning} open={wheel?.open === true} pending={pending} waiting={waiting} error={error} onSpin={() => void spin()} onSettled={() => { if (settlingResult) finishSpin(settlingResult); }}>
+        {others}
+      </RouletteCard>
+      {told ? <ResultWindow result={told.noReward ? null : { from: title, prize: told.label }} ticketHref={`/event/${encodeURIComponent(slug)}/home?view=qr`} onClose={() => setTold(null)} /> : null}
+    </>
   );
+}
+
+/** What the attendee does with a prize now. */
+function rewardNote(status: string): string {
+  if (status === "READY") return "경품 지급 데스크에서 티켓 QR을 보여 주세요.";
+  return status === "RECEIVED" ? "경품을 받았습니다." : status === "CANCELLED" ? "취소된 경품입니다. 현장 운영자에게 문의하세요." : "운영자가 확인하고 있습니다.";
 }
 
 const ROULETTE_SPIN_MS = 3400;
 const ROULETTE_SPIN_FALLBACK_MS = ROULETTE_SPIN_MS + 500;
-const ROULETTE_SPIN_TURNS = 4;
 
 // The attendee's own prizes, wherever one can be won (lucky draw, roulette,
 // stamp tab), so an event without the lucky tab still shows them. Only a
@@ -1914,167 +1859,10 @@ function PersonalRewards({ rewards }: { rewards: RewardEntitlement[] }) {
   );
 }
 
-function roulettePrizeIndex(prizes: RoulettePrize[], result: RouletteResult): number {
-  if (!Number.isInteger(result.tier) || result.tier < 1) return -1;
-  const hasTierMetadata = prizes.some((prize) => Number.isInteger(prize.tier) && prize.tier > 0);
-  const index = hasTierMetadata
-    ? prizes.findIndex((prize) => prize.tier === result.tier)
-    : result.tier - 1;
-  const configuredLabel = prizes[index]?.label;
-  return configuredLabel?.trim() && configuredLabel === result.label ? index : -1;
-}
-
-function roulettePrizeTier(prize: RoulettePrize, index: number): number {
-  return Number.isInteger(prize.tier) && prize.tier > 0 ? prize.tier : index + 1;
-}
-
-function rouletteRestingRotation(index: number, count: number): number {
-  if (count <= 1) return 0;
-  const degreesFromPointer = -((index + 0.5) * (360 / count));
-  return ((degreesFromPointer % 360) + 360) % 360;
-}
-
-function rouletteSlicePath(index: number, count: number): string {
-  const step = 360 / count;
-  const start = (-90 + index * step) * Math.PI / 180;
-  const end = start + step * Math.PI / 180;
-  const radius = 148;
-  const x1 = (160 + radius * Math.cos(start)).toFixed(2);
-  const y1 = (160 + radius * Math.sin(start)).toFixed(2);
-  const x2 = (160 + radius * Math.cos(end)).toFixed(2);
-  const y2 = (160 + radius * Math.sin(end)).toFixed(2);
-  return `M 160 160 L ${x1} ${y1} A ${radius} ${radius} 0 ${step > 180 ? 1 : 0} 1 ${x2} ${y2} Z`;
-}
-
-function rouletteLabelPosition(index: number, count: number): { x: number; y: number } {
-  if (count === 1) return { x: 160, y: 76 };
-  const centerAngle = -90 + (index + 0.5) * (360 / count);
-  const radians = centerAngle * Math.PI / 180;
-  // Sector-center anchor only. Glyph orientation is handled in RouletteWheel
-  // by counter-rotating each label against the rotor angle, so a bare
-  // rotation here would compose with the rotor and tilt the text.
-  return {
-    x: Number((160 + 103 * Math.cos(radians)).toFixed(2)),
-    y: Number((160 + 103 * Math.sin(radians)).toFixed(2)),
-  };
-}
-
-function RouletteWheel({
-  prizes,
-  result,
-  settlingResult,
-  spinning,
-  showStart,
-  onSpin,
-  onSettled,
-}: {
-  prizes: RoulettePrize[];
-  result: RouletteResult | null;
-  settlingResult: RouletteResult | null;
-  spinning: boolean;
-  showStart: boolean;
-  onSpin: () => void;
-  onSettled: () => void;
-}) {
-  const settlingIndex = settlingResult ? roulettePrizeIndex(prizes, settlingResult) : -1;
-  const resultIndex = result ? roulettePrizeIndex(prizes, result) : -1;
-  const rotating = settlingResult !== null && settlingIndex >= 0;
-  const rotation = rotating
-    ? ROULETTE_SPIN_TURNS * 360 + rouletteRestingRotation(settlingIndex, prizes.length)
-    : resultIndex >= 0 ? rouletteRestingRotation(resultIndex, prizes.length) : 0;
-  // Counter-rotate glyphs against the rotor so sector numbers read upright
-  // on screen at rest (net orientation rotation + labelRotation = 0, hence no
-  // 6/9 ambiguity once stopped). While the settle animation runs the numbers
-  // necessarily travel with the wheel; nothing is read mid-spin (the status
-  // line announces the spin and the saved-result panel + legend carry the
-  // authoritative result after it stops). Positions still rotate with their
-  // sectors, so sector-legend-server-winner mapping is untouched.
-
-  return (
-    <div className={styles.wheelAssembly}>
-      <svg
-        className={styles.wheelSvg}
-        viewBox="0 0 320 320"
-        role="img"
-        aria-label={result && resultIndex < 0
-          ? `등록된 경품 ${prizes.length}개 룰렛입니다. 저장된 당첨 결과와 일치하는 섹터가 없습니다. 경품 목록을 확인하세요.`
-          : `등록된 경품 ${prizes.length}개를 동일 크기 섹터로 표시한 룰렛. 섹터 번호는 경품 목록 번호와 같습니다.`}
-      >
-        <g
-          className={`${styles.wheelRotor} ${rotating ? styles.wheelRotorAnimating : ""}`}
-          style={{ transform: `rotate(${rotation}deg)` }}
-          onTransitionEnd={(event) => {
-            if (
-              rotating &&
-              event.target === event.currentTarget &&
-              event.propertyName === "transform"
-            ) onSettled();
-          }}
-        >
-          {prizes.map((prize, index) => {
-            const position = rouletteLabelPosition(index, prizes.length);
-            // The wheel carries only the legend number: full prize names stay
-            // verbatim in the numbered legend and the saved-result panel.
-            // Numbers are counter-rotated below so they read upright at rest
-            // for any prize count; mapping still comes from the sector index.
-            const label = String(roulettePrizeTier(prize, index));
-            const labelRotation = -rotation;
-            return (
-              <g key={prize.id}>
-                {prizes.length === 1 ? (
-                  <circle
-                    className={`${styles.wheelSlice} ${resultIndex === index ? styles.wheelSliceSelected : ""}`}
-                    cx="160"
-                    cy="160"
-                    r="148"
-                    style={{ fill: "var(--ref-wheel-blue)" }}
-                  />
-                ) : (
-                  <path
-                    className={`${styles.wheelSlice} ${resultIndex === index ? styles.wheelSliceSelected : ""}`}
-                    d={rouletteSlicePath(index, prizes.length)}
-                    style={{ fill: index % 2 === 0 ? "var(--ref-wheel-deep)" : "var(--ref-wheel-blue)" }}
-                  />
-                )}
-                <text
-                  className={styles.wheelSectorLabel}
-                  x={position.x}
-                  y={position.y}
-                  textAnchor="middle"
-                  dominantBaseline="middle"
-                  transform={`rotate(${labelRotation} ${position.x} ${position.y})`}
-                >
-                  {label}
-                </text>
-              </g>
-            );
-          })}
-          <circle className={styles.wheelHubDisc} cx="160" cy="160" r="45" />
-        </g>
-        {!result || resultIndex >= 0 ? (
-          <path className={styles.wheelPointer} d="M160 38 144 9h32z" />
-        ) : null}
-      </svg>
-      {showStart ? (
-        <button
-          type="button"
-          className={styles.wheelStart}
-          disabled={spinning}
-          onClick={onSpin}
-          aria-label={spinning ? "서버 추첨 결과를 기다리는 중" : "START · 서버 추첨 시작"}
-        >
-          {spinning ? "···" : "START"}
-        </button>
-      ) : (
-        <span className={styles.wheelHub} aria-hidden="true">LUCKY</span>
-      )}
-    </div>
-  );
-}
-
-function rouletteWaitingMessage(config: RouletteConfig | null, serverClock: ServerClock | null): string {
-  if (!config || config.status === "DRAFT") return "룰렛은 아직 준비 중입니다. 운영자가 경품과 시간을 설정하면 이 화면에서 확인할 수 있습니다.";
-  if (config.status === "CLOSED") return "룰렛 운영이 종료되었습니다. 이미 참여했다면 당첨 결과는 계속 확인할 수 있습니다.";
+function rouletteWaitingMessage(config: AttendeeWheel | null, serverClock: ServerClock | null): string {
+  // A roulette the operator never set up (no prizes) is 준비 중, not 종료: 2026-12-17 its row shows as soon as 추첨 is on.
+  if (!config || config.status === "DRAFT" || (config.status === "CLOSED" && !config.prizes.length)) return "룰렛은 아직 준비 중입니다.";
+  if (config.status === "CLOSED") return "룰렛 운영이 종료되었습니다.";
   if (config.scheduleNeedsReview) return "룰렛 운영 시간을 확인하고 있습니다. 현장 운영자에게 문의하세요.";
   const reading = readServerClock(serverClock);
   if (!reading) return "룰렛 운영 상태를 확인하고 있습니다. 잠시 후 다시 확인하세요.";
@@ -2147,9 +1935,9 @@ function StampTab({
   // 대기중의 두 상태(시작 전 / 일시 중단)는 서버 시각과 이미 받은 인증 수(used)로 가른다.
   const hoursOf = (booth: HomeBooth) => boothHoursLine(booth, clock?.now ?? null, clock?.uncertaintyMs, operatingStatusOf(booth));
   const imageSrc = (fileId: string) => `/api/public/events/${encodeURIComponent(slug)}/files/${encodeURIComponent(fileId)}`;
-  // A gacha booth has no per-person count; the ticket balance is its limit.
+  // A booth is used up to its 1인 횟수; one that takes tickets also needs enough of them.
   const availableBooths = stampStatus ? [] : booths.filter((booth) => boothCanAttempt(boothOperatingStatus(booth, clock?.now ?? null, clock?.uncertaintyMs)) &&
-    (booth.ticketKind === "DECREASE" ? ticketBalance >= booth.ticketQty : (ownVisits[booth.id] ?? 0) < booth.limit));
+    (ownVisits[booth.id] ?? 0) < booth.limit && (booth.ticketKind !== "DECREASE" || ticketBalance >= booth.ticketQty));
   // Fixed booth URL (?view=stamp&booth=ID): opening it only shows the booth. Nothing is sent until 「인증하기」 is tapped.
   const [linkedBoothId, setLinkedBoothId] = useState<string | null>(null);
   useEffect(() => {
@@ -2161,19 +1949,23 @@ function StampTab({
   const linkedBlock: string | null = !linkedBooth ? null
     : pending ? "이전 요청을 확인하는 중입니다."
     : !boothCanAttempt(linkedStatus) && !stampStatus ? `지금은 인증할 수 없는 부스입니다. (${linkedStatus})`
-    : linkedBooth.ticketKind === "DECREASE" ? (ticketBalance < linkedBooth.ticketQty ? "이용권이 부족합니다. 체험 부스에서 이용권을 받아 오세요." : null)
-    : (ownVisits[linkedBooth.id] ?? 0) >= linkedBooth.limit ? "이 부스의 인증 횟수를 모두 사용했습니다." : null;
+    : (ownVisits[linkedBooth.id] ?? 0) >= linkedBooth.limit ? "이 부스의 인증 횟수를 모두 사용했습니다."
+    : linkedBooth.ticketKind === "DECREASE" && ticketBalance < linkedBooth.ticketQty ? "이용권이 부족합니다. 체험 부스에서 이용권을 받아 오세요." : null;
   const nextBooth = availableBooths[0];
   const canVisit = Boolean(nextBooth);
+  // A booth may follow the event's 인증 방식 or have its own; the scan tools show when any booth is scanned by attendees.
+  const selfScan = mode === "SELF" || booths.some((booth) => booth.authMode === "SELF");
+  const staffNote = mode === "STAFF" || booths.some((booth) => booth.authMode === "STAFF");
+  const linkedMode = linkedBooth?.authMode ?? mode;
 
   useEffect(() => {
-    if (!canVisit || mode !== "SELF") { setCameraOpen(false); setScanSheetOpen(false); }
-  }, [canVisit, mode]);
+    if (!canVisit || !selfScan) { setCameraOpen(false); setScanSheetOpen(false); }
+  }, [canVisit, selfScan]);
 
   useEffect(() => {
-    onDirtyChange(canVisit && mode === "SELF" && code.trim() !== "");
+    onDirtyChange(canVisit && selfScan && code.trim() !== "");
     return () => onDirtyChange(false);
-  }, [canVisit, code, mode, onDirtyChange]);
+  }, [canVisit, code, selfScan, onDirtyChange]);
 
   if (!hasTicket) return <NeedTicket slug={slug} />;
 
@@ -2216,10 +2008,8 @@ function StampTab({
       setDone(`${visit.name || "참가자"}님 · ${visit.booth || "부스"} 인증을 기록했습니다.` +
         (visit.delta !== null && visit.balance !== null ? ` ${visit.delta > 0 ? "+" : "-"}${Math.abs(visit.delta)} · 잔액\u00a0${visit.balance}장` : ""));
       setCode("");
-      // Only a server success fills a slot and opens the modal; gacha booths hold no stamp, so they keep the status line only.
-      if (!scannedBooth || isStampBooth(scannedBooth)) {
-        openStampDialog({ kind: "success", boothName: visit.booth || scannedBooth?.name || "부스", imageId: scannedBooth?.stampImageId ?? null });
-      }
+      // Only a server success fills a slot and opens the modal.
+      openStampDialog({ kind: "success", boothName: visit.booth || scannedBooth?.name || "부스", imageId: scannedBooth?.stampImageId ?? null });
     } catch (error) {
       const details = error as { kind?: unknown; message?: unknown; code?: unknown; reason?: unknown };
       if (details.kind === "uncertain") return;
@@ -2230,7 +2020,7 @@ function StampTab({
       }
       if (limitReached) setCode((current) => normalize(current) === normalize(value) ? "" : current);
       // The modal follows the server's reason (closed, ended, sold out), never a guess from the screen's last status.
-      const alert = scannedBooth && isStampBooth(scannedBooth) ? stampAlertFor(details.code, details.reason) : null;
+      const alert = scannedBooth ? stampAlertFor(details.code, details.reason) : null;
       if (alert && scannedBooth) {
         openStampDialog({ kind: alert, boothName: scannedBooth.name, imageId: scannedBooth.stampImageId });
         return;
@@ -2256,7 +2046,7 @@ function StampTab({
   // 부스 QR 스캔 (mockup ⑩, 2026-12-16): the board comes first and its QR button opens a full-screen camera like a
   // messenger QR scanner; the booth code is the fallback behind 「코드 입력」 (owner 2026-12-15). A stamp result
   // closes it and opens the modal over the board; other results stay here with 「계속 스캔」.
-  if (mode === "SELF" && cameraOpen && canVisit && !stampStatus) {
+  if (selfScan && cameraOpen && canVisit && !stampStatus) {
     const result = done ?? failure?.message ?? null;
     return (
       <div className={styles.stampScanner} role="region" aria-label="부스 QR 스캔">
@@ -2315,7 +2105,7 @@ function StampTab({
             <h2 id="stamp-progress-title" ref={headingRef} tabIndex={-1} className={styles.stampProgressTitle}>부스 이용 인증</h2>
             <p className={styles.stampSub}>부스 QR을 스캔하여 인증하세요.</p>
           </div>
-          {mode === "SELF" ? (
+          {selfScan ? (
             <button type="button" ref={qrButtonRef} className={styles.stampQrButton} aria-label="부스 QR 스캔하기"
               onClick={() => { setDone(null); setFailure(null); setCameraOpen(true); }} disabled={busy || pending || !canVisit}>
               <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round">
@@ -2326,16 +2116,16 @@ function StampTab({
             </button>
           ) : null}
         </div>
-        {mode === "STAFF" ? <p className={styles.stampHint} role="note">직원이 티켓을 확인하는 방식입니다. 부스 직원에게 티켓을 제시하세요.</p> : null}
+        {staffNote && !linkedBoothId ? <p className={styles.stampHint} role="note">직원이 티켓을 확인하는 방식입니다. 부스 직원에게 티켓을 제시하세요.</p> : null}
         {linkedBoothId ? (
           <div className={styles.stampLinkedBooth} role="group" aria-label="QR로 연 부스">
             {linkedBooth ? (
               <>
                 <strong>{linkedBooth.name}</strong>
                 {linkedBooth.ticketKind !== "NONE" ? (
-                  <span>{linkedBooth.ticketKind === "INCREASE" ? `이용권 +${linkedBooth.ticketQty}장 받기` : `이용권 -${linkedBooth.ticketQty}장 사용 · 현장에서 가챠를 이용하세요`}</span>
+                  <span>{linkedBooth.ticketKind === "INCREASE" ? `이용권 ${linkedBooth.ticketQty}장 증가` : `이용권 ${linkedBooth.ticketQty}장 감소`}</span>
                 ) : null}
-                {mode === "SELF" ? (
+                {linkedMode === "SELF" ? (
                   <button type="button" className={styles.submitButton} disabled={busy || pending || stampStatus !== undefined || linkedBlock !== null}
                     onClick={() => void submit(`ET:BOOTH:${eventId}:${linkedBooth.id}`)}>
                     {busy ? "확인 중…" : "인증하기"}
@@ -2343,7 +2133,7 @@ function StampTab({
                 ) : <span>직원이 티켓을 확인하는 방식입니다. 부스 직원에게 티켓을 제시하세요.</span>}
               </>
             ) : <span>이 행사의 부스가 아닙니다. 부스 QR을 다시 확인해 주세요.</span>}
-            {linkedBooth && mode === "SELF" && linkedBlock ? <span role="note">{linkedBlock}</span> : null}
+            {linkedBooth && linkedMode === "SELF" && linkedBlock ? <span role="note">{linkedBlock}</span> : null}
             {/* The outcome of 인증하기 shows right under the button, not below the board. */}
             {failure ? <AttendeeStateMessage kind="error" title={failure.message} className={styles.stateInline} /> : null}
             {done ? <p className={styles.stampDone} role="status">{done}</p> : null}
@@ -2359,7 +2149,7 @@ function StampTab({
               <strong>{reached ? "완주했습니다!" : stamped >= goal.count ? "완주 기준을 채웠습니다" : `완주까지 ${Math.max(0, goal.count - stamped)}곳 남음`}</strong>
               <span>
                 {reached
-                  ? goalReward?.status === "RECEIVED" ? `「${goal.prize}」 수령 완료` : `「${goal.prize}」를 경품 지급 데스크에서 티켓 QR을 보여 주고 받으세요.`
+                  ? goalReward?.status === "RECEIVED" ? `「${goal.prize}」 수령 완료` : `「${goal.prize}」${eulParticle(goal.prize)} 경품 지급 데스크에서 티켓 QR을 보여 주고 받으세요.`
                   : stamped >= goal.count ? "경품 등록을 확인하지 못했습니다. 경품 지급 데스크에 문의하세요."
                   : `부스 ${goal.count}곳 인증하면 「${goal.prize}」 · 지금 ${Math.min(stamped, goal.count)}/${goal.count}`}
               </span>
@@ -2367,8 +2157,8 @@ function StampTab({
             </div>
           );
         })() : null}
-        {booths.length ? <StampBoard slots={boardSlots} imageSrc={imageSrc} /> : <p className={styles.stampHint}>아직 등록된 부스가 없습니다.</p>}
-        {booths.some((booth) => isStampBooth(booth) && operatingStatusOf(booth) === "인증 시 시간 확인") ? (
+        {booths.length ? <StampBoard slots={boardSlots} imageSrc={imageSrc} /> : <p className={styles.stampHint} role="status">스탬프 투어는 준비 중이에요. 아직 등록된 부스가 없습니다.</p>}
+        {booths.some((booth) => operatingStatusOf(booth) === "인증 시 시간 확인") ? (
           <p className={styles.stampHint}>운영 시각을 확인할 수 없어 인증할 때 서버에서 확인합니다.</p>
         ) : null}
         {booths.some((booth) => booth.ticketKind !== "NONE") ? (
@@ -2390,7 +2180,7 @@ function StampTab({
                           {`${hours.kind === "always" ? hours.text : hours.kind === "invalid" ? "운영시간 확인 필요" : `운영시간 ${hours.text}`}${hours.note ? ` · ${hours.note}` : ""}`}
                         </p>
                         <p className={styles.stampBoothInventory}>
-                          {booth.ticketKind === "INCREASE" ? `이용권 +${booth.ticketQty}장 받기` : `이용권 -${booth.ticketQty}장 (가챠) · 내 이용 ${ownVisits[booth.id] ?? 0}회`}
+                          {`이용권 ${booth.ticketQty}장 ${booth.ticketKind === "INCREASE" ? "증가" : "감소"} · 내 이용 ${ownVisits[booth.id] ?? 0}/${booth.limit}회`}
                         </p>
                         {booth.ticketKind === "DECREASE" && booth.capacity > 0 ? <p className={styles.stampBoothInventory}>{`남은 수량 ${Math.max(0, booth.capacity - booth.used)}개 (전체 ${booth.capacity}개)`}</p> : null}
                       </div>
@@ -2410,7 +2200,7 @@ function StampTab({
       {!canVisit && !pending && !busy && !stampStatus ? (
         <p className={styles.stampHint} role="status">지금 인증할 수 있는 부스가 없습니다. 위 스탬프 상태를 확인하세요.</p>
       ) : null}
-      {mode === "SELF" && (canVisit || pending || busy) ? (
+      {selfScan && (canVisit || pending || busy) ? (
         <details className={styles.stampManual} open={manualOpen || manualForced}
           onToggle={(event) => {
             const element = event.currentTarget;

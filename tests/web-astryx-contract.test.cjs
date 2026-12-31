@@ -134,22 +134,18 @@ test('leading and trailing public slots preserve the visible identity and native
 test('attendee menu names include the visible ticket prerequisite', () => {
   // 2026-12-01: the per-game tiles moved into the 참여하기 hub (PlayHub in HomeShell). The four tiles carry no 티켓 필요
   // button, there is no per-game tile, and the hub's disabled rows must keep the prerequisite in their own text.
-  // 2026-12-16 (기획안 p107): the extra menus under the tiles that need a ticket say so in their own row text too.
   const document = renderComponent('../event/[slug]/home/AttendeeHomeLanding', {
     eventName: '검증 행사', hasTicket: false, keyvisual: null, defaultHomeBanner: 'neutral', onOpen() {}, slug: 'demo', hasPrograms: true,
     programs: [{ id: 'q1', title: '현장 퀴즈', type: 'quiz', status: 'OPEN' }],
     homeStyle: { heroTitle: '', heroSubtitle: '', heroLayout: 'centered', textAlign: 'center', textTone: 'light', overlay: 'none', titleScale: 'normal', imageFocus: 'center' },
   });
   const labels = [...document.querySelectorAll('nav[aria-label="참가 메뉴"] button')].map(button => button.textContent.replace(/\s+/g, ' ').trim());
-  // Reopened 2026-12-16 (기획안 p107·p112): the 프로그램 tile is the program page itself (a link); the 참여하기 hub is the last row of the extra menus.
+  // Reopened 2026-12-16 (기획안 p107·p112): the 프로그램 tile is the program page itself (a link); the 참여하기 hub is no row any more (2026-12-17: it is the story circle's screen).
   const program = document.querySelector('nav[aria-label="참가 메뉴"] a[data-home-tile="program"]');
-  assert.equal(program.getAttribute('href'), '/event/demo/program?from=home', 'the 프로그램 tile opens the timetable and the program list');
+  assert.equal(program.getAttribute('href'), '/event/demo/program', 'the 프로그램 tile opens the event list');
   assert.ok(program.textContent.startsWith('프로그램'), 'and is named the way the tile reads');
-  assert.ok(!labels.some(label => /럭키드로우|룰렛|순위 투표|부스 인증/.test(label)), 'no per-game tile on the home');
-  const rows = [...document.querySelectorAll('nav[aria-label="추가 메뉴"] button, nav[aria-label="추가 메뉴"] a')].map(row => row.textContent.replace(/\s+/g, ' ').trim());
-  assert.ok(rows.some(row => /^주관식 퀴즈.*티켓 필요/.test(row)), 'a ticket-only extra menu names the prerequisite itself');
-  assert.ok(rows.some(row => row.startsWith('참여 프로그램 모두 보기')), 'the hub is the last row of the extra menus');
-  assert.equal(document.querySelectorAll('nav[aria-label="추가 메뉴"] button[disabled]').length, rows.filter(row => /티켓 필요/.test(row)).length, 'a locked row is a disabled button, never a link');
+  assert.ok(!labels.some(label => /럭키드로우|룰렛|팀 투표|순위 투표|부스 인증/.test(label)), 'no per-game tile on the home');
+  assert.equal(document.querySelector('nav[aria-label="추가 메뉴"]'), null, '2026-12-23: the events are on the 프로그램 screen, not under the tiles');
   const shell = require('node:fs').readFileSync(require('node:path').join(__dirname, '../apps/web/app/event/[slug]/home/HomeShell.tsx'), 'utf8');
   // 2026-12-08 (Y7): the row keeps its own description and carries one short "티켓 필요" chip; the sentence that
   // explains it is said once above the locked rows, so no row repeats it.

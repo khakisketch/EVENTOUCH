@@ -1,7 +1,7 @@
 'use strict';
 
 const assert = require('node:assert/strict');
-const { openCampaignDetail } = require('./ui-journey-helpers.cjs');
+const { openAddPerson, openCampaignDetail } = require('./ui-journey-helpers.cjs');
 const crypto = require('node:crypto');
 const path = require('node:path');
 const { source: axeSource } = require('axe-core');
@@ -23,8 +23,7 @@ async function main() {
     const page = await context.newPage(), errors = [];
     page.on('pageerror', error => errors.push(error.message));
     await page.goto(`${f.baseUrl}/console/events/${f.eventId}/participants`);
-    await page.getByRole('button', { name: '참가자 추가', exact: true }).click();
-    const form = page.getByRole('dialog', { name: '참가자 추가' });
+    const form = await openAddPerson(page);
     await form.locator('#participant-add-name').fill('합성 보존 참가자');
     await form.locator('#participant-add-phone').fill('01076543210');
     const original = await read(), damaged = structuredClone(original);
@@ -63,9 +62,9 @@ async function main() {
     assert.equal(reservation.status, 201, JSON.stringify(reservation.json));
     const beforeAuditDamage = await read(); beforeAuditDamage.audit = { original: '복구할 이력' }; await write(beforeAuditDamage);
     await page.goto(`${f.baseUrl}/console/events/${f.eventId}/messages`);
-    // 2026-12-16: 메시지 상세는 행 안 펼침이 아니라 「메시지 상세」 서랍이다. 경고와 「예약 취소」는 그 서랍 안에 있다.
+    // 2026-12-16: 메시지 상세는 줄을 눌러 여는 창이다. 경고와 「예약 취소」는 그 창 안에 있다.
     const detail = await openCampaignDetail(page, '합성 예약 안내');
-    await detail.getByText(/행사 활동 기록을 확인할 수 없어/).waitFor();
+    await detail.getByText(/행사의 활동 기록을 읽을 수 없어/).waitFor();
     assert.equal(await detail.getByRole('button', { name: '예약 취소', exact: true }).isDisabled(), true);
     for (const width of [390, 1280]) {
       await page.setViewportSize({ width, height: 900 });
@@ -80,7 +79,7 @@ async function main() {
     await page.reload();
     const repaired = await openCampaignDetail(page, '합성 예약 안내');
     await repaired.getByRole('button', { name: '예약 취소', exact: true }).waitFor();
-    assert.equal(await page.getByText(/행사 활동 기록을 확인할 수 없어/).count(), 0, 'warning clears after the record is repaired');
+    assert.equal(await page.getByText(/행사의 활동 기록을 읽을 수 없어/).count(), 0, 'warning clears after the record is repaired');
     assert.equal(await repaired.getByRole('button', { name: '예약 취소', exact: true }).isEnabled(), true);
     assert.deepEqual(errors, []);
     await context.close();

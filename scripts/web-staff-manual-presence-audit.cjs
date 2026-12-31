@@ -48,7 +48,7 @@ async function main() {
     await row(people[1]).getByText('입장 중 아님', { exact: true }).waitFor();
     await row(people[2]).getByText('출입 기록 확인 필요', { exact: true }).waitFor();
     assert.equal(await row(people[0]).getByRole('button', { name: /입장 처리/ }).isEnabled(), true, 'a snapshot must not block a server-checked action');
-    await page.getByText(/마지막으로 확인한 명단 기준/).waitFor();
+    await page.getByText('두 글자부터 찾습니다.', { exact: true }).waitFor();
     await page.evaluate(axeSource);
     for (const width of [320, 390, 1280]) {
       await page.setViewportSize({ width, height: 844 });
@@ -83,7 +83,7 @@ async function main() {
     assert.equal(await row(people[1]).getByText('입장 중', { exact: true }).isVisible(), true);
     await page.unroute('**/api/bootstrap');
     await page.getByRole('button', { name: '참가자 명단 새로고침' }).click();
-    await page.getByText(/마지막으로 확인한 명단 기준/).waitFor();
+    await page.getByText(/표시된 출입 상태는 이전 확인 기준/).waitFor({ state: 'hidden' });
     // Older or incomplete projections must not label an unverified boolean
     // as a reliable current attendance state.
     await page.route('**/api/bootstrap', async (route) => {

@@ -78,8 +78,8 @@ async function main() {
     const cardColors = await phonePage.locator('li[data-quiz-live]').first().evaluate((el) => { const c = getComputedStyle(el); return [c.backgroundColor, c.color]; });
     assert.deepEqual(cardColors, ['rgb(29, 53, 87)', 'rgb(255, 255, 255)'], 'operator colors reach the current question card');
     await phonePage.screenshot({ path: path.join(SHOTS, 'phone-question-390.png'), fullPage: true });
-    await phonePage.getByLabel('내 답안').fill(' se oul ');
-    await phonePage.getByRole('button', { name: '답안 제출' }).click();
+    await phonePage.getByLabel('내 답').fill(' se oul ');
+    await phonePage.getByRole('button', { name: '답 제출' }).click();
     await phonePage.getByText('제출을 마쳤습니다').waitFor();
     assert.equal((await workspace()).responses.at(-1).autoGrade, true);
 
@@ -96,14 +96,14 @@ async function main() {
     await opBoard.keyboard.press('Space');
     await opBoard.getByText('서울').first().waitFor();
     assert.equal((await live()).phase, 'REVEAL');
-    await phonePage.getByText('접수가 마감되었습니다').first().waitFor({ timeout: 15000 });
+    await phonePage.getByText('정답 공개').first().waitFor({ timeout: 15000 });
+    await phonePage.getByText('내 결과: 정답입니다').waitFor({ timeout: 15000 });
     await opBoard.keyboard.press('Space');
     await opBoard.keyboard.press('Space');
     await opBoard.waitForTimeout(1500);
     const afterDouble = await live();
     assert.equal(afterDouble.phase === 'REVEAL' || afterDouble.phase === 'QUESTION', true);
     await opBoard.screenshot({ path: path.join(SHOTS, 'board-reveal-1920.png') });
-    await phonePage.getByText('내 결과: 정답입니다').waitFor({ timeout: 15000 });
 
     // END, console path: ending from the console must not leave a revived question on the board.
     const current = await live();
@@ -126,19 +126,40 @@ async function main() {
     assert.equal(await opBoard.getByText('답변 받는 중').count(), 0, 'key-ended quiz is not revived on the board');
     await opBoard.screenshot({ path: path.join(SHOTS, 'board-after-key-end-1920.png') });
 
+    // A slow phone line: each read takes longer than the 1.5 s beat, and the next question still arrives. Then one read
+    // that never comes back: the phone gives it up and goes on by itself.
+    for (const title of ['느린 회선의 첫 문제', '느린 회선의 둘째 문제']) await write('module.save', { type: 'quiz', title, answers: ['정답'] });
+    const reads = { delay: 2500, lose: false };
+    await phonePage.route(`**/api/public/events/${f.slug}**`, async (route) => {
+      if (route.request().method() !== 'GET') return route.continue();
+      if (reads.lose) { reads.lose = false; return undefined; }
+      await new Promise((resolve) => setTimeout(resolve, reads.delay));
+      return route.continue().catch(() => {});
+    });
+    const advance = async () => { const state = await live(); await write('quiz.live.next', { expectedRevision: state.revision }); };
+    await write('quiz.live.start', { expectedRevision: (await live()).revision });
+    await advance();
+    await phonePage.getByText('느린 회선의 첫 문제').first().waitFor({ timeout: 25000 });
+    await advance();
+    reads.delay = 0; reads.lose = true;
+    await advance();
+    await phonePage.getByText('느린 회선의 둘째 문제').first().waitFor({ timeout: 25000 });
+    await phonePage.unroute(`**/api/public/events/${f.slug}**`);
+    await write('quiz.live.end', { expectedRevision: (await live()).revision });
+
     // Console panel.
     const consoleCtx = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
     await consoleCtx.addCookies([{ ...cookieForContext(f, 'manager'), url: f.baseUrl }]);
     const consolePage = watch(await consoleCtx.newPage());
-    await consolePage.goto(`${f.baseUrl}/console/events/${f.eventId}/programs`);
-    await consolePage.getByRole('region', { name: '퀴즈 진행' }).waitFor();
-    await consolePage.getByRole('region', { name: '퀴즈 진행' }).scrollIntoViewIfNeeded();
+    await consolePage.goto(`${f.baseUrl}/console/events/${f.eventId}/programs/quiz`);
+    await consolePage.locator('#quiz-live-panel').waitFor();
+    await consolePage.locator('#quiz-live-panel').scrollIntoViewIfNeeded();
     await consolePage.screenshot({ path: path.join(SHOTS, 'console-programs-1440.png'), fullPage: true });
     const consoleMobile = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce', hasTouch: true });
     await consoleMobile.addCookies([{ ...cookieForContext(f, 'manager'), url: f.baseUrl }]);
     const cm = watch(await consoleMobile.newPage());
-    await cm.goto(`${f.baseUrl}/console/events/${f.eventId}/programs`);
-    await cm.getByRole('region', { name: '퀴즈 진행' }).waitFor();
+    await cm.goto(`${f.baseUrl}/console/events/${f.eventId}/programs/quiz`);
+    await cm.locator('#quiz-live-panel').waitFor();
     assert.equal(await cm.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0, 'console panel fits 390');
     await cm.screenshot({ path: path.join(SHOTS, 'console-programs-390.png'), fullPage: true });
     assert.deepEqual(errors, [], 'no page errors');

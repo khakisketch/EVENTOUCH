@@ -29,9 +29,9 @@ test('visits fill a booth in order and never beyond its limit', () => {
   assert.deepEqual(buildStampBoard([booth('a', 2)], { a: -1 }, () => '운영 중').map((s) => s.earned), [false, false]);
 });
 
-test('gacha booths and booths without slots stay out of the grid; no booths means an empty board', () => {
-  const slots = buildStampBoard([booth('g', 1, { ticketKind: 'DECREASE' }), booth('a', 1, { ticketKind: 'INCREASE' })], {}, () => '운영 중');
-  assert.deepEqual(slots.map((s) => s.boothId), ['a']);
+test('a booth that takes tickets has its 1인 횟수 of slots like any other; no booths means an empty board', () => {
+  const slots = buildStampBoard([booth('g', 3, { ticketKind: 'DECREASE' }), booth('a', 1, { ticketKind: 'INCREASE' })], { g: 2 }, () => '운영 중');
+  assert.deepEqual(slots.map((s) => [s.boothId, s.earned]), [['g', true], ['g', true], ['g', false], ['a', false]]);
   assert.deepEqual(buildStampBoard([], {}, () => '운영 중'), []);
   assert.equal(buildStampBoard([booth('a', 0)], {}, () => '운영 중').length, 1);
 });

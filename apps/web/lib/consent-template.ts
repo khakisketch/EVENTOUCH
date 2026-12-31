@@ -29,6 +29,3 @@ export function consentTemplate(eventName: unknown, contact: unknown): string {
   ].join("\n").slice(0, MAX_CONSENT_TEXT);
 }
 
-export function isLegacyDefaultConsentText(value: unknown): boolean {
-  return typeof value === "string" && value.trim() === LEGACY_DEFAULT_CONSENT_TEXT;
-}

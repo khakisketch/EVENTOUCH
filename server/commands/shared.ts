@@ -13,6 +13,7 @@
 // and the checked source stay the same file.
 
 import { createHash, randomUUID } from "node:crypto";
+import { cut } from "../stored-text.mts";
 
 export type StatusError = Error & { status?: number; field?: string; code?: string; details?: Record<string, unknown> };
 
@@ -38,7 +39,7 @@ export function list<T>(value: T[] | unknown): T[] {
 }
 
 export function clean(value: unknown, max = 500): string {
-  return String(value === undefined || value === null ? "" : value).trim().slice(0, max);
+  return cut(String(value === undefined || value === null ? "" : value).trim(), max);
 }
 
 export function commandIdentifier(value: unknown): string {

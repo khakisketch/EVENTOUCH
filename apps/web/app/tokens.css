@@ -71,6 +71,10 @@
   --warning-soft: #FFF4E1;
   --warning-line: #D9BB84;
   --info: #315B82;
+  /* 송출 카드·행사장 투표 시안의 코발트: 흰 글자와 대비 약 9:1(AA·AAA). */
+  --cobalt: #1538BC;
+  --cobalt-soft: rgba(255, 255, 255, 0.28);
+  --brand-on-cobalt: color-mix(in srgb, var(--brand) 55%, var(--paper));
   --info-soft: #EAF0F7;
   --info-line: #BDCEDF;
   /* Channel identity inside the illustrative Alimtalk message only. */
@@ -145,6 +149,7 @@
                         --text-md 15 working body and list titles
                         --text-lg 18 section titles
                         --text-xl 22 sheet and panel titles
+                        --text-ask 25 the one question of a step popup
                         --text-2xl 28 page title
                         --text-num 34 big numbers, only where the number is the job
      Leading/tracking   --lh-tight for titles and numbers, --lh-body for prose;
@@ -160,11 +165,15 @@
   --fw-regular: 400;
   --fw-strong: 600;
   --fw-heavy: 800;
+  /* The shared components follow the same three weights (2026-12-23). */
+  --font-weight-medium: var(--fw-strong);
+  --font-weight-bold: var(--fw-heavy);
   --text-xs: 12px;
   --text-sm: 14px;
   --text-md: 15px;
   --text-lg: 18px;
   --text-xl: 22px;
+  --text-ask: 25px;
   --text-2xl: 28px;
   --text-num: 34px;
   --lh-tight: 1.2;
@@ -184,7 +193,10 @@
      Dark-surface scale translucent paper on --ink / --stage faces (live room,
                         staff column, dark hero cards). Fills 8 12 16 24, text 72 88.
      --on-dark-ok|wait|danger  status colours that read on a dark face (the
-                        light status line colours; StatusPill on-dark tones). */
+                        light status line colours; StatusPill on-dark tones).
+     --on-dark-alarm|alarm-line  a fault that has to stand out among pictures on a
+                        dark face (a TV that is cut off in 라이브 화면): text 8.5:1
+                        and outline 4.4:1 on --stage. The quiet one is -danger. */
   --text-stage: 48px;
   --on-dark-8: color-mix(in srgb, var(--paper) 8%, transparent);
   --on-dark-12: color-mix(in srgb, var(--paper) 12%, transparent);
@@ -195,6 +207,8 @@
   --on-dark-ok: var(--success-line);
   --on-dark-wait: var(--warning-line);
   --on-dark-danger: var(--danger-line);
+  --on-dark-alarm: #FF8B9A;
+  --on-dark-alarm-line: #D4475C;
   /* One primary-action colour rule (DESIGN.md "Action role rules"): deep orange
      with white text, 4.9:1 (AA); hover and pressed go one step deeper, 6.4:1.
      ProductButton and ProductLink (Astryx --color-accent / --color-on-accent
@@ -242,6 +256,4 @@
   --web-form-max: 640px;
   --web-ticket-max: 480px;
   --web-display-max: 1800px;
-  /* Attendee home stories (2026-12-09): the ring of a story not seen yet, the familiar warm-to-violet sweep. */
-  --story-ring: linear-gradient(45deg, #F9CE34 10%, #EE2A7B 50%, #6228D7 90%);
 }

@@ -91,7 +91,7 @@ test('alreadyInDetails keeps only a usable name and time and never throws on odd
 
 test('lists and forms open only on demand, as sheets with a visible close', () => {
   for (const title of ['티켓 코드 입력', '명단에서 찾기', '최근 처리', '입장·퇴장 기록 정정', '경품 확인·수령']) {
-    assert.match(work, new RegExp(`<ConsoleDialog title="${title}" presentation="drawer" stickyChrome`), `${title} is a sheet`);
+    assert.match(work, new RegExp(`<ConsoleDialog title="${title}" onClose=`), `${title} is a sheet`);
   }
   assert.match(work, /className=\{prizeStyles\.bar3\}/, 'three quiet buttons under the camera');
   assert.doesNotMatch(work, /activity-heading">/, 'no standing recent list under the scan');

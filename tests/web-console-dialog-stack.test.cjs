@@ -130,14 +130,14 @@ function Stack({ first, second }) {
     first.open
       ? React.createElement(
         ConsoleDialog,
-        { title: '첫 번째', titleId: 'first-dialog', presentation: 'drawer', onClose: first.onClose, busy: first.busy, canClose: first.canClose },
+        { title: '첫 번째', titleId: 'first-dialog', presentation: 'popup', onClose: first.onClose, busy: first.busy, canClose: first.canClose },
         React.createElement('button', { id: 'first-action', type: 'button' }, '첫 번째 동작'),
       )
       : null,
     second.open
       ? React.createElement(
         ConsoleDialog,
-        { title: '두 번째', titleId: 'second-dialog', presentation: 'drawer', onClose: second.onClose, busy: second.busy, canClose: second.canClose },
+        { title: '두 번째', titleId: 'second-dialog', presentation: 'popup', onClose: second.onClose, busy: second.busy, canClose: second.canClose },
         React.createElement('button', { id: 'second-action', type: 'button' }, '두 번째 동작'),
       )
       : null,
@@ -210,12 +210,11 @@ test('Tab stays inside the top dialog while two dialogs are open', async () => {
     await flush();
     assert.equal(focusedId(dom.document), 'first-action');
     keydown('Tab');
-    assert.equal(focusedId(dom.document), 'second-action', 'the top dialog traps the Tab');
+    assert.ok(secondPanel.contains(dom.document.activeElement), 'the top dialog traps the Tab');
     assert.ok(!firstButton[FOCUSED] || focusedId(dom.document) !== 'first-action', 'the covered dialog never keeps the trapped Tab');
-    // Wrapping inside the single-control top dialog holds: a second Tab
-    // cycles back onto the same top control.
+    // Tabbing on from the last control wraps to the first one (the ✕), never to the covered dialog.
+    secondButton.focus();
     keydown('Tab');
-    assert.equal(focusedId(dom.document), 'second-action', 'focus wraps inside the top panel');
     assert.ok(secondPanel.contains(dom.document.activeElement), 'focus stays inside the top panel');
     await mounted.unmount();
   } finally {

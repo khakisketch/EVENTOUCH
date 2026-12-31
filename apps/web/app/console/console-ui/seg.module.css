@@ -2,20 +2,24 @@
   display: inline-flex;
   gap: var(--s1);
   padding: var(--s1);
-  border-radius: var(--r-pill);
+  border-radius: var(--r-ctl);
   background: var(--surface-muted);
 }
 .segItem {
-  min-height: 40px;
+  min-height: 44px;
   padding: 0 var(--s4);
   border: 0;
-  border-radius: var(--r-pill);
+  /* 바깥 모서리 안쪽에 나란히 놓인다. */
+  border-radius: calc(var(--r-ctl) - var(--s1));
   background: transparent;
   color: var(--muted);
   font: inherit;
   font-weight: var(--fw-strong);
   cursor: pointer;
 }
+.segItem > small { margin-inline-start: var(--s2); color: var(--warning); font-size: var(--text-sm); }
 .segItem[aria-checked="true"] { background: var(--paper); color: var(--ink); box-shadow: 0 1px 2px rgb(30 32 38 / 18%); }
 .segItem:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .segItem:disabled { cursor: not-allowed; opacity: 0.5; }
+/* 마우스 화면은 40px, 손가락 화면은 44px(count-tabs와 같은 규칙). */
+@media (min-width: 769px) and (hover: hover) and (pointer: fine) { .segItem { min-height: 40px; } }

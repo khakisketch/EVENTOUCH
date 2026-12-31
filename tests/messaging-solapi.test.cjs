@@ -39,7 +39,7 @@ function startMock() {
       const url = new URL(req.url, 'http://127.0.0.1');
       let parsed = null;
       try { parsed = JSON.parse(body || 'null'); } catch (err) {}
-      requests.push({ path: url.pathname, query: Object.fromEntries(url.searchParams), body: parsed, authorization: req.headers.authorization });
+      requests.push({ path: url.pathname, query: Object.fromEntries(url.searchParams), messageIds: url.searchParams.getAll('messageIds'), body: parsed, authorization: req.headers.authorization });
 
       if (hang) return;
 
@@ -338,6 +338,22 @@ test('a-campaign-where-every-recipient-is-invalid-is-not-submitted', async () =>
   assert.equal(mock.requests.filter((r) => r.path.includes('send-many')).length, 0);
 });
 
+test('a-refusal-made-before-the-provider-says-why-in-plain-words', async () => {
+  mock.reset();
+  const kakao = { participantId: 'p1', channel: 'ALIMTALK', to: '01011112222', text: '안내', templateId: 'KA1' };
+  const without = await solapi.createSolapiProvider(config({ host, kakaoPfId: '' })).sendBatch([kakao]);
+  assert.deepEqual([without.reason, without.rejected[0].error], ['ALL_REJECTED', '카카오 채널이 연결되지 않았습니다']);
+  const { rejected } = await solapi.createSolapiProvider(config({ host })).sendBatch([
+    { participantId: 'p1', channel: 'SMS', to: '', text: '안내' },
+    { participantId: 'p2', channel: 'VOICE', to: '01011112222', text: '안내' },
+    { participantId: 'p3', channel: 'MMS', to: '01011112222', text: '안내' },
+    { participantId: 'p4', channel: 'SMS', to: '01011112222', text: '가'.repeat(1001) },
+  ]);
+  assert.deepEqual(rejected.map((one) => one.reason), ['NO_RECIPIENT', 'UNSUPPORTED_CHANNEL', 'MMS_IMAGE_REQUIRED', 'TOO_LONG']);
+  for (const one of rejected) assert.match(one.error, /[가-힣]/u, one.reason);
+  assert.equal(mock.requests.length, 0);
+});
+
 test('rate-limiting-is-reported-distinctly-so-it-can-be-retried', async () => {
   mock.reset();
   mock.setSendStatus(429);
@@ -421,7 +437,7 @@ test('polling-reads-status-by-message-id', async () => {
   assert.equal(result.results.M1.state, 'DELIVERED');
   assert.equal(result.results.M2.state, 'PENDING');
   const call = mock.requests.find((r) => r.path === '/messages/v4/list');
-  assert.deepEqual(call.query.messageIds, JSON.stringify(['M1', 'M2']));
+  assert.deepEqual(call.messageIds, ['M1', 'M2']);
 });
 
 test('polling-ignores-unrequested-and-mismatched-message-ids', async () => {
@@ -446,7 +462,8 @@ test('polling-more-ids-than-one-page-holds-is-split-into-batches', async () => {
   const ids = Array.from({ length: 1200 }, (unused, index) => `M${index}`);
   await provider.pollResults(ids);
   const calls = mock.requests.filter((r) => r.path === '/messages/v4/list');
-  assert.equal(calls.length, 3, '1200 ids at 500 per call');
+  assert.equal(calls.length, 12, '1200 ids at 100 per call: 500 in one address is refused with 414');
+  assert.deepEqual(calls.flatMap((call) => call.messageIds), ids);
 });
 
 test('polling-with-no-ids-does-not-call-the-provider', async () => {
@@ -463,7 +480,7 @@ test('duplicate-ids-are-polled-once', async () => {
   const provider = solapi.createSolapiProvider(config({ host }));
   await provider.pollResults(['M1', 'M1', 'M1']);
   const call = mock.requests.find((r) => r.path === '/messages/v4/list');
-  assert.deepEqual(call.query.messageIds, JSON.stringify(['M1']));
+  assert.deepEqual(call.messageIds, ['M1']);
 });
 
 test('a-group-read-can-be-used-to-recover-message-ids', async () => {
@@ -541,7 +558,9 @@ test('the-bootstrap-projection-and-the-health-probe-agree', () => {
   const state = fs.readFileSync(path.join(__dirname, '..', 'server/state.js'), 'utf8');
   const server = fs.readFileSync(path.join(__dirname, '..', 'server/server.js'), 'utf8');
   assert.match(state, /activeMessagingState\(env\)/, 'state.js must use the request server environment');
-  assert.match(server, /activeMessagingState\(env\)/, 'server.js must use the request server environment');
+  // 2026-12-28: both read the environment with the connection typed in the console on top (server/messaging-connection.js).
+  assert.match(server, /createState\(database, \{ env: messagingEnv \}\)/, 'state.js is given the live connection');
+  assert.match(server, /activeMessagingState\(messagingEnv\)/, 'server.js must use the same live connection');
 });
 
 test('state-js-never-calls-the-generic-state-directly', () => {
@@ -708,6 +727,12 @@ test('a-404-group-read-is-an-explicit-not-found', async () => {
   assert.equal(result.ok, false);
   assert.equal(result.reason, 'NOT_FOUND', 'absence has one explicit signal');
   assert.equal(result.status, 404);
+});
+
+test('a refusal keeps the reason Solapi words for people, and its code only when there is no wording', async () => {
+  const refused = async (body) => (await solapi.createSolapiProvider(config({ host: 'https://solapi.test' }), { fetchImpl: stubFetch({ '': { status: 403, body } }).fetchImpl }).groupMessages('G-1')).error;
+  assert.equal(await refused({ errorCode: 'Forbidden', errorMessage: '허용되지 않은 IP입니다.' }), '허용되지 않은 IP입니다.');
+  assert.equal(await refused({ errorCode: 'Forbidden' }), 'Forbidden');
 });
 
 test('a-429-group-read-stays-a-retryable-unknown', async () => {

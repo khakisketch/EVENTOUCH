@@ -9,7 +9,6 @@ import { forgetOperatorReceipt } from "../../../lib/operator-receipts";
 import { useOrganizationReceipts } from "../../../lib/use-organization-receipts";
 
 import { useEffect, useRef, useState } from "react";
-import type { ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { loginHrefForLocation } from "../../auth-redirect";
 import ConsoleConfirm from "../console-ui/ConsoleConfirm";
@@ -21,12 +20,14 @@ import StatusPill from "../console-ui/StatusPill";
 import ConsoleToolbar from "../console-ui/ConsoleToolbar";
 import ConsoleFeedback from "../console-ui/ConsoleFeedback";
 import ConsoleDialog from "../console-ui/ConsoleDialog";
+import FieldLabel from "../console-ui/FieldLabel";
 import ConsoleFormActions from "../console-ui/ConsoleFormActions";
 import ConsoleSection from "../console-ui/ConsoleSection";
 import ConsoleStatePanel from "../console-ui/ConsoleStatePanel";
 import CountTabs from "../console-ui/CountTabs";
 import { UNCONFIRMED_WRITE_CLOSE_MESSAGE, useConsoleDraftGuard } from "../console-draft-guard";
 import consoleUiStyles from "../console-ui/console-ui.module.css";
+import AddClient from "./AddClient";
 import styles from "./clients.module.css";
 import { fitImage } from "../../../lib/image-fit";
 
@@ -52,8 +53,6 @@ type AttachmentAttempt = {
   shrunk?: boolean;
 };
 
-const EMPTY_DRAFT: Draft = { id: "", name: "", contact: "", email: "" };
-
 function randomCommandId(): string {
   if (typeof crypto.randomUUID === "function") return crypto.randomUUID();
   return `web-${Date.now()}-${Math.floor(Math.random() * 1e9)}`;
@@ -70,17 +69,11 @@ function isDefinitiveClientError(status: number): boolean {
   return status >= 400 && status < 500 && ![408, 425, 429].includes(status);
 }
 
-// Removal summary, moved verbatim from the previous native confirm: the
-// client is named because the list shows several similar rows.
+// The client is named because the list shows several similar rows.
 function removeSummary(client: Client, kind: "logo" | "doc"): string {
   return kind === "logo"
-    ? `${client.name}의 로고를 제거할까요?`
-    : `${client.name}의 사업자등록증을 제거할까요?`;
-}
-
-function confirmLines(message: string): ReactNode {
-  const parts = message.split("\n");
-  return parts.flatMap((line, index) => (index === 0 ? [line] : [<br key={index} />, line]));
+    ? `${client.name}의 로고를 지울까요?`
+    : `${client.name}의 사업자등록증을 지울까요?`;
 }
 
 const DIRTY_CLOSE_MESSAGE = "작성 중인 고객사 내용이 사라집니다. 닫을까요?";
@@ -89,6 +82,7 @@ export default function ClientsList() {
   const router = useRouter();
   const [state, setState] = useState<ClientsState>({ kind: "loading" });
   const [reloadTick, setReloadTick] = useState(0);
+  const [adding, setAdding] = useState(false);
   const [draft, setDraft] = useState<Draft | null>(null);
   // Read-only members open the same row into a viewing drawer.
   const [viewing, setViewing] = useState<Client | null>(null);
@@ -246,7 +240,7 @@ export default function ClientsList() {
     // A possibly committed write must be resolved with its original inputs
     // and id before another version of the record can be submitted.
     const payload = {
-      ...(draft.id ? { id: draft.id } : {}),
+      id: draft.id,
       name: draft.name,
       contact: draft.contact,
       email: draft.email,
@@ -258,7 +252,7 @@ export default function ClientsList() {
     if (pendingClientRef.current?.uncertain && pendingClientRef.current.fingerprint !== fingerprint) {
       clientWriteRef.current = false;
       setSaving(false);
-      setFormError({ field: null, message: "이전 등록 결과를 확인한 뒤 내용을 바꾸세요." });
+      setFormError({ field: null, message: "앞서 저장한 결과를 확인한 뒤 내용을 바꾸세요." });
       return;
     }
     pendingClientRef.current = attempt;
@@ -300,7 +294,7 @@ export default function ClientsList() {
       }
       pendingClientRef.current = null;
       setClientUncertain(false);
-      setNotice(draft.id ? "고객사 정보를 수정했습니다." : "고객사를 등록했습니다.");
+      setNotice("고객사 정보를 고쳤습니다.");
       setDraft(null);
       draftBaselineRef.current = null;
       await load();
@@ -581,7 +575,7 @@ export default function ClientsList() {
       }
       headerActions={
         state.canManage ? (
-          <ProductButton type="button" className="button button-primary" disabled={writeLocked} onClick={() => openDraft({ ...EMPTY_DRAFT })} icon={<PlusIcon />}>
+          <ProductButton type="button" className="button button-primary" disabled={writeLocked} onClick={() => { setNotice(null); setFormError(null); setAdding(true); }} icon={<PlusIcon />}>
             고객사 추가
           </ProductButton>
         ) : undefined
@@ -703,13 +697,7 @@ export default function ClientsList() {
       {viewing && !state.canManage ? (
         <ConsoleDialog
           title={viewing.name}
-          presentation="drawer"
           onClose={() => setViewing(null)}
-          footer={
-            <ConsoleFormActions>
-              <ProductButton type="button" variant="ghost" onClick={() => setViewing(null)}>닫기</ProductButton>
-            </ConsoleFormActions>
-          }
         >
           <dl className={styles.viewFacts}>
             <div><dt>담당자</dt><dd>{viewing.contact || "—"}</dd></div>
@@ -725,10 +713,12 @@ export default function ClientsList() {
           </dl>
         </ConsoleDialog>
       ) : null}
+      {adding && state.canManage ? (
+        <AddClient onClose={() => setAdding(false)} onAdded={(name) => { setAdding(false); setNotice(`${name} 고객사를 추가했습니다.`); void load(true); }} />
+      ) : null}
       {draft && state.canManage ? (
         <ConsoleDialog
-          title={draft.id ? "고객사 정보 수정" : "고객사 등록"}
-          presentation="drawer"
+          title="고객사 정보 고치기"
           onClose={closeDraft}
           busy={saving || checkingClient}
           canClose={canCloseClientDialog}
@@ -751,7 +741,7 @@ export default function ClientsList() {
           >
             {clientUncertain ? <p role="status">결과를 확인할 때까지 원래 입력 내용을 유지합니다.</p> : null}
             <div className={consoleUiStyles.field}>
-              <label htmlFor="client-name">고객사명 (필수)</label>
+              <FieldLabel htmlFor="client-name" required>고객사 이름</FieldLabel>
               <input
                 id="client-name"
                 type="text"
@@ -765,7 +755,7 @@ export default function ClientsList() {
               {formError?.field === "name" ? <ConsoleFeedback kind="error">{formError.message}</ConsoleFeedback> : null}
             </div>
             <div className={consoleUiStyles.field}>
-              <label htmlFor="client-contact">담당자 (선택)</label>
+              <FieldLabel htmlFor="client-contact" required={false}>담당자</FieldLabel>
               <input
                 id="client-contact"
                 type="text"
@@ -776,7 +766,7 @@ export default function ClientsList() {
               />
             </div>
             <div className={consoleUiStyles.field}>
-              <label htmlFor="client-email">담당자 이메일 (선택)</label>
+              <FieldLabel htmlFor="client-email" required={false}>담당자 이메일</FieldLabel>
               <input
                 id="client-email"
                 type="email"
@@ -798,11 +788,9 @@ export default function ClientsList() {
               {draftDiffers && !clientUncertain ? <p className={styles.fileNote}>저장하지 않은 변경이 있습니다. 저장한 뒤 파일을 바꿀 수 있습니다.</p> : null}
               {removePending?.id === draftClient.id ? (
                 <ConsoleConfirm
-                  summary={confirmLines(removeSummary(draftClient, removePending.kind))}
-                  confirmLabel="제거한다"
+                  summary={removeSummary(draftClient, removePending.kind)}
+                  confirmLabel="지우기"
                   tone="danger"
-                  presentation="dialog"
-                  dialogTitle="제거 확인"
                   onConfirm={() => {
                     const pending = removePending;
                     setRemovePending(null);

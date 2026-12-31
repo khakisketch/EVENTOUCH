@@ -6,6 +6,7 @@
 //
 //   GET /api/console/directory          lightweight shell/directory read
 //   GET /api/events/:id/bootstrap       single-event detail read
+//   GET /api/events/:id/version         only "which edition is this event at", asked every second by open operator screens
 //
 // Both are additive: GET /api/bootstrap and GET /api/events keep their
 // historical behaviour untouched. Status, body, headers, error messages
@@ -65,7 +66,7 @@ export function scopedReadsPath(urlPath: string, method: string): boolean {
   const parts = urlPath.split("/").filter(Boolean);
   if (parts[0] !== "api") return false;
   if (parts[1] === "console" && parts.length === 3 && parts[2] === "directory") return true;
-  if (parts[1] === "events" && parts.length === 4 && parts[3] === "bootstrap") return true;
+  if (parts[1] === "events" && parts.length === 4 && (parts[3] === "bootstrap" || parts[3] === "version")) return true;
   return false;
 }
 
@@ -100,6 +101,21 @@ async function scopedReads(
       const directory = await deps.loadDirectory(account);
       deps.stampOrgHeaders?.(reply, account);
       return reply.send({ directory });
+    } catch (error) {
+      return failWith(deps, reply, error, GENERIC_FAILURE);
+    }
+  }
+
+  // Same session, organization and event checks as the full read; the answer carries no event data.
+  if (parts[1] === "events" && parts.length === 4 && parts[3] === "version") {
+    if (!deps.loadEventBootstrap) return fail(reply, 503, NO_DATABASE);
+    try {
+      const account = await currentAccount(deps, request);
+      const eventId = decodedSegment(parts[2]);
+      if (!eventId) return fail(reply, 404, NOT_FOUND_EVENT);
+      const read = await deps.loadEventBootstrap(account, eventId, undefined, false, true, true) as { refreshVersion?: unknown };
+      deps.stampOrgHeaders?.(reply, account);
+      return reply.send({ version: read.refreshVersion });
     } catch (error) {
       return failWith(deps, reply, error, GENERIC_FAILURE);
     }

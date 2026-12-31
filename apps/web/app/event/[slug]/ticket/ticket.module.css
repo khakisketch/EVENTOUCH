@@ -17,6 +17,8 @@
 
 /* ---- the page: the phone column on the event's own ground ---- */
 .ticketPage:global(.site-page) {
+  --attendee-pad: var(--s4);
+  --attendee-pad-top: var(--s4);
   width: 100%;
   max-width: 520px;
   padding: var(--s4) var(--s4) max(var(--s7), env(safe-area-inset-bottom, 0px));
@@ -163,7 +165,7 @@
   background: var(--surface-muted);
   color: var(--ink);
   font-size: var(--small);
-  font-weight: 700;
+  font-weight: var(--fw-strong);
   line-height: 1.5;
   word-break: keep-all;
 }
@@ -289,7 +291,7 @@
   width: 26px;
   height: 26px;
   border-radius: 50%;
-  background: var(--ev-ground, var(--home-background-color));
+  background: var(--attendee-ground, var(--ev-ground, var(--home-background-color)));
 }
 
 .tear i:first-child { left: -13px; }
@@ -515,6 +517,7 @@
     }
 
     .ticketPage:global(.site-page) {
+      --attendee-pad: var(--s3);
       padding-inline: var(--s3);
     }
 }
@@ -524,10 +527,6 @@
       scroll-behavior: auto;
     }
 }
-
-/* Quiet way back to the attendee menu: the page's job is the pass. */
-.pageHeader { display: flex; align-items: center; min-height: 44px; padding-bottom: var(--s2); border-bottom: 1px solid color-mix(in srgb, currentColor 20%, transparent); }
-.returnLink { display: inline-grid; place-items: center; width: 44px; height: 44px; min-height: 44px; padding: 0 !important; margin-left: calc(var(--s2) * -1); border-radius: 50%; color: inherit; }
 
 /* Finding a ticket again is the door-side failure path: one large field, one
    primary action, the rest quiet. */
@@ -614,7 +613,7 @@
   box-shadow: 0 22px 44px -26px rgb(16 17 20 / 58%), 0 2px 8px rgb(16 17 20 / 12%);
 }
 
-.sheet > h1 {
+.sheet > h2 {
   margin: 0;
   font-size: var(--h1);
   line-height: 1.25;
@@ -675,7 +674,7 @@
   justify-content: space-between;
   min-height: 44px;
   font-size: var(--body);
-  font-weight: 700;
+  font-weight: var(--fw-strong);
   cursor: pointer;
 }
 
@@ -691,9 +690,8 @@
   margin: var(--s3) 0 var(--s2);
 }
 
-/* A short phone (320x568): the next-step bar flows after the pass instead of covering the QR, and the pass gives up
-   a little height. The code keeps its scan size (min 200px). */
-@media (max-height: 640px) {
+/* 휴대폰 브라우저에서 보이는 높이는 흔히 660~800px이다. 거기서는 「참여하기」가 QR을 덮지 않고 티켓 뒤에 이어진다. */
+@media (max-height: 840px) {
   .pass [data-bottom-action] {
     position: static;
     width: auto;
@@ -708,7 +706,10 @@
   .pass > .ticketRecovery {
     padding-bottom: var(--s5);
   }
+}
 
+/* 더 낮은 화면에서는 위쪽을 조금 줄여 아래 메뉴가 QR의 끝을 가리지 않는다. 코드는 읽히는 크기(최소 200px)를 지킨다. */
+@media (max-height: 740px) {
   .ticketBand {
     gap: var(--s1);
     padding: var(--s3) var(--s4) var(--s3);
@@ -720,10 +721,6 @@
 
   .ticketQrWrapper {
     padding-block: var(--s4) var(--s3);
-  }
-
-  .ticketBrightness {
-    display: none;
   }
 
   .ticketQr {

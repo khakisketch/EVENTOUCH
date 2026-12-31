@@ -130,7 +130,7 @@ async function main() {
     await section.getByLabel('질문하기').fill('새로고침 전 질문'); await rename(refreshed, '합성 갱신 후 Q&A');
     const quizSection = (await programSection(page, '합성 별도 퀴즈'));
     const quizDetails = quizSection.locator('details').first(); if (!(await quizDetails.evaluate((node) => node.open))) await quizDetails.locator('summary').click();
-    await quizSection.getByLabel('내 답안').fill('정답'); await quizSection.getByRole('button', { name: '답안 제출' }).click();
+    await quizSection.getByLabel('내 답').fill('정답'); await quizSection.getByRole('button', { name: '답 제출' }).click();
     await programSection(page, '합성 갱신 후 Q&A');
     await page.getByRole('heading', { name: '합성 갱신 후 Q&A', exact: true }).waitFor();
     section = (await programSection(page, '합성 갱신 후 Q&A'));

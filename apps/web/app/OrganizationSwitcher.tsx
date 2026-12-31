@@ -4,6 +4,8 @@ import ProductButton from "./ui/ProductButton";
 import ProductInput from "./ui/ProductInput";
 import ProductLink from "./ui/ProductLink";
 import ProductSelect from "./ui/ProductSelect";
+import { commandName } from "../lib/command-names";
+import { roParticle } from "../lib/korean-particle.cjs";
 
 import ValidatedForm from "./ui/ValidatedForm";
 
@@ -119,7 +121,7 @@ export default function OrganizationSwitcher({ confirmLeave, suggestedOrganizati
     const roleTransition = restoring && target.role !== live.context?.role;
     if ((!restoring || roleTransition) && confirmLeave && !confirmLeave()) return;
     if ((!restoring || roleTransition) && formDirty && !consoleGuardAvailable && !window.confirm("작성 중인 조직 이름이 사라집니다. 이동할까요?")) return;
-    if (roleTransition && !window.confirm(`${target.name}에서 역할이 ${roleLabel(target.role)}로 바뀌었습니다. 현재 입력을 떠나 변경된 역할의 홈으로 이동할까요?`)) return;
+    if (roleTransition && !window.confirm(`${target.name}에서 역할이 ${roleLabel(target.role)}${roParticle(roleLabel(target.role))} 바뀌었습니다. 현재 입력을 떠나 변경된 역할의 홈으로 이동할까요?`)) return;
     await selectOrganization({ organizationId: target.id, organizationName: target.name, commandId: commandId(),
       mode: restoring ? "restore" : "switch", expectedContextVersion: state.contextVersion });
   }
@@ -197,84 +199,8 @@ export default function OrganizationSwitcher({ confirmLeave, suggestedOrganizati
 
 type UncertainReceiptView = { key: string; organizationName: string; organizationId: string; commandLabel: string; command: string | null; replayable: boolean };
 function uncertainCommandLabel(command: string | null, path: string): string {
-  switch (command) {
-    case "notice.publish":
-    case "notice.publish-reviewed": return "공지 게시";
-    case "notice.save": return "공지 저장";
-    case "notice.delete": return "공지 삭제";
-    case "venue.publish":
-    case "venue.publish-reviewed": return "장소 안내 게시";
-    case "venue.save": return "장소 저장";
-    case "contact.save": return "참가자 문의처 저장";
-    case "participant.erase": return "참가자 개인정보 삭제";
-    case "program.publish":
-    case "program.publish-reviewed": return "일정 게시";
-    case "program.save": return "프로그램 저장";
-    case "timetable.save": return "타임테이블 저장";
-    case "program.delete": return "프로그램 삭제";
-    case "draw.run": return "추첨 실행";
-    case "draw.publish": return "추첨 게시";
-    case "message.create":
-    case "message.create-reviewed": return "메시지 발송";
-    case "message.create-charset-reviewed": return "메시지 발송";
-    case "message.retry-charset-reviewed": return "메시지 다시 보내기";
-    case "message.record-provider-check": return "공급사 확인 기록";
-    case "message.retry": return "메시지 재시도";
-    case "message.cancel": return "메시지 취소";
-    case "message.sync": return "메시지 동기화";
-    case "template.save": return "템플릿 저장";
-    case "template.archive": return "템플릿 보관·복원";
-    case "participant.import": return "명단 가져오기";
-    case "participant.status": return "참가자 상태 변경";
-    case "participant.bulk-cancel": return "신청 일괄 취소";
-    case "participant.resolve-cancellation-conflict": return "신청 취소 기록 확인";
-    case "participant.create": return "참가자 등록";
-    case "participant.update": return "참가자 수정";
-    case "group.assign": return "그룹 지정";
-    case "group.save": return "그룹 저장";
-    case "event.update":
-    case "event.basics.save": return "행사 정보 변경";
-    case "event.features": return "행사 기능 변경";
-    case "event.stage": return "진행 단계 변경";
-    case "form.publish": return "접수 게시";
-    case "form.close": return "접수 마감";
-    case "field.save": return "입력 항목 저장";
-    case "evidence.photo.add": return "증빙 사진 등록";
-    case "report.create": return "보고서 만들기";
-    case "report.publish": return "보고서 게시";
-    case "reward.create": return "경품 등록";
-    case "reward.lookup": return "경품 조회";
-    case "reward.collect": return "경품 수령";
-    case "reward.assign": return "경품 지정";
-    case "reward.fulfill": return "경품 지급";
-    case "reward.cancel": return "경품 취소";
-    case "desk.save": return "데스크 저장";
-    case "staff.assign": return "스태프 배정";
-    case "staff.unassign": return "스태프 배정 해제";
-    case "check.scan": return "체크인 스캔";
-    case "check.correct": return "체크인 정정";
-    case "check.reviewed-exit": return "확인 후 퇴장 기록";
-    case "check.reconcile": return "출입 상태 복구";
-    case "booth.save": return "부스 저장";
-    case "booth.map.save": return "부스 지도 저장";
-    case "booth.map.publish": return "부스 지도 게시";
-    case "display.set": return "전광판 출력 변경";
-    case "screen.create": return "독립 스크린 추가";
-    case "screen.update": return "독립 스크린 이름 변경";
-    case "screen.delete": return "독립 스크린 삭제";
-    case "screen.reissue": return "독립 스크린 주소 재발급";
-    case "screen.revoke": return "독립 스크린 접근 해제";
-    case "screen.content.set": return "독립 스크린 화면 변경";
-    case "screen.publicFields": return "독립 스크린 공개 정보 변경";
-    case "draw.program.save": return "럭키드로우 저장";
-    case "draw.spin.start": return "추첨 회전 시작";
-    case "draw.spin.cancel": return "추첨 회전 취소";
-    case "draw.reveal.next": return "다음 칸 공개";
-    case "draw.reveal.all": return "모두 공개";
-    case "live.style.save": return "화면 꾸미기 저장";
-    case "live.run.save": return "라이브 진행 저장";
-    default: break;
-  }
+  const known = commandName(command);
+  if (known) return known;
   if (path.indexOf("/invitations") >= 0) return "초대 관련 요청";
   if (path.indexOf("/members") >= 0) return "권한 변경";
   if (path.indexOf("/auth/organizations") >= 0 && path.indexOf("/members") < 0) return "조직 등록";
@@ -349,7 +275,7 @@ export function OrganizationContextNotice({ confirmLeave }: { confirmLeave?: () 
         // its drafts, and the lock). This button never exits while
         // anything is pending.
         if (confirmLeave && !confirmLeave()) return;
-        if (!window.confirm(`${original.organizationName}에서 역할이 ${roleLabel(String(membership.role))}로 바뀌었습니다. 미확인 요청을 같은 요청으로 먼저 확인해야 하며, 복구해도 현재 화면은 유지되고 이동하지 않습니다. 계속할까요?`)) return;
+        if (!window.confirm(`${original.organizationName}에서 역할이 ${roleLabel(String(membership.role))}${roParticle(roleLabel(String(membership.role)))} 바뀌었습니다. 미확인 요청을 같은 요청으로 먼저 확인해야 하며, 복구해도 현재 화면은 유지되고 이동하지 않습니다. 계속할까요?`)) return;
       }
       await selectOrganization({ organizationId: original.organizationId, organizationName: original.organizationName,
         commandId: commandId(), mode: "restore", expectedContextVersion: data.contextVersion });
@@ -376,7 +302,7 @@ export function OrganizationContextNotice({ confirmLeave }: { confirmLeave?: () 
       if (result.settled) {
         const text = result.status === 200
           ? target?.command === "screen.create" || target?.command === "screen.reissue"
-            ? "요청이 처리된 것을 확인했습니다. 주소는 다시 볼 수 없습니다. 대형 화면 → 독립 스크린에서 해당 스크린 주소를 재발급하세요(재발급이었다면 기존 주소는 이미 해제됨)."
+            ? "요청이 처리된 것을 확인했습니다. TV에 화면이 나오지 않으면 「어느 화면에 띄울까요?」에서 그 TV를 다시 연결하세요."
             : "요청이 처리된 것을 확인했습니다."
           : "서버가 요청을 처리하지 않았음을 확인했습니다. 미확인 목록에서 제외합니다.";
         setCheckResults((prev) => {
@@ -514,6 +440,9 @@ export function OrganizationContextNotice({ confirmLeave }: { confirmLeave?: () 
     void selectOrganization({ organizationId: observed.organizationId, organizationName: observed.organizationName,
       commandId: commandId(), mode: "switch", expectedContextVersion: observed.contextVersion });
   }
+  // 화면을 내려 보던 중이어도 왜 잠겼는지와 되돌리는 버튼이 보이게 한다.
+  const region = useRef<HTMLElement>(null);
+  useEffect(() => { if (context.changed) region.current?.scrollIntoView({ block: "nearest" }); }, [context.changed]);
   // All hooks above run unconditionally. Past this point the warning region
   // renders ONLY while drifted: a recovered view shows plain selection
   // status (retry/notice) with no false context alarm, and a fully clean
@@ -522,10 +451,10 @@ export function OrganizationContextNotice({ confirmLeave }: { confirmLeave?: () 
     if (!selection.attempt && !selection.uncertain && !selection.error && !selection.notice) return null;
     return <div className={styles.plain}><SelectionStatus /></div>;
   }
-  return <section className={styles.notice} role="region" aria-label="작업 중인 조직 변경">
+  return <section ref={region} className={styles.notice} role="region" aria-label="작업 중인 조직 변경">
     <h2>작업 중인 조직이 바뀌었습니다</h2>
     <p>이 화면의 작업 조직: <strong>{original?.organizationName || "확인 필요"}</strong>. 입력과 미확인 요청은 그대로 두고 쓰기를 잠갔습니다.</p>
-    <p>{roleChanged ? `이 조직의 역할이 ${roleLabel(observed!.role)}로 바뀌었습니다. 변경된 역할의 홈에서 계속해야 합니다.` : observed && observed.organizationId !== original?.organizationId ? `다른 탭에서 선택한 조직: ${observed.organizationName}.` : "현재 소속과 접속 상태를 다시 확인하세요."} 원래 조직의 요청을 다른 조직으로 보내지 않습니다.</p>
+    <p>{roleChanged ? `이 조직의 역할이 ${roleLabel(observed!.role)}${roParticle(roleLabel(observed!.role))} 바뀌었습니다. 변경된 역할의 홈에서 계속해야 합니다.` : observed && observed.organizationId !== original?.organizationId ? `다른 탭에서 선택한 조직: ${observed.organizationName}.` : "현재 소속과 접속 상태를 다시 확인하세요."} 원래 조직의 요청을 다른 조직으로 보내지 않습니다.</p>
     <div className={styles.actions}>
       {original && !selection.attempt ? <ProductButton type="button" variant="primary" disabled={busy} onClick={() => void restore()}>{checkingRestore ? "소속 확인 중…" : roleChanged ? (hasPendingSameOrg ? "미확인 요청 복구 연결" : "변경된 역할의 홈으로 이동") : `${original.organizationName}에 다시 연결`}</ProductButton> : null}
       {canGoNew ? <ProductButton type="button" variant="secondary" disabled={busy || selection.uncertain || context.uncertainWrites > 0} onClick={goToObserved}>{observed?.organizationName}의 홈으로 이동</ProductButton> : null}

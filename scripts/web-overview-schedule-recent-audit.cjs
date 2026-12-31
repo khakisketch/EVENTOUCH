@@ -1,241 +1,197 @@
 'use strict';
 
-// 개요의 「일정」과 「최근 출입」(docs/design-decisions.md V19·V20, V3.3 2026-12-02), real browser, real build.
-// 날짜 칩(4개 이하) + 짧은 시간순 목록 + 다음 한 행 강조, 현재 띠·진행 중 표시는 선택 날짜가 오늘일 때만, 「시간표」 버튼이
-// 기존 시간 막대(오늘) 또는 날짜별 목록(오늘이 아닌 날)을 연다. 선택 날짜는 새로고침 뒤에도 유지된다.
-// 관리자 보기에는 「최근 출입」이 없고(출입 읽기 실패는 누적 입장 카드의 「확인 불가」), 배정 데스크 보기만 「배정 데스크 최근 출입」을 유지한다.
+// 행사 홈의 「일정」과 「누적 입장」. 오늘 일정이 있으면 오늘, 없으면 다가오는 날, 그것도 없으면 마지막 날을 보인다. 지금 하는 것은 「진행 중」이고,
+// 켜 둔 채로도 시간이 지나면 「끝남」이 된다. 출입 기록이나 명단을 읽지 못하면 0명이라 하지 않고 「확인 불가」라고 한다.
+// 스태프 계정에는 행사 전체의 숫자 대신 일하는 자리로 가는 버튼 하나만 있다.
 const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
 const path = require('node:path');
+const { source: axeSource } = require('axe-core');
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
-const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
+const { atStep, closeStep } = require('./ui-journey-helpers.cjs');
+const { startAuditFixture, cookieForContext, dayFromToday } = require('./audit-fixture.cjs');
 
 const pad = (n) => String(n).padStart(2, '0');
-const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const ymd = (at) => `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}`;
+const after = (day, days) => { const at = new Date(`${day}T00:00:00`); at.setDate(at.getDate() + days); return ymd(at); };
+const named = (day) => { const at = new Date(`${day}T00:00:00`); return `${at.getMonth() + 1}월 ${at.getDate()}일 (${'일월화수목금토'[at.getDay()]})`; };
 
 async function main() {
   if (!process.env.EVENTOUCH_CAPTURE_ROOT) throw new Error('Set a private EVENTOUCH_CAPTURE_ROOT');
-  const out = prepareCaptureDir(path.join(process.env.EVENTOUCH_CAPTURE_ROOT, 'overview-schedule-recent'));
+  const out = prepareCaptureDir(path.join(process.env.EVENTOUCH_CAPTURE_ROOT, 'overview-schedule'));
   process.env.TMPDIR = ensureRunTmpDir(out);
-  const f = await startAuditFixture();
+  const f = await startAuditFixture({ eventDate: dayFromToday(60) });
   let browser;
   const db = f.harness.database;
+  const workspace = async () => (await db.query('SELECT payload FROM event_workspaces WHERE event_id=$1', [f.eventId])).rows[0].payload;
+  const writeWorkspace = (value) => db.query('UPDATE event_workspaces SET payload=$2::jsonb, revision=revision+1 WHERE event_id=$1', [f.eventId, JSON.stringify(value)]);
+  const setStage = (stage) => db.query("UPDATE events SET payload=jsonb_set(payload,'{stage}',to_jsonb($2::text)), revision=revision+1 WHERE id=$1", [f.eventId, stage]);
   const command = async (name, payload) => {
-    const response = await f.helpers.requestJson(f.harness.baseUrl, `/api/events/${f.eventId}/commands`, {
-      method: 'POST', cookie: f.manager.cookie, body: { commandId: randomUUID(), command: name, payload },
-    });
+    const response = await f.helpers.requestJson(f.harness.baseUrl, `/api/events/${f.eventId}/commands`, { method: 'POST', cookie: f.manager.cookie, body: { commandId: randomUUID(), command: name, payload } });
     assert.ok(response.status < 300, `${name}: ${response.status} ${JSON.stringify(response.json)}`);
   };
-  const workspace = async () => (await db.query('SELECT payload FROM event_workspaces WHERE event_id=$1', [f.eventId])).rows[0].payload;
-  const writeWorkspace = async (value) => db.query('UPDATE event_workspaces SET payload=$2::jsonb, revision=revision+1 WHERE event_id=$1', [f.eventId, JSON.stringify(value)]);
+  /** 일정을 이것만 남긴다: [날짜, 시작, 끝, 이름, 장소]. 시각이 빈 것은 예전 자료에만 있어 저장한 뒤에 지운다. */
+  const setDays = async (list) => {
+    const clean = await workspace(); clean.program = []; await writeWorkspace(clean);
+    for (const [date, start, end, title, place = ''] of list) await command('program.save', { title, date, start: start || '15:00', end: end || '16:00', place, published: true });
+    const seeded = await workspace();
+    for (const [, start, , title] of list) if (!start) for (const words of [seeded.program.find((item) => item.title === title)].flatMap((item) => [item, item.draft ?? {}])) Object.assign(words, { start: '', end: '' });
+    await writeWorkspace(seeded);
+  };
   try {
     browser = await launchBrowser();
-    const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'ko-KR', reducedMotion: 'reduce' });
-    await context.addCookies([{ ...cookieForContext(f, 'manager'), url: f.baseUrl }]);
-    const page = await context.newPage();
-    // 「오늘」 시나리오가 자정 근처에서 날짜를 넘기지 않게 브라우저 시계를 오늘 낮 12시로 고정한다(서버·데이터는 그대로).
-    const noon = new Date(); noon.setHours(12, 0, 0, 0);
-    await page.clock.setFixedTime(noon);
     const errors = [];
-    page.on('pageerror', (error) => errors.push(error.message));
-    let checksUnavailable = false;
-    await page.route('**/api/events/*/bootstrap**', async (route) => {
+    // 자정 근처에 돌려도 날짜가 넘어가지 않게 브라우저 시계를 오늘 낮 12시로 고정한다(서버와 자료는 그대로). 홈이 시계를 보는 간격만 줄인다.
+    const noon = new Date(); noon.setHours(12, 0, 0, 0);
+    const today = ymd(noon);
+    const start = async (who, size) => {
+      const context = await browser.newContext({ viewport: size, locale: 'ko-KR', reducedMotion: 'reduce' });
+      await context.addCookies([{ ...cookieForContext(f, who), url: f.baseUrl }]);
+      const page = await context.newPage(); page.setDefaultTimeout(15000);
+      await page.clock.setFixedTime(noon);
+      // 고정한 시계가 타이머도 바꿔 두므로 간격은 그 뒤에 줄인다.
+      await context.addInitScript(() => {
+        const original = window.setInterval.bind(window);
+        window.setInterval = (handler, delay, ...args) => original(handler, delay === 30000 ? 500 : delay, ...args);
+      });
+      page.on('pageerror', (error) => errors.push(`${who}: ${error.message}`));
+      return page;
+    };
+    const page = await start('manager', { width: 1440, height: 900 });
+    const unreadable = new Set();
+    await page.route(/\/api\/events\/[^/]+\/bootstrap(\?.*)?$/, async (route) => {
+      if (!unreadable.size) return route.continue();
       const response = await route.fetch(); const body = await response.json();
       const ws = body.state?.workspaces?.[f.eventId];
-      if (checksUnavailable && ws) ws.reportSourceAvailability = { ...(ws.reportSourceAvailability || {}), checks: false };
+      if (ws) for (const part of unreadable) ws.reportSourceAvailability = { ...ws.reportSourceAvailability, [part]: false };
       await route.fulfill({ response, json: body });
     });
-    const overview = `${f.baseUrl}/console/events/${f.eventId}`;
-    const schedule = page.locator(':is(section,[role=region])[aria-labelledby="event-runbook-heading"]');
-    const open = async (width = 1440, height = 900) => {
-      await page.setViewportSize({ width, height });
-      await page.goto(overview);
-      await schedule.waitFor();
-      await page.waitForTimeout(500);
-      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false, `no horizontal overflow at ${width}`);
+    const home = `${f.baseUrl}/console/events/${f.eventId}`;
+    const day = page.locator('section[aria-labelledby="home-day"]');
+    const tasks = page.locator('section[aria-labelledby="home-tasks"]');
+    const entry = page.locator('section[aria-labelledby="home-entry"]');
+    const open = async () => { await page.goto(home); await day.waitFor(); };
+    const title = async (words) => assert.equal((await day.getByRole('heading', { level: 2 }).innerText()).trim(), words);
+    /** 보이는 줄 그대로: [시각, 이름, 장소, 상태, 지금 줄인지]. */
+    const lines = () => day.locator('li').evaluateAll((items) => items.map((item) => [
+      item.querySelector('time').textContent.trim(), item.querySelector('b').textContent.trim(), item.querySelector('small')?.textContent.trim() ?? '',
+      item.lastElementChild.textContent.trim(), item.getAttribute('aria-current') === 'time',
+    ]));
+    const look = async (name) => {
+      for (const width of [1440, 390, 320]) {
+        await page.setViewportSize({ width, height: 900 });
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false, `${name}: no sideways scroll at ${width}`);
+        const small = await page.locator('[data-event-home] :is(a, button):visible').evaluateAll((items) => items.map((item) => [item.textContent.trim(), Math.round(item.getBoundingClientRect().height)]).filter(([, height]) => height < 44));
+        assert.deepEqual(small, [], `${name}: everything to press is at least 44px tall at ${width}`);
+        await page.screenshot({ path: path.join(out, `${name}-${width}.png`), fullPage: true });
+      }
+      await page.addScriptTag({ content: axeSource });
+      assert.deepEqual(await page.evaluate(async () => (await window.axe.run(document)).violations.filter((v) => ['serious', 'critical'].includes(v.impact)).map((v) => [v.id, v.nodes.map((n) => n.target)])), [], `${name}: axe`);
+      await page.setViewportSize({ width: 1440, height: 900 });
     };
 
-    // ---- 1) not today: event day with two programs, another day with one timed and one untimed ----
+    // 일정이 없으면 넣는 곳으로 보낸다.
+    await setDays([]);
+    await open();
+    await title('행사 일정');
+    await day.getByText('등록된 일정이 없습니다.', { exact: true }).waitFor();
+    await look('none');
+    await day.getByRole('link', { name: '일정 추가', exact: true }).click();
+    await page.waitForURL(/\/settings\?open=schedule$|\/settings$/);
+    await atStep(page, 'schedule');
+    await closeStep(page);
+
+    // 오늘 것이 없으면 다가오는 날: 날짜를 제목에 적고 모두 「예정」이다. 그다음 날 것은 섞지 않는다.
     const eventDay = (await db.query("SELECT payload->>'date' AS d FROM events WHERE id=$1", [f.eventId])).rows[0].d;
-    assert.ok(eventDay > ymd(noon), 'the fixture event is in the future');
-    const other = ymd(new Date(new Date(`${eventDay}T00:00:00`).getTime() + 86400000));
-    await command('program.save', { title: '개회 및 기조 발표', date: eventDay, start: '10:00', end: '11:00', place: '대강당', published: true });
-    await command('program.save', { title: '점심', date: eventDay, start: '12:00', end: '13:00', place: '', published: true });
-    await command('program.save', { title: '둘째 날 워크숍', date: other, start: '09:30', end: '10:30', place: '세미나실', published: true });
-    // The command refuses a program without times, so an untimed one is seeded in the workspace (older data can have them).
-    await command('program.save', { title: '시간 미정 행사', date: other, start: '15:00', end: '16:00', place: '로비', published: true });
-    const seeded = await workspace();
-    Object.assign(seeded.program.find((program) => program.title === '시간 미정 행사'), { start: '', end: '' });
-    await writeWorkspace(seeded);
-    const chips = () => schedule.locator('[role="radiogroup"] [role="radio"]');
-    const tableButton = () => schedule.locator('button[aria-pressed]');
-    const rowsOf = () => schedule.locator('ol[aria-label] > li');
-    const probeSchedule = () => schedule.evaluate((root) => {
-      const cs = (e) => getComputedStyle(e);
-      const link = [...root.querySelectorAll('a')].find((a) => a.textContent.includes('일정 관리'));
-      const lr = link.getBoundingClientRect();
-      const rows = [...root.querySelectorAll('ol[aria-label] > li')].map((li) => { const r = li.getBoundingClientRect(); return { text: li.innerText.replace(/\s+/g, ' ').trim(), next: li.hasAttribute('data-next'), status: li.dataset.status, h: Math.round(r.height) }; });
-      return {
-        chips: [...root.querySelectorAll('[role="radiogroup"] [role="radio"]')].map((b) => { const r = b.getBoundingClientRect(); return { text: b.innerText.replace(/\s+/g, ' ').trim(), pressed: b.getAttribute('aria-checked'), tab: b.getAttribute('tabindex'), h: Math.round(r.height) }; }),
-        rows, caption: root.querySelector('p[class*="caption"]')?.textContent.trim() ?? null, band: !!root.querySelector('p[class*="band"]'), hasTrack: !!root.querySelector('[data-track]'),
-        listHeads: [...root.querySelectorAll('h3')].map((h) => h.textContent.trim()), running: /진행 중/.test(root.innerText),
-        link: { href: link.getAttribute('href'), h: Math.round(lr.height), color: cs(link).color, deco: cs(link).textDecorationLine, text: link.textContent.trim() },
-        title: root.querySelector('h2').textContent,
-      };
-    });
-    for (const width of [1440, 390]) {
-      await open(width, width === 390 ? 844 : 900);
-      const probe = await probeSchedule();
-      assert.equal(probe.chips.length, 2, `a chip per program day @${width}`);
-      assert.ok(probe.chips.every((chip) => chip.h >= 44), 'chips keep the 44px target');
-      assert.match(probe.chips[0].text, new RegExp(`^${String(Number(eventDay.slice(5, 7))).padStart(2, '0')}\\.${eventDay.slice(8, 10)} `, 'u'));
-      assert.deepEqual(probe.chips.map((chip) => chip.pressed), ['true', 'false'], 'the next program day is picked');
-      assert.deepEqual(probe.chips.map((chip) => chip.tab), ['0', '-1'], 'roving tabindex: only the picked chip is a tab stop');
-      assert.equal(probe.hasTrack, false, 'a distant date draws no time bar in the list view');
-      assert.equal(probe.band || probe.running || probe.rows.some((row) => row.status === 'current'), false, 'no current band or 진행 중 mark on a day that is not today');
-      assert.equal(probe.caption, null, 'W22: date chips replace the duplicate date and D-day caption');
-      assert.equal(probe.rows.length, 2);
-      assert.match(probe.rows[0].text, /^10:00 – 11:00 개회 및 기조 발표 대강당 다음$/u);
-      assert.equal(probe.rows.filter((row) => row.next).length, 1, 'exactly one next row');
-      assert.equal(probe.rows[0].next, true);
-      assert.equal(probe.link.href, `/console/events/${f.eventId}/content/program`);
-      assert.equal(probe.link.text, '일정 관리›');
-      assert.ok(probe.link.h >= 44 && probe.link.deco === 'none', JSON.stringify(probe.link));
-      assert.equal(probe.link.color, 'rgb(142, 53, 31)', 'the link is brand text');
-      // the second day: its timed row, then the untimed one as a row of its own (never dropped)
-      await chips().nth(1).click();
-      const second = await probeSchedule();
-      assert.deepEqual(second.chips.map((chip) => chip.pressed), ['false', 'true']);
-      assert.equal(second.caption, null, 'W22: changing the date does not reintroduce the caption');
-      assert.equal(second.rows.length, 2);
-      assert.match(second.rows[1].text, /^시간 미정 시간 미정 행사 로비$/u);
-      assert.equal(second.rows.some((row) => row.next), false, 'the next mark belongs to the first upcoming program only');
-      // keyboard: ArrowLeft on the picked chip moves the pick (and the focus) to the first day
-      await chips().nth(1).focus();
-      await page.keyboard.press('ArrowLeft');
-      assert.equal(await chips().nth(0).getAttribute('aria-checked'), 'true');
-      assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('role')), 'radio', 'the focus follows the pick');
-      await chips().nth(1).click();
-      // 시간표 always draws bars (V19): even for days that are not today, one track per day, no now line, and no dated list
-      await tableButton().click();
-      const table = await probeSchedule();
-      assert.equal(table.chips.length, 0, 'the chips give way to the time view');
-      assert.equal(table.hasTrack, true, 'the 시간표 view draws bars for days that are not today');
-      assert.equal(table.listHeads.length, 0, 'no dated list in the bar view');
-      assert.equal(await schedule.locator('[data-track]').count(), 2, 'one bar track per program day');
-      assert.equal(await schedule.locator('[class*="now"]:not([class*="nowLine"])').count(), 0, 'no now line on days that are not today');
-      assert.match(await schedule.innerText(), /시간 미정 1개/u, 'the untimed program is told under the bars');
-      assert.equal(await tableButton().getAttribute('aria-pressed'), 'true');
-      await tableButton().click();
-      assert.equal((await probeSchedule()).chips.length, 2);
-      // a picked day survives a refresh
-      await chips().nth(1).click();
-      await page.getByRole('button', { name: '새로고침' }).first().click();
-      await page.waitForTimeout(800);
-      assert.equal(await chips().nth(1).getAttribute('aria-checked'), 'true', 'the picked day is kept after a refresh');
-      await page.screenshot({ path: path.join(out, `schedule-list-${width}.png`), fullPage: true });
-      console.log(`list@${width}`, JSON.stringify({ chips: probe.chips, rows: probe.rows, caption: probe.caption, link: probe.link }));
-    }
+    assert.ok(eventDay > after(today, 1), 'the fixture event is in the future');
+    await setDays([
+      [after(eventDay, 1), '09:30', '10:30', '둘째 날 워크숍', '세미나실'], [eventDay, '12:00', '13:00', '점심'], [eventDay, '10:00', '11:00', '개회 및 기조 발표', '대강당'],
+      [eventDay, '', '', '시간 미정 행사', '로비'], [after(today, -1), '10:00', '11:00', '어제 준비 모임'],
+    ]);
+    await open();
+    await title(`${named(eventDay)} 일정`);
+    const ahead = await lines();
+    assert.deepEqual(ahead.filter(([time]) => time !== '미정'), [['10:00', '개회 및 기조 발표', '대강당', '예정', false], ['12:00', '점심', '', '예정', false]]);
+    assert.deepEqual(ahead.filter(([time]) => time === '미정'), [['미정', '시간 미정 행사', '로비', '예정', false]]);
+    assert.equal(await day.getByRole('link').count(), 0, 'a short day needs no link');
+    await look('future');
 
-    // ---- 2) today: one chip, the current band, the running mark; 시간표 opens the bar with its now line ----
-    const today = ymd(noon);
-    await db.query("UPDATE events SET payload=jsonb_set(payload,'{date}',to_jsonb($2::text)), revision=revision+1 WHERE id=$1", [f.eventId, today]);
-    const at = (minutes) => { const d = new Date(noon.getTime() + minutes * 60000); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
-    const ws = await workspace(); ws.program = [];
-    await writeWorkspace(ws);
-    await command('program.save', { title: '지금 진행', date: today, start: at(-20), end: at(25), place: '본관', published: true });
-    await command('program.save', { title: '이어지는 세션', date: today, start: at(60), end: at(100), place: '별관', published: true });
-    for (const width of [1440, 390]) {
-      await open(width, width === 390 ? 844 : 900);
-      const probe = await probeSchedule();
-      assert.equal(probe.title, '오늘의 일정');
-      assert.equal(probe.chips.length, 1); assert.match(probe.chips[0].text, /오늘$/u);
-      assert.equal(probe.band, true, 'the current band is drawn today');
-      assert.equal(probe.rows[0].status, 'current'); assert.match(probe.rows[0].text, /지금 진행 본관 · 25분 남음 진행 중$/u);
-      assert.equal(probe.rows[1].next, true);
-      assert.equal(probe.hasTrack, false, 'the short list is the default view');
-      await tableButton().click();
-      const bar = await schedule.evaluate((root) => ({ track: !!root.querySelector('[data-track]'), now: !!root.querySelector('[class*="now"]:not([class*="nowLine"])') }));
-      assert.equal(bar.track, true, `the 시간표 view keeps the time bar @${width}`);
-      assert.ok(bar.now, 'the now line is drawn today');
-      await page.screenshot({ path: path.join(out, `schedule-today-${width}.png`), fullPage: true });
-      console.log(`today@${width}`, JSON.stringify({ probe, bar }));
-    }
+    // 오늘: 끝난 것, 하고 있는 것, 남은 것. 새로 읽지 않아도 시간이 지나면 바뀐다.
+    await setDays([
+      [today, '09:00', '10:00', '참가 등록', '로비'], [today, '11:30', '12:30', '점심'], [today, '14:00', '15:00', '발표', '대강당'], [eventDay, '10:00', '11:00', '다른 날 행사'],
+    ]);
+    await open();
+    await title('오늘의 일정');
+    assert.deepEqual(await lines(), [['09:00', '참가 등록', '로비', '끝남', false], ['11:30', '점심', '', '진행 중', true], ['14:00', '발표', '대강당', '예정', false]]);
+    await look('today');
+    let reads = 0;
+    page.on('request', (request) => { if (/\/bootstrap(\?.*)?$/.test(request.url()) && !request.url().includes('messageAttentionSummary')) reads += 1; });
+    await page.clock.setFixedTime(new Date(noon.getTime() + 40 * 60_000));
+    await day.locator('li').nth(1).getByText('끝남', { exact: true }).waitFor();
+    assert.deepEqual((await lines()).map((line) => [line[3], line[4]]), [['끝남', false], ['끝남', false], ['예정', false]]);
+    assert.equal(reads, 0, 'the home follows the clock without reading the event again');
+    await page.clock.setFixedTime(noon);
 
-    // ---- 3) the manager overview lists no recent entries; an unreadable read shows on the entry card, not as an empty list ----
-    const withCheck = await workspace();
-    const person = withCheck.participants.find((p) => p.status === 'APPROVED');
-    withCheck.checks = [{ id: 'audit-check-1', name: person.name, action: 'IN', at: new Date().toISOString(), deskId: (withCheck.desks || [])[0]?.id || '', participantId: person.id }];
-    await writeWorkspace(withCheck);
-    for (const checks of [[], withCheck.checks]) {
-      withCheck.checks = checks; await writeWorkspace(withCheck);
-      for (const width of [1440, 390]) {
-        await open(width, width === 390 ? 844 : 900);
-        assert.equal(await page.locator('#event-recent-heading').count(), 0, `no recent-entries block for managers (${checks.length} record) @${width}`);
-        assert.equal(await page.getByText('최근 출입', { exact: true }).count(), 0);
-        assert.equal(await page.getByText('아직 기록이 없습니다').count(), 0);
-      }
-    }
-    checksUnavailable = true;
-    await open(1440);
-    await page.getByText('확인 불가', { exact: true }).first().waitFor();
-    assert.equal(await page.getByText('아직 기록이 없습니다').count(), 0, 'unreadable records never read as empty');
-    await page.screenshot({ path: path.join(out, 'entry-card-unreadable-1440.png'), fullPage: true });
-    checksUnavailable = false;
+    // 많으면 지금 있는 자리부터 여섯 줄이고, 나머지는 한 번 눌러 모두 본다. 이름이 길어도 줄이 깨지지 않는다.
+    const long = '아주 긴 이름의 일정도 휴대폰에서 글자가 하나씩 떨어지지 않고 줄을 바꾸어 끝까지 보입니다';
+    await setDays([['07:00', '07:30'], ['08:00', '08:30'], ['09:00', '09:30'], ['10:00', '10:30'], ['11:45', '12:15'], ['13:00', '13:30'], ['14:00', '14:30'], ['15:00', '15:30'], ['16:00', '16:30'], ['17:00', '17:30']]
+      .map(([from, to], index) => [today, from, to, index === 5 ? long : `${index + 1}번째 일정`, index % 2 ? '행사장 2층 대회의실' : '']));
+    await open();
+    await title('오늘의 일정');
+    assert.deepEqual((await lines()).map(([time, , , state]) => [time, state]), [['10:00', '끝남'], ['11:45', '진행 중'], ['13:00', '예정'], ['14:00', '예정'], ['15:00', '예정'], ['16:00', '예정']]);
+    await look('many');
+    await day.getByRole('link', { name: '일정 10개 모두 보기', exact: true }).click();
+    assert.equal(await (await atStep(page, 'schedule')).getByText('번째 일정', { exact: false }).count() >= 9, true, 'the whole list is one press away');
+    await closeStep(page);
 
-    // ---- 4) assigned-desk view without permission: title only, no 현장 관리 link (G5) ----
-    withCheck.checks = []; await writeWorkspace(withCheck);
-    const staffContext = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'ko-KR', reducedMotion: 'reduce' });
-    await staffContext.addCookies([{ name: 'etko_session', value: decodeURIComponent(f.staff.cookie.slice('etko_session='.length)), url: f.baseUrl }]);
-    const staffPage = await staffContext.newPage();
-    staffPage.on('pageerror', (error) => errors.push(`staff: ${error.message}`));
-    for (const width of [1440, 390]) {
-      await staffPage.setViewportSize({ width, height: 900 });
-      await staffPage.goto(overview);
-      await staffPage.locator('#event-recent-heading').waitFor();
-      const probe = await staffPage.evaluate(() => { const h = document.querySelector('#event-recent-heading'); const box = h.parentElement; return { title: h.textContent.trim(), text: box.innerText.replace(/\s+/g, ' ').trim(), links: box.querySelectorAll('a').length, h: Math.round(box.getBoundingClientRect().height), overflow: document.documentElement.scrollWidth > innerWidth + 1 }; });
-      assert.equal(probe.title, '배정 데스크 최근 출입');
-      assert.equal(probe.links, 0, 'no 현장 관리 link without permission');
-      assert.match(probe.text, /^배정 데스크 최근 출입 · 아직 기록이 없습니다 · 마지막 갱신 \d\d:\d\d$/u);
-      assert.equal(probe.overflow, false);
-      await staffPage.screenshot({ path: path.join(out, `recent-staff-${width}.png`), fullPage: true });
-      console.log(`recent-staff@${width}`, JSON.stringify(probe));
-    }
-    // ---- 5) a first record arriving by refresh swaps the thin line for the card: focus follows the button (assigned-desk view) ----
-    {
-      const staffWs = await workspace();
-      await staffPage.setViewportSize({ width: 390, height: 900 });
-      await staffPage.goto(overview);
-      await staffPage.locator('#event-recent-heading').waitFor();
-      assert.equal(await staffPage.locator('#event-recent-refresh').count(), 1);
-      const desk = (staffWs.desks || [])[0];
-      const person = staffWs.participants.find((p) => p.status === 'APPROVED');
-      staffWs.checks = [{ id: 'audit-check-2', name: person.name, action: 'IN', at: new Date().toISOString(), deskId: desk ? desk.id : '', participantId: person.id }];
-      await writeWorkspace(staffWs);
-      await staffPage.locator('#event-recent-refresh').click();
-      await staffPage.locator('#event-recent-heading ~ * li, [class*="regionRecent"] li').first().waitFor({ timeout: 10000 });
-      const focused = await staffPage.evaluate(() => document.activeElement && document.activeElement.id);
-      assert.equal(focused, 'event-recent-refresh', 'focus moves to the new refresh button instead of the body');
-      console.log('focus handoff', focused);
-      staffWs.checks = []; await writeWorkspace(staffWs);
-    }
+    // 읽지 못한 것을 0명이나 「없습니다」로 말하지 않는다.
+    unreadable.add('checks');
+    await open();
+    await entry.getByText('확인 불가', { exact: true }).waitFor();
+    await entry.getByText('출입 기록을 읽지 못했습니다. 새로고침해도 그대로면 조직 관리자에게 알려 주세요.', { exact: true }).waitFor();
+    assert.equal(await entry.getByRole('progressbar').count(), 0, 'no bar is drawn for entries that could not be read');
+    await page.getByRole('list', { name: '참가자', exact: true }).getByRole('link', { name: /^참가 확정\s*8명/u }).waitFor();
+    await look('entries-unreadable');
+    unreadable.add('participants');
+    await open();
+    assert.equal(await page.getByRole('list', { name: '참가자', exact: true }).getByText('확인 불가', { exact: true }).count(), 4);
+    await tasks.getByText(/^읽지 못한 자료가 있어 할 일이/u).waitFor();
+    assert.equal(await tasks.getByText('지금 할 일이 없습니다.', { exact: true }).count(), 0);
+    unreadable.clear();
 
-    // ---- 6) ended and archived managers: the close status card stays and there is no recent-entries block at all ----
-    for (const stage of ['ENDED', 'ARCHIVED']) {
-      await db.query("UPDATE events SET payload=jsonb_set(payload,'{stage}',to_jsonb($2::text)), revision=revision+1 WHERE id=$1", [f.eventId, stage]);
-      for (const width of [1440, 390]) {
-        await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
-        await page.goto(overview);
-        await page.locator('[aria-labelledby="event-close-status-heading"]').waitFor();
-        await page.waitForTimeout(500);
-        assert.equal(await page.locator('#event-recent-heading').count(), 0, `${stage}@${width}: no recent-entries block for managers`);
-        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
-        await page.screenshot({ path: path.join(out, `done-${stage.toLowerCase()}-${width}.png`), fullPage: true });
-      }
-    }
+    // 스태프는 행사 전체의 숫자를 받지 않는다.
+    const staff = await start('staff', { width: 390, height: 844 });
+    await staff.goto(home);
+    await staff.getByText('입장·퇴장에서 참가자를 맞이하세요', { exact: true }).waitFor();
+    await staff.getByText('행사 전체 숫자는 행사 운영자에게만 보입니다.', { exact: true }).waitFor();
+    assert.equal(await staff.locator('[data-event-home]').count(), 0);
+    assert.equal(await staff.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
+    await staff.screenshot({ path: path.join(out, 'staff-390.png'), fullPage: true });
+    const work = staff.locator('main').getByRole('link', { name: '입장·퇴장 열기', exact: true });
+    assert.equal(await work.count(), 1);
+    await work.click();
+    await staff.waitForURL((url) => url.pathname.endsWith('/operations'));
+    await staff.context().close();
+
+    // 끝난 행사: 마지막 날의 일정이 「끝남」으로 남고, 다음 일은 결과 보고서다. 보관하면 할 일도 없다.
+    await setDays([[after(today, -3), '10:00', '11:00', '첫째 날'], [after(today, -2), '10:00', '11:00', '둘째 날']]);
+    await setStage('ENDED');
+    await open();
+    await title(`${named(after(today, -2))} 일정`);
+    assert.deepEqual(await lines(), [['10:00', '둘째 날', '', '끝남', false]]);
+    await entry.getByRole('link', { name: '결과 보고서 보기', exact: true }).waitFor();
+    assert.equal(await entry.getByRole('link', { name: '입장·퇴장 열기', exact: true }).count(), 0);
+    await look('ended');
+    await setStage('ARCHIVED');
+    await open();
+    await page.getByText('보관한 행사라 볼 수만 있습니다.', { exact: true }).waitFor();
+    assert.equal(await tasks.count(), 0, 'an archived event asks for nothing');
+    await title(`${named(after(today, -2))} 일정`);
+
     assert.deepEqual(errors, []);
-    console.log('Overview schedule and recent entries: chips + short list, 시간표 view, no manager recent block, desk variant without link');
+    await page.context().unrouteAll({ behavior: 'ignoreErrors' });
+    console.log('Home schedule: the right day, the running clock, long lists, honest gaps, staff and finished events passed');
   } finally { if (browser) await browser.close(); await f.close(); }
 }
 main().catch((error) => { console.error(error); process.exitCode = 1; });

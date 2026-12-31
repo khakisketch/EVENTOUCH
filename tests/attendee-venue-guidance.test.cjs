@@ -17,10 +17,10 @@ const addressCopy = loadComponent('../event/[slug]/AddressCopyButton');
 const tabTicketChoice = loadComponent('../event/[slug]/TabTicketChoice');
 // Reopened 2026-11-20: the guide draws its sections with the shared Guide* components (the console phone uses the same ones).
 const guideSection = loadComponent('../event/[slug]/GuideSection');
-const guideNoticeList = loadComponent('../event/[slug]/GuideNoticeList');
 const guideVenueCard = loadComponent('../event/[slug]/GuideVenueCard');
 // Reopened 2026-12-16 (AD2): the venue now opens from the place row's fold; its #public-venue opener runs for real (it draws a hidden marker).
 const openOnHash = loadComponent('../event/[slug]/OpenOnHash');
+const contactText = loadComponent('../event/[slug]/ui/ContactText');
 const attendeeHome = require('../apps/web/lib/attendee-home.ts');
 const jsonGuards = require('../apps/web/lib/json-guards.ts');
 // The surface colors are not what these tests are about; the real helper is covered by the home layout tests.
@@ -40,7 +40,7 @@ const homeSurface = { homeSurfaceStyle: (style) => ({ '--home-background-color':
 // Class-name stubs for CSS modules: every key reads as its own name.
 const cssModule = () => ({ __esModule: true, default: new Proxy({}, { get: (_, key) => String(key) }) });
 
-async function renderVenue(venue, published, features = ['venue'], program = [], extra = {}) {
+async function renderVenue(venue, published, features = ['venue'], program = [], extra = {}, searchParams = undefined) {
   const source = fs.readFileSync(path.join(web, 'app/event/[slug]/page.tsx'), 'utf8');
   const code = ts.transpileModule(source, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true },
@@ -68,8 +68,7 @@ async function renderVenue(venue, published, features = ['venue'], program = [],
       if (id === '../../../lib/attendee-home') return attendeeHome;
       if (id === '../../../lib/home-surface') return homeSurface;
       if (id === '../../ui/ProductLink') return { __esModule: true, default: ({ children, ...props }) => jsx.jsx('a', { ...props, children }) };
-      if (id === './home/HomeHero') return { __esModule: true, default: ({ eventName, subtitle }) => jsx.jsxs('section', { children: [jsx.jsx('h1', { children: eventName }), subtitle ? jsx.jsx('p', { children: subtitle }) : null] }) };
-      if (id === './home/home.module.css' || id === './home/home-layouts.module.css') return cssModule();
+      if (id === './ui/AttendeeTopBar') return { __esModule: true, default: ({ title }) => jsx.jsx('h1', { children: title }) };
       if (id === './GuideIcon') return { __esModule: true, default: () => null };
       if (id === '../../../lib/public-event-date') return require('../apps/web/lib/public-event-date.ts');
       if (id === './PublicProgramSchedule') return schedule;
@@ -89,15 +88,15 @@ async function renderVenue(venue, published, features = ['venue'], program = [],
       if (id === '../../../lib/json-guards') return jsonGuards;
       if (id === './event-theme') return { readAttendeeTheme: (_slug, workspace) => ({ homeStyle: attendeeHome.normalizeHomeStyle(workspace?.pageExperience?.published?.homeStyle), keyvisual: null, defaultHomeBanner: 'legacy', accent: null }) };
       if (id === './GuideSection') return { __esModule: true, default: guideSection };
-      if (id === './GuideNoticeList') return { __esModule: true, default: guideNoticeList };
       // Behaviour is covered by web-guide-auto-refresh; it draws nothing.
       if (id === './GuideAutoRefresh') return { __esModule: true, default: () => null };
       if (id === './GuideVenueCard') return { __esModule: true, default: guideVenueCard };
       if (id === './OpenOnHash') return { __esModule: true, default: openOnHash };
+      if (id === './ui/ContactText') return { __esModule: true, default: contactText };
       throw new Error(`Unexpected dependency: ${id}`);
     },
   });
-  return renderToStaticMarkup(await exports.default({ params: Promise.resolve({ slug: 'fixture' }) }));
+  return renderToStaticMarkup(await exports.default({ params: Promise.resolve({ slug: 'fixture' }), ...(searchParams ? { searchParams: Promise.resolve(searchParams) } : {}) }));
 }
 
 test('venue description alone renders as escaped, multiline guidance when venue is shown', async () => {
@@ -138,7 +137,10 @@ test('ticket recovery never shows an older API contact without the venue feature
 test('an empty or non-string venue description does not invent a section', async () => {
   for (const description of ['', null, { text: 'not text' }]) {
     const html = await renderVenue({ description }, { showVenue: true });
-    assert.doesNotMatch(html, /id="public-venue"/);
+    assert.doesNotMatch(html, /<details id="public-venue"/);
+    assert.doesNotMatch(html, /행사장 정보 준비 중|id="public-venue"/, 'a visitor who did not come from the home row sees nothing (as before)');
+    const fromHome = await renderVenue({ description }, { showVenue: true }, ['venue'], [], {}, { from: 'home' });
+    assert.match(fromHome, /행사장 정보 준비 중/, 'the home\'s 행사장 정보 row lands on a line that says the place is being prepared');
   }
 });
 

@@ -1,16 +1,21 @@
-import { findSmsTextIssue } from "../../../../../../lib/sms-text-validation.cjs";
-import { hasValidScheduledInstant, isOverdueManualMessage, messageNeedsAttention } from "../../../../../../lib/message-attention";
-import type { CloseSnapshot } from "../../../../console-event-close";
-import type { ConsoleEventMeta } from "../../../../console-ui/ConsolePageHeader";
-import type { ConsoleStateReason } from "../../../../console-ui/ConsoleStatePanel";
-import type { StatusPillTone } from "../../../../console-ui/StatusPill";
-import type { AutoNotifyRules } from "../AutoNotifyPanel";
 
-// Provider MMS photo limit (JPEG). Photos above it are shrunk in the browser first.
+import { BASIC_TEMPLATES } from "../../../../../../lib/basic-templates.cjs";
+import { hasValidScheduledInstant, isOverdueManualMessage } from "../../../../../../lib/message-attention";
+import type { ConsoleStateReason } from "../../../../console-ui/ConsoleStatePanel";
+
+// Provider MMS photo limits (JPEG, https://solapi.com/guides/sms). Photos above them are shrunk in the browser first.
 const MMS_IMAGE_MAX_BYTES = 200000;
-// Approved 알림톡 templates are shown as cards while there are a few; a longer, data-driven list stays the native
-// select (UX-CONTRACT: a list that grows with data is never laid out as radios).
-const ALIMTALK_CARD_LIMIT = 6;
+const MMS_IMAGE_WITHIN = { width: 1500, height: 1440 };
+
+// 알림톡 아래의 링크 버튼. 주소는 서버가 만든다(server/alimtalk-buttons.js와 같은 값).
+type TemplateButton = { name: string; target: "TICKET" | "HOME" | "GUIDE" | "URL"; url?: string };
+const ALIMTALK_BUTTON_LIMIT = 5;
+const ALIMTALK_BUTTON_TARGETS: readonly { value: TemplateButton["target"]; label: string }[] = [
+  { value: "TICKET", label: "입장 QR 티켓" },
+  { value: "HOME", label: "참가자 홈" },
+  { value: "GUIDE", label: "행사 안내" },
+  { value: "URL", label: "직접 입력" },
+];
 
 type Template = {
   id: string;
@@ -18,19 +23,26 @@ type Template = {
   channel: string;
   body: string;
   solapiTemplateId: string;
-  // Optional one-line note on when to use it; shown on the compose cards.
+  // Optional one-line note on when to use it; shown under its name.
   description: string;
   archived: boolean;
   version: number;
+  /** Kakao category code used for the review request. */
+  category: string;
+  buttons: TemplateButton[];
+  /** Kakao review of an alimtalk template written here; null when none was requested. */
+  review: { status: string; reason: string; requestedAt: string; decidedAt: string } | null;
+  /** The approved template this one is a changed version of; it takes that one's place once Kakao approves it. */
+  replaces: string;
 };
 // notEntered: a confirmed-known "never came in" state from the bootstrap's
 // attendance fields (inside/everIn). Unknown or under-review presence is not
 // counted, so the 미입장 preset never guesses.
-type Participant = { id: string; name: string; company: string; group: string; phone: string; status: string; reviewVersion: string; ticketReview: string; notEntered: boolean };
+type Participant = { id: string; name: string; company: string; group: string; phone: string; status: string; reviewVersion: string; ticketReview: string; notEntered: boolean; entered: boolean };
 function recipientEligible(person: Participant): boolean {
   return person.status.toUpperCase() !== "CANCELLED" && person.ticketReview !== "cancelled";
 }
-type Delivery = { participantId: string; name: string; status: string; at: string; resultMatchUnconfirmed: boolean; genericProviderResult: string; manualProviderReview: string; snapshotPhone: string; reference: string | null };
+type Delivery = { participantId: string; name: string; status: string; at: string; resultMatchUnconfirmed: boolean; genericProviderResult: string; manualProviderReview: string; snapshotPhone: string; reference: string | null; error: string; statusCode: string };
 type Campaign = {
   id: string;
   title: string;
@@ -60,6 +72,9 @@ type Campaign = {
   ticketLinkProblemCount: number;
   ticketLinkProblemUnknown: boolean;
   alimtalkUnsupported: boolean;
+  /** 카카오 채널이 연결되지 않아 서버가 보내기 전에 멈췄다. */
+  alimtalkChannelMissing: boolean;
+  /** 업체에 넘기기 직전에 서버가 스스로 멈춘 이유(server/message-outbox.js). 없으면 빈 글자. */ stopReason: string;
   mmsUnsupported: boolean;
   personalizedTextTooLongCount: number;
   smsTextProblemCount: number;
@@ -75,135 +90,76 @@ type Campaign = {
   providerKind: string;
   imageFileId: string;
   imageName: string;
+  /** 보낼 때 채운 칸(장소, 준비물 …). */
+  variables: Record<string, string>;
+  /** 알림톡 버튼(보내기로 한 때의 것). */
+  buttons: TemplateButton[];
+  /** 발송 업체에 실제로 넘긴 때. 예약은 예약한 때(at)와 다르다. */
+  sentAt: string;
   deliveries: Delivery[];
 };
 type ReadyState = {
   kind: "ready";
-  closeSnapshot: CloseSnapshot;
   eventName: string;
   eventDate: string;
+  /** 문구의 「시간」「장소」 자리에 미리 채우는 것. */
+  eventMeta: { start: string; end: string; venue: string };
   stage: string;
-  eventMeta: ConsoleEventMeta;
   canManage: boolean;
   canWriteMessages: boolean;
-  canArchive: boolean;
-  integrations: { connected: boolean; sender: string; provider: string; orgIsolated: boolean };
+  integrations: OrgIntegrations;
   messageSchedule: MessageSchedule | null;
   participants: Participant[];
+  /** 럭키번호를 받은 사람. */
+  luckyHolders: readonly string[];
   templates: Template[];
   campaigns: Campaign[];
   autoNotify: AutoNotifyRules;
 };
 type RecipientChange = { id: string; name: string; currentName: string | null; identityPhone: string; reasons: string[]; beforeStatus: string | null; afterStatus: string | null; beforeGroup: string | null; afterGroup: string | null; beforePhone: string | null; afterPhone: string | null };
+/** 자동 안내 규칙 하나. issue = 보낼 수 없어 서버가 끈 까닭. */
+type AutoNotifyRule = { enabled: boolean; body: string; days: number; time: string; issue: string };
+type AutoNotifyRules = { confirmed: AutoNotifyRule | null; reminder: AutoNotifyRule | null };
 type ChangeDetails = { available: boolean; changes: RecipientChange[] };
 type MessageSchedule = { observedAt: string; autoConfigured: boolean; eligibleForAuto: boolean; workerStarted: boolean; lastAttemptAt: string; lastResult: string; blocked: Array<{ id: string; reason: string; missing: number }> };
 type WorkspaceState = { kind: "loading" } | { kind: "failed"; message: string; reason?: ConsoleStateReason } | ReadyState;
-type TemplateDraft = {
-  id: string;
-  name: string;
-  channel: string;
-  body: string;
-  solapiTemplateId: string;
-  description: string;
-  version?: number;
-};
-type TemplateAttempt = { eventId: string; id: string; command: "template.save" | "template.archive"; fingerprint: string; payload: Record<string, unknown>; draft: TemplateDraft; target?: Template };
-type CampaignDraft = {
-  title: string;
-  channel: string;
-  body: string;
-  scheduled: string;
-  scheduleMode: "MANUAL" | "AUTO";
-  simulate: boolean;
-  smsFallback: boolean;
-  imageFileId: string;
-  imageName: string;
-};
-type CommandResult = Record<string, unknown>;
-type ServerError = { message: string; field: string | null; index?: number };
-type CampaignFieldError = { message: string; field: string; index?: number };
-// In-place confirm for the compose submit: the validated payload snapshot
-// plus the exact summary the operator confirms. Immutable state references
-// bind that confirmation to the draft/selection the operator reviewed.
-type SendPending = {
-  eventId: string;
-  payload: Record<string, unknown>;
-  id: string;
-  summary: string;
-  confirmLabel: string;
-  reviewedDraft: CampaignDraft;
-  reviewedIds: string[];
-  reviewedTemplateId: string;
-  reviewedAttachmentRevision: number;
-  // The provider state and the schedule card the review was made under: a change of either makes it stale (결정 2, M4).
-  reviewedConnected: boolean;
-  reviewedScheduleChoice: "NOW" | "EVENT" | "DATE";
-  reviewedEventOffset: EventOffset;
-};
 type ProviderCheckAttempt = {
   eventId: string; id: string; name: string; uncertain: boolean;
   payload: { id: string; participantId: string; outcome: "ACCEPTED" | "NOT_ACCEPTED"; expectedSubmissionId: string | null };
 };
 
-function recipientVersionsMatch(pending: SendPending, people: Participant[]): boolean {
-  const versions = pending.payload.expectedRecipientVersions;
-  const current = new Map(people.filter(recipientEligible).map(person => [person.id, person.reviewVersion]));
-  return Array.isArray(versions) && pending.reviewedIds.every((id, index) => current.get(id) === versions[index]);
+// 메시지의 행사일은 서버도 이 모양으로 보낸다(koreanDate): "2026-06-13" → "2026년 6월 13일(토)".
+function koreanDate(value: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!match) return value;
+  const day = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
+  return `${Number(match[1])}년 ${Number(match[2])}월 ${Number(match[3])}일(${"일월화수목금토"[day.getUTCDay()]})`;
 }
-
-const EMPTY_TEMPLATE: TemplateDraft = {
-  id: "",
-  name: "",
-  channel: "SMS",
-  body: "",
-  solapiTemplateId: "",
-  description: "",
-};
-const EMPTY_CAMPAIGN: CampaignDraft = {
-  title: "",
-  channel: "SMS",
-  body: "",
-  scheduled: "",
-  scheduleMode: "MANUAL",
-  simulate: false,
-  smsFallback: true,
-  imageFileId: "",
-  imageName: "",
-};
-
-// Illustrative values never contain a real ticket bearer or recipient data.
-// Sending and SMS/LMS classification still use the server's real values.
-function previewMessageExample(body: string, eventName: string, eventDate: string): string {
-  const values: Record<string, string> = {
-    이름: "홍길동",
-    행사명: eventName || "행사명",
-    행사일: eventDate || "행사일",
-    티켓링크: "[개별 티켓 링크]",
-    럭키번호: "[배정된 번호]",
+// 행사 날짜를 쓰는 문구에만 행사 시간·장소를 미리 채운다. 프로그램 안내처럼 다른 시간을 적는 문구는 비워 둔다.
+function eventVariables(body: string, meta: { start?: string; end?: string; venue?: string }): Record<string, string> {
+  if (!body.includes("{{행사일}}")) return {};
+  return {
+    ...(meta.start && meta.end ? { 시간: `${meta.start} ~ ${meta.end}` } : {}),
+    ...(meta.venue ? { 장소: meta.venue.slice(0, 100) } : {}),
   };
-  return body.replace(/\{\{(이름|행사명|행사일|티켓링크|럭키번호)\}\}/g, (_match, key: string) => values[key]);
 }
 
-// Reopened 2026-11-23 (owner decision): one-screen checklist composer.
-// Audience presets come first (A), content can start from a purpose template
-// (B's purposes as a loader, not a separate screen), and the four zones sit
-// on one screen (C). Purpose templates are built-in starting text only: they
-// never send, never bind a server template, and every field stays editable.
-type AudiencePreset = "approved" | "not-entered" | "pending";
-type EventOffset = { days: number; time: string };
-type PurposeTemplate = { key: string; label: string; hint: string; body: string; audience: AudiencePreset | null; schedule: EventOffset | null };
-const PURPOSE_TEMPLATES: readonly PurposeTemplate[] = [
-  { key: "reminder", label: "전날 리마인드", hint: "참가 확정 · 행사 하루 전 18:00", audience: "approved", schedule: { days: 1, time: "18:00" },
-    body: "안녕하세요 {{이름}}님, 내일 {{행사명}}에서 뵙겠습니다.\n일시: {{행사일}}\n입장할 때 아래 티켓의 QR을 보여 주세요.\n{{티켓링크}}" },
-  { key: "entry", label: "입장 안내", hint: "확정자 중 미입장 · 지금", audience: "not-entered", schedule: null,
-    body: "{{이름}}님, {{행사명}} 입장이 시작되었습니다.\n입구에서 아래 티켓의 QR을 보여 주세요.\n{{티켓링크}}" },
-  { key: "change", label: "일정·장소 변경", hint: "참가 확정 · 지금", audience: "approved", schedule: null,
-    body: "[{{행사명}}] 변경 안내\n{{이름}}님, 행사 정보가 바뀌어 알려 드립니다.\n- 변경 전: \n- 변경 후: \n문의: " },
-  { key: "winner", label: "당첨 안내", hint: "직접 고른 당첨자 · 지금", audience: null, schedule: null,
-    body: "{{이름}}님, 축하합니다! {{행사명}} 추첨에 당첨되었습니다.\n럭키 번호: {{럭키번호}}\n경품 수령처에서 티켓을 보여 주세요." },
-  { key: "thanks", label: "감사 인사", hint: "참가 확정 · 행사 다음 날 10:00", audience: "approved", schedule: { days: -1, time: "10:00" },
-    body: "{{이름}}님, {{행사명}}에 함께해 주셔서 감사합니다.\n다음 행사에서 다시 뵙겠습니다." },
+// 알림톡을 처음 만들 때 고르는 기본 문구(2026-12-23 소유자가 준 두 알림톡의 모양). 고른 뒤 모두 고칠 수 있다.
+type AlimtalkStarter = { key: string; name: string; hint: string; category: string; body: string; buttons: TemplateButton[] };
+const ALIMTALK_STARTERS: readonly AlimtalkStarter[] = [
+  { key: "guide", name: "행사 안내", hint: "일시·장소와 참여 플랫폼 버튼", category: "004001",
+    body: "{{이름}}님, 안녕하세요.\n{{행사명}}에 참가 신청해 주셔서 감사합니다.\n\n■ 행사 정보\n- 일시 : {{행사일}} {{시간}}\n- 장소 : {{장소}}\n- 주요 프로그램 : {{프로그램이름}}\n\n공지사항과 세부 안내는 아래 '참여 플랫폼' 버튼에서 확인해 주세요.\n\n* 행사 당일 등록데스크에서 모바일 티켓(개인 QR)을 보여 주시기 바랍니다.\n\n※ 이 메시지는 {{행사명}}에 참가 신청하신 분께 발송되었습니다.",
+    buttons: [{ name: "참여 플랫폼", target: "HOME" }] },
+  { key: "entry-qr", name: "입장 QR 안내", hint: "입장 QR코드·행사 안내 버튼", category: "004004",
+    body: "{{이름}}님께서 참가 신청하신 {{행사명}}의 입장용 QR코드가 발급되었습니다.\n\n아래 안내를 확인하시고 잊지 말고 참석해 주시기 바랍니다.\n\n[행사 개요]\n\n■ 행사명\n{{행사명}}\n\n■ 일시\n{{행사일}} {{시간}}\n\n■ 장소\n{{장소}}\n\n[행사 입장 안내]\n\n등록데스크에서 아래 '입장 QR코드'를 보여 주시고, 명찰을 받으신 후 입장해 주시기 바랍니다.\n\n본 알림톡은 신청하실 때 적은 전화번호로 발송됩니다. 번호가 잘못 적혀 본인이 아닌 분께 도착했다면 양해 부탁드리며, 메시지를 삭제해 주세요. 감사합니다.",
+    buttons: [{ name: "입장 QR코드", target: "TICKET" }, { name: "행사 안내", target: "GUIDE" }] },
 ];
+
+type EventOffset = { days: number; time: string };
+/** 기본 문구를 고르면 함께 정해지는 받을 사람과 때. 행사가 직접 만든 문구에는 없다. */
+function purposeOf(template: Template): { audience: "approved" | "not-entered" | null; schedule: EventOffset | null } | null {
+  return template.channel === "ALIMTALK" ? null : BASIC_TEMPLATES.find((item) => item.id === template.id) ?? null;
+}
 const EVENT_OFFSET_CHOICES = [
   { days: 3, label: "행사 3일 전" },
   { days: 2, label: "행사 2일 전" },
@@ -211,15 +167,6 @@ const EVENT_OFFSET_CHOICES = [
   { days: 0, label: "행사 당일" },
   { days: -1, label: "행사 다음 날" },
 ] as const;
-// Event-relative scheduling computes one Korea-time datetime-local value from
-// the event date. The server stores that absolute time plus the rule
-// (scheduleAnchor), so a later change to the event date moves the reservation
-// by the same rule, or cancels it when the new time has already passed.
-export function eventOffsetLabel(anchor: { days: number; time: string }): string {
-  const known = EVENT_OFFSET_CHOICES.find(choice => choice.days === anchor.days);
-  const day = known ? known.label : anchor.days > 0 ? `행사 ${anchor.days}일 전` : `행사 ${-anchor.days}일 후`;
-  return `${day} ${anchor.time}`;
-}
 export function eventRelativeSchedule(eventDate: string, offset: EventOffset): string {
   const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(eventDate);
   if (!match || !/^([01]\d|2[0-3]):[0-5]\d$/.test(offset.time)) return "";
@@ -230,26 +177,6 @@ export function eventRelativeSchedule(eventDate: string, offset: EventOffset): s
 function koreaToday(): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
 }
-// Records need a title; the operator no longer has to invent one. An empty
-// title becomes "<purpose or 안내 메시지> · M/D" (the send day, Korea time).
-export function autoCampaignTitle(purposeLabel: string, scheduled: string, today: string): string {
-  const day = /^\d{4}-(\d{2})-(\d{2})/.exec(scheduled || today);
-  return `${purposeLabel || "안내 메시지"}${day ? ` · ${Number(day[1])}/${Number(day[2])}` : ""}`;
-}
-
-const FIELD_LABELS: Record<string, string> = {
-  name: "템플릿 이름",
-  channel: "메시지 채널",
-  body: "메시지 내용",
-  solapiTemplateId: "공급사 승인 ID",
-  title: "발송 제목",
-  templateId: "승인된 알림톡 템플릿",
-  imageFileId: "첨부 이미지",
-  ids: "발송 대상",
-  scheduled: "예약 시각",
-  scheduleAnchor: "행사 기준 예약",
-};
-const ATTENTION_STATUSES = ["FAILED", "PARTIAL", "NEEDS_CONNECTION"];
 // The shared attention contract includes overdue reservations, unconfirmed
 // outcomes and server-reported blockers. Timezone-free dates are never due.
 function isOverdue(campaign: Campaign, now: number): boolean {
@@ -266,22 +193,6 @@ function isOverdue(campaign: Campaign, now: number): boolean {
     );
   }
 }
-function needsAttention(campaign: Campaign, now: number): boolean {
-  if (campaign.submissionUnconfirmed ||
-    (campaign.status === "SENDING" && campaign.deliveries.some(delivery => delivery.resultMatchUnconfirmed))) return true;
-  if (campaign.status === "SCHEDULED" && !hasValidScheduledInstant(campaign.scheduled)) return true;
-  try {
-    return messageNeedsAttention(campaign as unknown, now);
-  } catch {
-    return ATTENTION_STATUSES.includes(campaign.status) || isOverdue(campaign, now);
-  }
-}
-const RECIPIENT_STATUS_OPTIONS = [
-  { value: "APPROVED", label: "참가 확정" },
-  { value: "PENDING", label: "승인 대기" },
-  { value: "WAITLIST", label: "대기 명단" },
-  { value: "ALL", label: "전체" },
-];
 
 function asRecord(value: unknown): Record<string, unknown> | null {
   return typeof value === "object" && value !== null && !Array.isArray(value)
@@ -292,102 +203,18 @@ function asRecord(value: unknown): Record<string, unknown> | null {
 function text(value: unknown, fallback = ""): string {
   return typeof value === "string" ? value : fallback;
 }
-
-
-// V3.3 결정 2 (owner 2026-12-02): an unknown provider state reads as not connected (parseOrgIntegrations never reports an unknown shape as
-// connected). Without a connection an immediate real send is not offered; a mock record and a real reservation (run by hand, checked
-// again by the server when it runs) are.
-export function immediateRealSendBlocked(args: { connected: boolean; simulate: boolean; scheduled: boolean }): boolean {
-  return args.connected !== true && !args.simulate && !args.scheduled;
-}
-const IMMEDIATE_SEND_NEEDS_CONNECTION = "발송 연결이 없어 지금은 즉시 실제 발송을 할 수 없습니다. 모의 발송으로 기록하거나 예약 등록을 하세요. 예약은 직접 실행이 기본이며, 실행 시점에 서버가 연결을 다시 확인합니다.";
-const ALIMTALK_FALLBACK_NOTICE = "알림톡 미전달 시 문자(SMS/LMS)로 대체 발송을 시도합니다. 대체 문자 요금이 적용될 수 있습니다.";
-const ALIMTALK_NO_FALLBACK_NOTICE = "알림톡을 전달하지 못해도 문자로 대체 발송하지 않습니다.";
-
-// Only the Solapi integration uses the documented SMS restriction. This is a
-// partial check, not proof that every other character can be delivered.
-function campaignCharsetIssue(draft: CampaignDraft, provider: string): CampaignFieldError | null {
-  if (provider !== "solapi" || draft.simulate || (draft.channel === "ALIMTALK" && !draft.smsFallback)) return null;
-  const body = findSmsTextIssue(draft.body);
-  if (body) return draft.channel === "ALIMTALK"
-    ? { field: "smsFallback", message: "이 템플릿에는 대체 문자로 보낼 수 없는 문자 또는 제어문자가 있습니다. 문자 대체를 끄거나 다른 승인 템플릿을 선택하세요." }
-    : { field: "body", index: body.index, message: "문자로 보낼 수 없는 문자 또는 제어문자가 있습니다. 표시된 위치를 확인하고 수정하세요." };
-  // The title is truncated to 40 bytes and exists only for a recipient whose
-  // final text becomes LMS/MMS. The server checks that actual sent prefix
-  // after personalization, avoiding false rejections for short SMS.
-  return null;
-}
-const MESSAGE_CHANNEL_CHOICES = [
-  { value: "SMS", label: "문자", description: "내용 길이에 따라 SMS/LMS를 자동 결정합니다. 사진을 첨부하면 MMS로 보냅니다." },
-  { value: "ALIMTALK", label: "카카오 알림톡", description: "승인된 알림톡 템플릿을 선택하고 미전달 시 문자 대체 여부를 정합니다." },
-] as const;
-const TEMPLATE_CHANNEL_CHOICES = MESSAGE_CHANNEL_CHOICES.map(choice => ({ ...choice,
-  description: choice.value === "SMS" ? "사진은 발송할 때 첨부합니다. 내용과 사진에 따라 문자 유형이 자동 결정됩니다." : choice.description,
-}));
+const ALIMTALK_FALLBACK_NOTICE = "알림톡이 안 가면 문자로 대신 보냅니다. 문자 요금이 들 수 있습니다.";
+const ALIMTALK_NO_FALLBACK_NOTICE = "알림톡이 안 가도 문자로 대신 보내지 않습니다.";
 function textFamilyChannel(channel: string, imageFileId: string): string {
   return channel === "ALIMTALK" ? "ALIMTALK" : imageFileId ? "MMS" : "SMS";
 }
-
-// Reopened 2026-11-26: 사진 문자 is a card the operator chooses before the photo exists, so a draft that
-// already chose it stays 사진 문자 when a template or purpose text is loaded.
-export function keepTextFamily(current: { channel: string; imageFileId: string }, wanted: string): string {
-  if (wanted === "ALIMTALK") return "ALIMTALK";
-  return current.imageFileId || current.channel === "MMS" ? "MMS" : "SMS";
-}
-// A reservation goes out by itself only where this server can really run it; elsewhere it waits for 발송 실행.
+// A reservation goes out by itself only where this server can really run it; elsewhere it waits for 「지금 보내기」.
 export function scheduleModeDefault(schedule: MessageSchedule | null, connected: boolean): "AUTO" | "MANUAL" {
   return Boolean(schedule?.eligibleForAuto && schedule.autoConfigured && schedule.workerStarted && connected) ? "AUTO" : "MANUAL";
 }
-// 채널 표기 어휘(의도적 구분, 혼용 아님):
-// - familyLabel: 과금·발송 계열 구분(문자 vs 카카오 알림톡). 수신자 선택·검토 요약에 사용.
-// - channelLabel: 확정된 전송 유형 표시(SMS/LMS/MMS/알림톡). 발송 확인 문구·이력에 사용.
-// - authoringTypeLabel: 작성 중 미리보기의 유형 힌트. 작성 화면에만 사용.
-function familyLabel(channel: string): string {
-  return channel === "ALIMTALK" ? "카카오 알림톡" : "문자";
-}
-function authoringTypeLabel(channel: string): string {
-  return channel === "ALIMTALK" ? "카카오 알림톡" : channel === "MMS" ? "MMS · 사진 첨부" : "SMS/LMS · 내용에 따라 자동";
-}
 
-function channelLabel(channel: string): string {
-  switch (channel) {
-    case "LMS": return "LMS · 장문";
-    case "MMS": return "MMS · 사진";
-    case "ALIMTALK": return "알림톡";
-    case "SMS": return "문자";
-    default: return "채널 확인 필요";
-  }
-}
-
-
-function scheduleModeNotice(mode: "MANUAL" | "AUTO"): string {
-  return mode === "AUTO"
-    ? "예약 시각 이후 자동 발송을 시도합니다. 자동 실행 설정이나 발송 연결이 꺼져 있으면 처리되지 않으며, 나중에 설정을 켜면 발송될 수 있습니다."
-    : "예약 시각 이후 직접 발송 실행을 눌러야 합니다. 자동 실행 설정을 켜도 이 예약은 자동 발송되지 않습니다.";
-}
-
-function scheduleServerStatus(value: MessageSchedule | null): string {
-  if (!value) return "이 서버의 예약 실행 설정을 확인할 수 없습니다.";
-  if (!value.eligibleForAuto) return "이 조직은 현재 자동 예약 실행 대상이 아닙니다.";
-  if (!value.autoConfigured) return "이 서버의 예약 자동 실행 설정이 꺼져 있습니다.";
-  if (!value.workerStarted) return "이 서버에서 자동 실행 설정은 켜져 있으나 작업자 시작을 확인하지 못했습니다.";
-  const result = value.lastResult === "ok" ? "최근 점검 완료"
-    : value.lastResult === "failed" ? "최근 점검 실패"
-      : value.lastResult === "skipped" ? "최근 점검 건너뜀"
-        : value.lastResult === "running" ? "점검 중" : "아직 점검 전";
-  return `이 서버의 예약 자동 실행 설정이 켜져 있습니다. ${result}${value.lastAttemptAt ? ` · ${formatDate(value.lastAttemptAt)}` : ""}.`;
-}
-
-// 조회 시각은 상태 문장에 섞지 않고 문장 밖에 따로 둔다.
-function scheduleCheckedAt(value: MessageSchedule | null): string {
-  return value?.observedAt ? `확인 시각 ${formatDate(value.observedAt)}` : "";
-}
-
-function scheduleStatusWithTime(value: MessageSchedule | null): string {
-  const checked = scheduleCheckedAt(value);
-  return `${scheduleServerStatus(value)}${checked ? ` ${checked}.` : ""}`;
-}
-
+/** 자동 예약인데 지금은 서버가 스스로 보낼 수 없을 때. 제때 못 나간 예약은 한 시간까지만 저절로 나간다(server/message-maintenance.js). */
+const AUTO_OFF_NOTICE = "지금은 서버의 자동 발송이 꺼져 있습니다. 예약 시각에서 한 시간 안에 켜지지 않으면 저절로 나가지 않습니다.";
 
 function participantStatusLabel(status: string): string {
   switch (status) {
@@ -432,41 +259,17 @@ function parseRecipientChanges(value: unknown, count: number): ChangeDetails | n
   return { available: true, changes };
 }
 
-
-function messageStatusLabel(status: string): string {
-  switch (status) {
-    case "NEEDS_CONNECTION": return "연결 필요";
-    case "SIMULATED": return "모의 발송 · 전달 없음";
-    case "SCHEDULED": return "예약";
-    case "SENDING": return "발송 중";
-    case "ACCEPTED": return "공급사 접수 · 전달 미확인";
-    case "SENT": return "전달 확인";
-    case "PARTIAL": return "일부 실패";
-    case "FAILED": return "발송 실패";
-    case "CANCELLED": return "취소";
-    default: return "상태 확인 필요";
-  }
-}
-
-function deliveryStatusLabel(status: string): string {
-  switch (status) {
-    case "UNCONNECTED": return "공급자 미연동";
-    case "SIMULATED": return "모의 발송 · 전달 없음";
-    case "WAITING": return "예약 대기";
-    case "SENDING": return "접수·전달 상태 확인 중";
-    case "ACCEPTED": return "공급사 접수 · 전달 미확인";
-    case "SENT": return "전달 확인";
-    case "FAILED": return "실패";
-    case "CANCELLED": return "취소";
-    default: return "상태 확인 필요";
-  }
-}
-
-function statusTone(status: string): StatusPillTone {
-  if (status === "SENT") return "ok";
-  if (["FAILED", "PARTIAL"].includes(status)) return "danger";
-  if (["NEEDS_CONNECTION", "UNCONNECTED", "SIMULATED", "ACCEPTED"].includes(status)) return "wait";
-  return "neutral";
+// 발송 업체(솔라피) 실패 코드·사유를 운영자가 읽는 말로 바꾼다. 모르는 코드는 업체가 준 사유를 그대로 보여 준다.
+// 사유가 영어 부호뿐이면(「Forbidden」) 무슨 일인지 먼저 말하고, 업체에 물어볼 때 쓰게 부호를 남긴다.
+function failureReasonLabel(statusCode: string, providerReason: string): string {
+  if (statusCode === "3113") return "번호도용문자차단서비스";
+  if (statusCode === "1061" || /발신\s*번호/.test(providerReason)) return "발신번호 미등록";
+  const reason = providerReason.trim();
+  // 솔라피 키에서 꺼져 있는 것은 키를 가진 사람이 켜야 풀린다: 무엇을 어디서 켜는지 말한다.
+  if (reason.includes("storage:write")) return "솔라피 키에 사진을 올리는 권한이 꺼져 있습니다. 솔라피의 API Key 설정에서 「storage:write」를 켜 주세요";
+  if (reason.includes("보낼 수 없는 메시지 타입")) return "솔라피 키가 이 종류의 메시지를 보낼 수 없게 되어 있습니다. 솔라피의 API Key 설정에서 켜 주세요";
+  if (reason) return /[가-힣]/.test(reason) ? reason : `발송 업체가 받지 않았습니다 (${reason})`;
+  return statusCode ? `발송 업체 코드 ${statusCode}` : "사유 미확인";
 }
 
 function hasExplicitTimeZone(value: string): boolean {
@@ -501,44 +304,25 @@ function formatDate(value: string): string {
   return formatHumanInstant(date);
 }
 
-function formatScheduledInput(value: string): string {
-  const instant = scheduledInstant(value);
-  return instant ? formatDate(instant) : "예약 날짜와 시간 확인 필요";
-}
-
-// The sentence pill and the phone preview read the reservation as a person would say it:
-// "1월 15일 (금) 오후 6:00", with the year only when it is not this year (Korea time).
+// The same words for a Korea-time reservation that is still being chosen ("2027-01-15T18:00").
 function formatWhenShort(value: string): string {
   const instant = scheduledInstant(value);
   return instant ? formatHumanInstant(new Date(instant)) : "";
 }
-
-function formatSavedSchedule(value: string): string {
-  if (!value) return "예약 시각 미기록 (확인 필요)";
-  if (!hasExplicitTimeZone(value)) return `시간대 미기록 · 원본 ${value} (확인 필요)`;
-  return hasValidScheduledInstant(value) ? formatDate(value) : `예약 시각 확인 필요 · 원본 ${value}`;
-}
-
-function serverError(value: unknown): ServerError {
-  const data = asRecord(value);
-  return {
-    message: text(data?.error, "요청을 처리하지 못했습니다."),
-    field: typeof data?.field === "string" ? data.field : null,
-  };
-}
-
 
 // __PARSE_ORG_INTEGRATIONS_BEGIN__
 // Current-org messaging authority: the scoped event bootstrap's
 // `state.integrations` (legacy org reports the deployment provider state,
 // new orgs report disconnected). /api/health is process-shared and never
 // consulted here. Unknown shapes read as disconnected, never connected.
-export function parseOrgIntegrations(value: unknown): { connected: boolean; sender: string; provider: string; orgIsolated: boolean } {
+export type OrgIntegrations = { connected: boolean; sender: string; provider: string; /** 카카오 채널까지 연결되어 알림톡을 보낼 수 있다. */ alimtalkReady: boolean; orgIsolated: boolean };
+export function parseOrgIntegrations(value: unknown): OrgIntegrations {
   const record = (typeof value === "object" && value !== null && !Array.isArray(value) ? value : null) as Record<string, unknown> | null;
   return {
     connected: record?.connected === true,
     sender: typeof record?.sender === "string" ? record.sender : "",
     provider: typeof record?.provider === "string" ? record.provider : "",
+    alimtalkReady: record?.alimtalkReady === true,
     orgIsolated: record?.orgIsolated === true,
   };
 }
@@ -569,6 +353,14 @@ function parseAutoNotify(value: unknown): AutoNotifyRules {
   };
   return { confirmed: rule("confirmed"), reminder: rule("reminder") };
 }
+function parseButtons(value: unknown): TemplateButton[] {
+  return Array.isArray(value) ? value.flatMap((entry): TemplateButton[] => {
+    const button = asRecord(entry);
+    const target = ALIMTALK_BUTTON_TARGETS.find((choice) => choice.value === button?.target)?.value;
+    return button && target ? [{ name: text(button.name), target, ...(target === "URL" ? { url: text(button.url) } : {}) }] : [];
+  }) : [];
+}
+
 function parseTemplate(value: unknown): Template | null {
   const item = asRecord(value);
   if (!item || typeof item.id !== "string") return null;
@@ -581,7 +373,41 @@ function parseTemplate(value: unknown): Template | null {
     description: text(item.description),
     archived: item.archived === true,
     version: Number.isSafeInteger(item.version) && Number(item.version) >= 0 ? Number(item.version) : 0,
+    category: text(item.category, ALIMTALK_CATEGORIES[0].value),
+    buttons: parseButtons(item.buttons),
+    review: asRecord(item.review) ? { status: text(asRecord(item.review)?.status), reason: text(asRecord(item.review)?.reason),
+      requestedAt: text(asRecord(item.review)?.requestedAt), decidedAt: text(asRecord(item.review)?.decidedAt) || text(asRecord(item.review)?.checkedAt) } : null,
+    replaces: text(item.replaces),
   };
+}
+
+// Kakao's category codes; the server keeps the same list (server/alimtalk-review.js).
+const ALIMTALK_CATEGORIES = [
+  { value: "004001", label: "행사 이용 안내·공지" },
+  { value: "004002", label: "참가 신청 접수" },
+  { value: "003001", label: "참가 확정" },
+  { value: "004008", label: "행사 날짜 알림" },
+  { value: "004004", label: "입장권 안내" },
+  { value: "004006", label: "만족도 조사 요청" },
+];
+type AlimtalkReview = { label: string; tone: "neutral" | "info" | "success" | "danger"; canRequest: boolean; canCheck: boolean; locked: boolean };
+function alimtalkReviewView(template: Pick<Template, "solapiTemplateId" | "review">): AlimtalkReview {
+  if (template.solapiTemplateId) return { label: "승인됨", tone: "success", canRequest: false, canCheck: false, locked: template.review !== null };
+  switch (template.review?.status) {
+    case "INSPECTING": return { label: "승인 받는 중", tone: "info", canRequest: false, canCheck: true, locked: true };
+    case "REQUESTING":
+    case "UNCONFIRMED": return { label: "승인 요청 확인 중", tone: "info", canRequest: false, canCheck: true, locked: true };
+    case "REJECTED": return { label: "승인 거절됨", tone: "danger", canRequest: true, canCheck: false, locked: false };
+    case "FAILED": return { label: "승인 요청 안 됨", tone: "danger", canRequest: true, canCheck: false, locked: false };
+    // 다른 카카오 채널에서 받은 승인은 쓸 수 없다(server alimtalk-review forChannel).
+    case "CHANNEL_CHANGED": return { label: "다시 승인 필요", tone: "neutral", canRequest: true, canCheck: false, locked: false };
+    default: return { label: "승인 요청 전", tone: "neutral", canRequest: true, canCheck: false, locked: false };
+  }
+}
+
+/** The changed version of an approved template that is not approved yet, if there is one. */
+function openRevisionOf(templates: readonly Template[], template: Template): Template | undefined {
+  return templates.find((item) => item.replaces === template.id && !item.solapiTemplateId && !item.archived);
 }
 
 function parseParticipant(value: unknown, reviewVersions: Record<string, unknown> | null): Participant | null {
@@ -598,6 +424,7 @@ function parseParticipant(value: unknown, reviewVersions: Record<string, unknown
     ticketReview: text(item.ticketReview, "unknown"),
     notEntered: item.inside === false && item.everIn !== true && item.attendanceReview !== true &&
       (!Object.hasOwn(item, "everIn") || typeof item.everIn === "boolean"),
+    entered: item.inside === true || item.everIn === true,
   };
 }
 
@@ -616,8 +443,16 @@ function parseDelivery(value: unknown): Delivery | null {
     manualProviderReview: text(asRecord(item.manualProviderReview)?.outcome),
     snapshotPhone: /^\d{3}-\*{4}-\d{4}$/.test(phone) ? phone : "",
     reference: typeof lookup?.reference === "string" ? lookup.reference : null,
+    error: text(item.error),
+    statusCode: text(item.statusCode),
   };
 }
+
+// 2026-12-30 전에는 서버가 스스로 멈춘 것의 이유를 적지 않고 이 말만 남겼다. 알림톡에서 모두가 이렇게 끝나는 것은 카카오 채널이 없을 때뿐이다:
+// 연락처·승인 문구·길이는 보내기 전에 따로 막는다.
+const UNSAID_REFUSAL = "접수가 거부되었습니다";
+const refusedWithoutChannel = (channel: string, status: string, deliveries: readonly Delivery[]): boolean =>
+  channel === "ALIMTALK" && status === "FAILED" && deliveries.length > 0 && deliveries.every((delivery) => delivery.error === UNSAID_REFUSAL);
 
 function parseCampaign(value: unknown): Campaign | null {
   const item = asRecord(value);
@@ -668,7 +503,9 @@ function parseCampaign(value: unknown): Campaign | null {
     ticketLinkProblemCount: Number.isSafeInteger(item.ticketLinkProblemCount) && Number(item.ticketLinkProblemCount) > 0 ? Number(item.ticketLinkProblemCount) : 0,
     ticketLinkProblemUnknown: item.ticketLinkProblemUnknown === true,
     alimtalkUnsupported: item.alimtalkUnsupported === true,
+    alimtalkChannelMissing: item.alimtalkChannelMissing === true || refusedWithoutChannel(text(item.channel), text(item.status), deliveries),
     mmsUnsupported: item.mmsUnsupported === true,
+    stopReason: text(item.dispatchBlockedReason),
     personalizedTextTooLongCount: Number.isSafeInteger(item.personalizedTextTooLongCount) && Number(item.personalizedTextTooLongCount) > 0 ? Number(item.personalizedTextTooLongCount) : 0,
     smsTextProblemCount: Number.isSafeInteger(item.smsTextProblemCount) && Number(item.smsTextProblemCount) > 0 ? Number(item.smsTextProblemCount) : 0,
     smsTextProblemField: text(item.smsTextProblemField),
@@ -691,12 +528,26 @@ function parseCampaign(value: unknown): Campaign | null {
     templateId: text(item.templateId),
     imageFileId: text(asRecord(item.image)?.fileId) || text(item.imageFileId),
     imageName: text(asRecord(item.image)?.name) || text(item.imageName),
+    variables: Object.fromEntries(Object.entries(asRecord(item.campaignVariables) ?? {}).filter((entry): entry is [string, string] => typeof entry[1] === "string" && entry[1] !== "")),
+    buttons: parseButtons(item.buttons),
+    sentAt: text(item.dispatchedAt),
     deliveries,
   };
 }
 
-
-const TEMPLATE_VARIABLE_NAMES = ["이름", "행사명", "행사일", "티켓링크", "럭키번호"] as const;
+const TEMPLATE_VARIABLE_NAMES = ["이름", "행사명", "행사일", "시간", "장소", "티켓링크", "럭키번호"] as const;
+const AUTO_VARIABLE_NAMES = ["이름", "행사명", "행사일", "티켓링크", "럭키번호"];
+const FIELD_HINTS: Record<string, { label: string; placeholder: string }> = {
+  프로그램이름: { label: "주요 프로그램", placeholder: "예: 오프닝 키노트, 경품 추첨" },
+  시간: { label: "시간", placeholder: "예: 14:00 – 15:30" },
+  장소: { label: "장소", placeholder: "예: 코엑스 A홀 메인홀" },
+};
+// 보낼 때 운영자가 채우는 칸. 문구에서 읽어 내므로 알림톡에 새 칸을 넣으면 보내기 화면에도 그 칸이 생긴다(서버 campaignFields와 같은 규칙).
+function campaignFieldsOf(body: string): { name: string; label: string; placeholder: string }[] {
+  const names = [...body.matchAll(/\{\{([^{}\s]+)\}\}/g)].map((match) => match[1]);
+  return [...new Set(names)].filter((name) => !AUTO_VARIABLE_NAMES.includes(name))
+    .map((name) => ({ name, ...(Object.hasOwn(FIELD_HINTS, name) ? FIELD_HINTS[name] : { label: name, placeholder: "" }) }));
+}
 
 // Reload terminal records as a new draft. In-flight and partially delivered
 // records cannot use this path because some recipients may already have it.
@@ -709,38 +560,5 @@ function canReloadCampaign(campaign: Campaign) {
   return (campaign.status === "FAILED" && noAcceptanceTrace) || (campaign.status === "CANCELLED" && campaign.recipientChangeCount > 0 && noAcceptanceTrace) || safeCharsetCancellation;
 }
 
-// W20 reservation edit gate (Q1): a cancelled reservation the server marked
-// provably unsent reloads recipients as-is, unlike ordinary content copy
-// (recipients cleared) or failed-reload recovery (existing canReloadCampaign).
-// The marker is affirmative-only: parse keeps === true, every other stored
-// value (including missing on legacy rows) refuses.
-function canReloadReservationEdit(campaign: Campaign): boolean {
-  if (campaign.status !== "CANCELLED" || campaign.reservationReloadSafe !== true) return false;
-  return campaign.recipientIds.length > 0 && !campaign.submissionUnconfirmed && !campaign.genericSubmissionUnconfirmed &&
-    !campaign.deliveryUnconfirmed && !campaign.providerGroupId && (campaign.acceptedCount === null || campaign.acceptedCount === 0);
-}
-
-// W20 compose-entry: read ?copy/?edit/?template from the address, then strip.
-// Returns the first matching action. ?edit wins over ?copy (an edit link
-// never silently becomes content copy); ?template is independent but only one
-// entry action applies per load.
-function readComposeEntryParams(search: string): { kind: "copy" | "edit" | "template"; id: string } | null {
-  let edit = "";
-  let copy = "";
-  let template = "";
-  try {
-    const params = new URLSearchParams(search);
-    edit = (params.get("edit") ?? "").trim();
-    copy = (params.get("copy") ?? "").trim();
-    template = (params.get("template") ?? "").trim();
-  } catch {
-    return null;
-  }
-  if (edit) return { kind: "edit", id: edit };
-  if (copy) return { kind: "copy", id: copy };
-  if (template) return { kind: "template", id: template };
-  return null;
-}
-
-export { MMS_IMAGE_MAX_BYTES, ALIMTALK_CARD_LIMIT, recipientEligible, recipientVersionsMatch, EMPTY_TEMPLATE, EMPTY_CAMPAIGN, previewMessageExample, PURPOSE_TEMPLATES, EVENT_OFFSET_CHOICES, koreaToday, FIELD_LABELS, ATTENTION_STATUSES, isOverdue, needsAttention, RECIPIENT_STATUS_OPTIONS, asRecord, text, IMMEDIATE_SEND_NEEDS_CONNECTION, ALIMTALK_FALLBACK_NOTICE, ALIMTALK_NO_FALLBACK_NOTICE, campaignCharsetIssue, MESSAGE_CHANNEL_CHOICES, TEMPLATE_CHANNEL_CHOICES, textFamilyChannel, familyLabel, authoringTypeLabel, channelLabel, scheduleModeNotice, scheduleServerStatus, scheduleCheckedAt, scheduleStatusWithTime, participantStatusLabel, maskPhone, parseRecipientChanges, messageStatusLabel, deliveryStatusLabel, statusTone, hasExplicitTimeZone, scheduledInstant, formatHumanInstant, formatDate, formatScheduledInput, formatWhenShort, formatSavedSchedule, serverError, parseAutoNotify, parseTemplate, parseParticipant, parseDelivery, parseCampaign, TEMPLATE_VARIABLE_NAMES, canReloadCampaign, canReloadReservationEdit, readComposeEntryParams };
-export type { Template, Participant, Delivery, Campaign, ReadyState, RecipientChange, ChangeDetails, MessageSchedule, WorkspaceState, TemplateDraft, TemplateAttempt, CampaignDraft, CommandResult, ServerError, CampaignFieldError, SendPending, ProviderCheckAttempt, AudiencePreset, EventOffset, PurposeTemplate };
+export { campaignFieldsOf, openRevisionOf, purposeOf, ALIMTALK_BUTTON_LIMIT, ALIMTALK_BUTTON_TARGETS, ALIMTALK_STARTERS, koreanDate, eventVariables, ALIMTALK_CATEGORIES, alimtalkReviewView, MMS_IMAGE_MAX_BYTES, MMS_IMAGE_WITHIN, recipientEligible, EVENT_OFFSET_CHOICES, koreaToday, isOverdue, asRecord, text, ALIMTALK_FALLBACK_NOTICE, ALIMTALK_NO_FALLBACK_NOTICE, textFamilyChannel, AUTO_OFF_NOTICE, participantStatusLabel, maskPhone, parseRecipientChanges, failureReasonLabel, scheduledInstant, formatDate, formatWhenShort, parseAutoNotify, parseTemplate, parseParticipant, parseCampaign, TEMPLATE_VARIABLE_NAMES, canReloadCampaign };
+export type { AutoNotifyRule, AlimtalkStarter, TemplateButton, Template, Participant, Delivery, Campaign, ReadyState, RecipientChange, ChangeDetails, MessageSchedule, WorkspaceState, ProviderCheckAttempt, EventOffset };

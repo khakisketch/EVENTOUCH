@@ -27,6 +27,16 @@ test('a-due-campaign-passes', () => {
   assert.equal(dueScheduleGuards(message({ scheduled: PAST }), workspaceWith(), { now: NOW, origin: null }), null);
 });
 
+test('an-alimtalk-waits-for-the-kakao-channel-and-nothing-else-does', () => {
+  const guard = (over, connection) => dueScheduleGuards(message({ scheduled: PAST, ...over }), workspaceWith(), { now: NOW, origin: null, ...connection });
+  const without = { providerKind: 'solapi', alimtalkReady: false };
+  assert.deepEqual(guard({ channel: 'ALIMTALK', smsFallback: false }, without), { reason: 'ALIMTALK_NOT_CONNECTED', missing: 0 });
+  assert.equal(guard({ channel: 'ALIMTALK', simulate: true }, without), null, 'a rehearsal reaches nobody');
+  assert.equal(dueScheduleGuards(message({ channel: 'ALIMTALK', scheduled: FUTURE }), workspaceWith(), { now: NOW, origin: null, ...without }).reason, 'NOT_DUE');
+  // The generic connection does not say whether it has a channel; it records its own refusal after the send.
+  assert.equal(guard({ channel: 'ALIMTALK' }, { providerKind: null }), null);
+});
+
 test('a-campaign-without-a-schedule-is-not-early', () => {
   assert.equal(dueScheduleGuards(message(), workspaceWith(), { now: NOW, origin: null }), null);
 });

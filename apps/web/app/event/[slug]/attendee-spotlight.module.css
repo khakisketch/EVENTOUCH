@@ -1,0 +1,42 @@
+/* 지금 진행 중인 이벤트 알림: 화면 아래쪽의 검은 한 줄, 줄 전체가 링크 하나다. 아래 메뉴와 아래 버튼이 있으면 그 위에 놓인다. */
+.line {
+  --below: var(--s2);
+  --second: 0px;
+  position: fixed;
+  z-index: 21;
+  inset-inline: 0;
+  bottom: calc(var(--below) + var(--second) + var(--s3) + env(safe-area-inset-bottom, 0px));
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  box-sizing: border-box;
+  width: min(100% - var(--s5), 496px);
+  min-height: calc(var(--s7) + var(--s2));
+  margin-inline: auto;
+  padding: var(--s2) var(--s5);
+  border-radius: calc(var(--s7) - var(--s4) - var(--s1));
+  background: var(--stage, var(--ink));
+  color: var(--paper);
+  box-shadow: 0 10px 26px -10px color-mix(in srgb, var(--ink) 60%, transparent);
+  font-family: var(--body-font);
+  text-decoration: none;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+:global(body:has([data-home-tabs])) .line { --below: 57px; }
+:global(body:has([data-bottom-action][data-placement="screen"])) .line { --below: calc(var(--s7) + var(--s4) + var(--s3)); }
+:global(body:has([data-home-tabs]):has([data-bottom-action][data-placement="screen"])) .line { --below: calc(57px + var(--s7) + var(--s2) + var(--s3)); }
+:global(body:has([data-bottom-action][data-placement="screen"][data-double])) .line { --second: calc(var(--s7) + var(--s2)); }
+.line:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+
+/* 마지막 내용이 알림 뒤에 남지 않게 그만큼 자리를 더한다. */
+:global(body):has(.line) :global(#main-content)::after { content: ""; display: block; flex: none; height: calc(var(--s8) + var(--s3)); }
+
+.dot { flex: none; inline-size: 9px; block-size: 9px; border-radius: 50%; background: var(--action-primary-on-dark); }
+.title { display: -webkit-box; flex: 1; min-width: 0; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: var(--text-md); font-weight: var(--fw-strong); line-height: 1.35; }
+.go { flex: none; color: var(--action-primary-on-dark); font-size: var(--text-md); font-weight: var(--fw-heavy); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .line { animation: rise var(--enter) both; }
+}
+@keyframes rise { from { opacity: 0; transform: translateY(var(--s3)); } }

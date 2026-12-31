@@ -40,14 +40,14 @@ export function deskNametagFlow(input: Pick<DeskHoldStepInput, "action" | "namet
   return input.action === "IN" && input.nametag !== false && !input.reentry;
 }
 
-/** print = 「네임택 인쇄」가 주 동작, done = 「다음 참가자」가 주 동작. */
+/** print = 「명찰 인쇄」가 주 동작, done = 「다음 참가자」가 주 동작. */
 export function deskHoldStep(input: DeskHoldStepInput): "print" | "done" {
   return deskNametagFlow(input) && !input.printed ? "print" : "done";
 }
 
 // 인쇄 요청이나 인쇄 창 닫힘은 종이가 나왔다는 증거가 아니다(기획서 5.3): 문구는 직원이 확인하게 한다.
 export const DESK_HOLD_REFUSED_NOTICE = "지금 참가자 처리가 끝나지 않아 방금 찍은 티켓은 처리하지 않았습니다. 「다음 참가자」를 누른 뒤 다시 찍어 주세요.";
-export const DESK_HOLD_PRINT_NOTE = "「네임택 인쇄」로 명찰을 출력해 전달하세요. 명찰이 필요 없으면 「인쇄 없이 다음」을 누르세요.";
+export const DESK_HOLD_PRINT_NOTE = "「명찰 인쇄」로 명찰을 뽑아 전달하세요. 명찰이 필요 없으면 「인쇄 없이 다음」을 누르세요.";
 export const DESK_HOLD_TAG_DONE_NOTE = "명찰이 나왔는지 확인하고 전달한 뒤 「다음 참가자」를 누르세요.";
 export const DESK_HOLD_DONE_NOTE = "처리가 끝났습니다. 「다음 참가자」를 누른 뒤 다음 티켓을 찍어 주세요.";
 

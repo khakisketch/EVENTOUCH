@@ -18,7 +18,7 @@ const css = fs.readFileSync(path.join(DIR, "team.module.css"), "utf8");
 test("approved team design stays locked: three tabs, flat people rows, no buttons in a row", () => {
   // Tabs: 구성원 / 행사별 권한 (owner only) / 연동·활동; panels stay mounted.
   // Reopened 2026-12-02 (V3.3 V9, one tab rule): the work tabs are underline tabs in the header's tab row, drawn by the shared switch frame.
-  assert.match(team, /titleSwitch=\{<ConsoleWorkTabs ariaLabel="팀·권한 화면"><ConsoleSectionNav mode="tabs" variant="switch" label="팀·권한 작업" items=\{tabItems\} initialId="team-members" onNavigate=\{setActiveTab\} \/><\/ConsoleWorkTabs>\}/u);
+  assert.match(team, /titleSwitch=\{<ConsoleWorkTabs ariaLabel="팀·권한 화면"><ConsoleSectionNav mode="tabs" variant="switch" label="팀·권한 작업" items=\{tabItems\} initialId="team-members" \/><\/ConsoleWorkTabs>\}/u);
   assert.doesNotMatch(css, /tabsHost/u, "no local capsule styling of the tabs");
   assert.match(team, /\.\.\.\(state\.isOwner \? \[\{ id: "team-event-permissions", label: "행사별 권한" \}\] : \[\]\)/u);
   assert.match(team, /\{ id: "team-operations", label: "연동·활동" \}/u);
@@ -71,12 +71,11 @@ test("reopened 2026-11-20 (디자인 시스템 적용): count tabs that also nar
   assert.doesNotMatch(css, /\.(?:personRow|permRow)\s*\{[^}]*(?:box-shadow|border-radius)/su, "a row is still not a card");
 });
 
-test("member drawer is docked, owner-only, and keeps the role and account write contracts", () => {
-  assert.match(team, /title=\{memberRow\.name\}\s+presentation="inspector"/u, "docked beside the list so the shell recovery notice stays reachable");
-  assert.match(team, /memberRow && state\.canManageTeam/u, "no drawer for members without team permission");
-  assert.match(team, /<div className=\{teamStyles\.dockSlot\} hidden=\{activeTab !== "team-members"\}>/u, "the docked drawer hides with its tab instead of unmounting");
-  assert.match(css, /\.memberLayout\[data-open\]\s*\{[^}]*grid-template-columns/su, "list and docked drawer sit side by side on wide screens");
-  assert.match(css, /\.dockSlot \[role="dialog"\]\s*\{[^}]*overflow:\s*visible/su, "the drawer flows with the page and never scrolls on its own");
+// Reopened 2026-12-28 (owner: 모두 가운데 팝업): the member detail was docked beside the list; it is a centred popup like every other window.
+test("member detail is a centred popup, owner-only, and keeps the role and account write contracts", () => {
+  assert.match(team, /<ConsoleDialog\s+title=\{memberRow\.name\}/u, "a centred popup, never a side panel");
+  assert.match(team, /memberRow && state\.canManageTeam/u, "no popup for members without team permission");
+  assert.doesNotMatch(team + css, /memberLayout|dockSlot|presentation="inspector"/u, "nothing sits beside the list");
   assert.match(team, /canClose=\{\(\) => \{ requestCloseMember\(\); return false; \}\}/u, "every dismissal goes through the role panel");
   assert.match(team, /roleEditorRef\.current\.requestSwitch\(null\)/u);
   assert.match(team, /roleEditorRef\.current\.requestSwitch\(nextId\)/u, "choosing another row asks like closing does");
@@ -106,7 +105,7 @@ test("event permissions read as a three-bar gauge with four named levels", () =>
   assert.match(team, /draft\.includes\("all"\) \? \["all"\] : \[\.\.\.new Set\(draft\)\]/u);
   assert.match(team, /\/api\/events\/\$\{encodeURIComponent\(chosen\.id\)\}\/members/u);
   // Drawer: levels first, the eight scopes only on request, one orange save.
-  assert.match(team, /title=\{`\$\{editingAccount\.name\} · 쓰기 권한`\}\s+presentation="drawer"/u);
+  assert.match(team, /title=\{`\$\{editingAccount\.name\} · 쓰기 권한`\}/u);
   assert.match(team, /직접 선택/u);
   assert.match(team, /\{customOpen \? \(\s*<div role="group"/u, "the eight scopes stay folded until asked for");
   assert.match(team, /<em>추천<\/em>/u);

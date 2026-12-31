@@ -1,8 +1,8 @@
-import ProductLink from "../../../ui/ProductLink";
 import TicketView from "./TicketView";
 import styles from "./ticket.module.css";
 import { attendeeGroundStyle, loadAttendeeEntry } from "../event-theme";
 import AttendeeSurface from "../ui/AttendeeSurface";
+import AttendeeTopBar from "../ui/AttendeeTopBar";
 import { attendeeLook } from "../../../../lib/attendee-look";
 
 // Slice 3 of the frontend migration: the issued ticket. The bearer arrives
@@ -20,12 +20,7 @@ export default async function TicketPage({
   const look = attendeeLook(theme.homeStyle, theme.accent);
   return (
       <AttendeeSurface as="main" id="main-content" tabIndex={-1} color={look.color} mode={look.mode} ground={look.ground} className={`site-page ticket-page ${styles.ticketPage}`} style={attendeeGroundStyle(theme)}>
-        <header className={styles.pageHeader}>
-          {/* The same quiet back arrow as every attendee detail screen; the title is the pass's own heading below. */}
-          <ProductLink variant="ghost" href={`/event/${encodeURIComponent(slug)}/home`} className={styles.returnLink} aria-label="참가자 홈으로 돌아가기">
-            <svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none"><path d="M19 12H5m7 7-7-7 7-7" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></svg>
-          </ProductLink>
-        </header>
+        <AttendeeTopBar title="모바일 티켓" href={`/event/${encodeURIComponent(slug)}/home`} backLabel="참가자 홈으로 돌아가기" />
         <TicketView key={slug} slug={slug} theme={theme} signup={signup} />
       </AttendeeSurface>
   );

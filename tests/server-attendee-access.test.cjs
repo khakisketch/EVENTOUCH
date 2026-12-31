@@ -368,6 +368,7 @@ test('verification-transport-reports-unconfigured-honestly-and-sends-through-sol
   assert.equal((await silent.sendCode({ to: '01012345678', code: '123456' })).reason, 'NOT_CONFIGURED');
 
   const calls = [];
+  let refused = [];
   const solapiTransport = createVerificationTransport({
     env: { SOLAPI_API_KEY: 'key', SOLAPI_API_SECRET: 'secret', SOLAPI_SENDER: '0212345678' },
     fetchImpl: async (url, options) => {
@@ -375,7 +376,7 @@ test('verification-transport-reports-unconfigured-honestly-and-sends-through-sol
       return {
         ok: true,
         headers: { get: () => null },
-        json: async () => ({ groupInfo: { groupId: 'G1' }, failedMessageList: [] }),
+        json: async () => ({ groupInfo: { groupId: 'G1' }, failedMessageList: refused }),
       };
     },
   });
@@ -387,4 +388,15 @@ test('verification-transport-reports-unconfigured-honestly-and-sends-through-sol
   const message = calls[0].body.messages[0];
   assert.equal(message.to, '01012345678');
   assert.ok(message.text.includes('654321'));
+
+  // An event name with a picture letter must not stop every code (2026-12-30): a text message cannot carry it.
+  for (const [eventName, shown] of [['🎄 연말 행사 🎉', '연말 행사'], ['가'.repeat(19) + '🎄', '가'.repeat(19)], ['🎄', '행사'], ['연말\t행사', '연말 행사']]) {
+    calls.length = 0;
+    assert.equal((await solapiTransport.sendCode({ to: '01012345678', code: '111222', eventName })).sent, true, eventName);
+    assert.equal(calls[0].body.messages[0].text, `[EVENTOUCH] 인증번호 111222 (${shown})`);
+  }
+  // Taken by the supplier as a request, but not this number: nobody will get a code.
+  refused = [{ to: '01012345678', statusCode: '1062', statusMessage: '수신번호를 확인하세요' }];
+  assert.deepEqual(await solapiTransport.sendCode({ to: '01012345678', code: '111222', eventName: '데모' }),
+    { sent: false, reason: 'PROVIDER_REJECTED', error: '수신번호를 확인하세요' });
 });

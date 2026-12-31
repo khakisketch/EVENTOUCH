@@ -62,6 +62,7 @@ export function parseProgramScreen(event: Record<string, unknown>, workspace: Re
     }),
     approvedPhotos: enabled.has("photo") ? photos.filter((photo) => photo.status === "APPROVED").length : 0,
     approvedQuestions: enabled.has("qa") ? questions.filter((question) => question.approved === true).length : 0,
+    scenes: records(workspace.screenScenes).flatMap((scene) => typeof scene.id === "string" && scene.id ? [{ id: scene.id, title: text(scene.title) }] : []),
   };
   // A stage draw mirrors every run into its module's history as published, so its own
   // newest result is the first published entry carrying its program id.
@@ -84,6 +85,7 @@ export function parseProgramScreen(event: Record<string, unknown>, workspace: Re
       moduleId: text(display?.moduleId),
       noticeId: text(display?.noticeId),
       drawId: display?.type === "draw" ? text(display.drawId) : "",
+      ...(display?.type === "scene" ? { sceneId: text(display.sceneId) } : {}),
     },
     options,
     stageResults,
@@ -127,14 +129,6 @@ export function targetOnAir(screen: ProgramScreen, target: ScreenTarget): boolea
   const [type, moduleId, drawId] = target.key.split("|");
   const first = type === "draw" ? screen.options.modules.find((item) => item.id === moduleId)?.draws[0] : undefined;
   return type === "draw" && screen.display.type === "draw" && screen.display.moduleId === moduleId && !screen.display.drawId && first?.id === drawId;
-}
-
-/**
- * This notice is the pinned output right now. 「기본 안내로 돌아가기」 asks it of the read made right
- * before sending, so a stale page never sends idle over a vote, quiz or draw that went on air since.
- */
-export function noticePinned(screen: ProgramScreen, noticeId: string): boolean {
-  return screen.screenOn && screen.display.type === "notice" && screen.display.noticeId === noticeId;
 }
 
 /** Bind the next command to the event output the operator actually reviewed. */
@@ -196,6 +190,8 @@ export function screenNowLabel(screen: ProgramScreen): string {
 function outputDrawable(screen: ProgramScreen): boolean {
   const { display, options } = screen;
   if (display.type === "idle") return true;
+  // 퀴즈 순위: 서버가 순위가 있을 때만 받아 준다(QUIZ_RANK_EMPTY).
+  if (display.type === "quizrank") return true;
   if (display.type === "quiz") return options.modules.some((module) => module.id === display.moduleId && module.type === "quiz") && !quizRotates(display, options);
   if (display.type === "draw") {
     const module = options.modules.find((item) => item.id === display.moduleId && item.type === "draw" && item.published && item.enabled !== false);

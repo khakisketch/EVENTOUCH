@@ -8,6 +8,7 @@ import type { VerificationMode } from "../../../../lib/verification-mode";
 import { parseRegisterData } from "./register-data";
 import type { RegisterData } from "./register-data";
 import EventFacts from "../EventFacts";
+import PublicEventContext from "../PublicEventContext";
 import type { AttendeeTheme } from "../event-theme";
 import TabTicketChoice from "../TabTicketChoice";
 import AttendeeSurface from "../ui/AttendeeSurface";
@@ -31,27 +32,23 @@ async function loadRegisterData(slug: string): Promise<RegisterData | null> {
   return result;
 }
 
-// The application is a sheet on the event's own ground: the published banner
-// carries the event name, then when and where, then the form.
+// 신청할 수 없을 때(접수 전, 마감, 정원, 종료, 인증 불가)의 화면. 신청을 받는 동안은 RegisterForm이 한 화면에 하나씩 묻는다.
 function Shell({
   slug,
   data,
   theme,
-  state = false,
   children,
 }: {
   slug: string;
   data: RegisterData;
   theme: AttendeeTheme;
-  state?: boolean;
   children: ReactNode;
 }) {
   return (
-    <AttendeeSurface as="main" id="main-content" tabIndex={-1} color={theme.accent ?? undefined} className={`site-page registration-page${state ? " registration-state" : ""} ${styles.page}`}>
-      {!state ? <p className={styles.backLink}><ProductLink variant="ghost" href={`/event/${encodeURIComponent(slug)}`}>← 행사 안내</ProductLink></p> : null}
+    <AttendeeSurface as="main" id="main-content" tabIndex={-1} color={theme.accent ?? undefined} className={`site-page registration-page registration-state ${styles.page}`}>
       <section className={styles.sheet}>
         <header className={styles.compactHeading}><p>{data.name}</p><h1>참가 신청</h1></header>
-        <div className={`${styles.sheetBody}${state ? ` ${styles.sheetBodyEnd}` : ""}`}>
+        <div className={`${styles.sheetBody} ${styles.sheetBodyEnd}`}>
           <EventFacts slug={slug} context={data.eventContext} />
           {children}
         </div>
@@ -106,7 +103,7 @@ export default async function RegisterPage({
     const recoverLink = askAboutTicket && !recoveryUnavailable;
     const ticketHref = `/event/${encodeURIComponent(slug)}/ticket`;
     return (
-      <Shell slug={slug} data={data} theme={theme} state>
+      <Shell slug={slug} data={data} theme={theme}>
         <AttendeeStateMessage kind="info" title={availability.title}>{availability.next}</AttendeeStateMessage>
         <div className={styles.stateActions}>
           <TabTicketChoice
@@ -139,7 +136,7 @@ export default async function RegisterPage({
   }
   if (data.verificationRequired && (verificationMode === "mock" || verificationMode === "none")) {
     return (
-      <Shell slug={slug} data={data} theme={theme} state>
+      <Shell slug={slug} data={data} theme={theme}>
         <TabTicketChoice
           slug={slug}
           whenPresent={(
@@ -156,24 +153,27 @@ export default async function RegisterPage({
     );
   }
   return (
-    <Shell slug={slug} data={data} theme={theme}>
-      {availability.waitlist ? <AttendeeStateMessage kind="info" title={availability.title} className={styles.waitlistNotice}>{availability.next}</AttendeeStateMessage> : null}
-      <TabTicketChoice
-        slug={slug}
-        whenPresent={(
-          <div className={styles.ticketChoiceGroup}>
-            <p className={styles.ticketChoice}>
-              <span>이미 신청하셨어요</span>
-              <ProductLink className="button button-secondary" href={`/event/${encodeURIComponent(slug)}/ticket`} prefetch={false}>
-                내 티켓 열기
-              </ProductLink>
-            </p>
-            <p className={styles.ticketChoiceNote}>다른 분을 신청하는 화면입니다.</p>
-          </div>
-        )}
-      />
+    <AttendeeSurface as="main" id="main-content" tabIndex={-1} color={theme.accent ?? undefined} className={`site-page registration-page ${styles.page}`}>
       <RegisterForm
         slug={slug}
+        eventName={data.name}
+        facts={<PublicEventContext slug={slug} context={data.eventContext} align="start" />}
+        ticketChoice={(
+          <TabTicketChoice
+            slug={slug}
+            whenPresent={(
+              <div className={styles.ticketChoiceGroup}>
+                <p className={styles.ticketChoice}>
+                  <span>이미 신청하셨어요</span>
+                  <ProductLink className="button button-secondary" href={`/event/${encodeURIComponent(slug)}/ticket`} prefetch={false}>
+                    내 티켓 열기
+                  </ProductLink>
+                </p>
+                <p className={styles.ticketChoiceNote}>다른 분을 신청하는 화면입니다.</p>
+              </div>
+            )}
+          />
+        )}
         deskId={deskId}
         fields={data.fields}
         consentText={data.consentText}
@@ -186,6 +186,6 @@ export default async function RegisterPage({
         recoveryBlocked={verificationMode === "none" || verificationMode === "mock"}
         recoveryContact={data.recoveryContact}
       />
-    </Shell>
+    </AttendeeSurface>
   );
 }

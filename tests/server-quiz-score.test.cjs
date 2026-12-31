@@ -39,6 +39,16 @@ test('ranking orders by score, then earlier final submission, and skips unscored
   assert.deepEqual(quizRanking({}).rows, []);
 });
 
+test('the ranking of one quiz counts its own questions only', () => {
+  const ws = { modules: [quiz('q1', 'A'), quiz('q2', 'B'), quiz('q3', 'C')], participants: [person('a', '가'), person('b', '나')],
+    responses: [resp('q1', 'a', 'A', '2026-12-10T10:00:00Z'), resp('q2', 'a', 'B', '2026-12-10T10:01:00Z'), resp('q3', 'a', 'x', '2026-12-10T10:02:00Z'), resp('q3', 'b', 'C', '2026-12-10T10:03:00Z')] };
+  assert.deepEqual(quizRanking(ws).rows.map((row) => [row.participantId, row.score]), [['a', 2], ['b', 1]], 'the whole event');
+  const second = quizRanking(ws, ['q3']);
+  assert.equal(second.quizCount, 1);
+  assert.deepEqual(second.rows.map((row) => [row.participantId, row.score, row.rank]), [['b', 1, 1], ['a', 0, 2]], 'the second quiz has its own winner');
+  assert.deepEqual(quizRanking(ws, []).rows, []);
+});
+
 test('equal score and equal final time share a rank', () => {
   const ws = { modules: [quiz('q1', 'A')], participants: [person('a', '가'), person('b', '나')],
     responses: [resp('q1', 'a', 'A', '2026-12-10T10:00:00Z'), resp('q1', 'b', 'A', '2026-12-10T10:00:00Z')] };

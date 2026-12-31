@@ -9,8 +9,15 @@ const luckyReveal = require('./lucky-reveal');
 const liveStyleRules = require('./live-style');
 const { publicDrawSpin } = require('./draw-spin');
 const { rouletteSchedule } = require('./roulette-schedule');
+const { WHEEL_TURN_MS, wheelsOf, wheelOf, wheelResults, stageResults } = require('./roulette-wheels');
 const { quizAnswers, manualOrAuto } = require('./quiz-answer');
-const { ownQuizScore } = require('./quiz-score');
+const sceneRules = require('./screen-scenes');
+const { enteredTagline } = require('./page-intro');
+const { ownQuizScore, quizRanking } = require('./quiz-score');
+const { noticeIdsOf } = require('./notice-display');
+const { tierParts } = require('./prize-tiers');
+const { ROW_MARK, sharedRowsOf } = require('./shared-row');
+const { WITHOUT_LOG } = require('./workspace-columns');
 
 const PUBLIC_STAGES = new Set(['READY', 'LIVE', 'ENDED']);
 const TICKET_TOKEN = /^(?:[A-Za-z0-9_-]{32,128}|ET:[A-Za-z0-9_-]{1,80}:T-[A-Za-z0-9_-]{32,128})$/;
@@ -146,6 +153,13 @@ function publicField(field) {
   };
 }
 
+// 운영자가 직접 쓴 안내 가운데 표시를 끈 것은 휴대폰에 보이지 않을 뿐 아니라 응답에도 싣지 않는다: 적어 둔 메모일 수 있다.
+function publicHomeBlocks(blocks) {
+  const off = new Set(blocks.hidden.filter((key) => key.startsWith('custom:')));
+  const shown = (keys) => keys.filter((key) => !off.has(key));
+  return { ...blocks, order: shown(blocks.order), hidden: shown(blocks.hidden), custom: blocks.custom.filter((item) => !off.has(`custom:${item.id}`)) };
+}
+
 function publicPage(source, publicModuleIds = new Set()) {
   const branding = object(source.branding);
   const page = object(object(source.pageExperience).published);
@@ -153,7 +167,8 @@ function publicPage(source, publicModuleIds = new Set()) {
   const accent = /^#[0-9a-f]{6}$/i.test(page.accent) ? page.accent.toUpperCase() : '#E76D26';
   const published = {
     accent,
-    intro: text(page.intro || branding.tagline || '참가에 필요한 안내와 내 티켓을 확인하세요.', 160),
+    // Nothing entered: the page shows no 행사 소개 at all.
+    intro: text(typeof page.intro === 'string' ? page.intro : enteredTagline(branding), 160),
     showAnnouncements: page.showAnnouncements !== false,
     showSchedule: page.showSchedule !== false,
     showVenue: page.showVenue !== false,
@@ -167,7 +182,7 @@ function publicPage(source, publicModuleIds = new Set()) {
     // control state never project. Malformed stored JSON degrades to the
     // default safe allowlist instead of failing the read.
     homeStyle: normalizeHomeStyle(page.homeStyle),
-    homeMenus: { ...menus, programs: menus.programs.filter(id => publicModuleIds.has(id)) },
+    homeMenus: { ...menus, programs: menus.programs.filter(id => publicModuleIds.has(id)), blocks: publicHomeBlocks(menus.blocks) },
   };
   return {
     pageExperience: { published },
@@ -197,11 +212,11 @@ function pendingRevealOutcomes(workspace) {
 }
 
 // 라이브 화면 꾸미기의 공개 모양: 허용한 값과 공개 파일만. 빈 칸은 빼고, 아무것도 없으면 null.
-function publicLiveStyle(value, moduleIds) {
+function publicLiveStyle(value, shown) {
   const stored = liveStyleRules.storedLiveStyle(value);
   const pick = (style) => {
     const out = {};
-    for (const key of ['title', 'guide', 'textColor', 'bgColor', 'accentColor', 'cellShape']) if (style[key]) out[key] = style[key];
+    for (const key of ['title', 'guide', 'button', 'textColor', 'bgColor', 'accentColor', 'cellShape', 'wheelColors']) if (style[key]) out[key] = style[key];
     for (const key of ['logo', 'bgImage']) {
       const image = style[key] && publicImage(style[key]);
       if (image && image.fileId) out[key] = image;
@@ -211,7 +226,7 @@ function publicLiveStyle(value, moduleIds) {
   const base = pick(stored.default);
   const programs = {};
   for (const [id, style] of Object.entries(stored.programs)) {
-    if (!moduleIds.has(id)) continue;
+    if (!shown.has(id)) continue;
     const kept = pick(style);
     if (Object.keys(kept).length) programs[id] = kept;
   }
@@ -257,6 +272,19 @@ function drawRewardHidden(workspace, reward, nowMs, pending = pendingRevealOutco
   return Number.isFinite(revealAt) && nowMs < revealAt;
 }
 
+// 본인이 뽑힌 추첨 경품을 휴대폰의 축하 창에 나누어 적을 말: 어느 추첨, 몇 등, 무슨 상품, 언제 이 사람 것이 되었는지(업체 추첨은 운영자가
+// 받을 사람을 정한 때). 이름이 공개되어 본인에게 이미 보이는 경품에만 붙고, 추첨 이름은 참가자에게 공개한 추첨의 것만 나간다.
+function drawWin(workspace, reward) {
+  const origin = object(reward.source);
+  if (origin.kind !== 'draw') return {};
+  const program = object(array(workspace.drawPrograms).find((item) => item && item.id === origin.programId));
+  const { place, prize } = tierParts(program.prizeTiers, text(origin.tier, 80));
+  return { draw: {
+    name: program.published === true ? text(program.name, 80) : '', place: text(place, 80), prize: text(prize, 80),
+    at: text(reward.assignedAt, 64) || text(reward.at, 64),
+  } };
+}
+
 // Live quiz progress for phones and the venue board: phase, position and the
 // current question id only. The snapshot order and every answer stay private.
 function publicQuizLive(source) {
@@ -278,13 +306,45 @@ function publicQuizLive(source) {
         .filter((id) => typeof id === 'string').map((id) => text(id, 120)),
       moduleId: ['QUESTION', 'CLOSED', 'REVEAL'].includes(live.phase) ? text(ids[live.index], 120) : null,
       revision: Number.isSafeInteger(live.revision) ? live.revision : 0,
-      // The bundle name only ("입장 퀴즈"); never the member list.
+      // The quiz's own id and name only ("입장 퀴즈"); never the member list.
+      ...(typeof live.setId === 'string' && live.setId ? { setId: text(live.setId, 120) } : {}),
       ...(typeof live.setTitle === 'string' && live.setTitle ? { setTitle: text(live.setTitle, 40) } : {}),
     } : null,
   };
 }
 
-function publicModule(module, responses, attendeeId = null, nowMs = Date.now()) {
+// Which quiz a question belongs to, so a phone lists a quiz once and not one line per question. It is read only for questions
+// already shown (publicModule); a question kept in two quizzes belongs to the one being run, else to the first.
+function quizByQuestion(source) {
+  const live = object(source.quizLive);
+  const running = live.active === true ? live.setId : null;
+  const quizzes = new Map();
+  for (const set of array(source.quizSets)) {
+    if (!set || typeof set.id !== 'string' || !text(set.title, 40)) continue;
+    for (const id of array(set.moduleIds)) if (!quizzes.has(id) || set.id === running) quizzes.set(id, { id: text(set.id, 120), title: text(set.title, 40) });
+  }
+  return quizzes;
+}
+
+/** 지금 행사 대형 화면과 TV들이 띄우고 있는 것. */
+function shownDisplays(source) {
+  const contents = array(source.screens).filter((screen) => screen && !screen.deletedAt && !screen.revokedAt).map((screen) => object(screen.content));
+  return [object(source.display), ...contents.filter((content) => content.kind === 'program').map((content) => object(content.display))];
+}
+
+/** 꾸미기를 내보낼 퀴즈와 팀 투표의 이름표(server/live-style.js): 진행했거나 참가자에게 이미 보이는 것, 지금 화면에 띄운 것만. */
+function publicGroupTargets(source, modules, quizzes, voteConfig, teams) {
+  const shown = shownDisplays(source);
+  const live = object(source.quizLive);
+  const asked = modules.filter((module) => module.type === 'quiz');
+  const sets = new Set([live.setId, ...asked.map((module) => object(quizzes.get(module.id)).id),
+    ...shown.filter((display) => display.type === 'quizrank').map((display) => display.setId)].filter(Boolean));
+  const vote = teams.length > 0 && (!voteConfig || voteConfig.status === 'OPEN' || voteConfig.resultsPublished ||
+    array(source.votes).length > 0 || shown.some((display) => display.type === 'vote'));
+  return [...[...sets].map((id) => `quizSet:${id}`), ...(asked.length || live.active === true ? ['quizAll'] : []), ...(vote ? ['teamVote'] : [])];
+}
+
+function publicModule(module, responses, attendeeId = null, nowMs = Date.now(), quizSet = null) {
   const source = object(module);
   const projected = {
     id: text(source.id, 120),
@@ -299,6 +359,7 @@ function publicModule(module, responses, attendeeId = null, nowMs = Date.now()) 
   if (Array.isArray(source.options)) projected.options = source.options.filter((option) => typeof option === 'string').map((option) => option.slice(0, 200));
   if (Array.isArray(source.questions)) projected.questions = source.questions.filter((question) => typeof question === 'string').map((question) => question.slice(0, 300));
   if (source.type === 'poll') {
+    if (source.pollStyle === 'ranking') projected.pollStyle = 'ranking';
     // Aggregate only: the poll board needs counts, never who voted. Responses
     // themselves stay out of the public projection.
     const answers = array(responses).filter((response) => response && response.moduleId === source.id);
@@ -314,10 +375,17 @@ function publicModule(module, responses, attendeeId = null, nowMs = Date.now()) 
     }
   }
   if (source.type === 'quiz') {
+    if (quizSet) projected.quizSet = quizSet;
     projected.revealed = source.revealed === true;
+    // 객관식: 보기(options)는 처음부터 공개이고, 정답은 아래처럼 공개한 뒤에만 싣는다. 보기별 응답 수도 공개한 뒤에만.
+    if (source.quizKind === 'choice') projected.quizKind = 'choice';
     if (projected.revealed) {
       projected.answer = text(source.answer, 1000);
       projected.answers = quizAnswers(source).map((item) => text(item, 200));
+      if (source.quizKind === 'choice') {
+        const given = array(responses).filter((response) => response && response.moduleId === source.id);
+        projected.counts = array(projected.options).map((option) => given.filter((response) => response.answer === option).length);
+      }
     }
     // Aggregate only, like the poll board: the venue screen's problem scene
     // shows how many responses arrived, never who. The answer stays private
@@ -325,6 +393,8 @@ function publicModule(module, responses, attendeeId = null, nowMs = Date.now()) 
     projected.count = array(responses).filter((response) => response && response.moduleId === source.id).length;
   }
   if (source.type === 'draw') {
+    // 응모 방식 여부만 공개한다. 누가 응모했는지는 본인 것만 workspace.enteredModuleIds로 나간다.
+    if (source.entryMode === 'ENTRY') projected.entryMode = 'ENTRY';
     projected.drawHistory = array(source.drawHistory).filter((result) => result && result.published === true).map((result) => ({
       id: text(result.id, 120),
       at: text(result.at, 64),
@@ -374,6 +444,7 @@ function stampGoalProjection(value) {
   const goal = object(value);
   const count = Number(goal.count);
   const prize = text(goal.prize, 80);
+  if (goal.enabled === false) return null;
   return Number.isSafeInteger(count) && count >= 1 && count <= 100 && prize ? { count, prize } : null;
 }
 
@@ -434,15 +505,62 @@ function publicPost(post, own = false) {
   };
 }
 
-function publicDisplay(value, modules) {
+// 대형 화면에 올린 장면 한 개의 공개 모양. 올리지 않은 장면은 어디에도 싣지 않는다.
+function publicScene(scene) {
+  const source = sceneRules.storedScene(scene);
+  if (!source) return null;
+  const image = publicImage(source.image);
+  return {
+    id: source.id,
+    template: source.template,
+    title: source.title,
+    body: source.body,
+    background: source.background,
+    ...(image && image.fileId ? { image } : {}),
+    show: source.show,
+    // 요소로 그리는 장면: 사진 요소는 공개해도 되는 이미지 정보만 싣는다(없거나 맞지 않으면 빈 사진 칸).
+    elements: source.elements.map((element) => {
+      if (element.kind !== 'image') return element;
+      const photo = publicImage(element.imageRef);
+      return { ...element, imageRef: photo && photo.fileId ? photo : null };
+    }),
+  };
+}
+
+function shownScenes(source, display) {
+  const shown = object(display);
+  if (shown.type !== 'scene' || typeof shown.sceneId !== 'string') return [];
+  const found = array(source.screenScenes).map((item) => publicScene(item)).find((item) => item && item.id === shown.sceneId);
+  return found ? [found] : [];
+}
+
+// 연결한 TV에만 띄운 장면. 행사 공개 정보에는 싣지 않는다(대형 화면의 선택과 다르다). TV가 그 그림을 받아도 되는지에만 쓴다(files.js).
+function tvScenes(source) {
+  return array(source.screens)
+    .filter((screen) => screen && !screen.deletedAt && !screen.revokedAt && object(screen.content).kind === 'program')
+    .flatMap((screen) => shownScenes(source, screen.content.display));
+}
+
+function publicDisplay(value, modules, scenes = [], workspace = null) {
   // The venue screen is public by nature, so the operator's selection is
   // public too — but only the selection. Internal fields never cross over.
   const source = object(value);
-  const type = ['notice', 'poll', 'draw', 'quiz', 'qa', 'photo'].includes(source.type)
+  const type = ['notice', 'poll', 'draw', 'quiz', 'qa', 'survey', 'roulette', 'vote', 'photo', 'scene', 'quizrank'].includes(source.type)
     ? source.type
     : 'idle';
   const mask = source.hidden === true ? { hidden: true } : {};
   if (type === 'idle') return { type: 'idle', moduleId: null, ...mask };
+  if (type === 'roulette') {
+    // 룰렛이 여러 개면 어느 것인지와 그 이름을 함께 싣는다. 이름은 연 룰렛이라 이미 참가자에게 보인다.
+    const wheel = wheelOf(workspace, source.rouletteId);
+    return { type, moduleId: null, noticeId: null, ...(wheel && wheel.id ? { rouletteId: text(wheel.id, 120) } : {}), ...(wheel && wheel.name ? { name: text(wheel.name, 80) } : {}), ...mask };
+  }
+  if (type === 'vote') return { type, moduleId: null, noticeId: null, ...mask };
+  if (type === 'quizrank') return { type, moduleId: null, noticeId: null, ...(text(source.setId, 120) ? { setId: text(source.setId, 120) } : {}), ...mask };
+  if (type === 'scene') {
+    const sceneId = text(source.sceneId, 120);
+    return scenes.some((scene) => scene.id === sceneId) ? { type, moduleId: null, noticeId: null, sceneId, ...mask } : { type: 'idle', moduleId: null, ...mask };
+  }
   const moduleId = typeof source.moduleId === 'string' ? source.moduleId.slice(0, 120) : null;
   const drawId = type === 'draw' ? text(source.drawId, 120) : '';
   if (type === 'draw' && !drawId && source.ready === true && modules.some((module) => module.id === moduleId && module.type === 'draw')) {
@@ -452,13 +570,159 @@ function publicDisplay(value, modules) {
       module.drawHistory.some((result) => result.id === drawId))) {
     return { type: 'idle', moduleId: null, ...mask };
   }
+  const noticeIds = noticeIdsOf(source).map((id) => id.slice(0, 120));
   return {
     type,
     moduleId,
     noticeId: typeof source.noticeId === 'string' ? source.noticeId.slice(0, 120) : null,
+    ...(noticeIds.length > 1 ? { noticeIds } : {}),
     ...(drawId ? { drawId } : {}),
     // The board renders the mask; the mask carries no private fields.
     ...mask,
+  };
+}
+
+// 참가자 휴대폰에 지금 띄운 것(owner 2026-12-22, 저장 규칙: server/commands/engagement.js setSpotlight).
+// 가리키는 것이 지금 참가자에게 공개된 것일 때만 나간다: 공개 모듈 목록에 있는 모듈(종류·이름·상태), 진행 중인 퀴즈(묶음 이름),
+// 운영 중인 룰렛, 받는 중이거나 결과를 공개한 팀 투표, 럭키번호(범위를 정했을 때). 그 밖이면 null이라 내린 뒤에는 보이지 않는다.
+function publicSpotlight(source, modules, allowedFeatures, voteConfig, teams) {
+  const value = object(source.attendeeSpotlight);
+  const at = text(value.at, 64);
+  const revision = Number.isSafeInteger(value.revision) ? value.revision : 0;
+  if (value.kind === 'module') {
+    const module = modules.find((item) => item.id === text(value.moduleId, 120));
+    return module ? { kind: 'module', moduleId: module.id, type: module.type, title: module.title, status: module.status, at, revision } : null;
+  }
+  if (value.kind === 'quiz') {
+    const live = object(source.quizLive);
+    if (!allowedFeatures.has('quiz') || live.active !== true) return null;
+    return { kind: 'quiz', title: typeof live.setTitle === 'string' ? text(live.setTitle, 40) : '', at, revision };
+  }
+  if (value.kind === 'roulette') {
+    const wheel = wheelOf(source, value.rouletteId);
+    return allowedFeatures.has('draw') && wheel && wheel.config.status === 'OPEN'
+      ? { kind: 'roulette', at, revision, ...(wheel.id ? { rouletteId: text(wheel.id, 120) } : {}), ...(wheel.name ? { title: text(wheel.name, 80) } : {}) } : null;
+  }
+  if (value.kind === 'vote') {
+    return allowedFeatures.has('poll') && teams.length > 0 && voteConfig && (voteConfig.status === 'OPEN' || voteConfig.resultsPublished)
+      ? { kind: 'vote', status: voteConfig.status, at, revision, ...(voteConfig.title ? { title: voteConfig.title } : {}) } : null;
+  }
+  if (value.kind === 'lucky') {
+    const config = object(source.luckyConfig);
+    return allowedFeatures.has('draw') && Number.isInteger(config.min) && Number.isInteger(config.max) ? { kind: 'lucky', at, revision } : null;
+  }
+  return null;
+}
+
+// 퀴즈 순위 장면(대형 화면 「퀴즈 순위 공개」): 서버의 하나뿐인 순위 규칙(server/quiz-score.js) 그대로 상위 10명.
+// 이름·소속은 럭키드로우 당첨자 공개와 같은 규칙(운영자가 띄운 뒤에만, 저장된 이름·소속 그대로, 지운·취소 참가자 제외)이고,
+// 순위·정답 수 밖의 것(참가자 id·응답 시각·연락처)은 싣지 않는다. 화면에 띄웠고 가리지 않았을 때만 만든다.
+// 퀴즈 하나의 실행 팝업에서 띄운 순위(display.setId)는 그 퀴즈의 문제만 세고 그 이름을 함께 싣는다.
+const QUIZ_RANK_SHOWN = 10;
+function publicQuizRank(source, display) {
+  if (object(display).type !== 'quizrank' || object(display).hidden === true) return null;
+  const setId = text(object(display).setId, 120);
+  const set = setId ? array(object(source).quizSets).find((item) => object(item).id === setId) : null;
+  if (setId && !set) return null;
+  const ranking = quizRanking(object(source), set ? array(set.moduleIds) : undefined);
+  const people = new Map(array(object(source).participants).filter((person) => person && typeof person === 'object').map((person) => [String(person.id), person]));
+  return {
+    ...(set ? { title: text(set.title, 40) } : {}),
+    quizCount: ranking.quizCount,
+    rows: ranking.rows.slice(0, QUIZ_RANK_SHOWN).map((row) => {
+      const company = text(object(people.get(String(row.participantId))).company, 160);
+      return { rank: row.rank, name: text(row.name, 120), ...(company ? { company } : {}), score: row.score };
+    }),
+  };
+}
+
+// 여러 개 고르는 투표를 TV에 띄웠을 때만: 보기 이름과 참여한 사람 수, 결과를 공개했으면 보기마다의 표 수. 누가 골랐는지는 싣지 않는다.
+function publicVoteBoard(source, display) {
+  if (object(display).type !== 'vote' || object(display).hidden === true) return null;
+  const config = object(object(source).voteConfig);
+  const published = config.resultsPublished === true;
+  const votes = array(object(source).votes).filter((vote) => vote && Array.isArray(vote.picks));
+  return {
+    title: text(config.title, 80),
+    status: config.status === 'OPEN' ? 'OPEN' : 'CLOSED',
+    pickCount: Number.isInteger(config.pickCount) ? config.pickCount : 5,
+    resultsPublished: published,
+    voters: votes.length,
+    options: array(object(source).teams).filter((team) => team && typeof team.id === 'string' && typeof team.name === 'string')
+      .sort((a, b) => (Number(a.order) || 0) - (Number(b.order) || 0))
+      .map((team) => ({ name: text(team.name, 80), ...(published ? { count: votes.filter((vote) => vote.picks.some((pick) => pick && pick.teamId === team.id)).length } : {}) })),
+  };
+}
+
+// Safe mobile roulette view for the attendee client: the wheel needs prize
+// identity and whether spinning is possible right now. `open` is computed
+// server-side from status, schedule, and remaining inventory. Quantities,
+// weights, and anyone's results never cross over.
+function publicWheel(wheel, results, nowMs) {
+  const { config } = wheel;
+  const prizes = array(config.prizes)
+    .filter((prize) => prize && typeof prize.id === 'string' && typeof prize.label === 'string')
+    .map((prize, index) => ({
+      id: text(prize.id, 120),
+      tier: index + 1,
+      label: text(prize.label, 80),
+      ...(prize.noReward === true ? { noReward: true } : {}),
+    }));
+  const used = new Map();
+  for (const item of results) {
+    if (typeof item.prizeId !== 'string') continue;
+    used.set(item.prizeId, (used.get(item.prizeId) || 0) + 1);
+  }
+  const schedule = rouletteSchedule(config);
+  const inSchedule = schedule.valid && (schedule.start === null || nowMs >= schedule.start) &&
+    (schedule.end === null || nowMs <= schedule.end);
+  // Same selectability rule as the spin path (see rouletteEffectiveWeight
+  // in server/commands/attendee-experience.js): finite prizes need
+  // remaining stock (explicit weight replaces the remaining-count weight,
+  // 0 pauses), unlimited prizes need their explicit positive weight.
+  // Anything else reads as not open rather than as a false sold-out.
+  const open = array(config.prizes).some((prize) => {
+    if (!prize || typeof prize.id !== 'string') return false;
+    const usedCount = used.get(prize.id) || 0;
+    if (prize.quantity === null || prize.quantity === undefined) {
+      return Number.isInteger(prize.weight) && prize.weight > 0;
+    }
+    const remaining = Number(prize.quantity) - usedCount;
+    if (!Number.isFinite(remaining) || remaining <= 0) return false;
+    if (prize.weight === null || prize.weight === undefined) return true;
+    return Number.isInteger(prize.weight) && prize.weight > 0;
+  });
+  const status = config.status === 'OPEN' ? 'OPEN' : config.status === 'DRAFT' ? 'DRAFT' : 'CLOSED';
+  // Over for attendees: closed after somebody spun, every prize gone, or past its end. A wheel that was made but never opened
+  // (stored CLOSED by older saves) is not over; the console calls it ready, so nothing says it is there yet.
+  const stockGone = prizes.length > 0 && array(config.prizes).every((prize) => prize && prize.quantity !== null &&
+    prize.quantity !== undefined && !(Number(prize.quantity) - (used.get(prize.id) || 0) > 0));
+  const past = schedule.valid && schedule.end !== null && nowMs > schedule.end;
+  // Made but never opened: only that it is not open leaves the server, not its name, prizes or times.
+  if (status !== 'OPEN' && !used.size) return { status, ended: false, startsAt: null, endsAt: null, scheduleNeedsReview: false, open: false, prizes: [] };
+  return {
+    ...(wheel.name ? { name: text(wheel.name, 80) } : {}),
+    status,
+    ended: status === 'CLOSED' ? used.size > 0 : status === 'OPEN' && (stockGone || past),
+    startsAt: typeof config.startsAt === 'string' ? config.startsAt.slice(0, 64) : null,
+    endsAt: typeof config.endsAt === 'string' ? config.endsAt.slice(0, 64) : null,
+    scheduleNeedsReview: !schedule.valid,
+    open: config.status === 'OPEN' && inSchedule && open,
+    prizes,
+  };
+}
+
+// 룰렛을 TV에 띄웠을 때만: 휴대폰과 같은 돌림판(이름·경품 이름·지금 돌릴 수 있는지)과, TV에서 마지막으로 돌린 결과.
+// 휴대폰에서 누가 무엇을 받았는지, 남은 수량, 나오는 정도는 싣지 않는다.
+function publicStageWheel(source, display, nowMs) {
+  if (object(display).type !== 'roulette' || object(display).hidden === true) return null;
+  const wheel = wheelOf(source, object(display).rouletteId);
+  if (!wheel) return null;
+  const last = stageResults(source, wheel.id).at(-1);
+  const at = last ? Date.parse(last.at) : Number.NaN;
+  return {
+    ...publicWheel(wheel, wheelResults(source, wheel.id), nowMs),
+    last: Number.isFinite(at) ? { prizeId: text(last.prizeId, 120), at: new Date(at).toISOString(), landAt: new Date(at + WHEEL_TURN_MS).toISOString() } : null,
   };
 }
 
@@ -468,9 +732,10 @@ function publicWorkspace(value, event, participant = null) {
   const attendeeId = participant && participant.id;
   const fields = array(source.publishedFields).map(publicField).filter((field) => field.id && field.label);
   const allowedFeatures = new Set(array(event.features));
+  const quizzes = quizByQuestion(source);
   const modules = array(source.modules)
     .filter((module) => module && module.published === true && module.status !== 'DRAFT' && allowedFeatures.has(module.type))
-    .map((module) => publicModule(module, source.responses, attendeeId, nowMs));
+    .map((module) => publicModule(module, source.responses, attendeeId, nowMs, quizzes.get(module.id)));
   const qaModuleIds = new Set(modules.filter((module) => module.type === 'qa').map((module) => module.id));
   const questions = array(source.questions)
     .filter((question) => question && qaModuleIds.has(question.moduleId) && (
@@ -508,6 +773,7 @@ function publicWorkspace(value, event, participant = null) {
       pickCount: Number.isInteger(voteConfigSource.pickCount) ? voteConfigSource.pickCount : 5,
       status: voteConfigSource.status === 'OPEN' ? 'OPEN' : 'CLOSED',
       resultsPublished: voteConfigSource.resultsPublished === true,
+      ...(text(voteConfigSource.title, 80) ? { title: text(voteConfigSource.title, 80) } : {}),
     }
     : null;
   // Interim counts stay hidden while the operator has a vote config but has
@@ -533,69 +799,31 @@ function publicWorkspace(value, event, participant = null) {
   const ownLucky = attendeeId
     ? array(source.luckyNumbers).find((item) => item && item.participantId === attendeeId) || null
     : null;
-  const ownRoulette = attendeeId
-    ? array(source.rouletteResults).find((item) => item && item.participantId === attendeeId) || null
-    : null;
-  // Safe mobile roulette view for the attendee client: the wheel needs prize
-  // identity and whether spinning is possible right now. `open` is computed
-  // server-side from status, schedule, and remaining inventory.Quantities,
-  // weights, and anyone's results never cross over; the caller's own
-  // persisted result stays under `roulette` above. Null when the draw
-  // feature is off or no operator config exists (legacy rows).
-  const rouletteConfigSource = allowedFeatures.has('draw') &&
-    source.rouletteConfig && typeof source.rouletteConfig === 'object' && !Array.isArray(source.rouletteConfig)
-    ? source.rouletteConfig
-    : null;
-  const rouletteView = (() => {
-    if (!rouletteConfigSource) return null;
-    const prizes = array(rouletteConfigSource.prizes)
-      .filter((prize) => prize && typeof prize.id === 'string' && typeof prize.label === 'string')
-      .map((prize, index) => ({
-        id: text(prize.id, 120),
-        tier: index + 1,
-        label: text(prize.label, 80),
-        ...(prize.noReward === true ? { noReward: true } : {}),
-      }));
-    const used = new Map();
-    for (const item of array(source.rouletteResults)) {
-      if (!item || typeof item.prizeId !== 'string') continue;
-      used.set(item.prizeId, (used.get(item.prizeId) || 0) + 1);
-    }
-    const nowMs = Date.now();
-    const schedule = rouletteSchedule(rouletteConfigSource);
-    const inSchedule = schedule.valid && (schedule.start === null || nowMs >= schedule.start) &&
-      (schedule.end === null || nowMs <= schedule.end);
-    // Same selectability rule as the spin path (see rouletteEffectiveWeight
-    // in server/commands/attendee-experience.js): finite prizes need
-    // remaining stock (explicit weight replaces the remaining-count weight,
-    // 0 pauses), unlimited prizes need their explicit positive weight.
-    // Anything else reads as not open rather than as a false sold-out.
-    const open = array(rouletteConfigSource.prizes).some((prize) => {
-      if (!prize || typeof prize.id !== 'string') return false;
-      const usedCount = used.get(prize.id) || 0;
-      if (prize.quantity === null || prize.quantity === undefined) {
-        return Number.isInteger(prize.weight) && prize.weight > 0;
-      }
-      const remaining = Number(prize.quantity) - usedCount;
-      if (!Number.isFinite(remaining) || remaining <= 0) return false;
-      if (prize.weight === null || prize.weight === undefined) return true;
-      return Number.isInteger(prize.weight) && prize.weight > 0;
-    });
-    return {
-      status: rouletteConfigSource.status === 'OPEN' ? 'OPEN'
-        : rouletteConfigSource.status === 'DRAFT' ? 'DRAFT' : 'CLOSED',
-      startsAt: typeof rouletteConfigSource.startsAt === 'string' ? rouletteConfigSource.startsAt.slice(0, 64) : null,
-      endsAt: typeof rouletteConfigSource.endsAt === 'string' ? rouletteConfigSource.endsAt.slice(0, 64) : null,
-      scheduleNeedsReview: !schedule.valid,
-      open: rouletteConfigSource.status === 'OPEN' && inSchedule && open,
-      prizes,
-    };
-  })();
+  const ownSpin = (id) => {
+    const mine = attendeeId ? wheelResults(source, id).find((item) => item.participantId === attendeeId) : null;
+    return mine ? pick(mine, ['tier', 'label', 'at', 'rewardId', 'noReward']) : null;
+  };
+  // The event's original roulette. Null when the draw feature is off or no
+  // operator config exists (legacy rows); the caller's own persisted result
+  // stays under `roulette`.
+  const firstWheel = allowedFeatures.has('draw') ? wheelOf(source, '') : null;
+  const rouletteView = firstWheel ? publicWheel(firstWheel, wheelResults(source, ''), nowMs) : null;
+  // The ones made after it, each with its own name and the caller's result.
+  // One that is made but was never opened is not there yet, name included.
+  const roulettes = (allowedFeatures.has('draw') ? wheelsOf(source) : []).flatMap((wheel) => {
+    if (!wheel.id) return [];
+    const view = publicWheel(wheel, wheelResults(source, wheel.id), nowMs);
+    return view.status === 'OPEN' || view.ended ? [{ id: text(wheel.id, 120), ...view, result: ownSpin(wheel.id) }] : [];
+  });
   const pendingReveals = pendingRevealOutcomes(source);
+  // 화면이 도는 동안 숫자를 굴릴지 정하는 값: 번호를 받은 사람이 있거나 번호로 뽑는 추첨이다(번호 자체는 나가지 않는다).
+  const luckyIssued = array(source.luckyNumbers).some((item) => item && Number.isInteger(item.number));
   const drawPrograms = array(source.drawPrograms)
     .filter((item) => allowedFeatures.has('draw') && item && typeof item.id === 'string' && item.published === true)
     .map((item) => ({
       ...pick(item, ['id', 'name', 'quota', 'moduleId', 'status', 'published', 'drawnAt']),
+      ...(item.requireEntry === true ? { requireEntry: true } : {}),
+      ...(item.eligibility !== 'COMPANY' && (luckyIssued || item.requireLuckyNumber === true) ? { numbered: true } : {}),
       winnerCount: array(item.winners).filter((winner) => winner && !winner.cancelled).length,
       winners: array(item.winners)
         .filter((winner) => winner && !winner.cancelled && (typeof winner.name === 'string' || typeof winner.company === 'string'))
@@ -646,11 +874,14 @@ function publicWorkspace(value, event, participant = null) {
     const projected = pick(booth, [
       'id', 'name', 'zone', 'status', 'capacity', 'limit', 'used', 'startsAt', 'endsAt', 'ticketKind', 'ticketQty',
     ]);
+    const own = String(object(booth).authMode || '').toUpperCase();
+    if (own === 'SELF' || own === 'STAFF') projected.authMode = own;
     // Only the file id of a booth's stamp image is public, and only while stamps are on.
     const fileId = text(object(object(booth).stampImage).fileId, 160);
     return allowedFeatures.has('stamp') && /^[A-Za-z0-9_-]{1,160}$/.test(fileId) ? { ...projected, stampImage: { fileId } } : projected;
   });
-  const venueDisplay = publicDisplay(allowedFeatures.has('screen') ? source.display : null, modules);
+  const venueScenes = allowedFeatures.has('screen') ? shownScenes(source, source.display) : [];
+  const venueDisplay = publicDisplay(allowedFeatures.has('screen') ? source.display : null, modules, venueScenes, source);
   const workspace = {
     participants: projectedParticipant ? [projectedParticipant] : [],
     fields: [],
@@ -701,6 +932,8 @@ function publicWorkspace(value, event, participant = null) {
       })(),
       ...(item.ratings && typeof item.ratings === 'object' ? { ratings: publicValue(item.ratings) } : {}),
     })),
+    // 응모한 추첨 id: 본인 응모만. 다른 참가자의 응모는 어디에도 싣지 않는다.
+    enteredModuleIds: own(source.drawEntries).map((item) => text(item.moduleId, 120)),
     questions,
     photos,
     posts,
@@ -708,22 +941,37 @@ function publicWorkspace(value, event, participant = null) {
     reports: [],
     payments: own(source.payments).map((item) => pick(item, ['id', 'participantId', 'amount', 'status', 'at'])),
     // A draw reward stays unseen until its winner's identity is revealed.
-    rewards: own(source.rewards).filter((item) => !drawRewardHidden(source, item, nowMs, pendingReveals)).map((item) => pick(item, ['id', 'participantId', 'name', 'status', 'at'])),
+    rewards: own(source.rewards).filter((item) => !drawRewardHidden(source, item, nowMs, pendingReveals)).map((item) => ({
+      ...pick(item, ['id', 'participantId', 'name', 'status', 'at']), ...drawWin(source, item),
+    })),
     teams,
     voteCounts,
     voteConfig,
     voteSubmitted: Boolean(ownVote),
     ownVote: ownVote ? pick(ownVote, ['id', 'picks', 'at']) : null,
     ...(allowedFeatures.has('draw') ? { luckyDigits: luckyDigits(source) } : {}),
-    liveStyle: allowedFeatures.has('screen') ? publicLiveStyle(source.liveStyle, new Set(modules.map((module) => module.id))) : null,
+    // 이벤트마다의 꾸미기는 참가자에게 이미 보이는 이벤트의 것만 나간다: 아직 열지 않은 룰렛의 제목이 먼저 보이지 않게.
+    liveStyle: allowedFeatures.has('screen') ? publicLiveStyle(source.liveStyle, new Set([
+      ...modules.map((module) => module.id),
+      ...(rouletteView && (rouletteView.status === 'OPEN' || rouletteView.ended) ? [liveStyleRules.wheelTarget('')] : []),
+      ...roulettes.map((wheel) => liveStyleRules.wheelTarget(wheel.id)),
+      ...publicGroupTargets(source, modules, quizzes, voteConfig, teams),
+    ])) : null,
     drawStyle: allowedFeatures.has('draw') ? publicDrawStyle(source.drawStyle) : null,
     lucky: ownLucky ? pick(ownLucky, ['number', 'at']) : null,
-    roulette: ownRoulette ? pick(ownRoulette, ['tier', 'label', 'at', 'rewardId', 'noReward']) : null,
+    roulette: ownSpin(''),
     rouletteView,
+    roulettes,
     drawPrograms,
     audit: [],
     ...(allowedFeatures.has('quiz') ? publicQuizLive(source) : {}),
     display: venueDisplay,
+    scenes: venueScenes,
+    // 참가자 휴대폰에 지금 띄운 것(콘솔 「참가자 휴대폰」 실행): 참가자가 이미 볼 수 있는 것을 가리킬 때만, 종류·id·이름·시각만.
+    spotlight: publicSpotlight(source, modules, allowedFeatures, voteConfig, teams),
+    ...(allowedFeatures.has('quiz') && venueDisplay.type === 'quizrank' ? { quizRank: publicQuizRank(source, venueDisplay) } : {}),
+    ...(allowedFeatures.has('poll') && venueDisplay.type === 'vote' ? { voteBoard: publicVoteBoard(source, venueDisplay) } : {}),
+    ...(allowedFeatures.has('draw') && venueDisplay.type === 'roulette' ? { stageWheel: publicStageWheel(source, venueDisplay, nowMs) } : {}),
     // The stage spin of the draw the board shows (RT-06): { programId, startedAt } on the server clock,
     // only while that draw scene is on air and not masked; null otherwise. Rules: server/draw-spin.js.
     ...(allowedFeatures.has('draw') ? { drawSpin: publicDrawSpin(source, venueDisplay, nowMs, allowedFeatures) } : {}),
@@ -764,25 +1012,32 @@ function validParticipant(participant, token, now) {
   return Number.isFinite(expiresAt) && expiresAt > now;
 }
 
+// The anonymous answer is the same for the whole room, so it is made once per version of the row. Reveals and countdowns
+// inside it move with the clock: a quarter of a second is the most an answer may lag behind them.
+const PUBLIC_ANSWER_MS = 250;
+const publicAnswers = new WeakMap();
+
 function createPublicEvents(database) {
-  async function findBySlug(slug) {
-    const result = await database.query(
-      `SELECT e.id, e.slug, e.payload, w.payload AS workspace_payload
-       FROM events e LEFT JOIN event_workspaces w ON w.event_id = e.id
-       WHERE e.slug = $1 LIMIT 1`,
-      [slug]
-    );
-    return result.rows[0] || null;
-  }
+  const rows = sharedRowsOf(database);
+  const findBySlug = (slug) => rows.read(slug);
 
   async function loadPublicEvent(slugValue) {
     const slug = String(slugValue || '');
     if (!/^[a-z0-9][a-z0-9-]{0,99}$/.test(slug)) return null;
     const row = await findBySlug(slug);
     if (!row) return null;
+    const moment = Math.floor(Date.now() / PUBLIC_ANSWER_MS);
+    const made = publicAnswers.get(row);
+    if (made && made.moment === moment) return made.answer;
     const event = publicEvent(row);
-    if (!event) return null;
-    return { event, workspace: publicWorkspace(row.workspace_payload, event) };
+    const answer = event ? { event, workspace: publicWorkspace(row.workspace_payload, event) } : null;
+    publicAnswers.set(row, { moment, answer });
+    return answer;
+  }
+
+  async function loadTvScenes(slug) {
+    const row = await findBySlug(String(slug || ''));
+    return row ? tvScenes(object(row.workspace_payload)) : [];
   }
 
   async function loadTicket(eventSlugValue, tokenValue) {
@@ -862,23 +1117,30 @@ function createPublicEvents(database) {
     // A single SQL statement observes the session, event, and workspace in
     // one PostgreSQL snapshot. An old grant captured before cancellation can
     // therefore never be combined with a newly approved participant ticket.
-    const result = await database.query(
-      `SELECT e.id, e.slug, e.payload, w.payload AS workspace_payload, s.grants
+    // The shared copy is used only when this same statement saw its version.
+    const observe = async (columns) => (await database.query(
+      `SELECT ${columns}, s.grants
        FROM events e JOIN event_workspaces w ON w.event_id = e.id
        JOIN attendee_sessions s ON s.token_hash = $2 AND s.expires_at > now()
        WHERE e.slug = $1 AND e.id = $3 LIMIT 1`,
       [slug, tokenHash, eventId]
-    );
-    const row = result.rows[0];
-    if (!row) return null;
-    const grant = array(row.grants).find((item) => item && typeof item.eventId === 'string' &&
+    )).rows[0];
+    let seen = await observe(`${ROW_MARK} AS mark`);
+    if (!seen) return null;
+    let row = rows.match(slug, seen.mark);
+    if (!row) {
+      seen = await observe(`e.id, e.slug, e.payload, ${WITHOUT_LOG} AS workspace_payload`);
+      if (!seen) return null;
+      row = seen;
+    }
+    const grant = array(seen.grants).find((item) => item && typeof item.eventId === 'string' &&
       item.eventId === String(row.id) && typeof item.participantId === 'string') || null;
     if (!grant || !grant.participantId || typeof grant.phone !== 'string') return null;
     if (expectedPhone !== undefined && String(expectedPhone).replace(/\D/g, '') !== grant.phone.replace(/\D/g, '')) return null;
     return projectParticipantTicket(row, grant.participantId, grant.phone);
   }
 
-  return { loadPublicEvent, loadTicket, loadParticipantTicket, loadSessionTicket };
+  return { loadPublicEvent, loadTvScenes, loadTicket, loadParticipantTicket, loadSessionTicket };
 }
 
-module.exports = { createPublicEvents, publicEvent, publicWorkspace, publicDisplay, validParticipant };
+module.exports = { createPublicEvents, publicEvent, publicWorkspace, publicDisplay, publicQuizRank, publicVoteBoard, publicWheel, publicStageWheel, shownScenes, validParticipant };

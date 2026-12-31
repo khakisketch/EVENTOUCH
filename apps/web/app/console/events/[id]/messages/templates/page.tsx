@@ -1,6 +1,5 @@
-import MessagingWorkspace from "../MessagingWorkspace";
+import TemplatesHome from "./TemplatesHome";
 
-// 안내 문자 관리 (v1.2): the template library and the automatic notices of the message screen, as its two tabs.
 export default async function ConsoleMessageTemplatesPage({
   params,
 }: {
@@ -8,8 +7,8 @@ export default async function ConsoleMessageTemplatesPage({
 }) {
   const { id } = await params;
   return (
-    <section className="console-page messaging-page">
-      <MessagingWorkspace eventId={id} view="templates" />
+    <section className="console-page">
+      <TemplatesHome eventId={id} />
     </section>
   );
 }

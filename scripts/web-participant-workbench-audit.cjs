@@ -12,8 +12,8 @@ const path = require('node:path');
 const { startAuditFixture } = require('./audit-fixture.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
 const axe = require('axe-core').source;
-const { openSheetManage, menuTitle } = require('./ui-journey-helpers.cjs');
-const { rosterFilterPillName, rosterFilterBadge, rosterFilterValue, rosterFilterRadio, rosterFilterGroup, chooseRosterFilter } = require('./roster-filter-helpers.cjs');
+const { confirmAction, openSheetManage, menuTitle } = require('./ui-journey-helpers.cjs');
+const { personButton, rosterFilterPillName, rosterFilterBadge, rosterFilterValue, rosterFilterRadio, rosterFilterGroup, chooseRosterFilter } = require('./roster-filter-helpers.cjs');
 const before = process.argv.includes('--before');
 const OUT = path.join(process.env.EVENTOUCH_CAPTURE_ROOT || defaultCaptureDir(`participant-workbench-20261027-${runStamp()}`), before ? 'before' : 'after');
 
@@ -193,8 +193,8 @@ async function main() {
     check('deep link: a group that is not in the list shows as one pressed chip next to the others', chips.filter(c => c.value === '없어진 그룹' && c.checked).length === 1 && chips.some(c => c.value === '감사 그룹' && !c.checked) && new Set(chips.map(c => c.value)).size === chips.length, chips);
     check('deep link: the empty result is an empty list', (await page.locator('tbody tr').count()) === 0 || await page.locator('tbody tr').first().isHidden());
     await page.setViewportSize({ width: 1280, height: 900 }); await loaded();
-    await page.getByRole('checkbox', { name: `${pending[0].name} 선택`, exact: true }).check();
-    await page.getByRole('checkbox', { name: `${pending[1].name} 선택`, exact: true }).check();
+    await page.getByRole('checkbox', { name: `${pending[0].name} 고르기`, exact: true }).check();
+    await page.getByRole('checkbox', { name: `${pending[1].name} 고르기`, exact: true }).check();
     await page.locator('#roster-search').fill(pending[1].name);
     check('hidden selection named', (await page.locator('#roster-selection-count').innerText()).includes('필터 밖 1명'));
     const handoff = page.locator('#roster-send-message');
@@ -219,8 +219,9 @@ async function main() {
     check('group assignment excludes hidden selection', people.find(p => p.id === pending[1].id).group === 'VIP' && people.find(p => p.id === pending[0].id).group !== 'VIP');
     check('group success clears only the processed selection and retains the hidden selection', (await page.locator('#roster-selection-count').innerText()).includes('필터 밖 1명'));
     await loaded();
-    const approveRow = page.getByRole('row').filter({ has: page.getByRole('checkbox', { name: `${pending[0].name} 선택`, exact: true }) });
+    const approveRow = page.getByRole('row').filter({ has: page.getByRole('checkbox', { name: `${pending[0].name} 고르기`, exact: true }) });
     await approveRow.getByRole('button', { name: '승인', exact: true }).click();
+    await confirmAction(page, '참가 승인');
     await f.gateway.waitForResponseLoss('participant.status');
     await page.getByRole('button', { name: '같은 요청으로 다시 시도', exact: true }).click();
     await page.getByText(`${pending[0].name} 상태를 ‘참가 확정’`, { exact: false }).first().waitFor();
@@ -228,8 +229,8 @@ async function main() {
     check('single approval reuses lost-response receipt', statusRequests.length === 2 && statusRequests[0].commandId === statusRequests[1].commandId);
     check('approval persisted', (await workspace()).participants.find(p => p.id === pending[0].id).status === 'APPROVED');
     await page.reload(); await page.locator('#roster-search').waitFor();
-    check('approval survives reload', !await page.getByRole('row').filter({ has: page.getByRole('checkbox', { name: `${pending[0].name} 선택`, exact: true }) }).getByRole('button', { name: '승인', exact: true }).count());
-    const detailButton = page.getByRole('button', { name: `${pending[1].name} 참가자 상세`, exact: true });
+    check('approval survives reload', !await page.getByRole('row').filter({ has: page.getByRole('checkbox', { name: `${pending[0].name} 고르기`, exact: true }) }).getByRole('button', { name: '승인', exact: true }).count());
+    const detailButton = personButton(page, pending[1].name);
     await detailButton.click(); await dialog.getByRole('heading', { name: pending[1].name, exact: true }).waitFor();
     await shot('detail', 1280);
     await openSheetManage(dialog);
@@ -244,7 +245,7 @@ async function main() {
     await page.waitForFunction(el => el === document.activeElement, await detailButton.elementHandle());
     check('detail Escape restores trigger focus', await detailButton.evaluate(el => el === document.activeElement));
     await page.setViewportSize({ width: 390, height: 844 });
-    const mobileDetailButton = page.getByRole('button', { name: `${pending[1].name} 참가자 상세`, exact: true });
+    const mobileDetailButton = personButton(page, pending[1].name);
     await mobileDetailButton.click();
     await openSheetManage(dialog);
     const mobileStatus = dialog.getByLabel(`${pending[1].name} 상태 변경`, { exact: true });
@@ -257,7 +258,7 @@ async function main() {
     await page.waitForFunction(el => el === document.activeElement, await mobileDetailButton.elementHandle());
     check('mobile detail Escape restores trigger focus', await mobileDetailButton.evaluate(el => el === document.activeElement));
     await page.setViewportSize({ width: 1280, height: 900 });
-    await page.getByRole('button', { name: /참가자.*이름순 정렬/ }).click();
+    await page.getByRole('button', { name: /참가자.*이름순으로 늘어놓기/ }).click();
     check('table sort reports ascending', await page.locator('th[aria-sort="ascending"]').count() === 1);
     await page.locator('summary[aria-label="새로고침·내보내기·가져오기"]').click();
     const download = page.waitForEvent('download'); await page.getByRole('button', { name: /CSV 내보내기/ }).click();

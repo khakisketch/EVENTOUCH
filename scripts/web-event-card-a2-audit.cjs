@@ -1,5 +1,5 @@
 'use strict';
-const { openCreateSettings, settleLayout } = require('./ui-journey-helpers.cjs');
+const { atStep, pressStep, settleLayout } = require('./ui-journey-helpers.cjs');
 
 // Event-card product audit: the current directory-row implementation,
 // published-only theme link, and
@@ -30,26 +30,6 @@ const { launchBrowser } = require('./audit-browser.cjs');
 const OUT = process.env.EVENTOUCH_CAPTURE_ROOT
   ? path.join(process.env.EVENTOUCH_CAPTURE_ROOT, 'event-card-a2', 'after')
   : path.join(defaultCaptureDir(`event-card-a2-${runStamp()}`), 'after');
-
-function luminance(rgb) {
-  const linear = rgb.map((channel) => {
-    const value = channel / 255;
-    return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
-  });
-  return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2];
-}
-
-function parseRgb(text) {
-  const match = /rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(String(text));
-  assert.ok(match, `expected an rgb color, got ${text}`);
-  return [Number(match[1]), Number(match[2]), Number(match[3])];
-}
-
-function contrast(fg, bg) {
-  const light = Math.max(luminance(fg), luminance(bg));
-  const dark = Math.min(luminance(fg), luminance(bg));
-  return (light + 0.05) / (dark + 0.05);
-}
 
 // Browser-serializable: transparent children expose their ancestor paint.
 // Unsupported paint fails closed rather than inventing a contrast result.
@@ -176,29 +156,6 @@ async function main() {
     const page = await context.newPage();
     page.on('pageerror', (error) => pageerrors.push(String(error && error.message || error)));
 
-    const zoneOf = (card) => card.locator('[class*="eventCardZone"]').first();
-    // White-row paint: the zone exposes its white ledger ancestor; the published
-    // participant-home background tints only the 8px identity dot rendered
-    // on the card name (::before). Dates stay quiet; today/tomorrow receive
-    // stronger recency ink and weight independently of the customer color.
-    const readCard = async (card) => {
-      const zone = zoneOf(card);
-      const bg = await zone.evaluate(effectiveBackground);
-      const dot = parseRgb(await card.locator('h3').first().evaluate((el) => getComputedStyle(el, '::before').backgroundColor));
-      const date = zone.locator('p').first();
-      const ink = parseRgb(await date.evaluate((el) => getComputedStyle(el).color));
-      const soon = await date.getAttribute('data-soon') === 'true';
-      const recencyElement = card.locator('[class*="eventRecency"]').first();
-      const recency = await recencyElement.count() ? {
-        text: await recencyElement.innerText(),
-        ink: parseRgb(await recencyElement.evaluate(el => getComputedStyle(el).color)),
-        weight: Number(await recencyElement.evaluate(el => getComputedStyle(el).fontWeight)),
-        bg: await recencyElement.evaluate(effectiveBackground),
-      } : null;
-      return { bg, dot, ink, soon, recency, ratio: contrast(ink, bg) };
-    };
-    const cardByName = (name) => page.locator('article', { has: page.getByRole('heading', { name, exact: true }) }).first();
-
     // The directory is the confirmed flat-row list (docs: DESIGN.md "행사 목록 확정 구성", pinned by
     // web-console-events-composition and the redesign smoke audit); the old white-card paint,
     // identity-dot and entry-zone checks belonged to the retired card layout. What this audit still
@@ -224,103 +181,139 @@ async function main() {
       await page.screenshot({ path: path.join(OUT, `console-${width}.png`), fullPage: true });
     }
 
-    // -- Create dialog: new-first, source select, real duplicate ---------------
+    // -- 새 행사 만들기: 한 화면에 하나씩 묻고, 다 답하면 「이대로 만들까요?」에서 만든다 (owner 2026-12-28) --
+    const openCreate = async () => {
+      await page.goto(`${f.baseUrl}/console`, { waitUntil: 'networkidle' });
+      await page.locator('#console-event-directory').waitFor();
+      await page.getByRole('button', { name: '새 행사 만들기' }).click();
+      const step = await atStep(page, 'name');
+      // The window scales in; a box read mid-transition reports a target nobody ever presses. Measure at rest.
+      await settleLayout(page);
+      return step;
+    };
+    const line = (step, label) => step.getByRole('button', { name: new RegExp(`^${label}`, 'u') });
+    const lines = async (step) => (await step.locator('button').allInnerTexts()).map((text) => text.replace(/\s+/gu, ' ').trim());
+    const eventsNamed = async (name) => {
+      const state = await f.helpers.requestJson(f.harness.baseUrl, '/api/bootstrap', { cookie: ownerCookie });
+      return (state.json.state.events || []).filter((item) => item.name === name);
+    };
+    /** 「신청을 받을까요?」에서 나중에 하기로 하면 만든 행사로 간다. */
+    const enterMade = async () => {
+      await (await atStep(page, 'ask')).locator('[data-choice="later"]').click();
+      await page.waitForURL(/\/console\/events\/.+/, { timeout: 20000 });
+      return decodeURIComponent(page.url().split('/console/events/')[1].split(/[?#]/)[0]);
+    };
+    /** 지난 행사를 골라 「이대로 복사할까요?」까지 간다. */
+    const copyOf = async (name, date = '2027-03-10') => {
+      await openCreate();
+      await pressStep(page, 'name', '지난 행사 복사하기');
+      await (await atStep(page, 'source')).getByRole('button', { name: new RegExp(`^${name}`, 'u') }).click();
+      check(`the copy of "${name}" is named after it`, (await (await atStep(page, 'name')).getByLabel('행사 이름', { exact: true }).inputValue()) === `${name} 복사본`);
+      await pressStep(page, 'name', '다음');
+      const day = (await atStep(page, 'date')).getByLabel('행사 날짜', { exact: true });
+      check(`the copy of "${name}" asks for its own date`, (await day.inputValue()) === '');
+      await day.fill(date);
+      await pressStep(page, 'date', '다음');
+      return atStep(page, 'review');
+    };
+
     await page.setViewportSize({ width: 1280, height: 900 });
-    await page.goto(`${f.baseUrl}/console`, { waitUntil: 'networkidle' });
-    await page.locator('#console-event-directory').waitFor();
-    const createTrigger = page.getByRole('button', { name: '새 행사 만들기' });
-    await createTrigger.click();
-    const dialog = page.getByRole('dialog');
-    await dialog.waitFor();
-    check('create dialog opens in new mode', ((await dialog.innerText()) || '').includes('새 행사 만들기'));
-    check('new mode shows fields immediately', await dialog.locator('#create-name').isVisible());
-    check('mode choice offers copy', await dialog.getByText('기존 행사 복제').isVisible());
+    let step = await openCreate();
+    check('the first question is the name, with nothing else on the screen', (await step.locator('input:visible').count()) === 1
+      && await step.getByLabel('행사 이름', { exact: true }).evaluate((el) => document.activeElement === el));
+    check('the first question has no way back and offers a copy of an earlier event', (await step.getByRole('button', { name: '이전 질문', exact: true }).count()) === 0
+      && await step.getByRole('button', { name: '지난 행사 복사하기', exact: true }).isVisible());
+    check('an empty name cannot move on', await step.getByRole('button', { name: '다음', exact: true }).isDisabled());
     await page.screenshot({ path: path.join(OUT, 'dialog-new-1280.png') });
+    await step.getByLabel('행사 이름', { exact: true }).fill('새로 만든 검증 행사');
+    await page.keyboard.press('Enter');
+    step = await atStep(page, 'date');
+    check('Enter answers the question and the next one appears', await step.getByLabel('행사 날짜', { exact: true }).isVisible());
+    check('a missing date cannot move on', await step.getByRole('button', { name: '다음', exact: true }).isDisabled());
+    await step.getByLabel('행사 날짜', { exact: true }).fill('2027-02-10');
+    await pressStep(page, 'date', '다음');
+    step = await atStep(page, 'time');
+    await step.locator('[data-choice="full"]').click();
+    // With no customer yet the question is left out; the summary says 없음 and still opens it.
+    step = await atStep(page, 'review');
+    const summary = await lines(step);
+    check('the summary repeats every answer', [['행사 이름', '새로 만든 검증 행사'], ['날짜', '2월 10일'], ['시간', '09:00'], ['고객사', '없음'], ['참가자 페이지 주소', '/event/']]
+      .every(([label, value]) => summary.some((text) => text.startsWith(label) && text.includes(value))), JSON.stringify(summary));
 
-    // Dirty draft + mode switch asks and keeps the draft on dismiss.
-    await dialog.locator('#create-name').fill('지킬 초안 행사');
-    let confirmText = null;
-    page.once('dialog', async (d) => { confirmText = d.message(); await d.dismiss(); });
-    // Dismissing the confirm leaves the radio unchanged, which check() would report as a failure.
-    await dialog.getByRole('radio', { name: '기존 행사 복제', exact: true }).click();
-    check('mode switch with a typed draft asks first', confirmText && confirmText.includes('바꾸시겠습니까'), confirmText);
-    check('dismissed switch keeps the typed draft', (await dialog.locator('#create-name').inputValue()) === '지킬 초안 행사');
-    check('dismissed switch stays in new mode', (await dialog.locator('#create-source').count()) === 0);
+    // One line can be changed on its own; going back leaves it as it was.
+    await line(step, '행사 이름').click();
+    await (await atStep(page, 'name')).getByLabel('행사 이름', { exact: true }).fill('지울 이름');
+    await (await atStep(page, 'name')).getByRole('button', { name: '이전 질문', exact: true }).click();
+    step = await atStep(page, 'review');
+    check('going back from one line keeps the earlier answer', (await lines(step)).some((text) => text.includes('새로 만든 검증 행사')) && !(await lines(step)).some((text) => text.includes('지울 이름')));
 
-    // Accept the switch, pick a stage-labeled source, submit a real copy.
-    const acceptSwitch = page.waitForEvent('dialog').then(async (d) => { await d.accept(); });
-    await dialog.getByRole('radio', { name: '기존 행사 복제', exact: true }).check();
-    await acceptSwitch;
-    await dialog.locator('#create-source').waitFor();
-    const options = await dialog.locator('#create-source option').allInnerTexts();
-    check('source select lists permission-available events stage-labeled',
-      options.some((text) => text.includes('남색 게시 행사') && text.includes('운영 준비')),
-      JSON.stringify(options.slice(0, 4)));
-    // Switching sources with an edited draft asks; accept and take the prefill.
-    await dialog.locator('#create-name').fill('바뀔 초안');
-    const acceptSource = page.waitForEvent('dialog').then(async (d) => { await d.accept(); });
-    await dialog.locator('#create-source').selectOption({ label: options.find((text) => text.includes('남색 게시 행사')) });
-    await acceptSource;
-    const prefilled = await dialog.locator('#create-name').inputValue();
-    check('source select prefills the copy name', prefilled === '남색 게시 행사 복사본', prefilled);
+    // A customer who is not registered yet is registered on the way.
+    await line(step, '고객사').click();
+    step = await atStep(page, 'new-client');
+    await step.getByLabel('고객사 이름', { exact: true }).fill('새로 등록한 고객사');
+    await pressStep(page, 'new-client', '고객사 등록');
+    step = await atStep(page, 'review');
+    check('a customer registered on the way is chosen', (await lines(step)).some((text) => text.startsWith('고객사') && text.includes('새로 등록한 고객사')), JSON.stringify(await lines(step)));
+
+    // The address: a wrong one is refused on the spot, a taken one gets the next free one.
+    await line(step, '참가자 페이지 주소').click();
+    step = await atStep(page, 'slug');
+    await step.getByLabel('참가자 페이지 주소', { exact: true }).fill('한글 주소');
+    check('an address that cannot work is explained and cannot be saved', await step.getByRole('button', { name: '바꾸기', exact: true }).isDisabled() && await step.getByRole('alert').isVisible());
+    const taken = `cards-navy-${f.suffix}`;
+    await step.getByLabel('참가자 페이지 주소', { exact: true }).fill(taken);
+    await pressStep(page, 'slug', '바꾸기');
+    await pressStep(page, 'review', '행사 만들기');
+    step = await atStep(page, 'review');
+    await step.getByRole('alert').filter({ hasText: '이미 쓰는 주소라서' }).waitFor();
+    check('a taken address is replaced by a free one before saving', (await eventsNamed('새로 만든 검증 행사')).length === 0 && (await lines(step)).some((text) => text.startsWith('참가자 페이지 주소') && text.includes(`${taken}-2`)), JSON.stringify(await lines(step)));
+    await pressStep(page, 'review', '행사 만들기');
+    const newId = await enterMade();
+    const [made] = await eventsNamed('새로 만든 검증 행사');
+    check('the new event is saved as answered and opened', Boolean(made) && made.id === newId && made.slug === `${taken}-2` && made.date === '2027-02-10' && made.start === '09:00' && made.end === '18:00' && made.stage === 'DRAFT' && Boolean(made.clientId),
+      JSON.stringify(made && { id: made.id, slug: made.slug, date: made.date, start: made.start, end: made.end, stage: made.stage, clientId: made.clientId }));
+
+    // -- Copy of an earlier event ----------------------------------------------
+    step = await copyOf('남색 게시 행사');
+    check('the copy names itself and says what stays behind', (await step.getByRole('heading', { name: '이대로 복사할까요?', exact: true }).count()) === 1
+      && /참가자와 기록, 추첨, 사진과 첨부 파일은 가져오지 않습니다/u.test(await step.innerText()));
     await page.screenshot({ path: path.join(OUT, 'dialog-copy-1280.png') });
-    await dialog.getByRole('button', { name: '행사 복제', exact: true }).click();
-    await page.waitForURL(/\/console\/events\/.+/, { timeout: 15000 });
-    const createdId = page.url().split('/console/events/')[1].split(/[?#]/)[0];
-    const created = await f.helpers.requestJson(f.harness.baseUrl, '/api/bootstrap', { cookie: ownerCookie });
-    const createdEvent = (created.json.state.events || []).find((item) => item.id === decodeURIComponent(createdId));
-    check('duplicate submit saves a real event and opens it', Boolean(createdEvent) && createdEvent.name === '남색 게시 행사 복사본',
-      JSON.stringify(createdEvent && { id: createdEvent.id, name: createdEvent.name }));
-    // Same-name retry keeps idempotence semantics (server refuses the slug
-    // collision instead of forking a second copy silently).
-    const retry = await f.helpers.requestJson(f.harness.baseUrl, `/api/events/${createdEvent.id}/commands`, {
+    await pressStep(page, 'review', '행사 복사');
+    const createdId = await enterMade();
+    const [createdEvent] = await eventsNamed('남색 게시 행사 복사본');
+    check('duplicate submit saves a real event and opens it', Boolean(createdEvent) && createdEvent.id === createdId && createdEvent.date === '2027-03-10',
+      JSON.stringify(createdEvent && { id: createdEvent.id, name: createdEvent.name, date: createdEvent.date }));
+    const follow = await f.helpers.requestJson(f.harness.baseUrl, `/api/events/${createdEvent.id}/commands`, {
       cookie: ownerCookie, method: 'POST', body: { commandId: crypto.randomUUID(), command: 'event.stage', payload: { stage: 'READY' } },
     });
-    check('created copy accepts follow-up commands', retry.status >= 200 && retry.status < 300, String(retry.status));
+    check('created copy accepts follow-up commands', follow.status >= 200 && follow.status < 300, String(follow.status));
 
-    // -- In-flight lock: a delayed duplicate keeps controls frozen ------------
-    await page.goto(`${f.baseUrl}/console`, { waitUntil: 'networkidle' });
-    await page.locator('#console-event-directory').waitFor();
-    const whiteId = `cards-white-${f.suffix}`;
-    const brandId = `cards-brand-${f.suffix}`;
-    await page.getByRole('button', { name: '새 행사 만들기' }).click();
-    const flightDialog = page.getByRole('dialog');
-    await flightDialog.waitFor({ state: 'visible' });
-    await flightDialog.getByRole('radio', { name: '기존 행사 복제', exact: true }).check();
-    await flightDialog.locator('#create-source').selectOption({ value: whiteId });
+    // -- In-flight lock: a delayed copy keeps the window as it is ----------------
+    step = await copyOf('흰색 게시 행사');
     await page.route('**/api/events/*/duplicate', async (route) => {
       await new Promise((resolve) => setTimeout(resolve, 1500));
       await route.continue();
     });
-    await flightDialog.getByRole('button', { name: '행사 복제', exact: true }).click();
-    await flightDialog.getByRole('button', { name: '복제하는 중입니다' }).waitFor({ timeout: 8000 });
-    // NOTE: a disabled fieldset locks its radios natively, but Playwright's
-    // .disabled IDL check does not reflect fieldset inheritance — assert the
-    // :disabled match plus a forced transition attempt that must go nowhere
-    // (the synchronous guardTransition is authoritative, not the attribute).
-    check('in-flight mode radios inherit the fieldset lock',
-      (await flightDialog.locator('input[name="create-mode"]').count()) === 2
-      && (await flightDialog.locator('input[name="create-mode"]').evaluateAll((els) => els.every((el) => el.matches(':disabled')))));
-    await flightDialog.getByRole('radio', { name: '새로 만들기', exact: true }).click({ force: true });
-    check('in-flight forced mode switch changes nothing',
-      (await flightDialog.locator('#create-source').count()) === 1
-      && (await flightDialog.locator('#create-name').inputValue()) === '흰색 게시 행사 복사본');
-    check('in-flight source select is disabled', await flightDialog.locator('#create-source').isDisabled());
-    check('in-flight prefill is not replaced', (await flightDialog.locator('#create-name').inputValue()) === '흰색 게시 행사 복사본');
-    await page.waitForURL(/\/console\/events\/.+/, { timeout: 20000 });
+    await step.getByRole('button', { name: '행사 복사', exact: true }).click();
+    await page.waitForFunction(() => document.querySelector('[data-step-dialog][data-step="review"] [aria-label="닫기"]')?.disabled === true);
+    check('in-flight answers, back and close are locked', await step.locator('button').evaluateAll((els) => els.every((el) => el.disabled || el.getAttribute('aria-disabled') === 'true')), JSON.stringify(await step.locator('button').evaluateAll((els) => els.map((el) => [el.textContent, el.disabled, el.getAttribute('aria-disabled')]))));
+    await page.keyboard.press('Escape');
+    await step.getByRole('button', { name: '행사 복사', exact: true }).click({ force: true, timeout: 1000 }).catch(() => {});
+    check('in-flight Escape and a second press change nothing', (await step.getByRole('heading', { name: '이대로 복사할까요?', exact: true }).count()) === 1);
+    await enterMade();
     await page.unroute('**/api/events/*/duplicate');
-    const afterFlight = await f.helpers.requestJson(f.harness.baseUrl, '/api/bootstrap', { cookie: ownerCookie });
-    const flightCopies = (afterFlight.json.state.events || []).filter((item) => item.name === '흰색 게시 행사 복사본');
+    const flightCopies = await eventsNamed('흰색 게시 행사 복사본');
     check('delayed duplicate still saves exactly one event', flightCopies.length === 1, String(flightCopies.length));
 
     // -- Ambiguous loss: commit server-side, 500 to the client -----------------
-    // The mode/source transitions must lock on the unresolved receipt (with a
-    // retry note), and the same-request retry must replay exactly one record.
+    // The window sends the same request once more by itself; when that answer is lost too it says so,
+    // keeps every answer locked, and the next press repeats the very same request.
     const seenCommandIds = [];
     await page.route('**/api/events/*/duplicate', async (route) => {
       const req = route.request();
       const bodyText = req.postData() || '{}';
       seenCommandIds.push(JSON.parse(bodyText).commandId);
+      if (seenCommandIds.length > 2) return route.continue();
       if (seenCommandIds.length === 1) {
         const headers = await req.allHeaders();
         const upstream = await fetch(req.url(), {
@@ -329,43 +322,30 @@ async function main() {
           body: bodyText,
         });
         await upstream.arrayBuffer();
-        await route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: '응답 확인 실패' }) });
-      } else {
-        await route.continue();
       }
+      return route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: '응답 확인 실패' }) });
     });
-    await page.goto(`${f.baseUrl}/console`, { waitUntil: 'networkidle' });
-    await page.locator('#console-event-directory').waitFor();
-    await page.getByRole('button', { name: '새 행사 만들기' }).click();
-    const lossDialog = page.getByRole('dialog');
-    await lossDialog.waitFor({ state: 'visible' });
-    await lossDialog.getByRole('radio', { name: '기존 행사 복제', exact: true }).check();
-    await lossDialog.locator('#create-source').selectOption({ value: brandId });
-    await lossDialog.getByRole('button', { name: '행사 복제', exact: true }).click();
-    await lossDialog.getByText(/행사 생성 결과를 확인하지 못했습니다/).first().waitFor({ timeout: 8000 });
-    check('ambiguous duplicate keeps the retry receipt', true);
-    check('unresolved mode radios are disabled',
-      await lossDialog.locator('input[name="create-mode"]').evaluateAll((els) => els.length === 2 && els.every((el) => el.matches(':disabled'))));
-    check('unresolved source select is disabled', await lossDialog.locator('#create-source').isDisabled());
-    check('unresolved original name is read-only', !(await lossDialog.locator('#create-name').isEditable()));
-    check('unresolved receipt keeps source and prefill',
-      (await lossDialog.locator('#create-source').inputValue()) === brandId &&
-      (await lossDialog.locator('#create-name').inputValue()) === '주황 게시 행사 복사본');
-    check('status-only check is available', await lossDialog.getByRole('button', { name: '서버 처리 확인', exact: true }).isVisible());
-    await lossDialog.getByRole('button', { name: '같은 요청 다시 시도', exact: true }).click();
-    await page.waitForURL(/\/console\/events\/.+/, { timeout: 20000 });
+    step = await copyOf('주황 게시 행사');
+    await step.getByRole('button', { name: '행사 복사', exact: true }).click();
+    await step.getByRole('alert').filter({ hasText: '행사가 만들어졌는지 확인하지 못했습니다' }).waitFor({ timeout: 12000 });
+    check('unresolved answers are locked and there is no way back', (await step.getByRole('button', { name: '이전 질문', exact: true }).count()) === 0
+      && (await line(step, '행사 이름').isDisabled()) && (await line(step, '날짜').isDisabled()) && (await line(step, '참가자 페이지 주소').isDisabled()));
+    check('unresolved answers stay on the screen', (await lines(step)).some((text) => text.includes('주황 게시 행사 복사본')), JSON.stringify(await lines(step)));
+    await step.getByRole('button', { name: '닫기', exact: true }).click();
+    step = page.locator('[data-step-dialog][data-small="quit"]');
+    await step.getByRole('heading', { name: '확인하지 않고 닫을까요?', exact: true }).waitFor();
+    check('closing an unresolved copy says it may already exist', /행사가 이미 만들어졌을 수 있습니다/u.test(await step.innerText()));
+    await step.getByRole('button', { name: '돌아가기', exact: true }).click();
+    await pressStep(page, 'review', '행사 복사');
+    await enterMade();
     await page.unroute('**/api/events/*/duplicate');
     check('lost response retried with the identical command id',
-      seenCommandIds.length === 2 && seenCommandIds[0] === seenCommandIds[1] && Boolean(seenCommandIds[0]),
+      seenCommandIds.length === 3 && Boolean(seenCommandIds[0]) && seenCommandIds.every((id) => id === seenCommandIds[0]),
       JSON.stringify(seenCommandIds));
-    const afterLoss = await f.helpers.requestJson(f.harness.baseUrl, '/api/bootstrap', { cookie: ownerCookie });
-    const lossCopies = (afterLoss.json.state.events || []).filter((item) => item.name === '주황 게시 행사 복사본');
+    const lossCopies = await eventsNamed('주황 게시 행사 복사본');
     check('same-id retry replays exactly one record, no second command', lossCopies.length === 1, String(lossCopies.length));
 
-    // The published-color identity dot belonged to the retired card layout; the flat-row list has no
-    // per-event paint, so the remount-after-publish dot checks are gone with it.
-
-    // -- Keyboard: card entry opens on Enter; dialog cancel returns focus ------
+    // -- Keyboard: card entry opens on Enter; closing the window returns focus ------
     await page.goto(`${f.baseUrl}/console`, { waitUntil: 'networkidle' });
     await page.locator('#console-event-directory').waitFor();
     // A directory row is one link to the event; Enter on it opens the event.
@@ -373,29 +353,22 @@ async function main() {
     await page.keyboard.press('Enter');
     await page.waitForURL(/\/console\/events\/.+/, { timeout: 15000 });
     check('keyboard Enter opens the event home', true, page.url());
-    await page.goto(`${f.baseUrl}/console`, { waitUntil: 'networkidle' });
-    await page.locator('#console-event-directory').waitFor();
-    await page.getByRole('button', { name: '새 행사 만들기' }).click();
-    await page.getByRole('dialog').waitFor();
+    const focusIsBack = () => page.evaluate(() => document.activeElement?.textContent === '새 행사 만들기');
+    await openCreate();
     await page.keyboard.press('Escape');
-    await page.getByRole('dialog').waitFor({ state: 'detached' });
-    check('dialog cancel returns focus to the create entry',
-      (await page.evaluate(() => document.activeElement && document.activeElement.textContent)) === '새 행사 만들기');
+    await page.locator('[data-step-dialog]').waitFor({ state: 'detached' });
+    check('closing an untouched window returns focus to the create entry', await focusIsBack());
 
-    // -- 390px dialog + keyboard ------------------------------------------------
+    // -- 390px list after the flows ----------------------------------------------
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(`${f.baseUrl}/console`, { waitUntil: 'networkidle' });
     await page.locator('#console-event-directory').waitFor();
     check('no horizontal overflow at 390px after flows', await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
     await page.screenshot({ path: path.join(OUT, 'console-390-final.png'), fullPage: true });
 
-    // -- Sticky chrome: exit + form stay discoverable at 4 viewports --------
-    // Opt-in sticky header (닫기) + footer keep the exit visible on the long
-    // event/duplicate form without covering fields, errors or keyboard focus.
-    // Short heights never show the whole form; they must keep header+footer
-    // visible with the rest reachable by scroll. No submit here creates an
-    // event: the error path is the local copy-without-source guard, and the
-    // customer subview is opened and returned without saving.
+    // -- Every question at 4 sizes: the way out and the answer stay in reach --------
+    // The head (이전 질문, 닫기) and the foot never cover the question, its last line or the keyboard focus,
+    // however short the screen is. Nothing here saves an event.
     async function stickyHitOk(locator) {
       const box = await locator.boundingBox();
       if (!box) return { ok: false, reason: 'no-box', box: null };
@@ -418,225 +391,116 @@ async function main() {
       const hit = await stickyHitOk(locator);
       check(`${name} is hit-testable at its center (not covered)`, hit.ok, JSON.stringify({ reason: hit.reason, box: hit.box }));
     }
-    // A Korean word must keep its syllables on one visual line: exactly one
-    // Range rect means no mid-word break (하이/픈, 바/로). Zero or 2+ rects
-    // fail so a missing word can never pass as intact.
-    async function wordRects(containerLocator, word) {
-      return await containerLocator.evaluate((el, w) => {
-        const text = el.innerText ?? el.textContent ?? '';
-        const idx = text.indexOf(w);
-        if (idx < 0) return { found: false, rects: -1 };
-        const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
-        let offset = 0;
-        let startNode = null;
-        let startOff = 0;
-        let endNode = null;
-        let endOff = 0;
-        while (walker.nextNode()) {
-          const node = walker.currentNode;
-          const len = node.textContent.length;
-          if (startNode === null && offset + len > idx) { startNode = node; startOff = idx - offset; }
-          if (startNode !== null && offset + len >= idx + w.length) { endNode = node; endOff = idx + w.length - offset; break; }
-          offset += len;
+    /** 한글 낱말이 두 줄로 갈라졌는지: 낱말마다 줄이 하나여야 한다. */
+    const brokenWords = (locator) => locator.evaluate((el) => {
+      const broken = [];
+      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      while (walker.nextNode()) {
+        const node = walker.currentNode;
+        for (const found of node.textContent.matchAll(/[가-힣]+/gu)) {
+          const range = document.createRange();
+          range.setStart(node, found.index);
+          range.setEnd(node, found.index + found[0].length);
+          const tops = new Set(Array.from(range.getClientRects()).filter((r) => r.width > 0.5 && r.height > 0.5).map((r) => Math.round(r.top)));
+          if (tops.size > 1) broken.push(found[0]);
         }
-        if (!startNode || !endNode) return { found: false, rects: -1 };
-        const range = document.createRange();
-        try {
-          range.setStart(startNode, startOff);
-          range.setEnd(endNode, endOff);
-        } catch {
-          return { found: false, rects: -1 };
-        }
-        const rects = Array.from(range.getClientRects()).filter((r) => r.width > 0.5 && r.height > 0.5);
-        return { found: true, rects: rects.length };
-      }, word);
-    }
+      }
+      return broken;
+    });
+    const axeSource = fs.readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
     const stickyViewports = [
       { width: 1280, height: 900 },
       { width: 1280, height: 600 },
       { width: 390, height: 844 },
       { width: 320, height: 568 },
     ];
+    /** 지금 묻는 화면 하나를 본다: 나가는 길, 답하는 버튼, 마지막 줄, 낱말, 접근성. */
+    async function lookAt(key, tag, { back = true, main = '', last } = {}) {
+      const shown = await atStep(page, key);
+      await settleLayout(page);
+      const where = `${key} at ${tag}`;
+      check(`no horizontal overflow on ${where}`, await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth) && await shown.evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
+      await expectStickyVisible(`header close on ${where}`, shown.getByRole('button', { name: '닫기', exact: true }));
+      if (back) await expectStickyVisible(`way back on ${where}`, shown.getByRole('button', { name: '이전 질문', exact: true }));
+      if (main) await expectStickyVisible(`answer button on ${where}`, shown.getByRole('button', { name: main, exact: true }));
+      check(`the question is a heading in view on ${where}`, (await stickyHitOk(shown.getByRole('heading', { level: 2 }))).ok);
+      check(`no Korean word is split on ${where}`, (await brokenWords(shown)).length === 0, JSON.stringify(await brokenWords(shown)));
+      if (last) {
+        await last(shown).scrollIntoViewIfNeeded();
+        await expectStickyVisible(`last line on ${where}`, last(shown));
+        if (main) await expectStickyVisible(`answer button after the scroll on ${where}`, shown.getByRole('button', { name: main, exact: true }));
+      }
+      if (main && Number(tag.split('x')[0]) <= 480) {
+        const box = await shown.getByRole('button', { name: main, exact: true }).boundingBox();
+        const frame = await shown.boundingBox();
+        check(`narrow answer button uses the width on ${where}`, box.width >= frame.width * 0.8, JSON.stringify({ box, frame }));
+        check(`narrow answer button text renders without clipping on ${where}`, await shown.getByRole('button', { name: main, exact: true }).evaluate((el) => el.scrollWidth <= el.clientWidth + 2 && el.scrollHeight <= el.clientHeight + 2));
+      }
+      await page.evaluate(axeSource);
+      const violations = await page.evaluate(async () => (await axe.run(document, { resultTypes: ['violations'] })).violations.filter((item) => ['serious', 'critical'].includes(item.impact)).map((item) => `${item.id}: ${item.nodes[0]?.target}`));
+      check(`no serious accessibility problem on ${where}`, violations.length === 0, violations.join(' | '));
+      await page.screenshot({ path: path.join(OUT, `dialog-${key}-${tag}.png`) });
+      return shown;
+    }
     for (const vp of stickyViewports) {
       const tag = `${vp.width}x${vp.height}`;
       await page.setViewportSize(vp);
-      await page.goto(`${f.baseUrl}/console`, { waitUntil: 'networkidle' });
-      await page.locator('#console-event-directory').waitFor();
-      check(`no horizontal overflow at ${tag} before dialog`, await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
-      await page.getByRole('button', { name: '새 행사 만들기' }).click();
-      const stickyDialog = page.getByRole('dialog');
-      await stickyDialog.waitFor({ state: 'visible' });
-      // The dialog scales in; a box read mid-transition reports a target nobody ever presses. Measure at rest.
-      await settleLayout(page);
-      const headerClose = stickyDialog.getByRole('button', { name: '닫기', exact: true });
-      const footerCancel = stickyDialog.getByRole('button', { name: '취소', exact: true });
-      const footerSubmit = stickyDialog.getByRole('button', { name: '행사 만들기', exact: true });
-      // First view: exit + actions visible without scrolling.
-      await expectStickyVisible(`header close at ${tag}`, headerClose);
-      await expectStickyVisible(`footer cancel at ${tag}`, footerCancel);
-      await expectStickyVisible(`footer submit at ${tag}`, footerSubmit);
-      check(`no horizontal overflow with dialog at ${tag}`, await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
-      await page.screenshot({ path: path.join(OUT, `dialog-sticky-new-${tag}.png`) });
-      await openCreateSettings(page);
-      if (tag === '320x568') {
-        const addrHint = stickyDialog.getByText(/참가자 주소에 쓰입니다/);
-        check('address hint keeps keep-all wrapping at 320',
-          (await addrHint.evaluate((el) => getComputedStyle(el).wordBreak)) === 'keep-all'
-          && (await addrHint.evaluate((el) => getComputedStyle(el).overflowWrap)) === 'break-word');
-        const hyphen = await wordRects(addrHint, '하이픈');
-        check('하이픈 stays on one line at 320', hyphen.found === true && hyphen.rects === 1, JSON.stringify(hyphen));
-      }
-      // Last field stays reachable by scroll and is not covered by the footer.
-      const lastField = stickyDialog.locator('#create-slug');
-      await lastField.scrollIntoViewIfNeeded();
-      await expectStickyVisible(`last field reachable at ${tag}`, lastField);
-      await expectStickyVisible(`footer still hit-testable after scroll at ${tag}`, footerSubmit);
-      await page.screenshot({ path: path.join(OUT, `dialog-sticky-new-scrolled-${tag}.png`) });
-      if (vp.width <= 480) {
-        const eventFooterBox = await stickyDialog.locator('.dialog-actions').boundingBox();
-        check(`narrow event footer does not over-occupy at ${tag}`,
-          Boolean(eventFooterBox) && eventFooterBox.height <= 120, JSON.stringify(eventFooterBox));
-        const cancelBox = await footerCancel.boundingBox();
-        const submitBox = await footerSubmit.boundingBox();
-        check(`narrow event actions share one row at ${tag}`,
-          Boolean(cancelBox) && Boolean(submitBox)
-          && Math.abs((cancelBox.y + cancelBox.height / 2) - (submitBox.y + submitBox.height / 2)) < Math.min(cancelBox.height, submitBox.height),
-          JSON.stringify({ cancelBox, submitBox }));
-        const eventShare = eventFooterBox && cancelBox && submitBox
-          ? (cancelBox.width + submitBox.width) / eventFooterBox.width
-          : 0;
-        check(`narrow event actions use the footer width at ${tag}`, eventShare >= 0.7, JSON.stringify({ eventShare, eventFooterBox, cancelBox, submitBox }));
-        check(`narrow event buttons keep usable widths at ${tag}`,
-          Boolean(cancelBox) && Boolean(submitBox) && cancelBox.width >= 90 && submitBox.width >= 90,
-          JSON.stringify({ cancelBox, submitBox }));
-        check(`narrow event button text renders without clipping at ${tag}`,
-          await footerCancel.evaluate((el) => el.scrollWidth <= el.clientWidth + 2 && el.scrollHeight <= el.clientHeight + 2)
-          && await footerSubmit.evaluate((el) => el.scrollWidth <= el.clientWidth + 2 && el.scrollHeight <= el.clientHeight + 2));
-        check(`narrow event buttons stay height-balanced at ${tag}`,
-          Boolean(cancelBox) && Boolean(submitBox) && Math.abs(cancelBox.height - submitBox.height) <= 16,
-          JSON.stringify({ cancelBox, submitBox }));
-      }
-      // Local error (copy without source) stays visible, uncovered, focused.
-      // Browser native required validation blocks submit while name/date are
-      // empty, so fill valid required values through the real UI first; the
-      // copy guard is a definitive local error that must win after that.
-      await stickyDialog.getByRole('radio', { name: '기존 행사 복제', exact: true }).check();
-      await stickyDialog.locator('#create-source').waitFor({ state: 'visible' });
-      check('copy mode names itself before a source is chosen',
-        ((await stickyDialog.getByRole('heading', { name: '행사 복제' }).count()) === 1)
-        && ((await stickyDialog.getByRole('button', { name: '행사 복제', exact: true }).count()) === 1));
-      await stickyDialog.locator('#create-name').fill(`복제 검증 ${tag}`);
-      await stickyDialog.locator('#create-date').fill('2027-02-10');
-      await stickyDialog.getByRole('button', { name: '행사 복제', exact: true }).click();
-      const sourceError = stickyDialog.getByText('복제할 원본 행사를 선택하세요');
-      await sourceError.waitFor({ state: 'visible' });
-      await sourceError.scrollIntoViewIfNeeded();
-      await expectStickyVisible(`copy-without-source error at ${tag}`, sourceError, 16);
-      check(`copy-without-source focuses the source at ${tag}`, await stickyDialog.locator('#create-source').evaluate((el) => document.activeElement === el));
-      await page.screenshot({ path: path.join(OUT, `dialog-sticky-copy-error-${tag}.png`) });
-      // The filled name/date above make this dialog dirty, so Escape must ask
-      // explicitly; accept to leave a clean state for the next reopen.
-      {
-        const acceptCopyErrorClose = page.waitForEvent('dialog').then(async (d) => {
-          check(`dirty copy-error Escape asks at ${tag}`, (d.message() || '').includes('저장하지 않고 닫을까요'), d.message());
-          await d.accept();
-        });
-        await page.keyboard.press('Escape');
-        await acceptCopyErrorClose.catch(() => {});
-      }
-      await stickyDialog.waitFor({ state: 'detached' });
-      // Reopen pristine for the customer subview.
-      await page.getByRole('button', { name: '새 행사 만들기' }).click();
-      const freshDialog = page.getByRole('dialog');
-      await freshDialog.waitFor({ state: 'visible' });
-      // The customer picker sits with the up-front fields now; with no customers yet it shows its
-      // register action instead of a select, so wait on that action.
-      await freshDialog.getByRole('button', { name: '새 고객사 등록' }).waitFor({ state: 'visible' });
-      await freshDialog.getByRole('button', { name: '새 고객사 등록' }).click();
-      await freshDialog.locator('#create-new-client-name').waitFor({ state: 'visible' });
-      const clientBack = freshDialog.getByRole('button', { name: '행사 입력으로 돌아가기' });
-      const clientSubmit = freshDialog.getByRole('button', { name: '고객사 등록' });
-      const freshHeaderClose = freshDialog.getByRole('button', { name: '닫기', exact: true });
-      // The subview is still animating in; measure it once it has settled, as the other dialog checks do.
-      await settleLayout(page);
-      await expectStickyVisible(`client subview header close at ${tag}`, freshHeaderClose);
-      await expectStickyVisible(`client subview back at ${tag}`, clientBack);
-      await expectStickyVisible(`client subview submit at ${tag}`, clientSubmit);
-      check(`client subview focuses its first field at ${tag}`, await freshDialog.locator('#create-new-client-name').evaluate((el) => document.activeElement === el));
-      check(`client subview titles the actual task at ${tag}`,
-        (await freshDialog.getByRole('heading', { name: '새 고객사 등록' }).count()) === 1);
-      const clientDescription = freshDialog.locator('#create-event-title-description');
-      await clientDescription.scrollIntoViewIfNeeded();
-      await expectStickyVisible(`client subview description stays readable at ${tag}`, clientDescription, 16);
-      await expectStickyVisible(`client subview first field stays reachable at ${tag}`, freshDialog.locator('#create-new-client-name'));
-      if (tag === '320x568') {
-        const clientDescriptionText = freshDialog.locator('#create-event-title-description span');
-        check('customer description keeps keep-all wrapping at 320',
-          (await clientDescriptionText.evaluate((el) => getComputedStyle(el).wordBreak)) === 'keep-all'
-          && (await clientDescriptionText.evaluate((el) => getComputedStyle(el).overflowWrap)) === 'break-word');
-        for (const word of ['바로', '그대로']) {
-          const hit = await wordRects(clientDescription, word);
-          check(`${word} stays on one line at 320`, hit.found === true && hit.rects === 1, JSON.stringify(hit));
-        }
-      }
-      if (vp.width <= 480) {
-        const narrowFooter = freshDialog.locator('.dialog-actions');
-        const narrowFooterBox = await narrowFooter.boundingBox();
-        check(`narrow client footer does not over-occupy at ${tag}`,
-          Boolean(narrowFooterBox) && narrowFooterBox.height <= 120, JSON.stringify(narrowFooterBox));
-        const backBox = await clientBack.boundingBox();
-        const submitBox = await clientSubmit.boundingBox();
-        check(`narrow client actions share one row at ${tag}`,
-          Boolean(backBox) && Boolean(submitBox)
-          && Math.abs((backBox.y + backBox.height / 2) - (submitBox.y + submitBox.height / 2)) < Math.min(backBox.height, submitBox.height),
-          JSON.stringify({ backBox, submitBox }));
-        const clientShare = narrowFooterBox && backBox && submitBox
-          ? (backBox.width + submitBox.width) / narrowFooterBox.width
-          : 0;
-        check(`narrow client actions use the footer width at ${tag}`, clientShare >= 0.7, JSON.stringify({ clientShare, narrowFooterBox, backBox, submitBox }));
-        check(`narrow client button text renders without clipping at ${tag}`,
-          await clientBack.evaluate((el) => el.scrollWidth <= el.clientWidth + 2 && el.scrollHeight <= el.clientHeight + 2)
-          && await clientSubmit.evaluate((el) => el.scrollWidth <= el.clientWidth + 2 && el.scrollHeight <= el.clientHeight + 2));
-      }
-      await page.screenshot({ path: path.join(OUT, `dialog-sticky-client-${tag}.png`) });
-      // Tab wraps inside the single trap; Shift+Tab wraps back.
-      await clientSubmit.focus();
+      step = await openCreate();
+      await lookAt('name', tag, { back: false, main: '다음' });
+      // The list to copy from is long: the last event is reached by scrolling and the search narrows it.
+      await pressStep(page, 'name', '지난 행사 복사하기');
+      step = await lookAt('source', tag, { last: (shown) => shown.locator('button[type="button"]').last() });
+      await step.getByLabel('행사 찾기', { exact: true }).fill('없는 행사');
+      check(`a search without a hit says so at ${tag}`, await step.getByText('찾는 행사가 없습니다.', { exact: true }).isVisible());
+      await step.getByRole('button', { name: '이전 질문', exact: true }).click();
+      step = await atStep(page, 'name');
+      check(`leaving the copy list keeps a new event new at ${tag}`, (await step.getByLabel('행사 이름', { exact: true }).inputValue()) === '');
+      await step.getByLabel('행사 이름', { exact: true }).fill(longName);
+      await pressStep(page, 'name', '다음');
+      step = await lookAt('date', tag, { main: '다음', last: (shown) => shown.getByRole('button', { name: '1개월 뒤', exact: true }) });
+      await step.getByLabel('행사 날짜', { exact: true }).fill('2027-02-10');
+      await pressStep(page, 'date', '다음');
+      step = await lookAt('time', tag, { last: (shown) => shown.locator('[data-choice="own"]') });
+      await step.locator('[data-choice="own"]').click();
+      step = await lookAt('clock', tag, { main: '다음' });
+      await step.getByLabel('끝나는 시간', { exact: true }).fill('08:00');
+      check(`an end before the start is explained and cannot move on at ${tag}`, await step.getByRole('button', { name: '다음', exact: true }).isDisabled() && await step.getByRole('alert').isVisible());
+      await step.getByLabel('끝나는 시간', { exact: true }).fill('17:00');
+      await pressStep(page, 'clock', '다음');
+      // A customer exists now, so the question is asked; the last row is the way to a new one.
+      step = await lookAt('client', tag, { last: (shown) => shown.getByRole('button', { name: '새 고객사', exact: true }) });
+      await step.getByRole('button', { name: '새 고객사', exact: true }).click();
+      step = await lookAt('new-client', tag, { main: '고객사 등록' });
+      check(`the new customer question focuses its field at ${tag}`, await step.getByLabel('고객사 이름', { exact: true }).evaluate((el) => document.activeElement === el));
+      await step.getByRole('button', { name: '이전 질문', exact: true }).click();
+      await pressStep(page, 'client', '고객사 없이 만들기');
+      step = await lookAt('review', tag, { main: '행사 만들기', last: (shown) => line(shown, '참가자 페이지 주소') });
+      // Tab stays inside the window and wraps both ways.
+      await step.getByRole('button', { name: '행사 만들기', exact: true }).focus();
       await page.keyboard.press('Tab');
-      check(`Tab from client submit wraps to header close at ${tag}`,
-        await freshHeaderClose.evaluate((el) => document.activeElement === el));
-      await freshHeaderClose.focus();
+      check(`Tab wraps from the answer button to the way back at ${tag}`, await step.getByRole('button', { name: '이전 질문', exact: true }).evaluate((el) => document.activeElement === el));
       await page.keyboard.press('Shift+Tab');
-      check(`Shift+Tab from header close wraps to client submit at ${tag}`,
-        await clientSubmit.evaluate((el) => document.activeElement === el));
-      // Pristine subview Escape closes and returns focus to the create entry.
-      // (Dirty/in-flight confirms stay covered by the existing mode/receipt guards.)
-      await clientBack.click();
-      await freshDialog.locator('#create-name').waitFor({ state: 'visible' });
+      check(`Shift+Tab wraps back to the answer button at ${tag}`, await step.getByRole('button', { name: '행사 만들기', exact: true }).evaluate((el) => document.activeElement === el));
+      await line(step, '참가자 페이지 주소').click();
+      await lookAt('slug', tag, { main: '바꾸기' });
+      // Leaving with answers asks first; 「계속 만들기」 keeps them, 「그만 만들기」 closes without saving.
       await page.keyboard.press('Escape');
-      await freshDialog.waitFor({ state: 'detached' });
-      check(`pristine dialog Escape returns focus at ${tag}`,
-        (await page.evaluate(() => document.activeElement && document.activeElement.textContent)) === '새 행사 만들기');
+      const quit = page.locator('[data-step-dialog][data-small="quit"]');
+      await quit.getByRole('heading', { name: '그만 만들까요?', exact: true }).waitFor();
+      await settleLayout(page);
+      await expectStickyVisible(`stay button at ${tag}`, quit.getByRole('button', { name: '계속 만들기', exact: true }));
+      await expectStickyVisible(`leave button at ${tag}`, quit.getByRole('button', { name: '그만 만들기', exact: true }));
+      const [stayBox, leaveBox] = [await quit.getByRole('button', { name: '계속 만들기', exact: true }).boundingBox(), await quit.getByRole('button', { name: '그만 만들기', exact: true }).boundingBox()];
+      check(`the two answers share one row at ${tag}`, Math.abs((stayBox.y + stayBox.height / 2) - (leaveBox.y + leaveBox.height / 2)) < Math.min(stayBox.height, leaveBox.height) && stayBox.width >= 90 && leaveBox.width >= 90, JSON.stringify({ stayBox, leaveBox }));
+      await page.screenshot({ path: path.join(OUT, `dialog-quit-${tag}.png`) });
+      await quit.getByRole('button', { name: '계속 만들기', exact: true }).click();
+      check(`staying keeps the question at ${tag}`, await (await atStep(page, 'slug')).getByLabel('참가자 페이지 주소', { exact: true }).isVisible());
+      await (await atStep(page, 'slug')).getByRole('button', { name: '닫기', exact: true }).click();
+      await quit.getByRole('button', { name: '그만 만들기', exact: true }).click();
+      await page.locator('[data-step-dialog]').waitFor({ state: 'detached' });
+      check(`leaving returns focus to the create entry at ${tag}`, await focusIsBack());
     }
-    // One dirty header-close guard (representative 1280x900, not every size):
-    // a typed draft must ask before the header close discards it.
-    await page.setViewportSize({ width: 1280, height: 900 });
-    await page.goto(`${f.baseUrl}/console`, { waitUntil: 'networkidle' });
-    await page.locator('#console-event-directory').waitFor();
-    await page.getByRole('button', { name: '새 행사 만들기' }).click();
-    const dirtyDialog = page.getByRole('dialog');
-    await dirtyDialog.waitFor({ state: 'visible' });
-    await dirtyDialog.locator('#create-name').fill('헤더 닫기 확인용 초안');
-    let dirtyConfirm = null;
-    page.once('dialog', async (d) => { dirtyConfirm = d.message(); await d.dismiss(); });
-    await dirtyDialog.getByRole('button', { name: '닫기', exact: true }).click();
-    check('dirty header close asks first', dirtyConfirm && dirtyConfirm.includes('저장하지 않고 닫을까요'), dirtyConfirm);
-    check('dismissed header close keeps the dialog mounted', (await dirtyDialog.count()) === 1);
-    check('dismissed header close keeps the typed draft', (await dirtyDialog.locator('#create-name').inputValue()) === '헤더 닫기 확인용 초안');
-    // Escape on the same dirty draft asks again; accept to leave a clean state.
-    const acceptDirty = page.waitForEvent('dialog').then(async (d) => { await d.accept(); });
-    await page.keyboard.press('Escape');
-    await acceptDirty.catch(() => {});
-    await dirtyDialog.waitFor({ state: 'detached' }).catch(() => {});
+    check('looking and leaving saved nothing', (await eventsNamed(longName)).length === 1);
 
     check('no page errors through the audit', pageerrors.length === 0, pageerrors.slice(0, 3).join(' | '));
     const result = { ok: true, buildId, verdicts, captures: fs.readdirSync(OUT).filter((name) => name !== 'tmp') };

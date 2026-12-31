@@ -1,0 +1,16 @@
+/* 템플릿 설정(owner 시안 2026-12-29 그림 5). 줄은 shared/MessageRow, 찾는 칸은 FindField, 스위치는 Switch가 갖는다. */
+.page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s6);
+}
+
+.page > label {
+  inline-size: min(100%, 320px);
+}
+
+@media (max-width: 760px) {
+  .page > label {
+    inline-size: 100%;
+  }
+}

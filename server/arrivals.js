@@ -27,10 +27,10 @@ function deskTakesArrivals(desk) {
 
 function requireEntryDesk(workspace, deskId) {
   const desk = list(workspace.desks).find((item) => item && String(item.id) === clean(deskId, 120));
-  if (!desk) throw failure(404, '데스크를 찾을 수 없습니다.');
-  if (desk.deletedAt) throw failure(409, '삭제된 데스크입니다.', undefined, 'DESK_DELETED');
+  if (!desk) throw failure(404, '출입구를 찾을 수 없습니다.');
+  if (desk.deletedAt) throw failure(409, '지운 출입구입니다.', undefined, 'DESK_DELETED');
   if (!deskTakesArrivals(desk)) {
-    throw failure(409, '이 데스크는 지금 입장을 받지 않습니다. 운영자에게 확인하세요.', undefined, 'DESK_CLOSED');
+    throw failure(409, '이 출입구는 지금 입장을 받지 않습니다. 운영자에게 확인하세요.', undefined, 'DESK_CLOSED');
   }
   return desk;
 }
@@ -89,7 +89,7 @@ function closeArrivals(workspace, participantId, { checkId, now }) {
 function requireOpenArrival(workspace, desk, arrivalId) {
   const arrival = list(workspace.arrivals).find((item) => item && String(item.id) === clean(arrivalId, 120));
   if (!arrival || String(arrival.deskId) !== String(desk.id)) {
-    throw failure(404, '이 데스크의 도착 기록을 찾을 수 없습니다. 목록을 다시 확인하세요.', undefined, 'ARRIVAL_NOT_FOUND');
+    throw failure(404, '이 출입구의 도착 기록을 찾을 수 없습니다. 목록을 다시 확인하세요.', undefined, 'ARRIVAL_NOT_FOUND');
   }
   if (!isOpenArrival(arrival)) {
     throw failure(409, '이미 처리했거나 취소한 도착입니다. 목록을 다시 확인하세요.', undefined, 'ARRIVAL_CLOSED');

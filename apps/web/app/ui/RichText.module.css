@@ -13,6 +13,12 @@
   margin: 0;
 }
 
+/* The design system gives every p its own type and ink, which stops a colored block's ink at the words. */
+.rich p {
+  font: inherit;
+  color: inherit;
+}
+
 .rich ul,
 .rich ol {
   padding-left: 1.4em;

@@ -71,4 +71,7 @@
   .lead[data-lead="custom"] { align-self: start; margin-top: -3px; }
   /* The action goes under the sentence, left-aligned with it, not stranded at the lower right. */
   .action { grid-column: 2; justify-self: start; margin-block: calc(var(--s1) * -1) calc(var(--s2) * -1); margin-inline-start: calc(var(--s3) * -1); }
+  /* 「닫기」처럼 두 글자면 한 줄을 더 쓰지 않고 오른쪽에 그대로 둔다. */
+  .notice:has(> .action[data-brief]) { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .action[data-brief] { grid-column: 3; justify-self: end; margin-block: calc(var(--s2) * -1); margin-inline: 0 calc(var(--s2) * -1); }
 }

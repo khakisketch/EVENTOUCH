@@ -11,6 +11,8 @@ export type StaffDesk = { id: string; name: string; action: string; open?: boole
 export type StaffBooth = {
   id: string; name: string; zone: string; status: string;
   startsAt?: string | null; endsAt?: string | null; capacity?: number; used?: number;
+  /** The booth's own 인증 방식; absent follows the event's stampMode. */
+  authMode?: string;
 };
 export type StaffCheckRow = {
   id: string;
@@ -20,7 +22,13 @@ export type StaffCheckRow = {
   deskId: string;
   at: string;
   corrected: boolean;
+  /** 찍을 때의 출입구 이름. 그 뒤에 지운 출입구의 기록도 어디였는지 남는다(운영 계정만 받는다). */
+  deskName?: string;
 };
+
+/** 「최근 처리」는 이 화면이 받는 쪽만 보인다(HD14): 퇴장 화면에는 퇴장 기록, 입장 화면에는 입장 기록. */
+export const checksTaken = (checks: StaffCheckRow[], exit: boolean) => checks.filter((check) => (check.action === "OUT") === exit);
+
 type StaffBoothVisit = { id: string; boothId: string; at: string; corrected?: boolean };
 export type StaffScope = {
   eventId: string;
@@ -42,6 +50,17 @@ export type StaffScope = {
   // True when the viewer works here as an operator, not through an assignment.
   operator: boolean;
 };
+
+/** The booth's own 인증 방식 wins; a booth without one follows the event's. */
+export function boothModeOf(booth: { authMode?: unknown }, eventMode: unknown): "SELF" | "STAFF" {
+  return booth.authMode === "SELF" || booth.authMode === "STAFF" ? booth.authMode : eventMode === "SELF" ? "SELF" : "STAFF";
+}
+
+/** 콘솔의 입장·퇴장 화면이 다루는 일: 출입구와, 스탭이 티켓을 확인하는 부스. 참가자가 스스로 찍는 부스는 여기서 할 일이 없다. */
+export function consoleScope(scope: StaffScope): StaffScope {
+  const booths = scope.booths.filter((booth) => boothModeOf(booth, scope.stampMode) === "STAFF");
+  return { ...scope, booths, boothAssignments: scope.boothAssignments.filter((item) => booths.some((booth) => booth.id === item.targetId)) };
+}
 
 // Who is looking, as the bootstrap names them.
 export type StaffAccess = { viewer?: unknown; memberships?: unknown };
@@ -103,12 +122,11 @@ export function buildStaffScopes(
       workspace.checks.every((item) => typeof item === "object" && item !== null && !Array.isArray(item));
     const participantsAvailable = workspace.participantsAvailable === true && Array.isArray(workspace.participants) &&
       workspace.participants.every((item) => typeof item === "object" && item !== null && !Array.isArray(item));
-    // A staff account is only sent its own desks' checks; an operator account
-    // opening this screen receives every desk's, so narrow to the assigned desks.
-    const checks = checksAvailable
-      ? (workspace.checks as StaffCheckRow[]).filter((check) =>
-          deskAssignments.some((item) => item.targetId === check.deskId))
-      : [];
+    // A staff account is only sent its own desks' checks. An operator account that may scan receives every
+    // desk's, a removed desk's too, and keeps them all: a person's last record must be the last one anywhere (HD12).
+    const checks = !checksAvailable ? []
+      : operator && deskAssignments.length ? (workspace.checks as StaffCheckRow[])
+      : (workspace.checks as StaffCheckRow[]).filter((check) => deskAssignments.some((item) => item.targetId === check.deskId));
     const boothVisits = Array.isArray(workspace.visits)
       ? (workspace.visits as StaffBoothVisit[]).filter((visit) =>
           visit && boothAssignments.some((assignment) => assignment.targetId === visit.boothId))
@@ -143,7 +161,7 @@ export function buildStaffScopes(
 
 export function staffScopeSummary(scope: StaffScope): string {
   const parts: string[] = [];
-  if (scope.desks.length) parts.push(`데스크 ${scope.desks.length}`);
+  if (scope.desks.length) parts.push(`출입구 ${scope.desks.length}`);
   if (scope.booths.length) parts.push(`부스 ${scope.booths.length}`);
   const names = [...scope.desks.map((desk) => desk.name), ...scope.booths.map((booth) => booth.name)]
     .filter(Boolean)
@@ -165,7 +183,7 @@ export function resolveStaffScopeId(raw: string): string {
 // many places. Names stay on the work screen, where the desk is chosen.
 export function staffScopeLine(scope: StaffScope): string {
   const parts: string[] = [];
-  if (scope.desks.length) parts.push(`데스크 ${scope.desks.length}곳`);
+  if (scope.desks.length) parts.push(`출입구 ${scope.desks.length}곳`);
   if (scope.booths.length) parts.push(`부스 ${scope.booths.length}곳`);
   return parts.join(" · ") || "배정 업무";
 }

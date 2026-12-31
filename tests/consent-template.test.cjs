@@ -11,8 +11,6 @@ test('web and server consent templates are identical', () => {
   for (const [name, contact] of [['', ''], ['봄 행사', ''], ['봄 행사', '운영 사무국 02-123-4567 · help@example.com'], ['  긴\n이름  ', '  a\n b '], [undefined, null], ['가'.repeat(300), '나'.repeat(300)]]) {
     assert.equal(web.consentTemplate(name, contact), server.consentTemplate(name, contact));
   }
-  assert.equal(web.isLegacyDefaultConsentText(` ${server.LEGACY_DEFAULT_CONSENT_TEXT}\n`), true);
-  assert.equal(web.isLegacyDefaultConsentText('다른 문구'), false);
 });
 
 test('template follows the confirmed wording and never promises automatic deletion', () => {

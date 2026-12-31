@@ -1,9 +1,11 @@
 "use client";
 
+import { roParticle } from "../../../../lib/korean-particle.cjs";
 import ValidatedForm from "../../../ui/ValidatedForm";
 
 
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useSearchParams } from "next/navigation";
 import ProductLink from "../../../ui/ProductLink";
 import ProductButton from "../../../ui/ProductButton";
 import { fetchWithDeadline, withRequestDeadline } from "../../../../lib/request-deadline";
@@ -12,10 +14,13 @@ import { normalizeHomeStyle } from "../../../../lib/attendee-home";
 import AttendeeIcon, { type AttendeeIconName } from "../AttendeeIcons";
 import AttendeeSurface from "../ui/AttendeeSurface";
 import AttendeeStateMessage from "../ui/AttendeeStateMessage";
+import AttendeeTopBar from "../ui/AttendeeTopBar";
 import AttendeeFieldError from "../ui/AttendeeFieldError";
 import { AttendeeList } from "../ui/AttendeeListRow";
 import AttendeeListRow from "../ui/AttendeeListRow";
 import BottomAction from "../ui/BottomAction";
+import RowMenu from "../../../console/console-ui/RowMenu";
+import PhotoFeed from "./PhotoFeed";
 import { readAttendeeTheme, type AttendeeTheme } from "../event-theme";
 import { isRecoveryBlocked, useVerificationMode } from "../../../../lib/use-verification-mode";
 import { usePublicOrganizerContact } from "../../../../lib/use-public-organizer-contact";
@@ -25,11 +30,27 @@ import { confirmsGuestCommand, confirmsGuestPhotoUpload } from "../../../../lib/
 import { useUnsavedNavigationGuard } from "../../../../lib/use-unsaved-navigation-guard";
 import { consumeTicketIntake, fetchAttendeeTicket, forgetRefusedTicket, settleVerifiedTicket } from "../../../../lib/attendee-ticket-intake";
 import { fitImage } from "../../../../lib/image-fit";
+import ContactText from "../ui/ContactText";
 import { noTicketHereNote, organizerContactLine } from "../attendee-guidance";
 import { mayHaveTicket, signupAvailability, type SignupAvailability } from "../signup-availability";
 import { publicRecoveryContact } from "../../../../lib/public-recovery-contact";
 import { asRecord, text } from "../../../../lib/json-guards";
+import { parseLiveStyle } from "../../../../lib/live-style";
+import { phoneLook } from "../../../../lib/phone-look";
+import { rankRows } from "../../../../lib/poll-ranking";
 import { useScrollEdgeCue } from "../../../../lib/use-scroll-edge-cue";
+import { HOME_MENU_LABELS } from "../../../../lib/attendee-home-extras";
+
+// What the screen says when the home's row opened a kind that has nothing open yet (기획안 p107: a menu switched on is a row
+// at once). One line each, in the plan's name for the kind.
+const WAITING_KINDS: Record<string, { label: string; none: string }> = {
+  poll: { label: HOME_MENU_LABELS.vote, none: "아직 열린 투표·설문이 없어요." },
+  quiz: { label: HOME_MENU_LABELS.quiz, none: "아직 열린 퀴즈가 없어요." },
+  qa: { label: HOME_MENU_LABELS.qa, none: "아직 열린 Q&A가 없어요." },
+  survey: { label: HOME_MENU_LABELS.survey, none: "아직 열린 만족도 평가가 없어요." },
+  photo: { label: HOME_MENU_LABELS.photo, none: "아직 열린 포토 이벤트가 없어요." },
+  board: { label: HOME_MENU_LABELS.board, none: "아직 열린 행사 게시판이 없어요." },
+};
 
 // The upload limit of a shared photo; a larger phone photo is shrunk to fit (lib/image-fit).
 const PHOTO_UPLOAD_MAX_BYTES = 600000;
@@ -57,6 +78,12 @@ type PublicModule = {
   counts: number[];
   /** Poll set to reveal after close: no tally yet, only how many voted. */
   resultsHidden: boolean;
+  /** 객관식 퀴즈면 "choice": options are the choices to tap. */
+  quizKind: "choice" | "text";
+  /** 순위 투표: 마음에 드는 팀 하나를 고르고, 결과는 득표 순위로. */
+  pollStyle: "ranking" | "bar";
+  /** 간단 추첨 응모 방식: 참가자가 응모하고, 마감 뒤 운영자가 응모자 중에서 뽑는다. */
+  entry: boolean;
   voteCount: number;
   drawHistory: Array<{ id: string; at: string; winners: Array<{ name: string; company: string; mine?: boolean; pending?: boolean }> }>;
 };
@@ -216,6 +243,9 @@ function parseModule(value: unknown, responses: Array<{ moduleId: string }>): Pu
       ? item.counts.map((count) => (typeof count === "number" ? count : 0))
       : [],
     resultsHidden: item.resultsHidden === true,
+    quizKind: item.quizKind === "choice" ? "choice" : "text",
+    pollStyle: item.pollStyle === "ranking" ? "ranking" : "bar",
+    entry: item.type === "draw" && item.entryMode === "ENTRY",
     voteCount: typeof item.count === "number" ? item.count : 0,
     drawHistory,
   };
@@ -226,6 +256,7 @@ function parseModule(value: unknown, responses: Array<{ moduleId: string }>): Pu
 const ENGAGE_REFRESH_INTERVAL_MS = 15000;
 // While the operator runs a live quiz the phase changes by the second.
 const ENGAGE_LIVE_QUIZ_INTERVAL_MS = 1500;
+const ENGAGE_READ_PATIENCE_MS = 12000;
 
 export default function EngageClient({ slug }: { slug: string }) {
   const [state, setState] = useState<EngageState>({ kind: "loading" });
@@ -277,6 +308,8 @@ export default function EngageClient({ slug }: { slug: string }) {
   const [postBodies, setPostBodies] = useState<Record<string, string>>({});
   const [captions, setCaptions] = useState<Record<string, string>>({});
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  /** 사진 화면이 넣어 두는 「사진 올리기」. 제목 줄의 ⋯가 부른다. */
+  const photoPickRef = useRef<(() => void) | null>(null);
   // The chosen file name per photo program ("" = none yet): it drives the picker line, the submit button and the leave-guard.
   const [photoSelected, setPhotoSelected] = useState<Record<string, string>>({});
   const [editDirty, setEditDirty] = useState<Record<string, boolean>>({});
@@ -287,25 +320,37 @@ export default function EngageClient({ slug }: { slug: string }) {
   // must never replace a readable screen with an error. It is set by the timer
   // below and consumed by the next load.
   const silentReloadRef = useRef(false);
+  // The read that is under way and since when. The quiz beat (1.5 s) is shorter than a read on a slow line: the next beat
+  // waits for it, because starting a new read cancels the old one and the next question would never arrive. A read that
+  // does not come back at all (the phone changed networks) is given up after a while.
+  const readingRef = useRef<{ controller: AbortController; at: number } | null>(null);
   const refreshBlockedRef = useRef(false);
   const refreshBlockedExceptQuizRef = useRef(false);
   const [requestedProgram, setRequestedProgram] = useState("");
   const [fromPlay, setFromPlay] = useState(false);
+  const [fromProgram, setFromProgram] = useState(false);
   const [activeType, setActiveType] = useState("");
+  // ?type= of the address: with ?program= it is the list this one was picked from (a quiz's questions).
+  const [listType, setListType] = useState("");
   // Which programs were already finished when the page first rendered them (folded below the ones to do).
   const foldedAtOpenRef = useRef<Set<string> | null>(null);
   const recoveryBlocked = isRecoveryBlocked(useVerificationMode());
   const organizerContact = usePublicOrganizerContact(slug, recoveryBlocked);
 
+  // 목록의 이벤트 줄은 같은 화면 안의 이동이라 마운트가 다시 일어나지 않는다: 주소의 ?program= 이 바뀔 때마다 다시 읽는다.
+  const searchKey = useSearchParams()?.toString() ?? "";
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const value = params.get("program") ?? "";
     setRequestedProgram(/^[A-Za-z0-9_-]{1,120}$/.test(value) ? value : "");
     setFromPlay(params.get("from") === "play");
-    // 홈의 추가 메뉴(2026-12-16)가 종류별 섹션으로 바로 들어온다: ?type=quiz 는 퀴즈 탭을 먼저 연다. 그 종류가 없으면 첫 탭이다.
+    setFromProgram(params.get("from") === "program");
+    // 프로그램 화면의 이벤트가 종류별 섹션으로 바로 들어온다: ?type=quiz 는 퀴즈 탭을 먼저 연다. 그 종류가 없으면 첫 탭이다.
     const type = params.get("type") ?? "";
-    if (["poll", "quiz", "survey", "qa", "photo", "board"].includes(type)) setActiveType(type);
-  }, [slug]);
+    const known = ["poll", "quiz", "survey", "qa", "photo", "board"].includes(type);
+    if (known) setActiveType(type);
+    setListType(known ? type : "");
+  }, [slug, searchKey]);
 
   // Whether the picked program is among the published ones right now. It is read again with every refresh: a program
   // that is unpublished while the screen is open is said so (below) instead of the page silently showing the whole list,
@@ -480,6 +525,7 @@ export default function EngageClient({ slug }: { slug: string }) {
   useEffect(() => {
     let cancelled = false;
     const controller = new AbortController();
+    readingRef.current = { controller, at: Date.now() };
     const live = () => !cancelled && !controller.signal.aborted && liveSlugRef.current === slug;
     const silent = silentReloadRef.current;
     silentReloadRef.current = false;
@@ -507,7 +553,7 @@ export default function EngageClient({ slug }: { slug: string }) {
         if (!live()) return;
         const eventName = text(publicData?.event?.name);
         if (!publicRes.ok || !publicData?.event) {
-          if (!cancelled) fail({ kind: "failed", message: "행사 정보를 불러오지 못했습니다.", eventName, hasTicket: Boolean(ticket) });
+          if (!cancelled) fail({ kind: "failed", message: publicRes.status === 404 ? "요청한 행사 주소를 확인하세요." : "행사 정보를 불러오지 못했습니다.", eventName, hasTicket: Boolean(ticket) });
           return;
         }
         const { res: ticketRes, data: ticketData } = await fetchAttendeeTicket<{
@@ -560,7 +606,9 @@ export default function EngageClient({ slug }: { slug: string }) {
               return item && typeof item.moduleId === "string" ? [{ moduleId: item.moduleId }] : [];
             })
           : [];
-        const submittedModuleIds = [...new Set(ownResponses.map((response) => response.moduleId))];
+        // 응모한 추첨도 "제출 완료"와 같은 자리(참가자 본인의 것만 서버가 내려 준다)로 센다.
+        const enteredModuleIds = Array.isArray(workspace.enteredModuleIds) ? workspace.enteredModuleIds.filter((id): id is string => typeof id === "string") : [];
+        const submittedModuleIds = [...new Set([...ownResponses.map((response) => response.moduleId), ...enteredModuleIds])];
         const modules: PublicModule[] = Array.isArray(workspace.modules)
           ? workspace.modules.flatMap((value) => {
               const parsed = parseModule(value, ownResponses);
@@ -649,7 +697,11 @@ export default function EngageClient({ slug }: { slug: string }) {
             quizConfig: (() => {
               const config = asRecord(workspace.quizConfig);
               const color = (value: unknown) => typeof value === "string" && /^#[0-9a-fA-F]{6}$/.test(value) ? value : "";
-              return { menuTitle: text(config?.menuTitle), textColor: color(config?.textColor), bgColor: color(config?.bgColor) };
+              const live = asRecord(workspace.quizLive);
+              const asked = live?.moduleId;
+              const look = phoneLook(parseLiveStyle(slug, publicData.workspace?.liveStyle), { kind: "quiz", moduleId: typeof asked === "string" ? asked : null, group: text(live?.setId) ? `quizSet:${text(live?.setId)}` : "quizAll" },
+                { quiz: { menuTitle: "", textColor: color(config?.textColor), bgColor: color(config?.bgColor) } });
+              return { menuTitle: text(config?.menuTitle), textColor: look?.textColor ?? "", bgColor: look?.bgColor ?? "" };
             })(),
             quizResults: Object.fromEntries((Array.isArray(workspace.responses) ? workspace.responses : []).flatMap((value) => {
               const item = asRecord(value);
@@ -669,10 +721,11 @@ export default function EngageClient({ slug }: { slug: string }) {
       if (!cancelled && liveSlugRef.current === slug) {
         fail({ kind: "failed", message: "연결하지 못했습니다. 다시 시도하세요.", eventName: "", hasTicket: Boolean(ticketRef.current) });
       }
-    });
+    }).finally(() => { if (readingRef.current?.controller === controller) readingRef.current = null; });
     return () => {
       cancelled = true;
       controller.abort();
+      if (readingRef.current?.controller === controller) readingRef.current = null;
     };
   }, [slug, reloadTick]);
 
@@ -687,6 +740,7 @@ export default function EngageClient({ slug }: { slug: string }) {
     if (!readyKind) return;
     const refresh = () => {
       if (document.visibilityState !== "visible") return;
+      if (readingRef.current && Date.now() - readingRef.current.at < ENGAGE_READ_PATIENCE_MS) return;
       // A half-typed quiz answer must not freeze the phase: the live quiz keeps reading while only that is typed.
       if ((liveQuizOn ? refreshBlockedExceptQuizRef.current : refreshBlockedRef.current) || inFlightRef.current) return;
       silentReloadRef.current = true;
@@ -1083,7 +1137,6 @@ export default function EngageClient({ slug }: { slug: string }) {
     }
     // Phone photos are routinely larger than the upload limit: shrink them here instead of
     // refusing (attendee screens review, 2026-11-24). A retry keeps the file already fitted.
-    let shrunk = false;
     if (!prior && photo.file.size > PHOTO_UPLOAD_MAX_BYTES) {
       setUploadingPhoto(true);
       setFormError(null);
@@ -1094,7 +1147,6 @@ export default function EngageClient({ slug }: { slug: string }) {
         return;
       }
       photo.file = fitted.file;
-      shrunk = true;
     }
     const requestToken = beginRequest(formKey);
     if (requestToken === null) return;
@@ -1163,7 +1215,7 @@ export default function EngageClient({ slug }: { slug: string }) {
       delete pendingPhotosRef.current[formKey];
       delete commandIdsRef.current[formKey];
       delete commandIdsRef.current[`upload:${photo.slug}:${formKey}`];
-      setNotice(shrunk ? "사진을 공유했습니다. 큰 사진은 자동으로 줄여서 올렸습니다. 운영자 승인 후 공개됩니다." : "사진을 공유했습니다. 운영자 승인 후 공개됩니다.");
+      setNotice("사진을 올렸습니다.");
       setReloadTick((tick) => tick + 1);
     } catch (error) {
       if (!isCurrentRequest(formKey, requestToken)) return;
@@ -1192,22 +1244,20 @@ export default function EngageClient({ slug }: { slug: string }) {
     </AttendeeSurface>
   );
 
-  // A screen reached from the 참여하기 hub goes back to it (W75); a direct address goes back to the home. Every state of
-  // this page (list, picked program, no ticket, failed) uses the same way back.
+  // A screen reached from the 프로그램 screen or the 참여하기 hub goes back to it (W75); a direct address goes back to the
+  // home. Every state of this page (list, picked program, no ticket, failed) uses the same way back.
   const hubHref = `/event/${encodeURIComponent(slug)}/home?view=play`;
-  const backHref = fromPlay ? hubHref : `/event/${encodeURIComponent(slug)}/home`;
-  const backLabel = fromPlay ? "참여하기로 돌아가기" : "참가자 홈으로 돌아가기";
-  // The quiet header every attendee detail screen shares: back arrow, the screen's one h1, the event name.
-  const detailHeader = (title: string, eventName: string, backHref: string, backLabel: string) => (
-    <header className={styles.detailHeader}>
-      <ProductLink variant="ghost" className={styles.backArrow} href={backHref} aria-label={backLabel}>
-        <svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none"><path d="M19 12H5m7 7-7-7 7-7" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></svg>
-      </ProductLink>
-      <h1 id="engage-screen-title" tabIndex={-1} className={styles.detailTitle}>{title}</h1>
-      {eventName ? <span className={styles.detailEventName}>{eventName}</span> : null}
-    </header>
-  );
-
+  const programHref = `/event/${encodeURIComponent(slug)}/program`;
+  const backHref = fromPlay ? hubHref : fromProgram ? programHref : `/event/${encodeURIComponent(slug)}/home`;
+  const backLabel = fromPlay ? "참여하기로 돌아가기" : fromProgram ? "프로그램으로 돌아가기" : "참가자 홈으로 돌아가기";
+  // 한 이벤트를 연 화면의 뒤로 가기는 그 이벤트를 고른 목록으로 간다: 프로그램 화면, 퀴즈의 문제 목록(?type=), 직접 연 주소는 「라이브 이벤트」 목록.
+  const listHref = fromProgram
+    ? listType ? `/event/${encodeURIComponent(slug)}/engage?type=${listType}&from=program` : programHref
+    : `/event/${encodeURIComponent(slug)}/engage${fromPlay ? "?from=play" : ""}`;
+  // The unsaved-input guard skips links on this same address, but the list drops an edited question that was not sent.
+  const keepQuestionEdit = (event: React.MouseEvent) => {
+    if (Object.values(editDirty).some(Boolean) && !window.confirm("고치던 질문을 아직 저장하지 않았습니다. 목록으로 가면 고친 내용이 사라집니다.\n\n이동할까요?")) event.preventDefault();
+  };
   if (state.kind === "loading") {
     return surface(<>{receiptRecovery}{pendingRecovery}<AttendeeStateMessage kind="info" icon="clock" title="참여 콘텐츠를 불러오고 있습니다." className={styles.state} /></>);
   }
@@ -1222,13 +1272,13 @@ export default function EngageClient({ slug }: { slug: string }) {
     const recoverHref = `/event/${encodeURIComponent(slug)}/ticket/recover`;
     return surface(
       <>
+        <AttendeeTopBar title="참여하기" href={backHref} backLabel={backLabel} />
         {receiptRecovery}{pendingRecovery}
-        {detailHeader("참여하기", state.eventName, backHref, backLabel)}
         <section className={styles.noticeCard}>
           <h2>티켓이 확인되지 않습니다</h2>
           <AttendeeStateMessage kind="info" icon="ticket" title="참여 콘텐츠에는 본인 티켓이 필요합니다.">
             {recoveryBlocked
-              ? noTicketHereNote(contact)
+              ? <ContactText>{noTicketHereNote(contact)}</ContactText>
               : "이 브라우저에서 티켓을 찾지 못했습니다. 신청할 때 쓴 연락처를 인증해 티켓을 다시 연결하세요."}
           </AttendeeStateMessage>
           {state.signup && !signupOpen ? (
@@ -1253,8 +1303,8 @@ export default function EngageClient({ slug }: { slug: string }) {
   if (state.kind === "failed") {
     return surface(
       <>
+        <AttendeeTopBar title="참여하기" href={backHref} backLabel={backLabel} />
         {receiptRecovery}{pendingRecovery}
-        {detailHeader("참여하기", state.eventName, backHref, backLabel)}
         <section className={styles.noticeCard}>
           <h2>참여 콘텐츠를 열 수 없습니다</h2>
           <AttendeeStateMessage kind="error" title={state.message} />
@@ -1276,6 +1326,13 @@ export default function EngageClient({ slug }: { slug: string }) {
   // A program picked in the catalog (?program=) opens as its own work screen: its title is the screen title and
   // nothing else of the list is rendered or commandable. The plain /engage address keeps the whole list.
   const focused = requestedProgram ? state.modules.find((module) => module.id === requestedProgram) ?? null : null;
+  // The home's row opened a kind (?type=) the event has no published program of: say 준비 중 instead of another kind's list.
+  // One name per kind for the header, the waiting line and the tab: the quiz carries the operator's own menu title when there is one.
+  const kindName = (type: string, fallback: string) => type === "quiz" ? state.quizConfig.menuTitle || HOME_MENU_LABELS.quiz : fallback;
+  const listName = !fromProgram ? "라이브 이벤트" : listType ? kindName(listType, typeLabel(listType)) : "프로그램";
+  const listLabel = fromProgram && !listType ? "프로그램으로 돌아가기" : `${listName} 목록으로 돌아가기`;
+  const homeKind = !focused && !requestedProgram && typeOrder.includes(activeType) && new URLSearchParams(typeof window === "undefined" ? "" : window.location.search).has("type") && WAITING_KINDS[activeType] ? { ...WAITING_KINDS[activeType], label: kindName(activeType, WAITING_KINDS[activeType].label) } : undefined;
+  const waitingKind = !focused && !requestedProgram && !typeOrder.includes(activeType) && WAITING_KINDS[activeType] ? { ...WAITING_KINDS[activeType], label: kindName(activeType, WAITING_KINDS[activeType].label) } : undefined;
   const currentType = typeOrder.includes(activeType) ? activeType : requestedType ?? (state.quizLive && typeOrder.includes("quiz") ? "quiz" : typeOrder[0]) ?? "";
   // During a live quiz the phone shows the current question only, never the whole list.
   const liveQuiz = state.quizLive;
@@ -1301,7 +1358,7 @@ export default function EngageClient({ slug }: { slug: string }) {
   const renderModule = (module: PublicModule, index: number, folded: boolean) => {
     // Published but not open yet (neither OPEN nor ended): say so instead of inviting to take part.
     const waiting = module.status !== "OPEN" && module.status !== "CLOSED";
-    const stateChip = <span data-state={hasPending(`${state.eventId}:${module.id}`) ? "check" : state.submittedModuleIds.includes(module.id) ? "done" : module.status === "CLOSED" || waiting ? "end" : "todo"}>{typeLabel(module.type)} · {hasPending(`${state.eventId}:${module.id}`) ? "제출 확인 필요" : state.submittedModuleIds.includes(module.id) ? "제출 완료" : module.status === "CLOSED" ? "종료" : waiting ? "준비 중" : "참여하기"}</span>;
+    const stateChip = <span data-state={hasPending(`${state.eventId}:${module.id}`) ? "check" : state.submittedModuleIds.includes(module.id) ? "done" : module.status === "CLOSED" || waiting ? "end" : "todo"}>{moduleTypeLabel(module)} · {hasPending(`${state.eventId}:${module.id}`) ? "제출 확인 필요" : state.submittedModuleIds.includes(module.id) ? (module.entry ? "응모 완료" : "제출 완료") : module.status === "CLOSED" ? (module.entry ? "응모 마감" : "종료") : waiting ? "준비 중" : module.entry ? "응모하기" : "참여하기"}</span>;
     const content = (() => {
           const formKey = `${state.eventId}:${module.id}`;
           const responseType = ["poll", "quiz", "survey"].includes(module.type);
@@ -1336,12 +1393,12 @@ export default function EngageClient({ slug }: { slug: string }) {
             {conflict.latest ? <>
               <p><strong>최신 제목:</strong> {conflict.latest.title}</p>
               {baseline && baseline.type !== conflict.latest.type ? <>
-                <p>참여 유형이 {typeLabel(baseline.type)}에서 {typeLabel(conflict.latest.type)}(으)로 바뀌어 {isQuestionDraft ? "이전 질문을 제출할 수 없습니다. 필요한 경우 질문을 복사한 뒤 최신 콘텐츠를 확인하세요." : "이전 답변을 제출할 수 없습니다. 필요한 경우 답변을 복사한 뒤 최신 콘텐츠를 확인하세요."}</p>
+                <p>참여 유형이 {typeLabel(baseline.type)}에서 {typeLabel(conflict.latest.type)}{roParticle(typeLabel(conflict.latest.type))} 바뀌어 {isQuestionDraft ? "이전 질문을 제출할 수 없습니다. 필요한 경우 질문을 복사한 뒤 최신 콘텐츠를 확인하세요." : "이전 답변을 제출할 수 없습니다. 필요한 경우 답변을 복사한 뒤 최신 콘텐츠를 확인하세요."}</p>
                 {responseDraftText(module.id, baseline.type) ? <PreviousResponseDraft value={responseDraftText(module.id, baseline.type)} question={isQuestionDraft} /> : null}
               </> : null}
               {conflict.latest.type === "poll" ? <><p>최신 선택지</p><ul>{conflict.latest.options.map((option, index) => <li key={`${option}-${index}`}>{option}</li>)}</ul></> : null}
               {conflict.latest.type === "survey" ? <><p>최신 설문 항목</p><ul>{conflict.latest.questions.map((question, index) => <li key={`${question}-${index}`}>{question}</li>)}</ul></> : null}
-              {conflict.latest.status !== "OPEN" ? <p>{isQuestionDraft ? "현재 참여가 종료되어 질문을 제출할 수 없습니다." : "현재 참여가 종료되어 답변을 제출할 수 없습니다."}</p> : null}
+              {conflict.latest.status !== "OPEN" ? <p>{isQuestionDraft ? "마감되어 질문을 보낼 수 없습니다." : "마감되어 답을 제출할 수 없습니다."}</p> : null}
               {conflict.latestSubmitted ? <p>이 참가자는 이미 답변을 제출했습니다.</p> : null}
               <ProductButton type="button" className="button button-secondary" disabled={submitting !== null} onClick={() => acceptLatestContent(formKey, conflict.latest ?? undefined)}>{baseline && baseline.type !== conflict.latest.type ? "최신 콘텐츠 보기" : isQuestionDraft ? "최신 내용으로 질문 검토" : "최신 내용으로 답변 검토"}</ProductButton>
               <p>확인만으로 제출되지 않습니다.</p>
@@ -1416,17 +1473,20 @@ export default function EngageClient({ slug }: { slug: string }) {
               }, question.approved ? "수정안을 등록했습니다. 운영자 승인 후 공개됩니다." : "질문을 수정했습니다. 운영자 승인 후 공개됩니다.");
             }}
             onPhoto={(file) => void submitPhoto(state.eventId, module.id, formKey, file)}
+            uploading={uploadingPhoto}
+            clearError={() => setFormError(null)}
+            photoPick={photoPickRef}
           /></>;
         })();
     return (
-      <li key={module.id} className={styles.moduleCard}
+      <li key={module.id} className={styles.moduleCard} data-kind={module.type}
         data-quiz-live={liveQuiz && module.type === "quiz" ? "true" : undefined}
         style={liveQuiz && module.type === "quiz" ? ({ ...(state.quizConfig.textColor ? { "--quiz-text": state.quizConfig.textColor } : {}), ...(state.quizConfig.bgColor ? { "--quiz-bg": state.quizConfig.bgColor } : {}) } as React.CSSProperties) : undefined}>
         <section aria-labelledby={focused ? "engage-screen-title" : `engage-${module.id}`}>
           {focused ? (
             <>
               {/* The header already names this program: its card carries only the state line, nothing folds. */}
-              <p className={styles.focusedState}>{stateChip}</p>
+              {module.type === "photo" ? null : <p className={styles.focusedState}>{stateChip}</p>}
               {waiting ? <p className={styles.help}>아직 시작 전입니다. 운영자가 열면 이 화면에서 참여할 수 있어요.</p> : null}
               {content}
             </>
@@ -1440,9 +1500,31 @@ export default function EngageClient({ slug }: { slug: string }) {
       </li>
     );
   };
+  // 목록의 한 줄 = 이벤트 하나. 누르면 그 이벤트만 한 화면으로 열린다(?program=).
+  const renderRow = (module: PublicModule) => {
+    const waiting = module.status !== "OPEN" && module.status !== "CLOSED";
+    const mine = state.submittedModuleIds.includes(module.id);
+    const status = hasPending(`${state.eventId}:${module.id}`) ? "제출 확인 필요" : mine ? (module.entry ? "응모 완료" : "제출 완료") : module.status === "CLOSED" ? (module.entry ? "응모 마감" : "종료") : waiting ? "준비 중" : module.type === "poll" ? "투표 진행 중" : module.entry ? "응모 중" : "진행 중";
+    const href = `/event/${encodeURIComponent(slug)}/engage?program=${encodeURIComponent(module.id)}${fromPlay ? "&from=play" : fromProgram ? `&type=${encodeURIComponent(module.type)}&from=program` : ""}`;
+    return (
+      <li key={module.id} className={styles.eventRow}>
+        <ProductLink variant="ghost" href={href} className={styles.eventRowLink} data-engage-row={module.id}>
+          <span className={styles.kindIcon} aria-hidden="true"><AttendeeIcon name={typeIcon(module.type)} size={22} /></span>
+          <span className={styles.eventRowText}><b>{module.title}</b><small>{moduleTypeLabel(module)}</small></span>
+          <span className={styles.eventRowState} data-state={mine ? "done" : module.status === "CLOSED" || waiting ? "end" : "todo"}>{status}</span>
+        </ProductLink>
+      </li>
+    );
+  };
+  // 사진 올리기는 사진 화면의 ⋯에 있다(소유자 2026-12-29). 받는 중이고 올릴 수 있는 사람에게만 나온다.
+  const photoMenu = focused?.type === "photo" && focused.status === "OPEN" && state.approved ? (
+    <RowMenu large name={focused.title} items={[{ key: "photo", label: "사진 올리기", disabled: submitting !== null || uploadingPhoto || hasPending(`${state.eventId}:${focused.id}`), onSelect: () => photoPickRef.current?.() }]} />
+  ) : undefined;
   return surface(
     <>
-      {detailHeader(focused ? focused.title : "참여하기", state.eventName, backHref, backLabel)}
+      {focused
+        ? <AttendeeTopBar title={focused.title} titleId="engage-screen-title" href={listHref} backLabel={listLabel} onBack={keepQuestionEdit} menu={photoMenu} />
+        : <AttendeeTopBar title={waitingKind ? waitingKind.label : homeKind ? homeKind.label : "라이브 이벤트"} titleId="engage-screen-title" href={backHref} backLabel={backLabel} />}
       {receiptRecovery}{pendingRecovery}
 
       {notice ? <AttendeeStateMessage kind="info" icon="check" title={notice} /> : null}
@@ -1451,17 +1533,22 @@ export default function EngageClient({ slug }: { slug: string }) {
         <AttendeeStateMessage kind="info" title="참가 확정 후 참여할 수 있습니다.">{focused ? "이 프로그램의 내용은 미리 확인할 수 있습니다." : "프로그램 목록은 미리 확인할 수 있습니다."}</AttendeeStateMessage>
       ) : null}
 
+      {/* 시작 화면에서는 아직 열린 문제가 없다: 아래의 「진행 중」이 말하므로 「열린 퀴즈가 없어요」를 함께 보이지 않는다. */}
+      {waitingKind && !(liveQuiz && activeType === "quiz") ? (
+        <AttendeeStateMessage kind="empty" icon="clock" title={`${waitingKind.label} 준비 중`}>{waitingKind.none} 운영자가 열면 여기서 참여할 수 있어요.</AttendeeStateMessage>
+      ) : null}
+
       {!focused && liveQuiz ? (
         <section className={`${styles.progress} ${styles.quizLiveBanner}`} aria-label="퀴즈 진행" role="status"
           style={{ ...(state.quizConfig.textColor ? { "--quiz-text": state.quizConfig.textColor } : {}), ...(state.quizConfig.bgColor ? { "--quiz-bg": state.quizConfig.bgColor } : {}) } as React.CSSProperties}>
           <div className={styles.progressText}>
             <p className={styles.progressTitle}>{liveQuiz.setTitle || state.quizConfig.menuTitle || "퀴즈"} 진행 중</p>
-            <p className={styles.progressSub}>{liveQuiz.phase === "INTRO" ? "곧 첫 문항이 열립니다. 이 화면을 그대로 두세요." : `${liveQuiz.index + 1}/${liveQuiz.total}번 문항 · ${liveQuiz.phase === "QUESTION" ? "답안을 제출하세요" : liveQuiz.phase === "CLOSED" ? "접수 마감" : "정답 공개"}`}</p>
+            <p className={styles.progressSub}>{liveQuiz.phase === "INTRO" ? "곧 첫 문제가 나옵니다. 이 화면을 그대로 두세요." : `${liveQuiz.index + 1}/${liveQuiz.total}번 문제 · ${liveQuiz.phase === "QUESTION" ? "답을 제출하세요" : liveQuiz.phase === "CLOSED" ? "접수 마감" : "정답 공개"}`}</p>
           </div>
         </section>
       ) : null}
 
-      {!focused && progressTotal > 0 && !liveQuiz ? (
+      {!focused && !waitingKind && progressTotal > 0 && !liveQuiz ? (
         <section className={styles.progress} aria-label="내 참여 현황">
           <span className={styles.progressIcon} data-done={progressDone === progressTotal || undefined}><AttendeeIcon name={progressDone === progressTotal ? "check" : "user"} size={22} /></span>
           <div className={styles.progressText}>
@@ -1473,7 +1560,7 @@ export default function EngageClient({ slug }: { slug: string }) {
         </section>
       ) : null}
 
-      {!focused && typeOrder.length > 1 ? (
+      {!focused && !waitingKind && typeOrder.length > 1 ? (
         <TypeTabs>
           {typeOrder.map((type) => {
             const todo = state.approved && state.modules.some((module) => module.type === type && ["poll", "quiz", "survey"].includes(module.type) && module.status !== "CLOSED" && !state.submittedModuleIds.includes(module.id));
@@ -1482,11 +1569,11 @@ export default function EngageClient({ slug }: { slug: string }) {
             const allDone = state.approved && answerableOfType.length > 0 && answerableOfType.every((module) => state.submittedModuleIds.includes(module.id));
             return <button key={type} type="button" className={styles.typeTab} aria-pressed={type === currentType} onClick={() => {
             setActiveType(type); setNotice(null);
-            // 홈의 추가 메뉴가 연 ?type=은 탭을 바꾸면 따라가, 새로고침해도 지금 보던 종류로 돌아온다.
+            // 주소의 ?type=은 탭을 바꾸면 따라가, 새로고침해도 지금 보던 종류로 돌아온다.
             const url = new URL(window.location.href);
             if (url.searchParams.has("type")) { url.searchParams.set("type", type); window.history.replaceState(window.history.state, "", url); }
           }}>
-              <AttendeeIcon name={typeIcon(type)} size={18} />{type === "quiz" && state.quizConfig.menuTitle ? state.quizConfig.menuTitle : typeLabel(type)}
+              <AttendeeIcon name={typeIcon(type)} size={18} />{kindName(type, typeLabel(type))}
               {todo ? <span className={styles.todoDot} role="img" aria-label="아직 참여하지 않은 프로그램이 있습니다" /> : null}
               {allDone ? <span className={styles.tabDone} role="img" aria-label="제출 완료"><AttendeeIcon name="check" size={16} /></span> : null}
             </button>;
@@ -1497,11 +1584,11 @@ export default function EngageClient({ slug }: { slug: string }) {
       {focused ? (
         <>
           <ul className={`${styles.moduleList} ${styles.focusedList}`}>{renderModule(focused, 0, false)}</ul>
-          <p className={styles.otherPrograms}><ProductLink variant="ghost" href={hubHref}>다른 참여 보기 <span aria-hidden="true">→</span></ProductLink></p>
+          <p className={styles.otherPrograms}><ProductLink variant="ghost" href={fromPlay ? hubHref : programHref}>다른 참여 보기 <span aria-hidden="true">→</span></ProductLink></p>
         </>
-      ) : state.modules.length ? (
+      ) : waitingKind ? null : state.modules.length ? (
         <ul className={styles.moduleList}>
-          {activeModules.map((module, index) => renderModule(module, index, false))}
+          {activeModules.map((module, index) => liveCurrent(module) ? renderModule(module, index, false) : renderRow(module))}
           {doneModules.length ? (
             <li className={styles.doneGroup}>
               {/* Finished programs fold away so the ones to do stay on top. With nothing left to do the list opens
@@ -1509,7 +1596,7 @@ export default function EngageClient({ slug }: { slug: string }) {
               <details open={activeModules.length === 0 || doneModules.some((module) => module.id === requestedProgram) || undefined}>
                 <summary data-disclosure-indicator="">완료한 참여 {doneModules.length}개</summary>
                 <ul className={styles.moduleList}>
-                  {doneModules.map((module, index) => renderModule(module, index, true))}
+                  {doneModules.map((module, index) => liveCurrent(module) ? renderModule(module, index, true) : renderRow(module))}
                 </ul>
               </details>
             </li>
@@ -1523,35 +1610,13 @@ export default function EngageClient({ slug }: { slug: string }) {
       {focused ? null : (
         <footer className={styles.pageFooter}>
           <AttendeeList label="다른 화면">
-            <AttendeeListRow icon="gift" title="게임·경품 포함 전체 참여 보기" href={hubHref} />
+            <AttendeeListRow icon="gift" title="게임·경품 포함 전체 참여 보기" href={fromPlay ? hubHref : programHref} />
             <AttendeeListRow icon="ticket" title="모바일 티켓" href={`/event/${encodeURIComponent(slug)}/home?view=qr`} />
             <AttendeeListRow icon="info" title="행사 안내로" href={`/event/${encodeURIComponent(slug)}`} />
           </AttendeeList>
         </footer>
       )}
     </>,
-  );
-}
-
-// The browser's own file control (English "Choose File / No file chosen" on many phones) is replaced by one
-// Korean button and a file-name line; the real input stays in the form for the picker, the keyboard and the screen reader.
-function PhotoPicker({ id, labelId, disabled, fileName, onChange }: { id: string; labelId: string; disabled: boolean; fileName: string; onChange: (fileName: string) => void }) {
-  // The chosen file lives in the input itself, which is gone when the kind tab changes or the card remounts. The parent's
-  // file-name copy follows it: it starts empty with every new input and is cleared when the input goes, so a name (and an
-  // enabled submit) never outlive the file they stood for.
-  const onChangeRef = useRef(onChange);
-  onChangeRef.current = onChange;
-  useEffect(() => {
-    onChangeRef.current("");
-    return () => onChangeRef.current("");
-  }, []);
-  return (
-    <div className={styles.photoPicker}>
-      <input id={id} name={id} type="file" accept="image/png,image/jpeg,image/webp" className={styles.photoInput} aria-labelledby={labelId} disabled={disabled}
-        onChange={(event) => onChange(event.currentTarget.files?.[0]?.name ?? "")} />
-      <label htmlFor={id} className={styles.photoButton} aria-disabled={disabled || undefined}>{fileName ? "다른 사진 고르기" : "사진 고르기"}</label>
-      <span className={styles.photoName}>{fileName || "선택한 사진이 없습니다"}</span>
-    </div>
   );
 }
 
@@ -1612,6 +1677,10 @@ function TypeTabs({ children }: { children: ReactNode }) {
       </nav>
     </div>
   );
+}
+
+function moduleTypeLabel(module: PublicModule): string {
+  return module.type === "draw" && module.entry ? "간단 추첨" : typeLabel(module.type);
 }
 
 function typeLabel(type: string): string {
@@ -1747,6 +1816,10 @@ function ModuleSection(props: {
   editError: (questionId: string) => string | null;
   onEditQuestion: (question: PublicQuestion, value: string) => void;
   onPhoto: (file: File) => void;
+  /** 큰 사진을 줄이거나 올리는 중. */
+  uploading: boolean;
+  clearError: () => void;
+  photoPick: RefObject<(() => void) | null>;
 }) {
   const { module } = props;
   const busy = props.submitting !== null;
@@ -1766,12 +1839,15 @@ function ModuleSection(props: {
               // The counts are already public on every poll; after voting they read as bars.
               const total = module.counts.reduce((sum, count) => sum + count, 0);
               return total > 0 ? <ul className={styles.results} aria-label="투표 결과">
-                {module.options.map((option, index) => {
+                {(module.pollStyle === "ranking"
+                  ? rankRows(module.options, module.counts).map((row) => ({ option: row.name, index: row.index, rank: row.rank }))
+                  : module.options.map((option, index) => ({ option, index, rank: 0 }))
+                ).map(({ option, index, rank }) => {
                   const count = module.counts[index] ?? 0;
                   const percent = Math.round((count / total) * 100);
                   return <li key={`${option}-${index}`} className={styles.resultRow} data-mine={props.pollChoice === option || undefined}>
                     <i style={{ width: `${percent}%` }} aria-hidden="true" />
-                    <span>{option}{props.pollChoice === option ? " · 내 선택" : ""}</span><span>{count}표 · {percent}%</span>
+                    <span>{rank ? `${rank}위 · ` : ""}{option}{props.pollChoice === option ? " · 내 선택" : ""}</span><span>{count}표 · {percent}%</span>
                   </li>;
                 })}
               </ul> : null;
@@ -1786,7 +1862,7 @@ function ModuleSection(props: {
             }}
           >
             <fieldset className={styles.fieldset} disabled={!props.canSubmit || busy || props.hasPending}>
-              <legend>투표 항목 선택</legend>
+              <legend>{module.pollStyle === "ranking" ? "마음에 드는 팀을 하나 골라 주세요" : "한 가지를 선택하세요."}</legend>
               {module.options.map((option, index) => (
                 <label key={`${option}-${index}`} className={styles.choiceRow}>
                   <input
@@ -1804,15 +1880,16 @@ function ModuleSection(props: {
             {props.pollChoice && !module.options.includes(props.pollChoice) ? <p className={styles.help} role="status">이전에 고른 ‘{props.pollChoice}’ 선택지가 없습니다. 최신 선택지에서 다시 골라 주세요.</p> : null}
             {props.generalMessage ? <AttendeeFieldError>{props.generalMessage}</AttendeeFieldError> : null}
             <ProductButton type="submit" className="button button-primary" disabled={!props.pollChoice || !module.options.includes(props.pollChoice) || !props.canSubmit || busy || props.hasPending}>
-              {props.submitting === props.formKey ? "제출 중…" : "투표하기"}
+              {props.submitting === props.formKey ? "제출 중…" : "투표 제출"}
             </ProductButton>
+            <p className={styles.submitHint}>제출 전에 선택한 항목을 확인하세요.</p>
           </ValidatedForm>
         )
       ) : null}
 
       {module.type === "quiz" ? (
         <>
-          {module.revealed && module.answer ? <p className={styles.revealed}>공개된 정답: {(module.answers.length ? module.answers : [module.answer]).join(" · ")}</p> : null}
+          {module.revealed && module.answer ? <p className={styles.revealed}>정답: {(module.answers.length ? module.answers : [module.answer]).join(" · ")}</p> : null}
           {module.revealed && props.quizResult ? <p className={styles.submitted} role="status">내 결과: {props.quizResult === "CORRECT" ? "정답입니다" : "오답입니다"}</p> : null}
           {module.status === "CLOSED" && !module.revealed ? <p className={styles.help} role="status">접수가 마감되었습니다. 정답 공개를 기다려 주세요.</p> : null}
           {props.submitted ? (
@@ -1822,11 +1899,25 @@ function ModuleSection(props: {
               onSubmit={(event) => {
                 event.preventDefault();
                 if (!props.quizAnswer.trim() || !props.canSubmit || busy || props.hasPending) return;
-                props.onSubmit("response.submit", { moduleId: module.id, answer: props.quizAnswer.trim() }, "퀴즈 답안을 제출했습니다.");
+                if (module.quizKind === "choice" && !module.options.includes(props.quizAnswer)) return;
+                props.onSubmit("response.submit", { moduleId: module.id, answer: props.quizAnswer.trim() }, "답을 제출했습니다.");
               }}
             >
+              {module.quizKind === "choice" ? (
+                <fieldset className={styles.optionButtons} disabled={!props.canSubmit || busy || props.hasPending}>
+                  <legend>보기에서 하나를 누르세요</legend>
+                  {module.options.map((option, index) => (
+                    <label key={`${option}-${index}`} className={styles.optionButton}>
+                      <input type="radio" name={`quiz-${module.id}`} value={option} checked={props.quizAnswer === option} onChange={() => props.setQuizAnswer(option)} />
+                      <span className={styles.optionLetter} aria-hidden="true">{String.fromCharCode(65 + index)}</span>
+                      <span>{option}</span>
+                    </label>
+                  ))}
+                  {props.formMessage("answer") ? <AttendeeFieldError id={`quiz-${module.id}-error`}>{props.formMessage("answer")}</AttendeeFieldError> : null}
+                </fieldset>
+              ) : (
               <div>
-                <label htmlFor={`quiz-${module.id}`}>내 답안</label>
+                <label htmlFor={`quiz-${module.id}`}>내 답</label>
                 <input
                   id={`quiz-${module.id}`}
                   maxLength={200}
@@ -1838,9 +1929,10 @@ function ModuleSection(props: {
                 />
                 {props.formMessage("answer") ? <AttendeeFieldError id={`quiz-${module.id}-error`}>{props.formMessage("answer")}</AttendeeFieldError> : null}
               </div>
+              )}
               {props.generalMessage ? <AttendeeFieldError>{props.generalMessage}</AttendeeFieldError> : null}
-              <ProductButton type="submit" className="button button-primary" disabled={!props.quizAnswer.trim() || !props.canSubmit || busy || props.hasPending}>
-                {props.submitting === props.formKey ? "제출 중…" : "답안 제출"}
+              <ProductButton type="submit" className="button button-primary" disabled={!props.quizAnswer.trim() || (module.quizKind === "choice" && !module.options.includes(props.quizAnswer)) || !props.canSubmit || busy || props.hasPending}>
+                {props.submitting === props.formKey ? "제출 중…" : "답 제출"}
               </ProductButton>
             </ValidatedForm>
           )}
@@ -2009,93 +2101,42 @@ function ModuleSection(props: {
       ) : null}
 
       {module.type === "photo" ? (
-        <>
-          <ValidatedForm
-            onSubmit={(event) => {
-              event.preventDefault();
-              const file = (event.currentTarget.elements.namedItem(`photo-file-${module.id}`) as HTMLInputElement | null)?.files?.[0];
-              if (!file || !props.canSubmit || props.hasPending) return;
-              props.onPhoto(file);
-            }}
-          >
-            <div>
-              <span id={`photo-file-label-${module.id}`} className={styles.fieldLabel}>사진 선택</span>
-              <p className={styles.help}>큰 사진은 자동으로 줄여서 올립니다.</p>
-              <PhotoPicker id={`photo-file-${module.id}`} labelId={`photo-file-label-${module.id}`} disabled={!props.canSubmit || busy || props.hasPending} fileName={props.photoName} onChange={props.setPhotoName} />
-              {props.formMessage("image") ? <AttendeeFieldError>{props.formMessage("image")}</AttendeeFieldError> : null}
-            </div>
-            <div>
-              <label htmlFor={`photo-caption-${module.id}`}>사진 설명</label>
-              <input
-                id={`photo-caption-${module.id}`}
-                maxLength={300}
-                value={props.caption}
-                disabled={props.hasPending || busy}
-                aria-invalid={Boolean(props.formMessage("caption"))}
-                aria-describedby={props.formMessage("caption") ? `photo-caption-${module.id}-error` : undefined}
-                onChange={(event) => props.setCaption(event.target.value)}
-              />
-              {props.formMessage("caption") ? <AttendeeFieldError id={`photo-caption-${module.id}-error`}>{props.formMessage("caption")}</AttendeeFieldError> : null}
-            </div>
-            {props.generalMessage ? <AttendeeFieldError>{props.generalMessage}</AttendeeFieldError> : null}
-            <ProductButton type="submit" className="button button-primary" disabled={!props.canSubmit || busy || props.hasPending || !props.photoName}>
-              {props.submitting === props.formKey ? "제출 중…" : "사진 공유"}
-            </ProductButton>
-          </ValidatedForm>
-          {props.photos.length ? (
-            <ul className={styles.photoGrid}>
-              {props.photos.map((photo) => (
-                <li key={photo.id}>
-                  {photo.status === "APPROVED" && photo.fileId ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={`/api/public/events/${encodeURIComponent(props.slug)}/files/${encodeURIComponent(photo.fileId)}`}
-                      alt={photo.caption || "참가자가 공유한 사진"}
-                      loading="lazy"
-                      decoding="async"
-                    />
-                  ) : null}
-                  <p><strong>{photo.name}</strong> · {photo.caption}</p>
-                  {photo.status === "PENDING" ? <p className={styles.entryMeta}>운영자 승인 대기 중</p> : null}
-                  {photo.status === "HIDDEN" ? <p className={styles.entryMeta}>비공개 처리됨</p> : null}
-                  {!['APPROVED', 'PENDING', 'HIDDEN'].includes(photo.status) ? <p className={styles.entryMeta}>비공개</p> : null}
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className={styles.help}>아직 공유된 사진이 없습니다.</p>
-          )}
-        </>
+        <PhotoFeed slug={props.slug} moduleId={module.id} title={module.title} open={module.status === "OPEN"} closed={module.status === "CLOSED"} canSend={module.status === "OPEN" && props.canSubmit}
+          photos={props.photos} sending={props.uploading || props.submitting === props.formKey} unsettled={props.hasPending} name={props.photoName} setName={props.setPhotoName}
+          caption={props.caption} setCaption={props.setCaption} error={props.formMessage("image") ?? props.formMessage("caption") ?? props.generalMessage ?? ""} clearError={props.clearError}
+          onSend={props.onPhoto} pickRef={props.photoPick} />
       ) : null}
 
       {module.type === "board" ? (
         <>
-          <ValidatedForm
-            onSubmit={(event) => {
-              event.preventDefault();
-              if (!props.postBody.trim() || !props.canSubmit || busy || props.hasPending) return;
-              props.onSubmit("post.submit", { body: props.postBody.trim() }, "게시글을 등록했습니다. 운영자 승인 후 공개됩니다.");
-            }}
-          >
-            <div>
-              <label htmlFor={`post-${module.id}`}>게시글 작성</label>
-              <textarea data-resize-none="true"
-                id={`post-${module.id}`}
-                rows={3}
-                maxLength={500}
-                value={props.postBody}
-                disabled={props.hasPending || busy}
-                aria-invalid={Boolean(props.formMessage("body"))}
-                aria-describedby={props.formMessage("body") ? `post-${module.id}-error` : undefined}
-                onChange={(event) => props.setPostBody(event.target.value)}
-              />
-              {props.formMessage("body") ? <AttendeeFieldError id={`post-${module.id}-error`}>{props.formMessage("body")}</AttendeeFieldError> : null}
-            </div>
-            {props.generalMessage ? <AttendeeFieldError>{props.generalMessage}</AttendeeFieldError> : null}
-            <ProductButton type="submit" className="button button-primary" disabled={!props.postBody.trim() || !props.canSubmit || busy || props.hasPending}>
-              {props.submitting === props.formKey ? "제출 중…" : "게시글 등록"}
-            </ProductButton>
-          </ValidatedForm>
+          {module.status === "OPEN" ? (
+            <ValidatedForm
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (!props.postBody.trim() || !props.canSubmit || busy || props.hasPending) return;
+                props.onSubmit("post.submit", { body: props.postBody.trim() }, "게시글을 등록했습니다. 운영자 승인 후 공개됩니다.");
+              }}
+            >
+              <div>
+                <label htmlFor={`post-${module.id}`}>게시글 작성</label>
+                <textarea data-resize-none="true"
+                  id={`post-${module.id}`}
+                  rows={3}
+                  maxLength={500}
+                  value={props.postBody}
+                  disabled={props.hasPending || busy}
+                  aria-invalid={Boolean(props.formMessage("body"))}
+                  aria-describedby={props.formMessage("body") ? `post-${module.id}-error` : undefined}
+                  onChange={(event) => props.setPostBody(event.target.value)}
+                />
+                {props.formMessage("body") ? <AttendeeFieldError id={`post-${module.id}-error`}>{props.formMessage("body")}</AttendeeFieldError> : null}
+              </div>
+              {props.generalMessage ? <AttendeeFieldError>{props.generalMessage}</AttendeeFieldError> : null}
+              <ProductButton type="submit" className="button button-primary" disabled={!props.postBody.trim() || !props.canSubmit || busy || props.hasPending}>
+                {props.submitting === props.formKey ? "제출 중…" : "게시글 등록"}
+              </ProductButton>
+            </ValidatedForm>
+          ) : <p className={styles.help} role="status">지금은 게시글을 받지 않습니다.</p>}
           {props.posts.length ? (
             <ul className={styles.entryList}>
               {props.posts.map((post) => (
@@ -2111,6 +2152,27 @@ function ModuleSection(props: {
         </>
       ) : null}
 
+      {module.type === "draw" && module.entry && !module.drawHistory.length ? (
+        props.submitted ? (
+          <p className={styles.submitted} role="status">응모를 마쳤습니다. 마감 뒤 운영자가 응모한 분 중에서 당첨자를 뽑습니다.</p>
+        ) : module.status === "OPEN" ? (
+          <ValidatedForm
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (!props.canInteractWithQuestions || busy || props.hasPending) return;
+              props.onSubmit("draw.enter", { moduleId: module.id }, "응모했습니다.");
+            }}
+          >
+            <p className={styles.help}>응모한 참가자 중에서 당첨자를 뽑습니다. 응모는 한 번만 할 수 있습니다.</p>
+            {props.generalMessage ? <AttendeeFieldError>{props.generalMessage}</AttendeeFieldError> : null}
+            <ProductButton type="submit" className="button button-primary" disabled={!props.canInteractWithQuestions || busy || props.hasPending}>
+              {props.submitting === props.formKey ? "응모 중…" : "응모하기"}
+            </ProductButton>
+          </ValidatedForm>
+        ) : module.status === "CLOSED" ? (
+          <p className={styles.help} role="status">응모가 마감되었습니다. 당첨 결과가 공개되면 여기에 표시됩니다.</p>
+        ) : null
+      ) : null}
       {module.type === "draw" ? (
         module.drawHistory.length ? (
           <>
@@ -2130,16 +2192,16 @@ function ModuleSection(props: {
               ))}
             </ul>
           </>
-        ) : (
+        ) : module.entry ? null : (
           <p className={styles.help}>아직 공개된 럭키드로우 결과가 없습니다.</p>
         )
       ) : null}
 
-      {!props.approved && ["poll", "quiz", "survey", "qa", "photo", "board"].includes(module.type) ? (
+      {!props.approved && (["poll", "quiz", "survey", "qa", "board"].includes(module.type) || (module.type === "draw" && module.entry)) ? (
         <p className={styles.help}>참가 확정 후 제출할 수 있습니다.</p>
       ) : null}
       {props.approved && !props.submitted && ["poll", "quiz", "survey"].includes(module.type) && module.status !== "OPEN" ? (
-        <p className={styles.help}>현재 참여가 종료되어 답변을 제출할 수 없습니다.</p>
+        <p className={styles.help}>마감되어 답을 제출할 수 없습니다.</p>
       ) : null}
     </div>
   );

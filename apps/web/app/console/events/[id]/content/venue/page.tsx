@@ -1,18 +1,7 @@
-import { AttendeeScreenProvider } from "../../AttendeeScreenHub";
-import ContentWorkspace from "../ContentWorkspace";
+import { redirect } from "next/navigation";
 
-// 행사장 정보 (v1.2): the 장소 tab of the content screen, opened at its own address (the old `/content#content-venue`).
-export default async function ConsoleContentVenuePage({
-  params,
-}: {
-  params: Promise<{ id: string }>;
-}) {
+// 예전 주소. 행사장 정보는 행사 설정의 팝업에서 고친다(owner 2026-12-28).
+export default async function OldContentPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  return (
-    <section className="console-page content-page">
-      <AttendeeScreenProvider eventId={id} active="content">
-        <ContentWorkspace eventId={id} initialTab="venue" />
-      </AttendeeScreenProvider>
-    </section>
-  );
+  redirect(`/console/events/${encodeURIComponent(id)}/settings?open=venue`);
 }

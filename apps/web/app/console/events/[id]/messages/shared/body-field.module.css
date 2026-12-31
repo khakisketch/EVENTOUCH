@@ -1,0 +1,17 @@
+.meta {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--s3);
+  margin-block-start: var(--s1);
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+.meta span + span {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.slots > div {
+  margin-block-start: 0;
+}

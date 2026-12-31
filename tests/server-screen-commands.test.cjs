@@ -239,14 +239,18 @@ test('reissue gives a new address and cuts the old one; revoke keeps the setting
   assert.equal((await harness.database.query('SELECT 1 FROM display_screen_tokens WHERE event_id = $1 AND revoked_at IS NULL', [event.id])).rowCount, 0);
 });
 
-test('feature off blocks create, reissue and content.set, but delete and revoke still work', async () => {
+test('a TV switches the screen feature on by itself; reissue still refuses while it is off, and delete and revoke always work', async () => {
   const event = await world.event({});
   const { screen } = await world.screen(event, '끄기 전');
   const off = await world.run('manager', event, 'event.features', { features: [] });
   assert.equal(off.status, 200);
-  assert.equal((await world.run('manager', event, 'screen.create', { name: '새 화면' })).status, 409);
+  const features = async () => (await harness.database.query('SELECT payload FROM events WHERE id = $1', [event.id])).rows[0].payload.features;
   assert.equal((await world.run('manager', event, 'screen.reissue', { id: screen.id, expectedGeneration: 1 })).status, 409);
-  assert.equal((await world.run('manager', event, 'screen.content.set', { targets: [screen.id], expected: { [screen.id]: 1 }, content: { kind: 'attendance' } })).status, 409);
+  assert.deepEqual(await features(), [], 'a refused command switches nothing on');
+  assert.equal((await world.run('manager', event, 'screen.create', { name: '' })).status, 400);
+  assert.deepEqual(await features(), [], 'neither does a rejected one');
+  assert.equal((await world.run('manager', event, 'screen.create', { name: '새 화면' })).status, 201);
+  assert.deepEqual(await features(), ['screen']);
   assert.equal((await world.run('manager', event, 'screen.revoke', { id: screen.id, expectedGeneration: 1 })).status, 200);
   const deleted = await world.run('manager', event, 'screen.delete', { ids: [screen.id], expected: { [screen.id]: 2 } });
   assert.equal(deleted.status, 200);
@@ -337,7 +341,7 @@ test('HT19: another event\'s screen ids and tokens never reach this event, and i
 test('the team activity text uses the console Korean labels, never a raw kind or name-policy code, and keeps the token out', async () => {
   const event = await world.event({});
   const made = await world.screen(event, '로비');
-  const kindLabels = { follow: '행사 대형 화면과 같게', welcome: '환영·대기', rotation: '자동 순환', timetable: '타임테이블', attendance: '입장 현황', checkins: '데스크 체크인 결과' };
+  const kindLabels = { follow: '행사 대형 화면과 같게', welcome: '환영·대기', rotation: '자동 순환', timetable: '일정표', attendance: '입장 현황', checkins: '입장·퇴장 고객' };
   let revision = made.screen.revision;
   for (const [kind, label] of Object.entries(kindLabels)) {
     const set = await world.run('manager', event, 'screen.content.set', { targets: [made.screen.id], expected: { [made.screen.id]: revision }, content: { kind, ...(kind === 'checkins' ? { deskId: event.desks.in1 } : {}) } });

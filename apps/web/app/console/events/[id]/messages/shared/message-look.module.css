@@ -1,0 +1,147 @@
+/* 받는 사람 화면(owner 시안 2026-12-29). 머리 줄에 「고치기」가 붙을 수 있고, 그 아래가 말풍선이나 알림톡 카드다. */
+.look {
+  min-inline-size: 0;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s3);
+  min-block-size: var(--control-min-size);
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+.head p {
+  margin: 0;
+}
+
+.edit {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--s1);
+  min-block-size: var(--control-min-size);
+  margin-inline-end: calc(var(--s2) * -1);
+  padding: 0 var(--s2);
+  border: 0;
+  border-radius: var(--r-ctl);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--text-md);
+  font-weight: var(--fw-strong);
+  cursor: pointer;
+}
+
+.edit:hover:not(:disabled) {
+  background: var(--surface-muted);
+}
+
+.edit:disabled {
+  color: var(--muted);
+  cursor: default;
+}
+
+.edit svg {
+  inline-size: 16px;
+  block-size: 16px;
+}
+
+.bubble,
+.card {
+  overflow: hidden;
+  inline-size: 92%;
+  color: var(--ink);
+  font-size: var(--text-md);
+  line-height: 1.55;
+}
+
+.bubble {
+  border-radius: var(--r-card) var(--r-card) var(--r-card) var(--s1);
+  background: var(--chip-neutral);
+}
+
+.card {
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  background: var(--paper);
+}
+
+/* 긴 문자의 제목: 휴대폰처럼 내용 위에 굵게. */
+.subject {
+  margin: 0;
+  padding: var(--s3) var(--s4) 0;
+  font-weight: var(--fw-strong);
+  overflow-wrap: anywhere;
+}
+
+.subject + .text {
+  padding-block-start: var(--s1);
+}
+
+.text {
+  margin: 0;
+  padding: var(--s3) var(--s4);
+  white-space: pre-wrap;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+/* 사람마다 다른 자리. */
+.text mark {
+  padding: 0 var(--rail-space-hair);
+  border-radius: var(--s1);
+  background: var(--brand-tint);
+  color: var(--brand-text);
+}
+
+.text u {
+  text-underline-offset: 3px;
+}
+
+.bubble img {
+  display: block;
+  inline-size: 100%;
+  max-block-size: 320px;
+  object-fit: contain;
+  background: var(--surface-sunken);
+}
+
+.lost {
+  margin: 0;
+  padding: var(--s3) var(--s4) 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+.cardHead {
+  margin: 0;
+  padding: var(--s2) var(--s4);
+  background: var(--message-kakao-header);
+  color: var(--ink);
+  font-size: var(--text-sm);
+  font-weight: var(--fw-strong);
+}
+
+.buttons {
+  display: grid;
+  gap: var(--s2);
+  padding: 0 var(--s3) var(--s3);
+}
+
+.buttons > span {
+  display: grid;
+  place-items: center;
+  min-block-size: 40px;
+  padding: 0 var(--s2);
+  border-radius: var(--r-ctl);
+  background: var(--chip-neutral);
+  color: var(--ink);
+  font-size: var(--text-sm);
+  font-weight: var(--fw-strong);
+  text-align: center;
+  overflow-wrap: anywhere;
+}

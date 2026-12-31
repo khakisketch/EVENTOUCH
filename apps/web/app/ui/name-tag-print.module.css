@@ -14,6 +14,8 @@
 .help { color: var(--muted); }
 .warning { color: var(--warning); }
 .actions { display: flex; flex-wrap: wrap; gap: var(--s2); }
+/* 팝업 안에서는 다른 팝업과 같이 단추가 오른쪽 아래에 선다. */
+.actions[data-end] { justify-content: flex-end; margin-block-start: var(--s2); }
 
 .artworkFrame {
   --label-width: 90mm;

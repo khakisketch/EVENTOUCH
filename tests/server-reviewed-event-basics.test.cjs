@@ -45,6 +45,14 @@ test('reviewed event basics fails closed on old routing and binds retries to the
     state = await read(); assert.equal(state.event.date, payload.date); assert.ok(Date.parse(state.workspace.participants[0].ticketExpiresAt) > Date.parse(`${payload.date}T09:00:00+09:00`));
     const stale = await send('event.basics.save', { ...payload, name: '오래된 값' });
     assert.equal(stale.status, 409); assert.equal(stale.json.code, 'EVENT_BASICS_CHANGED');
+    // 줄표로 시작하는 주소는 참가자 페이지가 열리지 않으므로 새로 정할 수 없다. 이미 그런 주소인 행사의 다른 값은 고칠 수 있다.
+    const dashed = await send('event.basics.save', { ...payload, slug: `-${id}`, expectedBasics: { ...base, date: payload.date } });
+    assert.equal(dashed.status, 400); assert.equal(dashed.json.field, 'slug');
+    await h.database.query("UPDATE events SET slug=$2, payload=jsonb_set(payload,'{slug}',to_jsonb($2::text)) WHERE id=$1", [id, `-${id}`]);
+    const kept = { ...base, date: payload.date, slug: `-${id}` };
+    const renamed = await send('event.basics.save', { ...kept, name: '이름만 바꿈', expectedBasics: kept });
+    assert.equal(renamed.status, 200, JSON.stringify(renamed.json));
+    await h.database.query("UPDATE events SET slug=$2, payload=jsonb_set(jsonb_set(payload,'{slug}',to_jsonb($2::text)),'{name}',to_jsonb($3::text)) WHERE id=$1", [id, id, base.name]);
     COMMANDS.delete('event.basics.save'); // A later retry can hit a stale API instance.
     assert.equal((await send('event.basics.save', payload, sameId)).status, 400);
     COMMANDS.add('event.basics.save');

@@ -4,7 +4,7 @@
 // 실제 빌드·API·브라우저로 본다: 데스크·키오스크 화면에서 티켓 코드 칸과 이름 검색에 포커스를 둔 채, 한글 입력기가 보내는 키
 // (key=Process, keyCode 229, 물리 code와 Shift 그대로)와 한글 글자 입력을 CDP로 흉내 내고, 그 스캔이 정확히 한 번 처리되는지,
 // Enter 순간 칸에는 실제로 한글이 쌓여 있었는지(이 점검이 가짜 초록불이 되지 않게), 처리 뒤 화면의 어떤 입력칸에도 한글이 없는지,
-// 데스크에서는 포커스가 주 동작 버튼(네임택 인쇄)으로 옮겨 가는지, 영문 상태 스캔은 한 번만 제출되는지, 사람 속도의 입력은 가로채지 않는지 확인한다.
+// 데스크에서는 포커스가 주 동작 버튼(명찰 인쇄)으로 옮겨 가는지, 영문 상태 스캔은 한 번만 제출되는지, 사람 속도의 입력은 가로채지 않는지 확인한다.
 // 한계: 헤드리스 Chrome에는 진짜 한글 입력기와 조합(composition)이 없다. 키 이벤트와 글자 삽입 순서만 흉내 낸다.
 // 한 명씩 처리 중(HD3)에는 코드 시트가 닫히고 「코드 입력」·「명단 찾기」가 막혀 칸에 포커스를 둘 수 없어서, 보류 중 거절은 web-desk-hold-audit와
 // tests/web-staff-desk-hold.test.cjs(소스)로 본다. 경품 확인 칸(#reward-lookup-ticket)은 퇴장 데스크·경품 준비가 필요해 이 감사에 없다(소스 시험만).
@@ -154,10 +154,10 @@ async function main() {
         await processedOnce(one, 0, 'IME scan in the code field');
         if (mode === 'desk') {
           // 영문 상태와 똑같이 결과 뒤 포커스가 주 동작 버튼으로 옮겨 가야 한다(칸이 사라져도 몸통에 떨어지지 않는다).
-          await page.waitForFunction(() => document.activeElement?.textContent?.trim() === '네임택 인쇄');
+          await page.waitForFunction(() => document.activeElement?.textContent?.trim() === '명찰 인쇄');
         }
         await page.screenshot({ path: path.join(out, `${label}-01-after-ime-scan.png`) });
-        pass(`${label}: a Hangul-mode scan in the code field (Hangul really present at Enter) is processed once, exact ticket, no Hangul left${mode === 'desk' ? ', focus on 네임택 인쇄' : ''}`);
+        pass(`${label}: a Hangul-mode scan in the code field (Hangul really present at Enter) is processed once, exact ticket, no Hangul left${mode === 'desk' ? ', focus on 명찰 인쇄' : ''}`);
         await release();
 
         // 2) 영문 상태, 티켓 칸: 칸의 값이 코드와 같으므로 평소 제출만 한 번 일어난다(이중 제출 없음).

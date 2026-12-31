@@ -54,7 +54,7 @@ async function main() {
     const publishName = /^(양식 게시|양식 게시·접수 열기|양식 다시 게시|변경 게시)$/;
     const publish = async () => {
       await page.getByRole('button', { name: publishName }).click();
-      await page.getByRole('group', { name: '실행 확인' }).getByRole('button', { name: publishName }).click();
+      await page.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]').getByRole('button', { name: publishName }).click();
     };
     await page.locator('#form-consent').fill('합성 게시 A');
     await publish();

@@ -37,6 +37,8 @@ services:
       STORAGE_DIR: /data/storage
       SESSION_TTL_HOURS: ${SESSION_TTL_HOURS:-12}
       SESSION_MAX_DAYS: ${SESSION_MAX_DAYS:-14}
+      # Empty means the server's own default (docs/DEPLOY.md).
+      PGPOOL_MAX: ${PGPOOL_MAX:-}
       EVENTOUCH_DB_STATEMENT_TIMEOUT_MS: ${EVENTOUCH_DB_STATEMENT_TIMEOUT_MS:-}
       EVENTOUCH_DB_IDLE_TRANSACTION_TIMEOUT_MS: ${EVENTOUCH_DB_IDLE_TRANSACTION_TIMEOUT_MS:-}
       COOKIE_SECURE: ${COOKIE_SECURE:-0}
@@ -49,6 +51,12 @@ services:
       EVENTOUCH_SMTP_USER: ${EVENTOUCH_SMTP_USER:-}
       EVENTOUCH_SMTP_PASSWORD: ${EVENTOUCH_SMTP_PASSWORD:-}
       EVENTOUCH_LOGIN_HISTORY_DAYS: ${EVENTOUCH_LOGIN_HISTORY_DAYS:-90}
+      EVENTOUCH_LOGIN_ACCOUNT_LIMIT: ${EVENTOUCH_LOGIN_ACCOUNT_LIMIT:-}
+      EVENTOUCH_LOGIN_ADDRESS_LIMIT: ${EVENTOUCH_LOGIN_ADDRESS_LIMIT:-}
+      EVENTOUCH_LOGIN_WINDOW_MINUTES: ${EVENTOUCH_LOGIN_WINDOW_MINUTES:-}
+      EVENTOUCH_VERIFY_HOURLY_CAP: ${EVENTOUCH_VERIFY_HOURLY_CAP:-}
+      EVENTOUCH_CHALLENGE_RETENTION_HOURS: ${EVENTOUCH_CHALLENGE_RETENTION_HOURS:-}
+      EVENTOUCH_SCREEN_HEARTBEAT_MS: ${EVENTOUCH_SCREEN_HEARTBEAT_MS:-}
       EVENTOUCH_SMS_MOCK: ${EVENTOUCH_SMS_MOCK:-0}
       # The only container allowed to state the verified browser address.
       EVENTOUCH_TRUSTED_PROXIES: ${EVENTOUCH_TRUSTED_PROXIES:-${EVENTOUCH_WEB_PROXY_IP:-10.89.0.10}}
@@ -71,6 +79,9 @@ services:
       - etko-db:/data/db
       # 운영 파일 저장소. NAS에 둘 때: /mnt/nas/eventouch/storage:/data/storage
       - etko-storage:/data/storage
+    # The server takes up to 30 seconds to finish what it is doing (a message on its way to the supplier, an upload).
+    # Docker would end it after 10.
+    stop_grace_period: 40s
     restart: unless-stopped
 
   # Sole product UI. Browsers only ever reach this service; /api/* is

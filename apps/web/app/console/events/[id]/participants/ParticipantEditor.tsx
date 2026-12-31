@@ -8,7 +8,9 @@ import ValidatedForm from "../../../../ui/ValidatedForm";
 import ConsoleDialog from "../../../console-ui/ConsoleDialog";
 import ConsoleFeedback from "../../../console-ui/ConsoleFeedback";
 import ConsoleConfirm from "../../../console-ui/ConsoleConfirm";
+import LeaveConfirm from "../../../console-ui/LeaveConfirm";
 import ConsoleFormActions from "../../../console-ui/ConsoleFormActions";
+import FieldLabel from "../../../console-ui/FieldLabel";
 import uiStyles from "../../../console-ui/console-ui.module.css";
 import { useConsoleDraftGuard } from "../../../console-draft-guard";
 import { consoleFetch } from "../../../../../lib/console-api";
@@ -183,9 +185,9 @@ export default function ParticipantEditor({ eventId, participantId, onClose, onR
     ...latest.fields.filter((field) => Object.hasOwn(base.values.answers, field.id) && draft.answers[field.id] !== base.values.answers[field.id] && latest.values.answers[field.id] !== base.values.answers[field.id])
       .map((field) => ({ name: field.label, value: String(latest.values.answers[field.id]) })),
   ] : [];
-  return <ConsoleDialog title="참가자 정보 수정" description="기존 신청 정보와 추가 답변을 수정합니다." onClose={onClose} busy={busy} canClose={closeAllowed} wide footer={<ConsoleFormActions>
-    <ProductButton type="button" className="button button-secondary" disabled={busy} onClick={() => { if (closeAllowed()) onClose(); }}>닫기</ProductButton>
-    {!pending ? <ProductButton type="submit" form="participant-edit-form" className="button button-primary" disabled={!draft || busy || operator.changed}>저장</ProductButton> : null}
+  return <ConsoleDialog title="정보 고치기" onClose={onClose} busy={busy} canClose={closeAllowed} footer={pending ? undefined : <ConsoleFormActions>
+    <ProductButton type="button" variant="ghost" disabled={busy} onClick={() => { if (closeAllowed()) onClose(); }}>취소</ProductButton>
+    <ProductButton type="submit" form="participant-edit-form" className="button button-primary" disabled={!draft || busy || operator.changed}>저장</ProductButton>
   </ConsoleFormActions>}>
     {error && !pending ? <ConsoleFeedback kind="error">{error}</ConsoleFeedback> : null}
     {!base && !error ? <p role="status">참가자 정보를 불러오고 있습니다.</p> : null}
@@ -198,16 +200,16 @@ export default function ParticipantEditor({ eventId, participantId, onClose, onR
     </section> : null}
     {base && draft ? <ValidatedForm id="participant-edit-form" className={uiStyles.formStack} onSubmit={submit}>
       <fieldset className={`${uiStyles.formStack} ${styles.addFields}`} disabled={busy || Boolean(pending)}><legend className="sr-only">참가자 정보</legend>
-      <div><label htmlFor="edit-name">이름</label><input id="edit-name" required maxLength={60} value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} /></div>
-      <div><label htmlFor="edit-phone">연락처</label><input id="edit-phone" type="tel" inputMode="numeric" required maxLength={20} value={draft.phone} onChange={(event) => setDraft({ ...draft, phone: event.target.value })} /><p>연락처를 바꾸면 기존 참가자 세션이 해제됩니다.</p></div>
-      <div><label htmlFor="edit-company">소속</label><CompanyField id="edit-company" value={draft.company} counts={companyCounts} onChange={(company) => setDraft({ ...draft, company })} /></div>
-      <div><label htmlFor="edit-email">이메일</label><input id="edit-email" type="email" maxLength={120} value={draft.email} onChange={(event) => setDraft({ ...draft, email: event.target.value })} /></div>
+      <div><FieldLabel htmlFor="edit-name" required>이름</FieldLabel><input id="edit-name" required maxLength={60} value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} /></div>
+      <div><FieldLabel htmlFor="edit-phone" required>연락처</FieldLabel><input id="edit-phone" type="tel" inputMode="numeric" required maxLength={20} value={draft.phone} onChange={(event) => setDraft({ ...draft, phone: event.target.value })} /><p>연락처를 바꾸면 이 참가자의 휴대폰에서 로그인이 풀립니다.</p></div>
+      <div><FieldLabel htmlFor="edit-company" required={false}>소속</FieldLabel><CompanyField id="edit-company" value={draft.company} counts={companyCounts} onChange={(company) => setDraft({ ...draft, company })} /></div>
+      <div><FieldLabel htmlFor="edit-email" required={false}>이메일</FieldLabel><input id="edit-email" type="email" maxLength={120} value={draft.email} onChange={(event) => setDraft({ ...draft, email: event.target.value })} /></div>
       {base.fields.map((field, index) => {
         const inputId = `edit-answer-${index}`; const value = draft.answers[field.id];
         const update = (next: Value) => setDraft({ ...draft, answers: { ...draft.answers, [field.id]: next } });
         return <div key={field.id}>
-          {field.type === "checkbox" ? <label htmlFor={inputId}><input id={inputId} type="checkbox" checked={value === true} required={field.required} onChange={(event) => update(event.target.checked)} /> {field.label}{field.required ? " (필수)" : ""}</label> : <>
-            <label htmlFor={inputId}>{field.label}{field.required ? " (필수)" : ""}</label>
+          {field.type === "checkbox" ? <FieldLabel htmlFor={inputId} required={field.required}><input id={inputId} type="checkbox" checked={value === true} required={field.required} onChange={(event) => update(event.target.checked)} /> {field.label}</FieldLabel> : <>
+            <FieldLabel htmlFor={inputId} required={field.required}>{field.label}</FieldLabel>
             {field.type === "select" ? <select id={inputId} required={field.required} value={typeof value === "string" ? value : ""} onChange={(event) => update(event.target.value)}>
               <option value="">선택하세요</option>{typeof value === "string" && value && !field.options.includes(value) ? <option value={value} disabled>{value} (현재 선택지에 없음)</option> : null}
               {field.options.map((option) => <option key={option} value={option}>{option}</option>)}
@@ -220,8 +222,8 @@ export default function ParticipantEditor({ eventId, participantId, onClose, onR
     {latest ? <section className={styles.editRecovery} aria-labelledby="participant-edit-compare"><h3 id="participant-edit-compare">최신 정보 확인</h3>
       {conflicts.length ? <><p>다른 작업에서도 바뀐 항목입니다. 아래는 현재 서버 값이며, 입력 유지 시 작성한 값으로 덮어쓸 수 있습니다.</p><ul>{conflicts.map((item, index) => <li key={index}>{item.name}: {item.value || "비어 있음"}</li>)}</ul></> : <p>같은 항목을 수정한 다른 변경은 없습니다. 입력한 내용은 유지됩니다.</p>}
       {removedEdits.length ? <p role="alert">작성 중인 항목이 최신 양식에서 제외되었거나 입력 방식이 바뀌어 자동으로 합칠 수 없습니다: {removedEdits.map((field) => field.label).join(", ")}. 입력을 확인한 뒤 닫고 다시 열어 주세요.</p> : <ProductButton type="button" className="button button-secondary" onClick={() => setConfirmMerge(true)}>최신 기준으로 내 입력 유지</ProductButton>}
-      {confirmMerge ? <ConsoleConfirm summary="최신 값을 기준으로 입력을 유지합니다. 같은 항목의 다른 변경은 다음 저장 시 덮어쓸 수 있습니다." confirmLabel="입력 유지" onConfirm={merge} onCancel={() => setConfirmMerge(false)} /> : null}
+      {confirmMerge ? <ConsoleConfirm question="적은 내용을 그대로 둘까요?" summary="최신 정보에 적은 내용을 얹습니다. 저장하면 같은 항목의 다른 변경은 덮어씁니다." confirmLabel="그대로 두기" onConfirm={merge} onCancel={() => setConfirmMerge(false)} /> : null}
     </section> : null}
-    {dismiss ? <ConsoleConfirm summary={pending ? "요청이 이미 반영됐을 수 있습니다. 닫은 뒤 화면의 처리 결과 확인에서 확인하세요. 입력 내용은 복원되지 않습니다." : "저장하지 않은 수정 내용이 사라집니다. 닫을까요?"} confirmLabel="닫기" onConfirm={onClose} onCancel={() => setDismiss(false)} /> : null}
+    {dismiss ? <LeaveConfirm unsure={Boolean(pending)} onLeave={onClose} onStay={() => setDismiss(false)} /> : null}
   </ConsoleDialog>;
 }

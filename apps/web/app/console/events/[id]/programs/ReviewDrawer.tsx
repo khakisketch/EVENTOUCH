@@ -86,6 +86,7 @@ export default function ReviewDrawer(props: {
 }) {
   const [openId, setOpenId] = useState<string | null>(null);
   const [limit, setLimit] = useState(PAGE);
+  const [photoView, setPhotoView] = useState<"PENDING" | "APPROVED" | "HIDDEN">("PENDING");
   useEffect(() => { if (!props.shown) setOpenId(null); }, [props.shown]);
   // Opening a question lands the cursor in its reply field; closing it
   // returns to the item so keyboard users keep their place.
@@ -227,39 +228,42 @@ export default function ReviewDrawer(props: {
       }) : null}
 
       {show("photo") && photos.length ? (() => {
-        const shown = take(photos);
-        if (!shown.length) return null;
+        const viewPhotos = props.photos.filter((photo) => photo.status === photoView);
+        const shown = take(viewPhotos);
+        const countOf = (status: string) => props.photos.filter((photo) => photo.status === status).length;
         return (
           <section className={styles.drawerGroup} aria-label="참여 사진">
             <h3 className={styles.drawerGroupTitle}><ProgramTypeIcon type="photo" small />{titleOf("photo", "참여 사진")}</h3>
-            <ul className={styles.drawerList}>
+            <div className={styles.photoFilterChips} role="group" aria-label="사진 상태별 보기" data-photo-filter="chips">
+              {([["PENDING", "대기"], ["APPROVED", "승인"], ["HIDDEN", "숨김"]] as const).map(([value, label]) => (
+                <button key={value} type="button" className={styles.photoFilterChip} aria-pressed={photoView === value} onClick={() => setPhotoView(value)}>
+                  {label} {countOf(value)}
+                </button>
+              ))}
+            </div>
+            {!shown.length ? <p className={styles.help}>이 상태의 사진이 없습니다.</p> : null}
+            <ul className={styles.photoGrid} data-photo-grid="true">
               {shown.map((photo) => (
-                <li key={photo.id} id={`review-photo-${photo.id}`} tabIndex={-1} className={styles.drawerItem}>
-                  <div className={styles.drawerItemHead}>
-                    <div className={styles.drawerPhoto}>
-                      {photo.fileId ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img
-                          src={`/api/events/${encodeURIComponent(props.eventId)}/files/${encodeURIComponent(photo.fileId)}`}
-                          alt={photo.caption || "참가자가 공유한 사진"}
-                          loading="lazy"
-                          decoding="async"
-                        />
-                      ) : <span aria-hidden="true" />}
-                      <span className={styles.drawerItemMain}>
-                        <b>{photo.caption || "설명 없음"}</b>
-                        <small>{photo.name}</small>
-                      </span>
-                    </div>
-                    <span className={styles.drawerVerbs}>
-                      <ProductButton type="button" variant="ghost" disabled={disabled} onClick={() => props.onRequestPhoto(photo, "HIDDEN")}>반려</ProductButton>
-                      <ProductButton type="button" variant="ghost" disabled={disabled} onClick={() => props.onRequestPhoto(photo, "APPROVED")}>승인</ProductButton>
-                    </span>
+                <li key={photo.id} id={`review-photo-${photo.id}`} tabIndex={-1} className={styles.photoCard} data-photo-status={photo.status}>
+                  {photo.fileId ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={`/api/events/${encodeURIComponent(props.eventId)}/files/${encodeURIComponent(photo.fileId)}`}
+                      alt={photo.caption || "참가자가 공유한 사진"}
+                      className={styles.photoCardImage}
+                      loading="lazy"
+                      decoding="async"
+                    />
+                  ) : <span className={styles.photoCardImage} aria-hidden="true" />}
+                  <p className={styles.photoCardText}><strong>{photo.caption || "설명 없음"}</strong><span>{photo.name}</span></p>
+                  <div className={styles.photoCardActions}>
+                    <ProductButton type="button" variant={photo.status === "PENDING" ? "primary" : "secondary"} disabled={disabled || photo.status === "APPROVED"} onClick={() => props.onRequestPhoto(photo, "APPROVED")}>승인</ProductButton>
+                    <ProductButton type="button" variant="secondary" disabled={disabled || photo.status === "HIDDEN"} onClick={() => props.onRequestPhoto(photo, "HIDDEN")}>숨기기</ProductButton>
                   </div>
                   {props.photoPending?.id === photo.id ? (
                     <ConsoleConfirm
-                      summary={`이 사진을 ${props.photoPending.status === "APPROVED" ? "승인" : "반려"}할까요?`}
-                      confirmLabel={`${props.photoPending.status === "APPROVED" ? "승인" : "반려"}한다`}
+                      summary={`이 사진을 ${props.photoPending.status === "APPROVED" ? "승인할" : "숨길"}까요?`}
+                      confirmLabel={`${props.photoPending.status === "APPROVED" ? "승인한" : "숨긴"}다`}
                       busy={props.busy !== null}
                       onConfirm={() => props.onConfirmPhoto(photo, props.photoPending?.status ?? "APPROVED")}
                       onCancel={props.onCancelPhoto}

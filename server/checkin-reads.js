@@ -6,6 +6,7 @@
 
 const { failure, list, clean, findTicket, ticketCode } = require('./commands/shared.ts');
 const { normalizeWorkspace } = require('./state');
+const { WITHOUT_LOG } = require('./workspace-columns');
 const { checkinStats, parseBoundary } = require('../apps/web/lib/checkin-stats.cjs');
 
 const ATTEMPT_COMMANDS = new Set(['check.scan', 'arrival.handover']);
@@ -16,13 +17,13 @@ const CODE_BY_MESSAGE = [
   [/티켓을 찾을 수 없습니다/, 'TICKET_NOT_FOUND'],
   [/참가자를 찾을 수 없습니다/, 'PARTICIPANT_NOT_FOUND'],
   [/티켓 코드를 입력/, 'TICKET_REQUIRED'],
-  [/등록 데스크를 선택/, 'DESK_REQUIRED'],
-  [/배정된 데스크에서만/, 'DESK_NOT_ASSIGNED'],
+  [/출입구를 고르세요/, 'DESK_REQUIRED'],
+  [/배정된 출입구에서만/, 'DESK_NOT_ASSIGNED'],
   [/입장 가능한 티켓이 아닙니다/, 'NOT_ADMITTABLE'],
   [/만료/, 'TICKET_EXPIRED'],
   [/결제/, 'PAYMENT_INCOMPLETE'],
   [/현재 입장 상태가 아닙니다/, 'NOT_INSIDE'],
-  [/데스크 작업을 확인/, 'DESK_CONFIG'],
+  [/출입구가 입장인지 퇴장인지 확인/, 'DESK_CONFIG'],
   [/진행 중에/, 'EVENT_NOT_LIVE'],
 ];
 
@@ -84,7 +85,7 @@ async function recordAttempt(database, { eventId, subject, actorId, error }) {
 
 async function loadEvent(client, account, eventId) {
   const found = await client.query(
-    `SELECT e.id, e.payload, w.payload AS workspace_payload
+    `SELECT e.id, e.payload, ${WITHOUT_LOG} AS workspace_payload
        FROM events e JOIN event_workspaces w ON w.event_id = e.id WHERE e.id = $1`,
     [String(eventId)]
   );
@@ -95,7 +96,8 @@ async function loadEvent(client, account, eventId) {
   try {
     scope = await resolveEventAuthority(client, account, row.id, { requireHeaders: false });
   } catch (error) {
-    throw failure(error.status || 403, error.message || '권한을 확인하세요', undefined, error.code);
+    if (!error.status) throw error; // 거절에는 늘 번호가 있다. 데이터베이스가 낸 오류를 권한 탓으로 돌리지 않는다.
+    throw failure(error.status, error.message || '권한을 확인하세요', undefined, error.code);
   }
   // Operators only, re-checked here and not just at the route: AGENCY, or a MANAGER with this event's membership.
   if (scope.role === 'MANAGER') {
@@ -192,7 +194,7 @@ function createCheckinReads(database) {
       for (const row of attempts) if (row.desk_name && !deskNames.has(row.desk_id)) deskNames.set(row.desk_id, row.desk_name);
       const checks = list(workspace.checks).filter(Boolean);
       for (const check of checks) if (check.deskName && !deskNames.has(String(check.deskId))) deskNames.set(String(check.deskId), String(check.deskName));
-      const deskLabel = (id) => deskNames.get(id) || (id ? '삭제된 데스크' : '데스크 없음(관리자 확인)');
+      const deskLabel = (id) => deskNames.get(id) || (id ? '지운 출입구' : '출입구 없음(관리자 확인)');
 
       const fields = [];
       const seen = new Set(['name', 'company', 'phone', 'email', 'group']);

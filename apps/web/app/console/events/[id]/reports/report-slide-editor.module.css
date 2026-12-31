@@ -1,0 +1,132 @@
+/* Slide editor chrome (outside the fixed slide canvas): console tokens.
+   2026-12-21 owner: 보고서 전체 자유 편집 — three zones: slide list, canvas, properties. */
+.editor { display: grid; gap: var(--s3); min-width: 0; word-break: keep-all; container-type: inline-size; }
+
+.toolbar { display: flex; flex-wrap: wrap; gap: var(--s3); align-items: end; }
+.toolGroup { display: flex; flex-wrap: wrap; gap: var(--s1); align-items: center; }
+.count { margin: 0 0 0 auto; color: var(--muted); font-size: var(--text-sm); }
+
+.srOnly { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+.note { margin: 0; padding: var(--s2) var(--s3); border: 1px solid var(--info-line); background: var(--info-soft); border-radius: var(--radius-small); font-size: var(--text-sm); }
+.help { margin: 0; color: var(--muted); font-size: var(--text-sm); }
+.error { margin: 0; color: var(--danger); font-size: var(--text-sm); }
+
+.workbench { display: grid; gap: var(--s3); grid-template-columns: minmax(0, 1fr); align-items: start; }
+.rail { display: grid; gap: var(--s2); min-width: 0; }
+.railHead { margin: 0; font-size: var(--text-sm); font-weight: var(--fw-strong); }
+/* 2026-12-21 owner: 사진 보고서를 codex 시안대로 — 「+ 슬라이드 추가」는 썸네일 목록 맨 아래. */
+.railActions { display: grid; gap: var(--s2); }
+.addSlide { width: 100%; }
+.railTools { display: flex; flex-wrap: wrap; gap: var(--s1); }
+.thumbs { list-style: none; margin: 0; padding: 0 2px var(--s1); display: flex; gap: var(--s2); overflow-x: auto; min-width: 0; }
+/* relative: the hidden 「쪽」 stays inside this scroller instead of widening the page. */
+.thumbs > li { position: relative; flex: none; width: 176px; }
+.thumb {
+  width: 100%;
+  min-height: 44px;
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  column-gap: var(--s1);
+  row-gap: var(--s1);
+  padding: 4px;
+  border: 2px solid var(--line);
+  border-radius: var(--radius-small);
+  background: var(--paper);
+  cursor: pointer;
+  text-align: left;
+}
+.thumb[data-active="true"] { border-color: var(--ink); }
+.thumb:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.thumbNo { grid-row: 1 / span 2; align-self: center; text-align: center; font-size: var(--text-sm); font-weight: var(--fw-strong); color: var(--muted); }
+.thumb[data-active="true"] .thumbNo { color: var(--ink); }
+.thumbFrame { display: block; grid-column: 2; pointer-events: none; border: 1px solid var(--line); }
+.thumbLabel { grid-column: 2; font-size: var(--text-xs); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.stage { display: grid; gap: var(--s2); min-width: 0; }
+.canvasWrap { position: relative; border: 1px solid var(--line); background: var(--surface-muted); border-radius: var(--radius-small); overflow: hidden; min-width: 0; user-select: none; }
+.canvasWrap:focus { outline: none; }
+/* 사진을 움직이는 동안은 모서리 손잡이가 슬라이드 끝에 걸쳐 보인다(photo-mover.module.css). */
+.canvasWrap[data-moving] { overflow: visible; }
+/* 올리는 중과 까닭은 화면 바로 위에 보인다. 오른쪽 칸 맨 아래에 있으면 못 보고 지나친다(owner 2026-12-29). */
+.uploading { position: absolute; z-index: 2; inset-block-start: var(--s3); inset-inline: 0; width: fit-content; max-width: calc(100% - 2 * var(--s3)); margin: 0 auto; padding: var(--s2) var(--s4); border-radius: 999px; background: var(--ink); color: var(--paper); font-size: var(--text-sm); }
+.problem { margin: 0; padding: var(--s2) var(--s3); border: 1px solid var(--danger-line); border-radius: var(--radius-small); background: var(--danger-soft); color: var(--danger); font-size: var(--text-sm); }
+
+.panel { display: grid; gap: var(--s3); min-width: 0; padding: var(--s3); border: 1px solid var(--line); border-radius: var(--radius-small); background: var(--paper); }
+.panelTitle { margin: 0; font-weight: var(--fw-strong); overflow-wrap: anywhere; }
+.fields { display: grid; gap: var(--s3); min-width: 0; }
+.fieldRow { display: grid; gap: var(--s1); min-width: 0; }
+.fieldLabel, .fieldSet legend { font-size: var(--text-sm); font-weight: var(--fw-strong); }
+.fieldRow input, .fieldRow select, .fieldRow textarea { min-height: 44px; width: 100%; min-width: 0; box-sizing: border-box; }
+.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s2); }
+.quad { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s2); }
+.fieldSet { border: 1px solid var(--line); border-radius: var(--radius-small); padding: var(--s3); display: grid; gap: var(--s2); min-width: 0; margin: 0; }
+.orderRow { display: flex; flex-wrap: wrap; gap: var(--s1); }
+
+.swatchGroup { display: grid; gap: var(--s1); }
+.swatches { display: flex; flex-wrap: wrap; gap: var(--s1); }
+.swatch {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 2px solid var(--line-strong);
+  border-radius: var(--radius-small);
+  cursor: pointer;
+}
+.swatch[data-none="1"] { background: repeating-linear-gradient(45deg, var(--paper), var(--paper) 4px, var(--line) 4px, var(--line) 6px); }
+.swatch[aria-pressed="true"] { border-color: var(--ink); box-shadow: 0 0 0 2px var(--paper), 0 0 0 4px var(--ink); }
+.swatch:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+
+.picker { display: grid; gap: var(--s2); }
+.tray { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: var(--s2); max-height: 280px; overflow-y: auto; }
+.trayPhoto { width: 100%; aspect-ratio: 4 / 3; padding: 0; border: 1px solid var(--line); border-radius: var(--radius-small); background: var(--surface-muted); overflow: hidden; cursor: pointer; display: grid; place-items: center; font-size: var(--text-xs); color: var(--muted); }
+.trayPhoto:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.trayPhoto img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+.kindGrid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: var(--s3); word-break: keep-all; }
+.kindCard { position: relative; width: 100%; min-height: 44px; box-sizing: border-box; display: grid; gap: var(--s1); align-content: start; text-align: left; padding: var(--s2); border: 1px solid var(--line); border-radius: var(--radius-small); background: var(--paper); cursor: pointer; }
+.kindCard:hover { border-color: var(--ink); }
+.kindCard[data-checked="true"] { border-color: var(--ink); box-shadow: 0 0 0 2px var(--ink); }
+.kindCard:has(.kindRadio:focus-visible) { outline: 3px solid var(--focus); outline-offset: 2px; }
+.kindRadio { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
+.kindThumb { display: block; border: 1px solid var(--line); background: var(--paper); pointer-events: none; overflow: hidden; }
+.kindName { font-weight: var(--fw-strong); }
+.kindChosen { color: var(--ink); }
+.stageMeta { margin: 0; font-size: var(--text-sm); color: var(--muted); word-break: keep-all; }
+.viewNav { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--s2); }
+.toolbar .ratioSwitch { align-self: center; margin-inline-end: var(--s2); }
+/* 올린 파일의 쪽 고르기: 그림을 눌러도 체크가 바뀐다. */
+.pages { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s3); grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
+.page { display: grid; gap: var(--s1); cursor: pointer; }
+.page .kindThumb { border-radius: var(--r-ctl); }
+.page[data-off] .kindThumb { opacity: 0.35; }
+.pageCheck { display: flex; align-items: center; gap: var(--s2); min-height: 44px; }
+.pageCheck input { flex: none; width: 20px; height: 20px; min-height: 0; margin: 0; accent-color: var(--ink); }
+.addTop { display: flex; justify-content: flex-end; margin-block-end: var(--s3); }
+.ratioSwitch { display: inline-flex; border: 1px solid var(--line); border-radius: var(--radius-small); overflow: hidden; }
+.ratioOption { position: relative; margin: 0; display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; padding-inline: var(--s3); cursor: pointer; font-weight: var(--fw-strong); }
+.ratioOption input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
+.ratioOption[data-checked="true"] { background: var(--ink); color: var(--paper); }
+.ratioOption:has(input:focus-visible) { outline: 3px solid var(--focus); outline-offset: -3px; }
+.addWhere { margin: var(--s3) 0 0; font-size: var(--text-sm); }
+.addActions { display: flex; justify-content: flex-end; gap: var(--s2); margin-block-start: var(--s3); flex-wrap: wrap; }
+
+.previewList { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s4); }
+.previewItem { display: grid; gap: var(--s1); min-width: 0; }
+.previewTitle { margin: 0; font-size: var(--text-sm); font-weight: var(--fw-strong); }
+
+/* Wide desk: slide list on the left, canvas in the middle, properties on the right. */
+@container (min-width: 900px) {
+  .workbench { grid-template-columns: 168px minmax(0, 1fr) 280px; }
+  .thumbs { flex-direction: column; overflow-x: visible; overflow-y: auto; max-height: 70vh; }
+  .thumbs > li { width: auto; }
+  /* 시안 07: 보기 화면은 큰 슬라이드 아래에 가로 필름 띠. */
+  .workbench[data-readonly="true"] { grid-template-columns: minmax(0, 1fr); }
+  .workbench[data-readonly="true"] .stage { grid-row: 1; width: min(100%, 110vh); margin-inline: auto; }
+  .workbench[data-readonly="true"] .rail { grid-row: 2; }
+  .workbench[data-readonly="true"] .thumbs { flex-direction: row; overflow-x: auto; overflow-y: visible; max-height: none; }
+  .workbench[data-readonly="true"] .thumbs > li { width: 176px; }
+}
+
+@media (max-width: 720px) {
+  .count { margin-left: 0; width: 100%; }
+}

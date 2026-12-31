@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { configuredPublicBase } from "../../../../../lib/public-origin";
 import OperatorScreenFrame from "./OperatorScreenFrame";
 
-// 운영자가 독립 스크린이 지금 보여 주는 장면을 미리 본다(콘솔 「대형 화면 현황」의 iframe). 주소에 토큰이 없고
+// 운영자가 독립 스크린이 지금 보여 주는 장면을 미리 본다(콘솔 「실시간 화면 보기」의 iframe). 주소에 토큰이 없고
 // 로그인한 운영자의 권한으로만 읽는다. 화면에는 조작이 없다.
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = {

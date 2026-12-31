@@ -30,10 +30,11 @@ test('roster approval observes the visible table row, not the hidden mobile list
   );
 });
 
-test('message history rows are scoped to the exact campaign table row', () => {
-  const hits = AUDIT.match(/tr\[data-history-row\]/g) || [];
-  assert.ok(hits.length >= 2, 'both message tasks must scope to tr[data-history-row]');
-  assert.match(AUDIT, /historyItem\.getByText\(title, \{ exact: true \}\)/u);
+test('message history rows are scoped to the exact campaign row', () => {
+  // 두 문자 목표는 같은 확인(sentResult)을 거치고, 거기서 서버가 준 번호로 그 줄 하나만 본다.
+  assert.equal((AUDIT.match(/await sentResult\(task, page, words, /g) || []).length, 2, 'both message tasks must check their own history row');
+  assert.match(AUDIT, /made = workspace\.messages\.find\(\(item\) => item\.body === body\);/u);
+  assert.match(AUDIT, /const row = page\.locator\(`#campaign-\$\{made\.id\}`\);/u);
   assert.doesNotMatch(
     AUDIT,
     /page\.locator\('li'\)\.filter\(\{ hasText: title \}\)/u,
@@ -50,8 +51,8 @@ test('failure scan excludes selects at the DOM boundary, never by string subtrac
 });
 
 test('message evidence frames the verified history row without hiding its cost', () => {
-  const frames = AUDIT.match(/scrollIntoViewIfNeeded\(\{ timeout: 5000 \}\)/g) || [];
-  assert.ok(frames.length >= 2, 'both message tasks must frame their history row for the screenshot');
+  const shared = AUDIT.slice(AUDIT.indexOf('const sentResult = '), AUDIT.indexOf("await goal(3, 'message'"));
+  assert.match(shared, /await row\.scrollIntoViewIfNeeded\(\{ timeout: 5000 \}\)/u, 'both message tasks must frame their history row for the screenshot');
   assert.match(AUDIT, /stays in the measured scrolls/u);
 });
 

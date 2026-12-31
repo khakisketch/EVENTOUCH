@@ -30,9 +30,13 @@ function isQuizResponseCorrect(module, response) {
 
 // Operator ranking, built on the server from the locked workspace. Erased and
 // cancelled participants never appear. Rows with the same score and the same
-// final submission time share a rank.
-function quizRanking(workspace) {
-  const modules = new Map(list(workspace.modules).filter(isScoredQuiz).map((module) => [module.id, module]));
+// final submission time share a rank. `moduleIds` keeps it to one quiz (the
+// questions of a set): an event can run several, and the board shown while one
+// is run must name that quiz's winner, not the event's running total.
+function quizRanking(workspace, moduleIds) {
+  const only = Array.isArray(moduleIds) ? new Set(moduleIds.map(String)) : null;
+  const modules = new Map(list(workspace.modules)
+    .filter((module) => isScoredQuiz(module) && (!only || only.has(String(module.id)))).map((module) => [module.id, module]));
   const people = new Map(list(workspace.participants)
     .filter((person) => person && person.erased !== true && String(person.status || '').toUpperCase() !== 'CANCELLED')
     .map((person) => [String(person.id), person]));

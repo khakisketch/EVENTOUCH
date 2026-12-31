@@ -29,8 +29,8 @@ function sessionLive() {
 test('every scene but the draw is on the dark stage', () => {
   assert.match(board, /drawSelected \? drawStyles\.cinematicBoard : stageStyles\.dark/u);
   assert.match(board, /display-board display-idle \$\{stageStyles\.dark\}/u);
-  // 2026-12-21: 화면 꾸미기가 로테이션 장면에도 스타일·칸 모양 속성을 단다.
-  assert.match(board, /<section className=\{`display-board \$\{stageStyles\.dark\}`\} style=\{[^\n]*\} data-cell-shape=\{rotationLook\.cellShape \|\| undefined\} aria-live="off" data-surface=\{readOnly \? "display" : undefined\}>/u);
+  // 화면 꾸미기의 스타일·칸 모양·밝은 바탕 표시는 모든 장면이 한 도우미(lookProps)로 단다.
+  assert.match(board, /<section className=\{`display-board \$\{stageStyles\.dark\}`\} \{\.\.\.lookProps\(rotationLook, "other"\)\} aria-live="off" data-surface=\{readOnly \? "display" : undefined\}>/u);
   assert.match(css, /\.dark:global\(\.display-board\)\s*\{[^}]*background:\s*var\(--stage\)/su);
   assert.match(css, /\.dark:global\(\.display-board\)\s*\{[^}]*position:\s*fixed/su, 'the stage fills the screen like the draw stage');
 });
@@ -187,7 +187,14 @@ test('a notice steps its type down by a measured tier and never loses text silen
   assert.match(css, /\.noticeBody\s*\{[^}]*container-type:\s*size/su);
   // The title stays above the body: 5vw/8vh title against a 3.5vw/5.6vh body.
   assert.match(css, /\[data-notice\] > :global\(\.display-frame\) h2\s*\{[^}]*font-size:\s*clamp\(30px,\s*min\(5vw,\s*8vh\),\s*96px\)/su);
-  assert.ok((board.match(/<NoticeBody text=\{words\} \/>/gu) ?? []).length === 2, 'both the selected and the rotating notice use it');
+  assert.ok((board.match(/<NoticeBody text=\{words\} \/>/gu) ?? []).length === 1, 'only a notice that was put on the screen is drawn');
   assert.match(board, /data-notice=\{selected\.notice \? "true" : undefined\}/u);
-  assert.match(board, /data-notice=\{current\.notice \? "true" : undefined\}/u);
+});
+
+test('a published notice reaches a TV only when it was put there', () => {
+  const idle = board.slice(board.indexOf('const frames: Array<'), board.indexOf('if (!frames.length)'));
+  assert.ok(idle.length > 0);
+  assert.match(idle, /key: "program"/u);
+  assert.match(idle, /key: "venue"/u);
+  assert.doesNotMatch(idle, /notices/u, 'the page shown when nothing was put up never adds notices by itself');
 });

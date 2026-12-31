@@ -32,7 +32,7 @@ function loadFile(full) {
     if (name.endsWith('/ProductButton')) {
       return {
         __esModule: true,
-        default: ({ children, ...props }) => React.createElement('button', { type: 'button', ...props }, children),
+        default: ({ children, busy, ...props }) => React.createElement('button', { type: 'button', ...props, 'aria-disabled': busy ? 'true' : undefined }, children),
       };
     }
     if (name.startsWith('.') && !name.endsWith('.css')) {
@@ -118,19 +118,24 @@ function Confirm(props) {
   return React.createElement(ConsoleConfirm, { summary: '파일을 제거할까요?', confirmLabel: '제거한다', tone: 'danger', presentation: 'dialog', onConfirm() {}, onCancel() {}, ...props });
 }
 
-test('the dialog presentation is a labelled, described alertdialog with cancel first and initial focus on cancel', async () => {
+test('the window is an alertdialog named by its question, with the way out first and no button ready to be pressed by a held key', async () => {
   const dom = freshDom();
   try {
-    const m = await mount(React.createElement(Confirm, { dialogTitle: '제거 확인' }));
+    let ran = 0;
+    const m = await mount(React.createElement(Confirm, { summary: '파일을 제거할까요? 되돌릴 수 없습니다.', onConfirm: () => { ran += 1; } }));
     await flush();
     const dialog = dom.document.querySelector('[role="alertdialog"]');
     assert.ok(dialog, 'role is alertdialog');
     assert.equal(dialog.getAttribute('aria-modal'), 'true');
-    assert.equal(dom.document.getElementById(dialog.getAttribute('aria-labelledby')).textContent, '제거 확인');
-    assert.match(dom.document.getElementById(dialog.getAttribute('aria-describedby')).textContent, /파일을 제거할까요\?/);
-    const buttons = [...dialog.querySelectorAll('button')].map((button) => button.textContent);
+    const title = dom.document.getElementById(dialog.getAttribute('aria-labelledby'));
+    assert.equal(title.textContent, '파일을 제거할까요?');
+    assert.match(dialog.textContent, /되돌릴 수 없습니다\./);
+    const buttons = [...dialog.querySelectorAll('button')].map((button) => button.textContent).filter(Boolean);
     assert.deepEqual(buttons, ['취소', '제거한다'], 'the way out comes first, the command last');
-    assert.equal(dom.document.activeElement.textContent, '취소');
+    // 초점은 물음에 놓인다. 이 창을 연 Enter를 누르고 있어도 어떤 단추도 눌리지 않는다.
+    assert.equal(dom.document.activeElement.tagName, title.tagName);
+    keydown(dom.document, dom.window, 'Enter');
+    assert.equal(ran, 0);
     await m.unmount();
   } finally { dom.restore(); }
 });
@@ -141,7 +146,10 @@ test('busy disables both buttons and Escape does not cancel', async () => {
     let cancelled = 0;
     const m = await mount(React.createElement(Confirm, { busy: true, onCancel: () => { cancelled += 1; } }));
     await flush();
-    assert.ok([...dom.document.querySelectorAll('[role="alertdialog"] button')].every((button) => button.disabled));
+    const buttons = [...dom.document.querySelectorAll('[role="alertdialog"] button')];
+    // 실행 중인 단추는 초점을 잃지 않게 disabled 대신 aria-disabled로 잠근다(ProductButton).
+    const locked = (button) => button.disabled || button.getAttribute('aria-disabled') === 'true' || button.getAttribute('aria-busy') === 'true';
+    assert.ok(buttons.length >= 2 && buttons.every(locked), buttons.map((button) => `${button.textContent || button.getAttribute('aria-label')}:${locked(button)}`).join());
     keydown(dom.document, dom.window, 'Escape');
     assert.equal(cancelled, 0);
     await m.unmount();
@@ -151,7 +159,7 @@ test('busy disables both buttons and Escape does not cancel', async () => {
 // Shape of ClientsList: a drawer holding a delete confirm; confirming closes both in one commit.
 function Drawer({ outer, inner }) {
   return outer
-    ? React.createElement(ConsoleDialog, { title: '고객사 정보 수정', titleId: 'outer', presentation: 'drawer', onClose() {} },
+    ? React.createElement(ConsoleDialog, { title: '고객사 정보 수정', titleId: 'outer', presentation: 'popup', onClose() {} },
       React.createElement('button', { id: 'remove-file', type: 'button' }, '제거'),
       inner ? React.createElement(Confirm) : null)
     : null;
@@ -202,12 +210,3 @@ test('a modal mounted inside a closed <details> is reported (it would be invisib
   } finally { console.error = original; dom.restore(); }
 });
 
-test('the live-board desk delete confirm renders outside SetupFold', () => {
-  const source = fs.readFileSync(path.join(__dirname, '../apps/web/app/console/events/[id]/operations/OperationsWorkspace.tsx'), 'utf8');
-  const confirmAt = source.indexOf('{deskDeleteConfirm}');
-  const foldAt = source.indexOf('<SetupFold');
-  const foldEnd = source.indexOf('</SetupFold>');
-  assert.ok(confirmAt > 0 && foldAt > 0 && foldEnd > foldAt);
-  assert.ok(confirmAt < foldAt || confirmAt > foldEnd, 'a modal inside the collapsed LIVE fold is invisible and traps focus');
-  assert.equal(source.split('{deskDeleteConfirm}').length - 1, 1, 'rendered once');
-});

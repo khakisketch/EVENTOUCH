@@ -1,0 +1,25 @@
+/* 「어떤 도형을 넣을까요?」: 그림을 보고 고르는 칸. */
+.shapes { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: var(--s2); }
+.shape {
+  width: 100%;
+  min-height: 112px;
+  display: grid;
+  grid-template-rows: 56px auto;
+  gap: var(--s2);
+  place-items: center;
+  padding: var(--s3) var(--s2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-ctl);
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--text-sm);
+  word-break: keep-all;
+  cursor: pointer;
+}
+.shape:hover { border-color: var(--ink); }
+.shape:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.shape svg { display: block; fill: currentColor; }
+.shape i { display: block; background: currentColor; }
+.shape i[data-look="round"] { border-radius: var(--r-ctl); }
+.shape i[data-look="ellipse"] { border-radius: 50%; }

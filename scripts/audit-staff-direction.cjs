@@ -1,4 +1,6 @@
 'use strict';
+const fs = require('node:fs');
+const path = require('node:path');
 // Shared helpers for audits that drive the staff field screen
 // (apps/web/app/staff/StaffEventWork.tsx). The scan screen carries only the
 // camera and three buttons; the typed code, the name search, the recent list
@@ -10,7 +12,7 @@
 // reads a result turns that off (hold: true, the default) so it stays put.
 async function confirmInitialStaffDesk(page, { hold = true } = {}) {
   await page.locator('#staff-desk').waitFor();
-  const confirmed = (await page.getByRole('region', { name: '데스크 업무 방향을 확인해 주세요' }).isVisible()) || (await startButton(page).isVisible());
+  const confirmed = (await page.getByRole('region', { name: '출입구 방향을 확인해 주세요' }).isVisible()) || (await startButton(page).isVisible());
   if (confirmed) await confirmDeskDirection(page);
   if (hold && await page.getByLabel('계정·조직·키오스크').isVisible()) await holdResults(page);
   return confirmed;
@@ -25,7 +27,7 @@ function startButton(page, direction = '(?:입장|퇴장)') {
 // region (no camera, laptop or console desk), or the start button. The audits drive typed codes and the
 // name search, so a camera the start button opened is turned off again.
 async function confirmDeskDirection(page, direction = '(?:입장|퇴장)') {
-  const review = page.getByRole('region', { name: '데스크 업무 방향을 확인해 주세요' });
+  const review = page.getByRole('region', { name: '출입구 방향을 확인해 주세요' });
   const confirm = review.getByRole('button', { name: new RegExp(`^${direction} 업무 확인$`) }).or(startButton(page, direction)).first();
   // The start button also opens the camera; that happens a moment after the button hides, so wait for 「카메라 끄기」
   // before turning it off again (an immediate click found nothing and left the camera running).
@@ -64,6 +66,17 @@ async function turnCameraOff(page) {
     document.querySelector('details')?.setAttribute('open', '');
     [...document.querySelectorAll('button')].find((button) => button.textContent.trim() === '카메라 끄기')?.click();
   });
+}
+
+// An unanswered scan is sent again by itself. An audit that reads the unconfirmed screen or presses
+// 「같은 요청 재확인」 itself holds those timers (call before the page loads); the automatic path has its own audit.
+async function holdResend(target) {
+  const source = fs.readFileSync(path.join(__dirname, '../apps/web/app/staff/scan-resend.ts'), 'utf8');
+  const waits = /SCAN_RESEND_WAITS_MS = \[([\d, ]+)\]/.exec(source)[1].split(',').map(Number);
+  await target.addInitScript((held) => {
+    const real = window.setTimeout.bind(window);
+    window.setTimeout = (work, wait, ...rest) => real(work, held.includes(wait) ? 2 ** 31 - 1 : wait, ...rest);
+  }, waits);
 }
 
 async function openCamera(page) {
@@ -115,4 +128,12 @@ async function closeSheet(page) {
   if (await dialog.count()) await dialog.getByRole('button', { name: '닫기', exact: true }).first().click();
 }
 
-module.exports = { dismissResult, confirmInitialStaffDesk, confirmDeskDirection, startButton, withoutCamera, holdResults, turnCameraOff, openCamera, codeField, typeTicket, readCode, openRecent, closeSheet };
+// 경품을 건넸다고 기록하기 전에 가운데 창으로 한 번 묻는다. 같은 요청을 다시 확인할 때는 묻지 않는다.
+async function collect(page, button) {
+  await button.click();
+  const ask = page.getByRole('alertdialog');
+  await ask.getByText('받았다고 기록할까요?', { exact: false }).waitFor();
+  await ask.getByRole('button', { name: '수령 확인', exact: true }).click();
+}
+
+module.exports = { collect, dismissResult, confirmInitialStaffDesk, confirmDeskDirection, startButton, withoutCamera, holdResults, holdResend, turnCameraOff, openCamera, codeField, typeTicket, readCode, openRecent, closeSheet };

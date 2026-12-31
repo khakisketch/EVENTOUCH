@@ -1,21 +1,24 @@
 'use strict';
 
+// 행사 홈의 「문자 확인」: 보내지 못했거나 시간이 지났거나 받는 사람이 바뀐 문자를 한 줄로 세고, 누르면 같은 건수만 추린 보낸 내역이 열린다.
+// 다 읽지 못했으면 모른다고 말하고 전체 내역으로 보낸다. 메뉴의 표시와도 같은 것을 센다. 실제로 보내지 않는다.
 const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
 const path = require('node:path');
 const { source: axeSource } = require('axe-core');
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
-const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
+const { startAuditFixture, cookieForContext, dayFromToday } = require('./audit-fixture.cjs');
 const { openCampaignDetail, closeCampaignDetail } = require('./ui-journey-helpers.cjs');
 
 async function main() {
   if (!process.env.EVENTOUCH_CAPTURE_ROOT) throw new Error('Set a private EVENTOUCH_CAPTURE_ROOT');
   const out = prepareCaptureDir(path.join(process.env.EVENTOUCH_CAPTURE_ROOT, 'overview-message-attention'));
   process.env.TMPDIR = ensureRunTmpDir(out);
-  const f = await startAuditFixture(); let browser;
+  const f = await startAuditFixture({ eventDate: dayFromToday(60) }); let browser;
   const read = async () => (await f.harness.database.query('SELECT payload FROM event_workspaces WHERE event_id=$1', [f.eventId])).rows[0].payload;
   const write = async workspace => f.harness.database.query('UPDATE event_workspaces SET payload=$2::jsonb, revision=revision+1 WHERE event_id=$1', [f.eventId, JSON.stringify(workspace)]);
+  const setStage = stage => f.harness.database.query("UPDATE events SET payload=jsonb_set(payload, '{stage}', to_jsonb($2::text)), revision=revision+1 WHERE id=$1", [f.eventId, stage]);
   const command = (name, payload) => f.helpers.requestJson(f.harness.baseUrl, `/api/events/${f.eventId}/commands`, {
     method: 'POST', cookie: f.manager.cookie, body: { commandId: randomUUID(), command: name, payload },
   });
@@ -39,68 +42,60 @@ async function main() {
     const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: 'ko-KR', reducedMotion: 'reduce' });
     await context.addCookies([{ ...cookieForContext(f, 'manager'), url: f.baseUrl }]);
     const page = await context.newPage(), errors = [];
+    page.setDefaultTimeout(15000);
     page.on('pageerror', error => errors.push(error.message));
-    await page.goto(`${f.baseUrl}/console/events/${f.eventId}`);
-    await page.getByRole('heading', { name: '지금 할 일' }).waitFor();
+    const home = `${f.baseUrl}/console/events/${f.eventId}`;
+    const openHome = async (target = page) => { await target.goto(home); await target.getByRole('heading', { name: '지금 할 일', exact: true }).waitFor(); };
+    const taskOn = target => target.locator('[data-task="message"]');
+    const task = taskOn(page), row = task.getByRole('link', { name: /^문자 확인/u });
+    const much = text => task.getByText(text, { exact: true }).waitFor();
+    const badge = '보내기를 기다리는 예약이 있습니다';
+    await openHome();
+    await much('5건');
     for (const width of [320, 390, 1280]) {
       await page.setViewportSize({ width, height: 900 });
-      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false, `no sideways scroll at ${width}`);
       if (width === 320) {
+        // 휴대폰 메뉴에도 같은 표시가 붙고, 이름은 한 줄에 다 보인다.
         await page.locator('.console-global-trigger').click();
-        await page.getByRole('img', { name: '발송 기록에 확인할 항목이 있습니다', exact: true }).first().waitFor();
-        const mobileLabel = page.locator('a[href*="/messages"]:visible').filter({ hasText: '문자(알림톡) 발송' }).first().locator('span').filter({ hasText: /^문자\(알림톡\) 발송$/ });
-        assert.equal(await mobileLabel.evaluate(element => { const range = document.createRange(); range.selectNodeContents(element); return range.getClientRects().length; }), 1);
+        const menu = page.locator('a[data-menu-section="messages"]:visible').first();
+        await menu.getByRole('img', { name: badge, exact: true }).waitFor();
+        const label = menu.locator('.console-nav-label');
+        assert.equal(await label.evaluate(element => { const range = document.createRange(); range.selectNodeContents(element); return range.getClientRects().length; }), 1);
         await page.keyboard.press('Escape');
       }
       await page.screenshot({ path: path.join(out, `overview-${width}.png`), fullPage: true });
     }
-    const task = page.locator('[data-task="message-attention"]');
-    await task.getByText('5건', { exact: true }).waitFor({ timeout: 5000 });
-    // 2026-12-02 (F2): the live list shows no total count; the one task is one row.
-    assert.equal(await page.locator('[aria-labelledby="event-now-heading"] [data-task]').count(), 1);
-    assert.equal(await page.locator('[aria-labelledby="event-now-heading"]').getByText(/가지/).count(), 0, 'no total count beside the title');
-    const changed = await read(); changed.messages.find(item => item.id === 'failed-attention').status = 'SENT';
-    const automaticChangeRead = page.waitForResponse(response => response.url().includes('/bootstrap?ifVersion=') && response.ok(), { timeout: 25000 });
-    await write(changed);
-    await automaticChangeRead;
-    await task.getByText('4건', { exact: true }).waitFor({ timeout: 4000 });
-    assert.equal(await task.getByRole('link', { name: /^발송 확인 필요/u }).getAttribute('href'), `/console/events/${f.eventId}/messages?attention=1`, 'changed automatic read retains recipient review');
+    assert.equal(await page.locator('[data-task]').count(), 1, 'every message problem is one row, not one row each');
+    assert.equal(await task.getByText('보내지 못했거나 시간이 지난 문자', { exact: true }).isVisible(), true);
+
+    // 다른 곳에서 해결되면 스스로 줄어들고, 받는 사람이 바뀐 예약은 계속 센다.
+    const changed = await read(); changed.messages.find(item => item.id === 'failed-attention').status = 'SENT'; await write(changed);
+    await much('4건');
+    assert.equal(await row.getAttribute('href'), `/console/events/${f.eventId}/messages?attention=1`, 'the automatic read still knows about the changed recipient');
     changed.messages.find(item => item.id === 'failed-attention').status = 'FAILED'; await write(changed);
-    await page.getByRole('button', { name: '새로고침', exact: true }).click();
-    await task.getByText('5건', { exact: true }).waitFor();
-    // V3.3 (2026-12-02): the row's chevron rests in the muted token (it turns brand text on hover); the name stays ink.
-    const actionColor = await task.getByRole('link', { name: /^발송 확인 필요/u }).locator('[class*="rowChevron"]').evaluate(element => {
-      const probe = document.createElement('span'); probe.style.color = 'var(--muted)'; document.body.appendChild(probe);
-      const expected = getComputedStyle(probe).color, actual = getComputedStyle(element).color; probe.remove();
-      return { actual, expected };
-    });
-    assert.equal(actionColor.actual, actionColor.expected, 'the task chevron rests in the muted token');
-    assert.equal(await task.getByRole('link', { name: /^발송 확인 필요/u }).evaluate(element => element.getBoundingClientRect().height >= 44), true, 'the whole row is a 44px target');
-    await page.getByRole('img', { name: '발송 기록에 확인할 항목이 있습니다', exact: true }).waitFor();
-    const messageLink = page.locator('a[href*="/messages"]:visible').filter({ hasText: '문자(알림톡) 발송' }).first();
-    const labelLines = await messageLink.locator('span').filter({ hasText: /^문자\(알림톡\) 발송$/ }).evaluate(element => {
-      const range = document.createRange(); range.selectNodeContents(element); return range.getClientRects().length;
-    });
-    assert.equal(labelLines, 1, 'message navigation label stays on one line');
+    await much('5건');
+    assert.equal(await row.evaluate(element => element.getBoundingClientRect().height >= 44), true, 'the whole row is a 44px target');
+    const rail = page.locator('#console-rail-nav a[data-menu-section="messages"]');
+    await rail.getByRole('img', { name: badge, exact: true }).waitFor();
     const directory = await f.helpers.requestJson(f.harness.baseUrl, '/api/console/directory', { cookie: f.manager.cookie });
-    const eventSummary = directory.json.directory.events.find(event => event.id === f.eventId);
-    assert.equal(eventSummary.manualDue, 1, 'invalid time is not presented as an overdue reservation');
-    await task.getByRole('link', { name: /^발송 확인 필요/u }).focus();
+    assert.equal(directory.json.directory.events.find(event => event.id === f.eventId).manualDue, 1, 'invalid time is not presented as an overdue reservation');
+
+    // 누르면 보낸 내역이 그 다섯 건만 추려서 보인다.
+    await row.focus();
     await page.keyboard.press('Enter');
     await page.waitForURL(/messages\?attention=1/);
     const rows = page.locator('[data-history-row]');
     await page.getByText('합성 발송 실패', { exact: true }).waitFor();
     assert.equal(await rows.count(), 5);
-    for (const name of ['합성 발송 실패', '합성 접수 미확인', '합성 지난 예약', '합성 시각 미확인', '연락처 변경 예약']) {
-      await page.getByText(name, { exact: true }).waitFor();
-    }
-    assert.equal(await page.getByText('합성 발송 완료', { exact: true }).count(), 0);
-    assert.equal(await page.getByText('합성 정상 예약', { exact: true }).count(), 0);
+    for (const name of ['합성 발송 실패', '합성 접수 미확인', '합성 지난 예약', '합성 시각 미확인', '연락처 변경 예약']) await page.getByText(name, { exact: true }).waitFor();
+    for (const name of ['합성 발송 완료', '합성 정상 예약']) assert.equal(await page.getByText(name, { exact: true }).count(), 0);
     await page.addScriptTag({ content: axeSource });
     assert.deepEqual(await page.evaluate(async () => (await window.axe.run(document)).violations.filter(v => ['serious', 'critical'].includes(v.impact))), []);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
     await page.screenshot({ path: path.join(out, 'attention-list-1280.png'), fullPage: true });
 
+    // 볼 수만 있는 담당자도 같은 건수를 보고 내역까지 가지만, 보내는 버튼은 없다.
     const readOnlyId = `overview-reader-${randomUUID()}`;
     await f.helpers.insertAccount(f.harness.database, { id: readOnlyId, role: 'MANAGER', name: '합성 담당자', email: `${readOnlyId}@example.test`, orgId: f.helpers.LEGACY_ORG });
     await f.helpers.insertMembership(f.harness.database, readOnlyId, f.eventId, ['onsite']);
@@ -108,71 +103,68 @@ async function main() {
     const reader = await browser.newContext({ viewport: { width: 390, height: 900 }, locale: 'ko-KR' });
     await reader.addCookies([{ name: readerCookie[0], value: readerCookie.slice(1).join('='), url: f.baseUrl }]);
     const readerPage = await reader.newPage();
-    await readerPage.goto(`${f.baseUrl}/console/events/${f.eventId}`);
-    await readerPage.locator('[data-task="message-attention"]').getByText('5건', { exact: true }).waitFor();
-    await readerPage.locator('[data-task="message-attention"]').getByRole('link', { name: /^발송 확인 필요/u }).click();
+    await openHome(readerPage);
+    await taskOn(readerPage).getByText('5건', { exact: true }).waitFor();
+    await taskOn(readerPage).getByRole('link', { name: /^문자 확인/u }).click();
     await readerPage.getByText('합성 발송 실패', { exact: true }).waitFor();
-    assert.equal(await readerPage.getByRole('button', { name: '메시지 작성', exact: true }).isDisabled(), true, 'read-only manager can review but not send');
+    assert.equal(await readerPage.getByRole('button', { name: /(보내기|지금 보내기|다시 보내기|예약 취소)$/ }).and(readerPage.locator(':not([disabled])')).count(), 0, 'read-only manager can review but not send');
     await reader.close();
 
+    // 예약 상태를 다 읽지 못했으면 아는 만큼만 말하고, 거르지 않은 내역으로 보낸다.
     let projectionMode = 'old';
-    await page.route('**/api/events/*/bootstrap**', async route => {
+    await page.route(/\/api\/events\/[^/]+\/bootstrap(\?.*)?$/, async route => {
       const response = await route.fetch(), body = await response.json();
       if (!body.state?.unchanged && body.state?.workspaces?.[f.eventId]) {
         if (projectionMode === 'old') {
           delete body.state.recipientReviewVersions;
           if (body.state.messageSchedule) body.state.messageSchedule.blocked = [];
-        } else {
-          body.state.messageSchedule.blocked.push({ id: 'future-normal', reason: 'NEW_SERVER_REASON' });
-        }
+        } else body.state.messageSchedule.blocked.push({ id: 'future-normal', reason: 'NEW_SERVER_REASON' });
       }
       await route.fulfill({ response, json: body });
     });
-    await page.goto(`${f.baseUrl}/console/events/${f.eventId}`);
-    const incomplete = page.locator('[data-task="message-attention"]');
-    await incomplete.getByText('4건 이상', { exact: true }).waitFor();
-    await incomplete.getByText(/일부 예약 상태를 확인하지 못했습니다/).waitFor();
-    assert.equal(await incomplete.getByRole('link', { name: /^발송 확인 필요/u }).getAttribute('href'), `/console/events/${f.eventId}/messages`);
+    await openHome();
+    await much('4건');
+    await task.getByText('예약한 문자의 상태를 다 읽지 못했습니다', { exact: true }).waitFor();
+    assert.equal(await row.getAttribute('href'), `/console/events/${f.eventId}/messages`);
     await page.screenshot({ path: path.join(out, 'incomplete-review-1280.png'), fullPage: true });
-    await incomplete.getByRole('link', { name: /^발송 확인 필요/u }).click();
+    await row.click();
     await page.waitForURL(url => url.pathname.endsWith('/messages') && !url.search);
     await page.getByText('합성 발송 완료', { exact: true }).waitFor();
-    assert.equal(await page.locator('[data-history-row]').count(), 7, 'incomplete review opens the full history');
+    assert.equal(await rows.count(), 7, 'an incomplete review opens the whole history');
 
+    // 서버가 새 까닭으로 막아 둔 예약도 빠뜨리지 않는다.
     projectionMode = 'new';
-    await page.goto(`${f.baseUrl}/console/events/${f.eventId}`);
-    await page.locator('[data-task="message-attention"]').getByText('6건', { exact: true }).waitFor();
-    await page.locator('[data-task="message-attention"]').getByRole('link', { name: /^발송 확인 필요/u }).click();
+    await openHome();
+    await much('6건');
+    await row.click();
     await page.waitForURL(/messages\?attention=1/);
-    const futureBlock = await openCampaignDetail(page, '합성 정상 예약'); // W16: the reason is in the 메시지 상세 drawer
-    await futureBlock.getByText('발송을 실행하기 전 확인이 필요합니다. 발송 상태를 확인하고 운영 담당자에게 문의하세요.').waitFor();
+    const futureBlock = await openCampaignDetail(page, '합성 정상 예약');
+    await futureBlock.getByText('보내기 전에 확인할 것이 있습니다. 담당 운영자에게 알려 주세요.', { exact: false }).waitFor();
     await closeCampaignDetail(page);
-    assert.equal(await page.locator('[data-history-row]').count(), 6, 'unknown future blocker is visible instead of omitted');
-    await page.unroute('**/api/events/*/bootstrap**');
+    assert.equal(await rows.count(), 6, 'unknown future blocker is visible instead of omitted');
+    await page.unroute(/\/api\/events\/[^/]+\/bootstrap(\?.*)?$/);
 
+    // 준비 단계에서도 센다. 보내지 못한 문자가 행사 시작을 막지는 않는다.
     const readyWorkspace = await read();
     readyWorkspace.messages = [{ ...base, id: 'ready-failed', title: '준비 중 발송 실패', status: 'FAILED' }];
-    await write(readyWorkspace);
-    await f.harness.database.query("UPDATE events SET payload=jsonb_set(payload, '{stage}', '\"READY\"'::jsonb), revision=revision+1 WHERE id=$1", [f.eventId]);
-    await page.goto(`${f.baseUrl}/console/events/${f.eventId}`);
-    await page.locator('[data-task="message-attention"]').getByText('1건', { exact: true }).waitFor();
-    // Reopened 2026-11-27: the readiness board owns go-live; the queue no longer repeats it. A failed send blocks nothing.
-    assert.equal(await page.locator('[data-task="golive"]').count(), 0);
-    await page.locator('[aria-labelledby="event-metrics-heading"]').getByRole('link', { name: '진행 중으로 전환', exact: true }).waitFor();
-    await f.harness.database.query("UPDATE events SET payload=jsonb_set(payload, '{stage}', '\"LIVE\"'::jsonb), revision=revision+1 WHERE id=$1", [f.eventId]);
+    await write(readyWorkspace); await setStage('READY');
+    await openHome();
+    await much('1건');
+    assert.equal(await page.locator('[data-stage-next="LIVE"]').isEnabled(), true);
+    await setStage('LIVE');
 
+    // 보고 있는 사이 예약 시각이 지나면 나타난다.
     const timed = await read();
     timed.messages = [{ ...base, id: 'soon-due', title: '곧 실행 시각이 되는 예약', status: 'SCHEDULED', simulate: true, scheduled: new Date(Date.now() + 8000).toISOString() }];
     await write(timed);
-    await page.goto(`${f.baseUrl}/console/events/${f.eventId}`);
-    await page.getByRole('heading', { name: '지금 할 일' }).waitFor();
-    assert.equal(await page.locator('[data-task="message-attention"]').count(), 0, 'future reservation is initially not overdue');
-    await page.waitForResponse(response => response.url().includes('/bootstrap?ifVersion=') && response.ok(), { timeout: 25000 });
-    await page.locator('[data-task="message-attention"]').getByText('1건', { exact: true }).waitFor({ timeout: 4000 });
-    await page.getByRole('img', { name: '실행을 기다리는 예약 발송이 있습니다', exact: true }).first().waitFor({ timeout: 4000 });
+    await openHome();
+    assert.equal(await task.count(), 0, 'future reservation is initially not overdue');
+    await task.getByText('1건', { exact: true }).waitFor({ timeout: 90000 });
+    await rail.getByRole('img', { name: badge, exact: true }).waitFor({ timeout: 60000 });
     assert.deepEqual(errors, []);
+    await context.unrouteAll({ behavior: 'ignoreErrors' });
     await context.close();
-    console.log('Overview and attention-filtered message history show the same five actionable campaigns');
+    console.log('Home and attention-filtered message history show the same five actionable campaigns');
   } finally { if (browser) await browser.close(); await f.close(); }
 }
 main().catch(error => { console.error(error); process.exitCode = 1; });

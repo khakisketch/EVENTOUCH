@@ -76,7 +76,7 @@ function genericRecoveryFailure() {
 
 function normalizeEmail(value) {
   const email = String(value || '').trim().toLowerCase();
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? email : '';
+  return email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? email : ''; // as in auth.js
 }
 
 function tokenHash(token) {

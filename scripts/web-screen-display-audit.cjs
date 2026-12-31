@@ -350,7 +350,7 @@ async function main() {
     assert.match(text0, /환영합니다/);
     await timed('revoke → revoked stage', () => run('screen.revoke', { id: main.id, expectedGeneration: main.generation }), () => page.locator('[data-state="revoked"]').waitFor());
     const revokedText = await bodyText(page);
-    assert.ok(revokedText.replace(/\s+/g, ' ').includes('이 화면 주소는 해제되었습니다. 관리자에게 새 주소를 받으세요.'));
+    assert.ok(revokedText.replace(/\s+/g, ' ').includes('이 화면의 연결이 끝났습니다'));
     assert.equal(await page.locator('[data-scene]').count(), 0, 'no scene stays on a revoked screen');
     assert.doesNotMatch(revokedText, /감사 검증 행사|환영합니다/, 'no last frame');
     await capture(page, 'revoked', { minFont: 20 });

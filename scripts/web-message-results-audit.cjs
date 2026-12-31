@@ -1,8 +1,9 @@
 'use strict';
-const { messageStep, chooseScheduleDate, openMessageMore } = require('./ui-journey-helpers.cjs');
-
-// Synthetic status snapshots only: no message dispatch or real provider.
-for (const key of ['SOLAPI_API_KEY', 'SOLAPI_API_SECRET', 'SOLAPI_SENDER', 'SOLAPI_KAKAO_PFID']) delete process.env[key];
+// 보낸 뒤: 도착·실패·확인 중을 섞지 않고 말하는지, 옛 기록과 시각을 읽을 수 없는 예약을 지어내지 않는지, 어느 나라 컴퓨터에서 예약해도 한국 시각인지,
+// 받는 사람이 바뀌어 멈춘 예약을 다시 예약할 수 있는지. 상태는 만들어 넣은 것이고 발송 업체를 부르지 않는다.
+for (const key of Object.keys(process.env)) {
+  if (/^(?:SOLAPI_|MESSAGING_|ADMIN_)/.test(key) || /^EVENTOUCH_(?:MESSAGE_|PUBLIC_URL|DEV_)/.test(key)) delete process.env[key];
+}
 process.env.EVENTOUCH_SMS_MOCK = '1';
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
@@ -12,194 +13,146 @@ const axeSource = require('axe-core').source;
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
-const before = process.argv.includes('--before');
+const { atStep, closeCampaignDetail, closeDone, openCampaignDetail, openSend, pickAnswer, pickPeople, pressSend, setPractice, walkSend } = require('./ui-journey-helpers.cjs');
+const WHEN = '2030년 11월 12일 (화) 오전 9:00', SCHEDULED = '2030-11-12T00:00:00.000Z';
 let phase = 'setup';
+
 async function main() {
   if (!process.env.EVENTOUCH_CAPTURE_ROOT) throw new Error('Set a private EVENTOUCH_CAPTURE_ROOT');
-  const out = path.join(process.env.EVENTOUCH_CAPTURE_ROOT, before ? 'message-before' : 'message-results');
+  const out = path.join(process.env.EVENTOUCH_CAPTURE_ROOT, 'message-results');
   prepareCaptureDir(out);
   process.env.TMPDIR = ensureRunTmpDir(out);
   const fixture = await startAuditFixture();
   let browser, page;
   try {
     const { database } = fixture.harness;
-    const workspace = (await database.query('SELECT payload FROM event_workspaces WHERE event_id=$1', [fixture.eventId])).rows[0].payload;
-    const persons = workspace.participants.slice(0, 3);
-    const common = { channel: 'SMS', body: '합성 안내', at: '2026-10-01T00:00:00Z', simulate: false, attempts: 1 };
+    const read = async () => (await database.query('SELECT payload FROM event_workspaces WHERE event_id=$1', [fixture.eventId])).rows[0].payload;
+    const send = (cookie, command, payload) => fixture.helpers.requestJson(fixture.harness.baseUrl, `/api/events/${fixture.eventId}/commands`, { method: 'POST', cookie, body: { commandId: crypto.randomUUID(), command, payload } });
+    const workspace = await read(), persons = workspace.participants.slice(0, 3);
+    const common = { channel: 'SMS', body: '합성 안내', at: '2026-10-01T00:00:00Z', simulate: false, attempts: 1, deliveries: [] };
+    const to = (...statuses) => ({ recipientIds: persons.slice(0, statuses.length).map((person) => person.id), deliveries: statuses.map((status, index) => ({ participantId: persons[index].id, name: persons[index].name, status, at: common.at })) });
+    const waiting = { ...common, recipientIds: [persons[0].id], status: 'SCHEDULED', scheduleMode: 'MANUAL', simulate: true, attempts: 0 };
+    const old = [
+      { ...waiting, id: 'at-utc', title: '합성 기존 UTC', scheduled: SCHEDULED },
+      { ...waiting, id: 'at-offset', title: '합성 기존 오프셋', scheduled: '2030-11-12T05:30:00+05:30' },
+      { ...waiting, id: 'at-no-zone', title: '합성 시간대 미기록', scheduled: '2030-11-12T09:00:00' },
+      { ...waiting, id: 'at-bad-date', title: '합성 잘못된 날짜', scheduled: '2030-02-30T09:00:00Z' },
+      { ...waiting, id: 'at-bad-offset', title: '합성 잘못된 오프셋', scheduled: '2030-11-12T09:00:00+14:30' },
+      { ...waiting, id: 'at-missing', title: '합성 시각 미기록', scheduled: '' },
+      { ...waiting, id: 'at-needs-connection', title: '합성 연결 필요', status: 'NEEDS_CONNECTION', scheduled: '2030-11-12T09:00:00' },
+    ];
+    workspace.luckyNumbers = []; // 참가가 확정되면 번호가 저절로 붙는다: 번호가 없는 때를 만든다
     workspace.messages = [
-      { ...common, id: 'audit-pending', title: '결과 확인 검증', status: 'SENDING', providerKind: 'solapi', acceptedCount: 2, recipientIds: persons.map(person => person.id),
-        deliveries: persons.map((person, index) => ({ participantId: person.id, name: person.name, status: ['SENT', 'FAILED', 'SENDING'][index], at: common.at })) },
-      { ...common, id: 'audit-submission-unknown', title: '합성 접수 미확인', status: 'SENDING',
-        providerSubmission: { id: crypto.randomUUID(), at: common.at }, recipientIds: [persons[0].id],
-        deliveries: [{ participantId: persons[0].id, name: persons[0].name, status: 'SENDING', at: common.at }] },
-      { ...common, id: 'audit-blocked', title: '예약 점검 검증', status: 'SCHEDULED', body: '{{럭키번호}}', scheduled: '2020-01-01T00:00:00Z', recipientIds: [persons[0].id], deliveries: [], attempts: 0 },
-      { ...common, id: 'audit-legacy-delivery', title: '합성 출처 미확인', status: 'SENT', recipientIds: [persons[0].id], deliveries: [{ participantId: persons[0].id, name: persons[0].name, status: 'SENT', at: common.at }] },
+      { ...common, id: 'sent-mixed', title: '합성 섞인 결과', status: 'SENDING', providerKind: 'solapi', acceptedCount: 2, ...to('SENT', 'FAILED', 'SENDING') },
+      { ...common, id: 'sent-unknown', title: '합성 접수 미확인', status: 'SENDING', providerSubmission: { id: crypto.randomUUID(), at: common.at }, ...to('SENDING') },
+      { ...common, id: 'sent-legacy', title: '합성 출처 미확인', status: 'SENT', ...to('SENT') },
+      { ...waiting, id: 'due-no-number', title: '합성 번호 없음', simulate: false, body: '{{럭키번호}}', scheduled: '2020-01-01T00:00:00Z' },
+      ...old,
     ];
     await database.query('UPDATE event_workspaces SET payload=$2::jsonb WHERE event_id=$1', [fixture.eventId, JSON.stringify(workspace)]);
     browser = await launchBrowser();
-    const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, timezoneId: 'Asia/Seoul' });
-    await context.addCookies([{ ...cookieForContext(fixture, 'manager'), url: fixture.baseUrl }]);
-    page = await context.newPage();
-    await page.goto(`${fixture.baseUrl}/console/events/${fixture.eventId}/messages`, { waitUntil: 'networkidle' });
-    assert.match(await page.locator('#campaign-audit-legacy-delivery').innerText(), /전달 근거 미확인/);
-    await page.getByRole('button', { name: '결과 확인 검증 상세', exact: true }).click();
-    await page.getByRole('button', { name: '예약 점검 검증 상세', exact: true }).click();
-    await page.screenshot({ path: path.join(out, 'history-1280.png'), fullPage: true });
-    if (!before) {
-      phase = 'delivery states';
-      await page.getByRole('button', { name: '결과 확인 검증 상세', exact: true }).click();
-      const details = page.locator('#campaign-detail-audit-pending');
-      assert.match(await details.innerText(), /공급사 접수 2명 · 전달 확인 1명 · 실패 1명 · 확인 중 1명/);
-      assert.match(await details.innerText(), /공급사 접수는 최종 전달과 다릅니다/);
-      await details.getByText(/수신자별 처리 상태/).click();
-      assert.match(await details.innerText(), /접수·전달 상태 확인 중/);
-      await page.screenshot({ path: path.join(out, 'delivery-details-1280.png'), fullPage: true });
-      const blockedRow = page.locator('[data-history-row]').filter({ hasText: '예약 점검 검증' });
-      assert.match(await blockedRow.innerText(), /실행 전 확인 필요/);
-      assert.equal(await blockedRow.getByRole('button', { name: '발송 실행', exact: true }).isDisabled(), true);
-      await page.getByRole('button', { name: '예약 점검 검증 상세', exact: true }).click();
-      const blocked = page.locator('#campaign-detail-audit-blocked');
-      assert.match(await blocked.innerText(), /수동 실행/);
-      assert.match(await blocked.innerText(), /럭키번호가 배정되지 않았습니다/);
-      await page.screenshot({ path: path.join(out, 'details-1280.png'), fullPage: true });
-      for (const width of [320, 390]) {
-        await page.setViewportSize({ width, height: 844 });
-        await page.screenshot({ path: path.join(out, `history-${width}.png`), fullPage: true });
-        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
-      }
+    const errors = [], base = `${fixture.baseUrl}/console/events/${fixture.eventId}/messages`;
+    const visit = async (timezoneId, width) => {
+      const context = await browser.newContext({ viewport: { width, height: width > 700 ? 900 : 844 }, locale: 'ko-KR', timezoneId, reducedMotion: 'reduce' });
+      await context.addCookies([{ ...cookieForContext(fixture, 'manager'), url: fixture.baseUrl }]);
+      page = await context.newPage(); page.setDefaultTimeout(15000);
+      page.on('pageerror', (error) => errors.push(error.message));
+      page.on('dialog', (dialog) => dialog.accept());
+      await page.goto(base, { waitUntil: 'networkidle' });
+      return context;
+    };
+    const assess = async (name) => {
+      await page.screenshot({ path: path.join(out, `${name}.png`) });
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false, `${name}: no page overflow`);
       await page.evaluate(axeSource);
-      const issues = await page.evaluate(async () => (await window.axe.run()).violations.filter(item => ['serious', 'critical'].includes(item.impact)).map(item => item.id));
-      assert.deepEqual(issues, []);
+      assert.deepEqual(await page.evaluate(async () => (await window.axe.run()).violations.filter((v) => ['serious', 'critical'].includes(v.impact)).map((v) => v.id)), [], name);
+    };
+    const row = (id) => page.locator(`#campaign-${id}`);
+    const buttons = (window) => window.getByRole('button').allInnerTexts();
 
-      phase = 'supplier acceptance still unknown';
-      await page.goto(`${fixture.baseUrl}/console/events/${fixture.eventId}/messages?attention=1`, { waitUntil: 'networkidle' });
-      const unconfirmed = page.locator('#campaign-audit-submission-unknown');
-      await unconfirmed.getByText('공급사 접수 미확인', { exact: true }).waitFor();
-      await unconfirmed.getByRole('button', { name: '합성 접수 미확인 상세', exact: true }).press('Enter');
-      assert.match(await page.locator('#campaign-detail-audit-submission-unknown').innerText(), /접수 내역만 다시 조회합니다/);
-      assert.equal(await unconfirmed.getByRole('button', { name: '발송 결과 확인', exact: true }).count(), 1);
-      assert.equal(await unconfirmed.getByRole('button', { name: '내용·대상 불러오기', exact: true }).count(), 0);
+    phase = 'what became of a message';
+    let context = await visit('Asia/Seoul', 1280);
+    for (const [id, state] of [['sent-mixed', '1명 실패'], ['sent-unknown', '보냈는지 확인 필요'], ['sent-legacy', '도착 확인 안 됨'], ['due-no-number', '확인 필요']]) assert.ok((await row(id).innerText()).includes(state), `${id}: ${await row(id).innerText()}`);
+    await assess('list-1280');
+    let detail = await openCampaignDetail(page, 'sent-mixed');
+    assert.match(await detail.innerText(), /3명 중 1명 도착, 1명 실패, 1명 확인 중\./);
+    assert.match(await detail.locator(`[data-sent-person="${persons[1].id}"]`).innerText(), /실패/, 'who did not get it is in sight without another press');
+    await assess('mixed-1280');
+    detail = await openCampaignDetail(page, 'sent-unknown');
+    assert.match(await detail.innerText(), /이미 나갔을 수 있으니 같은 안내를 다시 보내지 말고 「도착 결과 확인」을 눌러 주세요\./);
+    assert.equal((await buttons(detail)).some((name) => /^(지금|다시) 보내기$/.test(name)), false, 'something that may have gone out is never offered again');
+    detail = await openCampaignDetail(page, 'sent-legacy');
+    assert.match(await detail.innerText(), /예전 기록이라 실제로 도착했는지 알 수 없습니다\./);
+    detail = await openCampaignDetail(page, 'due-no-number');
+    assert.match(await detail.innerText(), /1명에게 럭키번호가 없습니다\. 번호를 준 뒤 다시 확인해 주세요\./);
+    assert.equal((await buttons(detail)).includes('지금 보내기'), false, 'it cannot be sent while the reason stands');
+    await assess('no-number-1280');
+    await context.close();
 
-      phase = 'ambiguous recipient result';
-      workspace.messages[0].deliveries[2].resultMatchUnconfirmed = true;
-      await database.query('UPDATE event_workspaces SET payload=$2::jsonb WHERE event_id=$1', [fixture.eventId, JSON.stringify(workspace)]);
-      await page.reload({ waitUntil: 'networkidle' });
-      await page.getByRole('button', { name: '결과 확인 검증 상세', exact: true }).press('Enter');
-      await details.getByText(/수신자별 처리 상태/).press('Enter');
-      assert.equal(await details.getByText('결과 연결 미확인', { exact: true }).count(), 1);
-      assert.match(await details.innerText(), /공급사 내역과 명단의 연락처를 확인하세요/);
-
-      phase = 'changed reservation recipient';
-      const command = async (command, payload, status = 200) => {
-        const response = await fixture.helpers.requestJson(fixture.harness.baseUrl, `/api/events/${fixture.eventId}/commands`, {
-          method: 'POST', cookie: fixture.manager.cookie, body: { commandId: crypto.randomUUID(), command, payload },
-        });
-        assert.equal(response.status, status);
-        return response.json;
-      };
-      const title = '변경 대상 재검토';
-      const body = '예약 본문을 다시 검토합니다.';
-      const reservation = (await command('message.create', {
-        ids: persons.slice(0, 2).map(person => person.id), title, body, channel: 'SMS',
-        scheduled: new Date(Date.now() + 3_600_000).toISOString(),
-      }, 201)).message;
-      const contact = '01000009998';
-      await command('participant.update', { id: persons[0].id, phone: contact });
-      await command('participant.status', { ids: [persons[1].id], status: 'CANCELLED' });
-      await page.setViewportSize({ width: 390, height: 844 });
-      await page.goto(`${fixture.baseUrl}/console/events/${fixture.eventId}/messages?attention=1`, { waitUntil: 'networkidle' });
-      const changed = page.locator(`[id="campaign-${reservation.id}"]`);
-      const changedDetail = page.locator(`[id="campaign-detail-${reservation.id}"]`);
-      await changed.getByRole('button', { name: `${title} 상세`, exact: true }).press('Enter');
-      assert.match(await changed.innerText(), /수신자 변경 · 발송 보류/);
-      await changedDetail.getByRole('heading', { name: '변경된 수신자 2명', exact: true }).waitFor();
-      assert.equal(await changedDetail.getByRole('list', { name: '변경된 수신자 목록' }).getByRole('listitem').count(), 2);
-      await changed.scrollIntoViewIfNeeded();
-      await page.screenshot({ path: path.join(out, 'recipient-hold-390.png') });
-      await changed.getByRole('button', { name: '예약 취소', exact: true }).press('Enter');
-      await changedDetail.getByRole('button', { name: '예약 취소하기', exact: true }).press('Enter');
-      await changed.getByRole('button', { name: '내용·대상 불러오기', exact: true }).press('Enter');
-      await page.locator('#campaign-reload-summary').waitFor();
-      assert.match(await page.locator('#campaign-reload-summary').innerText(), /선택 1명 · 제외 1명/);
-      assert.match(await page.getByRole('list', { name: '참가자 선택', exact: true }).innerText(), /9998/); // V3.3: the review list is inline in step 1
-      await page.waitForFunction(() => document.activeElement?.id === 'recipient-search');
-      await page.evaluate(axeSource);
-      for (const width of [320, 390, 768, 1280]) {
-        await page.setViewportSize({ width, height: 844 });
-        // The review list is a dialog that fades in; contrast is only meaningful once its animation has finished.
-        await page.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished.catch(() => null))));
-        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
-        assert.deepEqual(await page.evaluate(async () => (await window.axe.run()).violations
-          .filter(item => ['serious', 'critical'].includes(item.impact)).map(item => item.id)), []);
-        if (width === 390 || width === 1280) await page.screenshot({ path: path.join(out, `recipient-reload-${width}.png`) });
-      }
-      await messageStep(page, 2);
-      assert.equal(await page.locator('#campaign-title').inputValue(), title);
-      assert.equal(await page.locator('#campaign-body').inputValue(), body);
-      // Reopened 2026-11-23: no reservation carried over means 지금 is chosen and the datetime field is absent.
-      assert.equal(await page.locator('#campaign-scheduled').count(), 0);
-      assert.equal(await page.locator('#campaign-schedule-choice input[value="NOW"]').isChecked(), true);
-      const saved = (await database.query('SELECT payload FROM event_workspaces WHERE event_id=$1', [fixture.eventId])).rows[0].payload;
-      const original = saved.messages.find(message => message.id === reservation.id);
-      assert.equal(original.status, 'CANCELLED');
-      assert.equal(original.attempts, 0);
-      assert.equal(saved.messages.filter(message => message.title === title).length, 1);
-      assert.equal(fixture.gateway.commands.filter(call => ['message.retry', 'message.retry-charset-reviewed'].includes(call.command)).length, 0);
-      await messageStep(page, 3);
-      await page.getByRole('checkbox', { name: /^실제 전송 없이 모의 기록/ }).check();
-      await page.locator('#campaign-submit').click();
-      const newReview = page.getByRole('group', { name: '실행 확인', exact: true });
-      assert.match(await page.locator('[aria-label="발송 요약"]').innerText(), /1명/);
-      await newReview.getByRole('checkbox').check(); // V3.3: the final button waits for the confirm checkbox
-      const [created] = await Promise.all([
-        page.waitForResponse(response => response.request().method() === 'POST' && response.url().endsWith('/commands')),
-        newReview.getByRole('button', { name: '모의 기록 남기기', exact: true }).click(),
-      ]);
-      assert.equal(created.status(), 201);
-      const result = (await database.query('SELECT payload FROM event_workspaces WHERE event_id=$1', [fixture.eventId])).rows[0].payload;
-      const replacement = result.messages.filter(message => message.title === title && message.id !== reservation.id);
-      assert.equal(replacement.length, 1);
-      assert.equal(replacement[0].status, 'SIMULATED');
-      assert.deepEqual(replacement[0].recipientIds, [persons[0].id]);
-      assert.equal(replacement[0].recipientSnapshot[0].phone, contact);
+    phase = 'the time is Korean time on any computer';
+    for (const [timezoneId, width] of [['America/Los_Angeles', 1280], ['UTC', 390]]) {
+      context = await visit(timezoneId, width);
+      for (const id of ['at-utc', 'at-offset']) assert.ok((await row(id).innerText()).includes(WHEN), `${timezoneId} ${id}: ${await row(id).innerText()}`);
+      for (const id of ['at-no-zone', 'at-bad-date', 'at-bad-offset', 'at-missing']) assert.match(await row(id).innerText(), /시각 확인 필요/, `${timezoneId} ${id}: a time that cannot be read is never guessed`);
+      const body = `${timezoneId}에서 예약한 안내`;
+      await openSend(page);
+      const last = await walkSend(page, { body, when: 'date', date: '2030-11-12', time: '09:00' });
+      await setPractice(page);
+      assert.ok((await last.innerText()).includes(WHEN), await last.innerText());
+      await assess(`reserve-${width}`);
+      await pressSend(page, '연습 예약하기'); await closeDone(page);
+      const stored = (await read()).messages.filter((item) => item.body === body);
+      assert.deepEqual(stored.map((item) => [item.scheduled, item.simulate, item.status]), [[SCHEDULED, true, 'SCHEDULED']]);
+      assert.ok((await row(stored[0].id).innerText()).includes(WHEN));
+      await context.close();
     }
-    phase = 'schedule compose';
-    const createsBeforeReview = fixture.gateway.commands.filter(call => ['message.create', 'message.create-reviewed', 'message.create-charset-reviewed'].includes(call.command)).length;
-    await page.goto(`${fixture.baseUrl}/console/events/${fixture.eventId}/messages?to=${encodeURIComponent(persons[0].id)}`, { waitUntil: 'networkidle' });
-    await openMessageMore(page); // Reopened 2026-11-24 (시안 A): the optional record title sits under 더 보기
-    await page.locator('#campaign-title').fill('합성 예약');
-    await page.locator('#campaign-body').fill('합성 안내');
-    await messageStep(page, 3);
-    await page.getByLabel('실제 전송 없이 모의 기록', { exact: false }).uncheck(); // Reopened 2026-11-24 (owner decision 11): 미연동 기본값은 모의 발송, 이 감사는 실제 요청 경로
-    await (await chooseScheduleDate(page)).fill('2099-01-16T10:00');
-    // Reopened 2026-11-26 (owner): the execution radios became one line plus a switch. This fixture's server cannot run
-    // reservations itself, so the default is 직접 실행; the audit then switches to 자동 발송.
-    assert.match(await page.locator('#campaign-schedule-mode').innerText(), /발송 실행/);
-    // V3.3 결정 2 (보안): without a connection the automatic run is not offered; only the reason is shown and the default stays 직접 실행.
-    assert.equal(await page.getByRole('button', { name: '자동 발송으로 바꾸기', exact: true }).count(), 0);
-    await page.locator('#campaign-auto-blocked-reason').waitFor();
-    await page.setViewportSize({ width: 1280, height: 900 });
-    await page.screenshot({ path: path.join(out, 'schedule-1280.png'), fullPage: true });
-    if (!before) {
-      assert.equal(await page.locator('#message-composer').getByText(/이 서버는 자동 발송이 꺼져 있습니다/).count(), 1, 'server status appears once in the editor');
-      await page.locator('#campaign-submit').click();
-      const confirmation = page.locator('[aria-label="발송 요약"]');
-      assert.match(await confirmation.innerText(), /수동 실행/);
-      assert.match(await confirmation.innerText(), /발송 연결이 없어 지금은 직접 실행이 기본이며/);
-      assert.doesNotMatch(await confirmation.innerText(), /자동 실행 ·/);
-      assert.equal(fixture.gateway.commands.filter(call => ['message.create', 'message.create-reviewed', 'message.create-charset-reviewed'].includes(call.command)).length, createsBeforeReview, 'review never sends');
-      await page.setViewportSize({ width: 390, height: 844 });
-      await page.screenshot({ path: path.join(out, 'schedule-confirm-390.png'), fullPage: true });
-      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
-      fs.writeFileSync(path.join(out, 'verification.json'), JSON.stringify({ outcome: 'passed', syntheticOnly: true, providerCalled: false, manualLegacyPreserved: true, noSendOnReview: true }, null, 2), { mode: 0o600 });
+
+    phase = 'a time that cannot be read';
+    context = await visit('Asia/Seoul', 390);
+    for (const [id, words, way] of [['at-no-zone', '예약 시각을 읽을 수 없습니다. 예약을 취소하고 다시 예약해 주세요.', '예약 취소'], ['at-needs-connection', '예약 시각을 읽을 수 없습니다. 보내기를 취소하고 다시 예약해 주세요.', '보내기 취소']]) {
+      detail = await openCampaignDetail(page, id);
+      await detail.getByText(words, { exact: false }).first().waitFor();
+      const offered = await buttons(detail);
+      assert.ok(offered.includes(way) && !offered.some((name) => /^(지금|다시) 보내기$/.test(name)), `${id}: ${offered}`);
     }
-    console.log(`Message ${before ? 'before capture' : 'results and schedule'} passed`);
+    await assess('unreadable-time-390');
+    await closeCampaignDetail(page);
+    for (const item of old) assert.equal((await read()).messages.find((message) => message.id === item.id).scheduled, item.scheduled, 'reading never rewrites an old record');
+
+    phase = 'the people of a reservation changed';
+    const reservation = (await send(fixture.manager.cookie, 'message.create', { ids: persons.slice(0, 2).map((person) => person.id), title: '합성 바뀐 예약', body: '바뀐 사람에게 갈 안내', channel: 'SMS', scheduled: new Date(Date.now() + 3_600_000).toISOString() })).json.message;
+    await send(fixture.manager.cookie, 'participant.update', { id: persons[0].id, phone: '01000009998' });
+    await send(fixture.manager.cookie, 'participant.status', { ids: [persons[1].id], status: 'CANCELLED' });
+    await page.goto(base, { waitUntil: 'networkidle' });
+    detail = await openCampaignDetail(page, reservation.id);
+    assert.equal(await detail.getByRole('region', { name: '바뀐 사람', exact: true }).getByRole('listitem').count(), 2);
+    assert.equal((await buttons(detail)).includes('지금 보내기'), false, 'it is held until someone looks at it');
+    await assess('changed-people-390');
+    await detail.getByRole('button', { name: /^받는 사람/ }).click();
+    await pickAnswer(page, 'who', 'pick'); await pickPeople(page, [persons[0].id]);
+    assert.match(await (await atStep(page, 'people')).locator(`[data-person="${persons[0].id}"]`).innerText(), /9998/, 'the list shows the contact as it is now');
+    await page.locator('[data-step-dialog]').getByRole('button', { name: '1명 고르기', exact: true }).click(); await atStep(page, 'ok');
+    await pressSend(page, '예약 바꾸기'); await closeDone(page);
+    const saved = (await read()).messages.filter((message) => message.body === '바뀐 사람에게 갈 안내');
+    const before = saved.find((message) => message.id === reservation.id), after = saved.find((message) => message.id !== reservation.id);
+    assert.deepEqual([saved.length, before.status, before.attempts], [2, 'CANCELLED', 0], 'the held one is cancelled and never went out');
+    assert.deepEqual([after.status, after.recipientIds, after.recipientSnapshot[0].phone], ['SCHEDULED', [persons[0].id], '01000009998']);
+    await context.close();
+
+    phase = 'staff may not write messages';
+    const count = (await read()).messages.length;
+    assert.equal((await send(fixture.staff.cookie, 'message.create', { ids: [persons[0].id], title: '합성 권한 확인', body: '전달되지 않는 합성 예약', channel: 'SMS', scheduled: SCHEDULED, simulate: true })).status, 403);
+    assert.equal((await read()).messages.length, count);
+    assert.equal(fixture.gateway.commands.filter((call) => /^message\.retry/.test(call.command)).length, 0, 'nothing was sent in this audit');
+    assert.deepEqual(errors, []);
+    fs.writeFileSync(path.join(out, 'verification.json'), JSON.stringify({ outcome: 'passed', syntheticOnly: true, providerCalled: false, koreanTimeEverywhere: true, oldRecordsUnchanged: true, heldReservationReplaced: true }, null, 2), { mode: 0o600 });
+    console.log('Messages: results, old records, Korean time on any computer and held reservations passed');
   } catch (error) {
-    if (page) await page.screenshot({ path: path.join(out, 'failure.png'), fullPage: true }).catch(() => {});
+    if (page) await page.screenshot({ path: path.join(out, 'failure.png') }).catch(() => {});
     throw error;
   } finally {
     if (browser) await browser.close();
     await fixture.close();
   }
 }
-main().catch(error => { console.error(`Failed phase: ${phase}`, error); process.exitCode = 1; });
+main().catch((error) => { console.error(`Failed phase: ${phase}`, error); process.exitCode = 1; });

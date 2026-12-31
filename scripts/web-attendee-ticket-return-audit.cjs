@@ -8,6 +8,7 @@ const { launchBrowser } = require('./audit-browser.cjs');
 const { confirmInitialStaffDesk, typeTicket } = require('./audit-staff-direction.cjs');
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { openSheetManage } = require('./ui-journey-helpers.cjs');
+const { personButton } = require('./roster-filter-helpers.cjs');
 
 async function main() {
   if (!process.env.EVENTOUCH_CAPTURE_ROOT) throw new Error('Set a new private EVENTOUCH_CAPTURE_ROOT');
@@ -118,7 +119,7 @@ async function main() {
     const operator = await operatorContext.newPage();
     async function openReissue(page) {
       await page.goto(`${fixture.baseUrl}/console/events/${fixture.eventId}/participants`);
-      await page.getByRole('button', { name: `${attendee.name} 참가자 상세`, exact: true }).first().click();
+      await personButton(page, attendee.name).click();
       await openSheetManage(page);
       await page.getByRole('button', { name: '티켓 재발급', exact: true }).click();
       return page.getByRole('dialog', { name: '티켓 재발급', exact: true });
@@ -171,7 +172,7 @@ async function main() {
     const recoveryPanel = observer.getByRole('region', { name: '처리 결과 확인' });
     await recoveryPanel.getByRole('button', { name: '서버 처리 확인', exact: true }).click();
     await recoveryPanel.getByText(/서버에 티켓 재발급 기록이 있습니다/).waitFor();
-    await observer.getByRole('button', { name: `${attendee.name} 참가자 상세`, exact: true }).first().click();
+    await personButton(observer, attendee.name).click();
     await openSheetManage(observer);
     assert.equal(await observer.getByRole('button', { name: '티켓 재발급', exact: true }).isDisabled(), true, 'status-only verification in another tab does not release the unresolved original request');
     await observer.close();

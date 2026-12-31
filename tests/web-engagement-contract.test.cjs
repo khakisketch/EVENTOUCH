@@ -85,7 +85,7 @@ test('web-console-programs-covers-status-reveal-draw-and-moderation', () => {
   assert.match(workspace, /unit: "응답"/);
   assert.match(workspace, /unit: "질문"/);
   // Feature-flagged-off types point at settings instead of failing silently.
-  assert.match(workspace, /기능을 먼저 켜세요/);
+  assert.match(workspace, /이 행사에서 아직 쓰지 않는 종류라 여기서는 저장할 수 없습니다\. 「이벤트 진행」에서 만들어 주세요\./);
   assert.match(workspace, /행사 설정/);
 });
 
@@ -100,7 +100,7 @@ test('web-console-programs-dialog-is-modal-and-wires-field-errors', () => {
   assert.match(workspace, /if \(!busy && canClose\(\)\) onClose\(\)/);
   const dialog = read('app/console/console-ui/ConsoleDialog.tsx');
   assert.match(dialog, /role="dialog"/);
-  assert.match(dialog, /aria-modal=\{docked \? undefined : true\}/);
+  assert.match(dialog, /aria-modal=\{true\}/);
   assert.match(dialog, /previouslyFocused/);
   assert.match(dialog, /event\.key === "Escape"/);
   assert.match(dialog, /event\.key !== "Tab"/);
@@ -117,21 +117,21 @@ test('web-console-shell-links-programs-between-operations-and-settings', () => {
   // The rail renders the menu groups with registry labels and hrefs, not
   // literal duplicate routes; badges and feature gates stay in the shell.
   // v1.2 (2026-12-17): the rail lists the proposal's seven groups (EVENT_MENU_GROUPS). 참여 프로그램 is no row: each program kind is its own
-  // row (럭키드로우, 투표/설문, 퀴즈(주관식), Q&A, 만족도 평가, 포토 이벤트, 행사 게시판) with a thin `/programs/{kind}` route, and 참여 프로그램 전체 keeps `/programs`.
-  assert.match(shell, /EVENT_MENU_GROUPS\.flatMap\(\(group\) => group\.items\)\.filter\(\(id\) => isPageVisible\(id\)/);
+  // row (럭키드로우, 투표/설문, 퀴즈, Q&A, 만족도 평가, 포토 이벤트, 행사 게시판) with a thin `/programs/{kind}` route, and 참여 프로그램 전체 keeps `/programs`.
+  assert.match(shell, /const groups = visibleMenuGroups\(menuContext\);/);
   assert.match(shell, /railLabel\(pageId\)/);
   assert.match(shell, /pageHref\(pageId\)/);
   assert.match(shell, /nav-badge/);
   const navigation = read('app/console/console-navigation.ts');
-  assert.match(navigation, /programs: \{ label: "참여 프로그램"/);
+  assert.match(navigation, /programs: \{ label: "참여 이벤트"/);
   assert.match(navigation, /programs: "programs",/);
-  assert.match(navigation, /rewards: \["reward"\]/, "the 경품 지급 screen follows the 경품 feature");
   // Menu order is the proposal's: 대시보드, 참가자 관리, 라이브 이벤트 (the program rows), 알림 메시지, 모바일 인터렉션, 행사 설정, 리포트; the oracle test pins every row.
   assert.doesNotMatch(navigation, /EVENT_PINNED_PAGE_IDS/);
   const nav = require('../apps/web/app/console/console-navigation.ts');
-  assert.deepEqual(nav.EVENT_MENU_GROUPS.map((group) => group.id), ['dashboard', 'participants', 'live', 'messages', 'interaction', 'settings', 'report']);
-  // The all-kinds programs screen keeps its own route but sits on no row.
+  assert.deepEqual(nav.EVENT_MENU_GROUPS.map((group) => group.id), ['home', 'participants', 'messages', 'entry', 'live', 'booths', 'report', 'settings']); // 2026-12-28 owner: 입장·퇴장은 따로, 참가자 화면은 행사 설정 안으로
+  // The all-kinds programs screen keeps its route; 2026-12-22 owner (2차): 라이브 이벤트는 현황 한 화면 — 목록·종류별 화면은 현황 카드의 「설정」으로 여는 줄 없는 설정 화면.
   assert.equal(nav.EVENT_RAIL_PAGE_IDS.includes('programs'), false);
+  assert.equal(nav.railPageFor('programs'), 'liveBoard');
   assert.equal(nav.consolePageHref('programs', 'e1'), '/console/events/e1/programs');
 });
 

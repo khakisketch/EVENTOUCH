@@ -8,6 +8,7 @@ const axeSource = require('axe-core').source;
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
 const { startAuditFixture } = require('./audit-fixture.cjs');
+const { answerAsk, fillApplication, sendApplication, waitForAsk } = require('./audit-apply.cjs');
 const { settleLayout } = require('./ui-journey-helpers.cjs');
 const before = process.argv.includes('--before');
 let phase = 'setup';
@@ -145,29 +146,33 @@ async function main() {
       return route.continue();
     });
     await page.goto(`${fixture.baseUrl}/event/${fixture.slug}/register`, { waitUntil: 'networkidle' });
-    await page.locator('#field-name').fill('인증 합성 신청자');
+    await fillApplication(page, { name: '인증 합성 신청자' }, { until: 'field:phone' });
     await page.locator('#field-phone').fill('01044445555');
-    await page.locator('#consent').check();
     await page.getByRole('button', { name: '인증번호 받기', exact: true }).click();
-    await page.getByText('발송 여부는 미확인입니다.', { exact: false }).waitFor();
+    // 문자가 갔는지 모를 때도 번호를 적는 화면으로 간다. 모른다는 말을 그대로 하고, 다시 보내지는 않는다.
+    await waitForAsk(page, 'code');
+    await page.getByText('문자를 보냈는지 확인하지 못했습니다.', { exact: false }).waitFor();
     assert.equal(signupRequests, 1);
     // Six typed digits are confirmed on their own (no button press): that automatic check is the first, lost confirmation.
     await page.locator('#verify-code').fill(codes.get('01044445555'));
-    await page.getByText('인증 결과를 확인하지 못했습니다.', { exact: false }).waitFor();
+    await page.locator('#verify-code-error').waitFor();
+    const unconfirmed = await page.locator('#verify-code-error').innerText();
     assert.equal(signupConfirm, 1);
     // The button is the explicit second check; the code was already consumed by the lost one, so the result stays unconfirmed.
     const secondConfirm = page.waitForResponse((response) => response.url().includes('/verification/confirm'));
-    await page.getByRole('button', { name: '인증 확인', exact: true }).click();
+    await page.getByRole('button', { name: '확인', exact: true }).click();
     await secondConfirm;
-    await page.getByText('인증 결과를 확인하지 못했습니다.', { exact: false }).waitFor();
+    await page.locator('#verify-code-error').getByText(unconfirmed, { exact: true }).waitFor();
     assert.equal(signupConfirm, 2);
     await page.getByRole('button', { name: '인증번호 다시 받기' }).click();
-    await page.getByText('인증번호 요청을 접수했습니다.', { exact: false }).waitFor();
+    await page.getByText('6자리 번호를 보냈습니다.', { exact: false }).waitFor();
     assert.equal(signupRequests, 2);
-    // The fresh code is again confirmed automatically at six digits.
+    // The fresh code is again confirmed automatically at six digits, and the next question opens.
     await page.locator('#verify-code').fill(codes.get('01044445555'));
-    await page.getByText('연락처 인증됨.', { exact: false }).waitFor();
-    await page.getByRole('button', { name: '신청하기', exact: true }).click();
+    await waitForAsk(page, 'field:company');
+    await answerAsk(page);
+    await page.locator('#consent').check();
+    await sendApplication(page);
     await page.waitForURL(/\/ticket/);
     const workspace = (await fixture.harness.database.query('SELECT payload FROM event_workspaces WHERE event_id=$1', [fixture.eventId])).rows[0].payload;
     assert.equal(workspace.participants.filter((person) => person.phone === '01044445555').length, 1);

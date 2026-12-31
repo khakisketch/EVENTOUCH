@@ -1,0 +1,144 @@
+/* 행사 설정 한 화면(시안 19)과 그 팝업들. */
+.page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 316px;
+  align-items: start;
+  gap: var(--s6);
+}
+
+.number {
+  display: grid;
+  place-items: center;
+  inline-size: 28px;
+  block-size: 28px;
+  border-radius: 50%;
+  background: var(--action-primary);
+  color: var(--action-primary-ink);
+  font-size: var(--text-md);
+  font-weight: var(--fw-heavy);
+  line-height: 1;
+}
+
+.phone {
+  display: grid;
+  justify-items: center;
+}
+
+@media (min-width: 1360px) {
+  .page {
+    grid-template-columns: minmax(0, 1fr) 392px;
+    gap: 52px;
+  }
+}
+
+@media (max-width: 960px) {
+  .page {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--s6);
+  }
+}
+
+/* ---- 휴대폰 그림 위의 번호. 그림은 390px 폭으로 그려져 줄어든다 ---- */
+.phoneRoot {
+  position: relative;
+}
+
+.phoneNumber {
+  position: absolute;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  inline-size: 34px;
+  block-size: 34px;
+  border-radius: 50%;
+  outline: 4px solid var(--paper);
+  background: var(--action-primary);
+  color: var(--action-primary-ink);
+  font-size: var(--text-lg);
+  font-style: normal;
+  font-weight: var(--fw-heavy);
+  line-height: 1;
+  pointer-events: none;
+}
+
+.ring {
+  position: absolute;
+  z-index: 2;
+  border: 3px solid var(--action-primary);
+  border-radius: var(--radius-card);
+  pointer-events: none;
+}
+
+/* ---- 화면 꾸미기 ---- */
+.sides {
+  inline-size: min(100%, 450px);
+}
+
+.sides > div {
+  display: flex;
+}
+
+.sides button {
+  flex: 1 1 0;
+  padding-inline: var(--s2);
+}
+
+.order {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.order li {
+  display: flex;
+  align-items: center;
+  min-block-size: 45px;
+  border-block-end: 1px solid var(--line);
+  font-weight: var(--fw-strong);
+}
+
+.order li span {
+  flex: 1;
+}
+
+.order button {
+  display: grid;
+  place-items: center;
+  inline-size: 44px;
+  block-size: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-ctl);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.order button:hover:not(:disabled) {
+  background: var(--chip-neutral);
+  color: var(--ink);
+}
+
+.order button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.order svg {
+  inline-size: 18px;
+  block-size: 18px;
+}
+
+/* ---- 사진 한 장 고르기 ---- */
+.photo {
+  display: grid;
+  gap: var(--s4);
+}
+
+.photo img {
+  max-inline-size: 100%;
+  max-block-size: 260px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-medium);
+  object-fit: contain;
+}

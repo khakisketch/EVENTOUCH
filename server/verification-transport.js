@@ -41,12 +41,20 @@ function maskPhone(phone) {
   return `${digits.slice(0, 3)}****${digits.slice(-4)}`;
 }
 
+// The event name as a text message can carry it. The supplier refuses a whole message for one picture letter, and then
+// nobody at that event could sign in (2026-12-30).
+function smsEventName(value) {
+  const plain = String(value || '').replace(/[\u{10000}-\u{10ffff}\p{Cs}\u200d\ufe0f\u20e3\u0000-\u001f\u007f-\u009f]/gu, ' ').replace(/\s+/g, ' ').trim();
+  return plain.slice(0, 20).trim() || '행사';
+}
+
 function createVerificationTransport({ fetchImpl, env = process.env } = {}) {
   const mock = mockEnabled(env);
-  const solapiConfig = solapi.providerConfig(env);
-  const solapiProvider = solapi.createSolapiProvider(solapiConfig, fetchImpl ? { fetchImpl } : {});
+  // Read each time: the supplier connection can be changed in the console while the server runs.
+  const config = () => solapi.providerConfig(env);
 
   function state() {
+    const solapiConfig = config();
     if (solapiConfig.configured) {
       return { mode: 'solapi', connected: true, sender: solapiConfig.sender };
     }
@@ -59,20 +67,22 @@ function createVerificationTransport({ fetchImpl, env = process.env } = {}) {
   async function sendCode({ to, code, eventName }) {
     const number = solapi.normalizePhone(to);
     if (!number) return { sent: false, reason: 'NO_RECIPIENT' };
-    const text = `[EVENTOUCH] 인증번호 ${code} (${String(eventName || '행사').slice(0, 20)})`;
+    const solapiConfig = config();
+    const text = `[EVENTOUCH] 인증번호 ${code} (${smsEventName(eventName)})`;
     if (solapiConfig.configured) {
-      const result = await solapiProvider.sendBatch([{
+      const result = await solapi.createSolapiProvider(solapiConfig, fetchImpl ? { fetchImpl } : {}).sendBatch([{
         to: number,
         text,
         channel: 'SMS',
         participantId: 'verification',
       }]);
-      if (!result.accepted) {
-        const first = (result.registered || []).find((entry) => entry.accepted === false);
+      // The supplier can take the request and still refuse this one number: then no code is on its way.
+      const refused = (result.registered || []).find((entry) => entry.accepted === false);
+      if (!result.accepted || refused) {
         return {
           sent: false,
           reason: result.reason || 'PROVIDER_REJECTED',
-          error: (first && first.error) || result.error || '공급사가 접수를 거부했습니다',
+          error: (refused && refused.error) || result.error || '발송 업체가 받지 않았습니다',
         };
       }
       return { sent: true, mode: 'solapi' };

@@ -11,6 +11,7 @@
 // (Node 24 type stripping) and is verified by `npm run server:typecheck`.
 
 import type { FastifyReply, FastifyRequest } from "fastify";
+import { parseBody } from "../stored-text.mts";
 
 export const MAX_BODY_BYTES = 1024 * 1024;
 
@@ -20,7 +21,9 @@ export type BodyResult = { ok: true; body: unknown } | { ok: false; error: strin
 // null instead of throwing, and each branch has its own answer for that.
 export function decodedSegment(value: string): string | null {
   try {
-    return decodeURIComponent(value);
+    const decoded = decodeURIComponent(value);
+    // The database cannot hold this letter, so nothing is stored under such a name.
+    return decoded.includes("\0") ? null : decoded;
   } catch {
     return null;
   }
@@ -56,7 +59,7 @@ export function readBody(stream: NodeJS.ReadableStream): Promise<BodyResult> {
         return;
       }
       try {
-        resolve({ ok: true, body: JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}") });
+        resolve({ ok: true, body: parseBody(Buffer.concat(chunks).toString("utf8")) });
       } catch {
         resolve({ ok: false, error: "요청 형식을 확인하세요" });
       }

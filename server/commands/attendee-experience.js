@@ -6,6 +6,7 @@
 //   lucky.preassign   operator batch pre-assignment before invitation messaging
 //   roulette.spin     spin the mobile roulette for the ticket holder
 //   roulette.config.save operator-managed named prize inventory + open/close/schedule
+//   roulette.delete   remove one roulette with its spins (an event may have several; server/roulette-wheels.js)
 //   vote.ranked       submit a selection vote (legacy: up to 5 teams, ranks optional)
 //   vote.config.save  operator-managed exact pick count + open/close + results gate
 //   vote.tally        operator-visible top-3 aggregation with explicit ties
@@ -16,11 +17,11 @@
 //   draw.spin.cancel  stop that spin without a result
 //   draw.reveal.next  reveal the next cell of a drawn name/number (first, last, then the middle; server/lucky-reveal.js)
 //   draw.reveal.all   reveal every remaining cell at once
-//   live.style.save   look of the live screens: one event default + optional per-program override (server/live-style.js)
+//   live.style.save   look of the live screens: one event default + an optional look per event, a roulette's phone page included (server/live-style.js)
 //   live.run.save     the 라이브 진행 screen's order, current item and done items (console-only; server/live-run.js)
 //
 // State lives in the event workspace JSONB (luckyNumbers, rouletteResults,
-// teams, votes, voteConfig, rouletteConfig, luckyConfig, drawPrograms) so no
+// teams, votes, voteConfig, rouletteConfig, roulettes, luckyConfig, drawPrograms) so no
 // schema migration is required. Existing draw.run/publish/display.set continue
 // to own the big-screen draw output.
 //
@@ -30,16 +31,20 @@
 
 const crypto = require('node:crypto');
 const engagement = require('./engagement');
+const { clean } = require('./shared.ts');
 const { guardExpectedDisplay, rejectForgedDisplayCombo } = engagement;
 const { scheduleInstant, rouletteSchedule } = require('../roulette-schedule');
+const { WHEELS_MAX, wheelIdOf, wheelOf, wheelResults, madeWheels } = require('../roulette-wheels');
 const { drawUniqueNumbers } = require('../lucky-number-draw');
 const { getLuckyNumbers, luckyRange, luckyDigits } = require('../lucky-numbers');
 const reveal = require('../lucky-reveal');
 const liveStyle = require('../live-style');
 const liveRun = require('../live-run');
 const { contrastRatio } = require('../quiz-answer');
+const { eulParticle } = require('../../apps/web/lib/korean-particle.cjs');
 const { drawPool: sharedDrawPool } = require('../draw-eligibility');
-const { DRAW_SPIN_MAX_MS, storedDrawSpin, activeDrawSpin, displayShowsProgramDraw } = require('../draw-spin');
+const { tierLabel, nextTier } = require('../prize-tiers');
+const { DRAW_SPIN_MAX_MS, storedDrawSpin, activeDrawSpin, displayShowsProgramDraw, programDrawOnAir } = require('../draw-spin');
 
 const COMMANDS = new Set([
   'lucky.assign',
@@ -51,6 +56,7 @@ const COMMANDS = new Set([
   'roulette.spin',
   'roulette.config.save',
   'roulette.config.save-reviewed',
+  'roulette.delete',
   'vote.ranked',
   'vote.config.save',
   'vote.tally',
@@ -58,6 +64,7 @@ const COMMANDS = new Set([
   'draw.program.save',
   'draw.program.run',
   'draw.program.cancel-winner',
+  'draw.program.delete',
   'draw.style.save',
   'draw.spin.start',
   'draw.spin.cancel',
@@ -89,18 +96,14 @@ function object(value) {
   return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
 }
 
-function clean(value, max = 500) {
-  return String(value === undefined || value === null ? '' : value).trim().slice(0, max);
-}
-
 function requireText(ctx, value, label, max, field) {
   const text = ctx.clean(value, max);
-  if (!text) throw ctx.fail(400, `${label}을(를) 입력하세요`, field);
+  if (!text) throw ctx.fail(400, `${label}${eulParticle(label)} 입력하세요`, field);
   return text;
 }
 
 function requireFeature(ctx, feature) {
-  if (!list(ctx.event.features).includes(feature)) throw ctx.fail(409, '행사 설정에서 이 기능을 먼저 켜세요', feature);
+  if (!list(ctx.event.features).includes(feature)) throw ctx.fail(409, '이 행사에서는 쓰지 않는 기능입니다', feature);
 }
 
 function ensureAttendee(ctx) {
@@ -240,18 +243,8 @@ function assignLuckyNumber(ctx) {
 // Roulette (mobile, independent of stage draw programs)
 // ---------------------------------------------------------------------------
 
-function getRouletteResults(workspace) {
-  return Array.isArray(workspace.rouletteResults) ? workspace.rouletteResults : [];
-}
-
 function rouletteStatus() {
   return '룰렛은 특정 시간에 운영됩니다. 시작 안내를 확인하세요';
-}
-
-function getRouletteConfig(workspace) {
-  const config = workspace.rouletteConfig;
-  if (!config || typeof config !== 'object' || Array.isArray(config)) return null;
-  return config;
 }
 
 function rouletteUsedCounts(results) {
@@ -288,21 +281,44 @@ function rouletteEffectiveWeight(prize, usedCount) {
   return Number.isInteger(prize.weight) && prize.weight >= 0 ? prize.weight : 0;
 }
 
-function saveRouletteConfig(ctx, input) {
-  requireFeature(ctx, 'draw');
-  const old = getRouletteConfig(ctx.workspace) || {};
-  const version = ctx.workspace.rouletteConfigVersion === undefined ? 0 : ctx.workspace.rouletteConfigVersion;
+// Which roulette a write is about: `id` names one made since several are
+// allowed, no id is the event's original one, `create` starts a new one.
+// `stored` is the raw row, `version` guards against a concurrent change.
+function rouletteTarget(ctx, input, creating) {
+  const id = creating ? clean(ctx.makeId('roulette'), 120) : clean(input.id, 120);
+  const wheel = creating ? null : wheelOf(ctx.workspace, id);
+  if (id && !creating && !wheel) throw ctx.fail(404, '룰렛을 찾을 수 없습니다. 화면을 새로 고쳐 확인하세요', 'id', 'ROULETTE_NOT_FOUND');
+  const stored = wheel ? wheel.config : {};
+  const kept = id ? stored.version : ctx.workspace.rouletteConfigVersion;
+  const version = kept === undefined ? 0 : kept;
   if (!Number.isSafeInteger(version) || version < 0 || version >= Number.MAX_SAFE_INTEGER) {
     throw ctx.fail(409, '룰렛 설정 버전을 확인할 수 없습니다. 운영자에게 문의하세요', 'expectedVersion', 'ROULETTE_VERSION_INVALID');
   }
-  if (ctx.command === 'roulette.config.save-reviewed') {
-    if (!Number.isSafeInteger(input.expectedVersion) || input.expectedVersion < 0) {
-      throw ctx.fail(400, '확인한 룰렛 설정을 다시 불러오세요', 'expectedVersion');
-    }
-    if (input.expectedVersion !== version) {
-      throw ctx.fail(409, '다른 작업에서 룰렛 설정이 변경되었습니다. 최신 설정을 확인하세요', 'expectedVersion', 'ROULETTE_CONFIG_CHANGED');
-    }
+  return { id, stored, version };
+}
+
+function guardRouletteVersion(ctx, input, version) {
+  if (!Number.isSafeInteger(input.expectedVersion) || input.expectedVersion < 0) {
+    throw ctx.fail(400, '확인한 룰렛 설정을 다시 불러오세요', 'expectedVersion');
   }
+  if (input.expectedVersion !== version) {
+    throw ctx.fail(409, '다른 작업에서 룰렛 설정이 변경되었습니다. 최신 설정을 확인하세요', 'expectedVersion', 'ROULETTE_CONFIG_CHANGED');
+  }
+}
+
+const showsRoulette = (id) => (shown) => shown.type === 'roulette' && wheelIdOf(shown.rouletteId) === id;
+
+function saveRouletteConfig(ctx, input) {
+  requireFeature(ctx, 'draw');
+  const creating = input.create === true;
+  if (creating && clean(input.id, 120)) throw ctx.fail(400, '새 룰렛인지 고칠 룰렛인지 확인하세요', 'id');
+  if (creating && madeWheels(ctx.workspace).length >= WHEELS_MAX) {
+    throw ctx.fail(409, `룰렛은 한 행사에 ${WHEELS_MAX}개까지 만들 수 있습니다. 쓰지 않는 룰렛을 지운 뒤 다시 만드세요`, 'create', 'ROULETTE_LIMIT');
+  }
+  const { id: wheelId, stored: old, version } = rouletteTarget(ctx, input, creating);
+  if (ctx.command === 'roulette.config.save-reviewed') guardRouletteVersion(ctx, input, version);
+  // The original roulette may have no name (it was the only one); every one made since has its own.
+  const name = input.name === undefined && !creating ? clean(old.name, 80) : requireText(ctx, input.name, '룰렛 이름', 80, 'name');
   const rawPrizes = input.prizes === undefined ? old.prizes : input.prizes;
   const oldById = new Map(list(old.prizes).map((prize) => [String(prize && prize.id), prize]));
   if (!Array.isArray(rawPrizes) || !rawPrizes.length || rawPrizes.length > 20) {
@@ -367,7 +383,7 @@ function saveRouletteConfig(ctx, input) {
   if (startsAt && endsAt && scheduleInstant(startsAt) >= scheduleInstant(endsAt)) {
     throw ctx.fail(400, '종료 시간은 시작 이후여야 합니다', 'endsAt');
   }
-  const results = getRouletteResults(ctx.workspace);
+  const results = wheelResults(ctx.workspace, wheelId);
   const oldPrizes = list(old.prizes);
   if (oldPrizes.length && results.length) {
     // Issued spins pin prize identity: result rows and reward entitlements
@@ -416,15 +432,52 @@ function saveRouletteConfig(ctx, input) {
       throw ctx.fail(409, `이미 나온 결과(${usedCount}건)보다 적게 줄일 수 없습니다: ${prize.label}`);
     }
   }
-  ctx.workspace.rouletteConfig = { prizes, status, startsAt, endsAt };
-  ctx.workspace.rouletteConfigVersion = version + 1;
-  const remaining = rouletteRemaining(ctx.workspace.rouletteConfig, results).map(({ prize, remaining: left }) => ({
+  const config = { ...(name ? { name } : {}), prizes, status, startsAt, endsAt };
+  if (wheelId) {
+    const row = { id: wheelId, version: version + 1, ...config };
+    const rows = list(ctx.workspace.roulettes);
+    ctx.workspace.roulettes = creating ? [...rows, row] : rows.map((item) => (item === old ? row : item));
+  } else {
+    ctx.workspace.rouletteConfig = config;
+    ctx.workspace.rouletteConfigVersion = version + 1;
+  }
+  // 닫은 룰렛의 참여 안내는 TV에 남기지 않는다. 다른 룰렛을 띄운 TV는 그대로 둔다.
+  if (status !== 'OPEN') engagement.lowerFromScreens(ctx, showsRoulette(wheelId));
+  const remaining = rouletteRemaining(config, results).map(({ prize, remaining: left }) => ({
     prizeId: prize.id,
     label: prize.label,
     quantity: prize.quantity,
     remaining: left,
   }));
-  return { body: { rouletteConfig: { ...ctx.workspace.rouletteConfig }, rouletteConfigVersion: version + 1, remaining } };
+  return {
+    body: { ...(wheelId ? { rouletteId: wheelId } : {}), rouletteConfig: { ...config }, rouletteConfigVersion: version + 1, remaining },
+    ...(name ? { auditDetail: name } : {}),
+  };
+}
+
+// 룰렛 하나를 지운다. 돌린 기록도 함께 사라지고, 이미 만든 경품 지급 기록은 남는다(럭키드로우를 지울 때와 같은 규칙).
+// 화면에 띄워 둔 것·열려 있는 것도 지울 수 있다: 같은 명령 안에서 화면과 참가자 휴대폰에서 내린다.
+function deleteRoulette(ctx, input) {
+  const { id, stored, version } = rouletteTarget(ctx, input, false);
+  if (!madeWheels(ctx.workspace).some((wheel) => wheel.id === id)) throw ctx.fail(404, '룰렛을 찾을 수 없습니다. 화면을 새로 고쳐 확인하세요', 'id', 'ROULETTE_NOT_FOUND');
+  guardRouletteVersion(ctx, input, version);
+  const name = clean(stored.name, 80) || '룰렛';
+  const wasOpen = stored.status === 'OPEN';
+  const spins = wheelResults(ctx.workspace, id).length;
+  const lowered = engagement.lowerFromScreens(ctx, showsRoulette(id));
+  const spotlight = engagement.currentSpotlight(ctx.workspace);
+  if (spotlight && spotlight.kind === 'roulette' && wheelIdOf(spotlight.rouletteId) === id) delete ctx.workspace.attendeeSpotlight;
+  ctx.workspace.rouletteResults = list(ctx.workspace.rouletteResults).filter((item) => !(item && wheelIdOf(item.rouletteId) === id));
+  if (id) {
+    ctx.workspace.roulettes = list(ctx.workspace.roulettes).filter((item) => item !== stored);
+  } else {
+    // The original one leaves an empty seat; its version keeps rising so an older screen cannot bring it back.
+    ctx.workspace.rouletteConfig = { prizes: [], status: 'CLOSED', startsAt: null, endsAt: null };
+    ctx.workspace.rouletteConfigVersion = version + 1;
+  }
+  liveStyle.pruneLiveStyle(ctx.workspace);
+  const ended = [lowered.main || lowered.screens ? '화면에서 내림' : '', wasOpen ? '진행 종료' : ''].filter(Boolean);
+  return { body: { removed: { id, spins }, lowered }, auditDetail: `${name} 삭제${ended.length ? ` (${ended.join('·')})` : ''}` };
 }
 
 function pickPrizeByRemaining(entries) {
@@ -441,29 +494,10 @@ function pickPrizeByRemaining(entries) {
   return entries[entries.length - 1];
 }
 
-function spinRoulette(ctx) {
-  requireFeature(ctx, 'draw');
-  const person = ensureAttendee(ctx);
-  const results = getRouletteResults(ctx.workspace);
-  // A persisted result is replayed even after closing: closing stops new
-  // spins, it never voids a result the participant already saw.
-  const previous = results.find((item) => item && item.participantId === person.id);
-  if (previous) {
-    return {
-      body: {
-        roulette: {
-          tier: previous.tier,
-          label: previous.label,
-          at: previous.at,
-          ...(previous.rewardId ? { rewardId: previous.rewardId } : {}),
-          ...(previous.noReward === true ? { noReward: true } : {}),
-        },
-      },
-    };
-  }
-  const config = getRouletteConfig(ctx.workspace);
-  if (!config) throw ctx.fail(409, rouletteStatus());
-  if (config.status !== 'OPEN') throw ctx.fail(409, rouletteStatus());
+// Whether this wheel can be spun right now, and what comes out. The phone and the TV draw from the same rules and the same stock.
+function pickFromWheel(ctx, wheel, results) {
+  if (!wheel || wheel.config.status !== 'OPEN') throw ctx.fail(409, rouletteStatus());
+  const { config } = wheel;
   const schedule = rouletteSchedule(config);
   if (!schedule.valid) throw ctx.fail(409, '룰렛 운영 시간을 확인하고 있습니다. 현장 운영자에게 문의하세요');
   const nowMs = Date.parse(ctx.now);
@@ -477,15 +511,44 @@ function spinRoulette(ctx) {
       weight: rouletteEffectiveWeight(prize, used.get(prize.id) || 0),
     }))
     .filter((entry) => entry.weight > 0);
-  if (!entries.length) throw ctx.fail(409, '경품이 모두 소진되었습니다. 운영자에게 문의하세요');
-  const picked = pickPrizeByRemaining(entries);
+  const picked = entries.length ? pickPrizeByRemaining(entries) : null;
   if (!picked) throw ctx.fail(409, '경품이 모두 소진되었습니다. 운영자에게 문의하세요');
   const tier = list(config.prizes).findIndex((prize) => prize && prize.id === picked.prize.id) + 1;
+  return { prize: picked.prize, tier };
+}
+
+function spinRoulette(ctx) {
+  requireFeature(ctx, 'draw');
+  const person = ensureAttendee(ctx);
+  // Each roulette is spun once by a person: the results, the stock and the
+  // rules below are those of the one the request names (none = the original).
+  const wheelId = clean(object(ctx.input).rouletteId, 120);
+  const wheel = wheelOf(ctx.workspace, wheelId);
+  if (wheelId && !wheel) throw ctx.fail(404, '룰렛을 찾을 수 없습니다. 프로그램 화면에서 다시 확인해 주세요', 'rouletteId', 'ROULETTE_NOT_FOUND');
+  const results = wheelResults(ctx.workspace, wheelId);
+  // A persisted result is replayed even after closing: closing stops new
+  // spins, it never voids a result the participant already saw.
+  const previous = results.find((item) => item && item.participantId === person.id);
+  if (previous) {
+    return {
+      body: {
+        roulette: {
+          tier: previous.tier,
+          label: previous.label,
+          at: previous.at,
+          ...(previous.rewardId ? { rewardId: previous.rewardId } : {}),
+          ...(previous.noReward === true ? { noReward: true } : {}),
+          ...(wheelId ? { rouletteId: wheelId } : {}),
+        },
+      },
+    };
+  }
+  const { prize, tier } = pickFromWheel(ctx, wheel, results);
   // A noReward slot is a normal spin (probability, counts, idempotency, and
   // post-close replay all apply) that mints no reward entitlement and
   // returns no rewardId. Only the explicit flag selects this path: names
   // like '꽝' never imply it.
-  const isNoReward = Boolean(picked.prize.noReward);
+  const isNoReward = Boolean(prize.noReward);
   const rewardId = `roulette-${ctx.commandId}`;
   if (!isNoReward) {
     if (!Array.isArray(ctx.workspace.rewards)) ctx.workspace.rewards = [];
@@ -493,27 +556,55 @@ function spinRoulette(ctx) {
       ctx.workspace.rewards.push({
         id: rewardId,
         participantId: person.id,
-        name: picked.prize.label,
+        name: prize.label,
         method: 'ONSITE',
         status: 'READY',
         at: ctx.now,
         code: '',
         claim: null,
-        source: { kind: 'roulette', prizeId: picked.prize.id },
+        source: { kind: 'roulette', prizeId: prize.id, ...(wheelId ? { rouletteId: wheelId } : {}) },
       });
     }
   }
   const result = {
     participantId: person.id,
-    prizeId: picked.prize.id,
+    prizeId: prize.id,
     tier,
-    label: picked.prize.label,
+    label: prize.label,
     at: ctx.now,
     ...(isNoReward ? { noReward: true } : { rewardId }),
+    ...(wheelId ? { rouletteId: wheelId } : {}),
   };
-  results.push(result);
-  ctx.workspace.rouletteResults = results;
-  return { body: { roulette: { tier: result.tier, label: result.label, at: result.at, ...(isNoReward ? { noReward: true } : { rewardId }) } } };
+  ctx.workspace.rouletteResults = [...list(ctx.workspace.rouletteResults), result];
+  return {
+    body: {
+      roulette: {
+        tier: result.tier, label: result.label, at: result.at,
+        ...(isNoReward ? { noReward: true } : { rewardId }), ...(wheelId ? { rouletteId: wheelId } : {}),
+      },
+    },
+  };
+}
+
+// The roulette spun on the TV itself (server/commands/screen-press.js): whoever stands in front of it plays, so there is no
+// person, no entitlement and no once-per-person rule. The result takes from the same stock and freezes the wheel like any other.
+function spinRouletteOnStage(ctx, wheelId, screenId) {
+  requireFeature(ctx, 'draw');
+  const wheel = wheelOf(ctx.workspace, wheelId);
+  if (!wheel) throw ctx.fail(404, '룰렛을 찾을 수 없습니다', 'rouletteId', 'ROULETTE_NOT_FOUND');
+  const { prize, tier } = pickFromWheel(ctx, wheel, wheelResults(ctx.workspace, wheel.id));
+  ctx.workspace.rouletteResults = [...list(ctx.workspace.rouletteResults), {
+    participantId: null,
+    stage: true,
+    screenId,
+    prizeId: prize.id,
+    tier,
+    label: prize.label,
+    at: ctx.now,
+    ...(prize.noReward ? { noReward: true } : {}),
+    ...(wheel.id ? { rouletteId: wheel.id } : {}),
+  }];
+  return { name: wheel.name, label: prize.label };
 }
 
 // ---------------------------------------------------------------------------
@@ -537,7 +628,7 @@ function saveVoteConfig(ctx, input) {
     ? (old.pickCount ?? VOTE_PICK_DEFAULT)
     : Number(input.pickCount);
   if (!Number.isInteger(rawCount) || rawCount < VOTE_PICK_MIN || rawCount > VOTE_PICK_MAX) {
-    throw ctx.fail(400, `선택 수를 ${VOTE_PICK_MIN}~${VOTE_PICK_MAX}로 입력하세요`, 'pickCount');
+    throw ctx.fail(400, `선택 수를 ${VOTE_PICK_MIN}에서 ${VOTE_PICK_MAX} 사이로 입력하세요`, 'pickCount');
   }
   const status = clean(input.status, 16).toUpperCase() || old.status || 'CLOSED';
   if (!['OPEN', 'CLOSED'].includes(status)) {
@@ -547,7 +638,11 @@ function saveVoteConfig(ctx, input) {
     throw ctx.fail(409, '투표가 시작되어 선택 수를 변경할 수 없습니다');
   }
   const resultsPublished = input.resultsPublished === undefined ? (old.resultsPublished === true) : input.resultsPublished === true;
-  ctx.workspace.voteConfig = { pickCount: rawCount, status, resultsPublished };
+  // 무엇을 묻는 투표인지(선택). 정하지 않은 예전 투표는 「팀 투표」로 보인다.
+  const title = input.title === undefined ? clean(old.title, 80) : clean(input.title, 80);
+  ctx.workspace.voteConfig = { pickCount: rawCount, status, resultsPublished, ...(title ? { title } : {}) };
+  // 결과를 공개하지 않고 닫으면 TV에 보일 것이 없으므로 내린다.
+  if (status !== 'OPEN' && !resultsPublished) engagement.lowerFromScreens(ctx, (shown) => shown.type === 'vote');
   return { body: { voteConfig: { ...ctx.workspace.voteConfig } } };
 }
 
@@ -725,7 +820,14 @@ function activeDrawWinners(program) {
   return list(program && program.winners).filter((winner) => winner && !winner.cancelled);
 }
 
-function saveDrawProgram(ctx, input) {
+// 새 추첨이 쓸 무대 하나를 같은 트랜잭션에서 만든다(하나씩 묻기 팝업: 이름·대상·상품을 답하면 저장 한 번에 끝난다).
+// 응모한 사람 중에서 뽑는 추첨은 응모를 따로 받아야 하므로 자기만의 응모 프로그램을 갖는다.
+async function createDrawModule(ctx, title, entry) {
+  const made = await engagement.apply({ ...ctx, command: 'module.save', input: { type: 'draw', title, ...(entry ? { entryMode: 'ENTRY' } : {}) } });
+  return made.body.module.id;
+}
+
+async function saveDrawProgram(ctx, input) {
   requireFeature(ctx, 'draw');
   const id = clean(input.id || ctx.makeId('drawprog'), 120);
   if (!id) throw ctx.fail(400, '럭키드로우 프로그램을 확인하세요', 'id');
@@ -766,7 +868,9 @@ function saveDrawProgram(ctx, input) {
     if (started && value !== old.quota) throw ctx.fail(409, '추첨이 시작되어 설정을 변경할 수 없습니다');
     return value;
   })();
-  const moduleId = clean(input.moduleId, 120) || (old ? old.moduleId : '');
+  const moduleId = !old && input.newModule === true
+    ? await createDrawModule(ctx, name, input.requireEntry === true)
+    : clean(input.moduleId, 120) || (old ? old.moduleId : '');
   if (!moduleId) throw ctx.fail(400, '럭키드로우 프로그램을 선택하세요', 'moduleId');
   if (started && moduleId !== old.moduleId) throw ctx.fail(409, '추첨이 시작되어 설정을 변경할 수 없습니다');
   const module = findModule(ctx, moduleId);
@@ -817,7 +921,9 @@ function saveDrawProgram(ctx, input) {
         if (!Number.isInteger(count) || count < 1 || count > 10000) {
           throw ctx.fail(400, '상품 등급별 인원을 1~10000명으로 입력하세요', 'prizeTiers');
         }
-        return { name: tierName, count };
+        // 상품 이름은 선택(additive): 「1등」은 등급, 「노트북」은 상품. 예전 등급은 상품 이름 없이 그대로 읽힌다.
+        const prize = clean(source.prize, 80);
+        return prize ? { name: tierName, prize, count } : { name: tierName, count };
       });
       const tierTotal = prizeTiers.reduce((sum, tier) => sum + tier.count, 0);
       if (tierTotal !== quota) {
@@ -844,11 +950,20 @@ function saveDrawProgram(ctx, input) {
   const luckyOn = list(ctx.event.features).includes('draw') && ctx.workspace.luckyConfig !== null &&
     typeof ctx.workspace.luckyConfig === 'object' && !Array.isArray(ctx.workspace.luckyConfig);
   const requireLuckyNumber = input.requireLuckyNumber === undefined
-    ? (old ? old.requireLuckyNumber === true : luckyOn)
+    ? (old ? old.requireLuckyNumber === true : luckyOn && input.requireEntry !== true)
     : input.requireLuckyNumber === true;
   if (started && requireLuckyNumber !== Boolean(old && old.requireLuckyNumber === true)) {
     throw ctx.fail(409, '추첨이 시작되어 설정을 변경할 수 없습니다');
   }
+  // 응모한 사람 중에서: 이 추첨만의 응모 프로그램(entryMode ENTRY)에서 「응모」를 누른 사람만 나온다.
+  const requireEntry = input.requireEntry === undefined ? Boolean(old && old.requireEntry === true) : input.requireEntry === true;
+  if (started && requireEntry !== Boolean(old && old.requireEntry === true)) {
+    throw ctx.fail(409, '추첨이 시작되어 설정을 변경할 수 없습니다');
+  }
+  if (requireEntry && requireLuckyNumber) {
+    throw ctx.fail(400, '응모한 사람과 럭키번호를 받은 사람 가운데 하나만 고르세요', 'requireEntry');
+  }
+  if (requireEntry && module.entryMode !== 'ENTRY') throw ctx.fail(400, '응모를 받는 추첨이 아닙니다', 'requireEntry');
   // 한 칸씩 공개(이름/번호 + 3/4칸). revealBy가 없으면 예전처럼 결과가 한 번에 보인다.
   // 시작한 뒤에는 칸 설정도 잠긴다.
   let revealBy = old && reveal.REVEAL_BY.includes(old.revealBy) ? old.revealBy : null;
@@ -862,6 +977,10 @@ function saveDrawProgram(ctx, input) {
     revealCells = input.revealCells;
   }
   if (!revealBy) revealCells = null;
+  // 한 등수의 남은 사람을 한 번에 뽑는다(없으면 누를 때마다 한 명씩). 칸으로 공개하는 방식은 한 명씩만 된다.
+  const atOnce = input.atOnce === undefined ? Boolean(old && old.atOnce === true) : input.atOnce === true;
+  if (atOnce && revealBy) throw ctx.fail(400, '한 글자씩 공개하는 추첨은 한 명씩 뽑습니다', 'atOnce');
+  if (started && atOnce !== Boolean(old && old.atOnce === true)) throw ctx.fail(409, '추첨이 시작되어 설정을 변경할 수 없습니다');
   // 시작한 프로그램은 칸 설정이 그대로면 다시 검증하지 않는다(번호 범위가 나중에 넓어져도 닫기·공개 저장이 막히지 않게).
   const revealChanged = revealBy !== (old && old.revealBy || null) || revealCells !== (old && old.revealCells || null);
   if (revealBy && (!started || revealChanged)) {
@@ -897,8 +1016,10 @@ function saveDrawProgram(ctx, input) {
     eligibleGroups,
     eligibleCompanies,
     ...(requireLuckyNumber ? { requireLuckyNumber: true } : {}),
+    ...(requireEntry ? { requireEntry: true } : {}),
     ...(revealBy ? { revealBy } : {}),
     ...(revealBy && revealCells ? { revealCells } : {}),
+    ...(atOnce ? { atOnce: true } : {}),
     overlap,
     prizeTiers,
     winners: old && Array.isArray(old.winners) ? old.winners : [],
@@ -906,8 +1027,11 @@ function saveDrawProgram(ctx, input) {
   };
   if (old) {
     Object.assign(old, next);
+    if (!requireLuckyNumber) delete old.requireLuckyNumber;
+    if (!requireEntry) delete old.requireEntry;
     if (!revealBy) delete old.revealBy;
     if (!revealBy || !revealCells) delete old.revealCells;
+    if (!atOnce) delete old.atOnce;
   } else programs.push(next);
   ctx.workspace.drawPrograms = programs;
   if (old) {
@@ -929,15 +1053,13 @@ function drawPool(ctx, program, programs, { forCompanyDraw = false } = {}) {
   });
 }
 
-function tierForWinner(program, winnerIndex) {
+// 다음 당첨자의 등수: 앞에서부터 보아 아직 자리가 남은 첫 등수. 자리에 없어 취소한 당첨은 자리를 돌려주므로 다시 뽑은 사람이
+// 같은 등수를 받는다(당첨 순번으로 세면 취소한 줄까지 세어 다음 등수로 밀린다).
+function tierForWinner(program, drawn = []) {
   const tiers = list(program.prizeTiers);
   if (!tiers.length) return null;
-  let cursor = 0;
-  for (const tier of tiers) {
-    cursor += Number(tier.count) || 0;
-    if (winnerIndex < cursor) return String(tier.name || '');
-  }
-  return String((tiers[tiers.length - 1] && tiers[tiers.length - 1].name) || '');
+  const next = nextTier(tiers, [...activeDrawWinners(program), ...drawn]);
+  return next ? next.label : tierLabel(tiers[tiers.length - 1]);
 }
 
 function mintDrawReward(ctx, program, person, tierName, winnerIndex) {
@@ -990,6 +1112,10 @@ function runnableDrawProgram(ctx, rawId, expectedRevision, field = 'id') {
   if (activeDrawWinners(program).length >= program.quota) {
     throw ctx.fail(409, '이미 추첨이 완료된 프로그램입니다');
   }
+  // 응모를 받는 동안 뽑으면 늦게 응모한 사람이 빠진다. 마감한 뒤에만 뽑는다(간단 추첨 draw.run과 같은 규칙).
+  if (program.requireEntry === true && module.status !== 'CLOSED') {
+    throw ctx.fail(409, '응모를 마감한 뒤 추첨하세요', field, 'DRAW_ENTRY_OPEN');
+  }
   return { programs, program, module, revision, remaining: program.quota - activeDrawWinners(program).length };
 }
 
@@ -1011,6 +1137,21 @@ function drawCandidates(ctx, program, programs) {
   return { company: false, pool, units: pool.length };
 }
 
+/** 무대에서 한 번 멈추면 뽑는 수와, 지금 뽑을 수 있는 수(업체 추첨은 업체 수). 한꺼번에 뽑는 추첨은 그 등수에서 남은 자리 모두다(콘솔 countOf와 같은 규칙). */
+function stageRunPlan(ctx, programId) {
+  const programs = getDrawPrograms(ctx.workspace);
+  const program = programs.find((item) => item && item.id === programId);
+  if (!program) throw ctx.fail(404, '럭키드로우 프로그램을 찾을 수 없습니다');
+  const winners = activeDrawWinners(program);
+  const next = nextTier(program.prizeTiers, winners);
+  const left = next ? next.left : program.quota - winners.length;
+  return {
+    program,
+    count: program.atOnce === true ? Math.max(1, Math.min(DRAW_RUN_BATCH, left)) : 1,
+    units: drawCandidates(ctx, program, programs).units,
+  };
+}
+
 // 「멈추고 추첨」 binds the run to the spin it stops: { programId, startedAt } of
 // the spin the operator saw. It draws only while that very spin still turns, so
 // one spin gives one result even when the console and the board stop together.
@@ -1025,7 +1166,7 @@ function guardExpectedSpin(ctx, input) {
   }
   const spin = activeDrawSpin(ctx.workspace, Date.parse(ctx.now));
   if (!spin || spin.programId !== programId || spin.startedAt !== startedAt) {
-    throw ctx.fail(409, '전광판 회전이 그사이 끝나 추첨하지 않았습니다. 다른 곳에서 먼저 추첨했거나 회전이 취소·만료되었습니다. 최신 결과를 확인하세요',
+    throw ctx.fail(409, '화면의 회전이 그사이 끝나 추첨하지 않았습니다. 다른 곳에서 먼저 추첨했거나 회전이 취소됐습니다. 최신 결과를 확인하세요',
       'expectedSpin', 'DRAW_SPIN_ENDED');
   }
 }
@@ -1076,7 +1217,7 @@ async function runDrawProgram(ctx, input) {
       // collect for it — so no representative is invented. The entitlement
       // stays pending until the operator assigns an explicit recipient
       // (reward.assign); until then it is not fulfillable by anyone.
-      const tierName = tierForWinner(program, winners.length + drawn.length);
+      const tierName = tierForWinner(program, drawn);
       const winnerIndex = winners.length + drawn.length;
       if (!Array.isArray(ctx.workspace.rewards)) ctx.workspace.rewards = [];
       const rewardId = `drawreward-${program.id}-c${winnerIndex}`;
@@ -1110,7 +1251,7 @@ async function runDrawProgram(ctx, input) {
   } else {
     const pool = candidates.pool;
     poolSize = pool.length;
-    if (pool.length < count) throw ctx.fail(409, '미당첨 입장 참가자가 부족합니다');
+    if (pool.length < count) throw ctx.fail(409, program.requireEntry === true ? '미당첨 응모 참가자가 부족합니다' : '미당첨 입장 참가자가 부족합니다');
     const luckyByPerson = new Map(
       getLuckyNumbers(ctx.workspace)
         .filter((item) => item && Number.isInteger(item.number))
@@ -1120,7 +1261,7 @@ async function runDrawProgram(ctx, input) {
       const index = crypto.randomInt(pool.length);
       const [person] = pool.splice(index, 1);
       const winnerIndex = winners.length + drawn.length;
-      const tierName = tierForWinner(program, winnerIndex);
+      const tierName = tierForWinner(program, drawn);
       mintDrawReward(ctx, program, person, tierName, winnerIndex);
       drawn.push({
         id: person.id,
@@ -1234,18 +1375,19 @@ function startDrawSpin(ctx, input) {
   }
   const display = ctx.workspace.display;
   const screenOn = list(ctx.event.features).includes('screen') && module.published === true && module.status !== 'DRAFT';
-  if (!screenOn || !displayShowsProgramDraw(display, program, ctx.workspace.modules)) {
+  if (!screenOn || !programDrawOnAir(ctx.workspace, program)) {
     const masked = screenOn && object(display).hidden === true &&
       displayShowsProgramDraw({ ...object(display), hidden: false }, program, ctx.workspace.modules);
     throw ctx.fail(409, masked
-      ? '전광판이 가려져 있어 회전을 시작하지 않았습니다. 화면 가리기를 풀고 다시 시작하세요'
-      : '전광판에 이 럭키드로우 화면이 떠 있을 때만 회전을 시작할 수 있습니다. 먼저 전광판에 띄우세요', 'programId', 'DRAW_NOT_ON_BOARD');
+      ? '화면이 가려져 있어 회전을 시작하지 않았습니다. 화면을 다시 보이게 한 뒤 돌리세요'
+      : '이 추첨이 화면에 나오고 있을 때만 돌릴 수 있습니다. 먼저 화면에 띄우세요', 'programId', 'DRAW_NOT_ON_BOARD');
   }
   // Never spin a stage the stop cannot draw from: the same pool the run uses.
   if (drawCandidates(ctx, program, programs).units < 1) {
     throw ctx.fail(409, (program.eligibility || 'PERSON') === 'COMPANY'
       ? '지금 추첨할 수 있는 업체가 없습니다'
-      : '지금 추첨할 수 있는 현재 입장 참가자가 없습니다', 'programId', 'DRAW_POOL_EMPTY');
+      : program.requireEntry === true ? '응모한 사람 가운데 지금 추첨할 수 있는 사람이 없습니다'
+        : '지금 추첨할 수 있는 현재 입장 참가자가 없습니다', 'programId', 'DRAW_POOL_EMPTY');
   }
   // One spin per event: a new start replaces the previous one (it holds no result).
   ctx.workspace.drawSpin = { programId: program.id, moduleId: module.id, startedAt: ctx.now, by: String(ctx.actor.id) };
@@ -1423,7 +1565,7 @@ async function saveDrawStyle(ctx, input) {
   return { body: { drawStyle: { ...ctx.workspace.drawStyle } } };
 }
 
-// 이벤트 라이브 화면 꾸미기. scope default = 행사 기본, scope program = 그 프로그램(moduleId)만 다르게.
+// 이벤트 라이브 화면 꾸미기. scope default = 행사 기본, scope program = 그 이벤트만 다르게(moduleId = server/live-style.js의 이름표).
 // style의 빈 값(null/'')은 그 칸을 원래대로 되돌리고, reset: true는 그 범위를 통째로 되돌린다.
 // 파일은 이 행사의 PNG/JPG 500KB 미만만 받고 서버가 다시 확인한다. expectedRevision이 다르면 거절한다.
 async function saveLiveStyle(ctx, input) {
@@ -1438,18 +1580,20 @@ async function saveLiveStyle(ctx, input) {
   let moduleId = '';
   if (scope === 'program') {
     moduleId = clean(input.moduleId, 120);
-    if (!moduleId || !list(ctx.workspace.modules).some((item) => item && item.id === moduleId)) throw ctx.fail(404, '꾸밀 프로그램을 찾을 수 없습니다', 'moduleId');
+    if (!liveStyle.styleTargets(ctx.workspace).has(moduleId)) throw ctx.fail(404, '꾸밀 이벤트를 찾을 수 없습니다', 'moduleId');
   }
+  const wheel = liveStyle.isWheelTarget(moduleId);
   const before = scope === 'default' ? current.default : liveStyle.storedStyle(current.programs[moduleId]);
   let next = liveStyle.emptyStyle();
   if (input.reset !== true) {
     next = { ...before };
     const patch = object(input.style);
+    for (const key of liveStyle.WHEEL_FIELDS) if (!wheel && patch[key]) throw ctx.fail(400, '돌림판 색과 버튼 글은 룰렛에만 정할 수 있습니다', key);
     for (const [key, max] of Object.entries(liveStyle.TEXT_FIELDS)) {
       if (!Object.hasOwn(patch, key)) continue;
       if (patch[key] !== null && typeof patch[key] !== 'string') throw ctx.fail(400, '글자를 확인하세요', key);
       const text = patch[key] === null ? '' : patch[key].trim();
-      if (Array.from(text).length > max) throw ctx.fail(400, `${key === 'title' ? '제목' : '안내 문구'}은 ${max}자까지 쓸 수 있습니다`, key);
+      if (Array.from(text).length > max) throw ctx.fail(400, `${{ title: '제목은', guide: '안내 문구는', button: '버튼 글은' }[key]} ${max}자까지 쓸 수 있습니다`, key);
       next[key] = text;
     }
     for (const key of liveStyle.COLOR_FIELDS) {
@@ -1463,6 +1607,10 @@ async function saveLiveStyle(ctx, input) {
       if (value !== '' && !liveStyle.SHAPES.includes(value)) throw ctx.fail(400, '칸 모양을 선택하세요', 'cellShape');
       next.cellShape = value;
     }
+    if (Object.hasOwn(patch, 'wheelColors')) {
+      next.wheelColors = liveStyle.wheelColorsOf(patch.wheelColors);
+      if (patch.wheelColors !== null && !next.wheelColors) throw ctx.fail(400, '돌림판 색은 두 개에서 여섯 개까지 고르세요', 'wheelColors');
+    }
     for (const key of liveStyle.IMAGE_FIELDS) {
       if (!Object.hasOwn(patch, key)) continue;
       next[key] = patch[key] === null ? null : await ctx.resolveFile(patch[key], {
@@ -1475,7 +1623,7 @@ async function saveLiveStyle(ctx, input) {
   const stored = { revision: current.revision + 1, default: current.default, programs: { ...current.programs } };
   if (scope === 'default') stored.default = next;
   else if (liveStyle.styleIsEmpty(next)) delete stored.programs[moduleId];
-  else if (!stored.programs[moduleId] && Object.keys(stored.programs).length >= liveStyle.PROGRAMS_MAX) throw ctx.fail(400, '프로그램별 꾸미기는 100개까지 둘 수 있습니다', 'moduleId');
+  else if (!stored.programs[moduleId] && Object.keys(stored.programs).length >= liveStyle.PROGRAMS_MAX) throw ctx.fail(400, '이벤트별 꾸미기는 100개까지 둘 수 있습니다', 'moduleId');
   else stored.programs[moduleId] = next;
   ctx.workspace.liveStyle = stored;
   // 낮은 대비는 허용하되 알려서 콘솔이 경고하게 한다(퀴즈 색과 같은 기준).
@@ -1485,16 +1633,59 @@ async function saveLiveStyle(ctx, input) {
 
 // 라이브 진행: 순서·지금 항목·끝난 항목만 저장한다. 실제 진행(퀴즈·추첨·화면)은 기존 명령이 맡는다.
 // 보낸 칸(order/current/done)만 바꾸고, 키는 이 행사에 있는 항목만 받는다. expectedRevision이 다르면 거절한다.
+// 무대 럭키드로우 하나 삭제(owner 2026-12-22). 진행 중(OPEN)이거나 지금 대형 화면에 그 추첨이 올라 있으면 지우지 않는다:
+// 먼저 운영을 종료하고 화면에서 내린 뒤 지운다(module.remove와 같은 규칙). 함께 지우는 것은 이 프로그램의 당첨 기록
+// (프로그램의 winners와 연결 추첨에 남긴 결과)이다. 연결 추첨이 이 프로그램만을 위해 만든 것(다른 프로그램이 안 쓰고
+// 남은 기록·응모가 없음)이면 그 추첨도 함께 지운다. 「응모한 사람 중에서」 뽑는 추첨은 그 응모가 이 추첨에 낸 것이라 함께
+// 지운다(2026-12-29: 남겨 두면 지운 추첨이 휴대폰에서 계속 응모를 받았다). 이미 만든 경품 지급 기록과 확정한 보고서(스냅샷)는 그대로 남는다.
+function deleteDrawProgram(ctx, input) {
+  const id = clean(input.id, 120);
+  const program = id ? list(ctx.workspace.drawPrograms).find((item) => item && item.id === id) : null;
+  if (!program) throw ctx.fail(404, '럭키드로우를 찾을 수 없습니다', 'id', 'DRAW_PROGRAM_NOT_FOUND');
+  const moduleId = String(program.moduleId || '');
+  const display = ctx.workspace.display && typeof ctx.workspace.display === 'object' ? ctx.workspace.display : {};
+  const module = list(ctx.workspace.modules).find((item) => item && item.id === moduleId);
+  const resultIds = new Set(list(module && module.drawHistory).filter((row) => row && row.programId === id).map((row) => row.id));
+  // 2026-12-22 owner(뒤집음): 대형 화면에 띄운 것·진행 중(돌리는 중 포함)인 것도 지운다. 같은 명령 안에서 이 럭키드로우를
+  // 보이는 행사 대형 화면은 대기 화면, 고정한 독립 스크린은 환영 화면으로 내리고, 돌리는 중이면 회전을 멈춘 뒤 지운다.
+  const mainOnly = display.type === 'draw' && display.moduleId === moduleId && !display.drawId && !display.programId;
+  const lowered = engagement.lowerFromScreens(ctx, (shown) => shown.type === 'draw' && shown.moduleId === moduleId &&
+    (shown.programId === id || resultIds.has(shown.drawId) || (shown === display && mainOnly)));
+  const spin = ctx.workspace.drawSpin && typeof ctx.workspace.drawSpin === 'object' ? ctx.workspace.drawSpin : null;
+  const spinStopped = Boolean(spin && spin.programId === id);
+  if (spinStopped) delete ctx.workspace.drawSpin;
+  const wasOpen = program.status === 'OPEN';
+  const winners = list(program.winners).length;
+  ctx.workspace.drawPrograms = list(ctx.workspace.drawPrograms).filter((item) => !(item && item.id === id));
+  let moduleRemoved = false;
+  let entries = 0;
+  if (module) {
+    module.drawHistory = list(module.drawHistory).filter((row) => !(row && row.programId === id));
+    const shared = list(ctx.workspace.drawPrograms).some((item) => item && item.moduleId === moduleId);
+    const entered = (row) => Boolean(row) && row.moduleId === moduleId;
+    const keepEntries = program.requireEntry !== true && list(ctx.workspace.drawEntries).some(entered);
+    const now = ctx.workspace.display && typeof ctx.workspace.display === 'object' ? ctx.workspace.display : {};
+    const shownModule = (now.type && now.type !== 'idle' && now.moduleId === moduleId);
+    if (!shared && !keepEntries && !module.drawHistory.length && !shownModule) {
+      ctx.workspace.modules = list(ctx.workspace.modules).filter((item) => !(item && item.id === moduleId));
+      entries = list(ctx.workspace.drawEntries).filter(entered).length;
+      if (entries) ctx.workspace.drawEntries = list(ctx.workspace.drawEntries).filter((row) => !entered(row));
+      const spotlight = engagement.currentSpotlight(ctx.workspace);
+      if (spotlight && spotlight.kind === 'module' && spotlight.moduleId === moduleId) delete ctx.workspace.attendeeSpotlight;
+      moduleRemoved = true;
+    }
+  }
+  liveRun.pruneLiveRun(ctx.workspace);
+  liveStyle.pruneLiveStyle(ctx.workspace);
+  const ended = [lowered.main || lowered.screens ? '화면에서 내림' : '', wasOpen || spinStopped ? '진행 종료' : ''].filter(Boolean);
+  return {
+    body: { removed: { id, winners, entries, moduleRemoved }, lowered: { ...lowered, spinStopped } },
+    auditDetail: `${String(program.name || '럭키드로우')} 삭제${ended.length ? ` (${ended.join('·')})` : ''}`,
+  };
+}
+
 function liveRunKeyExists(ctx, key) {
-  if (key === 'quizAll') return list(ctx.workspace.modules).some((item) => item && item.type === 'quiz');
-  const at = key.indexOf(':');
-  const kind = key.slice(0, at);
-  const id = key.slice(at + 1);
-  if (kind === 'quizSet') return list(ctx.workspace.quizSets).some((item) => item && item.id === id);
-  if (kind === 'draw') return list(ctx.workspace.drawPrograms).some((item) => item && item.id === id);
-  if (kind === 'poll') return list(ctx.workspace.modules).some((item) => item && item.id === id && item.type === 'poll');
-  if (kind === 'notice') return list(ctx.workspace.notices).some((item) => item && item.id === id);
-  return false;
+  return liveRun.liveRunKeyExists(ctx.workspace, key);
 }
 
 function saveLiveRun(ctx, input) {
@@ -1532,6 +1723,7 @@ async function apply(ctx) {
     case 'roulette.spin': return spinRoulette(ctx);
     case 'roulette.config.save': return saveRouletteConfig(ctx, ctx.input);
     case 'roulette.config.save-reviewed': return saveRouletteConfig(ctx, ctx.input);
+    case 'roulette.delete': return deleteRoulette(ctx, ctx.input);
     case 'vote.ranked': return submitRankedVote(ctx, ctx.input);
     case 'vote.config.save': return saveVoteConfig(ctx, ctx.input);
     case 'vote.tally': return tallyVoteResults(ctx);
@@ -1539,6 +1731,7 @@ async function apply(ctx) {
     case 'draw.program.save': return saveDrawProgram(ctx, ctx.input);
     case 'draw.program.run': return runDrawProgram(ctx, ctx.input);
     case 'draw.program.cancel-winner': return cancelDrawWinner(ctx, ctx.input);
+    case 'draw.program.delete': return deleteDrawProgram(ctx, ctx.input);
     case 'draw.style.save': return saveDrawStyle(ctx, ctx.input);
     case 'draw.spin.start': return startDrawSpin(ctx, ctx.input);
     case 'draw.spin.cancel': return cancelDrawSpin(ctx, ctx.input);
@@ -1550,4 +1743,4 @@ async function apply(ctx) {
   }
 }
 
-module.exports = { COMMANDS, GUEST_COMMANDS, apply, tallyVotes };
+module.exports = { COMMANDS, GUEST_COMMANDS, apply, tallyVotes, stageRunPlan, spinRouletteOnStage };

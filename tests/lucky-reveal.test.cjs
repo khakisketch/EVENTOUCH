@@ -234,7 +234,9 @@ test('draw.reveal.all reveals the rest at once and a program without reveal sett
   const outcomeId = (await world.workspace(ctx.event)).modules[0].drawHistory[0].id;
   let entry = (await publicBoard(ctx.event)).modules.find((module) => module.type === 'draw').drawHistory[0];
   assert.deepEqual(entry.reveal.cells, [null, null, null]);
-  assert.equal(JSON.stringify(await publicBoard(ctx.event)).includes('437'), false, 'the number is not in the public board');
+  // Random ids and times can contain any three digits, so they are left out of the search.
+  const shown = JSON.stringify(await publicBoard(ctx.event), (key, value) => (/^(id|at)$|(Id|At|Ms)$/u.test(key) ? undefined : value));
+  assert.equal(shown.includes('437'), false, `the number is not in the public board: ${shown}`);
   assert.equal((await world.run('manager', ctx.event, 'draw.reveal.next', { id: programId, outcomeId, expectedRevealed: 0 })).status, 200);
   const all = await world.run('manager', ctx.event, 'draw.reveal.all', { id: programId, outcomeId, expectedRevealed: 1 });
   assert.equal(all.status, 200, JSON.stringify(all.json));

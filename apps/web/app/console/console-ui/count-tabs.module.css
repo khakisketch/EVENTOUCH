@@ -1,52 +1,43 @@
-/* Count tabs (owner decision 2026-11-20: 카드 띠 → 개수 탭). One segmented row
-   with pill count badges replaces the strip of big-number cards on list
-   screens. Selected = ink fill (same pattern as the messages and team tabs);
-   amber badge only for waiting work. The chosen tab is `data-selected`, set
-   for both the pressed-button and the tablist behaviour. Tokens only. */
+/* Count tabs (owner decision 2026-11-20: 카드 띠 → 개수 탭; the look is the approved picture of 2026-12-28:
+   separate round buttons, no track behind them). The chosen one is filled with ink, the count is plain text after
+   the name. The chosen tab is `data-selected`, set for both the pressed-button and the tablist behaviour. Tokens only. */
 .row { display: flex; align-items: center; gap: var(--s3); min-width: 0; max-width: 100%; }
 .track {
-  display: inline-flex; gap: 2px; min-width: 0; max-width: 100%; padding: 3px;
-  border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--surface-muted);
+  /* The padding is the room a focus ring needs inside a scroll box; the margin takes it back from the layout. */
+  display: inline-flex; gap: var(--s2); min-width: 0; max-width: calc(100% + 10px); margin: -5px; padding: 5px;
   overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none;
 }
 .track::-webkit-scrollbar { display: none; }
 /* No tab can take focus: wrap instead of scrolling so no unreachable scroll box is left behind. */
-.track[data-locked] { flex-wrap: wrap; overflow: visible; border-radius: var(--r-card); }
+.track[data-locked] { flex-wrap: wrap; overflow: visible; }
 .tab, .toggle {
   position: relative; /* keeps the sr-only name inside the scrolling track */
-  display: inline-flex; flex: 0 0 auto; align-items: center; gap: var(--s2);
-  min-height: var(--control-min-size); padding: 0 var(--s3) 0 var(--s4); border: 0; border-radius: var(--r-pill);
-  background: transparent; color: var(--muted); font: inherit; font-size: var(--text-sm); font-weight: var(--fw-strong);
-  white-space: nowrap; word-break: keep-all; cursor: pointer; transition: background-color var(--enter), color var(--enter);
+  display: inline-flex; flex: 0 0 auto; align-items: center; gap: var(--s1);
+  min-height: var(--control-min-size); padding: 0 var(--s4); border: 1px solid var(--line); border-radius: var(--r-pill);
+  background: var(--paper); color: var(--muted); font: inherit; font-size: var(--text-sm); font-weight: var(--fw-strong);
+  white-space: nowrap; word-break: keep-all; cursor: pointer; transition: background-color var(--enter), border-color var(--enter), color var(--enter);
 }
-.tab:hover:not([data-selected="true"]), .toggle:hover:not([data-selected="true"]) { background: var(--surface-work); color: var(--ink); }
-.tab[data-selected="true"], .toggle[data-selected="true"] { background: var(--ink); color: var(--surface-work); }
+.tab:hover:not([data-selected="true"], :disabled), .toggle:hover:not([data-selected="true"]) { border-color: var(--line-strong); color: var(--ink); }
+.tab[data-selected="true"], .toggle[data-selected="true"] { border-color: var(--ink); background: var(--ink); color: var(--paper); }
 .tab:focus-visible, .toggle:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 .tab:disabled { color: var(--muted); cursor: not-allowed; opacity: 0.6; }
 .label { display: inline-flex; align-items: center; gap: var(--s2); }
 .dot { display: inline-block; width: var(--s2); height: var(--s2); border-radius: var(--r-pill); background: var(--success); }
-.badge {
-  min-width: 26px; padding: 0 var(--s2); border-radius: var(--r-pill); background: var(--line); color: var(--ink);
-  font-style: normal; font-size: var(--text-xs); font-weight: var(--fw-strong); line-height: 22px; text-align: center; font-variant-numeric: tabular-nums;
-}
-.tab[data-selected="true"] .badge, .toggle[data-selected="true"] .badge { background: var(--surface-work); color: var(--ink); }
-.tab[data-tone="wait"] .badge, .toggle[data-tone="wait"] .badge { background: var(--warning-soft); color: var(--warning); box-shadow: inset 0 0 0 1px var(--warning-line); }
-/* A toggle narrows together with the chosen tab: its own pill, same look as one tab. */
-.toggle { border: 1px solid var(--line); background: var(--surface-muted); }
-.toggle[data-selected="true"] { border-color: var(--ink); }
+.badge { font-style: normal; font-variant-numeric: tabular-nums; }
+/* A mouse gets the size of the picture; touch screens keep 44px. */
+@media (min-width: 769px) and (hover: hover) and (pointer: fine) { .tab, .toggle { min-height: 40px; } }
 .aside { flex: 0 1 auto; min-width: 0; color: var(--muted); font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
 /* An empty live region keeps its place in the accessibility tree but takes no room (no stray gap in the row). */
 .aside:has(> [role="status"]:empty) { position: absolute; width: 0; height: 0; overflow: hidden; }
 @media (max-width: 768px) {
   .row { flex-wrap: wrap; gap: var(--s2); }
-  .track { width: 100%; scroll-padding-inline: var(--s6); } /* a focused or chosen tab stops outside the fade below */
+  .track { width: calc(100% + 10px); scroll-padding-inline: var(--s6); } /* a focused or chosen tab stops outside the fade below */
   /* A scrolling row fades the edge that has more tabs beyond it (W4); the mask only uses alpha, so the ink token stands in for "opaque". */
   .track[data-more="end"] { -webkit-mask-image: linear-gradient(to right, var(--ink) calc(100% - var(--s6)), transparent); mask-image: linear-gradient(to right, var(--ink) calc(100% - var(--s6)), transparent); }
   .track[data-more="start"] { -webkit-mask-image: linear-gradient(to left, var(--ink) calc(100% - var(--s6)), transparent); mask-image: linear-gradient(to left, var(--ink) calc(100% - var(--s6)), transparent); }
   .track[data-more="both"] { -webkit-mask-image: linear-gradient(to right, transparent, var(--ink) var(--s6), var(--ink) calc(100% - var(--s6)), transparent); mask-image: linear-gradient(to right, transparent, var(--ink) var(--s6), var(--ink) calc(100% - var(--s6)), transparent); }
-  .tab { padding-inline: var(--s3) var(--s2); }
   /* fit="wrap": the tabs wrap onto lines instead of scrolling. */
-  .row[data-fit="wrap"] .track { flex-wrap: wrap; overflow-x: visible; border-radius: var(--r-card); }
+  .row[data-fit="wrap"] .track { flex-wrap: wrap; overflow-x: visible; }
   /* fit="fill": the tabs share the width equally. */
   .row[data-fit="fill"] .track { display: flex; }
   .row[data-fit="fill"] .tab { flex: 1 1 0; justify-content: center; padding-inline: var(--s2); }

@@ -7,6 +7,8 @@
   background: var(--paper);
   overflow-wrap: anywhere;
 }
+/* 콘솔에서는 화면 제목 바로 위에 놓인다. */
+:global(.console-main) > .panel { margin-block-end: var(--s5); }
 .panel h2 { margin: 0; font-size: var(--body); }
 .panel p { margin: 0; }
 .row { display: flex; gap: var(--s2); flex-wrap: wrap; align-items: center; justify-content: space-between; }

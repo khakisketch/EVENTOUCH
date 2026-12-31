@@ -14,7 +14,7 @@ import styles from "./console-notice.module.css";
 
 export type ConsoleNoticeTone = "info" | "warning" | "success" | "danger";
 
-type ActionBase = { label: string; "aria-expanded"?: boolean; "aria-controls"?: string };
+type ActionBase = { label: string; id?: string; "aria-expanded"?: boolean; "aria-controls"?: string };
 /** A link cannot be disabled: leave the action out when it does not apply. */
 export type ConsoleNoticeAction = ActionBase & ({ onClick: () => void; disabled?: boolean; href?: never } | { href: string; onClick?: never; disabled?: never });
 
@@ -54,10 +54,10 @@ export default function ConsoleNotice({
       <span className={styles.lead} data-lead={lead ? "custom" : "icon"}>{lead ?? <ToneIcon tone={tone} />}</span>
       <div className={styles.body} role={roleOn === "body" ? role : undefined}>{children}</div>
       {action ? (
-        <div className={styles.action}>
+        <div className={styles.action} data-brief={action.label.length <= 2 || undefined}>
           {action.href !== undefined
-            ? <ProductLink variant="ghost" href={action.href} aria-expanded={action["aria-expanded"]} aria-controls={action["aria-controls"]}>{action.label}</ProductLink>
-            : <ProductButton type="button" variant="ghost" disabled={action.disabled} aria-expanded={action["aria-expanded"]} aria-controls={action["aria-controls"]} onClick={action.onClick}>{action.label}</ProductButton>}
+            ? <ProductLink variant="ghost" id={action.id} href={action.href} aria-expanded={action["aria-expanded"]} aria-controls={action["aria-controls"]}>{action.label}</ProductLink>
+            : <ProductButton type="button" variant="ghost" id={action.id} disabled={action.disabled} aria-expanded={action["aria-expanded"]} aria-controls={action["aria-controls"]} onClick={action.onClick}>{action.label}</ProductButton>}
         </div>
       ) : null}
       {detail ? <div id={detailId} className={styles.detail} hidden={detailHidden}>{detail}</div> : null}

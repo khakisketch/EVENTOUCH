@@ -95,7 +95,7 @@ test("every write is an existing command with its existing confirmation and reco
   assert.match(workspace, /확인 전 그만두기/u);
   // The operator confirms the irreversible ones in place, as the source screens do.
   assert.match(panes, /<ConsoleConfirm/u);
-  for (const copy of ["을\\(를\\) 열까요\\?", "을\\(를\\) 마감할까요\\?", "퀴즈 정답을 공개할까요\\?", "추첨을 \\$\\{next\\.count\\}명으로 실행할까요\\?", "의 결과를 참가자에게 공개할까요\\?"]) {
+  for (const copy of ["eulParticle\\(module\\?\\.title\\)\\} 열까요\\?", "eulParticle\\(module\\?\\.title\\)\\} 마감할까요\\?", "퀴즈 정답을 공개할까요\\?", "추첨을 \\$\\{next\\.count\\}명으로 실행할까요\\?", "의 결과를 참가자에게 공개할까요\\?"]) {
     assert.match(panes, new RegExp(copy, "u"));
   }
   assert.match(workspace, /payload: \{ id: target\.id, status: next\.to \}/u);
@@ -146,7 +146,7 @@ test("revealing a quiz says what the venue screen will do; a checkbox only where
   assert.match(panes, /if \(mode === "same"\) return <p className=\{styles\.screenNote\}>이 퀴즈가 행사장 화면의 출력으로 저장돼 있어, 공개하면 화면이 정답 장면으로 바뀝니다\.<\/p>;/u);
   assert.match(panes, /if \(mode !== "replace" && mode !== "idle"\) return null;/u, "no screen control without the screen feature or the display permission");
   // 2026-12-01: 마감·미게시 퀴즈를 가리키는 출력은 화면에 나가지 않는다. 그때는 순환이라고 적는다.
-  assert.match(panes, /\$\{quizRotates\(model\.display, model\.displayOptions\) \? "지금 도는 자동 순환 대신 나갑니다" : `지금 나가는 “\$\{currentDisplayLabel\(model\.display, model\.displayOptions\)\}”을\(를\) 바꿉니다`\}/u, "a replacement names what it replaces, unless the pointer draws nothing");
+  assert.match(panes, /\$\{quizRotates\(model\.display, model\.displayOptions\) \? "지금 도는 자동 순환 대신 나갑니다" : `지금 나가는 “\$\{currentDisplayLabel\(model\.display, model\.displayOptions\)\}”\$\{eulParticle\(currentDisplayLabel\(model\.display, model\.displayOptions\)\)\} 바꿉니다`\}/u, "a replacement names what it replaces, unless the pointer draws nothing");
   assert.match(panes, /showOnScreen: event\.target\.checked/u, "the checkbox edits the same pending confirmation");
   assert.match(panes, /showOnScreen: quizRevealShow\(pin, previous\), pin/u, "default on only where a replacement is offered; a re-confirmation keeps the operator's choice");
   assert.match(panes, /revealConfirm\(module, current, next\)/u, "the changed-state re-confirmation hands over the old choice");
@@ -254,7 +254,7 @@ test("gates: stage, permission and feature decide what can be pressed", () => {
   assert.match(workspace, /model\.stage === "DRAFT" \|\| model\.stage === "READY"/u);
   assert.match(workspace, /행사를 진행 중 단계로 바꾸면 사용할 수 있습니다/u);
   // Reopened 2026-12-16 (AF6, owner 2026-12-14): the stage is changed in the overview's 「진행 단계」 card, not in 행사 설정.
-  assert.match(workspace, /<ProductLink variant="primary" href=\{`\$\{base\}#event-stage`\}>개요에서 단계 바꾸기<\/ProductLink>/u);
+  assert.match(workspace, /<ProductLink variant="primary" href=\{`\$\{base\}#event-stage`\}>행사 홈에서 단계 바꾸기<\/ProductLink>/u);
   assert.match(workspace, /const live = model\.stage === "LIVE"/u, "ended and archived are read-only");
   for (const [key, command] of [["display", "display.set"], ["programs", "module.status"], ["draws", "draw.program.run"], ["rewards", "reward.fulfill"]]) {
     assert.match(workspace, new RegExp(`${key}: live && .*canWriteEvent\\(capabilities, "${command.replace(".", "\\.")}"\\)`, "u"), `${key} gate mirrors ${command}`);

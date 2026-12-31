@@ -14,20 +14,6 @@ const appRoot = path.join(__dirname, "..", "apps", "web", "app");
 const read = (relative) => fs.readFileSync(path.join(appRoot, relative), "utf8");
 const rootRead = (relative) => fs.readFileSync(path.join(__dirname, "..", relative), "utf8");
 
-test("report-to-settings standalone action keeps the shared 44px button target", () => {
-  const flow = read("console/events/[id]/reports/EventCloseFlow.tsx");
-  assert.match(flow, /<ProductLink variant="secondary" href=\{href\(`\$\{base\}\?closeStep=archive#event-stage`\)\}/u);
-  assert.match(flow, /closeHandoffHref\(target, eventId, report\?\.id\)/, 'the same target now carries the explicit close return');
-});
-
-test("committed inline customer remains offered when the event draft is explicitly discarded", () => {
-  const dialog = read("console/CreateEventDialog.tsx");
-  const home = read("console/ConsoleHome.tsx");
-  assert.match(dialog, /onClientRegistered\?\.\(\{ id: clientRecordId, name: payload\.name \}\)/);
-  assert.match(home, /onClientRegistered=\{/);
-  assert.match(home, /new Map\(current\.clients\)\.set\(client\.id, client\.name\)/);
-});
-
 function noNewHex(source, file) {
   const found = source.match(/#[0-9a-fA-F]{3,8}\b/g) || [];
   assert.deepEqual(found, [], `${file} must use tokens, found literals: ${found.join(", ")}`);
@@ -47,70 +33,6 @@ function functionBody(source, name) {
   }
   throw new Error(`unbalanced braces in ${name}`);
 }
-
-// --- 1. Event-create inline customer: one dialog, subview, no nested modal --
-
-test("event dialog keeps a single focus trap with an in-dialog customer subview", () => {
-  const dialog = read("console/CreateEventDialog.tsx");
-  const mounts = dialog.match(/<ConsoleDialog/g) || [];
-  assert.equal(mounts.length, 1, `one dialog shell, found ${mounts.length}`);
-  assert.match(dialog, /clientMode.*("select" \| "create"|"create" \| "select")/);
-  assert.doesNotMatch(dialog, /aria-modal/);
-  assert.match(dialog, /newClientNameRef\.current\?\.focus\(\)/);
-  assert.match(dialog, /clientSelectRef\.current\?\.focus\(\)/);
-});
-
-test("event dialog posts customers to the existing organization REST path", () => {
-  const dialog = read("console/CreateEventDialog.tsx");
-  assert.match(dialog, /fetch\("\/api\/clients"/);
-  assert.match(dialog, /pendingClientRef/);
-  assert.match(dialog, /fingerprint/);
-  assert.match(dialog, /같은 요청으로 다시 시도하세요/);
-});
-
-test("customer retry keeps its own receipt and never touches the event request", () => {
-  const dialog = read("console/CreateEventDialog.tsx");
-  const saver = functionBody(dialog, "saveNewClient");
-  assert.match(saver, /pendingClientRef/);
-  assert.match(saver, /commandId: attempt\.commandId/);
-  assert.doesNotMatch(saver, /commandIdRef/);
-  assert.doesNotMatch(saver, /generatedSlugRef/);
-  assert.doesNotMatch(saver, /setName\(/);
-  assert.doesNotMatch(saver, /setSlug\(/);
-  assert.doesNotMatch(saver, /setDate\(/);
-  assert.doesNotMatch(saver, /setStart\(/);
-  assert.doesNotMatch(saver, /setEnd\(/);
-  assert.doesNotMatch(saver, /setCapacity\(/);
-});
-
-test("customer success selects the new record and returns the draft unchanged", () => {
-  const dialog = read("console/CreateEventDialog.tsx");
-  assert.match(dialog, /const clientRecordId: string = record\.id;/);
-  assert.match(dialog, /setClientId\(clientRecordId\)/);
-  assert.match(dialog, /setClientMode\("select"\)/);
-  assert.match(dialog, /고객사를 등록하고 선택했습니다/);
-  assert.match(dialog, /setExtraClients/);
-});
-
-test("event dialog dismissal covers the pending customer write", () => {
-  const dialog = read("console/CreateEventDialog.tsx");
-  assert.match(dialog, /clientWriteRef\.current/);
-  assert.match(dialog, /if \(pendingClientRef\.current\) return window\.confirm\("고객사 등록 결과를 아직 확인하지 못했습니다/);
-  assert.match(dialog, /작성 중인 고객사 내용이 사라집니다\. 닫을까요\?/);
-});
-
-test("inline customer form reuses directory copy and stays out of duplicate mode", () => {
-  const dialog = read("console/CreateEventDialog.tsx");
-  assert.match(dialog, /고객사명 \(필수\)/);
-  assert.match(dialog, /담당자 이메일/);
-  assert.match(dialog, /clientMode === "create" && !effectiveDuplicate/);
-  // The AGENCY gate stays server-side ("고객사 관리 권한을 확인하세요" in
-  // server/state.js saveClient); the dialog surfaces that message verbatim
-  // as a definitive 4xx and keeps the event draft.
-  assert.match(dialog, /must not rewrite the customer list|organization-level/);
-  const saver = functionBody(dialog, "saveNewClient");
-  assert.match(saver, /pendingClientRef\.current = null;/);
-});
 
 // --- 2. Invitation accept: role-aware next step on the existing login rail ---
 
@@ -149,41 +71,6 @@ test("invite copy and roles stay as written", () => {
   assert.match(accept, /비밀번호가 일치하지 않습니다/);
   assert.match(accept, /수락 후 로그인하면 담당 행사로 이동합니다/);
   assert.match(accept, /수락 후 로그인하면 운영 콘솔로 이동합니다/);
-});
-
-// --- 3. Frozen report: live archive checklist beside the next action ------
-
-test("reports carry the live archive prerequisites from bootstrap", () => {
-  const workspace = read("console/events/[id]/reports/ReportsWorkspace.tsx");
-  assert.match(workspace, /stage: string;/);
-  assert.match(workspace, /registrationOpen: boolean;/);
-  assert.match(workspace, /openModules: Array<\{ name: string; type: string \}>;/);
-  assert.match(workspace, /registrationOpen: workspace\.registrationOpen === true/);
-  assert.match(workspace, /text\(module\.status\)\.toUpperCase\(\) === "OPEN"/);
-  assert.match(workspace, /archiveAvailable: readCloseSnapshot\(event, workspace\)\.archiveAvailable/);
-});
-
-test("frozen detail links to the existing settings stage anchor with exact remainders", () => {
-  const workspace = read("console/events/[id]/reports/ReportsWorkspace.tsx");
-  const flow = read("console/events/[id]/reports/EventCloseFlow.tsx");
-  assert.match(flow, /#event-stage/);
-  assert.match(workspace, /보관 조건 · 조회 시점/);
-  assert.match(flow, /새로고침 시 갱신됩니다/);
-  assert.match(workspace, /loadedAt \? capturedLabel\(loadedAt\)/);
-  assert.match(flow, /참가 접수 열림 — 보관 전에 접수 닫기가 필요합니다/);
-  assert.match(flow, /진행 중인 참여 프로그램/);
-  assert.match(workspace, /생성 시점 그대로 유지/);
-  assert.doesNotMatch(workspace, /"event\.stage"/);
-  assert.match(workspace, /eventCloseHref\(eventId, detail\.id\)/, 'detail returns to the single checklist with the chosen report');
-});
-
-test("archive checklist stays outside the frozen print article", () => {
-  const workspace = read("console/events/[id]/reports/ReportsWorkspace.tsx");
-  const articleClose = workspace.indexOf("</article>");
-  const checklist = workspace.indexOf("archiveCheck");
-  assert.ok(articleClose >= 0 && checklist > articleClose, "checklist must follow the frozen article");
-  assert.match(workspace, /cloneNode\(true\)/);
-  assert.match(workspace, /articleRef\.current/);
 });
 
 // --- 4. Team accepted STAFF -> event assignment connection ----------------

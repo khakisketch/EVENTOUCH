@@ -38,6 +38,51 @@ test('an operator reads the same envelope the screen receives, without any token
   assert.equal(/token/i.test(text), false);
 });
 
+test('받은 판을 함께 보내면 행사가 그대로일 때 「그대로」라고만 답하고, 바뀌면 새 화면을 준다', async () => {
+  const event = await world.event({ name: '그대로 행사' });
+  const { screen } = await world.screen(event, '입구 A');
+  const read = (query, actor = 'manager') => requestJson(harness.baseUrl, `/api/events/${event.id}/screens/${screen.id}/view${query}`, actor ? { cookie: world.cookies[actor] } : {});
+  const first = await read('');
+  assert.deepEqual((await read(`?ifVersion=${first.json.v}`)).json, { unchanged: true, v: first.json.v });
+  for (const odd of ['?ifVersion=', '?ifVersion=0.0', '?ifVersion=%27%3B--', `?ifVersion=${first.json.v}0`]) assert.equal((await read(odd)).json.h, first.json.h, odd);
+  assert.equal((await read(`?ifVersion=${first.json.v}`, 'other')).status, 403, '짧은 답도 같은 사람만 받는다');
+  assert.equal((await read(`?ifVersion=${first.json.v}`, '')).status, 401);
+  assert.equal((await world.run('manager', event, 'screen.content.set', { targets: [screen.id], expected: { [screen.id]: screen.revision }, content: { kind: 'attendance' } })).status, 200);
+  const next = await read(`?ifVersion=${first.json.v}`);
+  assert.equal(next.json.screen.kind, 'attendance');
+  assert.notEqual(next.json.v, first.json.v);
+  assert.equal((await world.run('manager', event, 'screen.delete', { ids: [screen.id], expected: { [screen.id]: screen.revision + 1 } })).status, 200);
+  assert.equal((await read(`?ifVersion=${next.json.v}`)).status, 404, '지운 TV는 판이 바뀌어 바로 알 수 있다');
+});
+
+test('TV 목록은 행사 이름과, 화면에 띄운 것의 이름만 함께 준다', async () => {
+  const event = await world.event({ name: '이름 행사' });
+  const { screen } = await world.screen(event, '로비 TV');
+  const list = async () => (await requestJson(harness.baseUrl, `/api/events/${event.id}/screens`, { cookie: world.cookies.manager })).json;
+  const empty = await list();
+  assert.equal(empty.event.name, '이름 행사');
+  assert.equal(empty.event.slug, event.slug);
+  assert.deepEqual(empty.names.notices, []);
+  const save = (title) => world.run('manager', event, 'notice.save', { title, body: '본문은 싣지 않는다', pinned: false, color: '', textColor: '', published: true });
+  const shown = (await save('점심 식사 안내')).json.notice.id;
+  await save('띄우지 않은 공지');
+  assert.equal((await world.run('manager', event, 'screen.content.set', { targets: [screen.id], expected: { [screen.id]: screen.revision }, content: { kind: 'program', display: { type: 'notice', noticeId: shown } } })).status, 200);
+  const view = await list();
+  assert.deepEqual(view.names.notices, [{ id: shown, title: '점심 식사 안내' }]);
+  assert.equal(JSON.stringify(view).includes('띄우지 않은 공지'), false);
+  assert.equal(JSON.stringify(view).includes('본문은'), false);
+  // 진행 중인 퀴즈는 그 묶음의 이름으로 부른다. 문제나 정답은 싣지 않는다.
+  assert.deepEqual([empty.names.quizSets, empty.names.quizLive], [[], { active: false, setId: '' }]);
+  const made = await world.run('manager', event, 'quiz.bulk.save', { setTitle: '창립 기념 퀴즈', questions: [{ title: '창립한 해는?', quizKind: 'choice', options: ['2001', '2002'], answer: '2001' }] });
+  assert.equal(made.status, 201, JSON.stringify(made.json));
+  const [set] = (await world.workspace(event)).quizSets;
+  assert.deepEqual((await list()).names.quizSets, [], '진행하지 않는 퀴즈는 싣지 않는다');
+  assert.equal((await world.run('manager', event, 'quiz.live.start', { setId: set.id, expectedRevision: 0 })).status, 200);
+  const live = await list();
+  assert.deepEqual([live.names.quizSets, live.names.quizLive], [[{ id: set.id, title: '창립 기념 퀴즈' }], { active: true, setId: set.id }]);
+  assert.equal(JSON.stringify(live).includes('창립한 해는'), false);
+});
+
 test('only operators read it: anonymous 401, staff and unrelated managers denied', async () => {
   const event = await world.event({});
   const { screen } = await world.screen(event, '권한 확인');

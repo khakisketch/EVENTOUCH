@@ -2,15 +2,25 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import drawStyles from "./draw-stage.module.css";
-import { liveStyleCss, liveStyleIsEmpty, parseLiveStyle, resolveLiveStyle, type LiveStyleFields, type LiveStyleView, type SceneKind } from "../../../lib/live-style";
+import { lightGround, liveStyleCss, liveStyleIsEmpty, parseLiveStyle, resolveLiveStyle, sceneInk, type LiveStyleFields, type LiveStyleView, type SceneKind } from "../../../lib/live-style";
 import stageStyles from "./board-stage.module.css";
+import { withReaderName } from "../../../lib/notice-name";
 import { richPlainText } from "../../../lib/rich-text";
 import { publicEventDate } from "../../../lib/public-event-date";
 import { useScreenWakeLock } from "../../../lib/use-screen-wake-lock";
 import { BangIcon, InfoIcon } from "../../console/console-ui/ConsoleIcons";
 import JoinCard from "./JoinCard";
 import { useDrawBoardKeys, type DrawKeyProgram } from "./draw-board-keys";
+import type { BoardPress } from "../../../lib/screen-press";
+import Confetti from "./Confetti";
+import WheelScene, { stageNames } from "./WheelScene";
+import wheelStyles from "./wheel-scene.module.css";
+import { stageWheelOf, type StageWheel } from "../../../lib/stage-wheel";
+import { wheelLook, wheelTarget } from "../../../lib/wheel-look";
 import { quizBoardFields, quizLiveSelected } from "./quiz-board-scene";
+import { QuizOptionGrid, QuizRankBoard, RankingBoard, parseQuizRank, type QuizRankView } from "./board-engage";
+import { SceneBoard } from "./scene-stage";
+import { parseScenes, type SceneRecord } from "../../../lib/screen-scenes";
 import { useQuizBoardKeys, type QuizLiveView } from "./quiz-board-keys";
 
 // Venue-screen status vocabulary (design-system application 2026-11-20): every
@@ -124,6 +134,12 @@ type BoardModule = {
   answer: string;
   /** Quiz only, public once revealed. */
   answers: string[];
+  /** 객관식 퀴즈면 "choice" (보기는 options). 없으면 주관식. */
+  quizKind: "choice" | "text";
+  /** 투표 방식: "ranking"이면 득표 순위로 보여 준다. */
+  pollStyle: "ranking" | "bar";
+  /** 간단 추첨: 응모한 참가자 중에서 뽑는다. */
+  entry: boolean;
   /** Participation state; the quiz problem scene needs OPEN. */
   status: string;
   /** Aggregate quiz response count (public, who-free); polls use counts. */
@@ -138,15 +154,25 @@ function boardQuestions(data: { display: { moduleId: string | null }; questions:
   return moduleId ? data.questions.filter((question) => question.moduleId === moduleId) : data.questions;
 }
 type BoardPhoto = { id: string; caption: string; fileId: string; data: string };
+/** 대형 화면에 올린 장면 한 장: 공개 투영의 값과 그림 주소. */
+type BoardScene = SceneRecord & { fileBase: string };
 type DisplaySelection = {
   hidden: boolean;
+  sceneId: string;
   type: string;
   moduleId: string | null;
   noticeId: string | null;
+  /** 이 화면에 띄운 공지 모두(띄운 차례). 둘 이상이면 차례로 나온다. */
+  noticeIds: string[];
   drawId: string;
   /** A draw program's scene before any result: the board waits for the first draw. */
   ready: boolean;
   programId: string;
+  /** 띄운 룰렛과 그 이름. 예전부터 있던 룰렛은 둘 다 비어 있을 수 있다. */
+  rouletteId: string;
+  name: string;
+  /** 퀴즈 하나의 순위를 띄웠을 때 그 퀴즈. */
+  setId: string;
 };
 type DrawLook = { textColor: string; bgColor: string; bgImage: string };
 /** The stage spin the server holds for the draw this board shows (RT-06); startedAt names it, startedMs is on the server clock. */
@@ -169,10 +195,17 @@ type BoardData = {
   questions: BoardQuestion[];
   photos: BoardPhoto[];
   display: DisplaySelection;
+  scenes: BoardScene[];
   /** Client logo for the quiz opening scene (the published page logo; empty when none). */
   logo: string;
   quizLive: QuizLiveView | null;
   quizConfig: { menuTitle: string; textColor: string; bgColor: string };
+  /** 퀴즈 순위 공개 장면: 띄웠을 때만 서버가 상위 10명을 보낸다(server/public-events.js publicQuizRank). */
+  quizRank: QuizRankView | null;
+  /** 여러 개 고르는 투표(서버 voteBoard): 투표 하나와 같은 모양으로 읽어 같은 장면으로 그린다. picks = 한 사람이 고르는 수. */
+  voteBoard: (BoardModule & { picks: number }) | null;
+  /** 룰렛을 띄웠을 때만: 돌림판과, TV에서 마지막으로 돌린 결과(server/public-events.js publicStageWheel). */
+  stageWheel: StageWheel | null;
 };
 
 type BoardState =
@@ -224,9 +257,12 @@ function toBoard(
       questions?: unknown;
       photos?: unknown;
       display?: unknown;
+      scenes?: unknown;
       quizLive?: unknown;
       quizConfig?: unknown;
       branding?: unknown;
+      quizRank?: unknown;
+      stageWheel?: unknown;
     } | null;
   }
 ): BoardData | null {
@@ -304,6 +340,9 @@ function toBoard(
           revealed: module.revealed === true,
           answer: text(module.answer),
           answers: Array.isArray(module["answers"]) ? module["answers"].filter((item): item is string => typeof item === "string") : [],
+          quizKind: module.quizKind === "choice" ? ("choice" as const) : ("text" as const),
+          pollStyle: module.pollStyle === "ranking" ? ("ranking" as const) : ("bar" as const),
+          entry: module.entryMode === "ENTRY",
           status: text(module.status),
           responseCount: Number(module.count) || 0,
           drawHistory,
@@ -345,17 +384,27 @@ function toBoard(
         }];
       })
     : [];
+  const sceneBase = fileBase ?? `/api/public/events/${encodeURIComponent(slug)}/files`;
+  const scenes: BoardScene[] = parseScenes(workspace.scenes).map((scene) => ({
+    ...scene,
+    fileBase: sceneBase,
+  }));
   const selection = typeof workspace.display === "object" && workspace.display !== null
     ? (workspace.display as Record<string, unknown>)
     : {};
   const display: DisplaySelection = {
     hidden: selection.hidden === true,
+    sceneId: text(selection.sceneId),
     type: text(selection.type) || "idle",
     moduleId: typeof selection.moduleId === "string" ? selection.moduleId : null,
     noticeId: typeof selection.noticeId === "string" ? selection.noticeId : null,
+    noticeIds: (Array.isArray(selection.noticeIds) ? selection.noticeIds : [selection.noticeId]).filter((id): id is string => typeof id === "string" && id !== ""),
     drawId: text(selection.drawId),
     ready: selection.ready === true && !text(selection.drawId),
     programId: text(selection.programId),
+    rouletteId: text(selection.rouletteId),
+    name: text(selection.name),
+    setId: text(selection.setId),
   };
   const venue =
     typeof workspace.venue === "object" && workspace.venue !== null
@@ -375,7 +424,7 @@ function toBoard(
         if (typeof item !== "object" || item === null) return [];
         const program = item as Record<string, unknown>;
         if (typeof program.id !== "string" || typeof program.moduleId !== "string") return [];
-        return [{ id: program.id, moduleId: program.moduleId, status: text(program.status), quota: Number(program.quota) || 0, winnerCount: Number(program.winnerCount) || 0, name: text(program.name) }];
+        return [{ id: program.id, moduleId: program.moduleId, status: text(program.status), quota: Number(program.quota) || 0, winnerCount: Number(program.winnerCount) || 0, name: text(program.name), numbered: program.numbered === true }];
       })
     : [];
   const spinSource = typeof workspace.drawSpin === "object" && workspace.drawSpin !== null
@@ -383,7 +432,11 @@ function toBoard(
   const spinStartedMs = spinSource ? Date.parse(text(spinSource.startedAt)) : Number.NaN;
   const drawSpin: DrawSpin | null = spinSource && text(spinSource.programId) && Number.isFinite(spinStartedMs)
     ? { programId: text(spinSource.programId), startedAt: text(spinSource.startedAt), startedMs: spinStartedMs } : null;
+  const quizRank = parseQuizRank(workspace.quizRank);
   return {
+    quizRank,
+    stageWheel: display.type === "roulette" ? stageWheelOf(workspace.stageWheel) : null,
+    voteBoard: parseVoteBoard((workspace as Record<string, unknown>).voteBoard),
     luckyDigits: Number.isInteger(workspace.luckyDigits) && Number(workspace.luckyDigits) >= 1 && Number(workspace.luckyDigits) <= 9 ? Number(workspace.luckyDigits) : 2,
     drawLook: drawLook && (drawLook.textColor || drawLook.bgColor || drawLook.bgImage) ? drawLook : null,
     liveStyle: parseLiveStyle(slug, workspace.liveStyle, fileBase),
@@ -401,7 +454,37 @@ function toBoard(
     questions,
     photos,
     display,
+    scenes,
     ...quizBoardFields(slug, data.event.id, workspace),
+  };
+}
+
+/** 고른 꾸미기를 장면에 입힌다. 아무것도 고르지 않았으면 원래 화면 그대로다. */
+function lookProps(look: LiveStyleFields, kind: SceneKind) {
+  return {
+    style: liveStyleIsEmpty(look) ? undefined : (liveStyleCss(look, kind) as React.CSSProperties),
+    "data-cell-shape": look.cellShape || undefined, "data-ground": lightGround(look) ? "light" : undefined,
+  };
+}
+
+/** 지금 장면의 꾸미기를 찾는 이름표(server/live-style.js). 퀴즈 문제는 자기가 든 퀴즈의 꾸미기를 따른다. */
+function lookTarget({ display, quizLive }: Pick<BoardData, "display" | "quizLive">): { moduleId: string | null; group?: string } {
+  if (display.type === "roulette") return { moduleId: wheelTarget(display.rouletteId) };
+  if (display.type === "vote") return { moduleId: "teamVote" };
+  const quiz = (setId: string | undefined) => (setId ? `quizSet:${setId}` : "quizAll");
+  if (display.type === "quizrank") return { moduleId: quiz(display.setId) };
+  return { moduleId: display.moduleId, ...(display.type === "quiz" ? { group: quiz(quizLive?.setId) } : {}) };
+}
+
+function parseVoteBoard(value: unknown): BoardData["voteBoard"] {
+  if (typeof value !== "object" || value === null) return null;
+  const vote = value as Record<string, unknown>;
+  if (!Array.isArray(vote.options)) return null;
+  const options = vote.options.flatMap((item) => (typeof item === "object" && item !== null && typeof (item as Record<string, unknown>).name === "string" ? [item as Record<string, unknown>] : []));
+  return {
+    id: "vote", type: "poll", title: text(vote.title) || "투표", options: options.map((item) => text(item.name)), counts: options.map((item) => Number(item.count) || 0),
+    resultsHidden: vote.resultsPublished !== true, revealed: false, answer: "", answers: [], quizKind: "text", pollStyle: "bar", entry: false,
+    status: text(vote.status), responseCount: Number(vote.voters) || 0, drawHistory: [], picks: Number(vote.pickCount) || 1,
   };
 }
 
@@ -414,6 +497,11 @@ function sessionLive(session: ProgramItem, fallbackDate: string, now: number): b
   const start = Date.parse(`${date}T${session.start}:00`);
   const end = Date.parse(`${date}T${session.end}:00`);
   return Number.isFinite(start) && Number.isFinite(end) && now >= start && now < end;
+}
+
+/** The one line of a scene that waits for the room: what to do now, large. */
+function WaitingLine({ children }: { children: React.ReactNode }) {
+  return <div className={stageStyles.quizSlot} data-board-waiting=""><p className={stageStyles.quizSlotValue}>{children}</p></div>;
 }
 
 function displayedDraw(board: BoardData): DrawOutcome | null {
@@ -521,32 +609,13 @@ function SpinningNumber({ digits, reduceMotion, clock }: { digits: number; reduc
   );
 }
 
-const CONFETTI_PIECES = 28;
-function Confetti() {
-  return (
-    <div className={drawStyles.confetti} aria-hidden="true">
-      {Array.from({ length: CONFETTI_PIECES }, (_, index) => (
-        <span
-          key={index}
-          className={drawStyles.confettiPiece}
-          style={{
-            "--confetti-x": `${(index * 37) % 100}%`,
-            "--confetti-delay": `${(index % 7) * 90}ms`,
-            "--confetti-drift": `${((index * 53) % 41) - 20}vw`,
-            "--confetti-tone": index % 3,
-          } as React.CSSProperties}
-        />
-      ))}
-    </div>
-  );
-}
-
 function DrawReveal({
   outcome,
   moduleTitle,
   animate,
   onRevealComplete,
   digits,
+  numbered,
   spinning,
   clock,
 }: {
@@ -555,6 +624,8 @@ function DrawReveal({
   animate: boolean;
   onRevealComplete: (id: string) => void;
   digits: number;
+  /** 번호를 쓰는 추첨인가: 아니면 도는 동안 숫자를 굴리지 않고 바퀴를 돌린다. */
+  numbered: boolean;
   spinning: boolean;
   /** Server-clock milliseconds (this screen's clock plus its measured offset). */
   clock: () => number;
@@ -600,7 +671,15 @@ function DrawReveal({
     : null;
   const luckyDigits = luckyNumber === null ? [] : padLucky(luckyNumber, digits).split("");
 
-  if (spinning) return <SpinningNumber digits={Math.max(1, digits)} reduceMotion={reduceMotion} clock={clock} />;
+  if (spinning && !numbered) {
+    return (
+      <div className={drawStyles.awaitingResult} role="status" aria-live="polite">
+        <NeutralRouletteWheel className={drawStyles.waitingWheel} spinning={!reduceMotion} />
+        <strong>당첨자를 뽑고 있습니다</strong>
+      </div>
+    );
+  }
+  if (spinning) return <SpinningNumber digits={digits} reduceMotion={reduceMotion} clock={clock} />;
 
   if (!outcome) {
     return (
@@ -775,12 +854,15 @@ export default function DisplayBoard({
   publicBase = null,
   external,
   readOnly = false,
+  press = null,
   previewFileBase,
 }: {
   slug: string;
   publicBase?: string | null;
   external?: ExternalBoardFeed;
   readOnly?: boolean;
+  /** TV 화면(/display/[token]) 앞에서 누르기: 경품 추첨은 돌리고 멈추고, 룰렛은 돌린다. */
+  press?: BoardPress | null;
   /** Console preview only: read the look's pictures from this base (the operator route) instead of the public files. */
   previewFileBase?: string;
 }) {
@@ -793,6 +875,7 @@ export default function DisplayBoard({
   const serverOffsetRef = useRef(0);
   const serverClock = useCallback(() => Date.now() + serverOffsetRef.current, []);
   const [nowMs, setNowMs] = useState(0);
+  const [reduceMotion] = useState(prefersReducedMotion);
   // Same clock as nowMs: when the last poll that produced a frame arrived.
   const lastGoodRef = useRef(0);
   // A venue screen stays lit for the whole event.
@@ -959,6 +1042,10 @@ export default function DisplayBoard({
     let timer: number | null = null;
     let inFlight: AbortController | null = null;
     let backoff = false;
+    // 콘솔은 이 화면이 실제로 열려 있을 때만 「어느 화면에 띄울까요?」에 보여 준다. 콘솔 안 미리보기(iframe)는 열린 화면이 아니다.
+    let framed = true;
+    try { framed = window.self !== window.top; } catch { framed = true; }
+    const headers: Record<string, string> = framed ? {} : { "x-eventouch-view": "board" };
     function markUnavailable() {
       setState((prev) => prev.kind === "ready" || prev.kind === "disabled"
         ? { ...prev, stale: true }
@@ -987,7 +1074,7 @@ export default function DisplayBoard({
       try {
         const res = await fetch(
           `/api/public/events/${encodeURIComponent(slug)}`,
-          { cache: "no-store", signal: controller.signal }
+          { cache: "no-store", signal: controller.signal, headers }
         );
         if (stopped) return;
         if (res.status === 404) {
@@ -1102,31 +1189,62 @@ export default function DisplayBoard({
     body: React.ReactNode;
     join?: boolean;
     joinPurpose?: "page";
+    /** 룰렛: 돌림판을 크게 그리는 장면(WheelScene.tsx). */
+    wheel?: StageWheel;
     lead?: React.ReactNode;
     quiz?: { scale: string; state: "open" | "closed" | "revealed" };
     poll?: { scale: "s" | "m" | "l"; rows: number; short: boolean };
+    /** 참가자 사진: 사진이 남은 높이를 채운다. */
+    photos?: boolean;
     notice?: boolean;
+    /** One line asks the room to take part (a draw that has no result yet, a roulette, a survey, Q&A before its first question): drawn on the ordinary stage, and an event's own guide replaces that line. */
+    waiting?: boolean;
   } | null = null;
+  const poll = data.display.type === "vote" ? data.voteBoard : data.display.type === "poll" && module?.type === "poll" ? module : null;
   if (data.display.type === "notice") {
-    const notice = data.notices.find((item) => item.id === data.display.noticeId)
-      ?? (data.notices.length === 1 ? data.notices[0] : undefined);
+    const chosen = data.display.noticeIds.flatMap((id) => data.notices.filter((item) => item.id === id));
+    const notice = chosen.length ? chosen[frame % chosen.length] : data.notices.length === 1 ? data.notices[0] : undefined;
     if (notice) {
-      // The board shows words only: formatting and pictures stay on phones.
-      const words = richPlainText(notice.body);
+      // The board shows words only: formatting and pictures stay on phones. A whole room reads it, so [이름] is nobody's name here.
+      const words = withReaderName(richPlainText(notice.body));
       selected = {
         key: `notice-${notice.id}`,
-        title: notice.title,
+        title: withReaderName(notice.title),
         notice: true,
         body: <NoticeBody text={words} />,
       };
     }
-  } else if (data.display.type === "poll" && module && module.type === "poll") {
+  } else if ((data.display.type === "survey" && module?.type === "survey") || data.display.type === "roulette") {
+    // 별점은 휴대폰에서 하는 일이라 TV에는 참여 QR과 할 일 한 줄만 나온다. 룰렛은 돌림판을 크게 그리고 그 TV에서도 돌린다.
+    const survey = data.display.type === "survey";
+    selected = {
+      key: survey && module ? `survey-${module.id}` : `roulette-${data.display.rouletteId}`,
+      title: survey ? module?.title || "만족도 평가" : data.display.name || "룰렛",
+      join: true,
+      waiting: true,
+      wheel: data.stageWheel ?? undefined,
+      lead: <span className="display-live">{survey ? "의견 받는 중" : "참여하는 중"}</span>,
+      body: <WaitingLine>{survey ? "휴대폰에서 별점을 남겨 주세요" : "휴대폰에서 룰렛을 돌려 보세요"}</WaitingLine>,
+    };
+  } else if (poll) {
+    const module = poll;
     const total = module.counts.reduce((sum, count) => sum + count, 0);
     const shownOptions = module.options.slice(0, 8);
     // A closed poll's board is its final tally: no join QR, no "진행 중".
     const pollClosed = module.status === "CLOSED";
     const titleLength = Array.from(module.title).length;
-    selected = {
+    if (module.pollStyle === "ranking") {
+      // 순위 투표: 득표 순 시상대(1등이 가운데). 한 사람 한 표, 결과 숨김 설정은 일반 투표와 같다.
+      selected = {
+        key: `poll-${module.id}`,
+        title: module.title,
+        join: !pollClosed,
+        lead: <span className="display-live">{pollClosed ? "최종 득표순" : "투표 진행 중"}</span>,
+        body: module.resultsHidden
+          ? <p className="display-count">{module.responseCount}명 참여 · 득표순은 마감 후 공개합니다</p>
+          : <RankingBoard options={module.options} counts={module.counts} closed={pollClosed} />,
+      };
+    } else selected = {
       key: `poll-${module.id}`,
       title: module.title,
       join: !pollClosed,
@@ -1154,11 +1272,12 @@ export default function DisplayBoard({
                   <div className="poll-row" key={option} data-leader={count > 0 && count === Math.max(...module.counts.slice(0, shownOptions.length)) ? "true" : undefined}>
                     <span className="poll-name">{option}</span>
                     <div className="poll-bar"><span style={{ width: `${ratio}%` }} /></div>
-                    <strong>{count}표</strong>
+                    <strong><span className="poll-votes">{count}표</span> <b className="poll-pct">{ratio}%</b></strong>
                   </div>
                 );
               })}
           </div>
+          {module.resultsHidden ? null : <p className="poll-total" data-poll-total="">총 {total}표 · 1인 {data.voteBoard && module === data.voteBoard ? data.voteBoard.picks : 1}표</p>}
         </div>
       ),
     };
@@ -1179,7 +1298,12 @@ export default function DisplayBoard({
       joinPurpose: revealed ? "page" : undefined,
       quiz: { scale: length <= 22 ? "m" : length <= 56 ? "l" : length <= 110 ? "xl" : "xxl", state: revealed ? "revealed" : closed ? "closed" : "open" },
       lead: <span className="display-live">{revealed ? "정답 공개" : closed ? "응답 마감" : "답변 받는 중"}</span>,
-      body: (
+      body: module.quizKind === "choice" ? (
+        <div className={stageStyles.quizSlot}>
+          <p className={stageStyles.quizSlotLabel} data-quiz-slot="label">{revealed ? "정답 공개" : `${module.responseCount}명 응답`}</p>
+          <QuizOptionGrid options={module.options} reveal={revealed ? module : null} counts={revealed ? module.counts : undefined} />
+        </div>
+      ) : (
         <div className={stageStyles.quizSlot}>
           <p className={stageStyles.quizSlotLabel} data-quiz-slot="label">{revealed ? "정답" : `${module.responseCount}명 응답`}</p>
           <p className={stageStyles.quizSlotValue} data-quiz-slot="value" data-answer={answerLength > 48 ? "l" : answerLength > 16 ? "m" : "s"}>
@@ -1188,12 +1312,28 @@ export default function DisplayBoard({
         </div>
       ),
     };
+  } else if (data.display.type === "draw" && module && module.type === "draw" && !data.display.drawId
+    && (data.display.ready ? module.entry && module.status === "OPEN"
+      : !module.drawHistory.length && !data.drawPrograms.some((program) => program.moduleId === module.id))) {
+    // 간단 추첨은 결과를 공개하기 전에도 화면에 뜬다: 응모를 받는 동안은 참여 QR과 함께, 마감하면 곧 뽑는다고 알린다.
+    // 「응모한 사람 중에서」 뽑는 무대 추첨도 응모를 받는 동안은 같은 안내이고, 마감하면 돌리기를 기다리는 장면이 된다.
+    const taking = module.entry && module.status === "OPEN";
+    selected = {
+      key: `draw-waiting-${module.id}`,
+      title: module.title || "추첨",
+      join: taking,
+      waiting: true,
+      lead: <span className="display-live">{taking ? "응모 받는 중" : module.entry ? "응모 마감" : "추첨 준비"}</span>,
+      body: <WaitingLine>{taking ? "휴대폰으로 응모하세요" : "곧 당첨자를 뽑습니다"}</WaitingLine>,
+    };
   } else if (data.display.type === "draw" && module && module.type === "draw") {
     const outcome = displayedDraw(data);
-    // While a program spins on the ready scene (the server's spin or this board's Space), the heading already names
-    // that program, as its result will.
-    const spinProgramId = serverSpin?.programId ?? (drawKeys.phase !== "idle" ? keyProgram?.id ?? "" : "");
+    // While a program spins on the ready scene (the server's spin, this board's Space, or a press on this TV that is on
+    // its way to the server), the heading already names that program, as its result will.
+    const starting = drawKeys.phase !== "idle" || press?.pending === "spin";
+    const spinProgramId = serverSpin?.programId ?? (starting ? keyProgram?.id ?? "" : "");
     const spinName = spinProgramId ? data.drawPrograms.find((program) => program.id === spinProgramId)?.name ?? "" : "";
+    const numbered = data.drawPrograms.find((program) => program.id === (spinProgramId || outcome?.programId))?.numbered === true;
     selected = {
       key: `draw-${module.id}`,
       title: outcome?.programName || spinName || module.title || "럭키드로우",
@@ -1204,17 +1344,21 @@ export default function DisplayBoard({
           animate={Boolean(outcome && revealId === outcome.id && outcome.id !== drawKeys.drawnId)}
           onRevealComplete={onRevealComplete}
           digits={data.luckyDigits}
-          spinning={drawKeys.phase !== "idle" || serverSpin !== null || Boolean(outcome && landing?.id === outcome.id)}
+          numbered={numbered}
+          spinning={starting || serverSpin !== null || Boolean(outcome && landing?.id === outcome.id)}
           clock={serverClock}
         />
       ),
     };
-  } else if (data.display.type === "qa" && boardQuestions(data).length) {
+  } else if (data.display.type === "qa" && (boardQuestions(data).length || (module?.type === "qa" && module.status === "OPEN"))) {
+    // The program's own title names the scene. Before the first approved question it asks for questions with the QR card.
     selected = {
       key: "qa",
-      title: "질문과 답변",
+      title: (module?.type === "qa" && module.title) || "질문과 답변",
       join: true,
-      body: (
+      joinPurpose: module?.type === "qa" && module.status === "CLOSED" ? "page" : undefined,
+      waiting: !boardQuestions(data).length,
+      body: !boardQuestions(data).length ? <WaitingLine>휴대폰으로 질문을 보내 주세요</WaitingLine> : (
         <div className="display-questions">
           {boardQuestions(data).slice(0, 4).map((question) => (
             <section className="display-question" key={question.id}>
@@ -1225,17 +1369,30 @@ export default function DisplayBoard({
         </div>
       ),
     };
+  } else if (data.display.type === "quizrank" && data.quizRank && data.quizRank.rows.length) {
+    selected = {
+      key: "quizrank",
+      title: data.quizRank.title ? `${data.quizRank.title} 순위` : "퀴즈 순위",
+      lead: <span className="display-live">정답 수 순위</span>,
+      body: <QuizRankBoard rank={data.quizRank} />,
+    };
   } else if (data.display.type === "photo" && data.photos.length) {
+    // One photo event names the scene; with several (or none) the photos are the whole event's.
+    const photoEvents = data.modules.filter((item) => item.type === "photo" && item.title);
+    const photos = data.photos.slice(0, 6);
     selected = {
       key: "photo",
-      title: "함께한 순간",
+      title: photoEvents.length === 1 ? photoEvents[0].title : "함께한 순간",
+      photos: true,
       body: (
-        <div className="display-photo-grid">
-          {data.photos.slice(0, 6).map((photo) => (
+        <div className={stageStyles.photos} data-photo-wall="" style={{ "--photo-cols": photos.length === 4 ? 2 : Math.min(3, photos.length) } as React.CSSProperties}>
+          {photos.map((photo) => (
             <figure key={photo.id}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img className={stageStyles.photoBack} src={photo.fileId || photo.data} alt="" aria-hidden="true" decoding="async" />
+              {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={photo.fileId || photo.data} alt={photo.caption} decoding="async" />
-              <figcaption>{photo.caption}</figcaption>
+              {photo.caption ? <figcaption><span>{photo.caption}</span></figcaption> : null}
             </figure>
           ))}
         </div>
@@ -1243,48 +1400,78 @@ export default function DisplayBoard({
     };
   }
 
+  if (data.display.type === "scene") {
+    const scene = data.scenes.find((item) => item.id === data.display.sceneId);
+    if (scene) {
+      const look = resolveLiveStyle(data.liveStyle, { kind: "other", moduleId: null });
+      return (
+        <SceneBoard
+          scene={scene} slug={slug} publicBase={publicBase} logoUrl={look.logo || data.logo} venueName={data.venueName}
+          stale={stale ? <StaleNotice since={staleLine}>연결 확인 중 · 마지막 화면입니다</StaleNotice> : null}
+          readOnly={readOnly}
+        />
+      );
+    }
+  }
   if (selected) {
-    const drawSelected = data.display.type === "draw";
+    const drawSelected = data.display.type === "draw" && !selected.waiting;
     const kind: SceneKind = drawSelected ? "draw" : data.display.type === "quiz" ? "quiz" : "other";
-    const look = resolveLiveStyle(data.liveStyle, { kind, moduleId: data.display.moduleId }, { draw: data.drawLook, quiz: data.quizConfig });
-    const lookStyle = liveStyleIsEmpty(look) ? undefined : (liveStyleCss(look, kind) as React.CSSProperties);
+    const target = lookTarget(data);
+    const look = resolveLiveStyle(data.liveStyle, { kind, ...target }, { draw: data.drawLook, quiz: data.quizConfig });
     // 제목은 비우면 장면의 기본 제목이다(퀴즈 시작 화면은 퀴즈 메뉴 이름).
     // 꾸미기 제목은 이름표 같은 장면(럭키드로우, 퀴즈 시작)의 제목만 바꾼다. 질문·투표·공지처럼 제목이 곧 내용인 장면은
     // 그 글을 그대로 두고, 꾸미기 제목은 그 위에 따로 한 줄로 보인다.
-    const retitle = Boolean(look.title) && (drawSelected || selected.key === "quiz-intro");
+    // 룰렛은 저마다 이름이 있으므로 그 룰렛에 적은 제목만 이름을 대신한다.
+    const own = target.moduleId ? data.liveStyle?.programs[target.moduleId] : undefined;
+    const retitle = Boolean(look.title) && (drawSelected || selected.key === "quiz-intro" || (data.display.type === "roulette" && Boolean(own?.title)));
     if (retitle) selected = { ...selected, title: look.title };
+    // 이 이벤트에만 적은 안내는 화면에 늘 나오는 한 줄(「휴대폰에서 룰렛을 돌려 보세요」)을 대신한다. 행사 전체의 안내는 그 위에 한 줄로 더해진다.
+    const words = selected.waiting ? own?.guide : "";
+    if (words) selected = { ...selected, body: <WaitingLine>{words}</WaitingLine> };
     const kicker = look.title && !retitle ? look.title : "";
+    const wheel = selected.wheel;
+    const names = wheel ? stageNames(wheel) : null;
+    const notice = drawSelected ? drawKeys.notice || press?.notice : wheel ? press?.notice : "";
     return (
-      <section className={`display-board ${drawSelected ? drawStyles.cinematicBoard : stageStyles.dark}`} style={lookStyle} data-cell-shape={look.cellShape || undefined} aria-live="off" data-surface={readOnly ? "display" : undefined}>
+      <section className={`display-board ${drawSelected ? drawStyles.cinematicBoard : stageStyles.dark}`} {...lookProps(look, kind)} aria-live="off" data-surface={readOnly ? "display" : undefined}>
         <header className="display-header">
           {look.logo ? <LiveLogo src={look.logo} /> : !drawSelected ? <span className="display-brand">EVENTOUCH</span> : null}
           {stale ? <StaleNotice since={staleLine}>연결 확인 중 · 마지막 화면입니다</StaleNotice> : null}
           <p className="display-date">{dateLabel}</p>
         </header>
         <div
-          className={`display-content ${drawSelected ? drawStyles.cinematicContent : ""}`}
-          data-join={selected.join && !drawSelected ? "true" : undefined}
+          className={`display-content ${drawSelected ? drawStyles.cinematicContent : wheel ? wheelStyles.scene : ""}`}
+          data-wheel={wheel ? (names ? "true" : "list") : undefined}
+          data-join={selected.join && !drawSelected && !wheel ? "true" : undefined}
           data-quiz={selected.quiz?.scale}
           data-poll={selected.poll?.scale}
           data-poll-short={selected.poll?.short ? "true" : undefined}
           data-notice={selected.notice ? "true" : undefined}
+          data-photos={selected.photos ? "true" : undefined}
           style={selected.poll ? ({ "--poll-rows": selected.poll.rows } as React.CSSProperties) : undefined}
         >
-          <h1>{data.name}</h1>
-          <article
-            className={`display-frame ${drawSelected ? drawStyles.cinematicFrame : ""}`}
-            key={selected.key}
-            data-quiz-state={selected.quiz?.state}
-          >
-            {kicker ? <p className={stageStyles.liveKicker} data-live-title="true">{kicker}</p> : null}
-            {selected.lead}
-            <h2 className={drawSelected ? drawStyles.cinematicHeading : undefined}>{selected.title}</h2>
-            {look.guide ? <p className={stageStyles.liveGuide} data-live-guide="true">{look.guide}</p> : null}
-            {selected.body}
-          </article>
-          {selected.join && !drawSelected ? <JoinCard slug={slug} publicBase={publicBase} purpose={selected.joinPurpose} /> : null}
+          <h1>{data.name}{selected.poll ? <span data-board-kind="true"> / 실시간 투표</span> : null}</h1>
+          {wheel ? (
+            <WheelScene
+              key={selected.key} wheel={wheel} names={names} title={selected.title} kicker={kicker} guide={own?.guide || look.guide} look={wheelLook(data.liveStyle, data.display.rouletteId)} ink={sceneInk(look, kind)}
+              play={press ?? (readOnly ? "picture" : null)} still={reduceMotion} clock={serverClock} slug={slug} publicBase={publicBase}
+            />
+          ) : (
+            <article
+              className={`display-frame ${drawSelected ? drawStyles.cinematicFrame : ""}`}
+              key={selected.key}
+              data-quiz-state={selected.quiz?.state}
+            >
+              {kicker ? <p className={stageStyles.liveKicker} data-live-title="true">{kicker}</p> : null}
+              {selected.lead}
+              <h2 className={drawSelected ? drawStyles.cinematicHeading : undefined}>{selected.title}</h2>
+              {look.guide && !words ? <p className={stageStyles.liveGuide} data-live-guide="true">{look.guide}</p> : null}
+              {selected.body}
+            </article>
+          )}
+          {selected.join && !drawSelected && !wheel ? <JoinCard slug={slug} publicBase={publicBase} purpose={selected.joinPurpose} /> : null}
         </div>
-        {drawSelected && drawKeys.notice ? <p className={drawStyles.keyNotice} role="status">{drawKeys.notice}</p> : null}
+        {notice ? <p className={drawStyles.keyNotice} role="status">{notice}</p> : null}
         {drawSelected
           ? data.venueName ? <footer className="display-footer"><span>{data.venueName}</span></footer> : null
           : data.venueName ? <footer className="display-footer"><span>{data.venueName}</span></footer> : null}
@@ -1292,22 +1479,13 @@ export default function DisplayBoard({
     );
   }
 
-  const frames: Array<{ key: string; title: string; body: React.ReactNode; notice?: boolean }> = [];
-  for (const notice of data.notices) {
-    // The board shows words only: formatting and pictures stay on phones.
-    const words = richPlainText(notice.body);
-    frames.push({
-      key: `notice-${notice.id}`,
-      title: notice.title,
-      notice: true,
-      body: <NoticeBody text={words} />,
-    });
-  }
+  // 아무것도 띄우지 않았을 때 도는 화면. 공지는 「화면에 띄우기」로 고른 것만 TV에 나온다: 휴대폰에만 올린 공지는 여기 없다.
+  const frames: Array<{ key: string; title: string; body: React.ReactNode }> = [];
   if (data.program.length) {
     const shownSessions = data.program.slice(0, 10);
     frames.push({
       key: "program",
-      title: "프로그램",
+      title: "시간표",
       body: (
         <ul style={{ "--rows": shownSessions.length } as React.CSSProperties}>
           {shownSessions.map((session) => {
@@ -1324,7 +1502,7 @@ export default function DisplayBoard({
           })}
           {data.program.length > shownSessions.length ? (
             <li className="program-item">
-              <span className="program-title">외 {data.program.length - shownSessions.length}개 프로그램</span>
+              <span className="program-title">외 {data.program.length - shownSessions.length}개 일정</span>
             </li>
           ) : null}
         </ul>
@@ -1345,7 +1523,7 @@ export default function DisplayBoard({
     // 대기 화면도 행사 전체 꾸미기(로고·색)를 따른다.
     const idleLook = resolveLiveStyle(data.liveStyle, { kind: "other", moduleId: null });
     return (
-      <section className={`display-board display-idle ${stageStyles.dark}`} style={liveStyleIsEmpty(idleLook) ? undefined : (liveStyleCss(idleLook, "other") as React.CSSProperties)} data-cell-shape={idleLook.cellShape || undefined}>
+      <section className={`display-board display-idle ${stageStyles.dark}`} {...lookProps(idleLook, "other")}>
         {idleLook.logo ? <LiveLogo src={idleLook.logo} /> : <p>EVENTOUCH</p>}
         <h1>{data.name}</h1>
         <p>{dateLabel}</p>
@@ -1358,13 +1536,13 @@ export default function DisplayBoard({
   const current = frames[frame % frames.length];
   const rotationLook = resolveLiveStyle(data.liveStyle, { kind: "other", moduleId: null });
   return (
-    <section className={`display-board ${stageStyles.dark}`} style={liveStyleIsEmpty(rotationLook) ? undefined : (liveStyleCss(rotationLook, "other") as React.CSSProperties)} data-cell-shape={rotationLook.cellShape || undefined} aria-live="off" data-surface={readOnly ? "display" : undefined}>
+    <section className={`display-board ${stageStyles.dark}`} {...lookProps(rotationLook, "other")} aria-live="off" data-surface={readOnly ? "display" : undefined}>
       <header className="display-header">
         {rotationLook.logo ? <LiveLogo src={rotationLook.logo} /> : <span className="display-brand">EVENTOUCH</span>}
         {stale ? <StaleNotice since={staleLine}>연결 확인 중 · 마지막 화면입니다</StaleNotice> : null}
         <p className="display-date">{dateLabel}</p>
       </header>
-      <div className="display-content" data-notice={current.notice ? "true" : undefined}>
+      <div className="display-content">
         <h1>{data.name}</h1>
         <article className="display-frame" key={current.key}>
           {rotationLook.title ? <p className={stageStyles.liveKicker} data-live-title="true">{rotationLook.title}</p> : null}

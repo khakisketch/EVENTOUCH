@@ -1,21 +1,31 @@
 "use client";
 
-import ProductButton from "../../ui/ProductButton";
 
-import { useEffect, useId, useLayoutEffect, useRef, useSyncExternalStore } from "react";
-import type { ReactNode, RefObject } from "react";
+import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import type { MouseEvent, ReactNode, RefObject } from "react";
+import { BackIcon, XIcon } from "./ConsoleIcons";
 import styles from "./console-ui.module.css";
 
+/**
+ * 작업 중인 조직이 바뀌어 화면이 잠겼는지. 열려 있던 창이 그 안내와 되돌리는 버튼을 덮지 않도록 잠긴 동안에는 감추고,
+ * 풀리면 쓰던 그대로 다시 보인다.
+ */
+export const DialogsHeldContext = createContext(false);
+
 type ConsoleDialogProps = {
-  /** A node is allowed so a short heading can carry a visually hidden qualifier (the drawer's person name). */
+  /** A node is allowed so a short heading can carry a visually hidden qualifier (the participant's name). */
   title: ReactNode;
   /**
-   * "inspector": a nonmodal side panel on wide screens; the same content is
-   * modal on phones. "drawer": always modal (focus trap, scrim), a right-edge
-   * panel on wide screens and a bottom sheet on phones. "stage": a full-view
-   * modal on a dark scrim for previews (the whole screen on phones).
+   * Every window is a centred popup (owner 2026-12-28: no side panels).
+   * Without this the window is the ordinary one: title, ✕ and buttons stay
+   * while the body scrolls, in one width (`wide` for a preview or a table
+   * beside the form).
+   * "stage": a full-view modal on a dark scrim for previews (the whole screen
+   * on phones). "steps": the one-question popup (StepDialog), which draws its
+   * own heading with `titleId` and keeps one size while its questions change;
+   * the whole screen on phones.
    */
-  presentation?: "modal" | "inspector" | "drawer" | "stage";
+  presentation?: "stage" | "steps";
   /** A confirmation that interrupts to ask before a destructive command (ConsoleConfirm) is an alertdialog. */
   alert?: boolean;
   titleId?: string;
@@ -23,6 +33,8 @@ type ConsoleDialogProps = {
   /** Stable id for the description wrapper; defaults to `${headingId}-description`. */
   descriptionId?: string;
   onClose: () => void;
+  /** 앞에서 하나를 묻고 이어서 뜬 보통 창: 제목 앞의 ‹로 그 질문으로 돌아간다. */
+  onBack?: () => void;
   /** While busy, Escape and backdrop clicks do not close the dialog. */
   busy?: boolean;
   /**
@@ -35,20 +47,25 @@ type ConsoleDialogProps = {
    */
   canClose?: () => boolean;
   initialFocusRef?: RefObject<HTMLElement | null>;
+  /** What this window shows now (the question of a StepDialog). When it changes, the second half of a double press is dropped. */
+  shows?: string;
   children: ReactNode;
   footer?: ReactNode;
   wide?: boolean;
-  /**
-   * Opt-in sticky chrome for long forms (event create/duplicate). When true
-   * the title row (with an explicit header close using the same
-   * busy/canClose gate as Escape/backdrop) sticks to the top and the footer
-   * sticks to the bottom of the shared `.dialog` scroller via inline token
-   * styles. Default false keeps every existing caller byte-identical.
-   */
-  stickyChrome?: boolean;
-  /** Visible header-close label; defaults to "닫기". */
-  closeLabel?: string;
 };
+
+/**
+ * 잇달아 두 번 누른 것의 둘째 누름은 방금 열린 창이나 바뀐 질문을 보고 누른 것이 아니다: 보내기·지우기가 보이기도 전에 눌리거나
+ * 창이 열리자마자 닫히지 않게 버린다. 마우스는 몇 번째 누름인지 브라우저가 세어 주고(detail), 손가락은 세어 주지 않아 시간만 본다.
+ * 같은 질문에서도 버튼이 사라지면 다른 버튼이 그 자리로 온다(「1명 빼기」 → 「보내기」): 같은 자리를 잇달아 눌렀는데 처음과 다른 것이면 버린다.
+ */
+const SECOND_CLICK_MS = 500;
+const SECOND_TAP_MS = 350;
+/** 이 안이면 같은 자리다. 누르는 것끼리는 44px 넘게 떨어져 있다. */
+const SAME_PLACE_PX = 24;
+
+/** 눌린 것. 이름표(label)를 누르면 브라우저가 그 칸도 누르므로 둘을 하나로 본다. */
+const pressedOn = (target: Element): Element | null => target.closest("label")?.control ?? target.closest("button, a, input, select, textarea");
 
 const FOCUSABLE_SELECTOR =
   'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href], details > summary:first-of-type, [tabindex]:not([tabindex="-1"])';
@@ -69,17 +86,10 @@ function tabStops(dialog: HTMLElement): HTMLElement[] {
     .filter((item) => item.tabIndex >= 0 && !item.matches(":disabled") && !item.closest("[inert]") && isVisible(item));
 }
 
-function subscribeWideViewport(onChange: () => void) {
-  const media = window.matchMedia("(min-width: 1200px)");
-  media.addEventListener("change", onChange);
-  return () => media.removeEventListener("change", onChange);
-}
-function wideViewportSnapshot() { return window.matchMedia("(min-width: 1200px)").matches; }
-
 /**
  * Module-level modal stack: every mounted modal dialog registers here and
  * only the topmost entry owns the shared Escape/Tab listener and the body
- * scroll lock. Docked inspector panels are nonmodal and never join.
+ * scroll lock.
  */
 type ModalStackEntry = {
   dialog: HTMLDivElement | null;
@@ -94,8 +104,20 @@ type ModalStackEntry = {
    * so the survivor can restore it when its own return target is gone.
    */
   inheritedFocus: HTMLElement | null;
+  /** Paint level above the shared backdrop's own z-index; 0 for the outermost dialog. */
+  level: number;
 };
+// `.dialog-backdrop` in globals.css.
+const BACKDROP_Z_INDEX = 60;
 const modalDialogStack: ModalStackEntry[] = [];
+
+/** 창을 연 단추. 창이 떠 있는 동안 새로 그려졌으면(화면 폭이 바뀌어 단추가 사라졌다 돌아온 때) 같은 id의 단추로 돌아간다. */
+function stillThere(opener: HTMLElement | null | undefined): HTMLElement | null {
+  if (!opener) return null;
+  return opener.isConnected ? opener : opener.id ? document.getElementById(opener.id) : null;
+}
+/** 열려 있는 「하나씩 묻기」 창의 수. 다음 질문이 다른 컴포넌트여도 같은 창이 이어지는 것처럼 보이게 한다. */
+let openStepDialogs = 0;
 
 function isModalStackTop(entry: ModalStackEntry): boolean {
   return modalDialogStack.length > 0 && modalDialogStack[modalDialogStack.length - 1] === entry;
@@ -118,25 +140,33 @@ function isModalStackTop(entry: ModalStackEntry): boolean {
  */
 export default function ConsoleDialog({
   title,
-  presentation = "modal",
+  presentation,
   alert = false,
   titleId,
   description,
   descriptionId,
   onClose,
+  onBack,
   busy = false,
   canClose,
   initialFocusRef,
+  shows,
   children,
   footer,
   wide = false,
-  stickyChrome = false,
-  closeLabel = "닫기",
 }: ConsoleDialogProps) {
-  const wideViewport = useSyncExternalStore(subscribeWideViewport, wideViewportSnapshot, () => false);
-  const docked = presentation === "inspector" && wideViewport;
-  const drawer = presentation === "drawer";
   const stage = presentation === "stage";
+  const steps = presentation === "steps";
+  /** 제목 줄(오른쪽 위 ✕)과 아래 단추 줄이 늘 보이는 보통 창. */
+  const framed = !stage && !steps;
+  // 앞 질문의 창이 아직 떠 있을 때 그려지면 새로 뜨는 움직임을 다시 보이지 않는다(질문마다 배경이 깜박이지 않게).
+  const inSteps = steps || onBack !== undefined;
+  const [continued] = useState(() => inSteps && openStepDialogs > 0);
+  useLayoutEffect(() => {
+    if (!inSteps) return;
+    openStepDialogs += 1;
+    return () => { openStepDialogs -= 1; };
+  }, [inSteps]);
   const fallbackId = useId();
   const headingId = titleId ?? `console-dialog-${fallbackId}`;
   const descriptionElementId = descriptionId ?? `${headingId}-description`;
@@ -149,10 +179,11 @@ export default function ConsoleDialog({
   canCloseRef.current = canClose;
   const initialFocusRefHolder = useRef(initialFocusRef);
   initialFocusRefHolder.current = initialFocusRef;
+  const held = useContext(DialogsHeldContext);
+  const heldRef = useRef(held);
+  heldRef.current = held;
 
-  // Stack registration for the modal presentations: only the topmost modal
-  // dialog answers Escape, Tab and backdrop. Docked inspectors are nonmodal
-  // and never join, so their ref stays null and the gate below passes.
+  // Stack registration: only the topmost dialog answers Escape, Tab and backdrop.
   const stackEntryRef = useRef<ModalStackEntry | null>(null);
 
   function requestClose() {
@@ -166,6 +197,20 @@ export default function ConsoleDialog({
   }
   const requestCloseRef = useRef(requestClose);
   requestCloseRef.current = requestClose;
+
+  const drawnAt = useRef(0);
+  const pressed = useRef<{ at: number; x: number; y: number; on: Element | null }>({ at: -Infinity, x: 0, y: 0, on: null });
+  const tapping = useRef(false);
+  useLayoutEffect(() => { drawnAt.current = performance.now(); }, [shows]);
+  function dropSecondPress(event: MouseEvent<HTMLDivElement>) {
+    // 자판으로 누른 것은 detail이 0이다: 새 질문에서 초점이 옮겨 가 있어 버릴 것이 없다.
+    const limit = event.detail > 1 ? SECOND_CLICK_MS : event.detail === 1 && tapping.current ? SECOND_TAP_MS : 0;
+    const now = performance.now(), before = pressed.current, on = pressedOn(event.target as Element);
+    const slid = now - before.at < limit && on !== before.on && Math.hypot(event.clientX - before.x, event.clientY - before.y) < SAME_PLACE_PX;
+    if (now - drawnAt.current >= limit && !slid) { pressed.current = { at: now, x: event.clientX, y: event.clientY, on }; return; }
+    event.preventDefault();
+    event.stopPropagation();
+  }
 
   // The shared shell keeps the literal role="dialog" that the source contracts pin; a confirmation
   // promotes itself to alertdialog before paint.
@@ -186,32 +231,14 @@ export default function ConsoleDialog({
         !requested.matches(":disabled")
           ? requested
           : null;
-      const initialTarget = usableRequested ?? (dialog ? tabStops(dialog)[0] ?? dialog : null);
+      const stops = dialog ? tabStops(dialog) : [];
+      const initialTarget = usableRequested ?? stops.find((item) => !item.hasAttribute("data-dialog-close")) ?? stops[0] ?? dialog;
       if (initialTarget && isVisible(initialTarget)) {
         initialTarget.focus();
       } else {
         dialog?.focus();
       }
     };
-
-    if (docked) {
-      // A docked inspector is nonmodal: no scroll lock, no stack entry, no Tab trap.
-      // It takes focus when it opens and answers Escape only while focus is inside it.
-      stackEntryRef.current = null;
-      focusInitial();
-      const onDockedKeyDown = (event: KeyboardEvent) => {
-        if (event.key !== "Escape" || modalDialogStack.length > 0 || !dialog?.contains(document.activeElement)) return;
-        event.preventDefault();
-        requestCloseRef.current();
-      };
-      document.addEventListener("keydown", onDockedKeyDown);
-      return () => {
-        document.removeEventListener("keydown", onDockedKeyDown);
-        if (previouslyFocused && previouslyFocused.isConnected && (dialog?.contains(document.activeElement) || document.activeElement === document.body)) {
-          previouslyFocused.focus();
-        }
-      };
-    }
 
     // Register on the modal stack before locking: only the topmost dialog
     // owns the shared Escape/Tab listener, and the body stays locked while
@@ -223,7 +250,11 @@ export default function ConsoleDialog({
       dialog,
       restoreOverflow: modalDialogStack.length === 0 ? document.body.style.overflow : null,
       inheritedFocus: null,
+      level: modalDialogStack.length === 0 ? 0 : modalDialogStack[modalDialogStack.length - 1].level + 1,
     };
+    // Backdrops share one z-index, so a confirmation rendered earlier in the page than the sheet that
+    // asked for it would open behind that sheet: the dialog opened last always paints on top.
+    if (entry.level > 0 && dialog?.parentElement) dialog.parentElement.style.zIndex = String(BACKDROP_Z_INDEX + entry.level);
     // A modal inside a closed <details> is invisible and has no tab stops, yet it locks the page.
     // Callers must mount it outside any collapsible container.
     if (process.env.NODE_ENV !== "production" && dialog?.closest("details:not([open])")) {
@@ -237,8 +268,8 @@ export default function ConsoleDialog({
 
     const onKeyDown = (event: KeyboardEvent) => {
       // A covered dialog never answers Escape or Tab while another modal
-      // dialog is above it.
-      if (!isModalStackTop(entry)) return;
+      // dialog is above it, and a held one leaves the keyboard to the page.
+      if (heldRef.current || !isModalStackTop(entry)) return;
       if (event.key === "Escape") {
         event.preventDefault();
         requestCloseRef.current();
@@ -294,81 +325,52 @@ export default function ConsoleDialog({
       // unmount; a dialog removed from underneath leaves focus with the
       // dialog above it instead of yanking it back to the page behind.
       if (index === modalDialogStack.length) {
-        const target = previouslyFocused && previouslyFocused.isConnected ? previouslyFocused : entry.inheritedFocus;
-        if (target && target.isConnected) target.focus();
+        (stillThere(previouslyFocused) ?? stillThere(entry.inheritedFocus))?.focus();
       }
     };
-  }, [docked]);
+  }, []);
+
+  // 감춘 동안에는 뒤 화면을 굴리고 누를 수 있어야 한다. 다시 보일 때 맨 위 창이 초점을 돌려받는다.
+  useEffect(() => {
+    if (!held) return;
+    document.body.style.overflow = modalDialogStack[0]?.restoreOverflow ?? "";
+    return () => {
+      if (!modalDialogStack.length) return;
+      document.body.style.overflow = "hidden";
+      if (stackEntryRef.current && isModalStackTop(stackEntryRef.current)) dialogRef.current?.focus();
+    };
+  }, [held]);
 
   return (
     <div
-      className={docked ? styles.inspectorHost : drawer ? `dialog-backdrop ${styles.drawerBackdrop}` : stage ? `dialog-backdrop ${styles.stageBackdrop}` : "dialog-backdrop"}
+      hidden={held}
+      className={stage ? `dialog-backdrop ${styles.stageBackdrop}` : steps ? `dialog-backdrop ${styles.stepsBackdrop}` : `dialog-backdrop ${styles.framedBackdrop}`}
+      data-continued={continued || undefined}
+      onPointerDownCapture={(event) => { tapping.current = event.pointerType === "touch"; }}
+      onClickCapture={dropSecondPress}
       onClick={(event) => {
-        if (!docked && event.target === event.currentTarget) requestClose();
+        if (event.target === event.currentTarget) requestClose();
       }}
     >
       <div
         ref={dialogRef}
-        className={docked ? styles.inspectorPanel : drawer ? `dialog ${styles.drawerPanel}` : stage ? `dialog ${styles.stagePanel}` : wide ? `dialog ${styles.dialogWide}` : "dialog"}
-        data-framed={drawer && !stickyChrome ? true : undefined}
+        className={["dialog", stage ? styles.stagePanel : steps ? styles.stepsPanel : styles.framedPanel, steps && wide ? styles.stepsWide : "", framed && wide ? styles.dialogWide : ""].filter(Boolean).join(" ")}
         role="dialog"
-        aria-modal={docked ? undefined : true}
+        aria-modal={true}
         aria-labelledby={headingId}
-        aria-describedby={description ? descriptionElementId : undefined}
+        aria-describedby={description || (steps && descriptionId) ? descriptionElementId : undefined}
         tabIndex={-1}
       >
-        {stickyChrome ? (
-          <div
-            style={{
-              position: "sticky",
-              top: "calc(var(--s5) * -1)",
-              zIndex: 2,
-              margin: "calc(var(--s5) * -1) calc(var(--s5) * -1) 0",
-              padding: "var(--s5) clamp(var(--s3), 4vw, var(--s5)) var(--s3)",
-              background: "var(--paper)",
-              borderBottom: "1px solid var(--line)",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              gap: "var(--s3)",
-            }}
-          >
-            <h2 id={headingId} style={{ margin: 0 }}>{title}</h2>
-            <ProductButton
-              type="button"
-              className="button button-secondary"
-              style={{ flex: "none" }}
-              onClick={() => requestClose()}
-              disabled={busy}
-            >
-              {closeLabel}
-            </ProductButton>
+        {framed ? (
+          <div className={styles.dialogTop}>
+            {onBack ? <button type="button" className={`${styles.dialogClose} ${styles.dialogBack}`} aria-label="이전 질문" onClick={onBack} disabled={busy}><BackIcon /></button> : null}
+            <h2 id={headingId}>{title}</h2>
+            <button type="button" className={styles.dialogClose} aria-label="닫기" data-dialog-close="" onClick={() => requestClose()} disabled={busy}><XIcon /></button>
           </div>
-        ) : (
-          <h2 id={headingId}>{title}</h2>
-        )}
+        ) : steps ? null : <h2 id={headingId}>{title}</h2>}
         {description ? <div className={styles.dialogDescription} id={descriptionElementId}>{description}</div> : null}
         {children}
-        {footer ? (
-          stickyChrome ? (
-            <div
-              className="dialog-actions"
-              style={{
-                position: "sticky",
-                bottom: "calc(var(--s5) * -1)",
-                zIndex: 2,
-                margin: "0 calc(var(--s5) * -1) calc(var(--s5) * -1)",
-                padding: "var(--s3) clamp(var(--s3), 4vw, var(--s5)) var(--s5)",
-                background: "var(--paper)",
-                borderTop: "1px solid var(--line)",
-              }}
-            >
-              {footer}
-            </div>
-          ) : (
-            <div className="dialog-actions">{footer}</div>
-          )
-        ) : null}
+        {footer ? <div className="dialog-actions">{footer}</div> : null}
       </div>
     </div>
   );

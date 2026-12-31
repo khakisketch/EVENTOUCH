@@ -81,7 +81,6 @@ test('dropdown is a plain nav disclosure reusing the existing link gates', () =>
   assert.doesNotMatch(source, /createPortal\(\s*<nav/u);
   assert.match(source, /renderEventsLink\("workspace-events-link-global", true\)/u);
   assert.match(source, /renderOrgList\("workspace-events-link-global", "workspace-clients-link-global", "workspace-team-link-global"\)/u);
-  assert.match(source, /\{renderRailOpenLinks\(\)\}\s*<\/nav>/u, 'event screens close the drawer with the two new-tab links');
   // Rail C1 (2026-12-01): the phone's first item is 행사 as on the desktop; every label comes from the registry.
   // V3.3: on an event screen the first row is 「← 전체 행사」; on organization screens it is 행사 in the list.
   assert.match(source, /const label = back \? "전체 행사" : CONSOLE_PAGES\.events\.label;/u);
@@ -115,11 +114,12 @@ test('menu closes on arrival, never on click, so a guard cancel keeps state', ()
     source.indexOf('function renderEventsLink'),
     source.indexOf('function renderClientsLink')
   );
-  // W38: renderRailOpenLinks sits in this range and holds one button (대형 화면 drawer), not a navigation link.
   const clientsRenderer = source.slice(
     source.indexOf('function renderClientsLink'),
     source.indexOf('function renderEventBranch')
-  ).replace(source.slice(source.indexOf('function renderRailOpenLinks'), source.indexOf('function pageHref')), '');
+  )
+    // 2026-12-21 owner: 메뉴에 모든 기능을 여닫기로 — the section header is a button whose onClick only toggles open/closed (no navigation); the links stay plain.
+    .replace(source.slice(source.indexOf('function renderSections'), source.indexOf('const searchingMenu')), '');
   assert.doesNotMatch(eventsRenderer, /onClick/u);
   assert.doesNotMatch(clientsRenderer, /onClick/u);
 });
@@ -127,27 +127,31 @@ test('menu closes on arrival, never on click, so a guard cancel keeps state', ()
 test('event menu searches operator terms inside the existing visible page list', () => {
   const { EVENT_RAIL_PAGE_IDS, matchesEventMenu } = require('../apps/web/app/console/console-navigation.ts');
   const matches = (query) => EVENT_RAIL_PAGE_IDS.filter(id => matchesEventMenu(id, query));
-  // v1.2 (2026-12-17): the menu is the proposal's rows, so a work word finds every row that holds it (문자 → the three 알림 메시지 rows).
-  assert.deepEqual(matches('문자'), ['messageTemplates', 'messages', 'messageScheduled']);
+  // v1.2 (2026-12-17): the menu is the proposal's rows, so a work word finds every row that holds it.
+  assert.deepEqual(matches('문자'), ['messages', 'messageTemplates']); // 2026-12-30 owner: 보내기 is a popup of 보낸 내역
   assert.deepEqual(matches('체크인'), ['operations']);
-  // 참가자 화면 work (안내 QR, 디자인) lives under the 행사 페이지 row (attendeePage); the 공지사항 row also answers to the words 참가자 화면.
-  assert.deepEqual(matches('안내 qr'), ['attendeePage']);
-  assert.deepEqual(matches('참가자 화면'), ['content', 'attendeePage']);
-  assert.deepEqual(matches('운영 현황'), ['overview']);
+  // 2026-12-28 owner: 참가자 화면 is no menu; its work is inside 행사 설정, and the QR guide is printed from 입장·퇴장.
+  assert.deepEqual(matches('안내 qr'), ['operations']);
+  assert.deepEqual(matches('참가자 화면'), ['settings']);
+  // 2026-12-21 owner: 메뉴를 codex 시안 8개로 — 입장·퇴장 현황 also answers to 운영 현황 (its words 행사 운영 + 현황).
+  assert.deepEqual(matches('운영 현황'), ['overview', 'operations']);
   assert.deepEqual(matches('출입 관리'), ['operations']);
-  // 참여 프로그램 is no row any more: its word finds the seven program-kind rows.
-  assert.deepEqual(matches('참여 프로그램'), ['programsDraw', 'programsPoll', 'programsQuiz', 'programsQa', 'programsSurvey', 'programsPhoto', 'programsBoard']);
+  // 참여 프로그램 is no row any more: its word finds 라이브 이벤트 현황 (2026-12-22 owner 2차: one screen) and the photo/board rows.
+  assert.deepEqual(matches('참여 프로그램'), ['liveBoard']);
+  for (const old of ['대형 화면', '독립 스크린']) assert.deepEqual(matches(old), ['liveBoard'], `${old} still finds where screens are now`);
+  assert.deepEqual(matches('행사 마감'), ['reports']);
   assert.deepEqual(matches('없는 메뉴 예시'), []);
-  assert.match(shell(), /isPageVisible\(id\) && matchesEventMenu\(id, query\)/u);
+  assert.match(shell(), /items: group\.items\.filter\(\(id\) => matchesEventMenu\(id, query\)\)/u, 'only rows the account may see are searched');
 });
 
 test('event menu finds intake and application-field destinations by the names operators see', () => {
-  // V3.3 (2026-12-02): 참가 접수 → 참가자 › 참가 접수, 신청 항목·신청 양식 → 행사 페이지 › 신청 양식. Neither is a 행사 설정 section any more.
-  // v1.2 (2026-12-17): both are one row, 참가자 양식 설정 (form); 참가 접수 is its second tab and is reached from that row's search.
+  // 2026-12-28 owner: 신청 받기와 신청 질문은 「양식 설정」 한 화면이다. 옛 이름으로 찾아도 그 메뉴가 나온다.
   const { eventMenuShortcuts, matchesEventMenu } = require('../apps/web/app/console/console-navigation.ts');
   const search = (parent, query) => eventMenuShortcuts(parent, 'demo event', query).map(({ label, href, pageId }) => [label, href, pageId]);
-  const registration = [['참가 접수', '/console/events/demo%20event/participants/registration', 'participantRegistration']];
-  for (const query of ['참가 접수', '접수 정책', '접수 마감', '접수 열기', '정원', '승인 방식']) assert.deepEqual(search('form', query), registration, `form finds ${query}`);
+  for (const query of ['참가 접수', '접수 정책', '접수 마감', '접수 열기', '정원', '승인 방식', '문의처']) {
+    assert.equal(matchesEventMenu('form', query), true, `양식 설정 finds ${query}`);
+    assert.deepEqual(search('form', query), [], 'the row itself, not a second entry under it');
+  }
   assert.deepEqual(search('participants', '참가 접수'), [], 'the roster does not offer the intake tab');
   // The row itself answers to the form words (it is the row, not a shortcut under another one).
   for (const query of ['신청 항목 편집', '신청 양식', '동의 문구']) assert.equal(matchesEventMenu('form', query), true, `참가자 양식 설정 finds ${query}`);
@@ -164,8 +168,9 @@ test('event menu finds intake and application-field destinations by the names op
     assert.equal(matchesEventMenu('overview', query), true, `${query} finds 개요`);
     assert.equal(matchesEventMenu('settings', query), false, `${query} does not lead to 행사 설정`);
   }
-  assert.deepEqual(search('settings', '운영 기능'), [['운영 기능', '/console/events/demo%20event/settings#settings-features', undefined]]);
-  assert.equal(matchesEventMenu('settings', '운영 기능'), true, 'the settings page itself matches 사용 기능');
+  // 2026-12-28 owner: 「사용할 기능」은 없다. 행사 설정 안의 화면들은 이름으로 바로 간다.
+  assert.equal(matchesEventMenu('settings', '운영 기능'), false);
+  assert.deepEqual(search('settings', '공지사항'), [['공지사항', '/console/events/demo%20event/content', 'content']]);
   assert.equal(matchesEventMenu('settings', '접수'), false, 'the settings row no longer answers to intake words');
   assert.deepEqual(eventMenuShortcuts('participants', undefined, '참가 접수'), []);
 });
@@ -256,12 +261,12 @@ test('event map carries its own section label in the phone menu', () => {
   assert.match(source, /현재 행사/u);
 });
 
-test('the phone menu keeps 행사 (or the organization list) on top and the new-tab links at the bottom around one scrolling middle', () => {
+test('the phone menu keeps 행사 (or the organization list) on top above one scrolling middle', () => {
   const source = shell();
   const menu = source.slice(source.indexOf('id="console-global-menu"'), source.indexOf('</nav>', source.indexOf('id="console-global-menu"')));
-  const order = ['renderEventsLink(', 'className="console-menu-scroll"', 'renderMobileEventMenu()', 'console-menu-more-button', '{renderRailOpenLinks()}'].map((part) => menu.indexOf(part));
+  const order = ['renderEventsLink(', 'className="console-menu-scroll"', 'renderMobileEventMenu()', 'console-menu-more-button'].map((part) => menu.indexOf(part));
   assert.ok(order.every((at, index) => at > (index ? order[index - 1] : -1)), `order ${order}`);
-  assert.ok(menu.indexOf('console-menu-more-button') < menu.indexOf('</div>\n              {renderRailOpenLinks()}'), 'the 더 보기 cue stays inside the scrolling middle');
+  assert.ok(menu.indexOf('console-menu-more-button') < menu.lastIndexOf('</div>'), 'the 더 보기 cue stays inside the scrolling middle');
   const event = source.slice(source.indexOf('function renderMobileEventMenu'), source.indexOf('function renderEventBranch'));
   const parts = ['variant="drawer"', 'renderEventCard()', '<EventMenuSearch', 'id="mobile-event-menu-results"', '<RailIcon />', '{railLabel(pageId)}'].map((part) => event.indexOf(part));
   assert.ok(parts.every((at, index) => at > (index ? parts[index - 1] : -1)), `card, search, then icon and name rows ${parts}`);
@@ -272,7 +277,6 @@ test('the phone menu keeps 행사 (or the organization list) on top and the new-
   assert.match(css, /\.console-menu-subitem\s*\{[^}]*min-height:\s*46px/su);
   assert.match(css, /\.console-menu-scroll:empty\s*\{\s*display:\s*none/su, 'screens without an event show no empty middle');
   assert.match(css, /\.console-global-menu \.console-rail-org\s*\{[^}]*display:\s*grid;[^}]*flex:\s*none;[^}]*gap:\s*0;/su, 'organization screens: one vertical list');
-  assert.match(css, /\.console-global-menu \.console-rail-foot\s*\{[^}]*flex:\s*none;[^}]*border-top:\s*1px solid var\(--line\)/su, 'event screens: the new-tab links under a hairline');
 });
 
 test('bottom-bar styles are gone; ordinary bottom spacing stays', () => {

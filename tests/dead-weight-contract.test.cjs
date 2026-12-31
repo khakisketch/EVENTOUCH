@@ -32,24 +32,6 @@ test('retired-manual-browser-snippets-stay-gone', () => {
   }
 });
 
-test('event-overview-keeps-live-metrics-drops-dead-chip-kit', () => {
-  const css = read('apps/web/app/console/events/[id]/event-overview.module.css');
-  for (const name of [
-    'metricSection', 'metricTrend', 'statusChip', 'actionChip', 'metricRow', 'metricItem',
-  ]) {
-    assert.doesNotMatch(css, new RegExp(`\\.${name}[\\s.{:]`, 'u'), `.${name} stays removed`);
-  }
-  assert.doesNotMatch(css, /\.metricCard\.primary\s*\{/u, '.metricCard.primary stays removed');
-  // Reopened 2026-11-20 (디자인 시스템 적용): the unreachable metric-card grid was removed with its CSS;
-  // only the label used by the finished summary stays.
-  const view = read('apps/web/app/console/events/[id]/EventOverview.tsx');
-  assert.match(view, /styles\.metricLabel/u, 'EventOverview still renders metricLabel');
-  for (const name of ['metricCard', 'metricGrid', 'metricValue', 'metricDetail']) {
-    assert.doesNotMatch(view, new RegExp(`styles\\.${name}`, 'u'), `EventOverview no longer renders ${name}`);
-    assert.doesNotMatch(css, new RegExp(`\\.${name}[\\s.{:]`, 'u'), `.${name} stays removed`);
-  }
-});
-
 test('participant-list-keeps-roster-drops-dead-toolbar-dialog-kit', () => {
   const css = read('apps/web/app/console/events/[id]/participants/participants.module.css');
   for (const name of [
@@ -61,9 +43,6 @@ test('participant-list-keeps-roster-drops-dead-toolbar-dialog-kit', () => {
   }
   assert.doesNotMatch(css, /^\.dialog\s*\{/mu, 'module .dialog stays removed (the global .dialog owns dialogs)');
   const list = read('apps/web/app/console/events/[id]/participants/ParticipantList.tsx');
-  for (const name of ['participantList', 'participantRow', 'rosterHead']) {
-    assert.match(list, new RegExp(`styles\\.${name}`, 'u'), `ParticipantList still renders ${name}`);
-  }
   // Reopened 2026-11-20 (디자인 시스템 적용): the empty states are the shared ConsoleEmptyState.
   assert.match(list, /<ConsoleEmptyState/u, 'ParticipantList renders the shared empty state');
   assert.doesNotMatch(list, /styles\.emptyState/u, 'the local emptyState box is gone');
@@ -77,7 +56,8 @@ test('draws-drops-foreign-module-copies-programs-drops-dead-selector', () => {
   const programsView = read('apps/web/app/console/events/[id]/programs/ProgramsWorkspace.tsx');
   assert.doesNotMatch(programsView, /styles\.moduleTop/u, 'the programs ledger row replaced moduleTop');
   assert.match(programsView, /styles\.moduleSummary/u, 'ProgramsWorkspace renders the ledger summary row');
-  assert.match(programsView, /styles\.photoArchiveTools/u, 'ProgramsWorkspace still renders photoArchiveTools');
+  // The photo list (and its archive tools) moved to PhotoGrid.tsx with the 시안 05 grid.
+  assert.match(read('apps/web/app/console/events/[id]/programs/PhotoGrid.tsx'), /styles\.photoArchiveTools/u, 'the photo grid still renders photoArchiveTools');
   const programs = read('apps/web/app/console/events/[id]/programs/programs.module.css');
   assert.doesNotMatch(programs, /\.actions\s+\.button/u, 'programs .actions selector stays removed');
   // Reopened 2026-11-20 (shared gaps): the per-screen `:global(.product-action) { min-height: 44px }` repeats were no-ops (the shared

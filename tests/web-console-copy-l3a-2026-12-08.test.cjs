@@ -1,8 +1,6 @@
 'use strict';
 
-// L3a (2026-12-08, 콘솔 용어·설정 정합): the console names screens by the menu names it really has
-// (v1.2, 2026-12-17: the names are now the proposal's menu rows, read from the menu module: 체크In/Out 펄스, 라이브 이벤트 rows, 부스 이용 인증형, 참가자 현황), 네임택 is 명찰, and the 행사 설정 gaps (B6, C-19, C-11) hold.
-// Addresses, commands and permissions are untouched; this only fixes wording and the two small states.
+// 콘솔이 화면에 적는 말: 메뉴와 화면 이름은 하나씩만 쓰고, 없어진 이름은 다시 나오지 않는다.
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -13,51 +11,44 @@ const root = path.resolve(__dirname, '..');
 const app = (rel) => fs.readFileSync(path.join(root, 'apps/web/app', rel), 'utf8');
 const nav = require('../apps/web/app/console/console-navigation.ts');
 const EVENT = 'console/events/[id]/';
+const { createRequire } = require('node:module');
+const ts = createRequire(path.join(root, 'apps/web/package.json'))('typescript');
 
-test('B1: 현장 관리 is gone from the console screens it named; 체크In/Out 펄스 and the menu rows replace it', () => {
-  for (const file of [
-    EVENT + 'EventOverview.tsx', EVENT + 'settings/SettingsWorkspace.tsx', EVENT + 'participants/ParticipantList.tsx',
-    EVENT + 'participants/OnsiteEntry.tsx', EVENT + 'operations/EntryHome.tsx', EVENT + 'operations/OperationsWorkspace.tsx', 'console/team/TeamWorkspace.tsx',
-  ]) {
-    const source = app(file).split('\n').filter((line) => !/^\s*(\/\/|\*|\/\*)/u.test(line)).join('\n');
-    assert.doesNotMatch(source, /현장 관리/u, `${file} no longer shows 현장 관리`);
-  }
-  // v1.2 (2026-12-17): 접수·입장 is the menu row 체크In/Out 펄스; 행사 운영 › 부스 is 모바일 인터렉션 › 부스 이용 인증형 · 스탭 인증형.
-  const desk = nav.railLabel('operations');
-  assert.equal(desk, '체크In/Out 펄스');
-  assert.match(app(EVENT + 'EventOverview.tsx'), new RegExp(`>${desk} 열기</Link>`, 'u'));
-  assert.match(app(EVENT + 'settings/SettingsWorkspace.tsx'), new RegExp(`부스 인증은 모바일 인터렉션의 ${nav.railLabel('booths')}·${nav.railLabel('boothsStaff')}에서 설정해요`, 'u'));
-  assert.match(app('console/team/TeamWorkspace.tsx'), new RegExp(`행사별 ${desk} 설정에서 지정합니다`, 'u'));
+/** 화면에 나올 수 있는 글자: 따옴표 안의 글자와 태그 사이의 글자. 주석은 빠진다. */
+function shownWords(rel) {
+  const source = app(rel);
+  const tree = ts.createSourceFile(rel, source, ts.ScriptTarget.Latest, true, rel.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+  const words = [];
+  (function walk(node) {
+    if (ts.isImportDeclaration(node)) return;
+    if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) || ts.isJsxText(node) || ts.isTemplateHead(node) || ts.isTemplateMiddle(node) || ts.isTemplateTail(node)) {
+      if (/[가-힣]/u.test(node.text)) words.push({ text: node.text.replace(/\s+/gu, ' ').trim(), line: tree.getLineAndCharacterOfPosition(node.getStart(tree)).line + 1 });
+    }
+    ts.forEachChild(node, walk);
+  })(tree);
+  return words;
+}
+const filesIn = (dir) => fs.readdirSync(path.join(root, 'apps/web/app', dir), { withFileTypes: true }).flatMap((entry) => (entry.isDirectory() ? filesIn(`${dir}/${entry.name}`) : /\.tsx?$/u.test(entry.name) ? [`${dir}/${entry.name}`] : []));
+// 지금 메뉴에서 갈 수 있는 화면들. 옛 이벤트 화면(draws, live, programs, scenes)은 주소로만 열려 빠진다.
+const NEW_SCREENS = ['analysis', 'booths', 'close', 'form', 'home', 'live-board', 'messages', 'notices', 'operations', 'participants', 'photos', 'posts', 'reports', 'rewards', 'settings', 'to-screen'].flatMap((dir) => filesIn(EVENT + dir));
+
+test('없어진 화면과 이름은 콘솔 어디에도 다시 나오지 않는다', () => {
+  const gone = ['현장 관리', '운영 현황', '참여 프로그램', '네임택', '라이브 이벤트 현황', '부스·스탬프', '사용할 기능', '대형 화면 보기', '참가자 페이지 보기', '참가자 화면 보기', '게시 검토', '스탭 배정'];
+  const found = [...NEW_SCREENS, 'console/ConsoleShell.tsx', 'console/ConsoleHome.tsx', 'console/CreateEventDialog.tsx', 'console/team/TeamWorkspace.tsx']
+    .flatMap((file) => shownWords(file).flatMap(({ text, line }) => gone.filter((word) => text.includes(word)).map((word) => `${file}:${line} 「${word}」 ${text.slice(0, 60)}`)));
+  assert.deepEqual(found, []);
 });
 
-test('C-04: 참가자 현황 and the program rows replace 운영 현황 in the console copy; 참여 프로그램 stays only as the all-programs screen', () => {
-  const overview = app(EVENT + 'EventOverview.tsx');
-  assert.doesNotMatch(overview, /"[^"\n]*운영 현황[^"\n]*"|>[^<\n]*운영 현황[^<\n]*</u, 'no overview string says 운영 현황');
-  assert.match(app(EVENT + 'operations/OperationsWorkspace.tsx'), /이 화면은 볼 수 있지만 추가·변경·게시할 수 없습니다/u);
-  const settings = app(EVENT + 'settings/SettingsWorkspace.tsx');
-  // v1.2 (2026-12-17): 프로그램 became the 라이브 이벤트 group's rows; the hints name where a program runs.
-  assert.match(settings, /진행은 라이브 이벤트에서 해요/u);
-  assert.match(settings, new RegExp(`${nav.railLabel('overview')}으로 돌아가기`, 'u'));
-  assert.doesNotMatch(settings, /운영 현황으로 돌아가기|개요로 돌아가기/u);
-  assert.equal(nav.menuGroupOf('programsQuiz').label, '라이브 이벤트');
-  assert.equal(nav.CONSOLE_PAGES.programs.label, '참여 프로그램');
-});
-
-test('C-04 ③: the menu search finds each program row by its work word and still finds the old names 프로그램 · 참여 프로그램', () => {
-  // v1.2 (2026-12-17): the 프로그램 screen is split into one row per kind; the retired names stay search aliases for all of them.
-  assert.ok(nav.matchesEventMenu('programsDraw', '추첨'));
-  assert.ok(nav.matchesEventMenu('programsQuiz', '퀴즈'));
-  for (const pageId of ['programsDraw', 'programsPoll', 'programsQuiz', 'programsQa', 'programsSurvey']) {
-    assert.ok(nav.matchesEventMenu(pageId, '프로그램'), `${pageId} is found by 프로그램`);
-    assert.ok(nav.matchesEventMenu(pageId, '참여 프로그램'), `${pageId} is found by the retired name 참여 프로그램`);
-  }
-  // 참여 프로그램 전체 has no row: the dashboard row leads to it as a shortcut.
-  const lead = nav.eventMenuShortcuts('overview', 'demo event', '참여 프로그램').map(({ label, pageId }) => [label, pageId]);
-  assert.deepEqual(lead, [['참여 프로그램', 'programs']]);
+// 「경품 지급 데스크」는 참가자 휴대폰에 나오는 말이라 스태프도 같은 말로 안내한다.
+test('운영자가 읽는 말은 「출입구」다: 「데스크」는 참가자가 읽는 말과 승인받은 알림톡 문구에만 남는다', () => {
+  const allowed = [`${EVENT}messages/shared/message-model.ts`, `${EVENT}reports/`];
+  const found = [...NEW_SCREENS, ...filesIn('staff')].filter((file) => !allowed.some((prefix) => file.startsWith(prefix)))
+    .flatMap((file) => shownWords(file).filter(({ text }) => text.replaceAll('경품 지급 데스크', '').includes('데스크')).map(({ text, line }) => `${file}:${line} ${text.slice(0, 60)}`));
+  assert.deepEqual(found, []);
 });
 
 test('C-12: the roster prints a 명찰, and 네임택 still finds the roster in the menu search', () => {
-  assert.match(app(EVENT + 'participants/ParticipantList.tsx'), /<summary data-disclosure-indicator="">명찰 인쇄<\/summary>/u);
+  assert.match(app(EVENT + 'participants/ParticipantList.tsx'), />명찰 인쇄<\/ProductButton>/u);
   const nameTag = app('ui/NameTagPrint.tsx');
   assert.doesNotMatch(nameTag, /네임택/u);
   assert.match(nameTag, /명찰 미리보기/u);
@@ -65,34 +56,14 @@ test('C-12: the roster prints a 명찰, and 네임택 still finds the roster in 
   assert.ok(nav.matchesEventMenu('participants', '명찰'));
 });
 
-test('C-11: an archived event says why the attendee page cannot be opened; other stages keep the prepare-first reason', () => {
-  const shell = app('console/ConsoleShell.tsx');
-  assert.match(shell, /const reason = eventMeta\?\.stage === "ARCHIVED" \? "보관된 행사의 참가자 페이지는 열 수 없습니다\." : "행사 준비를 마친 뒤 열 수 있습니다\.";/u);
-  assert.match(shell, /\["READY", "LIVE", "ENDED"\]\.includes\(eventMeta\?\.stage \?\? ""\)/u, 'which stages are public did not change');
-});
-
-test('B6: the 운영 기능 save is orange only while an unsaved change exists, and keeps its 44px height and guards', () => {
-  const settings = app(EVENT + 'settings/SettingsWorkspace.tsx');
-  assert.match(settings, /variant=\{featuresDirty \? "primary" : "secondary"\}\s+disabled=\{settingsLocked \|\| Boolean\(featuresConflict\) \|\| archived \|\| !canWriteSettings\}/u);
-  assert.match(settings, /운영 기능 저장/u);
-  assert.match(settings, /runCommand\("event\.features", \{ features, expectedFeatures: state\.features \}/u, 'the save command is unchanged');
-});
-
-test('C-19: a read-only account sees the reason as a notice at the top of 행사 설정, not only in a tooltip', () => {
-  const settings = app(EVENT + 'settings/SettingsWorkspace.tsx');
-  assert.match(settings, /\) : !canWriteSettings \? \(\s*<ConsoleFeedback kind="warning">\{settingsNoWriteReason\}<\/ConsoleFeedback>\s*\) : null\}/u);
-  assert.ok(settings.indexOf('<ConsoleFeedback kind="warning">{settingsNoWriteReason}') < settings.indexOf('data-settings-scope-note'), 'the notice sits in the page feedback slot above the workbench');
-  assert.doesNotMatch(settings, /<ConsoleSection headingId="settings-features"[^>]*>\s*\{!canWriteSettings/u, 'the 운영 기능 section does not repeat the page-top reason');
-  assert.match(settings, /busy=\{busy \|\| checkingSettings\}\s*>\s*\{!canWriteSettings \? \(\s*<p className=\{styles\.help\} role="note">\{settingsNoWriteReason\}<\/p>/u, 'the basics drawer keeps its own reason: it is a separate dialog');
+test('볼 수만 있는 계정은 행사 설정 맨 위에서 까닭을 읽는다', () => {
+  assert.match(app(EVENT + 'settings/SettingsWorkspace.tsx'), /<PageNotices [^\n]*locked=\{[^\n]*"고치려면"\}/u);
 });
 
 test('C-03/E-12/E-23: the help page names the real menu and its footer links reach 44px; a signed-in operator gets 콘솔로', () => {
   const help = app('help/page.tsx');
   assert.doesNotMatch(help, /현장 관리|안내 내용|화면 디자인/u);
-  // v1.2 (2026-12-17): the help page names the proposal's groups and rows.
-  assert.match(help, /<strong>라이브 이벤트\.<\/strong>/u);
-  assert.match(help, /&ldquo;참가자 관리&rdquo;에서 &ldquo;체크In\/Out 펄스&rdquo;를 씁니다/u);
-  assert.match(help, /&ldquo;럭키드로우&rdquo; 위쪽의 &ldquo;경품 지급&rdquo;/u);
+  for (const group of nav.EVENT_MENU_GROUPS) assert.ok(help.includes(group.label), `도움말이 「${group.label}」을 말한다`);
   const css = app('ui/document-page.module.css');
   assert.match(css, /\.foot a \{\s*display: inline-flex;\s*min-height: var\(--control-min-size\);\s*align-items: center;/u);
   const document = app('ui/DocumentPage.tsx');

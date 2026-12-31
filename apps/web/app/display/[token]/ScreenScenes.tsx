@@ -103,7 +103,8 @@ function checkinHeadline(item: CheckinItem): string {
 }
 
 export function CheckinScene({ data, items, stale, lastGoodMs, offsetMs }: CommonProps & { data: NonNullable<Envelope["checkins"]>; items: CheckinItem[] }) {
-  const out = data.desk.action === "OUT";
+  // ALL = 모든 출입구: 이 TV 앞을 지나는 사람이 들어오는지 나가는지 미리 말하지 않는다.
+  const asks = data.desk.action === "OUT" ? "퇴장 QR을" : data.desk.action === "IN" ? "입장 QR을" : "티켓 QR을";
   const [first, ...rest] = items;
   return (
     <SceneFrame scene="checkins" stale={stale} lastGoodMs={lastGoodMs} offsetMs={offsetMs}>
@@ -128,8 +129,8 @@ export function CheckinScene({ data, items, stale, lastGoodMs, offsetMs }: Commo
       ) : (
         <div className={styles.waiting}>
           <span className={styles.resultMark} data-idle="true" aria-hidden="true"><ClockIcon /></span>
-          <h1 className={styles.hero} data-tier="l">{out ? "퇴장 QR을 스캐너에 보여 주세요" : "입장 QR을 스캐너에 보여 주세요"}</h1>
-          <p className={styles.kicker}>{data.desk.name}</p>
+          <h1 className={styles.hero} data-tier="l">{asks} 스캐너에 보여 주세요</h1>
+          {data.desk.name ? <p className={styles.kicker}>{data.desk.name}</p> : null}
         </div>
       )}
     </SceneFrame>

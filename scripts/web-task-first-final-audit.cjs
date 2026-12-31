@@ -11,6 +11,7 @@ const { prepareCaptureDir, defaultCaptureDir, runStamp, ensureRunTmpDir } = requ
 const path = require('node:path');
 const { settleConsoleLanding } = require('./ui-journey-helpers.cjs');
 const { startAuditFixture } = require('./audit-fixture.cjs');
+const { fillApplication } = require('./audit-apply.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
 const { confirmInitialStaffDesk, typeTicket, readCode, openRecent, closeSheet } = require('./audit-staff-direction.cjs');
 const before = process.argv.includes('--before');
@@ -105,8 +106,7 @@ async function main() {
       await setAuth(null);
       await page.setViewportSize({ width: 390, height: 844 });
       await page.goto(f.baseUrl + `/event/${f.slug}/register`, { waitUntil: 'networkidle' });
-      await page.locator('#field-name').fill('최종 과제 참가자');
-      await page.locator('#field-phone').fill('01099887766');
+      await fillApplication(page, { name: '최종 과제 참가자', phone: '01099887766' });
       await page.locator('form.registration-form input[type=checkbox]').last().check();
       const signupRoute = '**/api/events/*/signup';
       await page.route(signupRoute, route => route.abort('failed'));

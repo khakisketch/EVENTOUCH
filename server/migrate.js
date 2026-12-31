@@ -22,6 +22,8 @@ async function runMigrations(database, migrationsDir = DEFAULT_MIGRATIONS_DIR) {
   });
 
   return database.transaction(async (client) => {
+    // The 15 seconds are for requests. A change of a big table, or waiting for another server that is making it, may take longer.
+    await client.query('SET LOCAL statement_timeout = 0');
     await client.query('SELECT pg_advisory_xact_lock($1::bigint)', [MIGRATION_LOCK_ID]);
     await client.query(`
       CREATE TABLE IF NOT EXISTS schema_migrations (

@@ -19,17 +19,14 @@ test('answer-save-preserves-publication-while-unpublish-is-explicit', () => {
 
 test('report-sharing-record-does-not-imply-customer-delivery-and-errors-stay-in-dialog', () => {
   const source = read('console/events/[id]/reports/ReportsWorkspace.tsx');
-  assert.match(source, /공유 완료로 표시/);
-  assert.match(source, /고객사에 자동 전송되지는 않습니다/);
+  // Owner 2026-12-25: the 공유 완료 record was removed.
+  assert.doesNotMatch(source, /공유 완료/);
   assert.doesNotMatch(source, />\s*고객사 공유\s*</);
-  assert.match(source, /failure=\{failure\}/);
+  assert.match(source, /failure=\{popup \? null : failure\}/, 'a failure is said once: in the open window, or in the editor');
   assert.match(source, /id="report-dialog-error" role="alert"/);
-  // Reopened 2026-12-06 (owner: W69 보고서 작업 공간): the editor is docked inline, so focus ownership and
-  // dismissal gates live on the editor itself; Tab trapping and focus return stay out of the report screen.
-  assert.doesNotMatch(source, /<ConsoleDialog/);
   assert.match(source, /ref=\{saveRef\}/);
   assert.match(source, /saveRef\.current\?\.focus\(\)/);
-  assert.match(source, /confirmDialogClose\(\)/);
+  assert.match(source, /primary=\{\{ label: "보고서 만들기", disabled: cannotMake, onPress: \(\) => void make\("report\.create"/);
   const dialog = read('console/console-ui/ConsoleDialog.tsx');
   assert.match(dialog, /event\.key !== "Tab"/);
   assert.match(dialog, /previouslyFocused/);
@@ -38,13 +35,13 @@ test('report-sharing-record-does-not-imply-customer-delivery-and-errors-stay-in-
 
 test('staff-ready-gate-is-explained-and-copy-feedback-is-local-to-booth-qr', () => {
   const source = read('staff/StaffEventWork.tsx');
-  assert.match(source, /데스크를 먼저 선택하세요/);
+  assert.match(source, /출입구를 먼저 선택하세요/);
   assert.match(source, /운영 중인 부스를 먼저 선택하세요/);
   assert.match(source, /aria-describedby="staff-scan-hint"/);
   assert.match(source, /isExitDesk \? "퇴장 처리" : "입장 처리"/);
   assert.match(source, /setBoothCopyNotice\("부스 코드를 복사했습니다/);
   assert.doesNotMatch(source, /setCorrectNotice\("부스 코드를 복사/);
-  assert.match(source, /<details className=\{prizeStyles\.codeFallback\}>/);
+  assert.match(source, /<p className=\{prizeStyles\.boothCode\}><code>/, 'the code is readable without unfolding anything');
 });
 
 test('public-event-error-recovery-never-renders-raw-framework-errors', () => {

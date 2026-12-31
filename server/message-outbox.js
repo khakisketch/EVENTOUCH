@@ -18,6 +18,9 @@ const { isDeepStrictEqual } = require('node:util');
 const { dispatchCampaign } = require('./messaging');
 
 const DRAIN_LIMIT = 20;
+// 제때를 한 시간 넘긴 발송은 저절로 나가지 않는다: 「내일 만나요」가 행사 뒤에 도착하지 않게. 예약(message-maintenance.js)도 같은 한도를 쓴다.
+const LATE_LIMIT_MS = 60 * 60 * 1000;
+const LATE_WORDS = '서버가 멈춘 사이 때를 놓쳐 보내지 않았습니다';
 
 function providerConnected(provider) {
   if (!provider) return false;
@@ -25,16 +28,18 @@ function providerConnected(provider) {
   return true;
 }
 
-async function recordDispatchRequest(client, eventId, messageId, { claimed = false } = {}) {
+// due: 예약한 때. 늦었는지는 보내기로 한 때부터 센다(LATE_LIMIT_MS). 운영자가 지금 누른 발송은 누른 때다.
+async function recordDispatchRequest(client, eventId, messageId, { claimed = false, due = null } = {}) {
   await client.query(
-    `INSERT INTO message_outbox (message_id, event_id, status, attempts, next_attempt_at)
+    `INSERT INTO message_outbox (message_id, event_id, status, attempts, next_attempt_at, created_at)
      VALUES ($1, $2, CASE WHEN $3 THEN 'SENDING' ELSE 'PENDING' END,
              CASE WHEN $3 THEN 1 ELSE 0 END,
-             now() + CASE WHEN $3 THEN interval '5 minutes' ELSE interval '0' END)
+             now() + CASE WHEN $3 THEN interval '5 minutes' ELSE interval '0' END,
+             LEAST(now(), COALESCE($4::timestamptz, now())))
      ON CONFLICT (message_id) DO UPDATE
      SET event_id = EXCLUDED.event_id, status = EXCLUDED.status, attempts = EXCLUDED.attempts,
-         next_attempt_at = EXCLUDED.next_attempt_at, updated_at = now()`
-    , [String(messageId), String(eventId), claimed]
+         next_attempt_at = EXCLUDED.next_attempt_at, created_at = EXCLUDED.created_at, updated_at = now()`
+    , [String(messageId), String(eventId), claimed, due]
   );
 }
 
@@ -62,6 +67,28 @@ async function markLegacyHttpUnconfirmed(database, eventId, messageId) {
     // recipient. Only that worker may record that its loop has terminated.
     message.genericStopRequested = true;
     await client.query('UPDATE event_workspaces SET payload=$2::jsonb, revision=revision+1, updated_at=now() WHERE event_id=$1', [String(eventId), JSON.stringify(ws)]);
+  });
+}
+
+// 업체에 넘기지 못한 채 때를 놓친 발송을 끝낸다. 업체에 물어볼 번호가 있으면 이미 받았을 수도 있으므로 건드리지 않는다.
+async function giveUpLate(database, eventId, messageId, now) {
+  return database.transaction(async (client) => {
+    const row = await client.query('SELECT payload FROM event_workspaces WHERE event_id=$1 FOR UPDATE', [String(eventId)]);
+    if (!row.rows[0]) return false;
+    const ws = typeof row.rows[0].payload === 'string' ? JSON.parse(row.rows[0].payload) : row.rows[0].payload;
+    const message = Array.isArray(ws?.messages) ? ws.messages.find(item => item?.id === String(messageId)) : null;
+    if (!message || message.status !== 'SENDING' || message.providerSubmission) return false;
+    message.status = 'FAILED';
+    message.acceptedCount = 0;
+    message.deliveryUnconfirmed = false;
+    message.dispatchBlockedReason = 'TOO_LATE';
+    for (const delivery of Array.isArray(message.deliveries) ? message.deliveries : []) {
+      delivery.status = 'FAILED';
+      delivery.error = LATE_WORDS;
+      delivery.at = now;
+    }
+    await client.query('UPDATE event_workspaces SET payload=$2::jsonb, revision=revision+1, updated_at=now() WHERE event_id=$1', [String(eventId), JSON.stringify(ws)]);
+    return true;
   });
 }
 
@@ -138,12 +165,25 @@ async function lockCampaignSnapshot(client, eventId, messageId, dispatch = null)
   // Outcome already recorded (sent, failed, cancelled, or the campaign is
   // gone): there is nothing to re-send, only the row to drop.
   if (!message || message.status !== 'SENDING') return null;
+  // Only the reviewed message changes here. Keep unrelated legacy fields
+  // exactly as stored instead of persisting normalized read defaults.
+  const written = { ...storedWorkspace, messages: workspace.messages };
   if (dispatch) {
     if ((dispatch.submissionId ? message.providerSubmission?.id !== dispatch.submissionId : Boolean(message.providerSubmission)) ||
       (dispatch.expectedGroupId !== undefined && (message.providerGroupId || null) !== dispatch.expectedGroupId)) {
       return { message, blocked: true };
     }
     const { buildMessageDispatch, messageRecipientChangeCount, ticketLinkGuard, smsCharacterGuard } = require('./commands/content-results');
+    const save = () => client.query(
+      'UPDATE event_workspaces SET payload = $2::jsonb, revision = revision + 1, updated_at = now() WHERE event_id = $1',
+      [String(eventId), JSON.stringify(written)]
+    );
+    // First look, nothing handed over yet: an automatic notice follows the roster. The reservation that comes next
+    // (expectedDispatch) compares with what was built from here and changes nothing.
+    const readdressed = !dispatch.submissionId && !dispatch.expectedDispatch && !dispatch.previousAcceptanceUnknown &&
+      require('./auto-notify').readdress(message, workspace, dispatch.now);
+    // Whoever was taken off has not been told yet, and the event keeps that too.
+    if (readdressed && written.autoNotify) written.autoNotify = workspace.autoNotify;
     const changed = messageRecipientChangeCount(message, workspace);
     // Eligibility uses the current locked check-time, not the original attempt
     // timestamp: an upload or earlier HTTP recipient may have outlived a ticket.
@@ -176,16 +216,12 @@ async function lockCampaignSnapshot(client, eventId, messageId, dispatch = null)
           delivery.at = dispatch.now;
         }
       }
-      // Only the reviewed message changed. Keep unrelated legacy fields
-      // exactly as stored instead of persisting normalized read defaults.
-      await client.query(
-        'UPDATE event_workspaces SET payload = $2::jsonb, revision = revision + 1, updated_at = now() WHERE event_id = $1',
-        [String(eventId), JSON.stringify({ ...storedWorkspace, messages: workspace.messages })]
-      );
+      await save();
       return { message, blocked: true };
     }
+    if (readdressed) await save();
   }
-  return { event, workspace, message, storedWorkspace: { ...storedWorkspace, messages: workspace.messages } };
+  return { event, workspace, message, storedWorkspace: written };
 }
 
 async function sendQueuedCampaign(database, provider, { eventId, messageId }, {
@@ -233,8 +269,9 @@ async function drainMessageOutbox(database, provider, { now = new Date().toISOSt
        SET status = 'SENDING', attempts = attempts + 1, updated_at = now(),
            next_attempt_at = now() + (LEAST(attempts + 1, 12) * interval '5 minutes')
        FROM claim WHERE message_outbox.message_id = claim.message_id
-       RETURNING message_outbox.message_id, message_outbox.event_id, message_outbox.attempts, claim.previous_status, claim.previous_attempts`,
-      [Math.max(1, Math.min(Number(limit) || DRAIN_LIMIT, 100))]
+       RETURNING message_outbox.message_id, message_outbox.event_id, message_outbox.attempts, claim.previous_status, claim.previous_attempts,
+                 message_outbox.created_at < $3::timestamptz - $2 * interval '1 millisecond' AS late`,
+      [Math.max(1, Math.min(Number(limit) || DRAIN_LIMIT, 100)), LATE_LIMIT_MS, now]
     );
     return rows.rows;
   });
@@ -297,6 +334,13 @@ async function drainMessageOutbox(database, provider, { now = new Date().toISOSt
         deferred += 1;
         continue;
       }
+      // Nothing shows that the supplier ever took it, and its moment is long gone: say so instead of sending it now.
+      if (row.late && !message.providerSubmission && (!message.providerGroupId || canLookUpGroup)) {
+        await giveUpLate(database, row.event_id, row.message_id, now);
+        await settleDispatch(database, row.message_id);
+        settled += 1;
+        continue;
+      }
       // Re-check under a fresh lock: the supplier consult ran with no lock
       // held, so a cancel, retry, or second worker may have resolved the
       // campaign meanwhile. Dispatching from a stale snapshot could resend
@@ -325,7 +369,23 @@ async function drainMessageOutbox(database, provider, { now = new Date().toISOSt
   return { dispatched, settled, reconciled, deferred, claimed: claimed.length, at: now };
 }
 
+// 보내기를 누른 직후 서버가 죽으면 그 발송은 위 표에 남는다. 켤 때 한 번만 보면 아직 5분이 안 된 줄을 지나치고, 며칠 뒤 다시 켤 때에야 나간다.
+// 운영자가 이미 「보내기」를 누른 것이라 예약 자동 실행(EVENTOUCH_MESSAGE_MAINTENANCE)을 켜지 않은 서버에서도 스스로 잇는다.
+function startOutboxReplay(database, provider, { fileStorage, intervalMs = 60000, write = (line) => process.stderr.write(line) } = {}) {
+  let running = null;
+  const timer = setInterval(() => {
+    if (running) return;
+    running = drainMessageOutbox(database, provider, { fileStorage })
+      .catch(() => { write('[eventouch] outbox drain failed; queued work is retained\n'); })
+      .finally(() => { running = null; });
+  }, intervalMs);
+  timer.unref();
+  return { stop: async () => { clearInterval(timer); if (running) await running; } };
+}
+
 module.exports = {
+  LATE_LIMIT_MS,
+  startOutboxReplay,
   lockCampaignSnapshot,
   recordDispatchRequest,
   cancelDispatchRequest,

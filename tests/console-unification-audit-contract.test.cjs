@@ -1,7 +1,7 @@
 'use strict';
 
 // Console-unification outcome audit contract: scripts/web-console-audit.cjs
-// must drive all 16 console menus through the owned isolated fixture against
+// must drive every console page through the owned isolated fixture against
 // the real API, with the registry H1s, the shared frame assertions and every
 // representative interaction pinned. Static source assertions plus registry
 // cross-checks on purpose: they pin the seam without booting databases,
@@ -33,30 +33,24 @@ test('console audit reports missing ffmpeg before creating evidence or starting 
   } finally { fs.rmSync(parent, { recursive: true, force: true }); }
 });
 
-// v1.2 (2026-12-17): the audit's SCREENS keys are menu-module page ids (the key `import` is participantImport); the H1 each one
-// must pin is read from the menu module (the page's own title for an "entered" screen, otherwise the title of the menu row that holds it),
-// so this test no longer spells the old menu names (개요, 행사 운영, 추첨·투표 ...).
+// The audit's SCREENS keys are menu-module page ids; three keys name a page the way operators reach it. The H1 each one must pin is
+// read from the menu module, so this test never spells a menu name.
 const nav = require('../apps/web/app/console/console-navigation.ts');
-const AUDIT_KEY_PAGE = { import: 'participantImport' };
-const ENTERED_PAGES = ['participantImport', 'live'];
-const expectedHeading = (key) => {
-  const pageId = AUDIT_KEY_PAGE[key] ?? key;
-  return ENTERED_PAGES.includes(pageId) ? nav.CONSOLE_PAGES[pageId].title : nav.CONSOLE_PAGES[nav.railPageFor(pageId)].title;
-};
+const AUDIT_KEY_PAGE = { import: 'participantImport', gates: 'operations' };
 
-// Reopened 2026-11-20: 현장 모드 (/live) joined the audit, so the menu count is 18.
-test('console-audit-covers-all-17-menus-with-registry-titles', () => {
-  const audit = require('../scripts/web-console-audit.cjs');
-  assert.ok(Array.isArray(audit.SCREENS));
-  assert.equal(audit.SCREENS.length, 18);
-  for (const screen of audit.SCREENS) {
+test('the audit covers every page of the menu and the pages entered from them, each with the menu module\'s title', () => {
+  const { SCREENS } = require('../scripts/web-console-audit.cjs');
+  const keys = SCREENS.map((screen) => screen.key);
+  assert.equal(new Set(keys).size, keys.length, 'every key is used once');
+  for (const pageId of [...nav.MAIN_PAGE_IDS, 'team', ...nav.EVENT_RAIL_PAGE_IDS, 'import', 'gates', 'content', 'attendeePage']) {
+    assert.ok(keys.includes(pageId), `${pageId} is swept`);
+  }
+  for (const screen of SCREENS) {
     const pageId = AUDIT_KEY_PAGE[screen.key] ?? screen.key;
     assert.ok(nav.CONSOLE_PAGES[pageId], `audit key ${screen.key} is a menu-module page`);
-    assert.equal(screen.title, expectedHeading(screen.key), `${screen.key} pins its H1 as the menu module spells it`);
-  }
-  const paths = audit.SCREENS.map((screen) => screen.path);
-  for (const suffix of ['/participants/import', '/participants', '/messages', '/reports', '/analysis', '/settings', '/page']) {
-    assert.ok(paths.some((path) => path.endsWith(suffix)), `audit covers *${suffix}`);
+    assert.equal(screen.title, screen.key === 'gates' ? '출입구 설정' : nav.CONSOLE_PAGES[pageId].title, `${screen.key} pins its H1 as the menu module spells it`);
+    assert.equal(screen.path, screen.scope === 'organization' ? nav.consolePageHref(pageId) : `${nav.consolePageHref(pageId, 'EVENT').replace('/EVENT', '/:id')}${screen.key === 'gates' ? '?setup=1' : ''}`, `${screen.key} opens the page's own address`);
+    assert.ok(screen.marker.css, `${screen.key} waits for something only the loaded page draws`);
   }
 });
 
@@ -88,14 +82,15 @@ test('console-audit-checks-phone-composition-and-real-two-tab-recovery', () => {
     assert.ok(source.includes(phase), `${phase} is exercised in the real browser`);
   }
   assert.match(source, /cancelled leave left the page or closed the menu/, 'top menu cancellation keeps the page and menu');
-  assert.match(source, /cancelled leave discarded the settings draft/, 'top menu cancellation preserves the editing context');
+  assert.match(source, /cancelled leave discarded the page draft/, 'top menu cancellation preserves the editing context');
   assert.match(source, /outside pointer stole input focus/, 'pointer dismissal preserves the actual target');
   assert.match(source, /for \(const width of \[360, 412\]\)/);
   assert.match(source, /first event starts below the first screen: \$\{first\?\.y\}px, limit 700px/, 'first task content has an independent visibility target (V3.3: within 700px)');
   assert.match(source, /first\.y >= 700/, 'the events home keeps its first event within the first 700px');
   assert.match(source, /stage filter button below 44px/, 'stage filter buttons keep their touch target');
   assert.match(source, /filter reset discarded selection/);
-  assert.match(source, /content panel covered by sticky rail/);
+  assert.match(source, /the tab row moves between its pages/, 'switching pages of one menu keeps the tab row in place');
+  assert.match(source, /the header moved between the skeleton and the final screen/);
   assert.match(source, /preview status squeezed into vertical Korean/);
   assert.match(source, /const second = await context\.newPage\(\)/, 'actual second tab, not a fake conflict response');
   assert.match(source, /merged fields not persisted/, 'merge is checked against real API state');
@@ -106,44 +101,51 @@ test('console-audit-checks-phone-composition-and-real-two-tab-recovery', () => {
 test('console-audit-asserts-the-shared-frame-not-just-headings', () => {
   const source = read('scripts/web-console-audit.cjs');
   assert.match(source, /single H1|h1Count !== 1/, 'exactly one H1 per menu');
-  assert.match(source, /행사 \/ \${eventName}/, 'compact event context carries the real event name');
-  assert.match(source, /organization.*must not render an event context|scope === 'organization'/, 'org pages stay context-free');
+  assert.match(source, /\[data-event-bar\]/, 'the bar above names the event');
+  assert.match(source, /the page header repeats the event name of the bar/, 'and the page never says it again');
+  assert.match(source, /행사 \/ \${eventName}/, 'the old breadcrumb fails the run');
+  assert.match(source, /organization page must not render an event context/, 'org pages stay context-free');
   assert.match(source, /← 운영 현황/, 'the legacy back row fails the run');
-  for (const marker of [
-    '#console-event-directory', '#client-list-heading', '#team-members',
-    '#event-metrics-heading', '#participant-import-file-heading', '#history-heading',
-    // Confirmed screens (2026-11-14~16): draws stage card, content panel, studio save button,
-    // rewards oversight region and the reports tabs replaced the old anchors.
-    '#ops-desks', 'section[aria-label="무대"]', '#evidence-photo-sections', '#content-panel',
-    '#theme-save-draft', '경품 지급 목록', '#set-name', "name: '보고서'",
+  // Loaded markers resolve in product source, not only in the audit.
+  const web = (rel) => read(`apps/web/app/console/${rel}`);
+  for (const [marker, file, pattern] of [
+    ['#console-event-directory', 'ConsoleHome.tsx', /console-event-directory/],
+    ['[data-event-home]', 'events/[id]/home/EventHome.tsx', /data-event-home/],
+    ['[data-form-home]', 'events/[id]/form/FormHome.tsx', /data-form-home/],
+    ['#roster-search', 'events/[id]/participants/ParticipantList.tsx', /roster-search/],
+    ['[data-sent-history]', 'events/[id]/messages/list/SentHistory.tsx', /data-sent-history/],
+    ['[data-live-board] [data-board-card]', 'events/[id]/live-board/LiveBoardWorkspace.tsx', /data-live-board=""[\s\S]*data-board-card=/],
+    ['form[data-goal-form]', 'events/[id]/booths/GoalHome.tsx', /<form [^>]*data-goal-form/],
+    ['[data-report-bar]', 'events/[id]/reports/ReportsWorkspace.tsx', /data-report-bar/],
+    ['[data-gate-home]', 'events/[id]/operations/GateHome.tsx', /data-gate-home/],
+    ['[data-notice-write]', 'events/[id]/notices/NoticesWorkspace.tsx', /data-notice-write/],
+    ['#theme-save-draft', 'events/[id]/page/ThemeWorkspace.tsx', /theme-save-draft/],
   ]) {
     assert.ok(source.includes(marker), `loaded marker kept: ${marker}`);
+    assert.match(web(file), pattern, `${marker} is drawn by ${file}`);
   }
-  // Markers resolve in product source, not only in the audit.
-  const web = (rel) => read(`apps/web/${rel}`);
-  assert.match(web('app/console/ConsoleHome.tsx'), /console-event-directory/);
-  assert.match(web('app/console/events/[id]/settings/SettingsWorkspace.tsx'), /id="set-name"/);
-  assert.match(web('app/console/events/[id]/page/ThemeWorkspace.tsx'), /id="home-intro"/);
-  assert.match(web('app/console/events/[id]/reports/ReportsWorkspace.tsx'), /clone\.id = "eventouch-report-print"/);
+  assert.match(web('events/[id]/page/ThemeWorkspace.tsx'), /id="home-intro"/);
+  assert.match(web('events/[id]/reports/ReportsWorkspace.tsx'), /openSlides\(detail, true\)/);
 });
 
 test('console-audit-keeps-every-representative-interaction', () => {
   const source = read('scripts/web-console-audit.cjs');
   assert.match(source, /status=APPROVED&attendance=NOT_ENTERED/, 'overview deep link is exact');
-  assert.match(source, /필터 밖/, 'cross-filter hidden selection remains visible');
+  assert.match(source, /보기 밖 1명/, 'cross-filter hidden selection remains visible');
   assert.match(source, /selection did not survive the cross-filter excursion/, 'returning to the filter still verifies the original selection');
   assert.match(source, /저장하지 않은 변경/, 'draft-guard confirm is asserted');
-  assert.match(source, /program-dialog|#program-title/, 'create-dialog focus target is stable');
+  assert.match(source, /tab loop left the window/, 'a window keeps the focus');
+  assert.match(source, /leaving did not restore focus/, 'and gives it back');
   assert.match(source, /route\.fulfill\(\{ status: 502/, 'labeled 502 injection, never a fake 200');
   assert.match(source, /saveIds\[0\] !== saveIds\[1\]/, 'unchanged retries must replay the receipt id');
   assert.match(source, /최신 초안이 달라졌습니다/, 'optimistic 409 conflict is asserted');
   assert.match(source, /내 변경을 최신 초안에 적용/, 'apply-latest keeps the local edit');
-  assert.match(source, /eventouch-report-print/, 'print clone identity is asserted');
-  assert.match(source, /afterprint/, 'print cleanup is asserted');
+  assert.match(source, /getByRole\('main', \{ name: '슬라이드' \}\)/, 'the printed slide tab is asserted');
+  assert.match(source, /print contains unselected page content/, 'print cleanup is asserted');
   assert.match(source, /published snapshot moved/, 'frozen counts survive a real check-in');
   assert.match(source, /participant\.status.*CANCELLED|ENDED participant\.status/, 'ENDED enforcement is asserted');
   assert.match(source, /notice\.save.*ARCHIVED|ARCHIVED notice\.save/, 'ARCHIVED enforcement is asserted');
-  assert.match(source, /보관된 행사는 읽기 전용입니다/, 'archived read-only copy is asserted');
+  assert.match(source, /보관한 행사라 볼 수만 있습니다\./, 'archived read-only copy is asserted');
   assert.match(source, /\/login/, 'anonymous access bounces to login');
   assert.match(source, /행사를 찾을 수 없거나 접근 권한이 없습니다/, 'unassigned staff cannot read an event outside their projection');
   assert.match(source, /const real = await route\.fetch\(\)/, 'response loss happens after an actual server commit');
@@ -152,18 +154,14 @@ test('console-audit-keeps-every-representative-interaction', () => {
 
 test('console-audit-covers-centralized-writes-under-response-loss', () => {
   const source = read('scripts/web-console-audit.cjs');
-  // One shared writer, per-dialog real selectors and commands — no fakes.
-  assert.match(source, /assertResponseLossRetry/, 'shared lost-response writer');
-  for (const phase of ['writes/response-loss-client', 'writes/response-loss-notice', 'writes/response-loss-desk']) {
-    assert.match(source, new RegExp(phase.replace(/\//g, '\\/')), `${phase} runs`);
+  // One shared writer, per-window real selectors and commands — no fakes.
+  assert.equal(source.match(/await assertLostAnswer\(page, \{/g).length, 3, 'the three windows share one lost-answer writer');
+  for (const phase of ['writes/response-loss-client', 'writes/response-loss-notice', 'writes/response-loss-gate']) {
+    assert.ok(source.includes(`check('${phase}'`), `${phase} runs`);
   }
-  for (const selector of ['#client-name', '#client-contact', '#client-email', '#content-notice-title', '#content-notice-body', '#desk-name']) {
+  for (const selector of ['#client-name', '#client-contact', '#client-email', '#notice-body', '[data-gate-add]', '[data-notice-write]']) {
     assert.ok(source.includes(selector), `real field kept: ${selector}`);
   }
-  assert.match(source, /고객사 추가/);
-  assert.match(source, /공지 작성/);
-  assert.match(source, /데스크 추가/);
-  assert.match(source, /데스크 저장/);
   assert.match(source, /\*\*\/api\/clients/);
   assert.match(source, /command === 'notice\.save'/);
   assert.match(source, /command === 'desk\.save'/);
@@ -173,50 +171,49 @@ test('console-audit-covers-centralized-writes-under-response-loss', () => {
   assert.match(source, /live commit failed with/);
   assert.match(source, /응답 유실 검증/);
   assert.doesNotMatch(source, /fulfill\(\{ status: 200/);
-  // Unchanged retry replays the receipt id, lands exactly one record, and
-  // detaches the shared dialog with inputs intact until then.
-  assert.match(source, /seenIds\[0\] !== seenIds\[1\]/);
+  // The product repeats the request once by itself, so two answers are lost before the window may say it does not know. The words
+  // stay, closing never promises that nothing was saved, and the same press again lands exactly one record on one receipt id.
+  assert.match(source, /if \(seenIds\.length > 2\) \{ await route\.continue\(\); return; \}/);
+  assert.match(source, /unchanged retry must replay the receipt id/);
   assert.match(source, /expected exactly one new record/);
-  assert.match(source, /lost response overwrote/);
-  assert.match(source, /editor closed on the lost response/);
+  assert.equal(source.match(/await last\.kept\(\);/g).length, 2, 'typed words survive staying and the lost answer');
+  assert.match(source, /확인하지 않고 닫을까요\?/);
   assert.match(source, /unexpected draft confirm after settled write/, 'settled writes guard nothing');
-  for (const shot of ['writes-client-dialog-error.png', 'writes-notice-dialog-error.png', 'writes-desk-dialog-error.png']) {
+  for (const shot of ['writes-client-dialog-error.png', 'writes-notice-dialog-error.png', 'writes-gate-dialog-error.png']) {
     assert.ok(source.includes(shot), `error-state dialog captured: ${shot}`);
   }
 });
 
 test('console-audit-pins-assigned-staff-read-only-and-outsider-denial', () => {
   const source = read('scripts/web-console-audit.cjs');
-  assert.match(source, /상태 변경 권한이 없습니다\./, 'assigned staff reads with the warning');
+  assert.match(source, /이 계정은 볼 수만 있습니다\. 명단을 바꾸려면 담당 운영자에게 권한을 요청하세요\./, 'assigned staff reads and is told whom to ask');
   assert.match(source, /was offered the import action/, 'staff gets no import action');
   assert.match(source, /was offered the group write/, 'staff gets no group write');
   assert.match(source, /was offered write-only bulk selection/, 'read-only staff does not get mutation-only row selectors');
-  assert.match(source, /현장 운영을 변경할 운영 권한이 없습니다/, 'operations console stays read-only for staff');
-  assert.match(source, /mutation button enabled for staff/, 'no enabled mutation button for staff');
-  assert.match(source, /disabled reason/, 'disabled controls keep the server reason');
+  assert.match(source, /이 계정은 볼 수만 있습니다\. 출입구를 바꾸려면 담당 운영자에게 권한을 요청하세요\./, 'the entrance settings stay read-only for staff');
+  assert.match(source, /assigned staff was offered a new entrance/);
   assert.match(source, /assigned manager lost the import action/, 'manager import workflow retained');
 });
 
-test('console-audit-guards-settings-dirty-navigation-as-the-criterion', () => {
-  // The settings draft guard is product contract: dirty sections register
-  // before any early return, and the audit exercises #set-name end to end.
-  const settings = read('apps/web/app/console/events/[id]/settings/SettingsWorkspace.tsx');
-  assert.match(
-    settings,
-    /import \{ useConsoleDraftGuard \} from "\.\.\/\.\.\/\.\.\/console-draft-guard";/,
-    'settings imports the guard from its specified home',
-  );
-  assert.match(settings, /sectionsDirty/, 'settings diffs dirty sections against server baselines');
-  assert.match(
-    settings,
-    /useConsoleDraftGuard\(\s*sectionsDirty \|\| pendingIntent \|\| unresolvedConflict,/,
-    'settings registers dirty sections, pending intent, and unresolved conflicts',
-  );
+test('an edited page asks before it is left, and a one-question window asks inside itself', () => {
+  const web = (rel) => read(`apps/web/app/console/${rel}`);
+  assert.match(web('console-ui/StepDialog.tsx'), /useConsoleDraftGuard\(quit !== null, quit\?\.sub\)/, 'a window with typed answers registers itself');
+  assert.match(web('events/[id]/booths/GoalHome.tsx'), /useConsoleDraftGuard\(facts\.using && dirty\)/);
+  assert.match(web('events/[id]/page/ThemeWorkspace.tsx'), /useConsoleDraftGuard\(/);
   const audit = read('scripts/web-console-audit.cjs');
-  assert.match(audit, /guard\/settings-dirty-navigate/, 'settings dirty-navigate is its own phase');
-  assert.match(audit, /#set-name/, 'settings scenario dirties the event-name input');
-  assert.match(audit, /저장하지 않은 행사 설정/, 'settings scenario asserts the settings confirm copy');
-  assert.match(audit, /guard\/theme-dirty-navigate/, 'theme keeps its own guard check alongside');
+  for (const phase of ['guard/theme-dirty-navigate', 'guard/goal-dirty-navigate']) assert.ok(audit.includes(`check('${phase}'`), `${phase} is its own phase`);
+  assert.match(audit, /cancel path: draft input was not preserved/);
+  assert.match(audit, /staying dropped the typed question/);
+});
+
+test('console-audit-proves-one-event-can-be-dressed-without-touching-the-rest', () => {
+  const source = read('scripts/web-console-audit.cjs');
+  assert.ok(source.includes("check('live/event-look'"), 'the look of one event is its own phase');
+  assert.match(source, /a look saved elsewhere was written over without a word/, 'a look saved elsewhere survives');
+  assert.match(source, /words nobody can read on purple are offered/);
+  assert.match(source, /the TV does not wear the chosen background/, 'the real TV page is read, not the preview');
+  assert.match(source, /the phone does not wear the chosen background/, 'the real phone page is read, not the preview');
+  assert.match(source, /looks of removed events stayed/);
 });
 
 test('console-audit-fails-loud-and-keeps-evidence-out-of-the-repo', () => {
@@ -226,5 +223,7 @@ test('console-audit-fails-loud-and-keeps-evidence-out-of-the-repo', () => {
   assert.match(source, /BLOCKING\.has\(violation\.impact\)/, 'serious/critical axe fails the run');
   assert.match(source, /horizontal overflow/, 'overflow fails the run');
   assert.match(source, /process\.exitCode = 1/, 'collected failures fail the run');
+  assert.match(source, /if \(ONLY\) \{[\s\S]*?process\.exitCode = 3;/, 'a run of chosen phases never ends as a pass');
+  assert.doesNotMatch(read('.github/workflows/ci.yml'), /CONSOLE_AUDIT_ONLY/, 'CI runs every phase');
   assert.match(source, /scrollTo\(0, 0\)/, 'captures reset scroll to avoid sticky artifacts');
 });

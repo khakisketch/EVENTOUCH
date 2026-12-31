@@ -7,6 +7,7 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const { prepareCaptureDir, defaultCaptureDir, runStamp, ensureRunTmpDir } = require('./capture-dir.cjs');
 const fixture = require('./audit-fixture.cjs');
+const { fillApplication } = require('./audit-apply.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
 const axe = require('axe-core').source;
 const { createAttendeeAccess, attendeeCookieName } = require('../server/attendees');
@@ -43,9 +44,7 @@ async function main() {
     const pages = await Promise.all(people.map(() => context.newPage()));
     await Promise.all(pages.map((page, i) => page.goto(`${gateway.baseUrl}/event/${people[i].slug}/register`)));
     for (const [i, page] of pages.entries()) {
-      await page.locator('#field-name').fill(people[i].name);
-      await page.locator('#field-phone').fill(people[i].phone);
-      await page.locator('#consent').check();
+      await fillApplication(page, { name: people[i].name, phone: people[i].phone });
     }
     await Promise.all(pages.map(page => page.getByRole('button', { name: '신청하기', exact: true }).click()));
     for (const [i, page] of pages.entries()) {

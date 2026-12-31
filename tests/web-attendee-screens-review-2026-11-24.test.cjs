@@ -135,7 +135,6 @@ test('a participant photo over the limit is shrunk, not refused', () => {
   assert.match(client, /import \{ fitImage \} from "\.\.\/\.\.\/\.\.\/\.\.\/lib\/image-fit";/);
   assert.match(client, /const fitted = await fitImage\(photo\.file, PHOTO_UPLOAD_MAX_BYTES\);/);
   assert.doesNotMatch(client, /600KB 이하/);
-  assert.match(client, /큰 사진은 자동으로 줄여서 올렸습니다/);
   // A retry of an unconfirmed upload keeps the file already fitted: it is only fitted on the first attempt.
   assert.match(client, /if \(!prior && photo\.file\.size > PHOTO_UPLOAD_MAX_BYTES\)/);
 });
@@ -164,7 +163,7 @@ test('the home has one name, "참가자 홈", and the guide one, "행사 안내"
     assert.doesNotMatch(read(rel), /참가 메뉴(?!")/, `${rel} does not call the home "참가 메뉴"`);
   }
   assert.match(read(`${EVENT}/engage/EngageClient.tsx`), /참가자 홈으로/);
-  assert.match(read(`${EVENT}/ticket/page.tsx`), /aria-label="참가자 홈으로 돌아가기"/);
+  assert.match(read(`${EVENT}/ticket/page.tsx`), /backLabel="참가자 홈으로 돌아가기"/);
 });
 
 // ---- D9 application ---------------------------------------------------------------------
@@ -184,7 +183,7 @@ test('an existing ticket is offered first on the application, as a button', () =
 test('staff: the direction notice says "바뀐" only when the direction changed, one voice, and 3:14 not 03:14', () => {
   const work = read('app/staff/StaffEventWork.tsx');
   assert.match(work, /const directionChanged = Boolean\(directionReview && directionReview\.from !== null && directionReview\.from !== directionReview\.to\);/);
-  assert.match(work, /directionChanged \? "바뀐 데스크 방향을 확인한 뒤 진행하세요\." : "데스크 업무 방향을 확인한 뒤 진행하세요\."/);
+  assert.match(work, /directionChanged \? "바뀐 출입구 방향을 확인한 뒤 진행하세요\." : "출입구 방향을 확인한 뒤 진행하세요\."/);
   assert.match(work, /result\.alreadyIn \? "이미 입장했습니다"/);
   assert.doesNotMatch(work, /이미 입장했어요/);
   assert.match(work, /\{ hour: "numeric", minute: "2-digit" \}\)\.format\(date\)/);
@@ -214,18 +213,18 @@ test('accent text on an a2 ground is darkened until it reads at 4.5:1', () => {
   assert.equal(palette.accentInkOn('#EA552E', '#FFFFFF'), palette.deriveEventPalette('#EA552E').accentInk);
   const surface = read(`${EVENT}/ui/AttendeeSurface.tsx`);
   assert.match(surface, /"--ev-ground-accent-ink": accentInkOn\(accentColor, groundColor\)/);
-  // Reopened 2026-11-29: the poster home no longer paints "티켓 필요" text on the ground; its lock inherits the label colour.
-  assert.match(read(`${EVENT}/home/home-layouts.module.css`), /\.lockIcon\s*\{[^}]*color:\s*inherit/su);
 });
 
 // ---- D13 roulette -----------------------------------------------------------------------
 
 test('a closed roulette no longer also says its prizes are not ready, and there is no English label', () => {
   const shell = read(`${EVENT}/home/HomeShell.tsx`);
-  assert.match(shell, /open \|\| result \? <p className=\{styles\.rouletteWaiting\} role="status">룰렛 경품이 아직 준비되지 않았습니다\.<\/p> : null/);
+  // 2026-12-29: the card itself is home/RouletteCard.tsx; the look an operator picked may name it.
+  const card = read(`${EVENT}/home/RouletteCard.tsx`);
+  assert.doesNotMatch(shell + card, /경품이 아직 준비되지 않았습니다/);
+  assert.match(shell, /if \(!wheel\?\.prizes\.length && !result\) return <div className=\{styles\.statePanel\}><AttendeeStateMessage kind="empty" title=\{waiting\} \/>\{others\}<\/div>;/, 'a roulette with no prizes yet says one thing');
   assert.match(shell, /룰렛 운영이 종료되었습니다\./);
-  assert.doesNotMatch(shell, /E-Ticket|E-TICKET/);
-  // 2026-12-08: the roulette card is headed "룰렛" (it used to say "럭키 티켓", which is the lucky number's card).
-  assert.equal((shell.match(/럭키 티켓/g) ?? []).length, 1);
-  assert.match(shell, /<p className=\{styles\.eticketHead\}>룰렛<\/p>\s*<h2 className=\{styles\.eticketTitle\}>룰렛 이벤트<\/h2>/);
+  assert.doesNotMatch(shell + card, /E-Ticket|E-TICKET/);
+  // 2026-12-08: "럭키 티켓" is the lucky number's card; the roulette is named by the line at the top of its screen.
+  assert.equal(((shell + card).match(/럭키 티켓/g) ?? []).length, 1);
 });

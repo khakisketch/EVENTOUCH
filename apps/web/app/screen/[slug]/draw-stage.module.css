@@ -15,6 +15,9 @@
   --draw-bg-edge: #0a0914;
   --draw-bg-mid: #191329;
   --draw-bg-far: #0b0815;
+  --draw-glow: rgb(96 55 122 / 42%);
+  --draw-glow-warm: rgb(145 104 46 / 17%);
+  --draw-glow-rose: rgb(112 63 78 / 17%);
   /* brass and plum: wheel, pointer, slot frame */
   --draw-brass: #b58b43;
   --draw-bronze: #8c6834;
@@ -30,6 +33,10 @@
   --draw-slot-a: #17111f;
   --draw-slot-b: #221a2d;
   --draw-slot-c: #130f1c;
+  /* the light words of the dark panels (number slots, winner cards) on a light ground */
+  --panel-ink: #fff8e9;
+  --panel-muted: #d2c7df;
+  --panel-gold: #ffe8a4;
   position: fixed;
   z-index: 20;
   inset: 0;
@@ -43,12 +50,29 @@
   border: 0;
   border-radius: 0;
   background:
-    radial-gradient(ellipse 68% 82% at 50% 56%, rgb(96 55 122 / 42%), transparent 72%),
-    radial-gradient(ellipse 48% 46% at 8% 0%, rgb(145 104 46 / 17%), transparent 72%),
-    radial-gradient(ellipse 46% 54% at 100% 100%, rgb(112 63 78 / 17%), transparent 75%),
+    radial-gradient(ellipse 68% 82% at 50% 56%, var(--draw-glow), transparent 72%),
+    radial-gradient(ellipse 48% 46% at 8% 0%, var(--draw-glow-warm), transparent 72%),
+    radial-gradient(ellipse 46% 54% at 100% 100%, var(--draw-glow-rose), transparent 75%),
     linear-gradient(112deg, var(--draw-bg-edge) 0%, var(--draw-bg-mid) 48%, var(--draw-bg-far) 100%);
   color: var(--stage-ink);
   box-shadow: inset 0 0 70px rgb(3 1 12 / 55%);
+}
+
+/* A light ground picked by the operator (lib/live-style.ts lightGround): the words turn dark, the vignette and the
+   glow behind them go, and the panels that stay dark keep their own light words. */
+.cinematicBoard[data-ground="light"] {
+  --stage-gold-line: color-mix(in srgb, var(--stage-ink) 32%, transparent);
+  box-shadow: none;
+}
+
+.cinematicBoard[data-ground="light"] :global(.display-content > h1),
+.cinematicBoard[data-ground="light"] .companyName { text-shadow: none; }
+
+.cinematicBoard[data-ground="light"] .slotWindow,
+.cinematicBoard[data-ground="light"] .winnerCard {
+  --stage-ink: var(--panel-ink);
+  --stage-muted: var(--panel-muted);
+  --stage-gold-bright: var(--panel-gold);
 }
 
 .cinematicBoard::before,
@@ -711,7 +735,7 @@
   right: clamp(24px, 5vw, 96px);
   bottom: clamp(40px, 6vh, 72px);
   left: clamp(24px, 5vw, 96px);
-  margin: 0;
+  margin: 0 auto;
   color: var(--stage-ink);
   font-size: clamp(20px, 1.7vw, 34px);
   font-weight: var(--fw-strong);

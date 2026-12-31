@@ -1,26 +1,15 @@
-import { redirect } from "next/navigation";
-import { legacyMessageComposeHref } from "../../../console-handoff";
 import { consolePageHref } from "../../../console-navigation";
 import LegacyHashRedirect from "../../../LegacyHashRedirect";
 import MessagingWorkspace from "./MessagingWorkspace";
 
-// 문자(알림톡) 발송 (v1.2): the send list. The old template and auto-notice tabs of this screen moved to 안내 문자 관리 (`/messages/templates`),
-// so their `#templates-heading` and `#auto-notify-heading` addresses move there.
-export default async function ConsoleMessagesPage({
-  params,
-  searchParams,
-}: {
-  params: Promise<{ id: string }>;
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
-}) {
+// 문자·알림톡(owner 2026-12-30): 보낸 내역과 「메시지 보내기」 팝업이 한 화면이다. 옛 `#templates-heading`·`#auto-notify-heading` 주소는 템플릿 설정으로 보낸다.
+export default async function ConsoleMessagesPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const composeHref = legacyMessageComposeHref(id, await searchParams);
-  if (composeHref) redirect(composeHref);
   const templates = consolePageHref("messageTemplates", id) ?? "";
   return (
     <section className="console-page messaging-page">
       <LegacyHashRedirect targets={{ "#templates-heading": templates, "#auto-notify-heading": `${templates}#auto-notify-heading` }} />
-      <MessagingWorkspace eventId={id} />
+      <MessagingWorkspace key={id} eventId={id} />
     </section>
   );
 }

@@ -1,8 +1,7 @@
-import RegistrationWorkspace from "./RegistrationWorkspace";
+import { redirect } from "next/navigation";
 
-// 참가자 › 참가 접수 (V3.3): 접수 열기·닫기와 접수 정책. 쓰기는 기존 명령(event.basics.save · form.publish ·
-// form.close · contact.save)이고, 서버가 권한과 상태를 다시 확인한다.
+// 예전 「참가 접수」 주소. 신청 받기와 받는 방식은 「양식 설정」 한 화면에 있다.
 export default async function ParticipantRegistrationPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  return <section className="console-page"><RegistrationWorkspace eventId={id} /></section>;
+  redirect(`/console/events/${encodeURIComponent(id)}/form`);
 }

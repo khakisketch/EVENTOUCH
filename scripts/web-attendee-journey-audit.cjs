@@ -1,5 +1,6 @@
 'use strict';
-const { openProgram } = require('./ui-journey-helpers.cjs');
+const { openPlayHub } = require('./attendee-play-hub.cjs');
+const { openProgram, pickPhoto } = require('./ui-journey-helpers.cjs');
 // Real isolated API/Next fixture; never print credentials, bearer or personal data.
 const path = require('node:path');
 const crypto = require('node:crypto');
@@ -83,14 +84,14 @@ async function checkTicketRecovery(browser, fixture, pending, out) {
 
 // 2026-12-08 (Y7): 참여하기 허브는 실제 프로그램을 제목으로 나열한다. 허브를 열고 그 프로그램의 작업 화면으로 들어간다(뒤로 = 허브).
 async function openEngageFromHub(page, program = /공개 투표/) {
-  await page.getByRole('button', { name: /^참여 프로그램 모두 보기/ }).click();
+  await openPlayHub(page);
   await page.getByRole('link', { name: program }).click();
 }
 
 // 2026-12-08 (Y7 review M1): without a ticket the hub lists the programs as locked rows, because the real screen needs a
 // ticket; the engage screen itself is then reached by its address.
 async function assertHubLockedThenOpenEngage(page, f, search = '') {
-  await page.getByRole('button', { name: /^참여 프로그램 모두 보기/ }).click();
+  await openPlayHub(page);
   await page.getByText('공개 투표', { exact: true }).first().waitFor();
   assert.equal(await page.getByRole('link', { name: /공개 투표/ }).count(), 0, 'a program row is not a link without a ticket');
   assert.ok(await page.getByText('티켓 필요').count() >= 1, 'a locked row says why');
@@ -125,7 +126,7 @@ async function checkReviewFixes(browser, f, db, w, approved, used, out) {
     assert.notEqual(m.ellipsis, 'ellipsis');
     assert.notEqual(m.nowrap, 'nowrap');
     assert.ok(m.lines > 1.5, `a long title wraps (${m.lines} lines)`);
-    assert.ok(m.arrowX >= 0 && Math.round(m.arrowW) === 44 && m.arrowRight <= m.titleX, 'the back arrow keeps its own column');
+    assert.ok(m.arrowX >= 0 && Math.round(m.arrowW) >= 48 && m.arrowRight <= m.titleX, 'the back arrow keeps its own column');
     assert.equal(m.overflowX, false);
     assert.match(await title.innerText(), /끝까지 읽혀야 하는 제목 확인용 프로그램 이름 표식$/);
     await page.screenshot({ path: path.join(out, 'engage-long-title-320.png') });
@@ -147,51 +148,47 @@ async function checkReviewFixes(browser, f, db, w, approved, used, out) {
     await setPublished(false);
     await page.getByText('선택한 프로그램은 현재 표시할 수 없습니다.').waitFor();
     assert.equal(new URL(page.url()).searchParams.get('program'), 'long-title-poll', 'the pick is kept');
-    assert.equal(await page.getByRole('heading', { level: 1, name: '참여하기' }).count(), 1, 'the header falls back to the list title');
+    assert.equal(await page.getByRole('heading', { level: 1, name: '라이브 이벤트', exact: true }).count(), 1, 'the header falls back to the list title');
     await setPublished(true);
     await page.getByRole('heading', { level: 1, name: /아주 긴 제목의 투표/ }).waitFor();
     assert.equal(await page.getByText('선택한 프로그램은 현재 표시할 수 없습니다.').count(), 0);
     assert.deepEqual(writes, [], 'reading a publication change sends nothing');
     await context.close();
   }
-  // A long event name wraps whole, never truncated: beside the title from 481px up, below it (home and engage alike) at 320 and 390.
+  // 2026-12-29 (owner 「상단 부분이 너무 복잡해」): every screen opens with one 60px line, ← and its name. The event's own name, however long,
+  // is read whole on the home, on 행사 안내 and on the ticket, and nowhere stretches a screen sideways.
   {
     const eventRow = (await db.query('SELECT payload FROM events WHERE id=$1', [f.eventId])).rows[0];
     const originalName = eventRow.payload.name;
     const longName = '아주 길고 긴 행사 이름이라 한 줄에 다 들어가지 않는 감사 검증 행사 전체 이름 표식';
     eventRow.payload.name = longName;
     await db.query('UPDATE events SET payload=$2::jsonb WHERE id=$1', [f.eventId, JSON.stringify(eventRow.payload)]);
-    for (const width of [320, 390, 481, 520, 700, 1024]) {
+    // The home says the title the operator published, so the long one is published there too.
+    const design = structuredClone(w.pageExperience);
+    await db.query('UPDATE event_workspaces SET payload=$2::jsonb WHERE event_id=$1', [f.eventId, JSON.stringify({ ...w, pageExperience: { ...design, published: { ...design.published, homeStyle: { ...design.published?.homeStyle, heroTitle: longName } } } })]);
+    for (const width of [320, 390, 520, 1024]) {
       const { context, page } = await withTicket(approved, { width, height: 800 });
-      for (const route of ['home?view=notice', 'engage']) {
+      for (const [route, title] of [['home?view=notice', '공지사항'], ['engage', '라이브 이벤트'], ['program', '프로그램'], ['', '행사 안내'], ['ticket', '모바일 티켓']]) {
         await page.goto(`${f.baseUrl}/event/${f.slug}/${route}`, { waitUntil: 'networkidle' });
-        const name = page.locator('[class*="detailEventName"]');
-        await name.waitFor();
-        const m = await name.evaluate((node) => {
-          const style = getComputedStyle(node);
-          const arrow = node.closest('header').querySelector('a, button').getBoundingClientRect();
-          return { fits: node.scrollHeight <= node.clientHeight + 1 && node.scrollWidth <= node.clientWidth + 1, ellipsis: style.textOverflow, nowrap: style.whiteSpace, arrowW: arrow.width, arrowX: arrow.x, overflowX: document.documentElement.scrollWidth > innerWidth };
+        await page.getByRole('heading', { level: 1, name: title, exact: true }).waitFor();
+        const m = await page.locator('[data-attendee-top-bar]').evaluate((bar) => {
+          const box = bar.getBoundingClientRect(); const arrow = bar.querySelector('a, button').getBoundingClientRect();
+          return { top: box.top, height: box.height, children: bar.children.length, arrow: [Math.round(arrow.width), Math.round(arrow.height)], overflowX: document.documentElement.scrollWidth > innerWidth };
         });
-        assert.equal(m.fits, true, `${route}@${width}: event name fully inside its box`);
-        assert.notEqual(m.ellipsis, 'ellipsis');
-        assert.notEqual(m.nowrap, 'nowrap');
-        assert.ok(m.arrowX >= 0 && Math.round(m.arrowW) === 44, `${route}@${width}: arrow keeps its column`);
-        assert.equal(m.overflowX, false, `${route}@${width}: no sideways scroll`);
-        // Under 481px the name sits below the title in both headers; from 481px up it sits beside it.
-        const placed = await page.evaluate(() => {
-          const nameBox = document.querySelector('[class*="detailEventName"]').getBoundingClientRect();
-          const titleBox = document.querySelector('h1').getBoundingClientRect();
-          return { below: nameBox.top >= titleBox.bottom - 1, beside: nameBox.left >= titleBox.right - 1 };
-        });
-        if (width <= 480) assert.equal(placed.below, true, `${route}@${width}: event name below the title`);
-        else assert.equal(placed.beside, true, `${route}@${width}: event name beside the title`);
-        assert.equal((await name.innerText()).replace(/\s+/g, ' ').trim(), longName);
+        assert.deepEqual([m.top, m.height, m.children, m.arrow, m.overflowX], [0, 60, 2, [48, 48], false], `${route || 'guide'}@${width}: one line, ← and the title`);
       }
-      if (width === 520) await page.screenshot({ path: path.join(out, 'detail-header-long-event-520.png') });
+      for (const route of ['home', '', 'ticket']) {
+        await page.goto(`${f.baseUrl}/event/${f.slug}/${route}`, { waitUntil: 'networkidle' });
+        const name = page.locator('main').getByText(longName, { exact: true }).first();
+        await name.waitFor();
+        const m = await name.evaluate((node) => ({ fits: node.scrollHeight <= node.clientHeight + 1 && node.scrollWidth <= node.clientWidth + 1, ellipsis: getComputedStyle(node).textOverflow, overflowX: document.documentElement.scrollWidth > innerWidth }));
+        assert.deepEqual(m, { fits: true, ellipsis: 'clip', overflowX: false }, `${route || 'guide'}@${width}: the event name is read whole`);
+      }
       await context.close();
     }
     eventRow.payload.name = originalName;
     await db.query('UPDATE events SET payload=$2::jsonb WHERE id=$1', [f.eventId, JSON.stringify(eventRow.payload)]);
+    await db.query('UPDATE event_workspaces SET payload=$2::jsonb WHERE event_id=$1', [f.eventId, JSON.stringify(w)]);
   }
   // L2/L7: notices are h2 under the screen's h1 and keep the way to the guide; no empty landmark on home or guide.
   {
@@ -204,7 +201,7 @@ async function checkReviewFixes(browser, f, db, w, approved, used, out) {
     assert.equal(await noEmptyLandmarks(page), 0);
     await page.goto(`${f.baseUrl}/event/${f.slug}/home`, { waitUntil: 'networkidle' });
     await page.getByRole('button', { name: '모바일 티켓' }).waitFor();
-    await page.getByRole('link', { name: '행사 안내', exact: true }).waitFor();
+    await page.getByRole('link', { name: /^행사 안내/ }).waitFor();
     assert.equal(await noEmptyLandmarks(page), 0);
     await page.goto(`${f.baseUrl}/event/${f.slug}`, { waitUntil: 'networkidle' });
     assert.equal(await noEmptyLandmarks(page), 0);
@@ -215,7 +212,7 @@ async function checkReviewFixes(browser, f, db, w, approved, used, out) {
     assert.equal(await page.getByText('← 참가자 홈으로').count(), 0);
     await context.close();
   }
-  // L4: a chosen photo name and an enabled submit do not outlive the input when the kind tab changes.
+  // L4: a chosen photo does not outlive its window when the kind tab changes.
   {
     w.modules.push({ id: 'photo-tab-check', type: 'photo', title: '사진 공유 확인', status: 'OPEN', published: true });
     await db.query('UPDATE event_workspaces SET payload=$2::jsonb WHERE event_id=$1', [f.eventId, JSON.stringify(w)]);
@@ -225,14 +222,51 @@ async function checkReviewFixes(browser, f, db, w, approved, used, out) {
     const { context, page } = await withTicket(approved, { width: 390, height: 844 });
     await page.goto(`${f.baseUrl}/event/${f.slug}/engage`, { waitUntil: 'networkidle' });
     const tab = (name) => page.locator('button[aria-pressed]').filter({ hasText: name });
+    // 2026-12-29: 올리기는 사진 화면의 ⋯에 있고, 고른 사진은 창에서 한 번 묻는다. 창을 닫으면 고른 것이 남지 않아 나갈 때 묻지 않는다.
+    const chosen = { name: 'tab-check.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==', 'base64') };
     await tab('사진 공유').click();
-    await page.locator('input[type="file"]').setInputFiles({ name: 'tab-check.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==', 'base64') });
-    await page.getByText('tab-check.png', { exact: true }).waitFor();
-    assert.equal(await page.getByRole('button', { name: '사진 공유', exact: true }).and(page.locator('button[type="submit"]')).isEnabled(), true);
+    await openProgram(page, '사진 공유 확인');
+    const ask = await pickPhoto(page, '사진 공유 확인', chosen);
+    await ask.getByAltText('고른 사진').waitFor();
+    await ask.getByRole('button', { name: '올리기', exact: true }).click();
+    await ask.getByRole('alert').filter({ hasText: '사진 설명을 입력하세요' }).waitFor();
+    await ask.getByRole('button', { name: '닫기', exact: true }).click();
+    await ask.waitFor({ state: 'hidden' });
+    await page.getByRole('link', { name: '라이브 이벤트 목록으로 돌아가기', exact: true }).click();
     await tab('투표').click();
     await tab('사진 공유').click();
-    await page.getByText('선택한 사진이 없습니다').waitFor();
-    assert.equal(await page.locator('button[type="submit"]').filter({ hasText: '사진 공유' }).isDisabled(), true);
+    await openProgram(page, '사진 공유 확인');
+    assert.equal(await page.getByRole('dialog').count(), 0, 'the closed picture does not come back');
+    // 2026-12-29 (owner): one photo to a screen, turned sideways, with dots from the second photo on. The dots never move, whatever the
+    // caption's length; photos approved meanwhile do not take away the one being looked at; more are drawn on the way, with nothing to press.
+    const photoOf = (n) => ({ id: `turn-${n}`, status: 'APPROVED', name: `사진 참가자 ${n}`, caption: n % 3 === 0 ? '' : '설명 '.repeat(n % 3 === 1 ? 2 : 60).trim(), at: '2026-12-29T03:00:00.000Z', image: { fileId: `turn-file-${n}`, type: 'image/png', size: 10 } });
+    const show = async (photos) => { w.photos = photos; await db.query('UPDATE event_workspaces SET payload=$2::jsonb WHERE event_id=$1', [f.eventId, JSON.stringify(w)]); await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); };
+    const onScreen = () => page.evaluate(() => {
+      const list = document.querySelector('ul[aria-label="사진 공유 확인"]'); const dots = document.querySelector('[data-photo-dots]'); const at = Math.round(list.scrollLeft / list.clientWidth);
+      return { name: list.children[at].querySelector('p').textContent, dots: dots?.getAttribute('data-photo-dots') ?? null, dotY: dots ? Math.round(dots.getBoundingClientRect().bottom) : 0, drawn: list.children.length, seen: [...(dots?.querySelectorAll('i') ?? [])].filter((dot) => dot.dataset.size !== 'out').length, menuY: Math.round(document.querySelector('[data-home-tabs]').getBoundingClientRect().top), overflowX: document.documentElement.scrollWidth > innerWidth };
+    });
+    const until = async (name, dots) => { await page.waitForFunction(([who, place]) => { const list = document.querySelector('ul[aria-label="사진 공유 확인"]'); const at = list && list.scrollLeft / list.clientWidth; return list && Number.isInteger(at) && list.children[at]?.querySelector('p').textContent === who && (document.querySelector('[data-photo-dots]')?.getAttribute('data-photo-dots') ?? null) === place; }, [name, dots]); return onScreen(); };
+    const turnTo = (n) => page.locator('ul[aria-label="사진 공유 확인"]').evaluate((list, index) => list.scrollTo({ left: index * list.clientWidth, behavior: 'instant' }), n);
+    const savedPhotos = w.photos;
+    const many = Array.from({ length: 30 }, (_, n) => photoOf(n + 1));
+    await show([many[0]]);
+    assert.equal((await until('사진 참가자 1', null)).dots, null, 'one photo has no dots');
+    await show(many);
+    const first = await until('사진 참가자 1', '1/30');
+    assert.deepEqual([first.drawn, first.seen, first.overflowX], [20, 5, false]);
+    assert.ok(first.dotY < first.menuY, `the dots are on the first screen: ${JSON.stringify(first)}`);
+    for (const n of [1, 2, 8]) { await turnTo(n); const now = await until(`사진 참가자 ${n + 1}`, `${n + 1}/30`); assert.equal(now.dotY, first.dotY, 'the dots stay where they are'); }
+    const newer = Array.from({ length: 25 }, (_, n) => photoOf(100 + n));
+    await show([...newer, ...many]);
+    const kept = await until('사진 참가자 9', '34/55');
+    assert.ok(kept.drawn >= 40, 'enough is drawn to go on');
+    await show([...newer, ...many.filter((photo) => photo.id !== 'turn-9')]);
+    await until('사진 참가자 10', '34/54'); // the one looked at was taken down: the next one stands in its place
+    await page.locator('ul[aria-label="사진 공유 확인"] li:nth-child(34) button').focus();
+    await page.keyboard.press('ArrowRight');
+    await until('사진 참가자 11', '35/54');
+    assert.match(await page.evaluate(() => document.activeElement.getAttribute('aria-label')), /^54장 가운데 35번째 사진/u);
+    w.photos = savedPhotos;
     await context.close();
     w.modules = w.modules.filter((module) => module.id !== 'photo-tab-check');
     await db.query('UPDATE event_workspaces SET payload=$2::jsonb WHERE event_id=$1', [f.eventId, JSON.stringify(w)]);
@@ -324,11 +358,12 @@ async function main() {
         try { if (request.postDataJSON().command === 'response.submit') submits += 1; } catch { /* unrelated request */ }
       });
       await page.goto(`${f.baseUrl}/event/${f.slug}/engage?ticket=${encodeURIComponent(approved.ticket)}`, { waitUntil: 'networkidle' });
-      await page.getByRole('heading', { name: '공개 투표' }).waitFor();
+      // 2026-12-23: /engage 목록은 이벤트마다 한 줄이다(제목은 그 화면을 열면 h1).
+      await page.locator('[data-engage-row="published-poll"]').waitFor();
       assert.equal(new URL(page.url()).searchParams.has('ticket'), false);
       const poll = await openProgram(page, '공개 투표');
       await poll.getByRole('radio', { name: /^예/ }).check();
-      await poll.getByRole('button', { name: '투표하기' }).click();
+      await poll.getByRole('button', { name: '투표 제출' }).click();
       await poll.getByText('제출을 마쳤습니다.', { exact: false }).waitFor();
       assert.equal(await page.getByRole('heading', { name: '티켓이 확인되지 않습니다', exact: true }).count(), 0);
       assert.equal(submits, 1);
@@ -348,7 +383,7 @@ async function main() {
       const oldGate = new Promise(resolve => { releaseOld = resolve; });
       try {
         await page.goto(`${f.baseUrl}/event/${f.slug}/engage?ticket=${encodeURIComponent(approved.ticket)}`, { waitUntil: 'networkidle' });
-        await page.getByRole('heading', { name: title('one'), exact: true }).waitFor();
+        await page.locator(`[data-engage-row="${moduleId('one')}"]`).waitFor();
         if (delivery === 'uncancellable') {
           // Model an adapter that ignores cancellation for exactly the next
           // ticket read. Its real HTTP response must reach the old effect.
@@ -387,16 +422,16 @@ async function main() {
             else await route.fulfill({ response });
           } finally { finishRoute(); }
         });
-        const form = step => page.locator(':is(section,[role=region])[aria-labelledby^="engage-"]').filter({ has: page.getByRole('heading', { name: title(step), exact: true }) });
+        const form = step => page.locator('main').filter({ has: page.locator('h1#engage-screen-title').getByText(title(step), { exact: true }) }).locator(':is(section,[role=region])[aria-labelledby="engage-screen-title"]');
         await openProgram(page, title('one'));
         await form('one').getByRole('radio', { name: /^예/ }).check();
-        await form('one').getByRole('button', { name: '투표하기' }).click();
+        await form('one').getByRole('button', { name: '투표 제출' }).click();
         await started;
         await openProgram(page, title('two'));
         await form('two').getByRole('radio', { name: /^예/ }).check();
         await page.evaluate(ticket => { const url = new URL(location.href); url.searchParams.set('ticket', ticket); history.replaceState(null, '', url); }, raceParticipant.ticket);
         const newResponse = page.waitForResponse(response => response.request() !== oldRequest && response.url().endsWith('/ticket') && response.status() === 200);
-        await form('two').getByRole('button', { name: '투표하기' }).click();
+        await form('two').getByRole('button', { name: '투표 제출' }).click();
         await newResponse;
         assert.equal(new URL(page.url()).searchParams.has('ticket'), false);
         releaseOld();
@@ -411,7 +446,7 @@ async function main() {
         assert.equal(await page.evaluate(({ slug, ticket }) => sessionStorage.getItem(`eventouch.ticket.${slug}`) === ticket, { slug: f.slug, ticket: raceParticipant.ticket }), true);
         await openProgram(page, title('three'));
         await form('three').getByRole('radio', { name: /^예/ }).check();
-        await form('three').getByRole('button', { name: '투표하기' }).click();
+        await form('three').getByRole('button', { name: '투표 제출' }).click();
         await form('three').getByText('제출을 마쳤습니다.', { exact: false }).waitFor();
         const current = (await db.query('SELECT payload FROM event_workspaces WHERE event_id=$1', [f.eventId])).rows[0].payload;
         for (const step of ['one', 'two', 'three']) {
@@ -441,7 +476,7 @@ async function main() {
       const page = await context.newPage();
       await page.goto(`${f.baseUrl}/event/${f.slug}/engage?ticket=${encodeURIComponent(approved.ticket)}`, { waitUntil: 'networkidle' });
       // Reopened 2026-11-20: the poll this participant already answered sits in the folded "완료한 참여" list, so it is in the page but not visible.
-      await page.getByRole('heading', { name: '공개 투표', includeHidden: true }).waitFor({ state: 'attached' });
+      await page.locator('[data-engage-row="published-poll"]').waitFor({ state: 'attached' });
       await page.goto(`${f.baseUrl}/event/${nextId}/engage`, { waitUntil: 'networkidle' });
       await page.getByRole('heading', { name: '티켓이 확인되지 않습니다', exact: true }).waitFor();
       assert.equal(new URL(page.url()).searchParams.has('ticket'), false);
@@ -460,7 +495,7 @@ async function main() {
       otherWorkspace.participants[0].name = '두번째 합성 참가자';
       otherWorkspace.participants[0].answers = { published: '두번째 행사 답변' };
       await f.helpers.insertEvent(db, { id: nextId, slug: nextId, orgId: f.helpers.LEGACY_ORG, payload: { ...eventRow, id: nextId, slug: nextId, name: '두번째 합성 행사' }, workspace: otherWorkspace });
-      for (const [suffix, heading] of [['home?view=application', '신청 정보'], ['ticket', '모바일 티켓'], ['engage', '공개 투표']]) {
+      for (const [suffix, heading] of [['home?view=application', '신청 정보'], ['ticket', '모바일 티켓'], ['engage', null]]) {
         const context = await browser.newContext();
         await context.addInitScript(({ slugA, ticketA, slugB, ticketB }) => {
           sessionStorage.setItem(`eventouch.ticket.${slugA}`, ticketA);
@@ -489,7 +524,7 @@ async function main() {
         await page.goto(`${f.baseUrl}/event/${f.slug}/${suffix}`, { waitUntil: 'domcontentloaded' });
         await pendingA;
         await page.goto(`${f.baseUrl}/event/${nextId}/${suffix}`, { waitUntil: 'domcontentloaded' });
-        await page.getByRole('heading', { name: heading }).waitFor();
+        await (suffix === 'engage' ? page.locator('[data-engage-row="published-poll"]') : page.getByRole('heading', { name: heading })).first().waitFor({ state: 'attached' });
         releaseA();
         await page.waitForLoadState('networkidle');
         assert.equal(correctB, true);
@@ -536,7 +571,7 @@ async function main() {
       await page.goto(`${f.baseUrl}/event/${f.slug}/home?view=application`, { waitUntil: 'networkidle' });
       // 2026-12-08 (Y7): ?view=application is the same mobile ticket with its folded 내 신청 정보 opened.
       await page.locator('details[open] > summary', { hasText: '내 신청 정보' }).waitFor();
-      assert.equal(await page.getByRole('button', { name: '참가자 홈으로 돌아가기', exact: true }).evaluate(el => el === document.activeElement), true);
+      assert.equal(await page.evaluate(() => document.activeElement?.id), 'home-screen-title', 'the opened screen is read from its title');
       await page.getByText(state, { exact: true }).waitFor();
       await page.getByText('합성 공개 답변', { exact: true }).waitFor();
       assert.equal(await page.getByText('비공개 답변 표식').count(), 0);
@@ -556,9 +591,9 @@ async function main() {
       else assert.equal(await page.locator('[aria-label*="입장 및 퇴장용 QR"]').count(), 0);
       if (state === '참가 확정') {
         // L1/M2 (2026-12-16 AG6): 티켓 화면에는 더 이상 「참여하기」 버튼이 없다. 허브는 홈의 추가 메뉴 마지막 줄
-        // 「참여 프로그램 모두 보기」로 열고, 그 허브의 뒤로가기는 연 자리인 홈으로 돌아간다. 열린 프로그램이 마감된 것보다 먼저 온다.
+        // 허브는 딥링크(?view=play)로 열고(2026-12-17: 홈에 그 줄은 없다), 그 허브의 뒤로가기는 연 자리인 홈으로 돌아간다. 열린 프로그램이 마감된 것보다 먼저 온다.
         await page.getByRole('button', { name: '참가자 홈으로 돌아가기', exact: true }).click();
-        await page.getByRole('button', { name: /^참여 프로그램 모두 보기/ }).click();
+        await openPlayHub(page);
         await page.getByRole('link', { name: /공개 투표/ }).waitFor();
         const rows = await page.locator('ul[aria-label="참여할 수 있는 것"] li').allInnerTexts();
         const openAt = rows.findIndex((row) => row.includes('공개 투표'));
@@ -589,6 +624,8 @@ async function main() {
         assert.equal(await page.getByText('초안 표식').count(), 0);
         assert.equal(await page.getByText('꺼진 기능 표식').count(), 0);
         await page.screenshot({ path: path.join(out, 'engage-320.png'), fullPage: true });
+        // 2026-12-23: 한 이벤트 화면의 뒤로 가기는 목록으로, 목록의 뒤로 가기가 참여하기로 간다.
+        await page.getByRole('link', { name: '라이브 이벤트 목록으로 돌아가기', exact: true }).click();
         await page.getByRole('link', { name: '참여하기로 돌아가기', exact: true }).click();
         await page.getByRole('button', { name: '참가자 홈으로 돌아가기', exact: true }).click();
         await page.getByRole('button', { name: '모바일 티켓' }).waitFor();
@@ -660,12 +697,13 @@ async function main() {
       await page.getByRole('button', { name: '참가자 홈으로 돌아가기', exact: true }).click();
       await page.getByRole('heading', { name: '게시된 제목' }).waitFor();
       assert.equal(await page.getByText('초안 제목').count(), 0);
-      await page.getByRole('button', { name: /^참여 프로그램 모두 보기/ }).click();
+      await openPlayHub(page);
       // Without a ticket the published program is listed, locked (the real screen needs a ticket).
       await page.getByText('공개 투표', { exact: true }).first().waitFor();
       assert.equal(await page.getByRole('link', { name: /공개 투표/ }).count(), 0);
       await page.getByRole('button', { name: '참가자 홈으로 돌아가기', exact: true }).click();
-      await page.getByRole('link', { name: '행사 안내', exact: true }).click();
+      // The home's own tile: the bottom menu of the screen just left (its 「행사 안내」 too) goes away a moment later.
+      await page.getByRole('navigation', { name: '참가 메뉴' }).getByRole('link', { name: /^행사 안내/ }).click();
       assert.equal(await page.getByText('감사 안내', { exact: true }).count(), 0);
       assert.equal(await page.getByText('게시된 일정 표식', { exact: true }).count(), 0);
       assert.equal(await page.getByText('게시된 장소 표식', { exact: true }).count(), 0);
@@ -681,7 +719,7 @@ async function main() {
       await publishedPage.goto(`${f.baseUrl}/event/${f.slug}/home?view=notice`, { waitUntil: 'networkidle' });
       await publishedPage.getByText('감사 안내', { exact: true }).waitFor();
       await publishedPage.getByRole('button', { name: '참가자 홈으로 돌아가기', exact: true }).click();
-      await publishedPage.getByRole('link', { name: '행사 안내', exact: true }).click();
+      await publishedPage.getByRole('navigation', { name: '참가 메뉴' }).getByRole('link', { name: /^행사 안내/ }).click();
       await publishedPage.getByText('게시된 일정 표식', { exact: true }).waitFor();
       await publishedPage.getByText('게시된 장소 표식', { exact: true }).first().waitFor();
       // 행사장 안내는 접힌 「오시는 곳」(#public-venue) 안에 있다. 접혀 있으면 펼쳐서 본다.

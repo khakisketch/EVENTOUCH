@@ -1983,6 +1983,10 @@ test('draw and voting receipts match each submitted operation and reject incompl
     ['roulette.config.save-reviewed', { expectedVersion: 2, status: 'DRAFT', startsAt: '', endsAt: '', prizes: [{ id: 'prize-1', label: '합성 상품', quantity: 3 }] },
       { rouletteConfigVersion: 3, rouletteConfig: { status: 'DRAFT', startsAt: null, endsAt: null, prizes: [{ id: 'prize-1', label: '합성 상품', quantity: 3, weight: null }] } },
       { rouletteConfigVersion: 2, rouletteConfig: { status: 'DRAFT', startsAt: null, endsAt: null, prizes: [{ id: 'prize-1', label: '합성 상품', quantity: 3, weight: null }] } }],
+    // 룰렛이 여러 개다: 만들었으면 새 id가, 고쳤으면 고친 룰렛의 id와 이름이 돌아와야 한다.
+    ['roulette.config.save-reviewed', { create: true, expectedVersion: 0, name: ' 합성 룰렛 ', status: 'DRAFT', prizes: [] }, { rouletteId: 'w-1', rouletteConfigVersion: 1, rouletteConfig: { name: '합성 룰렛', status: 'DRAFT', prizes: [] } }, { rouletteConfigVersion: 1, rouletteConfig: { name: '합성 룰렛', status: 'DRAFT', prizes: [] } }],
+    ['roulette.config.save-reviewed', { id: 'w-1', expectedVersion: 1, name: '합성 이름' }, { rouletteId: 'w-1', rouletteConfigVersion: 2, rouletteConfig: { name: '합성 이름', status: 'DRAFT', prizes: [] } }, { rouletteId: 'w-1', rouletteConfigVersion: 2, rouletteConfig: { name: '합성 룰렛', status: 'DRAFT', prizes: [] } }],
+    ['roulette.config.save-reviewed', { id: 'w-1', expectedVersion: 1, status: 'OPEN' }, { rouletteId: 'w-1', rouletteConfigVersion: 2, rouletteConfig: { status: 'OPEN', prizes: [] } }, { rouletteConfigVersion: 2, rouletteConfig: { status: 'OPEN', prizes: [] } }],
     ['reward.assign', { id: 'reward-1', participantId: 'p-1' }, { reward: { id: 'reward-1', participantId: 'p-1', status: 'READY' } }, { reward: { id: 'reward-1', participantId: 'p-2', status: 'READY' } }],
     ['vote.tally', {}, { results: [{ teamId: 'team-1', name: '팀', selections: 0, rank: 1, tied: false }], totalVotes: 0, published: false }, { results: [{ teamId: 'team-1' }], totalVotes: 0, published: false }],
   ];
@@ -2220,7 +2224,14 @@ test('reward receipts stay recoverable until matching target and complete lookup
       invalid:[{participant:{id:'p-1',name:'합성 참가자'},rewards:[]},
         {rewardRequestVersion:1,rewardVerificationId:'wrong',participant:{id:'p-1',name:'합성 참가자'},rewards:[]},
         {rewardRequestVersion:1,rewardVerificationId:'reward-command-123',participant:{id:'p-2',name:'다른 참가자'},rewards:[]},
-        {rewardRequestVersion:1,rewardVerificationId:'reward-command-123',participant:{id:'p-1',name:'합성 참가자'},rewards:[{name:'합성 경품'}]}] },
+        {rewardRequestVersion:1,rewardVerificationId:'reward-command-123',participant:{id:'p-1',name:'합성 참가자'},rewards:[{name:'합성 경품'}]},
+        {rewardRequestVersion:1,participant:{id:'p-1',name:'합성 참가자'},rewards:[]}] },
+    // An operator works the desk without a staff assignment: the server stamps no verification id on that lookup.
+    { command:'reward.lookup', assignmentId:'operator:desk-a', payload:{ticket:'synthetic-private-ticket'},
+      valid:{rewardRequestVersion:1,participant:{id:'p-1',name:'합성 참가자'},rewards:[{id:'gift-1',name:'합성 경품',status:'READY',method:'ONSITE'}]},
+      invalid:[{participant:{id:'p-1',name:'합성 참가자'},rewards:[]},
+        {rewardRequestVersion:1,rewardVerificationId:'wrong',participant:{id:'p-1',name:'합성 참가자'},rewards:[]},
+        {rewardRequestVersion:1,rewards:[]}] },
     { command:'reward.collect', payload:{id:'gift-1',verificationId:'prior-1',expectedParticipantId:'p-1'},
       valid:{rewardRequestVersion:1,reward:{id:'gift-1',participantId:'p-1',status:'RECEIVED'}},
       invalid:[{reward:{id:'gift-1',participantId:'p-1',status:'RECEIVED'}},
@@ -2229,7 +2240,7 @@ test('reward receipts stay recoverable until matching target and complete lookup
   ];
   for(const item of cases) for(const invalid of item.invalid) {
     const world=loadWorld(); world.setFetchImpl(async()=>meResponse(ORG_A)); await world.operator.ensureOperatorContext();
-    const body=JSON.stringify({commandId:'reward-command-123',command:item.command,assignmentId:'desk-a',payload:item.payload});
+    const body=JSON.stringify({commandId:'reward-command-123',command:item.command,assignmentId:item.assignmentId??'desk-a',payload:item.payload});
     world.setFetchImpl(async()=>new Response(JSON.stringify(invalid),{status:200}));
     await world.operator.operatorFetch('/api/events/event-123/commands',{method:'POST',body}); await world.flush();
     assert.equal(world.receipts.operatorReceipts().length,1,'unproven response must not clear the pointer');
@@ -2255,8 +2266,8 @@ test('bulk cancellation remains pending until the roster has refreshed', async (
   await world.operator.operatorFetch('/api/events/event-123/command-receipts/bulk-cancel-command-123',{cache:'no-store'});
   assert.equal(world.receipts.operatorReceipts().length,1,'a status-only read never clears the target-free pointer');
   assert.equal(JSON.stringify(world.receipts.operatorReceipts()).includes('p-1'),false,'participant ids are not stored in the pointer');
-  const recovery=fs.readFileSync(path.join(__dirname,'../apps/web/app/ui/OperatorReceiptRecovery.tsx'),'utf8');
-  assert.match(recovery,/"participant\.bulk-cancel":\s*"신청 일괄 취소"/);
+  const {commandName}=require('./helpers/web-module.cjs').loadWebModule('lib/command-names.ts');
+  assert.equal(commandName('participant.bulk-cancel'),'신청 여러 건 취소');
 });
 
 test('generic replay never settles unproven cancellation, ticket effects or reward target', async () => {

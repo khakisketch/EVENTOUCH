@@ -51,7 +51,7 @@ const readUi = (name) => fs.readFileSync(path.join(UI, name), 'utf8');
 const strip = (css) => css.replace(/\/\*[\s\S]*?\*\//g, '');
 
 // Reopened 2026-11-20 (shared gaps): count-tabs joins the token-only list (its weights and radii are tokens now).
-const CSS_FILES = ['console-empty-state', 'status-pill', 'console-avatar', 'stat-card', 'list-row', 'count-tabs'];
+const CSS_FILES = ['console-empty-state', 'status-pill', 'console-avatar', 'count-tabs'];
 
 test('foundation tokens exist in tokens.css with the documented values', () => {
   const tokens = fs.readFileSync(path.join(webRoot, 'app', 'tokens.css'), 'utf8');
@@ -87,7 +87,7 @@ test('foundation CSS uses tokens only, keeps keep-all and respects reduced motio
 });
 
 test('every foundation component file documents what it replaces', () => {
-  for (const name of ['ConsoleEmptyState', 'StatCard', 'StatusPill', 'ConsoleAvatar', 'ListRow']) {
+  for (const name of ['ConsoleEmptyState', 'StatusPill', 'ConsoleAvatar']) {
     const source = readUi(`${name}.tsx`);
     assert.match(source, /design-system foundation \(2026-11-20/, `${name} header`);
     assert.match(source, /Replaces/, `${name} says what it replaces`);
@@ -122,39 +122,6 @@ test('ConsoleEmptyState renders the three kinds with optional icon and action', 
   assert.match(css, /\.empty\s*\{[^}]*border:\s*1px dashed/s, 'empty is dashed');
   assert.match(css, /data-console-empty="filtered"\][^{]*\{[^}]*border-style:\s*solid/s, 'filtered is flat');
   assert.match(css, /word-break:\s*keep-all/);
-});
-
-test('StatCard prints label, tabular number, unit and detail and can be one link', () => {
-  const StatCard = component('StatCard');
-  const html = render(StatCard, { label: '승인 대기', value: 6, unit: '명', detail: '오늘 3명 증가', tone: 'wait' });
-  assert.match(html, /<div class="card" data-stat-card="wait">/);
-  assert.match(html, /<span class="label">승인 대기<\/span>/);
-  assert.match(html, /<strong class="value">6<\/strong><span class="unit">명<\/span>/);
-  assert.match(html, /<span class="detail">오늘 3명 증가<\/span>/);
-
-  const plain = render(StatCard, { label: '체크인', value: '128' });
-  assert.match(plain, /data-stat-card="default"/);
-  assert.doesNotMatch(plain, /class="unit"|class="detail"/);
-
-  const link = render(StatCard, { label: '체크인', value: 128, href: '/console/events/e1/participants' });
-  assert.match(link, /^<a class="card link" data-stat-card="default" href="\/console\/events\/e1\/participants">/);
-
-  const css = strip(readUi('stat-card.module.css'));
-  assert.match(css, /\.value\s*\{[^}]*font-size:\s*var\(--text-num\)[^}]*letter-spacing:\s*var\(--ls-num\)[^}]*font-variant-numeric:\s*tabular-nums/s);
-  assert.match(css, /\.link:focus-visible\s*\{[^}]*outline:\s*3px solid var\(--focus\)/s);
-  assert.match(css, /\.card\s*\{[^}]*min-height:\s*var\(--control-min-size\)/s);
-});
-
-test('StatRow groups cards, names the group and folds for phones', () => {
-  const { StatRow } = load(path.join(UI, 'StatCard.tsx'));
-  const StatCard = component('StatCard');
-  const html = render(StatRow, { columns: 3, ariaLabel: '입장 현황' }, React.createElement(StatCard, { label: 'a', value: 1 }));
-  assert.match(html, /<div class="row" data-stat-row="3" role="group" aria-label="입장 현황">/);
-  assert.match(render(StatRow, {}, null), /data-stat-row="4"/);
-  assert.doesNotMatch(render(StatRow, {}, null), /role=/);
-  const css = strip(readUi('stat-card.module.css'));
-  assert.match(css, /@media \(max-width: 768px\)[^{]*\{[^}]*data-stat-row="4"\][^}]*repeat\(2/s);
-  assert.match(css, /@media \(max-width: 480px\)/);
 });
 
 test('StatusPill has seven tones, two sizes and a decorative dot', () => {
@@ -218,36 +185,6 @@ test('ConsoleAvatar shows the first grapheme, is decorative unless labelled, and
     assert.match(css, new RegExp(`data-size="${size}"\\][^}]*width:\\s*${px}px`), `${size} is ${px}px`);
   }
   assert.match(css, /border-radius:\s*var\(--r-pill\)/);
-});
-
-test('ListRow is one target when it has href or onClick and static otherwise', () => {
-  const ListRow = component('ListRow');
-  const link = render(ListRow, {
-    title: '김민수', meta: '개발팀', href: '/console/p/1', chevron: true,
-    leading: React.createElement('i', null, 'A'), trailing: React.createElement('b', null, '승인'),
-  });
-  assert.match(link, /data-list-row="interactive" data-density="comfortable"/);
-  assert.match(link, /<a class="body" href="\/console\/p\/1">/);
-  assert.match(link, /<span class="leading"><i>A<\/i><\/span>/);
-  assert.match(link, /<span class="title">김민수<\/span><span class="meta">개발팀<\/span>/);
-  assert.match(link, /<span class="chevron" aria-hidden="true"><svg/);
-  assert.equal((link.match(/<a /g) || []).length, 1, 'exactly one link per row');
-
-  const button = render(ListRow, { title: 'x', onClick: () => {}, density: 'dense', current: true });
-  assert.match(button, /<button type="button" class="body" aria-current="true">/);
-  assert.match(button, /data-density="dense"/);
-
-  const staticRow = render(ListRow, { title: '정적', chevron: true, as: 'li' });
-  assert.match(staticRow, /^<li class="row" data-list-row="static"/);
-  assert.match(staticRow, /<div class="body">/);
-  assert.doesNotMatch(staticRow, /class="chevron"|<a |<button/, 'a static row has no target and no chevron');
-
-  const css = strip(readUi('list-row.module.css'));
-  assert.match(css, /\.body\s*\{[^}]*min-height:\s*var\(--control-min-size\)/s, 'dense row keeps a 44px target');
-  assert.match(css, /data-density="comfortable"\] \.body\s*\{[^}]*min-height:\s*60px/s);
-  assert.match(css, /:hover\s*\{[^}]*background:\s*var\(--surface-sunken\)/s, 'hover surface');
-  assert.match(css, /:focus-visible\s*\{[^}]*outline:\s*3px solid var\(--focus\)/s);
-  assert.match(css, /prefers-reduced-motion:\s*reduce/);
 });
 
 test('ConsoleSection heading="rule" is opt-in and leaves the default output unchanged', () => {
@@ -337,65 +274,6 @@ test('StatusPill on-dark tones and list alignment are opt-in', () => {
   for (const align of ['start', 'center', 'end']) assert.match(css, new RegExp(`data-align="${align}"\\]\\s*\\{\\s*justify-self:\\s*${align}`), `${align} places the pill in its cell`);
 });
 
-test('ListRow forwards id, data and aria attributes and a heading title', () => {
-  const ListRow = component('ListRow');
-  const row = render(ListRow, { title: '행사', as: 'li', id: 'row-1', 'data-reward-row': '', 'aria-label': '경품 행', titleAs: 'h3', titleProps: { id: 'row-1-title', tabIndex: -1 } });
-  assert.match(row, /^<li id="row-1" data-reward-row="" aria-label="경품 행" class="row" data-list-row="static"/);
-  assert.match(row, /<h3 id="row-1-title" tabindex="-1" class="title">행사<\/h3>/);
-  const link = render(ListRow, { title: '프로그램', href: '/x', titleAs: 'h3' });
-  assert.match(link, /<a class="body" href="\/x"><span class="main"><h3 class="title">프로그램<\/h3>/, 'a link row may hold a heading');
-  const button = render(ListRow, { title: '버튼 행', onClick: () => {}, titleAs: 'h3' });
-  assert.match(button, /<span class="title">버튼 행<\/span>/, 'a heading may not live in a <button>: the button row keeps a span');
-  assert.doesNotMatch(button, /<h3/);
-  assert.match(render(ListRow, { title: 'x' }), /<span class="title">x<\/span>/, 'default title is still a span');
-});
-
-test('ListRow center, wide trailing, separate action and timeline slots', () => {
-  const ListRow = component('ListRow');
-  const row = render(ListRow, {
-    title: '추첨', center: React.createElement('i', null, 'bar'), trailing: React.createElement('b', null, '12'), trailingWidth: 'free',
-    action: React.createElement('input', { type: 'checkbox', 'aria-label': '켜기' }), href: '/draw',
-  });
-  assert.match(row, /data-has-action="true"/);
-  assert.match(row, /<span class="center"><i>bar<\/i><\/span><span class="trailing" data-width="free"><b>12<\/b><\/span>/, 'center sits before trailing; free lifts the cap');
-  assert.match(row, /<\/a><span class="action"><input type="checkbox" aria-label="켜기"\/><\/span>/, 'the control is a sibling of the link, never inside it');
-  assert.equal((row.match(/<a /g) || []).length, 1);
-  assert.doesNotMatch(render(ListRow, { title: 'x', trailing: 'y' }), /data-width|data-has-action|class="center"/, 'defaults add nothing');
-
-  const timeline = render(ListRow, { title: '김민수 입장', as: 'li', variant: 'timeline', time: React.createElement('time', { dateTime: '2026-11-20T09:00' }, '09:00'), railTone: 'ok' });
-  assert.match(timeline, /data-list-row-variant="timeline"/);
-  assert.match(timeline, /<span class="time"><time date[tT]ime="2026-11-20T09:00">09:00<\/time><\/span><span class="rail" data-rail="ok" aria-hidden="true"><\/span>/);
-  assert.doesNotMatch(render(ListRow, { title: 'x' }), /class="time"|class="rail"/);
-});
-
-test('ListRow cover row: the title holds one button, other slots stay clickable above it', () => {
-  const ListRow = component('ListRow');
-  const { ListRowOpen } = load(path.join(UI, 'ListRow.tsx'));
-  const row = render(ListRow, {
-    as: 'li', cover: true, title: React.createElement(ListRowOpen, { 'aria-label': '이름 수정' }, '이름'),
-    trailing: React.createElement('button', { type: 'button' }, '위로'),
-  });
-  assert.match(row, /data-list-row="cover"/);
-  assert.match(row, /<button type="button" class="titleOpen" aria-label="이름 수정">이름<\/button>/);
-  assert.equal((row.match(/<button /g) || []).length, 2, 'the cover button plus the trailing control, no nesting');
-  const css = strip(readUi('list-row.module.css'));
-  assert.match(css, /\.titleOpen::after\s*\{[^}]*position:\s*absolute;[^}]*inset:\s*0/s);
-  assert.match(css, /data-list-row="cover"\] \.trailing[^{]*\{[^}]*z-index:\s*1/s, 'trailing controls sit above the cover');
-  assert.match(css, /\.titleOpen:focus-visible::after\s*\{[^}]*outline:\s*3px solid var\(--focus\)/s);
-});
-
-test('ListRow summary mode is the <summary> of a <details>', () => {
-  const ListRow = component('ListRow');
-  const html = render(ListRow, { as: 'summary', title: '룰렛', titleAs: 'h3', chevron: true, trailing: '진행 중', id: 'sum-1' });
-  assert.match(html, /^<summary id="sum-1" class="row body summary" data-list-row="interactive" data-density="comfortable">/);
-  assert.match(html, /<h3 class="title">룰렛<\/h3>/);
-  assert.match(html, /<span class="chevron" aria-hidden="true"><svg/);
-  assert.doesNotMatch(html, /<a |<button|<div class="body"/, 'the summary is the one element');
-  const css = strip(readUi('list-row.module.css'));
-  assert.match(css, /details\[open\] > \.summary \.chevron\s*\{[^}]*rotate\(90deg\)/s);
-  assert.match(css, /\.summary::-webkit-details-marker\s*\{\s*display:\s*none/s);
-});
-
 test('ConsoleEmptyState amber tone, small size and the documented title element', () => {
   const Empty = component('ConsoleEmptyState');
   const amber = render(Empty, { tone: 'amber', size: 'sm', title: '배정된 스태프가 없습니다', titleAs: 'h3' });
@@ -452,27 +330,6 @@ test('CountTabs filter mode is unchanged and adds fit and a narrowing toggle', (
   assert.match(css, /data-fit="wrap"\] \.track\s*\{[^}]*flex-wrap:\s*wrap/s);
   assert.match(css, /data-fit="fill"\] \.tab\s*\{[^}]*flex:\s*1 1 0/s);
   assert.match(css, /\.tab\[data-selected="true"\]/, 'the chosen tab is styled from data-selected for both behaviours');
-});
-
-test('StatCard hero size and ConsoleAvatar logo are opt-in', () => {
-  const StatCard = component('StatCard');
-  const Avatar = component('ConsoleAvatar');
-  const hero = render(StatCard, { label: '기간 고유 입장', value: 128, unit: '명', size: 'hero' });
-  assert.match(hero, /data-stat-card="default" data-stat-size="hero"/);
-  assert.doesNotMatch(render(StatCard, { label: 'a', value: 1 }), /data-stat-size/);
-  const statCss = strip(readUi('stat-card.module.css'));
-  assert.match(statCss, /data-stat-size="hero"\] \.value\s*\{[^}]*font-size:\s*var\(--text-stage\)/s);
-
-  const logo = render(Avatar, { name: '한울', size: 'lg', src: '/api/clients/c1/files/f1' });
-  assert.match(logo, /data-logo="true"/);
-  // Reopened 2026-11-23: logos decode off the main thread, so the markup carries decoding="async".
-  assert.match(logo, /<img class="logo" src="\/api\/clients\/c1\/files\/f1" alt="" decoding="async"\/>/);
-  assert.match(logo, /aria-hidden="true"/, 'still decorative unless labelled');
-  assert.doesNotMatch(logo, />한<\/span>/, 'the logo replaces the initial');
-  assert.doesNotMatch(render(Avatar, { name: '한울' }), /data-logo|<img/);
-  const avatarCss = strip(readUi('console-avatar.module.css'));
-  assert.match(avatarCss, /data-logo="true"\][^}]*border-radius:\s*var\(--r-ctl\)[^}]*background:\s*var\(--surface-work\)/s);
-  assert.match(avatarCss, /\.logo\s*\{[^}]*object-fit:\s*contain/s);
 });
 
 test('ConsoleFormActions sticky is opt-in layout only', () => {

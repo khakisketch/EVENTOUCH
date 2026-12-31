@@ -47,13 +47,13 @@ function hourKey(time) {
 
 function deskNameMap(workspace, checks, attemptNames) {
   const names = new Map();
-  for (const desk of records(workspace.desks)) names.set(str(desk.id), { name: str(desk.name) || '이름 없는 데스크', action: str(desk.action).toUpperCase(), deleted: false });
+  for (const desk of records(workspace.desks)) names.set(str(desk.id), { name: str(desk.name) || '이름 없는 출입구', action: str(desk.action).toUpperCase(), deleted: false });
   const fallback = (id) => {
     if (names.has(id)) return;
     let name = '';
     for (const check of checks) if (str(check.deskId) === id && str(check.deskName)) { name = str(check.deskName); break; }
     if (!name && attemptNames) name = attemptNames.get(id) || '';
-    names.set(id, { name: name || (id ? '삭제된 데스크' : '데스크 없음(관리자 확인)'), action: '', deleted: Boolean(id) });
+    names.set(id, { name: name || (id ? '지운 출입구' : '출입구 없음(관리자 확인)'), action: '', deleted: Boolean(id) });
   };
   for (const check of checks) fallback(str(check.deskId));
   return { names, fallback };

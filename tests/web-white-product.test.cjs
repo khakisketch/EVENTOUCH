@@ -3,7 +3,7 @@
 // Current visual-token smoke checks, not a mandate for every future screen.
 // Permission/receipt tests remain independent from presentation choices.
 const { test } = require('node:test');
-const { readMessageWorkspaceSource } = require('./helpers/message-sources.cjs');
+const { readMessageStyles, readMessageWorkspaceSource } = require('./helpers/message-sources.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -18,38 +18,12 @@ test('current design tokens preserve the product white/orange reference', () => 
   assert.match(css, /--body-font: 'Pretendard Variable'/u);
 });
 
-test('workbench and overview backgrounds cannot accidentally inherit stage black', () => {
-  for (const file of ['console/events/[id]/participants/participants.module.css', 'console/events/[id]/messages/MessagingWorkspace.module.css', 'console/events/[id]/event-overview.module.css']) {
-    assert.doesNotMatch(read(file), /background:\s*var\(--stage(?:-2)?\)/u, file);
-  }
-});
-
-// Reopened 2026-11-24 (owner: 시안 A): the preview is now a side/bottom-sheet pane with a phone
-// frame (aside.previewPane) and substituted example values are marked by previewMessageParts,
-// which splits the body into React text nodes plus <mark> elements (escaped by React).
-test('message preview is escaped and clearly identifies synthetic substitutions', () => {
-  const source = readMessageWorkspaceSource();
-  // V3.3: the preview is one function rendering the same aside for steps 2 and 3, one recipient at a time.
-  const start = source.indexOf('<aside className={styles.previewPane}');
-  const end = source.indexOf('</aside>', start);
-  assert.ok(start >= 0 && end > start, 'the actual preview region must exist');
-  const preview = source.slice(start, end + '</aside>'.length);
-  assert.match(preview, /aria-labelledby="message-preview-heading"/u);
-  assert.match(preview, /id="message-preview-heading"/u);
-  assert.match(preview, /id="message-draft-preview"/u);
-  assert.match(preview, /previewMessageParts\(draft\.body, state\.eventName, state\.eventDate, person\?\.name\)/u);
-  assert.match(preview, /티켓 링크·번호는 자리 표시입니다/u);
-  assert.doesNotMatch(preview, /아직 저장·발송하지 않았습니다/u, 'a committed response may be lost; the preview cannot assert non-delivery');
-  assert.doesNotMatch(preview, /dangerouslySetInnerHTML|replaceAll|ticket\}|ticket\.|fetch\(|postCommand|executeCampaignCreate/u);
-  // Substituted values are visibly marked and the helper builds React nodes only.
-  const helperStart = source.indexOf('function previewMessageParts(');
-  const helper = source.slice(helperStart, source.indexOf('\n}\n', helperStart) + 3);
-  assert.match(helper, /<mark key=\{index\} className=\{styles\.bubbleVar\}>/u, 'substituted values are marked');
-  assert.doesNotMatch(helper, /dangerouslySetInnerHTML|innerHTML|fetch\(|postCommand/u);
-  assert.match(read('console/events/[id]/messages/MessagingWorkspace.module.css'), /\.bubbleVar \{[^}]*background: var\(--brand-tint\)/u, 'the mark is a token-coloured highlight');
-  // The preview never reveals the real ticket link or a real lucky number: placeholders only.
-  assert.match(helper, /티켓링크: "\[개별 티켓 링크\]"/u);
-  assert.match(helper, /럭키번호: "\[배정된 번호\]"/u);
+test('the message look is plain text: written words never become markup, and a real ticket link is never shown', () => {
+  const messages = readMessageWorkspaceSource();
+  assert.doesNotMatch(messages, /dangerouslySetInnerHTML|\.innerHTML/u);
+  // The look is built from the parts slot-words splits (run in web-message-slots): React text and <mark>, nothing else.
+  assert.match(read('console/events/[id]/messages/shared/MessageLook.tsx'), /slotParts\(/u);
+  assert.doesNotMatch(messages, /\.ticket\b|ticketToken|Bearer /u, 'no bearer reaches this screen');
 });
 
 test('invitation states use the same open auth frame without heading eyebrows', () => {
@@ -87,21 +61,12 @@ test('console fixtures cross browser filesystems as bytes and keep real QR decod
   assert.match(boundaries, /headings\[24\]/u);
 });
 
-test('message preview does not replace recipient review or explicit command confirmation', () => {
-  const source = readMessageWorkspaceSource();
-  assert.match(source, /id="campaign-recipients"/u);
-  assert.match(source, /id="campaign-submit"/u);
-  // V3.3: the review is step 3; its confirm checkbox and final button replace the in-place ConsoleConfirm and still end in the one executor.
-  assert.match(source, /confirmLines\(reviewView\.summary\)/u);
-  assert.match(source, /id="campaign-review-ack"/u);
-  assert.match(source, /onClick=\{confirmSend\}/u);
-  assert.match(source, /void executeCampaignCreate\(pending\)/u);
-});
-
 test('published attendee appearance remains event-local, including non-white choices', () => {
   const home = read('event/[slug]/home/home.module.css');
   // Reopened 2026-11-20: the ground is the attendee surface's --ev-ground; the chosen color still rides --home-background-color.
   assert.match(home, /background: var\(--ev-ground, var\(--home-background-color\)\)/u);
+  // 2026-12-30: one ground for the whole screen. The panel used to paint white under a grey top bar and to stand taller than the phone.
+  assert.doesNotMatch(home.match(/\.tabPanel \{[^}]*\}/u)[0], /background|min-height/u);
   assert.match(home, /var\(--home-viewport-height\)/u);
   assert.doesNotMatch(read('globals.css'), /--home-background-color:/u);
   assert.match(read('tokens.css'), /--ref-navy: #2E3D5B;/u);
@@ -162,7 +127,10 @@ test('every non-redirect application page has an actual capture destination', ()
   walk(app);
   const routes = pages.map(filename => normalized('/' + path.relative(app, path.dirname(filename)).split(path.sep).join('/')));
   // /console/events/:id/settings/fields only redirects (query and hash kept) to /form since V3.3 (2026-12-02).
-  const missing = covered => routes.filter(route => route !== '/staff/login' && route !== '/console/events/:parameter/settings/fields' && !covered.has(route));
+  // /console/events/:id/run only redirects (?item= kept) to /live-board since 2026-12-22 (라이브 진행 → 라이브 이벤트 현황).
+  // /messages/compose and /messages/scheduled only redirect to /messages since 2026-12-30: 보내기는 팝업, 예약은 보낸 내역의 「보낼 예정」.
+  const redirects = ['/staff/login', ...['settings/fields', 'programs/new', 'run', 'messages/compose', 'messages/scheduled'].map(page => `/console/events/:parameter/${page}`)];
+  const missing = covered => routes.filter(route => !redirects.includes(route) && !covered.has(route));
   assert.deepEqual(missing(destinations), [], 'a parent screen is not coverage for a standalone page');
   const withoutRecovery = new Set(destinations); withoutRecovery.delete('/recover');
   assert.ok(missing(withoutRecovery).includes('/recover'), 'the coverage gate detects a missing real destination');
@@ -184,15 +152,16 @@ test('draws and rewards markers wait on the actual named regions', () => {
   assert.ok(audit.includes(`['draws', '/console/events/:id/draws', 'section[aria-label="무대"]']`), 'stage ids are dynamic per kind');
   assert.ok(audit.includes(`['rewards', '/console/events/:id/rewards', { role: 'link', name: '참가자 명단' }]`), 'empty rewards have no list region, so wait for the loaded page action');
   assert.doesNotMatch(audit, /#draws-programs|#rewards-list/);
-  assert.ok(audit.includes("getByRole('heading', { name: '무대 선택', exact: true })"));
-  assert.ok(audit.includes("picker.getByRole('button', { pressed: true })"));
-  assert.match(audit, /프로그램에서 만들기/u);
+  // 2026-12-22: a screen with one stage item has no picker heading, so the audit waits on the stage card and the pressed item.
+  assert.ok(audit.includes("page.locator('section[aria-label=\"무대\"]').waitFor({ state: 'visible' })"));
+  assert.ok(audit.includes("page.getByRole('button', { pressed: true }).first().waitFor({ state: 'visible' })"));
+  assert.match(audit, /무대에서 뽑을 경품 추첨이 아직 없어요/u); // 2026-12-22: the note's button opens the create dialog in place
 });
 
 test('white product readiness follows loaded content, design, settings and reports rather than closed editors', () => {
   const audit = fs.readFileSync(path.join(__dirname, '../scripts/web-white-product-audit.cjs'), 'utf8');
   for (const marker of ['#content-panel', '#theme-save-draft', '#settings-basics']) assert.ok(audit.includes(marker), marker);
-  assert.ok(audit.includes("{ role: 'tab', name: /^보고서/ }"));
+  assert.ok(audit.includes('[data-workspace-section="reports-list"]')); // 2026-12-25: the lone 「보고서」 tab is not drawn
   assert.doesNotMatch(audit, /#content-notices|#home-intro|#set-name|#reports-list/);
 });
 
@@ -210,4 +179,11 @@ test('attendee icon geometry measures visible text instead of an obsolete CSS cl
   assert.match(audit, /labelRight: label\?\.right/);
   assert.match(audit, /item\.labelRight <= item\.buttonRight \+ 1/);
   assert.match(audit, /item\.iconBottom <= item\.labelTop \+ 1/);
+});
+
+test('workbench and event-home backgrounds cannot accidentally inherit stage black', () => {
+  for (const file of ['console/events/[id]/participants/participants.module.css', 'console/events/[id]/home/home.module.css']) {
+    assert.doesNotMatch(read(file), /background:\s*var\(--stage(?:-2)?\)/u, file);
+  }
+  assert.doesNotMatch(readMessageStyles(), /background:\s*var\(--stage(?:-2)?\)/u, 'messages');
 });

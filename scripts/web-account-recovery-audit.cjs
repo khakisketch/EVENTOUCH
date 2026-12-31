@@ -33,7 +33,7 @@ const { prepareCaptureDir, defaultCaptureDir, runStamp, ensureRunTmpDir } = requ
 const path = require('node:path');
 const { startAuditFixture } = require('./audit-fixture.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
-const { confirmInitialStaffDesk, typeTicket, readCode, closeSheet } = require('./audit-staff-direction.cjs');
+const { confirmInitialStaffDesk, typeTicket, readCode, closeSheet, holdResend } = require('./audit-staff-direction.cjs');
 const { mockOutbox, clearMockOutbox } = require('../server/email-transport');
 
 const OUT = process.env.EVENTOUCH_CAPTURE_ROOT
@@ -609,6 +609,7 @@ async function runAccountRecoveryAudit() {
     assert.ok(faultTicket, 'faulted fixture seeds a scannable ticket');
     const faultPage = await browser.newPage({ viewport: { width: 390, height: 844 } });
     faultPage.on('pageerror', (error) => errors.push(String((error && error.message) || error)));
+    await holdResend(faultPage);
     await faultPage.goto(`${faulted.baseUrl}/login`, { waitUntil: 'load' });
     await faultPage.getByLabel('이메일').fill(faulted.staff.email);
     await faultPage.getByLabel('비밀번호', { exact: true }).fill(faulted.staff.password);
@@ -617,7 +618,7 @@ async function runAccountRecoveryAudit() {
     await faultPage.locator('#staff-desk').waitFor({ timeout: 15000 });
     await confirmInitialStaffDesk(faultPage);
     await (await typeTicket(faultPage, faultTicket)).press('Enter');
-    await faultPage.getByText('연결하지 못했습니다. 같은 업무·티켓으로 다시 시도하세요.').waitFor({ timeout: 15000 });
+    await faultPage.getByText('연결되면 저절로 이어집니다.').waitFor({ timeout: 15000 });
     check('lost scan response surfaces as retryable unknown', true);
     await openStaffMenu(faultPage);
     await faultPage.getByRole('link', { name: '내 계정 이메일 인증' }).click();

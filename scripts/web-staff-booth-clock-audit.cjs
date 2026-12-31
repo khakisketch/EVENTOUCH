@@ -38,7 +38,7 @@ async function main() {
     page.setDefaultTimeout(12000);
     await page.goto(`${fixture.baseUrl}/staff/events/${fixture.eventId}`);
     await holdResults(page);
-    await page.getByRole('group', { name: '업무 종류' }).getByRole('button', { name: '부스 인증', exact: true }).click();
+    await page.getByRole('group', { name: '업무 종류' }).getByRole('button', { name: '부스', exact: true }).click();
     const select = page.locator('#staff-booth');
     const option = select.locator('option[value="clock-booth"]');
     await option.waitFor({ state: 'attached' });
@@ -73,7 +73,7 @@ async function main() {
     const pendingPage = await pendingContext.newPage();
     pendingPage.setDefaultTimeout(12000);
     await pendingPage.goto(`${fixture.baseUrl}/staff/events/${fixture.eventId}`);
-    await pendingPage.getByRole('group', { name: '업무 종류' }).getByRole('button', { name: '부스 인증', exact: true }).click();
+    await pendingPage.getByRole('group', { name: '업무 종류' }).getByRole('button', { name: '부스', exact: true }).click();
     await pendingPage.locator('#staff-booth').selectOption('clock-booth');
     await typeTicket(pendingPage, person.ticket);
     const cameraContext = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'ko-KR' });
@@ -89,7 +89,7 @@ async function main() {
     });
     const cameraPage = await cameraContext.newPage();
     await cameraPage.goto(`${fixture.baseUrl}/staff/events/${fixture.eventId}`);
-    await cameraPage.getByRole('group', { name: '업무 종류' }).getByRole('button', { name: '부스 인증', exact: true }).click();
+    await cameraPage.getByRole('group', { name: '업무 종류' }).getByRole('button', { name: '부스', exact: true }).click();
     await cameraPage.locator('#staff-booth').selectOption('clock-booth');
     await cameraPage.getByRole('button', { name: '카메라 켜기', exact: true }).click();
     await cameraPage.waitForFunction(() => window.__cameraCalls === 1 && window.__clockCamera?.getVideoTracks().length === 1);

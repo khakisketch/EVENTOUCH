@@ -64,6 +64,32 @@ test('items waiting together are run together; one refusal does not fail the oth
   assert.deepEqual(results.map((item) => item.status), ['fulfilled', 'rejected', 'fulfilled', 'fulfilled']);
 });
 
+test('an item that breaks the batch fails alone, and the others keep their order', async () => {
+  const runs = [], saved = [];
+  const enqueue = createBatchQueue(async (key, items) => {
+    runs.push(items.length);
+    await tick();
+    if (items.includes('odd')) throw new TypeError('odd value');
+    if (items.includes('data')) throw Object.assign(new Error('invalid input syntax'), { code: '22P02' });
+    saved.push(...items);
+    return items.map((value) => ({ value }));
+  });
+  const sent = [1, 2, 'odd', 3, 4, 5, 'data', 6];
+  const results = await Promise.allSettled(sent.map((value) => enqueue('event', value)));
+  assert.deepEqual(results.map((item) => item.status === 'fulfilled'), sent.map((value) => typeof value === 'number'));
+  assert.deepEqual(saved, [1, 2, 3, 4, 5, 6]);
+  assert.ok(runs.length <= 13, `${runs.length} runs`);
+});
+
+test('a database that does not answer is not asked again for every item', async () => {
+  for (const error of [new Error('timeout exceeded when trying to connect'), Object.assign(new Error('reset'), { code: 'ECONNRESET' }), Object.assign(new Error('lock timeout'), { code: '55P03' })]) {
+    let runs = 0;
+    const enqueue = createBatchQueue(async () => { runs += 1; await tick(); throw error; });
+    const results = await Promise.allSettled([1, 2, 3, 4].map((value) => enqueue('event', value)));
+    assert.deepEqual([runs, results.filter((item) => item.reason === error).length], [1, 4]);
+  }
+});
+
 test('a failed batch rejects its items and the next one still runs', async () => {
   let calls = 0;
   const enqueue = createBatchQueue(async (key, items) => {

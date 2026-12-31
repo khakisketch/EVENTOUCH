@@ -30,7 +30,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 // stop that did draw is on screen by then, so dropping it never loses a result,
 // and an old stop is never replayed over a later scene.
 
-export type DrawKeyProgram = { id: string; moduleId: string; status: string; quota: number; winnerCount: number; name?: string };
+export type DrawKeyProgram = { id: string; moduleId: string; status: string; quota: number; winnerCount: number; name?: string; /** 번호를 쓰는 추첨: 도는 동안 숫자를 굴린다. */ numbered?: boolean };
 export type DrawKeyPhase = "idle" | "spinning" | "drawing";
 /** A server spin as the public board reads it (drawSpin), and as a stop names it. */
 export type DrawKeySpin = { programId: string; startedAt: string };
@@ -61,8 +61,8 @@ const SPIN_START_TIMEOUT_MS = 3000;
 // (the server's DRAW_SPIN_MAX_MS): a press after that starts over.
 const HELD_STOP_TTL_MS = 120_000;
 const STALE_STOP_NOTICE = "앞선 추첨 요청의 결과를 확인하지 못했습니다. 화면의 최신 결과를 확인한 뒤 다시 누르세요.";
-const NO_GUARD_NOTICE = "전광판 상태를 확인하지 못해 추첨하지 않았습니다. 연결을 확인한 뒤 다시 눌러 주세요.";
-const OFF_SCENE_NOTICE = "전광판이 이 럭키드로우 화면이 아니어서 추첨하지 않았습니다. 최신 화면을 확인하세요.";
+const NO_GUARD_NOTICE = "화면 상태를 확인하지 못해 추첨하지 않았습니다. 연결을 확인한 뒤 다시 눌러 주세요.";
+const OFF_SCENE_NOTICE = "지금 이 럭키드로우 화면이 아니어서 추첨하지 않았습니다. 최신 화면을 확인하세요.";
 
 function randomCommandId(): string {
   const bytes = new Uint8Array(12);

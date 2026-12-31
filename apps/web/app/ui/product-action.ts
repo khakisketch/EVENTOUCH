@@ -16,10 +16,15 @@ export function productActionVariant(className = "", variant?: ProductActionVari
   return "secondary";
 }
 
-export function actionLabel(children: ReactNode): string {
+function spokenText(children: ReactNode): string {
   return Children.toArray(children).map(child => {
     if (typeof child === "string" || typeof child === "number") return String(child);
     if (!isValidElement<{ children?: ReactNode; "aria-hidden"?: boolean | "true" | "false" }>(child) || child.props["aria-hidden"] === true || child.props["aria-hidden"] === "true") return "";
-    return actionLabel(child.props.children);
-  }).join("").replace(/\s+/g, " ").trim();
+    return spokenText(child.props.children);
+  }).join("");
+}
+
+/** 안쪽 조각의 띄어쓰기는 그대로 두고 다 이은 뒤에만 다듬는다. 조각마다 다듬으면 「필터 1」이 「필터1」로 붙는다. */
+export function actionLabel(children: ReactNode): string {
+  return spokenText(children).replace(/\s+/g, " ").trim();
 }

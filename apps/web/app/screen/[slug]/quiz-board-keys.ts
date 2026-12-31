@@ -12,7 +12,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 export type QuizPhase = "INTRO" | "QUESTION" | "CLOSED" | "REVEAL";
-export type QuizLiveView = { phase: string; index: number; total: number; moduleIds: string[]; moduleId: string | null; revision: number; setTitle?: string };
+export type QuizLiveView = { phase: string; index: number; total: number; moduleIds: string[]; moduleId: string | null; revision: number; setTitle?: string; setId?: string };
 
 // Two scenes per question (the question, then its answer). A run begun before the one-press flow may still sit
 // in CLOSED: that is the question scene with intake closed, so it shares the question's position.

@@ -4,14 +4,6 @@ import Link from "../../ui/ProductLink";
 import styles from "./console-ui.module.css";
 import { BackIcon } from "./ConsoleIcons";
 
-export type ConsoleEventMeta = {
-  clientName?: string;
-  date?: string;
-  start?: string;
-  end?: string;
-  venue?: string;
-};
-
 export type ConsolePageBack = {
   href: string;
   /** The parent menu name; mobile uses it as the back link accessible name. */
@@ -23,12 +15,6 @@ export type ConsolePageBack = {
 type ConsolePageHeaderProps = {
   title: string;
   back?: ConsolePageBack;
-  /** Plain event name above the title on phones only (the rail names the event on wide screens). */
-  eventName?: string;
-  /** Draw the event-name line (empty) even before the name is known. */
-  reserveEventLine?: boolean;
-  /** False when the title already is the event name (the overview): phones draw no event-name line above it. */
-  eventLine?: boolean;
   /** The one muted description line under the title (per menu parent, V3.3). */
   description?: ReactNode;
   badges?: ReactNode;
@@ -38,6 +24,8 @@ type ConsolePageHeaderProps = {
   titleAddon?: ReactNode;
   /** The screen's underline tabs: their own row under the description, with the hairline below them. */
   titleSwitch?: ReactNode;
+  /** The tab row of the menu the page belongs to (SectionTabs). It never moves between the pages of one menu. */
+  sections?: ReactNode;
   /** "Entered" screens (a back link and a title) keep one hairline under the header. */
   entered?: boolean;
   /**
@@ -48,35 +36,15 @@ type ConsolePageHeaderProps = {
   className?: string;
 };
 
-function formatDate(value: string): string {
-  const date = value.trim();
-  if (!date) return "";
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
-  return match ? `${match[1]}.${match[2]}.${match[3]}` : date;
-}
-
-export function formatConsoleEventMeta(meta: ConsoleEventMeta): string | undefined {
-  const time = [meta.start?.trim(), meta.end?.trim()].filter(Boolean).join("–");
-  const values = [
-    meta.clientName?.trim(),
-    formatDate(meta.date ?? ""),
-    time,
-    meta.venue?.trim(),
-  ].filter((value): value is string => Boolean(value));
-  return values.length ? values.join(" · ") : undefined;
-}
-
 export default function ConsolePageHeader({
   title,
   back,
-  eventName,
-  reserveEventLine,
-  eventLine,
   description,
   badges,
   actions,
   titleAddon,
   titleSwitch,
+  sections,
   entered,
   actionsBelow,
   className,
@@ -84,19 +52,12 @@ export default function ConsolePageHeader({
   const classNames = [styles.pageHeader, className].filter(Boolean).join(" ");
 
   return (
-    <header className={classNames} data-entered={entered || back ? "true" : undefined} data-actions={actionsBelow || entered || back ? "below" : undefined} data-event-line={eventLine === false ? "off" : undefined}>
+    <header className={classNames} data-entered={entered ? "true" : undefined} data-actions={actionsBelow || entered ? "below" : undefined}>
       <div className={styles.pageIdentity}>
         {back ? (
           <nav className={styles.pageBreadcrumb} aria-label="현재 위치">
-            {eventName ? <><span className={styles.breadcrumbEvent}>{eventName}</span><span aria-hidden="true">/</span></> : null}
-            <Link className={styles.backLink} href={back.href} inert={back.inert} aria-hidden={back.inert ? "true" : undefined} tabIndex={back.inert ? -1 : undefined}>{back.label}</Link>
-            <span aria-hidden="true">/</span><span aria-current="page">{title}</span>
+            <Link className={styles.backLink} href={back.href} inert={back.inert} aria-hidden={back.inert ? "true" : undefined} tabIndex={back.inert ? -1 : undefined}><BackIcon />{back.label}</Link>
           </nav>
-        ) : null}
-        {eventName || reserveEventLine ? (
-          <div className={styles.pageSubline}>
-            <p className={styles.pageMeta} aria-hidden={eventName ? undefined : "true"}>{eventName || "\u00a0"}</p>
-          </div>
         ) : null}
         <div className={styles.pageTitleRow}>
           {back || titleAddon ? (
@@ -110,6 +71,7 @@ export default function ConsolePageHeader({
         </div>
         {description ? <p className={styles.pageDescription}>{description}</p> : null}
         {titleSwitch ? <div className={styles.pageSwitch}>{titleSwitch}</div> : null}
+        {sections ? <div className={styles.pageSections}>{sections}</div> : null}
         {badges ? <div className={styles.pageBadges}>{badges}</div> : null}
       </div>
     </header>

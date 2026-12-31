@@ -3,6 +3,7 @@
 "use strict";
 
 const assert = require("node:assert/strict");
+const { readRegisterSource } = require("./helpers/register-sources.cjs");
 const fs = require("node:fs");
 const path = require("node:path");
 const test = require("node:test");
@@ -11,7 +12,7 @@ const root = path.resolve(__dirname, "..");
 const read = (relative) => fs.readFileSync(path.join(root, relative), "utf8");
 const ticket = read("apps/web/app/event/[slug]/ticket/TicketView.tsx");
 const recover = read("apps/web/app/event/[slug]/ticket/recover/RecoverForm.tsx");
-const register = read("apps/web/app/event/[slug]/register/RegisterForm.tsx");
+const register = readRegisterSource();
 
 test("the ticket screen points at what the attendee has to do", () => {
   assert.match(ticket, /입장할 때 이 QR을 보여 주세요/u);
@@ -23,7 +24,7 @@ test("the ticket screen points at what the attendee has to do", () => {
   // (alone, so it never covers the QR; see web-attendee-entry-composition); the recheck is a quiet ghost
   // button in the page; without a QR the recheck is the primary.
   // Reopened 2026-12-08 (Y7): the content step is the one 참여하기 hub (opened in place inside the home).
-  assert.match(ticket, /<BottomAction label="다음 행동" primary=\{onOpenPlay \? \{ label: "참여하기", onClick: onOpenPlay \} : \{ label: "참여하기", href: `\/event\/\$\{encodeURIComponent\(slug\)\}\/home\?view=play` \}\} \/>/u);
+  assert.match(ticket, /<BottomAction label="다음 행동" primary=\{onOpenPlay \? \{ label: "참여하기", onClick: onOpenPlay \} : \{ label: "참여하기", href: `\/event\/\$\{encodeURIComponent\(slug\)\}\/program` \}\} \/>/u);
   // Reopened 2026-11-24: the recheck is a real (secondary) button; the quiet text link read as a caption.
   assert.match(ticket, /<ProductButton type="button" variant="secondary" disabled=\{rechecking\} onClick=\{\(\) => void recheckTicket\(\)\}>/u);
   assert.match(ticket, /<BottomAction label="다음 행동" primary=\{recheckAction\} \/>/u);

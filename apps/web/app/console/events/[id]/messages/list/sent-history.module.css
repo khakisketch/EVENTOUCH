@@ -1,0 +1,234 @@
+/* 보낸 내역(owner 시안 2026-12-29 1안). 줄은 shared/MessageRow, 찾는 칸은 FindField, 「알림톡 | 문자」는 Seg, 창의 틀은 StepDialog·StepParts가 갖는다. */
+.page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s5);
+  word-break: keep-all;
+}
+
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s3) var(--s4);
+}
+
+.bar > * {
+  min-inline-size: 0;
+}
+
+.bar > label {
+  inline-size: min(100%, 320px);
+}
+
+.only {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--s3);
+  margin: 0;
+}
+
+/* 글자만 있는 버튼(더 보기, 모두 보기). */
+.more,
+.only button {
+  justify-self: start;
+  min-block-size: var(--control-min-size);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-weight: var(--fw-strong);
+  cursor: pointer;
+}
+
+/* 휴대폰: 나누는 버튼과 찾는 칸이 가득 찬다. */
+@media (max-width: 760px) {
+  .bar > [role="radiogroup"] {
+    display: grid;
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+    inline-size: 100%;
+  }
+
+  .bar > [role="radiogroup"] > button {
+    min-inline-size: 0;
+    padding-inline: var(--s2);
+  }
+
+  .bar > label {
+    inline-size: 100%;
+  }
+}
+
+/* ---- 줄을 눌렀을 때의 창 ---- */
+.told {
+  margin: 0;
+  padding: var(--s3) var(--s4);
+  border-radius: var(--r-ctl);
+  background: var(--success-soft);
+  font-weight: var(--fw-strong);
+}
+
+.told[data-tone="wait"] {
+  background: var(--warning-soft);
+}
+
+.facts {
+  display: grid;
+}
+
+.notes {
+  display: grid;
+  gap: var(--s2);
+  margin: 0;
+  padding: 0;
+  font-size: var(--text-md);
+  line-height: 1.6;
+  list-style: none;
+}
+
+.link {
+  color: inherit;
+  font-weight: var(--fw-strong);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.quiet {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
+
+.receivers {
+  display: grid;
+  gap: var(--s2);
+  min-inline-size: 0;
+}
+
+.receivers > ul,
+.changed ul {
+  margin: 0;
+  padding: 0;
+  border-block-start: 1px solid var(--line);
+  list-style: none;
+}
+
+.receivers > ul > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--s1) var(--s3);
+  min-block-size: 56px;
+  padding-block: var(--s2);
+  border-block-end: 1px solid var(--line);
+}
+
+.receivers li > div {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.receivers li b {
+  font-weight: var(--fw-strong);
+}
+
+.receivers li small {
+  display: block;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
+
+.receivers li > span {
+  max-inline-size: none;
+}
+
+/* 예약처럼 사람마다의 결과가 아직 없으면 이름만 있다. */
+.receivers li > div:only-child {
+  grid-column: 1 / -1;
+}
+
+.receivers li > button {
+  grid-column: 1 / -1;
+  justify-self: start;
+}
+
+.changed {
+  display: grid;
+  gap: var(--s2);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
+
+.changed h3 {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: var(--fw-strong);
+}
+
+.changed > button {
+  justify-self: start;
+}
+
+.changed p {
+  margin: 0;
+  font-size: inherit;
+}
+
+.changed li {
+  padding-block: var(--s2);
+  border-block-end: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+
+.changed li small {
+  color: var(--muted);
+  font-size: inherit;
+}
+
+/* 발송 업체에서 직접 확인한 결과(일반 HTTP 연결에서만). */
+.checked {
+  display: grid;
+  gap: var(--s2);
+  padding-block-start: var(--s3);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
+
+.checked h3,
+.checked p {
+  margin: 0;
+}
+
+.checked h3 {
+  font-size: var(--text-md);
+}
+
+.checked code {
+  overflow-wrap: anywhere;
+}
+
+.checked > div:last-of-type {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--s2);
+}
+
+.reference {
+  grid-column: 1 / -1;
+  min-inline-size: 0;
+  font-size: var(--text-sm);
+}
+
+.reference p {
+  margin: var(--s1) 0;
+}
+
+.reference textarea {
+  inline-size: 100%;
+}

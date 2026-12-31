@@ -1,12 +1,9 @@
 import { VStack } from "@astryxdesign/core/VStack";
-import { Suspense, type ReactNode } from "react";
-import { CONSOLE_PAGES, MENU_USE_FEATURE, consolePageDescription, railPageFor, type ConsolePageId } from "../console-navigation";
+import type { ReactNode } from "react";
+import { CONSOLE_PAGES, consolePageDescription, consolePageHref, pageBackOf, railPageFor, type ConsolePageId } from "../console-navigation";
 import ConsolePageHeader, { type ConsolePageBack } from "./ConsolePageHeader";
 import styles from "./console-ui.module.css";
-import EventCloseReturn from "./EventCloseReturn";
-import FeatureUseSwitch from "./FeatureUseSwitch";
-import EventViewLinks from "./EventViewLinks";
-import type { CloseSnapshot } from "../console-event-close";
+import { SectionTabsSlot } from "./SectionTabs";
 
 type ConsolePageProps = {
   pageId: ConsolePageId;
@@ -14,10 +11,7 @@ type ConsolePageProps = {
   title?: string;
   /** Replaces the menu-parent description line (the overview reads the event's date, time and place there). */
   description?: ReactNode;
-  /** False when the title is the event name itself (the overview): phones draw no separate event-name line above it. */
-  eventLine?: boolean;
   eventId?: string;
-  eventName?: string;
   /** "Entered" screens (명단 가져오기 · 추첨·투표) name the screen they came from with one link above the title. */
   back?: ConsolePageBack;
   /** Shared header state; pass-through to the header badges slot. */
@@ -28,31 +22,16 @@ type ConsolePageProps = {
   titleAddon?: ReactNode;
   /** The screen's underline tabs (bundle switch or work tabs): one slot under the description, the same place on every screen of the bundle. */
   titleSwitch?: ReactNode;
+  /** Phones only: several header buttons that would push the title out stand on their own line under the description. */
+  actionsBelow?: boolean;
   toolbar?: ReactNode;
   feedback?: ReactNode;
-  sectionNav?: ReactNode;
-  /** Optional local task index beside the page body on wide screens. */
-  sectionLayout?: "stack" | "sidebar";
   children: ReactNode;
   className?: string;
-  closeSnapshot?: CloseSnapshot;
-  closeNoticeStatus?: string;
-  closeArchiveControl?: ReactNode;
-  closeArchiveOpen?: boolean;
 };
 
 /** "Entered" screens (no menu row, no tab) keep a hairline under their back link and title; 현장 모드 as before. 무대 진행 and 순위 투표 are tabs since v1.2. */
-const ENTERED_PAGE_IDS: readonly ConsolePageId[] = ["participantImport", "live"];
-
-/** The event-close linear flow knows the screens by their old names: the v1.2 menu rows are those screens at thin addresses. */
-function closePageFor(pageId: ConsolePageId): string {
-  if (pageId === "participantRegistration") return "registration";
-  if (pageId === "participantOnsite") return "participants";
-  if (pageId === "drawsVote") return "draws";
-  if (pageId === "messageTemplates" || pageId === "messageScheduled") return "messages";
-  if (pageId.startsWith("programs")) return "programs";
-  return pageId;
-}
+const ENTERED_PAGE_IDS: readonly ConsolePageId[] = ["live"];
 
 /**
  * Phones draw a header's one action on the title row's right (W10, 2026-12-02). These screens carry several header buttons
@@ -61,8 +40,8 @@ function closePageFor(pageId: ConsolePageId): string {
  * its siblings; the same ids get the room for the publish-state chip while loading (ConsoleRouteSkeleton imports this list).
  */
 export const ACTIONS_BELOW_PAGE_IDS: readonly ConsolePageId[] = [
-  "content", "contentProgram", "contentVenue", "attendeePage", "form", "reports",
-  "programs", "programsDraw", "programsPoll", "programsQuiz", "programsQa", "programsSurvey", "programsPhoto", "programsBoard", "screensStatus",
+  "attendeePage",
+  "programs", "programsDraw", "programsPoll", "programsQuiz", "programsQa", "programsSurvey", "programsPhoto", "screensStatus",
 ];
 
 /**
@@ -72,83 +51,59 @@ export const ACTIONS_BELOW_PAGE_IDS: readonly ConsolePageId[] = [
  * Reopened 2026-12-02 (owner: V3.3 반영): every screen draws its title (h1), one muted description line per
  * menu parent, the right-side actions and the underline tabs. Ordinary menu pages omit breadcrumbs.
  * W21: entered subtasks show a desktop breadcrumb or a phone back control beside the title.
- * Phones keep the plain event name above the title (no date line anywhere).
+ * The event's name stands in the bar above on every width, so the header never repeats it (owner 2026-12-28).
  *
  * Hook-free: title and href resolution are pure registry lookups.
  */
 // console-ui.module.css W49: 이 화면들의 머리 행동은 화면 아래에 붙는 막대다.
-const DOCKED_ACTION_PAGE_IDS: ConsolePageId[] = ["content", "attendeePage", "form"];
 
 export default function ConsolePage({
   pageId,
   title,
   description: descriptionOverride,
-  eventLine,
   eventId,
-  eventName,
-  back,
+  back: backProp,
   badges,
   headerActions,
   titleAddon,
   titleSwitch,
   toolbar,
   feedback,
-  sectionNav,
-  sectionLayout = "stack",
   children,
   className,
-  closeSnapshot,
-  closeNoticeStatus,
-  closeArchiveControl,
-  closeArchiveOpen,
+  actionsBelow = false,
 }: ConsolePageProps) {
   const page = CONSOLE_PAGES[pageId];
+  // 메뉴에 없는 화면(공지사항·일정·행사장 정보·화면 꾸미기는 행사 설정, 옛 종류별 화면은 이벤트 진행)은 들어온 곳으로 돌아가는 링크를 위에 둔다.
+  const parent = backProp ? undefined : pageBackOf(pageId);
+  const parentHref = parent ? consolePageHref(parent, eventId) : undefined;
+  const back = parent && parentHref ? { href: parentHref, label: CONSOLE_PAGES[parent].label } : backProp;
   const entered = ENTERED_PAGE_IDS.includes(pageId) || Boolean(back);
-  // A bundle shows one title on every screen of it: the name of the menu row that holds the screen (경품 → 행사 운영,
-  // 현장 사진·기간 분석 → 결과 보고서). Entered screens name themselves.
+  // The title is the name of the tab that holds the screen (참가 접수 → 양식 설정). Entered screens name themselves.
   const headingTitle = entered ? page.title : CONSOLE_PAGES[railPageFor(pageId)].title;
   // A nested task naming its own page (title) or an entered screen (back link) has no menu-parent description.
   const description = entered || title ? undefined : consolePageDescription(pageId);
-  const trimmedName = page.scope === "event" && eventId?.trim() ? eventName?.trim() || undefined : undefined;
 
   const classNames = [styles.page, className].filter(Boolean).join(" ");
-  const viewLinks = page.scope === "event" && eventId?.trim() ? <EventViewLinks eventId={eventId} /> : null;
 
   return (
     <VStack gap={5} className={classNames} data-console-page={pageId}>
       <ConsolePageHeader
         title={title ?? headingTitle}
-        eventName={trimmedName}
-        // Phones: an event screen keeps the event-name line while the name is still loading, so the title and tabs do not jump.
-        reserveEventLine={page.scope === "event" && Boolean(eventId?.trim())}
         description={descriptionOverride ?? description}
-        eventLine={eventLine}
         back={back}
         badges={badges}
-        actions={viewLinks && !DOCKED_ACTION_PAGE_IDS.includes(pageId) ? <>{headerActions}{viewLinks}</> : headerActions}
-        // 저장·게시 버튼이 화면 아래에 붙는 화면은 보기 링크를 그 막대가 아니라 제목 옆에 둔다(막대가 두 줄로 커져 본문을 가리지 않게).
-        titleAddon={viewLinks && DOCKED_ACTION_PAGE_IDS.includes(pageId) ? <>{titleAddon}{viewLinks}</> : titleAddon}
+        // 「참가자 화면 보기」「대형 화면 보기」는 없앴다(2026-12-24): 머리 오른쪽에는 그 화면의 주 동작만 둔다.
+        actions={headerActions}
+        titleAddon={titleAddon}
         titleSwitch={titleSwitch}
-        entered={entered}
-        actionsBelow={ACTIONS_BELOW_PAGE_IDS.includes(pageId)}
+        sections={page.scope === "event" && eventId?.trim() ? <SectionTabsSlot /> : undefined}
+        entered={ENTERED_PAGE_IDS.includes(pageId)}
+        actionsBelow={actionsBelow || ACTIONS_BELOW_PAGE_IDS.includes(pageId)}
       />
-      {eventId && ["settings", "participants", "participantOnsite", "participantRegistration", "programs", "programsDraw", "programsPoll", "programsQuiz", "programsQa", "programsSurvey", "programsPhoto", "programsBoard", "draws", "drawsVote", "messages", "messageTemplates", "messageScheduled", "messageCompose"].includes(pageId) ? (
-        <Suspense fallback={null}><EventCloseReturn eventId={eventId} pageId={closePageFor(pageId)} snapshot={closeSnapshot} noticeStatus={closeNoticeStatus} archiveControl={closeArchiveControl} archiveOpen={closeArchiveOpen} /></Suspense>
-      ) : null}
-      {eventId && !title && MENU_USE_FEATURE[pageId] ? <FeatureUseSwitch eventId={eventId} pageId={pageId} /> : null}
       {toolbar ?? null}
       {feedback ?? null}
-      {sectionLayout === "sidebar" ? (
-        <div className={styles.pageWithIndex}>
-          {sectionNav ?? null}
-          <div className={styles.pageFlow}>{children}</div>
-        </div>
-      ) : (
-        <>
-          {sectionNav ?? null}
-          <div className={styles.pageFlow}>{children}</div>
-        </>
-      )}
+      <div className={styles.pageFlow}>{children}</div>
     </VStack>
   );
 }

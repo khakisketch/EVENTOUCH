@@ -8,6 +8,7 @@ const axeSource = require('axe-core').source;
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
+const { personButton } = require('./roster-filter-helpers.cjs');
 const before = process.argv.includes('--before');
 let stage = 'setup';
 
@@ -40,7 +41,7 @@ async function main() {
     page.on('dialog', (dialog) => dialog.accept());
     await page.goto(`${fixture.baseUrl}/console/events/${fixture.eventId}/participants`, { waitUntil: 'networkidle' });
     await page.locator('#roster-search').fill(people[0].name);
-    await page.getByRole('checkbox', { name: `${people[0].name} 선택`, exact: true }).check();
+    await page.getByRole('checkbox', { name: `${people[0].name} 고르기`, exact: true }).check();
     await page.getByRole('button', { name: '그룹 변경', exact: true }).click();
     let dialog = page.getByRole('dialog');
     await dialog.getByLabel('그룹', { exact: true }).selectOption('합성 그룹');
@@ -78,7 +79,7 @@ async function main() {
     await dialog.getByRole('button', { name: '닫기', exact: true }).click();
     await dialog.waitFor({ state: 'hidden' });
     await page.locator('#roster-search').fill(people[1].name);
-    await page.getByRole('checkbox', { name: `${people[1].name} 선택`, exact: true }).check();
+    await page.getByRole('checkbox', { name: `${people[1].name} 고르기`, exact: true }).check();
     await page.getByRole('button', { name: '그룹 지정 다시 확인' }).click();
     await dialog.getByText(/현재 선택과는 별개입니다/).waitFor();
     await dialog.getByRole('button', { name: '같은 요청 다시 시도', exact: true }).click();
@@ -93,11 +94,11 @@ async function main() {
     let latest = await workspace();
     assert.equal(latest.participants.find((p) => p.id === people[0].id).group, '합성 그룹');
     assert.notEqual(latest.participants.find((p) => p.id === people[1].id).group, '합성 그룹');
-    assert.equal(await page.getByRole('checkbox', { name: `${people[1].name} 선택`, exact: true }).isChecked(), true, 'a new selection is not silently cleared');
+    assert.equal(await page.getByRole('checkbox', { name: `${people[1].name} 고르기`, exact: true }).isChecked(), true, 'a new selection is not silently cleared');
 
     stage = 'bulk approval after loss and rejection';
     await page.locator('#roster-search').fill('합성 복구 참가자');
-    await page.getByRole('checkbox', { name: `${people[2].name} 선택`, exact: true }).check();
+    await page.getByRole('checkbox', { name: `${people[2].name} 고르기`, exact: true }).check();
     mode = 'lost';
     await page.locator('#roster-approve-selected').click();
     const bulk = page.locator('#roster-bulk-retry-message');
@@ -112,7 +113,7 @@ async function main() {
     assert.equal(latest.participants.find((p) => p.id === people[2].id).status, 'APPROVED');
 
     stage = 'reward registration after malformed response and rejection';
-    await page.getByRole('button', { name: `${people[1].name} 참가자 상세` }).click();
+    await personButton(page, people[1].name).click();
     await page.getByRole('dialog').getByRole('button', { name: '경품 등록' }).click();
     const rewardDialog = page.getByRole('dialog', { name: `경품 등록 · ${people[1].name}` });
     await page.locator('#reward-name').fill('합성 경품');
@@ -135,7 +136,7 @@ async function main() {
     assert.equal(latest.rewards.filter((r) => r.name === '합성 경품' && r.participantId === people[1].id).length, 1);
 
     stage = 'reward pointer after reload';
-    await page.getByRole('button', { name: `${people[1].name} 참가자 상세` }).click();
+    await personButton(page, people[1].name).click();
     await page.getByRole('dialog', { name: people[1].name }).getByRole('button', { name: '경품 등록' }).click();
     await page.locator('#reward-name').fill('합성 재확인 경품');
     mode = 'malformed';
@@ -146,14 +147,14 @@ async function main() {
     await page.reload({ waitUntil: 'networkidle' });
     const shared = page.getByRole('region', { name: '처리 결과 확인' });
     await shared.waitFor();
-    await page.getByRole('button', { name: `${people[1].name} 참가자 상세` }).click();
+    await personButton(page, people[1].name).click();
     const inspector = page.getByRole('dialog', { name: people[1].name });
     assert.equal(await inspector.getByRole('button', { name: '경품 등록' }).isDisabled(), true);
     const beforeCheck = requestIds['reward.create'].length;
     // The details sheet is modal (2026-11-20): close it to reach the page-level recovery panel, then reopen.
     await inspector.getByRole('button', { name: '닫기', exact: true }).click();
     await shared.getByRole('button', { name: '서버 처리 확인' }).click();
-    await page.getByRole('button', { name: `${people[1].name} 참가자 상세` }).click();
+    await personButton(page, people[1].name).click();
     await page.waitForFunction(() => [...document.querySelectorAll('button')].some((button) => button.textContent?.trim() === '경품 등록' && !button.disabled));
     assert.equal(requestIds['reward.create'].length, beforeCheck, 'server status lookup never creates another reward');
     latest = await workspace();

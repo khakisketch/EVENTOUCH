@@ -9,19 +9,22 @@
 // Writes keep the gates of their source screens (programs, draws, rewards,
 // display.set), and read-only operators see the same screen without controls.
 
+import { eulParticle } from "../../../../../lib/korean-particle.cjs";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import ProductButton from "../../../../ui/ProductButton";
 import ProductLink from "../../../../ui/ProductLink";
 import { loginHrefForLocation } from "../../../../auth-redirect";
 import { consoleFetch, subscribeConsoleFreshness } from "../../../../../lib/console-api";
+import { useLiveReload } from "../../../../../lib/live-changes";
 import { canWriteEvent } from "../../../../../lib/event-capabilities";
 import { useConsoleDraftGuard } from "../../../console-draft-guard";
 import ConsolePage from "../../../console-ui/ConsolePage";
 import ConsoleStatePanel, { type ConsoleStateReason } from "../../../console-ui/ConsoleStatePanel";
 import { RefreshIcon } from "../../../console-ui/ConsoleIcons";
 import ConsoleDialog from "../../../console-ui/ConsoleDialog";
-import LiveStyleEditor, { parseStoredLiveStyle } from "./LiveStyleEditor";
+import LiveStyleEditor from "./LiveStyleEditor";
+import { parseStoredLiveStyle } from "./look-model";
 import { displayChoices, displayKey, displayPayload, liveCues, currentDisplayLabel, quizPin, quizPinsMatch, quizRotates, QUIZ_STALE_MS, type QuizReread } from "./live-schedule";
 import { parseLiveModel, type LiveModel, type LiveModule } from "./live-model";
 import { useLiveCommand } from "./useLiveCommand";
@@ -153,6 +156,8 @@ export default function LiveWorkspace({ eventId }: { eventId: string }) {
     return () => { cancelled = true; controller.abort(); window.clearTimeout(timeout); };
   }, [eventId, router, reloadTick]);
 
+  useLiveReload(eventId, () => setReloadTick((tick) => tick + 1), { held: refreshing, always: true });
+
   // Visibility-aware polling: nothing runs in a hidden tab, and coming back to
   // the tab reads at once instead of waiting out the interval.
   useEffect(() => {
@@ -219,11 +224,11 @@ export default function LiveWorkspace({ eventId }: { eventId: string }) {
   // Before 진행 중 nothing here can run, so say how to get there.
   if (model.stage === "DRAFT" || model.stage === "READY") {
     return (
-      <ConsolePage pageId="live" eventId={eventId} eventName={model.eventName || undefined}>
+      <ConsolePage pageId="live" eventId={eventId}>
         <section className={styles.gate} aria-labelledby="live-gate-heading" data-live-gate="before">
           <h2 id="live-gate-heading">행사를 진행 중 단계로 바꾸면 사용할 수 있습니다</h2>
           <p>현장 모드는 행사 당일에 무대 옆에서 켜 두는 진행 화면입니다. 지금은 {model.stage === "DRAFT" ? "준비 중" : "운영 준비"} 단계입니다.</p>
-          <ProductLink variant="primary" href={`${base}#event-stage`}>개요에서 단계 바꾸기</ProductLink>
+          <ProductLink variant="primary" href={`${base}#event-stage`}>행사 홈에서 단계 바꾸기</ProductLink>
         </section>
       </ConsolePage>
     );
@@ -298,7 +303,7 @@ export default function LiveWorkspace({ eventId }: { eventId: string }) {
     if (next.kind === "status" && target) {
       ok = await cmd.send({
         command: "module.status", payload: { id: target.id, status: next.to }, label: `“${target.title}” ${next.to === "OPEN" ? "열기" : "마감"}`,
-        successMessage: next.to === "OPEN" ? `“${target.title}”을(를) 열었습니다.` : `“${target.title}”을(를) 마감했습니다.`,
+        successMessage: next.to === "OPEN" ? `“${target.title}”${eulParticle(target.title)} 열었습니다.` : `“${target.title}”${eulParticle(target.title)} 마감했습니다.`,
       });
     } else if (next.kind === "reveal" && target) {
       ok = await cmd.send({
@@ -399,7 +404,7 @@ export default function LiveWorkspace({ eventId }: { eventId: string }) {
   );
 
   return (
-    <ConsolePage pageId="live" eventId={eventId} eventName={model.eventName || undefined}>
+    <ConsolePage pageId="live" eventId={eventId}>
       <div className={styles.room} data-live-room data-stage={model.stage}>
         <header className={styles.top}>
           <div className={styles.topMain}>
@@ -506,7 +511,7 @@ export default function LiveWorkspace({ eventId }: { eventId: string }) {
         </div>
       </div>
       {styleScope !== null && can.style ? (
-        <ConsoleDialog title="화면 꾸미기" presentation="drawer" onClose={() => setStyleScope(null)} description="행사장 대형 화면과 독립 스크린의 모든 라이브 장면에 적용됩니다. 비워 두면 원래 화면입니다.">
+        <ConsoleDialog title="화면 꾸미기" onClose={() => setStyleScope(null)} description="행사장 대형 화면과 독립 스크린의 모든 라이브 장면에 적용됩니다. 비워 두면 원래 화면입니다.">
           <LiveStyleEditor
             eventId={eventId} eventName={model.eventName} eventSlug={model.eventSlug}
             modules={model.modules.map((module) => ({ id: module.id, title: module.title, type: module.type }))}

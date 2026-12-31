@@ -9,6 +9,7 @@
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+const { readRegisterSource } = require('./helpers/register-sources.cjs');
 const fs = require('node:fs');
 const path = require('node:path');
 
@@ -27,14 +28,14 @@ test('recovery availability resolves from the existing health response', () => {
 });
 
 test('registration hides the dead-end link when recovery is blocked', () => {
-  const form = read('app/event/[slug]/register/RegisterForm.tsx');
-  assert.match(form, /recoveryBlocked \? \(/u, 'duplicate-registration branches on availability');
+  const form = readRegisterSource();
+  assert.match(form, /recoveryBlocked \? <p [^>]*>\{organizerContactLine\(recoveryContact\)\}/u, 'duplicate-registration branches on availability');
   assert.equal(
     (form.match(/ticket\/recover/g) ?? []).length,
     2,
     'duplicate and changed-result guidance each provide an available-mode recovery link'
   );
-  assert.match(form, /signupSuperseded[\s\S]*?recoveryBlocked \? \([\s\S]*?organizerContactLine\(recoveryContact\)[\s\S]*?ticket\/recover/u, 'changed-result guidance also gates recovery');
+  assert.match(form, /if \(signupSuperseded\) \{\s*action = recoveryBlocked \? \{ label: "행사 안내로", href: base \} : \{ label: "내 티켓 찾기", href: `\$\{base\}\/ticket\/recover` \};/u, 'changed-result guidance also gates recovery');
   assert.match(form, /organizerContactLine\(recoveryContact\)/u, 'blocked duplicate offers the contact, not a tab to look for');
   assert.doesNotMatch(form, /브라우저 탭/u, 'no tab boundary is promised');
   // 2026-12-10: a contact that already says 문의 is not prefixed twice.

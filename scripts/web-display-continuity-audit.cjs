@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 const { source: axeSource } = require('axe-core');
-const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
+const { startAuditFixture } = require('./audit-fixture.cjs');
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
 
@@ -27,19 +27,14 @@ async function main() {
   try {
     const first = (await run('notice.save', { title: '동문 입장 안내', body: '동문 데스크에서 티켓을 확인합니다.', published: true })).notice;
     const second = (await run('notice.save', { title: '파트너 세션 안내', body: '두 번째 세션은 그랜드홀에서 열립니다.', published: true })).notice;
+    // 아무것도 띄우지 않으면 시간표와 행사장이 번갈아 나온다. 게시만 한 공지는 TV에 나오지 않는다(owner 2026-12-28).
+    await run('program.save', { title: '개회사', date: '', start: '10:00', end: '10:30', place: '그랜드홀', description: '', published: true });
+    await run('venue.save', { name: '한빛 컨벤션', address: '', published: true });
     const draw = (await run('module.save', { type: 'draw', title: '파트너 무대 럭키드로우' })).module;
     await run('module.status', { id: draw.id, status: 'OPEN' });
     await run('display.set', { type: 'idle' });
 
     browser = await launchBrowser();
-    const operatorContext = await browser.newContext({ viewport: { width: 1280, height: 900 } });
-    await operatorContext.addCookies([{ ...cookieForContext(fixture, 'manager'), url: baseUrl }]);
-    const operator = await operatorContext.newPage();
-    await operator.goto(`${baseUrl}/console/events/${eventId}/settings#settings-features`);
-    const screenFeature = operator.getByRole('checkbox', { name: '행사장 출력', exact: true });
-    await screenFeature.waitFor();
-    assert.equal(await screenFeature.isChecked(), true);
-
     const publicContext = await browser.newContext({ viewport: { width: 1280, height: 900 }, reducedMotion: 'reduce' });
     const screen = await publicContext.newPage();
     const heading = screen.locator('.display-frame h2');
@@ -48,7 +43,8 @@ async function main() {
     await heading.waitFor();
     const initial = await heading.innerText();
     const observedAt = Date.now();
-    assert.ok([first.title, second.title].includes(initial));
+    const usual = ['시간표', '오시는 길'];
+    assert.ok(usual.includes(initial), initial);
     const [fast] = await Promise.all([screen.waitForResponse(response => response.url() === publicUrl), screen.waitForTimeout(1400)]);
     assert.equal(fast.status(), 200);
     await fast.finished();
@@ -60,6 +56,8 @@ async function main() {
       await screen.waitForFunction(previous => document.querySelector('.display-frame h2')?.textContent !== previous, initial, { timeout: 7000 });
       assert.ok(Date.now() - observedAt >= 4000, 'ordinary rotation must allow time to read');
       const lastFrame = await heading.innerText();
+      assert.ok(usual.includes(lastFrame) && lastFrame !== initial, lastFrame);
+      for (const notice of [first, second]) assert.equal(await screen.getByText(notice.title, { exact: true }).count(), 0, 'a notice that was only published stays on phones');
       await screen.route(publicUrl, route => route.fulfill({ status: 503, contentType: 'application/json', body: '{}' }), { times: 1 });
       const staleFrame = screen.getByRole('status').filter({ hasText: '마지막 화면입니다' });
       await staleFrame.waitFor();
@@ -71,20 +69,13 @@ async function main() {
 
     await run('display.set', { type: 'notice', noticeId: first.id });
     await screen.getByRole('heading', { name: first.title, exact: true }).waitFor();
-    const save = operator.getByRole('button', { name: '운영 기능 저장', exact: true });
-    const setEnabled = async enabled => {
-      // 2026-12-01 사용 기능 체크리스트: 행 전체의 이름 줄(label)이 눌림 대상이고 하단 고정 저장 줄이 아래 행을 덮을 수 있어, 가운데로 스크롤한 뒤 이름을 눌러 바꾼다.
-      await screenFeature.evaluate(element => element.scrollIntoView({ block: 'center' }));
-      if (await screenFeature.isChecked() !== enabled) await operator.locator('label[for="feature-screen"]').click();
-      assert.equal(await screenFeature.isChecked(), enabled);
-      const [response] = await Promise.all([
-        operator.waitForResponse(item => new URL(item.url()).pathname === endpoint && item.request().method() === 'POST'),
-        save.click(),
-      ]);
-      assert.equal(response.status(), 200);
-      await save.waitFor();
+    // 화면 출력을 끄고 켜는 스위치는 콘솔에 없다(owner 2026-12-28). 예전에 꺼 둔 행사는 그대로 꺼져 있고, 무엇이든 띄우면 서버가 켠다.
+    const switchOff = async () => {
+      const { event } = await (await screen.request.get(publicUrl)).json();
+      const kept = ['draw', 'poll', 'reward', 'venue'];
+      await run('event.features', { features: kept, ...(Array.isArray(event.features) ? { expectedFeatures: event.features } : {}) });
     };
-    await setEnabled(false);
+    await switchOff();
     await screen.bringToFront();
     const disabledProjection = await screen.request.get(publicUrl);
     const disabledSelection = (await disabledProjection.json()).workspace.display.type;
@@ -111,7 +102,7 @@ async function main() {
     assert.equal(await heading.count(), 0, 'an unavailable read must keep disabled output off');
     await screen.getByRole('status').filter({ hasText: '마지막으로 확인한 상태입니다' }).waitFor({ state: 'hidden' });
     assert.equal(await inactive.isVisible(), true);
-    await setEnabled(true);
+    await run('display.set', { type: 'notice', noticeId: first.id });
     await screen.bringToFront();
     await screen.getByRole('heading', { name: first.title, exact: true }).waitFor();
     await screen.screenshot({ path: path.join(out, 'output-restored-1280.png') });
@@ -124,7 +115,7 @@ async function main() {
     await run('event.stage', { stage: 'ARCHIVED' });
     await screen.getByRole('heading', { name: '행사를 찾을 수 없습니다', exact: true }).waitFor();
     assert.equal(await heading.count(), 0);
-    console.log('Fast draw reads keep the normal frame, disabled output stops and resumes in place, and archive removes the frame.');
+    console.log('Fast draw reads keep the normal frame, switched-off output stays off until something is shown again, and archive removes the frame.');
   } finally {
     await browser?.close();
     await fixture.close();

@@ -1,5 +1,6 @@
 'use strict';
-const { messageStep, selectDrawStage, openRecipientList, openMessageMore } = require('./ui-journey-helpers.cjs');
+const { openPlayHub } = require('./attendee-play-hub.cjs');
+const { closeDone, openSend, pressSend, selectDrawStage, setPractice, walkSend } = require('./ui-journey-helpers.cjs');
 // The roulette settings sit in a collapsed disclosure of the roulette card.
 async function openRouletteSettings(page) {
   await selectDrawStage(page, '모바일 룰렛');
@@ -29,7 +30,7 @@ const { emptyWorkspace } = require('../server/state');
 const { buildMessageDispatch } = require('../server/commands/content-results');
 const { startApiHarness, insertAccount, insertEvent, insertMembership, insertAssignment, sessionCookie, requestJson, LEGACY_ORG } = require('../tests/helpers/postgres-api-server.cjs');
 const { startWebApiGateway } = require('../tests/helpers/web-api-gateway.cjs');
-const { typeTicket } = require('./audit-staff-direction.cjs');
+const { typeTicket, collect } = require('./audit-staff-direction.cjs');
 
 const captures = process.env.EVENTOUCH_CAPTURE_ROOT
   ? path.join(process.env.EVENTOUCH_CAPTURE_ROOT, 'hanwool-real')
@@ -42,7 +43,8 @@ function matchesCommand(response, command) {
   try { return response.request().postDataJSON().command === command; } catch { return false; }
 }
 
-async function clickCommand(page, button, command) {
+// `settle: false`: the run popup keeps a live TV preview open, so the page never goes network-idle.
+async function clickCommand(page, button, command, { settle = true } = {}) {
   const pending = page.waitForResponse((response) => matchesCommand(response, command), { timeout: 15000 });
   pending.catch(() => {}); // Keep an actionability failure from masking its own error during teardown.
   await button.click();
@@ -51,7 +53,7 @@ async function clickCommand(page, button, command) {
   // exact status check into a protocol error, so read it best-effort and keep the status assertion.
   const data = await response.json().catch(() => null);
   assert.ok(response.ok(), `${command}: ${response.status()} ${JSON.stringify(data)}`);
-  await page.waitForLoadState('networkidle');
+  if (settle) await page.waitForLoadState('networkidle');
   return data;
 }
 
@@ -115,7 +117,7 @@ async function clickCommandConfirm(page, button, confirmName, command) {
   const pending = page.waitForResponse((response) => matchesCommand(response, command), { timeout: 20000 });
   pending.catch(() => {});
   await button.click();
-  const confirmGroup = page.getByRole('group', { name: '실행 확인', exact: true });
+  const confirmGroup = page.locator('[role="alertdialog"], [role="group"][aria-label="실행 확인"]');
   await confirmGroup.waitFor();
   // The message final step also asks for a 「… 확인했습니다」 tick before its button enables.
   const acknowledge = confirmGroup.getByRole('checkbox');
@@ -236,7 +238,7 @@ async function main() {
 
     phase = 'UI teams, exact ballot and lucky preassignment';
     await operator.goto(`${gateway.baseUrl}/console/events/${eventId}/draws`, { waitUntil: 'networkidle' });
-    await selectDrawStage(operator, '순위 투표');
+    await selectDrawStage(operator, '팀 투표');
     // Setup sections render collapsed; expand them so the existing setup
     // controls stay drivable without changing what the audit asserts.
     await operator.evaluate(() => { document.querySelectorAll('details:not([open])').forEach((el) => { el.open = true; }); });
@@ -245,7 +247,7 @@ async function main() {
       await clickCommand(operator, operator.getByRole('button', { name: '팀 등록', exact: true }), 'team.save');
     }
     await operator.locator('#vote-pick-count').fill('5');
-    await selectDrawStage(operator, '순위 투표');
+    await selectDrawStage(operator, '팀 투표');
     await operator.locator('#vote-status').selectOption('CLOSED');
     await clickCommand(operator, operator.getByRole('button', { name: '투표 설정 저장', exact: true }), 'vote.config.save');
     await selectDrawStage(operator, '럭키번호');
@@ -267,19 +269,13 @@ async function main() {
 
     phase = 'UI simulated invitation and real personalized entry';
     await operator.goto(`${gateway.baseUrl}/console/events/${eventId}/messages`, { waitUntil: 'networkidle' });
-    await operator.locator('#message-compose-open').click();
-    // Reopened 2026-11-24 (시안 A): the list is folded inside the 받는 사람 panel and the optional title sits under 더 보기.
-    await openRecipientList(operator);
-    await operator.getByRole('checkbox', { name: /필터 결과 \d+명 모두 선택/ }).check();
-    await messageStep(operator, 2);
-    await openMessageMore(operator);
-    await operator.locator('#campaign-title').fill('검증 초대');
-    await operator.locator('#campaign-body').fill('{{이름}}님, 럭키번호 {{럭키번호}} / {{티켓링크}}');
-    await messageStep(operator, 3);
-    await operator.getByRole('checkbox', { name: /실제 전송 없이 모의 기록/ }).check();
-    await clickCommandConfirm(operator, operator.locator('#campaign-submit').filter({ hasText: '발송 전 확인' }), '모의 기록 남기기', 'message.create-charset-reviewed');
+    await openSend(operator);
+    await walkSend(operator, { body: '[이름]님, 럭키번호 [럭키번호] / [티켓 링크]' });
+    await setPractice(operator);
+    await Promise.all([operator.waitForResponse((response) => response.ok() && response.request().method() === 'POST' && response.request().postDataJSON()?.command === 'message.create-charset-reviewed'), pressSend(operator, '연습 기록 남기기')]);
+    await closeDone(operator);
     workspace = await read();
-    const invitation = workspace.messages.find((message) => message.title === '검증 초대');
+    const invitation = workspace.messages.find((message) => message.body === '{{이름}}님, 럭키번호 {{럭키번호}} / {{티켓링크}}');
     assert.equal(invitation.status, 'SIMULATED'); assert.equal(invitation.simulate, true);
     const dispatch = buildMessageDispatch(event, workspace, invitation);
     assert.equal(dispatch.recipients.length, 8);
@@ -311,12 +307,12 @@ async function main() {
     const openPlayGame = async (title) => {
       const back = mobile.getByRole('button', { name: /^(참여하기로|참가자 홈으로) 돌아가기$/ });
       if (await back.count()) await back.click();
-      if (await mobile.getByRole('button', { name: /^참여 프로그램 모두 보기/ }).count()) await mobile.getByRole('button', { name: /^참여 프로그램 모두 보기/ }).click();
+      await openPlayHub(mobile);
       await mobile.getByRole('button', { name: new RegExp(`^${title}`) }).click();
     };
     await openPlayGame('투표/설문');
     await operator.goto(`${gateway.baseUrl}/console/events/${eventId}/draws`, { waitUntil: 'networkidle' });
-    await selectDrawStage(operator, '순위 투표');
+    await selectDrawStage(operator, '팀 투표');
     await operator.evaluate(() => { document.querySelectorAll('details:not([open])').forEach((el) => { el.open = true; }); });
     await operator.locator('#vote-status').selectOption('OPEN');
     await clickCommand(operator, operator.getByRole('button', { name: '투표 설정 저장', exact: true }), 'vote.config.save');
@@ -335,7 +331,7 @@ async function main() {
     const teams = [...workspace.teams].sort((a, b) => a.order - b.order);
     const additional = [[1, 2, 3, 6, 7], [1, 2, 3, 8, 9], [1, 2, 4, 10, 11], [1, 3, 12, 13, 14], [1, 2, 5, 15, 16]];
     for (let index = 0; index < additional.length; index += 1) await command('vote.ranked', { picks: additional[index].map((number) => ({ teamId: teams[number - 1].id })) }, { cookie: null, bearer: people[index + 1].ticket });
-    await selectDrawStage(operator, '순위 투표');
+    await selectDrawStage(operator, '팀 투표');
     await operator.locator('#vote-status').selectOption('CLOSED');
     await operator.getByRole('checkbox', { name: '참가자에게 집계 결과 공개', exact: true }).check();
     await clickCommand(operator, operator.getByRole('button', { name: '투표 설정 저장', exact: true }), 'vote.config.save');
@@ -350,7 +346,7 @@ async function main() {
     await assertNoHorizontalOverflow(mobile, 'vote-submitted-390');
 
     phase = 'independent mobile roulette and persisted entitlement';
-    const spinControl = mobile.getByRole('button', { name: /^START/ });
+    const spinControl = mobile.getByRole('button', { name: '돌리기', exact: true });
     await openRouletteSettings(operator);
     await operator.locator('#roulette-status').selectOption('CLOSED');
     await operator.getByLabel('경품 이름', { exact: true }).first().fill('검증 기념품 A');
@@ -366,21 +362,32 @@ async function main() {
     await clickCommandConfirm(operator, operator.getByRole('button', { name: '룰렛 설정 저장', exact: true }), '룰렛 운영 시작', 'roulette.config.save-reviewed');
     await spinControl.waitFor();
     await mobile.screenshot({ path: path.join(captures, 'roulette-ready-390.png'), fullPage: true });
-    await assertEojeolWrap(mobile, /섹터 크기는 당첨 확률을/, 'roulette-ready-390');
+    await assertEojeolWrap(mobile, /칸의 크기는 당첨 확률과/, 'roulette-ready-390');
     await assertNoHorizontalOverflow(mobile, 'roulette-ready-390');
     await clickCommand(mobile, spinControl, 'roulette.spin');
     workspace = await read(); assert.equal(workspace.rouletteResults.length, 1);
     const spin = workspace.rouletteResults[0];
     assert.ok(['검증 기념품 A', '검증 기념품 B'].includes(spin.label));
     assert.equal(workspace.rewards.filter((reward) => reward.participantId === people[0].id).length, 1);
-    const resultPanel = mobile.getByRole('status').filter({ hasText: '내 당첨 경품' });
+    const resultPanel = mobile.getByRole('status').filter({ hasText: '내 결과 ·' });
     await resultPanel.waitFor();
     assert.ok((await resultPanel.innerText()).includes(spin.label));
-    const rotor = mobile.getByRole('img', { name: /동일 크기 섹터로 표시한 룰렛/ }).locator(':scope > g');
+    // Owner 2026-12-29: when the wheel stops, a window says what was won and how to collect it. Closed, the line under the wheel stays.
+    const winWindow = (page) => page.locator('[data-result-window="win"]');
+    const closeWin = async (page) => { await page.getByRole('button', { name: '닫기', exact: true }).click(); await winWindow(page).waitFor({ state: 'detached' }); };
+    const winSays = async (page, ...lines) => {
+      await winWindow(page).waitFor({ timeout: 15000 });
+      const said = await winWindow(page).innerText();
+      for (const line of ['축하합니다!', ...lines, '경품 지급 데스크에서 티켓 QR을 보여 주세요.']) assert.ok(said.includes(line), `the window says ${line}: ${said}`);
+    };
+    await winSays(mobile, spin.label);
+    await mobile.screenshot({ path: path.join(captures, 'roulette-win-390.png') });
+    await closeWin(mobile);
+    const rotor = mobile.getByRole('img', { name: '경품 룰렛: 검증 기념품 A, 검증 기념품 B', exact: true }).locator('[data-wheel-rotor]');
     const rotation = await rotor.evaluate((element) => element.style.transform);
     const angle = Number(rotation.match(/rotate\((-?[\d.]+)deg\)/)?.[1]);
     const prizeCount = workspace.rouletteConfig.prizes.length;
-    const expectedAngle = ((-((spin.tier - 0.5) * 360 / prizeCount) % 360) + 360) % 360;
+    const expectedAngle = (360 - (spin.tier - 1) * 360 / prizeCount) % 360; // the first slice is centred at the top
     assert.ok(Math.abs(angle - expectedAngle) < 0.01, 'the fixed pointer must land on the actual server-selected sector');
 
     const reduced = await newPage(await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' }));
@@ -388,9 +395,14 @@ async function main() {
     reducedEntry.searchParams.set('view', 'roulette');
     await reduced.goto(reducedEntry.href, { waitUntil: 'networkidle' });
     const reducedAt = Date.now();
-    await clickCommand(reduced, reduced.getByRole('button', { name: /^START/ }), 'roulette.spin');
-    await reduced.getByRole('status').filter({ hasText: '내 당첨 경품' }).waitFor();
+    await clickCommand(reduced, reduced.getByRole('button', { name: '돌리기', exact: true }), 'roulette.spin');
+    await reduced.getByRole('status').filter({ hasText: '내 결과 ·' }).waitFor();
     assert.ok(Date.now() - reducedAt < 2000, 'reduced motion must not wait for the 3.4-second wheel reveal');
+    await winSays(reduced); await closeWin(reduced);
+    // 「프로그램」 tells this person the wheel is done; to anybody else it can still be turned.
+    await reduced.goto(`${gateway.baseUrl}/event/${slug}/program`, { waitUntil: 'networkidle' });
+    await reduced.locator('main a', { hasText: '룰렛' }).filter({ hasText: '돌렸습니다' }).waitFor();
+    assert.match(await (await fetch(`${gateway.baseUrl}/event/${slug}/program`)).text(), /지금 돌릴 수 있습니다/u);
     workspace = await read(); assert.equal(workspace.rouletteResults.length, 2);
     await openRouletteSettings(operator);
     await operator.locator('#roulette-status').selectOption('CLOSED');
@@ -398,8 +410,9 @@ async function main() {
     await mobile.reload({ waitUntil: 'networkidle' }); await mobile.getByText(spin.label, { exact: true }).first().waitFor();
     assert.equal(await spinControl.count(), 0);
     assert.equal(await rotor.evaluate((element) => element.style.transform), rotation, 'reload must restore the same stopped sector without a new spin');
+    assert.equal(await winWindow(mobile).count(), 0, 'a reload does not celebrate the same spin again');
     await mobile.screenshot({ path: path.join(captures, 'roulette-result-390.png'), fullPage: true });
-    await assertEojeolWrap(mobile, /당첨 결과는 저장되어/, 'roulette-result-390');
+    await assertEojeolWrap(mobile, /경품 지급 데스크에서 티켓 QR을/, 'roulette-result-390');
     await assertNoHorizontalOverflow(mobile, 'roulette-result-390');
 
     phase = 'narrow 320 word wrap and overflow';
@@ -409,7 +422,7 @@ async function main() {
     await narrow.goto(narrowEntry.href, { waitUntil: 'networkidle' });
     await narrow.getByText(spin.label, { exact: true }).first().waitFor();
     await narrow.screenshot({ path: path.join(captures, 'roulette-result-320.png'), fullPage: true });
-    await assertEojeolWrap(narrow, /당첨 결과는 저장되어/, 'roulette-result-320');
+    await assertEojeolWrap(narrow, /경품 지급 데스크에서 티켓 QR을/, 'roulette-result-320');
     await assertNoHorizontalOverflow(narrow, 'roulette-result-320');
     narrowEntry.searchParams.set('view', 'vote');
     await narrow.goto(narrowEntry.href, { waitUntil: 'networkidle' });
@@ -445,19 +458,19 @@ async function main() {
     phase = 'UI stage modules and individual draw';
     async function createModule(title) {
       await operator.goto(`${gateway.baseUrl}/console/events/${eventId}/programs`, { waitUntil: 'networkidle' });
-      await operator.getByRole('button', { name: '프로그램 추가', exact: true }).click();
+      // 2026-12-23 (owner 시안): 「이벤트 만들기」 is a two-step chooser; 「내용 작성」 opens the create popup.
+      await operator.getByRole('link', { name: '이벤트 만들기', exact: true }).click();
       await operator.getByRole('button', { name: /^간단 추첨/ }).click();
+      await operator.getByRole('button', { name: /내용 작성 →$/ }).click();
       const dialog = operator.getByRole('dialog');
       await dialog.locator('#program-title').fill(title);
       // 2026-12-16: 유형은 위에서 「간단 추첨」 카드로 이미 골랐다. 새 프로그램 창에는 유형 선택 칸이 없고(수정할 때만 있다), 고른 유형이 그대로 저장된다.
       assert.equal(await dialog.locator('#program-type').count(), 0, 'a new program takes its type from the chosen card');
       await clickCommand(operator, dialog.getByRole('button', { name: /저장|만들기/, exact: false }).last(), 'module.save');
       const module = (await read()).modules.find((item) => item.title === title);
-      // 목록의 선택 칸(li)에도 같은 이름이 있어 제목(h3)을 가진 프로그램 칸으로 좁힌다.
-      const card = operator.locator('li').filter({ has: operator.getByRole('heading', { name: title, exact: true }) }).first();
-      // 2026-12-16: 프로그램 화면은 고른 한 칸만 펼쳐 보인다. 목록의 선택 단추로 고른 뒤 그 칸의 「시작」을 누른다.
-      if (!await card.isVisible()) await operator.locator('button[id^="program-choice-"]').filter({ hasText: title }).first().click();
-      await clickCommandConfirm(operator, card.getByRole('button', { name: '시작', exact: true }), '시작하기', 'module.status');
+      // 2026-12-23 (owner 시안): the new program opens as its own screen, its title over 「시작」.
+      await operator.getByRole('heading', { name: title, exact: true }).waitFor();
+      await clickCommandConfirm(operator, operator.getByRole('button', { name: '시작', exact: true }), '시작하기', 'module.status');
       return module;
     }
     const personModule = await createModule('개인 검증 무대');
@@ -466,12 +479,14 @@ async function main() {
     async function createProgram(name, module, eligibility, quota, tier) {
       // Programs are created in a dialog that 참여 이벤트 opens through /draws?new=program (there is no 무대 추첨 tab or header button).
       await operator.goto(`${gateway.baseUrl}/console/events/${eventId}/draws?new=program`, { waitUntil: 'networkidle' });
-      await operator.locator('#draws-program-name').fill(name); await operator.locator('#draws-program-quota').fill(String(quota));
+      await operator.locator('#draws-program-name').fill(name);
+      // 2026-12-22: 대상·중복·등급은 「고급 설정」 아래 접혀 있다.
+      await operator.locator('[data-draw-advanced] > summary').click();
       await operator.locator('#draws-program-module').selectOption(module.id); await chooseRadio(operator, 'draws-program-eligibility', eligibility);
       await chooseRadio(operator, 'draws-program-overlap', 'PROGRAM');
-      await operator.getByRole('button', { name: '등급 추가', exact: true }).click();
-      await operator.getByLabel('등급 1 이름', { exact: true }).fill(tier); await operator.getByLabel('당첨 인원', { exact: true }).fill(String(quota));
-      await clickCommand(operator, operator.getByRole('button', { name: '럭키드로우 만들기', exact: true }), 'draw.program.save');
+      // 2026-12-22: 등급표(기본 1~3등 빈 줄)가 고급 설정 밖에 있다. 1등 줄에 상품 이름·인원을 쓰면 총 인원은 그 합계다.
+      await operator.getByLabel('1등 상품 이름', { exact: true }).fill(tier); await operator.getByLabel('1등 인원', { exact: true }).fill(String(quota));
+      await clickCommand(operator, operator.getByRole('button', { name: '저장만 하기', exact: true }), 'draw.program.save');
       const program = (await read()).drawPrograms.find((item) => item.name === name);
       // The program's detail card shows once its row in the stage list ("무대 선택") is selected.
       await operator.getByRole('button', { name: new RegExp(`^${name}`) }).click();
@@ -488,31 +503,81 @@ async function main() {
       const data = await response.json(); return data.workspace?.display?.moduleId === personModule.id && data.workspace?.modules?.some((module) => module.id === personModule.id && module.drawHistory?.length);
     }).then(() => Date.now());
     stageUpdated.catch(() => {});
+    // 2026-12-28 (owner): one popup carries a draw from 「어느 화면에 띄울까요?」 to 「돌리기」 and 「멈추기」; the server picks at 「멈추기」.
+    const spinButton = (step) => step.getByRole('button', { name: /^(돌리기|.+ 더 뽑기)$/ });
+    const stopButton = (step) => step.getByRole('button', { name: '멈추기', exact: true });
+    const openRunPopup = async (program) => {
+      await operator.goto(`${gateway.baseUrl}/console/events/${eventId}/live-board?item=${encodeURIComponent(`draw:${program.id}`)}`, { waitUntil: 'networkidle' });
+      const step = operator.locator('[data-step-dialog]');
+      const main = step.locator('[data-choice="main"]');
+      await main.waitFor();
+      if (await main.getAttribute('aria-pressed') !== 'true') await main.click();
+      const phones = step.locator('[data-choice="phones"]');
+      if (await phones.count() && await phones.getAttribute('aria-pressed') === 'true') await phones.click();
+      await clickCommand(operator, step.getByRole('button', { name: '1곳에 띄우기', exact: true }), 'display.set', { settle: false });
+      await spinButton(step).waitFor();
+      return step;
+    };
+    const stranger = await newPage(await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }));
+    const strangerTicketReads = [];
+    stranger.on('request', (request) => { if (request.url().endsWith(`/api/public/events/${slug}/ticket`)) strangerTicketReads.push(request.method()); });
+    await stranger.goto(`${gateway.baseUrl}/event/${slug}`, { waitUntil: 'networkidle' });
+    const personControls = await openRunPopup(personRun.program);
+    await clickCommand(operator, spinButton(personControls), 'draw.spin.start', { settle: false });
     const touchAt = Date.now();
-    await personRun.card().getByRole('button', { name: '무대 터치 실행', exact: true }).click();
-    await operator.getByRole('group', { name: '실행 확인', exact: true }).getByRole('button', { name: '추첨하고 전광판에 표시', exact: true }).click();
+    await stopButton(personControls).click();
     await gateway.waitForResponseLoss('draw.program.run');
-    await operator.getByRole('alert').filter({ hasText: /응답|연결|Failed to fetch/ }).waitFor();
     const firstStageDelayMs = (await stageUpdated) - touchAt;
     assert.ok(firstStageDelayMs < 2500, `first MC touch reached public stage too late: ${firstStageDelayMs}ms`);
     await operator.screenshot({ path: path.join(captures, 'stage-retry-1440.png'), fullPage: true });
     workspace = await read(); assert.equal(workspace.drawPrograms[0].winners.length, 1); assert.equal(workspace.display.moduleId, personModule.id);
-    assert.equal(await personRun.card().getByRole('button', { name: '무대 터치 실행', exact: true }).isDisabled(), true, 'a new stage draw is blocked while the original outcome is unknown');
-    await clickCommand(operator, operator.getByRole('region', { name: '추첨 처리 확인 필요' }).getByRole('button', { name: '원래 추첨 요청 다시 확인', exact: true }), 'draw.program.run');
-    const drawCalls = gateway.commands.filter((item) => item.command === 'draw.program.run');
-    assert.equal(drawCalls[0].commandId, drawCalls[1].commandId);
-    workspace = await read();
+    // The popup asks once more with the same commandId, so the receipt answers: it shows the winner that was drawn and offers no second spin.
+    await personControls.getByText(`당첨 ${people[0].name}`, { exact: true }).waitFor();
+    assert.equal(await personControls.getByRole('alert').count(), 0, 'the unsure note goes away once the outcome is known');
+    assert.equal(await spinButton(personControls).count() + await stopButton(personControls).count(), 0, 'nothing left to spin');
+    // The board re-reads itself, so the winner can show before the resend (1.2 s after the lost answer) has gone out.
+    const sends = () => gateway.commands.filter((item) => item.command === 'draw.program.run');
+    for (let waited = 0; sends().length < 2 && waited < 6000; waited += 100) await new Promise((resolve) => setTimeout(resolve, 100));
+    const drawSends = sends();
+    assert.deepEqual(drawSends.map((item) => item.responseLost), [true, false], 'one automatic resend after the lost answer');
+    assert.equal(new Set(drawSends.map((item) => item.commandId)).size, 1, 'the resend is the same request');
+    assert.equal(await operator.getByText('처리 결과 확인', { exact: true }).count(), 0, 'nothing is left for the operator to check');
     assert.equal(workspace.drawPrograms[0].winners.length, 1); assert.equal(workspace.drawPrograms[0].winners[0].id, people[0].id);
     const calledNumber = workspace.luckyNumbers.find((entry) => entry.participantId === people[0].id).number;
     await stage.getByRole('img', { name: `럭키번호 ${calledNumber}`, exact: true }).waitFor();
     await stage.getByText(people[0].name, { exact: true }).first().waitFor();
     await stage.screenshot({ path: path.join(captures, 'person-stage-1920.png'), fullPage: true });
 
+    phase = 'the winner is congratulated on their own phones, after the screen has said the name';
+    const nameOutAt = Date.parse(workspace.drawPrograms[0].winners[0].identityRevealAt);
+    await winSays(mobile, '개인 검증 추첨 · 1등', '개인 검증상');
+    assert.ok(Date.now() >= nameOutAt + 1500, 'the phone waits for the venue screen');
+    await mobile.screenshot({ path: path.join(captures, 'draw-win-390.png') });
+    // The same person's second phone (320 wide, still open here for the accessibility pass) is told too; nobody else is.
+    await winSays(narrow, '개인 검증 추첨 · 1등', '개인 검증상');
+    await narrow.screenshot({ path: path.join(captures, 'draw-win-320.png') });
+    await assertEojeolWrap(narrow, /경품 지급 데스크에서 티켓 QR을/, 'draw-win-320');
+    await stranger.waitForResponse((response) => response.url().endsWith(`/api/public/events/${slug}`) && response.ok(), { timeout: 10000 });
+    await stranger.waitForTimeout(2500);
+    assert.equal(await winWindow(reduced).count(), 0, 'another attendee is told nothing');
+    assert.equal(await winWindow(stranger).count(), 0, 'a phone without a ticket is told nothing');
+    assert.deepEqual(strangerTicketReads, [], 'and asks for nothing');
+    await stranger.context().close();
+    // Its button opens the ticket this prize is collected with; a prize closed once does not come back.
+    await mobile.getByRole('link', { name: '내 티켓 QR 보기', exact: true }).click();
+    await mobile.waitForURL((url) => url.searchParams.get('view') === 'qr');
+    assert.equal(await decodeRenderedTicket(mobile), people[0].ticket);
+    await mobile.waitForResponse((response) => response.url().endsWith(`/api/public/events/${slug}`) && response.ok(), { timeout: 10000 });
+    await mobile.waitForTimeout(2500);
+    assert.equal(await winWindow(mobile).count(), 0, 'the same prize is celebrated once');
+
     phase = 'four sequential company touches and explicit recipients';
     for (const person of people.slice(1)) await command('check.scan', { deskId: inDesk.id, ticket: person.ticket }, { cookie: staffCookie, assignmentId: inAssignment });
     const companyRun = await createProgram('업체 검증 추첨', companyModule, 'COMPANY', 4, '업체 검증상');
+    const companyControls = await openRunPopup(companyRun.program);
     for (let index = 0; index < 4; index += 1) {
-      await clickCommandConfirm(operator, companyRun.card().getByRole('button', { name: '무대 터치 실행', exact: true }), '추첨하고 전광판에 표시', 'draw.program.run');
+      await clickCommand(operator, spinButton(companyControls), 'draw.spin.start', { settle: false });
+      await clickCommand(operator, stopButton(companyControls), 'draw.program.run', { settle: false });
       const current = (await read()).drawPrograms.find((item) => item.id === companyRun.program.id);
       assert.equal(current.winners.length, index + 1);
     }
@@ -521,12 +586,20 @@ async function main() {
     assert.equal(new Set(companyProgram.winners.map((winner) => winner.company)).size, 4);
     const pendingCompany = workspace.rewards.filter((reward) => reward.source?.programId === companyProgram.id);
     assert.equal(pendingCompany.length, 4); assert.ok(pendingCompany.every((reward) => reward.status === 'PENDING' && reward.participantId === null));
+    // Recipients are still chosen on 경품 추첨.
+    await operator.goto(`${gateway.baseUrl}/console/events/${eventId}/draws`, { waitUntil: 'networkidle' });
+    await operator.getByRole('button', { name: /^업체 검증 추첨/ }).click();
     for (const reward of pendingCompany) {
       const recipient = people.find((person) => person.company === reward.company);
       const select = operator.locator(`select[id=${JSON.stringify(`recipient-${reward.id}`)}]`);
       await select.selectOption(recipient.id);
       await clickCommand(operator, select.locator('..').getByRole('button', { name: '수령자 지정', exact: true }), 'reward.assign');
     }
+    // A company's prize becomes somebody's only now, so their phone says it when it is opened again.
+    await mobile.reload({ waitUntil: 'networkidle' });
+    await winSays(mobile, '업체 검증 추첨 · 1등', '업체 검증상');
+    await mobile.getByRole('button', { name: '내 티켓 QR 보기', exact: true }).click(); // on the ticket already: it only closes
+    await winWindow(mobile).waitFor({ state: 'detached' });
     await stage.getByText(companyProgram.winners[3].company, { exact: true }).first().waitFor();
     await stage.screenshot({ path: path.join(captures, 'company-stage-1920.png'), fullPage: true });
 
@@ -538,12 +611,15 @@ async function main() {
     const ownRewards = workspace.rewards.filter((reward) => reward.participantId === people[0].id);
     assert.equal(ownRewards.length, 3); assert.ok(ownRewards.every((reward) => reward.status === 'READY'));
     const prizePanel = staff.getByRole('region', { name: '경품 확인 및 수령', exact: true });
-    await prizePanel.getByRole('button', { name: '수령 확인', exact: true }).first().click();
+    await collect(staff, prizePanel.getByRole('button', { name: '수령 확인', exact: true }).first());
     await gateway.waitForResponseLoss('reward.collect');
     await prizePanel.getByRole('alert').waitFor();
     await staff.screenshot({ path: path.join(captures, 'staff-claim-retry-390.png'), fullPage: true });
     await clickCommand(staff, prizePanel.getByRole('button', { name: '같은 요청으로 다시 확인', exact: true }), 'reward.collect');
-    while (await prizePanel.getByRole('button', { name: '수령 확인', exact: true }).count()) await clickCommand(staff, prizePanel.getByRole('button', { name: '수령 확인', exact: true }).first(), 'reward.collect');
+    while (await prizePanel.getByRole('button', { name: '수령 확인', exact: true }).count()) {
+      await prizePanel.getByRole('button', { name: '수령 확인', exact: true }).first().click();
+      await clickCommand(staff, staff.getByRole('alertdialog').getByRole('button', { name: '수령 확인', exact: true }), 'reward.collect');
+    }
     const collectedCalls = gateway.commands.filter((item) => item.command === 'reward.collect');
     assert.equal(collectedCalls[0].commandId, collectedCalls[1].commandId);
     workspace = await read(); assert.ok(workspace.rewards.filter((reward) => reward.participantId === people[0].id).every((reward) => reward.status === 'RECEIVED'));

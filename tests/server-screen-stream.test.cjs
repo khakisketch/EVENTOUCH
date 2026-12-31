@@ -54,8 +54,8 @@ test('HT12: connecting sends retry, then the current snapshot; the stream header
     assert.equal(first.data.v, read.json.v);
     assert.equal(first.data.welcome.eventName, event.id ? '스크린 시험 행사' : '');
     assert.match(first.id, /^\d+\.\d+\.\d+$/, 'id is er.wr.t');
-    // 하트비트: 같은 스트림에 ping이 주기적으로 온다.
-    const ping = await stream.waitFor((frame) => frame.event === 'ping', 2000);
+    // 하트비트: 같은 스트림에 ping이 주기적으로 온다. 첫 `state`보다 먼저 온 ping에는 아직 판(v)이 없으므로 그 뒤의 것을 본다.
+    const ping = await stream.waitFor((frame) => frame.event === 'ping', 2000, stream.frames.indexOf(first));
     assert.equal(ping.data.v, read.json.v);
     assert.ok(ping.data.t > 0);
   } finally {

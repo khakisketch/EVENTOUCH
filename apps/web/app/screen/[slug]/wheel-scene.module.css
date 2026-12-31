@@ -1,0 +1,205 @@
+/* TV의 룰렛 장면(2026-12-30). 왼쪽에 이름·결과·「돌리기」·참여 QR, 오른쪽에 화면 높이만큼 큰 돌림판. 세로 화면에서는 한 줄로 쌓는다.
+   크기는 모두 이 장면이 차지한 자리(cqw, cqh)를 따른다: 어떤 TV에서도 한 화면에 들어온다. */
+:global(.display-board) .scene[data-wheel] {
+  --wheel: min(94cqh, 52cqw);
+  display: grid;
+  grid-template:
+    ".     wheel" 1fr
+    "event wheel" auto
+    "head  wheel" auto
+    "foot  wheel" auto
+    ".     wheel" 1fr
+    / minmax(0, 1fr) auto;
+  column-gap: 4cqw;
+  min-height: 0;
+  container-type: size;
+  /* 색종이의 색(draw-stage.module.css). */
+  --stage-gold-bright: var(--ref-yellow);
+  --stage-gold: var(--brand);
+  --stage-ink: var(--board-ink);
+}
+/* 이름이 칸에 들어가지 않는 룰렛: 번호와 이름의 목록이 남는 자리를 채우고, 버튼과 참여 QR은 한 줄에 선다. */
+:global(.display-board) .scene[data-wheel="list"] {
+  grid-template:
+    "event wheel" auto
+    "head  wheel" auto
+    "list  wheel" minmax(0, 1fr)
+    "foot  wheel" auto
+    / minmax(0, 1fr) auto;
+}
+:global(.display-board) .scene[data-wheel] > h1 { grid-area: event; }
+
+:global(.display-board) .head { display: grid; grid-area: head; align-items: end; min-width: 0; }
+:global(.display-board) .head > * { grid-area: 1 / 1; min-width: 0; }
+:global(.display-board) .head[data-told] .intro { visibility: hidden; }
+
+:global(.display-board) .head .intro h2 {
+  margin: 0.14em 0 0;
+  font-size: clamp(28px, min(4.8cqw, 9.5cqh), 116px);
+  line-height: 1.14;
+  -webkit-line-clamp: 2;
+}
+/* 목록이 자리를 더 쓰도록 이름을 조금 줄인다. */
+:global(.display-board) [data-wheel="list"] > .head .intro h2 { font-size: clamp(26px, min(4cqw, 7.8cqh), 96px); }
+:global(.display-board) .head .intro p {
+  max-width: none;
+  margin: 0;
+  color: var(--board-body);
+  font-size: clamp(16px, min(2.1cqw, 4.2cqh), 46px);
+  font-weight: var(--fw-strong);
+  line-height: 1.35;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+:global(.display-board) .head .intro .kicker { margin-bottom: 0.4em; }
+:global(.display-board) .head .intro .line { margin-top: 0.4em; }
+
+:global(.display-board) .head .result p { max-width: none; margin: 0; color: var(--wheel-ink); font-weight: var(--fw-heavy); word-break: keep-all; overflow-wrap: anywhere; }
+:global(.display-board) .head .result .cheer { font-size: clamp(20px, min(2.5cqw, 4.8cqh), 56px); line-height: 1.3; }
+:global(.display-board) .head .result .prize {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: clamp(30px, min(5cqw, 9.4cqh), 116px);
+  letter-spacing: -0.03em;
+  line-height: 1.16;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+:global(.display-board) .head .result .prize[data-long] { font-size: clamp(22px, min(3.4cqw, 6.2cqh), 72px); -webkit-line-clamp: 3; }
+
+.wheel {
+  grid-area: wheel;
+  align-self: center;
+  justify-self: center;
+  /* 화살표가 둘레 위로 나온 만큼. */
+  padding-top: calc(var(--wheel) * 0.036);
+}
+.face { width: var(--wheel); }
+
+/* 글자 크기는 목록이 차지한 자리에서 정한다: 경품이 많아도 넘치지 않는다. */
+.list {
+  grid-area: list;
+  min-height: 0;
+  margin-top: 2.4cqh;
+  container-type: size;
+}
+.list ol {
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-rows: repeat(var(--rows), auto);
+  grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
+  align-content: center;
+  column-gap: 4cqw;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  color: var(--board-ink);
+  font-size: min(4.6cqw, calc(100cqh / var(--rows) / 1.42));
+  line-height: 1.42;
+  list-style: none;
+}
+.list li { display: flex; gap: 0.6em; min-width: 0; }
+.list b { flex: none; min-width: 1.4em; font-weight: var(--fw-heavy); font-variant-numeric: tabular-nums; }
+.list span { overflow: hidden; min-width: 0; text-overflow: ellipsis; white-space: nowrap; }
+
+.foot {
+  display: flex;
+  flex-direction: column;
+  grid-area: foot;
+  align-items: flex-start;
+  gap: 4cqh;
+  min-width: 0;
+  margin-top: 4cqh;
+}
+[data-wheel="list"] > .foot { flex-direction: row; align-items: center; gap: 1.8cqw; margin-top: 2.4cqh; }
+
+/* 버튼은 이 장면의 글자색으로 채운다: 운영자가 어떤 바탕을 골라도 보인다. */
+.button {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  min-width: 6.4em;
+  max-width: 100%;
+  min-height: 64px;
+  padding: 0.5em 1.3em;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: var(--wheel-ink);
+  color: var(--wheel-on-ink);
+  font: inherit;
+  font-size: clamp(22px, min(3cqw, 5.6cqh), 64px);
+  font-weight: var(--fw-heavy);
+  line-height: 1.2;
+  word-break: keep-all;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: transform 120ms ease, opacity 160ms ease;
+}
+[data-wheel="list"] > .foot .button { min-width: 5.4em; max-width: 58%; padding-inline: 1em; font-size: clamp(20px, min(2.7cqw, 5cqh), 56px); }
+.button:active:not(:disabled) { transform: scale(0.97); }
+.button:disabled { opacity: 0.55; cursor: default; }
+.button:focus-visible { outline: 4px solid var(--brand); outline-offset: 6px; }
+
+/* 참여 QR은 옆으로 눕힌 작은 카드다: 이 장면의 주인공은 돌림판이다. */
+.join { min-width: 0; max-width: 100%; }
+.join > div {
+  display: inline-grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-content: center;
+  justify-items: start;
+  gap: 0.2em 1.1em;
+  width: auto;
+  max-width: 100%;
+  margin: 0;
+  padding: 1.6cqh;
+  border-radius: 2.4cqh;
+  font-size: clamp(12px, min(1.25cqw, 2.4cqh), 26px);
+  text-align: left;
+}
+:global(.display-board) .join svg { grid-row: 1 / span 5; align-self: center; width: clamp(84px, 16cqh, 170px); }
+:global(.display-board) .join strong { align-self: end; font-size: 1.25em; }
+:global(.display-board) .join strong br { display: none; }
+:global(.display-board) .join div small { font-size: 1em; }
+/* 버튼 옆에 설 때는 QR과 한 문장만 둔다(열리지 않을 수 있다는 알림은 남긴다). */
+:global(.display-board) [data-wheel="list"] > .foot .join strong br { display: inline; }
+:global(.display-board) [data-wheel="list"] > .foot .join div small:not([role="status"]) { display: none; }
+:global(.display-board) [data-wheel="list"] > .foot .join strong:last-child { align-self: center; grid-row: 1 / span 5; }
+
+@media (orientation: portrait) {
+  :global(.display-board) .scene[data-wheel] {
+    --wheel: min(90cqw, 48cqh);
+    grid-template: "event" auto "head" auto "wheel" auto "foot" auto / minmax(0, 1fr);
+    align-content: space-evenly;
+  }
+  :global(.display-board) .scene[data-wheel="list"] {
+    --wheel: min(86cqw, 40cqh);
+    grid-template: "event" auto "head" auto "wheel" auto "list" minmax(0, 1fr) "foot" auto / minmax(0, 1fr);
+    row-gap: 1.4cqh;
+    align-content: stretch;
+  }
+  :global(.display-board) .scene[data-wheel] > h1,
+  :global(.display-board) .head { text-align: center; }
+  :global(.display-board) .scene[data-wheel] > h1::before { margin-inline: auto; }
+  :global(.display-board) .head .intro h2,
+  :global(.display-board) [data-wheel="list"] > .head .intro h2 { font-size: clamp(28px, min(8cqw, 6cqh), 120px); }
+  :global(.display-board) .head .intro p { font-size: clamp(16px, min(4.2cqw, 2.8cqh), 52px); }
+  :global(.display-board) .head .result .cheer { font-size: clamp(20px, min(5cqw, 3.2cqh), 64px); }
+  :global(.display-board) .head .result .prize { font-size: clamp(30px, min(9cqw, 5.4cqh), 120px); }
+  :global(.display-board) .head .result .prize[data-long] { font-size: clamp(22px, min(5.6cqw, 3.5cqh), 76px); }
+  .list { margin-top: 0; }
+  .list ol {
+    grid-template-rows: repeat(var(--rows-tall), auto);
+    grid-template-columns: repeat(var(--columns-tall), minmax(0, 1fr));
+    font-size: min(3cqw, calc(100cqh / var(--rows-tall) / 1.42));
+  }
+  .foot { align-items: center; gap: 3cqh; margin-top: 0; }
+  [data-wheel="list"] > .foot { justify-content: center; gap: 3cqw; margin-top: 0; }
+  .button { font-size: clamp(22px, min(6cqw, 3.4cqh), 76px); }
+  [data-wheel="list"] > .foot .button { font-size: clamp(20px, min(5cqw, 3cqh), 64px); }
+  .join > div { font-size: clamp(12px, min(2.5cqw, 1.7cqh), 30px); }
+  :global(.display-board) .join svg { width: clamp(84px, 10.5cqh, 190px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .button { transition: none; }
+}

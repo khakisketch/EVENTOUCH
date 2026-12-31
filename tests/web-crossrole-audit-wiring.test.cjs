@@ -32,8 +32,12 @@ test('cross-role audit checks a delayed real roster refresh and waits for each i
   assert.match(source, /async function closeParticipantDetails\(/);
   assert.match(source, /dialog\.getByRole\('button', \{ name: '닫기', exact: true \}\)\.click\(/);
   assert.match(source, /dialog\.waitFor\(\{ state: 'hidden'/);
-  for (const name of ['무효 검증 참가자', '감사 참가자 1', '여정 참가자 병', '여정 참가자 무']) {
-    assert.ok(source.includes(`closeParticipantDetails(roster, '${name}')`), `${name}: wait for the matching inspector`);
+  // Cancelling somebody is one helper that ends by waiting for that person's own window to close.
+  const cancel = source.slice(source.indexOf('async function cancelFromDetails('), source.indexOf('async function main('));
+  assert.match(cancel, /await closeParticipantDetails\(roster, name\);\r?\n\}/, 'the helper waits for the matching inspector');
+  for (const name of ['무효 검증 참가자', '감사 참가자 1', '여정 참가자 무']) {
+    assert.ok(source.includes(`cancelFromDetails(roster, '${name}')`), `${name}: wait for the matching inspector`);
   }
+  assert.ok(source.includes("closeParticipantDetails(roster, '여정 참가자 병')"), '여정 참가자 병: wait for the matching inspector');
   assert.doesNotMatch(source, /roster\.keyboard\.press\('Escape'\)\.catch\(/, 'do not ignore a failed dismissal');
 });

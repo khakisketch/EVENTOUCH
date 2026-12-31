@@ -112,8 +112,8 @@ async function main() {
     // Sections keep each width on an empty shelf of the same fixture, so the
     // empty -> preview -> upload -> gallery arc runs fully on both widths.
     const widthPlan = [
-      { width: 1280, height: 900, section: 'SPACE', sectionLabel: '공간구성', phones: ['01000001111', '01000002222'] },
-      { width: 390, height: 844, section: 'STAGE', sectionLabel: '무대연출', phones: ['01000003333', '01000004444'] },
+      { width: 1280, height: 900, section: 'SPACE', sectionLabel: '공간 구성', phones: ['01000001111', '01000002222'] },
+      { width: 390, height: 844, section: 'STAGE', sectionLabel: '무대 연출', phones: ['01000003333', '01000004444'] },
     ];
 
     for (const plan of widthPlan) {
@@ -122,33 +122,27 @@ async function main() {
 
       // ---------- (3) evidence photos ----------
       await page.goto(`${f.baseUrl}/console/events/${f.eventId}/photos`, { waitUntil: 'networkidle' });
-      await page.locator('#evidence-photo-archive').waitFor({ timeout: UI_TIMEOUT });
       const pickSection = async () => {
-        if (section === 'SPACE') return;
-        // Reopened 2026-11-20: 증빙함의 구간 선택은 모든 폭에서 구간 타일 버튼이다(좁은 폭의 select #evidence-photo-section은 사라짐).
-        // 빈 구간의 타일은 개수 대신 '비어 있음' 알약을 가지므로 이름 끝의 '장'을 요구하지 않고 구간 이름으로 찾는다.
-        await page.getByRole('button', { name: new RegExp(`^${sectionLabel}`) }).first().click();
-        await page.waitForTimeout(400);
+        await page.locator(`[data-section="${section}"]`).click();
+        await page.locator(`[data-section="${section}"][aria-pressed="true"]`).waitFor({ timeout: UI_TIMEOUT });
       };
       await pickSection();
-      const emptyText = await page.getByText('이 구간에는 아직 등록된 사진이 없습니다.', { exact: true }).count();
+      const emptyText = await page.getByText('이 구역에는 아직 사진이 없습니다', { exact: true }).count();
       assert.equal(emptyText, 1, `photos/${width}: ${sectionLabel} shelf starts empty`);
       judge(`photos/${width} empty shelf`, { section, empty: true });
 
       // Read the page's own computed token colors; the synthetic canvases may
       // only use these (no new hex anywhere in this audit).
       const tokens = await page.evaluate(() => {
-        // Reopened 2026-11-20: 빈 구간에는 더 이상 uploadIcon 상자가 없다. 같은 쪽의 '사진 올리기' 기본 버튼이
-        // 화면 토큰의 바탕색(brand)과 글자색(on-brand) 쌍을 그대로 가지므로 그 쌍을 읽는다(새 hex 없이 토큰만 사용).
-        const icon = [...document.querySelectorAll('button')].find((button) => button.textContent.trim() === '사진 선택');
-        const guidance = document.getElementById('evidence-photo-file-guidance');
+        // 「사진 올리기」 단추의 바탕색(brand)과 글자색(on-brand)이 이 화면의 토큰 쌍이다(새 hex 없이 토큰만 사용).
+        const icon = document.querySelector('[data-photo-upload]');
         const cap = (el) => {
           const cs = getComputedStyle(el);
           return { background: cs.backgroundColor, color: cs.color };
         };
-        return { icon: icon ? cap(icon) : null, guidance: guidance ? cap(guidance) : null };
+        return { icon: icon ? cap(icon) : null };
       });
-      assert.ok(tokens.icon && tokens.guidance, `photos/${width}: token colors readable`);
+      assert.ok(tokens.icon, `photos/${width}: token colors readable`);
       const bgA = tokens.icon.background;
       const fgB = tokens.icon.color;
       for (const css of [bgA, fgB]) parseRgb(css); // rgb() only, no hex literals
@@ -196,20 +190,18 @@ async function main() {
       });
 
       // Real selection -> pre-upload preview (nothing stored yet).
-      const photoInput = page.locator('#evidence-photo-files');
-      await photoInput.setInputFiles([
+      const popup = page.locator('[data-step-dialog]');
+      await page.locator('[data-photo-upload]').click();
+      const [chooser] = await Promise.all([page.waitForEvent('filechooser'), popup.locator(`[data-choice="${section}"]`).click()]);
+      await chooser.setFiles([
         { name: '세로-합성.png', mimeType: 'image/png', buffer: portraitBuf },
         { name: '가로-합성.png', mimeType: 'image/png', buffer: landscapeBuf },
       ]);
-      await page.getByRole('heading', { name: /업로드 전 미리보기 2장/ }).waitFor({ timeout: UI_TIMEOUT });
-      const previewImgs = page.locator('img[class*=previewImage]');
+      await popup.getByRole('heading', { name: `「${sectionLabel}」에 2장을 올릴까요?` }).waitFor({ timeout: UI_TIMEOUT });
+      const previewImgs = popup.getByRole('list', { name: '고른 사진' }).locator('img');
       assert.equal(await previewImgs.count(), 2, `photos/${width}: two pre-upload previews`);
-      // Reopened 2026-11-20: 미리보기 이미지는 선택 직후 비동기로 디코드되므로 제목이 보이는 순간에는 아직 complete가 아닐 수 있다.
-      // 로드 완료를 기다린 뒤 아래의 complete·naturalSize·object-fit 단언을 그대로 적용한다.
-      await page.waitForFunction(() => {
-        const imgs = [...document.querySelectorAll('img[class*=previewImage]')];
-        return imgs.length === 2 && imgs.every((img) => img.complete && img.naturalWidth > 0);
-      }, null, { timeout: UI_TIMEOUT });
+      // 고른 직후 비동기로 디코드된다: 로드 완료를 기다린 뒤 아래를 본다.
+      await page.waitForFunction(() => [...document.querySelectorAll('[data-step-dialog] li img')].every((img) => img.complete && img.naturalWidth > 0), null, { timeout: UI_TIMEOUT });
       const previewFit = await previewImgs.evaluateAll((imgs) => imgs.map((img) => ({
         complete: img.complete,
         naturalWidth: img.naturalWidth,
@@ -219,7 +211,7 @@ async function main() {
       for (const [i, info] of previewFit.entries()) {
         assert.equal(info.complete, true, `photos/${width}: preview ${i} complete`);
         assert.ok(info.naturalWidth > 0 && info.naturalHeight > 0, `photos/${width}: preview ${i} has natural dims`);
-        assert.equal(info.objectFit, 'contain', `photos/${width}: preview ${i} object-fit is contain`);
+        assert.equal(info.objectFit, 'cover', `photos/${width}: preview ${i} fills its tile without stretching`);
       }
       const wsBeforeUpload = await dbWorkspace();
       assert.equal(
@@ -230,8 +222,8 @@ async function main() {
       await shot('round-next-photos-preview', width);
 
       // Real upload -> bootstrap evidencePhotos + byte-identical files.
-      await page.getByRole('button', { name: /2장 올리기/ }).click();
-      await page.getByText(/사진을 등록했습니다\./).first().waitFor({ timeout: UI_TIMEOUT });
+      await popup.getByRole('button', { name: '올리기', exact: true }).click();
+      await page.getByText(`「${sectionLabel}」에 사진 2장을 올렸습니다.`).first().waitFor({ timeout: UI_TIMEOUT });
       // Both queued jobs finish on their own cadence: poll the server copy
       // until both land instead of asserting on the first notice.
       let wsAfter = null;
@@ -261,51 +253,24 @@ async function main() {
         bytesIdentical: true,
       });
 
-      // Saved gallery render: contain keeps every pixel inside the box.
+      // 목록의 칸은 모두 같은 크기이고 사진은 찌그러지지 않는다(cover). 잘리지 않은 사진은 크게 보기에서 본다(contain).
       await page.goto(`${f.baseUrl}/console/events/${f.eventId}/photos`, { waitUntil: 'networkidle' });
-      await page.locator('#evidence-photo-archive').waitFor({ timeout: UI_TIMEOUT });
       await pickSection();
-      // Reopened 2026-11-20: 현장 사진 증빙함은 구글 포토식 정렬 행이다. 각 칸이 사진 자신의 비율(EXIF 회전 반영 뒤 naturalWidth/Height)을
-      // 따라 잘림·여백 없이 맞춰지므로 칸은 줄(ul) 안의 li[class*=galleryCell]이고, 사진은 object-fit: cover로 칸을 꽉 채운다.
-      // '상자 안에 모든 픽셀이 보인다 / 비율이 유지된다'는 의도는 같은 칸 비율 = 사진 비율(잘림 0)로 검증한다.
-      const gallery = page.locator('li[class*=galleryCell] img');
-      await gallery.first().waitFor({ timeout: UI_TIMEOUT });
-      await page.waitForFunction(() => [...document.querySelectorAll('li[class*=galleryCell] img')].every((img) => img.complete && img.naturalWidth > 0), null, { timeout: UI_TIMEOUT });
+      const gallery = page.locator('[data-photo] img');
+      await page.waitForFunction(() => { const imgs = [...document.querySelectorAll('[data-photo] img')]; return imgs.length === 2 && imgs.every((img) => img.complete && img.naturalWidth > 0); }, null, { timeout: UI_TIMEOUT });
       await settleLayout(page);
-      assert.equal(await gallery.count(), 2, `photos/${width}: gallery renders both saved photos`);
-      const thumbs = await gallery.evaluateAll((imgs) => imgs.map((img) => {
-        const rect = img.getBoundingClientRect();
-        const cs = getComputedStyle(img);
-        return {
-          src: img.currentSrc,
-          complete: img.complete,
-          naturalWidth: img.naturalWidth,
-          naturalHeight: img.naturalHeight,
-          boxWidth: rect.width,
-          boxHeight: rect.height,
-          objectFit: cs.objectFit,
-        };
-      }));
-      const seenAspects = new Set();
-      for (const [i, t] of thumbs.entries()) {
-        assert.equal(t.complete, true, `photos/${width}: gallery img ${i} complete`);
-        assert.ok(t.naturalWidth > 0 && t.naturalHeight > 0, `photos/${width}: gallery img ${i} natural dims`);
-        assert.ok(['contain', 'cover'].includes(t.objectFit), `photos/${width}: gallery img ${i} object-fit is contain or cover (${t.objectFit})`);
-        // The cell takes the photo's own ratio, so neither fit crops or letterboxes: the box ratio equals the natural ratio and
-        // the shown part covers the whole box with every pixel of the photo inside it.
-        const aspectDrift = Math.abs((t.boxWidth / t.boxHeight) / (t.naturalWidth / t.naturalHeight) - 1);
-        assert.ok(aspectDrift < 0.02, `photos/${width}: gallery img ${i} aspect preserved (drift ${aspectDrift.toFixed(3)})`);
-        const scale = t.objectFit === 'cover' ? Math.max(t.boxWidth / t.naturalWidth, t.boxHeight / t.naturalHeight) : Math.min(t.boxWidth / t.naturalWidth, t.boxHeight / t.naturalHeight);
-        const fittedW = t.naturalWidth * scale;
-        const fittedH = t.naturalHeight * scale;
-        const cropped = Math.max(0, 1 - (t.boxWidth * t.boxHeight) / (fittedW * fittedH));
-        const letterboxed = Math.max(0, 1 - (fittedW * fittedH) / (t.boxWidth * t.boxHeight));
-        assert.ok(cropped < 0.03 && letterboxed < 0.03, `photos/${width}: gallery img ${i} neither crops (${cropped.toFixed(3)}) nor letterboxes (${letterboxed.toFixed(3)})`);
-        seenAspects.add(t.naturalWidth < t.naturalHeight ? 'portrait' : 'landscape');
-      }
+      const thumbs = await gallery.evaluateAll((imgs) => imgs.map((img) => { const rect = img.getBoundingClientRect(); return { naturalWidth: img.naturalWidth, naturalHeight: img.naturalHeight, box: `${Math.round(rect.width)}x${Math.round(rect.height)}`, objectFit: getComputedStyle(img).objectFit }; }));
+      assert.deepEqual(thumbs.map((t) => t.objectFit), ['cover', 'cover'], `photos/${width}: no stretching`);
+      assert.equal(thumbs[0].box, thumbs[1].box, `photos/${width}: equal tiles`);
+      const seenAspects = new Set(thumbs.map((t) => (t.naturalWidth < t.naturalHeight ? 'portrait' : 'landscape')));
       assert.deepEqual([...seenAspects].sort(), ['landscape', 'portrait'], `photos/${width}: both orientations rendered`);
-      judge(`photos/${width} gallery contain`, { thumbnails: thumbs });
       await shot('round-next-photos-gallery', width);
+      await page.locator('[data-photo] button').first().click();
+      const whole = page.locator('[data-step-dialog] img');
+      await whole.waitFor({ timeout: UI_TIMEOUT });
+      assert.equal(await whole.evaluate((img) => getComputedStyle(img).objectFit), 'contain', `photos/${width}: the large view shows the whole photo`);
+      await page.keyboard.press('Escape');
+      judge(`photos/${width} gallery`, { thumbnails: thumbs });
 
       // Original files viewed directly: natural dims equal the canvases.
       for (const photo of stored) {

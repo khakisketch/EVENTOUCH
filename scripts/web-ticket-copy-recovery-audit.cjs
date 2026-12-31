@@ -5,7 +5,8 @@ const { source: axeSource } = require('axe-core');
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
-const { openSheetManage } = require('./ui-journey-helpers.cjs');
+const { openSheetManage, atStep, pressStep } = require('./ui-journey-helpers.cjs');
+const { personButton } = require('./roster-filter-helpers.cjs');
 
 async function main() {
   if (!process.env.EVENTOUCH_CAPTURE_ROOT) throw new Error('Set a private EVENTOUCH_CAPTURE_ROOT');
@@ -23,7 +24,12 @@ async function main() {
     browser = await launchBrowser();
     const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: 'ko-KR', reducedMotion: 'reduce' });
     await context.addCookies([{ ...cookieForContext(f, 'manager'), url: f.baseUrl }]);
-    await context.addInitScript(() => Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async () => { throw new Error('clipboard denied'); } } }));
+    // 복사가 막힌 브라우저: 클립보드도, 고른 글을 복사하는 예비 방식도 안 된다. `allowCopy`를 켜면 예비 방식만 된다.
+    await context.addInitScript(() => {
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async () => { throw new Error('clipboard denied'); } } });
+      const copy = document.execCommand.bind(document);
+      document.execCommand = (name, ...rest) => (window.allowCopy ? copy(name, ...rest) : false);
+    });
     const page = await context.newPage(), attempts = [], errors = [];
     page.on('pageerror', error => errors.push(error.message));
     page.on('dialog', dialog => dialog.accept());
@@ -46,59 +52,60 @@ async function main() {
       assert.ok(targetText.includes(person.company), 'verified receipt recovery keeps the company in its target card');
       assert.ok(targetText.includes(maskedPhone), 'verified receipt recovery keeps the masked contact in its target card');
       await panel.getByRole('button', { name: '발급된 링크 확인', exact: true }).click();
-      const dialog = page.getByRole('dialog', { name: '티켓 재발급' });
-      const recoveryText = await dialog.innerText();
+      const applied = await atStep(page, 'applied');
+      const recoveryText = await applied.innerText();
       assert.equal(recoveryText.includes(person.company), false, 'receipt recovery does not add company details to its dialog by default');
       assert.equal(recoveryText.includes(maskedPhone), false, 'receipt recovery does not add contact details to its dialog by default');
-      await dialog.getByRole('button', { name: '같은 요청으로 링크 받기', exact: true }).click();
-      await dialog.getByRole('button', { name: '새 티켓 링크 복사', exact: true }).waitFor();
-      return dialog;
+      await applied.getByRole('button', { name: '링크 받기', exact: true }).click();
+      return atStep(page, 'issued');
     };
     await page.goto(`${f.baseUrl}/console/events/${f.eventId}/participants`);
     if (mode === 'storage') await page.evaluate(() => {
       Storage.prototype.setItem = () => { throw new Error('storage denied'); };
       Storage.prototype.removeItem = () => { throw new Error('storage denied'); };
     });
-    await page.getByRole('button', { name: `${person.name} 참가자 상세`, exact: true }).first().click();
+    await personButton(page, person.name).click();
     await openSheetManage(page);
     await page.getByRole('button', { name: '티켓 재발급', exact: true }).click();
-    let dialog = page.getByRole('dialog', { name: '티켓 재발급' });
+    let dialog = await atStep(page, 'confirm');
     const review = await dialog.innerText();
-    assert.ok(review.includes('감사 검증 행사'), 'the review identifies the event');
     assert.ok(review.includes(person.name), 'the review identifies the participant');
     assert.ok(review.includes(person.company), 'the review distinguishes the participant by company');
     assert.ok(review.includes(maskedPhone), 'the review distinguishes the participant by masked contact');
     assert.equal(review.includes(person.phone), false, 'the review never shows the full contact number');
-    const reviewTarget = dialog.getByRole('group', { name: '재발급 대상', exact: true });
-    await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === '재발급 대상');
-    await reviewTarget.press('Enter');
-    assert.equal(attempts.length, 0, 'activating the focused identity never reissues a ticket');
-    await dialog.getByRole('button', { name: '기존 티켓 무효화 및 재발급' }).click();
+    assert.match(review, /지금 티켓의 링크와 QR은 쓸 수 없게 됩니다/, 'the review says what stops working');
+    // 창이 열리면 초점은 질문에 있다: 무심코 누른 Enter가 티켓을 새로 발급하지 않는다.
+    await page.waitForFunction(() => /^H[1-6]$/.test(document.activeElement?.tagName ?? '') && document.activeElement.closest('[data-step-dialog]'));
+    await page.keyboard.press('Enter');
+    assert.equal(attempts.length, 0, 'activating the focused question never reissues a ticket');
+    await pressStep(page, 'confirm', '새 티켓 발급');
     if (mode === 'lost') {
-      await dialog.getByText(/재발급 결과를 확인하지 못했습니다/).waitFor();
+      await atStep(page, 'pending');
       await page.reload();
       dialog = await openRecovery();
-    } else await dialog.getByRole('button', { name: '새 티켓 링크 복사', exact: true }).waitFor();
+    } else dialog = await atStep(page, 'issued');
     const issued = await read();
     const token = issued.payload.participants.find(p => p.id === person.id).ticket;
     assert.equal(issued.payload.participants.find(p => p.id === person.id).ticketRevision, initialTicketRevision + 1);
     await page.screenshot({ path: path.join(out, 'issued-before-reload.png'), fullPage: true });
+    /** 링크를 복사하지 않고 닫으려 하면 다시 볼 수 없다고 먼저 묻는다. 답을 주지 않으면 창은 그대로다. */
+    const askedBeforeClosing = async () => {
+      await dialog.getByRole('button', { name: '닫기', exact: true }).first().click();
+      const quit = page.locator('[data-step-dialog][data-small="quit"]').or(page.getByRole('alertdialog')).last();
+      await quit.getByText(/닫으면 이 링크와 QR을 다시 볼 수 없습니다/).waitFor();
+      return quit;
+    };
     if (mode === 'removed') {
       const other = await context.newPage();
       await other.goto(`${f.baseUrl}/console/events/${f.eventId}/participants`);
       await other.getByRole('region', { name: '처리 결과 확인' }).getByRole('button', { name: '목록에서 지우기' }).click();
-      const removal = other.getByRole('dialog', { name: '처리 결과 확인에서 지우기' });
-      await removal.getByRole('button', { name: '목록에서 지우기' }).click();
-      await dialog.getByText(/복구 기록을 확인할 수 없습니다/).waitFor();
-      assert.equal(await dialog.getByRole('button', { name: '링크 확인 완료' }).count(), 0);
-      await dialog.getByRole('button', { name: '닫기', exact: true }).first().click();
-      await dialog.getByText(/닫으면 이 링크를 다시 확인하기 어려울 수 있습니다/).waitFor();
+      const removal = other.getByRole('alertdialog', { name: '확인할 목록에서 지울까요?' });
+      await removal.getByRole('button', { name: '지우기', exact: true }).click();
+      await askedBeforeClosing();
       return;
     }
     if (mode === 'storage') {
-      await dialog.getByText(/복구 기록을 확인할 수 없습니다/).waitFor();
-      await dialog.getByRole('button', { name: '닫기', exact: true }).first().click();
-      await dialog.getByText(/닫으면 이 링크를 다시 확인하기 어려울 수 있습니다/).waitFor();
+      await askedBeforeClosing();
       assert.equal((await read()).payload.participants.find(p => p.id === person.id).ticketRevision, initialTicketRevision + 1);
       return;
     }
@@ -108,36 +115,37 @@ async function main() {
     assert.equal((await storage()).includes(person.name), false, 'never persist participant name');
     await page.reload();
     dialog = await openRecovery();
-    await dialog.getByRole('button', { name: '나중에 확인', exact: true }).click();
-    await dialog.waitFor({ state: 'hidden' });
+    // 링크를 받아 두지 못한 채 화면이 다시 열려도 같은 요청으로 또 받을 수 있다.
+    await page.reload();
     dialog = await openRecovery();
     assert.deepEqual(attempts[attempts.length - 1], attempts[0], 'a repeated recovery uses the exact original request');
     assert.equal((await read()).revision, issued.revision, 'recovery does not issue a second ticket');
-    await dialog.getByRole('button', { name: '새 티켓 링크 복사', exact: true }).click();
-    await dialog.getByLabel('새 티켓 링크').waitFor();
-    assert.ok((await dialog.getByLabel('새 티켓 링크').inputValue()).includes(encodeURIComponent(token)));
+    await dialog.getByRole('button', { name: '링크 복사', exact: true }).click();
+    await dialog.getByText(/복사하지 못했습니다. 주소를 직접 골라 복사해 주세요/).waitFor();
+    assert.ok((await dialog.innerText()).includes(encodeURIComponent(token)), 'the whole address stays on screen to copy by hand');
     await page.screenshot({ path: path.join(out, 'manual-copy-1280.png'), fullPage: true });
     await page.setViewportSize({ width: 320, height: 900 });
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
     await page.screenshot({ path: path.join(out, 'manual-copy-320.png'), fullPage: true });
     await page.addScriptTag({ content: axeSource });
     assert.deepEqual(await page.evaluate(async () => (await window.axe.run(document)).violations.filter(v => ['serious', 'critical'].includes(v.impact))), []);
-    await dialog.getByRole('button', { name: '링크 확인 완료', exact: true }).click();
-    await dialog.getByText(/링크를 복사하거나 보관했나요/).waitFor();
-    await page.waitForFunction(() => document.activeElement?.textContent?.trim() === '확인 완료');
+    const quit = await askedBeforeClosing();
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
     assert.deepEqual(await page.evaluate(async () => (await window.axe.run(document)).violations.filter(v => ['serious', 'critical'].includes(v.impact))), []);
-    assert.equal((await storage()).includes(attempts[0].commandId), true, 'the confirmation does not clear the recoverable request');
+    assert.equal((await storage()).includes(attempts[0].commandId), true, 'the question does not clear the recoverable request');
     await page.screenshot({ path: path.join(out, 'finish-confirmation-320.png'), fullPage: true });
-    await dialog.getByRole('group', { name: '실행 확인' }).getByRole('button', { name: '취소', exact: true }).click();
-    assert.equal((await storage()).includes(attempts[0].commandId), true, 'cancelling completion preserves recovery');
-    await dialog.getByRole('button', { name: '링크 확인 완료', exact: true }).click();
-    await dialog.getByRole('button', { name: '확인 완료', exact: true }).click();
-    await dialog.waitFor({ state: 'hidden' });
+    await quit.getByRole('button', { name: '돌아가기', exact: true }).click();
+    assert.equal((await storage()).includes(attempts[0].commandId), true, 'going back preserves recovery');
+    // 복사가 되면 더 묻지 않고 닫고, 그때 확인할 일도 사라진다.
+    await page.evaluate(() => { window.allowCopy = true; });
+    await dialog.getByRole('button', { name: '링크 복사', exact: true }).click();
+    await dialog.getByRole('button', { name: '복사했습니다', exact: true }).waitFor();
+    await dialog.getByRole('button', { name: '닫기', exact: true }).first().click();
+    await page.locator('[data-step-dialog]').waitFor({ state: 'detached' });
     assert.equal((await storage()).includes(attempts[0].commandId), false, 'explicit completion clears the receipt');
     await page.reload();
     assert.equal(await page.getByRole('region', { name: '처리 결과 확인' }).count(), 0);
-    await page.getByRole('button', { name: `${person.name} 참가자 상세`, exact: true }).first().click();
+    await personButton(page, person.name).click();
     await openSheetManage(page);
     assert.equal(await page.getByRole('button', { name: '티켓 재발급', exact: true }).isEnabled(), true, 'completion releases the ticket workflow');
     assert.deepEqual(errors, []);

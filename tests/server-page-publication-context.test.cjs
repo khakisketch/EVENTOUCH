@@ -106,6 +106,21 @@ test('opening an event and publishing a reviewed page serialize on the same even
   }
 });
 
+test('행사 소개 may be empty: attendees then read none, and never the sentence older events were created with (2026-12-25)', async () => {
+  const id = `page-intro-${suffix}`;
+  await seed(id, 'READY');
+  const shown = async () => ok(await h.requestJson(api.baseUrl, `/api/public/events/${id}`)).workspace.pageExperience.published.intro;
+  assert.equal(await shown(), '', 'a new event says nothing the organizer did not write');
+  await api.database.query("UPDATE event_workspaces SET payload=jsonb_set(payload,'{branding,tagline}','\"행사 안내를 확인하세요.\"'::jsonb) WHERE event_id=$1", [id]);
+  assert.equal(await shown(), '', 'the old default sentence counts as nothing entered');
+  await api.database.query("UPDATE event_workspaces SET payload=jsonb_set(payload,'{branding,tagline}','\"직접 쓴 소개\"'::jsonb) WHERE event_id=$1", [id]);
+  assert.equal(await shown(), '직접 쓴 소개');
+  const draft = ok(await save(id, '   ', 0));
+  assert.equal(ok(await run(id, 'attendee.page.publish', { expectedDraftVersion: draft.draftVersion })).published.intro, '');
+  assert.equal(await shown(), '', 'cleared by the organizer');
+  for (const intro of [undefined, null, 3]) assert.equal((await save(id, intro, draft.draftVersion)).status, 400);
+});
+
 test('reviewed public availability matches the public API for every event stage', async () => {
   for (const [index, stage] of ['DRAFT', 'READY', 'LIVE', 'ENDED', 'ARCHIVED'].entries()) {
     const id = `parity-${index}-${suffix}`;

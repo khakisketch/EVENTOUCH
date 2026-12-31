@@ -68,7 +68,9 @@ test('start with a setId runs only that set in its order; without it, all questi
   assert.equal(started.quizLive.setTitle, '입장 퀴즈');
   const pub = publicWorkspace(w.workspace, { features: ['quiz'] });
   assert.equal(pub.quizLive.setTitle, '입장 퀴즈');
+  assert.equal(pub.quizLive.setId, quizSet.id);
   assert.equal(pub.quizLive.total, 2);
+  assert.deepEqual(pub.modules, [], 'nothing is said about the questions still to come');
   // editing / deleting the running set is a 409; other sets are fine
   await w.rejects(w.run('quiz.set.save', { id: quizSet.id, title: 'x', moduleIds: [a.id] }), 409, 'QUIZ_SET_RUNNING');
   await w.rejects(w.run('quiz.set.delete', { id: quizSet.id }), 409, 'QUIZ_SET_RUNNING');
@@ -77,6 +79,45 @@ test('start with a setId runs only that set in its order; without it, all questi
   const all = await w.run('quiz.live.start', { expectedRevision: 2 });
   assert.deepEqual(all.quizLive.moduleIds, [a.id, b.id, c.id]);
   assert.equal(all.quizLive.setId, undefined);
+});
+
+test('a shown question says which quiz it belongs to; one kept in two quizzes belongs to the one being run', async () => {
+  const w = world();
+  const [a, b, c] = [await w.quiz('1'), await w.quiz('2'), await w.quiz('3')];
+  const first = (await w.run('quiz.set.save', { title: '입장 퀴즈', moduleIds: [a.id, b.id] })).quizSet;
+  const second = (await w.run('quiz.set.save', { title: '마무리 퀴즈', moduleIds: [a.id] })).quizSet;
+  const shown = () => publicWorkspace(w.workspace, { features: ['quiz'] }).modules.map((item) => [item.id, item.quizSet]);
+  await w.run('quiz.live.start', { expectedRevision: 0, setId: second.id });
+  assert.deepEqual(shown(), []);
+  await w.next();
+  assert.deepEqual(shown(), [[a.id, { id: second.id, title: '마무리 퀴즈' }]], 'only the question on screen, under the quiz being run');
+  await w.next(); await w.next();
+  assert.equal(w.workspace.quizLive.phase, 'END');
+  assert.deepEqual(shown(), [[a.id, { id: first.id, title: '입장 퀴즈' }]]);
+  await w.run('module.status', { id: c.id, status: 'OPEN' });
+  assert.equal(shown().find(([id]) => id === c.id)[1], undefined, 'a question outside any quiz says nothing');
+});
+
+test('the phone banner of a quiz goes with the quiz: the next one shows on phones only when it is sent there', async () => {
+  for (const finish of ['next', 'end']) {
+    const w = world();
+    await w.quiz('1');
+    await w.run('quiz.live.start', { expectedRevision: 0 });
+    await w.run('attendee.spotlight.set', { kind: 'quiz' });
+    await w.next(); await w.next();
+    assert.equal(w.workspace.attendeeSpotlight.kind, 'quiz', 'it stays through the questions');
+    if (finish === 'next') await w.next(); else await w.run('quiz.live.end', { expectedRevision: w.rev() });
+    assert.equal(w.workspace.quizLive.phase, 'END');
+    assert.equal(w.workspace.attendeeSpotlight, undefined, `${finish}: taken down with the quiz`);
+  }
+  const w = world();
+  await w.quiz('1');
+  const poll = (await w.run('module.save', { type: 'poll', title: 'p', options: ['x', 'y'] })).module;
+  await w.run('module.status', { id: poll.id, status: 'OPEN' });
+  await w.run('quiz.live.start', { expectedRevision: 0 });
+  await w.run('attendee.spotlight.set', { kind: 'module', moduleId: poll.id });
+  await w.next(); await w.next(); await w.next();
+  assert.equal(w.workspace.attendeeSpotlight.moduleId, poll.id, 'another event on the phones stays');
 });
 
 test('a quiz added during a run is reached in order; total grows; END only when nothing is left', async () => {
@@ -190,7 +231,7 @@ test('screen.content.set accepts the quiz kind and labels it', async () => {
   const screens = require('../server/commands/screens');
   assert.ok(screens.COMMANDS.has('screen.content.set'));
   const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '../server/commands/screens.js'), 'utf8');
-  assert.match(src, /'checkins', 'quiz'\]/);
+  assert.match(src, /'checkins', 'quiz', 'base'\]/);
   assert.match(src, /quiz: '퀴즈 진행'/);
 });
 
@@ -237,19 +278,62 @@ test('start without screens keeps today: the main board shows the quiz and no sc
   assert.deepEqual(both.workspace.screens[0].content, { kind: 'quiz' });
 });
 
-test('리뷰 수정: 대형 화면을 뺀 시작은 지난 퀴즈 표시를 비우고, 고르지 않은 퀴즈 스크린은 이전 내용으로 돌린다', async () => {
+test('while a quiz runs, the main board is put up and taken down on its own like any TV, and the last choice holds', async () => {
+  const w = world();
+  const [a, b] = [await w.quiz('1'), await w.quiz('2')];
+  const poll = (await w.run('module.save', { type: 'poll', title: 'p', options: ['x', 'y'] })).module;
+  await w.run('module.status', { id: poll.id, status: 'OPEN' });
+  w.workspace.screens = [{ id: 's1', name: '로비', content: { kind: 'welcome' }, revision: 1, revokedAt: null }];
+  const put = (type, moduleId) => w.run('display.set', { type, ...(moduleId ? { moduleId } : {}) });
+  const main = () => [w.workspace.display.type, w.workspace.display.moduleId];
+  await w.rejects(put('quiz'), 404);
+  await w.run('quiz.live.start', { expectedRevision: 0, screens: { main: false, screenIds: ['s1'] } });
+  const revision = w.rev();
+  await put('quiz');
+  assert.deepEqual(main(), ['quiz', null], 'before the first question it says the quiz is about to begin');
+  assert.equal(w.rev(), revision, 'the person running the quiz can still press 「다음」');
+  await w.next();
+  assert.deepEqual(main(), ['quiz', a.id], 'the questions come up here too');
+  await put('idle'); await w.next();
+  assert.deepEqual(main(), ['idle', null], 'taken down, it does not come back with the next step');
+  assert.deepEqual([w.workspace.screens[0].content.kind, w.workspace.quizLive.active], ['quiz', true], 'the TV and the quiz go on');
+  await put('quiz');
+  assert.deepEqual(main(), ['quiz', a.id], 'put up again, it shows where the quiz is now');
+  await put('poll', poll.id); await w.next();
+  assert.deepEqual(main(), ['quiz', b.id], 'something shown over the quiz gives way at the next step');
+  await put('poll', poll.id); await put('idle'); await w.next();
+  assert.deepEqual(main(), ['quiz', b.id], 'taking that down is not taking down the quiz');
+  await w.run('quiz.live.end', { expectedRevision: w.rev() });
+  assert.deepEqual([main(), w.workspace.screens[0].content.kind], [['idle', null], 'welcome']);
+});
+
+test('a question of an earlier quiz put on the main board does not pull the running one onto it', async () => {
+  const w = world();
+  const [a, before] = [await w.quiz('1'), await w.quiz('2')];
+  const [now, earlier] = [(await w.run('quiz.set.save', { title: '지금', moduleIds: [a.id] })).quizSet, (await w.run('quiz.set.save', { title: '먼저', moduleIds: [before.id] })).quizSet];
+  w.workspace.screens = [{ id: 's1', name: '로비', content: { kind: 'welcome' }, revision: 1, revokedAt: null }];
+  await w.run('quiz.live.start', { expectedRevision: 0, setId: earlier.id });
+  await w.next(); await w.next(); await w.next();
+  await w.run('quiz.live.start', { expectedRevision: w.rev(), setId: now.id, screens: { main: false, screenIds: ['s1'] } });
+  await w.run('display.set', { type: 'quiz', moduleId: before.id });
+  await w.next();
+  assert.deepEqual([w.workspace.display.moduleId, w.workspace.quizLive.showOnMain], [before.id, false]);
+});
+
+test('리뷰 수정: 대형 화면을 뺀 시작은 지난 퀴즈 표시를 비우고, 고르지 않은 퀴즈 TV는 늘 나오던 화면으로 돌린다', async () => {
   const w = world();
   await w.quiz('1');
   w.workspace.display = { type: 'quiz', moduleId: 'old-run', noticeId: null, hidden: true };
   w.workspace.screens = [
-    { id: 's1', name: '로비', content: { kind: 'quiz' }, contentBeforeQuiz: { kind: 'program' }, revision: 3, revokedAt: null },
+    { id: 's1', name: '로비', content: { kind: 'quiz' }, contentBeforeQuiz: { kind: 'timetable' }, revision: 3, revokedAt: null },
     { id: 's2', name: '입구', content: { kind: 'quiz' }, revision: 5, revokedAt: null },
     { id: 's3', name: '고름', content: { kind: 'welcome' }, revision: 1, revokedAt: null },
   ];
   await w.run('quiz.live.start', { expectedRevision: 0, screens: { main: false, screenIds: ['s3'] } });
   assert.equal(w.workspace.display.type, 'idle', 'the main board is cleaned of the earlier quiz');
   assert.equal(w.workspace.display.hidden, true, 'the hidden mask stays');
-  assert.deepEqual(w.workspace.screens[0].content, { kind: 'program' });
+  assert.deepEqual(w.workspace.screens[0].content, { kind: 'timetable' }, 'a run begun before this rule left its content in contentBeforeQuiz');
+  assert.equal(w.workspace.screens[0].contentBeforeQuiz, undefined);
   assert.equal(w.workspace.screens[0].revision, 4);
   assert.deepEqual(w.workspace.screens[1].content, { kind: 'welcome' }, 'unknown previous content falls back to welcome');
   assert.equal(w.workspace.screens[1].revision, 6);
@@ -276,25 +360,29 @@ test('리뷰 수정: 진행 패널에 정답·공개 여부를 넘기고 꾸미�
   assert.match(board, /data-live-title="true"/);
 });
 
-test('실제 점검: quiz.live.end도 대형 화면을 비우고 진행이 바꾼 스크린만 이전 내용으로 돌린다', async () => {
+test('실제 점검: quiz.live.end도 대형 화면을 비우고 퀴즈가 나오던 TV는 늘 나오던 화면으로 돌린다', async () => {
   const w = world();
   await w.quiz('1');
   w.workspace.screens = [
-    { id: 's1', name: '로비', content: { kind: 'program' }, revision: 3, revokedAt: null },
+    { id: 's1', name: '로비', content: { kind: 'program' }, baseContent: { kind: 'attendance' }, revision: 3, revokedAt: null },
     { id: 's2', name: '이미 퀴즈', content: { kind: 'quiz' }, revision: 7, revokedAt: null },
+    { id: 's3', name: '타임테이블', content: { kind: 'timetable' }, revision: 1, revokedAt: null },
   ];
-  await w.run('quiz.live.start', { expectedRevision: 0, screens: { main: true, screenIds: ['s1', 's2'] } });
+  await w.run('quiz.live.start', { expectedRevision: 0, screens: { main: true, screenIds: ['s1', 's2', 's3'] } });
+  assert.deepEqual(w.workspace.screens[2].baseContent, { kind: 'timetable' });
   await w.next(); await w.next();
   assert.equal(w.workspace.display.type, 'quiz');
   await w.run('quiz.live.end', { expectedRevision: w.rev() });
   assert.equal(w.workspace.display.type, 'idle', 'end clears the answer scene on the main board');
-  assert.deepEqual(w.workspace.screens[0].content, { kind: 'program' });
+  assert.deepEqual(w.workspace.screens[0].content, { kind: 'attendance' }, 'not the event it covered, but what the TV always shows');
   assert.equal(w.workspace.screens[0].revision, 5);
-  assert.deepEqual(w.workspace.screens[1].content, { kind: 'quiz' }, 'a screen that was already quiz stays');
+  assert.deepEqual(w.workspace.screens[1].content, { kind: 'welcome' }, 'a finished quiz never stays on a TV');
+  assert.deepEqual(w.workspace.screens[2].content, { kind: 'timetable' });
+  assert.equal(w.workspace.screens[2].baseContent, undefined);
 });
 
 test('실제 점검: 숨은 role=dialog는 키 진행을 막지 않는다(구조)', () => {
-  const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'apps/web/app/console/events/[id]/programs/use-advance-keys.ts'), 'utf8');
+  const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'apps/web/app/console/events/[id]/live-board/use-advance-keys.ts'), 'utf8');
   assert.match(src, /\[role=dialog\]:not\(\[hidden\]\)/);
   assert.doesNotMatch(src, /querySelector\("dialog\[open\], \[role=dialog\]"\)/);
   assert.match(src, /getClientRects\(\)\.length > 0/);

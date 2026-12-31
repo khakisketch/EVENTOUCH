@@ -13,7 +13,7 @@ const path = require('node:path');
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
-const { settlePublished, contentTab } = require('./ui-journey-helpers.cjs');
+const { settlePublished, contentTab, closeContentEditor, contentEditor } = require('./ui-journey-helpers.cjs');
 
 const LANDSCAPE = { width: 1920, height: 1080 };
 const PORTRAIT = { width: 1080, height: 1920 };
@@ -103,7 +103,6 @@ async function main() {
     await operator.locator('#content-program-start').fill(hhmm(clock.minutes - 10));
     await operator.locator('#content-program-end').fill(hhmm(endMinute));
     await operator.locator('#content-program-place').fill('대강당');
-    await operator.getByText('더 적기', { exact: false }).click();
     check('the picker is labelled with the file rules', await operator.getByText('일정 이미지 (JPG·PNG, 500KB 미만)').isVisible());
     // 규칙을 어기는 파일은 올리기 전에 막힌다.
     await operator.locator('#content-program-image').setInputFiles({ name: 'doc.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n%%EOF\n') });
@@ -120,7 +119,7 @@ async function main() {
     await operator.locator('#content-program-image').evaluate((node) => node.scrollIntoView({ block: 'start' }));
     await operator.screenshot({ path: path.join(out, 'console-editor-1440.png') });
     await operator.getByRole('button', { name: '게시 검토', exact: true }).click();
-    const dialog = operator.getByRole('dialog');
+    const dialog = operator.getByRole('dialog').last(); // the review opens over the editor popup
     await dialog.getByRole('heading', { name: '일정 게시 검토', exact: true }).waitFor();
     check('the review lists the image change', (await dialog.innerText()).includes('일정 이미지'));
     await operator.screenshot({ path: path.join(out, 'console-review-1440.png') });
@@ -136,9 +135,11 @@ async function main() {
 
     // 모바일 콘솔에서도 편집 칸이 넘치지 않는다.
     await operator.setViewportSize({ width: 390, height: 844 });
+    await operator.locator('#content-panel li').filter({ hasText: titleA }).last().getByRole('button').first().click(); // publishing closed the editor popup
     await operator.locator('#content-program-image').evaluate((node) => node.scrollIntoView({ block: 'start' }));
     await operator.screenshot({ path: path.join(out, 'console-editor-390.png') });
     check('the console editor does not overflow at 390px', !(await operator.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)));
+    await closeContentEditor(operator);
     await operator.setViewportSize({ width: 1440, height: 900 });
 
     // ── 2. 참가자 프로그램 화면(390px) ──
@@ -224,16 +225,13 @@ async function main() {
 
     // 일정이 모두 지나가고 이미지 있는 일정이 없으면 그림 없이 목록이 가득 찬다(서버 계산: B 종료 뒤). 여기서는 B 이미지를 제거해 확인한다.
     // ── 4. 콘솔에서 이미지 제거 → 게시 ──
-    await operator.locator('#content-panel li').filter({ hasText: titleA }).last().getByRole('button').first().click().catch(async () => {
-      await operator.getByRole('button', { name: /일정 목록으로/ }).click();
-      await operator.locator('#content-panel li').filter({ hasText: titleA }).last().getByRole('button').first().click();
-    });
+    await operator.locator('#content-panel li').filter({ hasText: titleA }).last().getByRole('button').first().click();
     await operator.locator('#content-program-title').waitFor();
-    await operator.getByRole('button', { name: '이미지 제거', exact: true }).click();
+    await contentEditor(operator).getByRole('button', { name: '이미지 제거', exact: true }).click();
     check('removing hides the preview in the editor', await operator.locator('#content-program-image-alt').count() === 0);
     await operator.getByRole('button', { name: '게시 검토', exact: true }).click();
-    await operator.getByRole('dialog').getByRole('heading', { name: '일정 게시 검토', exact: true }).waitFor();
-    await operator.getByRole('dialog').getByRole('button', { name: '게시하기', exact: true }).click();
+    await dialog.getByRole('heading', { name: '일정 게시 검토', exact: true }).waitFor();
+    await dialog.getByRole('button', { name: '게시하기', exact: true }).click();
     await settlePublished(operator);
     const afterRemoval = (await workspace()).program.find((item) => item.title === titleA);
     check('the saved session no longer has an image', afterRemoval.image == null && afterRemoval.draft.image == null);
@@ -261,7 +259,6 @@ async function main() {
     await viewer.screenshot({ path: path.join(out, 'screen-no-image-portrait.png') });
 
     // 콘솔 타임테이블 블록의 안내 한 줄(1440·390).
-    await operator.getByRole('button', { name: /일정 목록으로/ }).click().catch(() => {});
     await operator.locator('#content-timetable-file').waitFor();
     check('the timetable block explains that session images replace it on the screen', await operator.getByText('일정에 이미지를 넣으면 스크린에는 일정 이미지가 대신 나옵니다.').isVisible());
     await operator.locator('#content-timetable-file').evaluate((node) => node.scrollIntoView({ block: 'center' }));

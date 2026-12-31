@@ -31,7 +31,7 @@
   min-height: 44px;
   padding: var(--s2) var(--s4);
   font: inherit;
-  font-weight: 700;
+  font-weight: var(--fw-strong);
   cursor: pointer;
 }
 

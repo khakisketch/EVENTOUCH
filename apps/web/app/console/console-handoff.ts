@@ -3,9 +3,9 @@ import { eventStageLabel } from "../event-stage";
 // Cross-screen handoff contracts (UI only, no commands, no API surface).
 // Team -> operations carries one staff account id (?assignAccount=) so the
 // existing assignment dialog can preselect the person; the roster ->
-// message handoff carries recipient ids (?to=) plus an explicit recipient
-// status filter (?status=). Every reader below is total: absent or malformed
-// input falls back to a safe default and never throws.
+// message handoff carries recipient ids (?to=, read by send-model
+// sendStartFrom). Every reader below is total: absent or malformed input
+// falls back to a safe default and never throws.
 
 type TeamEventOption = { id: string; name: string; stage: string };
 
@@ -60,52 +60,8 @@ export function buildStaffAssignHandoffHref(eventId: string, accountId: string):
   return `/console/events/${encodeURIComponent(eventId)}/operations?assignAccount=${encodeURIComponent(accountId)}#ops-staff`;
 }
 
-// The composer already filters recipients by status; the handoff only names
-// which filter to show. Absent means "leave the filter alone" (existing
-// ?to= behavior); an unknown value falls back to the composer default.
-const RECIPIENT_HANDOFF_STATUSES = ["APPROVED", "PENDING", "WAITLIST", "ALL"] as const;
-
-export function readRecipientStatusHandoff(search: string): string | null {
-  try {
-    const raw = new URLSearchParams(search).get("status");
-    if (raw === null) return null;
-    const key = raw.trim().toUpperCase();
-    return (RECIPIENT_HANDOFF_STATUSES as readonly string[]).includes(key)
-      ? key
-      : "APPROVED";
-  } catch {
-    return null;
-  }
-}
-
-// Bulk-approval follow-up: exactly the ids just approved travel on the
-// existing ?to= handoff, with the approved filter stated explicitly.
-export function buildApprovedMessageHandoffHref(eventId: string, ids: string[]): string {
-  return buildMessageHandoffHref(eventId, ids, "APPROVED");
-}
-
-// One person (참가자 상세) or any chosen set: the status filter is named only when it is one the composer accepts
-// (readRecipientStatusHandoff), so a pending person is not hidden behind the approved filter; any other status
-// leaves the filter alone (?to= only).
-export function buildMessageHandoffHref(eventId: string, ids: string[], status?: string): string {
+/** 명단에서 고른 사람에게 보내기: 「보낸 내역」에서 「메시지 보내기」 팝업이 그 사람들을 받는 사람으로 정한 채 열린다. */
+export function buildMessageHandoffHref(eventId: string, ids: string[]): string {
   const unique = [...new Set(ids.map((id) => id.trim()).filter(Boolean))];
-  const key = status?.trim().toUpperCase() ?? "";
-  const base = `/console/events/${encodeURIComponent(eventId)}/messages/compose?to=${encodeURIComponent(unique.join(","))}`;
-  return key === "APPROVED" || key === "PENDING" || key === "WAITLIST" ? `${base}&status=${key}` : base;
-}
-
-// Preserve the legacy handoff's first-value semantics and ignore blank selections.
-export function legacyMessageComposeHref(eventId: string, query: Record<string, string | string[] | undefined>): string | null {
-  const first = (key: string) => {
-    const value = query[key];
-    return Array.isArray(value) ? value[0] : value;
-  };
-  const to = first("to");
-  if (!to || !to.split(",").some((part) => part.trim())) return null;
-  const next = new URLSearchParams({ to });
-  for (const key of ["status", "closeReturn"]) {
-    const value = first(key);
-    if (value !== undefined) next.set(key, value);
-  }
-  return `/console/events/${encodeURIComponent(eventId)}/messages/compose?${next.toString()}`;
+  return `/console/events/${encodeURIComponent(eventId)}/messages?send=1&to=${encodeURIComponent(unique.join(","))}`;
 }

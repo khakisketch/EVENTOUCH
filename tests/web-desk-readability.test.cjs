@@ -16,9 +16,7 @@ const OPS = "apps/web/app/console/events/[id]/operations";
 const arrivalsCss = read("apps/web/app/staff/desk-arrivals.module.css");
 const workCss = read("apps/web/app/staff/staff-event-work.module.css");
 const statusCss = read("apps/web/app/staff/staff-status.module.css");
-const opsCss = read(`${OPS}/operations.module.css`);
 const entryCss = read(`${OPS}/entry-home.module.css`);
-const opsWorkspace = read(`${OPS}/OperationsWorkspace.tsx`);
 
 function rule(css, selector) {
   const start = css.indexOf(`${selector} {`);
@@ -31,10 +29,6 @@ test("waiting-list row detail and state pill are at least --text-sm", () => {
   assert.match(rule(arrivalsCss, ".pill"), /font-size:\s*var\(--text-sm\)/u, "출력 대기 / 도착 / 확인 필요 states");
 });
 
-test("the missing-coverage row names its kind at --text-sm", () => {
-  assert.match(rule(opsCss, ".gapName em"), /font-size:\s*var\(--text-sm\)/u, "데스크 / 부스");
-});
-
 test("the field and desk screens carry no state text under --text-sm", () => {
   for (const [name, css] of [["desk-arrivals", arrivalsCss], ["staff-event-work", workCss], ["staff-status", statusCss], ["entry-home", entryCss]]) {
     assert.doesNotMatch(css, /font-size:\s*var\(--text-xs\)/u, `${name}: no --text-xs`);
@@ -42,13 +36,8 @@ test("the field and desk screens carry no state text under --text-sm", () => {
   }
 });
 
-test("desk toggles and the direction confirmation keep a 44px operable row", () => {
+test("desk toggles keep a 44px operable row", () => {
   for (const selector of [".sideToggle", ".barToggle"]) {
     assert.match(rule(workCss, selector), /min-height:\s*var\(--control-min-size\)/u, `${selector} label is a 44px row`);
   }
-  assert.match(opsWorkspace, /className=\{`\$\{uiStyles\.checkRow\} \$\{styles\.confirmRow\}`\}\s*>\s*<input\s+id="desk-direction-confirm"/u);
-  const confirm = rule(opsCss, ".confirmRow.confirmRow > label");
-  assert.match(confirm, /min-height:\s*var\(--control-min-size\)/u);
-  assert.match(confirm, /margin-left:\s*calc\(-1 \* \(20px \+ var\(--s2\)\)\)/u, "the label reaches back over the 20px box");
-  assert.match(confirm, /padding-left:\s*calc\(20px \+ var\(--s2\)\)/u, "the sentence does not move");
 });

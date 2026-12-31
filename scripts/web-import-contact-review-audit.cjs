@@ -8,6 +8,7 @@ const XLSX = require('../apps/web/node_modules/xlsx');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
+const { pressMenuItem } = require('./ui-journey-helpers.cjs');
 
 async function main() {
   if (!process.env.EVENTOUCH_CAPTURE_ROOT) throw new Error('Set a private capture root');
@@ -60,13 +61,11 @@ async function main() {
       await file.setInputFiles(spec);
     };
     const ready = (count) => review.locator('[class*="heroNumber"]').getByText(String(count), { exact: true }).waitFor();
-    const skipped = async (count) => { await review.getByRole('heading', { name: `${count}행은 등록하지 않습니다` }).waitFor(); await review.getByRole('button', { name: /^오류 \d+행 보기$/ }).click(); };
+    const skipped = async (count) => { await review.getByRole('heading', { name: `${count}행은 등록하지 않습니다` }).waitFor(); };
     const setWorkbook = async (name, buffer) => pick({ name, mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer });
     await setWorkbook('누락가능.xlsx', workbook([['이름', '연락처'], ...Array.from({ length: 5 }, (_, i) => [`합성정상${i}`, `0109000200${i}`]), ['합성누락', 1090002009]]));
     await ready(6);
     // 2026-11-19: a spreadsheet-dropped leading 0 is restored and listed, never a gate.
-    // Reopened 2026-11-20: auto-fixed rows sit in a closed group; open it, then read the list.
-    await review.getByText('자동으로 맞춘 항목 1건').click();
     await review.getByText('연락처 1건은 앞자리 0을 붙여 등록합니다').waitFor();
     const list = review.getByRole('list', { name: '앞자리 0을 붙인 연락처 목록' });
     assert.match(await list.innerText(), /파일 7행 · 합성누락/); assert.match(await list.innerText(), /1090002009 → 010-9000-2009/);
@@ -97,7 +96,6 @@ async function main() {
     assert.match(await review.innerText(), /010-9000-2020/);
     await setWorkbook('빈행.xlsx', workbook([['이름', '연락처'], [], ['합성빈행', 1090002021], ['합성오류', 123]]));
     await skipped(1);
-    await review.getByText('자동으로 맞춘 항목 1건').click();
     assert.match(await review.getByRole('list', { name: '앞자리 0을 붙인 연락처 목록' }).innerText(), /파일 3행 · 합성빈행/);
     assert.match(await review.getByRole('list', { name: '가져오기 오류 목록' }).innerText(), /파일 4행/);
     await pick({ name: '합성.txt', mimeType: 'text/plain', buffer: Buffer.from('첫번째,123\n\n두번째,01090002019\n') });
@@ -124,16 +122,15 @@ async function main() {
     const roster = await context.newPage();
     await roster.setViewportSize({ width: 390, height: 850 });
     await roster.goto(`${f.baseUrl}/console/events/${f.eventId}/participants`);
-    // Reopened 2026-11-21 (owner: 시안 A, 모바일): 휴대폰 폭에서는 명단 가져오기가 도구 줄의 ⋯ 메뉴 안에 접힌다.
-    const utilities = roster.locator('summary[aria-label="새로고침·내보내기·가져오기"]');
+    // 휴대폰에서는 자주 쓰지 않는 버튼이 ⋯ 안에 있다(owner 2026-12-28).
+    const utilities = roster.getByRole('button', { name: '명단 더 보기', exact: true });
     await utilities.waitFor();
     const utilityBox = await utilities.boundingBox();
-    assert.ok(utilityBox.width >= 44 && utilityBox.height >= 44, 'phone ⋯ menu keeps a 44px target');
+    assert.ok(utilityBox.width >= 44 && utilityBox.height >= 44, 'phone list menu keeps a 44px target');
     await utilities.click();
-    await roster.getByRole('button', { name: '명단 가져오기', exact: true }).click();
+    await pressMenuItem(roster, '명단 가져오기');
     const dialog = roster.getByRole('dialog', { name: '명단 가져오기' });
     await dialog.locator('input[type=file]').setInputFiles({ name: '모달.csv', mimeType: 'text/csv', buffer: Buffer.from('이름,연락처\n모달검토,1090002099\n') });
-    await dialog.getByText('자동으로 맞춘 항목 1건').click();
     await dialog.getByText('연락처 1건은 앞자리 0을 붙여 등록합니다').waitFor();
     const modalSubmit = dialog.getByRole('button', { name: /^1명 등록$/ });
     assert.equal(await modalSubmit.isEnabled(), true);

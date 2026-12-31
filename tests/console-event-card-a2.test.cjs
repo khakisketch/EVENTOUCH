@@ -92,7 +92,6 @@ test("the themed hero is gone from the theme module and the stylesheet", () => {
 
 // --- 3. Card wiring: one entry link, published theme, no per-card fetch ------
 
-
 test("directory maps the published theme from the same directory read", () => {
   const home = read("app/console/ConsoleHome.tsx");
   // The lightweight directory (not the full bootstrap) carries the
@@ -103,36 +102,6 @@ test("directory maps the published theme from the same directory read", () => {
   assert.doesNotMatch(home, /readPublishedCardColor\(workspaces\[event\.id\]\)/u, "no workspace-derived card color remains");
   assert.doesNotMatch(home, /workspaces\[event\.id\]/u, "cards read directory summaries, not workspaces");
   assert.match(home, /themeColor,/u);
-  assert.match(home, /duplicateSources=\{state\.events\.map/u, "create dialog receives permission-available sources");
   assert.doesNotMatch(home, /setDuplicateSource|duplicateSource \?/u, "no per-card duplicate dialog remains");
 });
 
-// --- 4. Dialog: duplication inside, fastest new-event path by default -------
-
-test("create dialog offers new-first with a stage-labeled source select", () => {
-  const dialog = read("app/console/CreateEventDialog.tsx");
-  assert.match(dialog, /만들기 방식/u);
-  assert.match(dialog, /새로 만들기/u);
-  assert.match(dialog, /기존 행사 복제/u);
-  assert.match(dialog, /id="create-source"/u);
-  assert.match(dialog, /eventStageLabel\(candidate\.stage\)/u, "source list stays stage-labeled");
-  assert.match(dialog, /className=\{styles\.modeGroup\}/u, "mode radios keep the compact 20px voice");
-  assert.match(dialog, /복제할 원본 행사를 선택하세요/u, "copy without a source never leaves the dialog");
-  assert.match(dialog, /effectiveDuplicate \? \{\} : \{ clientId/u, "chosen source reuses the duplicate payload shape");
-  assert.match(dialog, /\/duplicate`/u, "chosen source posts to the existing duplicate endpoint");
-  assert.match(dialog, /입력한 행사 정보가 있습니다\. 만들기 방식을 바꾸면/u, "mode switches ask before touching a typed draft");
-  assert.match(dialog, /원본 ".*의 정보로 입력 내용이 바뀝니다/u, "source switches ask before replacing fields");
-  assert.match(dialog, /duplicateSources\?: DuplicateCandidate\[\]/u);
-  // In-flight and unresolved writes lock the transitions synchronously:
-  // replacing the payload must never orphan the pending receipt.
-  assert.match(dialog, /function transitionBlocked\(\)/u);
-  assert.match(dialog, /submitGateRef\.current \|\| submitting \|\| clientWriteRef\.current \|\| clientSaving/u);
-  assert.match(dialog, /if \(commandIdRef\.current\) return "receipt-event"/u);
-  assert.match(dialog, /if \(pendingClientRef\.current\) return "receipt-client"/u);
-  assert.match(dialog, /function guardTransition\(\): boolean/u);
-  assert.match(dialog, /if \(!guardTransition\(\)\) return;/u);
-  assert.match(dialog, /같은 요청으로 다시 시도해 결과를 확인한 뒤에 바꾸세요/u, "locked transitions point at the same-request retry");
-  assert.match(dialog, /<fieldset className=\{styles\.modeGroup\} disabled=\{submitting \|\| clientSaving \|\| eventUncertain \|\| checkingResult\}>/u);
-  assert.match(dialog, /id="create-source"[\s\S]*?disabled=\{submitting \|\| clientSaving \|\| eventUncertain \|\| checkingResult\}/u);
-  assert.match(dialog, /\{modeNotice \? <p role="alert">\{modeNotice\}<\/p> : null\}/u);
-});

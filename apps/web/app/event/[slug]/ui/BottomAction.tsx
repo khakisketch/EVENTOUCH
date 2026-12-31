@@ -42,6 +42,7 @@ export default function BottomAction({
   secondary,
   spacer = true,
   label,
+  placement = "screen",
 }: {
   primary: BottomActionButton;
   secondary?: BottomActionButton;
@@ -49,11 +50,13 @@ export default function BottomAction({
   spacer?: boolean;
   /** Names the group for assistive technology, e.g. "신청 진행". */
   label?: string;
+  /** screen = fixed to the viewport (default); inside = stuck to the bottom of its own scrolling box (the console's phone preview). */
+  placement?: "screen" | "inside";
 }) {
   return (
     <>
-      {spacer ? <BottomActionSpacer withSecondary={Boolean(secondary)} /> : null}
-      <div className={styles.bar} role="group" aria-label={label} data-bottom-action>
+      {spacer && placement === "screen" ? <BottomActionSpacer withSecondary={Boolean(secondary)} /> : null}
+      <div className={styles.bar} role="group" aria-label={label} data-bottom-action data-placement={placement} data-double={Boolean(secondary) || undefined}>
         <div className={styles.inner}>
           <ActionButton action={primary} variant="primary" />
           {secondary ? <ActionButton action={secondary} variant="secondary" /> : null}

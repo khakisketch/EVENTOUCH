@@ -198,7 +198,7 @@ test('v1.1 행사 리허설: 등록 → 입장 → 부스 이용권 → 퀴즈 �
     const save = async (fields) => (await ok('booth.save', { zone: '', status: 'OPEN', capacity: 0, limit: 1, startsAt: '', endsAt: '', ...fields })).booth;
     const boothA = await save({ name: '체험 A', ticketKind: 'INCREASE', ticketQty: 2 });
     const boothB = await save({ name: '체험 B', ticketKind: 'INCREASE', ticketQty: 1 });
-    const gacha = await save({ name: '가챠', ticketKind: 'DECREASE', ticketQty: 1 });
+    const gacha = await save({ name: '가챠', ticketKind: 'DECREASE', ticketQty: 1, limit: 5 });
     const visit = (booth, who = people.p1, id = cid()) => command(E, 'booth.visit', { code: `ET:BOOTH:${E}:${booth.id}` }, { bearer: who.ticket, id });
     const a = await visit(boothA);
     assert.equal(a.status, 201, JSON.stringify(a.json));

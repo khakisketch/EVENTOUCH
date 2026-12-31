@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
 const path = require('node:path');
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
-const { menuTitle } = require('./ui-journey-helpers.cjs');
+const { menuTab, openMenuPage, pageTitle } = require('./ui-journey-helpers.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
 
@@ -28,7 +28,7 @@ async function main() {
       const original = window.setInterval.bind(window);
       window.setInterval = (handler, delay, ...args) => original(handler, delay === 30000 ? 500 : delay, ...args);
       const originalTimeout = window.setTimeout.bind(window);
-      window.setTimeout = (handler, delay, ...args) => originalTimeout(handler, delay === 15000 ? 500 : delay === 8000 ? 1000 : delay, ...args);
+      window.setTimeout = (handler, delay, ...args) => originalTimeout(handler, delay === 15000 ? 500 : delay === 8000 ? 1000 : delay === 60000 ? 2000 : delay, ...args);
       const NativeDate = Date;
       class SkewedDate extends NativeDate {
         constructor(...args) { if (args.length) super(...args); else super(NativeDate.now() + drift); }
@@ -41,16 +41,16 @@ async function main() {
       if (request.url().includes('messageAttentionSummary=1')) summaryRequests.push(request.url());
     });
     await page.goto(`${f.baseUrl}/console/events/${f.eventId}/participants`);
-    await page.getByRole('heading', { name: '참가자' }).first().waitFor();
+    await page.getByRole('heading', { name: pageTitle('participants'), exact: true, level: 1 }).waitFor();
     await page.waitForTimeout(1000);
     if (process.argv[2] === 'create') {
       assert.ok(summaryRequests.length > 0, 'an event without reservations is monitored');
       assert.ok(summaryRequests[0].includes('ifVersion='), 'an unchanged empty event starts with a lightweight version check');
       assert.ok(summaryRequests[0].includes('messageVersionOnly=1'), 'an empty event does not read full workspaces on another operator change');
     }
-    // v1.2: a due manual reservation marks the 문자 발송 대기 목록 row; the send-history attention marks 문자(알림톡) 발송.
+    // The 문자·알림톡 menu row carries one mark: a due manual reservation first, otherwise anything in the history that needs a look.
     const due = process.argv[2] === 'due';
-    const badge = page.getByRole('img', { name: due ? '실행을 기다리는 예약 발송이 있습니다' : '발송 기록에 확인할 항목이 있습니다', exact: true }).first();
+    const badge = page.getByRole('img', { name: due ? '보내기를 기다리는 예약이 있습니다' : '보낸 내역에 확인할 것이 있습니다', exact: true }).first();
     assert.equal(await badge.count(), 0, 'future reservation or empty event is not yet actionable despite browser clock drift');
     await page.screenshot({ path: path.join(out, `${process.argv[2]}-before.png`), fullPage: true });
     let overview;
@@ -58,7 +58,7 @@ async function main() {
       overview = await context.newPage();
       await overview.goto(`${f.baseUrl}/console/events/${f.eventId}`);
       await overview.getByRole('heading', { name: '지금 할 일' }).waitFor();
-      assert.equal(await overview.locator('[data-task="message-attention"]').count(), 0, 'overview must use server time before the due instant');
+      assert.equal(await overview.locator('[data-task="message"]').count(), 0, 'overview must use server time before the due instant');
     }
     let directoryReads = 0;
     if (process.argv[2] === 'create') {
@@ -92,11 +92,13 @@ async function main() {
     }
     await badge.waitFor({ timeout: 12000 });
     if (process.argv[2] === 'create') assert.ok(directoryReads >= 2, 'a temporary directory failure retries without another user action');
-    if (overview) await overview.locator('[data-task="message-attention"]').getByText('1건', { exact: true }).waitFor({ timeout: 5000 });
-    const link = page.locator('a[href*="/messages"]:visible').filter({ hasText: menuTitle(due ? 'messageScheduled' : 'messages') }).first();
-    if (!due) assert.match(await link.getAttribute('href'), /attention=1/);
+    if (overview) await overview.locator('[data-task="message"]').getByText('1건', { exact: true }).waitFor({ timeout: 90000 });
     await page.screenshot({ path: path.join(out, `${process.argv[2]}-after.png`), fullPage: true });
-    await link.click();
+    await (await openMenuPage(page, 'messages')).click();
+    const tab = menuTab(page, 'messages');
+    await tab.getByRole('img').waitFor();
+    if (!due) assert.match(await tab.getAttribute('href'), /attention=1/);
+    await tab.click();
     await page.getByText(process.argv[2] === 'create' ? '다른 운영자의 예약' : '합성 예약 시각 도래', { exact: true }).waitFor();
     if (process.argv[2] === 'create') {
       await page.goBack();

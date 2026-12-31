@@ -1,6 +1,6 @@
 'use strict';
 
-// Event evidence photos (행사 증빙 사진 보관함).
+// Event field photos (현장 사진).
 //
 // A separate collection from attendee photo-wall posts (`workspace.photos`,
 // PENDING/APPROVED/HIDDEN with participant identity and public visibility).
@@ -17,15 +17,17 @@ const COMMANDS = new Set([
   'evidence.photo.add',
   'evidence.photo.move',
   'evidence.photo.remove',
+  'evidence.photo.import',
 ]);
+const IMPORT_MAX = 50;
 
 const EVIDENCE_SECTIONS = Object.freeze({
-  SPACE: '공간구성',
-  STAGE: '무대연출',
-  PARTICIPANT_BOOTH: '참가자부스',
-  ONSITE_DIRECTION: '현장연출',
-  PRE_SETUP: '사전세팅',
-  ARRIVAL_REGISTRATION: '도착/등록',
+  SPACE: '공간 구성',
+  STAGE: '무대 연출',
+  PARTICIPANT_BOOTH: '참가자 부스',
+  ONSITE_DIRECTION: '현장 연출',
+  PRE_SETUP: '사전 세팅',
+  ARRIVAL_REGISTRATION: '도착·등록',
   PROGRAM: '프로그램',
   AWARDS: '시상식',
 });
@@ -45,7 +47,7 @@ function evidencePhotos(workspace) {
 function requireSection(ctx, value) {
   const section = ctx.clean(value, 40);
   if (!Object.hasOwn(EVIDENCE_SECTIONS, section)) {
-    throw ctx.fail(400, '증빙 사진 분류를 확인하세요', 'section');
+    throw ctx.fail(400, '사진 구역을 확인하세요', 'section');
   }
   return section;
 }
@@ -54,7 +56,7 @@ function findRecord(ctx, id) {
   const record = list(ctx.workspace.evidencePhotos).find(
     (item) => item && item.id === ctx.clean(id, 120)
   );
-  if (!record) throw ctx.fail(404, '증빙 사진을 찾을 수 없습니다');
+  if (!record) throw ctx.fail(404, '사진을 찾을 수 없습니다. 이미 지웠을 수 있습니다');
   return record;
 }
 
@@ -94,6 +96,48 @@ async function addPhoto(ctx, input) {
   return { status: 201, body: { photo: { ...photo }, sectionLabel: EVIDENCE_SECTIONS[section] } };
 }
 
+// 참가자 사진을 사진 보고서로 가져오기. Only APPROVED photos of this event's own wall can be filed; the operator
+// must confirm the report-use permission and the attendee's consent (`consentConfirmed: true`). The record keeps no
+// participant identity (see the header), only which wall photo it came from so a second import is a no-op.
+function importPhotos(ctx, input) {
+  if (input.consentConfirmed !== true) {
+    throw ctx.fail(400, '보고서에 사용할 권한과 참가자의 동의를 확인하세요', 'consentConfirmed');
+  }
+  const section = Object.hasOwn(input, 'section') ? requireSection(ctx, input.section) : 'PARTICIPANT_BOOTH';
+  const ids = [...new Set(list(input.photoIds).map((id) => ctx.clean(id, 120)).filter(Boolean))];
+  if (!ids.length || ids.length > IMPORT_MAX) {
+    throw ctx.fail(400, `가져올 사진을 1~${IMPORT_MAX}장 선택하세요`, 'photoIds');
+  }
+  const wall = list(ctx.workspace.photos);
+  const picked = ids.map((id) => {
+    const photo = wall.find((item) => item && item.id === id);
+    if (!photo) throw ctx.fail(404, '참가자 사진을 찾을 수 없습니다', 'photoIds');
+    if (photo.status !== 'APPROVED') throw ctx.fail(409, '승인한 사진만 보고서로 가져올 수 있습니다', 'photoIds');
+    if (!photo.image || typeof photo.image.fileId !== 'string' || !photo.image.fileId) {
+      throw ctx.fail(409, '이미지가 없는 사진은 가져올 수 없습니다', 'photoIds');
+    }
+    return photo;
+  });
+  const records = evidencePhotos(ctx.workspace);
+  const created = [];
+  const already = [];
+  picked.forEach((photo, index) => {
+    if (records.some((record) => record && record.sourcePhotoId === photo.id)) { already.push(photo.id); return; }
+    const record = {
+      id: `${ctx.commandId}-${index}`,
+      section,
+      image: { ...photo.image },
+      uploadedAt: ctx.now,
+      uploadedBy: String(ctx.actor && ctx.actor.id || ''),
+      source: 'ATTENDEE_PHOTO',
+      sourcePhotoId: photo.id,
+    };
+    created.push(record);
+  });
+  for (const record of created.reverse()) records.unshift(record);
+  return { status: 201, body: { imported: created.length, alreadyImported: already, section, sectionLabel: EVIDENCE_SECTIONS[section], photos: created.map((record) => ({ ...record })) } };
+}
+
 function movePhoto(ctx, input) {
   const section = requireSection(ctx, input.section);
   const record = findRecord(ctx, input.id);
@@ -105,7 +149,7 @@ function movePhoto(ctx, input) {
 function removePhoto(ctx, input) {
   const records = evidencePhotos(ctx.workspace);
   const index = records.findIndex((item) => item && item.id === ctx.clean(input.id, 120));
-  if (index < 0) throw ctx.fail(404, '증빙 사진을 찾을 수 없습니다');
+  if (index < 0) throw ctx.fail(404, '사진을 찾을 수 없습니다. 이미 지웠을 수 있습니다');
   const [removed] = records.splice(index, 1);
   // Metadata only: the shared stored_files bytes stay untouched so other
   // references (attendee posts, branding, program attachments) keep working.
@@ -117,8 +161,9 @@ async function apply(ctx) {
     case 'evidence.photo.add': return addPhoto(ctx, ctx.input);
     case 'evidence.photo.move': return movePhoto(ctx, ctx.input);
     case 'evidence.photo.remove': return removePhoto(ctx, ctx.input);
-    default: throw ctx.fail(400, '지원하지 않는 증빙 사진 작업입니다', 'command');
+    case 'evidence.photo.import': return importPhotos(ctx, ctx.input);
+    default: throw ctx.fail(400, '지원하지 않는 현장 사진 작업입니다', 'command');
   }
 }
 
-module.exports = { COMMANDS, EVIDENCE_SECTIONS, EVIDENCE_IMAGE_TYPES, EVIDENCE_MAX_BYTES, apply };
+module.exports = { COMMANDS, EVIDENCE_SECTIONS, EVIDENCE_IMAGE_TYPES, EVIDENCE_MAX_BYTES, requireOperatorFile, apply };

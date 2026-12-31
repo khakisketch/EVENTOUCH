@@ -41,13 +41,40 @@ test("HD8: a changed direction goes through the existing review, which keeps the
   assert.doesNotMatch(body.slice(0, body.indexOf("if (!silent) {\n        // A single assigned desk")), /setResult\(|setTicket\(|setManualQuery\(/, "the silent part of a read never resets the result or the input");
 });
 
-test("HD8: pressing the shown direction re-reads; a conflict re-reads and shows the server message", () => {
+test("HD9: the switch reads the real state, then moves this screen to another desk and never turns the shared desk around", () => {
   const body = slice("async function switchDirection(", "// Every desk command shares");
-  assert.doesNotMatch(body, /desk\.action === next \|\| switching/, "a stale equal press is no longer a silent return");
-  assert.match(body, /if \(desk\.action === next\) \{[\s\S]*?await load\(true\)/);
-  assert.match(body, /sent\.status === 409 \|\| sent\.code === "DESK_CHANGED"\) await load\(true\)/);
-  assert.match(body, /setSwitchError\(sent\.message \|\|/);
+  assert.match(body, /const fresh = await load\(true\);/);
+  assert.match(body, /if \(desk\.action === next \|\| now === next\)/);
+  assert.match(body, /deskForDirection\(desks, next, readDeviceDesk\(targetEventId\)\[next\], mode\)/);
+  assert.doesNotMatch(body, /confirmDirectionChange|expectedDesk|id: desk\.id, name/, "the shared desk is never saved with a new direction");
+  assert.match(body, /setSwitchError\(\(!sent\.ok && sent\.message\) \|\|/);
   assert.match(work, /switchError \? <p className="staff-direction-hint" role="alert">/, "the message has a place on screen");
+});
+
+test("HD9: this computer remembers its own desk and checks as ids only, and works without storage", () => {
+  const source = fs.readFileSync(path.join(__dirname, "..", "apps/web/app/staff/device-desk.ts"), "utf8");
+  const js = require("../apps/web/node_modules/typescript").transpileModule(source, { compilerOptions: { module: "commonjs", target: "es2022" } }).outputText;
+  const boot = (window) => { const sandbox = { exports: {}, window }; require("node:vm").runInNewContext(js, sandbox); return sandbox.exports; };
+  const stored = {};
+  const device = boot({ localStorage: { getItem: (key) => stored[key] ?? null, setItem: (key, value) => { stored[key] = value; } } });
+  device.rememberDeviceDesk("e1", "north", "IN");
+  device.rememberDeviceDesk("e1", "exit-b", "OUT");
+  assert.deepEqual({ ...device.readDeviceDesk("e1") }, { as: "OUT", IN: "north", OUT: "exit-b" });
+  assert.deepEqual({ ...device.readDeviceDesk("e2") }, { as: "", IN: "", OUT: "" }, "one event never leaks into another");
+  const desks = [{ id: "main", action: "IN" }, { id: "north", action: "IN" }, { id: "kiosk-out", action: "OUT", mode: "kiosk" }, { id: "exit-a", action: "OUT", open: false }, { id: "exit-c", action: "OUT", mode: "desk" }];
+  assert.equal(device.deskForDirection(desks, "IN", "north", "desk").id, "north", "back to the desk this computer used");
+  assert.equal(device.deskForDirection(desks, "OUT", "exit-a", "desk").id, "exit-c", "a stopped desk or another kind of screen is not chosen");
+  assert.equal(device.deskForDirection([desks[0]], "OUT", "", "desk"), undefined);
+  const blocked = boot({ get localStorage() { throw new Error("blocked"); } });
+  blocked.rememberDeviceDesk("e1", "north", "IN");
+  assert.equal(blocked.readDeviceDesk("e1").as, "");
+});
+
+test("HD12: every laptop shows the same 최근 처리; a kiosk or tablet keeps to its own desk; the desk count stays the desk's", () => {
+  assert.doesNotMatch(work, /deviceChecks|이 기기에서 처리한/, "no list is narrowed to one computer any more");
+  assert.match(work, /const publicDesk = !embedded && deskMode !== "desk";/);
+  assert.match(work, /const recentChecks = activeScope\.operator && publicDesk \? deskChecks\.filter\(\(check\) => check\.deskId === deskId\) : deskChecks;/);
+  assert.match(work, /handled: deskChecks\.filter\(/);
 });
 
 test("HD8: staff accounts keep no toggle", () => {
@@ -65,6 +92,6 @@ test("HD8: the quiet read is event-scoped, at most once per 15 s, and skips the 
 
 test("HD8: a press that matches the fresh screen says so without implying a change", () => {
   const body = slice("async function switchDirection(", "// Every desk command shares");
-  assert.match(body, /이미 \$\{next === "IN" \? "입장" : "퇴장"\} 업무입니다\./);
+  assert.match(body, /이미 \$\{next === "IN" \? "입장" : "퇴장"\} 받는 화면입니다\./);
   assert.doesNotMatch(body, /최신 상태로 맞췄습니다/);
 });

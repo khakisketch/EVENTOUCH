@@ -27,7 +27,7 @@ test('a plain success over a running camera is a band and the camera keeps readi
   for (const hold of ['!correctionLocked', '!rewardCollectUncertain', '!directionReview', '!nametagOpen', '!writeLocked', '!correctUnknown', '!rewardHold', 'sheet === null', '!deskHold']) {
     assert.ok(plain.includes(hold), `a band never shows while ${hold}`);
   }
-  assert.match(work, /const deskHold = deskHoldActive\(\{\r?\n\s*deskMode, kiosk, activeTask, cameraMounted,/, 'HD1: the hold ends where the camera band begins');
+  assert.match(work, /const deskHold = !deskAuto && deskHoldActive\(\{\r?\n\s*deskMode, kiosk, activeTask, cameraMounted,/, 'HD1: the hold ends where the camera band begins');
   assert.match(work, /\{plainSuccess && !successBand \? <p className=\{prizeStyles\.tapHint\}/);
   assert.match(work, /\(correctableCheck \|\| correctUnknown\) && !successBand/, 'the correction link lives in the recent sheet while the band shows');
   assert.match(css, /\.overlay\[data-band\]\s*\{[^}]*inset:\s*0 0 auto/s, 'the band covers only the top of the camera');
@@ -57,8 +57,7 @@ test('name search finishes with one row button; the sentence block folds', () =>
   assert.match(work, /onClick=\{\(\) => void submitTicket\("", false, person\)\}>\{isExitDesk \? "퇴장" : "입장"\}<\/ProductButton>/);
   // Duplicate names or a missing company stay disabled for the 책임자 check, as does anyone not confirmed.
   // 2026-12-16 HD3: 데스크 모드 보류 중에는 이 행도 꺼진다(「다음 참가자」 전에 새 입장을 시작하지 않는다).
-  assert.match(work, /needsAssistance \|\| person\.status !== "APPROVED" \|\| deskHold\}\s*\n\s*aria-label=\{`\$\{person\.name\} \$\{person\.company \|\| "소속 미입력"\} \$\{isExitDesk \? "퇴장" : "입장"\} 처리`\}/);
-  assert.match(work, /<summary>도움말 더 보기<\/summary>/);
+  assert.match(work, /needsAssistance \|\| person\.status !== "APPROVED" \|\| deskHold\}\s*\n\s*aria-label=\{`\$\{person\.name\} \$\{person\.company \|\| "소속 없음"\} \$\{isExitDesk \? "퇴장" : "입장"\} 처리`\}/);
   assert.doesNotMatch(css, /\.manualConfirm/);
 });
 
@@ -70,6 +69,7 @@ test('submitTicket takes a row person only while the roster still shows them as 
   const run = async (target, roster) => {
     const calls = [];
     const sandbox = {
+      scanAnswerMs: () => 6000, scanResendDelay: () => null, resendableStatus: () => false,
       assignment: { id: 'assignment' }, activeScope: { eventId: 'event' }, activeTask: 'desk', deskId: 'desk',
       boothId: '', selectedDesk: { name: '본관', action: 'IN' }, selectedBooth: null, deskParticipants: roster,
       scanBusyRef: { current: false }, pendingScanRef: { current: null }, pendingScanIdRef: { current: new Map() },
