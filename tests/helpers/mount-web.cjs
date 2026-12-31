@@ -78,6 +78,10 @@ const withParts = (stubs) => new Proxy(stubs, {
 /** 화면 하나를 그린다. props는 다시 그릴 때마다 부르는 쪽이 준다. 다 쓰면 close()로 치운다. pick = 그릴 것을 모듈에서 고른다(부품만 내보내는 파일). */
 async function mountWeb(name, props, stubs = {}, address = '/console', pick = (module) => module.default) {
   const shut = openDom(address);
+  // 시계는 settle이 기다린 만큼만 간다: 컴퓨터가 바빠 다시 그리기가 늦어져도 「잇달아 누른 것」은 잇달아 누른 것이다.
+  const real = performance.now.bind(performance);
+  let stood = real(), waiting = null;
+  Object.defineProperty(performance, 'now', { configurable: true, writable: true, value: () => stood + (waiting ? Math.min(real() - waiting.from, waiting.ms) : 0) });
   const { createRoot } = webRequire('react-dom/client');
   const module = loadWebModule(name, withParts({ react: React, 'react/jsx-runtime': webRequire('react/jsx-runtime'), ...stubs }));
   const box = document.body.appendChild(document.createElement('div'));
@@ -91,7 +95,10 @@ async function mountWeb(name, props, stubs = {}, address = '/console', pick = (m
   const button = (label) => [...box.querySelectorAll('button')].filter((one) => !one.closest('[hidden]')).find((one) => text(one) === label || one.getAttribute('aria-label') === label);
   return {
     box, draw, act,
-    settle: (ms = 0) => act(() => new Promise((done) => setTimeout(done, ms))),
+    settle: async (ms = 0) => {
+      waiting = { from: real(), ms };
+      try { await act(() => new Promise((done) => setTimeout(done, ms))); } finally { stood += ms; waiting = null; }
+    },
     /** 보이는 질문. */
     asks: () => text(box.querySelector('h2')),
     says: () => text(box),
@@ -126,7 +133,7 @@ async function mountWeb(name, props, stubs = {}, address = '/console', pick = (m
     }),
     /** 화면을 떠난다. DOM은 남아 있어 뒤늦은 답을 볼 수 있다. */
     leave: async () => { drawn = false; await act(() => root.unmount()); },
-    close: async () => { if (drawn) await act(() => root.unmount()); shut(); },
+    close: async () => { if (drawn) await act(() => root.unmount()); delete performance.now; shut(); },
   };
 }
 
